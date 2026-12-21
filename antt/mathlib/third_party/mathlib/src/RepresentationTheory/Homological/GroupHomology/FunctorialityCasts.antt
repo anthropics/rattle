@@ -3,2661 +3,736 @@
 -- Authors: Amelia Livingston
 -- Modified by Anthropic, 2026-12-13
 --
--- Casts for `mathlib.RepresentationTheory.Homological.GroupHomology.Functoriality`.
+-- # Long exact sequence in group homology
+--
+-- Given a commutative ring `k` and a group `G`, this file shows that a short exact sequence of
+-- `k`-linear `G`-representations `𝟘 ⟶ X₁ ⟶ X₂ ⟶ X₃ ⟶ 𝟘` induces a short exact sequence of complexes
+-- `𝟘 ⟶ group_homology-inhomogeneous_chains X₁ ⟶ group_homology-inhomogeneous_chains
+-- X₂ ⟶ group_homology-inhomogeneous_chains X₃ ⟶ 𝟘`.
+--
+-- Since the homology of `group_homology-inhomogeneous_chains Xᵢ` is the group homology of `Xᵢ`,
+-- this allows us to specialize API about long exact sequences to group homology.
+--
+-- ## Main definitions
+--
+-- * `group_homology-δ hX i j hij`: the connecting homomorphism Hᵢ(G, X₃) ⟶ Hⱼ(G, X₁) associated to
+--   an exact sequence 0 ⟶ X₁ ⟶ X₂ ⟶ X₃ ⟶ 0 of representations.
 
+from mathlib.Algebra.Category.Grp.Basic use AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded
+use mathlib.Algebra.Category.Grp.Basic.AddMonoidHom
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-has_zero_hom, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ModuleCat-linear, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
-from mathlib.Algebra.Category.ModuleCat.Colimits use ModuleCat-has_colimits_of_size
-from mathlib.Algebra.Group.Hom.Basic use AddMonoidHom-add
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-forget₂_add_comm_grp_additive,
+    ModuleCat-is_add_comm_group, ModuleCat-is_module, ↟◌, ↥ᴹ◌
+from mathlib.Algebra.Category.ModuleCat.Colimits use ModuleCat-has_finite_colimits
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Hom.Instances use AddMonoidHom-add_comm_group
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-from mathlib.Algebra.Group.PUnit use PUnit-add_comm_group
-use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Additive-add_comm_group, Additive-wrap-cast, Multiplicative-is_mul_commutative
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use HomologicalComplex-epi_homology_π
-use mathlib.Algebra.Homology.ShortComplex.ModuleCat.ShortComplex
-from mathlib.Algebra.Module.Hom use AddMonoidHom-has_module
-from mathlib.Algebra.Module.PUnit use PUnit-has_module
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    MonoidAlgebra-add_comm_group, MonoidAlgebra-smul_zero_class
-from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction-to_distrib_mul_action
-from mathlib.CategoryTheory.Action.Basic use
-    Action-category, Action-coded, Action-preserves_colimits_forget, Action-preserves_limits_forget
-from mathlib.CategoryTheory.Action.Limits use Action-abelian, Action-has_colimits, Action-has_limits
-from mathlib.CategoryTheory.Action.Monoidal use Action-monoidal_category
-from mathlib.CategoryTheory.Adjunction.Basic use
-    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
-    preserves_epimorphisms_of_preserves_colimits_of_shape,
-    reflects_epimorphisms_of_reflects_colimits_of_shape,
-    reflects_monomorphisms_of_reflects_limits_of_shape
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+use mathlib.Algebra.Homology.HomologicalComplex.ChainComplex
+from mathlib.Algebra.Homology.HomologicalComplexLimits use
+    HomologicalComplex-preserves_finite_colimits_eval,
+    HomologicalComplex-preserves_finite_limits_eval
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
+from mathlib.Algebra.Homology.ShortComplex.ModuleCat use ShortComplex-preserves_homology_module_cat
+from mathlib.Algebra.Homology.ShortComplex.PreservesHomology use
+    Functor-PreservesHomology-preserves_left_homology_of,
+    Functor-PreservesHomology-preserves_right_homology_of
+use mathlib.Algebra.Module.Equiv.Basic.AddEquiv
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Unique.Pi
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    reflects_finite_colimits_of_reflects_isomorphisms,
-    reflects_finite_limits_of_reflects_isomorphisms
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use fin_category_wide_pushout
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-category
-from mathlib.GroupTheory.Abelianization.Defs use Abelianization-coded, Abelianization-comm_group
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup
-from mathlib.Instances.Parts.Commutative use
-    additive_categories, algebra_homs, algebras, basics, categories, complexes, direct_sums, equivs,
-    fields, fins, finsupps, integers, limits, module_categories, monoid_algebras, monoid_homs,
-    monoidal_categories, naturals, number_modules, orders, sets, subgroups, submodules,
-    tensor_products, type_categories, type_tags, units
-from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-has_quotient
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+    PreservesColimits-preserves_finite_colimits, PreservesLimits-preserves_finite_limits
+use mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.Instances.Parts.Limits use
+    additive_categories, basics, fields, finsupps, linear_maps, module_categories, orders, set_like
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddCommGroup, AddCommGroup-coded,
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMagma-to_is_commutative, AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoid, AddMonoid-to_add,
-    AddMonoid-to_zero, AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid,
+    AddCancelCommMonoid-to_add_cancel_monoid, AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_zero_hom_class,
     AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add, AddSubgroup-to_add_group, AddZero-to_zero, AlgEquiv-apply_smul_comm_class',
-    AlgEquiv-mul_distrib_mul_action_units, Algebra-id, Algebra-to_smul, CommGroup-to_group,
-    CommMagma-to_mul, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemigroup-to_comm_magma, CommSemiring-to_comm_monoid, DistribMulAction,
-    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, Finsupp-add_comm_group,
-    Finsupp-add_group, Finsupp-add_zero_class, Group, Group-to_division_monoid,
-    HasQuotient-Quotient, HasQuotient-Quotient-coded, Int-comm_ring, InvOneClass-to_inv,
-    InvOneClass-to_one, IsScalarTower-to_smul_comm_class, LinearMap-add_comm_group,
-    LinearMap-distrib_mul_action, LinearMap-has_sub, Module, Module-End-has_mul, Monoid-to_mul,
-    Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidHomClass-to_mul_hom_class, MulDistribMulAction-to_mul_action, MulOne-to_mul,
-    MulOne-to_one, NSMul, NSMul-to_smul, Nat-add_cancel_comm_monoid, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class, Pi-Function-has_module,
-    Pi-add_comm_group, Pi-add_comm_monoid, Pi-mul_action, Prod-add_comm_group,
-    Ring-to_add_comm_group, RingHomInvPair-triples₂, SMulZeroClass-to_smul, Semigroup-to_mul,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, Subgroup,
-    Submodule, Submodule-add_comm_group, SubmonoidClass-to_monoid,
-    SubtractionCommMonoid-to_add_comm_monoid, SubtractionMonoid-to_involutive_neg,
-    SubtractionMonoid-to_sub_neg_monoid, ZSMul, ZSMul-to_smul, distrib_smul_self, ◌→*◌, ◌→ₗ⟨◌⟩◌
+    AddSemigroup-to_add, AddZero-to_zero, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    DivInvMonoid-to_monoid, Finsupp-add_comm_group, Group, Monoid-to_mul_one_class,
+    Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_one, NegZeroClass-to_zero, Submodule-set_like,
+    Submodule-set_like-sort, map-zero, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Add, Coded, Fin, Neg, Sub, Zero, ℕ, ⇑, ⇓, ∃_reads, ≡_reads, 𝟘, -◌, ↥◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•⟬◌⟭◌
-from mathlib.Prelude.Basic use
-    DFunLike, FunLike, Pi-unique_of_is_empty, Unique-inhabited, Unique-subsingleton, has_hadd,
-    has_hsub, ◌→₀◌
-from mathlib.Prelude.Category use Preadditive-semiring_end, epi_comp, ◌⟶◌
-from mathlib.RepresentationTheory.Basic use Representation-AsModule-add_comm_group
-from mathlib.RepresentationTheory.Coinvariants use
-    Rep-additive_coinvariants_tensor, Rep-additive_module_cat_coinvariants_functor,
-    Rep-epi_module_cat_app_coinvariants_mk, Rep-is_left_adjoint_coinvariants_functor,
-    Rep-linear_coinvariants_tensor, Rep-linear_module_cat_coinvariants_functor,
-    Rep-preserves_zero_morphisms_coinvariants, Representation-Coinvariants-add_comm_group,
-    Representation-Coinvariants-coded, Representation-Coinvariants-finite,
-    Representation-Coinvariants-has_module, Representation-Coinvariants-wrap-cast,
-    Representation-is_trivial_to_coinvariants
-use mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.MulAction
+    Coded, Fin, Zero, ap, fun_ext, fun_ext⁻, in_eq, in_refl, law, out_eq, refl, subst, sym,
+    Π_coded', ℕ, ⇑, ⇓, 𝟘, ↥◌, ◌+◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Fin-is_empty', default, ◌+⟨◌⟩◌, ◌→₀◌, ⟦◌⟧⟨◌⟩
+from mathlib.Prelude.Category use
+    CategoryStruct-comp, Epi, IsIso, Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, hom⟨◌⟩, ⌜◌⌝,
+    ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌
 from mathlib.RepresentationTheory.Homological.GroupHomology.Basic use
-    group_homology, group_homology-cycles, group_homology-inhomogeneous_chains
+    group_homology, group_homology-cycles, group_homology-cycles_mk,
+    group_homology-inhomogeneous_chains, group_homology-π
+from mathlib.RepresentationTheory.Homological.GroupHomology.Functoriality use
+    group_homology-chains_functor, group_homology-chains_functor-map, group_homology-chains_map,
+    group_homology-chains_map-id-f-hom-eq-map_range, group_homology-chains_map_id_f_map_epi,
+    group_homology-chains_map_id_f_map_mono, group_homology-chains_map₁, group_homology-functor,
+    group_homology-map_short_complex_h1-comm₂₃, group_homology-preserves_zero_morphisms,
+    group_homology-preserves_zero_morphisms_chains
+from mathlib.RepresentationTheory.Homological.GroupHomology.FunctorialityCasts use
+    group_homology-chains_map-id-f-hom-eq-map_range-cast, group_homology-map_short_complex_h1-cast
+use mathlib.RepresentationTheory.Homological.GroupHomology.FunctorialityCasts.Quiver
 from mathlib.RepresentationTheory.Homological.GroupHomology.LowDegree use
-    group_homology-H0, group_homology-H1, group_homology-H2, group_homology-cycles₁,
-    group_homology-cycles₂, group_homology-epi_module_cat_h0_π, group_homology-epi_module_cat_h1_π,
-    group_homology-epi_module_cat_h2_π, group_homology-epi_short_complex_h0,
-    group_homology-short_complex_h1, group_homology-short_complex_h2
+    group_homology-chains_iso₀, group_homology-chains_iso₁, group_homology-chains_iso₂,
+    group_homology-cycles_mk₀-eq, group_homology-cycles_mk₁-eq,
+    group_homology-cycles_mk₁-eq-d-eq-zero, group_homology-cycles_mk₂-eq,
+    group_homology-cycles_mk₂-eq-d-eq-zero, group_homology-cycles₁, group_homology-cycles₂,
+    group_homology-d₁₀, group_homology-d₂₁, group_homology-d₂₁-comp-d₁₀_apply,
+    group_homology-eq-d₁₀-comp-inv, group_homology-eq-d₂₁-comp-inv, group_homology-h0_π,
+    group_homology-h1_π, group_homology-h2_π
+from mathlib.RepresentationTheory.Homological.GroupHomology.LowDegreeCasts use
+    group_homology-cycles₁-cast
 from mathlib.RepresentationTheory.Intertwining use
-    Representation-Equiv-equiv_like-coe, Representation-IntertwiningMap-add_comm_group,
-    Representation-IntertwiningMap-add_comm_monoid, Representation-IntertwiningMap-coded,
-    Representation-IntertwiningMap-fun_like, Representation-IntertwiningMap-fun_like-coe,
-    Representation-IntertwiningMap-has_module, Representation-IntertwiningMap-has_smul_nat,
-    Representation-IntertwiningMap-linear_map_class
+    Representation-IntertwiningMap-add_monoid_hom_class, Representation-IntertwiningMap-coded,
+    Representation-IntertwiningMap-fun_like, Representation-IntertwiningMap-fun_like-coe
 from mathlib.RepresentationTheory.Rep.Basic use
-    Rep, Rep-Hom-coded, Rep-V, Rep-V-coded, Rep-V-unwrap-cast, Rep-V-wrap-cast, Rep-abelian,
-    Rep-add_comm_group_hom, Rep-additive_forget₂, Rep-braided_category, Rep-category, Rep-coded,
-    Rep-concrete_category, Rep-concrete_category-coe, Rep-faithful_module_cat, Rep-h_v1, Rep-h_v2,
-    Rep-has_add_hom, Rep-has_binary_biproducts, Rep-has_colimits, Rep-has_forget_to_module_cat,
-    Rep-has_limits, Rep-has_neg_hom, Rep-has_smul_hom, Rep-has_smul_int_hom, Rep-has_smul_nat_hom,
-    Rep-has_sub_hom, Rep-has_zero_hom, Rep-has_zero_object, Rep-inhabited,
-    Rep-is_equivalence_action_to_rep, Rep-is_equivalence_rep_to_action, Rep-is_trivial,
-    Rep-is_trivial_obj_module_cat_trivial_functor, Rep-is_trivial_trivial, Rep-is_trivial_v,
-    Rep-lax_monoidal_action_type_linearization, Rep-linear, Rep-linear_forget₂, Rep-module_hom,
-    Rep-monoidal_action_type_linearization, Rep-monoidal_category, Rep-monoidal_closed,
-    Rep-monoidal_linear, Rep-monoidal_preadditive, Rep-oplax_monoidal_action_type_linearization,
-    Rep-preadditive, Rep-preserves_colimits_forget, Rep-preserves_limits_forget,
-    Rep-reflects_colimits_of_size_module_cat, Rep-reflects_isomorphisms_forget,
-    Rep-reflects_limits_of_size_module_cat, Rep-symmetric_category, Rep-ρ, ↥ᴿ◌
-from mathlib.RingTheory.Finiteness.Basic use Module-Finite-quotient
-from mathlib.SolverAdapter.Plain use by_default
-pub mod AddCommGroup where
-  pub from mathlib.Algebra.Group.Defs.AddCommGroup use to_add_comm_monoid
-pub mod AddCommMonoid where
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.AddCommMonoid use
-      via_rep_res_chains
-  pub from mathlib.RepresentationTheory.Homological.GroupHomology.LowDegreeCasts.AddCommMonoid use
-      via_coinvariants
-pub mod AddMonoid where
-  pub from mathlib.Algebra.Group.Monoid.AddMonoid use to_add_zero_class
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.AddMonoid use
-      via_rep_res_sub_neg, via_res_rep'
-mod Con where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.Con use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.Con use lift
-pub mod DFunLike where
-  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
-pub mod Finsupp where
+    Rep, Rep-V, Rep-V-coded, Rep-additive_forget₂, Rep-category, Rep-coded, Rep-h_v1, Rep-h_v2,
+    Rep-has_forget_to_module_cat, Rep-preadditive, Rep-preserves_colimits_forget,
+    Rep-preserves_limits_forget, Repᶜ, ↥ᴿ◌
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use has_of_nat
+  pub from mathlib.Basic.IsEmpty.Defs.Fin use is_empty'
+  pub from mathlib.Basic.Unique.Fin use unique
+  pub from mathlib.Core.Prelude.Fin use coded
+mod Finsupp where
   pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_comm_group, add_comm_monoid
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded, ext, fun_like, has_zero
   pub from mathlib.Data.Finsupp.SMul.Finsupp use has_module
-pub mod Module where
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.Module use
-      via_rep_res_cochains_map
-  pub from mathlib.RepresentationTheory.Homological.GroupHomology.LowDegree.Module use
-      via_homology_cycles_one, via_homology_cycles_two
-  pub from mathlib.RepresentationTheory.Homological.GroupHomology.LowDegreeCasts.Module use
-      via_coinvariants_functor, via_of_fin_one_finsupp, via_of_fin_three_finsupp,
-      via_of_fin_two_finsupp, via_of_fin_zero_finsupp, via_of_finsupp
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  pub from mathlib.Data.Finsupp.Single.Finsupp use map_range-single, single
+  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
+      lmap_domain, lmap_domain-id, map_range-linear_map_apply
+  pub from mathlib.LinearAlgebra.Finsupp.Pi.Finsupp use
+      ker-map_range, range-map_range-linear_map, submodule, unique_linear_equiv_symm_apply
+  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use dom_congr, equiv_map_domain
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use map_range-linear_map
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use dom_l_congr
+
+mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      eval, preserves_zero_morphisms_eval
+  pub from mathlib.Algebra.Homology.HomologicalComplexAbelian.HomologicalComplex use
+      ShortExact-of_degreewise_ShortExact
+  unfoldable pub from mathlib.Algebra.Homology.ConcreteCategory.HomologicalComplex use cycles_mk
+
+  pub mod HomologySequence where
+    pub from mathlib.Algebra.Homology.HomologySequence.HomologicalComplex.HomologySequence use
+        snake_input
+
+mod LinearEquiv where
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv use to_module_iso-inv
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use equiv_like
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv use to_module_iso
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coded, fun_like, semilinear_map_class
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot, mem-ker
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.RepresentationTheory.Homological.GroupHomology.FunctorialityCasts.LinearMap use
+      cast_res_target
+  unfoldable pub from mathlib.RepresentationTheory.Homological.GroupHomology.LowDegreeCasts.LinearMap use
+      cast_chains_prod_single, cast_finsupp_to_rep
+
+mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Abelian.ModuleCat use abelian
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+      carrier_coded, coded, comp_apply, concrete_category, forget₂_add_comm_grp_additive,
+      has_forget_to_add_comm_group, hom_coded, module_category, of
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use carrier-coded
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_add
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
 mod Rep where
-  pub from mathlib.RepresentationTheory.Coinvariants.Rep use
-      coinvariants_functor, coinvariants_short_complex, quotient_to_coinvariants,
-      quotient_to_coinvariants_functor, to_coinvariants
-  pub from mathlib.RepresentationTheory.Rep.Basic.Rep use of
-  pub from mathlib.RepresentationTheory.Rep.Res.Rep use res, res_functor
-pub mod Representation where
-  pub from mathlib.RepresentationTheory.Coinvariants.Representation use Coinvariants
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.Representation use
-      cast_monoid_hom, cast_representation
-  pub from mathlib.RepresentationTheory.Intertwining.Representation use IntertwiningMap
-  unfoldable pub from mathlib.RepresentationTheory.Basic.Representation use of_quotient
-pub mod SMul where
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.SMul use
-      via_res'
-pub mod Zero where
-  pub from mathlib.RepresentationTheory.Homological.GroupCohomology.FunctorialityCasts.Zero use
-      via_res_carrier
+  pub from mathlib.RepresentationTheory.Rep.Basic.Rep use
+      Mono-iff_Injective, forget₂-ModuleCat-map, has_forget_to_module_cat
+  pub from mathlib.RepresentationTheory.Rep.Res.Rep use res
+  unfoldable pub from mathlib.RepresentationTheory.Rep.Basic.Rep use
+      V-coded, V-unwrap, V-wrap, ρ-cast
 
-unfoldable abbrev pub group_homology-chains_map-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃} (x : ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ (Rep.res c b))
-    → ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ b
-unfolding Rep-V
-group_homology-chains_map-cast x = x
+  pub mod Hom where
+    pub from mathlib.RepresentationTheory.Rep.Basic.Rep.Hom use hom, to_module_cat_hom
 
-pub mod LinearMap where
-  unfoldable abbrev pub cast_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        α₁
-        (↥ᴿ b)
-        ⦃mN = AddCommMonoid.via_rep_res_chains AddCommGroup.to_add_comm_monoid⦄
-        ⦃modRN = Module.via_rep_res_cochains_map (Rep-h_v2 (Rep.res c b))⦄)
-      → ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ b
-  unfolding Rep-V
-  cast_res x = x
-
-pub mod Representation where
+mod Representation where
   pub mod IntertwiningMap where
-    unfoldable abbrev pub cast_res_target {ℓ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-        ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-        {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-        (x : IntertwiningMap (Rep-ρ a) (Rep-ρ (Rep.res c b)))
-        → IntertwiningMap ⦃mW = _⦄ ⦃modAW = _⦄
-            (Rep-ρ a)
-            (cast_representation {b = c} (MonoidHom.comp (Rep-ρ b) c))
-    unfolding Rep-V
-    cast_res_target x = x
+    pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use fun_like
 
-unfoldable abbrev pub group_homology-chains_map-f-hom-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : ℕ}
-    (x : ↥ᴹ (ModuleCat.of α₁ ((Fin c → α₂) →₀ ↥ᴿ a))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin c → α₃) →₀ ↥ᴿ b)))
-    → ((Fin c → α₂) →₀ ↥ᴿ a) →ₗ⟨ α₁ ⟩ (Fin c → α₃) →₀ ↥ᴿ b
-unfolding ModuleCat-carrier
-group_homology-chains_map-f-hom-cast x = x
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
+  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
+  pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.ShortComplex use
+      ModuleCat-Exact_iff_range-eq-ker, preserves_homology_module_cat
+  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
 
-pub mod LinearMap where
-  unfoldable abbrev pub cast_res_cod {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c d : α₂ →* α₃} (x : ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ (Rep.res d b))
-      → ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ (Rep.res c b)
-  unfolding Rep-V
-  cast_res_cod x = x
+  pub mod Exact where
+    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use map
+    pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.ShortComplex.Exact use
+        ModuleCat-range-eq-ker
 
-unfoldable abbrev pub group_homology-lsingle-comp-chains_map-f-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃} {d : ℕ}
-    (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ ((Fin d → α₃) →₀ ↥ᴿ (Rep.res c b)))
-    → ModuleCat.of α₁ (↥ᴿ a) ⟶ (group_homology-inhomogeneous_chains b).X d
-unfolding Rep-V
-group_homology-lsingle-comp-chains_map-f-cast x = x
+  pub mod ShortExact where
+    pub from mathlib.Algebra.Homology.ConcreteCategory.ShortComplex.ShortExact use
+        d-eq-zero_of_f-eq-d_apply, δ_apply
+    pub from mathlib.Algebra.Homology.HomologySequence.ShortComplex.ShortExact use
+        homology-Exact₁, homology-Exact₂, homology-Exact₃
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
+        Epi-g, Mono-f, exact, map_of_exact, mk
+    unfoldable pub from mathlib.Algebra.Homology.HomologySequence.ShortComplex.ShortExact use δ
 
-pub mod Neg where
-  abbrev pub via_res_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Neg (↥ᴿ (Rep.res b a)))
-      → Neg (↥ᴿ a)
-  via_res_rep x = record { neg = λ a. ⇓ (-◌ ⦃i = x⦄ (⇑ a)) }
+  pub mod SnakeInput where
+    pub from mathlib.Algebra.Homology.ShortComplex.SnakeLemma.ShortComplex.SnakeInput use
+        Epi-δ, IsIso-δ, L₁', L₂', Mono-δ
 
-pub mod Sub where
-  abbrev pub via_res_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Sub (↥ᴿ (Rep.res b a)))
-      → Sub (↥ᴿ a)
-  via_res_rep x = record { sub = λ a a''. ⇓ (⇑ a -⟬ x ⟭ ⇑ a'') }
+pub group_homology-map-chains_functor-ShortExact {ℓ} :
+    {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
+    {X : ShortComplex (Repᶜ k G)} (hX : ShortComplex.ShortExact X)
+    → ShortComplex.ShortExact (ShortComplex.map X (group_homology-chains_functor k G))
+group_homology-map-chains_functor-ShortExact {k} ⦃ck⦄ {G} {X} hX =
+    HomologicalComplex.ShortExact-of_degreewise_ShortExact _ λ i.
+      ShortComplex.ShortExact.mk
+        ((ShortComplex.ModuleCat-Exact_iff_range-eq-ker _).1 (
+          ap LinearMap.range (group_homology-chains_map-id-f-hom-eq-map_range i X.f)
+          ∙ (unfold LinearMap.cast_to_module_cat_of in fin i)
+          ∙ sym (ap LinearMap.ker (group_homology-chains_map-id-f-hom-eq-map_range i X.g))))
+        ⦃mono_f = group_homology-chains_map_id_f_map_mono X.f
+          ⦃monoφ = ShortComplex.ShortExact.Mono-f hX⦄ i⦄
+        ⦃epi_g = group_homology-chains_map_id_f_map_epi X.g
+          ⦃epiφ = ShortComplex.ShortExact.Epi-g hX⦄ i⦄
+  where
+    hrk :
+        LinearMap.range (Rep.Hom.hom (⇓ X.f)).to_linear_map
+        ≡ LinearMap.ker (Rep.Hom.hom (⇓ X.g)).to_linear_map
+    hrk =
+        let F = forget₂⟨ Rep.has_forget_to_module_cat ⦃ck = ck⦄ ⟩ in
+        let hex : ShortComplex.Exact (ShortComplex.map X F) =
+          ShortComplex.Exact.map (ShortComplex.ShortExact.exact hX) F in
+        let h2 : LinearMap.range (ModuleCat.Hom.hom (⇓ (↟ (Rep.Hom.hom (⇓ X.f)).to_linear_map)))
+            ≡ LinearMap.ker (ModuleCat.Hom.hom (⇓ (↟ (Rep.Hom.hom (⇓ X.g)).to_linear_map))) =
+          sym (
+            ap
+              (λ (h : F.obj X.X₁ ⟶⟨ ModuleCat.module_category k ⟩ F.obj X.X₂).
+                LinearMap.range (ModuleCat.Hom.hom (⇓ h)))
+              (Rep.forget₂-ModuleCat-map X.f))
+          ∙ ShortComplex.Exact.ModuleCat-range-eq-ker hex
+          ∙ ap
+              (λ (h : F.obj X.X₂ ⟶⟨ ModuleCat.module_category k ⟩ F.obj X.X₃).
+                LinearMap.ker (ModuleCat.Hom.hom (⇓ h)))
+              (Rep.forget₂-ModuleCat-map X.g) in
+        unfold ModuleCat-carrier in h2
 
-pub mod ZSMul where
-  abbrev pub via_res_carrier {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : ZSMul (↥ᴿ (Rep.res b a)))
-      → ZSMul (↥ᴿ a)
-  via_res_carrier x = record { zsmul = λ a a''. ⇓ (x.zsmul a (⇑ a'')) }
+    fin : (i : ℕ)
+        → LinearMap.range (Finsupp.map_range-linear_map (Rep.Hom.hom (⇓ X.f)).to_linear_map)
+          ≡ LinearMap.ker
+              (Finsupp.map_range-linear_map {α = Fin i → G} (Rep.Hom.hom (⇓ X.g)).to_linear_map)
+    fin i =
+        Finsupp.range-map_range-linear_map (Rep.Hom.hom (⇓ X.f)).to_linear_map
+          ((LinearMap.ker-eq-bot {f = (Rep.Hom.hom (⇓ X.f)).to_linear_map}).1 (
+            Injective.fold λ a b e.
+              Injective.unfold ((Rep.Mono-iff_Injective X.f).0 (ShortComplex.ShortExact.Mono-f hX))
+                a b unfold DFunLike.coe in e))
+          (Fin i → G)
+        ∙ ap Finsupp.submodule (fun_ext λ _. hrk)
+        ∙ sym (Finsupp.ker-map_range (Rep.Hom.hom (⇓ X.g)).to_linear_map (Fin i → G))
 
-pub mod SubNegMonoid where
-  abbrev pub via_res_rep' {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : SubNegMonoid (↥ᴿ (Rep.res b a)))
-      → SubNegMonoid (↥ᴿ a)
-  via_res_rep' x = record {
-    to_add_monoid = AddMonoid.via_res_rep' x.to_add_monoid;
-    to_neg = Neg.via_res_rep x.to_neg;
-    to_sub = Sub.via_res_rep x.to_sub;
-    to_zsmul = ZSMul.via_res_carrier x.to_zsmul;
-    sub_eq_add_neg' = unfold Rep-V in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold Rep-V in x.zsmul_zero'';
-    zsmul_succ'' = unfold Rep-V in x.zsmul_succ'';
-    zsmul_neg'' = unfold Rep-V in x.zsmul_neg'';
-  }
+mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄
+    ⦃gG : Group G⦄ where
+  -- The short complex Hᵢ(G, X₃) ⟶ Hⱼ(G, X₁) ⟶ Hⱼ(G, X₂) associated to an exact sequence of
+  -- representations 0 ⟶ X₁ ⟶ X₂ ⟶ X₃ ⟶ 0.
+  abbrev pub group_homology-map_short_complex₁ :
+      {X : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} k G)} (hX : ShortComplex.ShortExact X) {i j : ℕ}
+      (hij : j + 1 ≐ i)
+      → ShortComplex ⌜ ModuleCat {ℓ, ℓ} k ⌝
+  group_homology-map_short_complex₁ hX {i} {j} hij = ShortComplex.SnakeInput.L₂' (
+      HomologicalComplex.HomologySequence.snake_input
+        (group_homology-map-chains_functor-ShortExact hX) i j hij)
 
-pub mod AddGroup where
-  abbrev pub via_res_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : AddGroup (↥ᴿ (Rep.res b a)))
-      → AddGroup (↥ᴿ a)
-  via_res_rep x = record {
-    to_sub_neg_monoid = SubNegMonoid.via_res_rep' x.to_sub_neg_monoid;
-    neg_add_cancel' = unfold Rep-V in x.neg_add_cancel';
-  }
+  -- The short complex Hᵢ(G, X₁) ⟶ Hᵢ(G, X₂) ⟶ Hᵢ(G, X₃) associated to a short complex of
+  -- representations `X₁ ⟶ X₂ ⟶ X₃`.
+  abbrev pub group_homology-map_short_complex₂ :
+      (X : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} k G)) (i : ℕ) → ShortComplex ⌜ ModuleCat {ℓ, ℓ} k ⌝
+  group_homology-map_short_complex₂ X i = ShortComplex.map X (group_homology-functor k G i)
 
-pub mod AddCommGroup where
-  abbrev pub via_res_rep_sub_neg {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : AddCommGroup (↥ᴿ (Rep.res b a)))
-      → AddCommGroup (↥ᴿ a)
-  via_res_rep_sub_neg x = record {
-    to_add_group = AddGroup.via_res_rep x.to_add_group;
-    add_comm' = unfold Rep-V in x.add_comm';
-  }
+  mod _ {X : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} k G)} (hX : ShortComplex.ShortExact X) where
+    -- The short complex Hᵢ(G, X₂) ⟶ Hᵢ(G, X₃) ⟶ Hⱼ(G, X₁) associated to an exact sequence of
+    -- representations 0 ⟶ X₁ ⟶ X₂ ⟶ X₃ ⟶ 0.
+    abbrev pub group_homology-map_short_complex₃ :
+        {i j : ℕ} (hij : j + 1 ≐ i) → ShortComplex ⌜ ModuleCat {ℓ, ℓ} k ⌝
+    group_homology-map_short_complex₃ {i} {j} hij = ShortComplex.SnakeInput.L₁' (
+        HomologicalComplex.HomologySequence.snake_input
+          (group_homology-map-chains_functor-ShortExact hX) i j hij)
 
-pub mod Module where
-  abbrev pub via_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Module α₁ (↥ᴿ a))
-      → Module α₁
-          (↥ᴿ a)
-          ⦃mM = AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_res_rep_sub_neg (Rep-h_v1 (Rep.res b a))⦄⦄
-  via_res x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = x.to_distrib_mul_action.to_mul_action;
-      smul_zero' = unfold Rep-V in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold Rep-V in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold Rep-V in x.add_smul';
-    zero_smul' = unfold Rep-V in x.zero_smul';
-  }
+    -- Exactness of Hᵢ(G, X₃) ⟶ Hⱼ(G, X₁) ⟶ Hⱼ(G, X₂).
+    pub group_homology-map_short_complex₁-Exact :
+        {i j : ℕ} (hij : j + 1 ≐ i) → ShortComplex.Exact (group_homology-map_short_complex₁ hX hij)
+    unfolding ShortComplex.ShortExact.δ
+    group_homology-map_short_complex₁-Exact {i} {j} hij =
+        ShortComplex.ShortExact.homology-Exact₁ (group_homology-map-chains_functor-ShortExact hX) i
+          j hij
 
-unfoldable abbrev pub group_homology-lsingle-comp-chains_map-f_assoc-cast_res_linear_map {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} {b : Rep α₁ α₃}
-    {c : α₂ →* α₃}
-    (x : ◌→ₗ⟨◌⟩◌
-      (↥ᴿ a)
-      α₁
-      (↥ᴿ b)
-      ⦃mN = _⦄
-      ⦃modRN = Module.via_rep_res_cochains_map {b = c} (Rep-h_v2 (Rep.res c b))⦄)
-    → ◌→ₗ⟨◌⟩◌ (↥ᴿ a) α₁ (↥ᴿ b) ⦃mN = _⦄ ⦃modRN = Module.via_res {b = c} (Rep-h_v2 b)⦄
-unfolding Rep-V
-group_homology-lsingle-comp-chains_map-f_assoc-cast_res_linear_map x = x
+    -- Exactness of Hᵢ(G, X₁) ⟶ Hᵢ(G, X₂) ⟶ Hᵢ(G, X₃).
+    pub group_homology-map_short_complex₂-Exact :
+        (i : ℕ) → ShortComplex.Exact (group_homology-map_short_complex₂ X i)
+    group_homology-map_short_complex₂-Exact i =
+        ShortComplex.ShortExact.homology-Exact₂ (group_homology-map-chains_functor-ShortExact hX) i
 
-pub mod SMul where
-  unfoldable abbrev pub cast {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : (Fin c → α₃) →₀ ↥ᴿ (Rep.res b a))
-      → ((Fin c → α₃) →₀ (↥ᴿ a))
-          ⦃zeroβ = Zero.via_res_carrier {b = b} AddZeroClass.to_add_zero.to_zero⦄
-  unfolding Rep-V
-  cast x = x
+    -- Exactness of Hᵢ(G, X₂) ⟶ Hᵢ(G, X₃) ⟶ Hⱼ(G, X₁).
+    pub group_homology-map_short_complex₃-Exact :
+        {i j : ℕ} (hij : j + 1 ≐ i) → ShortComplex.Exact (group_homology-map_short_complex₃ hij)
+    unfolding ShortComplex.ShortExact.δ
+    group_homology-map_short_complex₃-Exact {i} {j} hij =
+        ShortComplex.ShortExact.homology-Exact₃ (group_homology-map-chains_functor-ShortExact hX) i
+          j hij
 
-pub mod Finsupp where
-  unfoldable abbrev pub cast_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : (Fin c → α₃) →₀ ↥ᴿ (Rep.res b a))
-      → ((Fin c → α₃) →₀ (↥ᴿ a))
-          ⦃zeroβ = Zero.via_res_carrier {b = b} AddZeroClass.to_add_zero.to_zero⦄
-  unfolding Rep-V
-  cast_to_zero x = x
+    -- The connecting homomorphism Hᵢ(G, X₃) ⟶ Hⱼ(G, X₁) associated to an exact sequence 0 ⟶ X₁ ⟶ X₂
+    -- ⟶ X₃ ⟶ 0 of representations.
+    abbrev pub group_homology-δ :
+        (i j : ℕ) (hij : j + 1 ≐ i) → group_homology X.X₃ i ⟶ group_homology X.X₁ j
+    group_homology-δ i j hij =
+        ShortComplex.ShortExact.δ (group_homology-map-chains_functor-ShortExact hX) i j hij
 
-pub mod SMul where
-  unfoldable abbrev pub cast_res_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : ◌→₀◌
-        (Fin c → α₃)
-        (↥ᴿ a)
-        ⦃zeroβ = Zero.via_res_carrier
-          (AddZeroClass.to_add_zero
-            ⦃i = AddMonoid.to_add_zero_class
-              ⦃i = (AddCommGroup.to_add_comm_monoid
-                {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-      → (Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)
-  unfolding Rep-V
-  cast_res_finsupp x = x
+    pub group_homology-Epi-δ_of_IsZero :
+        (n : ℕ) (h : IsZero ⌜ ModuleCat k ⌝ (group_homology X.X₂ n))
+        → Epi (group_homology-δ (n + 1) n in_refl)
+    unfolding ShortComplex.ShortExact.δ
+    group_homology-Epi-δ_of_IsZero n h = ShortComplex.SnakeInput.Epi-δ _ h
 
-pub mod Neg where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : Neg ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → Neg (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record { neg = λ a. Finsupp.cast_to_zero (-◌ ⦃i = x⦄ (SMul.cast_res_finsupp a)) }
+    pub group_homology-Mono-δ_of_IsZero :
+        (n : ℕ) (h : IsZero ⌜ ModuleCat k ⌝ (group_homology X.X₂ (n + 1)))
+        → Mono (group_homology-δ (n + 1) n in_refl)
+    unfolding ShortComplex.ShortExact.δ
+    group_homology-Mono-δ_of_IsZero n h = ShortComplex.SnakeInput.Mono-δ _ h
 
-pub mod Sub where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : Sub ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → Sub (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    sub = λ a a''. Finsupp.cast_to_zero (SMul.cast_res_finsupp a -⟬ x ⟭ SMul.cast_res_finsupp a'');
-  }
-
-pub mod ZSMul where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : ZSMul ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → ZSMul (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    zsmul = λ a a''. Finsupp.cast_to_zero (x.zsmul a (SMul.cast_res_finsupp a''));
-  }
-
-pub mod NSMul where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : NSMul ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → NSMul (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    nsmul = λ a a''. Finsupp.cast_to_zero (x.nsmul a (SMul.cast_res_finsupp a''));
-  }
+    pub group_homology-IsIso-δ_of_IsZero :
+        (n : ℕ) (hs : IsZero ⌜ ModuleCat k ⌝ (group_homology X.X₂ (n + 1)))
+        (h : IsZero ⌜ ModuleCat k ⌝ (group_homology X.X₂ n))
+        → IsIso (group_homology-δ (n + 1) n in_refl)
+    unfolding ShortComplex.ShortExact.δ
+    group_homology-IsIso-δ_of_IsZero n hs h = ShortComplex.SnakeInput.IsIso-δ _ hs h
 
 pub mod Zero where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : Zero ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
+  abbrev pub via_module_cat_chains_next {ℓ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃gα₂ : Group α₂⦄ {a : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} α₁ α₂)} {b : ℕ}
+      (x : Zero ((Fin (ComplexShape.next (ComplexShape.down ℕ) b) → α₂) →₀ ↥ᴿ a.X₁))
       → Zero (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record { zero = Finsupp.cast_to_zero (𝟘 ⦃i = x⦄) }
+          ↥ᴹ (
+            (group_homology-inhomogeneous_chains a.X₁).X
+              (ComplexShape.next (ComplexShape.down ℕ) b)))
+  via_module_cat_chains_next x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
 
-pub mod Add where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : Add ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → Add (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    add = λ a a''. Finsupp.cast_to_zero (SMul.cast_res_finsupp a +⟬ x ⟭ SMul.cast_res_finsupp a'');
-  }
+mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
+    {X : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} k G)} (hX : ShortComplex.ShortExact X) {i j : ℕ}
+    {y : (Fin i → G) →₀ ↥ᴿ X.X₂} {x : (Fin j → G) →₀ ↥ᴿ X.X₁}
+    (hx : ⟦ Finsupp.map_range-linear_map {α = Fin j → G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ x
+      ≐ ⇓ (⟦ (group_homology-inhomogeneous_chains X.X₂).d i j ⟧ (⇑ y))) where
+  pub group_homology-cycles_mk_of_comp_eq_d-d-eq-zero :
+      ⟦ (group_homology-inhomogeneous_chains X.X₁).d j (ComplexShape.next (ComplexShape.down ℕ) j) ⟧
+        (⇑ x)
+      ≐ 𝟘 ⦃i = Zero.via_module_cat_chains_next {a = X} {b = j} Finsupp.has_zero⦄
+  group_homology-cycles_mk_of_comp_eq_d-d-eq-zero =
+      in_eq
+        let h =
+            ShortComplex.ShortExact.d-eq-zero_of_f-eq-d_apply
+              ⦃conCFC = ModuleCat.concrete_category k⦄
+              (group_homology-map-chains_functor-ShortExact hX) i j
+              (unfold AddCommGrpCat-carrier ModuleCat-carrier Rep-V in y)
+              (unfold AddCommGrpCat-carrier ModuleCat-carrier Rep-V in x)
+              (rw (group_homology-chains_functor-map k G X.f)
+                let e = fun_ext⁻ (
+                    ap (DFunLike.coe ⦃i = LinearMap.fun_like⦄)
+                      (group_homology-chains_map-id-f-hom-eq-map_range j X.f)) in
+                  let hx' = out_eq hx in
+                  unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp DFunLike.coe
+                    Finsupp.map_range-linear_map LinearMap.to_add_monoid_hom ModuleCat-carrier
+                    Quiver.Hom-cast_res Rep-V Rep.ρ-cast
+                    group_homology-chains_map-id-f-hom-eq-map_range-cast in
+                  e x ∙ hx')
+              (ComplexShape.next (ComplexShape.down ℕ) j) in
+          unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp DFunLike.coe
+            LinearMap.to_add_monoid_hom ModuleCat-carrier Rep-V in
+          h
 
-pub mod AddMonoid where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : AddMonoid ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → AddMonoid (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    to_zero = Zero.via_to_zero x.to_zero;
-    to_add = Add.via_to_zero x.to_add;
-    add_assoc' = unfold Rep-V in x.add_assoc';
-    zero_add' = unfold Rep-V in x.zero_add';
-    add_zero' = unfold Rep-V in x.add_zero';
-    to_nsmul = NSMul.via_to_zero x.to_nsmul;
-    nsmul_zero' = unfold Rep-V in x.nsmul_zero';
-    nsmul_succ' = unfold Rep-V in x.nsmul_succ';
-  }
+  -- Given an exact sequence of `G`-representations 0 ⟶ X₁ ⟶f X₂ ⟶g X₃ ⟶ 0, this expresses an
+  -- `n`-chain x : Gⁿ →₀ X₁ such that f ∘ x ∈ Bₙ(G, X₂) as a cycle.
+  abbrev pub group_homology-cycles_mk_of_comp_eq_d : ↥ᴹ (group_homology-cycles X.X₁ j)
+  group_homology-cycles_mk_of_comp_eq_d =
+      group_homology-cycles_mk j (ComplexShape.next (ComplexShape.down ℕ) j) in_refl x
+        group_homology-cycles_mk_of_comp_eq_d-d-eq-zero
 
-pub mod SubNegMonoid where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : SubNegMonoid ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → SubNegMonoid (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    to_add_monoid = AddMonoid.via_to_zero x.to_add_monoid;
-    to_neg = Neg.via_to_zero x.to_neg;
-    to_sub = Sub.via_to_zero x.to_sub;
-    to_zsmul = ZSMul.via_to_zero x.to_zsmul;
-    sub_eq_add_neg' = unfold Rep-V in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold Rep-V in x.zsmul_zero'';
-    zsmul_succ'' = unfold Rep-V in x.zsmul_succ'';
-    zsmul_neg'' = unfold Rep-V in x.zsmul_neg'';
-  }
-
-pub mod AddGroup where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : AddGroup ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → AddGroup (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (AddCommGroup.to_add_comm_monoid
-                    {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    to_sub_neg_monoid = SubNegMonoid.via_to_zero x.to_sub_neg_monoid;
-    neg_add_cancel' = unfold Rep-V in x.neg_add_cancel';
-  }
-
-pub mod AddCommGroup where
-  abbrev pub via_to_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃} {c : ℕ}
-      (x : AddCommGroup ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → AddCommGroup (
-          ◌→₀◌
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃zeroβ = Zero.via_res_carrier
-              (AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
-                  ⦃i = (to_add_comm_monoid {G = ↥ᴿ (Rep.res b a)}).to_add_monoid⦄⦄).to_zero⦄)
-  via_to_zero x = record {
-    to_add_group = AddGroup.via_to_zero x.to_add_group;
-    add_comm' = unfold Rep-V in x.add_comm';
-  }
-
-pub mod Module where
-  abbrev pub via_add_comm_group_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      {c : ℕ} (x : Module α₁ ((Fin c → α₃) →₀ ↥ᴿ (Rep.res b a)))
-      → let l =
-          Zero.via_res_carrier {a = a} {b = b}
-            (AddZeroClass.to_add_zero {M = ↥ᴿ (Rep.res b a)}).to_zero in
-        Module α₁
-          (◌→₀◌ (Fin c → α₃) (↥ᴿ a) ⦃zeroβ = l⦄)
-          ⦃mM = AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_to_zero {b = b} Finsupp.add_comm_group⦄⦄
-  via_add_comm_group_res x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a a''. SMul.cast (
-                a
-                •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭
-                  SMul.cast_res_finsupp a'');
-          };
-          mul_smul' =
-              unfold Rep-V in x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold Rep-V in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold Rep-V in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold Rep-V in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold Rep-V in x.add_smul';
-    zero_smul' = unfold Rep-V in x.zero_smul';
-  }
-
-unfoldable abbrev pub group_homology-lsingle-comp-chains_map-f_assoc-cast_hom {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃} {d : ℕ}
-    (x : let instance ic = (AddCommGroup.to_add_comm_monoid {G = ↥ᴿ (Rep.res c b)}).to_add_monoid in
-      ModuleCat.of α₁ (↥ᴿ a)
-      ⟶ ModuleCat.of α₁
-          (◌→₀◌
-            (Fin d → α₃)
-            (↥ᴿ b)
-            ⦃zeroβ = Zero.via_res_carrier {a = b} {b = c}
-              (AddZeroClass.to_add_zero {M = ↥ᴿ (Rep.res c b)}).to_zero⦄)
-          ⦃gX = AddCommGroup.via_to_zero {b = c} Finsupp.add_comm_group⦄
-          ⦃modRX = Module.via_add_comm_group_res {b = c}
-            (Finsupp.has_module (Fin d → α₃) (↥ᴿ (Rep.res c b)) {R = α₁})⦄)
-    → ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ ((Fin d → α₃) →₀ ↥ᴿ b) ⦃gX = Finsupp.add_comm_group⦄
-unfolding Rep-V
-group_homology-lsingle-comp-chains_map-f_assoc-cast_hom x = x
-
-pub mod Module where
-  abbrev pub via_to_semiring_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Module α₁ (↥ᴿ (Rep.res b a)))
-      → Module α₁
-          (↥ᴿ a)
-          ⦃mM = AddCommMonoid.via_rep_res_chains {b = b} AddCommGroup.to_add_comm_monoid⦄
-  via_to_semiring_res x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = SMul.via_res' x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul;
-          mul_smul' =
-              unfold Rep-V in x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold Rep-V in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold Rep-V in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold Rep-V in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold Rep-V in x.add_smul';
-    zero_smul' = unfold Rep-V in x.zero_smul';
-  }
-
-  abbrev pub via_add_comm_group {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      {c : ℕ}
-      (x : let l =
-          AddCommMonoid.via_rep_res_chains {a = a} {b = b} AddCommGroup.to_add_comm_monoid in
-        Module α₁ (◌→₀◌ (Fin c → α₃) (↥ᴿ a) ⦃zeroβ = _⦄) ⦃mM = Finsupp.add_comm_monoid ⦃mM = l⦄⦄)
-      → let instance ib = (AddCommGroup.to_add_comm_monoid {G = ↥ᴿ (Rep.res b a)}).to_add_monoid in
-        let l =
-          Zero.via_res_carrier {a = a} {b = b}
-            (AddZeroClass.to_add_zero {M = ↥ᴿ (Rep.res b a)}).to_zero in
-        Module α₁
-          (◌→₀◌ (Fin c → α₃) (↥ᴿ a) ⦃zeroβ = l⦄)
-          ⦃mM = AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_to_zero {b = b} Finsupp.add_comm_group⦄⦄
-  via_add_comm_group x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = x.to_distrib_mul_action.to_mul_action;
-      smul_zero' = unfold Rep-V in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold Rep-V in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold Rep-V in x.add_smul';
-    zero_smul' = unfold Rep-V in x.zero_smul';
-  }
-
-unfoldable abbrev pub group_homology-lsingle-comp-chains_map-f_assoc-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-    {c : ℕ}
-    (x : let instance ib = Module.via_to_semiring_res {a = a} {b = b} (Rep-h_v2 (Rep.res b a)) in
-      let l = AddCommMonoid.via_rep_res_chains {a = a} {b = b} AddCommGroup.to_add_comm_monoid in
-      ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        ⦃mM = l⦄
-        α₁
-        (◌→₀◌ (Fin c → α₃) (↥ᴿ a) ⦃zeroβ = _⦄)
-        ⦃mN = Finsupp.add_comm_monoid ⦃mM = l⦄⦄
-        ⦃modRN = Finsupp.has_module (Fin c → α₃) (↥ᴿ a) ⦃mM = l⦄⦄)
-    → let instance ib = (AddCommGroup.to_add_comm_monoid {G = ↥ᴿ (Rep.res b a)}).to_add_monoid in
-      let l =
-        Zero.via_res_carrier {a = a} {b = b}
-          (AddZeroClass.to_add_zero {M = ↥ᴿ (Rep.res b a)}).to_zero in
-      ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_res {b = b} (Rep-h_v2 a)⦄
-        (◌→₀◌ (Fin c → α₃) (↥ᴿ a) ⦃zeroβ = l⦄)
-        ⦃mN = AddCommGroup.to_add_comm_monoid
-          ⦃i = AddCommGroup.via_to_zero {b = b} Finsupp.add_comm_group⦄⦄
-        ⦃modRN = Module.via_add_comm_group {b = b} (
-          Finsupp.has_module
-            (Fin c → α₃)
-            (↥ᴿ a)
-            ⦃mM = AddCommMonoid.via_rep_res_chains {b = b} AddCommGroup.to_add_comm_monoid⦄
-            ⦃modRM = Module.via_to_semiring_res {b = b} (Rep-h_v2 (Rep.res b a))⦄)⦄
-unfolding Rep-V
-group_homology-lsingle-comp-chains_map-f_assoc-cast x = x
-
-unfoldable abbrev pub group_homology-lsingle-comp-chains_map-f_assoc-cast_linear_map {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃} {d : ℕ}
-    (x : let instance ic = (AddCommGroup.to_add_comm_monoid {G = ↥ᴿ (Rep.res c b)}).to_add_monoid in
-      let l =
-        Zero.via_res_carrier {a = b} {b = c}
-          (AddZeroClass.to_add_zero {M = ↥ᴿ (Rep.res c b)}).to_zero in
-      ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        α₁
-        (◌→₀◌ (Fin d → α₃) (↥ᴿ b) ⦃zeroβ = l⦄)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_add_comm_group {b = c} (
-          Finsupp.has_module
-            (Fin d → α₃)
-            (↥ᴿ b)
-            ⦃mM = AddCommMonoid.via_rep_res_chains {b = c} AddCommGroup.to_add_comm_monoid⦄
-            ⦃modRM = Module.via_to_semiring_res {b = c} (Rep-h_v2 (Rep.res c b))⦄)⦄)
-    → let instance ic = (AddCommGroup.to_add_comm_monoid {G = ↥ᴿ (Rep.res c b)}).to_add_monoid in
-      let l =
-        Zero.via_res_carrier {a = b} {b = c}
-          (AddZeroClass.to_add_zero {M = ↥ᴿ (Rep.res c b)}).to_zero in
-      ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        α₁
-        (◌→₀◌ (Fin d → α₃) (↥ᴿ b) ⦃zeroβ = l⦄)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_add_comm_group_res {b = c}
-          (Finsupp.has_module (Fin d → α₃) (↥ᴿ (Rep.res c b)) {R = α₁})⦄
-unfolding Rep-V
-group_homology-lsingle-comp-chains_map-f_assoc-cast_linear_map x = x
-
-unfoldable abbrev pub group_homology-chains_map-f-single-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-    {c : ℕ} (x : (Fin c → α₃) →₀ ↥ᴿ (Rep.res b a))
-    → ↥ᴹ ((group_homology-inhomogeneous_chains a).X c)
-unfolding ModuleCat-carrier Rep-V
-group_homology-chains_map-f-single-cast x = x
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_to_res_id {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : a ⟶ a)
-      → a ⟶ Rep.res (MonoidHom.id α₂) a
-  unfolding DFunLike.coe Rep-V
-  Hom-cast_to_res_id x = x
-
-  unfoldable abbrev pub Hom-cast_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : a ⟶ b)
-      → a ⟶ Rep.res (MonoidHom.id α₂) b
-  unfolding DFunLike.coe Rep-V
-  Hom-cast_res x = x
-
-unfoldable abbrev pub group_homology-chains_map-id-f-hom-eq-map_range-cast {ℓ} :
+unfoldable abbrev pub group_homology-δ_apply-cast {ℓ} :
     {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a b : Rep {ℓ, ℓ, ℓ} α₁ α₂} {c : ℕ}
-    (x : ((Fin c → α₂) →₀ ↥ᴿ a) →ₗ⟨ α₁ ⟩ (Fin c → α₂) →₀ ↥ᴿ b)
-    → ↥ᴹ ((group_homology-inhomogeneous_chains a).X c)
-      →ₗ⟨ α₁ ⟩ ↥ᴹ ((group_homology-inhomogeneous_chains b).X c)
-unfolding ModuleCat-carrier
-group_homology-chains_map-id-f-hom-eq-map_range-cast x = x
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_rep_res_comp_target {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ} ⦃cα₄ : Coded α₄⦄ ⦃gα₂ : Group α₂⦄
-      ⦃gα₃ : Group α₃⦄ ⦃gα₄ : Group α₄⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : Rep {ℓ, ℓ, ℓ} α₁ α₄}
-      {c : α₂ →* α₃} {d : α₃ →* α₄}
-      (x : (Rep.res_functor c).obj a ⟶ (Rep.res_functor c).obj (Rep.res d b))
-      → Rep.res c a ⟶ Rep.res (MonoidHom.comp d c) b
-  unfolding DFunLike.coe Rep-V
-  Hom-cast_rep_res_comp_target x = x
-
-  unfoldable abbrev pub Hom-cast_rep_res_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ} ⦃cα₄ : Coded α₄⦄ ⦃gα₂ : Group α₂⦄
-      ⦃gα₃ : Group α₃⦄ ⦃gα₄ : Group α₄⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : Rep {ℓ, ℓ, ℓ} α₁ α₄}
-      {c : α₂ →* α₃} {d : α₃ →* α₄}
-      (x : Rep.of (MonoidHom.comp (Rep-ρ a) c) ⟶ Rep.of (MonoidHom.comp (Rep-ρ (Rep.res d b)) c))
-      → Rep.res c a ⟶ Rep.res (MonoidHom.comp d c) b
-  unfolding DFunLike.coe Rep-V
-  Hom-cast_rep_res_of x = x
-
-pub mod LinearMap where
-  unfoldable abbrev pub cast_res_target {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, κ} α₁ α₂}
-      {b : Rep {ℓ, ℓ, κ} α₁ α₃} {c : α₂ →* α₃} (x : ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ (Rep.res c b))
-      → ↥ᴿ a →ₗ⟨ α₁ ⟩ ↥ᴿ b
-  unfolding Rep-V
-  cast_res_target x = x
-
-unfoldable abbrev pub group_homology-chains_map-f_0_comp-chains_iso₀-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-    (x : (group_homology-inhomogeneous_chains a).X 0 ⟶ ModuleCat.of α₁ (↥ᴿ (Rep.res c b)))
-    → (group_homology-inhomogeneous_chains a).X 0 ⟶ ModuleCat.of α₁ (↥ᴿ b)
-unfolding Rep-V
-group_homology-chains_map-f_0_comp-chains_iso₀-cast x = x
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_res_module_hom {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-      (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ (↥ᴿ (Rep.res c b)))
-      → ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ (↥ᴿ b)
-  unfolding Rep-V
-  Hom-cast_res_module_hom x = x
-
-unfoldable abbrev pub group_homology-chains_map-f_0_comp-chains_iso₀_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-    (x : ↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b)))
-    → ◌→ₗ⟨◌⟩◌
-        ((Fin 0 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_zero_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 0 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_zero_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b)))⦄
-unfolding ModuleCat-carrier
-group_homology-chains_map-f_0_comp-chains_iso₀_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_chains_zero_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        ((Fin 0 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_zero_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 0 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_zero_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b)))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b))
-  unfolding ModuleCat-carrier
-  cast_chains_zero_map x = x
-
-  abbrev pub via_chains_zero_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            ((Fin 0 → α₂) →₀ ↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_fin_zero_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 0 → α₂) →₀ ↥ᴿ a)))⦄
-            ((Fin 0 → α₃) →₀ ↥ᴿ b)
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_fin_zero_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 0 → α₃) →₀ ↥ᴿ b)))⦄)
-          ((Fin 0 → α₂) →₀ ↥ᴿ a)
-          λ _. (Fin 0 → α₃) →₀ ↥ᴿ b
-  via_chains_zero_map x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_chains_zero_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-pub mod Representation where
-  pub mod IntertwiningMap where
-    unfoldable abbrev pub cast_comp {ℓ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-        ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-        {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-        (x : IntertwiningMap (Rep-ρ a) (Rep-ρ (Rep.res c b)))
-        → IntertwiningMap ⦃mW = _⦄ ⦃modAW = _⦄
-            (Rep-ρ a)
-            (cast_monoid_hom {b = c} (MonoidHom.comp (Rep-ρ b) c))
-    unfolding Rep-V
-    cast_comp x = x
-
-unfoldable abbrev pub group_homology-chains_map-f_1_comp-chains_iso₁_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-    (x : ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b)))
-    → ◌→ₗ⟨◌⟩◌
-        ((Fin 1 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 1 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b)))⦄
-unfolding ModuleCat-carrier
-group_homology-chains_map-f_1_comp-chains_iso₁_apply-cast x = x
-
-unfoldable abbrev pub group_homology-chains_map-f_1_comp-chains_iso₁_apply-cast_hom {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a)))
-    → ◌→ₗ⟨◌⟩◌
-        ((Fin 1 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))⦄
-        (α₂ →₀ ↥ᴿ a)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_finsupp (ModuleCat-is_module (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a)))⦄
-unfolding ModuleCat-carrier
-group_homology-chains_map-f_1_comp-chains_iso₁_apply-cast_hom x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_chains_fin_one {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        ((Fin 1 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))⦄
-        (α₂ →₀ ↥ᴿ a)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_finsupp (ModuleCat-is_module (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a)))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a))
-  unfolding ModuleCat-carrier
-  cast_chains_fin_one x = x
-
-  abbrev pub via_d_fun_like_fin_one_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))
-        (↥ᴹ (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            ((Fin 1 → α₂) →₀ ↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))⦄
-            (α₂ →₀ ↥ᴿ a)
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_finsupp (ModuleCat-is_module (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a)))⦄)
-          ((Fin 1 → α₂) →₀ ↥ᴿ a)
-          λ _. α₂ →₀ ↥ᴿ a
-  via_d_fun_like_fin_one_finsupp x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_chains_fin_one a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-  unfoldable abbrev pub cast_chains1_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        ((Fin 1 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 1 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b)))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b))
-  unfolding ModuleCat-carrier
-  cast_chains1_map x = x
-
-  abbrev pub via_chains_one_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            ((Fin 1 → α₂) →₀ ↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 1 → α₂) →₀ ↥ᴿ a)))⦄
-            ((Fin 1 → α₃) →₀ ↥ᴿ b)
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_fin_one_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 1 → α₃) →₀ ↥ᴿ b)))⦄)
-          ((Fin 1 → α₂) →₀ ↥ᴿ a)
-          λ _. (Fin 1 → α₃) →₀ ↥ᴿ b
-  via_chains_one_map x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_chains1_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-chains_map-f_2_comp-chains_iso₂_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-    (x : ↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b)))
-    → ◌→ₗ⟨◌⟩◌
-        ((Fin 2 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_two_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 2 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_two_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b)))⦄
-unfolding ModuleCat-carrier
-group_homology-chains_map-f_2_comp-chains_iso₂_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_fin_two_finsupp_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        ((Fin 2 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_two_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 2 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_two_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b)))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b))
-  unfolding ModuleCat-carrier
-  cast_fin_two_finsupp_map x = x
-
-  abbrev pub via_chains_map_two {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            ((Fin 2 → α₂) →₀ ↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_fin_two_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 2 → α₂) →₀ ↥ᴿ a)))⦄
-            ((Fin 2 → α₃) →₀ ↥ᴿ b)
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_fin_two_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 2 → α₃) →₀ ↥ᴿ b)))⦄)
-          ((Fin 2 → α₂) →₀ ↥ᴿ a)
-          λ _. (Fin 2 → α₃) →₀ ↥ᴿ b
-  via_chains_map_two x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_fin_two_finsupp_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-chains_map-f_3_comp-chains_iso₃_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-    (x : ↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b)))
-    → ◌→ₗ⟨◌⟩◌
-        ((Fin 3 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_three_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 3 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_three_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b)))⦄
-unfolding ModuleCat-carrier
-group_homology-chains_map-f_3_comp-chains_iso₃_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_chains_map_three {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        ((Fin 3 → α₂) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_fin_three_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a)))⦄
-        ((Fin 3 → α₃) →₀ ↥ᴿ b)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_fin_three_finsupp (ModuleCat-is_module
-            (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b)))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b))
-  unfolding ModuleCat-carrier
-  cast_chains_map_three x = x
-
-  abbrev pub via_chains_map_three {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a)))
-        (↥ᴹ (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            ((Fin 3 → α₂) →₀ ↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_fin_three_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 3 → α₂) →₀ ↥ᴿ a)))⦄
-            ((Fin 3 → α₃) →₀ ↥ᴿ b)
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_fin_three_finsupp (ModuleCat-is_module
-                (ModuleCat.of α₁ ((Fin 3 → α₃) →₀ ↥ᴿ b)))⦄)
-          ((Fin 3 → α₂) →₀ ↥ᴿ a)
-          λ _. (Fin 3 → α₃) →₀ ↥ᴿ b
-  via_chains_map_three x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_chains_map_three a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-cycles_map-comp-cycles_iso₀-hom-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-    (x : group_homology-cycles a 0 ⟶ ModuleCat.of α₁ (↥ᴿ (Rep.res c b)))
-    → group_homology-cycles a 0 ⟶ ModuleCat.of α₁ (↥ᴿ b)
-unfolding Rep-V
-group_homology-cycles_map-comp-cycles_iso₀-hom-cast x = x
-
-unfoldable abbrev pub group_homology-cycles_iso₀-inv-comp-cycles_map-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-    (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ group_homology-cycles a 0)
-    → ModuleCat.of α₁ (↥ᴿ (Rep.res b a)) ⟶ group_homology-cycles a 0
-unfolding Rep-V
-group_homology-cycles_iso₀-inv-comp-cycles_map-cast x = x
-
-pub mod SubNegMonoid where
-  abbrev pub via_res_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : SubNegMonoid (↥ᴿ (Rep.res b a)))
-      → SubNegMonoid (↥ᴿ a)
-  via_res_rep x = record {
-    to_add_monoid = AddMonoid.via_rep_res_sub_neg x.to_add_monoid;
-    to_neg = Neg.via_res_rep x.to_neg;
-    to_sub = Sub.via_res_rep x.to_sub;
-    to_zsmul = ZSMul.via_res_carrier x.to_zsmul;
-    sub_eq_add_neg' = unfold Rep-V in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold Rep-V in x.zsmul_zero'';
-    zsmul_succ'' = unfold Rep-V in x.zsmul_succ'';
-    zsmul_neg'' = unfold Rep-V in x.zsmul_neg'';
-  }
-
-pub mod AddGroup where
-  abbrev pub via_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : AddGroup (↥ᴿ (Rep.res b a)))
-      → AddGroup (↥ᴿ a)
-  via_res x = record {
-    to_sub_neg_monoid = SubNegMonoid.via_res_rep x.to_sub_neg_monoid;
-    neg_add_cancel' = unfold Rep-V in x.neg_add_cancel';
-  }
-
-pub mod AddCommGroup where
-  abbrev pub via_res_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : AddCommGroup (↥ᴿ (Rep.res b a)))
-      → AddCommGroup (↥ᴿ a)
-  via_res_rep x = record {
-    to_add_group = AddGroup.via_res x.to_add_group;
-    add_comm' = unfold Rep-V in x.add_comm';
-  }
-
-pub mod DistribMulAction where
-  abbrev pub via_res' {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₃} {b : α₂ →* α₃}
-      (x : DistribMulAction α₁ (↥ᴿ (Rep.res b a)))
-      → DistribMulAction α₁
-          (↥ᴿ a)
-          ⦃mA = (AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄).to_add_monoid⦄
-  via_res' x = record {
-    to_mul_action = MulAction.via_res_carrier' x.to_mul_action;
-    smul_zero' = unfold Rep-V in x.smul_zero';
-    smul_add' = unfold Rep-V in x.smul_add';
-  }
-
-pub mod Module where
-  abbrev pub via_rep_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Module α₁ (↥ᴿ (Rep.res b a)))
-      → Module α₁
-          (↥ᴿ a)
-          ⦃mM = AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄⦄
-  via_rep_res x = record {
-    to_distrib_mul_action = DistribMulAction.via_res' x.to_distrib_mul_action;
-    add_smul' = unfold Rep-V in x.add_smul';
-    zero_smul' = unfold Rep-V in x.zero_smul';
-  }
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_rep_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-      (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ (↥ᴿ (Rep.res c b)))
-      → ModuleCat.of α₁ (↥ᴿ a)
-        ⟶ ModuleCat.of α₁
-            (↥ᴿ b)
-            ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res c b))⦄
-            ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res c b))⦄
-  unfolding Rep-V
-  Hom-cast_rep_res x = x
-
-  unfoldable abbrev pub Hom-cast_to_cycles_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ group_homology-cycles a 0)
-      → ModuleCat.of α₁
-          (↥ᴿ a)
-          ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-          ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄
-        ⟶ group_homology-cycles a 0
-  unfolding Rep-V
-  Hom-cast_to_cycles_zero x = x
-
-pub mod NSMul where
-  abbrev pub via_of_rep_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : NSMul (
-        ↥ᴹ (
-          ModuleCat.of α₁
-            (↥ᴿ a)
-            ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-            ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄)))
-      → NSMul (↥ᴿ a)
-  via_of_rep_res x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
-
-pub mod Zero where
-  abbrev pub via_of_rep_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Zero (
-        ↥ᴹ (
-          ModuleCat.of α₁
-            (↥ᴿ a)
-            ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-            ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄)))
-      → Zero (↥ᴿ a)
-  via_of_rep_res x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
-
-pub mod Add where
-  abbrev pub via_of_rep_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : Add (
-        ↥ᴹ (
-          ModuleCat.of α₁
-            (↥ᴿ a)
-            ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-            ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄)))
-      → Add (↥ᴿ a)
-  via_of_rep_res {a} {b} x =
-      let instance ib = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-      let instance ib' = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-      record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
-
-pub mod AddMonoid where
-  abbrev pub via_of_module_cat_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : AddMonoid (
-        ↥ᴹ (
-          ModuleCat.of α₁
-            (↥ᴿ a)
-            ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-            ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄)))
-      → AddMonoid (↥ᴿ a)
-  via_of_module_cat_res x = record {
-    to_zero = Zero.via_of_rep_res x.to_zero;
-    to_add = Add.via_of_rep_res x.to_add;
-    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
-    zero_add' = unfold ModuleCat-carrier in x.zero_add';
-    add_zero' = unfold ModuleCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_of_rep_res x.to_nsmul;
-    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
-  }
-
-pub mod AddCommMonoid where
-  abbrev pub via_module_cat_of_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : AddCommMonoid (
-        ↥ᴹ (
-          ModuleCat.of α₁
-            (↥ᴿ a)
-            ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-            ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄)))
-      → AddCommMonoid (↥ᴿ a)
-  via_module_cat_of_res x = record {
-    to_add_monoid = AddMonoid.via_of_module_cat_res x.to_add_monoid;
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
-
-pub mod Module where
-  abbrev pub via_rep_res_cycles_iso_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-        let instance ib = via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        Module α₁ (↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄)))
-      → let instance ib = via_rep_res {a = a} {b = b} (Rep-h_v2 (Rep.res b a)) in
-        Module α₁
-          (↥ᴿ a)
-          ⦃mM = AddCommMonoid.via_module_cat_of_res {b = b} AddCommGroup.to_add_comm_monoid⦄
-  via_rep_res_cycles_iso_zero {a} {b} x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul =
-              let instance ib = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-              let instance ib' = via_rep_res (Rep-h_v2 (Rep.res b a)) in
-              record {
-                smul = λ a a''. ⇓ (
-                    a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇑ a'');
-              };
-          mul_smul' =
-              unfold ModuleCat-carrier in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold ModuleCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ModuleCat-carrier in x.add_smul';
-    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
-  }
-
-unfoldable abbrev pub group_homology-cycles_iso₀-inv-comp-cycles_map_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-    (x : let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-      ↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄)
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-cycles a 0))
-    → let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-      let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-      ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_rep_res_cycles_iso_zero (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄))⦄
-        (↥ᴹ (group_homology-cycles a 0))
-unfolding ModuleCat-carrier
-group_homology-cycles_iso₀-inv-comp-cycles_map_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_res_to_cycles_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        ◌→ₗ⟨◌⟩◌
-          (↥ᴿ a)
-          ⦃mM = _⦄
-          α₁
-          ⦃modRM = Module.via_rep_res_cycles_iso_zero (ModuleCat-is_module
-              (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄))⦄
-          (↥ᴹ (group_homology-cycles a 0)))
-      → let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-        let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        ↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-cycles a 0)
-  unfolding ModuleCat-carrier
-  cast_res_to_cycles_zero x = x
-
-  abbrev pub via_res_to_cycles_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-        let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        FunLike
-          (↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-cycles a 0))
-          (↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄))
-          (↥ᴹ (group_homology-cycles a 0)))
-      → let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_rep_res_cycles_iso_zero (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄))⦄
-            (↥ᴹ (group_homology-cycles a 0)))
-          (↥ᴿ a)
-          λ _. ↥ᴹ (group_homology-cycles a 0)
-  via_res_to_cycles_zero x = record {
-    coe' = λ a a''. x.coe' (cast_res_to_cycles_zero a) (⇑ a'');
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-h0_π-comp-map-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-    (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ group_homology-H0 a)
-    → ModuleCat.of α₁ (↥ᴿ (Rep.res b a)) ⟶ group_homology-H0 a
-unfolding Rep-V
-group_homology-h0_π-comp-map-cast x = x
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_h0_to_homology {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ group_homology-H0 a)
-      → ModuleCat.of α₁
-          (↥ᴿ a)
-          ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄
-          ⦃modRX = Module.via_rep_res (Rep-h_v2 (Rep.res b a))⦄
-        ⟶ group_homology a 0
-  unfolding Rep-V
-  Hom-cast_h0_to_homology x = x
-
-unfoldable abbrev pub group_homology-h0_π-comp-map_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-    (x : let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-      ↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄)
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 0))
-    → let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-      let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-      ◌→ₗ⟨◌⟩◌
-        (↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_rep_res_cycles_iso_zero (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄))⦄
-        (↥ᴹ (group_homology a 0))
-unfolding ModuleCat-carrier
-group_homology-h0_π-comp-map_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_res_to_homology_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        ◌→ₗ⟨◌⟩◌
-          (↥ᴿ a)
-          ⦃mM = _⦄
-          α₁
-          ⦃modRM = Module.via_rep_res_cycles_iso_zero (ModuleCat-is_module
-              (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄))⦄
-          (↥ᴹ (group_homology a 0)))
-      → let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-        let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        ↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 0)
-  unfolding ModuleCat-carrier
-  cast_res_to_homology_zero x = x
-
-  abbrev pub via_res_to_homology_zero {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₃} {b : α₂ →* α₃}
-      (x : let l = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a)) in
-        let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        FunLike
-          (↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 0))
-          (↥ᴹ (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = l⦄))
-          (↥ᴹ (group_homology a 0)))
-      → let instance ib = Module.via_rep_res (Rep-h_v2 (Rep.res b a)) in
-        DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ᴿ a)
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_rep_res_cycles_iso_zero (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ᴿ a) ⦃gX = AddCommGroup.via_res_rep (Rep-h_v1 (Rep.res b a))⦄))⦄
-            (↥ᴹ (group_homology a 0)))
-          (↥ᴿ a)
-          λ _. ↥ᴹ (group_homology a 0)
-  via_res_to_homology_zero x = record {
-    coe' = λ a a''. x.coe' (cast_res_to_homology_zero a) (⇑ a'');
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-map-id-comp-h0_iso-hom_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-    (x : Representation.Coinvariants (Rep-ρ a) →ₗ⟨ α₁ ⟩ Representation.Coinvariants (Rep-ρ b))
-    → ◌→ₗ⟨◌⟩◌
-        (Representation.Coinvariants (Rep-ρ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_coinvariants_functor (ModuleCat-is_module
-            ((Rep.coinvariants_functor α₁ α₂).obj a))⦄
-        (Representation.Coinvariants (Rep-ρ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_coinvariants_functor (ModuleCat-is_module
-            ((Rep.coinvariants_functor α₁ α₂).obj b))⦄
-unfolding ModuleCat-carrier
-group_homology-map-id-comp-h0_iso-hom_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_coinvariants_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (Representation.Coinvariants (Rep-ρ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_coinvariants_functor (ModuleCat-is_module
-            ((Rep.coinvariants_functor α₁ α₂).obj a))⦄
-        (Representation.Coinvariants (Rep-ρ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_coinvariants_functor (ModuleCat-is_module
-            ((Rep.coinvariants_functor α₁ α₂).obj b))⦄)
-      → ↥ᴹ ((Rep.coinvariants_functor α₁ α₂).obj a)
-        →ₗ⟨ α₁ ⟩ ↥ᴹ ((Rep.coinvariants_functor α₁ α₂).obj b)
-  unfolding ModuleCat-carrier
-  cast_coinvariants_map x = x
-
-  abbrev pub via_coinvariants_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ ((Rep.coinvariants_functor α₁ α₂).obj a)
-          →ₗ⟨ α₁ ⟩ ↥ᴹ ((Rep.coinvariants_functor α₁ α₂).obj b))
-        (↥ᴹ ((Rep.coinvariants_functor α₁ α₂).obj a))
-        (↥ᴹ ((Rep.coinvariants_functor α₁ α₂).obj b)))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (Representation.Coinvariants (Rep-ρ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_coinvariants_functor (ModuleCat-is_module
-                ((Rep.coinvariants_functor α₁ α₂).obj a))⦄
-            (Representation.Coinvariants (Rep-ρ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_coinvariants_functor (ModuleCat-is_module
-                ((Rep.coinvariants_functor α₁ α₂).obj b))⦄)
-          (Representation.Coinvariants (Rep-ρ a))
-          λ _. Representation.Coinvariants (Rep-ρ b)
-  via_coinvariants_map x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_coinvariants_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-map_short_complex_h1-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-    (x : ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ (↥ᴿ (Rep.res c b)))
-    → (group_homology-short_complex_h1 a).X₃ ⟶ (group_homology-short_complex_h1 b).X₃
-unfolding Rep-V
-group_homology-map_short_complex_h1-cast x = x
-
-unfoldable abbrev pub group_homology-map_short_complex_h1-τ₃-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃} {c : α₂ →* α₃}
-    (x : (group_homology-short_complex_h1 a).X₃ ⟶ (group_homology-short_complex_h1 b).X₃)
-    → ModuleCat.of α₁ (↥ᴿ a) ⟶ ModuleCat.of α₁ (↥ᴿ (Rep.res c b))
-unfolding Rep-V
-group_homology-map_short_complex_h1-τ₃-cast x = x
-
-unfoldable abbrev pub group_homology-map_cycles₁-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : (ShortComplex.module_cat_left_homology_data (group_homology-short_complex_h1 a)).K
-      ⟶ (ShortComplex.module_cat_left_homology_data (group_homology-short_complex_h1 b)).K)
-    → ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))
-      ⟶ ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-cast x = x
-
-unfoldable abbrev pub group_homology-map_cycles₁-hom-cast_submodule {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Submodule α₁ (α₂ →₀ ↥ᴿ a))
-    → Submodule α₁ (↥ᴹ (ModuleCat.of α₁ (α₂ →₀ ↥ᴿ a)))
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-hom-cast_submodule x = x
-
-unfoldable abbrev pub group_homology-map_cycles₁-hom-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : ↥ (group_homology-map_cycles₁-hom-cast_submodule (group_homology-cycles₁ a))
-      →ₗ⟨ α₁ ⟩ ↥ (group_homology-map_cycles₁-hom-cast_submodule (group_homology-cycles₁ b)))
-    → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-hom-cast x = x
-
-pub mod Add where
-  abbrev pub via_cycles1_of' {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : Add (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))))
-      → Add (↥ (group_homology-cycles₁ a))
-  via_cycles1_of' x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
-
-pub mod NSMul where
-  abbrev pub via_of_cycles_one {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : NSMul (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))))
-      → NSMul (↥ (group_homology-cycles₁ a))
-  via_of_cycles_one x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
-
-pub mod Zero where
-  abbrev pub via_cycles1_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : Zero (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))))
-      → Zero (↥ (group_homology-cycles₁ a))
-  via_cycles1_of x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
-
-pub mod AddMonoid where
-  abbrev pub via_of_cycles_one {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : AddMonoid (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))))
-      → AddMonoid (↥ (group_homology-cycles₁ a))
-  via_of_cycles_one x = record {
-    to_zero = Zero.via_cycles1_of x.to_zero;
-    to_add = Add.via_cycles1_of' x.to_add;
-    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
-    zero_add' = unfold ModuleCat-carrier in x.zero_add';
-    add_zero' = unfold ModuleCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_of_cycles_one x.to_nsmul;
-    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
-  }
-
-pub mod AddCommMonoid where
-  abbrev pub via_cycles1_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : AddCommMonoid (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))))
-      → AddCommMonoid (↥ (group_homology-cycles₁ a))
-  via_cycles1_of x = record {
-    to_add_monoid = AddMonoid.via_of_cycles_one x.to_add_monoid;
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
-
-pub mod Module where
-  abbrev pub via_of_cycles_one {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : Module α₁ (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))))
-      → Module α₁
-          (↥ (group_homology-cycles₁ a))
-          ⦃mM = AddCommMonoid.via_cycles1_of AddCommGroup.to_add_comm_monoid⦄
-  via_of_cycles_one x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a a''.
-                ⇓ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇑ a'');
-          };
-          mul_smul' =
-              unfold ModuleCat-carrier in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold ModuleCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ModuleCat-carrier in x.add_smul';
-    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
-  }
-
-unfoldable abbrev pub group_homology-map_cycles₁-comp_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ}
-    ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ (group_homology-cycles₁ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-comp_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles_one_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂}
-      {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ (group_homology-cycles₁ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))
-  unfolding ModuleCat-carrier
-  cast_cycles_one_map x = x
-
-  abbrev pub via_map_cycles_one {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂}
-      {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₁ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-            (↥ (group_homology-cycles₁ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄)
-          (↥ (group_homology-cycles₁ a))
-          λ _. ↥ (group_homology-cycles₁ b)
-  via_map_cycles_one x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_cycles_one_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-map_cycles₁-id-comp_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ (group_homology-cycles₁ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-id-comp_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles1_hom {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ (group_homology-cycles₁ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))
-  unfolding ModuleCat-carrier
-  cast_cycles1_hom x = x
-
-  abbrev pub via_map_cycles1 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₁ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-            (↥ (group_homology-cycles₁ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_homology_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄)
-          (↥ (group_homology-cycles₁ a))
-          λ _. ↥ (group_homology-cycles₁ b)
-  via_map_cycles1 x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_cycles1_hom a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-unfoldable abbrev pub group_homology-map_cycles₁-comp-i-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : (ShortComplex.module_cat_left_homology_data (group_homology-short_complex_h1 a)).K
-      ⟶ ModuleCat.of α₁ (α₃ →₀ ↥ᴿ b))
-    → ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)) ⟶ (group_homology-short_complex_h1 b).X₂
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-comp-i-cast x = x
-
-pub mod LinearMap where
-  unfoldable abbrev pub cast_map_cycles1 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))
-      → ◌→ₗ⟨◌⟩◌
-          (↥ (group_homology-cycles₁ a))
-          ⦃mM = _⦄
-          α₁
-          ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-              (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-          (↥ (group_homology-cycles₁ b))
-          ⦃mN = _⦄
-          ⦃modRN = Module.via_homology_cycles_one (ModuleCat-is_module
-              (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄
-  unfolding ModuleCat-carrier
-  cast_map_cycles1 x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles1_linear_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ (group_homology-cycles₁ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))
-  unfolding ModuleCat-carrier
-  cast_cycles1_linear_map x = x
-
-  abbrev pub via_cycles_one_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a)))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b)))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₁ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-            (↥ (group_homology-cycles₁ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_homology_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ b))))⦄)
-          (↥ (group_homology-cycles₁ a))
-          λ _. ↥ (group_homology-cycles₁ b)
-  via_cycles_one_map x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_cycles1_linear_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-pub mod Neg where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Neg (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → Neg (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record { neg = λ a. ⇓ (-◌ ⦃i = x⦄ (⇑ a)) }
-
-pub mod Sub where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Sub (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → Sub (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record { sub = λ a a''. ⇓ (⇑ a -⟬ x ⟭ ⇑ a'') }
-
-pub mod ZSMul where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : ZSMul (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → ZSMul (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record { zsmul = λ a a''. ⇓ (x.zsmul a (⇑ a'')) }
-
-pub mod Add where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Add (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → Add (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
-
-pub mod NSMul where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : NSMul (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → NSMul (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
-
-pub mod Zero where
-  abbrev pub via_of_finsupp_carrier {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Zero (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → Zero (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp_carrier x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
-
-pub mod AddMonoid where
-  abbrev pub via_finsupp_module_cat_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : AddMonoid (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → AddMonoid (α₃ →₀ ↥ᴿ a)
-  via_finsupp_module_cat_of x = record {
-    to_zero = Zero.via_of_finsupp_carrier x.to_zero;
-    to_add = Add.via_of_finsupp x.to_add;
-    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
-    zero_add' = unfold ModuleCat-carrier in x.zero_add';
-    add_zero' = unfold ModuleCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_of_finsupp x.to_nsmul;
-    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
-  }
-
-pub mod SubNegMonoid where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : SubNegMonoid (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → SubNegMonoid (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record {
-    to_add_monoid = AddMonoid.via_finsupp_module_cat_of x.to_add_monoid;
-    to_neg = Neg.via_of_finsupp x.to_neg;
-    to_sub = Sub.via_of_finsupp x.to_sub;
-    to_zsmul = ZSMul.via_of_finsupp x.to_zsmul;
-    sub_eq_add_neg' = unfold ModuleCat-carrier in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold ModuleCat-carrier in x.zsmul_zero'';
-    zsmul_succ'' = unfold ModuleCat-carrier in x.zsmul_succ'';
-    zsmul_neg'' = unfold ModuleCat-carrier in x.zsmul_neg'';
-  }
-
-pub mod AddGroup where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : AddGroup (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → AddGroup (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record {
-    to_sub_neg_monoid = SubNegMonoid.via_of_finsupp x.to_sub_neg_monoid;
-    neg_add_cancel' = unfold ModuleCat-carrier in x.neg_add_cancel';
-  }
-
-pub mod AddCommGroup where
-  abbrev pub via_of_finsupp {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : AddCommGroup (↥ᴹ (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a))))
-      → AddCommGroup (α₃ →₀ ↥ᴿ a)
-  via_of_finsupp x = record {
-    to_add_group = AddGroup.via_of_finsupp x.to_add_group;
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
-
-pub mod Module where
-  abbrev pub via_of_finsupp_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Module α₁ (α₃ →₀ ↥ᴿ a))
-      → Module α₁
-          (α₃ →₀ ↥ᴿ a)
-          ⦃mM = AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_of_finsupp (ModuleCat-is_add_comm_group
-                (ModuleCat.of α₁ (α₃ →₀ ↥ᴿ a)))⦄⦄
-  via_of_finsupp_rep x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = x.to_distrib_mul_action.to_mul_action;
-      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ModuleCat-carrier in x.add_smul';
-    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
-  }
-
-unfoldable abbrev pub group_homology-map_cycles₁-comp-i_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    (x : (α₂ →₀ ↥ᴿ a) →ₗ⟨ α₁ ⟩ α₃ →₀ ↥ᴿ a)
-    → ((↥ᴹ (group_homology-short_complex_h1 a).X₂) →ₗ⟨ α₁ ⟩ (α₃ →₀ ↥ᴿ a)) ⦃mN = _⦄
-        ⦃modRN = Module.via_of_finsupp_rep (Finsupp.has_module α₃ (↥ᴿ a))⦄
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-comp-i_apply-cast x = x
-
-unfoldable abbrev pub group_homology-map_cycles₁-comp-i_apply-cast_to_short_complex {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : (α₃ →₀ ↥ᴿ a) →ₗ⟨ α₁ ⟩ α₃ →₀ ↥ᴿ b)
-    → ◌→ₗ⟨◌⟩◌
-        (α₃ →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_finsupp_rep (Finsupp.has_module α₃ (↥ᴿ a))⦄
-        (↥ᴹ (group_homology-short_complex_h1 b).X₂)
-unfolding ModuleCat-carrier
-group_homology-map_cycles₁-comp-i_apply-cast_to_short_complex x = x
-
-unfoldable abbrev pub group_homology-h1_π-comp-map_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 1))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ᴹ (group_homology a 1))
-unfolding ModuleCat-carrier
-group_homology-h1_π-comp-map_apply-cast x = x
-
-unfoldable abbrev pub group_homology-h1_π-comp-map_apply-cast_hom {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-H1 a))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ᴹ (group_homology-H1 a))
-unfolding ModuleCat-carrier
-group_homology-h1_π-comp-map_apply-cast_hom x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles1_to_h1 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ᴹ (group_homology a 1)))
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 1)
-  unfolding ModuleCat-carrier
-  cast_cycles1_to_h1 x = x
-
-  abbrev pub via_cycles_one_of_to_h1 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 1))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))
-        (↥ᴹ (group_homology a 1)))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₁ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-            (↥ᴹ (group_homology a 1)))
-          (↥ (group_homology-cycles₁ a))
-          λ _. ↥ᴹ (group_homology a 1)
-  via_cycles_one_of_to_h1 x = record {
-    coe' = λ a a''. x.coe' (cast_cycles1_to_h1 a) (⇑ a'');
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-  unfoldable abbrev pub cast_cycles1_of_to_h1 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₁ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-        (↥ᴹ (group_homology-H1 a)))
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-H1 a)
-  unfolding ModuleCat-carrier
-  cast_cycles1_of_to_h1 x = x
-
-  abbrev pub via_cycles_one_to_h1 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-H1 a))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))
-        (↥ᴹ (group_homology-H1 a)))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₁ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_one (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₁ a))))⦄
-            (↥ᴹ (group_homology-H1 a)))
-          (↥ (group_homology-cycles₁ a))
-          λ _. ↥ᴹ (group_homology-H1 a)
-  via_cycles_one_to_h1 x = record {
-    coe' = λ a a''. x.coe' (cast_cycles1_of_to_h1 a) (⇑ a'');
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
--- ### Exactness of the corestriction-coinflation sequence in degree 1
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_to_coinvariants_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} {b : Subgroup α₂} ⦃norb : Subgroup.Normal b⦄
-      (x : a ⟶ Rep.to_coinvariants a b)
-      → a ⟶ Rep.res (QuotientGroup.mk' b) (Rep.quotient_to_coinvariants a b)
-  unfolding Con.lift Con.lift_on DFunLike.coe HasQuotient-Quotient MonoidHom.mk' Quotient.lift_on'
-      Quotient.mk QuotientGroup.con QuotientGroup.mk' Rep-V Representation.of_quotient
-  Hom-cast_to_coinvariants_res x = x
-
-unfoldable abbrev pub group_homology-comap-coinvariants_ker-p_opcycles-range-subtype-p_opcycles-eq-top-cast
-      {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} {b : Subgroup α₂} ⦃norb : Subgroup.Normal b⦄
-    (x : (Rep.coinvariants_short_complex a b).X₁ ⟶ (Rep.coinvariants_short_complex a b).X₂)
-    → (Rep.coinvariants_short_complex a b).X₁ ⟶ Rep.res (MonoidHom.id α₂) a
+    ⦃gα₂ : Group α₂⦄ {a : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} α₁ α₂)} (x : a.X₂ ⟶ a.X₃)
+    → a.X₂ ⟶ Rep.res (MonoidHom.id α₂) a.X₃
 unfolding DFunLike.coe Rep-V
-group_homology-comap-coinvariants_ker-p_opcycles-range-subtype-p_opcycles-eq-top-cast x = x
+group_homology-δ_apply-cast x = x
 
-unfoldable abbrev pub group_homology-map_cycles₂-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : (ShortComplex.module_cat_left_homology_data (group_homology-short_complex_h2 a)).K
-      ⟶ (ShortComplex.module_cat_left_homology_data (group_homology-short_complex_h2 b)).K)
-    → ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))
-      ⟶ ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-cast x = x
+mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
+    {X : ShortComplex (Repᶜ {ℓ, ℓ, ℓ} k G)} (hX : ShortComplex.ShortExact X) where
+  pub group_homology-δ_apply :
+      {i j : ℕ} (hij : j + 1 ≐ i) (z : (Fin i → G) →₀ ↥ᴿ X.X₃)
+      (hz : ⟦ (group_homology-inhomogeneous_chains X.X₃).d i j ⟧ (⇑ z) ≡ 𝟘)
+      (y : (Fin i → G) →₀ ↥ᴿ X.X₂)
+      (hy : ⟦ (⇓ (
+              group_homology-chains_map
+                (MonoidHom.id G)
+                (group_homology-δ_apply-cast {a = X} X.g))).f
+            i ⟧
+          (⇑ y)
+        ≡ ⇑ z)
+      (x : (Fin j → G) →₀ ↥ᴿ X.X₁)
+      (hx : ⟦ Finsupp.map_range-linear_map {α = Fin j → G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ x
+        ≐ ⇓ (⟦ (group_homology-inhomogeneous_chains X.X₂).d i j ⟧ (⇑ y)))
+      → ⟦ group_homology-δ hX i j hij ⟧ (
+          ⟦ group_homology-π X.X₃ i ⟧ (
+            group_homology-cycles_mk i j
+              (in_eq (
+                (λ i. ComplexShape.next (ComplexShape.down ℕ) (sym (out_eq hij) i))
+                ∙ ChainComplex.next-Nat-succ j))
+              z
+              (in_eq hz)))
+        ≡ ⟦ group_homology-π X.X₁ j ⟧ (group_homology-cycles_mk_of_comp_eq_d hX hx)
+  unfolding DFunLike.coe Finsupp.map_range-linear_map LinearMap.to_add_monoid_hom
+      Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub law
+  group_homology-δ_apply {i} {j} hij z hz y hy x hx =
+      let hx' = out_eq hx in
+      let m : ℕ = ComplexShape.next (ComplexShape.down ℕ) j in
+      unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp ModuleCat-carrier
+        ModuleCat.carrier-coded Quiver.Hom-cast_res Rep-V Rep.V-coded Rep.ρ-cast
+        group_homology-chains_map-id-f-hom-eq-map_range-cast group_homology-δ_apply-cast in
+      ShortComplex.ShortExact.δ_apply ⦃cC = ModuleCat.coded ⦃cR = ck⦄⦄
+        ⦃𝒞 = ModuleCat.module_category k ⦃cR = ck⦄⦄ ⦃cFC = ModuleCat.hom_coded ⦃cR = ck⦄⦄
+        ⦃cCC = ModuleCat.carrier_coded ⦃cR = ck⦄⦄ ⦃conCFC = ModuleCat.concrete_category k ⦃cR = ck⦄⦄
+        ⦃forC = ModuleCat.has_forget_to_add_comm_group k ⦃cR = ck⦄⦄
+        ⦃abC = ModuleCat.abelian ⦃cR = ck⦄⦄
+        ⦃addC = ModuleCat.forget₂_add_comm_grp_additive ⦃cR = ck⦄⦄
+        ⦃phC = ShortComplex.preserves_homology_module_cat ⦃cR = ck⦄⦄ ⦃cι = ℕ_coded⦄
+        (group_homology-map-chains_functor-ShortExact ⦃ck = ck⦄ ⦃cG = cG⦄ hX) i j hij z (in_eq hz) y
+        hy x
+        (fun_ext⁻
+            (ap (λ f. f.to_fun)
+              (group_homology-chains_map-id-f-hom-eq-map_range ⦃ck = ck⦄ ⦃cG = cG⦄ j X.f))
+            x
+          ∙ hx')
+        m in_refl
 
-unfoldable abbrev pub group_homology-map_cycles₂-hom-cast_submodule {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Submodule α₁ ((α₂ × α₂) →₀ ↥ᴿ a))
-    → Submodule α₁ (↥ᴹ (ModuleCat.of α₁ ((α₂ × α₂) →₀ ↥ᴿ a)))
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-hom-cast_submodule x = x
-
-unfoldable abbrev pub group_homology-map_cycles₂-hom-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : ↥ (group_homology-map_cycles₂-hom-cast_submodule (group_homology-cycles₂ a))
-      →ₗ⟨ α₁ ⟩ ↥ (group_homology-map_cycles₂-hom-cast_submodule (group_homology-cycles₂ b)))
-    → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-hom-cast x = x
-
-pub mod Add where
-  abbrev pub via_cycles2_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : Add (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))))
-      → Add (↥ (group_homology-cycles₂ a))
-  via_cycles2_of x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
-
-pub mod NSMul where
-  abbrev pub via_cycles2_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : NSMul (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))))
-      → NSMul (↥ (group_homology-cycles₂ a))
-  via_cycles2_of x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
-
-pub mod Zero where
-  abbrev pub via_of_cycles_two {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : Zero (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))))
-      → Zero (↥ (group_homology-cycles₂ a))
-  via_of_cycles_two x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
-
-pub mod AddMonoid where
-  abbrev pub via_cycles2_of {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : AddMonoid (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))))
-      → AddMonoid (↥ (group_homology-cycles₂ a))
-  via_cycles2_of x = record {
-    to_zero = Zero.via_of_cycles_two x.to_zero;
-    to_add = Add.via_cycles2_of x.to_add;
-    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
-    zero_add' = unfold ModuleCat-carrier in x.zero_add';
-    add_zero' = unfold ModuleCat-carrier in x.add_zero';
-    to_nsmul = NSMul.via_cycles2_of x.to_nsmul;
-    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
-  }
-
-pub mod AddCommMonoid where
-  abbrev pub via_module_cat_of_cycles2 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : AddCommMonoid (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))))
-      → AddCommMonoid (↥ (group_homology-cycles₂ a))
-  via_module_cat_of_cycles2 x = record {
-    to_add_monoid = AddMonoid.via_cycles2_of x.to_add_monoid;
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
-
-pub mod Module where
-  abbrev pub via_of_cycles_two {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : Module α₁ (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))))
-      → Module α₁
-          (↥ (group_homology-cycles₂ a))
-          ⦃mM = AddCommMonoid.via_module_cat_of_cycles2 AddCommGroup.to_add_comm_monoid⦄
-  via_of_cycles_two x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a a''.
-                ⇓ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇑ a'');
-          };
-          mul_smul' =
-              unfold ModuleCat-carrier in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold ModuleCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ModuleCat-carrier in x.add_smul';
-    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
-  }
-
-unfoldable abbrev pub group_homology-map_cycles₂-comp_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ}
-    ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ (group_homology-cycles₂ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-comp_apply-cast x = x
-
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles_two_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂}
-      {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ (group_homology-cycles₂ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))
+  group_homology-δ₀_apply-wrap_unwrap :
+      (M : ModuleCat {ℓ, ℓ} k) (w : ↥ᴹ M) → ⇑ {F = ↥ᴹ M} (⇓ {F = ↥ᴹ M} w) ≡ w
   unfolding ModuleCat-carrier
-  cast_cycles_two_map x = x
+  group_homology-δ₀_apply-wrap_unwrap M w = refl
 
-  abbrev pub via_map_cycles_two {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂}
-      {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₂ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_of_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-            (↥ (group_homology-cycles₂ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_of_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄)
-          (↥ (group_homology-cycles₂ a))
-          λ _. ↥ (group_homology-cycles₂ b)
-  via_map_cycles_two x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_cycles_two_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
+  group_homology-δ₀_apply-d_step : (A : Rep {ℓ, ℓ, ℓ} k G) (y : G →₀ ↥ᴿ A)
+      → ⟦ (group_homology-inhomogeneous_chains A).d 1 0 ⟧
+          (⟦ (group_homology-chains_iso₁ A).inv ⟧ (⇑ y))
+        ≡ ⟦ (group_homology-chains_iso₀ A).inv ⟧ (⟦ group_homology-d₁₀ A ⟧ (⇑ y))
+  group_homology-δ₀_apply-d_step A y =
+      let e = ap (λ f. ⟦ f ⟧ (⇑ y)) (group_homology-eq-d₁₀-comp-inv A) in
+      rw (ModuleCat.comp_apply, ModuleCat.comp_apply) at e
 
-unfoldable abbrev pub group_homology-map_cycles₂-id-comp_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-      →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ (group_homology-cycles₂ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-id-comp_apply-cast x = x
+  group_homology-δ₀_apply-inv₀_apply : (A : Rep {ℓ, ℓ, ℓ} k G) (x : ↥ᴿ A)
+      → ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains A).X 0)}
+          (⟦ (group_homology-chains_iso₀ A).inv ⟧ (⇑ x))
+        ≡ Finsupp.single ⦃zeroM = _⦄
+            (default ⦃i = (Pi.unique_of_is_empty ⦃empα = Fin.is_empty'⦄ λ _. G).to_inhabited⦄)
+            x
+  unfolding group_homology-chains_iso₀ ModuleCat-carrier DFunLike.coe
+  group_homology-δ₀_apply-inv₀_apply A x =
+      rw (LinearEquiv.to_module_iso-inv, Finsupp.unique_linear_equiv_symm_apply) refl
 
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles2_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ (group_homology-cycles₂ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))
-  unfolding ModuleCat-carrier
-  cast_cycles2_map x = x
+  group_homology-δ₀_apply-chains_iso₀_natural : (x : ↥ᴿ X.X₁)
+      → ⟦ Finsupp.map_range-linear_map {α = Fin 0 → G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ (
+          ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₁).X 0)}
+            (⟦ (group_homology-chains_iso₀ X.X₁).inv ⟧ (⇑ x)))
+        ≡ ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 0)}
+            (⟦ (group_homology-chains_iso₀ X.X₂).inv ⟧ (⇑ (⟦ Rep.Hom.hom (⇓ X.f) ⟧ x)))
+  group_homology-δ₀_apply-chains_iso₀_natural x =
+      rw (group_homology-δ₀_apply-inv₀_apply X.X₁ x, group_homology-δ₀_apply-inv₀_apply X.X₂ _,
+          Finsupp.map_range-linear_map_apply, Finsupp.map_range-single)
+        unfold DFunLike.coe in refl
 
-  abbrev pub via_cycles_two_map {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a b : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₂ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-            (↥ (group_homology-cycles₂ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_homology_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄)
-          (↥ (group_homology-cycles₂ a))
-          λ _. ↥ (group_homology-cycles₂ b)
-  via_cycles_two_map x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_cycles2_map a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
+  group_homology-δ₀_apply-cast-eq :
+      group_homology-δ_apply-cast {a = X} X.g ≡ Quiver.Hom-cast_res X.g
+  unfolding group_homology-δ_apply-cast Quiver.Hom-cast_res DFunLike.coe Rep-V
+  group_homology-δ₀_apply-cast-eq = refl
 
-unfoldable abbrev pub group_homology-map_cycles₂-comp-i-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : (ShortComplex.module_cat_left_homology_data (group_homology-short_complex_h2 a)).K
-      ⟶ ModuleCat.of α₁ ((α₃ × α₃) →₀ ↥ᴿ b))
-    → ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)) ⟶ (group_homology-short_complex_h2 b).X₂
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-comp-i-cast x = x
+  group_homology-δ₀_apply-chains_iso₁_natural : (y : G →₀ ↥ᴿ X.X₂)
+      → ⟦ (⇓ (
+              group_homology-chains_map
+                (MonoidHom.id G)
+                (group_homology-δ_apply-cast {a = X} X.g))).f
+            1 ⟧
+          (⇑ (
+            ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 1)}
+              (⟦ (group_homology-chains_iso₁ X.X₂).inv ⟧ (⇑ y))))
+        ≡ ⇑ (
+            ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₃).X 1)} (
+              ⟦ (group_homology-chains_iso₁ X.X₃).inv ⟧ (
+                ⇑ (
+                  ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.g)).to_linear_map ⟧ y))))
+  unfolding CategoryStruct-comp DFunLike.coe group_homology-chains_iso₁ ModuleCat-carrier Rep-V
+      group_homology-chains_map-id-f-hom-eq-map_range-cast AddEquiv.to_linear_equiv
+      Finsupp.dom_l_congr Finsupp.dom_congr Finsupp.equiv_map_domain Finsupp.map_range
+      Finsupp.on_finset Finsupp.map_range-linear_map LinearEquiv.to_module_iso
+  group_homology-δ₀_apply-chains_iso₁_natural y =
+      rw (group_homology-δ₀_apply-wrap_unwrap, group_homology-δ₀_apply-cast-eq,
+          group_homology-chains_map-id-f-hom-eq-map_range ⦃ck = _⦄ ⦃cG = _⦄ 1 X.g)
+        -- pointwise: map_range and the reindexing by Fin 1 → G ≃ G commute
+        (Finsupp.ext ⦃cα = Π_coded' (Fin 1) (λ _. G) (Fin.coded {n = 1}) λ _. cG⦄
+          ⦃cM = Rep.V-coded ⦃ck = _⦄ {r = X.X₃}⦄ ⦃zeroM = _⦄ λ a. refl)
 
-pub mod LinearMap where
-  unfoldable abbrev pub cast_map_cycles2 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))
-      → ◌→ₗ⟨◌⟩◌
-          (↥ (group_homology-cycles₂ a))
-          ⦃mM = _⦄
-          α₁
-          ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-              (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-          (↥ (group_homology-cycles₂ b))
-          ⦃mN = _⦄
-          ⦃modRN = Module.via_homology_cycles_two (ModuleCat-is_module
-              (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄
-  unfolding ModuleCat-carrier
-  cast_map_cycles2 x = x
+  pub group_homology-δ₀_apply :
+      (z : ↥ (group_homology-cycles₁ X.X₃)) (y : G →₀ ↥ᴿ X.X₂)
+      (hy : ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.g)).to_linear_map ⟧ y ≡ z.0)
+      (x : ↥ᴿ X.X₁) (hx : ⟦ Rep.Hom.hom (⇓ X.f) ⟧ x ≡ ⇓ (⟦ group_homology-d₁₀ X.X₂ ⟧ (⇑ y)))
+      → ⟦ group_homology-δ hX 1 0 in_refl ⟧ (⟦ group_homology-h1_π X.X₃ ⟧ (⇑ z))
+        ≡ ⟦ group_homology-h0_π X.X₁ ⟧ (⇑ x)
+  unfolding CategoryStruct-comp DFunLike.coe HomologicalComplex.cycles_mk group_homology-h0_π
+      group_homology-h1_π group_homology-chains_iso₀ group_homology-chains_iso₁
+  group_homology-δ₀_apply z y hy x hx =
+      let z₁ : (Fin 1 → G) →₀ ↥ᴿ X.X₃ = ⇓ (⟦ (group_homology-chains_iso₁ X.X₃).inv ⟧ (⇑ z.0)) in
+      let y₁ : (Fin 1 → G) →₀ ↥ᴿ X.X₂ = ⇓ (⟦ (group_homology-chains_iso₁ X.X₂).inv ⟧ (⇑ y)) in
+      let x₁ : (Fin 0 → G) →₀ ↥ᴿ X.X₁ = ⇓ (⟦ (group_homology-chains_iso₀ X.X₁).inv ⟧ (⇑ x)) in
+      let hz = out_eq (group_homology-cycles_mk₁-eq-d-eq-zero X.X₃ z) in
+      let hy₁ =
+        group_homology-δ₀_apply-chains_iso₁_natural y
+        ∙ ap
+            (λ (v : G →₀ ↥ᴿ X.X₃). ⇑ (
+              ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₃).X 1)}
+                (⟦ (group_homology-chains_iso₁ X.X₃).inv ⟧ (⇑ v))))
+            hy in
+      let hx₁ =
+        group_homology-δ₀_apply-chains_iso₀_natural x
+        ∙ ap
+            (λ (v : ↥ᴿ X.X₂).
+              ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 0)}
+                (⟦ (group_homology-chains_iso₀ X.X₂).inv ⟧ (⇑ v)))
+            hx
+        ∙ ap
+            (λ (w : ↥ᴹ (ModuleCat.of k (↥ᴿ X.X₂))).
+              ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 0)}
+                (⟦ (group_homology-chains_iso₀ X.X₂).inv ⟧ w))
+            (group_homology-δ₀_apply-wrap_unwrap _ (⟦ group_homology-d₁₀ X.X₂ ⟧ (⇑ y)))
+        ∙ ap
+            (λ (w : ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 0)).
+              ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 0)} w)
+            (sym (group_homology-δ₀_apply-d_step X.X₂ y))
+        ∙ ap
+            (λ (w : ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 1)).
+              ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 0)}
+                (⟦ (group_homology-inhomogeneous_chains X.X₂).d 1 0 ⟧ w))
+            (sym (
+              group_homology-δ₀_apply-wrap_unwrap _
+                (⟦ (group_homology-chains_iso₁ X.X₂).inv ⟧ (⇑ y)))) in
+      ap
+        (λ (c : ↥ᴹ (group_homology-cycles X.X₃ 1)).
+          ⟦ group_homology-δ hX 1 0 in_refl ⟧ (⟦ group_homology-π X.X₃ 1 ⟧ c))
+        (sym (group_homology-cycles_mk₁-eq X.X₃ z))
+      ∙ group_homology-δ_apply {i = 1} {j = 0} in_refl z₁ hz y₁ hy₁ x₁ (in_eq hx₁)
+      ∙ ap (λ (c : ↥ᴹ (group_homology-cycles X.X₁ 0)). ⟦ group_homology-π X.X₁ 0 ⟧ c)
+          (group_homology-cycles_mk₀-eq X.X₁ x)
 
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles2_hom {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ (group_homology-cycles₂ b))
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄)
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))
-  unfolding ModuleCat-carrier
-  cast_cycles2_hom x = x
+  pub group_homology-mem-cycles₁_of_comp-eq-d₂₁ :
+      {y : (G × G) →₀ ↥ᴿ X.X₂} {x : G →₀ ↥ᴿ X.X₁}
+      (hx : ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ x
+        ≡ ⇓ (⟦ group_homology-d₂₁ X.X₂ ⟧ (⇑ y)))
+      → x ∈ group_homology-cycles₁ X.X₁
+  group_homology-mem-cycles₁_of_comp-eq-d₂₁ {y} {x} hx =
+      (LinearMap.mem-ker
+          {f = group_homology-cycles₁-cast (ModuleCat.Hom.hom (⇓ (group_homology-d₁₀ X.X₁)))}
+          {y = x}).1
+        unfold LinearMap.cast_finsupp_to_rep ModuleCat-carrier Rep-V group_homology-cycles₁-cast in
+          i
+    where
+      φ : X.X₁ ⟶ Rep.res (MonoidHom.id G) X.X₂
+      φ = unfold DFunLike.coe Rep-V Rep.V-unwrap Rep.V-wrap Rep.ρ-cast in X.f
 
-  abbrev pub via_map_cycles2 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep α₁ α₂} {b : Rep α₁ α₃}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a)))
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b)))))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₂ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-            (↥ (group_homology-cycles₂ b))
-            ⦃mN = _⦄
-            ⦃modRN = Module.via_homology_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ b))))⦄)
-          (↥ (group_homology-cycles₂ a))
-          λ _. ↥ (group_homology-cycles₂ b)
-  via_map_cycles2 x = record {
-    coe' = λ a a''. ⇓ (x.coe' (cast_cycles2_hom a) (⇑ a''));
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
+      e :
+          ⟦ group_homology-d₁₀ X.X₂ ⟧ (⟦ group_homology-chains_map₁ (MonoidHom.id G) φ ⟧ (⇑ x))
+          ≡ ⟦ group_homology-map_short_complex_h1-cast ⦃rα₁ = rk⦄ ⦃gα₂ = gG⦄ ⦃gα₃ = gG⦄ {b = X.X₂}
+                {c = MonoidHom.id G}
+                (Rep.Hom.to_module_cat_hom φ) ⟧
+              (⟦ group_homology-d₁₀ X.X₁ ⟧ (⇑ x))
+      e =
+          sym (ModuleCat.comp_apply _ _ (⇑ x))
+          ∙ ap (λ h. ⟦ h ⟧ (⇑ x))
+              (out_eq (group_homology-map_short_complex_h1-comm₂₃ (MonoidHom.id G) φ))
+          ∙ ModuleCat.comp_apply _ _ (⇑ x)
 
-pub mod SubNegMonoid where
-  abbrev pub via_of_finsupp_prod_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : SubNegMonoid (↥ᴹ (ModuleCat.of α₁ ((α₃ × α₃) →₀ ↥ᴿ a))))
-      → SubNegMonoid ((α₃ × α₃) →₀ ↥ᴿ a)
-  via_of_finsupp_prod_rep x = record {
-    to_add_monoid = record {
-      to_zero = record { zero = ⇓ (𝟘 ⦃i = x.to_add_monoid.to_zero⦄) };
-      to_add = record { add = λ a a''. ⇓ (⇑ a +⟬ x.to_add_monoid.to_add ⟭ ⇑ a'') };
-      add_assoc' = unfold ModuleCat-carrier in x.to_add_monoid.add_assoc';
-      zero_add' = unfold ModuleCat-carrier in x.to_add_monoid.zero_add';
-      add_zero' = unfold ModuleCat-carrier in x.to_add_monoid.add_zero';
-      to_nsmul = record { nsmul = λ a a''. ⇓ (x.to_add_monoid.to_nsmul.nsmul a (⇑ a'')) };
-      nsmul_zero' = unfold ModuleCat-carrier in x.to_add_monoid.nsmul_zero';
-      nsmul_succ' = unfold ModuleCat-carrier in x.to_add_monoid.nsmul_succ';
-    };
-    to_neg = record { neg = λ a. ⇓ (-◌ ⦃i = x.to_neg⦄ (⇑ a)) };
-    to_sub = record { sub = λ a a''. ⇓ (⇑ a -⟬ x.to_sub ⟭ ⇑ a'') };
-    to_zsmul = record { zsmul = λ a a''. ⇓ (x.to_zsmul.zsmul a (⇑ a'')) };
-    sub_eq_add_neg' = unfold ModuleCat-carrier in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold ModuleCat-carrier in x.zsmul_zero'';
-    zsmul_succ'' = unfold ModuleCat-carrier in x.zsmul_succ'';
-    zsmul_neg'' = unfold ModuleCat-carrier in x.zsmul_neg'';
-  }
+      a :
+          ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧
+            (⟦ Finsupp.lmap_domain {α = G} (↥ᴿ X.X₁) k (λ g. g) ⟧ x)
+          ≡ ⇓ (⟦ group_homology-d₂₁ X.X₂ ⟧ (⇑ y))
+      a =
+          ap
+            (λ m.
+              ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧
+                (⟦ m ⟧ x))
+            (Finsupp.lmap_domain-id {α = G} (↥ᴿ X.X₁) k)
+          ∙ unfold DFunLike.coe in hx
 
-pub mod AddCommGroup where
-  abbrev pub via_of_finsupp_prod_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : AddCommGroup (↥ᴹ (ModuleCat.of α₁ ((α₃ × α₃) →₀ ↥ᴿ a))))
-      → AddCommGroup ((α₃ × α₃) →₀ ↥ᴿ a)
-  via_of_finsupp_prod_rep x = record {
-    to_add_group = record {
-      to_sub_neg_monoid = SubNegMonoid.via_of_finsupp_prod_rep x.to_add_group.to_sub_neg_monoid;
-      neg_add_cancel' = unfold ModuleCat-carrier in x.to_add_group.neg_add_cancel';
-    };
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
+      i :
+          ⟦ LinearMap.cast_finsupp_to_rep ⦃rα₁ = rk⦄ ⦃gα₂ = gG⦄
+              (hom⟨ ModuleCat.concrete_category k ⟩ (group_homology-d₁₀ X.X₁)) ⟧
+            x
+          ≡ 𝟘
+      i =
+          Injective.unfold ((Rep.Mono-iff_Injective X.f).0 (ShortComplex.ShortExact.Mono-f hX)) _ 𝟘
+            let q = ap ⇓ e in
+              let p = ap (λ w. ⇓ (⟦ group_homology-d₁₀ X.X₂ ⟧ (⇑ w))) a in
+              let d = group_homology-d₂₁-comp-d₁₀_apply X.X₂ y in
+              let m : ⟦ Rep.Hom.hom (⇓ X.f) ⟧ (𝟘 {α = ↥ᴿ X.X₁}) ≡ 𝟘 {α = ↥ᴿ X.X₂} =
+                map-zero ⦃flF = _⦄ (Rep.Hom.hom (⇓ X.f)) in
+              unfold DFunLike.coe LinearMap.cast_chains_prod_single LinearMap.cast_finsupp_to_rep
+                LinearMap.cast_res_target ModuleCat-carrier Rep-V Rep.V-unwrap Rep.V-wrap Rep.ρ-cast
+                group_homology-map_short_complex_h1-cast in
+              sym q ∙ p ∙ d ∙ sym m
 
-pub mod Module where
-  abbrev pub via_of_finsupp_prod_rep {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} (x : Module α₁ ((α₃ × α₃) →₀ ↥ᴿ a))
-      → Module α₁
-          ((α₃ × α₃) →₀ ↥ᴿ a)
-          ⦃mM = AddCommGroup.to_add_comm_monoid
-            ⦃i = AddCommGroup.via_of_finsupp_prod_rep (ModuleCat-is_add_comm_group
-                (ModuleCat.of α₁ ((α₃ × α₃) →₀ ↥ᴿ a)))⦄⦄
-  via_of_finsupp_prod_rep x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = x.to_distrib_mul_action.to_mul_action;
-      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ModuleCat-carrier in x.add_smul';
-    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
-  }
+  group_homology-δ₁_apply-d_step : (A : Rep {ℓ, ℓ, ℓ} k G) (y : (G × G) →₀ ↥ᴿ A)
+      → ⟦ (group_homology-inhomogeneous_chains A).d 2 1 ⟧
+          (⟦ (group_homology-chains_iso₂ A).inv ⟧ (⇑ y))
+        ≡ ⟦ (group_homology-chains_iso₁ A).inv ⟧ (⟦ group_homology-d₂₁ A ⟧ (⇑ y))
+  group_homology-δ₁_apply-d_step A y =
+      let e = ap (λ f. ⟦ f ⟧ (⇑ y)) (group_homology-eq-d₂₁-comp-inv A) in
+      rw (ModuleCat.comp_apply, ModuleCat.comp_apply) at e
 
-unfoldable abbrev pub group_homology-map_cycles₂-comp-i_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    (x : ((α₂ × α₂) →₀ ↥ᴿ a) →ₗ⟨ α₁ ⟩ (α₃ × α₃) →₀ ↥ᴿ a)
-    → ◌→ₗ⟨◌⟩◌
-        (↥ᴹ (group_homology-short_complex_h2 a).X₂)
-        α₁
-        ((α₃ × α₃) →₀ ↥ᴿ a)
-        ⦃mN = _⦄
-        ⦃modRN = Module.via_of_finsupp_prod_rep (Finsupp.has_module (α₃ × α₃) (↥ᴿ a))⦄
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-comp-i_apply-cast x = x
+  group_homology-δ₁_apply-chains_iso₁_natural_f : (x : G →₀ ↥ᴿ X.X₁)
+      → ⟦ Finsupp.map_range-linear_map {α = Fin 1 → G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ (
+          ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₁).X 1)}
+            (⟦ (group_homology-chains_iso₁ X.X₁).inv ⟧ (⇑ x)))
+        ≡ ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 1)} (
+            ⟦ (group_homology-chains_iso₁ X.X₂).inv ⟧
+              (⇑ (⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ x)))
+  group_homology-δ₁_apply-chains_iso₁_natural_f x = Finsupp.ext λ a.
+      unfold AddEquiv.to_linear_equiv DFunLike.coe Finsupp.dom_congr Finsupp.dom_l_congr
+        Finsupp.equiv_map_domain Finsupp.map_range Finsupp.map_range-linear_map Finsupp.on_finset
+        LinearEquiv.to_module_iso ModuleCat-carrier group_homology-chains_iso₁ in
+      refl
 
-unfoldable abbrev pub group_homology-map_cycles₂-comp-i_apply-cast_to_short_complex {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ ⦃gα₃ : Group α₃⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂} {b : Rep {ℓ, ℓ, ℓ} α₁ α₃}
-    (x : ((α₃ × α₃) →₀ ↥ᴿ a) →ₗ⟨ α₁ ⟩ (α₃ × α₃) →₀ ↥ᴿ b)
-    → ◌→ₗ⟨◌⟩◌
-        ((α₃ × α₃) →₀ ↥ᴿ a)
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_of_finsupp_prod_rep (Finsupp.has_module (α₃ × α₃) (↥ᴿ a))⦄
-        (↥ᴹ (group_homology-short_complex_h2 b).X₂)
-unfolding ModuleCat-carrier
-group_homology-map_cycles₂-comp-i_apply-cast_to_short_complex x = x
+  group_homology-δ₁_apply-chains_iso₂_natural : (y : (G × G) →₀ ↥ᴿ X.X₂)
+      → ⟦ (⇓ (
+              group_homology-chains_map
+                (MonoidHom.id G)
+                (group_homology-δ_apply-cast {a = X} X.g))).f
+            2 ⟧
+          (⇑ (
+            ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 2)}
+              (⟦ (group_homology-chains_iso₂ X.X₂).inv ⟧ (⇑ y))))
+        ≡ ⇑ (
+            ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₃).X 2)} (
+              ⟦ (group_homology-chains_iso₂ X.X₃).inv ⟧ (
+                ⇑ (
+                  ⟦ Finsupp.map_range-linear_map {α = G × G} (Rep.Hom.hom (⇓ X.g)).to_linear_map ⟧
+                    y))))
+  unfolding CategoryStruct-comp DFunLike.coe group_homology-chains_iso₂ ModuleCat-carrier Rep-V
+      group_homology-chains_map-id-f-hom-eq-map_range-cast AddEquiv.to_linear_equiv
+      Finsupp.dom_l_congr Finsupp.dom_congr Finsupp.equiv_map_domain Finsupp.map_range
+      Finsupp.on_finset Finsupp.map_range-linear_map LinearEquiv.to_module_iso
+  group_homology-δ₁_apply-chains_iso₂_natural y =
+      rw (group_homology-δ₀_apply-wrap_unwrap, group_homology-δ₀_apply-cast-eq,
+          group_homology-chains_map-id-f-hom-eq-map_range ⦃ck = _⦄ ⦃cG = _⦄ 2 X.g)
+        (Finsupp.ext ⦃cα = Π_coded' (Fin 2) (λ _. G) (Fin.coded {n = 2}) λ _. cG⦄
+          ⦃cM = Rep.V-coded ⦃ck = _⦄ {r = X.X₃}⦄ ⦃zeroM = _⦄ λ a. refl)
 
-unfoldable abbrev pub group_homology-h2_π-comp-map_apply-cast {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 2))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ᴹ (group_homology a 2))
-unfolding ModuleCat-carrier
-group_homology-h2_π-comp-map_apply-cast x = x
+  group_homology-δ₁_apply-hx :
+      {y : (G × G) →₀ ↥ᴿ X.X₂} {x : G →₀ ↥ᴿ X.X₁}
+      (hx : ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ x
+        ≡ ⇓ (⟦ group_homology-d₂₁ X.X₂ ⟧ (⇑ y)))
+      → ⟦ Finsupp.map_range-linear_map {α = Fin 1 → G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ (
+          ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₁).X 1)}
+            (⟦ (group_homology-chains_iso₁ X.X₁).inv ⟧ (⇑ x)))
+        ≡ ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 1)} (
+            ⟦ (group_homology-inhomogeneous_chains X.X₂).d 2 1 ⟧ (
+              ⇑ (
+                ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₂).X 2)}
+                  (⟦ (group_homology-chains_iso₂ X.X₂).inv ⟧ (⇑ y)))))
+  group_homology-δ₁_apply-hx hx = rw (group_homology-δ₁_apply-chains_iso₁_natural_f _, hx,
+      group_homology-δ₀_apply-wrap_unwrap, group_homology-δ₀_apply-wrap_unwrap,
+      group_homology-δ₁_apply-d_step)
 
-unfoldable abbrev pub group_homology-h2_π-comp-map_apply-cast_hom {ℓ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-    (x : ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-H2 a))
-    → ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ᴹ (group_homology-H2 a))
-unfolding ModuleCat-carrier
-group_homology-h2_π-comp-map_apply-cast_hom x = x
+  pub group_homology-δ₁_apply :
+      (z : ↥ (group_homology-cycles₂ X.X₃)) (y : (G × G) →₀ ↥ᴿ X.X₂)
+      (hy : ⟦ Finsupp.map_range-linear_map {α = G × G} (Rep.Hom.hom (⇓ X.g)).to_linear_map ⟧ y
+        ≡ z.0)
+      (x : G →₀ ↥ᴿ X.X₁)
+      (hx : ⟦ Finsupp.map_range-linear_map {α = G} (Rep.Hom.hom (⇓ X.f)).to_linear_map ⟧ x
+        ≡ ⇓ (⟦ group_homology-d₂₁ X.X₂ ⟧ (⇑ y)))
+      → ⟦ group_homology-δ hX 2 1 in_refl ⟧ (⟦ group_homology-h2_π X.X₃ ⟧ (⇑ z))
+        ≡ ⟦ group_homology-h1_π X.X₁ ⟧ (⇑ (x, group_homology-mem-cycles₁_of_comp-eq-d₂₁ hx))
+  unfolding CategoryStruct-comp DFunLike.coe group_homology-h1_π group_homology-h2_π
+  group_homology-δ₁_apply z y hy x hx =
+      ap
+        (λ (c : ↥ᴹ (group_homology-cycles X.X₃ 2)).
+          ⟦ group_homology-δ hX 2 1 in_refl ⟧ (⟦ group_homology-π X.X₃ 2 ⟧ c))
+        (sym (group_homology-cycles_mk₂-eq X.X₃ z))
+      ∙ group_homology-δ_apply {i = 2} {j = 1} in_refl _
+          (out_eq (group_homology-cycles_mk₂-eq-d-eq-zero X.X₃ z)) _
+          (group_homology-δ₁_apply-chains_iso₂_natural y
+            ∙ ap
+                (λ (v : (G × G) →₀ ↥ᴿ X.X₃). ⇑ (
+                  ⇓ {F = ↥ᴹ ((group_homology-inhomogeneous_chains X.X₃).X 2)}
+                    (⟦ (group_homology-chains_iso₂ X.X₃).inv ⟧ (⇑ v))))
+                hy)
+          _ (in_eq (group_homology-δ₁_apply-hx hx))
+      ∙ ap (λ (c : ↥ᴹ (group_homology-cycles X.X₁ 1)). ⟦ group_homology-π X.X₁ 1 ⟧ c)
+          (cyc
+            ∙ group_homology-cycles_mk₁-eq X.X₁ (x, group_homology-mem-cycles₁_of_comp-eq-d₂₁ hx))
+    where
+      x₁ : (Fin 1 → G) →₀ ↥ᴿ X.X₁
+      x₁ = ⇓ (⟦ (group_homology-chains_iso₁ X.X₁).inv ⟧ (⇑ x))
 
-pub mod DFunLike where
-  unfoldable abbrev pub cast_cycles2_of_to_h2 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ᴹ (group_homology-H2 a)))
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-H2 a)
-  unfolding ModuleCat-carrier
-  cast_cycles2_of_to_h2 x = x
+      -- next 1 is 0 only by a lemma, so move the index along it
+      cyc :
+          group_homology-cycles_mk_of_comp_eq_d hX (in_eq (group_homology-δ₁_apply-hx hx))
+          ≡ group_homology-cycles_mk 1 0 (in_eq (ChainComplex.next-Nat-succ 0)) x₁ (
+              group_homology-cycles_mk₁-eq-d-eq-zero X.X₁
+                (x, group_homology-mem-cycles₁_of_comp-eq-d₂₁ hx))
+      cyc =
+          subst
+            (λ n.
+              (h : ComplexShape.next (ComplexShape.down ℕ) 1 ≐ n)
+              (hf : ⟦ (group_homology-inhomogeneous_chains X.X₁).d 1 n ⟧ (⇑ x₁) ≐ 𝟘)
+              → group_homology-cycles_mk 1 n h x₁ hf
+                ≡ group_homology-cycles_mk 1 0 (in_eq (ChainComplex.next-Nat-succ 0)) x₁ (
+                    group_homology-cycles_mk₁-eq-d-eq-zero X.X₁
+                      (x, group_homology-mem-cycles₁_of_comp-eq-d₂₁ hx)))
+            (sym (ChainComplex.next-Nat-succ 0)) (λ _ _. refl) in_refl
+            (group_homology-cycles_mk_of_comp_eq_d-d-eq-zero hX
+              (in_eq (group_homology-δ₁_apply-hx hx)))
 
-  abbrev pub via_d_fun_like_h_two_pi {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology-H2 a))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))
-        (↥ᴹ (group_homology-H2 a)))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₂ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-            (↥ᴹ (group_homology-H2 a)))
-          (↥ (group_homology-cycles₂ a))
-          λ _. ↥ᴹ (group_homology-H2 a)
-  via_d_fun_like_h_two_pi x = record {
-    coe' = λ a a''. x.coe' (cast_cycles2_of_to_h2 a) (⇑ a'');
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
+pub group_homology-map-chains_functor-eval-ShortExact-preserves_zero_morphisms {ℓ} :
+    (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type ℓ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ (n : ℕ)
+    → Functor.PreservesZeroMorphisms (
+        group_homology-chains_functor k G
+        ⋙ HomologicalComplex.eval ⌜ ModuleCat {ℓ, ℓ} k ⌝ (ComplexShape.down ℕ) n)
+group_homology-map-chains_functor-eval-ShortExact-preserves_zero_morphisms k G n =
+    Functor.preserves_zero_morphisms_comp (group_homology-chains_functor k G)
+      (HomologicalComplex.eval ⌜ ModuleCat k ⌝ (ComplexShape.down ℕ) n)
+      ⦃pzmG = HomologicalComplex.preserves_zero_morphisms_eval (ModuleCat k) (ComplexShape.down ℕ)
+        n⦄
 
-  unfoldable abbrev pub cast_cycles2_to_h2 {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : ◌→ₗ⟨◌⟩◌
-        (↥ (group_homology-cycles₂ a))
-        ⦃mM = _⦄
-        α₁
-        ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-            (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-        (↥ᴹ (group_homology a 2)))
-      → ↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 2)
-  unfolding ModuleCat-carrier
-  cast_cycles2_to_h2 x = x
-
-  abbrev pub via_cycles_two_to_homology {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep α₁ α₂}
-      (x : FunLike
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))) →ₗ⟨ α₁ ⟩ ↥ᴹ (group_homology a 2))
-        (↥ᴹ (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))
-        (↥ᴹ (group_homology a 2)))
-      → DFunLike
-          (◌→ₗ⟨◌⟩◌
-            (↥ (group_homology-cycles₂ a))
-            ⦃mM = _⦄
-            α₁
-            ⦃modRM = Module.via_homology_cycles_two (ModuleCat-is_module
-                (ModuleCat.of α₁ (↥ (group_homology-cycles₂ a))))⦄
-            (↥ᴹ (group_homology a 2)))
-          (↥ (group_homology-cycles₂ a))
-          λ _. ↥ᴹ (group_homology a 2)
-  via_cycles_two_to_homology x = record {
-    coe' = λ a a''. x.coe' (cast_cycles2_to_h2 a) (⇑ a'');
-    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
-  }
-
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_coinvariants_functor_res {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Subgroup α₂} ⦃nora : Subgroup.Normal a⦄ {b : Rep {ℓ, ℓ, ℓ} α₁ α₂}
-      (x : b ⟶ Rep.to_coinvariants b a)
-      → b ⟶ Rep.res (QuotientGroup.mk' a) ((Rep.quotient_to_coinvariants_functor α₁ a).obj b)
-  unfolding Con.lift Con.lift_on DFunLike.coe HasQuotient-Quotient MonoidHom.mk' Quotient.lift_on'
-      Quotient.mk QuotientGroup.con QuotientGroup.mk' Rep-V Representation.of_quotient
-  Hom-cast_coinvariants_functor_res x = x
+-- The image `ShortComplex.map X (group_homology-chains_functor k G)` of `X` is short exact in each
+-- degree.
+pub group_homology-map-chains_functor-eval-ShortExact {ℓ} :
+    {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
+    {X : ShortComplex (Repᶜ k G)} (hX : ShortComplex.ShortExact X) (n : ℕ)
+    → ShortComplex.ShortExact (
+        ShortComplex.map X
+          (group_homology-chains_functor k G
+            ⋙ HomologicalComplex.eval ⌜ ModuleCat k ⌝ (ComplexShape.down ℕ) n)
+          ⦃pzmF = group_homology-map-chains_functor-eval-ShortExact-preserves_zero_morphisms k G n⦄)
+group_homology-map-chains_functor-eval-ShortExact hX n =
+    ShortComplex.ShortExact.map_of_exact (group_homology-map-chains_functor-ShortExact hX)
+      (HomologicalComplex.eval _ _ n)
+      ⦃pzmF = HomologicalComplex.preserves_zero_morphisms_eval _ _ n⦄

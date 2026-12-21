@@ -1,208 +1,186 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `hash_map/slots.rt`.
+-- The goals of a map's `==`.
 from RattleGenerated.Prelude use ThisTarget
-mod Entries {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Unsafe.Slot use contents as filled, vacant
+mod EqualMaps {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, drop_at, has_some, same_or_not
+from Rattle.core.specs.Unsafe.Slot use contents
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.HashTable.Changes use
-    is_empty, puts, takes, to_index, writes
-from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use
-    content_at, has_empty, layout_after, no_entries, none_full, none_in_vacant, none_is_picked,
-    vacant_layout, when_claimed, when_picked
-from Rattle.std.specs.Collections.HashTable use IsUnused, slot_count
+from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use at_content
+from Rattle.std.specs.Collections.HashTable.Layout use entries, holds, is_at
 from Rattle.std.specs.Collections.HashTable.Slots use content
+from Rattle.std.specs.Collections.Hashed use includes, is_entry, referent
 from Rattle.std.specs.Lemmas.Hashed use by_option
-from native.List use length
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub collections-hash_map-slots-impl-RawMap-K-V-put-invariant_of-self :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-put-invariant_of-self-goal
-collections-hash_map-slots-impl-RawMap-K-V-put-invariant_of-self _ it =
-    let layout = it.invariant_of-self.is_laid_out in
-    let claim = it.claim-slot.ensures.takes in
-    record {
-      is_laid_out =
-          layout_after it.claim-slot.result (some it.args.entry) layout
-            (when_claimed layout claim it.claim-slot.ensures.was_empty) it.put.ensures.value
-            claim.uses (claim.as_many, omega only it.claim-slot.ensures.counts);
-    }
+pub passing : {A : Type 0} (test : List A → Bool) (slots : List (Option A)) (i : ℕ) {x y : Option A}
+    → test (contents slots) ≡ test (contents (drop i slots))
+    → get_elem? slots i ≡ some x
+    → x ≡ y
+    → test (contents slots) ≡ test (contents (y ∷ drop (i + 1) slots))
+passing test slots i {y = y} rest found e =
+    let next : suc i ≡ i + 1 = omega in
+    rest ∙ ap (λ it. test (contents it)) (drop_at slots i (found ∙ ap some e) ∙ ap (λ n. y ∷ drop n slots) next)
 
-pub collections-hash_map-slots-impl-RawMap-K-V-take-take-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-take-take-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-take-take-requires _ it =
-    when_picked it.invariant_of-self.is_laid_out _ (grind only (it.requires, it.fields_of-self.is))
+pub read_slot : {A : Type 0} (slots : List (Option A)) (i : ℕ) {x : Option A}
+    → i < length slots
+    → x ≡ content slots i
+    → get_elem? slots i ≡ some x
+read_slot slots i low e = at_content slots i low ∙ ap some (sym e)
 
-pub collections-hash_map-slots-impl-RawMap-K-V-take-invariant_of-self :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-take-invariant_of-self-goal
-collections-hash_map-slots-impl-RawMap-K-V-take-invariant_of-self _ it = record {
-  is_laid_out =
-      layout_after it.args.slot none it.invariant_of-self.is_laid_out it.take.ensures.value
-        it.take.ensures.empties it.release.ensures.value.uses
-        (it.release.ensures.value.as_many, omega only it.release.ensures.len);
-}
+found_at :
+    {K V : Type 0} (eq : K → K → Bool) (same : V → V → Bool) (entry : K × V)
+    (slots : List (Option (K × V))) (i : ℕ)
+    → is_at eq same entry slots i ≡ true
+    → is_entry eq same entry (contents slots) ≡ true
+found_at _ _ _ [] _ e = absurd (grind only e)
+found_at _ _ _ (_ ∷ _) zero e = grind only e
+found_at eq same entry (_ ∷ rest) (suc i) e = grind only (found_at eq same entry rest i e)
 
-pub collections-hash_map-slots-impl-RawMap-K-V-at-at-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-at-at-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-at-at-requires _ it =
-    when_picked it.invariant_of-self.is_laid_out _ (sym it.is_used.ensures.value ∙ it.if-is_used.is)
+by_content :
+    {K V : Type 0} (eq : K → K → Bool) (same : V → V → Bool) (entry : K × V)
+    (slots : List (Option (K × V))) (i : ℕ)
+    → is_at eq same entry slots i ≡ holds eq same entry (content slots i)
+by_content _ _ _ [] _ = grind
+by_content _ _ _ (_ ∷ _) zero = refl
+by_content eq same entry (_ ∷ rest) (suc i) = by_content eq same entry rest i
 
-pub collections-hash_map-slots-impl-RawMap-K-V-at-returns :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-at-returns-goal
-collections-hash_map-slots-impl-RawMap-K-V-at-returns _ it =
-    let slots = it.fields_of-self.slots in
-    elim it.if-is_used.branch [
-      | inl way ↦
-          grind only
-            (way.value-is, it.fields_of-self.is, content_at slots it.args.slot way.at.ensures.value)
-      | inr way ↦ elim (by_option (content slots it.args.slot)) [
-        | inl e ↦ grind only (e, way.value-is, it.fields_of-self.is)
-        | inr (_, e) ↦ absurd (
-            grind only (e, way.if-is_used.is, it.is_used.ensures.value,
-              it.invariant_of-self.is_laid_out.which it.args.slot))
-      ]
+was_marked : (marks : List Bool) (i : ℕ)
+    → get_elem? (marks ++ [ false ]) i ≡ some true
+    → get_elem? marks i ≡ some true
+was_marked [] zero found = absurd (grind only found)
+was_marked [] (suc _) found = found
+was_marked (_ ∷ _) zero found = found
+was_marked (_ ∷ rest) (suc i) found = was_marked rest i found
+
+pub collections-hash_map-equality-unmarked-loop-index-preserved :
+    needs.collections-hash_map-equality-unmarked-loop-index-preserved-goal
+collections-hash_map-equality-unmarked-loop-index-preserved it i found = it.loop-index.invariant i (
+    was_marked it.loop-index.marks i
+      (ap (λ marks. get_elem? marks i) (sym it.push.ensures.value) ∙ found))
+
+pub collections-hash_map-equality-mark-returns :
+    needs.collections-hash_map-equality-mark-returns-goal
+collections-hash_map-equality-mark-returns it i other =
+    grind (at_set_other it.args.marks.old it.args.slot i true other)
+
+pub collections-hash_map-equality-has_entry-returns :
+    needs.collections-hash_map-equality-has_entry-returns-goal
+collections-hash_map-equality-has_entry-returns g it = sym (
+    found_at g.K-PartialEq.eq g.V-PartialEq.eq it.args.entry.now it.args.map.now.slots
+      it.in-Some.field-0 grind)
+
+pub collections-hash_map-equality-locate-loop-slot-preserved :
+    needs.collections-hash_map-equality-locate-loop-slot-preserved-goal
+collections-hash_map-equality-locate-loop-slot-preserved g it =
+    let (_, found) = has_some it.args.map.now.slots it.loop-slot.slot omega in
+    let misses : is_at g.K-PartialEq.eq g.V-PartialEq.eq it.args.entry.now it.args.map.now.slots
+          it.loop-slot.slot
+        ≡ false =
+      grind in
+    grind only (misses, found, it.slot.is,
+      passing (is_entry g.K-PartialEq.eq g.V-PartialEq.eq it.args.entry.now) it.args.map.now.slots
+        it.loop-slot.slot it.loop-slot.invariant found refl)
+
+pub collections-hash_map-equality-locate-returns :
+    needs.collections-hash_map-equality-locate-returns-goal
+collections-hash_map-equality-locate-returns g it = grind (
+    ap (is_entry g.K-PartialEq.eq g.V-PartialEq.eq it.args.entry.now)
+      (ap contents (drop_of_length-le it.args.map.now.slots {i = it.loop-slot.slot} omega)))
+
+pub collections-hash_map-equality-has_the_rest-returns-then-not-has_entry :
+    needs.collections-hash_map-equality-has_the_rest-returns-then-not-has_entry-goal
+collections-hash_map-equality-has_the_rest-returns-then-not-has_entry g it = grind (
+    passing (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now))
+      it.args.part.now.slots it.loop-slot.slot it.loop-slot.invariant
+      (read_slot it.args.part.now.slots it.loop-slot.slot grind it.at.ensures.value)
+      (ap referent it.in-Some.is))
+
+pub collections-hash_map-equality-has_the_rest-loop-slot-preserved :
+    needs.collections-hash_map-equality-has_the_rest-loop-slot-preserved-goal
+collections-hash_map-equality-has_the_rest-loop-slot-preserved g it =
+    let slots = it.args.part.now.slots in
+    let found = at_content slots it.loop-slot.slot grind in
+    let passed =
+      λ (slot : Option (g.K.Value × g.V.Value)) (e : content slots it.loop-slot.slot ≡ slot).
+        passing (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now)) slots
+          it.loop-slot.slot it.loop-slot.invariant found e in
+    elim (by_option (content slots it.loop-slot.slot)) [
+      | inl e ↦ grind only (it.slot.is, passed none e)
+      | inr (entry, e) ↦
+          let is_in : is_entry g.K-PartialEq.eq g.V-PartialEq.eq entry (entries it.args.whole.now)
+              ≡ true =
+            grind (it.requires it.loop-slot.slot entry) in
+          grind only (it.slot.is, is_in, passed (some entry) e)
     ]
 
-pub collections-hash_map-slots-impl-RawMap-K-V-at_mut-at_mut-key-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-at_mut-at_mut-key-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-at_mut-at_mut-key-requires _ it =
-    when_picked it.invariant_of-self.is_laid_out _ (grind only (it.requires, it.fields_of-self.is))
+pub collections-hash_map-equality-has_the_rest-returns :
+    needs.collections-hash_map-equality-has_the_rest-returns-goal
+collections-hash_map-equality-has_the_rest-returns g it = grind (
+    ap (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now))
+      (ap contents (drop_of_length-le it.args.part.now.slots {i = it.loop-slot.slot} omega)))
 
-pub collections-hash_map-slots-impl-RawMap-K-V-at_mut-invariant_of-self :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-at_mut-invariant_of-self-goal
-collections-hash_map-slots-impl-RawMap-K-V-at_mut-invariant_of-self _ it =
-    let lent = it.at_mut-key in
-    record {
-      is_laid_out =
-          layout_after it.args.slot _ it.invariant_of-self.is_laid_out lent.ensures.value
-            lent.ensures.writes_back (λ i. grind only (it.requires, it.fields_of-self.is))
-            (refl, refl);
-    }
+pub collections-hash_map-equality-match_each-returns-in_err-found :
+    needs.collections-hash_map-equality-match_each-returns-in_err-found-goal
+collections-hash_map-equality-match_each-returns-in_err-found g it = grind (
+    passing (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now))
+      it.args.part.now.slots it.loop-slot.slot it.loop-slot.invariant.0
+      (read_slot it.args.part.now.slots it.loop-slot.slot grind it.at.ensures.value)
+      (ap referent it.in-Some.is))
 
-pub collections-hash_map-slots-impl-RawMap-K-V-exchange-at_mut-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-exchange-at_mut-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-exchange-at_mut-requires _ it =
-    when_picked it.invariant_of-self.is_laid_out _ (grind only (it.requires, it.fields_of-self.is))
+pub collections-hash_map-equality-match_each-loop-slot-preserved :
+    needs.collections-hash_map-equality-match_each-loop-slot-preserved-goal
+collections-hash_map-equality-match_each-loop-slot-preserved g it =
+    let now = it.loop-slot in
+    elim it.after-match-at.branch [
+      | inl way ↦
+          let entry = way.in-Some.field-0.now in
+          let found = way.in_ok-found.field-0 in
+          let is_there : is_at g.K-PartialEq.eq g.V-PartialEq.eq entry it.args.whole.now.slots found
+              ≡ true =
+            grind only (way.in_ok-found.is, way.locate-found.ensures.value) in
+          (grind only (it.slot.is,
+              passing (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now))
+                it.args.part.now.slots it.loop-slot.slot it.loop-slot.invariant.0
+                (read_slot it.args.part.now.slots it.loop-slot.slot grind it.at.ensures.value)
+                (ap referent way.in-Some.is),
+              found_at g.K-PartialEq.eq g.V-PartialEq.eq entry it.args.whole.now.slots found
+                is_there),
+            λ i own marked is_own. elim (same_or_not i found) [
+              | inl same ↦
+                  found_at g.K-PartialEq.eq g.V-PartialEq.eq own it.args.part.now.slots now.slot (
+                    grind only (same, is_own, is_there, it.at.ensures,
+                      at_content it.args.part.now.slots now.slot grind, way.in-Some.is,
+                      g.K-PartialEq.laws.symm own.0 entry.0, g.V-PartialEq.laws.symm own.1 entry.1))
+              | inr other ↦
+                  now.invariant.1 i own (grind only (marked, way, way.mark.ensures.value i other)) is_own
+            ])
+      | inr way ↦
+          (grind only (it.slot.is,
+              passing (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now))
+                it.args.part.now.slots it.loop-slot.slot it.loop-slot.invariant.0
+                (read_slot it.args.part.now.slots it.loop-slot.slot grind it.at.ensures.value)
+                (ap referent way.in-None.is)),
+            λ i own marked. now.invariant.1 i own (cc only (marked, way.marks-is)))
+    ]
 
-pub collections-hash_map-slots-impl-RawMap-K-V-exchange-invariant_of-self :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-exchange-invariant_of-self-goal
-collections-hash_map-slots-impl-RawMap-K-V-exchange-invariant_of-self _ it =
-    let lent = it.at_mut in
-    record {
-      is_laid_out =
-          layout_after it.args.slot _ it.invariant_of-self.is_laid_out lent.ensures.value
-            lent.ensures.writes_back (λ i. grind only (it.requires, it.fields_of-self.is))
-            (refl, refl);
-    }
+pub collections-hash_map-equality-match_each-returns :
+    needs.collections-hash_map-equality-match_each-returns-goal
+collections-hash_map-equality-match_each-returns g it =
+    (grind (
+        ap (includes g.K-PartialEq.eq g.V-PartialEq.eq (entries it.args.whole.now))
+          (ap contents (drop_of_length-le it.args.part.now.slots {i = it.loop-slot.slot} omega))),
+      it.loop-slot.invariant.1)
 
-pub collections-hash_map-slots-impl-RawMap-K-V-put-returns-clause-puts :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-put-returns-clause-puts-goal
-collections-hash_map-slots-impl-RawMap-K-V-put-returns-clause-puts _ it =
-    let claim = it.claim-slot.ensures in
-    rw (it.fields_of-self.is, it.end-self)
-      (puts
-        (record {
-          was = when_claimed it.invariant_of-self.is_laid_out claim.takes claim.was_empty;
-          slots = it.put.ensures.value;
-          others = claim.takes.others;
-        })
-        claim.finds)
-
-pub collections-hash_map-slots-impl-RawMap-K-V-take-returns-clause-takes :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-take-returns-clause-takes-goal
-collections-hash_map-slots-impl-RawMap-K-V-take-returns-clause-takes _ it =
-    rw (it.fields_of-self.is, it.end-self)
-      (takes (record {
-        was = it.take.ensures.value;
-        slots = it.take.ensures.empties;
-        others = it.release.ensures.value.others;
-      }))
-
-pub collections-hash_map-slots-impl-RawMap-K-V-at_mut-returns-clause-writes :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-at_mut-returns-clause-writes-goal
-collections-hash_map-slots-impl-RawMap-K-V-at_mut-returns-clause-writes _ it =
-    writes (record { was = grind; slots = grind; table = grind }) it.requires
-
-pub collections-hash_map-slots-impl-RawMap-K-V-exchange-returns :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-exchange-returns-goal
-collections-hash_map-slots-impl-RawMap-K-V-exchange-returns _ it =
-    writes (record { was = grind; slots = grind; table = grind }) it.requires
-
-pub collections-hash_map-impl-RawMap-K-V-with_capacity-invariant_of-result :
-    needs.collections-hash_map-impl-RawMap-K-V-with_capacity-invariant_of-result-goal
-collections-hash_map-impl-RawMap-K-V-with_capacity-invariant_of-result _ it = record {
-  is_laid_out = vacant_layout _ _ it.with_capacity-table.ensures.is_unused grind;
-}
-
-pub collections-hash_map-impl-RawMap-K-V-clear-invariant_of-self :
-    needs.collections-hash_map-impl-RawMap-K-V-clear-invariant_of-self-goal
-collections-hash_map-impl-RawMap-K-V-clear-invariant_of-self _ it = record {
-  is_laid_out = vacant_layout _ _ it.clear-2.ensures.value.0 (
-      it.vacated-slots.ensures.value
-      ∙ ap vacant (it.invariant_of-rest.is_laid_out.as_many ∙ sym it.clear-2.ensures.value.1));
-}
-
-pub collections-hash_map-slots-impl-RawMap-K-V-used-at-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-used-at-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-used-at-requires _ it =
-    when_picked it.invariant_of-self.is_laid_out _ (grind only (it.fields_of-self.is, it.requires))
-
-pub collections-hash_map-impl-RawMap-K-V-clear-returns-then-len-eq0 :
-    needs.collections-hash_map-impl-RawMap-K-V-clear-returns-then-len-eq0-goal
-collections-hash_map-impl-RawMap-K-V-clear-returns-then-len-eq0 _ it =
-    let slots = it.fields_of-self.slots in
-    is_empty it.args.self.new
-      (grind (no_entries slots (none_full slots (grind it.invariant_of-self.is_laid_out.counts))))
-
-pub collections-hash_map-impl-RawMap-K-V-clear-returns :
-    needs.collections-hash_map-impl-RawMap-K-V-clear-returns-goal
-collections-hash_map-impl-RawMap-K-V-clear-returns g it =
-    let none_left = none_in_vacant {A = g.K.Value × g.V.Value} (length it.fields_of-rest.slots) in
-    is_empty it.args.self.new (grind only (it.end-self, it.vacated-slots.ensures.value, none_left))
-
-pub collections-hash_map-slots-impl-RawMap-K-V-used-returns :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-used-returns-goal
-collections-hash_map-slots-impl-RawMap-K-V-used-returns _ it =
-    rw it.fields_of-self.is (to_index it.fields_of-self.slots it.args.slot it.at.ensures.value)
-
-pub collections-hash_map-slots-impl-RawMap-K-V-put-claim-slot-requires-clause-has_empty :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-put-claim-slot-requires-clause-has_empty-goal
-collections-hash_map-slots-impl-RawMap-K-V-put-claim-slot-requires-clause-has_empty _ it =
-    has_empty it.invariant_of-self.is_laid_out
-
-pub collections-hash_map-slots-impl-RawMap-K-V-take-release-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-take-release-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-take-release-requires _ it =
-    grind λ (e : it.fields_of-self.table.len ≡ 0).
-      none_is_picked it.invariant_of-self.is_laid_out e it.args.slot
-
-pub collections-hash_map-impl-RawMap-K-V-with_capacity-returns :
-    needs.collections-hash_map-impl-RawMap-K-V-with_capacity-returns-goal
-collections-hash_map-impl-RawMap-K-V-with_capacity-returns g it =
-    is_empty
-      (record { table = it.with_capacity-table.result; slots = it.with_capacity-slots.result })
-      (ap filled it.with_capacity-slots.ensures.value ∙ none_in_vacant _)
-
-pub collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-new-requires :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-new-requires-goal
-collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-new-requires _ it =
-    none_is_picked it.invariant_of-self.is_laid_out
-
-pub collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-invariant_of-self :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-invariant_of-self-goal
-collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-invariant_of-self _ it =
-    let same : it.args.table ≡ it.borrow-replace-2.new = grind in
-    record { is_laid_out = vacant_layout _ _ (subst IsUnused same it.requires.table) grind }
-
-pub collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-returns-clause-empty :
-    needs.collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-returns-clause-empty-goal
-collections-hash_map-slots-impl-RawMap-K-V-2-swap_entries-returns-clause-empty g it =
-    is_empty it.args.self.new
-      (grind (none_in_vacant {A = g.K.Value × g.V.Value} (slot_count it.args.table)))
-
-pub collections-hash_map-slots-key_at-returns : needs.collections-hash_map-slots-key_at-returns-goal
-collections-hash_map-slots-key_at-returns _ it =
-    (it.get.result.now.1, it.element-slots.is ∙ ap some it.get.ensures.value)
+pub collections-hash_map-equality-is_at-returns :
+    needs.collections-hash_map-equality-is_at-returns-goal
+collections-hash_map-equality-is_at-returns g it = grind (
+    by_content g.K-PartialEq.eq g.V-PartialEq.eq it.args.entry.now it.args.map.now.slots
+      it.args.slot)

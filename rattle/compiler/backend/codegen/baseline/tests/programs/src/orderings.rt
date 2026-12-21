@@ -1,47 +1,64 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Folds a vector by comparing. An ordering is an `i8`, so it can be compared with the next lane.
+//! A generated program, and its items' ids.
 
-use crate::generator::Generator;
-use crate::program::{Fixed, Program};
-use mir::BinaryOp::ThreeWay;
-use mir::Operand::{Constant, Copy};
-use mir::{IntTy, Statement, Term, Ty, VectorOp};
+use base::ItemId;
+use mir::{PackedDeclaration, PackedFunction};
 
-const ORDERING: Ty = Ty::Int(IntTy::I8);
-
-pub fn folded_orderings() -> Program {
-    let mut generator = Generator::new(0);
-    generator.fixed_items();
-
-    let byte = generator.scalar(Ty::Int(IntTy::U8));
-    generator.begin_item(0, 0);
-    generator.begin_body(&[], byte);
-    for lanes in [1, 2, 4] {
-        generator.fold_orderings(lanes);
-    }
-    generator.end_body(Fixed::Main.id(), Constant(Ty::Int(IntTy::U8), 0));
-
-    std::mem::replace(
-        &mut generator.program,
-        Program {
-            functions: Vec::new(),
-            declarations: Vec::new(),
-        },
-    )
+#[derive(Drop)]
+pub struct Program {
+    pub functions: Vec<(ItemId, PackedFunction)>,
+    pub declarations: Vec<(ItemId, PackedDeclaration)>,
 }
 
-impl Generator {
-    fn fold_orderings(&mut self, lanes: u32) {
-        let vector = Ty::Term(self.add_term(Term::FixedSimd(ORDERING, lanes)));
-        let (indices, total) = (self.local(vector), self.local(ORDERING));
+/// The items that every program has.
+#[derive(Clone, Copy)]
+pub enum Fixed {
+    Main = 1,
+    Print,
+    Identity,
+    Worker,
+    Sample,
+    Never,
+    Counter,
+    LocalCounter,
+    Value,
+    Links,
+    Vectors,
+    Pair,
+    /// Runs out of stack.
+    Overflow,
+    /// Just aborts. The interpreter runs it in place of `Overflow`, which would fill its memory.
+    Abort,
+    /// A static that is never written, though the optimizer can't tell.
+    Zero,
+    Checksum,
+}
 
-        self.push(Statement::Vector(indices, VectorOp::LaneIndices));
-        self.push(Statement::Vector(
-            total,
-            VectorOp::Fold(ThreeWay, Constant(ORDERING, 1), Copy(indices)),
-        ));
-        self.print_scalar(Copy(total), ORDERING);
+impl Fixed {
+    pub fn id(self) -> ItemId {
+        id(0, self as u32)
     }
+}
+
+pub fn type_id(index: u32) -> ItemId {
+    id(1, index)
+}
+
+pub fn impl_id(index: u32) -> ItemId {
+    id(2, index)
+}
+
+pub fn method_id(impl_index: u32, method: u32) -> ItemId {
+    id(3, 10 * impl_index + method)
+}
+
+pub fn function_id(index: u32) -> ItemId {
+    id(4, index)
+}
+
+/// The ids that follow a function's are left for its scopes.
+fn id(kind: u32, index: u32) -> ItemId {
+    ItemId::from_bits((1000 * kind as u64 + index as u64) << 10)
 }

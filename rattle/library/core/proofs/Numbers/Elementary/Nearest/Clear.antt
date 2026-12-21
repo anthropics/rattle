@@ -1,193 +1,236 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Ziv's test.
+-- What holds of every curve, and how a comparison with one answers the search's question.
 
-from Prim.Native.Nat use ◌^◌ as ◌^ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use About, times, within_size
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use Is
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use to_abs, ◌≤±◌
-from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
-use Rattle.core.specs.Numbers.Elementary.Models.Estimate as Model
-use Rattle.core.specs.Numbers.Elementary.Models.Ops
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary64, fin, inf, nan
-from RattleFloats.Proofs.ErrorFree use Good, Good-neg, mul_add_good
-from RattleFloats.Proofs.FloatOps use eq_iff, neg_val
-from RattleFloats.Proofs.Held use abs_cases
-from RattleFloats.Proofs.Real use rat-add, rat-sub, rat_mono
-from RattleFloats.Proofs.Results use mul_add_rounds
-from RattleFloats.Proofs.RoundRat use round_rat_near, round_rat_of_negative
-from RattleFloats.Rounds use Rounds, round_rat
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+from Prim.Native.Nat use ℕ, ◌<◌ as ◌<ℕ◌, ◌^◌ as ◌^ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Circular use
+    acos_meets, asin_meets, atan_meets, cos_is_apart, sin_is_apart, tan_is_apart
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Hyperbolic use
+    Meets, atanh_meets, bottom_at, exp-above_zero, exp_is_apart, exp_m1_is_apart, gap-is,
+    ln_1p_meets, ln_meets, tanh_is_apart, top_at, unsigned
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks use
+    at, exponent-range, place-huge, place_mono
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Series use real-neg
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use tanh-mul-cosh, tanh-neg
+use Rattle.core.specs.Numbers.Elementary as It
+from Rattle.core.specs.Numbers.Elementary.Curves use
+    Curve, IsAsked, IsHyperbolic, IsOn, answer, end, falls, gap, of_cos, of_exp, of_exp_m1, of_sin,
+    of_tan, of_tanh
+use Rattle.core.specs.Numbers.Elementary.Functions
+from Rattle.core.specs.Numbers.Elementary.Marks use Exceeds, IsExponent, IsPositive, place
+from Rattle.core.specs.Numbers.Elementary.Series use HasSign, IsApart
+from RattleFloats.Proofs.Real use rat_mono, stable
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
 use RattleFloats.Solve.Real as S
 from RattleFloats.Solve.Real use of_≡
-from RattleFloats.Tracking use tests
-from RattleFloats.Value use val
+from reals.Analysis.Exp use exp, exp-neg, exp-≤-one, exp_lower, exp_nonneg
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.Sum use sum
-from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use ≤_antisymm, ≤_dec
-from std.Bool use false, true
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use reals.Field.CompleteField as R
+from reals.Field.CompleteField use ◌*◌ as ◌*ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌ as ◌≤±ℝ◌, ◌≤◌ as ◌≤ℝ◌
+from reals.Rational.Rat use nat, neg, 𝟘, 𝟙, ◌//◌
+from std.Bool use Bool, cond, false, false≢true, not, true
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-negated_twice : (y : Float) → F.neg (F.neg y) ≡ y
-negated_twice (nan false _ _) = refl
-negated_twice (nan true _ _) = refl
-negated_twice (inf false) = refl
-negated_twice (inf true) = refl
-negated_twice (fin false _ _) = refl
-negated_twice (fin true _ _) = refl
+is_exponent : (curve : Curve) (s : Bool) (t : ℕ) → IsOn curve s t → IsExponent t
+is_exponent of_exp _ _ h = h
+is_exponent of_exp_m1 false _ h = h
+is_exponent of_exp_m1 true _ h = (h.0, omega only h.1)
+is_exponent of_tanh _ _ h = (h.0, omega only h.1)
+is_exponent of_sin _ _ h = (h.0, omega only h.1)
+is_exponent of_cos _ _ h = (h.0, omega only h.1)
+is_exponent of_tan _ _ h = (h.0, omega only h.1)
 
-pub snaps : (y : Float) (q : ℚ)
-    → Good y
-    → ¬ (val y ≡ 𝟘)
-    → q - val y ≤± 1 // (2 ^ℕ 54) * abs (val y)
-    → round_rat binary64 q ≡ y
-snaps y q G some near = elim (abs_cases (val y)) [
-  | inl h ↦
-      round_rat_near binary64 y G.1 (λ k. some (lin (h & k) (reify atom) unfold follows in tt)) q
-        (lin (h & near) (reify atom) unfold follows in tt)
-        (lin (h & near) (reify atom) unfold follows in tt)
-  | inr h ↦
-      let is = (neg_val y G.0).1 in
-      round_rat_of_negative binary64 q
-        (λ k. some (lin (h & k & near) (reify atom) unfold follows in tt))
-      ∙ ap F.neg (
-          round_rat_near binary64 (F.neg y) (Good-neg y G).0.1
-            (λ k. some (lin (h & k & is) (reify atom) unfold follows in tt)) (neg q)
-            (lin (h & near & is) (reify atom) unfold follows in tt)
-            (lin (h & near & is) (reify atom) unfold follows in tt))
-      ∙ negated_twice y
-]
+pub is_apart : (curve : Curve) (s : Bool) (t h : ℕ)
+    → IsOn curve s t
+    → IsPositive h
+    → IsApart 16400 (gap curve s t h)
+is_apart of_exp s t h on some = exp_is_apart t h on some s
+is_apart of_exp_m1 s t h on some = exp_m1_is_apart t h (is_exponent of_exp_m1 s t on) some s
+is_apart of_tanh s t h on some = tanh_is_apart t h (is_exponent of_tanh s t on) some s on.1
+is_apart of_sin s t h on some = sin_is_apart t h on.0 some s on.1
+is_apart of_cos s t h on some = cos_is_apart t h on.0 some s on.1
+is_apart of_tan s t h on some = tan_is_apart t h on.0 some s on.1
 
-pub rounds_near : (y : Float) (v : ℝ)
-    → Good y
-    → ¬ (val y ≡ 𝟘)
-    → About v (val y) (1 // (2 ^ℕ 54) * abs (val y))
-    → Rounds binary64 v y
-unfolding Rounds
-rounds_near y v G some near go =
-    let reach = 1 // (2 ^ℕ 54) * abs (val y) in
-    go (val y - reach, val y + reach,
-      S.lin (near.is & of_≡ (rat-sub (val y) reach)) (reify atom) unfold follows in tt,
-      S.lin (near.is & of_≡ (rat-add (val y) reach)) (reify atom) unfold follows in tt,
-      snaps y _ G some (lin (within_size (val y)) (reify atom) unfold follows in tt),
-      snaps y _ G some (lin (within_size (val y)) (reify atom) unfold follows in tt))
+pub meets : (curve : Curve) (s : Bool) (h : ℕ)
+    → IsAsked curve true s h
+    → IsPositive h × Meets curve s h (answer curve true s h)
+meets of_exp = ln_meets
+meets of_exp_m1 = ln_1p_meets
+meets of_tanh = atanh_meets
+meets of_sin = asin_meets
+meets of_cos = acos_meets
+meets of_tan = atan_meets
 
--- The test with that margin allows for a relative error of e.
-pub record Allows (margin : Float) (e : ℚ) : Type 0 where
-  pub more : ℚ
-  pub is : Is margin (𝟙 + more)
-  pub range : (𝟘 ≤ more) × (more ≤ 𝟙)
-  pub enough : e + more * e ≤ more * 1 // (2 ^ℕ 54)
+-- y is the curve's value at t.
+record Reaches (curve : Curve) (s : Bool) (t : ℕ) (y : ℝ) : Type 0 where
+  top : ¬ (top_at curve s t ≤ℝ real 𝟘)
+  bottom : real 𝟘 ≤ℝ bottom_at curve s t
+  quotient : y *ℝ bottom_at curve s t -ℝ top_at curve s t ≤±ℝ real 𝟘
+  small : s ≡ true → y ≤ℝ real 𝟙
 
-abbrev pub loose : Float
-loose = Ops.lit 0x3ff0054000000000
+pub is_on : (curve : Curve) (s : Bool) (t : ℕ)
+    → IsAsked curve false s t
+    → IsHyperbolic curve × IsOn curve s t
+unfolding IsAsked
+is_on of_exp _ _ h = h
+is_on of_exp_m1 _ _ h = h
+is_on of_tanh _ _ h = h
+is_on of_sin _ _ h = h
+is_on of_cos _ _ h = h
+is_on of_tan _ _ h = h
 
-abbrev pub tight : Float
-tight = Ops.lit 0x3ff0010400000000
-
-pub loose_allows : Allows loose (5 // (2 ^ℕ 66))
-loose_allows = record {
-  more = 21 // 16384;
-  is = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt);
-  range = lin tt (reify atom) unfold follows in tt;
-  enough = lin tt (reify atom) unfold follows in tt;
-}
-
-pub tight_allows : Allows tight (1 // (2 ^ℕ 66))
-tight_allows = record {
-  more = 65 // 262144;
-  is = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt);
-  range = lin tt (reify atom) unfold follows in tt;
-  enough = lin tt (reify atom) unfold follows in tt;
-}
-
-pub record Estimates (e : ℚ) (v : ℝ) (sum : Double) : Type 0 where
-  pub good : Good sum.0 × Good sum.1
-  pub sizes : (abs (val sum.0) ≤ nat (2 ^ℕ 1000)) × (val sum.1 ≤± 1 // 16 * abs (val sum.0))
-  pub near : About v (val sum.0 + val sum.1) (e * abs (val sum.0))
-
-pub clear : {margin : Float} {e : ℚ}
-    → Allows margin e
-    → (v : ℝ) (sum : Double) → Estimates e v sum
-    → ¬ (val sum.0 ≡ 𝟘)
-    → Model.is_clear sum margin ≡ true
-    → Rounds binary64 v sum.0
-unfolding Rounds
-clear {margin} {e} allows v sum it some test go =
-    let (lo, below, down) = under in
-    let (hi, above, up) = over in
-    go (lo, hi,
-      S.lin (it.near.is & rat_mono _ _ below & of_≡ (rat-sub both error)) (reify atom)
-        unfold follows in tt,
-      S.lin (it.near.is & rat_mono _ _ above & of_≡ (rat-add both error)) (reify atom)
-        unfold follows in tt,
-      down, up)
+reaches : (curve : Curve) (s : Bool) (t : ℕ)
+    → IsAsked curve false s t
+    → Reaches curve s t (answer curve false s t)
+unfolding answer
+reaches curve s t asked = by_curve curve s (is_on curve s t asked).0
   where
-    both : ℚ
-    both = val sum.0 + val sum.1
+    x : ℝ
+    x = real (place t)
 
-    error : ℚ
-    error = e * abs (val sum.0)
+    back : ℝ
+    back = exp (real (neg (place t)))
 
-    reach : ℚ
-    reach = 1 // (2 ^ℕ 54) * abs (val sum.0)
+    facts : (real (0x40000000000001 // (2 ^ℕ 54)) ≤ℝ exp x) × (real 𝟘 ≤ℝ back) × (back ≤ℝ real 𝟙)
+    facts =
+        let range = exponent-range t (is_exponent curve s t (is_on curve s t asked).1) in
+        S.lin
+          (exp_lower x
+            & rat_mono _ _ range.0
+            & exp_nonneg (real (neg (place t)))
+            & exp-≤-one _
+                (rat_mono (neg (place t)) 𝟘 (lin range (reify atom) unfold follows in tt)))
+          (reify atom) unfold follows in tt
 
-    far : ℚ
-    far = val sum.1 * (𝟙 + allows.more) + val sum.0
+    same : back ≡ exp (R.neg x)
+    same = ap exp (real-neg (place t))
 
-    little : val sum.1 * allows.more ≤± 1 // 16 * abs (val sum.0)
-    little =
-        let size : allows.more ≤± 𝟙 = lin allows.range (reify atom) unfold follows in tt in
-        lin (times it.sizes.1 size) (reify atom) unfold follows in tt
+    by_curve :
+        (curve : Curve) (s : Bool) → IsHyperbolic curve → Reaches curve s t (answer curve false s t)
+    by_curve of_exp false _ = record {
+      top = S.lin facts (reify atom) unfold follows in tt;
+      bottom = S.lin tt (reify atom) unfold follows in tt;
+      quotient = S.lin tt (reify atom) unfold follows in tt;
+      small = λ e. absurd (false≢true e);
+    }
+    by_curve of_exp true _ = record {
+      top = S.lin tt (reify atom) unfold follows in tt;
+      bottom = S.lin facts (reify atom) unfold follows in tt;
+      quotient =
+          S.lin (of_≡ (ap (λ it. exp x *ℝ it) same ∙ exp-neg x)) (reify atom) unfold follows in tt;
+      small = λ _. facts.2;
+    }
+    by_curve of_exp_m1 false _ = record {
+      top = S.lin facts (reify atom) unfold follows in tt;
+      bottom = S.lin tt (reify atom) unfold follows in tt;
+      quotient = S.lin tt (reify atom) unfold follows in tt;
+      small = λ e. absurd (false≢true e);
+    }
+    by_curve of_exp_m1 true _ = record {
+      top = S.lin facts (reify atom) unfold follows in tt;
+      bottom = S.lin facts (reify atom) unfold follows in tt;
+      quotient =
+          S.lin (of_≡ (ap (λ it. exp x *ℝ it) same ∙ exp-neg x)) (reify atom) unfold follows in tt;
+      small = λ _. S.lin facts (reify atom) unfold follows in tt;
+    }
+    by_curve of_sin _ h = absurd h
+    by_curve of_cos _ h = absurd h
+    by_curve of_tan _ h = absurd h
+    by_curve of_tanh s _ =
+        let known = facts & of_≡ same & of_≡ (tanh-mul-cosh x) in
+        let bottom : real 𝟘 ≤ℝ Functions.cosh x = S.lin known (reify atom) unfold follows in tt in
+        subst (Reaches of_tanh s t)
+          (unsigned (λ q. Functions.tanh (real q)) (place t)
+            (ap Functions.tanh (real-neg _) ∙ tanh-neg x) s)
+          (record {
+            top = S.lin known (reify atom) unfold follows in tt;
+            bottom = bottom;
+            quotient = S.lin known (reify atom) unfold follows in tt;
+            small = λ _. stable _ _ λ h.
+                S.lin (known & h ✕ bottom & exp-above_zero (R.neg x)) (reify atom)
+                  unfold follows in tt;
+          })
 
-    size : 𝟘 ≤ abs (val sum.0)
-    size = lin (within_size (val sum.0)) (reify atom) unfold follows in tt
+pub answer-range : (curve : Curve) (is_inverse s : Bool) (a : ℕ)
+    → IsAsked curve is_inverse s a
+    → ¬ (answer curve is_inverse s a ≤ℝ real 𝟘)
+      × (s ≡ true → answer curve is_inverse s a ≤ℝ real (nat 746))
+answer-range curve false s t asked =
+    let it = reaches curve s t asked in
+    (λ h. S.lin (it.top & it.quotient & h ✕ it.bottom) (reify atom) unfold follows in tt,
+      λ e. S.lin (it.small e) (reify atom) unfold follows in tt)
+answer-range curve true s h asked =
+    let it = (meets curve s h asked).1 in
+    let within : ¬ (0x810e980000000000 <ℕ end curve s) =
+      λ k. omega only (is_exponent curve s 0x810e980000000000 (omega, k)).1 in
+    (S.lin it.above (reify atom) unfold follows in tt,
+      λ _.
+        S.lin
+          (it.below
+            & rat_mono (place (end curve s)) (nat 746) (
+                lin (place-huge & place_mono (end curve s) 0x810e980000000000 (omega only within))
+                  (reify atom) unfold follows in tt))
+          (reify atom) unfold follows in tt)
 
-    tried : round_rat binary64 far ≡ sum.0
-    tried =
-        let c = margin in
-        let same : val sum.1 * val c + val sum.0 ≡ far =
-          lin (multiple (val sum.1) allows.is.1) (reify atom) unfold follows in tt in
-        let z = Ops.mul_add sum.1 c sum.0 in
-        let G =
-          (mul_add_good sum.1 c sum.0 it.good.1 allows.is.0 it.good.0 (
-            to_abs _ _ (
-              lin (same & little & it.sizes & within_size (val sum.0)) (reify atom)
-                unfold follows in tt))).0 in
-        let equal = (eq_iff z sum.0 G.0 it.good.0.0).0 (subst T (sym test) tt) in
-        let nonzero : ¬ (val sum.1 * val c + val sum.0 ≡ 𝟘) = λ e. elim (abs_cases (val sum.0)) [
-          | inl h ↦ some (lin (h & e & same & little & it.sizes) (reify atom) unfold follows in tt)
-          | inr h ↦ some (lin (h & e & same & little & it.sizes) (reify atom) unfold follows in tt)
-        ] in
-        sym (
-          mul_add_rounds binary64 _ _ it.good.1.0 allows.is.0.0 _ it.good.0.0 nonzero
-          ∙ ap (round_rat binary64) same)
-        ∙ sym (
-            snaps z (val z) G (λ e. some (sym equal ∙ e))
-              (lin (within_size (val z)) (reify atom) unfold follows in tt))
-        ∙ snaps sum.0 (val z) it.good.0 some
-            (lin (equal & within_size (val sum.0)) (reify atom) unfold follows in tt)
+pub by_value : (curve : Curve) (s it : Bool) (t h : ℕ)
+    → IsAsked curve false s t
+    → HasSign it (gap curve s t h)
+    → Exceeds it (answer curve false s t) h
+unfolding HasSign Exceeds
+by_value curve s true t h asked sign =
+    let it = reaches curve s t asked in
+    λ k. sign (
+      S.lin (of_≡ (gap-is curve s t h) & it.quotient & k ✕ it.bottom) (reify atom)
+        unfold follows in tt)
+by_value curve s false t h asked sign =
+    let it = reaches curve s t asked in
+    λ k. sign (
+      S.lin (of_≡ (gap-is curve s t h) & it.quotient & k ✕ it.bottom) (reify atom)
+        unfold follows in tt)
 
-    under : (lo : ℚ) × (lo ≤ both - error) × (round_rat binary64 lo ≡ sum.0)
-    under = elim (≤_dec (val sum.0 - reach) (both - error)) [
-      | inl h ↦ (val sum.0 - reach, h,
-          snaps _ _ it.good.0 some
-            (lin (within_size (val sum.0)) (reify atom) unfold follows in tt))
-      | inr h ↦ (far,
-          lin (h ✕ allows.range.0 & allows.enough ✕ size) (reify atom) unfold follows in tt, tried)
-    ]
+mod _ (curve : Curve) (s : Bool) (h : ℕ) (asked : IsAsked curve true s h) where
+  abbrev y : ℝ
+  y = answer curve true s h
 
-    over : (hi : ℚ) × (both + error ≤ hi) × (round_rat binary64 hi ≡ sum.0)
-    over = elim (≤_dec (both + error) (val sum.0 + reach)) [
-      | inl h ↦ (val sum.0 + reach, h,
-          snaps _ _ it.good.0 some
-            (lin (within_size (val sum.0)) (reify atom) unfold follows in tt))
-      | inr h ↦ (far,
-          lin (h ✕ allows.range.0 & allows.enough ✕ size) (reify atom) unfold follows in tt, tried)
-    ]
+  met : Meets curve s h y
+  met = (meets curve s h asked).1
+
+  pub past_tiny : (t : ℕ) → t <ℕ 0x7920000000000000 → Exceeds true y t
+  unfolding Exceeds
+  past_tiny t small =
+      S.lin
+        (met.above
+          & rat_mono (place t) (0x3fffffffffffff // (2 ^ℕ 108)) (
+              lin
+                (place_mono t 0x791fffffffffffff (omega only small)
+                  & at 0x791fffffffffffff 0x3fffffffffffff 967 refl refl)
+                (reify atom) unfold follows in tt))
+        (reify atom) unfold follows in tt
+
+  pub before_end : (t : ℕ) → end curve s ≤ℕ t → Exceeds false y t
+  unfolding Exceeds
+  before_end t large =
+      S.lin (met.below & rat_mono _ _ (place_mono _ _ large)) (reify atom) unfold follows in tt
+
+  pub by_inverse : (it : Bool) (t : ℕ)
+      → IsOn curve s t
+      → HasSign it (gap curve s t h)
+      → Exceeds (cond (falls curve s) it (not it)) y t
+  unfolding HasSign Exceeds
+  by_inverse it t on =
+      by_cases (falls curve s) it (gap curve s t h) (met.before t on) (met.after t on)
+    where
+      by_cases : (down it : Bool) (x : ℝ)
+          → (real (place t) ≤ℝ y → It.signed down x ≤ℝ real 𝟘)
+          → (y ≤ℝ real (place t) → real 𝟘 ≤ℝ It.signed down x)
+          → HasSign it x
+          → Exceeds (cond down it (not it)) y t
+      by_cases false true x before _ sign = λ k. sign (before k)
+      by_cases false false x _ after sign = λ k. sign (after k)
+      by_cases true true x _ after sign =
+          λ k. sign (S.lin (after k) (reify atom) unfold follows in tt)
+      by_cases true false x before _ sign =
+          λ k. sign (S.lin (before k) (reify atom) unfold follows in tt)

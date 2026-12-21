@@ -1,88 +1,113 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropping a `&mut [T]`, which ends as it is.
-from RattleGenerated.Prelude use ThisTarget
-mod Dropping {ℓ (𝓁 ≥ ℓ)} ⦃this_target : ThisTarget⦄ where
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.goals {𝓁} as goals
-use Rattle.core.crate.src
-from Rattle.core.specs.Lemmas.Written use to_clause
-use Rattle.core.types {𝓁} as names
-from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleContracts.Witness {𝓁} use unpinned_elastic
-from RattleDescriptions.Linking.Builtins {𝓁} use has_arrays, has_mut_slices, has_ref_slices
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Value use Value
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use own
-from RattleOwnership.Model use Model, left_of, nil
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.References use mut_name, mut_now
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use Array
-from RattleOwnership.Values use slice_length, slice_start
-from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Quantifiers use learned
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
-from RattleTypes.Builtin.Mutable {𝓁} use mut_drop, mut_shape
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in
-from RattleTypes.Slice {𝓁} use HasSlices
-from RattleTypes.Slice.Lengths {𝓁} use slice_ends
-from RattleTypes.Slice.References {𝓁} use mut_slice_out
-from RattleTypes.Tracking {𝓁} use tracks_ends
-from RattleTyping.Givens use use_among
-from std.List use [], ◌∷◌
-from std.Option use none
+-- What the tactic needs to know of lists, for the methods that cut a slice or move its elements.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.crate.proofs.Sequences.Slice.Multiples use
+    before_the_end, counted, none_left, one_less, rounded_down
+from Rattle.core.specs.Traits.Calls use at_start, called
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from native.List use
+    drop, drop-drop, drop_of_length-le, get_elem?, length, lengths, replicate, set, take,
+    take_of_length-le
+from std.List use List, [], append-nil, append_assoc, reverse-append, reverse-reverse, ◌++◌, ◌∷◌
+from std.Option use some
 from std.Path use ap, refl, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub ends_as_it_is :
-      HasBuiltins
-      → (κ : Lifetime) (U : Name) (m : Model) (v : Value)
-      → own (Mut κ U) m v ⊢ observed λ π. π (mut_name m) ≡ mut_now m
-  ends_as_it_is builtins κ U m v =
-      learned _ (mut_shape ⦃B = builtins⦄ κ U m v)
-      ⨾ for_each (along λ y. own (Mut κ U) y v)
-      ⨾ mut_drop ⦃B = builtins⦄ κ U (mut_name m) (mut_now m) v
-      ⨾ tracks_ends (mut_name m) (mut_now m)
+mod _ {A : Type 0} where
+  -- A loop has overwritten the front of `old`, and now writes one more element.
+  copy_next : (source old : List A) (i : ℕ) (x : A)
+      → get_elem? source i ≡ some x
+      → i < length old
+      → set (take i source ++ drop i old) i x ≡ take (suc i) source ++ drop (suc i) old
+  copy_next [] _ _ _ found _ = absurd (grind only found)
+  copy_next (_ ∷ _) [] _ _ _ fits = absurd (omega only fits)
+  copy_next (_ ∷ _) (_ ∷ _) zero _ found _ = grind only found
+  copy_next (y ∷ source) (_ ∷ old) (suc i) x found fits =
+      ap (λ it. y ∷ it) (copy_next source old i x found (omega only fits))
 
-  pub slice-impl-Drop-for-MutSlice-a-T-drop-by_hand :
-      goals.slice-impl-Drop-for-MutSlice-a-T-drop {ℓ, 𝓁}
-  slice-impl-Drop-for-MutSlice-a-T-drop-by_hand G B x uses _ _ =
-      let listed_uses = goals.slice-impl-Drop-for-MutSlice-a-T-drop-uses {ℓ, 𝓁} in
-      let has_use = use_among G B.callees listed_uses uses in
-      let slices : HasSlices = record {
-        arrays = has_use has_arrays refl;
-        refs = has_use has_ref_slices refl;
-        muts = has_use has_mut_slices refl;
-      } in
-      implementing src.slice-impl-Drop-for-MutSlice-a-T-drop [ concrete_of x.T.name ]
-        (goal_contract contracts.slice-impl-Drop-for-MutSlice-a-T-drop-contract none B x)
-        (known_by G B.callees listed_uses uses) refl refl
-        λ g τ t _ _. do
-          let c = concrete_of (names.slice-MutSlice-name x.lifetime-a x.T.name)
-          let m = left_of g.0.models
-          v ← obtain "pre" (first _ ⨾ first _ ⨾ unpinned_elastic _ _ _ _ slices.muts λ _. refl)
-          have [ "pre" ] [ "room", "slice" ] (mono (points_room _ _ _) itself)
-          have [ "slice" ] [ "ends" ] (
-              mut_slice_out ⦃B = G.runtime.builtins⦄ ⦃A = slices⦄ c x.lifetime-a x.T.name m v
-              ⨾ ends_as_it_is G.runtime.builtins x.lifetime-a (Array x.T.name (slice_length v)) m
-                  (slice_start v))
-          returning refl
-          leaving [ "room", "ends" ] refl (
-              choosing _ nil (
-                mono (alone ⨾ mono itself (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit))
-                  (to_clause λ π e.
-                    record { lower = slice_ends x.T.decode π m e })))
+  pub copy_one : (source old : List A) (i : ℕ) (x : A)
+      → get_elem? source i ≡ some x
+      → i < length old
+      → set (take i source ++ drop i old) i x ≡ take (i + 1) source ++ drop (i + 1) old
+  copy_one source old i x found fits =
+      let next : i + 1 ≡ suc i = omega in grind only (next, copy_next source old i x found fits)
+
+  pub not_yet_copied : (source old : List A) (i : ℕ)
+      → i ≤ length source
+      → get_elem? (take i source ++ drop i old) i ≡ get_elem? old i
+  not_yet_copied _ _ zero _ = refl
+  not_yet_copied [] _ (suc _) fits = absurd (omega only fits)
+  not_yet_copied (_ ∷ source) [] (suc i) fits =
+      grind only (not_yet_copied source [] i (omega only fits))
+  not_yet_copied (_ ∷ source) (_ ∷ old) (suc i) fits = not_yet_copied source old i (omega only fits)
+
+mod _ {A : Type 0} (is_clone : Relation A) where
+  -- The same, for a loop that writes clones.
+  clone_next : (source now : List A) (i : ℕ) (x y : A)
+      → AreClones is_clone (take i source) (take i now)
+      → get_elem? source i ≡ some x
+      → i < length now
+      → is_clone x y
+      → AreClones is_clone (take (suc i) source) (take (suc i) (set now i y))
+  clone_next [] _ _ _ _ _ found _ _ = absurd (grind only found)
+  clone_next (_ ∷ _) [] _ _ _ _ _ fits _ = absurd (omega only fits)
+  clone_next (_ ∷ _) (_ ∷ _) zero _ _ _ found _ cloned = (grind only (found, cloned), tt)
+  clone_next (_ ∷ source) (_ ∷ now) (suc i) x y (first, rest) found fits cloned =
+      (first, clone_next source now i x y rest found (omega only fits) cloned)
+
+  fill_next : (now : List A) (i : ℕ) (x y : A)
+      → AreClones is_clone (replicate i x) (take i now)
+      → i < length now
+      → is_clone x y
+      → AreClones is_clone (replicate (suc i) x) (take (suc i) (set now i y))
+  unfolding replicate
+  fill_next [] _ _ _ _ fits _ = absurd (omega only fits)
+  fill_next (_ ∷ _) zero _ _ _ _ cloned = (cloned, tt)
+  fill_next (_ ∷ now) (suc i) x y (first, rest) fits cloned =
+      (first, fill_next now i x y rest (omega only fits) cloned)
+
+  pub fill_none : (x : A) → AreClones is_clone (replicate 0 x) []
+  unfolding replicate
+  fill_none _ = tt
+
+  pub clone_one : (source now : List A) (i : ℕ) (x y : A)
+      → AreClones is_clone (take i source) (take i now)
+      → get_elem? source i ≡ some x
+      → i < length now
+      → is_clone x y
+      → AreClones is_clone (take (i + 1) source) (take (i + 1) (set now i y))
+  clone_one source now i x y so_far found fits cloned =
+      let next : i + 1 ≡ suc i = omega in
+      grind only (next, clone_next source now i x y so_far found fits cloned)
+
+  pub fill_one : (now : List A) (i : ℕ) (x y : A)
+      → AreClones is_clone (replicate i x) (take i now)
+      → i < length now
+      → is_clone x y
+      → AreClones is_clone (replicate (i + 1) x) (take (i + 1) (set now i y))
+  fill_one now i x y so_far fits cloned =
+      let next : i + 1 ≡ suc i = omega in grind only (next, fill_next now i x y so_far fits cloned)
+
+  pub fill_last : (now : List A) (count i : ℕ) (x y : A)
+      → AreClones is_clone (replicate i x) (take i now)
+      → count ≡ i + 1
+      → count ≡ length now
+      → is_clone x y
+      → AreClones is_clone (replicate count x) (set now i y)
+  fill_last now _ i x y so_far last all cloned =
+      let filled = fill_one now i x y so_far (omega only (last, all)) cloned in
+      grind (lengths, take_of_length-le)
+
+pub ruleset cutting = (auto, take_of_length-le, drop_of_length-le, append-nil)
+
+pub ruleset cutting_exactly = (cutting, before_the_end, counted, none_left, one_less, rounded_down)
+
+pub ruleset chunking = (auto, append_assoc, drop-drop)
+
+pub ruleset moving = (cutting, clone_one, copy_one, fill_last, fill_none, fill_one, not_yet_copied,
+    reverse-append, reverse-reverse)
+
+pub ruleset searching = (auto, at_bound, at_start, called)

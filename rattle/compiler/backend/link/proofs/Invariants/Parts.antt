@@ -2,21 +2,27 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Reach {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.link.crate.given {𝓁} as goal
-from Rattle.link.specs.Internal.Parts use Joins
-from RattleLemmas.Quantifiers use All
-from RattleLemmas.Results use IsOk
-from native.List use length
+from Rattle.link.specs.Link use all_relocations
+from Rattle.object.specs.Code use has_near
+from RattleLemmas.Lists use flat_map
+from native.List use take
+from std.Bool use false
+from std.Path use ◌≡◌
 
-abbrev pub parts-impl-Parts-joined : goal.parts-impl-Parts-joined-given {0}
-parts-impl-Parts-joined = record {
-  loop-result = λ now.
-      loops.Yielded now.result-iterator-initial now.result-iterator λ result-yielded. record {
-        ok : All IsOk result-yielded;
-        joins : Joins result-yielded now.all;
-      };
-  loop-result-measure = λ now. length now.result-iterator;
+abbrev pub reach-check_batch : goal.reach-check_batch-given {0}
+reach-check_batch = record {
+  loop-definition = λ now.
+      loops.Counted now.definition-iterator-initial now.definition-iterator λ definition-index.
+        false ≡ has_near (all_relocations (take definition-index now.batch.now));
+}
+
+abbrev pub reach-check_batches : goal.reach-check_batches-given {0}
+reach-check_batches = record {
+  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
+      false ≡ has_near (all_relocations
+          (flat_map (λ batch. batch.now) (take batch-index now.batches.now)));
 }

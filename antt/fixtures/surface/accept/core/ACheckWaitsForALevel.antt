@@ -1,42 +1,16 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.5. Each `q` is checked once `z` has decided the level of `v`'s type.
+-- docs/elaborator/s4 §4.5 "A check waits for its type". Three checks wait in `t`: the tuple `(zero , zero)` for {A}, the tuple `(ℕ × ℕ , ℕ)` for {B}, and
+-- `c.0` for {B}. The last argument solves {A} by what stands for `c.0`, at what stands for the second tuple. So the first tuple, tried again, is
+-- refused because its type is now what stands for another check that waits, and goes on waiting for that one. At the end the expected type decides {B}. The
+-- second tuple and `c.0` are let through, and the look goes back to the first tuple, which waited for them.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev k : {A : Type 0} → A → {B : Type 1} → (b : B) → (g : B → Type 0) → (g b → A) → B
+k a b g h = b
 
-data L {ℓ} : Type ℓ where
-  l : L
-
-data At {ℓ} (A : Type ℓ) : ℕ → Type ℓ where
-  at : (n : ℕ) → A → At A n
-
-abbrev Here {ℓ} : {A : Type ℓ} → A → ℕ → Type ℓ
-Here {A = A} u n = At A n
-
-abbrev Small : Type 0
-Small = L
-
-a_tactic : (x y : ℕ) → x ≡ y → ℕ
-a_tactic x y e = let v : L = l in let q : Here v x = rw e (at y v) in let z : Small = v in zero
-
-through_another_level : (x y : ℕ) → x ≡ y → ℕ
-through_another_level x y e =
-    let v : L = l in
-    let w : L = v in
-    let q : Here w x = rw e (at y w) in
-    let z : Small = v in
-    zero
-
-a_motive : ℕ
-a_motive =
-    let v : L = l in
-    let e : Id L v l = refl in
-    let q : ℕ = elim e as (λ k _. ℕ) [ refl ↦ zero ] in
-    let z : Small = v in
-    zero
+t : Type 0 × Type 0
+t = k (zero , zero) (ℕ × ℕ , ℕ) (λ c. c.0) (λ x. x)

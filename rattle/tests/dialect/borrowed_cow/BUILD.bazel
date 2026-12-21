@@ -1,9 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! A `Cow`'s reference decides its owner.
 
-program_test(
-    name = "borrowed_cow",
-    deps = ["//library/std"],
-)
+#![dialect(Rust)]
+
+use std::borrow::Cow;
+
+fn main() -> u8 {
+    let number = Cow::Borrowed(&1u32);
+    matches!(number, Cow::Owned(_)) as u8
+}

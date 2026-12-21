@@ -1,555 +1,500 @@
 -- Copyright (c) 2024 Calle Sönne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Paul Lezeau, Calle Sönne
+-- Authors: Calle Sönne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cartesian morphisms
+-- # Co-Cartesian morphisms
 --
--- This file defines Cartesian resp. strongly Cartesian morphisms with respect to a functor
+-- This file defines co-Cartesian resp. strongly co-Cartesian morphisms with respect to a functor
 -- `p : 𝒳 ⥤ 𝒮`.
+--
+-- This file has been adapted from `mathlib.CategoryTheory.FiberedCategory.Cartesian`.
 --
 -- ## Main definitions
 --
--- `Functor.IsCartesian p f φ` expresses that `φ` is a Cartesian morphism lying over `f` with
--- respect to `p` in the sense of SGA 1 VI 5.1. This means that for any morphism `φ' : a' ⟶ b` lying
--- over `f` there is a unique morphism `τ : a' ⟶ a` lying over `𝟙ᶜ R`, such that `φ' ≡ τ ≫ φ`.
+-- `Functor.IsCocartesian p f φ` expresses that `φ` is a co-Cartesian morphism lying over
+-- `f : R ⟶ S` with respect to `p`. This means that for any morphism `φ' : a ⟶ b'` lying over `f`
+-- there is a unique morphism `τ : b ⟶ b'` lying over `𝟙ᶜ S`, such that `φ' ≡ φ ≫ τ`.
 --
--- `Functor.IsStronglyCartesian p f φ` expresses that `φ` is a strongly Cartesian morphism lying
--- over `f` with respect to `p`, see <https://stacks.math.columbia.edu/tag/02XK>.
+-- `Functor.IsStronglyCocartesian p f φ` expresses that `φ` is a strongly co-Cartesian morphism
+-- lying over `f` with respect to `p`.
 --
 -- ## Implementation
 --
--- The constructor of `Functor.IsStronglyCartesian` has been named
--- `Functor.IsStronglyCartesian.universal_property'`, and is mainly intended to be used for
+-- The constructor of `Functor.IsStronglyCocartesian` has been named
+-- `Functor.IsStronglyCocartesian.universal_property'`, and is mainly intended to be used for
 -- constructing instances of this class. To use the universal property, we generally recommend to
--- use the lemma `Functor.IsStronglyCartesian.universal_property` instead.
---
--- ## References
--- * [A. Grothendieck, M. Raynaud, *SGA 1*](https://arxiv.org/abs/math/0206203)
--- * [Stacks: Fibred Categories](https://stacks.math.columbia.edu/tag/02XJ)
+-- use the lemma `Functor.IsStronglyCocartesian.universal_property` instead.
 
+from mathlib.Base.Steps use in_all₂
 from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ, ∃!
 use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.FiberedCategory.HomLift use
     Functor-IsHomLift-encodes, IsHomLift-comp, IsHomLift-comp_lift_id_left,
-    IsHomLift-comp_lift_id_right, IsHomLift-inv_lift
+    IsHomLift-comp_lift_id_right, IsHomLift-comp_of_lift_id, IsHomLift-inv_lift
 use mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift
 use mathlib.CategoryTheory.Iso.CategoryTheory
 use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
 use mathlib.Core.Classical.Classical
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, ap, by_prf, dec, enc, in_all, in_all₃, in_and, in_eq, in_ex,
-    in_exists, in_refl, law, out_and, out_eq, out_ex, refl, sym, Ω, ∀ᵖ, ≡_encodes, ◌→ᵖ◌, ◌∙◌, ◌∧ᵖ◌,
+    Coded, El-encodes, Enc, Mere, ap, by_prf, dec, enc, in_all₃, in_and, in_eq, in_ex, in_exists,
+    in_refl, law, logicᵖ, out_and, out_eq, out_ex, refl, subst, sym, via, Ω, ≡_encodes, ◌∙◌, ◌∧ᵖ◌,
     ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Category use
     Category, Category-to_category_struct, IsIso, Quiver-Hom-coded, as_iso, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌,
     ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-
 pub mod Functor where
   pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor use IsHomLift
   unfoldable pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor use IsHomLiftᵖ
-
-  pub mod IsHomLift where
-    pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor.IsHomLift use map
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
   pub mod IsHomLift where
     pub from mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift use
-        comp, lift_id_inv, iso_of_iso_lift-hom-inv-id, inv_lift, id, codomain_eq, domain-eq
+        lift_id_inv, comp_of_lift_id, comp_lift_id_left, id, codomain_eq, comp, iso_of_iso_lift,
+        iso_of_iso_lift-inv-hom-id
 
 pub mod Functor where
-  -- A morphism `φ : a ⟶ b` in `𝒳` lying over `f : R ⟶ S` in `𝒮` is Cartesian if for all
-  -- morphisms `φ' : a' ⟶ b`, also lying over `f`, there exists a unique morphism `χ : a' ⟶ a`
-  -- lifting `𝟙ᶜ R` such that `φ' ≡ χ ≫ φ`.
-  --
-  -- See SGA 1 VI 5.1.
-  pub record IsCartesian {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+  -- A morphism `φ : a ⟶ b` in `𝒳` lying over `f : R ⟶ S` in `𝒮` is co-Cartesian if for all
+  -- morphisms `φ' : a ⟶ b'`, also lying over `f`, there exists a unique morphism `χ : b ⟶ b'`
+  -- lifting `𝟙ᶜ S` such that `φ' ≡ φ ≫ χ`.
+  pub record IsCocartesian {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
       ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
       (φ : a ⟶⟨ cat𝒳 ⟩ b) : Type (κ ⊔ ν) where
     pub to_is_hom_lift : IsHomLift p R S a b f φ
-    pub universal_property' : (a' : 𝒳) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-        → IsHomLift p R S a' b f φ'
-        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R R a' a (𝟙⟨ cat𝒮 ⟩ R) χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
+    pub universal_property' : (b' : 𝒳) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+        → IsHomLift p R S a b' f φ'
+        → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S S b b' (𝟙⟨ cat𝒮 ⟩ S) χ ∧ᵖ φ ≫ χ ≡ᵖ φ'
 
-  abbrev pub IsCartesianᵖ {ℓ κ μ ν} :
+  abbrev pub IsCocartesianᵖ {ℓ κ μ ν} :
       {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
       (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
       → Ω
-  IsCartesianᵖ p f φ = ⟪ IsCartesian p f φ ⟫
+  IsCocartesianᵖ p f φ = ⟪ IsCocartesian p f φ ⟫
 
-  pub mod IsCartesian where
+  pub mod IsCocartesian where
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
         {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b} where
-      instance abbrev pub encodes : Enc (IsCartesian p f φ)
+      instance abbrev pub encodes : Enc (IsCocartesian p f φ)
       encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (IsCartesian p f φ)
+      instance pub mere : Mere (IsCocartesian p f φ)
       mere = Root.mere λ x _ _. x
 
       pub mk :
           ⦃to_is_hom_lift : IsHomLift p R S a b f φ⦄
-          (universal_property : (a' : 𝒳) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-            → IsHomLift p R S a' b f φ'
-            → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R R a' a (𝟙⟨ cat𝒮 ⟩ R) χ ∧ᵖ χ ≫ φ ≡ᵖ φ')
-          → IsCartesian p f φ
+          (universal_property : (b' : 𝒳) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+            → IsHomLift p R S a b' f φ'
+            → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S S b b' (𝟙⟨ cat𝒮 ⟩ S) χ ∧ᵖ φ ≫ χ ≡ᵖ φ')
+          → IsCocartesian p f φ
       mk ⦃to_is_hom_lift⦄ universal_property = record {
         to_is_hom_lift = to_is_hom_lift;
         universal_property' = universal_property;
       }
 
-  from IsCartesian use encodes as IsCartesian-encodes, mere as IsCartesian-mere
+  from IsCocartesian use encodes as IsCocartesian-encodes, mere as IsCocartesian-mere
 
-  instance pub IsCartesian-to_is_hom_lift {ℓ κ μ ν} :
+  instance pub IsCocartesian-to_is_hom_lift {ℓ κ μ ν} :
       {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
       {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b}
-      ⦃i : IsCartesian p f φ⦄
+      ⦃i : IsCocartesian p f φ⦄
       → IsHomLift p R S a b f φ
-  IsCartesian-to_is_hom_lift ⦃i⦄ = i.to_is_hom_lift
+  IsCocartesian-to_is_hom_lift ⦃i⦄ = i.to_is_hom_lift
 
-  pub mod IsCartesian where
+  pub mod IsCocartesian where
     pub universal_property {ℓ κ μ ν} :
         {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
         ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
-        {φ : a ⟶⟨ cat𝒳 ⟩ b} ⦃i : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-        ⦃hlp : IsHomLift p R S a' b f φ'⦄
-        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R R a' a (𝟙⟨ cat𝒮 ⟩ R) χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
-    universal_property f ⦃i⦄ {a'} φ' ⦃hlp⦄ = i.universal_property' a' φ' hlp
+        {φ : a ⟶⟨ cat𝒳 ⟩ b} ⦃i : IsCocartesian p f φ⦄ {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+        ⦃hlp : IsHomLift p R S a b' f φ'⦄
+        → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S S b b' (𝟙⟨ cat𝒮 ⟩ S) χ ∧ᵖ φ ≫ χ ≡ᵖ φ'
+    universal_property f ⦃i⦄ {b'} φ' ⦃hlp⦄ = i.universal_property' b' φ' hlp
 
-  -- A morphism `φ : a ⟶ b` in `𝒳` lying over `f : R ⟶ S` in `𝒮` is strongly Cartesian if for
-  -- all morphisms `φ' : a' ⟶ b` and all diagrams of the form
+  -- A morphism `φ : a ⟶ b` in `𝒳` lying over `f : R ⟶ S` in `𝒮` is strongly co-Cartesian if for
+  -- all morphisms `φ' : a ⟶ b'` and all diagrams of the form
   -- ```
-  -- a'        a --φ--> b
-  -- |         |        |
-  -- v         v        v
-  -- R' --g--> R --f--> S
+  -- a --φ--> b        b'
+  -- |        |        |
+  -- v        v        v
+  -- R --f--> S --g--> S'
   -- ```
-  -- such that `φ'` lifts `g ≫ f`, there exists a lift `χ` of `g` such that `φ' ≡ χ ≫ φ`.
-  pub record IsStronglyCartesian {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+  -- such that `φ'` lifts `f ≫ g`, there exists a lift `χ` of `g` such that `φ' ≡ φ ≫ χ`.
+  pub record IsStronglyCocartesian {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
       ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
       (φ : a ⟶⟨ cat𝒳 ⟩ b) : Type (κ ⊔ μ ⊔ ν) where
     pub to_is_hom_lift : IsHomLift p R S a b f φ
-    pub universal_property'' : (a' : 𝒳) (g : p.obj a' ⟶⟨ cat𝒮 ⟩ R) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-        → IsHomLift p (p.obj a') S a' b (g ≫ f) φ'
-        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p (p.obj a') R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
+    pub universal_property'' : (b' : 𝒳) (g : S ⟶⟨ cat𝒮 ⟩ p.obj b') (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+        → IsHomLift p R (p.obj b') a b' (f ≫ g) φ'
+        → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S (p.obj b') b b' g χ ∧ᵖ φ ≫ χ ≡ᵖ φ'
 
-  abbrev pub IsStronglyCartesianᵖ {ℓ κ μ ν} :
+  abbrev pub IsStronglyCocartesianᵖ {ℓ κ μ ν} :
       {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
       (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
       → Ω
-  IsStronglyCartesianᵖ p f φ = ⟪ IsStronglyCartesian p f φ ⟫
+  IsStronglyCocartesianᵖ p f φ = ⟪ IsStronglyCocartesian p f φ ⟫
 
-  pub mod IsStronglyCartesian where
+  pub mod IsStronglyCocartesian where
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
         {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b} where
-      instance abbrev pub encodes : Enc (IsStronglyCartesian p f φ)
+      instance abbrev pub encodes : Enc (IsStronglyCocartesian p f φ)
       encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (IsStronglyCartesian p f φ)
+      instance pub mere : Mere (IsStronglyCocartesian p f φ)
       mere = Root.mere λ x _ _. x
 
       pub mk :
           ⦃to_is_hom_lift : IsHomLift p R S a b f φ⦄
-          (universal_property' : (a' : 𝒳) (g : p.obj a' ⟶⟨ cat𝒮 ⟩ R) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-            → IsHomLift p (p.obj a') S a' b (g ≫ f) φ'
-            → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p (p.obj a') R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ')
-          → IsStronglyCartesian p f φ
+          (universal_property' : (b' : 𝒳) (g : S ⟶⟨ cat𝒮 ⟩ p.obj b') (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+            → IsHomLift p R (p.obj b') a b' (f ≫ g) φ'
+            → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S (p.obj b') b b' g χ ∧ᵖ φ ≫ χ ≡ᵖ φ')
+          → IsStronglyCocartesian p f φ
       mk ⦃to_is_hom_lift⦄ universal_property' = record {
         to_is_hom_lift = to_is_hom_lift;
         universal_property'' = universal_property';
       }
 
-  from IsStronglyCartesian use
-      encodes as IsStronglyCartesian-encodes, mere as IsStronglyCartesian-mere
+  from IsStronglyCocartesian use
+      encodes as IsStronglyCocartesian-encodes, mere as IsStronglyCocartesian-mere
 
-  instance pub IsStronglyCartesian-to_is_hom_lift {ℓ κ μ ν} :
+  instance pub IsStronglyCocartesian-to_is_hom_lift {ℓ κ μ ν} :
       {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
       {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b}
-      ⦃i : IsStronglyCartesian p f φ⦄
+      ⦃i : IsStronglyCocartesian p f φ⦄
       → IsHomLift p R S a b f φ
-  IsStronglyCartesian-to_is_hom_lift ⦃i⦄ = i.to_is_hom_lift
+  IsStronglyCocartesian-to_is_hom_lift ⦃i⦄ = i.to_is_hom_lift
 
-  pub mod IsStronglyCartesian where
+  pub mod IsStronglyCocartesian where
     pub universal_property' {ℓ κ μ ν} :
         {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
         ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
-        {φ : a ⟶⟨ cat𝒳 ⟩ b} ⦃i : IsStronglyCartesian p f φ⦄ {a' : 𝒳} (g : p.obj a' ⟶⟨ cat𝒮 ⟩ R)
-        (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p (p.obj a') S a' b (g ≫ f) φ'⦄
-        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p (p.obj a') R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
-    universal_property' f ⦃i⦄ {a'} g φ' ⦃hlp⦄ = i.universal_property'' a' g φ' hlp
+        {φ : a ⟶⟨ cat𝒳 ⟩ b} ⦃i : IsStronglyCocartesian p f φ⦄ {b' : 𝒳} (g : S ⟶⟨ cat𝒮 ⟩ p.obj b')
+        (φ' : a ⟶⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p R (p.obj b') a b' (f ≫ g) φ'⦄
+        → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S (p.obj b') b b' g χ ∧ᵖ φ ≫ χ ≡ᵖ φ'
+    universal_property' f ⦃i⦄ {b'} g φ' ⦃hlp⦄ = i.universal_property'' b' g φ' hlp
 
-  pub mod IsCartesian where
+  pub mod IsCocartesian where
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
         ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
-      -- Given a Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and another morphism
-      -- `φ' : a' ⟶ b` which also lifts `f`, then `map p f φ φ'` is the morphism
-      -- `a' ⟶ a` lifting `𝟙ᶜ R` obtained from the universal property of `φ`.
+      -- Given a co-Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and another
+      -- morphism `φ' : a ⟶ b'` which also lifts `f`, then `map f φ φ'` is the morphism
+      -- `b ⟶ b'` lying over `𝟙ᶜ S` obtained from the universal property of `φ`.
       unfoldable pub map :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p R S a' b f φ'⦄
-          → a' ⟶⟨ cat𝒳 ⟩ a
+          ⦃cocp : IsCocartesian p f φ⦄ {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃hlp : IsHomLift p R S a b' f φ'⦄
+          → b ⟶⟨ cat𝒳 ⟩ b'
       unfolding ExistsUniqueᵖ
-      map p f φ ⦃carp⦄ {a'} φ' ⦃hlp⦄ = Classical.choose (carp.universal_property' a' φ' hlp)
+      map p f φ ⦃cocp⦄ {b'} φ' ⦃hlp⦄ = Classical.choose (cocp.universal_property' b' φ' hlp)
 
       instance pub map_is_hom_lift :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p R S a' b f φ'⦄
-          → IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) (map p f φ φ')
+          ⦃cocp : IsCocartesian p f φ⦄ {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃hlp : IsHomLift p R S a b' f φ'⦄
+          → IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) (map p f φ φ')
       unfolding ExistsUniqueᵖ map
-      map_is_hom_lift p f φ ⦃carp⦄ {a'} φ' ⦃hlp⦄ =
-          dec (Classical.choose_spec (carp.universal_property' a' φ' hlp) ⬝₀ ⬝₀)
+      map_is_hom_lift p f φ ⦃cocp⦄ {b'} φ' ⦃hlp⦄ =
+          dec
+            (Classical.choose_spec (in_exists (out_ex (cocp.universal_property' b' φ' hlp))) ⬝₀ ⬝₀)
 
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
         ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
       mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ where
+          ⦃cocp : IsCocartesian p f φ⦄ where
         pub fac :
-            {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p R S a' b f φ'⦄ → map p f φ φ' ≫ φ ≡ φ'
+            {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p R S a b' f φ'⦄ → φ ≫ map p f φ φ' ≡ φ'
         unfolding ExistsUniqueᵖ map
-        fac φ' = out_eq ((Classical.choose_spec (universal_property f φ') ⬝₀) ⬝₁)
+        fac φ' = out_eq (Classical.choose_spec (universal_property f φ') ⬝₀ ⬝₁)
 
         pub fac_assoc :
-            {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p R S a' b f φ'⦄ {Z : 𝒳}
-            (h : b ⟶⟨ cat𝒳 ⟩ Z)
-            → map p f φ φ' ≫ φ ≫ h ≡ φ' ≫ h
+            {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p R S a b' f φ'⦄ {Z : 𝒳}
+            (h : b' ⟶⟨ cat𝒳 ⟩ Z)
+            → φ ≫ map p f φ φ' ≫ h ≡ φ' ≫ h
         fac_assoc φ' h = rw Category.assoc at (Reassoc.eq-whisker' (fac φ') h)
 
-        -- Given a Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and another
-        -- morphism `φ' : a' ⟶ b` which also lifts `f`. Then any morphism `ψ : a' ⟶ a` lifting
-        -- `𝟙ᶜ R` such that `ψ ≫ φ ≡ φ'` must equal the map induced from the universal property of
+        -- Given a co-Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and another
+        -- morphism `φ' : a ⟶ b'` which also lifts `f`. Then any morphism `ψ : b ⟶ b'` lifting
+        -- `𝟙ᶜ S` such that `φ ≫ ψ ≡ φ'` must equal the map induced by the universal property of
         -- `φ`.
         pub map_uniq :
-            {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p R S a' b f φ'⦄ (ψ : a' ⟶⟨ cat𝒳 ⟩ a)
-            ⦃hlp' : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) ψ⦄ (hψ : ψ ≫ φ ≡ φ')
+            {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p R S a b' f φ'⦄ (ψ : b ⟶⟨ cat𝒳 ⟩ b')
+            ⦃hlp' : IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) ψ⦄ (hψ : φ ≫ ψ ≡ φ')
             → ψ ≡ map p f φ φ'
         unfolding ExistsUniqueᵖ map
-        map_uniq φ' ψ ⦃hlp'⦄ hψ = out_eq (
-            (Classical.choose_spec (universal_property f φ') ⬝₁) ⬝ ψ ⬝ in_and (enc hlp') (in_eq hψ))
+        map_uniq φ' ψ ⦃hlp'⦄ hψ =
+            out_eq (
+              Classical.choose_spec (universal_property f φ') ⬝₁ ⬝ ψ ⬝ in_and (enc hlp') (in_eq hψ))
 
-        -- Given a Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and two morphisms
-        -- `ψ ψ' : a' ⟶ a` such that `ψ ≫ φ ≡ ψ' ≫ φ`. Then we must have `ψ ≡ ψ'`.
+        -- Given a co-Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and two
+        -- morphisms `ψ ψ' : b ⟶ b'` lifting `𝟙ᶜ S` such that `φ ≫ ψ ≡ φ ≫ ψ'`. Then we must have
+        -- `ψ ≡ ψ'`.
         pub ext :
-            {a' : 𝒳} (ψ ψ' : a' ⟶⟨ cat𝒳 ⟩ a) ⦃hlp : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) ψ⦄
-            ⦃hlp' : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) ψ'⦄ (h : ψ ≫ φ ≡ ψ' ≫ φ)
+            {b' : 𝒳} (ψ ψ' : b ⟶⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) ψ⦄
+            ⦃hlp' : IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) ψ'⦄ (h : φ ≫ ψ ≡ φ ≫ ψ')
             → ψ ≡ ψ'
-        ext ψ ψ' h = rw (map_uniq (ψ ≫ φ) ψ refl, map_uniq (ψ ≫ φ) ψ' (sym h))
+        ext ψ ψ' h = rw (map_uniq (φ ≫ ψ) ψ refl, map_uniq (φ ≫ ψ) ψ' (sym h))
 
-        pub map_self : map p f φ φ ≡ 𝟙⟨ cat𝒳 ⟩ a
+        pub map_self : map p f φ φ ≡ 𝟙⟨ cat𝒳 ⟩ b
         unfolding IsHomLiftᵖ
         map_self = sym (
-            map_uniq φ (𝟙⟨ cat𝒳 ⟩ a)
+            map_uniq φ (𝟙⟨ cat𝒳 ⟩ b)
               ⦃hlp' = dec (
-                enc (IsCartesian-to_is_hom_lift {p = p} {f = f} {φ = φ})
-                ⬝ (λ r s x y u v. IsHomLiftᵖ p r r x x (𝟙⟨ cat𝒮 ⟩ r) (𝟙⟨ cat𝒳 ⟩ x))
-                ⬝ in_all₃ λ x y z. enc (
+                enc cocp.to_is_hom_lift
+                ⬝ (λ R' S' a' b' x y. IsHomLiftᵖ p S' S' b' b' (𝟙⟨ cat𝒮 ⟩ S') (𝟙⟨ cat𝒳 ⟩ b'))
+                ⬝ in_all₃ λ a' b' φ'. enc (
                     mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.is_hom_lift_id_obj p
-                      x))⦄
-              (Category.id-comp φ))
-
-        pub of_comp_iso :
-            {b' : 𝒳} (φ' : b ≅⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) φ'.hom⦄
-            → IsCartesian p f (φ ≫ φ'.hom)
-        unfolding ExistsUniqueᵖ
-        of_comp_iso φ' = mk λ c ψ hψ.
-            let h₂ =
-              mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.comp_lift_id_right p f ψ
-                ⦃hlp = hψ⦄ φ'.inv
-                ⦃hlp' = mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.lift_id_inv p S
-                  φ'⦄ in
-            let k = map_is_hom_lift p f φ (ψ ≫ φ'.inv) ⦃hlp = h₂⦄ in
-            in_ex (map p f φ (ψ ≫ φ'.inv) ⦃hlp = h₂⦄) (
-              in_and
-                (in_and (enc k) (
-                  in_eq (
-                    rw (fac_assoc (ψ ≫ φ'.inv) ⦃hlp = h₂⦄ φ'.hom, Category.assoc, Iso.inv-hom-id,
-                      Category.comp-id))))
-                (in_all λ τ. in_all λ hτ. in_eq (
-                  map_uniq (ψ ≫ φ'.inv) ⦃hlp = h₂⦄ τ ⦃hlp' = dec (hτ ⬝₀)⦄
-                    ((Iso.eq-comp-inv φ').1 (Category.assoc τ φ φ'.hom ∙ out_eq (hτ ⬝₁))))))
+                      b'))⦄
+              (Category.comp-id φ))
 
       mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp' : IsCartesian p f φ'⦄ where
-        -- The canonical isomorphism between the domains of two Cartesian arrows
+          ⦃cocp : IsCocartesian p f φ⦄ where
+        -- The canonical isomorphism between the codomains of two co-Cartesian morphisms
         -- lying over the same object.
-        unfoldable pub domain_unique_up_to_iso : a' ≅⟨ cat𝒳 ⟩ a
-        domain_unique_up_to_iso = record {
+        unfoldable pub codomain_unique_up_to_iso :
+            {b' : 𝒳} (φ' : a ⟶⟨ cat𝒳 ⟩ b') ⦃cocp' : IsCocartesian p f φ'⦄ → b ≅⟨ cat𝒳 ⟩ b'
+        codomain_unique_up_to_iso φ' = record {
           hom = map p f φ φ';
           inv = map p f φ' φ;
-          hom_inv_id' = in_eq (e φ' φ);
-          inv_hom_id' = in_eq (e φ φ');
+          hom_inv_id' =
+              in_eq (map_uniq p f φ φ _ (fac_assoc p f φ φ' _ ∙ fac p f φ' φ) ∙ map_self p f φ);
+          inv_hom_id' =
+              in_eq (map_uniq p f φ' φ' _ (fac_assoc p f φ' φ _ ∙ fac p f φ φ') ∙ map_self p f φ');
         }
-          where
-            e :
-                {x y : 𝒳} (α : x ⟶⟨ cat𝒳 ⟩ b) (β : y ⟶⟨ cat𝒳 ⟩ b) ⦃cα : IsCartesian p f α⦄
-                ⦃cβ : IsCartesian p f β⦄
-                → map p f β α ≫ map p f α β ≡ 𝟙⟨ cat𝒳 ⟩ x
-            e α β =
-                map_uniq p f α α (map p f β α ≫ map p f α β)
-                  (rw (Category.assoc, fac p f α β, fac p f β α) refl)
-                ∙ map_self p f α
 
-        pub domain_unique_up_to_iso-inv : domain_unique_up_to_iso.inv ≡ map p f φ' φ
-        unfolding domain_unique_up_to_iso
-        domain_unique_up_to_iso-inv = refl
+        -- Postcomposing a co-Cartesian morphism with an isomorphism lifting the identity is
+        -- co-Cartesian.
+        pub of_comp_iso :
+            {b' : 𝒳} (φ' : b ≅⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) φ'.hom⦄
+            → IsCocartesian p f (φ ≫ φ'.hom)
+        of_comp_iso φ' =
+            let instance i = Root.IsHomLift.lift_id_inv p S φ' in
+            mk λ _ ψ hψ.
+              let instance j = hψ in
+              ExistsUnique.fold (
+                ∣ (φ'.inv ≫ map p f φ ψ,
+                  (in_and (Root.IsHomLift.comp_of_lift_id p S φ'.inv (map p f φ ψ)).out
+                    (in_eq (rw (Category.assoc, Iso.hom-inv-id_assoc, fac))),
+                  λ τ a. (Iso.eq-inv-comp φ').1 (
+                    map_uniq p f φ ψ (φ'.hom ≫ τ)
+                      ⦃hlp' = Root.IsHomLift.comp_of_lift_id p S φ'.hom τ
+                        ⦃hlp' = dec (out_and a).0⦄⦄
+                      (rw (← Category.assoc) (dec (out_and a).1))))) ∣₁)
 
-        pub domain_unique_up_to_iso-hom : domain_unique_up_to_iso.hom ≡ map p f φ φ'
-        unfolding domain_unique_up_to_iso
-        domain_unique_up_to_iso-hom = refl
+        -- Precomposing a co-Cartesian morphism with an isomorphism lifting the identity is
+        -- co-Cartesian.
+        pub of_iso_comp :
+            {a' : 𝒳} (φ' : a' ≅⟨ cat𝒳 ⟩ a) ⦃hlp : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) φ'.hom⦄
+            → IsCocartesian p f (φ'.hom ≫ φ)
+        of_iso_comp φ' =
+            let instance i = Root.IsHomLift.lift_id_inv p R φ' in
+            mk λ _ ψ hψ.
+              let instance j = Root.IsHomLift.comp_lift_id_left p f ψ ⦃hlp = hψ⦄ φ'.inv in
+              ExistsUnique.fold (
+                ∣ (map p f φ (φ'.inv ≫ ψ),
+                  (in_and (map_is_hom_lift p f φ (φ'.inv ≫ ψ)).out
+                    (in_eq (rw (Category.assoc, fac, Iso.hom-inv-id_assoc))),
+                  λ τ a.
+                    map_uniq p f φ (φ'.inv ≫ ψ) τ ⦃hlp' = dec (out_and a).0⦄
+                      (simp (Iso.eq-inv-comp, ← Category.assoc, out_eq (out_and a).1)))) ∣₁)
 
-      instance pub domain_unique_up_to_iso_inv_is_hom_lift :
-          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃carp' : IsCartesian p f φ'⦄
-          → IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) (domain_unique_up_to_iso p f φ φ').hom
-      domain_unique_up_to_iso_inv_is_hom_lift p f φ φ' =
-          rw domain_unique_up_to_iso-hom (map_is_hom_lift p f φ φ')
+  from IsCocartesian use map_is_hom_lift as IsCocartesian-map_is_hom_lift
 
-      instance pub domain_unique_up_to_iso_hom_is_hom_lift :
-          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃carp' : IsCartesian p f φ'⦄
-          → IsHomLift p R R a a' (𝟙⟨ cat𝒮 ⟩ R) (domain_unique_up_to_iso p f φ φ').inv
-      domain_unique_up_to_iso_hom_is_hom_lift p f φ φ' =
-          rw domain_unique_up_to_iso-inv (map_is_hom_lift p f φ' φ)
-
-      -- Precomposing a Cartesian morphism with an isomorphism lifting the identity is Cartesian.
-      pub of_iso_comp :
-          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ≅⟨ cat𝒳 ⟩ a)
-          ⦃hlp : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) φ'.hom⦄
-          → IsCartesian p f (φ'.hom ≫ φ)
-      of_iso_comp p {R} f φ φ' = mk λ c ψ hψ.
-          ExistsUnique.intro (map p f φ ψ ⦃hlp = hψ⦄ ≫ φ'.inv)
-            (in_and
-              (enc (
-                rw (Category.id-comp (𝟙⟨ cat𝒮 ⟩ R)) at (
-                  Root.IsHomLift.comp p (𝟙⟨ cat𝒮 ⟩ R) (𝟙⟨ cat𝒮 ⟩ R) (map p f φ ψ ⦃hlp = hψ⦄) φ'.inv
-                    ⦃hlp' = Root.IsHomLift.lift_id_inv p R φ'⦄)))
-              (in_eq (rw (Category.assoc, Iso.inv-hom-id_assoc) (fac p f φ ψ ⦃hlp = hψ⦄))))
-            λ τ hτ. (Iso.eq-comp-inv φ').1 (
-              map_uniq p f φ ψ ⦃hlp = hψ⦄ (τ ≫ φ'.hom)
-                ⦃hlp' = rw (Category.id-comp (𝟙⟨ cat𝒮 ⟩ R)) at
-                  (Root.IsHomLift.comp p (𝟙⟨ cat𝒮 ⟩ R) (𝟙⟨ cat𝒮 ⟩ R) τ φ'.hom ⦃hlp = dec (hτ ⬝₀)⦄)⦄
-                (rw Category.assoc (out_eq (hτ ⬝₁))))
-
-  from IsCartesian use
-      map_is_hom_lift as IsCartesian-map_is_hom_lift,
-      domain_unique_up_to_iso_inv_is_hom_lift as IsCartesian-domain_unique_up_to_iso_inv_is_hom_lift,
-      domain_unique_up_to_iso_hom_is_hom_lift as IsCartesian-domain_unique_up_to_iso_hom_is_hom_lift
-
-  pub mod IsStronglyCartesian where
+  pub mod IsStronglyCocartesian where
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
         ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
-      -- The universal property of a strongly Cartesian morphism.
+      -- The universal property of a strongly co-Cartesian morphism.
       --
       -- This lemma is more flexible with respect to equalities than the field
-      -- `universal_property'` of `IsStronglyCartesian`.
+      -- `universal_property'` of `IsStronglyCocartesian`.
       pub universal_property :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} (g : R' ⟶⟨ cat𝒮 ⟩ R)
-          (f' : R' ⟶⟨ cat𝒮 ⟩ S) (hf' : f' ≡ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄
-          → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R' R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
+          ⦃scp : IsStronglyCocartesian p f φ⦄ {S' : 𝒮} {b' : 𝒳} (g : S ⟶⟨ cat𝒮 ⟩ S')
+          (f' : R ⟶⟨ cat𝒮 ⟩ S') (hf' : f' ≡ f ≫ g) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃hlp : IsHomLift p R S' a b' f' φ'⦄
+          → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S S' b b' g χ ∧ᵖ φ ≫ χ ≡ᵖ φ'
       unfolding IsHomLiftᵖ
-      universal_property p {R} {a} f φ ⦃scp⦄ g f' hf' φ' ⦃hlp⦄ =
-          (enc hlp
-            ⬝ (λ R'' S'' x y k ψ. ∀ᵖ λ (f0 : R ⟶⟨ cat𝒮 ⟩ S''). ∀ᵖ λ (φ0 : a ⟶⟨ cat𝒳 ⟩ y).
-                IsStronglyCartesianᵖ p f0 φ0
-                →ᵖ ∀ᵖ λ (g0 : R'' ⟶⟨ cat𝒮 ⟩ R).
-                  (k ≡ᵖ g0 ≫ f0)
-                  →ᵖ ExistsUniqueᵖ
-                      λ (χ : x ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R'' R x a g0 χ ∧ᵖ χ ≫ φ0 ≡ᵖ ψ)
-            ⬝ in_all₃ λ x y ψ. in_all λ f0. in_all λ φ0. in_all λ i. in_all λ g0. in_all λ e. enc (
-                universal_property' {p = p} f0 {φ = φ0} ⦃i = dec i⦄ g0 ψ
-                  ⦃hlp = rw (← out_eq e) (IsHomLift.map ψ)⦄))
-          ⬝ f
-          ⬝ φ
-          ⬝ enc scp
-          ⬝ g
-          ⬝ in_eq hf'
+      universal_property p {R} {S} {a} {b} f φ ⦃scp⦄ {b'} g f' hf' φ' ⦃hlp⦄ =
+          let e = out_eq (enc hlp ⬝ (λ R' T a' c x y. T ≡ᵖ p.obj c) ⬝ in_all₃ λ a' c φ₁. in_refl) in
+          subst
+            (λ (X : 𝒮).
+              (g : S ⟶⟨ cat𝒮 ⟩ X) (f' : R ⟶⟨ cat𝒮 ⟩ X)
+              → f' ≡ f ≫ g
+              → IsHomLift p R X a b' f' φ'
+              → ∃! λ (χ : b ⟶⟨ cat𝒳 ⟩ b'). IsHomLiftᵖ p S X b b' g χ ∧ᵖ φ ≫ χ ≡ᵖ φ')
+            (sym e) (λ g f' hf' h. universal_property' f ⦃i = scp⦄ g φ' ⦃hlp = rw (← hf') h⦄) g f'
+            hf' hlp
 
-      instance pub is_cartesian_of_is_strongly_cartesian :
+      instance pub is_cocartesian_of_is_strongly_cocartesian :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄
-          → IsCartesian p f φ
-      is_cartesian_of_is_strongly_cartesian p {R} f φ = IsCartesian.mk λ a' φ' h.
-          universal_property p f φ (𝟙⟨ cat𝒮 ⟩ R) f (sym (Category.id-comp f)) φ' ⦃hlp = h⦄
+          ⦃scp : IsStronglyCocartesian p f φ⦄
+          → IsCocartesian p f φ
+      is_cocartesian_of_is_strongly_cocartesian p {S} f φ = IsCocartesian.mk λ b' φ' h.
+          universal_property p f φ (𝟙⟨ cat𝒮 ⟩ S) f (sym (Category.comp-id f)) φ' ⦃hlp = h⦄
 
       -- Given a diagram
       -- ```
-      -- a'        a --φ--> b
-      -- |         |        |
-      -- v         v        v
-      -- R' --g--> R --f--> S
+      -- a --φ--> b        b'
+      -- |        |        |
+      -- v        v        v
+      -- R --f--> S --g--> S'
       -- ```
-      -- such that `φ` is strongly Cartesian, and a morphism `φ' : a' ⟶ b`. Then `map` is the map
-      -- `a' ⟶ a` lying over `g` obtained from the universal property of `φ`.
+      -- such that `φ` is strongly co-Cartesian, and a morphism `φ' : a ⟶ b'`. Then `map` is the map
+      -- `b ⟶ b'` lying over `g` obtained from the universal property of `φ`.
       unfoldable pub map :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} {g : R' ⟶⟨ cat𝒮 ⟩ R}
-          {f' : R' ⟶⟨ cat𝒮 ⟩ S} (hf' : f' ≐ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄
-          → a' ⟶⟨ cat𝒳 ⟩ a
+          ⦃scp : IsStronglyCocartesian p f φ⦄ {S' : 𝒮} {b' : 𝒳} {g : S ⟶⟨ cat𝒮 ⟩ S'}
+          {f' : R ⟶⟨ cat𝒮 ⟩ S'} (hf' : f' ≐ f ≫ g) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃hlp : IsHomLift p R S' a b' f' φ'⦄
+          → b ⟶⟨ cat𝒳 ⟩ b'
       unfolding ExistsUniqueᵖ
       map p f φ {g} {f'} hf' φ' = Classical.choose (universal_property p f φ g f' (dec hf') φ')
 
       instance pub map_is_hom_lift :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} {g : R' ⟶⟨ cat𝒮 ⟩ R}
-          {f' : R' ⟶⟨ cat𝒮 ⟩ S} (hf' : f' ≐ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄
-          → IsHomLift p R' R a' a g (map p f φ hf' φ')
+          ⦃scp : IsStronglyCocartesian p f φ⦄ {S' : 𝒮} {b' : 𝒳} {g : S ⟶⟨ cat𝒮 ⟩ S'}
+          {f' : R ⟶⟨ cat𝒮 ⟩ S'} (hf' : f' ≐ f ≫ g) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃hlp : IsHomLift p R S' a b' f' φ'⦄
+          → IsHomLift p S S' b b' g (map p f φ hf' φ')
       unfolding ExistsUniqueᵖ map
       map_is_hom_lift p f φ {g} {f'} hf' φ' =
-          dec ((Classical.choose_spec (universal_property p f φ g f' (out_eq hf') φ') ⬝₀) ⬝₀)
+          dec (Classical.choose_spec (universal_property p f φ g f' (out_eq hf') φ') ⬝₀ ⬝₀)
 
       mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} {g : R' ⟶⟨ cat𝒮 ⟩ R}
-          {f' : R' ⟶⟨ cat𝒮 ⟩ S} (hf' : f' ≐ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄ where
-        pub fac : map p f φ hf' φ' ≫ φ ≡ φ'
+          ⦃scp : IsStronglyCocartesian p f φ⦄ {S' : 𝒮} {b' : 𝒳} {g : S ⟶⟨ cat𝒮 ⟩ S'}
+          {f' : R ⟶⟨ cat𝒮 ⟩ S'} (hf' : f' ≐ f ≫ g) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃hlp : IsHomLift p R S' a b' f' φ'⦄ where
+        pub fac : φ ≫ map p f φ hf' φ' ≡ φ'
         unfolding ExistsUniqueᵖ map
-        fac = out_eq ((Classical.choose_spec (universal_property p f φ g f' (out_eq hf') φ') ⬝₀) ⬝₁)
+        fac = out_eq (Classical.choose_spec (universal_property p f φ g f' (out_eq hf') φ') ⬝₀ ⬝₁)
 
-        pub fac_assoc : {Z : 𝒳} (h : b ⟶⟨ cat𝒳 ⟩ Z) → map p f φ hf' φ' ≫ φ ≫ h ≡ φ' ≫ h
+        pub fac_assoc : {Z : 𝒳} (h : b' ⟶⟨ cat𝒳 ⟩ Z) → φ ≫ map p f φ hf' φ' ≫ h ≡ φ' ≫ h
         fac_assoc h = rw Category.assoc at (Reassoc.eq-whisker' fac h)
 
         -- Given a diagram
         -- ```
-        -- a'        a --φ--> b
-        -- |         |        |
-        -- v         v        v
-        -- R' --g--> R --f--> S
+        -- a --φ--> b        b'
+        -- |        |        |
+        -- v        v        v
+        -- R --f--> S --g--> S'
         -- ```
-        -- such that `φ` is strongly Cartesian, and morphisms `φ' : a' ⟶ b`, `ψ : a' ⟶ a` such that
-        -- `ψ ≫ φ ≡ φ'`. Then `ψ` is the map induced by the universal property.
-        pub map_uniq : (ψ : a' ⟶⟨ cat𝒳 ⟩ a) ⦃hlp' : IsHomLift p R' R a' a g ψ⦄ (hψ : ψ ≫ φ ≡ φ')
+        -- such that `φ` is strongly co-Cartesian, and morphisms `φ' : a ⟶ b'`, `ψ : b ⟶ b'` such
+        -- that `φ ≫ ψ ≡ φ'`. Then `ψ` is the map induced by the universal property.
+        pub map_uniq : (ψ : b ⟶⟨ cat𝒳 ⟩ b') ⦃hlp' : IsHomLift p S S' b b' g ψ⦄ (hψ : φ ≫ ψ ≡ φ')
             → ψ ≡ map p f φ hf' φ'
         unfolding ExistsUniqueᵖ map
         map_uniq ψ ⦃hlp'⦄ hψ = dec (
-            Classical.choose_spec
-              (in_exists (out_ex (universal_property p f φ g f' (out_eq hf') φ'))) ⬝₁
+            Classical.choose_spec (universal_property p f φ _ _ (out_eq hf') φ') ⬝₁
             ⬝ ψ
             ⬝ in_and hlp'.out (in_eq hψ))
 
       mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ where
+          ⦃scp : IsStronglyCocartesian p f φ⦄ where
         -- Given a diagram
         -- ```
-        -- a'        a --φ--> b
-        -- |         |        |
-        -- v         v        v
-        -- R' --g--> R --f--> S
+        -- a --φ--> b        b'
+        -- |        |        |
+        -- v        v        v
+        -- R --f--> S --g--> S'
         -- ```
-        -- such that `φ` is strongly Cartesian, and morphisms `ψ ψ' : a' ⟶ a` such that
+        -- such that `φ` is strongly co-Cartesian, and morphisms `ψ ψ' : b ⟶ b'` such that
         -- g ≫ ψ = φ' = g ≫ ψ'. Then we have that `ψ ≡ ψ'`.
         pub ext :
-            {R' : 𝒮} {a' : 𝒳} (g : R' ⟶⟨ cat𝒮 ⟩ R) {ψ ψ' : a' ⟶⟨ cat𝒳 ⟩ a}
-            ⦃hlp : IsHomLift p R' R a' a g ψ⦄ ⦃hlp' : IsHomLift p R' R a' a g ψ'⦄
-            (h : ψ ≫ φ ≡ ψ' ≫ φ)
+            {S' : 𝒮} {b' : 𝒳} (g : S ⟶⟨ cat𝒮 ⟩ S') {ψ ψ' : b ⟶⟨ cat𝒳 ⟩ b'}
+            ⦃hlp : IsHomLift p S S' b b' g ψ⦄ ⦃hlp' : IsHomLift p S S' b b' g ψ'⦄
+            (h : φ ≫ ψ ≡ φ ≫ ψ')
             → ψ ≡ ψ'
-        ext g {ψ} {ψ'} h = rw (map_uniq p f φ (in_eq (refl {a = g ≫ f})) (ψ ≫ φ) ψ refl,
-            map_uniq p f φ (in_eq (refl {a = g ≫ f})) (ψ ≫ φ) ψ' (sym h))
+        ext g {ψ} {ψ'} h = rw (map_uniq p f φ (in_eq (refl {a = f ≫ g})) (φ ≫ ψ) ψ refl,
+            map_uniq p f φ (in_eq (refl {a = f ≫ g})) (φ ≫ ψ) ψ' (sym h))
 
-        pub map_self : map p f φ (in_eq (sym (Category.id-comp f))) φ ≡ 𝟙⟨ cat𝒳 ⟩ a
-        unfolding IsHomLiftᵖ
+        pub map_self : map p f φ (in_eq (sym (Category.comp-id f))) φ ≡ 𝟙⟨ cat𝒳 ⟩ b
         map_self = sym (
-            map_uniq p f φ (in_eq (sym (Category.id-comp f))) φ (𝟙⟨ cat𝒳 ⟩ a)
-              ⦃hlp' = dec (
-                enc (IsStronglyCartesian-to_is_hom_lift {p = p} {f = f} {φ = φ})
-                ⬝ (λ r s x y u v. IsHomLiftᵖ p r r x x (𝟙⟨ cat𝒮 ⟩ r) (𝟙⟨ cat𝒳 ⟩ x))
-                ⬝ in_all₃ λ x y z. enc (
-                    mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.is_hom_lift_id_obj p
-                      x))⦄
-              (Category.id-comp φ))
+            map_uniq p f φ (in_eq (sym (Category.comp-id f))) φ (𝟙⟨ cat𝒳 ⟩ b)
+              ⦃hlp' = Root.IsHomLift.id (Root.IsHomLift.codomain_eq p f φ)⦄ (Category.comp-id φ))
 
-        -- When it is possible to compare the two, the composition of two
-        -- `map` will also be given by a `map`.
-        -- In other words, given diagrams
+        -- When its possible to compare the two, the composition of two
+        -- `map` will also be given by a
+        -- `map`. In other words, given diagrams
         -- ```
-        -- a''         a'        a --φ--> b
-        -- |           |         |        |
-        -- v           v         v        v
-        -- R'' --g'--> R' --g--> R --f--> S
+        -- a --φ--> b        b'         b''
+        -- |        |        |          |
+        -- v        v        v          v
+        -- R --f--> S --g--> S' --g'--> S'
         -- ```
         -- and
         -- ```
-        -- a' --φ'--> b
+        -- a --φ'--> b'
+        -- |         |
+        -- v         v
+        -- R --f'--> S'
+        --
+        -- ```
+        -- and
+        -- ```
+        -- a --φ''--> b''
         -- |          |
         -- v          v
-        -- R' --f'--> S
+        -- R --f''--> S''
         -- ```
-        -- and
-        -- ```
-        -- a'' --φ''--> b
-        -- |            |
-        -- v            v
-        -- R'' --f''--> S
-        -- ```
-        -- such that `φ` and `φ'` are strongly Cartesian morphisms, and such that `f' ≡ g ≫ f` and
-        -- `f'' ≡ g' ≫ f'`. Then composing the induced map from `a'' ⟶ a'` with the induced map from
-        -- `a' ⟶ a` gives the induced map from `a'' ⟶ a`.
+        -- such that `φ` and `φ'` are strongly co-Cartesian morphisms, and such that `f' ≡ f ≫ g`
+        -- and `f'' ≡ f' ≫ g'`. Then composing the induced map from `b ⟶ b'` with the induced map
+        -- from `b' ⟶ b''` gives the induced map from `b ⟶ b''`.
         pub map-comp-map :
-            {R' R'' : 𝒮} {a' a'' : 𝒳} {f' : R' ⟶⟨ cat𝒮 ⟩ S} {f'' : R'' ⟶⟨ cat𝒮 ⟩ S}
-            {g : R' ⟶⟨ cat𝒮 ⟩ R} {g' : R'' ⟶⟨ cat𝒮 ⟩ R'} (H : f' ≐ g ≫ f) (H' : f'' ≐ g' ≫ f')
-            (φ' : a' ⟶⟨ cat𝒳 ⟩ b) (φ'' : a'' ⟶⟨ cat𝒳 ⟩ b) ⦃scp' : IsStronglyCartesian p f' φ'⦄
-            ⦃hlp : IsHomLift p R'' S a'' b f'' φ''⦄
-            → map p f' φ' H' φ'' ≫ map p f φ H φ'
-              ≡ map p f φ {g = g' ≫ g} {f' = f''}
-                  (unfold law in rw (Category.assoc, ← out_eq H) H')
+            {S' S'' : 𝒮} {b' xb'' : 𝒳} {f' : R ⟶⟨ cat𝒮 ⟩ S'} {f'' : R ⟶⟨ cat𝒮 ⟩ S''}
+            {g : S ⟶⟨ cat𝒮 ⟩ S'} {g' : S' ⟶⟨ cat𝒮 ⟩ S''} (H : f' ≐ f ≫ g) (H' : f'' ≐ f' ≫ g')
+            (φ' : a ⟶⟨ cat𝒳 ⟩ b') (φ'' : a ⟶⟨ cat𝒳 ⟩ xb'') ⦃scp' : IsStronglyCocartesian p f' φ'⦄
+            ⦃hlp : IsHomLift p R S'' a xb'' f'' φ''⦄
+            → map p f φ H φ' ≫ map p f' φ' H' φ''
+              ≡ map p f φ {g = g ≫ g'} {f' = f''}
+                  (unfold law in rw (← Category.assoc, ← out_eq H) H')
                   φ''
-        map-comp-map {R'} {R''} {f'} {g} {g'} H H' φ' φ'' =
-            map_uniq p f φ (rw (out_eq (cat𝒮.assoc' R'' R' R S g' g f), ← out_eq H) H') φ'' _
-              (rw (Category.assoc, fac p f φ H φ', fac p f' φ' H' φ'') refl)
+        map-comp-map H H' φ' φ'' =
+            map_uniq p f φ (rw (← Category.assoc, ← out_eq H) H') φ'' _ (rw (fac_assoc, fac))
 
     mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
         ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
       pub map-comp-map_assoc :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ {R' R'' : 𝒮} {a' a'' : 𝒳} {f' : R' ⟶⟨ cat𝒮 ⟩ S}
-          {f'' : R'' ⟶⟨ cat𝒮 ⟩ S} {g : R' ⟶⟨ cat𝒮 ⟩ R} {g' : R'' ⟶⟨ cat𝒮 ⟩ R'} (H : f' ≐ g ≫ f)
-          (H' : f'' ≐ g' ≫ f') (φ' : a' ⟶⟨ cat𝒳 ⟩ b) (φ'' : a'' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp' : IsStronglyCartesian p f' φ'⦄ ⦃hlp : IsHomLift p R'' S a'' b f'' φ''⦄ {Z : 𝒳}
-          (h : a ⟶⟨ cat𝒳 ⟩ Z)
-          → map p f' φ' H' φ'' ≫ map p f φ H φ' ≫ h
-            ≡ map p f φ {g = g' ≫ g} {f' = f''}
-                (unfold law in rw (Category.assoc, ← out_eq H) H')
+          ⦃scp : IsStronglyCocartesian p f φ⦄ {S' S'' : 𝒮} {b' xb'' : 𝒳} {f' : R ⟶⟨ cat𝒮 ⟩ S'}
+          {f'' : R ⟶⟨ cat𝒮 ⟩ S''} {g : S ⟶⟨ cat𝒮 ⟩ S'} {g' : S' ⟶⟨ cat𝒮 ⟩ S''} (H : f' ≐ f ≫ g)
+          (H' : f'' ≐ f' ≫ g') (φ' : a ⟶⟨ cat𝒳 ⟩ b') (φ'' : a ⟶⟨ cat𝒳 ⟩ xb'')
+          ⦃scp' : IsStronglyCocartesian p f' φ'⦄ ⦃hlp : IsHomLift p R S'' a xb'' f'' φ''⦄ {Z : 𝒳}
+          (h : xb'' ⟶⟨ cat𝒳 ⟩ Z)
+          → map p f φ H φ' ≫ map p f' φ' H' φ'' ≫ h
+            ≡ map p f φ {g = g ≫ g'} {f' = f''}
+                (unfold law in rw (← Category.assoc, ← out_eq H) H')
                 φ''
               ≫ h
       map-comp-map_assoc p f φ H H' φ' φ'' h =
-          rw (← Category.assoc, map-comp-map p f φ H H' φ' φ'') refl
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (map-comp-map p f φ H H' φ' φ'') h
 
-      -- Given two strongly Cartesian morphisms `φ`, `ψ` as follows
+      -- Given two strongly co-Cartesian morphisms `φ`, `ψ` as follows
       -- ```
       -- a --φ--> b --ψ--> c
       -- |        |        |
       -- v        v        v
       -- R --f--> S --g--> T
       -- ```
-      -- Then the composite `φ ≫ ψ` is also strongly Cartesian.
+      -- Then the composite `φ ≫ ψ` is also strongly co-Cartesian.
       instance pub comp :
           (p : cat𝒳 ⥤ cat𝒮) {R S T : 𝒮} {a b c : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {g : S ⟶⟨ cat𝒮 ⟩ T}
-          {φ : a ⟶⟨ cat𝒳 ⟩ b} {ψ : b ⟶⟨ cat𝒳 ⟩ c} ⦃scp : IsStronglyCartesian p f φ⦄
-          ⦃scp' : IsStronglyCartesian p g ψ⦄
-          → IsStronglyCartesian p (f ≫ g) (φ ≫ ψ)
-      comp p {f} {g} {φ} {ψ} = mk λ a' h τ hτ.
-          let e = sym (Category.assoc h f g) in
-          let lift_g = map p g ψ (in_eq e) τ ⦃hlp = hτ⦄ in
-          ExistsUnique.intro (map p f φ in_refl lift_g)
-            (in_and (map_is_hom_lift p f φ in_refl lift_g).out (
+          {φ : a ⟶⟨ cat𝒳 ⟩ b} {ψ : b ⟶⟨ cat𝒳 ⟩ c} ⦃scp : IsStronglyCocartesian p f φ⦄
+          ⦃scp' : IsStronglyCocartesian p g ψ⦄
+          → IsStronglyCocartesian p (f ≫ g) (φ ≫ ψ)
+      comp p {f} {g} {φ} {ψ} = mk λ c' h τ hτ.
+          let m = map p f φ (in_eq (Category.assoc f g h)) τ ⦃hlp = hτ⦄ in
+          let hm = map_is_hom_lift p f φ (in_eq (Category.assoc f g h)) τ ⦃hlp = hτ⦄ in
+          ExistsUnique.intro (map p g ψ (in_eq refl) m)
+            (in_and (enc (map_is_hom_lift p g ψ in_refl m ⦃hlp = hm⦄)) (
               in_eq (
-                sym (Category.assoc _ φ ψ)
-                ∙ ap (◌≫ ψ) (fac p f φ in_refl lift_g)
-                ∙ fac p g ψ (in_eq e) τ ⦃hlp = hτ⦄)))
-            λ y hy. map_uniq p f φ in_refl lift_g y ⦃hlp' = dec (hy ⬝₀)⦄ (
-              map_uniq p g ψ (in_eq e) τ ⦃hlp = hτ⦄ (y ≫ φ)
-                ⦃hlp' = Root.IsHomLift.comp p h f y φ ⦃hlp = dec (hy ⬝₀)⦄⦄
-                (Category.assoc y φ ψ ∙ out_eq (hy ⬝₁)))
+                rw (Category.assoc, fac p g ψ _ m,
+                  fac p f φ (in_eq (Category.assoc f g h)) τ ⦃hlp = hτ⦄))))
+            λ π hπ. map_uniq p g ψ in_refl m π ⦃hlp' = dec (hπ ⬝₀)⦄ (
+              map_uniq p f φ (in_eq (Category.assoc f g h)) τ ⦃hlp = hτ⦄ (ψ ≫ π)
+                ⦃hlp' = Root.IsHomLift.comp p g h ψ π ⦃hlp' = dec (hπ ⬝₀)⦄⦄
+                (sym (Category.assoc φ ψ π) ∙ out_eq (hπ ⬝₁)))
 
       -- Given two commutative squares
       -- ```
@@ -558,190 +503,161 @@ pub mod Functor where
       -- v        v        v
       -- R --f--> S --g--> T
       -- ```
-      -- such that `φ ≫ ψ` and `ψ` are strongly Cartesian, then so is `φ`.
+      -- such that `φ ≫ ψ` and `φ` are strongly co-Cartesian, then so is `ψ`.
       pub of_comp :
           (p : cat𝒳 ⥤ cat𝒮) {R S T : 𝒮} {a b c : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {g : S ⟶⟨ cat𝒮 ⟩ T}
-          {φ : a ⟶⟨ cat𝒳 ⟩ b} {ψ : b ⟶⟨ cat𝒳 ⟩ c} ⦃scp : IsStronglyCartesian p g ψ⦄
-          ⦃scp' : IsStronglyCartesian p (f ≫ g) (φ ≫ ψ)⦄ ⦃hlp : IsHomLift p R S a b f φ⦄
-          → IsStronglyCartesian p f φ
-      of_comp p {f} {g} {φ} {ψ} ⦃hlp⦄ = record {
-        to_is_hom_lift = hlp;
-        universal_property'' = λ _ h τ hτ.
-            let h₁ = rw Category.assoc at (Root.IsHomLift.comp p (h ≫ f) g τ ψ ⦃hlp = hτ⦄) in
-            let χ = map p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄ in
-            let hχ = map_is_hom_lift p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄ in
-            ExistsUnique.fold (
-              ∣ (χ,
-                (in_and hχ.out (
-                  in_eq (
-                    ext p g ψ (h ≫ f) ⦃hlp' = hτ⦄
-                      (Category.assoc χ φ ψ ∙ fac p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄))),
-                λ π' k.
-                  let (hπ'₁, hπ'₂) = out_and k in
-                  map_uniq p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄ π' ⦃hlp' = dec hπ'₁⦄
-                    (sym (Category.assoc π' φ ψ) ∙ ap (λ z. z ≫ ψ) (out_eq hπ'₂)))) ∣₁);
-      }
+          {φ : a ⟶⟨ cat𝒳 ⟩ b} {ψ : b ⟶⟨ cat𝒳 ⟩ c} ⦃scp : IsStronglyCocartesian p f φ⦄
+          ⦃scp' : IsStronglyCocartesian p (f ≫ g) (φ ≫ ψ)⦄ ⦃hlp : IsHomLift p S T b c g ψ⦄
+          → IsStronglyCocartesian p g ψ
+      unfolding ExistsUniqueᵖ
+      of_comp p {f} {g} {φ} {ψ} = mk λ c' h τ hτ.
+          let instance ihτ =
+            mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.comp p f (g ≫ h) φ τ
+              ⦃hlp' = hτ⦄ in
+          let e = sym (Category.assoc f g h) in
+          let χ = map p (f ≫ g) (φ ≫ ψ) (in_eq e) (φ ≫ τ) in
+          let hχ_lift = map_is_hom_lift p (f ≫ g) (φ ≫ ψ) (in_eq e) (φ ≫ τ) in
+          let hχ = fac p (f ≫ g) (φ ≫ ψ) (in_eq e) (φ ≫ τ) in
+          in_ex χ (
+            in_and
+              (in_and hχ_lift.out
+                (in_eq (ext p f φ (g ≫ h) ⦃hlp' = hτ⦄ (sym (Category.assoc φ ψ χ) ∙ hχ))))
+              (in_all₂ λ π' h'.
+                let (hπ'₁, hπ'₂) = out_and h' in
+                in_eq (
+                  map_uniq p (f ≫ g) (φ ≫ ψ) (in_eq e) (φ ≫ τ) π' ⦃hlp' = dec hπ'₁⦄
+                    (Category.assoc φ ψ π' ∙ ap (φ ≫◌) (out_eq hπ'₂)))))
 
       pub of_iso :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ≅⟨ cat𝒳 ⟩ b)
           ⦃hlp : IsHomLift p R S a b f φ.hom⦄
-          → IsStronglyCartesian p f φ.hom
-      of_iso p f φ = mk λ _ g τ hτ.
-          ExistsUnique.intro (τ ≫ φ.inv)
-            (in_and
-              (rw (Category.assoc, Root.IsHomLift.iso_of_iso_lift-hom-inv-id, Category.comp-id) at
-                (Root.IsHomLift.comp p (g ≫ f) _ τ φ.inv ⦃hlp = hτ⦄
-                  ⦃hlp' = Root.IsHomLift.inv_lift p f φ⦄)).out
-              (in_eq (rw (Category.assoc, Iso.inv-hom-id, Category.comp-id) refl)))
-            λ y hy. rw (← out_eq (hy ⬝₁), Category.assoc, Iso.hom-inv-id, Category.comp-id) refl
+          → IsStronglyCocartesian p f φ.hom
+      of_iso p {a} f φ = mk λ _ g τ hτ. ExistsUnique.fold (
+          ∣ (φ.inv ≫ τ,
+            (via
+              (Root.IsHomLift.comp p (Root.IsHomLift.iso_of_iso_lift p f φ).inv (f ≫ g) φ.inv τ
+                ⦃hlp' = hτ⦄)
+              (simp (← Category.assoc, Iso.hom-inv-id, Category.id-comp,
+                Root.IsHomLift.iso_of_iso_lift-inv-hom-id, logicᵖ)),
+            λ _ a. rw (← out_eq (out_and a).1, Iso.inv-hom-id_assoc))) ∣₁)
 
       pub of_is_iso :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
           ⦃hlp : IsHomLift p R S a b f φ⦄ ⦃isoφ : IsIso φ⦄
-          → IsStronglyCartesian p f φ
+          → IsStronglyCocartesian p f φ
       of_is_iso p f φ = of_iso p f (as_iso φ)
 
-      -- A strongly Cartesian morphism lying over an isomorphism is an isomorphism.
+      -- A strongly co-Cartesian arrow lying over an isomorphism is an isomorphism.
       pub IsIso-of_base-IsIso :
           (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ ⦃isof : IsIso f⦄
+          ⦃scp : IsStronglyCocartesian p f φ⦄ ⦃isof : IsIso f⦄
           → IsIso φ
-      IsIso-of_base-IsIso p {R} {a} {b} f φ ⦃scp⦄ =
-          let h₀ = scp.to_is_hom_lift in
-          let hb = Root.IsHomLift.id (Root.IsHomLift.codomain_eq p f φ ⦃hlp = h₀⦄) in
-          let inv_eq = sym (IsIso.inv-hom-id f) in
-          let ψ = map p f φ (in_eq inv_eq) (𝟙⟨ cat𝒳 ⟩ b) ⦃hlp = hb⦄ in
-          let inv_hom = fac p f φ (in_eq inv_eq) (𝟙⟨ cat𝒳 ⟩ b) ⦃hlp = hb⦄ in
-          let l = map_is_hom_lift p f φ (in_eq inv_eq) (𝟙⟨ cat𝒳 ⟩ b) ⦃hlp = hb⦄ in
-          let h₁ : IsHomLift p R R a a (𝟙⟨ cat𝒮 ⟩ R) (φ ≫ ψ) =
-            rw (← IsIso.hom-inv-id f)
-              (Root.IsHomLift.comp p f (CategoryTheory.inv f) φ ψ ⦃hlp = h₀⦄ ⦃hlp' = l⦄) in
+      unfolding IsHomLiftᵖ
+      IsIso-of_base-IsIso p {R} {S} {a} {b} f φ ⦃scp⦄ =
+          let L : IsHomLift p R S a b f φ = scp.to_is_hom_lift in
+          let hR : IsHomLift p R R a a (𝟙⟨ cat𝒮 ⟩ R) (𝟙⟨ cat𝒳 ⟩ a) = dec (
+            enc L
+            ⬝ (λ R' S' a' b' x y. IsHomLiftᵖ p R' R' a' a' (𝟙⟨ cat𝒮 ⟩ R') (𝟙⟨ cat𝒳 ⟩ a'))
+            ⬝ in_all₃ λ a' b' φ'.
+              enc (
+                mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.is_hom_lift_id_obj p
+                  a')) in
+          let hS : IsHomLift p S S b b (𝟙⟨ cat𝒮 ⟩ S) (𝟙⟨ cat𝒳 ⟩ b) = dec (
+            enc L
+            ⬝ (λ R' S' a' b' x y. IsHomLiftᵖ p S' S' b' b' (𝟙⟨ cat𝒮 ⟩ S') (𝟙⟨ cat𝒳 ⟩ b'))
+            ⬝ in_all₃ λ a' b' φ'.
+              enc (
+                mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.is_hom_lift_id_obj p
+                  b')) in
+          let e = sym (IsIso.hom-inv-id f) in
+          let χ = map p f φ (in_eq e) (𝟙⟨ cat𝒳 ⟩ a) ⦃hlp = hR⦄ in
+          let ih = fac p f φ (in_eq e) (𝟙⟨ cat𝒳 ⟩ a) ⦃hlp = hR⦄ in
           IsIso.mk (
-            in_ex ψ (
-              in_and
-                (in_eq (
-                  ext p f φ (𝟙⟨ cat𝒮 ⟩ R) ⦃hlp = h₁⦄
-                    ⦃hlp' = Root.IsHomLift.id (Root.IsHomLift.domain-eq p f φ ⦃hlp = h₀⦄)⦄
-                    (rw (Category.assoc, inv_hom, Category.comp-id, Category.id-comp))))
-                (in_eq inv_hom)))
+            in_ex χ (
+              in_and (in_eq ih) (
+                in_eq (
+                  ext p f φ (𝟙⟨ cat𝒮 ⟩ S)
+                    ⦃hlp = rw (← IsIso.inv-hom-id f) (
+                      Root.IsHomLift.comp p (CategoryTheory.inv f) f χ φ
+                        ⦃hlp = map_is_hom_lift p f φ (in_eq e) (𝟙⟨ cat𝒳 ⟩ a) ⦃hlp = hR⦄⦄
+                        ⦃hlp' = L⦄)⦄
+                    ⦃hlp' = hS⦄ (rw (← Category.assoc, ih, Category.id-comp, Category.comp-id))))))
 
-      mod _ (p : cat𝒳 ⥤ cat𝒮) {R R' S : 𝒮} {a a' b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {f' : R' ⟶⟨ cat𝒮 ⟩ S}
-          {g : R' ≅⟨ cat𝒮 ⟩ R} (h : f' ≐ g.hom ≫ f) (φ : a ⟶⟨ cat𝒳 ⟩ b) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-          ⦃scp : IsStronglyCartesian p f φ⦄ ⦃scp' : IsStronglyCartesian p f' φ'⦄ where
-        -- The canonical isomorphism between the domains of two strongly Cartesian morphisms lying
-        -- over isomorphic objects.
-        unfoldable pub domain_iso_of_base_iso : a' ≅⟨ cat𝒳 ⟩ a
-        domain_iso_of_base_iso = record {
-          hom = map p f φ h φ' ⦃hlp = IsStronglyCartesian-to_is_hom_lift⦄;
-          inv =
-              map p f' φ'
-                (in_eq
-                  (ap (λ (x : R' ⟶⟨ cat𝒮 ⟩ S). g.inv ≫ x) (sym {a = f'} {b = g.hom ≫ f} (dec h))))
-                φ ⦃hlp = simp Iso.inv-hom-id_assoc IsCartesian-to_is_hom_lift⦄;
-          hom_inv_id' =
-              let e : f' ≡ g.hom ≫ f = dec h in
-              let e' = ap (λ (x : R' ⟶⟨ cat𝒮 ⟩ S). g.inv ≫ x) (sym e) in
-              let l : IsHomLift p R S a b (g.inv ≫ g.hom ≫ f) φ =
-                rw (Iso.inv-hom-id_assoc g f) IsStronglyCartesian-to_is_hom_lift in
-              in_eq (
-                map_uniq p f' φ' (in_eq (sym (Category.id-comp f'))) φ' ⦃hlp = _⦄ _
-                  ⦃hlp' = rw (← Iso.hom-inv-id g) (
-                    Root.IsHomLift.comp p g.hom g.inv _ _
-                      ⦃hlp = map_is_hom_lift p f φ (in_eq e) φ' ⦃hlp = _⦄⦄
-                      ⦃hlp' = map_is_hom_lift p f' φ' (in_eq e') φ ⦃hlp = l⦄⦄)⦄
-                  (Category.assoc _ _ _
-                    ∙ ap
-                        (λ x.
-                          map p f φ h φ'
-                            ⦃hlp = IsStronglyCartesian-to_is_hom_lift {ℓ, κ, μ, ν} {𝒮 = 𝒮} {𝒳 = 𝒳}
-                              ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄ {p = p} {R = R'} {S = S} {a = a'} {b = b}
-                              {f = f'} {φ = φ'} ⦃i = scp'⦄⦄
-                          ≫ x)
-                        (fac p f' φ' (in_eq e') φ ⦃hlp = l⦄)
-                    ∙ fac p f φ (in_eq e) φ'
-                        ⦃hlp = IsStronglyCartesian-to_is_hom_lift {ℓ, κ, μ, ν} {𝒮 = 𝒮} {𝒳 = 𝒳}
-                          ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄ {p = p} {R = R'} {S = S} {a = a'} {b = b}
-                          {f = f'} {φ = φ'} ⦃i = scp'⦄⦄)
-                ∙ map_self p f' φ');
-          inv_hom_id' =
-              let e : g.inv ≫ g.hom ≫ f ≡ g.inv ≫ f' = ap (g.inv ≫◌) (sym (out_eq h)) in
-              let l : IsHomLift p R S a b (g.inv ≫ g.hom ≫ f) φ =
-                simp Iso.inv-hom-id_assoc IsCartesian-to_is_hom_lift in
-              let l' : IsHomLift p R' S a' b f' φ' = IsStronglyCartesian-to_is_hom_lift in
-              in_eq (
-                ext p f φ (𝟙⟨ cat𝒮 ⟩ R)
-                  ⦃hlp = rw (Iso.inv-hom-id g) at (
-                    Root.IsHomLift.comp p g.inv g.hom _ _
-                      ⦃hlp = map_is_hom_lift p f' φ' (in_eq e) φ ⦃hlp = l⦄⦄
-                      ⦃hlp' = map_is_hom_lift p f φ h φ' ⦃hlp = l'⦄⦄)⦄
-                  ⦃hlp' = Root.IsHomLift.id
-                    (Root.IsHomLift.domain-eq p (g.inv ≫ g.hom ≫ f) φ ⦃hlp = l⦄)⦄
-                  (Category.assoc _ _ _
-                    ∙ ap (map p f' φ' (in_eq e) φ ⦃hlp = l⦄ ≫◌) (fac p f φ h φ' ⦃hlp = l'⦄)
-                    ∙ fac p f' φ' (in_eq e) φ ⦃hlp = l⦄
-                    ∙ sym (Category.id-comp φ)));
-        }
+      -- The canonical isomorphism between the codomains of two strongly co-Cartesian arrows lying
+      -- over isomorphic objects.
+      unfoldable pub codomain_iso_of_base_iso :
+          (p : cat𝒳 ⥤ cat𝒮) {R S S' : 𝒮} {a b b' : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {f' : R ⟶⟨ cat𝒮 ⟩ S'}
+          {g : S ≅⟨ cat𝒮 ⟩ S'} (h : f' ≐ f ≫ g.hom) (φ : a ⟶⟨ cat𝒳 ⟩ b) (φ' : a ⟶⟨ cat𝒳 ⟩ b')
+          ⦃scp : IsStronglyCocartesian p f φ⦄ ⦃scp' : IsStronglyCocartesian p f' φ'⦄
+          → b ≅⟨ cat𝒳 ⟩ b'
+      codomain_iso_of_base_iso p {R} {S} {S'} {a} {b} {b'} {f} {f'} {g} h φ φ' ⦃scp⦄ ⦃scp'⦄ =
+          record {
+            hom = map p f φ h φ' ⦃hlp = IsStronglyCocartesian-to_is_hom_lift⦄;
+            inv =
+                map p f' φ'
+                  (in_eq
+                    (ap (λ (x : R ⟶⟨ cat𝒮 ⟩ S'). x ≫ g.inv) (sym {a = f'} {b = f ≫ g.hom} (dec h))))
+                  φ
+                  ⦃hlp = rw (Category.assoc, Iso.hom-inv-id, Category.comp-id) scp.to_is_hom_lift⦄;
+            hom_inv_id' =
+                let e = ap (λ (x : R ⟶⟨ cat𝒮 ⟩ S'). x ≫ g.inv) (sym {b = f ≫ g.hom} (out_eq h)) in
+                let l0 = scp.to_is_hom_lift in
+                let l : IsHomLift p R S a b ((f ≫ g.hom) ≫ g.inv) φ =
+                  rw (Category.assoc, Iso.hom-inv-id, Category.comp-id) l0 in
+                let l' = scp'.to_is_hom_lift in
+                in_eq (
+                  ext p f φ (g.hom ≫ g.inv)
+                    ⦃hlp = Root.IsHomLift.comp p g.hom g.inv _ _
+                      ⦃hlp = map_is_hom_lift p f φ h φ' ⦃hlp = l'⦄⦄
+                      ⦃hlp' = map_is_hom_lift p f' φ' (in_eq e) φ ⦃hlp = l⦄⦄⦄
+                    ⦃hlp' = rw (Iso.hom-inv-id g)
+                      (Root.IsHomLift.id (Root.IsHomLift.codomain_eq p f φ ⦃hlp = l0⦄))⦄
+                    (rw (← Category.assoc φ, fac p f φ h φ' ⦃hlp = l'⦄,
+                      fac p f' φ' (in_eq e) φ ⦃hlp = l⦄, Category.comp-id φ)));
+            inv_hom_id' = in_eq (
+                subst
+                  (λ (x : R ⟶⟨ cat𝒮 ⟩ S).
+                    (hx : x ≐ f' ≫ g.inv) (l : IsHomLift p R S a b x φ)
+                    → map p f' φ' hx φ ⦃hlp = l⦄ ≫ map p f φ h φ' ⦃hlp = scp'.to_is_hom_lift⦄
+                      ≡ 𝟙⟨ cat𝒳 ⟩ b')
+                  (sym (
+                    Category.assoc f g.hom g.inv
+                    ∙ ap (f ≫◌) (Iso.hom-inv-id g)
+                    ∙ Category.comp-id f))
+                  (λ hx _.
+                    map-comp-map p f' φ' hx h φ φ' ⦃hlp = scp'.to_is_hom_lift⦄
+                    ∙ subst
+                        (λ (k : S' ⟶⟨ cat𝒮 ⟩ S').
+                          (H : f' ≐ f' ≫ k)
+                          → map p f' φ' H φ' ⦃hlp = scp'.to_is_hom_lift⦄ ≡ 𝟙⟨ cat𝒳 ⟩ b')
+                        (sym (Iso.inv-hom-id g)) (λ _. map_self p f' φ')
+                        (in_eq
+                          (out_eq h ∙ ap (◌≫ g.hom) (out_eq hx) ∙ Category.assoc f' g.inv g.hom)))
+                  (in_eq (ap (λ (x : R ⟶⟨ cat𝒮 ⟩ S'). x ≫ g.inv) (sym (dec h))))
+                  (rw (Category.assoc, Iso.hom-inv-id, Category.comp-id) scp.to_is_hom_lift));
+          }
 
-        pub domain_iso_of_base_iso-hom : domain_iso_of_base_iso.hom ≡ map p f φ h φ'
-        unfolding domain_iso_of_base_iso
-        domain_iso_of_base_iso-hom = refl
+  from IsStronglyCocartesian use
+      is_cocartesian_of_is_strongly_cocartesian as IsStronglyCocartesian-is_cocartesian_of_is_strongly_cocartesian,
+      map_is_hom_lift as IsStronglyCocartesian-map_is_hom_lift, comp as IsStronglyCocartesian-comp
 
-        pub domain_iso_of_base_iso-inv :
-            (domain_iso_of_base_iso).inv
-            ≡ map p f' φ'
-                (in_eq (ap (λ (x : R' ⟶⟨ cat𝒮 ⟩ S). g.inv ≫ x) (sym (out_eq h))))
-                φ
-                ⦃hlp = unfold law in
-                  simp Iso.inv-hom-id_assoc
-                    (is_cartesian_of_is_strongly_cartesian p f φ).to_is_hom_lift⦄
-        unfolding domain_iso_of_base_iso
-        domain_iso_of_base_iso-inv = refl
-
-    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
-        ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) {R R' S : 𝒮}
-        {a a' b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {f' : R' ⟶⟨ cat𝒮 ⟩ S} {g : R' ≅⟨ cat𝒮 ⟩ R}
-        (h : f' ≐ g.hom ≫ f) (φ : a ⟶⟨ cat𝒳 ⟩ b) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
-        ⦃scp : IsStronglyCartesian p f φ⦄ ⦃scp' : IsStronglyCartesian p f' φ'⦄ where
-      pub domain_unique_up_to_iso_inv_is_hom_lift :
-          IsHomLift p R' R a' a g.hom (domain_iso_of_base_iso p {g = g} h φ φ').hom
-      domain_unique_up_to_iso_inv_is_hom_lift =
-          rw (domain_iso_of_base_iso-hom _ h) (map_is_hom_lift p f φ h φ')
-
-      pub domain_unique_up_to_iso_hom_is_hom_lift :
-          IsHomLift p R R' a a' g.inv (domain_iso_of_base_iso p {g = g} h φ φ').inv
-      domain_unique_up_to_iso_hom_is_hom_lift = rw (domain_iso_of_base_iso-inv p h φ φ') (
-          map_is_hom_lift p f' φ' (in_eq (sym (rw (out_eq h, Iso.inv-hom-id_assoc) refl))) φ
-            ⦃hlp = _⦄)
-
-  from IsStronglyCartesian use
-      is_cartesian_of_is_strongly_cartesian as IsStronglyCartesian-is_cartesian_of_is_strongly_cartesian,
-      map_is_hom_lift as IsStronglyCartesian-map_is_hom_lift, comp as IsStronglyCartesian-comp
-
-pub from Functor.IsCartesian use
-    encodes as Functor-IsCartesian-encodes, map_is_hom_lift as Functor-IsCartesian-map_is_hom_lift,
-    domain_unique_up_to_iso_inv_is_hom_lift as Functor-IsCartesian-domain_unique_up_to_iso_inv_is_hom_lift,
-    domain_unique_up_to_iso_hom_is_hom_lift as Functor-IsCartesian-domain_unique_up_to_iso_hom_is_hom_lift,
-    mere as Functor-IsCartesian-mere
+pub from Functor.IsCocartesian use
+    encodes as Functor-IsCocartesian-encodes,
+    map_is_hom_lift as Functor-IsCocartesian-map_is_hom_lift, mere as Functor-IsCocartesian-mere
 pub from Functor use
-    IsCartesian-to_is_hom_lift as Functor-IsCartesian-to_is_hom_lift,
-    IsStronglyCartesian-to_is_hom_lift as Functor-IsStronglyCartesian-to_is_hom_lift
-pub from Functor.IsStronglyCartesian use
-    encodes as Functor-IsStronglyCartesian-encodes,
-    is_cartesian_of_is_strongly_cartesian as Functor-IsStronglyCartesian-is_cartesian_of_is_strongly_cartesian,
-    map_is_hom_lift as Functor-IsStronglyCartesian-map_is_hom_lift,
-    comp as Functor-IsStronglyCartesian-comp, mere as Functor-IsStronglyCartesian-mere
+    IsCocartesian-to_is_hom_lift as Functor-IsCocartesian-to_is_hom_lift,
+    IsStronglyCocartesian-to_is_hom_lift as Functor-IsStronglyCocartesian-to_is_hom_lift
+pub from Functor.IsStronglyCocartesian use
+    encodes as Functor-IsStronglyCocartesian-encodes,
+    is_cocartesian_of_is_strongly_cocartesian as Functor-IsStronglyCocartesian-is_cocartesian_of_is_strongly_cocartesian,
+    map_is_hom_lift as Functor-IsStronglyCocartesian-map_is_hom_lift,
+    comp as Functor-IsStronglyCocartesian-comp, mere as Functor-IsStronglyCocartesian-mere
 
 -- ── rulesets
-pub ruleset simps = (Functor.IsStronglyCartesian.fac, Functor.IsStronglyCartesian.fac_assoc,
-    Functor.IsStronglyCartesian.map-comp-map, Functor.IsStronglyCartesian.map_self,
-    Functor.IsCartesian.fac, Functor.IsCartesian.domain_unique_up_to_iso-inv,
-    Functor.IsCartesian.fac_assoc, Functor.IsStronglyCartesian.domain_iso_of_base_iso-hom,
-    Functor.IsCartesian.map_self, Functor.IsCartesian.domain_unique_up_to_iso-hom,
-    Functor.IsStronglyCartesian.map-comp-map_assoc,
-    Functor.IsStronglyCartesian.domain_iso_of_base_iso-inv)
+pub ruleset simps = (Functor.IsStronglyCocartesian.fac, Functor.IsStronglyCocartesian.fac_assoc,
+    Functor.IsCocartesian.fac, Functor.IsCocartesian.fac_assoc,
+    Functor.IsStronglyCocartesian.map-comp-map, Functor.IsStronglyCocartesian.map_self,
+    Functor.IsStronglyCocartesian.map-comp-map_assoc, Functor.IsCocartesian.map_self)
 
-pub ruleset unmarked = (Functor.IsCartesian.of_comp_iso, Functor.IsStronglyCartesian.of_iso,
-    Functor.IsStronglyCartesian.of_is_iso,
-    Functor.IsStronglyCartesian.domain_unique_up_to_iso_inv_is_hom_lift,
-    Functor.IsStronglyCartesian.domain_unique_up_to_iso_hom_is_hom_lift,
-    Functor.IsCartesian.of_iso_comp)
+pub ruleset unmarked = (Functor.IsCocartesian.of_iso_comp, Functor.IsStronglyCocartesian.of_iso,
+    Functor.IsStronglyCocartesian.of_is_iso, Functor.IsCocartesian.of_comp_iso)

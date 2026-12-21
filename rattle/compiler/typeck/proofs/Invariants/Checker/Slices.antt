@@ -2,23 +2,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Slices {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Steps {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.typeck.crate.given {𝓁} as goal
-from Rattle.typeck.specs.Ids use Grows, HasAnyTy, HasExpr
-from RattleLemmas.Proofs.Rules use elements
+from Rattle.typeck.specs.Forms use Continues
 
-abbrev pub checker-slices-impl-Checker-src-element :
-    goal.checker-slices-impl-Checker-src-element-given {0}
-checker-slices-impl-Checker-src-element = record {
-  loop-self = λ now.
-      Grows now.self-initial.old.cx now.self.old.cx
-      × HasExpr now.self.old.cx now.base
-      × HasAnyTy now.self.old.cx now.derefs.mark;
-}
-
-abbrev pub checker-slices-impl-Checker-src-share_array_under :
-    goal.checker-slices-impl-Checker-src-share_array_under-given {0}
-checker-slices-impl-Checker-src-share_array_under = record {
-  loop-self = λ now. HasExpr now.self.old.cx now.elements;
+abbrev pub checker-steps-impl-Checker-src-check_body :
+    goal.checker-steps-impl-Checker-src-check_body-given {0}
+checker-steps-impl-Checker-src-check_body = record {
+  steps = λ now. Continues now.self-initial.old.cx now.self.old.cx now.step;
 }

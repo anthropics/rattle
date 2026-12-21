@@ -1,266 +1,199 @@
--- Copyright (c) 2021 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2021 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Measurability criterion for ennreal-valued functions
+-- # Sequence of measurable functions associated to a sequence of a.e.-measurable functions
 --
--- Consider a function `f : α → ℝ≥0∞`. If the level sets `set_of λ x. f x <ᵖ p` and
--- `set_of λ x. q <ᵖ f x` have measurable supersets which are disjoint up to measure zero when `p`
--- and `q` are finite numbers satisfying `p < q`, then `f` is almost-everywhere measurable. This is
--- proved in `EnnReal.AeMeasurable-of_exist_almost_disjoint_supersets`, and deduced from an
--- analogous statement for any target space which is a complete linear dense order, called
--- `AeMeasurable.of_exist_almost_disjoint_supersets`.
---
--- Note that it should be enough to assume that the space is a conditionally complete linear order,
--- but the proof would be more painful. Since our only use is for `ℝ≥0∞`, we keep it as simple as
--- possible.
+-- We define here tools to prove statements about limits (infi, supr...) of sequences of
+-- `AeMeasurable` functions.
+-- Given a sequence of a.e.-measurable functions `f : ι → α → β` with hypothesis
+-- `hf : (i : _) → AeMeasurable (f i) μ`, and a pointwise property `p : α → (ι → β) → Ω` such that
+-- we have `hp : ∀ᵐ μ λ x. p x (λ n. f n x)`, we define a sequence of measurable functions
+-- `ae_seq hf p` and a measurable set `ae_seq_set hf p`, such that
+-- * `μ ((ae_seq_set hf p) ᶜ) ≡ 𝟘`
+-- * `x ∈ ae_seq_set hf p → (i : ι) → ae_seq hf p i x ≡ f i x`
+-- * `x ∈ ae_seq_set hf p → p x (λ n. f n x)`
 
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-add_comm_monoid, EnnReal-coded, EnnReal-complete_linear_order, EnnReal-densely_ordered,
-    EnnReal-has_le, EnnReal-has_zero, EnnReal-order_bot, EnnReal-partial_order, ℝ≥0∞
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-i_union-le, measure_mono
-use mathlib.Order.Filter.Defs.Filter
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-has_zero
+use mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable
+use mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono_null
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.CountableInter.Filter
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-mere, by_em, in_all, in_and, in_eq, in_ex, obtain, obtain₂, out_eq,
-    suppose_not, sym, Σ_coded, ∃, ∃ᵖ, ∃₂, ∥∥₁_mere, ⊥_mere, 𝟘, ↥◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌,
-    ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, dec, fun_ext, in_all, in_eq, is_true,
+    out_and, out_eq, recode, refl, subst, suppose_not, sym, Π_coded, Π_encodes, Ω, Ω_coded,
+    →_encodes, ∀ᵖ, ∀ᵖ_intro, ≡_encodes, ⊥_encodes, 𝟘, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CoheytingAlgebra-to_order_top, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteDistribLattice-to_coframe,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLinearOrder,
-    CompleteLinearOrder-to_completely_distrib_lattice,
-    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
-    CompleteSemilatticeInf-to_inf_set, CompletelyDistribLattice-to_complete_distrib_lattice,
-    CompletelyDistribLattice-to_complete_lattice, ConditionallyCompleteLinearOrder-to_linear_order,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order, DenselyOrdered,
-    Order-Coframe-to_coheyting_algebra, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
-    Preorder-to_lt, Set, Set-Elem-sort, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_compl, Set-has_inter, Set-has_le, Set-has_membership, bot-le,
-    i_inf-eq_of_forall_ge_of_forall_gt_exists_lt, le-top, le_antisymm, le_refl, le_trans, not-le,
-    set_of, ⊤, ⋂∈, ⋃◌, ◌ᶜ, ◌⊆◌, ⨅◌
+    Countable, InfSet, Pi-inf_set, Pi-sup_set, Set, Set-boolean_algebra, Set-has_compl,
+    Set-has_membership, SupSet, True-decidable, classical, classical_pred, compl-compl, i_inf,
+    i_sup, i_sup_apply, ite-cond_congr, mt, set_of, ifᶜ◌then◌else◌, ◌ᶜ, ⨅◌, ⨆◌
 from mathlib.Prelude.Measure use
-    AeMeasurable, BorelSpace, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
-    Measure-fun_like-coe, Measure-outer_measure_class, compl-mem-ae_iff, ◌=ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    Dense, EventuallyEqᵖ, Eventuallyᵖ, OrderTopology, OrderTopology-to_order_closed_topology,
-    SecondCountableTopology, TopologicalSpace,
-    TopologicalSpace-SecondCountableTopology-to_separable_space
-from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-zero
-use mathlib.Topology.Bases.TopologicalSpace
-use mathlib.Topology.Closure.Dense
-from mathlib.Topology.MetricSpace.ProperSpace.Real use EnnReal-second_countable_topology
-use mathlib.Topology.Order.OrderClosed.IsOpen
-from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
-pub mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use fold
-pub mod EnnReal where
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use tsum-le-tsum
-mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use i_inf
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use piecewise
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const
+    AeMeasurable, AeMeasurableᵖ, Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace,
+    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, ae,
+    ae-all_iff, ae_iff, measure-to_measurable, subset-to_measurable, to_measurable, ∀ᵐ, ◌=ᵐ⟨◌⟩◌
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-subset-inter, inter-subset_left, mem-inter_iff, mem_of_subset_of_mem, subset-univ
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_inter-subset_of_mem, mem-bi_inter
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
   pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem, piecewise-eq_of_not_mem
-  pub from mathlib.Logic.Function.Basic.Set use piecewise
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, Ioo, mem-Ioi, mem-Ioo
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use mono, to_subtype
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ioo
+mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
+    ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {f : ι → α → β} {μ : Measure α}
+    (hf : (i : ι) → AeMeasurable (f i) μ) (p : α → (ι → β) → Ω) where
+  -- If we have the additional hypothesis `∀ᵐ μ λ x. p x (λ n. f n x)`, this is a measurable set
+  -- whose complement has measure 0 such that for all `x ∈ ae_seq_set`, `f i x` is equal to
+  -- `AeMeasurable.mk (f i) (hf i) x` for all `i` and we have the pointwise property
+  -- `p x (λ n. f n x)`.
+  unfoldable pub ae_seq_set : Set α
+  ae_seq_set =
+      (to_measurable μ (
+        (set_of
+          λ x. ∀ᵖ (λ (i : ι). f i x ≡ᵖ AeMeasurable.mk (f i) (hf i) x) ∧ᵖ p x λ n. f n x) ᶜ)) ᶜ
 
-pub mod AeMeasurable where
-  -- If a function `f : α → β` is such that the level sets `set_of λ x. f x <ᵖ p` and
-  -- `set_of λ x. q <ᵖ f x` have measurable supersets which are disjoint up to measure zero when
-  -- `p < q`, then `f` is almost-everywhere measurable. It is even enough to have this for `p` and
-  -- `q` in a countable dense set.
-  pub of_exist_almost_disjoint_supersets {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α) {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃oβ : CompleteLinearOrder β⦄ ⦃doβ : DenselyOrdered β⦄ ⦃tβ : TopologicalSpace β⦄
-      ⦃otβ : OrderTopology β⦄ ⦃sctβ : SecondCountableTopology β⦄ ⦃msβ : MeasurableSpace β⦄
-      ⦃borelβ : BorelSpace β⦄ (s : Set β) (s_count : Set.Countable s) (s_dense : Dense s)
-      (f : α → β)
-      (h : (p : β)
-        → p ∈ s
-        → (q : β) → q ∈ s
-        → p < q
-        → ∃₂ λ (u v : Set α).
-          MeasurableSet u
-          × (MeasurableSet v
-              × (set_of (λ x. f x <ᵖ p) ⊆ u × (set_of (λ x. q <ᵖ f x) ⊆ v × ⟦ μ ⟧ (u ∩ v) ≡ 𝟘))))
-      → AeMeasurable f μ
-  of_exist_almost_disjoint_supersets {α} μ {β} s s_count s_dense f h =
-      fold (∣ (F, (F_meas, ff')) ∣₁)
+  -- A sequence of measurable functions that are equal to `f` and verify property `p` on the
+  -- measurable set `ae_seq_set hf p`.
+  unfoldable pub ae_seq : ι → α → β
+  ae_seq a b =
+      ifᶜ b ∈ᵖ ae_seq_set
+      then AeMeasurable.mk (f a) (hf a) b
+      else Nonempty.some (Nonempty.intro (f a b))
+
+mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃}
+    ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ where
+  pub ae_seq-mk-eq-fun_of_mem-ae_seq_set :
+      {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω} (hf : (i : ι) → AeMeasurable (f i) μ)
+      {x : α} (hx : x ∈ ae_seq_set hf p) (i : ι)
+      → AeMeasurable.mk (f i) (hf i) x ≡ f i x
+  unfolding Set.Unwrapᵖ ae_seq_set ◌∈ᵖ◌ ◌∧ᵖ◌
+  ae_seq-mk-eq-fun_of_mem-ae_seq_set {μ} hf {x} hx i = sym (out_eq ((out_and (mem hx)).0 ⬝ i))
     where
-      ex : (p q : β)
-          → El (
-              ∃ᵖ λ (w : Set α × Set α).
-                MeasurableSetᵖ w.0
-                ∧ᵖ (MeasurableSetᵖ w.1
-                    ∧ᵖ ((set_of (λ x. f x <ᵖ p) ≤ᵖ w.0)
-                        ∧ᵖ ((set_of (λ x. q <ᵖ f x) ≤ᵖ w.1)
-                            ∧ᵖ (p ∈ᵖ s →ᵖ (q ∈ᵖ s →ᵖ (p <ᵖ q →ᵖ (⟦ μ ⟧ (w.0 ∩ w.1) ≡ᵖ 𝟘))))))))
-      ex p q =
-          by_em (El (p ∈ᵖ s ∧ᵖ (q ∈ᵖ s ∧ᵖ p <ᵖ q)))
-            (λ H. obtain₂ (h p (H ⬝₀) q ((H ⬝₁) ⬝₀) ((H ⬝₁) ⬝₁)) λ u v k.
-              in_ex (u, v)
-                (in_and k.0 (
-                  in_and k.1.0 (
-                    in_and k.1.1.0
-                      (in_and k.1.1.1.0 (in_all λ _. in_all λ _. in_all λ _. in_eq k.1.1.1.1))))))
-            λ n.
-              in_ex (Set.univ, Set.univ)
-                (in_and MeasurableSet.univ (
-                  in_and MeasurableSet.univ (
-                    in_and (Set.subset-univ _) (
-                      in_and (Set.subset-univ _) (
-                        in_all
-                          λ ps. in_all λ qs. in_all λ pq. absurd (n (in_and ps (in_and qs pq))))))))
+      mem : {S : Set α} → x ∈ to_measurable μ (S ᶜ) ᶜ → x ∈ S
+      mem {S} h = suppose_not λ n.
+          (Set.mem-compl_iff (to_measurable μ (S ᶜ)) x).0 h
+            (Set.mem_of_subset_of_mem (subset-to_measurable μ (S ᶜ)) (Set.mem-compl {s = S} n))
 
-      U : β → β → Set α
-      U p q = (Classical.choose (ex p q)).0
+  pub ae_seq-ae_seq-eq-mk_of_mem-ae_seq_set :
+      {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω} (hf : (i : ι) → AeMeasurable (f i) μ)
+      {x : α} (hx : x ∈ ae_seq_set hf p) (i : ι)
+      → ae_seq hf p i x ≡ AeMeasurable.mk (f i) (hf i) x
+  unfolding AeMeasurable.mk ae_seq
+  ae_seq-ae_seq-eq-mk_of_mem-ae_seq_set hf hx i = rw (ite-cond_congr (is_true hx))
 
-      V : β → β → Set α
-      V p q = (Classical.choose (ex p q)).1
+  pub ae_seq-ae_seq-eq-fun_of_mem-ae_seq_set :
+      {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω} (hf : (i : ι) → AeMeasurable (f i) μ)
+      {x : α} (hx : x ∈ ae_seq_set hf p) (i : ι)
+      → ae_seq hf p i x ≡ f i x
+  ae_seq-ae_seq-eq-fun_of_mem-ae_seq_set hf hx i =
+      ae_seq-ae_seq-eq-mk_of_mem-ae_seq_set hf hx i ∙ ae_seq-mk-eq-fun_of_mem-ae_seq_set hf hx i
 
-      sp1 : (p q : β) → MeasurableSet (U p q)
-      sp1 p q = (Classical.choose_spec (ex p q)) ⬝₀
+  pub ae_seq-prop_of_mem-ae_seq_set :
+      {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω} (hf : (i : ι) → AeMeasurable (f i) μ)
+      {x : α} (hx : x ∈ ae_seq_set hf p)
+      → El (p x λ n. ae_seq hf p n x)
+  unfolding Set.Unwrapᵖ ae_seq_set ◌∈ᵖ◌ ◌∧ᵖ◌
+  ae_seq-prop_of_mem-ae_seq_set {f} {μ} {p} hf {x} hx =
+      let e : (λ n. f n x)
+          ≡ (λ n. ae_seq (dec (∀ᵖ_intro ι (λ i. AeMeasurableᵖ (f i) μ) hf)) p n x) =
+        fun_ext λ n. sym (ae_seq-ae_seq-eq-fun_of_mem-ae_seq_set hf hx n) in
+      subst (λ g. El (p x g)) e (out_and (mem hx)).1
+    where
+      mem : {S : Set α} → x ∈ to_measurable μ (S ᶜ) ᶜ → x ∈ S
+      mem {S} h = suppose_not λ n.
+          (Set.mem-compl_iff (to_measurable μ (S ᶜ)) x).0 h
+            (Set.mem_of_subset_of_mem (subset-to_measurable μ (S ᶜ)) (Set.mem-compl {s = S} n))
 
-      sU : (p q : β) → set_of (λ x. f x <ᵖ p) ⊆ U p q
-      sU p q = (((Classical.choose_spec (ex p q)) ⬝₁) ⬝₁) ⬝₀
+  pub ae_seq-fun_prop_of_mem-ae_seq_set :
+      {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω} (hf : (i : ι) → AeMeasurable (f i) μ)
+      {x : α} (hx : x ∈ ae_seq_set hf p)
+      → El (p x λ n. f n x)
+  ae_seq-fun_prop_of_mem-ae_seq_set {f} {μ} {p} hf {x} hx =
+      let h_eq : (λ n. ae_seq (dec (∀ᵖ_intro ι (λ i. AeMeasurableᵖ (f i) μ) hf)) p n x)
+          ≡ (λ n. f n x) =
+        fun_ext (ae_seq-ae_seq-eq-fun_of_mem-ae_seq_set hf hx) in
+      subst (λ g. El (p x g)) h_eq (ae_seq-prop_of_mem-ae_seq_set hf hx)
 
-      sV : (p q : β) → set_of (λ x. q <ᵖ f x) ⊆ V p q
-      sV p q = ((((Classical.choose_spec (ex p q)) ⬝₁) ⬝₁) ⬝₁) ⬝₀
+  pub ae_seq-ae_seq_set-MeasurableSet :
+      {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω} {hf : (i : ι) → AeMeasurable (f i) μ}
+      → MeasurableSet (ae_seq_set hf p)
+  unfolding MeasurableSetᵖ ae_seq_set
+  ae_seq-ae_seq_set-MeasurableSet = search (MeasurableSet.to_measurable, MeasurableSet.compl)
 
-      s0 : (p : β) → p ∈ s → (q : β) → q ∈ s → p < q → ⟦ μ ⟧ (U p q ∩ V p q) ≡ 𝟘
-      s0 p hp q hq pq =
-          out_eq (((((((Classical.choose_spec (ex p q)) ⬝₁) ⬝₁) ⬝₁) ⬝₁) ⬝ hp ⬝ hq) ⬝ pq)
+  pub ae_seq-measurable :
+      {f : ι → α → β} {μ : Measure α} (hf : (i : ι) → AeMeasurable (f i) μ) (p : α → (ι → β) → Ω)
+      (i : ι)
+      → Measurable (ae_seq hf p i)
+  unfolding Set ae_seq ◌∈ᵖ◌
+  ae_seq-measurable hf p i =
+      Measurable.ite {x = classical_pred} ae_seq-ae_seq_set-MeasurableSet
+        (AeMeasurable.Measurable-mk (hf i)) (Measurable.const' λ _ _. refl)
 
-      u' : β → Set α
-      u' p = ⋂∈ (s ∩ Set.Ioi p) (U p)
+  pub ae_seq-measure-compl-ae_seq_set-eq-zero :
+      ⦃cntι : Countable ι⦄ {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω}
+      (hf : (i : ι) → AeMeasurable (f i) μ) (hp : ∀ᵐ μ λ (x : α). p x λ n. f n x)
+      → ⟦ μ ⟧ ((ae_seq_set hf p) ᶜ) ≡ 𝟘
+  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae
+      ae_seq_set
+  ae_seq-measure-compl-ae_seq_set-eq-zero {f} {μ} {p} hf hp =
+      rw (compl-compl {α = Set α} _, measure-to_measurable)
+        (dec (
+          Eventually.and {p = λ a. ∀ᵖ λ i. f i a ≡ᵖ AeMeasurable.mk (f i) (hf i) a}
+            {q = λ x. p x λ n. f n x} {f = ae μ} (ae-all_iff.1 λ i. AeMeasurable.ae-eq-mk (hf i))
+            hp))
 
-      u'_meas : (i : β) → MeasurableSet (u' i)
-      u'_meas i =
-          MeasurableSet.bi_inter (Set.Countable.mono Set.inter-subset_left s_count) λ b _. sp1 i b
+  pub ae_seq-ae_seq-eq-mk-ae :
+      ⦃cntι : Countable ι⦄ {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω}
+      (hf : (i : ι) → AeMeasurable (f i) μ) (hp : ∀ᵐ μ λ (x : α). p x λ n. f n x)
+      → ∀ᵐ μ λ (a : α). ∀ᵖ λ (i : ι). ae_seq hf p i a ≡ᵖ AeMeasurable.mk (f i) (hf i) a
+  unfolding ae_seq
+  ae_seq-ae_seq-eq-mk-ae {p} hf hp =
+      Eventually.mono
+        ((ae_iff {p = λ y. y ∈ᵖ ae_seq_set hf p}).1 (ae_seq-measure-compl-ae_seq_set-eq-zero hf hp))
+        λ x hx. in_all λ i. in_eq (rw (ite-cond_congr {s = classical} (is_true hx)))
 
-      F : α → β
-      F x = ⨅ λ (i : ↥ s).
-          Set.piecewise (u' i.0) (λ _. i.0) (λ _. ⊤) ⦃ds = λ j. Classical.prop_decidable _⦄ x
+  pub ae_seq-ae_seq-eq-fun-ae :
+      ⦃cntι : Countable ι⦄ {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω}
+      (hf : (i : ι) → AeMeasurable (f i) μ) (hp : ∀ᵐ μ λ (x : α). p x λ n. f n x)
+      → ∀ᵐ μ λ (a : α). ∀ᵖ λ (i : ι). ae_seq hf p i a ≡ᵖ f i a
+  unfolding Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae ◌≤ᵖ◌
+  ae_seq-ae_seq-eq-fun-ae {p} hf hp = in_eq (
+      measure_mono_null
+        (Set.Subset.fold
+          λ x. recode (mt (ae_seq-ae_seq-eq-fun_of_mem-ae_seq_set {p = p} hf {x = x})))
+        (ae_seq-measure-compl-ae_seq_set-eq-zero {p = p} hf hp))
 
-      F_meas : Measurable F
-      F_meas =
-          Measurable.i_inf ⦃cntι = Set.Countable.to_subtype s_count⦄
-            λ i. Measurable.piecewise (u'_meas i.0) Measurable.const Measurable.const
+  pub ae_seq-ae_seq-n-eq-fun-n-ae :
+      ⦃cntι : Countable ι⦄ {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω}
+      (hf : (i : ι) → AeMeasurable (f i) μ) (hp : ∀ᵐ μ λ (x : α). p x λ n. f n x) (n : ι)
+      → ae_seq hf p n =ᵐ⟨ μ ⟩ f n
+  unfolding EventuallyEqᵖ Eventuallyᵖ
+  ae_seq-ae_seq-n-eq-fun-n-ae hf hp n = ae-all_iff.0 (ae_seq-ae_seq-eq-fun-ae hf hp) n
 
-      T : Set α
-      T = ⋃ λ (p : ↥ s). ⋃ λ (q : ↥ (s ∩ Set.Ioi p.0)). u' p.0 ∩ V p.0 q.0
+  pub ae_seq-i_sup :
+      ⦃supβ : SupSet β⦄ ⦃cntι : Countable ι⦄ {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω}
+      (hf : (i : ι) → AeMeasurable (f i) μ) (hp : ∀ᵐ μ λ (x : α). p x λ n. f n x)
+      → ⨆ (λ (n : ι). ae_seq hf p n) =ᵐ⟨ μ ⟩ ⨆ f
+  unfolding EventuallyEqᵖ
+  ae_seq-i_sup {p} hf hp =
+      Eventually.mono (ae_seq-ae_seq-eq-fun-ae {p = p} hf hp)
+        λ _ hx. in_eq (simp (i_sup_apply, λ (i : ι). out_eq (hx ⬝ i)))
 
-      term : (p : ↥ s) (q : ↥ (s ∩ Set.Ioi p.0)) → ⟦ μ ⟧ (u' p.0 ∩ V p.0 q.0) ≤ 𝟘
-      term p q =
-          let hq = (Set.mem-inter_iff _ _ _).0 q.1 in
-          le_trans
-            (measure_mono (Set.inter-subset-inter (Set.bi_inter-subset_of_mem q.1) (le_refl _)))
-            (rw (s0 p.0 p.1 q.0 hq.0 (Set.mem-Ioi.0 hq.1)) (le_refl 𝟘))
-
-      inner : (p : ↥ s) → ⟦ μ ⟧ (⋃ λ (q : ↥ (s ∩ Set.Ioi p.0)). u' p.0 ∩ V p.0 q.0) ≤ 𝟘
-      inner p =
-          le_trans
-            (measure-i_union-le
-              ⦃cntι = Set.Countable.to_subtype (Set.Countable.mono Set.inter-subset_left s_count)⦄
-              _)
-            (le_trans (EnnReal.tsum-le-tsum (term p)) (rw tsum-zero (le_refl 𝟘)))
-
-      μt : ⟦ μ ⟧ T ≡ 𝟘
-      μt =
-          le_antisymm
-            (le_trans (measure-i_union-le ⦃cntι = Set.Countable.to_subtype s_count⦄ _)
-              (le_trans (EnnReal.tsum-le-tsum inner) (rw tsum-zero (le_refl 𝟘))))
-            bot-le
-
-      ge : (x : α)
-          → x ∉ T
-          → (i : ↥ s)
-          → f x
-            ≤ Set.piecewise (u' i.0) (λ _. i.0) (λ _. ⊤) ⦃ds = λ j. Classical.prop_decidable _⦄ x
-      ge x hx i =
-          by_em (x ∈ u' i.0)
-            (λ H. rw (Set.piecewise-eq_of_mem _ _ _ ⦃ds = _⦄ H) (
-              suppose_not λ c.
-                obtain
-                  (Set.Nonempty.unfold (
-                    Dense.iff_inter-IsOpen.0 s_dense (Set.Ioo i.0 (f x)) IsOpen.ioo
-                      (Set.Nonempty.ioo.1 (not-le.0 c))))
-                  λ r hr.
-                    let k = (Set.mem-inter_iff _ _ _).0 hr in
-                    let k2 = Set.mem-Ioo.0 k.0 in
-                    hx (Set.mem-i_union.1 (
-                      ∣ (i,
-                        Set.mem-i_union.1 (
-                          ∣ ((r, (Set.mem-inter_iff _ _ _).1 (k.1, Set.mem-Ioi.1 k2.0)),
-                            (Set.mem-inter_iff _ _ _).1 (H,
-                              Set.mem_of_subset_of_mem (sV i.0 r)
-                                unfold Set ◌∈ᵖ◌ in k2.1)) ∣₁)) ∣₁))))
-            λ H. rw (Set.piecewise-eq_of_not_mem _ _ _ ⦃ds = _⦄ H) le-top
-
-      gt : (x : α) (w : β)
-          → f x < w
-          → ∃ λ (i : ↥ s).
-            Set.piecewise (u' i.0) (λ _. i.0) (λ _. ⊤) ⦃ds = λ j. Classical.prop_decidable _⦄ x < w
-      gt x w hw =
-          obtain
-            (Set.Nonempty.unfold (
-              Dense.iff_inter-IsOpen.0 s_dense (Set.Ioo (f x) w) IsOpen.ioo
-                (Set.Nonempty.ioo.1 hw)))
-            λ r hr.
-              let k = (Set.mem-inter_iff _ _ _).0 hr in
-              let k2 = Set.mem-Ioo.0 k.0 in
-              ∣ ((r, k.1),
-                rw
-                  (Set.piecewise-eq_of_mem _ _ _ ⦃ds = _⦄ (
-                    Set.mem-bi_inter
-                      λ j hj. Set.mem_of_subset_of_mem (sU r j) unfold Set ◌∈ᵖ◌ in k2.0))
-                  k2.1) ∣₁
-
-      main : (x : α) → x ∉ T → f x ≡ F x
-      main x hx = sym (i_inf-eq_of_forall_ge_of_forall_gt_exists_lt (ge x hx) (gt x))
-
-      mem : (y : α) → y ∈ set_of λ (z : α). z ∈ᵖ T ᶜ →ᵖ z ∈ᵖ set_of λ (z' : α). f z' ≡ᵖ F z'
-      mem y = unfold Set ◌∈ᵖ◌ in in_all λ hy. in_eq (main y ((Set.mem-compl_iff T y).0 hy))
-
-      ff' : f =ᵐ⟨ μ ⟩ F
-      ff' =
-          unfold EventuallyEqᵖ Eventuallyᵖ in
-          Filter.mp_mem ((compl-mem-ae_iff {μ = μ}).1 μt) (Filter.univ-mem' mem)
-
-pub mod EnnReal where
-  -- If a function `f : α → ℝ≥0∞` is such that the level sets `set_of λ x. f x <ᵖ p` and
-  -- `set_of λ x. q <ᵖ f x` have measurable supersets which are disjoint up to measure zero when `p`
-  -- and `q` are finite numbers satisfying `p < q`, then `f` is almost-everywhere measurable.
-  pub AeMeasurable-of_exist_almost_disjoint_supersets {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α) (f : α → ℝ≥0∞)
-      (h : (p q : ℝ≥0∞)
-        → p < q
-        → ∃₂ λ (u v : Set α).
-          MeasurableSet u
-          × (MeasurableSet v
-              × (set_of (λ x. f x <ᵖ p) ⊆ u × (set_of (λ x. q <ᵖ f x) ⊆ v × ⟦ μ ⟧ (u ∩ v) ≡ 𝟘))))
-      → AeMeasurable f μ
-  AeMeasurable-of_exist_almost_disjoint_supersets μ f h =
-      obtain (TopologicalSpace.exists_Countable-Dense ℝ≥0∞)
-        λ s hs. AeMeasurable.of_exist_almost_disjoint_supersets μ s hs.0 hs.1 f λ p _ q _. h p q
+  pub ae_seq-i_inf :
+      ⦃infβ : InfSet β⦄ ⦃cntι : Countable ι⦄ {f : ι → α → β} {μ : Measure α} {p : α → (ι → β) → Ω}
+      (hf : (i : ι) → AeMeasurable (f i) μ) (hp : ∀ᵐ μ λ (x : α). p x λ n. f n x)
+      → ⨅ (λ (n : ι). ae_seq hf p n) =ᵐ⟨ μ ⟩ ⨅ f
+  unfolding i_inf i_sup
+  ae_seq-i_inf ⦃infβ⦄ hf hp = ae_seq-i_sup ⦃supβ = record { s_sup = infβ.s_inf }⦄ hf hp

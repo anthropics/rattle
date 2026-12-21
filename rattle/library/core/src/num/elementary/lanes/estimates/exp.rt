@@ -1,74 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Estimates of the exponential, and of the hyperbolic functions.
+//! Estimates of the logarithm, and of the functions that come from it.
 
+use super::exp::exp;
 use crate::num::elementary::exact::Real;
 use crate::num::elementary::lanes::four::{Reals, reals};
+use crate::num::elementary::lanes::log::split;
 
 ghost { from Rattle.core.specs.Numbers.Elementary.Models.Four use Each, real };
 
-/// Adding this, 1.5 * 2^52 + 1023, rounds to a whole number, whose biased exponent is then in the low bits.
-const BIASED: Real = 6755399441056767.0;
+/// Below this size, 2^-13, an odd function that starts with `x + x^3` rounds to `x`.
+const SMALL: Real = 0.0001220703125;
 
-/// The power of two that is nearest to e^x, and the part of it that it lacks. `x` is at most 200 in size.
+/// The same, 2^-28, for one that starts with `x + x^2`.
+const TINY: Real = 3.725290298461914e-9;
+
+/// For a normal number above 0. It is off by a part in 2^44, which is enough for `powf`.
 #[inline(always)]
-fn parts(x: Reals) -> (Reals, Reals)
-    ensures {
-        Each λ i.
-            specs.lane_model.Counts (real x.lanes i)
-            → (real result.0.lanes i, real result.1.lanes i) ≡ specs.lane_model.parts (real x.lanes i)
-    }
+fn ln_of(x: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsLn (real x.lanes i) (real result.lanes i) }
 {
-    let shift = reals(BIASED);
-    let shifted = x.mul_add(reals(1.4426950408889634), shift);
-    let r = (shifted - shift).mul_add(reals(-0.6931471805599453), x);
+    let (twos, m, _) = split(x.to_bits());
+    let one = reals(1.0);
+    let s = (m - one) / (m + one);
 
-    let square = r * r;
-    let ratio = r.linear(2.4884316919417976e-5, 0.00019907733432120484);
-    let ratio = square.mul_add(ratio, r.linear(0.001388880455280578, 0.008333283291815543));
-    let ratio = square.mul_add(ratio, r.linear(0.04166666699373164, 0.16666666787200263));
-    let ratio = square.mul_add(ratio, r.linear(0.49999999999643724, 0.9999999999954643));
-    (Reals::from_bits(shifted.to_bits() << 52), r * ratio)
+    let square = s * s;
+    let fourth = square * square;
+    let ratio = square.linear(0.19638364791322843, 0.2217221433919591);
+    let ratio = fourth.mul_add(
+        ratio,
+        square.linear(0.28572213528377377, 0.39999994447919085),
+    );
+    let ratio = fourth.mul_add(ratio, square.linear(0.6666666668100812, 1.99999999999994));
+    twos.mul_add(reals(0.6931471805599453), s * ratio)
 }
 
 #[inline(always)]
-pub(super) fn exp(x: Reals) -> Reals
-    ensures { Each λ i. specs.lane_model.IsExp (real x.lanes i) (real result.lanes i) }
+pub(super) fn ln_1p(x: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsLn1p (real x.lanes i) (real result.lanes i) }
 {
-    let (power, lack) = parts(x);
-    power.mul_add(lack, power)
+    // A sum below 2 is exact.
+    x.abs().if_below(reals(TINY), x, ln_of(x + reals(1.0)))
 }
 
 #[inline(always)]
-pub(super) fn exp_m1(x: Reals) -> Reals
-    ensures { Each λ i. specs.lane_model.IsExpM1 (real x.lanes i) (real result.lanes i) }
+pub(super) fn asinh(x: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsAsinh (real x.lanes i) (real result.lanes i) }
 {
-    let (power, lack) = parts(x);
-    power.mul_add(lack, power - reals(1.0))
+    x.if_below(reals(SMALL), x, ln_of(x + x.mul_add(x, reals(1.0)).sqrt()))
 }
 
 #[inline(always)]
-pub(super) fn cosh(x: Reals) -> Reals
-    ensures { Each λ i. specs.lane_model.IsCosh (real x.lanes i) (real result.lanes i) }
+pub(super) fn acosh(x: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsAcosh (real x.lanes i) (real result.lanes i) }
 {
-    let power = exp(x);
-    (power + reals(1.0) / power) * reals(0.5)
-}
-
-/// Here and in `tanh`, `x` is above 0, so nothing cancels.
-#[inline(always)]
-pub(super) fn sinh(x: Reals) -> Reals
-    ensures { Each λ i. specs.lane_model.IsSinh (real x.lanes i) (real result.lanes i) }
-{
-    let growth = exp_m1(x);
-    (growth + growth / (growth + reals(1.0))) * reals(0.5)
+    ln_of(x + x.mul_add(x, reals(-1.0)).sqrt())
 }
 
 #[inline(always)]
-pub(super) fn tanh(x: Reals) -> Reals
-    ensures { Each λ i. specs.lane_model.IsTanh (real x.lanes i) (real result.lanes i) }
+pub(super) fn atanh(x: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsAtanh (real x.lanes i) (real result.lanes i) }
 {
-    let growth = exp_m1(x + x);
-    growth / (growth + reals(2.0))
+    let one = reals(1.0);
+    x.if_below(reals(SMALL), x, ln_of((one + x) / (one - x)) * reals(0.5))
+}
+
+#[inline(always)]
+pub(super) fn cbrt(x: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsCbrt (real x.lanes i) (real result.lanes i) }
+{
+    exp(reals(0.3333333333333333) * ln_of(x))
+}
+
+/// It is 0, which is never sure, where the power is far out of range.
+#[inline(always)]
+pub(crate) fn powf(x: Reals, y: Reals) -> Reals
+    ensures { Each λ i. specs.lane_model.IsPower (real x.lanes i) (real y.lanes i) (real result.lanes i) }
+{
+    let exponent = y * ln_of(x);
+    exponent
+        .abs()
+        .if_below(reals(100.0), exp(exponent), reals(0.0))
 }

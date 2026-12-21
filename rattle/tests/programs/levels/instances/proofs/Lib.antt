@@ -1,46 +1,44 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌
-use Rattle.instances.crate.needs as needs
-from std.Path use refl, ◌∙◌, ◌≡◌
+//! It uses a function and a type at two levels each.
 
-pub main-closure-1-Fn-call {𝓁} : needs.main-closure-1-Fn-call-needs {𝓁}
-main-closure-1-Fn-call = record { returns = λ _. record { lower = refl } }
+use leveled::{Handler, at_either, at_least_one, byte_of, seven, twice};
+use lists::{apply, apply_any};
 
-pub main-closure-2-Fn-call {𝓁} : needs.main-closure-2-Fn-call-needs {𝓁}
-main-closure-2-Fn-call = record { returns = λ _. record { lower = refl } }
+fn ignore(_x: u8) {}
 
-pub main-closure-3-Fn-call {𝓁} : needs.main-closure-3-Fn-call-needs {𝓁}
-main-closure-3-Fn-call = record { returns = λ _. record { lower = refl } }
+fn at_the_greater() {
+    at_either::<0, 1>(&Handler { pointer: ignore });
+    at_either::<2, 1>(&Handler { pointer: ignore });
+    at_least_one::<0>(&Handler { pointer: ignore });
+    at_least_one::<2>(&Handler { pointer: ignore });
+}
 
-four {𝓁} : (known : needs.main-at-overflow_add-functions {𝓁}) → known.apply.result + known.apply-2.result ≡ 4
-four known =
-    let (_, is_two, low) = known.apply.ensures.value in
-    let (_, is_alike, high) = known.apply-2.ensures.value in
-    omega only (low.lower ∙ is_two.lower, high.lower ∙ is_alike.lower (λ n. n ≡ 2) refl)
+fn main() -> u8
+    ensures { result ≡ 19 }
+{
+    let low = |y: u8| -> u8
+        requires { y ≡ 2 }
+        ensures { result ≡ y }
+    {
+        y
+    };
+    let high = |y: u8| -> u8
+        requires { (P : ℕ → Type 0) → P 2 → P y }
+        ensures { result ≡ y }
+    {
+        y
+    };
+    let any = |y: u8| -> u8
+        requires { y ≡ 1 }
+        ensures { result ≡ y }
+    {
+        y
+    };
 
-five {𝓁} : (known : needs.main-at-overflow_add-functions-2 {𝓁})
-    → known.apply.result + known.apply-2.result + known.apply_any.result ≡ 5
-five known =
-    let (_, is_one, same) = known.apply_any.ensures.value in
-    omega only (four {𝓁} known.at-overflow_add-functions, same ∙ is_one)
+    at_the_greater();
 
-pub main {𝓁} : needs.main-needs {𝓁}
-main = record {
-  apply-requires = λ _. record { lower = refl };
-  apply-2-requires = λ _. record { lower = λ _ it. it };
-  overflow_add-functions = λ known. omega only (four {𝓁} known);
-  as_dyn-call = λ _ _ _ _ _ is_one. record {
-    requires = record { lower = record { lower = is_one } };
-    ensures = λ _ same. record { lower = same.lower.lower };
-    allowed = λ _ _ _. tt;
-  };
-  apply_any-requires = λ _. refl;
-  overflow_add-functions-2 = λ known. omega only (five {𝓁} known);
-  overflow_add-result = λ known. omega (five {𝓁} known.at-overflow_add-functions-2);
-  overflow_add-result-2 = λ known. omega (five {𝓁} known.at-overflow_add-functions-2);
-  returns = λ known. omega (five {𝓁} known.at-overflow_add-functions-2);
+    let functions = apply::<_, 0, _>(&low, 2) + apply::<_, 1, _>(&high, 2) + apply_any(&any, 1);
+    functions + byte_of(&twice(seven::<_, 0>())) + byte_of(&twice(seven::<_, 1>()))
 }

@@ -1,25 +1,77 @@
-error: expected `&mut T::Out`, found `&mut usize`
-  --> associated.rt:60:5
-   |
-60 |     value.get_mut()
-   |     ^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: an impl here rests on another impl of `Make` than this module would use
-   --> associated.rt:122:40
-    |
-122 |     fn through_a_result(number: u8) -> impl Maker<Out = Box<u8>> + Drop {
-    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//! The set brings its `Key`, and another bound leads to the default `Show`.
 
-error: the impl that this calls doesn't give the type that is needed here
-   --> associated.rt:127:16
-    |
-127 |         &mut **pointer
-    |                ^^^^^^^
+trait Key {}
 
-error: the impl that this calls doesn't give the type that is needed here
-   --> associated.rt:131:14
-    |
-131 |         &mut (*pointer)[true]
-    |              ^^^^^^^^^^^^^^^^
+trait Show {}
 
-found 4 errors
+impl Key for u8 {}
+
+impl Show for u8 {}
+
+impl Key for u8 as Second {}
+
+impl Show for u8 as Second {}
+
+#[derive(Clone, Copy)]
+#[keyed_by(Key)]
+struct Set<T: Key>(T);
+
+trait Shout: Show {}
+
+impl Shout for u8 {}
+
+fn shout<T: Key + Shout>(_set: &Set<T>) {}
+
+fn by_supertrait(set: &Set<Second>) {
+    shout(set)
+}
+
+impl<T: Show> Show for Option<T> {}
+
+fn wrap<T: Key>(_set: &Set<T>)
+where
+    Option<T>: Show,
+{}
+
+fn by_larger_type(set: &Set<Second>) {
+    wrap(set)
+}
+
+trait Source {
+    type Item: Show;
+}
+
+impl Source for bool {
+    type Item = u8;
+}
+
+fn fill<T: Key, S: Source<Item = T>>(_set: &Set<T>, _source: &S) {}
+
+fn by_associated_type(set: &Set<Second>) {
+    fill(set, &true)
+}
+
+trait Sink<T: Show> {}
+
+impl Sink<u8> for bool {}
+
+fn drain<T: Key + Show, S: Sink<T>>(_set: &Set<T>, _sink: &S) {}
+
+fn by_trait_argument(set: &Set<Second>) {
+    drain::<Second, bool>(set, &true)
+}
+
+impl<T> Show for Vec<T> {}
+
+fn count<T: Key>(_set: &Set<T>)
+where
+    Vec<T>: Show,
+{}
+
+/// This is accepted, since that impl doesn't rest on the element's.
+fn by_independent_impl(set: &Set<Second>) {
+    count(set)
+}

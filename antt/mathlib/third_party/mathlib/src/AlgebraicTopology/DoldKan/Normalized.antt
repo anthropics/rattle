@@ -3,413 +3,392 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Comparison with the normalized Moore complex functor
+-- # Construction of the projection `DoldKan.p_infty` for the Dold-Kan correspondence
 --
--- In this file, we show that when the category `A` is abelian, there is an isomorphism
--- `DoldKan.N₁-Iso-normalized_moore_complex-comp-to_karoubi` between the functor N₁ from simplicial
--- objects in `A` to the Karoubi envelope of the category of chain complexes in `A`, defined in
--- `mathlib.AlgebraicTopology.DoldKan.FunctorN`, and the composition of `normalized_moore_complex A`
--- with the inclusion of the category of chain complexes in `A` into its Karoubi envelope.
---
--- This isomorphism shall be used in `mathlib.AlgebraicTopology.DoldKan.Equivalence` in order to
--- obtain the Dold-Kan equivalence
--- `Abelian.DoldKan.equivalence : SimplicialObject A ≌ ChainComplex A ℕ` with a functor equal to
--- `normalized_moore_complex A`.
+-- In this file, we construct the projection `DoldKan.p_infty` on the alternating face map complex
+-- `AlternatingFaceMapComplex.obj X` by passing to the limit the projections `P q` defined in
+-- `mathlib.AlgebraicTopology.DoldKan.Projections`. This projection is a critical tool in this
+-- formalization of the Dold-Kan correspondence, because in the case of abelian categories,
+-- `DoldKan.p_infty` corresponds to the projection on the normalized Moore subcomplex, with kernel
+-- the degenerate subcomplex.
 --
 -- (See `mathlib.AlgebraicTopology.DoldKan.Equivalence` for the general strategy of proof of the
 -- Dold-Kan equivalence.)
 
-use mathlib.Algebra.Arithmetic.Fin
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.Homology.Additive use
+    HomologicalComplex-add_comm_group_hom, HomologicalComplex-has_sub_hom
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
     ChainComplex, ChainComplexᶜ, HomologicalComplexᶜ
 use mathlib.Algebra.Homology.HomologicalComplex.ChainComplex
-use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
-from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use
-    alternating_face_map_complex, inclusion_of_moore_complex_map, inclusion_of_moore_complex_map-f
+from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use alternating_face_map_complex
 use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
-from mathlib.AlgebraicTopology.MooreComplex use normalized_moore_complex
-use mathlib.AlgebraicTopology.MooreComplex.NormalizedMooreComplex
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
 use mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject
-from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-has_pullbacks
+from mathlib.Base.Data use ℕ_coded
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.EpiMono use SplitMono
-use mathlib.CategoryTheory.Functor.Category.NatTrans
 from mathlib.CategoryTheory.Idempotents.Karoubi use
-    Idempotents-Karoubi-category, Idempotents-Karoubi-coded, Karoubiᶜ
-use mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernels-has_limit
-from mathlib.CategoryTheory.Subobject.Basic use Subobject-arrow_mono, Subobject-partial_order
-from mathlib.CategoryTheory.Subobject.Lattice use Subobject-order_top, Subobject-semilattice_inf
-from mathlib.CategoryTheory.Subobject.Limits use
-    kernel_subobject-Factors, kernel_subobject-arrow-comp
-use mathlib.Data.Fintype.Defs.Finset
-from mathlib.Instances.Parts.Limits use
-    add_monoids, additive_categories, basics, categories, class_codes, naturals, orders
+    Idempotents-Karoubi-category, Idempotents-Karoubi-coded, Idempotents-Karoubi-preadditive,
+    Idempotents-additive_karoubi_to_karoubi, Karoubiᶜ
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.Instances.Parts.Limits use add_groups, additive_categories, categories, encodings
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, Nat-add_cancel_comm_monoid,
-    le-add_self
+    AddCancelCommMonoid-to_add_cancel_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddLeftCancelMonoid-to_is_left_cancel_add, AddRightCancelSemigroup-to_add_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_le, Nat-has_one, add-eq_left,
+    add-sub_cancel, sub_self
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, enc, fun_ext, in_eq, in_refl, refl, suc, sym, zero, ℕ, ⇑, ⇓, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Basic use Fin-fintype, OrderTop-to_top, Quotient-coded, ◌ᵒᵖ₀
+    Coded, ap, enc, eq_of_heq, heq_of_eq, in_eq, refl, subst, suc, sym, via, zero, ℕ, ⇑, ⇓, 𝟘, ◌+◌,
+    ◌-◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use Nat-preorder, Opposite, le_refl, ◌ᵒᵖ₀, ◌≍◌
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Mono, cancel_Mono, comp-zero, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌,
-    ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, 𝟙⟨◌⟩
+    Category, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms-zero, Preadditive, 𝟙ₛ, ⌜◌⌝ₛ,
+    ◌$₁◌, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌◫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
 pub mod DoldKan where
-  pub from mathlib.AlgebraicTopology.DoldKan.Faces.DoldKan use HigherFacesVanish
-  pub from mathlib.AlgebraicTopology.DoldKan.Faces.DoldKan.HigherFacesVanish use
-      «unfold» as HigherFacesVanish-unfold
-  pub from mathlib.AlgebraicTopology.DoldKan.FunctorN.DoldKan use N₁
-  pub from mathlib.AlgebraicTopology.DoldKan.PInfty.DoldKan use
-      p_infty-f, p_infty-f_idem, p_infty-f_naturality
-  unfoldable pub from mathlib.AlgebraicTopology.DoldKan.PInfty.DoldKan use p_infty
+  pub from mathlib.AlgebraicTopology.DoldKan.Projections.DoldKan use
+      P, P-f_0_eq, P-f_idem, P-f_naturality, Q-f_idem, Q-f_naturality, map-P
+  unfoldable pub from mathlib.AlgebraicTopology.DoldKan.Projections.DoldKan use Q
 
   pub mod HigherFacesVanish where
-    pub from mathlib.AlgebraicTopology.DoldKan.Faces.DoldKan.HigherFacesVanish use fold
-    pub from mathlib.AlgebraicTopology.DoldKan.Projections.DoldKan.HigherFacesVanish use
-        comp-P-eq_self, of_P
+    pub from mathlib.AlgebraicTopology.DoldKan.Faces.DoldKan.HigherFacesVanish use comp-H_σ-eq-zero
+    pub from mathlib.AlgebraicTopology.DoldKan.Projections.DoldKan.HigherFacesVanish use of_P
 
-mod Subobject where
-  pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use arrow, eq_of_comp-arrow-eq
-  pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject use
-      Factors, factor_thru, factor_thru-arrow, factor_thru-arrow_assoc
-  pub from mathlib.CategoryTheory.Subobject.Lattice.Subobject use
-      Finset-inf-Factors, Finset-inf-arrow-Factors, top-Factors
+mod Functor where
+  pub from mathlib.CategoryTheory.EqToHom.Functor use congr_obj
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+  pub from mathlib.CategoryTheory.Whiskering.Functor use hcomp-id, whisker_right-app
 
-mod Root where
-  pub from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use inclusion_of_moore_complex_map
+mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.Additive.HomologicalComplex use sub-f_apply
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      comp-f, eval, hom_ext, id-f
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+
+mod Idempotents where
+  pub from mathlib.CategoryTheory.Idempotents.FunctorCategories.Idempotents use
+      karoubi_functor_category_embedding, to_karoubi-comp-karoubi_functor_category_embedding
+  pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents use Karoubi, to_karoubi
+
+  pub mod Karoubi where
+    pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use
+        category, hom_ext_iff
+    unfoldable pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use
+        decomp_id_i
+
+  pub mod KaroubiFunctorCategoryEmbedding where
+    unfoldable pub from mathlib.CategoryTheory.Idempotents.FunctorCategories.Idempotents.KaroubiFunctorCategoryEmbedding use
+        map
 
 pub mod DoldKan where
-  pub mod HigherFacesVanish where
-    pub inclusion_of_moore_complex_map {ℓ κ} :
-        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄
-        {X : SimplicialObject 𝒜} (n : ℕ)
-        → HigherFacesVanish {X = X} (n + 1) ((⇓ (Root.inclusion_of_moore_complex_map X)).f (n + 1))
-    inclusion_of_moore_complex_map {X} n = fold λ j _.
-        ap (◌≫ SimplicialObject.δ X (Fin.succ j)) (
-          inclusion_of_moore_complex_map-f X (n + 1)
-          ∙ sym (
-              Subobject.factor_thru-arrow _ _
-                (Subobject.Finset-inf-arrow-Factors Finset.univ _ j (Finset.mem-univ j))))
-        ∙ Category.assoc _ _ _
-        ∙ ap₂ ◌≫◌ refl (kernel_subobject-arrow-comp _)
-        ∙ comp-zero
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      {X : SimplicialObject 𝒞} {q : ℕ} where
+    pub P-IsEventuallyConstant :
+        {n : ℕ} (hqn : n ≤ q) → (⇓ (P 𝒞 {X = X} (q + 1))).f n ≡ (⇓ (P 𝒞 {X = X} q)).f n
+    P-IsEventuallyConstant {n = zero} h = P-f_0_eq {X = X} (q + 1) ∙ sym (P-f_0_eq {X = X} q)
+    P-IsEventuallyConstant {n = suc n} h =
+        let H = HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) in
+        simp (Preadditive.comp-add ⦃𝒞 = H⦄ _, Category.comp-id ⦃i = H⦄ {X = _},
+            HomologicalComplex.comp-f, add-eq_left)
+          (HigherFacesVanish.comp-H_σ-eq-zero {X = X} (HigherFacesVanish.of_P q n)
+            (Nat.succ-le_iff.0 h))
 
-  pub Factors-normalized_moore_complex-p_infty {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄ {X : SimplicialObject 𝒜}
-      (n : ℕ)
-      → Subobject.Factors (NormalizedMooreComplex.obj_x X n) ((⇓ (p_infty 𝒜 {X = X})).f n)
-  Factors-normalized_moore_complex-p_infty zero = Subobject.top-Factors _
-  Factors-normalized_moore_complex-p_infty {A} ⦃abA = aA⦄ {X} (suc n) =
-      rw (p_infty-f {C = A} {X = X} (suc n)) (
-        (Subobject.Finset-inf-Factors _).1 λ i _.
-          kernel_subobject-Factors _ _
-            (HigherFacesVanish-unfold {X = X} (HigherFacesVanish.of_P (n + 1) n) i le-add_self))
+    pub Q-IsEventuallyConstant :
+        {n : ℕ} (hqn : n ≤ q) → (⇓ (Q 𝒞 {X = X} (q + 1))).f n ≡ (⇓ (Q 𝒞 {X = X} q)).f n
+    unfolding Q
+    Q-IsEventuallyConstant hqn = rw (P-IsEventuallyConstant hqn)
 
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄ where
-    -- `DoldKan.p_infty` factors through the normalized Moore complex
-    unfoldable pub p_infty_to_normalized_moore_complex : (X : SimplicialObject 𝒜)
-        → AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒜 ℕ ⟩ NormalizedMooreComplex.obj X
-    p_infty_to_normalized_moore_complex X =
-        ChainComplex.of_hom
-          (λ n.
-            Subobject.factor_thru (NormalizedMooreComplex.obj_x X n) ((⇓ (p_infty 𝒜 {X = X})).f n)
-              (Factors-normalized_moore_complex-p_infty {X = X} n))
-          λ n. in_eq (
-            (cancel_Mono (Subobject.arrow (NormalizedMooreComplex.obj_x X n))).0 (
-              rw (Category.assoc, Category.assoc, Subobject.factor_thru-arrow,
-                  ← inclusion_of_moore_complex_map-f,
-                  ← HomologicalComplex.Hom.comm (⇓ (inclusion_of_moore_complex_map X)) (n + 1) n,
-                  inclusion_of_moore_complex_map-f, Subobject.factor_thru-arrow_assoc)
-                (HomologicalComplex.Hom.comm (⇓ (p_infty 𝒜 {X = X})) (n + 1) n)))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+      {X : SimplicialObject 𝒞} where
+    -- The endomorphism `p_infty` of the alternating face map complex
+    -- `AlternatingFaceMapComplex.obj X` obtained from the `P q` by passing to the limit.
+    unfoldable pub p_infty :
+        let instance i𝒞 = 𝒞 in
+        AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ AlternatingFaceMapComplex.obj X
+    p_infty =
+        let instance i𝒞 = 𝒞 in
+        ChainComplex.of_hom (λ n. (⇓ (P 𝒞 {X = X} n)).f n)
+          λ n. via (HomologicalComplex.Hom.comm (⇓ (P 𝒞 {X = X} (n + 1))) (n + 1) n) (
+            simp (AlternatingFaceMapComplex.obj-d-eq, ← P-IsEventuallyConstant {X = X} (le_refl n)))
 
-    pub p_infty_to_normalized_moore_complex-f : (X : SimplicialObject 𝒜) (n : ℕ)
-        → (⇓ (p_infty_to_normalized_moore_complex X)).f n
-          ≡ Subobject.factor_thru
-              (NormalizedMooreComplex.obj_x X n)
-              ((⇓ (p_infty 𝒜 {X = X})).f n)
-              (Factors-normalized_moore_complex-p_infty {X = X} n)
-    unfolding p_infty_to_normalized_moore_complex
-    p_infty_to_normalized_moore_complex-f X n = refl
+    -- The endomorphism `q_infty` of the alternating face map complex
+    -- `AlternatingFaceMapComplex.obj X` obtained from the `Q q` by passing to the limit.
+    unfoldable pub q_infty :
+        let instance i𝒞 = 𝒞 in
+        AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ AlternatingFaceMapComplex.obj X
+    q_infty =
+        let instance i𝒞 = 𝒞 in
+        𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ (AlternatingFaceMapComplex.obj X) - p_infty
 
-    pub p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map :
-        (X : SimplicialObject 𝒜)
-        → p_infty_to_normalized_moore_complex X ≫ inclusion_of_moore_complex_map X ≡ p_infty 𝒜
-    unfolding CategoryStruct-comp p_infty_to_normalized_moore_complex HomologicalComplex.comp
-    p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map X =
-        HomologicalComplex.hom_ext _ _ λ i. rw (inclusion_of_moore_complex_map-f X i,
-          Subobject.factor_thru-arrow _ _ (Factors-normalized_moore_complex-p_infty {X = X} i))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+    mod _ {X : SimplicialObject 𝒞} where
+      pub p_infty-f_0 : (⇓ (p_infty 𝒞 {X = X})).f 0 ≡ 𝟙⟨ 𝒞 ⟩ ((AlternatingFaceMapComplex.obj X).X 0)
+      unfolding CategoryStruct-id p_infty HomologicalComplex.id
+      p_infty-f_0 = refl
 
-    pub p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map_assoc :
-        (X : SimplicialObject 𝒜) {Z : ChainComplex 𝒜 ℕ}
-        (h : (alternating_face_map_complex 𝒜).obj X ⟶⟨ ChainComplexᶜ 𝒜 ℕ ⟩ Z)
-        → p_infty_to_normalized_moore_complex X ≫ inclusion_of_moore_complex_map X ≫ h
-          ≡ p_infty 𝒜 ≫ h
-    p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map_assoc X h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker'
-            (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map X) h
+      pub p_infty-f : (n : ℕ) → (⇓ (p_infty 𝒞 {X = X})).f n ≡ (⇓ (P 𝒞 {X = X} n)).f n
+      unfolding p_infty
+      p_infty-f n = refl
 
-    pub p_infty_to_normalized_moore_complex_naturality : {X Y : SimplicialObject 𝒜} (f : X ⟹ Y)
-        → AlternatingFaceMapComplex.map f ≫ p_infty_to_normalized_moore_complex Y
-          ≡ p_infty_to_normalized_moore_complex X ≫ NormalizedMooreComplex.map f
-    unfolding AlternatingFaceMapComplex.map CategoryStruct-comp p_infty_to_normalized_moore_complex
-        HomologicalComplex.comp NormalizedMooreComplex.map
-    p_infty_to_normalized_moore_complex_naturality {X} {Y} f = HomologicalComplex.hom_ext _ _ λ i.
-        Subobject.eq_of_comp-arrow-eq (
-          Category.assoc _ _ _
-          ∙ ap (CategoryStruct-comp ((⇓ f).app (⦋ i ⦌ ᵒᵖ₀)))
-              (Subobject.factor_thru-arrow (NormalizedMooreComplex.obj_x Y i) _ _)
-          ∙ p_infty-f_naturality i f
-          ∙ sym (Subobject.factor_thru-arrow_assoc (NormalizedMooreComplex.obj_x X i) _ _ _)
-          ∙ ap (CategoryStruct-comp (Subobject.factor_thru (NormalizedMooreComplex.obj_x X i) _ _))
-              (sym (Subobject.factor_thru-arrow (NormalizedMooreComplex.obj_x Y i) _ _))
-          ∙ sym (Category.assoc _ _ _))
+      pub q_infty-f_0 : (⇓ (q_infty 𝒞 {X = X})).f 0 ≡ 𝟘
+      unfolding CategoryStruct-id p_infty q_infty HomologicalComplex.id
+      q_infty-f_0 = simp sub_self
 
-    pub p_infty_to_normalized_moore_complex_naturality_assoc :
-        {X Y : SimplicialObject 𝒜} (f : X ⟹ Y) {Z : ChainComplex 𝒜 ℕ}
-        (h : NormalizedMooreComplex.obj Y ⟶⟨ ChainComplexᶜ 𝒜 ℕ ⟩ Z)
-        → AlternatingFaceMapComplex.map f ≫ p_infty_to_normalized_moore_complex Y ≫ h
-          ≡ p_infty_to_normalized_moore_complex X ≫ NormalizedMooreComplex.map f ≫ h
-    p_infty_to_normalized_moore_complex_naturality_assoc f h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (p_infty_to_normalized_moore_complex_naturality f) h
-        ∙ Category.assoc _ _ h
+      pub q_infty-f : (n : ℕ) → (⇓ (q_infty 𝒞 {X = X})).f n ≡ (⇓ (Q 𝒞 {X = X} n)).f n
+      unfolding p_infty q_infty Q
+      q_infty-f n = refl
 
-    pub p_infty-comp-p_infty_to_normalized_moore_complex : (X : SimplicialObject 𝒜)
-        → p_infty 𝒜 ≫ p_infty_to_normalized_moore_complex X ≡ p_infty_to_normalized_moore_complex X
-    unfolding CategoryStruct-comp p_infty_to_normalized_moore_complex HomologicalComplex.comp
-    p_infty-comp-p_infty_to_normalized_moore_complex X = HomologicalComplex.hom_ext _ _ λ i.
-        Subobject.eq_of_comp-arrow-eq (
-          Category.assoc _ _ _
-          ∙ ap (λ g. (⇓ (p_infty _ {X = X})).f i ≫ g)
-              (Subobject.factor_thru-arrow _ _ (Factors-normalized_moore_complex-p_infty {X = X} i))
-          ∙ p_infty-f_idem {X = X} i
-          ∙ sym (
-              Subobject.factor_thru-arrow _ _ (Factors-normalized_moore_complex-p_infty {X = X} i)))
+    mod _ (n : ℕ) {X Y : SimplicialObject 𝒞} (f : X ⟹ Y) where
+      pub p_infty-f_naturality :
+          (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ (⇓ (p_infty 𝒞 {X = Y})).f n
+          ≡ (⇓ (p_infty 𝒞 {X = X})).f n ≫ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀)
+      unfolding p_infty
+      p_infty-f_naturality = P-f_naturality n n f
 
-    pub p_infty-comp-p_infty_to_normalized_moore_complex_assoc :
-        (X : SimplicialObject 𝒜) {Z : ChainComplex 𝒜 ℕ}
-        (h : NormalizedMooreComplex.obj X ⟶⟨ ChainComplexᶜ 𝒜 ℕ ⟩ Z)
-        → p_infty 𝒜 ≫ p_infty_to_normalized_moore_complex X ≫ h
-          ≡ p_infty_to_normalized_moore_complex X ≫ h
-    p_infty-comp-p_infty_to_normalized_moore_complex_assoc X h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (p_infty-comp-p_infty_to_normalized_moore_complex X) h
+      pub p_infty-f_naturality_assoc : {Z : C} (h : (AlternatingFaceMapComplex.obj Y).X n ⟶⟨ 𝒞 ⟩ Z)
+          → (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ (⇓ (p_infty 𝒞 {X = Y})).f n ≫ h
+            ≡ (⇓ (p_infty 𝒞 {X = X})).f n ≫ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ h
+      p_infty-f_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' p_infty-f_naturality h
+          ∙ Category.assoc _ _ h
 
-    pub inclusion_of_moore_complex_map-comp-p_infty : (X : SimplicialObject 𝒜)
-        → inclusion_of_moore_complex_map X ≫ p_infty 𝒜 ≡ inclusion_of_moore_complex_map X
-    unfolding CategoryStruct-comp CategoryStruct-id p_infty HomologicalComplex.comp
-        HomologicalComplex.id
-    inclusion_of_moore_complex_map-comp-p_infty X = HomologicalComplex.hom_ext _ _ (elim [
-      | zero ↦ Category.comp-id ((⇓ (inclusion_of_moore_complex_map X)).f 0)
-      | suc n ↦
-          HigherFacesVanish.comp-P-eq_self
-            (HigherFacesVanish.inclusion_of_moore_complex_map {X = X} n)
-    ])
+      pub q_infty-f_naturality :
+          (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ (⇓ (q_infty 𝒞 {X = Y})).f n
+          ≡ (⇓ (q_infty 𝒞 {X = X})).f n ≫ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀)
+      unfolding p_infty q_infty Q
+      q_infty-f_naturality = Q-f_naturality n n f
 
-    pub inclusion_of_moore_complex_map-comp-p_infty_assoc :
-        (X : SimplicialObject 𝒜) {Z : ChainComplex 𝒜 ℕ}
-        (h : AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒜 ℕ ⟩ Z)
-        → inclusion_of_moore_complex_map X ≫ p_infty 𝒜 ≫ h ≡ inclusion_of_moore_complex_map X ≫ h
-    inclusion_of_moore_complex_map-comp-p_infty_assoc X h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (inclusion_of_moore_complex_map-comp-p_infty X) h
+      pub q_infty-f_naturality_assoc : {Z : C} (h : (AlternatingFaceMapComplex.obj Y).X n ⟶⟨ 𝒞 ⟩ Z)
+          → (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ (⇓ (q_infty 𝒞 {X = Y})).f n ≫ h
+            ≡ (⇓ (q_infty 𝒞 {X = X})).f n ≫ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ h
+      q_infty-f_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' q_infty-f_naturality h
+          ∙ Category.assoc _ _ h
 
-    instance pub mono_chain_complex_nat_inclusion :
-        {X : SimplicialObject 𝒜} → Mono (inclusion_of_moore_complex_map X)
-    unfolding HomologicalComplex.comp inclusion_of_moore_complex_map
-    mono_chain_complex_nat_inclusion = Mono.mk λ _ x x' hf. in_eq (
-        HomologicalComplex.hom_ext x x'
-          λ n. Subobject.eq_of_comp-arrow-eq unfold CategoryStruct-comp in λ i. (⇓ (hf i)).f n)
+    pub p_infty-f_idem : {X : SimplicialObject 𝒞} (n : ℕ)
+        → (⇓ (p_infty 𝒞 {X = X})).f n ≫ (⇓ (p_infty 𝒞 {X = X})).f n ≡ (⇓ (p_infty 𝒞 {X = X})).f n
+    unfolding p_infty
+    p_infty-f_idem {X} n = P-f_idem {X = X} n n
 
-    pub split_mono_inclusion_of_moore_complex_map-id : (X : SimplicialObject 𝒜)
-        → inclusion_of_moore_complex_map X ≫ p_infty_to_normalized_moore_complex X
-          ≐ 𝟙⟨ ChainComplexᶜ 𝒜 ℕ ⟩ ((normalized_moore_complex 𝒜).obj X)
-    split_mono_inclusion_of_moore_complex_map-id X = in_eq (
-        (cancel_Mono (inclusion_of_moore_complex_map X)
-            ⦃monof = mono_chain_complex_nat_inclusion {X = X}⦄).0
-          (Category.assoc _ _ _
-            ∙ ap (inclusion_of_moore_complex_map X ≫◌)
-                (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map X)
-            ∙ inclusion_of_moore_complex_map-comp-p_infty X
-            ∙ sym (Category.id-comp _)))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      {X : SimplicialObject 𝒞} where
+    pub p_infty-f_idem_assoc : (n : ℕ) {Z : C} (h : (AlternatingFaceMapComplex.obj X).X n ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (p_infty 𝒞 {X = X})).f n ≫ (⇓ (p_infty 𝒞 {X = X})).f n ≫ h
+          ≡ (⇓ (p_infty 𝒞 {X = X})).f n ≫ h
+    p_infty-f_idem_assoc n h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (p_infty-f_idem {X = X} n) h
 
-    -- `inclusion_of_moore_complex_map X` is a split mono.
-    unfoldable pub split_mono_inclusion_of_moore_complex_map :
-        (X : SimplicialObject 𝒜) → SplitMono (inclusion_of_moore_complex_map X)
-    split_mono_inclusion_of_moore_complex_map X = record {
-      retraction = p_infty_to_normalized_moore_complex X;
-      id' = in_eq (
-          (cancel_Mono (inclusion_of_moore_complex_map X)
-              ⦃monof = mono_chain_complex_nat_inclusion {X = X}⦄).0
-            (Category.assoc _ _ _
-              ∙ ap (inclusion_of_moore_complex_map X ≫◌)
-                  (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map X)
-              ∙ inclusion_of_moore_complex_map-comp-p_infty X
-              ∙ sym (Category.id-comp _)));
-    }
+    pub p_infty_idem : p_infty 𝒞 {X = X} ≫ p_infty 𝒞 ≡ p_infty 𝒞
+    unfolding CategoryStruct-comp HomologicalComplex.comp
+    p_infty_idem = HomologicalComplex.hom_ext _ _ (p_infty-f_idem {X = X})
 
-  mod _ {ℓ κ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄
-      (X : SimplicialObject 𝒜) where
-    pub N₁-Iso-normalized_moore_complex-comp-to_karoubi-inclusion_comm :
-        ((normalized_moore_complex 𝒜 ⋙ Idempotents.to_karoubi (ChainComplexᶜ 𝒜 ℕ)).obj X).p
-          ≫ inclusion_of_moore_complex_map X
-          ≫ ((N₁ 𝒜).obj X).p
-        ≐ inclusion_of_moore_complex_map X
-    N₁-Iso-normalized_moore_complex-comp-to_karoubi-inclusion_comm =
-        simp (inclusion_of_moore_complex_map-comp-p_infty X,
-            Category.id-comp (inclusion_of_moore_complex_map X))
-          in_refl
+    pub p_infty_idem_assoc :
+        {Z : ChainComplex 𝒞 ℕ} (h : AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ Z)
+        → p_infty 𝒞 ≫ p_infty 𝒞 ≫ h ≡ p_infty 𝒞 ≫ h
+    p_infty_idem_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' p_infty_idem h
 
-    pub N₁-Iso-normalized_moore_complex-comp-to_karoubi-comm :
-        ((N₁ 𝒜).obj X).p
-          ≫ p_infty_to_normalized_moore_complex X
-          ≫ ((normalized_moore_complex 𝒜 ⋙ Idempotents.to_karoubi (ChainComplexᶜ 𝒜 ℕ)).obj X).p
-        ≐ p_infty_to_normalized_moore_complex X
-    N₁-Iso-normalized_moore_complex-comp-to_karoubi-comm =
-        simp (Category.comp-id (p_infty_to_normalized_moore_complex X),
-            p_infty-comp-p_infty_to_normalized_moore_complex X)
-          in_refl
+    pub q_infty-f_idem : (n : ℕ)
+        → (⇓ (q_infty 𝒞 {X = X})).f n ≫ (⇓ (q_infty 𝒞 {X = X})).f n ≡ (⇓ (q_infty 𝒞 {X = X})).f n
+    unfolding p_infty q_infty Q
+    q_infty-f_idem n = Q-f_idem {X = X} n n
 
-  -- When the category `A` is abelian, the functor `DoldKan.N₁ 𝒜` from simplicial objects in `A` to
-  -- the Karoubi envelope of the category of chain complexes in `A`, defined using
-  -- `DoldKan.p_infty`, identifies to the composition of the normalized Moore complex functor and
-  -- the inclusion in the Karoubi envelope.
-  unfoldable pub N₁-Iso-normalized_moore_complex-comp-to_karoubi {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ, κ} A) ⦃abA : Abelian 𝒜⦄
-      → N₁ 𝒜 ≅ᶠ normalized_moore_complex 𝒜 ⋙ Idempotents.to_karoubi (ChainComplexᶜ 𝒜 ℕ)
-  N₁-Iso-normalized_moore_complex-comp-to_karoubi {A} 𝒜 =
-      let instance i𝒜 = 𝒜 in
-      record {
-        hom = record {
-          out = record {
-            app = λ X. ⇑ (record {
-              f = p_infty_to_normalized_moore_complex X;
-              comm' =
-                  simp (Category.comp-id (p_infty_to_normalized_moore_complex X),
-                      p_infty-comp-p_infty_to_normalized_moore_complex X)
-                    in_refl;
-            });
-            naturality' =
-                unfold CategoryStruct-comp in
-                enc
-                  {P = (X Y : SimplicialObject 𝒜) (f : X ⟹ Y)
-                    → N₁ 𝒜 $₁ f
-                        ≫ ⇑
-                            {F = (N₁ 𝒜).obj Y
-                              ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ)) ⟩
-                                (normalized_moore_complex 𝒜
-                                    ⋙ Idempotents.to_karoubi
-                                        (HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ))).obj
-                                  Y}
-                            (record {
-                              f = p_infty_to_normalized_moore_complex Y;
-                              comm' = N₁-Iso-normalized_moore_complex-comp-to_karoubi-comm A Y;
-                            })
-                      ≐ ⇑ (record {
-                        f = p_infty_to_normalized_moore_complex X;
-                        comm' = N₁-Iso-normalized_moore_complex-comp-to_karoubi-comm A X;
-                      })
-                        ≫ (normalized_moore_complex 𝒜
-                            ⋙ Idempotents.to_karoubi (HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ)))
-                          $₁ f}
-                  λ X Y f. in_eq (
-                    Idempotents.Karoubi.hom_ext _ _ (
-                      Category.assoc _ _ _
-                      ∙ ap (λ k. p_infty 𝒜 {X = X} ≫ k)
-                          (p_infty_to_normalized_moore_complex_naturality f)
-                      ∙ p_infty-comp-p_infty_to_normalized_moore_complex_assoc X _));
-          };
-        };
-        inv = record {
-          out = record {
-            app = λ X. ⇑ (record {
-              f = inclusion_of_moore_complex_map X;
-              comm' =
-                  simp (inclusion_of_moore_complex_map-comp-p_infty X,
-                      Category.id-comp (inclusion_of_moore_complex_map X))
-                    in_refl;
-            });
-            naturality' =
-                unfold AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
-                  NormalizedMooreComplex.map in
-                enc
-                  {P = (X Y : SimplicialObject 𝒜) (f : X ⟹ Y)
-                    → (normalized_moore_complex 𝒜
-                            ⋙ Idempotents.to_karoubi (HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ)))
-                          $₁ f
-                        ≫ ⇑
-                            {F = (normalized_moore_complex 𝒜
-                                  ⋙ Idempotents.to_karoubi
-                                      (HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ))).obj
-                                Y
-                              ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ)) ⟩
-                                (N₁ 𝒜).obj Y}
-                            (record {
-                              f = inclusion_of_moore_complex_map Y;
-                              comm' =
-                                  N₁-Iso-normalized_moore_complex-comp-to_karoubi-inclusion_comm A
-                                    Y;
-                            })
-                      ≐ ⇑ (record {
-                        f = inclusion_of_moore_complex_map X;
-                        comm' = N₁-Iso-normalized_moore_complex-comp-to_karoubi-inclusion_comm A X;
-                      })
-                        ≫ N₁ 𝒜 $₁ f}
-                  λ X Y f. in_eq (Idempotents.Karoubi.hom_ext_iff.1 (
-                      HomologicalComplex.hom_ext _ _ (λ i.
-                        ap (CategoryStruct-comp ((⇓ (NormalizedMooreComplex.map f)).f i))
-                          (inclusion_of_moore_complex_map-f Y i)
-                        ∙ Subobject.factor_thru-arrow (NormalizedMooreComplex.obj_x Y i) _ _
-                        ∙ ap (λ g. CategoryStruct-comp g ((⇓ f).app (⦋ i ⦌ ᵒᵖ₀)))
-                            (sym (inclusion_of_moore_complex_map-f X i)))
-                      ∙ sym (
-                          inclusion_of_moore_complex_map-comp-p_infty_assoc X
-                            (AlternatingFaceMapComplex.map f))));
-          };
-        };
-        hom_inv_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (NatTrans.ext' (
-              fun_ext λ X.
-                Idempotents.Karoubi.hom_ext _ _
-                  (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map X)));
-        inv_hom_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (NatTrans.ext' (
-              fun_ext λ X.
-                Idempotents.Karoubi.hom_ext _ _
-                  let h : inclusion_of_moore_complex_map X ≫ p_infty_to_normalized_moore_complex X
-                        ≡ 𝟙⟨ HomologicalComplexᶜ 𝒜 (ComplexShape.down ℕ) ⟩
-                            ((normalized_moore_complex 𝒜).obj X) =
-                      (cancel_Mono (inclusion_of_moore_complex_map X)
-                          ⦃monof = mono_chain_complex_nat_inclusion {X = X}⦄).0
-                        (Category.assoc _ _ _
-                          ∙ ap (λ g. inclusion_of_moore_complex_map X ≫ g)
-                              (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map
-                                X)
-                          ∙ inclusion_of_moore_complex_map-comp-p_infty X
-                          ∙ sym (Category.id-comp _)) in
-                    h));
-      }
+    pub q_infty-f_idem_assoc : (n : ℕ) {Z : C} (h : (AlternatingFaceMapComplex.obj X).X n ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (q_infty 𝒞 {X = X})).f n ≫ (⇓ (q_infty 𝒞 {X = X})).f n ≫ h
+          ≡ (⇓ (q_infty 𝒞 {X = X})).f n ≫ h
+    q_infty-f_idem_assoc n h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (q_infty-f_idem n) h
 
-pub from DoldKan use mono_chain_complex_nat_inclusion as DoldKan-mono_chain_complex_nat_inclusion
+    pub q_infty_idem : q_infty 𝒞 {X = X} ≫ q_infty 𝒞 ≡ q_infty 𝒞
+    unfolding CategoryStruct-comp HomologicalComplex.comp
+    q_infty_idem = HomologicalComplex.hom_ext _ _ q_infty-f_idem
+
+    pub q_infty_idem_assoc :
+        {Z : ChainComplex 𝒞 ℕ} (h : AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ Z)
+        → q_infty 𝒞 ≫ q_infty 𝒞 ≫ h ≡ q_infty 𝒞 ≫ h
+    q_infty_idem_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' q_infty_idem h
+
+    pub p_infty-f-comp-q_infty-f :
+        (n : ℕ) → (⇓ (p_infty 𝒞 {X = X})).f n ≫ (⇓ (q_infty 𝒞 {X = X})).f n ≡ 𝟘
+    unfolding q_infty
+    p_infty-f-comp-q_infty-f n =
+        simp (HomologicalComplex.sub-f_apply {ι = ℕ} {V = C}, HomologicalComplex.id-f,
+            Preadditive.comp-sub {C = C}, Category.comp-id, p_infty-f_idem n,
+            sub_self
+              {G = ((AlternatingFaceMapComplex.obj X).X n)
+                ⟶⟨ 𝒞 ⟩ ((AlternatingFaceMapComplex.obj X).X n)})
+          refl
+
+    pub p_infty-f-comp-q_infty-f_assoc :
+        (n : ℕ) {Z : C} (h : (AlternatingFaceMapComplex.obj X).X n ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (p_infty 𝒞 {X = X})).f n ≫ (⇓ (q_infty 𝒞 {X = X})).f n ≫ h ≡ 𝟘 ≫ h
+    p_infty-f-comp-q_infty-f_assoc n h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (p_infty-f-comp-q_infty-f n) h
+
+    pub p_infty-comp-q_infty : p_infty 𝒞 {X = X} ≫ q_infty 𝒞 {X = X} ≡ 𝟘
+    unfolding CategoryStruct-comp HomologicalComplex.comp
+    p_infty-comp-q_infty = HomologicalComplex.hom_ext _ _ p_infty-f-comp-q_infty-f
+
+    pub p_infty-comp-q_infty_assoc :
+        {Z : ChainComplex 𝒞 ℕ} (h : AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ Z)
+        → p_infty 𝒞 {X = X} ≫ q_infty 𝒞 {X = X} ≫ h ≡ 𝟘 ≫ h
+    p_infty-comp-q_infty_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' p_infty-comp-q_infty h
+
+    pub q_infty-f-comp-p_infty-f :
+        (n : ℕ) → (⇓ (q_infty 𝒞 {X = X})).f n ≫ (⇓ (p_infty 𝒞 {X = X})).f n ≡ 𝟘
+    unfolding q_infty
+    q_infty-f-comp-p_infty-f n =
+        simp (HomologicalComplex.sub-f_apply {ι = ℕ} {V = C}, HomologicalComplex.id-f,
+            Preadditive.sub-comp {C = C}, Category.id-comp, p_infty-f_idem n,
+            sub_self
+              {G = ((AlternatingFaceMapComplex.obj X).X n)
+                ⟶⟨ 𝒞 ⟩ ((AlternatingFaceMapComplex.obj X).X n)})
+          refl
+
+    pub q_infty-f-comp-p_infty-f_assoc :
+        (n : ℕ) {Z : C} (h : (AlternatingFaceMapComplex.obj X).X n ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (q_infty 𝒞 {X = X})).f n ≫ (⇓ (p_infty 𝒞 {X = X})).f n ≫ h ≡ 𝟘 ≫ h
+    q_infty-f-comp-p_infty-f_assoc n h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (q_infty-f-comp-p_infty-f n) h
+
+    pub q_infty-comp-p_infty : q_infty 𝒞 {X = X} ≫ p_infty 𝒞 {X = X} ≡ 𝟘
+    unfolding CategoryStruct-comp HomologicalComplex.comp
+    q_infty-comp-p_infty = HomologicalComplex.hom_ext _ _ q_infty-f-comp-p_infty-f
+
+    pub q_infty-comp-p_infty_assoc :
+        {Z : ChainComplex 𝒞 ℕ} (h : AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ Z)
+        → q_infty 𝒞 {X = X} ≫ p_infty 𝒞 {X = X} ≫ h ≡ 𝟘 ≫ h
+    q_infty-comp-p_infty_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' q_infty-comp-p_infty h
+
+    pub p_infty-add-q_infty :
+        p_infty 𝒞 + q_infty 𝒞 ≡ 𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ (AlternatingFaceMapComplex.obj X)
+    unfolding q_infty
+    p_infty-add-q_infty = add-sub_cancel _ _
+
+    pub p_infty-f-add-q_infty-f : (n : ℕ)
+        → (⇓ (p_infty 𝒞 {X = X})).f n + (⇓ (q_infty 𝒞 {X = X})).f n
+          ≡ 𝟙⟨ 𝒞 ⟩ ((AlternatingFaceMapComplex.obj X).X n)
+    unfolding CategoryStruct-id HomologicalComplex.id
+    p_infty-f-add-q_infty-f n = ap (λ φ. (⇓ φ).f n) p_infty-add-q_infty
+
+  pub nat_trans_p_infty-naturality {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      (X Y : SimplicialObject 𝒞) (f : X ⟹ Y)
+      → alternating_face_map_complex 𝒞 $₁ f ≫ p_infty {ℓ, κ} 𝒞
+        ≐ p_infty {ℓ, κ} 𝒞 ≫ alternating_face_map_complex 𝒞 $₁ f
+  unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
+  nat_trans_p_infty-naturality C _ _ f =
+      in_eq (HomologicalComplex.hom_ext _ _ λ n. p_infty-f_naturality n f)
+
+  -- `p_infty` induces a natural transformation, i.e. an endomorphism of
+  -- the functor `alternating_face_map_complex C`.
+  unfoldable pub nat_trans_p_infty {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+      → alternating_face_map_complex 𝒞 ⟹ alternating_face_map_complex 𝒞
+  nat_trans_p_infty {C} 𝒞 = ⇑ (record {
+    app = λ x. p_infty 𝒞 {X = x};
+    naturality' = enc (nat_trans_p_infty-naturality C ⦃𝒞 = 𝒞⦄);
+  })
+
+  pub nat_trans_p_infty-app {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      (x : SimplicialObject 𝒞)
+      → (⇓ (nat_trans_p_infty 𝒞)).app x ≡ p_infty 𝒞
+  unfolding p_infty nat_trans_p_infty
+  nat_trans_p_infty-app C x = refl
+
+  -- The natural transformation in each degree that is induced by `nat_trans_p_infty`.
+  unfoldable pub nat_trans_p_infty_f {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (n : ℕ)
+      → alternating_face_map_complex 𝒞 ⋙ HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n
+        ⟹ alternating_face_map_complex 𝒞 ⋙ HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n
+  nat_trans_p_infty_f 𝒞 n =
+      nat_trans_p_infty 𝒞 ◫ 𝟙ₛ (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
+
+  pub nat_trans_p_infty-f-app {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      {X : SimplicialObject 𝒞} (n : ℕ)
+      → (⇓ (nat_trans_p_infty_f 𝒞 n)).app X ≡ (⇓ (p_infty 𝒞 {X = X})).f n
+  unfolding nat_trans_p_infty_f
+  nat_trans_p_infty-f-app C ⦃cC⦄ ⦃𝒞⦄ {X} n =
+      rw
+        (Functor.hcomp-id (nat_trans_p_infty 𝒞) (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n),
+          Functor.whisker_right-app (nat_trans_p_infty 𝒞)
+            (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n) X,
+          nat_trans_p_infty-app C ⦃cC = cC⦄ X)
+        refl
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+    pub map-p_infty-f {μ ν} :
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃paD : Preadditive 𝒟⦄ (G : 𝒞 ⥤ 𝒟)
+        ⦃addG : Functor.Additive G⦄ (X : SimplicialObject 𝒞) (n : ℕ)
+        → (⇓ (p_infty 𝒟 {X = ((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X})).f n
+          ≡ G $₁ (⇓ (p_infty 𝒞 {X = X})).f n
+    unfolding p_infty
+    map-p_infty-f G X n = sym (map-P G X n n)
+
+    -- Given an object `Y : Karoubi (SimplicialObject C)`, this lemma
+    -- computes `p_infty` for the associated object in `SimplicialObject (Karoubi C)`
+    -- in terms of `p_infty` for `Y.X : SimplicialObject C` and `Y.p`.
+    pub Karoubi-p_infty-f : {Y : Idempotents.Karoubi (SimplicialObjectᶜ 𝒞)} (n : ℕ)
+        → (⇓ (
+            (⇓ (
+                p_infty
+                  (Karoubiᶜ 𝒞)
+                  {X = (Idempotents.karoubi_functor_category_embedding
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ)
+                      𝒞).obj
+                    Y})).f
+              n)).f
+          ≡ (⇓ Y.p).app (⦋ n ⦌ ᵒᵖ₀) ≫ (⇓ (p_infty 𝒞 {X = Y.X})).f n
+    unfolding CategoryStruct-comp CategoryStruct-id Idempotents.Karoubi.decomp_id_i
+        Idempotents.KaroubiFunctorCategoryEmbedding.map
+    Karoubi-p_infty-f {Y} n =
+        sym (Idempotents.Karoubi.hom_ext_iff.0 (Category.comp-id (
+          (⇓ (
+              p_infty Idempotents.Karoubi.category
+                {X = (Idempotents.karoubi_functor_category_embedding (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ)
+                    𝒞).obj
+                  Y})).f
+            n)))
+        ∙ sym (Idempotents.Karoubi.hom_ext_iff.0 (
+            p_infty-f_naturality n (
+              Idempotents.karoubi_functor_category_embedding (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞
+              $₁ Idempotents.Karoubi.decomp_id_i Y)))
+        ∙ ap ((⇓ Y.p).app (⦋ n ⦌ ᵒᵖ₀) ≫◌) (
+            eq_of_heq (k (
+              Functor.congr_obj
+                (Idempotents.to_karoubi-comp-karoubi_functor_category_embedding
+                  (Opposite SimplexCategory) C)
+                Y.X))
+            ∙ Idempotents.Karoubi.hom_ext_iff.0 (map-p_infty-f (Idempotents.to_karoubi 𝒞) Y.X n))
+      where
+        g : (Z : SimplicialObject (Idempotents.Karoubi.category ⦃𝒞 = 𝒞⦄))
+            → (Z.obj (⦋ n ⦌ ᵒᵖ₀)).X ⟶⟨ 𝒞 ⟩ (Z.obj (⦋ n ⦌ ᵒᵖ₀)).X
+        g Z = (⇓ ((⇓ (p_infty Idempotents.Karoubi.category {X = Z})).f n)).f
+
+        k : {Z Z' : SimplicialObject Idempotents.Karoubi.category} → Z ≡ Z' → g Z ≍ g Z'
+        k {Z} e = subst (λ W. g Z ≍ g W) e (heq_of_eq refl)
 
 -- ── rulesets
-pub ruleset simps = (DoldKan.inclusion_of_moore_complex_map-comp-p_infty,
-    DoldKan.inclusion_of_moore_complex_map-comp-p_infty_assoc,
-    DoldKan.p_infty-comp-p_infty_to_normalized_moore_complex,
-    DoldKan.p_infty_to_normalized_moore_complex_naturality,
-    DoldKan.p_infty-comp-p_infty_to_normalized_moore_complex_assoc,
-    DoldKan.p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map,
-    DoldKan.p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map_assoc,
-    DoldKan.p_infty_to_normalized_moore_complex-f,
-    DoldKan.p_infty_to_normalized_moore_complex_naturality_assoc)
+pub ruleset simps = (DoldKan.p_infty-f_idem, DoldKan.p_infty_idem, DoldKan.p_infty_idem_assoc,
+    DoldKan.p_infty-add-q_infty, DoldKan.p_infty-f_naturality, DoldKan.p_infty-f_naturality_assoc,
+    DoldKan.q_infty-f_naturality, DoldKan.map-p_infty-f, DoldKan.nat_trans_p_infty-app,
+    DoldKan.nat_trans_p_infty-f-app, DoldKan.p_infty-f-comp-q_infty-f,
+    DoldKan.p_infty-f-comp-q_infty-f_assoc, DoldKan.q_infty-f_naturality_assoc,
+    DoldKan.q_infty-f_idem, DoldKan.q_infty-f_0, DoldKan.q_infty_idem, DoldKan.q_infty_idem_assoc,
+    DoldKan.p_infty-comp-q_infty, DoldKan.p_infty-comp-q_infty_assoc, DoldKan.q_infty-f_idem_assoc,
+    DoldKan.q_infty-f-comp-p_infty-f, DoldKan.q_infty-comp-p_infty, DoldKan.p_infty-f_0,
+    DoldKan.p_infty-f_idem_assoc, DoldKan.q_infty-f-comp-p_infty-f_assoc,
+    DoldKan.q_infty-comp-p_infty_assoc)

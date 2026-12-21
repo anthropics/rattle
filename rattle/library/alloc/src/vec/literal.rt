@@ -1,69 +1,34 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{Vec, from_elem};
-use core::num::MaybeNan;
-use core::object::RefDyn;
+//! A `Vec`'s buffer and length, set by the caller.
 
-/// The types that a literal can have, or be coerced to. Only `vec!` needs this.
-pub trait Literal: Copy {
-    /// It doesn't write zeros that are there already.
-    #[inline]
-    fn repeated(self, len: usize) -> Vec<Self>
-        ensures { result ≡ specs.vec.replicate len self }
+use super::{Header, Vec};
+use crate::alloc::{Allocator, Global};
+use crate::intrinsics;
+
+impl<T> Vec<T> {
+    pub unsafe fn from_raw_parts(buffer: *mut T, len: usize, capacity: usize) -> Vec<T>
+        ghost models: { List specs.Model }
+        requires { length models ≡ len }
+        requires* { specs.vec.contents T-name buffer capacity models }
+        ensures* { specs.fact (result-model ≡ specs.vec.listed models) }
     {
-        copies(self, len)
+        Vec { header: Header { buffer: unsafe { intrinsics::retype(buffer) }, capacity, len }, alloc: Global }
     }
 }
 
-#[inline]
-fn copies<T: Copy>(value: T, len: usize) -> Vec<T>
-    ensures { result ≡ specs.vec.replicate len value }
-{
-    from_elem(value, len)
+impl<T, A: Allocator> Vec<T, A> {
+    /// A proof can only shorten a vector this way, which leaks the rest, since nothing lends it the spare room.
+    #[inline]
+    pub unsafe fn set_len(&mut self, len: usize)
+        requires { len ≤ length self.old }
+        ensures { self.new ≡ take len self.old }
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+        spec defaults { record { ends = λ _. tt; panics = λ cause. absurd cause } }
+    {
+        let header = self as *mut Vec<T, A> as *mut Header<T>;
+        unsafe { (*header).len = len };
+    }
 }
-
-macro_rules! zeroed {
-    ($zero:literal: $($T:ty)*) => {$(
-        impl Literal for $T {
-            #[inline]
-            fn repeated(self, len: usize) -> Vec<$T> {
-                if self == $zero { Vec::zeroed(len) } else { copies(self, len) }
-            }
-        }
-    )*};
-}
-
-zeroed!(0: u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize);
-zeroed!(false: bool);
-
-macro_rules! floats {
-    ($($T:ty)*) => {$(
-        impl Literal for $T {
-            /// `-0.0` has a bit set.
-            #[inline]
-            fn repeated(self, len: usize) -> Vec<$T> {
-                if self.to_bits() == 0 { Vec::zeroed(len) } else { copies(self, len) }
-            }
-        }
-    )*};
-}
-
-floats!(f32 f64);
-
-impl Literal for MaybeNan<f32> {}
-
-impl Literal for MaybeNan<f64> {}
-
-impl Literal for char {}
-
-impl Literal for &str {}
-
-// What a byte string can become.
-impl<T> Literal for &T {}
-
-impl<T> Literal for &[T] {}
-
-impl<T> Literal for *const T {}
-
-impl<D> Literal for RefDyn<'_, D> {}

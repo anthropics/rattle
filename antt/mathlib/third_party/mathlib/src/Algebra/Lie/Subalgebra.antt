@@ -3,1752 +3,1974 @@
 -- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lie subalgebras
+-- # Lie submodules of a Lie algebra
 --
--- This file defines Lie subalgebras of a Lie algebra and provides basic related definitions and
--- results.
+-- In this file we define Lie submodules, we construct the lattice structure on Lie submodules and
+-- we use it to define various important operations, notably the Lie span of a subset of a Lie
+-- module.
 --
 -- ## Main definitions
 --
---   * `LieSubalgebra`
---   * `LieSubalgebra.incl`
---   * `LieSubalgebra.map`
---   * `LieHom.range`
---   * `LieEquiv.of_injective`
---   * `LieEquiv.of_eq`
---   * `LieEquiv.of_subalgebras`
+--   * `LieSubmodule`
+--   * `LieSubmodule.lie_span`
+--   * `LieSubmodule.map`
+--   * `LieSubmodule.comap`
 --
 -- ## Tags
 --
--- lie algebra, lie subalgebra
+-- lie algebra, lie submodule, lie ideal, lattice structure
 
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Action.Defs use
-    IsCentralScalar, IsScalarTower, MulAction, SemigroupAction, SemigroupAction-to_smul
 from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
 from mathlib.Algebra.Group.DivInvMonoid use
-    InvolutiveNeg-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, neg-neg
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
+use mathlib.Algebra.Group.Hom.Defs.AddHom
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add,
-    AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, zero-add
 use mathlib.Algebra.Group.Monoid.AddCommMonoid
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-involutive_neg
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul, add_comm
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
 from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroupClass, AddSubgroupClass-to_add_comm_group, neg-mem, neg-mem_iff, sub-mem
+    AddSubgroupClass, AddSubgroupClass-sub, AddSubgroupClass-to_add_comm_group, NegMemClass-neg,
+    neg-mem
 use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
 use mathlib.Algebra.Group.Subgroup.Defs.NegMemClass
 from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid-coded, AddSubmonoid-set_like, AddSubmonoidClass-to_add_comm_monoid, zero-mem
+    AddSubmonoidClass-to_add_comm_monoid, zero-mem, zero-memᵖ
 use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
 use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
+from mathlib.Algebra.Group.Subsemigroup.Defs use AddMemClass-to_add_comm_semigroup, add-mem
 use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
 use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, DistribMulAction-to_mul_action, SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
 from mathlib.Algebra.Lie.Basic use
-    IsLieTower, LieAlgebra, LieModule, LieModuleHom, LieRing, LieRing-to_bracket, LieRingModule,
-    add-lie, is_lie_tower, leibniz_lie, lie-add, lie-smul, lie-zero, lie_ring_self_module, lie_self,
-    smul-lie, zero-lie, ◌→ₗ⁅⁆⟨◌⟩◌, ◌≃ₗ⁅⁆⟨◌⟩◌
-use mathlib.Algebra.Lie.Basic.IsLieTower
+    LieAlgebra, LieModule, LieModuleEquiv, LieModuleEquiv-coded, LieModuleEquiv-equiv_like,
+    LieModuleEquiv-equiv_like-coe, LieModuleHom, LieModuleHom-add_monoid_hom_class,
+    LieModuleHom-coded, LieModuleHom-fun_like, LieModuleHom-has_zero, LieRing, LieRing-to_bracket,
+    LieRingModule, add-lie, is_lie_tower, leibniz_lie, lie-add, lie-smul, lie-zero, smul-lie,
+    ◌→ₗ⁅⁆⟨◌⟩◌, ◌≃ₗ⁅⁆⟨◌⟩◌
 use mathlib.Algebra.Lie.Basic.LieModule
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+from mathlib.Algebra.Lie.Subalgebra use
+    LieSubalgebra, LieSubalgebra-has_top, LieSubalgebra-lie_algebra, LieSubalgebra-lie_ring,
+    LieSubalgebra-lie_ring_module, LieSubalgebra-set_like, LieSubalgebra-set_like-sort
+from mathlib.Algebra.Module.Defs use Module
 from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.Submodule.Basic use Submodule-is_central_scalar
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-is_scalar_tower, Submodule-smul_mem_class
+    Submodule, Submodule-decidable_eq, Submodule-inhabited, Submodule-zero,
+    SubmoduleClass-has_module
 from mathlib.Algebra.Module.Submodule.Defs.Submodule use mk as Submodule-mk
+use mathlib.Algebra.Module.Submodule.Defs.SubmoduleClass
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-unique
 from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
-from mathlib.Algebra.Notation.Bracket use Bracket, ⁅◌，◌⁆
-from mathlib.Algebra.Opposites use ◌ᵐᵒᵖ
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd
-use mathlib.Algebra.Order.Monoid.Canonical.Defs.CanonicallyOrderedAdd
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe.ExistsAddOfLe
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Semiring, Semiring-to_add_comm_monoid
+use mathlib.Algebra.Module.Torsion.Free.Module
+from mathlib.Algebra.Notation.Bracket use Bracket-bracket, ⁅◌，◌⁆
+from mathlib.Algebra.Ring.Defs use CommRing, CommRing-to_comm_semiring, CommRing-to_ring
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
+use mathlib.Basic.Unique.Unique
+from mathlib.Core.Wf use WellFounded
 use mathlib.Data.Set.Basic.SetCoe
+from mathlib.Data.Set.Defs use Set-uses_set_notation_for_order
 from mathlib.GroupTheory.GroupAction.SubMulAction use SMulMemClass
 use mathlib.GroupTheory.GroupAction.SubMulAction.SMulMemClass
 from mathlib.Instances.Parts.Ring use
-    actions, basics, lie_algebras, linear_maps, opposites, orders, rings, sets, submodules
+    basics, class_codes, complete_lattices, direct_sums, equivs, finsets, lie_algebras, linear_maps,
+    modules, order_duals, rings, sets, submodules
+use mathlib.LinearAlgebra.DFinsupp.DFinsupp
+from mathlib.LinearAlgebra.Span.Basic use Submodule-is_modular_lattice
 from mathlib.Order.BoundedOrder.Lattice use bot-sup-eq, sup-bot-eq
-use mathlib.Order.Defs.Lattice.Lattice
+from mathlib.Order.Bounds.Basic use i_sup-bot, i_sup_of_empty', s_sup-empty
+from mathlib.Order.CompactlyGenerated.Basic use IsCompactElement, IsCompactlyGenerated
+use mathlib.Order.CompactlyGenerated.Basic.IsCompactElement
+use mathlib.Order.CompactlyGenerated.Basic.IsCompactlyGenerated
+use mathlib.Order.CompleteLattice.Defs.IsLub
+from mathlib.Order.Directed use Directedᵖ
+use mathlib.Order.Directed.DirectedOn
+use mathlib.Order.Disjoint.Codisjoint
 use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ, GaloisInsertion
+use mathlib.Order.Disjoint.IsCompl
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisInsertion
 use mathlib.Order.GaloisConnection.Defs.GaloisInsertion
+use mathlib.Order.Hom.Basic.OrderEmbedding
+from mathlib.Order.ModularLattice use IsModularLattice
+use mathlib.Order.ModularLattice.IsModularLattice
+use mathlib.Order.RelClasses.OrderDual
 use mathlib.Order.RelIso.Basic.RelHomClass
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.SupIndep use ISupIndep
+use mathlib.Order.SupIndep.ISupIndep
 from mathlib.Prelude.Base use
-    Add, Coded, CoeFun, CoeSort, El, Mere, Min, SMul, Subtype, Zero, ap, back, codes, dec, decode,
-    enc, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, in_true, logic, logicᵖ, obtain, of_true,
-    out_eq, out_ex, prf, propext, recode, refl, subst, subst⁻¹, sym, unbox, →_encodes, ⇓, ∀ᵖ, ∀₂ᵖ,
-    ∃, ∃ᵖ, ∅, ∥∥₁_congr, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌+⟬◌⟭◌, ◌-◌, ◌<ᵖ◌, ◌•◌, ◌•⟬◌⟭◌, ◌→ᵖ◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
-    ⟦◌⟧, ⟪◌⟫
+    Add, Coded, CoeFun, CoeSort, El, Max, Mere, Min, Subtype, Zero, ap, back, by_em, codes, dec,
+    decode, enc, eqv, fun_ext, iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, in_true,
+    insert, law, obtain, obtain₂, of_eq-true, out_and, out_eq, out_ex, prf, propext, recode, refl,
+    subst, suppose_not, sym, unbox, via_iff, Π_congr, ↔_refl, ⇓, ∀ᵖ, ∀₂ᵖ, ∃, ∃ᵖ, ∃₂, ∅, ∥∥₁_congr,
+    ∥∥₁_map, ⊤ᵖ, 𝟘, -◌, ↥◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Bijective, Bijectiveᵖ, Bot, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set, Disjoint,
-    InfSet, Inhabited, Injective, IsGlb, Lattice-to_semilattice_sup, OrderBot-to_bot,
-    OrderTop-to_top, PartialOrder, RelHom-coded, RelHom-fun_like, RelHom-rel_hom_class,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
-    SemilatticeSup-to_partial_order, Set, Set-Unwrap-cast, SetLike, Subsingleton, Surjective, Top,
-    WellFoundedGt, and_imp, complete_lattice_of_inf, eq-bot_iff, eq-top_iff, exists_imp,
-    forall_apply_eq_imp_iff₂, i_sup, le-sup_left, le-sup_right, le_antisymm, s_inf, set_of,
-    sup-eq_right, sup-le-sup_right, sup_assoc, sup_comm, ⊤, ⊥ₒ, ⋂∈, ⋃◌, ◌''◌, ◌+⟨◌⟩◌, ◌•⟨◌⟩◌, ◌⁻¹'◌,
-    ◌→r◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯, ⨆◌, ｛◌｝ˢ
+    Bot, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    ChainCompletePartialOrder-to_partial_order, Codisjoint, CompleteLattice,
+    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_inf_set,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
+    ConditionallyCompleteLattice-to_sup_set, ConditionallyCompletePartialOrderSup-to_partial_order,
+    Disjoint, False-is_empty, InfSet, Inhabited, Injective, Injectiveᵖ, IsCompl, IsCompl-encodes,
+    Nontrivial, Nontrivial-encodes, Nontrivial-mere, OrderBot-to_bot, OrderDual,
+    OrderDual-well_founded_lt, OrderTop-to_top, PartialOrder, RelEmbedding-coded,
+    RelEmbedding-fun_like, RelEmbedding-fun_like-coe, RelEmbedding-rel_hom_class,
+    SemilatticeInf-to_min, Set, Set-Unwrap-cast, SetLike, Subsingleton, Subsingleton-encodes,
+    SupSet, Surjective, Top, Unique, Unique-subsingleton, WellFoundedGt, WellFoundedLt, and_imp,
+    and_impᵖ, eq-bot_iff, eq-top_iff, exists_eq_right, exists_eq_rightᵖ, exists_imp,
+    forall_apply_eq_imp_iff₂, forall_apply_eq_imp_iff₂ᵖ, forall_exists_indexᵖ, i_inf, i_sup,
+    i_sup-Subtype, le-i_sup, le-s_sup, le-sup_left, le-top, le_antisymm, le_of_eq, mem_of_le_of_mem,
+    not-Nontrivial_iff_Subsingleton, s_inf, s_inf-image, s_sup, s_sup-eq-i_sup, s_sup-image,
+    s_sup-le, set_of, sup_assoc, sup_comm, ⊤, ⊥ₒ, ⋂∈, ⨅∈, ⨆∈, ⋂◌, ⋃◌, ◌''◌, ◌ᵒᵈ, ◌↪o◌, ◌≃o◌, ◌⊆ᵖ◌,
+    ◌⊆◌, ⟦◌⟧⟨◌⟩, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯, ⨅◌, ⨆◌, ｛◌｝ˢ
 from mathlib.RingTheory.Artinian.Defs use IsArtinian
 from mathlib.RingTheory.Artinian.Module use is_artinian_submodule'
+from mathlib.RingTheory.Ideal.Operations use Ideal-is_torsion_free_subtype_mem_submodule
+use mathlib.RingTheory.Ideal.Operations.Ideal
 from mathlib.RingTheory.Noetherian.Defs use
     IsNoetherian, IsNoetherian-well_founded_gt, is_noetherian_submodule'
-use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.Tactic.Lift use CanLift
+use mathlib.Tactic.Lift.CanLift
 use std.Logic.Iff
 
 mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
 
   pub mod Set where
     unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on
+
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use not_mem-emptyᵖ
+  pub from mathlib.Data.Finset.Insert.Finset use coe-insert, induction_on, mem-insert_self
+  pub from mathlib.Order.CompleteLattice.Finset.Finset use i_sup-insert
 
 mod GaloisConnection where
   pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup
   pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use fold, l-bot
 
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use bi_inf
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
+  pub from mathlib.Order.CompleteLattice.Basic.Injective use complete_lattice
 
-pub mod LieEquiv where
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieEquiv use of_bijective, symm, to_linear_equiv
-
-pub mod LieHom where
-  pub from mathlib.Algebra.Lie.Basic.LieHom use coe-to_linear_map, map-lie
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieHom use inverse
+pub mod LieModuleEquiv where
+  pub from mathlib.Algebra.Lie.Basic.LieModuleEquiv use
+      apply_symm_apply, eq_symm_apply, injective, surjective
 
 pub mod LieModuleHom where
-  pub from mathlib.Algebra.Lie.Basic.LieModuleHom use map-lie
+  pub from mathlib.Algebra.Lie.Basic.LieModuleHom use coe-to_linear_map, ext, map-lie
+  unfoldable pub from mathlib.Algebra.Lie.Basic.LieModuleHom use comp, id
+  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieModuleHom use restrict_lie
+
+pub mod LieSubalgebra where
+  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use lie-mem, lie_algebra
+  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use incl
 
 mod LinearEquiv where
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_eq, of_injective, of_submodules
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearEquiv use submodule_map
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_top
 
 mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      coe-range, mem-range, mem-range_self, range_restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul'
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
   unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
 
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
 
 mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mem-neg
   pub from mathlib.Data.Set.Basic.Set use mem-inter
   pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff, image_mono
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range, mem-range_self, mem-univ
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  pub from mathlib.Data.Set.Image.Set use
+      image-comp, image-inter, image-inter-subset, image-subset-image_iff, image-subset_iff,
+      image-univ, image_mono, range-eq-univ
+  pub from mathlib.Data.Set.Insert.Set use
+      mem-singleton, mem-singleton_iff, singleton-subset_iff, subset-insert, subset-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Image.Set use i_inter-i_inter-eq'
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_congr_Prop, i_inter_exists, mem-i_inter₂
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-univ
+  pub from mathlib.Order.SetNotation.Set use i_inter, mem-i_inter, mem-i_interᵖ, mem-i_union
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter, singleton, univ
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use coe-sort
 
   pub mod Subset where
     pub from mathlib.Data.Set.Basic.Set.Subset use trans
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton, «unfold»
-
 pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use is_central_scalar
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add-mem, coded, coe-smul_of_tower, ext, has_module, is_scalar_tower, mem-carrier, module',
-      smul-mem, smul_mem_class, zero-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use coe-s_inf, mem-bot, mem-inf
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, mem-comap, mem-map
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use range-subtype
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le, span_induction₂, subset-span
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded, ext, set_like, smul-mem'
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
+      Subsingleton-iff, coe-s_inf, mem-bot, mem-botᵖ, mem-i_inf, mem-inf, mem-s_inf
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
+      Disjoint-iff_comap-eq-bot, comap, mem-map
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use
+      comap-subtype-eq-top, comap-subtype_self, range-subtype
+  pub from mathlib.LinearAlgebra.Finsupp.Span.Submodule use mem-s_sup_iff_exists_Finset
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use i_sup_induction
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      coe-i_sup_of_Directed, mem-i_sup, mem-s_sup, mem-sup, span, span-le
   unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
   unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use equiv_map_of_injective, map
 
 mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use intro
-  pub from mathlib.Order.BoundedOrder.Basic.Subsingleton use of_bot-eq-top
+  pub from mathlib.Core.Core.Subsingleton use «elim»
+  pub from mathlib.Order.BoundedOrder.Basic.Subsingleton use iff_bot-eq-top
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Data.Subtype.Basic.Subtype use forall
   pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Data.Subtype.Subtype use mk-eq-mk
+  pub from mathlib.Data.Set.Basic.Subtype use mem
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective, mk-eq-mk
 
 mod Root where
   pub from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
-  pub from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-  pub from mathlib.Algebra.Group.Subgroup.Defs use sub-mem
+  pub from mathlib.Prelude.Basic use eq-bot_iff
 
--- A Lie subalgebra of a Lie algebra is submodule that is closed under the Lie bracket.
--- This is a sufficient condition for the subset itself to form a Lie algebra.
-pub record LieSubalgebra {ℓ κ} (R : Type ℓ) (L : Type κ) ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-    ⦃algRL : LieAlgebra R L⦄ : Type κ where
-  pub to_submodule : Submodule R L
+  pub mod Submodule where
+    pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use zero
+
+-- A Lie submodule of a Lie module is a submodule that is closed under the Lie bracket.
+-- This is a sufficient condition for the subset itself to form a Lie module.
+pub record LieSubmodule {ℓ κ μ} (R : Type ℓ) (L : Type κ) (M : Type μ) ⦃rR : CommRing R⦄
+    ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+    : Type μ where
+  pub to_submodule : Submodule R M
   pub open to_submodule use *
-  -- A Lie subalgebra is closed under Lie bracket.
-  pub lie_mem'' : (x y : L)
-      → x ∈ to_submodule.carrier
-      → y ∈ to_submodule.carrier
-      → ⁅ x ， y ⁆ ∈ to_submodule.carrier
+  pub lie_mem' :
+      El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ to_submodule.carrier →ᵖ ⁅ x ， m ⁆ ∈ᵖ to_submodule.carrier)
 
-pub mod LieSubalgebra where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → Coded (LieSubalgebra R L)
-  coded = hlevel (codes, Submodule.coded)
+pub mod LieSubmodule where
+  mod _ {ℓ κ μ} {R : Type ℓ} {L : Type κ} {M : Type μ} where
+    instance pub coded :
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄
+        → Coded (LieSubmodule R L M)
+    coded = hlevel (codes, Submodule.coded)
 
-  abbrev pub mk {ℓ κ} :
-      {R : Type ℓ} {L : Type κ} ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-      (to_submodule : Submodule R L)
-      (lie_mem' : (x y : L)
-        → x ∈ to_submodule.carrier
-        → y ∈ to_submodule.carrier
-        → ⁅ x ， y ⁆ ∈ to_submodule.carrier)
-      → LieSubalgebra R L
-  mk to_submodule lie_mem' = record { to_submodule = to_submodule; lie_mem'' = lie_mem' }
+    abbrev pub mk :
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ (to_submodule : Submodule R M)
+        (lie_mem : El
+          (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ to_submodule.carrier →ᵖ ⁅ x ， m ⁆ ∈ᵖ to_submodule.carrier))
+        → LieSubmodule R L M
+    mk to_submodule lie_mem = record { to_submodule = to_submodule; lie_mem' = lie_mem }
 
-  pub lie-mem' {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (s : LieSubalgebra R L) {x y : L}
-      → x ∈ s.carrier
-      → y ∈ s.carrier
-      → ⁅ x ， y ⁆ ∈ s.carrier
-  lie-mem' s {x} {y} h₁ h₂ = s.lie_mem'' x y h₁ h₂
+  pub lie-mem {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ (s : LieSubmodule R L M) {x : L} {m : M}
+      → m ∈ s.carrier
+      → ⁅ x ， m ⁆ ∈ s.carrier
+  lie-mem s {x} {m} h = s.lie_mem' ⬝ x ⬝ m ⬝ h
 
-pub from LieSubalgebra use coded as LieSubalgebra-coded
+  mod _ {ℓ κ μ} {R : Type ℓ} {L : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+    pub set_like-coe-Injective : Injective λ (s : LieSubmodule R L M). s.carrier
+    set_like-coe-Injective = Injective.fold λ N O h.
+        let e : N.to_submodule ≡ O.to_submodule =
+          Injective.unfold Submodule.set_like.coe_injective' N.to_submodule O.to_submodule h in
+        λ i. record { to_submodule = e i; lie_mem' = rw (back e i) N.lie_mem' }
 
-pub has_zero_lie_subalgebra-lie-mem' {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-    ⦃algRL : LieAlgebra R L⦄ (x y : L) (hx : x ∈ (𝟘 {α = Submodule R L}).carrier)
-    → ⁅ x ， y ⁆ ∈ (𝟘 {α = Submodule R L}).carrier
-unfolding SetLike.coe ◌∈ᵖ◌
-has_zero_lie_subalgebra-lie-mem' R L x y hx =
-    subst⁻¹ (λ x. ⁅ x ， y ⁆ ∈ (𝟘 {α = Submodule R L}).carrier) ((Submodule.mem-bot R).0 hx)
-      (rw (zero-lie y) (Submodule.zero-mem {R = R} 𝟘))
+    instance abbrev pub set_like : SetLike (LieSubmodule R L M) M
+    set_like = record { coe' = λ s. s.carrier; coe_injective' = set_like-coe-Injective }
 
--- The zero algebra is a subalgebra of any Lie algebra.
-instance abbrev pub has_zero_lie_subalgebra {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-    ⦃algRL : LieAlgebra R L⦄
-    → Zero (LieSubalgebra R L)
-has_zero_lie_subalgebra R L = record {
-  zero = record {
-    to_submodule = 𝟘;
-    lie_mem'' = λ x y hx _. has_zero_lie_subalgebra-lie-mem' R L x y hx;
-  };
-}
+    instance abbrev pub partial_order : PartialOrder (LieSubmodule R L M)
+    partial_order = PartialOrder.of_set_like (LieSubmodule R L M) M
 
-pub mod LieSubalgebra where
-  instance abbrev pub inhabited {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → Inhabited (LieSubalgebra R L)
-  inhabited R L = record { default = 𝟘 }
-
-  pub set_like-coe-Injective {ℓ κ} :
-      (R : Type ℓ) (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → Injective λ (L' : LieSubalgebra R L). L'.carrier
-  set_like-coe-Injective R L = Injective.fold λ L' L'' h.
-      let e : L'.to_submodule ≡ L''.to_submodule =
-        Path.shut
-          let e' : L'.to_add_submonoid ≡ L''.to_add_submonoid =
-              Injective.unfold AddSubmonoid.set_like.coe_injective' L'.to_add_submonoid
-                L''.to_add_submonoid h in
-            λ i. record { to_add_submonoid = e' i; smul_mem'' = rw (back e' i) L'.smul_mem'' } in
-      λ i. record { to_submodule = e i; lie_mem'' = rw (back e i) L'.lie_mem'' }
-
-  instance abbrev pub set_like {ℓ κ} :
-      (R : Type ℓ) (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → SetLike (LieSubalgebra R L) L
-  set_like R L = record { coe' = λ L'. L'.carrier; coe_injective' = set_like-coe-Injective R L }
-
-  instance abbrev pub partial_order {ℓ κ} :
-      (R : Type ℓ) (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → PartialOrder (LieSubalgebra R L)
-  partial_order R L = PartialOrder.of_set_like (LieSubalgebra R L) L
-
-  instance pub add_subgroup_class {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → AddSubgroupClass (LieSubalgebra R L) L
+  instance pub add_subgroup_class {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+      → AddSubgroupClass (LieSubmodule R L M) M
   unfolding SetLike.coe ◌∈ᵖ◌
-  add_subgroup_class R L = record {
+  add_subgroup_class = record {
     to_add_submonoid_class = record {
-      to_add_mem_class = AddMemClass.mk λ s a b. Submodule.add-mem s.to_submodule;
-      to_zero_mem_class = ZeroMemClass.mk λ L'. L'.zero_mem'';
+      to_add_mem_class = AddMemClass.mk λ N. N.add_mem'';
+      to_zero_mem_class = ZeroMemClass.mk λ N. N.zero_mem'';
     };
-    to_neg_mem_class = NegMemClass.mk λ L' x. neg-mem {s = L'.to_submodule};
+    to_neg_mem_class = NegMemClass.mk λ N x. neg-mem {s = N.to_submodule};
   }
 
-  instance pub smul_mem_class {ℓ κ} :
-      (R : Type ℓ) (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → SMulMemClass (LieSubalgebra R L) R L
+  instance pub smul_mem_class {ℓ κ μ} :
+      {R : Type ℓ} {L : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+      → SMulMemClass (LieSubmodule R L M) R M
   unfolding SetLike.coe ◌∈ᵖ◌
-  smul_mem_class R L = SMulMemClass.mk λ s. Submodule.smul_mem_class.smul_mem' s.to_submodule
+  smul_mem_class = SMulMemClass.mk λ s c x. (s.smul_mem'' ⬝ c ⬝ x) ⬝◌
 
-  mod _ {ℓ κ} {R : Type ℓ} {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ where
-    instance abbrev pub set_like-sort : CoeSort (LieSubalgebra R L)
-    set_like-sort = record { sort = λ x. Subtype λ (x' : L). x' ∈ᵖ x }
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub has_zero-lie-mem : (x : L) (m : M)
+        → m ∈ (𝟘 {α = Submodule R M}).carrier
+        → ⁅ x ， m ⁆ ∈ (𝟘 {α = Submodule R M}).carrier
+    unfolding Set Set.singleton SetLike.coe ◌∈ᵖ◌
+    has_zero-lie-mem x m h = rw (out_eq (Iff.rfl.0 h)) (in_eq (lie-zero x))
 
-    instance abbrev pub set_like-coe : CoeFun (LieSubalgebra R L)
-    set_like-coe = record { Arrow = Set L; fn = SetLike.coe }
+    -- The zero module is a Lie submodule of any Lie module.
+    instance abbrev pub has_zero : Zero (LieSubmodule R L M)
+    has_zero = record {
+      zero =
+          let x : Submodule R M = 𝟘 in
+          record { to_submodule = x; lie_mem' = unfold law in enc has_zero-lie-mem };
+    }
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) where
-    pub lie_ring-add-lie :
-        let l = (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add in
-        (x y z : ↥ L')
-        → (⁅ (x +⟨ (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add ⟩ y).0 ， z.0 ⁆,
-            unfold SetLike.coe ◌∈ᵖ◌ in
-              L'.lie_mem''
-                (x +⟨ (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add ⟩ y).0
-                z.0
-                (x +⟨ (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add ⟩ y).1
-                z.1)
-          ≐ (⁅ x.0 ， z.0 ⁆, unfold SetLike.coe ◌∈ᵖ◌ in L'.lie_mem'' x.0 z.0 x.1 z.1)
-            +⟬ l ⟭ (⁅ y.0 ， z.0 ⁆, unfold SetLike.coe ◌∈ᵖ◌ in L'.lie_mem'' y.0 z.0 y.1 z.1)
+    instance abbrev pub inhabited : Inhabited (LieSubmodule R L M)
+    inhabited = record { default = 𝟘 }
+
+  mod _ {ℓ κ μ} {R : Type ℓ} {L : Type κ} {M : Type μ} where
+    instance pub can_lift_submodule_to :
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄
+        → CanLift
+            (Submodule R M)
+            (LieSubmodule R L M)
+            (λ x. x.to_submodule)
+            λ N. ∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ N →ᵖ ⁅ x ， m ⁆ ∈ᵖ N
     unfolding SetLike.coe ◌∈ᵖ◌
-    lie_ring-add-lie x y z = in_eq (SetCoe.ext (add-lie x.0 y.0 z.0))
+    can_lift_submodule_to =
+        CanLift.mk λ N hN. in_ex (record { to_submodule = N; lie_mem' = hN }) in_refl
 
-    pub lie_ring-lie-add :
-        let l = (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add in
-        (x y z : ↥ L')
-        → (⁅ x.0 ， (y +⟨ (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add ⟩ z).0 ⁆,
-            unfold SetLike.coe ◌∈ᵖ◌ in
-              L'.lie_mem'' x.0
-                (y +⟨ (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add ⟩ z).0
-                x.1
-                (y +⟨ (AddSubgroupClass.to_add_comm_group L' {G = L}).to_add ⟩ z).1)
-          ≐ (⁅ x.0 ， y.0 ⁆, unfold SetLike.coe ◌∈ᵖ◌ in L'.lie_mem'' x.0 y.0 x.1 y.1)
-            +⟬ l ⟭ (⁅ x.0 ， z.0 ⁆, unfold SetLike.coe ◌∈ᵖ◌ in L'.lie_mem'' x.0 z.0 x.1 z.1)
-    unfolding SetLike.coe ◌∈ᵖ◌
-    lie_ring-lie-add x y z = in_eq (SetCoe.ext (lie-add x.0 y.0 z.0))
+    instance abbrev pub set_like-coe :
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄
+        → CoeFun (LieSubmodule R L M)
+    set_like-coe = record { Arrow = Set M; fn = SetLike.coe }
 
-    pub lie_ring-lie_self : (x : ↥ L')
-        → ⟮◌，◌⟯ {p = ◌∈ᵖ L'} ⁅ x.0 ， x.0 ⁆ (unfold SetLike.coe ◌∈ᵖ◌ in L'.lie_mem'' x.0 x.0 x.1 x.1)
-          ≐ 𝟘
-    unfolding SetLike.coe ◌∈ᵖ◌
-    lie_ring-lie_self x = in_eq (SetCoe.ext (lie_self x.0))
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub coe-to_submodule : (N : LieSubmodule R L M) → ⟦ N.to_submodule ⟧ ≡ ⟦ N ⟧
+    unfolding Set SetLike.coe
+    coe-to_submodule N = refl
 
-    pub lie_ring-leibniz-lie : (x y z : ↥ L')
-        → ⟮◌，◌⟯ {p = ◌∈ᵖ L'} ⁅ x.0 ， (⁅ y.0 ， z.0 ⁆) ⁆ (
-            unfold SetLike.coe ◌∈ᵖ◌ in
-            L'.lie_mem'' x.0
-              (⟮ (⁅ y.0 ， z.0 ⁆) ∶ (◌∈ᵖ L') ， L'.lie_mem'' y.0 z.0 y.1 z.1 ⟯).0
-              x.1
-              (⟮ (⁅ y.0 ， z.0 ⁆) ∶ (◌∈ᵖ L') ， L'.lie_mem'' y.0 z.0 y.1 z.1 ⟯).1)
-          ≐ (⁅ (⁅ x.0 ， y.0 ⁆) ， z.0 ⁆,
-              unfold SetLike.coe ◌∈ᵖ◌ in
-                L'.lie_mem''
-                  (⟮ (⁅ x.0 ， y.0 ⁆) ∶ (◌∈ᵖ L') ， L'.lie_mem'' x.0 y.0 x.1 y.1 ⟯).0
-                  z.0
-                  (⟮ (⁅ x.0 ， y.0 ⁆) ∶ (◌∈ᵖ L') ， L'.lie_mem'' x.0 y.0 x.1 y.1 ⟯).1
-                  z.1)
-            + (⁅ y.0 ， (⁅ x.0 ， z.0 ⁆) ⁆,
-                unfold SetLike.coe ◌∈ᵖ◌ in
-                  L'.lie_mem'' y.0
-                    (⟮ (⁅ x.0 ， z.0 ⁆) ∶ (◌∈ᵖ L') ， L'.lie_mem'' x.0 z.0 x.1 z.1 ⟯).0
-                    y.1
-                    (⟮ (⁅ x.0 ， z.0 ⁆) ∶ (◌∈ᵖ L') ， L'.lie_mem'' x.0 z.0 x.1 z.1 ⟯).1)
-    lie_ring-leibniz-lie x y z = in_eq (Subtype.ext (leibniz_lie x.0 y.0 z.0))
-
-  pub lie_ring-bracket_mem {ℓ κ} :
-      (R : Type ℓ) (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) (x y : ↥ L')
-      → ⁅ x.0 ， y.0 ⁆ ∈ L'
-  unfolding SetLike.coe ◌∈ᵖ◌
-  lie_ring-bracket_mem R L L' x y = L'.lie_mem'' x.0 y.0 x.1 y.1
-
-  -- A Lie subalgebra forms a new Lie ring.
-  instance abbrev pub lie_ring {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L)
-      → LieRing (↥ L')
-  lie_ring R L L' = record {
-    to_add_comm_group = AddSubgroupClass.to_add_comm_group L';
-    to_bracket = record { bracket = λ x y. (⁅ x.0 ， y.0 ⁆, lie_ring-bracket_mem R L L' x y) };
-    add_lie' = lie_ring-add-lie R L L';
-    lie_add' = lie_ring-lie-add R L L';
-    lie_self' = lie_ring-lie_self R L L';
-    leibniz_lie' = lie_ring-leibniz-lie R L L';
-  }
-
-pub from LieSubalgebra use
-    inhabited as LieSubalgebra-inhabited, set_like as LieSubalgebra-set_like,
-    partial_order as LieSubalgebra-partial_order,
-    add_subgroup_class as LieSubalgebra-add_subgroup_class,
-    smul_mem_class as LieSubalgebra-smul_mem_class, set_like-sort as LieSubalgebra-set_like-sort,
-    set_like-coe as LieSubalgebra-set_like-coe, lie_ring as LieSubalgebra-lie_ring
-
-pub mod SMul {ℓ κ} {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ where
-  pub via_lie_subalgebra-mem-to_submodule {μ} :
-      {a : LieSubalgebra α₁ α₂} (a' : ↥ a) → a'.0 ∈ a.to_submodule
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-mem-to_submodule a' = a'.1
-
-  pub via_lie_subalgebra-smul-mem {μ} :
-      {α₃ : Type μ} {a : LieSubalgebra α₁ α₂} (x : SMul α₃ (↥ a.to_submodule)) (a' : α₃) (a'' : ↥ a)
-      → (a' •⟬ x ⟭ (a''.0, unfold SetLike.coe ◌∈ᵖ◌ in a''.1)).0 ∈ a
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-smul-mem x a' a'' = (a' •⟬ x ⟭ (a''.0, a''.1)).1
-
-  abbrev pub via_lie_subalgebra {μ} :
-      {α₃ : Type μ} {a : LieSubalgebra α₁ α₂} (x : SMul α₃ (↥ a.to_submodule)) → SMul α₃ (↥ a)
-  via_lie_subalgebra x = record {
-    smul = λ a a''. ((a •⟬ x ⟭ (a''.0, via_lie_subalgebra-mem-to_submodule {μ} a'')).0,
-        via_lie_subalgebra-smul-mem x a a'');
-  }
-
-pub mod SemigroupAction {ℓ κ μ} {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ {α₃ : Type μ} ⦃sα₃ : Semiring α₃⦄
-    {a : LieSubalgebra α₁ α₂} (x : SemigroupAction α₃ (↥ a.to_submodule)) where
-  pub via_lie_subalgebra-mul_smul :
-      let instance j = SMul.via_lie_subalgebra {a = a} (SemigroupAction-to_smul ⦃i = x⦄) in
-      (x y : α₃) (b : ↥ a) → (x * y) • b ≐ x • y • b
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-mul_smul = x.mul_smul'
-
-  abbrev pub via_lie_subalgebra : SemigroupAction α₃ (↥ a)
-  via_lie_subalgebra = record {
-    to_smul = SMul.via_lie_subalgebra x.to_smul;
-    mul_smul' = via_lie_subalgebra-mul_smul;
-  }
-
-pub mod MulAction {ℓ κ μ} {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-    ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ {α₃ : Type μ} ⦃sα₃ : Semiring α₃⦄
-    {a : LieSubalgebra α₁ α₂} (x : MulAction α₃ (↥ a.to_submodule)) where
-  pub via_lie_subalgebra-one_smul :
-      (b : ↥ a) → 𝟙 •⟨ (SemigroupAction.via_lie_subalgebra x.to_semigroup_action).to_smul ⟩ b ≐ b
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-one_smul = x.one_smul'
-
-  abbrev pub via_lie_subalgebra : MulAction α₃ (↥ a)
-  via_lie_subalgebra = record {
-    to_semigroup_action = SemigroupAction.via_lie_subalgebra x.to_semigroup_action;
-    one_smul' = via_lie_subalgebra-one_smul;
-  }
-
-pub mod DistribMulAction {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ {α₃ : Type μ}
-    ⦃sα₃ : Semiring α₃⦄ {a : LieSubalgebra α₁ α₂} (x : DistribMulAction α₃ (↥ a.to_submodule)) where
-  pub via_lie_subalgebra-smul_zero :
-      (a' : α₃) → a' •⟨ (MulAction.via_lie_subalgebra {a = a} x.to_mul_action).to_smul ⟩ 𝟘 ≐ 𝟘
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-smul_zero = x.smul_zero'
-
-  pub via_lie_subalgebra-smul_add :
-      let instance j =
-        MulAction.via_lie_subalgebra {a = a} (DistribMulAction-to_mul_action ⦃i = x⦄) in
-      (a' : α₃) (x y : ↥ a) → a' • (x + y) ≐ a' • x + a' • y
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-smul_add = x.smul_add'
-
-  abbrev pub via_lie_subalgebra : DistribMulAction α₃ (↥ a)
-  via_lie_subalgebra = record {
-    to_mul_action = MulAction.via_lie_subalgebra x.to_mul_action;
-    smul_zero' = via_lie_subalgebra-smul_zero;
-    smul_add' = via_lie_subalgebra-smul_add;
-  }
-
-pub mod Module {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-    ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ {α₃ : Type μ}
-    ⦃sα₃ : Semiring α₃⦄ {a : LieSubalgebra α₁ α₂} (x : Module α₃ (↥ a.to_submodule)) where
-  pub via_lie_subalgebra-add_smul :
-      let instance j =
-        DistribMulAction.via_lie_subalgebra {a = a} (Module-to_distrib_mul_action ⦃i = x⦄) in
-      (r s : α₃) (x : ↥ a) → (r + s) • x ≐ r • x + s • x
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-add_smul = x.add_smul'
-
-  pub via_lie_subalgebra-zero_smul : (x' : ↥ a)
-      → 𝟘 •⟨ (DistribMulAction.via_lie_subalgebra x.to_distrib_mul_action).to_smul ⟩ x' ≐ 𝟘
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_lie_subalgebra-zero_smul = x.zero_smul'
-
-  abbrev pub via_lie_subalgebra : Module α₃ (↥ a)
-  via_lie_subalgebra = record {
-    to_distrib_mul_action = DistribMulAction.via_lie_subalgebra x.to_distrib_mul_action;
-    add_smul' = via_lie_subalgebra-add_smul;
-    zero_smul' = via_lie_subalgebra-zero_smul;
-  }
-
-pub mod LieSubalgebra where
-  -- A Lie subalgebra inherits module structures from `L`.
-  instance abbrev pub module_subtype_mem {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {R₁ : Type μ} ⦃cR₁ : Coded R₁⦄ ⦃sR₁ : Semiring R₁⦄
-      ⦃smulR₁R : SMul R₁ R⦄ ⦃modR₁L : Module R₁ L⦄ ⦃stR₁ : IsScalarTower R₁ R L⦄
-      (L' : LieSubalgebra R L)
-      → Module R₁ (↥ L')
-  module_subtype_mem R L L' = Module.via_lie_subalgebra (Submodule.module' L'.to_submodule)
-
-  instance pub is_central_scalar_subtype_mem {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {R₁ : Type μ} ⦃cR₁ : Coded R₁⦄ ⦃sR₁ : Semiring R₁⦄
-      ⦃smulR₁R : SMul R₁ R⦄ ⦃smulR₁R' : SMul (R₁ ᵐᵒᵖ) R⦄ ⦃modR₁L : Module R₁ L⦄
-      ⦃modR₁L' : Module (R₁ ᵐᵒᵖ) L⦄ ⦃stR₁ : IsScalarTower R₁ R L⦄
-      ⦃stR₁' : IsScalarTower (R₁ ᵐᵒᵖ) R L⦄ ⦃csR₁L : IsCentralScalar R₁ L⦄ (L' : LieSubalgebra R L)
-      → IsCentralScalar R₁ (↥ L')
-  unfolding SetLike.coe ◌∈ᵖ◌
-  is_central_scalar_subtype_mem R L L' = Submodule.is_central_scalar L'.to_submodule
-
-  instance pub is_scalar_tower_subtype_mem {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {R₁ : Type μ} ⦃cR₁ : Coded R₁⦄ ⦃sR₁ : Semiring R₁⦄
-      ⦃smulR₁R : SMul R₁ R⦄ ⦃modR₁L : Module R₁ L⦄ ⦃stR₁ : IsScalarTower R₁ R L⦄
-      (L' : LieSubalgebra R L)
-      → IsScalarTower R₁ R (↥ L')
-  unfolding SetLike.coe ◌∈ᵖ◌
-  is_scalar_tower_subtype_mem R L L' = Submodule.is_scalar_tower L'.to_submodule
-
-  instance pub is_noetherian_subtype_mem {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) ⦃noeRL : IsNoetherian R L⦄
-      → IsNoetherian R (↥ L')
-  unfolding SetLike.coe ◌∈ᵖ◌
-  is_noetherian_subtype_mem R L L' = is_noetherian_submodule' L'.to_submodule
-
-  instance pub is_artinian_subtype_mem {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) ⦃artRL : IsArtinian R L⦄
-      → IsArtinian R (↥ L')
-  unfolding SetLike.coe ◌∈ᵖ◌
-  is_artinian_subtype_mem R L L' = is_artinian_submodule' L'.to_submodule
-
-  -- A Lie subalgebra forms a new Lie algebra.
-  instance abbrev pub lie_algebra {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L)
-      → LieAlgebra R (↥ L')
-  lie_algebra R L L' = record {
-    to_module = module_subtype_mem R L L';
-    lie_smul' =
-        unfold SetLike.coe ◌∈ᵖ◌ in λ t x y. in_eq (SetCoe.ext {s = ⟦ L' ⟧} (lie-smul t x.0 y.0));
-  }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    pub zero-mem : (L' : LieSubalgebra R L) → 𝟘 {α = L} ∈ L'
-    zero-mem L' = Root.zero-mem _
-
-    pub add-mem : (L' : LieSubalgebra R L) {x y : L} → x ∈ L' → y ∈ L' → x + y ∈ L'
-    add-mem L' h₁ h₂ = Root.add-mem h₁ h₂
-
-    pub sub-mem : (L' : LieSubalgebra R L) {x y : L} → x ∈ L' → y ∈ L' → x - y ∈ L'
-    sub-mem L' h₁ h₂ = search Root.sub-mem
-
-    pub smul-mem : (L' : LieSubalgebra R L) (t : R) {x : L} (h : x ∈ L') → t • x ∈ L'
-    smul-mem L' t h = search SMulMemClass.smul-mem
-
-    pub lie-mem : (L' : LieSubalgebra R L) {x y : L} (hx : x ∈ L') (hy : y ∈ L') → ⁅ x ， y ⁆ ∈ L'
-    unfolding Set SetLike.coe ◌∈ᵖ◌
-    lie-mem L' {x} {y} hx hy = L'.lie_mem'' x y hx hy
-
-    pub mem-carrier : (L' : LieSubalgebra R L) {x : L} → x ∈ L'.carrier ↔ x ∈ ⟦ L' ⟧
+    pub mem-carrier : (N : LieSubmodule R L M) {x : M} → x ∈ N.carrier ↔ x ∈ ⟦ N ⟧
     unfolding SetLike.coe
-    mem-carrier L' = Iff.rfl
+    mem-carrier N = Iff.rfl
 
     pub mem-mk_iff :
-        (S : Set L) (h₁ : (a b : L) → a ∈ S → b ∈ S → a + b ∈ S) (h₂ : El (⇓ S 𝟘))
-        (h₃ : El (∀₂ᵖ λ (c : R) (x : L). x ∈ᵖ S →ᵖ c • x ∈ᵖ S))
-        (h₄ : (x y : L) → x ∈ S → y ∈ S → ⁅ x ， y ⁆ ∈ S) {x : L}
+        (S : Set M) (h₁ : (a b : M) → a ∈ S → b ∈ S → a + b ∈ S) (h₂ : El (⇓ S 𝟘))
+        (h₃ : El (∀₂ᵖ λ (c : R) (x : M). x ∈ᵖ S →ᵖ c • x ∈ᵖ S))
+        (h₄ : El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ S →ᵖ ⁅ x ， m ⁆ ∈ᵖ S)) {x : M}
         → x ∈ mk (Submodule-mk (AddSubmonoid.mk (AddSubsemigroup.mk S h₁) unfold ◌∈ᵖ◌ in h₂) h₃) h₄
           ↔ x ∈ S
     unfolding SetLike.coe ◌∈ᵖ◌
     mem-mk_iff S h₁ h₂ h₃ h₄ = Iff.rfl
 
-    pub mem-to_submodule : (L' : LieSubalgebra R L) {x : L} → x ∈ L'.to_submodule ↔ x ∈ L'
-    unfolding SetLike.coe ◌∈ᵖ◌
-    mem-to_submodule L' = Iff.rfl
-
     pub mem-mk_iff' :
-        (p : Submodule R L) (h : (x y : L) → x ∈ p.carrier → y ∈ p.carrier → ⁅ x ， y ⁆ ∈ p.carrier)
-        {x : L}
+        (p : Submodule R M)
+        (h : El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ p.carrier →ᵖ ⁅ x ， m ⁆ ∈ᵖ p.carrier)) {x : M}
         → x ∈ mk p h ↔ x ∈ p
     unfolding SetLike.coe ◌∈ᵖ◌
     mem-mk_iff' p h = Iff.rfl
 
-    pub mem-coe : (L' : LieSubalgebra R L) {x : L} → x ∈ ⟦ L' ⟧ ↔ x ∈ L'
-    unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-coe L' = Iff.rfl
+    pub mem-to_submodule : (N : LieSubmodule R L M) {x : M} → x ∈ N.to_submodule ↔ x ∈ N
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-to_submodule N = Iff.rfl
 
-    pub coe-bracket : (L' : LieSubalgebra R L) (x y : ↥ L') → (⁅ x ， y ⁆).0 ≡ ⁅ x.0 ， y.0 ⁆
-    coe-bracket L' x y = refl
+    pub mem-coe : (N : LieSubmodule R L M) {x : M} → x ∈ ⟦ N ⟧ ↔ x ∈ N
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-coe N = Iff.rfl
 
-    pub ext_iff : (L' : LieSubalgebra R L) (x y : ↥ L') → x ≡ y ↔ x.0 ≡ y.0
-    ext_iff L' x y = Subtype.ext_iff
+    pub zero-mem : (N : LieSubmodule R L M) → 𝟘 {α = M} ∈ N
+    zero-mem N = Root.zero-mem _
 
-    pub coe-zero_iff_zero : (L' : LieSubalgebra R L) (x : ↥ L') → x.0 ≡ 𝟘 ↔ x ≡ 𝟘
-    coe-zero_iff_zero L' x = simp ext_iff Iff.rfl
+  instance abbrev pub set_like-sort {ℓ κ μ} :
+      {R : Type ℓ} {L : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+      → CoeSort (LieSubmodule R L M)
+  set_like-sort {M} = record { sort = λ x. Subtype λ (x' : M). x' ∈ᵖ x }
 
-    pub ext : (L₁' L₂' : LieSubalgebra R L) (h : (x : L) → x ∈ L₁' ↔ x ∈ L₂') → L₁' ≡ L₂'
-    ext L₁' L₂' h = grind SetLike.ext
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} where
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub mk-eq-zero :
+          (N : LieSubmodule R L M) {x : M} (h : x ∈ N) → ⟮ x ∶ (◌∈ᵖ N) ， h ⟯ ≡ 𝟘 ↔ x ≡ 𝟘
+      mk-eq-zero N h = Subtype.ext_iff
 
-    pub ext_iff' : (L₁' L₂' : LieSubalgebra R L) → L₁' ≡ L₂' ↔ ((x : L) → x ∈ L₁' ↔ x ∈ L₂')
-    ext_iff' L₁' L₂' = SetLike.ext_iff
+      pub coe-to_set-mk :
+          (S : Set M) (h₁ : (a b : M) → a ∈ S → b ∈ S → a + b ∈ S) (h₂ : El (⇓ S 𝟘))
+          (h₃ : El (∀₂ᵖ λ (c : R) (x : M). x ∈ᵖ S →ᵖ c • x ∈ᵖ S))
+          (h₄ : El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ S →ᵖ ⁅ x ， m ⁆ ∈ᵖ S))
+          → ⟦ mk
+              (record {
+                to_add_submonoid = record {
+                  to_add_subsemigroup = record { carrier = S; add_mem'' = h₁ };
+                  zero_mem'' = unfold ◌∈ᵖ◌ in h₂;
+                };
+                smul_mem'' = h₃;
+              })
+              h₄ ⟧
+            ≡ S
+      unfolding SetLike.coe
+      coe-to_set-mk S h₁ h₂ h₃ h₄ = refl
 
-    pub mk-coe :
-        (S : Set L) (h₁ : (a b : L) → a ∈ S → b ∈ S → a + b ∈ S) (h₂ : El (⇓ S 𝟘))
-        (h₃ : El (∀₂ᵖ λ (c : R) (x : L). x ∈ᵖ S →ᵖ c • x ∈ᵖ S))
-        (h₄ : (x y : L) → x ∈ S → y ∈ S → ⁅ x ， y ⁆ ∈ S)
-        → ⟦ mk
-            (record {
-              to_add_submonoid = record {
-                to_add_subsemigroup = record { carrier = S; add_mem'' = h₁ };
-                zero_mem'' = unfold ◌∈ᵖ◌ in h₂;
-              };
-              smul_mem'' = h₃;
-            })
-            h₄ ⟧
-          ≡ S
+      pub to_submodule-mk :
+          (p : Submodule R M)
+          (h : El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ p.carrier →ᵖ ⁅ x ， m ⁆ ∈ᵖ p.carrier))
+          → (mk p h).to_submodule ≡ p
+      to_submodule-mk p h = refl
+
+      pub to_submodule-Injective : Injective λ (a : LieSubmodule R L M). a.to_submodule
+      to_submodule-Injective = Injective.fold λ a b h.
+          subst
+            (λ t.
+              (lm : El (
+                ∀ᵖ λ (x : L). ∀ᵖ λ (m : M).
+                  m ∈ᵖ t.to_add_submonoid.to_add_subsemigroup.carrier
+                  →ᵖ Bracket-bracket x m ∈ᵖ t.to_add_submonoid.to_add_subsemigroup.carrier))
+              → a ≡ record { to_submodule = t; lie_mem' = lm })
+            h (λ lm. refl) b.lie_mem'
+
+      pub ext : (N N' : LieSubmodule R L M) (h : (m : M) → m ∈ N ↔ m ∈ N') → N ≡ N'
+      ext N N' h = grind SetLike.ext
+
+      pub ext_iff : {N N' : LieSubmodule R L M} → N ≡ N' ↔ ((m : M) → m ∈ N ↔ m ∈ N')
+      ext_iff {N} {N'} = (λ p m. rw p Iff.rfl, ext N N')
+
+      pub to_submodule_inj : (N N' : LieSubmodule R L M) → N.to_submodule ≡ N'.to_submodule ↔ N ≡ N'
+      to_submodule_inj N N' = Injective.eq_iff to_submodule-Injective
+
+    -- Copy of a `LieSubmodule` with a new `carrier` equal to the old one.
+    unfoldable pub copy {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ (N : LieSubmodule R L M) (s : Set M)
+        (hs : s ≐ ⟦ N ⟧)
+        → LieSubmodule R L M
     unfolding SetLike.coe
-    mk-coe S h₁ h₂ h₃ h₄ = refl
-
-    pub to_submodule-mk :
-        (p : Submodule R L) (h : (x y : L) → x ∈ p.carrier → y ∈ p.carrier → ⁅ x ， y ⁆ ∈ p.carrier)
-        → (mk p h).to_submodule ≡ p
-    to_submodule-mk p h = refl
-
-    pub coe-Injective : Injective (⟦◌⟧ {F = LieSubalgebra R L})
-    coe-Injective = SetLike.coe-Injective
-
-    pub coe-Set-eq : (L₁' L₂' : LieSubalgebra R L) → ⟦ L₁' ⟧ ≡ ⟦ L₂' ⟧ ↔ L₁' ≡ L₂'
-    coe-Set-eq L₁' L₂' = SetLike.coe-Set-eq
-
-    pub to_submodule-Injective : Injective λ (a : LieSubalgebra R L). a.to_submodule
-    unfolding SetLike.coe
-    to_submodule-Injective = Injective.fold λ a b h. (coe-Set-eq a b).0 (SetLike.ext'_iff.0 h)
-
-    pub to_submodule_inj :
-        (L₁' L₂' : LieSubalgebra R L) → L₁'.to_submodule ≡ L₂'.to_submodule ↔ L₁' ≡ L₂'
-    to_submodule_inj L₁' L₂' = Injective.eq_iff to_submodule-Injective
-
-    pub coe-to_submodule : (L' : LieSubalgebra R L) → ⟦ L'.to_submodule ⟧ ≡ ⟦ L' ⟧
-    unfolding Set SetLike.coe
-    coe-to_submodule L' = refl
-
-  instance abbrev pub has_bracket_subtype_mem {ℓ κ μ} :
-      {R : Type ℓ} {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) {M : Type μ} ⦃gM : AddCommGroup M⦄
-      ⦃modLM : LieRingModule L M⦄
-      → Bracket (↥ L') M
-  has_bracket_subtype_mem L' = record { bracket = λ x m. ⁅ x.0 ， m ⁆ }
-
-  pub coe-bracket_of_module {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) {M : Type μ} ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modLM : LieRingModule L M⦄ (x : ↥ L') (m : M)
-      → ⁅ x ， m ⁆ ≡ ⁅ x.0 ， m ⁆
-  coe-bracket_of_module L' x m = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ where
-    instance pub is_lie_tower_subtype_mem {μ} :
-        (L' : LieSubalgebra R L) {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modLM : LieRingModule L M⦄
-        → IsLieTower (↥ L') L M
-    is_lie_tower_subtype_mem L' = IsLieTower.intro λ x. leibniz_lie x.0
-
-    mod _ {μ} (L' : LieSubalgebra R L) {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modLM : LieRingModule L M⦄ where
-      pub lie_ring_module-add-lie :
-          (x y : ↥ L') (m : M) → ⁅ x.0 + y.0 ， m ⁆ ≐ ⁅ x.0 ， m ⁆ + ⁅ y.0 ， m ⁆
-      lie_ring_module-add-lie x y m = in_eq (add-lie x.0 y.0 m)
-
-      pub lie_ring_module-lie-add :
-          (x : ↥ L') (y m : M) → ⁅ x.0 ， y + m ⁆ ≐ ⁅ x.0 ， y ⁆ + ⁅ x.0 ， m ⁆
-      lie_ring_module-lie-add x y m = in_eq (lie-add x.0 y m)
-
-      pub lie_ring_module-leibniz-lie : (x y : ↥ L') (m : M)
-          → ⁅ x ， (⁅ y.0 ， m ⁆) ⁆ ≐ ⁅ (⁅ x ， y.0 ⁆) ， m ⁆ + ⁅ y.0 ， (⁅ x ， m ⁆) ⁆
-      lie_ring_module-leibniz-lie x y m = in_eq (leibniz_lie x y.0 m)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    -- Given a Lie algebra `L` containing a Lie subalgebra `L' ⊆ L`, together with a Lie ring module
-    -- `M` of `L`, we may regard `M` as a Lie ring module of `L'` by restriction.
-    instance abbrev pub lie_ring_module {μ} :
-        (L' : LieSubalgebra R L) {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modLM : LieRingModule L M⦄
-        → LieRingModule (↥ L') M
-    lie_ring_module L' = record {
-      to_bracket = has_bracket_subtype_mem L';
-      add_lie' = lie_ring_module-add-lie L';
-      lie_add' = lie_ring_module-lie-add L';
-      leibniz_lie' = lie_ring_module-leibniz-lie L';
+    copy {M} N s hs = record {
+      to_submodule = record {
+        to_add_submonoid = record {
+          to_add_subsemigroup = record {
+            carrier = s;
+            add_mem'' = λ a b x y.
+                rw (out_eq hs) (N.add_mem'' a b (rw (out_eq hs) at x) (rw (out_eq hs) at y));
+          };
+          zero_mem'' =
+              simp (out_eq hs, SetLike.mem-coe) (mathlib.Algebra.Group.Submonoid.Defs.zero-mem N);
+        };
+        smul_mem'' = rw (out_eq hs) (
+            enc {P = (c : R) (x : M) → x ∈ N.carrier → c • x ∈ N.carrier}
+              λ c _. Submodule.smul-mem' N.to_submodule c);
+      };
+      lie_mem' = unfold SetLike.coe in rw (out_eq hs) N.lie_mem';
     }
 
-    -- Given a Lie algebra `L` containing a Lie subalgebra `L' ⊆ L`, together with a Lie module `M`
-    -- of `L`, we may regard `M` as a Lie module of `L'` by restriction.
-    instance pub lie_module {μ} :
-        (L' : LieSubalgebra R L) {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃modRM : Module R M⦄ ⦃lmR : LieModule R L M⦄
-        → LieModule R (↥ L') M
-    lie_module L' =
-        LieModule.mk
-          (λ t x m. in_eq (
-            coe-bracket_of_module L' (t • x) m
-            ∙ ap {A = L} (λ y. ⁅ y ， m ⁆)
-                (unfold SetLike.coe ◌∈ᵖ◌ in Submodule.coe-smul_of_tower {p = L'.to_submodule} t x)
-            ∙ smul-lie t x.0 m
-            ∙ sym (ap (λ z. t • z) (coe-bracket_of_module L' x m))))
-          λ t x m. in_eq (
-            coe-bracket_of_module L' x (t • m)
-            ∙ lie-smul t x.0 m
-            ∙ sym (ap (λ z. t • z) (coe-bracket_of_module L' x m)))
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub coe-copy : (S : LieSubmodule R L M) (s : Set M) (hs : s ≐ ⟦ S ⟧) → ⟦ copy S s hs ⟧ ≡ s
+      unfolding copy SetLike.coe
+      coe-copy S s hs = refl
 
-pub from LieSubalgebra use
-    module_subtype_mem as LieSubalgebra-module_subtype_mem,
-    is_central_scalar_subtype_mem as LieSubalgebra-is_central_scalar_subtype_mem,
-    is_scalar_tower_subtype_mem as LieSubalgebra-is_scalar_tower_subtype_mem,
-    is_noetherian_subtype_mem as LieSubalgebra-is_noetherian_subtype_mem,
-    is_artinian_subtype_mem as LieSubalgebra-is_artinian_subtype_mem,
-    lie_algebra as LieSubalgebra-lie_algebra,
-    has_bracket_subtype_mem as LieSubalgebra-has_bracket_subtype_mem,
-    is_lie_tower_subtype_mem as LieSubalgebra-is_lie_tower_subtype_mem,
-    lie_ring_module as LieSubalgebra-lie_ring_module, lie_module as LieSubalgebra-lie_module
+      pub copy-eq : (S : LieSubmodule R L M) (s : Set M) (hs : s ≐ ⟦ S ⟧) → copy S s hs ≡ S
+      unfolding Injectiveᵖ copy SetLike.coe
+      copy-eq S s hs = out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ hs)
 
-pub mod LieModuleHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    -- An `L`-equivariant map of Lie modules `M → N` is `L'`-equivariant for any Lie subalgebra
-    -- `L' ⊆ L`.
-    unfoldable pub restrict_lie {μ ν} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modLM : LieRingModule L M⦄ {N : Type ν}
-        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modLN : LieRingModule L N⦄ ⦃modRN : Module R N⦄
-        ⦃modRM : Module R M⦄ (f : LieModuleHom R L M N) (L' : LieSubalgebra R L)
-        → LieModuleHom R (↥ L') M N
-    restrict_lie f L' = record {
-      to_linear_map = f.to_linear_map;
-      map_lie'' = unfold DFunLike.coe in in_all₂ λ x m. in_eq (map-lie f x.0 m);
+      instance abbrev pub lie_ring_module_subtype_mem :
+          (N : LieSubmodule R L M) → LieRingModule L (↥ N)
+      lie_ring_module_subtype_mem N = record {
+        to_bracket = record {
+          bracket = λ x m. (⁅ x ， m.0 ⁆,
+              unfold SetLike.coe ◌∈ᵖ◌ in
+                let u = cR in let u = cL in let u = cM in N.lie_mem' ⬝ x ⬝ m.0 ⬝ m.1);
+        };
+        add_lie' = unfold SetLike.coe ◌∈ᵖ◌ in λ x y m. in_eq (SetCoe.ext (add-lie x y m.0));
+        lie_add' = unfold SetLike.coe ◌∈ᵖ◌ in λ x m n. in_eq (SetCoe.ext (lie-add x m.0 n.0));
+        leibniz_lie' = unfold SetLike.coe ◌∈ᵖ◌ in λ x y m. in_eq (SetCoe.ext (leibniz_lie x y m.0));
+      }
+
+      pub coe-zero : (N : LieSubmodule R L M) → (𝟘 {α = ↥ N}).0 ≡ 𝟘
+      coe-zero N = refl
+
+      pub coe-add : (N : LieSubmodule R L M) (m m' : ↥ N) → (m + m').0 ≡ m.0 + m'.0
+      coe-add N m m' = refl
+
+      pub coe-neg : (N : LieSubmodule R L M) (m : ↥ N) → (- m).0 ≡ - m.0
+      coe-neg N m = refl
+
+      pub coe-sub : (N : LieSubmodule R L M) (m m' : ↥ N) → (m - m').0 ≡ m.0 - m'.0
+      coe-sub N m m' = refl
+
+      pub coe-smul : (N : LieSubmodule R L M) (t : R) (m : ↥ N) → (t • m).0 ≡ t • m.0
+      coe-smul N t m = refl
+
+      pub coe-bracket : (N : LieSubmodule R L M) (x : L) (m : ↥ N) → (⁅ x ， m ⁆).0 ≡ ⁅ x ， m.0 ⁆
+      coe-bracket N x m = refl
+
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      instance pub is_noetherian_subtype_mem :
+          ⦃noeRM : IsNoetherian R M⦄ (N : LieSubmodule R L M) → IsNoetherian R (↥ N)
+      unfolding SetLike.coe ◌∈ᵖ◌
+      is_noetherian_subtype_mem N = is_noetherian_submodule' N.to_submodule
+
+      instance pub is_artinian_subtype_mem :
+          ⦃artRM : IsArtinian R M⦄ (N : LieSubmodule R L M) → IsArtinian R (↥ N)
+      unfolding SetLike.coe ◌∈ᵖ◌
+      is_artinian_subtype_mem N = is_artinian_submodule' N.to_submodule
+
+      instance pub is_torsion_free_subtype_mem :
+          (N : LieSubmodule R L M) ⦃tfRM : Module.IsTorsionFree R M⦄ → Module.IsTorsionFree R (↥ N)
+      unfolding SetLike.coe ◌∈ᵖ◌
+      is_torsion_free_subtype_mem N =
+          Ideal.is_torsion_free_subtype_mem_submodule {I = N.to_submodule}
+
+  pub restr-smul-mem' {ℓ κ μ} :
+      {R : Type ℓ} {L : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+      (N : LieSubmodule R L M) (r : R) (m : M)
+      → m ∈ N
+      → r • m ∈ N
+  restr-smul-mem' N = smul_mem_class.smul_mem' N
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    -- Given a Lie submodule `N` of a Lie module `M` over a Lie algebra `L`, and a Lie subalgebra
+    -- `H ≤ L`, `restr N H` is the same submodule but viewed as a Lie submodule over `H`.
+    unfoldable pub restr : ⦃algRL : LieAlgebra R L⦄ (N : LieSubmodule R L M) (H : LieSubalgebra R L)
+        → LieSubmodule R (↥ H) M
+    unfolding SetLike.coe ◌∈ᵖ◌
+    restr N H = record {
+      to_submodule = record {
+        to_add_submonoid = record {
+          to_add_subsemigroup = record { carrier = ⟦ N ⟧; add_mem'' = N.add_mem'' };
+          zero_mem'' = N.zero_mem'';
+        };
+        smul_mem'' =
+            enc {P = (r : R) (m : M) → m ∈ N → r • m ∈ N} λ r m. SMulMemClass.smul-mem {s = N} r;
+      };
+      lie_mem' = in_all₂ λ x m. in_all λ h. N.lie_mem' ⬝ x.0 ⬝ m ⬝ h;
     }
 
-    pub coe-restrict_lie {μ ν} :
-        (L' : LieSubalgebra R L) {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modLM : LieRingModule L M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
-        ⦃modLN : LieRingModule L N⦄ ⦃modRN : Module R N⦄ ⦃modRM : Module R M⦄
-        (f : LieModuleHom R L M N)
-        → ⟦ restrict_lie f L' ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe restrict_lie
-    coe-restrict_lie L' f = refl
+    pub mem-restr :
+        ⦃algRL : LieAlgebra R L⦄ {N : LieSubmodule R L M} {H : LieSubalgebra R L} {m : M}
+        → m ∈ restr N H ↔ m ∈ N
+    unfolding restr
+    mem-restr = Iff.rfl
 
-pub mod LieSubalgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (L' : LieSubalgebra R L) where
-    -- The embedding of a Lie subalgebra into the ambient space as a morphism of Lie algebras.
-    unfoldable pub incl : ↥ L' →ₗ⁅⁆⟨ R ⟩ L
-    unfolding SetLike.coe Submodule.subtype ◌∈ᵖ◌
-    incl = record { to_linear_map = Submodule.subtype L'.to_submodule; map_lie'' = λ _ _. in_refl }
+    pub restr-to_submodule :
+        ⦃algRL : LieAlgebra R L⦄ (N : LieSubmodule R L M) (H : LieSubalgebra R L)
+        → (restr N H).to_submodule ≡ N.to_submodule
+    unfolding restr
+    restr-to_submodule N H = refl
 
-    pub coe-incl : ⟦ incl ⟧ ≡ λ a. a.0
-    unfolding DFunLike.coe incl
-    coe-incl = refl
+    instance pub lie_module :
+        (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ ⦃lmR : LieModule R L M⦄
+        → LieModule R L (↥ N)
+    unfolding ◌∈ᵖ◌
+    lie_module N =
+        LieModule.mk (dec (in_all₃ λ t x y. in_eq (SetCoe.ext (smul-lie t x y.0))))
+          λ t x y. in_eq (SetCoe.ext (lie-smul t x y.0))
 
-    -- The embedding of a Lie subalgebra into the ambient space as a morphism of Lie modules.
-    unfoldable pub incl' : LieModuleHom R (↥ L') (↥ L') L
-    unfolding SetLike.coe Submodule.subtype ◌∈ᵖ◌
-    incl' = record {
-      to_linear_map = Submodule.subtype L'.to_submodule;
-      map_lie'' = in_all₂ λ _ _. in_refl;
+    instance abbrev pub unique : ⦃ssM : Subsingleton M⦄ → Unique (LieSubmodule R L M)
+    unique = record {
+      to_inhabited = record { default = 𝟘 };
+      uniq' =
+          unfold law in
+          λ x. in_eq (
+            (to_submodule_inj x 𝟘).0
+              (Subsingleton.elim x.to_submodule (𝟘 {α = LieSubmodule R L M}).to_submodule));
     }
 
-    pub coe-incl' : ⟦ incl' ⟧ ≡ λ a. a.0
-    unfolding DFunLike.coe incl'
-    coe-incl' = refl
-
-pub mod LieHom where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ (f : L →ₗ⁅⁆⟨ R ⟩ L₂) where
-    -- The range of a morphism of Lie algebras is a Lie subalgebra.
-    unfoldable pub range : LieSubalgebra R L₂
-    range =
-        let x : Submodule R L₂ = LinearMap.range f.to_linear_map in
-        record {
-          to_submodule = x;
-          lie_mem'' =
-              unfold DFunLike.coe LinearMap.range Set Set.range Submodule.copy ◌∈ᵖ◌ in
-              λ _ _ a. obtain (out_ex a) λ x h. rw (← out_eq h) λ a.
-                obtain (out_ex a) λ y h. rw (← out_eq h) (in_ex ⁅ x ， y ⁆ (in_eq (map-lie f x y)));
-        }
-
-    pub coe-range : ⟦ range ⟧ ≡ Set.range ⟦ f ⟧
-    unfolding DFunLike.coe range SetLike.coe
-    coe-range = LinearMap.coe-range f.to_linear_map
-
-    pub mem-range : (x : L₂) → x ∈ range ↔ ∃ λ (y : L). ⟦ f ⟧ y ≡ x
-    unfolding DFunLike.coe range
-    mem-range x = Iff.trans (Iff.symm (LieSubalgebra.mem-to_submodule range)) LinearMap.mem-range
-
-    pub mem-range_self : (x : L) → ⟦ f ⟧ x ∈ range
-    unfolding DFunLike.coe range
-    mem-range_self x =
-        (LieSubalgebra.mem-to_submodule range).0 (LinearMap.mem-range_self f.to_linear_map x)
-
-    -- We can restrict a morphism to a (surjective) map to its range.
-    unfoldable pub range_restrict : L →ₗ⁅⁆⟨ R ⟩ ↥ range
-    unfolding range SetLike.coe ◌∈ᵖ◌
-    range_restrict =
-        let x : ◌→ₗ⟨◌⟩◌ L R (↥ (LinearMap.range f.to_linear_map)) ⦃mN = _⦄
-            ⦃modRN = Submodule.has_module (LinearMap.range f.to_linear_map)⦄ =
-          LinearMap.range_restrict f.to_linear_map in
-        record {
-          to_linear_map = x;
-          map_lie'' =
-              unfold DFunLike.coe LinearMap.cod_restrict in
-              λ x y. in_eq (Subtype.ext (map-lie f x y));
-        }
-
-    pub range_restrict_apply : (x : L) → ⟦ range_restrict ⟧ x ≡ (⟦ f ⟧ x, mem-range_self x)
-    unfolding DFunLike.coe range_restrict LinearMap.cod_restrict
-    range_restrict_apply x = refl
-
-    pub Surjective-range_restrict : Surjective ⟦ range_restrict ⟧
-    unfolding DFunLike.coe range_restrict LinearMap.cod_restrict
-    Surjective-range_restrict =
-        Surjective.fold λ (y, hy). obtain ((mem-range y).0 hy) λ x e. ∣ (x, Subtype.ext e) ∣₁
-
-    pub equiv_range_of_injective-range_restrict-Bijective :
-        (h : Injective ⟦ f ⟧) → Bijective ⟦ range_restrict ⟧
-    unfolding Bijectiveᵖ DFunLike.coe range_restrict LinearMap.cod_restrict
-    equiv_range_of_injective-range_restrict-Bijective h =
-        in_and (Injective.fold λ x y hxy. Injective.unfold h x y (simp Subtype.mk-eq-mk at hxy))
-          Surjective-range_restrict
-
-    -- A Lie algebra is equivalent to its range under an injective Lie algebra morphism.
-    unfoldable pub equiv_range_of_injective : (h : Injective ⟦ f ⟧) → L ≃ₗ⁅⁆⟨ R ⟩ ↥ range
-    equiv_range_of_injective h =
-        LieEquiv.of_bijective range_restrict (equiv_range_of_injective-range_restrict-Bijective h)
-
-    pub equiv_range_of_injective_apply : (h : Injective ⟦ f ⟧) (x : L)
-        → ⟦ equiv_range_of_injective h ⟧ x ≡ (⟦ f ⟧ x, mem-range_self x)
-    unfolding DFunLike.coe LieEquiv.of_bijective equiv_range_of_injective range_restrict
-        LinearMap.cod_restrict
-    equiv_range_of_injective_apply h x = refl
+pub from LieSubmodule use
+    coded as LieSubmodule-coded, set_like as LieSubmodule-set_like,
+    partial_order as LieSubmodule-partial_order,
+    add_subgroup_class as LieSubmodule-add_subgroup_class,
+    smul_mem_class as LieSubmodule-smul_mem_class, has_zero as LieSubmodule-has_zero,
+    inhabited as LieSubmodule-inhabited,
+    can_lift_submodule_to as LieSubmodule-can_lift_submodule_to,
+    set_like-coe as LieSubmodule-set_like-coe, set_like-sort as LieSubmodule-set_like-sort,
+    lie_ring_module_subtype_mem as LieSubmodule-lie_ring_module_subtype_mem,
+    is_noetherian_subtype_mem as LieSubmodule-is_noetherian_subtype_mem,
+    is_artinian_subtype_mem as LieSubmodule-is_artinian_subtype_mem,
+    is_torsion_free_subtype_mem as LieSubmodule-is_torsion_free_subtype_mem,
+    lie_module as LieSubmodule-lie_module, unique as LieSubmodule-unique
 
 pub mod Submodule where
-  pub exists_LieSubalgebra-coe-eq_iff {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (p : Submodule R L)
-      → ∃ (λ (K : LieSubalgebra R L). K.to_submodule ≡ p)
-        ↔ ((x y : L) → x ∈ p → y ∈ p → ⁅ x ， y ⁆ ∈ p)
-  unfolding Set SetLike.coe ◌∈ᵖ◌
-  exists_LieSubalgebra-coe-eq_iff {L} p =
-      (λ e. obtain e λ K hK.
-          subst (λ q. (x y : L) → x ∈ q → y ∈ q → ⁅ x ， y ⁆ ∈ q) hK
-            λ x y hx hy. LieSubalgebra.lie-mem' K hx hy,
+  pub exists_LieSubmodule-coe-eq_iff {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ (p : Submodule R M)
+      → ∃ (λ (N : LieSubmodule R L M). N.to_submodule ≡ p)
+        ↔ ((x : L) (m : M) → m ∈ p → ⁅ x ， m ⁆ ∈ p)
+  unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  exists_LieSubmodule-coe-eq_iff L p =
+      (λ e x m hm.
+          obtain e
+            λ N hN. grind only (hN, LieSubmodule.lie-mem N {x = x} {m = m} (rw (← hN) at hm)),
         λ h.
           ∣ (record {
             to_submodule = p;
-            lie_mem'' = dec (in_all₂ λ x y. in_all₂ λ hx hy. h x y hx hy);
+            lie_mem' = in_all₂ λ x m. in_all λ hm.
+                let k : Bracket-bracket x m ∈ p.to_add_submonoid.to_add_subsemigroup.carrier =
+                  h x m hm in
+                k;
           },
             refl) ∣₁)
 
 pub mod LieSubalgebra where
   mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
       ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    pub incl-range : (K : LieSubalgebra R L) → LieHom.range (incl K) ≡ K
-    unfolding LieHom.range incl
-    incl-range K = (to_submodule_inj _ _).0 (Submodule.range-subtype K.to_submodule)
+    -- Given a Lie subalgebra `K ⊆ L`, if we view `L` as a `K`-module by restriction, it contains
+    -- a distinguished Lie submodule for the action of `K`, namely `K` itself.
+    unfoldable pub to_lie_submodule : (K : LieSubalgebra R L) → LieSubmodule R (↥ K) L
+    to_lie_submodule K = record {
+      to_submodule = K.to_submodule;
+      lie_mem' = unfold SetLike.coe ◌∈ᵖ◌ in in_all₂ λ x x'. in_all (lie-mem K x.1);
+    }
 
-    mod _ {μ} {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄ ⦃algRL₂ : LieAlgebra R L₂⦄ where
-      -- The image of a Lie subalgebra under a Lie algebra morphism is a Lie subalgebra of the
-      -- codomain.
-      unfoldable pub map : (f : L →ₗ⁅⁆⟨ R ⟩ L₂) (K : LieSubalgebra R L) → LieSubalgebra R L₂
-      map f K =
-          let x : Submodule R L₂ = Submodule.map f.to_linear_map K.to_submodule in
-          record {
-            to_submodule = x;
-            lie_mem'' =
-                unfold DFunLike.coe Set Set.image SetLike.coe Submodule.map ◌∈ᵖ◌ in
-                λ x y hx hy.
-                  obtain {P = λ a. a ∈ ⟦ K.to_submodule ⟧ × ⟦ f.to_linear_map ⟧ a ≡ x} (dec hx)
-                    λ (a : L) (ha, e). rw (← e) (
-                      obtain {P = λ b. b ∈ ⟦ K.to_submodule ⟧ × ⟦ f.to_linear_map ⟧ b ≡ y} (dec hy)
-                        λ (b : L) (hb, e'). rw (← e') (
-                          dec (
-                            in_ex ⁅ a ， b ⁆ (
-                              in_and (lie-mem K (dec ha) (dec hb))
-                                (in_eq (LieHom.map-lie f a b))))));
-          }
+    pub coe-to_lie_submodule :
+        (K : LieSubalgebra R L) → (to_lie_submodule K).to_submodule ≡ K.to_submodule
+    unfolding to_lie_submodule
+    coe-to_lie_submodule K = refl
 
-      pub mem-map : (f : L →ₗ⁅⁆⟨ R ⟩ L₂) (K : LieSubalgebra R L) (x : L₂)
-          → x ∈ map f K ↔ ∃ λ (y : L). y ∈ K × ⟦ f ⟧ y ≡ x
-      unfolding map SetLike.coe ◌∈ᵖ◌
-      mem-map f K x =
-          let s = Submodule.mem-map in
-          (λ h. ∥∥₁_map (s.0 h) λ (y, (hy, e)). (y, (hy, c y ∙ e)),
-            λ h. s.1 (∥∥₁_map h λ (y, (hy, e)). (y, (hy, sym (c y) ∙ e))))
-        where
-          c : (y : L) → ⟦ f ⟧ y ≡ ⟦ f.to_linear_map ⟧ y
-          c y = unfold DFunLike.coe in refl
+    pub mem-to_lie_submodule : {K : LieSubalgebra R L} (x : L) → x ∈ to_lie_submodule K ↔ x ∈ K
+    mem-to_lie_submodule x = unfold to_lie_submodule SetLike.coe ◌∈ᵖ◌ in Iff.rfl
 
-      pub mem-map-Submodule : (K : LieSubalgebra R L) (e : L ≃ₗ⁅⁆⟨ R ⟩ L₂) (x : L₂)
-          → x ∈ map e.to_lie_hom K
-            ↔ x ∈ Submodule.map (LieEquiv.to_linear_equiv e).to_linear_map K.to_submodule
-      unfolding LieEquiv.to_linear_equiv map SetLike.coe ◌∈ᵖ◌
-      mem-map-Submodule K e x = Iff.rfl
-
-      -- The preimage of a Lie subalgebra under a Lie algebra morphism is a Lie subalgebra of the
-      -- domain.
-      unfoldable pub comap : (f : L →ₗ⁅⁆⟨ R ⟩ L₂) (K₂ : LieSubalgebra R L₂) → LieSubalgebra R L
-      comap f K₂ =
-          let x : Submodule R L = Submodule.comap f.to_linear_map K₂.to_submodule in
-          record {
-            to_submodule = x;
-            lie_mem'' =
-                unfold DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in
-                λ x y hx hy.
-                  let this = lie-mem K₂ hx hy in simp (LieHom.map-lie, mem-to_submodule) this;
-          }
-
-      pub mem-comap :
-          (f : L →ₗ⁅⁆⟨ R ⟩ L₂) (K₂ : LieSubalgebra R L₂) {x : L} → x ∈ comap f K₂ ↔ ⟦ f ⟧ x ∈ K₂
-      unfolding DFunLike.coe comap
-      mem-comap f K₂ =
-          Iff.trans (Iff.symm (mem-to_submodule (comap f K₂)))
-            (Iff.trans (Submodule.mem-comap {f = f.to_linear_map}) (mem-to_submodule K₂))
-
-  -- A Lie subalgebra is equivalent to its push forward along an injective linear map.
-  unfoldable pub equiv_map_of_injective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ (f : L →ₗ⁅⁆⟨ R ⟩ L₂) (K : LieSubalgebra R L) (hf : Injective ⟦ f ⟧)
-      → ↥ K ≃ₗ⁅⁆⟨ R ⟩ ↥ (map f K)
-  unfolding DFunLike.coe Equiv.Set.image Equiv.Set.image_of_inj_on map SetLike.coe
-      Submodule.equiv_map_of_injective ◌∈ᵖ◌
-  equiv_map_of_injective {R} f K hf =
-      let e =
-        Submodule.equiv_map_of_injective {σ₂₁ = RingHom.id R} f.to_linear_map hf K.to_submodule in
-      record {
-        to_lie_hom = record {
-          to_linear_map = e.to_linear_map;
-          map_lie'' = λ x y. in_eq (Subtype.ext (LieHom.map-lie f x.0 y.0));
-        };
-        inv_fun = e.inv_fun;
-        left_inv' = e.left_inv';
-        right_inv' = e.right_inv';
-      }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    mod _ {μ} {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄ ⦃algRL₂ : LieAlgebra R L₂⦄
-        (f : L →ₗ⁅⁆⟨ R ⟩ L₂) (K : LieSubalgebra R L) where
-      pub equiv_map_of_injective-inv_fun-coe-exists_mem_apply_eq :
-          (a : ↥ (Submodule.map f.to_linear_map K.to_submodule))
-          → El (∃ᵖ λ (x : L). x ∈ᵖ K ∧ᵖ ⟦ f ⟧ x ≡ᵖ a.0)
-      unfolding DFunLike.coe Set Set.image Submodule.map ◌∈ᵖ◌
-      equiv_map_of_injective-inv_fun-coe-exists_mem_apply_eq a = a.1
-
-      pub equiv_map_of_injective-inv_fun-coe :
-          (hf : Injective ⟦ f ⟧) (a : ↥ (Submodule.map f.to_linear_map K.to_submodule))
-          → ((equiv_map_of_injective f K hf).inv_fun (a.0, unfold map SetLike.coe ◌∈ᵖ◌ in a.1)).0
-            ≡ Classical.choose (equiv_map_of_injective-inv_fun-coe-exists_mem_apply_eq a)
-      unfolding Classical.choose Classical.indefinite_description Equiv.Set.image
-          Equiv.Set.image_of_inj_on equiv_map_of_injective Submodule.equiv_map_of_injective
-      equiv_map_of_injective-inv_fun-coe hf a = refl
-
-      pub equiv_map_of_injective-to_fun-coe : (hf : Injective ⟦ f ⟧) (a : ↥ ⟦ K.to_submodule ⟧)
-          → (⟦ equiv_map_of_injective f K hf ⟧ (a.0, unfold SetLike.coe ◌∈ᵖ◌ in a.1)).0 ≡ ⟦ f ⟧ a.0
-      unfolding Equiv.Set.image Equiv.Set.image_of_inj_on equiv_map_of_injective
-          Submodule.equiv_map_of_injective
-      equiv_map_of_injective-to_fun-coe hf a = refl
-
-    pub le_def : (K K' : LieSubalgebra R L) → K ≤ K' ↔ ⟦ K ⟧ ⊆ ⟦ K' ⟧
-    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    le_def K K' = Iff.rfl
+pub mod LieSubmodule where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub coe-Injective : Injective (⟦◌⟧ {F = LieSubmodule R L M})
+    coe-Injective = SetLike.coe-Injective
 
     pub to_submodule-le-to_submodule :
-        (K K' : LieSubalgebra R L) → K.to_submodule ≤ K'.to_submodule ↔ K ≤ K'
+        (N N' : LieSubmodule R L M) → N.to_submodule ≤ N'.to_submodule ↔ N ≤ N'
     unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_submodule-le-to_submodule K K' = Iff.rfl
+    to_submodule-le-to_submodule N N' = Iff.rfl
 
-    instance abbrev pub has_bot : Bot (LieSubalgebra R L)
+    instance abbrev pub has_bot : Bot (LieSubmodule R L M)
     has_bot = record { bot = 𝟘 }
 
-    pub bot-coe : ⟦ ⊥ₒ {α = LieSubalgebra R L} ⟧ ≡ ｛ 𝟘 ｝ˢ
+    instance abbrev pub unique_bot : Unique (↥ (⊥ₒ {α = LieSubmodule R L M}))
+    unique_bot = record {
+      to_inhabited = record {
+        default = ((𝟘 {α = ↥ (⊥ₒ {α = Submodule R M})}).0,
+            unfold SetLike.coe ◌∈ᵖ◌ in (𝟘 ⦃i = Root.Submodule.zero {R = R} ⊥ₒ⦄).1);
+      };
+      uniq' =
+          unfold SetLike.coe ◌∈ᵖ◌ in
+          λ x. in_eq (Subtype.ext ((Submodule.mem-bot R).0 (Subtype.mem x)));
+    }
+
+    pub bot-coe : ⟦ ⊥ₒ {α = LieSubmodule R L M} ⟧ ≡ ｛ 𝟘 ｝ˢ
     unfolding Set.singleton SetLike.coe
     bot-coe = refl
 
-    pub bot-to_submodule : (⊥ₒ {α = LieSubalgebra R L}).to_submodule ≡ ⊥ₒ
+    pub bot-to_submodule : (⊥ₒ {α = LieSubmodule R L M}).to_submodule ≡ ⊥ₒ
     bot-to_submodule = refl
 
-    pub to_submodule-eq-bot : (K : LieSubalgebra R L) → K.to_submodule ≡ ⊥ₒ ↔ K ≡ ⊥ₒ
-    to_submodule-eq-bot K = to_submodule_inj _ _
+    pub to_submodule-eq-bot : (N : LieSubmodule R L M) → N.to_submodule ≡ ⊥ₒ ↔ N ≡ ⊥ₒ
+    to_submodule-eq-bot N = rw (← bot-to_submodule) (to_submodule_inj N ⊥ₒ)
 
-    pub mem-bot : (x : L) → x ∈ ⊥ₒ {α = LieSubalgebra R L} ↔ x ≡ 𝟘
+    pub mk-eq-bot_iff :
+        {N : Submodule R M}
+        {h : El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ N.carrier →ᵖ ⁅ x ， m ⁆ ∈ᵖ N.carrier)}
+        → mk N h ≡ ⊥ₒ ↔ N ≡ ⊥ₒ
+    mk-eq-bot_iff {N} {h} = Iff.symm (rw bot-to_submodule at (to_submodule_inj (mk N (enc h)) ⊥ₒ))
+
+    pub mem-bot : (x : M) → x ∈ ⊥ₒ {α = LieSubmodule R L M} ↔ x ≡ 𝟘
     unfolding Set Set.singleton SetLike.coe ◌∈ᵖ◌
     mem-bot x = Set.mem-singleton_iff
 
-  mod _ {ℓ κ} {R : Type ℓ} {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ where
-    pub has_top-lie-mem' : (x y : L)
-        → x ∈ (⊤ {α = Submodule R L}).carrier
-        → y ∈ (⊤ {α = Submodule R L}).carrier
-        → ⁅ x ， y ⁆ ∈ Set.univ {α = L}
-    has_top-lie-mem' _ _ _ _ = Set.mem-univ _
+  mod _ {ℓ κ μ} {R : Type ℓ} {L : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+    pub has_top-lie-mem :
+        (x : L) (m : M) → m ∈ (⊤ {α = Submodule R M}).carrier → ⁅ x ， m ⁆ ∈ Set.univ {α = M}
+    has_top-lie-mem _ _ _ = Set.mem-univ _
 
-    instance abbrev pub has_top : Top (LieSubalgebra R L)
+    instance abbrev pub has_top : Top (LieSubmodule R L M)
     has_top = record {
       top =
-          let x : Submodule R L = ⊤ in
-          record { to_submodule = x; lie_mem'' = unfold SetLike.coe in has_top-lie-mem' };
-    }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    pub top-coe : ⟦ ⊤ {α = LieSubalgebra R L} ⟧ ≡ Set.univ
-    unfolding Set.univ SetLike.coe
-    top-coe = refl
-
-    pub top-to_submodule : (⊤ {α = LieSubalgebra R L}).to_submodule ≡ ⊤
-    top-to_submodule = refl
-
-    pub to_submodule-eq-top : (K : LieSubalgebra R L) → K.to_submodule ≡ ⊤ ↔ K ≡ ⊤
-    to_submodule-eq-top K = to_submodule_inj _ _
-
-    pub mem-top : (x : L) → x ∈ ⊤ {α = LieSubalgebra R L}
-    unfolding Set Set.Unwrapᵖ Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
-    mem-top x = Set.mem-univ x
-
-pub from LieSubalgebra use has_bot as LieSubalgebra-has_bot, has_top as LieSubalgebra-has_top
-
-pub mod LieHom where
-  pub range-eq-map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ (f : L →ₗ⁅⁆⟨ R ⟩ L₂)
-      → range f ≡ LieSubalgebra.map f ⊤
-  range-eq-map f = LieSubalgebra.ext _ _ λ x. Iff.trans (mem-range f x) (
-      Iff.symm (
-        Iff.trans (LieSubalgebra.mem-map f ⊤ x) (λ h. ∥∥₁_map h λ (y, (_, e)). (y, e),
-          λ h. ∥∥₁_map h λ (y, e). (y, (LieSubalgebra.mem-top y, e)))))
-
-pub mod LieSubalgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    instance abbrev pub has_min : Min (LieSubalgebra R L)
-    has_min = record {
-      min = λ K K'.
-          let x : Submodule R L = K.to_submodule ⊓ K'.to_submodule in
+          let x : Submodule R M = ⊤ in
           record {
             to_submodule = x;
-            lie_mem'' =
-                unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ in
-                λ x y hx hy.
-                  Set.mem-inter {a = ⟦ K.to_submodule ⟧} {b = ⟦ K'.to_submodule ⟧}
-                    (lie-mem K (hx ⬝₀) (hy ⬝₀)) (lie-mem K' (hx ⬝₁) (hy ⬝₁));
+            lie_mem' = unfold SetLike.coe in in_all λ x. enc (has_top-lie-mem x);
           };
     }
 
-    instance abbrev pub inf_set : InfSet (LieSubalgebra R L)
-    inf_set = record {
-      s_inf = λ S.
-          let x : Submodule R L =
-            s_inf (set_of λ x. ∃ᵖ λ (s : LieSubalgebra R L). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x) in
-          record {
-            to_submodule = x;
-            lie_mem'' =
-                unfold Set SetLike.coe ◌∈ᵖ◌ in
-                λ x y hx hy.
-                  simp (Submodule.mem-carrier _, Set.mem-i_inter, exists_imp, and_imp,
-                      forall_apply_eq_imp_iff₂, decode, ∥∥₁_congr)
-                    λ K hK.
-                      lie-mem K
-                        ((simp (Submodule.mem-carrier _, Set.mem-i_inter, exists_imp, and_imp,
-                              forall_apply_eq_imp_iff₂, decode, ∥∥₁_congr)
-                            at hx)
-                          K hK)
-                        ((simp (Submodule.mem-carrier _, Set.mem-i_inter, exists_imp, and_imp,
-                              forall_apply_eq_imp_iff₂, decode, ∥∥₁_congr)
-                            at hy)
-                          K hK);
-          };
-    }
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} where
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub top-coe : ⟦ ⊤ {α = LieSubmodule R L M} ⟧ ≡ Set.univ
+      unfolding Set.univ SetLike.coe
+      top-coe = refl
 
-    pub coe-inf : (K K' : LieSubalgebra R L) → ⟦ K ⊓ K' ⟧ ≡ ⟦ K ⟧ ∩ ⟦ K' ⟧
-    unfolding Set.inter SetLike.coe
-    coe-inf K K' = refl
+      pub top-to_submodule : (⊤ {α = LieSubmodule R L M}).to_submodule ≡ ⊤
+      top-to_submodule = refl
 
-    pub s_inf-to_submodule : (S : Set (LieSubalgebra R L))
-        → (s_inf S).to_submodule
-          ≡ s_inf (set_of λ x. ∃ᵖ λ (s : LieSubalgebra R L). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x)
-    s_inf-to_submodule S = refl
+      pub to_submodule-eq-top : (N : LieSubmodule R L M) → N.to_submodule ≡ ⊤ ↔ N ≡ ⊤
+      to_submodule-eq-top N = rw top-to_submodule at (to_submodule_inj N ⊤)
 
-    pub coe-s_inf : (S : Set (LieSubalgebra R L)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = LieSubalgebra R L})
-    unfolding Set ◌∈ᵖ◌
-    coe-s_inf S =
-        rw (← coe-to_submodule (s_inf S), s_inf-to_submodule S, Submodule.coe-s_inf)
-          (Set.ext λ x.
-            (λ h. Set.mem-i_inter.1 λ s'. Set.mem-i_inter.1 λ hs'. rw (← coe-to_submodule s') (
-                Set.mem-i_inter.0 (Set.mem-i_inter.0 h s'.to_submodule)
-                  (in_ex s' (in_and hs' in_refl))),
-              λ h. Set.mem-i_inter.1 λ s. Set.mem-i_inter.1 λ hs. obtain (out_ex hs) λ s' hp.
-                subst (λ z. x ∈ SetLike.coe {B = L} z) (out_eq (hp ⬝₁))
-                  (rw (coe-to_submodule s') (Set.mem-i_inter.0 (Set.mem-i_inter.0 h s') (hp ⬝₀)))))
+      pub mk-eq-top_iff :
+          {N : Submodule R M}
+          {h : El (∀₂ᵖ λ (x : L) (m : M). m ∈ᵖ N.carrier →ᵖ ⁅ x ， m ⁆ ∈ᵖ N.carrier)}
+          → mk N h ≡ ⊤ ↔ N ≡ ⊤
+      mk-eq-top_iff {N} {h} = Iff.symm (rw top-to_submodule at (to_submodule_inj (mk N (enc h)) ⊤))
 
-    pub s_inf-IsGlb : (S : Set (LieSubalgebra R L)) → IsGlb S (s_inf S)
-    unfolding Set.Subsetᵖ Set.i_inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    s_inf-IsGlb S = IsGlb.of_image {β = Set L} (λ K K'. Iff.rfl) (rw (coe-s_inf S) IsGlb.bi_inf)
+      pub mem-top : (x : M) → x ∈ ⊤ {α = LieSubmodule R L M}
+      unfolding Set Set.Unwrapᵖ Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
+      mem-top x = Set.mem-univ x
 
-    pub complete_lattice-le_top : (a : LieSubalgebra R L)
-        → a ≤⟬ (complete_lattice_of_inf (LieSubalgebra R L) s_inf-IsGlb).to_le ⟭ ⊤
-    unfolding Set Set.univ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-le_top _ = in_all₂ λ _ _. in_true
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub has_min-lie-mem : (N N' : LieSubmodule R L M) (x : L) (m : M)
+          → m ∈ (N.to_submodule ⊓ N'.to_submodule).carrier
+          → ⁅ x ， m ⁆ ∈ ⟦ N.to_submodule ⟧ ∩ ⟦ N'.to_submodule ⟧
+      unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌
+      has_min-lie-mem N N' x m h =
+          Set.mem-inter {a = ⟦ N.to_submodule ⟧} {b = ⟦ N'.to_submodule ⟧}
+            (N.lie_mem' ⬝ x ⬝ m ⬝ (h ⬝₀)) (N'.lie_mem' ⬝ x ⬝ m ⬝ (h ⬝₁))
 
-    pub complete_lattice-inf-le-fst : (a b : LieSubalgebra R L) → a ⊓ b ≤ a
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-inf-le-fst x x' = in_all λ x''.
-        enc {P = x'' ∈ ⟦ x.to_submodule ⟧ × x'' ∈ ⟦ x'.to_submodule ⟧ → x'' ∈ ⟦ x.to_submodule ⟧}
-          ⦃d = →_encodes⦄ λ s. s.0
-
-    pub complete_lattice-inf-le-snd : (a b : LieSubalgebra R L) → a ⊓ b ≤ b
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-inf-le-snd x x' = in_all λ x''.
-        enc {P = x'' ∈ ⟦ x.to_submodule ⟧ × x'' ∈ ⟦ x'.to_submodule ⟧ → x'' ∈ ⟦ x'.to_submodule ⟧}
-          ⦃d = →_encodes⦄ λ s. s.1
-
-    pub complete_lattice-le-inf_of_le : (a b c : LieSubalgebra R L) → a ≤ b → a ≤ c → a ≤ b ⊓ c
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-le-inf_of_le _ _ _ h₁₂ h₁₃ =
-        in_all₂ λ x hm. in_and (h₁₂ ⬝ x ⬝ hm) (h₁₃ ⬝ x ⬝ hm)
-
-    -- The set of Lie subalgebras of a Lie algebra form a complete lattice.
-    --
-    -- We provide explicit values for the fields `bot`, `top`, `inf` rather than those obtained from
-    -- `complete_lattice_of_inf`.
-    instance abbrev pub complete_lattice : CompleteLattice (LieSubalgebra R L)
-    complete_lattice = record (complete_lattice_of_inf (LieSubalgebra R L) s_inf-IsGlb) {
-      to_lattice = record {
-        to_semilattice_sup =
-            record (complete_lattice_of_inf (LieSubalgebra R L) s_inf-IsGlb).to_semilattice_sup {
-              to_partial_order = partial_order R L;
+      instance abbrev pub has_min : Min (LieSubmodule R L M)
+      has_min = record {
+        min = λ N N'.
+            let x : Submodule R M = N.to_submodule ⊓ N'.to_submodule in
+            record {
+              to_submodule = x;
+              lie_mem' = unfold SetLike.coe in in_all λ x. enc (has_min-lie-mem N N' x);
             };
-        inf = ◌⊓◌;
-        inf_le_left' = complete_lattice-inf-le-fst;
-        inf_le_right' = complete_lattice-inf-le-snd;
-        le_inf' = complete_lattice-le-inf_of_le;
-      };
-      is_lub_s_sup' = (complete_lattice_of_inf (LieSubalgebra R L) s_inf-IsGlb).is_lub_s_sup';
-      is_glb_s_inf' = (complete_lattice_of_inf (LieSubalgebra R L) s_inf-IsGlb).is_glb_s_inf';
-      to_bounded_order = record {
-        to_order_top = record { to_top = has_top; le_top' = complete_lattice-le_top };
-        to_order_bot = record {
-          to_bot = has_bot;
-          bot_le' =
-              unfold SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-              λ N. in_all₂ λ x h. rw ((mem-bot {R = R} x).0 h) N.zero_mem'';
-        };
-      };
-    }
+      }
 
-    instance abbrev pub has_add : Add (LieSubalgebra R L)
+      pub inf_set-lie-mem : (S : Set (LieSubmodule R L M)) (x : L) (m : M)
+          → m ∈ (s_inf (
+              set_of λ (x : Submodule R M).
+                ∃ᵖ λ (s : LieSubmodule R L M). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x)).carrier
+          → ⁅ x ， m ⁆
+            ∈ (s_inf (
+                set_of λ (x : Submodule R M).
+                  ∃ᵖ λ (s : LieSubmodule R L M). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x)).carrier
+      inf_set-lie-mem S x m h =
+          unfold Set SetLike.coe ◌∈ᵖ◌ in
+          simp (← Submodule.coe-s_inf, Set.mem-i_interᵖ, forall_exists_indexᵖ, and_impᵖ,
+              forall_apply_eq_imp_iff₂ᵖ)
+            (in_all₂ λ N hN.
+              N.lie_mem'
+              ⬝ x
+              ⬝ m
+              ⬝ ((simp (← Submodule.coe-s_inf, Set.mem-i_interᵖ, forall_exists_indexᵖ, and_impᵖ,
+                      forall_apply_eq_imp_iff₂ᵖ)
+                    at h)
+                  ⬝ N
+                  ⬝ hN))
+
+      instance abbrev pub inf_set : InfSet (LieSubmodule R L M)
+      inf_set = record {
+        s_inf = λ S.
+            let x : Submodule R M =
+              s_inf (set_of λ x. ∃ᵖ λ (s : LieSubmodule R L M). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x) in
+            record {
+              to_submodule = x;
+              lie_mem' = unfold law in in_all λ x. enc (inf_set-lie-mem S x);
+            };
+      }
+
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub coe-inf : (N N' : LieSubmodule R L M) → ⟦ N ⊓ N' ⟧ ≡ ⟦ N ⟧ ∩ ⟦ N' ⟧
+      unfolding Set.inter SetLike.coe
+      coe-inf N N' = refl
+
+      pub inf-to_submodule :
+          (N N' : LieSubmodule R L M) → (N ⊓ N').to_submodule ≡ N.to_submodule ⊓ N'.to_submodule
+      inf-to_submodule N N' = refl
+
+      pub s_inf-to_submodule : (S : Set (LieSubmodule R L M))
+          → (s_inf S).to_submodule
+            ≡ s_inf (set_of λ x. ∃ᵖ λ (s : LieSubmodule R L M). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x)
+      s_inf-to_submodule S = refl
+
+      pub s_inf-to_submodule-eq-i_inf : (S : Set (LieSubmodule R L M))
+          → (s_inf S).to_submodule ≡ ⨅∈ S λ (N : LieSubmodule R L M). N.to_submodule
+      unfolding Set.image
+      s_inf-to_submodule-eq-i_inf S = rw (s_inf-to_submodule S) s_inf-image
+
+      pub i_inf-to_submodule {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ (p : ι → LieSubmodule R L M)
+          → (⨅ p).to_submodule ≡ ⨅ λ (i : ι). (p i).to_submodule
+      unfolding Set Set.range i_inf ∃ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌
+      i_inf-to_submodule {ι} p = rw (s_inf-to_submodule (Set.range p)) (
+          Submodule.ext λ x. Iff.trans Submodule.mem-s_inf (
+            Iff.trans (λ h i. h (p i).to_submodule (in_ex (p i) (in_and (in_ex i in_refl) in_refl)),
+                λ h q hq.
+                  obtain (out_ex hq) λ s hs.
+                    obtain (out_ex (hs ⬝₀)) λ i hi. rw (← out_eq (hs ⬝₁), ← out_eq hi) (h i))
+              (Iff.symm (Submodule.mem-i_inf _))))
+
+      pub coe-s_inf :
+          (S : Set (LieSubmodule R L M)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = LieSubmodule R L M})
+      unfolding Set ◌∈ᵖ◌
+      coe-s_inf S =
+          rw (← coe-to_submodule (s_inf S), Submodule.coe-s_inf)
+            (Set.ext λ _.
+              simp (Set.mem-i_inter, exists_imp, and_imp, forall_apply_eq_imp_iff₂,
+                  mem-to_submodule, decode, ∥∥₁_congr)
+                Iff.rfl)
+
+      pub coe-i_inf {ν} :
+          {ι : Type ν} ⦃cι : Coded ι⦄ (p : ι → LieSubmodule R L M) → ⟦ ⨅ p ⟧ ≡ ⋂ λ (i : ι). ⟦ p i ⟧
+      unfolding Set Set.range i_inf ◌∈ᵖ◌
+      coe-i_inf p = rw coe-s_inf (
+          ap Set.i_inter
+            (fun_ext λ s. Set.i_inter_congr_Prop Iff.rfl (λ x. refl) ∙ Set.i_inter_exists)
+          ∙ Set.i_inter-i_inter-eq')
+
+      pub mem-i_inf {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ (p : ι → LieSubmodule R L M) {x : M}
+          → x ∈ ⨅ p ↔ ((i : ι) → x ∈ p i)
+      mem-i_inf p = simp (← SetLike.mem-coe, coe-i_inf, Set.mem-i_inter) Iff.rfl
+
+      pub has_max-lie-mem : (N N' : LieSubmodule R L M) (x : L) (m : M)
+          → m ∈ (N.to_submodule ⊔ N'.to_submodule).carrier
+          → ⁅ x ， m ⁆ ∈ (N.to_submodule ⊔ N'.to_submodule).carrier
+      unfolding SetLike.coe ◌∈ᵖ◌
+      has_max-lie-mem N N' x m hm = dec (
+          (Submodule.mem-sup ⦃modRM = modRM⦄ {x = ⁅ x ， m ⁆} {p = N.to_submodule}
+              {p' = N'.to_submodule}).1
+            (obtain
+              ((Submodule.mem-sup ⦃modRM = modRM⦄ {x = m} {p = N.to_submodule}
+                  {p' = N'.to_submodule}).0
+                (dec hm))
+              λ y (hy, r). obtain r λ z (hz, e). rw (← e) (
+                ∣ (⁅ x ， y ⁆, (dec (lie-mem N {x = x} {m = y} (dec hy)),
+                  ∣ (⁅ x ， z ⁆, (dec (lie-mem N' {x = x} {m = z} (dec hz)),
+                    sym (lie-add x y z))) ∣₁)) ∣₁)))
+
+      instance abbrev pub has_max : Max (LieSubmodule R L M)
+      has_max = record {
+        max = λ N N'.
+            let x : Submodule R M = N.to_submodule ⊔ N'.to_submodule in
+            record { to_submodule = x; lie_mem' = unfold law in enc (has_max-lie-mem N N') };
+      }
+
+      pub sup_set-lie-mem : (S : Set (LieSubmodule R L M)) (x : L) (m : M)
+          → m ∈ (s_sup (
+              set_of λ (x : Submodule R M).
+                ∃ᵖ λ (p : LieSubmodule R L M). p ∈ᵖ S ∧ᵖ p.to_submodule ≡ᵖ x)).carrier
+          → ⁅ x ， m ⁆
+            ∈ (s_sup (
+                set_of λ (x : Submodule R M).
+                  ∃ᵖ λ (p : LieSubmodule R L M). p ∈ᵖ S ∧ᵖ p.to_submodule ≡ᵖ x)).carrier
+      unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      sup_set-lie-mem S x m hm =
+          let T =
+            set_of
+              λ (c : Submodule R M). ∃ᵖ λ (p : LieSubmodule R L M). p ∈ᵖ S ∧ᵖ p.to_submodule ≡ᵖ c in
+          obtain (Submodule.mem-s_sup_iff_exists_Finset.0 (dec hm)) λ s (hs, hsm). dec (
+            (Finset.induction_on
+              {motive = λ s. El (
+                ∀ᵖ λ (m : M).
+                  ⟦ s ⟧ ⊆ᵖ T →ᵖ m ∈ᵖ ⨆∈ s (λ (i : Submodule R M). i) →ᵖ ⁅ x ， m ⁆ ∈ᵖ s_sup T)}
+              s
+              (in_all₃ λ m _ hsm.
+                let h0 : m ≐ 𝟘 =
+                  simp (Finset.not_mem-emptyᵖ, i_sup_of_empty',
+                      the (s_sup-empty {α = Submodule R M}), the (i_sup-bot {α = Submodule R M}),
+                      Submodule.mem-botᵖ _)
+                    at hsm in
+                of_eq-true (simp (out_eq h0, lie-zero x, zero-memᵖ {M = M} (s_sup T))))
+              λ q t _ ih. in_all₃ λ m hs hsm.
+                obtain
+                  ((Submodule.mem-sup {x = m} {p = q} {p' = ⨆∈ t λ (i : Submodule R M). i}).0
+                    (dec (rw (Finset.i_sup-insert q t λ i. i) at hsm)))
+                  λ m' (hm', r). obtain r λ u' (hu, e).
+                    rw (← e, lie-add {L = L} {M = M})
+                      (add-mem {s = s_sup T} {b = ⁅ x ， u' ⁆}
+                        (obtain {P = λ p. p ∈ S × p.to_submodule ≡ q}
+                          (dec (Set.Subset.unfold hs q (dec (Finset.mem-insert_self q t))))
+                          λ (p : LieSubmodule R L M) (hp, e'). dec (
+                            le-s_sup {a = p.to_submodule} (dec (in_ex p (in_and hp in_refl)))
+                            ⬝ ⁅ x ， m' ⁆
+                            ⬝ lie-mem p (dec (rw (← e') at hm'))))
+                        (dec (
+                          ih
+                          ⬝ u'
+                          ⬝ Set.Subset.trans {b = ⟦ insert q t ⟧}
+                              (rw (Finset.coe-insert q t) (Set.subset-insert q ⟦ t ⟧)) (dec hs)
+                          ⬝ hu))))
+            ⬝ m
+            ⬝ hs
+            ⬝ hsm)
+
+      instance abbrev pub sup_set : SupSet (LieSubmodule R L M)
+      sup_set = record {
+        s_sup = λ S.
+            let x : Submodule R M =
+              s_sup (set_of λ x. ∃ᵖ λ (p : LieSubmodule R L M). p ∈ᵖ S ∧ᵖ p.to_submodule ≡ᵖ x) in
+            record { to_submodule = x; lie_mem' = unfold law in enc (sup_set-lie-mem S) };
+      }
+
+      pub sup-to_submodule :
+          (N N' : LieSubmodule R L M) → (N ⊔ N').to_submodule ≡ N.to_submodule ⊔ N'.to_submodule
+      sup-to_submodule N N' = refl
+
+      pub s_sup-to_submodule : (S : Set (LieSubmodule R L M))
+          → (s_sup S).to_submodule
+            ≡ s_sup (set_of λ x. ∃ᵖ λ (s : LieSubmodule R L M). s ∈ᵖ S ∧ᵖ s.to_submodule ≡ᵖ x)
+      s_sup-to_submodule S = refl
+
+      pub s_sup-to_submodule-eq-i_sup : (S : Set (LieSubmodule R L M))
+          → (s_sup S).to_submodule ≡ ⨆∈ S λ (N : LieSubmodule R L M). N.to_submodule
+      unfolding Set.image
+      s_sup-to_submodule-eq-i_sup S = rw (s_sup-to_submodule S) s_sup-image
+
+      pub i_sup-to_submodule {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ (p : ι → LieSubmodule R L M)
+          → (⨆ p).to_submodule ≡ ⨆ λ (i : ι). (p i).to_submodule
+      unfolding Set Set.range i_sup ∃ᵖ ◌∈ᵖ◌
+      i_sup-to_submodule {ι} p = rw (s_sup-to_submodule (Set.range p)) (
+          Submodule.ext λ x. Iff.trans Submodule.mem-s_sup (
+            Iff.trans
+              (λ h N hN. h N λ q hq.
+                  obtain (out_ex hq) λ s hs.
+                    obtain (out_ex (hs ⬝₀)) λ i hi. rw (← out_eq (hs ⬝₁), ← out_eq hi) (hN i),
+                λ h N hN.
+                  h N λ i. hN (p i).to_submodule (in_ex (p i) (in_and (in_ex i in_refl) in_refl)))
+              (Iff.symm (Submodule.mem-i_sup _))))
+
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub complete_lattice-to_submodule-le_iff :
+          (x y : LieSubmodule R L M) → x.to_submodule ≤ y.to_submodule ↔ x ≤ y
+      unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      complete_lattice-to_submodule-le_iff _ _ = Iff.rfl
+
+      pub complete_lattice-to_submodule-lt_iff :
+          (x y : LieSubmodule R L M) → x.to_submodule < y.to_submodule ↔ x < y
+      unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+      complete_lattice-to_submodule-lt_iff _ _ = Iff.rfl
+
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      -- The Lie submodules of a Lie module form a complete lattice.
+      instance abbrev pub complete_lattice : CompleteLattice (LieSubmodule R L M)
+      complete_lattice =
+          let lat =
+            Injective.complete_lattice (λ (a : LieSubmodule R L M). a.to_submodule)
+              to_submodule-Injective complete_lattice-to_submodule-le_iff
+              complete_lattice-to_submodule-lt_iff (recode (sup-to_submodule {M = M}))
+              (recode (inf-to_submodule {M = M})) (recode (s_sup-to_submodule-eq-i_sup {M = M}))
+              (recode (s_inf-to_submodule-eq-i_inf {M = M})) in_refl in_refl in
+          record lat {
+            to_lattice = record lat.to_lattice {
+              to_semilattice_sup = record lat.to_semilattice_sup {
+                to_partial_order = partial_order;
+              };
+            };
+          }
+
+      pub mem-i_sup_of_mem {ν} :
+          {ι : Type ν} ⦃cι : Coded ι⦄ {b : M} {N : ι → LieSubmodule R L M} (i : ι) (h : b ∈ N i)
+          → b ∈ ⨆ N
+      unfolding ∀ᵖ ◌≤ᵖ◌
+      mem-i_sup_of_mem {b} {N} i h = le-i_sup N i ⬝ b ⬝ h
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {L : Type ℓ₂} ⦃cL : Coded L⦄ {M : Type ℓ₃}
+      ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ (N : ι → LieSubmodule R L M) where
+    pub i_sup_induction {ℓ₅} :
+        {motive : M → Type ℓ₅} ⦃m_motive : (a : M) → Mere (motive a)⦄ {x : M} (hx : x ∈ ⨆ N)
+        (mem : (i : ι) (y : M) → y ∈ N i → motive y) (zero' : motive 𝟘)
+        (add : (y z : M) → motive y → motive z → motive (y + z))
+        → motive x
+    i_sup_induction hx mem zero' add =
+        Submodule.i_sup_induction (λ i. (N i).to_submodule)
+          (rw (i_sup-to_submodule N) at ((mem-to_submodule (⨆ N)).1 hx))
+          (λ i y hy. mem i y ((mem-to_submodule (N i)).0 hy)) zero' add
+
+    pub i_sup_induction' {ℓ₅} :
+        {motive : (x : M) → x ∈ ⨆ N → Type ℓ₅}
+        ⦃m_motive : (x : M) (a : x ∈ ⨆ N) → Mere (motive x a)⦄
+        (mem : (i : ι) (x : M) (hx : x ∈ N i) → motive x (mem-i_sup_of_mem i hx))
+        (zero' : motive 𝟘 (add_subgroup_class.zero_mem' (⨆ N)))
+        (add : (x y : M) (hx : x ∈ ⨆ N) (hy : y ∈ ⨆ N)
+          → motive x hx
+          → motive y hy
+          → motive (x + y) (add-mem hx hy))
+        {x : M} (hx : x ∈ ⨆ N)
+        → motive x hx
+    i_sup_induction' {motive} mem zero' add hx =
+        obtain
+          (i_sup_induction {motive = λ x. ∃ λ (hx : x ∈ ⨆ N). motive x hx} hx
+            (λ i x hx. ∣ (mem-i_sup_of_mem i hx, mem i x hx) ∣₁)
+            (∣ (Root.zero-mem {M = M} (⨆ N), zero') ∣₁)
+            λ x y a. obtain a λ w Cx a. obtain a λ w' Cy. ∣ (add-mem w w', add x y w w' Cx Cy) ∣₁)
+          λ _ hc. hc
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub Disjoint-to_submodule :
+        {N N' : LieSubmodule R L M} → Disjoint N.to_submodule N'.to_submodule ↔ Disjoint N N'
+    Disjoint-to_submodule {N} {N'} = Iff.trans Disjoint.iff (
+        Iff.trans (simp (bot-to_submodule) at (to_submodule_inj (N ⊓ N') ⊥ₒ))
+          (Iff.symm Disjoint.iff))
+
+    pub Codisjoint-to_submodule :
+        {N N' : LieSubmodule R L M} → Codisjoint N.to_submodule N'.to_submodule ↔ Codisjoint N N'
+    Codisjoint-to_submodule {N} {N'} = Iff.trans Codisjoint.iff (
+        Iff.trans (simp (top-to_submodule) at (to_submodule_inj (N ⊔ N') ⊤))
+          (Iff.symm Codisjoint.iff))
+
+    pub IsCompl-to_submodule :
+        {N N' : LieSubmodule R L M} → IsCompl N.to_submodule N'.to_submodule ↔ IsCompl N N'
+    IsCompl-to_submodule =
+        Iff.trans IsCompl.iff
+          (Iff.trans (Iff.and Disjoint-to_submodule Codisjoint-to_submodule) (Iff.symm IsCompl.iff))
+
+    pub ISupIndep-to_submodule {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ {N : ι → LieSubmodule R L M}
+        → ISupIndep (λ (i : ι). (N i).to_submodule) ↔ ISupIndep N
+    ISupIndep-to_submodule {N} = Iff.trans ISupIndep.def (
+        Iff.trans
+          (Π_congr λ i.
+            rw (i_sup-to_submodule λ j. ⨆ λ (_ : El (j ≢ᵖ i)). N j,
+                ap i_sup (fun_ext λ j. i_sup-to_submodule λ (_ : El (j ≢ᵖ i)). N j))
+              at (Disjoint-to_submodule {N = N i} {N' = ⨆ λ j. ⨆ λ (_ : El (j ≢ᵖ i)). N j}))
+          (Iff.symm ISupIndep.def))
+
+    pub i_sup-to_submodule-eq-top {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ {N : ι → LieSubmodule R L M}
+        → ⨆ (λ (i : ι). (N i).to_submodule) ≡ ⊤ ↔ ⨆ N ≡ ⊤
+    i_sup-to_submodule-eq-top {N} = simp (i_sup-to_submodule N) at (to_submodule_inj (⨆ N) ⊤)
+
+    instance abbrev pub has_add : Add (LieSubmodule R L M)
     has_add = record { add = ◌⊔◌ }
 
-    instance abbrev pub has_zero : Zero (LieSubalgebra R L)
-    has_zero = record { zero = ⊥ₒ }
-
-    instance abbrev pub add_comm_monoid : AddCommMonoid (LieSubalgebra R L)
+    instance abbrev pub add_comm_monoid : AddCommMonoid (LieSubmodule R L M)
     add_comm_monoid =
-        AddCommMonoid.of_defaults (recode (sup_assoc {α = LieSubalgebra R L}))
-          (recode (bot-sup-eq {α = LieSubalgebra R L}))
-          (recode (sup-bot-eq {α = LieSubalgebra R L})) (recode (sup_comm {α = LieSubalgebra R L}))
+        AddCommMonoid.of_defaults (recode (sup_assoc {α = LieSubmodule R L M}))
+          (recode (bot-sup-eq {α = LieSubmodule R L M}))
+          (recode (sup-bot-eq {α = LieSubmodule R L M}))
+          (recode (sup_comm {α = LieSubmodule R L M}))
 
-    instance pub is_ordered_add_monoid : IsOrderedAddMonoid (LieSubalgebra R L)
-    is_ordered_add_monoid =
-        IsOrderedAddMonoid.mk (λ a b. sup-le-sup_right)
-          λ a b h c. rw (add_comm c a, add_comm c b) (sup-le-sup_right h c)
+    pub add-eq-sup : (N N' : LieSubmodule R L M) → N + N' ≡ N ⊔ N'
+    add-eq-sup N N' = refl
 
-    instance pub canonically_ordered_add : CanonicallyOrderedAdd (LieSubalgebra R L)
-    canonically_ordered_add =
-        let h : (a b : LieSubalgebra R L) → a ≤ b → ∥ ((c : LieSubalgebra R L) × b ≡ a + c) ∥₁ =
-          λ a b h. ∣ (b, sym (sup-eq_right.1 h)) ∣₁ in
-        CanonicallyOrderedAdd.mk ⦃to_exists_add_of_le = ExistsAddOfLe.mk (recode h)⦄
-          (λ _ _. le-sup_right) λ _ _. le-sup_left
+    pub mem-inf : (N N' : LieSubmodule R L M) (x : M) → x ∈ N ⊓ N' ↔ x ∈ N × x ∈ N'
+    mem-inf N N' x = Iff.trans (Iff.symm (mem-to_submodule (N ⊓ N'))) (
+        rw (inf-to_submodule N N')
+          (Iff.trans Submodule.mem-inf (Iff.and (mem-to_submodule N) (mem-to_submodule N'))))
 
-    pub add-eq-sup : (K K' : LieSubalgebra R L) → K + K' ≡ K ⊔ K'
-    add-eq-sup K K' = refl
+    pub mem-sup : (N N' : LieSubmodule R L M) (x : M)
+        → x ∈ N ⊔ N' ↔ ∃ λ (y : M). y ∈ N × ∃ λ (z : M). z ∈ N' × y + z ≡ x
+    mem-sup N N' x = Iff.trans (Iff.symm (mem-to_submodule (N ⊔ N'))) (
+        rw (sup-to_submodule N N')
+          (Iff.trans Submodule.mem-sup (simp (mem-to_submodule, Iff.trunc) Iff.rfl)))
 
-    pub inf-to_submodule :
-        (K K' : LieSubalgebra R L) → (K ⊓ K').to_submodule ≡ K.to_submodule ⊓ K'.to_submodule
-    inf-to_submodule K K' = refl
+    pub mem-sup_left : {N N' : LieSubmodule R L M} {x : M} (hx : x ∈ N) → x ∈ N ⊔ N'
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    mem-sup_left {N} {x} hx = le-sup_left {a = N} ⬝ x ⬝ hx
 
-    pub mem-inf : (K K' : LieSubalgebra R L) (x : L) → x ∈ K ⊓ K' ↔ x ∈ K × x ∈ K'
-    mem-inf K K' x = Iff.trans (Iff.symm (mem-to_submodule (K ⊓ K'))) (
-        rw (inf-to_submodule K K')
-          (Iff.trans Submodule.mem-inf (Iff.and (mem-to_submodule K) (mem-to_submodule K'))))
+    pub mem-sup_right : {N N' : LieSubmodule R L M} {x : M} (hx : x ∈ N') → x ∈ N ⊔ N'
+    mem-sup_right {N} {N'} {x} hx =
+        (mem-sup N N' x).1 (∣ (𝟘, (Root.zero-mem N, ∣ (x, (hx, zero-add x)) ∣₁)) ∣₁)
 
-    pub eq-bot_iff : (K : LieSubalgebra R L) → K ≡ ⊥ₒ ↔ ((x : L) → x ∈ K → x ≡ 𝟘)
-    unfolding Set Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    eq-bot_iff K = Iff.trans mathlib.Prelude.Basic.eq-bot_iff (
-        Iff.trans (le_def K ⊥ₒ) (λ h x hx. (mem-bot {R = R} x).0 (h ⬝ x ⬝ hx),
-          λ h. in_all₂ λ x hx. (mem-bot {R = R} x).1 (h x hx)))
+    pub eq-bot_iff : (N : LieSubmodule R L M) → N ≡ ⊥ₒ ↔ ((m : M) → m ∈ N → m ≡ 𝟘)
+    unfolding ◌≤ᵖ◌
+    eq-bot_iff N =
+        Iff.trans mathlib.Prelude.Basic.eq-bot_iff
+          (λ h m hm. (mem-bot m).0 (h ⬝ m ⬝ hm), λ h. in_all₂ λ m hm. (mem-bot m).1 (h m hm))
 
-  instance pub subsingleton_of_bot {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄
-      → Subsingleton (LieSubalgebra R (↥ (⊥ₒ {α = LieSubalgebra R L})))
-  subsingleton_of_bot =
-      Subsingleton.of_bot-eq-top
-        (ext _ _ λ x. (λ _. mem-top x, λ _. (mem-bot x).1 (Subtype.ext ((mem-bot x.0).0 x.1))))
+    instance pub subsingleton_of_bot :
+        Subsingleton (LieSubmodule R L (↥ (⊥ₒ {α = LieSubmodule R L M})))
+    subsingleton_of_bot = Unique.subsingleton
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    pub Subsingleton-bot : Subsingleton (↥ (⊥ₒ {α = LieSubalgebra R L}))
-    unfolding SetLike.coe ◌∈ᵖ◌
-    Subsingleton-bot = Subsingleton.intro λ a b. in_eq (
-        subst (λ y. (hb : El (y ∈ᵖ ⊥ₒ {α = LieSubalgebra R L})) → a ≡ (y, hb))
-          (Set.Subsingleton.unfold Set.Subsingleton.singleton a.0 a.1 b.0 b.1) (λ hb. refl) b.1)
+    instance pub is_modular_lattice : IsModularLattice (LieSubmodule R L M)
+    is_modular_lattice = IsModularLattice.mk λ x y z h. (to_submodule-le-to_submodule _ _).0 (
+        simp sup-to_submodule
+          (IsModularLattice.sup-inf-le_assoc_of_le _ ((to_submodule-le-to_submodule _ _).1 h)))
 
-    pub Disjoint-to_submodule :
-        {K K' : LieSubalgebra R L} → Disjoint K.to_submodule K'.to_submodule ↔ Disjoint K K'
-    Disjoint-to_submodule =
-        simp (Disjoint.iff ⦃lα = Lattice.to_semilattice_inf {α = Submodule R L}⦄,
-            Disjoint.iff ⦃lα = Lattice.to_semilattice_inf {α = LieSubalgebra R L}⦄,
-            ← to_submodule_inj)
-          Iff.rfl
-
-  instance pub well_founded_gt_of_noetherian {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄
-      → WellFoundedGt (LieSubalgebra R L)
-  unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  well_founded_gt_of_noetherian R L =
-      let f : (λ (x₁ x₂ : LieSubalgebra R L). x₂ <ᵖ x₁) →r (λ (x₁ x₂ : Submodule R L). x₂ <ᵖ x₁) =
-        record { to_fun = λ K. K.to_submodule; map_rel'' = λ a b h. h } in
-      RelHomClass.well_founded' f ⦃i = IsNoetherian.well_founded_gt {R = R} {M = L}⦄
-
-  pub map-top {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ (f : L →ₗ⁅⁆⟨ R ⟩ L₂)
-      → LieHom.range f ≡ map f ⊤
-  map-top R L f = ext _ _ λ x.
-      (λ h. (mem-map f ⊤ x).1 (∥∥₁_map ((LieHom.mem-range f x).0 h) λ (y, e). (y, (mem-top y, e))),
-        λ h. (LieHom.mem-range f x).1 (∥∥₁_map ((mem-map f ⊤ x).0 h) λ (y, (_, e)). (y, e)))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {K K' : LieSubalgebra R L} (h : K ≤ K') where
-    -- Given two nested Lie subalgebras `K ⊆ K'`, the inclusion `K ↪ K'` is a morphism of Lie
-    -- algebras.
-    unfoldable pub inclusion : ↥ K →ₗ⁅⁆⟨ R ⟩ ↥ K'
-    unfolding DFunLike.coe LinearMap.cod_restrict SetLike.coe Submodule.inclusion Submodule.subtype
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    inclusion = record {
-      to_linear_map = Submodule.inclusion {p = K.to_submodule} {p' = K'.to_submodule} h;
-      map_lie'' = λ _ _. in_refl;
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    -- The natural functor that forgets the action of `L` as an order embedding.
+    unfoldable pub to_submodule_order_embedding : LieSubmodule R L M ↪o Submodule R M
+    to_submodule_order_embedding = record {
+      to_embedding = record { to_fun = λ a. a.to_submodule; inj'' = to_submodule-Injective };
+      map_rel_iff'' = unfold DFunLike.coe SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. Iff.rfl;
     }
 
-    pub coe-inclusion : (x : ↥ K) → (⟦ inclusion ⟧ x).0 ≡ x.0
-    unfolding DFunLike.coe inclusion
-    coe-inclusion x = refl
+    pub to_submodule-OrderEmbedding_apply :
+        (s : LieSubmodule R L M) → ⟦ to_submodule_order_embedding ⟧ s ≡ s.to_submodule
+    unfolding DFunLike.coe to_submodule_order_embedding
+    to_submodule-OrderEmbedding_apply s = search
 
-    pub inclusion_apply : (x : ↥ K) → ⟦ inclusion ⟧ x ≡ (x.0, unfold ◌≤ᵖ◌ in h ⬝ x.0 ⬝ x.1)
-    unfolding inclusion
-    inclusion_apply x = refl
+  instance pub well_founded_gt_of_noetherian {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ ⦃noeRM : IsNoetherian R M⦄
+      → WellFoundedGt (LieSubmodule R L M)
+  unfolding ◌<ᵖ◌
+  well_founded_gt_of_noetherian R L M =
+      let w' : WellFounded (λ (a b : LieSubmodule R L M ᵒᵈ). a <ᵖ b) =
+        RelHomClass.well_founded'
+          (OrderEmbedding.lt_embedding (OrderEmbedding.dual (to_submodule_order_embedding R L M)))
+          ⦃i = OrderDual.well_founded_lt (Submodule R M)⦄ in
+      unfold OrderDual in w'
 
-    pub inclusion-Injective : Injective ⟦ inclusion ⟧
-    unfolding DFunLike.coe inclusion
-    inclusion-Injective = Injective.fold λ a b e. (SetLike.coe-eq-coe {p = K}).0 (ap (λ z. z.0) e)
+  instance pub well_founded_lt_of_is_artinian {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ ⦃artRM : IsArtinian R M⦄
+      → WellFoundedLt (LieSubmodule R L M)
+  well_founded_lt_of_is_artinian R L M =
+      RelHomClass.well_founded' {β = Submodule R M} {s = λ x₁ x₂. x₁ <ᵖ x₂}
+        (OrderEmbedding.lt_embedding (to_submodule_order_embedding R L M))
 
-    -- Given two nested Lie subalgebras `K ⊆ K'`, we can view `K` as a Lie subalgebra of `K'`,
-    -- regarded as Lie algebra in its own right.
-    unfoldable pub of_le : LieSubalgebra R (↥ K')
-    of_le = LieHom.range inclusion
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub Subsingleton-iff : Subsingleton (LieSubmodule R L M) ↔ Subsingleton M
+    Subsingleton-iff =
+        Iff.trans
+          (Iff.trans (Iff.symm Subsingleton.iff_bot-eq-top) (
+            Iff.trans (Iff.symm (to_submodule_inj ⊥ₒ ⊤))
+              (rw (top-to_submodule, bot-to_submodule) Subsingleton.iff_bot-eq-top)))
+          (Submodule.Subsingleton-iff R)
 
-    pub mem-of_le : (x : ↥ K') → x ∈ of_le ↔ x.0 ∈ K
-    unfolding DFunLike.coe inclusion of_le ◌∈ᵖ◌
-    mem-of_le x =
-        Iff.trans (LieHom.mem-range ⦃rL = _⦄ ⦃algRL = _⦄ ⦃rL₂ = _⦄ ⦃algRL₂ = _⦄ inclusion x)
-          (λ e. obtain e λ y hy. subst (λ z. El (z ∈ᵖ K)) (ap (λ z. z.0) hy) y.1,
-            λ hx. ∣ ((x.0, hx), refl) ∣₁)
+    pub Nontrivial-iff : Nontrivial (LieSubmodule R L M) ↔ Nontrivial M
+    Nontrivial-iff =
+        let h : ¬ Nontrivial (LieSubmodule R L M) ↔ ¬ Nontrivial M =
+          Iff.trans not-Nontrivial_iff_Subsingleton
+            (Iff.trans Subsingleton-iff (Iff.symm not-Nontrivial_iff_Subsingleton)) in
+        (λ a. suppose_not λ n. h.1 n a, λ b. suppose_not λ n. h.0 n b)
 
-    pub of_le-eq-comap-incl : of_le ≡ comap (incl K') K
-    unfolding DFunLike.coe incl
-    of_le-eq-comap-incl =
-        ext ⦃rL = _⦄ ⦃algRL = _⦄ _ _
-          λ x. Iff.trans (mem-of_le x) (Iff.symm (mem-comap ⦃rL = _⦄ ⦃algRL = _⦄ (incl K') K))
+  instance pub nontrivial {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ ⦃ntM : Nontrivial M⦄
+      → Nontrivial (LieSubmodule R L M)
+  nontrivial R L M ⦃ntM⦄ = (Nontrivial-iff R L M).1 ntM
 
-  unfoldable abbrev pub coe-of_le-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ {a : LieSubalgebra α₁ α₂}
-      (x : Submodule α₁ (↥ a.to_submodule))
-      → Submodule α₁ (↥ a)
+  pub Nontrivial-iff_ne-bot {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ {N : LieSubmodule R L M}
+      → Nontrivial (↥ N) ↔ N ≢ ⊥ₒ
+  Nontrivial-iff_ne-bot R L M {N} =
+      (λ h e.
+          let p : ∃₂ λ (a b : ↥ N). a ≢ b = dec h.exists_pair_ne' in
+          obtain₂ p λ a b hab.
+            let z : (c : ↥ N) → c.0 ≡ 𝟘 = λ c. (eq-bot_iff N).0 e c.0 c.1 in
+            hab (Subtype.ext (z a ∙ sym (z b))),
+        λ ne.
+          by_em (Nontrivial (↥ N)) (λ h. h)
+            λ n. absurd (ne (
+                (eq-bot_iff N).1 λ m hm.
+                  ap (λ c. c.0)
+                    (out_eq
+                      ((not-Nontrivial_iff_Subsingleton.0 n).all_eq' (m, hm) (𝟘, zero-mem N))))))
+
+  -- The inclusion of a Lie submodule into its ambient space is a morphism of Lie modules.
+  unfoldable pub incl {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ (N : LieSubmodule R L M)
+      → LieModuleHom R L (↥ N) M
+  unfolding SetLike.coe Submodule.subtype ◌∈ᵖ◌
+  incl N = record {
+    to_linear_map = Submodule.subtype N.to_submodule;
+    map_lie'' = in_all₂ λ _ _. in_refl;
+  }
+
+  unfoldable abbrev pub incl-coe-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : LieRing α₂⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
+      ⦃modα₂α₃ : LieRingModule α₂ α₃⦄ {a : LieSubmodule α₁ α₂ α₃} (x : ↥ a.to_submodule →ₗ⟨ α₁ ⟩ α₃)
+      → ↥ a →ₗ⟨ α₁ ⟩ α₃
   unfolding SetLike.coe ◌∈ᵖ◌
-  coe-of_le-cast x = x
+  incl-coe-cast x = x
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    mod _ {K K' : LieSubalgebra R L} (h : K ≤ K') where
-      pub coe-of_le :
-          (of_le h).to_submodule
-          ≡ coe-of_le-cast (LinearMap.range
-              (Submodule.inclusion {p = K.to_submodule} unfold SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in h))
-      unfolding LieHom.range inclusion of_le
-      coe-of_le = refl
-
-      -- Given nested Lie subalgebras `K ⊆ K'`, there is a natural equivalence from `K` to its image
-      -- in `K'`.
-      unfoldable pub equiv_of_le : ↥ K ≃ₗ⁅⁆⟨ R ⟩ ↥ (of_le h)
-      unfolding of_le
-      equiv_of_le = LieHom.equiv_range_of_injective (inclusion h) (inclusion-Injective h)
-
-      pub equiv_of_le_apply : (x : ↥ K)
-          → ⟦ equiv_of_le ⟧ x
-            ≡ (⟦ inclusion h ⟧ x, unfold of_le in LieHom.mem-range_self (inclusion h) x)
-      unfolding DFunLike.coe LieEquiv.of_bijective LieHom.equiv_range_of_injective
-          LieHom.range_restrict equiv_of_le LinearMap.cod_restrict
-      equiv_of_le_apply x = refl
-
-    mod _ {μ} {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄ ⦃algRL₂ : LieAlgebra R L₂⦄
-        {f : L →ₗ⁅⁆⟨ R ⟩ L₂} where
-      pub map-le_iff_le-comap :
-          {K : LieSubalgebra R L} {K' : LieSubalgebra R L₂} → map f K ≤ K' ↔ K ≤ comap f K'
-      unfolding comap map Set.Subsetᵖ SetLike.coe Submodule.map ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      map-le_iff_le-comap = Set.image-subset_iff
-
-      map-le_iff_le-comapᵖ :
-          {K : LieSubalgebra R L} {K' : LieSubalgebra R L₂} → map f K ≤ᵖ K' ≡ K ≤ᵖ comap f K'
-      map-le_iff_le-comapᵖ = propext map-le_iff_le-comap
-
-      pub gc-map-comap : GaloisConnection (map f) (comap f)
-      unfolding GaloisConnectionᵖ comap map
-      gc-map-comap = of_true (simp (map-le_iff_le-comapᵖ, logicᵖ))
-
-  -- The Lie subalgebra of a Lie algebra `L` generated by a subset `s ⊆ L`.
-  unfoldable pub lie_span {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (s : Set L)
-      → LieSubalgebra R L
+  -- The `lie_span` of a set `s ⊆ M` is the smallest Lie submodule of `M` that contains
+  -- `s`.
+  unfoldable pub lie_span {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+      (s : Set M)
+      → LieSubmodule R L M
   lie_span R L s = s_inf (set_of λ N. s ⊆ᵖ ⟦ N ⟧)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub incl-coe : (N : LieSubmodule R L M)
+        → (incl N).to_linear_map ≡ incl-coe-cast (Submodule.subtype N.to_submodule)
+    unfolding incl
+    incl-coe N = refl
+
+    pub incl_apply : (N : LieSubmodule R L M) (m : ↥ N) → ⟦ incl N ⟧ m ≡ m.0
+    unfolding DFunLike.coe incl
+    incl_apply N m = refl
+
+    pub incl-eq-val : (N : LieSubmodule R L M) → ⟦ incl N ⟧ ≡ λ a. a.0
+    unfolding DFunLike.coe incl
+    incl-eq-val N = refl
+
+    pub Injective-incl : (N : LieSubmodule R L M) → Injective ⟦ incl N ⟧
+    unfolding DFunLike.coe incl
+    Injective-incl N = Subtype.coe-Injective
+
+    -- Given two nested Lie submodules `N ⊆ N'`,
+    -- the inclusion `N ↪ N'` is a morphism of Lie modules.
+    unfoldable pub inclusion :
+        {N N' : LieSubmodule R L M} (h : N ≤ N') → LieModuleHom R L (↥ N) (↥ N')
+    unfolding DFunLike.coe LinearMap.cod_restrict SetLike.coe Submodule.inclusion Submodule.subtype
+        ◌∈ᵖ◌ ◌≤ᵖ◌
+    inclusion {N} {N'} h = record {
+      to_linear_map = Submodule.inclusion {p = N.to_submodule} {p' = N'.to_submodule} h;
+      map_lie'' = in_all₂ λ _ _. in_refl;
+    }
+
+    pub coe-inclusion :
+        {N N' : LieSubmodule R L M} (h : N ≤ N') (m : ↥ N) → (⟦ inclusion h ⟧ m).0 ≡ m.0
+    unfolding DFunLike.coe inclusion
+    coe-inclusion h m = refl
+
+    pub inclusion_apply : {N N' : LieSubmodule R L M} (h : N ≤ N') (m : ↥ N)
+        → ⟦ inclusion h ⟧ m ≡ (m.0, unfold ◌≤ᵖ◌ in h ⬝ m.0 ⬝ m.1)
+    unfolding inclusion
+    inclusion_apply h m = refl
+
+    pub inclusion-Injective : {N N' : LieSubmodule R L M} (h : N ≤ N') → Injective ⟦ inclusion h ⟧
+    unfolding inclusion
+    inclusion-Injective h = Injective.fold λ x y e. Subtype.mk-eq-mk.1 (Subtype.mk-eq-mk.0 e)
+
     pub mem-lie_span :
-        {s : Set L} {x : L} → x ∈ lie_span R L s ↔ ((K : LieSubalgebra R L) → s ⊆ ⟦ K ⟧ → x ∈ K)
+        {s : Set M} {x : M} → x ∈ lie_span R L s ↔ ((N : LieSubmodule R L M) → s ⊆ ⟦ N ⟧ → x ∈ N)
     unfolding lie_span Set.Unwrapᵖ ◌∈ᵖ◌
     mem-lie_span = Iff.trans (Iff.symm SetLike.mem-coe) (
         rw coe-s_inf (
           Iff.trans Set.mem-i_inter₂
-            (λ f K hK. SetLike.mem-coe.0 (f K hK), λ g K hK. SetLike.mem-coe.1 (g K hK))))
+            (λ h N hN. SetLike.mem-coe.0 (h N hN), λ h N hN. SetLike.mem-coe.1 (h N hN))))
 
-    pub subset-lie_span : {s : Set L} → s ⊆ ⟦ lie_span R L s ⟧
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    pub subset-lie_span : {s : Set M} → s ⊆ ⟦ lie_span R L s ⟧
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
     subset-lie_span =
         Set.Subset.fold
-          λ m hm. SetLike.mem-coe.1 (mem-lie_span.1 λ K hK. SetLike.mem-coe.0 (hK ⬝ m ⬝ hm))
+          λ m hm. SetLike.mem-coe.1 (mem-lie_span.1 λ N hN. SetLike.mem-coe.0 (hN ⬝ m ⬝ hm))
 
     pub Submodule-span-le-lie_span :
-        {s : Set L} → Submodule.span R s ≤ (lie_span R L s).to_submodule
-    Submodule-span-le-lie_span {s} =
-        Submodule.span-le.1 (rw (coe-to_submodule (lie_span R L s)) subset-lie_span)
+        {s : Set M} → Submodule.span R s ≤ (lie_span R L s).to_submodule
+    unfolding lie_span SetLike.coe
+    Submodule-span-le-lie_span = Submodule.span-le.1 subset-lie_span
 
-    pub lie_span-le : {s : Set L} {K : LieSubalgebra R L} → lie_span R L s ≤ K ↔ s ⊆ ⟦ K ⟧
-    unfolding lie_span Set Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    lie_span-le {s} {K} =
-        (λ hle. Set.Subset.trans (subset-lie_span {s = s}) (
-            in_all₂ λ m hm.
-              (SetLike.mem-coe {p = K}).1 (hle ⬝ m ⬝ (SetLike.mem-coe {p = lie_span R L s}).0 hm)),
-          λ hs. in_all₂ λ m hm. (mem-lie_span {s = s} {x = m}).0 hm K hs)
+    pub lie_span-le : {s : Set M} {N : LieSubmodule R L M} → lie_span R L s ≤ N ↔ s ⊆ ⟦ N ⟧
+    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    lie_span-le {N} =
+        (Set.Subset.trans subset-lie_span, λ hs. Set.Subset.fold λ m hm. mem-lie_span.0 hm N hs)
 
-    pub lie_span_mono : {s t : Set L} (h : s ⊆ t) → lie_span R L s ≤ lie_span R L t
+    pub lie_span_mono : {s t : Set M} (h : s ⊆ t) → lie_span R L s ≤ lie_span R L t
     lie_span_mono h = lie_span-le.1 (Set.Subset.trans h subset-lie_span)
 
-    pub lie_span-eq : (K : LieSubalgebra R L) → lie_span R L ⟦ K ⟧ ≡ K
+    pub lie_span-eq : (N : LieSubmodule R L M) → lie_span R L ⟦ N ⟧ ≡ N
     unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    lie_span-eq K = le_antisymm (lie_span-le.1 (Set.Subset.fold λ x hx. hx)) subset-lie_span
+    lie_span-eq N = le_antisymm (lie_span-le.1 (le_of_eq (refl {a = ⟦ N ⟧}))) subset-lie_span
 
-    pub coe-lie_span-Submodule-eq_iff : {p : Submodule R L}
-        → (lie_span R L ⟦ p ⟧).to_submodule ≡ p ↔ ∃ λ (K : LieSubalgebra R L). K.to_submodule ≡ p
-    coe-lie_span-Submodule-eq_iff {p} = (λ h. ∣ (lie_span R L ⟦ p ⟧, h) ∣₁,
-        λ h. obtain h λ K hK. rw (← hK, coe-to_submodule, lie_span-eq) refl)
+    pub coe-lie_span-Submodule-eq_iff : {p : Submodule R M}
+        → (lie_span R L ⟦ p ⟧).to_submodule ≡ p ↔ ∃ λ (N : LieSubmodule R L M). N.to_submodule ≡ p
+    coe-lie_span-Submodule-eq_iff {p} = (λ e. ∣ (lie_span R L ⟦ p ⟧, e) ∣₁,
+        λ ex. obtain ex λ N hN. rw (← hN, coe-to_submodule N, lie_span-eq N) refl)
 
-    pub coe-lie_span-eq-span_of_forall_lie-eq-zero :
-        {s : Set L} (hs : (x : L) → x ∈ s → (y : L) → y ∈ s → ⁅ x ， y ⁆ ≡ 𝟘)
-        → (lie_span R L s).to_submodule ≡ Submodule.span R s
-    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    coe-lie_span-eq-span_of_forall_lie-eq-zero {s} hs =
-        le_antisymm ((lie_span-le {K = mk (Submodule.span R s) h}).1 Submodule.subset-span)
-          Submodule-span-le-lie_span
-      where
-        S : Submodule R L
-        S = Submodule.span R s
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) where
+    mod _ {μ} ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      -- `lie_span` forms a Galois insertion with the map sending a Lie submodule to its
+      -- underlying set.
+      unfoldable pub gi : GaloisInsertion (lie_span R L {M = M}) ⟦◌⟧
+      gi = record {
+        choice = λ s _. lie_span R L s;
+        gc' = GaloisConnection.fold λ _ _. lie_span-le;
+        le_l_u' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-lie_span;
+        choice_eq' = λ _ _. in_refl;
+      }
 
-        h : (x y : L) → x ∈ S.carrier → y ∈ S.carrier → ⁅ x ， y ⁆ ∈ S.carrier
-        h x y hx hy =
-            Submodule.span_induction₂ {p = λ x y _ _. El (⁅ x ， y ⁆ ∈ᵖ S)}
-              (λ x y hx hy. rw (hs x hx y hy) (mathlib.Algebra.Group.Submonoid.Defs.zero-mem S))
-              (λ y _. rw (zero-lie y) (mathlib.Algebra.Group.Submonoid.Defs.zero-mem S))
-              (λ x _.
-                rw (lie-zero ⦃modLM = lie_ring_self_module⦄ x)
-                  (mathlib.Algebra.Group.Submonoid.Defs.zero-mem S))
-              (λ x y z _ _ _ a b.
-                rw (add-lie x y z)
-                  (mathlib.Algebra.Group.Subsemigroup.Defs.add-mem {s = S} (dec a) (dec b)))
-              (λ x y z _ _ _ a b.
-                rw (lie-add x y z)
-                  (mathlib.Algebra.Group.Subsemigroup.Defs.add-mem {s = S} (dec a) (dec b)))
-              (λ r x y _ _ a. rw (smul-lie r x y) (Submodule.smul-mem S r (dec a)))
-              (λ r x y _ _ a. rw (lie-smul r x y) (Submodule.smul-mem S r (dec a))) hx hy
+      pub span-empty : lie_span R L {M = M} ∅ ≡ ⊥ₒ
+      span-empty = GaloisConnection.l-bot (GaloisInsertion.gc gi)
 
-  pub map-lie_span {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ (f : L →ₗ⁅⁆⟨ R ⟩ L₂) {s : Set L}
-      → map f (lie_span R L s) ≡ lie_span R L₂ (⟦ f ⟧ '' s)
-  unfolding DFunLike.coe comap map Submodule.map
-  map-lie_span f =
-      le_antisymm
-        ((map-le_iff_le-comap {f = f}).1 (lie_span-le.1 (Set.image-subset_iff.0 subset-lie_span)))
-        (lie_span-le.1 (Set.image_mono subset-lie_span))
+      pub span-univ : lie_span R L {M = M} Set.univ ≡ ⊤
+      unfolding Set.Unwrapᵖ Set.univ ◌∈ᵖ◌ ◌≤ᵖ◌
+      span-univ = eq-top_iff.1 (
+          (IsConcreteLe.le_iff {A = LieSubmodule R L M} {B = M} {S = ⊤}
+              {T = lie_span R L Set.univ}).1
+            λ x _. Set.Subset.unfold subset-lie_span x in_true)
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    -- `lie_span` forms a Galois insertion with the map sending a Lie subalgebra to its
-    -- underlying set.
-    unfoldable pub gi : GaloisInsertion (lie_span R L) ⟦◌⟧
-    gi = record {
-      choice = λ s _. lie_span R L s;
-      gc' = GaloisConnection.fold λ _ _. lie_span-le;
-      le_l_u' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-lie_span;
-      choice_eq' = λ _ _. in_refl;
+      pub lie_span-eq-bot_iff : {s : Set M} → lie_span R L s ≡ ⊥ₒ ↔ ((m : M) → m ∈ s → m ≡ 𝟘)
+      lie_span-eq-bot_iff =
+          Iff.trans Root.eq-bot_iff (Iff.trans lie_span-le (rw bot-coe Set.subset-singleton_iff))
+
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      pub span-union : (s t : Set M) → lie_span R L (s ∪ t) ≡ lie_span R L s ⊔ lie_span R L t
+      span-union s t = GaloisConnection.l-sup (GaloisInsertion.gc (gi M))
+
+      pub span-i_union {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ (s : ι → Set M)
+          → lie_span R L (⋃ s) ≡ ⨆ λ (i : ι). lie_span R L (s i)
+      unfolding Set.i_union
+      span-i_union s = GaloisConnection.l-i_sup (GaloisInsertion.gc (gi M))
+
+    pub lie_span_induction-lie-mem-lie_span {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ {s : Set M} (x : L) (y : M)
+        (hy : y ∈ lie_span R L s)
+        → ⁅ x ， y ⁆ ∈ lie_span R L s
+    unfolding SetLike.coe ◌∈ᵖ◌
+    lie_span_induction-lie-mem-lie_span {s} x y hy = (lie_span R L s).lie_mem' ⬝ x ⬝ y ⬝ hy
+
+    mod _ {μ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+      -- An induction principle for span membership. If `p` holds for 0 and all elements of `s`, and
+      -- is preserved under addition, scalar multiplication and the Lie bracket, then `p` holds for
+      -- all elements of the Lie submodule spanned by `s`.
+      pub lie_span_induction {ν} :
+          {s : Set M} {p : (x : M) → x ∈ lie_span R L s → Type ν}
+          ⦃mp : (x : M) (a : x ∈ lie_span R L s) → Mere (p x a)⦄
+          (mem : (x : M) (h : x ∈ s)
+            → p x unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.Subset.unfold subset-lie_span x h)
+          (zero' : p 𝟘 (zero-mem (lie_span R L s)))
+          (add : (x y : M) (hx : x ∈ lie_span R L s) (hy : y ∈ lie_span R L s)
+            → p x hx
+            → p y hy
+            → p (x + y) (add-mem hx hy))
+          (smul : (a : R) (x : M) (hx : x ∈ lie_span R L s)
+            → p x hx
+            → p (a • x) (SMulMemClass.smul-mem a hx))
+          {x : M}
+          (lie : (x : L) (y : M) (hy : y ∈ lie_span R L s)
+            → p y hy
+            → p ⁅ x ， y ⁆ (lie_span_induction-lie-mem-lie_span x y hy))
+          (hx : x ∈ lie_span R L s)
+          → p x hx
+      unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      lie_span_induction {p} mem zero' add smul {x} lie hx =
+          obtain
+            (out_ex (
+              (lie_span-le
+                  {N = record {
+                    to_submodule = record {
+                      to_add_submonoid = record {
+                        to_add_subsemigroup = record {
+                          carrier = set_of λ x. ∃ᵖ λ h. ⟪ p x h ⟫;
+                          add_mem'' = λ a b u' v'. obtain (out_ex u') λ c hc.
+                              obtain (out_ex v')
+                                λ d hd. in_ex _ (prf (add a b c d (unbox hc) (unbox hd)));
+                        };
+                        zero_mem'' = in_ex _ (prf zero');
+                      };
+                      smul_mem'' = in_all₃ λ r m u'.
+                          obtain (out_ex u') λ c hc. in_ex _ (prf (smul r m c (unbox hc)));
+                    };
+                    lie_mem' =
+                        in_all₃
+                          λ y m u'. obtain (out_ex u') λ c hc. in_ex _ (prf (lie y m c (unbox hc)));
+                  }}).1
+                (Set.Subset.fold λ y hy. in_ex _ (prf (mem y hy)))
+              ⬝ x
+              ⬝ hx))
+            λ _. unbox
+
+      pub IsCompactElement-lie_span-singleton : (m : M) → IsCompactElement (lie_span R L ｛ m ｝ˢ)
+      unfolding Directedᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      IsCompactElement-lie_span-singleton m =
+          (IsCompactElement.iff_le_of_directed_s_sup-le _).1 λ s hne hdir hsup.
+            let instance hn = Set.Nonempty.coe-sort hne in
+            let hm : m ∈ ⋃◌ {α = M} λ (i : ↥ s). SetLike.coe i.0.to_submodule =
+              rw
+                (← Submodule.coe-i_sup_of_Directed (λ i. i.0.to_submodule)
+                    (DirectedOn.Directed-val hdir),
+                  ← i_sup-to_submodule λ (i : ↥ s). i.0, coe-to_submodule, i_sup-Subtype,
+                  ← s_sup-eq-i_sup)
+                (Set.singleton-subset_iff.0 ((lie_span-le {N = s_sup s}).0 hsup)) in
+            obtain (Set.mem-i_union.0 hm) λ i hi. ∣ (i.0, (i.1,
+              (lie_span-le {N = i.0}).1
+                (Set.singleton-subset_iff.1 (rw coe-to_submodule at hi)))) ∣₁
+
+      pub s_sup-image-lie_span-singleton :
+          (N : LieSubmodule R L M) → s_sup ((λ x. lie_span R L ｛ x ｝ˢ) '' ⟦ N ⟧) ≡ N
+      unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
+      s_sup-image-lie_span-singleton N =
+          le_antisymm
+            (s_sup-le {a = N} λ b hb.
+              obtain ((Set.mem-image _ _ _).0 hb)
+                λ x hx. rw (← hx.1) ((lie_span-le {N = N}).1 (Set.singleton-subset_iff.1 hx.0)))
+            ((IsConcreteLe.le_iff {S = N} {T = s_sup ((λ x. lie_span R L ｛ x ｝ˢ) '' ⟦ N ⟧)}).1
+              λ m hm.
+                let ms : m ∈ lie_span R L ｛ m ｝ˢ =
+                  Set.Subset.unfold subset-lie_span m (Set.mem-singleton m) in
+                let mi : lie_span R L ｛ m ｝ˢ ∈ (λ x. lie_span R L ｛ x ｝ˢ) '' ⟦ N ⟧ =
+                  (Set.mem-image _ _ _).1 (∣ (m, (hm, refl)) ∣₁) in
+                mem_of_le_of_mem {B = M} {S = lie_span R L ｛ m ｝ˢ}
+                  {T = s_sup ((λ x. lie_span R L ｛ x ｝ˢ) '' ⟦ N ⟧)} (le-s_sup mi) ms)
+
+  instance pub is_compactly_generated {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄
+      → IsCompactlyGenerated (LieSubmodule R L M)
+  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+  is_compactly_generated R L = IsCompactlyGenerated.intro λ N.
+      ∣ ((λ x. lie_span R L ｛ x ｝ˢ) '' ⟦ N ⟧,
+        (λ k hk.
+          obtain (out_ex hk)
+            λ m hm. rw (← out_eq (out_and hm).1) (IsCompactElement-lie_span-singleton R L m),
+        IsLub.iff_s_sup-eq.1 (s_sup-image-lie_span-singleton R L N))) ∣₁
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃gM' : AddCommGroup M'⦄
+      ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄ where
+    -- A morphism of Lie modules `f : M → M'` pushes forward Lie submodules of `M` to Lie submodules
+    -- of `M'`.
+    unfoldable pub map : (f : LieModuleHom R L M M') (N : LieSubmodule R L M) → LieSubmodule R L M'
+    map f N =
+        let x : Submodule R M' = Submodule.map f.to_linear_map N.to_submodule in
+        record {
+          to_submodule = x;
+          lie_mem' =
+              unfold Set Set.image SetLike.coe Submodule.map ◌∈ᵖ◌ in
+              enc
+                {P = (x : L) (m' : M')
+                  → m' ∈ (Submodule.map f.to_linear_map N.to_submodule).carrier
+                  → ⁅ x ， m' ⁆ ∈ (Submodule.map f.to_linear_map N.to_submodule).carrier}
+                λ x m' h.
+                  obtain {P = λ m. m ∈ ⟦ N.to_submodule ⟧ × ⟦ f.to_linear_map ⟧ m ≡ m'} (dec h)
+                    λ (m : M) (hm, hfm). in_ex ⁅ x ， m ⁆ (
+                      in_and (N.lie_mem' ⬝ x ⬝ m ⬝ hm) (
+                        in_eq (
+                          rw (LieModuleHom.coe-to_linear_map f, LieModuleHom.map-lie,
+                            ← LieModuleHom.coe-to_linear_map f, hfm))));
+        }
+
+    pub coe-map :
+        (f : LieModuleHom R L M M') (N : LieSubmodule R L M) → ⟦ map f N ⟧ ≡ ⟦ f ⟧ '' ⟦ N ⟧
+    unfolding DFunLike.coe map Submodule.map
+    coe-map f N = refl
+
+    pub to_submodule-map : (f : LieModuleHom R L M M') (N : LieSubmodule R L M)
+        → (map f N).to_submodule ≡ Submodule.map f.to_linear_map N.to_submodule
+    unfolding map Submodule.map
+    to_submodule-map f N = refl
+
+    -- A morphism of Lie modules `f : M → M'` pulls back Lie submodules of `M'` to Lie submodules of
+    -- `M`.
+    unfoldable pub comap :
+        (f : LieModuleHom R L M M') (N' : LieSubmodule R L M') → LieSubmodule R L M
+    comap f N' =
+        let x : Submodule R M = Submodule.comap f.to_linear_map N'.to_submodule in
+        record {
+          to_submodule = x;
+          lie_mem' =
+              unfold DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in
+              in_all₃ λ x m h.
+                let this : ⁅ x ， ⟦ f ⟧ m ⁆ ∈ N' = N'.lie_mem' ⬝ x ⬝ (⟦ f.to_linear_map ⟧ m) ⬝ h in
+                simp (LieModuleHom.map-lie, mem-to_submodule) this;
+        }
+
+    pub to_submodule-comap : (f : LieModuleHom R L M M') (N' : LieSubmodule R L M')
+        → (comap f N').to_submodule ≡ Submodule.comap f.to_linear_map N'.to_submodule
+    unfolding comap
+    to_submodule-comap f N' = refl
+
+    pub map-le_iff_le-comap :
+        {f : LieModuleHom R L M M'} {N : LieSubmodule R L M} {N' : LieSubmodule R L M'}
+        → map f N ≤ N' ↔ N ≤ comap f N'
+    unfolding comap map Set.Subsetᵖ Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
+    map-le_iff_le-comap = Set.image-subset_iff
+
+    pub gc-map-comap : (f : LieModuleHom R L M M') → GaloisConnection (map f) (comap f)
+    gc-map-comap f = GaloisConnection.fold λ a b. map-le_iff_le-comap
+
+    pub map-inf-le : {f : LieModuleHom R L M M'} {N N₂ : LieSubmodule R L M}
+        → map f (N ⊓ N₂) ≤ map f N ⊓ map f N₂
+    unfolding map Set.Subsetᵖ Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
+    map-inf-le = Set.image-inter-subset _ _ _
+
+    pub map-inf : {f : LieModuleHom R L M M'} {N N₂ : LieSubmodule R L M} (hf : Injective ⟦ f ⟧)
+        → map f (N ⊓ N₂) ≡ map f N ⊓ map f N₂
+    unfolding DFunLike.coe map Submodule.map
+    map-inf hf = Injective.unfold SetLike.coe-Injective _ _ (Set.image-inter hf)
+
+    pub map-sup : {f : LieModuleHom R L M M'} {N N₂ : LieSubmodule R L M}
+        → map f (N ⊔ N₂) ≡ map f N ⊔ map f N₂
+    map-sup {f} = GaloisConnection.l-sup (gc-map-comap f)
+
+    pub comap-inf : {f : LieModuleHom R L M M'} {N' N₂' : LieSubmodule R L M'}
+        → comap f (N' ⊓ N₂') ≡ comap f N' ⊓ comap f N₂'
+    unfolding comap Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+    comap-inf = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {L : Type ℓ₂} ⦃cL : Coded L⦄ {M : Type ℓ₃}
+      ⦃cM : Coded M⦄ {M' : Type ℓ₄} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃gM' : AddCommGroup M'⦄
+      ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄ where
+    pub map-i_sup {ℓ₅} :
+        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ {f : LieModuleHom R L M M'} (N : ι → LieSubmodule R L M)
+        → map f (⨆ N) ≡ ⨆ λ (i : ι). map f (N i)
+    map-i_sup {f} N = GaloisConnection.l-i_sup (gc-map-comap f)
+
+    pub map-comp {ℓ₅} :
+        {M'' : Type ℓ₅} ⦃cM'' : Coded M''⦄ ⦃gM'' : AddCommGroup M''⦄ ⦃modRM'' : Module R M''⦄
+        ⦃modLM'' : LieRingModule L M''⦄ {f : LieModuleHom R L M M'} {N : LieSubmodule R L M}
+        {g : LieModuleHom R L M' M''}
+        → map (LieModuleHom.comp g f) N ≡ map g (map f N)
+    unfolding DFunLike.coe LieModuleHom.comp
+    map-comp {M''} =
+        Injective.unfold (SetLike.coe-Injective {B = M''}) _ _
+          (rw (coe-map, coe-map, coe-map, ← Set.image-comp) refl)
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    mod _ {ν} {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄
+        {f : LieModuleHom R L M M'} where
+      pub mem-map :
+          {N : LieSubmodule R L M} (m' : M') → m' ∈ map f N ↔ ∃ λ (m : M). m ∈ N × ⟦ f ⟧ m ≡ m'
+      unfolding DFunLike.coe map SetLike.coe ◌∈ᵖ◌
+      mem-map m' =
+          let h = Submodule.mem-map in
+          (λ a. obtain (h.0 a) λ y hy. ∣ (y, (hy.0, hy.1)) ∣₁,
+            λ b. h.1 (∥∥₁_map b λ (y, hy). (y, (hy.0, hy.1))))
+
+      pub mem-map_of_mem : {N : LieSubmodule R L M} {m : M} (h : m ∈ N) → ⟦ f ⟧ m ∈ map f N
+      unfolding DFunLike.coe map Submodule.map ◌∈ᵖ◌
+      mem-map_of_mem {N} h = Set.mem-image_of_mem ⟦ f ⟧ {a = SetLike.coe N} h
+
+      pub mem-comap : {N' : LieSubmodule R L M'} {m : M} → m ∈ comap f N' ↔ ⟦ f ⟧ m ∈ N'
+      unfolding DFunLike.coe comap Set SetLike.coe ◌∈ᵖ◌
+      mem-comap = Iff.rfl
+
+    mod _ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ where
+      pub comap-incl-eq-top : {N N₂ : LieSubmodule R L M} → comap (incl N) N₂ ≡ ⊤ ↔ N ≤ N₂
+      unfolding incl
+      comap-incl-eq-top {N} {N₂} =
+          Iff.trans (Iff.symm (to_submodule_inj ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ _ ⊤)) (
+            rw (to_submodule-comap ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ (incl N) N₂,
+                top-to_submodule {R = R} ⦃gM = AddSubgroupClass.to_add_comm_group N⦄
+                  ⦃modRM = SubmoduleClass.has_module N⦄ ⦃modLM = lie_ring_module_subtype_mem N⦄)
+              (Iff.trans Submodule.comap-subtype-eq-top (to_submodule-le-to_submodule N N₂)))
+
+      pub to_submodule_injᵖ :
+          (N N' : LieSubmodule R L M) → N.to_submodule ≡ᵖ N'.to_submodule ≡ N ≡ᵖ N'
+      to_submodule_injᵖ N N' = eqv (to_submodule_inj N N')
+
+      pub comap-incl-eq-bot : {N N₂ : LieSubmodule R L M} → comap (incl N) N₂ ≡ ⊥ₒ ↔ N ⊓ N₂ ≡ ⊥ₒ
+      unfolding comap incl ◌∈ᵖ◌
+      comap-incl-eq-bot {N} {N₂} =
+          Iff.trans (Iff.symm (to_submodule_inj ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ _ ⊥ₒ)) (
+            Iff.trans (Iff.symm Submodule.Disjoint-iff_comap-eq-bot)
+              (Iff.trans Disjoint.iff (to_submodule_inj (N ⊓ N₂) ⊥ₒ)))
+
+    mod _ {ν} {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄
+        {f : LieModuleHom R L M M'} {N : LieSubmodule R L M} where
+      pub map_mono : {N₂ : LieSubmodule R L M} (h : N ≤ N₂) → map f N ≤ map f N₂
+      unfolding map Set.Subsetᵖ Set.image Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
+      map_mono h = Set.image_mono h
+
+      pub mem-mapᵖ : (m' : M') → m' ∈ᵖ map f N ≡ ∃ᵖ λ (m : M). m ∈ᵖ N ∧ᵖ ⟦ f ⟧ m ≡ᵖ m'
+      mem-mapᵖ m' = eqv (mem-map {f = f} {N = N} m')
+
+    mod _ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ where
+      pub map-id : {N : LieSubmodule R L M} → map LieModuleHom.id N ≡ N
+      unfolding DFunLike.coe LieModuleHom.id
+      map-id {N} = ext _ _ λ m. (λ e. obtain ((mem-map m).0 e) λ x hx. subst (λ y. y ∈ N) hx.1 hx.0,
+          λ hm. (mem-map m).1 (∣ (m, (hm, refl)) ∣₁))
+
+      pub mem-botᵖ : (x : M) → x ∈ᵖ ⊥ₒ {α = LieSubmodule R L M} ≡ x ≡ᵖ 𝟘
+      mem-botᵖ x = eqv (mem-bot {R = R} {L = L} x)
+
+    mod _ {ν} {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄
+        {f : LieModuleHom R L M M'} where
+      pub map-bot : map f ⊥ₒ ≡ ⊥ₒ
+      map-bot = ext _ _ λ m.
+          (λ h. obtain ((mem-map m).0 h) λ x hx.
+              (mem-bot m).1 (sym hx.1 ∙ ap (λ y. ⟦ f ⟧ y) ((mem-bot x).0 hx.0) ∙ map-zero f),
+            λ h. (mem-map m).1 (∣ (𝟘, ((mem-bot 𝟘).1 refl, map-zero f ∙ sym ((mem-bot m).0 h))) ∣₁))
+
+      pub map-le-map_iff :
+          {N N₂ : LieSubmodule R L M} (hf : Injective ⟦ f ⟧) → map f N ≤ map f N₂ ↔ N ≤ N₂
+      unfolding DFunLike.coe map Set.Subsetᵖ SetLike.coe Submodule.map ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      map-le-map_iff hf =
+          ((Set.image-subset-image_iff (Injective.fold (Injective.unfold hf))).0, Set.image_mono)
+
+      pub map-Injective_of_Injective : (hf : Injective ⟦ f ⟧) → Injective (map f)
+      map-Injective_of_Injective hf =
+          Injective.fold λ N N' h. ext N N' λ m. (g N N' h m, g N' N (sym h) m)
+        where
+          g : (P Q : LieSubmodule R L M) → map f P ≡ map f Q → (m : M) → m ∈ P → m ∈ Q
+          g P Q e m hm =
+              obtain
+                ((mem-map (⟦ f ⟧ m)).0
+                  (subst (λ S. ⟦ f ⟧ m ∈ S) e ((mem-map (⟦ f ⟧ m)).1 (∣ (m, (hm, refl)) ∣₁))))
+                λ x hx. subst (λ y. y ∈ Q) (Injective.unfold hf x m hx.1) hx.0
+
+      -- An injective morphism of Lie modules embeds the lattice of submodules of the domain into
+      -- that of the target.
+      unfoldable pub map_order_embedding :
+          (hf : Injective ⟦ f ⟧) → LieSubmodule R L M ↪o LieSubmodule R L M'
+      map_order_embedding hf = record {
+        to_embedding = record { to_fun = map f; inj'' = map-Injective_of_Injective hf };
+        map_rel_iff'' =
+            unfold DFunLike.coe map Set.Subsetᵖ SetLike.coe Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            λ a b. Set.image-subset-image_iff hf;
+      }
+
+      pub map_order_embedding_apply :
+          (hf : Injective ⟦ f ⟧) (N : LieSubmodule R L M) → ⟦ map_order_embedding hf ⟧ N ≡ map f N
+      unfolding DFunLike.coe map map_order_embedding
+      map_order_embedding_apply hf N = search
+
+  -- For an injective morphism of Lie modules, any Lie submodule is equivalent to its image.
+  unfoldable pub equiv_map_of_injective {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃gM' : AddCommGroup M'⦄
+      ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄ {f : LieModuleHom R L M M'}
+      (N : LieSubmodule R L M) (hf : Injective ⟦ f ⟧)
+      → LieModuleEquiv R L (↥ N) (↥ (map f N))
+  unfolding DFunLike.coe Equiv.Set.image Equiv.Set.image_of_inj_on map
+      Submodule.equiv_map_of_injective
+  equiv_map_of_injective {R} ⦃modRM⦄ {f} N hf =
+      let e =
+        Submodule.equiv_map_of_injective {σ₂₁ = RingHom.id R} f.to_linear_map hf N.to_submodule in
+      record {
+        to_lie_module_hom = record {
+          to_linear_map = e.to_linear_map;
+          map_lie'' = in_all₂ λ x m. in_eq (Subtype.ext (LieModuleHom.map-lie f x m.0));
+        };
+        inv_fun =
+            ⟦ LinearEquiv.symm ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄
+              e ⟧⟨ EquivLike.to_fun_like
+                ⦃elE = DFinsupp.equiv_like_linear_equiv (RingHom.id R) {σ' = RingHom.id R} _ _
+                  ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modSM₂ = _⦄⦄ ⟩;
+        left_inv' = e.left_inv';
+        right_inv' = e.right_inv';
+      }
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃gM' : AddCommGroup M'⦄
+      ⦃modRM' : Module R M'⦄ ⦃modLM' : LieRingModule L M'⦄ where
+    pub mem-comapᵖ : {f : LieModuleHom R L M M'} {N' : LieSubmodule R L M'} {m : M}
+        → m ∈ᵖ comap f N' ≡ ⟦ f ⟧ m ∈ᵖ N'
+    mem-comapᵖ = propext mem-comap
+
+    -- An equivalence of Lie modules yields an order-preserving equivalence of their lattices of Lie
+    -- Submodules.
+    unfoldable pub order_iso_map_comap :
+        (e : LieModuleEquiv R L M M') → LieSubmodule R L M ≃o LieSubmodule R L M'
+    unfolding DFunLike.coe
+    order_iso_map_comap e = record {
+      to_equiv =
+          Equiv.mk (map e.to_lie_module_hom) (comap e.to_lie_module_hom)
+            (in_all λ N. in_eq (
+              ext (comap e.to_lie_module_hom (map e.to_lie_module_hom N)) N λ m. iff_by (
+                simp (mem-comapᵖ, mem-mapᵖ {f = e.to_lie_module_hom} (⟦ e ⟧ m),
+                  λ (m' : M). EmbeddingLike.apply_eq_iff_eqᵖ {β = M'} e {x = m'} {y = m},
+                  exists_eq_rightᵖ {p = Membership.memᵖ N} {a' = m}))))
+            (in_all λ N. in_eq (
+              ext (map e.to_lie_module_hom (comap e.to_lie_module_hom N)) N λ _.
+                simp (mem-map, mem-comap,
+                    ← LieModuleEquiv.eq_symm_apply {R = R} {L = L} {M = M} {N = M'},
+                    exists_eq_right,
+                    LieModuleEquiv.apply_symm_apply {R = R} {L = L} {M = M} {N = M'}, ∥∥₁_congr)
+                  ↔_refl));
+      map_rel_iff'' =
+          unfold DFunLike.coe map Set.Subsetᵖ SetLike.coe Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          λ x x'.
+            Set.image-subset-image_iff {s = ⟦ x.to_submodule ⟧} {t = ⟦ x'.to_submodule ⟧}
+              (LieModuleEquiv.injective e);
     }
 
-    pub span-empty : lie_span R L ∅ ≡ ⊥ₒ
-    span-empty = GaloisConnection.l-bot (GaloisInsertion.gc gi)
+    pub order_iso_map_comap_apply : (e : LieModuleEquiv R L M M') (N : LieSubmodule R L M)
+        → ⟦ order_iso_map_comap e ⟧ N ≡ map e.to_lie_module_hom N
+    unfolding DFunLike.coe map order_iso_map_comap
+    order_iso_map_comap_apply e N = search
 
-    pub span-univ : lie_span R L Set.univ ≡ ⊤
-    unfolding lie_span Set.Subsetᵖ Set.Unwrapᵖ Set.univ ∀ᵖ ⊤ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    span-univ = eq-top_iff.1 (
-        (le_def ⊤ (lie_span R L Set.univ)).1
-          (dec (Set.Subset.fold λ x _. subset-lie_span ⬝ x ⬝ in_true)))
+    pub order_iso_map_comap_symm_apply : (e : LieModuleEquiv R L M M') (N' : LieSubmodule R L M')
+        → ⟦ RelIso.symm (order_iso_map_comap e) ⟧ N' ≡ comap e.to_lie_module_hom N'
+    unfolding DFunLike.coe comap order_iso_map_comap RelIso.symm
+    order_iso_map_comap_symm_apply e N' = search
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+pub from LieSubmodule use
+    has_bot as LieSubmodule-has_bot, unique_bot as LieSubmodule-unique_bot,
+    has_top as LieSubmodule-has_top, has_min as LieSubmodule-has_min,
+    inf_set as LieSubmodule-inf_set, has_max as LieSubmodule-has_max,
+    sup_set as LieSubmodule-sup_set, complete_lattice as LieSubmodule-complete_lattice,
+    has_add as LieSubmodule-has_add, add_comm_monoid as LieSubmodule-add_comm_monoid,
+    subsingleton_of_bot as LieSubmodule-subsingleton_of_bot,
+    is_modular_lattice as LieSubmodule-is_modular_lattice,
+    well_founded_gt_of_noetherian as LieSubmodule-well_founded_gt_of_noetherian,
+    well_founded_lt_of_is_artinian as LieSubmodule-well_founded_lt_of_is_artinian,
+    nontrivial as LieSubmodule-nontrivial,
+    is_compactly_generated as LieSubmodule-is_compactly_generated
+
+pub mod LieModuleHom where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        ⦃modLN : LieRingModule L N⦄ where
+      -- The kernel of a morphism of Lie modules, as a Lie submodule of the domain.
+      unfoldable pub ker : (f : LieModuleHom R L M N) → LieSubmodule R L M
+      ker f = LieSubmodule.comap f ⊥ₒ
+
+      pub ker-to_submodule :
+          (f : LieModuleHom R L M N) → (ker f).to_submodule ≡ LinearMap.ker f.to_linear_map
+      unfolding ker LieSubmodule.comap LinearMap.ker
+      ker-to_submodule f = refl
+
+      pub ker-eq-bot : (f : LieModuleHom R L M N) → ker f ≡ ⊥ₒ ↔ Injective ⟦ f ⟧
+      ker-eq-bot f = Iff.trans (Iff.symm (LieSubmodule.to_submodule_inj _ _)) (
+          rw (ker-to_submodule f, LieSubmodule.bot-to_submodule {L = L}, ← coe-to_linear_map f)
+            LinearMap.ker-eq-bot)
+
+      pub mem-ker : {f : LieModuleHom R L M N} {m : M} → m ∈ ker f ↔ ⟦ f ⟧ m ≡ 𝟘
+      unfolding DFunLike.coe ker LieSubmodule.comap Set Set.singleton SetLike.coe ◌∈ᵖ◌
+      mem-ker = (dec, enc)
+
+    pub ker-id :
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄
+        → ker id ≡ ⊥ₒ
+    unfolding DFunLike.coe ker id LieSubmodule.comap Set Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
+    ker-id = refl
+
+    mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        ⦃modLN : LieRingModule L N⦄ where
+      pub comp-ker-incl : {f : LieModuleHom R L M N} → comp f (LieSubmodule.incl (ker f)) ≡ 𝟘
+      unfolding DFunLike.coe comp LieSubmodule.incl
+      comp-ker-incl {f} = ext ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ λ m. (mem-ker {f = f}).0 m.1
+
+      pub le-ker_iff_map : {f : LieModuleHom R L M N} (M' : LieSubmodule R L M)
+          → M' ≤ ker f ↔ LieSubmodule.map f M' ≡ ⊥ₒ
+      unfolding ker
+      le-ker_iff_map M' =
+          Iff.trans (Iff.symm LieSubmodule.map-le_iff_le-comap) (Iff.symm eq-bot_iff)
+
+      pub range-range-eq-map-top :
+          (f : LieModuleHom R L M N) → Set.range ⟦ f ⟧ ≐ ⟦ LieSubmodule.map f ⊤ ⟧
+      unfolding DFunLike.coe LieSubmodule.map Submodule.map
+      range-range-eq-map-top f = in_eq (sym Set.image-univ)
+
+      -- The range of a morphism of Lie modules f : M → N is a Lie submodule of `N`.
+      unfoldable pub range : (f : LieModuleHom R L M N) → LieSubmodule R L N
+      range f =
+          LieSubmodule.copy (LieSubmodule.map f ⊤) (Set.range ⟦ f ⟧) (range-range-eq-map-top f)
+
+      pub coe-range : (f : LieModuleHom R L M N) → ⟦ range f ⟧ ≡ Set.range ⟦ f ⟧
+      unfolding range LieSubmodule.copy Set.range SetLike.coe
+      coe-range f = refl
+
+      pub to_submodule-range :
+          (f : LieModuleHom R L M N) → (range f).to_submodule ≡ LinearMap.range f.to_linear_map
+      unfolding DFunLike.coe range LieSubmodule.copy LinearMap.range Submodule.copy
+      to_submodule-range f = refl
+
+      pub mem-range : (f : LieModuleHom R L M N) (n : N) → n ∈ range f ↔ ∃ λ (m : M). ⟦ f ⟧ m ≡ n
+      unfolding range LieSubmodule.copy Set Set.range SetLike.coe ◌∈ᵖ◌
+      mem-range f n = (dec, enc)
+
+      pub map-top : (f : LieModuleHom R L M N) → LieSubmodule.map f ⊤ ≡ range f
+      map-top f = LieSubmodule.ext _ _ λ n.
+          (λ h. (mem-range f n).1 (∥∥₁_map ((LieSubmodule.mem-map n).0 h) λ (m, (_, e)). (m, e)),
+            λ h.
+              (LieSubmodule.mem-map n).1
+                (∥∥₁_map ((mem-range f n).0 h) λ (m, e). (m, (LieSubmodule.mem-top m, e))))
+
+      pub range-eq-top : (f : LieModuleHom R L M N) → range f ≡ ⊤ ↔ Surjective ⟦ f ⟧
+      range-eq-top f =
+          Iff.trans (SetLike.ext'_iff {B = N})
+            (rw (coe-range f, LieSubmodule.top-coe) Set.range-eq-univ)
+
+      -- A morphism of Lie modules `f : M → N` whose values lie in a Lie submodule `P ⊆ N` can be
+      -- restricted to a morphism of Lie modules `M → P`.
+      unfoldable pub cod_restrict :
+          (P : LieSubmodule R L N) (f : LieModuleHom R L M N) (h : (m : M) → ⟦ f ⟧ m ∈ P)
+          → LieModuleHom R L M (↥ P)
+      unfolding DFunLike.coe LinearMap.cod_restrict SetLike.coe ◌∈ᵖ◌
+      cod_restrict P f h = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = ⟦ LinearMap.cod_restrict P.to_submodule f.to_linear_map h ⟧;
+            map_add'' = recode (
+                AddHom.map-add' ⦃addN = _⦄
+                  (LinearMap.cod_restrict P.to_submodule f.to_linear_map h).to_add_hom);
+          };
+          map_smul'' = enc (
+              LinearMap.map-smul' ⦃mM₂ = _⦄ ⦃modSM₂ = _⦄
+                (LinearMap.cod_restrict P.to_submodule f.to_linear_map h));
+        };
+        map_lie'' = in_all₂ λ x m. in_eq (Subtype.ext
+              (coe 1 0 (i. map-lie f x m i ≡ ⁅ x ， ⟦ f ⟧ m ⁆) λ _. ⁅ x ， ⟦ f ⟧ m ⁆));
+      }
+
+      pub cod_restrict_apply :
+          (P : LieSubmodule R L N) (f : LieModuleHom R L M N) (h : (m : M) → ⟦ f ⟧ m ∈ P) (m : M)
+          → (⟦ cod_restrict P f h ⟧ m).0 ≡ ⟦ f ⟧ m
+      unfolding DFunLike.coe cod_restrict
+      cod_restrict_apply P f h m = refl
+
+pub mod LieSubmodule where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub ker-incl : (N : LieSubmodule R L M) → LieModuleHom.ker (incl N) ≡ ⊥ₒ
+    ker-incl N = (LieModuleHom.ker-eq-bot (incl N)).1 (Injective-incl N)
+
+    pub range-incl : (N : LieSubmodule R L M) → LieModuleHom.range (incl N) ≡ N
+    unfolding DFunLike.coe copy LinearMap.range Submodule.copy
+    range-incl N =
+        (to_submodule_inj _ N).0
+          unfold LieModuleHom.range incl in Submodule.range-subtype N.to_submodule
+
+    pub comap-incl_self : (N : LieSubmodule R L M) → comap (incl N) N ≡ ⊤
+    comap-incl_self N =
+        (to_submodule_inj _ ⊤).0 unfold comap incl in Submodule.comap-subtype_self N.to_submodule
+
+    pub map-incl-top : (N : LieSubmodule R L M) → map (incl N) ⊤ ≡ N
+    map-incl-top N = LieModuleHom.map-top (incl N) ∙ range-incl N
+
+    pub map-restrict_lie-incl-top :
+        (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
+        → map (LieModuleHom.restrict_lie (incl N) H) ⊤ ≡ restr N H
+    unfolding DFunLike.coe LieModuleHom.restrict_lie incl
+    map-restrict_lie-incl-top N H =
+        LieModuleHom.map-top ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ ⦃modLN = _⦄ _
+        ∙ ext ⦃rL = _⦄ ⦃modLM = _⦄ _ _ λ m.
+          (λ h. mem-restr.1 (
+              obtain
+                ((LieModuleHom.mem-range ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ ⦃modLN = _⦄ _
+                    m).0
+                  h)
+                λ x hx. subst (λ y. y ∈ N) hx x.1),
+            λ h.
+              (LieModuleHom.mem-range ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ ⦃modLN = _⦄ _ m).1
+                (∣ ((m, mem-restr.0 h), refl) ∣₁))
+
+    pub map-le-range {ν} :
+        {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄
+        ⦃modLM' : LieRingModule L M'⦄ {N : LieSubmodule R L M} (f : LieModuleHom R L M M')
+        → map f N ≤ LieModuleHom.range f
+    map-le-range f = rw (← LieModuleHom.map-top f) (map_mono le-top)
+
+    pub map-incl-lt_iff_lt-top :
+        {N : LieSubmodule R L M} {N' : LieSubmodule R L (↥ N)} → map (incl N) N' < N ↔ N' < ⊤
+    unfolding DFunLike.coe incl map_order_embedding
+    map-incl-lt_iff_lt-top {N} {N'} =
+        via_iff
+          (OrderEmbedding.lt_iff_lt
+            (map_order_embedding ⦃gM = _⦄ ⦃modRM = SubmoduleClass.has_module ⦃modRM = modRM⦄ N⦄
+              ⦃modLM = lie_ring_module_subtype_mem N⦄ {f = incl N} Subtype.coe-Injective)
+            {a = N'} {b = ⊤})
+          (simp (LieModuleHom.map-top, range-incl))
+
+    pub map-incl-le : {N : LieSubmodule R L M} {N' : LieSubmodule R L (↥ N)} → map (incl N) N' ≤ N
+    map-incl-le {N} {N'} = subst (λ P. map (incl N) N' ≤ P) (map-incl-top N) (map_mono le-top)
+
+pub mod LieModuleEquiv where
+  -- The natural equivalence between the 'top' Lie submodule and the enclosing Lie module.
+  unfoldable pub of_top {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄
+      → LieModuleEquiv R L (↥ (⊤ {α = LieSubmodule R L M})) M
+  unfolding LinearEquiv.of_top SetLike.coe Submodule.subtype ◌∈ᵖ◌
+  of_top R L M = record {
+    to_lie_module_hom = record {
+      to_linear_map = (LinearEquiv.of_top ⊤ in_refl).to_linear_map;
+      map_lie'' = in_all₂ λ _ _. in_refl;
+    };
+    inv_fun = (LinearEquiv.of_top {R = R} ⊤ in_refl).inv_fun;
+    left_inv' = (LinearEquiv.of_top {R = R} ⊤ in_refl).left_inv';
+    right_inv' = (LinearEquiv.of_top {R = R} ⊤ in_refl).right_inv';
+  }
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ where
+    pub of_top_apply : (x : ↥ (⊤ {α = LieSubmodule R L M})) → ⟦ of_top R L M ⟧ x ≡ x.0
+    unfolding DFunLike.coe of_top
+    of_top_apply x = refl
+
+    pub range-coe {ν} :
+        {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄
+        ⦃modLM' : LieRingModule L M'⦄ (e : LieModuleEquiv R L M M')
+        → LieModuleHom.range e.to_lie_module_hom ≡ ⊤
+    unfolding DFunLike.coe
+    range-coe e = (LieModuleHom.range-eq-top e.to_lie_module_hom).1 (surjective e)
+
+pub mod LieSubalgebra where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
       ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    pub span-union : (s t : Set L) → lie_span R L (s ∪ t) ≡ lie_span R L s ⊔ lie_span R L t
-    span-union s t = GaloisConnection.l-sup (GaloisInsertion.gc (gi R L))
-
-    pub span-i_union {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (s : ι → Set L)
-        → lie_span R L (⋃ s) ≡ ⨆ λ (i : ι). lie_span R L (s i)
-    unfolding Set.i_union i_sup
-    span-i_union s = GaloisConnection.l-i_sup (GaloisInsertion.gc (gi R L))
-
-    -- An induction principle for span membership. If `p` holds for 0 and all elements of `s`, and
-    -- is preserved under addition, scalar multiplication and the Lie bracket, then `p` holds for
-    -- all elements of the Lie algebra spanned by `s`.
-    pub lie_span_induction {μ} :
-        {s : Set L} {p : (x : L) → x ∈ lie_span R L s → Type μ}
-        ⦃mp : (x : L) (a : x ∈ lie_span R L s) → Mere (p x a)⦄
-        (mem : (x : L) (h : x ∈ s) → p x unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.Subset.unfold subset-lie_span x h)
-        (zero' : p 𝟘 (zero-mem (lie_span R L s)))
-        (add : (x y : L) (hx : x ∈ lie_span R L s) (hy : y ∈ lie_span R L s)
-          → p x hx
-          → p y hy
-          → p (x + y) (add-mem (lie_span R L s) hx hy))
-        (smul : (a : R) (x : L) (hx : x ∈ lie_span R L s)
-          → p x hx
-          → p (a • x) (smul-mem (lie_span R L s) a hx))
-        {x : L}
-        (lie : (x y : L) (hx : x ∈ lie_span R L s) (hy : y ∈ lie_span R L s)
-          → p x hx
-          → p y hy
-          → p ⁅ x ， y ⁆ (lie-mem (lie_span R L s) hx hy))
-        (hx : x ∈ lie_span R L s)
-        → p x hx
-    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    lie_span_induction {s} {p} mem zero' add smul {x} lie hx =
-        let S = lie_span R L s in
-        obtain
-          (out_ex (
-            (lie_span-le
-                {K = record {
-                  to_submodule = record {
-                    to_add_submonoid = record {
-                      to_add_subsemigroup = record {
-                        carrier = set_of λ x. ∃ᵖ λ h. ⟪ p x h ⟫;
-                        add_mem'' = λ a b u v. obtain (out_ex u) λ w hu. obtain (out_ex v) λ w' hv.
-                            in_ex (add-mem S w w') (prf (add a b w w' (unbox hu) (unbox hv)));
-                      };
-                      zero_mem'' = in_ex (zero-mem S) (prf zero');
-                    };
-                    smul_mem'' = in_all₃ λ r y u.
-                        obtain (out_ex u)
-                          λ w hu. in_ex (smul-mem S r w) (prf (smul r y w (unbox hu)));
-                  };
-                  lie_mem'' = λ a b u v. obtain (out_ex u) λ w hu.
-                      obtain (out_ex v)
-                        λ w' hv. in_ex (lie-mem S w w') (prf (lie a b w w' (unbox hu) (unbox hv)));
-                }}).1
-              (Set.Subset.fold
-                λ y hy. in_ex (Set.Subset.unfold subset-lie_span y hy) (prf (mem y hy)))
-            ⬝ x
-            ⬝ hx))
-          λ _. unbox
-
-    pub lie_span-neg : {s : Set L} → lie_span R L (- s) ≡ lie_span R L s
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    lie_span-neg {s} = le_antisymm (h s) (rw (neg-neg s) at (h (- s)))
-      where
-        h : (t : Set L) → lie_span R L (- t) ≤ lie_span R L t
-        h t = (lie_span-le {K = lie_span R L t}).1 (
-            dec (
-              Set.Subset.fold λ x hx.
-                (neg-mem_iff {H = lie_span R L t}).0
-                  (Set.Subset.unfold subset-lie_span (- x) (Set.mem-neg.0 hx))))
-
-  pub lie_span-lie_span-coe-preimage {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {s : Set L}
-      → lie_span R (↥ (lie_span R L s)) ((λ a. a.0) ⁻¹' s) ≡ ⊤
-  unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-  lie_span-lie_span-coe-preimage {R} {L} {s} = eq-top_iff.1 (dec (
-        in_all₂ λ (x, hx) _.
-          let K = lie_span R L s in
-          let P = (λ a. a.0) ⁻¹' s in
-          let T = lie_span R (↥ K) P in
-          lie_span_induction R
-            (λ u' hu.
-              Set.Subset.unfold subset-lie_span (u', Set.Subset.unfold subset-lie_span u' hu)
-                (Set.mem-preimage.1 hu))
-            (Root.zero-mem T)
-            (λ u' v' a b hu hv. Root.add-mem {a = (u', a)} {b = (v', b)} (dec hu) (dec hv))
-            (λ t u' a hu. smul-mem T t {x = (u', a)} (dec hu))
-            (λ u' v' a b hu hv. lie-mem T {x = (u', a)} {y = (v', b)} (dec hu) (dec hv)) (dec hx)))
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (K : LieSubalgebra R L) where
-    pub comap-lie_span-range-eq {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (f : ι → ↥ K)
-        → comap (incl K) (lie_span R L (Set.range ((λ a. a.0) ∘ f)))
-          ≡ lie_span R (↥ K) (Set.range f)
-    unfolding DFunLike.coe incl ◌≤ᵖ◌
-    comap-lie_span-range-eq f =
-        let I = incl K in
-        let C = comap ⦃rL = _⦄ ⦃algRL = _⦄ I (lie_span R L (Set.range λ i. (f i).0)) in
-        let D = lie_span R (↥ K) ⦃rL = lie_ring R L K⦄ ⦃algRL = lie_algebra R L K⦄ (Set.range f) in
-        let S = map ⦃rL = _⦄ ⦃algRL = _⦄ I D in
-        le_antisymm
-          ((le_def ⦃rL = _⦄ ⦃algRL = _⦄ C D).1 (
-            dec (
-              Set.Subset.fold λ x hx.
-                obtain
-                  ((mem-map ⦃rL = _⦄ ⦃algRL = _⦄ I D x.0).0 (
-                    lie_span_induction R {p = λ z _. z ∈ S}
-                      (λ z hz. obtain (Set.mem-range.0 hz) λ i e.
-                        (mem-map ⦃rL = _⦄ ⦃algRL = _⦄ I D z).1 (
-                          ∣ (f i,
-                            (Set.Subset.unfold (subset-lie_span ⦃rL = _⦄ ⦃algRL = _⦄) _
-                              (Set.mem-range_self i),
-                            e)) ∣₁))
-                      (mathlib.Algebra.Group.Submonoid.Defs.zero-mem S)
-                      (λ _ _ _ _. mathlib.Algebra.Group.Subsemigroup.Defs.add-mem {s = S})
-                      (λ t _ _. smul-mem S t) (λ _ _ _ _. lie-mem S)
-                      ((mem-comap ⦃rL = _⦄ ⦃algRL = _⦄ I _).0 ((SetLike.mem-coe {p = C}).0 hx))))
-                  λ z (hz, e). rw (← Subtype.ext {a1 = z} e) ((SetLike.mem-coe {p = D}).1 hz))))
-          ((lie_span-le ⦃rL = _⦄ ⦃algRL = _⦄ {K = C}).1 (
-            dec (
-              Set.Subset.fold λ x hx. obtain (Set.mem-range.0 hx) λ i e. rw (← e) (
-                (SetLike.mem-coe {p = C}).1 (
-                  (mem-comap ⦃rL = _⦄ ⦃algRL = _⦄ I _).1
-                    (Set.Subset.unfold subset-lie_span _ (Set.mem-range_self i)))))))
-
-    pub comap-incl-eq-top : (K' : LieSubalgebra R L) → comap (incl K) K' ≡ ⊤ ↔ K ≤ K'
-    unfolding DFunLike.coe incl ◌≤ᵖ◌
-    comap-incl-eq-top K' =
-        simp (SetLike.ext_iff {B = ↥ K}, mem-comap, mem-top, Subtype.forall, decode, logic) tt
-
-pub from LieSubalgebra use
-    has_min as LieSubalgebra-has_min, inf_set as LieSubalgebra-inf_set,
-    complete_lattice as LieSubalgebra-complete_lattice, has_add as LieSubalgebra-has_add,
-    has_zero as LieSubalgebra-has_zero, add_comm_monoid as LieSubalgebra-add_comm_monoid,
-    is_ordered_add_monoid as LieSubalgebra-is_ordered_add_monoid,
-    canonically_ordered_add as LieSubalgebra-canonically_ordered_add,
-    subsingleton_of_bot as LieSubalgebra-subsingleton_of_bot,
-    well_founded_gt_of_noetherian as LieSubalgebra-well_founded_gt_of_noetherian
-
-pub mod LieEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L₁ : Type κ} ⦃cL₁ : Coded L₁⦄ where
-    mod _ {μ} {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rR : CommRing R⦄ ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄
-        ⦃algRL₁ : LieAlgebra R L₁⦄ ⦃algRL₂ : LieAlgebra R L₂⦄ (f : L₁ →ₗ⁅⁆⟨ R ⟩ L₂)
-        (h : Injective ⟦ f ⟧) where
-      pub of_injective-to_linear_map-Injective : Injective ⟦ f.to_linear_map ⟧
-      of_injective-to_linear_map-Injective = rw LieHom.coe-to_linear_map h
-
-      -- An injective Lie algebra morphism is an equivalence onto its range.
-      unfoldable pub of_injective : L₁ ≃ₗ⁅⁆⟨ R ⟩ ↥ (LieHom.range f)
-      unfolding DFunLike.coe LieHom.range LinearEquiv.of_injective LinearMap.cod_restrict
-          SetLike.coe ◌∈ᵖ◌
-      of_injective = record {
-        to_lie_hom = record {
-          to_linear_map =
-              (LinearEquiv.of_injective {σ₂₁ = RingHom.id R} f.to_linear_map
-                of_injective-to_linear_map-Injective).to_linear_map;
-          map_lie'' = λ x y.
-              in_eq (SetCoe.ext {s = ⟦ LinearMap.range f.to_linear_map ⟧} (LieHom.map-lie f x y));
-        };
-        inv_fun =
-            (LinearEquiv.of_injective {σ₂₁ = RingHom.id R} f.to_linear_map
-              of_injective-to_linear_map-Injective).inv_fun;
-        left_inv' =
-            (LinearEquiv.of_injective {σ₂₁ = RingHom.id R} f.to_linear_map
-              of_injective-to_linear_map-Injective).left_inv';
-        right_inv' =
-            (LinearEquiv.of_injective {σ₂₁ = RingHom.id R} f.to_linear_map
-              of_injective-to_linear_map-Injective).right_inv';
-      }
-
-      pub of_injective_apply : (x : L₁) → (⟦ of_injective ⟧ x).0 ≡ ⟦ f ⟧ x
-      unfolding DFunLike.coe of_injective
-      of_injective_apply x = refl
-
-    mod _ ⦃rR : CommRing R⦄ ⦃rL₁ : LieRing L₁⦄ ⦃algRL₁ : LieAlgebra R L₁⦄ where
-      pub of_eq-to_submodule-eq : (L₁' L₁'' : LieSubalgebra R L₁) (h : ⟦ L₁' ⟧ ≐ ⟦ L₁'' ⟧)
-          → L₁'.to_submodule ≐ L₁''.to_submodule
-      unfolding SetLike.coe ◌∈ᵖ◌
-      of_eq-to_submodule-eq L₁' L₁'' h = in_eq (Submodule.ext λ _. rw (out_eq h) Iff.rfl)
-
-      -- Lie subalgebras that are equal as sets are equivalent as Lie algebras.
-      unfoldable pub of_eq :
-          (L₁' L₁'' : LieSubalgebra R L₁) (h : ⟦ L₁' ⟧ ≐ ⟦ L₁'' ⟧) → ↥ L₁' ≃ₗ⁅⁆⟨ R ⟩ ↥ L₁''
-      unfolding LinearEquiv.of_eq SetLike.coe
-      of_eq L₁' L₁'' h = record {
-        to_lie_hom = record {
-          to_linear_map =
-              (LinearEquiv.of_eq L₁'.to_submodule L₁''.to_submodule
-                (of_eq-to_submodule-eq L₁' L₁'' h)).to_linear_map;
-          map_lie'' = λ _ _. in_refl;
-        };
-        inv_fun =
-            (LinearEquiv.of_eq L₁'.to_submodule L₁''.to_submodule
-              (of_eq-to_submodule-eq L₁' L₁'' h)).inv_fun;
-        left_inv' =
-            (LinearEquiv.of_eq L₁'.to_submodule L₁''.to_submodule
-              (of_eq-to_submodule-eq L₁' L₁'' h)).left_inv';
-        right_inv' =
-            (LinearEquiv.of_eq L₁'.to_submodule L₁''.to_submodule
-              (of_eq-to_submodule-eq L₁' L₁'' h)).right_inv';
-      }
-
-      pub of_eq_apply :
-          (L L' : LieSubalgebra R L₁) (h : ⟦ L ⟧ ≐ ⟦ L' ⟧) (x : ↥ L) → (⟦ of_eq L L' h ⟧ x).0 ≡ x.0
-      unfolding DFunLike.coe of_eq
-      of_eq_apply L L' h x = refl
-
-    mod _ {μ} {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄ ⦃rR : CommRing R⦄ ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄
-        ⦃algRL₁ : LieAlgebra R L₁⦄ ⦃algRL₂ : LieAlgebra R L₂⦄ where
-      mod _ (L₁'' : LieSubalgebra R L₁) (e : L₁ ≃ₗ⁅⁆⟨ R ⟩ L₂) where
-        -- An equivalence of Lie algebras restricts to an equivalence from any Lie subalgebra onto
-        -- its image.
-        unfoldable pub lie_subalgebra_map : ↥ L₁'' ≃ₗ⁅⁆⟨ R ⟩ ↥ (LieSubalgebra.map e.to_lie_hom L₁'')
-        unfolding to_linear_equiv LieSubalgebra.map SetLike.coe ◌∈ᵖ◌
-        lie_subalgebra_map = record {
-          to_lie_hom = record {
-            to_linear_map =
-                (LinearEquiv.submodule_map (to_linear_equiv e) L₁''.to_submodule).to_linear_map;
-            map_lie'' =
-                unfold DFunLike.coe LinearEquiv.submodule_map LinearMap.cod_restrict
-                  LinearMap.dom_restrict Submodule.subtype in
-                λ x y. in_eq (SetCoe.ext (LieHom.map-lie e.to_lie_hom x.0 y.0));
-          };
-          inv_fun = (LinearEquiv.submodule_map (to_linear_equiv e) L₁''.to_submodule).inv_fun;
-          left_inv' = (LinearEquiv.submodule_map (to_linear_equiv e) L₁''.to_submodule).left_inv';
-          right_inv' = (LinearEquiv.submodule_map (to_linear_equiv e) L₁''.to_submodule).right_inv';
+    -- The natural equivalence between the 'top' Lie subalgebra and the enclosing Lie algebra.
+    --
+    -- This is the Lie subalgebra version of `Submodule.top_equiv`.
+    unfoldable pub top_equiv : (↥ (⊤ {α = LieSubalgebra R L})) ≃ₗ⁅⁆⟨ R ⟩ L
+    unfolding incl
+    top_equiv =
+        let x : ◌→ₗ⁅⁆⟨◌⟩◌ (↥ (⊤ {α = LieSubalgebra R L})) ⦃rL = _⦄ R ⦃algRL = lie_algebra R L ⊤⦄ L =
+          incl ⊤ in
+        record {
+          to_lie_hom = x;
+          inv_fun = λ x. (x, Set.mem-univ x);
+          left_inv' = in_all λ _. in_refl;
+          right_inv' = in_all λ _. in_refl;
         }
 
-        pub lie_subalgebra_map_apply : (x : ↥ L₁'') → (⟦ lie_subalgebra_map ⟧ x).0 ≡ ⟦ e ⟧ x.0
-        unfolding DFunLike.coe lie_subalgebra_map LinearEquiv.submodule_map LinearMap.cod_restrict
-            LinearMap.dom_restrict Submodule.subtype
-        lie_subalgebra_map_apply x = refl
-
-      mod _ (L₁' : LieSubalgebra R L₁) (L₂' : LieSubalgebra R L₂) (e : L₁ ≃ₗ⁅⁆⟨ R ⟩ L₂)
-          (h : LieSubalgebra.map e.to_lie_hom L₁' ≐ L₂') where
-        -- An equivalence of Lie algebras restricts to an equivalence from any Lie subalgebra onto
-        -- its image.
-        unfoldable pub of_subalgebras : ↥ L₁' ≃ₗ⁅⁆⟨ R ⟩ ↥ L₂'
-        unfolding to_linear_equiv LieSubalgebra.map SetLike.coe ◌∈ᵖ◌
-        of_subalgebras = record {
-          to_lie_hom = record {
-            to_linear_map =
-                (LinearEquiv.of_submodules (to_linear_equiv e) L₁'.to_submodule L₂'.to_submodule
-                  p).to_linear_map;
-            map_lie'' =
-                unfold to_linear_equiv LinearEquiv.of_eq LinearEquiv.of_submodules
-                  LinearEquiv.submodule_map LinearEquiv.trans LinearMap.cod_restrict
-                  LinearMap.dom_restrict Submodule.subtype in
-                λ x y. in_eq (SetCoe.ext (LieHom.map-lie e.to_lie_hom x.0 y.0));
-          };
-          inv_fun =
-              (LinearEquiv.of_submodules (to_linear_equiv e) L₁'.to_submodule L₂'.to_submodule
-                p).inv_fun;
-          left_inv' =
-              (LinearEquiv.of_submodules (to_linear_equiv e) L₁'.to_submodule L₂'.to_submodule
-                p).left_inv';
-          right_inv' =
-              (LinearEquiv.of_submodules (to_linear_equiv e) L₁'.to_submodule L₂'.to_submodule
-                p).right_inv';
-        }
-          where
-            p : Submodule.map (to_linear_equiv e).to_linear_map L₁'.to_submodule ≐ L₂'.to_submodule
-            p = rw (← out_eq h) in_refl
-
-        pub of_subalgebras_apply : (x : ↥ L₁') → (⟦ of_subalgebras ⟧ x).0 ≡ ⟦ e ⟧ x.0
-        unfolding DFunLike.coe of_subalgebras to_linear_equiv LinearEquiv.of_eq
-            LinearEquiv.of_submodules LinearEquiv.submodule_map LinearEquiv.trans
-            LinearMap.cod_restrict LinearMap.dom_restrict Submodule.subtype
-        of_subalgebras_apply x = refl
-
-        pub of_subalgebras_symm_apply : (x : ↥ L₂') → (⟦ symm of_subalgebras ⟧ x).0 ≡ ⟦ symm e ⟧ x.0
-        unfolding DFunLike.coe Equiv.trans of_subalgebras symm to_linear_equiv LieHom.inverse
-            LinearEquiv.of_eq LinearEquiv.of_submodules LinearEquiv.submodule_map LinearEquiv.trans
-        of_subalgebras_symm_apply x = refl
+    pub top_equiv_apply : (x : ↥ (⊤ {α = LieSubalgebra R L})) → ⟦ top_equiv ⟧ x ≡ x.0
+    unfolding DFunLike.coe top_equiv
+    top_equiv_apply x = refl
 
 -- ── rulesets
-pub ruleset simps = (LieSubalgebra.mem-to_submodule, LieSubalgebra.coe-s_inf, LieSubalgebra.mem-bot,
-    LieSubalgebra.span-univ, LieSubalgebra.mem-inf, LieSubalgebra.to_submodule_inj,
-    LieSubalgebra.mem-map, LieSubalgebra.coe-incl, LieSubalgebra.equiv_map_of_injective-inv_fun-coe,
-    LieHom.mem-range, LieSubalgebra.mem-top, LieSubalgebra.to_submodule-eq-top,
-    LieSubalgebra.bot-coe, LieSubalgebra.mem-of_le, LieHom.coe-range, LieSubalgebra.mem-mk_iff',
-    LieEquiv.of_injective_apply, LieSubalgebra.to_submodule-le-to_submodule,
-    LieHom.range_restrict_apply, LieSubalgebra.mk-coe, LieSubalgebra.to_submodule-eq-bot,
-    LieEquiv.lie_subalgebra_map_apply, LieSubalgebra.lie_span-lie_span-coe-preimage,
-    LieSubalgebra.mem-comap, LieEquiv.of_subalgebras_symm_apply, LieSubalgebra.coe-of_le,
-    LieHom.equiv_range_of_injective_apply, LieSubalgebra.top-coe, LieSubalgebra.coe-inf,
-    LieSubalgebra.comap-incl-eq-top, LieSubalgebra.span-empty, LieSubalgebra.lie_span-neg,
-    LieEquiv.of_subalgebras_apply, LieSubalgebra.Disjoint-to_submodule, LieEquiv.of_eq_apply,
-    LieSubalgebra.equiv_map_of_injective-to_fun-coe, LieSubalgebra.equiv_of_le_apply,
-    LieSubalgebra.incl-range, LieSubalgebra.coe-incl', LieSubalgebra.coe-inclusion,
-    LieModuleHom.coe-restrict_lie)
+pub ruleset simps = (LieSubmodule.mem-to_submodule, LieSubmodule.to_submodule_inj,
+    LieSubmodule.to_submodule_injᵖ, LieSubmodule.mk-eq-zero, LieSubmodule.mem-top,
+    LieSubmodule.i_sup-to_submodule, LieSubmodule.coe-s_inf, LieSubmodule.lie_span-le,
+    LieSubmodule.Disjoint-to_submodule, LieSubmodule.mem-map, LieSubmodule.mem-mapᵖ,
+    LieModuleHom.mem-range, LieModuleHom.map-top, LieSubmodule.range-incl, LieSubmodule.coe-map,
+    LieModuleHom.ker-to_submodule, LieSubmodule.ker-incl, LieSubmodule.mem-bot,
+    LieSubmodule.mem-botᵖ, LieSubmodule.bot-coe, LieSubmodule.mem-restr, LieSubmodule.mem-mk_iff',
+    LieSubmodule.span-empty, LieSubmodule.map_order_embedding_apply,
+    LieSubmodule.map-incl-lt_iff_lt-top, LieSubmodule.restr-to_submodule,
+    LieSubalgebra.top_equiv_apply, LieSubmodule.to_submodule-le-to_submodule,
+    LieSubmodule.s_sup-image-lie_span-singleton, LieModuleHom.mem-ker, LieModuleHom.comp-ker-incl,
+    LieModuleHom.coe-range, LieSubmodule.coe-inclusion, LieSubmodule.i_sup-to_submodule-eq-top,
+    LieSubmodule.mem-inf, LieSubmodule.Codisjoint-to_submodule, LieSubmodule.IsCompl-to_submodule,
+    LieSubmodule.top-coe, LieModuleEquiv.range-coe, LieSubmodule.Subsingleton-iff,
+    LieSubmodule.Nontrivial-iff, LieSubmodule.coe-copy, LieSubmodule.mk-eq-bot_iff,
+    LieSubalgebra.mem-to_lie_submodule, LieSubmodule.mem-comap, LieSubmodule.mem-comapᵖ,
+    LieSubmodule.order_iso_map_comap_apply, LieSubmodule.to_submodule-comap,
+    LieSubmodule.to_submodule-eq-top, LieSubmodule.to_submodule-map,
+    LieSubmodule.to_submodule-eq-bot, LieSubmodule.map-le-range, LieSubmodule.span-univ,
+    LieSubmodule.comap-incl_self, LieSubmodule.incl_apply, LieSubmodule.coe-to_set-mk,
+    LieSubmodule.mk-eq-top_iff, LieSubmodule.ISupIndep-to_submodule,
+    LieSubmodule.i_inf-to_submodule, LieSubalgebra.coe-to_lie_submodule,
+    LieModuleHom.to_submodule-range, LieModuleHom.cod_restrict_apply, LieSubmodule.coe-inf,
+    LieSubmodule.incl-coe, LieSubmodule.map-incl-le, LieSubmodule.coe-i_inf, LieSubmodule.map-sup,
+    LieSubmodule.mem-i_inf, LieSubmodule.to_submodule-OrderEmbedding_apply, LieSubmodule.map-i_sup,
+    LieSubmodule.map-bot, LieSubmodule.order_iso_map_comap_symm_apply, LieSubmodule.map-id,
+    LieModuleHom.ker-id, LieSubmodule.comap-inf)
+
+pub ruleset gcongr = (LieSubmodule.lie_span_mono, LieSubmodule.map_mono)
+
+pub ruleset grw_rules = (LieSubmodule.lie_span_mono, LieSubmodule.map_mono)

@@ -1,912 +1,965 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Imported syntax (`crate::plugin`), and antt as the guest of another front end's text (`crate::session::entry`).
+//! What a file's header brings into scope for the whole file, and what the session is told of it.
 
 use super::*;
+use crate::elab::{HeaderSays, OfTheHeader as Of};
+use antt_text::show::Behind;
+
+/// What the scope of a term that a host hands over says of names ([`Scoper::told_of_a_guest`]). Each list is one that a text's header tells the session
+/// ([`Scoper::tell_of_the_header`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Told {
+    pub says: HeaderSays,
+    pub heads: Vec<String>,
+    pub names: Vec<(String, GlobalId)>,
+    /// by text and module
+    pub unlisted: Vec<Behind>,
+    pub passes: Vec<(String, Passes)>,
+    pub qualifiers: Vec<(String, String)>,
+    pub covered: Vec<String>,
+    pub patterns: Vec<(String, GlobalId)>,
+    pub operators: WithFixities<GlobalId>,
+    /// names that mean something else in the term, so that an own item of such a name is not written bare
+    pub taken: Vec<String>,
+    /// Items of the module that are lent under other names alone: the lent name, and the declared one. They go by names, not by rows, since the kernel hides a promised definition from the walk
+    /// and may yet refuse it.
+    pub renamed: Vec<(String, String)>,
+}
+
+type ByName<T> = Vec<(String, T)>;
+
+impl Told {
+    /// What holds both in this scope and in `other`: a way to write something counts if both have it, and a spelling is taken if either takes it.
+    pub(crate) fn and(mut self, other: &Told) -> Told {
+        let either = |mine: &mut Vec<String>, theirs: &[String]| {
+            mine.extend_from_slice(theirs);
+            mine.sort();
+            mine.dedup();
+        };
+        // (a word that is a qualifier in one scope alone may be an item's name in the other, so it is marked as a name)
+        let alone = |of: &Told, not_of: &Told| {
+            let heads = of.heads.iter().filter(|head| !not_of.heads.contains(head));
+            Vec::from_iter(heads.map(|head| (Of::AsAName, head.clone())))
+        };
+        let alone = [alone(&self, other), alone(other, &self)].concat();
+        (self.says.spellings).extend_from_slice(&other.says.spellings);
+        (self.says.words).extend(other.says.words.iter().cloned().chain(alone));
+        (self.says.openers).extend_from_slice(&other.says.openers);
+        self.says.sort();
+        either(&mut self.heads, &other.heads);
+        either(&mut self.covered, &other.covered);
+        either(&mut self.taken, &other.taken);
+        // (what only one of the two leaves unlisted is listed)
+        let has = |all: &[Behind], it: &Behind| {
+            let from = all.partition_point(|of| (&of.text, &of.module) < (&it.text, &it.module));
+            let alike = |of: &&Behind| (&of.text, &of.module) == (&it.text, &it.module);
+            all[from..].iter().take_while(alike).any(|of| of == it)
+        };
+        let list = |of: &Told, beside: &Told| {
+            let (mut names, mut passes) = (of.names.clone(), of.passes.clone());
+            let alone = |it: &&Behind| !has(&beside.unlisted, it);
+            let mut theirs: TextMap<&str, Vec<&str>> = Default::default();
+            for (name, _) in beside.names.iter().filter(|_| !of.unlisted.is_empty()) {
+                if let Some((text, _)) = name.rsplit_once('.') {
+                    theirs.entry(text).or_default().push(name);
+                }
+            }
+            for it in of.unlisted.iter().filter(alone) {
+                // (only what the other has too is kept below)
+                let few = theirs.get(&*it.text).map_or(&[][..], |all| &all[..]);
+                let behind_it = beside.unlisted.binary_search_by(|of| of.text.cmp(&it.text));
+                let listed = match behind_it.is_err() && few.len() < it.items.places() {
+                    true => it.listed_among(few.iter().copied()),
+                    false => Vec::from_iter(it.listed()),
+                };
+                for (text, g) in listed {
+                    passes
+                        .extend((!it.passes.is_empty()).then(|| (text.clone(), it.passes.clone())));
+                    names.push((text, GlobalId(g)));
+                }
+            }
+            passes.sort_by(|a, b| a.0.cmp(&b.0));
+            (names, passes)
+        };
+        let (their_names, their_passes) = list(other, &self);
+        (self.names, self.passes) = list(&self, other);
+        let theirs: TextSet<_> = their_names.iter().collect();
+        let passes = |of: &[(String, Passes)], name: &str| {
+            let at = of.binary_search_by(|it| (*it.0).cmp(name));
+            at.ok().map(|at| of[at].1.clone())
+        };
+        let alike = |name: &str| passes(&self.passes, name) == passes(&their_passes, name);
+        (self.names).retain(|it| theirs.contains(&it) && alike(&it.0));
+        self.unlisted.retain(|it| has(&other.unlisted, it));
+        let theirs: TextSet<_> = other.renamed.iter().collect();
+        self.renamed.retain(|it| theirs.contains(&it));
+        self.qualifiers.retain(|it| other.qualifiers.contains(it));
+        self.patterns.retain(|it| other.patterns.contains(it));
+        let named = |g: GlobalId| {
+            self.names.iter().any(|it| it.1 == g) || self.unlisted.iter().any(|it| it.has(g.0))
+        };
+        (self.operators).retain(|it| other.operators.contains(it) && named(it.0));
+        self
+    }
+}
 
 impl<'a, 't> Scoper<'a, 't> {
-    /// A `using` item marked `syntax`: the module must export it as that. (Every import stands above
-    /// the first declaration, which is where the lexer looks for marked items: so it
-    /// has read the text below with this pair in force.)
-    pub(super) fn import_syntax(
-        &mut self,
-        i: &ImportWords<'_>,
-        it: &ImportItem<'_>,
-        exports: &Arc<ModuleExports>,
-    ) -> SResult<()> {
-        use crate::matter::scope::Finding;
-        let name = it.name.text;
-        // (what a plug-in says of its module is held whole)
-        let exports = &Arc::clone(exports);
-        // (what a finding here holds of the line; `rows`: the rows for items that answer to the name)
-        let leaf = |s: &Self, rows: &[&Import]| {
-            // (where a row for an item answers to it, it is an ordinary name)
-            let asked = match rows {
-                [] => Self::name_of_syntax(name),
-                rows => s.named_by(name, rows),
-            };
-            s.leaf_read(i, it, exports, exports, asked)
-        };
-        if !self
-            .asked
-            .all_of(exports)
-            .syntax()
-            .iter()
-            .any(|s| s == name)
-        {
-            let rows = self.asked.named(exports, name);
-            let leaf = leaf(self, &rows);
-            let finding = match (rows.is_empty(), self.asked.all_of(exports).syntax()) {
-                (false, _) => Finding::NameAsSyntax { leaf },
-                (true, []) => Finding::NoSyntax { leaf },
-                (true, all) => Finding::NoSuchSyntax {
-                    leaf,
-                    has: (all.iter()).map(|s| Self::name_of_syntax(s)).collect(),
-                },
-            };
-            return self.finds(it.name.at, finding);
-        }
-        // (of a written line the lexer has asked this already)
-        let local = it.local();
-        let Some(shape) = crate::plugin::shape(local.text) else {
-            return self.finds(
-                local.at,
-                Finding::CannotNameSyntax {
-                    leaf: leaf(self, &[]),
-                    local: Self::name_of_syntax(local.text),
-                },
-            );
-        };
-        // (what the uses are known by: the word if there is one, which no two imports of a text share, and else the opener)
-        let known_by = shape.word.unwrap_or(shape.open);
-        (self.syntax).push((
-            known_by.to_string(),
-            Arc::clone(exports),
-            name.to_string(),
-            local.text.to_string(),
-            local.at,
-        ));
-        Ok(())
-    }
-
-    pub(super) fn syntax_is_no_term(&self, export: &str, module: &str) -> String {
-        format!(
-            "`{export}` is syntax that module `{module}` exports, not a term: it cannot be named by itself, passed or applied in part; write it around a body, and to pass it as a function write a λ whose body uses it",
-            module = crate::names::written(&self.mounts.written(module))
-        )
-    }
-
-    /// One use of imported syntax: the node that the exporting module's plug-in builds for it.
-    /// Never inlined, as [`Self::item_qname`] is not.
-    #[inline(never)]
-    pub(super) fn syntax_use(&mut self, open: TokIx, body: TokIx, whole: Span) -> SResult<Node> {
-        self.uses_met += 1;
-        self.probe(whole)?;
-        let opener = self.text(open);
-        // (an opener with a word: `quote {`, the spaces as they are written)
-        let known_by = opener.split(' ').next().unwrap_or(opener);
-        let known_by = known_by
-            .strip_suffix(['(', '{'])
-            .filter(|w| !w.is_empty())
-            .unwrap_or(known_by);
-        let Some((_, exports, export, ..)) = self.syntax.iter().find(|(o, ..)| o == known_by)
-        else {
-            // (the lexer took the pair from a header line, and a line that is refused stops the file)
-            return self.internal(whole, format_args!("`{opener}` was read as the opener of imported syntax, and no import brought it in"));
-        };
-        let (exports, export) = (Arc::clone(exports), export.clone());
-        if self.pattern_mode {
-            return self.finds_cold(whole, |_| crate::matter::scope::Finding::SyntaxInAPattern {
-                syntax: Self::as_it_is_kept(&export),
-            });
-        }
-        if self.text(body) == "◌" {
-            return self.err(whole, self.syntax_is_no_term(&export, &exports.module));
-        }
-        let Some(plugin) = self.plugins.of_module(&exports.module).cloned() else {
-            return self.internal(
-                whole,
-                format_args!(
-                    "module `{}` exports syntax and the session has no plug-in for it",
-                    crate::names::written(&exports.module)
-                ),
-            );
-        };
-        let file = self.module_name.clone();
-        let body = self.span(body);
-        let at = crate::plugin::Bracket {
-            module: &exports.module,
-            export: &export,
-            file: file.as_deref(),
-            src: self.src,
-            written: self.src,
-            whole,
-            body,
-        };
-        let by = std::sync::Arc::new(crate::ast::ByPlugin {
-            at: whole,
-            export: export.clone(),
-            module: exports.module.clone(),
-            plugin: plugin.describe(),
-        });
-        // (a host's group may come with a misuse of the host's own, which stays where it is)
-        let group = self.group_mut();
-        let (clean, from) = (!group.is_misused(), group.nodes());
-        // (it places what is made from here on, and nothing older)
-        let floor = group.raise_floor(from);
-        // (it is lent the group by `&mut`, and could leave another in its place)
-        let lent = group.own().clone();
-        let around = self.uses_at_work;
-        self.uses_at_work = around + 1;
-        let built = plugin.build(
-            &at,
-            &mut crate::plugin::Scope::new(
-                self,
-                Arc::clone(&exports),
-                by.plugin.as_str().into(),
-                whole,
-                lent.clone(),
-            ),
-        );
-        // (set, not counted down: a use within this one that a panic left has not counted itself off, if
-        // the plug-in caught the panic)
-        self.uses_at_work = around;
-        if around == 0 {
-            self.asked.after_a_refusal.set(false);
-        }
-        // what the plug-in got wrong is said as its fault, at the use, and not as antt's: here what
-        // can be seen here, and the rest when the group is checked (`session/entry.rs`
-        // `check_group`), which is told whose the nodes are
-        let blame = |what: String| ScopeError {
-            span: whole,
-            message: by.blamed(what).into(),
-            kind: ScopeErrorKind::Scope,
-        };
-        let swapped = *self.group_mut().own() != lent;
-        let fault = if swapped {
-            // (what antt has made so far means nothing in that group, and antt does not go on in it)
-            self.group_mut().left_by_a_plugin(&by.plugin, whole);
-            Some(blame(
-                "left another group in the place of the one that antt lent it".into(),
-            ))
-        } else {
-            self.group_mut().raise_floor(floor);
-            self.group_mut()
-                .made(from, crate::ast::Maker::Plugin(std::sync::Arc::clone(&by)));
-            let misuse = self.group_mut().misuse().filter(|_| clean);
-            misuse.map(|m| match m.kind {
-                // (the one misuse that the text's author may have caused)
-                crate::build::MisuseKind::TooDeep {
-                    limit,
-                    of: crate::build::Nested::Terms,
-                } => ScopeError {
-                    span: whole,
-                    message: format!(
-                        "deep nesting: the term that the plug-in ({}) gives for this use of `{}` nests deeper than {limit} levels, more than the checker's stack can follow (a limit of this build of the checker, not a judgment about the input: the same syntax written for a smaller term passes)",
-                        by.plugin, by.export
-                    )
-                    .into(),
-                    kind: ScopeErrorKind::ResourceLimit,
-                },
-                _ => blame(format!("misused the surface builder ({m})")),
-            })
-        };
-        let sticks = self.sticks.take();
-        // The report that is kept is the first one found. Every use around that one is refused with the
-        // same report, whatever its plug-in made of the refusal that `Scope::term` handed it. A misuse
-        // stays on the group until the outermost of them has returned, so none of them builds anything
-        // more: the nodes made since the misuse are placeholders, and in a group without a misuse a
-        // plug-in that had kept such a placeholder could place it.
-        if let Some(fault) = self.use_at_fault.take().or(fault) {
-            self.a_plugin_was_at_fault = true;
-            if around > 0 {
-                self.use_at_fault = Some(fault.clone());
-            } else if clean && !swapped {
-                // (a misuse on a group that was clean when the plug-in was called is a plug-in's)
-                self.group_mut().take_misuse();
-            }
-            return Err(fault);
-        }
-        if let Some(refusal) = sticks {
-            return Err(refusal);
-        }
-        match built {
-            Ok(n) if self.group_mut().made_since(&n, from) => Ok(n),
-            Ok(_) => Err(blame(
-                "returned a node of another group, or one that it did not make for this use".into(),
-            )),
-            // (a body sees nothing of the text around it, so neither is anything wrong there)
-            Err(r) if !(r.at.holds_in(self.src) && whole.covers(r.at)) => Err(blame(format!(
-                "refused this at bytes {}..{}, which lie outside this use of its syntax, saying \"{}\"",
-                r.at.start, r.at.end, r.message
-            ))),
-            Err(r) => Err(ScopeError {
-                span: r.at,
-                message: r.message,
-                kind: r.kind,
-            }),
-        }
-    }
-
-    /// [`crate::plugin::Scope::group`].
-    pub(crate) fn syntax_group(&mut self) -> &mut crate::build::Group<'t> {
-        self.group_mut()
-    }
-
-    /// [`crate::plugin::Scope::local`].
-    pub(crate) fn syntax_local(
-        &mut self,
-        name: &str,
-        at: Span,
-    ) -> Result<Option<Node>, crate::plugin::Refusal> {
-        if !at.holds_in(self.src) {
-            return Err(crate::plugin::Refusal::no_place(at));
-        }
-        let Some((_, local)) = self.lookup_local(name) else {
-            return Ok(None);
-        };
-        let (var, site, kind) = (local.var, self.site(local.site), local.kind);
-        self.record(at, site, ResKind::Local(kind));
-        let from = self.group_mut().nodes();
-        let n = self.group_mut().local(var, at);
-        self.group_mut().made(from, crate::ast::Maker::Antt(at));
-        Ok(Some(n))
-    }
-
-    /// [`crate::plugin::Scope::term`]: the stretch is lexed and parsed now, its tokens numbered on
-    /// from the text's and its tree kept beside the text's, and scoped where the scope checker stands.
-    /// `refused`: why antt reads nothing for the plug-in there, if it does not.
-    pub(crate) fn syntax_term(
-        &mut self,
-        at: Span,
-        refused: Option<Box<crate::message::Message>>,
-    ) -> Result<Node, crate::plugin::Refusal> {
-        let read = match refused {
-            Some(why) => Err(crate::plugin::Refusal::new(at, *why)),
-            None => self.read_a_plugins_term(at),
-        };
-        if let Err(refusal) = &read {
-            self.a_plugin_was_refused(Some(refusal));
-        }
-        read
-    }
-
-    /// A call of [`crate::plugin::Scope`] has refused the plug-in something: a term, the end of a stretch of antt's text, a name. The plug-in may drop the
-    /// refusal and go on, and nobody knows what it then leaves unasked. So something of the text counts as unread, and no leaf of its `use` lines
-    /// is called unused. A refusal that says nothing of the text is not the plug-in's to drop ([`crate::plugin::Refusal::sticks`]). At a limit the check may have more
-    /// stack left than this reading had, and so read further, so the reading counts as cut short ([`Scoper::met_a_limit`]), in a probe's contents too.
-    pub(crate) fn a_plugin_was_refused(&mut self, refusal: Option<&crate::plugin::Refusal>) {
-        if let Some(refusal) = refusal.filter(|it| it.sticks()) {
-            self.at_a_limit |= refusal.kind == ScopeErrorKind::ResourceLimit;
-            self.sticks.get_or_insert_with(|| refusal.clone().into());
-        }
-        self.uses.unread.set(true);
-    }
-
-    fn read_a_plugins_term(&mut self, at: Span) -> Result<Node, crate::plugin::Refusal> {
-        if !at.holds_in(self.src) {
-            return Err(crate::plugin::Refusal::no_place(at));
-        }
-        let guests = crate::token::Guests::new(&self.plugins, self.stack);
-        let toks =
-            crate::token::lex_stretch(self.src, at, &self.toks.syntax, self.lines(), guests)?;
-        let toks = crate::layout::layout_term(self.src, toks)?;
-        let (tree, e) = crate::parse::parse_term(self.src, &toks, self.toks.end(), self.stack)?;
-        self.toks.grow(toks);
-        let outer = std::mem::replace(&mut self.cst, self.whole.adopt(tree));
-        // (they name expressions of the tree that stepped aside)
-        let signatures = std::mem::take(&mut self.signatures);
-        let from = self.group_mut().nodes();
-        let gone_on_past = self.refusals_passed.len();
-        // (A plug-in may make something else of a term that is refused, so here a refusal stays one, as it is outside a probe.)
-        let passes = std::mem::take(&mut self.passes_unknown_members);
-        let n = self.scoped(|s| s.term(e));
-        self.passes_unknown_members = passes;
-        self.group_mut().made(from, crate::ast::Maker::Antt(at));
-        self.signatures = signatures;
-        self.cst = outer;
-        // (A reading that goes on has read the term to its end. The plug-in is told what the check that elaborates would tell it, since
-        // it may make something else of a term that is refused: read another stretch, say.)
-        // (What it is told of counts no more: a plug-in around this one hears only of what this one passes on.)
-        if let Some(first) = self.refusals_passed.drain(gone_on_past..).next() {
-            self.asked.after_a_refusal.set(true);
-            // (the plug-in hears of the first refusal, and not of a limit at which the term then ended)
-            self.at_a_limit |= matches!(&n, Err(e) if e.kind == ScopeErrorKind::ResourceLimit);
-            return Err(first.into());
-        }
-        Ok(n?)
-    }
-
-    /// [`crate::plugin::Scope::antt`]; `within` is the use in hand.
-    pub(crate) fn syntax_antt(
+    /// What [`Admit::brought`] is told; `decls` are the file's declarations. It goes by the file's TEXT alone, so that it is
+    /// one answer for the whole file, whenever a text is printed. Left out: what an `open` brings (it stands at the top
+    /// level or in a `module _` body, and names what it brings), and what a declaration there would declare. Such a
+    /// declaration is refused, but its name is entered, and the file's own names are looked up first.
+    /// `also`: names that count as brought though no line asks for them. `unlisted`: as for [`written_behind`].
+    pub(super) fn brought_for_good(
         &self,
-        from: usize,
-        until: &str,
-        within: Span,
-    ) -> Result<usize, crate::plugin::Refusal> {
-        if !Span::at(from).holds_in(self.src) {
-            return Err(crate::plugin::Refusal::no_place(Span::at(from)));
-        }
-        let guests = crate::token::Guests::new(&self.plugins, self.stack);
-        let src = &self.src[..within.end as usize];
-        Ok(crate::token::antt_end(
-            src,
-            from,
-            until,
-            &self.toks.syntax,
-            guests,
-        )?)
-    }
-
-    /// [`crate::plugin::Scope::name`].
-    pub(crate) fn syntax_name(
-        &mut self,
-        name: &crate::names::Name,
-        at: Span,
-    ) -> Result<crate::names::NameRef<'t>, crate::names::NameRefused> {
-        crate::names::stands_at(self.src, name, at)?;
-        let tok = TokIx(self.toks.end());
-        (self.toks).grow(crate::token::one_name_spelling(
-            self.src,
-            at,
-            self.lines(),
-            std::borrow::Cow::Borrowed(name.canonical()),
-        ));
-        Ok(crate::names::NameRef::of_name_tok(tok))
-    }
-
-    /// [`crate::plugin::Scope::generated`] and, with `given`, [`crate::plugin::Scope::given`]: a name
-    /// that stands in no text, as [`crate::names::NameTable`] makes them. The
-    /// scope checker holds the text's tokens shared and has no table, so the name is one more
-    /// piece that the tokens grow by.
-    /// `text` is the name's canonical spelling.
-    pub(crate) fn syntax_unwritten(
-        &mut self,
-        text: &str,
-        by: &std::sync::Arc<str>,
-        anchor: Span,
-        given: bool,
-    ) -> Result<TokIx, crate::names::NameRefused> {
-        crate::names::may_generate(self.src, text, anchor)?;
-        let tok = TokIx(self.toks.end());
-        let lines = self.lines();
-        (self.toks).grow(crate::token::one_unwritten(
-            self.src, text, by, anchor, given, lines,
-        ));
-        Ok(tok)
-    }
-
-    /// The id of the binder whose name is token `tok`.
-    pub(crate) fn syntax_binder_id(&self, tok: TokIx) -> BinderId {
-        self.toks.binder_id(tok)
-    }
-
-    /// The export set of a module that this text imports, by the name written; the prelude's too.
-    /// (Not of all that an import here COULD name: `Prim.Axiom` is importable in every file.) It is handed to a plug-in, which may go
-    /// through its rows: so all that it says counts ([`Asked::hands_over`]).
-    pub(crate) fn syntax_available(&self, module: &str) -> Option<Arc<ModuleExports>> {
-        let found = self.syntax_imported(module)?;
-        self.asked.hands_over(found);
-        Some(Arc::clone(found))
-    }
-
-    /// A plug-in asks for `name`, or for all, in the table of the exporter of the syntax in use or of a module that this imports. Such a table counts whole already. So the question is
-    /// written down only where a part lacks rows ([`AskedOfView::in_vain`]).
-    pub(crate) fn a_plugin_asks(&self, table: &ModuleExports, name: Option<&str>) {
-        #[expect(clippy::disallowed_fields, reason = "it is written down just below")]
-        let lacks_rows = table.hidden.lacks_rows();
-        match name {
-            Some(name) if lacks_rows => _ = self.asked.named(table, name),
-            Some(_) => {}
-            None => self.asked.may_miss(table),
-        }
-    }
-
-    /// What such a module ([`Self::syntax_available`]) exports as `name`. The plug-in is handed the ids and no table, so only what the
-    /// table says of that spelling counts ([`Asked::named`]).
-    pub(crate) fn syntax_named(&self, module: &str, name: &str) -> Vec<GlobalId> {
-        let rows = (self.syntax_imported(module)).map(|found| self.asked.named(found, name));
-        rows.into_iter().flatten().map(|i| i.global).collect()
-    }
-
-    /// The export set of a module that this text imports, by the name written; the prelude's too. Nothing is written down.
-    fn syntax_imported(&self, module: &str) -> Option<&Arc<ModuleExports>> {
-        let found = self.available.get(module)?.as_ref().ok()?;
-        // (By the name and the view, not by the address: a child's row for its parent has a table of its own if the child was made in this check, and the graph's if it was loaded.)
-        let is_it = |it: &ModuleExports| (&it.module, it.whole) == (&found.module, found.whole);
-        // (In a term that a front end hands over, a leaf that brings an item of the module counts too. A file's plug-in is lent only the modules that its lines bring.)
-        let by_an_item =
-            || self.mentioned.is_none() && (self.taken_from).any(|_, from| is_it(from));
-        let imported = module == crate::session::PRIM_MODULE_NAME
-            || self.frames.outward().any(|(at, f)| {
-                let holds = |it: &str| self.frames.module_past(it, true).map(|it| it.0) == Some(at);
-                (f.lines.qualifiers).any(|name, table| is_it(table) && holds(name))
-            })
-            || by_an_item();
-        // (a use of the line that brought the module, with no name of the text behind it: [`Scoper::unused_leaves`])
-        if imported {
-            (self.asked.stepped_into.borrow_mut()).insert(found.module.clone());
-        }
-        imported.then_some(found)
-    }
-
-    /// [`crate::plugin::Scope::global`].
-    pub(crate) fn syntax_global(&self, g: GlobalId) -> Option<&GlobalEntry> {
-        self.globals.looks().whole_row(g)
-    }
-
-    /// [`crate::plugin::Scope::handed`].
-    pub(crate) fn syntax_handed(&self, key: &str) -> Option<Var<'t>> {
-        let found = self.handed.iter().rev().find(|(k, _)| k == key);
-        found.map(|(_, var)| *var)
-    }
-
-    // ---- antt as the guest of another front end's text (crate::session::entry::Entry::term)
-
-    /// A leaf of a `use` tree that a host's text holds, which comes with a term or is stated with the module: it is read as a leaf of a file's `use` line is
-    /// ([`Self::words_of_a_leaf`], [`Self::import_line`]). Its first name is a library's. A glob is refused: it must name a module below the file's own, and
-    /// this leaf stands in no file. `at`: where a leaf that no text wrote is reported.
-    pub(crate) fn guest_use(
-        &mut self,
-        u: &crate::session::entry::GuestUse,
-        at: Span,
-    ) -> SResult<()> {
-        use crate::session::entry::GuestBrings;
-        let (whole, last) = (u.whole(), u.places.last().copied().unwrap_or(at));
-        let whole = whole.as_str();
-        if u.path.is_empty() {
-            let no_names = "a leaf of a `use` tree has a path of no names (a bug in the front end)";
-            return self.err(last, no_names.to_string());
-        }
-        if u.applied.as_ref().is_some_and(|it| it.1.is_same()) {
-            let why = "a leaf for a term cannot be stated as `use a.b ..`: only a line of the module can (a bug in the front end)";
-            return self.err(last, why.to_string());
-        }
-        let (syntax, rename) = match &u.brings {
-            // (whoever lets globs in: mind how they meet what is opened outermost)
-            GuestBrings::Glob => {
-                return self.err(
-                    last,
-                    format!(
-                        "the glob of `{}` is refused: a glob can stand only in the header of an antt file. List the names that are wanted",
-                        crate::names::shown(&self.mounts.written(whole))
-                    ),
-                );
+        decls: &[DeclId],
+        also: Vec<(String, GlobalId)>,
+        mut unlisted: Option<&mut Unlisted<'_>>,
+    ) -> (ByName<GlobalId>, ByName<Passes>) {
+        let taken: TextSet<&str> = self.taken_among(decls, false).into_iter().collect();
+        let mut names = self.header().imports.asked_alone();
+        names.extend(also);
+        names.retain(|(s, _)| !taken.contains(&s.as_str()));
+        let mut passes = self.header().imports.passing();
+        // What a module has that the header brings under a qualifier, `Q.x`. The header's own checks see to it that `Q`
+        // names one module ([`Self::qualifier_is_new`]). Left out: a row that a member of an item spelled `Q` covers, and one that denotes
+        // several things (constructors that share a spelling). (The display sorts the ways: `antt_text::show::Ways`.)
+        //
+        // And what stands behind a module that such a module's table has a row for, `Q.AA.x` after `pub use lib.A as AA`, and so on through a chain of
+        // them. Each table is taken as the reader of a path takes it ([`Self::module_below`]): the file's own view of the module if
+        // the file holds it, else the row's, which is the view from outside.
+        let taken = self.taken_before_a_dot(decls);
+        for (q, table) in self.header().qualifiers.sorted() {
+            if taken.contains(&q.characters()) {
+                continue;
             }
-            GuestBrings::Syntax { name, rename } => (Some(name), rename.as_deref()),
-            GuestBrings::Module { rename } | GuestBrings::Item { rename } => {
-                (None, rename.as_ref().map(crate::names::Name::canonical))
-            }
-        };
-        let with_the_syntax = syntax.map(|name| format!("{whole}.{name}"));
-        let leaf = Leaf {
-            whole: with_the_syntax.as_deref().unwrap_or(whole),
-            within: whole.len(),
-            settled: 0,
-            syntax: syntax.is_some(),
-            alias: rename.map(|text| ImportWord::given(text, u.rename_at.unwrap_or(last))),
-            at: last,
-            public: false,
-            unfoldable: false,
-            form: match &u.brings {
-                GuestBrings::Module { .. } => Some(LeafForm::Module),
-                _ => Some(LeafForm::Item),
-            },
-            written: Some(if u.rooted { "package." } else { "" }),
-            applied: Applied::given(&u.applied, last),
-        };
-        let place = |names: usize| u.places.get(names - 1).copied().unwrap_or(last);
-        let plain = Unmarked::of(whole);
-        let mut beginnings =
-            std::iter::successors(Some(plain.characters()), |b| Some(b.rsplit_once('.')?.0));
-        if !beginnings.any(|b| self.available.get(b).is_some()) {
-            return self.err(
-                last,
-                format!(
-                    "`{}`: no module that this path begins with is at hand for the term. The plug-in is to state the leaf in `BuiltModule::reads`, or its module among `BuiltModule::imports` (a bug in the plug-in)",
-                    crate::names::shown(&self.mounts.written(whole))
-                ),
-            );
+            let behind = self.behind_a_qualifier(q.characters(), table, unlisted.as_deref_mut());
+            let passing = behind.iter().filter(|b| !b.passes.is_empty());
+            passes.extend(passing.map(|b| (b.path.clone(), b.passes.clone())));
+            names.extend(behind.into_iter().map(|b| (b.path, b.item)));
         }
-        let line = self.words_of_a_leaf(&leaf, place)?;
-        self.import_line(&line)
+        passes.sort_by(|a, b| a.0.cmp(&b.0));
+        (names, passes)
     }
 
-    /// A leaf of a `use` line of the module itself, given as data, read as a written one is ([`Self::words_of_a_leaf`],
-    /// [`Self::import_line`]): it makes a row of the module's table ([`Self::module_exports`]).
-    /// `Ok`: whether it brought a module, and whether it brought an item. A line that does not say its form may have brought both.
-    pub(crate) fn use_line(&mut self, u: &crate::session::entry::UseLine) -> SResult<(bool, bool)> {
-        if (u.applied.iter()).any(|it| it.1.binder().is_some() || !it.1.has_no_later_let()) {
-            let why = "a line of the module cannot take its arguments from a `let`: only a leaf for a term can (a bug in the front end)";
-            return self.err(u.at, why.to_string());
-        }
-        // (a path is a string: where the module ends in it only the lookup knows. It is read as a file's is)
-        let path = crate::token::name_spelled(&u.path);
-        let alias = (u.rename.as_ref()).map(|y| ImportWord::given(y.canonical(), u.at));
-        let leaf = Leaf {
-            whole: &path,
-            within: path.len(),
-            settled: 0,
-            syntax: false,
-            alias,
-            at: u.at,
-            public: u.public,
-            unfoldable: u.unfoldable,
-            form: u.form,
-            written: None,
-            applied: Applied::given(&u.applied, u.at),
-        };
-        let line = self.words_of_a_leaf(&leaf, |_| u.at)?;
-        self.leaf_brought = (line.qualifier.is_some(), false);
-        self.import_line(&line)?;
-        Ok(self.leaf_brought)
-    }
-
-    /// A name of the session that the host lends under a spelling of its choice: what an earlier group
-    /// of its module declared, say. It is bound in the text's own block, where a declaration of the
-    /// text's would be. So it hides whatever the imports bring under that spelling, an imported
-    /// constructor (which a text's own constructor would share it with) and a module's qualifier of that first segment
-    /// among them. Constructors of different types lent under one spelling overload, and an
-    /// operator has the fixity that it is lent with. Lent twice it is lent once. Refused: two other
-    /// things under one spelling, and one operator lent with two fixities, or with one and with
-    /// none. (Any row can be lent, a field's too, which a text's own block never binds bare.) A
-    /// refusal is reported at `at`.
-    pub(crate) fn guest_global(&mut self, i: &Import, at: Span) -> SResult<()> {
-        // (a row's spelling is a string, since a table's rows go out as they are: one that is lent comes from [`Import::lent`], or is a row)
-        if let Err(e) = crate::names::spells_a_name(&i.spelling, at) {
-            return self.err(at, e.why);
-        }
-        if atoms::has_a_hole(&i.spelling) && !crate::fixity::is_operator_name(&i.spelling) {
-            return self.finds_cold(at, |_| {
-                crate::matter::scope::Finding::LentUnderNoCanonicalSpelling {
-                    given: Self::as_the_host_gave_it(&i.spelling),
-                }
+    /// What can be written behind `q`, a name for the module of `table`.
+    pub(super) fn behind_a_qualifier(
+        &self,
+        q: &str,
+        table: &Arc<ModuleExports>,
+        unlisted: Option<&mut Unlisted<'_>>,
+    ) -> Vec<Reached> {
+        // (Not into a part, nor into a plug-in's module: any question to a table that has syntax counts as going through all of it, [`Asked::of`], whether
+        // or not a report prints anything, and nothing would hold that to the row that led there.)
+        let below = |from: &ModuleExports, row: &ModuleRow| {
+            let a_file = self.plugins.leave_to_a_file(&row.table.module);
+            let seen = a_file.then(|| match self.held(&row.table.module) {
+                _ if row.table.block_in > 0 => self.as_this_file_sees(&row.table),
+                Some(Ok(own_view)) => Arc::clone(own_view),
+                _ => Arc::clone(&row.table),
             });
-        }
-        let Some(row) = self.globals.looks().row(i.global) else {
-            return self.finds_cold(at, |_| crate::matter::scope::Finding::LentGlobalIsNoRow {
-                under: Self::name_spelling(&i.spelling),
-            });
+            Some(self.behind_the_row(from, row, seen?))
         };
-        let lent = match row.kind {
-            GlobalKind::Con { .. } => Visible::Cons(vec![i.global]),
-            _ => Visible::Global(i.global),
+        // (the item beside a module's name is looked at whatever rows the module has, since a file is not held to all of them)
+        let asked = |table: &ModuleExports, beside: Option<GlobalId>| {
+            self.asked.behind_a_qualifier(table);
+            _ = beside.map(|item| self.fields_or_constructors(item));
         };
-        let bound = self.lookup_blocks(&i.spelling);
-        let again = match &bound {
-            Some(Visible::Global(g)) => *g == i.global,
-            Some(Visible::Cons(cs)) => cs.contains(&i.global),
-            _ => false,
-        };
-        // (only the expected data type tells apart constructors that share a name)
-        if let (false, GlobalKind::Con { sort }, Some(Visible::Cons(cs))) =
-            (again, &row.kind, &bound)
-            && (cs.iter()).any(
-                |c| matches!(&self.globals.get(*c).kind, GlobalKind::Con { sort: s } if s == sort),
-            )
-        {
-            return self.finds_cold(at, |s| {
-                crate::matter::scope::Finding::TwoConstructorsOfOneTypeLent {
-                    data_type: s.item_by_its_own_name(*sort),
-                    under: Self::name_spelling(&i.spelling),
-                }
-            });
-        }
-        let refused = self.the_host_refuses(&i.spelling);
-        if refused
-            || matches!(lent, Visible::Global(g) if again && self.frames.passes(&i.spelling, g) != i.passes)
-            || !again
-                && (self.frames)
-                    .bind_top(i.spelling.clone(), lent, &mut self.ops)
-                    .is_err()
-        {
-            return self.finds_cold(at, |_| {
-                crate::matter::scope::Finding::TwoThingsLentUnderOneName {
-                    under: Self::name_spelling(&i.spelling),
-                }
-            });
-        }
-        self.frames.lines_mut(HEADER).imports.pass(i);
-        self.guest_fixity(&i.spelling, i.fixity, bound.is_none(), at)
-    }
-
-    /// The fixity with which a name that the host lends or opens is read, if it is an operator's.
-    /// `first`: nothing was bound under the name before. What joins a name that is bound (a second
-    /// constructor) comes with the same fixity, or with none if that had none.
-    fn guest_fixity(
-        &mut self,
-        name: &str,
-        fixity: Option<Fixity>,
-        first: bool,
-        at: Span,
-    ) -> SResult<()> {
-        if !fixity::is_operator_name(name) {
-            return Ok(());
-        }
-        match (first, fixity) {
-            (true, None) => Ok(()),
-            (true, Some(fixity)) => {
-                // (a block keeps each fixity with the token that declares it: here one that stands in
-                // no text)
-                let tok = self.guest_token(name, at)?;
-                (self.frames).declare_fixity(name.to_string(), fixity, tok, &mut self.ops);
-                Ok(())
-            }
-            (false, _) if self.frames.fixity(self.frames.len() - 1, name) == fixity => Ok(()),
-            (false, _) => {
-                self.finds_cold(at, |s| crate::matter::scope::Finding::LentWithTwoFixities {
-                    name: Self::name_spelling(name),
-                    first: Self::fixity_declared(s.frames.fixity(s.frames.len() - 1, name)),
-                    then: Self::fixity_declared(fixity),
-                })
-            }
-        }
-    }
-
-    /// A token for `name`, which the host's scope gives as data and no text holds, anchored at `at`.
-    pub(super) fn guest_token(&mut self, name: &str, at: Span) -> SResult<TokIx> {
-        (self.syntax_unwritten(name, &"a front end's scope".into(), at, true)).map_err(|e| {
-            ScopeError {
-                span: at,
-                message: e.why.into(),
-                kind: ScopeErrorKind::Scope,
-            }
+        // (the item that is spelled like the module)
+        let beside = self.shared(q);
+        let covers = |item: GlobalId, row: &Import| self.covers(item, row);
+        let table = (table, false);
+        // (only a file that prints something is held to the rows that lead to these items)
+        self.globals.marks().for_what_is_printed(|| {
+            let all = &|_| true;
+            written_behind((q, beside), table, &asked, &below, all, &covers, unlisted)
         })
     }
 
-    /// `open value use {field [as name], …}`, given as data: each name stands for the field
-    /// projected from the value, built again at each use, with the fixity that the record declares
-    /// for the field. The names are bound as a written `open` binds them, so they hide imports.
-    /// That the value is of the record the caller has seen to ([`crate::session::entry::Entry::term`]). Call
-    /// it after the variables are lent. A refusal is reported at `place`, or where the host's text writes
-    /// the field's name or its rename, if the item says where; `at` is the term's place, where the tokens
-    /// that stand for the fields' names are anchored.
-    pub(crate) fn guest_open(
-        &mut self,
-        o: &crate::session::entry::GuestOpen,
-        place: Span,
-        at: Span,
-    ) -> SResult<()> {
-        let whole = place;
-        for item in &o.using {
-            let written = |at: Option<Span>| at.filter(|at| at.holds_in(self.src));
-            let place = written(item.name_at).unwrap_or(whole);
-            let crate::session::entry::Brings::Item { path, rename } = &item.brought;
-            let [name] = &path[..] else {
-                return self.finds_cold(place, |_| {
-                    crate::matter::scope::Finding::OpenedFieldIsAPath {
-                        given: Self::as_the_host_gave_it(&item.brought.name()),
-                    }
-                });
-            };
-            let field_name = name.canonical();
-            let found =
-                (self.globals.looks().field_of(o.record, field_name)).map(|field| {
-                    match self.globals.get(field).kind {
-                        GlobalKind::Field { fixity, .. } => (field, fixity),
-                        _ => unreachable!("a field's row"),
-                    }
-                });
-            let Some((field, fixity)) = found else {
-                return self.finds_cold(place, |s| {
-                    crate::matter::scope::Finding::RecordHasNoFieldThatAHostOpens {
-                        record: s.item_by_its_own_name(o.record),
-                        field: Self::label_spelling(field_name),
-                    }
-                });
-            };
-            let local = rename
-                .as_ref()
-                .map_or(field_name, |rename| rename.canonical());
-            // (from here on what is refused is the name that the field gets)
-            let place = match rename {
-                Some(_) => written(item.rename_at).unwrap_or(whole),
-                None => place,
-            };
-            // (as a written `open` holds the name that it binds: `Self::check_fresh`)
-            self.check_usable_word(local, place)?;
-            if self.lookup_local(local).is_some() {
-                return self.finds_cold(place, |_| {
-                    crate::matter::scope::Finding::OpenedNameIsALentVariable {
-                        name: Self::name_spelling(local),
-                    }
-                });
-            }
-            let name = self.guest_token(field_name, at)?;
-            self.opened.push(Opened {
-                field: Some(field),
-                name,
-                head: OpenedHead::Global(o.value),
-                projs: Vec::new(),
-                labels: Vec::new(),
-                written: None,
-                untyped: false,
-                of_a_clause: false,
-            });
-            let k = (self.opened.len() - 1) as u32;
-            let bound =
-                (self.frames).bind_top(local.to_string(), Visible::Opened(k), &mut self.ops);
-            if bound.is_err() || self.the_host_refuses(local) {
-                return self.finds_cold(place, |_| crate::matter::scope::Finding::OpenedAndLent {
-                    name: Self::name_spelling(local),
-                });
-            }
-            self.guest_fixity(local, fixity, true, at)?;
-        }
-        Ok(())
-    }
-
-    /// A variable that the host binds around the term: in scope under `name`, innermost last. It enters
-    /// as a term variable: a host cannot lend a dimension or a cofibration variable. A refusal is
-    /// reported at `at`; one that the text's author can mend, at the variable's own place, if it has one.
-    pub(crate) fn guest_local(
-        &mut self,
-        name: &crate::names::Name,
-        var: Var<'t>,
-        at: Span,
-    ) -> SResult<()> {
-        let name = name.canonical();
-        self.check_in_the_table(
-            var,
-            crate::matter::scope::HowAHostGaveAVariable::LentAs,
-            &crate::names::shown(name),
-            at,
-        )?;
-        // (as a binder that the text writes is held: `Self::check_bindable`; the elaborator's specification,
-        // §2.4, R1. A lent global and an opened field are not, as a text's own declaration is not)
-        if let Some(op) = {
-            use fixity::Operators;
-            let here = self.ops_at(self.locals.len());
-            (here.with_part(name).first()).map(|op| here.name(*op).to_string())
-        } {
-            // (The words are for the author of the host's text, whose parameter and whose import these are.)
-            let site = self.span(var.tok());
-            let place = if site == Span::default() { at } else { site };
-            return self.finds_cold(place, |_| {
-                crate::matter::scope::Finding::LentVariableIsANamePart {
-                    variable: Self::name_spelling(name),
-                    operator: Self::name_spelling(&op),
-                }
-            });
-        }
-        self.locals.push(
-            Local {
-                name: Some(name.to_string()),
-                site: self.span(var.tok()),
-                kind: LocalKind::Term,
-                module_param: false,
-                op_fixity: false,
-                var,
-            },
-            &mut self.ops,
-        );
-        Ok(())
-    }
-
-    /// Whether `name` means the lent `var` where the host's term begins, and if so whether it is the name of that variable's own binder.
-    pub(crate) fn guest_means(&self, name: &str, var: Var<'t>) -> Option<bool> {
-        let (_, local) = self.lookup_local(name)?;
-        (local.var == var).then(|| self.text(var.tok()) == name)
-    }
-
-    /// The names of the prelude, whose table is `prim`, that mean something else in a host's term, by what is lent or brought for it, be it a part of an operator. (A definition that is called `Path` is taken for a
-    /// library's own, which is the same type.)
-    #[expect(
-        clippy::disallowed_fields,
-        reason = "the build's own table: it goes with the build, which every cached file states"
-    )]
-    pub(crate) fn covered_for_a_guest(&self, prim: &ModuleExports) -> Vec<String> {
-        let covered = |i: &&Import| {
-            let another = |g: GlobalId| {
-                let a_path = || {
-                    let row = self.globals.get(g);
-                    row.name == "Path" && row.kind == GlobalKind::Def
-                };
-                g != i.global && !(i.spelling == "Path" && a_path())
-            };
-            match self.lookup_blocks(&i.spelling) {
-                Some(Visible::Global(g)) => another(g),
-                Some(_) => true,
-                None if self.ops_at(usize::MAX).is_part(&i.spelling) => true,
-                None if self.the_host_refuses(&i.spelling) => true,
-                None => {
-                    (self.header().imports.held_against(&i.spelling)).any(|m| another(m.global))
-                }
-            }
+    /// The header has brought its constructors. A name that they share with the file's is the file's from now on, with their fixity.
+    pub(super) fn share_constructors_with_the_header(&mut self) {
+        let shares = |it: &&str| {
+            (self.shares_with_the_header(it) && !self.a_line_waits_with(it))
+                && !self.frames[FILE].shared.contains_key(*it)
+                && !self.rows().any(|row| row.public && row.spelling == *it)
+                && !(self.module_rows()).any(|row| takes_the_name(it, &row.spelling))
+                && self.own_child_named(it).is_none()
         };
-        let covered = prim.names.iter().filter(covered);
-        covered.map(|i| i.spelling.clone()).collect()
-    }
-
-    /// Whether the text that was read binds a variable `name` somewhere.
-    pub(crate) fn has_bound(&self, name: &str) -> bool {
-        self.bound.names.contains(name)
-    }
-
-    /// A path that the host lends ([`crate::session::entry::LentPath`]). A refusal is reported at `at`.
-    pub(crate) fn guest_path(
-        &mut self,
-        (owner, name): (Option<Lent<'t>>, &str),
-        (lent, fields): (Lent<'t>, Vec<String>),
-        at: Span,
-    ) -> SResult<()> {
-        use crate::matter::scope::{Finding, HowAHostGaveAVariable::LentAs};
-        let under = || Self::as_it_is_kept(name);
-        match (owner, lent, name.split_once('.')) {
-            (Some(_), ..) | (None, Lent::Refused(_), Some(_)) => {}
-            (None, Lent::Refused(reason), None) => {
-                self.names_alone.push(name.to_string());
-                (self.hidden).push(name.to_string(), Hidden::ByTheHost(reason));
+        let all = self.frames[FILE].below.sorted_where(shares);
+        for (name, at) in Vec::from_iter(all.map(|it| (*it.0, it.1[0].0))) {
+            if let Some(fixity) = self.fixity_brought(name) {
+                let own = self.frames[self.frames.top()].fixities.get(name).copied();
+                (self.errors).extend(own.and_then(|own| self.restates(fixity, own).err()));
+                let at = own.map_or(at, |it| it.1);
+                (self.frames).declare_fixity(name.to_string(), fixity, at, &mut self.ops);
             }
-            (None, _, Some((first, _))) => self.names_alone.push(first.to_string()),
-            (None, _, None) => {
-                return self.finds_cold(at, |_| Finding::LentBehindNoName { under: under() });
+            // (a refused line may have the name)
+            if self.lookup_blocks(name).is_none() {
+                let fixity = self.frames.fixity(self.frames.top(), name);
+                (self.frames).share((FILE, name), (fixity, [true, false]), &mut self.ops);
+                self.frames.is_declared_in_the_sections(name);
             }
         }
-        match lent {
-            Lent::Local(var) => {
-                self.check_in_the_table(var, LentAs, &crate::names::shown(name), at)?
-            }
-            Lent::Global(g) if self.globals.looks().row(g).is_none() => {
-                return self.finds_cold(at, |_| Finding::LentGlobalIsNoRow { under: under() });
-            }
-            Lent::Global(_) | Lent::Refused(_) => {}
-        }
-        let now = (lent, fields);
-        match self.behind.insert((owner, name.to_string()), now.clone()) {
-            Some(before) if before != now => self.finds_cold(at, |_| {
-                Finding::TwoThingsLentUnderOneName { under: under() }
-            }),
-            _ => Ok(()),
-        }
     }
 
-    /// Whether `name` by itself is [`Lent::Refused`].
-    pub(crate) fn the_host_refuses(&self, name: &str) -> bool {
-        matches!(self.hidden.why(name), Some(Hidden::ByTheHost(_)))
+    /// The fixity with which the header brought `name`. None for a closed operator, whose fixity is never read.
+    fn fixity_brought(&self, name: &str) -> Option<Fixity> {
+        (self.header().imports.fixity(name)).filter(|_| layers::takes_a_fixity(name))
     }
 
-    /// A variable that the host hands, under `key`, to the plug-ins that build the term's uses of syntax ([`crate::session::entry::GuestScope::handed`]). It enters no
-    /// scope. A refusal is reported at `at`.
-    pub(crate) fn guest_handed(&mut self, key: &str, var: Var<'t>, at: Span) -> SResult<()> {
-        self.check_in_the_table(
-            var,
-            crate::matter::scope::HowAHostGaveAVariable::HandedOverUnderTheKey,
-            key,
-            at,
-        )?;
-        self.handed.push((key.to_string(), var));
-        Ok(())
+    /// [`Self::fixity_brought`], if the file's constructors share `name`.
+    pub(super) fn shared_fixity(&self, name: &str) -> Option<Fixity> {
+        let shared = self.frames[FILE].shared.contains_key(name) || self.a_line_waits_with(name);
+        (self.fixity_brought(name)).filter(|_| shared && self.shares_with_the_header(name))
     }
 
-    /// Refuses a variable of a host's whose number lies past the end of the name table that came with the term. `given`, `name`: how the host gave it, and as what; `name` is printed as it comes.
-    fn check_in_the_table(
-        &self,
-        var: Var<'t>,
-        given: crate::matter::scope::HowAHostGaveAVariable,
-        name: &str,
-        at: Span,
-    ) -> SResult<()> {
-        if var.tok().0 >= self.toks.end() {
-            return self.finds_cold(at, |_| {
-                crate::matter::scope::Finding::VariableOfAHostPastTheNameTable {
-                    name: Self::as_it_is_kept(name),
-                    given,
+    /// Refuses the fixity `own`, which is given to the shared name at `at`, unless it is the one that was `brought`.
+    pub(super) fn restates(&self, brought: Fixity, (own, at): (Fixity, TokIx)) -> SResult<()> {
+        match brought == own {
+            true => Ok(()),
+            false => self.finds_cold(self.span(at), |s| {
+                crate::matter::scope::Finding::FixityOfASharedConstructor {
+                    name: s.named_at(at),
+                    brought: Self::fixity_declared(Some(brought)).expect("given"),
                 }
-            });
+            }),
         }
+    }
+
+    /// Whether the file declares constructors alone under `name`, and the header brings some, or may yet.
+    fn shares_with_the_header(&self, name: &str) -> bool {
+        use layers::Takes::{Constructor, Declaration};
+        let (header, all) = (&self.header().imports, self.frames[FILE].below.get(name));
+        let takes = |so| all.is_some_and(|all| all.iter().any(|it| it.1 == so));
+        (self.shares_names && takes(Constructor) && !takes(Declaration))
+            && (matches!(header.denotes(name), Some(Visible::Cons(_)))
+                && header.is_asked_for(name, false)
+                || self.a_line_waits_with(name))
+    }
+
+    fn a_line_waits_with(&self, name: &str) -> bool {
+        let mut all = (self.waiting_lines.iter()).flat_map(|it| it.0.leaves(false, false));
+        all.any(|it| self.last_name(it.local()) == name)
+    }
+
+    /// The texts `Q.x` that mean a member of an item `Q` and not the `x` of the module that the header brings under the same spelling
+    /// ([`Self::covered_names`]); and the bare names that constructors share with those that lines bring, which do not say which one is meant.
+    pub(crate) fn covered_for_good(&self) -> Vec<String> {
+        let waiting = (self.waiting_lines.iter()).flat_map(|it| it.0.leaves(false, false));
+        let waiting = (waiting.map(|it| self.last_name(it.local())))
+            .filter(|it| self.shares_with_the_header(it));
+        let shared = self.frames.outward().flat_map(|(_, f)| {
+            let all = f.shared.sorted();
+            (all.filter(|it| it.1.1 || f.names.contains_key(it.0))).map(|it| &**it.0)
+        });
+        (self.covered_names().iter())
+            .flat_map(|c| {
+                let head = &c.spelling;
+                c.names.iter().map(move |x| format!("{head}.{x}"))
+            })
+            .chain(shared.chain(waiting).map(String::from))
+            .collect()
+    }
+
+    /// What the header and the text's paths are warned of, in the order of the places. To be asked once the whole text is read and before [`Self::asked`], which hands over what was asked of
+    /// other modules' tables and empties the list. A module that is all header asks those tables for the covered names here and nowhere else, so without this its cached file would
+    /// outlive an edit that changes them.
+    pub(crate) fn header_warnings(&self) -> Vec<HeaderWarning> {
+        let mut covered = self.covered_names();
+        // (a name may be read more than once)
+        covered.extend(self.covered_on_the_way.borrow().iter().cloned());
+        covered.sort_by(|a, b| {
+            (a.at.start, a.at.end, &a.spelling, &a.names).cmp(&(
+                b.at.start,
+                b.at.end,
+                &b.spelling,
+                &b.names,
+            ))
+        });
+        covered.dedup();
+        (covered.into_iter().map(HeaderWarning::Covered)).collect()
+    }
+
+    /// A path of this text has come to `table`, another module's, which has under `head` an item and the row `row` that denotes a module, and goes on by the one name `member`, a
+    /// member of the item, which is what the path then means. What the reader is warned of, if the module has that name too, as another thing
+    /// ([`Self::covers`]). `seen`: the module's table as the path would go on by it. `path`: the path as it is written, up to `head`, and whether it stands behind `package`. `at`: where it
+    /// stands.
+    pub(super) fn covered_behind(
+        &self,
+        (table, row, seen): (&ModuleExports, &ModuleRow, &ModuleExports),
+        (head, member): (&str, &str),
+        (path, rooted): (String, bool),
+        at: Span,
+    ) -> Option<Covered> {
+        let [item] = self.asked.named(table, head)[..] else {
+            return None;
+        };
+        let there = self.asked.named(seen, member);
+        (there.iter().any(|r| self.covers(item.global, r))).then(|| Covered {
+            at,
+            spelling: path,
+            module: self.as_a_warning_says(&row.table.module),
+            names: vec![member.to_string()],
+            through: Some(self.as_a_warning_says(&table.module)),
+            rooted,
+        })
+    }
+
+    /// The walk was the reading of the name at `at`: what it met covered on its way is warned of there. Only a reader of names says this ([`Asked::was_the_reading_of`]).
+    pub(super) fn what_the_walk_met_covered_stands_at(&self, at: Span) {
+        if let Some(covered) = self.covered_by_the_walk.borrow_mut().take() {
+            (self.covered_on_the_way.borrow_mut()).push(Covered { at, ..covered });
+        }
+    }
+
+    /// What the shared spelling `q` covers.
+    pub(super) fn covered_under(&self, q: &str, shared: &(GlobalId, Span)) -> Option<Covered> {
+        let table = (self.frames.qualifier(q)).filter(|_| self.shared(q) == Some(shared.0))?;
+        self.covered_in(table, q, shared)
+    }
+
+    pub(super) fn covered_in(
+        &self,
+        table: &Arc<ModuleExports>,
+        q: &str,
+        (item, at): &(GlobalId, Span),
+    ) -> Option<Covered> {
+        let names = self.covered_by(*item, &self.as_this_file_sees(table));
+        (!names.is_empty()).then(|| Covered {
+            at: *at,
+            spelling: q.to_string(),
+            module: self.as_a_warning_says(&table.module),
+            names,
+            through: (self.holds_the_block(table)).then(|| self.as_a_warning_says(table.home())),
+            rooted: false,
+        })
+    }
+
+    /// What the header's shared spellings cover ([`Covered`]), in the order of the places.
+    fn covered_names(&self) -> Vec<Covered> {
+        let shared = self.frames.lines().flat_map(|it| it.shared.sorted());
+        let mut covered = Vec::from_iter(shared.filter_map(|it| self.covered_under(it.0, it.1)));
+        covered.sort_by_key(|c| (c.at.start, c.at.end));
+        covered
+    }
+
+    /// The qualifiers of the header that [`Self::brought_for_good`] goes through, each with the whole name of its module: those from which a path that
+    /// is pasted into the file goes down the `mod` lines. So not a qualifier whose line comes to its module through a row: from such a one a path goes down only
+    /// where the file could also write the module's own whole path, which is not known here. (A named block has no children, so it is always kept.)
+    fn qualifiers_for_good(&self, decls: &[DeclId]) -> Vec<(String, String)> {
+        let taken = self.taken_before_a_dot(decls);
+        (self.header().qualifiers.sorted())
+            .filter(|(q, _)| !taken.contains(&q.characters()))
+            .filter(|(_, table)| table.taken_at.is_empty() || self.holds_the_block(table))
+            .filter(|(q, table)| {
+                table.block_in > 0
+                    || !(self.header().through_rows.iter()).any(|(through, _)| through == q)
+            })
+            .map(|(q, table)| (q.to_string(), table.module.clone()))
+            .collect()
+    }
+
+    /// Spellings that the file may be able to write and antt does not print by: `lib.A.x`, by the whole name of a module that a `use` line names; if `mounted`,
+    /// with the path at which the file's mounts put the library in place of its name, where that is another. They are candidates for [`Self::named_on_a_line`], which tests each. Left out, as in [`Self::brought_for_good`]: those
+    /// whose first segment a declaration or an `open` line anywhere in the file takes.
+    pub(super) fn written_the_long_way(
+        &self,
+        (decls, mounted): (&[DeclId], bool),
+        sealed: &dyn Fn(GlobalId) -> bool,
+    ) -> Vec<(String, OnALine)> {
+        let taken = self.taken_before_a_dot(decls);
+        let free =
+            |path: &str| !taken.contains(&path.split('.').next().expect("a name has a segment"));
+        // (Only sealed definitions whose row gives the right to unfold. Those are few, and the test of each spelling looks through the modules that the header names.)
+        let rows = |behind: String, table: &ModuleExports| -> Vec<(String, OnALine)> {
+            let names = self.asked.all_of(table).some_names();
+            let all = (names.not_on_a_shelf().iter()).chain(names.sealed_on_the_shelf(true));
+            let all = all.filter(|row| row.unfold && sealed(row.global));
+            // (where the path leads to another table, it takes the item to tell whether that has it too)
+            let leads_here = std::cell::LazyCell::new(|| {
+                let (to, _) = self.module_path(Dotted::plain(&format!("{behind}._")))?;
+                Some(to.module == table.module)
+            });
+            let late = names.late().filter(|it| it.row.unfold);
+            let late = late.filter_map(|it| match it.found.get() {
+                Some((row, _)) => sealed(row.global).then_some((row, Ok(row.global))),
+                None if (*leads_here)? => Some((&it.row, Err(it.of.0.clone()))),
+                None => (self.asked.named(table, &it.row.spelling).pop())
+                    .map(|row| (row, Ok(row.global))),
+            });
+            let mut all = Vec::from_iter(all.map(|row| (row, Ok(row.global))).chain(late));
+            all.sort_by_key(|it| &it.0.spelling);
+            (all.into_iter())
+                .map(|(row, it)| (format!("{behind}.{}", row.spelling), it))
+                .collect()
+        };
+        let mut names = Vec::new();
+        for (whole, table) in self.taken_from.of_files() {
+            let path = match mounted {
+                true => self.mounts.written(whole),
+                false => whole.into(),
+            };
+            if free(&path) && mounted == (path != whole) {
+                names.extend(rows(path.into_owned(), table));
+            }
+        }
+        names
+    }
+
+    /// What [`Admit::can_stand_on_a_line`] is told: of `names`, which are the sealed among what [`Admit::brought`] was told and [`Self::written_the_long_way`],
+    /// those that pass the tests of [`Self::unfolded`]. (Asked when the header has been read, with no block of the file open. What the blocks around a group bind
+    /// is told with the group: [`Admit::blocks_bind`].)
+    pub(super) fn named_on_a_line(&self, names: &[(String, OnALine)]) -> Vec<(String, OnALine)> {
+        let unmarked = self.globals.looks().for_words_and_the_editor();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the list goes to the unfolding help alone, which is shown only when a declaration is refused"
+        )]
+        let is_def = |g: GlobalId| unmarked.get(g).kind.may_be_unfolded();
+        let from_below = |g: GlobalId| {
+            let home = self.homes.get(&self.globals.file_of(g));
+            (home.zip(self.module_name.as_deref()))
+                .is_some_and(|(home, here)| ModuleExports::seen_whole_from(home, here))
+        };
+        (names.iter())
+            .filter_map(|(spelling, told)| {
+                let Ok(told) = told else {
+                    return Some((spelling.clone(), told.clone()));
+                };
+                // (the definition that the line would take the spelling for, and whether its row lets this file unfold it)
+                let (g, may) = match self.module_path(Dotted::plain(spelling)) {
+                    Some((exports, rest)) => {
+                        let named = self.asked.named(&exports, rest);
+                        let row = named.iter().find(|i| is_def(i.global))?;
+                        (row.global, row.unfold)
+                    }
+                    // (a dotted spelling that is no module's path here cannot be written: say, a whole name behind a `use`d name that is
+                    // spelled like its library)
+                    None if spelling.contains('.') => return None,
+                    None => (*told, self.may_unfold.contains(told)),
+                };
+                (g == *told && is_def(g) && (may || from_below(g)))
+                    .then(|| (spelling.clone(), Ok(g)))
+            })
+            .collect()
+    }
+
+    /// The spellings that a declaration or an `open` line takes anywhere in the file, whose declarations are `decls`: at the top level,
+    /// in a `module _` body or in a `mutual` block. Of a host's term: what the host has bound around it.
+    fn taken_anywhere(&self, decls: &[DeclId]) -> Vec<&str> {
+        self.taken_among(decls, true)
+    }
+
+    /// `in_blocks`: in named blocks too. (A printer knows where their names hold.)
+    fn taken_among(&self, decls: &[DeclId], in_blocks: bool) -> Vec<&str> {
+        let waiting = (self.waiting_lines.iter()).flat_map(|it| it.0.leaves(false, false));
+        let all = self.toks.in_blocks.get().map_or(&[][..], |it| it);
+        let inside = |t: &TokIx| all.binary_search_by_key(t, |it| it.0);
+        let taken = (self.taken(decls, true).into_iter())
+            .filter(|t| in_blocks || !inside(t).is_ok_and(|k| all[k].1.contains('.')))
+            .chain(waiting.map(|leaf| leaf.local()))
+            .filter_map(|tok| self.text(tok).rsplit('.').next());
+        let variables = self.locals.iter().filter_map(|it| it.name.as_deref());
+        taken.chain(self.lent()).chain(variables).collect()
+    }
+
+    /// What is taken outside the named blocks, and the names of the outermost of them.
+    fn taken_before_a_dot(&self, decls: &[DeclId]) -> TextSet<&str> {
+        let all = self.toks.in_blocks.get().map_or(&[][..], |it| it);
+        let blocks = all.iter().filter(|it| it.2.0 && !it.1.contains('.'));
+        let blocks = blocks.map(|it| &*it.1);
+        (self.taken_among(decls, false).into_iter().chain(blocks)).collect()
+    }
+
+    /// The spellings that a host lends or opens for its term, variables apart, the first name of each dotted path that it lends with no owner, and the names that it refuses.
+    fn lent(&self) -> impl Iterator<Item = &str> {
+        (self.frames.spellings()).chain(self.names_alone.iter().map(String::as_str))
+    }
+
+    /// The spellings that a declaration takes there. They are names of the module; what an `open` line brings is not.
+    pub(super) fn declared_anywhere(&self, decls: &[DeclId]) -> Vec<&'a str> {
+        let taken = self.taken(decls, false);
+        taken.into_iter().map(|tok| self.text(tok)).collect()
+    }
+
+    /// Where the names of [`Self::taken_anywhere`] are written, or with no `opened` those of [`Self::declared_anywhere`].
+    pub(super) fn taken(&self, decls: &[DeclId], opened: bool) -> Vec<TokIx> {
+        let mut taken = Vec::new();
+        let mut todo: Vec<DeclId> = decls.to_vec();
+        while let Some(d) = todo.pop() {
+            match self.cst.decl(self.unwrap_private(d).1) {
+                cst::Decl::Module { name: Some(_), .. } if !opened => {}
+                cst::Decl::Module { body, .. } => todo.extend(body.items.iter()),
+                cst::Decl::Mutual(b) => todo.extend(b.items.iter()),
+                cst::Decl::Open(o) if opened => {
+                    taken.extend(o.using.items.iter().map(|it| it.local()));
+                }
+                line @ cst::Decl::Use(u) if opened && !line.is_of_the_header() => {
+                    taken.extend(u.leaves(false, false).iter().map(cst::UseLeaf::local));
+                }
+                cst::Decl::Open(_) => {}
+                _ => taken.extend((self.group_names(d).into_iter().flatten()).map(|(tok, ..)| tok)),
+            }
+        }
+        taken
+    }
+
+    /// The spellings of the parameters of every `module _` block of the file, whose declarations are `decls`.
+    fn parameters_anywhere(&self, decls: &[DeclId]) -> Vec<&'a str> {
+        let mut named: Vec<&str> = Vec::new();
+        let mut todo: Vec<DeclId> = decls.to_vec();
+        while let Some(d) = todo.pop() {
+            if let cst::Decl::Module { params, body, .. } = self.cst.decl(self.unwrap_private(d).1)
+            {
+                todo.extend(body.items.iter());
+                for binder in params {
+                    if let cst::Binder::Typed(b) | cst::Binder::Implicit(b) = binder {
+                        named.extend(b.names.iter().map(|name| self.text(*name)));
+                    }
+                }
+            }
+        }
+        named
+    }
+
+    /// What [`Admit::operators`] is told, and [`Self::opened_alone`] with [`Self::operator_parts`]. `decls` are the file's declarations, whose fixity lines are in the
+    /// frame by now, and `brought` is what [`Admit::brought`] was told. It goes by the file's text alone, as [`Self::brought_for_good`] does. Left out: an
+    /// operator with a name part that occurs twice among the operators of the file and of its imports. Two that share a part are read
+    /// together (spec §2.4, restriction R2), and the other may have no fixity. And one with a part that begins with the opener of a
+    /// plug-in's syntax, or that is a name of the file or of its `use` lines too (restriction R1).
+    pub(super) fn operators_for_good(
+        &self,
+        decls: &[DeclId],
+        brought: &[(String, GlobalId)],
+    ) -> (
+        WithFixities<String>,
+        WithFixities<GlobalId>,
+        [Vec<String>; 2],
+    ) {
+        let closed = |name: &str| {
+            !name.starts_with(antt_text::atoms::HOLE) && !name.ends_with(antt_text::atoms::HOLE)
+        };
+        let mut all: Vec<&str> = self.taken_anywhere(decls);
+        // (a parameter of a `module _` block may be an operator too, and is read together with one that shares a part with it)
+        all.extend(self.parameters_anywhere(decls));
+        let words: TextSet<&str> =
+            (all.iter().copied().chain(self.header().imports.asked())).collect();
+        all.extend(self.header().imports.spellings());
+        all.retain(|name| atoms::has_a_hole(name));
+        all.sort_unstable();
+        all.dedup();
+        let mut shared: Vec<&str> = all.iter().flat_map(|name| atoms::atoms(name)).collect();
+        shared.sort_unstable();
+        let mut parts: Vec<String> = shared.iter().map(|part| part.to_string()).collect();
+        parts.dedup();
+        // (the parts that stand in the list more than once)
+        let shared: Vec<&str> = (shared.chunk_by(|a, b| a == b))
+            .filter(|same| same.len() > 1)
+            .map(|same| same[0])
+            .collect();
+        // (a token that begins with the opener of syntax that the header brings is lexed as a use of that syntax, and so is a token that
+        // is such a syntax's word)
+        let opens = |part: &str| {
+            (self.syntax.iter()).any(|(known_by, ..)| {
+                match known_by.chars().any(char::is_alphanumeric) {
+                    true => part == known_by,
+                    false => part.starts_with(&**known_by),
+                }
+            })
+        };
+        let alone = |name: &str| {
+            atoms::atoms(name).all(|part| {
+                shared.binary_search(&part).is_err() && !opens(part) && !words.contains(part)
+            })
+        };
+        let fixity = |name| self.frames.fixity(self.frames.top(), name);
+        let mut own: WithFixities<String> = (decls.iter())
+            .flat_map(|d| self.group_names(*d).into_iter().flatten())
+            .map(|(tok, ..)| self.text(tok))
+            .filter(|name| fixity::is_operator_name(name) && alone(name))
+            .map(|name| (name, fixity(name)))
+            .filter(|(name, fixity)| closed(name) || fixity.is_some())
+            .map(|(name, fixity)| (name.to_string(), fixity))
+            .collect();
+        own.sort_by(|a, b| a.0.cmp(&b.0));
+        own.dedup_by(|a, b| a.0 == b.0);
+        let others = (brought.iter())
+            .filter(|(name, _)| {
+                !name.contains('.') && fixity::is_operator_name(name) && alone(name)
+            })
+            .map(|(name, g)| match self.frames.innermost(name) {
+                Some(lent) => (name, *g, self.frames.fixity(lent.at, name)),
+                None => (name, *g, self.header().imports.fixity_brought(name, *g)),
+            })
+            .filter(|(name, _, fixity)| closed(name) || fixity.is_some())
+            .map(|(_, g, fixity)| (g, fixity))
+            .collect();
+        // (among them are the names that `open` lines bring and the blocks' parameters, whose fixities are looked at where each is in force)
+        let alone = (all.iter().filter(|name| alone(name)))
+            .map(|name| name.to_string())
+            .collect();
+        (own, others, [alone, parts])
+    }
+
+    /// The first segments of the qualifiers, sorted; and what [`Admit::header_brings`] is told of them, of the names `items`, of syntax and of libraries, unsorted.
+    fn spellings_brought(&self, items: TextSet<&str>) -> (Vec<String>, HeaderSays) {
+        let heads: Vec<String> = (self.header().qualifiers.sorted())
+            .map(|(q, _)| q.to_string())
+            .collect();
+        let modules = heads.iter().map(|head| (Of::AModule, head.clone()));
+        // (That an item is also brought under a qualifier's first segment is said apart. `Prim` is always such a segment.)
+        let both = heads.iter().filter(|head| items.contains(head.as_str()));
+        let both = both.map(|head| (Of::AsAName, head.clone()));
+        let behind_a_word = self.syntax.iter().filter(|s| s.3.contains(' '));
+        let spellings = (items.sorted().map(|it| it.to_string()))
+            .chain(heads.iter().cloned())
+            .chain(behind_a_word.map(|s| s.3.clone()));
+        let says = HeaderSays {
+            spellings: spellings.collect(),
+            words: (modules.chain(both).chain(self.libraries_named())).collect(),
+            passed_on: Vec::new(),
+            passed_on_by: Vec::new(),
+            taken_from: Vec::new(),
+            openers: (self.syntax.iter().filter(|s| !s.3.contains(' ')))
+                .map(|s| s.0.clone())
+                .collect(),
+        };
+        (heads, says)
+    }
+
+    /// [`HeaderSays::passed_on`], with the best-ranked module ([`antt_text::show::Ways::rank`]) where several pass an item on. Left out: an item that the module itself declares, a private row, a row that denotes several
+    /// things or a field, a row under another name than the item's own, and an item from whose own module the header takes names.
+    #[expect(
+        clippy::disallowed_methods,
+        clippy::disallowed_fields,
+        reason = "a file whose report asks of an entry is held to what these tables say of the name (session/walks.rs)"
+    )]
+    fn passed_on(&self) -> (ByName<String>, ByName<crate::elab::PassedOn>) {
+        let said = self.globals.looks().as_its_table_says();
+        let mut by: TextMap<String, &str> = Default::default();
+        let mut by_table = Vec::new();
+        for (_, table) in self.taken_from.of_files() {
+            let counts = |row: &Import| {
+                let file = self.globals.file_of(row.global);
+                (row.public
+                    && file != table.file
+                    && table.passes(row).is_empty()
+                    && said.name(row.global) == row.spelling
+                    && !said.is_a_field(row.global))
+                .then_some(file)
+            };
+            // (which module a file is holds for every text, but for this file's own items)
+            let home = |file| self.homes.get(&file).map(String::as_str);
+            let once = (!self.homes.is_empty()).then(|| table.passed_on_once(&counts, &home));
+            let once = once.filter(|it| it.1.binary_search(&self.file).is_err());
+            by_table.extend(once.map(|it| (table.module.clone(), Arc::clone(&it.0))));
+            let rows = once.map_or(table.names.not_on_a_shelf(), |it| &it.2);
+            let alone = rows.chunk_by(|a, b| a.spelling == b.spelling);
+            for row in alone.filter(|rows| rows.len() == 1).flatten() {
+                if counts(row).is_some()
+                    && let Some(home) = self.home_of(row.global)
+                    && self.taken_from.of_module(home).is_none()
+                {
+                    let best = by.entry(format!("{home}.{}", row.spelling));
+                    let best = best.or_insert(&table.module);
+                    *best = std::cmp::min_by_key(*best, &table.module, |it| {
+                        antt_text::show::Ways::rank(it)
+                    });
+                }
+            }
+        }
+        let listed = by.into_sorted().map(|(whole, by)| (whole, by.to_string()));
+        (listed.collect(), by_table)
+    }
+
+    /// The words of [`Of::BeginsAPath`]. (A host's lines have no text, so they go by the modules that they take names from.)
+    fn libraries_named(&self) -> Vec<(Of, String)> {
+        let written = self.read_as_libraries.iter().chain(&self.behind_package);
+        let entry = |path: &Unmarked<'_>| {
+            let first = antt_text::show::first_name(path.characters());
+            (Of::BeginsAPath, first.to_string())
+        };
+        (written.map(entry))
+            .chain(self.taken_from().map(|(path, _)| entry(&path)))
+            .collect()
+    }
+
+    /// What [`Admit::patterns_brought`] is told.
+    fn patterns_brought(&self) -> Vec<(String, GlobalId)> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of rows that the header's lines asked a table for"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        let marked = |name: &str| {
+            let mut all = self.header().imports.held_against(name).map(|m| m.global);
+            let one = (all.next()).filter(|g| all.next().is_none() && said.is_a_pattern(*g));
+            Some((name.to_string(), one?))
+        };
+        self.header().imports.asked().filter_map(marked).collect()
+    }
+
+    /// Whether `g` is an item of this module, and not of an entry's earlier module, which is the same file.
+    fn is_of_this_module(&self, g: GlobalId) -> bool {
+        let from = self.modules_begun.last().map_or(0, |it| it.0);
+        self.globals.file_of(g) == self.file && g.0 >= from
+    }
+
+    /// Whether this module declares `g` under `name`. (A field's row has the field's name alone, which a definition may have too.)
+    pub(super) fn is_declared_here_as(&self, name: &str, g: GlobalId) -> bool {
+        let row = || self.globals.get(g);
+        self.is_of_this_module(g)
+            && *row().name == *name
+            && !matches!(row().kind, GlobalKind::Field { .. })
+    }
+
+    /// What the scope says of names in which this scope checker has read a host's term. `names` has no item of the module, and no constructor, field or operator of the host's earlier modules.
+    /// With it come the names that pass terms, for [`Scoped::opened`].
+    pub(crate) fn told_of_a_guest(&mut self) -> (Told, Vec<OpenedHere>) {
+        let (heads, mut says) =
+            self.spellings_brought(self.header().imports.asked().chain(self.lent()).collect());
+        says.sort();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of rows of tables that a line names"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        let declared = (self.held_as).map(|held| Apart {
+            here: self.file,
+            said,
+            held: Some(held),
+            beside_a_shelf: true,
+            but: &|_| false,
+            but_of: &|_| false,
+        });
+        let (all, operators) = (Vec::new(), self.header().imports.unasked_operators());
+        let mut unlisted = Unlisted { all, declared };
+        let (mut names, mut passes) = self.brought_for_good(&[], operators, Some(&mut unlisted));
+        let mut unlisted = unlisted.all;
+        unlisted.sort_by(|a, b| (&a.text, &a.module).cmp(&(&b.text, &b.module)));
+        self.those_that_pass_terms_apart(&mut names, &mut passes);
+        let free = |name: &&str| self.lookup_local(name).is_none() && !self.is_lent_alone(name);
+        let lent = |name: &str| match self.lookup_blocks(name)? {
+            Visible::Global(g) => Some((name.to_string(), g)),
+            Visible::Cons(all) if all.len() == 1 => Some((name.to_string(), all[0])),
+            _ => None,
+        };
+        names.extend(self.frames.spellings().filter(free).filter_map(lent));
+        let as_declared = |name: &str, g: &GlobalId| self.is_declared_here_as(name, *g);
+        let declared: Set<GlobalId> = (names.iter())
+            .filter_map(|(name, g)| as_declared(name, g).then_some(*g))
+            .collect();
+        // (Not a constructor: ways go by whole names, which two constructors may share. Nor a field, which is read through its record, nor an operator, whose fixity goes with its name. Nor by a dotted name: a term cannot reach its own module by a path.)
+        let renamed = |name: &str, g: &GlobalId| {
+            let row = self.globals.get(*g);
+            !declared.contains(g)
+                && !name.contains('.')
+                && !matches!(row.kind, GlobalKind::Con { .. } | GlobalKind::Field { .. })
+                && ![name, row.name]
+                    .into_iter()
+                    .any(antt_text::atoms::has_a_hole)
+        };
+        names.retain(|(name, g)| self.globals.file_of(*g) != self.file || renamed(name, g));
+        let mut taken = says.spellings.clone();
+        taken.retain(
+            |name| match self.frames.means(name).as_ref().map(|it| &*it.it) {
+                Some(Visible::Global(g)) => !as_declared(name, g),
+                Some(Visible::Cons(all)) => !all.iter().any(|g| as_declared(name, g)),
+                _ => true,
+            },
+        );
+        let mut patterns = self.patterns_brought();
+        patterns.retain(|it| names.contains(it));
+        let renamed = (names.extract_if(.., |(_, g)| self.is_of_this_module(*g)))
+            .map(|(name, g)| (name, self.globals.get(g).name.to_string()))
+            .collect();
+        let (_, operators, [alone, _]) = self.operators_for_good(&[], &names);
+        self.opened_alone = alone;
+        let lent = |it| OpenedHere { lent: true, ..it };
+        let used = self.used_in_force().into_iter().map(lent).collect();
+        let told = Told {
+            renamed,
+            operators,
+            qualifiers: self.qualifiers_for_good(&[]),
+            covered: self.covered_for_good(),
+            taken,
+            says,
+            heads,
+            names,
+            unlisted,
+            passes,
+            patterns,
+        };
+        (told, used)
+    }
+
+    /// The header has been read, and no declaration yet: tells the session of it ([`Admit::header_brings`] and what is said after it). `decls`: the file's declarations.
+    /// `for_a_text`: there is a text, into which a reader can paste a line. If not, what only advice for such a line goes by is left untold
+    /// ([`Admit::can_stand_on_a_line`], [`Admit::free_for_a_use_line`]).
+    pub(super) fn tell_of_the_header(
+        &mut self,
+        decls: &[DeclId],
+        for_a_text: bool,
+        admit: &mut dyn Admit,
+    ) -> SResult<()> {
+        self.header_told = true;
+        let (heads, mut says) = self.spellings_brought(self.header().imports.asked().collect());
+        // (where `quote {◌}` is brought in, nothing else is called `quote`)
+        let mut behind_a_word = self.syntax.iter().filter(|s| s.3.contains(' '));
+        if let Some((word, .., at)) = behind_a_word.find(|s| says.spellings.contains(&s.0)) {
+            return self.err(*at, format!("`{word}` begins this syntax, and a name or a module is brought in under that spelling too: bring one of the two in under another name (`… as …`)"));
+        }
+        // (so that nothing is printed or advised by a name of the prelude's that is refused above the file's own declaration or `open` line)
+        let taken = self.taken_anywhere(decls).into_iter();
+        let preludes = taken.filter(|name| self.is_the_preludes(name));
+        says.spellings.extend(preludes.map(str::to_string));
+        // (a child of the module is in the module's scope, where it hides a library of its spelling)
+        if self.mentioned.is_some() {
+            let declared = self.declared_children().map(|c| c.to_string());
+            let given = self.given_children.iter().map(Unmarked::to_string);
+            for child in declared.chain(given) {
+                says.words.push((Of::AModule, child.clone()));
+                // (one named `Prim` hides the prelude's qualifier, which is always among the spellings)
+                match child == crate::session::PRIM_MODULE_NAME {
+                    true => says.words.push((Of::AChild, child)),
+                    false => says.spellings.push(child),
+                }
+            }
+        }
+        // (a qualifier's first segment too: in a group that binds it, what could be printed behind it is written otherwise)
+        self.brought = says.spellings.clone();
+        // (In a text the prelude's operators are printed as what a line brings is, `¬ A`. A module that a host program builds keeps their whole names, since the host may give
+        // something else the spelling of a part of one.)
+        let preludes = match for_a_text {
+            true => self.header().imports.unasked_operators(),
+            false => Vec::new(),
+        };
+        (self.brought).extend(preludes.iter().map(|(name, _)| name.clone()));
+        self.brought.sort();
+        self.brought.dedup();
+        if for_a_text && admit.prints() {
+            let names = (0..self.toks.len() as u32).map(TokIx).filter_map(|t| {
+                let is_a_name = matches!(self.toks.kind(t), TokKind::Name | TokKind::QName);
+                is_a_name.then(|| antt_text::show::first_name(self.text(t)))
+            });
+            // (a plug-in reads the body of its bracket later, perhaps by a narrower rule for names than antt's)
+            let bodies = (0..self.toks.len() as u32).map(TokIx);
+            let bodies = bodies.filter(|t| self.toks.kind(*t) == TokKind::SyntaxBody);
+            let in_brackets = bodies.map(|t| self.text(t)).flat_map(|body| {
+                (body.split(|c| !crate::token::is_name_char(c)))
+                    .chain(body.split(|c: char| !c.is_alphanumeric() && c != '_'))
+            });
+            let known_by = self.syntax.iter().map(|syntax| &*syntax.0);
+            let brought = self.brought.iter().map(String::as_str);
+            let all = (names
+                .chain(in_brackets)
+                .chain(self.header().imports.spellings()))
+            .chain(brought)
+            .chain(known_by)
+            .chain(self.taken_anywhere(decls));
+            let words: TextSet<&str> = all.flat_map(atoms::atoms).chain([""]).collect();
+            (says.words).extend(words.into_sorted().map(|it| (Of::AWord, it.to_string())));
+            (says.passed_on, says.passed_on_by) = self.passed_on();
+            let tables = self.taken_from.sorted();
+            says.taken_from = tables.map(|(_, table)| table.module.clone()).collect();
+            let taken = self.taken_anywhere(decls).into_iter();
+            let declared = taken.filter(|name| !atoms::has_a_hole(name));
+            (says.words).extend(declared.map(|it| (Of::Declared, it.to_string())));
+        }
+        says.sort();
+        admit.header_brings(says);
+        admit.qualifiers_begin_with(&heads);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of rows that the header's lines asked a table for"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        let held = |g| admit.held_as(g);
+        // (a line may unfold what this file or a module above declares, whatever its row says)
+        let above = |module: &str| {
+            let here = self.module_name.as_deref();
+            here.is_some_and(|here| ModuleExports::seen_whole_from(module, here))
+        };
+        let listed = |table: &ModuleExports| table.file == self.file || table.whole;
+        let declared = admit.takes_names_unlisted().then_some(Apart {
+            here: self.file,
+            said,
+            held: admit.prints().then_some(&held),
+            beside_a_shelf: false,
+            but: &listed,
+            but_of: &above,
+        });
+        let all = Vec::new();
+        let mut unlisted = Unlisted { all, declared };
+        let (mut names, mut passes) = self.brought_for_good(decls, preludes, Some(&mut unlisted));
+        let unlisted = unlisted.all;
+        self.those_that_pass_terms_apart(&mut names, &mut passes);
+        admit.names_pass(passes, unlisted);
+        admit.brought(
+            &names,
+            &self.qualifiers_for_good(decls),
+            &self.covered_for_good(),
+        );
+        admit.patterns_brought(self.patterns_brought());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of rows that the header's lines asked a table for"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        let named = |name| {
+            self.header()
+                .imports
+                .held_against(name)
+                .map(move |m| (name, m.global))
+        };
+        let instances = (self.header().imports.asked().flat_map(named))
+            .filter(|(_, g)| said.is_an_instance(*g))
+            .map(|(name, g)| (g, self.header().imports.passes(name, g)));
+        admit.instances_brought(instances.collect(), self.globals.for_the_session());
+        if for_a_text && admit.prints() {
+            let sealed = |g| admit.is_sealed(g);
+            // (no mark: a reading by names alone does not come here, and must find the same leaves unused)
+            let may_stand = self.leaving_no_mark(|this| {
+                let for_a_line = names.iter().filter(|it| sealed(it.1));
+                let mut for_a_line = Vec::from_iter(for_a_line.map(|it| (it.0.clone(), Ok(it.1))));
+                // (the help takes the first that fits: so those of fewer names first, each kind in its order)
+                for_a_line.sort_by_cached_key(|(spelling, _)| spelling.split('.').count());
+                for mounted in [false, true] {
+                    for_a_line.extend(this.written_the_long_way((decls, mounted), &sealed));
+                }
+                this.named_on_a_line(&for_a_line)
+            });
+            admit.can_stand_on_a_line(may_stand);
+        }
+        if for_a_text {
+            let free = |name: &String| {
+                !self.src.contains(name.as_str())
+                    && self.header().imports.denotes(name).is_none()
+                    && self.lookup_frames(name).is_none()
+            };
+            let free: Vec<String> = (std::iter::once("X".to_string()))
+                .chain((1..).map(|k| format!("X{k}")))
+                .filter(free)
+                .take(crate::report::TRIAL_RUNS as usize + 1)
+                .collect();
+            let under_a_name: Vec<String> = (self
+                .header()
+                .qualifiers
+                .sorted()
+                .map(|(_, table)| table.module.clone()))
+            .collect();
+            admit.free_for_a_use_line(&free, &under_a_name);
+        }
+        let (own, others, [alone, parts]) = self.operators_for_good(decls, &names);
+        admit.operators(&own, &others);
+        (self.opened_alone, self.operator_parts) = (alone, parts);
         Ok(())
     }
 
-    /// The term `e` of this scope checker's tree, scoped into `group`, which is handed back with it.
-    pub(crate) fn guest_term(
-        &mut self,
-        e: ExprId,
-        group: crate::build::Group<'t>,
-    ) -> (crate::build::Group<'t>, SResult<Node>) {
-        let outer = self.begin_group(group);
-        let n = self.scoped(|s| s.term(e));
-        (self.end_group(outer), n)
+    /// [`Self::tell_of_the_header`] for a module that a host builds, whose `use` lines have been read one by one ([`Self::use_line`]). What its groups will declare is not known
+    /// yet, so nothing is left out for a declaration's sake, as it is in a text: a name counts as taken from the group on that declares it.
+    pub(crate) fn the_stated_lines_are_read(&mut self, admit: &mut dyn Admit) -> SResult<()> {
+        self.tell_of_the_header(&[], false, admit)
     }
 }

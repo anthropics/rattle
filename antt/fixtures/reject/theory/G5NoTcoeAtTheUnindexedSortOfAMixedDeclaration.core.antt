@@ -1,18 +1,21 @@
--- expect: reject [ExpectedDataType] claim
--- theory: G5, N6, R12
--- twin: accept/theory/N5N6AtTheIndexedSortOfAMixedDeclaration.core.antt; broken: the field t and its tcoe are at A, the sort without an index
+-- expect: reject [BoundaryMismatch] claim
+-- theory: G8, 20
+-- twin: accept/theory/G8AtAnIndexedFamilyWhereNoFaceCanHold.core.antt; broken: at the end where the one face cannot hold, the correcting hcom is left off
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, N6 and R12: Δ_σ not empty is asked of the SORT of the line. That
--- another sort of the declaration has an index does not count.
+-- docs/kernel/theory-data.md, section 20 "What is NOT an equation": G8's correcting hcom is there
+-- for every constructor that HAS a face, also at arguments where no face's equation can hold. The
+-- same holds at a declaration with an index.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Q (A : Type 0) (C : Type 0) (f : A → C) : C → Type 0 where
+  pt : (a : A) → Q A C f (f a)
+  half : (a : A) (x : Q A C f (f a)) (i : 𝕀) → Q A C f (f a) [i = 0 ↦ x]
+  diag : (a : A) (i j : 𝕀) → Q A C f (f a) [i = j ↦ pt a]
+  ln : (a : A) (i : 𝕀) → Q A C f (f a)
 
-data A : Type 0 | B : ℕ → Type 0 where
-  a0 : A
-  b0 : B zero
-
-claim : {f : B zero; t : A}
-claim = record {f = fcoe 0 1 (z. B zero) b0; t = tcoe 0 1 (z. A) ⟨⟩ a0}
+claim : (A C : 𝕀 → Type 0) (f : (z : 𝕀) → A z → C z) (r s : 𝕀) (a : A r) (x : Q (A r) (C r) (f r) (f r a)) → Path
+  (Q (A s) (C s) (f s) (coe r s (w. C w) (f r a)))
+  (tcoe r s (z. Q (A z) (C z) (f z)) ⟨f r a⟩ (half (A r) (C r) (f r) a x 1))
+  (fcoe s r (z. Q (A s) (C s) (f s) (coe z s (w. C w) (f z (coe r z (v. A v) a))))
+    (half (A s) (C s) (f s) (coe r s (v. A v) a) (coe r s (z. Q (A z) (C z) (f z) (f z (coe r z (v. A v) a))) x) 1))
+claim = λ A C f (r s : 𝕀) a x. ⟨_⟩ tcoe r s (z. Q (A z) (C z) (f z)) ⟨f r a⟩ (half (A r) (C r) (f r) a x 1)

@@ -1,10 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "row": "21.2.8",
- "derivation": "e₀ = a, Σ = a; ps = b stands before it. ind at argument 3, the call served with suc a° at the copy.",
- "term_by": "none",
- "remedy_of": "R.21.2.8-parameter-in-the-reach"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, suc, L, l0, l1
+
+abbrev pub f : (b a : ℕ) → L b → ℕ
+f b a l0 = a
+f b a (l1 t) = f b (suc a) t

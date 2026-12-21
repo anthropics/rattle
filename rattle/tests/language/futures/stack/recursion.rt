@@ -1,7 +1,8 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A recursion 700 deep fits the stack, with a buffer of 4 KB in a loop that awaits.
+//! A recursion 24 deep fits the stack, with a buffer of 64 KB and a `u128` in three loops that
+//! await.
 
 use core::future::Future;
 use core::task::{Context, Poll, Waker};
@@ -34,16 +35,26 @@ fn run<F: Future + Drop>(mut future: F) -> F::Output {
 }
 
 async fn produce<T: Copy>(seed: T, left: u32) -> u64 {
-    let (mut sum, mut round) = (0u64, 0u8);
-    while round < 2 {
+    let (mut sum, mut outer) = (0u64, 0u8);
+    while outer < 2 {
         Pause(false).await;
-        let mut buffer = [round; 4096];
-        buffer[sum as usize % 4096] = 3;
-        sum ^= buffer[9] as u64;
-        if round == 1 && left > 0 {
-            sum ^= descend(seed, left - 1);
+        let mut middle = 0u8;
+        while middle < 2 {
+            Pause(false).await;
+            let mut inner = 0u8;
+            while inner < 2 {
+                Pause(false).await;
+                let mut buffer = [outer; 65536];
+                buffer[sum as usize % 65536] = 3;
+                sum ^= ((buffer[9] as u128) << 64 >> 64) as u64;
+                if outer == 1 && middle == 1 && inner == 1 && left > 0 {
+                    sum ^= descend(seed, left - 1);
+                }
+                inner += 1;
+            }
+            middle += 1;
         }
-        round += 1;
+        outer += 1;
     }
     sum
 }
@@ -53,5 +64,5 @@ fn descend<T: Copy>(seed: T, left: u32) -> u64 {
 }
 
 fn main() -> u8 {
-    (descend(7u64, 700) > 255) as u8
+    (descend(7u64, 24) > 255) as u8
 }

@@ -1,21 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsConnected`.
+-- What the library has under `IsConvexSet`.
 
-pub from mathlib.Analysis.Normed.Module.Connected.IsConnected use
-    compl-singleton_of_one-lt-rank, compl_of_one-lt_codim, sphere
-pub from mathlib.Analysis.Normed.Module.Convex.IsConnected use
-    set_of_pred-SameRay, set_of_pred-SameRay-and-ne-zero
-pub from mathlib.Topology.Connected.Basic use IsConnected
-pub from mathlib.Topology.Connected.Basic.IsConnected use
-    bi_union_of_ReflTransGen, bi_union_of_chain, closure, connected_component,
-    connected_component_in_iff, fold, i_union_of_ReflTransGen, i_union_of_chain, iff_ConnectedSpace,
-    image, is_preconnected, nonempty, preimage_of_IsClosedMap, preimage_of_IsOpenMap, prod, range,
-    singleton, subset-closure, subset-connected_component, «unfold», union, univ, univ-pi
-pub from mathlib.Topology.Connected.Clopen.IsConnected use iff_s_union_disjoint_IsOpen
-pub from mathlib.Topology.Order.IntermediateValue.IsConnected use
-    Icc-subset, Ioo-cs_inf-cs_sup-subset, icc, ici, ico, iic, iio, ioc, ioi, ioo, u_ioc, u_ioo
+pub from mathlib.Geometry.Convex.ConvexSpace.Module.IsConvexSet use «coe»
+pub from mathlib.Geometry.Convex.Hull.IsConvexSet use
+    convex_hull, convex_hull-eq_self, convex_hull-subset_iff,
+    sdiff-singleton_iff_not_mem-convex_hull
+pub from mathlib.Geometry.Convex.Set use IsConvexSet
+pub from mathlib.Geometry.Convex.Set.IsConvexSet use
+    convex_comb_pair-mem, empty, fold, i_convex_comb-mem, i_inter, i_inter₂, i_union, image, inter,
+    of_Subsingleton, of_convex_comb_pair-mem, of_s_convex_comb-mem, pi, preimage, prod,
+    s_convex_comb-mem, s_inter, s_union, singleton, «unfold», univ
+pub from mathlib.Geometry.Convex.Star.IsConvexSet use is_star_convex_set
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.Connected.Basic.IsConnected.univ-pi)
+pub ruleset simps = (mathlib.Geometry.Convex.ConvexSpace.Module.IsConvexSet.coe,
+    mathlib.Geometry.Convex.Set.IsConvexSet.empty,
+    mathlib.Geometry.Convex.Set.IsConvexSet.singleton, mathlib.Geometry.Convex.Set.IsConvexSet.univ)

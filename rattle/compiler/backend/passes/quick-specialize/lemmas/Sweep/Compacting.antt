@@ -1,755 +1,570 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each step of `compact` and `keep`, over their tables.
+-- Each step of `mark`, over its tables.
 
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.base_slices.specs.Lemmas.Items use found_at, or_got
-from Rattle.specializer.specs.Internal.Compacting use
-    Adding, AreRanks, CanCopy, CanMove, Copied, Copies, Copying, Decides, IsMoved, IsRanked,
-    IsSweepable, ListsVariables, MeasuresRow, MovesList, SameTables, Sweeps, Tracks, WritesCode,
-    chosen, ends_unused, keeps, keeps_c, kept_types, types_of, written_by
+from Rattle.base_slices.specs.Lemmas.Items use or_got
+from Rattle.specializer.specs.Internal.Lists use grown
 from Rattle.specializer.specs.Internal.Sweeping use
-    AreListedBelow, Chooses, Covers, Input, IsDone, flags, with_lists
-from Rattle.specializer.specs.Internal.Tables use
-    HasFlags, code_of, has_flag, instruction_of, op_of, tables_of
-from Rattle.specializer.specs.Lemmas.Builder.Terms use name_with_row, names_alike, names_term
+    CanStay, CanVisit, Covers, HasRoom, Input, IsAt, IsBetween, IsDone, IsHidden, IsLastArm, IsPure,
+    ReadsMore, SameSizes, SetsBelow, UsesMore, flags, is_plain, link, links, state_of, with_lists
+from Rattle.specializer.specs.Internal.Tables use instruction_of, op_of
 from Rattle.specializer.specs.Lemmas.Sweep.Sweeping use
-    c_is, flagged, is_within, linked, op_is, row_is, sets_item
-from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.specs.Types.CodeStore use Store as Tables-Store
+    as_loop, as_other, as_set, as_store, c_is, flagged, is_link, is_within, linked, op_is,
+    plain_can_stay, reads_below, row_is, same_link, sets_flag, sets_link, unlinked
 from Rattle.specializer.specs.Types.SweepMarkPlan use Plan
 from Rattle.specializer.types use
-    builder-Variable as Variable, code-Code as Code, code-Instruction as Instruction, code-Op as Op,
-    sweep-compact-Measures as Measures, table-Span as Span
-from Rattle.specializer_passes.specs.Compacts use is_storage, moved, rank, select
-from Rattle.specializer_passes.specs.Copying use Changes, Renumbers, kept_rows
-from Rattle.specializer_passes.specs.Lemmas.Copying use
-    above_lists, compacts, is_tidy, moves_row, not_moved_yet, nothing_yet, passes_row
-from Rattle.specializer_passes.specs.Lemmas.Nesting use listing_is_nested
-from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases, length-select, rank_is_less
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Theorem use compacting_rewrites
-from Rattle.specializer_passes.specs.Lemmas.Variables use listing_names_its_variables
-from Rattle.specializer_passes.specs.Marking use is_fault, row, uses
-from Rattle.specializer_passes.specs.Nested use IsNested, names_variable, op_at, start_for
-from Rattle.specializer_passes.specs.Orderly use IsEarlier
-from Rattle.specializer_rules.specs.Building use has_list
-from Rattle.specializer_rules.specs.Finished use IsTidy, ReturnsLast
+    code-Instruction as Instruction, code-Op as Op, sweep-mark-Scan as Scan
+from Rattle.specializer_passes.specs.Lemmas.Marking.Frames use
+    drops_exit, enters_inner_loop, enters_loop, exit_target, keeps_exit, passes_block,
+    passes_end_block, passes_end_storage, repeats_loop
+from Rattle.specializer_passes.specs.Lemmas.Marking.Kept use
+    keeps_dead_arm, keeps_get, keeps_row, keeps_storage, leaves_loop
+from Rattle.specializer_passes.specs.Lemmas.Marking.Leaves use
+    always_same, can_stay, drops_set, drops_store, drops_value, is_step
+from Rattle.specializer_passes.specs.Lemmas.Marking.Result use begins, is_chosen
+from Rattle.specializer_passes.specs.Lemmas.Marking.Switches use
+    drops_switch, passes_case, passes_end_switch
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
+from Rattle.specializer_passes.specs.Marking use Marked, Marking, Sets, State, row
+from Rattle.specializer_passes.specs.Nested use c_at, names_variable, op_at
 from Rattle.specializer_rules.specs.Source use closes
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleLanguage.Syntax use Function
-from RattleLanguage.Types use Declarations
-from RattleLists.Members use in_front_or_last
+from RattleLanguage.Types use compare_numbers
 use RattleSpecializer.Code as Theory
-from RattleSpecializer.Code use Listing, Reading, Store, blank, indices, listing_of, slice
-from RattleSpecializer.Meaning use IsListingOf, written_in
+from RattleSpecializer.Code use Listing, Store, blank
 from native.Bool use ltb
 from native.List use
-    get_elem?, get_elem?-eq-get_or, get_elem?-eq-get_or as slice_get-get_or, get_or, get_or-append,
-    get_or-append_right, get_or-eq_default, get_or-map_of_lt, length, length-append, length-map,
-    length-set, set
-from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
+    drop, get_elem?, get_or, get_or-append, get_or-append_right, get_or-drop, get_or-eq_default,
+    get_or-replicate, length, length-append, length-drop, length-map, length-replicate, replicate,
+    set
+from std.Bool use Bool, false, false≢true, true, true≢false, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none-ne-some, some, some as Some, some-injective
+from std.Option use none, some, some as Some
 from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-pub ranked : (test : ℕ → Bool) (numbers : List ℕ) (count : ℕ)
-    → count ≡ rank test (length numbers)
-    → AreRanks test numbers
-    → AreRanks test (numbers ++ [ count ])
-ranked test numbers count is earlier index number found =
-    let inside = is_within (numbers ++ [ count ]) index number found in
-    let same = or_got (numbers ++ [ count ]) index 0 found in
-    by_cases (ltb index (length numbers))
-      (λ p.
-        let early : index < length numbers = grind_qf only p in
-        sym same
-        ∙ get_or-append numbers [ count ] 0 index early
-        ∙ earlier index _ (slice_get-get_or numbers 0 {n = index} early))
-      λ p.
-        let last : index ≡ length numbers =
-          grind_qf only (p, inside, length-append numbers [ count ]) in
-        let first : index - length numbers ≡ 0 = omega last in
-        sym same
-        ∙ get_or-append_right numbers [ count ] 0 index (omega last)
-        ∙ ap (λ n. get_or [ count ] n 0) first
-        ∙ is
-        ∙ ap (rank test) (sym last)
+mod _ (lists : List ℕ) (it : Instruction) (plan : Plan) (scan : Scan) (here : ℕ)
+    (code : List Instruction) (found : get_elem? code here ≡ Some it) (given : Input code lists)
+    (before : IsAt code lists given plan scan (suc here)) where
+  abbrev store : Store
+  store = with_lists given.store lists
 
-pub rank_at : (test : ℕ → Bool) (numbers : List ℕ) (index : ℕ)
-    → AreRanks test numbers
-    → index < length numbers
-    → get_or numbers index 0 ≡ rank test index
-rank_at _ numbers index ranks inside = ranks index _ (slice_get-get_or numbers 0 {n = index} inside)
-
-pub no_ranks : (test : ℕ → Bool) → AreRanks test []
-no_ranks _ index number found = absurd (omega (is_within [] index number found))
-
--- ## Lists
-
-pub changes_none :
-    (change : ℕ → ℕ) (start : ℕ) (items : List ℕ) → Changes change start start items items
-changes_none _ _ _ = record {
-  same_length = refl;
-  inside = λ _ p q. absurd (omega (p, q));
-  outside = λ _ _. refl;
-}
-
-pub changes_next : (change : ℕ → ℕ) (start end value : ℕ) (old middle new : List ℕ)
-    → start ≤ end
-    → get_elem? middle end ≡ Some value
-    → new ≡ set middle end (change value)
-    → Changes change start end old middle
-    → Changes change start (end + 1) old new
-changes_next change start end value _ middle _ order found is it =
-    let inside = is_within middle end value found in
-    let (now, others) = sets_item (λ n. n) middle end (change value) 0 inside in
-    rw is (record {
-      same_length = length-set middle end (change value) ∙ it.same_length;
-      inside = λ index p q.
-          by_cases (ltb index end)
-            (λ r. others index (grind_qf only r) ∙ it.inside index p (grind_qf only r))
-            λ r.
-              let same : index ≡ end = grind_qf only (q, r) in
-              rw same
-                (now ∙ ap change (sym (or_got middle end 0 found) ∙ it.outside end (inr omega)));
-      outside = λ index off. elim off [
-        | inl p ↦ others index (λ q. omega (p, q, order)) ∙ it.outside index (inl p)
-        | inr p ↦ others index (λ q. omega (p, q)) ∙ it.outside index (inr (omega p))
-      ];
-    })
-
--- ## What is kept
-
-pub start_is_marked :
-    (code : List Instruction) (lists : List ℕ) (given : Input code lists) (used : List Bool)
-    (here : ℕ) (it : Instruction)
-    → length code ≤ length used
-    → get_elem? code here ≡ Some it
-    → closes (op_of it.op) ≡ true
-    → it.c < length used
-start_is_marked code _ given _ here it room found shut =
-    omega ((given.shape.nested.starts here (ap closes (op_is code here it found refl) ∙ shut)).0,
-      c_is code here it found, is_within code here it found, room)
-
-starts_plainly : (op : Op)
-    → ¬ (op ≡ Op.EndStorage)
-    → (is_storage (start_for (op_of op)) ≡ false) × (is_fault (start_for (op_of op)) ≡ false)
-starts_plainly Op.EndStorage never = absurd (never refl)
-starts_plainly Op.EndBlock _ = (refl, refl)
-starts_plainly Op.EndLoop _ = (refl, refl)
-starts_plainly _ _ = (refl, refl)
-
-is_ordinary : (op : Op)
-    → ¬ (op ≡ Op.Storage)
-    → ¬ (op ≡ Op.Unreachable)
-    → (is_storage (op_of op) ≡ false) × (is_fault (op_of op) ≡ false)
-is_ordinary Op.Storage never _ = absurd (never refl)
-is_ordinary Op.Unreachable _ never = absurd (never refl)
-is_ordinary _ _ _ = (refl, refl)
-
-mod _ (code : List Instruction) (used : List Bool) (it : Instruction) (here : ℕ) (has : HasFlags it)
-    (found : get_elem? code here ≡ Some it) where
   abbrev listing : Listing
   listing = map instruction_of code
 
-  kind : op_at listing here ≡ op_of it.op
-  kind = op_is code here it found refl
+  abbrev old : State
+  old = state_of plan scan
 
-  by_start :
-      true ≡ has_flag it 16
-      → keeps code used here ≡ is_storage (op_at listing it.c) || uses listing (flags used) it.c
-  by_start shut =
-      let p : closes (op_at listing here) ≡ true =
-        ap closes kind ∙ sym (flagged it has).ends ∙ sym shut in
-      rw (p, c_is code here it found)
+  abbrev Then : Plan → Scan → ℕ → Type 0
+  Then = IsAt code lists given
 
-  by_itself :
-      false ≡ has_flag it 16
-      → keeps code used here ≡ is_storage (op_at listing here) || uses listing (flags used) here
-  by_itself plain =
-      let p : closes (op_at listing here) ≡ false =
-        ap closes kind ∙ sym (flagged it has).ends ∙ sym plain in
-      rw p
+  same_c : c_at listing here ≡ it.c
+  same_c = c_is code here it found
 
-  start_kind :
-      IsNested listing → true ≡ has_flag it 16 → op_at listing it.c ≡ start_for (op_of it.op)
-  start_kind nested shut =
-      ap (op_at listing) (sym (c_is code here it found))
-      ∙ (nested.starts here (ap closes kind ∙ sym (flagged it has).ends ∙ sym shut)).1
-      ∙ ap start_for kind
+  is_small : (position : ℕ) → position ≤ here → link position ≡ some position
+  is_small position early =
+      is_link position λ p. omega (p, early, before.is_inside, given.shape.orderly.is_small)
 
-  pub storage_end_stays :
-      IsNested listing
-      → true ≡ has_flag it 16
-      → it.op ≡ Op.EndStorage
-      → true ≡ keeps code used here
-  storage_end_stays nested shut is =
-      let start = start_kind nested shut ∙ ap (λ op. start_for (op_of op)) is in
-      sym (by_start shut ∙ rw start)
+  start_is_small : closes (op_of it.op) ≡ true → link it.c ≡ some (c_at listing here)
+  start_is_small shut =
+      let early =
+        (given.shape.nested.starts here (ap closes (op_is code here it found refl) ∙ shut)).0 in
+      is_small it.c (omega (early, same_c)) ∙ ap some (sym same_c)
 
-  pub end_as_start : (result : Bool)
-      → IsNested listing
-      → true ≡ has_flag it 16
-      → ¬ (it.op ≡ Op.EndStorage)
-      → get_elem? used it.c ≡ Some result
-      → result ≡ keeps code used here
-  end_as_start result nested shut other is =
-      let start = start_kind nested shut in
-      let (plain, safe) = starts_plainly it.op other in
-      let mark = or_got used it.c false is in
-      sym (
-        by_start shut ∙ grind_qf only (ap is_storage start ∙ plain, ap is_fault start ∙ safe, mark))
+  has_target : it.op ≡ Op.Exit → get_or plan.leads it.c 0 < here
+  has_target is =
+      let (own, is_own, early, _) =
+        exit_target store listing given.floor given.count given.shape old here before
+          (op_is code here it found is) in
+      omega (linked _ own (sym (ap old.leads same_c) ∙ is_own), early)
 
-  pub storage_stays : false ≡ has_flag it 16 → it.op ≡ Op.Storage → true ≡ keeps code used here
-  storage_stays plain is = sym (by_itself plain ∙ rw (op_is code here it found is))
+  pub can_visit : HasRoom code lists given plan → CanVisit lists it plan here
+  can_visit (_, (read, dropped_in)) =
+      let named = λ (names : names_variable (op_of it.op) ≡ true).
+        given.named here (ap names_variable (op_is code here it found refl) ∙ names) in
+      record {
+        reads = reads_below lists it here code given found;
+        variable = λ is.
+            let known = named (elim is [ inl p ↦ rw p refl | inr p ↦ rw p refl ]) in
+            (omega (known, same_c, read), omega (known, same_c, dropped_in));
+        place = λ is.
+            (reads_below lists it here code given found).first
+              ((flagged it (given.rows here it found).0).first ∙ rw is refl);
+        start = λ shut.
+            omega
+              ((given.shape.nested.starts here
+                  (ap closes (op_is code here it found refl) ∙ shut)).0,
+                same_c);
+        target = λ is.
+            (omega ((given.shape.nested.exits here (op_is code here it found is)).0, same_c),
+              has_target is);
+      }
 
-  pub as_marked : (result : Bool)
-      → false ≡ has_flag it 16
-      → ¬ (it.op ≡ Op.Storage) × ¬ (it.op ≡ Op.Unreachable)
-      → get_elem? used here ≡ Some result
-      → result ≡ keeps code used here
-  as_marked result plain other is =
-      let (no_storage, safe) = is_ordinary it.op other.0 other.1 in
-      let mark = or_got used here false is in
-      sym (
-        by_itself plain
-        ∙ grind_qf only (ap is_storage kind ∙ no_storage, ap is_fault kind ∙ safe, mark))
+  not_here : ¬ (scan.loop_start ≡ here) → ¬ (old.loop ≡ some here)
+  not_here other p = other (linked scan.loop_start here p)
 
-  pub fault_stays : (mark dropped : Bool)
-      → false ≡ has_flag it 16
+  pub kept_step : (used : List Bool)
+      → CanStay it plan scan here
+      → Marked store listing here (flags plan.is_used) (flags used)
+      → Then
+          (record plan { is_used = used })
+          (record scan { next = 2 ^ 32 - 1; is_needed = true })
+          here
+  kept_step used (plain, reading, apart) marked =
+      let is = op_is code here it found refl in
+      let (stays, other) = plain_can_stay it.op plain in
+      keeps_row store listing given.floor given.count given.shape old here before marked.middle
+        (flags used) marked.set marked.needs (ap can_stay is ∙ stays)
+        (λ p. other (sym is ∙ p), λ p. ap old.read same_c ∙ reading (as_set it.op (sym is ∙ p)))
+        (λ p. not_here (apart (as_loop it.op (sym is ∙ p))))
+        (marked.reads (record old { next = none; is_needed = true }))
+
+  pub kept_get : (used read : List Bool) (is_read : Bool) (dropped_in : ℕ)
+      → it.op ≡ Op.Get
+      → get_elem? plan.is_read it.c ≡ Some is_read
+      → get_elem? plan.dropped_in it.c ≡ Some dropped_in
+      → it.c < length plan.is_read × (read ≡ set plan.is_read it.c true)
+      → Marked store listing here (flags plan.is_used) (flags used)
+      → (is_stale : Bool) → (scan.is_stale ≡ true → is_stale ≡ true)
+      → (is_read ≡ false → dropped_in ≡ scan.loop_start → is_stale ≡ true)
+      → Then
+          (record plan { is_used = used; is_read = read })
+          (record scan { next = 2 ^ 32 - 1; is_needed = true; is_stale = is_stale })
+          here
+  kept_get used read is_read dropped_in is was place now marked is_stale still notices =
+      keeps_get store listing given.floor given.count given.shape old here before marked.middle
+        (flags used) marked.set marked.needs (flags read) is_stale (op_is code here it found is)
+        (rw (same_c, now.1) (sets_flag plan.is_read it.c true now.0)) still
+        (λ p q. notices (sym (or_got plan.is_read it.c false was) ∙ ap old.read (sym same_c) ∙ p) (
+          same_link _ _ (
+            ap link (sym (or_got plan.dropped_in it.c 0 place))
+            ∙ ap old.dropped_in (sym same_c)
+            ∙ q)))
+        (marked.reads
+          (record old { read = flags read; next = none; is_needed = true; is_stale = is_stale }))
+
+  pub dropped_value : IsPure it → get_elem? plan.is_used here ≡ Some false → Then plan scan here
+  dropped_value pure unused =
+      let is = op_is code here it found refl in
+      let (flagged_so, removable) = given.rows here it found in
+      let (step, no_set, no_store) = (flagged it flagged_so).pure pure in
+      drops_value store listing given.floor given.count given.shape old here before
+        (ap is_step is ∙ step)
+        (λ p. no_set (as_set it.op (sym is ∙ p)), λ p. no_store (as_store it.op (sym is ∙ p)))
+        (or_got plan.is_used here false unused)
+        λ p. rw same_c (removable (as_other it.op (sym is ∙ p)) pure)
+
+  pub used_is_plain :
+      IsPure it → flags plan.is_used here ≡ true → ¬ (it.op ≡ Op.Get) → CanStay it plan scan here
+  used_is_plain pure used other =
+      let is = op_is code here it found refl in
+      let (step, no_set, _) = (flagged it (given.rows here it found).0).pure pure in
+      let real = (before.always.real here used).1 before.is_inside in
+      (steps_plainly it.op step other λ p. real (is ∙ ap op_of p), λ p. absurd (no_set p),
+        λ p. absurd (false≢true (ap (λ op. is_step (op_of op)) (sym p) ∙ step)))
+    where
+      steps_plainly : (op : Op)
+          → is_step (op_of op) ≡ true
+          → ¬ (op ≡ Op.Get)
+          → ¬ (op ≡ Op.Nothing)
+          → is_plain op ≡ true
+      steps_plainly Op.Nothing _ _ never = absurd (never refl)
+      steps_plainly Op.Get _ never _ = absurd (never refl)
+      steps_plainly Op.Storage never _ _ = absurd (false≢true never)
+      steps_plainly Op.EndStorage never _ _ = absurd (false≢true never)
+      steps_plainly Op.Block never _ _ = absurd (false≢true never)
+      steps_plainly Op.EndBlock never _ _ = absurd (false≢true never)
+      steps_plainly Op.EndLoop never _ _ = absurd (false≢true never)
+      steps_plainly Op.Case never _ _ = absurd (false≢true never)
+      steps_plainly Op.EndSwitch never _ _ = absurd (false≢true never)
+      steps_plainly Op.Exit never _ _ = absurd (false≢true never)
+      steps_plainly _ _ _ _ = refl
+
+  pub dropped_set : (dropped_in : List ℕ)
+      → it.op ≡ Op.Set
+      → get_elem? plan.is_read it.c ≡ Some false
+      → it.c < length plan.dropped_in × (dropped_in ≡ set plan.dropped_in it.c scan.loop_start)
+      → Then (record plan { dropped_in = dropped_in }) scan here
+  dropped_set dropped_in is unread now =
+      drops_set store listing given.floor given.count given.shape old here before (links dropped_in)
+        (op_is code here it found is) (ap old.read same_c ∙ or_got plan.is_read it.c false unread)
+        (rw (same_c, now.1) (sets_link plan.dropped_in it.c scan.loop_start now.0))
+
+  pub dropped_store : (leads : List ℕ)
+      → it.op ≡ Op.Store
+      → IsHidden code plan.is_used it.a
+      → it.a < length plan.leads × (leads ≡ set plan.leads it.a (2 ^ 32 - 1))
+      → Then (record plan { leads = leads }) scan here
+  dropped_store leads is hidden now =
+      let same : (row store listing here).a ≡ it.a =
+        ap (λ (i : Theory.Instruction). i.a) (row_is code here it found) in
+      drops_store store listing given.floor given.count given.shape old here before (links leads)
+        (op_is code here it found is) (rw same hidden)
+        (rw (same, now.1) (sets_link plan.leads it.a (2 ^ 32 - 1) now.0))
+
+  pub lacks_a_store : (leads : List ℕ)
+      → it.op ≡ Op.Storage
+      → here < length plan.leads × (leads ≡ set plan.leads here 0)
+      → Then
+          (record plan { leads = leads })
+          (record scan { next = 2 ^ 32 - 1; is_needed = true; lacks_store = true })
+          here
+  lacks_a_store leads is now =
+      keeps_storage store listing given.floor given.count given.shape old here before (links leads)
+        true (op_is code here it found is) (rw now.1 (sets_link plan.leads here 0 now.0).1)
+        (λ _. refl) λ _. inl refl
+
+  pub kept_storage : (is_used : Bool) (leads : ℕ)
+      → it.op ≡ Op.Storage
+      → (get_elem? plan.is_used here ≡ Some is_used) × (get_elem? plan.leads here ≡ Some leads)
+      → (leads ≡ 2 ^ 32 - 1 → is_used ≡ false)
+      → Then plan (record scan { next = 2 ^ 32 - 1; is_needed = true }) here
+  kept_storage is_used leads is now idle =
+      keeps_storage store listing given.floor given.count given.shape old here before old.leads
+        scan.lacks_store (op_is code here it found is) (λ _ _. refl) (λ p. p)
+        λ p. inr (p,
+          or_got plan.is_used here false now.0
+            ∙ idle (sym (or_got plan.leads here 0 now.1) ∙ unlinked _ p))
+
+  pub storage_ends : it.op ≡ Op.EndStorage → Then plan scan here
+  storage_ends is =
+      passes_end_storage store listing given.floor given.count given.shape old here before
+        (op_is code here it found is)
+
+  pub block_ends : (leads : List ℕ) (next : ℕ)
+      → it.op ≡ Op.EndBlock
+      → ((scan.next ≡ 2 ^ 32 - 1) × (next ≡ it.c))
+        ⊎ (¬ (scan.next ≡ 2 ^ 32 - 1) × (next ≡ scan.next))
+      → it.c < length plan.leads × (leads ≡ set plan.leads it.c next)
+      → Then (record plan { leads = leads }) (record scan { next = next }) here
+  block_ends leads next is chosen now =
+      let small = start_is_small (ap (λ op. closes (op_of op)) is) in
+      let real : link next ≡ some next = elim chosen [
+        | inl p ↦ ap link p.1 ∙ small ∙ ap some (same_c ∙ sym p.1)
+        | inr p ↦ is_link next λ q. p.0 (sym p.1 ∙ q)
+      ] in
+      subst
+        (λ goal.
+          Marking store listing (record old { leads = links leads; next = goal }) given.count here)
+        (sym real)
+        (passes_end_block store listing given.floor given.count given.shape old here before
+          (links leads) next (op_is code here it found is)
+          (elim chosen [
+            | inl p ↦ inl (ap link p.0, p.1 ∙ sym same_c)
+            | inr p ↦ inr (ap link (sym p.1) ∙ real)
+          ])
+          (subst₂ (Sets old.leads (links leads)) (sym same_c) real
+            (rw now.1 (sets_link plan.leads it.c next now.0))))
+
+  pub block_begins : (next : ℕ) (is_used : Bool)
+      → it.op ≡ Op.Block
+      → get_elem? plan.is_used here ≡ Some is_used
+      → ((scan.next ≡ here) × (next ≡ 2 ^ 32 - 1)) ⊎ (¬ (scan.next ≡ here) × (next ≡ scan.next))
+      → Then plan (record scan { next = next; is_needed = scan.is_needed || is_used }) here
+  block_begins next is_used is now chosen =
+      passes_block store listing given.floor given.count given.shape old here before (link next)
+        (scan.is_needed || is_used) (op_is code here it found is)
+        (elim chosen [
+          | inl p ↦ inl (ap link p.0 ∙ is_small here omega, ap link p.1)
+          | inr p ↦ inr (λ q. p.0 (linked _ here q), ap link p.1)
+        ])
+        λ p. (grind_qf only p, or_got plan.is_used here false now ∙ grind_qf only p)
+
+  mod _ (leads : List ℕ) (is : it.op ≡ Op.EndLoop)
+      (now : it.c < length plan.leads × (leads ≡ set plan.leads it.c it.c)) where
+    small : link it.c ≡ some (c_at listing here)
+    small = start_is_small (ap (λ op. closes (op_of op)) is)
+
+    aimed : Sets old.leads (links leads) (c_at listing here) (some (c_at listing here))
+    aimed =
+        subst₂ (Sets old.leads (links leads)) (sym same_c) small
+          (rw now.1 (sets_link plan.leads it.c it.c now.0))
+
+    pub loop_ends :
+        scan.loop_start ≡ 2 ^ 32 - 1
+        → Then
+            (record plan { leads = leads })
+            (record scan {
+              next = it.c;
+              is_needed = true;
+              loop_start = it.c;
+              loop_end = here;
+              is_stale = false;
+            })
+            here
+    loop_ends outside = rw small (
+        enters_loop store listing given.floor given.count given.shape old here before (links leads)
+          (op_is code here it found is) (ap link outside) aimed)
+
+    pub inner_loop_ends :
+        ¬ (scan.loop_start ≡ 2 ^ 32 - 1)
+        → Then (record plan { leads = leads }) (record scan { next = it.c; is_needed = true }) here
+    inner_loop_ends within =
+        subst
+          (λ goal.
+            Marking store listing
+              (record old { leads = links leads; next = goal; is_needed = true }) given.count here)
+          (sym small)
+          (enters_inner_loop store listing given.floor given.count given.shape old here before
+            (links leads) scan.loop_start (op_is code here it found is) (is_link _ within) aimed)
+
+  pub loop_repeats : (read : List Bool)
+      → ReadsMore plan.is_read read
+      → scan.loop_start ≡ here
+      → Then
+          (record plan { is_read = read })
+          (record scan { is_needed = true; loop_start = 2 ^ 32 - 1 })
+          (scan.loop_end + 1)
+  loop_repeats read more is_first =
+      let again =
+        repeats_loop store listing given.floor given.count given.shape old here before (flags read)
+          more (ap link is_first ∙ is_small here omega) in
+      let same : scan.loop_end + 1 ≡ suc scan.loop_end =
+        omega (again.is_inside, given.shape.orderly.is_small) in
+      rw same again
+
+  pub loop_begins : (used : List Bool)
+      → scan.loop_start ≡ here
+      → scan.is_stale ≡ false
+      → Marked store listing here (flags plan.is_used) (flags used)
+      → Then
+          (record plan { is_used = used })
+          (record scan { next = 2 ^ 32 - 1; is_needed = true; loop_start = 2 ^ 32 - 1 })
+          here
+  loop_begins used is_first fresh marked =
+      leaves_loop store listing given.floor given.count given.shape old here before marked.middle
+        (flags used) marked.set marked.needs (ap link is_first ∙ is_small here omega) fresh
+        (marked.reads (record old { next = none; is_needed = true; loop = none }))
+
+  mod _ (target : ℕ) (is : it.op ≡ Op.Exit) (leads : get_elem? plan.leads it.c ≡ Some target) where
+    leads_there : old.leads (c_at listing here) ≡ link target
+    leads_there = ap old.leads same_c ∙ ap link (or_got plan.leads it.c 0 leads)
+
+    pub dropped_exit : (used : List Bool)
+        → target ≡ scan.next
+        → here < length plan.is_used × (used ≡ set plan.is_used here false)
+        → Then (record plan { is_used = used }) scan here
+    dropped_exit used same now =
+        drops_exit store listing given.floor given.count given.shape old here before (flags used)
+          (op_is code here it found is) (ap link (sym same) ∙ sym leads_there)
+          (rw now.1 (sets_flag plan.is_used here false now.0))
+
+    pub kept_exit : (middle used : List Bool)
+        → here < length plan.is_used × (middle ≡ set plan.is_used here true)
+        → target < length middle × (used ≡ set middle target true)
+        → Then
+            (record plan { is_used = used })
+            (record scan { next = target; is_needed = true })
+            here
+    kept_exit middle used first second =
+        let kind = op_is code here it found is in
+        let (own, is_own, _, _) =
+          exit_target store listing given.floor given.count given.shape old here before kind in
+        let real : link target ≡ some target =
+          sym leads_there ∙ is_own ∙ ap some (sym (linked target own (sym leads_there ∙ is_own))) in
+        subst
+          (λ goal.
+            Marking store listing (record old { used = flags used; next = goal; is_needed = true })
+              given.count here)
+          (sym real)
+          (keeps_exit store listing given.floor given.count given.shape old here before
+            (flags middle) (flags used) target kind (leads_there ∙ real)
+            (rw first.1 (sets_flag plan.is_used here true first.0))
+            (rw second.1 (sets_flag middle target true second.0)))
+
+  pub switch_ends : (leads : List ℕ) (outer : List Bool)
+      → it.op ≡ Op.EndSwitch
+      → it.c < length plan.leads × (leads ≡ set plan.leads it.c scan.next)
+      → it.c < length plan.outer × (outer ≡ set plan.outer it.c scan.is_needed)
+      → Then (record plan { leads = leads; outer = outer }) (record scan { is_needed = false }) here
+  switch_ends leads outer is now saved =
+      passes_end_switch store listing given.floor given.count given.shape old here before
+        (links leads) (flags outer) (op_is code here it found is)
+        (rw (same_c, now.1) (sets_link plan.leads it.c scan.next now.0))
+        (rw (same_c, saved.1) (sets_flag plan.outer it.c scan.is_needed saved.0))
+
+  pub arm_begins : (next : ℕ)
+      → it.op ≡ Op.Case
+      → get_elem? plan.leads it.c ≡ Some next
+      → Then plan (record scan { next = next }) here
+  arm_begins next is leads =
+      subst (λ goal. Marking store listing (record old { next = goal }) given.count here)
+        (ap old.leads same_c ∙ ap link (or_got plan.leads it.c 0 leads))
+        (passes_case store listing given.floor given.count given.shape old here before
+          (op_is code here it found is))
+
+  pub dropped_switch : (is_needed : Bool)
+      → it.op ≡ Op.Switch
+      → (scan.is_needed ≡ false) × (get_elem? plan.is_used here ≡ Some false) × 1 < it.b
+      → get_elem? plan.outer here ≡ Some is_needed
+      → Then plan (record scan { is_needed = is_needed }) here
+  dropped_switch is_needed is (idle, unused, several) saved =
+      subst (λ b. Marking store listing (record old { is_needed = b }) given.count here)
+        (or_got plan.outer here false saved)
+        (drops_switch store listing given.floor given.count given.shape old here before
+          (op_is code here it found is)
+          (idle, or_got plan.is_used here false unused, rw (row_is code here it found) several))
+
+  pub dead_arm : (used : List Bool)
       → it.op ≡ Op.Unreachable
-      → get_elem? used here ≡ Some mark
-      → dropped ≡ ends_unused code used (suc here)
-      → mark && not dropped ≡ keeps code used here
-  fault_stays mark _ plain is marked next =
-      let own = op_is code here it found is in
-      sym (by_itself plain ∙ rw (own, or_got used here false marked, next))
+      → IsLastArm code here
+      → here < length plan.is_used × (used ≡ set plan.is_used here true)
+      → Then (record plan { is_used = used }) (record scan { next = 2 ^ 32 - 1 }) here
+  dead_arm used is (case, place, is_case, other, last) now =
+      keeps_dead_arm store listing given.floor given.count given.shape old here before (flags used)
+        case (rw now.1 (sets_flag plan.is_used here true now.0))
+        (op_is code here it found is, last (omega (before.is_inside, given.shape.orderly.is_small)))
+        (place, is_case, other)
 
-pub tracks_nothing : (it : Measures) → Tracks [] it
-tracks_nothing _ = record {
-  none_yet = λ _ _ p. cc only p;
-  last = λ _ _ later row _ _ never. absurd (none-ne-some row never);
-}
+mod _ (code : List Instruction) (lists : List ℕ) (given : Input code lists) (plan : Plan) where
+  abbrev rows : Listing
+  rows = map instruction_of code
 
-pub tracks_row : (old new : Measures) (rows : Listing) (row : Theory.Instruction)
-    → (new.has_returned ≡ false → (old.has_returned ≡ false) × ¬ (row.op ≡ Theory.return))
-    → (new.returns_early ≡ false
-        → (old.returns_early ≡ false)
-          × ((old.has_returned ≡ false) ⊎ (row.op ≡ Theory.end_storage)))
-    → Tracks rows old
-    → Tracks (rows ++ [ row ]) new
-tracks_row _ _ rows row fresh early it =
-    let long = length-append rows [ row ] in
-    let newest : (n : ℕ) → n ≡ length rows → get_or (rows ++ [ row ]) n blank ≡ row = λ n same.
-      let first : n - length rows ≡ 0 = omega same in
-      get_or-append_right rows [ row ] blank n (omega same)
-      ∙ ap (λ k. get_or [ row ] k blank) first in
-    let op = λ (i : Theory.Instruction). i.op in
-    record {
-      none_yet = λ p position is.
-          by_cases (ltb position (length rows))
-            (λ q.
-              it.none_yet (fresh p).0 position
-                (ap op (sym (get_or-append rows [ row ] blank position (grind_qf only q))) ∙ is))
-            λ q.
-              by_cases (ltb (length rows) position)
-                (λ r.
-                  let past =
-                    get_or-eq_default (rows ++ [ row ]) blank {n = position}
-                      (grind_qf only (r, long)) in
-                  cc only (is, ap op past))
-                λ r. (fresh p).1 (ap op (sym (newest position (grind_qf only (q, r)))) ∙ is);
-      last = λ p position later own is order found.
-          let inside = index_in_bounds (rows ++ [ row ]) later own found in
-          let same =
-            some-injective _ own
-              (sym (get_elem?-eq-get_or (rows ++ [ row ]) blank inside) ∙ found) in
-          let was =
-            ap op (sym (get_or-append rows [ row ] blank position (omega (order, inside, long))))
-            ∙ is in
-          by_cases (ltb later (length rows))
-            (λ q.
-              let within : later < length rows = grind_qf only q in
-              it.last (early p).0 position later own was order (
-                get_elem?-eq-get_or rows blank within
-                ∙ ap some (sym (get_or-append rows [ row ] blank later within) ∙ same)))
-            λ q. elim (early p).1 [
-              | inl r ↦ absurd (it.none_yet r position was)
-              | inr r ↦ ap op (sym same ∙ newest later (grind_qf only (q, inside, long))) ∙ r
-            ];
-    }
+  pub starts_pass : (scan : Scan) (position : ℕ)
+      → position ≡ length code
+      → (scan.next ≡ 2 ^ 32 - 1) × (scan.loop_start ≡ 2 ^ 32 - 1)
+      → IsBetween code lists given plan
+      → IsAt code lists given plan scan position
+  starts_pass scan _ last fresh between =
+      subst (IsAt code lists given plan scan) (length-map code instruction_of ∙ sym last) (
+        begins _ rows given.floor given.count given.shape (state_of plan scan) (between scan)
+          (ap link fresh.0, ap link fresh.1))
 
-mod _ (code : List Instruction) (marks : Plan) (variables : List ℕ) (old : Tables-Store) where
-  pub copies_nothing : (measures : Measures) → Copying code marks variables old old 0 0 measures []
-  copies_nothing measures _ _ _ _ =
-      (record {
-        added = [];
-        rows = sym (append-nil old.instructions);
-        are_kept = refl;
-        renumbers = nothing_yet _ _ _ old.lists;
-      },
-        refl, tracks_nothing measures, no_ranks _, refl)
+  pub ends_pass : (scan : Scan) (position : ℕ)
+      → position ≡ 0
+      → IsAt code lists given plan scan position
+      → IsBetween code lists given plan × (scan.lacks_store ≡ false → IsDone code lists given plan)
+  ends_pass scan _ first seen =
+      let done = subst (IsAt code lists given plan scan) first seen in
+      (λ other.
+          always_same _ rows given.floor given.count given.shape (state_of plan scan)
+            (state_of plan other) (λ _. refl) (λ _ p. p) done.always,
+        λ p. (scan, done.nexts,
+          is_chosen _ rows given.floor given.count given.shape (state_of plan scan) done p))
 
-  mod _ (store : Tables-Store) (here count : ℕ) (measures : Measures) (earlier later : List ℕ)
-      (it : Instruction) (found : get_elem? code here ≡ Some it)
-      (pushed : later ≡ earlier ++ [ count ])
-      (before : Copying code marks variables old store here count measures earlier) where
-    mod _ (lists : List ℕ) (given : Input code lists) (done : IsDone code lists given marks)
-        (ranks : CanCopy code lists given marks variables old) where
-      abbrev test : ℕ → Bool
-      test = keeps code marks.is_used
+  pub starts_marking : (size : ℕ) (old cleared : List Bool)
+      → size ≡ length code
+      → cleared ≡ replicate size false ++ drop size old
+      → plan.is_used ≡ replicate given.count true ++ drop given.count cleared
+      → IsBetween code lists given plan
+  starts_marking size old cleared is_size first second _ =
+      let count = given.count in
+      let long = length-replicate count true in
+      let real : (here : ℕ)
+          → flags plan.is_used here ≡ true
+          → (op_at rows here ≡ Theory.parameter)
+            ⊎ ((op_at rows here ≡ Theory.nothing) × length rows ≤ here) =
+        λ here used.
+          by_cases (ltb here count) (λ p. inl (given.shape.parameters here (grind_qf only p)))
+            λ p.
+              by_cases (ltb here size)
+                (λ q.
+                  let late : count ≤ here = grind_qf only p in
+                  let early : here < size = grind_qf only q in
+                  let back : count + (here - length (replicate count true)) ≡ here =
+                    omega (late, long) in
+                  absurd (true≢false (
+                    sym used
+                    ∙ ap (λ it. flags it here) second
+                    ∙ get_or-append_right (replicate count true) _ false here (omega (late, long))
+                    ∙ get_or-drop count cleared _ false
+                    ∙ ap₂ flags first back
+                    ∙ get_or-append (replicate size false) _ false here
+                        (omega (early, length-replicate size false))
+                    ∙ get_or-replicate false false size early)))
+                λ q.
+                  let past : length rows ≤ here =
+                    grind_qf only (q, is_size, length-map code instruction_of) in
+                  inr (ap (λ (i : Theory.Instruction). i.op) (get_or-eq_default rows blank past),
+                    past) in
+      record {
+        parameters = λ here p.
+            ap (λ it. flags it here) second
+            ∙ get_or-append (replicate count true) _ false here (omega (p, long))
+            ∙ get_or-replicate true false count p;
+        real = λ here used. elim (real here used) [
+          | inl is ↦ (ap closes is, λ _ p. cc only (is, p))
+          | inr (is, past) ↦ (ap closes is, λ p. absurd (omega (p, past)))
+        ];
+        sets = λ here is used. elim (real here used) [
+          | inl p ↦ absurd (cc only (is, p))
+          | inr p ↦ absurd (cc only (is, p.0))
+        ];
+        stores = λ here is used. elim (real here used) [
+          | inl p ↦ absurd (cc only (is, p))
+          | inr p ↦ absurd (cc only (is, p.0))
+        ];
+      }
 
-      abbrev so_far : Copied code lists given marks done old store here
-      so_far = (before lists given done ranks).0
+pub same_sizes : (a b c : Plan) → SameSizes a b → SameSizes b c → SameSizes a c
+same_sizes _ _ _ (p, q, r, s, t) (u, v, w, x, y) = (u ∙ p, v ∙ q, w ∙ r, x ∙ s, y ∙ t)
 
-      counted : count ≡ rank test here
-      counted =
-          (before lists given done ranks).1
-          ∙ sym (length-map so_far.added instruction_of)
-          ∙ ap length so_far.are_kept
-          ∙ length-map (select test here) _
-          ∙ length-select test here
+pub sets_below : (code : List Instruction) (lists : List ℕ) (given : Input code lists) (plan : Plan)
+    → HasRoom code lists given plan
+    → SetsBelow code (length plan.is_read)
+sets_below code _ given _ (_, (read, _)) here it found is =
+    let named = given.named here (ap names_variable (op_is code here it found refl) ∙ rw is refl) in
+    omega (named, c_is code here it found, read)
 
-      is_small : here < 2 ^ 31
-      is_small = omega (is_within code here it found, length-map code instruction_of,
-          given.shape.orderly.is_small)
-
-      all_ranked : AreRanks test later × (length later ≡ here + 1)
-      all_ranked =
-          let (_, _, _, were, size) = before lists given done ranks in
-          rw pushed (ranked test earlier count (counted ∙ ap (rank test) (sym size)) were,
-            omega (length-append earlier [ count ], size))
-
-      decided : (result : Bool) → Decides code marks.is_used it here result → result ≡ test here
-      decided _ decides =
-          decides given.shape.nested ranks.covers.0 (omega is_small) (given.rows here it found).0
-            found
-
-      inside : here < length (map instruction_of code)
-      inside = omega (is_within code here it found, length-map code instruction_of)
-
-      earlier_is_ranked : (value : ℕ)
-          → IsEarlier (with_lists given.store lists) (map instruction_of code) here value
-          → IsRanked later value
-      earlier_is_ranked _ early small = omega ((early small).0, all_ranked.1)
-
-      can_move :
-          test here ≡ true
-          → CanMove it marks.leads (record { instructions = later; variables = variables })
-      can_move stays =
-          let is = row_is code here it found in
-          let kind = flagged it (given.rows here it found).0 in
-          let same_op = op_is code here it found refl in
-          let same_c = c_is code here it found in
-          let orderly = given.shape.orderly in
-          record {
-            first =
-                λ p. earlier_is_ranked it.a ((rw is at (orderly.first here)) (sym kind.first ∙ p));
-            second = λ p.
-                earlier_is_ranked it.b ((rw is at (orderly.second here)) (sym kind.second ∙ p));
-            start = λ p.
-                omega ((given.shape.nested.starts here (ap closes same_op ∙ sym kind.ends ∙ p)).0,
-                  same_c, all_ranked.1);
-            variable = λ p.
-                omega
-                  (given.named here (ap names_variable same_op ∙ p), same_c, ranks.has_variables);
-            target = λ p.
-                let exits = op_is code here it found p in
-                let plan = chosen code lists given marks done in
-                let used : plan.is_used here ≡ true = rw exits (rw exits at (rw exits at stays)) in
-                let (target, leads, early) = done.2.goes_back here (inside, exits) used in
-                let same = linked _ target (ap plan.leads (sym same_c) ∙ leads) in
-                (omega ((given.shape.nested.exits here exits).0, same_c, ranks.covers.1,
-                    is_within code here it found),
-                  omega (early, same, all_ranked.1));
-          }
-
-      pub can_move_kept :
-          Decides code marks.is_used it here true
-          → CanMove it marks.leads (record { instructions = later; variables = variables })
-      can_move_kept decides = can_move (sym (decided true decides))
-
-      list_is_ranked : (index : ℕ)
-          → has_list (op_of it.op) ≡ true
-          → it.a ≤ index
-          → index < it.a + it.b
-          → IsRanked later (get_or store.lists index 0)
-      list_is_ranked index has low high =
-          let is = row_is code here it found in
-          let orderly = given.shape.orderly in
-          let ends = ((rw is at (orderly.lists.inside here)) has).1 in
-          let same =
-            not_moved_yet _ _ _ orderly.lists here index (rw is has) (rw is low) so_far.renumbers
-            ∙ ap (λ l. get_or l index 0) ranks.has_lists
-            ∙ get_or-append lists ranks.more 0 index (omega (high, ends)) in
-          rw same (earlier_is_ranked _ ((rw is at (orderly.listed here index)) has low high))
-
-      pub list_is_below : has_flag it 4 ≡ true → AreListedBelow (length later) store.lists it.a it.b
-      list_is_below listed =
-          let has = sym (flagged it (given.rows here it found).0).listed ∙ listed in
-          let orderly = given.shape.orderly in
-          let ends = ((rw (row_is code here it found) at (orderly.lists.inside here)) has).1 in
-          record {
-            inside = (omega (ends, orderly.is_short),
-                omega (ends, so_far.renumbers.same_length, ap length ranks.has_lists,
-                  length-append lists ranks.more));
-            each = λ index. list_is_ranked index has;
-          }
-
-    pub skips_row :
-        Decides code marks.is_used it here false
-        → Copying code marks variables old store (here + 1) count measures later
-    skips_row decides lists given done ranks =
-        let (so_far, size, tracks, _, _) = before lists given done ranks in
-        let goes = sym (decided lists given done ranks false decides) in
-        let next : here + 1 ≡ suc here = omega in
-        let (all_of, long) = all_ranked lists given done ranks in
-        (record {
-          added = so_far.added;
-          rows = so_far.rows;
-          are_kept = rw (next, goes) so_far.are_kept;
-          renumbers = rw next (passes_row _ _ _ here (inl goes) so_far.renumbers);
-        },
-          size, tracks, all_of, long)
-
-    pub copies_row : (new : Tables-Store) (row : Instruction) (after : Measures) (list : Span)
-        → Decides code marks.is_used it here true
-        → IsMoved it marks.leads (record { instructions = later; variables = variables }) row
-        → new.instructions ≡ store.instructions ++ [ row ]
-        → ((false ≡ has_flag it 4) × (new.lists ≡ store.lists))
-          ⊎ ((true ≡ has_flag it 4)
-              × ((list.start ≡ it.a) × (list.len ≡ it.b))
-              × MovesList list later store.lists new.lists)
-        → MeasuresRow measures it after
-        → Copying code marks variables old new (here + 1) (count + 1) after later
-    copies_row new row _ list decides (raw, is_moved) rows relisted measured lists given done
-          ranks =
-        let (so_far, size, tracks, _, _) = before lists given done ranks in
-        let test = keeps code marks.is_used in
-        let stays = sym (decided lists given done ranks true decides) in
-        let small = is_small lists given done ranks in
-        let next : here + 1 ≡ suc here = omega in
-        let (all_of, long) = all_ranked lists given done ranks in
-        let (has, removable) = given.rows here it found in
-        let store_of = with_lists given.store lists in
-        let listing = map instruction_of code in
-        let plan = chosen code lists given marks done in
-        let is = row_is code here it found in
-        let same =
-          is_moved store_of listing plan refl all_of ranks.ranks (omega (long, small)) has
-            (can_move lists given done ranks stays) in
-        let kind = (flagged it has).listed in
-        let orderly = given.shape.orderly in
-        let make = λ (n : ℕ). moved store_of listing plan (get_or listing n blank) in
-        let appended = map-append instruction_of so_far.added [ row ] in
-        (record {
-          added = so_far.added ++ [ row ];
-          rows =
-              rows
-              ∙ ap (λ l. l ++ [ row ]) so_far.rows
-              ∙ append_assoc old.instructions so_far.added [ row ];
-          are_kept =
-              rw (next, stays)
-                (appended
-                  ∙ ap₂ (λ a b. a ++ [ b ]) so_far.are_kept
-                      (same ∙ ap (moved store_of listing plan) (sym is))
-                  ∙ sym (map-append make (select test here) [ here ]));
-          renumbers = rw next (elim relisted [
-            | inl (plain, kept) ↦
-                rw kept
-                  (passes_row _ _ _ here (inr (rw is (sym kind ∙ sym plain))) so_far.renumbers)
-            | inr (listed, span, changes) ↦
-                let p = sym kind ∙ sym listed in
-                let ends = ((rw is at (orderly.lists.inside here)) p).1 in
-                moves_row _ _ _ orderly.lists here new.lists (rw is p)
-                  (rw is (
-                    rw (span.0, span.1) at
-                      (changes test all_of (omega (span.0, span.1, ends, orderly.is_short),
-                          omega (span.0, span.1, ends, so_far.renumbers.same_length,
-                            ap length ranks.has_lists, length-append lists ranks.more))
-                        (rw (span.0, span.1)
-                          λ index. list_is_ranked lists given done ranks index p))))
-                  so_far.renumbers
-          ]);
-        },
-          omega (size, length-append so_far.added [ row ], small, counted lists given done ranks,
-            rank_is_less test here),
-          rw appended (measured _ (instruction_of row) (ap op_of raw.0) tracks), all_of, long)
-
-pub adds_nothing : (code : List Instruction) (old : Tables-Store) → Adding code old old
-adds_nothing _ old _ _ _ = record {
-  added = [];
-  rows = sym (append-nil old.instructions);
-  are_rows = λ _ never. absurd never;
-  leaves = λ _ never _. absurd never;
-  named = λ _ _ _ (_, never). absurd (cc only never);
-  older_lists = λ _ _. refl;
-}
-
-term_is_kept : (op : Op) → names_term (op_of op) ≡ true → keeps_c op ≡ true
-term_is_kept Op.Storage _ = refl
-term_is_kept Op.Field _ = refl
-term_is_kept _ never = absurd (false≢true never)
-
-pub adds_row :
-    (code : List Instruction) (old store new : Tables-Store) (here : ℕ) (it row : Instruction)
+pub uses_storage : (code : List Instruction) (plan : Plan) (here : ℕ) (it : Instruction)
     → get_elem? code here ≡ Some it
-    → (row.op ≡ it.op)
-      × (row.flags ≡ it.flags)
-      × (row.ty ≡ it.ty)
-      × (keeps_c it.op ≡ true → HasFlags it → row.c ≡ it.c)
-    → new.instructions ≡ store.instructions ++ [ row ]
-    → (new.lists ≡ store.lists)
-      ⊎ ((true ≡ has_flag it 4)
-          × ((index : ℕ) → index < it.a → get_or new.lists index 0 ≡ get_or store.lists index 0))
-    → Adding code old store
-    → Adding code old new
-adds_row code old _ _ here it row found (op, bits, ty, c) rows relisted before all floor each =
-    let so_far = before all floor each in
-    let ((has, removable), above, known) = each here it found in
+    → (it.op ≡ Op.Storage) × here < length plan.is_used
+    → UsesMore code plan (record plan { is_used = set plan.is_used here true })
+uses_storage code plan here it found (is, inside) _ _ between scan =
+    let old = between scan in
+    let now = sets_flag plan.is_used here true inside in
+    let kind : op_at (map instruction_of code) here ≡ Theory.storage = op_is code here it found is in
+    let new = flags (set plan.is_used here true) in
+    let more : (other : ℕ) → flags plan.is_used other ≡ true → new other ≡ true =
+      λ other was. elim (compare_numbers other here) [
+        | yes same ↦ ap new same ∙ now.0
+        | no differ ↦ now.1 other differ ∙ was
+      ] in
+    let earlier : (other : ℕ)
+        → ¬ (op_at (map instruction_of code) other ≡ Theory.storage)
+        → new other ≡ true
+        → flags plan.is_used other ≡ true =
+      λ other plain used. sym (now.1 other λ same. plain (rw same kind)) ∙ used in
     record {
-      added = so_far.added ++ [ row ];
-      rows =
-          rows
-          ∙ ap (λ l. l ++ [ row ]) so_far.rows
-          ∙ append_assoc old.instructions so_far.added [ row ];
-      are_rows = λ other listed. elim (in_front_or_last so_far.added row other listed) [
-        | inl p ↦ so_far.are_rows other p
-        | inr p ↦ rw p (rw (op, bits) has,
-            λ q pure.
-              let was = sym op ∙ q in rw (c (ap keeps_c was) has) (removable was (rw bits at pure)))
+      parameters = λ other p. more other (old.parameters other p);
+      real = λ other used. elim (compare_numbers other here) [
+        | yes same ↦ rw same (ap closes kind, λ _ p. cc only (kind, p))
+        | no differ ↦ old.real other (sym (now.1 other differ) ∙ used)
       ];
-      leaves = λ other listed. elim (in_front_or_last so_far.added row other listed) [
-        | inl p ↦ so_far.leaves other p
-        | inr p ↦ rw p λ q. let was = sym op ∙ q in rw (c (ap keeps_c was) has) (known was)
-      ];
-      named = λ graph names. name_with_row graph so_far.added row (so_far.named graph names) (
-          names_alike (instruction_of it) (instruction_of row)
-            (ap op_of op, λ is. c (term_is_kept it.op is) has)
-            (names it (here, found_at code here found)));
-      older_lists = λ index low. elim relisted [
-        | inl same ↦ ap (λ l. get_or l index 0) same ∙ so_far.older_lists index low
-        | inr (listed, below) ↦
-            below index (omega (low, above (sym (flagged it has).listed ∙ sym listed)))
-            ∙ so_far.older_lists index low
-      ];
+      sets = λ other p used. old.sets other p (earlier other (λ q. cc only (p, q)) used);
+      stores = λ other p used small.
+          more _ (old.stores other p (earlier other (λ q. cc only (p, q)) used) small);
     }
 
--- ## Variables
+pub reads_one_more : (old read : List Bool) (number : ℕ)
+    → number < length read
+    → ReadsMore old read
+    → ReadsMore old (set read number true)
+reads_one_more _ read number inside more other was =
+    let now = sets_flag read number true inside in
+    elim (compare_numbers other number) [
+      | yes same ↦ ap (flags (set read number true)) same ∙ now.0
+      | no differ ↦ now.1 other differ ∙ more other was
+    ]
 
-pub lists_next :
-    (variables : List Variable) (is_read : List Bool) (old middle new numbers later : List ℕ)
-    (index number : ℕ) (read : Bool)
-    → length old + number ≡ length middle
-    → later ≡ numbers ++ [ number ]
-    → get_elem? is_read index ≡ Some read
-    → ((read ≡ false) × (new ≡ middle))
-      ⊎ ((read ≡ true)
-          × (it : Variable) × (get_elem? variables index ≡ Some it)
-          × (new ≡ middle ++ [ it.ty ]))
-    → ListsVariables variables is_read old middle numbers index
-    → ListsVariables variables is_read old new later (index + 1)
-lists_next variables is_read old _ _ numbers _ index number read size pushed found step it =
-    let test = flags is_read in
-    let mark = or_got is_read index false found in
-    let next : index + 1 ≡ suc index = omega in
-    let types = kept_types variables is_read index in
-    let make = λ (n : ℕ). get_or (types_of variables) n 0 in
-    let counted : number ≡ rank test (length numbers) = omega (size, ap length it.lists,
-      length-append old types, length-map (select test index) make, length-select test index,
-      ap (rank test) it.counted) in
-    record {
-      lists = elim step [
-        | inl (unread, same) ↦ rw (next, mark ∙ unread) (same ∙ it.lists)
-        | inr (is, own, has, same) ↦
-            let typed : own.ty ≡ make index = sym (
-              get_or-map_of_lt variables own 0 index _ (is_within variables index own has)
-              ∙ ap (λ (v : Variable). v.ty) (or_got variables index own has)) in
-            rw (next, mark ∙ is)
-              (same
-                ∙ ap₂ (λ a b. a ++ [ b ]) it.lists typed
-                ∙ append_assoc old types [ make index ]
-                ∙ ap (λ l. old ++ l) (sym (map-append make (select test index) [ index ])))
-      ];
-      ranks = rw pushed (ranked test numbers number counted it.ranks);
-      counted = omega (ap length pushed, length-append numbers [ number ], it.counted);
-    }
+pub still_has_room :
+    (code : List Instruction) (lists : List ℕ) (given : Input code lists) (old new : Plan)
+    → SameSizes old new
+    → HasRoom code lists given old
+    → HasRoom code lists given new
+still_has_room _ _ _ _ _ (used, leads, outer, read, dropped_in) room =
+    rw (used, leads, outer, read, dropped_in) room
 
--- ## The whole
+pub reset_is_long : {A : Type 0} (old : List A) (count : ℕ) (value : A)
+    → let new = replicate count value ++ drop count old in
+      (count ≤ length new) × (length old ≤ length new)
+reset_is_long old count value =
+    let both = length-append (replicate count value) (drop count old) in
+    let front = length-replicate count value in
+    (omega (both, front), omega (both, front, length-drop count old))
 
-suffix_is : {A : Type 0} (other : A) (items : List A) (start : ℕ) (find : ℕ → A)
-    → ((index : ℕ) → index < length items → find (start + index) ≡ get_or items index other)
-    → map find (indices start (length items)) ≡ items
-suffix_is _ [] _ _ _ = refl
-suffix_is other (first ∷ rest) start find each =
-    let here : start + 0 ≡ start = omega in
-    ap₂ (λ a b. a ∷ b) (ap find (sym here) ∙ each 0 omega)
-      (suffix_is other rest (suc start) find λ index inside.
-        let next : suc start + index ≡ start + suc index = omega in
-        ap find next ∙ each (suc index) (omega inside))
-
-lists_added : (old new : Tables-Store) (more : List Instruction) (code : Code)
-    → new.instructions ≡ old.instructions ++ more
-    → code.instructions.start ≡ length old.instructions
-    → code.instructions.len ≡ length more
-    → listing_of (tables_of new) (code_of code) ≡ map instruction_of more
-lists_added old new more _ is start size =
-    let rows = map instruction_of new.instructions in
-    let added = map instruction_of more in
-    let earlier = map instruction_of old.instructions in
-    let split : rows ≡ earlier ++ added =
-      ap (map instruction_of) is ∙ map-append instruction_of old.instructions more in
-    ap₂ (λ a b. map (λ n. get_or rows n blank) (indices a b))
-      (start ∙ sym (length-map old.instructions instruction_of))
-      (size ∙ sym (length-map more instruction_of))
-    ∙ suffix_is blank added (length earlier) (λ n. get_or rows n blank)
-        λ index _.
-          let back : length earlier + index - length earlier ≡ index = omega in
-          ap (λ l. get_or l (length earlier + index) blank) split
-          ∙ get_or-append_right earlier added blank _ omega
-          ∙ ap (λ n. get_or added n blank) back
-
-pub is_written : (old new : Builder) (middle more : List ℕ) (code : Code)
-    → middle ≡ old.store.lists ++ more
-    → Adding old.out (record old.store { lists = middle }) new.store
-    → (code.instructions.start ≡ length old.store.instructions)
-      × (code.instructions.start + code.instructions.len ≡ length new.store.instructions)
-    → WritesCode old new code
-is_written old new _ more code longer adding (start, end) listed rows =
-    let it = adding (tables_of old.store) old.first_list λ here row found.
-      let inside = rw (row_is old.out here row found) at (listed.inside here) in
-      (rows here row found, λ p. (inside p).0, λ p. (inside (rw p refl)).2 (ap op_of p)) in
-    record {
-      added = it.added;
-      rows = it.rows;
-      are_rows = it.are_rows;
-      leaves = it.leaves;
-      named = it.named;
-      is_listing =
-          lists_added old.store new.store it.added code it.rows start
-            (omega (start, end, ap length it.rows, length-append old.store.instructions it.added));
-      older_lists = λ index (low, inside).
-          it.older_lists index low
-          ∙ ap (λ l. get_or l index 0) longer
-          ∙ get_or-append old.store.lists more 0 index inside;
-    }
-
-abbrev pub input_of : (b : Builder) (count returned : ℕ)
-    → IsSweepable b
-    → (reading : Reading) (declarations : Declarations) (f : Function)
-    → IsListingOf (tables_of b.store) reading (written_by b count returned) declarations f
-    → Input b.out b.store.lists
-input_of b count _ sweepable _ _ _ given = record {
-  store = tables_of b.store;
-  floor = b.first_list;
-  count = count;
-  shape = record {
-    nested = listing_is_nested given;
-    orderly = sweepable.orderly;
-    parameters = λ here p. (given.parts.0 here p).2;
-  };
-  rows = sweepable.rows;
-  variables = length b.variables;
-  named = λ here p.
-      omega
-        (listing_names_its_variables given here p, length-map b.variables λ (it : Variable). it.ty);
-}
-
-pub is_swept :
-    (old new : Builder) (count returned : ℕ) (marks : Plan) (numbers middle : List ℕ) (span : Span)
-    (copied code : Code)
-    → Chooses old.out old.store.lists count (length old.variables) marks
-      × Covers marks (length old.out)
-    → ListsVariables old.variables marks.is_read old.store.lists middle numbers
-        (length old.variables)
-    → (span.start ≡ length old.store.lists) × (span.start + span.len ≡ length middle)
-    → Copies old.out marks numbers (record old.store { lists = middle }) new.store copied
-    → SameTables old.store new.store
-    → (code.instructions ≡ copied.instructions)
-      × (code.returns_early ≡ copied.returns_early)
-      × (code.variables ≡ span)
-      × (code.parameter_count ≡ count)
-      × (code.result ≡ returned)
-    → Sweeps old new count returned code
-is_swept old new count returned marks _ middle span _ code (chooses, covers) listed spans copies
-      same header sweepable reading source f given =
-    let store = tables_of old.store in
-    let written = written_by old count returned in
-    let input = input_of old count returned sweepable reading source.declarations f given in
-    let done = chooses input (refl, refl) in
-    let (it, start, size, returns) = copies old.store.lists input done (record {
-      ranks = listed.ranks;
-      has_variables = omega listed.counted;
-      covers = covers;
-      more = _;
-      has_lists = listed.lists;
-    }) in
-    let plan = chosen old.out old.store.lists input marks done in
-    let types = kept_types old.variables marks.is_read (length old.variables) in
-    let lists = new.store.lists in
-    let renumbers = rw listed.lists at it.renumbers in
-    let rows = map instruction_of new.store.instructions in
-    let added = map instruction_of it.added in
-    let is_listing =
-      lists_added old.store new.store it.added code it.rows (rw header.0 start)
-        (rw header.0 size) in
-    let all_kept =
-      it.are_kept
-      ∙ ap (kept_rows store written.listing plan) (sym (length-map old.out instruction_of)) in
-    let whole =
-      subst (λ n. Renumbers store written.listing plan (store.lists ++ types) n lists)
-        (sym (length-map old.out instruction_of)) renumbers in
-    let long : span.len ≡ length types =
-      omega (spans.0, spans.1, ap length listed.lists, length-append store.lists types) in
-    let are_types : slice lists code.variables.start code.variables.len ≡ types =
-      ap₂ (slice lists) (ap (λ (s : Span). s.start) header.2 ∙ spans.0)
-        (ap (λ (s : Span). s.len) header.2 ∙ long)
-      ∙ suffix_is 0 types (length store.lists) (λ n. get_or lists n 0)
-          λ index _.
-            let back : length store.lists + index - length store.lists ≡ index = omega in
-            above_lists store written old.first_list plan types lists sweepable.orderly done.2 whole
-              _ omega
-            ∙ get_or-append_right store.lists types 0 _ omega
-            ∙ ap (λ n. get_or types n 0) back in
-    let (_, _, _, parameters, result) = header in
-    let compacted =
-      compacts store written old.first_list plan types lists sweepable.orderly done.2 whole
-        (written_in (tables_of new.store) (code_of code)) (is_listing ∙ all_kept)
-        (are_types ∙ ap (kept_types old.variables marks.is_read) (sym (length-map old.variables _)))
-        (parameters, result) in
-    let (g, is_function, rewrites, generics) =
-      compacting_rewrites store reading written rows lists _ source f compacted given in
-    let (constants, arms, keys, others) = same in
-    let later : record store { instructions = rows; lists = lists } ≡ tables_of new.store = λ i.
-      tables_of (record new.store {
-        constants = sym constants i;
-        arms = sym arms i;
-        keys = sym keys i;
-        others = sym others i;
-      }) in
-    record {
-      g = g;
-      is_code = record {
-        is_inside =
-            (omega (ap (λ (s : Span). s.start + s.len) header.0, start, size, ap length it.rows,
-                length-append old.store.instructions it.added,
-                length-map new.store.instructions instruction_of),
-              omega
-                (ap (λ (s : Span). s.start + s.len) header.2, spans.1, it.renumbers.same_length));
-        is_listing =
-            subst
-              (λ it.
-                IsListingOf it reading (written_in (tables_of new.store) (code_of code))
-                  source.declarations g)
-              later is_function;
-      };
-      rewrites = rewrites;
-      same_generics = generics;
-      compacts = compacted;
-      is_tidy = subst₂ IsTidy later (sym (is_listing ∙ all_kept)) (
-          is_tidy store written old.first_list plan types lists sweepable.orderly done.2 whole rows
-            sweepable.inside);
-      returns_last = λ p. subst ReturnsLast (sym is_listing) (returns (sym header.1 ∙ p));
-    }
+pub grown_is_long :
+    {A : Type 0} (old : List A) (count : ℕ) (value : A) → count ≤ length (grown old count value)
+grown_is_long old count value = omega (length-append old (replicate (count - length old) value),
+    length-replicate (count - length old) value)

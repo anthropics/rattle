@@ -1,322 +1,262 @@
 -- Modified by Anthropic, 2026-12-14
 
--- Lifetimes and borrows, as a proof uses them. Each rule also works inside an open invariant.
-mod Borrows {𝓁} where
+-- Fractured borrows, and inclusion between lifetimes that arises at run time.
+mod Inclusion {𝓁} where
 from Prim.Native.Nat use suc, ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, upd, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, seen, ◌at◌, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use Update, step_to
-from RattleAssertions.Quantifiers use exists, given
-from RattleAssertions.Shares use Share
-from RattleOwnership.Alive {𝓁} use alive, atom_alive, dead
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use Share, half, whole
+from RattleMachine.History use View
+from RattleOwnership.Alive {𝓁} use alive, atom_alive
 from RattleOwnership.Atom {𝓁} use is_atom_alive
-from RattleOwnership.Formula {𝓁} use Formula, fatom, ◌⋆◌
+from RattleOwnership.Formula {𝓁} use Formula, fatom
 from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
 from RattleOwnership.Stored.Meaning {𝓁} use mean
 from RattleOwnership.Stored.Setting {𝓁} use
-    Setting, borrow, fractured, immortal, included, lender, loan, owed, the_declarations,
+    Setting, fractured_loan, immortal, included, included_by, loan, share_of, the_declarations,
     the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use borrow_world, loan_world, world
-from RattleOwnership.Tokens use Portion, Token, entire, with_atom
-from RattleSep.Script {𝓁} use both_twice, resuming, ◌▸◌
+from RattleOwnership.Stored.World {𝓁} use borrow_world, fraction_slot, loan_world
+from RattleOwnership.Tokens use Portion, Token, halved, with_atom
+from RattleSep.Assertion {𝓁} use ⊆_least
+from RattleSep.Derived {𝓁} use acquire, seen_twice
+from RattleSep.Ghost {𝓁} use slots_add, slots_close, slots_open
+from RattleSep.Script {𝓁} use
+    both_twice, in_right, putting_off, resuming, update_at, using_layer, using_world, ◌▸◌
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, applied, assoc, assoc', assuming, comm, first, itself, mono, second, unchanged,
-    ◌⨾◌
+    add_emp, alone, applied, assoc, at_join, at_later, at_split, comm, emp_objective, itself, mono,
+    same, second, to_view, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use release
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use atom_ends, dead_by_atom, dead_shorter, dead_twice
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_child, ⊑_refl
-from RattleTypes.Stored.Inclusion {𝓁} use
-    Fractional, carve, extend, fraction_twice, fracture_loan, included_meet, included_shorter,
-    included_statically, included_trans, included_twice, lasts_as_long, prop_up
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give, there_is
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use loan_world_objective
+from RattleTypes.Alive {𝓁} use alive_anywhere, alive_join, alive_split, atom_join, atom_split
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_append, ⊑_child, ⊑_meet, ⊑_refl
 from RattleTypes.Stored.Loans {𝓁} use
-    already, collect, eventually_after, eventually_both, lender_waits, loan_close, loan_close_late,
-    loan_open, make_loan, new_atom
-from RattleTypes.Stored.World {𝓁} use eventually, on_borrows, on_loans
-from std.List use [], ◌++◌, ◌∷◌
+    eventually_both, eventually_mono, lender_waits, loan_close, loan_close_late, loan_open,
+    make_loan
+from RattleTypes.Stored.World {𝓁} use on_loans
+from std.List use List, [], ◌++◌, ◌∷◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A rule of `Loans.antt` as a ghost step.
-  pub ghost : {P Q : Assertion} (G : Assertion) → Update loan_world P Q → Update (world G) P Q
-  ghost G e = on_borrows _ (on_loans e)
+  -- A ghost step on I at the view where I lies, so that I doesn't come to depend on this thread.
+  pub at_old_view : {W P : Assertion} (I Q : Assertion) (τ : Token) (V : View)
+      → Objective W
+      → Objective P
+      → ((r : ℕ → Portion)
+          → let σ = record τ { portions = r } in Update W (I ∗ P ∗ alive σ) (I ∗ Q ∗ alive σ))
+      → Update W (I at V ∗ seen V ∗ P ∗ alive τ) (I at V ∗ Q ∗ alive τ)
+  at_old_view I Q τ V w p step = by do
+    begin [ "body", "seen", "p", "alive" ]
+    r ← obtain "alive" (alive_anywhere _)
+    have [ "alive" ] [ "alive", "back" ] (mono (at_later _ (⊆_least {V = V})) itself)
+    have [ "body", "p", "alive" ] [ "all" ]
+        (mono itself (mono (to_view V p) itself ⨾ at_join _ _ _) ⨾ at_join _ _ _)
+    update [ "all" ] [ "all" ] (update_at _ w (step r))
+    have [ "all", "seen" ] [ "body", "q", "alive" ]
+        (mono (at_split _ _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (acquire _))
+    finish [ "body", "q", "back", "alive" ] (mono itself (mono itself (applied _)))
 
-  -- ---- Lifetimes. `new_atom` and `atom_ends` serve those that don't nest.
+  pub fraction_twice : (κ : Lifetime) (Φ : Share → Formula)
+      → fractured_loan κ Φ ⊢ fractured_loan κ Φ ∗ fractured_loan κ Φ
+  unfolding fractured_loan
+  fraction_twice κ Φ = for_each λ t.
+      both_twice (S.fractions.twice _ _) (seen_twice _)
+      ⨾ mono (choosing _ t itself) (choosing _ t itself)
 
-  abbrev pub within : ℕ → Token → Token
-  within a τ = with_atom a entire τ
+  pub fracture_loan : (κ : Lifetime) (Φ : Share → Formula) (r : Share)
+      → Update borrow_world (loan κ (Φ r)) (fractured_loan κ Φ)
+  unfolding borrow_world fractured_loan
+  fracture_loan κ Φ r = in_right _ (
+      using_world (
+        by do
+          begin [ "slots", "loan" ]
+          n ← obtain "slots" itself
+          V ← obtain "loan" (there_is (λ s. loan κ (Φ s)) r ⨾ release)
+          have [ "loan" ] [ "loan", "seen" ] itself
+          update [ "slots", "loan" ] [ "slots", "entry" ]
+              (slots_add _ _ S.fractions fraction_slot (κ, Φ, V))
+          finish [ "slots", "entry", "seen" ]
+              (mono (choosing _ (suc n) itself) (choosing _ (n, V) itself))))
 
-  pub begin_lifetime :
-      (G : Assertion) (τ : Token) → Update (world G) (alive τ) (exists λ a. alive (within a τ))
-  unfolding alive
-  begin_lifetime G τ = by do
-    begin [ "alive" ]
-    update [] [ "atom" ] (ghost _ new_atom)
-    a ← obtain "atom" itself
-    finish [ "atom", "alive" ] (choosing _ a itself)
+  pub record Fractional (Φ : Share → Formula) : Type (𝓁 + 1) where
+    pub split : (r : Share) → mean (Φ r) ⊢ mean (Φ (half r)) ∗ mean (Φ (half r))
+    pub join : (r : Share) → mean (Φ (half r)) ∗ mean (Φ (half r)) ⊢ mean (Φ r)
 
-  pub end_lifetime : {W : Assertion} (a : ℕ) (τ : Token)
-      → Update W (alive (within a τ)) (alive τ ∗ dead (a ∷ τ.lifetime))
-  unfolding alive
-  end_lifetime a τ = by do
-    begin [ "atom", "alive" ]
-    update [ "atom" ] [ "atom" ] (basic (atom_ends _))
-    finish [ "alive", "atom" ] (mono itself (dead_by_atom a _))
-
-  -- ---- Full borrows
-
-  pub as_borrow : (κ : Lifetime) (P : Formula) → loan κ P ⊢ borrow κ P
-  unfolding borrow
-  as_borrow κ P = choosing _ κ (add_emp ⨾ mono (included_statically ⊑_refl) itself)
-
-  pub lend : (G : Assertion) (κ : Lifetime) (P : Formula)
-      → Update (world G) (mean P) (borrow κ P ∗ lender 0 κ P)
-  lend G κ P = ghost _ (make_loan 0 κ P) ▸ entailed (mono (as_borrow _ _) itself)
-
-  pub take_back : (G : Assertion) (age : ℕ) (κ : Lifetime) (P : Formula)
-      → Update (world G) (lender age κ P ∗ dead κ) (mean P ∗ dead κ)
-  take_back G age κ P = by do
-    begin [ "lender", "dead" ]
-    have [ "dead" ] [ "dead", "copy" ] (dead_twice _)
-    have [ "lender" ] [ "lender" ] (lender_waits _ _ _)
-    update [ "lender", "copy" ] [ "p" ] (ghost _ (collect age κ (mean P)))
-    finish [ "p", "dead" ] itself
-
-  pub borrow_included : (α κ : Lifetime) (P : Formula) → included α κ ∗ borrow κ P ⊢ borrow α P
-  unfolding borrow
-  borrow_included α κ P =
-      comm _ _
-      ⨾ for_each_beside _ _
-          λ β. choosing _ β (comm _ _ ⨾ assoc' _ _ _ ⨾ mono (included_trans _ _ _) itself)
-
-  pub borrow_shorter : {α κ : Lifetime} (P : Formula) → α ⊑ κ → borrow κ P ⊢ borrow α P
-  borrow_shorter P h = add_emp ⨾ mono (included_statically h) itself ⨾ borrow_included _ _ _
-
-  -- A borrow that the token τ has opened.
-  unfoldable pub opened : Lifetime → Formula → Token → Assertion
-  opened κ P τ = exists λ (t : Lifetime × Token × ℕ).
-      included κ t.0 ∗ owed t.2 t.0 P t.1 ∗ step_to borrow_world (alive t.1) (alive τ)
-
-  pub borrow_open : {κ : Lifetime} (G : Assertion) (τ : Token) (P : Formula)
-      → τ.lifetime ⊑ κ
-      → Update (world G) (borrow κ P ∗ alive τ) (opened κ P τ ∗ mean P)
-  unfolding borrow opened
-  borrow_open G τ P h = on_borrows _ (
-      by do
-        begin [ "borrow", "alive" ]
-        β ← obtain "borrow" itself
-        have [ "borrow" ] [ "included", "copy", "loan" ]
-            (mono (included_twice _ _) itself ⨾ assoc _ _ _)
-        update [ "copy", "alive" ] [ "alive" ] (extend _ _ h)
-        t ← obtain "alive" itself
-        have [ "alive" ] [ "alive", "step" ] itself
-        update [ "loan", "alive" ] [ "owed", "p" ] (on_loans (loan_open _ _ t.1))
-        age ← obtain "owed" itself
-        have [ "included", "owed", "step" ] [ "opened" ] itself
-        finish [ "opened", "p" ] (mono (choosing _ (β, t.0, age) itself) itself))
-
-  pub borrow_close : (G : Assertion) (κ : Lifetime) (τ : Token) (P : Formula)
-      → Update (world G) (opened κ P τ ∗ mean P) (borrow κ P ∗ alive τ)
-  unfolding borrow opened
-  borrow_close G κ τ P = on_borrows _ (
-      by do
-        begin [ "opened", "p" ]
-        t ← obtain "opened" itself
-        have [ "opened" ] [ "included", "owed", "step" ] itself
-        update [ "owed", "p" ] [ "loan", "alive" ] (on_loans (loan_close _ _ _ _))
-        update [ "step", "alive" ] [ "alive" ] (resuming _)
-        finish [ "included", "loan", "alive" ] (assoc' _ _ _ ⨾ mono (choosing _ t.0 itself) itself))
-
-  -- ---- Lending on. An open borrow is closed as borrows of its parts, for a lifetime α that is no
-  -- longer. That is splitting, reborrowing and consequence.
-
-  -- The parts L have been lent, and come back when ω ends.
-  pub lending : (α ω κ : Lifetime) → Formula → Token → (L : Assertion) → Assertion
-  lending α ω κ P τ L = exists λ (t : (β : Lifetime) × Token × ℕ × ω ⊑ β × ω ⊑ α).
-      included α ω
-      ∗ eventually (suc t.2) ω L
-      ∗ included κ t.0
-      ∗ owed t.2 t.0 P t.1
-      ∗ step_to borrow_world (alive t.1) (alive τ)
-
-  pub start_lending : {α κ : Lifetime} (P : Formula) (τ : Token)
-      → α ⊑ κ
-      → opened κ P τ ⊢ exists λ ω. lending α ω κ P τ emp
-  unfolding opened lending
-  start_lending {α} P τ h = for_each λ t. by do
-    from [ "included", "rest" ]
-    have [ "included" ] [ "included", "shorter" ]
-        (included_twice _ _ ⨾ mono itself (included_shorter _ h ⨾ included_meet _ _))
-    have [] [ "lent" ] (already (suc t.2) (meet α t.0) emp)
-    exact [ "shorter", "lent", "included", "rest" ]
-        (choosing _ (meet α t.0) (choosing _ (t.0, t.1, t.2, meet_right _ _, meet_left _ _) itself))
-
-  pub lending_lasts : (α ω κ : Lifetime) (P : Formula) (τ : Token) (L : Assertion)
-      → lending α ω κ P τ L ⊢ lending α ω κ P τ L ∗ given (ω ⊑ α) (included α ω)
-  unfolding lending
-  lending_lasts α ω κ P τ L = for_each λ t.
-      mono (included_twice _ _) itself
-      ⨾ assoc _ _ _
-      ⨾ comm _ _
-      ⨾ mono (choosing _ t itself) (give t.4)
-
-  pub lend_part : (G L : Assertion) (α ω κ : Lifetime) (P : Formula) (τ : Token) (A : Formula)
-      → Update
-          (world G)
-          (lending α ω κ P τ L ∗ mean A)
-          (lending α ω κ P τ (mean A ∗ L) ∗ borrow α A)
-  unfolding lending borrow
-  lend_part G L α ω κ P τ A = by do
-    begin [ "lending", "a" ]
-    t ← obtain "lending" itself
-    have [ "lending" ] [ "included", "copy", "lent", "rest" ]
-        (mono (included_twice _ _) itself ⨾ assoc _ _ _)
-    update [ "a" ] [ "loan", "lender" ] (ghost _ (make_loan (suc t.2) ω A))
-    have [ "lender", "lent" ] [ "lent" ]
-        (mono (lender_waits _ _ _) itself ⨾ eventually_both (suc t.2) ω (mean A) L)
-    have [ "included", "lent", "rest" ] [ "lending" ] itself
-    finish [ "lending", "copy", "loan" ] (mono (choosing _ t itself) (choosing _ ω itself))
-
-  -- F is what isn't lent. It waits with the way back, which may update ghost state.
-  pub end_lending_after : (G L F : Assertion) (α ω κ : Lifetime) (τ : Token) (P : Formula)
-      → dead ω ∗ L ∗ F ⊢ upd (mean P)
-      → Update (world G) (lending α ω κ P τ L ∗ F) ((dead α -∗ borrow κ P) ∗ alive τ)
-  unfolding lending borrow
-  end_lending_after G L F α ω κ τ P back = on_borrows _ (
-      by do
-        begin [ "lending", "frame" ]
-        t ← obtain "lending" itself
-        have [ "lending" ] [ "_", "lent", "included", "owed", "step" ] itself
-        have [ "lent", "frame" ] [ "lent" ] (eventually_after (suc t.2) ω L F (mean P) back)
-        update [ "owed", "lent" ] [ "later", "alive" ] (on_loans (loan_close_late _ _ _ t.3))
-        update [ "step", "alive" ] [ "alive" ] (resuming _)
-        have [ "included", "later" ] [ "later" ] (
-            assuming _ (dead α) (borrow κ P) (
-              assoc _ _ _
-              ⨾ choosing _ t.0 (mono itself (mono itself (dead_shorter t.4) ⨾ applied _))))
-        finish [ "later", "alive" ] itself)
-
-  pub end_lending : (G L F : Assertion) (α ω κ : Lifetime) (τ : Token) (P : Formula)
-      → dead ω ∗ L ∗ F ⊢ mean P
-      → Update (world G) (lending α ω κ P τ L ∗ F) ((dead α -∗ borrow κ P) ∗ alive τ)
-  end_lending G L F α ω κ τ P back = end_lending_after G L F α ω κ τ P (back ⨾ unchanged)
-
-  pub lend_one : {α κ : Lifetime} (G F : Assertion) (τ : Token) (P A : Formula)
-      → α ⊑ κ
-      → mean A ∗ F ⊢ mean P
-      → Update (world G) (opened κ P τ ∗ mean A ∗ F) (borrow α A ∗ (dead α -∗ borrow κ P) ∗ alive τ)
-  lend_one G F τ P A h back = by do
-    begin [ "lending", "a", "frame" ]
-    ω ← obtain "lending" (start_lending _ _ h)
-    update [ "lending", "a" ] [ "lending", "a" ] (lend_part _ _ _ _ _ _ _ A)
-    update [ "lending", "frame" ] [ "rest" ]
-        (end_lending _ _ _ _ _ _ _ P (second _ ⨾ mono (first _) itself ⨾ back))
-    finish [ "a", "rest" ] itself
-
-  pub borrow_iff : {κ : Lifetime} (G : Assertion) (τ : Token) (P A : Formula)
-      → τ.lifetime ⊑ κ
-      → mean P ⊢ mean A
-      → mean A ⊢ mean P
-      → Update (world G) (borrow κ P ∗ alive τ) (borrow κ A ∗ alive τ)
-  borrow_iff {κ} G τ P A h forth back = by do
-    begin [ "both" ]
-    update [ "both" ] [ "opened", "p" ] (borrow_open _ _ _ h)
-    have [ "p" ] [ "a" ] (forth ⨾ alone)
-    update [ "opened", "a" ] [ "a", "_", "alive" ]
-        (lend_one _ _ _ P A (⊑_refl {α = κ}) (first _ ⨾ back))
-    finish [ "a", "alive" ] itself
-
-  pub borrow_split : {κ : Lifetime} (G : Assertion) (τ : Token) (A B : Formula)
-      → τ.lifetime ⊑ κ
-      → Update (world G) (borrow κ (A ⋆ B) ∗ alive τ) (borrow κ A ∗ borrow κ B ∗ alive τ)
-  borrow_split {κ} G τ A B h = by do
-    begin [ "both" ]
-    update [ "both" ] [ "lending", "a", "b" ] (borrow_open G τ (A ⋆ B) h)
-    ω ← obtain "lending" (start_lending _ _ (⊑_refl {α = κ}))
-    update [ "lending", "b" ] [ "lending", "b" ] (lend_part _ _ _ _ _ _ _ B)
-    update [ "lending", "a" ] [ "lending", "a" ] (lend_part _ _ _ _ _ _ _ A)
-    have [] [ "nothing" ] itself
-    update [ "lending", "nothing" ] [ "_", "alive" ]
-        (end_lending _ _ _ _ _ _ _ (A ⋆ B) (second _ ⨾ first _ ⨾ mono itself (first _)))
-    finish [ "a", "b", "alive" ] itself
-
-  -- A borrow of some of an atom's token shows that the atom outlives the borrow.
-  pub outlives : (G : Assertion) (κ : Lifetime) (a : ℕ) (q : Portion)
-      → Update (world G) (borrow κ (fatom (is_atom_alive a q))) (included κ [ a ])
-  unfolding borrow
-  outlives G κ a q = on_borrows _ (
-      by do
-        begin [ "borrow" ]
-        β ← obtain "borrow" itself
-        have [ "borrow" ] [ "included", "loan" ] itself
-        update [ "loan" ] [ "more" ] (prop_up _ _ _)
-        have [] [ "less" ] (included_statically (⊑_child {a = a} (⊑_static {α = β})))
-        finish [ "included", "more", "less" ]
-            (mono itself (included_trans _ _ _) ⨾ included_trans _ _ _))
-
-  -- For a loan that escapes on this branch. Its lifetime can no longer be ended.
-  pub keep_forever :
-      (G : Assertion) (a : ℕ) (q : Portion) → Update (world G) (atom_alive a q) (immortal [ a ])
-  keep_forever G a q =
-      lend G [] (fatom (is_atom_alive a q)) ▸ entailed (first _) ▸ outlives G [] a q
-
-  pub keep_lifetime : (G : Assertion) (a : ℕ) (τ : Token)
-      → Update (world G) (alive (within a τ)) (alive τ ∗ immortal [ a ])
-  unfolding alive
-  keep_lifetime G a τ = by do
-    begin [ "atom", "alive" ]
-    update [ "atom" ] [ "atom" ] (keep_forever G a entire)
-    finish [ "alive", "atom" ] itself
-
-  pub borrow_longer : (Δ κ : Lifetime) (P : Formula) → immortal Δ ∗ borrow (Δ ++ κ) P ⊢ borrow κ P
-  borrow_longer Δ κ P = mono (lasts_as_long Δ κ) itself ⨾ borrow_included _ _ _
-
-  -- ---- Fractured borrows
-
-  pub fracture : (G : Assertion) (κ : Lifetime) (Φ : Share → Formula) (r : Share)
-      → Update (world G) (borrow κ (Φ r)) (fractured κ Φ)
-  unfolding borrow fractured
-  fracture G κ Φ r = on_borrows _ (
-      by do
-        begin [ "borrow" ]
-        β ← obtain "borrow" itself
-        have [ "borrow" ] [ "included", "loan" ] itself
-        update [ "loan" ] [ "loan" ] (fracture_loan _ Φ r)
-        finish [ "included", "loan" ] (choosing _ β itself))
-
-  pub fractured_included :
-      (α κ : Lifetime) (Φ : Share → Formula) → included α κ ∗ fractured κ Φ ⊢ fractured α Φ
-  unfolding fractured
-  fractured_included α κ Φ =
-      comm _ _
-      ⨾ for_each_beside _ _
-          λ β. choosing _ β (comm _ _ ⨾ assoc' _ _ _ ⨾ mono (included_trans _ _ _) itself)
-
-  pub fractured_twice :
-      (κ : Lifetime) (Φ : Share → Formula) → fractured κ Φ ⊢ fractured κ Φ ∗ fractured κ Φ
-  unfolding fractured
-  fractured_twice κ Φ = for_each λ β.
-      both_twice (included_twice _ _) (fraction_twice _ _)
-      ⨾ mono (choosing _ β itself) (choosing _ β itself)
-
-  pub fractured_open : {κ : Lifetime} {Φ : Share → Formula} (G : Assertion) (τ : Token)
+  halve_loan : {κ : Lifetime} {Φ : Share → Formula} (τ : Token)
       → Fractional Φ
       → τ.lifetime ⊑ κ
-      → Update (world G) (fractured κ Φ ∗ alive τ) (exists λ r. opened κ (Φ r) τ ∗ mean (Φ r))
-  unfolding fractured opened
-  fractured_open G τ laws h = on_borrows _ (
+      → let some_loan = exists λ r. loan κ (Φ r) in
+        Update loan_world (some_loan ∗ emp ∗ alive τ) (some_loan ∗ some_loan ∗ alive τ)
+  halve_loan {κ} {Φ} τ laws h = by do
+    begin [ "loan", "_", "alive" ]
+    r ← obtain "loan" itself
+    update [ "loan", "alive" ] [ "owed", "p" ] (loan_open _ _ h)
+    age ← obtain "owed" itself
+    have [ "p" ] [ "a", "b" ] (laws.split r)
+    update [ "a" ] [ "a", "lent a" ] (make_loan (suc age) κ (Φ (half r)))
+    update [ "b" ] [ "b", "lent b" ] (make_loan (suc age) κ (Φ (half r)))
+    have [ "lent a", "lent b" ] [ "back" ] (
+        mono (lender_waits _ _ _) (lender_waits _ _ _)
+        ⨾ eventually_both _ _ _ _
+        ⨾ eventually_mono _ _ (laws.join r))
+    update [ "owed", "back" ] [ "_", "alive" ] (loan_close_late _ _ _ (⊑_refl {α = κ}))
+    finish [ "a", "b", "alive" ]
+        (mono (choosing _ (half r) itself) (mono (choosing _ (half r) itself) itself))
+
+  pub carve : {κ : Lifetime} {Φ : Share → Formula} (τ : Token)
+      → Fractional Φ
+      → τ.lifetime ⊑ κ
+      → Update borrow_world (fractured_loan κ Φ ∗ alive τ) ((exists λ r. loan κ (Φ r)) ∗ alive τ)
+  unfolding borrow_world fractured_loan
+  carve {κ} {Φ} τ laws h = using_layer _ (
       by do
-        begin [ "fractured", "alive" ]
-        β ← obtain "fractured" itself
-        have [ "fractured" ] [ "included", "copy", "loan" ]
-            (mono (included_twice _ _) itself ⨾ assoc _ _ _)
-        update [ "copy", "alive" ] [ "alive" ] (extend _ _ h)
-        t ← obtain "alive" itself
-        have [ "alive" ] [ "alive", "step" ] itself
-        update [ "loan", "alive" ] [ "loan", "alive" ] (carve _ laws t.1)
-        r ← obtain "loan" itself
-        update [ "loan", "alive" ] [ "owed", "p" ] (on_loans (loan_open _ _ t.1))
-        age ← obtain "owed" itself
-        have [ "included", "owed", "step" ] [ "opened" ] itself
-        finish [ "opened", "p" ] (choosing _ r (mono (choosing _ (β, t.0, age) itself) itself)))
+        begin [ "slots", "entry", "alive" ]
+        n ← obtain "slots" itself
+        t ← obtain "entry" itself
+        have [ "entry" ] [ "entry", "seen", "nothing" ] (mono itself alone)
+        have [ "slots", "entry" ] [ "slots", "_", "body" ]
+            (slots_open _ _ S.fractions t.0 (κ, Φ, t.1))
+        update [ "body", "seen", "nothing", "alive" ] [ "body", "rest" ] (
+            at_old_view (exists λ r. loan κ (Φ r)) (exists λ r. loan κ (Φ r)) τ t.1
+              loan_world_objective emp_objective λ r. halve_loan (record τ { portions = r }) laws h)
+        have [ "slots", "body" ] [ "slots" ] (slots_close _ _ _ _)
+        finish [ "slots", "rest" ] (mono (choosing _ n itself) itself))
+
+  -- ---- Inclusion
+
+  by_shorter : {α κ : Lifetime} (reasons : List ℕ) (β : Lifetime)
+      → α ⊑ κ
+      → included_by reasons κ β ⊢ included_by reasons α β
+  by_shorter [] β h = for_each λ l. give (⊑_trans h l)
+  by_shorter (a ∷ rest) β h =
+      mono (for_each λ t. choosing _ (t.0, t.1, ⊑_trans h t.2) itself)
+        (by_shorter rest β (⊑_child h))
+
+  by_twice : (reasons : List ℕ) (κ β : Lifetime)
+      → included_by reasons κ β ⊢ included_by reasons κ β ∗ included_by reasons κ β
+  by_twice [] κ β = for_each λ l. add_emp ⨾ mono (give l) (give l)
+  by_twice (a ∷ rest) κ β =
+      both_twice
+        (for_each λ t. fraction_twice _ _ ⨾ mono (choosing _ t itself) (choosing _ t itself))
+        (by_twice rest (a ∷ κ) β)
+
+  by_trans : (one two : List ℕ) (κ β γ : Lifetime)
+      → included_by one κ β ∗ included_by two β γ ⊢ included κ γ
+  unfolding included
+  by_trans [] two κ β γ = for_each_beside _ _ λ l. second _ ⨾ choosing _ two (by_shorter two γ l)
+  by_trans (a ∷ rest) two κ β γ =
+      assoc _ _ _
+      ⨾ mono itself (by_trans rest two (a ∷ κ) β γ)
+      ⨾ comm _ _
+      ⨾ for_each_beside _ _ λ all. choosing _ (a ∷ all) (comm _ _)
+
+  by_meet : {κ α : Lifetime} (reasons : List ℕ) (β : Lifetime)
+      → κ ⊑ α
+      → included_by reasons κ β ⊢ included_by reasons κ (meet α β)
+  by_meet [] β h = for_each λ l. give (⊑_meet h l)
+  by_meet (a ∷ rest) β h = mono itself (by_meet rest β (⊑_trans ⊑_parent h))
+
+  pub included_statically : {κ β : Lifetime} → κ ⊑ β → emp ⊢ included κ β
+  unfolding included
+  included_statically h = choosing _ [] (give h)
+
+  pub included_shorter : {α κ : Lifetime} (β : Lifetime) → α ⊑ κ → included κ β ⊢ included α β
+  unfolding included
+  included_shorter β h = for_each λ reasons. choosing _ reasons (by_shorter reasons β h)
+
+  pub included_twice : (κ β : Lifetime) → included κ β ⊢ included κ β ∗ included κ β
+  unfolding included
+  included_twice κ β =
+      for_each λ reasons.
+        by_twice reasons κ β ⨾ mono (choosing _ reasons itself) (choosing _ reasons itself)
+
+  pub included_trans : (κ β γ : Lifetime) → included κ β ∗ included β γ ⊢ included κ γ
+  unfolding included
+  included_trans κ β γ =
+      for_each_beside _ _
+        λ one. comm _ _ ⨾ for_each_beside _ _ λ two. comm _ _ ⨾ by_trans one two κ β γ
+
+  pub included_meet : (κ β : Lifetime) → included κ β ⊢ included κ (meet κ β)
+  unfolding included
+  included_meet κ β = for_each λ reasons. choosing _ reasons (by_meet reasons β ⊑_refl)
+
+  pub lasts_as_long : (Δ κ : Lifetime) → immortal Δ ⊢ included κ (Δ ++ κ)
+  lasts_as_long Δ κ =
+      included_shorter _ (⊑_static {α = κ})
+      ⨾ included_meet _ _
+      ⨾ alone
+      ⨾ mono itself (included_statically (⊑_append (meet_right κ Δ) (meet_left κ Δ)))
+      ⨾ included_trans _ _ _
+
+  pub nothing_ends : {P : Assertion} → P ⊢ immortal [] ∗ P
+  nothing_ends = add_emp ⨾ mono (included_statically ⊑_refl) itself
+
+  pub immortal_both : (Δ Δ' : Lifetime) → immortal Δ' ∗ immortal Δ ⊢ immortal (Δ ++ Δ')
+  immortal_both Δ Δ' = mono itself (lasts_as_long Δ Δ') ⨾ included_trans _ _ _
+
+  -- Lending part of an atom's token for κ makes the atom outlive κ.
+  pub prop_up : (κ : Lifetime) (a : ℕ) (q : Portion)
+      → Update borrow_world (loan κ (fatom (is_atom_alive a q))) (included κ (a ∷ κ))
+  unfolding included
+  prop_up κ a q =
+      fracture_loan _ (λ r. fatom (is_atom_alive a (share_of r q))) whole
+      ▸ entailed (choosing _ [ a ] (alone ⨾ mono (choosing _ (κ, q, ⊑_refl) itself) (give ⊑_refl)))
+
+  -- A token for β as well, until it is handed back.
+  abbrev pub extended : Token → Lifetime → Assertion
+  extended τ β = exists λ (t : (σ : Token) × σ.lifetime ⊑ β × σ.lifetime ⊑ τ.lifetime).
+      alive t.0 ∗ step_to borrow_world (alive t.0) (alive τ)
+
+  extend_by : (reasons : List ℕ) (κ β : Lifetime) (τ : Token)
+      → τ.lifetime ⊑ κ
+      → Update borrow_world (included_by reasons κ β ∗ alive τ) (extended τ β)
+  unfolding alive
+  extend_by [] κ β τ h = entailed (
+      for_each_beside _ _ λ l.
+        choosing _ (τ, ⊑_trans h l, ⊑_refl)
+          (comm _ _ ⨾ mono itself (putting_off _ _ (entailed (second _)))))
+  extend_by (a ∷ rest) κ β τ h = by do
+    begin [ "reasons", "alive" ]
+    have [ "reasons" ] [ "prop", "reasons" ] itself
+    p ← obtain "prop" itself
+    let lasts = ⊑_trans h p.2
+    let laws : Fractional (λ r. fatom (is_atom_alive a (share_of r p.1))) = record {
+      split = λ r. atom_split _ _;
+      join = λ r. (atom_join _) (share_of r p.1);
+    }
+    update [ "prop", "alive" ] [ "loan", "alive" ] (carve _ laws lasts)
+    r ← obtain "loan" itself
+    have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
+    update [ "loan", "spare" ] [ "owed", "atom" ] (on_loans (loan_open (halved τ) _ lasts))
+    age ← obtain "owed" itself
+    let wider = with_atom a (share_of r p.1) (halved τ)
+    update [ "reasons", "atom", "alive" ] [ "extended" ]
+        (extend_by rest (a ∷ κ) β wider (⊑_child h))
+    t ← obtain "extended" itself
+    finish [ "extended", "owed" ] (
+        choosing _ (t.0, t.1, ⊑_trans t.2 ⊑_parent)
+          (assoc _ _ _
+            ⨾ mono itself (
+                putting_off _ _ (
+                  by do
+                    begin [ "closing", "alive" ]
+                    have [ "closing" ] [ "step", "owed" ] itself
+                    update [ "step", "alive" ] [ "alive" ]
+                        (resuming {W = borrow_world} {Q = alive wider} (alive t.0))
+                    have [ "alive" ] [ "atom", "alive" ]
+                        (same (atom_alive a (share_of r p.1) ∗ alive (halved τ)))
+                    update [ "owed", "atom" ] [ "_", "spare" ] (on_loans (loan_close _ _ _ _))
+                    finish [ "alive", "spare" ] (alive_join τ)))))
+
+  pub extend : {κ : Lifetime} (β : Lifetime) (τ : Token)
+      → τ.lifetime ⊑ κ
+      → Update borrow_world (included κ β ∗ alive τ) (extended τ β)
+  unfolding included
+  extend β τ h = by do
+    begin [ "included", "alive" ]
+    reasons ← obtain "included" itself
+    update [ "included", "alive" ] [ "extended" ] (extend_by reasons _ β τ h)
+    finish [ "extended" ] itself

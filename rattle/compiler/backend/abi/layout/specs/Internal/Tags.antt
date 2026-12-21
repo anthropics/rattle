@@ -1,17 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The model of a `Tag`, and what holds of each one.
-
-from Prim.Native.Nat use ℕ
-from RattleUsable.Conditions use IsTagSize
-from std.Logic use ◌⊎◌
+from RattleLanguage.Options use bind, traverse
+from std.List use List, ◌++◌
+use std.Option as maybe
+from std.Option use some
 from std.Path use ◌≡◌
 
-pub record Bytes : Type 0 where
-  pub offset : ℕ
-  pub size : ℕ
-
--- The size of a tag, or of no tag.
-abbrev pub IsNarrow : (size : ℕ) → Type 0
-IsNarrow size = (size ≡ 0) ⊎ IsTagSize size
+-- A loop has found `done`, and has `rest` to go.
+pub record Traverses {A B : Type 0} (f : A → maybe.Option B) (whole : List A) (done : List B)
+    (rest : List A) : Type 0 where
+  pub is : traverse f whole ≡ bind (traverse f rest) λ more. some (done ++ more)

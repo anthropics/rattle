@@ -1,65 +1,17 @@
 -- expect: accept
+-- nf: resizing₀
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An operator may have the part `←` in its name. The print of built text writes a full call of such an operator prefix, `←◌⇢◌ n b` and
--- `◌←◌ n x`, and a section as it is: in operator form the call would be taken for a nested action where it stands first in a bracket, and for a bind where it is a
--- statement of a `do` block. The test of the fixtures' prints holds this file to that: each print reads back.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The built-in module `Prim.Axiom` (docs/elaborator/s1-pipeline.md §1.4) states
+-- the classical principles LEM, AC and propositional resizing as TYPES and proves LEM ⇒ resizing.
+-- It is NOT open: this file imports what it uses. An anonymous module over (lem : LEM) resizes a
+-- proposition of level ℓ to level 0 with the theorem; `resizing₀`'s normal form pins the statement's
+-- exact formulation at levels 0, 0 (HoTT Book Axiom 3.5.5 as logical equivalence).
+from Prim.Axiom use Lem, PropResizing, Lem→PropResizing
 
-abbrev W : Type 0 → Type 1
-W A = (A → Type 0) → Type 0
+mod _ {ℓ} (lem : Lem {ℓ}) where
+  abbrev small : (P : Type ℓ) → IsProp P → (Q : Type 0) × IsProp Q × (P → Q) × (Q → P)
+  small = Lem→PropResizing {ℓ, 0} lem
 
-infixl 1 ◌>>=◌ ◌>>◌
-abbrev ◌>>=◌ : {A B : Type 0} → W A → (A → W B) → W B
-m >>= f = λ k. m (λ a. f a k)
-
-abbrev ◌>>◌ : {A B : Type 0} → W A → W B → W B
-m >> n = m >>= (λ _. n)
-
-abbrev idf : ℕ → ℕ
-idf n = n
-
-infixr 20 ←◌⇢◌
-abbrev ←◌⇢◌ : ℕ → ℕ → ℕ
-← a ⇢ b = a
-
-abbrev alone : ℕ → ℕ
-alone n = ← n ⇢ zero
-
-abbrev as-an-argument : ℕ → ℕ
-as-an-argument n = idf (←◌⇢◌ n zero)
-
-abbrev a-section-applied : ℕ → ℕ → ℕ
-a-section-applied b c = (←◌⇢ b) c
-
-abbrev a-section-in-a-let : ℕ → ℕ
-a-section-in-a-let b = let y = (←◌⇢ b) in y zero
-
-infix 4 ◌←◌
-abbrev ◌←◌ : ℕ → ℕ → W ℕ
-◌←◌ a b = λ k. k a
-
-abbrev first-in-a-bracket : ℕ → W ℕ
-first-in-a-bracket n = (n ← n)
-
-abbrev statements : ℕ → W ℕ
-statements n = do
-  x ← (n ← n)
-  (suc n ← x)
-  (n ← x)
-
-infix 4 ◌∙◌←◌
-abbrev ◌∙◌←◌ : ℕ → ℕ → (ℕ → ℕ) → ℕ
-◌∙◌←◌ a b f = f a
-
--- the last operand reaches as far right as it can, in prefix form too
-abbrev a-λ-at-the-end : ℕ → ℕ
-a-λ-at-the-end n = n ∙ n ← λ x. x
-
-abbrev a-let-at-the-end : ℕ → ℕ
-a-let-at-the-end n = n ∙ n ← let g = idf in g
-
-abbrev under-an-argument : ℕ → ℕ
-under-an-argument n = idf (n ∙ n ← λ x. suc x)
+abbrev resizing₀ : Type 1
+resizing₀ = PropResizing {0, 0}

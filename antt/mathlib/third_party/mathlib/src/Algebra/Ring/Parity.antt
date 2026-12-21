@@ -1,857 +1,831 @@
--- Copyright (c) 2022 Damiano Testa. All rights reserved.
+-- Copyright (c) 2021 Benjamin Davidson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Benjamin Davidson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Even and odd elements in rings
+-- # Periodicity
 --
--- This file defines odd elements and proves some general facts about even and odd elements of
--- rings.
+-- In this file we define and then prove facts about periodic and antiperiodic functions.
 --
--- As opposed to evenness, `Odd` does not have a multiplicative counterpart.
+-- ## Main definitions
 --
--- ## See also
+-- * `Periodic`: A function `f` is *periodic* if `(x : _) → f (x + c) ≡ f x`.
+--   `f` is referred to as periodic with period `c` or `c`-periodic.
 --
--- `mathlib.Algebra.Group.Even` for the definition of even elements.
+-- * `Antiperiodic`: A function `f` is *antiperiodic* if `(x : _) → f (x + c) ≡ - f x`.
+--   `f` is referred to as antiperiodic with antiperiod `c` or `c`-antiperiodic.
+--
+-- Note that any `c`-antiperiodic function will necessarily also be `ℕ# 2 • c`-periodic.
+--
+-- ## Tags
+--
+-- period, periodic, periodicity, antiperiodic
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast,
-    has_neg as Int-has_neg
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, #⟨◌⟩
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_mul as Nat-has_mul,
-    has_sub as Nat-has_sub
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, ℤ#, ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.Group.Action.Defs use
+    AddAction-to_add_semigroup_action, AddMonoid-to_add_action, AddSemigroupAction-to_vadd,
+    one-smul, smul-inv-smul, vadd_of_add
 from mathlib.Algebra.Group.Basic use
-    add_left_comm, add_right_comm, eq-sub_iff_add-eq, neg-add, one-zpow, zpow-mul, zpow-neg
-from mathlib.Algebra.Group.Defs use neg-add_cancel_right, sub-add_cancel
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    add-eq_of_eq-neg-add, add-zsmul, add_right_comm, mul-zsmul, neg-eq_iff_eq-neg, neg-zsmul,
+    sub-eq-neg-add, sub-sub
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
+    sub-add_cancel
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, DivisionMonoid,
-    DivisionMonoid-to_div_inv_monoid, InvOneClass-to_one, InvolutiveNeg-to_neg,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, inv-one, neg-neg, sub-eq-add-neg,
-    zpow-nat_cast, zpow-two
-from mathlib.Algebra.Group.Even use Even, Evenᵖ, IsSquare, IsSquareᵖ, even-neg, even-negᵖ
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-add, map-one
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
-from mathlib.Algebra.Group.Int.Even use Int-decidable_pred_even
+    DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_involutive_inv, InvOneClass-to_inv,
+    InvolutiveNeg, InvolutiveNeg-to_neg, NegZeroClass, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid,
+    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid, SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    ZSMul-to_smul, inv-inv, nat_cast-zsmul, neg-neg, neg-zero, neg_succ-zsmul, one-zsmul,
+    sub-eq-add-neg, two-zsmul
+from mathlib.Algebra.Group.Embedding use add_right_embedding, add_right_embedding_apply
+from mathlib.Algebra.Group.Hom.Defs use
+    AddHom-add_hom_class, AddHom-coded, AddHom-fun_like, AddHom-fun_like-coe, map-add, ◌→ₙ+◌
+from mathlib.Algebra.Group.Int.Defs use Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, Monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
-    NSMul-to_smul, add-zero, mul-one, one-mul, one-pow, pow-add, pow-mul, pow-one, pow-succ,
-    pow-zero, sq, zero-add
-from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid,
+    Monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass, NSMul-to_smul,
+    add-nsmul, add-zero, mul-nsmul, one-mul, one-nsmul, one-pow, pow-add, pow-one, two-nsmul,
+    zero-add, zero-nsmul
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid, Pi-comm_monoid, Pi-involutive_neg
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, IsCancelAdd, IsCancelAdd-to_is_right_cancel_add,
-    Semigroup-to_mul, add_assoc, add_comm, add_right_cancel, mul_assoc, mul_comm
-from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-has_inv
-use mathlib.Algebra.Group.Units.Defs.Units
+    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma, AddSemigroup,
+    AddSemigroup-to_add, IsRightCancelAdd, add_assoc, add_comm, mul_comm
+from mathlib.Algebra.Group.Subgroup.Actions use AddSubgroup-add_action_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Defs use
+    AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-set_like,
+    AddSubgroup-set_like-sort, AddSubgroupClass-to_add_submonoid_class
+use mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup
+from mathlib.Algebra.Group.Submonoid.Defs use
+    AddSubmonoid-set_like, AddSubmonoid-set_like-sort, AddSubmonoidClass-to_add_monoid
+use mathlib.Algebra.Group.Submonoid.Membership.AddSubmonoid
+from mathlib.Algebra.Group.Submonoid.MulAction use AddSubmonoid-vadd
+from mathlib.Algebra.Group.TypeTags.Basic use Additive
+from mathlib.Algebra.Group.Units.Defs use Units-computes
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-add, smul-neg
 from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass, MulZeroClass-to_mul, SemigroupWithZero-to_semigroup, mul-zero, zero-mul
-use mathlib.Algebra.Ring as Up
-from mathlib.Algebra.Ring.Basic use inv-neg
-from mathlib.Algebra.Ring.Commute use neg-sq
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, zero-mul
+from mathlib.Algebra.Module.NatInt use
+    mul_action_int_of_subtraction_monoid, mul_action_nat_of_add_monoid
+from mathlib.Algebra.Notation.Pi.Defs use
+    Pi-has_add, Pi-has_div, Pi-has_mul, Pi-has_neg, Pi-has_one, Pi-has_smul, Pi-has_sub,
+    Pi-has_vadd, Pi-has_zero
+from mathlib.Algebra.Quotient use HasQuotient-Quotient, ◌⧸◌
+from mathlib.Algebra.Ring.Basic use neg-div-neg-eq
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_non_unital_comm_semiring, Distrib-left_distrib_class,
-    Distrib-right_distrib_class, Distrib-to_mul, HasDistribNeg, HasDistribNeg-to_involutive_neg,
-    LeftDistribClass, NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, Distrib-right_distrib_class, Distrib-to_add,
+    Distrib-to_mul, HasDistribNeg, HasDistribNeg-to_involutive_neg, NonAssocRing,
+    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_assoc_semiring,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
     NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
     NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalSemiring-to_semigroup_with_zero,
-    RightDistribClass, Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, add-mul,
-    distrib_of_semiring, mul-add, mul-neg, mul_zero_class_of_semiring, neg-mul-neg, nsmul-eq-mul,
-    two-mul
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class, RingHomClass
-from mathlib.Algebra.Ring.Nat use
-    Nat-add_monoid_with_one, Nat-comm_semiring, Nat-distrib, Nat-non_assoc_semiring, Nat-semiring
-from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring-to_semiring, Semiring-to_monoid, add-mul,
+    mul-neg, mul_zero_one_class_of_semiring, neg-mul, nsmul-eq-mul
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+from mathlib.Algebra.Ring.Nat use Nat-distrib
+use mathlib.Algebra.Ring.Parity.Even
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Logic.Basic use Xor, Xorᵖ, not_iff_not
-use mathlib.Basic.Logic.Basic.Xor
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-use mathlib.Core.Grind.Norm.Grind
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommSemiring-to_semiring, Grind-Semiring-to_add, Grind-Semiring-to_mul
-from mathlib.Core.GrindInstances.Ring.Nat use Grind-comm_semiring_nat
-from mathlib.Core.Prelude use
-    DecidablePred, Nat-decidable_eq, Nat-has_mod, Nat-nat_pow, has_pow_nat, id, if◌then◌else◌
-from mathlib.Core.PropLemmas use decidable_of_iff, ite-eq_left_iff, ite-eq_right_iff
-from mathlib.Core.SimpLemmas use ite_congr
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
+    AddCommGroupWithOne-to_add_group_with_one, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
+from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
 from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, one-add-one-eq-two
-from mathlib.Data.Nat.Init use Nat-at_least_two_hadd
-from mathlib.Data.Set.Defs use Set, set_of
-from mathlib.Instances.Parts.Algebra use add_groups, basics, groups_with_zero, hom_classes
-from mathlib.Logic.Function.Basic use Involutive
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast
+from mathlib.Dynamics.PeriodicPts.Defs use IsPeriodicPt, IsPeriodicPtᵖ
+from mathlib.GroupTheory.Coset.Defs use QuotientAddGroup-has_quotient_add_subgroup
+use mathlib.GroupTheory.Coset.Defs.QuotientAddGroup
+from mathlib.Instances.Parts.Data use basics, class_codes, integers, monoids, naturals, set_like
+use mathlib.Logic.Function.Defs.IsFixedPt
 from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Logic.Function.Iterate.Function
 from mathlib.Prelude.Base use
-    Add, Coded, El, Mul, by_em, code_of, dec, dec_iff, enc, enc_iff, eq-true, eqv, iff_by, in_and,
-    in_eq, in_ex, in_left, in_not, in_refl, in_right, no_confusion_of_nat, obtain, of_true, or_elim,
-    or_inl, or_inr, out_eq, out_ex, propext, refl, subst, suc, suppose_not, sym, zero, Ω, ℕ, ℕ#, ℤ,
-    ↔-false, ↔_symm, ∃, ∃_reads, ∃ᵖ, ∥∥₁_map, ≡_reads, ⊤ᵖ, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
-    ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌
+    Add, Coded, Div, El, List, Mul, Neg, SMul, Sub, VAdd, ap, ap₂, code_of, dec, enc, fun_ext,
+    in_all, in_eq, obtain, or_elim, out_eq, out_ex, refl, subst, suc, sym, zero, Π_reads, Ω, ℕ, ℕ#,
+    ℤ, ∃, ≡_reads, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌,
+    ◌≡◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Finset, Finset-set_like, Injective, IsFixedPtᵖ, List-has_membership, Multiset,
+    Multiset-has_membership, RightInverse, Set, Setoid-r, ◌∘◌
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Logic use prop, tauto
+from std.List use [], ◌∷◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-use std.Logic.Or
-mod Commute where
-  pub from mathlib.Algebra.Group.Semigroup.Commute use eq
-  pub from mathlib.Data.Nat.Cast.Commute.Commute use of_nat_right
-pub mod Dvd where
-  pub from mathlib.Algebra.Divisibility.Basic.Dvd use dvd-trans
-pub mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use
-      add, add_self, fold, iff_exists_two-nsmul, neg, sub, «unfold»
-mod Function where
-  pub from mathlib.Core.Core.Function use id-comp
-  pub from mathlib.Logic.Function.Iterate.Function use
-      iterate-add, iterate-id, iterate-mul, iterate-one, iterate-succ
+pub mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      prod-map-to_list, sum-map, sum-map-to_list, sum-neg_distrib
+  pub from mathlib.Data.Finset.Dedup.Finset use mem-to_list, to_list
+  pub from mathlib.Data.Finset.Image.Finset use map
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use two-mul
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg
-  pub from mathlib.Algebra.Group.Int.Even.Int use Even-coe_nat
-pub mod Involutive where
-  pub from mathlib.Logic.Function.Iterate.Involutive use iff_iter_2_eq-id
-pub mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use fold, «unfold»
-
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-zero, dvd_iff_mod-eq-zero
-  pub from mathlib.Algebra.Group.Nat.Even.Nat use not-Even-one
-  pub from mathlib.Core.Data.Nat.Mod.Nat use mod-mul_right_div_self
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast_ring_hom
-  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast_comm
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-two, cast-zero
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
-
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use add, add-one, iff, mul, mul-succ_self, pow
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
+  pub from mathlib.Algebra.Ring.Int.Parity.Int use even_or_odd'
+  pub from mathlib.Algebra.Ring.NegOnePow.Int use
+      neg_one_pow-neg, neg_one_pow-two-mul, neg_one_pow-two-mul-add-one
+  pub from mathlib.Base.Int.Int use rec
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
+  unfoldable pub from mathlib.Algebra.Ring.NegOnePow.Int use neg_one_pow
+  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod List where
+  pub from mathlib.Core.Data.List.Lemmas.List use forall_mem-cons, mem-map
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
+pub mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
+      prod, prod-to_list, sum, sum-to_list
+  pub from mathlib.Data.Multiset.Basic.Multiset use mem-to_list, to_list
+mod Nat where
+  pub from mathlib.Algebra.Ring.Parity.Nat use even_or_odd'
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
   unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val-one
+  pub from mathlib.Algebra.Ring.Units.Units use val-neg
 
-mod Root where
-  pub from mathlib.Algebra.Ring.Defs use two-mul
-  pub from mathlib.Algebra.Group.Even use Even
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃addα : Add α⦄ (f : α → β) (c : α) where
+  -- ### Periodicity
 
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Even.Even use «unfold»
+  unfoldable pub Periodicᵖ : Ω
+  Periodicᵖ = code_of ((x : α) → f (x + c) ≡ f x)
 
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃dnα : HasDistribNeg α⦄ {n : ℕ} where
-    pub neg-pow : Even n → (a : α) → (- a) ^ n ≡ a ^ n
-    unfolding Evenᵖ
-    neg-pow h a =
-        obtain (out_ex h) λ c hc.
-          rw (out_eq hc, ← mathlib.Algebra.Ring.Defs.two-mul c, pow-mul, pow-mul a, neg-sq a)
+  -- A function `f` is said to be `Periodic` with period `c` if for all `x`, `f (x + c) ≡ f x`.
+  abbrev pub Periodic : Type 0
+  Periodic = El Periodicᵖ
 
-    pub neg-one-pow : (h : Even n) → (- 𝟙 {α = α}) ^ n ≡ 𝟙
-    neg-one-pow h = simp (neg-pow, one-pow)
+pub mod Periodic where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub funext : ⦃addα : Add α⦄ {f : α → β} {c : α} (h : Periodic f c) → (λ x. f (x + c)) ≡ f
+    funext h = unfold Periodicᵖ in fun_ext λ x. out_eq (h ⬝ x)
 
-pub mod IsSquare where
-  pub zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mzα : MulZeroClass α⦄ → IsSquare (𝟘 {α = α})
-  unfolding IsSquareᵖ
-  zero = in_ex 𝟘 (in_eq (sym (mul-zero 𝟘)))
-
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub two : ⦃mα : AddMonoidWithOne α⦄ → Even (#⟨ α ⟩ 2)
-    unfolding Evenᵖ
-    two = in_ex 𝟙 (in_eq (sym one-add-one-eq-two))
-
-    pub mul_left :
-        ⦃addα : Add α⦄ ⦃mulα : Mul α⦄ ⦃ldα : LeftDistribClass α⦄ {a : α} (ha : Even a) (b : α)
-        → Even (b * a)
-    unfolding Evenᵖ
-    mul_left ha b =
-        obtain (out_ex ha) λ k hk. in_ex (b * k) (in_eq (rw (out_eq hk) (mul-add b k k)))
-
-    pub mul_right :
-        ⦃addα : Add α⦄ ⦃mulα : Mul α⦄ ⦃rdα : RightDistribClass α⦄ {a : α} (ha : Even a) (b : α)
-        → Even (a * b)
-    unfolding Evenᵖ
-    mul_right ha b =
-        obtain (out_ex ha) λ k hk. in_ex (k * b) (in_eq (rw (out_eq hk) (add-mul k k b)))
-
-    mod _ ⦃sα : Semiring α⦄ where
-      pub iff_exists_two-mul : {a : α} → Even a ↔ ∃ λ (b : α). a ≡ # 2 * b
-      iff_exists_two-mul = simp (iff_exists_two-nsmul, nsmul-eq-mul) Iff.rfl
-
-      pub iff_two-dvd : {a : α} → Even a ↔ # 2 ∣ a
-      unfolding Evenᵖ ◌∣ᵖ◌
-      iff_two-dvd =
-          (λ h.
-              obtain (out_ex h)
-                λ r hr. in_ex r (in_eq (out_eq hr ∙ sym (mathlib.Algebra.Ring.Defs.two-mul r))),
-            λ h.
-              obtain (out_ex h)
-                λ r hr. in_ex r (in_eq (out_eq hr ∙ mathlib.Algebra.Ring.Defs.two-mul r)))
-
-      pub iff_two-dvdᵖ : {a : α} → Evenᵖ a ≡ # 2 ∣ᵖ a
-      iff_two-dvdᵖ = propext iff_two-dvd
-
-      pub two-dvd : {a : α} → Even a → # 2 ∣ a
-      two-dvd h = grind iff_two-dvd
-
-      pub trans_dvd : {a b : α} (ha : Even a) (hab : a ∣ b) → Even b
-      trans_dvd ha hab = grind (two-dvd, iff_two-dvd, Dvd.dvd-trans)
-
-pub mod Dvd where
-  pub dvd-even {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {a b : α} (hab : a ∣ b) (ha : Even a) → Even b
-  dvd-even hab ha = search Even.trans_dvd
-
-pub range-two-mul {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃sα : NonAssocSemiring α⦄
-    → Set.range (λ (x : α). # 2 * x) ≡ set_of λ a. Evenᵖ a
-unfolding Evenᵖ Set ◌∈ᵖ◌
-range-two-mul α = Set.ext λ x.
-    (λ h. obtain (Set.mem-range.0 h) λ y hy. in_ex y (in_eq (sym hy ∙ two-mul y)),
-      λ h. obtain (out_ex h) λ r hr. Set.mem-range.1 (∣ (r, two-mul r ∙ sym (out_eq hr)) ∣₁))
-
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ where
-    pub two-mul : (a : α) → Even (# 2 * a)
-    unfolding Evenᵖ
-    two-mul a = in_ex a (in_eq (mathlib.Algebra.Ring.Defs.two-mul a))
-
-    pub pow_of_ne-zero : {a : α} (ha : Even a) {n : ℕ} → n ≢ 0 → Even (a ^ n)
-    pow_of_ne-zero ha {n = zero} h = absurd (h refl)
-    pow_of_ne-zero {a} ha {n = suc k} h = rw (pow-succ a k) (mul_left ha _)
-
-mod _ {ℓ} {α : Type ℓ} ⦃sα : Semiring α⦄ where
-  unfoldable pub Oddᵖ : α → Ω
-  Oddᵖ a = code_of (∃ λ (k : α). a ≡ # 2 * k + 𝟙)
-
-  -- An element `a` of a semiring is odd if there exists `k` such that `a ≡ # 2 * k + 𝟙`.
-  abbrev pub Odd : α → Type 0
-  Odd a = El (Oddᵖ a)
-
-pub range-two-mul-add-one {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄
-    → Set.range (λ (x : α). # 2 * x + 𝟙) ≡ set_of λ a. Oddᵖ a
-unfolding Oddᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-range-two-mul-add-one α = Set.ext λ x.
-    (λ h.
-        let e : ∃ λ y. # 2 * y + 𝟙 ≡ x = Set.mem-range.0 h in
-        let d : ∃ λ k. x ≡ # 2 * k + 𝟙 = ∥∥₁_map e λ (y, p). (y, sym p) in enc d,
-      λ h.
-        let d : ∃ λ k. x ≡ # 2 * k + 𝟙 = dec h in Set.mem-range.1 (∥∥₁_map d λ (k, e). (k, sym e)))
-
-pub mod Odd where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {a : α} where
-    pub iff_exists_bit1 : Odd a ↔ ∃ λ (b : α). a ≡ # 2 * b + 𝟙
-    unfolding Oddᵖ ∃ᵖ
-    iff_exists_bit1 = iff_by (simp two-mul)
-
-    pub exists_bit1 : Odd a → ∃ λ (b : α). a ≡ # 2 * b + 𝟙
-    exists_bit1 h = grind iff_exists_bit1
-
-    pub fold : (h : ∃ λ (k : α). a ≡ # 2 * k + 𝟙) → Odd a
-    unfolding Oddᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : Odd a) → ∃ λ (k : α). a ≡ # 2 * k + 𝟙
-    unfolding Oddᵖ
+    pub «unfold» : ⦃addα : Add α⦄ {f : α → β} {c : α} (h : Periodic f c) (x : α) → f (x + c) ≡ f x
+    unfolding Periodicᵖ
     «unfold» h = dec h
 
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {a b : α} where
-    pub add-Odd : Even a → Odd b → Odd (a + b)
-    unfolding Evenᵖ Oddᵖ
-    add-Odd h₁ h₂ = obtain (out_ex h₁) λ r hr. obtain (out_ex h₂) λ k hk. in_ex (r + k) (
-        in_eq (
-          rw (out_eq hr, out_eq hk, mul-add (# 2) r k, ← mathlib.Algebra.Ring.Defs.two-mul r,
-            add_assoc)))
-
-    pub Odd-add : (ha : Even a) (hb : Odd b) → Odd (b + a)
-    Odd-add ha hb = search (add-Odd, add_comm)
-
-pub mod Odd where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ where
-    pub add-Even : {a b : α} (ha : Odd a) (hb : Even b) → Odd (a + b)
-    add-Even {a} {b} ha hb = rw (add_comm a b) (Even.add-Odd hb ha)
-
-    pub add-Odd : {a b : α} → Odd a → Odd b → Even (a + b)
-    unfolding Evenᵖ Oddᵖ
-    add-Odd h₁ h₂ = obtain (out_ex h₁) λ k hk. obtain (out_ex h₂) λ m hm. in_ex (k + m + 𝟙) (
-        in_eq (
-          rw (out_eq hk, out_eq hm, two-mul k, two-mul m)
-            (simp (add_assoc {G = α}, add_left_comm {G = α}) refl)))
-
-    pub one : Odd (𝟙 {α = α})
-    unfolding Oddᵖ ∃ᵖ
-    one = in_ex 𝟘 (in_eq (rw (mul-zero (# 2), zero-add 𝟙)))
-
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {a : α} (h : Even a) where
-    pub add-one : Odd (a + 𝟙)
-    add-one = search (add-Odd, Odd.one)
-
-    pub one-add : Odd (𝟙 + a)
-    one-add = search (Odd-add, Odd.one)
-
-pub mod Odd where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ where
-    pub add-one : {a : α} (h : Odd a) → Even (a + 𝟙)
-    add-one h = search (add-Odd, one)
-
-    pub one-add : {a : α} (h : Odd a) → Even (𝟙 + a)
-    one-add h = search (add-Odd, one)
-
-    pub two-mul-add-one : (a : α) → Odd (# 2 * a + 𝟙)
-    unfolding Oddᵖ ∃ᵖ
-    two-mul-add-one a = in_ex a in_refl
-
-    pub add_self_one' : {a : α} → Odd (a + (a + 𝟙))
-    add_self_one' {a} = rw (← add_assoc a a 𝟙) (Even.add-one (Even.add_self a))
-
-    add_self_one'ᵖ : {a : α} → Oddᵖ (a + (a + 𝟙)) ≡ ⊤ᵖ
-    add_self_one'ᵖ = eq-true add_self_one'
-
-    pub add-one_self : {a : α} → Odd (a + 𝟙 + a)
-    add-one_self = of_true (simp (add_self_one'ᵖ, add_comm))
-
-    pub add-one_self' : {a : α} → Odd (a + (𝟙 + a))
-    add-one_self' = of_true (simp (add_self_one'ᵖ, add_comm))
-
-  pub map {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃sα : Semiring α⦄ ⦃sβ : Semiring β⦄ ⦃flF : FunLike F α β⦄ ⦃rhF : RingHomClass F α β⦄ {a : α}
-      (f : F)
-      → Odd a
-      → Odd (⟦ f ⟧⟨ flF ⟩ a)
-  map ⦃flF⦄ f h =
-      obtain («unfold» h)
-        λ k hk. fold (∣ (⟦ f ⟧⟨ flF ⟩ k, simp (hk, two-mul, map-add f, map-one f) refl) ∣₁)
-
-  pub nat_cast {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {n : ℕ} (hn : Odd n) → Odd (ℕ↑ {R = R} n)
-  unfolding DFunLike.coe
-  nat_cast {R} hn = map (Nat.cast_ring_hom R) hn
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ where
-    pub mul : {a b : α} → Odd a → Odd b → Odd (a * b)
-    unfolding Oddᵖ
-    mul h₁ h₂ = obtain (out_ex h₁) λ k hk. obtain (out_ex h₂) λ m hm. in_ex (# 2 * k * m + m + k) (
-        in_eq (
-          rw (out_eq hk, out_eq hm, mul-add {R = α}, add-mul {R = α}, mul-one {M = α},
-            ← add_assoc {G = α}, one-mul {M = α}, mul_assoc {G = α}, ← mul-add {R = α},
-            ← mul-add {R = α}, ← mul_assoc {G = α}, ← Nat.cast-two {R = α},
-            ← Nat.cast_comm {α = α})))
-
-    oneᵖ : Oddᵖ (𝟙 {α = α}) ≡ ⊤ᵖ
-    oneᵖ = eq-true one
-
-  pub pow {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ {a : α} {n : ℕ} (ha : Odd a) → Odd (a ^ n)
-  pow {a} {n = zero} ha = rw (pow-zero a) one
-  pow {a} {n = suc n} ha = rw (pow-succ a n) (mul (pow ha) ha)
-
-  pub pow-add-pow-eq-zero {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃caα : IsCancelAdd α⦄ {a b : α} {n : ℕ}
-      (hn : Odd n) (hab : a + b ≡ 𝟘)
-      → a ^ n + b ^ n ≡ 𝟘
-  unfolding Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-  pow-add-pow-eq-zero {α} {a} {b} hn hab = obtain («unfold» hn) λ k h.
-      rw h (elim k as (λ k. a ^ (2 * k + 1) + b ^ (2 * k + 1) ≡ 𝟘) [
-        | zero ↦ simp pow-one hab
-        | suc (k → ih) ↦
-            let this : a ^ₙ 2 ≡ b ^ₙ 2 = add_right_cancel {b = a * b} (
-              _
-              ≡⟨ (rw (sq, ← mul-add, hab, mul-zero a)) ⟩ 𝟘
-              ≡⟨ (rw (sq, ← add-mul, add_comm b a, hab, zero-mul b)) ⟩ _ ∎) in
-            add_right_cancel {b = b ^ (2 * k + 1) * a ^ₙ 2} (
-              _
-              ≡⟨ (grind only (add-mul {R = α}, pow-add {M = α},
-                  add_right_comm (a ^ (2 * (k + 1) + 1)) (b ^ (2 * (k + 1) + 1))
-                    (b ^ (2 * k + 1) * a ^ₙ 2))) ⟩
-                (a ^ (2 * k + 1) + b ^ (2 * k + 1)) * a ^ₙ 2 + b ^ (2 * k + 3)
-              ≡⟨ (rw (ih, zero-mul (a ^ₙ 2), zero-add (b ^ (2 * k + 3)), zero-add {M = α} _, this,
-                  ← pow-add)) ⟩
-                _ ∎)
-      ])
-
-pub mod Even where
-  pub of_IsUnit-two {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ (h : IsUnit (#⟨ α ⟩ 2)) (a : α) → Even a
-  of_IsUnit-two h a = obtain (IsUnit.unfold h) λ u' hu.
-      fold (
-        ∣ ((u' ⁻¹).val * a,
-          rw (← mul-add, ← Root.two-mul, ← hu, Units.inv-mul_cancel_left) refl) ∣₁)
-
-pub mod IsUnit where
-  pub two_iff_forall_Even {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ → IsUnit (#⟨ α ⟩ 2) ↔ ((a : α) → Even a)
-  two_iff_forall_Even = (Even.of_IsUnit-two,
-      λ h. obtain (Even.unfold (h 𝟙)) λ a ha.
-        let ha' : # 2 * a ≡ 𝟙 = rw two-mul (sym ha) in
-        fold (
-          ∣ (record {
-            val = # 2;
-            inv = a;
-            val_inv' = in_eq ha';
-            inv_val' = in_eq (Commute.eq (Commute.of_nat_right a 2) ∙ ha');
-          },
-            refl) ∣₁))
-
-pub mod Odd where
-  pub of_IsUnit-two {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ (h : IsUnit (#⟨ α ⟩ 2)) (a : α) → Odd a
-  of_IsUnit-two h a = rw (sub-add_cancel a 𝟙) at (Even.add-one (Even.of_IsUnit-two h (a - 𝟙)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃dnα : HasDistribNeg α⦄ {n : ℕ} where
-    pub neg-pow : Odd n → (a : α) → (- a) ^ n ≡ - a ^ n
-    unfolding Oddᵖ ∃ᵖ
-    neg-pow h a = obtain (out_ex h) λ c hc. rw (out_eq hc, pow-add {M = α}, pow-mul {M = α},
-        neg-sq {R = α}, pow-one {M = α}, mul-neg {α = α}, pow-add {M = α}, pow-mul {M = α},
-        pow-one {M = α})
-
-    pub neg-one-pow : (h : Odd n) → (- 𝟙 {α = α}) ^ n ≡ - 𝟙
-    neg-one-pow h = simp (neg-pow, one-pow)
-
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    twoᵖ : ⦃mα : AddMonoidWithOne α⦄ → Evenᵖ (#⟨ α ⟩ 2) ≡ ⊤ᵖ
-    twoᵖ = eq-true two
-
-    pub neg-two : ⦃rα : Ring α⦄ → Even (- #⟨ α ⟩ 2)
-    neg-two = of_true (simp (twoᵖ, even-negᵖ))
-
-pub mod Odd where
-  pub neg {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : α} (hp : Odd a) → Odd (- a)
-  neg {α} hp = obtain («unfold» hp) λ k hk. fold (
-      ∣ (- (k + 𝟙),
-        rw (mul-neg {α = α}, mul-add {R = α}, neg-add {α = α}, add_assoc {G = α}, two-mul {α = α} 𝟙,
-          neg-add {α = α}, neg-add_cancel_right {G = α}, ← neg-add {α = α} (# 2 * k) 𝟙, hk)) ∣₁)
-
-pub odd-neg {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : α} → Odd (- a) ↔ Odd a
-odd-neg {a} = (λ h. rw (neg-neg a) at (Odd.neg h), Odd.neg)
-
-pub mod Odd where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ where
-    odd-negᵖ : {a : α} → Oddᵖ (- a) ≡ Oddᵖ a
-    odd-negᵖ = propext odd-neg
-
-    pub neg-one : Odd (- 𝟙 {α = α})
-    neg-one = of_true (simp (Odd.odd-negᵖ, oneᵖ))
-
-    pub sub-Even : {a b : α} (ha : Odd a) (hb : Even b) → Odd (a - b)
-    sub-Even ha hb = search (add-Even, Even.neg, sub-eq-add-neg)
-
-pub mod Even where
-  pub sub-Odd {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : α} (ha : Even a) (hb : Odd b) → Odd (a - b)
-  sub-Odd {a} {b} ha hb = rw (sub-eq-add-neg a b) (add-Odd ha (Odd.neg hb))
-
-pub mod Odd where
-  pub sub-Odd {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a b : α} (ha : Odd a) (hb : Odd b) → Even (a - b)
-  sub-Odd ha hb = search (add-Odd, neg, sub-eq-add-neg)
-
-pub even-add-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : α} → Even (a + 𝟙) ↔ Odd a
-even-add-one =
-    (λ h. subst Odd (sym (eq-sub_iff_add-eq.1 refl)) (Even.sub-Odd h Odd.one), Odd.add-one)
-
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : α} where
-    pub sub-one : Even (a - 𝟙) ↔ Odd a
-    sub-one = (λ h. rw (sub-add_cancel a 𝟙) at (add-Odd h Odd.one), λ h. Odd.sub-Odd h Odd.one)
-
-    pub add-two : Even (a + # 2) ↔ Even a
-    add-two = (λ h. subst Even (sym (eq-sub_iff_add-eq.1 refl)) (sub h two), λ h. add h two)
-
-    pub sub-two : Even (a - # 2) ↔ Even a
-    sub-two = (λ h. rw sub-add_cancel at (add h two), λ h. sub h two)
-
-pub odd-add-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : α} → Odd (a + 𝟙) ↔ Even a
-odd-add-one =
-    (λ h. subst Even (sym (eq-sub_iff_add-eq.1 refl)) (Odd.sub-Odd h Odd.one), Even.add-one)
-
-pub mod Odd where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ where
-    pub sub-one : {a : α} → Odd (a - 𝟙) ↔ Even a
-    sub-one {a} = (λ h. rw (sub-add_cancel a 𝟙) at (add-Odd h one), λ h. Even.sub-Odd h one)
-
-    pub add-two : {a : α} → Odd (a + # 2) ↔ Odd a
-    add-two {a} = rw (← one-add-one-eq-two, ← add_assoc a 𝟙 𝟙) (Iff.trans odd-add-one even-add-one)
-
-    pub sub-two : {a : α} → Odd (a - # 2) ↔ Odd a
-    sub-two {a} = Iff.trans (Iff.symm add-two) (rw (sub-add_cancel a (# 2)) Iff.rfl)
-
-pub mod Nat where
-  pub mod Odd where
-    pub iff : {n : ℕ} → Up.Parity.Odd n ↔ n % 2 ≡ 1
-    unfolding Oddᵖ
-    iff {n} = (λ h. obtain (out_ex h) λ m hm. omega nat_arith,
-        λ h. in_ex (n / 2) (in_eq (omega nat_arith)))
-
-  instance abbrev pub decidable_pred_odd : DecidablePred (Oddᵖ {α = ℕ})
-  decidable_pred_odd x = decidable_of_iff (x % 2 ≡ᵖ 1) (↔_symm (iff_by (eqv (Odd.iff {n = x}))))
-
-  pub not-Odd_iff : {n : ℕ} → ¬ Up.Parity.Odd n ↔ n % 2 ≡ 0
-  not-Odd_iff {n} =
-      dec_iff (by_cases_on (enc_iff (Nat.Odd.iff {n = n})) (reify atomₛ) (omega only nat_arith))
-
-  pub not-Odd_iff_Even : {n : ℕ} → ¬ Up.Parity.Odd n ↔ Root.Even n
-  not-Odd_iff_Even {n} = dec_iff (
-      by_cases_on (enc_iff (Nat.Even.iff {n = n}) & enc_iff (Nat.Odd.iff {n = n})) (reify atomₛ)
-        (omega only nat_arith))
-
-  pub not-Even_iff_Odd : {n : ℕ} → ¬ Root.Even n ↔ Up.Parity.Odd n
-  not-Even_iff_Odd {n} = dec_iff (tauto (enc_iff (not-Odd_iff_Even {n = n})) (reify prop) tt)
-
-  pub not-Odd-zero : ¬ Up.Parity.Odd (ℕ# 0)
-  not-Odd-zero = grind (nat_arith, Nat.Odd.iff, Grind.iff_eq, Grind.eq-false-eq, Grind.not-not,
-      Classical.by_contradiction, no_confusion_of_nat)
-
-pub from Nat use decidable_pred_odd as Nat-decidable_pred_odd
-
-pub mod Odd where
-  pub not-two-dvd_nat : {n : ℕ} (h : Odd n) → ¬ 2 ∣ n
-  not-two-dvd_nat h = grind (nat_arith, Nat.Odd.iff)
-
-pub mod Nat where
-  pub mod Even where
-    pub xor-Odd : (n : ℕ) → Xor (Evenᵖ n) (Oddᵖ n)
-    unfolding Evenᵖ Oddᵖ Xorᵖ
-    xor-Odd n =
-        by_em (Up.Parity.Odd n)
-          (λ o. in_right (
-            in_and o
-              (in_not λ e. obtain (out_ex e) λ r hr. obtain (out_ex o) λ k hk. omega nat_arith)))
-          λ no. let e = not-Odd_iff_Even.0 no in in_left (in_and e (in_not no))
-
-    pub or-Odd : (n : ℕ) → Root.Even n ∨₁ Up.Parity.Odd n
-    or-Odd n = Or.imp (λ h. h) (λ h. h) (Xor.or (xor-Odd n))
-
-  pub even_or_odd' : (n : ℕ) → ∃ λ (k : ℕ). n ≡ 2 * k ∨₁ n ≡ 2 * k + 1
-  unfolding Evenᵖ Oddᵖ
-  even_or_odd' n =
-      or_elim (Even.or-Odd n)
-        (λ h. obtain (out_ex h) λ r hr. ∣ (r, or_inl (out_eq hr ∙ sym (two-mul r))) ∣₁)
-        λ h. obtain (out_ex h) λ k hk. ∣ (k, or_inr (out_eq hk)) ∣₁
-
-  pub even_xor_odd' : (n : ℕ) → ∃ λ (k : ℕ). Xor (n ≡ᵖ 2 * k) (n ≡ᵖ 2 * k + 1)
-  even_xor_odd' n =
-      or_elim (Nat.Even.or-Odd n)
-        (λ e. obtain (Root.Even.unfold e) λ r hr. ∣ (r,
-          Xor.fold (
-            or_inl (in_eq (rw hr (omega nat_arith)),
-              λ h. let h' : n ≡ 2 * r + 1 = out_eq h in omega nat_arith))) ∣₁)
-        λ o. obtain (Up.Parity.Odd.unfold o) λ k hk. ∣ (k,
-          Xor.fold (
-            or_inr (in_eq (rw hk (omega nat_arith)),
-              λ h. let h' : n ≡ 2 * k = out_eq h in omega nat_arith))) ∣₁
-
-  pub mod Odd where
-    pub add-one : {n : ℕ} → Up.Parity.Odd (n + 1) ↔ ¬ Up.Parity.Odd n
-    add-one {n} = dec_iff (
-        by_cases_on (enc_iff (iff {n = n}) & enc_iff (iff {n = n + 1})) (reify atomₛ)
-          (omega only nat_arith))
-
-  pub mod-two-add-add-Odd-mod-two : (m : ℕ) {n : ℕ} (hn : Up.Parity.Odd n) → m % 2 + (m + n) % 2 ≡ 1
-  mod-two-add-add-Odd-mod-two m {n} hn = let h : n % 2 ≡ 1 = Nat.Odd.iff.0 hn in omega nat_arith
-
-  pub mod-two-add-succ-mod-two : (m : ℕ) → m % 2 + (m + 1) % 2 ≡ 1
-  mod-two-add-succ-mod-two m = omega nat_arith
-
-  pub succ-mod-two-add-mod-two : (m : ℕ) → (m + 1) % 2 + m % 2 ≡ 1
-  succ-mod-two-add-mod-two m = omega nat_arith
-
-  pub mod Even where
-    pub add' : {m n : ℕ} → Root.Even (m + n) ↔ (Up.Parity.Odd m ↔ Up.Parity.Odd n)
-    add' {n} = Iff.trans (add {n = n}) (simp (← not-Odd_iff_Even) not_iff_not)
-
-pub mod Even where
-  pub mul_rightᵖ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃mulα : Mul α⦄ ⦃rdα : RightDistribClass α⦄ {a : α}
-      (ha : Even a) (b : α)
-      → Evenᵖ (a * b) ≡ ⊤ᵖ
-  mul_rightᵖ ha b = eq-true (mul_right ha b)
-
-pub mod Nat where
-  pub not-Even-bit1 : (n : ℕ) → ¬ Root.Even (2 * n + 1)
-  not-Even-bit1 n h = Nat.Even.add-one.0 h (Up.Parity.Even.mul_right Up.Parity.Even.two n)
-
-  pub not-Even-two-mul-add-one : (n : ℕ) → ¬ Root.Even (2 * n + 1)
-  not-Even-two-mul-add-one n h = let e : (2 * n + 1) % 2 ≡ 0 = Nat.Even.iff.0 h in omega nat_arith
-
-  pub mod Even where
-    pub sub' : {m n : ℕ} (h : n ≤ m) → Root.Even (m - n) ↔ (Up.Parity.Odd m ↔ Up.Parity.Odd n)
-    sub' {m} {n} h =
-        simp (Nat.Odd.iff, iff)
-          (λ a. (λ b. omega (nat_arith, h, a, b), λ c. omega (nat_arith, h, a, c)),
-            λ e.
-              by_em (m % 2 ≡ 1) (λ b. let c : n % 2 ≡ 1 = e.0 b in omega (nat_arith, h, b, c))
-                λ nb. let nc : n % 2 ≢ 1 = λ c. nb (e.1 c) in omega (nat_arith, h, nb, nc))
-
-  pub mod Odd where
-    pub sub-Odd : {m n : ℕ} (hm : Up.Parity.Odd m) (hn : Up.Parity.Odd n) → Root.Even (m - n)
-    sub-Odd hm hn = grind (nat_arith, iff, Nat.Even.iff)
-
-pub mod Odd where
-  pub tsub-Odd : {m n : ℕ} (hm : Odd m) (hn : Odd n) → Even (m - n)
-  tsub-Odd hm hn = search Nat.Odd.sub-Odd
-
-pub mod Nat where
-  pub mod Odd where
-    pub mul : {m n : ℕ} → Up.Parity.Odd (m * n) ↔ Up.Parity.Odd m × Up.Parity.Odd n
-    mul =
-        (λ h. (not-Even_iff_Odd.0 λ e. not-Odd_iff_Even.1 (Even.mul.1 (or_inl e)) h,
-            not-Even_iff_Odd.0 λ e. not-Odd_iff_Even.1 (Even.mul.1 (or_inr e)) h),
-          λ p. not-Even_iff_Odd.0 λ e.
-            or_elim (Even.mul.0 e) (λ a. not-Odd_iff_Even.1 a p.0) λ b. not-Odd_iff_Even.1 b p.1)
-
-    mod _ {m n : ℕ} (h : Up.Parity.Odd (m * n)) where
-      pub of_mul_left : Up.Parity.Odd m
-      of_mul_left = grind (nat_arith, mul)
-
-      pub of_mul_right : Up.Parity.Odd n
-      of_mul_right = grind (nat_arith, mul)
-
-    pub pow_iff : {n e : ℕ} (he : e ≢ 0) → Up.Parity.Odd (n ^ e) ↔ Up.Parity.Odd n
-    pow_iff he =
-        (λ o.
-            Classical.by_contradiction
-              λ no. not-Odd_iff_Even.1 (Even.pow.1 (not-Odd_iff_Even.0 no, he)) o,
-          λ o.
-            Classical.by_contradiction
-              λ no. not-Odd_iff_Even.1 (Even.pow.0 (not-Odd_iff_Even.0 no)).0 o)
-
-  pub mod Even where
-    pub div : {m n : ℕ} → Root.Even (m / n) ↔ m % (2 * n) / n ≡ 0
-    div {m} {n} =
-        rw (mul_comm 2 n, mod-mul_right_div_self m n 2)
-          (Iff.trans (Up.Parity.Even.iff_two-dvd {a = m / n}) dvd_iff_mod-eq-zero)
-
-  pub mod Odd where
-    pub add : {m n : ℕ} → Up.Parity.Odd (m + n) ↔ (Up.Parity.Odd m ↔ Root.Even n)
-    add {m} {n} =
-        let a = not-Odd_iff_Even in
-        let b = Nat.Even.add in
-        let c = not-Odd_iff_Even in
-        (λ h.
-            let z : ¬ Root.Even (m + n) = λ e. a.1 e h in
-            (λ o. suppose_not λ x. z (b.1 (λ f. absurd (c.1 f o), λ e. absurd (x e))),
-              λ e. suppose_not λ x. z (b.1 (λ _. e, λ _. c.0 x))),
-          λ g. suppose_not λ x.
-            let k = b.0 (a.0 x) in
-            by_em (Up.Parity.Odd m) (λ o. c.1 (k.1 (g.0 o)) o) λ y. y (g.1 (k.0 (c.0 y))))
-
-    pub add' : {m n : ℕ} → Up.Parity.Odd (m + n) ↔ (Up.Parity.Odd n ↔ Root.Even m)
-    add' {m} {n} =
-        simp (iff, Nat.Even.iff) (omega nat_arith,
-            λ (p, q).
-              by_em (◌%◌ n 2 ≡ 1) (λ a. omega (nat_arith, p a))
-                λ na. let k : ◌%◌ m 2 ≢ 0 = λ b. na (q b) in omega (nat_arith, k))
-
-  pub ne_of_Odd-add : {m n : ℕ} (h : Up.Parity.Odd (m + n)) → m ≢ n
-  ne_of_Odd-add {m} {n} h e = let o : (m + n) % 2 ≡ 1 = Nat.Odd.iff.0 h in omega nat_arith
-
-  pub mod Odd where
-    mod _ {m n : ℕ} (h : n ≤ m) where
-      pub sub : Up.Parity.Odd (m - n) ↔ (Up.Parity.Odd m ↔ Root.Even n)
-      sub =
-          simp (iff, Nat.Even.iff) (omega (nat_arith, h),
-              λ (p, q).
-                by_em (◌%◌ m 2 ≡ 1) (λ a. omega (nat_arith, h, p a))
-                  λ na. let k : ◌%◌ n 2 ≢ 0 = λ b. na (q b) in omega (nat_arith, h, k))
-
-      pub sub-Even : (hm : Up.Parity.Odd m) (hn : Root.Even n) → Up.Parity.Odd (m - n)
-      sub-Even hm hn =
-          let a : m % 2 ≡ 1 = iff.0 hm in
-          let b : n % 2 ≡ 0 = Nat.Even.iff.0 hn in iff.1 (omega nat_arith)
-
-      pub sub' : Up.Parity.Odd (m - n) ↔ (Up.Parity.Odd n ↔ Root.Even m)
-      sub' =
-          simp (iff, Nat.Even.iff) (omega (nat_arith, h),
-              λ (p, q).
-                by_em (◌%◌ n 2 ≡ 1) (λ a. omega (nat_arith, h, p a))
-                  λ na. let k : ◌%◌ m 2 ≢ 0 = λ b. na (q b) in omega (nat_arith, h, k))
-
-  pub mod Even where
-    pub sub-Odd :
-        {m n : ℕ} (h : n ≤ m) (hm : Root.Even m) (hn : Up.Parity.Odd n) → Up.Parity.Odd (m - n)
-    sub-Odd h hm hn = grind (nat_arith, Nat.Odd.iff, iff)
-
-  mod _ {n : ℕ} (h : Up.Parity.Odd n) where
-    pub two-mul-div-two-add-one_of_Odd : 2 * (n / 2) + 1 ≡ n
-    two-mul-div-two-add-one_of_Odd = grind (nat_arith, Nat.Odd.iff)
-
-    pub div-two-mul-two-add-one_of_Odd : n / 2 * 2 + 1 ≡ n
-    div-two-mul-two-add-one_of_Odd = let a : n % 2 ≡ 1 = Odd.iff.0 h in omega nat_arith
-
-    pub one-add-div-two-mul-two_of_Odd : 1 + n / 2 * 2 ≡ n
-    one-add-div-two-mul-two_of_Odd = let a : n % 2 ≡ 1 = Odd.iff.0 h in omega nat_arith
-
-  pub two-dvd-mul-add-one : (k : ℕ) → 2 ∣ k * (k + 1)
-  two-dvd-mul-add-one k = grind (nat_arith, Up.Parity.Even.iff_two-dvd, Even.mul-succ_self)
-
-  pub two-dvd-mul-sub-one : (k : ℕ) → 2 ∣ k * (k - 1)
-  unfolding sub
-  two-dvd-mul-sub-one zero = dvd-zero 2
-  two-dvd-mul-sub-one (suc k) = rw (mul_comm (suc k) k) (two-dvd-mul-add-one k)
-
-  pub eight-dvd-sq-sub-one_of_Odd : {k : ℕ} (hk : Up.Parity.Odd k) → 8 ∣ k ^ₙ 2 - 1
-  unfolding ◌∣ᵖ◌
-  eight-dvd-sq-sub-one_of_Odd hk = obtain (Up.Parity.Odd.unfold hk) λ m e.
-      let d : ∥ ((c : ℕ) × m * (m + 1) ≡ 2 * c) ∥₁ = dec (two-dvd-mul-add-one m) in
-      obtain d λ c hc. in_ex c (in_eq (grind nat_arith))
-
-pub mod Involutive where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} where
-    mod _ (hf : Involutive f) (n : ℕ) where
-      pub iterate-two-mul : f ^⟨ 2 * n ⟩ ≡ id
-      iterate-two-mul =
-          rw (Function.iterate-mul f 2 n, iff_iter_2_eq-id.0 hf, Function.iterate-id n)
-
-      pub iterate-two-mul-add-one : f ^⟨ 2 * n + 1 ⟩ ≡ f
-      iterate-two-mul-add-one = rw (Function.iterate-succ, iterate-two-mul, Function.id-comp f)
-
-    mod _ {n : ℕ} (hf : Involutive f) where
-      pub iterate-Even : (hn : Even n) → f ^⟨ n ⟩ ≡ id
-      iterate-Even hn =
-          obtain (Even.unfold hn)
-            λ m hm. let e : m + m ≡ 2 * m = omega nat_arith in rw (hm, e) (iterate-two-mul hf m)
-
-      pub iterate-Odd : (hn : Odd n) → f ^⟨ n ⟩ ≡ f
-      iterate-Odd hn =
-          obtain (Odd.unfold hn)
-            λ m hm. rw (hm, Function.iterate-add, iterate-two-mul hf) (Function.iterate-one f)
-
-      pub iterate-eq_self : (hne : f ≢ id) → f ^⟨ n ⟩ ≡ f ↔ Odd n
-      iterate-eq_self hne =
-          (λ H. Nat.not-Even_iff_Odd.0 λ hn. hne (sym H ∙ iterate-Even hn), iterate-Odd)
-
-      pub iterate-eq-id : (hne : f ≢ id) → f ^⟨ n ⟩ ≡ id ↔ Even n
-      iterate-eq-id hne =
-          (λ H. Nat.not-Odd_iff_Even.0 λ hn. hne (sym (iterate-Odd hn) ∙ H), iterate-Even)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃dnR : HasDistribNeg R⦄ where
-  pub neg-one-pow-eq-ite : {n : ℕ} → (- 𝟙 {α = R}) ^ n ≡ (if Evenᵖ n then 𝟙 else - 𝟙)
-  neg-one-pow-eq-ite {n} =
-      or_elim (Nat.Even.or-Odd n) (λ h. Even.neg-one-pow h ∙ sym (ite-eq_left h {e = - 𝟙}))
-        λ h. Odd.neg-one-pow h ∙ sym (ite-eq_right (Nat.not-Even_iff_Odd.1 h) {t = 𝟙})
-
-  pub neg-one-pow_congr : {m n : ℕ} (h : Even m ↔ Even n) → (- 𝟙 {α = R}) ^ m ≡ (- 𝟙) ^ n
-  neg-one-pow_congr {m} {n} h =
-      rw (neg-one-pow-eq-ite, neg-one-pow-eq-ite) (ite_congr (propext h) (λ _. refl) λ _. refl)
-
-pub mod Nat where
-  pub not-Odd_iff_Evenᵖ : {n : ℕ} → ¬ᵖ Oddᵖ n ≡ Evenᵖ n
-  not-Odd_iff_Evenᵖ {n} = eqv (not-Odd_iff_Even {n = n})
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃dnR : HasDistribNeg R⦄ {n : ℕ}
-    (h : - 𝟙 {α = R} ≢ 𝟙) where
-  pub neg-one-pow-eq-one_iff_Even : (- 𝟙 {α = R}) ^ n ≡ 𝟙 ↔ Even n
-  neg-one-pow-eq-one_iff_Even =
-      simp
-        (neg-one-pow-eq-ite, ite-eq_left_iff, Nat.not-Even_iff_Odd, ↔-false h, Nat.not-Odd_iff_Even)
-        Iff.rfl
-
-  pub neg-one-pow-eq-neg-one_iff_Odd : (- 𝟙 {α = R}) ^ n ≡ - 𝟙 ↔ Odd n
-  neg-one-pow-eq-neg-one_iff_Odd = rw neg-one-pow-eq-ite (
-      Iff.trans ite-eq_right_iff
-        (Iff.trans (λ f e. Ne.symm h (f e), λ g e. absurd (g e)) Nat.not-Even_iff_Odd))
-
-pub mod Even where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ ⦃dnα : HasDistribNeg α⦄
-      {n : ℤ} where
-    pub neg-zpow : Even n → (a : α) → (- a) ^ n ≡ a ^ n
-    neg-zpow h a = obtain (Even.unfold h) λ c hc.
-        rw (hc, ← Int.two-mul c, zpow-mul {α = α}, zpow-mul {α = α}, zpow-two {G = α},
-            zpow-two {G = α}, neg-mul-neg {α = α})
+    pub comp {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addα : Add α⦄ {f : α → β} {c : α} (h : Periodic f c)
+        (g : β → γ)
+        → Periodic (g ∘ f) c
+    unfolding Periodicᵖ
+    comp h g = in_all λ x. in_eq (ap g (out_eq (h ⬝ x)))
+
+    pub fold : ⦃addα : Add α⦄ {f : α → β} {c : α} (h : (x : α) → f (x + c) ≡ f x) → Periodic f c
+    unfolding Periodicᵖ
+    fold h = enc h
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub comp-AddHom {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addα : Add α⦄ ⦃addγ : Add γ⦄ {f : α → β} {c : α}
+        (h : Periodic f c) (g : γ →ₙ+ α) (g_inv : α → γ) (hg : RightInverse g_inv ⟦ g ⟧)
+        → Periodic (f ∘ ⟦ g ⟧) (g_inv c)
+    comp-AddHom {f} {c} h g g_inv hg = fold λ x.
+        ap f (map-add g x (g_inv c) ∙ ap (λ y. ⟦ g ⟧ x + y) (out_eq (hg ⬝ c)))
+        ∙ «unfold» h (⟦ g ⟧ x)
+
+    mod _ ⦃addα : Add α⦄ where
+      pub mul : ⦃mulβ : Mul β⦄ {f g : α → β} {c : α} (hf : Periodic f c) (hg : Periodic g c)
+          → Periodic (f * g) c
+      mul hf hg = fold λ x. ap₂ ◌*◌ («unfold» hf x) («unfold» hg x)
+
+      pub add : ⦃addβ : Add β⦄ {f g : α → β} {c : α} (hf : Periodic f c) (hg : Periodic g c)
+          → Periodic (f + g) c
+      add hf hg = fold λ x. ap₂ ◌+◌ («unfold» hf x) («unfold» hg x)
+
+      pub div : ⦃divβ : Div β⦄ {f g : α → β} {c : α} (hf : Periodic f c) (hg : Periodic g c)
+          → Periodic (f / g) c
+      div hf hg = fold λ x. ap₂ ◌/◌ («unfold» hf x) («unfold» hg x)
+
+      pub sub : ⦃subβ : Sub β⦄ {f g : α → β} {c : α} (hf : Periodic f c) (hg : Periodic g c)
+          → Periodic (f - g) c
+      sub hf hg = fold λ x. ap₂ ◌-◌ («unfold» hf x) («unfold» hg x)
+
+pub mod List where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ where
+    pub Periodic-prod :
+        ⦃moβ : MulOneClass β⦄ {c : α} (l : List (α → β)) (hl : (f : α → β) → f ∈ l → Periodic f c)
+        → Periodic (prod l) c
+    unfolding foldr prod
+    Periodic-prod {c} l hl = go l hl
+      where
+        go : (l : List (α → β)) → ((f : α → β) → f ∈ l → Periodic f c) → Periodic (prod l) c
+        go [] h = Periodic.fold λ x. refl
+        go (g ∷ k) h = let q = forall_mem-cons.0 h in Periodic.mul q.0 (go k q.1)
+
+    pub Periodic-sum :
+        ⦃azβ : AddZeroClass β⦄ {c : α} (l : List (α → β)) (hl : (f : α → β) → f ∈ l → Periodic f c)
+        → Periodic (sum l) c
+    unfolding foldr sum
+    Periodic-sum {c} l hl = go l hl
+      where
+        go : (l : List (α → β)) → ((f : α → β) → f ∈ l → Periodic f c) → Periodic (sum l) c
+        go [] h = Periodic.fold λ x. refl
+        go (g ∷ k) h = let q = forall_mem-cons.0 h in Periodic.add q.0 (go k q.1)
+
+pub mod Finset where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ where
+    pub Periodic-prod {μ} :
+        ⦃mβ : CommMonoid β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {c : α} {f : ι → α → β} (s : Finset ι)
+        (hs : (i : ι) → i ∈ s → Periodic (f i) c)
+        → Periodic (∏∈ s f) c
+    Periodic-prod {c} {f} s hs = rw (← prod-map-to_list s f) (
+        List.Periodic-prod (List.map f (to_list s)) λ g m.
+          obtain (List.mem-map.0 m)
+            λ a ha. subst (λ k. Periodic k c) ha.1 (hs a (mem-to_list.0 ha.0)))
+
+    pub Periodic-sum {μ} :
+        ⦃mβ : AddCommMonoid β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {c : α} {f : ι → α → β} (s : Finset ι)
+        (hs : (i : ι) → i ∈ s → Periodic (f i) c)
+        → Periodic (∑∈ s f) c
+    Periodic-sum {c} {f} s hs = rw (← sum-map-to_list s f) (
+        List.Periodic-sum (List.map f (to_list s)) λ g m.
+          obtain (List.mem-map.0 m)
+            λ a ha. subst (λ k. Periodic k c) ha.1 (hs a (mem-to_list.0 ha.0)))
+
+pub mod Multiset where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ where
+    pub Periodic-prod :
+        ⦃mβ : CommMonoid β⦄ {c : α} (s : Multiset (α → β)) (hs : (f : α → β) → f ∈ s → Periodic f c)
+        → Periodic (prod s) c
+    Periodic-prod {c} s hs =
+        subst (λ p. Periodic p c) (prod-to_list s)
+          (List.Periodic-prod (to_list s) λ f hf. hs f (mem-to_list.0 hf))
+
+    pub Periodic-sum :
+        ⦃mβ : AddCommMonoid β⦄ {c : α} (s : Multiset (α → β))
+        (hs : (f : α → β) → f ∈ s → Periodic f c)
+        → Periodic (sum s) c
+    Periodic-sum {c} s hs =
+        subst (λ p. Periodic p c) (sum-to_list s)
+          (List.Periodic-sum (to_list s) λ f hf. hs f (mem-to_list.0 hf))
+
+pub mod Periodic where
+  pub nsmul {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ {f : α → β} {c : α}
+      (h : Periodic f c) (n : ℕ)
+      → Periodic f (n • c)
+  nsmul {c} h zero = fold λ x. rw (zero-nsmul c, add-zero x) refl
+  nsmul {c} h (suc n) = fold λ x.
+      rw (add-nsmul c n 1, one-smul ℕ c, ← add_assoc x)
+        («unfold» h (x + n • c) ∙ «unfold» (nsmul h n) x)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub vadd {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addα : Add α⦄ ⦃vaddγβ : VAdd γ β⦄ {f : α → β} {c : α}
+        (h : Periodic f c) (a : γ)
+        → Periodic (a +ᵥ f) c
+    vadd h a = fold λ x. ap (a +ᵥ◌) («unfold» h x)
+
+    pub smul {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addα : Add α⦄ ⦃smulγβ : SMul γ β⦄ {f : α → β} {c : α}
+        (h : Periodic f c) (a : γ)
+        → Periodic (a • f) c
+    smul h a = fold λ x. ap (a •◌) («unfold» h x)
+
+    pub const-smul {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddMonoid α⦄ ⦃gγ : Group γ⦄ ⦃actγα : DistribMulAction γ α⦄
+        {f : α → β} {c : α} (h : Periodic f c) (a : γ)
+        → Periodic (λ x. f (a • x)) (a ⁻¹ • c)
+    const-smul {c} h a = fold λ x. rw (smul-add a x, smul-inv-smul a c) («unfold» h (a • x))
+
+    pub const-inv-smul {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddMonoid α⦄ ⦃gγ : Group γ⦄ ⦃actγα : DistribMulAction γ α⦄
+        {f : α → β} {c : α} (h : Periodic f c) (a : γ)
+        → Periodic (λ x. f (a ⁻¹ • x)) (a • c)
+    const-inv-smul h a = rw (inv-inv a) at (const-smul h (a ⁻¹))
+
+    pub add-period :
+        ⦃sgα : AddSemigroup α⦄ {f : α → β} {c₁ c₂ : α} (h1 : Periodic f c₁) (h2 : Periodic f c₂)
+        → Periodic f (c₁ + c₂)
+    add-period {c₁} h1 h2 = fold λ x. rw (← add_assoc) («unfold» h2 (x + c₁) ∙ «unfold» h1 x)
+
+    pub sub-eq : ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (x : α) → f (x - c) ≡ f x
+    sub-eq {c} h x = rw (sub-add_cancel x c) at (sym («unfold» h (x - c)))
+
+    pub sub-eq' : ⦃mα : SubtractionCommMonoid α⦄ {f : α → β} {c x : α} (h : Periodic f c)
+        → f (c - x) ≡ f (- x)
+    sub-eq' {c} {x} h = rw (sub-eq-neg-add c x) («unfold» h (- x))
+
+    pub neg : ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) → Periodic f (- c)
+    neg {c} h = fold λ x. rw (← sub-eq-add-neg x c) (sub-eq h x)
+
+    pub sub-period :
+        ⦃gα : AddGroup α⦄ {f : α → β} {c₁ c₂ : α} (h1 : Periodic f c₁) (h2 : Periodic f c₂)
+        → Periodic f (c₁ - c₂)
+    sub-period {c₁} {c₂} h1 h2 =
+        fold λ x. rw (sub-eq-add-neg c₁ c₂, ← add_assoc x c₁, «unfold» (neg h2), «unfold» h1)
+
+    pub const-add : ⦃sgα : AddSemigroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (a : α)
+        → Periodic (λ x. f (a + x)) c
+    const-add {c} h a = fold λ x. rw (add_assoc a x c) at («unfold» h (a + x))
+
+    pub add-const : ⦃sgα : AddCommSemigroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (a : α)
+        → Periodic (λ x. f (x + a)) c
+    add-const {c} h a = fold λ x. rw (add_right_comm x c a) («unfold» h (x + a))
+
+    pub const-sub : ⦃gα : AddCommGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (a : α)
+        → Periodic (λ x. f (a - x)) c
+    const-sub {c} h a = fold λ x. rw (← sub-sub a x c) (sub-eq h (a - x))
+
+    pub sub-const : ⦃mα : SubtractionCommMonoid α⦄ {f : α → β} {c : α} (h : Periodic f c) (a : α)
+        → Periodic (λ x. f (x - a)) c
+    sub-const {c} h a =
+        fold λ x. rw (sub-eq-add-neg (x + c) a, sub-eq-add-neg x a) («unfold» (add-const h (- a)) x)
+
+    pub Nat-mul : ⦃sα : NonAssocSemiring α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℕ)
+        → Periodic f (ℕ↑ n * c)
+    Nat-mul {c} h n = rw (nsmul-eq-mul n c) at (nsmul h n)
+
+    pub neg-nsmul :
+        ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℕ) → Periodic f (- (n • c))
+    neg-nsmul h n = search (neg, nsmul)
+
+    pub neg-Nat-mul : ⦃rα : NonAssocRing α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℕ)
+        → Periodic f (- (ℕ↑ n * c))
+    neg-Nat-mul h n = search (neg, Nat-mul)
+
+    pub sub-nsmul-eq :
+        ⦃gα : AddGroup α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℕ) → f (x - n • c) ≡ f x
+    sub-nsmul-eq {c} {x} h n = rw (sub-eq-add-neg x (n • c)) («unfold» (neg-nsmul h n) x)
+
+    pub sub-Nat-mul-eq : ⦃rα : NonAssocRing α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℕ)
+        → f (x - ℕ↑ n * c) ≡ f x
+    sub-Nat-mul-eq {c} h n = rw (← nsmul-eq-mul n c) (sub-nsmul-eq h n)
+
+    pub nsmul-sub-eq :
+        ⦃mα : SubtractionCommMonoid α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℕ)
+        → f (n • c - x) ≡ f (- x)
+    nsmul-sub-eq h n = sub-eq' (nsmul h n)
+
+    pub Nat-mul-sub-eq : ⦃rα : NonAssocRing α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℕ)
+        → f (ℕ↑ n * c - x) ≡ f (- x)
+    Nat-mul-sub-eq {c} {x} h n = rw (sub-eq-neg-add (ℕ↑ n * c) x) («unfold» (Nat-mul h n) _)
+
+    pub zsmul :
+        ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℤ) → Periodic f (n • c)
+    zsmul {f} {c} h n =
+        Int.rec {motive = λ m. Periodic f (m • c)} (λ k. rw (nat_cast-zsmul c k) (nsmul h k))
+          (λ k. rw (neg_succ-zsmul c k) (neg (nsmul h (k + 1)))) n
+
+    pub Int-mul :
+        ⦃rα : NonAssocRing α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℤ) → Periodic f (ℤ↑ n * c)
+    Int-mul {c} h n = rw (zsmul-eq-mul c n) at (zsmul h n)
+
+    pub sub-zsmul-eq :
+        ⦃gα : AddGroup α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℤ) → f (x - n • c) ≡ f x
+    sub-zsmul-eq {x} h n = sub-eq (zsmul h n) x
+
+    pub sub-Int-mul-eq : ⦃rα : NonAssocRing α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℤ)
+        → f (x - ℤ↑ n * c) ≡ f x
+    sub-Int-mul-eq {x} h n = sub-eq (Int-mul h n) x
+
+    pub zsmul-sub-eq : ⦃gα : AddCommGroup α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℤ)
+        → f (n • c - x) ≡ f (- x)
+    zsmul-sub-eq h n = sub-eq' (zsmul h n)
+
+    pub Int-mul-sub-eq : ⦃rα : NonAssocRing α⦄ {f : α → β} {c x : α} (h : Periodic f c) (n : ℤ)
+        → f (ℤ↑ n * c - x) ≡ f (- x)
+    Int-mul-sub-eq h n = sub-eq' (Int-mul h n)
+
+    pub eq : ⦃azα : AddZeroClass α⦄ {f : α → β} {c : α} (h : Periodic f c) → f c ≡ f 𝟘
+    eq {c} h = rw (zero-add c) at («unfold» h 𝟘)
+
+    pub neg-eq : ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) → f (- c) ≡ f 𝟘
+    neg-eq h = eq (neg h)
+
+    pub nsmul-eq :
+        ⦃mα : AddMonoid α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℕ) → f (n • c) ≡ f 𝟘
+    nsmul-eq h n = eq (nsmul h n)
+
+    pub Nat-mul-eq : ⦃sα : NonAssocSemiring α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℕ)
+        → f (ℕ↑ n * c) ≡ f 𝟘
+    Nat-mul-eq h n = eq (Nat-mul h n)
+
+    pub zsmul-eq :
+        ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℤ) → f (n • c) ≡ f 𝟘
+    zsmul-eq h n = eq (zsmul h n)
+
+    pub Int-mul-eq :
+        ⦃rα : NonAssocRing α⦄ {f : α → β} {c : α} (h : Periodic f c) (n : ℤ) → f (ℤ↑ n * c) ≡ f 𝟘
+    Int-mul-eq h n = eq (Int-mul h n)
+
+    pub with_period-zero : ⦃azα : AddZeroClass α⦄ (f : α → β) → Periodic f 𝟘
+    with_period-zero f = fold λ x. ap f (add-zero x)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {n : ℕ} {a : α} where
+    -- The iterates `a`, `f a`, `(f ^⟨ 2 ⟩) a` etc form a periodic sequence with period `n`
+    -- iff `a` is a periodic point for `f`.
+    pub iterate_iff : Periodic (λ x. (f ^⟨ x ⟩) a) n ↔ IsPeriodicPt f n a
+    unfolding IsFixedPtᵖ IsPeriodicPtᵖ Nat.iterate
+    iterate_iff = (λ h. in_eq (eq h),
+        λ h. fold λ k.
+          rw (Function.iterate-add_apply f k n a)
+            (ap (Nat.iterate f k) (IsFixedPt.eq {f = Nat.iterate f n} h)))
+
+    pub is_periodic_pt : Periodic (λ x. (f ^⟨ x ⟩) a) n → IsPeriodicPt f n a
+    is_periodic_pt h = grind (nat_arith, iterate_iff)
+
+pub mod IsPeriodicPt where
+  pub Periodic-iterate {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {n : ℕ} {a : α}
+      → IsPeriodicPt f n a
+      → Periodic (λ x. (f ^⟨ x ⟩) a) n
+  Periodic-iterate h = grind (nat_arith, Periodic.iterate_iff)
+
+pub mod Periodic where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub map-vadd-zmultiples :
+        ⦃gα : AddCommGroup α⦄ {f : α → β} {c : α} (hf : Periodic f c)
+        (a : ↥ (AddSubgroup.zmultiples c)) (x : α)
+        → f (a +ᵥ x) ≡ f x
+    unfolding AddSubgroup.zmultiples Set.Unwrapᵖ Set.range SetLike.coe ◌∈ᵖ◌
+    map-vadd-zmultiples {c} hf a x =
+        let e : ∃ λ (m : ℤ). m • c ≡ a.0 = dec a.1 in
+        obtain e λ m hm. rw (← hm, add_comm (m • c) x) («unfold» (zsmul hf m) x)
+
+    pub map-vadd-multiples :
+        ⦃mα : AddCommMonoid α⦄ {f : α → β} {c : α} (hf : Periodic f c)
+        (a : ↥ (AddSubmonoid.multiples c)) (x : α)
+        → f (a +ᵥ x) ≡ f x
+    map-vadd-multiples {c} hf a x =
+        obtain ((AddSubmonoid.mem-multiples_iff a.0 c).0 a.1)
+          λ n hn. rw (← hn, add_comm (n • c) x) («unfold» (nsmul hf n) x)
+
+    mod _ ⦃gα : AddGroup α⦄ {f : α → β} {c : α} (h : Periodic f c) where
+      pub lift-wd : (a b : α)
+          → Setoid-r ⦃i = QuotientAddGroup.left_rel (AddSubgroup.zmultiples c)⦄ a b
+          → f a ≐ f b
+      unfolding AddSubgroup.zmultiples Set Set.range SetLike.coe ◌∈ᵖ◌
+      lift-wd a b h' =
+          obtain (out_ex (simp QuotientAddGroup.left_rel_apply at h'))
+            λ k hk. in_eq (sym («unfold» (zsmul h k) a) ∙ ap f (add-eq_of_eq-neg-add (out_eq hk)))
+
+      -- Lift a periodic function to a function from the quotient group.
+      unfoldable pub lift : (x : α ⧸ AddSubgroup.zmultiples c) → β
+      unfolding HasQuotient-Quotient
+      lift x = Quotient.lift_on' ⦃s₁ = _⦄ x f lift-wd
+
+      pub lift-coe : (a : α) → lift (QuotientAddGroup.mk a) ≡ f a
+      unfolding lift Quotient.lift_on' Quotient.mk
+      lift-coe a = refl
+
+  -- A periodic function `f : R → X` on a semiring (or, more generally, `AddZeroClass`)
+  -- of non-zero period is not injective.
+  pub not-Injective {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃azR : AddZeroClass R⦄ {f : R → X}
+      {c : R} (hf : Periodic f c) (hc : c ≢ 𝟘)
+      → ¬ Injective f
+  not-Injective {c} hf hc h = hc (Injective.unfold h c 𝟘 (eq hf))
+
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃addα : Add α⦄ ⦃negβ : Neg β⦄ (f : α → β) (c : α) where
+  -- ### Antiperiodicity
+
+  unfoldable pub Antiperiodicᵖ : Ω
+  Antiperiodicᵖ = code_of ((x : α) → f (x + c) ≡ - f x)
+
+  -- A function `f` is said to be `antiperiodic` with antiperiod `c` if for all `x`,
+  -- `f (x + c) ≡ - f x`.
+  abbrev pub Antiperiodic : Type 0
+  Antiperiodic = El Antiperiodicᵖ
+
+pub mod Antiperiodic where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub funext : ⦃addα : Add α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → (λ x. f (x + c)) ≡ - f
+    unfolding Antiperiodicᵖ
+    funext h = fun_ext λ x. out_eq (h ⬝ x)
+
+    pub funext' : ⦃addα : Add α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → (λ x. - f (x + c)) ≡ f
+    unfolding Antiperiodicᵖ
+    funext' {f} h = fun_ext λ x. ap -◌ (out_eq (h ⬝ x)) ∙ neg-neg (f x)
+
+    pub «unfold» : ⦃addα : Add α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (x : α)
+        → f (x + c) ≡ - f x
+    unfolding Antiperiodicᵖ
+    «unfold» h = dec h
+
+    -- If a function is `antiperiodic` with antiperiod `c`, then it is also `Periodic` with period
+    -- `ℕ# 2 • c`.
+    pub periodic :
+        ⦃mα : AddMonoid α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → Periodic f (ℕ# 2 • c)
+    periodic {f} {c} h =
+        Periodic.fold
+          λ x. rw (two-nsmul c, ← add_assoc x c c, «unfold» h (x + c), «unfold» h x, neg-neg (f x))
+
+    -- If a function is `antiperiodic` with antiperiod `c`, then it is also `Periodic` with period
+    -- `# 2 * c`.
+    pub Periodic-two-mul :
+        ⦃sα : NonAssocSemiring α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → Periodic f (# 2 * c)
+    Periodic-two-mul h = grind (periodic, nsmul-eq-mul)
+
+    pub eq : ⦃azα : AddZeroClass α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → f c ≡ - f 𝟘
+    eq {c} h = rw (← zero-add c) («unfold» h 𝟘)
+
+    pub even_nsmul-Periodic :
+        ⦃mα : AddMonoid α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (n : ℕ)
+        → Periodic f ((2 * n) • c)
+    even_nsmul-Periodic h n = search (Periodic.nsmul, periodic, mul-nsmul)
+
+    pub Nat-even_mul-Periodic :
+        ⦃sα : NonAssocSemiring α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (n : ℕ)
+        → Periodic f (ℕ↑ n * (# 2 * c))
+    Nat-even_mul-Periodic h n = search (Periodic-two-mul, Periodic.Nat-mul)
+
+    pub fold : ⦃addα : Add α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : (x : α) → f (x + c) ≡ - f x)
+        → Antiperiodic f c
+    unfolding Antiperiodicᵖ
+    fold h = enc h
+
+    pub odd_nsmul-Antiperiodic :
+        ⦃mα : AddMonoid α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (n : ℕ)
+        → Antiperiodic f ((2 * n + 1) • c)
+    odd_nsmul-Antiperiodic {c} h n = fold λ x.
+        rw (add-nsmul c (2 * n) 1, one-nsmul c, ← add_assoc, «unfold» h,
+            Periodic.unfold (even_nsmul-Periodic h n))
           refl
 
-    pub neg-one-zpow : (h : Even n) → (- 𝟙 {α = α}) ^ n ≡ 𝟙
-    neg-one-zpow h = simp (neg-zpow, one-zpow)
+    pub Nat-odd_mul-Antiperiodic :
+        ⦃sα : NonAssocSemiring α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (n : ℕ)
+        → Antiperiodic f (ℕ↑ n * (# 2 * c) + c)
+    Nat-odd_mul-Antiperiodic h n =
+        fold λ x. rw (← add_assoc, «unfold» h, Periodic.unfold (Nat-even_mul-Periodic h n)) refl
 
-pub neg-one-zpow-eq-ite {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : DivisionMonoid α⦄ ⦃dnα : HasDistribNeg α⦄ {n : ℤ}
-    → (- 𝟙 {α = α}) ^ n ≡ (if Evenᵖ n then 𝟙 else - 𝟙)
-neg-one-zpow-eq-ite {α} {n} = obtain (Int.eq-Nat-or-neg n) λ m h.
-    or_elim h
-      (λ e.
-        rw (e, zpow-nat_cast {G = α} (- 𝟙) m, neg-one-pow-eq-ite {R = α})
-          (ite_congr (sym (propext (ev m))) (λ _. refl) λ _. refl))
-      λ e.
-        rw (e, zpow-neg {α = α} (- 𝟙) (ℕ↑ m), zpow-nat_cast {G = α} (- 𝟙) m,
-            neg-one-pow-eq-ite {R = α})
-          (by_em (El (Evenᵖ m)) (λ p. rw (ite-eq_left p, ite-eq_left (en m p), inv-one))
-            λ q.
-              rw (ite-eq_right q, ite-eq_right λ x. q (en' m x), inv-neg {R = α}, inv-one {G = α}))
-  where
-    ev : (m : ℕ) → El (Evenᵖ (ℕ↑ {R = ℤ} m)) ↔ El (Evenᵖ m)
-    ev m = Int.Even-coe_nat m
+    pub even_zsmul-Periodic :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (n : ℤ)
+        → Periodic f ((# 2 * n) • c)
+    even_zsmul-Periodic {c} h n =
+        rw (mul_comm (# 2) n, mul-zsmul c n (# 2), two-zsmul c, ← two-nsmul c)
+          (Periodic.zsmul (periodic h) n)
 
-    en : (m : ℕ) → El (Evenᵖ m) → El (Evenᵖ (- ℕ↑ {R = ℤ} m))
-    en m p = even-neg.1 ((Int.Even-coe_nat m).1 p)
+    pub Int-even_mul-Periodic :
+        ⦃rα : NonAssocRing α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → Periodic f (ℤ↑ n * (# 2 * c))
+    Int-even_mul-Periodic h n = search (Periodic.Int-mul, Periodic-two-mul)
 
-    en' : (m : ℕ) → El (Evenᵖ (- ℕ↑ {R = ℤ} m)) → El (Evenᵖ m)
-    en' m x = (Int.Even-coe_nat m).0 (even-neg.0 x)
+    pub odd_zsmul-Antiperiodic :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (n : ℤ)
+        → Antiperiodic f ((# 2 * n + 𝟙) • c)
+    odd_zsmul-Antiperiodic {c} h n = fold λ x. rw (add-zsmul c (# 2 * n) (# 1), one-zsmul c,
+        ← add_assoc x ((# 2 * n) • c) c, «unfold» h (x + (# 2 * n) • c),
+        Periodic.unfold (even_zsmul-Periodic h n) x)
 
-pub mod Nat where
-  pub mod Odd where
-    pub add-oneᵖ : {n : ℕ} → Oddᵖ (n + 1) ≡ ¬ᵖ Oddᵖ n
-    add-oneᵖ {n} = eqv (add-one {n = n})
+    pub Int-odd_mul-Antiperiodic :
+        ⦃rα : NonAssocRing α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → Antiperiodic f (ℤ↑ n * (# 2 * c) + c)
+    Int-odd_mul-Antiperiodic h n =
+        fold λ x. rw (← add_assoc, «unfold» h, Periodic.unfold (Int-even_mul-Periodic h n)) refl
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ where
-  nat_cast-eq-zero-or-one_of_two-eq-zero' :
-      (n : ℕ) (h : #⟨ R ⟩ 2 ≡ 𝟘) → (Even n → ℕ↑ {R = R} n ≡ 𝟘) × (Odd n → ℕ↑ {R = R} n ≡ 𝟙)
-  nat_cast-eq-zero-or-one_of_two-eq-zero' n h = go n
-    where
-      go : (m : ℕ) → (Even m → ℕ↑ {R = R} m ≡ 𝟘) × (Odd m → ℕ↑ {R = R} m ≡ 𝟙)
-      go zero = (λ _. Nat.cast-zero, λ o. absurd (Nat.not-Odd-zero o))
-      go (suc zero) = (λ e. absurd (Nat.not-Even-one e), λ _. Nat.cast-one)
-      go (suc (suc m)) =
-          (λ hn. rw (Nat.cast-add m 2,
-              (go m).0 (
-                Nat.not-Odd_iff_Even.0 (Nat.Odd.add-one.0 (Nat.not-Even_iff_Odd.0
-                  (Nat.Even.add-one.0 hn)))),
-              h, add-zero),
-            λ ho. rw (Nat.cast-add m 2,
-              (go m).1 (
-                Nat.not-Even_iff_Odd.0 (Nat.Even.add-one.0 (Nat.not-Odd_iff_Even.0
-                  (Nat.Odd.add-one.0 ho)))),
-              h, add-zero))
+    pub sub-eq :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (x : α)
+        → f (x - c) ≡ - f x
+    sub-eq {c} h x = neg-eq_iff_eq-neg.0 (sym (rw (sub-add_cancel x c) at («unfold» h (x - c))))
 
-  pub nat_cast-eq-zero_of_Even_of_two-eq-zero :
-      {n : ℕ} (hn : Even n) (h : #⟨ R ⟩ 2 ≡ 𝟘) → ℕ↑ {R = R} n ≡ 𝟘
-  nat_cast-eq-zero_of_Even_of_two-eq-zero {n} hn h =
-      (nat_cast-eq-zero-or-one_of_two-eq-zero' n h).0 hn
+    pub sub-eq' :
+        ⦃mα : SubtractionCommMonoid α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        → f (c - x) ≡ - f (- x)
+    sub-eq' {c} {x} h = rw (sub-eq-neg-add c x) («unfold» h (- x))
 
-  pub nat_cast-eq-one_of_Odd_of_two-eq-zero :
-      {n : ℕ} (hn : Odd n) (h : #⟨ R ⟩ 2 ≡ 𝟘) → ℕ↑ {R = R} n ≡ 𝟙
-  nat_cast-eq-one_of_Odd_of_two-eq-zero {n} hn h =
-      (nat_cast-eq-zero-or-one_of_two-eq-zero' n h).1 hn
+    pub neg : ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → Antiperiodic f (- c)
+    neg {c} h = fold λ x. rw (← sub-eq-add-neg x c) (sub-eq h x)
 
-  pub nat_cast-eq-zero-or-one_of_two-eq-zero :
-      (n : ℕ) (h : #⟨ R ⟩ 2 ≡ 𝟘) → ℕ↑ {R = R} n ≡ 𝟘 ∨₁ ℕ↑ {R = R} n ≡ 𝟙
-  nat_cast-eq-zero-or-one_of_two-eq-zero n h =
-      or_elim (Nat.Even.or-Odd n) (λ hn. or_inl (nat_cast-eq-zero_of_Even_of_two-eq-zero hn h))
-        λ hn. or_inr (nat_cast-eq-one_of_Odd_of_two-eq-zero hn h)
+    pub neg-eq :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        → f (- c) ≡ - f 𝟘
+    neg-eq h = rw zero-add at («unfold» (neg h) 𝟘)
+
+  pub Nat-mul-eq_of_eq-zero {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sα : NonAssocSemiring α⦄
+      ⦃nzβ : NegZeroClass β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (hi : f 𝟘 ≡ 𝟘) (n : ℕ)
+      → f (ℕ↑ n * c) ≡ 𝟘
+  Nat-mul-eq_of_eq-zero h hi zero = rw (Nat.cast-zero, zero-mul) hi
+  Nat-mul-eq_of_eq-zero h hi (suc n) = rw (Nat.cast-add n 1, Nat.cast-one, add-mul, one-mul,
+      «unfold» h, Nat-mul-eq_of_eq-zero h hi n, neg-zero)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub Int-mul-eq_of_eq-zero :
+        ⦃rα : NonAssocRing α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (hi : f 𝟘 ≡ 𝟘) (n : ℤ)
+        → f (ℤ↑ n * c) ≡ 𝟘
+    Int-mul-eq_of_eq-zero {f} {c} h hi n =
+        Int.rec {motive = λ m. f (ℤ↑ m * c) ≡ 𝟘}
+          (λ k. rw (Int.cast-nat_cast k) (Nat-mul-eq_of_eq-zero h hi k))
+          (λ k.
+            rw (Int.cast-neg_succ k, neg-mul (ℕ↑ (k + 1)) c, ← mul-neg (ℕ↑ (k + 1)) c)
+              (Nat-mul-eq_of_eq-zero (neg h) hi (k + 1)))
+          n
+
+    pub add-zsmul-eq :
+        ⦃gα : AddGroup α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → f (x + n • c) ≡ (Int.neg_one_pow n).val • f x
+    add-zsmul-eq {f} {x} h n = obtain (Int.even_or_odd' n) λ k hk.
+        or_elim hk
+          (λ e. rw (e, Periodic.unfold (even_zsmul-Periodic h k) x, Int.neg_one_pow-two-mul k,
+            Units.val-one {α = ℤ}, one-zsmul {G = β} (f x)))
+          λ e. rw (e, «unfold» (odd_zsmul-Antiperiodic h k) x, Int.neg_one_pow-two-mul-add-one k,
+            Units.val-neg {α = ℤ}, Units.val-one {α = ℤ}, neg-zsmul {α = β},
+            one-zsmul {G = β} (f x))
+
+    pub sub-zsmul-eq :
+        ⦃gα : AddGroup α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → f (x - n • c) ≡ (Int.neg_one_pow n).val • f x
+    sub-zsmul-eq {c} h n = rw (sub-eq-add-neg, ← neg-zsmul c n, add-zsmul-eq h, Int.neg_one_pow-neg)
+
+    pub zsmul-sub-eq :
+        ⦃gα : AddCommGroup α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c x : α}
+        (h : Antiperiodic f c) (n : ℤ)
+        → f (n • c - x) ≡ (Int.neg_one_pow n).val • f (- x)
+    zsmul-sub-eq {c} {x} h n =
+        rw (sub-eq-add-neg (n • c) x, add_comm (n • c) (- x)) (add-zsmul-eq h n)
+
+    pub add-Int-mul-eq :
+        ⦃rα : NonAssocRing α⦄ ⦃rβ : NonAssocRing β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → f (x + ℤ↑ n * c) ≡ ℤ↑ (Int.neg_one_pow n).val * f x
+    add-Int-mul-eq {f} {c} {x} h n = rw (← zsmul-eq-mul c n, ← zsmul-eq-mul (f x), add-zsmul-eq h n)
+
+    pub sub-Int-mul-eq :
+        ⦃rα : NonAssocRing α⦄ ⦃rβ : NonAssocRing β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → f (x - ℤ↑ n * c) ≡ ℤ↑ (Int.neg_one_pow n).val * f x
+    sub-Int-mul-eq {f} {c} {x} h n = rw (← zsmul-eq-mul c n, ← zsmul-eq-mul (f x), sub-zsmul-eq h n)
+
+    pub Int-mul-sub-eq :
+        ⦃rα : NonAssocRing α⦄ ⦃rβ : NonAssocRing β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℤ)
+        → f (ℤ↑ n * c - x) ≡ ℤ↑ (Int.neg_one_pow n).val * f (- x)
+    Int-mul-sub-eq {c} h n = rw (← zsmul-eq-mul c n, ← zsmul-eq-mul, zsmul-sub-eq h n)
+
+    pub add-nsmul-eq :
+        ⦃mα : AddMonoid α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℕ)
+        → f (x + n • c) ≡ (- ℤ# 1) ^ n • f x
+    add-nsmul-eq {x} h n = obtain (Nat.even_or_odd' n) λ k hk.
+        or_elim hk
+          (λ e. rw (e, Periodic.unfold (even_nsmul-Periodic h k) x,
+            Even.neg-pow (Even.mul_right Even.two k) (ℤ# 1), one-pow, one-smul ℤ))
+          λ e. rw (e, «unfold» (odd_nsmul-Antiperiodic h k) x, pow-add {M = ℤ}, pow-one {M = ℤ},
+            Even.neg-pow {α = ℤ} (Even.mul_right Even.two k) (ℤ# 1), one-pow {M = ℤ},
+            one-mul {M = ℤ}, neg-zsmul {α = β}, one-smul ℤ)
+
+    pub sub-nsmul-eq :
+        ⦃gα : AddGroup α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c x : α} (h : Antiperiodic f c)
+        (n : ℕ)
+        → f (x - n • c) ≡ (- ℤ# 1) ^ n • f x
+    unfolding Additive DFunLike.coe Int.computes Int.neg_one_pow Units-computes
+    sub-nsmul-eq {c} h n = rw (← nat_cast-zsmul c n) (sub-zsmul-eq h (ℕ↑ n))
+
+    pub nsmul-sub-eq :
+        ⦃gα : AddCommGroup α⦄ ⦃mβ : SubtractionMonoid β⦄ {f : α → β} {c x : α}
+        (h : Antiperiodic f c) (n : ℕ)
+        → f (n • c - x) ≡ (- ℤ# 1) ^ n • f (- x)
+    unfolding Additive DFunLike.coe Int.computes Int.neg_one_pow Units-computes
+    nsmul-sub-eq {c} h n = rw (← nat_cast-zsmul c n) (zsmul-sub-eq h (ℕ↑ n))
+
+    pub const-add :
+        ⦃sgα : AddSemigroup α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (a : α)
+        → Antiperiodic (λ x. f (a + x)) c
+    const-add {c} h a = fold λ x. rw (← add_assoc a x c) («unfold» h (a + x))
+
+    pub add-const :
+        ⦃sgα : AddCommSemigroup α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (a : α)
+        → Antiperiodic (λ x. f (x + a)) c
+    add-const {c} h a = fold λ x. rw (add_right_comm x c a) («unfold» h (x + a))
+
+    pub const-sub :
+        ⦃gα : AddCommGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (a : α)
+        → Antiperiodic (λ x. f (a - x)) c
+    const-sub h a = fold λ x. rw (← sub-sub, sub-eq h)
+
+    pub sub-const :
+        ⦃mα : SubtractionCommMonoid α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c : α} (h : Antiperiodic f c)
+        (a : α)
+        → Antiperiodic (λ x. f (x - a)) c
+    sub-const {c} h a =
+        fold λ x. rw (sub-eq-add-neg (x + c) a, sub-eq-add-neg x a) («unfold» (add-const h (- a)) x)
+
+    pub smul {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃addα : Add α⦄ ⦃mγ : Monoid γ⦄ ⦃gβ : AddGroup β⦄
+        ⦃actγβ : DistribMulAction γ β⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (a : γ)
+        → Antiperiodic (a • f) c
+    smul {f} h a = fold λ x. rw («unfold» h x) (smul-neg a (f x))
+
+    pub const-smul {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddMonoid α⦄ ⦃negβ : Neg β⦄ ⦃gγ : Group γ⦄
+        ⦃actγα : DistribMulAction γ α⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (a : γ)
+        → Antiperiodic (λ x. f (a • x)) (a ⁻¹ • c)
+    const-smul {c} h a =
+        fold λ x. rw (smul-add a x (a ⁻¹ • c), smul-inv-smul a c) («unfold» h (a • x))
+
+    pub const-inv-smul {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddMonoid α⦄ ⦃negβ : Neg β⦄ ⦃gγ : Group γ⦄
+        ⦃actγα : DistribMulAction γ α⦄ {f : α → β} {c : α} (h : Antiperiodic f c) (a : γ)
+        → Antiperiodic (λ x. f (a ⁻¹ • x)) (a • c)
+    const-inv-smul h a = rw (inv-inv a) at (const-smul h (a ⁻¹))
+
+    pub add :
+        ⦃sgα : AddSemigroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c₁ c₂ : α}
+        (h1 : Antiperiodic f c₁) (h2 : Antiperiodic f c₂)
+        → Periodic f (c₁ + c₂)
+    add {f} {c₁} {c₂} h1 h2 =
+        Periodic.fold
+          λ x. rw (← add_assoc x c₁ c₂, «unfold» h2 (x + c₁), «unfold» h1 x, neg-neg (f x))
+
+    pub sub :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c₁ c₂ : α} (h1 : Antiperiodic f c₁)
+        (h2 : Antiperiodic f c₂)
+        → Periodic f (c₁ - c₂)
+    sub {c₁} {c₂} h1 h2 = rw (sub-eq-add-neg c₁ c₂) (add h1 (neg h2))
+
+pub mod Periodic where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub add_antiperiod :
+        ⦃sgα : AddSemigroup α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c₁ c₂ : α} (h1 : Periodic f c₁)
+        (h2 : Antiperiodic f c₂)
+        → Antiperiodic f (c₁ + c₂)
+    add_antiperiod {c₁} {c₂} h1 h2 =
+        Antiperiodic.fold
+          λ x. rw (← add_assoc x c₁ c₂, Antiperiodic.unfold h2 (x + c₁), «unfold» h1 x)
+
+    pub sub_antiperiod :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c₁ c₂ : α} (h1 : Periodic f c₁)
+        (h2 : Antiperiodic f c₂)
+        → Antiperiodic f (c₁ - c₂)
+    sub_antiperiod {c₁} {c₂} h1 h2 =
+        rw (sub-eq-add-neg c₁ c₂) (add_antiperiod h1 (Antiperiodic.neg h2))
+
+    pub add_antiperiod_eq :
+        ⦃mα : AddMonoid α⦄ ⦃negβ : Neg β⦄ {f : α → β} {c₁ c₂ : α} (h1 : Periodic f c₁)
+        (h2 : Antiperiodic f c₂)
+        → f (c₁ + c₂) ≡ - f 𝟘
+    add_antiperiod_eq h1 h2 = Antiperiodic.eq (add_antiperiod h1 h2)
+
+    pub sub_antiperiod_eq :
+        ⦃gα : AddGroup α⦄ ⦃inβ : InvolutiveNeg β⦄ {f : α → β} {c₁ c₂ : α} (h1 : Periodic f c₁)
+        (h2 : Antiperiodic f c₂)
+        → f (c₁ - c₂) ≡ - f 𝟘
+    sub_antiperiod_eq h1 h2 = Antiperiodic.eq (sub_antiperiod h1 h2)
+
+pub mod Antiperiodic where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ where
+    pub mul :
+        ⦃mulβ : Mul β⦄ ⦃dnβ : HasDistribNeg β⦄ {f g : α → β} {c : α} (hf : Antiperiodic f c)
+        (hg : Antiperiodic g c)
+        → Periodic (f * g) c
+    mul hf hg = Periodic.fold λ x. rw («unfold» hf x, «unfold» hg x, neg-mul, mul-neg, neg-neg)
+
+    pub div :
+        ⦃mβ : DivisionMonoid β⦄ ⦃dnβ : HasDistribNeg β⦄ {f g : α → β} {c : α}
+        (hf : Antiperiodic f c) (hg : Antiperiodic g c)
+        → Periodic (f / g) c
+    div {f} {g} hf hg =
+        Periodic.fold λ x. rw («unfold» hf x, «unfold» hg x) (neg-div-neg-eq (f x) (g x))
+
+    -- For an antiperiodic function `f` with antiperiod `c`, summing `f` over a `Finset` shifted by
+    -- `c` (via `add_right_embedding c`) negates the sum over the original `Finset`.
+    pub sum-map-add_right_embedding :
+        ⦃rcaα : IsRightCancelAdd α⦄ ⦃mβ : SubtractionCommMonoid β⦄ {f : α → β} {c : α}
+        (hf : Antiperiodic f c) (s : Finset α)
+        → ∑∈ (Finset.map (add_right_embedding c) s) f ≡ - ∑∈ s f
+    sum-map-add_right_embedding {f} {c} hf s =
+        Finset.sum-map s (add_right_embedding c) f
+        ∙ Finset.sum_congr refl (λ x _. rw (add_right_embedding_apply c x) («unfold» hf x))
+        ∙ Finset.sum-neg_distrib f
 
 -- ── rulesets
-pub ruleset simps = (Nat.not-Odd_iff_Even, Nat.not-Odd_iff_Evenᵖ, Even.neg-pow, Odd.neg-one-pow,
-    Nat.not-Even_iff_Odd, range-two-mul-add-one, Odd.one, Even.one-add, IsSquare.zero, Odd.mul,
-    Even.add-one, Odd.add_self_one', Odd.add-one_self', Even.mul_right, Even.mul_rightᵖ, Even.two,
-    Nat.not-Even-bit1, Odd.add-one_self, Even.sub-two, odd-add-one, Odd.add-one, even-add-one,
-    Odd.add-two, Odd.sub-two, Even.mul_left, Odd.sub-one, Nat.mod-two-add-succ-mod-two,
-    Nat.not-Odd-zero, Even.add-two, Even.sub-one, range-two-mul, Odd.one-add, odd-neg,
-    Nat.succ-mod-two-add-mod-two)
-
-pub ruleset parity_simps = (Nat.Odd.add, Nat.Odd.sub)
+pub ruleset simps = (Periodic.lift-coe)

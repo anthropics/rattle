@@ -1,131 +1,127 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- The state of the walk.
+//! Emptying the methods that no code selects.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.types use unit-Named as Named
-from Rattle.mir.specs.Items use function_of
-from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
-from Rattle.mir.specs.Types.Items.ItemFunction use Function
-from Rattle.mir.types use item-Declaration as Kinds
-from Rattle.pruned.specs.Pruned use AreDistinct
-from Rattle.pruning.specs.Names use Adds, in_declaration
-from Rattle.pruning.specs.Roots use IsReachedFrom
-from Rattle.pruning.types use walk-Item as Item, walk-SameId as SameId
-from Rattle.std.specs.Collections.Hashed use Map, size as hash_map_len
-from Rattle.std_lemmas.specs.Maps use get
-from RattleGenerated.Prelude use Err, Ok, Result
-from RattleLanguage.Limits use CompilationConfig
-from RattleLanguage.Options use is_some
-from RattlePruning.Names use in_function
-from RattleTables.Table use IsIn, gather
-from native.Bool use eqb
-from std.Bool use Bool, false, not, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, none as None, some as Some
-from std.Path use ◌≡◌
+pub(crate) mod check;
+mod fields;
+mod search;
 
-pub data Entry : Type 0 where
-  a_function : Function → Entry
-  a_declaration : Declaration → Entry
+ghost { from Rattle.mir.specs.Items use function_of };
+ghost { from Rattle.pruned.specs.Hollowed use Hollows, IsHollow, IsReplaced };
+ghost { from Rattle.pruning.specs.Selected use is_selected, key_of };
+ghost { from Rattle.pruning.specs.Walk use is_gone };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleMirOptimizer.Operands use EachBy };
+ghost { from RattlePruning.Selections use a_method };
 
-abbrev pub entry_of : Item → Entry
-entry_of (Item.Function it) = a_function it.now
-entry_of (Item.Declaration it) = a_declaration it.now
+use crate::walk::{Waiting, copy_declaration, copy_function};
+use base::ItemId;
+use codegen::{Named, Unit};
+use mir::{
+    BodyBuf, Entry, Function, Generics, List, PackedDeclaration, PackedFunction, Statement, Ty,
+};
+use pool::Pool;
+use std::collections::HashMap;
 
-abbrev pub in_entry : Entry → List ℕ
-in_entry (a_function it) = in_function (function_of it)
-in_entry (a_declaration it) = in_declaration it
+/// The selections that have come up, by `key`.
+pub(crate) type Selected = HashMap<u64, bool>;
 
-abbrev pub function_entries : List (Named Function) → List (ℕ × Entry)
-function_entries = map λ (it : Named Function). (it.id, a_function it.item)
+/// Two selections may share a key. One then keeps the other's methods too.
+pub(crate) fn key(trait_id: ItemId, index: u32) -> u64
+    ensures { result ≡ key_of trait_id index }
+{
+    trait_id
+        .to_bits()
+        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        .wrapping_add(index as u64)
+}
 
-abbrev pub declaration_entries : List (Named Declaration) → List (ℕ × Entry)
-declaration_entries = map λ (it : Named Declaration). (it.id, a_declaration it.item)
+pub(crate) fn selects(selected: &Selected, trait_id: ItemId, index: u32) -> bool
+    ensures { result ≡ is_selected selected.now (a_method trait_id index) }
+{
+    selected.contains_key(&key(trait_id, index))
+}
 
-abbrev pub entries_in : Crate → List (ℕ × Entry)
-entries_in it = function_entries it.functions ++ declaration_entries it.declarations
+pub(crate) fn is_used(waiting: &Waiting<'_>, id: ItemId) -> bool
+    ensures { result ≡ is_gone waiting.now id }
+{
+    !waiting.contains_key(&id.to_bits())
+}
 
-abbrev pub all_entries : List Crate → List (ℕ × Entry)
-all_entries = gather entries_in
+/// Empties each function that `main`, the others and the statics don't use. An impl's method is
+/// used only where used code selects its trait and index. `None` if every item is used.
+#[partial]
+#[never_panics]
+pub fn hollow(units: &[Unit], main: ItemId, others: &[ItemId], pool: &Pool) -> Option<Vec<Unit>>
+    ensures { IfSome result (λ it. Hollows units.now main others.now it) }
+{
+    let (waiting, selected) = search::find_used(units, main, others, pool)?;
+    if !is_used(&waiting, main) || !check::all_used(&waiting, others) {
+        return None;
+    }
+    if !check::units_follow(&waiting, &selected, units, pool) {
+        return None;
+    }
 
-abbrev pub ids_of : List (ℕ × Entry) → List ℕ
-ids_of = map λ (it : ℕ × Entry). it.0
+    let mut hollowed = Vec::with_capacity(units.len());
+    for unit in units {
+        hollowed.push(Unit::new(
+            hollow_functions(unit.functions(), &waiting),
+            copy_declarations(unit.declarations()),
+        ));
+    }
+    Some(hollowed)
+}
 
-abbrev pub always_stays_lem : Declaration → Bool
-always_stays_lem (Kinds.Static _) = true
-always_stays_lem _ = false
+fn hollow_functions(
+    functions: &[Named<PackedFunction>],
+    waiting: &Waiting<'_>,
+) -> Vec<Named<PackedFunction>>
+    ensures { EachBy (IsReplaced (is_gone waiting.now)) functions.now result }
+{
+    let mut hollowed = Vec::with_capacity(functions.len());
+    for named in functions {
+        hollowed.push(hollow_item(named, waiting));
+    }
+    hollowed
+}
 
-abbrev pub if_static : Named Declaration → List ℕ
-if_static it = elim it.item [ Kinds.Static own ↦ in_declaration (Kinds.Static own) | _ ↦ [] ]
+fn hollow_item(named: &Named<PackedFunction>, waiting: &Waiting<'_>) -> Named<PackedFunction>
+    ensures { IsReplaced (is_gone waiting.now) named.now result }
+{
+    if is_used(waiting, named.id()) {
+        return copy_function(named);
+    }
+    let empty = empty_function(named.item().get().generics.parameter_count);
+    Named::new(named.id(), named.name().clone(), empty)
+}
 
-abbrev pub in_statics : List (Named Declaration) → List ℕ
-in_statics = gather if_static
+/// A table still leads to it, with the arguments that the impl gives.
+fn empty_function(parameter_count: u32) -> PackedFunction
+    ensures { IsHollow (function_of result) }
+{
+    let mut body = BodyBuf::new();
+    body.push(&Statement::Unreachable);
+    PackedFunction::new(&Function {
+        generics: Generics {
+            parameter_count,
+            terms: List::empty(),
+        },
+        parameters: List::empty(),
+        result: Ty::Unit,
+        variables: List::empty(),
+        entry: Entry::Start,
+        body: body.as_body(),
+    })
+}
 
-abbrev pub roots : List Crate → (main : ℕ) → List ℕ
-roots crates main = main ∷ gather (λ (it : Crate). in_statics it.declarations) crates
-
-abbrev pub all_roots : List Crate → (main : ℕ) (others : List ℕ) → List ℕ
-all_roots crates main others = others ++ roots crates main
-
-abbrev pub is_gone : Map ℕ Item → ℕ → Bool
-is_gone waiting id = not (is_some (get eqb waiting id))
-
-pub record Indexes (waiting : Map ℕ Item) (entries : List (ℕ × Entry)) : Type 0 where
-  pub distinct : AreDistinct (ids_of entries)
-  pub has_each : (id : ℕ) → IsIn id (ids_of entries) → is_gone waiting id ≡ false
-  pub are_listed :
-      (id : ℕ) (item : Item) → get eqb waiting id ≡ Some item → IsIn (id, entry_of item) entries
-
-abbrev pub IfAdded :
-    (before more : List (ℕ × Entry)) (new : Map ℕ Item) → Result (Unit {0}) SameId → Type 0
-IfAdded before more new (Ok _) = Indexes new (before ++ more)
-IfAdded before more _ (Err _) = ¬ AreDistinct (ids_of (before ++ more))
-
-pub record IndexesMore (old : Map ℕ Item) (more : List (ℕ × Entry)) (new : Map ℕ Item)
-    (result : Result (Unit {0}) SameId) : Type 0 where
-  pub after : (before : List (ℕ × Entry)) → Indexes old before → IfAdded before more new result
-
--- Each name that has come up is still to be looked at, or isn't waiting.
-pub record IsUnderWay (crates : List Crate) (main : ℕ) (others : List ℕ) (waiting : Map ℕ Item)
-    (names : List ℕ) : Type 0 where
-  pub distinct : AreDistinct (ids_of (all_entries crates))
-  pub are_listed : (id : ℕ) (item : Item)
-      → get eqb waiting id ≡ Some item
-      → IsIn (id, entry_of item) (all_entries crates)
-  pub names_are_reached : (limits : CompilationConfig) (id : ℕ)
-      → IsIn id names
-      → IsReachedFrom limits crates main others id
-  pub gone_are_reached : (limits : CompilationConfig) (id : ℕ)
-      → IsIn id (ids_of (all_entries crates))
-      → is_gone waiting id ≡ true
-      → IsReachedFrom limits crates main others id
-  pub roots_come_up : (id : ℕ)
-      → IsIn id (all_roots crates main others)
-      → IsIn id names ⊎ (is_gone waiting id ≡ true)
-  pub names_come_up : (entry : ℕ × Entry) (id : ℕ)
-      → IsIn entry (all_entries crates)
-      → is_gone waiting entry.0 ≡ true
-      → IsIn id (in_entry entry.1)
-      → IsIn id names ⊎ (is_gone waiting id ≡ true)
-
-abbrev pub GoesOn :
-    List Crate → (main : ℕ) (others : List ℕ) → Map ℕ Item → (names : List ℕ) → Option Item → Type 0
-GoesOn crates main others waiting names None =
-    IsUnderWay crates main others waiting names × (names ≡ [])
-GoesOn crates main others waiting names (Some item) =
-    (more : List ℕ)
-    → Adds names (in_entry (entry_of item)) more
-    → IsUnderWay crates main others waiting more
-
-abbrev pub named_by : List Item → List ℕ
-named_by = gather λ (item : Item). in_entry (entry_of item)
-
-pub record Carries (old : Map ℕ Item) (old_names : List ℕ) (new : Map ℕ Item) (new_names : List ℕ)
-    : Type 0 where
-  pub goes_on : (crates : List Crate) (main : ℕ) (others : List ℕ)
-      → IsUnderWay crates main others old old_names
-      → IsUnderWay crates main others new new_names
+fn copy_declarations(items: &[Named<PackedDeclaration>]) -> Vec<Named<PackedDeclaration>>
+    ensures { result ≡ items.now }
+{
+    let mut copies = Vec::with_capacity(items.len());
+    for it in items {
+        copies.push(copy_declaration(it));
+    }
+    copies
+}

@@ -3,162 +3,197 @@
 -- Authors: Floris van Doorn, Leonardo de Moura, Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # The natural numbers form a monoid
---
--- This file contains the additive and multiplicative monoid instances on the natural numbers.
+-- # `IsSquare` and `Even` for natural numbers
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_mul as Nat-has_mul
-from mathlib.Algebra.Arithmetic.NatZero use
-    has_one_of_of_nat as Nat-has_one_of_of_nat, has_zero_of_of_nat as Nat-has_zero_of_of_nat
-from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid, AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid,
-    AddMonoid-to_add_semigroup, AddMonoid-to_nsmul, CommMonoid, CommMonoid-to_comm_semigroup,
-    CommMonoid-to_monoid, HasUniqueDiv, HasUniqueRoots, Monoid, Monoid-to_semigroup, MulOneClass,
-    MulOneClass-to_mul_one, NSMul-to_smul
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-use mathlib.Algebra.Group.Monoid.CommMonoid
-use mathlib.Algebra.Group.Monoid.HasUniqueDiv
-use mathlib.Algebra.Group.Monoid.HasUniqueRoots
-use mathlib.Algebra.Group.Monoid.MulOneClass
-from mathlib.Algebra.Group.Semigroup use
-    AddCommSemigroup, AddSemigroup, CommSemigroup, IsLeftCancelAdd, Semigroup
-use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Core.Data.Function use Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use Nat-nat_pow, has_pow_nat
+from mathlib.Algebra.Arithmetic.Int use
+    dec_le as Int-dec_le, has_add as Int-has_add, has_le as Int-has_le, has_mul as Int-has_mul,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg
+from mathlib.Algebra.Arithmetic.IntDivMod use has_div, has_mod
+from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
+    has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Algebra.Group.Even use Even, Evenᵖ, IsSquare, IsSquareᵖ
+use mathlib.Algebra.Group.Even.Even
+from mathlib.Algebra.Group.Monoid use Monoid-to_npow, NPow-to_pow
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid, Nat-monoid
+from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Grind.Norm.Grind
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_comm_semiring, Grind-CommSemiring-to_semiring, Grind-Semiring-nat_cast,
+    Grind-Semiring-npow, Grind-Semiring-to_mul
+from mathlib.Core.GrindInstances.Ring.Int use Grind-comm_ring_int
+from mathlib.Core.GrindInstances.Ring.Nat use Grind-comm_semiring_nat
+from mathlib.Core.Prelude use
+    DecidablePred, Nat-dec_lt, Nat-decidable_eq, Nat-has_mod, Nat-nat_pow, has_pow_nat
+from mathlib.Core.PropLemmas use decidable_of_iff, decidable_of_iff'
+from mathlib.Instances.Parts.Base use basics, class_codes
 from mathlib.Prelude.Base use
-    El-encodes, One, SameCode-refl, dec, in_all₅, in_eq, in_refl, law, out_eq, recode, refl,
-    Π_encodes, ℕ, →_encodes, ≡_encodes, ⊥_encodes, ◌*◌, ◌^◌, ◌•◌, ◌≡◌
+    by_em, dec, dec_iff, decode, enc_iff, eq-false, eq_comm, eqv, iff_by, in_eq, in_ex,
+    no_confusion_of_nat, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, out_iff, refl, suc, zero,
+    ℕ, ℕ#, ↔_symm, ∥∥₁_congr, ⊥ᵖ, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add_assoc, add_comm, add_left_cancel, mul-one, mul_assoc, mul_comm, one-mul, pos_of_ne-zero,
-      pow-zero, pow_left_inj, succ-mul, zero-add, zero-mul
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul_left_cancel
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_mul
-  pub from mathlib.Algebra.Arithmetic.NatZero use has_one_of_of_nat, has_zero_of_of_nat
-  pub from mathlib.Base.Nat.Nat use add, mul
-  pub from mathlib.Core.Core.Nat use add-zero
+  pub from mathlib.Algebra.Arithmetic.Nat use pow-zero, succ-ne_self, two-mul
+  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-mod_right
+  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use mod-two-eq-zero-or-one, mul-mod
+  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
+  pub from mathlib.Data.Nat.Sqrt.Nat use exists_mul_self
   unfoldable pub from mathlib.Base.Nat.Nat use pow
 
--- ### Instances
+mod Root where
+  pub from mathlib.Algebra.Group.Even use Even
+
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Even.Even use iff_exists_two-nsmul
+
+-- #### Parity
 
 pub mod Nat where
-  instance abbrev pub mul_one_class : MulOneClass ℕ
-  mul_one_class = record {
-    to_one = has_one_of_of_nat;
-    to_mul = has_mul;
-    one_mul' = unfold law in recode one-mul;
-    mul_one' = unfold law in recode mul-one;
-  }
+  pub mod Even where
+    pub iff : {n : ℕ} → Root.Even n ↔ n % 2 ≡ 0
+    unfolding Evenᵖ
+    iff {n} = (λ h. obtain (out_ex h) λ m hm. rw (out_eq hm, ← two-mul m, mul-mod_right 2 m),
+        λ h. let e : n ≡ n / 2 + n / 2 = omega nat_arith in in_ex (n / 2) (in_eq e))
 
-  pub add_cancel_comm_monoid-to_is_left_cancel_add : IsLeftCancelAdd ℕ
-  add_cancel_comm_monoid-to_is_left_cancel_add =
-      IsLeftCancelAdd.mk λ x. Injective.fold λ _ _. add_left_cancel
+  instance abbrev pub decidable_pred_even : DecidablePred (Evenᵖ {α = ℕ})
+  decidable_pred_even x = decidable_of_iff (x % 2 ≡ᵖ 0) (↔_symm (iff_by (eqv (Even.iff {n = x}))))
 
-  instance abbrev pub add_cancel_comm_monoid : AddCancelCommMonoid ℕ
-  add_cancel_comm_monoid = record {
-    to_add_comm_monoid = record {
-      to_add_monoid = record {
-        to_zero = has_zero_of_of_nat;
-        to_add = record { add = add };
-        add_assoc' = unfold law in recode add_assoc;
-        zero_add' = unfold law in recode zero-add;
-        add_zero' = unfold law in recode add-zero;
-        to_nsmul = record { nsmul = ◌*◌ };
-        nsmul_zero' = unfold law in recode zero-mul;
-        nsmul_succ' = unfold law in recode succ-mul;
-      };
-      add_comm' = unfold law in recode add_comm;
-    };
-    to_is_left_cancel_add' =
-        unfold law in
-        IsLeftCancelAdd.mk ⦃addG = _⦄ λ x. Injective.fold λ _ _. add_left_cancel {n = x};
-  }
+  pub decidable_pred_is_square-IsSquare-iff : (m : ℕ) → IsSquare m ↔ sqrt m * sqrt m ≐ m
+  unfolding IsSquareᵖ
+  decidable_pred_is_square-IsSquare-iff m =
+      simp (← exists_mul_self, decode, ∥∥₁_congr) (simp (eq_comm, ∥∥₁_congr) (iff_by refl))
 
-  instance abbrev pub comm_monoid : CommMonoid ℕ
-  comm_monoid = record {
-    to_monoid = record {
-      to_one = has_one_of_of_nat;
-      to_mul = record { mul = mul };
-      mul_assoc' = unfold law in recode mul_assoc;
-      one_mul' = mul_one_class.one_mul';
-      mul_one' = mul_one_class.mul_one';
-      to_npow = record { npow = λ m n. n ^ m };
-      npow_zero' = unfold law in recode pow-zero;
-      npow_succ' = unfold pow in λ _ _. in_refl;
-    };
-    mul_comm' = unfold law in λ a b. in_eq (mul_comm a b);
-  }
+  -- `IsSquare` can be decided on `ℕ` by checking against the square root.
+  instance abbrev pub decidable_pred_is_square : DecidablePred (IsSquareᵖ {α = ℕ})
+  decidable_pred_is_square m =
+      decidable_of_iff' (sqrt m * sqrt m ≡ᵖ m) (decidable_pred_is_square-IsSquare-iff m)
 
-  instance pub has_unique_roots : HasUniqueRoots ℕ
-  unfolding Injectiveᵖ
-  has_unique_roots = HasUniqueRoots.mk (dec
-        (in_all₅ λ n hn a b e. let hn' : n ≢ 0 = dec hn in in_eq ((pow_left_inj hn').0 (out_eq e))))
+  pub not-Even_iff : {n : ℕ} → ¬ Root.Even n ↔ n % 2 ≡ 1
+  not-Even_iff {n} =
+      dec_iff (by_cases_on (enc_iff (Nat.Even.iff {n = n})) (reify atomₛ) (omega only nat_arith))
 
-  instance pub has_unique_div : HasUniqueDiv ℕ
-  unfolding Injectiveᵖ
-  has_unique_div = HasUniqueDiv.mk (dec (
-        in_all₅ λ n hn a b e.
-          let hn' : n ≢ 0 = dec hn in in_eq (mul_left_cancel (pos_of_ne-zero hn') (out_eq e))))
+  pub two-dvd-ne-zero : {n : ℕ} → ¬ 2 ∣ n ↔ n % 2 ≡ 1
+  two-dvd-ne-zero = omega nat_arith
 
-  instance abbrev pub add_comm_monoid : AddCommMonoid ℕ
-  add_comm_monoid = record {
-    to_add_monoid = add_cancel_comm_monoid.to_add_monoid;
-    add_comm' = add_cancel_comm_monoid.add_comm';
-  }
+  pub not-Even-one : ¬ Root.Even (ℕ# 1)
+  not-Even-one = grind (nat_arith, Nat.Even.iff, Grind.iff_eq, Grind.eq-false-eq, Grind.not-not,
+      Classical.by_contradiction, no_confusion_of_nat)
 
-  instance abbrev pub add_monoid : AddMonoid ℕ
-  add_monoid = record (add_cancel_comm_monoid.to_add_monoid) {
-    to_zero = has_zero_of_of_nat;
-    to_add = add_comm_monoid.to_add;
-    to_nsmul = add_comm_monoid.to_nsmul;
-  }
+  pub not-Even-oneᵖ : Evenᵖ (ℕ# 1) ≡ ⊥ᵖ
+  not-Even-oneᵖ = eq-false not-Even-one
 
-  instance abbrev pub monoid : Monoid ℕ
-  monoid = record (comm_monoid.to_monoid) {
-    to_one = has_one_of_of_nat;
-    to_mul = comm_monoid.to_mul;
-    one_mul' = mul_one_class.one_mul';
-    mul_one' = mul_one_class.mul_one';
-    to_npow = comm_monoid.to_npow;
-  }
+  pub mod Even where
+    pub add : {m n : ℕ} → Root.Even (m + n) ↔ (Root.Even m ↔ Root.Even n)
+    add {m} {n} =
+        (λ x. out_iff (
+            (out_iff (
+                by_cases_on
+                  (enc_iff (iff {n = n}) & enc_iff (iff {n = m + n}) & enc_iff (iff {n = m}))
+                  (reify atomₛ) (omega only nat_arith))).0
+              x),
+          λ x.
+            (out_iff (
+                by_cases_on
+                  (enc_iff (iff {n = n}) & enc_iff (iff {n = m + n}) & enc_iff (iff {n = m}))
+                  (reify atomₛ) (omega only nat_arith))).1
+              (enc_iff x))
 
-  instance abbrev pub comm_semigroup : CommSemigroup ℕ
-  comm_semigroup = record {
-    to_semigroup = CommMonoid.to_comm_semigroup.to_semigroup;
-    mul_comm' = comm_monoid.mul_comm';
-  }
+    pub add-one : {n : ℕ} → Root.Even (n + 1) ↔ ¬ Root.Even n
+    add-one {n} = dec_iff (
+        by_cases_on (enc_iff (iff {n = n}) & enc_iff (iff {n = n + 1})) (reify atomₛ)
+          (omega only nat_arith))
 
-  instance abbrev pub semigroup : Semigroup ℕ
-  semigroup = record { to_mul = monoid.to_mul; mul_assoc' = comm_monoid.mul_assoc' }
+    pub add-oneᵖ : {n : ℕ} → Evenᵖ (n + 1) ≡ ¬ᵖ Evenᵖ n
+    add-oneᵖ {n} = eqv (add-one {n = n})
 
-  instance abbrev pub add_comm_semigroup : AddCommSemigroup ℕ
-  add_comm_semigroup = record {
-    to_add_semigroup = (AddCommMonoid.to_add_comm_semigroup {M = ℕ}).to_add_semigroup;
-    add_comm' = add_cancel_comm_monoid.add_comm';
-  }
+  pub succ-mod-two-eq-zero_iff : {m : ℕ} → (m + 1) % 2 ≡ 0 ↔ m % 2 ≡ 1
+  succ-mod-two-eq-zero_iff = grind nat_arith
 
-  instance abbrev pub add_semigroup : AddSemigroup ℕ
-  add_semigroup = record {
-    to_add = add_monoid.to_add;
-    add_assoc' = add_cancel_comm_monoid.add_assoc';
-  }
+  pub succ-mod-two-eq-one_iff : {m : ℕ} → (m + 1) % 2 ≡ 1 ↔ m % 2 ≡ 0
+  succ-mod-two-eq-one_iff = grind nat_arith
 
-  instance abbrev pub has_one : One ℕ
-  has_one = (MulOneClass.to_mul_one {M = ℕ}).to_one
+  pub two-not-dvd-two-mul-add-one : (n : ℕ) → ¬ 2 ∣ 2 * n + 1
+  two-not-dvd-two-mul-add-one n = omega nat_arith
 
-  -- ### Miscellaneous lemmas
+  pub two-not-dvd-two-mul-sub-one : {n : ℕ} → 0 < n → ¬ 2 ∣ 2 * n - 1
+  unfolding ◌∣ᵖ◌
+  two-not-dvd-two-mul-sub-one {n} h d =
+      obtain (dec {P = ∥ ((c : ℕ) × 2 * n - 1 ≡ 2 * c) ∥₁} d) λ c e. omega nat_arith
 
-  pub nsmul-eq-mul : (m n : ℕ) → m • n ≡ m * n
-  nsmul-eq-mul m n = refl
+  pub mod Even where
+    pub sub : {m n : ℕ} (h : n ≤ m) → Root.Even (m - n) ↔ (Root.Even m ↔ Root.Even n)
+    sub h = simp iff (grind nat_arith)
+
+    pub mul : {m n : ℕ} → Root.Even (m * n) ↔ Root.Even m ∨₁ Root.Even n
+    mul {m} {n} = Iff.trans iff (Iff.trans L (Iff.or (Iff.symm iff) (Iff.symm iff)))
+      where
+        L : m * n % 2 ≡ 0 ↔ (m % 2 ≡ 0 ∨₁ n % 2 ≡ 0)
+        L = rw (mul-mod m n 2) (
+            or_elim (mod-two-eq-zero-or-one m)
+              (λ h1.
+                or_elim (mod-two-eq-zero-or-one n) (λ h2. rw (h1, h2) (λ _. or_inl refl, λ _. refl))
+                  λ h2. rw (h1, h2) (λ _. or_inl refl, λ _. refl))
+              λ h1.
+                or_elim (mod-two-eq-zero-or-one n) (λ h2. rw (h1, h2) (λ _. or_inr refl, λ _. refl))
+                  λ h2.
+                    rw (h1, h2) (λ e. absurd (succ-ne_self 0 e),
+                        λ o.
+                          or_elim o (λ e. absurd (succ-ne_self 0 e))
+                            λ e. absurd (succ-ne_self 0 e)))
+
+    -- If `m` and `n` are natural numbers, then the natural number `m ^ n` is even if and only if
+    -- `m` is even and `n` is positive.
+    pub pow : {m n : ℕ} → Root.Even (m ^ n) ↔ Root.Even m × n ≢ 0
+    unfolding Nat.pow
+    pow {m} {n = zero} =
+        (λ h. absurd (succ-ne_self 0 (iff.0 (rw (pow-zero m) at h))), λ p. absurd (p.1 refl))
+    pow {n = suc k} =
+        let r = mul in
+        let ih = pow in
+        (λ h.
+            or_elim (r.0 h) (λ a. ((ih.0 a).0, λ e. omega (nat_arith, e)))
+              λ b. (b, λ e. omega (nat_arith, e)),
+          λ p. r.1 (or_inr p.0))
+
+    pub pow' : {m n : ℕ} (h : n ≢ 0) → Root.Even (m ^ n) ↔ Root.Even m
+    pow' h = grind pow
+
+    pub mul-succ_self : (n : ℕ) → Root.Even (n * (n + 1))
+    mul-succ_self n =
+        (mul {n = n + 1}).1
+          (by_em (n % 2 ≡ 0) (λ a. or_inl (iff.1 a)) λ b. or_inr (iff.1 (omega nat_arith)))
+
+    pub mul-pred_self : (n : ℕ) → Root.Even (n * (n - 1))
+    mul-pred_self n = mul.1 (
+        or_elim (mod-two-eq-zero-or-one n) (λ h. or_inl (iff.1 h))
+          λ h. or_inr (iff.1 (omega nat_arith)))
+
+  pub two-mul-div-two_of_Even : {n : ℕ} → Root.Even n → 2 * (n / 2) ≡ n
+  two-mul-div-two_of_Even {n} h = let a : n % 2 ≡ 0 = Nat.Even.iff.0 h in omega nat_arith
+
+  pub div-two-mul-two_of_Even : {n : ℕ} → Root.Even n → n / 2 * 2 ≡ n
+  div-two-mul-two_of_Even h = grind (nat_arith, div-mul_cancel, Root.Even.iff_exists_two-nsmul)
+
+  pub one-lt_of_ne-zero_of_Even : {n : ℕ} (h0 : n ≢ 0) (hn : Root.Even n) → 1 < n
+  one-lt_of_ne-zero_of_Even {n} h0 hn = let a : n % 2 ≡ 0 = Nat.Even.iff.0 hn in omega nat_arith
+
+  pub add-one-lt_of_Even : {m n : ℕ} (hn : Root.Even n) (hm : Root.Even m) (hnm : n < m) → n + 1 < m
+  add-one-lt_of_Even {m} {n} hn hm hnm =
+      let a : n % 2 ≡ 0 = Nat.Even.iff.0 hn in
+      let b : m % 2 ≡ 0 = Nat.Even.iff.0 hm in omega nat_arith
 
 pub from Nat use
-    mul_one_class as Nat-mul_one_class, add_cancel_comm_monoid as Nat-add_cancel_comm_monoid,
-    comm_monoid as Nat-comm_monoid, has_unique_roots as Nat-has_unique_roots,
-    has_unique_div as Nat-has_unique_div, add_comm_monoid as Nat-add_comm_monoid,
-    add_monoid as Nat-add_monoid, monoid as Nat-monoid, comm_semigroup as Nat-comm_semigroup,
-    semigroup as Nat-semigroup, add_comm_semigroup as Nat-add_comm_semigroup,
-    add_semigroup as Nat-add_semigroup, has_one as Nat-has_one
+    decidable_pred_even as Nat-decidable_pred_even,
+    decidable_pred_is_square as Nat-decidable_pred_is_square
+
+-- ── rulesets
+pub ruleset parity_simps =
+    (Nat.Even.mul, Nat.Even.pow, Nat.Even.sub, Nat.Even.add-one, Nat.Even.add-oneᵖ, Nat.Even.add)
+
+pub ruleset simps = (Nat.not-Even-one, Nat.not-Even-oneᵖ, Nat.two-dvd-ne-zero)

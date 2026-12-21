@@ -1,68 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Names that an author brings into scope for their snippets.
+//! Universe levels, over those that a definition takes.
 
-ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+use base::Name;
 
-use crate::positions::strings;
-use crate::{Location, facade};
-use base::{ItemPath, Name};
-
-/// A variable or a withheld name hides what it brings. Any other meaning of the name is an error,
-/// unless both are constructors.
+/// The greatest of a number, and of some levels with a number added to each.
 #[derive(Clone, Drop)]
-pub struct Import {
-    /// One import, in antt's syntax.
-    pub text: String,
-    pub path: ItemPath,
-    /// An application to its arguments, unless those are only levels.
-    pub terms: String,
-    /// What its arguments name.
-    pub words: Vec<String>,
-    /// Of a snippet's variables and levels, its terms can name only these.
-    pub generics: Vec<String>,
-    /// It serves each snippet that starts here.
-    pub scope: Location,
-    /// Where its errors are reported.
-    pub location: Location,
+pub struct Level {
+    is_blank: bool,
+    constant: u32,
+    above_logic: Option<u32>,
+    above_further: Vec<(u32, u32)>,
 }
 
-impl Import {
-    /// The text can't have a glob, a nested group or a mark such as `pub`.
-    #[partial]
-    pub fn read(text: String, scope: Location, location: Location) -> Option<Import>
-        panics_only_if { AnttMayPanic }
-    {
-        let mut names = strings(&facade::names_in_import(&text)).into_iter();
-        let path = ItemPath::new(names.next()?.split('.').map(Name::new).collect());
-        Some(Import {
-            text,
-            path,
-            terms: names.next()?,
-            words: names.collect(),
-            generics: Vec::new(),
-            scope,
-            location,
-        })
-    }
-
-    /// What a snippet's path stands for, if this brings its first name.
-    #[partial]
-    pub fn whole_path(&self, path: &str) -> Option<String>
-        panics_only_if { AnttMayPanic }
-    {
-        strings(&facade::whole_paths(&self.text, path)).pop()
-    }
-
-    pub(crate) fn is_from(&self, library: &ItemPath) -> bool {
-        let (own, mut index) = (self.path.names(), 0usize);
-        for name in library.names() {
-            if !own.get(index).is_some_and(|it| *it == *name) {
-                return false;
-            }
-            index = index.saturating_add(1);
+impl Level {
+    pub fn number(constant: u32) -> Self {
+        Level {
+            is_blank: false,
+            constant,
+            above_logic: None,
+            above_further: Vec::new(),
         }
-        true
+    }
+
+    /// One for antt to find, as an argument of a global.
+    pub fn blank() -> Self {
+        let mut level = Level::number(0);
+        level.is_blank = true;
+        level
+    }
+
+    pub fn raise_to_logic(&mut self, steps: u32) {
+        self.above_logic = Some(steps.max(self.above_logic.unwrap_or(0)));
+    }
+
+    /// The further level with this index in the definition's signature.
+    pub fn raise_to_further(&mut self, index: u32, steps: u32) {
+        self.above_further.push((index, steps));
+    }
+
+    pub fn is_blank(&self) -> bool {
+        self.is_blank
+    }
+
+    pub fn constant(&self) -> u32 {
+        self.constant
+    }
+
+    pub fn above_logic(&self) -> Option<u32> {
+        self.above_logic
+    }
+
+    pub fn above_further(&self) -> &[(u32, u32)] {
+        self.above_further.as_slice()
+    }
+}
+
+/// The levels that a definition takes besides the logic's, and what it assumes of them all. The logic's
+/// is at least each of them, and as high as the items that it cites ask for.
+#[derive(Clone, Drop)]
+pub struct Signature {
+    least: Level,
+    further: Vec<LevelParameter>,
+    is_optional: bool,
+    may_be_empty: bool,
+    has_no_level: bool,
+    has_no_instance: bool,
+}
+
+#[derive(Clone, Drop)]
+pub(crate) struct LevelParameter {
+    pub(crate) name: Name,
+    pub(crate) key: u64,
+    pub(crate) least: Level,
+}
+
+impl Signature {
+    /// Just the logic's level, of which it assumes nothing.
+    pub fn plain() -> Self {
+        Signature::above(Level::number(0))
+    }
+
+    /// The logic's level is at least `least`.
+    pub fn above(least: Level) -> Self {
+        Signature {
+            least,
+            further: Vec::new(),
+            is_optional: false,
+            may_be_empty: false,
+            has_no_level: false,
+            has_no_instance: false,
+        }
+    }
+
+    /// Not even the logic's level, so a snippet can name the definition without one.
+    pub fn empty() -> Self {
+        let mut signature = Signature::plain();
+        signature.has_no_level = true;
+        signature
+    }
+
+    /// A citation that writes no levels passes the one with the same key, or else the logic's.
+    pub fn push(&mut self, name: &Name, key: u64, least: Level) {
+        self.further.push(LevelParameter {
+            name: name.clone(),
+            key,
+            least,
+        });
+    }
+
+    /// A definition that doesn't use its further levels doesn't take them.
+    pub fn make_optional(&mut self) {
+        self.is_optional = true;
+    }
+
+    /// The definition takes no level at all unless it needs one.
+    pub fn allow_empty(&mut self) {
+        self.may_be_empty = true;
+    }
+
+    pub(crate) fn may_be_empty(&self) -> bool {
+        self.may_be_empty
+    }
+
+    /// The definition doesn't take its module's instance.
+    pub fn leave_out_instance(&mut self) {
+        self.has_no_instance = true;
+    }
+
+    pub(crate) fn has_no_instance(&self) -> bool {
+        self.has_no_instance
+    }
+
+    pub(crate) fn is_optional(&self) -> bool {
+        self.is_optional
+    }
+
+    pub(crate) fn has_no_level(&self) -> bool {
+        self.has_no_level
+    }
+
+    pub(crate) fn least(&self) -> &Level {
+        &self.least
+    }
+
+    pub(crate) fn further(&self) -> &[LevelParameter] {
+        self.further.as_slice()
     }
 }

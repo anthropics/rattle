@@ -1,600 +1,683 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2021 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes
+-- Authors: Yakov Pechersky
 -- Modified by Anthropic, 2026-12-13
 --
--- # Permutations on `Fintype`s
+-- # Permutations from a list
 --
--- This file contains miscellaneous lemmas about `Equiv.Perm` and `Equiv.swap`, building on top
--- of those in `mathlib.Logic.Equiv.Basic` and other files in `mathlib.GroupTheory.Perm`.
+-- A list `l : List α` can be interpreted as an `Equiv.Perm α` where each element in the list
+-- is permuted to the next one, defined as `List.form_perm`. When we have that `Nodup l`,
+-- we prove that `Equiv.Perm.support (List.form_perm l) ≡ List.to_finset l`, and that
+-- `List.form_perm l` is rotationally invariant, in `List.form_perm-rotate`.
+--
+-- When there are duplicate elements in `l`, how and in what arrangement with respect to the other
+-- elements they appear in the list determines the formed permutation.
+-- This is because `List.form_perm` is implemented as a product of `Equiv.swap`s.
+-- That means that presence of a sublist of two adjacent duplicates like [..., x, x, ...]
+-- will produce the same permutation as if the adjacent duplicates were not present.
+--
+-- The `List.form_perm` definition is meant to primarily be used with `Nodup l`, so that
+-- the resulting permutation is cyclic (if `l` has at least two elements).
+-- The presence of duplicates in a particular placement can lead `List.form_perm` to produce a
+-- nontrivial permutation that is noncyclic.
 
-from mathlib.Algebra.Group.Basic use mul-inv-eq_iff_eq-mul
-from mathlib.Algebra.Group.Conj use IsConj
-use mathlib.Algebra.Group.Conj.IsConj
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
 from mathlib.Algebra.Group.Defs use Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid, InvOneClass-to_inv
+from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid, mul-inv_rev
 from mathlib.Algebra.Group.End use
-    Equiv-Perm-has_mul, Equiv-Perm-has_one, Equiv-Perm-has_pow, Equiv-Perm-perm_group
-from mathlib.Algebra.Group.Hom.Defs use MonoidHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use Monoid-to_mul_one_class, MulOne-to_mul
-from mathlib.Algebra.Group.Prod use Prod-group
-from mathlib.Algebra.Group.Subgroup.Defs use Subgroup
-use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Sum use Finite-has_sum
+    Equiv-Perm-has_inv, Equiv-Perm-has_mul, Equiv-Perm-has_one, Equiv-Perm-has_pow,
+    Equiv-Perm-perm_group
+from mathlib.Algebra.Group.Monoid use
+    AddZero-to_add, AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, mul-one, one-mul,
+    pow-succ', pow-zero, zero-add
+from mathlib.Algebra.Group.Nat.Defs use
+    Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-add_monoid, Nat-has_one
+from mathlib.Algebra.Group.Semigroup use mul_assoc
+from mathlib.Algebra.Order.Group.Nat use Nat-canonically_ordered_add, Nat-is_ordered_add_monoid
+from mathlib.Algebra.Order.IsBotOne use not-lt-zero
+from mathlib.Algebra.Order.Monoid.Canonical.Defs use is_bot_zero_class
+from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use lt-add_iff_pos_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddLeftMono-to_add_left_reflect_lt, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
+from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class, zero-lt-one
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
-use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Decidable
 use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.GetElem use get_elem, ◌⟬◌⟭'◌
+from mathlib.Data.Finset.Defs use Finset-has_subset_sign
 from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
-use mathlib.Data.Fintype.Basic.Nonempty
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Dynamics.FixedPoints.Defs use Function-fixed_points-decidable
-use mathlib.Dynamics.FixedPoints.Defs.Function
-from mathlib.GroupTheory.OrderOfElement use
-    exists_pow-eq_self_of_Coprime, order_of, order_of-dvd_of_pow-eq-one, pow-order_of-eq-one
-from mathlib.Instances.Parts.Data use
-    basics, complete_lattices, equivs, finsets, groups, hom_classes, sets, subgroups, subtypes
-use mathlib.Order.Disjoint.Disjoint
+from mathlib.Data.List.Rotate use ◌~r◌
+from mathlib.Instances.Parts.Algebra use add_monoids, basics, groups, lattices, lists
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, by_em, dec, in_eq, in_ex, in_refl, nonempty_elim, obtain, or_elim,
-    or_inl, or_inr, out_eq, out_ex, recode, refl, subst, sym, Ω, ℕ, ↔_mpr, ∅, 𝟙, ↥◌, ◌*◌, ◌^◌, ◌⁻¹,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, List, ap, by_em, dec, enc, in_eq, law, obtain, obtain₂, or_elim, or_inl, or_inr,
+    out_eq, refl, subst, suc, suppose_not, sym, zero, Ω, ℕ, ℤ, ↔-false, 𝟙, ◌%◌, ◌*◌, ◌++◌, ◌+◌,
+    ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊆ₗᵖ◌, ◌⊔◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order, DecidableEq,
-    DecidablePred, Disjoint, Finite, Finite-of_fintype, Finset, Finset-decidable_mem', Fintype,
-    MapsTo, Nat-preorder, Set, classical_eq, ge_of_eq, iff_of_true', le_antisymm, le_trans, set_of,
-    subset_rfl, ⋃∈, ◌⊆ᵖ◌, ◌⊆◌, ⟮◌，◌⟯, ｛◌｝ˢ
-from std.Equiv use ◌≃◌
+    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
+    CoheytingAlgebra-to_generalized_coheyting_algebra, Decidable, DecidableEq, Equiv-coded,
+    Equiv-equiv_like-coe, Finset-partial_order, Finset-set_like, Finset-set_like-coe, Fintype,
+    GeneralizedCoheytingAlgebra-to_lattice, Nat-has_mod, Nat-linear_order, Nat-partial_order,
+    Nat-preorder, SemilatticeInf-to_partial_order, Set-boolean_algebra, Set-has_le,
+    Set-has_membership, SetLike-has_membership, eq-or-lt_of_le, ite, ite-eq_left, ite-eq_right,
+    le_antisymm, lt_of_le_of_lt, lt_self_iff_false, lt_trans, not-le, not-le_of_gt, set_of, ◌⊆◌, ♯◌
+from mathlib.Solve.Omega use nat_arith
+from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
 use std.Logic.Or
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_pred
-  pub from mathlib.Core.Classical.Classical use by_contradiction
-mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use mul-pow
-  pub from mathlib.GroupTheory.OrderOfElement.Commute use order_of-mul-dvd-lcm
 
-pub mod Equiv where
-  pub from mathlib.GroupTheory.Perm.Support.Equiv.Perm use Disjoint as Perm-Disjoint
-  pub from mathlib.GroupTheory.Perm.Support.Equiv.Perm.Disjoint use «unfold» as Perm-Disjoint-unfold
-  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_apply
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      Perm, apply_eq_iff_eq, apply_symm_apply, mk, symm, symm_apply_apply, symm_symm, trans,
-      trans_apply
-  pub from mathlib.Logic.Equiv.Fintype.Equiv use
-      extend_subtype, extend_subtype-not-mem, extend_subtype_apply_of_mem
-  pub from mathlib.Logic.Equiv.Sum.Equiv use sum_congr, sum_congr_apply
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use
+      eq-or-eq_of_swap_apply_ne_self, swap_apply_def, swap_apply_left, swap_apply_of_ne_of_ne,
+      swap_apply_right, swap_comm
+  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, injective
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use swap, swap_core
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
 
   pub mod Perm where
-    pub from mathlib.Algebra.Group.End.Equiv.Perm use
-        coe-inv, mul_apply, of_subtype, of_subtype-subtype_perm, of_subtype_apply_of_not-mem,
-        sum_congr_hom, sum_congr_hom_apply
+    pub from mathlib.Algebra.Group.End.Equiv.Perm use mul_apply, one_apply
     pub from mathlib.GroupTheory.Perm.Support.Equiv.Perm use
-        apply_mem-support, mem-support, mem-support-of_subtype, support, support-eq-empty_iff,
-        support-inv, support-mul-le, support-one, support-pow-le
-    pub from mathlib.Logic.Equiv.Basic.Equiv.Perm use
-        extend_domain, extend_domain_apply_Subtype, extend_domain_apply_not-Subtype
-    pub from mathlib.Logic.Equiv.Defs.Equiv.Perm use ext
-    pub from mathlib.Logic.Equiv.Sum.Equiv.Perm use sum_congr
-    unfoldable pub from mathlib.Algebra.Group.End.Equiv.Perm use subtype_perm
+        Set-support-zpow-subset, Set-support_apply_mem, mem-support,
+        pow_apply_eq_self_of_apply_eq_self, support
+    pub from mathlib.Logic.Equiv.Defs.Equiv.Perm use ext, ext_iff
 
-    pub mod Disjoint where
-      pub from mathlib.GroupTheory.Perm.Support.Equiv.Perm.Disjoint use
-          commute, fold, iff_Disjoint-support, iff_eq-or-eq, mul-eq-one_iff, pow-Disjoint-pow,
-          support-mul
-
-  pub mod Set where
-    pub from mathlib.Logic.Equiv.Set.Equiv.Set use union, union_apply_left, union_apply_right
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use mk-inj_iff
+  pub from mathlib.Core.Prelude.Fin use mk
 
 mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use SurjOn-of_InjOn_of_card-le
-  pub from mathlib.Data.Finset.Defs.Finset use coe-subset, mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-coe, Disjoint-iff_ne
-  pub from mathlib.Data.Finset.Empty.Finset use bot-eq-empty, coe-empty
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union, sup-eq-union
+  pub from mathlib.Data.Finset.Defs.Finset use coe_inj, mem-coe, subset_iff
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union, mem-union, sup-eq-union
+
+pub mod List where
+  pub from mathlib.Batteries.Data.List.Basic.List use rotate
+  pub from mathlib.Core.Data.List.Basic.List use Nodup, append_assoc, reverse-cons
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      cons-ne-nil, ext_get_elem, get_elem-cons-length, get_elem_of_mem, get_last-cons,
+      length-eq-one_iff, mem-cons, mem-cons_self, mem_of_mem-tail, not-mem-nil
+  pub from mathlib.Core.Data.List.Pairwise.List use nodup-cons
+  pub from mathlib.Core.GetElem.List use get_elem-cons-succ, get_elem-mem
+  pub from mathlib.Core.Prelude.List use length
+  pub from mathlib.Data.Finset.Card.List use card-to_finset
+  pub from mathlib.Data.Finset.Dedup.List use coe-to_finset, mem-to_finset, to_finset
+  pub from mathlib.Data.List.Dedup.List use dedup-eq_self
+  pub from mathlib.Data.List.Infix.List use tail-subset
+  pub from mathlib.Data.List.Rotate.List use
+      get_elem-rotate, length-rotate, mem-rotate, rotate-rotate, rotate-zero
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+      foldr, get_last, prod, reverse, reverse_aux, tail, zip_with
+
+  pub mod IsRotated where
+    pub from mathlib.Data.List.Rotate.List.IsRotated use Nodup-iff, fold, forall, «unfold»
+
+  pub mod Nodup where
+    pub from mathlib.Data.List.Nodup.List.Nodup use
+        get_elem_inj_iff, iff_Injective-get, not_mem, of_cons
+    pub from mathlib.Data.List.Rotate.List.Nodup use rotate
+
+  pub mod Subset where
+    pub from mathlib.Core.Data.List.Basic.List.Subset use «unfold»
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_antisymm
-  pub from mathlib.Algebra.Arithmetic.NatLcm use lcm, lcm-dvd
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      lt_of_succ-le, lt_of_succ-lt-succ, succ-le_of_lt, succ-lt-succ
+  pub from mathlib.Algebra.Arithmetic.NatDiv use add-mod_right, mod-eq_of_lt, mod_self
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use mod-add-mod
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le_of_lt-succ, lt-succ_self, succ-pos, zero-le, zero-lt-succ
+  pub from mathlib.Core.Prelude.Nat use mod-lt
 
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use closure, closure_induction
-  pub from mathlib.GroupTheory.Subgroup.Centralizer.Subgroup use
-      centralizer, mem-centralizer-singleton_iff
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-union
+  pub from mathlib.Data.Set.Defs.Set use ext_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
 
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Data.Sum.Basic.Sum use map-inl, map-inr
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use map
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Root where
-  pub from mathlib.Prelude.Basic use Set, Disjoint
-  pub from mathlib.GroupTheory.OrderOfElement use order_of
+pub mod List where
+  pub mem-or-mem_of_zip_with-swap-prod-ne {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {l l' : List α} {x : α}
+      → ⟦ prod (zip_with Equiv.swap l l') ⟧ x ≢ x
+      → x ∈ l ∨₁ x ∈ l'
+  unfolding foldr prod zip_with
+  mem-or-mem_of_zip_with-swap-prod-ne {l = []} {x} h = absurd (h (Equiv.Perm.one_apply x))
+  mem-or-mem_of_zip_with-swap-prod-ne {l = a ∷ l} {l' = []} {x} h =
+      absurd (h (Equiv.Perm.one_apply x))
+  mem-or-mem_of_zip_with-swap-prod-ne {l = a ∷ l} {l' = b ∷ l'} {x} h =
+      by_em (⟦ prod (zip_with Equiv.swap l l') ⟧ x ≡ x)
+        (λ e.
+          or_elim
+            (Equiv.eq-or-eq_of_swap_apply_ne_self λ e2. h (
+              Equiv.Perm.mul_apply (Equiv.swap a b) (prod (zip_with Equiv.swap l l')) x
+              ∙ ap ⟦ Equiv.swap a b ⟧ e
+              ∙ e2))
+            (λ e1. or_inl (mem-cons.1 (or_inl e1))) λ e1. or_inr (mem-cons.1 (or_inl e1)))
+        λ ne.
+          or_elim (mem-or-mem_of_zip_with-swap-prod-ne ne) (λ k. or_inl (mem-cons.1 (or_inr k)))
+            λ k. or_inr (mem-cons.1 (or_inr k))
 
-  pub mod Disjoint where
-    pub from mathlib.Order.Disjoint.Disjoint use fold, self
+  pub form_perm_apply_get_elem-zero-zero-lt-length {ℓ} :
+      {α : Type ℓ} (l : List α) (hl : 1 < length l) → 0 < length l
+  form_perm_apply_get_elem-zero-zero-lt-length l hl = omega only (nat_arith, hl)
 
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_left, resolve_right
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- A list `l : List α` can be interpreted as an `Equiv.Perm α` where each element in the list
+    -- is permuted to the next one, defined as `form_perm`. When we have that `Nodup l`,
+    -- we prove that `Equiv.Perm.support (form_perm l) ≡ to_finset l`, and that
+    -- `form_perm l` is rotationally invariant, in `List.form_perm-rotate`.
+    unfoldable pub form_perm : (l : List α) → Equiv.Perm α
+    form_perm l = prod (zip_with Equiv.swap l (tail l))
 
-  pub mod Set where
-    pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset
-    pub from mathlib.Data.Set.Operations.Set use range
-    pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq_apply, equiv_of_eq
-    pub from mathlib.Data.Set.Basic.Set use mem-union, empty-subset, union-subset_iff
-    pub from mathlib.Data.Set.Lattice.Indexed.Set use subset-i_union₂_of_subset
+    pub form_perm-nil : form_perm [] ≡ 𝟙
+    unfolding Equiv.refl form_perm foldr prod zip_with
+    form_perm-nil = refl
 
-    pub mod Disjoint where
-      pub from mathlib.Data.Set.Disjoint.Set.Disjoint use of_subset
-      pub from mathlib.Data.Set.Lattice.Disjoint.Set.Disjoint use i_union_left, i_union_right
+    pub form_perm-singleton : (x : α) → form_perm [ x ] ≡ 𝟙
+    unfolding Equiv.refl form_perm foldr prod tail zip_with
+    form_perm-singleton x = refl
 
-    pub mod Subset where
-      pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub form_perm-cons-cons :
+        (x y : α) (l : List α) → form_perm (x ∷ y ∷ l) ≡ Equiv.swap x y * form_perm (y ∷ l)
+    unfolding Equiv.swap Equiv.trans form_perm foldr prod tail zip_with
+    form_perm-cons-cons x y l = refl
 
-pub mod Equiv where
-  pub mod Perm where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub IsConj-of_support-equiv :
-          ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {σ τ : Perm α}
-          (f : Subtype (λ (x : α). x ∈ᵖ ⟦ support σ ⟧) ≃ Subtype λ (x : α). x ∈ᵖ ⟦ support τ ⟧)
-          (hf : (x : α) (hx : x ∈ ⟦ support σ ⟧)
-            → (⟦ f ⟧ (⟦ σ ⟧ x, unfold ◌∈ᵖ◌ in ↔_mpr apply_mem-support hx)).0
-              ≡ ⟦ τ ⟧ (⟦ f ⟧ (x, hx)).0)
-          → IsConj σ τ
-      unfolding ◌∈ᵖ◌
-      IsConj-of_support-equiv {σ} {τ} f hf = IsConj.iff.1 (
-          ∣ (extend_subtype f,
-            (mul-inv-eq_iff_eq-mul {b = extend_subtype f}).1
-              (ext λ x. rw (mul_apply, mul_apply) (step x))) ∣₁)
-        where
-          fix : (π : Perm α) (y : α) → ¬ (y ∈ ⟦ support π ⟧) → ⟦ π ⟧ y ≡ y
-          fix π y n = out_eq (Classical.by_contradiction λ ne. n (mem-support.1 λ e. ne (in_eq e)))
+    pub form_perm-pair : (x y : α) → form_perm [ x, y ] ≡ Equiv.swap x y
+    unfolding DFunLike.coe Equiv.refl Equiv.swap Equiv.swap_core Equiv.trans form_perm foldr prod
+        tail zip_with
+    form_perm-pair x y = refl
 
-          step : (x : α) → ⟦ extend_subtype f ⟧ (⟦ σ ⟧ x) ≡ ⟦ τ ⟧ (⟦ extend_subtype f ⟧ x)
-          step x =
-              by_em (x ∈ ⟦ support σ ⟧)
-                (λ hx.
-                  rw (extend_subtype_apply_of_mem f (⟦ σ ⟧ x) (apply_mem-support.1 (dec hx)),
-                      extend_subtype_apply_of_mem f x hx)
-                    (hf x hx))
-                λ n.
-                  rw (fix σ x n, fix τ (⟦ extend_subtype f ⟧ x) (extend_subtype-not-mem f x n)) refl
+    pub zip_with-swap-prod-support' : (l l' : List α)
+        → set_of (λ x. ⟦ prod (zip_with Equiv.swap l l') ⟧ x ≢ᵖ x) ⊆ ⟦ to_finset l ⊔ to_finset l' ⟧
+    unfolding ◌≤ᵖ◌
+    zip_with-swap-prod-support' l l' =
+        rw (Finset.sup-eq-union {t = to_finset l'}, Finset.coe-union, coe-to_finset, coe-to_finset)
+          (dec (
+            Set.Subset.fold λ x hx. (Set.mem-union x _ _).1 (
+              Or.imp (λ a. rw Set.mem-of_pred-eq a) (λ b. rw Set.mem-of_pred-eq b)
+                (mem-or-mem_of_zip_with-swap-prod-ne (dec (rw Set.mem-of_pred-eq at hx))))))
 
-      pub Perm-symm_on_of_Perm_on_Finset :
-          {s : Finset α} {f : Perm α} (h : (x : α) → x ∈ s → ⟦ f ⟧ x ∈ s) {y : α} (hy : y ∈ s)
-          → ⟦ symm f ⟧ y ∈ s
-      Perm-symm_on_of_Perm_on_Finset {f} h {y} hy =
-          obtain
-            (Finset.SurjOn-of_InjOn_of_card-le (λ a _. ⟦ f ⟧ a) h
-              (λ a₁ a₂ _ _. (apply_eq_iff_eq f).0) (ge_of_eq refl) y hy)
-            λ x hx. obtain hx λ hxs e. rw (e, symm_apply_apply f x) hxs
+    pub zip_with-swap-prod-support : ⦃ftα : Fintype α⦄ (l l' : List α)
+        → Equiv.Perm.support (prod (zip_with Equiv.swap l l')) ⊆ to_finset l ⊔ to_finset l'
+    zip_with-swap-prod-support l l' =
+        rw (Finset.sup-eq-union {s = to_finset l} {t = to_finset l'}) (
+          Finset.subset_iff.1 λ x hx. Finset.mem-union.1 (
+            or_elim (mem-or-mem_of_zip_with-swap-prod-ne (Equiv.Perm.mem-support.0 hx))
+              (λ a. or_inl (mem-to_finset.1 a)) λ b. or_inr (mem-to_finset.1 b)))
 
-      pub Perm-symm_MapsTo_of_MapsTo :
-          (f : Perm α) {s : Root.Set α} ⦃fins : Finite (↥ s)⦄ (h : MapsTo ⟦ f ⟧ s s)
-          → MapsTo ⟦ symm f ⟧ s s
-      Perm-symm_MapsTo_of_MapsTo f {s} h = nonempty_elim (Nonempty.fintype (↥ s)) λ ft.
-          MapsTo.fold λ x hx. (Root.Set.mem-to_finset ⦃fts = ft⦄).0 (
-            Perm-symm_on_of_Perm_on_Finset
-              (λ a ha.
-                (Root.Set.mem-to_finset ⦃fts = ft⦄).1
-                  (MapsTo.unfold h a ((Root.Set.mem-to_finset ⦃fts = ft⦄).0 ha)))
-              ((Root.Set.mem-to_finset ⦃fts = ft⦄).1 hx))
+    pub support-form_perm-le' :
+        (l : List α) → set_of (λ x. ⟦ form_perm l ⟧ x ≢ᵖ x) ⊆ ⟦ to_finset l ⟧
+    unfolding form_perm ◌≤ᵖ◌ ◌⊆ₗᵖ◌
+    support-form_perm-le' l = rw coe-to_finset (
+        dec (
+          Set.Subset.fold λ x hx. rw Set.mem-of_pred-eq (
+            or_elim (mem-or-mem_of_zip_with-swap-prod-ne (dec (rw Set.mem-of_pred-eq at hx)))
+              (λ a. a) (Subset.unfold (tail-subset l) x))))
 
-      pub Perm-symm_MapsTo_iff_MapsTo : {f : Perm α} {s : Root.Set α} ⦃fins : Finite (↥ s)⦄
-          → MapsTo ⟦ symm f ⟧ s s ↔ MapsTo ⟦ f ⟧ s s
-      Perm-symm_MapsTo_iff_MapsTo {f} =
-          (λ h. rw (symm_symm f) at (Perm-symm_MapsTo_of_MapsTo (symm f) h),
-            Perm-symm_MapsTo_of_MapsTo f)
+    pub support-form_perm-le :
+        (l : List α) ⦃ftα : Fintype α⦄ → Equiv.Perm.support (form_perm l) ⊆ to_finset l
+    support-form_perm-le l = Finset.subset_iff.1 λ x hx.
+        mem-to_finset.1
+          unfold form_perm in
+            or_elim (mem-or-mem_of_zip_with-swap-prod-ne (Equiv.Perm.mem-support.0 hx)) (λ a. a)
+              λ b. unfold ◌⊆ₗᵖ◌ in Subset.unfold (tail-subset l) x b
 
-      pub Perm-symm_on_of_Perm_on_Finite :
-          {f : Perm α} {p : α → Ω} ⦃finαp : Finite (Subtype p)⦄
-          (h : (x : α) → El (p x) → El (p (⟦ f ⟧ x))) {x : α} (hx : El (p x))
-          → El (p (⟦ symm f ⟧ x))
-      unfolding mathlib.Data.Set.Defs.Set.Unwrapᵖ ◌∈ᵖ◌
-      Perm-symm_on_of_Perm_on_Finite {f} h {x} hx =
-          let r = Perm-symm_MapsTo_of_MapsTo f (MapsTo.fold h) in MapsTo.unfold r x hx
+    pub mem_of_form_perm_apply_ne : {l : List α} {x : α} (h : ⟦ form_perm l ⟧ x ≢ x) → x ∈ l
+    unfolding form_perm
+    mem_of_form_perm_apply_ne h =
+        or_elim (mem-or-mem_of_zip_with-swap-prod-ne h) (λ a. a) mem_of_mem-tail
 
-      mod _ (f : Perm α) {p : α → Ω} ⦃finαp : Finite (Subtype p)⦄
-          (h : (x : α) → El (p x) → El (p (⟦ f ⟧ x))) where
-        -- If the permutation `f` maps `Subtype λ x. p x` into itself, then this returns the
-        -- permutation on `Subtype λ x. p x` induced by `f`. Note that the `h` hypothesis is weaker
-        -- than for `Equiv.Perm.subtype_perm`.
-        abbrev pub subtype_perm_of_fintype : Perm (Subtype p)
-        subtype_perm_of_fintype =
-            subtype_perm f
-              λ x. (λ h₂. rw (← symm_apply_apply f x) (Perm-symm_on_of_Perm_on_Finite h h₂), h x)
+    pub form_perm_apply_of_not_mem : {l : List α} {x : α} (h : x ∉ l) → ⟦ form_perm l ⟧ x ≡ x
+    form_perm_apply_of_not_mem h =
+        out_eq (Decidable.by_contradiction λ n. h (mem_of_form_perm_apply_ne λ e. n (in_eq e)))
 
-        pub subtype_perm_of_fintype_apply :
-            (x : Subtype p) → ⟦ subtype_perm_of_fintype ⟧ x ≡ (⟦ f ⟧ x.0, h x.0 x.1)
-        unfolding DFunLike.coe subtype_perm
-        subtype_perm_of_fintype_apply x = refl
-
-      pub subtype_perm_of_fintype-one :
-          (p : α → Ω) ⦃finαp : Finite (Subtype p)⦄
-          (h : (x : α) → El (p x) → El (p (⟦ 𝟙 {α = Perm α} ⟧ x)))
-          → subtype_perm_of_fintype 𝟙 h ≡ 𝟙
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe subtype_perm
-      subtype_perm_of_fintype-one p h = refl
-
-    pub Perm-MapsTo-inl_iff_MapsTo-inr {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
-        (σ : Perm (m ⊎ n))
-        → MapsTo ⟦ σ ⟧ (Root.Set.range Sum.inl) (Root.Set.range Sum.inl)
-          ↔ MapsTo ⟦ σ ⟧ (Root.Set.range Sum.inr) (Root.Set.range Sum.inr)
-    unfolding mathlib.Data.Set.Defs.Set.Unwrapᵖ mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌
-    Perm-MapsTo-inl_iff_MapsTo-inr {m} {n} σ =
-        (λ h. MapsTo.fold λ x hx.
-            obtain (out_ex hx) λ b e.
-              rw (← out_eq e) (r (Perm-symm_MapsTo_iff_MapsTo.1 h) b (⟦ σ ⟧ (Sum.inr b)) refl),
-          λ h. MapsTo.fold λ x hx.
-            obtain (out_ex hx) λ a e.
-              rw (← out_eq e) (l (Perm-symm_MapsTo_iff_MapsTo.1 h) a (⟦ σ ⟧ (Sum.inl a)) refl))
+    pub form_perm_apply_mem_of_mem : {l : List α} {x : α} (h : x ∈ l) → ⟦ form_perm l ⟧ x ∈ l
+    form_perm_apply_mem_of_mem {l = []} {x} h = absurd (not-mem-nil h)
+    form_perm_apply_mem_of_mem {l = y ∷ l} {x} h = go y l x h
       where
-        D : m ⊎ n → Type 0
-        D (Sum.inl _) = Unit
-        D (Sum.inr _) = ⊥
+        mi : {c : Ω} ⦃d : Decidable c⦄ {a b : α} {L : List α} → a ∈ L → b ∈ L → ite c a b ∈ L
+        mi {c} ha hb = by_em (El c) (λ hc. rw (ite-eq_left hc) ha) λ hc. rw (ite-eq_right hc) hb
 
-        r :
-            MapsTo ⟦ symm σ ⟧ (Root.Set.range Sum.inl) (Root.Set.range Sum.inl)
-            → (b : n) (s : m ⊎ n) → ⟦ σ ⟧ (Sum.inr b) ≡ s
-            → s ∈ Root.Set.range {α = m ⊎ n} Sum.inr
-        r h b (Sum.inl a) q = absurd (
-            obtain (out_ex (MapsTo.unfold h (Sum.inl a) (in_ex a in_refl)))
-              λ c e. subst D (out_eq e ∙ ap ⟦ symm σ ⟧ (sym q) ∙ symm_apply_apply σ (Sum.inr b)) tt)
-        r h b (Sum.inr c) q = in_ex c in_refl
+        go : (y : α) (l : List α) (x : α) → x ∈ y ∷ l → ⟦ form_perm (y ∷ l) ⟧ x ∈ y ∷ l
+        go y [] x h = rw (form_perm-singleton, Equiv.Perm.one_apply) h
+        go y (z ∷ l) x h =
+            by_em (x ∈ z ∷ l)
+              (λ hx.
+                rw (form_perm-cons-cons, Equiv.Perm.mul_apply, Equiv.swap_apply_def)
+                  (mi {c = ⟦ form_perm (z ∷ l) ⟧ x ≡ᵖ y}
+                    (mem-cons.1 (or_inr (mem-cons.1 (or_inl refl))))
+                    (mi {c = ⟦ form_perm (z ∷ l) ⟧ x ≡ᵖ z} (mem-cons.1 (or_inl refl))
+                      (mem-cons.1 (or_inr (go z l x hx))))))
+              λ hx.
+                or_elim (mem-cons.0 h)
+                  (λ e.
+                    rw (form_perm-cons-cons, Equiv.Perm.mul_apply, form_perm_apply_of_not_mem hx, e,
+                        Equiv.swap_apply_left)
+                      (mem-cons.1 (or_inr (mem-cons.1 (or_inl refl)))))
+                  λ k. absurd (hx k)
 
-        l :
-            MapsTo ⟦ symm σ ⟧ (Root.Set.range Sum.inr) (Root.Set.range Sum.inr)
-            → (a : m) (s : m ⊎ n) → ⟦ σ ⟧ (Sum.inl a) ≡ s
-            → s ∈ Root.Set.range {α = m ⊎ n} Sum.inl
-        l h a (Sum.inl c) q = in_ex c in_refl
-        l h a (Sum.inr c) q = absurd (
-            obtain (out_ex (MapsTo.unfold h (Sum.inr c) (in_ex c in_refl))) λ d e.
-              subst D (sym (out_eq e ∙ ap ⟦ symm σ ⟧ (sym q) ∙ symm_apply_apply σ (Sum.inl a))) tt)
+    pub mem_of_form_perm_apply_mem : {l : List α} {x : α} (h : ⟦ form_perm l ⟧ x ∈ l) → x ∈ l
+    mem_of_form_perm_apply_mem h = suppose_not λ n. n (rw (form_perm_apply_of_not_mem n) at h)
 
-    pub mem-sum_congr_hom-range_of_Perm-MapsTo-inl {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃finm : Finite m⦄ ⦃finn : Finite n⦄
-        {σ : Perm (m ⊎ n)} (h : MapsTo ⟦ σ ⟧ (Root.Set.range Sum.inl) (Root.Set.range Sum.inl))
-        → σ ∈ MonoidHom.range (sum_congr_hom m n)
-    unfolding DFunLike.coe mathlib.Prelude.Basic.Set mathlib.Data.Set.Operations.Set.range ◌∈ᵖ◌
-    mem-sum_congr_hom-range_of_Perm-MapsTo-inl {m} {n} {σ} h =
-        MonoidHom.mem-range.1 (∣ ((s1, s2), sum_congr_hom_apply m n (s1, s2) ∙ ext pt) ∣₁)
+    pub form_perm-mem_iff_mem : {l : List α} {x : α} → ⟦ form_perm l ⟧ x ∈ l ↔ x ∈ l
+    form_perm-mem_iff_mem = search (form_perm_apply_mem_of_mem, mem_of_form_perm_apply_mem)
+
+    pub form_perm-cons-concat_apply_last :
+        (x y : α) (xs : List α) → ⟦ form_perm (x ∷ (xs ++ y ∷ [])) ⟧ y ≡ x
+    form_perm-cons-concat_apply_last x y xs = go x y xs
       where
-        D : m ⊎ n → Type 0
-        D (Sum.inl _) = Unit
-        D (Sum.inr _) = ⊥
+        go : (a b : α) (zs : List α) → ⟦ form_perm (a ∷ (zs ++ b ∷ [])) ⟧ b ≡ a
+        go a b [] = rw (form_perm-cons-cons a b [], Equiv.Perm.mul_apply, form_perm-singleton b,
+            Equiv.Perm.one_apply, Equiv.swap_apply_right)
+        go a b (z ∷ zs) = rw (form_perm-cons-cons a z (zs ++ b ∷ []), Equiv.Perm.mul_apply,
+            go z b zs, Equiv.swap_apply_right)
 
-        pl : (s : m ⊎ n) → s ∈ Root.Set.range {α = m ⊎ n} Sum.inl → (a : m) × Sum.inl a ≡ s
-        pl (Sum.inl a) _ = (a, refl)
-        pl (Sum.inr b) p = absurd (obtain (out_ex p) λ c e. subst D (out_eq e) tt)
+    pub form_perm_apply_get_last :
+        (x : α) (xs : List α) → ⟦ form_perm (x ∷ xs) ⟧ (get_last (x ∷ xs) (cons-ne-nil x xs)) ≡ x
+    unfolding get_last
+    form_perm_apply_get_last x xs = go x xs
+      where
+        go : (a : α) (zs : List α)
+            → ⟦ form_perm (a ∷ zs) ⟧ (get_last (a ∷ zs) (cons-ne-nil a zs)) ≡ a
+        go a [] = rw (form_perm-singleton a, Equiv.Perm.one_apply)
+        go a (z ∷ zs) = rw (get_last-cons (cons-ne-nil z zs), form_perm-cons-cons a z zs,
+            Equiv.Perm.mul_apply, go z zs, Equiv.swap_apply_right)
 
-        pr : (s : m ⊎ n) → s ∈ Root.Set.range {α = m ⊎ n} Sum.inr → (b : n) × Sum.inr b ≡ s
-        pr (Sum.inl a) p = absurd (obtain (out_ex p) λ c e. subst D (sym (out_eq e)) tt)
-        pr (Sum.inr b) _ = (b, refl)
+    pub form_perm_apply_get_elem-length : (x : α) (xs : List α)
+        → ⟦ form_perm (x ∷ xs) ⟧ (
+            (x ∷ xs)
+            ⟬ length xs ⟭'
+              unfold law in simp (lt-add_iff_pos_right {b = 1} (length xs)) zero-lt-one)
+          ≡ x
+    form_perm_apply_get_elem-length x xs =
+        ap (λ t. ⟦ form_perm (x ∷ xs) ⟧ t) (get_elem-cons-length refl)
+        ∙ form_perm_apply_get_last x xs
 
-        fl : (a : m) → (c : m) × Sum.inl c ≡ ⟦ σ ⟧ (Sum.inl a)
-        fl a = pl _ (MapsTo.unfold h (Sum.inl a) (in_ex a in_refl))
+    pub form_perm_apply_head :
+        (x y : α) (xs : List α) (h : Nodup (x ∷ y ∷ xs)) → ⟦ form_perm (x ∷ y ∷ xs) ⟧ x ≡ y
+    form_perm_apply_head x y xs h = rw (form_perm-cons-cons x y xs, Equiv.Perm.mul_apply,
+        form_perm_apply_of_not_mem (Nodup.not_mem h), Equiv.swap_apply_left)
 
-        fr : (b : n) → (c : n) × Sum.inr c ≡ ⟦ σ ⟧ (Sum.inr b)
-        fr b =
-            pr _
-              (MapsTo.unfold ((Perm-MapsTo-inl_iff_MapsTo-inr σ).0 h) (Sum.inr b) (in_ex b in_refl))
+    pub form_perm_apply_get_elem-zero : (l : List α) (h : Nodup l) (hl : 1 < length l)
+        → ⟦ form_perm l ⟧ (l ⟬ 0 ⟭' form_perm_apply_get_elem-zero-zero-lt-length l hl) ≡ l ⟬ 1 ⟭' hl
+    form_perm_apply_get_elem-zero [] h hl = absurd (simp (↔-false (not-lt-zero {α = ℕ})) at hl)
+    form_perm_apply_get_elem-zero [ _ ] h hl = absurd (simp (lt_self_iff_false _) at hl)
+    form_perm_apply_get_elem-zero (_ ∷ (_ ∷ _)) h hl = rw (form_perm_apply_head _ _ _ h)
 
-        ml : (a : m) (s : m ⊎ n) → ⟦ σ ⟧ s ≡ Sum.inl a → s ∈ Root.Set.range {α = m ⊎ n} Sum.inl
-        ml a (Sum.inl c) q = in_ex c in_refl
-        ml a (Sum.inr b) q = absurd (subst D (sym ((fr b).1 ∙ q)) tt)
+    pub form_perm-eq-head_iff_eq-get_last : (l : List α) (x y : α)
+        → ⟦ form_perm (y ∷ l) ⟧ x ≡ y ↔ x ≡ get_last (y ∷ l) (cons-ne-nil y l)
+    form_perm-eq-head_iff_eq-get_last l x y =
+        Iff.trans
+          (subst
+            (λ z.
+              ⟦ form_perm (y ∷ l) ⟧ x ≡ z
+              ↔ ⟦ form_perm (y ∷ l) ⟧ x
+                ≡ ⟦ form_perm (y ∷ l) ⟧ (get_last (y ∷ l) (cons-ne-nil y l)))
+            (form_perm_apply_get_last y l) Iff.rfl)
+          (Injective.eq_iff (Equiv.injective (form_perm (y ∷ l))))
 
-        mr : (b : n) (s : m ⊎ n) → ⟦ σ ⟧ s ≡ Sum.inr b → s ∈ Root.Set.range {α = m ⊎ n} Sum.inr
-        mr b (Sum.inl a) q = absurd (subst D ((fl a).1 ∙ q) tt)
-        mr b (Sum.inr c) q = in_ex c in_refl
+  pub form_perm_apply_lt-get_elem-lt-length {ℓ} :
+      {α : Type ℓ} (xs : List α) (n : ℕ) (hn : n + 1 < length xs) → n < length xs
+  form_perm_apply_lt-get_elem-lt-length xs n hn = omega only (nat_arith, hn)
 
-        gl : (a : m) → (c : m) × Sum.inl c ≡ ⟦ symm σ ⟧ (Sum.inl a)
-        gl a = pl _ (ml a _ (apply_symm_apply σ (Sum.inl a)))
+  pub form_perm_apply_lt-get_elem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (xs : List α) (h : Nodup xs) (n : ℕ)
+      (hn : n + 1 < length xs)
+      → ⟦ form_perm xs ⟧ (xs ⟬ n ⟭' form_perm_apply_lt-get_elem-lt-length xs n hn)
+        ≡ xs ⟬ n + 1 ⟭' hn
+  form_perm_apply_lt-get_elem {α} xs h zero hn = form_perm_apply_get_elem-zero xs h hn
+  form_perm_apply_lt-get_elem {α} [] h (suc n) hn = absurd (omega nat_arith)
+  form_perm_apply_lt-get_elem {α} [ x ] h (suc n) hn = absurd (omega nat_arith)
+  form_perm_apply_lt-get_elem {α} (x ∷ y ∷ l) h (suc n) hn =
+      let hn' : n + 1 < length (y ∷ l) = Nat.lt_of_succ-lt-succ hn in
+      let p1 : n + 1 < length (x ∷ y ∷ l) = omega nat_arith in
+      ap ⟦ form_perm (x ∷ y ∷ l) ⟧ (get_elem-cons-succ x (y ∷ l) n p1)
+      ∙ ap
+          (λ f.
+            ⟦ f ⟧
+              (get_elem {valid = λ as' i. i <ᵖ length as'} (y ∷ l) n (Nat.lt_of_succ-lt-succ p1)))
+          (form_perm-cons-cons x y l)
+      ∙ Equiv.Perm.mul_apply _ _ _
+      ∙ ap ⟦ Equiv.swap x y ⟧ (form_perm_apply_lt-get_elem (y ∷ l) (Nodup.of_cons h) n hn')
+      ∙ sw (nodup-cons.0 h).0 (nodup-cons.0 (Nodup.of_cons h)).0 (
+          subst (λ w. w ∈ l) (sym (get_elem-cons-succ y l n hn'))
+            (get_elem-mem (Nat.lt_of_succ-lt-succ hn')))
+      ∙ sym (get_elem-cons-succ x (y ∷ l) (suc n) hn)
+    where
+      sw : {x y w : α} {l : List α} → x ∉ y ∷ l → y ∉ l → w ∈ l → ⟦ Equiv.swap x y ⟧ w ≡ w
+      sw nx ny hw =
+          Equiv.swap_apply_of_ne_of_ne (λ e. nx (mem-cons.1 (or_inr (rw e at hw))))
+            λ e. ny (rw e at hw)
 
-        gr : (b : n) → (c : n) × Sum.inr c ≡ ⟦ symm σ ⟧ (Sum.inr b)
-        gr b = pr _ (mr b _ (apply_symm_apply σ (Sum.inr b)))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub form_perm_apply_get_elem : (xs : List α) (w : Nodup xs) (i : ℕ) (h : i < length xs)
+        → ⟦ form_perm xs ⟧ (xs ⟬ i ⟭' h)
+          ≡ xs ⟬ (i + 1) % length xs ⟭' Nat.mod-lt (i + 1) (lt_of_le_of_lt (Nat.zero-le i) h)
+    form_perm_apply_get_elem [] w i h = absurd (not-lt-zero h)
+    form_perm_apply_get_elem (x ∷ xs) w i h =
+        or_elim (eq-or-lt_of_le (Nat.le_of_lt-succ h))
+          (λ e.
+            ap (λ y. ⟦ form_perm (x ∷ xs) ⟧ y) (ie e)
+            ∙ form_perm_apply_get_elem-length x xs
+            ∙ sym (
+                ie (ap (λ j. (j + 1) % length (x ∷ xs)) e ∙ Nat.mod_self (length (x ∷ xs)))
+                  {q = lt_of_le_of_lt (Nat.zero-le i) h}))
+          λ hn.
+            form_perm_apply_lt-get_elem (x ∷ xs) w i (Nat.succ-lt-succ hn)
+            ∙ ie (sym (Nat.mod-eq_of_lt (Nat.succ-lt-succ hn)))
+      where
+        ie : {j k : ℕ} (e : j ≡ k) {p : El (j <ᵖ length (x ∷ xs))} {q : El (k <ᵖ length (x ∷ xs))}
+            → ◌≡◌ {A = α}
+                (get_elem {valid = λ as' i. i <ᵖ length as'} (x ∷ xs) j p)
+                (get_elem {valid = λ as' i. i <ᵖ length as'} (x ∷ xs) k q)
+        ie {j} e {p} {q} =
+            subst
+              (λ k'.
+                (q' : El (k' <ᵖ length (x ∷ xs)))
+                → ◌≡◌ (get_elem {valid = λ as' i. i <ᵖ length as'} (x ∷ xs) j p)
+                    (get_elem {valid = λ as' i. i <ᵖ length as'} (x ∷ xs) k' q'))
+              e (λ _. refl) q
 
-        ll : (a : m) → (gl (fl a).0).0 ≡ a
-        ll a =
-            Injective.unfold Sum.inl-Injective _ _
-              ((gl (fl a).0).1 ∙ ap ⟦ symm σ ⟧ (fl a).1 ∙ symm_apply_apply σ (Sum.inl a))
+    pub support-form_perm_of_Nodup' : (l : List α) (h : Nodup l) (h' : (x : α) → l ≢ x ∷ [])
+        → set_of (λ x. ⟦ form_perm l ⟧ x ≢ᵖ x) ≡ ⟦ to_finset l ⟧
+    unfolding ◌≤ᵖ◌
+    support-form_perm_of_Nodup' l h h' = le_antisymm (support-form_perm-le' l) (
+        rw coe-to_finset (
+          dec (
+            Set.Subset.fold λ x hx.
+              let P : ⟦ form_perm l ⟧ x ≢ x = λ H.
+                obtain₂ (get_elem_of_mem (rw Set.mem-of_pred-eq at hx)) λ n hn e. fin x n hn e H in
+              rw Set.mem-of_pred-eq (enc P))))
+      where
+        fin : (x : α) (n : ℕ) (hn : n < length l) (e : l ⟬ n ⟭' hn ≡ x) (H : ⟦ form_perm l ⟧ x ≡ x)
+            → ⊥
+        fin x n hn e H =
+            let k : (n + 1) % length l ≡ n = Fin.mk-inj_iff.0 (
+              Injective.unfold (Nodup.iff_Injective-get.0 h)
+                (Fin.mk ((n + 1) % length l)
+                  (Nat.mod-lt (n + 1) (lt_of_le_of_lt (Nat.zero-le n) hn)))
+                (Fin.mk n hn)
+                (sym (form_perm_apply_get_elem l h n hn)
+                  ∙ ap (λ y. ⟦ form_perm l ⟧ y) e
+                  ∙ H
+                  ∙ sym e)) in
+            or_elim (eq-or-lt_of_le (Nat.succ-le_of_lt hn))
+              (λ q.
+                obtain
+                  (length-eq-one_iff.0 (
+                    sym q
+                    ∙ ap suc
+                        (sym (sym (Nat.mod_self (length l)) ∙ ap (λ j. j % length l) (sym q) ∙ k))))
+                  h')
+              λ q. let k2 : suc n ≡ n = sym (Nat.mod-eq_of_lt q) ∙ k in omega
 
-        lr : (a : m) → (fl (gl a).0).0 ≡ a
-        lr a =
-            Injective.unfold Sum.inl-Injective _ _
-              ((fl (gl a).0).1 ∙ ap ⟦ σ ⟧ (gl a).1 ∙ apply_symm_apply σ (Sum.inl a))
+    pub support-form_perm_of_Nodup :
+        ⦃ftα : Fintype α⦄ (l : List α) (h : Nodup l) (h' : (x : α) → l ≢ x ∷ [])
+        → Equiv.Perm.support (form_perm l) ≡ to_finset l
+    support-form_perm_of_Nodup l h h' = Finset.coe_inj.0 (
+        Set.ext_iff.1 (λ x.
+          (λ m. rw Set.mem-of_pred-eq (enc (Equiv.Perm.mem-support.0 (Finset.mem-coe.0 m))),
+            λ m. Finset.mem-coe.1 (Equiv.Perm.mem-support.1 (dec (rw Set.mem-of_pred-eq at m)))))
+        ∙ support-form_perm_of_Nodup' l h h')
 
-        rl : (b : n) → (gr (fr b).0).0 ≡ b
-        rl b =
-            Injective.unfold Sum.inr-Injective _ _
-              ((gr (fr b).0).1 ∙ ap ⟦ symm σ ⟧ (fr b).1 ∙ symm_apply_apply σ (Sum.inr b))
+    pub form_perm-rotate-one : (l : List α) (h : Nodup l) → form_perm (rotate l 1) ≡ form_perm l
+    form_perm-rotate-one l h = Equiv.Perm.ext λ x.
+        by_em (x ∈ rotate l 1)
+          (λ hx. obtain₂ (get_elem_of_mem hx) λ k hk e.
+            let ie : ((k + 1) % length (rotate l 1) + 1) % length l
+                ≡ ((k + 1) % length l + 1) % length l =
+              rw (length-rotate l 1) refl in
+            subst (λ z. ⟦ form_perm (rotate l 1) ⟧ z ≡ ⟦ form_perm l ⟧ z) e
+              (form_perm_apply_get_elem (rotate l 1) (Nodup.rotate.1 h) k hk
+                ∙ get_elem-rotate l 1 ((k + 1) % length (rotate l 1))
+                    (Nat.mod-lt (k + 1) (lt_of_le_of_lt (Nat.zero-le k) hk))
+                ∙ (Nodup.get_elem_inj_iff h).1 ie
+                ∙ sym (
+                    form_perm_apply_get_elem l h ((k + 1) % length l) (
+                      Nat.mod-lt (k + 1)
+                        (lt_of_le_of_lt (Nat.zero-le k) (rw (length-rotate l 1) at hk))))
+                ∙ ap (λ z. ⟦ form_perm l ⟧ z) (sym (get_elem-rotate l 1 k hk))))
+          λ n.
+            form_perm_apply_of_not_mem n ∙ sym (form_perm_apply_of_not_mem λ m. n (mem-rotate.1 m))
 
-        rr : (b : n) → (fr (gr b).0).0 ≡ b
-        rr b =
-            Injective.unfold Sum.inr-Injective _ _
-              ((fr (gr b).0).1 ∙ ap ⟦ σ ⟧ (gr b).1 ∙ apply_symm_apply σ (Sum.inr b))
+  pub form_perm-rotate {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (l : List α) (h : Nodup l) (n : ℕ)
+      → form_perm (rotate l n) ≡ form_perm l
+  form_perm-rotate l h zero = ap form_perm (rotate-zero l)
+  form_perm-rotate l h (suc n) =
+      rw (← rotate-rotate l n 1,
+          form_perm-rotate-one _ ((IsRotated.Nodup-iff (IsRotated.forall l n)).1 h))
+        (form_perm-rotate l h n)
 
-        s1 : Perm m
-        s1 = mk (λ a. (fl a).0) (λ a. (gl a).0) (recode ll) (recode lr)
+  pub form_perm-eq_of_IsRotated {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {l l' : List α} (hd : Nodup l) (h : l ~r l')
+      → form_perm l ≡ form_perm l'
+  form_perm-eq_of_IsRotated {l} hd h =
+      obtain (IsRotated.unfold h)
+        λ n e. subst (λ l''. form_perm l ≡ form_perm l'') e (sym (form_perm-rotate l hd n))
 
-        s2 : Perm n
-        s2 = mk (λ b. (fr b).0) (λ b. (gr b).0) (recode rl) (recode rr)
+  pub form_perm-append-pair {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (l : List α) (a b : α)
+      → form_perm (l ++ a ∷ b ∷ []) ≡ form_perm (l ++ a ∷ []) * Equiv.swap a b
+  unfolding form_perm foldr prod tail zip_with
+  form_perm-append-pair [] a b = mul-one (Equiv.swap a b) ∙ sym (one-mul (Equiv.swap a b))
+  form_perm-append-pair [ x ] a b =
+      ap (Equiv.swap x a *◌) (mul-one (Equiv.swap a b))
+      ∙ sym (ap (◌* Equiv.swap a b) (mul-one (Equiv.swap x a)))
+  form_perm-append-pair (x ∷ y ∷ l) a b =
+      ap (Equiv.swap x y *◌) (form_perm-append-pair (y ∷ l) a b)
+      ∙ sym (mul_assoc (Equiv.swap x y) _ _)
 
-        pt : (x : m ⊎ n) → ⟦ sum_congr s1 s2 ⟧ x ≡ ⟦ σ ⟧ x
-        pt (Sum.inl a) = sum_congr_apply s1 s2 _ ∙ Sum.map-inl _ _ a ∙ (fl a).1
-        pt (Sum.inr b) = sum_congr_apply s1 s2 _ ∙ Sum.map-inr _ _ b ∙ (fr b).1
+  pub form_perm-reverse {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (l : List α)
+      → form_perm (reverse l) ≡ (form_perm l) ⁻¹
+  unfolding Equiv.refl Equiv.swap form_perm foldr prod reverse reverse_aux tail zip_with
+  form_perm-reverse [] = refl
+  form_perm-reverse [ _ ] = refl
+  form_perm-reverse {α} (head ∷ (b ∷ l')) =
+      simp (reverse-cons, append_assoc, form_perm-append-pair, Equiv.swap_comm b head,
+          mul-inv_rev {G = Equiv.Perm α} _, ← form_perm-reverse {α = α} (b ∷ l'))
+        refl
 
-    pub mod Disjoint where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-        pub order_of : {σ τ : Perm α} (hστ : Perm-Disjoint σ τ)
-            → Root.order_of (σ * τ) ≡ Nat.lcm (Root.order_of σ) (Root.order_of τ)
-        order_of {σ} {τ} hστ =
-            Nat.dvd_antisymm (Commute.order_of-mul-dvd-lcm (commute hστ))
-              (Nat.lcm-dvd (order_of-dvd_of_pow-eq-one hp.0) (order_of-dvd_of_pow-eq-one hp.1))
-          where
-            hp : σ ^ Root.order_of (σ * τ) ≡ 𝟙 × τ ^ Root.order_of (σ * τ) ≡ 𝟙
-            hp =
-                let e : σ ^ Root.order_of (σ * τ) * τ ^ Root.order_of (σ * τ) ≡ 𝟙 =
-                  rw (← Commute.mul-pow (commute hστ) (Root.order_of (σ * τ)))
-                    (pow-order_of-eq-one (σ * τ)) in
-                (mul-eq-one_iff
-                    (pow-Disjoint-pow hστ (Root.order_of (σ * τ)) (Root.order_of (σ * τ)))).0
-                  e
+  pub form_perm-pow_apply_get_elem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (l : List α) (w : Nodup l) (n i : ℕ)
+      (h : i < length l)
+      → ⟦ form_perm l ^ n ⟧ (l ⟬ i ⟭' h)
+        ≡ l ⟬ (i + n) % length l ⟭' Nat.mod-lt (i + n) (lt_of_le_of_lt (Nat.zero-le i) h)
+  form_perm-pow_apply_get_elem {α} l w zero i h =
+      ap {A = Equiv.Perm α} (λ f. ⟦ f ⟧ (get_elem {valid = λ as' i. i <ᵖ length as'} l i h))
+        (pow-zero _)
+      ∙ Equiv.Perm.one_apply _
+      ∙ ie (sym (Nat.mod-eq_of_lt h))
+    where
+      ie : {j k : ℕ} (e : j ≡ k) {p : El (j <ᵖ length l)} {q : El (k <ᵖ length l)}
+          → ◌≡◌ {A = α}
+              (get_elem {valid = λ as' i. i <ᵖ length as'} l j p)
+              (get_elem {valid = λ as' i. i <ᵖ length as'} l k q)
+      ie {j} e {p} {q} =
+          subst
+            (λ k'.
+              (q' : El (k' <ᵖ length l))
+              → ◌≡◌ (get_elem {valid = λ as' i. i <ᵖ length as'} l j p)
+                  (get_elem {valid = λ as' i. i <ᵖ length as'} l k' q'))
+            e (λ _. refl) q
+  form_perm-pow_apply_get_elem {α} l w (suc n) i h =
+      ap {A = Equiv.Perm α} (λ f. ⟦ f ⟧ (get_elem {valid = λ as' i. i <ᵖ length as'} l i h))
+        (pow-succ' _ n)
+      ∙ Equiv.Perm.mul_apply _ _ _
+      ∙ ap (λ z. ⟦ form_perm l ⟧ z) (form_perm-pow_apply_get_elem l w n i h)
+      ∙ form_perm_apply_get_elem l w ((i + n) % length l)
+          (Nat.mod-lt (i + n) (lt_of_le_of_lt (Nat.zero-le i) h))
+      ∙ ie2 (Nat.mod-add-mod (i + n) (length l) 1)
+    where
+      ie2 : {j k : ℕ} (e : j ≡ k) {p : El (j <ᵖ length l)} {q : El (k <ᵖ length l)}
+          → ◌≡◌ {A = α}
+              (get_elem {valid = λ as' i. i <ᵖ length as'} l j p)
+              (get_elem {valid = λ as' i. i <ᵖ length as'} l k q)
+      ie2 {j} e {p} {q} =
+          subst
+            (λ k'.
+              (q' : El (k' <ᵖ length l))
+              → ◌≡◌ (get_elem {valid = λ as' i. i <ᵖ length as'} l j p)
+                  (get_elem {valid = λ as' i. i <ᵖ length as'} l k' q'))
+            e (λ _. refl) q
 
-        pub extend_domain {κ} :
-            {β : Type κ} ⦃cβ : Coded β⦄ {p : β → Ω} ⦃dp : DecidablePred p⦄ (f : α ≃ Subtype p)
-            {σ τ : Perm α} (h : Perm-Disjoint σ τ)
-            → Perm-Disjoint (Equiv.Perm.extend_domain σ f) (Equiv.Perm.extend_domain τ f)
-        extend_domain {p} f {σ} {τ} h = fold λ b.
-            by_em (El (p b))
-              (λ pb.
-                Or.imp (λ e. rw (extend_domain_apply_Subtype σ f pb, e, apply_symm_apply f))
-                  (λ e. rw (extend_domain_apply_Subtype τ f pb, e, apply_symm_apply f))
-                  (Perm-Disjoint-unfold h (⟦ symm f ⟧ ⟮ b ， pb ⟯)))
-              λ pb. or_inl (extend_domain_apply_not-Subtype σ f pb)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub form_perm-pow_apply_head : (x : α) (l : List α) (h : Nodup (x ∷ l)) (n : ℕ)
+        → ⟦ form_perm (x ∷ l) ^ n ⟧ x
+          ≡ (x ∷ l) ⟬ n % length (x ∷ l) ⟭' Nat.mod-lt n (Nat.zero-lt-succ (length l))
+    form_perm-pow_apply_head x l h n =
+        rw (zero-add n) at (form_perm-pow_apply_get_elem (x ∷ l) h n 0 (Nat.succ-pos _))
 
-        pub IsConj-mul :
-            ⦃finα : Finite α⦄ {σ τ π ρ : Perm α} (hc1 : IsConj σ π) (hc2 : IsConj τ ρ)
-            (hd1 : Perm-Disjoint σ τ) (hd2 : Perm-Disjoint π ρ)
-            → IsConj (σ * τ) (π * ρ)
-        unfolding Sum.map
-        IsConj-mul {σ} {τ} hc1 hc2 hd1 hd2 =
-            let instance d = classical_eq {α = α} in
-            nonempty_elim (Nonempty.fintype α) λ ft.
-              let instance ft' = ft in
-              obtain (IsConj.iff.0 hc1) λ f ef.
-                obtain (IsConj.iff.0 hc2)
-                  λ g eg. rw (← ef, ← eg) (main f g (rw (← ef, ← eg) at hd2))
-          where
-            un : {s t u : Root.Set α} (e : u ≡ s ∪ t) (H : Root.Disjoint s t) → ↥ u ≃ ↥ s ⊎ ↥ t
-            un e H =
-                trans (Root.Set.equiv_of_eq (in_eq e))
-                  (Equiv.Set.union ⦃dαs = Classical.dec_pred _⦄ H)
+    pub form_perm_ext_iff :
+        {x y x' y' : α} {l l' : List α} (hd : Nodup (x ∷ y ∷ l)) (hd' : Nodup (x' ∷ y' ∷ l'))
+        → form_perm (x ∷ y ∷ l) ≡ form_perm (x' ∷ y' ∷ l') ↔ x ∷ y ∷ l ~r x' ∷ y' ∷ l'
+    form_perm_ext_iff {x} {y} {x'} {y'} {l} {l'} hd hd' =
+        (λ h. obtain₂ (get_elem_of_mem (mem h)) λ n hn e. IsRotated.fold (
+            ∣ (n,
+              ext_get_elem
+                (length-rotate _ n
+                  ∙ ap length (sym (dedup-eq_self.1 hd))
+                  ∙ sym (card-to_finset _)
+                  ∙ ap (λ s. ♯ s)
+                      (Finset.coe_inj.0 (
+                        sym (support-form_perm_of_Nodup' _ hd ns)
+                        ∙ ap (λ f. set_of λ z. ⟦ f ⟧ z ≢ᵖ z) h
+                        ∙ support-form_perm_of_Nodup' _ hd' ns))
+                  ∙ card-to_finset _
+                  ∙ ap length (dedup-eq_self.1 hd'))
+                λ k a b. get_elem-rotate _ n k a ∙ go h n hn e k _ b) ∣₁),
+          form_perm-eq_of_IsRotated hd)
+      where
+        P : List α → Type 0
+        P [] = ⊥
+        P [ a ] = ⊥
+        P (a ∷ b ∷ r) = Unit
 
-            FU : {s t u : Root.Set α} (e : u ≡ s ∪ t) (H : Root.Disjoint s t) (a : α) (hu : a ∈ u)
-                → ((ha : a ∈ s) → ⟦ un e H ⟧ (a, hu) ≡ Sum.inl (a, ha))
-                  × ((ha : a ∈ t) → ⟦ un e H ⟧ (a, hu) ≡ Sum.inr (a, ha))
-            FU e H a hu = (λ ha. step ∙ Equiv.Set.union_apply_left ⦃dαs = _⦄ H ha,
-                λ ha. step ∙ Equiv.Set.union_apply_right ⦃dαs = _⦄ H ha)
-              where
-                step :
-                    ⟦ un e H ⟧ (a, hu)
-                    ≡ ⟦ Equiv.Set.union ⦃dαs = Classical.dec_pred _⦄ H ⟧
-                        (a, subst (λ v. a ∈ v) e hu)
-                step =
-                    trans_apply _ _ _
-                    ∙ ap ⟦ Equiv.Set.union ⦃dαs = Classical.dec_pred _⦄ H ⟧
-                        (Root.Set.equiv_of_eq_apply (in_eq e) (a, hu))
+        ns : {a b : α} {r : List α} (z : α) → a ∷ b ∷ r ≢ z ∷ []
+        ns z q = subst P q tt
 
-            E :
-                {U S1 S2 V R1 R2 : Root.Set α} (P : ↥ U ≃ ↥ S1 ⊎ ↥ S2)
-                (M : ↥ S1 ⊎ ↥ S2 ≃ ↥ R1 ⊎ ↥ R2) (Q : ↥ V ≃ ↥ R1 ⊎ ↥ R2) (y : ↥ U) (b : ↥ V)
-                (h : ⟦ Q ⟧ b ≡ ⟦ M ⟧ (⟦ P ⟧ y))
-                → (⟦ trans P (trans M (symm Q)) ⟧ y).0 ≡ b.0
-            E P M Q y b h =
-                ap (λ z. z.0)
-                  (trans_apply _ _ _
-                    ∙ trans_apply _ _ _
-                    ∙ ap ⟦ symm Q ⟧ (sym h)
-                    ∙ symm_apply_apply Q b)
+        mem : form_perm (x ∷ y ∷ l) ≡ form_perm (x' ∷ y' ∷ l') → x' ∈ x ∷ y ∷ l
+        mem h = suppose_not λ nm. (nodup-cons.0 hd').0 (
+            mem-cons.1 (or_inl (
+              sym (form_perm_apply_of_not_mem nm)
+              ∙ ap (λ f. ⟦ f ⟧ x') h
+              ∙ form_perm_apply_head x' y' l' hd')))
 
-            H :
-                {U S1 S2 V R1 R2 : Root.Set α} (e1 : U ≡ S1 ∪ S2) (H1 : Root.Disjoint S1 S2)
-                (e2 : V ≡ R1 ∪ R2) (H2 : Root.Disjoint R1 R2) (F : ↥ S1 ≃ ↥ R1) (G : ↥ S2 ≃ ↥ R2)
-                (y : α) (hy : y ∈ U)
-                → ((h1 : y ∈ S1)
-                    → (⟦ trans (un e1 H1) (trans (Equiv.sum_congr F G) (symm (un e2 H2))) ⟧
-                        (y, hy)).0
-                      ≡ (⟦ F ⟧ (y, h1)).0)
-                  × ((h2 : y ∈ S2)
-                      → (⟦ trans (un e1 H1) (trans (Equiv.sum_congr F G) (symm (un e2 H2))) ⟧
-                          (y, hy)).0
-                        ≡ (⟦ G ⟧ (y, h2)).0)
-            H {V} e1 H1 e2 H2 F G y hy =
-                (λ h1.
-                    let u : (⟦ F ⟧ (y, h1)).0 ∈ V =
-                      rw e2 ((Root.Set.mem-union _ _ _).1 (or_inl (⟦ F ⟧ (y, h1)).1)) in
-                    E _ _ _ (y, hy) (_, u)
-                      ((FU e2 H2 _ u).0 (⟦ F ⟧ (y, h1)).1
-                        ∙ sym (sum_congr_apply F G (Sum.inl (y, h1)))
-                        ∙ ap ⟦ Equiv.sum_congr F G ⟧ (sym ((FU e1 H1 y hy).0 h1))),
-                  λ h2.
-                    let u : (⟦ G ⟧ (y, h2)).0 ∈ V =
-                      rw e2 ((Root.Set.mem-union _ _ _).1 (or_inr (⟦ G ⟧ (y, h2)).1)) in
-                    E _ _ _ (y, hy) (_, u)
-                      ((FU e2 H2 _ u).1 (⟦ G ⟧ (y, h2)).1
-                        ∙ sym (sum_congr_apply F G (Sum.inr (y, h2)))
-                        ∙ ap ⟦ Equiv.sum_congr F G ⟧ (sym ((FU e1 H1 y hy).1 h2))))
+        go :
+            form_perm (x ∷ y ∷ l) ≡ form_perm (x' ∷ y' ∷ l')
+            → (n : ℕ) (hn : n < length (x ∷ y ∷ l)) → (x ∷ y ∷ l) ⟬ n ⟭' hn ≡ x'
+            → (k : ℕ) (p : (k + n) % length (x ∷ y ∷ l) < length (x ∷ y ∷ l))
+              (q : k < length (x' ∷ y' ∷ l'))
+            → (x ∷ y ∷ l) ⟬ (k + n) % length (x ∷ y ∷ l) ⟭' p ≡ (x' ∷ y' ∷ l') ⟬ k ⟭' q
+        go h n hn e zero p q =
+            let z : 0 + n ≡ n = omega nat_arith in
+            (Nodup.get_elem_inj_iff hd).1 (ap (λ t. t % length (x ∷ y ∷ l)) z ∙ Nat.mod-eq_of_lt hn)
+            ∙ e
+        go h n hn e (suc k) p q =
+            let b = Nat.mod-lt (k + n) (lt_of_le_of_lt (Nat.zero-le _) p) in
+            let c = lt_trans (Nat.lt-succ_self k) q in
+            let ie : suc k + n ≡ k + n + 1 = omega nat_arith in
+            (Nodup.get_elem_inj_iff hd).1 (
+              ap (λ t. t % length (x ∷ y ∷ l)) ie
+              ∙ sym (Nat.mod-add-mod (k + n) (length (x ∷ y ∷ l)) 1))
+            ∙ sym (form_perm_apply_get_elem _ hd _ b)
+            ∙ ap (λ z. ⟦ form_perm (x ∷ y ∷ l) ⟧ z) (go h n hn e k b c)
+            ∙ ap (λ f. ⟦ f ⟧ ((x' ∷ y' ∷ l') ⟬ k ⟭' c)) h
+            ∙ form_perm_apply_get_elem _ hd' k c
+            ∙ (Nodup.get_elem_inj_iff hd').1 (Nat.mod-eq_of_lt q)
 
-            conj_apply : (f s : Perm α) (y : α) → ⟦ f * s * f ⁻¹ ⟧ (⟦ f ⟧ y) ≡ ⟦ f ⟧ (⟦ s ⟧ y)
-            conj_apply f s y =
-                rw (mul_apply (f * s) (f ⁻¹) (⟦ f ⟧ y), mul_apply f s, coe-inv f,
-                  symm_apply_apply f y)
+    pub form_perm_apply_mem-eq_self_iff :
+        (l : List α) (hl : Nodup l) (x : α) (hx : x ∈ l) → ⟦ form_perm l ⟧ x ≡ x ↔ length l ≤ 1
+    form_perm_apply_mem-eq_self_iff l hl x hx = obtain₂ (get_elem_of_mem hx) λ k hk e.
+        subst (λ z. ⟦ form_perm l ⟧ z ≡ z ↔ length l ≤ 1) e
+          (rw (form_perm_apply_get_elem l hl k hk)
+            (Iff.trans (Nodup.get_elem_inj_iff hl) (aux (length l) k hk)))
+      where
+        aux : (n k : ℕ) → k < n → (k + 1) % n ≡ k ↔ n ≤ 1
+        aux zero k hk = absurd (not-le_of_gt hk (Nat.zero-le k))
+        aux (suc n) k hk =
+            or_elim (eq-or-lt_of_le (Nat.le_of_lt-succ hk))
+              (λ e.
+                subst (λ j. (j + 1) % suc n ≡ j ↔ suc n ≤ 1) (sym e)
+                  (rw (Nat.mod_self (suc n)) (grind nat_arith)))
+              λ hk'. rw (Nat.mod-eq_of_lt (Nat.succ-lt-succ hk')) (grind (nat_arith, hk'))
 
-            hconj : ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ (f s : Perm α) (a : α)
-                → a ∈ ⟦ support s ⟧ ↔ ⟦ f ⟧ a ∈ ⟦ support (f * s * f ⁻¹) ⟧
-            hconj f s a = simp (Finset.mem-coe, mem-support, conj_apply, apply_eq_iff_eq f) Iff.rfl
+    pub form_perm_apply_mem-ne_self_iff :
+        (l : List α) (hl : Nodup l) (x : α) (hx : x ∈ l) → ⟦ form_perm l ⟧ x ≢ x ↔ 2 ≤ length l
+    form_perm_apply_mem-ne_self_iff l hl x hx =
+        Iff.trans (Iff.not (form_perm_apply_mem-eq_self_iff l hl x hx))
+          (Iff.trans not-le (Nat.succ-le_of_lt, Nat.lt_of_succ-le))
 
-            cu : ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {s t : Perm α} (h : Perm-Disjoint s t)
-                → ⟦ support (s * t) ⟧ ≡ ⟦ support s ⟧ ∪ ⟦ support t ⟧
-            cu h = rw (support-mul h) (Finset.coe-union _ _)
+    pub form_perm-eq-one_iff : (l : List α) (hl : Nodup l) → form_perm l ≡ 𝟙 ↔ length l ≤ 1
+    unfolding DFunLike.coe Equiv.refl form_perm foldr prod tail zip_with
+    form_perm-eq-one_iff [] hl = (λ _. Nat.zero-le 1, λ _. refl)
+    form_perm-eq-one_iff [ a ] hl = (λ _. Std.le_refl 1, λ _. refl)
+    form_perm-eq-one_iff (a ∷ b ∷ s) hl =
+        (λ e. (form_perm_apply_mem-eq_self_iff _ hl a mem-cons_self).0 (Equiv.Perm.ext_iff.0 e a),
+          λ le. absurd (omega nat_arith))
 
-            cd : ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {s t : Perm α} (h : Perm-Disjoint s t)
-                → Root.Disjoint ⟦ support s ⟧ ⟦ support t ⟧
-            cd h = Finset.Disjoint-coe.1 (iff_Disjoint-support.0 h)
-
-            main :
-                ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ (f g : Perm α)
-                (e2 : Perm-Disjoint (f * σ * f ⁻¹) (g * τ * g ⁻¹))
-                → IsConj (σ * τ) (f * σ * f ⁻¹ * (g * τ * g ⁻¹))
-            main f g e2 =
-                let F = subtype_equiv f (hconj f σ) in
-                let G = subtype_equiv g (hconj g τ) in
-                let h = H (cu hd1) (cd hd1) (cu e2) (cd e2) F G in
-                IsConj-of_support-equiv
-                  (trans (un (cu hd1) (cd hd1))
-                    (trans (Equiv.sum_congr F G) (symm (un (cu e2) (cd e2)))))
-                  λ x hx.
-                    let hy = Finset.mem-coe.1 (apply_mem-support.1 (Finset.mem-coe.0 hx)) in
-                    or_elim ((Root.Set.mem-union x _ _).0 (rw (cu hd1) at hx))
-                      (λ hxσ.
-                        let px = mem-support.0 (Finset.mem-coe.0 hxσ) in
-                        let tx = Root.Or.resolve_left (Perm-Disjoint-unfold hd1 x) px in
-                        let mid : ⟦ f ⟧ (⟦ σ * τ ⟧ x)
-                            ≡ ⟦ f * σ * f ⁻¹ * (g * τ * g ⁻¹) ⟧ (⟦ f ⟧ x) =
-                          rw (mul_apply σ τ x, tx, mul_apply (f * σ * f ⁻¹),
-                            Root.Or.resolve_left (Perm-Disjoint-unfold e2 (⟦ f ⟧ x))
-                              λ q. px ((apply_eq_iff_eq f).0 (sym (conj_apply f σ x) ∙ q)),
-                            conj_apply f σ x) in
-                        (h _ hy).0 (
-                          rw (mul_apply σ τ x, tx)
-                            (Finset.mem-coe.1 (apply_mem-support.1 (Finset.mem-coe.0 hxσ))))
-                        ∙ ap (λ z. z.0) (subtype_equiv_apply _ _ _)
-                        ∙ mid
-                        ∙ ap ⟦ f * σ * f ⁻¹ * (g * τ * g ⁻¹) ⟧
-                            (sym ((h x hx).0 hxσ ∙ ap (λ z. z.0) (subtype_equiv_apply _ _ _))))
-                      λ hxτ.
-                        let py = mem-support.0 (apply_mem-support.1 (Finset.mem-coe.0 hxτ)) in
-                        let sy = Root.Or.resolve_right (Perm-Disjoint-unfold hd1 (⟦ τ ⟧ x)) py in
-                        let mid : ⟦ g ⟧ (⟦ σ * τ ⟧ x)
-                            ≡ ⟦ f * σ * f ⁻¹ * (g * τ * g ⁻¹) ⟧ (⟦ g ⟧ x) =
-                          rw (mul_apply σ τ x, sy, mul_apply (f * σ * f ⁻¹), conj_apply g τ x,
-                            Root.Or.resolve_right (Perm-Disjoint-unfold e2 (⟦ g ⟧ (⟦ τ ⟧ x))) λ q.
-                              py ((apply_eq_iff_eq g).0 (sym (conj_apply g τ (⟦ τ ⟧ x)) ∙ q))) in
-                        (h _ hy).1 (
-                          rw (mul_apply σ τ x, sy)
-                            (Finset.mem-coe.1 (apply_mem-support.1 (Finset.mem-coe.0 hxτ))))
-                        ∙ ap (λ z. z.0) (subtype_equiv_apply _ _ _)
-                        ∙ mid
-                        ∙ ap ⟦ f * σ * f ⁻¹ * (g * τ * g ⁻¹) ⟧
-                            (sym ((h x hx).1 hxτ ∙ ap (λ z. z.0) (subtype_equiv_apply _ _ _)))
-
-    pub apply_mem-fixed_points_iff_mem_of_mem-centralizer {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {g p : Perm α} (hp : p ∈ Subgroup.centralizer ｛ g ｝ˢ) {x : α}
-        → ⟦ p ⟧ x ∈ Function.fixed_points ⟦ g ⟧ ↔ x ∈ Function.fixed_points ⟦ g ⟧
-    apply_mem-fixed_points_iff_mem_of_mem-centralizer {g} {p} hp {x} =
-        Iff.trans Function.mem-fixed_points_iff (
-          Iff.trans
-            (rw (← mul_apply g p x, ← Subgroup.mem-centralizer-singleton_iff.0 hp, mul_apply p g x)
-              (EmbeddingLike.apply_eq_iff_eq p))
-            (Iff.symm Function.mem-fixed_points_iff))
-
-    pub mod Disjoint where
-      pub of_subtype_of_mem_fixed_points_self {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {g : Perm α}
-          (u : Perm (↥ (Function.fixed_points ⟦ g ⟧)))
-          → Perm-Disjoint (⟦ of_subtype {α = α} {p = ◌∈ᵖ Function.fixed_points ⟦ g ⟧} ⟧ u) g
-      of_subtype_of_mem_fixed_points_self {g} u = iff_eq-or-eq.1 λ x.
-          by_em (x ∈ Function.fixed_points ⟦ g ⟧)
-            (λ hx. or_inr (Function.mem-fixed_points_iff.0 hx))
-            λ n. or_inl (of_subtype_apply_of_not-mem u n)
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {σ : Perm α} where
-      pub support-pow-Coprime :
-          {n : ℕ} (h : Nat.Coprime n (order_of σ)) → support (σ ^ n) ≡ support σ
-      support-pow-Coprime {n} h = obtain (exists_pow-eq_self_of_Coprime h) λ m hm.
-          le_antisymm (support-pow-le σ n)
-            (le_trans (ge_of_eq (ap support hm)) (support-pow-le (σ ^ n) m))
-
-      pub of_subtype-support-Disjoint : (x : Perm (↥ (Function.fixed_points ⟦ σ ⟧)))
-          → Root.Disjoint
-              (support (⟦ of_subtype {α = α} {p = ◌∈ᵖ Function.fixed_points ⟦ σ ⟧} ⟧ x))
-              (support σ)
-      of_subtype-support-Disjoint x = Finset.Disjoint-iff_ne.1 λ a ha b hb e. mem-support.0 ha (
-          of_subtype_apply_of_not-mem x
-            λ hfix. mem-support.0 hb (rw (← e) (Function.mem-fixed_points_iff.0 hfix)))
-
-    pub mod Disjoint where
-      pub of_Disjoint-support {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄
-          {H K : Subgroup (Perm α)}
-          (h : (a : Perm α) → a ∈ H → (b : Perm α) → b ∈ K → Root.Disjoint (support a) (support b))
-          → Root.Disjoint H K
-      unfolding mathlib.Prelude.Basic.Set mathlib.Data.Set.Defs.Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_Disjoint-support h = Root.Disjoint.fold λ x hH hK. in_all₂ λ g hg.
-          let e : support g ≡ ∅ ⦃i = _⦄ =
-            rw (← Finset.bot-eq-empty) (Root.Disjoint.self.0 (h g (hH ⬝ g ⬝ hg) g (hK ⬝ g ⬝ hg))) in
-          in_eq (support-eq-empty_iff.0 e)
-
-    pub support-closure-subset-union {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ (S : Root.Set (Perm α))
-        (a : Perm α)
-        → a ∈ Subgroup.closure S
-        → ⟦ support a ⟧ ⊆ ⋃∈ S λ (b : Perm α). ⟦ support b ⟧
-    support-closure-subset-union S a h =
-        Subgroup.closure_induction {p = λ g _. El (⟦ support g ⟧ ⊆ᵖ ⋃∈ S λ b. ⟦ support b ⟧)}
-          (λ x hx. Root.Set.subset-i_union₂_of_subset x hx subset_rfl)
-          (rw (support-one, Finset.coe-empty) (Root.Set.empty-subset _))
-          (λ x y hx hy hc hd. le_trans (Finset.coe-subset.1 (support-mul-le x y)) (
-            rw (Finset.sup-eq-union {t = support y}, Finset.coe-union)
-              (Root.Set.union-subset_iff.1 (hc, hd))))
-          (λ x hx hc. rw (support-inv x) hc) h
-
-    pub mod Disjoint where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄
-          {S T : Root.Set (Perm α)}
-          (h : (a : Perm α)
-            → a ∈ S
-            → (b : Perm α) → b ∈ T
-            → Root.Disjoint (support a) (support b)) where
-        pub support-closure_of_Disjoint-support : (a : Perm α)
-            → a ∈ Subgroup.closure S
-            → (b : Perm α) → b ∈ Subgroup.closure T
-            → Root.Disjoint (support a) (support b)
-        support-closure_of_Disjoint-support a h₁ b h₂ = Finset.Disjoint-coe.0 (
-            Root.Set.Disjoint.of_subset (support-closure-subset-union S a h₁)
-              (support-closure-subset-union T b h₂)
-              (Root.Set.Disjoint.i_union_left.1 λ x. Root.Set.Disjoint.i_union_left.1 λ hx.
-                Root.Set.Disjoint.i_union_right.1
-                  λ y. Root.Set.Disjoint.i_union_right.1 λ hy. Finset.Disjoint-coe.1 (h x hx y hy)))
-
-        pub closure_of_Disjoint-support : Root.Disjoint (Subgroup.closure S) (Subgroup.closure T)
-        closure_of_Disjoint-support = of_Disjoint-support support-closure_of_Disjoint-support
-
-    pub mem-range-of_subtype_iff {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {p : α → Ω}
-        ⦃dp : DecidablePred p⦄ {g : Perm α}
-        → g ∈ MonoidHom.range (of_subtype {p = p}) ↔ ⟦ support g ⟧ ⊆ set_of p
-    unfolding mathlib.Data.Set.Defs.Set.Subsetᵖ mathlib.Data.Set.Defs.Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-range-of_subtype_iff {α} {p} {g} =
-        (λ h. Root.Set.Subset.fold λ x hx. obtain (MonoidHom.mem-range.0 h) λ k e.
-            obtain ((mem-support-of_subtype x k).0 (rw (← e) at (Finset.mem-coe.0 hx))) λ hp _. hp,
+    pub form_perm-eq-form_perm_iff : {l l' : List α} (hl : Nodup l) (hl' : Nodup l')
+        → form_perm l ≡ form_perm l' ↔ l ~r l' ∨₁ length l ≤ 1 × length l' ≤ 1
+    form_perm-eq-form_perm_iff {l} {l'} hl hl' =
+        (λ h.
+            by_em (length l ≤ 1)
+              (λ a.
+                or_inr
+                  (a, (form_perm-eq-one_iff l' hl').0 (sym h ∙ (form_perm-eq-one_iff l hl).1 a)))
+              λ na.
+                by_em (length l' ≤ 1)
+                  (λ b. absurd (na
+                      ((form_perm-eq-one_iff l hl).0 (h ∙ (form_perm-eq-one_iff l' hl').1 b))))
+                  λ nb. or_inl (aux l l' hl hl' na nb h),
           λ h.
-            MonoidHom.mem-range.1
-              (∣ (subtype_perm g (h₁ h), of_subtype-subtype_perm (h₁ h) (hg h)) ∣₁))
+            or_elim h (form_perm-eq_of_IsRotated hl)
+              λ (a, b). (form_perm-eq-one_iff l hl).1 a ∙ sym ((form_perm-eq-one_iff l' hl').1 b))
       where
-        hg : ⟦ support g ⟧ ⊆ set_of p → (x : α) → ⟦ g ⟧ x ≢ x → El (p x)
-        hg h x ne = h ⬝ x ⬝ Finset.mem-coe.1 (mem-support.1 ne)
+        aux : (m m' : List α)
+            → Nodup m
+            → Nodup m'
+            → ¬ (length m ≤ 1)
+            → ¬ (length m' ≤ 1)
+            → form_perm m ≡ form_perm m'
+            → m ~r m'
+        aux [] m' d d' n n' h = absurd (n (Nat.zero-le 1))
+        aux [ x ] m' d d' n n' h = absurd (n (Nat.le_of_lt-succ (Nat.lt-succ_self 1)))
+        aux (x ∷ y ∷ m) [] d d' n n' h = absurd (n' (Nat.zero-le 1))
+        aux (x ∷ y ∷ m) [ x' ] d d' n n' h = absurd (n' (Nat.le_of_lt-succ (Nat.lt-succ_self 1)))
+        aux (x ∷ y ∷ m) (x' ∷ y' ∷ m') d d' n n' h = (form_perm_ext_iff d d').0 h
 
-        h₁ : ⟦ support g ⟧ ⊆ set_of p → (x : α) → El (p (⟦ g ⟧ x)) ↔ El (p x)
-        h₁ h x =
-            by_em (⟦ g ⟧ x ≡ x) (λ e. rw e Iff.rfl)
-              λ ne. iff_of_true' (hg h (⟦ g ⟧ x) λ e. ne ((apply_eq_iff_eq g).0 e)) (hg h x ne)
+    pub form-perm-zpow_apply_mem_imp_mem :
+        (l : List α) (x : α) (hx : x ∈ l) (n : ℤ) → ⟦ form_perm l ^ n ⟧ x ∈ l
+    unfolding ◌≤ᵖ◌
+    form-perm-zpow_apply_mem_imp_mem l x hx n =
+        by_em (⟦ form_perm l ^ n ⟧ x ≡ x) (λ e. rw e hx)
+          λ ne.
+            let m : x ∈ set_of (λ y. ⟦ form_perm l ^ n ⟧ y ≢ᵖ y) = rw Set.mem-of_pred-eq (enc ne) in
+            let a = Set.Subset.unfold (support-form_perm-le' l) _ (
+              Set.Subset.unfold (Equiv.Perm.Set-support-zpow-subset (form_perm l) n) _
+                (Equiv.Perm.Set-support_apply_mem.1 m)) in
+            rw Set.mem-of_pred-eq at (rw (coe-to_finset l) at a)
+
+    pub form_perm-pow-length-eq-one_of_Nodup :
+        (l : List α) (hl : Nodup l) → form_perm l ^ length l ≡ 𝟙
+    form_perm-pow-length-eq-one_of_Nodup l hl = Equiv.Perm.ext λ x.
+        let h : ⟦ form_perm l ^ length l ⟧ x ≡ x =
+          by_em (x ∈ l)
+            (λ hx. obtain₂ (get_elem_of_mem hx) λ k hk e.
+              subst (λ z. ⟦ form_perm l ^ length l ⟧ z ≡ z) e
+                (form_perm-pow_apply_get_elem l hl (length l) k hk
+                  ∙ (Nodup.get_elem_inj_iff hl).1
+                      (Nat.add-mod_right k (length l) ∙ Nat.mod-eq_of_lt hk)))
+            λ n.
+              Equiv.Perm.pow_apply_eq_self_of_apply_eq_self (form_perm_apply_of_not_mem n)
+                (length l) in
+        h ∙ sym (Equiv.Perm.one_apply x)
 
 -- ── rulesets
-pub ruleset simps =
-    (Equiv.Perm.Perm-symm_MapsTo_iff_MapsTo, Equiv.Perm.subtype_perm_of_fintype_apply)
+pub ruleset simps = (List.form_perm-cons-concat_apply_last, List.form_perm_apply_get_last,
+    List.form_perm_apply_get_elem-length, List.form_perm-singleton, List.form_perm-cons-cons,
+    List.form_perm-mem_iff_mem, List.form_perm-nil)

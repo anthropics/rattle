@@ -1,83 +1,76 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The variables that a `for` loop keeps between its turns. The code can't name them, but goals do.
+//! The checker forgets a variable after its last use, but an invariant still sees its value.
+//!
+//! That value is a term of the goals, so no cut has to tie it to a model.
 
-use crate::handles::{Body, Function, Operand, Rvalue, Statement, Variable};
-use types::Access;
+use crate::builder::{Binding, Builder, State};
+use crate::handles::Variable;
+use crate::handles::steps::Join;
 
-/// Each of those with its name, such as `x-iterator`. A counter is mostly declared with its pattern's.
-pub(crate) fn unnamed_variables<'a>(function: Function<'a>) -> Vec<(Variable<'a>, String)> {
-    let (mut found, mut is_after_for) = (Vec::new(), false);
-    for point in function.body().points() {
-        let name = function.name(function.site(point));
-        if is_after_for
-            && let Statement::Loop(turn) = function.statement(point)
+impl<'a> State<'a> {
+    pub(crate) fn unused_binding(&self, variable: Variable<'a>) -> Option<&Binding<'a>> {
+        self.unused.iter().find(|it| it.variable == variable)
+    }
+
+    pub(crate) fn note_unused(&mut self, last: Option<Binding<'a>>) {
+        if let Some(it) = last {
+            self.forget_unused(it.variable);
+            self.unused.push(it);
+        }
+    }
+
+    pub(crate) fn forget_unused(&mut self, variable: Variable<'a>) {
+        self.unused.retain(|it| it.variable != variable);
+    }
+
+    /// A join has no name for one that its ways differ in.
+    pub(crate) fn widen_unused(&mut self, other: &State<'a>) {
+        for own in std::mem::take(&mut self.unused) {
+            if let Some(theirs) = other.unused_binding(own.variable)
+                && theirs.value.typed.term == own.value.typed.term
+            {
+                self.unused.push(own);
+            }
+        }
+    }
+}
+
+impl<'a> Builder<'a> {
+    /// What an invariant would see of a variable that is about to be forgotten.
+    pub(crate) fn last_binding(&self, variable: Variable<'a>) -> Option<Binding<'a>> {
+        let it = self.state.binding(variable)?;
+        if self.has_trivial_invariants()
+            || self.variable_name(variable).is_empty()
+            || !it.has_value
+            || self.has_moved_part(self.function.places().of(variable))
         {
-            name_kept(
-                function,
-                turn,
-                name.strip_prefix("'").unwrap_or(name),
-                &mut found,
-            );
+            return None;
         }
-        is_after_for = name == "for";
+        Some(it.clone())
     }
-    found
-}
 
-fn name_kept<'a>(
-    function: Function<'a>,
-    turn: Body<'a>,
-    subject: &str,
-    found: &mut Vec<(Variable<'a>, String)>,
-) {
-    if let Some(iterator) = first_borrowed(function, turn) {
-        let dash = if subject.is_empty() { "" } else { "-" };
-        found.push((iterator, format!("{subject}{dash}iterator")));
-    } else if let Some((counter, end)) = counted(function, turn) {
-        let subject = if subject.is_empty() { "for" } else { subject };
-        found.push((end, format!("{subject}-end")));
-        if function.name(function.declaration(counter).site).is_empty() {
-            found.push((counter, format!("{subject}-counter")));
-        }
-    }
-}
-
-/// The iterator. A loop over a range of integers starts with a test instead.
-pub(crate) fn first_borrowed<'a>(function: Function<'a>, turn: Body<'a>) -> Option<Variable<'a>> {
-    for point in turn.points() {
-        match function.statement(point) {
-            Statement::Assign(_, Rvalue::Borrow(Access::Unique, place)) => {
-                return Some(function.places().root(place));
+    /// Adds the variables that the head lacks, and leaves out any that the loop sets again.
+    pub(super) fn note_unused_at(&mut self, head: &Join<'a>) {
+        for it in &self.state.variables.clone() {
+            if !head.has(it.variable) {
+                let last = self.last_binding(it.variable);
+                self.state.note_unused(last);
             }
-            Statement::Scope(..) | Statement::Note(_) => {}
-            _ => return None,
         }
-    }
-    None
-}
+        if self.state.unused.is_empty() {
+            return;
+        }
 
-/// The counter and the end, which that test compares.
-pub(crate) fn counted<'a>(
-    function: Function<'a>,
-    turn: Body<'a>,
-) -> Option<(Variable<'a>, Variable<'a>)> {
-    let mut read = Vec::new();
-    for point in turn.points() {
-        let operands = match function.statement(point) {
-            Statement::Assign(_, Rvalue::Operand(it)) => vec![it],
-            Statement::Assign(_, Rvalue::Binary(_, left, right)) => vec![left, right],
-            Statement::Call(_, _, operands) => function.operands(operands),
-            Statement::Scope(..) | Statement::Note(_) => continue,
-            _ => break,
-        };
-        for operand in &operands {
-            if let Operand::Copy(variable) = *operand {
-                read.push(variable);
+        let mentioned = self.function.mentioned_in(self.walk.point);
+        for it in std::mem::take(&mut self.state.unused) {
+            if self.is_in_scope(it.variable)
+                && !head.has(it.variable)
+                && !mentioned.contains(&it.variable.get())
+            {
+                self.state.unused.push(it);
             }
         }
     }
-    let end = read.pop()?;
-    Some((read.pop()?, end))
 }

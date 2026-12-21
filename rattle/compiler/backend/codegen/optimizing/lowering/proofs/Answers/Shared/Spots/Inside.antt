@@ -2,16 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Inside {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-pub mod Taker
-from Rattle.o3_tracking.specs.Shared.Borrowing use Lends
+mod Taker {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.layout.specs.Lemmas.Ids use shape_is_current
 use Rattle.to_mid.crate.needs {𝓁} as goal
-from Rattle.to_mid.specs.Lemmas.Control.Spares.Cutting use takes_cut
-from std.Path use refl, subst
+from std.Path use refl
 
-pub shared-spots-inside-pass_on-returns : goal.shared-spots-inside-pass_on-returns-goal
-shared-spots-inside-pass_on-returns known statement shared cut direct =
-    let old = known.args.pass.old in
-    let new = record old { loans = known.borrow-lend.new } in
-    let lends = subst (Lends _ _) known.of_buffer.ensures.value known.lend.ensures.value in
-    rw known.end-pass (takes_cut old new statement known.args.taker cut lends shared refl direct)
+pub shared-spots-inside-taker-find_offset-offset-requires :
+    goal.shared-spots-inside-taker-find_offset-offset-requires-goal
+shared-spots-inside-taker-find_offset-offset-requires known =
+    shape_is_current known.args.pass.now.layouts.now _ _ known.shape_of-shape.ensures.value.2
+
+pub shared-spots-inside-taker-returns : goal.shared-spots-inside-taker-returns-goal
+shared-spots-inside-taker-returns known =
+    let (is_local, is_part) = rw known.in_ok-part.is at known.find-part.ensures.found in
+    let (is_source, is_whole) = rw known.in_ok-whole.is at known.find-whole.ensures.found in
+    record {
+      part = known.in_ok-part.field-0;
+      whole = known.in_ok-whole.field-0;
+      variant = known.in-Extract.field-1;
+      index = known.in-Extract.field-2;
+      offset = known.in_ok-offset.field-0;
+      shape = known.shape_of-shape.result;
+      is_it = rw (known.in-Assign.is, known.in-Extract.is, known.in-Copy.is, is_source) refl;
+      has_shape = rw is_source known.shape_of-shape.ensures.value;
+      has_offset = rw known.in_ok-offset.is at known.find_offset-offset.ensures.value;
+      are_spots = ((is_part, is_local), is_whole);
+      lies = known.lies_inside.ensures.value known.if-not-lies_inside.is;
+      is_held = rw is_source (known.has_own_loan.ensures.value known.if-not-has_own_loan.is);
+    }

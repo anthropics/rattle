@@ -1,45 +1,47 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Universe levels in the universe's own Kan structure: a formal composite IN Type 1 whose cap and
--- tube are the universe Type 0 (docs/kernel/core.md "Universes": Type 0 : Type 1, and a composite
--- hcom r s (Type ℓ)⟨…⟩ A : Type ℓ with its constituents in Type ℓ; docs/kernel/universe.md "Formal
--- composite types"). Its boxes have TYPES as components (ℕ as side and cap: coe at a universe is
--- the identity, docs/kernel/cubical.md "Per-former rules", so the side coerced back is ℕ again);
--- cap projects the type back (capIsNat, by β); coe along a line of such composites whose tube is
--- on the line variable takes the type ℕ from Type 0 at x = 0 into the tubeless composite at x = 1,
--- where the hand-written coe at composites (universe.rs coe_fcom) has to manufacture composite
--- TYPES as its result's components — hcom at a universe does not reduce — and `OverMovedCap` only asks
--- that the transported thing's cap be usable as a type (we do not assume which composite of ℕ it
--- is); and coe along a constant line of such composites keeps a box of types a box of types.
+-- Honest twin of reject/universe/CompositeTypeTubesDisagree.core.antt: T below is that file's composite
+-- type with its two tubes made to coincide where both hold (both the univalence line of `not`;
+-- the overlap premise of docs/kernel/cubical.md "The Kan operations" at Type ℓ). Then an honest
+-- two-sided BOX over `not` (reject/universe/BoxSidesDisagreeOnOverlap.core.antt has its okBoth over the
+-- constant map): U is the same composite run 1 ⇝ 0, so that a side lives at the line's 0 end and
+-- its coherence with the cap,
+-- u₀ ≡ coe 0 1 (z. ua not @ z) u (docs/kernel/universe.md "Formal composite types"), is FORWARD
+-- transport along ua not, which computes to `not u` under the abstract contractibility proof c
+-- ("Coercion at V": coe 0 1 (x. V x A B e) a ≡ coe 0 1 (_.B) (e.fun a); coe at the closed sort
+-- Bool is the identity, docs/kernel/kan-data.md): sides false, cap true. cap-of-box is β.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+data Bool : Type 0 where
+  true  : Bool
+  false : Bool
 
-U1 : 𝕀 → Type 1
-U1 = λ (j : 𝕀). hcom 0 1 (Type 1) [j = 0 ↦ z. Type 0] (Type 0)
+not : Bool → Bool
+not = λ b. elim Bool {0} (λ _. Bool) false true b
 
-tyBox : (j : 𝕀) → U1 j
-tyBox = λ (j : 𝕀). box 0 1 (Type 0) [j = 0 ↦ (z. Type 0) ℕ] ℕ
+IsEquivNot : Type 0
+IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
 
-capIsNat : (j : 𝕀) → Path (Type 0) (cap 0 1 (Type 0) [j = 0 ↦ z. Type 0] (tyBox j)) ℕ
-capIsNat = λ (j : 𝕀). ⟨_⟩ ℕ
+notEquiv : IsEquivNot → Equiv {0} Bool Bool
+notEquiv = λ c. record { 0 = not; 1 = c }
 
--- coe along the line of composites-of-universes whose tube is on the line variable
-moved : U1 1
-moved = coe 0 1 (x. U1 x) ℕ
+uaNot : IsEquivNot → Path (Type 0) Bool Bool
+uaNot = λ c. ⟨x⟩ V x Bool Bool (notEquiv c)
 
-MovedCap : Type 0
-MovedCap = cap 0 1 (Type 0) [1 = 0 ↦ z. []] moved
+-- the exact twin of CompositeTypeTubesDisagree.core.antt's T
+T : IsEquivNot → 𝕀 → 𝕀 → Type 0
+T = λ c (j k : 𝕀). hcom 0 1 (Type 0) [j = 0 ↦ z. uaNot c @ z | k = 0 ↦ z. uaNot c @ z] Bool
 
--- an element of the transported type's cap: we only ask that it is a type
-OverMovedCap : Type 0
-OverMovedCap = MovedCap → MovedCap
+-- the same composite 1 ⇝ 0, and a two-sided box in it
+U : IsEquivNot → 𝕀 → 𝕀 → Type 0
+U = λ c (j k : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. uaNot c @ z | k = 0 ↦ z. uaNot c @ z] Bool
 
--- along a constant line of such composites: a box of types stays a box of types
-along : (j : 𝕀) → U1 j
-along = λ (j : 𝕀). coe 0 1 (x. U1 j) (tyBox j)
+b : (c : IsEquivNot) (j k : 𝕀) → U c j k
+b = λ c (j k : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaNot c @ z) false | k = 0 ↦ (z. uaNot c @ z) false] true
 
-AlongCap : (j : 𝕀) → Type 0
-AlongCap = λ (j : 𝕀). cap 0 1 (Type 0) [j = 0 ↦ z. Type 0] (along j)
+capB : (c : IsEquivNot) (j k : 𝕀) → Path Bool (cap 1 0 Bool [j = 0 ↦ z. uaNot c @ z | k = 0 ↦ z. uaNot c @ z] (b c j k)) true
+capB = λ c (j k : 𝕀). ⟨_⟩ true
+
+-- under a face the box is its side and the composite the tube's end, Bool
+bFace : (c : IsEquivNot) (k : 𝕀) → Path Bool (b c 0 k) false
+bFace = λ c (k : 𝕀). ⟨_⟩ false

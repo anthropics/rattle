@@ -1,18 +1,48 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.natives.crate.needs use install-invariant_of-result-goal
-from RattleDescriptions.Generics.Promise use CallsNeverPanic
-from std.Path use subst
+//! Calls through an `Rc` and an `Arc` of a `dyn` that are proved not to panic.
 
-pub install-invariant_of-result {𝓁} : install-invariant_of-result-goal {𝓁}
-install-invariant_of-result known = record {
-  calm =
-      (subst CallsNeverPanic known.from_sized.ensures.value.3
-          known.as_dyn-result.calls_end.is_promised,
-        subst CallsNeverPanic known.from_sized-2.ensures.value.3
-          known.as_dyn-result-2.calls_end.is_promised);
+use std::rc::Rc;
+use std::sync::Arc;
+
+trait Native {
+    fn call(&self) -> u8;
+}
+
+#[derive(Drop)]
+#[total]
+struct Constant(u8);
+
+impl Native for Constant {
+    #[total]
+    fn call(&self) -> u8 {
+        self.0
+    }
+}
+
+#[derive(Drop)]
+struct Table {
+    near: Rc<dyn Native + Drop>,
+    far: Arc<dyn Native + Drop>,
+    ghost calm: { CallsNeverPanic near × CallsNeverPanic far },
+}
+
+#[total]
+fn install() -> Table {
+    Table { near: Rc::new(Constant(3)), far: Arc::new(Constant(4)) }
+}
+
+#[never_panics]
+fn copy(table: &Table) -> Table {
+    Table { near: table.near.clone(), far: table.far.clone() }
+}
+
+#[never_panics]
+fn sum(table: &Table) -> u8 {
+    table.near.call().wrapping_add(table.far.call())
+}
+
+fn main() -> u8 {
+    sum(&copy(&install()))
 }

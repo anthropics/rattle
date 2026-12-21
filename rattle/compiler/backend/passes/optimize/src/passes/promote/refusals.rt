@@ -1,126 +1,103 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Walks a body as the check does, but goes on after a refusal, so that one walk finds most of them.
+//! Finds the switches that test a variable's variant again, as its drop does after a `?`. An arm that
+//! lends the variable may then be one that never runs. The check finds out, and each wrong guess
+//! costs it another walk.
 
-ghost { from Rattle.mir.specs.Bodies use body_of };
-ghost { from Rattle.mir_optimizer.specs.Promote.CheckingSteps use CanCheck, CanWalk };
-ghost { from Rattle.mir_optimizer.specs.Promote.Keeping use keeping };
-ghost { from Rattle.mir_optimizer.specs.Promote.Plans use Has };
-ghost { from Rattle.mir_optimizer.specs.Promote.Refusing use AreParts, ListsOn, listing };
-ghost { from Rattle.stack.specs.Machine use lifted };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Results use IfErr, IfOk };
+use mir::{Arm, Body, List, Local, Operand, Preorder, Rvalue, Statement};
+use std::collections::HashMap;
 
-use super::check::{
-    Around, Frame, Next, Rest, Tag, after_body, check_accesses, check_inside, ends_body, whole,
-};
-use super::plan::{PartId, Plan};
-use super::scope::Scope;
-use super::tested::lasting;
-use crate::table::Table;
-use crate::walk::holds_bodies;
-use mir::{Body, Local};
-use stack::{Machine, Step};
-
-/// The parts whose storage has to stay in memory. `first` is one of them.
-pub fn find<'b>(plan: &Plan, body: Body<'b>, first: PartId) -> Table<PartId>
-    requires body { CanWalk plan.now (body_of body) }
-    requires first { Has plan.now first }
-    ensures { AreParts plan.now result }
-{
-    let mut refused = Table::new();
-    refused.push(first);
-    let mut finder = Finder {
-        plan,
-        refused,
-        scope: Scope::new(),
-        locals: Table::new(),
-    };
-    let task: Rest<'b> = whole(body, Table::new());
-    let _goes_on = stack::run(&mut finder, task);
-    finder.refused
-}
+/// How many switches may be taken for such a test only because the variant was read before.
+const MOST_GUESSES: u32 = 32;
 
 #[derive(Drop)]
-struct Finder<'a> {
-    plan: &'a Plan,
-    refused: Table<PartId>,
-    scope: Scope,
-    /// Scratch space.
-    locals: Table<Local>,
+pub struct Retests {
+    /// The variables that have been tested, and whether one arm alone went on from a test.
+    tested: HashMap<Local, bool>,
+    guesses: u32,
+    /// The statement before this one read a variant: its local, and the pointer.
+    read: Option<(Local, Local)>,
+    pointer: Local,
+    /// How many statements are left of the switch on that pointer's variable.
+    left: u32,
 }
 
-impl<'a, 'b> Machine<Rest<'b>> for Finder<'a> {
-    type Frame = Frame<'b>;
-
-    type Value = Result<bool, PartId>;
-
-    ghost contract = { lifted (keeping (λ it. it.plan.now) (λ it. it.refused) listing) };
-
-    fn start(&mut self, task: Rest<'b>) -> Next<'b> {
-        walk_leaves(
-            self.plan,
-            task,
-            &mut self.refused,
-            &mut self.scope,
-            &mut self.locals,
-        )
+impl Retests {
+    pub fn new() -> Self {
+        Retests {
+            tested: HashMap::new(),
+            read: None,
+            guesses: 0,
+            pointer: 0,
+            left: 0,
+        }
     }
 
-    fn resume(&mut self, frame: Frame<'b>, value: Result<bool, PartId>) -> Next<'b> {
-        let goes_on = matches!(value, Ok(true));
-        after_body(self.plan, frame, goes_on, &mut self.scope)
+    /// It sees each statement, before those inside it.
+    pub fn note(&mut self, statement: &Statement<'_>) {
+        self.left = self.left.saturating_sub(1);
+        let read = self.read.take();
+        match (statement, read) {
+            (Statement::Assign(tag, Rvalue::VariantAt(place)), _) => {
+                if let Operand::Copy(pointer) = place.pointer {
+                    self.read = Some((*tag, pointer));
+                }
+            }
+            (Statement::Switch(Operand::Copy(test), arms, last), Some((tag, pointer)))
+                if *test == tag => {
+                self.test_again(pointer, statement);
+                let was_settled = matches!(self.tested.get(&pointer), Some(true));
+                let is_settled = was_settled || has_one_way_on(arms.clone(), last.clone());
+                self.tested.insert(pointer, is_settled);
+            }
+            _ => {}
+        }
+    }
+
+    fn test_again(&mut self, pointer: Local, switch: &Statement<'_>) {
+        let Some(is_settled) = self.tested.get(&pointer).copied() else {
+            return;
+        };
+        if self.left == 0 && (is_settled || self.guesses < MOST_GUESSES) {
+            self.guesses = self.guesses.saturating_add(!is_settled as u32);
+            self.pointer = pointer;
+            self.left = size_inside(switch).saturating_add(1);
+        }
+    }
+
+    pub fn covers(&self, pointer: Operand) -> bool {
+        self.left > 0 && matches!(pointer, Operand::Copy(it) if it == self.pointer)
     }
 }
 
-/// Goes as far as the first statement that holds bodies.
-fn walk_leaves<'b>(
-    plan: &Plan,
-    mut rest: Rest<'b>,
-    refused: &mut Table<PartId>,
-    scope: &mut Scope,
-    locals: &mut Table<Local>,
-) -> Next<'b>
-    requires { CanCheck plan.now rest × AreParts plan.now refused.old }
-    ensures { ListsOn plan.now refused.new result }
-{
-    while let Some(statement) = rest.body.next() {
-        let checked = check_accesses(plan, &statement, scope, &rest.known, locals);
-        let tag = noting(plan, checked, refused);
-        if ends_body(&statement) {
-            return Step::Done(Ok(false));
-        }
-        if holds_bodies(&statement) {
-            let around = Around {
-                statement,
-                tag,
-                known: rest.known,
-                later: rest.body,
-            };
-            return check_inside(plan, around, rest.previous, scope);
-        }
-        rest.known = lasting(plan, &rest.known, None, &statement);
-        rest.previous = tag;
+fn has_one_way_on<'b>(mut arms: List<'b, Arm<'b>>, last: Body<'b>) -> bool {
+    let mut ways = goes_on(last) as u32;
+    while let Some(arm) = arms.next() {
+        ways = ways.saturating_add(goes_on(arm.body) as u32);
     }
-    Step::Done(Ok(true))
+    ways == 1
 }
 
-fn noting(
-    plan: &Plan,
-    checked: Result<Option<Tag>, PartId>,
-    refused: &mut Table<PartId>,
-) -> Option<Tag>
-    requires tag { IfOk checked λ it. IfSome it λ tag. Has plan.now tag.part }
-    requires part { IfErr checked (Has plan.now) × AreParts plan.now refused.old }
-    ensures tag { IfSome result λ tag. Has plan.now tag.part }
-    ensures parts { AreParts plan.now refused.new }
-{
-    match checked {
-        Ok(tag) => tag,
-        Err(part) => {
-            refused.push(part);
-            None
+/// An exit from the nearest block is how an arm of a `match` goes on.
+fn goes_on(mut body: Body<'_>) -> bool {
+    while let Some(statement) = body.next() {
+        match statement {
+            Statement::Exit(depth) => return depth == 0,
+            Statement::Return(_) | Statement::Abort(_) | Statement::Unreachable => return false,
+            _ => {}
         }
     }
+    true
+}
+
+fn size_inside(statement: &Statement<'_>) -> u32 {
+    let mut size = 0u32;
+    let mut walk = Preorder::new(Body::empty(), ());
+    walk.enter(statement, ());
+    while let Some(inner) = &walk.next_untagged() {
+        size = size.saturating_add(1);
+        walk.enter(inner, ());
+    }
+    size
 }

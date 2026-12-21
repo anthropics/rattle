@@ -1,857 +1,2069 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Call, column, pattern place (11.1); descends, repeats (11.2).
+//! The specification's own run texts for section 11, as far as the model's reader takes them
+//! (harness/terms/fx; each is named as it is there). For a text that the rules admit: the clauses are
+//! compiled; each clause is then stated of the compiler's term (`stated`), and the compiler's term is stated
+//! equal, at open arguments, to the term that was written by hand by the rules and that antt's kernel
+//! admits (`agree`). Every statement must hold by conversion. For a text that the rules refuse: the
+//! refusal's variant.
 //!
-//! Everything here reads the clauses' text and declarations. No value is read and no judgment is
-//! asked: the operations of [`Sem`] that are used are [`Sem::declared`] and [`Sem::declared_by`],
-//! which give declared facts (2.8).
-//!
-//! **A constructor's name can be overloaded,** so a pattern and a call hold candidates, and a type
-//! picks among them. Along a place's path the step names the
-//! constructor. "Written again" needs no pick: the two texts are held against each other, and must
-//! share a candidate that has the names they write. "A proper part at X" (11.2) needs X's
-//! declaration, which says which candidate is X's and which of its fields are recursive: so that half
-//! is a function of its own, [`proper_part`], and whoever asks it brings X.
+//! The texts are as they stand in the harness, less their `use` lines; but where a fixture's files stand in
+//! a `mod _ (…) where`, they are read as one text in which it is opened once, so that they share its
+//! variables, and a name is not applied to them again.
 
-use std::collections::HashSet;
 use std::rc::Rc;
 
-use crate::sem::{Ask, At, Con, ConDecl, Declared, Recursive, Sem, Types};
-use crate::state::{Down, Label, Parts, Slot};
-use crate::text::{
-    Call, CallArg, CallId, Clause, Function, Labels, Named, Pat, PatPlace, PatStep, Plicity,
-};
-use crate::why::Descent;
+use crate::model::read::{Program, Serve};
+use crate::model::{M, Model, Span};
+use crate::text::Function;
+use crate::why::{Ended, Why};
+use crate::{rec, tree};
 
-/// A call with the clause in whose body it stands.
-pub(super) struct InClause<'f, T: Types> {
-    /// The clause.
-    pub clause: &'f Clause<T>,
-    /// The call.
-    pub call: &'f Call<T>,
-}
-
-impl<T: Types> Clone for InClause<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-impl<T: Types> Copy for InClause<'_, T> {}
-
-/// Every call in a function's clauses, in the text's order, each with its clause.
-pub(super) fn all_calls<T: Types>(f: &Function<T>) -> impl Iterator<Item = InClause<'_, T>> {
-    f.clauses.iter().flat_map(|clause| {
-        let in_it = move |call| InClause { clause, call };
-        clause.calls.iter().map(in_it)
-    })
-}
-
-/// The listed calls, in the text's order.
-pub(super) fn calls<'f, T: Types>(f: &'f Function<T>, ids: &[CallId]) -> Vec<InClause<'f, T>> {
-    let ids: HashSet<CallId> = ids.iter().copied().collect();
-    all_calls(f).filter(|c| ids.contains(&c.call.id)).collect()
-}
-
-/// A pattern as a clause has it at a position: written, or left out, which is a blank (4.1).
-pub(crate) enum Written<'a, T: Types> {
-    /// Written.
-    Pat(&'a Pat<T>),
-    /// An implicit that is not written, or a field for which `..` stands.
-    Unwritten,
-}
-
-/// A call's text at a position: written, or left out, which is a blank (11.1).
-enum Given<'a, T: Types> {
-    Text(&'a CallArg<T>),
-    LeftOut,
-}
-
-/// The pattern under a name for its hypothesis: `(r → h)` is r's pattern (12.4).
-fn under_its_name<T: Types>(mut p: &Pat<T>) -> &Pat<T> {
-    while let Pat::WithHypothesis { field, .. } = p {
-        p = field;
-    }
-    p
-}
-
-/// Where field k of a constructor stands in a text that writes explicit arguments in order and
-/// implicit ones by name: c's dimensions count as its last fields, and are written last among the
-/// explicit arguments (11.1).
-enum Stands {
-    /// Among the explicit arguments, at this position.
-    Explicit(usize),
-    /// It is an implicit field: written by name, or not at all.
-    ByName,
-}
-
-fn stands<T: Types>(decl: &ConDecl<T>, k: usize) -> Stands {
-    let explicit_before = |n: usize| decl.fields[..n].iter().filter(|f| !f.implicit).count();
-    match decl.fields.get(k) {
-        Some(field) if field.implicit => Stands::ByName,
-        Some(_) => Stands::Explicit(explicit_before(k)),
-        // A dimension: it stands after all the explicit fields.
-        None => {
-            let fields = decl.fields.len();
-            Stands::Explicit(explicit_before(fields) + (k - fields))
-        }
+fn refusal(why: &Why<M>) -> &'static str {
+    match why {
+        Why::ParametersInTheReach { .. } => "ParametersInTheReach",
+        Why::IndexLeaf { .. } => "IndexLeaf",
+        Why::NotStructural { .. } => "NotStructural",
+        _ => "another refusal",
     }
 }
 
-/// Field k of a constructor pattern whose `nth` candidate is `decl`'s constructor. `None`: the text has
-/// too few explicit arguments, which 4.6 refuses.
-pub(crate) fn field_of_a_pattern<'a, T: Types>(
-    decl: &ConDecl<T>,
-    nth: usize,
-    explicit: &'a [Pat<T>],
-    named: &'a [Named<T>],
-    k: usize,
-) -> Option<Written<'a, T>> {
-    match stands(decl, k) {
-        Stands::Explicit(i) => explicit.get(i).map(Written::Pat),
-        Stands::ByName => {
-            let written = named
-                .iter()
-                .find(|n| !n.passed_over && n.positions.get(nth) == Some(&Some(k)));
-            Some(written.map_or(Written::Unwritten, |n| Written::Pat(&n.pat)))
-        }
-    }
-}
-
-/// The part of a call's tuple or record value to which `step` leads.
-fn field_of_a_value<'a, T: Types>(
-    args: &'a [CallArg<T>],
-    labels: &Labels<T>,
-    step: PatStep<T>,
-) -> Option<Given<'a, T>> {
-    (labels.part_or_rest(args, step)).map(|it| it.map_or(Given::LeftOut, Given::Text))
-}
-
-/// The same of a call's constructor.
-fn field_of_a_call<'a, T: Types>(
-    decl: &ConDecl<T>,
-    nth: usize,
-    explicit: &'a [CallArg<T>],
-    named: &'a [(Vec<Option<usize>>, CallArg<T>)],
-    k: usize,
-) -> Option<Given<'a, T>> {
-    match stands(decl, k) {
-        Stands::Explicit(i) => explicit.get(i).map(Given::Text),
-        Stands::ByName => {
-            let written = named
-                .iter()
-                .find(|(positions, _)| positions.get(nth) == Some(&Some(k)));
-            Some(written.map_or(Given::LeftOut, |(_, arg)| Given::Text(arg)))
-        }
-    }
-}
-
-/// A clause's pattern at a column. A column is a binder of the declared telescope that a pattern can
-/// fill: a `[φ]` binder is none, and a binder beyond the written list's end is explicit (3.8). A named
-/// pattern of the clause itself has no candidates to pick among: its first position is its binder's
-/// number in that telescope.
-pub(super) fn column<'a, T: Types>(
-    f: &Function<T>,
-    clause: &'a Clause<T>,
-    j: usize,
-) -> Option<Written<'a, T>> {
-    let (mut columns, mut explicit) = (0, 0);
-    for (binder, plicity) in f.binders.iter().enumerate() {
-        match plicity {
-            Plicity::Constraint => continue,
-            Plicity::Implicit if columns == j => {
-                let written = clause
-                    .named
-                    .iter()
-                    .find(|n| n.positions.first() == Some(&Some(binder)));
-                return Some(written.map_or(Written::Unwritten, |n| Written::Pat(&n.pat)));
-            }
-            Plicity::Explicit if columns == j => break,
-            Plicity::Implicit => {}
-            Plicity::Explicit => explicit += 1,
-        }
-        columns += 1;
-    }
-    clause
-        .explicit
-        .get(explicit + (j - columns))
-        .map(Written::Pat)
-}
-
-/// c's declaration, with c's position in it.
-fn declaration<S: Sem>(
-    s: &mut S,
-    c: Con<S>,
-    at: At<S>,
-) -> Ask<Option<(Rc<Declared<S::T>>, usize)>> {
-    let declared = s.declared_by(c, at)?;
-    let position = declared.con(c).map(|(position, _)| position);
-    Ok(position.map(|position| (declared, position)))
-}
-
-/// `p|π` (11.1): a clause's pattern at a place. `None`: it is not defined, since the clause's pattern
-/// at π's column does not write the path's constructors.
-pub(super) fn pattern_at<'a, S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    clause: &'a Clause<S::T>,
-    place: &PatPlace<S::T>,
-    at: At<S>,
-) -> Ask<Option<Written<'a, S::T>>> {
-    let Some(mut here) = column(f, clause, place.column) else {
-        return Ok(None);
+/// Reads the files in turn. It gives how many statements were read, or what went wrong: a refusal's
+/// variant, the reader's own words, or the statements that do not hold.
+fn run(files: &[&str]) -> Result<usize, String> {
+    let mut p = Program::new();
+    let serve: Serve = Rc::new(rec::serve);
+    let mut compile = |m: &mut Model, f: &Function<M>| {
+        let made = tree::compile(m, f).map_err(|ended| match ended {
+            Ended::Refused(failed) => refusal(&failed.into_parts().0).to_owned(),
+            Ended::Stopped(_) => "a stop".to_owned(),
+        })?;
+        assert!(
+            m.unbound(&made).is_empty(),
+            "an emitted term names a binder that nothing above it binds"
+        );
+        Ok(made)
     };
-    for step in place.path.iter() {
-        let Written::Pat(p) = here else {
-            return Ok(None);
-        };
-        let next = match (under_its_name(p), step) {
-            (
-                Pat::Con {
-                    cons,
-                    explicit,
-                    named,
-                    ..
-                },
-                PatStep::Con(c, k),
-            ) => match (cons.iter().position(|d| d == c), declaration(s, *c, at)?) {
-                (Some(nth), Some((declared, i))) => {
-                    field_of_a_pattern(&declared.cons[i], nth, explicit, named, *k)
-                }
-                _ => None,
-            },
-            (Pat::Tuple { parts, labels, .. }, _) => (labels.part_or_rest(parts, *step))
-                .map(|part| part.map_or(Written::Unwritten, Written::Pat)),
-            _ => None,
-        };
-        let Some(next) = next else {
-            return Ok(None);
-        };
-        here = next;
+    p.compile_block = Some(Rc::new(|m, block| {
+        let made = tree::compile_block(m, block).map_err(|ended| match ended {
+            Ended::Refused(failed) => failed.into_parts().0.name().to_owned(),
+            Ended::Stopped(_) => "a stop".to_owned(),
+        })?;
+        for term in &made {
+            assert!(
+                m.unbound(term).is_empty(),
+                "an emitted term names a binder that nothing above it binds"
+            );
+        }
+        Ok(made)
+    }));
+    for file in files {
+        p.read(file, &serve, &mut compile)?;
     }
-    Ok(Some(here))
-}
-
-/// `r|π` (11.1): the call's text at a place.
-enum CallAtPlace<'a, T: Types> {
-    /// A blank was met on the way, or stands there; and after how many steps the way last met a record's value.
-    Blank(Option<usize>),
-    /// The text there, and whether it lies in an argument that stands again.
-    Text(&'a CallArg<T>, bool),
-    /// Something else was met on the way.
-    Undefined,
-}
-
-fn call_at<'a, S: Sem>(
-    s: &mut S,
-    call: &'a Call<S::T>,
-    place: &PatPlace<S::T>,
-) -> Ask<CallAtPlace<'a, S::T>> {
-    let Some(mut here) = call.args.get(place.column) else {
-        return Ok(CallAtPlace::Undefined);
-    };
-    let (mut again, mut by_a_label) = (false, None);
-    for (steps, step) in place.path.iter().enumerate() {
-        let next = match (here, step) {
-            (CallArg::Blank, _) => return Ok(CallAtPlace::Blank(by_a_label)),
-            (
-                CallArg::Con {
-                    cons,
-                    explicit,
-                    named,
-                },
-                PatStep::Con(c, k),
-            ) => match (
-                cons.iter().position(|d| d == c),
-                declaration(s, *c, call.at)?,
-            ) {
-                (Some(nth), Some((declared, i))) => {
-                    field_of_a_call(&declared.cons[i], nth, explicit, named, *k)
-                }
-                _ => None,
-            },
-            (CallArg::Tuple(args, labels), _) => {
-                by_a_label = labels.written().map(|_| steps).or(by_a_label);
-                field_of_a_value(args, labels, *step)
-            }
-            _ => None,
-        };
-        here = match next {
-            Some(Given::Text(CallArg::Again(next))) => {
-                again = true;
-                &next[0]
-            }
-            Some(Given::Text(next)) => next,
-            None if !again => return Ok(CallAtPlace::Undefined),
-            Some(Given::LeftOut) | None => return Ok(CallAtPlace::Blank(by_a_label)),
-        };
+    let fail: Vec<&str> = (p.statements.iter().filter(|s| !s.1))
+        .map(|s| s.0.as_str())
+        .collect();
+    if fail.is_empty() {
+        Ok(p.statements.len())
+    } else {
+        Err(format!("these do not hold: {}", fail.join(" ")))
     }
-    Ok(match here {
-        CallArg::Blank => CallAtPlace::Blank(by_a_label),
-        text => CallAtPlace::Text(text, again),
-    })
 }
 
-/// The blanks of the call's text at column j, from the left, each with its place and its slot: as far as the text and `label` go down together
-/// through point constructors and tuples.
-pub(super) fn blanks_at<S: Sem>(
-    s: &mut S,
-    label: &Label<S::T>,
-    call: &Call<S::T>,
-    j: usize,
-) -> Ask<Vec<(PatPlace<S::T>, Slot)>> {
-    let whole = call.args.get(j).zip(label.columns.get(j));
-    let whole = whole.map(|(text, slot)| (PatPlace::column(j), *slot, Given::Text(text)));
-    let (mut todo, mut blanks): (Vec<_>, _) = (whole.into_iter().collect(), Vec::new());
-    while let Some((place, slot, given)) = todo.pop() {
-        match (given, &label.row(slot).parts) {
-            (Given::Text(CallArg::Blank) | Given::LeftOut, _) => blanks.push((place, slot)),
-            (
-                Given::Text(CallArg::Con {
-                    cons,
-                    explicit,
-                    named,
-                }),
-                Parts::Con(c, parts),
-            ) => {
-                if let Some(nth) = cons.iter().position(|d| d == c)
-                    && let Some((declared, i)) = declaration(s, *c, call.at)?
-                    && declared.cons[i].dims == 0
-                {
-                    todo.extend(parts.iter().enumerate().rev().filter_map(|(k, part)| {
-                        let given = field_of_a_call(&declared.cons[i], nth, explicit, named, k)?;
-                        Some((place.then(PatStep::Con(*c, k)), *part, given))
-                    }));
-                }
-            }
-            (Given::Text(CallArg::Tuple(args, labels)), whole @ Parts::Tuple(parts, _))
-                if args.len() == parts.len() || labels.rest() =>
-            {
-                todo.extend(whole.steps().rev().filter_map(|(step, part)| {
-                    let given = field_of_a_value(args, labels, step)?;
-                    Some((place.then(step), part, given))
-                }));
-            }
-            _ => {}
+#[test]
+fn the_compilers_term_converts_with_the_term_written_by_hand() {
+    let mut wrong = Vec::new();
+    for (name, files) in ADMITTED {
+        match run(files) {
+            Ok(statements) if statements >= 3 => {}
+            Ok(statements) => wrong.push(format!("{name}: {statements} statements")),
+            Err(why) => wrong.push(format!("{name}: {why}")),
         }
     }
-    Ok(blanks)
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Whether the text r is the pattern p, constructor for constructor and binder for binder (11.2).
-///
-/// "A blank reads as the pattern again": a blank inside a constructor or a tuple that the call writes, a
-/// `_` or an implicit left out, is whatever the pattern writes at that field, named or not. (Where
-/// `r|π` itself is a blank the call repeats, and this function is not asked.) A part that a `pattern abbrev`
-/// determines, in either text, is passed over. 11.8's step 3 compares the values in any case.
-pub(super) fn same<T: Types>(r: &CallArg<T>, p: &Written<'_, T>) -> bool {
-    // A loop: a text nests as deep as it is written. The pairs that are still to be held together.
-    let mut pairs: Vec<(&CallArg<T>, Option<&Pat<T>>)> = vec![(
-        r,
-        match p {
-            Written::Pat(p) => Some(p),
-            Written::Unwritten => None,
-        },
-    )];
-    while let Some((r, p)) = pairs.pop() {
-        let p = match (r, p) {
-            (CallArg::Blank, _) => continue,
-            (_, None) => return false,
-            (_, Some(p)) => under_its_name(p),
-        };
-        match (r, p) {
-            (CallArg::Variable(x, 0), Pat::Variable { name, .. }) if x == name => {}
-            (CallArg::Variable(x, 0), Pat::Dimension { name, .. }) if Some(*x) == *name => {}
-            (
-                CallArg::Con {
-                    cons: called,
-                    explicit: given,
-                    named: given_by_name,
-                },
-                Pat::Con {
-                    cons,
-                    explicit,
-                    named,
-                    ..
-                },
-            ) => {
-                let position =
-                    |positions: &[Option<usize>], nth: usize| positions.get(nth).copied().flatten();
-                let named = || named.iter().filter(|n| !n.passed_over);
-                // A candidate that the two share and that has every name that they write: by it a name of
-                // the one text is found in the other. (A name is one field of a candidate, so all such
-                // candidates pair the names alike, and their order decides nothing.)
-                let shared = cons.iter().enumerate().find_map(|(i, c)| {
-                    let j = called.iter().position(|d| d == c)?;
-                    (named().all(|n| position(&n.positions, i).is_some())
-                        && (given_by_name.iter()).all(|(at, _)| position(at, j).is_some()))
-                    .then_some((i, j))
-                });
-                let Some((i, j)) = shared else {
-                    return false;
+#[test]
+fn what_the_rules_refuse_is_refused_by_its_own_premise() {
+    for (name, why, files) in REFUSED {
+        assert_eq!(run(files), Err((*why).to_owned()), "{name}");
+    }
+}
+
+const ADMITTED: &[(&str, &[&str])] = &[
+    (
+        "B.N2l",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev pub plus : ℕ → ℕ → ℕ
+plus x y = (elim x as (λ _. ℕ → ℕ) [ zero ↦ λ n. n | suc (m → h) ↦ λ n. suc (h n) ]) y"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f : ℕ → ℕ → ℕ
+f x zero = zero
+f zero (suc n) = f zero n
+f (suc m) (suc n) = plus (f m (suc n)) (f (suc m) n)"##,
+            r##"abbrev pub f·hand : ℕ → ℕ → ℕ
+f·hand x₁ x₂ = (elim x₂ as (λ _. (x° : ℕ) → ℕ)
+  [ zero ↦ λ x°. zero
+  | suc (n → h) ↦ λ x°. elim x° as (λ _. ℕ)
+      [ zero ↦ h zero
+      | suc (m → k) ↦ plus k (h (suc m)) ] ]) x₁
+-- the clauses, stated of the hand-written term
+abbrev c-1 : (x : ℕ) → Id ℕ (f·hand x zero) zero
+c-1 x = refl
+abbrev c-2 : (n : ℕ) → Id ℕ (f·hand zero (suc n)) (f·hand zero n)
+c-2 n = refl
+abbrev c-3 : (m n : ℕ) → Id ℕ (f·hand (suc m) (suc n)) (plus (f·hand m (suc n)) (f·hand (suc m) n))
+c-3 m n = refl"##,
+            r##"abbrev c-1 : (x : ℕ) → Id ℕ (f x zero) zero
+c-1 x = refl
+abbrev c-2 : (n : ℕ) → Id ℕ (f zero (suc n)) (f zero n)
+c-2 n = refl
+abbrev c-3 : (m n : ℕ) → Id ℕ (f (suc m) (suc n)) (plus (f m (suc n)) (f (suc m) n))
+c-3 m n = refl"##,
+            r##"agree : (x₁ x₂ : ℕ) → Id ℕ (f x₁ x₂) (f·hand x₁ x₂)
+agree x₁ x₂ = refl"##,
+        ],
+    ),
+    (
+        "B.N2",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev pub plus : ℕ → ℕ → ℕ
+plus x y = (elim x as (λ _. ℕ → ℕ) [ zero ↦ λ n. n | suc (m → h) ↦ λ n. suc (h n) ]) y"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f : ℕ → ℕ → ℕ
+f x zero = zero
+f zero (suc n) = f zero n
+f (suc m) (suc n) = plus (f m (suc n)) (f (suc m) n)"##,
+            r##"abbrev pub f·hand : ℕ → ℕ → ℕ
+f·hand x₁ x₂ = (elim x₂ as (λ _. (x° : ℕ) → ℕ)
+  [ zero ↦ λ x°. zero
+  | suc (n → h) ↦ λ x°. elim x° as (λ _. ℕ)
+      [ zero ↦ h zero
+      | suc (m → k) ↦ plus k (h (suc m)) ] ]) x₁
+-- the clauses, stated of the hand-written term
+abbrev c-1 : (x : ℕ) → Id ℕ (f·hand x zero) zero
+c-1 x = refl
+abbrev c-2 : (n : ℕ) → Id ℕ (f·hand zero (suc n)) (f·hand zero n)
+c-2 n = refl
+abbrev c-3 : (m n : ℕ) → Id ℕ (f·hand (suc m) (suc n)) (plus (f·hand m (suc n)) (f·hand (suc m) n))
+c-3 m n = refl"##,
+            r##"abbrev c-1 : (x : ℕ) → Id ℕ (f x zero) zero
+c-1 x = refl
+abbrev c-2 : (n : ℕ) → Id ℕ (f zero (suc n)) (f zero n)
+c-2 n = refl
+abbrev c-3 : (m n : ℕ) → Id ℕ (f (suc m) (suc n)) (plus (f m (suc n)) (f (suc m) n))
+c-3 m n = refl"##,
+            r##"agree : (x₁ x₂ : ℕ) → Id ℕ (f x₁ x₂) (f·hand x₁ x₂)
+agree x₁ x₂ = refl"##,
+        ],
+    ),
+    (
+        "B.P1",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data D (x : ℕ) : Type 0 where
+  dz : D x
+  ds : D x → D x"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f : (x : ℕ) → D x → ℕ
+f x (ds v) = f x v
+f zero dz = zero
+f (suc m) dz = f m dz"##,
+            r##"abbrev pub f·hand : (x : ℕ) → D x → ℕ
+f·hand x₁ x₂ = elim x₂ as (λ _. ℕ)
+  [ dz ↦ elim x₁ as (λ _. ℕ) [ zero ↦ zero | suc (m → k) ↦ k ]
+  | ds (v → h) ↦ h ]
+-- the clauses, stated of the hand-written term
+abbrev c-1 : (x : ℕ) (v : D x) → Id ℕ (f·hand x (ds v)) (f·hand x v)
+c-1 x v = refl
+abbrev c-2 : Id ℕ (f·hand zero dz) zero
+c-2 = refl
+abbrev c-3 : (m : ℕ) → Id ℕ (f·hand (suc m) dz) (f·hand m dz)
+c-3 m = refl"##,
+            r##"abbrev c-1 : (x : ℕ) (v : D x) → Id ℕ (f x (ds v)) (f x v)
+c-1 x v = refl
+abbrev c-2 : Id ℕ (f zero dz) zero
+c-2 = refl
+abbrev c-3 : (m : ℕ) → Id ℕ (f (suc m) dz) (f m dz)
+c-3 m = refl"##,
+            r##"agree : (x : ℕ) (d : D x) → Id ℕ (f x d) (f·hand x d)
+agree x d = refl"##,
+        ],
+    ),
+    (
+        "B.B3l",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Vec (A : Type 0) : ℕ → Type 0 where
+  nil  : Vec A zero
+  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub last : (A : Type 0) (n : ℕ) → Vec A (suc n) → A
+last A _ (cons _ a nil) = a
+last A _ (cons _ a (cons k b u)) = last A k (cons k b u)"##,
+            r##"-- 'last', turned: of a field and a bare copy the COPY is solved (n° ≔ m; a, t, h stay); the inner split's m ≔ suc k is a step at no copy and binds a, b, u, h again
+abbrev pub last·hand : (A : Type 0) (n : ℕ) → Vec A (suc n) → A
+last·hand A n x = (elim x as (λ y x'. (n° : ℕ) (q : Id ℕ y (suc n°)) → A)
+  [ nil ↦ λ n° q. ℕ.no_confusion {0} A zero (suc n°) q
+  | cons m a (t → h) ↦ λ n° q. ℕ.no_confusion {0} A (suc m) (suc n°) q (λ q₁ α.
+      J' (Id ℕ (suc m) (suc n°)) (ℕ.ap_suc m n° q₁) (λ e' _. A)
+        (J ℕ m (λ n₁ _. A)
+          ((elim t as (λ y t'. (q₂ : Id ℕ y m) (h₁ : (n¹ : ℕ) → Id ℕ m (suc n¹) → A) → A)
+             [ nil ↦ λ q₂ h₁. J ℕ zero (λ m' _. (a₁ : A) (h₂ : (n¹ : ℕ) → Id ℕ m' (suc n¹) → A) → A) (λ a₁ h₂. a₁) m q₂ a h₁
+             | cons k b u ↦ λ q₂ h₁. J ℕ (suc k) (λ m' _. (a₁ : A) (b₁ : A) (u₁ : Vec A k) (h₂ : (n¹ : ℕ) → Id ℕ m' (suc n¹) → A) → A) (λ a₁ b₁ u₁ h₂. h₂ k refl) m q₂ a b u h₁ ]) refl h)
+          n° q₁)
+        q α) ]) n refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (A : Type 0) (a : A) → Id A (last·hand A zero (cons zero a nil)) a
+cl-1 A a = refl
+abbrev cl-2 : (A : Type 0) (k : ℕ) (a b : A) (u : Vec A k) → Id A (last·hand A (suc k) (cons (suc k) a (cons k b u))) (last·hand A k (cons k b u))
+cl-2 A k a b u = refl"##,
+            r##"abbrev cl-1 : (A : Type 0) (a : A) → Id A (last A zero (cons zero a nil)) a
+cl-1 A a = refl
+abbrev cl-2 : (A : Type 0) (k : ℕ) (a b : A) (u : Vec A k) → Id A (last A (suc k) (cons (suc k) a (cons k b u))) (last A k (cons k b u))
+cl-2 A k a b u = refl"##,
+            r##"abbrev agree : (A : Type 0) (n : ℕ) (x : Vec A (suc n)) → Id A (last A n x) (last·hand A n x)
+agree A n x = refl"##,
+        ],
+    ),
+    (
+        "B.R3l.g-field-over-a-copy",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data L : ℕ → Type 0 where
+  l0 : (n : ℕ) → L n
+  l1 : (n : ℕ) → L (suc n) → L (suc (suc n))"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub g : (c : ℕ) → L (suc c) → ℕ
+g _ (l0 _) = zero
+g _ (l1 k t) = suc (g k t)"##,
+            r##"abbrev pub g·hand : (c : ℕ) → L (suc c) → ℕ
+g·hand c x = (elim x as (λ y x'. (c° : ℕ) (q : Id ℕ y (suc c°)) → ℕ)
+  [ l0 k ↦ λ c° q. J' ℕ (suc c°) (λ k' q'. ℕ) zero k q
+  | l1 k (t → h) ↦ λ c° q. ℕ.no_confusion {0} ℕ (suc (suc k)) (suc c°) q (λ q'' α.
+        J' (Id ℕ (suc (suc k)) (suc c°)) (ℕ.ap_suc (suc k) c° q'') (λ e' _. ℕ)
+          (J ℕ (suc k) (λ c₁ q'. ℕ) (suc (h k refl)) c° q'') q α) ]) c refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (c : ℕ) → Id ℕ (g·hand c (l0 (suc c))) zero
+cl-1 c = refl
+abbrev cl-2 : (k : ℕ) (t : L (suc k)) → Id ℕ (g·hand (suc k) (l1 k t)) (suc (g·hand k t))
+cl-2 k t = refl"##,
+            r##"abbrev cl-1 : (c : ℕ) → Id ℕ (g c (l0 (suc c))) zero
+cl-1 c = refl
+abbrev cl-2 : (k : ℕ) (t : L (suc k)) → Id ℕ (g (suc k) (l1 k t)) (suc (g k t))
+cl-2 k t = refl"##,
+            r##"agree : (c : ℕ) (x : L (suc c)) → Id ℕ (g c x) (g·hand c x)
+agree c x = refl"##,
+        ],
+    ),
+    (
+        "B.R3l.sd-binder-at-a-copy-after-field",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Le2 : ℕ → ℕ → Type 0 where
+  lr : (n : ℕ) → Le2 n n
+  ls : (n m : ℕ) → Le2 n m → Le2 n (suc m)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub sd : (a c : ℕ) → Le2 (suc a) c → Le2 a c
+sd a _ (lr _) = ls a a (lr a)
+sd a _ (ls _ m l) = ls a m (sd a m l)"##,
+            r##"abbrev pub sd·hand : (a c : ℕ) → Le2 (suc a) c → Le2 a c
+sd·hand a c x = (elim x as (λ y1 y2 x'. (a° c° : ℕ) (q1 : Id ℕ y1 (suc a°)) (q2 : Id ℕ y2 c°) → Le2 a° c°)
+  [ lr n ↦ λ a° c° q1 q2. J' ℕ (suc a°) (λ n' q'. (q2' : Id ℕ n' c°) → Le2 a° c°) (λ q2'. J ℕ (suc a°) (λ c₁ _. Le2 a° c₁) (ls a° a° (lr a°)) c° q2') n q1 q2
+  | ls n m (l → h) ↦ λ a° c° q1 q2. J' ℕ (suc a°) (λ n' q'. (m' : ℕ) (l' : Le2 n' m') (h' : (a¹ c¹ : ℕ) (r1 : Id ℕ n' (suc a¹)) (r2 : Id ℕ m' c¹) → Le2 a¹ c¹) (q2' : Id ℕ (suc m') c°) → Le2 a° c°)
+        (λ m' l' h' q2'. J ℕ (suc m') (λ c₁ _. (l'' : Le2 (suc a°) m') (h'' : (a¹ c¹ : ℕ) (r1 : Id ℕ (suc a°) (suc a¹)) (r2 : Id ℕ m' c¹) → Le2 a¹ c¹) → Le2 a° c₁)
+           (λ l'' h''. ls a° m' (h'' a° m' refl refl)) c° q2' l' h') n q1 m l h q2 ]) a c refl refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (a : ℕ) → Id (Le2 a (suc a)) (sd·hand a (suc a) (lr (suc a))) (ls a a (lr a))
+cl-1 a = refl
+abbrev cl-2 : (a m : ℕ) (l : Le2 (suc a) m) → Id (Le2 a (suc m)) (sd·hand a (suc m) (ls (suc a) m l)) (ls a m (sd·hand a m l))
+cl-2 a m l = refl"##,
+            r##"abbrev cl-1 : (a : ℕ) → Id (Le2 a (suc a)) (sd a (suc a) (lr (suc a))) (ls a a (lr a))
+cl-1 a = refl
+abbrev cl-2 : (a m : ℕ) (l : Le2 (suc a) m) → Id (Le2 a (suc m)) (sd a (suc m) (ls (suc a) m l)) (ls a m (sd a m l))
+cl-2 a m l = refl"##,
+            r##"agree : (a c : ℕ) (x : Le2 (suc a) c) → Id (Le2 a c) (sd a c x) (sd·hand a c x)
+agree a c x = refl"##,
+        ],
+    ),
+    (
+        "H.E6l-rec-at-suc-depth-two",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Vec (A : Type 0) : ℕ → Type 0 where
+  nil  : Vec A zero
+  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"mod _ (A : Type 0) where
+  abbrev pub gl : (n : ℕ) → Vec A (suc n) → ℕ
+  gl _ (cons _ a nil) = zero
+  gl _ (cons _ a (cons _ b nil)) = zero
+  gl _ (cons _ a (cons _ b (cons j c w))) = suc (gl j (cons j c w))
+  -- spec-b-texts/L/E6l, brought to the present form on (b) by hn-terms: Refute and Heads of the first plain split at Π Ξ. G with Ξ = H₂, applied to H₂ (7.0, 7.4, 7.7)
+  abbrev P : (y : ℕ) → Vec A y → Type 0
+  P y x = (n° : ℕ) → Id ℕ y (suc n°) → ℕ
+  abbrev Bl : (y : ℕ) → Vec A y → Type 0
+  Bl y x = Vec.Below {0} A P y x
+  abbrev pub gl·hand : (n : ℕ) → Vec A (suc n) → ℕ
+  gl·hand n v = Vec.rec_below {0} A P (λ y x H n° q.
+    J' ℕ (suc n°) (λ y₁ _. (x₁ : Vec A y₁) (H₁ : Bl y₁ x₁) → ℕ)
+      (λ x₁ H₁. (elim x₁ as (λ y₂ x₂. (q₁ : Id ℕ y₂ (suc n°)) (H₂ : Bl (suc n°) (J ℕ y₂ (λ k _. Vec A k) x₂ (suc n°) q₁)) → ℕ)
+        [ nil ↦ λ q₁ H₂. ℕ.no_confusion {0} ((H₃ : Bl (suc n°) (J ℕ zero (λ k _. Vec A k) nil (suc n°) q₁)) → ℕ) zero (suc n°) q₁ H₂
+        | cons m a t ↦ λ q₁ H₂. ℕ.no_confusion {0} ((H₃ : Bl (suc n°) (J ℕ (suc m) (λ k _. Vec A k) (cons m a t) (suc n°) q₁)) → ℕ) (suc m) (suc n°) q₁ (λ q₂ α.
+            J' (Id ℕ (suc m) (suc n°)) (ℕ.ap_suc m n° q₂) (λ e' _. (H₃ : Bl (suc n°) (J ℕ (suc m) (λ k _. Vec A k) (cons m a t) (suc n°) e')) → ℕ)
+              (λ H₃. J' ℕ n° (λ m' q₂'. (a₁ : A) (t₁ : Vec A m') (H₄ : Bl (suc n°) (J ℕ (suc m') (λ k _. Vec A k) (cons m' a₁ t₁) (suc n°) (ℕ.ap_suc m' n° q₂'))) → ℕ)
+                  (λ a₁ t₁ H₄. (elim t₁ as (λ y₃ t₃. (q₃ : Id ℕ y₃ n°) (H₅ : Bl (suc n°) (cons n° a₁ (J ℕ y₃ (λ k _. Vec A k) t₃ n° q₃))) → ℕ)
+                     [ nil ↦ λ q₃ H₅. J ℕ zero (λ n₁ q₃'. (a₂ : A) (H₆ : Bl (suc n₁) (cons n₁ a₂ (J ℕ zero (λ k' _. Vec A k') nil n₁ q₃'))) → ℕ) (λ a₂ H₆. zero) n° q₃ a₁ H₅
+                     | cons k b u ↦ λ q₃ H₅. J ℕ (suc k) (λ n₁ q₃'. (a₂ : A) (b₂ : A) (u₁ : Vec A k) (H₆ : Bl (suc n₁) (cons n₁ a₂ (J ℕ (suc k) (λ k' _. Vec A k') (cons k b₂ u₁) n₁ q₃'))) → ℕ)
+                         (λ a₂ b₂ u₁ H₆. (elim u₁ as (λ y₄ u₄. (q₄ : Id ℕ y₄ k) (H₇ : Bl (suc (suc k)) (cons (suc k) a₂ (cons k b₂ (J ℕ y₄ (λ k' _. Vec A k') u₄ k q₄)))) → ℕ)
+                            [ nil ↦ λ q₄ H₇. J ℕ zero (λ k₁ q₄'. (a₃ : A) (b₃ : A) (H₈ : Bl (suc (suc k₁)) (cons (suc k₁) a₃ (cons k₁ b₃ (J ℕ zero (λ k' _. Vec A k') nil k₁ q₄')))) → ℕ) (λ a₃ b₃ H₈. zero) k q₄ a₂ b₂ H₇
+                            | cons j c w ↦ λ q₄ H₇. J ℕ (suc j) (λ k₁ q₄'. (a₃ : A) (b₃ : A) (c₁ : A) (w₁ : Vec A j) (H₈ : Bl (suc (suc k₁)) (cons (suc k₁) a₃ (cons k₁ b₃ (J ℕ (suc j) (λ k' _. Vec A k') (cons j c₁ w₁) k₁ q₄')))) → ℕ)
+                                (λ a₃ b₃ c₁ w₁ H₈. suc (H₈.1.0 j refl)) k q₄ a₂ b₂ c w H₇ ]) refl H₆)
+                         n° q₃ a₁ b u H₅ ]) refl H₄)
+                  m q₂ a t H₃)
+              q₁ α) H₂ ]) refl H₁)
+      y q x H) (suc n) v n refl
+  -- the clauses, stated of the hand-written term
+  abbrev cl-1 : (a : A) → Id ℕ (gl·hand zero (cons zero a nil)) zero
+  cl-1 a = refl
+  abbrev cl-2 : (a b : A) → Id ℕ (gl·hand (suc zero) (cons (suc zero) a (cons zero b nil))) zero
+  cl-2 a b = refl
+  abbrev cl-3 : (j : ℕ) (a b c : A) (w : Vec A j) → Id ℕ (gl·hand (suc (suc j)) (cons (suc (suc j)) a (cons (suc j) b (cons j c w)))) (suc (gl·hand j (cons j c w)))
+  cl-3 j a b c w = refl
+  -- the clauses, stated of the compiler's term
+  abbrev cl-1 : (a : A) → Id ℕ (gl zero (cons zero a nil)) zero
+  cl-1 a = refl
+  abbrev cl-2 : (a b : A) → Id ℕ (gl (suc zero) (cons (suc zero) a (cons zero b nil))) zero
+  cl-2 a b = refl
+  abbrev cl-3 : (j : ℕ) (a b c : A) (w : Vec A j) → Id ℕ (gl (suc (suc j)) (cons (suc (suc j)) a (cons (suc j) b (cons j c w)))) (suc (gl j (cons j c w)))
+  cl-3 j a b c w = refl
+  agree : (n : ℕ) (v : Vec A (suc n)) → Id ℕ (gl n v) (gl·hand n v)
+  agree n v = refl"##,
+        ],
+    ),
+    (
+        "att-law2.NI-ind-in-ind",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data L : ℕ → Type 0 where
+  l0 : (k : ℕ) → L k
+  l1 : (k : ℕ) → L k → L k"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f : (c n : ℕ) → L (suc c) → ℕ
+f c zero (l0 k) = k
+f c zero (l1 k t) = suc (f c zero t)
+f c (suc m) (l0 k) = f (suc c) m (l0 (suc k))
+f c (suc m) (l1 k t) = f c (suc m) t"##,
+            r##"abbrev pub f·hand : (c n : ℕ) → L (suc c) → ℕ
+f·hand c n d = (elim n as (λ _. (c° : ℕ) (d° : L (suc c°)) → ℕ)
+  [ zero ↦ λ c° d°. (elim d° as (λ y d'. (c₂ : ℕ) (q : Id ℕ y (suc c₂)) → ℕ)
+      [ l0 k ↦ λ c₂ q. J' ℕ (suc c₂) (λ k' _. ℕ) (suc c₂) k q
+      | l1 k (t → h₂) ↦ λ c₂ q. J' ℕ (suc c₂) (λ k' _. (t' : L k') (h₂' : (c₃ : ℕ) (q₃ : Id ℕ k' (suc c₃)) → ℕ) → ℕ) (λ t' h₂'. suc (h₂' c₂ refl)) k q t h₂ ]) c° refl
+  | suc (m → h) ↦ λ c° d°. (elim d° as (λ y d'. (c₂ : ℕ) (q : Id ℕ y (suc c₂)) → ℕ)
+      [ l0 k ↦ λ c₂ q. J' ℕ (suc c₂) (λ k' _. ℕ) (h (suc c₂) (l0 (suc (suc c₂)))) k q
+      | l1 k (t → h₂) ↦ λ c₂ q. J' ℕ (suc c₂) (λ k' _. (t' : L k') (h₂' : (c₃ : ℕ) (q₃ : Id ℕ k' (suc c₃)) → ℕ) → ℕ) (λ t' h₂'. h₂' c₂ refl) k q t h₂ ]) c° refl ]) c d
+-- the clauses, stated of the hand-written term
+abbrev c1 : (c : ℕ) → Id ℕ (f·hand c zero (l0 (suc c))) (suc c)
+c1 c = refl
+abbrev c2 : (c : ℕ) (t : L (suc c)) → Id ℕ (f·hand c zero (l1 (suc c) t)) (suc (f·hand c zero t))
+c2 c t = refl
+abbrev c3 : (c m : ℕ) → Id ℕ (f·hand c (suc m) (l0 (suc c))) (f·hand (suc c) m (l0 (suc (suc c))))
+c3 c m = refl
+abbrev c4 : (c m : ℕ) (t : L (suc c)) → Id ℕ (f·hand c (suc m) (l1 (suc c) t)) (f·hand c (suc m) t)
+c4 c m t = refl"##,
+            r##"abbrev c1 : (c : ℕ) → Id ℕ (f c zero (l0 (suc c))) (suc c)
+c1 c = refl
+abbrev c2 : (c : ℕ) (t : L (suc c)) → Id ℕ (f c zero (l1 (suc c) t)) (suc (f c zero t))
+c2 c t = refl
+abbrev c3 : (c m : ℕ) → Id ℕ (f c (suc m) (l0 (suc c))) (f (suc c) m (l0 (suc (suc c))))
+c3 c m = refl
+abbrev c4 : (c m : ℕ) (t : L (suc c)) → Id ℕ (f c (suc m) (l1 (suc c) t)) (f c (suc m) t)
+c4 c m t = refl"##,
+            r##"agree : (c n : ℕ) (d : L (suc c)) → Id ℕ (f c n d) (f·hand c n d)
+agree c n d = refl"##,
+        ],
+    ),
+    (
+        "att-law2.NR-rec-in-ind",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data L : ℕ → Type 0 where
+  l0 : (k : ℕ) → L k
+  l1 : (k : ℕ) → L k → L k"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub g : (c n : ℕ) → L (suc c) → ℕ
+g c zero d = zero
+g c (suc m) (l0 k) = g (suc c) m (l0 (suc k))
+g c (suc m) (l1 k (l0 j)) = k
+g c (suc m) (l1 k (l1 j t)) = g c (suc m) t"##,
+            r##"abbrev P : (y : ℕ) → L y → Type 0
+P y x = (c° : ℕ) → Id ℕ y (suc c°) → ℕ
+abbrev Bl : (y : ℕ) → L y → Type 0
+Bl y x = L.Below {0} P y x
+abbrev pub g·hand : (c n : ℕ) → L (suc c) → ℕ
+g·hand c n d = (elim n as (λ _. (c° : ℕ) (d° : L (suc c°)) → ℕ)
+  [ zero ↦ λ c° d°. zero
+  | suc (m → h) ↦ λ c° d°. L.rec_below {0} P (λ y d' H c₂ q.
+      J' ℕ (suc c₂) (λ y₁ _. (d₁ : L y₁) (H₁ : Bl y₁ d₁) → ℕ)
+        (λ d₁ H₁. (elim d₁ as (λ y₂ d₂. (q₁ : Id ℕ y₂ (suc c₂)) (H₂ : Bl (suc c₂) (J ℕ y₂ (λ k _. L k) d₂ (suc c₂) q₁)) → ℕ)
+           [ l0 k ↦ λ q₁ H₂. J' ℕ (suc c₂) (λ k' q'. (H₃ : Bl (suc c₂) (J ℕ k' (λ k'' _. L k'') (l0 k') (suc c₂) q')) → ℕ) (λ H₃. h (suc c₂) (l0 (suc (suc c₂)))) k q₁ H₂
+           | l1 k t ↦ λ q₁ H₂. J' ℕ (suc c₂) (λ k' q'. (t₁ : L k') (H₃ : Bl (suc c₂) (J ℕ k' (λ k'' _. L k'') (l1 k' t₁) (suc c₂) q')) → ℕ)
+               (λ t₁ H₃. (elim t₁ as (λ y₃ t₃. (q₃ : Id ℕ y₃ (suc c₂)) (H₄ : Bl (suc c₂) (l1 (suc c₂) (J ℕ y₃ (λ k _. L k) t₃ (suc c₂) q₃))) → ℕ)
+                  [ l0 j ↦ λ q₃ H₄. J' ℕ (suc c₂) (λ j' q'. (H₅ : Bl (suc c₂) (l1 (suc c₂) (J ℕ j' (λ k _. L k) (l0 j') (suc c₂) q'))) → ℕ) (λ H₅. suc c₂) j q₃ H₄
+                  | l1 j t₂ ↦ λ q₃ H₄. J' ℕ (suc c₂) (λ j' q'. (t₄ : L j') (H₅ : Bl (suc c₂) (l1 (suc c₂) (J ℕ j' (λ k _. L k) (l1 j' t₄) (suc c₂) q'))) → ℕ) (λ t₄ H₅. H₅.1.0 c₂ refl) j q₃ t₂ H₄ ]) refl H₃)
+               k q₁ t H₂ ]) refl H₁)
+        y q d' H) (suc c°) d° c° refl ]) c d
+-- the clauses, stated of the hand-written term
+abbrev c1 : (c : ℕ) (d : L (suc c)) → Id ℕ (g·hand c zero d) zero
+c1 c d = refl
+abbrev c2 : (c m : ℕ) → Id ℕ (g·hand c (suc m) (l0 (suc c))) (g·hand (suc c) m (l0 (suc (suc c))))
+c2 c m = refl
+abbrev c3 : (c m : ℕ) → Id ℕ (g·hand c (suc m) (l1 (suc c) (l0 (suc c)))) (suc c)
+c3 c m = refl
+abbrev c4 : (c m : ℕ) (t : L (suc c)) → Id ℕ (g·hand c (suc m) (l1 (suc c) (l1 (suc c) t))) (g·hand c (suc m) t)
+c4 c m t = refl"##,
+            r##"abbrev c1 : (c : ℕ) (d : L (suc c)) → Id ℕ (g c zero d) zero
+c1 c d = refl
+abbrev c2 : (c m : ℕ) → Id ℕ (g c (suc m) (l0 (suc c))) (g (suc c) m (l0 (suc (suc c))))
+c2 c m = refl
+abbrev c3 : (c m : ℕ) → Id ℕ (g c (suc m) (l1 (suc c) (l0 (suc c)))) (suc c)
+c3 c m = refl
+abbrev c4 : (c m : ℕ) (t : L (suc c)) → Id ℕ (g c (suc m) (l1 (suc c) (l1 (suc c) t))) (g c (suc m) t)
+c4 c m t = refl"##,
+            r##"agree : (c n : ℕ) (d : L (suc c)) → Id ℕ (g c n d) (g·hand c n d)
+agree c n d = refl"##,
+        ],
+    ),
+    (
+        "walk4.Vhyp-term",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data D2 : ℕ → Type 0 where
+  d0 : (m : ℕ) → D2 m
+  d1 : (m : ℕ) → D2 m → D2 m"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub fh : (k : ℕ) → D2 k → ℕ
+fh zero d = zero
+fh (suc n) (d0 _) = fh n (d0 n)
+fh (suc n) (d1 _ t) = fh (suc n) t"##,
+            r##"abbrev pub fh·hand : (k : ℕ) → D2 k → ℕ
+fh·hand k d = (elim k as (λ x'. (d° : D2 x') → ℕ)
+  [ zero ↦ λ d°. zero
+  | suc (n → h) ↦ λ d°. (elim d° as (λ i _. (n° : ℕ) (h° : D2 n° → ℕ) (q : Id ℕ i (suc n°)) → ℕ)
+      [ d0 m ↦ λ n° h° q. J' ℕ (suc n°) (λ m' _. ℕ) (h° (d0 n°)) m q
+      | d1 m (t → h₂) ↦ λ n° h° q. J' ℕ (suc n°) (λ m' _. (t' : D2 m') (h₂' : (n₁ : ℕ) (h₁ : D2 n₁ → ℕ) → Id ℕ m' (suc n₁) → ℕ) → ℕ)
+          (λ t' h₂'. h₂' n° h° refl) m q t h₂ ]) n h refl ]) d
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (d : D2 zero) → Id ℕ (fh·hand zero d) zero
+cl-1 d = refl
+abbrev cl-2 : (n : ℕ) → Id ℕ (fh·hand (suc n) (d0 (suc n))) (fh·hand n (d0 n))
+cl-2 n = refl
+abbrev cl-3 : (n : ℕ) (t : D2 (suc n)) → Id ℕ (fh·hand (suc n) (d1 (suc n) t)) (fh·hand (suc n) t)
+cl-3 n t = refl"##,
+            r##"abbrev cl-1 : (d : D2 zero) → Id ℕ (fh zero d) zero
+cl-1 d = refl
+abbrev cl-2 : (n : ℕ) → Id ℕ (fh (suc n) (d0 (suc n))) (fh n (d0 n))
+cl-2 n = refl
+abbrev cl-3 : (n : ℕ) (t : D2 (suc n)) → Id ℕ (fh (suc n) (d1 (suc n) t)) (fh (suc n) t)
+cl-3 n t = refl"##,
+            r##"agree : (k : ℕ) (d : D2 k) → Id ℕ (fh k d) (fh·hand k d)
+agree k d = refl"##,
+        ],
+    ),
+    (
+        "walk4.F3-term",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data D3 : ℕ → ℕ → Type 0 where
+  e0 : (a b : ℕ) → D3 a b
+  e1 : (a b : ℕ) → D3 a b → D3 a b"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f3 : (x y : ℕ) → D3 (suc x) y → ℕ
+f3 x y (e0 a b) = zero
+f3 x y (e1 a b t) = suc (f3 x y t)"##,
+            r##"abbrev pub f3·hand : (x y : ℕ) → D3 (suc x) y → ℕ
+f3·hand x y v = (elim v as (λ i j _. (x° y° : ℕ) (q₁ : Id ℕ i (suc x°)) (q₂ : Id ℕ j y°) → ℕ)
+  [ e0 a b ↦ λ x° y° q₁ q₂. J' ℕ (suc x°) (λ a' _. (b' : ℕ) (q₂' : Id ℕ b' y°) → ℕ) (λ b' q₂'. J' ℕ y° (λ b'' _. ℕ) zero b' q₂') a q₁ b q₂
+  | e1 a b (t → h) ↦ λ x° y° q₁ q₂. J' ℕ (suc x°)
+      (λ a' _. (b' : ℕ) (t' : D3 a' b') (h' : (x₁ y₁ : ℕ) → Id ℕ a' (suc x₁) → Id ℕ b' y₁ → ℕ) (q₂' : Id ℕ b' y°) → ℕ)
+      (λ b' t' h' q₂'. J' ℕ y° (λ b'' _. (t'' : D3 (suc x°) b'') (h'' : (x₁ y₁ : ℕ) → Id ℕ (suc x°) (suc x₁) → Id ℕ b'' y₁ → ℕ) → ℕ)
+         (λ t'' h''. suc (h'' x° y° refl refl)) b' q₂' t' h')
+      a q₁ b t h q₂ ]) x y refl refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (x y : ℕ) → Id ℕ (f3·hand x y (e0 (suc x) y)) zero
+cl-1 x y = refl
+abbrev cl-2 : (x y : ℕ) (t : D3 (suc x) y) → Id ℕ (f3·hand x y (e1 (suc x) y t)) (suc (f3·hand x y t))
+cl-2 x y t = refl"##,
+            r##"abbrev cl-1 : (x y : ℕ) → Id ℕ (f3 x y (e0 (suc x) y)) zero
+cl-1 x y = refl
+abbrev cl-2 : (x y : ℕ) (t : D3 (suc x) y) → Id ℕ (f3 x y (e1 (suc x) y t)) (suc (f3 x y t))
+cl-2 x y t = refl"##,
+            r##"agree : (x y : ℕ) (v : D3 (suc x) y) → Id ℕ (f3 x y v) (f3·hand x y v)
+agree x y v = refl"##,
+        ],
+    ),
+    (
+        "H.infinitary-field",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data T : Type 0 where
+  lf : T
+  nd : (ℕ → T) → T"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub dp : T → ℕ → ℕ
+dp lf b = b
+dp (nd g) b = suc (dp (g b) (suc b))"##,
+            r##"-- written by hn-terms by 11.6 and 11.8: ind t, Δ₂ = b bound again by position; the part 'g b' of an infinitary field: pr = h applied to b
+abbrev pub dp·hand : T → ℕ → ℕ
+dp·hand t b = (elim t as (λ _. (b' : ℕ) → ℕ)
+  [ lf ↦ λ b'. b'
+  | nd (g → h) ↦ λ b'. suc (h b' (suc b')) ]) b
+-- the clauses, stated of the hand-written term
+cl-1 : (b : ℕ) → Id ℕ (dp·hand lf b) b
+cl-1 b = refl
+cl-2 : (g : ℕ → T) (b : ℕ) → Id ℕ (dp·hand (nd g) b) (suc (dp·hand (g b) (suc b)))
+cl-2 g b = refl"##,
+            r##"cl-1 : (b : ℕ) → Id ℕ (dp lf b) b
+cl-1 b = refl
+cl-2 : (g : ℕ → T) (b : ℕ) → Id ℕ (dp (nd g) b) (suc (dp (g b) (suc b)))
+cl-2 g b = refl"##,
+            r##"agree : (t : T) (b : ℕ) → Id ℕ (dp t b) (dp·hand t b)
+agree t b = refl"##,
+        ],
+    ),
+    (
+        "W6.p45-ack",
+        &[
+            r##"abbrev pub the : (A : Type 0) → A → A
+the A x = x
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  true : Bool
+  false : Bool
+pub data ⊥ : Type 0 where
+abbrev pub plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+pub data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+pub data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
+pub data Le : ℕ → ℕ → Type 0 where
+  z≤ : {n : ℕ} → Le zero n
+  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub ack : ℕ → ℕ → ℕ
+ack zero n = suc n
+ack (suc m) zero = ack m (suc zero)
+ack (suc m) (suc n) = ack m (ack (suc m) n)"##,
+            r##"abbrev pub ack·hand : ℕ → ℕ → ℕ
+ack·hand a₁ a₂ = (elim a₁ as (λ a₃. (a₄ : ℕ) → ℕ) [ zero ↦ λ a₅. suc a₅ | suc (m₁ → h₁) ↦ λ a₆. elim a₆ as (λ a₇. ℕ) [ zero ↦ h₁ (suc zero) | suc (n₁ → h₂) ↦ h₁ h₂ ] ]) a₂
+-- the clauses, stated of the emitted term: cl- at the leaf (13.9's third answer), wl- over Λ (its first two)
+abbrev cl-ack-0 : (a₅ : ℕ) → Id (ℕ) (ack·hand zero a₅) (suc a₅)
+cl-ack-0 a₅ = refl
+abbrev cl-ack-1 : (m₁ : ℕ) → Id (ℕ) (ack·hand (suc m₁) zero) (ack·hand m₁ (suc zero))
+cl-ack-1 m₁ = refl
+abbrev cl-ack-2 : (m₁ : ℕ) (n₁ : ℕ) → Id (ℕ) (ack·hand (suc m₁) (suc n₁)) (ack·hand m₁ (ack·hand (suc m₁) n₁))
+cl-ack-2 m₁ n₁ = refl
+abbrev wl-ack-0 : (a₈ : ℕ) (a₉ : ℕ) (a₁₀ : ℕ) → Id (ℕ) (ack·hand zero a₁₀) (suc a₁₀)
+wl-ack-0 a₈ a₉ a₁₀ = refl
+abbrev wl-ack-1 : (a₁₁ : ℕ) (a₁₂ : ℕ) (f1₁ : ℕ) (a₁₃ : ℕ) → Id (ℕ) (ack·hand (suc f1₁) zero) (ack·hand f1₁ (suc zero))
+wl-ack-1 a₁₁ a₁₂ f1₁ a₁₃ = refl
+abbrev wl-ack-2 : (a₁₄ : ℕ) (a₁₅ : ℕ) (f1₂ : ℕ) (a₁₆ : ℕ) (f1₃ : ℕ) → Id (ℕ) (ack·hand (suc f1₂) (suc f1₃)) (ack·hand f1₂ (ack·hand (suc f1₂) f1₃))
+wl-ack-2 a₁₄ a₁₅ f1₂ a₁₆ f1₃ = refl"##,
+            r##"-- the clauses, stated of the compiler's term
+abbrev cl-ack-0 : (a₅ : ℕ) → Id (ℕ) (ack zero a₅) (suc a₅)
+cl-ack-0 a₅ = refl
+abbrev cl-ack-1 : (m₁ : ℕ) → Id (ℕ) (ack (suc m₁) zero) (ack m₁ (suc zero))
+cl-ack-1 m₁ = refl
+abbrev cl-ack-2 : (m₁ : ℕ) (n₁ : ℕ) → Id (ℕ) (ack (suc m₁) (suc n₁)) (ack m₁ (ack (suc m₁) n₁))
+cl-ack-2 m₁ n₁ = refl
+abbrev wl-ack-0 : (a₈ : ℕ) (a₉ : ℕ) (a₁₀ : ℕ) → Id (ℕ) (ack zero a₁₀) (suc a₁₀)
+wl-ack-0 a₈ a₉ a₁₀ = refl
+abbrev wl-ack-1 : (a₁₁ : ℕ) (a₁₂ : ℕ) (f1₁ : ℕ) (a₁₃ : ℕ) → Id (ℕ) (ack (suc f1₁) zero) (ack f1₁ (suc zero))
+wl-ack-1 a₁₁ a₁₂ f1₁ a₁₃ = refl
+abbrev wl-ack-2 : (a₁₄ : ℕ) (a₁₅ : ℕ) (f1₂ : ℕ) (a₁₆ : ℕ) (f1₃ : ℕ) → Id (ℕ) (ack (suc f1₂) (suc f1₃)) (ack f1₂ (ack (suc f1₂) f1₃))
+wl-ack-2 a₁₄ a₁₅ f1₂ a₁₆ f1₃ = refl"##,
+            r##"agree-ack : (z1· : ℕ) (z2· : ℕ) → Id (ℕ) (ack z1· z2·) (ack·hand z1· z2·)
+agree-ack z1· z2· = refl"##,
+        ],
+    ),
+    (
+        "X.TR24-tm-bare-index",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Tm : ℕ → Type 0 where
+  var : (n : ℕ) → Tm n
+  wk  : (n : ℕ) → Tm n → Tm n
+  lam : (n : ℕ) → Tm (suc n) → Tm n"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub size : (n : ℕ) → Tm n → ℕ
+size n (var m) = zero
+size n (wk m t) = suc (size m t)
+size n (lam m t) = suc (size (suc m) t)"##,
+            r##"abbrev pub size·hand : (n : ℕ) → Tm n → ℕ
+size·hand n x = (elim x as (λ y x'. (n° : ℕ) (q : Id ℕ y n°) → ℕ)
+  [ var m ↦ λ n° q. J ℕ m (λ n' _. ℕ) zero n° q
+  | wk m (t → h) ↦ λ n° q. J ℕ m (λ n' _. ℕ) (suc (h m refl)) n° q
+  | lam m (t → h) ↦ λ n° q. J ℕ m (λ n' _. ℕ) (suc (h (suc m) refl)) n° q ]) n refl
+-- the clauses, stated of the hand-written term
+abbrev c-1 : (m : ℕ) → Id ℕ (size·hand m (var m)) zero
+c-1 m = refl
+abbrev c-2 : (m : ℕ) (t : Tm m) → Id ℕ (size·hand m (wk m t)) (suc (size·hand m t))
+c-2 m t = refl
+abbrev c-3 : (m : ℕ) (t : Tm (suc m)) → Id ℕ (size·hand m (lam m t)) (suc (size·hand (suc m) t))
+c-3 m t = refl"##,
+            r##"abbrev c-1 : (m : ℕ) → Id ℕ (size m (var m)) zero
+c-1 m = refl
+abbrev c-2 : (m : ℕ) (t : Tm m) → Id ℕ (size m (wk m t)) (suc (size m t))
+c-2 m t = refl
+abbrev c-3 : (m : ℕ) (t : Tm (suc m)) → Id ℕ (size m (lam m t)) (suc (size (suc m) t))
+c-3 m t = refl"##,
+            r##"agree : (n : ℕ) (x : Tm n) → Id ℕ (size n x) (size·hand n x)
+agree n x = refl"##,
+        ],
+    ),
+    (
+        "walk5.x6-own-case-component",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev pub the : (A : Type 0) → A → A
+the A x = x
+pub data D : ℕ → Type 0 where
+  r0 : (p : ℕ × ℕ) → D (p.0)
+  r1 : (p : ℕ × ℕ) → D (suc (p.0)) → D (p.0)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f : (c : ℕ) → D (suc c) → ℕ
+f c (r0 p) = p.1
+f c (r1 p t) = f (suc c) t"##,
+            r##"abbrev pub f·hand : (c : ℕ) → D (suc c) → ℕ
+f·hand c x = (elim x as (λ y x'. (c° : ℕ) (q : Id ℕ y (suc c°)) → ℕ)
+  [ r0 p ↦ λ c° q. the ((c₁ c₂ c°' : ℕ) (q' : Id ℕ c₁ (suc c°')) → ℕ)
+      (λ c₁ c₂ c°' q'. J' ℕ (suc c°') (λ c' _. (c₂' : ℕ) → ℕ) (λ c₂'. c₂') c₁ q' c₂) (p.0) (p.1) c° q
+  | r1 p (t → h) ↦ λ c° q. the ((c₁ c₂ : ℕ) (t₁ : D (suc c₁)) (h₁ : (c''' : ℕ) → Id ℕ (suc c₁) (suc c''') → ℕ) (c°' : ℕ) (q' : Id ℕ c₁ (suc c°')) → ℕ)
+      (λ c₁ c₂ t₁ h₁ c°' q'. J' ℕ (suc c°') (λ c' _. (c₂' : ℕ) (t₂ : D (suc c')) (h₂ : (c''' : ℕ) → Id ℕ (suc c') (suc c''') → ℕ) → ℕ)
+         (λ c₂' t₂ h₂. h₂ (suc c°') refl) c₁ q' c₂ t₁ h₁) (p.0) (p.1) t h c° q ]) c refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (c b : ℕ) → Id ℕ (f·hand c (r0 (suc c , b))) b
+cl-1 c b = refl
+abbrev cl-2 : (c b : ℕ) (t : D (suc (suc c))) → Id ℕ (f·hand c (r1 (suc c , b) t)) (f·hand (suc c) t)
+cl-2 c b t = refl"##,
+            r##"abbrev cl-1 : (c b : ℕ) → Id ℕ (f c (r0 (suc c , b))) b
+cl-1 c b = refl
+abbrev cl-2 : (c b : ℕ) (t : D (suc (suc c))) → Id ℕ (f c (r1 (suc c , b) t)) (f (suc c) t)
+cl-2 c b t = refl"##,
+            r##"agree : (c : ℕ) (x : D (suc c)) → Id ℕ (f c x) (f·hand c x)
+agree c x = refl"##,
+        ],
+    ),
+    (
+        "W.walk-1-W3",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub ack : ℕ → ℕ → ℕ
+ack zero n = suc n
+ack (suc m) zero = ack m (suc zero)
+ack (suc m) (suc n) = ack m (ack (suc m) n)"##,
+            r##"abbrev pub ack·hand : ℕ → ℕ → ℕ
+ack·hand x₁ x₂ = (elim x₁ as (λ x'. (y : ℕ) → ℕ)
+  [ zero ↦ λ n. suc n
+  | suc (m → h) ↦ λ y. elim y as (λ y'. ℕ)
+      [ zero ↦ h (suc zero)
+      | suc (n → h₂) ↦ h h₂ ] ]) x₂
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (n : ℕ) → Id ℕ (ack·hand zero n) (suc n)
+cl-1 n = refl
+abbrev cl-2 : (m : ℕ) → Id ℕ (ack·hand (suc m) zero) (ack·hand m (suc zero))
+cl-2 m = refl
+abbrev cl-3 : (m n : ℕ) → Id ℕ (ack·hand (suc m) (suc n)) (ack·hand m (ack·hand (suc m) n))
+cl-3 m n = refl"##,
+            r##"abbrev cl-1 : (n : ℕ) → Id ℕ (ack zero n) (suc n)
+cl-1 n = refl
+abbrev cl-2 : (m : ℕ) → Id ℕ (ack (suc m) zero) (ack m (suc zero))
+cl-2 m = refl
+abbrev cl-3 : (m n : ℕ) → Id ℕ (ack (suc m) (suc n)) (ack m (ack (suc m) n))
+cl-3 m n = refl"##,
+            r##"agree : (x₁ x₂ : ℕ) → Id ℕ (ack x₁ x₂) (ack·hand x₁ x₂)
+agree x₁ x₂ = refl"##,
+        ],
+    ),
+    (
+        "walk4.R2-term",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev pub apQ : (A : Type 0) (B : A → Type 0) (u v : (x : A) × B x) (q₁ : Id A (u.0) (v.0)) (q₂ : Id (B (v.0)) (J A (u.0) (λ k _. B k) (u.1) (v.0) q₁) (v.1)) → Id ((x : A) × B x) u v
+apQ A B u v q₁ q₂ = J A (u.0) (λ b e. (r : B b) → Id (B b) (J A (u.0) (λ k _. B k) (u.1) b e) r → Id ((x : A) × B x) u (b , r)) (λ r e₂. J (B (u.0)) (u.1) (λ r' _. Id ((x : A) × B x) u (u.0 , r')) refl r e₂) (v.0) q₁ (v.1) q₂
+abbrev pub ncQ : (A : Type 0) (B : A → Type 0) (G : Type 0) (u v : (x : A) × B x) (q : Id ((x : A) × B x) u v) → ((q₁ : Id A (u.0) (v.0)) (q₂ : Id (B (v.0)) (J A (u.0) (λ k _. B k) (u.1) (v.0) q₁) (v.1)) (α : Id (Id ((x : A) × B x) u v) q (apQ A B u v q₁ q₂)) → G) → G
+ncQ A B G u v q = J ((x : A) × B x) u (λ v' e'. ((q₁ : Id A (u.0) (v'.0)) (q₂ : Id (B (v'.0)) (J A (u.0) (λ k _. B k) (u.1) (v'.0) q₁) (v'.1)) (α : Id (Id ((x : A) × B x) u v') e' (apQ A B u v' q₁ q₂)) → G) → G) (λ κ. κ refl refl refl) v q
+abbrev pub the : (A : Type 0) → A → A
+the A x = x
+pub data R2 : ℕ × ℕ → Type 0 where
+  r0 : (a b : ℕ) → R2 (a , b)
+  r1 : (a b : ℕ) → R2 (a , b) → R2 (suc a , b)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub f : (p : ℕ × ℕ) → R2 p → ℕ
+f p (r0 a b) = zero
+f p (r1 a b t) = suc (f _ t)"##,
+            r##"abbrev pub f·hand : (p : ℕ × ℕ) → R2 p → ℕ
+f·hand p x = (elim x as (λ y _. (p° : ℕ × ℕ) (q : Id (ℕ × ℕ) y p°) → ℕ)
+  [ r0 a b ↦ λ p° q. J (ℕ × ℕ) (a , b) (λ p' _. ℕ) zero p° q
+  | r1 a b (t → h) ↦ λ p° q. J (ℕ × ℕ) (suc a , b) (λ p' _. ℕ) (suc (h (a , b) refl)) p° q ]) p refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (a b : ℕ) → Id ℕ (f·hand (a , b) (r0 a b)) zero
+cl-1 a b = refl
+abbrev cl-2 : (a b : ℕ) (t : R2 (a , b)) → Id ℕ (f·hand (suc a , b) (r1 a b t)) (suc (f·hand (a , b) t))
+cl-2 a b t = refl"##,
+            r##"abbrev cl-1 : (a b : ℕ) → Id ℕ (f (a , b) (r0 a b)) zero
+cl-1 a b = refl
+abbrev cl-2 : (a b : ℕ) (t : R2 (a , b)) → Id ℕ (f (suc a , b) (r1 a b t)) (suc (f (a , b) t))
+cl-2 a b t = refl"##,
+            r##"abbrev agree : (p : ℕ × ℕ) (x : R2 p) → Id ℕ (f p x) (f·hand p x)
+agree p x = refl"##,
+        ],
+    ),
+    (
+        "walk4.Xrec-term",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data L : ℕ → Type 0 where
+  l0 : (n : ℕ) → L n
+  l1 : (n : ℕ) → L (suc n) → L (suc (suc n))"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub g2 : (c : ℕ) → L (suc c) → ℕ
+g2 c (l0 k) = zero
+g2 c (l1 k (l0 j)) = zero
+g2 c (l1 k (l1 j t)) = suc (g2 _ t)"##,
+            r##"abbrev pub PL : (y : ℕ) → L y → Type 0
+PL y _ = (c° : ℕ) (q : Id ℕ y (suc c°)) → ℕ
+abbrev pub g2·hand : (c : ℕ) → L (suc c) → ℕ
+g2·hand c v = L.rec_below {0} PL (λ y y' H c° q. J' ℕ (suc c°) (λ y₂ _. (y₃ : L y₂) (H₂ : L.Below {0} PL y₂ y₃) → ℕ)
+  (λ y₃ H₂. (elim y₃ as (λ z z'. (q₂ : Id ℕ z (suc c°)) (H₃ : L.Below {0} PL (suc c°) (J ℕ z (λ k _. L k) z' (suc c°) q₂)) → ℕ)
+    [ l0 k ↦ λ q₂ H₃. J' ℕ (suc c°) (λ k' e'. (H₄ : L.Below {0} PL (suc c°) (J ℕ k' (λ j _. L j) (l0 k') (suc c°) e')) → ℕ) (λ H₄. zero) k q₂ H₃
+    | l1 k t ↦ λ q₂ H₃. ℕ.no_confusion {0} ((H₃° : L.Below {0} PL (suc c°) (J ℕ (suc (suc k)) (λ j _. L j) (l1 k t) (suc c°) q₂)) → ℕ) (suc (suc k)) (suc c°) q₂
+        (λ q₃ α. J' (Id ℕ (suc (suc k)) (suc c°)) (ℕ.ap_suc (suc k) c° q₃)
+           (λ e' _. (H₄ : L.Below {0} PL (suc c°) (J ℕ (suc (suc k)) (λ j _. L j) (l1 k t) (suc c°) e')) → ℕ)
+           (λ H₄. J ℕ (suc k) (λ w' e'. (t' : L (suc k)) (H₅ : L.Below {0} PL (suc w') (J ℕ (suc (suc k)) (λ j _. L j) (l1 k t') (suc w') (ℕ.ap_suc (suc k) w' e'))) → ℕ)
+              (λ t' H₅. (elim t' as (λ z z'. (q₄ : Id ℕ z (suc k)) (H₆ : L.Below {0} PL (suc (suc k)) (l1 k (J ℕ z (λ j _. L j) z' (suc k) q₄))) → ℕ)
+                 [ l0 j ↦ λ q₄ H₆. J' ℕ (suc k) (λ j' e'. (H₇ : L.Below {0} PL (suc (suc k)) (l1 k (J ℕ j' (λ i _. L i) (l0 j') (suc k) e'))) → ℕ) (λ H₇. zero) j q₄ H₆
+                 | l1 j u ↦ λ q₄ H₆. ℕ.no_confusion {0} ((H° : L.Below {0} PL (suc (suc k)) (l1 k (J ℕ (suc (suc j)) (λ i _. L i) (l1 j u) (suc k) q₄))) → ℕ) (suc (suc j)) (suc k) q₄
+                     (λ q₅ α₂. J' (Id ℕ (suc (suc j)) (suc k)) (ℕ.ap_suc (suc j) k q₅)
+                        (λ e' _. (H₇ : L.Below {0} PL (suc (suc k)) (l1 k (J ℕ (suc (suc j)) (λ i _. L i) (l1 j u) (suc k) e'))) → ℕ)
+                        (λ H₇. J ℕ (suc j) (λ w' e'. (u' : L (suc j)) (H₈ : L.Below {0} PL (suc (suc w')) (l1 w' (J ℕ (suc (suc j)) (λ i _. L i) (l1 j u') (suc w') (ℕ.ap_suc (suc j) w' e')))) → ℕ)
+                           (λ u' H₈. suc (H₈.1.0 j refl)) k q₅ u H₇)
+                        q₄ α₂) H₆ ]) refl H₅)
+              c° q₃ t H₄)
+           q₂ α) H₃ ]) refl H₂) y q y' H) (suc c) v c refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (c : ℕ) → Id ℕ (g2·hand c (l0 (suc c))) zero
+cl-1 c = refl
+abbrev cl-2 : (k : ℕ) → Id ℕ (g2·hand (suc k) (l1 k (l0 (suc k)))) zero
+cl-2 k = refl
+abbrev cl-3 : (j : ℕ) (u : L (suc j)) → Id ℕ (g2·hand (suc (suc j)) (l1 (suc j) (l1 j u))) (suc (g2·hand j u))
+cl-3 j u = refl"##,
+            r##"abbrev cl-1 : (c : ℕ) → Id ℕ (g2 c (l0 (suc c))) zero
+cl-1 c = refl
+abbrev cl-2 : (k : ℕ) → Id ℕ (g2 (suc k) (l1 k (l0 (suc k)))) zero
+cl-2 k = refl
+abbrev cl-3 : (j : ℕ) (u : L (suc j)) → Id ℕ (g2 (suc (suc j)) (l1 (suc j) (l1 j u))) (suc (g2 j u))
+cl-3 j u = refl"##,
+            r##"agree : (c : ℕ) (v : L (suc c)) → Id ℕ (g2 c v) (g2·hand c v)
+agree c v = refl"##,
+        ],
+    ),
+    (
+        "walk5.x7-rec-at-index",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data L : ℕ → Type 0 where
+  l0 : (n : ℕ) → L n
+  l1 : (n : ℕ) → L (suc n) → L (suc (suc n))"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub g2 : (c : ℕ) → L (suc c) → ℕ
+g2 c (l0 k) = zero
+g2 c (l1 k (l0 j)) = zero
+g2 c (l1 k (l1 j t)) = suc (g2 _ t)"##,
+            r##"abbrev pub P : (y : ℕ) → L y → Type 0
+P y x = (c° : ℕ) (q : Id ℕ y (suc c°)) → ℕ
+abbrev pub g2·hand : (c : ℕ) → L (suc c) → ℕ
+g2·hand c x = L.rec_below {0} P (λ y x' H c° q.
+  J' ℕ (suc c°) (λ y' q'. (x₁ : L y') (H₁ : L.Below {0} P y' x₁) → ℕ)
+    (λ x₁ H₁. (elim x₁ as (λ y₂ x₂. (q₁ : Id ℕ y₂ (suc c°)) (H₂ : L.Below {0} P (suc c°) (J ℕ y₂ (λ k _. L k) x₂ (suc c°) q₁)) → ℕ)
+      [ l0 k ↦ λ q₁ H₂. J' ℕ (suc c°) (λ k' q'. (H₃ : L.Below {0} P (suc c°) (J ℕ k' (λ z _. L z) (l0 k') (suc c°) q')) → ℕ) (λ H₃. zero) k q₁ H₂
+      | l1 k t ↦ λ q₁ H₂. ℕ.no_confusion {0} ((H₂' : L.Below {0} P (suc c°) (J ℕ (suc (suc k)) (λ z _. L z) (l1 k t) (suc c°) q₁)) → ℕ) (suc (suc k)) (suc c°) q₁ (λ q₂ α.
+          J' (Id ℕ (suc (suc k)) (suc c°)) (ℕ.ap_suc (suc k) c° q₂) (λ e' _. (H₂' : L.Below {0} P (suc c°) (J ℕ (suc (suc k)) (λ z _. L z) (l1 k t) (suc c°) e')) → ℕ)
+            (λ H₂'. J ℕ (suc k) (λ c' q'. (t₁ : L (suc k)) (H₃ : L.Below {0} P (suc c') (J ℕ (suc (suc k)) (λ z _. L z) (l1 k t₁) (suc c') (ℕ.ap_suc (suc k) c' q'))) → ℕ)
+               (λ t₁ H₃. (elim t₁ as (λ y₃ x₃. (q₃ : Id ℕ y₃ (suc k)) (H₄ : L.Below {0} P (suc (suc k)) (l1 k (J ℕ y₃ (λ z _. L z) x₃ (suc k) q₃))) → ℕ)
+                  [ l0 j ↦ λ q₃ H₄. J' ℕ (suc k) (λ j' q'. (H₅ : L.Below {0} P (suc (suc k)) (l1 k (J ℕ j' (λ z _. L z) (l0 j') (suc k) q'))) → ℕ) (λ H₅. zero) j q₃ H₄
+                  | l1 j t₂ ↦ λ q₃ H₄. ℕ.no_confusion {0} ((H₄' : L.Below {0} P (suc (suc k)) (l1 k (J ℕ (suc (suc j)) (λ z _. L z) (l1 j t₂) (suc k) q₃))) → ℕ) (suc (suc j)) (suc k) q₃ (λ q₄ α₂.
+                      J' (Id ℕ (suc (suc j)) (suc k)) (ℕ.ap_suc (suc j) k q₄) (λ e' _. (H₄' : L.Below {0} P (suc (suc k)) (l1 k (J ℕ (suc (suc j)) (λ z _. L z) (l1 j t₂) (suc k) e'))) → ℕ)
+                        (λ H₄'. J ℕ (suc j) (λ k' q'. (t₃ : L (suc j)) (H₅ : L.Below {0} P (suc (suc k')) (l1 k' (J ℕ (suc (suc j)) (λ z _. L z) (l1 j t₃) (suc k') (ℕ.ap_suc (suc j) k' q')))) → ℕ)
+                           (λ t₃ H₅. suc (H₅.1.0 j refl)) k q₄ t₂ H₄')
+                        q₃ α₂) H₄ ]) refl H₃)
+               c° q₂ t H₂')
+            q₁ α) H₂ ]) refl H₁)
+    y q x' H) (suc c) x c refl
+-- the clauses, stated of the hand-written term
+abbrev cl-1 : (c : ℕ) → Id ℕ (g2·hand c (l0 (suc c))) zero
+cl-1 c = refl
+abbrev cl-2 : (k : ℕ) → Id ℕ (g2·hand (suc k) (l1 k (l0 (suc k)))) zero
+cl-2 k = refl
+abbrev cl-3 : (j : ℕ) (t : L (suc j)) → Id ℕ (g2·hand (suc (suc j)) (l1 (suc j) (l1 j t))) (suc (g2·hand j t))
+cl-3 j t = refl"##,
+            r##"abbrev cl-1 : (c : ℕ) → Id ℕ (g2 c (l0 (suc c))) zero
+cl-1 c = refl
+abbrev cl-2 : (k : ℕ) → Id ℕ (g2 (suc k) (l1 k (l0 (suc k)))) zero
+cl-2 k = refl
+abbrev cl-3 : (j : ℕ) (t : L (suc j)) → Id ℕ (g2 (suc (suc j)) (l1 (suc j) (l1 j t))) (suc (g2 j t))
+cl-3 j t = refl"##,
+            r##"agree : (c : ℕ) (x : L (suc c)) → Id ℕ (g2 c x) (g2·hand c x)
+agree c x = refl"##,
+        ],
+    ),
+    (
+        "W6.p42b-tabulate",
+        &[
+            r##"abbrev pub the : (A : Type 0) → A → A
+the A x = x
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  true : Bool
+  false : Bool
+pub data ⊥ : Type 0 where
+abbrev pub plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+pub data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+pub data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
+pub data Le : ℕ → ℕ → Type 0 where
+  z≤ : {n : ℕ} → Le zero n
+  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub tabulate : {A : Type 0} {n : ℕ} → (Fin n → A) → Vec A n
+tabulate {n = zero} f = nil
+tabulate {n = suc m} f = cons (f fz) (tabulate  {n = m} (λ i. f (fs i)))"##,
+            r##"abbrev pub tabulate·hand : {A : Type 0} {n : ℕ} → (Fin n → A) → Vec A n
+tabulate·hand {A} {n} a₁ = (elim n as (λ n₁. (a₂ : Fin n₁ → A) → Vec A n₁) [ zero ↦ λ a₃. nil | suc (m₁ → h₁) ↦ λ a₄. cons (a₄ fz) (h₁ (λ i. a₄ (fs i))) ]) a₁
+-- the clauses, stated of the emitted term: cl- at the leaf (13.9's third answer), wl- over Λ (its first two)
+abbrev cl-tabulate-0 : (A : Type 0) (a₃ : Fin zero → A) → Id (Vec A zero) (tabulate·hand {A = A} {n = zero} a₃) (nil)
+cl-tabulate-0 A a₃ = refl
+abbrev cl-tabulate-1 : (A : Type 0) (m₁ : ℕ) (a₄ : Fin (suc m₁) → A) → Id (Vec A (suc m₁)) (tabulate·hand {A = A} {n = suc m₁} a₄) (cons (a₄ fz) (tabulate·hand {A = A} {n = m₁} (λ i. a₄ (fs i))))
+cl-tabulate-1 A m₁ a₄ = refl
+abbrev wl-tabulate-0 : (A₁ : Type 0) (n₂ : ℕ) (a₅ : Fin n₂ → A₁) (a₆ : Fin zero → A₁) → Id (Vec A₁ zero) (tabulate·hand {A = A₁} {n = zero} a₆) (nil)
+wl-tabulate-0 A₁ n₂ a₅ a₆ = refl
+abbrev wl-tabulate-1 : (A₂ : Type 0) (n₃ : ℕ) (a₇ : Fin n₃ → A₂) (f1₁ : ℕ) (a₈ : Fin (suc f1₁) → A₂) → Id (Vec A₂ (suc f1₁)) (tabulate·hand {A = A₂} {n = suc f1₁} a₈) (cons (a₈ fz) (tabulate·hand {A = A₂} {n = f1₁} (λ i. a₈ (fs i))))
+wl-tabulate-1 A₂ n₃ a₇ f1₁ a₈ = refl"##,
+            r##"-- the clauses, stated of the compiler's term
+abbrev cl-tabulate-0 : (A : Type 0) (a₃ : Fin zero → A) → Id (Vec A zero) (tabulate {A = A} {n = zero} a₃) (nil)
+cl-tabulate-0 A a₃ = refl
+abbrev cl-tabulate-1 : (A : Type 0) (m₁ : ℕ) (a₄ : Fin (suc m₁) → A) → Id (Vec A (suc m₁)) (tabulate {A = A} {n = suc m₁} a₄) (cons (a₄ fz) (tabulate {A = A} {n = m₁} (λ i. a₄ (fs i))))
+cl-tabulate-1 A m₁ a₄ = refl
+abbrev wl-tabulate-0 : (A₁ : Type 0) (n₂ : ℕ) (a₅ : Fin n₂ → A₁) (a₆ : Fin zero → A₁) → Id (Vec A₁ zero) (tabulate {A = A₁} {n = zero} a₆) (nil)
+wl-tabulate-0 A₁ n₂ a₅ a₆ = refl
+abbrev wl-tabulate-1 : (A₂ : Type 0) (n₃ : ℕ) (a₇ : Fin n₃ → A₂) (f1₁ : ℕ) (a₈ : Fin (suc f1₁) → A₂) → Id (Vec A₂ (suc f1₁)) (tabulate {A = A₂} {n = suc f1₁} a₈) (cons (a₈ fz) (tabulate {A = A₂} {n = f1₁} (λ i. a₈ (fs i))))
+wl-tabulate-1 A₂ n₃ a₇ f1₁ a₈ = refl"##,
+            r##"agree-tabulate : (A : Type 0) (n : ℕ) (z1· : Fin n → A) → Id (Vec A n) (tabulate {A = A} {n = n} z1·) (tabulate·hand {A = A} {n = n} z1·)
+agree-tabulate A n z1· = refl"##,
+        ],
+    ),
+    (
+        "W6.p60-merge",
+        &[
+            r##"abbrev pub the : (A : Type 0) → A → A
+the A x = x
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  true : Bool
+  false : Bool
+pub data ⊥ : Type 0 where
+abbrev pub plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+pub data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+pub data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
+pub data Le : ℕ → ℕ → Type 0 where
+  z≤ : {n : ℕ} → Le zero n
+  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
+pub data List (A : Type 0) : Type 0 where
+  lnil : List A
+  lcons : A → List A → List A
+abbrev pub le : ℕ → ℕ → Bool
+le zero n = true
+le (suc m) zero = false
+le (suc m) (suc n) = le m n
+abbrev pub ite : {A : Type 0} → Bool → A → A → A
+ite true a b = a
+ite false a b = b"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub merge : List ℕ → List ℕ → List ℕ
+merge lnil lnil = lnil
+merge lnil (lcons y ys) = lcons y ys
+merge (lcons x xs) lnil = lcons x xs
+merge (lcons x xs) (lcons y ys) = ite (le x y) (lcons x (merge xs (lcons y ys))) (lcons y (merge (lcons x xs) ys))"##,
+            r##"abbrev pub merge·hand : List ℕ → List ℕ → List ℕ
+merge·hand a₁ a₂ = (elim a₁ as (λ a₃. (a₄ : List ℕ) → List ℕ) [ lnil ↦ λ a₅. elim a₅ as (λ a₆. List ℕ) [ lnil ↦ lnil | lcons y₁ ys₁ ↦ lcons y₁ ys₁ ] | lcons x₁ (xs₁ → h₁) ↦ λ a₇. elim a₇ as (λ a₈. List ℕ) [ lnil ↦ lcons x₁ xs₁ | lcons y₂ (ys₂ → h₂) ↦ ite (le x₁ y₂) (lcons x₁ (h₁ (lcons y₂ ys₂))) (lcons y₂ h₂) ] ]) a₂
+-- the clauses, stated of the emitted term: cl- at the leaf (13.9's third answer), wl- over Λ (its first two)
+abbrev cl-merge-0 : Id (List ℕ) (merge·hand lnil lnil) (lnil)
+cl-merge-0  = refl
+abbrev cl-merge-1 : (y₁ : ℕ) (ys₁ : List ℕ) → Id (List ℕ) (merge·hand lnil (lcons y₁ ys₁)) (lcons y₁ ys₁)
+cl-merge-1 y₁ ys₁ = refl
+abbrev cl-merge-2 : (x₁ : ℕ) (xs₁ : List ℕ) → Id (List ℕ) (merge·hand (lcons x₁ xs₁) lnil) (lcons x₁ xs₁)
+cl-merge-2 x₁ xs₁ = refl
+abbrev cl-merge-3 : (x₁ : ℕ) (xs₁ : List ℕ) (y₂ : ℕ) (ys₂ : List ℕ) → Id (List ℕ) (merge·hand (lcons x₁ xs₁) (lcons y₂ ys₂)) (ite (le x₁ y₂) (lcons x₁ (merge·hand xs₁ (lcons y₂ ys₂))) (lcons y₂ (merge·hand (lcons x₁ xs₁) ys₂)))
+cl-merge-3 x₁ xs₁ y₂ ys₂ = refl
+abbrev wl-merge-0 : (a₉ : List ℕ) (a₁₀ : List ℕ) (a₁₁ : List ℕ) → Id (List ℕ) (merge·hand lnil lnil) (lnil)
+wl-merge-0 a₉ a₁₀ a₁₁ = refl
+abbrev wl-merge-1 : (a₁₂ : List ℕ) (a₁₃ : List ℕ) (a₁₄ : List ℕ) (f1₁ : ℕ) (f2₁ : List ℕ) → Id (List ℕ) (merge·hand lnil (lcons f1₁ f2₁)) (lcons f1₁ f2₁)
+wl-merge-1 a₁₂ a₁₃ a₁₄ f1₁ f2₁ = refl
+abbrev wl-merge-2 : (a₁₅ : List ℕ) (a₁₆ : List ℕ) (f1₂ : ℕ) (f2₂ : List ℕ) (a₁₇ : List ℕ) → Id (List ℕ) (merge·hand (lcons f1₂ f2₂) lnil) (lcons f1₂ f2₂)
+wl-merge-2 a₁₅ a₁₆ f1₂ f2₂ a₁₇ = refl
+abbrev wl-merge-3 : (a₁₈ : List ℕ) (a₁₉ : List ℕ) (f1₃ : ℕ) (f2₃ : List ℕ) (a₂₀ : List ℕ) (f1₄ : ℕ) (f2₄ : List ℕ) → Id (List ℕ) (merge·hand (lcons f1₃ f2₃) (lcons f1₄ f2₄)) (ite (le f1₃ f1₄) (lcons f1₃ (merge·hand f2₃ (lcons f1₄ f2₄))) (lcons f1₄ (merge·hand (lcons f1₃ f2₃) f2₄)))
+wl-merge-3 a₁₈ a₁₉ f1₃ f2₃ a₂₀ f1₄ f2₄ = refl"##,
+            r##"-- the clauses, stated of the compiler's term
+abbrev cl-merge-0 : Id (List ℕ) (merge lnil lnil) (lnil)
+cl-merge-0  = refl
+abbrev cl-merge-1 : (y₁ : ℕ) (ys₁ : List ℕ) → Id (List ℕ) (merge lnil (lcons y₁ ys₁)) (lcons y₁ ys₁)
+cl-merge-1 y₁ ys₁ = refl
+abbrev cl-merge-2 : (x₁ : ℕ) (xs₁ : List ℕ) → Id (List ℕ) (merge (lcons x₁ xs₁) lnil) (lcons x₁ xs₁)
+cl-merge-2 x₁ xs₁ = refl
+abbrev cl-merge-3 : (x₁ : ℕ) (xs₁ : List ℕ) (y₂ : ℕ) (ys₂ : List ℕ) → Id (List ℕ) (merge (lcons x₁ xs₁) (lcons y₂ ys₂)) (ite (le x₁ y₂) (lcons x₁ (merge xs₁ (lcons y₂ ys₂))) (lcons y₂ (merge (lcons x₁ xs₁) ys₂)))
+cl-merge-3 x₁ xs₁ y₂ ys₂ = refl
+abbrev wl-merge-0 : (a₉ : List ℕ) (a₁₀ : List ℕ) (a₁₁ : List ℕ) → Id (List ℕ) (merge lnil lnil) (lnil)
+wl-merge-0 a₉ a₁₀ a₁₁ = refl
+abbrev wl-merge-1 : (a₁₂ : List ℕ) (a₁₃ : List ℕ) (a₁₄ : List ℕ) (f1₁ : ℕ) (f2₁ : List ℕ) → Id (List ℕ) (merge lnil (lcons f1₁ f2₁)) (lcons f1₁ f2₁)
+wl-merge-1 a₁₂ a₁₃ a₁₄ f1₁ f2₁ = refl
+abbrev wl-merge-2 : (a₁₅ : List ℕ) (a₁₆ : List ℕ) (f1₂ : ℕ) (f2₂ : List ℕ) (a₁₇ : List ℕ) → Id (List ℕ) (merge (lcons f1₂ f2₂) lnil) (lcons f1₂ f2₂)
+wl-merge-2 a₁₅ a₁₆ f1₂ f2₂ a₁₇ = refl
+abbrev wl-merge-3 : (a₁₈ : List ℕ) (a₁₉ : List ℕ) (f1₃ : ℕ) (f2₃ : List ℕ) (a₂₀ : List ℕ) (f1₄ : ℕ) (f2₄ : List ℕ) → Id (List ℕ) (merge (lcons f1₃ f2₃) (lcons f1₄ f2₄)) (ite (le f1₃ f1₄) (lcons f1₃ (merge f2₃ (lcons f1₄ f2₄))) (lcons f1₄ (merge (lcons f1₃ f2₃) f2₄)))
+wl-merge-3 a₁₈ a₁₉ f1₃ f2₃ a₂₀ f1₄ f2₄ = refl"##,
+            r##"agree-merge : (z1· : List ℕ) (z2· : List ℕ) → Id (List ℕ) (merge z1· z2·) (merge·hand z1· z2·)
+agree-merge z1· z2· = refl"##,
+        ],
+    ),
+    (
+        // Less its hand term, an `elim … as P Q [ … ]` with a motive for each sort, which the reader does not take.
+        "B.M5",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev pub plus : ℕ → ℕ → ℕ
+plus x y = (elim x as (λ _. ℕ → ℕ) [ zero ↦ λ n. n | suc (m → h) ↦ λ n. suc (h n) ]) y
+mutual
+  pub data Tree : Type 0 where
+    node : ℕ → Forest → Tree
+  pub data Forest : Type 0 where
+    fnil : Forest
+    fcons : Tree → Forest → Forest"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev mutual
+  pub sizeT : Tree → ℕ
+  pub sizeF : Forest → ℕ
+  sizeT (node n f) = suc (sizeF f)
+  sizeF fnil = zero
+  sizeF (fcons t f) = plus (sizeT t) (sizeF f)"##,
+            r##"abbrev m1 : (n : ℕ) (f : Forest) → Id ℕ (sizeT (node n f)) (suc (sizeF f))
+m1 n f = refl
+abbrev m2 : Id ℕ (sizeF fnil) zero
+m2 = refl
+abbrev m3 : (t : Tree) (f : Forest) → Id ℕ (sizeF (fcons t f)) (plus (sizeT t) (sizeF f))
+m3 t f = refl"##,
+        ],
+    ),
+    (
+        // Calls three deep through the sorts of a signature, of a function alone and in a block.
+        "deep at a mutual signature",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev pub plus : ℕ → ℕ → ℕ
+plus x y = (elim x as (λ _. ℕ → ℕ) [ zero ↦ λ n. n | suc (m → h) ↦ λ n. suc (h n) ]) y
+mutual
+  pub data Tree : Type 0 where
+    node : (n : ℕ) → Row n → Tree
+  pub data Row : ℕ → Type 0 where
+    end : Row zero
+    more : (n : ℕ) → Held → Row n → Row (suc n)
+  pub data Held : Type 0 where
+    held : Tree → Held"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev pub first : Tree → ℕ
+first (node _ end) = zero
+first (node _ (more n (held t) r)) = suc (first t)
+abbrev mutual
+  pub size : Tree → ℕ
+  pub sizes : (n : ℕ) → Row n → ℕ
+  pub depth : Tree → ℕ
+  size (node n r) = suc (sizes n r)
+  sizes _ end = zero
+  sizes _ (more n (held t) r) = plus (size t) (plus (depth t) (sizes n r))
+  depth (node _ end) = zero
+  depth (node _ (more n (held t) r)) = suc (depth t)"##,
+            r##"abbrev d1 : (n : ℕ) (t : Tree) (r : Row n) → Id ℕ (first (node (suc n) (more n (held t) r))) (suc (first t))
+d1 n t r = refl
+abbrev d2 : (n : ℕ) (r : Row n) → Id ℕ (size (node n r)) (suc (sizes n r))
+d2 n r = refl
+abbrev d3 : (n : ℕ) (t : Tree) (r : Row n) → Id ℕ (sizes (suc n) (more n (held t) r)) (plus (size t) (plus (depth t) (sizes n r)))
+d3 n t r = refl
+abbrev d4 : (n : ℕ) (t : Tree) (r : Row n) → Id ℕ (depth (node (suc n) (more n (held t) r))) (suc (depth t))
+d4 n t r = refl"##,
+        ],
+    ),
+    (
+        // Less its hand term, whose `elim … as` the reader does not take.
+        "S.st-rec-T8",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  true false : Bool"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev mutual
+  pub even : ℕ → Bool
+  even zero = true
+  even (suc n) = odd n
+  pub odd : ℕ → Bool
+  odd zero = false
+  odd (suc n) = even n"##,
+            r##"cl-1 : Id {0} Bool (even zero) true
+cl-1 = refl
+cl-2 : (n : ℕ) → Id {0} Bool (even (suc n)) (odd n)
+cl-2 n = refl
+cl-3 : Id {0} Bool (odd zero) false
+cl-3 = refl
+cl-4 : (n : ℕ) → Id {0} Bool (odd (suc n)) (even n)
+cl-4 n = refl"##,
+        ],
+    ),
+    (
+        // Less its hand term, whose `elim … as` the reader does not take.
+        "walk4.U14-term",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  false : Bool
+  true : Bool"##,
+            r##"pub mod Prelude
+pub mod src
+pub mod hand
+pub mod stated
+pub mod agree"##,
+            r##"abbrev mutual
+  pub ev : ℕ → Bool
+  ev zero = true
+  ev (suc n) = od n
+  pub od : ℕ → Bool
+  od zero = false
+  od (suc n) = ev n"##,
+            r##"abbrev c1 : Id Bool (ev zero) true
+c1 = refl
+abbrev c2 : (n : ℕ) → Id Bool (ev (suc n)) (od n)
+c2 n = refl
+abbrev c3 : Id Bool (od zero) false
+c3 = refl
+abbrev c4 : (n : ℕ) → Id Bool (od (suc n)) (ev n)
+c4 n = refl"##,
+        ],
+    ),
+    (
+        "11.9 (ii): a reach in each member (fx MutualFunctions, sizeT / sizeF, at no parameter)",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+mutual
+  data Tree : Type 0 where
+    node : ℕ → Forest → Tree
+  data Forest : Type 0 where
+    fnil : Forest
+    fcons : Tree → Forest → Forest
+abbrev mutual
+  sizeT : ℕ → Tree → ℕ
+  sizeT w (node a f) = suc (sizeF w f)
+  sizeF : ℕ → Forest → ℕ
+  sizeF w fnil = w
+  sizeF w (fcons t f) = plus (sizeT zero t) (sizeF w f)
+abbrev c1 : (w a : ℕ) (f : Forest) → Id ℕ (sizeT w (node a f)) (suc (sizeF w f))
+c1 w a f = refl
+abbrev c2 : (w : ℕ) → Id ℕ (sizeF w fnil) w
+c2 w = refl
+abbrev c3 : (w : ℕ) (t : Tree) (f : Forest) → Id ℕ (sizeF w (fcons t f)) (plus (sizeT zero t) (sizeF w f))
+c3 w t f = refl"##],
+    ),
+    (
+        "11.9 (ii): a parameter column at two positions, and a reach (fx MutualFunctions, sizeT / sizeF)",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+mutual
+  data Tree (A : Type 0) : Type 0 where
+    node : A → Forest A → Tree A
+  data Forest (A : Type 0) : Type 0 where
+    fnil : Forest A
+    fcons : Tree A → Forest A → Forest A
+abbrev mutual
+  sizeT : (A : Type 0) → ℕ → Tree A → ℕ
+  sizeT A w (node a f) = suc (sizeF w A f)
+  sizeF : ℕ → (A : Type 0) → Forest A → ℕ
+  sizeF w A fnil = w
+  sizeF w A (fcons t f) = plus (sizeT A zero t) (sizeF w A f)
+abbrev c1 : (A : Type 0) (w : ℕ) (a : A) (f : Forest A) → Id ℕ (sizeT A w (node a f)) (suc (sizeF w A f))
+c1 A w a f = refl
+abbrev c2 : (A : Type 0) (w : ℕ) → Id ℕ (sizeF w A fnil) w
+c2 A w = refl
+abbrev c3 : (A : Type 0) (w : ℕ) (t : Tree A) (f : Forest A) → Id ℕ (sizeF w A (fcons t f)) (plus (sizeT A zero t) (sizeF w A f))
+c3 A w t f = refl"##],
+    ),
+    (
+        "11.9 (ii): several members at one sort (fx SeveralFunctionsOfAMutualBlockMatchOnOneType, sum-tree and its three)",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+mutual
+  data Tree : Type 0 where
+    node : ℕ → Forest → Tree
+  data Forest : Type 0 where
+    fnil : Forest
+    fcons : Tree → Forest → Forest
+abbrev mutual
+  sumT : Tree → ℕ
+  sumT (node n f) = plus n (sumF f)
+  sumF : Forest → ℕ
+  sumF fnil = zero
+  sumF (fcons t f) = plus (sumT t) (sumF f)
+  trees : Forest → ℕ
+  trees fnil = zero
+  trees (fcons t f) = suc (plus (nodes t) (trees f))
+  nodes : Tree → ℕ
+  nodes (node n f) = trees f
+abbrev c1 : (n : ℕ) (f : Forest) → Id ℕ (sumT (node n f)) (plus n (sumF f))
+c1 n f = refl
+abbrev c2 : (t : Tree) (f : Forest) → Id ℕ (sumF (fcons t f)) (plus (sumT t) (sumF f))
+c2 t f = refl
+abbrev c3 : (t : Tree) (f : Forest) → Id ℕ (trees (fcons t f)) (suc (plus (nodes t) (trees f)))
+c3 t f = refl
+abbrev c4 : (n : ℕ) (f : Forest) → Id ℕ (nodes (node n f)) (trees f)
+c4 n f = refl"##],
+    ),
+    (
+        "11.9 (ii): an index in each member (fx MutualFunctions, dE / dO)",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+mutual
+  data Even : ℕ → Type 0 where
+    ezero : Even zero
+    esuc : (n : ℕ) → Odd n → Even (suc n)
+  data Odd : ℕ → Type 0 where
+    osuc : (n : ℕ) → Even n → Odd (suc n)
+abbrev mutual
+  dE : (n : ℕ) → Even n → ℕ
+  dE k ezero = zero
+  dE k (esuc n o) = suc (dO n o)
+  dO : (n : ℕ) → Odd n → ℕ
+  dO k (osuc n e) = suc (dE n e)
+abbrev c1 : Id ℕ (dE zero ezero) zero
+c1 = refl
+abbrev c2 : (n : ℕ) (o : Odd n) → Id ℕ (dE (suc n) (esuc n o)) (suc (dO n o))
+c2 n o = refl
+abbrev c3 : (n : ℕ) (e : Even n) → Id ℕ (dO (suc n) (osuc n e)) (suc (dE n e))
+c3 n e = refl"##],
+    ),
+    (
+        "11.9.8: a member's own call that repeats at y and descends beneath (fx MutualMemoBeneathSharedRoot)",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+mutual
+  data Tr : Type 0 where
+    nd : Fo → Tr
+  data Fo : Type 0 where
+    fn : Fo
+    fc : Tr → Fo → Fo
+abbrev mutual
+  st : Tr → ℕ → ℕ
+  st (nd f) zero = sf f zero
+  st (nd f) (suc zero) = suc (sf f zero)
+  st (nd f) (suc (suc n)) = plus (suc (st (nd f) n)) (sf f n)
+  sf : Fo → ℕ → ℕ
+  sf fn n = n
+  sf (fc t f) n = plus (st t n) (sf f n)
+abbrev c1 : (f : Fo) → Id ℕ (st (nd f) zero) (sf f zero)
+c1 f = refl
+abbrev c2 : (f : Fo) (n : ℕ) → Id ℕ (st (nd f) (suc (suc n))) (plus (suc (st (nd f) n)) (sf f n))
+c2 f n = refl
+abbrev c3 : (t : Tr) (f : Fo) (n : ℕ) → Id ℕ (sf (fc t f) n) (plus (st t n) (sf f n))
+c3 t f n = refl"##],
+    ),
+    (
+        "att-hits M3c, base: two parameter columns, the second's type naming the first",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Wq (F : Type 0) (Q : F → Type 0) (u : F) (v : Q u) : Type 0 where
+  qz : Wq F Q u v
+  qs : Wq F Q u v → Wq F Q u v
+mod _ (FF : Type 0) (QF : FF → Type 0) where
+  abbrev mutual
+    f : (u : FF) (v : QF u) → Wq FF QF u v → ℕ → ℕ
+    f u v qz n = n
+    f u v (qs t) n = g u v t (suc n)
+    g : (u : FF) (v : QF u) → Wq FF QF u v → ℕ → ℕ
+    g u v qz n = zero
+    g u v (qs t) n = f u v t n
+  abbrev c1 : (u : FF) (v : QF u) (n : ℕ) → Id ℕ (f u v qz n) n
+  c1 u v n = refl
+  abbrev c2 : (u : FF) (v : QF u) (t : Wq FF QF u v) (n : ℕ) → Id ℕ (f u v (qs t) n) (g u v t (suc n))
+  c2 u v t n = refl
+  abbrev c3 : (u : FF) (v : QF u) (t : Wq FF QF u v) (n : ℕ) → Id ℕ (g u v (qs t) n) (f u v t n)
+  c3 u v t n = refl"##],
+    ),
+];
+
+const REFUSED: &[(&str, &str, &[&str])] = &[
+    (
+        "R.21.2.8-parameter-in-the-reach",
+        "ParametersInTheReach",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data L (b : ℕ) : Type 0 where
+  l0 : L b
+  l1 : L b → L b"##,
+            r##"pub mod Prelude
+pub mod src"##,
+            r##"abbrev pub f : (a b : ℕ) → L b → ℕ
+f a b l0 = a
+f a b (l1 t) = f (suc a) b t"##,
+        ],
+    ),
+    (
+        "R.21.2.22-index-variable-in-ps",
+        "ParametersInTheReach",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data D (p : ℕ) : ℕ → Type 0 where
+  d0 : (k : ℕ) → D p k
+  d1 : (k : ℕ) → D p k → D p k"##,
+            r##"pub mod Prelude
+pub mod src"##,
+            r##"abbrev pub f : (a : ℕ) → D a a → ℕ
+f a (d0 k) = zero
+f a (d1 k t) = suc (f a t)"##,
+        ],
+    ),
+    (
+        "R.21.2.22-neutral-index-no-parameter",
+        "IndexLeaf",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data D2 : ℕ → Type 0 where
+  d0 : (m : ℕ) → D2 m
+  d1 : (m : ℕ) → D2 m → D2 m"##,
+            r##"pub mod Prelude
+pub mod src"##,
+            r##"mod _ (k : ℕ → ℕ) where
+  abbrev pub gd : (x : ℕ) → D2 (k x) → ℕ
+  gd x (d0 m) = zero
+  gd x (d1 m t) = suc (gd x t)"##,
+        ],
+    ),
+    (
+        "R.21.2.22-neutral-index-over-ps",
+        "IndexLeaf",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data D (p : ℕ) : ℕ → Type 0 where
+  d0 : (k : ℕ) → D p k
+  d1 : (k : ℕ) → D p k → D p k"##,
+            r##"pub mod Prelude
+pub mod src"##,
+            r##"mod _ (k : ℕ → ℕ) where
+  abbrev pub f : (a : ℕ) → D a (k a) → ℕ
+  f a (d0 j) = zero
+  f a (d1 j t) = suc (f a t)"##,
+        ],
+    ),
+    (
+        "R.21.2.6-call-descends-on-a-blank",
+        "NotStructural",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Q (x : ℕ) : Type 0 where
+  q : Q x
+abbrev pub down : {n : ℕ} → Q (suc n) → Q n
+down v = q"##,
+            r##"pub mod Prelude
+pub mod src"##,
+            r##"abbrev pub f : {n : ℕ} → Q n → ℕ
+f {n = zero} v = zero
+f {n = suc n} v = f (down v)"##,
+        ],
+    ),
+    (
+        "R.21.2.26-pattern-sent-to-another-variable",
+        "NotStructural",
+        &[
+            r##"pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Holds : ℕ → Type 0 where
+  holds : (n : ℕ) → Holds n"##,
+            r##"pub mod Prelude
+pub mod src"##,
+            r##"abbrev pub hs : (n : ℕ) → Holds n → ℕ
+hs n (holds zero) = zero
+hs n (holds (suc m)) = hs m (holds m)"##,
+        ],
+    ),
+    (
+        "11.9.3, 3 (a): the members' fixed parameters differ",
+        "MutualBlock",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+data Li (A : Type 0) : Type 0 where
+  nl : Li A
+  cn : A → Li A → Li A
+abbrev mutual
+  f : Li ℕ → ℕ
+  f nl = zero
+  f (cn a t) = f t
+  g : Li Bool → ℕ
+  g nl = zero
+  g (cn a t) = g t"##],
+    ),
+    (
+        "11.9.3, 1: two data types in one block",
+        "MutualBlock",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+data Li (A : Type 0) : Type 0 where
+  nl : Li A
+  cn : A → Li A → Li A
+abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = f n
+  g : Li ℕ → ℕ
+  g nl = zero
+  g (cn a t) = g t"##],
+    ),
+    (
+        "11.9.3, 3: a fixed parameter beside a parameter column",
+        "MutualBlock",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+data Li (A : Type 0) : Type 0 where
+  nl : Li A
+  cn : A → Li A → Li A
+abbrev mutual
+  f : Li ℕ → ℕ
+  f nl = zero
+  f (cn a t) = f t
+  g : (A : Type 0) → Li A → ℕ
+  g A nl = zero
+  g A (cn a t) = g A t"##],
+    ),
+    (
+        "11.9.3, 5: motives in two universes",
+        "MutualBlock",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+data Li (A : Type 0) : Type 0 where
+  nl : Li A
+  cn : A → Li A → Li A
+abbrev mutual
+  f : ℕ → Bool
+  f zero = true
+  f (suc n) = f n
+  g : ℕ → Type 0
+  g zero = Bool
+  g (suc n) = g n"##],
+    ),
+    (
+        "R.18.3-MutualBlock-two-data-types (the harness's text: its calls descend nowhere, so 11.9.2 refuses first)",
+        "NotStructural",
+        &[r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+data Li (A : Type 0) : Type 0 where
+  nl : Li A
+  cn : A → Li A → Li A
+abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g (cn n nl)
+  g : Li ℕ → ℕ
+  g nl = zero
+  g (cn n l) = f n"##],
+    ),
+];
+
+// ---- 11.9.2, 3: a block with no tuple is refused for the reason that holds, where that reason is
+
+/// A block's refusal in a line: where it stands, and all its data. Members, calls and columns are counted from 0, the calls through
+/// the block in the text's order.
+fn in_a_line(block: &[Function<M>], why: &Why<M>, at: Span) -> String {
+    let member = block.iter().find(|f| f.at == at);
+    let mut calls = (block.iter().flat_map(|f| &f.clauses)).flat_map(|clause| &clause.calls);
+    let stands = match (member, calls.find(|call| call.at == at)) {
+        (Some(f), _) => format!("member {}", f.id.0),
+        (None, Some(call)) => format!("call {}", call.id.0),
+        (None, None) => "neither a member nor a call".to_owned(),
+    };
+    let data = match why {
+        Why::NotStructural { call, columns, .. } => {
+            let columns = columns
+                .iter()
+                .map(|c| format!("{} {:?}", c.place.column, c.does));
+            let columns: Vec<String> = columns.collect();
+            format!(
+                "call {} of member {}: {}",
+                call.id.0,
+                call.of.0,
+                columns.join(", ")
+            )
+        }
+        Why::NoRecursionVariable {
+            member,
+            barred,
+            calls,
+            called,
+        } => {
+            let barred = barred
+                .iter()
+                .map(|b| format!("{} {:?}", b.place.column, b.bar));
+            let barred: Vec<String> = barred.collect();
+            let barred = barred.join(", ");
+            format!(
+                "member {}: [{barred}], calls: {calls}, called: {called}",
+                member.0
+            )
+        }
+        Why::NoChoiceServes { calls } => {
+            let pair = |p: &crate::why::Across<M>| {
+                let barred = |bar: Option<crate::why::Bar>| {
+                    bar.map_or(String::new(), |b| format!(" ({b:?})"))
                 };
-                if given.len() != explicit.len() {
-                    return false;
-                }
-                pairs.extend(still_to_pair(given, explicit));
-                // An implicit that the pattern writes: the call writes it again, or leaves it out.
-                for n in named() {
-                    let k = position(&n.positions, i);
-                    let again = (given_by_name.iter()).find(|(at, _)| position(at, j) == k);
-                    pairs.extend(again.map(|(_, r)| (r, Some(&n.pat))));
-                }
-                // An implicit that the call writes and the pattern does not.
-                for (at, r) in given_by_name {
-                    let k = position(at, j);
-                    if !named().any(|n| position(&n.positions, i) == k) {
-                        pairs.push((r, None));
-                    }
-                }
-            }
-            (CallArg::Tuple(args, given), Pat::Tuple { parts, labels, .. })
-                if args.len() == parts.len() || labels.rest() || given.rest() =>
-            {
-                for (k, part) in parts.iter().enumerate() {
-                    let Some(r) = given.part_or_rest(args, labels.step(k)) else {
-                        return false;
-                    };
-                    pairs.extend(still_to_pair(r, std::slice::from_ref(part)));
-                }
-                // A field that the call writes and the pattern does not.
-                let beside = (args.iter().enumerate())
-                    .filter(|(k, _)| labels.part(parts, given.step(*k)).is_none())
-                    .filter(|(_, r)| !matches!(r, CallArg::Again(_)));
-                pairs.extend(beside.map(|(_, r)| (r, None)));
-            }
-            _ => return false,
-        }
-    }
-    true
-}
-
-/// The parts of two texts, side by side, but for an argument that stands again and an empty record.
-fn still_to_pair<'r, 'p, T: Types + 'r>(
-    given: impl IntoIterator<Item = &'r CallArg<T>>,
-    parts: &'p [Pat<T>],
-) -> impl Iterator<Item = (&'r CallArg<T>, Option<&'p Pat<T>>)> {
-    let determined = |r: &CallArg<T>, p: &Pat<T>| match p {
-        Pat::Blank {
-            determined: true, ..
-        } => true,
-        Pat::Tuple { parts, labels, .. } if parts.is_empty() && !labels.rest() => true,
-        _ => matches!(r, CallArg::Again(_)),
-    };
-    (given.into_iter().zip(parts))
-        .filter(move |(r, p)| !determined(r, p))
-        .map(|(r, p)| (r, Some(p)))
-}
-
-/// Whether r is a proper part of p at X (11.2), and by which steps: for a field k of p's constructor
-/// that is declared recursive, r is `pₖ` or a proper part of `pₖ`. The fields are tried in the
-/// declaration's order, each before what lies beneath it. It gives the steps, outermost first, and
-/// how many arguments the part `z t̄` of an infinitary field is applied to.
-pub(super) fn proper_part<S: Sem>(
-    s: &mut S,
-    x: &Rc<Declared<S::T>>,
-    r: &CallArg<S::T>,
-    p: &Pat<S::T>,
-    at: At<S>,
-) -> Ask<Option<(Vec<Down<S::T>>, usize)>> {
-    // A loop: a pattern nests as deep as the text does. The fields that are still to be tried, the next one last:
-    // a field's own fields are put on top of its later siblings, so each is tried before what lies beneath it,
-    // and all that before the next.
-    let mut to_try = recursive_fields(x, p, &[]);
-    to_try.reverse();
-    while let Some(field) = to_try.pop() {
-        if field.recursive.binders > 0 {
-            // An infinitary field: pₖ is a variable z, and the part is z with an argument for each
-            // of the field's binders.
-            if let (Written::Pat(q), CallArg::Variable(z, n)) = (&field.part, r)
-                && let Pat::Variable { name, .. } = under_its_name(q)
-                && z == name
-                && *n == field.recursive.binders
-            {
-                return Ok(Some((field.steps, *n)));
-            }
-            continue;
-        }
-        if same(r, &field.part) {
-            return Ok(Some((field.steps, 0)));
-        }
-        if let Written::Pat(q) = field.part {
-            // The field's type ends in X, or in a sort of X's `mutual` signature.
-            let inner = if field.of.mutual() {
-                s.declared(field.of.signature[field.recursive.member], at)?
-            } else {
-                field.of
+                let (from, to) = (barred(p.from_barred), barred(p.to_barred));
+                format!("{}{from} to {}{to}", p.from.column, p.to)
             };
-            to_try.extend(recursive_fields(&inner, q, &field.steps).into_iter().rev());
+            let call = |c: &crate::why::Pulls<M>| {
+                let pairs: Vec<String> = c.descends.iter().map(pair).collect();
+                let (id, caller, of) = (c.call.id.0, c.caller.0, c.call.of.0);
+                format!(
+                    "call {id} in member {caller} of member {of}: {}",
+                    pairs.join(", ")
+                )
+            };
+            calls.iter().map(call).collect::<Vec<String>>().join("; ")
         }
-    }
-    Ok(None)
+        _ => String::new(),
+    };
+    format!("at {stands}: {} {data}", why.name())
 }
 
-/// A recursive field of a pattern's constructor.
-struct RecursiveField<'a, T: Types> {
-    /// The data type whose constructor it is a field of.
-    of: Rc<Declared<T>>,
-    /// pₖ.
-    part: Written<'a, T>,
-    recursive: Recursive,
-    /// The steps down to it, outermost first.
-    steps: Vec<Down<T>>,
-}
-
-/// The fields of p's constructor that are declared recursive, in the declaration's order; none where p is no
-/// pattern of a constructor of x's. `above` are the steps down to p.
-fn recursive_fields<'a, T: Types>(
-    x: &Rc<Declared<T>>,
-    p: &'a Pat<T>,
-    above: &[Down<T>],
-) -> Vec<RecursiveField<'a, T>> {
-    let Pat::Con {
-        cons,
-        explicit,
-        named,
-        ..
-    } = under_its_name(p)
-    else {
-        return Vec::new();
+/// What the one block of functions in `BLOCKS_OVER` and then `block` ends in: "admitted", or [`in_a_line`].
+fn the_block_ends_in(block: &str) -> String {
+    let mut p = Program::new();
+    let serve: Serve = Rc::new(rec::serve);
+    let mut compile = |m: &mut Model, f: &Function<M>| {
+        tree::compile(m, f).map_err(|_| "a function before the block is not admitted".to_owned())
     };
-    let Some((nth, _, decl)) = x.pick(cons) else {
-        return Vec::new();
-    };
-    (decl.fields.iter().enumerate())
-        .filter_map(|(k, field)| {
-            let recursive = field.recursive?;
-            let part = field_of_a_pattern(decl, nth, explicit, named, k)?;
-            let mut steps = above.to_vec();
-            steps.push(Down {
-                con: decl.con,
-                field: k,
-                nth: recursive.nth,
-            });
-            Some(RecursiveField {
-                of: x.clone(),
-                part,
-                recursive,
-                steps,
-            })
+    p.compile_block = Some(Rc::new(|m, block| {
+        tree::compile_block(m, block).map_err(|ended| match ended {
+            Ended::Refused(failed) => {
+                let (why, _, at, _) = failed.into_parts();
+                in_a_line(block, &why, at)
+            }
+            Ended::Stopped(_) => "a stop".to_owned(),
         })
-        .collect()
-}
-
-/// Whether r keeps p at X (11.3): one constructor, and at each recursive field p's variable again.
-pub(super) fn keeps<T: Types>(x: &Rc<Declared<T>>, r: &CallArg<T>, p: &Pat<T>) -> bool {
-    let (
-        CallArg::Con {
-            cons,
-            explicit,
-            named,
-        },
-        Some((_, _, decl)),
-    ) = (r, x.pick(candidates(p)))
-    else {
-        return false;
-    };
-    let Some(nth) = cons.iter().position(|c| *c == decl.con) else {
-        return false;
-    };
-    let again = |field: &RecursiveField<'_, T>| {
-        let k = field.steps[0].field;
-        matches!(
-            (field_of_a_call(decl, nth, explicit, named, k), &field.part),
-            (Some(Given::Text(CallArg::Variable(x, 0))), Written::Pat(Pat::Variable { name, .. })) if x == name
-        )
-    };
-    let fields = recursive_fields(x, p, &[]);
-    let declared = decl.fields.iter().filter(|f| f.recursive.is_some());
-    fields.len() == declared.count() && fields.iter().all(again)
-}
-
-/// Where no type is in hand: whether r keeps p at the data type of some candidate of p's.
-pub(super) fn keeps_by_some_candidate<S: Sem>(
-    s: &mut S,
-    r: &CallArg<S::T>,
-    p: &Pat<S::T>,
-    at: At<S>,
-) -> Ask<bool> {
-    for c in candidates(p) {
-        if keeps(&s.declared_by(*c, at)?, r, p) {
-            return Ok(true);
-        }
+    }));
+    match p.read(&format!("{BLOCKS_OVER}{block}"), &serve, &mut compile) {
+        Ok(()) if p.statements.iter().all(|holds| holds.1) => "admitted".to_owned(),
+        Ok(()) => "admitted, and a clause does not hold of the term".to_owned(),
+        Err(line) => line,
     }
-    Ok(false)
 }
 
-/// What the text alone says of a call at a place (11.2).
-pub(super) enum Reads<'a, T: Types> {
-    /// It repeats: `r|π` is a blank, or is `p|π` written again.
-    Repeats,
-    /// It does neither: `r|π` or `p|π` is not defined, or `p|π` is no constructor's pattern, and so has
-    /// no proper part.
-    Neither,
-    /// It descends if r is a proper part of p at the type of what stands there, and does neither
-    /// otherwise: [`proper_part`].
-    Other {
-        /// `r|π`.
-        r: &'a CallArg<T>,
-        /// `p|π`.
-        p: &'a Pat<T>,
-    },
-}
+const BLOCKS_OVER: &str = r##"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+data ⊥ : Type 0 where
+abbrev plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
+mutual
+  data T1 : Type 0 where
+    t0 : T1
+    t1 : T2 → T1
+  data T2 : Type 0 where
+    u0 : T2
+    u1 : T1 → T2 → T2
+  data T3 : Type 0 where
+    base : T3
+    loop : (i : 𝕀) → T3 [ i = 0 ↦ base | i = 1 ↦ base ]
+"##;
 
-/// Whether some clause's tuple or record's pattern, after so many steps of `place`, has the label of the next: only there is a call's record value read (11.1).
-/// A `..` has it if the call's value has the pattern's other labels, since the pattern may stand at another type.
-fn taken_apart<S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    call: &Call<S::T>,
-    place: &PatPlace<S::T>,
-    steps: usize,
-) -> Ask<bool> {
-    let whole = PatPlace {
-        column: place.column,
-        path: place.path[..steps].into(),
-    };
-    let CallAtPlace::Text(CallArg::Tuple(args, given), _) = call_at(s, call, &whole)? else {
-        unreachable!("the way met a record's value there")
-    };
-    for clause in &f.clauses {
-        if let Some(Written::Pat(p)) = pattern_at(s, f, clause, &whole, call.at)?
-            && let Pat::Tuple { parts, labels, .. } = under_its_name(p)
-            && let Some(part) = labels.part_or_rest(parts, place.path[steps])
-            && (part.is_some()
-                || (0..parts.len()).all(|k| given.part_or_rest(args, labels.step(k)).is_some()))
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
+/// What is wrong with the block; the block; [`in_a_line`]; and the block mended, which is admitted.
+const NO_TUPLE: &[(&str, &str, &str, &str)] = &[
+    (
+        "the second member's call of the first passes no part of its clause's pattern; the first member's call is blameless",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f (suc (suc n))"##,
+        "at call 1: NotStructural call 1 of member 0: 0 Neither",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n"##,
+    ),
+    (
+        "the second member's call of itself passes no part; it repeats where no constructor is written, which is no column to recurse on",
+        r##"abbrev mutual
+  fa : (t : ℕ) → T1 → ℕ
+  fa t t0 = t
+  fa t (t1 b) = fb t b
+  fb : (t : ℕ) → T2 → ℕ
+  fb t u0 = t
+  fb t (u1 x r) = plus (fa t x) (fb t u0)"##,
+        "at call 2: NotStructural call 2 of member 1: 1 Neither",
+        r##"abbrev mutual
+  fa : (t : ℕ) → T1 → ℕ
+  fa t t0 = t
+  fa t (t1 b) = fb t b
+  fb : (t : ℕ) → T2 → ℕ
+  fb t u0 = t
+  fb t (u1 x r) = plus (fa t x) (fb t r)"##,
+    ),
+    (
+        "of two calls that pass no part, the first in the text",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = plus (f (suc n)) (g (suc (suc n)))"##,
+        "at call 1: NotStructural call 1 of member 0: 0 Neither",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = plus (f n) (g n)"##,
+    ),
+    (
+        "a member that matches nothing, which nothing calls; no call is at fault",
+        r##"abbrev mutual
+  f : ℕ → ⊥ → ℕ
+  f n y = elim y [ ]
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = g n"##,
+        "at member 0: NoRecursionVariable member 0: [], calls: false, called: false",
+        r##"abbrev g : ℕ → ℕ
+g zero = zero
+g (suc n) = g n
+abbrev f : ℕ → ⊥ → ℕ
+f n y = elim y [ ]"##,
+    ),
+    (
+        "a member that matches nothing, which the block calls",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f x = x
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n"##,
+        "at member 0: NoRecursionVariable member 0: [], calls: false, called: true",
+        r##"abbrev f : ℕ → ℕ
+f x = x
+abbrev g : ℕ → ℕ
+g zero = zero
+g (suc n) = f n"##,
+    ),
+    (
+        "the third member matches nothing; the first two are blameless",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n
+  k : ℕ → ℕ
+  k n = n"##,
+        "at member 2: NoRecursionVariable member 2: [], calls: false, called: false",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n
+abbrev k : ℕ → ℕ
+k n = n"##,
+    ),
+    (
+        "a member that matches nothing, calls the block and is called by it",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g n = f n"##,
+        "at member 1: NoRecursionVariable member 1: [], calls: true, called: true",
+        r##"abbrev f : ℕ → ℕ
+f zero = zero
+f (suc n) = f n
+abbrev g : ℕ → ℕ
+g n = f n"##,
+    ),
+    (
+        "no call at all, and a member that matches nothing",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = zero
+  g : ℕ → ℕ
+  g x = zero"##,
+        "at member 1: NoRecursionVariable member 1: [], calls: false, called: false",
+        r##"abbrev f : ℕ → ℕ
+f zero = zero
+f (suc n) = zero
+abbrev g : ℕ → ℕ
+g x = zero"##,
+    ),
+    (
+        "a member whose one column with a constructor has a variable in some clause, at a type with no Below",
+        r##"abbrev mutual
+  a : T1 → ℕ
+  a t0 = zero
+  a y = zero
+  b : T2 → ℕ
+  b u0 = zero
+  b (u1 x r) = zero"##,
+        "at member 0: NoRecursionVariable member 0: [0 NoBelow { closed_by: Mutual, in_every_clause: false }], calls: false, called: false",
+        r##"abbrev mutual
+  a : T1 → ℕ
+  a t0 = zero
+  a (t1 y) = zero
+  b : T2 → ℕ
+  b u0 = zero
+  b (u1 x r) = zero"##,
+    ),
+    (
+        "a call descends only from a column on which its caller cannot recurse: a variable in some clause, and no Below",
+        r##"abbrev mutual
+  a : T1 → Bool → ℕ
+  a t0 true = zero
+  a (t1 x) true = b x
+  a y false = zero
+  b : T2 → ℕ
+  b u0 = zero
+  b (u1 x r) = a x true"##,
+        "at call 0: NoChoiceServes call 0 in member 0 of member 1: 0 (NoBelow { closed_by: Mutual, in_every_clause: false }) to 0",
+        r##"abbrev mutual
+  a : T1 → Bool → ℕ
+  a t0 true = zero
+  a (t1 x) true = b x
+  a t0 false = zero
+  a (t1 x) false = zero
+  b : T2 → ℕ
+  b u0 = zero
+  b (u1 x r) = a x true"##,
+    ),
+    (
+        "a call descends only to a column at which its callee writes no constructor",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n zero
+  g : ℕ → ℕ → ℕ
+  g a zero = zero
+  g a (suc b) = f b"##,
+        "at call 0: NoChoiceServes call 0 in member 0 of member 1: 0 to 0 (NoConstructor)",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g zero n
+  g : ℕ → ℕ → ℕ
+  g a zero = zero
+  g a (suc b) = f b"##,
+    ),
+    (
+        "a call descends only to a column of its callee's before which another is matched in every clause, at a type with no Below",
+        r##"abbrev mutual
+  a : ℕ → T1 → ℕ
+  a zero t0 = zero
+  a zero (t1 x) = zero
+  a (suc n) t0 = zero
+  a (suc n) (t1 x) = b n x
+  b : ℕ → T2 → ℕ
+  b zero u0 = zero
+  b zero (u1 y r) = zero
+  b (suc m) u0 = zero
+  b (suc m) (u1 y r) = a (suc m) y"##,
+        "at call 1: NoChoiceServes call 1 in member 1 of member 0: 1 to 1 (NoBelow { closed_by: Mutual, in_every_clause: true })",
+        r##"abbrev mutual
+  a : T1 → ℕ → ℕ
+  a t0 zero = zero
+  a (t1 x) zero = zero
+  a t0 (suc n) = zero
+  a (t1 x) (suc n) = b n x
+  b : ℕ → T2 → ℕ
+  b zero u0 = zero
+  b zero (u1 y r) = zero
+  b (suc m) u0 = zero
+  b (suc m) (u1 y r) = a y (suc m)"##,
+    ),
+    (
+        "two calls in one member descend from two columns; the third call is dropped",
+        r##"abbrev mutual
+  f : ℕ → ℕ → ℕ
+  f zero b = zero
+  f (suc a) zero = zero
+  f (suc a) (suc b) = plus (g a) (g b)
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n n"##,
+        "at call 0: NoChoiceServes call 0 in member 0 of member 1: 0 to 0; call 1 in member 0 of member 1: 1 to 0",
+        r##"abbrev mutual
+  f : ℕ → ℕ → ℕ
+  f zero b = zero
+  f (suc a) zero = zero
+  f (suc a) (suc b) = plus (g a) (g a)
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n n"##,
+    ),
+    (
+        "a member's call of itself and its call of a sibling descend from two columns",
+        r##"abbrev mutual
+  f : ℕ → ℕ → ℕ
+  f zero b = zero
+  f (suc a) zero = g a
+  f (suc a) (suc b) = f (suc (suc a)) b
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc m) = f m m"##,
+        "at call 0: NoChoiceServes call 0 in member 0 of member 1: 0 to 0; call 1 in member 0 of member 0: 1 to 1",
+        r##"abbrev mutual
+  f : ℕ → ℕ → ℕ
+  f zero b = zero
+  f (suc a) zero = g a
+  f (suc a) (suc b) = f a b
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc m) = f m m"##,
+    ),
+    (
+        "each call has its pairs of eligible columns, and no tuple serves both",
+        r##"abbrev mutual
+  f : ℕ → ℕ → ℕ
+  f zero b = zero
+  f (suc a) zero = zero
+  f (suc a) (suc b) = g a b
+  g : ℕ → ℕ → ℕ
+  g zero b = zero
+  g (suc a) zero = zero
+  g (suc a) (suc b) = f b a"##,
+        "at call 0: NoChoiceServes call 0 in member 0 of member 1: 0 to 0, 1 to 1; call 1 in member 1 of member 0: 0 to 1, 1 to 0",
+        r##"abbrev mutual
+  f : ℕ → ℕ → ℕ
+  f zero b = zero
+  f (suc a) zero = zero
+  f (suc a) (suc b) = g a b
+  g : ℕ → ℕ → ℕ
+  g zero b = zero
+  g (suc a) zero = zero
+  g (suc a) (suc b) = f a b"##,
+    ),
+    (
+        "a call into a member at a column from which that member's own call cannot descend",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n (suc zero)
+  g : ℕ → ℕ → ℕ
+  g zero b = zero
+  g (suc a) zero = zero
+  g (suc a) (suc b) = g (suc (suc a)) b"##,
+        "at call 0: NoChoiceServes call 0 in member 0 of member 1: 0 to 0; call 1 in member 1 of member 1: 1 to 1",
+        r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g (suc zero) n
+  g : ℕ → ℕ → ℕ
+  g zero b = zero
+  g (suc a) zero = zero
+  g (suc a) (suc b) = g (suc (suc a)) b"##,
+    ),
+];
 
-/// The first half of 11.2, which needs no type.
-pub(super) fn reads<'a, S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    c: InClause<'a, S::T>,
-    place: &PatPlace<S::T>,
-) -> Ask<Reads<'a, S::T>> {
-    let (r, again) = match call_at(s, c.call, place)? {
-        CallAtPlace::Blank(Some(steps)) if !taken_apart(s, f, c.call, place, steps)? => {
-            return Ok(Reads::Neither);
-        }
-        CallAtPlace::Blank(_) => return Ok(Reads::Repeats),
-        CallAtPlace::Undefined => return Ok(Reads::Neither),
-        CallAtPlace::Text(r, again) => (r, again),
-    };
-    Ok(match pattern_at(s, f, c.clause, place, c.call.at)? {
-        Some(p) if same(r, &p) => Reads::Repeats,
-        Some(Written::Pat(p)) if again && a_part_by_some_candidate(s, r, p, c.call.at)? => {
-            Reads::Other { r, p }
-        }
-        _ if again => Reads::Repeats,
-        None => Reads::Neither,
-        // Only a constructor's pattern has a proper part.
-        Some(Written::Pat(p)) if matches!(under_its_name(p), Pat::Con { .. }) => {
-            Reads::Other { r, p }
-        }
-        Some(_) => Reads::Neither,
-    })
-}
-
-/// Whether a call repeats at a place (11.2).
-pub(super) fn repeats<S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    c: InClause<'_, S::T>,
-    place: &PatPlace<S::T>,
-) -> Ask<bool> {
-    Ok(matches!(reads(s, f, c, place)?, Reads::Repeats))
-}
-
-/// Where no type is in hand: whether r is a proper part of p at the data type of some candidate of p's. If not, it is
-/// one at no X.
-pub(super) fn a_part_by_some_candidate<S: Sem>(
-    s: &mut S,
-    r: &CallArg<S::T>,
-    p: &Pat<S::T>,
-    at: At<S>,
-) -> Ask<bool> {
-    let Pat::Con { cons, .. } = under_its_name(p) else {
-        return Ok(false);
-    };
-    for c in cons {
-        let x = s.declared_by(*c, at)?;
-        if proper_part(s, &x, r, p, at)?.is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// What a call does at a place where no type is in hand. For a refusal's words.
-pub(super) fn does<S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    c: InClause<'_, S::T>,
-    place: &PatPlace<S::T>,
-) -> Ask<Descent> {
-    Ok(match reads(s, f, c, place)? {
-        Reads::Repeats => Descent::Repeats,
-        Reads::Other { r, p } if a_part_by_some_candidate(s, r, p, c.call.at)? => Descent::Descends,
-        Reads::Neither | Reads::Other { .. } => Descent::Neither,
-    })
-}
-
-/// A place of its own clause's patterns at which a call descends. None: no node can serve it. For a refusal's words.
-pub(super) fn descends_somewhere<S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    c: InClause<'_, S::T>,
-) -> Ask<Option<PatPlace<S::T>>> {
-    let columns = (0..c.call.args.len()).rev();
-    let mut to_look: Vec<PatPlace<S::T>> = columns.map(PatPlace::column).collect();
-    // Each pair of texts once: the candidates of an overloaded name lead to the same pairs, by twice as many places at each level.
-    let mut seen = HashSet::new();
-    while let Some(place) = to_look.pop() {
-        let (CallAtPlace::Text(r, _), Some(Written::Pat(p))) = (
-            call_at(s, c.call, &place)?,
-            pattern_at(s, f, c.clause, &place, c.call.at)?,
-        ) else {
-            continue;
-        };
-        // (address: both are borrowed for longer than the set)
-        if !seen.insert((std::ptr::from_ref(r), std::ptr::from_ref(p))) {
-            continue;
-        }
-        match (does(s, f, c, &place)?, under_its_name(p)) {
-            (Descent::Descends, _) => return Ok(Some(place)),
-            (Descent::Neither, Pat::Con { cons, .. }) => {
-                for con in cons {
-                    if let Some((declared, i)) = declaration(s, *con, c.call.at)? {
-                        let fields = 0..declared.cons[i].fields.len();
-                        to_look.extend(fields.map(|k| place.then(PatStep::Con(*con, k))));
-                    }
-                }
+#[test]
+fn a_block_with_no_tuple_is_refused_for_the_reason_that_holds_where_it_holds() {
+    let mut wrong = Vec::new();
+    for (what, block, line, mended) in NO_TUPLE {
+        for (text, wanted) in [(block, *line), (mended, "admitted")] {
+            let ends_in = the_block_ends_in(text);
+            if ends_in != wanted {
+                wrong.push(format!(
+                    "{what}:\n{text}\n  wanted: {wanted}\n  it is:  {ends_in}"
+                ));
             }
-            (Descent::Neither, Pat::Tuple { parts, labels, .. }) => {
-                to_look.extend((0..parts.len()).map(|k| place.then(labels.step(k))));
-            }
-            _ => {}
         }
     }
-    Ok(None)
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
-/// Whether a call's text names, at any depth, a variable that a local `elim` of the clause's body binds:
-/// such a variable is part of no pattern of the function, so a call cannot descend on it (12.6). For a
-/// refusal's words.
-pub(super) fn names_a_local<T: Types>(r: &CallArg<T>) -> bool {
-    let mut to_read = vec![r];
-    while let Some(r) = to_read.pop() {
-        match r {
-            CallArg::Local => return true,
-            CallArg::Con {
-                explicit, named, ..
-            } => to_read.extend(explicit.iter().chain(named.iter().map(|n| &n.1))),
-            CallArg::Tuple(args, _) => to_read.extend(args),
-            CallArg::Blank | CallArg::Variable(..) | CallArg::Again(_) | CallArg::Other => {}
-        }
+#[test]
+fn two_data_types_in_one_block_are_told_at_the_member_that_differs() {
+    let block = r##"abbrev mutual
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n
+  k : Bool → ℕ
+  k true = zero
+  k false = zero"##;
+    assert_eq!(the_block_ends_in(block), "at member 2: MutualBlock ");
+}
+
+/// Forty members with three columns each stand before the fault. A search that went through their choices first would not end.
+#[test]
+fn a_late_fault_is_found_without_going_through_the_earlier_members_choices() {
+    let mut before = "abbrev mutual\n".to_owned();
+    for i in 0..40 {
+        before += &format!(
+            "  f{i} : ℕ → ℕ → ℕ → ℕ\n  f{i} zero zero zero = zero\n  f{i} (suc a) (suc b) (suc c) = zero\n"
+        );
     }
-    false
-}
-
-/// Whether a pattern writes the constructor c: it is a constructor's pattern, and c is among its candidates.
-pub(super) fn writes<T: Types>(p: &Pat<T>, c: T::Con) -> bool {
-    matches!(under_its_name(p), Pat::Con { cons, .. } if cons.contains(&c))
-}
-
-/// The candidates of a constructor's pattern: what the name that it writes can be (4.6, 18.7). Empty where the pattern is
-/// no constructor's.
-pub(super) fn candidates<T: Types>(p: &Pat<T>) -> &[T::Con] {
-    match under_its_name(p) {
-        Pat::Con { cons, .. } => cons,
-        _ => &[],
+    for (last, line) in [
+        (
+            "  g : ℕ → ℕ\n  g n = zero",
+            "at member 40: NoRecursionVariable member 40: [], calls: false, called: false",
+        ),
+        (
+            "  g : ℕ → ℕ\n  g zero = zero\n  g (suc n) = g (suc (suc n))",
+            "at call 0: NotStructural call 0 of member 40: 0 Neither",
+        ),
+        (
+            "  g : ℕ → ℕ → ℕ\n  g zero b = zero\n  g (suc a) zero = zero\n  g (suc a) (suc b) = plus (h a) (h b)\n  h : ℕ → ℕ\n  h zero = zero\n  h (suc n) = g n n",
+            "at call 0: NoChoiceServes call 0 in member 40 of member 41: 0 to 0; call 1 in member 40 of member 41: 1 to 0",
+        ),
+    ] {
+        assert_eq!(the_block_ends_in(&format!("{before}{last}")), line);
     }
-}
-
-/// Whether a pattern is a constructor's.
-pub(super) fn is_a_constructors<T: Types>(p: &Pat<T>) -> bool {
-    matches!(under_its_name(p), Pat::Con { .. })
-}
-
-/// A call of a SIBLING, in a clause of the function f (11.9.1): it descends from the place `from`, of f, to
-/// the column `to`, of the sibling, if its text at that column is defined, is no blank, and is a proper part of
-/// the clause's pattern at `from`. This is the half of that which needs no type; across two functions nothing
-/// "repeats".
-pub(super) fn reads_across<'a, S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    c: InClause<'a, S::T>,
-    from: &PatPlace<S::T>,
-    to: usize,
-) -> Ask<Reads<'a, S::T>> {
-    let r = match c.call.args.get(to) {
-        None | Some(CallArg::Blank) => return Ok(Reads::Neither),
-        Some(r) => r,
-    };
-    Ok(match pattern_at(s, f, c.clause, from, c.call.at)? {
-        Some(Written::Pat(p)) if is_a_constructors(p) => Reads::Other { r, p },
-        _ => Reads::Neither,
-    })
-}
-
-/// Whether a call descends at some place beneath `above` in its own clause (11.3, the pool): at a field of the
-/// constructor that the clause writes at `above`, or deeper. No type is in hand, so "a proper part" is read at
-/// the data type of a candidate of the pattern's; an overloaded name is followed under each of its candidates.
-pub(super) fn descends_beneath<S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    c: InClause<'_, S::T>,
-    above: &PatPlace<S::T>,
-) -> Ask<bool> {
-    // A loop: a pattern nests as deep as the text does. The places beneath which it is still to be looked.
-    let mut to_look = vec![above.clone()];
-    // Each pair of texts once: the candidates of an overloaded name lead to the same pairs, by twice as many places at each level.
-    let mut seen = HashSet::new();
-    while let Some(above) = to_look.pop() {
-        let Some(Written::Pat(p)) = pattern_at(s, f, c.clause, &above, c.call.at)? else {
-            continue;
-        };
-        let r = match call_at(s, c.call, &above)? {
-            // (address: borrowed for longer than the set)
-            CallAtPlace::Text(r, _) => Some(std::ptr::from_ref(r)),
-            CallAtPlace::Blank(_) | CallAtPlace::Undefined => None,
-        };
-        // (address: the same)
-        if !seen.insert((std::ptr::from_ref(p), r)) {
-            continue;
-        }
-        let beneath: Vec<PatPlace<S::T>> = match under_its_name(p) {
-            Pat::Con { cons, .. } => {
-                let mut places = Vec::new();
-                for con in cons {
-                    if let Some((declared, i)) = declaration(s, *con, c.call.at)? {
-                        let fields = 0..declared.cons[i].fields.len();
-                        places.extend(fields.map(|k| above.then(PatStep::Con(*con, k))));
-                    }
-                }
-                places
-            }
-            Pat::Tuple { parts, labels, .. } => (0..parts.len())
-                .map(|k| above.then(labels.step(k)))
-                .collect(),
-            _ => Vec::new(),
-        };
-        for place in beneath {
-            if let Reads::Other { r, p } = reads(s, f, c, &place)?
-                && a_part_by_some_candidate(s, r, p, c.call.at)?
-            {
-                return Ok(true);
-            }
-            to_look.push(place);
-        }
-    }
-    Ok(false)
 }

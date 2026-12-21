@@ -1,235 +1,136 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Linking parts.
+//! Which functions the optimizing generator is offered: the library's, where they don't depend on
+//! the program. No proof relies on the choice.
 
-ghost { from Rattle.beside.specs.Beside use LacksAll };
-ghost { from Rattle.codegen.specs.Internal.Index use Every };
-ghost {
-  from Rattle.specialized.specs.Internal.Verdict use copies_in, copy_in, shown_in, versions_of
-};
-ghost { use Rattle.specializing.specs.Internal.Files as spec };
-ghost {
-  from Rattle.specializing.specs.Internal.Parts use AreJoined, IsLinked, IsLinkedBeside, IsPart
-};
-ghost { from Rattle.x64_linking.specs.Foreign use HoldsForeign };
-ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleMirOptimizer.Foreign use Foreign, IsTame };
+use base::{ItemId, Name};
+use codegen::Unit;
+use limits::{MAX_INLINED_FLOAT_STATEMENTS, MAX_INLINED_LIBRARY_STATEMENTS};
+use mir::{Declaration, Function, PackedFunction, Preorder, Statement, Term, Ty};
+use specializer::Hint;
+use std::collections::HashSet;
 
-use crate::part::Part;
-use crate::share::{Share, Version};
-use crate::verdict::shown_in;
-use base::ItemId;
-use codegen::{BuildError, Named, Piece, link_with};
-use limits::CompilationConfig;
-use mir::PackedFunction;
-use object::Definition;
-use pool::Pool;
-use runtime::RuntimeConfig;
-use std::marker::Model;
+const LIBRARY: [&str; 7] = ["core", "os", "access", "heap", "global", "alloc", "std"];
 
-/// An executable, with the origin of all its code. Nothing is proved of it until [`crate::executable_for`].
 #[derive(Drop)]
-pub struct Linked {
-    shares: Vec<Share>,
-    code: codegen::Linked,
-    reached: Vec<ItemId>,
-    one_pass: Vec<ItemId>,
+pub(crate) struct Offers {
+    functions: HashSet<u64>,
+    /// The types and impls of the program's own crates, and the impls that order values.
+    others: HashSet<u64>,
 }
 
-impl Model for Linked {
-    ghost Value = { spec.Linked };
-
-    ghost Linked = {
-        λ shares code reached one_pass. record {
-          shares = shares;
-          code = code;
-          reached = reached;
-          one_pass = one_pass;
+impl Offers {
+    pub(crate) fn none() -> Offers {
+        Offers {
+            functions: HashSet::new(),
+            others: HashSet::new(),
         }
-    };
-}
+    }
 
-impl Linked {
-    #[total]
-    pub(crate) fn new(
-        shares: Vec<Share>,
-        code: codegen::Linked,
-        reached: Vec<ItemId>,
-        one_pass: Vec<ItemId>,
-    ) -> Self
-        ensures {
-            result ≡ record {
-              shares = shares;
-              code = code;
-              reached = reached;
-              one_pass = one_pass;
+    pub(crate) fn of_library(crates: &[Unit]) -> Offers {
+        let mut offers = Offers::none();
+        'units: for unit in crates {
+            'functions: for it in unit.functions() {
+                if is_of_library(it.name()) {
+                    offers.functions.insert(it.id().to_bits());
+                }
+            }
+            'declarations: for it in unit.declarations() {
+                let is_own = it.name().as_str().contains("::") && !is_of_library(it.name());
+                if is_own || orders(it.item().get()) {
+                    offers.others.insert(it.id().to_bits());
+                }
             }
         }
-    {
-        Linked {
-            shares,
-            code,
-            reached,
-            one_pass,
+        offers
+    }
+
+    /// An instance has a description, which names its arguments.
+    pub(crate) fn has(&self, origin: ItemId, description: Option<&PackedFunction>) -> bool {
+        if !self.functions.contains(&origin.to_bits()) {
+            return false;
         }
-    }
-
-    #[total]
-    pub(crate) fn shares(&self) -> &[Share]
-        ensures { result.now ≡ self.now.shares }
-    {
-        &self.shares
-    }
-
-    #[total]
-    pub(crate) fn code(&self) -> &codegen::Linked
-        ensures { result.now ≡ self.now.code }
-    {
-        &self.code
-    }
-
-    #[total]
-    pub(crate) fn reached(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.reached }
-    {
-        &self.reached
-    }
-
-    /// The functions that `flat` left to the one-pass backend, such as shared generic code.
-    #[total]
-    pub fn one_pass_functions(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.one_pass }
-    {
-        &self.one_pass
-    }
-
-    /// How many functions were compiled without being packed.
-    pub fn direct_functions(&self) -> usize {
-        let mut count = 0usize;
-        'shares: for share in self.shares() {
-            'versions: for it in share.versions() {
-                count = count.saturating_add(it.is_direct() as usize);
+        let Some(call) = description else {
+            return true;
+        };
+        for term in call.get().generics.terms {
+            if let Term::Named(id, _) | Term::Impl(id, _) = term
+                && self.others.contains(&id.to_bits())
+            {
+                return false;
             }
         }
-        count
+        true
+    }
+
+    /// A later hint replaces an earlier one.
+    pub(crate) fn add_hints(&self, crates: &[Unit], hints: &mut Vec<(ItemId, Hint)>) {
+        let mut marked = HashSet::new();
+        'hints: for &(id, hint) in hints.as_slice() {
+            if hint != Hint::Unmarked {
+                marked.insert(id.to_bits());
+            }
+        }
+        'units: for unit in crates {
+            'functions: for it in unit.functions() {
+                let id = it.id().to_bits();
+                if self.functions.contains(&id) && !marked.contains(&id) && stays(it.item().get()) {
+                    hints.push((it.id(), Hint::Never));
+                }
+            }
+        }
     }
 }
 
-/// This doesn't check that the parts fit together.
-pub fn link_parts<level l>(
-    parts: Vec<Part>,
-    main: ItemId,
-    limits: CompilationConfig,
-    config: RuntimeConfig,
-    pool: &Pool,
-) -> Result<Linked, BuildError>
-where
-    l >= 1,
-    logic l
-    ensures { IfOk result λ it. Every IsPart parts → IsLinked config it }
-{
-    let linked = link_beside(parts, Vec::new(), main, limits, config, pool)?;
-    Ok(linked)
-}
-
-/// The same, with the code of functions that have no MIR.
-pub(crate) fn link_beside<level l>(
-    parts: Vec<Part>,
-    mut more: Vec<Definition>,
-    main: ItemId,
-    limits: CompilationConfig,
-    config: RuntimeConfig,
-    pool: &Pool,
-) -> Result<Linked, BuildError>
-where
-    l >= 1,
-    logic l
-    ensures {
-        IfOk result λ it.
-          Every IsPart parts
-          → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more
-          → IsTame foreign
-          → IsLinkedBeside foreign config it
-    }
-{
-    let (mut reached, mut one_pass) = (Vec::new(), Vec::new());
-    for part in &parts {
-        reached.extend_from_slice(part.reached());
-        one_pass.extend_from_slice(part.one_pass());
-    }
-    let (shares, pieces, mut direct) = join(parts);
-    check_ids(more.as_slice(), shares.as_slice())?;
-    direct.append(&mut more);
-    let copies = declared_in(&shares);
-    let code = link_with(pieces, direct, &copies, main, limits, config, pool)?;
-    Ok(Linked::new(shares, code, reached, one_pass))
-}
-
-fn check_ids(more: &[Definition], shares: &[Share]) -> Result<(), BuildError>
-    ensures { IfOk result λ _. LacksAll more.now (shown_in (versions_of shares.now)) }
-{
-    let changed = shown_in(shares);
-    beside::check_ids(more, changed.as_slice())?;
-    Ok(())
-}
-
-/// The copies that the link puts behind descriptors, with their descriptions.
-pub(crate) fn declared_in(shares: &[Share]) -> Vec<Named<PackedFunction>>
-    ensures { result ≡ copies_in (versions_of shares.now) }
-{
-    let mut all = Vec::new();
-    for share in shares {
-        add_declared(share.versions(), &mut all);
-    }
-    all
-}
-
-fn add_declared(versions: &[Version], out: &mut Vec<Named<PackedFunction>>)
-    ensures { out.new ≡ out.old ++ copies_in versions.now }
-{
-    for version in versions {
-        add_if_declared(version, out);
+pub fn is_of_library(name: &Name) -> bool {
+    match name.as_str().split_once("::") {
+        Some((first, _)) => LIBRARY.contains(&first),
+        None => false,
     }
 }
 
-fn add_if_declared(version: &Version, out: &mut Vec<Named<PackedFunction>>)
-    ensures { out.new ≡ out.old ++ copy_in version.now }
-{
-    let Some(description) = version.description() else {
-        return;
+/// The quick generator branches on a comparison at once. The other leaves that to the MIR optimizer,
+/// which the specializer's instances don't pass through.
+fn orders(declaration: Declaration<'_>) -> bool {
+    let Declaration::Impl(it) = declaration else {
+        return false;
     };
-    if version.has_thunk() {
-        let shown = version.shown();
-        out.push(Named::new(shown.id(), shown.name().clone(), description.clone()));
-    }
+    let module = ItemId::root("core").child("cmp");
+    it.trait_id == module.child("Ord") || it.trait_id == module.child("PartialOrd")
 }
 
-fn join<level l>(parts: Vec<Part>) -> (Vec<Share>, Vec<Piece>, Vec<Definition>)
-where
-    l >= 1,
-    logic l
-    ensures { AreJoined parts result.0 result.1 result.2 }
-{
-    let (mut shares, mut pieces, mut direct) = (Vec::new(), Vec::new(), Vec::new());
-    for part in parts {
-        add(part, &mut shares, &mut pieces, &mut direct);
-    }
-    (shares, pieces, direct)
+fn has_floats(function: &Function<'_>) -> bool {
+    let mut types = function
+        .parameters
+        .clone()
+        .chain(function.variables.clone());
+    types.any(|ty| matches!(ty, Ty::Float(_)))
 }
 
-fn add(
-    part: Part,
-    shares: &mut Vec<Share>,
-    all_pieces: &mut Vec<Piece>,
-    all_code: &mut Vec<Definition>,
-)
-    ensures share { shares.new ≡ shares.old ++ [ part.share ] }
-    ensures pieces { all_pieces.new ≡ all_pieces.old ++ part.pieces }
-    ensures code { all_code.new ≡ all_code.old ++ part.code }
-{
-    let (share, mut pieces, mut code) = part.into_parts();
-    shares.push(share);
-    all_pieces.append(&mut pieces);
-    all_code.append(&mut code);
+/// Whether a plain function stays a call, so that it gets the better code.
+fn stays(function: Function<'_>) -> bool {
+    if function.generics.parameter_count > 0 {
+        return false;
+    }
+    let most = if has_floats(&function) {
+        MAX_INLINED_FLOAT_STATEMENTS
+    } else {
+        MAX_INLINED_LIBRARY_STATEMENTS
+    };
+    let (mut walk, mut count) = (Preorder::new(function.body, ()), 0usize);
+    while let Some((statement, ())) = walk.next() {
+        count = count.saturating_add(1);
+        if count > most || matches!(statement, Statement::Loop(_)) {
+            return true;
+        }
+        if let Statement::WithStorage(..)
+        | Statement::Cond(..)
+        | Statement::Switch(..)
+        | Statement::Block(_) = statement
+        {
+            walk.enter(&statement, ());
+        }
+    }
+    false
 }

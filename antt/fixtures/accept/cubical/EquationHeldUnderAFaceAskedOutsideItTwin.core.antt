@@ -1,10 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At i = 0 outright the two towers are one value and q has both types.
--- Twin of reject/cubical/EquationHeldUnderAFaceAskedOutsideIt.core.antt.
+-- η for Π over 𝕀 and over types (core.md definitional list), against neutrals.
+-- A line 𝕀 → A is a pretype, so there is no Path between two lines; etaI observes
+-- the two lines through a function h into a type B.
+etaI : (A B : Type 0) (h : (𝕀 → A) → B) (f : 𝕀 → A) → Path B (h f) (h (λ (i : 𝕀). f i))
+etaI = λ A B h f. ⟨k⟩ h f
 
-ok : (A : Type 0) (a b : A) (p : Path A a b) (g : A → A) (Q : A → Type 0)
-  (q : Q (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (p @ 0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-  → Q (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-ok = λ A a b p g Q q. q
+etaT : (A B : Type 0) (f : A → B) → Path (A → B) (λ x. f x) f
+etaT = λ A B f. ⟨k⟩ f
+
+etaPath : (A : Type 0) (x y : A) (p : Path A x y) → Path (Path A x y) p (⟨i⟩ p @ i)
+etaPath = λ A x y p. ⟨k⟩ p

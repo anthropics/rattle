@@ -1,280 +1,359 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Finding a key's place in a node, given how it compares with each key there. It is safe for any comparison.
+//! Going through two sets' keys together. It is safe and total for any comparison.
 
-ghost { from Rattle.std.specs.Collections.Nodes.Spots use Seeks, Tells, spot_of };
+ghost { from Rattle.std.specs.Collections.BTree use keys };
+ghost { from Rattle.std.specs.Collections.Nodes.Merge use Compares };
+ghost {
+  from Rattle.std.specs.Collections.OrderedSets use IsSubset, Merges, Picks, picked, untested
+};
+ghost { from Rattle.std.specs.Collections.RawTree use IsValid };
+ghost { from Rattle.std.specs.Collections.SetOperations use endless, rule };
+ghost {
+  from Rattle.std.specs.Collections.Sides use
+    AreLess, AreSorted, IsLessAt, IsSorted, Starts, keys_after, merging_of
+};
 
-use super::row::Row;
-use crate::collections::ord_key::Sought;
+use crate::collections::btree_map::{Position, RawMap};
+use crate::collections::set_operations::Kept;
 use core::cmp::Ordering::{self, Equal, Greater, Less};
-use core::mem::{align_of, size_of};
+use core::marker::Model;
 
-/// A map with more entries than this is mostly outside the cache.
-const CACHED: usize = 1 << 17;
+/// A result starts with room for up to this many keys, so that a small one never grows.
+const FIRST_ROOM: usize = 64;
 
-/// Two bits for each of the latest changes: whether it was at the front of its node, and whether at the back.
-#[derive(Clone, Copy)]
-pub(super) struct Trend(u16);
+const DIFFERENCE: Kept = Kept {
+    left: true,
+    both: false,
+    right: false,
+};
+const INTERSECTION: Kept = Kept {
+    left: false,
+    both: true,
+    right: false,
+};
 
-pub(super) const NO_TREND: Trend = Trend(0);
-const ALL_AT_FRONT: u16 = 0x5555;
-const ALL_AT_BACK: u16 = 0xaaaa;
+#[derive_where(Clone, Copy)]
+pub(crate) struct Merge<'a, K> {
+    left: Side<'a, K>,
+    right: Side<'a, K>,
+    /// Whether the right set is so much larger that each left key is looked up in it. Its side is then empty.
+    is_searched: bool,
+    kept: Kept,
 
-impl Trend {
-    #[inline(always)]
-    pub(super) fn after(self, index: usize, last: usize) -> Trend {
-        Trend(self.0 << 2 | (index == 0) as u16 | ((index == last) as u16) << 1)
-    }
-
-    #[inline(always)]
-    pub(super) fn was_at_back(self) -> bool {
-        self.0 & 2 != 0
-    }
+    ghost with_right: { kept.right ≡ true → (kept.left ≡ true) × (is_searched ≡ false) },
+    ghost without_right: { kept.right ≡ false → kept.both ≡ not kept.left },
 }
 
-/// The index of the equal key, or else the index at which it belongs. The whole map has `total` entries.
-#[inline(always)]
-pub(super) fn search_by<K, V, S: Sought<K>>(
-    entries: &Row<K, V>,
-    total: usize,
-    sought: S,
-) -> Result<usize, usize>
-    ensures found { (index : ℕ) → result ≡ Ok index → index < length entries.now }
-    ensures absent { (index : ℕ) → result ≡ Err index → index ≤ length entries.now }
-    ensures place {
-        (cmp : _) (query : _) → specs.raw_tree.Searches (S-Sought.gives sought) cmp query
-        → specs.btree.Ascends cmp entries.now → specs.nodes.IsPlace query entries.now result
-    }
-{
-    search(entries.keys(), total, sought)
-}
-
-/// The same, but it first tries the end where all of the latest changes were, if there is one.
-#[inline(always)]
-pub(super) fn search_along<K, V, S: Sought<K>>(
-    entries: &Row<K, V>,
-    trend: Trend,
-    total: usize,
-    sought: S,
-) -> Result<usize, usize>
-    ensures found { (index : ℕ) → result ≡ Ok index → index < length entries.now }
-    ensures absent { (index : ℕ) → result ≡ Err index → index ≤ length entries.now }
-    ensures place {
-        (cmp : _) (query : _) → specs.raw_tree.Searches (S-Sought.gives sought) cmp query
-        → specs.btree.Ascends cmp entries.now → specs.nodes.IsPlace query entries.now result
-    }
-{
-    follow(entries.keys(), trend, total, sought)
-}
-
-#[inline(always)]
-fn follow<K, S: Sought<K>>(
-    keys: &[K],
-    trend: Trend,
-    total: usize,
-    sought: S,
-) -> Result<usize, usize>
-    ensures inside { spot_of result ≤ 2 * length keys.now }
-    ensures finds { (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → spot_of result ≡ spot }
-{
-    let len = keys.len();
-    if (trend.0 == ALL_AT_FRONT || trend.0 == ALL_AT_BACK) && len > 0 {
-        let index = if trend.0 == ALL_AT_FRONT { 0 } else { len - 1 };
-        match probe(keys, index, sought) {
-            Less if index == 0 => return Err(0),
-            Equal => return Ok(index),
-            Greater if index + 1 == len => return Err(len),
-            _ => {}
+impl<'a, K> Model for Merge<'a, K> {
+    ghost Value = { specs.sides.Sides K };
+    ghost Merge = {
+        λ left right is_searched kept. record {
+          left = left;
+          right = right;
+          is_searched = is_searched;
+          rule = rule kept.left kept.both kept.right
         }
-    }
-    search(keys, total, sought)
-}
-
-/// It guesses what a comparison costs from the key's layout. Only speed rests on the guess.
-#[inline(always)]
-fn search<K, S: Sought<K>>(keys: &[K], total: usize, sought: S) -> Result<usize, usize>
-    ensures inside { spot_of result ≤ 2 * length keys.now }
-    ensures finds { (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → spot_of result ≡ spot }
-{
-    if is_like_number::<K>() {
-        return narrow(keys, sought);
-    }
-    if is_like_text::<K>() || (keys.len() >= 16 && is_spread::<K>(total)) {
-        return scan(keys, sought);
-    }
-
-    // Queues use the first few keys most, which is worth one more comparison if that is cheap.
-    if is_plain::<K>() && keys.len() >= 16 && probe(keys, 3, sought).is_lt() {
-        match stride(keys, 0, 3, 0, sought) {
-            Ok(index) => return Ok(index),
-            Err((index, _)) => return Err(index),
-        }
-    }
-    halve(keys, sought)
-}
-
-/// Whether comparisons will probably miss the cache, in a map of so many entries.
-#[inline(always)]
-fn is_spread<K>(total: usize) -> bool {
-    total > CACHED && (size_of::<K>() > 8 || has_pointer::<K>())
-}
-
-#[inline(always)]
-fn is_like_number<K>() -> bool {
-    size_of::<K>() <= 8 && size_of::<K>() == align_of::<K>() && !has_pointer::<K>()
-}
-
-#[inline(always)]
-fn is_like_text<K>() -> bool {
-    8 < size_of::<K>() && size_of::<K>() <= 24 && has_pointer::<K>()
-}
-
-#[inline(always)]
-fn is_plain<K>() -> bool {
-    size_of::<K>() <= 24 && !has_pointer::<K>()
-}
-
-/// A pointer has just one spare value, which is null.
-#[inline(always)]
-fn has_pointer<K>() -> bool {
-    size_of::<Option<K>>() == size_of::<K>() && size_of::<Option<Option<K>>>() > size_of::<K>()
-}
-
-/// It doesn't branch on a comparison until the last, so the processor has nothing to guess.
-#[inline(always)]
-fn narrow<K, S: Sought<K>>(keys: &[K], sought: S) -> Result<usize, usize>
-    ensures inside { spot_of result ≤ 2 * length keys.now }
-    ensures finds { (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → spot_of result ≡ spot }
-{
-    let (mut low, mut size) = (0, keys.len());
-    if 16 <= size && size <= 64 {
-        low = quarter(keys, 0, (size + 3) / 4, sought).min(size - 16);
-        low = quarter(keys, low, 4, sought);
-        low = quarter(keys, low, 1, sought);
-    } else if size == 0 {
-        return Err(0);
-    } else {
-        while size > 1 {
-            low = pick(keys, low, low + size / 2, sought);
-            size -= size / 2;
-        }
-    }
-    match probe(keys, low, sought) {
-        Less => return Err(low),
-        Equal => return Ok(low),
-        Greater => return Err(low + 1),
-    }
-}
-
-/// The start of the key's part, among four of `step` keys. No comparison waits for another, so cache misses overlap.
-#[inline(always)]
-fn quarter<K, S: Sought<K>>(keys: &[K], low: usize, step: usize, sought: S) -> usize
-    requires { low + 3 * step < length keys.now }
-    ensures inside { result ≤ low + 3 * step }
-    ensures finds {
-        (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → 2 * low ≤ spot → spot ≤ 2 * (low + 4 * step)
-        → 2 * result ≤ spot × spot ≤ 2 * (result + step)
-    }
-{
-    // A dev build would make branches of a loop's picks.
-    let of_two = pick(keys, low, low + step, sought);
-    let of_three = pick(keys, of_two, low + 2 * step, sought);
-    pick(keys, of_three, low + 3 * step, sought)
-}
-
-#[inline(always)]
-fn pick<K, S: Sought<K>>(keys: &[K], low: usize, high: usize, sought: S) -> usize
-    requires { low ≤ high × high < length keys.now }
-    ensures inside { result ≤ high }
-    ensures finds {
-        (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot
-        → (spot ≤ 2 * high → result ≡ low) × (2 * high < spot → result ≡ high)
-    }
-{
-    if probe(keys, high, sought).is_lt() {
-        low
-    } else {
-        high
-    }
-}
-
-/// It makes the fewest comparisons. With equality out of the way, an optimizer needs no branch to pick a half.
-#[inline(always)]
-fn halve<K, S: Sought<K>>(keys: &[K], sought: S) -> Result<usize, usize>
-    ensures inside { spot_of result ≤ 2 * length keys.now }
-    ensures finds { (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → spot_of result ≡ spot }
-{
-    let (mut low, mut size) = (0, keys.len());
-    while size > 0 {
-        let high = low + (size - size / 2);
-        let order = probe(keys, high - 1, sought);
-        if order.is_eq() {
-            return Ok(high - 1);
-        }
-        if order.is_gt() {
-            low = high;
-        }
-        size /= 2;
-    }
-    Err(low)
-}
-
-/// For comparisons that are slow or miss the cache. The processor guesses that it goes on, and starts the next early.
-#[inline(always)]
-fn scan<K, S: Sought<K>>(keys: &[K], sought: S) -> Result<usize, usize>
-    ensures inside { spot_of result ≤ 2 * length keys.now }
-    ensures finds { (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → spot_of result ≡ spot }
-{
-    let (low, high) = match stride(keys, 0, keys.len(), 15, sought) {
-        Ok(index) => return Ok(index),
-        Err(rest) => rest,
     };
-    let (low, high) = match stride(keys, low, high, 3, sought) {
-        Ok(index) => return Ok(index),
-        Err(rest) => rest,
-    };
-    match stride(keys, low, high, 0, sought) {
-        Ok(index) => return Ok(index),
-        Err((index, _)) => return Err(index),
-    }
 }
 
-/// It skips so many keys before each comparison. Unless it meets the equal key, it returns those still in question.
-#[inline(always)]
-fn stride<K, S: Sought<K>>(
-    keys: &[K],
-    mut low: usize,
-    high: usize,
-    skipped: usize,
-    sought: S,
-) -> Result<usize, (usize, usize)>
-    requires { low ≤ high × high ≤ length keys.now }
-    ensures inside {
-        elim result [ Ok index ↦ index < high | Err rest ↦ rest.0 ≤ rest.1 × rest.1 ≤ high × rest.1 ≤ rest.0 + skipped ]
+impl<'a, K> Merge<'a, K> {
+    #[inline(always)]
+    pub(crate) fn new(left: &'a RawMap<K, ()>, right: &'a RawMap<K, ()>, kept: Kept) -> Self
+        requires with_right { kept.left ≡ false → kept.right ≡ false }
+        requires without_right { kept.right ≡ false → kept.both ≡ not kept.left }
+        ensures picks {
+            (cmp : _) → specs.cmp.IsTotalOrder cmp → IsValid cmp left.now → IsValid cmp right.now
+            → AreSorted cmp result
+              × Picks cmp (rule kept.left kept.both kept.right) left.now.entries right.now.entries
+                  (picked cmp (merging_of result))
+        }
+        ensures fits { untested (merging_of result) < 2 ^ 65 }
+        ensures keeps { result.rule ≡ rule kept.left kept.both kept.right }
+    {
+        let (left, right) = if !kept.left && dwarfs(left, right) {
+            (right, left)
+        } else {
+            (left, right)
+        };
+        let is_searched = !kept.right && dwarfs(right, left);
+
+        let (left, mut right) = (Side::new(left), Side::new(right));
+        if is_searched {
+            right.clear();
+        }
+        Merge {
+            left,
+            right,
+            is_searched,
+            kept,
+        }
     }
-    ensures finds {
-        (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → 2 * low ≤ spot → spot ≤ 2 * high
-        → elim result [ Ok index ↦ spot ≡ 2 * index + 1 | Err rest ↦ 2 * rest.0 ≤ spot × spot ≤ 2 * rest.1 ]
+
+    /// Each kind of operation gets its own copy of the loop, with only the tests that it needs.
+    #[partial]
+    #[never_panics]
+    #[inline(never)]
+    pub(crate) fn next<F>(&mut self, compare: &F) -> Option<&'a K>
+    where
+        F: Fn(&K, &K) -> Ordering + Unconditional,
+        ensures {
+            (cmp : _) → Compares (F-Fn.post compare.now) cmp → AreSorted cmp self.old
+            → AreSorted cmp self.new × Merges cmp (merging_of self.old) result (merging_of self.new)
+        }
+        total_if { untested (merging_of self.old) < endless × bounds-end }
+    {
+        let Kept { left, both, right } = self.kept;
+        if right {
+            return self.next_as(
+                Kept {
+                    left: true,
+                    both,
+                    right: true,
+                },
+                compare,
+            );
+        }
+        if left {
+            return self.next_as(DIFFERENCE, compare);
+        }
+        self.next_as(INTERSECTION, compare)
     }
-{
-    while skipped < high - low {
-        let index = low + skipped;
-        let order = probe(keys, index, sought);
-        if !order.is_gt() {
-            if order.is_eq() {
-                return Ok(index);
+
+    #[partial]
+    #[never_panics]
+    #[inline(always)]
+    fn next_as<F>(&mut self, kept: Kept, compare: &F) -> Option<&'a K>
+    where
+        F: Fn(&K, &K) -> Ordering + Unconditional,
+        requires { self.old.rule ≡ rule kept.left kept.both kept.right }
+        ensures {
+            (cmp : _) → Compares (F-Fn.post compare.now) cmp → AreSorted cmp self.old
+            → AreSorted cmp self.new × Merges cmp (merging_of self.old) result (merging_of self.new)
+        }
+        total_if { untested (merging_of self.old) < endless × bounds-end }
+    {
+        let is_searched = !kept.right && self.is_searched;
+        let (left, right) = (&mut self.left, &mut self.right);
+        while let Some(one) = left.peek() {
+            let Some(other) = right.peek() else {
+                if !is_searched && !kept.left {
+                    return None;
+                }
+                left.step();
+                let is_kept = if is_searched && has(right.set(), one, compare) {
+                    kept.both
+                } else {
+                    kept.left
+                };
+                if is_kept {
+                    return Some(one);
+                }
+                continue;
+            };
+
+            match compare(one, other) {
+                Less if !kept.left => left.skip_below(other, compare),
+                Greater if !kept.right => right.skip_below(one, compare),
+                Less => {
+                    left.step();
+                    return Some(one);
+                }
+                Greater => {
+                    right.step();
+                    return Some(other);
+                }
+                Equal => {
+                    left.step();
+                    right.step();
+                    if kept.both {
+                        return Some(one);
+                    }
+                }
             }
-            return Err((low, index));
         }
-        low = index + 1;
+
+        if !kept.right {
+            return None;
+        }
+        let other = right.peek()?;
+        right.step();
+        Some(other)
     }
-    Err((low, high))
+
+    /// Room for the keys of two small sets, so that a vector of those needn't grow.
+    #[inline]
+    pub(crate) fn first_room(&self) -> usize {
+        self.left
+            .len()
+            .wrapping_add(self.right.len())
+            .min(FIRST_ROOM)
+    }
+
+    pub(crate) fn size_hint(&self) -> (usize, Option<usize>) {
+        let right = if self.is_searched {
+            self.right.set().len()
+        } else {
+            self.right.len()
+        };
+        self.kept.merged_hint(self.left.len(), right)
+    }
+}
+
+impl<K> RawMap<K, ()> {
+    #[inline(never)]
+    pub(crate) fn is_subset_by<F>(&self, other: &Self, compare: &F) -> bool
+    where
+        F: Fn(&K, &K) -> Ordering + Unconditional,
+        ensures {
+            (cmp : _) → Compares (F-Fn.post compare.now) cmp → IsValid cmp self.now → IsValid cmp other.now
+            → (result ≡ true) ↔ IsSubset cmp self.now.entries other.now.entries
+        }
+    {
+        if let Some(last) = self.last_key_value()
+            && ends_below(other, last.0, compare)
+        {
+            return false;
+        }
+        Merge::new(self, other, DIFFERENCE)
+            .next_as(DIFFERENCE, compare)
+            .is_none()
+    }
+}
+
+/// The keys that one set has left.
+#[derive_where(Clone, Copy)]
+struct Side<'a, K> {
+    /// Those before the index have passed.
+    run: &'a [K],
+    index: usize,
+    set: &'a RawMap<K, ()>,
+    /// The others follow this gap, and there are `later` of them.
+    gap: Position,
+    later: usize,
+}
+
+impl<'a, K> Model for Side<'a, K> {
+    ghost Value = { specs.sides.Side K };
+    ghost Side = { λ run index set gap _. specs.sides.side run.now index set.now gap.field-0 };
+}
+
+impl<'a, K> Side<'a, K> {
+    #[inline(always)]
+    fn new(set: &'a RawMap<K, ()>) -> Self
+        ensures value { (result.set ≡ set.now) × (result.keys ≡ keys set.now.entries) }
+        ensures fits { length result.keys < 2 ^ 63 }
+    {
+        let (run, gap) = set.first_keys();
+        Side {
+            run,
+            index: 0,
+            set,
+            gap,
+            later: set.len().wrapping_sub(run.len()),
+        }
+    }
+
+    #[inline(always)]
+    fn set(&self) -> &'a RawMap<K, ()>
+        ensures { result.now ≡ self.now.set }
+    {
+        self.set
+    }
+
+    #[inline(always)]
+    fn len(&self) -> usize {
+        self.later
+            .wrapping_add(self.run.len())
+            .wrapping_sub(self.index)
+    }
+
+    #[inline(always)]
+    fn peek(&mut self) -> Option<&'a K>
+        ensures stays { (self.new.set ≡ self.old.set) × (self.new.keys ≡ self.old.keys) }
+        ensures value { Starts self.new result }
+    {
+        if self.index >= self.run.len() {
+            if self.gap.is_last() {
+                return None;
+            }
+            let (run, gap) = self.set.next_keys(self.gap);
+            (self.run, self.index, self.gap) = (run, 0, gap);
+            self.later = self.later.wrapping_sub(run.len());
+            return run.first();
+        }
+        Some(&self.run[self.index])
+    }
+
+    #[inline(always)]
+    fn step(&mut self)
+        requires { self.old.is_ready ≡ true }
+        ensures { (self.new.set ≡ self.old.set) × (self.new.keys ≡ drop 1 self.old.keys) }
+    {
+        self.index += 1;
+    }
+
+    #[inline(always)]
+    fn clear(&mut self)
+        ensures { (self.new.set ≡ self.old.set) × (self.new.keys ≡ []) }
+    {
+        (self.index, self.gap, self.later) = (self.run.len(), Position::last(), 0);
+    }
+
+    /// Passes its first key, which is below this one. It passes a whole run, or the whole set, if that ends below it.
+    #[inline(always)]
+    fn skip_below<F>(&mut self, key: &K, compare: &F)
+    where
+        F: Fn(&K, &K) -> Ordering + Unconditional,
+        requires { self.old.is_ready ≡ true }
+        ensures moves { (self.new.set ≡ self.old.set) × length self.new.keys < length self.old.keys }
+        ensures skips {
+            (cmp : _) → Compares (F-Fn.post compare.now) cmp → IsSorted cmp self.old
+            → IsLessAt cmp key.now self.old.keys 0
+            → (passed : _) × (self.old.keys ≡ passed ++ self.new.keys) × AreLess cmp key.now passed
+        }
+    {
+        let (run, index) = (self.run, self.index);
+        if index > 0 || !compare(&run[run.len() - 1], key).is_lt() {
+            self.index = index + 1;
+            return;
+        }
+        if !self.gap.is_last() && ends_below(self.set, key, compare) {
+            return self.clear();
+        }
+        self.index = run.len();
+    }
+}
+
+#[inline]
+fn ends_below<K, F>(set: &RawMap<K, ()>, key: &K, compare: &F) -> bool
+where
+    F: Fn(&K, &K) -> Ordering + Unconditional,
+    ensures {
+        result ≡ true → (cmp : _) → Compares (F-Fn.post compare.now) cmp → IsValid cmp set.now
+        → AreLess cmp key.now (keys set.now.entries)
+    }
+{
+    let Some(last) = set.last_key_value() else {
+        return true
+    };
+    compare(last.0, key).is_lt()
+}
+
+#[inline(never)]
+fn has<K, F>(set: &RawMap<K, ()>, key: &K, compare: &F) -> bool
+where
+    F: Fn(&K, &K) -> Ordering + Unconditional,
+    ensures {
+        (cmp : _) → Compares (F-Fn.post compare.now) cmp → IsValid cmp set.now
+        → result ≡ specs.btree.has (cmp key.now) set.now.entries
+    }
+{
+    set.get_by(&move |stored: &K| compare(key, stored))
+        .is_some()
 }
 
 #[inline(always)]
-fn probe<K, S: Sought<K>>(keys: &[K], index: usize, sought: S) -> Ordering
-    requires { index < length keys.now }
-    ensures { (spot : ℕ) → Seeks (S-Sought.gives sought) keys.now spot → Tells spot index result }
-{
-    sought.against(&keys[index])
+fn dwarfs<K>(large: &RawMap<K, ()>, small: &RawMap<K, ()>) -> bool {
+    large.len() / 16 >= small.len()
 }

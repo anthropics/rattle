@@ -1,18 +1,14 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At a plain sort hcom on a neutral cap is stuck, and an eliminator applied to it is a neutral
--- whose head is that composite (docs/kernel/kan-data.md "Composition"). Two such neutrals are
--- equal when the composites are: r, s, type, tubes AND caps. x and y are distinct variables.
--- There is no regularity, so neither composite is its cap.
--- Twin: accept/kan-data/EliminatedStuckCompositesWithDifferentCapsTwin.core.antt.
+-- "an `hcom` with an empty tube is a well-typed value distinct from its cap" (docs/kernel/cubical.md). On a neutral cap at a
+-- plain sort it is stuck and elim blocks on it (docs/kernel/kan-data.md, "Composition"). Two such differ if their starts do.
+-- Twin: accept/kan-data/EliminatedStuckCompositionsFromTwoDifferentStartsTwin.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
+data Two : Type 0 where
+  a : Two
+  b : Two
 
-not : Bool → Bool
-not = λ b. elim Bool {0} (λ c. Bool) false true b
-
-bad : (x y : Bool) → Path Bool (not (hcom 0 1 Bool [] x)) (not (hcom 0 1 Bool [] y))
-bad = λ x y. ⟨_⟩ not (hcom 0 1 Bool [] x)
+bad : (x : Two) (Q : Two → Type 0) (i j : 𝕀)
+  → Q (elim Two {0} (λ u. Two) a b (hcom i 1 Two [] x)) → Q (elim Two {0} (λ u. Two) a b (hcom j 1 Two [] x))
+bad = λ x Q (i j : 𝕀) q. q

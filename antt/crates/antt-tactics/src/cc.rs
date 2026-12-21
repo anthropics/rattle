@@ -1,427 +1,372 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cc` (s4 §4.13): an equation from ground equations by congruence closure, with computation, η and the laws of constructors.
-//!
-//! `graph` holds the terms in sight, `classes` which of them are equal and why, and `proof` reads a path off that. The other files
-//! bring in more terms and equations, by means that `means` tries in order, the cheap ones first.
+//! What the goal's sides need is computed ahead of the rest, once the short try has run out; and the sides as wholes.
 
-mod ahead;
-mod classes;
-mod forms;
-mod graph;
-mod hidden;
-mod late;
-mod laws;
-mod means;
-mod open;
-mod proof;
-mod shares;
-mod told;
+use super::Cc;
+use super::graph::{Id, Shape};
+use super::means::Came;
+use super::shares::Bound;
+use antt_values::{Map, Set};
+use std::collections::VecDeque;
 
-use crate::list::Opened;
-use crate::no::{Class, Part};
-use crate::{Given, Made, No, Res, Tc};
-use antt_tree::finding::Kind;
-use antt_values::{Binder, Cx, Level, Map, Name, Node, Set, Sort, Tm, Val, View};
-use classes::{Classes, Why};
-use graph::{Graph, Id};
-use means::Came;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+/// The steps of head forms, and of reading from the outside in.
+const AT_THE_HEADS: u64 = 100_000;
+const OUTSIDE_IN: u64 = 500_000;
+/// What one evaluation may take at first, and then, before other equations are looked at.
+const PATIENCE: [u64; 2] = [2_000, 16_000];
+/// After so many openings in a row a call is computed to its head form.
+const OPENINGS: u32 = 16;
 
-/// Where an equation comes from.
-#[derive(Clone, Copy)]
-enum By {
-    /// the entry of this number
-    Entry(usize),
-    Hypothesis,
-    /// a field of a hypothesis, or of the listed term of this number
-    Field(Option<usize>),
-    /// a term that `search` lists
-    Listed(usize),
-    /// of the entry of this number, which waits; if it is no copy, its term is the entry's
-    Instance {
-        entry: usize,
-        copied: bool,
-    },
-    /// `from` are equal, and the law concludes
-    Law {
-        law: laws::Law,
-        from: [Id; 2],
-    },
+#[derive(Default)]
+struct Needs {
+    /// Calls are opened one at a time, and arguments are held against those of a like head. Else head forms alone count.
+    stepwise: bool,
+    /// pairs that should be joined
+    pairs: Vec<[Id; 2]>,
+    /// pairs with one head, one of each class of such a pair
+    alike: Vec<[Id; 2]>,
+    /// each pair that has been among these, with whether it was for its head
+    paired: Set<([Id; 2], bool)>,
+    /// the pairs of classes whose members have been compared, each with its size
+    looked_at: Set<[(Id, u32); 2]>,
+    /// members of the classes whose terms are computed
+    classes: Vec<Id>,
+    /// their terms, each with the openings that led to it
+    known: Map<Id, u32>,
+    queue: VecDeque<Id>,
+    /// those that wait for a constructor or a record value
+    stuck: Vec<Id>,
+    /// those that took too long: for the goal, and beside it
+    put_off: [Vec<Id>; 2],
+    /// the sides of equations with their forms; those of the goal, also with constructors put in
+    written: Set<Id>,
+    own: Set<Id>,
+    /// of each class, how many members it had when they were last gone through
+    sizes: Map<Id, u32>,
+    /// what is computed now is the side of an equation that the goal has not asked for
+    beside: bool,
 }
 
-#[derive(Clone)]
-struct Equation {
-    sides: [Id; 2],
-    /// the path, whose type the kernel infers; of a law's, nothing
-    term: Tm,
-    by: By,
-}
-
-impl Equation {
-    /// It rests on no law, and is not left out.
-    fn is_given(&self, left_out: Option<Tm>, plain: bool) -> bool {
-        match self.by {
-            By::Law { .. } => false,
-            By::Field(_) if plain => false,
-            _ => left_out != Some(self.term),
-        }
-    }
-}
-
-/// All that a try may change. A copy of it undoes the try.
-#[derive(Clone, Default)]
-struct State {
-    graph: Graph,
-    classes: Classes,
-    equations: Vec<Equation>,
-    /// pairs of terms that convert
-    computed: Vec<[Id; 2]>,
-    by_computing: classes::Forms,
-    /// the paths that were taken, and of each term those that have it for a side, instances apart
-    taken: Set<Tm>,
-    sides_of: Map<Id, Vec<u32>>,
-    /// the equation without which a further proof is sought
-    left_out: Option<Tm>,
-    /// and without those of fields
-    plain: bool,
-    forms: forms::Forms,
-    laws: laws::Laws,
-    late: late::Late,
-    instances: open::Instances,
-    /// pairs of types with constructors put in that were compared
-    tried_types: antt_values::Set<[Tm; 2]>,
-    /// the fields have given their equations
-    has_fields: bool,
-}
-
-struct Goal {
-    /// the path type, its ends, and theirs
-    path: Val,
-    ends: [Val; 2],
-    ty: Val,
-    sides: [Id; 2],
-}
-
-struct Cc<'t, 'a, 'h> {
-    tc: &'t mut Tc<'a, 'h>,
-    /// where the goal stands, under its binders
-    cx: Cx,
-    goal: Goal,
-    /// the call's list, in the call's context
-    entries: Vec<Opened>,
-    /// those that leave something open
-    waiting: Vec<std::rc::Rc<open::Waits>>,
-    /// records whose fields count as those of hypotheses do
-    listed: Vec<(Tm, Val)>,
-    for_search: bool,
-    s: State,
-    shares: shares::Shares,
-    in_vain: forms::InVain,
-    /// the paths among the fields, once these were walked, and what the walk did not look into
-    fields: Option<Vec<(Tm, Val, Option<usize>)>>,
-    missed: crate::fields::Missed,
-    /// for words: terms that were read, each with the names of its binders
-    named: Vec<[Tm; 2]>,
-    names: antt_values::Map<Tm, Tm>,
-}
-
-/// Of a path whose line of types does not vary: its ends and their type.
-fn equation(tc: &mut Tc, cx: Cx, ty: Val) -> Option<([Val; 2], Val)> {
-    let (from, to, at) = tc.ends(ty)?;
-    let path = tc.m.force(ty);
-    let View::Ext(_, family, _) = tc.m.view(path) else {
-        return None;
-    };
-    let constant = !tc.m.terms.mentions(family, 0, 1) || {
-        let i = tc.m.new_dims(cx.depth, path);
-        let along = tc.m.family(path, i);
-        tc.m.conv_ty(cx.depth as usize + 1, along, at)
-    };
-    constant.then_some(([from, to], at))
-}
-
-impl<'t, 'a, 'h> Cc<'t, 'a, 'h> {
-    fn new(tc: &'t mut Tc<'a, 'h>, cx: Cx, path: Val, (ends, ty): ([Val; 2], Val)) -> Self {
-        let sides = [Id::NONE; 2];
-        Cc {
-            tc,
-            cx,
-            goal: Goal {
-                path,
-                ends,
-                ty,
-                sides,
-            },
-            entries: Vec::new(),
-            waiting: Vec::new(),
-            listed: Vec::new(),
-            for_search: false,
-            s: State::default(),
-            shares: Default::default(),
-            in_vain: Default::default(),
-            fields: None,
-            missed: Default::default(),
-            named: Vec::new(),
-            names: Default::default(),
+impl Needs {
+    fn wants(&mut self, pair: [Id; 2]) {
+        if self.paired.insert((pair, false)) {
+            self.pairs.push(pair);
+            self.classes.extend(pair);
         }
     }
 
-    fn reads_the_goal(&mut self) {
-        self.goal.sides = self.goal.ends.map(|it| self.read(it, self.goal.ty));
-    }
-
-    /// Takes the path for an equation, unless it has been taken.
-    fn takes(&mut self, term: Tm, (ends, ty): ([Val; 2], Val), by: By) {
-        if !(self.s.taken.insert(term) || matches!(by, By::Entry(_) | By::Instance { .. })) {
-            return;
-        }
-        let (sides, e) = (
-            ends.map(|it| self.read(it, ty)),
-            self.s.equations.len() as u32,
-        );
-        self.s.equations.push(Equation { sides, term, by });
-        for &n in sides.iter().filter(|_| !matches!(by, By::Instance { .. })) {
-            self.s.sides_of.entry(n).or_default().push(e);
-        }
-        self.s.classes.join(sides[0], sides[1], Why::By(e));
-    }
-
-    /// Of a hypothesis or a field: the equation that it is, if nothing is open in it.
-    fn stated(&mut self, ty: Val) -> Option<([Val; 2], Val)> {
-        equation(self.tc, self.cx, ty).filter(|_| !self.tc.is_open(self.cx, ty))
-    }
-
-    /// The hypotheses, each with its type.
-    fn hypotheses(&mut self) -> Vec<(Tm, Val)> {
-        let (cx, mut all) = (self.cx, Vec::new());
-        for l in self.tc.reach.clone() {
-            let ty = self.tc.m.type_at(cx, l);
-            if self.tc.in_sight(l) {
-                all.push((self.tc.var(cx, l), ty));
-            }
-        }
-        all
-    }
-
-    /// The two terms convert.
-    fn computes(&mut self, a: Id, b: Id) {
-        if a != b {
-            self.s.computed.push([a, b]);
-            let (graph, terms) = (&self.s.graph, self.tc.m.terms);
-            (self.s.by_computing).join([a, b], |n| terms.weight(graph[n].term));
-            self.s.classes.join(a, b, Why::Computes);
+    fn meets(&mut self, n: Id, openings: u32) {
+        if !self.known.contains_key(&n) {
+            self.known.insert(n, openings);
+            self.queue.push_back(n);
         }
     }
-
-    /// The sides are joined, and nothing more is wanted.
-    fn joined(&self) -> bool {
-        self.s.classes.same(self.goal.sides[0], self.goal.sides[1])
-            && !self.an_entry_has_no_instance()
-    }
-
-    /// Draws what follows, the dearer only while the sides are apart. Whether they are joined.
-    fn close(&mut self) -> bool {
-        loop {
-            self.s.classes.close(&self.s.graph);
-            self.tc.spend(std::mem::take(&mut self.s.classes.work) / 2);
-            if self.joined() {
-                return true;
-            }
-            if !(self.joins_by_eta() || self.reads_types() || self.uses_laws()) {
-                return false;
-            }
-        }
-    }
-}
-
-/// The goal under its leading binders over terms, which become hypotheses.
-fn enter(tc: &mut Tc) -> (Cx, Val) {
-    let (mut cx, mut goal) = (tc.cx, tc.goal);
-    while let Some((dom, pi)) = tc.term_pi(goal) {
-        tc.names.truncate(cx.depth as usize);
-        let name = Some(tc.m.terms.binder(tc.m.text_in(pi))).filter(|&it| it != Name(0));
-        let name = name.unwrap_or_else(|| tc.m.name("x"));
-        tc.names.push(name);
-        tc.reach.push(cx.depth);
-        let (inner, x) = tc.m.assume(cx, dom);
-        (cx, goal) = (inner, tc.m.pi_cod(pi, x));
-    }
-    tc.entered = cx.depth;
-    (cx, goal)
-}
-
-/// The path from `Unit` to a type of this level.
-fn from_the_unit(tc: &mut Tc, cx: Cx, goal: Val, level: Level) -> Option<Val> {
-    let (unit, levels) = (tc.m.record_id(tc.looks.prim()?.unit), tc.m.levels(&[level]));
-    let unit = tc.m.reference(Node::Record(unit, levels));
-    let (universe, goal) = (tc.mk(Node::Type(level)), tc.m.quote(cx, goal));
-    let path = tc.path_type(universe, unit, goal);
-    Some(tc.m.eval_in(cx.env, path))
-}
-
-/// The tactic.
-pub fn cc(tc: &mut Tc, given: Given) -> Res<Made> {
-    // (whoever called may go on, also if the work is broken off; the names stay for the words of a refusal)
-    let (reach, entered) = (tc.reach.len(), tc.entered);
-    let done = catch_unwind(AssertUnwindSafe(|| under_its_binders(tc, given)));
-    tc.reach.truncate(reach);
-    tc.entered = entered;
-    done.unwrap_or_else(|it| resume_unwind(it))
-}
-
-fn under_its_binders(tc: &mut Tc, given: Given) -> Res<Made> {
-    if let Some(open) = tc.first_open(tc.cx, tc.goal) {
-        let shown = Part::Val(tc.cx, tc.goal);
-        return Err(told::not_determined(tc.at, "TheGoal", shown).about(open));
-    }
-    let (outer, (cx, goal)) = (tc.cx, enter(tc));
-    let (at, shown) = (tc.at, Part::Val(cx, goal));
-    let no_equation = |inner: Part| {
-        No::new(
-            Kind::RewriteNeedsPath,
-            Class::NothingFound,
-            "cc-goal-is-no-equation",
-            at,
-        )
-        .with("goal", shown.clone())
-        .with("from_the_unit", inner)
-        .with("@vain", shown.clone())
-    };
-    let (path, ends, carried) = match equation(tc, cx, goal) {
-        Some(ends) => (goal, ends, false),
-        None => {
-            let level = match tc.m.sort_of(cx.depth, goal) {
-                Sort::Kan(level) => from_the_unit(tc, cx, goal, level),
-                _ => None,
-            };
-            let path = level.ok_or_else(|| no_equation(Part::Absent))?;
-            (path, equation(tc, cx, path).expect("a path"), true)
-        }
-    };
-    let mut it = Cc::new(tc, cx, path, ends);
-    let proof = it
-        .proves(&given)
-        .map_err(|no| match carried && no.looked() {
-            true => no_equation(Part::No(no)),
-            false => no,
-        })?;
-    let mut term = match carried {
-        true => {
-            let none = tc.m.out().labels(&[]);
-            let [zero, one, unit] =
-                [Node::Zero, Node::One, Node::Rec(none, &[])].map(|it| tc.mk(it));
-            let i = tc.m.name("i");
-            (tc.m.out()).named(Node::Coe([zero, one, proof, unit]), &[i])
-        }
-        false => tc.path(proof),
-    };
-    for l in (outer.depth..cx.depth).rev() {
-        let name = tc.name_at(l);
-        term = tc.m.out().lam(name, Binder::Term, term);
-    }
-    Ok(Made::of(term))
 }
 
 impl Cc<'_, '_, '_> {
-    /// The call's proof, under a dimension.
-    fn proves(&mut self, given: &Given) -> Res<Tm> {
-        self.reads_the_goal();
-        let under = self.cx.depth - self.tc.cx.depth;
-        for (k, it) in given.list.iter().flatten().enumerate() {
-            let it = open::opened(self.tc, it)?;
-            self.entries.push(it.clone());
-            let at = self.tc.tree.at(it.text);
-            let Some(ends) = equation(self.tc, self.cx, it.ty) else {
-                let code = "cc-entry-is-no-equation";
-                let a_function = self.tc.m.force(it.ty).tag() == antt_values::Tag::Pi;
-                return Err(
-                    No::new(Kind::RewriteNeedsPath, Class::EntryUnusable, code, at)
-                        .with("entry", told::quoted(it.text))
-                        .with("its_type", Part::Val(self.tc.cx, it.ty))
-                        .with("a_function", Part::Flag(a_function)),
-                );
-            };
-            if !self.waits(k, ends)? {
-                let term = self.tc.m.shift(it.term, under);
-                self.takes(term, ends, By::Entry(k));
-            }
-        }
-        self.takes_the_hypotheses();
-        self.seeks_instances();
-        let proof = match self.tries_the_means() {
-            Came::Proof(it) => it,
-            Came::No(no) => return Err(no),
-            Came::Apart => {
-                let at_fault = self.an_entry_is_at_fault();
-                return Err(at_fault.unwrap_or_else(|| self.sides_apart()));
-            }
-            Came::IllTyped(first, tried) => return Err(self.ill_typed(&first, tried)),
+    /// The fields, the laws, and head forms. Whether the sides are joined.
+    pub fn ahead(&mut self) -> bool {
+        self.shares.anew(false);
+        self.takes_the_fields();
+        self.s.laws.on = true;
+        self.folds_literals();
+        self.close() || self.by_need(false, AT_THE_HEADS, self.for_search)
+    }
+
+    /// The same ahead of the whole shares, for the sides whose head forms took too long. A part of such a side may take longer yet.
+    pub fn ahead_at_length(&mut self) -> bool {
+        self.shares.ran_out && !self.an_entry_waits() && self.by_need(false, AT_THE_HEADS, true)
+    }
+
+    /// One opening at a time, from the goal's sides inward.
+    pub fn outside_in(&mut self) -> Result<(), Came> {
+        self.tries_aside(OUTSIDE_IN, |cc| cc.by_need(true, OUTSIDE_IN, false))
+    }
+
+    /// Computes what the goal needs, then the sides of other equations, the cheap first.
+    /// `at_length`: at the last, no bound breaks off a side that is written.
+    fn by_need(&mut self, stepwise: bool, steps: u64, at_length: bool) -> bool {
+        let mut needs = Needs {
+            stepwise,
+            ..Needs::default()
         };
-        self.tells_of(&proof);
-        Ok(proof.body)
-    }
-
-    fn takes_the_hypotheses(&mut self) {
-        for (term, ty) in self.hypotheses() {
-            if let Some(ends) = self.stated(ty) {
-                self.takes(term, ends, By::Hypothesis);
+        needs.wants(self.goal.sides);
+        needs.own.extend(self.goal.sides);
+        (needs.written).extend(self.s.equations.iter().flat_map(|it| it.sides));
+        let (until, mut turn) = (self.tc.steps() + steps, 0);
+        let (mut projected, mut others, mut listed) = (None, Vec::new(), 0);
+        let mut last = 0..1 + usize::from(at_length);
+        let joined = loop {
+            let left = until.saturating_sub(self.tc.steps());
+            let shared = left / (1 + needs.queue.len().min(2) as u64 / 2);
+            self.shares.patience = Some(PATIENCE.get(turn).map_or(shared, |&it| it.min(left)));
+            if self.close() {
+                break true;
+            } else if left == 0 {
+                self.shares.ran_out = true;
+                break false;
+            } else if let Some(n) = needs.queue.pop_front() {
+                let written = needs.written.contains(&n) || needs.own.contains(&n);
+                if at_length && turn == PATIENCE.len() && written {
+                    self.shares.patience = None;
+                }
+                self.computes_for(&mut needs, n);
+            } else if self.follows_up(&mut needs) {
+            } else if let Some(n) = projected
+                .get_or_insert_with(|| self.projected_in_the_goal())
+                .pop()
+            {
+                needs.classes.push(n);
+            } else if turn == 0 && !needs.put_off[0].is_empty() {
+                turn = 1;
+                needs.queue.extend(needs.put_off[0].drain(..));
+            } else if let Some(n) = others.pop() {
+                (turn, needs.beside) = (turn.max(1), true);
+                needs.written.insert(n);
+                needs.meets(n, 0);
+            } else if listed < self.s.equations.len() {
+                (listed, others) = (self.s.equations.len(), self.other_sides(!stepwise));
+                others.retain(|it| !needs.known.contains_key(it));
+            } else if at_length && !std::mem::replace(&mut self.shares.reads_long_types, true) {
+            } else if let Some(k) = last.next() {
+                (turn, needs.beside) = (2, k == 1);
+                needs.queue.extend(needs.put_off[k].drain(..));
+            } else {
+                break false;
             }
+        };
+        self.shares.patience = None;
+        self.shares.ran_out |= needs.put_off.iter().any(|it| !it.is_empty());
+        joined || {
+            let all = self.projected_in_the_goal();
+            all.into_iter()
+                .for_each(|n| _ = self.reads_the_field(n, true));
+            self.close()
         }
     }
-}
 
-/// What the closure has come to for `search`.
-pub enum Closed {
-    /// the proof, which has been checked, and of each listed term whether it served, itself or by a field
-    Proof(Tm, Vec<bool>),
-    /// the goal is no equation or is open, or there is no equation to prove it from
-    NothingToGoBy,
-    /// `cut_short`: a bound has left something out, to which `cc` may come
-    Apart { cut_short: bool },
-    /// each proof that was read off is refused
-    IllTyped,
-}
+    /// The term's next form; if it has none, what it waits for is needed.
+    fn computes_for(&mut self, needs: &mut Needs, n: Id) {
+        let openings = needs.known[&n];
+        self.shares.lost_patience = false;
+        // (what names no variable waits for nothing, and is computed to its end)
+        let closed = self.tc.m.terms.loose(self.s.graph[n].term) == 0;
+        let opens = needs.stepwise && openings < OPENINGS && !closed;
+        let form = match opens || self.s.forms.is_opened(n) {
+            true => self.opens(n).filter(|&it| it != n),
+            false => None,
+        };
+        let form = match form {
+            None if self.shares.lost_patience => None,
+            None if closed => self.normalizes(n).or_else(|| self.at_its_head(n)),
+            None => self.at_its_head(n),
+            form => form,
+        };
+        if self.shares.lost_patience {
+            return needs.put_off[usize::from(needs.beside)].push(n);
+        }
+        let form = form.filter(|&it| it != n);
+        form.into_iter()
+            .for_each(|it| needs.meets(it, openings + 1));
+        for it in [&mut needs.written, &mut needs.own] {
+            it.extend(form.filter(|_| it.contains(&n)));
+        }
+        let shape = self.s.graph[n].shape;
+        if let (Shape::Proj(_), None) = (shape, form) {
+            needs.classes.push(self.s.graph.parts(n)[0]);
+        }
+        if matches!(shape, Shape::App | Shape::Proj(_)) {
+            let on = self.waits_on(n).unwrap_or_default();
+            needs
+                .stuck
+                .extend((form.is_none() || !on.is_empty()).then_some(n));
+            needs.classes.extend(on);
+        }
+    }
 
-/// Whether `goal`, a type of `cx`, follows by the cheap means from the hypotheses in reach, the listed terms, and the fields of both.
-/// Nothing is noted or refused.
-pub fn closes(tc: &mut Tc, (cx, goal): (Cx, Val), listed: &[(Tm, Val)]) -> Closed {
-    let ends = (!tc.is_open(cx, goal)).then(|| equation(tc, cx, goal));
-    let Some(ends) = ends.flatten() else {
-        return Closed::NothingToGoBy;
-    };
-    let mut it = Cc::new(tc, cx, goal, ends);
-    (it.for_search, it.listed) = (true, listed.to_vec());
-    let mut paths = Vec::new();
-    for (k, &(term, ty)) in listed.iter().enumerate() {
-        paths.extend(
-            equation(it.tc, cx, ty).map(|ends| (it.inferred(term, ty), ends, By::Listed(k))),
-        );
+    /// What follows from the unions so far: new members of the classes, constructors to put in, and arguments to compare. Whether there is more to do.
+    fn follows_up(&mut self, needs: &mut Needs) -> bool {
+        needs.beside = false;
+        let gained = self.puts_in(&needs.stuck);
+        let (forms, classes) = (&self.s.forms, &self.s.classes);
+        for n in &needs.stuck {
+            let made = forms.went_to.get(n).filter(|_| needs.own.contains(n));
+            needs.own.extend(made.copied());
+        }
+        needs.stuck.retain(|&n| !forms.went_on(n));
+        if gained {
+            return true;
+        }
+        let (mut roots, mut work) = (Set::default(), needs.stuck.len() + needs.alike.len());
+        needs.classes.retain(|&n| roots.insert(classes.root(n)));
+        for n in needs.classes.clone() {
+            let size = classes.size(n);
+            if needs.sizes.insert(classes.root(n), size) != Some(size) {
+                classes.members(n).for_each(|n| needs.meets(n, 0));
+                work += size as usize;
+            }
+        }
+        self.tc.spend(1 + (work + roots.len()) as u64 / 16);
+        if !needs.queue.is_empty() {
+            return true;
+        }
+        let before = (needs.pairs.len(), self.s.classes.waiting());
+        needs.pairs.retain(|&[a, b]| !self.s.classes.same(a, b));
+        for pair in needs.pairs.clone() {
+            let as_it_is = pair.map(|it| (self.s.classes.root(it), self.s.classes.size(it)));
+            if needs.looked_at.insert(as_it_is) {
+                self.tc.spend(u64::from(as_it_is[0].1 + as_it_is[1].1) / 8);
+                self.pairs_members(needs, pair);
+            }
+        }
+        let count = needs.pairs.len();
+        for [x, y] in needs.alike.clone() {
+            let both = self.arguments(x).1.into_iter().zip(self.arguments(y).1);
+            let apart = both
+                .map(<[Id; 2]>::from)
+                .find(|&[a, b]| !self.s.classes.same(a, b));
+            apart.into_iter().for_each(|it| needs.wants(it));
+        }
+        count < needs.pairs.len() || before.1 < self.s.classes.waiting()
     }
-    for (term, ty) in it.hypotheses() {
-        paths.extend(it.stated(ty).map(|ends| (term, ends, By::Hypothesis)));
+
+    /// What two terms share that have like heads and as many arguments; and the head with these.
+    fn arguments(&self, mut n: Id) -> ([u32; 3], Vec<Id>) {
+        let (graph, mut all) = (&self.s.graph, Vec::new());
+        while graph[n].shape == Shape::App {
+            all.push(graph.parts(n)[1]);
+            n = graph.parts(n)[0];
+        }
+        let ([form, which], count) = (graph[n].shape.words(graph[n].term), all.len() as u32);
+        all.push(n);
+        all.reverse();
+        match graph[n].shape {
+            _ if count == 0 => ([form, which, 0], graph.parts(n).to_vec()),
+            Shape::Whole => ([0, self.s.classes.root(n).0, count], all),
+            _ => ([form, which, count], all),
+        }
     }
-    if paths.is_empty() && it.paths_among_fields().is_empty() {
-        return Closed::NothingToGoBy;
+
+    fn pairs_members(&mut self, needs: &mut Needs, pair: [Id; 2]) {
+        // (a literal is held against a constructor's application by its outermost constructor)
+        for k in 0..2 {
+            let (s, other) = (&self.s, pair[1 - k]);
+            let literal = s
+                .classes
+                .built(pair[k])
+                .first()
+                .filter(|&&it| s.graph.is_literal(it));
+            let applied = |it: &Id| matches!(s.graph[*it].shape, Shape::Con(_));
+            if let Some(&it) = literal.filter(|_| s.classes.built(other).iter().any(applied)) {
+                self.peels(it);
+            }
+        }
+        let compared = |n: &Id| match self.s.graph[*n].shape {
+            Shape::Con(_) | Shape::Rec(_) => true,
+            Shape::Whole => false,
+            _ => needs.stepwise,
+        };
+        // (of those whose parts are equal, one stands for all)
+        let [left, right] = pair.map(|class| {
+            let (classes, mut seen) = (&self.s.classes, Set::default());
+            let all = classes.members(class).filter(compared);
+            let all = all.map(|n| (n, self.arguments(n)));
+            let new = |(_, (head, parts)): &(_, (_, Vec<Id>))| {
+                seen.insert((
+                    *head,
+                    Vec::from_iter(parts.iter().map(|&it| classes.root(it))),
+                ))
+            };
+            Vec::from_iter(all.filter(new).map(|(n, it)| (it.0, n)))
+        });
+        self.tc.spend((left.len() * right.len()) as u64 / 16);
+        for (head, x) in left {
+            let like = right.iter().filter(|it| it.0 == head).map(|it| [x, it.1]);
+            (needs.alike).extend(like.filter(|&it| needs.paired.insert((it, true))));
+        }
     }
-    it.reads_the_goal();
-    (paths.into_iter()).for_each(|(term, ends, by)| it.takes(term, ends, by));
-    match it.tries_the_means() {
-        Came::Proof(proof) => {
-            let mut used = vec![false; listed.len()];
-            for e in proof.takes() {
-                if let By::Listed(k) | By::Field(Some(k)) = it.s.equations[e as usize].by {
-                    used[k] = true;
+
+    /// The projections among the parts of the goal's sides, the outermost last.
+    fn projected_in_the_goal(&self) -> Vec<Id> {
+        let (mut todo, mut seen, mut all) = (self.goal.sides.to_vec(), Set::default(), Vec::new());
+        while let Some(n) = todo.pop() {
+            if seen.insert(n) {
+                all.extend(matches!(self.s.graph[n].shape, Shape::Proj(_)).then_some(n));
+                todo.extend(self.s.graph.parts(n));
+            }
+        }
+        all.reverse();
+        all
+    }
+
+    /// The sides of the equations that may compute, the first last. `connected`: of those alone that share a variable with the goal, or with such an equation.
+    fn other_sides(&mut self, connected: bool) -> Vec<Id> {
+        let (graph, terms) = (&self.s.graph, self.tc.m.terms);
+        let free = |sides: [Id; 2]| sides.map(|it| terms.all_free(graph[it].term)).concat();
+        let plain = self.s.equations.iter();
+        let plain = Vec::from_iter(plain.map(|it| (it.sides, free(it.sides))));
+        let mut naming = Map::<_, Vec<usize>>::default();
+        for (k, (_, own)) in plain.iter().enumerate() {
+            (own.iter()).for_each(|&x| naming.entry(x).or_default().push(k));
+        }
+        let (mut named, mut taken) = (VecDeque::from(free(self.goal.sides)), Set::default());
+        let mut order = Vec::new();
+        while let Some(x) = named.pop_front() {
+            for k in naming.remove(&x).unwrap_or_default() {
+                if taken.insert(k) {
+                    order.push(k);
+                    named.extend(&plain[k].1);
                 }
             }
-            Closed::Proof(it.tc.path(proof.body), used)
         }
-        Came::Apart => Closed::Apart {
-            cut_short: it.shares.ran_out
-                || it.shares.met_any()
-                || it.missed.cut != crate::fields::Cut::No,
-        },
-        Came::IllTyped(..) | Came::No(_) => Closed::IllTyped,
+        order.extend((0..plain.len()).filter(|k| !connected && !taken.contains(k)));
+        let all = order
+            .into_iter()
+            .rev()
+            .flat_map(|k| plain[k].0.into_iter().rev());
+        let all = all.filter(|&n| graph[n].may_compute).collect();
+        self.tc.spend(plain.len() as u64);
+        all
+    }
+
+    /// The normal form of a side, whatever its head.
+    fn computes_whole(&mut self, n: Id) -> Option<Id> {
+        let it = &self.s.graph[n];
+        (it.may_compute && it.normal.is_none()).then_some(())?;
+        let head = self.head_form(n)?;
+        let form = self.has_the_form(n, head, true)?;
+        self.s.graph[n].normal = Some(form);
+        Some(form)
+    }
+
+    /// The normal forms of these terms on this share, until the sides are joined.
+    fn computes_these(&mut self, all: impl IntoIterator<Item = Id>, share: Bound) -> bool {
+        for n in all {
+            match self.on_share(share, |cc| cc.computes_whole(n)) {
+                Some(Some(_)) if self.close() => return true,
+                None => break,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The normal forms of the goal's sides, and of those of the equations that are connected to it.
+    pub fn computes_the_near_sides(&mut self) -> bool {
+        let near = self.other_sides(true);
+        let all = self.goal.sides.into_iter().chain(near.into_iter().rev());
+        self.computes_these(all, Bound::NormalForms)
+    }
+
+    /// When all else is computed, if a bound was met. Whether the sides are joined.
+    pub fn computes_the_sides(&mut self) -> bool {
+        if !self.shares.met_any() || self.shares.small && self.shares.ran_out {
+            return false;
+        }
+        let (others, unions) = (self.other_sides(false), self.s.classes.unions);
+        let all = self.goal.sides.into_iter().chain(others.into_iter().rev());
+        self.computes_these(all, Bound::Sides)
+            || unions < self.s.classes.unions && self.computes_all()
     }
 }

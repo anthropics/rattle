@@ -1,119 +1,92 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds between the steps of a rewrite of nested bodies.
+-- What the tables of statics and of pointers say.
 
-from Rattle.mir.specs.Bodies use Body as Packed, arms_with, body_of
-from Rattle.mir.specs.Meaning use operand_of, ty_of
-from Rattle.mir.specs.Types.BodyArm use Arm
-from Rattle.static_loads.specs.Scalars use Suits, known_in
+from Prim.Native.Nat use ℕ
+from Rattle.codegen.specs.Program use as_static
+from Rattle.codegen.types use unit-Named as Named
+from Rattle.folded.specs.Folded use IsReplaced
+from Rattle.mir.specs.Items use function_of, generics_of
+from Rattle.mir.specs.Meaning use project, ty_of
+from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.types use rvalue-Projection as Projection
 from Rattle.static_loads.types use
-    bodies-Inner as Inner, bodies-Rewrite as Rewrite, bodies-Switch as Switch, pointers-Own as Own,
-    scalars-Statics as Statics
-from RattleDenotation.Coroutine use append
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Arms, Body, Statement, skip, ◌⨾◌
-from RattleStaticReads.Folded use Folds, FoldsArms, Known, Scope, nothing
-from std.List use List, [], ◌∷◌
+    pointers-Own as Own, scalars-Scalar as Scalar, scalars-Statics as Statics
+from Rattle.std.specs.Collections.Hashed use Map
+from Rattle.std_lemmas.specs.Maps use get
+from RattleLanguage.Syntax use Body, Constant, Place, Rvalue, Static, Term, Ty
+from RattleMirOptimizer.Constants use IsConstant
+from RattleMirOptimizer.Operands use EachBy
+from RattleStaticReads.Folded use
+    Folds, FoldsRvalue, Holds, IsFoldedFrom, IsReadOnly, Known, Reaches, SameTerm, Scope, nothing,
+    together
+from RattleTables.Table use IsIn
+from native.Bool use eqb
+from std.List use List
+from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
--- Innermost first: an open statement, then what is written and what is left of the body around it.
-abbrev pub Frames : Type 0
-Frames = List ((Inner × Packed) × Packed)
+abbrev pub found : prelude-Option ℕ → Option ℕ
+found (Some it) = some it
+found None = none
 
-pub record Place : Type 0 where
-  pub frames : Frames
-  pub written : Body
-  pub left : Body
-  pub known : Known
+abbrev pub known_in : Map ℕ ℕ → Known
+known_in pointers x = found (get eqb pointers x)
 
-abbrev pub place_of : Rewrite → Place
-place_of it = record {
-  frames = it.walk.open;
-  written = body_of it.out;
-  left = body_of it.walk.rest;
-  known = known_in it.pointers;
-}
+abbrev pub seen_by : Map ℕ ℕ → Own → Known
+seen_by pointers own = together (known_in pointers) (known_in own.steady)
 
-abbrev pub before_statement : Rewrite → Statement → Place
-before_statement it first = record (place_of it) { left = first ⨾ body_of it.walk.rest }
+abbrev pub KeepsSteady : Known → ℕ → prelude-Option ℕ → Type 0
+KeepsSteady steady target it = (id : ℕ) → steady target ≡ some id → found it ≡ some id
 
-abbrev pub before_closing : Rewrite → Inner → (outer : Packed) → Place
-before_closing it inner outer = record (place_of it) {
-  frames = ((inner, outer), it.walk.rest) ∷ it.walk.open;
-  left = skip;
-}
+pub record IsKept (statics : List Static) (id : ℕ) (it : Declaration) : Type 0 where
+  pub item : Static
+  pub is_static : as_static it ≡ some item
+  pub is_read_only : IsReadOnly statics id item
 
-pub record Entered (old : Rewrite) (body : Packed) (inner : Inner) (new : Rewrite) : Type 0 where
-  pub frames : new.walk.open ≡ ((inner, old.out), old.walk.rest) ∷ old.walk.open
-  pub written : body_of new.out ≡ skip
-  pub left : new.walk.rest ≡ body
-  pub pointers : new.pointers ≡ old.pointers
+mod _ (tables : Statics) where
+  pub record AreListed (statics : List Static) : Type 0 where
+    pub scalars : (id : ℕ) (it : Scalar)
+        → get eqb tables.scalars id ≡ Some it
+        → IsConstant statics id (ty_of it.ty) it.bits
+    pub read_only :
+        (id : ℕ) (it : _) → get eqb tables.read_only id ≡ Some it → IsKept statics id it.now
 
-abbrev pub IsNextArm : Switch → Packed → Inner → Type 0
-IsNextArm it body (Inner.Arm later keys) =
-    it ≡ record later { left = record { keys = keys; body = body } ∷ later.left }
-IsNextArm it body (Inner.Otherwise test written) =
-    it ≡ record { test = test; written = written; left = []; otherwise = body }
-IsNextArm _ _ _ = ⊥
+  abbrev pub Suits : Own → Scope → Type 0
+  Suits own scope =
+      AreListed scope.statics
+      × (scope.generics ≡ generics_of own.generics)
+      × (scope.steady ≡ known_in own.steady)
 
-abbrev pub arms_left : Switch → Arms
-arms_left it = arms_with body_of it.left it.otherwise
+  pub record HoldsWith (own : Own) (known : Known) (place : Place) (part : Constant) : Type 0 where
+    pub among : (scope : Scope) → Suits own scope → Holds scope known place part
 
-abbrev pub before_arms : List Arm → Arms → Arms
-before_arms [] later = later
-before_arms (first ∷ rest) later = Mir.arm first.keys (body_of first.body) (before_arms rest later)
+  pub record FoldsWith (own : Own) (known : Known) (old new : Rvalue) : Type 0 where
+    pub among : (scope : Scope) → Suits own scope → FoldsRvalue scope known old new
 
-mod _ (scope : Scope) where
-  -- The goal holds of the statement around this body, with any folded version of its later arms.
-  abbrev pub Fills : Inner → Body → (Goal : Statement → Type 0) → Type 0
-  Fills (Inner.Storage pointer ty) body Goal = Goal (Mir.with_storage pointer (ty_of ty) body)
-  Fills Inner.Block body Goal = Goal (Mir.block body)
-  Fills Inner.Loop body Goal = Goal (Mir.loop body)
-  Fills (Inner.OnTrue test on_false) body Goal =
-      (other : Body)
-      → Folds scope nothing (body_of on_false) other
-      → Goal (Statement.cond (operand_of test) body other)
-  Fills (Inner.OnFalse test on_true) body Goal =
-      Goal (Statement.cond (operand_of test) (body_of on_true) body)
-  Fills (Inner.Arm later keys) body Goal =
-      (others : Arms)
-      → FoldsArms scope (arms_left later) others
-      → Goal (
-          Mir.switch (operand_of later.test) (before_arms later.written (Mir.arm keys body others)))
-  Fills (Inner.Otherwise test written) body Goal =
-      Goal (Mir.switch (operand_of test) (before_arms written (Mir.otherwise body)))
+  pub record IsFoldedWith (own : Own) (old new : Body) : Type 0 where
+    pub among : (scope : Scope) → Suits own scope → Folds scope nothing old new
 
-  -- With this as the innermost body, the frames make a folded version of the whole.
-  abbrev pub Closes : (whole : Body) → Frames → Body → Type 0
-  Closes whole [] body = Folds scope nothing whole body
-  Closes whole (first ∷ others) body = Fills first.0.0 body λ it.
-      (rest : Body)
-      → Folds scope nothing (body_of first.1) rest
-      → Closes whole others (append (body_of first.0.1) (it ⨾ rest))
+  pub record IsFunctionFoldedWith (old new : Function) : Type 0 where
+    pub among : (statics : List Static)
+        → AreListed statics
+        → IsFoldedFrom statics (function_of old) (function_of new)
 
-  pub record Leads (whole : Body) (it : Place) : Type 0 where
-    pub given : (rest : Body)
-        → Folds scope it.known it.left rest
-        → Closes whole it.frames (append it.written rest)
+  pub record IsReplacedWith (old new : Named Function) : Type 0 where
+    pub among : (statics : List Static) → AreListed statics → IsReplaced statics old new
 
-pub record AlwaysSteps (old now : Place) : Type 0 where
-  pub leads : (scope : Scope) (whole : Body) → Leads scope whole old → Leads scope whole now
+  pub record AreReplacedWith (old new : List (Named Function)) : Type 0 where
+    pub among : (statics : List Static) → AreListed statics → EachBy (IsReplaced statics) old new
 
-pub record StepsWith (steady : Known) (old now : Place) : Type 0 where
-  pub leads : (scope : Scope) (whole : Body)
-      → scope.steady ≡ steady
-      → Leads scope whole old
-      → Leads scope whole now
+-- Each pair of terms is spelled alike.
+abbrev pub AllSame : (own other : List Term) → List (ℕ × ℕ) → Type 0
+AllSame own other pairs = (it : ℕ × ℕ) → IsIn it pairs → SameTerm own other it.0 it.1
 
--- What was known before the statement doesn't matter.
-abbrev pub Passes : Own → Rewrite → Statement → Place → Type 0
-Passes own old first now =
-    (known : Known)
-    → StepsWith (known_in own.steady) (record (before_statement old first) { known = known }) now
-
-pub record Steps (tables : Statics) (own : Own) (old now : Place) : Type 0 where
-  pub leads : (scope : Scope) (whole : Body)
-      → Suits tables own scope
-      → Leads scope whole old
-      → Leads scope whole now
+-- The steps from this place lead to the part.
+abbrev pub GoesOn : Constant → List Projection → Constant → Type 0
+GoesOn from steps part =
+    (x : ℕ) (ty : Ty) (whole : Constant) (place : Place)
+    → Reaches x ty whole place from
+    → Reaches x ty whole (project place steps) part

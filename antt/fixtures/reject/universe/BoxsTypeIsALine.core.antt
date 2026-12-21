@@ -1,10 +1,12 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [BoundaryMismatch] cp
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain (docs/kernel/cubical.md, "The judgmental layer").
--- The type that a `box` carries is the composite's cap, a type.
--- Here the line `𝕀 → A` stands in that place. (No composite type can be stated with a line for its cap, so the
--- composite here has another: the carried type is refused before the two are compared.)
--- Accepted with `Ext (i. A) []` instead: accept/universe/BoxsTypeIsALineTwin.core.antt.
-bad : (A : Type 0) (f : 𝕀 → A) → hcom 0 1 (Type 0) [] A
-bad = λ A f. box 0 1 (𝕀 → A) [] f
+-- A `cap` carries its composite type's data, and that composite must be a TYPE: in particular
+-- every written tube, under its own face, is a line through the cap type A at r (docs/kernel/
+-- universe.md "Unstable formers as input"). Checking only the tube selected NOW would be unsound:
+-- here, under j = 0 the cap is the coercion along z. X (the identity on x), but at i = 1 the
+-- evaluator coerces along the FIRST true tube, z. E — a line that does not pass through X at all;
+-- unchecked, `cp E X x 1 0 *` would be `coe 1 0 (z. E) x` claimed at type X. The tube on i = 1 is E at 0, not X.
+
+cp : (E X : Type 0) (x : X) (i j : 𝕀) → [j = 0] → X
+cp = λ E X x (i j : 𝕀). λ [j = 0]. cap 0 1 X [i = 1 ↦ z. E | j = 0 ↦ z. X] x

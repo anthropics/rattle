@@ -2,386 +2,443 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Special functions, powers, sums and products; and four laws of continuity.
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-has_div, EuclideanDomain-to_comm_ring
+-- Laws for `search measurability` on `StronglyMeasurable` and `NullMeasurableSet`, and on more sets
+-- and functions. Those behind `Late` wait for the later rounds of `search`, so that they don't add
+-- to the cost of a deep `Measurable`.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
 from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
-    Field-to_semifield, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
+    DivisionRing-to_division_semiring, DivisionSemiring-to_semiring, Field-to_division_ring,
+    Field-to_semifield, Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add, CommMonoid, CommMonoid-to_monoid,
-    Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_npow, MulOne-to_mul,
-    MulOneClass-to_mul_one, NPow-to_pow
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHom-fun_like-coe
-from mathlib.Algebra.GroupWithZero.Units.Basic use CommGroupWithZero-to_division_comm_monoid
-from mathlib.Algebra.Notation use ◌⁺, ◌⁻
-from mathlib.Algebra.Order.Archimedean.Real.Basic use Real-floor_ring
-from mathlib.Algebra.Order.Floor.Defs use FloorRing-to_floor_semiring, ⌈◌⌉₊, ⌊◌⌋₊
-from mathlib.Algebra.Order.Group.PosPart use has_neg_part, has_pos_part
-from mathlib.Algebra.Order.Group.Unbundled.Abs use abs, ∣◌∣
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_add_zero_class,
+    AddZero-to_add, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul, Monoid-to_npow, NPow-to_pow
+from mathlib.Algebra.Module.Defs use Semiring-to_module
 from mathlib.Algebra.Order.Monoid.Defs use IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
 from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_is_ordered_cancel_add_monoid
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-from mathlib.Algebra.Star.Basic use conj
-from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra-to_non_unital_cstar_algebra, CStarAlgebra-to_star_ring,
-    CommCStarAlgebra-to_cstar_algebra, Complex-comm_cstar_algebra,
-    NonUnitalCStarAlgebra-to_non_unital_normed_ring
-from mathlib.Analysis.Complex.Basic use
-    Complex-densely_normed_field, Complex-normed_field, Complex-proper_space
-from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+    CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalNonAssocRing-to_add_comm_group, Semiring-to_non_assoc_semiring
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv
+from mathlib.Analysis.InnerProductSpace.Basic use RcLike-inner_product_space
+from mathlib.Analysis.InnerProductSpace.Defs use
+    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space, inner,
+    ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Analysis.Normed.Field.Basic use
-    DenselyNormedField-to_normed_field, NormedDivisionRing-to_metric_space, NormedField-to_field,
-    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, Real-densely_normed_field
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    NontriviallyNormedField-to_normed_field, NormedDivisionRing-to_metric_space,
+    NormedField-to_field, NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    Real-densely_normed_field
 from mathlib.Analysis.Normed.Group.Defs use
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space
+    ContinuousENorm, ENorm, Norm, Norm-coded, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ‖◌‖⟬◌⟭
 from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
 from mathlib.Analysis.Normed.Group.Uniform use SeminormedAddCommGroup-to_is_topological_add_group
-from mathlib.Analysis.Normed.Order.Lattice use Real-has_solid_norm
+from mathlib.Analysis.Normed.Lp.MeasurableSpace use WithLp-measurable_space
+from mathlib.Analysis.Normed.Lp.WithLp use WithLp, WithLp-coded
+from mathlib.Analysis.Normed.Order.Lattice use
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
 from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NormedCommRing-to_non_unital_normed_comm_ring
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Analysis.SpecialFunctions.Pow.Complex use Complex-has_pow
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedCommRing-to_non_unital_normed_comm_ring
+from mathlib.Analysis.RcLike.Basic use RcLike-to_complete_space, Real-rc_like
 from mathlib.Base.Codes use ℕ_coded
 from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Basic.Complex.Basic use
-    Complex-add_comm_group, Complex-coded, Complex-comm_ring, Complex-has_inv, Complex-has_nat_cast,
-    Complex-star_ring, ℂ
+from mathlib.Basic.Countable.Defs use Nat-countable
+from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, ℝ≥0∞
 from mathlib.Basic.Real.Basic use
-    Real-field, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-partial_order, ℝ
-from mathlib.Data.Finset.Defs use Finset
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Matrix.Mul use dot_product
+    Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-partial_order, Real-preorder,
+    ℝ
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Data.Finset.Defs use Finset, Finset-set_like
+from mathlib.Data.Nat.Basic use Nat-preorder
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast
+from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
+from mathlib.Instances.SpecialCases.Analysis use ProperSpace-polish_space
 from mathlib.MeasureTheory.Constructions.BorelSpace.Basic use
-    BorelSpace-opens_measurable, ContinuousAdd-measurable_mul₂, ContinuousInv₀-measurable_inv,
-    ContinuousMul-measurable_mul₂, Real-borel_space, Real-measurable_space
-from mathlib.MeasureTheory.Constructions.BorelSpace.Complex use
-    Complex-borel_space, Complex-measurable_space
-from mathlib.MeasureTheory.Group.Arithmetic use
-    MeasurableAdd₂, MeasurableMul₂, MeasurablePow, Monoid-measurable_pow, measurable_div₂_of_mul_inv
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use MeasurableSpace-pi
-from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSpace
-from mathlib.MeasureTheory.MeasurableSpace.Instances use Nat-measurable_space
+    BorelSpace-opens_measurable, ContinuousAdd-measurable_mul₂, OpensMeasurableSpace,
+    Real-borel_space, Real-measurable_space, SecondCountableTopologyEither
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+from mathlib.MeasureTheory.Group.Arithmetic use MeasurableSMul₂
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use MeasurableEq, Subtype-measurable_space
+from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSet, MeasurableSpace
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use AeMeasurable, Measure
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
 from mathlib.Order.Defs.Lattice use
     DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
 from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder
+from mathlib.Order.Filter.AtTopBot.CountablyGenerated use at_top-is_countably_generated
+from mathlib.Order.Filter.AtTopBot.Defs use at_top
+from mathlib.Order.Filter.Defs use Tendstoᵖ
+from mathlib.Order.Interval.Set.UnorderedInterval use Ι, ⟦⟦◌，◌⟧⟧
 from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Prelude.Base use Coded, Mul, Pow, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ⟦◌⟧
+from mathlib.Order.Monotone.Defs use Antitone, Monotone
+from mathlib.Prelude.Base use
+    Add, Coded, Mul, Neg, SMul, Sub, Subtype, Ω, ℕ, ∃ᵖ, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌
 from mathlib.SolverAdapter.Copies.RealLine use Real-polish_space
-from mathlib.SolverAdapter.Measurable.Discrete use meas_congr
-from mathlib.SolverAdapter.Measurable.Functions use meas_entry
-from mathlib.SolverAdapter.Search.Continuity use cont_after
-from mathlib.SolverAdapter.Search.Measurability use
-    meas_after, meas_any_add, meas_any_const, meas_any_div, meas_any_mul, meas_im, meas_re,
-    meas_to_complex, of_continuous
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
-from mathlib.Topology.Algebra.Group.Defs use IsTopologicalAddGroup-to_continuous_add
-from mathlib.Topology.Algebra.Monoid.Defs use SeparatelyContinuousMul
-from mathlib.Topology.Algebra.Order.Group use continuous-abs
-from mathlib.Topology.Constructions.SumProd use Prod-topological_space
+from mathlib.SolverAdapter.Search.Measurability use meas_after
+from mathlib.SolverAdapter.Search.Same use Is, Late, is_eq
+from mathlib.Topology.Algebra.Group.Defs use
+    ContinuousNeg, ContinuousSub, IsTopologicalAddGroup-to_continuous_add
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter-is_countably_generated_unconditional, SummationFilter-ne_bot_unconditional
+from mathlib.Topology.Algebra.Monoid.Defs use ContinuousAdd, ContinuousMul
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Bases use SecondCountableTopology
 from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
+from mathlib.Topology.Defs.Filter use ContinuousOn, IsCompact, 𝓝◌
 from mathlib.Topology.EMetricSpace.Defs use
     EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
 from mathlib.Topology.MetricSpace.Basic use MetricSpace-to_emetric_space
-from mathlib.Topology.MetricSpace.Polish use PolishSpace-to_second_countable_topology
-from mathlib.Topology.MetricSpace.ProperSpace use second_countable_of_proper
-from mathlib.Topology.MetricSpace.Pseudo.Defs use PseudoMetricSpace-to_uniform_space
+from mathlib.Topology.MetricSpace.Polish use
+    PolishSpace-to_is_completely_metrizable_space, PolishSpace-to_second_countable_topology
+from mathlib.Topology.MetricSpace.ProperSpace use Real-proper_space
+from mathlib.Topology.MetricSpace.Pseudo.Defs use
+    PseudoMetricSpace, PseudoMetricSpace-to_dist, PseudoMetricSpace-to_pseudo_emetric_space,
+    PseudoMetricSpace-to_uniform_space, ball, closed_ball, dist
 from mathlib.Topology.MetricSpace.Pseudo.Lemmas use Real-order_topology
-from mathlib.Topology.Metrizable.Basic use TopologicalSpace-t2_space_of_metrizable_space
+from mathlib.Topology.Metrizable.Basic use
+    MetrizableSpace-to_pseudo_metrizable_space, PseudoMetrizableSpace
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
 from mathlib.Topology.Metrizable.Uniformity use EMetricSpace-metrizable_space
-from mathlib.Topology.Separation.Hausdorff use T2Space-t1_space
+from mathlib.Topology.Order.OrderClosed use closed_iic_topology
+from mathlib.Topology.Separation.Hausdorff use T2Space
 from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-conj, Continuous-norm_sq
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, sin
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use arg
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use log
-  pub from mathlib.Basic.Complex.Basic.Complex use mk, mk-eq-add-mul-I, norm_sq
-  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Complex use has_measurable_pow
-  unfoldable pub from mathlib.Analysis.RcLike.Sqrt.Complex use sqrt
+mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.AeMeasurable use norm
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.AeMeasurable use tsum
+  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.AeMeasurable use
+      Complex-of_real, cexp
+  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use fun-smul
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use
+      add-measure, fst, prod_mk, smul-measure, snd
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.AeMeasurable use NullMeasurableSet-preimage
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id'
+mod Antitone where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Antitone use measurable
 mod Continuous where
-  pub from mathlib.Analysis.Normed.Order.Lattice.Continuous use neg_part, pos_part
-  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div-const
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Continuous use
+      comp-StronglyMeasurable, strongly_measurable
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use aestrongly_measurable
 mod Finset where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Finset use Measurable-fun-prod, Measurable-fun-sum
-mod Int where
-  pub from mathlib.Algebra.Order.Floor.Defs.Int use fract
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Finset use
+      StronglyMeasurable-fun-sum
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Finset use
+      MeasurableSet-bi_inter, MeasurableSet-bi_union, measurable_set
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use aestrongly_measurable
+mod IntervalIntegrable where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable use
+      aestrongly_measurable
+mod IsCompact where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsCompact use measurable_set
 mod Measurable where
-  pub from mathlib.MeasureTheory.Function.Floor.Measurable use Nat-ceil, Nat-floor, fract
-  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Measurable use
-      carg, ccos, clog, cos, cosh, csin, exp, log, sin, sinh, sqrt
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use pow, pow-const
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id'
-mod Nat where
-  pub from mathlib.Algebra.Order.Floor.Defs.Nat use ceil, floor
-mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use
-      cos, cosh, sin, sinh, tan, tan-eq-sin-div-cos, tanh, tanh-eq-sinh-div-cosh
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use arccos, arcsin
-  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Real use
-      Measurable-arccos, Measurable-arcsin
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, id'
+  pub from mathlib.Analysis.Calculus.FDeriv.Measurable.Measurable use deriv
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.Measurable use dist
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum
+  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Inner.Measurable use inner
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use piecewise
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use Subtype-coe
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet use ball, closed_ball
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use u_icc, u_ioc
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.MeasurableSet use
+      Tendsto-fun, exists_Tendsto
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use support
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use univ-pi
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use
+      bi_inter, bi_union, insert, inter, singleton, symm_diff, union
+  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet use
+      MeasurableSet-liminf, MeasurableSet-limsup
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
+mod MemLp where
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
+mod Monotone where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Monotone use measurable
+mod NullMeasurableSet where
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.NullMeasurableSet use eq-fun
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use
+      compl, diff, i_inter, i_union, inter, union
 
-pub meas_any_id {ℓ} : {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ ⦃cX : Coded X⦄ → Measurable λ (x : X). x
-meas_any_id = Measurable.id'
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter, union
 
-mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f : X → ℝ} ⦃cX : Coded X⦄ (h : Measurable f) where
-  pub meas_arcsin : Measurable λ (x : X). Real.arcsin (f x)
-  meas_arcsin = meas_after Real.Measurable-arcsin h
+  pub mod Countable where
+    pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Set.Countable use measurable_set
 
-  pub meas_arccos : Measurable λ (x : X). Real.arccos (f x)
-  meas_arccos = meas_after Real.Measurable-arccos h
+  pub mod Finite where
+    pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Set.Finite use measurable_set
 
-  pub meas_sinh : Measurable λ (x : X). Real.sinh (f x)
-  meas_sinh = Measurable.sinh h
+mod StronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
+      const, fun-add, fun-mul, fun-neg, fun-pow, fun-smul, fun-sub, indicator, norm
 
-  pub meas_cosh : Measurable λ (x : X). Real.cosh (f x)
-  meas_cosh = Measurable.cosh h
+mod WithLp where
+  pub from mathlib.Analysis.Normed.Lp.MeasurableSpace.WithLp use Measurable-of_lp
 
-  pub meas_tanh : Measurable λ (x : X). Real.tanh (f x)
-  meas_tanh = meas_congr (λ x. Real.tanh-eq-sinh-div-cosh (f x)) (meas_any_div meas_sinh meas_cosh)
+mod _ {ℓ κ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {M : Type κ} ⦃cM : Coded M⦄
+    ⦃tM : TopologicalSpace M⦄ where
+  pub strongly_const : {c : M} ⦃cX : Coded X⦄ → StronglyMeasurable λ (x : X). c
+  strongly_const = StronglyMeasurable.const
 
-  pub meas_real_sin : Measurable λ (x : X). Real.sin (f x)
-  meas_real_sin = Measurable.sin h
+  pub strongly_add : ⦃i : Add M⦄ ⦃l : Late⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousAdd M⦄
+      → StronglyMeasurable f
+      → StronglyMeasurable g
+      → StronglyMeasurable λ (x : X). f x + g x
+  strongly_add = StronglyMeasurable.fun-add
 
-  pub meas_real_cos : Measurable λ (x : X). Real.cos (f x)
-  meas_real_cos = Measurable.cos h
+  pub strongly_mul : ⦃i : Mul M⦄ ⦃l : Late⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → StronglyMeasurable f
+      → StronglyMeasurable g
+      → StronglyMeasurable λ (x : X). f x * g x
+  strongly_mul = StronglyMeasurable.fun-mul
 
-  pub meas_real_exp : Measurable λ (x : X). Real.exp (f x)
-  meas_real_exp = Measurable.exp h
+  pub strongly_sub : ⦃i : Sub M⦄ ⦃l : Late⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSub M⦄
+      → StronglyMeasurable f
+      → StronglyMeasurable g
+      → StronglyMeasurable λ (x : X). f x - g x
+  strongly_sub = StronglyMeasurable.fun-sub
 
-  pub meas_real_log : Measurable λ (x : X). Real.log (f x)
-  meas_real_log = Measurable.log h
+  pub strongly_neg : ⦃i : Neg M⦄ ⦃l : Late⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousNeg M⦄
+      → StronglyMeasurable f
+      → StronglyMeasurable λ (x : X). - f x
+  strongly_neg = StronglyMeasurable.fun-neg
 
-  pub meas_tan : Measurable λ (x : X). Real.tan (f x)
-  meas_tan =
-      meas_congr (λ x. Real.tan-eq-sin-div-cos (f x)) (meas_any_div meas_real_sin meas_real_cos)
+  pub strongly_pow :
+      ⦃i : Monoid M⦄ ⦃l : Late⦄ {f : X → M} {n : ℕ} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → StronglyMeasurable f
+      → StronglyMeasurable λ (x : X). f x ^ n
+  strongly_pow {n} h = StronglyMeasurable.fun-pow h n
 
-  pub meas_real_sqrt : Measurable λ (x : X). √ (f x)
-  meas_real_sqrt = Measurable.sqrt h
+  pub strongly_smul {ν} :
+      {R : Type ν} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃i : SMul R M⦄ ⦃l : Late⦄ {f : X → R}
+      {g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSMul R M⦄
+      → StronglyMeasurable f
+      → StronglyMeasurable g
+      → StronglyMeasurable λ (x : X). f x • g x
+  strongly_smul = StronglyMeasurable.fun-smul
 
-  pub meas_real_abs : Measurable λ (x : X). ∣ f x ∣
-  meas_real_abs = meas_after (of_continuous continuous-abs) h
+  pub strongly_sum {ν} :
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃i : AddCommMonoid M⦄ ⦃l : Late⦄ {f : ι → X → M} {s : Finset ι}
+      ⦃cX : Coded X⦄ ⦃h : ContinuousAdd M⦄
+      → ((i : ι) → i ∈ s → StronglyMeasurable (f i))
+      → StronglyMeasurable λ (x : X). ∑∈ s λ i. f i x
+  strongly_sum {s} = Finset.StronglyMeasurable-fun-sum s
 
-  pub meas_fract : Measurable λ (x : X). Int.fract (f x)
-  meas_fract = Measurable.fract h
-
-  pub meas_nat_floor : Measurable λ (x : X). ⌊ f x ⌋₊
-  meas_nat_floor = Measurable.Nat-floor h
-
-  pub meas_nat_ceil : Measurable λ (x : X). ⌈ f x ⌉₊
-  meas_nat_ceil = Measurable.Nat-ceil h
-
-  pub meas_pos_part : Measurable λ (x : X). f x ⁺
-  meas_pos_part = meas_after (of_continuous Continuous.pos_part) h
-
-  pub meas_neg_part : Measurable λ (x : X). f x ⁻
-  meas_neg_part = meas_after (of_continuous Continuous.neg_part) h
-
-mod _ {ℓ κ} {X : Type ℓ} {M : Type κ} ⦃mX : MeasurableSpace X⦄ ⦃mM : MeasurableSpace M⦄ where
-  pub meas_pow_by {μ} :
-      {N : Type μ} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄ ⦃mN : MeasurableSpace N⦄ ⦃i : Pow M N⦄ {f : X → M}
-      {g : X → N} ⦃cX : Coded X⦄ ⦃h : MeasurablePow M N⦄
-      → Measurable f
-      → Measurable g
-      → Measurable λ (x : X). f x ^ g x
-  meas_pow_by = Measurable.pow
-
-  pub meas_npow_by :
-      ⦃cM : Coded M⦄ ⦃i : Monoid M⦄ {f : X → M} {g : X → ℕ} ⦃cX : Coded X⦄ ⦃h : MeasurableMul₂ M⦄
-      → Measurable f
-      → Measurable g
-      → Measurable λ (x : X). f x ^ g x
-  meas_npow_by = Measurable.pow
-
-  mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃cM : Coded M⦄ where
-    pub meas_finite_sum :
-        ⦃i : AddCommMonoid M⦄ {f : X → ι → M} {s : Finset ι} ⦃cX : Coded X⦄ ⦃h : MeasurableAdd₂ M⦄
-        → ((i : ι) → Measurable λ (x : X). f x i)
-        → Measurable λ (x : X). ∑∈ s (f x)
-    meas_finite_sum {f} {s} h = Finset.Measurable-fun-sum {f = λ i x. f x i} s λ i _. h i
-
-    pub meas_finite_prod :
-        ⦃i : CommMonoid M⦄ {f : X → ι → M} {s : Finset ι} ⦃cX : Coded X⦄ ⦃h : MeasurableMul₂ M⦄
-        → ((i : ι) → Measurable λ (x : X). f x i)
-        → Measurable λ (x : X). ∏∈ s (f x)
-    meas_finite_prod {f} {s} h = Finset.Measurable-fun-prod {f = λ i x. f x i} s λ i _. h i
-
-pub meas_dot_product {ℓ κ μ} :
-    {X : Type ℓ} {M : Type κ} ⦃mX : MeasurableSpace X⦄ ⦃mM : MeasurableSpace M⦄ {ι : Type μ}
-    ⦃cι : Coded ι⦄ ⦃cM : Coded M⦄ ⦃n : Fintype ι⦄ ⦃i : Mul M⦄ ⦃j : AddCommMonoid M⦄
-    {v w : X → ι → M} ⦃cX : Coded X⦄ ⦃a : MeasurableAdd₂ M⦄ ⦃b : MeasurableMul₂ M⦄
-    → Measurable v
-    → Measurable w
-    → Measurable λ (x : X). dot_product (v x) (w x)
-unfolding dot_product
-meas_dot_product h k = meas_finite_sum λ i. meas_any_mul (meas_entry i h) (meas_entry i k)
-
-pub meas_complex_mk {ℓ} : {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f g : X → ℝ} ⦃cX : Coded X⦄
-    → Measurable f
-    → Measurable g
-    → Measurable λ (x : X). Complex.mk (f x) (g x)
-meas_complex_mk {f} {g} h k =
-    meas_congr (λ x. Complex.mk-eq-add-mul-I (f x) (g x))
-      (meas_any_add (meas_to_complex h) (meas_any_mul (meas_to_complex k) meas_any_const))
-
-mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f : X → ℂ} ⦃cX : Coded X⦄ (h : Measurable f) where
-  pub meas_carg : Measurable λ (x : X). Complex.arg (f x)
-  meas_carg = Measurable.carg h
-
-  pub meas_csin : Measurable λ (x : X). Complex.sin (f x)
-  meas_csin = Measurable.csin h
-
-  pub meas_ccos : Measurable λ (x : X). Complex.cos (f x)
-  meas_ccos = Measurable.ccos h
-
-  pub meas_clog : Measurable λ (x : X). Complex.log (f x)
-  meas_clog = Measurable.clog h
-
-  pub meas_csqrt : Measurable λ (x : X). Complex.sqrt (f x)
-  unfolding Complex.sqrt
-  meas_csqrt = Measurable.pow-const ⦃mpβγ = Complex.has_measurable_pow⦄ h _
-
-  pub meas_norm_sq : Measurable λ (x : X). ⟦ Complex.norm_sq ⟧ (f x)
-  meas_norm_sq = meas_after (of_continuous Complex.Continuous-norm_sq) h
-
-  pub meas_conj : Measurable λ (x : X). ⟦ conj ℂ ⟧ (f x)
-  meas_conj = meas_after (of_continuous Complex.Continuous-conj) h
-
--- `search` can't fit `meas_re` or `meas_im` to a sum, difference, product or quotient, so these
--- laws state those cases.
-mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f g : X → ℂ} ⦃cX : Coded X⦄ where
-  pub meas_re-add : Measurable (λ (x : X). f x + g x) → Measurable λ (x : X). (f x + g x).re
-  meas_re-add = meas_re
-
-  pub meas_im-add : Measurable (λ (x : X). f x + g x) → Measurable λ (x : X). (f x + g x).im
-  meas_im-add = meas_im
-
-  pub meas_re-sub : Measurable (λ (x : X). f x - g x) → Measurable λ (x : X). (f x - g x).re
-  meas_re-sub = meas_re
-
-  pub meas_im-sub : Measurable (λ (x : X). f x - g x) → Measurable λ (x : X). (f x - g x).im
-  meas_im-sub = meas_im
-
-  pub meas_re-mul : Measurable (λ (x : X). f x * g x) → Measurable λ (x : X). (f x * g x).re
-  meas_re-mul = meas_re
-
-  pub meas_im-mul : Measurable (λ (x : X). f x * g x) → Measurable λ (x : X). (f x * g x).im
-  meas_im-mul = meas_im
-
-  pub meas_re-div : Measurable (λ (x : X). f x / g x) → Measurable λ (x : X). (f x / g x).re
-  meas_re-div = meas_re
-
-  pub meas_im-div : Measurable (λ (x : X). f x / g x) → Measurable λ (x : X). (f x / g x).im
-  meas_im-div = meas_im
-
-mod _ {ℓ κ} {X : Type ℓ} {M : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tM : TopologicalSpace M⦄ where
-  pub cont_any_div-const :
-      ⦃cM : Coded M⦄ ⦃i : DivInvMonoid M⦄ {f : X → M} {c : M} ⦃cX : Coded X⦄
-      ⦃h : SeparatelyContinuousMul M⦄
-      → Continuous f
-      → Continuous λ (x : X). f x / c
-  cont_any_div-const {c} h = Continuous.div-const h c
-
-  pub cont_pair {μ} :
-      {N : Type μ} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ {f : X → M} {g : X → N}
-      ⦃cX : Coded X⦄
-      → Continuous f
+  pub strongly_after {ν} : {Y : Type ν} ⦃tY : TopologicalSpace Y⦄ {g : Y → M}
       → Continuous g
-      → Continuous {Y = M × N} λ (x : X). (f x, g x)
-  cont_pair = Continuous.prod_mk
+      → {f : X → Y} ⦃cX : Coded X⦄ ⦃cY : Coded Y⦄ → StronglyMeasurable f
+      → StronglyMeasurable λ (x : X). g (f x)
+  strongly_after hg = Continuous.comp-StronglyMeasurable hg
 
-mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {f : X → ℝ} ⦃cX : Coded X⦄ (h : Continuous f) where
-  pub cont_pos_part : Continuous λ (x : X). f x ⁺
-  cont_pos_part = cont_after Continuous.pos_part h
+  pub strongly_of_Continuous :
+      ⦃l : Late⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃o : OpensMeasurableSpace X⦄
+      ⦃p : PseudoMetrizableSpace M⦄ ⦃h : SecondCountableTopologyEither X M⦄
+      → Continuous f
+      → StronglyMeasurable λ (x : X). f x
+  strongly_of_Continuous = Continuous.strongly_measurable
 
-  pub cont_neg_part : Continuous λ (x : X). f x ⁻
-  cont_neg_part = cont_after Continuous.neg_part h
+pub strongly_norm {ℓ κ} :
+    {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃g : SeminormedAddCommGroup E⦄
+    {n : Norm E} ⦃l : Late⦄ {f : X → E} ⦃cX : Coded X⦄ ⦃e : Is n g.to_norm⦄
+    → StronglyMeasurable f
+    → StronglyMeasurable λ (x : X). ‖ f x ‖⟬ n ⟭
+strongly_norm ⦃e⦄ h = rw (is_eq e) (StronglyMeasurable.norm h)
 
--- At a function with no λ, such as `Real.sin`, `search` doesn't fit a law on `λ x. g (f x)`.
-pub meas_bare_arcsin : Measurable Real.arcsin
-meas_bare_arcsin = meas_arcsin meas_any_id
+mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MeasurableSpace X⦄ {μ : Measure X} {M : Type κ}
+    ⦃cM : Coded M⦄ where
+  pub null_mem : ⦃mM : MeasurableSpace M⦄ {f : X → M} {s : Set M}
+      → AeMeasurable f μ
+      → MeasurableSet s
+      → NullMeasurableSet (set_of λ x. f x ∈ᵖ s) μ
+  null_mem = AeMeasurable.NullMeasurableSet-preimage
 
-pub meas_bare_arccos : Measurable Real.arccos
-meas_bare_arccos = meas_arccos meas_any_id
+  pub null_eq : {f g : X → M} ⦃mM : MeasurableSpace M⦄ ⦃e : MeasurableEq M⦄
+      → AeMeasurable f μ
+      → AeMeasurable g μ
+      → NullMeasurableSet (set_of λ x. f x ≡ᵖ g x) μ
+  null_eq = NullMeasurableSet.eq-fun
 
-pub meas_bare_sinh : Measurable Real.sinh
-meas_bare_sinh = meas_sinh meas_any_id
+  mod _ ⦃t : TopologicalSpace M⦄ where
+    pub strong_of_MemLp :
+        {f : X → M} {p : ℝ≥0∞} ⦃n : ENorm M⦄ → MemLp f p μ → AeStronglyMeasurable f μ
+    strong_of_MemLp = MemLp.aestrongly_measurable
 
-pub meas_bare_cosh : Measurable Real.cosh
-meas_bare_cosh = meas_cosh meas_any_id
+    -- Under a λ `search` finds no exponent: list `given (strong_of_MemLp h)` for an exponent other
+    -- than 2.
+    pub strong_of_two : {f : X → M} ⦃n : ENorm M⦄ → MemLp f (# 2) μ → AeStronglyMeasurable f μ
+    strong_of_two = MemLp.aestrongly_measurable
 
-pub meas_bare_tanh : Measurable Real.tanh
-meas_bare_tanh = meas_tanh meas_any_id
+    pub strong_of_on : {f : X → M} {s : Set X} ⦃n : ContinuousENorm M⦄
+        → IntegrableOn f s μ
+        → AeStronglyMeasurable f (Measure.restrict μ s)
+    unfolding IntegrableOnᵖ
+    strong_of_on = Integrable.aestrongly_measurable
 
-pub meas_bare_sin : Measurable Real.sin
-meas_bare_sin = meas_real_sin meas_any_id
+    pub strong_of_ContinuousOn :
+        {f : X → M} {s : Set X} ⦃tX : TopologicalSpace X⦄ ⦃o : OpensMeasurableSpace X⦄
+        ⦃p : PseudoMetrizableSpace M⦄ ⦃h : SecondCountableTopologyEither X M⦄
+        → ContinuousOn f s
+        → MeasurableSet s
+        → AeStronglyMeasurable f (Measure.restrict μ s)
+    strong_of_ContinuousOn = ContinuousOn.aestrongly_measurable
 
-pub meas_bare_cos : Measurable Real.cos
-meas_bare_cos = meas_real_cos meas_any_id
+  pub ae_norm :
+      ⦃g : NormedAddCommGroup M⦄ {n : Norm M} {f : X → M} ⦃mM : MeasurableSpace M⦄
+      ⦃e : Is n g.to_norm⦄
+      ⦃o : OpensMeasurableSpace M
+        ⦃tα = g.to_metric_space.to_pseudo_metric_space.to_uniform_space.to_topological_space⦄⦄
+      → AeMeasurable f μ
+      → AeMeasurable (λ x. ‖ f x ‖⟬ n ⟭) μ
+  ae_norm ⦃e⦄ h = rw (is_eq e) (AeMeasurable.norm h)
 
-pub meas_bare_exp : Measurable Real.exp
-meas_bare_exp = meas_real_exp meas_any_id
+  pub ae_smul {ν} :
+      {R : Type ν} ⦃cR : Coded R⦄ ⦃mM : MeasurableSpace M⦄ ⦃mR : MeasurableSpace R⦄ ⦃i : SMul R M⦄
+      {f : X → R} {g : X → M} ⦃h : MeasurableSMul₂ R M⦄
+      → AeMeasurable f μ
+      → AeMeasurable g μ
+      → AeMeasurable (λ x. f x • g x) μ
+  ae_smul = AeMeasurable.fun-smul
 
-pub meas_bare_log : Measurable Real.log
-meas_bare_log = meas_real_log meas_any_id
+mod _ {ℓ κ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  pub meas_dist :
+      ⦃d : PseudoMetricSpace M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃mM : MeasurableSpace M⦄
+      ⦃o : OpensMeasurableSpace M⦄ ⦃c : SecondCountableTopology M⦄
+      → Measurable f
+      → Measurable g
+      → Measurable λ (x : X). dist (f x) (g x)
+  meas_dist = Measurable.dist
 
-pub meas_bare_tan : Measurable Real.tan
-meas_bare_tan = meas_tan meas_any_id
+  pub meas_real_inner :
+      ⦃n : NormedAddCommGroup M⦄ ⦃i : InnerProductSpace ℝ M⦄ {f g : X → M} ⦃cX : Coded X⦄
+      ⦃mM : MeasurableSpace M⦄ ⦃o : OpensMeasurableSpace M⦄ ⦃c : SecondCountableTopology M⦄
+      → Measurable f
+      → Measurable g
+      → Measurable λ (x : X). ⟪ f x ， g x ⟫_⟨ ℝ ⟩
+  meas_real_inner = Measurable.inner
 
-pub meas_bare_sqrt : Measurable Real.sqrt
-meas_bare_sqrt = meas_real_sqrt meas_any_id
+  pub meas_val : ⦃mM : MeasurableSpace M⦄ {p : M → Ω} ⦃l : Late⦄ {f : X → Subtype p} ⦃cX : Coded X⦄
+      → Measurable f
+      → Measurable λ (x : X). (f x).0
+  meas_val = Measurable.Subtype-coe
 
-pub meas_bare_abs : Measurable (abs {α = ℝ})
-meas_bare_abs = meas_real_abs meas_any_id
+  pub meas_of_lp :
+      ⦃mM : MeasurableSpace M⦄ {p : ℝ≥0∞} ⦃l : Late⦄ {f : X → WithLp p M} ⦃cX : Coded X⦄
+      → Measurable f
+      → Measurable λ (x : X). (f x).of_lp
+  meas_of_lp {p} = meas_after (WithLp.Measurable-of_lp p M)
 
-pub meas_bare_fract : Measurable (Int.fract {α = ℝ})
-meas_bare_fract = meas_fract meas_any_id
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MeasurableSpace X⦄ where
+  mod _ ⦃d : PseudoMetricSpace X⦄ {x : X} {r : ℝ} ⦃o : OpensMeasurableSpace X⦄ where
+    pub meas_ball : MeasurableSet (ball x r)
+    meas_ball = MeasurableSet.ball
 
-pub meas_bare_nat_floor : Measurable (Nat.floor {α = ℝ})
-meas_bare_nat_floor = meas_nat_floor meas_any_id
+    pub meas_closed_ball : MeasurableSet (closed_ball x r)
+    meas_closed_ball = MeasurableSet.closed_ball
 
-pub meas_bare_nat_ceil : Measurable (Nat.ceil {α = ℝ})
-meas_bare_nat_ceil = meas_nat_ceil meas_any_id
+  pub meas_compact :
+      {s : Set X} ⦃t : TopologicalSpace X⦄ ⦃o : OpensMeasurableSpace X⦄ ⦃h : T2Space X⦄
+      → IsCompact s
+      → MeasurableSet s
+  meas_compact = IsCompact.measurable_set
 
-pub meas_bare_carg : Measurable Complex.arg
-meas_bare_carg = meas_carg meas_any_id
+  mod _ {p q : X → Ω} (hp : MeasurableSet (set_of p)) (hq : MeasurableSet (set_of q)) where
+    pub meas_set_and : MeasurableSet (set_of λ x. p x ∧ᵖ q x)
+    unfolding Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
+    meas_set_and = MeasurableSet.inter hp hq
 
-pub meas_bare_csin : Measurable Complex.sin
-meas_bare_csin = meas_csin meas_any_id
+    pub meas_set_or : MeasurableSet (set_of λ x. p x ∨ᵖ q x)
+    unfolding Set.Unwrapᵖ Set.union ◌∈ᵖ◌
+    meas_set_or = MeasurableSet.union hp hq
 
-pub meas_bare_ccos : Measurable Complex.cos
-meas_bare_ccos = meas_ccos meas_any_id
+mod _ ⦃l : Late⦄ {f : ℝ → ℝ} where
+  pub meas_monotone : Monotone f → Measurable λ x. f x
+  meas_monotone = Monotone.measurable
 
-pub meas_bare_clog : Measurable Complex.log
-meas_bare_clog = meas_clog meas_any_id
+  pub meas_antitone : Antitone f → Measurable λ x. f x
+  meas_antitone = Antitone.measurable
 
-pub meas_bare_conj : Measurable ⟦ conj ℂ ⟧
-meas_bare_conj = meas_conj meas_any_id
+pub meas_deriv : {f : ℝ → ℝ} → Measurable (deriv f)
+meas_deriv {f} = Measurable.deriv f
 
-pub ruleset bare_special_measurability = (meas_bare_arcsin, meas_bare_arccos, meas_bare_sinh,
-    meas_bare_cosh, meas_bare_tanh, meas_bare_sin, meas_bare_cos, meas_bare_exp, meas_bare_log,
-    meas_bare_tan, meas_bare_sqrt, meas_bare_abs, meas_bare_fract, meas_bare_nat_floor,
-    meas_bare_nat_ceil, meas_bare_carg, meas_bare_csin, meas_bare_ccos, meas_bare_clog,
-    meas_bare_conj)
+mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f : ℕ → X → ℝ} ⦃cX : Coded X⦄
+    (h : (n : ℕ) → Measurable (f n)) where
+  pub meas_converges :
+      MeasurableSet (set_of λ (x : X). ∃ᵖ λ (c : ℝ). Tendstoᵖ (λ n. f n x) at_top (𝓝 c))
+  meas_converges = MeasurableSet.exists_Tendsto h
+
+  pub meas_tends_to : {g : X → ℝ}
+      → Measurable g
+      → MeasurableSet (set_of λ (x : X). Tendstoᵖ (λ n. f n x) at_top (𝓝 (g x)))
+  meas_tends_to = MeasurableSet.Tendsto-fun h
+
+  pub meas_real_tsum : Measurable λ (x : X). ∑' λ n. f n x
+  meas_real_tsum = Measurable.tsum h
+
+pub ae_real_tsum {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MeasurableSpace X⦄ {μ : Measure X} {f : ℕ → X → ℝ}
+    → ((n : ℕ) → AeMeasurable (f n) μ)
+    → AeMeasurable (λ x. ∑' λ n. f n x) μ
+ae_real_tsum = AeMeasurable.tsum
+
+mod _ {a b : ℝ} where
+  pub meas_u_icc : MeasurableSet ⟦⟦ a ， b ⟧⟧
+  meas_u_icc = MeasurableSet.u_icc
+
+  pub meas_u_ioc : MeasurableSet (Ι a b)
+  meas_u_ioc = MeasurableSet.u_ioc
+
+-- At a function with no λ `search` doesn't fit a law on `λ x. g (f x)`.
+mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : MeasurableSpace M⦄ where
+  pub meas_bare_dist :
+      ⦃d : PseudoMetricSpace M⦄ {c : M} ⦃o : OpensMeasurableSpace M⦄ ⦃s : SecondCountableTopology M⦄
+      → Measurable (dist c)
+  meas_bare_dist = meas_dist Measurable.const Measurable.id'
+
+  pub meas_bare_inner :
+      ⦃n : NormedAddCommGroup M⦄ ⦃i : InnerProductSpace ℝ M⦄ {c : M} ⦃o : OpensMeasurableSpace M⦄
+      ⦃s : SecondCountableTopology M⦄
+      → Measurable (inner ℝ c)
+  meas_bare_inner = meas_real_inner Measurable.const Measurable.id'
+
+pub ruleset strongly_measurable_rules = (strongly_const, strongly_add, strongly_mul, strongly_sub,
+    strongly_neg, strongly_pow, strongly_smul, strongly_sum, strongly_norm,
+    StronglyMeasurable.indicator, strongly_of_Continuous, strongly_after, strong_of_MemLp,
+    strong_of_two, strong_of_on, strong_of_ContinuousOn, IntervalIntegrable.aestrongly_measurable)
+
+pub ruleset null_measurable_rules = (MeasurableSet.null_measurable_set, null_mem, null_eq,
+    AeMeasurable.NullMeasurableSet-preimage, NullMeasurableSet.union, NullMeasurableSet.inter,
+    NullMeasurableSet.diff, NullMeasurableSet.compl, NullMeasurableSet.i_union,
+    NullMeasurableSet.i_inter)
+
+pub ruleset measurable_set_rules = (meas_ball, meas_closed_ball, meas_u_icc, meas_u_ioc,
+    meas_set_and, meas_set_or, meas_converges, meas_tends_to, meas_compact, MeasurableSet.singleton,
+    MeasurableSet.insert, MeasurableSet.symm_diff, MeasurableSet.bi_union, MeasurableSet.bi_inter,
+    Finset.MeasurableSet-bi_union, Finset.MeasurableSet-bi_inter, MeasurableSet.univ-pi,
+    MeasurableSet.MeasurableSet-limsup, MeasurableSet.MeasurableSet-liminf,
+    MeasurableSet.to_measurable, MeasurableSet.support, Finset.measurable_set,
+    Set.Finite.measurable_set, Set.Countable.measurable_set)
+
+pub ruleset measurable_map_rules = (meas_dist, meas_real_inner, meas_val, meas_of_lp, meas_monotone,
+    meas_antitone, meas_deriv, meas_real_tsum, ae_real_tsum, Measurable.piecewise, AeMeasurable.id',
+    ae_norm, ae_smul, AeMeasurable.prod_mk, AeMeasurable.fst, AeMeasurable.snd,
+    AeMeasurable.add-measure, AeMeasurable.smul-measure, AeMeasurable.Complex-of_real,
+    AeMeasurable.cexp, meas_bare_dist, meas_bare_inner)

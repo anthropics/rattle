@@ -1,222 +1,240 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What it costs to inline a finished function, and which calls do so.
+//! What a search for instances to buy has reached, offered and bought.
 
-ghost { from Rattle.specializer.specs.Internal.Results use IsIndexed };
-ghost { from Rattle.specializer.specs.Internal.Tables use tables_of };
-ghost { use Rattle.specializer.specs.Internal.Terms.Steps as OfTerms };
-ghost { from Rattle.specializer.specs.Internal.Terms.Table use IsTable };
-ghost {
-  from Rattle.specializer.specs.Internal.Walking use CallsRecord, HoldsOfRows, IsMeasured, MayInline
-};
-ghost { from Rattle.specializer.types use code-Op as Kind };
-ghost { from Rattle.specializer_rules.specs.Moves use HasArms };
-ghost { from RattleLanguage.Types use Declarations };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.specializer.specs.Internal.Ids use AreOffers, AreShares, NameOffers, offer_in };
+ghost { from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow };
 
-use crate::builder::Builder;
-use crate::code::{Code, Instruction, Op, READS_LIST, Store};
-use crate::graph::{self, Graph, RecordId};
-use crate::library::Hint;
-use crate::policy::vectors::is_rare_work;
-use crate::policy::{LISTED_PER_INSTRUCTION, Site, is_black_box};
-use crate::table::NONE;
-use crate::terms::{SCALAR_COUNT, Terms, fields};
-use crate::walk::Walker;
-use mir::Statement;
+use crate::graph::RecordId;
+use crate::table::{NONE, Table};
+use std::collections::BinaryHeap;
 
-/// A value of up to this many words is paid for by the statements that use it.
-const FREE_WORDS: u32 = 12;
-
-/// Past that, this many words of a frame count as a statement.
-const WORDS_PER_STATEMENT: u32 = 4;
-
-/// What a function's callers need to know to inline it, as in its plan.
 #[derive(Clone, Copy)]
-pub(crate) struct Cost {
-    pub size: u32,
-    pub whole_size: u32,
+struct Account {
+    /// The latest search that has reached it.
+    search: u32,
+    /// At least the price of all that it reaches, or `NONE`. This only saves time.
+    ceiling: u32,
 }
 
-pub(crate) const NEVER: Cost = Cost {
-    size: NONE,
-    whole_size: NONE,
+const UNOPENED: Account = Account {
+    search: 0,
+    ceiling: NONE,
 };
 
-/// Inlining a function adds its stack memory to each frame of its caller. Large values take turns
-/// in a frame, so only the largest counts. Building the result doesn't, as a call needs room for that too.
-#[never_panics]
-pub(crate) fn cost_of(b: &mut Builder<'_>, g: &Graph<'_>, code: &Code, is_in_cycle: bool) -> Cost
-    requires inside {
-        code.now.instructions.start + code.now.instructions.len ≤ length b.old.store.instructions
-    }
-    requires measured { HoldsOfRows b.old.store.instructions code.now (IsMeasured b.old.terms) }
-    requires arms {
-        HoldsOfRows b.old.store.instructions code.now
-          λ it. it.op ≡ Kind.Switch → HasArms (tables_of b.old.store) it.c it.b
-    }
-    requires leaves {
-        HoldsOfRows b.old.store.instructions code.now
-          λ it. it.op ≡ Kind.Other → it.c < length b.old.store.others
-    }
-    requires calls {
-        HoldsOfRows b.old.store.instructions code.now
-          (CallsRecord b.old.terms (length g.now.records))
-    }
-    requires table { (declarations : Declarations) × IsTable declarations b.old.terms }
-    ensures store { b.new.store ≡ b.old.store }
-    ensures steps { OfTerms.Steps b.old.terms b.new.terms λ _. ⊤ }
-{
-    // Addresses and variables count for little, but not for nothing.
-    let mut cost = code.size.max(code.instructions.len / 4);
-    if is_in_cycle || cost > g.policy.favored_size {
-        return NEVER;
-    }
-    let (mut stored, mut largest, mut calls, mut latest) = (0u32, 0u32, 0u32, 0u32);
-    for position in code.instructions.start..b.store.instructions.end_of(code.instructions) {
-        let it = b.store.instructions.item(position);
-        if latest != 0 {
-            // A call that doesn't return is free.
-            if !matches!(it.op, Op::Unreachable) {
-                calls = calls.saturating_add(latest);
-            }
-            latest = 0;
-        }
+#[derive(Clone, Copy)]
+pub struct Offer {
+    pub instance: RecordId,
+    pub rank: u32,
+    /// The offer of its caller, or `NONE`.
+    pub caller: u32,
+    /// Whether that caller reaches more than the fuel, and was bought since its claim is too small to share.
+    pub is_below_large: bool,
+}
 
-        match it.op {
-            Op::Storage => {
-                stored = stored.saturating_add(large_words(&mut b.terms, it));
-                continue;
-            }
-            Op::Switch => {
-                cost = cost.saturating_add(b.store.listed_by(it) / LISTED_PER_INSTRUCTION);
-                continue;
-            }
-            Op::Other if is_rare_work(&b.store, it) || is_black_box(&b.store, it) => return NEVER,
-            Op::Other | Op::Call => latest = cost_of_call(&b.store, &b.terms, g, it),
-            _ => {}
-        }
+/// What a function buys with its own fuel, if the class is `NONE`. Otherwise it is what any function
+/// gets for 2 to that power, starting from an instance.
+#[derive(Clone, Copy)]
+pub struct Purchase {
+    pub buyer: RecordId,
+    pub class: u32,
+}
 
-        if it.has(READS_LIST) {
-            cost = cost.saturating_add(it.b / LISTED_PER_INSTRUCTION);
+/// An instance that is left to another purchase.
+#[derive(Clone, Copy)]
+pub struct Share {
+    pub instance: RecordId,
+    pub purchase: Purchase,
+}
+
+/// A key's lower half names an offer.
+const HALF: u64 = 0x1_0000_0000;
+
+#[derive(Drop)]
+pub struct Ledger {
+    /// One for each record.
+    accounts: Table<Account>,
+    search: u32,
+    /// For each function, the latest search that has met a copy of it.
+    met: Table<u32>,
+    /// What the latest search has bought, in order.
+    pub bought: Table<RecordId>,
+    /// Those of them that it has yet to explore.
+    pending: Table<RecordId>,
+    offers: Table<Offer>,
+    /// The complement of an offer's rank at its price, and then of its index.
+    best: BinaryHeap<u64>,
+    /// What the latest search has left to others.
+    pub shares: Table<Share>,
+    ghost has_bought: { AreBelow bought (length accounts) },
+    ghost has_pending: { AreBelow pending (length accounts) },
+    ghost has_offers: { AreOffers offers (length accounts) },
+    ghost has_best: { NameOffers best (length offers) },
+    ghost has_shares: { AreShares shares (length accounts) },
+}
+
+impl Ledger {
+    ghost { from Rattle.specializer.specs.Internal.Ids use IsOffer };
+    ghost { from RattleLemmas.Options use IfSome };
+
+    #[never_panics]
+    pub fn new() -> Self {
+        Ledger {
+            accounts: Table::new(),
+            search: 0,
+            met: Table::new(),
+            bought: Table::new(),
+            pending: Table::new(),
+            offers: Table::new(),
+            best: BinaryHeap::new(),
+            shares: Table::new(),
         }
-        if it.ty < SCALAR_COUNT || matches!(it.op, Op::Construct) && it.ty == code.result {
-            continue;
-        }
-        largest = largest.max(large_words(&mut b.terms, it));
     }
-    let size = cost.saturating_add(stored.saturating_add(largest) / WORDS_PER_STATEMENT);
-    Cost {
-        size,
-        whole_size: size.saturating_add(calls).saturating_add(latest),
+
+    /// Starts a search among this many records.
+    #[never_panics]
+    pub fn start(&mut self, count: u32)
+        ensures { length self.new.accounts ≡ count }
+    {
+        self.search = self.search.wrapping_add(1);
+        self.bought.clear();
+        self.pending.clear();
+        self.offers.clear();
+        self.best.clear();
+        self.shares.clear();
+        self.accounts.resize(count, UNOPENED);
+    }
+
+    /// There are this many records now.
+    #[never_panics]
+    pub fn open_accounts(&mut self, count: u32)
+        requires { length self.old.accounts ≤ count }
+        ensures accounts { length self.new.accounts ≡ count }
+        ensures offers { self.new.offers ≡ self.old.offers }
+    {
+        self.accounts.grow(count, UNOPENED);
+    }
+
+    /// It is another for each search.
+    #[never_panics]
+    pub fn search(&self) -> u32 {
+        self.search
+    }
+
+    #[never_panics]
+    pub fn ceiling(&self, id: RecordId) -> u32
+        requires { id < length self.now.accounts }
+    {
+        self.accounts.item(id).ceiling
+    }
+
+    #[never_panics]
+    pub fn lower_ceiling(&mut self, id: RecordId, ceiling: u32)
+        requires { id < length self.old.accounts }
+        ensures accounts { length self.new.accounts ≡ length self.old.accounts }
+        ensures bought { self.new.bought ≡ self.old.bought }
+    {
+        let account = self.accounts.item(id);
+        let ceiling = ceiling.min(account.ceiling);
+        self.accounts.put(id, Account { ceiling, ..account });
+    }
+
+    /// Says whether this search hadn't reached it.
+    #[never_panics]
+    pub fn reach(&mut self, id: RecordId) -> bool
+        requires { id < length self.old.accounts }
+        ensures accounts { length self.new.accounts ≡ length self.old.accounts }
+        ensures offers { self.new.offers ≡ self.old.offers }
+    {
+        let (account, search) = (self.accounts.item(id), self.search);
+        self.accounts.put(id, Account { search, ..account });
+        account.search != search
+    }
+
+    /// Says whether this search hadn't met a copy of this function, which is one of `count`.
+    #[never_panics]
+    pub fn meet(&mut self, function: u32, count: u32) -> bool
+        requires { function < count }
+        ensures { self.new.accounts ≡ self.old.accounts }
+    {
+        self.met.grow(count, 0);
+        let latest = self.met.item(function);
+        self.met.put(function, self.search);
+        latest != self.search
+    }
+
+    #[never_panics]
+    pub fn buy(&mut self, id: RecordId)
+        requires { id < length self.old.accounts }
+        ensures accounts { self.new.accounts ≡ self.old.accounts }
+        ensures offers { self.new.offers ≡ self.old.offers }
+    {
+        self.bought.push(id);
+    }
+
+    /// It is to be explored later.
+    #[never_panics]
+    pub fn buy_unexplored(&mut self, id: RecordId)
+        requires { id < length self.old.accounts }
+        ensures accounts { self.new.accounts ≡ self.old.accounts }
+    {
+        self.bought.push(id);
+        self.pending.push(id);
+    }
+
+    #[never_panics]
+    pub fn share(&mut self, share: Share)
+        requires {
+            (share.instance < length self.old.accounts)
+            × (share.purchase.buyer < length self.old.accounts)
+        }
+        ensures accounts { self.new.accounts ≡ self.old.accounts }
+    {
+        self.shares.push(share);
+    }
+
+    #[never_panics]
+    pub fn next_pending(&mut self) -> Option<RecordId>
+        ensures accounts { self.new.accounts ≡ self.old.accounts }
+        ensures is_record { IfSome result λ id. id < length self.old.accounts }
+    {
+        self.pending.pop()
+    }
+
+    #[never_panics]
+    pub fn offer(&self, index: u32) -> Offer
+        requires { index < length self.now.offers }
+        ensures { IsOffer (length self.now.accounts) (length self.now.offers) result }
+    {
+        self.offers.item(index)
+    }
+
+    /// The offer with the least `order` is the best, and among those the earliest.
+    #[never_panics]
+    pub fn add_offer(&mut self, offer: Offer, order: u32)
+        requires { IsOffer (length self.old.accounts) (length self.old.offers) offer }
+        ensures accounts { self.new.accounts ≡ self.old.accounts }
+        ensures offers { length self.old.offers ≤ length self.new.offers }
+    {
+        let index = self.offers.push(offer);
+        self.best.push(key_of(order, index));
+    }
+
+    /// Gives its index.
+    #[never_panics]
+    pub fn take_best(&mut self) -> Option<u32>
+        ensures accounts { self.new.accounts ≡ self.old.accounts }
+        ensures is_offer { IfSome result λ index. index < length self.new.offers }
+    {
+        let key = self.best.pop()?;
+        Some(((u64::MAX - key) % HALF) as u32)
     }
 }
 
-/// The callee's whole cost, or 0 if this is no call.
-#[never_panics]
-fn cost_of_call(store: &Store<'_>, terms: &Terms<'_>, g: &Graph<'_>, it: Instruction) -> u32
-    requires leaf { it.op ≡ Kind.Other → it.c < length store.now.others }
-    requires call { CallsRecord terms.now (length g.now.records) it }
+#[total]
+fn key_of(order: u32, index: u32) -> u64
+    ensures { offer_in result ≡ index }
 {
-    if let Op::Other = it.op {
-        let mut statements = store.others[it.c as usize].statement.clone();
-        let is_call = matches!(statements.next(), Some(Statement::Call(..)));
-        return if is_call { NONE } else { 0 };
-    }
-    if !matches!(it.op, Op::Call) {
-        return 0;
-    }
-    g.plan(terms.known(it.c).memo).whole_cost
-}
-
-#[never_panics]
-fn large_words(terms: &mut Terms<'_>, it: Instruction) -> u32
-    requires measured { IsMeasured terms.old it }
-    requires table { (declarations : Declarations) × IsTable declarations terms.old }
-    ensures steps { OfTerms.Steps terms.old terms.new λ _. ⊤ }
-    ensures more { length terms.old.nodes ≤ length terms.new.nodes }
-{
-    let ty = match it.op {
-        Op::Storage => it.c,
-        Op::Nothing
-        | Op::Parameter
-        | Op::Literal
-        | Op::Set
-        | Op::Field
-        | Op::Element
-        | Op::Further
-        | Op::Store
-        | Op::EndStorage
-        | Op::Block
-        | Op::EndBlock
-        | Op::Loop
-        | Op::EndLoop
-        | Op::Switch
-        | Op::Case
-        | Op::EndSwitch
-        | Op::Exit
-        | Op::Return
-        | Op::Abort(_)
-        | Op::Unreachable => return 0,
-        _ => it.ty,
-    };
-    if ty < SCALAR_COUNT {
-        return 0;
-    }
-    fields::bound(terms, ty).words.saturating_sub(FREE_WORDS)
-}
-
-#[inline]
-#[never_panics]
-pub(crate) fn inlinable(
-    terms: &Terms<'_>,
-    g: &Graph<'_>,
-    w: &Walker,
-    id: RecordId,
-    is_decided: bool,
-    is_in_loop: bool,
-) -> Option<Code>
-    requires { (id < length g.now.records) × IsIndexed terms.now g.now }
-    ensures { IfSome result (MayInline g.now w.now id) }
-{
-    let (record, plan) = (g.records.item(id), g.plan(id));
-    // A call from outside a cycle only begins its turns, so inlining it saves little.
-    let is_outside = (plan.cycle != NONE) & (plan.cycle != w.cycle);
-    if plan.cost == NONE || is_outside || record.code == NONE {
-        return None;
-    }
-    let template = graph::template_of(terms, g, id);
-    let code = g.codes.item(record.code);
-    let site = Site {
-        is_in_loop,
-        helps: w.helps,
-    };
-    // The library's own code for it is at least as good, and its callees are inlined there. But a
-    // helper is likely to be called in a loop, and one that insists may be twice as large.
-    let insists = matches!(template.hint, Hint::Always);
-    let largest = if template.is_below & !is_in_loop & !w.is_below & !w.helps {
-        g.policy.tiny_size.saturating_mul(if insists { 2 } else { 1 })
-    } else {
-        g.policy.largest_inlined(template, plan, &code, site)
-    };
-    // Only one arm is copied then.
-    let is_small = (plan.cost <= largest) | is_decided;
-    let suits = is_small & !((w.sleeps | code.sleeps) & (w.asks | code.asks));
-    if suits { Some(code) } else { None }
-}
-
-#[inline]
-#[never_panics]
-pub(crate) fn room_left(g: &Graph<'_>, room: u32, id: RecordId, is_decided: bool) -> Option<u32>
-    requires { id < length g.now.records }
-{
-    if is_decided {
-        return room.checked_sub(g.policy.tiny_size);
-    }
-    let cost = g.plan(id).cost;
-    if cost > g.policy.tiny_size {
-        return room.checked_sub(cost);
-    }
-    Some(room)
+    u64::MAX - (order as u64 * HALF + index as u64)
 }

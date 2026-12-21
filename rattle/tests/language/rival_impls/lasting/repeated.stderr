@@ -1,7 +1,9 @@
-error: this impl applies to some of the same types as `low::impl-Lasting-for-T`
- --> repeated.rt:9:1
-  |
-9 | impl low::Lasting for Loan<'_> {}
-  | ^
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "lookup",
+    deps = ["//library/std"],
+)

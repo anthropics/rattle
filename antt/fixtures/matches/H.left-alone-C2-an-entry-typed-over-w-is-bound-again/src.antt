@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use Nt, z, s, Eq, rf, Lv, param, Mem, mem, WF, wf
+from fx.src use g
 
-abbrev pub g : (l : Lv) → (m : Mem l) → (i : Nt) → (snd : Eq l (param (s i))) → WF l
-g _ m i rf = wf i
+abbrev cl-1 : (i : Nt) (m : Mem (param (s i))) → Id (WF (param (s i))) (g (param (s i)) m i rf) (wf i)
+cl-1 i m = refl

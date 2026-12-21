@@ -1,16 +1,11 @@
--- expect: reject [Scope] oops
+-- expect: reject [TypeMismatch] b
+-- message: which gives numerals no meaning
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A name that is not in scope rejects its own declaration group and the file goes on: the
--- declaration after it is admitted (it would be "DependsOnUnadmitted" if it used oops). A lexical,
--- layout or parse error still stops a file; there are a few
--- scope errors that do too.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- Two constructors, but neither takes the type itself: not the shape of the natural numbers
+-- (docs/elaborator/s4 §4.5 "numerals").
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev oops : ℕ
-oops = suc nope
-
-abbrev fine : ℕ
-fine = suc (suc zero)
+abbrev b : Bool
+b = 1

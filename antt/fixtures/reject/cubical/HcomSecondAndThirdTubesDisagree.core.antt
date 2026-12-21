@@ -1,11 +1,9 @@
 -- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The tubes of a composition agree PAIRWISE, each pair where both faces hold (docs/kernel/theory.md, H1). Each of the
--- three is the cap at 0. The first never holds with the second (j = 1, j = 0) or the third (k = 1, k = 0). The second
--- and third differ where j = 0 and k = 0 (p @ z, q @ z).
--- Accepted with tubes that are one where j = 0 and k = 0: accept/cubical/HcomSecondAndThirdTubesDisagreeTwin.core.antt.
+-- EVERY tube of a composition is the cap at the near end (docs/kernel/theory.md, H1). The first is. The second is b
+-- there, and the cap is a. Were it accepted, this would be a path from a to any b.
+-- Accepted with a path from a to b for the second tube: accept/cubical/HcomSecondTubeOffTheCapTwin.core.antt.
 
-bad : (A : Type 0) (a b c : A) (p : Path A a b) (q : Path A a c) (i j k : 𝕀) → A
-bad = λ A a b c p q (i j k : 𝕀). hcom 0 1 A [i = 0 ∧ j = 1 ∧ k = 1 ↦ _. a
-  | j = 0 ↦ z. p @ z | k = 0 ↦ z. q @ z] a
+bad : (A : Type 0) (a b : A) → Path A a b
+bad = λ A a b. ⟨i⟩ hcom 0 1 A [i = 0 ↦ _. a | i = 1 ↦ _. b] a

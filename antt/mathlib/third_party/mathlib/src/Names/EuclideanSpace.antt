@@ -1,40 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `EuclideanSpace`.
+-- What the library has under `Even`.
 
-pub from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace
-pub from mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace use
-    Orthonormal-single, Real-norm-sq-eq, ball-zero-eq, basis_fun-inner, basis_fun-repr,
-    basis_fun-to_basis, basis_fun_apply, closed_ball-zero-eq, coded, coe-proj, dist-eq, dist-sq-eq,
-    edist-eq, equiv, fact_eq_nat_finrank_fin, fin-AddEquiv-Prod, has_solid_norm, infinite,
-    inner-basis_fun_real, inner-eq-star-dot_product, inner-single_left, inner-single_right,
-    inner-to_lp-to_lp, is_ordered_add_monoid, lattice, nndist-eq, nnnorm-eq, norm-eq, norm-sq-eq,
-    pi_lp_congr_left-single, proj, projₗ, restrict₂_apply, single, sphere-zero-eq, sum-Equiv-Prod
-unfoldable pub from mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace use basis_fun, restrict₂
-pub from mathlib.Geometry.Euclidean.Volume.Measure.EuclideanSpace use
-    euclidean_hausdorff_measure-eq-volume
-pub from mathlib.Geometry.Manifold.Instances.Sphere.EuclideanSpace use
-    charted_space_real_fin, charted_space_real_fin_elem_hadd_nat, charted_space_sphere,
-    is_manifold_sphere
-pub from mathlib.Instances.SpecialCases.Analysis.EuclideanSpace use
-    contractible_space, path_connected_space
-pub from mathlib.Instances.SpecialCases.Measure.EuclideanSpace use measure_space
-pub from mathlib.MeasureTheory.Measure.Haar.InnerProductSpace.EuclideanSpace use
-    volume_preserving_symm_MeasurableEquiv-to_lp
-pub from mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls.EuclideanSpace use
-    volume-ball, volume-ball-Fin-three, volume-ball-Fin-two, volume-closed_ball,
-    volume-closed_ball-Fin-three, volume-closed_ball-Fin-two
-pub from mathlib.SolverAdapter.Copies.Spaces.EuclideanSpace use proper_space
+pub from mathlib.Algebra.CharP.Invertible.Even use all
+pub from mathlib.Algebra.Group.Even use Even
+pub from mathlib.Algebra.Group.Even.Even use
+    IsSquare-pow, IsSquare-zpow, add, add_self, decidable_pred, exists_add_self, exists_two-nsmul,
+    fold, iff_exists_add_self, iff_exists_two-nsmul, map, neg, nsmul_left, nsmul_right, of_mul_iff,
+    op_iff, sub, subset-image-Even, to_add_iff, two-nsmul, «unfold», unop_iff, zero, zsmul_left,
+    zsmul_right
+pub from mathlib.Algebra.Group.Irreducible.Lemmas.Even use not-AddIrreducible
+pub from mathlib.Algebra.Order.Field.Power.Even use zpow-abs, zpow-pos, zpow-pos_iff, zpow_nonneg
+pub from mathlib.Algebra.Order.Group.Unbundled.Abs.Even use abs
+pub from mathlib.Algebra.Order.Ring.Abs.Even use mod-Even, mod-Even_iff, pow-abs
+pub from mathlib.Algebra.Order.Ring.Basic.Even use
+    add-pow-le, pow-le-pow_of_nonpos, pow-lt-pow_of_nonpos, pow-pos, pow-pos_iff, pow_nonneg
+pub from mathlib.Algebra.Order.Sub.Basic.Even use tsub
+pub from mathlib.Algebra.Ring.Int.Parity.Even use nat_abs
+pub from mathlib.Algebra.Ring.Parity.Even use
+    Odd-add, add-Odd, add-one, add-two, iff_exists_two-mul, iff_two-dvd, iff_two-dvdᵖ, mul_left,
+    mul_right, mul_rightᵖ, neg-one-pow, neg-one-zpow, neg-pow, neg-two, neg-zpow, of_IsUnit-two,
+    one-add, pow_of_ne-zero, sub-Odd, sub-one, sub-two, trans_dvd, two, two-dvd, two-mul
+pub from mathlib.Analysis.Convex.Mul.Even use ConvexOn-pow
+pub from mathlib.Analysis.Convex.SpecificFunctions.Deriv.Even use StrictConvexOn-pow
+pub from mathlib.Data.Int.Cast.Lemmas.Even use int_cast
+pub from mathlib.Data.Nat.Cast.Basic.Even use nat_cast
+pub from mathlib.Data.Nat.Totient.Even use eq_of_totient-eq-totient
+pub from mathlib.Data.ZMod.Basic.Even use int_cast-ZMod-two, nat_cast-ZMod-two
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace.basis_fun-inner,
-    mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace.basis_fun-repr,
-    mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace.basis_fun_apply,
-    mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace.coe-proj,
-    mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace.inner-basis_fun_real,
-    mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace.restrict₂_apply,
-    mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls.EuclideanSpace.volume-ball-Fin-three,
-    mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls.EuclideanSpace.volume-ball-Fin-two,
-    mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls.EuclideanSpace.volume-closed_ball-Fin-three,
-    mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls.EuclideanSpace.volume-closed_ball-Fin-two)
+pub ruleset simps = (mathlib.Algebra.CharP.Invertible.Even.all,
+    mathlib.Algebra.Group.Even.Even.IsSquare-zpow, mathlib.Algebra.Group.Even.Even.add_self,
+    mathlib.Algebra.Group.Even.Even.of_mul_iff, mathlib.Algebra.Group.Even.Even.to_add_iff,
+    mathlib.Algebra.Group.Even.Even.zero, mathlib.Algebra.Group.Even.Even.zsmul_left,
+    mathlib.Algebra.Ring.Parity.Even.add-one, mathlib.Algebra.Ring.Parity.Even.add-two,
+    mathlib.Algebra.Ring.Parity.Even.mul_left, mathlib.Algebra.Ring.Parity.Even.mul_right,
+    mathlib.Algebra.Ring.Parity.Even.mul_rightᵖ, mathlib.Algebra.Ring.Parity.Even.neg-pow,
+    mathlib.Algebra.Ring.Parity.Even.one-add, mathlib.Algebra.Ring.Parity.Even.sub-one,
+    mathlib.Algebra.Ring.Parity.Even.sub-two, mathlib.Algebra.Ring.Parity.Even.two)

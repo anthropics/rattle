@@ -1,503 +1,390 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The instructions that give a word without arithmetic, and literals.
+-- A value is built from its fields, where the next instruction puts it if it can be.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Adding use Finds, Has, always, the_word
-from Rattle.flat.specs.Internal.Code.Computing use ComputesIf
-from Rattle.flat.specs.Internal.Code.Handle use tables_in
-from Rattle.flat.specs.Internal.Code.Reading use IsAbout, IsRow, Source, State, frame_in
-from Rattle.flat.specs.Internal.Code.Values use LooksUp, MakesNumber, ReadsOperand
-from Rattle.flat.specs.Internal.Data use Extends, Goes, IsNumber, IsWord, Lowers, Points, made_of
-from Rattle.flat.specs.Internal.Fine use AreFine, Makes
-from Rattle.flat.specs.Internal.Operating use Exposes
-from Rattle.flat.specs.Internal.Types use IsWordType
-from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value
+pub mod Rooms
+pub mod Operands
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
+from Rattle.flat.specs.Internal.Aggregates use AddsTag, Constructs, Fields
+from Rattle.flat.specs.Internal.Code.Computing use ComputesFor
+from Rattle.flat.specs.Internal.Code.Handle use terms_in
+from Rattle.flat.specs.Internal.Code.Lending use last_use
+from Rattle.flat.specs.Internal.Code.Loans use
+    FindsRoom, IsRoomFor, MayRun, for_place, for_result, for_variable
+from Rattle.flat.specs.Internal.Code.Reading use Reads, Runs, Source, State, frame_in
+from Rattle.flat.specs.Internal.Code.Values use FindsShape
+from Rattle.flat.specs.Internal.Data use Extends, IsFit, IsWord, made_of
+from Rattle.flat.specs.Lemmas.Readers.Code.Achieving use fit_after
 from Rattle.flat.specs.Lemmas.Readers.Code.Computing.Preparing use
-    IsTyped, Prepares, brings_words, builds, computed, computing, fetching, has_form, looking,
-    numbering, prepares_both, prepares_nothing, prepares_then, same_operands
-from Rattle.flat.specs.Lemmas.Readers.Code.Computing.Scalars use has_no_owner
-from Rattle.flat.specs.Lemmas.Readers.Code.Computing.Stepping use is_whole_word
-from Rattle.flat.specs.Lemmas.Readers.Code.Straight use building, with_lowerer
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Dereferencing.Addresses use spells_pointer
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating use
-    Has as HasAt, evaluates_operand, has_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Measures use
-    IsMeasure, evaluates_align, evaluates_number, evaluates_size, holds_usize, spells_usize
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use reaches_keeping, reaches_showing
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use folds_constant
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use Lasts, goes_less, is_further, points_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use scalar_side, still_word
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Places use as_word, at_value, holds_pointer
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use same_lists
-from Rattle.flat.specs.Lemmas.Readers.Operating.Literals use constant_is_of
-from Rattle.flat.specs.Ready use IsFormOf
+    Start, computing, has_form, looking, same_operands, staged, started
+from Rattle.flat.specs.Lemmas.Readers.Code.Constructing.Operands use
+    IsConstruct, IsListed, ListsFields
+from Rattle.flat.specs.Lemmas.Readers.Code.Constructing.Rooms use
+    HasAddress, finds_address, leaves_built
+from Rattle.flat.specs.Lemmas.Readers.Code.Straight use
+    only_lowerer, reads_both, reads_lowering, reads_then, runs_after, runs_both, runs_less,
+    runs_straight, with_lowerer
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Filling use Assembles
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Gathering use AreThere
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use is_memory
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Pieces use Gathers, HoldsAll
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Placing use
+    Gathered, all_gathered, places_built
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Tagging use is_tagged
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Taking use IsOffsetOf, IsShapeOf
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use Reaches
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use is_further
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_there
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use ends_before
+from Rattle.flat.specs.Open use count
+from Rattle.flat.specs.Types.FromCodeReader use Reader
 from Rattle.flat.types use
-    builder-Builder as Builder, data-Datum as Datum, data-Lowerer as Lowerer,
-    data-Type as Written-Type
-from Rattle.flat_ir.specs.Words use Word, is_marked, plain, target_of
-from Rattle.flat_rules.specs.Lemmas.Pointing use marked_everywhere
-from Rattle.flat_rules.specs.Lemmas.Reading.Giving use Offers, at_once, evaluates_by_giving, faults
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    covers_itself, covers_nothing, moves_less, moves_then
-from Rattle.flat_rules.specs.Lemmas.Reading.Places.Reaching use Aims
-from Rattle.flat_rules.specs.Reading.Known use Run, reader_of
-from Rattle.flat_rules.specs.Reading.Moving use Facts, Made, nothing
+    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type
+from Rattle.flat_rules.specs.Reading.Known use IsSettled, start_of
+from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
+from Rattle.layout.specs.Lemmas.Functions use ids_are_sound
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.specs.Types.Shape use Shape
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_typed
-from Rattle.o3_rules.specs.Lemmas.Values.Places use index_word
-from Rattle.o3_tracking.specs.Homes use IsImage
 from Rattle.o3_tracking.specs.Known use Known
-from Rattle.specializer.specs.Handles use specializer_in
-from Rattle.specializer.specs.Internal.Building use HasBits
-from Rattle.specializer.specs.Session use IsNumberOf
-from Rattle.specializer.specs.Types.CodeStore use Store
 from Rattle.specializer.types use code-Instruction as Instruction
-from Rattle.x64_refinement.specs.Lemmas.Places.Parts use the_value
-from RattleDenotation.Context use Context, as_usize, concrete, gives, usize_value
-from RattleDenotation.Expressions use Locals, evaluate, read
-from RattleIntegers.Integer use pos
-use RattleLanguage.Bytes
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use is_some
+from RattleDenotation.Context use Context
+from RattleDenotation.Expressions use read
+from RattleLanguage.Options use traverse
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Target use unsigned_word
 from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value, int, ptr
-from RattleLemmas.Options use IsSome, MatchOption
-from RattleLists.Cases use by_test, same_found
-from RattleLists.Elements use mapped_from
-from RattleSpecializer.Code use Constant, Op, constant_at
-use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use at
-from native.Bool use all_below, ltb, of_all_below
+from RattleLanguage.Value use Value
+from RattleLists.Cases use same_found
+from RattleLists.Members use in_parts
+from RattleSpecializer.Code use Op, slice
+from RattleSpecializer.Meaning use Each, IsOperand, Ready, local_of
+from native.Bool use eqb
 from native.List use length
-from std.Bool use Bool, false, not, true
-from std.List use [], ◌∷◌
+from std.Bool use Bool, not, true
+from std.List use List, [], ◌++◌
 from std.Logic use inl, inr
-from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use none as None, some, some as Some
+from std.Path use refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## What MIR gives
+pub room_before : {source : Source} {here room : ℕ} {may_set may_store : Bool} (old new : Reader)
+    → Extends old.l new.l × (new.own.variables ≡ old.own.variables)
+    → IsRoomFor source new here may_set may_store room
+    → IsRoomFor source old here may_set may_store room
+room_before _ _ (extends, _) (for_result next same typed lends) =
+    for_result next (same ∙ extends.result.1)
+      (λ ty form large. sym extends.result.0 ∙ typed ty form large)
+      (rw extends.result.0 at lends)
+room_before _ _ (_, variables) (for_variable next same typed) =
+    for_variable next (rw variables at same) (rw variables at typed)
+room_before _ _ _ (for_place next same) = for_place next same
 
-mod _ {Good : Value → Type 1} (context : Context) (locals : Locals) where
-  offers_addr : (source : Mir.Operand)
-      → ((pointer : Pointer)
-          → read context locals source ≡ some (ptr pointer)
-          → Good (usize_value context pointer.address))
-      → Offers Good (evaluate context locals (Mir.intrinsic Mir.addr [ source ]))
-  offers_addr source good = by_value (read context locals source) refl
-    where
-      by_value : (found : Option Value)
-          → read context locals source ≡ found
-          → Offers Good (evaluate context locals (Mir.intrinsic Mir.addr [ source ]))
-      by_value (some (ptr pointer)) is_read = rw is_read (at_once _ (good pointer is_read))
-      by_value _ is_read = rw is_read faults
+pub if_allowed : {source : Source} {r : Reader} {here room : ℕ} {may_set may_store : Bool}
+    → IsRoomFor source r here may_set may_store room
+    → IsRoomFor source r here true true room
+if_allowed (for_result next same typed lends) = for_result next same typed lends
+if_allowed (for_variable (op, value, _) same typed) = for_variable (op, value, refl) same typed
+if_allowed (for_place (op, value, _) same) = for_place (op, value, refl) same
 
-  offers_with_addr : (first second : Mir.Operand)
-      → ((pointer : Pointer) (value : Value) (address : ℕ)
-          → (read context locals first ≡ some (ptr pointer))
-            × (read context locals second ≡ some value)
-          → as_usize context value ≡ some address
-          → Good (ptr (record pointer { address = address })))
-      → Offers Good (evaluate context locals (Mir.intrinsic Mir.with_addr [ first, second ]))
-  offers_with_addr first second good =
-      by_values (read context locals first) (read context locals second) refl refl
-    where
-      by_number : (pointer : Pointer) (value : Value) (found : Option ℕ)
-          → (read context locals first ≡ some (ptr pointer))
-            × (read context locals second ≡ some value)
-          → as_usize context value ≡ found
-          → Offers Good (evaluate context locals (Mir.intrinsic Mir.with_addr [ first, second ]))
-      by_number pointer value (some address) are_read is_number =
-          rw (are_read.0, are_read.1, is_number)
-            (at_once _ (good pointer value address are_read is_number))
-      by_number _ _ none are_read is_number = rw (are_read.0, are_read.1, is_number) faults
+is_shape_of :
+    (layouts : Layouts) (declarations : Declarations) (shape other : ShapeId) (parts : Shape)
+    (own : Concrete)
+    → (Some shape ≡ Some other) × (Some parts ≡ (answers_of layouts).get shape)
+    → StandsFor layouts declarations other own
+    → IsShapeOf declarations parts own
+is_shape_of layouts declarations shape other _ own (same, has_parts) stands =
+    let equal : other ≡ shape = cc only same in
+    rw (← has_parts) at ((ids_are_sound layouts declarations).get shape own (rw equal at stands))
 
-      by_values : (one other : Option Value)
-          → read context locals first ≡ one
-          → read context locals second ≡ other
-          → Offers Good (evaluate context locals (Mir.intrinsic Mir.with_addr [ first, second ]))
-      by_values (some (ptr pointer)) (some value) is_first is_second =
-          by_number pointer value _ (is_first, is_second) refl
-      by_values none _ is_first _ = rw is_first faults
-      by_values (some _) none is_first is_second = rw (is_first, is_second) faults
-      by_values (some _) (some _) is_first is_second = rw (is_first, is_second) faults
+are_listed : {source : Source} {here : ℕ} {before : Ready} (row : Instruction)
+    → IsConstruct row here source
+    → MayRun source before here
+    → row.a + row.b ≤ length source.store.lists
+are_listed {source} {here} row (is_row, is_op) may =
+    let (a, b, _, _) = same_operands source row here is_row in
+    let (_, acts) = may.acts (rw is_op) in
+    let (_, (_, _, _, (small, _), _), _, _) = computing Op.construct (is_op, refl) acts in
+    rw (a, b) small
 
-on_target : (it : Run) (n : ℕ) (image : Bytes.Bytes)
-    → IsImage it.context.declarations (usize_value it.context n) image
-    → IsImage it.context.declarations (int Mir.u64 (pos n)) image
-on_target it n image =
-    subst (λ target. IsImage it.context.declarations (int (unsigned_word target) (pos n)) image)
-      (is_for_x86 (reader_of it))
+-- The type has no shape, so the function is declined.
+pub reads_unshaped :
+    (old listed typed last : State) (row : Instruction) (here : ℕ) (ty : Written-Type)
+    (entries : Fields) (is_lent is_placed : Bool) (result : Datum) {Did : Source → Type 1}
+    → ListsFields old row here listed entries row.b is_lent
+    → FindsShape listed typed row.ty None
+    → Reads typed last Did
+    → ComputesFor old last row here (λ op. op ≡ Op.construct) ty result is_placed
+reads_unshaped _ _ _ _ row here _ _ _ _ _ fields finds late =
+    reads_then (reads_both fields finds.reads) late
+      λ source (about, _) (_, fit) (about_listed, listing, look) _ (is_row, (is_op, _, _)) (idle, _)
+          before ready early may.
+        let start : Start source _ here before = record {
+          about = about;
+          is_fit = fit;
+          is_ready = ready;
+          are_earlier = early.0;
+          are_live = early.1;
+          may_run = may;
+        } in
+        let so_far =
+          listing before ((is_row, is_op), are_listed row (is_row, is_op) may, omega only)
+            (start, idle.0) in
+        let (_, _, (_, never, _)) = (look (started about_listed start so_far.runs).is_fit).holds in
+        absurd (cc only never)
 
-points_nowhere :
-    (own : Word) (object : ℕ) → is_marked 8 own ≡ false → ¬ (target_of own ≡ some object)
-points_nowhere own object plain_word found =
-    let test = λ (index : ℕ). not (is_some (own index).mark) in
-    let all : all_below 8 test ≡ true = grind_qf only plain_word in
-    cc only (
-      rw (marked_everywhere own object 0 found (omega only)) at
-        (of_all_below 8 test all 0 (omega only)))
+-- ## All but the last step
 
-value_aims_last : (it : Run) {made : Made} (now : MirState) (index : ℕ) (pointer : Pointer)
-    → index < made.position
-    → Lasts it made nothing (Aims it (at_value it index) pointer now)
-value_aims_last it now index _ early = record {
-  lasts = λ regs bytes next new changes (mark, points, follows). (mark,
-      (points_lasts it now index mark _ early).lasts regs bytes next new changes points,
-      rw changes.same.1 follows);
-}
+mod _ (old placed : State) (row : Instruction) (here : ℕ) (entries : Fields) (is_lent : Bool)
+    (room : ℕ) where
+  record IsPrepared (source : Source) (before : Ready) : Type 1 where
+    extra : Fields
+    gathers : Gathers (entries ++ extra) placed.r.l.fields
+    are_there : AreThere placed.r.l (entries ++ extra)
+    is_fit : IsFit placed.r.l.b
+    arguments : placed.r.l.arguments ≡ old.r.l.arguments
+    is_word : IsWord placed.r.l room
+    if_found :
+        ¬ (room ≡ 0)
+        → (last_use (frame_in source) here ≡ suc here)
+          × IsRoomFor source old.r here (not is_lent) (not is_lent) room
+    runs : Runs source old placed here before λ it plan scope.
+        (new : Lowerer) (result : Datum) (ty : Mir.Ty) (sources : List Mir.Operand) (known : Known)
+        (now : MirState) (own : Concrete) (values : List Value)
+        → (it.context ≡ (frame_in source).context) × (source.reading.value row.ty ≡ some own)
+        → Each (IsOperand (frame_in source)) (slice source.store.lists row.a row.b) sources
+        → IsSettled it scope known now
+        → traverse (read it.context known.locals) sources ≡ some values
+        → Gathered it scope
+            (made_of old.r.l)
+            (some (count old.r.l.b))
+            placed.r.l new room result
+            (local_of (frame_in source) here)
+            ty row.c sources entries extra
+            (IsListed scope is_lent)
+            (HasAddress source it here room)
+            known now own values
 
-pub has_bits : (store : Store) (value : ℕ) (found : prelude-Option ℕ)
-    → MatchOption found (value < 2 ^ 31) (HasBits store value)
-    → 2 ^ 31 ≤ value
-    → IsSome found
-has_bits _ _ (Some _) _ _ = refl
-has_bits _ _ None small large = absurd (omega only (small, large))
+  abbrev Prepares : Type 1
+  Prepares = Reads old placed λ source.
+      (before : Ready)
+      → IsConstruct row here source × (row.a + row.b ≤ length source.store.lists)
+      → Start source old here before × (old.r.l.fields ≡ [])
+      → IsPrepared source before
 
-mod _ (old : State) (row : Instruction) (here : ℕ) (ty : Written-Type) where
-  abbrev pub IsWordRow : Op → Source → Type 0
-  IsWordRow op source = IsTyped here (λ own. own ≡ op) ty source × ((as_word 0).ty ≡ ty)
+  prepares : (listed typed : State) (tagged : Lowerer) (shape : ShapeId) (parts : Shape)
+      → ListsFields old row here listed entries row.b is_lent
+      → FindsShape listed typed row.ty (Some shape)
+        × (Some parts ≡ (answers_of (terms_in typed.s).layouts).get shape)
+      → AddsTag typed.r.l tagged parts row.c
+      → FindsRoom (with_lowerer typed tagged) placed here (not is_lent) (not is_lent) room
+      → Prepares
+  prepares _ typed tagged shape parts fields (finds, has_parts) tags rooms =
+      let middle = with_lowerer typed tagged in
+      reads_then
+        (reads_both (reads_both fields (looking here {Given = λ _. Unit} finds))
+          (reads_lowering typed tagged {Claim = λ _. _} tags λ _ _ _ did. did))
+        rooms
+        λ source (_, about_middle) _ (about_typed, (about_listed, listing, look), tag) find before
+            (is_construct, small) (start, empty).
+          let so_far = listing before (is_construct, small, omega only) (start, empty) in
+          let at_listed = started about_listed start so_far.runs in
+          let looked = look at_listed.is_fit before tt at_listed in
+          let same_lowerer = looked.fact.0 in
+          let at_typed = started about_typed at_listed looked.runs in
+          let tagging =
+            is_tagged typed.r.l tagged parts row.c entries (rw same_lowerer so_far.gathers)
+              (tag at_typed.is_fit) in
+          let adding =
+            runs_straight typed middle at_typed.is_ready (only_lowerer typed tagged) tagging.runs
+              λ _ _ _ _ did. did in
+          let at_middle = started about_middle at_typed adding in
+          let found =
+            find at_middle.is_fit before at_middle.is_ready (start.are_earlier, at_middle.are_live)
+              start.may_run in
+          let to_typed = runs_both so_far.runs looked.runs in
+          let to_middle = runs_both to_typed adding in
+          let there_typed = subst⁻¹ (λ own. AreThere own entries) same_lowerer so_far.are_there in
+          let there_tagged : AreThere tagged (entries ++ tagging.extra) = λ entry is_in.
+            elim (in_parts entries tagging.extra entry is_in) [
+              | inl field ↦
+                  (still_there tagging.runs.writes.extends at_typed.is_fit.1 entry.1
+                      (there_typed entry field).0,
+                    (there_typed entry field).1)
+              | inr extra ↦ (tagging.are_there entry extra).0
+            ] in
+          let finding = found.runs.achieves in
+          record {
+            extra = tagging.extra;
+            gathers = rw found.lists.fields tagging.gathers;
+            are_there = λ entry is_in.
+                (still_there finding.extends at_middle.is_fit.1 entry.1
+                    (there_tagged entry is_in).0,
+                  (there_tagged entry is_in).1);
+            is_fit = fit_after finding at_middle.is_fit;
+            arguments = found.lists.arguments ∙ rw (tagging.keeps, same_lowerer) so_far.lists.0;
+            is_word = found.is_word;
+            if_found = λ given. ((found.if_found given).0,
+                room_before old.r middle.r
+                  (to_middle.achieves.extends, to_middle.achieves.variables)
+                  (found.if_found given).1);
+            runs =
+                runs_after to_middle found.runs
+                  λ it _ scope _ (_, (_, gathered, _), tagged_so) roomy new result ty sources known
+                      now own values (in_context, has_own) are_operands settled are_read.
+                    let (pieces, have, images, reaches) =
+                      gathered known now sources values settled are_operands are_read in
+                    let (id, is_id, stands) = looked.fact.1 own has_own in
+                    let (more, are_extra, are_tags, moving) = tagged_so known now own (
+                      subst⁻¹ (λ (context : Context). IsShapeOf context.declarations parts own)
+                        in_context
+                        (is_shape_of _ _ shape id parts own (is_id, has_parts) stands)) in
+                    let first = to_typed.achieves.extends in
+                    let (goes_on, aims) = roomy known now settled in
+                    all_gathered it scope _ _ typed.r.l tagged placed.r.l new room result _ ty row.c
+                      sources entries tagging.extra _ _ known now own values pieces more
+                      (have, images)
+                      (λ index entry is_entry.
+                        subst⁻¹
+                          (λ (context : Context).
+                            IsOffsetOf context.declarations own row.c index entry.0)
+                          in_context (so_far.offsets index entry own is_entry has_own))
+                      (are_extra, are_tags, λ entry is_in. (tagging.are_there entry is_in).1)
+                      (there_typed, there_tagged)
+                      ((tagging.runs.writes.extends, finding.extends), is_further it first)
+                      (subst⁻¹
+                        (λ l.
+                          Reaches it (made_of old.r.l) (some (count old.r.l.b)) 0 l known now
+                            (HoldsAll it now l pieces))
+                        same_lowerer reaches)
+                      moving (finds_address source it here room middle placed goes_on aims);
+          }
 
-  bits_of : (source : Source)
-      → IsAbout source old
-      → (value bits : ℕ) (half : Constant) → HasBits (tables_in old.s) value bits
-      → constant_at source.store value ≡ some half
-      → half.bits ≡ bits
-  bits_of source about value _ half stored found =
-      let listed = rw (← about.has_store) at found in
-      by_test (ltb value (2 ^ 31)) (λ small. absurd (cc only (rw small at listed)))
-        λ large.
-          let (entry, is_entry, is_half) =
-            mapped_from _ (tables_in old.s).constants _ (rw large at listed) in
-          let (_, other, is_other, has) = stored in rw (← is_half, same_found is_entry is_other) has
+  -- ## The last step
 
-  pub computes_addr : (new : State) (held : Datum)
-      → ReadsOperand old new row.a held
-      → (new.r.l.is_supported ≡ true → IsWordType held.ty)
-      → ComputesIf old new row here (IsWordRow Op.addr) (as_word held.at) false
-  computes_addr new held reads is_word =
-      let result = as_word held.at in
-      computed row result
-        (fetching here reads
-          λ source (is_row, ((is, _, _), _)). rw is (inl (same_operands source row here is_row).0))
-        λ source before ((is_row, ((is, _, forms), same)), _, supported) (((there, _), _), _).
-          let word = is_word supported in
-          ((rw word.2 at (scalar_side new.r.l held word.0 there), refl), rw is refl,
-            λ never. cc only (is, never),
-            λ statement acts.
-              let (_, (first, is_operand, is_it), typed, is_statement) =
-                computing _ (is, refl) acts in
-              (has_form source _ _ _ typed (rw same (forms statement acts)),
-                has_no_owner result refl,
-                λ it plan scope stage fetched _.
-                  brings_words source old here before it plan scope statement result stage
-                    (λ never. cc only never.0)
-                    (rw (is_statement, is_it)
-                      (evaluates_by_giving it (made_of old.r.l) _ _ _
-                        (HasAt it new.r.l result λ _. Unit) 0 _ stage.is_free stage.is_within
-                        (has_lasts it new.r.l result _)
-                        λ known now settled.
-                          offers_addr it.context known.locals first λ pointer is_read own typed_as.
-                            let (n, _, numbers, moving) = (fetched known now settled).0 word in
-                            let (image, is_image, _, _, _) =
-                              image_of_typed it.context _ own typed_as.1 in
-                            let (is_number, _) = numbers _ (first,
-                              rw (same_operands source row here is_row).0 is_operand, is_read) in
-                            let (small, _) =
-                              spells_usize it pointer.address image
-                                (on_target it pointer.address image is_image) in
-                            let equal : n ≡ pointer.address = omega only (is_number, small) in
-                            (0, image, is_image,
-                              goes_less it (covers_nothing it _ _) (λ _ _ _ shows. shows) moving
-                                λ regs bytes _ has.
-                                  let (_, found, number, _) = has.number in
-                                  (holds_usize it now new.r.l regs bytes held.at pointer.address 0
-                                      image is_image (rw (found, ← equal) number),
-                                    tt))))))
-
-  pub computes_with_addr : (middle last : State) (l : Lowerer) (first second : Datum)
-      → ReadsOperand old middle row.a first × (middle.r.l.is_supported ≡ true → IsWordType first.ty)
-      → ReadsOperand middle last row.b second
-        × (last.r.l.is_supported ≡ true → IsWordType second.ty)
-      → Exposes last.r.l l first.at
-      → ComputesIf old
-          (with_lowerer last l)
+  builds : (l : Lowerer) (ty : Written-Type) (result : Datum)
+      → Prepares
+      → (¬ (ty.form ≡ Form.Memory) → room ≡ 0)
+      → Constructs placed.r.l l ty room result
+      → ComputesFor old
+          (with_lowerer placed l)
           row here
-          (IsWordRow Op.with_addr)
-          (as_word second.at)
-          false
-  computes_with_addr middle last l first second (one, is_pointer) (other, is_number) exposes =
-      let result = as_word second.at in
-      let same_support : l.is_supported ≡ last.r.l.is_supported = rw exposes.keeps refl in
-      let lowers : Lowers last.r.l l (Unit {1}) = record {
-        was_supported = λ is. sym same_support ∙ is;
-        claim = λ _ _. tt;
-      } in
-      computed row result
-        (prepares_then l
-          {Fact = λ _.
-            (IsWordType first.ty × IsWordType second.ty)
-            × (IsWord l second.at × IsWord middle.r.l first.at × IsWord last.r.l second.at)
-            × (Extends old.r.l middle.r.l × Extends middle.r.l last.r.l × Extends old.r.l last.r.l)}
-          (prepares_both
-            (fetching here one λ source (is_row, ((is, _, _), _)).
-              rw is (inl (same_operands source row here is_row).0))
-            (fetching here other λ source (is_row, ((is, _, _), _)).
-              rw is (inr (inl (same_operands source row here is_row).1))))
-          lowers
-          λ _ _ (_, _, supported)
-              (((((there, _), _), ((also, _), _)), (early, late, middle_fit), _), extends, fit) _.
-            let was = lowers.was_supported supported in
-            let word = is_pointer (other.was_supported was) in
-            let number = is_number was in
-            let side : IsWord middle.r.l first.at =
-              rw word.2 at (scalar_side middle.r.l first word.0 there) in
-            let other_side : IsWord last.r.l second.at =
-              rw number.2 at (scalar_side last.r.l second number.0 also) in
-            let runs = exposes.runs (still_word late middle_fit.1 side) in
-            (((word, number), (still_word runs.writes.extends fit.1 other_side, side, other_side),
-                (early, late, extends)),
-              rw exposes.keeps (record { fields = refl; arguments = refl; outgoing = refl }), runs))
-        λ source before ((is_row, ((is, _, forms), same)), _, _)
-            (((word, number), (there, side, other_side), (early, late, extends)), _).
-          ((there, refl), rw is refl, λ never. cc only (is, never),
-            λ statement acts.
-              let (_, (address, is_address, (pointer, is_operand, is_it)), typed, is_statement) =
-                computing _ (is, refl) acts in
-              let (same_a, same_b, _, _) = same_operands source row here is_row in
-              (has_form source _ _ _ typed (rw same (forms statement acts)),
-                has_no_owner result refl,
-                λ it plan scope stage ((fetched, gotten), exposing) _.
-                  brings_words source old here before it plan scope statement result stage
-                    (λ never. cc only never.0)
-                    (rw (is_statement, is_it)
-                      (evaluates_by_giving it (made_of old.r.l) _ _ _ (HasAt it l result λ _. Unit)
-                        0 _ stage.is_free stage.is_within (has_lasts it l result _)
-                        λ known now settled.
-                          offers_with_addr it.context known.locals pointer address
-                            λ whole value at (is_whole, is_value) is_usize own typed_as.
-                              let (_, _, _, moving) = (fetched known now settled).0 word in
-                              let (n, small, numbers, counting) =
-                                (gotten known now settled).0 number in
-                              let moved = record whole { address = at } in
-                              let (image, is_image, _, _, _) =
-                                image_of_typed it.context (ptr moved) own typed_as.1 in
-                              let equal : n ≡ at % 2 ^ 64 =
-                                index_word it.context (is_for_x86 (reader_of it)) n value at
-                                  is_usize
-                                  (is_whole_word n value
-                                    (numbers value (address, rw same_b is_address, is_value)).0) in
-                              let Both : Facts = λ regs bytes.
-                                Points it now second.at none n regs bytes
-                                × Aims it (at_value it first.at) whole now regs bytes in
-                              (0, image, is_image,
-                                moves_then it (made_of last.r.l) {Between = Both}
-                                  (is_further it extends)
-                                  (covers_nothing it _ _, covers_nothing it _ _)
-                                  (reaches_keeping it {bound = 0} middle.r.l
-                                    (reaches_showing it middle.r.l moving) (is_further it early)
-                                    (omega only, covers_itself it (made_of old.r.l) nothing)
-                                    (value_aims_last it now first.at whole side.is_there.0)
-                                    (λ _ _ _ (shows, has). (shows,
-                                      has.aims whole
-                                        (inl (pointer, rw same_a is_operand, is_whole))))
-                                    counting)
-                                  (λ _ _ _ _ _ _ (has, aims). (has.number, aims))
-                                  (moves_less it (covers_itself it (made_of last.r.l) nothing)
-                                    (λ _ _ _ (_, (_, (found, has, _, _), _)). (found, has))
-                                    (λ regs bytes next new (_, (points, aims)) changes
-                                        (_, plain_word, is_plain, unmarked).
-                                      let (mark, (found, has, _, marks), follows) = aims in
-                                      (holds_pointer it now l next new image 0 second.at _ moved
-                                          (spells_pointer it moved image is_image).1 (none,
-                                            rw (← equal) (
-                                              (points_lasts it now second.at none n
-                                                  other_side.is_there.0).lasts
-                                                regs bytes next new changes points),
-                                            elim follows [
-                                              | inl public ↦ inl public
-                                              | inr (_, object, _, _, marked) ↦ absurd (
-                                                  points_nowhere found object
-                                                    (rw (same_found has is_plain) unmarked)
-                                                    (marks object marked))
-                                            ]),
-                                        tt))
-                                    (exposing known now))
-                                  λ _ _ _ _ _ _ _ _ (_, holds). holds)))))
+          (λ op. op ≡ Op.construct)
+          ty result
+          (not (eqb room 0))
+  builds l ty result early no_room constructs =
+      reads_then early (reads_lowering placed l {Claim = λ _. _} constructs λ _ _ _ did. did)
+        λ source (about, _) (_, fit) preparing build (is_row, (is_op, is_type, is_form)) (idle, _)
+            before ready earlier may.
+          let frame = frame_in source in
+          let start : Start source old here before = record {
+            about = about;
+            is_fit = fit;
+            is_ready = ready;
+            are_earlier = earlier.0;
+            are_live = earlier.1;
+            may_run = may;
+          } in
+          let (a, b, c, term) = same_operands source row here is_row in
+          let so_far =
+            preparing before ((is_row, is_op), are_listed row (is_row, is_op) may)
+              (start, idle.0) in
+          let (same_reach, filled) = build so_far.is_fit (is_type,
+            λ field is_in. so_far.are_there field (so_far.gathers.only field is_in).0,
+            so_far.is_word) in
+          let reaching = so_far.runs.achieves in
+          let whole = runs_both so_far.runs (
+            runs_straight placed (with_lowerer placed l) reaching.is_ready (only_lowerer placed l)
+              (record { writes = filled.writes; same_reach = same_reach }) λ _ _ _ _ did. did) in
+          let in_memory : ¬ (room ≡ 0) → ty.form ≡ Form.Memory = λ given. elim (is_memory ty.form) [
+            | inl form ↦ form
+            | inr other ↦ absurd (given (no_room other))
+          ] in
+          record {
+            is_there = (filled.is_there, rw filled.has_type is_type);
+            is_idle = (filled.lists.0, filled.lists.1 ∙ so_far.arguments ∙ idle.1);
+            if_folded = λ never. absurd (cc only (rw is_op at never));
+            if_acting = λ statement acts.
+                let (_, (written, sources, is_written, are_operands, is_rvalue), has_type,
+                    is_statement) =
+                  computing Op.construct (is_op, refl) acts in
+                let form = rw (← filled.has_type) at (is_form statement acts) in
+                let target_form = has_form source _ _ result.ty has_type form in
+                record {
+                  has_form = target_form;
+                  has_owner = λ _. (λ never. absurd (cc only (is_op, never)),
+                      λ never. absurd (cc only (is_op, never)));
+                  if_placed = λ is_placed.
+                      let given : ¬ (room ≡ 0) = grind_qf only is_placed in
+                      (rw filled.has_type (in_memory given), form, (so_far.if_found given).0,
+                        elim (filled.place (in_memory given)) [
+                          | inl (never, _) ↦ absurd (given never)
+                          | inr (_, same, _) ↦ rw same (if_allowed (so_far.if_found given).1)
+                        ]);
+                  names = λ position _ range is_call.
+                      let same : position ≡ here = omega only range in
+                      absurd (cc only (is_op, rw same at is_call));
+                  runs = runs_less whole λ it _ _ context (_, gets, assembles) _.
+                      let stage = staged result.ty start whole context target_form in
+                      let ends = ends_before filled.writes it.program stage.is_end in
+                      let in_context = stage.fits.is_function.1 in
+                      rw (is_statement, is_rvalue, ← c)
+                        (leaves_built start stage (inl is_op)
+                          (places_built _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (record {
+                            is_within = (stage.is_within, is_further it reaching.extends);
+                            suits = stage.suits;
+                            gathers = so_far.gathers;
+                            are_there = (so_far.are_there,
+                                omega only
+                                  (ends.is_end.is_longer, ends.is_end.is_shaped.is_small.0));
+                            is_type = rw filled.has_type is_type;
+                            nests = rw filled.has_type filled.nests;
+                            gets = λ known now own values settled is_own.
+                                let (_, is_meant, is_concrete, _, _) = is_written in
+                                gets l result written sources known now own values (in_context,
+                                    rw (term, same_found (rw in_context at is_own) is_concrete)
+                                      is_meant)
+                                  (rw (a, b) are_operands.1) settled;
+                            assembles = λ known now mark address.
+                                subst⁻¹
+                                  (λ (own : Written-Type).
+                                    (own.form ≡ Form.Memory
+                                      → room ≡ 0
+                                      → address ≡ start_of it (length placed.r.l.b.objects))
+                                    → Assembles it placed.r.l l own room result known now mark
+                                        address)
+                                  filled.has_type
+                                  λ is_new asked. assembles known now asked mark address is_new;
+                          }))
+                          are_operands.1 form
+                          (reaching.extends, reaching.is_ready, reaching.variables, so_far.is_fit.1)
+                          (ends, so_far.is_word) (rw (← filled.has_type) at filled.place)
+                          filled.writes.extends
+                          λ given. (rw filled.has_type (in_memory given), (so_far.if_found given).0,
+                            (so_far.if_found given).1));
+                };
+          }
 
-  pub computes_literal : (new : State) (low high : ℕ) (result : Datum)
-      → HasBits (tables_in old.s) row.a low × HasBits (tables_in old.s) row.b high
-      → result.ty ≡ ty
-      → MakesNumber old new row.ty low high result
-      → ComputesIf old new row here (IsTyped here (λ op. op ≡ Op.literal) ty) result false
-  computes_literal new low high result (has_low, has_high) same makes =
-      computed row result (numbering here makes λ _ (_, (_, is_type, _)). rw same is_type)
-        λ source before ((is_row, (is, is_type, forms)), start, _) ((there, unset), _). ((there,
-            rw same is_type),
-          rw is refl, λ never. cc only (is, never),
-          λ statement acts.
-            let (_, (own, is_own, first, second, is_first, is_second, is_it), typed, is_statement) =
-              computing _ (is, refl) acts in
-            let (same_a, same_b, _, same_type) = same_operands source row here is_row in
-            let (meant, has, is_meant, _, _) = is_own in
-            let (other_type, also, has_that) = forms statement acts in
-            (rw same (has_form source _ _ ty typed (forms statement acts)),
-              λ _. (λ never. absurd (cc only (is, never)), λ never. absurd (cc only (is, never))),
-              λ it plan scope stage did _.
-                let context = stage.fits.is_function.1 in
-                let is_concrete : concrete it.context own ≡ some meant = rw context is_meant in
-                let form : IsFormOf it.context.declarations meant result.ty =
-                  rw (context, same, same_found has also) has_that in
-                brings_words source old here before it plan scope statement result stage
-                  (λ (in_memory, is_set). is_set (unset in_memory))
-                  (rw (is_statement, is_it,
-                      bits_of source start.about row.a low first has_low (rw same_a is_first),
-                      bits_of source start.about row.b high second has_high (rw same_b is_second))
-                    (evaluates_operand it (made_of old.r.l) _ scope _ 0 stage.is_free
-                      stage.is_within _ new.r.l (Mir.constant own (low + 2 ^ 64 * high)) result
-                      λ known now value _ is_read.
-                        (constant_is_of it known now own _ value is_read result meant is_concrete
-                            form,
-                          0, tt,
-                          goes_less it (covers_itself it _ _) (λ _ _ _ _. tt)
-                            (did known now own meant value (is_concrete, form, rw same_type has)
-                              is_read)
-                            λ _ _ _ holds. holds)))))
-
-  mod _ (middle : State) (b : Builder) (n result : ℕ) (small : n < 2 ^ 64)
-      (finds : Has middle.r.l.b 0 → Finds middle.r.l.b b (the_word result) (always (plain n)))
-      (fine : AreFine middle.r.l.b → Makes middle.r.l.b b false result) where
-    abbrev IsSo : (Layout → ℕ) → Declarations → Concrete → Type 0
-    IsSo measure declarations own =
-        (layout : Layout) → layout_of declarations own ≡ some layout → n ≡ measure layout
-
-    writes : (op : Op) (measure : Layout → ℕ)
-        → LooksUp old middle row.c (IsSo measure)
-        → Prepares old
-            (building middle b)
-            here
-            (λ source. IsRow row here source × IsWordRow op source)
-            (λ source.
-              (IsWord (building middle b).r.l result × (middle.r.l ≡ old.r.l))
-              × ((own : Concrete)
-                  → source.reading.value row.c ≡ some own
-                  → IsSo measure source.program.declarations own))
-            λ _ it _ _.
-              Unit {1}
-              × ((known : Known) (now : MirState) (asked : Unit {0})
-                  → Goes middle.r.l
-                      (building middle b).r.l
-                      it known now nothing
-                      (λ _ _. Unit)
-                      (IsNumber it now result n))
-    writes _ _ looks =
-        prepares_then (building middle b).r.l (looking here looks) (builds middle.r.l b)
-          λ _ _ _ ((same, claim), _, fit) _.
-            let made = fine fit.1 in
-            (((made.1, same), claim), same_lists middle.r.l b middle.r.l.words,
-              folds_constant middle.r.l b n result
-                (finds (has_value middle.r.l.b 0 (any_side middle.r.l.b fit.1 false).is_there)) made
-                small)
-
-    is_measure : (source : Source) (it : Run) (measure : Layout → ℕ) (own : Mir.Ty)
-        → it.context ≡ (frame_in source).context
-        → Meaning.IsType (frame_in source) row.c own
-        → ((meant : Concrete)
-            → source.reading.value row.c ≡ some meant
-            → IsSo measure source.program.declarations meant)
-        → IsMeasure it measure own n
-    is_measure source _ _ _ same (meant, has, is_meant, _, is_laid_out) claim =
-        let (layout, has_layout) = the_value _ is_laid_out in
-        rw same λ other is_other. (layout, rw (same_found is_other is_meant) has_layout,
-          sym (claim meant has layout has_layout))
-
-    pub computes_size :
-        LooksUp old middle row.c (IsSo λ layout. layout.size)
-        → ComputesIf old (building middle b) row here (IsWordRow Op.size_of) (as_word result) false
-    computes_size looks =
-        computed row (as_word result) (writes Op.size_of _ looks)
-          λ source before ((is_row, ((is, _, forms), same)), _, _) (((word, unchanged), claim), _).
-            ((word, refl), rw is refl, λ never. cc only (is, never),
-              λ statement acts.
-                let (_, (own, is_type, is_it), typed, is_statement) = computing _ (is, refl) acts in
-                (has_form source _ _ _ typed (rw same (forms statement acts)),
-                  has_no_owner (as_word result) refl,
-                  λ it plan scope stage (_, did) _.
-                    brings_words source old here before it plan scope statement (as_word result)
-                      stage (λ never. cc only never.0)
-                      (rw (is_statement, is_it)
-                        (evaluates_size it (made_of old.r.l) _ scope _ 0 stage.is_free
-                          stage.is_within _ tt (building middle b).r.l result n
-                          (λ known now _.
-                            goes_less it (covers_itself it _ _) (λ _ _ _ _. tt)
-                              (rw unchanged at (did known now tt)) λ _ _ _ has. has)
-                          own
-                          (is_measure source it _ own stage.fits.is_function.1
-                            (rw (same_operands source row here is_row).2 is_type) claim)))))
-
-    pub computes_align :
-        LooksUp old middle row.c (IsSo λ layout. layout.align)
-        → ComputesIf old (building middle b) row here (IsWordRow Op.align_of) (as_word result) false
-    computes_align looks =
-        computed row (as_word result) (writes Op.align_of _ looks)
-          λ source before ((is_row, ((is, _, forms), same)), _, _) (((word, unchanged), claim), _).
-            ((word, refl), rw is refl, λ never. cc only (is, never),
-              λ statement acts.
-                let (_, (own, is_type, is_it), typed, is_statement) = computing _ (is, refl) acts in
-                (has_form source _ _ _ typed (rw same (forms statement acts)),
-                  has_no_owner (as_word result) refl,
-                  λ it plan scope stage (_, did) _.
-                    brings_words source old here before it plan scope statement (as_word result)
-                      stage (λ never. cc only never.0)
-                      (rw (is_statement, is_it)
-                        (evaluates_align it (made_of old.r.l) _ scope _ 0 stage.is_free
-                          stage.is_within _ tt (building middle b).r.l result n
-                          (λ known now _.
-                            goes_less it (covers_itself it _ _) (λ _ _ _ _. tt)
-                              (rw unchanged at (did known now tt)) λ _ _ _ has. has)
-                          own
-                          (is_measure source it _ own stage.fits.is_function.1
-                            (rw (same_operands source row here is_row).2 is_type) claim)))))
-
-  pub computes_number : (b : Builder) (n result : ℕ)
-      → n < 2 ^ 64
-      → (Has old.r.l.b 0 → Finds old.r.l.b b (the_word result) (always (plain n)))
-      → (AreFine old.r.l.b → Makes old.r.l.b b false result)
-      → IsNumberOf (specializer_in old.s) row.c n
-      → ComputesIf old (building old b) row here (IsWordRow Op.const_value) (as_word result) false
-  computes_number b n result small finds fine is_number =
-      computed row (as_word result)
-        (prepares_then (building old b).r.l {Fact = λ _. IsWord (building old b).r.l result}
-          (prepares_nothing old here) (builds old.r.l b)
-          λ _ _ _ (_, _, fit) _.
-            let made = fine fit.1 in
-            (made.1, same_lists old.r.l b old.r.l.words,
-              folds_constant old.r.l b n result
-                (finds (has_value old.r.l.b 0 (any_side old.r.l.b fit.1 false).is_there)) made
-                small))
-        λ source before ((is_row, ((is, _, forms), same)), start, _) (word, _). ((word, refl),
-          rw is refl, λ never. cc only (is, never),
-          λ statement acts.
-            let (_, (index, (own, has, is_it), is_const), typed, is_statement) =
-              computing _ (is, refl) acts in
-            (has_form source _ _ _ typed (rw same (forms statement acts)),
-              has_no_owner (as_word result) refl,
-              λ it plan scope stage (_, did) _.
-                brings_words source old here before it plan scope statement (as_word result) stage
-                  (λ never. cc only never.0)
-                  (rw (is_statement, is_const)
-                    (evaluates_number it (made_of old.r.l) _ scope _ 0 stage.is_free stage.is_within
-                      _ tt (building old b).r.l result n
-                      (λ known now _.
-                        goes_less it (covers_itself it _ _) (λ _ _ _ _. tt) (did known now tt)
-                          λ _ _ _ found. found)
-                      index
-                      λ other found.
-                        let equal = same_found is_it (rw stage.fits.is_function.1 at found) in
-                        is_number source.program other start.about.is_ready (
-                          start.about.has_reading.values row.c _
-                            (rw ((same_operands source row here is_row).2, ← equal) has))))))
+pub reads_construct :
+    (old listed typed placed : State) (tagged l : Lowerer) (row : Instruction) (here : ℕ)
+    (ty : Written-Type) (shape : ShapeId) (parts : Shape) (entries : Fields) (is_lent : Bool)
+    (room : ℕ) (result : Datum)
+    → ListsFields old row here listed entries row.b is_lent
+    → FindsShape listed typed row.ty (Some shape)
+      × (Some parts ≡ (answers_of (terms_in typed.s).layouts).get shape)
+    → AddsTag typed.r.l tagged parts row.c
+    → FindsRoom (with_lowerer typed tagged) placed here (not is_lent) (not is_lent) room
+      × (¬ (ty.form ≡ Form.Memory) → room ≡ 0)
+    → Constructs placed.r.l l ty room result
+    → ComputesFor old
+        (with_lowerer placed l)
+        row here
+        (λ op. op ≡ Op.construct)
+        ty result
+        (not (eqb room 0))
+reads_construct old listed typed placed tagged l row here ty shape parts entries is_lent room result
+      fields finds tags (rooms, no_room) =
+    builds old placed row here entries is_lent room l ty result
+      (prepares old placed row here entries is_lent room listed typed tagged shape parts fields
+        finds tags rooms)
+      no_room

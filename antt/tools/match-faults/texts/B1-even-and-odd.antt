@@ -1,18 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A block of two functions at one type, each calling the other.
--- FAULTS: m7 g4
--- WATCH: ev od
+-- Two constructors with no field: `f` is negation.
+-- FAULTS: m2t m2
+-- WATCH: f
 -- TRUE: ok
 
-abbrev mutual
-  ev : ℕ → Bool
-  ev zero = true
-  ev (suc n) = od n
-  od : ℕ → Bool
-  od zero = false
-  od (suc n) = ev n
+abbrev f : Bool → Bool
+f true = false
+f false = true
 
-ok : Id Bool (ev n1) false
+ok : Id Bool (f true) false
 ok = refl

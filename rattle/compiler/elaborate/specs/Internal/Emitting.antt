@@ -1,128 +1,203 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.types use builder-Level as Level
-from Rattle.elaborate.specs.Internal.Balance use open_at
+-- How long each of a draft's tables has to be, for the ids in a value. An `_end` is for its places,
+-- and a `_terms` is for the inference's types.
+from Prim.Native.Nat use max, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.base.specs.ItemIndex use positions
+from Rattle.base.specs.Types.ItemIndexSlot use Slot
 from Rattle.elaborate.specs.Internal.Bound use bound
-from Rattle.elaborate.specs.Internal.Drafting use Declares
-from Rattle.elaborate.specs.Internal.Ends use place_end
-from Rattle.elaborate.specs.Internal.Output use Grows
-from Rattle.elaborate.specs.Internal.Planning use local_end, plan_terms, variable_end, written_end
-from Rattle.elaborate.specs.Internal.Typing use Fits, Knowledge
-from Rattle.elaborate.specs.Types.EmitEmitter use Emitter
 from Rattle.elaborate.types use
-    draft-Declared as Declared, draft-balance-Takes as Takes, emit-nesting-Open as Open
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Lists use first?
-from native.List use drop, length, length as vec_len
-from std.Bool use false
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, some as Some
+    draft-Cleanup as Cleanup, draft-Declared as Declared, draft-Scope as Scope,
+    draft-tails-Tails as Tails, op-Callee as Callee, op-List as Run, op-Op as Op,
+    op-Rvalue as Rvalue, op-Value as Value, place-Entry as Entry, place-Origin as Origin,
+    place-Place as Place, place-Step as Step
+from Rattle.types.types use table-Ty as Ty
+from RattleLemmas.Options use IfSome
+from std.List use List
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
--- It is writing the same part of the same draft, and its handles still hold.
-abbrev pub Advances : Emitter → Emitter → Type 0
-Advances old new =
-    (new.draft ≡ old.draft)
-    × (plan_terms new.plan ≤ plan_terms old.plan)
-    × Grows old.builder new.builder
-    × (new.builder.has_ended ≡ old.builder.has_ended)
+abbrev pub past : Option ℕ → ℕ
+past None = 0
+past (Some index) = index + 1
 
--- No variable has gone out of scope either, and these statements are open.
-abbrev pub Reaches : Emitter → Emitter → List Level → Type 0
-Reaches old new levels =
-    Advances old new × (vec_len old.in_scope ≤ vec_len new.in_scope) × (new.builder.opened ≡ levels)
+abbrev pub run_end : Run → ℕ
+run_end run = run.start + run.len
 
-abbrev pub Continues : Emitter → Emitter → Type 0
-Continues old new = Reaches old new old.builder.opened
+abbrev pub place_end : Place → ℕ
+place_end place = place.field-0 + 1
 
-abbrev pub EntersScope : Emitter → Emitter → Type 0
-EntersScope old new = Reaches old new (Level.Scope ∷ old.builder.opened)
+abbrev pub any_end : Option Place → ℕ
+any_end None = 0
+any_end (Some place) = place_end place
 
-abbrev pub EntersAwait : Emitter → Emitter → Type 0
-EntersAwait old new = Reaches old new (Level.Await ∷ old.builder.opened)
+abbrev pub step_end : Step → ℕ
+step_end (Step.Element index) = place_end index
+step_end _ = 0
 
-abbrev pub IsOutside : Emitter → Type 0
-IsOutside it = it.builder.opened ≡ []
+abbrev pub origin_end : Origin → ℕ
+origin_end (Origin.Variable _) = 0
+origin_end (Origin.Inside parent step) = max (place_end parent) (step_end step)
 
-abbrev pub IsInScope : Emitter → Type 0
-IsInScope it = first? it.builder.opened ≡ Some Level.Scope
+abbrev pub entry_end : Entry → ℕ
+entry_end it = max (origin_end it.origin) (max (any_end it.last_child) (any_end it.earlier_sibling))
 
--- Only the scope of the parameters is open.
-abbrev pub IsOutermost : Emitter → Type 0
-IsOutermost it = it.builder.opened ≡ Level.Scope ∷ []
+abbrev pub cleanup_end : Cleanup → ℕ
+cleanup_end (Cleanup.Release place) = place_end place
+cleanup_end (Cleanup.Waiting place) = place_end place
+cleanup_end (Cleanup.Finally _) = 0
 
-abbrev pub CanEmit : Emitter → Knowledge → Type 0
-CanEmit it known = Fits known it.draft × (plan_terms it.plan ≤ known.terms)
+-- How many expressions the tree needs.
+abbrev pub cleanup_exprs : Cleanup → ℕ
+cleanup_exprs (Cleanup.Finally block) = block.field-0 + 1
+cleanup_exprs _ = 0
 
-abbrev pub IsInBody : Emitter → Type 0
-IsInBody it = it.builder.has_ended ≡ false
+abbrev pub declared_end : Declared → ℕ
+declared_end it = place_end it.place
 
-abbrev pub HasNoHandles : Emitter → Type 0
-HasNoHandles it =
-    (bound it.places written_end ≡ 0)
-    × (bound it.locals local_end ≡ 0)
-    × (bound it.in_scope variable_end ≡ 0)
-    × (local_end it.file ≡ 0)
+abbrev pub variables_end : Scope → ℕ
+variables_end it = bound it.variables declared_end
 
-abbrev pub HasParameters : Emitter → List Declared → Type 0
-HasParameters it all = Declares it.draft all × (length all ≤ it.builder.variables)
+abbrev pub cleanups_end : Scope → ℕ
+cleanups_end it = bound it.cleanups cleanup_end
 
--- ## How the emitter's open statements relate to the draft's and to the body's
+abbrev pub scope_exprs : Scope → ℕ
+scope_exprs it = bound it.cleanups cleanup_exprs
 
-abbrev pub takes_of : Option Level → Takes
-takes_of (Some (Level.Branch false)) = Takes.LastArm
-takes_of (Some (Level.Switch false)) = Takes.AnyArm
-takes_of _ = Takes.NoArm
+abbrev pub tails_end : Tails → ℕ
+tails_end it = bound it.all λ x. place_end x.place
 
-abbrev pub takes_in : Open → List Level → Takes
-takes_in Open.Empty _ = Takes.NoArm
-takes_in (Open.Switch _ _) _ = Takes.AnyArm
-takes_in _ levels = takes_of (first? levels)
+abbrev pub value_end : Value → ℕ
+value_end (Value.Copy place) = place_end place
+value_end (Value.Move place) = place_end place
+value_end (Value.Constant _ _) = 0
 
-abbrev pub beneath : Open → List Level → List Level
-beneath Open.Empty levels = levels
-beneath (Open.Switch _ _) levels = levels
-beneath _ levels = drop 1 levels
+abbrev pub callee_end : Callee → ℕ
+callee_end (Callee.Pointer value) = value_end value
+callee_end _ = 0
 
-abbrev pub IsOpen : (places : ℕ) → Open → List Level → Type 0
-IsOpen _ Open.Scope levels = first? levels ≡ Some Level.Scope
-IsOpen places (Open.Await output _) levels =
-    (first? levels ≡ Some Level.Await) × (place_end output ≤ places)
-IsOpen _ Open.Other levels = (0 < length levels) × (first? levels ≢ Some Level.Scope)
-IsOpen _ _ _ = ⊤
+abbrev pub callee_types : Callee → ℕ
+callee_types (Callee.Item _ types) = run_end types
+callee_types (Callee.Dyn _ types) = run_end types
+callee_types (Callee.Default _ types) = run_end types
+callee_types _ = 0
 
-abbrev pub open_variables : Open → ℕ
-open_variables (Open.Await _ it) = variable_end it
-open_variables _ = 0
+abbrev pub rvalue_end : Rvalue → ℕ
+rvalue_end (Rvalue.Value value) = value_end value
+rvalue_end (Rvalue.Borrow _ place) = place_end place
+rvalue_end (Rvalue.Address _ place) = place_end place
+rvalue_end (Rvalue.VariantOf place) = place_end place
+rvalue_end (Rvalue.Reborrow _ place) = place_end place
+rvalue_end (Rvalue.Unary _ value) = value_end value
+rvalue_end (Rvalue.Binary _ left right) = max (value_end left) (value_end right)
+rvalue_end (Rvalue.Checked _ left right) = max (value_end left) (value_end right)
+rvalue_end (Rvalue.Cast value) = value_end value
+rvalue_end (Rvalue.Repeat value _) = value_end value
+rvalue_end (Rvalue.ToSlice value _) = value_end value
+rvalue_end (Rvalue.Function callee) = callee_end callee
+rvalue_end _ = 0
 
-abbrev pub open_places : Open → ℕ
-open_places (Open.Switch _ it) = it.field-0 + 1
-open_places _ = 0
+abbrev pub rvalue_values : Rvalue → ℕ
+rvalue_values (Rvalue.Construct _ fields) = run_end fields
+rvalue_values _ = 0
 
-abbrev pub IsInnermost : Emitter → Open → Type 0
-IsInnermost it x =
-    IsOpen it.draft.places x it.builder.opened
-    × (open_variables x ≤ it.builder.variables)
-    × (open_places x ≤ it.builder.places)
+abbrev pub rvalue_types : Rvalue → ℕ
+rvalue_types (Rvalue.Table _ witnesses) = run_end witnesses
+rvalue_types (Rvalue.Function callee) = callee_types callee
+rvalue_types _ = 0
 
-abbrev pub kept_by : List (Open × ℕ) → ℕ
-kept_by [] = 0
-kept_by (x ∷ _) = x.1
+abbrev pub op_end : Op → ℕ
+op_end (Op.Assign place rvalue) = max (place_end place) (rvalue_end rvalue)
+op_end (Op.Call place callee _) = max (place_end place) (callee_end callee)
+op_end (Op.Store place value) = max (place_end place) (value_end value)
+op_end (Op.Unpack place _) = place_end place
+op_end (Op.Release place) = place_end place
+op_end (Op.Branch value) = value_end value
+op_end (Op.Switch place) = place_end place
+op_end (Op.Await output future polled _ _) =
+    max (place_end output) (max (place_end future) (place_end polled))
+op_end (Op.Return value) = value_end value
+op_end (Op.Mention place) = place_end place
+op_end (Op.Ascribe place _ _) = place_end place
+op_end (Op.Requires place _) = place_end place
+op_end (Op.Freeze holder place) = max (place_end holder) (place_end place)
+op_end (Op.Reserve holder place) = max (place_end holder) (place_end place)
+op_end _ = 0
 
-unfoldable pub Agrees : (places : ℕ) → List (Open × ℕ) → List Takes → List Level → Type 0
-Agrees _ [] takes levels = (takes ≡ []) × (levels ≡ Level.Scope ∷ [])
-Agrees places (x ∷ rest) takes levels =
-    IsOpen places x.0 levels
-    × (kept_by rest ≤ x.1)
-    × (first? takes ≡ Some (takes_in x.0 levels))
-    × Agrees places rest (drop 1 takes) (beneath x.0 levels)
+abbrev pub op_values : Op → ℕ
+op_values (Op.Assign _ rvalue) = rvalue_values rvalue
+op_values (Op.Call _ _ arguments) = run_end arguments
+op_values (Op.Await _ _ _ _ live) = run_end live
+op_values _ = 0
 
-abbrev pub IsBefore : Emitter → List (Open × ℕ) → (position : ℕ) → Type 0
-IsBefore it stack position =
-    Agrees it.draft.places stack (open_at it.draft.written position) it.builder.opened
-    × (kept_by stack ≤ vec_len it.in_scope)
-    × (bound stack (λ x. open_variables x.0) ≤ it.builder.variables)
-    × (bound stack (λ x. open_places x.0) ≤ it.builder.places)
+abbrev pub op_types : Op → ℕ
+op_types (Op.Assign _ rvalue) = rvalue_types rvalue
+op_types (Op.Call _ callee _) = callee_types callee
+op_types _ = 0
+
+abbrev pub op_keys : Op → ℕ
+op_keys (Op.Arm keys) = run_end keys
+op_keys _ = 0
+
+abbrev pub op_scopes : Op → ℕ
+op_scopes (Op.Scope scope) = scope + 1
+op_scopes _ = 0
+
+abbrev pub ty_end : Ty → ℕ
+ty_end ty = ty.index + 1
+
+abbrev pub value_terms : Value → ℕ
+value_terms (Value.Constant ty _) = ty_end ty
+value_terms _ = 0
+
+abbrev pub callee_terms : Callee → ℕ
+callee_terms (Callee.Pointer value) = value_terms value
+callee_terms (Callee.Written _ ty) = ty_end ty
+callee_terms _ = 0
+
+abbrev pub rvalue_terms : Rvalue → ℕ
+rvalue_terms (Rvalue.Value value) = value_terms value
+rvalue_terms (Rvalue.ConstParameter ty) = ty_end ty
+rvalue_terms (Rvalue.Unary _ value) = value_terms value
+rvalue_terms (Rvalue.Binary _ left right) = max (value_terms left) (value_terms right)
+rvalue_terms (Rvalue.Checked _ left right) = max (value_terms left) (value_terms right)
+rvalue_terms (Rvalue.Cast value) = value_terms value
+rvalue_terms (Rvalue.Repeat value ty) = max (value_terms value) (ty_end ty)
+rvalue_terms (Rvalue.ToSlice value ty) = max (value_terms value) (ty_end ty)
+rvalue_terms (Rvalue.Table ty _) = ty_end ty
+rvalue_terms (Rvalue.Function callee) = callee_terms callee
+rvalue_terms _ = 0
+
+abbrev pub op_terms : Op → ℕ
+op_terms (Op.Assign _ rvalue) = rvalue_terms rvalue
+op_terms (Op.Call _ callee _) = callee_terms callee
+op_terms (Op.Store _ value) = value_terms value
+op_terms (Op.Branch value) = value_terms value
+op_terms (Op.Await _ _ _ witness _) = ty_end witness
+op_terms (Op.Return value) = value_terms value
+op_terms (Op.Ascribe _ _ ty) = ty_end ty
+op_terms (Op.Requires _ witness) = ty_end witness
+op_terms _ = 0
+
+-- What a contract sees of `Places`.
+pub record PlaceSizes : Type 0 where
+  pub count : ℕ
+  pub terms : ℕ
+
+abbrev pub Stays : PlaceSizes → PlaceSizes → Type 0
+Stays old new = (new.count ≡ old.count) × (new.terms ≤ old.terms)
+
+abbrev pub Holds : PlaceSizes → Place → Type 0
+Holds places place = place_end place ≤ places.count
+
+abbrev pub HoldsAny : PlaceSizes → Option Place → Type 0
+HoldsAny places it = any_end it ≤ places.count
+
+abbrev pub HoldsAll : PlaceSizes → List Place → Type 0
+HoldsAll places all = bound all place_end ≤ places.count
+
+-- An index of places has only these.
+abbrev pub FindsBelow : List Slot → (count : ℕ) → Type 0
+FindsBelow index count =
+    (id : ℕ) → IfSome (positions index id) λ place. (place < count) × (place ≤ 4294967295)

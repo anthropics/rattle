@@ -1,434 +1,375 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a bound says that a generic associated type is.
+//! A member's `for<..>` bounds range no further than those that its trait declares.
 
-ghost { from Rattle.borrowck.specs.Ids.Rows use len };
-ghost {
-  from Rattle.borrowck.specs.Ids.Tables use
-    Grows, HasBinding, HasEvidence, HasValue, IsBinding, IsInstance, IsRegion, world
-};
-ghost { from Rattle.borrowck.specs.Internal.Known.Families use BindsFamily, types_in };
-ghost { from Rattle.borrowck.specs.Internal.Known.Roles use AllFix };
-ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Fits, IsWritten, Serves, Shows };
-ghost { from Rattle.borrowck.specs.Internal.Terms.Families use IsBoundFamily };
-ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use Leads };
-ghost { from Rattle.borrowck.specs.Internal.Terms.Outcomes use only_growth };
-ghost { from Rattle.known.specs.Scopes use Opens };
-ghost { from Rattle.types.specs.Checks.Kinds use part_shows };
-ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin };
 
-use crate::Error;
-use crate::context::{Scope, homes};
-use crate::families::applying::Application;
-use crate::families::{Binding, Clauses, type_count, type_regions};
-use crate::ids::{EvidenceId, key};
+use crate::context::Scope;
+use crate::ids::{OriginId, key};
+use crate::origins::Holder;
 use crate::range::IdRange;
-use crate::regions::shapes::finding::Part;
-use crate::regions::terms::{Frame, Next, OnEvidence, OnRegions, Task};
-use crate::regions::{Argument, Instance, Region, Regions, Relations};
-use crate::witnesses::Written;
-use crate::witnesses::instances::{extend_arguments, trait_instance};
-use crate::witnesses::lasting::are_callers;
-use base::checked::to_u32;
-use stack::Step;
-use types::{FAMILY_TYPE, Family, Head, Table, Ty};
-use walk::Preorder;
+use crate::regions::{Region, Relations};
+use base::ItemId;
+use body::Ranged;
+use limits::TUPLE_WIDTH;
+use types::{
+    Family, Head, Item, ItemKind, Items, LangItem, Lifetime, Outlives, Owner, Parameter, Table, Ty,
+    Variance,
+};
 
-impl Relations {
-    /// Whether a callee's types could be these of the body's.
-    fn may_be_all(
-        &self,
-        scope: &Scope<'_>,
-        callee: &Written<'_>,
-        theirs: &[Ty],
-        ours: &[Ty],
-    ) -> bool
-        requires serves { Serves scope.now self.now.tables }
-        requires ids { IsInstance self.now.tables callee.now.within }
-        requires opens { Opens scope.now callee.now.home }
-        requires theirs {
-            All
-              (λ ty. Has callee.now.home.table.now ty × Fits callee.now.within callee.now.home ty)
-              theirs.now
-        }
-        requires ours { All (Has scope.now.table.now) ours.now }
-    {
-        if theirs.len() != ours.len() {
-            return false;
-        }
-        let mut pairs = Preorder::empty();
-        pairs.enter_pairs(theirs, ours);
-        while let Some((their, our)) = pairs.next() {
-            let may_be = match scope.head(callee.home, their) {
-                Head::Part(_) if !callee.within.is_own => true,
-                Head::Parameter(index) if !callee.within.is_own => {
-                    match self.tables.type_of(callee.within.arguments.at(index)) {
-                        Some(ty) => may_be_same(scope.table, ty, our),
-                        None => true,
-                    }
-                }
-                head => {
-                    let parts = homes::parts(callee.home, their, &callee.within);
-                    enter_alike(&mut pairs, head, parts, scope.table, our)
-                }
-            };
-            if !may_be {
-                return false;
-            }
-        }
-        true
-    }
-}
-
-/// Requires a witness's generic associated type to be as a binding says.
-pub fn meet_binding<'a>(
-    relations: &mut Relations,
-    scope: &Scope<'a>,
-    shown: EvidenceId,
-    index: u32,
-    position: u32,
-    typed: Option<Ty>,
-) -> Next<'a>
-    requires serves { Serves scope.now relations.old.tables }
-    requires ids { HasEvidence relations.old.tables shown }
-    requires position { HasBinding relations.old.tables position }
-    requires typed { IfSome typed (HasValue scope.now.table.now) }
-    requires binds {
-        BindsFamily relations.old.tables shown index (types_in scope.now.table.now typed)
-    }
-    ensures { Leads scope.now (only_growth relations.old.tables) relations.new.tables result }
-{
-    relations.kept.is_in_doubt = true;
-    let trait_id = relations.tables.evidence(shown).trait_id;
-    let family = scope.items.family(trait_id, index).unwrap();
-    let wanted = relations.tables.binding(position).regions;
-    let (known, mut value) = (trait_instance(relations, scope, shown), wanted);
-    let own = relations.cut(&mut value, to_u32(family.lifetime_count()));
-    let instance = Instance::new(
-        relations.concat(known.lifetimes, own),
-        extend_arguments(relations, known.arguments, type_count(scope, typed)),
-    );
-
-    let mut slots = instance.arguments;
-    slots.split_front(known.arguments.len());
-    let bound = BoundFamily {
-        shown,
-        family,
-        instance,
-        typed,
-        wanted,
-        slots,
-        next: 0,
-        value,
-    };
-    bound.read_rest(relations, scope)
-}
-
-/// A family at the arguments that a binding has.
+/// What outlives each lifetime that one of the member's own witnesses binds.
 #[derive(Clone, Copy)]
-pub struct BoundFamily<'a> {
-    shown: EvidenceId,
-    family: Family<'a>,
-    instance: Instance,
-    typed: Option<Ty>,
-    wanted: Regions,
-    /// The places of its type arguments.
-    slots: IdRange<key::Argument>,
-    next: u32,
-    /// What is left of `wanted` for the value.
-    value: Regions,
+pub struct Limit {
+    witness: usize,
+    longer: Longer,
 }
 
-impl<'a> BoundFamily<'a> {
-    fn read_rest(self, relations: &mut Relations, scope: &Scope<'a>) -> Next<'a>
-        requires { IsBoundFamily scope.now relations.old.tables self }
-        ensures { Leads scope.now (only_growth relations.old.tables) relations.new.tables result }
+#[derive(Clone, Copy)]
+enum Longer {
+    Type(usize),
+    /// This many of the member's lifetimes, from the first.
+    Lifetimes(usize),
+    /// One of the declaration's own lifetimes, which the impl may not have.
+    Unknown,
+    /// The others that it binds.
+    Bound,
+}
+
+/// A member of an impl, beside its declaration.
+#[derive(Clone, Copy)]
+pub struct Member<'a> {
+    pub of_impl: &'a Item,
+    pub of_trait: &'a Item,
+    pub declared: &'a Item,
+}
+
+/// Those of the function that the bodies come from. Nearly every one has none.
+pub fn limits_of(items: &Items, bodies: &[(ItemId, Ranged<'_>)]) -> Vec<Limit> {
+    if !bodies.is_empty()
+        && let Some(member) = as_member(items, bodies[0].0)
     {
-        if let Some(written) = self.typed
-            && self.next < self.slots.len()
-        {
-            let part = Part::new(
-                relations,
-                scope,
-                written,
-                self.wanted,
-                self.next as usize + 1,
-            );
-            return Step::Call(
-                Task::PartRegions(part),
-                Frame::Regions(OnRegions::BindingArgument(self)),
-            );
-        }
-
-        let no_types = Written {
-            home: scope.home(),
-            within: relations.tables.own(),
-            lifetimes: &[],
-            terms: &[],
-        };
-        let application = Application {
-            whole: self.shown,
-            family: self.family,
-            instance: self.instance,
-            binding: find_binding(relations, scope, self.shown, self.family.index(), &no_types),
-            is_under_binder: false,
-        };
-        Step::Call(
-            Task::Apply(application),
-            Frame::Evidence(OnEvidence::BoundFamily(self.value)),
-        )
+        return limits_in(items, member);
     }
+    Vec::new()
+}
 
-    pub fn after_argument(
-        self,
-        relations: &mut Relations,
-        scope: &Scope<'a>,
-        regions: Regions,
-    ) -> Next<'a>
-        requires state { IsBoundFamily scope.now relations.old.tables self }
-        requires next { self.next < len self.slots }
-        requires regions { regions.end ≤ relations.old.tables.regions }
-        ensures { Leads scope.now (only_growth relations.old.tables) relations.new.tables result }
+fn as_member(items: &Items, id: ItemId) -> Option<Member<'_>> {
+    let method = items.find(id)?;
+    if let ItemKind::Function(signature) = method.kind()
+        && let Owner::Impl(owner) = signature.owner()
+        && method.generics().parameters().len() > method.generics().inherited() as usize
     {
-        relations.tables.set_type(self.slots.at(self.next), regions);
-        let (value, next) = (
-            without_last(relations, self.value, regions.len()),
-            self.next + 1,
-        );
-        BoundFamily {
-            value,
-            next,
-            ..self
-        }
-        .read_rest(relations, scope)
-    }
-}
-
-pub fn after_bound_family<'a>(
-    relations: &mut Relations,
-    scope: &Scope<'a>,
-    family: EvidenceId,
-    value: Regions,
-) -> Next<'a>
-    requires serves { Serves scope.now relations.old.tables }
-    requires family { HasEvidence relations.old.tables family }
-    requires value { value.end ≤ relations.old.tables.regions }
-    ensures { Leads scope.now (only_growth relations.old.tables) relations.new.tables result }
-{
-    Step::Call(
-        Task::Value(family, FAMILY_TYPE),
-        Frame::Regions(OnRegions::Fixed(value)),
-    )
-}
-
-pub fn find_fixed_witness(
-    relations: &Relations,
-    mut fixed: IdRange<key::Argument>,
-    part: u32,
-) -> Option<EvidenceId>
-    requires { fixed.end ≤ relations.now.tables.arguments }
-    ensures valid { IfSome result (HasEvidence relations.now.tables) }
-    ensures shows {
-        (trait : ℕ)
-        → AllFix (world relations.now.tables) relations.now.tables.rows trait fixed.start fixed.end
-        → IfSome result
-            λ id. Shows relations.now.tables id (part_shows (world relations.now.tables) trait part)
-    }
-{
-    loop {
-        match relations.tables.argument(fixed.pop_front()?) {
-            Argument::FixedWitness(index, evidence) if index == part => return Some(evidence),
-            _ => {}
-        }
-    }
-}
-
-/// A promise under a `for<..>` gets none, since that could tie it to a lifetime outside its range.
-pub fn binding_at(
-    relations: &Relations,
-    scope: &Scope<'_>,
-    whole: EvidenceId,
-    family: u32,
-    own: &Written<'_>,
-    lifetimes: Regions,
-) -> Option<Binding>
-    requires serves { Serves scope.now relations.now.tables }
-    requires whole { HasEvidence relations.now.tables whole }
-    requires own { IsInstance relations.now.tables own.now.within }
-    requires reads { IsWritten scope.now own.now }
-    requires lifetimes { lifetimes.end ≤ relations.now.tables.regions }
-    ensures { IfSome result (IsBinding relations.now.tables) }
-{
-    if relations.is_reading_promises && !are_callers(&relations.tables, lifetimes) {
-        return None;
-    }
-    find_binding(relations, scope, whole, family, own)
-}
-
-fn find_binding(
-    relations: &Relations,
-    scope: &Scope<'_>,
-    whole: EvidenceId,
-    family: u32,
-    own: &Written<'_>,
-) -> Option<Binding>
-    requires serves { Serves scope.now relations.now.tables }
-    requires whole { HasEvidence relations.now.tables whole }
-    requires own { IsInstance relations.now.tables own.now.within }
-    requires reads { IsWritten scope.now own.now }
-    ensures { IfSome result (IsBinding relations.now.tables) }
-{
-    let mut fixed = relations.tables.evidence(whole).fixed;
-    while let Some(argument) = fixed.pop_front() {
-        match relations.tables.argument(argument) {
-            Argument::FixedAt(index, position) if index == family && own.terms.is_empty() => {
-                return Some(relations.tables.binding(position));
-            }
-            Argument::FixedAtTypes(index, position, written)
-                if index == family
-                    && (own.terms.is_empty() || is_binding_for(relations, scope, own, written)) => {
-                return Some(relations.tables.binding(position));
-            }
-            _ => {}
-        }
+        let of_impl = items.find(owner)?;
+        let of_trait = items.find(trait_of(of_impl)?)?;
+        let declared = items.find(of_trait.id().child(method.name()))?;
+        return Some(Member {
+            of_impl,
+            of_trait,
+            declared,
+        });
     }
     None
 }
 
-/// Type checking has shown that one of the `dyn`'s bindings fits, and that no other seems to. But it
-/// doesn't read the `where` clauses of a generic associated type, so those get none.
-fn is_binding_for(relations: &Relations, scope: &Scope<'_>, own: &Written<'_>, binding: Ty) -> bool
-    requires serves { Serves scope.now relations.now.tables }
-    requires own { IsInstance relations.now.tables own.now.within }
-    requires reads { IsWritten scope.now own.now }
-    requires binding { HasValue scope.now.table.now binding }
-{
-    let types = &scope.table.children_at(binding)[1..];
-    relations.families.clauses != Clauses::Ignored
-        && relations.may_be_all(scope, own, own.terms, types)
+pub fn trait_of(item: &Item) -> Option<ItemId> {
+    if let ItemKind::Impl(it) = item.kind()
+        && let Some(bound) = it.implements()
+        && item.table().has(bound)
+        && let Head::Bound { trait_id, .. } = item.table().head_at(bound)
+    {
+        return Some(trait_id);
+    }
+    None
 }
 
-/// Whether two of the body's types could be the same.
-fn may_be_same(table: &Table, theirs: Ty, ours: Ty) -> bool
-    requires { Has table.now theirs × Has table.now ours }
+pub fn limits_in(items: &Items, member: Member<'_>) -> Vec<Limit> {
+    let (generics, mut limits) = (member.declared.generics(), Vec::new());
+    let parameters = generics.parameters();
+    for index in generics.inherited() as usize..generics.parameter_count() as usize {
+        if let &Parameter::Witness(bound) = &parameters[index] {
+            for &applied in conditional_families(items, member, bound).as_slice() {
+                add_limits(member, own_index(member, index), applied, &mut limits);
+            }
+        }
+    }
+    limits
+}
+
+/// Where the impl has one of the declaration's own parameters.
+fn own_index(member: Member<'_>, index: usize) -> usize
+    requires { (member.declared.now.generics.inherited ≤ index) × (index ≤ 4294967295) }
 {
-    let mut pairs = Preorder::new((theirs, ours));
-    while let Some((their, our)) = pairs.next() {
-        let (head, parts) = (table.head_at(their), table.children_at(their));
-        if !enter_alike(&mut pairs, head, parts, table, our) {
+    let position = index - member.declared.generics().inherited() as usize;
+    position + member.of_impl.generics().parameter_count() as usize
+}
+
+/// Those in a bound that may have a clause, and whose value the impl may know.
+fn conditional_families(items: &Items, member: Member<'_>, bound: Ty) -> Vec<Ty> {
+    let (table, mut found) = (member.declared.table(), Vec::new());
+    for &ty in entries_in(table, &[bound]).as_slice() {
+        if table.has(ty)
+            && let Head::Apply(index) = table.head_at(ty)
+            && let Some(&outer) = table.children_at(ty).first()
+            && is_conditional(items, member, outer, index)
+        {
+            found.push(ty);
+        }
+    }
+    found
+}
+
+fn is_conditional(items: &Items, member: Member<'_>, outer: Ty, index: u32) -> bool {
+    let (table, generics) = (member.declared.table(), member.declared.generics());
+    if table.has(outer)
+        && let Head::Parameter(witness) = table.head_at(outer)
+        && let Some(&Parameter::Witness(bound)) = generics.parameters().get(witness as usize)
+        && table.has(bound)
+        && let Head::Bound { trait_id, .. } = table.head_at(bound)
+        && let Some(family) = items.family(trait_id, index)
+    {
+        return witness < generics.inherited() && has_clause(family);
+    }
+    true
+}
+
+/// A bound on the type itself, as in `type Of<'a>: 'a`, is no clause.
+fn has_clause(family: Family<'_>) -> bool {
+    for &bound in family.item().generics().outlives() {
+        if !is_promise(family, bound) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_promise(family: Family<'_>, bound: Outlives) -> bool {
+    match bound {
+        Outlives::Type(ty, _) => family.item().table().has(ty) && family.promises(bound),
+        _ => false,
+    }
+}
+
+/// Any argument of the family may have to outlive any lifetime that is bound.
+fn add_limits(member: Member<'_>, witness: usize, applied: Ty, limits: &mut Vec<Limit>) {
+    let (table, mut all, mut bound) = (member.declared.table(), Vec::new(), Vec::new());
+    for &ty in entries_in(table, &[applied]).as_slice() {
+        if table.has(ty) {
+            add_lifetimes(member, table.lifetimes_at(ty), &mut all, &mut bound);
+            if let Head::Parameter(index) = table.head_at(ty)
+                && index >= member.declared.generics().inherited()
+            {
+                all.push(Longer::Type(own_index(member, index as usize)));
+            }
+        }
+    }
+    if bound.is_empty() {
+        return;
+    } else if bound.len() > 1 {
+        all.push(Longer::Bound);
+    }
+
+    let generics = member.of_impl.generics();
+    all.push(Longer::Lifetimes(generics.lifetimes().len()));
+    for index in 0..generics.parameters().len() {
+        all.push(Longer::Type(index));
+    }
+    for &longer in all.as_slice() {
+        limits.push(Limit { witness, longer });
+    }
+}
+
+fn add_lifetimes(
+    member: Member<'_>,
+    lifetimes: &[Lifetime],
+    all: &mut Vec<Longer>,
+    bound: &mut Vec<Lifetime>,
+) {
+    let inherited = member.of_trait.generics().lifetimes().len();
+    for &lifetime in lifetimes {
+        match lifetime {
+            Lifetime::Declared(index) if index as usize >= inherited => all.push(Longer::Unknown),
+            Lifetime::HigherRanked { .. } if !bound.contains(&lifetime) => bound.push(lifetime),
+            _ => {}
+        }
+    }
+}
+
+/// The types and each of their parts, once.
+fn entries_in(table: &Table, types: &[Ty]) -> Vec<Ty> {
+    let (mut found, mut pending) = (Vec::new(), types.to_vec());
+    while let Some(ty) = pending.pop() {
+        if table.has(ty) && !found.contains(&ty) {
+            found.push(ty);
+            pending.extend_from_slice(table.children_at(ty));
+        }
+    }
+    found
+}
+
+/// For one use of the function's witness of `bound`, with these origins.
+#[inline]
+pub fn require_limits(
+    relations: &mut Relations,
+    scope: &Scope<'_>,
+    bound: Ty,
+    binder: IdRange<key::Origin>,
+)
+    requires { binder.end ≤ relations.old.tables.origins }
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    let mut index: usize = 0;
+    while index < relations.limits.len() {
+        let Limit { witness, longer } = relations.limits[index];
+        index += 1;
+        if is_witness_of(scope, witness, bound)
+            && !only_takes_borrows(scope.items.items(), scope.table, bound)
+        {
+            require_limit(relations, longer, binder);
+        }
+    }
+}
+
+fn is_witness_of(scope: &Scope<'_>, parameter: usize, bound: Ty) -> bool {
+    matches!(scope.generics.parameters().get(parameter), Some(&Parameter::Witness(it)) if it == bound)
+}
+
+/// Whether it is an `Fn` bound whose lifetimes each call could shorten.
+fn only_takes_borrows(items: &Items, table: &Table, bound: Ty) -> bool {
+    if table.has(bound)
+        && let Head::Bound { trait_id, .. } = table.head_at(bound)
+        && let Some(item) = items.find(trait_id)
+        && matches!(
+            item.lang(),
+            Some(LangItem::Fn | LangItem::FnMut | LangItem::FnOnce | LangItem::DynFnOnce)
+        )
+        && let &[function, arguments, output] = table.children_at(bound)
+        && table.has(arguments)
+        && table.head_at(arguments) == Head::Tuple
+    {
+        return !has_bound_lifetime(table, &[function, output])
+            && can_shorten_fields(items, table, arguments);
+    }
+    false
+}
+
+fn can_shorten_fields(items: &Items, table: &Table, tuple: Ty) -> bool {
+    let mut row = tuple;
+    while table.has(row) {
+        let fields = table.children_at(row);
+        let (Some(flat), Some(&rest)) = (fields.get(..TUPLE_WIDTH), fields.get(TUPLE_WIDTH)) else {
+            return can_shorten_all(items, table, fields);
+        };
+        if !can_shorten_all(items, table, flat) {
+            return false;
+        }
+        row = rest;
+    }
+    false
+}
+
+fn can_shorten_all(items: &Items, table: &Table, types: &[Ty]) -> bool {
+    for &ty in types {
+        if !can_shorten(items, table, ty) {
             return false;
         }
     }
     true
 }
 
-/// Whether a type with this head could be `ours`, apart from the pairs of parts, which it queues.
-fn enter_alike<level l>(
-    pairs: &mut Preorder<(Ty, Ty)>,
-    head: Head,
-    parts: &[Ty],
-    table: &Table,
-    ours: Ty,
-) -> bool
-where
-    l >= 1,
-    logic l
-    requires { Has table.now ours }
-    ensures {
-        (Holds : _ → Type 0)
-        → All Holds parts.now
-        → All (λ it. Holds it.0 × Has table.now it.1) pairs.old
-        → All (λ it. Holds it.0 × Has table.now it.1) pairs.new
+fn can_shorten(items: &Items, table: &Table, ty: Ty) -> bool {
+    if !table.has(ty) || has_bound_lifetime(table, table.children_at(ty)) {
+        return false;
     }
-{
-    if matches!(head, Head::Impl(_) | Head::BuiltIn(_)) {
-        return true;
+    let count = table.lifetimes_at(ty).len();
+    match table.head_at(ty) {
+        Head::Reference(_) => true,
+        Head::Named(id) => matches!(items.find(id), Some(item) if is_covariant(item, count)),
+        _ => count == 0,
     }
-    let children = table.children_at(ours);
-    pairs.enter_pairs(parts, children);
-    head.without_binder() == table.head_at(ours).without_binder() && parts.len() == children.len()
 }
 
-pub fn binding_value(relations: &mut Relations, binding: Binding, own: Instance) -> Regions
-    requires binding { IsBinding relations.old.tables binding }
-    requires own { IsInstance relations.old.tables own }
-    ensures grows { Grows relations.old.tables relations.new.tables }
-    ensures valid { result.end ≤ relations.new.tables.regions }
-{
-    let (mut rest, types) = (binding.regions, type_regions(relations, own));
-    let lifetimes = relations.cut(&mut rest, own.lifetimes.len());
-    let len = rest.len().saturating_sub(types.len());
-    let value = rest.split_front(len);
-    if rest.len() == types.len() {
-        relations.equate(rest, types);
-    } else {
-        relations.report(Error::NotGeneralEnough);
-    }
-
-    if binding.has_binder {
-        refuse_bound(relations, own.lifetimes);
-    }
-    if binding.is_for_all {
-        return substitute(relations, value, lifetimes, own.lifetimes);
-    }
-    relations.equate(lifetimes, own.lifetimes);
-    value
-}
-
-fn substitute(relations: &mut Relations, regions: Regions, old: Regions, new: Regions) -> Regions
-    requires regions { regions.end ≤ relations.old.tables.regions }
-    requires old { old.end ≤ relations.old.tables.regions }
-    requires new { new.end ≤ relations.old.tables.regions }
-    ensures grows { Grows relations.old.tables relations.new.tables }
-    ensures valid { result.end ≤ relations.new.tables.regions }
-{
-    let (start, mut rest) = (relations.tables.next_region(), regions);
-    while let Some(id) = rest.pop_front() {
-        let region = replaced(relations, relations.tables.region(id), old, new);
-        relations.tables.push_region(region);
-    }
-    relations.tables.regions_since(start)
-}
-
-fn replaced(relations: &Relations, region: Region, mut old: Regions, mut new: Regions) -> Region
-    requires region { IsRegion relations.now.tables region }
-    requires old { old.end ≤ relations.now.tables.regions }
-    requires new { new.end ≤ relations.now.tables.regions }
-    ensures { IsRegion relations.now.tables result }
-{
-    while let (Some(from), Some(to)) = (old.pop_front(), new.pop_front()) {
-        if relations.tables.region(from) == region {
-            return relations.tables.region(to);
+/// In its first `count` arguments.
+fn is_covariant(item: &Item, count: usize) -> bool {
+    let ItemKind::Type(definition) = item.kind() else {
+        return false;
+    };
+    for index in 0..count {
+        if !matches!(definition.variances().get(index), Some(Variance::Covariant)) {
+            return false;
         }
     }
-    region
+    true
 }
 
-/// A flat list doesn't show its binders, so a bound lifetime can't be moved under another.
-pub fn refuse_bound(relations: &mut Relations, mut moved: Regions)
-    requires { moved.end ≤ relations.old.tables.regions }
+fn has_bound_lifetime(table: &Table, types: &[Ty]) -> bool {
+    for &ty in entries_in(table, types).as_slice() {
+        if table.has(ty)
+            && table
+                .lifetimes_at(ty)
+                .iter()
+                .any(|it| matches!(it, Lifetime::HigherRanked { .. }))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn require_limit(relations: &mut Relations, longer: Longer, binder: IdRange<key::Origin>)
+    requires { binder.end ≤ relations.old.tables.origins }
     ensures { Grows relations.old.tables relations.new.tables }
 {
-    while let Some(id) = moved.pop_front() {
-        if matches!(relations.tables.region(id), Region::Bound { .. }) {
-            return relations.report(Error::NestedBinder);
+    for offset in 0..binder.len() {
+        let shorter = binder.at(offset);
+        match longer {
+            Longer::Type(index) => type_outlives(relations, index, shorter),
+            Longer::Lifetimes(count) => lifetimes_outlive(relations, count, shorter),
+            Longer::Unknown => unknown_outlives(relations, shorter),
+            Longer::Bound => origins_outlive(relations, binder, shorter),
         }
     }
 }
 
-/// A binding's regions end with those of its type arguments.
-fn without_last(relations: &mut Relations, mut regions: Regions, count: u32) -> Regions
-    ensures grows { Grows relations.old.tables relations.new.tables }
-    ensures within { result.end ≤ regions.end }
-    ensures fits { (count ≤ regions.end - regions.start) ⊎ (relations.new.tables.refused ≡ 1) }
+fn type_outlives(relations: &mut Relations, index: usize, shorter: OriginId)
+    requires { HasOrigin relations.old.tables shorter }
+    ensures { Grows relations.old.tables relations.new.tables }
 {
-    let len = regions.len();
-    if count > len {
-        relations.tables.refuse();
-        return IdRange::empty();
+    let arguments = relations.tables.own().arguments;
+    if index < arguments.len() as usize {
+        let regions = relations.argument_regions(arguments.at(index as u32));
+        relations.outlive(regions, shorter);
     }
-    regions.split_front(len - count)
+}
+
+fn lifetimes_outlive(relations: &mut Relations, count: usize, shorter: OriginId)
+    requires { HasOrigin relations.old.tables shorter }
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    let lifetimes = relations.tables.own().lifetimes;
+    for offset in 0..lifetimes.len() {
+        if (offset as usize) < count
+            && let Region::Origin(longer) = relations.tables.region(lifetimes.at(offset))
+        {
+            relations.flow(longer, shorter);
+        }
+    }
+}
+
+fn unknown_outlives(relations: &mut Relations, shorter: OriginId)
+    requires { HasOrigin relations.old.tables shorter }
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    let longer = relations.tables.add_origin(Holder::Caller);
+    relations.flow(longer, shorter);
+}
+
+fn origins_outlive(relations: &mut Relations, longer: IdRange<key::Origin>, shorter: OriginId)
+    requires longer { longer.end ≤ relations.old.tables.origins }
+    requires shorter { HasOrigin relations.old.tables shorter }
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    for offset in 0..longer.len() {
+        relations.flow(longer.at(offset), shorter);
+    }
 }

@@ -1,259 +1,339 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a function's value is above a mark, or `None` if N limbs are too few to tell. Arguments are marks too.
-//!
-//! None of these needs a table, or a constant that grows with N.
+//! Estimates in two floats. Each gives the nearest float, or `None` if it can't tell which that is.
 
-use super::fraction::{Fraction, mul_add};
-use super::scaled::Scaled;
-use crate::intrinsics::truncating_cast;
-use crate::marker::Model;
-use crate::num::elementary::nearest::marks::digits_and_twos;
-use crate::num::elementary::quarter_turns::{self, turns_of};
+use super::far;
+use crate::intrinsics::{abs, choose_bits, wrapping_add, wrapping_mul};
+use crate::num::MaybeNan;
+use crate::num::elementary::common::{is_between, is_normal, odd};
+use crate::num::elementary::double::{Double, to_bits};
+use crate::num::elementary::exact::{Real, product, sum};
+use crate::num::elementary::nearest::SMALL;
+use crate::num::elementary::nearest::estimate::{LOOSE, TIGHT, exp_m1, is_clear, quotient};
+use crate::num::elementary::power::{logarithm, out_of_range};
+use crate::num::elementary::tables::sine::mark;
+use crate::num::elementary::trig::{CLOSE, Split, nearest_mark, split_further};
+use crate::num::elementary::{exp, log, quarter_turns};
 
-/// `base^exponent`. Where the exponent is p / q, it compares `base^p` with `value^q`.
-pub(super) fn power<const N: usize>(
-    base: u64,
-    is_negative: bool,
-    exponent: u64,
-    value: u64,
-) -> Option<bool>
-    requires count { specs.fractions.IsCount N }
-    requires marks {
-        specs.marks.IsPositive base × specs.comparisons.IsModerate exponent × specs.marks.IsPositive value
-    }
-    ensures { specs.comparisons.Orders N (specs.comparisons.power base is_negative exponent) value result }
+/// 2^1019
+const HUGE: f64 = 5.617791046444737e306;
+
+#[inline(always)]
+fn if_clear(sum: Double, margin: Real) -> Option<f64>
+    ensures { specs.estimates.Clears false (sum.high, sum.low) margin result }
 {
-    let (p, q) = ratio(exponent);
-    let left = Scaled::<N>::of_mark(base).power(p);
-    let right = Scaled::<N>::of_mark(value).power(q);
-    let lost = (p + q).ilog2() as u64 + 8;
-    if is_negative {
-        let one = Scaled {
-            fraction: Fraction::zero().lack(),
-            halvings: 1024 * (p + q),
-        };
-        return one.exceeds(left.times(right), lost);
+    let sum = Double::normalized(sum.high, sum.low);
+    if !is_clear(sum, margin) {
+        return None;
     }
-    let left = Scaled {
-        fraction: left.fraction,
-        halvings: left.halvings + 1024 * q,
+    Some(choose_bits(sum.high))
+}
+
+/// The same for an odd function, from its value at the size of `x`.
+#[inline(always)]
+fn odd_if_clear(x: f64, sum: Double, margin: Real) -> Option<f64>
+    ensures { specs.estimates.Clears (specs.plain_floats.is_sign_negative x) (sum.high, sum.low) margin result }
+{
+    let sum = Double::normalized(sum.high, sum.low);
+    if !is_clear(sum, margin) {
+        return None;
+    }
+    Some(odd(x, sum.high))
+}
+
+// Unlike those of `Double`, this product and this sum leave parts that may overlap.
+
+#[inline(always)]
+fn times(x: Double, y: Real) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.times (x.high, x.low) y }
+{
+    let (high, error) = product(x.high, y);
+    Double::new(high, x.low.mul_add(y, error))
+}
+
+#[inline(always)]
+pub(super) fn plus(x: Double, y: Double) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.plus (x.high, x.low) (y.high, y.low) }
+{
+    let highs = Double::sum(x.high, y.high);
+    Double::new(highs.high, highs.low + (x.low + y.low))
+}
+
+#[inline(always)]
+pub(super) fn minus(x: Double, y: Double) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.minus (x.high, x.low) (y.high, y.low) }
+{
+    plus(x, Double::new(-y.high, -y.low))
+}
+
+#[inline(always)]
+pub(super) fn exp2(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.exp2 x) result }
+{
+    if !(x.abs() < 950.0) {
+        return far::exp(times(Double::ln_2(), MaybeNan::new(x)), far::SLACK);
+    }
+    let exponent = times(Double::ln_2(), MaybeNan::new(x));
+    if_clear(exp::evaluate(exp::reduce(exponent)), TIGHT)
+}
+
+#[inline(always)]
+pub(super) fn powf(x: f64, y: f64) -> Option<f64>
+    ensures { specs.estimates.Raises x y result }
+{
+    if !is_normal(x.to_bits()) {
+        return None;
+    }
+    let log = logarithm(log::reduce(x.to_bits(), 1023.0));
+    let exponent = times(Double::normalized(log.high, log.low), MaybeNan::new(y));
+    if abs(exponent.high) < 660.0 {
+        // The logarithm's error grows with the exponent.
+        let margin = abs(exponent.high).mul_add(0.0001373291015625, 1.0001220703125);
+        return if_clear(exp::evaluate(exp::reduce(exponent)), margin);
+    }
+    let Some(end) = out_of_range(exponent.high) else {
+        // The slack is 3 / 2^59.
+        return far::exp(exponent, 5.204170427930421e-18);
     };
-    left.exceeds(
-        Scaled {
-            fraction: right.fraction,
-            halvings: right.halvings + 1024 * p,
-        },
-        lost,
+    Some(choose_bits(end))
+}
+
+#[inline(always)]
+pub(super) fn log2(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.log2 x) result }
+{
+    if !is_normal(x.to_bits()) {
+        return subnormal_log(x, log::log2_e());
+    }
+    if_clear(ln_times(x.to_bits(), log::log2_e()), TIGHT)
+}
+
+#[inline(always)]
+pub(super) fn log10(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.log10 x) result }
+{
+    let factor = Double::new(0.4342944819032518, 1.098319650216765e-17);
+    if !is_normal(x.to_bits()) {
+        return subnormal_log(x, factor);
+    }
+    if_clear(ln_times(x.to_bits(), factor), TIGHT)
+}
+
+#[inline(never)]
+fn subnormal_log(x: f64, factor: Double) -> Option<f64>
+    ensures { specs.estimates.IsSubnormalLog x (factor.high, factor.low) result }
+{
+    if !(x > 0.0 && x < 0.5) {
+        return None;
+    }
+    if_clear(by_factor(log::ln(MaybeNan::new(x)), factor), TIGHT)
+}
+
+#[inline(always)]
+fn ln_times(bits: u64, factor: Double) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.ln_times bits (factor.high, factor.low) }
+{
+    by_factor(logarithm(log::reduce(bits, 1023.0)), factor)
+}
+
+#[inline(always)]
+fn by_factor(log: Double, factor: Double) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.by_factor (log.high, log.low) (factor.high, factor.low) }
+{
+    let head = times(factor, log.high);
+    Double::new(head.high, log.low.mul_add(factor.high, head.low))
+}
+
+#[inline(always)]
+pub(super) fn sinh(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.sinh x) result }
+{
+    if is_between(x, 0.125, 660.0) {
+        let (up, down) = exp::halves(x.abs());
+        return odd_if_clear(x, minus(up, down), LOOSE);
+    }
+    if !is_between(x, SMALL, 0.125) {
+        return far::hyperbolic(x.abs(), x);
+    }
+
+    // Those halves would cancel, where these have opposite signs.
+    let size = MaybeNan::new(x.abs());
+    let twice = minus(exp_m1(size), exp_m1(-size));
+    odd_if_clear(x, Double::new(twice.high * 0.5, twice.low * 0.5), TIGHT)
+}
+
+#[inline(always)]
+pub(super) fn cosh(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.cosh x) result }
+{
+    if !is_between(x, SMALL, 660.0) {
+        return far::hyperbolic(x.abs(), 1.0);
+    }
+    let (up, down) = exp::halves(x.abs());
+    if_clear(plus(up, down), TIGHT)
+}
+
+#[inline(always)]
+pub(super) fn asinh(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.asinh x) result }
+{
+    let size = MaybeNan::new(x.abs());
+    if is_between(x, SMALL, log::LARGE) {
+        let root = size.mul_add(size, 1.0).sqrt();
+        return odd_if_clear(x, ln_of_sides(root, size, root, -1.0), TIGHT);
+    }
+    if !is_between(x, log::LARGE, HUGE) {
+        return None;
+    }
+    odd_if_clear(x, ln(size + size), TIGHT)
+}
+
+#[inline(always)]
+pub(super) fn acosh(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.acosh x) result }
+{
+    // Below 1 + 2^-30, the root has too few good bits.
+    if !(x >= 1.0000000009313226 && x < HUGE) {
+        return None;
+    }
+    let size = MaybeNan::new(x);
+    if x < log::LARGE {
+        let root = size.mul_add(size, -1.0).sqrt();
+        return if_clear(ln_of_sides(size, root, root, 1.0), TIGHT);
+    }
+    if_clear(ln(size + size), TIGHT)
+}
+
+#[inline(always)]
+fn ln(x: Real) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.ln x }
+{
+    logarithm(log::reduce(to_bits(x), 1023.0))
+}
+
+/// It follows its namesake in `log.rt`.
+#[inline(always)]
+fn ln_of_sides(long: Real, short: Real, root: Real, side: Real) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.ln_of_sides long short root side }
+{
+    let (total, total_error) = sum(long, short);
+    let (difference, difference_error) = sum(long, -short);
+    let excess = difference.mul_add(total, -1.0);
+    let error = total.mul_add(total_error.mul_add(side, difference_error), excess);
+
+    let log = ln(total);
+    Double::new(
+        log.high,
+        error.mul_add(side * 0.5 / (root * total), log.low),
     )
 }
 
-/// The mark in lowest terms.
-pub(super) fn ratio(mark: u64) -> (u128, u128)
-    requires { specs.comparisons.IsModerate mark }
-    ensures { specs.comparisons.IsRatio mark result.0 result.1 }
+#[inline(always)]
+pub(super) fn sin(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.sin x) result }
 {
-    let (odd, twos) = odd_and_twos(mark);
-    if twos < 1075 {
-        return (odd as u128, 1 << 1075 - twos);
-    }
-    (odd as u128 * (1 << twos - 1075), 1)
-}
-
-/// The mark is at `odd * 2^(twos - 1075)`.
-#[inline]
-pub(super) fn odd_and_twos(mark: u64) -> (u64, u128)
-    requires { specs.marks.IsPositive mark }
-    ensures { specs.comparisons.IsOddPart mark result.0 result.1 }
-{
-    let (digits, twos) = digits_and_twos(mark);
-    let zeros = digits.trailing_zeros();
-    (digits >> zeros, twos as u128 + zeros as u128)
-}
-
-/// `sinh(t)` or `cosh(t)`. With w as `e^-t`, it compares `(1 - w^2) / 2` or `(1 + w^2) / 2` with `value * w`.
-pub(super) fn hyperbolic<const N: usize>(is_cosh: bool, t: u64, value: u64) -> Option<bool>
-    requires count { specs.fractions.IsCount N }
-    requires marks { specs.comparisons.IsModerate t × specs.marks.IsPositive value }
-    ensures { specs.comparisons.Orders N (specs.comparisons.hyperbolic is_cosh t) value result }
-{
-    let (small, doublings) = shrunk::<N>(t);
-    let decay = Scaled {
-        fraction: series(false, small),
-        halvings: 0,
-    }
-    .power(1 << doublings);
-    let square = decay
-        .fraction
-        .times(decay.fraction)
-        .halved(2 * decay.halvings);
-    let half = square.lack().halved(1);
-
-    let left = if is_cosh { half.lack() } else { half };
-    Scaled {
-        fraction: left,
-        halvings: 1024,
-    }
-    .exceeds(Scaled::of_mark(value).times(decay), doublings + 8)
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum Circular {
-    Sin,
-    Cos,
-    Tan,
-}
-
-impl Model for Circular {
-    ghost Value = { specs.comparisons.Circular };
-    ghost Sin = { specs.comparisons.sine };
-    ghost Cos = { specs.comparisons.cosine };
-    ghost Tan = { specs.comparisons.tangent };
-}
-
-/// The size of `sin(t)`, `cos(t)` or `tan(t)`. It compares their squares, which have no sign.
-pub(super) fn circular<const N: usize>(function: Circular, t: u64, value: u64) -> Option<bool>
-    requires count { specs.fractions.IsCount N }
-    requires marks { specs.comparisons.IsAngle t × specs.marks.IsPositive value }
-    ensures { specs.comparisons.Orders N (specs.comparisons.circular function t) value result }
-{
-    let (small, doublings) = shrunk_angle::<N>(t);
-    let sine = squared_sine(small, doublings);
-    let cosine = sine.lack();
-
-    let value = Scaled::<N>::of_mark(value);
-    let square = value.fraction.times(value.fraction);
-    let (left, right) = match function {
-        Circular::Sin => (sine, square),
-        Circular::Cos => (cosine, square),
-        Circular::Tan => (sine, square.times(cosine)),
+    let Some(Split { steps, rest }) = split(x.abs()) else {
+        return None
     };
-    let left = Scaled {
-        fraction: left,
-        halvings: 2048,
-    };
-    left.exceeds(
-        Scaled {
-            fraction: right,
-            halvings: 2 * value.halvings,
-        },
-        2 * doublings + 7,
+    odd_if_clear(
+        x,
+        sine(steps, rest),
+        margin(rest.high, 23.0, 1.000244140625),
     )
 }
 
-/// The square of `sin(small * 2^doublings)`.
-fn squared_sine<const N: usize>(small: Fraction<N>, doublings: u64) -> Fraction<N>
-    requires { specs.fractions.IsCount N × specs.comparisons.IsSmall N small.limbs }
-    ensures { specs.comparisons.IsSquaredSine N small.limbs doublings result.limbs }
+#[inline(always)]
+pub(super) fn cos(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.cos x) result }
 {
-    let cosine = series(true, small);
-    let (mut square, mut done) = (cosine.times(cosine).lack(), 0);
-    while done < doublings {
-        square = square.times(square.lack()).multiple(4).0;
-        done += 1;
-    }
-    square
+    let Some(Split { steps, rest }) = split(x.abs()) else {
+        return None
+    };
+    if_clear(
+        sine(wrapping_add(steps, 32), rest),
+        margin(rest.high, 23.0, 1.000244140625),
+    )
 }
 
-/// `cos(small)` or `e^-small`.
-fn series<const N: usize>(is_cosine: bool, small: Fraction<N>) -> Fraction<N>
-    requires { specs.fractions.IsCount N × specs.comparisons.IsSmall N small.limbs }
-    ensures { specs.comparisons.IsSeries N is_cosine small.limbs result.limbs }
+#[inline(always)]
+pub(super) fn tan(x: f64) -> Option<f64>
+    ensures { specs.estimates.Decides (specs.elementary.tan x) result }
 {
-    let (mut sum, mut k) = (Fraction::zero(), 4 * N as u64);
-    while k > 0 {
-        sum = sum.times(small).over(k);
-        k -= 1;
-        if !is_cosine || k % 2 == 0 {
-            sum = sum.lack();
+    let Some(Split { steps, rest }) = split(x.abs()) else {
+        return None
+    };
+    let (top, bottom) = (sine(steps, rest), sine(wrapping_add(steps, 32), rest));
+    let slope = quotient(
+        Double::normalized(top.high, top.low),
+        Double::normalized(bottom.high, bottom.low),
+    );
+    odd_if_clear(x, slope, margin(rest.high, 46.0, 1.00048828125))
+}
+
+/// Nearly all of a sine's error is from rounding the terms after the line's, so it grows with the rest's square.
+#[inline(always)]
+fn margin(rest: Real, growth: Real, least: Real) -> Real
+    ensures { result ≡ specs.estimates.margin rest growth least }
+{
+    (rest * rest).mul_add(growth, least)
+}
+
+/// It follows its namesake in `trig.rt`, but keeps 67 good bits of the rest.
+#[inline(always)]
+fn split(size: f64) -> Option<Split>
+    ensures { (it : _) → result ≡ Some it → specs.estimates.IsSplit size (it.steps, (it.rest.high, it.rest.low)) }
+{
+    if size < 1048576.0 {
+        let angle = nearest_mark(MaybeNan::new(size));
+        if abs(angle.rest.high) >= CLOSE || angle.steps % 32 != 0 {
+            return Some(angle);
         }
     }
-    sum
+
+    // The limit is 2^-57.
+    let (turns, rest) = quarter_turns::reduce(size);
+    if !(size < f64::INFINITY && abs(rest.high) >= 6.938893903907228e-18) {
+        return None;
+    }
+    Some(split_further(wrapping_mul(turns, 32), rest))
 }
 
-/// A number of at most 2^-16, and how many doublings make it the mark.
-fn shrunk<const N: usize>(mark: u64) -> (Fraction<N>, u64)
-    requires { specs.fractions.IsCount N × specs.marks.IsPositive mark }
-    ensures { specs.comparisons.IsShrunk N mark 0 result.0.limbs result.1 }
+/// It follows its namesake in `trig.rt`, with longer series, and adds its largest term last.
+#[inline(always)]
+fn sine(steps: u64, rest: Double) -> Double
+    ensures { (result.high, result.low) ≡ specs.estimates.sine steps (rest.high, rest.low) }
 {
-    let it = Scaled::<N>::of_mark(mark);
-    let doublings = 1040u128.saturating_sub(it.halvings);
-    (
-        it.fraction.halved(it.halvings + doublings - 1024),
-        doublings as u64,
-    )
-}
-
-/// The same but for whole turns. Each doubling costs two places, so few limbs need those turns taken off first.
-fn shrunk_angle<const N: usize>(mark: u64) -> (Fraction<N>, u64)
-    requires { specs.fractions.IsCount N × specs.comparisons.IsAngle mark }
-    ensures { specs.comparisons.IsShrunkAngle N mark result.0.limbs result.1 }
-{
-    if N == 4 && mark >= LARGE {
-        // The factor is a turn over 2^28. So many doublings allow for the places that the part lacks.
-        let factor = four_words::<N>(
-            0x64_87ed_5110,
-            0xb461_1a62_6331_45c0,
-            0x6e0e_6894_8127_0445,
-            0x33e6_3a01_05df_531d,
+    let (s, c) = mark(steps);
+    let r = rest.high + rest.low;
+    let square = r * r;
+    let even = square
+        * horner(
+            square,
+            -0.5,
+            0.041666666666666664,
+            -0.001388888888888889,
+            2.48015873015873e-5,
         );
-        return (part_of_turn::<N>(mark).times(factor), 28);
-    }
-    if N > 2 || mark < EIGHT {
-        return shrunk::<N>(mark);
-    }
+    let odd = horner(
+        square,
+        -0.16666666666666666,
+        0.008333333333333333,
+        -0.0001984126984126984,
+        2.7557319223985893e-6,
+    );
+    let odd = (square * r).mul_add(odd, rest.low);
 
-    // The factor is a turn over 2^19.
-    let part = turns_of(mark / 2);
-    let part = two_words::<N>((part >> 64) as u64, truncating_cast(part));
-    (
-        part.times(two_words::<N>(0xc90f_daa2_2168, 0xc234_c4c6_628b_80dc)),
-        19,
-    )
+    let high = c.high.mul_add(rest.high, s.high);
+    let lost = c.high.mul_add(rest.high, s.high - high);
+    let lows = c.low.mul_add(rest.high, s.low);
+    Double::new(high, s.high.mul_add(even, c.high.mul_add(odd, lost + lows)))
 }
 
-const EIGHT: u64 = 0x8040_0000_0000_0000;
-
-/// 2^12
-const LARGE: u64 = 0x8160_0000_0000_0000;
-
-/// What is left of the angle after whole turns, to 200 places.
-#[inline(never)]
-fn part_of_turn<const N: usize>(mark: u64) -> Fraction<N>
-    requires { (N ≡ 4) × specs.comparisons.IsLarge mark }
-    ensures { specs.comparisons.IsPartOfTurn N mark result.limbs }
+/// `a + b * x + c * x^2 + d * x^3`, with one rounding at the size of `a`.
+#[inline(always)]
+fn horner(x: Real, a: Real, b: Real, c: Real, d: Real) -> Real
+    ensures { result ≡ specs.estimates.cubic x a b c d }
 {
-    let (digits, twos) = digits_and_twos(mark);
-    let (factor, start) = (digits / 2, twos - 1012);
-    let (d, carry) = times_digits(factor, start + 192, 0);
-    let (c, carry) = times_digits(factor, start + 128, carry);
-    let (b, carry) = times_digits(factor, start + 64, carry);
-    let (a, _) = times_digits(factor, start, carry);
-    four_words::<N>(a, b, c, d)
-}
-
-/// They are the 64 digits of 2 / pi from that position.
-fn times_digits(factor: u64, position: u64, carry: u64) -> (u64, u64)
-    requires { position < 1280 }
-    ensures { result.0 + result.1 * 2 ^ 64 ≡ factor * (specs.turns_model.digits position % 2 ^ 64) + carry }
-{
-    let digits = truncating_cast(quarter_turns::digits(position));
-    mul_add(factor, digits, 0, carry)
-}
-
-#[inline]
-fn four_words<const N: usize>(a: u64, b: u64, c: u64, d: u64) -> Fraction<N>
-    requires { N ≡ 4 }
-    ensures { specs.comparisons.AreFourWords N a b c d result.limbs }
-{
-    two_words::<N>(a, b).plus(c, 192).plus(d, 256)
-}
-
-#[inline]
-fn two_words<const N: usize>(high: u64, low: u64) -> Fraction<N>
-    requires { specs.fractions.IsCount N }
-    ensures { specs.comparisons.AreWords N high low result.limbs }
-{
-    Fraction::zero().plus(high, 64).plus(low, 128)
+    x.mul_add(x.mul_add(x.mul_add(d, c), b), a)
 }

@@ -1,394 +1,717 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code at a resume point follows what is left of the body from its label.
+-- An assignment whose value the code builds where the next statement puts it.
 
-from Prim.Native.Nat use max, ℕ
-from Rattle.assembler.specs.Assembler use Binds, Fragment, Label, Placement, label_address
-from Rattle.assembler.specs.Lemmas.Running use the_processor
-from Rattle.assembler.specs.Machine use Core
-from Rattle.x64_refinement.specs.Internal.Nesting use
-    Nesting, ResumeHere, past_body, past_statement, with_target
-from Rattle.x64_refinement.specs.Internal.Statement use
-    ArmsCode, BodyCode, JumpOnOperand, KeyedCode, StatementCode, SwitchCode
-from Rattle.x64_refinement.specs.Internal.Statement.Cases use Case
-from Rattle.x64_refinement.specs.Internal.Statement.Keys use JumpOnVariant
-from Rattle.x64_refinement.specs.Internal.Statement.Placed use OnResult
-from Rattle.x64_refinement.specs.Internal.Uses use arms_uses, body_uses, statement_uses
-from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, along, runner_of
-from Rattle.x64_refinement.specs.Lemmas.Changes use AreNamed
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement, ◌▹◌
+from Rattle.assembler.specs.Lemmas.Running use already, the_processor
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use Core, set_register, wrap
+from Rattle.x64_refinement.specs.Convention use by_address, bytes_from, padded, type_size
+from Rattle.x64_refinement.specs.Instructions use Address, Rbp, Rdi, Rsi
+from Rattle.x64_refinement.specs.Internal.Call use CallInto
+from Rattle.x64_refinement.specs.Internal.Codegen use source_address
+from Rattle.x64_refinement.specs.Internal.Frame use
+    Repr, ShapeId, deeper, fits_result, fixed_repr, home, is_fixed, is_placed, local_ty,
+    result_home, returning_of, source_repr, type_repr
+from Rattle.x64_refinement.specs.Internal.Nesting use Nesting
+from Rattle.x64_refinement.specs.Internal.Place use
+    InSource, PlaceCode, advanced, place_address, static_offset
+from Rattle.x64_refinement.specs.Internal.Statement.Placed use
+    BuildAs, BuildBehind, BuildResult, CallAside, CallBehind, CopyTo, GoesBehind, OnResult,
+    PointAtOwnResult, ResultAs, temporary
+from Rattle.x64_refinement.specs.Lemmas.Activation use
+    Activation, Aim, At, DescribedIn, Heap, HoldsIn, advances_reflexive, along, assuming, at_fault,
+    frame_base, no_reserves, runner_of, still_holds, the_context, the_declarations, unless_fault
+from Rattle.x64_refinement.specs.Lemmas.Calls.Onward use before_onward_call
+from Rattle.x64_refinement.specs.Lemmas.Calls.Types use TypeHasRepr, type_has_repr
+from Rattle.x64_refinement.specs.Lemmas.Changes use frame_order, with_locals
 from Rattle.x64_refinement.specs.Lemmas.Control.Continuations use
-    Fits, GoesTo, Position, block_ends, body_follows, body_tree, continues_at, continues_before,
-    continues_in_block, goes_on, leave, reserved_tree, statement_tree, with_exit
-from Rattle.x64_refinement.specs.Lemmas.Control.Statements use
-    Runs, append-nil, body_correct, first_fits, second_fits, skips_body, target_fits
-from RattleDenotation.Coroutine use append, first_of, from_label, inside, inside_arms
-from RattleDenotation.Denotation use Flow, after_block, and_then, normally
-from RattleDenotation.Expressions use Locals
-from RattleDenotation.Operations use Call, Op
-from RattleFunction.Agreement use is_own
+    Continuation, Fits, Position, after_a_call, after_a_call_aside, body_tree, goal_from,
+    reserved_tree, statement_tree
+from Rattle.x64_refinement.specs.Lemmas.Control.Correct use Runs, at_reserve, waiting_if
+from Rattle.x64_refinement.specs.Lemmas.Control.Stages use stage_of
+from Rattle.x64_refinement.specs.Lemmas.Control.Storage use aiming
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use giving, if_found, no_action
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Locked use with_frame
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Repeat use holds_if_empty, run_repeat_at
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Repeat.Arrays use repeated
+from Rattle.x64_refinement.specs.Lemmas.Invariant use
+    CanHold, HasResultPart, Kept, Ready, Scope, bounds, kept, names_result, placed_facts,
+    placed_is_unkept, placed_is_unlent, placed_is_unread, result_facts, result_local, result_part,
+    without
+from Rattle.x64_refinement.specs.Lemmas.Operands use can_read_private, effective-below, finishing
+from Rattle.x64_refinement.specs.Lemmas.Places.Accesses use after_load
+from Rattle.x64_refinement.specs.Lemmas.Places.Copying use forgets_key
+from Rattle.x64_refinement.specs.Lemmas.Places.Elsewhere.Placed use
+    Guesses, IsBuilt, built_of_copy, copy_to_site, fields_guess, guess_is_byte, guesses,
+    run_construct_at
+from Rattle.x64_refinement.specs.Lemmas.Places.Elsewhere.Replacing use
+    Builds, run_replace, store_through
+from Rattle.x64_refinement.specs.Lemmas.Places.Elsewhere.Results use
+    comes_by_address, forgets_outcome, has_outcome, has_result_part, has_result_size,
+    has_result_word, result_site, same_result_size, starts_on_result, unsettled
+from Rattle.x64_refinement.specs.Lemmas.Places.Elsewhere.Sites use IsBuilding, run_load_start
+from Rattle.x64_refinement.specs.Lemmas.Places.Laws use holds_field, holds_of_decode, size_is_small
+from Rattle.x64_refinement.specs.Lemmas.Places.Loads use mirs_are_clear
+from Rattle.x64_refinement.specs.Lemmas.Places.Locating use
+    LacksLayout, bind_cases, by_option, gives-bind, layout_cases, overflow_aborts, overflow_action,
+    place_cases, root_lacks_layout, root_ty
+from Rattle.x64_refinement.specs.Lemmas.Places.Projections use base_of, run_advance
+from Rattle.x64_refinement.specs.Lemmas.Places.Sources use
+    found_source, run_find_fixed, source_start
+from Rattle.x64_refinement.specs.Lemmas.Places.Walks use
+    is_compiled, is_well_typed, run_place, run_without_layout
+from Rattle.x64_refinement.specs.Lemmas.Places.Wholes use
+    aggregate_has_layout, source_has_repr, source_is_usable
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Parameters use ◌&◌
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Return use IsToReturn
+from Rattle.x64_refinement.specs.Lemmas.Reprs use HasRepr, repr_of_type
+from Rattle.x64_refinement.specs.Lemmas.Transfers use below_has_base, operand_bytes
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, value_size
+from RattleDenotation.Context use Action, concrete, gives
+from RattleDenotation.Denotation use
+    Flow, and_then, choose_nans, finish_with, normally, returning, run_action
+use RattleDenotation.Expressions
+from RattleDenotation.Expressions use Locals, needed_align, store_action, update
+from RattleDenotation.Intrinsics use intrinsic_action
+from RattleFunction.Proofs.Blocks use by_test
 from RattleFunction.Simulation use State
-from RattleLanguage.Options use bind, is_some, only_if
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind, is_some, traverse
+from RattleLanguage.Proofs.Options use bind_found
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Arms, Body, Operand, Statement, ◌⨾◌
-from RattleLanguage.Value use fits
-from RattleTrees.Node use ◌⊕◌
-from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
-from RattleTrees.Tree use Tree, pure, ◌>>=◌
+from RattleLanguage.Syntax use
+    Body, FunctionRef, Intrinsic, Local, Operand, Place, Rvalue, Statement, Ty, local_types, ◌⨾◌
+from RattleLanguage.Types use Concrete, array_of
+from RattleLanguage.Value use Value, Values, aggregate, from_values, to_values
+from RattleMachine.Thread use Computation
+from RattleTrees.Proofs.Tree use bind_assoc, fault-bind, pure-bind
+from RattleTrees.Tree use pure, ◌>>=◌
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.List use get_elem?
+from std.Bool use cond, false, true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
 from std.Option use Option, none, some
 from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-mod _ {at : Placement} {this : Activation at.image} {here : Position at this} {nesting : Nesting}
-    {names : List Statement} (fits : Fits at this here nesting names) where
-  pub skip_fits : Fits at this here nesting []
-  skip_fits = record {
-    has_depth = fits.has_depth;
-    can_exit = fits.can_exit;
-    is_running = fits.is_running;
-    keeps_spares = fits.keeps_spares;
-    has_outcome = fits.has_outcome;
-    are_named = record { each = λ _ never. absurd never };
-  }
+operand_is_bytes :
+    {linked : Linked} {this : Activation linked} (scope : Scope this) (source : Operand)
+    (bytes : ℕ → ℕ)
+    → ((a : ℕ) → bytes a < 256)
+    → (i : ℕ) → operand_bytes scope source bytes i < 256
+operand_is_bytes _ (Mir.copy _) _ are_bytes _ = are_bytes _
+operand_is_bytes _ (Mir.constant _ _) _ _ _ = omega only
 
-  alone_fits : Fits at this here nesting (names ++ [])
-  alone_fits = record {
-    has_depth = fits.has_depth;
-    can_exit = fits.can_exit;
-    is_running = fits.is_running;
-    keeps_spares = fits.keeps_spares;
-    has_outcome = fits.has_outcome;
-    are_named = subst (AreNamed this) (append-nil names) fits.are_named;
-  }
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (local : Local) (word : Address) (locals : Locals) (h : Heap) (s : Core)
+    (ready : Ready scope scope.bottom locals h.shared (kept s)) (rest : Flow → Computation)
+    (goes_on : (value : Value) (guess : ℕ → ℕ)
+      → CanHold this local value
+      → (0 < value_size (the_declarations this) value) × ((i : ℕ) → guess i < 256)
+      → Builds at aim scope locals from to h.shared s value guess word
+      → At aim (rest (normally (update locals local value))) h from s) where
+  abbrev next : Value → Computation
+  next value = finish_with (the_context this) (local_types this.plan.f) locals local value >>= rest
 
-body_tree-append : (at : Placement) (this : Activation at.image) (first second : Body) (flow : Flow)
-    → and_then (body_tree at this (append first second)) flow
-      ≡ (and_then (body_tree at this first) flow >>= and_then (body_tree at this second))
-body_tree-append at this (statement ⨾ rest) second (normally locals) =
-    ap (λ next. reserved_tree at this statement locals >>= next)
-      (fun_ext λ flow. body_tree-append at this rest second flow)
-    ∙ sym (
-        bind_assoc (reserved_tree at this statement locals) (and_then (body_tree at this rest))
-          (and_then (body_tree at this second)))
-body_tree-append at this Mir.skip second (normally locals) =
-    sym (pure-bind (normally locals) (and_then (body_tree at this second)))
-body_tree-append at this _ second flow = sym (pure-bind flow (and_then (body_tree at this second)))
+  abbrev Goes : Option Action → Type 0
+  Goes action = At aim (run_action action >>= next) h from s
 
-mod _ (at : Placement) (this : Activation at.image)
-    (origin : State (the_processor (runner_of this.host))) where
-  abbrev pub AlwaysRuns :
-      Position at this → (from to : ℕ) → (Locals → Tree (Op ⊕ Call) Flow) → Type 0
-  AlwaysRuns here from to tree = (s : Core) → Runs at this origin here from to tree s
+  if_fault : Goes none
+  if_fault = along (fault-bind next) at_fault
 
-  mod _ (here : Position at this) (from middle to : ℕ) (tree : Locals → Tree (Op ⊕ Call) Flow) where
-    runs_on :
-        GoesTo at this middle to → AlwaysRuns here from middle tree → AlwaysRuns here from to tree
-    runs_on goes runs s rest after continues =
-        runs s rest (goes_on here middle to rest goes after)
-          (continues_at at this origin here to rest continues middle goes)
+  copies_field :
+      (size : ℕ) (whole : Local) (ty : Concrete) (variant index : ℕ) (fields : Values)
+      (value : Value) (repr : Repr)
+      → source_repr this.plan whole ≡ repr
+      → is_fixed repr ≡ true
+      → InSource this.plan Rsi whole variant index (CopyTo word size) at from to
+      → locals whole ≡ some (aggregate ty variant fields)
+      → get_elem? (from_values fields) index ≡ some value
+      → CanHold this local value
+      → (0 < size) × (value_size (the_declarations this) value ≡ size)
+      → At aim (rest (normally (update locals local value))) h from s
+  copies_field size whole ty variant index fields value (fixed_repr _ shape) is_repr _ code
+        has_whole has_field can_hold sizes =
+      assuming {aim = aim} {h = h} {s = s} λ well_formed _.
+        let declarations = the_declarations this in
+        let is_for_x86 = this.host.is_linked.is_for_x86 in
+        let start = source_start scope whole in
+        let address = source_address this.plan Rsi whole in
+        let can_read = (ready.frame.has_values whole _ has_whole).can_hold in
+        let fixed =
+          subst (λ it. HasRepr this it (aggregate ty variant fields)) is_repr
+            (source_has_repr scope whole ty variant fields can_read) in
+        let parts = rw is_repr at code.rest in
+        let offset = static_offset this.plan shape variant index in
+        let (own, is_field, _) =
+          this.has_shapes.field shape ty variant index offset fixed.0 parts.first.fact in
+        let usable =
+          source_is_usable scope whole ty variant fields can_read Rsi
+            λ never. cc only (rw is_repr at never) in
+        goes_on value (bytes_from (start + offset) s.bytes) can_hold
+          (omega only sizes, λ _. well_formed.has_bytes _)
+          λ tree later site has_word (_, has_size, _) now built.
+            let origin =
+              found_source now.ready.frame whole _ has_whole code.first λ _ never. cc only never in
+            let limits = origin.is_inside & ready.frame.is_scope.has_bottom.1 & bounds this in
+            let (found, _, is_found, does_fit, holds) =
+              holds_field declarations is_for_x86 _ ty variant index fields value _ origin.holds
+                has_field in
+            let same : found ≡ offset = cc only (is_found, is_field) in
+            run_find_fixed at code.middle now.ready site.is_hidden Rsi whole _ code.first
+              (ap is_fixed is_repr) has_whole
+              λ junk is_at.
+                run_advance at parts.middle {s = set_register Rsi junk s} Rsi address start
+                  (type_size declarations ty) offset parts.first.code (inl refl)
+                  (record {
+                    has_base = usable.has_base;
+                    is_near = usable.is_near;
+                    is_at = is_at ∙ omega only limits;
+                  })
+                  usable.can_advance
+                  (omega only (does_fit, same), size_is_small declarations is_for_x86 ty)
+                  λ t is_kept points.
+                    let same_bytes = ap (λ (k : Kept). k.bytes) is_kept in
+                    copy_to_site at aim tree site scope.bottom has_word (advanced address offset)
+                      (start + offset) size _ to t parts.rest
+                      (subst⁻¹ (IsBuilding site scope.bottom) is_kept now)
+                      (base_of points, points.is_at ∙ omega only (limits, does_fit, same))
+                      (omega only (has_size, sizes))
+                      (can_read_private this later _ size λ a low high.
+                          site.is_hidden a (
+                            inl
+                              (origin.is_own a (omega only (low, high, does_fit, same, sizes))).0),
+                        omega only limits)
+                      λ u still each. assuming {aim = aim} {h = later} {s = u} λ formed _.
+                        built u still (
+                          built_of_copy at aim tree site scope.bottom value _ u.bytes
+                            formed.has_bytes
+                            (holds_moves _ holds λ _ _. ap s.bytes (omega only same))
+                            λ i inside.
+                              each i (omega only (inside, sizes))
+                              ∙ ap (λ bytes. bytes (start + offset + i)) same_bytes)
+  copies_field _ _ _ _ _ _ _ _ _ never _ _ _ _ _ = absurd (cc only never)
 
-    runs_in_block : (label : Label)
-        → Binds label at middle to
-        → AlwaysRuns (with_exit at this label here) from middle tree
-        → AlwaysRuns here from to λ locals. tree locals >>= λ flow. pure (after_block flow)
-    runs_in_block label binds runs s rest after continues locals h ready =
-        along (bind_assoc _ _ rest) (
-          runs s _ (block_ends here label middle to rest binds after)
-            (continues_in_block at this origin here to rest continues label middle binds) locals h
-            ready)
+  -- MIR computes the value before any of the code runs.
+  pub run_computed : (repr : Repr) (rvalue : Rvalue)
+      → type_repr this.plan local ≡ repr
+      → BuildAs this.plan scope.depth repr word rvalue at from to
+      → At aim (reserved_tree at this (Mir.assign local rvalue) locals >>= rest) h from s
+  run_computed (fixed_repr size shape) (Mir.construct ty variant sources) is_repr code =
+      assuming {aim = aim} {h = h} {s = s} λ well_formed _. along (bind_assoc _ _ rest) (
+        bind_cases Goes if_fault (concrete (the_context this) ty) _ λ own _.
+          bind_cases Goes if_fault (traverse (Expressions.read (the_context this) locals) sources) _
+            λ values has_values.
+              let value = aggregate own variant (to_values values) in
+              along (gives-bind value next) (
+                finishing locals local value rest λ can_hold.
+                  let fixed =
+                    subst (λ it. HasRepr this it value) is_repr
+                      (repr_of_type this (local_ty this.plan local) value can_hold.is_typed) in
+                  let guess = fields_guess scope own variant s.bytes sources 0 in
+                  goes_on value guess can_hold (omega only (code.fact, fixed.1),
+                      guess_is_byte scope own variant s.bytes well_formed.has_bytes sources 0)
+                    λ tree later site has_word (is_first, has_size, _) now.
+                      run_construct_at at aim tree site scope.bottom has_word own variant values
+                        (is_well_typed (the_context this) value (local_ty this.plan local)
+                          can_hold.is_typed)
+                        (aggregate_has_layout (the_context this) (local_ty this.plan local) own
+                          variant (to_values values) can_hold.is_typed)
+                        shape fixed.0 (omega only has_size) guess sources from to s code.code
+                        has_values
+                        (subst⁻¹ (λ bytes. Guesses scope own variant bytes guess sources 0) is_first
+                          (guesses scope own variant s.bytes sources 0))
+                        now))
+  run_computed (fixed_repr size shape) (Mir.intrinsic (Intrinsic.repeat ty) (source ∷ others))
+        is_repr code =
+      along (bind_assoc _ _ rest) (
+        if_found next (traverse (Expressions.read (the_context this) locals) (source ∷ others))
+          (intrinsic_action (the_context this) (Intrinsic.repeat ty))
+          λ values found.
+            let (value, is_read, more) =
+              bind_found (Expressions.read (the_context this) locals source) _ found in
+            let (later, _, joins) =
+              bind_found (traverse (Expressions.read (the_context this) locals) others) _ more in
+            let is_cons : value ∷ later ≡ values = cc only joins in
+            subst (λ it. Goes (intrinsic_action (the_context this) (Intrinsic.repeat ty) it))
+              is_cons (by_values value is_read later))
+    where
+      by_values : (value : Value)
+          → Expressions.read (the_context this) locals source ≡ some value
+          → (later : List Value)
+          → Goes (intrinsic_action (the_context this) (Intrinsic.repeat ty) (value ∷ later))
+      by_values value is_read [] = if_found next (concrete (the_context this) ty) _ (elim [
+        | array_of element count ↦ λ _.
+            if_found next (layout_of (the_declarations this) element) _ λ layout has_layout.
+              if_found next (layout.encode 0 value) _ λ bytes encodes.
+                let whole = repeated this local element value count in
+                let stride = value_size (the_declarations this) value in
+                giving next whole (
+                  finishing locals local whole rest λ can_hold.
+                    assuming {aim = aim} {h = h} {s = s} λ well_formed _.
+                      let fixed =
+                        subst (λ it. HasRepr this it whole) is_repr
+                          (repr_of_type this (local_ty this.plan local) whole can_hold.is_typed) in
+                      goes_on whole (λ i. operand_bytes scope source s.bytes (i % stride)) can_hold
+                        (omega only (code.fact, fixed.1),
+                          λ _. operand_is_bytes scope source s.bytes well_formed.has_bytes _)
+                        λ tree later site has_word (is_first, has_size, _) now built.
+                          run_repeat_at at aim tree site local element value count can_hold source
+                            (holds_if_empty (the_declarations this) _ element layout value bytes
+                              has_layout encodes)
+                            to
+                            (λ t still it. built t still (
+                              subst
+                                (λ first.
+                                  IsBuilt at aim tree site scope.bottom whole
+                                    (λ i. operand_bytes scope source first (i % stride)) t.bytes)
+                                is_first it))
+                            (omega only has_size) (fixed_repr size shape) _
+                            (λ _ _ t loads still found.
+                              run_load_start at site scope.bottom has_word Rdi t loads still
+                                (found t.flags))
+                            (fixed, λ never. absurd (cc only never)) from s now code.code is_read)
+        | _ ↦ λ _. no_action next
+      ])
+      by_values _ _ (_ ∷ _) = no_action next
+  run_computed (fixed_repr size shape) (Mir.extract (Mir.copy whole) variant index) is_repr code =
+      along (bind_assoc _ _ rest) (bind_cases Goes if_fault (locals whole) _ by_value)
+    where
+      by_value : (found : Value)
+          → locals whole ≡ some found
+          → Goes (elim found [
+            | aggregate _ own fields ↦
+                cond (eqb own variant) (bind (get_elem? (from_values fields) index) gives) none
+            | _ ↦ none
+          ])
+      by_value (aggregate ty own fields) has_whole =
+          by_test (eqb own variant)
+            (λ is_same. rw is_same (
+              bind_cases Goes if_fault (get_elem? (from_values fields) index) gives
+                λ value has_field.
+                  let same : own ≡ variant = grind_qf only is_same in
+                  along (gives-bind value next) (
+                    finishing locals local value rest λ can_hold.
+                      let fixed =
+                        subst (λ it. HasRepr this it value) is_repr
+                          (repr_of_type this (local_ty this.plan local) value can_hold.is_typed) in
+                      copies_field size whole ty variant index fields value _ refl code.fact.1
+                        code.code (has_whole ∙ ap (λ n. some (aggregate ty n fields)) same)
+                        has_field can_hold (code.fact.0, fixed.1))))
+            λ differs. rw differs if_fault
+      by_value _ _ = if_fault
+  run_computed _ _ _ never = absurd never
 
-    pub runs_before : (nesting : Nesting) (body : Body)
-        → BodyCode this.plan nesting body at middle to
-        → Fits at this here nesting (body_uses body)
-        → AlwaysRuns here from middle tree
-        → AlwaysRuns here from to λ locals. tree locals >>= and_then (body_tree at this body)
-    runs_before nesting body code fits runs s rest after continues locals h ready =
-        along (bind_assoc _ _ rest) (
-          runs s _ (body_follows here nesting body middle to rest code fits after)
-            (continues_before at this origin here to rest continues middle (body_tree at this body)
-              λ changed later t.
-                body_correct at this origin body here nesting middle to code fits t rest after
-                  continues changed later)
-            locals h ready)
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (local pointer : Local) (ty : Ty) (last : Body) (locals : Locals) (h : Heap)
+    (s : Core) (rest : Flow → Computation)
+    (facts : GoesBehind this.plan scope.depth local pointer ty (Mir.copy local))
+    (has_outcome : scope.outcome ≡ result_local this.plan)
+    (ready : Ready scope scope.bottom locals h.shared (kept s))
+    (continues : (changed : Locals) (after : Heap) (t : Core)
+      → Ready scope scope.bottom changed after.shared (kept t)
+      → At aim (body_tree at this last changed >>= rest) after to t) where
+  stores_built : (value : Value) (guess : ℕ → ℕ)
+      → CanHold this local value
+      → (0 < value_size (the_declarations this) value) × ((i : ℕ) → guess i < 256)
+      → Builds at aim scope locals from to h.shared s value guess (home this.plan pointer)
+      → At aim
+          (body_tree at this
+              (Mir.store (Mir.deref (Mir.copy pointer) ty) (Mir.copy local) ⨾ last)
+              (update locals local value)
+            >>= rest)
+          h from s
+  stores_built value guess can_hold (is_positive, are_bytes) builds =
+      let (is_so, is_other, _, is_readable, has_shape) = facts in
+      let is_in : ¬ (scope.outcome ≡ some local) =
+        λ is_out. cc only (is_other, names_result this.plan local (sym has_outcome ∙ is_out)) in
+      let is_unkept = placed_is_unkept this.plan local is_so in
+      let differs : eqb pointer local ≡ false = grind_qf only (is_unkept, is_readable.1) in
+      let place = Mir.deref (Mir.copy pointer) ty in
+      let changed = update locals local value in
+      let after : Value → Computation = λ _. body_tree at this last changed >>= rest in
+      let is_value : changed local ≡ some value = grind_qf only in
+      let is_pointer : changed pointer ≡ locals pointer = rw differs in
+      let then : Flow → Computation = λ flow. and_then (body_tree at this last) flow >>= rest in
+      let storing : ℕ → Computation = λ nans. run_action (
+        store_through at aim scope locals from to h.shared s value guess (locals pointer) ty
+          nans) in
+      let stores : (nans : ℕ)
+          → ((run_action (store_action (the_context this) changed place (Mir.copy local) nans)
+                >>= λ _. pure (normally changed))
+              >>= then)
+            ≡ (storing nans >>= after) =
+        λ nans.
+          rw (is_value, is_pointer)
+            (bind_assoc _ _ then
+              ∙ ap (λ k. storing nans >>= k) (fun_ext λ _. pure-bind (normally changed) then)) in
+      by_option (this.plan.shapes.shape ty)
+        (λ has_none. absurd (cc only (rw has_none at has_shape)))
+        λ shape is_shape.
+          along
+            (bind_assoc _ _ rest
+              ∙ bind_assoc (choose_nans (changed local)) _ then
+              ∙ ap (λ k. choose_nans (changed local) >>= k) (fun_ext stores)
+              ∙ ap (λ it. choose_nans it >>= λ nans. storing nans >>= after) is_value)
+            (run_replace at aim scope locals from to h.shared s value guess pointer is_readable
+              builds is_positive after
+              (λ later t now. continues changed later t (
+                forgets_key now local value is_unkept (is_in, placed_is_unlent this.plan is_so)
+                  can_hold))
+              ty shape h refl is_shape are_bytes ready)
 
-  mod _ (number : ℕ) (point : Label) where
-    abbrev pub Resumes : Position at this → (to : ℕ) (found : Option Body) → Type 0
-    Resumes here to (some part) =
-        AlwaysRuns here (label_address at point) to (body_tree at this part)
-    Resumes _ _ none = Unit
+pub stores_temporary :
+    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (local pointer : Local) (ty : Ty) (size : ℕ) (shape : ShapeId) (last : Body)
+    → GoesBehind this.plan scope.depth local pointer ty (Mir.copy local)
+      × (type_repr this.plan local ≡ fixed_repr size shape)
+      × (16 < size)
+      × (deeper scope.depth (padded size) 8 ≤ this.plan.greatest_depth)
+      × (scope.outcome ≡ result_local this.plan)
+    → CopyTo (home this.plan pointer) size (temporary scope.depth size) at from to
+    → (locals : Locals) (value : Value) (h : Heap) (s : Core) (rest : Flow → Computation)
+    → CanHold this local value
+    → Ready scope scope.bottom locals h.shared (kept s)
+    → HoldsIn this h.shared value
+        (bytes_from (frame_base this - deeper scope.depth (padded size) 8) s.bytes)
+    → ((changed : Locals) (after : Heap) (t : Core)
+        → Ready scope scope.bottom changed after.shared (kept t)
+        → At aim (body_tree at this last changed >>= rest) after to t)
+    → At aim
+        (body_tree at this
+            (Mir.store (Mir.deref (Mir.copy pointer) ty) (Mir.copy local) ⨾ last)
+            (update locals local value)
+          >>= rest)
+        h from s
+stores_temporary at {this} aim scope from to local pointer ty size _ last
+      (facts, is_repr, is_large, is_near, has_outcome) code locals value h s rest can_hold ready
+      holds continues =
+    assuming {aim = aim} {h = h} {s = s} λ well_formed _.
+      let deep = deeper scope.depth (padded size) 8 in
+      let source = frame_base this - deep in
+      let has_size =
+        (subst (λ it. HasRepr this it value) is_repr
+          (repr_of_type this (local_ty this.plan local) value can_hold.is_typed)).1 in
+      let limits =
+        is_near
+        & is_large
+        & frame_order ready.frame
+        & scope.places.has_locals
+        & bounds this
+        & ready.has_rbp in
+      stores_built at aim scope from to local pointer ty last locals h s rest facts has_outcome
+        ready continues value (bytes_from source s.bytes) can_hold
+        (omega only (has_size, is_large), λ _. well_formed.has_bytes _)
+        λ tree later site has_word (_, fits, advances) now built.
+          copy_to_site at aim tree site scope.bottom has_word (temporary scope.depth size) source
+            size from to s code now (below_has_base Rsi deep (omega only limits),
+              effective-below Rbp deep s (omega only limits) ∙ omega only limits)
+            (omega only (fits, has_size))
+            (can_read_private this later _ size
+                λ a low high. site.is_hidden a (inr (inr (omega only (limits, low, high)))),
+              omega only limits)
+            λ u still each. assuming {aim = aim} {h = later} {s = u} λ formed _. built u still (
+              built_of_copy at aim tree site scope.bottom value _ u.bytes formed.has_bytes
+                (still_holds advances holds) λ i inside. each i (omega only (inside, has_size)))
 
-    mod _ (here : Position at this) (to : ℕ) where
-      resumes_first : (first second : Option Body) (pending : Option Label)
-          → pending ≡ some point
-          → Resumes here to first
-          → (cond (is_some first) none pending ≡ some point → Resumes here to second)
-          → Resumes here to (first_of first second)
-      resumes_first (some _) _ _ _ resumes _ = resumes
-      resumes_first none _ _ is_point _ later = later is_point
+pub run_build_behind :
+    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (local : Local) (rvalue : Rvalue) (place : Place) (source : Operand) (last : Body)
+    → BuildBehind this.plan scope.depth local rvalue place source at from to
+    → scope.outcome ≡ result_local this.plan
+    → (locals : Locals) (h : Heap) (s : Core) (rest : Flow → Computation)
+    → Ready scope scope.bottom locals h.shared (kept s)
+    → ((changed : Locals) (after : Heap) (t : Core)
+        → Ready scope scope.bottom changed after.shared (kept t)
+        → At aim (body_tree at this last changed >>= rest) after to t)
+    → At aim
+        (body_tree at this (Mir.assign local rvalue ⨾ Mir.store place source ⨾ last) locals
+          >>= rest)
+        h from s
+run_build_behind at {this} aim scope from to local rvalue (Mir.deref (Mir.copy pointer) ty) _ last
+      code has_outcome locals h s rest ready continues =
+    let (is_so, is_other, is_local, is_readable, has_shape) = code.fact in
+    rw is_local (
+      along (bind_assoc _ _ rest) (
+        run_computed at aim scope from to local (home this.plan pointer) locals h s ready _
+          (stores_built at aim scope from to local pointer ty last locals h s rest
+            (is_so, is_other, refl, is_readable, has_shape) has_outcome ready continues)
+          _ rvalue refl code.code))
+run_build_behind _ _ _ _ _ _ _ _ _ _ never _ _ _ _ _ _ _ = absurd never
 
-      resumes_on : (found : Option Body) (middle : ℕ)
-          → GoesTo at this middle to
-          → Resumes here middle found
-          → Resumes here to found
-      resumes_on (some part) middle goes runs =
-          runs_on here _ middle to (body_tree at this part) goes runs
-      resumes_on none _ _ _ = tt
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (local : Local) (locals : Locals) (h : Heap) (s : Core)
+    (ready : Ready (unsettled scope) scope.bottom locals h.shared (kept s))
+    (rest : Flow → Computation) (fits : fits_result this.plan local ≡ true)
+    (returns : (value : Value) (after : Heap) (t : Core)
+      → CanHold this local value
+      → Ready (unsettled scope) scope.bottom locals after.shared (kept t)
+      → HoldsIn this after.shared value (bytes_from (result_part this).start t.bytes)
+      → At aim (rest (normally (update locals local value))) after to t) where
+  part : HasResultPart this
+  part = has_result_part scope.places local fits
 
-      resumes_before : (found : Option Body) (nesting : Nesting) (body : Body) (middle : ℕ)
-          → BodyCode this.plan nesting body at middle to
-          → Fits at this here nesting (body_uses body)
-          → Resumes here middle found
-          → Resumes here to (bind found λ part. some (append part body))
-      resumes_before (some part) nesting body middle code fits runs =
-          subst⁻¹ (AlwaysRuns here (label_address at point) to)
-            (fun_ext λ locals. body_tree-append at this part body (normally locals))
-            (runs_before here _ middle to (body_tree at this part) nesting body code fits runs)
-      resumes_before none _ _ _ _ _ _ = tt
+  sizes_of : (value : Value) (size : ℕ) (shape : ShapeId)
+      → type_repr this.plan local ≡ fixed_repr size shape
+      → CanHold this local value
+      → (value_size (the_declarations this) value ≡ size) × (size ≤ (result_part this).size)
+  sizes_of value _ _ is_repr can_hold =
+      let fixed =
+        subst (λ it. HasRepr this it value) is_repr
+          (repr_of_type this (local_ty this.plan local) value can_hold.is_typed) in
+      omega only (fixed.1, has_result_size scope.places local fits value can_hold.is_typed)
 
-      resumes_at_label : (own from : ℕ) (points : ℕ → Option Label)
-          → ResumeHere (points own) at from to
-          → points number ≡ some point
-          → (b : Bool) → eqb own number ≡ b
-          → Resumes here to (only_if b Mir.skip)
-      resumes_at_label own from points code is_point true is_own =
-          λ s rest _ continues locals h ready.
-            let same : own ≡ number = grind_qf only is_own in
-            let binds : Binds point at from to =
-              subst (λ it. ResumeHere it at from to) (ap points same ∙ is_point) code in
-            leave at this origin here to rest continues (normally locals) h _ s
-              (binds.0 ∙ sym binds.1, ready)
-      resumes_at_label _ _ _ _ _ false _ = tt
+  loads_result : (size : ℕ) (shape : ShapeId) (place : Place)
+      → type_repr this.plan local ≡ fixed_repr size shape
+      → (PlaceCode this.plan Rsi place true
+            ▹ CopyTo result_home size (place_address this.plan Rsi place))
+          at from to
+      → At aim (reserved_tree at this (Mir.assign local (Mir.load place)) locals >>= rest) h from s
+  loads_result size shape place is_repr code =
+      let next : Value → Computation = λ value.
+        finish_with (the_context this) (local_types this.plan.f) locals local value >>= rest in
+      let Goes : Option Action → Type 0 = λ action. At aim (run_action action >>= next) h from s in
+      let if_fault : Goes none = along (fault-bind next) at_fault in
+      let overflows : LacksLayout (the_context this) locals (root_ty place) → Goes overflow_action =
+        λ lacks.
+          run_without_layout at aim _ h from s ready code.middle Rsi place true code.first
+            (inl refl) lacks (already (inl (overflow_aborts next this.site.callers))) in
+      along (bind_assoc _ _ rest) (
+        place_cases Goes if_fault (the_context this) this.host.is_linked.is_for_x86 locals place
+          (is_compiled place) _ (λ _. overflows)
+          λ found locates.
+            layout_cases Goes if_fault (the_context this) found.1 _
+              (λ has_none. overflows (
+                root_lacks_layout (the_context this) this.host.is_linked.is_for_x86 locals place
+                  found locates has_none))
+              λ layout has_layout.
+                run_place at aim _ h from s ready code.middle Rsi place true found code.first
+                  (inl refl) locates (inl (ap is_some has_layout))
+                  λ after t it. assuming λ well_formed _.
+                    after_load after t it.ready.frame well_formed found.0 it.is_public layout.size
+                      (needed_align place layout.align) next layout.decode
+                      λ loaded value touched decodes _ are_mirs can_read stands.
+                        finishing locals local value rest λ can_hold.
+                          let address = wrap found.0.address in
+                          let later = record after { touched = touched; reserves = no_reserves } in
+                          let (holds, has_size) =
+                            holds_of_decode (the_declarations this) this.host.is_linked.is_for_x86
+                              (DescribedIn this after.shared.tables) after.shared.memory found.1
+                              layout loaded value (bytes_from address t.bytes) has_layout decodes
+                              stands in
+                          let sizes = sizes_of value size shape is_repr can_hold in
+                          let is_size : layout.size ≡ size = omega only (has_size, sizes) in
+                          copy_to_site at aim _
+                            (result_site later t scope it.ready well_formed part) scope.bottom
+                            (has_result_word later t scope it.ready well_formed part)
+                            (place_address this.plan Rsi place) address size _ to t code.rest
+                            (starts_on_result later t scope it.ready well_formed part)
+                            (base_of it.points, it.points.is_at) (omega only sizes)
+                            (rw (← is_size)
+                              (can_read, mirs_are_clear it.ready.frame well_formed are_mirs))
+                            λ u still each.
+                              returns value later u can_hold still.ready (
+                                holds_moves _ holds
+                                  λ i inside. each i (omega only (inside, sizes))))
 
-      mod _ (nesting : Nesting) (body : Body) (from : ℕ)
-          (fits : Fits at this here nesting (body_uses body)) where
-        resumes_in_block :
-            (code : StatementCode this.plan nesting (Mir.block body) at from to)
-            (found : Option Body)
-            → Resumes (with_exit at this code.label here) code.code.middle found
-            → Resumes here to (bind found λ part. some (Mir.block part ⨾ Mir.skip))
-        resumes_in_block code (some part) runs =
-            runs_before here _ to to (statement_tree at this (Mir.block part)) nesting Mir.skip refl
-              (skip_fits fits)
-              (runs_in_block here _ _ to (body_tree at this part) code.label code.code.rest runs)
-        resumes_in_block _ none _ = tt
+  builds_result : (repr : Repr) (rvalue : Rvalue)
+      → type_repr this.plan local ≡ repr
+      → is_fixed repr ≡ true
+      → BuildAs this.plan scope.depth repr result_home rvalue at from to
+      → At aim (reserved_tree at this (Mir.assign local rvalue) locals >>= rest) h from s
+  builds_result (fixed_repr size shape) rvalue is_repr _ code =
+      run_computed at aim (unsettled scope) from to local result_home locals h s ready rest
+        (λ value _ can_hold _ builds. assuming {aim = aim} {h = h} {s = s} λ well_formed _.
+          builds _ h (result_site h s scope ready well_formed part)
+            (has_result_word h s scope ready well_formed part)
+            (refl, omega only (sizes_of value size shape is_repr can_hold), advances_reflexive)
+            (starts_on_result h s scope ready well_formed part)
+            λ t now built. returns value h t can_hold now.ready built.holds)
+        _ rvalue is_repr code
+  builds_result _ _ _ never _ = absurd (cc only never)
 
-        -- The rest of this turn is a block that ends at the top of the loop.
-        resumes_in_loop :
-            (code : StatementCode this.plan nesting (Mir.loop body) at from to)
-            (found : Option Body)
-            → Resumes (with_exit at this code.label here) code.code.rest.middle found
-            → Resumes here to (bind found λ part. some (Mir.block part ⨾ Mir.loop body ⨾ Mir.skip))
-        resumes_in_loop code (some part) runs =
-            runs_before here _ from to (statement_tree at this (Mir.block part)) nesting
-              (Mir.loop body ⨾ Mir.skip) (inl (record { middle = to; first = code; rest = refl }))
-              (alone_fits fits)
-              (runs_in_block here _ from from (body_tree at this part) code.label
-                (refl, code.code.first.1)
-                (runs_on (with_exit at this code.label here) _ _ from (body_tree at this part)
-                  (inr (code.label, to, sym code.code.first.1, code.code.rest.rest)) runs))
-        resumes_in_loop _ none _ = tt
+  pub run_result_as : (repr : Repr) (rvalue : Rvalue)
+      → type_repr this.plan local ≡ repr
+      → is_fixed repr ≡ true
+      → ResultAs this.plan scope.depth repr rvalue at from to
+      → At aim (reserved_tree at this (Mir.assign local rvalue) locals >>= rest) h from s
+  run_result_as (fixed_repr size shape) (Mir.load place) is_repr _ code =
+      loads_result size shape place is_repr code
+  run_result_as repr rvalue is_repr is_so code = builds_result repr rvalue is_repr is_so code
 
-    abbrev ResumesStatement : Statement → Type 0
-    ResumesStatement statement =
-        (here : Position at this) (nesting : Nesting) (from to : ℕ)
-        → StatementCode this.plan nesting statement at from to
-        → Fits at this here nesting (statement_uses statement)
-        → nesting.resume_points number ≡ some point
-        → Resumes here to (inside number statement)
+pub run_build_result :
+    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (local : Local) (rvalue : Rvalue) (source : Operand) (last : Body)
+    → BuildResult this.plan scope.depth local rvalue source at from to
+    → (locals : Locals) (h : Heap) (s : Core) (rest : Flow → Computation)
+    → Ready scope scope.bottom locals h.shared (kept s)
+    → ((value : Value) (after : Heap) (pc : ℕ) (t : Core)
+        → Ready (unsettled scope) scope.bottom locals after.shared (kept t)
+        → IsToReturn at this locals value after.shared pc to t none
+        → At aim (rest (returning value)) after pc t)
+    → At aim
+        (body_tree at this (Mir.assign local rvalue ⨾ Mir.return source ⨾ last) locals >>= rest)
+        h from s
+run_build_result at {this} aim scope from _ local rvalue source last code locals h s rest ready
+      returns =
+    let (is_so, is_local, fits) = code.fact in
+    rw is_local (
+      along (bind_assoc _ _ rest) (
+        run_result_as at aim scope from code.code.middle local locals h s (forgets_outcome ready) _
+          fits
+          (λ value after t _ now holds.
+            let is_value : update locals local value local ≡ some value = grind_qf only in
+            along
+              (rw is_value (
+                ap (◌>>= rest) (pure-bind (returning value) (and_then (body_tree at this last)))
+                ∙ pure-bind (returning value) rest))
+              (returns value after _ t now
+                ((has_result_part scope.places local fits).is_by_address, holds, code.code.rest)))
+          _ rvalue refl (placed_facts this.plan local is_so).1 code.code.first))
 
-    abbrev pub ResumesBody : Body → Type 0
-    ResumesBody body =
-        (here : Position at this) (nesting : Nesting) (from to : ℕ)
-        → BodyCode this.plan nesting body at from to
-        → Fits at this here nesting (body_uses body)
-        → nesting.resume_points number ≡ some point
-        → Resumes here to (from_label number body)
+pub onward_call_correct :
+    (at : Placement) (this : Activation at.image)
+    (origin : State (the_processor (runner_of this.host))) (local : Local) (callee : FunctionRef)
+    (arguments : List Operand) (here : Position at this) (from to : ℕ)
+    → CallInto this.plan here.scope.depth local PointAtOwnResult callee arguments at from to
+    → (is_placed this.plan local ≡ true) × (fits_result this.plan local ≡ true)
+    → here.scope.outcome ≡ some local
+    → (s : Core) (rest : Flow → Computation) → Continuation at this here to rest
+    → (locals : Locals) (h : Heap)
+    → Ready here.scope here.scope.bottom (without locals local) h.shared (kept s)
+    → At
+        (aiming this (goal_from at this origin) here.frames)
+        (reserved_tree at this (Mir.call local callee arguments) locals >>= rest)
+        h from s
+onward_call_correct at this _ local callee arguments here _ to code facts is_out s rest after locals
+      h ready =
+    let statement = Mir.call local callee arguments in
+    at_reserve h locals statement (statement_tree at this statement locals) rest (
+      before_onward_call at to local callee arguments locals
+        (waiting_if (the_context this) locals statement h) s rest _ none _ (omega only) code
+        (placed_is_unread this.plan local facts.0, comes_by_address here.scope.places local facts.1)
+        (λ result is_own _ _ points.
+          (points, is_out, same_result_size here.scope.places local facts.1 result is_own))
+        ready
+        λ _ has_stepped has_run (site, is_entry, returns). inr ((has_stepped, has_run),
+          inr (site, is_entry,
+            λ later is_exit. after_a_call here to rest later after (returns later is_exit))))
 
-    abbrev ResumesArms : Arms → Type 0
-    ResumesArms arms =
-        (labels : List Label) (here : Position at this) (nesting : Nesting)
-        (default finished : Label) (from to : ℕ)
-        → ArmsCode this.plan nesting default finished arms labels at from to
-        → to ≡ label_address at finished
-        → Fits at this here nesting (arms_uses arms)
-        → nesting.resume_points number ≡ some point
-        → Resumes here to (inside_arms number arms)
+pub call_behind_correct :
+    (at : Placement) (this : Activation at.image)
+    (origin : State (the_processor (runner_of this.host))) (local : Local) (callee : FunctionRef)
+    (arguments : List Operand) (place : Place) (source : Operand) (last : Body)
+    (here : Position at this) (from to : ℕ)
+    → CallBehind this.plan here.scope.depth local callee arguments place source at from to
+    → here.scope.outcome ≡ result_local this.plan
+    → (s : Core) (rest : Flow → Computation)
+    → Continuation at this here to (λ flow. and_then (body_tree at this last) flow >>= rest)
+    → (locals : Locals) (h : Heap) → Ready here.scope here.scope.bottom locals h.shared (kept s)
+    → At
+        (aiming this (goal_from at this origin) here.frames)
+        (body_tree at this (Mir.call local callee arguments ⨾ Mir.store place source ⨾ last) locals
+          >>= rest)
+        h from s
+call_behind_correct at this origin local callee arguments (Mir.deref (Mir.copy pointer) ty) _ last
+      here from to whole has_outcome s rest after locals h ready =
+    rw whole.fact.2 (along (bind_assoc _ _ rest) (by_repr _ refl whole.code))
+  where
+    later : Flow → Computation
+    later flow =
+        and_then
+          (body_tree at this (Mir.store (Mir.deref (Mir.copy pointer) ty) (Mir.copy local) ⨾ last))
+          flow
+        >>= rest
 
-    cond_resumes : (condition : Operand) (on_true on_false : Body)
-        → ResumesBody on_true
-        → ResumesBody on_false
-        → ResumesStatement (Mir.cond condition on_true on_false)
-    cond_resumes _ on_true on_false true_resumes false_resumes here nesting _ to labeled fits
-          is_point =
-        let code = labeled.code.code.rest.rest in
-        let tail = code.rest.rest.rest in
-        resumes_first here to (from_label number on_true) (from_label number on_false) _ is_point
-          (resumes_on here to (from_label number on_true) _
-            (skips_body at this labeled.label labeled.code.label (past_body on_true nesting)
-              on_false _ to code.rest)
-            (true_resumes here nesting _ _ code.first
-              (first_fits (body_uses on_true) (body_uses on_false) fits) is_point))
-          λ still. resumes_on here to (from_label number on_false) _ (inl tail.rest.0) (
-            false_resumes here (past_body on_true nesting) _ _ tail.first
-              (second_fits (body_uses on_true) (body_uses on_false) fits) still)
-
-    arm_resumes : (keys : List ℕ) (body : Body) (others : Arms)
-        → ResumesBody body
-        → ResumesArms others
-        → ResumesArms (Mir.arm keys body others)
-    arm_resumes _ _ _ _ _ [] _ _ _ _ _ _ never _ _ _ = absurd never
-    arm_resumes _ body others body_resumes others_resume (_ ∷ later) here nesting default finished _
-          to bound is_end fits is_point =
-        let code = bound.rest in
-        resumes_first here to (from_label number body) (inside_arms number others) _ is_point
-          (resumes_on here to (from_label number body) _
-            (inr (finished, _, is_end, code.rest.first))
-            (body_resumes here nesting _ _ code.first
-              (first_fits (body_uses body) (arms_uses others) fits) is_point))
-          (others_resume later here (past_body body nesting) default finished _ to code.rest.rest
-            is_end (second_fits (body_uses body) (arms_uses others) fits))
-
-    switch_resumes : (arms : Arms) (JumpOn : List Case → Label → Fragment)
-        → ResumesArms arms
-        → (here : Position at this) (nesting : Nesting) (from to : ℕ)
-        → SwitchCode JumpOn arms
-            (λ default finished. ArmsCode this.plan nesting default finished arms)
+    by_repr : (repr : Repr)
+        → type_repr this.plan local ≡ repr
+        → CallAside this.plan here.scope.depth repr local callee arguments
+            (home this.plan pointer)
             at from to
-        → Fits at this here nesting (arms_uses arms)
-        → nesting.resume_points number ≡ some point
-        → Resumes here to (inside_arms number arms)
-    switch_resumes arms _ resume here nesting _ to labeled fits is_point =
-        let tail = labeled.code.code.1.rest in
-        resumes_on here to (inside_arms number arms) _ (inl tail.rest.0) (
-          resume _ here nesting _ labeled.label _ tail.middle tail.first (sym tail.rest.1) fits
-            is_point)
+        → At
+            (aiming this (goal_from at this origin) here.frames)
+            (reserved_tree at this (Mir.call local callee arguments) locals >>= later)
+            h from s
+    by_repr (fixed_repr size shape) is_repr code =
+        let (is_so, is_other, _, is_readable, has_shape) = whole.fact in
+        let statement = Mir.call local callee arguments in
+        let deep = deeper here.scope.depth (padded size) 8 in
+        let steps = code.code.code in
+        let is_address : returning_of (type_repr this.plan local) ≡ by_address =
+          rw is_repr (grind_qf only code.fact) in
+        at_reserve h locals statement (statement_tree at this statement locals) later (
+          before_onward_call at steps.middle local callee arguments locals
+            (waiting_if (the_context this) locals statement h) s later _
+            (some (local, frame_base this - deep)) deep (omega only) steps.first
+            (placed_is_unread this.plan local is_so, is_address)
+            (λ result is_own _ _ points.
+              let facts =
+                subst (λ it. TypeHasRepr this it result) is_repr
+                  (type_has_repr this (local_ty this.plan local) result is_own) in
+              (deep, points, code.code.fact, refl, omega only facts.0))
+            (with_frame ready (
+              with_locals ready.frame _
+                λ other it is_set. ready.frame.has_values other it (grind_qf only is_set)))
+            λ _ has_stepped has_run (site, is_entry, returns). inr ((has_stepped, has_run),
+              inr (site, is_entry,
+                λ now is_exit.
+                  after_a_call_aside here local pointer ty size shape last steps.middle to rest now
+                    ((is_so, is_other, refl, is_readable, has_shape), is_repr, omega only code.fact,
+                      code.code.fact, has_outcome)
+                    steps.rest after (returns now is_exit))))
+    by_repr _ _ never = absurd never
+call_behind_correct _ _ _ _ _ _ _ _ _ _ _ _ never _ _ _ _ _ _ _ = absurd never
 
-    -- The first part's code ends at `middle`.
-    sequence_resumes :
-        (first : Statement) (second : Body) (here : Position at this) (nesting : Nesting)
-        (middle to : ℕ)
-        → ResumesBody second
-        → Resumes here middle (inside number first)
-        → BodyCode this.plan (past_statement first nesting) second at middle to
-        → Fits at this here nesting (statement_uses first ++ body_uses second)
-        → nesting.resume_points number ≡ some point
-        → Resumes here to (from_label number (first ⨾ second))
-    sequence_resumes first second here nesting middle to second_resumes first_resumes code fits
-          is_point =
-        let later = past_statement first nesting in
-        let later_fits =
-          second_fits (statement_uses first) (body_uses second) fits
-            {points = later.resume_points} in
-        resumes_first here to (bind (inside number first) λ part. some (append part second))
-          (from_label number second) _ is_point
-          (resumes_before here to (inside number first) later second middle code later_fits
-            first_resumes)
-          λ still. second_resumes here later _ to code later_fits (
-            ap (λ b. cond b none (nesting.resume_points number)) (is_found (inside number first))
-            ∙ still)
-      where
-        is_found : (found : Option Body)
-            → is_some found ≡ is_some (bind found λ part. some (append part second))
-        is_found (some _) = refl
-        is_found none = refl
-
-    has_no_label : (statement : Statement) (here : Position at this) (depth from to : ℕ)
-        → OnResult this.plan depth statement at from to
-        → Resumes here to (inside number statement)
-    has_no_label (Mir.assign _ _) _ _ _ _ _ = tt
-    has_no_label (Mir.call _ _ _) _ _ _ _ _ = tt
-    has_no_label (Mir.return _) _ _ _ _ _ = tt
-    has_no_label _ _ _ _ _ never = absurd never
-
-    mutual
-      statement_resumes : (statement : Statement) → ResumesStatement statement
-      statement_resumes (Mir.label own) = λ here nesting from to code _ is_point.
-          resumes_at_label here to own from nesting.resume_points code is_point (eqb own number)
-            refl
-      statement_resumes (Mir.block body) = λ here nesting from to code fits is_point.
-          resumes_in_block here to nesting body from fits code (from_label number body) (
-            body_resumes body _ (with_target code.label nesting) _ _ code.code.first
-              (target_fits fits code.label) is_point)
-      statement_resumes (Mir.loop body) = λ here nesting from to code fits is_point.
-          resumes_in_loop here to nesting body from fits code (from_label number body) (
-            body_resumes body _ (with_target code.label nesting) _ _ code.code.rest.first
-              (target_fits fits code.label) is_point)
-      statement_resumes (Mir.cond condition on_true on_false) =
-          cond_resumes condition on_true on_false (body_resumes on_true) (body_resumes on_false)
-      statement_resumes (Mir.switch source arms) =
-          switch_resumes arms (JumpOnOperand this.plan source) (arms_resume arms)
-      statement_resumes _ = λ _ _ _ _ _ _ _. tt
-
-      pub body_resumes : (body : Body) → ResumesBody body
-      body_resumes Mir.skip = λ _ _ _ _ _ _ _. tt
-      body_resumes (first ⨾ second) = λ here nesting from to code fits is_point. elim code [
-        | inl plain ↦
-            sequence_resumes first second here nesting plain.middle to (body_resumes second)
-              (statement_resumes first here nesting from _ plain.first
-                (first_fits (statement_uses first) (body_uses second) fits) is_point)
-              plain.rest fits is_point
-        | inr (inl keyed) ↦ keyed_resumes first second here nesting from to keyed fits is_point
-        | inr (inr sole) ↦
-            sequence_resumes first second here nesting sole.middle to (body_resumes second)
-              (has_no_label first here nesting.depth from sole.middle sole.first) sole.rest fits
-              is_point
-      ]
-
-      keyed_resumes :
-          (first : Statement) (second : Body) (here : Position at this) (nesting : Nesting)
-          (from to : ℕ)
-          → KeyedCode this.plan nesting first second at from to
-          → Fits at this here nesting (body_uses (first ⨾ second))
-          → nesting.resume_points number ≡ some point
-          → Resumes here to (from_label number (first ⨾ second))
-      keyed_resumes (Mir.assign local rvalue) (Mir.switch source arms ⨾ last) =
-          λ here nesting from to keyed fits is_point.
-            let code = keyed.code in
-            let both_fit =
-              second_fits [ Mir.assign local rvalue ] (arms_uses arms ++ body_uses last) fits
-                {points = nesting.resume_points} in
-            sequence_resumes (Mir.switch source arms) last here nesting code.middle to
-              (body_resumes last)
-              (switch_resumes arms (JumpOnVariant this.plan rvalue) (arms_resume arms) here nesting
-                from _ code.first (first_fits (arms_uses arms) (body_uses last) both_fit) is_point)
-              code.rest both_fit is_point
-      keyed_resumes (Mir.assign local rvalue) (Mir.store place source ⨾ last) =
-          λ here nesting _ to code fits is_point.
-            body_resumes last here nesting code.middle to code.rest
-              (second_fits (statement_uses (Mir.store place source)) (body_uses last)
-                (second_fits [ Mir.assign local rvalue ] _ fits {points = nesting.resume_points})
-                {points = nesting.resume_points})
-              is_point
-      keyed_resumes (Mir.assign local rvalue) (Mir.return source ⨾ last) =
-          λ here nesting _ to code fits is_point.
-            body_resumes last here nesting code.middle to code.rest
-              (second_fits (statement_uses (Mir.return source)) (body_uses last)
-                (second_fits [ Mir.assign local rvalue ] _ fits {points = nesting.resume_points})
-                {points = nesting.resume_points})
-              is_point
-      keyed_resumes (Mir.call local callee arguments) (Mir.return source ⨾ last) =
-          λ here nesting _ to code fits is_point.
-            body_resumes last here nesting code.middle to code.rest
-              (second_fits (statement_uses (Mir.return source)) (body_uses last)
-                (second_fits (statement_uses (Mir.call local callee arguments)) _ fits
-                  {points = nesting.resume_points})
-                {points = nesting.resume_points})
-              is_point
-      keyed_resumes (Mir.call local callee arguments) (Mir.store place source ⨾ last) =
-          λ here nesting _ to code fits is_point.
-            body_resumes last here nesting code.middle to code.rest
-              (second_fits (statement_uses (Mir.store place source)) (body_uses last)
-                (second_fits (statement_uses (Mir.call local callee arguments)) _ fits
-                  {points = nesting.resume_points})
-                {points = nesting.resume_points})
-              is_point
-      keyed_resumes _ _ = λ _ _ _ _ never. absurd never
-
-      arms_resume : (arms : Arms) → ResumesArms arms
-      arms_resume (Mir.arm keys body others) =
-          arm_resumes keys body others (body_resumes body) (arms_resume others)
-      arms_resume (Mir.otherwise body) =
-          λ _ here nesting _ _ _ to code _. body_resumes body here nesting _ to code.rest
+pub on_result_correct :
+    (at : Placement) (this : Activation at.image)
+    (origin : State (the_processor (runner_of this.host))) (statement : Statement)
+    (here : Position at this) (nesting : Nesting) (from to : ℕ) (names : List Statement)
+    → OnResult this.plan nesting.depth statement at from to
+    → Fits at this here nesting names
+    → (s : Core) → Runs at this origin here from to (reserved_tree at this statement) s
+on_result_correct at this _ (Mir.assign local rvalue) here _ from to _ code fits s rest _ continues
+      locals h ready =
+    let (is_so, is_as_large, is_named) = result_facts this.plan local code.fact in
+    run_result_as at _ here.scope from to local locals h s (forgets_outcome ready) rest is_as_large
+      (λ value after t can_hold now holds.
+        continues (normally (update locals local value)) after to t (refl,
+          has_outcome local value ready.frame.is_scope (fits.has_outcome ∙ is_named) can_hold now
+            holds))
+      _ rvalue refl (placed_facts this.plan local is_so).1
+      (subst⁻¹ (λ depth. ResultAs this.plan depth (type_repr this.plan local) rvalue at from to)
+        fits.has_depth code.code)
+on_result_correct at this origin (Mir.call local callee arguments) here _ from to _ code fits s rest
+      after _ locals h ready =
+    let (is_so, is_as_large, is_named) = result_facts this.plan local code.fact in
+    onward_call_correct at this origin local callee arguments here from to
+      (subst⁻¹
+        (λ depth. CallInto this.plan depth local PointAtOwnResult callee arguments at from to)
+        fits.has_depth code.code)
+      (is_so, is_as_large) (fits.has_outcome ∙ is_named) s rest after locals h
+      (with_frame ready (
+        with_locals ready.frame _
+          λ other it is_set. ready.frame.has_values other it (grind_qf only is_set)))
+on_result_correct at this _ (Mir.return (Mir.copy local)) here _ from to _ code fits s rest _
+      continues locals h ready =
+    let is_out = fits.has_outcome ∙ (result_facts this.plan local code.fact).2 in
+    unless_fault _ λ flow gives.
+      let (value, is_set, is_flow) = bind_found (locals local) _ gives in
+      let same : flow ≡ returning value = cc only is_flow in
+      along (ap rest same) (
+        continues (returning value) h from s (record {
+          stage = stage_of this;
+          scope = here.scope;
+          source = none;
+          locals = locals;
+          end = to;
+          rsp = here.scope.bottom;
+          has_blocks = refl;
+          same_typing = refl;
+          code = ((ready.frame.is_scope.has_outcome local is_out).2.is_by_address,
+              (ready.frame.has_values local value is_set).is_out is_out, code.code);
+          ready = ready;
+        }))
+on_result_correct _ _ _ _ _ _ _ _ _ never _ _ _ _ _ _ _ _ = absurd never

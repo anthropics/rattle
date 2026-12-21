@@ -1,82 +1,40 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A graph's invariant, once one of its tables has changed.
+-- What a map's methods ensure where its key is an ItemId, in the words of the specs.
 from RattleGenerated.Prelude use ThisTarget
-mod Graphs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Ids {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
-from Rattle.specializer.contracts {𝓁} use graph-Graph-invariant-as-written as IsGraph
-from Rattle.specializer.specs.Internal.Ids use AreBelow, EndBelow, JoinBelow, LeadToOwn
-from Rattle.specializer.specs.Types.Graph use Graph
-from native.List use length
-from std.List use List
-from std.Path use ◌≡◌
+from Rattle.base.contracts {𝓁} use item-ItemId-impl-PartialEq-members as ids
+use Rattle.std.specs.Collections.Hashed as hashed
+from Rattle.std.specs.Collections.Hashed use value_of
+from Rattle.std_lemmas.specs.Maps use get
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-pub with_bought : (g : Graph) (bought : List ℕ)
-    → IsGraph g
-    → length bought ≡ length g.records
-    → IsGraph (record g { bought = bought })
-with_bought _ _ it count = record {
-  planned = it.planned;
-  has_targets = it.has_targets;
-  targeted = it.targeted;
-  joined = it.joined;
-  visited = it.visited;
-  queued = it.queued;
-  opened = it.opened;
-  buying = it.buying;
-  has_bought = count;
-  spanned = it.spanned;
-  has_names = it.has_names;
-  has_owners = it.has_owners;
-  has_links = it.has_links;
-  linked = it.linked;
-  surveyed = it.surveyed;
-}
+pub same_test : (x y : ℕ) → ids.eq x y ≡ eqb x y
+same_test _ _ = grind_qf
 
-pub with_targets : (g : Graph) (targets : List ℕ)
-    → IsGraph g
-    → length targets ≡ length g.records
-    → AreBelow targets (length g.records)
-    → IsGraph (record g { targets = targets })
-with_targets _ _ it count below = record {
-  planned = it.planned;
-  has_targets = count;
-  targeted = below;
-  joined = it.joined;
-  visited = it.visited;
-  queued = it.queued;
-  opened = it.opened;
-  buying = it.buying;
-  has_bought = it.has_bought;
-  spanned = it.spanned;
-  has_names = it.has_names;
-  has_owners = it.has_owners;
-  has_links = it.has_links;
-  linked = it.linked;
-  surveyed = it.surveyed;
-}
+mod _ {V : Type 0} where
+  same_values :
+      (key : ℕ) (all : List (ℕ × V)) → hashed.value_of (ids.eq key) all ≡ value_of (eqb key) all
+  same_values _ [] = refl
+  same_values key (first ∷ rest) = grind_qf only (same_test key first.0, same_values key rest)
 
-pub with_edges : (g : Graph) (edges : List _)
-    → IsGraph g
-    → JoinBelow edges (length g.records)
-    → EndBelow g.plans.all (length edges)
-    → LeadToOwn g.links edges
-    → IsGraph (record g { edges = edges })
-with_edges _ _ it joined spanned linked = record {
-  planned = it.planned;
-  has_targets = it.has_targets;
-  targeted = it.targeted;
-  joined = joined;
-  visited = it.visited;
-  queued = it.queued;
-  opened = it.opened;
-  buying = it.buying;
-  has_bought = it.has_bought;
-  spanned = spanned;
-  has_names = it.has_names;
-  has_owners = it.has_owners;
-  has_links = it.has_links;
-  linked = linked;
-  surveyed = it.surveyed;
-}
+  pub same_lookup :
+      (map : hashed.Map ℕ V) (key : ℕ) → hashed.lookup map (ids.eq key) ≡ get eqb map key
+  same_lookup map key = same_values key (hashed.entries map)
+
+  pub assigned : {hash : ℕ → ℕ → Type 0} (old new : hashed.Map ℕ V) (key : ℕ) {value : Option V}
+      → hashed.Assigns ids.eq hash (ids.eq key) value old new
+      → (other : ℕ) → get eqb new other ≡ cond (eqb key other) value (get eqb old other)
+  assigned old new key {value} it other =
+      sym (same_lookup new other)
+      ∙ it.lookups other
+      ∙ ap₂ (λ test later. cond test value later) (same_test key other) (same_lookup old other)
+
+  pub has_none : (map : hashed.Map ℕ V) → hashed.IsEmptyMap map → (key : ℕ) → get eqb map key ≡ none
+  has_none map empty key = sym (same_lookup map key) ∙ ap (hashed.value_of (ids.eq key)) empty.0

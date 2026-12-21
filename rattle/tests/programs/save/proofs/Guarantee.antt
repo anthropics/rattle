@@ -1,29 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.save.crate.given use copy-given, save-given
+from Rattle.save.specs use AreEnds, Saving
+from Rattle.std.specs.Lemmas.Fs use ghost_for
 
-from Rattle.save.contracts use main-guarantee
-use Rattle.save.specs as specs
-from RattleDescriptions.Io.Sessions use AlwaysInSessions, Log
-from RattleDescriptions.Program use EndsInSessions
-from RattleGenerated.Logic.Special use Both
-from RattleGuarantees.Guarantee use AfterEachCall, OfCalls
-from std.Bool use false, true
-from std.Option use none
-from std.Path use refl, ◌≡◌
+abbrev pub copy {𝓁} : (generics : _) → copy-given {𝓁, _} generics
+copy _ = record { loop-count = λ now. AreEnds now.from.old now.to.old.session }
 
-abbrev Always : Log → Type 0
-Always log = specs.Kept specs.Saving log
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = AfterEachCall (AlwaysInSessions Always);
-  ensures = OfCalls (EndsInSessions Always λ _ _. Both {𝓁, _, _} (Unit {0}) (Unit {0}));
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
+abbrev pub save {𝓁} : save-given {𝓁}
+save = record {
+  StdinSession-ghosts = record { allows = ghost_for Saving };
+  File-ghosts = record { allows = ghost_for Saving };
 }
-its_claim = refl

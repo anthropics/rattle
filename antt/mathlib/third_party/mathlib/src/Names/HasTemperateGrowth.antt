@@ -1,42 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasTemperateGrowth`.
+-- What the library has under `HasZeroObject`.
 
-pub from mathlib.Analysis.Distribution.TemperateGrowth use HasTemperateGrowth
-pub from mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth use
-    IsBigO-uniform, add, comp, comp', const, fold, fun-add, fun-mul, fun-neg, fun-pow, fun-smul,
-    fun-sub, id, id', iff_IsBigO, inner_left, inner_right, is_big_o, mul, neg,
-    norm-iterated_fderiv-le_uniform, norm-sq, of_fderiv, one-add-norm-sq-rpow, pow, smul, sub, sum,
-    «unfold», zero
-pub from mathlib.Analysis.Distribution.TemperedDistribution.HasTemperateGrowth use
-    to_tempered_distribution_apply
-unfoldable pub from mathlib.Analysis.Distribution.TemperedDistribution.HasTemperateGrowth use
-    to_tempered_distribution
+pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject use
+    has_functor, of_HasInitial_object, of_HasTerminal_object, zero_iso_initial-hom,
+    zero_iso_initial-inv, zero_iso_is_initial-hom, zero_iso_is_initial-inv,
+    zero_iso_is_terminal-hom, zero_iso_is_terminal-inv, zero_iso_terminal-hom,
+    zero_iso_terminal-inv, zero_morphisms_of_zero_object
+pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject use
+    encodes, epi, from_zero_ext, from_zero_ext_iff, has_initial, has_terminal, initial_mono_class,
+    intro, mere, mk, mono, subsingleton_iso, to_zero_ext, to_zero_ext_iff, unique_from, unique_to,
+    unop, zero, zero_to_zero_is_iso
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject use
+    zero_is_initial, zero_is_terminal, zero_iso_initial, zero_iso_is_initial, zero_iso_is_terminal,
+    zero_iso_terminal
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.add,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.comp,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.const,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.fun-add,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.fun-mul,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.fun-neg,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.fun-pow,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.fun-smul,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.fun-sub,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.id',
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.inner_left,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.inner_right,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.mul,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.neg,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.norm-sq,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.one-add-norm-sq-rpow,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.pow,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.smul,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.sub,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.sum,
-    mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.zero)
-
-pub ruleset simps = (mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth.const,
-    mathlib.Analysis.Distribution.TemperedDistribution.HasTemperateGrowth.to_tempered_distribution_apply)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_initial-hom,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_initial-inv,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_is_initial-hom,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_is_initial-inv,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_is_terminal-hom,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_is_terminal-inv,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_terminal-hom,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.HasZeroObject.zero_iso_terminal-inv)

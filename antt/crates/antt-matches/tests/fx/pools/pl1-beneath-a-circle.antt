@@ -9,26 +9,26 @@ data SB : Type 0 where
 data W : Type 0 where
   e : W
   w : ℕ → W
-f : S¹ → SB → W → ℕ
-f base north e = zero
-f base north (w zero) = zero
-f base north (w (suc n)) = suc (f base north (w n))
-f base south e = zero
-f base south (w zero) = zero
-f base south (w (suc n)) = suc (f base south (w n))
-f base (merid a i) e = zero
-f base (merid true i) (w zero) = zero
-f base (merid true i) (w (suc n)) = suc (f base (merid true i) (w n))
-f base (merid false i) (w zero) = zero
-f base (merid false i) (w (suc n)) = suc (f base (merid false i) (w n))
-f (loop k) north e = zero
-f (loop k) north (w zero) = zero
-f (loop k) north (w (suc n)) = suc (f (loop k) north (w n))
-f (loop k) south e = zero
-f (loop k) south (w zero) = zero
-f (loop k) south (w (suc n)) = suc (f (loop k) south (w n))
-f (loop k) (merid a i) e = zero
-f (loop k) (merid true i) (w zero) = zero
-f (loop k) (merid true i) (w (suc n)) = suc (f (loop k) (merid true i) (w n))
-f (loop k) (merid false i) (w zero) = zero
-f (loop k) (merid false i) (w (suc n)) = suc (f (loop k) (merid false i) (w n))
+f : SB → S¹ → W → ℕ
+f north base e = zero
+f north base (w zero) = zero
+f north base (w (suc n)) = suc (f north base (w n))
+f north (loop k) e = zero
+f north (loop k) (w zero) = zero
+f north (loop k) (w (suc n)) = suc (f north (loop k) (w n))
+f south base e = zero
+f south base (w zero) = zero
+f south base (w (suc n)) = suc (f south base (w n))
+f south (loop k) e = zero
+f south (loop k) (w zero) = zero
+f south (loop k) (w (suc n)) = suc (f south (loop k) (w n))
+f (merid a i) base e = zero
+f (merid true i) base (w zero) = zero
+f (merid true i) base (w (suc n)) = suc (f (merid true i) base (w n))
+f (merid false i) base (w zero) = zero
+f (merid false i) base (w (suc n)) = suc (f (merid false i) base (w n))
+f (merid a i) (loop k) e = zero
+f (merid true i) (loop k) (w zero) = zero
+f (merid true i) (loop k) (w (suc n)) = suc (f (merid true i) (loop k) (w n))
+f (merid false i) (loop k) (w zero) = zero
+f (merid false i) (loop k) (w (suc n)) = suc (f (merid false i) (loop k) (w n))

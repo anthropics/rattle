@@ -1,268 +1,234 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The localized category has finite products
+-- # Morphism properties equipped with a localized category
 --
--- In this file, it is shown that if `L : 𝒞 ⥤ 𝒟` is
--- a localization functor for `W : MorphismProperty C` and that
--- `W` is stable under finite products, then `D` has finite
--- products, and `L` preserves finite products.
+-- If `C : Type ℓ` is a category (with `Category {_, κ} C`), and `W : MorphismProperty C`, then the
+-- constructed localized category `MorphismProperty.Localization W` is in `Type ℓ` (the objects are
+-- essentially the same as those of `C`), but the morphisms are in `Type (ℓ ⊔ κ)`. In particular
+-- situations, it may happen that there is a localized category for `W` whose morphisms are in a
+-- lower universe like `κ`: it shall be so for the homotopy categories of model categories, and it
+-- should also be so for the derived categories of Grothendieck abelian categories.
+--
+-- Then, in order to allow the user to provide a localized category with specific universe
+-- parameters when it exists, we introduce a class `MorphismProperty.HasLocalization {_, _, μ} W`
+-- which contains the data of a localized category `D` for `W` with `D : Type ℓ` and
+-- `Category {_, μ} D`. Then, all definitions which involve "the" localized category for `W` should
+-- contain a `MorphismProperty.HasLocalization {_, _, μ} W` assumption for a suitable `μ`. The
+-- functor `MorphismProperty.Q' W : 𝒞 ⥤ MorphismProperty.Localization' W` shall be the localization
+-- functor for this fixed choice of the localized category. If the statement of a theorem does not
+-- involve the localized category, but the proof does, it is no longer necessary to use a
+-- `MorphismProperty.HasLocalization` assumption, but one may use
+-- `MorphismProperty.HasLocalization.standard` in the proof instead.
 
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.CatCommSq use CatCommSq
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-use mathlib.CategoryTheory.Limits.ConeCategory.HasLimitsOfShape
-use mathlib.CategoryTheory.Limits.Cones.Cone
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Finite use PreservesFiniteProducts
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteProducts
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    HasFiniteProducts, has_limits_of_shape_discrete
-use mathlib.CategoryTheory.Limits.Shapes.FiniteProducts.HasFiniteProducts
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasProductsOfShape
+from mathlib.Base.Notation use Wrap
 from mathlib.CategoryTheory.Localization.Construction use
     MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-from mathlib.CategoryTheory.Localization.HasLocalization use
-    Localization'ᶜ, MorphismProperty-Localization'-category, MorphismProperty-Localization'-coded,
-    MorphismProperty-is_localization_localization'_q'
 from mathlib.CategoryTheory.Localization.Predicate use Functor-q_is_localization
 from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.MorphismProperty.Limits use
-    MorphismProperty-IsStableUnderFiniteProducts-is_stable_under_products_of_shape
-from mathlib.Prelude.Base use Coded, El-encodes, Fin, in_eq, Π_encodes, ⇓, ≡_encodes, ◌≡◌
-from mathlib.Prelude.Basic use Fin-coded, Fin-fintype, Finite, Finite-of_fintype
+from mathlib.Prelude.Base use
+    Coded, El-coded, U, U-coded, Unwrap, codes, Π_coded, Σ_coded, ⇑, ⇓, ⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Discrete, Discrete-coded,
-    Functor-category, Functor-coded, IsLimit, PreservesLimitsOfShape, Quiver-Hom-unwrap-cast,
-    const_lim_adj, discrete_category, has_limit_of_has_limits_of_shape, is_limit_cone_of_adj, lim,
-    limit-cone, limit-is_limit, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⥤ᶜ◌, ◌⥤◌
-mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use is_left_adjoint
-  pub from mathlib.CategoryTheory.Localization.Adjunction.Adjunction use
-      localization, localization-counit-app
-  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use mk'
-
-pub mod CategoryTheory where
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        fac, inverts, lift
-
+    Category, Category-coded, CategoryStruct, Functor-coded, Quiver, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, ◌ˢᵗ, ◌⥤◌
+pub mod Category where
+  pub from mathlib.CategoryTheory.Category.Basic.Category use coded
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone
-  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right, whiskering_right
-  unfoldable pub from mathlib.CategoryTheory.Functor.Const.Functor use comp_const_iso
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded
+  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use
+      IsLocalization, q_is_localization
 
-  pub mod IsLocalization where
-    pub from mathlib.CategoryTheory.Localization.Pi.Functor.IsLocalization use
-        discrete_whiskering_right
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
-  pub from mathlib.CategoryTheory.Localization.HasLocalization.MorphismProperty use
-      HasLocalization, Q'
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use functor_category
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      ContainsIdentities
-  pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty use IsInvertedBy
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderFiniteProducts, IsStableUnderProductsOfShape, lim_map
-
-  pub mod IsInvertedBy where
-    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
-        fold, «unfold»
+pub mod MorphismProperty where
+  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Localization, Q
 
   pub mod Localization where
     pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty.Localization use
         category
 
-pub mod CategoryTheory where
-  pub mod Localization where
-    pub mod HasProductsOfShapeAux where
-      mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄
-          ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ where
-        mod _ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : Functor.IsLocalization L W⦄
-            (J : Type 0) ⦃cJ : Coded J⦄ where
-          pub inverts :
-              ⦃posJC : HasProductsOfShape J 𝒞⦄
-              ⦃suposWJ : MorphismProperty.IsStableUnderProductsOfShape W J⦄
-              → MorphismProperty.IsInvertedBy
-                  (MorphismProperty.functor_category W ⌜ Discrete J ⌝ₛ)
-                  (lim ⌜ Discrete J ⌝ₛ 𝒞 ⋙ L)
-          inverts = MorphismProperty.IsInvertedBy.fold λ X Y f hf.
-              MorphismProperty.IsInvertedBy.unfold (CategoryTheory.Localization.inverts L W) _ _ _
-                (MorphismProperty.lim_map f hf)
+pub mod MorphismProperty where
+  -- The data of a localized category with a given universe
+  -- for the morphisms.
+  pub record HasLocalization {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      (W : MorphismProperty (𝒞 ˢᵗ)) : Type ((ℓ + 1) ⊔ κ ⊔ (μ + 1)) where
+    -- the objects of the localized category.
+    pub D : U {ℓ}
+    -- the category structure.
+    pub h_d : Category {ℓ, μ} D.carrier
+    -- the localization functor.
+    pub L : 𝒞 ⥤ h_d
+    pub h_l' : let instance h_d' = h_d in Functor.IsLocalization ⦃cD = D.coded⦄ L W
 
-          -- The (candidate) limit functor for the localized category.
-          -- It is induced by `lim ⋙ L : (Discrete J ⥤ 𝒞) ⥤ 𝒟`.
-          abbrev pub limit_functor :
-              ⦃finJ : Finite J⦄ ⦃posJC : HasProductsOfShape J 𝒞⦄
-              ⦃suposWJ : MorphismProperty.IsStableUnderProductsOfShape W J⦄
-              ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-              → (⌜ Discrete J ⌝ₛ ⥤ᶜ 𝒟) ⥤ 𝒟
-          limit_functor =
-              lift (lim ⌜ Discrete J ⌝ₛ 𝒞 ⋙ L) inverts
-                ((Functor.whiskering_right ⌜ Discrete J ⌝ₛ 𝒞 𝒟).obj L)
-                ⦃locLW = Functor.IsLocalization.discrete_whiskering_right L W⦄
+  pub mod HasLocalization where
+    instance pub coded {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+        → Coded (HasLocalization {ℓ, κ, μ} W)
+    coded = hlevel (codes, Category.coded, Functor.coded)
 
-          -- The functor `limit_functor L W J` is
-          -- induced by `lim ⋙ L`.
-          unfoldable pub comp_limit_functor_iso :
-              ⦃finJ : Finite J⦄ ⦃posJC : HasProductsOfShape J 𝒞⦄
-              ⦃suposWJ : MorphismProperty.IsStableUnderProductsOfShape W J⦄
-              ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-              → (Functor.whiskering_right ⌜ Discrete J ⌝ₛ 𝒞 𝒟).obj L ⋙ limit_functor
-                ≅ᶠ lim ⌜ Discrete J ⌝ₛ 𝒞 ⋙ L
-          comp_limit_functor_iso =
-              fac (lim ⌜ Discrete J ⌝ₛ 𝒞 ⋙ L) inverts
-                ((Functor.whiskering_right ⌜ Discrete J ⌝ₛ 𝒞 𝒟).obj L)
-                ⦃locLW = Functor.IsLocalization.discrete_whiskering_right L W⦄
+  from HasLocalization use coded as HasLocalization-coded
 
-        instance abbrev pub cat_comm_sq_const : (L : 𝒞 ⥤ 𝒟) (J : Type 0) ⦃cJ : Coded J⦄
-            → CatCommSq
-                (Functor.const ⌜ Discrete J ⌝ₛ 𝒞)
-                L
-                ((Functor.whiskering_right ⌜ Discrete J ⌝ₛ 𝒞 𝒟).obj L)
-                (Functor.const ⌜ Discrete J ⌝ₛ 𝒟)
-        cat_comm_sq_const L J = record { iso = Iso.symm (Functor.comp_const_iso ⌜ Discrete J ⌝ₛ L) }
+  abbrev pub HasLocalization-D {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+      ⦃i : HasLocalization {ℓ, κ, μ} W⦄
+      → Type ℓ
+  HasLocalization-D W ⦃i⦄ = i.D.carrier
 
-        instance abbrev pub cat_comm_sq_lim :
-            (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : Functor.IsLocalization L W⦄
-            (J : Type 0) ⦃cJ : Coded J⦄ ⦃finJ : Finite J⦄ ⦃posJC : HasProductsOfShape J 𝒞⦄
-            ⦃suposWJ : MorphismProperty.IsStableUnderProductsOfShape W J⦄
-            ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-            → CatCommSq
-                (lim ⌜ Discrete J ⌝ₛ 𝒞)
-                ((Functor.whiskering_right ⌜ Discrete J ⌝ₛ 𝒞 𝒟).obj L)
-                L
-                (limit_functor L W J)
-        cat_comm_sq_lim L W J = record { iso = Iso.symm (comp_limit_functor_iso L W J) }
+  pub mod HasLocalization where
+    abbrev pub D-coded {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+        ⦃i : HasLocalization {ℓ, κ, μ} W⦄
+        → Coded (HasLocalization-D W ⦃i = i⦄)
+    D-coded ⦃i⦄ = i.D.coded
 
-        mod _ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locLW : Functor.IsLocalization L W⦄
-            (J : Type 0) ⦃cJ : Coded J⦄ ⦃finJ : Finite J⦄ ⦃posJC : HasProductsOfShape J 𝒞⦄
-            ⦃suposWJ : MorphismProperty.IsStableUnderProductsOfShape W J⦄
-            ⦃ciW : MorphismProperty.ContainsIdentities W⦄ where
-          -- The adjunction between the constant functor `𝒟 ⥤ (Discrete J ⥤ 𝒟)`
-          -- and `limit_functor L W J`.
-          unfoldable pub adj : Functor.const ⌜ Discrete J ⌝ₛ 𝒟 ⊣ limit_functor L W J
-          adj =
-              Adjunction.localization (const_lim_adj ⌜ Discrete J ⌝ₛ 𝒞) L W
-                ((Functor.whiskering_right ⌜ Discrete J ⌝ₛ 𝒞 𝒟).obj L)
-                (MorphismProperty.functor_category W ⌜ Discrete J ⌝ₛ)
-                ⦃locL₂W₂ = Functor.IsLocalization.discrete_whiskering_right L W⦄
-                (Functor.const ⌜ Discrete J ⌝ₛ 𝒟) (limit_functor L W J)
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {W : MorphismProperty (𝒞 ˢᵗ)}
+      ⦃i : HasLocalization {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ W⦄ where
+    abbrev pub HasLocalization-h_d : Category {ℓ, μ} (HasLocalization-D ⦃𝒞 = 𝒞⦄ W ⦃i = i⦄)
+    HasLocalization-h_d = i.h_d
 
-          pub adj-counit-app : (F : ⌜ Discrete J ⌝ₛ ⥤ 𝒞)
-              → (⇓ adj.counit).app (F ⋙ L)
-                ≡ Functor.const ⌜ Discrete J ⌝ₛ 𝒟 $₁ (⇓ (comp_limit_functor_iso L W J).hom).app F
-                  ≫ (⇓ (Functor.comp_const_iso ⌜ Discrete J ⌝ₛ L).hom).app
-                      ((lim ⌜ Discrete J ⌝ₛ 𝒞).obj F)
-                  ≫ Functor.whisker_right ((⇓ (const_lim_adj ⌜ Discrete J ⌝ₛ 𝒞).counit).app F) L
-          unfolding adj
-          adj-counit-app F =
-              search (Adjunction.localization-counit-app,
-                Functor.IsLocalization.discrete_whiskering_right)
+    abbrev pub HasLocalization-L : 𝒞 ⥤ HasLocalization-h_d
+    HasLocalization-L = i.L
 
-          -- Auxiliary definition for `CategoryTheory.Localization.preserves_products_of_shape`.
-          unfoldable pub is_limit_map_cone :
-              (F : ⌜ Discrete J ⌝ₛ ⥤ 𝒞) → IsLimit (Functor.map_cone L (limit-cone F))
-          unfolding Adjunction.mk' CategoryStruct-comp Functor.comp_const_iso const_lim_adj
-          is_limit_map_cone F = IsLimit.of_iso_limit (is_limit_cone_of_adj adj (F ⋙ L)) (
-              Cone.ext (Iso.app (comp_limit_functor_iso L W J) F) λ j. in_eq (
-                rw (adj-counit-app F, NatTrans.comp-app {C = Discrete J} {D = D} {H = F ⋙ L},
-                  Category.id-comp {obj = D} {Y = ((𝟭 ((⌜ Discrete J ⌝ₛ) ⥤ᶜ 𝒞)).obj F ⋙ L).obj j})))
+  pub mod HasLocalization where
+    pub h_l {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+        ⦃i : HasLocalization {ℓ, κ, μ} W⦄
+        → Functor.IsLocalization ⦃cD = D-coded ⦃i = i⦄⦄ ⦃𝒟 = _⦄ (HasLocalization-L 𝒞 ⦃i = i⦄) W
+    h_l ⦃i⦄ = i.h_l'
 
-    from HasProductsOfShapeAux use
-        cat_comm_sq_const as HasProductsOfShapeAux-cat_comm_sq_const,
-        cat_comm_sq_lim as HasProductsOfShapeAux-cat_comm_sq_lim
+  -- The localized category for `W : MorphismProperty C`
+  -- that is fixed by the `HasLocalization W` instance.
+  unfoldable pub Localization' {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+      ⦃locW : HasLocalization {ℓ, κ, μ} W⦄
+      → Type ℓ
+  Localization' W = HasLocalization-D {ℓ, κ, μ} W
 
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ)) where
-      mod _ ⦃locLW : Functor.IsLocalization L W⦄ ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-          (J : Type 0) ⦃cJ : Coded J⦄ ⦃finJ : Finite J⦄ ⦃posJC : HasProductsOfShape J 𝒞⦄
-          ⦃suposWJ : MorphismProperty.IsStableUnderProductsOfShape W J⦄ where
-        pub has_products_of_shape : HasProductsOfShape J 𝒟
-        has_products_of_shape = HasLimitsOfShape.iff_IsLeftAdjoint-const.1 (
-            Adjunction.is_left_adjoint (HasProductsOfShapeAux.adj L W J))
+  pub mod Localization' where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {W : MorphismProperty (𝒞 ˢᵗ)}
+        {locW : HasLocalization {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ W} where
+      instance unfoldable abbrev pub coded : Coded (Localization' ⦃𝒞 = 𝒞⦄ W ⦃locW = locW⦄)
+      unfolding Localization'
+      coded = HasLocalization.D-coded ⦃𝒞 = 𝒞⦄ ⦃i = locW⦄
 
-        -- When `C` has finite products indexed by `J`, `W : MorphismProperty C` contains
-        -- identities and is stable under products indexed by `J`,
-        -- then any localization functor for `W` preserves finite products indexed by `J`.
-        pub preserves_products_of_shape : PreservesLimitsOfShape ⌜ Discrete J ⌝ₛ L
-        preserves_products_of_shape = PreservesLimitsOfShape.mk λ F.
-            PreservesLimit.of_PreservesLimit-Cone (limit-is_limit F)
-              (HasProductsOfShapeAux.is_limit_map_cone L W J F)
+      unfoldable abbrev pub unwrap :
+          (x : Localization' ⦃𝒞 = 𝒞⦄ W ⦃locW = locW⦄) → HasLocalization-D ⦃𝒞 = 𝒞⦄ W ⦃i = locW⦄
+      unfolding Localization'
+      unwrap x = x
 
-      mod _ ⦃fpC : HasFiniteProducts 𝒞⦄ ⦃locLW : Functor.IsLocalization L W⦄
-          ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-          ⦃sufpW : MorphismProperty.IsStableUnderFiniteProducts W⦄ where
-        pub has_finite_products : HasFiniteProducts 𝒟
-        has_finite_products = HasFiniteProducts.mk λ x. has_products_of_shape (Fin x)
+    instance abbrev pub unwrap-cast {ℓ κ μ} :
+        {C : Type ℓ} {cC : Coded C} {𝒞 : Category {ℓ, κ} C} {W : MorphismProperty (𝒞 ˢᵗ)}
+        {locW : HasLocalization {ℓ, κ, μ} ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ W}
+        → Unwrap (Localization' ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ W ⦃locW = locW⦄)
+    unwrap-cast {cC} {𝒞} {W} {locW} = record {
+      Inner = HasLocalization-D ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ W ⦃i = locW⦄;
+      fn = unwrap ⦃cC = cC⦄;
+    }
 
-        -- When `C` has finite products and `W : MorphismProperty C` contains
-        -- identities and is stable under finite products,
-        -- then any localization functor for `W` preserves finite products.
-        pub preserves_finite_products : PreservesFiniteProducts L
-        preserves_finite_products =
-            PreservesFiniteProducts.mk λ x. preserves_products_of_shape (Fin x)
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+        ⦃locW : HasLocalization {ℓ, κ, μ} W⦄ where
+      unfoldable abbrev pub wrap :
+          (x : HasLocalization-D {ℓ, κ, μ} W) → Localization' {ℓ, κ, μ} {C = C} W
+      unfolding Localization'
+      wrap x = x
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub has_finite_products_localization :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃fpC : HasFiniteProducts 𝒞⦄
-          ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-          ⦃sufpW : MorphismProperty.IsStableUnderFiniteProducts W⦄
-          → HasFiniteProducts (MorphismProperty.Localization.category W)
-      has_finite_products_localization W = has_finite_products (MorphismProperty.Q W) W
+      instance abbrev pub wrap-cast : Wrap (Localization' {ℓ, κ, μ} {C = C} W)
+      wrap-cast = record { Inner = HasLocalization-D {ℓ, κ, μ} W; fn = λ x. wrap x }
 
-      instance pub preserves_finite_products_localization_q :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃fpC : HasFiniteProducts 𝒞⦄
-          ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-          ⦃sufpW : MorphismProperty.IsStableUnderFiniteProducts W⦄
-          → PreservesFiniteProducts (MorphismProperty.Q W)
-      preserves_finite_products_localization_q W =
-          preserves_finite_products (MorphismProperty.Q W) W
+  from Localization' use coded as Localization'-coded, unwrap-cast as Localization'-unwrap-cast
 
-      instance pub has_finite_products_localization' {μ} :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃fpC : HasFiniteProducts 𝒞⦄
-          ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-          ⦃sufpW : MorphismProperty.IsStableUnderFiniteProducts W⦄
-          ⦃locW : MorphismProperty.HasLocalization {ℓ, κ, μ} W⦄
-          → HasFiniteProducts (Localization'ᶜ {ℓ, κ, μ} W)
-      has_finite_products_localization' W = has_finite_products (MorphismProperty.Q' W) W
+pub from MorphismProperty.Localization' use wrap-cast as MorphismProperty-Localization'-wrap-cast
+pub from MorphismProperty.HasLocalization use coded as MorphismProperty-HasLocalization-coded
+unfoldable pub from MorphismProperty.Localization' use coded as MorphismProperty-Localization'-coded
+pub from MorphismProperty.Localization' use
+    unwrap-cast as MorphismProperty-Localization'-unwrap-cast
 
-      instance pub preserves_finite_products_localization'_q' {μ} :
-          (W : MorphismProperty (𝒞 ˢᵗ)) ⦃fpC : HasFiniteProducts 𝒞⦄
-          ⦃ciW : MorphismProperty.ContainsIdentities W⦄
-          ⦃sufpW : MorphismProperty.IsStableUnderFiniteProducts W⦄
-          ⦃locW : MorphismProperty.HasLocalization {ℓ, κ, μ} W⦄
-          → PreservesFiniteProducts (MorphismProperty.Q' {ℓ, κ, μ} W)
-      preserves_finite_products_localization'_q' W =
-          preserves_finite_products (MorphismProperty.Q' W) W
+pub mod Quiver where
+  abbrev pub via_localization {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : MorphismProperty (catα ˢᵗ)}
+      ⦃loca : MorphismProperty.HasLocalization {ℓ, κ, μ} a⦄
+      (x : Quiver {ℓ, μ} (MorphismProperty.HasLocalization-D a ⦃i = loca⦄))
+      → Quiver {ℓ, μ} (MorphismProperty.Localization' a ⦃locW = loca⦄)
+  via_localization x = record { Hom = λ a a''. x.Hom (⇓ a) (⇓ a'') }
 
-  from Localization.HasProductsOfShapeAux use
-      cat_comm_sq_const as Localization-HasProductsOfShapeAux-cat_comm_sq_const,
-      cat_comm_sq_lim as Localization-HasProductsOfShapeAux-cat_comm_sq_lim
-  from Localization use
-      has_finite_products_localization as Localization-has_finite_products_localization,
-      preserves_finite_products_localization_q as Localization-preserves_finite_products_localization_q,
-      has_finite_products_localization' as Localization-has_finite_products_localization',
-      preserves_finite_products_localization'_q' as Localization-preserves_finite_products_localization'_q'
+pub mod CategoryStruct where
+  abbrev pub via_localization {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : MorphismProperty (catα ˢᵗ)}
+      ⦃loca : MorphismProperty.HasLocalization {ℓ, κ, μ} a⦄
+      (x : CategoryStruct {ℓ, μ} (MorphismProperty.HasLocalization-D a ⦃i = loca⦄))
+      → CategoryStruct {ℓ, μ} (MorphismProperty.Localization' a ⦃locW = loca⦄)
+  via_localization ⦃catα⦄ ⦃loca⦄ x =
+      let instance cloca = MorphismProperty.HasLocalization.D-coded ⦃i = loca⦄ in
+      record {
+        to_quiver = Quiver.via_localization x.to_quiver;
+        id = λ X. ⇑ (⇓ (x.id (⇓ X)));
+        comp = λ X Y Z a a''. ⇑ (⇓ (x.comp (⇓ X) (⇓ Y) (⇓ Z) (⇑ (⇓ a)) (⇑ (⇓ a''))));
+      }
 
-pub from CategoryTheory.Localization.HasProductsOfShapeAux use
-    cat_comm_sq_const as CategoryTheory-Localization-HasProductsOfShapeAux-cat_comm_sq_const,
-    cat_comm_sq_lim as CategoryTheory-Localization-HasProductsOfShapeAux-cat_comm_sq_lim
-pub from CategoryTheory.Localization use
-    has_finite_products_localization as CategoryTheory-Localization-has_finite_products_localization,
-    preserves_finite_products_localization_q as CategoryTheory-Localization-preserves_finite_products_localization_q,
-    has_finite_products_localization' as CategoryTheory-Localization-has_finite_products_localization',
-    preserves_finite_products_localization'_q' as CategoryTheory-Localization-preserves_finite_products_localization'_q'
+pub mod Category where
+  abbrev pub via_localization {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : MorphismProperty (catα ˢᵗ)}
+      ⦃loca : MorphismProperty.HasLocalization {ℓ, κ, μ} a⦄
+      (x : Category {ℓ, μ} (MorphismProperty.HasLocalization-D a ⦃i = loca⦄))
+      → Category {ℓ, μ} (MorphismProperty.Localization' a ⦃locW = loca⦄)
+  via_localization x = record {
+    to_category_struct = CategoryStruct.via_localization (x ˢᵗ);
+    id_comp' = unfold MorphismProperty.Localization' in x.id_comp';
+    comp_id' = unfold MorphismProperty.Localization' in x.comp_id';
+    assoc' = unfold MorphismProperty.Localization' in x.assoc';
+  }
+
+pub mod MorphismProperty where
+  pub mod Localization' where
+    instance abbrev pub category {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+        ⦃locW : HasLocalization {ℓ, κ, μ} W⦄
+        → Category {ℓ, μ} (Localization' {ℓ, κ, μ} W)
+    category ⦃𝒞⦄ W = Category.via_localization (HasLocalization-h_d 𝒞 {W = W})
+
+  from Localization' use category as Localization'-category
+
+pub from MorphismProperty.Localization' use category as MorphismProperty-Localization'-category
+
+abbrev pub Localization'ᶜ {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+    ⦃locW : MorphismProperty.HasLocalization {ℓ, κ, μ} W⦄
+    → Category {ℓ, μ} (MorphismProperty.Localization' W ⦃locW = locW⦄)
+Localization'ᶜ W = MorphismProperty.Localization'.category W
+
+pub mod MorphismProperty where
+  unfoldable abbrev pub Q'-cast {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : MorphismProperty (catα ˢᵗ)}
+      ⦃loca : HasLocalization {ℓ, κ, μ} a⦄ (x : catα ⥤ HasLocalization-h_d catα ⦃i = loca⦄)
+      → catα ⥤ Localization'ᶜ a ⦃locW = loca⦄
+  unfolding Localization'
+  Q'-cast x = x
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    -- The localization functor `𝒞 ⥤ Localization' W`
+    -- that is fixed by the `HasLocalization W` instance.
+    unfoldable pub Q' {μ} : (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locW : HasLocalization {ℓ, κ, μ} W⦄
+        → 𝒞 ⥤ Localization'ᶜ {ℓ, κ, μ} W
+    Q' W = Q'-cast (HasLocalization-L 𝒞 {W = W})
+
+    instance pub is_localization_localization'_q' {μ} :
+        (W : MorphismProperty (𝒞 ˢᵗ)) ⦃locW : HasLocalization {ℓ, κ, μ} W⦄
+        → Functor.IsLocalization (Q' {μ} W) W
+    unfolding Q'
+    is_localization_localization'_q' W =
+        let it = HasLocalization.h_l {W = W} in unfold Localization' Q'-cast in it
+
+  pub mod HasLocalization where
+    -- The constructed localized category.
+    abbrev pub standard {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+        → HasLocalization {ℓ, κ, ℓ ⊔ κ} W
+    standard W = record {
+      D = ⟨ Localization W ⟩;
+      h_d = Localization.category W;
+      L = Q W;
+      h_l' = Functor.q_is_localization W;
+    }
+
+pub from MorphismProperty use
+    is_localization_localization'_q' as MorphismProperty-is_localization_localization'_q'

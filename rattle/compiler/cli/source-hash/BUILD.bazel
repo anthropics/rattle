@@ -1,18 +1,8 @@
+#!/bin/sh
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+# Prints a crate whose one constant is the standard input.
 
-genrule(
-    name = "source",
-    srcs = ["//compiler/cli:source_hash"],
-    outs = ["src/lib.rt"],
-    cmd = "$(location quote.sh) < $< > $@",
-    tools = ["quote.sh"],
-)
-
-rattle_library(
-    name = "compiler_source",
-    srcs = ["source"],
-    root = "source",
-)
+echo '#![dialect(Rust)]'
+echo "pub const HASH: &[u8] = b\"$(cat)\";"

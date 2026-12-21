@@ -1,287 +1,424 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From the numbers that limbs hold to their fractions.
-
-use Prim.Native.Nat as N
-from Prim.Native.Nat use
-    ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Powers use order
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Parts use
-    by, cancel, part-add, part-is, part-pos, part-range, part_anti, reciprocal, two^-add,
-    whole_product, whole_same, whole_sum
-from Rattle.core.crate.proofs.Numbers.Floats.Limbs use value_fits, weight_in_bits
-from Rattle.core.specs.Numbers.Elementary.Refined.Fractions use
-    Adds, Divides, Halves, Lacks, Multiplies, Scales, SurelyExceeds, fraction, part, ratio, unit
-from Rattle.core.specs.Numbers.Limbs use
-    AreLimbs, Complements, Gains, Replaces, Takes, limb_weight, number, value_below
-from RattleFloats.Proofs.Real use rat-mul
-from RattleFloats.Solve.Real use atom, follows, lin, of_≡, ◌&◌, ◌✕◌
-from native.Bits use two-pow-pos
-from native.Bool use eqb, ltb
-from native.List use length
-from native.Nat use div-add-mod, mod-lt, mul-le-mul_left, mul-le-mul_right, pow-le-pow_right
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use whole_mono, whole_nonneg
-from reals.Rational.Rat use ◌//◌
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List
+-- The goals of `refined.rt`, `search.rt` and `estimate.rt`.
+from RattleGenerated.Prelude use ThisTarget
+mod Goals {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ◌%◌, ◌-◌, ◌≤◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Clear use below
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Decides use
+    acosh_decides, asinh_decides, cos_decides, cosh_decides, large_asinh_decides, sin_decides,
+    sinh_decides, small_sinh_decides, tan_decides
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Far use
+    far_cosh, far_exp2, far_power, far_powf, far_sinh
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Growth use
+    by_far_power, by_moderate_power, exp2_decides, nearest_power
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Inverses use
+    by_area, by_logarithm_of, in_base_ten, in_base_two, places
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Logarithms use
+    in_tens, in_twos, logarithm_decides, per_ln_10, subnormal_decides
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Outcomes use
+    by_argument, by_guess, by_size, by_unsigned_base, out_of_reach
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Signs use
+    almost_nearest, by_nan, by_search, of_nearest, rounding
+use Rattle.core.specs.Numbers.Elementary as It
+from Rattle.core.specs.Numbers.Elementary use AlmostNearest64, Outcome
+use Rattle.core.specs.Numbers.Elementary.Models.Exp
+use Rattle.core.specs.Numbers.Elementary.Models.Log
+from Rattle.core.specs.Numbers.Elementary.Refined use
+    Function, IsHeld, IsPast, MayRound, Places, answer, is_inverse, is_open, is_sure, outcome,
+    size_at
+from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use power
+use Rattle.core.specs.Numbers.Elementary.Refined.Estimates as Model
+from Rattle.core.specs.Numbers.Elementary.Refined.Estimates use Decides, Raises
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Proofs.Patterns use sign_bit
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, false≢true, true
 from std.Logic use inl, inr
+from std.Option use Option, some
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub AreFraction : ℕ → List ℕ → Type 0
-AreFraction n limbs = AreLimbs limbs × (length limbs ≡ n)
+pub num-elementary-nearest-refined-impl-f64-powf_almost_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-powf_almost_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-powf_almost_nearest-returns-in-Some it =
+    almost_nearest (It.powf it.args.self it.args.exponent) _ (
+      nearest_power it.args.self it.args.exponent it.in-Some.field-0
+        (subst (Raises it.args.self it.args.exponent) it.in-Some.is it.powf.ensures.value))
 
-pub fraction-range : (n : ℕ) (limbs : List ℕ) → In 𝟘 𝟙 (fraction n limbs)
-fraction-range n limbs =
-    let k = N.min (number limbs) (2 ^ (64 *ℕ n)) in
-    let is : fraction n limbs ≡ whole k * unit n = unfold ratio part in rat-mul _ _ in
-    let sign = (part-range (64 *ℕ n)).0 in
-    lin
-      (of_≡ is
-        & sign ✕ whole_nonneg ℝ k
-        & sign ✕ whole_mono ℝ k (2 ^ (64 *ℕ n)) omega
-        & part-is (64 *ℕ n))
-      (reify atom) unfold follows in tt
+by_estimate : (it : Outcome) {result : Option Float} {y : Float}
+    → result ≡ some y
+    → Decides it result
+    → AlmostNearest64 it y
+by_estimate it {y = y} e h = almost_nearest it y (subst (Decides it) e h)
 
-fraction-is : (n : ℕ) (limbs : List ℕ)
-    → number limbs <ℕ 2 ^ (64 *ℕ n)
-    → fraction n limbs - whole (number limbs) * unit n ≤± 𝟘
-fraction-is n limbs small =
-    let k = N.min (number limbs) (2 ^ (64 *ℕ n)) in
-    let is : fraction n limbs ≡ whole k * unit n = unfold ratio part in rat-mul _ _ in
-    lin (of_≡ is & by (unit n) (whole_same {a = k} {b = number limbs} (omega only small)))
-      (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-impl-f64-exp2_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-exp2_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-exp2_nearest-returns-in-Some it =
+    subst (Decides (It.exp2 it.args.self)) it.in-Some.is it.exp2.ensures.value
 
-pub halves_by_none : (n : ℕ) (limbs : List ℕ) {times : ℕ} → times ≡ 0 → Halves n limbs times limbs
-halves_by_none n limbs e =
-    subst (λ k. Halves n limbs k limbs) (sym e)
-      (lin (by (fraction n limbs) (part-is 0) & part-range (64 *ℕ n)) (reify atom)
-        unfold follows in tt)
+pub num-elementary-nearest-refined-impl-f64-log2_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-log2_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-log2_nearest-returns-in-Some it =
+    subst (Decides (It.log2 it.args.self)) it.in-Some.is it.log2.ensures.value
 
-pub fraction-zero : (n : ℕ) {limbs : List ℕ} → number limbs ≡ 0 → fraction n limbs ≤± 𝟘
-fraction-zero n {limbs} e =
-    lin (fraction-is n limbs (omega only (e, two-pow-pos (64 *ℕ n))) & by (unit n) (whole_same e))
-      (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-impl-f64-log10_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-log10_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-log10_nearest-returns-in-Some it =
+    subst (Decides (It.log10 it.args.self)) it.in-Some.is it.log10.ensures.value
 
-pub halves_away : (n : ℕ) (limbs : List ℕ) {times : ℕ} {new : List ℕ}
-    → 64 *ℕ n <ℕ times
-    → number new ≡ 0
-    → Halves n limbs times new
-halves_away n limbs {times} many empty =
-    lin
-      (fraction-zero n empty
-        & fraction-range n limbs ✕ (part-range times).0
-        & part_anti (64 *ℕ n) times (omega only many))
-      (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-impl-f64-sinh_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-sinh_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-sinh_nearest-returns-in-Some it =
+    subst (Decides (It.sinh it.args.self)) it.in-Some.is it.sinh.ensures.value
 
-pub halves_by_product : {n times : ℕ} {limbs empty factor new : List ℕ}
-    → 0 <ℕ times
-    → number empty ≡ 0
-    → Adds n empty 1 times factor
-    → Multiplies n limbs factor new
-    → Halves n limbs times new
-halves_by_product {n} {times} {limbs} {factor = factor} once empty sum product =
-    let is : fraction n factor - part times ≤± 𝟘 =
-      lin
-        (fraction-zero n empty
-          & sum λ h.
-            lin (h & fraction-zero n empty & part_anti 1 times once & part-is 1) (reify atom)
-              unfold follows in tt)
-        (reify atom) unfold follows in tt in
-    lin (product.cut & by (fraction n limbs) is) (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-impl-f64-cosh_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-cosh_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-cosh_nearest-returns-in-Some it =
+    subst (Decides (It.cosh it.args.self)) it.in-Some.is it.cosh.ensures.value
 
-pub within_one : (n : ℕ) (left right : List ℕ) {lost : ℕ}
-    → 64 *ℕ n <ℕ lost
-    → SurelyExceeds n left right lost false
-within_one n left right {lost} many =
-    lin
-      (fraction-range n left
-        & fraction-range n right
-        & part-is (64 *ℕ n)
-        & (part-range (64 *ℕ n)).0
-          ✕ whole_mono ℝ _ _
-              (pow-le-pow_right {n = 2} (omega only) {i = 64 *ℕ n} {j = lost} (omega only many)))
-      (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-impl-f64-asinh_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-asinh_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-asinh_nearest-returns-in-Some it =
+    subst (Decides (It.asinh it.args.self)) it.in-Some.is it.asinh.ensures.value
 
-mod _ {n : ℕ} {limbs : List ℕ} (own : AreFraction n limbs) where
-  weight-is : limb_weight (length limbs) ≡ 2 ^ (64 *ℕ n)
-  weight-is = ap limb_weight own.1 ∙ weight_in_bits n
+pub num-elementary-nearest-refined-impl-f64-acosh_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-acosh_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-acosh_nearest-returns-in-Some it =
+    subst (Decides (It.acosh it.args.self)) it.in-Some.is it.acosh.ensures.value
 
-  held : fraction n limbs - whole (number limbs) * unit n ≤± 𝟘
-  held = fraction-is n limbs (omega only (weight-is, value_fits limbs (length limbs) own.0))
+pub num-elementary-nearest-refined-impl-f64-sin_almost_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-sin_almost_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-sin_almost_nearest-returns-in-Some it =
+    by_estimate (It.sin it.args.self) it.in-Some.is it.sin.ensures.value
 
-  kept : {new : List ℕ} → Replaces limbs new → AreFraction n new
-  kept room = (room.0, room.1 ∙ own.1)
+pub num-elementary-nearest-refined-impl-f64-cos_almost_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-cos_almost_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-cos_almost_nearest-returns-in-Some it =
+    by_estimate (It.cos it.args.self) it.in-Some.is it.cos.ensures.value
 
-scaled : (n a b : ℕ) → a ≤ℕ b → whole a * unit n ≤ whole b * unit n
-scaled n a b h =
-    lin (whole_mono ℝ a b h ✕ (part-range (64 *ℕ n)).0) (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-impl-f64-tan_almost_nearest-returns-in-Some :
+    needs.num-elementary-nearest-refined-impl-f64-tan_almost_nearest-returns-in-Some-goal
+num-elementary-nearest-refined-impl-f64-tan_almost_nearest-returns-in-Some it =
+    by_estimate (It.tan it.args.self) it.in-Some.is it.tan.ensures.value
 
-scaled_sum : (n a b : ℕ) → whole (a +ℕ b) * unit n - (whole a + whole b) * unit n ≤± 𝟘
-scaled_sum n a b = lin (by (unit n) (whole_sum a b)) (reify atom) unfold follows in tt
+-- ---- The search
 
-quotient : (a d q : ℕ)
-    → 0 <ℕ d
-    → q ≡ a / d
-    → In (whole a * rat (1 // d) - 𝟙) (whole a * rat (1 // d)) (whole {R = ℝ} q)
-quotient a d q positive e =
-    let (one, (sign, _)) = reciprocal d positive in
-    let facts = div-add-mod a d & mod-lt a positive & ap (λ k. d *ℕ k) e in
-    let low : whole {R = ℝ} d * whole q ≤ whole a =
-      lin (whole_mono ℝ (d *ℕ q) a (omega only facts) & whole_product d q) (reify atom)
-        unfold follows in tt in
-    let high : whole {R = ℝ} a ≤ whole d * whole q + whole d =
-      lin
-        (whole_mono ℝ a (d *ℕ q +ℕ d) (omega only facts) & whole_sum (d *ℕ q) d & whole_product d q)
-        (reify atom) unfold follows in tt in
-    lin (low ✕ sign & high ✕ sign & one & by (whole q) one) (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-search-impl-Function-refine-returns-then-mark-lt8962163258467287040 :
+    needs.num-elementary-nearest-refined-search-impl-Function-refine-returns-then-mark-lt8962163258467287040-goal
+num-elementary-nearest-refined-search-impl-Function-refine-returns-then-mark-lt8962163258467287040
+      it =
+    of_nearest (is_sure it.args.self) (outcome it.args.self it.args.x) _ (
+      by_argument it.args.self it.args.x it.ranges.x.0
+        (sym it.is_odd.ensures.value ∙ it.if-is_odd.is)
+        (omega only (it.mark.ensures.value, it.if-mark-lt8962163258467287040.is)))
 
-mod _ {n : ℕ} {old : List ℕ} (own : AreFraction n old) where
-  pub adds : {carry gain : ℕ} {new : List ℕ} (count places : ℕ)
-      → gain +ℕ places ≡ 64 *ℕ n
-      → Gains carry old new (count *ℕ 2 ^ gain)
-      → Adds n old count places new
-  adds {carry} {gain} {new} count places e it below =
-      let more = count *ℕ 2 ^ gain in
-      let sum : whole (number old +ℕ more) * unit n - (fraction n old + whole count * part places)
-          ≤± 𝟘 =
-        lin
-          (held own
-            & scaled_sum n (number old) more
-            & by (unit n) (whole_product count (2 ^ gain))
-            & by (whole count * whole (2 ^ gain)) (part-add gain places _ (sym e))
-            & by (whole count * part places) (part-is gain))
-          (reify atom) unfold follows in tt in
-      elim (order carry 0) [
-        | inl h ↦
-            let is : number new ≡ number old +ℕ more =
-              omega only (it.sum, mul-le-mul_right (limb_weight (length old)) h) in
-            lin (sum & held (kept own it.room) & by (unit n) (whole_same is)) (reify atom)
-              unfold follows in tt
-        | inr h ↦
-            let large : 2 ^ (64 *ℕ n) ≤ℕ number old +ℕ more =
-              omega only (it.sum, mul-le-mul_right (limb_weight (length old)) h, weight-is own) in
-            absurd (below (
-              lin (sum & scaled n _ _ large & part-is (64 *ℕ n)) (reify atom) unfold follows in tt))
-      ]
+pub num-elementary-nearest-refined-search-impl-Function-refine-returns-then-not-is_open :
+    needs.num-elementary-nearest-refined-search-impl-Function-refine-returns-then-not-is_open-goal
+num-elementary-nearest-refined-search-impl-Function-refine-returns-then-not-is_open it =
+    of_nearest (is_sure it.args.self) (outcome it.args.self it.args.x) _
+      (elim it.after-if-is_nan-2.branch [
+        | inl way ↦
+            by_nan (outcome it.args.self it.args.x) _ it.requires.near
+              (sym it.is_nan.ensures.value ∙ way.if-is_nan.is)
+        | inr way ↦
+            (by_guess it.args.self it.args.x it.args.guess it.ranges.x.0 it.requires.held
+              it.requires.near
+              (λ odd. elim it.not-then-is_odd.branch [
+                | inl other ↦
+                    absurd (false≢true (sym other.if-is_odd.is ∙ it.is_odd.ensures.value ∙ odd))
+                | inr other ↦
+                    omega only (other.mark.ensures.value, other.if-mark-lt8962163258467287040.is)
+              ])
+              (sym (
+                  way.is_open.ensures.value
+                  ∙ ap (is_open it.args.self) way.mark-else-is_nan.ensures.value)
+                ∙ way.if-not-is_open.is)).0
+      ])
 
-  pub lacks : {new : List ℕ} → Complements old new → Lacks n old new
-  lacks {new} it =
-      lin
-        (held own
-          & held (kept own it.room)
-          & by (unit n) (whole_same (it.sum ∙ weight-is own))
-          & scaled_sum n (number new +ℕ number old) 1
-          & scaled_sum n (number new) (number old)
-          & part-is (64 *ℕ n))
-        (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-search-impl-Function-refine-returns-in-Some :
+    needs.num-elementary-nearest-refined-search-impl-Function-refine-returns-in-Some-goal
+num-elementary-nearest-refined-search-impl-Function-refine-returns-in-Some it =
+    rw it.copysign.ensures.value (
+      by_size it.args.self it.args.x it.args.guess it.ranges.x.0 it.requires.held it.requires.near _
+        (sym
+            (it.is_open.ensures.value ∙ ap (is_open it.args.self) it.mark-else-is_nan.ensures.value)
+          ∙ it.if-not-is_open.is)
+        (sym it.is_nan.ensures.value ∙ it.if-is_nan.is)
+        λ _. rounding (is_sure it.args.self) _ _ (
+          subst (MayRound (answer it.args.self it.args.x)) it.in-Some.is
+            it.unsigned_estimate.ensures.value))
 
-  pub divides :
-      {new : List ℕ} {d : ℕ} → 0 <ℕ d → Takes true old new (number old) d → Divides n old d new
-  divides {d = d} positive it =
-      lin
-        (quotient _ d _ positive (it.taken refl) ✕ (part-range (64 *ℕ n)).0
-          & by (rat (1 // d)) (held own)
-          & held (kept own it.room))
-        (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-search-impl-Function-refine-returns :
+    needs.num-elementary-nearest-refined-search-impl-Function-refine-returns-goal
+num-elementary-nearest-refined-search-impl-Function-refine-returns it =
+    rw (it.copysign-2.ensures.value, it.from_bits.ensures.value)
+      (by_size it.args.self it.args.x it.args.guess it.ranges.x.0 it.requires.held it.requires.near
+        _
+        (sym
+            (it.is_open.ensures.value ∙ ap (is_open it.args.self) it.mark-else-is_nan.ensures.value)
+          ∙ it.if-not-is_open.is)
+        (sym it.is_nan.ensures.value ∙ it.if-is_nan.is)
+        λ positive. by_search _ _ _ positive it.search.ensures.value)
 
-  pub scales : {new : List ℕ} {factor : ℕ} (fits : Bool)
-      → Takes fits old new (number old *ℕ factor) 1
-      → Scales n old factor new fits
-  scales {new} {factor} true it =
-      let is : number new ≡ number old *ℕ factor = omega only (it.taken refl) in
-      lin
-        (by (unit n) (whole_same is)
-          & by (unit n) (whole_product (number old) factor)
-          & by (whole factor) (held own)
-          & held (kept own it.room))
-        (reify atom) unfold follows in tt
-  scales {factor = factor} false it =
-      lin
-        (scaled n (2 ^ (64 *ℕ n)) (number old *ℕ factor)
-            (omega only (it.refused refl, weight-is own))
-          & by (unit n) (whole_product (number old) factor)
-          & by (whole factor) (held own)
-          & part-is (64 *ℕ n))
-        (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-search-impl-Function-unsigned_estimate-returns :
+    needs.num-elementary-nearest-refined-search-impl-Function-unsigned_estimate-returns-goal
+num-elementary-nearest-refined-search-impl-Function-unsigned_estimate-returns it =
+    rw it.in-Power.is (
+      by_unsigned_base it.in-Power.field-0 it.args.x it.powf.result
+        (subst IsHeld it.in-Power.is it.requires) it.ranges.x.0
+        (rw (← it.abs.ensures.value) it.powf.ensures.value))
 
-  pub multiplies : {other result : List ℕ}
-      → AreFraction n other
-      → AreFraction n result
-      → number result ≡ number old *ℕ value_below other n / limb_weight n
-      → 0 <ℕ n
-      → Multiplies n old other result
-  multiplies {other} {result} theirs new e count =
-      let both = number old *ℕ number other in
-      let w = 2 ^ (64 *ℕ n) in
-      let is : number result ≡ both / w =
-        e ∙ ap₂ (λ i k. number old *ℕ value_below other i / k) (sym theirs.1) (weight_in_bits n) in
-      let sign = (part-range (64 *ℕ n)).0 in
-      let product : whole both * unit n * unit n - fraction n old * fraction n other ≤± 𝟘 =
-        lin
-          (by (unit n * unit n) (whole_product (number old) (number other))
-            & by (fraction n other) (held own)
-            & by (whole (number old) * unit n) (held theirs))
-          (reify atom) unfold follows in tt in
-      let floor : In (whole both * unit n - 𝟙) (whole both * unit n) (whole (number result)) =
-        unfold part in quotient both w _ (two-pow-pos _) is in
-      record {
-        cut = lin (floor ✕ sign & product & held new) (reify atom) unfold follows in tt;
-        large = λ left right.
-            let q = 2 ^ (64 *ℕ n -ℕ 2) in
-            let quarter : whole q * unit n - rat (1 // 4) ≤± 𝟘 =
-              lin
-                (by (unit n) (two^-add 2 (64 *ℕ n -ℕ 2) (64 *ℕ n) (omega only count))
-                  & part-is (64 *ℕ n))
-                (reify atom) unfold follows in tt in
-            elim (order q (number result)) [
-              | inl h ↦ lin (scaled n _ _ h & quarter & held new) (reify atom) unfold follows in tt
-              | inr h ↦
-                  let less : both +ℕ 1 ≤ℕ w *ℕ q = omega only (div-add-mod both w,
-                    mod-lt both (two-pow-pos (64 *ℕ n)), ap (λ k. w *ℕ k) is,
-                    mul-le-mul_left w h) in
-                  let gap : whole both * unit n + unit n ≤ whole q =
-                    lin
-                      (scaled n _ _ less
-                        & scaled_sum n both 1
-                        & by (unit n) (whole_product w q)
-                        & by (whole q) (part-is (64 *ℕ n)))
-                      (reify atom) unfold follows in tt in
-                  absurd (
-                    part-pos (64 *ℕ n) (
-                      lin
-                        (cancel (unit n) (neg (unit n)) (part-pos _) (
-                          lin (gap ✕ sign & product & quarter & left ✕ right & left & right)
-                            (reify atom) unfold follows in tt))
-                        (reify atom) unfold follows in tt))
-            ];
-      }
+pub num-elementary-nearest-refined-search-impl-Function-search-returns :
+    needs.num-elementary-nearest-refined-search-impl-Function-search-returns-goal
+num-elementary-nearest-refined-search-impl-Function-search-returns it = record {
+  within = it.loop-bits-2.invariant.0;
+  above = λ h. elim it.not-then-bits-gt0.branch [
+    | inl way ↦ absurd (omega only (h, way.if-bits-gt0.is))
+    | inr way ↦
+        subst
+          (λ side.
+            IsPast (is_sure it.args.self) side (answer it.args.self it.args.x)
+              (it.loop-bits-2.bits - 1))
+          way.if-not-rounds_above.is way.rounds_above-then-bits-gt0.ensures.value
+  ];
+  below = it.loop-bits-2.invariant.1;
+}
 
-  -- `old` is the right side, and `limit` its sum with the power of two.
-  pub exceeds_limit : {left limit : List ℕ} {carry lost : ℕ}
-      → AreFraction n left
-      → Gains carry old limit (1 *ℕ 2 ^ lost)
-      → (result : Bool) → result ≡ (eqb carry 0 && ltb (number limit) (number left))
-      → SurelyExceeds n left old lost result
-  exceeds_limit {left} {limit} {carry} {lost} theirs it true e =
-      let known : (carry ≤ℕ 0) × (number limit <ℕ number left) = grind only e in
-      lin
-        (scaled n (number old +ℕ 2 ^ lost) (number left)
-            (omega only (it.sum, known.1, mul-le-mul_right (limb_weight (length old)) known.0))
-          & scaled_sum n (number old) (2 ^ lost)
-          & held own
-          & held theirs)
-        (reify atom) unfold follows in tt
-  exceeds_limit {left} {limit} {carry} {lost} theirs it false e =
-      let most : number left ≤ℕ number old +ℕ 2 ^ lost = elim (order carry 0) [
-        | inl h ↦
-            let known : number left ≤ℕ number limit = grind only (e, h) in
-            omega only (it.sum, known)
-        | inr h ↦ omega only (it.sum, mul-le-mul_right (limb_weight (length old)) h, weight-is own,
-            weight-is theirs, value_fits left (length left) theirs.0)
-      ] in
-      lin (scaled n _ _ most & scaled_sum n (number old) (2 ^ lost) & held own & held theirs)
-        (reify atom) unfold follows in tt
+pub num-elementary-nearest-refined-search-impl-Function-exceeds-returns-then-not-is_within :
+    needs.num-elementary-nearest-refined-search-impl-Function-exceeds-returns-then-not-is_within-goal
+num-elementary-nearest-refined-search-impl-Function-exceeds-returns-then-not-is_within it =
+    out_of_reach it.args.self it.args.x it.args.value _ it.requires.0
+      (sym it.is_inverse.ensures.value ∙ it.if-is_inverse.is) (by_side _ refl)
+  where
+    by_side : (side : Bool)
+        → side ≡ ltb it.args.value 0x7820000000000000
+        → cond side (it.args.value ≤ 0x7820000000000000) (0x87a0000000000000 ≤ it.args.value)
+    by_side true e = grind only e
+    by_side false e = grind only (e, it.is_within.ensures.value, it.if-not-is_within.is)
+
+pub num-elementary-nearest-refined-search-impl-Function-compare-returns :
+    needs.num-elementary-nearest-refined-search-impl-Function-compare-returns-goal
+num-elementary-nearest-refined-search-impl-Function-compare-returns g it =
+    let t = it.mark.result in
+    let even : t % 2 ≡ 0 = omega only it.mark.ensures.value in
+    let asked = λ (f : Function) (is : it.args.self ≡ f).
+      sym (ap₂ is_open is (sym it.mark.ensures.value)) ∙ it.requires.asked.0 in
+    let middling : (f : Function)
+        → it.args.self ≡ f
+        → is_inverse f ≡ true
+        → 0x7820000000000000 ≤ it.args.value =
+      λ f is inverse. grind only (it.requires.asked.1.1 (ap is_inverse is ∙ inverse)) in
+    let at : (f : Function) (result : Option Bool)
+        → it.args.self ≡ f
+        → it.match-self.value ≡ result
+        → Places g.N (size_at f it.is_sign_negative.result t) it.args.value result
+        → Places g.N (answer it.args.self it.args.x) it.args.value it.match-self.value =
+      λ f result is same h.
+        rw (is, same, ← it.is_sign_negative.ensures.value, ← it.mark.ensures.value) h in
+    elim it.match-self.branch [
+      | inl way ↦ at _ _ way.in-Power.is way.value-is (
+          rw (← way.mark-in-Power.ensures.value) (
+            places {n = g.N} {mark = it.args.value}
+              {v = power way.mark-in-Power.result it.is_sign_negative.result t} way.power.result
+              way.power.ensures.value))
+      | inr (inl way) ↦
+          at _ _ way.in-Exp2.is way.value-is
+            (places way.power-in-Exp2.result way.power-in-Exp2.ensures.value)
+      | inr (inr (inl way)) ↦
+          at _ _ way.in-Log2.is way.value-is
+            let has = asked _ way.in-Log2.is in
+              rw way.flipped.ensures.value (
+                by_logarithm_of _ t _ (even, grind only has, grind only has) (in_base_two t).0
+                  (in_base_two t).1 {n = g.N} it.args.value (ltb t 0x7fe0000000000000)
+                  (ltb 0x7fe0000000000000 t) way.power-in-Log2.result
+                  (middling _ way.in-Log2.is refl) (refl, grind only has)
+                  way.power-in-Log2.ensures.value)
+      | inr (inr (inr (inl way))) ↦
+          at _ _ way.in-Log10.is way.value-is
+            let has = asked _ way.in-Log10.is in
+              rw way.flipped-in-Log10.ensures.value (
+                by_logarithm_of _ t _ (even, grind only has, grind only has) (in_base_ten t).0
+                  (in_base_ten t).1 {n = g.N} it.args.value (ltb t 0x7fe0000000000000)
+                  (ltb 0x7fe0000000000000 t) way.power-in-Log10.result
+                  (middling _ way.in-Log10.is refl) (refl, grind only has)
+                  way.power-in-Log10.ensures.value)
+      | inr (inr (inr (inr (inl way)))) ↦
+          at _ _ way.in-Sinh.is way.value-is
+            (places way.hyperbolic.result way.hyperbolic.ensures.value)
+      | inr (inr (inr (inr (inr (inl way))))) ↦
+          at _ _ way.in-Cosh.is way.value-is
+            (places way.hyperbolic-in-Cosh.result way.hyperbolic-in-Cosh.ensures.value)
+      | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ at _ _ way.in-Asinh.is way.value-is (
+          rw way.flipped-in-Asinh.ensures.value (
+            by_area {n = g.N} false t it.args.value way.hyperbolic-in-Asinh.result
+              (grind only (asked _ way.in-Asinh.is), middling _ way.in-Asinh.is refl)
+              way.hyperbolic-in-Asinh.ensures.value))
+      | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ at _ _ way.in-Acosh.is way.value-is (
+          rw way.flipped-in-Acosh.ensures.value (
+            by_area {n = g.N} true t it.args.value way.hyperbolic-in-Acosh.result
+              (grind only (asked _ way.in-Acosh.is), middling _ way.in-Acosh.is refl)
+              way.hyperbolic-in-Acosh.ensures.value))
+      | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
+          at _ _ way.in-Sin.is way.value-is (places way.circular.result way.circular.ensures.value)
+      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦
+          at _ _ way.in-Cos.is way.value-is
+            (places way.circular-in-Cos.result way.circular-in-Cos.ensures.value)
+      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))) ↦
+          at _ _ way.in-Tan.is way.value-is
+            (places way.circular-in-Tan.result way.circular-in-Tan.ensures.value)
+    ]
+
+-- ---- The estimates
+
+pub num-elementary-nearest-refined-estimate-odd_if_clear-returns :
+    needs.num-elementary-nearest-refined-estimate-odd_if_clear-returns-goal
+num-elementary-nearest-refined-estimate-odd_if_clear-returns it =
+    let sign = sign_bit it.args.x it.ranges.x.0 in unfold Exp.odd in grind_qf
+
+pub num-elementary-nearest-refined-estimate-plus-returns :
+    needs.num-elementary-nearest-refined-estimate-plus-returns-goal
+num-elementary-nearest-refined-estimate-plus-returns it = unfold Model.plus in grind_qf
+
+pub num-elementary-nearest-refined-estimate-ln_of_sides-returns :
+    needs.num-elementary-nearest-refined-estimate-ln_of_sides-returns-goal
+num-elementary-nearest-refined-estimate-ln_of_sides-returns it =
+    unfold Model.ln_of_sides in grind_qf
+
+pub num-elementary-nearest-refined-estimate-sine-returns :
+    needs.num-elementary-nearest-refined-estimate-sine-returns-goal
+num-elementary-nearest-refined-estimate-sine-returns it = unfold Model.sine in grind_qf
+
+pub num-elementary-nearest-refined-estimate-exp2-returns :
+    needs.num-elementary-nearest-refined-estimate-exp2-returns-goal
+num-elementary-nearest-refined-estimate-exp2-returns it =
+    exp2_decides it.args.x _ it.ranges.x.0 grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-powf-returns-then-abs-lt :
+    needs.num-elementary-nearest-refined-estimate-powf-returns-then-abs-lt-goal
+num-elementary-nearest-refined-estimate-powf-returns-then-abs-lt it =
+    by_moderate_power it.args.x it.args.y (it.ranges.x.0, it.ranges.y.0) grind_qf it.if_clear.result
+      grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-powf-returns :
+    needs.num-elementary-nearest-refined-estimate-powf-returns-goal
+num-elementary-nearest-refined-estimate-powf-returns it =
+    by_far_power it.args.x it.args.y (it.ranges.x.0, it.ranges.y.0) grind_qf it.in-Some.field-0
+      it.choose_bits.result grind_qf it.choose_bits.ensures.value
+
+pub num-elementary-nearest-refined-estimate-log2-returns :
+    needs.num-elementary-nearest-refined-estimate-log2-returns-goal
+num-elementary-nearest-refined-estimate-log2-returns it =
+    logarithm_decides Log.log2_e it.args.x it.if_clear.result in_twos it.ranges.x.0 grind_qf
+      grind_qf
+
+pub num-elementary-nearest-refined-estimate-log10-returns :
+    needs.num-elementary-nearest-refined-estimate-log10-returns-goal
+num-elementary-nearest-refined-estimate-log10-returns it =
+    logarithm_decides per_ln_10 it.args.x it.if_clear.result in_tens it.ranges.x.0 grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-sinh-returns-then-is_between :
+    needs.num-elementary-nearest-refined-estimate-sinh-returns-then-is_between-goal
+num-elementary-nearest-refined-estimate-sinh-returns-then-is_between it =
+    sinh_decides it.args.x it.ranges.x.0 it.odd_if_clear.result grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-sinh-returns :
+    needs.num-elementary-nearest-refined-estimate-sinh-returns-goal
+num-elementary-nearest-refined-estimate-sinh-returns it =
+    small_sinh_decides it.args.x it.ranges.x.0 it.odd_if_clear-2.result grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-cosh-returns :
+    needs.num-elementary-nearest-refined-estimate-cosh-returns-goal
+num-elementary-nearest-refined-estimate-cosh-returns it =
+    cosh_decides it.args.x it.ranges.x.0 it.if_clear.result grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-asinh-returns-then-is_between :
+    needs.num-elementary-nearest-refined-estimate-asinh-returns-then-is_between-goal
+num-elementary-nearest-refined-estimate-asinh-returns-then-is_between it =
+    asinh_decides it.args.x it.ranges.x.0 it.odd_if_clear.result grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-asinh-returns :
+    needs.num-elementary-nearest-refined-estimate-asinh-returns-goal
+num-elementary-nearest-refined-estimate-asinh-returns it =
+    large_asinh_decides it.args.x it.ranges.x.0 it.odd_if_clear-2.result grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-acosh-returns-then-x-lt :
+    needs.num-elementary-nearest-refined-estimate-acosh-returns-then-x-lt-goal
+num-elementary-nearest-refined-estimate-acosh-returns-then-x-lt it =
+    acosh_decides it.args.x it.ranges.x.0 it.if_clear.result true grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-acosh-returns :
+    needs.num-elementary-nearest-refined-estimate-acosh-returns-goal
+num-elementary-nearest-refined-estimate-acosh-returns it =
+    acosh_decides it.args.x it.ranges.x.0 it.if_clear-2.result false grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-sin-returns :
+    needs.num-elementary-nearest-refined-estimate-sin-returns-goal
+num-elementary-nearest-refined-estimate-sin-returns it =
+    sin_decides it.args.x it.ranges.x.0 it.odd_if_clear.result
+      (it.in-Some.field-0.steps, (it.in-Some.field-0.rest.high, it.in-Some.field-0.rest.low))
+      (rw (← it.abs.ensures.value) (it.split-steps.ensures.value _ it.in-Some.is)) grind_qf
+
+pub num-elementary-nearest-refined-estimate-cos-returns :
+    needs.num-elementary-nearest-refined-estimate-cos-returns-goal
+num-elementary-nearest-refined-estimate-cos-returns it =
+    cos_decides it.args.x it.ranges.x.0 it.if_clear.result
+      (it.in-Some.field-0.steps, (it.in-Some.field-0.rest.high, it.in-Some.field-0.rest.low))
+      (rw (← it.abs.ensures.value) (it.split-steps.ensures.value _ it.in-Some.is)) grind_qf
+
+pub num-elementary-nearest-refined-estimate-tan-returns :
+    needs.num-elementary-nearest-refined-estimate-tan-returns-goal
+num-elementary-nearest-refined-estimate-tan-returns it =
+    tan_decides it.args.x it.ranges.x.0 it.odd_if_clear.result
+      (it.in-Some.field-0.steps, (it.in-Some.field-0.rest.high, it.in-Some.field-0.rest.low))
+      (rw (← it.abs.ensures.value) (it.split-steps.ensures.value _ it.in-Some.is)) grind_qf
+
+pub num-elementary-nearest-refined-estimate-exp2-returns-then-not-abs-lt :
+    needs.num-elementary-nearest-refined-estimate-exp2-returns-then-not-abs-lt-goal
+num-elementary-nearest-refined-estimate-exp2-returns-then-not-abs-lt it =
+    far_exp2 it.args.x it.exp.result it.ranges.x.0 grind_qf
+
+pub num-elementary-nearest-refined-estimate-powf-returns-else-out_of_range :
+    needs.num-elementary-nearest-refined-estimate-powf-returns-else-out_of_range-goal
+num-elementary-nearest-refined-estimate-powf-returns-else-out_of_range it =
+    far_powf it.args.x it.args.y it.exp.result (it.ranges.x.0, it.ranges.y.0) grind_qf grind_qf
+
+pub num-elementary-nearest-refined-estimate-log2-returns-then-not-is_normal :
+    needs.num-elementary-nearest-refined-estimate-log2-returns-then-not-is_normal-goal
+num-elementary-nearest-refined-estimate-log2-returns-then-not-is_normal it =
+    subnormal_decides Log.log2_e it.args.x it.subnormal_log.result in_twos.0 it.ranges.x.0 grind_qf
+
+pub num-elementary-nearest-refined-estimate-log10-returns-then-not-is_normal :
+    needs.num-elementary-nearest-refined-estimate-log10-returns-then-not-is_normal-goal
+num-elementary-nearest-refined-estimate-log10-returns-then-not-is_normal it =
+    subnormal_decides per_ln_10 it.args.x it.subnormal_log.result in_tens.0 it.ranges.x.0 grind_qf
+
+pub num-elementary-nearest-refined-estimate-sinh-returns-then-not-is_between :
+    needs.num-elementary-nearest-refined-estimate-sinh-returns-then-not-is_between-goal
+num-elementary-nearest-refined-estimate-sinh-returns-then-not-is_between it =
+    far_sinh it.args.x it.hyperbolic.result it.ranges.x.0 grind_qf
+
+pub num-elementary-nearest-refined-estimate-cosh-returns-then-not-is_between :
+    needs.num-elementary-nearest-refined-estimate-cosh-returns-then-not-is_between-goal
+num-elementary-nearest-refined-estimate-cosh-returns-then-not-is_between it =
+    far_cosh it.args.x it.hyperbolic.result it.ranges.x.0 grind_qf
+
+pub num-elementary-nearest-refined-far-exp-returns-then-high-lt0 :
+    needs.num-elementary-nearest-refined-far-exp-returns-then-high-lt0-goal
+num-elementary-nearest-refined-far-exp-returns-then-high-lt0 it =
+    far_power true (it.args.z.high, it.args.z.low) it.args.slack it.scaled.result
+      (it.if-abs-gt.is, it.if-abs-lt.is) it.if-high-lt0.is grind_qf
+
+pub num-elementary-nearest-refined-far-exp-returns :
+    needs.num-elementary-nearest-refined-far-exp-returns-goal
+num-elementary-nearest-refined-far-exp-returns it =
+    far_power false (it.args.z.high, it.args.z.low) it.args.slack it.scaled-2.result
+      (it.if-abs-gt.is, it.if-abs-lt.is) it.if-high-lt0.is grind_qf
+
+pub num-elementary-nearest-refined-far-scaled-returns :
+    needs.num-elementary-nearest-refined-far-scaled-returns-goal
+num-elementary-nearest-refined-far-scaled-returns it =
+    let first = of_bits-to_bits binary64 it.bound.result it.bound.range.0 in
+    let second = of_bits-to_bits binary64 it.bound-2.result it.bound-2.range.0 in grind_qf

@@ -2,114 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Dots {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+mod Long {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.lanes_theory.specs.Lemmas.Multiplying.Dots use pair_at
+use Rattle.machine.types as machine-types
+from Rattle.machine.types use Width
+from Rattle.mid.types use LaneOp
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Walking.Lanes.Widths.Dots use
-    Dot-some, Number-some, Parted-some, Weighed-some, Weighs-of
+from Rattle.simplify.specs.Lemmas.Walking.Lanes.Cheaper use Valued-same
+from Rattle.simplify.specs.Lemmas.Walking.Lanes.Widths.Long use
+    Same-long, Same-parts, Valued-long, extended_high, extended_low, half_found, whole_line
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from native.Decide use dec_lt
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub walk-lanes-widths-dots-are_small-loop-k-preserved :
-    goal.walk-lanes-widths-dots-are_small-loop-k-preserved-goal
-walk-lanes-widths-dots-are_small-loop-k-preserved known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let k-starts = k-loop.starts in
-    let k-stays = k-loop.stays in
-    loops.ranged_at (known.loop-k.k + 1) (first_of (grind_qf, grind usual)) (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let m = known.args.weights in
-          let k = known.loop-k.k in
-          let first =
-            (simp known.pair.is at (bridge.beside known.pair.result known.low.ensures.value)).0 in
-          let second =
-            (simp known.pair.is at (bridge.beside known.pair.result known.low-2.ensures.value)).0 in
-          let sum : m / 2 ^ (16 * k) % 2 ^ 8 + m / 2 ^ (16 * k) / 2 ^ 8 % 2 ^ 8 < 128 =
-            omega (known.if-low-gt127.is, first, second) in
-          let small = pair_at m k (omega known.loop-k-test.is) sum in
-          bridge.but known.pair.result (
-            simp known.pair.is
-              (λ j l. elim (dec_lt j k) [
-                | yes h ↦ ((simp known.pair.is at (bridge.beside known.pair.result k-holds)).0) j h
-                | no h ↦ let same : j ≡ k = omega in rw same small
-              ],
-                refl));
-    })
-
-pub walk-lanes-widths-dots-dot_of-returns : goal.walk-lanes-widths-dots-dot_of-returns-goal
-walk-lanes-widths-dots-dot_of-returns known = elim known.if-are_small.branch [
+pub walk-lanes-widths-long-as_whole-returns : goal.walk-lanes-widths-long-as_whole-returns-goal
+walk-lanes-widths-long-as_whole-returns known = elim known.after-if-same.branch [
   | inl way ↦ bridge.but (way.value-is 0) (
       simp way.value-is
-        (Dot-some known.args.w.now known.args.line known.in_ok-even.field-0 known.in_ok-odd.field-0
-            (record { bytes = known.in_ok-bytes.field-0; weights = known.in_ok-weights.field-0 })
-            (rw known.in_ok-even.is at known.defined-even.ensures.value)
-            (rw known.in_ok-odd.is at known.defined-odd.ensures.value)
-            ((rw known.if-not-same.is at known.same.ensures.value) tt)
-            ((rw known.if-not-same-else-not-same.is at known.same-else-not-same.ensures.value) tt)
-            (rw known.in_ok-bytes.is at known.parted-bytes.ensures.value)
-            (rw known.in_ok-weights.is at known.known-weights.ensures.value)
-            ((rw way.if-are_small.is at known.are_small.ensures.value) tt),
+        ((whole_line known.args.w.now known.args.line known.known_of.result known.known_of-2.result
+              known.requires.1 known.requires.2 ((rw way.if-same.is at known.same.ensures.value) tt)
+              known.known_of.ensures.value known.known_of-2.ensures.value
+              ((rw way.if-fits.is at way.fits.ensures.value) tt)
+              ((rw way.if-fits-then-fits.is at way.fits-then-fits.ensures.value) tt),
+            refl, refl),
           refl))
-  | inr way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
-
-pub walk-lanes-widths-dots-known-returns : goal.walk-lanes-widths-dots-known-returns-goal
-walk-lanes-widths-dots-known-returns known = elim known.after-if-is_odd_bytes.branch [
-  | inl way ↦
-      let odd = (rw way.if-is_odd_bytes.is at known.is_odd_bytes.ensures.value) tt in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (Number-some known.args.w.now known.args.even known.args.odd known.in_ok-high.field-0
-              known.known_of-low.result known.known_of-whole.result known.known_of-low.ensures.value
-              ((rw way.if-is_exact-then-is_exact.is at way.is_exact-then-is_exact.ensures.value).0
-                tt)
-              (rw known.in_ok-high.is at known.defined-high.ensures.value)
-              known.known_of-whole.ensures.value
-              ((rw way.if-is_exact.is at way.is_exact.ensures.value).0 tt)
-              (rw way.if-is_exact.is at way.is_exact.ensures.value).2 odd.0 odd.1 odd.2
-              ((simp way.value-is at (bridge.beside (way.value-is 0) way.if-lo-lo.is)).0),
-            refl))
-  | inr way ↦ elim way.not-then-is_odd_bytes.branch [
-    | inl way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inl way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inr (inl way_2)) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inr (inr way_2)) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ]
-]
-
-pub walk-lanes-widths-dots-parted-returns : goal.walk-lanes-widths-dots-parted-returns-goal
-walk-lanes-widths-dots-parted-returns known = elim known.after-if-is_even_bytes.branch [
-  | inl way ↦
-      let even = (rw way.if-is_even_bytes.is at known.is_even_bytes.ensures.value) tt in
-      let odd = (rw way.if-is_odd_bytes.is at way.is_odd_bytes.ensures.value) tt in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (Parted-some known.args.w.now known.args.even known.args.odd known.in_ok-low.field-0
-              known.in_ok-high.field-0 (rw known.in_ok-low.is at known.defined-low.ensures.value)
-              (rw known.in_ok-high.is at known.defined-high.ensures.value) even.0 even.1 odd.0 odd.1
-              odd.2 ((rw way.if-same.is at way.same.ensures.value).0 tt),
-            refl))
-  | inr way ↦ elim way.not-then-is_even_bytes.branch [
+  | inr way ↦ elim way.not-then-same.branch [
     | inl way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
@@ -122,15 +41,98 @@ walk-lanes-widths-dots-parted-returns known = elim known.after-if-is_even_bytes.
   ]
 ]
 
-pub walk-lanes-widths-dots-weighed-returns : goal.walk-lanes-widths-dots-weighed-returns-goal
-walk-lanes-widths-dots-weighed-returns known =
-    let sum = (rw known.if-not-is_sum.is at known.is_sum.ensures.value) tt in
-    Weighed-some known.args.dst known.args.line known.in_ok-own.field-0 known.with_mate-bytes.result
-      known.written.result sum.0 sum.1 (rw known.in_ok-own.is at known.dot_of-own.ensures.value)
-      known.with_mate-bytes.ensures.value known.written.ensures.value
+pub walk-lanes-widths-long-by_number-returns : goal.walk-lanes-widths-long-by_number-returns-goal
+walk-lanes-widths-long-by_number-returns known =
+    let same = known.as_whole-whole.ensures.value in
+    let held =
+      rw (known.imm-all.ensures.value, known.mul.ensures.value, known.units.ensures.value) at
+        known.moved.ensures.value in
+    Valued-same _ _ _ known.args.line known.as_whole-whole.result _ same.0 (
+      Valued-long known.args.w.old known.borrow-moved.new known.args.w.new _
+        known.as_whole-whole.result known.in_ok-half.field-0 known.in_ok-x.field-0
+        known.in_ok-number.field-0 known.moved.result known.numbered.result
+        (rw known.in_ok-half.is at known.half_of-half.ensures.value)
+        (rw same.1 (rw known.in_ok-x.is at known.narrow_of-x.ensures.value))
+        (rw same.2 (rw known.in_ok-number.is at known.halved-number.ensures.value)) held
+        (rw (known.reg.ensures.value, known.long_op-op.ensures.value) at
+          known.numbered.ensures.value.valued))
 
-pub walk-lanes-widths-dots-written-returns : goal.walk-lanes-widths-dots-written-returns-goal
-walk-lanes-widths-dots-written-returns known =
-    Weighs-of known.args.bytes known.args.own known.args.mate known.number.ensures.value
-      known.number-2.ensures.value known.step-pairs.ensures.value
-      (rw known.units.ensures.value at known.number-ones.ensures.value) known.step.ensures.value
+pub walk-lanes-widths-long-half_of-returns : goal.walk-lanes-widths-long-half_of-returns-goal
+walk-lanes-widths-long-half_of-returns known = elim known.match-w.branch [
+  | inl way ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+  | inr (inl way) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (half_found known.args.line ((rw known.if-not-same.is at known.same.ensures.value) tt)
+            Width.W16 way.in-W16.is tt,
+          refl))
+  | inr (inr (inl way)) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (half_found known.args.line ((rw known.if-not-same.is at known.same.ensures.value) tt)
+            Width.W32 way.in-W32.is tt,
+          refl))
+  | inr (inr (inr way)) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (half_found known.args.line ((rw known.if-not-same.is at known.same.ensures.value) tt)
+            Width.W64 way.in-W64.is tt,
+          refl))
+]
+
+pub walk-lanes-widths-long-narrow_of-returns : goal.walk-lanes-widths-long-narrow_of-returns-goal
+walk-lanes-widths-long-narrow_of-returns known = elim known.match-op-2.branch [
+  | inl way ↦
+      let l = known.in_ok-line.field-0 in
+      let at =
+        let same : (known.in_ok-line.field-0.w) ≡ known.args.half =
+          first_of (grind_qf, grind usual) in
+        same in
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (rw way.new.ensures.value (
+              extended_low known.args.w.now known.args.half known.args.a l
+                (rw known.in_ok-line.is at known.defined-line.ensures.value)
+                (known.in-Vector.is ∙ ap LaneOp.Vector way.in-ExtendLow.is) at),
+            refl))
+  | inr (inl way) ↦
+      let l = known.in_ok-line.field-0 in
+      let at =
+        let same : (known.in_ok-line.field-0.w) ≡ known.args.half =
+          first_of (grind_qf, grind usual) in
+        same in
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (rw way.new-in-ExtendHigh.ensures.value (
+              extended_high known.args.w.now known.args.half known.args.a l
+                (rw known.in_ok-line.is at known.defined-line.ensures.value)
+                (known.in-Vector.is ∙ ap LaneOp.Vector way.in-ExtendHigh.is) at),
+            refl))
+  | inr (inr way) ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+]
+
+pub walk-lanes-widths-long-of_parts-returns : goal.walk-lanes-widths-long-of_parts-returns-goal
+walk-lanes-widths-long-of_parts-returns known =
+    Same-parts known.args.w.now known.args.line known.in_ok-low.field-0 known.in_ok-mixed.field-0
+      known.in_ok-one.field-0 known.in_ok-other.field-0 known.in_ok-upper.field-0
+      known.in_ok-a.field-0 known.in_ok-b.field-0
+      ((rw known.if-not-same.is at known.same.ensures.value) tt)
+      (let same : (known.args.line.w) ≡ machine-types.W64 = first_of (grind_qf, grind usual) in
+        same)
+      (rw known.in_ok-low.is at known.defined_by-low.ensures.value)
+      (rw known.in_ok-upper.is at known.moved_from-upper.ensures.value)
+      (rw known.in_ok-mixed.is at known.defined_by-mixed.ensures.value)
+      (rw known.in_ok-one.is at known.defined_by-one.ensures.value)
+      (rw known.in_ok-other.is at known.defined_by-other.ensures.value)
+      (rw known.in_ok-a.is at known.moved_from-a.ensures.value)
+      (rw known.in_ok-b.is at known.moved_from-b.ensures.value)
+      ((rw known.if-not-same_pair.is at known.same_pair.ensures.value) tt)
+      ((rw known.if-not-same_pair-2.is at known.same_pair-2.ensures.value) tt)
+
+pub walk-lanes-widths-long-of_widened-returns : goal.walk-lanes-widths-long-of_widened-returns-goal
+walk-lanes-widths-long-of_widened-returns known = rw known.long_op-op.ensures.value (
+    Same-long known.args.w.now known.args.line known.in_ok-half.field-0 known.in_ok-x.field-0
+      known.in_ok-y.field-0 (rw known.in_ok-half.is at known.half_of-half.ensures.value)
+      (rw known.in_ok-x.is at known.narrow_of-x.ensures.value)
+      (rw known.in_ok-y.is at known.narrow_of-y.ensures.value) (first_of (grind_qf, grind usual)))

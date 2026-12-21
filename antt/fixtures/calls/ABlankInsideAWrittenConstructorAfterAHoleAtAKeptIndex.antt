@@ -1,7 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Likewise, after accept/clauses/SolutionMovesEntriesUpToConversion: `sn' {! n !} (fs _) m t a`.
+-- A sketch after accept/hits/SiblingFieldsBeneathHit: `f {! base !} (wr m) (d1 _) e`: a hole at a kept place, then a blank
+-- INSIDE a written constructor.
 -- IT IS REFUSED, and that is right: a recursive call is read as any application is (matches §13.6; §11.8:
 -- "Nothing is chosen by a comparison"), and antt says of this sketch what it says of the same sketch with an
 -- `axiom` in the function's place. The goal is listed, and then "`_` was not determined". No filling of the hole decides that blank under the rules,
@@ -9,89 +10,37 @@
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
+data Bool : Type 0 where
+  true false : Bool
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+abbrev E : S¹ → Type 0
+E base = Bool
+E (loop i) = Bool
+data D (s : S¹) : Type 0 where
+  d0 : D s
+  d1 : D s → D s
+data W : Type 0 where
+  wr : ℕ → W
+abbrev one : ℕ
+one = suc zero
+abbrev two : ℕ
+two = suc (suc zero)
+abbrev three : ℕ
+three = suc two
+abbrev add : ℕ → ℕ → ℕ
+add zero n = n
+add (suc m) n = suc (add m n)
+abbrev ten : ℕ
+ten = add two (add two (add three three))
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero  + n = n
-suc m + n = suc (m + n)
-
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-
-data Eq : ℕ → ℕ → Type 0 where
-  rfl : (k : ℕ) → Eq k k
-
-abbrev K : ℕ → Type 0
-K n = ℕ
-
-abbrev sn : (n : ℕ) → Fin (suc n) → ℕ → K n → ℕ → ℕ
-sn n fz m t a = a
-sn n (fs i) zero t a = a
-sn n (fs i) (suc m) t a = sn n (fs i) m t a
-
-abbrev sn' : (n : ℕ) → Fin (suc n) → ℕ → ℕ → ℕ → ℕ
-sn' n fz m t a = a
-sn' n (fs i) zero t a = a
-sn' n (fs i) (suc m) t a = sn' {! n !} (fs _) m t a
-
-abbrev g : (n : ℕ) → K n → (y : ℕ) → Eq (suc y) n → ℕ → ℕ
-g n x y (rfl _) zero = x
-g n x y (rfl _) (suc m) = g n x y (rfl _) m
-
-data T : ℕ → Type 0 where
-  mk : (k : ℕ) → ℕ → T k
-
-abbrev val : (k : ℕ) → T k → ℕ
-val k (mk _ x) = x
-
-abbrev q : (n : ℕ) → Eq zero n → ℕ → T n → T zero → ℕ
-q n (rfl _) zero t a = val zero a
-q n (rfl _) (suc m) t a = q n (rfl _) m t a
-
--- sn 1 (fs fz) 1 0 1 = sn 1 (fs fz) 0 0 1 = 1 ; sn' likewise 1 ; g 1 2 0 (rfl 1) 1 = g 1 2 0 (rfl 1) 0 = 2 ;
--- q 0 (rfl 0) 1 (mk 0 1) (mk 0 2) = q 0 (rfl 0) 0 (mk 0 1) (mk 0 2) = val 0 (mk 0 2) = 2   →  6
-abbrev probe : ℕ
-probe = sn (suc zero) (fs fz) (suc zero) zero (suc zero)
-      + sn' (suc zero) (fs fz) (suc zero) zero (suc zero)
-      + g (suc zero) (suc (suc zero)) zero (rfl (suc zero)) (suc zero)
-      + q zero (rfl zero) (suc zero) (mk zero (suc zero)) (mk zero (suc (suc zero)))
-
--- A solution for a variable in the matched type's PARAMETERS (`y` in `Eq y (double u)`: the match on `rfl` solves it)
--- refuses what it cannot move and whose type depends on `y`. `t : K y` only spells `y`: it stays in place, as `t : ℕ`
--- does in the primed twins, and all four are admitted, where the goal names `t` (pg2) and where a moved argument's
--- type does (pg3).
-data Eq' {A : Type 0} (x : A) : (x' : A) → Type 0 where
-  rfl' : Eq' {A = A} x x
-
-abbrev double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-data Vec' : ℕ → Type 0 where
-  vn : Vec' zero
-  vc : {n : ℕ} → ℕ → Vec' n → Vec' (suc n)
-
-abbrev P : ℕ → ℕ → Type 0
-P y t = Vec' y
-
-abbrev pg2 : (y : ℕ) → (t : K y) → (u : ℕ) → Eq' {A = ℕ} y (double u) → Eq' t t
-pg2 y t u rfl' = rfl'
-
-abbrev pg2' : (y : ℕ) → (t : ℕ) → (u : ℕ) → Eq' {A = ℕ} y (double u) → Eq' t t
-pg2' y t u rfl' = rfl'
-
-abbrev pg3 : (y : ℕ) → (t : K y) → P y t → (u : ℕ) → Eq' {A = ℕ} y (double u) → ℕ
-pg3 y t v u rfl' = u
-
-abbrev pg3' : (y : ℕ) → (t : ℕ) → P y t → (u : ℕ) → Eq' {A = ℕ} y (double u) → ℕ
-pg3' y t v u rfl' = u
-
--- The solution itself mentions `t` (`Eq' y (double t)`): the occurs check clears it up to unfolding, and `t : K y`, which
--- only spells `y`, stays in place as `t : ℕ` does; read by occurrence it was moved and the equation's type restated over a
--- `t` it no longer named (a TypeMismatch on this right program).
-abbrev pz : (y : ℕ) → (t : K y) → Eq' {A = ℕ} y (double t) → ℕ
-pz y t rfl' = t
-
-abbrev pz' : (y : ℕ) → (t : ℕ) → Eq' {A = ℕ} y (double t) → ℕ
-pz' y t rfl' = t
+abbrev f : (s : S¹) → W → D s → E s → ℕ
+f base (wr m) d0 e = m
+f (loop k) (wr m) d0 e = m
+f base (wr zero) (d1 n) e = f base (wr zero) n e
+f base (wr (suc m)) (d1 n) e = suc (add (f base (wr (suc m)) n e) (f {! base !} (wr m) (d1 _) e))
+f (loop k) (wr zero) (d1 n) e = f (loop k) (wr zero) n e
+f (loop k) (wr (suc m)) (d1 n) e = suc (add (f (loop k) (wr (suc m)) n e) (f (loop k) (wr m) (d1 n) e))
+abbrev probe : (k : 𝕀) → ℕ × ℕ × ℕ × ℕ
+probe k = (f base (wr two) (d1 d0) true , f (loop k) (wr two) (d1 (d1 d0)) false , f (loop k) (wr three) (d1 d0) false , f base (wr one) (d1 d0) true)

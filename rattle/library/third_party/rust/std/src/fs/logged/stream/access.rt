@@ -1,166 +1,82 @@
 // Modified by Anthropic, 2026-12-14
 
-//! `Read`, `Write` and `Seek` for one file.
+use crate::fs::file::AT_FDCWD;
+use crate::fs::path::Terminated;
+use crate::fs::status::STATUS_BYTES;
+use crate::fs::{AsPath, File, Metadata, extended};
+use crate::intrinsics;
+use crate::io::{self, Errno};
 
-use super::Stream;
-use crate::fs::File;
-use crate::fs::file::access::AnyAccess;
-use crate::fs::logged::Logged;
-use crate::guard::{Finish, Guard};
-use crate::io::{self, Read, Seek, SeekFrom, Write};
-use crate::string::String;
-use crate::vec::Vec;
+/// Follows symbolic links.
+#[partial]
+#[unconfined]
+pub fn metadata<P: AsPath + Drop>(path: P) -> io::Result<Metadata>
+    panics_only_if {
+        P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
+    }
+{
+    let name = Terminated::of(path.to_path().as_slice());
+    if let Some(answer) = extended::status(AT_FDCWD, name.string_for_linux(), 0) {
+        return name.outcome(answer);
+    }
+    let mut status = [0; STATUS_BYTES];
+    let answer = File::call_status_of(name.string(), &mut status);
+    name.outcome(found(answer, &status))
+}
 
-pub type Accessor = Stream<AnyAccess>;
-
-impl Stream<AnyAccess> {
-    pub fn new(file: File) -> Stream<AnyAccess>
-        requires agree { specs.fs.Agree File-ghosts.allows AnyAccess-ghosts.allows }
-        requires allowed {
-            specs.fs.MayGoOn File-ghosts.allows file.session (specs.access.IsAnyAccess file.descriptor)
+impl File {
+    /// Unlike `fs::metadata`, this keeps a claim.
+    #[partial]
+    pub fn metadata_of<P: AsPath + Drop>(path: P) -> io::Result<Metadata>
+        panics_only_if {
+            P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
         }
-        ensures { result ≡ Some file }
-    {
-        Stream(Guard::new(Some(AnyAccess::new(file))))
-    }
-
-    pub fn into_inner(self) -> File
-        requires { specs.fs.Agree AnyAccess-ghosts.allows File-ghosts.allows }
-        ensures { self ≡ Some result }
-        total_if { ¬ (self ≡ None) }
-        panics_only_if { self ≡ None }
-    {
-        self.into_permit().into_file()
-    }
-}
-
-impl<level l> Finish<l> for Option<AnyAccess> {
-    ghost finish_gives = { λ it. Lift {0, l} (specs.fs.ClosesHeld it) };
-
-    #[partial]
-    fn finish(self) {
-        if let Some(permit) = self {
-            let _closes = permit.into_file();
+        requires io {
+            specs.fs.IsPath (P-AsPath.text path)
+            × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old
+                (specs.paths.IsStatusOf (P-AsPath.text path ++ [ 0 ]))
         }
+        always io { specs.fs.Follows File-ghosts.allows io.log }
+        ensures io {
+            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsStatusOf (P-AsPath.text path ++ [ 0 ]))
+              λ call. result ≡ specs.status.answer call
+        }
+    {
+        let name = Terminated::new(path);
+        let mut status = [0; STATUS_BYTES];
+        let answer = File::call_status_of(name.string(), &mut status);
+        name.outcome(found(answer, &status))
+    }
+
+    #[partial]
+    #[unconfined]
+    fn call_status_of(path: &[u8], status: &mut [u8]) -> isize
+        requires { specs.fs.IsString path.now × (length status.old ≡ 144) }
+        ensures { specs.io.IsAnswer result × (length status.new ≡ length status.old) }
+        panics_only_if { ⊥ }
+        requires io { specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.paths.IsStatusOf path.now) }
+        always io { specs.fs.Follows File-ghosts.allows io.log }
+        ensures io {
+            specs.paths.Answers this-call.ends io.old io.new (specs.paths.IsStatusOf path.now)
+              λ call. (result ≡ call.result) × specs.status.Fills status.new call
+        }
+    {
+        let len = path.len();
+        let start = path.as_ptr();
+        let buffer = status.as_mut_ptr();
+        unsafe { intrinsics::newfstatat(AT_FDCWD, start, buffer, 0, len) }
     }
 }
 
-impl<level l> Drop<l> for Stream<AnyAccess> logic l {
-    ghost dropped = { λ it. Lift {0, l} (specs.fs.ClosesHeld it) };
-
-    #[partial]
-    fn drop(&mut self);
-}
-
-impl Read for Stream<AnyAccess> {
-    ghost read_gives = { specs.fs.ReadsHeld };
-
-    ghost read_to_end_gives = { specs.streams.ReadsToEnd (specs.fs.ReadsHeld) };
-
-    ghost read_to_string_gives = { specs.streams.AsText (specs.streams.ReadsToEnd (specs.fs.ReadsHeld)) };
-
-    ghost read_exact_gives = { specs.streams.ReadsExact (specs.fs.ReadsHeld) };
-
-    #[partial]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
-        io::append_rest(self, bytes)
+fn found(answer: isize, status: &[u8]) -> Result<Metadata, Errno>
+    requires { specs.io.IsAnswer answer × (length status.now ≡ 144) }
+    ensures {
+        result
+        ≡ specs.io.decode (λ _. Ok (specs.status.status_of status.now)) (λ error. Err (record { field-0 = error })) answer
     }
-
-    #[partial]
-    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
-        io::append_rest_as_text(self, text)
-    }
-
-    #[partial]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
-
-    #[partial]
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize>
-        panics_only_if { self.old ≡ None }
-    {
-        let mut inner = self.take().into_file();
-        let answer = if buffer.len() == 0 {
-            Ok(0)
-        } else {
-            Logged::read(&mut inner, buffer)
-        };
-        self.put(AnyAccess::new(inner));
-        answer
-    }
-}
-
-impl Write for Stream<AnyAccess> {
-    ghost write_gives = { specs.fs.WritesHeld specs.fs.WritesOnce };
-
-    ghost flush_gives = { specs.memory.Stays };
-
-    ghost write_all_gives = { specs.streams.WritesAll (specs.fs.WritesHeld specs.fs.WritesOnce) };
-
-    #[partial]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize>
-        panics_only_if { self.old ≡ None }
-    {
-        let mut inner = self.take().into_file();
-        let answer = if bytes.len() == 0 {
-            Ok(0)
-        } else {
-            Logged::write(&mut inner, bytes)
-        };
-        self.put(AnyAccess::new(inner));
-        answer
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    #[partial]
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        io::write_whole(self, bytes)
-    }
-}
-
-impl Seek for Stream<AnyAccess> {
-    ghost seek_gives = { specs.access.SeeksHeld usize_bits };
-
-    ghost rewind_gives = { specs.seeking.Rewinds (specs.access.SeeksHeld usize_bits) };
-
-    ghost stream_position_gives = { specs.seeking.Tells (specs.access.SeeksHeld usize_bits) };
-
-    ghost seek_relative_gives = { specs.seeking.GoesBy (specs.access.SeeksHeld usize_bits) };
-
-    #[partial]
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64>
-        panics_only_if { self.old ≡ None }
-    {
-        let mut inner = self.take().into_file();
-        let answer = inner.seek_once(position);
-        self.put(AnyAccess::new(inner));
-        answer
-    }
-
-    #[partial]
-    fn rewind(&mut self) -> io::Result<()>
-        panics_only_if { self.old ≡ None }
-    {
-        self.seek(SeekFrom::Start(0))?;
-        Ok(())
-    }
-
-    #[partial]
-    fn stream_position(&mut self) -> io::Result<u64>
-        panics_only_if { self.old ≡ None }
-    {
-        self.seek(SeekFrom::Current(0))
-    }
-
-    #[partial]
-    fn seek_relative(&mut self, offset: i64) -> io::Result<()>
-        panics_only_if { self.old ≡ None }
-    {
-        self.seek(SeekFrom::Current(offset))?;
-        Ok(())
+{
+    match io::decode(answer) {
+        Ok(_) => return Ok(Metadata::of(status)),
+        Err(errno) => return Err(errno),
     }
 }

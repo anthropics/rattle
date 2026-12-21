@@ -1,457 +1,198 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a vector is laid out: its lanes, one after another.
+-- Shuffles and swizzles.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.x64_refinement.specs.Convention use Holds, type_of, type_size
-from Rattle.x64_refinement.specs.Internal.Shapes use tag_for
-from Rattle.x64_refinement.specs.Lemmas.Places.Laws use IsWellTyped, element_at, holds_of_fields
-from Rattle.x64_refinement.specs.Lemmas.Values use
-    cond_found, eq_of_same_type, own_layout, size_of_layout, value_size
-from RattleFunction.Agreement use Encodes
-from RattleFunction.Processor use Encoding
-from RattleIeee.Float use binary32, binary64
+from Prim.Native.Nat use min, suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Assembler use Placement, ◌▹◌
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use Core, set_register
+from Rattle.x64_refinement.specs.Instructions use Rcx
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use OnVector, lane_repr
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use IndexInLane, Pick, PickAll, Swizzle
+from Rattle.x64_refinement.specs.Lemmas.Activation use
+    Activation, Aim, At, Heap, along, at_address, the_context
+from Rattle.x64_refinement.specs.Lemmas.Changes use IsInside
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use
+    giving, if_available, if_found, no_action
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Buffers use Buffer, word_order
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Building use
+    AreOwn, FillsBuffer, IsBuilding, ignores_index, keeps_lane, next_action
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Fetching use AtLane, Yields
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Looping use run_next_lane
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Picking use
+    entries_of, run_index_in_lane, run_pick, run_swizzle
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use lane_read, seen_vector
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use VectorType, size_bounds
+from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
+from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_word
+from RattleDenotation.Context use Action, gives
+from RattleDenotation.Denotation use Flow, run_action
+from RattleDenotation.Expressions use Locals, read
+from RattleDenotation.Vectors use as_index, as_vector
+from RattleFunction.Proofs.Blocks use by_test
 from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, in_range, overwrite, range
-from RattleLanguage.Layout use Layout, if_small, is_vector, layout_of, layout_within, shape_of
-from RattleLanguage.Layout.Scalars use scalar_layout
-from RattleLanguage.Layout.Shapes use
-    Shape, aggregate_layout, array_shape, elements, encode_fields, encode_variant, tag_of_variant
-from RattleLanguage.Options use bind, is_some, only_if, repeat
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use Ty, non_null, raw_pointer, u8
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use
-    Concrete, Declarations, array_of, compare_concrete, same_type, scalar, simd_of
-from RattleLanguage.Value use
-    Provenance, Value, Values, aggregate, bool, float, from_values, int, maybe_nan, next_value,
-    no_provenance, no_values, ptr, to_values, unit
-from RattleLists.Cases use same_some
-from RattleLists.Elements use is_below
-from RattleMemory.Memory use Memory
-from native.List use get_elem?, length
-from std.Bool use Bool, false, true
-from std.List use List
-from std.Logic use inr
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use Local, Operand, Ty, constant, copy
+from RattleLanguage.Types use same_type, scalar
+from RattleLanguage.Value use Value, int
+from RattleMachine.Thread use Computation
+from RattleTrees.Tree use ◌>>=◌
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
+from native.Nat use zero-add
+from std.Bool use cond, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-pub later_is_higher : (a b size : ℕ) → a < b → a * size + size ≤ b * size
-later_is_higher a b size is_less =
-    let same : suc a + (b - suc a) ≡ b = omega only is_less in
-    let grows : (more : ℕ) → a * size + size ≤ (suc a + more) * size = λ _. omega only in
-    subst (λ n. a * size + size ≤ n * size) same (grows (b - suc a))
+mod _ {linked : Linked} (this : Activation linked) (locals : Locals) where
+  abbrev pub picked : (first second : Operand) (index : Option ℕ) → Option Action
+  picked first second index = bind (bind (read (the_context this) locals first) as_vector) λ a.
+      bind (bind (read (the_context this) locals second) as_vector) λ b. bind index λ chosen.
+        cond (same_type (scalar a.lane_type) (scalar b.lane_type))
+          (bind (get_elem? (a.values ++ b.values) chosen) gives) none
 
-abbrev pub vector_of : (lane : Ty) (count : ℕ) → Concrete
-vector_of lane count = simd_of (scalar lane) count
+  abbrev pub zero_of : Ty → Option Value
+  zero_of ty = elim ty as (λ _. Option Value) [ Ty.int own ↦ some (int own (pos 0)) | _ ↦ none ]
 
-abbrev pub vector_shape : (lane : Layout) (count : ℕ) → Shape
-vector_shape lane count = record (array_shape lane count) { align = count * lane.size }
+  abbrev pub looked_up :
+      (block : Option ℕ) (table indices : Operand) (count lane : ℕ) → Option Action
+  looked_up block table indices count lane =
+      bind (bind (read (the_context this) locals table) as_vector) λ it.
+        bind (bind (lane_read this locals count lane indices) as_index) λ index.
+          bind (zero_of it.lane_type) λ nothing.
+            bind (entries_of count lane block it.values)
+              λ entries. gives (get_or entries index nothing)
 
-pub record IsLaidOutAs (declarations : Declarations) (lane : Ty) (count : ℕ) (layout : Layout)
-    : Type 0 where
-  pub has_lane : layout_of declarations (scalar lane) ≡ some layout
-  pub has_shape : shape_of declarations (vector_of lane count) ≡ some (vector_shape layout count)
-  pub has_whole :
-      layout_of declarations (vector_of lane count)
-      ≡ some
-          (aggregate_layout declarations.target (vector_of lane count) (vector_shape layout count))
-  pub has_lanes : 0 < count
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (locals : Locals) (from to : ℕ) where
+  picks : (first second : Operand) (index : Option ℕ) (middle : ℕ)
+      → Pick this.plan first second at middle to
+      → ((chosen : ℕ) (tree : Computation) (h : Heap) (s : Core)
+          → index ≡ some chosen
+          → Ready scope scope.bottom locals h.shared (kept s)
+          → ((t : Core)
+              → Ready scope scope.bottom locals h.shared (kept t)
+              → t.register Rcx ≡ min chosen (2 ^ 64 - 1)
+              → At aim tree h middle t)
+          → At aim tree h from s)
+      → Yields aim scope locals from to (picked this locals first second index)
+  picks first second index _ code loads h s next ready rest =
+      if_found next (bind (read (the_context this) locals first) as_vector) _ λ a is_a.
+        if_found next (bind (read (the_context this) locals second) as_vector) _ λ b is_b.
+          if_found next index _ λ chosen is_chosen.
+            if_available next (same_type (scalar a.lane_type) (scalar b.lane_type)) _ (
+              if_found next (get_elem? (a.values ++ b.values) chosen) gives λ value is_there.
+                giving next value (
+                  loads chosen _ h s is_chosen ready λ t still has_index.
+                    run_pick at to still first second a b chosen value code is_a is_b is_there
+                      has_index λ u now holds. rest value h u now λ _ _. holds))
 
-at_any_depth : (declarations : Declarations) (depth : ℕ) (ty : Ty) (layout : Layout)
-    → layout_within declarations depth (scalar ty) ≡ some layout
-    → layout_of declarations (scalar ty) ≡ some layout
-at_any_depth _ zero _ _ never = absurd (cc only never)
-at_any_depth _ (suc _) _ _ found = found
+  mod _ (loop count lane : ℕ) (here : AtLane aim scope locals loop count lane) where
+    pub shuffle_by_yields : (first second indices : Operand)
+        → (IndexInLane this.plan loop indices ▹ Pick this.plan first second) at from to
+        → Yields aim scope locals from to (
+            picked this locals first second
+              (bind (lane_read this locals count lane indices) as_index))
+    shuffle_by_yields first second indices code =
+        picks first second _ code.middle code.rest λ chosen _ _ _ is_chosen ready.
+          run_index_in_lane at code.middle here ready indices chosen code.first is_chosen
 
-is_counted : (lane : Ty) (count : ℕ) → is_vector (scalar lane) count ≡ true → 0 < count
-is_counted Ty.unit _ never = absurd (cc only never)
-is_counted _ count is = grind_qf only is
+    pub swizzle_yields : (block : Option ℕ) (table indices : Operand)
+        → (IndexInLane this.plan loop indices
+              ▹ OnVector this.plan table (Swizzle this.plan loop block))
+            at from to
+        → Yields aim scope locals from to (looked_up this locals block table indices count lane)
+    swizzle_yields _ (constant _ _) _ never = absurd never.rest
+    swizzle_yields block (copy table) indices code = λ h s next ready rest.
+        if_found next (bind (locals table) as_vector) _ λ vector is_vector.
+          if_found next (bind (lane_read this locals count lane indices) as_index) _
+            λ index is_index.
+              let (it, are_lanes, _) =
+                seen_vector ready.frame table vector code.rest.fact is_vector in
+              let Looks = λ (ty : Ty).
+                At aim
+                  (run_action (
+                      bind (zero_of this locals ty) λ nothing.
+                        bind (entries_of count lane block vector.values)
+                          λ entries. gives (get_or entries index nothing))
+                    >>= next)
+                  h from s in
+              elim vector.lane_type as Looks [
+                | Ty.int own ↦
+                    if_found next (entries_of count lane block vector.values) _
+                      λ entries are_entries. giving next _ (
+                        run_index_in_lane at code.middle here ready indices index code.first
+                          is_index
+                          λ t still has_index.
+                            run_swizzle at to here still it block entries index own code.rest.code
+                              (rw are_lanes at are_entries) has_index
+                              λ u now holds. rest _ h u now λ _ _. holds)
+                | _ ↦ no_action next
+              ]
 
-pub vector_layout : (declarations : Declarations) (own : Concrete) (count : ℕ) (whole : Layout)
-    → layout_of declarations (simd_of own count) ≡ some whole
-    → (lane : Ty) × (layout : Layout) × (own ≡ scalar lane)
-      × IsLaidOutAs declarations lane count layout
-vector_layout declarations own count whole has_layout =
-    let ty = simd_of own count in
-    let within = layout_within declarations declarations.limits.max_type_depth in
-    let (shape, is_small, is_aggregate) =
-      bind_found (bind (shape_of declarations ty) (if_small declarations)) _ has_layout in
-    let (found, has_shape, passes) =
-      bind_found (shape_of declarations ty) (if_small declarations) is_small in
-    let (layout, has_lane, is_found) =
-      bind_found (bind (only_if (is_vector own count) own) within) _ has_shape in
-    let (lane, passes_test, is_lane) = bind_found (only_if (is_vector own count) own) _ has_lane in
-    let (is, same) = only_if_found (is_vector own count) own passes_test in
-    let is_shape : vector_shape layout count ≡ shape =
-      let first : vector_shape layout count ≡ found = cc only is_found in
-      first ∙ (only_if_found _ found passes).1 in
-    by_lane own layout is (ap within same ∙ is_lane) (has_shape ∙ sym is_found) (
-      has_layout
-      ∙ sym is_aggregate
-      ∙ ap (λ it. some (aggregate_layout declarations.target ty it)) (sym is_shape))
-  where
-    by_lane : (it : Concrete) (layout : Layout)
-        → is_vector it count ≡ true
-        → layout_within declarations declarations.limits.max_type_depth it ≡ some layout
-        → shape_of declarations (simd_of it count) ≡ some (vector_shape layout count)
-        → layout_of declarations (simd_of it count)
-          ≡ some
-              (aggregate_layout declarations.target (simd_of it count) (vector_shape layout count))
-        → (lane : Ty) × (found : Layout) × (it ≡ scalar lane)
-          × IsLaidOutAs declarations lane count found
-    by_lane (scalar lane) layout is has_lane has_shape has_whole = (lane, layout, refl,
-        record {
-          has_lane = at_any_depth declarations _ lane layout has_lane;
-          has_shape = has_shape;
-          has_whole = has_whole;
-          has_lanes = is_counted lane count is;
-        })
-    by_lane _ _ never _ _ _ = absurd (cc only never)
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (locals : Locals) {target : Local} (it : VectorType this target) (lends : this.lends ≡ true)
+    (are_own : AreOwn this locals) (is_running : IsInside this aim.frames)
+    (rest : Flow → Computation) (first second : Operand) (indices : List ℕ) (to : ℕ) where
+  abbrev pub shuffling : (lane : ℕ) → Option Action
+  shuffling lane =
+      picked this locals first second
+        (cond (eqb (length indices) it.count) (get_elem? indices lane) none)
 
-same_as_itself : (ty : Concrete) → same_type ty ty ≡ true
-same_as_itself ty = by_decision (compare_concrete ty ty)
-  where
-    by_decision : (decision : Dec (ty ≡ ty))
-        → (elim decision as (λ _. Bool) [ yes _ ↦ true | no _ ↦ false ]) ≡ true
-    by_decision (yes _) = refl
-    by_decision (no differ) = absurd (differ refl)
+  abbrev IsAt : Buffer scope it → (lane : ℕ) → Computation → Heap → Core → Type 0
+  IsAt = IsBuilding at aim scope locals it lends are_own is_running shuffling rest
 
--- ## The lanes' bytes
+  picks_rest : (buffer : Buffer scope it) (left : List ℕ) (lane from : ℕ)
+      → PickAll this.plan scope.depth (lane_repr this.plan target) first second left at from to
+      → (lane + length left ≡ it.count) × (eqb (length indices) it.count ≡ true)
+      → ((i : ℕ) → get_elem? indices (lane + i) ≡ get_elem? left i)
+      → (tree : Computation) (h : Heap) (s : Core) → IsAt buffer lane tree h s
+      → ((later : Computation) (after : Heap) (t : Core)
+          → IsAt buffer it.count later after t
+          → At aim later after to t)
+      → At aim tree h from s
+  picks_rest buffer [] lane _ is_empty counted _ tree h s is_at finishes =
+      let is_last : lane ≡ it.count = omega only counted.0 in
+      at_address is_empty (finishes tree h s (subst (λ n. IsAt buffer n tree h s) is_last is_at))
+  picks_rest buffer (index ∷ others) lane from code counted are_left tree h s is_at finishes =
+      let is_inside : lane < it.count = omega only counted.0 in
+      let here : lane + 0 ≡ lane = omega only in
+      let is_index : get_elem? indices lane ≡ some index = rw here at (are_left 0) in
+      let after_pick = code.rest.rest in
+      keeps_lane at aim scope locals it lends are_own is_running shuffling rest buffer lane from
+        code.rest.middle after_pick.middle tree h s
+        (λ _ _ _.
+          picks at aim _ locals from code.rest.middle first second _ code.middle code.rest.first
+            λ chosen _ _ t is_chosen ready next.
+              let same : index ≡ chosen = cc only (sym is_index ∙ rw counted.1 at is_chosen) in
+              run_load_word at code.middle Rcx index code.first.code (omega only code.first.fact)
+                (next (set_register Rcx index t) ready (omega only (same, code.first.fact))))
+        after_pick.first is_inside is_at
+        λ later after t ready counts built.
+          run_next_lane at _ ready it.count lane after_pick.rest.first
+            (omega only (word_order buffer)) counts (omega only (is_inside, size_bounds it))
+            λ u still moved _ wrote.
+              picks_rest buffer others (lane + 1) _ after_pick.rest.rest
+                (omega only counted.0, counted.1)
+                (λ i.
+                  let same : lane + 1 + i ≡ lane + suc i = omega only in rw same (are_left (suc i)))
+                later after u (still, moved,
+                  ignores_index at aim scope locals it lends are_own is_running shuffling rest
+                    buffer (lane + 1) later after t.bytes u.bytes wrote built)
+                finishes
 
-mod _ (lane : Layout) (nans : ℕ) where
-  encoded_count : (start count : ℕ) (values : Values) (bytes : Bytes)
-      → encode_fields nans (elements lane start count) values ≡ some bytes
-      → length (from_values values) ≡ count
-  encoded_count _ zero no_values _ _ = refl
-  encoded_count _ zero (next_value _ _) _ never = absurd (cc only never)
-  encoded_count _ (suc _) no_values _ never = absurd (cc only never)
-  encoded_count start (suc count) (next_value value values) _ encodes =
-      let (_, _, later) = bind_found (lane.encode (nans / 256 ^ start) value) _ encodes in
-      let (rest, has_rest, _) =
-        bind_found (encode_fields nans (elements lane (start + lane.size) count) values) _ later in
-      ap suc (encoded_count (start + lane.size) count values rest has_rest)
-
-  abbrev pub IsEncodedAt : (offset : ℕ) → Value → (whole : Bytes) → Type 0
-  IsEncodedAt offset value whole =
-      (own : Bytes) × (lane.encode (nans / 256 ^ offset) value ≡ some own)
-      × ((i : ℕ) → i < lane.size → whole (offset + i) ≡ own i)
-
-  encoded_lane : (start count : ℕ) (values : Values) (bytes : Bytes) (index : ℕ) (value : Value)
-      → encode_fields nans (elements lane start count) values ≡ some bytes
-      → get_elem? (from_values values) index ≡ some value
-      → IsEncodedAt (start + index * lane.size) value bytes
-  encoded_lane _ _ no_values _ _ _ _ never = absurd (cc only never)
-  encoded_lane _ zero (next_value _ _) _ _ _ never _ = absurd (cc only never)
-  encoded_lane start (suc count) (next_value first values) bytes zero value encodes found =
-      let (own, has_own, later) = bind_found (lane.encode (nans / 256 ^ start) first) _ encodes in
-      let (rest, _, joins) =
-        bind_found (encode_fields nans (elements lane (start + lane.size) count) values) _ later in
-      let is_start : start + 0 * lane.size ≡ start = omega only in
-      let is_first : first ≡ value = cc only found in
-      rw (is_start, ← is_first) (own, has_own,
-          λ i inside.
-            let is_in : in_range (range start lane.size) (start + i) ≡ true =
-              grind_qf only inside in
-            let back : start + i - start ≡ i = omega only in
-            let made =
-              ap (λ (it : Option Bytes). elim it [ some b ↦ b (start + i) | none ↦ own i ]) joins in
-            sym made ∙ rw (is_in, back) refl)
-  encoded_lane start (suc count) (next_value first values) bytes (suc index) value encodes found =
-      let (own, _, later) = bind_found (lane.encode (nans / 256 ^ start) first) _ encodes in
-      let (rest, has_rest, joins) =
-        bind_found (encode_fields nans (elements lane (start + lane.size) count) values) _ later in
-      let (part, has_part, each) =
-        encoded_lane (start + lane.size) count values rest index value has_rest found in
-      let offset = start + lane.size + index * lane.size in
-      let is_next : start + suc index * lane.size ≡ offset = omega only in
-      rw is_next (part, has_part,
-        λ i inside.
-          let is_out : in_range (range start lane.size) (offset + i) ≡ false = grind_qf only in
-          let made =
-            ap (λ (it : Option Bytes). elim it [ some b ↦ b (offset + i) | none ↦ own i ]) joins in
-          sym made ∙ rw is_out (each i inside))
-
-copies_encode : (lane : Layout) (value : Value) (start count : ℕ)
-    → is_some (lane.encode 0 value) ≡ true
-    → is_some (encode_fields 0 (elements lane start count) (to_values (repeat count value))) ≡ true
-copies_encode _ _ _ zero _ = refl
-copies_encode lane value start (suc count) encodes =
-    let is_zero : 0 / 256 ^ start ≡ 0 = omega only in
-    rw is_zero (
-      both (overwrite (range start lane.size)) (lane.encode 0 value) _ encodes
-        (copies_encode lane value (start + lane.size) count encodes))
-  where
-    both : (f : Bytes → Bytes → Bytes) (first second : Option Bytes)
-        → is_some first ≡ true
-        → is_some second ≡ true
-        → is_some (bind first λ a. bind second λ b. some (f a b)) ≡ true
-    both _ (some _) (some _) _ _ = refl
-    both _ none _ never _ = never
-    both _ (some _) none _ never = never
-
-mod _ {declarations : Declarations} {lane : Ty} {count : ℕ} {layout : Layout}
-    (it : IsLaidOutAs declarations lane count layout) where
-  abbrev pub whole_layout : Layout
-  whole_layout =
-      aggregate_layout declarations.target (vector_of lane count) (vector_shape layout count)
-
-  pub whole_size : type_size declarations (vector_of lane count) ≡ count * layout.size
-  whole_size = size_of_layout declarations (vector_of lane count) whole_layout it.has_whole
-
-  pub record HasLanesOf (nans : ℕ) (value : Value) (bytes : Bytes) : Type 0 where
-    pub values : Values
-    pub is_vector : value ≡ aggregate (vector_of lane count) 0 values
-    pub is_counted : length (from_values values) ≡ count
-    pub each : (index : ℕ) (own : Value)
-        → get_elem? (from_values values) index ≡ some own
-        → IsEncodedAt layout nans (index * layout.size) own bytes
-
-  pub encoded_vector : (nans : ℕ) (value : Value) (bytes : Bytes)
-      → whole_layout.encode nans value ≡ some bytes
-      → HasLanesOf nans value bytes
-  encoded_vector nans (aggregate own variant values) bytes encodes =
-      let (is_same, in_variant) = cond_found (same_type own (vector_of lane count)) _ encodes in
-      by_variant variant (eq_of_same_type own _ is_same) in_variant
-    where
-      by_variant : (number : ℕ)
-          → own ≡ vector_of lane count
-          → encode_variant declarations.target
-              (vector_of lane count)
-              (vector_shape layout count)
-              nans number values
-            ≡ some bytes
-          → HasLanesOf nans (aggregate own number values) bytes
-      by_variant (suc _) _ never = absurd (cc only never)
-      by_variant zero same found =
-          let (made, has_fields, is_whole) =
-            bind_found (encode_fields nans (elements layout 0 count) values) _ found in
-          let is_made : made ≡ bytes = cc only is_whole in
-          let fields = has_fields ∙ ap some is_made in
-          record {
-            values = values;
-            is_vector = ap (λ ty. aggregate ty 0 values) same;
-            is_counted = encoded_count layout nans 0 count values bytes fields;
-            each = λ index own is_there.
-                let is_start : 0 + index * layout.size ≡ index * layout.size = omega only in
-                subst (λ offset. IsEncodedAt layout nans offset own bytes) is_start
-                  (encoded_lane layout nans 0 count values bytes index own fields is_there);
-          }
-  encoded_vector _ _ _ never = absurd (cc only never)
-
-  pub lane_size : (nans : ℕ) (value : Value) (bytes : Bytes)
-      → layout.encode nans value ≡ some bytes
-      → value_size declarations value ≡ layout.size
-  lane_size nans value bytes encodes =
-      let (own, has_own, has_size, _, _) =
-        own_layout declarations (scalar lane) layout nans value bytes it.has_lane encodes in
-      size_of_layout declarations (type_of value) own has_own ∙ has_size
-
-  pub holds_lane :
-      {Stands : Encoding} (values : Values) (actual : ℕ → ℕ) (index : ℕ) (value : Value)
-      → Holds declarations Stands (aggregate (vector_of lane count) 0 values) actual
-      → get_elem? (from_values values) index ≡ some value
-      → Holds declarations Stands value λ i. actual (index * layout.size + i)
-  holds_lane {Stands} values actual index value holds is_there =
-      let same : holds.layout ≡ whole_layout = cc only (sym holds.has_layout ∙ it.has_whole) in
-      let lanes =
-        encoded_vector holds.nans (aggregate (vector_of lane count) 0 values) holds.bytes (
-          subst
-            (λ (own : Layout).
-              own.encode holds.nans (aggregate (vector_of lane count) 0 values) ≡ some holds.bytes)
-            same holds.encodes) in
-      let are_values : values ≡ lanes.values = cc only lanes.is_vector in
-      let listed =
-        subst (λ own. get_elem? (from_values own) index ≡ some value) are_values is_there in
-      let (bytes, encodes, is_part) = lanes.each index value listed in
-      let nans = holds.nans / 256 ^ (index * layout.size) in
-      let (own, has_own, has_size, same_bytes, _) =
-        own_layout declarations (scalar lane) layout nans value bytes it.has_lane encodes in
-      let is_inside : index < count =
-        omega only (lanes.is_counted, is_below (from_values lanes.values) index listed) in
-      let has_room : holds.layout.size ≡ count * layout.size =
-        ap (λ (found : Layout). found.size) same in
-      record {
-        layout = own;
-        nans = nans;
-        bytes = bytes;
-        has_layout = has_own;
-        encodes = same_bytes nans ∙ encodes;
-        each = λ i inside.
-            subst (λ byte. Stands byte (actual (index * layout.size + i)))
-              (is_part i (omega only (inside, has_size)))
-              (holds.each (index * layout.size + i) (
-                omega only
-                  (inside, has_size, has_room, later_is_higher index count layout.size is_inside)));
-      }
-
-  pub holds_of_lanes :
-      declarations.target ≡ x86_64
-      → (Describes : Provenance → Type 0) (memory : Memory) (values : List Value) (actual : ℕ → ℕ)
-      → IsWellTyped declarations (aggregate (vector_of lane count) 0 (to_values values))
-      → ((i : ℕ) → actual i < 256)
-      → ((index : ℕ) (value : Value)
-          → get_elem? values index ≡ some value
-          → Holds declarations
-              (Encodes Describes memory)
-              value
-              λ i. actual (index * layout.size + i))
-      → Holds declarations
-          (Encodes Describes memory)
-          (aggregate (vector_of lane count) 0 (to_values values))
-          actual
-  unfolding tag_for
-  holds_of_lanes is_for_x86 Describes memory values actual is_typed are_bytes each =
-      holds_of_fields declarations is_for_x86 (vector_of lane count) 0 values is_typed Describes
-        memory actual are_bytes
-        (λ index value field is_listed is_field.
-          let is_at : field.0 ≡ index * layout.size =
-            (element_at declarations is_for_x86 (vector_of lane count) (scalar lane) field.1 count
-              index field.0 (ap is_some it.has_whole) (inr refl) is_field).1
-            ∙ ap (λ n. index * n) (size_of_layout declarations (scalar lane) layout it.has_lane) in
-          rw is_at (each index value is_listed))
-        λ _ _ has_tag _. absurd (
-          cc only (sym has_tag ∙ ap (λ found. bind found λ own. tag_of_variant own 0) it.has_shape))
-
--- ## Arrays of the same lanes
-
-mod _ {declarations : Declarations} {lane : Ty} {count : ℕ} {layout : Layout}
-    (it : IsLaidOutAs declarations lane count layout) where
-  abbrev array_type : Concrete
-  array_type = array_of (scalar lane) count
-
-  abbrev array_layout : Layout
-  array_layout = aggregate_layout declarations.target array_type (array_shape layout count)
-
-  is_array_layout :
-      (whole : Layout) → layout_of declarations array_type ≡ some whole → whole ≡ array_layout
-  is_array_layout whole has_layout =
-      let depth = declarations.limits.max_type_depth in
-      let (shape, is_small, is_aggregate) =
-        bind_found (bind (shape_of declarations array_type) (if_small declarations)) _ has_layout in
-      let (found, has_shape, passes) =
-        bind_found (shape_of declarations array_type) (if_small declarations) is_small in
-      let (inner, has_inner, is_found) =
-        bind_found (layout_within declarations depth (scalar lane)) _ has_shape in
-      let is_lane : inner ≡ layout =
-        cc only (sym (at_any_depth declarations depth lane inner has_inner) ∙ it.has_lane) in
-      let is_shape : shape ≡ array_shape layout count =
-        sym (only_if_found _ found passes).1
-        ∙ sym (same_some is_found)
-        ∙ ap (λ own. array_shape own count) is_lane in
-      sym (same_some is_aggregate) ∙ ap (aggregate_layout declarations.target array_type) is_shape
-
-  pub array_size : (whole : Layout)
-      → layout_of declarations array_type ≡ some whole
-      → type_size declarations array_type ≡ type_size declarations (vector_of lane count)
-  array_size whole has_layout =
-      size_of_layout declarations array_type whole has_layout
-      ∙ ap (λ (own : Layout). own.size) (is_array_layout whole has_layout)
-      ∙ sym (whole_size it)
-
-  first_variant : (nans variant : ℕ) (values : Values) (bytes : Bytes)
-      → encode_variant declarations.target array_type (array_shape layout count) nans variant values
-        ≡ some bytes
-      → encode_variant declarations.target array_type (array_shape layout count) nans 0 values
-        ≡ some bytes
-  first_variant _ zero _ _ found = found
-  first_variant _ (suc _) _ _ never = absurd (cc only never)
-
-  mod _ {Stands : Encoding} (variant : ℕ) (values : Values) (actual : ℕ → ℕ) where
-    pub vector_of_array :
-        Holds declarations Stands (aggregate array_type variant values) actual
-        → Holds declarations Stands (aggregate (vector_of lane count) 0 values) actual
-    vector_of_array holds =
-        let same = is_array_layout holds.layout holds.has_layout in
-        let encodes =
-          subst
-            (λ (own : Layout).
-              own.encode holds.nans (aggregate array_type variant values) ≡ some holds.bytes)
-            same holds.encodes in
-        record {
-          layout = whole_layout it;
-          nans = holds.nans;
-          bytes = holds.bytes;
-          has_layout = it.has_whole;
-          encodes = rw (same_as_itself (vector_of lane count)) (
-              first_variant holds.nans variant values holds.bytes
-                (cond_found (same_type array_type array_type) _ encodes).1);
-          each =
-              λ i inside. holds.each i (omega only (inside, ap (λ (own : Layout). own.size) same));
-        }
-
-    pub array_of_vector : (whole : Layout)
-        → layout_of declarations array_type ≡ some whole
-        → Holds declarations Stands (aggregate (vector_of lane count) variant values) actual
-        → Holds declarations Stands (aggregate array_type 0 values) actual
-    array_of_vector whole has_layout holds =
-        let same : holds.layout ≡ whole_layout it = cc only (sym holds.has_layout ∙ it.has_whole) in
-        let encodes =
-          subst
-            (λ (own : Layout).
-              own.encode holds.nans (aggregate (vector_of lane count) variant values)
-              ≡ some holds.bytes)
-            same holds.encodes in
-        record {
-          layout = array_layout;
-          nans = holds.nans;
-          bytes = holds.bytes;
-          has_layout = has_layout ∙ ap some (is_array_layout whole has_layout);
-          encodes = rw (same_as_itself array_type) (
-              first_variant holds.nans variant values holds.bytes
-                (cond_found (same_type (vector_of lane count) (vector_of lane count)) _ encodes).1);
-          each =
-              λ i inside. holds.each i (omega only (inside, ap (λ (own : Layout). own.size) same));
-        }
-
--- ## A value of each type
-
-abbrev pub sample : Ty → Value
-sample Ty.bool = bool false
-sample (Ty.int ty) = int ty (pos 0)
-sample (Ty.float format) = float format 0
-sample (Ty.maybe_nan format) = maybe_nan format (some 0)
-sample raw_pointer = ptr (record { address = 1; provenance = no_provenance })
-sample non_null = ptr (record { address = 1; provenance = no_provenance })
-sample _ = unit
-
-sample_on_x86 : (ty : Ty) (layout : Layout)
-    → scalar_layout x86_64 ty ≡ some layout
-    → is_some (bind (scalar_layout x86_64 ty) λ it. it.encode 0 (sample ty)) ≡ true
-sample_on_x86 (Ty.int u8) _ _ = refl
-sample_on_x86 (Ty.int _) _ _ = refl
-sample_on_x86 (Ty.float binary32) _ _ = refl
-sample_on_x86 (Ty.float binary64) _ _ = refl
-sample_on_x86 (Ty.maybe_nan binary32) _ _ = refl
-sample_on_x86 (Ty.maybe_nan binary64) _ _ = refl
-sample_on_x86 Ty.unit _ _ = refl
-sample_on_x86 Ty.bool _ _ = refl
-sample_on_x86 raw_pointer _ _ = refl
-sample_on_x86 non_null _ _ = refl
-sample_on_x86 _ _ never = absurd (cc only never)
-
-mod _ {declarations : Declarations} {lane : Ty} {count : ℕ} {layout : Layout}
-    (it : IsLaidOutAs declarations lane count layout)
-    (is_for_x86 : declarations.target ≡ x86_64) where
-  pub sample_encodes : is_some (layout.encode 0 (sample lane)) ≡ true
-  sample_encodes =
-      let has_lane : scalar_layout x86_64 lane ≡ some layout =
-        subst (λ target. scalar_layout target lane ≡ some layout) is_for_x86 it.has_lane in
-      rw has_lane at (sample_on_x86 lane layout has_lane)
-
-  abbrev pub sample_vector : Value
-  sample_vector = aggregate (vector_of lane count) 0 (to_values (repeat count (sample lane)))
-
-  pub sample_vector_encodes : is_some ((whole_layout it).encode 0 sample_vector) ≡ true
-  sample_vector_encodes =
-      let copies = to_values (repeat count (sample lane)) in
-      rw (same_as_itself (vector_of lane count)) (
-        if_made (encode_fields 0 (elements layout 0 count) copies)
-          (copies_encode layout (sample lane) 0 count sample_encodes))
-    where
-      if_made : (made : Option Bytes)
-          → is_some made ≡ true
-          → is_some (bind made λ bytes. some bytes) ≡ true
-      if_made (some _) _ = refl
-      if_made none never = never
+  pub shuffle_fills : (from : ℕ)
+      → PickAll this.plan scope.depth (lane_repr this.plan target) first second indices at from to
+      → FillsBuffer at aim scope locals it lends are_own is_running shuffling rest from to
+  shuffle_fills from code buffer tree h s is_at finishes =
+      by_test (eqb (length indices) it.count)
+        (λ is_count.
+          picks_rest buffer indices 0 from code (grind_qf only is_count, is_count)
+            (λ i. rw (zero-add i)) tree h s is_at finishes)
+        λ differs.
+          along (is_at.2.is_left ∙ next_action it.count shuffling 0 _ it.is_laid_out.has_lanes) (
+            if_found _ (bind (read (the_context this) locals first) as_vector) _ λ _ _.
+              if_found _ (bind (read (the_context this) locals second) as_vector) _
+                λ _ _. rw differs (no_action _))

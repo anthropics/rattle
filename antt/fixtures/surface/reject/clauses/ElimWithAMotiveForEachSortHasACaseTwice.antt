@@ -1,10 +1,7 @@
--- expect: reject [MissingCases] a
--- message: none is written for `cons`
--- code: match-no-case-for-a-constructor-under-a-written-motive a
+-- expect: reject [TypeMismatch] a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As many cases as the signature has constructors, one of them twice: were they only counted, `cons` would go uncovered. Both faults are true of the
--- text, the doubled `nil` and the missing `cons`; the missing case is what is told (matches §12.1).
+-- An eliminator has one universe for all its motives: the goal's.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -41,4 +38,4 @@ mutual
     cons : Tree → Forest → Forest
 
 a : Tree → ℕ
-a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero | nil ↦ zero ]
+a t = elim t as (λ _. ℕ) (λ _. Type 0) [ leaf n ↦ n | node (f → h) ↦ zero | nil ↦ ℕ | cons (u → h) (f → k) ↦ ℕ ]

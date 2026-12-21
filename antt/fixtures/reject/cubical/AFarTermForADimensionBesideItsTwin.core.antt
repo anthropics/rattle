@@ -1,18 +1,30 @@
--- expect: reject [IllSorted] t
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A term variable far out cannot stand for a dimension, though the same text stands rightly beside it, in a context of the same length.
+-- A coercion that is stuck on a path and is freed by a face keeps its direction.
 
-data N : Type 0 where
-  z : N
-  s : N → N
+data B : Type 0 where
+  tt : B
+  ff : B
 
-add : N → N → N
-add = λ m n. elim N {0} (λ _. N) n (λ _ h. s h) m
+axiom A : Type 0
 
-axiom p : Path N z z
+axiom a : A
 
-axiom k : ((j i : 𝕀) → (y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 y55 y56 y57 y58 y59 y60 y61 y62 y63 : N) → N) → ((j : 𝕀) → (i : N) → (y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 y55 y56 y57 y58 y59 y60 y61 y62 y63 : N) → N) → N
+U : Type 0
+U = {}
 
-t : N
-t = k (λ (j i : 𝕀) y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 y55 y56 y57 y58 y59 y60 y61 y62 y63. add (p @ i) (p @ j)) (λ (j : 𝕀) i y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 y55 y56 y57 y58 y59 y60 y61 y62 y63. add (p @ i) (p @ j))
+axiom Q : (T : Type 0) → T → Type 0
+
+data Bx (X : Type 0) : Type 0 where
+  bx : X → Bx X
+
+axiom L : Path (Type 0) A A
+
+axiom pa : Ext (k. Bx A) [k = 0 ↦ bx a]
+
+exA : Bx A → {q : {r : A}}
+exA = λ v. elim Bx {0} A (λ _. {q : {r : A}}) (λ _. record {q = record {r = a}}) v
+
+t : (i : 𝕀) → (let v : Bx A = (let q : B = tt in coe 0 1 (z. Bx (L @ z)) (pa @ i)) in Q (Bx A) v × Q {r : A} (exA v).q) → U
+t = λ (i : 𝕀) x. let y : Q {r : A} (record {r = (elim Bx {0} A (λ _. {q : {r : A}}) (λ _. record {q = record {r = a}}) (coe 0 1 (z. Bx (L @ z)) (pa @ i))).q.r}) = x.1 in let z : [i = 0] → Q (Bx A) (bx (coe 1 0 (z. L @ z) a)) = λ [i = 0]. x.0 in record {}

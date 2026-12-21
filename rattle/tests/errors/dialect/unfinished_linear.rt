@@ -1,34 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+  --> unfinished_linear.rt:19:5
+   |
+19 |     impl Future for Ticket {
+   |     ^
 
-// The dialect's `finish` drops the future, so the future can't be linear.
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+  --> unfinished_linear.rt:27:5
+   |
+27 |     impl Future for Holder {
+   |     ^
 
-pub struct Ticket(u8);
-
-pub struct Holder {
-    ticket: Ticket,
-}
-
-mod ported {
-    #![dialect(Rust)]
-
-    use super::{Holder, Ticket};
-    use core::future::Future;
-    use core::task::{Context, Poll};
-
-    impl Future for Ticket {
-        type Output = ();
-
-        fn poll(&pin mut self, _: &mut Context<'_>) -> Poll<()> {
-            Poll::Ready(())
-        }
-    }
-
-    impl Future for Holder {
-        type Output = ();
-
-        fn poll(&pin mut self, _: &mut Context<'_>) -> Poll<()> {
-            Poll::Ready(())
-        }
-    }
-}
+found 2 errors

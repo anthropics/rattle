@@ -1,24 +1,11 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
+load("//bazel:rules.bzl", "rattle_library")
 
-DEPS = [
-    "//library/std",
-    "//tests/language/futures/sent/jobs",
-]
-
-program_test(
-    name = "sent",
-    # It owes goals, and has no proofs.
+rattle_library(
+    name = "jobs",
+    # It has forms that proofs don't support yet.
     proved = False,
-    deps = DEPS,
-)
-
-errors_test(
-    name = "refused_test",
-    size = "small",
-    src = "refused.rt",
-    expected = "refused.stderr",
-    deps = DEPS + ["//library/core"],
+    deps = ["//library/std"],
 )

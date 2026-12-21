@@ -1,16 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Unique`.
+-- What the library has under `UniqueDiffOn`.
 
-pub from mathlib.Algebra.Group.Units.Basic.Unique use one, zero
-pub from mathlib.Basic.Unique use Unique
-pub from mathlib.Basic.Unique.Unique use
-    Subtype_iff_ExistsUnique, bijective, coded, default_eq, eq_default, exists_iff, ext, ext_iff,
-    forall_iff, forall_iffᵖ, iff_ExistsUnique, iff_Subsingleton-and-Nonempty, inhabited, mk, mk',
-    subsingleton, subsingleton_Unique', subsingleton_Unique'_iff, subsingleton_unique, subtype_eq,
-    subtype_eq', uniq
-pub from mathlib.Data.Fintype.Basic.Unique use fintype
-pub from mathlib.Logic.Encodable.Basic.Unique use encodable
-pub from mathlib.MeasureTheory.Measure.Count.Unique use count-eq-dirac
-pub from mathlib.Topology.TietzeExtension.Unique use tietze_extension
+pub from mathlib.Analysis.Calculus.FDeriv.Basic.UniqueDiffOn use eq
+pub from mathlib.Analysis.Calculus.FDeriv.Equiv.UniqueDiffOn use image
+pub from mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn use empty, inter, mono_field, univ
+pub from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffOn
+pub from mathlib.Analysis.Calculus.TangentCone.Defs.UniqueDiffOn use
+    fold, «unfold», unique_diff_within_at
+pub from mathlib.Analysis.Calculus.TangentCone.Pi.UniqueDiffOn use pi, univ-pi
+pub from mathlib.Analysis.Calculus.TangentCone.Prod.UniqueDiffOn use prod
+pub from mathlib.Analysis.Calculus.TangentCone.Real.UniqueDiffOn use
+    Icc-zero-one, convex, icc, ici, ico, iic, iio, ioc, ioi, ioo, u_icc
+pub from mathlib.Analysis.RcLike.TangentCone.UniqueDiffOn use Convex_of_IsRcLikeNormedField, of_real
+pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.UniqueDiffOn use ext_chart_at-target
+pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.UniqueDiffOn use unique_mdiff_on
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn.univ)

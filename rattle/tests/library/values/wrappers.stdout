@@ -1,70 +1,112 @@
-Break(4) true Some(5)
-Some(1) false
-dropped 2
-dropped 3
-true
-dropped 5
-Loud(4)
-dropped 4
-Named { .. }Tuple(..)[..]{..}{..} Some(
-    Named { .. }Tuple(..)[..]{..}{..},
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "errors_test", "program_test")
+
+program_test(
+    name = "in_place",
+    srcs = ["in_place.rt"],
+    output = "in_place.stdout",
+    root = "in_place.rt",
+    deps = ["//library/std"],
 )
-Named { at: Some(0), .. }Tuple(0, ..)[0, ..]{0, ..}{0: [0], ..} Some(
-    Named {
-        at: Some(
-            0,
-        ),
-        ..
-    }Tuple(
-        0,
-        ..
-    )[
-        0,
-        ..
-    ]{
-        0,
-        ..
-    }{
-        0: [
-            0,
-        ],
-        ..
-    },
+
+program_test(
+    name = "in_static",
+    srcs = ["in_static.rt"],
+    const_eval = True,
+    output = "in_static.stdout",
+    root = "in_static.rt",
+    deps = ["//library/std"],
 )
-Named { at: Some(0), at: Some(1), .. }Tuple(0, 1, ..)[0, 1, ..]{0, 1, ..}{0: [0], 1: [1], ..} Some(
-    Named {
-        at: Some(
-            0,
-        ),
-        at: Some(
-            1,
-        ),
-        ..
-    }Tuple(
-        0,
-        1,
-        ..
-    )[
-        0,
-        1,
-        ..
-    ]{
-        0,
-        1,
-        ..
-    }{
-        0: [
-            0,
-        ],
-        1: [
-            1,
-        ],
-        ..
-    },
+
+# Its allocator has no proofs.
+program_test(
+    name = "no_room",
+    srcs = ["no_room.rt"],
+    output = "no_room.stdout",
+    proved = False,
+    root = "no_room.rt",
+    deps = ["//library/std"],
 )
-Ok("ab") Some("ab") Some(1)
-Included(2) (1, 2)
-Ready(5) true PhantomPinned
-ManuallyDrop { value: MaybeDangling(0a) }
-true <1> (2, "a")
-dropped 3
+
+program_test(
+    name = "shifting",
+    srcs = ["shifting.rt"],
+    output = "shifting.stdout",
+    root = "shifting.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "to_array",
+    srcs = ["to_array.rt"],
+    const_eval = True,
+    output = "to_array.stdout",
+    root = "to_array.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "dangling",
+    srcs = ["dangling.rt"],
+    root = "dangling.rt",
+    deps = ["//library/std"],
+)
+
+errors_test(
+    name = "read_at_drop_test",
+    src = "read_at_drop.rt",
+    expected = "read_at_drop.stderr",
+    deps = [
+        "//library/core",
+        "//library/std",
+    ],
+)
+
+program_test(
+    name = "same_block",
+    srcs = ["same_block.rt"],
+    # It grows vectors by one element 129,000 times, which takes the interpreter too many steps.
+    interpret = False,
+    output = "same_block.stdout",
+    # `realloc` has no contract.
+    proved = False,
+    root = "same_block.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "joined",
+    srcs = ["joined.rt"],
+    output = "joined.stdout",
+    root = "joined.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "jumps",
+    srcs = ["jumps.rt"],
+    output = "jumps.stdout",
+    root = "jumps.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "retaining",
+    srcs = ["retaining.rt"],
+    interpret = False,
+    output = "retaining.stdout",
+    root = "retaining.rt",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "zeros",
+    srcs = ["zeros.rt"],
+    const_eval = True,
+    output = "zeros.stdout",
+    proved = False,
+    root = "zeros.rt",
+    deps = ["//library/std"],
+)

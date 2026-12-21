@@ -1,187 +1,130 @@
--- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Effective epimorphic families and coproducts
+-- # Effectively enough objects in the image of a functor
 --
--- This file proves that an effective epimorphic family induces an effective epi from the coproduct
--- if the coproduct exists, and the converse under some more conditions on the coproduct (that it
--- interacts well with pullbacks).
+-- We define the class `Functor.EffectivelyEnough F` on a functor `F : 𝒞 ⥤ 𝒟` which says that for
+-- every object in `D`, there exists an effective epi to it from an object in the image of `F`.
 
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EffectiveEpi.Basic use
-    EffectiveEpi, EffectiveEpiFamily, EffectiveEpiFamilyStruct, EffectiveEpiStruct
+from mathlib.CategoryTheory.EffectiveEpi.Basic use EffectiveEpi, effective_epi_of_is_iso
 use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi
-use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiFamily
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    Cofan, HasCoproduct, coproduct_is_coproduct, ∐⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, pullback, pullback-condition, pullback-fst, pullback-snd
-from mathlib.Instances.Parts.Category use categories, encodings
-from mathlib.Prelude.Base use Coded, ap, dec, in_eq, recode, sym, ⇓, ◌∙◌, ◌≡◌
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.Prelude.Base use
+    Coded, El-encodes, Enc, Mere, Nonempty, by_fields, by_prf, Π_encodes, Σ_coded, Ω, ⇓, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, Discrete, Epi, HasColimit-encodes, IsColimit, cancel_Epi,
-    colimit-desc, colimit-ι-desc, colimit-ι-desc_assoc, ◌≫◌, ◌⟶⟨◌⟩◌
-
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, hom_ext, ι
-
+    Category, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌≌◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄
-    {B : C} where
-  -- Given an `EffectiveEpiFamily X π` and a corresponding coproduct cocone, the family descends to
-  -- an `EffectiveEpi` from the coproduct.
-  unfoldable pub effective_epi_struct_is_colimit_desc_of_effective_epi_family :
-      (X : α → C) (c : Cofan 𝒞 X) (hc : IsColimit c) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
-      ⦃eefXπ : EffectiveEpiFamily X π⦄
-      → EffectiveEpiStruct (hc.desc (Cofan.mk B π))
-  effective_epi_struct_is_colimit_desc_of_effective_epi_family X c hc π = record {
-    desc = λ _ e h.
-        EffectiveEpiFamily.desc X π (λ a. (⇓ c.ι).app (record { as' = a }) ≫ e)
-          (recode (w e (dec h)));
-    fac' = λ W e h. in_eq (
-        IsColimit.hom_ext hc λ j.
-          rw (← Category.assoc ((⇓ c.ι).app j), fac₁ j)
-            (EffectiveEpiFamily.fac X π _ (recode (w e h)) j.as'));
-    uniq' = λ W e h m hm. in_eq (
-        EffectiveEpiFamily.uniq X π (λ a. (⇓ c.ι).app (Discrete.mk a) ≫ e) (recode (w e h)) m
-          λ a.
-            sym (ap (◌≫ m) (fac₁ (Discrete.mk a)))
-            ∙ Category.assoc _ _ m
-            ∙ ap ((⇓ c.ι).app (Discrete.mk a) ≫◌) hm);
-  }
-    where
-      fac₁ : (j : Discrete α) → (⇓ c.ι).app j ≫ hc.desc (Cofan.mk B π) ≡ π j.as'
-      fac₁ j = IsColimit.fac hc (Cofan.mk B π) j ∙ Cofan.mk-ι-app B π j
+pub mod Functor where
+  -- An effective presentation of an object `X` with respect to a functor `F` is the data of an
+  -- effective epimorphism of the form `F.obj p ⟶ X`.
+  pub record EffectivePresentation {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (X : D) : Type (ℓ ⊔ ν) where
+    -- The object of `C` giving the source of the effective epi
+    pub p : C
+    -- The morphism `F.obj p ⟶ X`
+    pub f : F.obj p ⟶⟨ 𝒟 ⟩ X
+    -- `f` is an effective epi
+    pub effective_epi' : EffectiveEpi f
 
-      w : {W : C} (e : c.pt ⟶⟨ 𝒞 ⟩ W)
-          → ((Z : C) (g₁ g₂ : Z ⟶⟨ 𝒞 ⟩ c.pt)
-              → g₁ ≫ hc.desc (Cofan.mk B π) ≡ g₂ ≫ hc.desc (Cofan.mk B π)
-              → g₁ ≫ e ≡ g₂ ≫ e)
-          → (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂) → g₁ ≫ π a₁ ≡ g₂ ≫ π a₂
-          → g₁ ≫ (⇓ c.ι).app (Discrete.mk a₁) ≫ e ≡ g₂ ≫ (⇓ c.ι).app (Discrete.mk a₂) ≫ e
-      w e h Z a₁ a₂ g₁ g₂ hg =
-          sym (Category.assoc g₁ _ e)
-          ∙ h Z (g₁ ≫ (⇓ c.ι).app (Discrete.mk a₁)) (g₂ ≫ (⇓ c.ι).app (Discrete.mk a₂)) (
-              Category.assoc g₁ _ _
-              ∙ ap (g₁ ≫◌) (fac₁ (Discrete.mk a₁))
-              ∙ hg
-              ∙ sym (Category.assoc g₂ _ _ ∙ ap (g₂ ≫◌) (fac₁ (Discrete.mk a₂))))
-          ∙ Category.assoc g₂ _ e
+  pub mod EffectivePresentation where
+    instance abbrev pub coded {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
+        {F : 𝒞 ⥤ 𝒟} {X : D}
+        → Coded (EffectivePresentation F X)
+    coded =
+        by_fields (_ × (_ × _)) (λ s. (s.p, (s.f, s.effective_epi')))
+          (λ t. record { p = t.0; f = t.1.0; effective_epi' = t.1.1 }) (λ _. Id.refl)
+          ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. EffectiveEpi.coded⦄⦄⦄
 
-  pub effective_epi_desc_of_effective_epi_family :
-      (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) ⦃copX : HasCoproduct 𝒞 X⦄
-      ⦃eefXπ : EffectiveEpiFamily X π⦄
-      → EffectiveEpi (Limits.Sigma.desc π)
-  unfolding CategoryStruct-comp Cocone.ext IsColimit.desc_cocone_morphism
-      IsColimit.mk_cocone_morphism IsColimit.of_iso_colimit colimit-desc coproduct_is_coproduct
-  effective_epi_desc_of_effective_epi_family X π = EffectiveEpi.mk (Nonempty.intro (
-        rw (← Category.id-comp (Limits.Sigma.desc π)) (
-          effective_epi_struct_is_colimit_desc_of_effective_epi_family X _
-            (coproduct_is_coproduct _ X) π)))
+  from EffectivePresentation use coded as EffectivePresentation-coded
 
-  -- This is an auxiliary lemma. It is the `h` hypothesis of `EffectiveEpi.desc` and
-  -- `EffectiveEpi.fac`.
-  pub effective_epi_family_struct_of_effective_epi_desc_aux :
-      {X : α → C} {π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B} ⦃copX : HasCoproduct 𝒞 X⦄
-      ⦃pulX : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X) (a : α) → HasPullback g (Limits.Sigma.ι 𝒞 X a)⦄
-      ⦃copαX : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X)
-        → HasCoproduct 𝒞 λ (a : α). pullback g (Limits.Sigma.ι 𝒞 X a)⦄
-      ⦃epiαX : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X)
-        → Epi (Limits.Sigma.desc λ (a : α). pullback-fst g (Limits.Sigma.ι 𝒞 X a))⦄
-      {W : C} {e : (a : α) → X a ⟶⟨ 𝒞 ⟩ W}
-      (h : (Z : C) (a₁ a₂ : α) (g₁ : Z ⟶⟨ 𝒞 ⟩ X a₁) (g₂ : Z ⟶⟨ 𝒞 ⟩ X a₂)
-        → g₁ ≫ π a₁ ≡ g₂ ≫ π a₂
-        → g₁ ≫ e a₁ ≡ g₂ ≫ e a₂)
-      {Z : C} {g₁ g₂ : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X} (hg : g₁ ≫ Limits.Sigma.desc π ≡ g₂ ≫ Limits.Sigma.desc π)
-      → g₁ ≫ Limits.Sigma.desc e ≡ g₂ ≫ Limits.Sigma.desc e
-  effective_epi_family_struct_of_effective_epi_desc_aux {X} {π} ⦃copX⦄ ⦃copαX⦄ ⦃epiαX⦄ {e} h {g₁}
-        {g₂} hg =
-      L g₁ λ a.
-        let s = pullback-fst g₁ (Limits.Sigma.ι 𝒞 X a) in
-        let r = pullback-snd g₁ (Limits.Sigma.ι 𝒞 X a) in
-        let cd = pullback-condition in
-        N s g₁ a r cd e
-        ∙ L (s ≫ g₂) (λ b.
-          let t = pullback-fst (s ≫ g₂) (Limits.Sigma.ι 𝒞 X b) in
-          let r' = pullback-snd (s ≫ g₂) (Limits.Sigma.ι 𝒞 X b) in
-          let c = pullback-condition in
-          sym (Category.assoc t r (e a))
-          ∙ h _ a b (t ≫ r) r' (
-              Category.assoc t r (π a)
-              ∙ ap (t ≫◌) (sym (N s g₁ a r cd π))
-              ∙ ap (λ x. t ≫ s ≫ x) hg
-              ∙ ap (t ≫◌) (sym (Category.assoc s g₂ (Limits.Sigma.desc π)))
-              ∙ N t (s ≫ g₂) b r' c π)
-          ∙ sym (N t (s ≫ g₂) b r' c e))
-        ∙ Category.assoc s g₂ (Limits.Sigma.desc e)
-    where
-      M : {V : C} (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ V) (a : α)
-          → Limits.Sigma.ι 𝒞 X a ≫ Limits.Sigma.desc f ≡ f a
-      M f a = colimit-ι-desc ⦃colF = dec copX.out⦄ (Cofan.mk _ f) (Discrete.mk a)
+  pub mod EffectivePresentation where
+    pub effective_epi {ℓ κ μ ν} :
+        {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {X : D} (s : EffectivePresentation F X)
+        → EffectiveEpi s.f
+    effective_epi s = s.effective_epi'
 
-      N : {V Y P : C} (u : P ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X) (b : α) (v : P ⟶⟨ 𝒞 ⟩ X b)
-          → u ≫ g ≡ v ≫ Limits.Sigma.ι 𝒞 X b
-          → (f : (a : α) → X a ⟶⟨ 𝒞 ⟩ V) → u ≫ g ≫ Limits.Sigma.desc f ≡ v ≫ f b
-      N u g b v cd f =
-          sym (Category.assoc u g (Limits.Sigma.desc f))
-          ∙ ap (◌≫ Limits.Sigma.desc f) cd
-          ∙ Category.assoc v (Limits.Sigma.ι 𝒞 X b) (Limits.Sigma.desc f)
-          ∙ ap (v ≫◌) (M f b)
+  -- `D` has *effectively enough objects* with respect to the functor `F` if every object has an
+  -- effective presentation.
+  pub record EffectivelyEnough {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type κ where
+    -- For every `X : D`, there exists an object `p` of `C` with an effective epi `F.obj p ⟶ X`.
+    pub presentation' : (X : D) → Nonempty (EffectivePresentation F X)
 
-      L : {Y : C} (g : Y ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X) {V : C} {f₁ f₂ : Y ⟶⟨ 𝒞 ⟩ V}
-          → ((a : α)
-              → pullback-fst g (Limits.Sigma.ι 𝒞 X a) ≫ f₁
-                ≡ pullback-fst g (Limits.Sigma.ι 𝒞 X a) ≫ f₂)
-          → f₁ ≡ f₂
-      L g {f₁} {f₂} H = (cancel_Epi _ ⦃epif = epiαX _ g⦄).0 (
-          Limits.Sigma.hom_ext ⦃copf = copαX _ g⦄ _ _ λ b.
-            let k =
-              colimit-ι-desc_assoc ⦃colF = dec (copαX _ g).out⦄
-                (Cofan.mk _ λ a. pullback-fst g (Limits.Sigma.ι 𝒞 X a)) in
-            k (Discrete.mk b) _ f₁ ∙ H b ∙ sym (k (Discrete.mk b) _ f₂))
+  abbrev pub EffectivelyEnoughᵖ {ℓ κ μ ν} :
+      {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
+  EffectivelyEnoughᵖ F = ⟪ EffectivelyEnough F ⟫
 
-  -- If a coproduct interacts well enough with pullbacks, then a family whose domains are the terms
-  -- of the coproduct is effective epimorphic whenever `CategoryTheory.Sigma.desc` induces an
-  -- effective epimorphism from the coproduct itself.
-  unfoldable pub effective_epi_family_struct_of_effective_epi_desc :
-      (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B) ⦃copX : HasCoproduct 𝒞 X⦄
-      ⦃eeπ : EffectiveEpi (Limits.Sigma.desc π)⦄
-      ⦃pulX : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X) (a : α) → HasPullback g (Limits.Sigma.ι 𝒞 X a)⦄
-      ⦃copαX : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X)
-        → HasCoproduct 𝒞 λ (a : α). pullback g (Limits.Sigma.ι 𝒞 X a)⦄
-      ⦃epiαX : (Z : C) (g : Z ⟶⟨ 𝒞 ⟩ ∐⟨ 𝒞 ⟩ X)
-        → Epi (Limits.Sigma.desc λ (a : α). pullback-fst g (Limits.Sigma.ι 𝒞 X a))⦄
-      → EffectiveEpiFamilyStruct X π
-  effective_epi_family_struct_of_effective_epi_desc X π ⦃copX⦄ = record {
-    desc = λ _ e h. EffectiveEpi.desc (Limits.Sigma.desc π) (Limits.Sigma.desc e) λ _ _ _ hg.
-        in_eq (effective_epi_family_struct_of_effective_epi_desc_aux {π = π} {e = e} (dec h) hg);
-    fac' = λ W e h a.
-        let k : (Y : C) (f : (b : α) → X b ⟶⟨ 𝒞 ⟩ Y)
-            → f a ≡ Limits.Sigma.ι 𝒞 X a ≫ Limits.Sigma.desc f =
-          λ Y f. sym (colimit-ι-desc ⦃colF = dec copX.out⦄ (Cofan.mk Y f) _) in
-        rw (k B π, k W e, Category.assoc)
-          (in_eq (
-            ap (λ t. Limits.Sigma.ι 𝒞 X a ≫ t)
-              (EffectiveEpi.fac (Limits.Sigma.desc π) (Limits.Sigma.desc e)
-                λ _ _ _. effective_epi_family_struct_of_effective_epi_desc_aux h)));
-    uniq' = λ W x x' x'' hm. in_eq (
-        EffectiveEpi.uniq (Limits.Sigma.desc π) (Limits.Sigma.desc x)
-          (λ _ _ _. effective_epi_family_struct_of_effective_epi_desc_aux x') x''
-          (Limits.Sigma.hom_ext {f = X} (Limits.Sigma.desc π ≫ x'') (Limits.Sigma.desc x) λ (b : α).
-            simp (colimit-ι-desc_assoc ⦃colF = dec copX.out⦄ (Cofan.mk B π),
-                colimit-ι-desc ⦃colF = dec copX.out⦄ (Cofan.mk W x))
-              (hm b)));
-  }
+  pub mod EffectivelyEnough where
+    mod _ {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
+        {F : 𝒞 ⥤ 𝒟} where
+      instance abbrev pub encodes : Enc (EffectivelyEnough F)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (EffectivelyEnough F)
+      mere = Root.mere λ x _ _. x
+
+      pub mk : (presentation : (X : D) → Nonempty (EffectivePresentation F X)) → EffectivelyEnough F
+      mk presentation = record { presentation' = presentation }
+
+    pub presentation {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+        ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : EffectivelyEnough F⦄ (X : D)
+        → Nonempty (EffectivePresentation F X)
+    presentation ⦃i⦄ = i.presentation'
+
+  from EffectivelyEnough use encodes as EffectivelyEnough-encodes, mere as EffectivelyEnough-mere
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} where
+    mod _ {μ ν} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
+        ⦃eeF : EffectivelyEnough F⦄ (X : D) where
+      -- `effective_epi_over_obj F X` provides an arbitrarily chosen object in the image of
+      -- `F` equipped with an effective epimorphism
+      -- `Functor.effective_epi_over F X : effective_epi_over_obj F X ⟶ X`.
+      abbrev pub effective_epi_over_obj : D
+      effective_epi_over_obj = F.obj (Nonempty.some (eeF.presentation' X)).p
+
+      -- The epimorphism `effective_epi_over F X : effective_epi_over_obj F X ⟶ X`
+      -- from the arbitrarily chosen object in the image of `F` over `X`.
+      unfoldable pub effective_epi_over : effective_epi_over_obj ⟶⟨ 𝒟 ⟩ X
+      effective_epi_over = (Nonempty.some (eeF.presentation' X)).f
+
+      pub effective_epi_effective_epi_over : EffectiveEpi effective_epi_over
+      unfolding effective_epi_over
+      effective_epi_effective_epi_over = (Nonempty.some (eeF.presentation' X)).effective_epi'
+
+    mod _ {μ ν} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ where
+      -- An effective presentation of an object with respect to an equivalence of categories.
+      unfoldable pub equivalence_effective_presentation :
+          (e : 𝒞 ≌ 𝒟) (X : D) → EffectivePresentation e.functor X
+      equivalence_effective_presentation e X = record {
+        p = e.inverse.obj X;
+        f = (⇓ (Equivalence.counit e)).app X;
+        effective_epi' =
+            effective_epi_of_is_iso ((⇓ (Equivalence.counit e)).app X)
+              ⦃isof = NatIso.hom_app_is_iso e.counit_iso X⦄;
+      }
+
+      instance pub effectively_enough : (F : 𝒞 ⥤ 𝒟) ⦃equF : IsEquivalence F⦄ → EffectivelyEnough F
+      effectively_enough F =
+          EffectivelyEnough.mk
+            λ X. Nonempty.intro (equivalence_effective_presentation (as_equivalence F) X)
+
+pub from Functor.EffectivePresentation use coded as Functor-EffectivePresentation-coded
+pub from Functor use effectively_enough as Functor-effectively_enough
+pub from Functor.EffectivelyEnough use
+    encodes as Functor-EffectivelyEnough-encodes, mere as Functor-EffectivelyEnough-mere
 
 -- ── rulesets
-pub ruleset unmarked = (effective_epi_desc_of_effective_epi_family)
+pub ruleset unmarked = (Functor.effective_epi_effective_epi_over)

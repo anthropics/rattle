@@ -1,231 +1,245 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an emitter's fields are in a scene that fits it, and what stays true while it writes.
+-- Entering a scope. A variable on the stack wraps all that follows it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Lemmas.Nesting use empty_is_body
 use Rattle.body.specs.Lowering as Lower
-from Rattle.body.specs.Meaning use declaration_of
-from Rattle.body.specs.Storage use is_body, stored
+from Rattle.body.specs.Lowering use single, ◌≔◌
+from Rattle.body.specs.Meaning use body_at, numbers
+from Rattle.body.specs.Storage use stored
 use Rattle.body.specs.Syntax
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.types use function-Declaration as Declaration, handle-Body as Body
-from Rattle.lower.specs.Internal.Emitting use IsNested, Keeps, MayName, Refuses, Uses
-from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, HasTerm, HasType, IsChecked
-from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, linked, number, seen, tables, typed
-from Rattle.lower.specs.Known use Known, known_of
-from Rattle.lower.specs.Lemmas.Erasing.Terms use by_option, scalar_is_inside
-from Rattle.lower.specs.Lemmas.Lists use found_at
-from Rattle.lower.specs.Lemmas.Machines use entry_has_term, entry_is_erased
-from Rattle.lower.specs.Lemmas.Sequences use keeps_back, kept_fits, refuses_missing
-from Rattle.lower.specs.Order use function_uses, is_scalar
-from Rattle.lower.specs.Terms use head
-from Rattle.lower.types use
-    context-Error as Error, emitter-Emitter as Emitter, emitter-Temporaries as Temporaries,
-    erasure-Erased as Erased
+from Rattle.body.types use
+    function-Declaration as Declaration, function-Home as Home, handle-Body as Body,
+    handle-Variable as Variable, walk-Walk as Walk
+from Rattle.lower.specs.Internal.Emitting use IsNested, Keeps, Writes
+from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, number, tables, typed
+from Rattle.lower.specs.Internal.Walking use
+    CanResume, Defers, Enters, IsWalking, followed_by, lowering, outcome, storage_for, unwound
+from Rattle.lower.specs.Lemmas.Emitting.Scenes use declared_in, is_declared, kept_nested, local_is
+from Rattle.lower.specs.Lemmas.Emitting.Statements use lowers_nothing
+from Rattle.lower.specs.Lemmas.Emitting.Walking use
+    all_with, kept_walking, unwound-push, unwound_fails, walks_inside, writes_inside
+from Rattle.lower.specs.Lemmas.Lists use as_given, bind_assoc
+from Rattle.lower.specs.Lemmas.Sequences use
+    append_assoc, append_skip, followed_by_assoc, in_order_one, keeps_itself, keeps_then, kept_fits,
+    writes_nothing
+from Rattle.lower.types use emitter-Emitter as Emitter, emitter-Open as Open, emitter-Part as Part
+from Rattle.mir.specs.Bodies use append, body_of
 from Rattle.mir.specs.Meaning use ty_of
 from Rattle.mir.types use ty-Ty as mir-Ty
-from Rattle.types.specs.Items use lang_id
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Types.Items use Items
-from Rattle.types.types use
-    head-Head as Head, item-Generics as Generics, lang-LangItem as LangItem, table-Ty as Ty
-from RattleGenerated.Prelude use Err, Ok, Result
-from RattleLemmas.Proofs.Lists.Maps use get_elem?-map
-from RattleLemmas.Proofs.Quantifiers use All-Contains, All-cons, All-head, All-nil
-from RattleLemmas.Quantifiers use All, Contains
-from RattleLemmas.Results use ok_or
-from RattleLemmas.Tests use IsTrue
-from RattleLists.Elements use is_below
-from native.List use get_elem?, get_elem? as slice_get, get_elem?-eq-get_or, length, length-map
-from std.Bool use true, true≢false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, Option as prelude-Option, none as None, some, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Proofs.Lists.Parts use drop_next
+from RattleLemmas.Quantifiers use All
+from native.List use drop, drop_of_length-le, get_elem?, get_or, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some as Some
+from std.Path use ap, ap₂, subst, sym, ◌∙◌, ◌≡◌
 
 mod _ (s : Scene) where
-  pub counts :
-      (length (typed s).variables ≡ length (tables s).declarations)
-      × (length (typed s).flagged ≡ length (tables s).flagged)
-      × ((typed s).parameter_count ≡ s.function.parameter_count)
-  unfolding typed
-  counts = (length-map (tables s).declarations _, length-map (tables s).flagged _, refl)
+  abbrev pub entering : List Variable → Mir.Body → Option Mir.Body
+  entering xs = Lower.enter_all (lang s) (typed s) s.convention (numbers xs)
 
-  mod _ (x : ℕ) (declared : Declaration)
-      (found : slice_get (tables s).declarations x ≡ Some declared) where
-    pub is_declared :
-        get_elem? (typed s).variables x ≡ some (declaration_of (number s) (tables s) declared)
-    unfolding typed
-    is_declared =
-        found_at _ x _ (
-          rw
-            (get_elem?-map (declaration_of (number s) (tables s)) (tables s).declarations x, found))
+  abbrev clearing : List Variable → Option Mir.Body
+  clearing xs =
+      Lower.set_flags (lang s) (typed s) s.convention 0
+        (Lower.flags_of (lang s) (typed s) s.convention (numbers xs))
 
-    pub type_of_variable :
-        Syntax.type_of (typed s) (Syntax.variable x) ≡ some (number s declared.ty)
-    type_of_variable = rw is_declared
+  abbrev entering_one : Variable → Mir.Body → Option Mir.Body
+  entering_one x = Lower.enter (lang s) (typed s) s.convention x.field-0
 
-pub links_nothing : (fuel : ℕ) (next : List (prelude-Option ℕ)) → linked fuel next None ≡ []
-links_nothing zero _ = refl
-links_nothing (suc _) _ = refl
+  mod _ (x : Variable) (declared : Declaration)
+      (found : get_elem? (tables s).declarations x.field-0 ≡ Some declared) (inner : Mir.Body) where
+    abbrev local : ℕ
+    local = Lower.local_of (lang s) (typed s) s.convention x.field-0
 
-pub uses_first :
-    (it : Emitter) (first : Ty) (rest : List Ty) → Uses it (first ∷ rest) → Uses it [ first ]
-uses_first it first rest uses =
-    let f = it.function.function.now in
-    let IsUsed = λ (ty : Ty). Contains (function_uses f) ty ⊎ (is_scalar f.table ty ≡ true) in
-    All-cons IsUsed first [] (All-head IsUsed first rest uses) (All-nil IsUsed)
+    enters_local : declared.home ≡ Home.InLocal → entering_one x inner ≡ some inner
+    enters_local home = rw (is_declared s x.field-0 declared found, home)
 
-mod _ {old new : Emitter} (keeps : Keeps old new) where
-  pub kept_uses : (types : List Ty) → Uses old types → Uses new types
-  kept_uses types =
-      subst
-        (λ (f : Function).
-          All (λ ty. Contains (function_uses f) ty ⊎ (is_scalar f.table ty ≡ true)) types)
-        (sym keeps.function)
+    enters_stack :
+        declared.home ≡ Home.OnStack → entering_one x inner ≡ some (storage_for s x inner)
+    enters_stack home = rw (is_declared s x.field-0 declared found, home)
 
-  pub kept_may_name : (item : LangItem) → MayName old item → MayName new item
-  kept_may_name _ may s fits = may s (kept_fits (keeps_back keeps) s fits)
+    enters_frame :
+        declared.home ≡ Home.InFrame
+        → entering_one x inner
+          ≡ followed_by
+              (bind (s.convention.frame_field x.field-0) λ slot. some (local ≔ Mir.address_of slot))
+              (some inner)
+    enters_frame home =
+        rw (is_declared s x.field-0 declared found, home)
+          (sym
+            (bind_assoc (s.convention.frame_field x.field-0) _ λ first. some (append first inner)))
 
-  pub kept_nested : (body : Body) → IsNested old body → IsNested new body
-  kept_nested body =
-      subst (λ (f : Function). IsTrue (is_body (stored f.tables) body.field-0)) (sym keeps.function)
+    pub stores_type : (ty : mir-Ty)
+        → ty_of ty ≡ Lower.mir_ty (lang s) (typed s) s.convention (number s declared.ty)
+        → storage_for s x inner
+          ≡ single (
+              Mir.with_storage
+                (Lower.local_of (lang s) (typed s) s.convention x.field-0)
+                (ty_of ty)
+                inner)
+    stores_type _ same = rw (is_declared s x.field-0 declared found, same)
 
-pub declared_in : {it : Emitter} (x : ℕ) (declared : Declaration)
-    → slice_get it.function.function.now.tables.declarations x ≡ Some declared
-    → {s : Scene} → Fits s it
-    → slice_get (tables s).declarations x ≡ Some declared
-declared_in x declared found fits =
-    subst (λ (f : Function). slice_get f.tables.declarations x ≡ Some declared) fits.erasure.0 found
+-- The outermost body, if the innermost ends with `last`.
+abbrev pub ending_with : Scene → Emitter → Walk Open → (last : Option Mir.Body) → Option Mir.Body
+ending_with s it walk last = unwound s walk.open (followed_by (some (body_of it.work.out)) last)
 
--- What `cx().lang(item)` gave.
-mod _ (it : Emitter) (items : Items) (same : items ≡ it.items.now) (item : LangItem) where
-  abbrev looked_up : Result ℕ Error
-  looked_up = ok_or (lang_id items item) (Error.MissingLangItem item)
+pub record HasEntered (old now : Emitter) (before walk : Walk Open) (xs : List Variable)
+    (body : Body) (count : ℕ) : Type 0 where
+  pub keeps : Keeps old now
+  pub rest : walk.rest ≡ body
+  pub walks : IsNested old body → IsWalking old before → IsWalking now walk
+  pub wraps : (s : Scene) (inner : Option Mir.Body)
+      → Fits s old
+      → outcome s old (bind inner (entering s xs)) before
+        ≡ ending_with s now walk (bind inner (entering s (drop count xs)))
 
-  is_known : (known_of it.items.now it.local_items.all.now).lang item ≡ lang_id items item
-  unfolding known_of
-  is_known = ap (λ its. lang_id its item) (sym same)
+pub enters_none : (it : Emitter) (before walk : Walk Open) (xs : List Variable) (body : Body)
+    → walk.rest ≡ body
+    → walk.open ≡ before.open ++ [ (Open.Scope, before.rest) ]
+    → HasEntered it it before walk xs body 0
+enters_none it before walk xs body rest frames = record {
+  keeps = keeps_itself it;
+  rest = rest;
+  walks = λ nested (outer, others). (subst (IsNested it) (sym rest) nested,
+      subst (All (CanResume it.function.function.now)) (sym frames) (
+        all_with (CanResume it.function.function.now) (Open.Scope, before.rest) before.open others
+          outer));
+  wraps = λ s inner _.
+      let all = followed_by (some (body_of it.work.out)) (bind inner (entering s xs)) in
+      ap (λ its. unwound s before.open (followed_by its (lowering s before.rest.field-0)))
+        (as_given all)
+      ∙ sym (unwound-push s before.open Open.Scope before.rest all)
+      ∙ ap (λ its. unwound s its all) (sym frames);
+}
 
-  pub lang_found :
-      {s : Scene} (id : ℕ) → Ok id ≡ looked_up → Fits s it → s.known.lang item ≡ Some id
-  lang_found id found fits =
-      ap (λ (known : Known). known.lang item) (sym fits.known)
-      ∙ is_known
-      ∙ by_option (lang_id items item)
-          (λ its is. let gave = rw is at found in is ∙ ap Some (cc only gave))
-          λ missing. let gave = rw missing at found in absurd (cc only gave)
+mod _ {old now : Emitter} {before walk : Walk Open} {xs : List Variable} {body : Body} {count : ℕ}
+    (entered : HasEntered old now before walk xs body count) where
+  mod _ (declared : Declaration) (inside : count < length xs)
+      (found : get_elem? now.function.function.now.tables.declarations
+          (get_or xs count (record { field-0 = 0 })).field-0
+        ≡ Some declared) where
+    abbrev x : Variable
+    x = get_or xs count (record { field-0 = 0 })
 
-  pub lang_refused : {A : Type 0} (spec : Scene → Option A) (error : Error)
-      → Err error ≡ looked_up
-      → MayName it item
-      → Refuses it spec error
-  lang_refused spec error failed may =
-      by_option (lang_id items item) (λ _ is. let gave = rw is at failed in absurd (cc only gave))
-        λ missing.
-          let gave = rw missing at failed in
-          let is : Error.MissingLangItem item ≡ error = cc only gave in
-          subst (Refuses it spec) is (refuses_missing it spec item may (is_known ∙ missing))
+    found_in :
+        (s : Scene) → Fits s now → get_elem? (tables s).declarations x.field-0 ≡ Some declared
+    found_in s fits = declared_in x.field-0 declared found fits
 
-scalar_is_checked : (known : Known) (generics : Generics) (table : Table) (ty : Ty) (its : Head)
-    → head table ty ≡ its
-    → is_scalar table ty ≡ true
-    → IsChecked known generics table ty
-scalar_is_checked _ _ _ _ (Head.Scalar _) is _ _ = rw is tt
-scalar_is_checked _ _ _ _ (Head.Reference _) is _ _ = rw is tt
-scalar_is_checked _ _ _ _ (Head.Pointer _) is _ _ = rw is tt
-scalar_is_checked _ _ _ _ _ is scalar _ = absurd (true≢false (sym (rw is at scalar)))
+    mod _ (next : Emitter) (later : Walk Open)
+        (step : (s : Scene) (rest : Mir.Body)
+          → Fits s now
+          → ending_with s now walk (entering_one s x rest)
+            ≡ ending_with s next later (some rest)) where
+      steps : (s : Scene) (rest : Option Mir.Body)
+          → Fits s now
+          → ending_with s now walk (bind rest (entering_one s x)) ≡ ending_with s next later rest
+      steps s none _ = unwound_fails s walk.open ∙ sym (unwound_fails s later.open)
+      steps s (some rest) fits = step s rest fits
 
-mod _ {s : Scene} {it : Emitter} (fits : Fits s it) where
-  pub local_is : (variable : ℕ)
-      → it.first_variable + variable ≡ Lower.local_of (lang s) (typed s) s.convention variable
-  local_is variable = ap (λ first. first + variable) fits.first_variable
+      wraps_more : (s : Scene) (inner : Option Mir.Body)
+          → Fits s old
+          → outcome s old (bind inner (entering s xs)) before
+            ≡ ending_with s next later (bind inner (entering s (drop (count + 1) xs)))
+      wraps_more s inner fits =
+          let others = entering s (drop (count + 1) xs) in
+          entered.wraps s inner fits
+          ∙ ap (ending_with s now walk) (
+              ap (λ ys. bind inner (entering s ys)) (drop_next xs count _ inside)
+              ∙ sym (bind_assoc inner others (entering_one s x)))
+          ∙ steps s (bind inner others) (kept_fits entered.keeps s fits)
 
-  pub type_is : (ty : Ty) (result : mir-Ty)
-      → HasEntry it.erasure.now ty (HasType result)
-      → ty_of result ≡ Lower.mir_ty (lang s) (typed s) s.convention (number s ty)
-  type_is ty result = entry_is_erased s _ _ ty result fits.erasure
+    enters_writing : {next : Emitter} (first : Scene → Option Mir.Body)
+        → Writes now next first
+        → ((s : Scene) (rest : Mir.Body)
+            → Fits s now
+            → entering_one s x rest ≡ followed_by (first s) (some rest))
+        → HasEntered old next before walk xs body (count + 1)
+    enters_writing {next} first writes enters = record {
+      keeps = keeps_then entered.keeps writes.0;
+      rest = entered.rest;
+      walks = λ nested walking. kept_walking writes.0 walk (entered.walks nested walking);
+      wraps = wraps_more next walk λ s rest fits.
+          let (more, is_more, adds) = writes.1 s fits in
+          rw (enters s rest fits, is_more, adds, append_assoc (body_of now.work.out) more rest);
+    }
 
-  pub term_is : (ty : Ty) (result : ℕ)
-      → HasEntry it.erasure.now ty (HasTerm result)
-      → result ≡ Lower.term (lang s) (typed s) s.convention (number s ty)
-  term_is ty result = entry_has_term s _ _ ty result fits.erasure
+    pub enters_in_local :
+        declared.home ≡ Home.InLocal → HasEntered old now before walk xs body (count + 1)
+    enters_in_local home =
+        enters_writing (λ _. some Mir.skip) (writes_nothing now)
+          λ s rest fits. enters_local s x declared (found_in s fits) rest home
 
-  pub used_is_seen :
-      (ty : Ty) → Uses it [ ty ] → Contains (seen s) ty ⊎ (is_scalar s.function.table ty ≡ true)
-  used_is_seen ty uses =
-      let IsUsed =
-        λ (f : Function). Contains (function_uses f) ty ⊎ (is_scalar f.table ty ≡ true) in
-      elim (subst IsUsed fits.erasure.0 (uses 0 ty omega)) [
-        | inl used ↦
-            inl (All-Contains (Contains (seen s)) (function_uses s.function) ty fits.covers used)
-        | inr scalar ↦ inr scalar
-      ]
+    pub enters_in_frame : {next : Emitter} (to : ℕ)
+        → declared.home ≡ Home.InFrame
+        → to ≡ now.first_variable + x.field-0
+        → Writes now next
+            (λ s. bind (s.convention.frame_field x.field-0) λ slot. some (to ≔ Mir.address_of slot))
+        → HasEntered old next before walk xs body (count + 1)
+    enters_in_frame _ home is_local writes = enters_writing _ writes λ s rest fits.
+        rw (is_local, local_is fits x.field-0)
+          (enters_frame s x declared (found_in s fits) rest home)
 
-  -- What the lemmas on terms ask of an entry.
-  pub used_is_checked : (ty : Ty)
-      → Uses it [ ty ]
-      → (ty.index < length s.function.table.entries)
-        × IsChecked s.known s.function.generics s.function.table ty
-  used_is_checked ty uses =
-      let f = s.function in
-      let tracks = fits.erasure.1 in
-      elim (used_is_seen ty uses) [
-        | inl is_seen ↦
-            let inside : ty.index < length f.table.entries =
-              All-Contains (λ (its : Ty). its.index < length f.table.entries) (seen s) ty
-                tracks.is_inside is_seen in
-            let entry = tracks.each_entry ty _ (
-              get_elem?-eq-get_or it.erasure.now.entries Erased.Unvisited {n = ty.index}
-                (omega only (inside, tracks.has_each_entry))) in
-            (inside, entry.is_checked (entry.is_seen.1 is_seen))
-        | inr scalar ↦ (scalar_is_inside s.known f.generics f.table ty scalar,
-            scalar_is_checked s.known f.generics f.table ty (head f.table ty) refl scalar)
-      ]
+    pub enters_on_stack : {next : Emitter} {later : Walk Open}
+        → declared.home ≡ Home.OnStack
+        → Enters now next
+            (record walk { rest.field-0.start = body.field-0.end })
+            later body
+            (Part.Storage x)
+        → HasEntered old next before later xs body (count + 1)
+    enters_on_stack {next} {later} home enters =
+        let after = record walk.rest.field-0 { start = body.field-0.end } in
+        let is_empty : after.start ≡ after.end =
+          ap (λ (it : Body). it.field-0.end) (sym entered.rest) in
+        record {
+          keeps = keeps_then entered.keeps enters.keeps;
+          rest = enters.rest;
+          walks = λ nested walking.
+              walks_inside enters (kept_nested entered.keeps body nested) tt
+                (empty_is_body (stored now.function.function.now.tables) after is_empty,
+                  (entered.walks nested walking).1);
+          wraps = wraps_more next later λ s rest fits.
+              let all = append (body_of now.work.out) (storage_for s x rest) in
+              ap (ending_with s now walk) (enters_stack s x declared (found_in s fits) rest home)
+              ∙ ap (unwound s walk.open) (
+                  ap some (sym (append_skip all))
+                  ∙ ap (followed_by (some all))
+                      (sym (lowers_nothing s after (omega only is_empty))))
+              ∙ writes_inside enters s (some rest)
+              ∙ ap (λ out. unwound s later.open (some (append out rest))) (sym enters.out);
+        }
 
-  pub typed_is_checked : (ty : Ty) (result : mir-Ty)
-      → HasEntry it.erasure.now ty (HasType result)
-      → (ty.index < length s.function.table.entries)
-        × IsChecked s.known s.function.generics s.function.table ty
-  typed_is_checked ty _ (Erased.Term _ _, found, _) =
-      let tracks = fits.erasure.1 in
-      let inside = is_below it.erasure.now.entries ty.index found in
-      (omega only (inside, tracks.has_each_entry), (tracks.each_entry ty _ found).is_checked tt)
-  typed_is_checked ty _ (Erased.Scalar _, found, _) =
-      let f = s.function in
-      let scalar = (fits.erasure.1.each_entry ty _ found).is_scalar in
-      (scalar_is_inside s.known f.generics f.table ty scalar,
-        scalar_is_checked s.known f.generics f.table ty (head f.table ty) refl scalar)
-  typed_is_checked _ _ (_, _, has) = absurd has
-
-  abbrev scratch : ℕ → ℕ
-  scratch = Lower.scratch (lang s) (typed s) s.convention
-
-  after_cursor : (index : ℕ) → scratch 0 + index ≡ scratch index
-  after_cursor _ = omega
-
-  pub cursor_is : it.temporaries.cursor ≡ Lower.cursor_local (lang s) (typed s) s.convention
-  cursor_is = ap (λ (its : Temporaries). its.cursor) fits.temporaries
-
-  pub table_is : it.temporaries.table ≡ Lower.table_local (lang s) (typed s) s.convention
-  table_is = ap (λ (its : Temporaries). its.table) fits.temporaries ∙ after_cursor 1
-
-  pub count_is : it.temporaries.count ≡ Lower.count_local (lang s) (typed s) s.convention
-  count_is = ap (λ (its : Temporaries). its.count) fits.temporaries ∙ after_cursor 2
-
-  pub tag_is : it.temporaries.tag ≡ Lower.tag_local (lang s) (typed s) s.convention
-  tag_is = ap (λ (its : Temporaries). its.tag) fits.temporaries ∙ after_cursor 3
-
-  pub unit_is : it.temporaries.unit ≡ Lower.unit_local (lang s) (typed s) s.convention
-  unit_is = ap (λ (its : Temporaries). its.unit) fits.temporaries ∙ after_cursor 4
-
-  pub raw_is : it.temporaries.raw ≡ Lower.raw_local (lang s) (typed s) s.convention
-  raw_is = ap (λ (its : Temporaries). its.raw) fits.temporaries ∙ after_cursor 5
-
-  pub element_is : it.temporaries.element ≡ Lower.scratch (lang s) (typed s) s.convention 6
-  element_is = ap (λ (its : Temporaries). its.element) fits.temporaries ∙ after_cursor 6
-
-  pub other_element_is :
-      it.temporaries.other_element ≡ Lower.scratch (lang s) (typed s) s.convention 7
-  other_element_is = ap (λ (its : Temporaries). its.other_element) fits.temporaries ∙ after_cursor 7
+  pub defers_scope : {cleared : Emitter}
+      → length xs ≤ count
+      → Writes now cleared (λ s.
+        Lower.set_flags
+          (lang s)
+          (typed s)
+          s.convention 0
+          (Lower.flags_of (lang s) (typed s) s.convention (numbers xs)))
+      → IsNested old body
+      → Defers old cleared before walk λ s.
+        Lower.lower_statement
+          (lang s)
+          (typed s)
+          s.convention
+          (Syntax.scope (numbers xs) (body_at (number s) (tables s) body.field-0))
+  defers_scope {cleared} all clears nested =
+      (λ walking. kept_walking clears.0 walk (entered.walks nested walking),
+        λ s fits.
+          let (more, is_more, adds) = clears.1 s (kept_fits entered.keeps s fits) in
+          let inner = Lower.in_order [ clearing s xs, lowering s body.field-0 ] in
+          entered.wraps s inner fits
+          ∙ ap (ending_with s now walk) (
+              ap (λ ys. bind inner (entering s ys)) (drop_of_length-le xs {i = count} all)
+              ∙ sym (as_given inner)
+              ∙ ap₂ followed_by is_more (in_order_one (lowering s body.field-0)))
+          ∙ ap (unwound s walk.open) (
+              sym (
+                followed_by_assoc (some (body_of now.work.out)) (some more)
+                  (lowering s body.field-0))
+              ∙ ap₂ (λ out (rest : Body). followed_by (some out) (lowering s rest.field-0))
+                  (sym (append_skip (body_of cleared.work.out) ∙ adds)) (sym entered.rest)))

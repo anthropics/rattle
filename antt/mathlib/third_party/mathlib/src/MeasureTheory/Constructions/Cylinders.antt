@@ -1,793 +1,948 @@
--- Copyright (c) 2023 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne, Peter Pfaffelhuber, Yaël Dillies, Kin Yau James Wong
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # π-systems of cylinders and square cylinders
+-- # Generalized polar coordinate change
 --
--- The structure `MeasurableSpace.pi` on `(i : _) → α i`, where each `α i` has a `MeasurableSpace`
--- `m i`, is defined as the supremum over i of the pullbacks of m i along a ↦ a i. That is, a
--- function `g : β → (i : _) → α i` is measurable iff for all `i`, the function `λ b. g b i` is
--- measurable.
+-- Consider an `n`-dimensional normed space `E` and an additive Haar measure `μ` on `E`.
+-- Then `Measure.to_sphere μ` is the measure on the unit sphere
+-- such that `Measure.to_sphere μ s` equals `n • μ (Set.Ioo 𝟘 𝟙 • s)`.
 --
--- We define two π-systems generating `MeasurableSpace.pi`, cylinders and square cylinders.
+-- If `n ≢ 0`, then `μ` can be represented (up to `homeomorph_unit_sphere_prod`)
+-- as the product of `Measure.to_sphere μ`
+-- and the Lebesgue measure on (0, +∞) taken with density `λ r. r ^ n`.
 --
--- ## Main definitions
+-- One can think about this fact as a version of polar coordinate change formula
+-- for a general nontrivial normed space.
 --
--- Given a finite set `s` of indices, a cylinder is the product of a set of `(i : s) → α i` and of
--- `Set.univ` on the other indices. A square cylinder is a cylinder for which the set on
--- `(i : s) → α i` is a product set.
---
--- * `cylinder s S`: cylinder with base set `S : Set ((i : s) → α i)` where `s` is a
---   `Finset`
--- * `square_cylinders C` with `C : (i : _) → Set (Set (α i))`: set of all square cylinders such
---   that for all `i` in the finset defining the box, the projection to `α i` belongs to `C i`. The
---   main application of this is with `C i ≡ set_of λ (s : Set (α i)). MeasurableSetᵖ s`.
--- * `measurable_cylinders`: set of all cylinders with measurable base sets.
--- * `cylinder_events Δ`: The σ-algebra of cylinder events on `Δ`. It is the smallest σ-algebra
---   making the projections on the `i`-th coordinate measurable for all `i ∈ Δ`.
---
--- ## Main statements
---
--- * `generate_from-square_cylinders`: square cylinders formed from measurable sets generate the
---   product σ-algebra
--- * `generate_from-measurable_cylinders`: cylinders formed from measurable sets generate the
---   product σ-algebra
+-- In this file we provide a way to rewrite integrals and integrability
+-- of functions that depend on the norm only in terms of integral over (0, +∞).
+-- We also provide a positive lower estimate on the `(Measure.to_sphere μ)`-measure
+-- of a ball of radius `ε > 𝟘` on the unit sphere.
 
-use mathlib.Basic.Nonempty.Nonempty
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Data.Subtype.Subtype
-from mathlib.Instances.Parts.Data use basics, complete_lattices, finsets, naturals, sets
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Logic.Function.DependsOn use DependsOn
-use mathlib.MeasureTheory.Constructions as Up
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, measurable-fst, measurable-snd
-from mathlib.MeasureTheory.MeasurableSpace.Defs use
-    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, MeasurableSpace-coded,
-    MeasurableSpace-complete_lattice, MeasurableSpace-has_le, MeasurableSpace-partial_order,
-    Measurableᵖ
-from mathlib.MeasureTheory.PiSystem use IsPiSystem
-from mathlib.Order.Lattice.Nat use Nat-lattice
+from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
+from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-is_scalar_tower'
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul, Set-smul_set
+from mathlib.Algebra.GroupWithZero.Action.Units use smul-inv-smul₀
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Algebra.Order.Field.Pointwise.LinearOrderedField
+from mathlib.Analysis.Normed.Module.Ball.Pointwise use Ioo-smul-sphere-zero
+from mathlib.Analysis.Normed.Module.Ball.RadialEquiv use
+    homeomorph_sphere_prod, homeomorph_unit_sphere_prod, homeomorph_unit_sphere_prod_apply_snd-coe
+from mathlib.Analysis.Normed.Module.Convex use NormedSpace-path_connected_space
+from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
+from mathlib.Analysis.SpecialFunctions.Integrability.Basic use
+    interval_integral-IntervalIntegrable-pow
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-pow
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Set.Operations.EqOn
+use mathlib.Data.Set.Operations.Membership
+from mathlib.Dynamics.Ergodic.MeasurePreserving use MeasurePreserving, MeasurePreserving-mere
+from mathlib.Instances.Parts.Measure use
+    basics, cancel_orders, class_codes, decidables, extended_real_line, measurable_spaces, monoids,
+    naturals, orders, product_spaces, real_numbers, sets, subtypes
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+from mathlib.MeasureTheory.Constructions.BorelSpace.Order use borel-eq-generate_from-Iio
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, integrable_congr
+from mathlib.MeasureTheory.Group.Arithmetic use Monoid-measurable_pow
+from mathlib.MeasureTheory.Group.Measure use
+    Measure-IsAddHaarMeasure-null_singleton_class,
+    Measure-IsAddHaarMeasure-to_is_finite_measure_on_compacts,
+    Measure-IsAddHaarMeasure-to_is_open_pos_measure
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral, integral-Subtype-comap, of_real-integral-eq-lintegral-of_real, ∫∂, ∫∈
+from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap use
+    integral-with_density-eq-integral-smul
+from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral_congr_fun
+from mathlib.MeasureTheory.Integral.IntegrableOn use
+    IntegrableOn, IntegrableOnᵖ, integrable_on_congr_fun
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
+    IntervalIntegrableᵖ, interval_integral-integral_of_le
+from mathlib.MeasureTheory.Integral.Lebesgue.Map use set_lintegral-subtype
+from mathlib.MeasureTheory.Integral.Prod use integral-fun-snd
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use measurable-Subtype-coe, measurable-fst
+from mathlib.MeasureTheory.Measure.Haar.OfBasis use Real-measure_space
+from mathlib.MeasureTheory.Measure.Lebesgue.Basic use
+    Real-locally_finite_volume, Real-null_singleton_class_volume
+from mathlib.MeasureTheory.Measure.Module use Measure-add_comm_monoid, Measure-has_zero
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict-mem, comap-subtype-coe_apply
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    IsFiniteMeasure, IsFiniteMeasure-to_is_locally_finite_measure, measure-ball-lt-top,
+    measure-ne-top
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use
+    Ioo-ae-eq-Ioc, measure-singleton, restrict-compl-singleton
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
+    SigmaFinite, sfinite_of_sigma_finite, sigma_finite_of_locally_finite
+from mathlib.MeasureTheory.Measure.WithDensity use with_density_apply
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-sdiff_null, measure_mono
+use mathlib.MeasureTheory.PiSystem.IsPiSystem
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_ioi
+use mathlib.Order.MinMax.Monotone
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-nat_is_scalar_tower, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_ordered_sub, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftMono-to_add_left_reflect_lt,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivisionSemiring-to_group_with_zero,
+    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    FloorSemiring-zero_le_one_class, GroupWithZero-to_monoid_with_zero,
+    IsDomain-to_is_cancel_mul_zero, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedMonoid-to_mul_left_mono,
+    IsOrderedMonoid-to_mul_right_mono, IsOrderedRing-to_pos_mul_mono, IsScalarTower-left,
+    IsScalarTower-right, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    IsStrictOrderedRing-to_zero_le_one_class,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono,
+    LinearOrderedSemiField-to_densely_ordered, Module-to_distrib_mul_action,
+    Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulOne-to_mul, MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-comm_semiring, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalSemiring-to_semigroup_with_zero, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_group_with_one, Ring-to_semiring,
+    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
+    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_nat_algebra, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add_right_reflect_le_of_add_left_reflect_le,
+    distrib_of_semiring, div-pos, inv-mul_cancel₀, is_bot_zero_class,
+    is_reduced_of_no_zero_divisors, is_right_cancel_add_of_add_right_reflect_le, mul-div_cancel₀,
+    mul-eq-zero, mul-le-mul', mul-ne-zero, mul-one, mul-pos, mul-zero, mul_assoc, mul_right_comm,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, nsmul-eq-mul, one-ne-zero, one-pos,
+    one-smul, pow-pos, pow_nonneg, smul-zero, smul_assoc, sub-add_cancel, sub-smul, sub-zero,
+    zero-le, zero-lt-one, zero-mul, zero-pow, ℕ↑, #◌, ⌊◌⌋₊
+from mathlib.Prelude.Analysis use
+    ENormedAddMonoid-to_eseminormed_add_monoid, ESeminormedAddMonoid-to_add_monoid,
+    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-comm_semiring, EnnReal-distrib_lattice,
+    EnnReal-div_inv_monoid, EnnReal-has_min, NnReal-semifield, NnReal-semilattice_inf,
+    NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAddGroup-to_enormed_add_monoid, NormedCommRing-to_normed_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_division_ring,
+    NormedField-to_normed_space, NormedSpace, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
+    Real-add_comm_group, Real-decidable_lt, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
+    Real-normed_add_comm_group, Real-normed_field,
+    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedAddGroup-to_norm, dist-eq-norm-sub,
+    dist-zero_right, dist_self_sub_left, mem-sphere_iff_norm, norm, norm-eq-zero,
+    norm-eq_of_mem-sphere, norm-inv, norm-norm, norm-pos_iff, norm-zero, ℝ, ℝ≥0, ℝ≥0∞, 𝟘ℝ, 𝟙ℝ, ‖◌‖,
+    ↑ℝ≥0∞◌, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, U, U-coded, Zero, ap, ap₂, by_em, dec, enc, eqv, fun_ext, iff_by, in_and,
-    in_eq, in_ex, in_exists, in_refl, in_true, is_set, obtain, obtain₂, of_eq-true, out_eq, out_ex,
-    propext, refl, subst, subst⁻¹, subst⁻¹_refl, sym, witness₂, Ω, ℕ, ↔_mp, ∃₂, ∃₂ᵖ, ∅, ∥∥₁_map, ⊤ᵖ,
-    ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_ex, in_true, min,
+    obtain, or_elim, out_eq, propext, refl, subst, sym, witness₂, Ω, ℕ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, DecidableEq, Disjoint, Finset, Set, Set-bounded_order,
-    Unique, Unique-inhabited, bi_sup_mono, classical_eq, default, dite, dite-eq_left, dite-eq_right,
-    exists_propᵖ, i_sup-le, i_sup-le_iffᵖ, i_sup-pos, id, le_antisymm, le_trans, set_of,
-    unique_elim, ⨆∈, ⋃◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ, ｛◌｝ᶠ
-from mathlib.Prelude.Topology use IsClosed, Pi-topological_space, TopologicalSpace
-use mathlib.Topology.Constructions.Continuous
+    Decidable, DistribLattice-to_lattice, Finite-of_subsingleton, Lattice-to_semilattice_inf,
+    Le-le-has_trans, LinearOrder-to_min, LinearOrder-to_partial_order, Nontrivial,
+    Prod-is_empty_left, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set,
+    Set-unique_empty, Subsingleton, Subsingleton-encodes, Unique-subsingleton,
+    distrib_lattice_of_linear_order, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right, le_of_lt,
+    le_refl, le_trans, lt-min, lt-min_iff, lt_of_le_of_ne', lt_of_lt_of_le', lt_self_iff_false,
+    min-le_left, min-le_right, ne_of_gt, not-Subsingleton, smul_of_mul, if◌then◌else◌, ◌''◌, ◌×ˢ◌,
+    ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌｝ˢ
+from mathlib.Prelude.Measure use
+    BorelSpace, MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
+    Measure-fun_like-coe, Measure-outer_measure_class, Subtype-opens_measurable_space, ae,
+    measurable_set-singleton, volume
+from mathlib.Prelude.Topology use
+    EMetric-is_countably_generated_uniformity, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
+    Metric-sphere_is_empty_of_subsingleton, MetricSpace-to_emetric_space,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoMetricSpace-to_dist,
+    PseudoMetricSpace-to_uniform_space, Subtype-order_closed_topology,
+    TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-Subtype-second_countable_topology, UniformSpace-to_topological_space, ball,
+    closed_ici_topology, closed_iic_topology, complete_of_proper, discrete_topology_subtype, dist,
+    dist_comm, dist_triangle, locally_compact_of_proper, order_topology_of_ord_connected,
+    second_countable_of_proper, sphere
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+use mathlib.Tactic.Positivity.Core.Positivity
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
+from mathlib.Topology.Connected.PathConnected use PathConnectedSpace-connected_space
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+    IsCompletelyMetrizableSpace-of_complete_space_metrizable
+from mathlib.Topology.Perfect use PerfectSpace-not_isolated, perfect_space_of_connected_space
+from mathlib.Topology.Separation.GDelta use T6Space-to_t0_space, T6Space-to_t5_space
+from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
 use std.Logic.Iff
-pub mod DependsOn where
-  pub from mathlib.Logic.Function.DependsOn.DependsOn use fold
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-  unfoldable pub from mathlib.Core.Core.Eq use mpr
-mod Finset where
-  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton, mem-singleton_self
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
-      coe-union, subset-union_left, subset-union_right
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
-  pub from mathlib.Data.Finset.Piecewise.Finset use
-      piecewise, piecewise-eq_of_mem, piecewise-eq_of_not_mem
-  pub from mathlib.Data.Set.Countable.Finset use Countable-to_set
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Finset use Measurable-restrict₂
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use subset-Iic-sup-id
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic
-  unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict, restrict₂
-pub mod IsClosed where
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-pub mod IsPiSystem where
-  pub from mathlib.MeasureTheory.PiSystem.IsPiSystem use fold, «unfold»
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use iff_comap-le
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      of_eval, pi_apply, pi_iff, prod_mk_left, prod_mk_right
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, id, «unfold»
-pub mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use pi
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, empty, inter, univ
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-mul, coe-nat_cast, coe-of_nat, coe-pow, coe-to_real, nat_cast-lt-top, of_nn_real,
+      of_real-lt-top, of_real-nat_cast, of_real-of_nat, to_real, to_real-nat_cast, to_real-of_real
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use coe-div, of_real-div_of_pos
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-lt-top
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use
+      of_real-mul, of_real-pow, to_real-mul, to_real_mono
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
+mod Homeomorph where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph use
+      measurable, measurable_embedding
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use image_symm
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+pub mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      with_density_iff_Integrable-smul'
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator_iff
+  pub from mathlib.MeasureTheory.Integral.Prod.Integrable use comp-snd_iff
+pub mod IntegrableOn where
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn use
+      iff_Integrable_of_support-subset, iff_comap-subtype_val
+mod IsOpen where
+  pub from mathlib.Analysis.Normed.Module.Ball.RadialEquiv.IsOpen use smul-sphere
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.MeasureTheory.Measure.OpenPos.IsOpen use measure-ne-zero
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
+mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use
+      EnnReal-of_real, Real-to_nn_real
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use pow-const
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use «unfold»
+mod MeasurableEmbedding where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use Subtype-coe, comp
+  pub from mathlib.MeasureTheory.Measure.Map.MeasurableEmbedding use map_apply
+  pub from mathlib.MeasureTheory.Measure.Restrict.MeasurableEmbedding use comap_apply
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet use ball
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use iio, ioc, ioi, ioo
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, singleton, univ
 mod MeasurableSpace where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use
-      comap, comap-comp, comap-eq-generate_from, comap-i_sup
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace use pi, prod
   pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use
-      generate_from, generate_from-le, generate_from-le_iff, generate_from_mono
-  pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace use
-      IsPiSystem-MeasurableSet, induction_on_inter
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+      generate_from-MeasurableSet
+  pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace use IsPiSystem-MeasurableSet
+
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Group.Measure.Measure use IsAddHaarMeasure
+  pub from mathlib.MeasureTheory.Measure.Comap.Measure use comap
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use measure-univ-eq-zero
+  pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.Measure use
+      add_haar-ball_of_pos, add_haar-smul_of_nonneg
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Measure.Module.Measure use smul_apply
+  pub from mathlib.MeasureTheory.Measure.OpenPos.Measure use IsOpenPosMeasure
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
+      fst, fst_apply, prod, prod-eq-generate_from
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
+      restrict, restrict_apply, restrict_congr_Set
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use FiniteSpanningSetsIn
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Measure use to_finite_spanning_sets_in
+  pub from mathlib.MeasureTheory.Measure.WithDensity.Measure use with_density
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+
+  pub mod FiniteSpanningSetsIn where
+    pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Measure.FiniteSpanningSetsIn use
+        sigma_finite
+
+  pub mod IsOpenPosMeasure where
+    pub from mathlib.MeasureTheory.Measure.OpenPos.Measure.IsOpenPosMeasure use mk
+
+mod MeasurePreserving where
+  pub from mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving use intro, of_IsEmpty
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MeasurePreserving use
+      Integrable-comp-emb
+  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.MeasurePreserving use integral-comp
+
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Defs.Metric use closed_ball-zero
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      IsOpen-ball, Nonempty-ball, ball-subset-ball, mem-ball, sphere_is_empty_of_subsingleton
+
+mod Module where
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos, finrank-zero_iff
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use
+      finrank-eq-zero_of_Subsingleton
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-add_cancel
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use lt-floor-add-one
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-pred
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-add-one-pos, cast-pos'
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg, of_nat-pos
+
+mod NormNum where
+  pub mod IsNat where
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
+
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
+  pub from mathlib.Basic.NnReal.Defs.Real use
+      coe-to_nn_real, to_nn_real, to_nn_real-Monotone, to_nn_real-of_nat, to_nn_real-pos
 
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, indicator-const-eq-indicator-const
-  pub from mathlib.Data.Set.Basic.Set use not_mem-empty, subset-empty_iff, subset-univ
-  pub from mathlib.Data.Set.Countable.Set use Countable, Countableᵖ
-  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff, of_pred
-  pub from mathlib.Data.Set.Image.Set use preimage-compl, preimage-empty, preimage-univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton, mem-singleton_iff, mem-singleton_iffᵖ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use subset-i_union
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-pi, mem-preimage, mem-sdiff, mem-univ, mem-univ-pi, mem-univᵖ,
-      preimage
-  pub from mathlib.Data.Set.Prod.Set use pi_congr, singleton-pi, union-pi-inter
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-empty, sdiff-eq-compl-inter, union-eq-compl-compl-inter-compl
-  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-i_unionᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, singleton, union, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use empty, i_union
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use image2-smul, smul-Nonempty
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator, indicator_of_mem, indicator_of_not_mem, support-indicator
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use
+      forall_mem-range, image-Nonempty, image-comp, image-image, image-univ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union-eq-univ_iff
+  pub from mathlib.Data.Set.NAry.Set use
+      image-prod, image2-image_left, image2-image_right, image2-swap
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self, of_pred-mem-eq, prod-eq, range
+  pub from mathlib.Data.Set.Prod.Set use univ-prod
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff, sdiff-subset
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iio, mem-Ioi, mem-Ioo
+  pub from mathlib.Order.Interval.Set.Image.Set use image-Subtype-val-Ioi-Iio
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioc, Ioi, Ioo
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ioo
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Unique where
-  pub from mathlib.Basic.Unique.Unique use eq_default, forall_iff
+mod Subtype where
+  pub from mathlib.Data.Set.Image.Subtype use range-coe
+  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Subtype use image-ball
 
--- Given a finite set `s` of indices, a square cylinder is the product of a set `S` of
--- `(i : s) → α i` and of `Set.univ` on the other indices. The set `S` is a product of sets `t i`
--- such that for all `i : s`, `t i ∈ C i`.
--- `square_cylinders` is the set of all such square cylinders.
-unfoldable pub square_cylinders {ℓ κ} :
-    {ι : Type ℓ} {α : ι → Type κ} (C : (i : ι) → Set (Set (α i))) → Set (Set ((i : ι) → α i))
-square_cylinders {ι} {α} C = set_of λ S.
-    ∃₂ᵖ λ (s : Finset ι) (t : (i : ι) → Set (α i)). t ∈ᵖ Set.pi Set.univ C ∧ᵖ S ≡ᵖ Set.pi ⟦ s ⟧ t
+mod Tactic where
+  pub mod Ring where
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use zero-mul
 
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  pub square_cylinders-eq-i_union-image {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ (C : (i : ι) → Set (Set (α i)))
-      → square_cylinders C ≡ ⋃ λ (s : Finset ι). (λ t. Set.pi ⟦ s ⟧ t) '' Set.pi Set.univ C
-  unfolding Set square_cylinders ◌∈ᵖ◌
-  square_cylinders-eq-i_union-image C = Set.ext λ S.
-      (λ h. obtain (out_ex h) λ s hs. obtain (out_ex hs) λ t hst.
-          Set.mem-i_union.1
-            (∣ (s, (Set.mem-image _ _ _).1 (∣ (t, (hst ⬝₀, sym (out_eq (hst ⬝₁)))) ∣₁)) ∣₁),
-        λ h. obtain (Set.mem-i_union.0 h) λ s hs.
-          obtain ((Set.mem-image _ _ _).0 hs)
-            λ t ht. in_ex s (in_ex t (in_and ht.0 (in_eq (sym ht.1)))))
+mod Root where
+  pub from mathlib.Dynamics.Ergodic.MeasurePreserving use MeasurePreserving
+  pub from mathlib.Analysis.Normed.Module.Ball.RadialEquiv use homeomorph_unit_sphere_prod
 
-  pub comap-eval-le-generate_from-square_cylinders-singleton {κ} :
-      (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃m : (i : ι) → MeasurableSpace (α i)⦄ (i : ι)
-      → MeasurableSpace.comap (Function.eval i) (m i)
-        ≤ MeasurableSpace.generate_from (
-            (λ (t : (i : ι) → Set (α i)). Set.pi ｛ i ｝ˢ t)
-            '' Set.pi Set.univ λ _. set_of λ s. MeasurableSetᵖ s)
-  unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  comap-eval-le-generate_from-square_cylinders-singleton α ⦃m⦄ i =
-      rw (MeasurableSpace.comap-eq-generate_from (m i) (Function.eval i), α)
-        (MeasurableSpace.generate_from_mono (dec (
-            Set.Subset.fold λ S hS. obtain (out_ex hS) λ s hs.
-              let P : ι → Type κ = λ k. (A : Set (α k)) × MeasurableSet A in
-              let t : (j : ι) → Set (α j) = λ j.
-                dite (j ≡ᵖ i) ⦃h = Classical.prop_decidable _⦄
-                  (λ h. (subst⁻¹ P (out_eq h) (s, hs ⬝₀)).0) λ _. Set.univ in
-              let E : out_eq (in_eq refl) ≡ refl = is_set ι i i (out_eq (in_eq refl)) refl in
-              let K : (subst⁻¹ P (out_eq (in_eq refl)) (s, hs ⬝₀)).0 ≡ s =
-                ap (λ e. (subst⁻¹ P e (s, hs ⬝₀)).0) E
-                ∙ ap (λ z. z.0) (subst⁻¹_refl P (s, hs ⬝₀)) in
-              (Set.mem-image (λ t. Set.pi ｛ i ｝ˢ t) (Set.pi Set.univ λ _. set_of MeasurableSetᵖ)
-                  S).1
-                (∣ (t,
-                  (Set.mem-univ-pi.1 λ j.
-                    by_em (El (j ≡ᵖ i))
-                      (λ h. rw (dite-eq_left h) (subst⁻¹ P (out_eq h) (s, hs ⬝₀)).1)
-                      λ n. rw (dite-eq_right n) MeasurableSet.univ,
-                  rw (Set.singleton-pi i t, dite-eq_left in_refl)
-                    (ap (Set.preimage (Function.eval i)) K ∙ out_eq (hs ⬝₁)))) ∣₁))))
+  pub mod MeasurePreserving where
+    pub from mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving use of_IsEmpty, intro
 
-  -- The square cylinders formed from measurable sets generate the product σ-algebra.
-  pub generate_from-square_cylinders {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      → MeasurableSpace.generate_from {α = (i : ι) → α i}
-          (square_cylinders λ _. set_of λ s. MeasurableSetᵖ s)
-        ≡ MeasurableSpace.pi
-  unfolding Set square_cylinders ◌∈ᵖ◌ ◌≤ᵖ◌
-  generate_from-square_cylinders {α} =
-      le_antisymm
-        ((MeasurableSpace.generate_from-le_iff _).1 (
-          Set.Subset.fold λ S a.
-            obtain₂
-              {P = λ s t.
-                t ∈ Set.pi {α = λ i. Set (α i)} Set.univ (λ _. set_of MeasurableSetᵖ)
-                × S ≡ Set.pi ⟦ s ⟧ t}
-              (dec a)
-              λ s _ (h', e). rw e (
-                MeasurableSet.pi (Finset.Countable-to_set s)
-                  λ i _. let x = simp Set.mem-univ-pi at h' in x i)))
-        (i_sup-le {α = MeasurableSpace ((i : ι) → α i)}
-          {a = MeasurableSpace.generate_from (square_cylinders λ _. set_of MeasurableSetᵖ)}
+pub mod Measure where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃msE : MeasurableSpace E⦄ where
+    -- If `μ` is an additive Haar measure on a normed space `E`,
+    -- then `to_sphere μ` is the measure on the unit sphere in `E`
+    -- such that `to_sphere μ s ≡ finrank ℝ E • μ (Set.Ioo 𝟘ℝ 𝟙 • s)`.
+    unfoldable pub to_sphere : (μ : Measure E) → Measure (↥ (sphere (𝟘 {α = E}) 𝟙))
+    to_sphere μ =
+        finrank ℝ E
+        • fst (
+            restrict (comap ((λ a. a.0) ∘ ⟦ Homeomorph.symm (homeomorph_unit_sphere_prod E) ⟧) μ)
+              (Set.univ ×ˢ Set.Iio (𝟙, Set.mem-Ioi.1 (one-pos ⦃h = NeZero.char_zero_one⦄))))
+
+    pub to_sphere_apply_aux :
+        (μ : Measure E) (s : Set (↥ (sphere (𝟘 {α = E}) 𝟙))) (r : ↥ (Set.Ioi 𝟘ℝ))
+        → ⟦ μ ⟧ ((λ s. s.0) '' (⟦ homeomorph_unit_sphere_prod E ⟧ ⁻¹' s ×ˢ Set.Iio r))
+          ≡ ⟦ μ ⟧ (Set.Ioo 𝟘 r.0 • (λ s. s.0) '' s)
+    unfolding DFunLike.coe Homeomorph.symm homeomorph_sphere_prod homeomorph_unit_sphere_prod
+    to_sphere_apply_aux μ s r =
+        ap (λ t. ⟦ μ ⟧ t)
+          (sym (
+              ap ((λ a. a.0) ''◌)
+                (fun_ext⁻ (Homeomorph.image_symm (homeomorph_unit_sphere_prod E)) _))
+            ∙ Set.image-image _ _ _
+            ∙ Set.image-prod (λ a b. b.0 • a.0)
+            ∙ Set.image2-swap _ _ _
+            ∙ sym (Set.image2-image_left (λ a b. a • b.0) λ a. a.0)
+            ∙ ap (λ t. Set.image2 (λ a b. a • b.0) t s) (Set.image-Subtype-val-Ioi-Iio r)
+            ∙ sym (Set.image2-image_right ◌•◌ λ a. a.0)
+            ∙ Set.image2-smul)
+
+    pub to_sphere_apply' :
+        (μ : Measure E) ⦃borelE : BorelSpace E⦄ {s : Set (↥ (sphere (𝟘 {α = E}) 𝟙))}
+        (hs : MeasurableSet s)
+        → ⟦ to_sphere μ ⟧ s ≡ ℕ↑ (finrank ℝ E) * ⟦ μ ⟧ (Set.Ioo 𝟘ℝ 𝟙 • (λ s. s.0) '' s)
+    unfolding to_sphere
+    to_sphere_apply' μ {s} hs =
+        smul_apply {R = ℕ} _ _ s
+        ∙ rw (fst_apply hs,
+            restrict_apply (Measurable.unfold (measurable-fst {β = ↥ (Set.Ioi (𝟘 {α = ℝ}))}) s hs),
+            MeasurableEmbedding.comap_apply (
+              MeasurableEmbedding.comp
+                (MeasurableEmbedding.Subtype-coe (MeasurableSet.compl (measurable_set-singleton
+                    (𝟘 {α = E}))))
+                (Homeomorph.measurable_embedding (Homeomorph.symm
+                    (homeomorph_unit_sphere_prod E)))),
+            Set.image-comp {γ = E}, Homeomorph.image_symm (homeomorph_unit_sphere_prod E),
+            Set.univ-prod, ← Set.prod-eq s, nsmul-eq-mul {α = ℝ≥0∞} (finrank ℝ E),
+            to_sphere_apply_aux μ s _)
+
+    pub to_sphere_apply_univ' : (μ : Measure E) ⦃borelE : BorelSpace E⦄
+        → ⟦ to_sphere μ ⟧ Set.univ ≡ ℕ↑ (finrank ℝ E) * ⟦ μ ⟧ (ball 𝟘 𝟙 ∖ ｛ 𝟘 ｝ˢ)
+    to_sphere_apply_univ' μ =
+        to_sphere_apply' μ MeasurableSet.univ
+        ∙ ap (λ S. ℕ↑ (finrank ℝ E) * ⟦ μ ⟧ S)
+            (rw (Set.image-univ {β = E}, Subtype.range-coe {α = E},
+              Ioo-smul-sphere-zero {E = E} (Std.le_refl 𝟘) (zero-lt-one ⦃h = NeZero.char_zero_one⦄),
+              mul-one 𝟙ℝ, mul-one {M = ℝ} 𝟘ℝ, Metric.closed_ball-zero {γ = E}))
+
+    instance pub to_sphere-is_open_pos_measure :
+        (μ : Measure E) ⦃borelE : BorelSpace E⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃opmμ : IsOpenPosMeasure μ⦄
+        → IsOpenPosMeasure (to_sphere μ)
+    to_sphere-is_open_pos_measure μ = IsOpenPosMeasure.mk λ U hUo hU e. dec {P = ⊥} (
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+          (λ i.
+            let h₁ : ⊥ = obtain (Set.Nonempty.unfold hU) λ u' hu.
+              (Metric.sphere_is_empty_of_subsingleton ⦃ssα = i⦄ ⦃nzε = NeZero.char_zero_one⦄).false'
+                u' in
+            enc h₁)
           λ i.
-            le_trans {α = MeasurableSpace ((x : ι) → α x)}
-              (comap-eval-le-generate_from-square_cylinders-singleton α i)
-              (MeasurableSpace.generate_from_mono (
-                rw (← Finset.coe-singleton, square_cylinders-eq-i_union-image)
-                  (Set.subset-i_union
-                    (λ s. (λ t. Set.pi ⟦ s ⟧ t) '' Set.pi Set.univ λ _. set_of MeasurableSetᵖ)
-                    ｛ i ｝ᶠ))))
+            let h₂ : ⊥ =
+              mul-ne-zero (λ c. ne_of_gt (Module.finrank-pos ⦃h = i⦄) (Nat.cast-eq-zero.0 c))
+                (IsOpen.measure-ne-zero μ
+                  (IsOpen.smul-sphere (one-ne-zero ⦃h = NeZero.char_zero_one⦄) IsOpen.ioo
+                    (λ h. (lt_self_iff_false 𝟘).0 (Set.mem-Ioo.0 h).0) hUo)
+                  (Set.smul-Nonempty.1 (Set.Nonempty.ioo.1 (zero-lt-one ⦃h = NeZero.char_zero_one⦄),
+                    Set.image-Nonempty.1 hU)))
+                (rw (to_sphere_apply' μ (IsOpen.measurable_set hUo)) at e) in
+            enc h₂)
 
-pub mod IsPiSystem where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub square_cylinders {κ} :
-        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {C : (i : ι) → Set (Set (α i))}
-        (hC : (i : ι) → IsPiSystem (C i)) (hC_univ : (i : ι) → Set.univ {α = α i} ∈ C i)
-        → IsPiSystem (Up.Cylinders.square_cylinders C)
-    unfolding Set Set.inter Set.pi Up.Cylinders.square_cylinders ◌∈ᵖ◌
-    square_cylinders {α} {C} hC hC_univ =
-        let instance iι = classical_eq {α = ι} in
-        let u : (i : ι) → Set (α i) = λ _. Set.univ in
-        let K : (s : Finset ι) (t : (i : ι) → Set (α i))
-            → Set.pi ⟦ s ⟧ t ≡ Set.pi ⟦ s ⟧ (Finset.piecewise s t u)
-              × ((i : ι) → i ∉ ⟦ s ⟧ → Finset.piecewise s t u i ≡ Set.univ)
-              × ((i : ι) (P : Set (α i) → Ω)
-                  → (i ∈ s → El (P (t i)))
-                  → El (P Set.univ)
-                  → El (P (Finset.piecewise s t u i))) =
-          λ s t. (Set.pi_congr refl λ i h. sym (Finset.piecewise-eq_of_mem s t u (dec h)),
-            λ i h. Finset.piecewise-eq_of_not_mem s t u λ x. h (dec x),
-            λ i P a b.
-              by_em (i ∈ s) (λ h. rw (Finset.piecewise-eq_of_mem s t u h) (a h))
-                λ h. rw (Finset.piecewise-eq_of_not_mem s t u h) b) in
-        IsPiSystem.fold λ S₁ a. obtain (out_ex a) λ s₁ c. obtain (out_ex c) λ t₁ d.
-          let (E₁, N₁, D₁) = K s₁ t₁ in
-          rw (out_eq (d ⬝₁)) λ S₂ b. obtain (out_ex b) λ s₂ c. obtain (out_ex c) λ t₂ e.
-            let (E₂, N₂, D₂) = K s₂ t₂ in
-            rw (out_eq (e ⬝₁)) λ n.
-              subst (λ x. x ∈ Up.Cylinders.square_cylinders C)
-                (Set.union-pi-inter N₁ N₂ ∙ sym (ap₂ ◌∩◌ E₁ E₂))
-                (dec (
-                  in_ex (s₁ ∪ s₂) (
-                    in_ex (λ i. Finset.piecewise s₁ t₁ u i ∩ Finset.piecewise s₂ t₂ u i)
-                      (in_and
-                        ((Set.mem-univ-pi {t = C}).1 λ i.
-                          IsPiSystem.unfold (hC i) _
-                            (D₁ i (◌∈ᵖ C i) (λ _. dec ((d ⬝₀) ⬝ i ⬝ Set.mem-univ i)) (hC_univ i)) _
-                            (D₂ i (◌∈ᵖ C i) (λ _. dec ((e ⬝₀) ⬝ i ⬝ Set.mem-univ i)) (hC_univ i))
-                            (obtain (Set.Nonempty.unfold n) λ f h. Set.Nonempty.fold (
-                              ∣ (f i,
-                                dec (
-                                  in_and (D₁ i (f i ∈ᵖ◌) (λ k. (h ⬝₀) ⬝ i ⬝ k) (Set.mem-univ (f i)))
-                                    (D₂ i (f i ∈ᵖ◌) (λ k. (h ⬝₁) ⬝ i ⬝ k)
-                                      (Set.mem-univ (f i))))) ∣₁)))
-                        (rw (Finset.coe-union s₁ s₂) in_refl)))))
+    mod _ (μ : Measure E) ⦃borelE : BorelSpace E⦄ ⦃fdE : FiniteDimensional ℝ E⦄ where
+      pub to_sphere_apply_univ : ⦃ahmμ : IsAddHaarMeasure μ⦄
+          → ⟦ to_sphere μ ⟧ Set.univ ≡ ℕ↑ (finrank ℝ E) * ⟦ μ ⟧ (ball 𝟘 𝟙)
+      to_sphere_apply_univ =
+          to_sphere_apply_univ' μ
+          ∙ Nontriviality.Subsingleton-or-Nontrivial_elim
+              (λ a. rw (Module.finrank-eq-zero_of_Subsingleton ℝ E ⦃ssM = a⦄,
+                CharP.cast-eq-zero ℝ≥0∞ 0, zero-mul {M₀ = ℝ≥0∞}, zero-mul {M₀ = ℝ≥0∞}))
+              λ a.
+                let instance ia = perfect_space_of_connected_space ⦃ntα = a⦄ in
+                ap (ℕ↑ (finrank ℝ E) *◌) (measure-sdiff_null (measure-singleton 𝟘))
 
--- Given a finite set `s` of indices, a cylinder is the preimage of a set `S` of `(i : s) → α i` by
--- the projection from `(i : _) → α i` to `(i : s) → α i`.
-unfoldable pub cylinder {ℓ κ} :
-    {ι : Type ℓ} {α : ι → Type κ} (s : Finset ι) (S : Set ((i : ↥ s) → α i.0)) → Set ((i : ι) → α i)
-cylinder s S = Finset.restrict s ⁻¹' S
+      pub to_sphere-real_apply_univ : ⦃ahmμ : IsAddHaarMeasure μ⦄
+          → real (to_sphere μ) Set.univ ≡ ℕ↑ (finrank ℝ E) * real μ (ball 𝟘 𝟙)
+      unfolding real
+      to_sphere-real_apply_univ =
+          ap EnnReal.to_real to_sphere_apply_univ
+          ∙ EnnReal.to_real-mul
+          ∙ ap (◌* EnnReal.to_real (⟦ μ ⟧ (ball 𝟘 𝟙))) (EnnReal.to_real-nat_cast _)
 
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-    (s : Finset ι) where
-  pub mem-cylinder :
-      (S : Set ((i : ↥ s) → α i.0)) (f : (i : ι) → α i) → f ∈ cylinder s S ↔ Finset.restrict s f ∈ S
-  unfolding cylinder
-  mem-cylinder S f = Set.mem-preimage
+      pub to_sphere-eq-zero_iff_finrank :
+          ⦃ahmμ : IsAddHaarMeasure μ⦄ → to_sphere μ ≡ 𝟘 ↔ finrank ℝ E ≡ 0
+      to_sphere-eq-zero_iff_finrank = Iff.trans (Iff.symm measure-univ-eq-zero) (
+          rw to_sphere_apply_univ
+            (λ h. or_elim (mul-eq-zero.0 h) Nat.cast-eq-zero.0 λ b. absurd (hb b),
+              λ e. rw (e, Nat.cast-zero {R = ℝ≥0∞}, Tactic.Ring.zero-mul {R = ℝ≥0∞}) refl))
+        where
+          hb : ⟦ μ ⟧ (ball 𝟘 𝟙) ≢ 𝟘
+          hb =
+              IsOpen.measure-ne-zero μ Metric.IsOpen-ball
+                (Metric.Nonempty-ball.1 (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
 
-  pub cylinder-empty : cylinder {α = α} s ∅ ≡ ∅
-  unfolding cylinder
-  cylinder-empty = Set.preimage-empty
+      pub to_sphere-eq-zero_iff : ⦃ahmμ : IsAddHaarMeasure μ⦄ → to_sphere μ ≡ 𝟘 ↔ Subsingleton E
+      to_sphere-eq-zero_iff = Iff.trans to_sphere-eq-zero_iff_finrank Module.finrank-zero_iff
 
-  pub cylinder-univ : cylinder {α = α} s Set.univ ≡ Set.univ
-  unfolding cylinder
-  cylinder-univ = Set.preimage-univ
+      pub to_sphere-ne-zero : ⦃ntE : Nontrivial E⦄ ⦃ahmμ : IsAddHaarMeasure μ⦄ → to_sphere μ ≢ 𝟘
+      to_sphere-ne-zero h = not-Subsingleton E ((to_sphere-eq-zero_iff).0 h)
 
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
-  pub cylinder-eq-empty_iff :
-      ⦃h_nonempty : Nonempty ((i : ι) → α i)⦄ (s : Finset ι) (S : Set ((i : ↥ s) → α i.0))
-      → cylinder s S ≡ ∅ ↔ S ≡ ∅
-  unfolding Finset.restrict
-  cylinder-eq-empty_iff ⦃h_nonempty⦄ s S =
-      (λ h. Set.ext λ f.
-          (λ hf.
-              absurd (Set.not_mem-empty (f' f) (rw h at (mem-cylinder s S (f' f)).1 (rw (e f) hf))),
-            λ z. absurd (Set.not_mem-empty f z)),
-        λ h. rw h (cylinder-empty s))
+    instance pub is_finite_measure_elem_sphere :
+        (μ : Measure E) ⦃borelE : BorelSpace E⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃ahmμ : IsAddHaarMeasure μ⦄
+        → IsFiniteMeasure (to_sphere μ)
+    is_finite_measure_elem_sphere μ = IsFiniteMeasure.mk (
+        rw (to_sphere_apply_univ' μ) (
+          EnnReal.mul-lt-top (EnnReal.nat_cast-lt-top _)
+            (lt_of_lt_of_le' measure-ball-lt-top (measure_mono Set.sdiff-subset))))
+
+  -- The measure on (0, +∞) that has density r ↦ r ^ n with respect to the Lebesgue measure.
+  unfoldable pub volume_ioi_pow : (n : ℕ) → Measure (↥ (Set.Ioi 𝟘ℝ))
+  volume_ioi_pow n = with_density (comap (λ s. s.0) volume) λ r. EnnReal.of_real (r.0 ^ n)
+
+  pub volume_ioi_pow_apply_Iio : (n : ℕ) (x : ↥ (Set.Ioi 𝟘ℝ))
+      → ⟦ volume_ioi_pow n ⟧ (Set.Iio x) ≡ EnnReal.of_real (x.0 ^ (n + 1) / (ℕ↑ n + 𝟙))
+  unfolding EventuallyLeᵖ Eventuallyᵖ IntegrableOnᵖ IntervalIntegrableᵖ volume_ioi_pow Set Set.Ioc
+      Set.Ioi ◌∈ᵖ◌
+  volume_ioi_pow_apply_Iio n x =
+      let e : (x.0 ^ (n + 1) - 𝟘 ^ (n + 1)) / (ℕ↑ n + 𝟙) ≡ x.0 ^ (n + 1) / (ℕ↑ n + 𝟙) =
+        rw (zero-pow {M₀ = ℝ} (omega nat_arith), sub-zero {G = ℝ} _) refl in
+      rw (with_density_apply _ MeasurableSet.iio,
+          set_lintegral-subtype MeasurableSet.ioi (Set.Iio x) λ x. EnnReal.of_real (x ^ n),
+          Set.image-Subtype-val-Ioi-Iio x, restrict_congr_Set Ioo-ae-eq-Ioc,
+          ← of_real-integral-eq-lintegral-of_real (interval_integral-IntervalIntegrable-pow n ⬝₀) (
+            Eventually.mono {f = ae (restrict volume (Set.Ioc 𝟘 x.0))}
+              (ae-restrict-mem MeasurableSet.ioc) λ y hy. pow_nonneg (le_of_lt (dec (hy ⬝₀))) n))
+        (ap EnnReal.of_real
+          (sym (interval_integral-integral_of_le (le_of_lt (dec x.1))) ∙ integral-pow n ∙ e))
+
+  -- The intervals (0, k + 1) have finite measure `volume_ioi_pow n` and cover the whole open
+  -- ray (0, +∞).
+  unfoldable pub finite_spanning_sets_in_volume_ioi_pow_range_iio :
+      (n : ℕ) → FiniteSpanningSetsIn (volume_ioi_pow n) (Set.range Set.Iio)
+  finite_spanning_sets_in_volume_ioi_pow_range_iio n = record {
+    set =
+        λ k. Set.Iio (ℕ↑ k + 𝟙, Set.mem-Ioi.1 (Nat.cast-add-one-pos ⦃h = NeZero.char_zero_one⦄ k));
+    set_mem' = λ _. Set.mem-range_self _;
+    finite' = λ _. simp volume_ioi_pow_apply_Iio EnnReal.of_real-lt-top;
+    spanning' =
+        unfold Set Set.Iio ◌<ᵖ◌ ◌∈ᵖ◌ in
+        in_eq (Set.i_union-eq-univ_iff.1 λ x. ∣ (⌊ x.0 ⌋₊, Nat.lt-floor-add-one x.0) ∣₁);
+  }
+
+  instance pub sigma_finite_elem_real_ioi : (n : ℕ) → SigmaFinite (volume_ioi_pow n)
+  sigma_finite_elem_real_ioi n =
+      FiniteSpanningSetsIn.sigma_finite (finite_spanning_sets_in_volume_ioi_pow_range_iio n)
+
+  pub mod MeasurePreserving where
+    -- The homeomorphism `homeomorph_unit_sphere_prod E` sends an additive Haar measure `μ` to the
+    -- product of `to_sphere μ` and `volume_ioi_pow (finrank ℝ E - 1)`, where
+    -- `finrank ℝ E` is the dimension of `E`.
+    pub homeomorph_unit_sphere_prod {ℓ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+        ⦃msE : MeasurableSpace E⦄ (μ : Measure E) ⦃borelE : BorelSpace E⦄
+        ⦃fdE : FiniteDimensional ℝ E⦄ ⦃ahmμ : IsAddHaarMeasure μ⦄
+        → Root.MeasurePreserving
+            ⟦ Root.homeomorph_unit_sphere_prod E ⟧
+            (comap (λ s. s.0) μ)
+            (prod (to_sphere μ) (volume_ioi_pow (finrank ℝ E - 1)))
+    homeomorph_unit_sphere_prod {E} μ =
+        Nontriviality.Subsingleton-or-Nontrivial_elim
+          (λ hsub.
+            Root.MeasurePreserving.of_IsEmpty
+              ⦃empβ = record {
+                false' = λ p.
+                    Set.mem-compl-singleton_iff.0
+                      (⟦ Homeomorph.symm (Root.homeomorph_unit_sphere_prod E) ⟧ p).1
+                      (out_eq (hsub.all_eq' _ _));
+              }⦄
+              _ _ _)
+          λ hnt. Root.MeasurePreserving.intro (Homeomorph.measurable _) (
+            sym (
+              prod-eq-generate_from MeasurableSpace.generate_from-MeasurableSet
+                (sym (borel-eq-generate_from-Iio _) ∙ sym BorelSpace.measurable_eq)
+                MeasurableSpace.IsPiSystem-MeasurableSet IsPiSystem.iio
+                (to_finite_spanning_sets_in (to_sphere μ))
+                (finite_spanning_sets_in_volume_ioi_pow_range_iio _)
+                λ s hs. Set.forall_mem-range.1 (key ⦃hnt = hnt⦄ s (Membership.mem-out hs))))
+      where
+        key : ⦃hnt : Nontrivial E⦄ (s : Set (↥ sphere (𝟘 {α = E}) 𝟙))
+            → MeasurableSet s
+            → (r : ↥ Set.Ioi 𝟘ℝ)
+            → ⟦ map ⟦ Root.homeomorph_unit_sphere_prod E ⟧ (comap (λ self. self.0) μ) ⟧
+                (s ×ˢ Set.Iio r)
+              ≡ ⟦ to_sphere μ ⟧ s * ⟦ volume_ioi_pow (finrank ℝ E - 1) ⟧ (Set.Iio r)
+        key s hs r =
+            let hr : 𝟘ℝ < r.0 = Membership.mem-out {p = 𝟘ℝ <ᵖ◌} unfold Set.Ioi in r.1 in
+            let hpos : 0 < finrank ℝ E = Module.finrank-pos in
+            let h1 : 1 ≤ finrank ℝ E = omega nat_arith in
+            let this : Set.Ioo 𝟘ℝ r.0 ≡ r.0 • Set.Ioo 𝟘ℝ 𝟙ℝ =
+              sym (LinearOrderedField.smul-Ioo hr ∙ ap₂ Set.Ioo (mul-zero r.0) (mul-one r.0)) in
+            let e : r.0 ^ (finrank ℝ E - 1 + 1) / (ℕ↑ (finrank ℝ E - 1) + 𝟙)
+                ≡ r.0 ^ finrank ℝ E / ℕ↑ (finrank ℝ E) =
+              ap₂ (λ k x. r.0 ^ k / x) (Nat.sub-add_cancel h1)
+                (ap (◌+ 𝟙ℝ) (Nat.cast-pred hpos) ∙ sub-add_cancel (ℕ↑ (finrank ℝ E)) 𝟙ℝ) in
+            let c : ℕ↑ (finrank ℝ E) * EnnReal.of_real (r.0 ^ finrank ℝ E / ℕ↑ (finrank ℝ E))
+                ≡ EnnReal.of_real (r.0 ^ finrank ℝ E) =
+              ap (◌* EnnReal.of_real (r.0 ^ finrank ℝ E / ℕ↑ (finrank ℝ E)))
+                (sym (EnnReal.of_real-nat_cast (finrank ℝ E)))
+              ∙ sym (EnnReal.of_real-mul (Nat.cast_nonneg (finrank ℝ E)))
+              ∙ ap EnnReal.of_real
+                  (mul-div_cancel₀ (r.0 ^ finrank ℝ E) (ne_of_gt (Nat.cast-pos.1 hpos))) in
+            MeasurableEmbedding.map_apply
+              (Homeomorph.measurable_embedding (Root.homeomorph_unit_sphere_prod E))
+              (comap (λ self. self.0) μ) (s ×ˢ Set.Iio r)
+            ∙ comap-subtype-coe_apply (MeasurableSet.compl (measurable_set-singleton 𝟘)) μ _
+            ∙ to_sphere_apply_aux μ s r
+            ∙ ap (λ t. ⟦ μ ⟧ (t • (λ (self : ↥ sphere (𝟘 {α = E}) 𝟙). self.0) '' s)) this
+            ∙ ap (λ t. ⟦ μ ⟧ t)
+                (smul_assoc r.0 (Set.Ioo 𝟘ℝ 𝟙ℝ) ((λ (self : ↥ sphere (𝟘 {α = E}) 𝟙). self.0) '' s))
+            ∙ add_haar-smul_of_nonneg μ (le_of_lt hr) _
+            ∙ sym (
+                ap₂ ◌*◌ (to_sphere_apply' μ hs)
+                  (volume_ioi_pow_apply_Iio (finrank ℝ E - 1) r ∙ ap EnnReal.of_real e)
+                ∙ mul_right_comm _ _ _
+                ∙ ap (◌* ⟦ μ ⟧ (Set.Ioo 𝟘ℝ 𝟙ℝ • (λ (self : ↥ sphere (𝟘 {α = E}) 𝟙). self.0) '' s))
+                    c)
+
+  -- An auxiliary lemma for `Measure.to_sphere_ball_bound-mul-measure-unit_ball-le-to_sphere-ball`.
+  -- The estimate in this lemma is highly suboptimal.
+  ball-subset-sector_of_small_epsilon {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (x : E)
+      (hx : ‖ x ‖ ≡ 𝟙) (ε : ℝ) (hε : 𝟘 < ε) (hε2 : ε ≤ # 2)
+      → ball ((𝟙 - ε / # 4) • x) (ε / # 4) ⊆ Set.Ioo 𝟘ℝ 𝟙 • (ball x ε ∩ sphere 𝟘 𝟙)
+  unfolding Set Set.Ioo Set.image2 Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+  ball-subset-sector_of_small_epsilon {E} x hx ε hε hε2 = dec (
+      Set.Subset.fold λ y hy0.
+        let hy = Metric.mem-ball.0 hy0 in
+        let t1 =
+          rw (dist-zero_right ((𝟙 - ε / # 4) • x), nc, dist_comm ((𝟙 - ε / # 4) • x) y,
+              dist-zero_right y)
+            at (dist_triangle ((𝟙 - ε / # 4) • x) y 𝟘) in
+        let np = k1 _ _ t1 hy in
+        let n1 =
+          k2 _ _
+            (rw (dist-zero_right y, dist-zero_right ((𝟙 - ε / # 4) • x), nc) at
+              (dist_triangle y ((𝟙 - ε / # 4) • x) 𝟘))
+            hy in
+        let nne : norm y ≢ 𝟘 = λ e. norm-pos_iff.0 np ((norm-eq-zero {E = E}).0 e) in
+        let nu =
+          norm-smul (norm y ⁻¹) y
+          ∙ ap (◌* norm y) (norm-inv (norm y) ∙ ap (λ z. z ⁻¹) (norm-norm y))
+          ∙ inv-mul_cancel₀ nne in
+        let hq = smul-inv-smul₀ nne y in
+        let h1y : 𝟘 ≤ 𝟙 - norm y = linarith (over_field ℝ ⨾ n1) (reify terms) found tt in
+        in_ex (norm y) (
+          in_and (in_and np n1) (
+            in_ex (norm y ⁻¹ • y) (
+              in_and
+                (in_and
+                  (Metric.mem-ball.1 (
+                    k3 _ _ _ _ _ _ (dist_triangle (norm y ⁻¹ • y) y x)
+                      (dist_triangle y ((𝟙 - ε / # 4) • x) x)
+                      (dist-eq-norm-sub (norm y ⁻¹ • y) y
+                        ∙ ap norm (
+                            sym (
+                              sub-smul 𝟙 (norm y) (norm y ⁻¹ • y)
+                              ∙ ap₂ ◌-◌ (one-smul ℝ (norm y ⁻¹ • y)) hq))
+                        ∙ norm-smul (𝟙 - norm y) (norm y ⁻¹ • y)
+                        ∙ ap (norm (𝟙 - norm y) *◌) nu
+                        ∙ mul-one (norm (𝟙 - norm y))
+                        ∙ Real.norm_of_nonneg h1y)
+                      dcx hy t1))
+                  (mem-sphere_iff_norm.1 (ap norm (sub-zero (norm y ⁻¹ • y)) ∙ nu)))
+                (in_eq hq)))))
     where
-      f' : ((i : ↥ s) → α i.0) → (i : ι) → α i
-      f' f i =
-          dite (Membership.memᵖ s i) ⦃h = Classical.prop_decidable _⦄ (λ hi. f (i, hi))
-            λ _. Nonempty.some h_nonempty i
+      k1 : (d n : ℝ) → 𝟙 - ε / # 4 ≤ d + n → d < ε / # 4 → 𝟘 < n
+      k1 d n a b = linarith (over_field ℝ ⨾ a ⨾ b ⨾ hε2) (reify terms) found tt
 
-      e : (f : (i : ↥ s) → α i.0) → Finset.restrict s (f' f) ≡ f
-      e f = fun_ext λ i. dite-eq_left {h = Classical.prop_decidable _} i.1
+      k2 : (d n : ℝ) → n ≤ d + (𝟙 - ε / # 4) → d < ε / # 4 → n < 𝟙
+      k2 d n a b = linarith (over_field ℝ ⨾ a ⨾ b) (reify terms) found tt
 
-  pub inter-cylinder :
-      (s₁ s₂ : Finset ι) (S₁ : Set ((i : ↥ s₁) → α i.0)) (S₂ : Set ((i : ↥ s₂) → α i.0))
-      ⦃dι : DecidableEq ι⦄
-      → cylinder s₁ S₁ ∩ cylinder s₂ S₂
-        ≡ cylinder (s₁ ∪ s₂) (
-            Finset.restrict₂ Finset.subset-union_left ⁻¹' S₁
-            ∩ Finset.restrict₂ (Finset.subset-union_right {s₁ = s₁}) ⁻¹' S₂)
-  unfolding Finset.restrict Finset.restrict₂ cylinder Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
-  inter-cylinder s₁ s₂ S₁ S₂ = refl
+      k3 : (A B C D F n : ℝ)
+          → A ≤ B + C
+          → C ≤ D + F
+          → B ≡ 𝟙 - n
+          → F ≡ ε / # 4
+          → D < ε / # 4
+          → 𝟙 - ε / # 4 ≤ D + n
+          → A < ε
+      k3 A B C D F n a b c d e f =
+          linarith (over_field ℝ ⨾ a ⨾ b ⨾ c ⨾ d ⨾ e ⨾ f) (reify terms) found tt
 
-  pub inter-cylinder_same : (s : Finset ι) (S₁ S₂ : Set ((i : ↥ s) → α i.0))
-      → cylinder s S₁ ∩ cylinder s S₂ ≡ cylinder s (S₁ ∩ S₂)
-  unfolding cylinder Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
-  inter-cylinder_same s S₁ S₂ = refl
+      tpos : 𝟘 ≤ 𝟙 - ε / # 4
+      tpos = linarith (over_field ℝ ⨾ hε2) (reify terms) found tt
 
-  pub union-cylinder :
-      (s₁ s₂ : Finset ι) (S₁ : Set ((i : ↥ s₁) → α i.0)) (S₂ : Set ((i : ↥ s₂) → α i.0))
-      ⦃dι : DecidableEq ι⦄
-      → cylinder s₁ S₁ ∪ cylinder s₂ S₂
-        ≡ cylinder (s₁ ∪ s₂) (
-            Finset.restrict₂ Finset.subset-union_left ⁻¹' S₁
-            ∪ Finset.restrict₂ (Finset.subset-union_right {s₁ = s₁}) ⁻¹' S₂)
-  unfolding Finset.restrict Finset.restrict₂ cylinder Set.Unwrapᵖ Set.union ◌∈ᵖ◌
-  union-cylinder s₁ s₂ S₁ S₂ = refl
+      e4 : 𝟘 ≤ ε / # 4
+      e4 = linarith (over_field ℝ ⨾ hε) (reify terms) found tt
 
-  pub union-cylinder_same : (s : Finset ι) (S₁ S₂ : Set ((i : ↥ s) → α i.0))
-      → cylinder s S₁ ∪ cylinder s S₂ ≡ cylinder s (S₁ ∪ S₂)
-  unfolding cylinder Set.Unwrapᵖ Set.union ◌∈ᵖ◌
-  union-cylinder_same s S₁ S₂ = refl
+      nc : norm ((𝟙 - ε / # 4) • x) ≡ 𝟙 - ε / # 4
+      nc =
+          rw (norm-smul (𝟙 - ε / # 4) x, hx, mul-one (norm (𝟙 - ε / # 4)), Real.norm_of_nonneg tpos)
 
-  pub mem-cylinderᵖ : (s : Finset ι) (S : Set ((i : ↥ s) → α i.0)) (f : (i : ι) → α i)
-      → f ∈ᵖ cylinder {α = α} s S ≡ Finset.restrict s f ∈ᵖ S
-  mem-cylinderᵖ s S f = propext (mem-cylinder s S f)
+      dcx : dist ((𝟙 - ε / # 4) • x) x ≡ ε / # 4
+      dcx = rw (sub-smul 𝟙 (ε / # 4) x, one-smul ℝ x, dist_self_sub_left x ((ε / # 4) • x),
+          norm-smul (ε / # 4) x, hx, mul-one (norm (ε / # 4)), Real.norm_of_nonneg e4)
 
-  pub compl-cylinder :
-      (s : Finset ι) (S : Set ((i : ↥ s) → α i.0)) → (cylinder s S) ᶜ ≡ cylinder s (S ᶜ)
-  compl-cylinder s S = Set.ext λ f. simp (Set.mem-compl_iff, mem-cylinder) Iff.rfl
+  -- Lower estimate on the measure of the `ε`-cone in an `n`-dimensional normed space
+  -- divided by the measure of the ball.
+  unfoldable pub to_sphere_ball_bound : (n : ℕ) (ε : ℝ) → ℝ≥0
+  to_sphere_ball_bound n ε =
+      if n ≢ᵖ 0 ∧ᵖ 𝟘 <ᵖ ε then ℕ↑ n * (min (Real.to_nn_real ε) (# 2) / # 4) ^ n else 𝟙
 
-  pub sdiff-cylinder_same : (s : Finset ι) (S T : Set ((i : ↥ s) → α i.0))
-      → cylinder s S ∖ cylinder s T ≡ cylinder s (S ∖ T)
-  sdiff-cylinder_same s S T = Set.ext λ f. simp (Set.mem-sdiff, mem-cylinder) Iff.rfl
-
-  pub eq_of_cylinder-eq_of_subset :
-      ⦃h_nonempty : Nonempty ((i : ι) → α i)⦄ {I J : Finset ι} {S : Set ((i : ↥ I) → α i.0)}
-      {T : Set ((i : ↥ J) → α i.0)} (h_eq : cylinder I S ≡ cylinder J T) (hJI : J ⊆ I)
-      → S ≡ Finset.restrict₂ hJI ⁻¹' T
-  unfolding Finset.restrict Finset.restrict₂ ◌≤ᵖ◌
-  eq_of_cylinder-eq_of_subset ⦃h_nonempty⦄ {I} {J} h_eq hJI =
-      Set.ext
-        λ f. simp Set.mem-preimage (simp (mem-cylinder, e1 f, e2 f) at (Set.ext_iff.0 h_eq (f' f)))
-    where
-      f' : ((i : ↥ I) → α i.0) → (i : ι) → α i
-      f' f i =
-          dite (Membership.memᵖ I i) ⦃h = Classical.prop_decidable _⦄ (λ hi. f (i, hi))
-            λ _. Nonempty.some h_nonempty i
-
-      e1 : (f : (i : ↥ I) → α i.0) → Finset.restrict I (f' f) ≡ f
-      e1 f = fun_ext λ i. dite-eq_left {h = Classical.prop_decidable _} i.1
-
-      e2 : (f : (i : ↥ I) → α i.0) → Finset.restrict J (f' f) ≡ Finset.restrict₂ hJI f
-      e2 f = fun_ext λ j. dite-eq_left {h = Classical.prop_decidable _} (hJI ⬝ j.0 ⬝ j.1)
-
-  pub cylinder-eq-cylinder-union :
-      ⦃dι : DecidableEq ι⦄ (I : Finset ι) (S : Set ((i : ↥ I) → α i.0)) (J : Finset ι)
-      → cylinder I S ≡ cylinder (I ∪ J) (Finset.restrict₂ Finset.subset-union_left ⁻¹' S)
-  unfolding Finset.restrict Finset.restrict₂
-  cylinder-eq-cylinder-union I S J = Set.ext λ f. simp (mem-cylinder, Set.mem-preimage) Iff.rfl
-
-pub mod Disjoint where
-  pub cylinder_iff {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃neια : Nonempty ((i : ι) → α i)⦄ ⦃dι : DecidableEq ι⦄ {s t : Finset ι}
-      {S : Set ((i : ↥ s) → α i.0)} {T : Set ((i : ↥ t) → α i.0)}
-      → Disjoint (cylinder s S) (cylinder t T)
-        ↔ Disjoint
-            (Finset.restrict₂ Finset.subset-union_left ⁻¹' S)
-            (Finset.restrict₂ (Finset.subset-union_right {s₁ = s}) ⁻¹' T)
-  unfolding Finset.restrict Finset.restrict₂ cylinder Set Set.inter ◌∈ᵖ◌
-  cylinder_iff {s} {t} {S} {T} =
-      simp (Set.Disjoint.iff, Set.subset-empty_iff)
-        (rw
-          (Set.ext
-            {b = cylinder (s ∪ t) (
-              Finset.restrict₂ Finset.subset-union_left ⁻¹' S
-              ∩ Finset.restrict₂ (Finset.subset-union_right {s₁ = s}) ⁻¹' T)}
-            λ f. Iff.rfl)
-          (cylinder-eq-empty_iff (s ∪ t) _))
-
-pub mod IsClosed where
-  pub cylinder {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃tα : (i : ι) → TopologicalSpace (α i)⦄ (s : Finset ι) {S : Set ((i : ↥ s) → α i.0)}
-      (hs : IsClosed S)
-      → IsClosed (Up.Cylinders.cylinder s S)
-  unfolding Finset.restrict Up.Cylinders.cylinder
-  cylinder s hs = IsClosed.preimage (Continuous.pi λ i. Continuous.apply i.0) hs
-
-pub mod MeasurableSet where
-  pub cylinder {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ (s : Finset ι) {S : Set ((i : ↥ s) → α i.0)}
-      (hS : MeasurableSet S)
-      → MeasurableSet (Up.Cylinders.cylinder s S)
-  unfolding Finset.restrict Measurableᵖ Up.Cylinders.cylinder
-  cylinder {α} s {S} hS = (Measurable.of_eval λ i. Measurable.pi_apply {X = α} i.0) ⬝ S ⬝ hS
-
-pub mod DependsOn where
-  -- The indicator of a cylinder only depends on the variables the cylinder depends on.
-  pub cylinder-indicator-const {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄ {I : Finset ι} (S : Set ((i : ↥ I) → α i.0)) (c : M)
-      → DependsOn (Set.indicator (cylinder I S) λ (_ : (i : ι) → α i). c) ⟦ I ⟧
-  unfolding Finset.restrict ◌∈ᵖ◌
-  cylinder-indicator-const {I} S c = fold λ x y hxy.
-      Set.indicator-const-eq-indicator-const
-        (simp mem-cylinder (rw (fun_ext λ (i : ↥ I). hxy i.0 (Subtype.coe_prop i)) Iff.rfl))
-
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄
-    ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-  -- Given a finite set `s` of indices, a cylinder is the preimage of a set `S` of `(i : s) → α i`
-  -- by the projection from `(i : _) → α i` to `(i : s) → α i`.
-  -- `measurable_cylinders` is the set of all cylinders with measurable base `S`.
-  unfoldable pub measurable_cylinders : Set (Set ((i : ι) → α i))
-  measurable_cylinders = ⋃ λ (s : Finset ι).
-      ⋃ λ (S : Set ((i : ↥ s) → α i.0)). ⋃ λ (_ : MeasurableSet S). ｛ cylinder s S ｝ˢ
-
-  pub empty-mem-measurable_cylinders : ∅ {α = Set ((i : ι) → α i)} ∈ measurable_cylinders
-  unfolding measurable_cylinders
-  empty-mem-measurable_cylinders = Set.mem-i_union.1 (
-      ∣ (∅,
-        Set.mem-i_union.1 (
-          ∣ (∅,
-            Set.mem-i_union.1 (
-              ∣ (MeasurableSet.empty,
-                Set.mem-singleton_iff.1 (sym (cylinder-empty _))) ∣₁)) ∣₁)) ∣₁)
-
-pub mem-measurable_cylinders {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-    ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ (t : Set ((i : ι) → α i))
-    → t ∈ measurable_cylinders α
-      ↔ ∃₂ λ (s : Finset ι) (S : Set ((i : ↥ s) → α i.0)). MeasurableSet S × t ≡ cylinder s S
-unfolding measurable_cylinders
-mem-measurable_cylinders t = iff_by (simp (Set.mem-i_unionᵖ, exists_propᵖ, Set.mem-singleton_iffᵖ))
-
-pub mod MeasurableSet where
-  pub of_mem-measurable_cylinders {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ {s : Set ((i : ι) → α i)}
-      (hs : s ∈ measurable_cylinders α)
-      → MeasurableSet s
-  of_mem-measurable_cylinders {s} hs =
-      obtain₂ ((mem-measurable_cylinders s).0 hs) λ I S h. rw h.1 (cylinder I h.0)
-
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  -- A finset `s` such that `t ≡ cylinder s S`. `S` is given by
-  -- `measurable_cylinders-set`.
-  unfoldable pub measurable_cylinders-finset {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      {t : Set ((i : ι) → α i)} (ht : t ∈ measurable_cylinders α)
-      → Finset ι
-  measurable_cylinders-finset ht = Exists.choose (enc (↔_mp (mem-measurable_cylinders _) ht))
-
-  -- A set `S` such that `t ≡ cylinder s S`. `s` is given by
-  -- `measurable_cylinders-finset`.
-  unfoldable pub measurable_cylinders-set {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      {t : Set ((i : ι) → α i)} (ht : t ∈ measurable_cylinders α)
-      → Set ((i : ↥ (measurable_cylinders-finset ht)) → α i.0)
-  unfolding measurable_cylinders-finset
-  measurable_cylinders-set ht =
-      Exists.choose (Exists.choose_spec (enc (↔_mp (mem-measurable_cylinders _) ht)))
-
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-    pub measurable_cylinders-measurable_set :
-        {t : Set ((i : ι) → α i)} (ht : t ∈ measurable_cylinders α)
-        → MeasurableSet (measurable_cylinders-set ht)
-    unfolding measurable_cylinders-finset measurable_cylinders-set
-    measurable_cylinders-measurable_set {t} ht =
-        Exists.choose_spec
-          (Exists.choose_spec (in_exists
-              (∥∥₁_map ((mem-measurable_cylinders t).0 ht) λ (s, hs). (s, enc hs)))) ⬝₀
-
-    pub measurable_cylinders-eq-cylinder :
-        {t : Set ((i : ι) → α i)} (ht : t ∈ measurable_cylinders α)
-        → t ≡ cylinder (measurable_cylinders-finset ht) (measurable_cylinders-set ht)
-    unfolding measurable_cylinders-finset measurable_cylinders-set
-    measurable_cylinders-eq-cylinder {t} ht = out_eq (
-        Exists.choose_spec
-          (Exists.choose_spec (in_exists
-              (∥∥₁_map ((mem-measurable_cylinders t).0 ht) λ (s, hs). (s, enc hs)))) ⬝₁)
-
-    pub cylinder-mem-measurable_cylinders :
-        (s : Finset ι) (S : Set ((i : ↥ s) → α i.0)) (hS : MeasurableSet S)
-        → cylinder s S ∈ measurable_cylinders α
-    cylinder-mem-measurable_cylinders s S hS =
-        (mem-measurable_cylinders _).1 (witness₂ s S (hS, refl))
-
-    pub inter-mem-measurable_cylinders :
-        {s t : Set ((i : ι) → α i)} (hs : s ∈ measurable_cylinders α)
-        (ht : t ∈ measurable_cylinders α)
-        → s ∩ t ∈ measurable_cylinders α
-    unfolding Finset.restrict₂
-    inter-mem-measurable_cylinders {s} {t} hs ht =
-        let instance d = classical_eq {α = ι} in
-        obtain₂ ((mem-measurable_cylinders s).0 hs) λ s₁ S₁ h₁.
-          obtain₂ ((mem-measurable_cylinders t).0 ht) λ s₂ S₂ h₂. (mem-measurable_cylinders _).1 (
-            witness₂ (s₁ ∪ s₂)
-              (Finset.restrict₂ Finset.subset-union_left ⁻¹' S₁
-                ∩ Finset.restrict₂ (Finset.subset-union_right {s₁ = s₁}) ⁻¹' S₂)
-              (MeasurableSet.inter
-                  (Measurable.unfold (Measurable.of_eval λ i. Measurable.pi_apply _) S₁ h₁.0)
-                  (Measurable.unfold (Measurable.of_eval λ i. Measurable.pi_apply _) S₂ h₂.0),
-                rw (h₁.1, h₂.1) (inter-cylinder _ _ _ _)))
-
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-    pub compl-mem-measurable_cylinders :
-        {s : Set ((i : ι) → α i)} (hs : s ∈ measurable_cylinders α) → s ᶜ ∈ measurable_cylinders α
-    compl-mem-measurable_cylinders {s} hs = obtain₂ ((mem-measurable_cylinders s).0 hs) λ I S h.
-        rw (h.1, compl-cylinder) (cylinder-mem-measurable_cylinders I _ (MeasurableSet.compl h.0))
-
-  pub univ-mem-measurable_cylinders {κ} :
-      (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      → Set.univ {α = (i : ι) → α i} ∈ measurable_cylinders α
-  univ-mem-measurable_cylinders α =
-      rw (← Set.compl-empty) (compl-mem-measurable_cylinders (empty-mem-measurable_cylinders α))
-
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-    pub union-mem-measurable_cylinders :
-        {s t : Set ((i : ι) → α i)} (hs : s ∈ measurable_cylinders α)
-        (ht : t ∈ measurable_cylinders α)
-        → s ∪ t ∈ measurable_cylinders α
-    union-mem-measurable_cylinders hs ht = rw Set.union-eq-compl-compl-inter-compl (
-        compl-mem-measurable_cylinders (
-          inter-mem-measurable_cylinders (compl-mem-measurable_cylinders hs)
-            (compl-mem-measurable_cylinders ht)))
-
-    pub sdiff-mem-measurable_cylinders :
-        {s t : Set ((i : ι) → α i)} (hs : s ∈ measurable_cylinders α)
-        (ht : t ∈ measurable_cylinders α)
-        → s ∖ t ∈ measurable_cylinders α
-    sdiff-mem-measurable_cylinders hs ht =
-        rw Set.sdiff-eq-compl-inter
-          (inter-mem-measurable_cylinders (compl-mem-measurable_cylinders ht) hs)
-
-    mem-measurable_cylindersᵖ : (t : Set ((i : ι) → α i))
-        → t ∈ᵖ measurable_cylinders α
-          ≡ ∃₂ᵖ
-              λ (s : Finset ι) (S : Set ((i : ↥ s) → α i.0)). MeasurableSetᵖ S ∧ᵖ t ≡ᵖ cylinder s S
-    mem-measurable_cylindersᵖ t = eqv (mem-measurable_cylinders t)
-
-    -- The measurable cylinders generate the product σ-algebra.
-    pub generate_from-measurable_cylinders :
-        MeasurableSpace.generate_from (measurable_cylinders α) ≡ MeasurableSpace.pi
-    unfolding Finset.restrict cylinder Set.Subsetᵖ Set.Unwrapᵖ Set.pi Set.univ ⊤ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    generate_from-measurable_cylinders =
-        le_antisymm
-          (MeasurableSpace.generate_from-le λ S hS.
-            obtain₂ ((mem-measurable_cylinders S).0 hS)
-              λ s S' (hSm, e). rw e (MeasurableSet.cylinder s hSm))
-          (i_sup-le {α = MeasurableSpace ((i : ι) → α i)} λ i.
-            le_trans {α = MeasurableSpace ((x : ι) → α x)}
-              (comap-eval-le-generate_from-square_cylinders-singleton α i)
-              (MeasurableSpace.generate_from_mono (dec (
-                  Set.Subset.fold λ x hx. obtain ((Set.mem-image _ _ x).0 hx) λ t (ht, e).
-                    (mem-measurable_cylinders x).1 (
-                      ∣ (｛ i ｝ᶠ,
-                        ∣ (set_of λ f. f (i, Finset.mem-singleton_self i) ∈ᵖ t i,
-                          (Measurable.unfold (Measurable.pi_apply (i, Finset.mem-singleton_self i))
-                            (t i) (dec (ht ⬝ i ⬝ in_true)),
-                          rw (← e, Set.singleton-pi) (Set.ext λ y. Iff.rfl))) ∣₁) ∣₁)))))
-
-pub mod IsPiSystem where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-        ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-      pub measurable_cylinders : IsPiSystem (Up.Cylinders.measurable_cylinders α)
-      measurable_cylinders = IsPiSystem.fold λ _ hS _ hT _. inter-mem-measurable_cylinders hS hT
-
--- The cylinders of a product space indexed by `ℕ` can be seen as depending on the first
--- coordinates.
-pub measurable_cylinders_nat {ℓ} :
-    {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
-    → measurable_cylinders X
-      ≡ ⋃ λ (a : ℕ). ⋃ λ (S : Set ((i : ↥ (Finset.Iic a)) → X i.0)).
-        ⋃ λ (_ : MeasurableSet S). ｛ cylinder (Finset.Iic a) S ｝ˢ
-unfolding Finset.restrict Finset.restrict₂ cylinder Set Set.singleton ◌∈ᵖ◌
-measurable_cylinders_nat {X} = Set.ext λ s. iff_by (
-    simp (mem-measurable_cylindersᵖ, Set.mem-i_unionᵖ, exists_propᵖ)
-      (propext
-        (λ a.
-            let a' : ∃₂
-                λ (t : Finset ℕ) (S : Set ((i : ↥ t) → X i.0)). MeasurableSet S × s ≡ cylinder t S =
-              dec a in
-            obtain₂ a' λ t S (mS, e). rw e (
-              in_ex (Finset.sup t id) (
-                in_ex (Finset.restrict₂ {π = X} (Finset.subset-Iic-sup-id t) ⁻¹' S) (
-                  in_and
-                    (Measurable.unfold
-                      (Finset.Measurable-restrict₂ {X = X} (Finset.subset-Iic-sup-id t)) S mS)
-                    (Set.mem-singleton _)))),
-          λ x.
-            let x' : ∃₂ λ (N : ℕ) (S : Set ((i : ↥ (Finset.Iic N)) → X i.0)).
-              MeasurableSet S × s ∈ ｛ cylinder {α = X} (Finset.Iic N) S ｝ˢ =
-              dec x in
-            obtain₂ x' λ N S (mS, e). in_ex (Finset.Iic N) (in_ex S (in_and mS e)))))
-
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-    ⦃m : (i : ι) → MeasurableSpace (X i)⦄ where
-  -- ### Cylinder events as a sigma-algebra
-
-  -- The σ-algebra of cylinder events on `Δ`. It is the smallest σ-algebra making the projections
-  -- on the `i`-th coordinate measurable for all `i ∈ Δ`.
-  abbrev pub cylinder_events : (Δ : Set ι) → MeasurableSpace ((i : ι) → X i)
-  cylinder_events Δ = ⨆∈ Δ λ (i : ι). MeasurableSpace.comap (λ σ. σ i) (m i)
-
-  pub cylinder_events-univ : cylinder_events (Set.univ {α = ι}) ≡ MeasurableSpace.pi
-  cylinder_events-univ = simp (Set.mem-univᵖ, i_sup-pos (of_eq-true refl))
-
-  pub cylinder_events_mono : {Δ₁ Δ₂ : Set ι} (h : Δ₁ ⊆ Δ₂) → cylinder_events Δ₁ ≤ cylinder_events Δ₂
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  cylinder_events_mono h = bi_sup_mono {α = MeasurableSpace ((i : ι) → X i)} λ i hi. h ⬝ i ⬝ hi
-
-  pub cylinder_events-le-pi : {Δ : Set ι} → cylinder_events Δ ≤ MeasurableSpace.pi
-  cylinder_events-le-pi {Δ} = rw cylinder_events-univ at (cylinder_events_mono (Set.subset-univ Δ))
-
-pub mod Measurable where
-  pub cylinder_events_iff {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
-      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mα : MeasurableSpace α⦄ ⦃m : (i : ι) → MeasurableSpace (X i)⦄
-      {Δ : Set ι} {g : α → (i : ι) → X i}
-      → Measurable ⦃msβ = cylinder_events Δ⦄ g ↔ ((i : ι) → i ∈ Δ → Measurable λ (a : α). g a i)
-  cylinder_events_iff {ι} ⦃mα⦄ ⦃m⦄ {Δ} {g} =
-      simp (iff_comap-le, MeasurableSpace.comap-i_sup, MeasurableSpace.comap-comp)
-        (iff_by (simp i_sup-le_iffᵖ))
-
-  pub cylinder_event_apply {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃m : (i : ι) → MeasurableSpace (X i)⦄ {Δ : Set ι} {i : ι} (hi : i ∈ Δ)
-      → Measurable ⦃msα = cylinder_events Δ⦄ λ (f : (i : ι) → X i). f i
-  cylinder_event_apply {i} hi = (cylinder_events_iff ⦃mα = _⦄).0 (id ⦃mα = _⦄) i hi
-
-  pub eval-cylinder_events {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
-      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mα : MeasurableSpace α⦄ ⦃m : (i : ι) → MeasurableSpace (X i)⦄
-      {Δ : Set ι} {i : ι} {g : α → (i : ι) → X i} (hi : i ∈ Δ)
-      (hg : Measurable ⦃msβ = cylinder_events Δ⦄ g)
-      → Measurable λ (a : α). g a i
-  eval-cylinder_events hi hg = Measurable.comp ⦃mβ = _⦄ (Measurable.cylinder_event_apply hi) hg
-
-  pub cylinder_events-lambda {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
-      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃mα : MeasurableSpace α⦄ ⦃m : (i : ι) → MeasurableSpace (X i)⦄
-      (f : α → (i : ι) → X i) (hf : (i : ι) → Measurable λ (a : α). f a i)
-      → Measurable f
-  cylinder_events-lambda f hf = pi_iff.1 hf
-
-  -- The function `λ p. Function.update p.0 a p.1 : ((a : _) → X a) × X a → (a : _) → X a` is
-  -- measurable.
-  pub update-cylinder_events' {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃m : (i : ι) → MeasurableSpace (X i)⦄ ⦃dι : DecidableEq ι⦄ {Δ : Set ι} {i : ι}
-      → Measurable ⦃msα = MeasurableSpace.prod (cylinder_events Δ) (m i)⦄ ⦃msβ = cylinder_events Δ⦄
-          λ (p : ((i : ι) → X i) × X i). Function.update p.0 i p.1
-  unfolding Function.update
-  update-cylinder_events' {ι} ⦃cι⦄ {X} {Δ} {i} = (cylinder_events_iff ⦃mα = _⦄).1 λ j hj.
-      by_em (j ≡ i)
-        (λ h. rw h (
-          simp (dite-eq_left in_refl, Eq.rec_refl ι cι i λ x _. X x)
-            (measurable-snd ⦃msα = cylinder_events Δ⦄)))
+  pub to_sphere_ball_bound-pos : (n : ℕ) (ε : ℝ) → 𝟘 < to_sphere_ball_bound n ε
+  unfolding to_sphere_ball_bound
+  to_sphere_ball_bound-pos n ε =
+      by_em (n ≢ 0 × 𝟘 < ε)
+        (λ h. rw (ite-eq_left (enc h)) (
+          mul-pos ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 (lt_of_le_of_ne' zero-le h.0)) (
+            pow-pos (div-pos (lt-min (Real.to_nn_real-pos.1 h.1) Nat.of_nat-pos) Nat.of_nat-pos)
+              n)))
         λ h.
-          simp (dite-eq_right λ x. h (dec x))
-            ((cylinder_events_iff ⦃mα = _⦄).0 (measurable-fst ⦃msα = cylinder_events Δ⦄) j hj)
+          rw (ite-eq_right λ x. h (dec x))
+            (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ≥0 Nat.cast-one) refl)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃m : (i : ι) → MeasurableSpace (X i)⦄ where
-    pub unique_elim-cylinder_events : ⦃uqι : Unique ι⦄ → Measurable (unique_elim {α = X})
-    unfolding Eq.mpr unique_elim
-    unique_elim-cylinder_events = pi_iff.1 (
-        Unique.forall_iff.1
-          let e : (λ (x : X default). x) ≡ (λ (x : X default). unique_elim {α = X} x default) =
-              fun_ext λ x. sym (
-                Eq.rec_refl U U-coded ⟨ X default ⟩ (λ x _. x.carrier) x
-                  (in_eq (sym λ i. ⟨ X (Unique.eq_default default i) ⟩))) in
-            subst (λ (f : X default → X default). Measurable f) e id)
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃msE : MeasurableSpace E⦄ (μ : Measure E) ⦃borelE : BorelSpace E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃ahmμ : IsAddHaarMeasure μ⦄ {ε : ℝ} (hε : 𝟘 < ε)
+      (x : ↥ (sphere (𝟘 {α = E}) 𝟙)) where
+    -- A ball of radius `ε` on the unit sphere in a real normed space has measure at least
+    -- `to_sphere_ball_bound n ε * μ (ball 𝟘 𝟙)`, where `n` is the dimension of the space,
+    -- `to_sphere_ball_bound n ε` is a lower estimate that depends only on the dimension and
+    -- `ε`, which is positive for positive `n` and `ε`.
+    pub to_sphere_ball_bound-mul-measure-unit_ball-le-to_sphere-ball :
+        ↑ℝ≥0∞ (to_sphere_ball_bound (finrank ℝ E) ε) * ⟦ μ ⟧ (ball 𝟘 𝟙) ≤ ⟦ to_sphere μ ⟧ (ball x ε)
+    unfolding EnnReal.of_real to_sphere_ball_bound
+    to_sphere_ball_bound-mul-measure-unit_ball-le-to_sphere-ball =
+        le_trans main (measure_mono (Metric.ball-subset-ball (min-le_left ε (# 2))))
+      where
+        ne0 : x.0 ≢ 𝟘
+        ne0 e =
+            one-ne-zero ⦃h = NeZero.char_zero_one⦄
+              (sym (norm-eq_of_mem-sphere x) ∙ ap (λ y. ‖ y ‖) e ∙ norm-zero {E = E})
 
-    -- The function `Function.update f a : X a → (a : _) → X a` is always measurable. This doesn't
-    -- require `f` to be measurable. This should not be confused with the statement that
-    -- `Function.update f a x` is measurable.
-    pub update-cylinder_events : {Δ : Set ι} (f : (a : ι) → X a) ⦃dι : DecidableEq ι⦄ {a : ι}
-        → Measurable ⦃msβ = cylinder_events Δ⦄ (Function.update f a)
-    update-cylinder_events {Δ} f {a} =
-        comp ⦃mβ = MeasurableSpace.prod (cylinder_events Δ) (m a)⦄ ⦃mγ = cylinder_events Δ⦄
-          update-cylinder_events' (prod_mk_left ⦃m = _⦄)
+        nt : Nontrivial E
+        nt = Nontrivial.intro (witness₂ x.0 𝟘 ne0)
 
-    pub update-cylinder_events_left : ⦃dι : DecidableEq ι⦄ {Δ : Set ι} {a : ι} {x : X a}
-        → let l = cylinder_events Δ in
-          Measurable ⦃msα = l⦄ ⦃msβ = l⦄ λ (x' : (i : ι) → X i). Function.update x' a x
-    update-cylinder_events_left {Δ} {a} =
-        comp ⦃mα = cylinder_events Δ⦄ ⦃mβ = MeasurableSpace.prod (cylinder_events Δ) (m a)⦄
-          ⦃mγ = cylinder_events Δ⦄ update-cylinder_events' (prod_mk_right ⦃m = cylinder_events Δ⦄)
+        hn : 0 < finrank ℝ E
+        hn = Module.finrank-pos ⦃h = nt⦄
 
-    pub restrict-cylinder_events :
-        (Δ : Set ι) → Measurable ⦃msα = cylinder_events Δ⦄ (Set.dom_restrict {π = X} Δ)
-    unfolding Set.dom_restrict
-    restrict-cylinder_events Δ = (pi_iff ⦃msα = _⦄).1 λ i. cylinder_event_apply i.1
+        hδ : 𝟘 < min ε (# 2)
+        hδ = lt-min_iff.1 (hε, Nat.of_nat-pos)
 
-pub mod MeasurableSet where
-  -- A measurable set from the product sigma-algebra only depends on countably many coordinates.
-  pub eq-preimage-restrict-Countable {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ {s : Set ((i : ι) → α i)} (hs : MeasurableSet s)
-      → ∃₂ λ (I : Set ι) (t : Set ((a : ↥ I) → α a.0)).
-        Set.Countable I × s ≡ Set.dom_restrict I ⁻¹' t
-  unfolding Classical.choose Set.dom_restrict
-  eq-preimage-restrict-Countable {ι} {α} hs = dec (
-      MeasurableSpace.induction_on_inter
-        {C = λ u _. El (
-          ∃₂ᵖ λ (I : Set ι) (t : Set ((a : ↥ I) → α a.0)).
-            Set.Countableᵖ I ∧ᵖ u ≡ᵖ Set.dom_restrict I ⁻¹' t)}
-        (sym generate_from-square_cylinders)
-        (IsPiSystem.square_cylinders (λ _. MeasurableSpace.IsPiSystem-MeasurableSet)
-          λ i. unfold Set ◌∈ᵖ◌ in MeasurableSet.univ {α = α i})
-        (in_ex ∅ (in_ex ∅ (in_and Set.Countable.empty (in_eq (sym Set.preimage-empty)))))
-        (λ t ht.
-          obtain
-            (out_ex
-              let h : El (
-                    ∃₂ᵖ λ (S : Finset ι) (u : (i : ι) → Set (α i)).
-                      u ∈ᵖ Set.pi {ι = ι} Set.univ
-                          (λ i. Set.of_pred λ v. MeasurableSetᵖ {α = α i} v)
-                      ∧ᵖ t ≡ᵖ Set.pi ⟦ S ⟧ u) =
-                  unfold Set square_cylinders ◌∈ᵖ◌ in ht in
-                h)
-            λ S h. obtain (out_ex h) λ u h. in_ex ⟦ S ⟧ (
-              in_ex (Set.pi Set.univ λ i. u i.0) (
-                in_and (Finset.Countable-to_set S) (
-                  in_eq (
-                    out_eq (h ⬝₁)
-                    ∙ Set.ext λ x.
-                      (λ h. Set.mem-preimage.1 (Set.mem-pi.1 λ i _. Set.mem-pi.0 h i.0 i.1),
-                        λ h.
-                          Set.mem-pi.1
-                            λ i a. Set.mem-pi.0 (Set.mem-preimage.0 h) (i, a) (Set.mem-univ _)))))))
-        (λ t _ h. obtain (out_ex h) λ I h. obtain (out_ex h) λ u h.
-          in_ex I (in_ex (u ᶜ) (in_and (h ⬝₀) (in_eq (rw (out_eq (h ⬝₁), Set.preimage-compl))))))
-        (λ f _ _ hf.
-          let I : ℕ → Set ι = λ n. Classical.choose (hf n) in
-          let D = λ (n : ℕ).
-            Classical.indefinite_description _ (Classical.indefinite_description _ (hf n)).1 in
-          in_ex (⋃ I) (
-            in_ex (⋃ λ n. Set.dom_restrict (⋃ I) '' f n) (
-              in_and (Set.Countable.i_union λ n. (D n).1 ⬝₀) (
-                in_eq (
-                  Set.ext λ x.
-                    (λ h. obtain (Set.mem-i_union.0 h) λ n a. Set.mem-preimage.1 (
-                        Set.mem-i_union.1
-                          (∣ (n, (Set.mem-image _ _ _).1 (∣ (x, (a, refl)) ∣₁)) ∣₁)),
-                      λ h. obtain (Set.mem-i_union.0 (Set.mem-preimage.0 h)) λ n a.
-                        obtain ((Set.mem-image _ _ _).0 a) λ y b. Set.mem-i_union.1 (
-                          ∣ (n,
-                            rw (out_eq ((D n).1 ⬝₁)) (
-                              Set.mem-preimage.1 (
-                                subst (λ z. z ∈ (D n).0)
-                                  (ap
-                                    (λ (g : (a : ↥ (⋃ I)) → α a.0) (i : ↥ (I n)).
-                                      g (i.0, Set.mem-i_union.1 (∣ (n, i.1) ∣₁)))
-                                    b.1)
-                                  (Set.mem-preimage.0
-                                    (rw (out_eq ((D n).1 ⬝₁)) at b.0))))) ∣₁)))))))
-        _ hs)
+        hq : 𝟘 < min ε (# 2) / # 4
+        hq = div-pos hδ Nat.of_nat-pos
+
+        step1 :
+            ⟦ to_sphere μ ⟧ (ball x (min ε (# 2)))
+            ≡ ℕ↑ (finrank ℝ E)
+              * ⟦ μ ⟧ (Set.Ioo (𝟘 {α = ℝ}) 𝟙 • (ball x.0 (min ε (# 2)) ∩ sphere 𝟘 𝟙))
+        step1 =
+            to_sphere_apply' μ MeasurableSet.ball
+            ∙ ap (λ s. ℕ↑ (finrank ℝ E) * ⟦ μ ⟧ (Set.Ioo (𝟘 {α = ℝ}) 𝟙 • s))
+                (Subtype.image-ball x (min ε (# 2))
+                  ∙ ap (λ t. ball x.0 (min ε (# 2)) ∩ t) Set.of_pred-mem-eq)
+
+        step2 :
+            ⟦ μ ⟧ (ball ((𝟙 - min ε (# 2) / # 4) • x.0) (min ε (# 2) / # 4))
+            ≤ ⟦ μ ⟧ (Set.Ioo (𝟘 {α = ℝ}) 𝟙 • (ball x.0 (min ε (# 2)) ∩ sphere 𝟘 𝟙))
+        step2 = measure_mono (
+            ball-subset-sector_of_small_epsilon x.0 (norm-eq_of_mem-sphere x) (min ε (# 2)) hδ
+              (min-le_right ε (# 2)))
+
+        step3 :
+            ⟦ μ ⟧ (ball ((𝟙 - min ε (# 2) / # 4) • x.0) (min ε (# 2) / # 4))
+            ≡ EnnReal.of_real ((min ε (# 2) / # 4) ^ finrank ℝ E) * ⟦ μ ⟧ (ball 𝟘 𝟙)
+        step3 = add_haar-ball_of_pos μ _ hq
+
+        mδ : min (Real.to_nn_real ε) (# 2) ≡ Real.to_nn_real (min ε (# 2))
+        mδ = rw (Monotone.map-min Real.to_nn_real-Monotone, Real.to_nn_real-of_nat 2) refl
+
+        itl : {c : Ω} ⦃dc : Decidable c⦄ (a b : ℝ≥0) → El c → if◌then◌else◌ c a b ≡ a
+        itl a b h = ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. h))
+
+        bnd0 :
+            to_sphere_ball_bound (finrank ℝ E) ε
+            ≡ ℕ↑ (finrank ℝ E) * (min (Real.to_nn_real ε) (# 2) / # 4) ^ finrank ℝ E
+        bnd0 = itl _ _ (in_and (enc (ne_of_gt hn)) hε)
+
+        dv : ↑ℝ≥0∞ (min (Real.to_nn_real ε) (# 2) / # 4) ≡ EnnReal.of_real (min ε (# 2)) / # 4
+        dv =
+            EnnReal.coe-div (ne_of_gt Nat.of_nat-pos)
+            ∙ ap₂ ◌/◌ (ap EnnReal.of_nn_real mδ) (EnnReal.coe-of_nat 4)
+
+        rv :
+            EnnReal.of_real ((min ε (# 2) / # 4) ^ finrank ℝ E)
+            ≡ (EnnReal.of_real (min ε (# 2)) / # 4) ^ finrank ℝ E
+        rv =
+            EnnReal.of_real-pow (le_of_lt hq) (finrank ℝ E)
+            ∙ ap (◌^ finrank ℝ E) (
+                EnnReal.of_real-div_of_pos Nat.of_nat-pos
+                ∙ ap (EnnReal.of_real (min ε (# 2)) /◌) (EnnReal.of_real-of_nat 4))
+
+        bnd :
+            ↑ℝ≥0∞ (to_sphere_ball_bound (finrank ℝ E) ε)
+            ≡ ℕ↑ (finrank ℝ E) * EnnReal.of_real ((min ε (# 2) / # 4) ^ finrank ℝ E)
+        bnd =
+            ap EnnReal.of_nn_real bnd0
+            ∙ EnnReal.coe-mul _ _
+            ∙ ap₂ ◌*◌ (EnnReal.coe-nat_cast (finrank ℝ E))
+                (EnnReal.coe-pow _ (finrank ℝ E) ∙ ap (◌^ finrank ℝ E) dv ∙ sym rv)
+
+        main :
+            ↑ℝ≥0∞ (to_sphere_ball_bound (finrank ℝ E) ε) * ⟦ μ ⟧ (ball 𝟘 𝟙)
+            ≤ ⟦ to_sphere μ ⟧ (ball x (min ε (# 2)))
+        main =
+            let e : ↑ℝ≥0∞ (to_sphere_ball_bound (finrank ℝ E) ε) * ⟦ μ ⟧ (ball 𝟘 𝟙)
+                ≡ ℕ↑ (finrank ℝ E)
+                  * ⟦ μ ⟧ (ball ((𝟙 - min ε (# 2) / # 4) • x.0) (min ε (# 2) / # 4)) =
+              ap (◌* ⟦ μ ⟧ (ball 𝟘 𝟙)) bnd
+              ∙ mul_assoc _ _ _
+              ∙ ap (ℕ↑ (finrank ℝ E) *◌) (sym step3) in
+            subst (λ z. z ≤ ⟦ to_sphere μ ⟧ (ball x (min ε (# 2)))) (sym e)
+              (subst
+                (λ z.
+                  ℕ↑ (finrank ℝ E)
+                    * ⟦ μ ⟧ (ball ((𝟙 - min ε (# 2) / # 4) • x.0) (min ε (# 2) / # 4))
+                  ≤ z)
+                (sym step1) (mul-le-mul' (le_refl _) step2))
+
+    -- A ball of radius `ε` on the unit sphere in a real normed space has measure at least
+    -- `to_sphere_ball_bound n ε * μ (ball 𝟘 𝟙)`, where `n` is the dimension of the space,
+    -- `to_sphere_ball_bound n ε` is a lower estimate that depends only on the dimension and
+    -- `ε`, which is positive for positive `n` and `ε`.
+    --
+    -- This is a version stated in terms `Measure.real`.
+    pub to_sphere_ball_bound-mul-measure_real-unit_ball-le-to_sphere-ball :
+        ↑ℝ (to_sphere_ball_bound (finrank ℝ E) ε) * real μ (ball 𝟘 𝟙)
+        ≤ real (to_sphere μ) (ball x ε)
+    unfolding real
+    to_sphere_ball_bound-mul-measure_real-unit_ball-le-to_sphere-ball =
+        rw (EnnReal.to_real-mul, EnnReal.coe-to_real) at
+          (EnnReal.to_real_mono (measure-ne-top (to_sphere μ) _)
+            to_sphere_ball_bound-mul-measure-unit_ball-le-to_sphere-ball)
+
+pub from Measure use
+    to_sphere-is_open_pos_measure as Measure-to_sphere-is_open_pos_measure,
+    is_finite_measure_elem_sphere as Measure-is_finite_measure_elem_sphere,
+    sigma_finite_elem_real_ioi as Measure-sigma_finite_elem_real_ioi
+
+pub mod Integrable where
+  pub fun-norm-add_haar {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃msE : MeasurableSpace E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃nF : NormedSpace ℝ F⦄ ⦃ntE : Nontrivial E⦄ (μ : Measure E) ⦃fdE : FiniteDimensional ℝ E⦄
+      ⦃borelE : BorelSpace E⦄ ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄ {f : ℝ → F}
+      → Integrable (λ x. f ‖ x ‖) μ
+        ↔ IntegrableOn (λ (y : ℝ). y ^ (finrank ℝ E - 1) • f y) (Set.Ioi 𝟘) volume
+  unfolding EventuallyEqᵖ IntegrableOnᵖ Measure.volume_ioi_pow
+  fun-norm-add_haar {E} μ {f} =
+      let hs : MeasurableSet (｛ 𝟘 ｝ˢ ᶜ) = MeasurableSet.compl (MeasurableSet.singleton _) in
+      let a : Integrable (λ x. f ‖ x ‖) μ
+          ↔ Integrable (λ x. f ‖ x ‖) (Measure.restrict μ (｛ 𝟘 ｝ˢ ᶜ)) =
+        rw (restrict-compl-singleton 𝟘) Iff.rfl in
+      let h = simp (homeomorph_unit_sphere_prod_apply_snd-coe E) at (
+        MeasurePreserving.Integrable-comp-emb
+          (Measure.MeasurePreserving.homeomorph_unit_sphere_prod μ)
+          (Homeomorph.measurable_embedding _) {g = λ p. f p.1.0}) in
+      Iff.trans a (
+        Iff.trans (IntegrableOn.iff_comap-subtype_val hs) (
+          Iff.trans h (
+            Iff.trans (comp-snd_iff (Measure.to_sphere-ne-zero μ)) (
+              Iff.trans
+                (with_density_iff_Integrable-smul'
+                  (Measurable.EnnReal-of_real
+                    (Measurable.pow-const measurable-Subtype-coe (finrank ℝ E - 1)))
+                  (Eventually.of_forall λ x. EnnReal.of_real-lt-top))
+                (Iff.trans
+                  (integrable_congr (
+                    Eventually.of_forall λ x. in_eq (
+                      ap (◌• f x.0)
+                        (EnnReal.to_real-of_real (pow_nonneg (le_of_lt (Set.mem-Ioi.0 x.1)) _)))))
+                  (Iff.symm (IntegrableOn.iff_comap-subtype_val MeasurableSet.ioi)))))))
+
+pub mod IntegrableOn where
+  pub fun-norm-add_haar {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃msE : MeasurableSpace E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃nF : NormedSpace ℝ F⦄ ⦃ntE : Nontrivial E⦄ (μ : Measure E) ⦃fdE : FiniteDimensional ℝ E⦄
+      ⦃borelE : BorelSpace E⦄ ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄ {f : ℝ → F} {r : ℝ}
+      → IntegrableOn (λ x. f ‖ x ‖) (ball 𝟘 r) μ
+        ↔ IntegrableOn (λ y. y ^ (finrank ℝ E - 1) • f y) (Set.Ioo 𝟘 r) volume
+  unfolding ◌≤ᵖ◌
+  fun-norm-add_haar {E} μ {f} {r} =
+      Iff.trans (Iff.symm (Integrable.indicator_iff MeasurableSet.ball)) (
+        rw (fun_ext p) (
+          Iff.trans (Integrable.fun-norm-add_haar μ) (
+            Iff.trans (integrable_on_congr_fun (EqOn.fold q) MeasurableSet.ioi) (
+              Iff.trans (iff_Integrable_of_support-subset s)
+                (Integrable.indicator_iff MeasurableSet.ioo)))))
+    where
+      p : (x : E) → Set.indicator (ball 𝟘 r) (λ x. f ‖ x ‖) x ≡ Set.indicator (Set.Iio r) f ‖ x ‖
+      p x =
+          by_em (‖ x ‖ < r)
+            (λ h.
+              let hb : x ∈ ball 𝟘 r = Metric.mem-ball.1 (rw (dist-zero_right x) h) in
+              rw (Set.indicator_of_mem hb λ x. f ‖ x ‖, Set.indicator_of_mem (Set.mem-Iio.1 h) f))
+            λ n.
+              let nb : ¬ (x ∈ ball 𝟘 r) =
+                λ hb. n (rw (dist-zero_right x) at (Metric.mem-ball.0 hb)) in
+              rw (Set.indicator_of_not_mem nb λ x. f ‖ x ‖,
+                Set.indicator_of_not_mem (λ hi. n (Set.mem-Iio.0 hi)) f)
+
+      q : (y : ℝ)
+          → y ∈ Set.Ioi (𝟘 {α = ℝ})
+          → y ^ (finrank ℝ E - 1) • Set.indicator (Set.Iio r) f y
+            ≡ Set.indicator (Set.Ioo 𝟘 r) (λ y. y ^ (finrank ℝ E - 1) • f y) y
+      q y hy =
+          by_em (y < r)
+            (λ h.
+              ap (λ z. y ^ (finrank ℝ E - 1) • z) (Set.indicator_of_mem (Set.mem-Iio.1 h) f)
+              ∙ sym (
+                  Set.indicator_of_mem (Set.mem-Ioo.1 (Set.mem-Ioi.0 hy, h))
+                    λ y. y ^ (finrank ℝ E - 1) • f y))
+            λ n.
+              ap (λ z. y ^ (finrank ℝ E - 1) • z)
+                (Set.indicator_of_not_mem (λ hi. n (Set.mem-Iio.0 hi)) f)
+              ∙ smul-zero (y ^ (finrank ℝ E - 1))
+              ∙ sym (
+                  Set.indicator_of_not_mem (λ ho. n (Set.mem-Ioo.0 ho).1)
+                    λ y. y ^ (finrank ℝ E - 1) • f y)
+
+      s :
+          Function.support (Set.indicator (Set.Ioo 𝟘 r) λ y. y ^ (finrank ℝ E - 1) • f y)
+          ⊆ Set.Ioi 𝟘
+      s = dec (
+          Set.Subset.fold λ x hx.
+            Set.mem-Ioi.1
+              (Set.mem-Ioo.0 ((Set.mem-inter_iff x _ _).0 (rw Set.support-indicator at hx)).0).0)
+
+pub integral-fun-norm-add_haar {ℓ κ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+    ⦃msE : MeasurableSpace E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃nF : NormedSpace ℝ F⦄ ⦃ntE : Nontrivial E⦄ (μ : Measure E) ⦃fdE : FiniteDimensional ℝ E⦄
+    ⦃borelE : BorelSpace E⦄ ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄ (f : ℝ → F)
+    → ∫∂ μ (λ x. f ‖ x ‖)
+      ≡ finrank ℝ E
+        • Measure.real μ (ball 𝟘 𝟙)
+        • ∫∈ (Set.Ioi 𝟘) λ (y : ℝ). y ^ (finrank ℝ E - 1) • f y
+unfolding EnnReal.of_real Measure.volume_ioi_pow Set.Ioi
+integral-fun-norm-add_haar {E} μ f =
+    let p1 =
+      integral-Subtype-comap (MeasurableSet.compl (measurable_set-singleton 𝟘)) (λ x. f ‖ x ‖)
+      ∙ ap (λ ν. integral ν λ x. f ‖ x ‖) (restrict-compl-singleton 𝟘) in
+    let p2 =
+      MeasurePreserving.integral-comp (Measure.MeasurePreserving.homeomorph_unit_sphere_prod μ)
+        (Homeomorph.measurable_embedding _) λ p. f p.1.0 in
+    let p3 = integral-fun-snd λ x. f x.0 in
+    let p4 =
+      integral-with_density-eq-integral-smul
+        (Measurable.Real-to_nn_real (Measurable.pow-const measurable-Subtype-coe (finrank ℝ E - 1)))
+        (λ q. f q.0)
+      ∙ ap (∫∂ (Measure.comap (λ self. self.0) volume))
+          (fun_ext λ x. NnReal.smul_def (Real.to_nn_real (x.0 ^ (finrank ℝ E - 1))) (f x.0)) in
+    let p5 =
+      integral-Subtype-comap MeasurableSet.ioi
+        λ a. ↑ℝ (Real.to_nn_real (a ^ (finrank ℝ E - 1))) • f a in
+    let p6 = set_integral_congr_fun MeasurableSet.ioi (
+      EqOn.fold λ x hx. ap (◌• f x) (
+        Real.coe-to_nn_real (x ^ (finrank ℝ E - 1))
+          (pow_nonneg (le_of_lt (Membership.mem-out hx)) _))) in
+    sym p1
+    ∙ ap (∫∂ (Measure.comap (λ s. s.0) μ))
+        (fun_ext λ x. ap f (sym (homeomorph_unit_sphere_prod_apply_snd-coe E x)))
+    ∙ p2
+    ∙ p3
+    ∙ ap (λ c. c • ∫∂ (Measure.volume_ioi_pow (finrank ℝ E - 1)) λ x. f x.0)
+        (Measure.to_sphere-real_apply_univ μ
+          ∙ sym (nsmul-eq-mul (finrank ℝ E) (Measure.real μ (ball 𝟘 𝟙))))
+    ∙ smul_assoc (finrank ℝ E) (Measure.real μ (ball 𝟘 𝟙)) _
+    ∙ ap (λ I. finrank ℝ E • Measure.real μ (ball 𝟘 𝟙) • I) (p4 ∙ p5 ∙ p6)
 
 -- ── rulesets
-pub ruleset simps = (mem-measurable_cylinders, mem-cylinder, mem-cylinderᵖ, cylinder-empty,
-    cylinder-eq-empty_iff, cylinder_events-univ, cylinder-univ)
-
-pub ruleset fun_prop = (Measurable.cylinder_event_apply, Measurable.update-cylinder_events,
-    Measurable.cylinder_events-lambda)
-
-pub ruleset gcongr = (cylinder_events_mono)
-
-pub ruleset grw_rules = (cylinder_events_mono)
-
-pub ruleset measurability = (MeasurableSet.of_mem-measurable_cylinders)
+pub ruleset simps =
+    (Measure.to_sphere_apply_univ, Measure.to_sphere-ne-zero, Measure.to_sphere-real_apply_univ)

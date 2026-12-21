@@ -3,7 +3,8 @@
 
 //= invalid: a bound doesn't hold
 
-trait T {}
-struct S<X: T>(X);
-struct W(S<u8>);
-fn main() -> u8 { 0 }
+fn g<F: Fn()>() {}
+fn main() -> u8 {
+    g::<unsafe fn()>();
+    0
+}

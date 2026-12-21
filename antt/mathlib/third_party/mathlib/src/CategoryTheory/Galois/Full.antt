@@ -1,336 +1,306 @@
--- Copyright (c) 2024 Christian Merten. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Fiber functors are (faithfully) full
+-- # Full subcategories of Galois categories
 --
--- Any (fiber) functor `F : 𝒞 ⥤ FintypeCat` factors via the forgetful functor
--- from finite `Aut F`-sets to finite sets. The induced functor
--- `H : 𝒞 ⥤ Action FintypeCat (Aut F)` is faithfully full. The faithfulness
--- follows easily from the faithfulness of `F`. In this file we show that `H` is also full.
---
--- ## Main results
---
--- - `PreGaloisCategory.exists_lift_of_Mono`: If `Y` is a sub-`Aut F`-set of `F.obj X`, there exists
---   a sub-object `Z` of `X` such that `F.obj Z ≅ Y` as `Aut F`-sets.
--- - `PreGaloisCategory.functor_to_action_full`: The induced functor `H` from above is full.
---
--- The main input for this is that the induced functor `H : 𝒞 ⥤ Action FintypeCat (Aut F)`
--- preserves connectedness, which translates to the fact that `Aut F` acts transitively on
--- the fibers of connected objects.
+-- Given a Galois category `C`, we introduce a class `ObjectProperty.IsGaloisSubcategory P`
+-- which allows to show that `ObjectProperty.FullSubcategory P` is also a Galois category.
 
-use mathlib.Basic.Logic.Basic.Classical
-from mathlib.CategoryTheory.Action.Basic use Action, Action-category, Action-coded, Actionᶜ
-use mathlib.CategoryTheory.Action.Basic.Action
-from mathlib.CategoryTheory.Action.Limits use Action-has_finite_coproducts
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Mono
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.Endomorphism use Aut, Aut-coded, Aut-group
+use mathlib.Algebra.Group.TransferInstance.Finite
 from mathlib.CategoryTheory.FintypeCat use FintypeCatᶜ
-from mathlib.CategoryTheory.Galois.Action use
-    PreGaloisCategory-preserves_finite_coproducts_action_fintype,
-    PreGaloisCategory-preserves_finite_products_action_fintype,
-    PreGaloisCategory-preserves_is_connected_action_fintype,
-    PreGaloisCategory-preserves_monomorphisms_action_fintype,
-    PreGaloisCategory-reflects_isomorphisms_action_fintype,
-    PreGaloisCategory-reflects_monomorphisms_action_fintype
+use mathlib.CategoryTheory.Functor.EpiMono.Functor
+from mathlib.CategoryTheory.Functor.ReflectsIso.Basic use reflects_isomorphisms_comp
 from mathlib.CategoryTheory.Galois.Basic use
-    GaloisCategory, GaloisCategory-to_pre_galois_category, PreGaloisCategory-has_binary_products,
-    PreGaloisCategory-has_finite_coproducts, PreGaloisCategory-mono_coprod
-from mathlib.CategoryTheory.Galois.Examples use
-    CategoryTheory-FintypeCat-fiber_functor_action_fintype,
-    CategoryTheory-FintypeCat-galois_category_action_fintype_cat
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.FintypeCat use Limits-FintypeCat-has_finite_colimits
-from mathlib.CategoryTheory.Limits.MonoCoprod use MonoCoprod-mono_ι
+    GaloisCategory, GaloisCategory-to_pre_galois_category, PreGaloisCategory,
+    PreGaloisCategory-FiberFunctor-encodes,
+    PreGaloisCategory-FiberFunctor-preserves_colimits_of_shape_single_obj,
+    PreGaloisCategory-FiberFunctor-preserves_epis,
+    PreGaloisCategory-FiberFunctor-preserves_finite_coproducts,
+    PreGaloisCategory-FiberFunctor-preserves_pullbacks,
+    PreGaloisCategory-FiberFunctor-preserves_terminal_objects,
+    PreGaloisCategory-FiberFunctor-reflects_isos,
+    PreGaloisCategory-has_colimits_of_shape_single_obj, PreGaloisCategory-has_finite_coproducts,
+    PreGaloisCategory-has_pullbacks, PreGaloisCategory-has_terminal, PreGaloisCategory-mono_coprod
+from mathlib.CategoryTheory.Limits.Creates use
+    CreatesColimit-to_reflects_colimit, CreatesColimitsOfShape-CreatesColimit,
+    preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape,
+    preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
+from mathlib.CategoryTheory.Limits.FullSubcategory use
+    creates_colimits_of_shape_full_subcategory_inclusion,
+    creates_limits_of_shape_full_subcategory_inclusion,
+    has_colimits_of_shape_of_closed_under_colimits, has_limits_of_shape_of_closed_under_limits
+from mathlib.CategoryTheory.Limits.MonoCoprod use MonoCoprod
 use mathlib.CategoryTheory.Limits.MonoCoprod.MonoCoprod
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    Discrete-preserves_colimits_of_shape, Discrete-preserves_limits_of_shape
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts.PreservesLimitPair
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesCoproduct
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryProduct-of, prod-fst, prod-lift, prod-lift-fst, prod-snd
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use fintype_walking_pair
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproduct, HasCoproduct-encodes, sigma_comparison-map-desc, ∐⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.Types.Basic.TypeCat
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Prelude.Algebra use DivInvMonoid-to_monoid, Group-to_div_inv_monoid
+from mathlib.CategoryTheory.Limits.Preserves.Finite use Discrete-preserves_colimits_of_shape
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteCoproducts
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
+    is_colimit_map_cocone_binary_cofan_equiv
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
+use mathlib.CategoryTheory.Limits.Shapes.FiniteProducts.HasFiniteCoproducts
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use WalkingCospan
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape use
+    ObjectProperty-IsClosedUnderColimitsOfShape-mere
+from mathlib.CategoryTheory.SingleObj use SingleObj, SingleObj-fin_category_of_fintype
+use mathlib.CategoryTheory.SingleObj.MulEquiv
+use mathlib.CategoryTheory.SingleObj.SingleObj
+from mathlib.Combinatorics.Quiver.SingleObj use Quiver-SingleObj-coded
+from mathlib.Instances.Parts.Limits use basics, categories, groups, limits
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    DivInvMonoid-to_monoid, Group, Monoid-to_mul_one_class, MulOne-to_mul
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, SameCode-refl, U, U-coded, ap, ap₂, dec, nonempty_elim, obtain,
-    obtain₂, obtain₃, recode, subst, sym, witness₃, ×_encodes, Π_encodes, Σ_coded, ⇓, ∃, ∃_encodes,
-    ∃₃, ∥∥₁_mere, ≡_encodes, ≡_mere, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Finite, Finite-encodes, Finite-of_fintype, Finiteᵖ, Set-Elem-sort, Set-has_compl,
-    Subtype-finite, ◌ᶜ
+    Coded, Enc, Fin, Mere, PEmpty, U, by_prf, enc, in_ex, nonempty_elim, obtain₂, obtain₃, Ω, ⇓, ∃,
+    ∥∥₁_map, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use Fin-fintype, Finite, Finite-of_fintype, Finiteᵖ, PEmpty-coded
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, ConcreteCategory, Discrete-coded, FullSubcategoryᶜ,
-    Functor-category, Functor-coded, HasColimit-encodes, HasLimit-encodes, IsIso, Iso-coded, Mono,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, PreservesColimit,
-    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    TypeCat-Fun-coded, TypeCat-Fun-concrete_category, TypeCat-Fun-fun_like,
-    TypeCat-Fun-fun_like-coe, WalkingPair, WalkingPair-coded, colimit-ι-desc, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-lift-π, mono_comp,
-    types, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Discrete, FullSubcategoryᶜ, ObjectProperty-faithful_ι, ObjectProperty-full_ι,
+    comp_preserves_colimits_of_shape, comp_preserves_limits_of_shape, is_colimit_of_reflects, types,
+    ⌜◌⌝, ⌜◌⌝ₛ, ◌ˢᵗ, ◌⋙◌, ◌⥤◌
+pub mod GaloisCategory where
+  pub from mathlib.CategoryTheory.Galois.Basic.GaloisCategory use has_fiber_functor, mk
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use Mono-of_Mono-map, map_mono
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full
+pub mod ObjectProperty where
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+      IsClosedUnderColimitsOfShape
+  pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty use
+      IsClosedUnderSubobjects, prop_of_Mono
+  pub from mathlib.CategoryTheory.ObjectProperty.FiniteLimits.ObjectProperty use
+      IsClosedUnderFiniteColimits
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      FullSubcategory, hom_mk, ι
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+      IsClosedUnderLimitsOfShape
 
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-mod IsIso where
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso use of_reflects_iso
-  pub from mathlib.CategoryTheory.Iso.IsIso use mono_of_iso
-
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
-
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
-        desc, hom_ext, map_iso, ι, ι-map_iso-inv_assoc
-
-mod ObjectProperty where
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
-        concrete_category
+  pub mod IsClosedUnderColimitsOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderColimitsOfShape use
+        iff_of_Equivalence
 
 pub mod PreGaloisCategory where
-  pub from mathlib.CategoryTheory.Galois.Action.PreGaloisCategory use
-      functor_to_action, reflects_monomorphisms_action_fintype
   pub from mathlib.CategoryTheory.Galois.Basic.PreGaloisCategory use
-      FiberFunctor, IsConnected, evaluation-Injective_of_IsConnected, nonempty_fiber_of_is_connected
-  pub from mathlib.CategoryTheory.Galois.Decomposition.PreGaloisCategory use
-      connected_component_unique, fiber_in_connected_component, has_decomp_ConnectedComponents'
+      FiberFunctor, has_colimits_of_shape_single_obj, mk, mono_induces_iso_on_direct_summand
 
-  pub mod PreservesIsConnected where
-    pub from mathlib.CategoryTheory.Galois.Basic.PreGaloisCategory.PreservesIsConnected use
-        preserves
+  pub mod FiberFunctor where
+    pub from mathlib.CategoryTheory.Galois.Basic.PreGaloisCategory.FiberFunctor use
+        mk, preserves_colimits_of_shape_single_obj
 
-mod Set where
-  pub from mathlib.Data.Set.CoeSort.Set use Elem
-  pub from mathlib.Data.Set.Operations.Set use range
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+pub mod ObjectProperty where
+  -- If `P` is a property of objects in a Galois category, the class
+  -- `IsGaloisSubcategory` expresses stability properties which imply that
+  -- the fullsubcategory given by `P` is also a Galois category.
+  pub record IsGaloisSubcategory {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+      (P : ObjectProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ (κ + 1)) where
+    -- If `C` has a terminal object, `P` is satisfied by it.
+    pub is_closed_under_limits_of_shape_discrete_p_empty :
+        IsClosedUnderLimitsOfShape 𝒞 P ⌜ Discrete (PEmpty {0}) ⌝ₛ
+    -- `P` is stable under pullbacks.
+    pub is_closed_under_limits_of_shape_walking_cospan :
+        IsClosedUnderLimitsOfShape 𝒞 P ⌜ WalkingCospan ⌝ₛ
+    -- `P` is stable under finite coproducts.
+    pub is_closed_under_colimits_of_shape_discrete : (ι : U {0})
+        → let instance cι = ι.coded in
+          Finite ι.carrier → IsClosedUnderColimitsOfShape 𝒞 P ⌜ Discrete ι.carrier ⌝ₛ
+    -- `P` is stable under quotients by finite groups.
+    pub is_closed_under_colimits_of_shape_single_obj : (G : U {κ}) (i : Group G.carrier)
+        → let instance i' = i in
+          Finite G.carrier
+          → IsClosedUnderColimitsOfShape 𝒞 P (SingleObj.category G.carrier ⦃cM = G.coded⦄)
+    pub is_closed_under_subobjects : IsClosedUnderSubobjects 𝒞 P
+    pub preserves_epimorphisms : Functor.PreservesEpimorphisms ⦃𝒟 = 𝒞⦄ (ObjectProperty.ι 𝒞 P)
+
+  abbrev pub IsGaloisSubcategoryᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
+  IsGaloisSubcategoryᵖ 𝒞 P = ⟪ IsGaloisSubcategory 𝒞 P ⟫
+
+  pub mod IsGaloisSubcategory where
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+      instance abbrev pub encodes {κ} :
+          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} → Enc (IsGaloisSubcategory 𝒞 P)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere {κ} :
+          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} → Mere (IsGaloisSubcategory 𝒞 P)
+      mere = Root.mere λ x _ _. x
+
+      pub mk {κ} :
+          ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+          (is_closed_under_limits_of_shape_discrete_p_empty : IsClosedUnderLimitsOfShape 𝒞 P
+            ⌜ Discrete (PEmpty {0}) ⌝ₛ)
+          (is_closed_under_limits_of_shape_walking_cospan : IsClosedUnderLimitsOfShape 𝒞 P
+            ⌜ WalkingCospan ⌝ₛ)
+          (is_closed_under_colimits_of_shape_discrete : (ι : U {0})
+            → let instance cι = ι.coded in
+              Finite ι.carrier → IsClosedUnderColimitsOfShape 𝒞 P ⌜ Discrete ι.carrier ⌝ₛ)
+          (is_closed_under_colimits_of_shape_single_obj : (G : U {κ}) (i : Group G.carrier)
+            → let instance i' = i in
+              Finite G.carrier
+              → IsClosedUnderColimitsOfShape 𝒞 P (SingleObj.category G.carrier ⦃cM = G.coded⦄))
+          (is_closed_under_subobjects : IsClosedUnderSubobjects 𝒞 P)
+          (preserves_epimorphisms : Functor.PreservesEpimorphisms (ObjectProperty.ι 𝒞 P))
+          → IsGaloisSubcategory 𝒞 P
+      mk is_closed_under_limits_of_shape_discrete_p_empty
+            is_closed_under_limits_of_shape_walking_cospan
+            is_closed_under_colimits_of_shape_discrete is_closed_under_colimits_of_shape_single_obj
+            is_closed_under_subobjects preserves_epimorphisms =
+          record {
+            is_closed_under_limits_of_shape_discrete_p_empty =
+                is_closed_under_limits_of_shape_discrete_p_empty;
+            is_closed_under_limits_of_shape_walking_cospan =
+                is_closed_under_limits_of_shape_walking_cospan;
+            is_closed_under_colimits_of_shape_discrete = is_closed_under_colimits_of_shape_discrete;
+            is_closed_under_colimits_of_shape_single_obj =
+                is_closed_under_colimits_of_shape_single_obj;
+            is_closed_under_subobjects = is_closed_under_subobjects;
+            preserves_epimorphisms = preserves_epimorphisms;
+          }
+
+  from IsGaloisSubcategory use
+      encodes as IsGaloisSubcategory-encodes, mere as IsGaloisSubcategory-mere
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {P : ObjectProperty (𝒞 ˢᵗ)} ⦃i : IsGaloisSubcategory 𝒞 P⦄ where
+      instance pub IsGaloisSubcategory-is_closed_under_limits_of_shape_discrete_p_empty :
+          IsClosedUnderLimitsOfShape 𝒞 P ⌜ Discrete (PEmpty {0}) ⌝ₛ
+      IsGaloisSubcategory-is_closed_under_limits_of_shape_discrete_p_empty =
+          i.is_closed_under_limits_of_shape_discrete_p_empty
+
+      instance pub IsGaloisSubcategory-is_closed_under_limits_of_shape_walking_cospan :
+          IsClosedUnderLimitsOfShape 𝒞 P ⌜ WalkingCospan ⌝ₛ
+      IsGaloisSubcategory-is_closed_under_limits_of_shape_walking_cospan =
+          i.is_closed_under_limits_of_shape_walking_cospan
+
+      instance pub IsGaloisSubcategory-is_closed_under_colimits_of_shape_discrete :
+          (ι : Type 0) ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
+          → IsClosedUnderColimitsOfShape 𝒞 P ⌜ Discrete ι ⌝ₛ
+      IsGaloisSubcategory-is_closed_under_colimits_of_shape_discrete ι ⦃finι⦄ =
+          i.is_closed_under_colimits_of_shape_discrete ⟨ ι ⟩ finι
+
+      instance pub IsGaloisSubcategory-is_closed_under_colimits_of_shape_single_obj :
+          (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
+          → IsClosedUnderColimitsOfShape 𝒞 P (SingleObj.category G)
+      IsGaloisSubcategory-is_closed_under_colimits_of_shape_single_obj G ⦃gG⦄ ⦃finG⦄ =
+          i.is_closed_under_colimits_of_shape_single_obj ⟨ G ⟩ gG finG
+
+      instance pub IsGaloisSubcategory-is_closed_under_subobjects : IsClosedUnderSubobjects 𝒞 P
+      IsGaloisSubcategory-is_closed_under_subobjects = i.is_closed_under_subobjects
+
+      instance pub IsGaloisSubcategory-preserves_epimorphisms :
+          Functor.PreservesEpimorphisms (ι 𝒞 P)
+      IsGaloisSubcategory-preserves_epimorphisms = i.preserves_epimorphisms
+
+    instance pub is_closed_under_colimits_of_shape_single_obj {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cufcP : IsClosedUnderFiniteColimits 𝒞 P⦄ (G : Type μ)
+        ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
+        → IsClosedUnderColimitsOfShape 𝒞 P (SingleObj.category G)
+    is_closed_under_colimits_of_shape_single_obj P ⦃cufcP⦄ G =
+        obtain₃ (Finite.exists_type-univ-Nonempty-MulEquiv G) λ (G' : U).
+          let instance cG' = G'.coded in
+          λ w.
+            let instance iw = w.to_monoid in
+            λ w h. nonempty_elim h λ e.
+              (IsClosedUnderColimitsOfShape.iff_of_Equivalence _ ⦃𝒥 = _⦄ ⦃𝒥' = _⦄
+                  (MulEquiv.to_single_obj_equiv e)).1
+                (cufcP.is_closed_under_colimits_of_shape ⟨ SingleObj G'.carrier ⟩
+                  (SingleObj.category G'.carrier)
+                  (SingleObj.fin_category_of_fintype G'.carrier ⦃ftM = w⦄))
+
+pub from ObjectProperty.IsGaloisSubcategory use
+    encodes as ObjectProperty-IsGaloisSubcategory-encodes,
+    mere as ObjectProperty-IsGaloisSubcategory-mere
+pub from ObjectProperty use
+    IsGaloisSubcategory-is_closed_under_limits_of_shape_discrete_p_empty as ObjectProperty-IsGaloisSubcategory-is_closed_under_limits_of_shape_discrete_p_empty,
+    IsGaloisSubcategory-is_closed_under_limits_of_shape_walking_cospan as ObjectProperty-IsGaloisSubcategory-is_closed_under_limits_of_shape_walking_cospan,
+    IsGaloisSubcategory-is_closed_under_colimits_of_shape_discrete as ObjectProperty-IsGaloisSubcategory-is_closed_under_colimits_of_shape_discrete,
+    IsGaloisSubcategory-is_closed_under_colimits_of_shape_single_obj as ObjectProperty-IsGaloisSubcategory-is_closed_under_colimits_of_shape_single_obj,
+    IsGaloisSubcategory-is_closed_under_subobjects as ObjectProperty-IsGaloisSubcategory-is_closed_under_subobjects,
+    IsGaloisSubcategory-preserves_epimorphisms as ObjectProperty-IsGaloisSubcategory-preserves_epimorphisms,
+    is_closed_under_colimits_of_shape_single_obj as ObjectProperty-is_closed_under_colimits_of_shape_single_obj
 
 pub mod PreGaloisCategory where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ} (F : 𝒞 ⥤ FintypeCatᶜ {μ}) ⦃galC : GaloisCategory 𝒞⦄ ⦃ffF : FiberFunctor F⦄ where
-      -- Let `X` be an object of a Galois category with fiber functor `F` and `Y` a sub-`Aut F`-set
-      -- of `F.obj X`, on which `Aut F` acts transitively (i.e. which is connected in the Galois
-      -- category of finite `Aut F`-sets). Then there exists a connected sub-object `Z` of `X` and
-      -- an isomorphism `Y ≅ F.obj X` as `Aut F`-sets such that the obvious triangle commutes.
-      --
-      -- For a version without the connectedness assumption, see
-      -- `PreGaloisCategory.exists_lift_of_Mono`.
-      pub exists_lift_of_Mono_of_IsConnected :
-          (X : C) (Y : Action (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F))
-          (i : Y
-            ⟶⟨ Actionᶜ (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F) ⟩
-              (functor_to_action F).obj X)
-          ⦃monoi : Mono i⦄
-          ⦃conY : IsConnected (Actionᶜ (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F)) Y⦄
-          → ∃₃
-              λ (Z : C) (f : Z ⟶⟨ 𝒞 ⟩ X)
-                  (u : Y
-                    ≅⟨ Actionᶜ (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F) ⟩
-                      (functor_to_action F).obj Z).
-                IsConnected 𝒞 Z × (Mono f × i ≡ u.hom ≫ functor_to_action F $₁ f)
-      exists_lift_of_Mono_of_IsConnected X Y i =
-          let instance c = (F.obj X).obj.coded in
-          let A = functor_to_action F in
-          nonempty_elim (nonempty_fiber_of_is_connected (Action.forget _ _) Y) λ y.
-            obtain₃
-              (fiber_in_connected_component F X
-                let instance d = Y.V'.obj.coded in ⟦ hom⟨ K ⟩ (⇓ i).hom ⟧ y)
-              λ Z f z (hz, (hc, hm)).
-                let instance e = PreservesIsConnected.preserves {F = A} ⦃conX = hc⦄ in
-                let instance m = hm in
-                let instance m' = Functor.map_mono A f in
-                obtain (connected_component_unique (Action.forget _ _) y z i (A $₁ f) (sym hz))
-                  λ u hu. witness₃ Z f u (hc, (hm,
-                    Injective.unfold
-                      (evaluation-Injective_of_IsConnected (Action.forget _ _) Y (A.obj X) y) i
-                      (u.hom ≫ A $₁ f)
-                      (rw (Functor.map-comp (Action.forget _ _) u.hom (A $₁ f),
-                          CategoryTheory.comp_apply
-                            ⦃cFC = λ a.
-                              let instance p = a.obj.coded in
-                              λ b. let instance q = b.obj.coded in TypeCat.Fun.coded⦄
-                            ⦃cCC = λ a. a.obj.coded⦄
-                            ⦃flFC = λ a.
-                              let instance p = a.obj.coded in
-                              λ b. let instance q = b.obj.coded in TypeCat.Fun.fun_like⦄
-                            ⦃conCFC = K⦄,
-                          hu)
-                        (sym hz))))
-        where
-          K :
-              ConcreteCategory
-                (FullSubcategoryᶜ ⌜ U {μ} ⌝ λ α. Finiteᵖ α.carrier)
-                (λ a b.
-                  let instance p = a.obj.coded in
-                  let instance q = b.obj.coded in TypeCat.Fun a.obj.carrier b.obj.carrier)
-                (λ a. a.obj.carrier)
-                ⦃flFC = λ a.
-                  let instance p = a.obj.coded in
-                  λ b. let instance q = b.obj.coded in TypeCat.Fun.fun_like⦄
-          K =
-              ObjectProperty.FullSubcategory.concrete_category
-                ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ λ α. Finiteᵖ α.carrier
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃pgC : PreGaloisCategory 𝒞⦄
+      ⦃mcC : MonoCoprod 𝒞⦄ where
+    instance pub full_subcategory :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃gsP : ObjectProperty.IsGaloisSubcategory 𝒞 P⦄
+        → PreGaloisCategory (FullSubcategoryᶜ 𝒞 P)
+    full_subcategory P =
+        mk (has_limits_of_shape_of_closed_under_limits (Discrete PEmpty) P)
+          (has_limits_of_shape_of_closed_under_limits WalkingCospan P)
+          (HasFiniteCoproducts.mk
+            λ n. has_colimits_of_shape_of_closed_under_colimits (Discrete (Fin n)) P)
+          (λ G g f.
+            let instance cG = G.coded in
+            let instance m = g.to_monoid in
+            let instance fi = f in
+            let instance ig = g in
+            has_colimits_of_shape_of_closed_under_colimits (SingleObj G.carrier)
+              ⦃𝒥 = SingleObj.category G.carrier⦄ P)
+          λ X Y i m.
+            let ι = ObjectProperty.ι 𝒞 P in
+            obtain₂
+              (mono_induces_iso_on_direct_summand (⇓ i).hom
+                ⦃monoi = Functor.map_mono ι i ⦃monof = m⦄⦄)
+              λ Z u h. nonempty_elim h λ h.
+                let Z' : ObjectProperty.FullSubcategory 𝒞 P = record {
+                  obj = Z;
+                  property' =
+                      ObjectProperty.prop_of_Mono P u
+                        ⦃monof = MonoCoprod.BinaryCofan-inr {A = X.obj} (BinaryCofan.mk (⇓ i).hom u)
+                          h⦄
+                        Y.property';
+                } in
+                in_ex Z' (
+                  in_ex (ObjectProperty.hom_mk u) (
+                    Nonempty.intro (
+                      is_colimit_of_reflects ι (
+                        Equiv.inv_fun
+                          (is_colimit_map_cocone_binary_cofan_equiv ι i (ObjectProperty.hom_mk u))
+                          h))))
 
-      -- Let `X` be an object of a Galois category with fiber functor `F` and `Y` a sub-`Aut F`-set
-      -- of `F.obj X`. Then there exists a sub-object `Z` of `X` and an isomorphism
-      -- `Y ≅ F.obj X` as `Aut F`-sets such that the obvious triangle commutes.
-      pub exists_lift_of_Mono :
-          (X : C) (Y : Action (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F))
-          (i : Y
-            ⟶⟨ Actionᶜ (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F) ⟩
-              (functor_to_action F).obj X)
-          ⦃monoi : Mono i⦄
-          → ∃₃
-              λ (Z : C) (f : Z ⟶⟨ 𝒞 ⟩ X)
-                  (u : Y
-                    ≅⟨ Actionᶜ (FintypeCatᶜ {μ}) (Aut (𝒞 ⥤ᶜ FintypeCatᶜ {μ}) F) ⟩
-                      (functor_to_action F).obj Z).
-                Mono f × u.hom ≫ functor_to_action F $₁ f ≡ i
-      exists_lift_of_Mono X Y i ⦃monoi⦄ =
-          let instance 𝒜 = Action.category in
-          let G = functor_to_action F in
-          obtain (has_decomp_ConnectedComponents' ⦃𝒞 = 𝒜⦄ Y) λ ι h1. obtain h1 λ hf h2.
-            obtain h2 λ f h3. obtain h3 λ t hc.
-              let I = ι.carrier in
-              let instance cι = ι.coded in
-              let instance fι : Finite I = dec hf in
-              let instance hC = has_colimits_of_shape_discrete C ⦃𝒞 = 𝒞⦄ I in
-              let instance hA = has_colimits_of_shape_discrete _ ⦃𝒞 = 𝒜⦄ I in
-              let instance cpf : HasCoproduct 𝒜 f = recode (
-                has_colimit_of_has_colimits_of_shape {ℓ ⊔ (μ + 1), μ, 0, 0}
-                  (Discrete.functor _ f)) in
-              let i' : (j : I) → f j ⟶⟨ 𝒜 ⟩ G.obj X = λ j. Limits.Sigma.ι 𝒜 f j ≫ t.hom ≫ i in
-              let Q = λ (j : I) (Z : C). (Z ⟶⟨ 𝒞 ⟩ X) × (f j ≅⟨ 𝒜 ⟩ G.obj Z) in
-              obtain
-                (Classical.axiom_of_choice ⦃cβ = λ (j : I). Σ_coded⦄
-                  {r = λ (j : I) (p : (Z : C) × Q j Z). i' j ≡ p.1.1.hom ≫ G $₁ p.1.0}
-                  λ (j : I).
-                    let S = Set.Elem (Set.range {0, 0} (λ (_ : Unit {0}). j) ᶜ) in
-                    obtain
-                      (exists_lift_of_Mono_of_IsConnected X (f j) (i' j)
-                        ⦃monoi = mono_comp _
-                          ⦃monog = MonoCoprod.mono_ι f j
-                            ⦃copiX = recode (
-                              has_colimit_of_has_colimits_of_shape {ℓ ⊔ (μ + 1), μ, 0, 0}
-                                (Discrete.functor 𝒜 λ (k : S). f k.0))⦄⦄
-                          _
-                          ⦃monof = mono_comp _
-                            ⦃monog = IsIso.mono_of_iso t.hom ⦃isof = Iso.is_iso_hom t⦄⦄ _⦄⦄
-                        ⦃conY = hc j⦄)
-                      λ Z h. obtain h λ g h'. obtain h' λ u hh. ∣ ((Z, (g, u)), hh.1.1) ∣₁)
-                λ g hs.
-                  let gZ = λ (j : I). (g j).0 in
-                  let gf = λ (j : I). (g j).1.0 in
-                  let gu = λ (j : I). (g j).1.1 in
-                  let H = λ (j : I). G.obj (gZ j) in
-                  let instance cpg : HasCoproduct 𝒞 gZ =
-                    recode
-                      (has_colimit_of_has_colimits_of_shape {ℓ, κ, 0, 0} (Discrete.functor 𝒞 gZ)) in
-                  let instance cpG : HasCoproduct 𝒜 H = recode (
-                    has_colimit_of_has_colimits_of_shape {ℓ ⊔ (μ + 1), μ, 0, 0}
-                      (Discrete.functor 𝒜 H)) in
-                  let pc : PreservesColimit (Discrete.functor 𝒞 gZ) G =
-                    mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape-preserves_colimit in
-                  let s = PreservesCoproduct.iso G gZ ⦃pcfG = pc⦄ in
-                  let w = Limits.Sigma.map_iso gu in
-                  let v = Iso.trans (Iso.symm t) (Iso.trans w (Iso.symm s)) in
-                  let D = Limits.Sigma.desc gf in
-                  let d = λ (j : I). G $₁ gf j in
-                  let k : s.inv ≫ G $₁ D ≡ w.inv ≫ t.hom ≫ i = Limits.Sigma.hom_ext _ _ λ b.
-                    ap (λ m. Limits.Sigma.ι 𝒜 H b ≫ m ≫ G $₁ D)
-                      (PreservesCoproduct.inv-hom G gZ ⦃pcfG = pc⦄)
-                    ∙ ap (Limits.Sigma.ι 𝒜 H b ≫◌) (sigma_comparison-map-desc G gZ X gf)
-                    ∙ colimit-ι-desc ⦃colF = dec cpG.out⦄ (Cofan.mk {f = H} (G.obj X) d)
-                        (Discrete.mk b)
-                    ∙ Cofan.mk-ι-app {f = H} (G.obj X) d (Discrete.mk b)
-                    ∙ sym (
-                        Limits.Sigma.ι-map_iso-inv_assoc gu b (t.hom ≫ i)
-                        ∙ ap ((gu b).inv ≫◌) (hs b)
-                        ∙ Iso.inv-hom-id_assoc (gu b) (d b)) in
-                  let e : G $₁ D ≡ v.inv ≫ i =
-                    (Iso.inv-comp-eq s).0 k
-                    ∙ sym (Category.assoc (s.hom ≫ w.inv) t.hom i ∙ Category.assoc s.hom w.inv _) in
-                  let m : Mono (v.inv ≫ i) =
-                    mono_comp _ ⦃monog = IsIso.mono_of_iso v.inv ⦃isof = Iso.is_iso_inv v⦄⦄ _ in
-                  witness₃ (∐⟨ 𝒞 ⟩ gZ) D v
-                    (Functor.Mono-of_Mono-map G ⦃rmF = reflects_monomorphisms_action_fintype F⦄
-                        (subst Mono (sym e) m),
-                      ap (v.hom ≫◌) e ∙ Iso.hom-inv-id_assoc v i)
+    pub fiber_functor_full_subcategory {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃gsP : ObjectProperty.IsGaloisSubcategory 𝒞 P⦄
+        (F : 𝒞 ⥤ FintypeCatᶜ {μ}) ⦃ffF : FiberFunctor F⦄
+        → FiberFunctor (ObjectProperty.ι 𝒞 P ⋙ F)
+    fiber_functor_full_subcategory P ⦃gsP⦄ F ⦃ffF⦄ =
+        let ι = ObjectProperty.ι 𝒞 P in
+        FiberFunctor.mk (comp_preserves_limits_of_shape ι F) (comp_preserves_limits_of_shape ι F)
+          (PreservesFiniteCoproducts.mk λ _. comp_preserves_colimits_of_shape ι F)
+          (Functor.preserves_epimorphisms_comp ι F)
+          (λ G g f.
+            let instance c = G.coded in
+            let instance m = g.to_monoid in
+            let instance s = SingleObj.category G.carrier in
+            let instance j = has_colimits_of_shape_single_obj ⦃𝒞 = 𝒞⦄ ⦃gG = g⦄ ⦃finG = f⦄ in
+            let instance k =
+              FiberFunctor.preserves_colimits_of_shape_single_obj ⦃gG = g⦄ ⦃finG = f⦄ ⦃ffF = ffF⦄ in
+            let instance l =
+              ObjectProperty.IsGaloisSubcategory-is_closed_under_colimits_of_shape_single_obj
+                ⦃i = gsP⦄ G.carrier ⦃gG = g⦄ ⦃finG = f⦄ in
+            comp_preserves_colimits_of_shape ι F)
+          (reflects_isomorphisms_comp ι F)
 
-    -- The by a fiber functor `F : 𝒞 ⥤ FintypeCat` induced functor
-    -- `PreGaloisCategory.functor_to_action F` to finite `Aut F`-sets is full.
-    instance pub functor_to_action_full {μ} :
-        (F : 𝒞 ⥤ FintypeCatᶜ {μ}) ⦃galC : GaloisCategory 𝒞⦄ ⦃ffF : FiberFunctor F⦄
-        → Functor.Full (functor_to_action F)
-    functor_to_action_full F = Functor.Full.mk λ X Y. Surjective.fold λ f.
-        let G = functor_to_action F in
-        let V = Action.category in
-        let u = prod-lift (𝟙⟨ V ⟩ (G.obj X)) f in
-        let e = PreservesLimitPair.iso G X Y in
-        let i = u ≫ e.inv in
-        let p = prod-fst 𝒞 in
-        let q = prod-snd 𝒞 in
-        let P = G $₁ p in
-        let Q = G $₁ q in
-        let h : i ≫ P ≡ _ =
-          Category.assoc u e.inv P
-          ∙ ap (u ≫◌) (PreservesLimitPair.iso-inv-fst G X Y)
-          ∙ prod-lift-fst _ f in
-        obtain
-          (exists_lift_of_Mono F _ _ i
-            ⦃monoi = Mono.intro λ W a b r.
-              sym (Category.assoc a i P ∙ ap (a ≫◌) h ∙ Category.comp-id a)
-              ∙ ap (◌≫ P) r
-              ∙ Category.assoc b i P
-              ∙ ap (b ≫◌) h
-              ∙ Category.comp-id b⦄)
-          λ Z H. obtain₂ H λ g v w.
-            let ψ = g ≫ p in
-            let hg : G $₁ g ≡ v.inv ≫ i = sym (Iso.inv-hom-id_assoc v _) ∙ ap (v.inv ≫◌) w.1 in
-            let hψ : G $₁ ψ ≡ v.inv =
-              Functor.map-comp G g p
-              ∙ ap (◌≫ P) hg
-              ∙ Category.assoc v.inv i P
-              ∙ ap (v.inv ≫◌) h
-              ∙ Category.comp-id v.inv in
-            obtain
-              (dec {P = ∃ λ k. ψ ≫ k ≡ 𝟙⟨ 𝒞 ⟩ Z × k ≫ ψ ≡ 𝟙⟨ 𝒞 ⟩ X}
-                (IsIso.of_reflects_iso ψ G ⦃isoFf = subst IsIso (sym hψ) (Iso.is_iso_inv v)⦄).out')
-              λ k hk. ∣ (k ≫ g ≫ q,
-                Functor.map-comp G k _
-                  ∙ ap₂ ◌≫◌
-                      (sym (Iso.hom-inv-id_assoc v _)
-                        ∙ ap (v.hom ≫◌) (
-                            ap (◌≫ (G $₁ k)) (sym hψ)
-                            ∙ sym (Functor.map-comp G ψ k)
-                            ∙ ap (λ t. G $₁ t) hk.0
-                            ∙ Functor.map-id G Z)
-                        ∙ Category.comp-id v.hom)
-                      (Functor.map-comp G g q)
-                  ∙ ap (v.hom ≫◌) (
-                      ap (◌≫ Q) hg
-                      ∙ Category.assoc v.inv i Q
-                      ∙ ap (v.inv ≫◌) (
-                          Category.assoc u e.inv Q
-                          ∙ ap (u ≫◌) (PreservesLimitPair.iso-inv-snd G X Y)
-                          ∙ limit-lift-π {F = Limits.pair V (G.obj X) (G.obj Y)} ⦃limitF = _⦄ _
-                              (Discrete.mk WalkingPair.right)))
-                  ∙ Iso.hom-inv-id_assoc v f) ∣₁
+pub from PreGaloisCategory use full_subcategory as PreGaloisCategory-full_subcategory
 
-pub from PreGaloisCategory use functor_to_action_full as PreGaloisCategory-functor_to_action_full
+pub mod GaloisCategory where
+  instance pub full_subcategory_of_is_galois_subcategory {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃galC : GaloisCategory 𝒞⦄
+      (P : ObjectProperty (𝒞 ˢᵗ)) ⦃gsP : ObjectProperty.IsGaloisSubcategory 𝒞 P⦄
+      → GaloisCategory (FullSubcategoryᶜ 𝒞 P)
+  full_subcategory_of_is_galois_subcategory {C} ⦃𝒞⦄ P = mk (enc h)
+    where
+      h : ∃ λ (F : ◌⥤◌ (FullSubcategoryᶜ 𝒞 P) (FullSubcategoryᶜ ⌜ U {κ} ⌝ λ α. Finiteᵖ α.carrier)).
+          PreGaloisCategory.FiberFunctor F
+      h = ∥∥₁_map (has_fiber_functor C) λ (F, g).
+          (ObjectProperty.ι 𝒞 P ⋙ F, PreGaloisCategory.fiber_functor_full_subcategory P F ⦃ffF = g⦄)
+
+pub from GaloisCategory use
+    full_subcategory_of_is_galois_subcategory as GaloisCategory-full_subcategory_of_is_galois_subcategory
+
+-- ── rulesets
+pub ruleset unmarked = (PreGaloisCategory.fiber_functor_full_subcategory)

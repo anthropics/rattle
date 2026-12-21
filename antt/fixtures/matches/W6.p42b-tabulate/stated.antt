@@ -1,15 +1,17 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+=== Jay
+3.8 root: [A : Type 0 , a : A , P : (b : A) → Id A a b → Type 0 , a₁ : P a refl , b : A , p : Id A a b ⊢ P b p]
+split p : Id A a b ; Δ₂ = ()
+case refl: [A : Type 0 , a : A , P : (b₁ : A) → Id A a b₁ → Type 0 , a₁ : P a refl , b : A , q₁ : a ≗ b ⊢ P b (J A a (λ k₂ _. Id A a k₂) refl b q₁)]
+  in hand q₁ : a ≗ b at A place [0]
+  Binder (scrutinee side): b ≔ a by J; Ξ = () → [A : Type 0 , a : A , P : (b₁ : A) → Id A a b₁ → Type 0 , a₁ : P a refl ⊢ P a refl]
+  leaf of clause 0: [A : Type 0 , a : A , P : (b₁ : A) → Id A a b₁ → Type 0 , a₁ : P a refl ⊢ P a refl]
+WALK clause 0: Λ has 7 binders: A₁ a₂ P₁ a₃ †b₃ †p₂ †p₃
 
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use tabulate
-
--- the clauses, stated of the compiler's term
-abbrev cl-tabulate-0 : (A : Type 0) (a₃ : Fin zero → A) → Id (Vec A zero) (tabulate {A = A} {n = zero} a₃) (nil)
-cl-tabulate-0 A a₃ = refl
-abbrev cl-tabulate-1 : (A : Type 0) (m₁ : ℕ) (a₄ : Fin (suc m₁) → A) → Id (Vec A (suc m₁)) (tabulate {A = A} {n = suc m₁} a₄) (cons (a₄ fz) (tabulate {A = A} {n = m₁} (λ i. a₄ (fs i))))
-cl-tabulate-1 A m₁ a₄ = refl
-abbrev wl-tabulate-0 : (A₁ : Type 0) (n₂ : ℕ) (a₅ : Fin n₂ → A₁) (a₆ : Fin zero → A₁) → Id (Vec A₁ zero) (tabulate {A = A₁} {n = zero} a₆) (nil)
-wl-tabulate-0 A₁ n₂ a₅ a₆ = refl
-abbrev wl-tabulate-1 : (A₂ : Type 0) (n₃ : ℕ) (a₇ : Fin n₃ → A₂) (f1₁ : ℕ) (a₈ : Fin (suc f1₁) → A₂) → Id (Vec A₂ (suc f1₁)) (tabulate {A = A₂} {n = suc f1₁} a₈) (cons (a₈ fz) (tabulate {A = A₂} {n = f1₁} (λ i. a₈ (fs i))))
-wl-tabulate-1 A₂ n₃ a₇ f1₁ a₈ = refl
+=== trans2
+3.8 root: [A : Type 0 , a : A , b : A , c : A , a₄ : Id A a b , a₅ : Id A b c ⊢ Id A a c]
+split a₅ : Id A b c ; Δ₂ = ()
+case refl: [A : Type 0 , a : A , b : A , c : A , a₄ : Id A a b , q₃ : b ≗ c ⊢ Id A a c]
+  in hand q₃ : b ≗ c at A place [0]
+  Binder (scrutinee side): c ≔ b by J; Ξ = (a₄) → [A : Type 0 , a : A , b : A , a₈ : Id A a b ⊢ Id A a b]
+  leaf of clause 0: [A : Type 0 , a : A , b : A , a₈ : Id A a b ⊢ Id A a b]
+WALK clause 0: Λ has 8 binders: A₂ a₉ b₄ †c₂ †a₁₀ †a₁₁ a₁₂ †a₁₃

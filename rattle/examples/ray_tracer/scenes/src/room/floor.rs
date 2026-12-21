@@ -1,120 +1,126 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Herringbone parquet, and a rug.
+//! What has gathered around the armchair.
 
-use crate::room::set::{Set, matte, shiny};
-use crate::room::texture::{grain, mottle, noise};
-use crate::tools::curves::{ramp, steps, wrap, zigzag};
+use crate::room::books::{WALNUT, pile};
+use crate::room::set::{BRASS, Set, matte, shiny};
+use crate::room::texture::{grain, mottle};
+use crate::tools::curves::{ramp, steps};
+use crate::tools::random::Random;
 use crate::tools::vector::{UP, V, v};
+use std::f64::consts::TAU;
 
-const RED: V = v(76.0, 20.0, 16.0);
-const NAVY: V = v(13.0, 16.0, 24.0);
-const CREAM: V = v(124.0, 102.0, 76.0);
-const OCHER: V = v(96.0, 56.0, 28.0);
-const TEAL: V = v(36.0, 48.0, 50.0);
+pub fn build(set: &mut Set) {
+    table(set, v(2440.0, 0.0, 1380.0));
+    lamp(set, v(1740.0, 0.0, 300.0));
+    painting(set, v(800.0, 1470.0, 0.0), 620.0, 480.0);
+    set.random = Random(477);
+    pile(set, v(700.0, 0.0, 1230.0), 5, 0.5, 350.0);
+    pile(set, v(3050.0, 0.0, 620.0), 6, 0.9, 340.0);
+}
 
-pub fn parquet(set: &mut Set) {
-    for row in steps(-10.0, 90.0, 1.0) {
-        for band in steps(-9.0, 9.0, 1.0) {
-            let start = v(80.0 * row + 960.0 * band, -10.0, 80.0 * row);
-            board(set, start, v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
-            let next = start + v(0.0, 0.0, 80.0);
-            board(set, next, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0));
+fn table(set: &mut Set, foot: V) {
+    let wood = |p: V| shiny(WALNUT * (1.2 * grain(p.x, p.z, 3.0)), 0.25);
+    for z in steps(-239.0, 239.0, 2.0) {
+        let half = (240.0 * 240.0 - z * z).sqrt();
+        let low = foot + v(-half, 542.0, z);
+        set.tiled(low, v(2.0 * half, 18.0, 2.0), v(12.0, 18.0, 2.0), wood);
+    }
+    let rim = &[(230.0, 540.0), (241.0, 549.0), (242.0, 559.0)];
+    set.lathe(foot, rim, 5.0, wood);
+    let stem = [
+        (8.0, 150.0),
+        (30.0, 170.0),
+        (30.0, 235.0),
+        (14.0, 250.0),
+        (30.0, 280.0),
+        (35.0, 310.0),
+        (27.0, 345.0),
+        (14.0, 400.0),
+        (11.0, 470.0),
+        (24.0, 485.0),
+        (13.0, 500.0),
+        (36.0, 538.0),
+    ];
+    let turned = |p: V| shiny(WALNUT * grain(p.y, p.x, 1.0), 0.25);
+    set.lathe(foot, &stem, 4.0, turned);
+    for angle in steps(0.2, TAU, TAU / 3.0) {
+        for t in steps(0.0, 1.0, 0.005) {
+            let p = v(25.0 + 215.0 * t, 16.0 + 185.0 * ramp(0.95, 0.05, t), 0.0).turn(angle);
+            let coat = shiny(WALNUT * grain(300.0 * t, 0.0, angle), 0.2);
+            set.ball(foot + p, 20.0 - 7.0 * t, coat);
         }
+    }
+    set.random = Random(907);
+    pile(set, foot + v(70.0, 560.0, -40.0), 2, 0.3, 280.0);
+    teacup(set, foot + v(-110.0, 562.0, 110.0));
+}
+
+fn teacup(set: &mut Set, cup: V) {
+    let china = shiny(v(215.0, 212.0, 200.0), 0.12);
+    let outline = [
+        (68.0, 11.0),
+        (40.0, 1.0),
+        (20.0, 3.0),
+        (33.0, 18.0),
+        (40.0, 40.0),
+        (43.0, 68.0),
+    ];
+    set.lathe(cup, &outline, 2.4, |_| china);
+    for a in steps(-2.0, 2.0, 0.05) {
+        let handle = cup + v(47.0 + 19.0 * a.cos(), 41.0 + 18.0 * a.sin(), 0.0).turn(0.3);
+        set.ball(handle, 3.4, china);
     }
 }
 
-fn board(set: &mut Set, start: V, along: V, across: V) {
-    if start.x < -680.0 || start.x > 5000.0 || start.z < -500.0 || start.z > 6000.0 {
-        return;
-    }
-    let oak = v(84.0, 47.0, 26.0).fade(v(100.0, 64.0, 37.0), set.pick(0.0, 1.0))
-        * set.pick(0.55, 1.05);
-    let (seed, gap, polish) = (
-        set.pick(0.0, 900.0),
-        set.pick(0.8, 2.4),
-        set.pick(0.8, 1.15),
+fn lamp(set: &mut Set, foot: V) {
+    let base = &[(120.0, 4.0), (118.0, 16.0), (30.0, 30.0), (8.0, 60.0)];
+    set.lathe(foot, base, 5.0, |_| BRASS);
+    let (elbow, head) = (foot + UP * 1280.0, foot + v(-100.0, 1500.0, 360.0));
+    set.taper(foot, elbow, 9.0, 8.0, BRASS);
+    set.ball(elbow, 19.0, BRASS);
+    set.rod(elbow + (elbow - head) * 0.3, head, 6.0, BRASS);
+    let mut dome = vec![(0.0, 0.0), (20.0, -5.0)];
+    dome.extend(
+        steps(0.2, 1.6, 0.1)
+            .iter()
+            .map(|a| (118.0 * a.sin(), 110.0 * a.cos() - 165.0)),
     );
-    let (rows, columns) = if start.z < 3000.0 && start.x < 3900.0 {
-        (48.0, 48.0)
-    } else {
-        (2.0, 1.0)
-    };
-    let (long, wide) = ((480.0 - gap) / rows, (80.0 - gap) / columns);
-    for a in steps(0.0, 479.9 - gap, long) {
-        for b in steps(0.0, 79.9 - gap, wide) {
-            let p = start + along * a + across * b;
-            let rim = if columns > 1.0 && (b < 1.0 || b > 75.0) {
-                0.55
-            } else {
-                1.0
-            };
-            let pores = 1.0 - 0.5 * ramp(0.2, 0.8, mottle(v(a / 9.0, b, 40.0 * seed), 11.0));
-            let (figure, wear) = (grain(a, b, seed) * pores * rim, mottle(p, 420.0));
-            let gloss = 0.27 * polish * figure * (1.0 - 0.5 * wear);
-            if p.x > -200.0 {
-                let size = along * long + across * wide + UP * 10.0;
-                set.block(
-                    p,
-                    size,
-                    shiny(
-                        oak * (figure * (1.0 + 0.25 * wear)) + v(3.0, 5.0, 8.0),
-                        gloss,
-                    ),
-                );
+    set.lathe(
+        head,
+        &dome,
+        4.0,
+        |p| if p.y > -55.0 {
+            BRASS
+        } else {
+            shiny(v(20.0, 30.0, 26.0), 0.6)
+        },
+    );
+}
+
+/// Hills in mist, framed.
+fn painting(set: &mut Set, low: V, wide: f64, tall: f64) {
+    for x in steps(0.0, wide, 2.0) {
+        for y in steps(0.0, tall, 2.0) {
+            let (edge, mut tint) = (x.min(y).min(wide - x).min(tall - y), v(170.0, 160.0, 138.0));
+            for hill in steps(0.0, 4.0, 1.0) {
+                let below = 0.66 * tall - 52.0 * hill
+                    + 46.0 * mottle(v(x, 0.0, 700.0 * hill), 170.0)
+                    - y;
+                let ink = 0.4 + 0.2 * hill - below / 260.0 + 0.12 * mottle(v(x, y, 0.0), 16.0);
+                if below > 0.0 {
+                    tint = v(170.0, 160.0, 138.0).fade(v(16.0, 19.0, 20.0), ink);
+                }
             }
+            let (depth, coat) = if edge < 18.0 {
+                (34.0, matte(WALNUT * 0.4))
+            } else if edge < 82.0 {
+                (20.0, shiny(v(206.0, 200.0, 184.0), 0.04))
+            } else {
+                (17.0, shiny(tint, 0.04))
+            };
+            set.block(low + v(x, y, 0.0), v(2.0, 2.0, depth), coat);
         }
     }
-}
-
-/// One ball for each knot.
-pub fn rug(set: &mut Set) {
-    let lay = |p: V| {
-        let ruck = 6.0 * ramp(0.2, 0.9, noise(v(p.x / 130.0, 0.0, p.z / 600.0)));
-        v(2750.0, 4.0 + ruck, 1850.0 + 6.0 * noise(p * 0.004)) + p.turn(0.05)
-    };
-    for z in steps(-720.0, 720.0, 3.2) {
-        for x in steps(-1050.0, 1050.0, 3.2) {
-            let p = v(x, 0.0, z);
-            let worn = design(x, z).fade(v(96.0, 72.0, 56.0), 0.1 + 0.3 * mottle(p, 240.0));
-            let (shade, stray) = (set.pick(0.55, 0.85), set.stray(0.6));
-            set.ball(lay(p) + stray, 3.0, matte(worn * shade));
-        }
-
-        // The fringe.
-        let tip = v(
-            set.pick(-1120.0, -1095.0),
-            -2.0,
-            z - 0.8 * wrap(z, 19.0) + 22.0 * noise(v((z / 19.0).floor() / 1.5, 0.0, 0.0)),
-        );
-        set.taper(lay(v(-1050.0, 0.0, z)), lay(tip), 1.4, 1.0, matte(CREAM));
-    }
-}
-
-/// Three borders, and a field with a diamond in it.
-fn design(x: f64, z: f64) -> V {
-    let (end, side) = (1050.0 - x.abs(), 720.0 - z.abs());
-    let (edge, run) = if end < side { (end, z) } else { (side, x) };
-    let diamond = (x.abs() / 30.0).floor() * 20.0 + (z.abs() / 20.0).floor() * 20.0;
-    if edge < 14.0 || (edge < 250.0 && zigzag(edge - 60.0, 130.0) < 5.0) {
-        NAVY
-    } else if edge > 60.0 && edge < 190.0 {
-        motif(NAVY, zigzag(run, 170.0), (edge - 125.0).abs(), 19.0)
-    } else if edge < 232.0 {
-        motif(CREAM, zigzag(run, 56.0), zigzag(edge - 37.0, 175.0), 10.0)
-    } else if zigzag(diamond - 340.0, 440.0) < 10.0 {
-        CREAM
-    } else if diamond < 340.0 || diamond > 780.0 {
-        motif(NAVY, x.abs(), z.abs(), 23.0)
-    } else {
-        motif(RED, zigzag(x, 260.0), zigzag(z, 220.0), 17.0).mix(RED, 0.25)
-    }
-}
-
-/// Noise looks designed once it is mirrored.
-fn motif(ground: V, a: f64, b: f64, size: f64) -> V {
-    let n = noise(v(a / size, b / size, size)) + noise(v(b / size, a / size, size));
-    let dye = [NAVY, CREAM, RED, OCHER, NAVY, TEAL][(12.0 + 3.5 * n) as usize % 6];
-    if n.abs() < 0.42 { ground } else { dye }
 }

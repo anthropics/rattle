@@ -1,21 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this brace is never closed
+ --> unread_text.rt:7:37
+  |
+7 | const FIRST: u8 = { fn a() { prove! { -- }} 1 };
+  |                                     ^
 
-// No pass reads an item that is only for tests. By its braces alone, each of these would end early.
+error: this brace is never closed
+  --> unread_text.rt:10:41
+   |
+10 | fn second(bytes: [u8; { fn b() { prove! { -- }} 1 }]) {}
+   |                                         ^
 
-#[cfg(test)]
-const FIRST: u8 = { fn a() { prove! { -- }} 1 };
+error: this brace is never closed
+  --> unread_text.rt:13:41
+   |
+13 | unsafe extern "C" { fn third() { prove! { -- }} }
+   |                                         ^
 
-#[cfg(test)]
-fn second(bytes: [u8; { fn b() { prove! { -- }} 1 }]) {}
+error: no token starts with this character
+  --> unread_text.rt:17:45
+   |
+17 |     unsafe extern "C" { macro_rules! fourth { ` } }
+   |                                             ^^^^^
 
-#[cfg(test)]
-unsafe extern "C" { fn third() { prove! { -- }} }
+error: this brace is never closed
+  --> unread_text.rt:20:54
+   |
+20 |     fn fifth() { type Inner = [u8; { fn c() { prove! { -- }} 1 }]; }
+   |                                                      ^
 
-#[cfg(test)]
-mod tests {
-    unsafe extern "C" { macro_rules! fourth { ` } }
-
-    #[test]
-    fn fifth() { type Inner = [u8; { fn c() { prove! { -- }} 1 }]; }
-}
+found 5 errors

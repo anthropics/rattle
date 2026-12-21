@@ -1,341 +1,372 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each static holds MIR's initial value, and each thread local has its place.
+-- Descriptors and tables are in the image.
 
-from Prim.Native.Nat use Fin, min, suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.link.specs.Link use is_thread_local, slot_size
-from Rattle.object.specs.Object use Definition, symbol_of
-from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.types use contents-Contents as Kinds, symbol-Symbol as Symbol
-from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
-    Mapped, address_of, image_of, local_has_offset
-from Rattle.runtime_theory.specs.Lemmas.Memory.Locals use FitsRoom
-from Rattle.runtime_theory.specs.Lemmas.Memory.Statics use IsEmitted, each_weaken
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use Mapped, image_of
 from Rattle.runtime_theory.specs.Lemmas.Start use Space
-from Rattle.runtime_theory.specs.Lemmas.Theorem.Backend use HasStatics
-use Rattle.x86_processor.specs.Instruction as Processor
-use RattleBehavior.Behavior
-from RattleBehavior.Locals use layout_of_local, room_for_local
-from RattleDenotation.Context use Context, concrete, type_layout
+from RattleDenotation.Expressions use declares_method, impl_of, method_of
 from RattleDenotation.Program use Program
-from RattleFunction.Agreement use Encodes, block_is, is_real
-from RattleFunction.Processor use Encoding, Routine
-from RattleFunction.Proofs.Blocks use by_test
+from RattleFunction.Processor use Image, Routine
 from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Rules use Extent
-from RattleLanguage.Options use all, bind, is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Static, StaticId, Term, ThreadLocal, Ty
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate
-from RattleLanguage.Value use BlockId, Provenance
-from RattleMachine.Statics use Placement, position_of
-from RattleMemory.Memory use Memory
-from RattleMini.Chunks use Chunk, Datum, contents_of, is_zero, pointers_in
-from RattleMini.Data use chunks_of, closed_context, local_contents, static_datum
-from RattleMini.Item use Places, descriptor_item, local_item, static_item, table_item
-from RattleMini.Layouts use extent
-from RattleMiniProof.Data.Constants use AreRight, gives
-from RattleMiniProof.Data.Given use Defines, IsGiven
-from RattleMiniProof.Data.Loaded use address_in, holds_datum, is_addressed, is_at_address, is_mapped
-from RattleMiniProof.Host use Describes, IsAt
+from RattleLanguage.Options use is_some, traverse
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Impl, StaticId, TraitId
+from RattleLanguage.Types use
+    Concrete, Declarations, environment_by, from_args, instantiate, lookup, part_of, witness_of
+from RattleLanguage.Value use Callee
+from RattleMini.Chunks use Chunk, Datum, contents_of, pointer, size_of, total, zeros
+from RattleMini.Data use
+    descriptor_datum, method_word, part_word, rows, table_chunks, table_datum, word
+from RattleMini.Item use Item, Places, descriptor_item, function_item, table_item
+from RattleMiniProof.Data.Chunks use AllPlaced, byte_at, byte_in, in_first, in_rest
+from RattleMiniProof.Data.Encoding use digits_are_bytes
+from RattleMiniProof.Data.Given use IsGiven
+from RattleMiniProof.Data.Loaded use address_in, is_at_address, is_in_image, is_mapped
+from RattleMiniProof.Host use HasTables, HasWord, IsAt
 from RattleMiniProof.Objects.Layouts use extent_agrees
 from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, false, true, ◌&&◌
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-position_is_inside : (id : StaticId) (statics : List Static) (position : BlockId)
-    → position_of id statics ≡ some position
-    → position < length statics
-position_is_inside _ [] _ never = absurd (cc only never)
-position_is_inside id (first ∷ rest) position found =
-    by_test (eqb first.id id) (λ same. omega only (some-injective _ _ (rw same at found)))
-      λ differs.
-        let (later, is_later, is_next) = bind_found (position_of id rest) _ (rw differs at found) in
-        omega only (some-injective _ _ is_next, position_is_inside id rest later is_later)
+abbrev IsPlaced : Places → Chunk → Type 0
+IsPlaced places it = AllPlaced places [ it ]
 
-found_in : {A : Type 0} (it : Option A) → is_some it ≡ true → (a : A) × (it ≡ some a)
-found_in (some a) _ = (a, refl)
-found_in none never = absurd (cc only never)
+split : (places : Places) (first : Chunk) (rest : List Chunk)
+    → AllPlaced places (first ∷ rest)
+    → IsPlaced places first × AllPlaced places rest
+split _ (pointer _ _) _ placed = ((placed.0, tt), placed.1)
+split _ (Chunk.literal _) _ placed = (tt, placed)
+split _ (zeros _) _ placed = (tt, placed)
+
+is_inside : {A : Type 0} (list : List A) (index : ℕ) (a : A)
+    → get_elem? list index ≡ some a
+    → index < length list
+is_inside list index _ found =
+    let cases : (index < length list) ⊎ (length list < suc index) = omega in
+    elim cases [
+      | inl inside ↦ inside
+      | inr past ↦ absurd (cc only (found, get_elem?-eq-none list {n = index} (omega only past)))
+    ]
 
 mod _ (declarations : Declarations) where
-  has_extent : (ty : Concrete) (it : Extent)
-      → extent declarations ty ≡ some it
-      → (layout : Layout) × (layout_of declarations ty ≡ some layout)
-        × (layout.size ≡ it.size)
-        × (layout.align ≡ it.align)
-  has_extent ty _ found =
-      let (layout, has_layout, same) =
-        bind_found (layout_of declarations ty) _ (sym (extent_agrees declarations ty) ∙ found) in
-      (layout, has_layout, ap (λ (one : Extent). one.size) (some-injective _ _ same),
-        ap (λ (one : Extent). one.align) (some-injective _ _ same))
+  method_is_declared : (witness : Concrete) (trait : TraitId) (index : ℕ) (callee : Callee)
+      → method_of declarations witness trait index [] ≡ some callee
+      → (impl : Impl) × (impl_of declarations witness ≡ some impl)
+        × (trait ≡ impl.trait)
+        × (index < length impl.methods)
+  method_is_declared (witness_of id arguments) trait index _ found =
+      let (impl, is_impl, a) = bind_found (declarations.impls id) _ found in
+      let (environment, _, b) =
+        bind_found (instantiate declarations impl.generics (from_args arguments)) _ a in
+      let (entry, is_entry, c) = bind_found (get_elem? impl.methods index) _ b in
+      let (_, _, last) = bind_found (traverse (lookup environment) entry.1) _ c in
+      let (same, _) = only_if_found (eqb impl.trait trait) _ last in
+      (impl, is_impl, grind_qf only same, is_inside impl.methods index entry is_entry)
+  method_is_declared _ _ _ _ never = absurd (cc only never)
 
-  abbrev context_with : Environment → Context
-  context_with environment = record { declarations = declarations; environment = environment }
+  part_is_declared : (depth : ℕ) (witness : Concrete) (index : ℕ) (part : Concrete)
+      → part_of declarations depth witness index ≡ some part
+      → (impl : Impl) × (impl_of declarations witness ≡ some impl) × (index < length impl.parts)
+  part_is_declared (suc depth) (witness_of id arguments) index _ found =
+      let (impl, is_impl, a) = bind_found (declarations.impls id) _ found in
+      let (_, _, b) =
+        bind_found
+          (environment_by declarations.target (λ w i. part_of declarations depth w i) impl.generics
+            (from_args arguments))
+          _ a in
+      let (term, is_term, _) = bind_found (get_elem? impl.parts index) _ b in
+      (impl, is_impl, is_inside impl.parts index term is_term)
+  part_is_declared zero _ _ _ never = absurd (cc only never)
+  part_is_declared (suc _) _ _ _ never = absurd (cc only never)
 
-  record IsLaidOut {A : Type 0} (terms : List Term) (ty : Ty)
-      (next : Context → Concrete → Extent → Option A) (a : A) : Type 0 where
-    environment : Environment
-    own : Concrete
-    room : Extent
-    has_environment :
-        instantiate declarations (record { parameter_count = 0; terms = terms }) []
-        ≡ some environment
-    is_type : concrete (context_with environment) ty ≡ some own
-    has_room : extent declarations own ≡ some room
-    gives : next (context_with environment) own room ≡ some a
+  has_no_impl : (ty : Concrete) (layout : Layout)
+      → layout_of declarations ty ≡ some layout
+      → impl_of declarations ty ≡ none
+  has_no_impl (witness_of _ _) _ never = absurd (cc only never)
+  has_no_impl _ _ _ = refl
 
-  is_laid_out :
-      {A : Type 0} (terms : List Term) (ty : Ty) (next : Context → Concrete → Extent → Option A)
-      (a : A)
-      → bind (closed_context declarations terms) (λ context.
-        bind (concrete context ty) λ own. bind (extent declarations own) (next context own))
-        ≡ some a
-      → IsLaidOut terms ty next a
-  is_laid_out terms ty next _ found =
-      let then =
-        λ (context : Context) (own : Concrete). bind (extent declarations own) (next context own) in
-      let first = λ (context : Context). bind (concrete context ty) (then context) in
-      let (_, has_context, more) = bind_found (closed_context declarations terms) first found in
-      let (environment, has_environment, same) =
-        bind_found (instantiate declarations (record { parameter_count = 0; terms = terms }) [])
-          (λ it. some (context_with it)) has_context in
-      let context = context_with environment in
-      let (own, is_type, rest) =
-        bind_found (concrete context ty) (then context)
-          (ap first (some-injective _ _ same) ∙ more) in
-      let (room, has_room, last) = bind_found (extent declarations own) (next context own) rest in
-      record {
-        environment = environment;
-        own = own;
-        room = room;
-        has_environment = has_environment;
-        is_type = is_type;
-        has_room = has_room;
-        gives = last;
-      }
+  mod _ (witness : Concrete) (impl : Impl) where
+    method_cases : (index : ℕ) (it : Chunk)
+        → method_word declarations witness impl index ≡ some it
+        → (found : Option Callee) → method_of declarations witness impl.trait index [] ≡ found
+        → (size_of it ≡ 8)
+          × ((callee : Callee) → found ≡ some callee → it ≡ pointer (descriptor_item callee) 8)
+          × (declares_method witness impl.trait index impl ≡ true → is_some found ≡ true)
+    method_cases _ _ gives (some _) is_found =
+        let same = some-injective _ _ (rw is_found at gives) in
+        (ap size_of (sym same),
+          λ _ is_it.
+            sym same ∙ ap (λ it. pointer (descriptor_item it) 8) (some-injective _ _ is_it),
+          λ _. refl)
+    method_cases _ _ gives none is_found =
+        let (is_not, same) = only_if_found _ (zeros 8) (rw is_found at gives) in
+        (ap size_of (sym same), λ _ never. absurd (cc only never),
+          λ declares. absurd (grind_qf only (declares, is_not)))
 
-  pub local_found : (id : StaticId) (contents : Contents)
-      → local_contents declarations id ≡ some contents
-      → (layout : Layout) × (layout_of_local declarations id ≡ some layout)
-        × (contents ≡ Kinds.ThreadLocal layout.size layout.align)
-  unfolding local_contents
-  local_found id contents found =
-      let next : Context → Concrete → Extent → Option Contents =
-        λ _ _ room. some (Kinds.ThreadLocal room.size room.align) in
-      let (item, is_item, more) =
-        bind_found (declarations.thread_locals id)
-          (λ item. bind (closed_context declarations item.terms) λ context.
-            bind (concrete context item.type)
-              λ own. bind (extent declarations own) (next context own))
-          found in
-      let it = is_laid_out item.terms item.type next contents more in
-      let (layout, has_layout, size, align) = has_extent it.own it.room it.has_room in
-      (layout,
-        ap
-            (λ (found : Option ThreadLocal). bind found λ one.
-              bind (instantiate declarations (record { parameter_count = 0; terms = one.terms }) [])
-                λ terms. type_layout (context_with terms) one.type)
-            is_item
-          ∙ ap
-              (λ (found : Option Environment).
-                bind found λ terms. type_layout (context_with terms) item.type)
-              it.has_environment
-          ∙ ap (λ found. bind found (layout_of declarations)) it.is_type
-          ∙ has_layout,
-        sym (some-injective _ _ it.gives) ∙ λ i. Kinds.ThreadLocal (sym size i) (sym align i))
+    part_cases : (index : ℕ) (it : Chunk)
+        → part_word declarations witness impl index ≡ some it
+        → (found : Option Concrete)
+        → part_of declarations declarations.limits.max_type_depth witness index ≡ found
+        → (size_of it ≡ 8)
+          × ((part : Concrete) → found ≡ some part → it ≡ pointer (table_item part) 0)
+          × (index < length impl.parts → is_some found ≡ true)
+    part_cases _ _ gives (some _) is_found =
+        let same = some-injective _ _ (rw is_found at gives) in
+        (ap size_of (sym same),
+          λ _ is_it. sym same ∙ ap (λ it. pointer (table_item it) 0) (some-injective _ _ is_it),
+          λ _. refl)
+    part_cases _ _ gives none is_found =
+        let (is_not, same) = only_if_found _ (zeros 8) (rw is_found at gives) in
+        (ap size_of (sym same), λ _ never. absurd (cc only never),
+          λ declares. absurd (grind_qf only (declares, is_not)))
 
-  pub local_fits : (id : StaticId) (it : Definition)
-      → symbol_of it ≡ Symbol.ThreadLocal id
-      → local_contents declarations id ≡ some it.contents
-      → FitsRoom declarations it
-  local_fits id it has_symbol found =
-      let (layout, has_layout, same) = local_found id it.contents found in
-      let fits : slot_size it.contents < room_for_local declarations id =
-        rw (same, has_layout) omega in
-      rw has_symbol fits
+    mod _ (places : Places) (address : Item → ℕ) where
+      record HasRow (chunks : List Chunk) (place index : ℕ) : Type 0 where
+        method : Chunk
+        part : Chunk
+        is_method : method_word declarations witness impl index ≡ some method
+        is_part : part_word declarations witness impl index ≡ some part
+        are_placed : IsPlaced places method × IsPlaced places part
+        fits : 16 * place + 16 ≤ total chunks
+        method_bytes :
+            (i : ℕ) → i < 8 → byte_at address chunks (16 * place + i) ≡ byte_in address method i
+        part_bytes :
+            (i : ℕ) → i < 8 → byte_at address chunks (16 * place + 8 + i) ≡ byte_in address part i
 
-pub datum_is_shared : (places : Places) (datum : Datum) (contents : Contents)
-    → contents_of places datum ≡ some contents
-    → is_thread_local contents ≡ false
-unfolding contents_of
-datum_is_shared places datum _ found =
-    by_test (all is_zero datum.chunks && datum.is_writable)
-      (λ is_blank. ap is_thread_local (sym (some-injective _ _ (rw is_blank at found))))
-      λ is_other.
-        let (_, _, same) =
-          bind_found (pointers_in places 0 datum.chunks) _ (rw is_other at found) in
-        ap is_thread_local (sym (some-injective _ _ same))
-        ∙ by_test datum.is_writable (λ is. rw is) λ is_not. rw is_not
+      has_row : (count from : ℕ) (chunks : List Chunk)
+          → rows declarations witness impl count from ≡ some chunks
+          → AllPlaced places chunks
+          → (place : ℕ) → place < count
+          → HasRow chunks place (from + place)
+      has_row zero _ _ _ _ _ never = absurd (omega only never)
+      has_row (suc count) from chunks found placed place inside =
+          let (method, is_method, a) =
+            bind_found (method_word declarations witness impl from) _ found in
+          let (part, is_part, b) = bind_found (part_word declarations witness impl from) _ a in
+          let (rest, is_rest, c) =
+            bind_found (rows declarations witness impl count (suc from)) _ b in
+          let same = some-injective _ _ c in
+          let (first, more) = split places method _ (subst (AllPlaced places) (sym same) placed) in
+          let (second, others) = split places part rest more in
+          let sizes : (size_of method ≡ 8) × (size_of part ≡ 8) =
+            ((method_cases from method is_method _ refl).0,
+              (part_cases from part is_part _ refl).0) in
+          let past = λ (i : ℕ). in_rest address method (part ∷ rest) i in
+          subst (λ all. HasRow all place (from + place)) same
+            ((elim place as (λ n. n < suc count → HasRow (method ∷ part ∷ rest) n (from + n)) [
+              | zero ↦ λ _.
+                  let here : from ≡ from + 0 = omega in
+                  subst (HasRow (method ∷ part ∷ rest) 0) here (record {
+                    method = method;
+                    part = part;
+                    is_method = is_method;
+                    is_part = is_part;
+                    are_placed = (first, second);
+                    fits = omega only sizes;
+                    method_bytes = λ i early.
+                        let at : 16 * 0 + i ≡ i = omega in
+                        ap (byte_at address (method ∷ part ∷ rest)) at
+                        ∙ in_first address method (part ∷ rest) i (omega only (early, sizes));
+                    part_bytes = λ i early.
+                        let at : 16 * 0 + 8 + i ≡ size_of method + i = omega only sizes in
+                        ap (byte_at address (method ∷ part ∷ rest)) at
+                        ∙ past i
+                        ∙ in_first address part rest i (omega only (early, sizes));
+                  })
+              | suc n ↦ λ below.
+                  let later = has_row count (suc from) rest is_rest others n (omega only below) in
+                  let here : suc from + n ≡ from + suc n = omega in
+                  let skips = λ (j : ℕ). past (size_of part + j) ∙ in_rest address part rest j in
+                  subst (HasRow (method ∷ part ∷ rest) (suc n)) here (record {
+                    method = later.method;
+                    part = later.part;
+                    is_method = later.is_method;
+                    is_part = later.is_part;
+                    are_placed = later.are_placed;
+                    fits = omega only (sizes, later.fits);
+                    method_bytes = λ i early.
+                        let at : 16 * suc n + i ≡ size_of method + (size_of part + (16 * n + i)) =
+                          omega only sizes in
+                        ap (byte_at address (method ∷ part ∷ rest)) at
+                        ∙ skips (16 * n + i)
+                        ∙ later.method_bytes i early;
+                    part_bytes = λ i early.
+                        let at : 16 * suc n + 8 + i
+                            ≡ size_of method + (size_of part + (16 * n + 8 + i)) =
+                          omega only sizes in
+                        ap (byte_at address (method ∷ part ∷ rest)) at
+                        ∙ skips (16 * n + 8 + i)
+                        ∙ later.part_bytes i early;
+                  })
+            ])
+              inside)
 
 mod _ (mapped : Mapped) {program : Program} {places : Places} {is_listed : StaticId → Bool}
-    (given : IsGiven mapped program places is_listed) where
-  mod _ (space : Space) (symbol_for : Routine → Option Symbol) where
-    pub static_address : (id : StaticId) (address : ℕ)
-        → IsAt mapped.program.base places (static_item id) address
-        → (image_of mapped space symbol_for).static_address id ≡ address
-    static_address id _ (offset, found, is_at) =
-        omega only (is_at, (given.is_there (static_item id) offset found).0)
+    (given : IsGiven mapped program places is_listed) (space : Space)
+    (symbol_for : Routine → Option Symbol) where
+  abbrev image : Image
+  image = image_of mapped space symbol_for
 
-    pub local_offset : (id : StaticId) (address : ℕ) (it : Layout)
-        → IsAt mapped.program.base places (local_item id) address
-        → layout_of_local program.declarations id ≡ some it
-        → (image_of mapped space symbol_for).thread_local_offset id it.size it.align ≡ some address
-    local_offset id address it (offset, found, is_at) has_layout =
-        let defines = given.local id offset found in
-        let (layout, is_layout, has_contents) =
-          local_found program.declarations id defines.it.contents defines.has_contents in
-        let same = some-injective _ _ (sym is_layout ∙ has_layout) in
-        let is_address : address_of mapped (Symbol.ThreadLocal id) ≡ address =
-          omega only (is_at, (given.is_there (local_item id) offset found).0) in
-        local_has_offset mapped space symbol_for id it.size it.align defines.is_item
-          defines.has_symbol
-          (has_contents ∙ ap (λ (one : Layout). Kinds.ThreadLocal one.size one.align) same)
-        ∙ ap some is_address
+  abbrev base : ℕ
+  base = mapped.program.base
 
-  abbrev choice_at : (origin : ℕ) → Fin (suc (address_space program.declarations.target - 2))
-  choice_at origin = (min (origin - 1) (address_space program.declarations.target - 2), omega)
+  abbrev address : Item → ℕ
+  address = address_in mapped places
 
-  abbrev placement : Placement program.declarations.target
-  placement = record {
-    of_static = λ id. address_of mapped (Symbol.Static id);
-    of_nans = λ _. 0;
-    of_function = λ _ callee. choice_at (address_in mapped places (descriptor_item callee) + 8);
-    of_table = λ _ witness. choice_at (address_in mapped places (table_item witness));
-  }
+  record HasChunks (at : ℕ) (chunks : List Chunk) : Type 0 where
+    are_placed : AllPlaced places chunks
+    each : (i : ℕ) → i < total chunks → image.bytes (at + i) ≡ some (byte_at address chunks i)
 
-  is_chosen : (origin : ℕ) → (0 < origin) × (origin < 2 ^ 48) → (choice_at origin).0 + 1 ≡ origin
-  is_chosen _ is_small =
-      let space : address_space program.declarations.target ≡ 2 ^ 64 =
-        ap address_space given.is_for_x86 in
-      omega only (is_small, space)
-
-  abbrev Described : Provenance → Type 0
-  Described = Describes mapped.program.base places
-
-  abbrev Stands : Encoding
-  Stands it n =
-      (memory : Memory)
-      → ((id : BlockId) → id < length program.statics → block_is is_real memory id ≡ true)
-      → Encodes Described memory it n
-
-  are_right : (inside : StaticId)
-      → AreRight program placement inside is_listed places (address_in mapped places) Stands
-  are_right _ = record {
-    is_for_x86 = given.is_for_x86;
-    plain = λ _ _ _. (refl, tt);
-    blank = λ _ _ _. tt;
-    is_mapped = λ item placed. omega only (is_mapped mapped places given item placed);
-    function = λ callee placed.
-        let item = descriptor_item callee in
-        let same = is_chosen _ (omega only (is_mapped mapped places given item placed)) in
-        (same, λ _ _ _. (refl, (_, is_at_address mapped places item placed, same)));
-    table = λ witness placed.
-        let item = table_item witness in
-        let same = is_chosen _ (omega only (is_mapped mapped places given item placed)) in
-        (omega only same,
-          λ _ _ _. (refl,
-            subst⁻¹ (IsAt mapped.program.base places item) same
-              (is_at_address mapped places item placed)));
-    static = λ id listed placed.
-        let (position, is_position) =
-          found_in (position_of id program.statics) (given.are_listed id listed) in
-        let (offset, found, _) = is_at_address mapped places (static_item id) placed in
-        (position, is_position, is_addressed mapped places given (static_item id) offset found,
-          λ _ _ are_real.
-            (refl, are_real position (position_is_inside id program.statics position is_position)));
-  }
-
-  is_emitted : (item : Static)
-      → Defines mapped
-          (static_item item.id)
-          0
-          (bind (static_datum program.declarations is_listed places item) (contents_of places))
-      → IsEmitted mapped program placement Described [] Unit item
-  unfolding static_datum
-  is_emitted item defines =
-      let declarations = program.declarations in
+  table_is_there : (it : Concrete) (at : ℕ)
+      → IsAt base places (table_item it) at
+      → (chunks : List Chunk) × (table_chunks program.declarations it ≡ some chunks)
+        × HasChunks at chunks
+  unfolding table_datum
+  table_is_there it at (offset, found, is_at) =
+      let defines = given.table it offset found in
       let (datum, is_datum, has_contents) =
-        bind_found (static_datum declarations is_listed places item) _ defines.has_contents in
-      let with_chunks : Extent → List Chunk → Option Datum = λ room chunks.
-        some (record { chunks = chunks; align = room.align; is_writable = item.writable }) in
-      let laid =
-        is_laid_out declarations item.terms item.type
-          (λ context own room.
-            bind (chunks_of is_listed places context own item.initial) (with_chunks room))
-          datum is_datum in
-      let environment = laid.environment in
-      let ty = laid.own in
-      let room = laid.room in
-      let context = context_with declarations environment in
+        bind_found (table_datum program.declarations it) _ defines.has_contents in
       let (chunks, are_chunks, same) =
-        bind_found (chunks_of is_listed places context ty item.initial) (with_chunks room)
-          laid.gives in
-      let (layout, has_layout, size, align) = has_extent declarations ty room laid.has_room in
-      let (value, is_value, represents) =
-        gives program placement item.id is_listed places (address_in mapped places) Stands
-          (are_right item.id) environment item.initial ty chunks layout are_chunks has_layout in
-      let own : Datum = record {
-        chunks = chunks;
-        align = room.align;
-        is_writable = item.writable;
-      } in
-      let holds =
-        holds_datum mapped places given own (mapped.program.offset (symbol_of defines.it))
-          defines.it.contents (ap (contents_of places) (some-injective _ _ same) ∙ has_contents) in
-      record {
-        context = context;
-        layout = layout;
-        bytes = represents.bytes;
-        has_context = (refl, laid.has_environment);
-        has_layout = ap (λ found. bind found (layout_of declarations)) laid.is_type ∙ has_layout;
-        has_bytes = ap (λ found. bind found (layout.encode 0)) is_value ∙ represents.encodes;
-        it = defines.it;
-        is_item = defines.is_item;
-        has_symbol = defines.has_symbol;
-        has_shape = (holds.size ∙ represents.size, holds.align ∙ sym align, holds.may_hold);
-        encodes = λ _ memory i are_real inside.
-            subst⁻¹ (Encodes Described memory (represents.bytes i))
-              (holds.each i (omega only (inside, represents.size)))
-              (represents.each i inside memory are_real);
-      }
+        bind_found (table_chunks program.declarations it) _ is_datum in
+      let own : Datum = record { chunks = chunks; align = 8; is_writable = false } in
+      let (placed, each) =
+        is_in_image mapped places given space symbol_for (table_item it) offset own found refl
+          (record {
+            it = defines.it;
+            is_item = defines.is_item;
+            has_symbol = defines.has_symbol;
+            has_contents = ap (contents_of places) (some-injective _ _ same) ∙ has_contents;
+          }) in
+      (chunks, are_chunks, record { are_placed = placed; each = rw is_at each })
 
-  untyped : (item : Static)
-      → IsEmitted mapped program placement Described [] Unit item
-      → IsEmitted mapped program placement (λ _. ⊥) [] ⊥ item
-  untyped _ it = record {
-    context = it.context;
-    layout = it.layout;
-    bytes = it.bytes;
-    has_context = it.has_context;
-    has_layout = it.has_layout;
-    has_bytes = it.has_bytes;
-    it = it.it;
-    is_item = it.is_item;
-    has_symbol = it.has_symbol;
-    has_shape = it.has_shape;
-    encodes = λ never. absurd never;
-  }
+  row_is_there : (witness : Concrete) (impl : Impl) (at index : ℕ)
+      → IsAt base places (table_item witness) at
+      → impl_of program.declarations witness ≡ some impl
+      → (index < length impl.methods) ⊎ (index < length impl.parts)
+      → (chunks : List Chunk) × HasChunks at chunks
+        × HasRow program.declarations witness impl places address chunks index index
+  row_is_there witness impl at index is_at is_impl inside =
+      let (chunks, are_chunks, has) = table_is_there witness at is_at in
+      let same : 0 + index ≡ index = omega in
+      (chunks, has,
+        subst (HasRow program.declarations witness impl places address chunks index) same (
+          has_row program.declarations witness impl places address
+            (suc (max (length impl.methods) (length impl.parts))) 0 chunks
+            (rw is_impl at are_chunks) has.are_placed index (omega only inside)))
 
-mod _ (source : Behavior.Source) (host : Processor.Host) (mapped : Mapped) {places : Places}
-    {is_listed : StaticId → Bool} (given : IsGiven mapped source.program places is_listed) where
-  pub has_statics : HasStatics source host mapped (Describes mapped.program.base places) [] Unit
-  has_statics = record {
-    placement = placement mapped given;
-    is_placed = λ _. refl;
-    each = each_weaken _ _ (is_emitted mapped given) source.program.statics given.statics;
-  }
+  has_pointer : (at start : ℕ) (chunks : List Chunk) (item : Item) (addend : ℕ) (it : Chunk)
+      → HasChunks at chunks
+      → start + 8 ≤ total chunks
+      → it ≡ pointer item addend
+      → addend < 16
+      → IsPlaced places it
+      → ((i : ℕ) → i < 8 → byte_at address chunks (start + i) ≡ byte_in address it i)
+      → IsAt base places item (address item) × HasWord image (at + start) (address item + addend)
+  has_pointer at start _ item addend _ has fits same is_small placed bytes =
+      let is_placed = (subst (IsPlaced places) same placed).0 in
+      (is_at_address mapped places item is_placed,
+        record {
+          is_word = omega only (is_small, is_mapped mapped places given item is_placed);
+          each = λ i early.
+              let here : at + start + i ≡ at + (start + i) = omega in
+              ap image.bytes here
+              ∙ has.each (start + i) (omega only (early, fits))
+              ∙ ap some (bytes i early ∙ ap (λ own. byte_in address own i) same);
+        })
 
-  pub are_typed : HasStatics source host mapped (λ _. ⊥) [] ⊥
-  are_typed = record {
-    placement = placement mapped given;
-    is_placed = λ _. refl;
-    each =
-        each_weaken _ _
-          (λ item defines. untyped mapped given item (is_emitted mapped given item defines))
-          source.program.statics given.statics;
+  with_no_addend : {at n : ℕ} → HasWord image at (n + 0) → HasWord image at n
+  with_no_addend {at} {n} = let same : n + 0 ≡ n = omega in subst (HasWord image at) same
+
+  pub has_tables : HasTables program.declarations image mapped.program.base places
+  unfolding descriptor_datum
+  has_tables = record {
+    descriptor = λ callee at (offset, found, is_at).
+        let chunks = [ pointer (function_item callee) 0 ] in
+        let (placed, each) =
+          is_in_image mapped places given space symbol_for (descriptor_item callee) offset
+            (descriptor_datum callee) found refl (given.descriptor callee offset found) in
+        let (is_there, has_word) =
+          has_pointer at 0 chunks (function_item callee) 0 _
+            (record { are_placed = placed; each = rw is_at each }) omega refl omega placed
+            λ i early.
+              let here : 0 + i ≡ i = omega in
+              ap (byte_at address chunks) here
+              ∙ in_first address (pointer (function_item callee) 0) [] i early in
+        let same : at + 0 ≡ at = omega in
+        (_, is_there,
+          subst (λ a. HasWord image a (address (function_item callee))) same
+            (with_no_addend has_word));
+    method = λ witness at trait index callee is_at found.
+        let (impl, is_impl, is_trait, inside) =
+          method_is_declared program.declarations witness trait index callee found in
+        let (chunks, has, row) = row_is_there witness impl at index is_at is_impl (inl inside) in
+        let cases =
+          method_cases program.declarations witness impl index row.method row.is_method _ refl in
+        let own = ap (λ it. method_of program.declarations witness it index []) (sym is_trait) in
+        let (is_there, has_word) =
+          has_pointer at (16 * index) chunks (descriptor_item callee) 8 row.method has
+            (omega only row.fits) (cases.1 callee (own ∙ found)) omega row.are_placed.0
+            row.method_bytes in
+        (_, (_, is_there, refl), has_word);
+    part = λ witness at index own is_at found.
+        let (impl, is_impl, inside) =
+          part_is_declared program.declarations _ witness index own found in
+        let (chunks, has, row) = row_is_there witness impl at index is_at is_impl (inr inside) in
+        let cases =
+          part_cases program.declarations witness impl index row.part row.is_part _ refl in
+        let (is_there, has_word) =
+          has_pointer at (16 * index + 8) chunks (table_item own) 0 row.part has
+            (omega only row.fits) (cases.1 own found) omega row.are_placed.1 row.part_bytes in
+        let same : at + (16 * index + 8) ≡ at + 16 * index + 8 = omega in
+        (_, is_there,
+          subst (λ a. HasWord image a (address (table_item own))) same (with_no_addend has_word));
+    has_all = λ witness at impl index is_at is_impl.
+        (λ inside.
+            let (_, _, row) = row_is_there witness impl at index is_at is_impl (inr inside) in
+            (part_cases program.declarations witness impl index row.part row.is_part _ refl).2
+              inside,
+          λ trait declares.
+            let facts : (trait ≡ impl.trait) × (index < length impl.methods) =
+              grind_qf only declares in
+            let (_, _, row) = row_is_there witness impl at index is_at is_impl (inl facts.1) in
+            ap (λ it. is_some (method_of program.declarations witness it index [])) facts.0
+            ∙ (method_cases program.declarations witness impl index row.method row.is_method _
+                  refl).2
+                (subst (λ it. declares_method witness it index impl ≡ true) facts.0 declares));
+    layout = λ ty at it is_at found.
+        let (chunks, are_chunks, has) = table_is_there ty at is_at in
+        let (fit, same) = only_if_found _ [ word it.size, word it.align ] (
+          rw (has_no_impl program.declarations ty it found, extent_agrees program.declarations ty,
+              found)
+            at are_chunks) in
+        let each = (subst (HasChunks at) (sym same) has).each in
+        (record {
+          is_word = grind_qf only fit;
+          each = λ i early.
+              each i (omega only early)
+              ∙ ap some (
+                  in_first address (word it.size) [ word it.align ] i early
+                  ∙ digits_are_bytes 8 it.size i early);
+        },
+          record {
+            is_word = grind_qf only fit;
+            each = λ i early.
+                let here : at + 8 + i ≡ at + (8 + i) = omega in
+                ap image.bytes here
+                ∙ each (8 + i) (omega only early)
+                ∙ ap some (
+                    in_rest address (word it.size) [ word it.align ] i
+                    ∙ in_first address (word it.align) [] i early
+                    ∙ digits_are_bytes 8 it.align i early);
+          });
+    differ = λ a b _ (first, is_first, at_first) (second, is_second, at_second).
+        let same : second ≡ first = omega only (at_first, at_second) in
+        given.tables_differ a b first is_first (is_second ∙ ap some same);
   }

@@ -1,37 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A contract that treats a frame as one more function, which takes the value that it waits for.
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none as None, some as Some
+from std.Path use ◌≡◌
 
-from Rattle.stack.specs.Machine use Contract
-from Rattle.stack.types use step-Step as Step
+abbrev pub Pops : {A : Type 0} (old : List A) → Option A → (new : List A) → Type 0
+Pops old None new = (old ≡ []) × (new ≡ [])
+Pops old (Some top) new = old ≡ top ∷ new
 
-pub record Pieces (State Task Frame Value : Type 0) : Type 1 where
-  pub Pre : State → Task → Type 0
-  pub Post : (old : State) → Task → (new : State) → Value → Type 0
-  pub Resumes : State → Frame → (given : Value) → Type 0
-  pub After : (old : State) → Frame → (given : Value) (new : State) → Value → Type 0
+abbrev pub pushed_on : {A : Type 0} (later earlier : List A) → List A
+pushed_on [] earlier = earlier
+pushed_on (first ∷ rest) earlier = pushed_on rest (first ∷ earlier)
 
-mod _ {State Task Frame Value : Type 0} (it : Pieces State Task Frame Value) where
-  mod _ (Goal : State → Value → Type 0) (now : State) where
-    abbrev pub EndsAfter : Task → Frame → Type 0
-    EndsAfter inner frame =
-        (middle : State) (given : Value)
-        → it.Post now inner middle given
-        → it.Resumes middle frame given
-          × ((new : State) (value : Value) → it.After middle frame given new value → Goal new value)
+abbrev pub on_top : {A : Type 0} → Option A → List A → List A
+on_top None below = below
+on_top (Some it) below = it ∷ below
 
-    -- The goal holds once the step has run to its end.
-    abbrev pub Ends : Step Task Frame Value → Type 0
-    Ends (Step.Done value) = Goal now value
-    Ends (Step.Tail next) =
-        it.Pre now next
-        × ((new : State) (value : Value) → it.Post now next new value → Goal new value)
-    Ends (Step.Call inner frame) = it.Pre now inner × EndsAfter inner frame
-
-  abbrev pub in_pieces : Contract {0} State Task Frame Value
-  in_pieces = record {
-    Pre = it.Pre;
-    Post = it.Post;
-    Awaits = λ frame old task middle inner. EndsAfter (it.Post old task) middle inner frame;
-  }
+unfoldable pub contents : {A : Type 0} (first : Option A) (pushed : List A) → List A
+contents first pushed = pushed_on pushed (on_top first [])

@@ -1,27 +1,23 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-macro_rules! labeled {
-    ($name:ident) => { concat!(stringify!($name), " is {}") };
-}
+//! Where items, impls and macros may be, and which of them a name means.
 
-macro_rules! here {
-    () => { line!() };
-}
+#[macro_use(count)]
+extern crate shelf as library;
 
-fn whereabouts() {
-    assert!(line!() == 13);
-    assert!(
-        here!() == 15
-    );
-    assert!(file!().ends_with("src/literals.rs") && module_path!().ends_with("::literals"));
-    assert!(include_str!("greeting.txt") == "say \"hello\"\n");
-    assert!(include_str![r"greeting.txt"] == include_str!("greeting\x2etxt"));
-}
+mod bodies;
+mod crates;
+mod literals;
+mod modules;
+mod order;
+mod words;
 
-pub fn check() {
-    whereabouts();
-    assert!(concat!("a", 'b', 0x10, -1_0, 2.50, true) == "ab16-102.50true");
-    assert!(stringify!(f ( a , b+1 )) == "f(a, b+1)");
-    assert!(format!(labeled!(width), 3).as_str() == "width is 3");
+fn main() {
+    bodies::check();
+    crates::check();
+    literals::check();
+    modules::check();
+    order::check();
+    words::check();
 }

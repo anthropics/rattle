@@ -1,9 +1,7 @@
--- expect: reject [ExtBoundaryScope] bad
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An extension type's faces are built from its OWN bound dimensions (docs/kernel/theory.md, row P4, and D9). To the
--- inner type the outer type's i is an ambient dimension like any other.
--- Twin: accept/cubical/ExtInnerFaceOverTheOuterDimensionTwin.
-
-bad : (A : Type 0) (u : A) → Type 0
-bad = λ A u. Ext (i. Ext (j. A) [j = i ↦ u]) []
+-- The family of an extension type is a (Kan) type under the binders; a cube in a PRETYPE with a
+-- boundary is written (i : 𝕀) → K [φ ↦ u] with the cubical subtype and stays a pretype.
+bad : (A : Type 0) (u : [⊤] → A) → Type 0
+bad = λ A u. Ext (i. [⊤] → A) [i = 0 ↦ u]

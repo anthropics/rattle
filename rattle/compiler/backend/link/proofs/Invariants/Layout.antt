@@ -2,36 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Layout {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Table
-pub mod Measure
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Measure {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.link.crate.given {𝓁} as goal
-from Rattle.link.specs.Internal.Layout use IsSettled, Owns
-from Rattle.link.specs.Internal.Measure use definitions_in
-from Rattle.link.specs.Link use definitions_of
+from Rattle.link.specs.Internal.Measure use IsMeasured, definitions_in
 from RattleLemmas.Lists use flat_map
-from RattleLemmas.Quantifiers use All
-from native.List use drop, length, take
-from std.List use map
+from native.List use take
+from std.List use ◌++◌
 from std.Path use ◌≡◌
 
-abbrev pub layout-definition_count : goal.layout-definition_count-given {0}
-layout-definition_count = record {
-  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
-      now.count ≡ length (flat_map (λ batch. batch) (take batch-index now.batch-iterator-initial));
+abbrev pub layout-measure-definition_count : goal.layout-measure-definition_count-given {0}
+layout-measure-definition_count = record {
+  loop-batch =
+      λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index. Unit;
 }
 
-abbrev pub layout-impl-Layout-a-owners : goal.layout-impl-Layout-a-owners-given {0}
-layout-impl-Layout-a-owners = record {
-  loop-object = λ now. loops.Counted now.object-iterator-initial now.object-iterator λ object-index.
+abbrev pub layout-measure-impl-Measure-a-add_all :
+    goal.layout-measure-impl-Measure-a-add_all-given {0}
+layout-measure-impl-Measure-a-add_all = record {
+  loop-definition = λ now.
+      loops.Counted now.definition-iterator-initial now.definition-iterator λ definition-index.
+        record {
+          measured : IsMeasured now.self.old;
+          added :
+              definitions_in now.self.old.items
+              ≡ definitions_in now.args.self.old.items ++ take definition-index now.definitions.now;
+        };
+}
+
+abbrev pub layout-measure-impl-Measure-a-add_batches :
+    goal.layout-measure-impl-Measure-a-add_batches-given {0}
+layout-measure-impl-Measure-a-add_batches = record {
+  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
       record {
-        objects : map (λ it. it.object.now) now.owners ≡ take object-index now.objects.now;
-        own : All (Owns now.self.now) now.owners;
-        first : now.first ≡ length (definitions_of (take object-index now.objects.now));
-        rest : definitions_in now.rest.now ≡ definitions_of (drop object-index now.objects.now);
-        settled : All (IsSettled now.self.now) now.rest.now;
-        count : now.first + length now.rest.now ≡ length now.self.now.items;
+        measured : IsMeasured now.self.old;
+        added :
+            definitions_in now.self.old.items
+            ≡ definitions_in now.args.self.old.items
+              ++ flat_map (λ batch. batch.now) (take batch-index now.batches.now);
       };
 }

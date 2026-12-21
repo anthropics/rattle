@@ -2,19 +2,20 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Families {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ForeignCall {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.lower.crate.given {𝓁} as goal
-from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
-from Rattle.lower.specs.Traits use own_below
-from native.List use length
+from Rattle.lower.specs.Making use count_to
+from Rattle.mir.specs.Meaning use operand_of
+use RattleLanguage.Syntax as Mir
+from std.List use map
 from std.Path use ◌≡◌
 
-abbrev pub families-argument_count : goal.families-argument_count-given {0}
-families-argument_count = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. now.count ≡ length (own_below (known_by now.cx.now) now.family.now index-at);
+abbrev pub foreign_call-define : goal.foreign_call-define-given {0}
+foreign_call-define = record {
+  loop-parameter = λ now.
+      loops.Ranged now.parameter-initial
+        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
+        λ parameter-at. map operand_of now.arguments ≡ map Mir.copy (count_to parameter-at);
 }

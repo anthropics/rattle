@@ -1,661 +1,881 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Reid Barton, Yury Kudryashov
+-- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Paracompact topological spaces
+-- # Sigma-compactness in topological spaces
 --
--- A topological space `X` is said to be paracompact if every open covering of `X` admits a locally
--- finite refinement.
---
--- The definition requires that each set of the new covering is a subset of one of the sets of the
--- initial covering. However, one can ensure that each open covering `s : ι → Set X` admits a
--- *precise* locally finite refinement, i.e., an open covering `t : ι → Set X` with the same index
--- set such that `(i : _) → t i ⊆ s i`, see lemma `precise_refinement`. We also provide a
--- convenience lemma `precise_refinement_Set` that deals with open coverings of a closed subset of
--- `X` instead of the whole space.
---
--- We also prove the following facts.
---
--- * Every compact space is paracompact, see instance `paracompact_of_compact`.
---
--- * A locally compact sigma compact Hausdorff space is paracompact, see instance
---   `paracompact_of_locally_compact_sigma_compact`. Moreover, we can choose a locally finite
---   refinement with sets in a given collection of filter bases of `𝓝 x`, `x : X`, see
---   `refinement_of_locally_compact-sigma_compact_of_nhds-basis`. For example, in a proper metric
---   space every open covering `⋃ λ i. s i` admits a refinement `⋃ λ i. ball (c i) (r i)`.
---
--- * Every paracompact Hausdorff space is normal.
---
--- * Every `EMetricSpace` is a paracompact space, see instance `Metric.paracompact_space` in
---   `mathlib.Topology.EMetricSpace.Paracompact`.
---
--- ## Tags
---
--- compact space, paracompact space, locally finite covering
+-- ## Main definitions
+-- * `IsSigmaCompact`: a set that is the union of countably many compact sets.
+-- * `SigmaCompactSpace X`: `X` is a σ-compact topological space; i.e., is the union
+--   of a countable collection of compact subspaces.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_le as Nat-has_le
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Data use basics, complete_lattices, finsets, sets
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Countable.Basic use Prod-countable
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Function.Function
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Order use basics, lattices, readings
+from mathlib.Logic.Encodable.Basic use Encodable
+use mathlib.Logic.Encodable.Basic.Encodable
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+use mathlib.Order.Filter.Basic.Filter
+from mathlib.Order.Filter.Defs use Filter-has_membership
+use mathlib.Order.Hom.Basic.OrderHomClass
+use mathlib.Order.RelIso.Basic.RelHomClass
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Option, Subtype, U, by_prf, dec, decode, enc, in_all, in_and, in_eq,
-    in_ex, in_exists, in_refl, none, obtain, obtain₂, obtain₃, out_and, out_eq, out_ex, out_false,
-    out_not, recode, some, suppose_not, sym, witness₂, ×_encodes, Π_coded', Π_encodes, Ω, ℕ,
-    →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∃₂, ∃₂ᵖ, ∃₃, ∥∥₁_congr, ∥∥₁_map, ↥◌, ◌+◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∖◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    Coded, CoeFun, El, Enc, Mere, Subtype, ap, back, by_prf, code_of, codes, dec, enc, fun_ext,
+    in_all, in_and, in_eq, in_ex, in_exists, in_not, max, mere, obtain, obtain₂, or_elim, out_and,
+    out_eq, refl, subst, suc, sym, witness₂, zero, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ↥◌, ◌+◌, ◌<◌, ◌→ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧,
+    ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, Finite-of_fintype, Finset, Set,
-    compl-le-compl, ge_of_eq, le_rfl, le_trans, ⋂∈, ⋃∈, ⋃◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, （◌，◌）, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    CompactSpace, Filter-has_membership, IsClosed, IsClosedEmbedding, IsOpen, IsOpenᵖ,
-    Prod-topological_space, R1Space, T2Space, TopologicalSpace, WeaklyLocallyCompactSpace, closure,
-    closure_minimal, interior, interior-subset, nhds, nhds-basis_opens, prod-mem-nhds,
-    r1_separation, subset-closure, 𝓝◌
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Countable, Finite, Finset, Finset-coded,
+    Finset-set_like, Finset-set_like-coe, FunLike, Inhabited, Injective, IsEmpty-subsingleton,
+    LinearOrder-to_max, Monotoneᵖ, Nat-countable, Nat-inhabited, Nat-linear_order, Nat-preorder,
+    OrderHomClass, Set, Set-Elem-sort, Set-complete_atomic_boolean_algebra,
+    Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff,
+    Set-has_union, Set-order_top, SetLike-has_membership, Sigma, Sigma-is_empty_left, Surjective,
+    classical_pred, eq-top_mono, exists_Surjective_nat, le-max_left, le-max_right, le_of_eq,
+    le_trans, nonempty_of_inhabited, not-le, set_of, ⋃∈, ⋃₀◌, ⋃◌, ◌''◌, ◌×ˢ◌, ◌⁻¹'◌, ◌⊆◌
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Topology.Compactness.Compact.CompactSpace
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Compactness.SigmaCompact use CompactExhaustion-fun_like-coe, SigmaCompactSpace
-use mathlib.Topology.Defs.Induced.IsEmbedding
-from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-from mathlib.Topology.LocallyFinite use LocallyFinite, LocallyFiniteᵖ
-use mathlib.Topology.LocallyFinite.LocallyFinite
-use mathlib.Topology.Maps.Basic.IsInducing
-from mathlib.Topology.Separation.Regular use NormalSpace
-from mathlib.Topology.Separation.SeparatedNhds use SeparatedNhdsᵖ
-mod CompactExhaustion where
-  pub from mathlib.Topology.Compactness.SigmaCompact.CompactExhaustion use
-      choice, find, find-shiftr, is_compact, mem-sdiff-shiftr-find, shiftr, subset,
-      subset-interior-succ
-  pub from mathlib.Topology.Separation.Hausdorff.CompactExhaustion use is_closed
-mod Disjoint where
-  pub from mathlib.Data.Set.Disjoint.Disjoint use not_mem_of_mem_left
-  pub from mathlib.Order.Disjoint.Disjoint use le-bot, mono, symm
-  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_right
+from mathlib.Topology.Bases use SecondCountableTopology
+from mathlib.Topology.Closure use interior-subset, interior_mono, subset-closure
+use mathlib.Topology.Closure.IsOpen
+use mathlib.Topology.Compactness as Up
+from mathlib.Topology.Compactness.Compact use compact_space_indiscrete_topology
+from mathlib.Topology.Compactness.LocallyCompact use
+    exists_IsCompact-superset, weakly_locally_compact_space_of_locally_compact
+from mathlib.Topology.Constructions use
+    Pi-topological_space, Sigma-topological_space, ULift-topological_space
+from mathlib.Topology.Constructions.SumProd use Prod-topological_space, Sum-topological_space
+use mathlib.Topology.ContinuousOn.ContinuousOn
+from mathlib.Topology.Defs.Basic use Continuous, IsClosed, TopologicalSpace, closure, interior
+from mathlib.Topology.Defs.Filter use
+    CompactSpace, ContinuousOn, IsCompact, IsCompactᵖ, LocallyCompactSpace,
+    WeaklyLocallyCompactSpace, exists_IsCompact-mem-nhds, nhds_within, 𝓝◌, 𝓝⟨◌⟩
+from mathlib.Topology.Defs.Induced use
+    IsClosedEmbedding, IsEmbedding, IsInducing, Subtype-topological_space
+from mathlib.Topology.LocallyFinite use LocallyFinite
+from mathlib.Topology.Neighborhoods use mem-interior_iff_mem-nhds
+from mathlib.Topology.NhdsWithin use nhds_within-univ
+from mathlib.Topology.Order.Defs use indiscrete_topology_of_subsingleton
+use std.Logic.Iff
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Core.Classical.Classical use choose, choose_spec, prop_decidable
+pub mod CompactSpace where
+  pub from mathlib.Topology.Defs.Filter.CompactSpace use IsCompact-univ
+mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use sigma_mk
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use inl, inr
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+pub mod Countable where
+  pub from mathlib.Basic.Countable.Defs.Countable use iff_exists_Surjective
 
-mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
-  pub from mathlib.Order.Filter.Defs.Filter use univ-mem
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
-        mem_iff, mem_of_mem, restrict-subset
+  pub mod Set where
+    pub from mathlib.Logic.Equiv.Set.Equiv.Set use univ
 
-pub mod Homeomorph where
-  pub from mathlib.Topology.Constructions.SumProd.Homeomorph use prod_comm
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use is_closed_embedding, symm
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Set.Countable.Finset use Countable-to_set
 
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use compl_iff, univ
-  pub from mathlib.Topology.Closure.IsClosed use closure
-  pub from mathlib.Topology.Inseparable.IsClosed use not-Inseparable
-  pub from mathlib.Topology.Neighborhoods.IsClosed use compl-mem-nhds
+pub mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use univ
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
 
 pub mod IsClosedEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range, to_is_embedding
-  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use continuous
+  pub from mathlib.Topology.Compactness.Compact.IsClosedEmbedding use IsCompact-preimage
+  pub from mathlib.Topology.Constructions.IsClosedEmbedding use ulift_down
 
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use bi_inter-Finset, compl_iff, i_union
-  pub from mathlib.Topology.Closure.IsOpen use interior
-  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod, prod_iff
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+pub mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      accumulate, elim_Directed_cover, elim_nhds_subcover, empty, image, image_of_ContinuousOn,
+      inter_left, inter_right, prod, union, univ-pi
 
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use is_inducing
 
-pub mod NormalSpace where
-  pub from mathlib.Topology.Separation.Regular.NormalSpace use mk
+mod IsEmpty where
+  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use subsingleton
 
-mod Option where
-  pub from mathlib.Data.Option.Basic.Option use some-Injective
-  unfoldable pub from mathlib.Data.Option.Defs.Option use elim'
+pub mod IsInducing where
+  pub from mathlib.Topology.Compactness.Compact.IsInducing use IsCompact-iff
+  pub from mathlib.Topology.Maps.Basic.IsInducing use continuous
+
+pub mod LocallyFinite where
+  pub from mathlib.Topology.Compactness.LocallyFinite.LocallyFinite use
+      Finite-Nonempty-inter-IsCompact
+
+mod Monotone where
+  pub from mathlib.Order.Directed.Monotone use Directed-le
+  pub from mathlib.Order.Monotone.Basic.Monotone use Nat_of_le-succ
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use cases_on, le-succ, lt-succ_self
+  pub from mathlib.Data.Nat.Find.Nat use find, find-comp-succ, find-min', find_spec
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      mem-inter_iff, subset-univ, union-subset-union_right, univ-subset_iff
+      empty-subset, inter-eq_left, inter-eq_right, not_mem-empty, subset-union_left,
+      subset-union_right, univ-subset_iff
+  pub from mathlib.Data.Set.Countable.Set use Countable, exists_seq_cover_iff_Countable
   pub from mathlib.Data.Set.Defs.Set use Nonempty, coded, univ
+  pub from mathlib.Data.Set.Finite.Lattice.Set use i_union-univ-pi_of_Monotone
   pub from mathlib.Data.Set.Image.Set use
-      exists_subtype-range_iff, forall_subtype-range_iff, preimage_mono, range-subset_iff
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+      forall_mem-image, image-preimage-inter, image-univ, preimage-univ, range-inl-union-range-inr,
+      subset-preimage-image
   pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      i_union-Subtype, i_union-coe-Set, i_union-eq-univ_iff, i_union₂-eq-univ_iff
-  pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-range
+      bi_union-eq-i_union, i_union-eq-univ_iff, i_union_of_empty, s_union-eq-i_union, s_union-image
+  pub from mathlib.Data.Set.Lattice.Image.Set use
+      i_union-prod', i_union-prod_of_Monotone, image-i_union, preimage-i_union
   pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      compl-i_union, i_inter₂-subset, i_union-Option, mem-i_inter₂, mem-i_union₂, subset-i_inter_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image_of_mem, mem-range_self
-  pub from mathlib.Data.Set.Prod.Set use prod_mono
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-subset_iff_union, compl-union_self, sdiff-subset-sdiff_right, subset-compl_comm
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, diff, inter
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod, range
+      i_union-const, i_union-inter, i_union-subset, i_union-union_distrib, i_union_mono,
+      i_union_mono', inter-i_union, mem-i_union₂, subset-i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, pi, range
+  pub from mathlib.Data.Set.Prod.Set use pi-univ, univ-prod-univ
+  pub from mathlib.Order.SetAccumulate.Set use Monotone-accumulate, accumulate, i_union-accumulate
+  pub from mathlib.Order.SetNotation.Set use i_union, mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, diff, inter
+
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use
+        coe_iff, i_union, image, mono, to_encodable
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, le_nat, subset
-    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use bi_union
-    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
+    pub from mathlib.Data.Set.Countable.Set.Finite use countable
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use le_nat
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use IsCompact-bi_union
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm, rfl, trans
+    pub from mathlib.Data.Set.Basic.Set.Subset use refl, trans
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+pub mod Sigma where
+  pub from mathlib.Basic.IsEmpty.Defs.Sigma use is_empty_left
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Data.Sigma.Basic.Sigma use forall
+
+pub mod Subtype where
+  pub from mathlib.Data.Set.Image.Subtype use range-coe
+
+pub mod Sum where
+  pub from mathlib.Core.Core.Sum use inl-at, inr-at
+
+mod Surjective where
+  pub from mathlib.Data.Set.Lattice.Bounded.Surjective use i_union-comp
+  pub from mathlib.Logic.Function.Basic.Surjective use forall
+
+mod TopologicalSpace where
+  pub mod Countable where
+    pub from mathlib.Topology.Bases.TopologicalSpace.Countable use cover_nhds
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
--- A topological space is called paracompact, if every open covering of this space admits a locally
--- finite refinement. We use the same universe for all types in the definition. Due to lemma
--- `precise_refinement` below, every open covering `s : α → Set X` indexed on `α : Type ℓ` has a
--- *precise* locally finite refinement, i.e., a locally finite refinement `t : α → Set X` indexed on
--- the same type such that each `(i : _) → t i ⊆ s i`.
-pub record ParacompactSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type (ℓ + 1) where
-  -- Every open cover of a paracompact space assumes a locally finite refinement.
-  pub locally_finite_refinement' : (α : U {ℓ}) (s : α.carrier → Set X)
-      → ((a : α.carrier) → IsOpen (s a))
-      → ⋃ s ≡ Set.univ
-      → El (
-          ∃₂ᵖ λ (β : U {ℓ}) (t : β.carrier → Set X).
-            ∀ᵖ (λ (a : β.carrier). IsOpenᵖ (t a))
-            ∧ᵖ ⋃ t ≡ᵖ Set.univ
-            ∧ᵖ LocallyFiniteᵖ t
-            ∧ᵖ ∀ᵖ λ (b : β.carrier). ∃ᵖ λ (a : α.carrier). t b ⊆ᵖ s a)
+mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (s : Set X) where
+  unfoldable pub IsSigmaCompactᵖ : Ω
+  IsSigmaCompactᵖ = code_of (∃ λ (K : ℕ → Set X). ((n : ℕ) → IsCompact (K n)) × ⋃ K ≡ s)
 
-abbrev pub ParacompactSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
-ParacompactSpaceᵖ X = ⟪ ParacompactSpace X ⟫
+  -- A subset `s ⊆ X` is called **σ-compact** if it is the union of countably many compact sets.
+  abbrev pub IsSigmaCompact : Type 0
+  IsSigmaCompact = El IsSigmaCompactᵖ
 
-pub mod ParacompactSpace where
+pub mod IsSigmaCompact where
+  pub fold {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
+      (h : ∃ λ (K : ℕ → Set X). ((n : ℕ) → IsCompact (K n)) × ⋃ K ≡ s)
+      → IsSigmaCompact s
+  unfolding IsSigmaCompactᵖ
+  fold h = enc h
+
+pub mod IsCompact where
+  -- Compact sets are σ-compact.
+  pub is_sigma_compact {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} (hs : IsCompact s)
+      → IsSigmaCompact s
+  is_sigma_compact {s} hs = IsSigmaCompact.fold (∣ (λ _. s, (λ _. hs, Set.i_union-const s)) ∣₁)
+
+pub mod IsSigmaCompact where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+    -- The empty set is σ-compact.
+    pub empty : ⦃tX : TopologicalSpace X⦄ → IsSigmaCompact {X = X} ∅
+    empty = search (IsCompact.is_sigma_compact, IsCompact.empty)
+
+    -- Countable unions of compact sets are σ-compact.
+    pub i_union_of_IsCompact {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ ⦃hι : Countable ι⦄ (s : ι → Set X)
+        (hcomp : (i : ι) → IsCompact (s i))
+        → IsSigmaCompact (⋃ s)
+    i_union_of_IsCompact {ι} ⦃hι⦄ s hcomp =
+        or_elim (IsEmpty.or-Nonempty ι) (λ e. rw (Set.i_union_of_empty ⦃empι = e⦄ s) empty)
+          λ n.
+            obtain ((Countable.iff_exists_Surjective ⦃neα = n⦄).0 hι)
+              λ f hf. fold (∣ (λ k. s (f k), (λ k. hcomp (f k), Surjective.i_union-comp hf s)) ∣₁)
+
+    -- Countable unions of compact sets are σ-compact.
+    pub s_union_of_IsCompact :
+        ⦃tX : TopologicalSpace X⦄ {S : Set (Set X)} (hc : Set.Countable S)
+        (hcomp : (s : Set X) → s ∈ S → IsCompact s)
+        → IsSigmaCompact (⋃₀ S)
+    s_union_of_IsCompact hc hcomp =
+        rw Set.s_union-eq-i_union
+          (i_union_of_IsCompact ⦃hι = Set.Countable.coe_iff.1 hc⦄ (λ i. i.0) λ i. hcomp i.0 i.1)
+
+    -- Countable unions of σ-compact sets are σ-compact.
+    pub i_union {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ ⦃cntι : Countable ι⦄ (s : ι → Set X)
+        (hcomp : (i : ι) → IsSigmaCompact (s i))
+        → IsSigmaCompact (⋃ s)
+    unfolding Function.uncurry IsSigmaCompactᵖ
+    i_union {ι} s hcomp =
+        subst IsSigmaCompact
+          (Set.i_union-prod' (Function.uncurry K) ∙ ap Set.i_union (fun_ext λ i. out_eq (sp i ⬝₁)))
+          (i_union_of_IsCompact (Function.uncurry K) λ p. (sp p.0 ⬝₀) ⬝ p.1)
+      where
+        P : ι → (ℕ → Set X) → Ω
+        P i L = ∀ᵖ (λ n. IsCompactᵖ (L n)) ∧ᵖ ⋃ L ≡ᵖ s i
+
+        K : ι → ℕ → Set X
+        K i = Classical.choose (hcomp i)
+
+        sp : (i : ι) → El (P i (K i))
+        sp i = Classical.choose_spec {p = P i} (dec (hcomp i))
+
+    -- Countable unions of σ-compact sets are σ-compact.
+    pub s_union :
+        ⦃tX : TopologicalSpace X⦄ (S : Set (Set X)) (hc : Set.Countable S)
+        (hcomp : (s : ↥ S) → IsSigmaCompact s.0)
+        → IsSigmaCompact (⋃₀ S)
+    s_union S hc hcomp =
+        rw Set.s_union-eq-i_union (i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ (λ i. i.0) hcomp)
+
+    -- Countable unions of σ-compact sets are σ-compact.
+    pub bi_union {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ {s : Set ι} {S : ι → Set X}
+        (hc : Set.Countable s) (hcomp : (i : ι) → i ∈ s → IsSigmaCompact (S i))
+        → IsSigmaCompact (⋃∈ s S)
+    bi_union {s} {S} hc hcomp =
+        rw (Set.bi_union-eq-i_union s λ x _. S x)
+          (i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ (λ x. S x.0) λ x. hcomp x.0 x.1)
+
+    pub «unfold» : ⦃tX : TopologicalSpace X⦄ {s : Set X} (h : IsSigmaCompact s)
+        → ∃ λ (K : ℕ → Set X). ((n : ℕ) → IsCompact (K n)) × ⋃ K ≡ s
+    unfolding IsSigmaCompactᵖ
+    «unfold» h = dec h
+
+    -- A closed subset of a σ-compact set is σ-compact.
+    pub of_IsClosed-subset :
+        ⦃tX : TopologicalSpace X⦄ {s t : Set X} (ht : IsSigmaCompact t) (hs : IsClosed s)
+        (h : s ⊆ t)
+        → IsSigmaCompact s
+    of_IsClosed-subset {s} ht hs h = fold (
+        obtain («unfold» ht) λ K hK. ∣ (λ n. s ∩ K n, (λ n. IsCompact.inter_left (hK.0 n) hs,
+          rw (← Set.inter-i_union s K, hK.1) (Set.inter-eq_left.1 h))) ∣₁)
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
+    -- If `s` is σ-compact and `f` is continuous on `s`, `f '' s` is σ-compact.
+    pub image_of_ContinuousOn :
+        {s : Set X} (hs : IsSigmaCompact s) (hf : ContinuousOn f s) → IsSigmaCompact (f '' s)
+    image_of_ContinuousOn hs hf = fold (
+        obtain («unfold» hs) λ K hK. ∣ (λ n. f '' K n,
+          (λ n.
+            IsCompact.image_of_ContinuousOn (hK.0 n)
+              (ContinuousOn.mono hf (rw hK.1 at (Set.subset-i_union K n))),
+          rw (← Set.image-i_union, hK.1))) ∣₁)
+
+    -- If `s` is σ-compact and `f` continuous, `f '' s` is σ-compact.
+    pub image : (hf : Continuous f) {s : Set X} (hs : IsSigmaCompact s) → IsSigmaCompact (f '' s)
+    image hf hs = search (image_of_ContinuousOn, Continuous.continuous_on)
+
+pub mod IsInducing where
+  -- If `f : X → Y` is an inducing map, the image `f '' s` of a set `s` is σ-compact if and only if
+  -- `s` is σ-compact.
+  pub IsSigmaCompact-iff {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} {s : Set X} (hf : IsInducing f)
+      → IsSigmaCompact s ↔ IsSigmaCompact (f '' s)
+  IsSigmaCompact-iff {f} {s} hf = (IsSigmaCompact.image (continuous hf),
+      λ h. obtain (IsSigmaCompact.unfold h) λ L hL. IsSigmaCompact.fold (
+        ∣ (λ n. f ⁻¹' L n ∩ s,
+          (λ n. (IsCompact-iff hf).1 (
+            rw (Set.image-preimage-inter f s (L n),
+                Set.inter-eq_left.1 (rw hL.1 at (Set.subset-i_union L n)))
+              (hL.0 n)),
+          rw (← Set.i_union-inter s λ n. f ⁻¹' L n, ← Set.preimage-i_union, hL.1)
+            (Set.inter-eq_right.1 (Set.subset-preimage-image f s)))) ∣₁))
+
+pub mod IsEmbedding where
+  -- If `f : X → Y` is an embedding, the image `f '' s` of a set `s` is σ-compact if and only if `s`
+  -- is σ-compact.
+  pub IsSigmaCompact-iff {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} {s : Set X} (hf : IsEmbedding f)
+      → IsSigmaCompact s ↔ IsSigmaCompact (f '' s)
+  IsSigmaCompact-iff hf = search (IsInducing.IsSigmaCompact-iff, is_inducing)
+
+pub mod Subtype where
+  -- Sets of subtype are σ-compact iff the image under the inclusion is.
+  pub IsSigmaCompact-iff {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {p : X → Ω} {s : Set (Subtype p)}
+      → IsSigmaCompact s ↔ IsSigmaCompact ((λ a. a.0) '' s)
+  IsSigmaCompact-iff = search (IsEmbedding.IsSigmaCompact-iff, IsEmbedding.subtype_val)
+
+-- A σ-compact space is a space that is the union of a countable collection of compact subspaces.
+-- Note that a locally compact separable T₂ space need not be σ-compact.
+-- The sequence can be extracted using `compact_covering`.
+pub record SigmaCompactSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type 0 where
+  -- In a σ-compact space, `Set.univ` is a σ-compact set.
+  pub is_sigma_compact_univ' : IsSigmaCompact {X = X} Set.univ
+
+abbrev pub SigmaCompactSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
+SigmaCompactSpaceᵖ X = ⟪ SigmaCompactSpace X ⟫
+
+pub mod SigmaCompactSpace where
   mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub encodes : Enc (ParacompactSpace X)
+    instance abbrev pub encodes : Enc (SigmaCompactSpace X)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (ParacompactSpace X)
+    instance pub mere : Mere (SigmaCompactSpace X)
     mere = Root.mere λ x _ _. x
 
-    pub mk :
-        (locally_finite_refinement : (α : U {ℓ}) (s : α.carrier → Set X)
-          → ((a : α.carrier) → IsOpen (s a))
-          → ⋃ s ≡ Set.univ
-          → El (
-              ∃₂ᵖ λ (β : U {ℓ}) (t : β.carrier → Set X).
-                ∀ᵖ (λ (a : β.carrier). IsOpenᵖ (t a))
-                ∧ᵖ ⋃ t ≡ᵖ Set.univ
-                ∧ᵖ LocallyFiniteᵖ t
-                ∧ᵖ ∀ᵖ λ (b : β.carrier). ∃ᵖ λ (a : α.carrier). t b ⊆ᵖ s a))
-        → ParacompactSpace X
-    mk locally_finite_refinement = record { locally_finite_refinement' = locally_finite_refinement }
+    pub mk : (is_sigma_compact_univ : IsSigmaCompact {X = X} Set.univ) → SigmaCompactSpace X
+    mk is_sigma_compact_univ = record { is_sigma_compact_univ' = is_sigma_compact_univ }
 
+  pub IsSigmaCompact-univ {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : SigmaCompactSpace X⦄
+      → IsSigmaCompact {X = X} Set.univ
+  IsSigmaCompact-univ ⦃i⦄ = i.is_sigma_compact_univ'
+
+pub from SigmaCompactSpace use encodes as SigmaCompactSpace-encodes, mere as SigmaCompactSpace-mere
+
+pub mod IsSigmaCompact where
   mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub LocallyFinite-refinement :
-        ⦃i : ParacompactSpace X⦄ (α : Type ℓ) ⦃cα : Coded α⦄ (s : α → Set X)
-        → ((a : α) → IsOpen (s a))
-        → ⋃ s ≡ Set.univ
-        → ∃₂ λ (β : U {ℓ}) (t : β.carrier → Set X).
-          ((b : β.carrier) → IsOpen (t b))
-          × (⋃ t ≡ Set.univ × (LocallyFinite t × ((b : β.carrier) → ∃ λ (a : α). t b ⊆ s a)))
-    LocallyFinite-refinement ⦃i⦄ α s h₁ h₂ =
-        ∥∥₁_map (out_ex (i.locally_finite_refinement' (⟨ α ⟩) s h₁ h₂)) λ (β, h). (β,
-          ∥∥₁_map (out_ex h) λ (t, h'). (t, (λ b. (out_and h').0 ⬝ b,
-            (out_eq (out_and (out_and h').1).0, ((out_and (out_and (out_and h').1).1).0,
-            λ b.
-              ∥∥₁_map (out_ex ((out_and (out_and (out_and h').1).1).1 ⬝ b)) λ (a, hs). (a, hs))))))
+    -- A topological space is σ-compact iff `univ` is σ-compact.
+    pub univ_iff : IsSigmaCompact {X = X} Set.univ ↔ SigmaCompactSpace X
+    univ_iff = search SigmaCompactSpace.IsSigmaCompact-univ
 
-    pub intro :
-        (locally_finite_refinement : (α : U {ℓ}) (s : α.carrier → Set X)
-          → ((a : α.carrier) → IsOpen (s a))
-          → ⋃ s ≡ Set.univ
-          → ∃₂ λ (β : U {ℓ}) (t : β.carrier → Set X).
-            ((a : β.carrier) → IsOpen (t a))
-            × (⋃ t ≡ Set.univ
-                × (LocallyFinite t × ((b : β.carrier) → ∃ λ (a : α.carrier). t b ⊆ s a))))
-        → ParacompactSpace X
-    intro locally_finite_refinement = mk (
-        recode
-          ⦃a = Π_encodes
-            ⦃a = λ α.
-              let instance cα = Π_coded' α.carrier (λ _. Set X) α.coded λ _. Set.coded in
-              Π_encodes
-                ⦃a = λ s.
-                  let l = Π_encodes ⦃c = α.coded⦄ in
-                  →_encodes ⦃a = l⦄
-                    ⦃b = →_encodes
-                      ⦃b = ∃_encodes
-                        ⦃a = λ β.
-                          ∃_encodes
-                            ⦃a = λ _.
-                              ×_encodes ⦃a = Π_encodes ⦃c = β.coded⦄⦄
-                                ⦃b = ×_encodes ⦃b = ×_encodes ⦃b = Π_encodes ⦃c = β.coded⦄⦄⦄⦄⦄⦄⦄⦄⦄⦄⦄
-          ⦃b = Π_encodes
-            ⦃a = λ α.
-              let instance cα = Π_coded' α.carrier (λ _. Set X) α.coded λ _. Set.coded in
-              Π_encodes ⦃a = λ s. let l = Π_encodes ⦃c = α.coded⦄ in →_encodes ⦃a = l⦄⦄⦄⦄
-          locally_finite_refinement)
+    -- In a σ-compact space, `univ` is σ-compact.
+    pub univ : ⦃h : SigmaCompactSpace X⦄ → IsSigmaCompact {X = X} Set.univ
+    univ = search univ_iff
 
-pub from ParacompactSpace use encodes as ParacompactSpace-encodes, mere as ParacompactSpace-mere
+-- A topological space is σ-compact iff there exists a countable collection of compact
+-- subspaces that cover the entire space.
+pub SigmaCompactSpace_iff_exists_IsCompact_covering {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+    → SigmaCompactSpace X ↔ ∃ λ (K : ℕ → Set X). ((n : ℕ) → IsCompact (K n)) × ⋃ K ≡ Set.univ
+unfolding IsSigmaCompactᵖ
+SigmaCompactSpace_iff_exists_IsCompact_covering =
+    (λ h. dec (IsSigmaCompact.univ_iff.1 h), λ e. IsSigmaCompact.univ_iff.0 (enc e))
 
--- Any open cover of a paracompact space has a locally finite *precise* refinement, that is,
--- one indexed on the same type with each open set contained in the corresponding original one.
-pub precise_refinement {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃parX : ParacompactSpace X⦄ (u : ι → Set X) (uo : (a : ι) → IsOpen (u a)) (uc : ⋃ u ≡ Set.univ)
-    → ∃ λ (v : ι → Set X).
-      ((a : ι) → IsOpen (v a)) × (⋃ v ≡ Set.univ × (LocallyFinite v × ((a : ι) → v a ⊆ u a)))
-unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-precise_refinement {ι} {X} u uo uc =
-    obtain₂
-      (ParacompactSpace.LocallyFinite-refinement (↥ (Set.range u)) (λ r. r.0)
-        ((Set.forall_subtype-range_iff).1 uo)
-        (Set.i_union-eq-univ_iff.1 λ x.
-          obtain (Set.i_union-eq-univ_iff.0 uc x) λ i hi. ∣ ((u i, Set.mem-range_self i), hi) ∣₁))
-      λ β t (hto, (htc, (htf, hind))).
-        let instance cβ = β.coded in
-        let hind' : (b : β.carrier) → ∃ λ (i : ι). El (t b ≤ᵖ u i) =
-          λ b. (Set.exists_subtype-range_iff).0 (∥∥₁_map (hind b) λ (r, h). (r, h)) in
-        let ind : β.carrier → ι = λ b. Classical.choose (in_exists (hind' b)) in
-        let sp : (b : β.carrier) → El (t b ≤ᵖ u (ind b)) =
-          λ b. Classical.choose_spec (in_exists (hind' b)) in
-        let v : ι → Set X = λ i. ⋃ λ (b : β.carrier). ⋃ λ (_ : El (ind b ≡ᵖ i)). t b in
-        ∣ (v, (λ i. IsOpen.i_union λ b. IsOpen.i_union λ _. hto b,
-          (Set.i_union-eq-univ_iff.1 λ x. obtain (Set.i_union-eq-univ_iff.0 htc x) λ b hb.
-            ∣ (ind b, Set.mem-i_union.1 (∣ (b, Set.mem-i_union.1 (∣ (in_refl, hb) ∣₁)) ∣₁)) ∣₁,
-          (LocallyFinite.fold λ x. obtain (LocallyFinite.unfold htf x) λ W (hW, hf). ∣ (W, (hW,
-            Set.Finite.subset (Set.Finite.image ind hf) (
-              Set.Subset.fold λ i hi.
-                let hn : Set.Nonempty (v i ∩ W) = unfold Set in hi in
-                obtain (Set.Nonempty.unfold hn) λ y hy.
-                  let (hyv, hyW) = (Set.mem-inter_iff y (v i) W).0 hy in
-                  obtain (Set.mem-i_union.0 hyv) λ b hb. obtain (Set.mem-i_union.0 hb) λ e hyb.
-                    rw (← out_eq e) (
-                      Set.mem-image_of_mem ind
-                        unfold Set in
-                          Set.Nonempty.fold
-                            (∣ (y, (Set.mem-inter_iff y (t b) W).1 (hyb, hyW)) ∣₁))))) ∣₁,
-          λ i. Set.Subset.fold λ x hx. obtain (Set.mem-i_union.0 hx) λ b hb.
-            obtain (Set.mem-i_union.0 hb)
-              λ e hxb. rw (← out_eq e) (Set.Subset.unfold (sp b) x hxb))))) ∣₁
+pub mod SigmaCompactSpace where
+  pub exists_IsCompact_covering {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃h : SigmaCompactSpace X⦄
+      → ∃ λ (K : ℕ → Set X). ((n : ℕ) → IsCompact (K n)) × ⋃ K ≡ Set.univ
+  exists_IsCompact_covering = grind (nat_arith, SigmaCompactSpace_iff_exists_IsCompact_covering)
 
--- In a paracompact space, every open covering of a closed set admits a locally finite refinement
--- indexed by the same type.
-pub precise_refinement_Set {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃parX : ParacompactSpace X⦄ {s : Set X} (hs : IsClosed s) (u : ι → Set X)
-    (uo : (i : ι) → IsOpen (u i)) (us : s ⊆ ⋃ u)
-    → ∃ λ (v : ι → Set X).
-      ((i : ι) → IsOpen (v i)) × (s ⊆ ⋃ v × (LocallyFinite v × ((i : ι) → v i ⊆ u i)))
-unfolding Option.elim'
-precise_refinement_Set {ι} {s} hs u uo us =
-    obtain
-      (precise_refinement (Option.elim' (s ᶜ) u) oo (
-        Set.Subset.antisymm (Set.subset-univ _) (
-          rw (← Set.compl-union_self s, Set.i_union-Option (Option.elim' (s ᶜ) u))
-            (Set.union-subset-union_right (s ᶜ) us))))
-      λ v (vo, (vc, (vf, vu))). ∣ (λ i. v (some i), (λ i. vo (some i),
-        (Set.Subset.trans (Set.subset-compl_comm.0 (vu none))
-          (Set.compl-subset_iff_union.1 (rw (Set.i_union-Option v) at vc)),
-        (LocallyFinite.comp-Injective vf (Option.some-Injective ι), λ i. vu (some i))))) ∣₁
-  where
-    oo : (o : Option ι) → IsOpen (Option.elim' (s ᶜ) u o)
-    oo none = IsOpen.compl_iff.1 hs
-    oo (some i) = uo i
-
-pub mod ParacompactSpace where
-  pub of_HasBasis {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {ι : X → Type κ}
-      ⦃cι : (a : X) → Coded (ι a)⦄ {p : (x : X) → ι x → Ω} {s : (x : X) → ι x → Set X}
-      (hb : (x : X) → Filter.HasBasis (𝓝 x) (p x) (s x))
-      (h : (f : (x : X) → ι x)
-        → ((x : X) → El (p x (f x)))
-        → ∃₂ λ (β : U {μ}) (t : β.carrier → Set X).
-          ((b : β.carrier) → IsOpen (t b))
-          × (⋃ t ≡ Set.univ × (LocallyFinite t × ((b : β.carrier) → ∃ λ (x : X). t b ⊆ s x (f x)))))
-      → ParacompactSpace X
-  of_HasBasis {X} {ι} {p} {s} hb h = intro λ α.
-      let instance cα = α.coded in
-      λ S ho hu.
-        let e : (x : X) → ∃ λ (i : ι x). El (p x i) × (∃ λ (a : α.carrier). s x i ⊆ S a) = λ x.
-          obtain ((Set.i_union-eq-univ_iff {f = S}).0 hu x) λ a ha.
-            obtain ((Filter.HasBasis.mem_iff (hb x)).0 (IsOpen.mem-nhds (ho a) ha))
-              λ i hi. ∣ (i, (hi.0, ∣ (a, hi.1) ∣₁)) ∣₁ in
-        let c : (x : X) → ι x = λ x. Classical.choose (enc (e x)) in
-        let sp : (x : X) → El (p x (c x)) × (∃ λ (a : α.carrier). s x (c x) ⊆ S a) =
-          λ x. dec (Classical.choose_spec (enc (e x))) in
-        obtain₂ (h c λ x. (sp x).0) λ β.
-          let instance cβ = β.coded in
-          λ t (hto, (ht, (htf, hts))).
-            witness₂ ⟨ ↥ (Set.range t) ⟩ (λ x. x.0) (Set.forall_subtype-range_iff.1 hto,
-                (rw (Set.i_union-Subtype (Membership.memᵖ {α = Set X} (Set.range t)) λ x. x.0,
-                    Set.bi_union-range {f = t} {g = λ x. x})
-                  ht,
-                (LocallyFinite.on_range htf,
-                dec (in_all (
-                    (Set.forall_subtype-range_iff {f = t}
-                        {p = λ b. El (∃ᵖ λ (a : α.carrier). b.0 ⊆ᵖ S a)}).1
-                      λ b.
-                        obtain (hts b) λ x hx. obtain (sp x).1 λ a ha. in_ex a (le_trans hx ha))))))
-
-pub mod IsClosedEmbedding where
-  pub paracompact_space {ℓ κ} :
+pub mod IsSigmaCompact where
+  -- If `X` is σ-compact, `Set.range f` is σ-compact.
+  pub range {ℓ κ} :
       {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃parY : ParacompactSpace Y⦄ {e : X → Y} (he : IsClosedEmbedding e)
-      → ParacompactSpace X
-  unfolding Set ◌∈ᵖ◌
-  paracompact_space {e} he = ParacompactSpace.intro λ α.
-      let instance cα = α.coded in
-      λ s ho hu.
-        let E = λ (a : α.carrier).
-          enc
-            ((IsInducing.IsOpen-iff (IsEmbedding.to_is_inducing (to_is_embedding he))).0 (ho a)) in
-        let U = λ (a : α.carrier). Classical.choose (E a) in
-        let x : (a : α.carrier) → IsOpen (U a) × e ⁻¹' U a ≡ s a =
-          λ a. dec (Classical.choose_spec (E a)) in
-        simp (← λ (a : α.carrier). (x a).1)
-          let he_u : Set.range e ⊆ ⋃ U =
-              simp (Set.range-subset_iff, Set.mem-i_union)
-                (dec (enc (
-                    simp Set.i_union-eq-univ_iff at
-                      (coe 0 1 (i. ⋃ (λ (a : α.carrier). sym (x a).1 i) ≡ Set.univ) hu)))) in
-            obtain (precise_refinement_Set (IsClosed-range he) U (λ a. (x a).0) he_u)
-              λ V (hVo, (heV, (hVf, hVU))).
-                witness₂ α (λ a. e ⁻¹' V a) (λ a. IsOpen.preimage (continuous he) (hVo a),
-                    (Set.i_union-eq-univ_iff.1 (dec (enc
-                        (simp (Set.range-subset_iff, Set.mem-i_union) at heV))),
-                    (LocallyFinite.preimage-Continuous hVf (continuous he),
-                    λ a. ∣ (a, Set.preimage_mono {f = e} (hVU a)) ∣₁)))
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : Continuous f) ⦃scX : SigmaCompactSpace X⦄
+      → IsSigmaCompact (Set.range f)
+  range hf = grind (image, univ, Set.image-univ)
 
-pub mod Homeomorph where
-  pub ParacompactSpace-iff {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (e : X ≃ₜ Y)
-      → ParacompactSpace X ↔ ParacompactSpace Y
-  ParacompactSpace-iff e =
-      (λ h. IsClosedEmbedding.paracompact_space ⦃parY = h⦄ (is_closed_embedding (symm e)),
-        λ h. IsClosedEmbedding.paracompact_space ⦃parY = h⦄ (is_closed_embedding e))
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} where
+    -- A subset `s` is σ-compact iff `↥ s` (with the subspace topology) is a σ-compact space.
+    pub iff_IsSigmaCompact-univ : IsSigmaCompact s ↔ IsSigmaCompact {X = ↥ s} Set.univ
+    iff_IsSigmaCompact-univ =
+        Iff.symm
+          (Iff.trans Subtype.IsSigmaCompact-iff (rw (Set.image-univ, Subtype.range-coe) Iff.rfl))
+
+    pub iff_SigmaCompactSpace : IsSigmaCompact s ↔ SigmaCompactSpace (↥ s)
+    iff_SigmaCompactSpace = grind (iff_IsSigmaCompact-univ, univ_iff) steps 1000000
+
+pub mod CompactSpace where
+  instance pub sigma_compact {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃cptX : CompactSpace X⦄
+      → SigmaCompactSpace X
+  sigma_compact =
+      SigmaCompactSpace_iff_exists_IsCompact_covering.1
+        (∣ (λ _. Set.univ, (λ n. IsCompact-univ, Set.i_union-const Set.univ)) ∣₁)
+
+pub from CompactSpace use sigma_compact as CompactSpace-sigma_compact
+
+pub mod SigmaCompactSpace where
+  pub of_Countable {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (S : Set (Set X)) (Hc : Set.Countable S)
+      (Hcomp : (s : Set X) → s ∈ S → IsCompact s) (HU : ⋃₀ S ≡ Set.univ)
+      → SigmaCompactSpace X
+  of_Countable S Hc Hcomp HU = SigmaCompactSpace_iff_exists_IsCompact_covering.1 (
+      ∥∥₁_map
+        ((Set.exists_seq_cover_iff_Countable (∣ (∅, IsCompact.empty) ∣₁)).1
+          (∣ (S, (Hc, (Hcomp, HU))) ∣₁))
+        λ (K, (hK, hU)). (K, (hK, hU)))
+
+instance pub sigma_compact_space_of_locally_compact_second_countable {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃lcX : LocallyCompactSpace X⦄
+    ⦃sctX : SecondCountableTopology X⦄
+    → SigmaCompactSpace X
+sigma_compact_space_of_locally_compact_second_countable {X} =
+    let x : (x : X)
+        → IsCompact (Classical.choose (enc (exists_IsCompact-mem-nhds x)))
+          × Classical.choose (enc (exists_IsCompact-mem-nhds x)) ∈ 𝓝 x =
+      λ x. out_and (Classical.choose_spec (enc (exists_IsCompact-mem-nhds x))) in
+    obtain (TopologicalSpace.Countable.cover_nhds λ (x' : X). (x x').1) λ (s : Set X) (hsc, hsU).
+      SigmaCompactSpace.of_Countable
+        ((λ x. Classical.choose (enc (exists_IsCompact-mem-nhds x))) '' s)
+        (Set.Countable.image hsc λ x. Classical.choose (enc (exists_IsCompact-mem-nhds x)))
+        (Set.forall_mem-image.1 λ x' _. (x x').0) (rw Set.s_union-image hsU)
+
+mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ where
+  -- A choice of compact covering for a `σ`-compact space, chosen to be monotone.
+  unfoldable pub compact_covering : ℕ → Set X
+  compact_covering n =
+      Set.accumulate (Exists.choose (enc (SigmaCompactSpace.exists_IsCompact_covering {X = X}))) n
+
+  pub i_union-compact_covering : ⋃ (λ (n : ℕ). compact_covering n) ≡ Set.univ
+  unfolding compact_covering
+  i_union-compact_covering =
+      Set.i_union-accumulate
+      ∙ out_eq
+          (out_and (Classical.choose_spec (in_exists (
+              ∥∥₁_map (SigmaCompactSpace.exists_IsCompact_covering {X = X})
+                λ (K, hK). (K, enc hK))))).1
+
+  pub i_union-closure-compact_covering : ⋃ (λ (n : ℕ). closure (compact_covering n)) ≡ Set.univ
+  i_union-closure-compact_covering =
+      eq-top_mono (Set.i_union_mono λ _. subset-closure) i_union-compact_covering
+
+  pub compact_covering-subset : {m n : ℕ} (h : m ≤ n) → compact_covering m ⊆ compact_covering n
+  unfolding Monotoneᵖ compact_covering
+  compact_covering-subset {m} {n} h = Set.Monotone-accumulate ⬝ m ⬝ n ⬝ h
+
+pub mod IsCompact where
+  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ where
+    pub compact_covering : (n : ℕ) → IsCompact ((Up.SigmaCompact.compact_covering X) n)
+    unfolding Up.SigmaCompact.compact_covering
+    compact_covering n =
+        IsCompact.accumulate
+          (λ m.
+            (out_and (Classical.choose_spec (in_exists (
+                ∥∥₁_map (SigmaCompactSpace.exists_IsCompact_covering {X = X})
+                  λ (K, hK). (K, enc hK))))).0
+            ⬝ m)
+          n
+
+pub exists_mem-compact_covering {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ (x : X)
+    → ∃ λ (n : ℕ). x ∈ compact_covering X n
+exists_mem-compact_covering {X} x = Set.i_union-eq-univ_iff.0 (i_union-compact_covering X) x
 
 pub mod Prod where
-  -- The product of a compact space and a paracompact space is a paracompact space. The
-  -- formalization is based on
-  -- https://dantopology.wordpress.com/2009/10/24/compact-x-paracompact-is-paracompact/ with some
-  -- minor modifications.
-  --
-  -- This version assumes that `X` in `X × Y` is compact and `Y` is paracompact, see next lemma for
-  -- the other case.
-  instance pub paracompact_space {ℓ κ} :
+  instance pub sigma_compact_space {ℓ κ} :
       {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃cptX : CompactSpace X⦄ ⦃parY : ParacompactSpace Y⦄
-      → ParacompactSpace (X × Y)
-  unfolding LocallyFiniteᵖ Set Set.Nonemptyᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.inter Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-  paracompact_space {X} {Y} ⦃tX⦄ = ParacompactSpace.mk λ α s ho hu.
-      let P = λ (x : X) (y : Y) (q : Set X × Set Y).
-        IsOpenᵖ q.0
-        ∧ᵖ IsOpenᵖ q.1
-        ∧ᵖ x ∈ᵖ q.0
-        ∧ᵖ y ∈ᵖ q.1
-        ∧ᵖ ∃ᵖ λ (a : α.carrier). q.0 ×ˢ q.1 ⊆ᵖ s a in
-      let h1 : (x : X) (y : Y) → El (∃ᵖ (P x y)) = λ x y.
-        obtain ((Set.i_union-eq-univ_iff ⦃cι = α.coded⦄).0 hu （ x ， y ）) λ a ha.
-          obtain₂ (IsOpen.prod_iff.0 (ho a) x y ha) λ u v h.
-            in_ex (u, v)
-              (in_and h.0 (in_and h.1.0 (in_and h.1.1.0 (in_and h.1.1.1.0 (in_ex a h.1.1.1.1))))) in
-      let cq = λ (x : X) (y : Y). Classical.choose (h1 x y) in
-      let sp : (x : X) (y : Y) → El (P x y (cq x y)) = λ x y. Classical.choose_spec (h1 x y) in
-      let o = λ (x : X) (y : Y). (sp x y ⬝₁) ⬝₁ in
-      let hc = λ (y : Y). enc (
-        CompactSpace.elim_nhds_subcover (λ x. (cq x y).0)
-          λ x. IsOpen.mem-nhds (sp x y ⬝₀) (o x y ⬝₀)) in
-      let T = λ (y : Y). Classical.choose (hc y) in
-      let W = λ (y : Y). ⋂∈ (T y) λ x. (cq x y).1 in
-      obtain
-        (precise_refinement W (λ y. IsOpen.bi_inter-Finset λ x _. (sp x y ⬝₁) ⬝₀)
-          (Set.i_union-eq-univ_iff.1 λ y. ∣ (y, Set.mem-i_inter₂.1 λ x _. (o x y ⬝₁) ⬝₀) ∣₁))
-        λ E (eo, (eU, (ef, ea))). in_ex ⟨ ((y : Y) × Subtype λ (x : X). x ∈ᵖ T y) ⟩ (
-          in_ex (λ z. (cq z.1.0 z.0).0 ×ˢ E z.0)
-            (in_and (in_all λ z. IsOpen.prod (sp z.1.0 z.0 ⬝₀) (eo z.0)) (
-              in_and
-                (in_eq (
-                  Set.i_union-eq-univ_iff.1 λ z. obtain (Set.i_union-eq-univ_iff.0 eU z.1) λ b hb.
-                    obtain₂ (Set.i_union₂-eq-univ_iff.0 (out_eq (Classical.choose_spec (hc b))) z.0)
-                      λ a ha hx. ∣ ((b, (a, ha)), in_and hx hb) ∣₁))
-                (in_and
-                  (LocallyFinite.fold λ z. obtain (LocallyFinite.unfold ef z.1) λ t ht.
-                    ∣ (Set.univ ×ˢ t,
-                      (prod-mem-nhds (Filter.univ-mem {f = nhds ⦃tX = tX⦄ z.0}) ht.0,
-                      Set.Finite.subset
-                        (Set.Finite.bi_union ht.1
-                          λ y _. Set.Finite.range λ (w : Subtype λ (x : X). x ∈ᵖ T y). (y, w))
-                        (dec (
-                          Set.Subset.fold λ q hq. obtain (Set.Nonempty.unfold hq) λ d hd.
-                            Set.mem-i_union₂.1 (
-                              witness₂ q.0
-                                (Set.Nonempty.fold (∣ (d.1, in_and ((hd ⬝₀) ⬝₁) ((hd ⬝₁) ⬝₁)) ∣₁))
-                                (Set.mem-range_self q.1)))))) ∣₁)
-                  (in_all λ z. obtain (out_ex ((o z.1.0 z.0 ⬝₁) ⬝₁)) λ a h. in_ex a (
-                    le_trans {α = Set (X × Y)}
-                      (Set.prod_mono Set.Subset.rfl
-                        (le_trans {α = Set Y} (ea z.0) (Set.i_inter₂-subset z.1.0 z.1.1)))
-                      h))))))
+      ⦃tY : TopologicalSpace Y⦄ ⦃scX : SigmaCompactSpace X⦄ ⦃scY : SigmaCompactSpace Y⦄
+      → SigmaCompactSpace (X × Y)
+  sigma_compact_space {X} {Y} = SigmaCompactSpace.mk (IsSigmaCompact.fold (
+        ∣ (λ n. compact_covering X n ×ˢ compact_covering Y n,
+          (λ x. IsCompact.prod (IsCompact.compact_covering X x) (IsCompact.compact_covering Y x),
+          simp
+            (Set.i_union-prod_of_Monotone (Monotone.fold λ _ _. compact_covering-subset X)
+                (Monotone.fold λ _ _. compact_covering-subset Y),
+              i_union-compact_covering, Set.univ-prod-univ))) ∣₁))
 
-  instance pub paracompact_space_compact_right {ℓ κ} :
+pub from Prod use sigma_compact_space as Prod-sigma_compact_space
+
+pub mod Pi where
+  instance pub sigma_compact_space {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃scX : (i : ι) → SigmaCompactSpace (X i)⦄
+      → SigmaCompactSpace ((i : ι) → X i)
+  sigma_compact_space {X} = SigmaCompactSpace_iff_exists_IsCompact_covering.1 (
+      ∣ (λ n. Set.pi Set.univ λ i. compact_covering (X i) n,
+        (λ n. IsCompact.univ-pi λ i. IsCompact.compact_covering (X i) n,
+        simp
+          (Set.i_union-univ-pi_of_Monotone λ i. Monotone.fold λ m n. compact_covering-subset (X i),
+            i_union-compact_covering, Set.pi-univ)
+          refl)) ∣₁)
+
+pub from Pi use sigma_compact_space as Pi-sigma_compact_space
+
+pub mod Sum where
+  instance pub sigma_compact_space {ℓ κ} :
       {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃parX : ParacompactSpace X⦄ ⦃cptY : CompactSpace Y⦄
-      → ParacompactSpace (X × Y)
-  paracompact_space_compact_right {X} {Y} =
-      (Homeomorph.ParacompactSpace-iff (Homeomorph.prod_comm X Y)).1 paracompact_space
+      ⦃tY : TopologicalSpace Y⦄ ⦃scX : SigmaCompactSpace X⦄ ⦃scY : SigmaCompactSpace Y⦄
+      → SigmaCompactSpace (X ⊎ Y)
+  sigma_compact_space {X} {Y} = SigmaCompactSpace.mk (IsSigmaCompact.fold (
+        ∣ (λ n. inl-at '' compact_covering X n ∪ inr-at '' compact_covering Y n,
+          (λ n.
+            IsCompact.union (IsCompact.image (IsCompact.compact_covering X n) Continuous.inl)
+              (IsCompact.image (IsCompact.compact_covering Y n) Continuous.inr),
+          rw (Set.i_union-union_distrib, ← Set.image-i_union, ← Set.image-i_union,
+            i_union-compact_covering X, i_union-compact_covering Y, Set.image-univ, Set.image-univ,
+            Set.range-inl-union-range-inr))) ∣₁))
 
-pub from Prod use
-    paracompact_space as Prod-paracompact_space,
-    paracompact_space_compact_right as Prod-paracompact_space_compact_right
+pub from Sum use sigma_compact_space as Sum-sigma_compact_space
 
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-  -- A compact space is paracompact.
-  instance pub paracompact_of_compact : ⦃cptX : CompactSpace X⦄ → ParacompactSpace X
-  unfolding ◌∈ᵖ◌
-  paracompact_of_compact = ParacompactSpace.mk λ ι.
-      let instance cι = ι.coded in
-      λ s ho hu. obtain (IsCompact.elim_finite_subcover IsCompact.univ s ho (ge_of_eq hu)) λ T hT.
-        in_ex ⟨ ↥ ⟦ T ⟧ ⟩ (
-          in_ex (λ t. s t.0)
-            (in_and (in_all λ t. ho t.0) (
-              in_and (simp (Set.i_union-coe-Set, ← Set.univ-subset_iff, decode) hT) (
-                in_and (LocallyFinite.of_Finite λ t. s t.0)
-                  (in_all λ t. in_ex t.0 Set.Subset.rfl)))))
+pub mod Sigma where
+  instance pub sigma_compact_space {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃scX : (i : ι) → SigmaCompactSpace (X i)⦄
+      → SigmaCompactSpace (Sigma X)
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  sigma_compact_space {ι} {X} =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ e.
+          CompactSpace.sigma_compact
+            ⦃cptX = compact_space_indiscrete_topology
+              ⦃itX = indiscrete_topology_of_subsingleton
+                ⦃ssα = IsEmpty.subsingleton ⦃empα = is_empty_left ⦃empα = e⦄⦄⦄⦄⦄)
+        λ ne. obtain (exists_Surjective_nat ι ⦃neα = ne⦄) λ g hg. SigmaCompactSpace.mk (
+          IsSigmaCompact.fold (
+            ∣ (K g,
+              (λ n.
+                Set.Finite.IsCompact-bi_union (Set.Finite.le_nat n) λ k _.
+                  IsCompact.image (IsCompact.compact_covering (X (g k)) n) Continuous.sigma_mk,
+              Set.i_union-eq-univ_iff.1 λ p.
+                dec ((forall {p = λ q. El (∃ᵖ λ i. q ∈ᵖ K g i)}).1 (λ a b. H g hg a ⬝ b) p))) ∣₁))
+    where
+      K : (ℕ → ι) → ℕ → Set (Sigma X)
+      K g n = ⋃∈ (set_of λ k. k ≤ᵖ n) λ k. mk (g k) '' compact_covering (X (g k)) n
 
-  mod _ ⦃wlcX : WeaklyLocallyCompactSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ ⦃t2X : T2Space X⦄ where
-    -- Let `X` be a locally compact sigma compact Hausdorff topological space, let `s` be a closed
-    -- set in `X`. Suppose that for each `x ∈ s` the sets `B x : ι x → Set X` with the predicate
-    -- `p x : ι x → Ω` form a basis of the filter `𝓝 x`. Then there exists a locally finite covering
-    -- `λ i. B (c i) (r i)` of `s` such that all “centers” `c i` belong to `s` and each `r i`
-    -- satisfies `p (c i)`.
-    --
-    -- The notation is inspired by the case `B x r ≡ ball x r` but the theorem applies to
-    -- `nhds-basis_opens` as well. If the covering must be subordinate to some open covering of `s`,
-    -- then the user should use a basis obtained by `Filter.HasBasis.restrict-subset` or a similar
-    -- lemma, see the proof of `paracompact_of_locally_compact_sigma_compact` for an example.
-    --
-    -- The formalization is based on two [ncatlab](https://ncatlab.org/) proofs:
-    -- * [locally compact and sigma compact spaces are
-    --   paracompact](https://ncatlab.org/nlab/show/locally+compact+and+sigma-compact+spaces+are+paracompact);
-    -- * [open cover of smooth manifold admits locally finite refinement by closed
-    --   balls](https://ncatlab.org/nlab/show/partition+of+unity#ExistenceOnSmoothManifolds).
-    --
-    -- See also `refinement_of_locally_compact-sigma_compact_of_nhds-basis` for a version of this
-    -- lemma dealing with a covering of the whole space.
-    --
-    -- In most cases (namely, if `B c r ∪ B c r'` is again a set of the form `B c r''`) it is
-    -- possible to choose α = X. This fact is not proved in this library.
-    pub refinement_of_locally_compact-sigma_compact_of_nhds-basis-Set {κ} :
-        {ι : X → Type κ} ⦃cι : (a : X) → Coded (ι a)⦄ {p : (x : X) → ι x → Ω}
-        {B : (x : X) → ι x → Set X} {s : Set X} (hs : IsClosed s)
-        (hB : (x : X) → x ∈ s → Filter.HasBasis (𝓝 x) (p x) (B x))
-        → ∃₃ λ (α : U {ℓ}) (c : α.carrier → X) (r : (a : α.carrier) → ι (c a)).
-          ((a : α.carrier) → c a ∈ s × El (p (c a) (r a)))
-          × (s ⊆ ⋃ (λ (a : α.carrier). B (c a) (r a))
-              × LocallyFinite λ (a : α.carrier). B (c a) (r a))
-    unfolding LocallyFiniteᵖ Set Set.Nonemptyᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.diff Set.inter Set.range
-        ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    refinement_of_locally_compact-sigma_compact_of_nhds-basis-Set {ι} {p} {B} {s} hs hB =
-        let K' = CompactExhaustion.choice X in
-        let K = CompactExhaustion.shiftr (CompactExhaustion.shiftr K') in
-        let F = CompactExhaustion.find K' in
-        let I = CompactExhaustion.subset-interior-succ K in
-        let D : ℕ → Set X = λ n. ⟦ K ⟧ (n + 1) ∖ interior (⟦ K ⟧ n) in
-        let S : ℕ → Set X = λ n. D (n + 1) ∩ s in
-        let hK : (x : X) → x ∈ D (F x + 1) = λ x.
-          sb (Set.sdiff-subset-sdiff_right {s = ⟦ K ⟧ (F x + 1 + 1)} interior-subset) x (
-            rw (CompactExhaustion.find-shiftr K') at
-              (CompactExhaustion.mem-sdiff-shiftr-find (CompactExhaustion.shiftr K') x)) in
-        let ms : (n : ℕ) (x : ↥ (S n)) → x.0 ∈ s = λ n x. x.1 ⬝₁ in
-        let h0 : (n : ℕ) (x : ↥ (S n)) → El (∃ᵖ λ (i : ι x.0). p x.0 i ∧ᵖ B x.0 i ⊆ᵖ (⟦ K ⟧ n) ᶜ) =
-          λ n x. enc (
-            (Filter.HasBasis.mem_iff (hB x.0 (ms n x))).0 (
-              IsClosed.compl-mem-nhds (CompactExhaustion.is_closed K n)
-                λ h. out_not ((x.1 ⬝₀) ⬝₁) (sb (I n) x.0 h))) in
-        let r : (n : ℕ) (x : ↥ (S n)) → ι x.0 = λ n x. Classical.choose (h0 n x) in
-        let c : (n : ℕ) (x : ↥ (S n)) → El (p x.0 (r n x) ∧ᵖ B x.0 (r n x) ⊆ᵖ (⟦ K ⟧ n) ᶜ) =
-          λ n x. Classical.choose_spec (h0 n x) in
-        let g : (n : ℕ)
-            → El (∃ᵖ λ (t : Finset (↥ (S n))). S n ⊆ᵖ ⋃∈ t λ (x : ↥ (S n)). B x.0 (r n x)) =
-          λ n. enc (
-            IsCompact.elim_nhds_subcover'
-              (IsCompact.inter_right
-                (IsCompact.diff (CompactExhaustion.is_compact K (n + 1 + 1)) IsOpen.interior) hs)
-              (λ x hx. B x (r n (x, hx)))
-              λ x hx. Filter.HasBasis.mem_of_mem (hB x (ms n (x, hx))) (c n (x, hx) ⬝₀)) in
-        let T : (n : ℕ) → Finset (↥ (S n)) = λ n. Classical.choose (g n) in
-        let hT : (n : ℕ) → S n ⊆ ⋃∈ (T n) (λ (x : ↥ (S n)). B x.0 (r n x)) =
-          λ n. Classical.choose_spec (g n) in
-        ∣ (⟨ ((n : ℕ) × Subtype λ (x : ↥ (S n)). x ∈ᵖ T n) ⟩,
-          ∣ (λ a. a.1.0.0,
-            ∣ (λ a. r a.0 a.1.0, (λ a. (ms a.0 a.1.0, c a.0 a.1.0 ⬝₀),
-              (Set.Subset.fold λ x hx. Set.mem-i_union.1 (
-                obtain₂ (Set.mem-i_union₂.0 (sb (hT (F x)) x (in_and (hK x) hx)))
-                  λ y j hy. ∣ ((F x, (y, j)), hy) ∣₁),
-              LocallyFinite.fold λ x. ∣ (interior (⟦ K ⟧ (F x + 3)),
-                (IsOpen.mem-nhds IsOpen.interior (sb (I (F x + 2)) x (hK x ⬝₀)),
-                Set.Finite.subset
-                  (Set.Finite.bi_union (Set.Finite.le_nat (F x + 2))
-                    λ j _. Set.Finite.range λ (z : Subtype λ (y : ↥ (S j)). y ∈ᵖ T j). (j, z))
-                  (Set.Subset.fold λ a ha. obtain (Set.Nonempty.unfold ha) λ y hy.
-                    let hle : a.0 ≤ F x + 2 = suppose_not λ n.
-                      (Set.mem-compl_iff (⟦ K ⟧ a.0) y).0 (sb (c a.0 a.1.0 ⬝₁) y (hy ⬝₀)) (
-                        sb (CompactExhaustion.subset K (omega nat_arith)) y
-                          (sb interior-subset y unfold Set in hy ⬝₁)) in
-                    Set.mem-i_union₂.1 (
-                      witness₂ a.0 (unfold Set in hle) (Set.mem-range_self a.1))))) ∣₁))) ∣₁) ∣₁) ∣₁
+      main : (g : ℕ → ι) (k : ℕ) (y : X (g k)) → ∃ λ i. mk {β = X} (g k) y ∈ K g i
+      main g k y = obtain (exists_mem-compact_covering y) λ m hm. ∣ (max k m,
+          Set.mem-i_union₂.1 (
+            witness₂ k (le-max_left k m) (
+              Set.mem-image_of_mem (mk (g k)) (
+                Set.Subset.unfold (compact_covering-subset (X (g k)) (le-max_right k m)) y hm)))) ∣₁
+
+      H : (g : ℕ → ι) (hg : Surjective g) (a : ι) → El (∀ᵖ λ b. ∃ᵖ λ i. mk {β = X} a b ∈ᵖ K g i)
+      H g hg = (Surjective.forall hg).1 λ k. in_all λ y. enc (main g k y)
+
+pub from Sigma use sigma_compact_space as Sigma-sigma_compact_space
+
+pub mod IsClosedEmbedding where
+  pub sigma_compact_space {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃scX : SigmaCompactSpace X⦄ {e : Y → X} (he : IsClosedEmbedding e)
+      → SigmaCompactSpace Y
+  sigma_compact_space {X} {e} he = SigmaCompactSpace.mk (IsSigmaCompact.fold (
+        ∣ (λ n. e ⁻¹' compact_covering X n,
+          (λ n. IsCompact-preimage he (IsCompact.compact_covering X n),
+          rw (← Set.preimage-i_union, i_union-compact_covering X, Set.preimage-univ))) ∣₁))
+
+pub mod IsClosed where
+  pub sigma_compact_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ {s : Set X}
+      (hs : IsClosed s)
+      → SigmaCompactSpace (↥ s)
+  sigma_compact_space hs =
+      grind (IsClosedEmbedding.sigma_compact_space, IsClosedEmbedding-subtype_val)
+
+pub mod ULift where
+  instance pub sigma_compact_space {ℓ κ} :
+      {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃scY : SigmaCompactSpace Y⦄
+      → SigmaCompactSpace (ULift {κ, ℓ} Y)
+  sigma_compact_space = grind (IsClosedEmbedding.sigma_compact_space, IsClosedEmbedding.ulift_down)
+
+pub from ULift use sigma_compact_space as ULift-sigma_compact_space
+
+pub mod LocallyFinite where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+    -- If `X` is a `σ`-compact space, then a locally finite family of nonempty sets of `X` can have
+    -- only countably many elements, `Set.Countable` version.
+    pub Countable-univ {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄
+        {f : ι → Set X} (hf : LocallyFinite f) (hne : (i : ι) → Set.Nonempty (f i))
+        → Set.Countable (Set.univ {α = ι})
+    unfolding Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌
+    Countable-univ hf hne =
+        Set.Countable.mono
+          (le_of_eq (sym (
+              Set.i_union-eq-univ_iff.1 λ i. obtain (Set.Nonempty.unfold (hne i)) λ x hx.
+                obtain (Set.i_union-eq-univ_iff.0 (i_union-compact_covering X) x)
+                  λ n hn. ∣ (n, in_ex x (in_and hx hn)) ∣₁)))
+          (Set.Countable.i_union λ n.
+            Set.Finite.countable
+              (Finite-Nonempty-inter-IsCompact hf (IsCompact.compact_covering X n)))
+
+    -- If `f : ι → Set X` is a locally finite covering of a σ-compact topological space by nonempty
+    -- sets, then the index type `ι` is encodable.
+    abbrev pub encodable {κ} :
+        ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+        {f : ι → Set X} (hf : LocallyFinite f) (hne : (i : ι) → Set.Nonempty (f i))
+        → Encodable ι
+    encodable {ι} hf hne =
+        Encodable.of_equiv (↥ (Set.univ {α = ι}))
+          ⦃encα = Set.Countable.to_encodable (Countable-univ hf hne)⦄
+          (Equiv.symm (Equiv.Set.univ ι))
+
+pub mod Countable where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄ where
+    -- In a topological space with sigma compact topology, if `f` is a function that sends each
+    -- point `x` of a closed set `s` to a neighborhood of `x` within `s`, then for some countable
+    -- set `t ⊆ s`, the neighborhoods `f x`, `x ∈ t`, cover the whole set `s`.
+    pub cover_nhds_within_of_sigma_compact :
+        {f : X → Set X} {s : Set X} (hs : IsClosed s) (hf : (x : X) → x ∈ s → f x ∈ 𝓝⟨ s ⟩ x)
+        → ∃ λ (t : Set X). t ⊆ s × (Set.Countable t × s ⊆ ⋃∈ t f)
+    unfolding Set Set.inter nhds_within ◌∈ᵖ◌ ◌≤ᵖ◌
+    cover_nhds_within_of_sigma_compact {f} {s} hs hf = ∣ (⋃ λ n. ⟦ T n ⟧,
+        (Set.i_union-subset λ n. dec (Set.Subset.fold λ y hy. sub n y (Finset.mem-coe.0 hy) ⬝₁),
+        (Set.Countable.i_union λ n. Finset.Countable-to_set (T n),
+        dec (
+          Set.Subset.fold λ x hx. obtain (exists_mem-compact_covering x) λ n hn.
+            obtain₂ (Set.mem-i_union₂.0 (Set.Subset.unfold (cov n) x (in_and hn hx))) λ y j hxU.
+              Set.mem-i_union₂.1
+                (witness₂ y (Set.mem-i_union.1 (∣ (n, Finset.mem-coe.1 j) ∣₁)) (hxU ⬝ hx)))))) ∣₁
       where
-        sb : {a b : Set X} → a ⊆ b → (x : X) → x ∈ a → x ∈ b
-        sb h x hx = Set.Subset.unfold h x hx
+        U : X → Set X
+        U y = set_of λ z. z ∈ᵖ s →ᵖ z ∈ᵖ f y
 
-    -- Let `X` be a locally compact sigma compact Hausdorff topological space. Suppose that for each
-    -- `x` the sets `B x : ι x → Set X` with the predicate `p x : ι x → Ω` form a basis of the
-    -- filter `𝓝 x`. Then there exists a locally finite covering `λ i. B (c i) (r i)` of `X` such
-    -- that each `r i` satisfies `p (c i)`.
-    --
-    -- The notation is inspired by the case `B x r ≡ ball x r` but the theorem applies to
-    -- `nhds-basis_opens` as well. If the covering must be subordinate to some open covering of `s`,
-    -- then the user should use a basis obtained by `Filter.HasBasis.restrict-subset` or a similar
-    -- lemma, see the proof of `paracompact_of_locally_compact_sigma_compact` for an example.
-    --
-    -- The formalization is based on two [ncatlab](https://ncatlab.org/) proofs:
-    -- * [locally compact and sigma compact spaces are
-    --   paracompact](https://ncatlab.org/nlab/show/locally+compact+and+sigma-compact+spaces+are+paracompact);
-    -- * [open cover of smooth manifold admits locally finite refinement by closed
-    --   balls](https://ncatlab.org/nlab/show/partition+of+unity#ExistenceOnSmoothManifolds).
-    --
-    -- See also `refinement_of_locally_compact-sigma_compact_of_nhds-basis-Set` for a version of
-    -- this lemma dealing with a covering of a closed set.
-    --
-    -- In most cases (namely, if `B c r ∪ B c r'` is again a set of the form `B c r''`) it is
-    -- possible to choose α = X. This fact is not proved in this library.
-    pub refinement_of_locally_compact-sigma_compact_of_nhds-basis {κ} :
-        {ι : X → Type κ} ⦃cι : (a : X) → Coded (ι a)⦄ {p : (x : X) → ι x → Ω}
-        {B : (x : X) → ι x → Set X} (hB : (x : X) → Filter.HasBasis (𝓝 x) (p x) (B x))
-        → ∃₃ λ (α : U {ℓ}) (c : α.carrier → X) (r : (a : α.carrier) → ι (c a)).
-          ((a : α.carrier) → El (p (c a) (r a)))
-          × (⋃ (λ (a : α.carrier). B (c a) (r a)) ≡ Set.univ
-              × LocallyFinite λ (a : α.carrier). B (c a) (r a))
-    refinement_of_locally_compact-sigma_compact_of_nhds-basis hB =
-        ∥∥₁_map
-          (refinement_of_locally_compact-sigma_compact_of_nhds-basis-Set IsClosed.univ λ x _. hB x)
-          λ (α, h). (α,
-            ∥∥₁_map h λ (c, h2). (c,
-              ∥∥₁_map h2
-                λ (r, (hp, (hU, hfin))). (r, (λ a. (hp a).1, (Set.univ-subset_iff.0 hU, hfin)))))
+        hU : (n : ℕ) (y : X) → y ∈ compact_covering X n ∩ s → U y ∈ 𝓝 y
+        hU n y hy = (Filter.mem-inf-principal {f = 𝓝 y}).0 (hf y (hy ⬝₁))
 
-    -- A locally compact sigma compact Hausdorff space is paracompact. See also
-    -- `refinement_of_locally_compact-sigma_compact_of_nhds-basis` for a more precise statement.
-    instance pub paracompact_of_locally_compact_sigma_compact : ParacompactSpace X
-    paracompact_of_locally_compact_sigma_compact = ParacompactSpace.intro λ α.
-        let instance cα = α.coded in
-        λ s ho hc.
-          let e = λ (x : X). enc ((Set.i_union-eq-univ_iff {f = s}).0 hc x) in
-          let i = λ (x : X). Classical.choose (e x) in
-          obtain₃
-            (refinement_of_locally_compact-sigma_compact_of_nhds-basis λ x.
-              Filter.HasBasis.restrict-subset (nhds-basis_opens x)
-                (IsOpen.mem-nhds (ho (i x)) (dec (Classical.choose_spec (e x)))))
-            λ β c t (hto, (htc, htf)).
-              witness₂ β t (λ x. hto x ⬝₀ ⬝₁, (htc, (htf, λ b. ∣ (i (c b), dec (hto b ⬝₁)) ∣₁)))
+        P : ℕ → Finset X → Ω
+        P n t =
+            (∀ᵖ λ (x : X). (x ∈ᵖ t) →ᵖ x ∈ᵖ compact_covering X n ∩ s)
+            ∧ᵖ (compact_covering X n ∩ s ≤ᵖ ⋃∈ t U)
 
-pub mod NormalSpace where
-  -- **Dieudonné's theorem**: a paracompact R₁ space is normal.
-  -- Formalization is based on the proof
-  -- at [ncatlab](https://ncatlab.org/nlab/show/paracompact+Hausdorff+spaces+are+normal).
-  instance pub of_paracompact_space_r1_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃r1X : R1Space X⦄
-      ⦃parX : ParacompactSpace X⦄
-      → NormalSpace X
-  unfolding SeparatedNhdsᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  of_paracompact_space_r1_space {X} =
-      let T : (s t : Set X)
-          → IsClosed s
-          → ((x : X)
-              → x ∈ s
-              → ∃₂ λ (u v : Set X). IsOpen u × (IsOpen v × (x ∈ u × (t ⊆ v × Disjoint u v))))
-          → ∃₂ λ (u v : Set X). IsOpen u × (IsOpen v × (s ⊆ u × (t ⊆ v × Disjoint u v))) =
-        λ s t hs H.
-          let U : ↥ s → Set X = λ x. Classical.choose (enc (H x.0 x.1)) in
-          let V : (x : ↥ s)
-              → ∃ λ (v : Set X).
-                IsOpen (U x) × (IsOpen v × (x.0 ∈ U x × (t ⊆ v × Disjoint (U x) v))) =
-            λ x. dec (Classical.choose_spec (enc (H x.0 x.1))) in
-          let W : (x : ↥ s)
-              → IsOpen (U x)
-                × (IsOpen (Classical.choose (enc (V x)))
-                    × (x.0 ∈ U x
-                        × (t ⊆ Classical.choose (enc (V x))
-                            × Disjoint (U x) (Classical.choose (enc (V x)))))) =
-            λ x. dec (Classical.choose_spec (enc (V x))) in
-          obtain
-            (precise_refinement_Set hs U (λ x. (W x).0)
-              (Set.Subset.fold λ x hx. Set.mem-i_union.1 (∣ ((x, hx), (W (x, hx)).1.1.0) ∣₁)))
-            λ (u' : ↥ s → Set X) (hu'o, (hcov', (hu'fin, hsub))).
-              let A = ⋃ u' in
-              witness₂ A (closure A ᶜ) (IsOpen.i_union hu'o, (IsClosed.closure.is_open_compl',
-                (hcov',
-                (rw (LocallyFinite.closure-i_union hu'fin, Set.compl-i_union)
-                  (Set.subset-i_inter_iff.1 λ i. Set.Subset.fold λ x hxt. in_all λ hxu. absurd (
-                    out_false (
-                      Set.Subset.unfold
-                        (closure_minimal
-                          (Set.Subset.fold λ y hyu. in_all λ hyv.
-                            Set.Subset.unfold (Disjoint.le-bot (W i).1.1.1.1) y
-                              (in_and (Set.Subset.unfold (hsub i) y hyu) hyv))
-                          (IsClosed.compl_iff.1 (W i).1.0))
-                        x hxu
-                      ⬝ Set.Subset.unfold (W i).1.1.1.0 x hxt))),
-                Disjoint.mono (le_rfl {a = A}) (compl-le-compl {a = A} subset-closure)
-                  Disjoint.compl_right)))) in
-      mk λ s t hs ht hst. enc (
-        T s t hs λ x hx.
-          obtain
-            (T t ｛ x ｝ˢ ht λ y hy.
-              simp (Set.singleton-subset_iff, ∥∥₁_congr)
-                (r1_separation
-                  (IsClosed.not-Inseparable ht hy (Disjoint.not_mem_of_mem_left hst hx))))
-            λ v h. obtain h λ u (hv, (hu, (htv, (hxu, huv)))).
-              witness₂ u v (hu, (hv, (Set.singleton-subset_iff.0 hxu, (htv, Disjoint.symm huv)))))
+        ch : (n : ℕ) → (t : Finset X) × El (P n t)
+        ch n = Classical.choice (
+            obtain
+              (IsCompact.elim_nhds_subcover
+                (IsCompact.inter_right (IsCompact.compact_covering X n) hs) U (hU n))
+              λ t h. Nonempty.intro (t, in_and (in_all₂ h.0) h.1))
 
-pub from NormalSpace use of_paracompact_space_r1_space as NormalSpace-of_paracompact_space_r1_space
+        T : ℕ → Finset X
+        T n = (ch n).0
+
+        sub : (n : ℕ) (x : X) → x ∈ T n → x ∈ compact_covering X n ∩ s
+        sub n x hx = (ch n).1 ⬝₀ ⬝ x ⬝ hx
+
+        cov : (n : ℕ) → compact_covering X n ∩ s ⊆ ⋃∈ (T n) U
+        cov n = (ch n).1 ⬝₁
+
+    -- In a topological space with sigma compact topology, if `f` is a function that sends each
+    -- point `x` to a neighborhood of `x`, then for some countable set `s`, the neighborhoods `f x`,
+    -- `x ∈ s`, cover the whole space.
+    pub cover_nhds_of_sigma_compact : {f : X → Set X} (hf : (x : X) → f x ∈ 𝓝 x)
+        → ∃ λ (s : Set X). Set.Countable s × ⋃∈ s f ≡ Set.univ
+    cover_nhds_of_sigma_compact hf =
+        obtain
+          (cover_nhds_within_of_sigma_compact IsClosed.univ λ x _. rw (nhds_within-univ x) (hf x))
+          λ s h. ∣ (s, (h.1.0, Set.univ-subset_iff.0 h.1.1)) ∣₁
+
+-- An [exhaustion by compact sets](https://en.wikipedia.org/wiki/Exhaustion_by_compact_sets) of a
+-- topological space is a sequence of compact sets `K n` such that `K n ⊆ interior (K (n + 1))` and
+-- `⋃ (λ n. K n) ≡ Set.univ`.
+--
+-- If `X` is a locally compact sigma compact space, then `CompactExhaustion.choice X` provides a
+-- choice of an exhaustion by compact sets.
+pub record CompactExhaustion {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type ℓ where
+  -- The sequence of compact sets that form a compact exhaustion.
+  pub to_fun : ℕ → Set X
+  -- The sets in the compact exhaustion are in fact compact.
+  pub is_compact'' : (n : ℕ) → IsCompact (to_fun n)
+  -- The sets in the compact exhaustion form a sequence:
+  -- each set is contained in the interior of the next.
+  pub subset_interior_succ'' : (n : ℕ) → to_fun n ⊆ interior (to_fun (n + 1))
+  -- The union of all sets in a compact exhaustion equals the entire space.
+  pub i_union_eq'' : ⋃ to_fun ≐ Set.univ
+
+pub mod CompactExhaustion where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    instance pub coded : Coded (CompactExhaustion X)
+    coded = hlevel (codes, Set.coded)
+
+    pub is_compact' : (e : CompactExhaustion X) (n : ℕ) → IsCompact (e.to_fun n)
+    is_compact' e = e.is_compact''
+
+    pub subset-interior-succ' :
+        (e : CompactExhaustion X) (n : ℕ) → e.to_fun n ⊆ interior (e.to_fun (n + 1))
+    subset-interior-succ' e = e.subset_interior_succ''
+
+    pub fun_like-coe-Injective : Injective λ (a : CompactExhaustion X). a.to_fun
+    fun_like-coe-Injective = Injective.fold λ x _ x' i. record {
+      to_fun = x' i;
+      is_compact'' = rw (back x' i) x.is_compact'';
+      subset_interior_succ'' = rw (back x' i) x.subset_interior_succ'';
+      i_union_eq'' = rw (back x' i) x.i_union_eq'';
+    }
+
+    instance abbrev pub fun_like : FunLike (CompactExhaustion X) ℕ (Set X)
+    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
+
+    instance pub order_hom_class : OrderHomClass (CompactExhaustion X) ℕ (Set X)
+    unfolding DFunLike.coe Monotoneᵖ
+    order_hom_class = RelHomClass.mk λ f a b h.
+        Monotone.unfold
+          (Monotone.Nat_of_le-succ λ n. le_trans (subset-interior-succ' f n) interior-subset) a b h
+
+    instance abbrev pub fun_like-coe : CoeFun (CompactExhaustion X)
+    fun_like-coe = record { Arrow = ℕ → Set X; fn = DFunLike.coe {β = λ _. Set X} }
+
+    mod _ (K : CompactExhaustion X) where
+      pub to_fun-eq-coe : K.to_fun ≡ ⟦ K ⟧
+      unfolding DFunLike.coe
+      to_fun-eq-coe = refl
+
+      pub is_compact : (n : ℕ) → IsCompact (⟦ K ⟧ n)
+      unfolding DFunLike.coe
+      is_compact n = is_compact' K n
+
+      pub subset-interior-succ : (n : ℕ) → ⟦ K ⟧ n ⊆ interior (⟦ K ⟧ (n + 1))
+      unfolding DFunLike.coe
+      subset-interior-succ n = subset-interior-succ' K n
+
+      pub subset : {m n : ℕ} (h : m ≤ n) → ⟦ K ⟧ m ⊆ ⟦ K ⟧ n
+      unfolding Monotoneᵖ
+      subset {m} {n} h = OrderHomClass.mono K ⬝ m ⬝ n ⬝ h
+
+      pub subset-succ : (n : ℕ) → ⟦ K ⟧ n ⊆ ⟦ K ⟧ (n + 1)
+      subset-succ n = search (Nat.le-succ, Up.SigmaCompact.CompactExhaustion.subset)
+
+      pub subset-interior : {m n : ℕ} (h : m < n) → ⟦ K ⟧ m ⊆ interior (⟦ K ⟧ n)
+      subset-interior h = grind (nat_arith, Up.SigmaCompact.CompactExhaustion.subset-interior-succ,
+          Up.SigmaCompact.CompactExhaustion.subset, interior_mono, Set.Subset.trans)
+
+      pub i_union-eq : ⋃ ⟦ K ⟧ ≡ Set.univ
+      unfolding DFunLike.coe
+      i_union-eq = dec K.i_union_eq''
+
+      pub exists_mem : (x : X) → ∃ λ (n : ℕ). x ∈ ⟦ K ⟧ n
+      unfolding DFunLike.coe
+      exists_mem x = grind (Up.SigmaCompact.CompactExhaustion.i_union-eq, Set.i_union-eq-univ_iff)
+
+      pub exists_mem-nhds : (x : X) → ∃ λ (n : ℕ). ⟦ K ⟧ n ∈ 𝓝 x
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      exists_mem-nhds x =
+          obtain (exists_mem x)
+            λ n hn. ∣ (n + 1, mem-interior_iff_mem-nhds.0 (subset-interior-succ n ⬝ x ⬝ hn)) ∣₁
+
+      -- A compact exhaustion eventually covers any compact set.
+      pub exists_superset_of_IsCompact : {s : Set X} (hs : IsCompact s) → ∃ λ (n : ℕ). s ⊆ ⟦ K ⟧ n
+      unfolding ◌≤ᵖ◌
+      exists_superset_of_IsCompact hs =
+          ∥∥₁_map
+            (IsCompact.elim_Directed_cover hs (λ n. interior (⟦ K ⟧ n)) (λ _. IsOpen.interior)
+              (dec (
+                Set.Subset.fold λ x _. Set.mem-i_union.1 (
+                  ∥∥₁_map (exists_mem x)
+                    λ (k, hk). (k + 1, Set.Subset.unfold (subset-interior-succ k) x hk))))
+              (Monotone.Directed-le (Monotone.fold λ a b h. interior_mono (subset h))))
+            λ (n, h). (n, Set.Subset.trans h interior-subset)
+
+      -- The minimal `n` such that `x ∈ K n`.
+      unfoldable pub find : (x : X) → ℕ
+      find x = Nat.find ⦃dp = classical_pred⦄ (in_exists (exists_mem x))
+
+      pub mem-find : (x : X) → x ∈ ⟦ K ⟧ (find x)
+      unfolding find
+      mem-find x =
+          Nat.find_spec ⦃dp = λ a. Classical.prop_decidable (x ∈ᵖ ⟦ K ⟧ a)⦄
+            (in_exists (∥∥₁_map (exists_mem x) λ (n, h). (n, h)))
+
+      pub mem_iff_find-le : {x : X} {n : ℕ} → x ∈ ⟦ K ⟧ n ↔ find x ≤ n
+      unfolding find ◌≤ᵖ◌
+      mem_iff_find-le {x} = (Nat.find-min' ⦃dp = classical_pred⦄ (in_exists (exists_mem x)),
+          λ h. Set.Subset.unfold (subset h) x (mem-find x))
+
+      -- Prepend the empty set to a compact exhaustion `K n`.
+      unfoldable pub shiftr : CompactExhaustion X
+      shiftr = record {
+        to_fun = λ n. elim n [ zero ↦ ∅ | suc n ↦ ⟦ K ⟧ n ];
+        is_compact'' = elim [ zero ↦ IsCompact.empty | suc n ↦ is_compact n ];
+        subset_interior_succ'' = elim [
+          | zero ↦ Set.empty-subset _
+          | suc n ↦ subset-interior-succ n
+        ];
+        i_union_eq'' = in_eq (
+            (Set.i_union-eq-univ_iff {f = λ n. Nat.cases_on {motive = λ _. Set X} n ∅ ⟦ K ⟧}).1
+              λ x. ∣ (find x + 1, mem-find x) ∣₁);
+      }
+
+    mod _ (K : CompactExhaustion X) (x : X) where
+      pub find-shiftr : find (shiftr K) x ≡ find K x + 1
+      unfolding find shiftr DFunLike.coe
+      find-shiftr =
+          Nat.find-comp-succ ⦃dp = classical_pred⦄
+            (in_exists (∥∥₁_map (exists_mem (shiftr K) x) λ (n, h). (n, h)))
+            (in_exists (∥∥₁_map (exists_mem K x) λ (n, h). (n, h))) (Set.not_mem-empty x)
+
+      pub mem-sdiff-shiftr-find : x ∈ ⟦ shiftr K ⟧ (find K x + 1) ∖ ⟦ shiftr K ⟧ (find K x)
+      unfolding shiftr DFunLike.coe Set Set.diff ◌∈ᵖ◌
+      mem-sdiff-shiftr-find = in_and (mem-find K x) (
+          in_not λ h.
+            not-le.1 (Nat.lt-succ_self (find K x))
+              (rw find-shiftr at ((mem_iff_find-le (shiftr K)).0 h)))
+
+  pub i_union-eq' {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (s : CompactExhaustion X)
+      → ⋃ s.to_fun ≡ Set.univ
+  i_union-eq' s = out_eq s.i_union_eq''
+
+  -- A choice of an
+  -- [exhaustion by compact sets](https://en.wikipedia.org/wiki/Exhaustion_by_compact_sets)
+  -- of a weakly locally compact σ-compact space.
+  unfoldable pub choice {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃wlcX : WeaklyLocallyCompactSpace X⦄
+      ⦃scX : SigmaCompactSpace X⦄
+      → CompactExhaustion X
+  choice X = Classical.choice (Nonempty.intro (record {
+    to_fun = λ n. (K n).0;
+    is_compact'' = λ n. (K n).1;
+    subset_interior_succ'' = λ n.
+        Set.Subset.trans (Exists.choose_spec (enc (exists_IsCompact-superset (K n).1)) ⬝₁)
+          (interior_mono Set.subset-union_left);
+    i_union_eq'' = in_eq (Set.univ-subset_iff.0 (
+          Set.Subset.trans
+            (subst (λ s. Set.univ ⊆ s) (sym (i_union-compact_covering X))
+              (Set.Subset.refl Set.univ))
+            (Set.i_union_mono' λ n. ∣ (n + 1, Set.subset-union_right) ∣₁)));
+  }))
+    where
+      K : ℕ → Subtype λ (s : Set X). IsCompactᵖ s
+      K zero = (∅, IsCompact.empty)
+      K (suc n) = (Exists.choose (enc (exists_IsCompact-superset (K n).1)) ∪ compact_covering X n,
+          IsCompact.union (Exists.choose_spec (enc (exists_IsCompact-superset (K n).1)) ⬝₀)
+            (IsCompact.compact_covering X n))
+
+  instance abbrev pub inhabited {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃scX : SigmaCompactSpace X⦄
+      ⦃wlcX : WeaklyLocallyCompactSpace X⦄
+      → Inhabited (CompactExhaustion X)
+  inhabited {X} = record { default = choice X }
+
+pub from CompactExhaustion use
+    coded as CompactExhaustion-coded, fun_like as CompactExhaustion-fun_like,
+    order_hom_class as CompactExhaustion-order_hom_class,
+    fun_like-coe as CompactExhaustion-fun_like-coe, inhabited as CompactExhaustion-inhabited
+
+-- ── rulesets
+pub ruleset simps =
+    (IsSigmaCompact.empty, CompactExhaustion.find-shiftr, CompactExhaustion.to_fun-eq-coe)
+
+pub ruleset gcongr = (compact_covering-subset, CompactExhaustion.subset)
+
+pub ruleset grw_rules = (compact_covering-subset, CompactExhaustion.subset)

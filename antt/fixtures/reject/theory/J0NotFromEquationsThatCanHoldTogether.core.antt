@@ -1,10 +1,11 @@
--- expect: reject [TypeMismatch] claim
--- theory: J0.7b, C3.1
--- twin: accept/theory/J0FromTwoEndsOfOneDimensionAnything.core.antt; broken: the second equation is on another dimension, j = 1, so ⊥ does not follow
+-- expect: reject [CofibrationNotEntailed] claim
+-- theory: J0.6a, J0.6b, C7.1, C7.2
+-- twin: accept/theory/J0AtOneEndOfADimensionTheDisjunctionOfBothEnds.core.antt; broken: the hypothesis i = 0 is left out
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J0's seventh rule, second half, asks ⊥. i = 0 ∧ j = 1 can hold, so it does
--- not entail χ, and the two forms of partial elements differ.
+-- docs/kernel/theory.md, J0's sixth rule: i = 0 ∨ i = 1 is true where one of the two equations is.
+-- Of a variable i neither is, and no rule of J0 goes by cases on a dimension (theory-universe.md,
+-- 16.2 (b)).
 
-claim : (i j : 𝕀) (χ : 𝔽) (A : Type 0) → ([χ] → A) → [(i = 0 ∧ j = 1) ∨ χ] → A
-claim = λ (i j : 𝕀) (χ : 𝔽) A u. u
+claim : (i : 𝕀) (A : Type 0) → ([i = 0 ∨ i = 1] → A) → A
+claim = λ (i : 𝕀) A u. u *

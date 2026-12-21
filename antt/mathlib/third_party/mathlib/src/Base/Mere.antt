@@ -2,60 +2,55 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `Mere P` says that a statement is a proposition; eliminators such as `obtain` and `or_elim` look
--- it up.
-from mathlib.Base.Codes use is_set
-from mathlib.Base.Prop use El, El-prop, Prf, Ω, ⟪◌⟫
-from mathlib.Base.Sets.Iter use Coded
-from std.HLevel use Unit-prop, ×_prop, Π_prop, ⊥_prop
-from std.Path use ◌≡◌
-mod Coded where
-  pub from mathlib.Base.Sets.Iter.Coded use set
-mod HEq where
-  pub from mathlib.Base.HEq.HEq use prop
-pub mod Prf where
-  pub from mathlib.Base.Prop.Prf use out, rec
+-- Operations on ℕ. The product, the quotient and the remainder are native: they run at numerals,
+-- and are stuck elsewhere. The others go by Lean's clauses.
+pub mod Laws
+use Prim.Native.Nat as N
+from mathlib.Base.Data use Bool, false, suc, true, zero, ℕ
+pub mod Nat where
+  pub from mathlib.Base.Data.Nat use rec
 
-pub record Mere {ℓ} (P : Type ℓ) : Type ℓ where
-  pub prop : IsProp P
+pub mod Nat where
+  abbrev pub add : (a b : ℕ) → ℕ
+  add a zero = a
+  add a (suc b) = suc (add a b)
 
-abbrev pub mere {ℓ} : {P : Type ℓ} → IsProp P → Mere P
-mere h = record { prop = h }
+  abbrev pub mul : (a b : ℕ) → ℕ
+  mul a b = N.◌*◌ a b
 
-pub unbox {ℓ} : {P : Type ℓ} ⦃m : Mere P⦄ → El ⟪ P ⟫ → P
-unbox ⦃m⦄ = Prf.out m.prop
+  unfoldable pub pow : (m n : ℕ) → ℕ
+  pow m zero = suc zero
+  pow m (suc n) = mul (pow m n) m
 
-instance pub El-mere : {p : Ω} → Mere (El p)
-El-mere {p} = mere (El-prop p)
+  unfoldable pub pred : (a : ℕ) → ℕ
+  pred a = rec {motive = λ _. ℕ} zero (λ n _. n) a
 
-pub mod Unit where
-  instance pub mere : Mere (Unit {0})
-  mere = mathlib.Base.Mere.mere Unit-prop
+  unfoldable pub sub : (a b : ℕ) → ℕ
+  unfolding pred
+  sub a zero = a
+  sub a (suc b) = pred (sub a b)
 
-pub from Unit use mere as Unit-mere
+  abbrev pub beq : (a b : ℕ) → Bool
+  beq zero zero = true
+  beq zero (suc m) = false
+  beq (suc n) zero = false
+  beq (suc n) (suc m) = beq n m
 
-instance pub ⊥_mere : Mere ⊥
-⊥_mere = mere ⊥_prop
+  abbrev pub ble : (a b : ℕ) → Bool
+  ble zero m = true
+  ble (suc n) zero = false
+  ble (suc n) (suc m) = ble n m
 
-instance pub ∥∥₁_mere {ℓ} : {A : Type ℓ} → Mere ∥ A ∥₁
-∥∥₁_mere = mere squash₁
+  abbrev pub div : (x y : ℕ) → ℕ
+  div x y = N.◌/◌ x y
 
-instance pub ×_mere {ℓ κ} : {P : Type ℓ} {Q : Type κ} ⦃a : Mere P⦄ ⦃b : Mere Q⦄ → Mere (P × Q)
-×_mere ⦃a⦄ ⦃b⦄ = mere (×_prop a.prop b.prop)
+  abbrev pub mod_core : (x y : ℕ) → ℕ
+  mod_core x y = N.◌%◌ x y
 
-instance pub Π_mere {ℓ κ} :
-    {α : Type ℓ} {P : α → Type κ} ⦃a : (x : α) → Mere (P x)⦄ → Mere ((x : α) → P x)
-Π_mere ⦃a⦄ = mere (Π_prop λ x. (a x).prop)
+  unfoldable pub shift_left : (n m : ℕ) → ℕ
+  shift_left n zero = n
+  shift_left n (suc m) = shift_left (mul 2 n) m
 
-instance pub ≡_mere {ℓ} : {A : Type ℓ} {a b : A} ⦃c : Coded A⦄ → Mere (a ≡ b)
-≡_mere {a} {b} ⦃c⦄ = mere (Coded.set c a b)
-
-pub Mere-prop {ℓ} : {P : Type ℓ} ⦃m : Mere P⦄ → IsProp P
-Mere-prop ⦃m⦄ = m.prop
-
--- for `hlevel` and `grind`
-pub ruleset props = (El-prop, is_set, Coded.set, HEq.prop)
-
-pub mod Prf where
-  pub «open» {ℓ κ} : {P : Type ℓ} {C : Type κ} ⦃m : Mere C⦄ → Prf P → (P → C) → C
-  «open» ⦃m⦄ h f = rec m.prop f h
+  unfoldable pub shift_right : (n m : ℕ) → ℕ
+  shift_right n zero = n
+  shift_right n (suc m) = div (shift_right n m) 2

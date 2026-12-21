@@ -1,387 +1,350 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A request's rule, from what it does to the machine's state.
-mod Steps {𝓁} where
-from Prim.Native.Nat use ℕ, ◌%◌
-from RattleAssertions.Assertion {𝓁} use
-    Assertion, Resources, emp, exists₀, exists₁, upd, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, never
-from RattleAssertions.Quantifiers use exists, given, truth
-from RattleAssertions.Shares use Share, whole
-from RattleDenotation.Operations use Request, RequestAnswer, plain
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, load, store
-from RattleLanguage.Options use bind
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use BlockId, Pointer
-from RattleMachine.History use Access, History, View, record_access
+-- What one thread's step means for the others, and for a thread that it spawns.
+mod Threads {𝓁} where
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
+from RattleAssertions.Views use ⊆_trans, ◌⊆◌
+from RattleDenotation.Operations use
+    AtomicOp, Request, RequestAnswer, atomic, await_reply, fence, find_thread_local, plain,
+    remap_pages, wait
+from RattleDenotation.Platform use Buffer, Exchange, OpenCall, SystemCall
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Bytes use Bytes, from_list, overwrite, range, read_number
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, load, map_pages, store, unmap_pages
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use acquire_release, seq_cst
+from RattleLanguage.Target use Target, signed_word
+from RattleLanguage.Value use Pointer, Value, byte, fits, no_provenance, uninit
+from RattleMachine.History use
+    Access, History, Message, insert_message, join, learn as acquiring, message_at_age, messages_at,
+    record_access, sees_conflicts, set_messages, view_if
 from RattleMachine.World use
-    RequestChoice, World, access_at, perform, perform_plain, plain_access, refusals
-from RattleMemory.Memory use Memory, MemoryChoice, ThreadId, block_id, load_bytes, perform_memory
-from RattleMemory.Result use Result, done, impossible, undefined, ◌>>=◌ as and_with
-from RattleSep.Derived {𝓁} use anything
-from RattleSep.Obtaining use learn
-from RattleSep.Operations.Requests {𝓁} use IsInternal, none_spent, performs_by_state, requesting
-from RattleSep.Script {𝓁} use without_world, ◌▸◌
-from RattleSep.State.Accessing {𝓁} use
-    load_done, load_nothing, store_done, store_nothing, succeeds, trimmed, written_at
-from RattleSep.State.Bytes {𝓁} use own_access, replaced_keeps, state_contains
+    RequestChoice, World, access_at, before_seq_cst, fill_buffers, may_write, needs_a_number,
+    perform, perform_atomic, perform_plain, plain_access, reads, refusals, send_buffers,
+    skips_nothing_fenced, start_call, written
+from RattleMemory.Memory use Memory, MemoryChoice, ThreadId, load_bytes, perform_memory, store_bytes
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMemory.Result use
+    Result, assume, assumed, done, impossible, require, required, undefined, ◌>>=◌ as and_with
+from RattleMemory.ThreadLocals use own_copy
+from RattleSep.State.Bytes {𝓁} use acquiring_grows, state_acquiring
 from RattleSep.State.Log {𝓁} use accessed
-from RattleSep.State.Spans {𝓁} use by_address, bytes_close, bytes_have_block, bytes_open, fact_at
-from RattleSep.State.Threads {𝓁} use views_grow
-from RattleSep.State.Values {𝓁} use values_write
-from RattleSep.Triple {𝓁} use trigger_rule
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, assoc, assoc', at_join, at_later, at_mono, at_split, first, forget, itself, mono, under,
-    ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Fold use Allows
-from RattleTriples.Locations use located
-from RattleTriples.Memory {𝓁} use Machine, bytes_at, values_at
-from RattleTriples.Rule {𝓁} use Claim, Logic, performs
-from RattleTriples.State {𝓁} use heap_state, machine_state
-from RattleTriples.State.Blocks {𝓁} use blocks_state
-from RattleTriples.State.Bytes {𝓁} use bytes_state, contents_of, stored
-from RattleTriples.State.Sleep {𝓁} use sleep_state
-from RattleTriples.State.Trace {𝓁} use trace_state
-from RattleTriples.Triple {𝓁} use Triple
-use seplogic.Bi.Sat
-from seplogic.Bi.Sat use Sat as Satisfied
-from std.Bool use Bool, false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_prop
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono, ⊆_refl
+from RattleTriples.Memory {𝓁} use Machine
+from RattleTriples.State {𝓁} use heap_state
+from native.Bool use eqb, leb
+from native.List use drop, get_or, length
+from std.Bool use cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
 
-abbrev pub plainly : BlockId → Pointer → (size : ℕ) (writes : Bool) → Access
-plainly id p size writes = record {
-  location = located id p.address size;
-  writes = writes;
-  is_atomic = false;
-}
+mod _ (target : Target) (me : ThreadId) (w : World) (t : ThreadId) (k : ℕ)
+    (was_seen : w.history.views t k ≡ true) where
+  abbrev StillSeen : {A : Type 0} → Result (A × World) → Type 0
+  StillSeen result = IfDone result λ it. it.1.history.views t k ≡ true
 
-pub access_is : {o : Option BlockId} (p : Pointer) (size : ℕ) (writes : Bool)
-    → block_id p ≡ o
-    → access_at p size writes false ≡ bind o λ id. some (plainly id p size writes)
-access_is p size writes e i = bind (e i) λ id. some (plainly id p size writes)
+  past : {A B : Type 0} (result : Result A) (next : A → Result (B × World))
+      → ((a : A) → StillSeen (next a))
+      → StillSeen (and_with result next)
+  past (done a) next rest = rest a
+  past undefined next rest = tt
+  past impossible next rest = tt
 
-abbrev pub with_heap : World → Memory → History → World
-with_heap w memory history = record w { memory = memory; history = history }
+  through : {A B : Type 0} (result : Result (A × World)) (next : A × World → Result (B × World))
+      → StillSeen result
+      → ((a : A × World) → a.1.history.views t k ≡ true → StillSeen (next a))
+      → StillSeen (and_with result next)
+  through (done a) next h rest = rest a h
+  through undefined next h rest = tt
+  through impossible next h rest = tt
 
-abbrev pub after_plain : (o : MemoryOp) → MemoryAnswer o → World → Memory → History → World
-after_plain o answer w memory history = record (with_heap w memory history) {
-  trace = refusals o answer w.trace;
-}
+  recording : {B : Type 0} (new : Access) (h : History) (next : History → Result (B × World))
+      → h.views t k ≡ true
+      → ((later : History) → later.views t k ≡ true → StillSeen (next later))
+      → StillSeen (and_with (record_access me new h) next)
+  recording new h next has rest =
+      elim (sees_conflicts (h.views me) new 0 h.accesses)
+        as (λ b. StillSeen (and_with (and_with (require b) λ _. done (accessed me new h)) next)) [
+          | true ↦
+              rest (accessed me new h)
+                ((acquiring_grows me (eqb (length h.accesses)) h t).each k has)
+          | false ↦ tt
+        ]
 
-mod _ ⦃D : Declarations⦄ where
-  pub plain_done :
-      (me : ThreadId) (o : MemoryOp) (choice : MemoryChoice o) (w : World) (answer : MemoryAnswer o)
-      (memory : Memory) (new : Option Access) (h : History)
-      → perform_memory D.target o choice w.memory ≡ done (answer, memory)
-      → plain_access o answer ≡ new
-      → (elim new as (λ _. Result History) [
-        | some it ↦ record_access me it w.history
-        | none ↦ done w.history
-      ])
-        ≡ done h
-      → perform_plain D.target me o choice w ≡ done (answer, after_plain o answer w memory h)
-  plain_done me o choice w answer memory new h on_memory is_access on_history =
-      let rest = λ (r : MemoryAnswer o × Memory) (a : Option Access).
-        and_with
-          (elim a as (λ _. Result History) [
-            | some it ↦ record_access me it w.history
-            | none ↦ done w.history
-          ])
-          λ later. succeeds {A = MemoryAnswer o × World} (r.0, after_plain o r.0 w r.1 later) in
-      ap (λ x. and_with x λ r. rest r (plain_access o r.0)) on_memory
-      ∙ ap (rest (answer, memory)) is_access
-      ∙ ap
-          (λ x. and_with x λ later.
-            succeeds {A = MemoryAnswer o × World} (answer, after_plain o answer w memory later))
-          on_history
+  after_plain :
+      (o : MemoryOp) (choice : MemoryChoice o) → StillSeen (perform_plain target me o choice w)
+  after_plain o choice = past (perform_memory target o choice w.memory) _ λ result.
+      elim (plain_access o result.0)
+        as (λ access. StillSeen {A = MemoryAnswer o} (
+          and_with
+            (elim access as (λ _. Result History) [
+              | some new ↦ record_access me new w.history
+              | none ↦ done w.history
+            ])
+            λ later. done (result.0,
+              record w {
+                memory = result.1;
+                history = later;
+                trace = refusals o result.0 w.trace;
+              }))) [ some new ↦ recording new w.history _ was_seen λ _ has. has | none ↦ was_seen ]
 
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  pub despite_update : {P : Assertion} (fact : Type 0) → P ⊢ upd (truth fact) → P ⊢ truth fact
-  unfolding upd exists₀ exists₁ emp Satisfied
-  despite_update fact e = record {
-    at_view = λ V. record {
-      apply = λ r h.
-          ∥∥₁_elim (Sat.bupd R.algebra ((truth fact).at_view V) ∣ (r, (e.at_view V).apply r h) ∣₁)
-            ∥∥₁_prop λ t. t.1;
-    };
-  }
+  after_atomic : (o : AtomicOp) (p : Pointer) (size age : ℕ)
+      → StillSeen (perform_atomic target me o p size age w)
+  after_atomic o p size age = past (load_bytes w.memory p size size) _ λ current.
+      past (required (access_at p size false true)) _ λ as_read.
+        let messages = messages_at as_read.location current w.history in
+        past (message_at_age (w.history.views me) age messages) _ λ found.
+          past
+            (require
+              (not (needs_a_number o) || is_some (read_number target.endianness size found.bytes)))
+            _
+            λ _.
+              past (cond (may_write o) (store_bytes w.memory p size size current) (done w.memory)) _
+                λ _.
+                  let acquired = cond (reads o) (acquiring me found.view w.history) w.history in
+                  let has : acquired.views t k ≡ true =
+                    elim (reads o)
+                      as (λ b.
+                        (cond b (acquiring me found.view w.history) w.history).views t k ≡ true) [
+                          | true ↦ (acquiring_grows me found.view w.history t).each k was_seen
+                          | false ↦ was_seen
+                        ] in
+                  let new : Bytes → History → Message = λ xs h. record {
+                    access = length w.history.accesses;
+                    bytes = overwrite (range 0 size) xs λ _. uninit;
+                    view = h.views me;
+                    is_update = reads o;
+                  } in
+                  elim (written target.endianness o size found.bytes)
+                    as (λ result. StillSeen (elim result as (λ _. Result (Bytes × World)) [
+                      | none ↦
+                          and_with (record_access me as_read acquired)
+                            λ h. done (found.bytes, record w { history = h })
+                      | some xs ↦ and_with (insert_message found age messages) λ _.
+                          and_with (record_access me (record as_read { writes = true }) acquired)
+                            λ h. and_with (insert_message (new xs h) age messages) λ inserted.
+                              and_with
+                                (store_bytes w.memory p size size (cond (eqb age 0) xs current))
+                                λ memory. done (found.bytes,
+                                  record w {
+                                    memory = memory;
+                                    history = set_messages as_read.location inserted h;
+                                  })
+                    ])) [
+                      | none ↦ recording as_read acquired _ has λ _ still. still
+                      | some xs ↦ past (insert_message found age messages) _ λ _.
+                          recording (record as_read { writes = true }) acquired _ has
+                            λ h still. past (insert_message (new xs h) age messages) _ λ _.
+                              past (store_bytes w.memory p size size (cond (eqb age 0) xs current))
+                                _ λ _. still
+                    ]
 
-  -- The result is defined. If the machine gives it, only the heap has changed, and Φ holds.
-  abbrev pub heap_step :
-      {A : Type 0} → ThreadId → World → (A → Assertion) → Result (A × World) → Assertion
-  heap_step me w Φ undefined = never
-  heap_step me w Φ impossible = emp
-  heap_step me w Φ (done (answer, after)) =
-      given
-        ((w.sleepers ≡ after.sleepers)
-          × (w.history.woken ≡ after.history.woken)
-          × (w.trace ≡ after.trace))
-        (heap_state after.memory after.history ∗ Φ answer at after.history.views me)
+  mod _
+      (after_ordered : (o : AtomicOp) (p : Pointer) (size age : ℕ)
+        → StillSeen (perform_atomic target me o p size age (before_seq_cst target me o w)))
+      (after_later : (o : MemoryOp) (choice : MemoryChoice o) (later : World)
+        → later.history.views t k ≡ true
+        → StillSeen (perform_plain target me o choice later))
+      (after_reply : (call : OpenCall) (choice : List (List ℕ) × ℤ)
+        → StillSeen (perform target me (await_reply call) choice w)) where
+    after_request : (request : Request) (choice : RequestChoice request)
+        → StillSeen (perform target me request choice w)
+    after_request (plain o) choice = after_plain o choice
+    after_request (remap_pages _ _ _) none = was_seen
+    after_request (remap_pages p size new_size) (some address) =
+        through _ _ (after_plain (load p size 1) tt) λ loaded once.
+          through _ _ (after_later (unmap_pages p size) tt loaded.1 once) λ freed twice.
+            through _ _ (after_later (map_pages new_size) (some address) freed.1 twice)
+              λ mapped thrice. past (assumed mapped.0) _ λ moved.
+                through _ _ (after_later (store moved new_size 1 loaded.0) tt mapped.1 thrice)
+                  λ _ has. has
+    after_request (atomic acquire_release o p size) age =
+        through (perform_atomic target me o p size age w) _ (after_atomic o p size age) λ _ has. has
+    after_request (atomic seq_cst o p size) age =
+        past (assume (skips_nothing_fenced w p size age)) _ λ _.
+          through (perform_atomic target me o p size age (before_seq_cst target me o w)) _
+            (after_ordered o p size age) λ _ has. has
+    after_request (find_thread_local id size align) address =
+        past (own_copy target me id size align address w.memory) _ λ _. was_seen
+    after_request fence _ = (acquiring_grows me w.history.fenced w.history t).each k was_seen
+    after_request (wait p _ _) age = past (assume (skips_nothing_fenced w p 4 age)) _ λ _.
+        past (load_bytes w.memory p 4 4) _ λ current.
+          past (required (access_at p 4 false true)) _ λ new.
+            past
+              (message_at_age (join (w.history.views me) (w.history.woken p.address)) age
+                (messages_at new.location current w.history))
+              _
+              λ found.
+                past (required (read_number target.endianness 4 found.bytes)) _
+                  λ _. recording new w.history _ was_seen λ _ has. has
+    after_request (await_reply call) choice = after_reply call choice
+    after_request _ _ = was_seen
 
-  pub stepped :
-      {A : Type 0} {r : Result (A × World)} (me : ThreadId) (w : World) (Φ : A → Assertion)
-      (answer : A) (memory : Memory) (h : History)
-      → r ≡ done (answer, with_heap w memory h)
-      → w.history.woken ≡ h.woken
-      → heap_state memory h ∗ Φ answer at h.views me ⊢ heap_step me w Φ r
-  stepped me w Φ answer memory h e unwoken =
-      give (refl, unwoken, refl) ⨾ along (heap_step me w Φ) (sym e)
+-- ---- System calls
 
-  pub step_defined :
-      {A : Type 0} (me : ThreadId) (w : World) (Φ : A → Assertion) (r : Result (A × World))
-      → heap_step me w Φ r ⊢ truth (¬ (r ≡ undefined))
-  step_defined me w Φ undefined = anything
-  step_defined me w Φ impossible = give λ e. cc
-  step_defined me w Φ (done _) = forget ⨾ give λ e. cc
+abbrev pub LeavesThreads : (before after : World) → Type 0
+LeavesThreads w after =
+    (w.sleepers ≡ after.sleepers) × ((t : ThreadId) → w.history.views t ⊆ after.history.views t)
 
-  mod _ ⦃D : Declarations⦄ where
-    mod _ (me : ThreadId) (P : Assertion) (request : Request)
-        (Φ : RequestAnswer request → Assertion) (w : World) (choice : RequestChoice request)
-        (step : Update emp
-          (heap_state w.memory w.history ∗ P)
-          (heap_step me w Φ (perform D.target me request choice w))) where
-      pub defined_by_heap : (n : ℕ)
-          → machine_state w n ∗ P ⊢ truth (¬ (perform D.target me request choice w ≡ undefined))
-      unfolding machine_state
-      defined_by_heap n =
-          mono (first _) itself
-          ⨾ despite_update _ (without_world step ⨾ under (step_defined me w Φ _))
+abbrev SleepAsIn : {A : Type 0} → World → A × World → Type 0
+SleepAsIn w it = w.sleepers ≡ it.1.sleepers
 
-      pub reply_by_heap : (answer : RequestAnswer request) (after : World) (n : ℕ)
-          → perform D.target me request choice w ≡ done (answer, after)
-          → Update emp
-              (machine_state w n ∗ P)
-              (machine_state after n ∗ Φ answer at after.history.views me)
-      unfolding machine_state
-      reply_by_heap answer after n performed = by do
-        begin [ "state", "p" ]
-        have [ "state" ] [ "heap", "rest" ] itself
-        update [ "heap", "p" ] [ "after" ] step
-        kept ← obtain "after" (along (heap_step me w Φ) performed)
-        have [ "after" ] [ "heap", "post" ] itself
-        have [ "rest" ] [ "rest" ] (
-            mono
-              (along (λ s. sleep_state s w.history.woken) kept.0
-                ⨾ along (sleep_state after.sleepers) kept.1)
-              (mono (along trace_state kept.2) itself))
-        finish [ "heap", "rest", "post" ] (assoc' _ _ _)
+then_done :
+    {A B : Type 0} (result : Result A) (next : A → Result B) (P : A → Type 0) (Q : B → Type 0)
+    → IfDone result P
+    → ((a : A) → P a → IfDone (next a) Q)
+    → IfDone (and_with result next) Q
+then_done (done a) next P Q h rest = rest a h
+then_done undefined _ _ _ _ _ = tt
+then_done impossible _ _ _ _ _ = tt
 
-    pub performs_by_heap :
-        ⦃L : Logic⦄ (c : Claim) (P : Assertion) (request : Request) ⦃internal : IsInternal request⦄
-        (Φ : RequestAnswer request → Assertion)
-        → ((w : World) (choice : RequestChoice request)
-            → Update emp
-                (heap_state w.memory w.history ∗ P at w.history.views c.thread)
-                (heap_step c.thread w Φ (perform D.target c.thread request choice w)))
-        → P ⊢ performs c request Φ
-    performs_by_heap c P request ⦃internal⦄ Φ e =
-        performs_by_state c P request ⦃internal = internal⦄ Φ
-          (λ w n choice. defined_by_heap c.thread _ request Φ w choice (e w choice) n)
-          λ w n r.
-            reply_by_heap c.thread _ request Φ w r.choice (e w r.choice) r.answer r.after n
-              r.performed
-            ▸ entailed (
-                mono (along (machine_state r.after) (none_spent n request r.choice internal))
-                  itself)
+any_done : {A B : Type 0} (result : Result A) (next : A → Result B) (Q : B → Type 0)
+    → ((a : A) → IfDone (next a) Q)
+    → IfDone (and_with result next) Q
+any_done (done a) next Q rest = rest a
+any_done undefined _ _ _ = tt
+any_done impossible _ _ _ = tt
 
-    pub by_heap :
-        ⦃L : Logic⦄ {c : Claim} {P : Assertion} (request : Request) ⦃internal : IsInternal request⦄
-        ⦃allowed : Allows c.fold (RattleDenotation.Operations.on_world request)⦄
-        (Φ : RequestAnswer request → Assertion)
-        → ((w : World) (choice : RequestChoice request)
-            → Update emp
-                (heap_state w.memory w.history ∗ P at w.history.views c.thread)
-                (heap_step c.thread w Φ (perform D.target c.thread request choice w)))
-        → Triple c P (requesting request) Φ
-    by_heap {c} {P} request ⦃internal⦄ Φ e =
-        trigger_rule (inl (RattleDenotation.Operations.on_world request)) Φ
-          (performs_by_heap c P request ⦃internal = internal⦄ Φ e)
+mod _ (target : Target) (me : ThreadId) (first : World) where
+  abbrev Leaves : {A : Type 0} → A × World → Type 0
+  Leaves it = LeavesThreads first it.1
 
-    pub heap_reads : (w : World) (V : View) (q : Share) (p : Pointer) (size align : ℕ) (xs : Bytes)
-        → p.address % align ≡ 0
-        → heap_state w.memory w.history ∗ bytes_at q p size xs at V
-          ⊢ truth (load_bytes w.memory p size align ≡ done (trimmed size xs))
-    unfolding heap_state
-    heap_reads w V q p size align xs aligned = by do
-      from [ "heap", "bytes" ]
-      block ← learn [ "bytes" ] (fact_at _ _ (bytes_have_block q p xs size))
-      elim block [
-        | inr none_at_all ↦
-            exact [] (give (load_nothing w.memory p size align xs aligned none_at_all.1))
-        | inl z ↦ exact [ "heap", "bytes" ] (
-            mono (first _) (bytes_open _ q p size xs z.1 ⨾ first _)
-            ⨾ state_contains _ _ q (located z.0 p.address size) (by_address p xs)
-            ⨾ for_each λ has. give (load_done w.memory q p size align xs z.1 aligned has))
-      ]
-
-    pub heap_load :
-        (me : ThreadId) (w : World) (q : Share) (p : Pointer) (size align : ℕ) (xs : Bytes)
-        → p.address % align ≡ 0
-        → Update emp (heap_state w.memory w.history ∗ bytes_at q p size xs at w.history.views me) (
-            heap_step me w
-              (λ answer. given (trimmed size xs ≡ answer) (bytes_at q p size xs))
-              (perform_plain D.target me (load p size align) tt w))
-    unfolding heap_state
-    heap_load me w q p size align xs aligned = by do
-      begin [ "heap", "bytes" ]
-      let Φ = λ (answer : Bytes). given (trimmed size xs ≡ answer) (bytes_at q p size xs)
-      loaded ←
-          learn [ "heap", "bytes" ] (heap_reads w (w.history.views me) q p size align xs aligned)
-      let on_memory =
-          ap (λ r. and_with r λ (ys : Bytes). succeeds {A = Bytes × Memory} (ys, w.memory)) loaded
-      block ← learn [ "bytes" ] (fact_at _ _ (bytes_have_block q p xs size))
-      elim block [
-        | inr none_at_all ↦ finish [ "heap", "bytes" ] (
-            mono itself (at_mono _ (give refl))
-            ⨾ stepped me w Φ (trimmed size xs) w.memory w.history
-                (plain_done me (load p size align) tt w _ _ none _ on_memory
-                  (access_is p size false none_at_all.0) refl)
-                refl)
-        | inl z ↦ do
-          let new = plainly z.0 p size false
-          let h = accessed me new w.history
-          let c = contents_of w.memory
-          have [ "heap" ] [ "state", "blocks" ] itself
-          have [ "bytes" ] [ "values", "rights", "addresses" ] (bytes_open _ q p size xs z.1)
-          have [] [ "nothing" ] itself
-          update [ "state", "nothing", "rights" ] [ "after" ] (
-              own_access c c w.history me new q emp emp (λ e. absurd (cc only e)) (λ _ _ _ _ e. e)
-                (entailed itself))
-          recorded ← obtain "after" itself
-          have [ "after" ] [ "state", "_", "rights" ] itself
-          have [ "values", "rights", "addresses" ] [ "bytes" ]
-              (bytes_close q p size xs (h.views me) z.1)
-          finish [ "state", "blocks", "bytes" ] (
-              assoc' _ _ _
-              ⨾ mono itself (at_mono _ (give refl))
-              ⨾ stepped me w Φ (trimmed size xs) w.memory h
-                  (plain_done me (load p size align) tt w _ _ (some new) _ on_memory
-                    (access_is p size false z.1) recorded)
-                  refl)
-      ]
-
-    pub heap_store : (me : ThreadId) (w : World) (p : Pointer) (size align : ℕ) (old xs : Bytes)
-        → p.address % align ≡ 0
-        → Update emp
-            (heap_state w.memory w.history ∗ bytes_at whole p size old at w.history.views me)
-            (heap_step me w
-              (λ _. bytes_at whole p size xs)
-              (perform_plain D.target me (store p size align xs) tt w))
-    unfolding heap_state bytes_at
-    heap_store me w p size align old xs aligned = by do
-      begin [ "heap", "bytes" ]
-      let Φ = λ (_ : Unit {0}). bytes_at whole p size xs
-      let answered = λ (r : Result Memory).
-          and_with r λ changed. succeeds {A = Unit {0} × Memory} (tt, changed)
-      block ← learn [ "bytes" ] (fact_at _ _ (bytes_have_block whole p old size))
-      elim block [
-        | inr none_at_all ↦ finish [ "heap", "bytes" ] (
-            mono itself
-              (at_mono _ (forget ⨾ along (λ n. bytes_at whole p n xs) (sym none_at_all.1)))
-            ⨾ stepped me w Φ tt w.memory w.history
-                (plain_done me (store p size align xs) tt w _ _ none _
-                  (ap answered (store_nothing w.memory p size align xs aligned none_at_all.1))
-                  (access_is p size true none_at_all.0) refl)
-                refl)
-        | inl z ↦ do
-          let new = plainly z.0 p size true
-          let l = new.location
-          let h = accessed me new w.history
-          let c = contents_of w.memory
-          have [ "heap" ] [ "state", "blocks" ] itself
-          have [ "bytes" ] [ "values", "rights", "addresses" ] (bytes_open _ whole p size old z.1)
-          has ← learn [ "state", "values" ] (state_contains _ _ whole l (by_address p old))
-          let result = store_done w.memory p size align (by_address p old) xs z.1 aligned has
-          update [ "state", "values", "rights" ] [ "after" ] (
-              own_access c (written_at z.0 p size xs c) w.history me new whole
-                (values_at whole l (by_address p old)) (values_at whole l (by_address p xs))
-                (λ _. refl) (replaced_keeps l (λ a. stored (by_address p xs a) true) c)
-                (values_write c l (by_address p old) (by_address p xs)))
-          recorded ← obtain "after" itself
-          have [ "after" ] [ "state", "values", "rights" ]
-              (mono (along (λ d. bytes_state d h) result.contents) itself)
-          have [ "blocks" ] [ "blocks" ] (along blocks_state result.alike)
-          have [ "values", "rights", "addresses" ] [ "bytes" ]
-              (bytes_close whole p size xs (h.views me) z.1)
-          finish [ "state", "blocks", "bytes" ] (
-              assoc' _ _ _
-              ⨾ stepped me w Φ tt result.after h
-                  (plain_done me (store p size align xs) tt w _ _ (some new) _
-                    (ap answered result.performed) (access_is p size true z.1) recorded)
-                  refl)
-      ]
-
--- ---- A request that makes several accesses
-
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ ⦃D : Declarations⦄ (me : ThreadId) where
-  abbrev pub holding_in : World → Assertion → Assertion
-  holding_in w P = heap_state w.memory w.history ∗ P at w.history.views me
-
-  abbrev pub Runs :
-      {A : Type 0} → World → Assertion → (A → Assertion) → Result (A × World) → Type (𝓁 + 1)
-  Runs w P Φ r = Update emp (holding_in w P) (heap_step me w Φ r)
-
-  pub ends_with : {A : Type 0} {P : Assertion} (w : World) (Φ : A → Assertion) (a : A)
-      → P ⊢ Φ a
-      → Runs w P Φ (done (a, w))
-  ends_with w Φ a e = entailed (choosing _ (refl, refl, refl) (mono itself (at_mono _ e)))
-
-  pub from_earlier : {A : Type 0} (w v : World) (Φ : A → Assertion)
-      → (w.sleepers ≡ v.sleepers) × (w.history.woken ≡ v.history.woken) × (w.trace ≡ v.trace)
-      → (r : Result (A × World)) → heap_step me v Φ r ⊢ heap_step me w Φ r
-  from_earlier w v Φ a (done _) = for_each λ b. give (a.0 ∙ b.0, a.1 ∙ b.1, a.2 ∙ b.2)
-  from_earlier w v Φ _ _ = itself
-
-  pub goes_on :
-      {A B : Type 0} (w : World) (Φ : A → Assertion) (Ψ : B → Assertion) (r : Result (A × World))
-      (next : A × World → Result (B × World))
-      → ((it : A × World) → Runs it.1 (Φ it.0) Ψ (next it))
-      → Update emp (heap_step me w Φ r) (heap_step me w Ψ (and_with r next))
-  goes_on w Φ Ψ (done it) next rest = by do
-    begin [ "after" ]
-    kept ← obtain "after" itself
-    update [ "after" ] [ "after" ] (rest it)
-    finish [ "after" ] (from_earlier w it.1 Ψ kept (next it))
-  goes_on _ _ _ _ _ _ = entailed itself
-
-  pub beside :
-      (w : World) (o : MemoryOp) (choice : MemoryChoice o) (P F : Assertion)
-      (Φ : MemoryAnswer o → Assertion)
-      → Runs w P Φ (perform_plain D.target me o choice w)
-      → Runs w (P ∗ F) (λ a. Φ a ∗ F) (perform_plain D.target me o choice w)
-  beside w o choice P F Φ step = by do
-    begin [ "heap", "mine" ]
-    have [ "mine" ] [ "mine", "frame" ] (at_split _ _ _)
-    update [ "heap", "mine" ] [ "after" ] step
-    finish [ "after", "frame" ] (carried (perform_plain D.target me o choice w) refl)
+  plain_leaves : (o : MemoryOp) (choice : MemoryChoice o) (w : World)
+      → LeavesThreads first w
+      → IfDone (perform_plain target me o choice w) Leaves
+  plain_leaves o choice w h = by_result (perform_plain target me o choice w) refl (
+      any_done (perform_memory target o choice w.memory) _ (SleepAsIn {A = MemoryAnswer o} w)
+        λ result.
+          any_done
+            (elim (plain_access o result.0) as (λ _. Result History) [
+              | some new ↦ record_access me new w.history
+              | none ↦ done w.history
+            ])
+            _ (SleepAsIn {A = MemoryAnswer o} w) λ _. refl)
     where
-      carried : (r : Result (MemoryAnswer o × World))
-          → perform_plain D.target me o choice w ≡ r
-          → heap_step me w Φ r ∗ F at w.history.views me ⊢ heap_step me w (λ a. Φ a ∗ F) r
-      carried (done it) e = for_each_beside _ _ λ kept. choosing _ kept (
-          assoc _ _ _
-          ⨾ mono itself (
-              mono itself (at_later _ (views_grow D.target me (plain o) choice w it.0 it.1 e me))
-              ⨾ at_join _ _ _))
-      carried _ _ = first _
+      by_result : (r : Result (MemoryAnswer o × World))
+          → perform_plain target me o choice w ≡ r
+          → IfDone r (SleepAsIn {A = MemoryAnswer o} w)
+          → IfDone r Leaves
+      by_result (done it) e same = (h.0 ∙ same,
+          λ t. ⊆_trans (h.1 t) (record {
+            each = λ k was_seen.
+                subst
+                  (λ (own : Result (MemoryAnswer o × World)).
+                    IfDone own λ last. last.1.history.views t k ≡ true)
+                  e (after_plain target me w t k was_seen o choice);
+          }))
+      by_result undefined _ _ = tt
+      by_result impossible _ _ = tt
 
-  pub runs_from_each :
-      {A X : Type 0} {P : Assertion} (w : World) (Each : X → Assertion) (Φ : A → Assertion)
-      (r : Result (A × World))
-      → P ⊢ exists Each
-      → ((x : X) → Runs w (Each x) Φ r)
-      → Runs w P Φ r
-  runs_from_each w Each Φ r opens rest = by do
-    begin [ "heap", "mine" ]
-    x ← obtain "mine" (at_mono _ opens ⨾ at_exists _ _ _)
-    update [ "heap", "mine" ] [ "after" ] (rest x)
-    finish [ "after" ] itself
+  sending_leaves : (junk : ℕ → ℕ) (buffers : List Buffer) (w : World)
+      → LeavesThreads first w
+      → IfDone (send_buffers target me junk buffers w) Leaves
+  sending_leaves _ [] w h = h
+  sending_leaves junk (buffer ∷ rest) w h =
+      let o = load buffer.start buffer.size 1 in
+      then_done (perform_plain target me o tt w) _ Leaves Leaves (plain_leaves o tt w h)
+        λ loaded still.
+          then_done (send_buffers target me junk rest loaded.1) _ Leaves Leaves
+            (sending_leaves junk rest loaded.1 still) λ _ last. last
+
+  filling_leaves : (buffers : List Buffer) (received : List (List ℕ)) (w : World)
+      → LeavesThreads first w
+      → IfDone (fill_buffers target me buffers received w) (LeavesThreads first)
+  filling_leaves [] received w h =
+      any_done (assume (eqb (length received) 0)) _ (LeavesThreads first) λ _. h
+  filling_leaves (buffer ∷ rest) received w h =
+      let new = map (λ n. byte n no_provenance) (get_or received 0 []) in
+      any_done (assume (leb (length new) buffer.size && all is_byte new)) _ (LeavesThreads first)
+        λ _.
+          any_done (load_bytes w.memory buffer.start buffer.size 1) _ (LeavesThreads first) λ old.
+            let o =
+              store buffer.start buffer.size 1
+                (overwrite (range 0 (length new)) (from_list new) old) in
+            then_done (perform_plain target me o tt w) _ Leaves (LeavesThreads first)
+              (plain_leaves o tt w h)
+              λ stored still. filling_leaves rest (drop 1 received) stored.1 still
+
+  pub call_keeps :
+      (found : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ)
+      (call : OpenCall) (after : World)
+      → start_call target me found name operands junk first ≡ done (call, after)
+      → LeavesThreads first after
+  call_keeps found name operands junk _ _ e =
+      let Q = Leaves {A = OpenCall} in
+      subst (λ (r : Result (OpenCall × World)). IfDone r Q) e
+        (any_done (required found) _ Q λ row.
+          let header = load (row.header operands).start (row.header operands).size 1 in
+          then_done (perform_plain target me header tt first) _ Leaves Q
+            (plain_leaves header tt first (refl, λ _. ⊆_refl))
+            λ early so_far.
+              let o = load (row.list early.0 operands).start (row.list early.0 operands).size 1 in
+              then_done (perform_plain target me o tt early.1) _ Leaves Q
+                (plain_leaves o tt early.1 so_far)
+                λ loaded kept.
+                  any_done (required (row.footprint early.0 loaded.0 operands)) _ Q λ it.
+                    then_done (send_buffers target me junk it.sent loaded.1) _ Leaves Q
+                      (sending_leaves junk it.sent loaded.1 kept)
+                      λ sent still. any_done (require (row.accepts sent.0)) _ Q λ _. still)
+
+  reply_leaves : (call : OpenCall) (choice : List (List ℕ) × ℤ)
+      → IfDone (perform target me (await_reply call) choice first) Leaves
+  reply_leaves call (received, result) =
+      let it : Exchange = record { request = call.request; received = received; result = result } in
+      then_done (fill_buffers target me call.filled received first) _ (LeavesThreads first)
+        (Leaves {A = ℤ}) (filling_leaves call.filled received first (refl, λ _. ⊆_refl))
+        λ _ last.
+          any_done (assume (fits (signed_word target) result && call.row.allows first.trace it)) _
+            (Leaves {A = ℤ}) λ _. last
+
+  pub reply_keeps : (call : OpenCall) (choice : List (List ℕ) × ℤ) (answer : ℤ) (after : World)
+      → perform target me (await_reply call) choice first ≡ done (answer, after)
+      → LeavesThreads first after
+  reply_keeps call choice _ _ e =
+      subst (λ (r : Result (ℤ × World)). IfDone r Leaves) e (reply_leaves call choice)
+
+-- ---- Any request
+
+still_seen : (w : World) (t : ThreadId) (r : Result (ℤ × World))
+    → IfDone r (λ it. LeavesThreads w it.1)
+    → (k : ℕ) → w.history.views t k ≡ true
+    → IfDone r λ it. it.1.history.views t k ≡ true
+still_seen _ t (done _) leaves = (leaves.1 t).each
+still_seen _ _ _ _ = λ _ _. tt
+
+pub views_grow :
+    (target : Target) (me : ThreadId) (request : Request) (choice : RequestChoice request)
+    (w : World) (answer : RequestAnswer request) (after : World)
+    → perform target me request choice w ≡ done (answer, after)
+    → (t : ThreadId) → w.history.views t ⊆ after.history.views t
+views_grow target me request choice w answer after e t = record {
+  each = λ k was_seen.
+      subst
+        (λ (r : Result (RequestAnswer request × World)).
+          IfDone r λ it. it.1.history.views t k ≡ true)
+        e
+        (after_request target me w t k was_seen
+          (λ o.
+            after_atomic target me (before_seq_cst target me o w) t k
+              ((acquiring_grows me (view_if (reads o) w.history.fenced) w.history t).each k
+                was_seen)
+              o)
+          (λ o chosen later still. after_plain target me later t k still o chosen)
+          (λ call reply.
+            still_seen w t (perform target me (await_reply call) reply w)
+              (reply_leaves target me w call reply) k was_seen)
+          request choice);
+}
+
+-- ---- Spawning
+
+pub heap_spawn : ⦃R : Resources⦄ ⦃M : Machine⦄ (memory : Memory) (h : History) (me child : ThreadId)
+    → heap_state memory h ⊢ heap_state memory (acquiring child (h.views me) h)
+unfolding heap_state
+heap_spawn memory h me child =
+    mono (state_acquiring _ h child (h.views me) λ coherent. coherent.views me) itself

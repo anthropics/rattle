@@ -2,16 +2,18 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod AddUnmade {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Buy {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Ids use ArePurchases
+from Rattle.specializer.specs.Internal.Links use Resets
 from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub targets-add_unmade : goal.targets-add_unmade-given {0}
-targets-add_unmade = record {
-  loop-share = λ now.
-      loops.Counted now.share-iterator-initial now.share-iterator
-        λ share-index. ArePurchases now.waiting.old (length now.survey.now.marks);
+abbrev pub targets-buy : goal.targets-buy-given {0}
+targets-buy = record {
+  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. record {
+    resets : Resets now.bought-initial.old now.bought.old;
+    count : length now.bought.old ≡ length now.bought-initial.old;
+  };
 }

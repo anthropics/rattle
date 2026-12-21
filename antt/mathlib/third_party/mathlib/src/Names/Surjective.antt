@@ -1,115 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Surjective`.
+-- What the library has under `Sylow`.
 
-pub from mathlib.Algebra.Algebra.Basic.Surjective use algebra_map_of_LinearMap
-pub from mathlib.Algebra.Exact.Basic.Surjective use comp-Exact_iff_Exact
-pub from mathlib.Algebra.Group.Action.Basic.Surjective use mul_distrib_mul_action
-pub from mathlib.Algebra.Group.Action.Defs.Surjective use
-    add_action, mul_action, smul_comm_class, vadd_comm_class
-pub from mathlib.Algebra.Group.Action.Hom.Surjective use add_action_left, mul_action_left
-pub from mathlib.Algebra.Group.Hom.Defs.Surjective use is_add_commutative, is_mul_commutative
-pub from mathlib.Algebra.Group.InjSurj.Surjective use
-    add_comm_group, add_comm_magma, add_comm_monoid, add_comm_semigroup, add_group, add_monoid,
-    add_semigroup, add_zero_class, comm_group, comm_magma, comm_monoid, comm_semigroup,
-    div_inv_monoid, group, involutive_inv, involutive_neg, monoid, mul_one_class, semigroup,
-    sub_neg_monoid
-pub from mathlib.Algebra.GroupWithZero.Action.Defs.Surjective use
-    distrib_mul_action, distrib_smul, distrib_smul_left, mul_action_with_zero, smul_with_zero,
-    smul_zero_class_left
-pub from mathlib.Algebra.GroupWithZero.Action.End.Surjective use distrib_mul_action_left
-pub from mathlib.Algebra.GroupWithZero.InjSurj.Surjective use
-    comm_group_with_zero, comm_monoid_with_zero, group_with_zero, monoid_with_zero, mul_zero_class,
-    mul_zero_one_class, semigroup_with_zero
-pub from mathlib.Algebra.Lie.Abelian.Surjective use is_lie_abelian
-pub from mathlib.Algebra.Lie.Engel.Surjective use is_engelian
-pub from mathlib.Algebra.Lie.Nilpotent.Surjective use
-    LieAlgebra-IsNilpotent, LieModule-lcs-map-eq, lie_module_is_nilpotent
-pub from mathlib.Algebra.Lie.Solvable.Surjective use LieAlgebra-IsSolvable
-pub from mathlib.Algebra.Module.Defs.Surjective use «module»
-pub from mathlib.Algebra.Module.LinearMap.Defs.Surjective use Injective-linear_map_comp_right
-pub from mathlib.Algebra.Module.Projective.Surjective use Surjective-linear_map_comp_left
-pub from mathlib.Algebra.Module.RingHom.Surjective use module_left
-pub from mathlib.Algebra.Ring.InjSurj.Surjective use
-    add_comm_group_with_one, add_comm_monoid_with_one, add_group_with_one, add_monoid_with_one,
-    comm_ring, comm_semiring, distrib, has_distrib_neg, left_distrib_class, non_assoc_comm_ring,
-    non_assoc_comm_semiring, non_assoc_ring, non_assoc_semiring, non_unital_comm_ring,
-    non_unital_comm_semiring, non_unital_non_assoc_comm_ring, non_unital_non_assoc_comm_semiring,
-    non_unital_non_assoc_ring, non_unital_non_assoc_semiring, non_unital_ring, non_unital_semiring,
-    right_distrib_class, ring, semiring
-pub from mathlib.Algebra.Torsor.Basic.Surjective use add_torsor, torsor
-pub from mathlib.Analysis.Normed.Group.AddTorsor.Surjective use normed_add_torsor
-pub from mathlib.Analysis.Normed.Group.Constructions.Surjective use pi-norm-comp, pi-norm-comp'
-pub from mathlib.Analysis.Normed.Operator.Fredholm.Basic.Surjective use IsFredholm-iff
-pub from mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar.Surjective use
-    roots_of_unity_circle_equiv-comp-roots_of_unity_add_char
-pub from mathlib.Basic.Countable.Defs.Surjective use countable, uncountable
-pub from mathlib.Basic.IsEmpty.Basic.Surjective use iff_IsEmpty, of_IsEmpty
-pub from mathlib.Basic.IsEmpty.Defs.Surjective use is_empty
-pub from mathlib.Basic.Nonempty.Surjective use nonempty
-pub from mathlib.Basic.Nontrivial.Defs.Surjective use nontrivial
-pub from mathlib.Basic.Unique.Surjective use subsingleton, unique, unique_of_surjective_const
-pub from mathlib.CategoryTheory.Types.Basic.Surjective use of_Epi
-pub from mathlib.Core.Data.Function use Surjective
-pub from mathlib.Core.Data.Function.Surjective use comp, fold, id, «unfold»
-pub from mathlib.Data.Fintype.Card.Surjective use Bijective-of_Finite, Injective-of_Finite
-pub from mathlib.Data.List.Basic.Surjective use List-map
-pub from mathlib.Data.Prod.Basic.Surjective use prod_map
-pub from mathlib.Data.Set.Card.Surjective use card-le-card-add-one_iff
-pub from mathlib.Data.Set.Function.Surjective use SurjOn-preimage, surj_on
-pub from mathlib.Data.Set.Image.Surjective use
-    Nonempty-preimage, image-Surjective, image-preimage, preimage-Injective,
-    preimage-subset-preimage_iff, preimage-subset-preimage_iffᵖ, range-comp, range-eq
-pub from mathlib.Data.Set.Lattice.Bounded.Surjective use i_inter-comp, i_union-comp
-pub from mathlib.Data.Set.Restrict.Surjective use restrict_preimage
-pub from mathlib.Data.Sigma.Basic.Surjective use sigma-map
-pub from mathlib.Data.Sum.Basic.Surjective use sum_map
-pub from mathlib.FieldTheory.Perfect.Surjective use frobenius
-pub from mathlib.Geometry.Manifold.Instances.Sphere.Surjective use stereographic
-pub from mathlib.GroupTheory.Divisible.Surjective use divisible_by, rootable_by
-pub from mathlib.GroupTheory.Perm.ClosureSwap.Surjective use
-    of_IsSwap_of_IsPretransitive, of_IsSwap_of_IsPretransitive'
-pub from mathlib.Instances.Decidable.Listed.Surjective use decidable'
-pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.Surjective use of_nonzero_of_finrank-eq-one
-pub from mathlib.LinearAlgebra.LinearIndependent.Basic.Surjective use of_LinearIndependent_of_span
-pub from mathlib.Logic.Function.Basic.Surjective use
-    Bijective₂-of_Injective, Injective-comp_right, comp_left, comp_left_iff,
-    comp_right_iff_Injective, eval, exists, existsᵖ, exists₂, exists₃, forall, forallᵖ, forall₂,
-    forall₃, has_right_inverse, iff_HasRightInverse, of_comp, of_comp_iff, of_comp_iff',
-    of_comp_left, of_right_cancellable_Prop, pi_map, right_cancellable, to_Subsingleton
-pub from mathlib.Logic.Function.Const.Surjective use IsConst-iff
-pub from mathlib.Logic.Function.Iterate.Surjective use iterate
-pub from mathlib.NumberTheory.ModularForms.Cusps.Surjective use coset_to_cusp_orbit
-pub from mathlib.Order.CompleteLattice.Basic.Surjective use
-    i_inf-comp, i_inf_congr, i_sup-comp, i_sup_congr
-pub from mathlib.Order.Filter.Cofinite.Surjective use le-map-cofinite
-pub from mathlib.Order.Filter.Map.Surjective use Filter-map-top
-pub from mathlib.Order.RelIso.Basic.Surjective use WellFounded-iff
-pub from mathlib.RingTheory.AdicCompletion.Functoriality.Surjective use
-    of_mk-map-comp-Surjective, of_mk_q-comp-Surjective
-pub from mathlib.RingTheory.Artinian.Module.Surjective use is_artinian_ring
-pub from mathlib.RingTheory.Bezout.Surjective use is_bezout
-pub from mathlib.RingTheory.LocalProperties.Exactness.Surjective use
-    of_IsLocalization-IsMaximal, of_IsLocalization_of_span-eq-top, of_is_localized-IsMaximal,
-    of_is_localized-span, of_localized-IsMaximal, of_localized_span
-pub from mathlib.RingTheory.LocalRing.RingHom.Basic.Surjective use is_local_hom
-pub from mathlib.RingTheory.Perfectoid.FontaineTheta.Surjective use fontaine_theta
-pub from mathlib.RingTheory.Valuation.ValuationRing.Surjective use
-    pre_valuation_ring, valuation_ring
-pub from mathlib.SetTheory.Cardinal.Finite.Surjective use Bijective-of_Nat-card-le
-pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Surjective use
-    Multipliable-iff_of_HasProd_iff, Summable-iff_of_HasSum_iff,
-    tprod-eq-tprod_of_HasProd_iff_HasProd, tsum-eq-tsum_of_HasSum_iff_HasSum
-pub from mathlib.Topology.Compactness.Compact.Surjective use compact_space
-pub from mathlib.Topology.Connected.Basic.Surjective use connected_space
-pub from mathlib.Topology.Connected.PathConnected.Surjective use path_connected_space
-pub from mathlib.Topology.Constructions.Surjective use IsEmbedding-comp
-pub from mathlib.Topology.Continuous.Surjective use dense_range
-pub from mathlib.Topology.Irreducible.Surjective use irreducible_space, preirreducible_space
+unfoldable pub from mathlib.GroupTheory.RegularWreathProduct.Sylow use
+    mul_equiv_iterated_wreath_product
+pub from mathlib.GroupTheory.SpecificGroups.ZGroup.Sylow use
+    commutator-eq-bot-or-commutator-eq_self, le-center-or-le-commutator,
+    normalizer-le-centralizer-or-le-commutator, not-dvd-card-commutator-or-not-dvd-index-commutator
+pub from mathlib.GroupTheory.Sylow use Sylow
+pub from mathlib.GroupTheory.Sylow.Sylow use
+    Characteristic-of_Normal, Finite-of_FiniteIndex, Finite-of_Injective, Finite-of_ker_is_p_group,
+    Normal-of_NormalizerCondition, Normal-of_Subsingleton, Normal-of_all_max_subgroups_Normal,
+    Normal-of_normalizer-Normal, Prime-dvd-card-quotient-normalizer, Prime-pow-dvd-card-normalizer,
+    bi_sup_of_Normal, card-Coprime-index, card-dvd-index, card-eq-card-quotient-normalizer,
+    card-eq-index-normalizer, card-eq-multiplicity, card-normalizer-ModEq-card,
+    card-quotient-normalizer-ModEq-card-quotient, characteristic_of_subsingleton, coded,
+    coe-Subgroup-smul, coe-coe, coe-comap_of_injective, coe-comap_of_ker_is_pgroup,
+    coe-equiv_prod_prime_factors_apply, coe-map_surjective, coe-of_card, coe-smul, coe-subtype,
+    coe_symm_equiv_prod_prime_factors_apply, conj-eq-normalizer-conj_of_mem,
+    conj-eq-normalizer-conj_of_mem-centralizer, dvd-card_of_dvd-card, eq-bot_of_one, eq-top_of_zero,
+    exists_OrderEmbedding, exists_OrderEmbedding_of_IsChain, exists_Subgroup-card-pow-Prime,
+    exists_Subgroup-card-pow-Prime-le, exists_Subgroup-card-pow-Prime-le-le,
+    exists_Subgroup-card-pow-Prime_of_le-card, exists_Subgroup-card-pow-succ,
+    exists_Subgroup-le-card-le, exists_Subgroup-le-card-pow-Prime_of_le-card,
+    exists_comap-eq_of_Injective, exists_comap-eq_of_ker-IsPGroup, exists_comap-subtype-eq, ext,
+    ext_iff, finite, finite_quotient_subgroup_normalizer, i_sup_of_Normal, inhabited, is_maximal',
+    is_pgroup', is_pretransitive_of_finite, map_surjective-Surjective,
+    mem-fixed_points-mul_left_cosets_iff_mem-normalizer, mul_action, ne-bot_of_dvd-card, nonempty,
+    normalizer-normalizer, normalizer-sup-eq-top, normalizer-sup-eq-top', not-dvd-index,
+    not-dvd-index', orbit-eq-top, partial_order, pointwise_mul_action, pointwise_smul_def,
+    pow-dvd-card_of_pow-dvd-card, s_sup_of_Normal, set_like, smul-eq_iff_mem-normalizer,
+    smul-eq_of_Normal, smul-le, smul-subtype, smul_def, stabilizer-eq-normalizer, subgroup_class,
+    subtype_injective, unique_of_normal
+unfoldable pub from mathlib.GroupTheory.Sylow.Sylow use
+    comap_of_injective, comap_of_ker_is_pgroup, direct_product_of_normal, equiv,
+    equiv_prod_prime_factors, equiv_quotient_normalizer, equiv_smul,
+    fixed_points_mul_left_cosets_equiv_quotient, map_surjective, of_card, subtype
+pub from mathlib.Instances.SpecialCases.Ring.Sylow use finite_of_finite
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Data.Set.Image.Surjective.Nonempty-preimage,
-    mathlib.FieldTheory.Perfect.Surjective.frobenius,
-    mathlib.Logic.Function.Basic.Surjective.of_comp_iff,
-    mathlib.Logic.Function.Basic.Surjective.of_comp_iff')
+pub ruleset unmarked = (mathlib.GroupTheory.Sylow.Sylow.characteristic_of_subsingleton)
+
+pub ruleset simps = (mathlib.GroupTheory.Sylow.Sylow.coe-coe,
+    mathlib.GroupTheory.Sylow.Sylow.coe-comap_of_injective,
+    mathlib.GroupTheory.Sylow.Sylow.coe-comap_of_ker_is_pgroup,
+    mathlib.GroupTheory.Sylow.Sylow.coe-equiv_prod_prime_factors_apply,
+    mathlib.GroupTheory.Sylow.Sylow.coe-map_surjective, mathlib.GroupTheory.Sylow.Sylow.coe-subtype,
+    mathlib.GroupTheory.Sylow.Sylow.coe_symm_equiv_prod_prime_factors_apply,
+    mathlib.GroupTheory.Sylow.Sylow.normalizer-normalizer,
+    mathlib.GroupTheory.Sylow.Sylow.orbit-eq-top)

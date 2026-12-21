@@ -1,707 +1,1425 @@
--- Copyright (c) 2025 Nailin Guan. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Nailin Guan
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Injective dimension
+-- # Computing `Ext` using an injective resolution
 --
--- In an abelian category `C`, we shall say that `X : C` has Injective dimension `< n` if all
--- `Ext Y X i` vanish when `n ≤ i`. This defines a class `HasInjectiveDimensionLt X n`. We also
--- define a class `HasInjectiveDimensionLe X n` as an abbreviation for
--- `HasInjectiveDimensionLt X (n + 1)`. (Note that the fact that `X` is a zero object is equivalent
--- to the condition `HasInjectiveDimensionLt X 0`, but this cannot be expressed in terms of
--- `HasInjectiveDimensionLe`.)
---
--- We also define the Injective dimension in `WithBot ℕ∞` as `injective_dimension`,
--- `injective_dimension 𝒞 X ≡ ⊥ₒ` iff `X` is zero and behaves as expected on non-negative values.
+-- Given an injective resolution `R` of an object `Y` in an abelian category `C`,
+-- we provide an API in order to construct elements in `Ext X Y n` in terms
+-- of the complex `R.cocomplex` and to make computations in the `Ext`-group.
 
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, add_comm
+from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Hom.Defs.AddHom
+use mathlib.Algebra.Group.Int.Defs.Int
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_add_hom
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+from mathlib.Algebra.Homology.DerivedCategory.Basic use
+    DerivedCategory-additive_cochain_complex_int_q, DerivedCategory-category, DerivedCategory-coded,
+    DerivedCategory-comm_shift_cochain_complex_int_q, DerivedCategory-has_shift,
+    DerivedCategory-is_iso_map_cochain_complex_int_q, DerivedCategory-is_localization_q,
+    DerivedCategory-preadditive, HasDerivedCategory
+use mathlib.Algebra.Homology.DerivedCategory.Basic.HasDerivedCategory
 from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic use
     Abelian-Ext-add_comm_group, Abelian-Ext-coded, HasExt
-use mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.HasExt
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
-from mathlib.Algebra.Order.IsBotOne use zero-le
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use bot-eq-zero'
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-add_right_mono
-use mathlib.Algebra.Order.SuccPred.Basic.Order
-from mathlib.Algebra.Order.ZeroLeOne use zero-le-one
+from mathlib.Algebra.Homology.DerivedCategory.Ext.Linear use Abelian-Ext-has_module
+from mathlib.Algebra.Homology.DerivedCategory.Ext.TStructure use
+    HasExt-has_small_localized_shifted_hom
+from mathlib.Algebra.Homology.DerivedCategory.Linear use
+    DerivedCategory-linear, DerivedCategory-linear_cochain_complex_int_q
+from mathlib.Algebra.Homology.Embedding.CochainComplex use
+    CochainComplex-is_strictly_ge_extend_up_nat,
+    CochainComplex-is_strictly_ge_obj_int_single_functor,
+    CochainComplex-is_strictly_le_obj_int_single_functor
+from mathlib.Algebra.Homology.Embedding.IsSupported use HomologicalComplex-is_supported
+from mathlib.Algebra.Homology.HomologicalComplex use CochainComplex, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.HomotopyCategory.HomComplex use
+    CochainComplex-HomComplex-Cochain-add_comm_group, CochainComplex-HomComplex-Cochain-coded,
+    CochainComplex-HomComplex-Cocycle-add_comm_group, CochainComplex-HomComplex-Cocycle-has_smul
+from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology use
+    CochainComplex-HomComplex-CohomologyClass-add_comm_group,
+    CochainComplex-HomComplex-CohomologyClass-coded,
+    CochainComplex-HomComplex-CohomologyClass-has_module,
+    CochainComplex-HomComplex-CohomologyClass-has_smul
+from mathlib.Algebra.Homology.HomotopyCategory.Shift use CochainComplex-has_shift
+from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence use
+    CochainComplex-is_compatible_with_shift_homological_complex
+from mathlib.Algebra.Homology.Linear use HomologicalComplex-linear
+from mathlib.Algebra.Homology.QuasiIso use HomologicalComplex-respects_iso_quasi_iso
+use mathlib.Algebra.Module.End.Module
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Hom.AddMonoidHom
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+from mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair use ids as RingHomInvPair-ids
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-has_cokernels
-use mathlib.CategoryTheory.Abelian.Injective as Up
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Abelian.Basic use Abelian
+from mathlib.CategoryTheory.Abelian.Injective.Extend use InjectiveResolution-quasi_iso_int_ι'
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use ◌⊞⟨◌⟩◌
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use coequalizer-π_epi, equalizer-ι_mono
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasCokernels-has_colimit, cokernel
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero, IsZero-mere, 𝟘ᶜ
-from mathlib.CategoryTheory.Preadditive.Projective.Basic use EnoughProjectives
-from mathlib.CategoryTheory.Retract use Retract
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
+from mathlib.CategoryTheory.Linear.Basic use Linear
+use mathlib.CategoryTheory.Linear.Basic.Linear
+from mathlib.CategoryTheory.Localization.SmallShiftedHom use
+    CategoryTheory-Localization-HasSmallLocalizedShiftedHom-encodes
+use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.CategoryTheory.Preadditive.Injective.Resolution use InjectiveResolution
+from mathlib.CategoryTheory.Shift.Basic use HasShift, shift_functor
+from mathlib.CategoryTheory.Shift.ShiftedHom use ShiftedHom
+use mathlib.CategoryTheory.Shift.ShiftedHom.ShiftedHom
 use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.ENat.Basic use ENat-order_bot, ENat-well_founded_lt
-from mathlib.Data.ENat.Defs use ENat, ENat-inhabited, ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order, WithBot-complete_linear_order_enat
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one
+use mathlib.Data.Quot.Quot
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
 from mathlib.Instances.Parts.Limits use
-    add_groups, additive_categories, basics, categories, complete_lattices, extended_naturals,
-    limits, linear_ordered_monoids, naturals, ordered_monoids, with_ends
+    additive_categories, basics, categories, equivs, integers, linear_maps, modules, monoid_homs,
+    rings, set_like
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BoundedOrder.Lattice use sup-eq-bot_iff
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+from mathlib.Logic.Small.Defs use Shrink-coded
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddEquivClass-to_add_hom_class,
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add, AddSubgroup-set_like, AddZero-to_add, AddZero-to_zero,
+    HasQuotient-Quotient, Int-add_comm_group, Int-has_add, Nat-add_monoid, Nat-has_add,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, Ring, SMulZeroClass-to_smul,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-zero, map-add, neg-zero, smul-zero,
+    sub_self, zero-add, #◌, ↑ℤ◌, ◌≃+◌, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, by_prf, dec, enc, false-∨, in_eq, in_ex, in_refl, logic, mere,
-    nonempty_elim, obtain, propext, refl, subst, suc, sym, via, zero, Ω, ℕ, ↔-false, ∀ᵖ, ∃, ∨-false,
-    ∨_congr, 𝟘, 𝟙, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-to_partial_order, CompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrderInf-to_inf_set, Equiv-equiv_like-coe, False-is_empty,
-    LinearOrder-to_decidable_lt, OrderBot-to_bot, OrderTop-to_top, SemilatticeInf-to_partial_order,
-    Set, Set-has_membership, Subsingleton, WithBot, WithBot-inf_set, WithBot-nontrivial,
-    WithBot-well_founded_lt, and_imp, bot-le, bot-ne-top, cs_inf-mem, implies_true, le-bot_iff,
-    le-top, le_antisymm, le_antisymm_iff, le_of_eq, le_of_forall_ge, le_refl, le_trans,
-    nonempty_of_inhabited, not-lt, not-not, not-top-ltᵖ, not_exists, of_decide-eq-true, s_inf,
-    s_inf-le-s_inf_of_subset-insert-top, s_inf-lt_iff, set_of, sup-le_iff, top-le_iff, ⊤, ⊥ₒ
-from mathlib.Prelude.Category use Category, as_iso, ◌≅⟨◌⟩◌, ◌≫◌, 𝟙⟨◌⟩
+    Coded, El, ap, ap₂, dec, enc, fun_ext⁻, in_eq, in_refl, law, obtain, obtain₂, out_eq, refl,
+    subst, sym, witness₂, Ω, ℕ, ℤ, ↔_mpr, ⇓, ∀₂ᵖ, ∃, ∃₂, ∥∥₁_map, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∎,
+    ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use LeftInverse, Quotient, RightInverse
+from mathlib.Prelude.Category use
+    Category, CategoryStruct-id, HasZeroMorphisms-zero, comp-zero, zero-comp, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌
+from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Push.Push
-from std.Logic use ◌≢◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
 
-pub mod Abelian where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian use Ext
+mod Abelian where
+  unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian use Ext
 
   pub mod Ext where
     pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
-        chg_univ, comp, comp-mk₀-id, comp-zero, comp_assoc_of_second_deg-zero, hom_equiv₀,
-        hom_equiv₀_symm_apply, mk₀, mk₀-comp-mk₀, mk₀-zero, zero-comp
-    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.EnoughInjectives.Abelian.Ext use
-        eq-zero_of_Injective
-    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.EnoughProjectives.Abelian.Ext use
-        eq-zero_of_Projective
-    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExactSequences.Abelian.Ext use
-        contravariant_sequence_exact₁, contravariant_sequence_exact₃, covariant_sequence_exact₁,
-        covariant_sequence_exact₂, covariant_sequence_exact₃
+        add-hom, comp, comp-cast-add_comm, comp-hom, ext, hom, mk₀, mk₀-hom
+    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Linear.Abelian.Ext use smul-hom
+    unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
+        hom_equiv, hom_equiv-cast
 
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory use Injective
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift
 
-  pub mod Injective where
-    pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory.Injective use
-        mk, of_iso
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
 
-mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-ne-top
-  pub from mathlib.Data.ENat.Defs.ENat use rec_top_coe
+  pub mod Localization where
+    pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization use
+        SmallShiftedHom
+    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        iso_of_hom
 
-  pub mod WithBot where
-    pub from mathlib.Data.ENat.Monoid.ENat.WithBot use add-le-add-one_right_iff
-    pub from mathlib.Order.SuccPred.ENat.ENat.WithBot use add-one-le-nat_cast_iff, lt-add-one_iff
+    pub mod SmallShiftedHom where
+      pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization.SmallShiftedHom use
+          equiv-comp, equiv-mk₀_inv, mk₀_inv
+      unfoldable pub from mathlib.CategoryTheory.Localization.SmallShiftedHom.CategoryTheory.Localization.SmallShiftedHom use
+          postcomp_equiv
 
-pub mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero use
-      eq-zero_of_tgt, iff_id-eq-zero, of_Epi, of_Mono
+mod CochainComplex where
+  pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex use
+      is_strictly_ge_obj_int_single_functor, is_strictly_le_obj_int_single_functor
+  pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex use IsKInjective
+  pub from mathlib.Algebra.Homology.HomotopyCategory.SingleFunctors.CochainComplex use
+      single_functor
+  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex use
+      CohomologyClass as HomComplex-CohomologyClass
+
+  pub mod HomComplex where
+    pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
+        Cocycle
+
+    pub mod Cocycle where
+      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexShift.CochainComplex.HomComplex.Cocycle use
+          equiv_hom_shift, equiv_hom_shift_symm_postcomp, equiv_hom_shift_symm_precomp,
+          equiv_hom_shift_symm_smul
+      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexSingle.CochainComplex.HomComplex.Cocycle use
+          from_single_mk, from_single_mk-add, from_single_mk-mem-coboundaries_iff,
+          from_single_mk-neg, from_single_mk-postcomp, from_single_mk-precomp, from_single_mk-smul,
+          from_single_mk-sub, from_single_mk-zero, from_single_mk_surjective
+
+    pub mod CohomologyClass where
+      pub from mathlib.Algebra.Homology.DerivedCategory.SmallShiftedHom.CochainComplex.HomComplex.CohomologyClass use
+          equiv-to_small_shifted_hom-mk, to_small_shifted_hom
+      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex.CohomologyClass use
+          mk-Surjective, mk-add, mk-eq-zero_iff, mk-smul
+      unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.KInjective.CochainComplex.HomComplex.CohomologyClass use
+          equiv_of_is_k_injective
+      unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex.CohomologyClass use
+          desc_add_monoid_hom, mk, mk_add_monoid_hom
+
+  pub mod IsKInjective where
+    pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex.IsKInjective use
+        of_Injective
+
+mod DerivedCategory where
+  pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
+      Q, additive_shift_functor_int, is_iso_map_cochain_complex_int_q, single_functor
+  pub from mathlib.Algebra.Homology.DerivedCategory.Linear.DerivedCategory use
+      linear_cochain_complex_int_q, linear_shift_functor_int
+  unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
+      single_functor_iso_comp_q
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use map-smul
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use comm_shift_iso
+
+mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use mem-quasi_iso_iff, quasi_iso
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+
+pub mod InjectiveResolution where
+  pub from mathlib.CategoryTheory.Abelian.Injective.Extend.InjectiveResolution use
+      cochain_complex, cochain_complex-d, cochain_complex_x_iso, injective_x_int_cochain_complex,
+      is_le_cochain_complex, quasi_iso_int_ι', ι'
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Resolution.InjectiveResolution use Hom
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Abelian.Injective.Extend.InjectiveResolution.Hom use
+        hom', hom'-f, ι'-comp-hom'
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left, le-add_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_le
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, not-succ-le-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_right, sub
 
   pub mod Subtype where
     unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-pub mod Retract where
-  pub from mathlib.CategoryTheory.Retract.Retract use retract
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map', map₂
 
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use insert-eq_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+pub mod InjectiveResolution where
+  pub is_k_injective_cochain_complex {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {Y : C}
+      (R : InjectiveResolution 𝒞 Y)
+      → CochainComplex.IsKInjective (cochain_complex R)
+  is_k_injective_cochain_complex R =
+      CochainComplex.IsKInjective.of_Injective _ (# 0) ⦃injL = injective_x_int_cochain_complex R⦄
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  unfoldable abbrev pub ext_equiv_cohomology_class-cast {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃abα : Abelian catα⦄
+      ⦃h : HasExt {ℓ, κ, μ} catα⦄ {a b : α} {c : InjectiveResolution catα b} {d : ℕ}
+      (x : CategoryTheory.Localization.SmallShiftedHom {ℓ ⊔ κ, κ, 0, μ}
+          (HomologicalComplex.quasi_iso catα (ComplexShape.up ℤ))
+          ((CochainComplex.single_functor catα (# 0)).obj a)
+          ((CochainComplex.single_functor catα (# 0)).obj b)
+          ⦃slshW = dec (h.out ⬝ a ⬝ b)⦄
+          (↑ℤ d)
+        ≃ CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor catα (# 0)).obj a)
+            (cochain_complex c)
+            (↑ℤ d))
+      → Abelian.Ext catα ⦃extC = h⦄ a b d
+        ≃ CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor catα (# 0)).obj a)
+            (cochain_complex c)
+            (↑ℤ d)
+  unfolding Abelian.Ext
+  ext_equiv_cohomology_class-cast x = x
 
-pub mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
-
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use
-        IsZero-of_both_IsZero
-    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use cokernel, kernel
-
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExtClass.ShortComplex.ShortExact use
-        ext_class
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
-        Epi-g, IsIso-f_iff, Mono-f, exact, mk
-
-  pub mod Splitting where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Splitting use
-        of_has_binary_biproduct
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.Splitting use short_exact
-
-mod WithBot where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
-      add-eq-bot, coe-zero, one-ne-bot
-  pub from mathlib.Algebra.Order.Monoid.WithTop.WithBot use lt-zero_iff_eq-bot
-  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
-  pub from mathlib.Order.WithBot.WithBot use coe-eq-coe, coe-eq-top, lt-coe-bot
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-  pub mod Injective where
-    pub from mathlib.Core.Data.Function.Injective use «unfold»
-
-  pub mod IsZero where
-    pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use zero
-
--- An object `X` in an abelian category has Injective dimension `< n` if
--- all `Ext X Y i` vanish when `n ≤ i`. See also `HasInjectiveDimensionLe`.
--- (Do not use the `subsingleton''` field directly. Use the constructor
--- `HasInjectiveDimensionLt.mk`, and the lemmas `HasInjectiveDimensionLt.iff` and
--- `Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt`.)
-pub record HasInjectiveDimensionLt {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    ⦃abC : Abelian 𝒞⦄ (X : C) (n : ℕ) : Type (ℓ ⊔ κ) where
-  pub subsingleton'' : (i : ℕ)
-      → n ≤ i
-      → (Y : C) → Subsingleton (Abelian.Ext 𝒞 ⦃extC = HasExt.standard C ⦃𝒞 = 𝒞⦄⦄ Y X i)
-
-abbrev pub HasInjectiveDimensionLtᵖ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ (X : C) (n : ℕ) → Ω
-HasInjectiveDimensionLtᵖ 𝒞 X n = ⟪ HasInjectiveDimensionLt 𝒞 X n ⟫
-
-pub mod HasInjectiveDimensionLt where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃abC : Abelian 𝒞⦄ {X : C}
-      {n : ℕ} where
-    instance abbrev pub encodes : Enc (HasInjectiveDimensionLt 𝒞 X n)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (HasInjectiveDimensionLt 𝒞 X n)
-    mere = Root.mere λ x _ _. x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X : C}
-      {n : ℕ} where
-    pub mk' :
-        (subsingleton' : (i : ℕ)
-          → n ≤ i
-          → (Y : C) → Subsingleton (Abelian.Ext 𝒞 ⦃extC = HasExt.standard C⦄ Y X i))
-        → HasInjectiveDimensionLt 𝒞 X n
-    mk' subsingleton' = record { subsingleton'' = subsingleton' }
-
-    pub subsingleton' : ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄ (i : ℕ) (hi : n ≤ i) {Y : C}
-        → Subsingleton (Abelian.Ext 𝒞 ⦃extC = HasExt.standard C⦄ Y X i)
-    subsingleton' ⦃idlXn⦄ = idlXn.subsingleton''
-
-pub from HasInjectiveDimensionLt use
-    encodes as HasInjectiveDimensionLt-encodes, mere as HasInjectiveDimensionLt-mere
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ (X : C)
-    (n : ℕ) where
-  abbrev pub HasInjectiveDimensionLeᵖ : Ω
-  HasInjectiveDimensionLeᵖ = HasInjectiveDimensionLtᵖ 𝒞 X (n + 1)
-
-  -- An object `X` in an abelian category has Injective dimension `≤ n` if
-  -- all `Ext X Y i` vanish when `n + 1 ≤ i`
-  abbrev pub HasInjectiveDimensionLe : Type (ℓ ⊔ κ)
-  HasInjectiveDimensionLe = HasInjectiveDimensionLt 𝒞 X (n + 1)
-
-pub mod HasInjectiveDimensionLt where
   mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
       ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ where
-    pub subsingleton :
-        (X : C) (n : ℕ) ⦃hX : HasInjectiveDimensionLt 𝒞 X n⦄ (i : ℕ) (hi : n ≤ i) (Y : C)
-        → Subsingleton (Abelian.Ext {ℓ, κ, μ} 𝒞 Y X i)
-    subsingleton X n i hi Y =
-        Equiv.subsingleton (Abelian.Ext.chg_univ 𝒞 ⦃extC' = HasExt.standard C⦄)
-          ⦃ssβ = subsingleton' i hi⦄
+    mod _ {X Y : C} (R : InjectiveResolution 𝒞 Y) where
+      -- If `R` is an injective resolution of `Y`, then `Ext X Y n` identifies to the type of
+      -- cohomology classes of degree `n` from `(CochainComplex.single_functor C 𝟘).obj X` to
+      -- `InjectiveResolution.cochain_complex R`.
+      unfoldable pub ext_equiv_cohomology_class : {n : ℕ}
+          → Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n
+            ≃ CochainComplex.HomComplex-CohomologyClass
+                ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+                (cochain_complex R)
+                (↑ℤ n)
+      ext_equiv_cohomology_class {n} =
+          let instance i = is_le_cochain_complex R in
+          let instance j = CochainComplex.is_strictly_ge_obj_int_single_functor ⦃𝒞 = 𝒞⦄ X (# 0) in
+          let instance k = CochainComplex.is_strictly_le_obj_int_single_functor ⦃𝒞 = 𝒞⦄ X (# 0) in
+          let instance j' = CochainComplex.is_strictly_ge_obj_int_single_functor ⦃𝒞 = 𝒞⦄ Y (# 0) in
+          let instance k' = CochainComplex.is_strictly_le_obj_int_single_functor ⦃𝒞 = 𝒞⦄ Y (# 0) in
+          ext_equiv_cohomology_class-cast {c = R} (
+            Equiv.trans
+              (CategoryTheory.Localization.SmallShiftedHom.postcomp_equiv {ℓ ⊔ κ, κ, 0, μ}
+                {W = HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)} (ι' R)
+                (↔_mpr (HomologicalComplex.mem-quasi_iso_iff _) (quasi_iso_int_ι' R)) {a = ↑ℤ n})
+              (Equiv.symm (
+                CochainComplex.HomComplex.CohomologyClass.equiv_of_is_k_injective 𝒞
+                  ⦃kiL = is_k_injective_cochain_complex R⦄)))
 
-    pub mk :
-        {X : C} {n : ℕ} (hX : (i : ℕ) → n ≤ i → (Y : C) (e : Abelian.Ext {ℓ, κ, μ} 𝒞 Y X i) → e ≡ 𝟘)
-        → HasInjectiveDimensionLt 𝒞 X n
-    mk hX = mk' λ i hi Y.
-        Equiv.subsingleton (Abelian.Ext.chg_univ 𝒞 ⦃extC = HasExt.standard C⦄)
-          ⦃ssβ = Subsingleton.intro λ a b. in_eq (hX i hi Y a ∙ sym (hX i hi Y b))⦄
+      pub ext_equiv_cohomology_class_symm_mk-hom {ν} :
+          ⦃derC : HasDerivedCategory {ℓ, κ, ν} 𝒞⦄ {n : ℕ}
+          (x : CochainComplex.HomComplex.Cocycle
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → Abelian.Ext.hom (
+              ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧
+                (CochainComplex.HomComplex.CohomologyClass.mk x))
+            ≡ ShiftedHom.comp
+                (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl
+                  ((⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ, κ, ν} 𝒞 𝟘).hom).app X))
+                (ShiftedHom.comp {a = ↑ℤ n}
+                  (ShiftedHom.map {a = ↑ℤ n}
+                    (⟦ AddEquiv.symm (
+                        CochainComplex.HomComplex.Cocycle.equiv_hom_shift 𝒞
+                          {K = (CochainComplex.single_functor 𝒞 𝟘).obj X} {L = cochain_complex R}
+                          {n = ↑ℤ n}) ⟧
+                      x)
+                    (DerivedCategory.Q {ℓ, κ, ν} 𝒞))
+                  (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl (
+                    CategoryTheory.inv (DerivedCategory.Q {ℓ, κ, ν} 𝒞 $₁ ι' R)
+                    ≫ (⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ, κ, ν} 𝒞 𝟘).inv).app Y))
+                  (in_eq (zero-add (↑ℤ n))))
+                (in_eq (add-zero (↑ℤ n)))
+      unfolding Abelian.Ext.hom_equiv Abelian.Ext.hom_equiv-cast CategoryStruct-id
+          CategoryTheory.Localization.SmallShiftedHom.postcomp_equiv
+          CategoryTheory.Localization.iso_of_hom
+          CochainComplex.HomComplex.CohomologyClass.equiv_of_is_k_injective DFunLike.coe
+          DerivedCategory.single_functor_iso_comp_q Equiv.of_bijective Equiv.trans
+          ext_equiv_cohomology_class ext_equiv_cohomology_class-cast
+      ext_equiv_cohomology_class_symm_mk-hom ⦃derC⦄ {n} x =
+          let instance i = is_le_cochain_complex R in
+          let instance j = CochainComplex.is_strictly_ge_obj_int_single_functor ⦃𝒞 = 𝒞⦄ X (# 0) in
+          let instance k = CochainComplex.is_strictly_le_obj_int_single_functor ⦃𝒞 = 𝒞⦄ X (# 0) in
+          let instance j' = CochainComplex.is_strictly_ge_obj_int_single_functor ⦃𝒞 = 𝒞⦄ Y (# 0) in
+          let instance k' = CochainComplex.is_strictly_le_obj_int_single_functor ⦃𝒞 = 𝒞⦄ Y (# 0) in
+          let W = HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ) in
+          let Q = DerivedCategory.Q ⦃cC = cC⦄ 𝒞 ⦃abC = abC⦄ ⦃derC = derC⦄ in
+          let ι = ι' R in
+          let P : El (
+              HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)
+                ((CochainComplex.single_functor 𝒞 (# 0)).obj Y) (cochain_complex R) (ι' R)) =
+            ↔_mpr (HomologicalComplex.mem-quasi_iso_iff ⦃𝒞 = 𝒞⦄ _) (quasi_iso_int_ι' R) in
+          let m = Int.add_monoid in
+          let z = zero-add ⦃azM = AddMonoid.to_add_zero_class ⦃i = m⦄⦄ (↑ℤ n) in
+          let d = CategoryTheory.Localization.SmallShiftedHom.mk₀_inv {M = ℤ} 𝟘 (in_eq refl) ι P in
+          CategoryTheory.Localization.SmallShiftedHom.equiv-comp {ℓ ⊔ κ, κ, ℓ ⊔ κ, ν, 0, μ} W
+            {M = ℤ} ⦃mM = m⦄ Q
+            (CochainComplex.HomComplex.CohomologyClass.to_small_shifted_hom
+              (CochainComplex.HomComplex.CohomologyClass.mk x))
+            d (in_eq z)
+          ∙ ap₂ (λ a b. ShiftedHom.comp a b (in_eq z))
+              (CochainComplex.HomComplex.CohomologyClass.equiv-to_small_shifted_hom-mk x)
+              (CategoryTheory.Localization.SmallShiftedHom.equiv-mk₀_inv {ℓ ⊔ κ, κ, ℓ ⊔ κ, ν, 0, μ}
+                  W {M = ℤ} ⦃mM = m⦄ Q 𝟘 in_refl ι P
+                ∙ ap (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl) (sym (Category.comp-id _)))
+          ∙ sym (ShiftedHom.mk₀-id-comp {M = ℤ} 𝟘 in_refl _)
 
-pub mod Abelian where
-  pub mod Ext where
-    pub eq-zero_of_HasInjectiveDimensionLt {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} {i : ℕ} (e : Ext {ℓ, κ, μ} 𝒞 Y X i) (n : ℕ)
-        ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄ (hi : n ≤ i)
-        → e ≡ 𝟘
-    eq-zero_of_HasInjectiveDimensionLt {X} {Y} {i} e n hi =
-        Subsingleton.elim ⦃h = HasInjectiveDimensionLt.subsingleton X n i hi Y⦄ e 𝟘
+      pub ext_equiv_cohomology_class_symm_add :
+          {n : ℕ}
+          (x y : CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (x + y)
+            ≡ ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ x
+              + ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ y
+      ext_equiv_cohomology_class_symm_add {n} x y =
+          let instance d = HasDerivedCategory.standard 𝒞 in
+          let Q = DerivedCategory.Q 𝒞 in
+          let N = ↑ℤ n in
+          let f = Equiv.symm (ext_equiv_cohomology_class {n = n}) in
+          let s = Surjective.unfold CochainComplex.HomComplex.CohomologyClass.mk-Surjective in
+          let h = ext_equiv_cohomology_class_symm_mk-hom in
+          obtain (s x) λ a ha. obtain (s y) λ b hb.
+            rw (← ha, ← hb)
+              (Abelian.Ext.ext (
+                ap (λ z. Abelian.Ext.hom (⟦ f ⟧ z))
+                  (sym (CochainComplex.HomComplex.CohomologyClass.mk-add a b))
+                ∙ h (a + b)
+                ∙ fun_ext⁻
+                    (ap (ShiftedHom.comp {M = ℤ} _) (
+                      fun_ext⁻
+                        (fun_ext⁻
+                          (ap (ShiftedHom.comp {M = ℤ}) (
+                            ap (λ w. ShiftedHom.map {M = ℤ} w Q) (map-add _ a b)
+                            ∙ ShiftedHom.map-add {M = ℤ} _ _ Q))
+                          _)
+                        _))
+                    _
+                ∙ fun_ext⁻
+                    (ap (ShiftedHom.comp {M = ℤ} _)
+                      (ShiftedHom.add-comp _ _ _ (in_eq (zero-add N))))
+                    _
+                ∙ ShiftedHom.comp-add ⦃addC = DerivedCategory.additive_shift_functor_int⦄ _ _ _
+                    (in_eq (add-zero N))
+                ∙ sym (ap₂ ◌+◌ (h a) (h b))
+                ∙ sym (Abelian.Ext.add-hom ⦃derC = d⦄ _ _)))
 
-pub mod HasInjectiveDimensionLt where
-  pub iff {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C) (n : ℕ)
-      ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄
-      → HasInjectiveDimensionLt 𝒞 X n
-        ↔ ((i : ℕ) → n ≤ i → (Y : C) (e : Abelian.Ext {ℓ, κ, μ} 𝒞 Y X i) → e ≡ 𝟘)
-  iff X n = (λ h i hi Y e. Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt e n ⦃idlXn = h⦄ hi, mk)
-
-pub mod IsZero where
-  pub HasInjectiveDimensionLt-zero {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X : C}
-      (hX : IsZero 𝒞 X)
-      → HasInjectiveDimensionLt 𝒞 X 0
-  HasInjectiveDimensionLt-zero {C} ⦃𝒞⦄ {X} hX =
-      HasInjectiveDimensionLt.mk ⦃extC = HasExt.standard C⦄ λ i hi Y e.
-        sym (Abelian.Ext.comp-mk₀-id ⦃extC = _⦄ e)
-        ∙ ap
-            (λ f. Abelian.Ext.comp ⦃extC = _⦄ e (Abelian.Ext.mk₀ ⦃extC = _⦄ f) (in_eq (add-zero i)))
-            (eq-zero_of_tgt hX (𝟙⟨ 𝒞 ⟩ X))
-        ∙ ap (λ x. Abelian.Ext.comp ⦃extC = _⦄ e x (in_eq (add-zero i)))
-            (Abelian.Ext.mk₀-zero ⦃extC = _⦄ X X)
-        ∙ Abelian.Ext.comp-zero ⦃extC = _⦄ e X 0 i (in_eq (add-zero i))
-
-instance pub has_injective_dimension_lt_of_nat_nat {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-    → HasInjectiveDimensionLt 𝒞 (𝟘ᶜ 𝒞) 0
-has_injective_dimension_lt_of_nat_nat =
-    search (IsZero.HasInjectiveDimensionLt-zero, Root.IsZero.zero)
-
-pub mod IsZero where
-  pub of_HasInjectiveDimensionLt-zero {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C)
-      ⦃idlX : HasInjectiveDimensionLt 𝒞 X 0⦄
-      → IsZero 𝒞 X
-  of_HasInjectiveDimensionLt-zero {C} ⦃𝒞⦄ X =
-      let this = HasExt.standard C in
-      (iff_id-eq-zero X).1 (
-        Injective.unfold (Equiv.injective (Equiv.symm (Abelian.Ext.hom_equiv₀ 𝒞 ⦃extC = this⦄)))
-          (𝟙⟨ 𝒞 ⟩ X) 𝟘
-          (Abelian.Ext.hom_equiv₀_symm_apply ⦃extC = this⦄ (𝟙⟨ 𝒞 ⟩ X)
-            ∙ Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt ⦃extC = this⦄
-                (Abelian.Ext.mk₀ ⦃extC = this⦄ (𝟙⟨ 𝒞 ⟩ X)) 0 (le_refl 0)
-            ∙ sym (
-                Abelian.Ext.hom_equiv₀_symm_apply ⦃extC = this⦄ 𝟘
-                ∙ Abelian.Ext.mk₀-zero ⦃extC = this⦄ X X)))
-
-pub mod HasInjectiveDimensionLt where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C) where
-    pub zero_iff_IsZero : HasInjectiveDimensionLt 𝒞 X 0 ↔ IsZero 𝒞 X
-    zero_iff_IsZero =
-        search (IsZero.HasInjectiveDimensionLt-zero, IsZero.of_HasInjectiveDimensionLt-zero)
-
-    pub of_ge : (n m : ℕ) (h : n ≤ m) ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄
-        → HasInjectiveDimensionLt 𝒞 X m
-    of_ge n m h =
-        mk ⦃extC = HasExt.standard C⦄
-          λ i hi Y e. Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt ⦃extC = _⦄ e n (le_trans h hi)
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-  pub has_injective_dimension_lt_add_nat :
-      (X : C) (n : ℕ) ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄ (k : ℕ)
-      → HasInjectiveDimensionLt 𝒞 X (n + k)
-  has_injective_dimension_lt_add_nat X n k =
-      HasInjectiveDimensionLt.of_ge X n (n + k) (Nat.le-add_right n k)
-
-  pub has_injective_dimension_lt_add_nat_left :
-      (X : C) (n : ℕ) ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄ (k : ℕ)
-      → HasInjectiveDimensionLt 𝒞 X (k + n)
-  has_injective_dimension_lt_add_nat_left X n k =
-      HasInjectiveDimensionLt.of_ge X n (k + n) (Nat.le-add_left n k)
-
-  instance pub has_injective_dimension_lt_succ :
-      (X : C) (n : ℕ) ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄ → HasInjectiveDimensionLt 𝒞 X (suc n)
-  has_injective_dimension_lt_succ X n = has_injective_dimension_lt_add_nat X n 1
-
-  instance pub has_injective_dimension_lt_of_injective :
-      (X : C) ⦃injX : CategoryTheory.Injective 𝒞 X⦄ → HasInjectiveDimensionLt 𝒞 X 1
-  has_injective_dimension_lt_of_injective X =
-      (HasInjectiveDimensionLt.iff X 1 ⦃extC = HasExt.standard C⦄).1 g
-    where
-      g : (i : ℕ) → 1 ≤ i → (Y : C) (e : Abelian.Ext 𝒞 ⦃extC = HasExt.standard C⦄ Y X i) → e ≡ 𝟘
-      g zero hi Y e = absurd (omega nat_arith)
-      g (suc i) hi Y e = Abelian.Ext.eq-zero_of_Injective ⦃extC = _⦄ e
-
-pub mod CategoryTheory where
-  pub mod Injective where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      pub iff_Subsingleton_ext_one {μ} : ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X : C}
-          → Injective 𝒞 X ↔ ((Y : C) → Subsingleton (Abelian.Ext {ℓ, κ, μ} 𝒞 Y X 1))
-      iff_Subsingleton_ext_one ⦃extC⦄ {X} =
-          (λ h.
-              HasInjectiveDimensionLt.subsingleton X 1
-                ⦃hX = has_injective_dimension_lt_of_injective X ⦃injX = h⦄⦄ 1 (le_refl 1),
-            λ h. mk λ X' Y f g m.
-              let instance ig =
-                coequalizer-π_epi {f = g} {g = 𝟘} ⦃coefg = dec (HasCokernels-has_colimit g).out⦄ in
-              obtain
-                (Abelian.Ext.contravariant_sequence_exact₁
-                  (ShortComplex.ShortExact.mk (ShortComplex.Exact.cokernel g) ⦃mono_f = m⦄) X
-                  (Abelian.Ext.mk₀ f) (in_eq (zero-add 1))
-                  (Subsingleton.elim ⦃h = h (cokernel g)⦄ _ 𝟘))
-                λ φ hφ.
-                  obtain
-                    (Surjective.unfold (Equiv.surjective (Equiv.symm (Abelian.Ext.hom_equiv₀ 𝒞))) φ)
-                    λ ψ e.
-                      let hφ' = rw (← e) at hφ in
-                      in_ex ψ (
-                        in_eq (
-                          Root.Injective.unfold
-                            (Equiv.injective (Equiv.symm (Abelian.Ext.hom_equiv₀ 𝒞 ⦃extC = extC⦄)))
-                            (g ≫ ψ) f
-                            (via hφ' (
-                              simp
-                                (Abelian.Ext.hom_equiv₀_symm_apply, Abelian.Ext.mk₀-comp-mk₀))))))
-
-      pub iff_HasInjectiveDimensionLt-one : {X : C} → Injective 𝒞 X ↔ HasInjectiveDimensionLt 𝒞 X 1
-      iff_HasInjectiveDimensionLt-one {X} =
-          (λ h. has_injective_dimension_lt_of_injective X ⦃injX = h⦄,
-            λ h. (iff_Subsingleton_ext_one ⦃extC = HasExt.standard C⦄).1 (
-              HasInjectiveDimensionLt.subsingleton ⦃extC = HasExt.standard C⦄ X 1 ⦃hX = h⦄ 1
-                (le_refl 1)))
-
-      pub iff_HasInjectiveDimensionLe-zero : (X : C) → Injective 𝒞 X ↔ HasInjectiveDimensionLe 𝒞 X 0
-      iff_HasInjectiveDimensionLe-zero X = iff_HasInjectiveDimensionLt-one
-
-pub injective_of_has_injective_dimension_lt {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C)
-    ⦃idlX : HasInjectiveDimensionLt 𝒞 X 1⦄
-    → CategoryTheory.Injective 𝒞 X
-injective_of_has_injective_dimension_lt X ⦃idlX⦄ =
-    CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.1 idlX
-
-pub mod Retract where
-  pub has_injective_dimension_lt {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C}
-      (h : Retract 𝒞 X Y) (n : ℕ) ⦃idlYn : HasInjectiveDimensionLt 𝒞 Y n⦄
-      → HasInjectiveDimensionLt 𝒞 X n
-  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-  has_injective_dimension_lt {C} h n =
-      let this = HasExt.standard C in
-      (HasInjectiveDimensionLt.iff _ _ ⦃extC = this⦄).1 λ i hi _ x.
-        rw (← Abelian.Ext.comp-mk₀-id ⦃extC = this⦄ x) (
-          rw (← retract h) (
-            rw (← Abelian.Ext.mk₀-comp-mk₀) (
-              rw (← Abelian.Ext.comp_assoc_of_second_deg-zero _ _ _ (in_eq (add-zero i))) (
-                rw
-                  (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt ⦃extC = this⦄
-                    (Abelian.Ext.comp ⦃extC = this⦄ x (Abelian.Ext.mk₀ ⦃extC = this⦄ h.i)
-                      (in_eq (add-zero i)))
-                    n hi)
-                  (rw (Abelian.Ext.zero-comp _ _ _ _ _))))))
-
-pub mod HasInjectiveDimensionLt where
-  pub of_iso {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X X' : C}
-      (e : X ≅⟨ 𝒞 ⟩ X') (n : ℕ) ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄
-      → HasInjectiveDimensionLt 𝒞 X' n
-  of_iso e n = search Retract.has_injective_dimension_lt
-
-pub mod ShortComplex where
-  pub mod ShortExact where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      mod _ {S : ShortComplex 𝒞} (hS : ShortExact S) (n : ℕ) where
-        pub HasInjectiveDimensionLt-X₂ :
-            (h₁ : HasInjectiveDimensionLt 𝒞 S.X₁ n) (h₃ : HasInjectiveDimensionLt 𝒞 S.X₃ n)
-            → HasInjectiveDimensionLt 𝒞 S.X₂ n
-        HasInjectiveDimensionLt-X₂ h₁ h₃ =
-            let instance e = HasExt.standard C in
-            (HasInjectiveDimensionLt.iff _ n ⦃extC = e⦄).1 λ i hi Y x.
-              obtain
-                (Abelian.Ext.covariant_sequence_exact₂ Y hS x
-                  (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt _ n ⦃idlXn = h₃⦄ hi))
-                λ y h. subst (◌≡ 𝟘) h (
-                  ap (λ z. Abelian.Ext.comp z (Abelian.Ext.mk₀ S.f) (in_eq (add-zero i)))
-                    (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt y n ⦃idlXn = h₁⦄ hi)
-                  ∙ Abelian.Ext.zero-comp Y i (Abelian.Ext.mk₀ S.f) i (in_eq (add-zero i)))
-
-        pub HasInjectiveDimensionLt-X₁ :
-            (h₁ : HasInjectiveDimensionLt 𝒞 S.X₃ n) (h₂ : HasInjectiveDimensionLt 𝒞 S.X₂ (n + 1))
-            → HasInjectiveDimensionLt 𝒞 S.X₁ (n + 1)
-        HasInjectiveDimensionLt-X₁ h₁ h₂ =
-            let E = HasExt.standard C in
-            (HasInjectiveDimensionLt.iff _ _ ⦃extC = E⦄).1 (elim [
-              | zero ↦ λ hi _ _. absurd (Nat.not-succ-le-zero n hi)
-              | suc i ↦ λ hi Y x₃.
-                  obtain
-                    (Abelian.Ext.covariant_sequence_exact₁ ⦃extC = E⦄ Y hS x₃
-                      (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt ⦃extC = E⦄ _ (n + 1)
-                        ⦃idlXn = h₂⦄ hi)
-                      in_refl)
-                    λ x₁ h.
-                      sym h
-                      ∙ ap (λ z. Abelian.Ext.comp ⦃extC = E⦄ z (ext_class ⦃extC = E⦄ hS) in_refl)
-                          (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt ⦃extC = E⦄ x₁ n
-                            ⦃idlXn = h₁⦄ (Nat.le_of_succ-le-succ hi))
-                      ∙ Abelian.Ext.zero-comp ⦃extC = E⦄ _ i _ (i + 1) in_refl
-            ])
-
-        pub HasInjectiveDimensionLt-X₃ :
-            (h₂ : HasInjectiveDimensionLt 𝒞 S.X₂ n) (h₃ : HasInjectiveDimensionLt 𝒞 S.X₁ (n + 1))
-            → HasInjectiveDimensionLt 𝒞 S.X₃ n
-        HasInjectiveDimensionLt-X₃ h₂ h₃ =
-            let instance e = HasExt.standard C in
-            (HasInjectiveDimensionLt.iff _ n ⦃extC = e⦄).1 λ i hi Y x.
-              let hle : ◌≤◌ (suc n) (suc i) = omega (nat_arith, hi) in
-              obtain
-                (Abelian.Ext.covariant_sequence_exact₃ Y hS x in_refl
-                  (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt _ (n + 1) ⦃idlXn = h₃⦄ hle))
-                λ y h. subst (◌≡ 𝟘) h (
-                  rw (Abelian.Ext.eq-zero_of_HasInjectiveDimensionLt y n ⦃idlXn = h₂⦄ hi)
-                    (Abelian.Ext.zero-comp Y i (Abelian.Ext.mk₀ S.g) i in_refl))
-
-      pub HasInjectiveDimensionLt-X₃_iff :
-          {S : ShortComplex 𝒞} (hS : ShortExact S) (n : ℕ) (h₂ : CategoryTheory.Injective 𝒞 S.X₂)
-          → HasInjectiveDimensionLt 𝒞 S.X₃ (n + 1) ↔ HasInjectiveDimensionLt 𝒞 S.X₁ (n + 2)
-      HasInjectiveDimensionLt-X₃_iff {S} hS n h₂ =
-          (λ h. HasInjectiveDimensionLt-X₁ hS (n + 1) h (
-              has_injective_dimension_lt_add_nat_left S.X₂ 1
-                ⦃idlXn = has_injective_dimension_lt_of_injective S.X₂ ⦃injX = h₂⦄⦄ (n + 1)),
-            HasInjectiveDimensionLt-X₃ hS (n + 1) (
-              has_injective_dimension_lt_add_nat_left S.X₂ 1
-                ⦃idlXn = has_injective_dimension_lt_of_injective S.X₂ ⦃injX = h₂⦄⦄ n))
-
-instance pub has_injective_dimension_lt_biprod {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X Y : C) (n : ℕ)
-    ⦃idlXn : HasInjectiveDimensionLt 𝒞 X n⦄ ⦃idlYn : HasInjectiveDimensionLt 𝒞 Y n⦄
-    → HasInjectiveDimensionLt 𝒞 (X ⊞⟨ 𝒞 ⟩ Y) n
-has_injective_dimension_lt_biprod X Y n ⦃idlXn⦄ ⦃idlYn⦄ =
-    ShortComplex.ShortExact.HasInjectiveDimensionLt-X₂
-      (ShortComplex.Splitting.short_exact (ShortComplex.Splitting.of_has_binary_biproduct _ X Y)) n
-      idlXn idlYn
-
-pub mod HasInjectiveDimensionLt where
-  pub of_EnoughProjectives {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ ⦃epC : EnoughProjectives 𝒞⦄ (X : C) (n : ℕ)
-      (hX : (Y : C) → Subsingleton (Abelian.Ext {ℓ, κ, μ} 𝒞 Y X n))
-      → HasInjectiveDimensionLt 𝒞 X n
-  of_EnoughProjectives {C} ⦃𝒞⦄ ⦃abC⦄ ⦃extC⦄ ⦃epC⦄ X n hX =
-      mk λ i hi Y e. obtain (Nat.exists_eq-add_of_le hi) λ k. go k i Y e
-    where
-      go : (k d : ℕ) (Y : C) (e : Abelian.Ext 𝒞 ⦃extC = extC⦄ Y X d) → d ≡ n + k → e ≡ 𝟘
-      go zero d Y e hd = let hX' = rw (← hd) at hX in Subsingleton.elim ⦃h = hX' Y⦄ e 𝟘
-      go (suc k) d Y e hd = nonempty_elim (epC.presentation Y) λ p.
-          let h =
-            ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel p.f)
-              ⦃mono_f = equalizer-ι_mono ⦃equfg = dec (abC.has_kernels.has_limit p.p Y p.f).out⦄⦄
-              ⦃epi_g = p.epi⦄ in
-          let hd' : n + k + 1 ≡ d = omega only (nat_arith, hd) in
-          let z : (e : Abelian.Ext 𝒞 ⦃extC = extC⦄ Y X d)
-              → Abelian.Ext.comp (Abelian.Ext.mk₀ p.f) e (in_eq (zero-add d)) ≡ 𝟘 =
-            subst
-              (λ d'.
-                (e : Abelian.Ext 𝒞 ⦃extC = extC⦄ Y X d')
-                → Abelian.Ext.comp (Abelian.Ext.mk₀ p.f) e (in_eq (zero-add d')) ≡ 𝟘)
-              hd' λ e. Abelian.Ext.eq-zero_of_Projective ⦃proP = p.projective⦄ _ in
+      pub ext_equiv_cohomology_class_symm_smul {ν} :
+          {R₀ : Type ν} ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : Ring R₀⦄ ⦃linR₀C : Linear R₀ 𝒞⦄ {n : ℕ} (r : R₀)
+          (x : CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (r • x)
+            ≡ r • ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ x
+      ext_equiv_cohomology_class_symm_smul {R₀} {n} r x =
+          let instance d = HasDerivedCategory.standard 𝒞 in
           obtain
-            (Abelian.Ext.contravariant_sequence_exact₃ h X e (z e)
-              (in_eq (add_comm 1 (n + k) ∙ hd')))
-            λ x q.
-              sym q
+            (Surjective.unfold
+              (CochainComplex.HomComplex.CohomologyClass.mk-Surjective
+                {K = (CochainComplex.single_functor 𝒞 (# 0)).obj X} {L = cochain_complex R}
+                {n = ↑ℤ n})
+              x)
+            λ y hy.
+              subst
+                (λ z.
+                  ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (r • z)
+                  ≡ r • ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ z)
+                hy (Abelian.Ext.ext ⦃derC = d⦄ (e1 y ∙ sym (Abelian.Ext.smul-hom _ r ⦃derC = d⦄)))
+        where
+          hmap :
+              {K L : CochainComplex 𝒞 ℤ} {m : ℤ}
+              (g : ShiftedHom (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) {M = ℤ} K L m)
+              → ShiftedHom.map {M = ℤ} {X = K} {Y = L} {a = m}
+                  (r • g)
+                  (DerivedCategory.Q 𝒞 ⦃derC = HasDerivedCategory.standard 𝒞⦄)
+                ≡ r
+                  • ShiftedHom.map {M = ℤ} {X = K} {Y = L} {a = m} g
+                      (DerivedCategory.Q 𝒞 ⦃derC = HasDerivedCategory.standard 𝒞⦄)
+          hmap {L} {m} g =
+              unfold ShiftedHom.map in
+              ap
+                (◌≫
+                  (⇓
+                    (Functor.comm_shift_iso
+                      (DerivedCategory.Q 𝒞 ⦃derC = HasDerivedCategory.standard 𝒞⦄) m).hom).app
+                  L)
+                (Functor.map-smul {ν, ℓ ⊔ κ, ℓ ⊔ κ, κ, ℓ ⊔ κ}
+                  (DerivedCategory.Q 𝒞 ⦃derC = HasDerivedCategory.standard 𝒞⦄)
+                  ⦃linRF = DerivedCategory.linear_cochain_complex_int_q R₀ C
+                    {derC = HasDerivedCategory.standard 𝒞}⦄
+                  r g)
+              ∙ Linear.smul-comp _ _ _ r _ _
+
+          e1 :
+              (y : CochainComplex.HomComplex.Cocycle
+                ((CochainComplex.single_functor 𝒞 (# 0)).obj X)
+                (cochain_complex R)
+                (↑ℤ n))
+              → Abelian.Ext.hom ⦃extC = extC⦄ ⦃derC = HasDerivedCategory.standard 𝒞⦄ {X = X} {Y = Y}
+                  {a = n}
+                  (⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (
+                    r
+                    • CochainComplex.HomComplex.CohomologyClass.mk
+                        {K = (CochainComplex.single_functor 𝒞 (# 0)).obj X} {L = cochain_complex R}
+                        {n = ↑ℤ n} y))
+                ≡ r
+                  • Abelian.Ext.hom ⦃extC = extC⦄ ⦃derC = HasDerivedCategory.standard 𝒞⦄ {X = X}
+                      {Y = Y} {a = n}
+                      (⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (
+                        CochainComplex.HomComplex.CohomologyClass.mk
+                          {K = (CochainComplex.single_functor 𝒞 (# 0)).obj X}
+                          {L = cochain_complex R} {n = ↑ℤ n} y))
+          e1 y =
+              let instance dd = HasDerivedCategory.standard 𝒞 in
+              ap
+                (λ (z : CochainComplex.HomComplex-CohomologyClass
+                    ((CochainComplex.single_functor 𝒞 (# 0)).obj X) (cochain_complex R) (↑ℤ n)).
+                  Abelian.Ext.hom ⦃extC = extC⦄ ⦃derC = dd⦄ {X = X} {Y = Y} {a = n}
+                    (⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ z))
+                (sym (CochainComplex.HomComplex.CohomologyClass.mk-smul r y))
+              ∙ ext_equiv_cohomology_class_symm_mk-hom ⦃derC = dd⦄ (r • y)
               ∙ ap
-                  (λ y.
-                    Abelian.Ext.comp (ShortComplex.ShortExact.ext_class h) y
-                      (in_eq (add_comm 1 (n + k) ∙ hd')))
-                  (go k (n + k) _ x refl)
-              ∙ Abelian.Ext.comp-zero _ _ (n + k) d (in_eq (add_comm 1 (n + k) ∙ hd'))
+                  (λ t.
+                    ShiftedHom.comp {M = ℤ}
+                      (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl (
+                        (⇓ (DerivedCategory.single_functor_iso_comp_q 𝒞 ⦃derC = dd⦄ (# 0)).hom).app
+                          X))
+                      (ShiftedHom.comp {M = ℤ} t
+                        (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl (
+                          CategoryTheory.inv (DerivedCategory.Q 𝒞 ⦃derC = dd⦄ $₁ ι' R)
+                            ⦃I = DerivedCategory.is_iso_map_cochain_complex_int_q (ι' R)⦄
+                          ≫ (⇓
+                                (DerivedCategory.single_functor_iso_comp_q 𝒞 ⦃derC = dd⦄
+                                  (# 0)).inv).app
+                              Y))
+                        (in_eq (zero-add (↑ℤ n))))
+                      (in_eq (add-zero (↑ℤ n))))
+                  (ap (λ t. ShiftedHom.map {a = ↑ℤ n} t (DerivedCategory.Q 𝒞 ⦃derC = dd⦄))
+                      (CochainComplex.HomComplex.Cocycle.equiv_hom_shift_symm_smul r y)
+                    ∙ hmap _)
+              ∙ ap
+                  (λ t.
+                    ShiftedHom.comp {M = ℤ}
+                      (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl (
+                        (⇓ (DerivedCategory.single_functor_iso_comp_q 𝒞 ⦃derC = dd⦄ (# 0)).hom).app
+                          X))
+                      t (in_eq (add-zero (↑ℤ n))))
+                  (ShiftedHom.smul-comp r _ _ (in_eq (zero-add (↑ℤ n))))
+              ∙ ShiftedHom.comp-smul
+                  ⦃linRC' = DerivedCategory.linear_shift_functor_int R₀ C {derC = dd}⦄ r _ _
+                  (in_eq (add-zero (↑ℤ n)))
+              ∙ ap (r •◌) (sym (ext_equiv_cohomology_class_symm_mk-hom ⦃derC = dd⦄ y))
 
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  -- The injective dimension of an object in an abelian category.
-  unfoldable pub injective_dimension {κ} :
-      (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄ (X : C) → WithBot ℕ∞
-  injective_dimension 𝒞 X =
-      s_inf (set_of λ n. ∀ᵖ λ (i : ℕ). n <ᵖ ℕ↑ i →ᵖ HasInjectiveDimensionLtᵖ 𝒞 X i)
+      -- If `R` is an injective resolution of `Y`, then `Ext X Y n` identifies to the group of
+      -- cohomology classes of degree `n` from `(CochainComplex.single_functor C 𝟘).obj X` to
+      -- `InjectiveResolution.cochain_complex R`.
+      unfoldable pub ext_add_equiv_cohomology_class : {n : ℕ}
+          → Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n
+            ≃+ CochainComplex.HomComplex-CohomologyClass
+                ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+                (cochain_complex R)
+                (↑ℤ n)
+      unfolding DFunLike.coe
+      ext_add_equiv_cohomology_class = AddEquiv.symm record {
+        to_equiv = Equiv.symm ext_equiv_cohomology_class;
+        map_add'' = λ x y. in_eq (ext_equiv_cohomology_class_symm_add x y);
+      }
 
-  pub injective_dimension-eq_of_iso {κ} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y)
-      → injective_dimension 𝒞 X ≡ injective_dimension 𝒞 Y
-  unfolding injective_dimension
-  injective_dimension-eq_of_iso e = simp λ (a : ℕ).
-      propext (λ h. enc (HasInjectiveDimensionLt.of_iso e a ⦃idlXn = dec h⦄),
-        λ h. enc (HasInjectiveDimensionLt.of_iso (Iso.symm e) a ⦃idlXn = dec h⦄))
+      pub ext_add_equiv_cohomology_class_symm_apply :
+          {n : ℕ}
+          (a : CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {n = n}) ⟧ a
+            ≡ ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ a
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_add_equiv_cohomology_class_symm_apply a = refl
 
-pub mod Retract where
-  pub injective_dimension-le {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C}
-      (h : Retract 𝒞 X Y)
-      → injective_dimension 𝒞 X ≤ injective_dimension 𝒞 Y
-  unfolding Set injective_dimension ◌∈ᵖ◌ ◌≤ᵖ◌
-  injective_dimension-le ⦃𝒞⦄ {X} h =
-      s_inf-le-s_inf_of_subset-insert-top {α = WithBot ℕ∞}
-        {t = set_of λ n. ∀ᵖ λ i. n <ᵖ ℕ↑ i →ᵖ HasInjectiveDimensionLtᵖ 𝒞 X i}
-        (Set.Subset.fold λ _ hn.
-          simp
-            (Set.insert-eq_of_mem {α = WithBot ℕ∞} {a = ⊤}
-              {s = set_of λ n. ∀ᵖ λ i. n <ᵖ ℕ↑ i →ᵖ HasInjectiveDimensionLtᵖ 𝒞 X i}
-              (simp (not-top-ltᵖ, IsEmpty.forall_iffᵖ, implies_true, logic) tt))
-            (in_all₂ λ i hi. enc (has_injective_dimension_lt h i ⦃idlYn = dec (hn ⬝ i ⬝ hi)⦄)))
+      pub ext_add_equiv_cohomology_class_apply : {n : ℕ} (a : Abelian.Ext 𝒞 X Y n)
+          → ⟦ ext_add_equiv_cohomology_class {n = n} ⟧ a ≡ ⟦ ext_equiv_cohomology_class {n = n} ⟧ a
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_add_equiv_cohomology_class_apply a = refl
 
-pub injective_dimension-lt_iff {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X : C} {n : ℕ}
-    → injective_dimension 𝒞 X < ℕ↑ n ↔ HasInjectiveDimensionLt 𝒞 X n
-unfolding Set Set.Nonemptyᵖ WithBot.some injective_dimension ◌∈ᵖ◌
-injective_dimension-lt_iff ⦃𝒞⦄ {X} {n} =
-    (λ h. dec (
-        cs_inf-mem {s = set_of λ n. ∀ᵖ λ i. n <ᵖ ℕ↑ i →ᵖ HasInjectiveDimensionLtᵖ 𝒞 X i}
-          (in_ex ⊤ (simp (not-top-ltᵖ, IsEmpty.forall_iffᵖ, implies_true, logic) tt))
-        ⬝ n
-        ⬝ h),
-      λ h. s_inf-lt_iff.1 (g n h))
-  where
-    g : (m : ℕ)
-        → HasInjectiveDimensionLt 𝒞 X m
-        → ∃ λ (a : WithBot ℕ∞).
-          a ∈ set_of (λ (n : WithBot ℕ∞). ∀ᵖ λ (i : ℕ). n <ᵖ ℕ↑ i →ᵖ HasInjectiveDimensionLtᵖ 𝒞 X i)
-          × a < ℕ↑ m
-    g zero h = ∣ (⊥ₒ, (in_all₂ λ x _. enc (HasInjectiveDimensionLt.of_ge X 0 x zero-le ⦃idlXn = h⦄),
-        of_decide-eq-true refl)) ∣₁
-    g (suc m) h = ∣ (ℕ↑ m,
-        (in_all₂ λ i hi. enc (
-          HasInjectiveDimensionLt.of_ge X (m + 1) i
-            (Order.add-one-le_iff.1 (grind only (Nat.cast-lt {α = WithBot ℕ∞}, hi))) ⦃idlXn = h⦄),
-        simp (Nat.cast-add {R = WithBot ℕ∞} m 1, ENat.WithBot.lt-add-one_iff)
-          (Std.le_refl (ℕ↑ m)))) ∣₁
+      pub ext_equiv_cohomology_class_symm_sub :
+          {n : ℕ}
+          (x y : CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (x - y)
+            ≡ ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ x
+              - ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ y
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_equiv_cohomology_class_symm_sub x y =
+          AddEquiv.map-sub (AddEquiv.symm ext_add_equiv_cohomology_class) x y
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C) where
-  pub injective_dimension-le_iff :
-      (n : ℕ) → injective_dimension 𝒞 X ≤ ℕ↑ n ↔ HasInjectiveDimensionLe 𝒞 X n
-  injective_dimension-le_iff n =
-      let e : ℕ↑ {R = WithBot ENat} (n + 1) ≡ ℕ↑ n + 𝟙 = rw (Nat.cast-add, Nat.cast-one) refl in
-      Iff.trans (Iff.symm ENat.WithBot.lt-add-one_iff) (rw (← e) injective_dimension-lt_iff)
+      pub ext_equiv_cohomology_class_symm_neg :
+          {n : ℕ}
+          (x : CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ (- x)
+            ≡ - ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ x
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_equiv_cohomology_class_symm_neg x =
+          AddEquiv.map-neg (AddEquiv.symm ext_add_equiv_cohomology_class) x
 
-  pub injective_dimension-ge_iff :
-      (n : ℕ) → ℕ↑ n ≤ injective_dimension 𝒞 X ↔ ¬ HasInjectiveDimensionLt 𝒞 X n
-  injective_dimension-ge_iff n = Iff.trans (Iff.symm not-lt) (Iff.not injective_dimension-lt_iff)
+      pub ext_equiv_cohomology_class_symm_zero :
+          {n : ℕ} → ⟦ Equiv.symm (ext_equiv_cohomology_class {n = n}) ⟧ 𝟘 ≡ 𝟘
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_equiv_cohomology_class_symm_zero =
+          AddEquiv.map-zero (AddEquiv.symm ext_add_equiv_cohomology_class)
 
-  pub injective_dimension-eq-bot_iff : injective_dimension 𝒞 X ≡ ⊥ₒ ↔ IsZero 𝒞 X
-  injective_dimension-eq-bot_iff = Iff.trans (Iff.symm WithBot.lt-coe-bot) (
-      rw (bot-eq-zero' {α = ℕ∞}, WithBot.coe-zero, ← Nat.cast-zero {R = ℕ∞})
-        (Iff.trans injective_dimension-lt_iff (HasInjectiveDimensionLt.zero_iff_IsZero X)))
+      pub ext_equiv_cohomology_class-add : {n : ℕ} (x y : Abelian.Ext 𝒞 X Y n)
+          → ⟦ ext_equiv_cohomology_class {n = n} ⟧ (x + y)
+            ≡ ⟦ ext_equiv_cohomology_class {n = n} ⟧ x + ⟦ ext_equiv_cohomology_class {n = n} ⟧ y
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_equiv_cohomology_class-add x y = AddEquiv.map-add ext_add_equiv_cohomology_class x y
 
-  pub injective_dimension-ne-top_iff :
-      injective_dimension 𝒞 X ≢ ⊤ ↔ ∃ λ (n : ℕ). HasInjectiveDimensionLe 𝒞 X n
-  injective_dimension-ne-top_iff =
-      WithBot.rec_bot_coe
-        {C = λ d. injective_dimension 𝒞 X ≡ d → d ≢ ⊤ ↔ ∃ λ n. HasInjectiveDimensionLe 𝒞 X n}
-        (λ hd.
-          simp (↔-false bot-ne-top, logic)
-            (∣ (0, simp (← Up.Dimension.injective_dimension-le_iff, hd) bot-le) ∣₁))
-        (ENat.rec_top_coe
-          (λ hd. Classical.by_contradiction λ h.
-            obtain
-              (simp (false-∨, logic) at (simp (Push.not_iff, not_exists, not-not, ∨_congr) at h))
-              λ n hn. ENat.nat_cast-ne-top n (
-                WithBot.coe-eq-coe.0 (
-                  simp top-le_iff at
-                    (rw hd at (simp (← Up.Dimension.injective_dimension-le_iff) at hn)))))
-          λ d hd.
-            simp (WithBot.coe-eq-top, ↔-false (ENat.nat_cast-ne-top d), logic)
-              (∣ (d, simp (← Up.Dimension.injective_dimension-le_iff) (le_of_eq hd)) ∣₁))
-        (injective_dimension 𝒞 X) refl
+      pub ext_equiv_cohomology_class-sub : {n : ℕ} (x y : Abelian.Ext 𝒞 X Y n)
+          → ⟦ ext_equiv_cohomology_class {n = n} ⟧ (x - y)
+            ≡ ⟦ ext_equiv_cohomology_class {n = n} ⟧ x - ⟦ ext_equiv_cohomology_class {n = n} ⟧ y
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_equiv_cohomology_class-sub x y = AddEquiv.map-sub ext_add_equiv_cohomology_class x y
 
-pub mod CategoryTheory where
-  pub mod Injective where
-    -- An injective object has injective dimension at most zero.
-    pub injective_dimension-le-zero {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C)
-        ⦃injX : Injective 𝒞 X⦄
-        → injective_dimension 𝒞 X ≤ 𝟘
-    injective_dimension-le-zero X =
-        grind (iff_HasInjectiveDimensionLt-one, injective_dimension-le_iff)
+      pub ext_equiv_cohomology_class-neg : {n : ℕ} (x : Abelian.Ext 𝒞 X Y n)
+          → ⟦ ext_equiv_cohomology_class {n = n} ⟧ (- x)
+            ≡ - ⟦ ext_equiv_cohomology_class {n = n} ⟧ x
+      unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+      ext_equiv_cohomology_class-neg x = AddEquiv.map-neg ext_add_equiv_cohomology_class x
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ (X : C) where
-  -- An object has injective dimension zero iff it is injective and it is not zero object.
-  pub injective_dimension-eq-zero_iff :
-      injective_dimension 𝒞 X ≡ 𝟘 ↔ CategoryTheory.Injective 𝒞 X × ¬ IsZero 𝒞 X
-  injective_dimension-eq-zero_iff =
-      simp (← injective_dimension-eq-bot_iff,
-          CategoryTheory.Injective.iff_HasInjectiveDimensionLe-zero, ← injective_dimension-le_iff,
-          ← WithBot.lt-zero_iff_eq-bot, not-lt {α = WithBot ℕ∞} {a = _}, le_antisymm_iff)
-        Iff.rfl
+    pub ext_equiv_cohomology_class-zero : (X : C) {Y : C} (R : InjectiveResolution 𝒞 Y) (n : ℕ)
+        → ⟦ ext_equiv_cohomology_class {X = X} R {n = n} ⟧ 𝟘 ≡ 𝟘
+    unfolding AddEquiv.symm DFunLike.coe ext_add_equiv_cohomology_class
+    ext_equiv_cohomology_class-zero X R n =
+        AddEquiv.map-zero {μ, κ} (ext_add_equiv_cohomology_class R)
 
-  pub injective_dimension-ge-zero_iff : 𝟘 ≤ injective_dimension 𝒞 X ↔ ¬ IsZero 𝒞 X
-  injective_dimension-ge-zero_iff = rw (← Nat.cast-zero) (
-      Iff.trans (injective_dimension-ge_iff X 0)
-        (Iff.not (HasInjectiveDimensionLt.zero_iff_IsZero X)))
+  pub ext_mk-cast-add-one : {n : ℕ} (m : ℕ) (hm : n + 1 ≐ m) → ↑ℤ n + # 1 ≐ ↑ℤ m
+  ext_mk-cast-add-one m hm = in_eq (omega only (int_arith, out_eq hm))
 
-pub mod ShortComplex where
-  pub mod ShortExact where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-        {S : ShortComplex 𝒞} (hS : ShortExact S) where
-      -- In a short exact complex, the injective dimension of the middle object is bounded by
-      -- the supremum of the injective dimensions of the outer objects.
-      pub injective_dimension-X₂-le-sup :
-          injective_dimension 𝒞 S.X₂ ≤ injective_dimension 𝒞 S.X₁ ⊔ injective_dimension 𝒞 S.X₃
-      injective_dimension-X₂-le-sup = le_of_forall_ge (
-          WithBot.rec_bot_coe
-            (simp (le-bot_iff, sup-eq-bot_iff, injective_dimension-eq-bot_iff, and_imp)
-              (Exact.IsZero-of_both_IsZero (exact hS)))
-            (ENat.rec_top_coe (simp (le-top, logic) tt) λ n.
-              simp (sup-le_iff, injective_dimension-le_iff, and_imp)
-                (HasInjectiveDimensionLt-X₂ hS (n + 1))))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+    pub ext_mk-comp-d-eq-zero :
+        {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ} (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ)
+        (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+        → (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv) ≫ (cochain_complex R).d (↑ℤ n) (↑ℤ m)
+          ≐ 𝟘
+    unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_right Nat.sub
+    ext_mk-comp-d-eq-zero R {n} f m hf =
+        let h : ↑ℤ n ≡ ↑ℤ n = refl in
+        let h' : ↑ℤ m ≡ ↑ℤ m = refl in
+        in_eq
+          let iso_n = cochain_complex_x_iso R (↑ℤ n) n (in_eq h) in
+            let inv₁ = iso_n.inv in
+            let f_inv = f ≫ inv₁ in
+            f_inv ≫ (cochain_complex R).d (↑ℤ n) (↑ℤ m)
+            ≡⟨ simp (cochain_complex-d R (↑ℤ n) (↑ℤ m) n m in_refl in_refl) refl ⟩
+              let inv₂ = (cochain_complex_x_iso R (↑ℤ m) m (in_eq h')).inv in
+              let d_inv = R.cocomplex.d n m ≫ inv₂ in
+              let hom_d = iso_n.hom ≫ d_inv in
+              f_inv ≫ hom_d
+              ≡⟨ Category.assoc f inv₁ hom_d ⟩ f ≫ inv₁ ≫ hom_d
+              ≡⟨ rw Iso.inv-hom-id_assoc ⟩ f ≫ d_inv
+              ≡⟨ rw Category.assoc at (Reassoc.eq-whisker' (out_eq hf) inv₂) ⟩ 𝟘 ≫ inv₂
+              ≡⟨ zero-comp ⟩ 𝟘 ∎
 
-      -- In a short exact complex, the injective dimension of the left object is bounded by
-      -- `max (injective_dimension 𝒞 S.X₂) (injective_dimension 𝒞 S.X₃ + 𝟙)`.
-      pub injective_dimension-X₁-le-sup :
-          injective_dimension 𝒞 S.X₁ ≤ injective_dimension 𝒞 S.X₂ ⊔ (injective_dimension 𝒞 S.X₃ + 𝟙)
-      injective_dimension-X₁-le-sup = le_of_forall_ge (
-          WithBot.rec_bot_coe
-            (simp (le-bot_iff, sup-eq-bot_iff, injective_dimension-eq-bot_iff, WithBot.add-eq-bot,
-                ↔-false WithBot.one-ne-bot, ∨-false, and_imp, logic)
-              λ h _. IsZero.of_Mono S.f ⦃monof = Mono-f hS⦄ h)
-            (ENat.rec_top_coe (simp (le-top, logic) tt) λ n.
-              simp (sup-le_iff, injective_dimension-le_iff, ENat.WithBot.add-one-le-nat_cast_iff,
-                  injective_dimension-lt_iff, and_imp)
-                λ h2 h3. HasInjectiveDimensionLt-X₁ hS n h3 h2))
+    mod _ {μ} ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ}
+        (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m)
+        (hf : f ≫ R.cocomplex.d n m ≐ 𝟘) where
+      -- Given an injective resolution `R` of an object `Y` of an abelian category,
+      -- this is a constructor for elements in `Ext X Y n` which takes as an input
+      -- a "cocycle" `f : X ⟶ R.cocomplex.X n`.
+      unfoldable pub ext_mk : Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n
+      ext_mk = ⟦ Equiv.symm (ext_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧ (
+          CochainComplex.HomComplex.CohomologyClass.mk (
+            CochainComplex.HomComplex.Cocycle.from_single_mk {p = # 0}
+              (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv) (in_eq (zero-add (↑ℤ n))) (↑ℤ m)
+              (ext_mk-cast-add-one m hm) (ext_mk-comp-d-eq-zero R f m hf)))
 
-      -- In a short exact complex, the successor of the injective dimension of the right object is
-      -- bounded by `max (injective_dimension 𝒞 S.X₂ + 𝟙) (injective_dimension 𝒞 S.X₁)`.
-      pub injective_dimension-X₃-succ-le-sup :
-          injective_dimension 𝒞 S.X₃ + 𝟙
-          ≤ (injective_dimension 𝒞 S.X₂ + 𝟙) ⊔ injective_dimension 𝒞 S.X₁
-      injective_dimension-X₃-succ-le-sup = le_of_forall_ge (
-          WithBot.rec_bot_coe
-            (simp (le-bot_iff, sup-eq-bot_iff, WithBot.add-eq-bot, injective_dimension-eq-bot_iff,
-                ↔-false WithBot.one-ne-bot, ∨-false, and_imp, logic)
-              λ h _. IsZero.of_Epi S.g ⦃epif = Epi-g hS⦄ h)
-            (ENat.rec_top_coe (simp (le-top, logic) tt) λ n.
-              simp (sup-le_iff, ENat.WithBot.add-one-le-nat_cast_iff, injective_dimension-lt_iff,
-                  injective_dimension-le_iff, and_imp)
-                (HasInjectiveDimensionLt-X₃ hS n)))
+      pub ext_equiv_cohomology_class-ext_mk :
+          ⟦ ext_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n} ⟧ ext_mk
+          ≡ CochainComplex.HomComplex.CohomologyClass.mk (
+              CochainComplex.HomComplex.Cocycle.from_single_mk
+                (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv)
+                (in_eq (zero-add (↑ℤ n)))
+                (↑ℤ m)
+                (ext_mk-cast-add-one m hm)
+                (ext_mk-comp-d-eq-zero R {n = n} f m hf))
+      unfolding ext_mk
+      ext_equiv_cohomology_class-ext_mk = simp Equiv.apply_symm_apply
 
-      -- If the middle object of a short exact complex is injective and the left object is not,
-      -- then the injective dimension of the left object is one more than that of the right object.
-      pub injective_dimension-X₁-eq-succ_of_not-Injective :
-          (i : CategoryTheory.Injective 𝒞 S.X₂) (ni : ¬ CategoryTheory.Injective 𝒞 S.X₁)
-          → injective_dimension 𝒞 S.X₁ ≡ injective_dimension 𝒞 S.X₃ + 𝟙
-      injective_dimension-X₁-eq-succ_of_not-Injective i ni =
-          le_antisymm
-            (le_trans injective_dimension-X₁-le-sup (
-              sup-le_iff.1
-                (le_trans (CategoryTheory.Injective.injective_dimension-le-zero S.X₂ ⦃injX = i⦄) (
-                    le_trans (rw (zero-add 𝟙) zero-le-one) (
-                      ENat.WithBot.add-le-add-one_right_iff.1 (
-                        (injective_dimension-ge-zero_iff S.X₃).1 λ z. ni (
-                          CategoryTheory.Injective.of_iso
-                            (Iso.symm (as_iso S.f ⦃isof = (IsIso-f_iff hS).1 z⦄)) i)))),
-                  le_refl _)))
-            (le_trans injective_dimension-X₃-succ-le-sup (
-              sup-le_iff.1
-                (le_trans
-                    (add-le-add
-                      (CategoryTheory.Injective.injective_dimension-le-zero S.X₂ ⦃injX = i⦄)
-                      (le_refl 𝟙))
-                    (rw (zero-add {M = WithBot ℕ∞} 𝟙, ← Nat.cast-one {R = WithBot ℕ∞})
-                      ((injective_dimension-ge_iff S.X₁ 1).1
-                        λ h. ni (CategoryTheory.Injective.iff_HasInjectiveDimensionLt-one.1 h))),
-                  le_refl _)))
+    pub add-ext_mk-add-comp-d-eq-zero :
+        {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ} (f g : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ)
+        (hf : f ≫ R.cocomplex.d n m ≐ 𝟘) (hg : g ≫ R.cocomplex.d n m ≐ 𝟘)
+        → (f + g) ≫ R.cocomplex.d n m ≐ 𝟘
+    add-ext_mk-add-comp-d-eq-zero {X} R f g m hf hg = in_eq (
+        simp
+          (Preadditive.add-comp, out_eq hf, out_eq hg, add-zero {M = X ⟶⟨ 𝒞 ⟩ R.cocomplex.X m} _))
+
+    mod _ {μ} ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ}
+        (f g : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m) (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+        (hg : g ≫ R.cocomplex.d n m ≐ 𝟘) where
+      pub add-ext_mk :
+          ext_mk {μ} R f m hm hf + ext_mk R g m hm hg
+          ≡ ext_mk R (f + g) m hm (add-ext_mk-add-comp-d-eq-zero R f g m hf hg)
+      unfolding DFunLike.coe ext_equiv_cohomology_class ext_mk
+      add-ext_mk =
+          let i = (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv in
+          sym (ext_equiv_cohomology_class_symm_add R _ _)
+          ∙ ap (Equiv.symm (ext_equiv_cohomology_class R)).0 (
+              sym (CochainComplex.HomComplex.CohomologyClass.mk-add _ _)
+              ∙ ap CochainComplex.HomComplex.CohomologyClass.mk (
+                  sym (
+                    CochainComplex.HomComplex.Cocycle.from_single_mk-add (f ≫ i) (g ≫ i)
+                      (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one m hm)
+                      (ext_mk-comp-d-eq-zero R f m hf) (ext_mk-comp-d-eq-zero R g m hg))
+                  ∙ cg _ _ _ (sym (Preadditive.add-comp _ _ _ f g i)) _ _))
+        where
+          cg :
+              (h : ↑ℤ n + # 1 ≐ ↑ℤ m) (a b : X ⟶⟨ 𝒞 ⟩ (cochain_complex R).X (↑ℤ n)) (e : a ≡ b)
+              (ha : a ≫ (cochain_complex R).d (↑ℤ n) (↑ℤ m) ≐ 𝟘)
+              (hb : b ≫ (cochain_complex R).d (↑ℤ n) (↑ℤ m) ≐ 𝟘)
+              → CochainComplex.HomComplex.Cocycle.from_single_mk a
+                  (in_eq (zero-add (↑ℤ n)))
+                  (↑ℤ m)
+                  h ha
+                ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = cochain_complex R} b
+                    (in_eq (zero-add (↑ℤ n)))
+                    (↑ℤ m)
+                    h hb
+          cg h a b e ha hb =
+              subst
+                (λ c.
+                  (hc : c ≫ (cochain_complex R).d (↑ℤ n) (↑ℤ m) ≐ 𝟘)
+                  → CochainComplex.HomComplex.Cocycle.from_single_mk a (in_eq (zero-add (↑ℤ n)))
+                      (↑ℤ m) h ha
+                    ≡ CochainComplex.HomComplex.Cocycle.from_single_mk c (in_eq (zero-add (↑ℤ n)))
+                        (↑ℤ m) h hc)
+                e (λ hc. refl) hb
+
+      pub sub-ext_mk :
+          ext_mk {μ} R f m hm hf - ext_mk R g m hm hg
+          ≡ ext_mk R
+              (f - g)
+              m hm
+              unfold law in in_eq (simp (Preadditive.sub-comp, out_eq hf, out_eq hg, sub_self))
+      unfolding ext_mk
+      sub-ext_mk =
+          let i = cochain_complex_x_iso R (↑ℤ n) n in_refl in
+          let e : CochainComplex.HomComplex-CohomologyClass
+                ((CochainComplex.single_functor 𝒞 (# 0)).obj X) (cochain_complex R) (↑ℤ n)
+              ≃ Abelian.Ext 𝒞 X Y n =
+            Equiv.symm (ext_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {n = n}) in
+          sym (ext_equiv_cohomology_class_symm_sub R _ _)
+          ∙ ap (λ z. ⟦ e ⟧ z)
+              (mks _ _
+                ∙ ap CochainComplex.HomComplex.CohomologyClass.mk (
+                    sym (
+                      CochainComplex.HomComplex.Cocycle.from_single_mk-sub (f ≫ i.inv) (g ≫ i.inv)
+                        (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one m hm)
+                        (ext_mk-comp-d-eq-zero R f m hf) (ext_mk-comp-d-eq-zero R g m hg))
+                    ∙ cg _ _ (sym (Preadditive.sub-comp f g i.inv)) _ _ _ _))
+        where
+          mks : {K L : CochainComplex 𝒞 ℤ} {k : ℤ} (x y : CochainComplex.HomComplex.Cocycle K L k)
+              → CochainComplex.HomComplex.CohomologyClass.mk x
+                  - CochainComplex.HomComplex.CohomologyClass.mk y
+                ≡ CochainComplex.HomComplex.CohomologyClass.mk (x - y)
+          mks x y =
+              unfold CochainComplex.HomComplex-CohomologyClass
+                CochainComplex.HomComplex.CohomologyClass.mk HasQuotient-Quotient Quotient
+                Quotient.map₂ Quotient.mk in
+              refl
+
+          cg :
+              {K : CochainComplex 𝒞 ℤ} {p k q q' : ℤ} (a b : X ⟶⟨ 𝒞 ⟩ K.X q) (e : a ≡ b)
+              (h : p + k ≐ q) (hq : q + # 1 ≐ q') (ha : a ≫ K.d q q' ≐ 𝟘) (hb : b ≫ K.d q q' ≐ 𝟘)
+              → CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} a h q' hq ha
+                ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} b h q' hq hb
+          cg {K} {q = q} {q'} a b e h hq ha hb =
+              subst
+                (λ c.
+                  (hc : c ≫ K.d q q' ≐ 𝟘)
+                  → CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} a h q' hq ha
+                    ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} c h q' hq hc)
+                e (λ _. refl) hb
+
+    pub neg-ext_mk-neg-comp-d-eq-zero :
+        {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ} (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ)
+        (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+        → (- f) ≫ R.cocomplex.d n m ≐ 𝟘
+    neg-ext_mk-neg-comp-d-eq-zero R f m hf =
+        in_eq (Preadditive.neg-comp f _ ∙ ap -◌ (dec hf) ∙ neg-zero)
+
+    mod _ {μ} ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) where
+      pub neg-ext_mk :
+          {n : ℕ} (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m)
+          (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+          → - ext_mk {μ} R f m hm hf ≡ ext_mk R (- f) m hm (neg-ext_mk-neg-comp-d-eq-zero R f m hf)
+      unfolding ext_mk
+      neg-ext_mk {n} f m hm hf =
+          let e : CochainComplex.HomComplex-CohomologyClass
+                ((CochainComplex.single_functor 𝒞 (# 0)).obj X) (cochain_complex R) (↑ℤ n)
+              ≃ Abelian.Ext 𝒞 X Y n =
+            Equiv.symm (ext_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {n = n}) in
+          sym (ext_equiv_cohomology_class_symm_neg R _)
+          ∙ ap (λ z. ⟦ e ⟧ z)
+              (mkn _
+                ∙ ap CochainComplex.HomComplex.CohomologyClass.mk (
+                    sym (
+                      CochainComplex.HomComplex.Cocycle.from_single_mk-neg
+                        (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv)
+                        (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one {n = n} m hm)
+                        (ext_mk-comp-d-eq-zero R f m hf))
+                    ∙ cg _ _ (sym (Preadditive.neg-comp f _)) _ _))
+        where
+          mkn : {K L : CochainComplex 𝒞 ℤ} {k : ℤ} (x : CochainComplex.HomComplex.Cocycle K L k)
+              → - CochainComplex.HomComplex.CohomologyClass.mk x
+                ≡ CochainComplex.HomComplex.CohomologyClass.mk (- x)
+          mkn x =
+              unfold CochainComplex.HomComplex-CohomologyClass
+                CochainComplex.HomComplex.CohomologyClass.mk HasQuotient-Quotient Quot.map
+                Quotient.map' Quotient.mk in
+              refl
+
+          cg :
+              {K : CochainComplex 𝒞 ℤ} {p r q q' : ℤ} {h : p + r ≐ q} {hq : q + # 1 ≐ q'}
+              (a b : X ⟶⟨ 𝒞 ⟩ K.X q) (e : a ≡ b) (ha : a ≫ K.d q q' ≐ 𝟘) (hb : b ≫ K.d q q' ≐ 𝟘)
+              → CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} a h q' hq ha
+                ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} b h q' hq hb
+          cg {K} {q} {q'} {h} {hq} a b e ha hb =
+              subst
+                (λ c.
+                  (hc : c ≫ K.d q q' ≐ 𝟘)
+                  → CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} a h q' hq ha
+                    ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} c h q' hq hc)
+                e (λ _. refl) hb
+
+      pub ext_mk-zero : {n : ℕ} (m : ℕ) (hm : n + 1 ≐ m)
+          → ext_mk {μ} {X = X} R 𝟘 m hm (unfold law in in_eq (rw zero-comp)) ≡ 𝟘
+      unfolding CochainComplex.HomComplex.CohomologyClass.mk DFunLike.coe ext_mk
+      ext_mk-zero {n} m hm =
+          let h =
+            subst
+              (λ g.
+                (hg : g ≫ (cochain_complex R).d (↑ℤ n) (↑ℤ m) ≐ 𝟘)
+                → CochainComplex.HomComplex.Cocycle.from_single_mk {K = cochain_complex R} {p = # 0}
+                    g (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one {n = n} m hm) hg
+                  ≡ 𝟘)
+              (sym (zero-comp {f = (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv}))
+              λ _.
+                CochainComplex.HomComplex.Cocycle.from_single_mk-zero X (cochain_complex R)
+                  (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one {n = n} m hm) in
+          ap
+            (λ x.
+              (Equiv.symm (ext_equiv_cohomology_class {X = X} R {n = n})).0
+                (CochainComplex.HomComplex.CohomologyClass.mk x))
+            (h _)
+          ∙ ext_equiv_cohomology_class_symm_zero {X = X} R
+
+      pub smul-ext_mk {ν} :
+          {R₀ : Type ν} ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : Ring R₀⦄ ⦃linR₀C : Linear R₀ 𝒞⦄ (r : R₀) {n : ℕ}
+          (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m) (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+          → r • ext_mk {μ} R f m hm hf
+            ≡ ext_mk R
+                (r • f)
+                m hm
+                unfold law in in_eq (simp (Linear.smul-comp, out_eq hf, smul-zero _))
+      unfolding ext_mk
+      smul-ext_mk r {n} f m hm hf =
+          let i = (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv in
+          sym (ext_equiv_cohomology_class_symm_smul R r _)
+          ∙ ap (λ z. ⟦ Equiv.symm (ext_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {n = n}) ⟧ z)
+              (mks _
+                ∙ ap CochainComplex.HomComplex.CohomologyClass.mk (
+                    sym (
+                      CochainComplex.HomComplex.Cocycle.from_single_mk-smul r (f ≫ i)
+                        (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one m hm)
+                        (ext_mk-comp-d-eq-zero R f m hf))
+                    ∙ cg _
+                        (λ c.
+                          CochainComplex.HomComplex.Cocycle.from_single_mk c
+                            (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one m hm))
+                        (sym (Linear.smul-comp _ _ _ r f i)) _ _))
+        where
+          mks :
+              (x : CochainComplex.HomComplex.Cocycle
+                ((CochainComplex.single_functor 𝒞 (# 0)).obj X)
+                (cochain_complex R)
+                (↑ℤ n))
+              → r • CochainComplex.HomComplex.CohomologyClass.mk x
+                ≡ CochainComplex.HomComplex.CohomologyClass.mk (r • x)
+          mks x =
+              unfold AddCon.lift AddCon.lift_on AddMonoidHom.smul
+                CochainComplex.HomComplex.CohomologyClass.desc_add_monoid_hom
+                CochainComplex.HomComplex.CohomologyClass.mk
+                CochainComplex.HomComplex.CohomologyClass.mk_add_monoid_hom DFunLike.coe
+                DistribMulAction.to_add_monoid_end Module.to_add_monoid_end Quotient.lift_on'
+                Quotient.mk QuotientAddGroup.lift in
+              refl
+
+          cg :
+              (P : X ⟶⟨ 𝒞 ⟩ (cochain_complex R).X (↑ℤ n) → Ω)
+              (F : (c : X ⟶⟨ 𝒞 ⟩ (cochain_complex R).X (↑ℤ n))
+                → El (P c)
+                → CochainComplex.HomComplex.Cocycle
+                    ((CochainComplex.single_functor 𝒞 (# 0)).obj X)
+                    (cochain_complex R)
+                    (↑ℤ n))
+              {a b : X ⟶⟨ 𝒞 ⟩ (cochain_complex R).X (↑ℤ n)} (e : a ≡ b) (ha : El (P a))
+              (hb : El (P b))
+              → F a ha ≡ F b hb
+          cg P F e ha hb = subst (λ c. (hc : El (P c)) → F _ ha ≡ F c hc) e (λ _. refl) hb
+
+      pub ext_mk-hom {ν} :
+          ⦃derC : HasDerivedCategory {ℓ, κ, ν} 𝒞⦄ {n : ℕ} (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ)
+          (hm : n + 1 ≐ m) (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+          → Abelian.Ext.hom (ext_mk {μ} R f m hm hf)
+            ≡ ShiftedHom.comp
+                (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl
+                  ((⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ, κ, ν} 𝒞 𝟘).hom).app X))
+                (ShiftedHom.comp {a = ↑ℤ n}
+                  (ShiftedHom.map {a = ↑ℤ n}
+                    (⟦ AddEquiv.symm (
+                        CochainComplex.HomComplex.Cocycle.equiv_hom_shift 𝒞
+                          {K = (CochainComplex.single_functor 𝒞 𝟘).obj X} {L = cochain_complex R}
+                          {n = ↑ℤ n}) ⟧
+                      (CochainComplex.HomComplex.Cocycle.from_single_mk
+                        (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv)
+                        (in_eq (zero-add (↑ℤ n)))
+                        (↑ℤ m)
+                        (ext_mk-cast-add-one m hm)
+                        (ext_mk-comp-d-eq-zero R f m hf)))
+                    (DerivedCategory.Q {ℓ, κ, ν} 𝒞))
+                  (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl (
+                    CategoryTheory.inv (DerivedCategory.Q {ℓ, κ, ν} 𝒞 $₁ ι' R)
+                    ≫ (⇓ (DerivedCategory.single_functor_iso_comp_q {ℓ, κ, ν} 𝒞 𝟘).inv).app Y))
+                  (in_eq (zero-add (↑ℤ n))))
+                (in_eq (add-zero (↑ℤ n)))
+      unfolding ext_mk
+      ext_mk-hom f m hm hf = ext_equiv_cohomology_class_symm_mk-hom R _
+
+      pub ext_mk-eq-zero_iff :
+          {n : ℕ} (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m)
+          (hf : f ≫ R.cocomplex.d n m ≐ 𝟘) (p : ℕ) (hp : p + 1 ≡ n)
+          → ext_mk {μ} R f m hm hf ≡ 𝟘
+            ↔ ∃ λ (g : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X p). g ≫ R.cocomplex.d p n ≡ f
+      ext_mk-eq-zero_iff {n} f m hm hf p hp =
+          Iff.trans (Iff.symm (Equiv.apply_eq_iff_eq (ext_equiv_cohomology_class R))) (
+            Iff.trans
+              (λ h.
+                  sym (ext_equiv_cohomology_class-ext_mk R f m hm hf)
+                  ∙ h
+                  ∙ ext_equiv_cohomology_class-zero X R n,
+                λ h.
+                  ext_equiv_cohomology_class-ext_mk R f m hm hf
+                  ∙ h
+                  ∙ sym (ext_equiv_cohomology_class-zero X R n))
+              (Iff.trans (CochainComplex.HomComplex.CohomologyClass.mk-eq-zero_iff _) (
+                Iff.trans
+                  (CochainComplex.HomComplex.Cocycle.from_single_mk-mem-coboundaries_iff _
+                    (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (ext_mk-cast-add-one m hm)
+                    (ext_mk-comp-d-eq-zero R f m hf) (↑ℤ p) hp')
+                  (λ h. ∥∥₁_map h λ (g, hg). (g ≫ (cochain_complex_x_iso R (↑ℤ p) p in_refl).hom,
+                      rw Category.assoc (
+                        simp (Category.assoc, Iso.inv-hom-id, Category.comp-id) at
+                          (ap (◌≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).hom)
+                            (rw (cochain_complex-d R (↑ℤ p) (↑ℤ n) p n in_refl in_refl) at hg)))),
+                    λ h. ∥∥₁_map h λ (g, hg). (g ≫ (cochain_complex_x_iso R (↑ℤ p) p in_refl).inv,
+                      rw (cochain_complex-d R (↑ℤ p) (↑ℤ n) p n in_refl in_refl, Category.assoc,
+                          Iso.inv-hom-id_assoc, ← hg, Category.assoc)
+                        refl)))))
+        where
+          hp' : ↑ℤ p + # 1 ≡ ↑ℤ n
+          hp' = rw (← hp) (omega (nat_arith, int_arith))
+
+      pub ext_mk_surjective : {n : ℕ} (α : Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n) (m : ℕ) (hm : n + 1 ≐ m)
+          → ∃₂ λ (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (hf : f ≫ R.cocomplex.d n m ≐ 𝟘).
+            ext_mk R f m hm hf ≡ α
+      unfolding ext_mk
+      ext_mk_surjective {n} α m hm =
+          let e = Equiv.symm (ext_equiv_cohomology_class R) in
+          obtain (Surjective.unfold (Equiv.surjective e) α) λ y hy.
+            obtain (Surjective.unfold CochainComplex.HomComplex.CohomologyClass.mk-Surjective y)
+              λ x hx.
+                let hq : ↑ℤ n + # 1 ≡ ↑ℤ m = omega (nat_arith, int_arith) in
+                obtain₂
+                  (CochainComplex.HomComplex.Cocycle.from_single_mk_surjective x (↑ℤ n)
+                    (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (in_eq hq))
+                  λ f hf hfx.
+                    let K = cochain_complex R in
+                    let eN = cochain_complex_x_iso R (↑ℤ n) n in_refl in
+                    let eM = cochain_complex_x_iso R (↑ℤ m) m in_refl in
+                    let d = R.cocomplex.d n m in
+                    let g = f ≫ eN.hom in
+                    let hfp : g ≫ d ≡ 𝟘 =
+                      sym (Category.comp-id _)
+                      ∙ ap ((g ≫ d) ≫◌) (
+                          sym (
+                            ap (eM.inv ≫◌) (sym (Category.comp-id eM.hom))
+                            ∙ Iso.inv-hom-id_assoc eM _))
+                      ∙ sym (Category.assoc _ eM.inv eM.hom)
+                      ∙ ap (◌≫ eM.hom) (
+                          Category.assoc g d eM.inv
+                          ∙ Category.assoc f eN.hom _
+                          ∙ ap (f ≫◌) (sym (cochain_complex-d R (↑ℤ n) (↑ℤ m) n m in_refl in_refl))
+                          ∙ out_eq hf)
+                      ∙ zero-comp in
+                    let E : g ≫ eN.inv ≡ f =
+                      Category.assoc f eN.hom eN.inv
+                      ∙ ap (f ≫◌) (Iso.hom-inv-id eN)
+                      ∙ Category.comp-id f in
+                    let W =
+                      subst
+                        (λ h.
+                          (hh : h ≫ K.d (↑ℤ n) (↑ℤ m) ≐ 𝟘)
+                          → CochainComplex.HomComplex.Cocycle.from_single_mk h
+                              (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (in_eq hq) hh
+                            ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} f
+                                (in_eq (zero-add (↑ℤ n))) (↑ℤ m) (in_eq hq) hf)
+                        (sym E) λ _. refl in
+                    witness₂ g (in_eq hfp) (
+                      ap (λ z. ⟦ e ⟧ (CochainComplex.HomComplex.CohomologyClass.mk z))
+                        (W (subst (λ h. h ≫ K.d (↑ℤ n) (↑ℤ m) ≐ 𝟘) (sym E) hf) ∙ hfx)
+                      ∙ ap (λ z. ⟦ e ⟧ z) hx
+                      ∙ hy)
+
+    pub mk₀-comp-ext_mk {μ} :
+        ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ}
+        (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m) (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+        {X' : C} (g : X' ⟶⟨ 𝒞 ⟩ X)
+        → Abelian.Ext.comp (Abelian.Ext.mk₀ {ℓ, κ, μ} g) (ext_mk R f m hm hf) (in_eq (zero-add n))
+          ≡ ext_mk R (g ≫ f) m hm unfold law in in_eq (rw (Category.assoc, out_eq hf, comp-zero))
+    mk₀-comp-ext_mk ⦃extC⦄ {X} {Y} R {n} f m hm hf {X'} g =
+        let instance i = HasDerivedCategory.standard 𝒞 in
+        let hf2 : (g ≫ f) ≫ R.cocomplex.d n m ≡ 𝟘 =
+          rw (Category.assoc, out_eq hf, comp-zero {X = _}) refl in
+        let L = cochain_complex R in
+        let N = ↑ℤ n in
+        let iv = (cochain_complex_x_iso R N n in_refl).inv in
+        let hq = ext_mk-cast-add-one m hm in
+        let p1 = ext_mk-comp-d-eq-zero R f m hf in
+        let Q = DerivedCategory.Q 𝒞 ⦃derC = i⦄ in
+        let K0 = CochainComplex.single_functor 𝒞 𝟘 in
+        let fs = λ (Z : C) (b : Z ⟶⟨ 𝒞 ⟩ L.X N) (hb : b ≫ L.d N (↑ℤ m) ≐ 𝟘).
+          CochainComplex.HomComplex.Cocycle.from_single_mk {K = L} {p = 𝟘} b (in_eq (zero-add N))
+            (↑ℤ m) hq hb in
+        let sm = λ (Z : C) (c : CochainComplex.HomComplex.Cocycle (K0.obj Z) L N).
+          ShiftedHom.map {Y = L} {a = N}
+            (⟦ AddEquiv.symm (
+                CochainComplex.HomComplex.Cocycle.equiv_hom_shift 𝒞 {K = K0.obj Z} {L = L}
+                  {n = N}) ⟧
+              c)
+            Q in
+        let F1 = fs X (f ≫ iv) p1 in
+        Abelian.Ext.ext ⦃derC = i⦄ (
+          Abelian.Ext.comp-hom ⦃derC = i⦄ _ _ (in_eq (zero-add n))
+          ∙ ap₂
+              (λ a b.
+                ShiftedHom.comp {a = ↑ℤ 0} {b = N} a b
+                  (Abelian.Ext.comp-cast-add_comm (in_eq (zero-add n))))
+              (Abelian.Ext.mk₀-hom ⦃extC = extC⦄ ⦃derC = i⦄ g)
+              (ext_mk-hom {μ, ℓ ⊔ κ} ⦃extC = extC⦄ R ⦃derC = i⦄ f m hm hf)
+          ∙ sh3 (CharP.cast-eq-zero ℤ 0) _ _ _ _ _ _ _
+              (NatTrans.naturality
+                (⇓ (DerivedCategory.single_functor_iso_comp_q 𝒞 ⦃derC = i⦄ (# 0)).hom) g)
+              (sym (
+                ap (sm X') (
+                  subst
+                    (λ (b : X' ⟶⟨ 𝒞 ⟩ L.X N).
+                      (hb : b ≫ L.d N (↑ℤ m) ≐ 𝟘)
+                      → fs X' b hb
+                        ≡ fs X' (g ≫ (f ≫ iv)) (
+                            in_eq
+                              (Category.assoc g (f ≫ iv) _ ∙ ap (g ≫◌) (out_eq p1) ∙ comp-zero)))
+                    (sym (Category.assoc g f iv)) (λ _. refl)
+                    (ext_mk-comp-d-eq-zero R (g ≫ f) m (in_eq hf2))
+                  ∙ CochainComplex.HomComplex.Cocycle.from_single_mk-precomp g _
+                      (in_eq (zero-add N)) (↑ℤ m) hq p1)
+                ∙ ap (λ c. ShiftedHom.map {Y = L} {a = N} c Q)
+                    (CochainComplex.HomComplex.Cocycle.equiv_hom_shift_symm_precomp {ℓ, κ} F1
+                        (K0 $₁ g)
+                      ∙ sym (ShiftedHom.mk₀-comp {M = ℤ} {Z = L} 𝟘 in_refl (K0 $₁ g) {a = N} _))
+                ∙ ShiftedHom.map-comp {X = K0.obj X'} {Y = K0.obj X} {Z = L} {a = 𝟘} {b = N} {c = N}
+                    _ _ (in_eq (add-zero N)) Q
+                ∙ ap
+                    (λ c.
+                      ShiftedHom.comp {Z = Q.obj L} {a = 𝟘} {b = N} {c = N} c (sm X F1)
+                        (in_eq (add-zero N)))
+                    (ShiftedHom.map-mk₀ {M = ℤ} 𝟘 in_refl (K0 $₁ g) Q)))
+          ∙ sym (ext_mk-hom {μ, ℓ ⊔ κ} ⦃extC = extC⦄ R ⦃derC = i⦄ (g ≫ f) m hm (in_eq hf2)))
+      where
+        sh3 :
+            {D : Type (ℓ ⊔ κ)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ ⊔ κ, ℓ ⊔ κ} D⦄ ⦃sh : HasShift ℤ 𝒟⦄
+            {A B B' E P G : D} {k z : ℤ} (hz : z ≡ 𝟘) (a : A ⟶⟨ 𝒟 ⟩ B) (b : B ⟶⟨ 𝒟 ⟩ E)
+            (b' : A ⟶⟨ 𝒟 ⟩ B') (c : B' ⟶⟨ 𝒟 ⟩ E) (F : ShiftedHom 𝒟 {M = ℤ} E P k)
+            (F' : ShiftedHom 𝒟 {M = ℤ} B' P k) (T : ShiftedHom 𝒟 {M = ℤ} P G 𝟘)
+            (nt : a ≫ b ≡ b' ≫ c)
+            (zz : ShiftedHom.comp (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl c) F (in_eq (add-zero k)) ≡ F')
+            → ShiftedHom.comp
+                (ShiftedHom.mk₀ z (in_eq hz) a)
+                (ShiftedHom.comp
+                  (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl b)
+                  (ShiftedHom.comp F T (in_eq (zero-add k)))
+                  (in_eq (add-zero k)))
+                (in_eq (ap (k +◌) hz ∙ add-zero k))
+              ≡ ShiftedHom.comp
+                  (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl b')
+                  (ShiftedHom.comp F' T (in_eq (zero-add k)))
+                  (in_eq (add-zero k))
+        sh3 ⦃𝒟⦄ {A} {B'} {E} {P} {G} {k} {z} hz a b b' c F F' T nt zz =
+            let FT = ShiftedHom.comp F T (in_eq (zero-add k)) in
+            let o : ℤ = 𝟘 in
+            sym (
+              ShiftedHom.comp_assoc (ShiftedHom.mk₀ z (in_eq hz) a) (ShiftedHom.mk₀ o in_refl b) FT
+                (in_eq (zero-add z ∙ hz)) (in_eq (add-zero k))
+                (ap ((k + o) +◌) hz ∙ add-zero (k + o) ∙ add-zero k))
+            ∙ ap (λ (t : ShiftedHom 𝒟 {M = ℤ} A E o). ShiftedHom.comp t FT (in_eq (add-zero k)))
+                (ShiftedHom.mk₀-comp-mk₀ a b (in_eq (zero-add z ∙ hz)) (in_eq hz) in_refl
+                  ∙ ap (ShiftedHom.mk₀ o in_refl) nt
+                  ∙ sym (ShiftedHom.mk₀-comp-mk₀ b' c (in_eq (add-zero o)) in_refl in_refl))
+            ∙ ShiftedHom.comp_assoc (ShiftedHom.mk₀ o in_refl b') (ShiftedHom.mk₀ o in_refl c) FT
+                (in_eq (add-zero o)) (in_eq (add-zero k)) (add-zero (k + o) ∙ add-zero k)
+            ∙ ap
+                (λ (t : ShiftedHom 𝒟 {M = ℤ} B' G k).
+                  ShiftedHom.comp (ShiftedHom.mk₀ o in_refl b') t (in_eq (add-zero k)))
+                (sym (
+                    ShiftedHom.comp_assoc (ShiftedHom.mk₀ o in_refl c) F T (in_eq (add-zero k))
+                      (in_eq (zero-add k)) (add-zero (o + k) ∙ zero-add k))
+                  ∙ ap
+                      (λ (t : ShiftedHom 𝒟 {M = ℤ} B' P k).
+                        ShiftedHom.comp t T (in_eq (zero-add k)))
+                      zz)
+
+    pub ext_mk-comp-mk₀-comp-f-comp-d-eq-zero :
+        {X Y : C} {R : InjectiveResolution 𝒞 Y} {n : ℕ} (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ)
+        (hf : f ≫ R.cocomplex.d n m ≐ 𝟘) {Y' : C} {R' : InjectiveResolution 𝒞 Y'} {g : Y ⟶⟨ 𝒞 ⟩ Y'}
+        (φ : Hom R R' g)
+        → (f ≫ (⇓ φ.hom).f n) ≫ R'.cocomplex.d n m ≐ 𝟘
+    ext_mk-comp-mk₀-comp-f-comp-d-eq-zero f m hf φ = in_eq (
+        rw (Category.assoc, HomologicalComplex.Hom.comm,
+          rw Category.assoc at (Reassoc.eq-whisker' (out_eq hf) ((⇓ φ.hom).f m)), zero-comp))
+
+    pub ext_mk-comp-mk₀ {μ} :
+        ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} {R : InjectiveResolution 𝒞 Y} {n : ℕ}
+        (f : X ⟶⟨ 𝒞 ⟩ R.cocomplex.X n) (m : ℕ) (hm : n + 1 ≐ m) (hf : f ≫ R.cocomplex.d n m ≐ 𝟘)
+        {Y' : C} {R' : InjectiveResolution 𝒞 Y'} {g : Y ⟶⟨ 𝒞 ⟩ Y'} (φ : Hom R R' g)
+        → Abelian.Ext.comp (ext_mk {μ} R f m hm hf) (Abelian.Ext.mk₀ g) (in_eq (add-zero n))
+          ≡ ext_mk R' (f ≫ (⇓ φ.hom).f n) m hm (ext_mk-comp-mk₀-comp-f-comp-d-eq-zero f m hf φ)
+    ext_mk-comp-mk₀ {X} {Y} {R} {n} f m hm hf {Y'} {R'} {g} φ =
+        let instance derC = HasDerivedCategory.standard 𝒞 in
+        let Q = DerivedCategory.Q 𝒞 ⦃derC = derC⦄ in
+        let ι = InjectiveResolution.ι' R in
+        let ι' = InjectiveResolution.ι' R' in
+        let T = DerivedCategory.single_functor_iso_comp_q 𝒞 ⦃derC = derC⦄ (# 0) in
+        let hom' = Hom.hom' φ in
+        let Qh = Q $₁ hom' in
+        let bR = CategoryTheory.inv (Q $₁ ι) ≫ (⇓ T.inv).app Y in
+        let bR' = CategoryTheory.inv (Q $₁ ι') ≫ (⇓ T.inv).app Y' in
+        let sg = DerivedCategory.single_functor 𝒞 ⦃derC = derC⦄ (# 0) $₁ g in
+        let hf' = ext_mk-comp-mk₀-comp-f-comp-d-eq-zero f m hf φ in
+        let s3 : Q $₁ (CochainComplex.single_functor 𝒞 (# 0) $₁ g) ≫ Q $₁ ι' ≡ Q $₁ ι ≫ Qh =
+          sym (Functor.map-comp Q _ ι')
+          ∙ Functor.congr_map Q (sym (Hom.ι'-comp-hom' φ))
+          ∙ Functor.map-comp Q ι hom' in
+        let sq : CategoryTheory.inv (Q $₁ ι) ≫ Q $₁ (CochainComplex.single_functor 𝒞 (# 0) $₁ g)
+            ≡ Qh ≫ CategoryTheory.inv (Q $₁ ι') =
+          (IsIso.inv-comp-eq (Q $₁ ι)).1
+            ((IsIso.eq-comp-inv (Q $₁ ι')).1 s3 ∙ Category.assoc _ _ _) in
+        let mor : bR ≫ sg ≡ Qh ≫ bR' =
+          Category.assoc _ _ _
+          ∙ ap (λ x. CategoryTheory.inv (Q $₁ ι) ≫ x) (sym (NatTrans.naturality (⇓ T.inv) g))
+          ∙ sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' sq ((⇓ T.inv).app Y')
+          ∙ Category.assoc _ _ _ in
+        let hq = ext_mk-cast-add-one {n = n} m hm in
+        let z0' = in_eq (zero-add (↑ℤ n)) in
+        let c =
+          CochainComplex.HomComplex.Cocycle.from_single_mk {p = 𝟘}
+            (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv) z0' (↑ℤ m) hq
+            (ext_mk-comp-d-eq-zero R f m hf) in
+        let x =
+          ⟦ AddEquiv.symm (
+              CochainComplex.HomComplex.Cocycle.equiv_hom_shift 𝒞
+                {K = (CochainComplex.single_functor 𝒞 𝟘).obj X} {L = cochain_complex R}
+                {n = ↑ℤ n}) ⟧
+            c in
+        let E' = AddEquiv.symm (
+          CochainComplex.HomComplex.Cocycle.equiv_hom_shift 𝒞
+            {K = (CochainComplex.single_functor 𝒞 𝟘).obj X} {L = cochain_complex R'} {n = ↑ℤ n}) in
+        let mx = ShiftedHom.map {M = ℤ} {Y = cochain_complex R} {a = ↑ℤ n} x Q in
+        let sA : ⟦ E' ⟧ (
+              CochainComplex.HomComplex.Cocycle.from_single_mk {p = 𝟘}
+                ((f ≫ (⇓ φ.hom).f n) ≫ (cochain_complex_x_iso R' (↑ℤ n) n in_refl).inv) z0' (↑ℤ m)
+                hq (ext_mk-comp-d-eq-zero R' _ m hf'))
+            ≡ x ≫ shift_functor (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (↑ℤ n) $₁ hom' =
+          ap (λ w. ⟦ E' ⟧ w)
+            (cong this z0' (↑ℤ m) hq
+              ∙ CochainComplex.HomComplex.Cocycle.from_single_mk-postcomp _ z0' (↑ℤ m) hq
+                  (ext_mk-comp-d-eq-zero R f m hf) hom')
+          ∙ CochainComplex.HomComplex.Cocycle.equiv_hom_shift_symm_postcomp c hom' in
+        let sB =
+          ap (λ w. ShiftedHom.map {M = ℤ} {Y = cochain_complex R'} {a = ↑ℤ n} w Q)
+            (sA ∙ sym (ShiftedHom.comp-mk₀ {M = ℤ} x 𝟘 in_refl hom'))
+          ∙ ShiftedHom.map-comp x (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl hom') z0' Q
+          ∙ ap (λ w. ShiftedHom.comp mx w z0') (ShiftedHom.map-mk₀ {M = ℤ} 𝟘 in_refl hom' Q) in
+        Abelian.Ext.ext ⦃derC = derC⦄ (
+          Abelian.Ext.comp-hom ⦃derC = derC⦄ (ext_mk R f m hm hf) (Abelian.Ext.mk₀ g)
+            (in_eq (add-zero n))
+          ∙ ap₂
+              (λ a b.
+                ShiftedHom.comp {a = ↑ℤ n} {b = ↑ℤ 0} a b
+                  (Abelian.Ext.comp-cast-add_comm (in_eq (add-zero n))))
+              (ext_mk-hom R ⦃derC = derC⦄ f m hm hf) (Abelian.Ext.mk₀-hom ⦃derC = derC⦄ g)
+          ∙ ShiftedHom.comp_assoc (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl ((⇓ T.hom).app X))
+              (ShiftedHom.comp mx (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl bR) z0')
+              (ShiftedHom.mk₀ {M = ℤ} (↑ℤ 0) (in_eq z0) sg) (in_eq (add-zero (↑ℤ n))) (in_eq e1) e2
+          ∙ ap
+              (λ w.
+                ShiftedHom.comp (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl ((⇓ T.hom).app X)) w
+                  (in_eq (add-zero (↑ℤ n))))
+              (ShiftedHom.comp_assoc mx (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl bR)
+                  (ShiftedHom.mk₀ {M = ℤ} (↑ℤ 0) (in_eq z0) sg) z0' (in_eq e3) e4
+                ∙ ap (λ w. ShiftedHom.comp mx w z0')
+                    (ShiftedHom.mk₀-comp-mk₀ bR sg (in_eq e3) in_refl (in_eq z0)
+                      ∙ ap (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl) mor
+                      ∙ sym (ShiftedHom.mk₀-comp-mk₀ Qh bR' (in_eq e5) in_refl in_refl))
+                ∙ sym (
+                    ShiftedHom.comp_assoc mx (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl Qh)
+                      (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl bR') z0' (in_eq e5) e6)
+                ∙ ap (λ w. ShiftedHom.comp w (ShiftedHom.mk₀ {M = ℤ} 𝟘 in_refl bR') z0') (sym sB))
+          ∙ sym (ext_mk-hom R' ⦃derC = derC⦄ (f ≫ (⇓ φ.hom).f n) m hm hf'))
+      where
+        this :
+            (f ≫ (⇓ φ.hom).f n) ≫ (cochain_complex_x_iso R' (↑ℤ n) n in_refl).inv
+            ≡ (f ≫ (cochain_complex_x_iso R (↑ℤ n) n in_refl).inv) ≫ (⇓ (Hom.hom' φ)).f (↑ℤ n)
+        this = rw (Hom.hom'-f φ (↑ℤ n) n in_refl) (simp (Category.assoc, Iso.inv-hom-id_assoc))
+
+        cong :
+            {K : CochainComplex 𝒞 ℤ} {q : ℤ} {u v : X ⟶⟨ 𝒞 ⟩ K.X q} (e : u ≡ v) {p k : ℤ}
+            (h : p + k ≐ q) (q' : ℤ) (hq' : q + # 1 ≐ q') {pu : u ≫ K.d q q' ≐ 𝟘}
+            {pv : v ≫ K.d q q' ≐ 𝟘}
+            → CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} {p = p} u {n = k} h q' hq' pu
+              ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} {p = p} v {n = k} h q' hq'
+                  pv
+        cong {K} {q} {u} e {p} {k} h q' hq' {pu} {pv} =
+            subst
+              (λ w.
+                (pw : w ≫ K.d q q' ≐ 𝟘)
+                → CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} {p = p} u {n = k} h q'
+                    hq' pu
+                  ≡ CochainComplex.HomComplex.Cocycle.from_single_mk {K = K} {p = p} w {n = k} h q'
+                      hq' pw)
+              e (λ pw. refl) pv
+
+        z0 : ↑ℤ 0 ≡ 𝟘 {α = ℤ}
+        z0 = CharP.cast-eq-zero ℤ 0
+
+        e1 : ↑ℤ 0 + ↑ℤ n ≡ ↑ℤ n
+        e1 = rw (z0, zero-add (↑ℤ n))
+
+        e2 : ↑ℤ 0 + ↑ℤ n + 𝟘 ≡ ↑ℤ n
+        e2 = add-zero _ ∙ e1
+
+        e3 : ↑ℤ 0 + 𝟘 ≡ 𝟘 {α = ℤ}
+        e3 = add-zero _ ∙ z0
+
+        e4 : ↑ℤ 0 + 𝟘 + ↑ℤ n ≡ ↑ℤ n
+        e4 = rw (e3, zero-add (↑ℤ n))
+
+        e5 : 𝟘 + 𝟘 ≡ 𝟘 {α = ℤ}
+        e5 = zero-add {M = ℤ} 𝟘
+
+        e6 : 𝟘 + 𝟘 + ↑ℤ n ≡ ↑ℤ n
+        e6 = rw (e5, zero-add (↑ℤ n))
+
+    -- If `R` is an injective resolution of `Y` in a `R₀`-linear category, then `Ext X Y n`
+    -- identifies to the `R₀`-module of cohomology classes of degree `n` from
+    -- `(CochainComplex.single_functor C 𝟘).obj X` to `InjectiveResolution.cochain_complex R`.
+    unfoldable pub ext_linear_equiv_cohomology_class {μ ν} :
+        ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) {R₀ : Type ν}
+        ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : Ring R₀⦄ ⦃linR₀C : Linear R₀ 𝒞⦄ {n : ℕ}
+        → Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n
+          ≃ₗ⟨ R₀ ⟩
+            CochainComplex.HomComplex-CohomologyClass
+              ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+              (cochain_complex R)
+              (↑ℤ n)
+    unfolding DFunLike.coe
+    ext_linear_equiv_cohomology_class ⦃extC⦄ {X} {Y} R {R₀} {n} =
+        LinearEquiv.symm
+          let e : CochainComplex.HomComplex-CohomologyClass
+                  ((CochainComplex.single_functor 𝒞 (# 0)).obj X) (cochain_complex R) (↑ℤ n)
+                ≃+ Abelian.Ext 𝒞 X Y n =
+              AddEquiv.symm (ext_add_equiv_cohomology_class R) in
+            record {
+              to_linear_map = record {
+                to_add_hom = record {
+                  to_fun = e.to_equiv.0;
+                  map_add'' = λ x y. in_eq (AddEquiv.map-add' e x y);
+                };
+                map_smul'' =
+                    enc
+                      {P = (r : R₀)
+                          (x : CochainComplex.HomComplex-CohomologyClass
+                            ((CochainComplex.single_functor 𝒞 (# 0)).obj X) (cochain_complex R)
+                            (↑ℤ n))
+                        → (AddEquiv.symm (ext_add_equiv_cohomology_class R)).to_equiv.0 (r • x)
+                          ≐ ⟦ RingHom.id R₀ ⟧ r
+                            • (AddEquiv.symm
+                                  (ext_add_equiv_cohomology_class ⦃extC = extC⦄ R)).to_equiv.0
+                                x}
+                      λ r x. in_eq (
+                        ext_add_equiv_cohomology_class_symm_apply R (r • x)
+                        ∙ ext_equiv_cohomology_class_symm_smul R r x
+                        ∙ ap (r •◌) (sym (ext_add_equiv_cohomology_class_symm_apply R x)));
+              };
+              inv_fun = Equiv.inv_fun e.to_equiv;
+              left_inv' = equiv_left e.to_equiv;
+              right_inv' = equiv_right e.to_equiv;
+            }
+
+    pub ext_linear_equiv_cohomology_class_apply-map_add {μ ν} :
+        ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) {n : ℕ}
+        (x y : CochainComplex.HomComplex-CohomologyClass
+          ((CochainComplex.single_functor 𝒞 (# 0)).obj X)
+          (cochain_complex R)
+          (↑ℤ n))
+        → ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧ (x + y)
+          ≐ ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧ x
+            + ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧ y
+    unfolding DFunLike.coe
+    ext_linear_equiv_cohomology_class_apply-map_add R x y =
+        in_eq (AddEquiv.map-add' (AddEquiv.symm (ext_add_equiv_cohomology_class R)) x y)
+
+    mod _ {μ ν} ⦃extC : HasExt {ℓ, κ, μ} 𝒞⦄ {X Y : C} (R : InjectiveResolution 𝒞 Y) {R₀ : Type ν}
+        ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : Ring R₀⦄ ⦃linR₀C : Linear R₀ 𝒞⦄ {n : ℕ} where
+      pub ext_linear_equiv_cohomology_class_apply-map_smul : El (
+          ∀₂ᵖ
+            λ (m : R₀)
+                (x : CochainComplex.HomComplex-CohomologyClass
+                  ((CochainComplex.single_functor 𝒞 (# 0)).obj X)
+                  (cochain_complex R)
+                  (↑ℤ n)).
+              ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧ (m • x)
+              ≡ᵖ ⟦ RingHom.id R₀ ⟧ m
+                • ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧ x)
+      unfolding DFunLike.coe
+      ext_linear_equiv_cohomology_class_apply-map_smul = in_all₂ λ r x. in_eq (
+          ext_add_equiv_cohomology_class_symm_apply R _
+          ∙ ext_equiv_cohomology_class_symm_smul ⦃extC = extC⦄ R r x
+          ∙ sym (
+              ap (◌•◌ ⦃i = SMulZeroClass-to_smul⦄ r)
+                (ext_add_equiv_cohomology_class_symm_apply R x)))
+
+      pub ext_linear_equiv_cohomology_class_apply-left_inverse :
+          LeftInverse
+            ⟦ LinearEquiv.symm (
+              LinearEquiv.mk ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R₀}⦄
+                (record {
+                  to_add_hom = record {
+                    to_fun =
+                        ⟦ AddEquiv.symm
+                          (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧;
+                    map_add'' = ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R;
+                  };
+                  map_smul'' = ext_linear_equiv_cohomology_class_apply-map_smul;
+                })
+                ⟦ ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n} ⟧
+                (unfold AddEquiv.symm DFunLike.coe in
+                  equiv_left
+                    (AddEquiv.symm
+                      (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv)
+                unfold AddEquiv.symm DFunLike.coe in
+                  equiv_right
+                    (AddEquiv.symm
+                      (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv) ⟧
+            ⟦ LinearMap.mk {σ = RingHom.id R₀}
+              (AddHom.mk
+                ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧
+                (ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R))
+              ext_linear_equiv_cohomology_class_apply-map_smul ⟧
+      unfolding AddEquiv.symm DFunLike.coe
+      ext_linear_equiv_cohomology_class_apply-left_inverse =
+          equiv_left
+            (AddEquiv.symm
+              (ext_add_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {n = n})).to_equiv
+
+      pub ext_linear_equiv_cohomology_class_apply-right_inverse :
+          RightInverse
+            ⟦ LinearEquiv.symm (
+              LinearEquiv.mk ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R₀}⦄
+                (record {
+                  to_add_hom = record {
+                    to_fun =
+                        ⟦ AddEquiv.symm
+                          (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧;
+                    map_add'' = ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R;
+                  };
+                  map_smul'' = ext_linear_equiv_cohomology_class_apply-map_smul;
+                })
+                ⟦ ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n} ⟧
+                (unfold AddEquiv.symm DFunLike.coe in
+                  equiv_left
+                    (AddEquiv.symm
+                      (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv)
+                unfold AddEquiv.symm DFunLike.coe in
+                  equiv_right
+                    (AddEquiv.symm
+                      (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv) ⟧
+            ⟦ LinearMap.mk {σ = RingHom.id R₀}
+              (AddHom.mk
+                ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧
+                (ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R))
+              ext_linear_equiv_cohomology_class_apply-map_smul ⟧
+      unfolding AddEquiv.symm DFunLike.coe
+      ext_linear_equiv_cohomology_class_apply-right_inverse =
+          equiv_right
+            (AddEquiv.symm
+              (ext_add_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {n = n})).to_equiv
+
+      pub ext_linear_equiv_cohomology_class_apply : (a : Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n)
+          → ⟦ ext_linear_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {R₀ = R₀} {n = n} ⟧ a
+            ≡ ⟦ LinearMap.inverse {σ' = RingHom.id R₀}
+                  (LinearMap.mk {σ = RingHom.id R₀}
+                    (AddHom.mk
+                      ⟦ AddEquiv.symm (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧
+                      (ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R))
+                    ext_linear_equiv_cohomology_class_apply-map_smul)
+                  ⟦ LinearEquiv.symm (
+                    LinearEquiv.mk ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R₀}⦄
+                      (record {
+                        to_add_hom = record {
+                          to_fun =
+                              ⟦ AddEquiv.symm
+                                (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧;
+                          map_add'' = ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R;
+                        };
+                        map_smul'' = ext_linear_equiv_cohomology_class_apply-map_smul;
+                      })
+                      ⟦ ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n} ⟧
+                      (unfold AddEquiv.symm DFunLike.coe in
+                        equiv_left
+                          (AddEquiv.symm
+                            (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv)
+                      unfold AddEquiv.symm DFunLike.coe in
+                        equiv_right
+                          (AddEquiv.symm (
+                            ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv) ⟧
+                  ext_linear_equiv_cohomology_class_apply-left_inverse
+                  ext_linear_equiv_cohomology_class_apply-right_inverse ⟧
+                a
+      unfolding AddEquiv.symm DFunLike.coe ext_linear_equiv_cohomology_class
+      ext_linear_equiv_cohomology_class_apply a = refl
+
+      pub ext_linear_equiv_cohomology_class_symm_apply :
+          (a : CochainComplex.HomComplex-CohomologyClass
+            ((CochainComplex.single_functor 𝒞 𝟘).obj X)
+            (cochain_complex R)
+            (↑ℤ n))
+          → ⟦ LinearEquiv.symm
+                (ext_linear_equiv_cohomology_class ⦃extC = extC⦄ {X = X} R {R₀ = R₀} {n = n}) ⟧
+              a
+            ≡ DFunLike.coe {β = λ _. Abelian.Ext {ℓ, κ, μ} 𝒞 X Y n}
+                (LinearEquiv.mk ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R₀}⦄
+                  (record {
+                    to_add_hom = record {
+                      to_fun =
+                          ⟦ AddEquiv.symm
+                            (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n}) ⟧;
+                      map_add'' = ext_linear_equiv_cohomology_class_apply-map_add {μ, ν} R;
+                    };
+                    map_smul'' = ext_linear_equiv_cohomology_class_apply-map_smul;
+                  })
+                  ⟦ ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n} ⟧
+                  (unfold AddEquiv.symm DFunLike.coe in
+                    equiv_left
+                      (AddEquiv.symm
+                        (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv)
+                  unfold AddEquiv.symm DFunLike.coe in
+                    equiv_right
+                      (AddEquiv.symm
+                        (ext_add_equiv_cohomology_class {ℓ, κ, μ} {X = X} R {n = n})).to_equiv)
+                a
+      unfolding DFunLike.coe ext_linear_equiv_cohomology_class
+      ext_linear_equiv_cohomology_class_symm_apply a = refl
 
 -- ── rulesets
-pub ruleset unmarked = (has_injective_dimension_lt_add_nat_left, has_injective_dimension_lt_add_nat,
-    injective_of_has_injective_dimension_lt)
+pub ruleset unmarked = (InjectiveResolution.is_k_injective_cochain_complex)
+
+pub ruleset simps = (InjectiveResolution.ext_equiv_cohomology_class_symm_add,
+    InjectiveResolution.ext_equiv_cohomology_class_symm_neg,
+    InjectiveResolution.ext_equiv_cohomology_class_symm_smul,
+    InjectiveResolution.ext_equiv_cohomology_class-ext_mk,
+    InjectiveResolution.ext_equiv_cohomology_class-zero,
+    InjectiveResolution.ext_add_equiv_cohomology_class_symm_apply,
+    InjectiveResolution.ext_linear_equiv_cohomology_class_apply,
+    InjectiveResolution.ext_equiv_cohomology_class_symm_sub,
+    InjectiveResolution.ext_add_equiv_cohomology_class_apply,
+    InjectiveResolution.ext_equiv_cohomology_class_symm_zero, InjectiveResolution.ext_mk-zero,
+    InjectiveResolution.ext_linear_equiv_cohomology_class_symm_apply,
+    InjectiveResolution.ext_equiv_cohomology_class-sub,
+    InjectiveResolution.ext_equiv_cohomology_class-add,
+    InjectiveResolution.ext_equiv_cohomology_class-neg)

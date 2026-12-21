@@ -1,117 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each step of evaluating a term ensures.
+-- The code of a function that reads a trait's constant, at a known impl.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.limits.specs.TheConstants use MAX_EVALUATION_DEPTH
-from Rattle.specializer.specs.Internal.Terms.Meaning use
-    Evaluates, Head, bound_by, called, closed, is_reduced, meant, method_in, scope_at, value_in,
-    valued
-from Rattle.specializer.specs.Internal.Terms.Steps use Covers, Grows, IfFound, IsNode
-from Rattle.specializer.specs.Internal.Terms.Table use
-    GivesAt, HasBound, HasKind, IsGiven, IsSpan, IsTable, KeepsSort, ReducesAt, Suits, graph_of,
-    no_index, value_of, within
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
+use Rattle.mir.specs.Items
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.specs.Types.Items.ItemStatic use Static
+from Rattle.mir.types use item-Declaration as Declaration-variants, ty-Ty as Ty
+from Rattle.mir_library.specs.Reader use IsReader
+from Rattle.mir_library.types use reader-Reader as Reader
+from Rattle.specializer.specs.Internal.Core use Core, Seen, a_static, bodies_of
+from Rattle.specializer.specs.Internal.Graph use
+    CanOpen, Follows, HasCode, HasTemplate, HasValues, Holds, IsFixedIfReader
+from Rattle.specializer.specs.Internal.Ready use own_program
+from Rattle.specializer.specs.Internal.Results use Becomes
+from Rattle.specializer.specs.Internal.Terms.Constants use IsWord, held_of
+from Rattle.specializer.specs.Internal.Terms.Table use IsTable, function_of, no_index
+from Rattle.specializer.specs.Types.CodeStore use Store
+from Rattle.specializer.specs.Types.Graph use Graph
 from Rattle.specializer.specs.Types.Terms use Terms
-from Rattle.specializer.types use table-Span as Span, terms-Kind as Kind
-from RattleLanguage.Options use traverse
-from RattleLanguage.Types use Concrete, Declarations, part_of
+from Rattle.specializer.types use
+    code-Code as Code, code-Op as Op, graph-Record as Record, graph-constants-Settled as Settled,
+    graph-constants-Value as Value, lender-Lender as Lender, table-Span as Span,
+    terms-constants-Held as Held
+from RattleDenotation.Constants use constant_of
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use skip
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Callee
+from RattleLemmas.Options use IfSome, MatchOption
+from RattleMirOptimizer.Constants use HoldsConstant
 from RattleTables.Table use IsIn
-from native.List use drop, get_elem?, length
-from std.Bool use true
-from std.List use List, [], ◌++◌
-from std.Option use some
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option as Maybe, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-mod _ (declarations : Declarations) where
-  abbrev pub IsFound : Terms → (stamp depth term value : ℕ) → Type 0
-  IsFound terms stamp depth = GivesAt declarations (graph_of terms) (Covers terms.meter depth) stamp
+pub record IsEmptied (written decoded : Function) (reader : Reader) : Type 0 where
+  pub only_reads : IsReader written reader
+  pub is_generic : ¬ (written.generics.parameter_count ≡ 0)
+  pub same_generics : decoded.generics ≡ written.generics
+  pub is_emptied : Items.function_of decoded ≡ record (Items.function_of written) { body = skip }
 
-  -- The values of the span's terms have been pushed.
-  pub record AreFound (before : List ℕ) (terms : Terms) (stamp depth : ℕ) (span : Span)
-      : Type 0 where
-    pub pushed : List ℕ
-    pub pending : terms.pending ≡ before ++ pushed
-    pub long : length pushed ≡ span.len
-    pub are_found : (term : ℕ) → IsIn term pushed → ¬ (term ≡ no_index)
-    pub values : List Concrete
-    pub have_values : traverse (value_of terms) pushed ≡ some values
-    pub same : (nesting : ℕ) (arguments : List Concrete)
-        → IsSpan span terms.arguments
-        → Covers terms.meter depth nesting
-        → Suits declarations (graph_of terms) stamp nesting
-        → bound_by (graph_of terms) stamp ≡ some arguments
-        → traverse
-            (value_in (scope_at declarations nesting arguments) (graph_of terms))
-            (within terms.arguments span)
-          ≡ some values
+abbrev pub IsToDecode : (written plain decoded : Function) → Maybe Reader → Type 0
+IsToDecode written plain decoded reader =
+    MatchOption reader (decoded ≡ plain) (IsEmptied written decoded)
 
-  abbrev pub IsReduced : Terms → (depth call value : ℕ) → Type 0
-  IsReduced terms depth call value =
-      (head : Head) × (get_elem? (graph_of terms) call ≡ some head)
-      × ReducesAt declarations (graph_of terms) (λ nesting. terms.meter.deepest < depth + nesting)
-          head value
+-- ## Steps
 
-  abbrev pub IsEntry : Terms → (depth witness : ℕ) → Kind → (index value : ℕ) → Type 0
-  IsEntry terms depth witness kind index value =
-      let graph = graph_of terms in
-      (own : Concrete) (nesting : ℕ)
-      → HasKind graph witness (λ it. it ≡ Kind.Impl)
-      → value_of terms witness ≡ some own
-      → Covers terms.meter depth nesting
-      → (value < length graph)
-        × (kind ≡ Kind.Part
-            → valued (part_of declarations (nesting + 1) own index) ≡ meant closed graph value)
-        × (kind ≡ Kind.Method
-            → nesting ≡ declarations.limits.max_type_depth
-            → called (method_in declarations own index []) ≡ meant closed graph value)
+pub record IsHeldFor (terms : Terms) (instance : ℕ) (reader : Reader) (it : Held) : Type 0 where
+  pub is_found : (declarations : Declarations) (callee : Callee)
+      → IsTable declarations terms
+      → function_of terms instance ≡ some callee
+      → bind
+          (get_elem? callee.generic_args reader.witness)
+          (λ witness. constant_of declarations witness reader.trait_id reader.index)
+        ≡ some (held_of it)
+  pub is_word : IsWord it
 
-  abbrev pub IsWorkedOut : Terms → (stamp depth term value : ℕ) → Type 0
-  IsWorkedOut terms stamp depth =
-      GivesAt declarations (graph_of terms) (λ nesting. terms.meter.deepest < depth + nesting) stamp
+abbrev pub IsValueFor : List (ℕ × Seen) → Held → Value → Type 0
+IsValueFor _ (Held.Number n) it = (it.ty ≡ Ty.Usize) × (it.bits ≡ n)
+IsValueFor read (Held.Static id) it =
+    (item : Static) × IsIn (id, a_static (Declaration-variants.Static item)) read
+    × (item.id ≡ id)
+    × HoldsConstant (Items.static_of item) (ty_of it.ty) it.bits
 
-mod _ (old new : Terms) where
-  abbrev pub StepsIf : (Declarations → Type 0) → Type 0
-  StepsIf P =
-      (declarations : Declarations)
-      → IsTable declarations old
-      → P declarations
-      → IsTable declarations new × Grows old new × (graph_of new ≡ graph_of old)
+abbrev pub MayAddStatic : (old new : List (ℕ × Seen)) → Type 0
+MayAddStatic old new =
+    (new ≡ old) ⊎ ((id : ℕ) × (it : Declaration) × (new ≡ old ++ [ (id, a_static it) ]))
 
-  abbrev pub IsRemembered : (stamp term value height : ℕ) → Type 0
-  IsRemembered stamp term value height = StepsIf λ declarations.
-      (stamp < length (graph_of old))
-      × (height < MAX_EVALUATION_DEPTH)
-      × GivesAt declarations (graph_of old) (λ depth. height < depth) stamp term value
-      × (KeepsSort (graph_of old) term value × IsGiven (graph_of old) value)
+pub record Fetches (old new : Graph) (held : Held) (result : Maybe Value) : Type 0 where
+  pub is : Becomes old new λ it. record it { read = bodies_of new }
+  pub adds : MayAddStatic (bodies_of old) (bodies_of new)
+  pub value : IfSome result (IsValueFor (bodies_of new) held)
 
-  abbrev pub NotesReduced : (call value height : ℕ) → Type 0
-  NotesReduced call value height = StepsIf λ declarations.
-      (head : Head) × (get_elem? (graph_of old) call ≡ some head)
-      × (is_reduced head.kind ≡ true)
-      × IfFound value (
-          (height < MAX_EVALUATION_DEPTH)
-          × ReducesAt declarations (graph_of old) (λ depth. height < depth) head value
-          × (KeepsSort (graph_of old) call value
-              × (HasBound (graph_of old) call → IsGiven (graph_of old) value)))
+pub record IsReturn (old new : Store) (ty bits : ℕ) (code : Code) : Type 0 where
+  pub has_room : length old.constants < 2 ^ 31
+  pub is : new ≡ record old {
+    constants = old.constants ++ [ record { bits = bits; ty = ty; size_of = no_index } ];
+    instructions = old.instructions ++ [
+      record { op = Op.Return; flags = 1; ty = 0; a = 2 ^ 31 + length old.constants; b = 0; c = 0 },
+    ];
+  }
+  pub rows : (code.instructions.start ≡ length old.instructions) × (code.instructions.len ≡ 1)
+  pub variables : (code.variables.start ≡ 0) × (code.variables.len ≡ 0)
+  pub header : (code.parameter_count ≡ 0) × (code.result ≡ ty)
+  pub quiet : code.sleeps ≡ false
 
--- It is `head`, with all but the first of the call's arguments after its own.
-abbrev pub Extends : Terms → (head call value : ℕ) → Type 0
-Extends terms head call value =
-    (own : Head) × (more : Head) × (get_elem? (graph_of terms) head ≡ some own)
-    × (get_elem? (graph_of terms) call ≡ some more)
-    × IsNode terms value own.kind own.payload (own.arguments ++ drop 1 more.arguments)
+abbrev pub WritesReturn : (old new : Store) (ty bits : ℕ) → Maybe Code → Type 0
+WritesReturn old new ty bits result = MatchOption result (new ≡ old) (IsReturn old new ty bits)
 
-abbrev pub Sorts : (Premise : Type 0) (old new : Terms) (term value : ℕ) → Type 0
-Sorts Premise old new term value =
-    (declarations : Declarations)
-    → IsTable declarations old
-    → Premise
-    → IfFound value (KeepsSort (graph_of new) term value)
+pub record AddsCode (old new : Graph) (code : Code) (index : ℕ) : Type 0 where
+  pub is_last : index ≡ length old.codes
+  pub is_index : ¬ (index ≡ no_index)
+  pub is : Becomes old new λ it. record it { codes = it.codes ++ [ code ] }
 
-abbrev pub Binds : (Premise : Type 0) (old new : Terms) (value : ℕ) → Type 0
-Binds Premise old new value =
-    (declarations : Declarations)
-    → IsTable declarations old
-    → Premise
-    → IfFound value (IsGiven (graph_of new) value)
+-- ## Records
+
+abbrev pub CanFix : Core → Program → (id : ℕ) → Span → Type 0
+CanFix it program id values =
+    (own : Record)
+    → get_elem? it.records id ≡ some own
+    → HasValues it program.declarations (record own { values = values })
+
+abbrev pub CanSettle : Lender → Core → (id : ℕ) (has_values : Bool) → Span → Type 0
+CanSettle lender it id has_values values =
+    has_values ≡ true → CanFix it (own_program lender) id values
+
+abbrev pub OnlyReads : Core → (id : ℕ) → Reader → Type 0
+OnlyReads it id reader =
+    (own : Record) (found : HasTemplate it own.instance)
+    → get_elem? it.records id ≡ some own
+    → found.template.reader ≡ Some reader
+
+-- As `GoesIf`, for a claim about code.
+pub record Makes (lender : Lender) (old new : Core) (Premise : Program → Type 0)
+    (P : Program → Type 1) : Type 1 where
+  pub at : (program : Program)
+      → Holds old program
+      → CanOpen lender old program × Premise program
+      → P program × Holds new program × Follows old new × (new.rest.lasting ≡ None)
+
+pub record Fixes (old new : Core) (id : ℕ) (result : Maybe ℕ) (program : Program) : Type 1 where
+  pub evaluated : new.evaluated ≡ old.evaluated
+  pub code : (own : Record)
+      → get_elem? old.records id ≡ some own
+      → IfSome result λ code. HasCode new program (record own { code = code }) × ¬ (code ≡ no_index)
+
+pub record Settles (old new : Core) (id : ℕ) (has_values : Bool) (it : Settled) (program : Program)
+    : Type 1 where
+  pub evaluated : new.evaluated ≡ old.evaluated
+  pub usable : it.is_usable ≡ true → has_values ≡ true
+  pub code : (own : Record)
+      → get_elem? old.records id ≡ some own
+      → ¬ (it.code ≡ no_index)
+      → HasCode new program (record own { code = it.code })
+  pub fixed : (own : Record)
+      → get_elem? old.records id ≡ some own
+      → it.is_usable ≡ true
+      → IsFixedIfReader new (record own { code = it.code; is_fixed = it.is_fixed })

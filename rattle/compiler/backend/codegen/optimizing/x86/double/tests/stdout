@@ -1,11 +1,25 @@
-ok: a load of 128 bits goes in
-ok: a load of 256 bits goes in
-ok: a load before a store stays
-ok: a loop joins none of 100 words
-ok: sums with a number in all lanes are joined
-ok: sums with another shuffle are not
-ok: 64 bytes go in two steps
-ok: 32 bytes stay in two steps
-ok: a call before a return counts
-ok: a call before a trap doesn't
-ok: an earlier function leaves no trace
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+
+rattle_library(
+    name = "x64_halves",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:backend_logic",
+    deps = [
+        "//compiler/backend/x86/inst:x64",
+        "//compiler/backend/x86/machine",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//library/std",
+    ],
+)
+
+theorem_test(
+    name = "x64_halves_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":x64_halves",
+)

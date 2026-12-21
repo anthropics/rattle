@@ -1,296 +1,258 @@
--- Copyright (c) 2020 Johan Commelin. All rights reserved.
+-- Copyright (c) 2025 Jiedong Jiang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Robert Y. Lewis
+-- Authors: Jiedong Jiang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Comparison isomorphism between `WittVector p (ZMod p)` and `ℤ_⟨ p ⟩`
+-- # The ring of Witt vectors is p-torsion free and p-adically complete
 --
--- We construct a ring isomorphism between `WittVector p (ZMod p)` and `ℤ_⟨ p ⟩`.
--- This isomorphism follows from the fact that both satisfy the universal property
--- of the inverse limit of `ZMod (p ^ n)`.
+-- In this file, we prove that the ring of Witt vectors `WittVector p k` is p-torsion free and
+-- p-adically complete when `k` is a perfect ring of characteristic `p`.
 --
 -- ## Main declarations
 --
--- * `WittVector.to_zmod_pow`: a family of compatible ring homs `WittVector p (ZMod p) → ZMod (p ^
---   k)`
--- * `WittVector.equiv`: the isomorphism
---
--- ## References
---
--- * [Hazewinkel, *Witt Vectors*][Haze09]
---
--- * [Commelin and Lewis, *Formalizing the Ring of Witt Vectors*][CL21]
+-- * `WittVector.eq-zero_of_p-mul-eq-zero` : If `k` is a perfect ring of characteristic `p`, then
+--   the Witt vector `WittVector p k` is `p`-torsion free.
+-- * `WittVector.is_adic_complete_ideal_span_p` : If `k` is a perfect ring of characteristic `p`,
+--   then the Witt vector `WittVector p k` is `p`-adically complete.
 
 from mathlib.Algebra.CharP.Defs use CharP
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Order.SuccPred.Basic.Order
 use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Prelude.Fin
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
-use mathlib.Data.Nat.Prime.Defs.Nat
-from mathlib.Data.ZMod.Basic use ZMod-char_p
-from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring, ZMod-fintype
+from mathlib.FieldTheory.Perfect use PerfectRing
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+from mathlib.Instances.Parts.Ring use
+    add_groups, algebras, basics, linear_ordered_monoids, monoid_homs, monoids_with_zero, naturals,
+    ring_homs, submodules
+use mathlib.LinearAlgebra.Quotient.Defs.Submodule
+from mathlib.LinearAlgebra.SModEq.Basic use ◌≡smod⟨◌⟩◌
+use mathlib.LinearAlgebra.SModEq.Basic.SModEq
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.NumberTheory.Padics.PadicIntegers use PadicInt-coded, PadicInt-comm_ring, ℤ_⟨◌⟩
-use mathlib.NumberTheory.Padics.RingHoms.PadicInt
+use mathlib.Logic.Function.Basic.Bijective
+use mathlib.Logic.Function.Conjugate.Semiconj
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoid-to_add_zero_class, AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one, AddZeroClass-to_add_zero, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_npow,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulZeroClass-to_zero, NPow-to_pow, Nat-has_dvd,
-    Nat-has_le, Nat-has_one, Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, NeZero-of_gt',
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalRingHomClass-to_mul_hom_class, Ring-to_add_group_with_one, RingEquiv-equiv_like-coe,
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
-    RingHomClass-to_non_unital_ring_hom_class, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring, dvd_refl, map-add, map-mul, map-nat_cast, map-pow,
-    mul_zero_class_of_semiring, one-ne-zero, pow-dvd-pow, ℕ↑, ◌→+*◌, ◌≃+*◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddZero-to_add, Algebra-id,
+    CommMagma-to_mul, CommRing, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
+    Distrib-to_mul, HasQuotient-Quotient-coded, HasQuotient-Quotient-wrap-cast, Ideal-is_two_sided,
+    NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, distrib_of_semiring, dvd_def,
+    map-eq-zero_iff, map-sub, mul_comm, mul_zero_class_of_semiring, sub-eq-zero, ℕ↑, ◌≃+*◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, ap, enc, in_eq, law, out_eq, recode, refl, suppose_not, sym,
-    Π_encodes, ℕ, ≡_encodes, ≡_mere, 𝟘, ◌^◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Fact, Injectiveᵖ, Nat-partial_order, Nat-preorder, lt_of_le_of_ne
+    Coded, Fin, ap, dec, eq_self, fun_ext, fun_ext⁻, in_eq, obtain, of_true, refl, subst, suc, sym,
+    ℕ, ⇑, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Fact, Quotient, Quotient-wrap-cast, forall_eqᵖ, ⊤, ｛◌｝ˢ
+from mathlib.RingTheory.AdicCompletion.Basic use IsAdicComplete
+use mathlib.RingTheory.AdicCompletion.Basic.IsHausdorff
+use mathlib.RingTheory.AdicCompletion.Basic.IsPrecomplete
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-ring, Ideal-has_quotient_ring
 from mathlib.RingTheory.WittVector.Basic use WittVector-comm_ring
 from mathlib.RingTheory.WittVector.Defs use WittVector, WittVector-coded, WittVector-has_nat_cast
 from mathlib.RingTheory.WittVector.Truncated use
-    TruncatedWittVector, TruncatedWittVector-coded, TruncatedWittVector-comm_ring,
-    TruncatedWittVector-fintype, TruncatedWittVector-has_nat_cast
-mod CharP where
-  pub from mathlib.Algebra.CharP.Defs.CharP use Nontrivial-of_char-ne-one
-  pub from mathlib.GroupTheory.OrderOfElement.CharP use of_Prime-pow_injective
+    TruncatedWittVector-coded, TruncatedWittVector-comm_ring
+use mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector
+use std.Logic.Iff
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use is_lt'
+  pub from mathlib.Core.Prelude.Fin use mk
+
+mod Function where
+  pub from mathlib.Logic.Function.Conjugate.Function use Commute
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-id, iterate-one
+  unfoldable pub from mathlib.Logic.Function.Conjugate.Function use Commuteᵖ
+
+  pub mod Commute where
+    pub from mathlib.Logic.Function.Iterate.Function.Commute use comp-iterate
+
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mul-top, span-singleton-pow
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span
+  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal use quot_equiv_of_eq
+
+  pub mod Quotient where
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use lift
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use mk
+  unfoldable pub from mathlib.Data.Quot.Quot use map
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Quot use congr
+
+mod Quotient where
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Quotient use congr
+
 mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use
-      comp, comp-id, comp_assoc, ext, fun_like, id, id-comp, ring_hom_class
-  pub from mathlib.Data.ZMod.Basic.RingHom use ext_ZMod
-pub mod TruncatedWittVector where
-  pub from mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector use
-      card, coeff, coeff-zero, truncate, truncate-comp-WittVector-truncate
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
+  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use
+      ker_lift, quotient_ker_equiv_of_right_inverse, quotient_ker_equiv_of_surjective
+
 pub mod WittVector where
-  pub from mathlib.RingTheory.WittVector.Identities.WittVector use coeff-p-pow
+  pub from mathlib.RingTheory.WittVector.Basic.WittVector use constant_coeff, constant_coeff_apply
+  pub from mathlib.RingTheory.WittVector.Defs.WittVector use ext
+  pub from mathlib.RingTheory.WittVector.Domain.WittVector use eq-iterate-verschiebung, shift
+  pub from mathlib.RingTheory.WittVector.Frobenius.WittVector use
+      frobenius, frobenius-Bijective, frobenius_equiv, frobenius_equiv_apply
+  pub from mathlib.RingTheory.WittVector.Identities.WittVector use
+      frobenius-verschiebung, iterate-verschiebung-iterate-frobenius, mul-CharP-coeff-zero,
+      mul-pow-CharP-coeff-zero, verschiebung-frobenius
+  pub from mathlib.RingTheory.WittVector.Teichmuller.WittVector use constant_coeff-Surjective
   pub from mathlib.RingTheory.WittVector.Truncated.WittVector use
-      coeff-truncate, hom_ext, lift, truncate, truncate-comp-lift
-mod ZMod where
-  pub from mathlib.Data.ZMod.Basic.ZMod use cast_hom
-  pub from mathlib.Data.ZMod.Defs.ZMod use card
-  unfoldable pub from mathlib.Data.ZMod.Basic.ZMod use ring_equiv
-
-pub mod TruncatedWittVector where
-  mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (n : ℕ) where
-    pub eq_of_le_of_cast-pow-eq-zero {ℓ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃chRp : CharP R p⦄ (i : ℕ) (hin : i ≤ n)
-        (hpi : ℕ↑ {R = TruncatedWittVector p n R} p ^ i ≡ 𝟘)
-        → i ≡ n
-    eq_of_le_of_cast-pow-eq-zero R i hin hpi = suppose_not λ ne.
-        let this : ℕ↑ p ^ i ≡ ⟦ WittVector.truncate {p = p} n {R = R} ⟧ (ℕ↑ p ^ i) =
-          rw
-            (map-pow ⦃flF = RingHom.fun_like {α = WittVector p R} {β = TruncatedWittVector p n R}⦄
-                _,
-              map-nat_cast
-                ⦃rhF = RingHom.ring_hom_class {α = WittVector p R} {β = TruncatedWittVector p n R}⦄
-                _) in
-        let e = ap (coeff (Fin.mk i (lt_of_le_of_ne hin ne))) (sym this ∙ hpi) in
-        one-ne-zero
-          ⦃h = NeZero.one ⦃ntM₀ = CharP.Nontrivial-of_char-ne-one (Nat.Prime.ne-one hp.out')⦄⦄
-          (rw (WittVector.coeff-truncate, coeff-zero, WittVector.coeff-p-pow) at e)
-
-    pub card-ZMod : Fintype.card (TruncatedWittVector p n (ZMod p)) ≡ p ^ n
-    card-ZMod = rw (card, ZMod.card)
-
-    pub CharP-ZMod : CharP (TruncatedWittVector p n (ZMod p)) (p ^ n)
-    CharP-ZMod =
-        CharP.of_Prime-pow_injective _ p n card-ZMod (eq_of_le_of_cast-pow-eq-zero (ZMod p))
-
-    -- The unique isomorphism between `ZMod (p ^ n)` and `TruncatedWittVector p n (ZMod p)`.
-    --
-    -- This isomorphism exists, because `TruncatedWittVector p n (ZMod p)` is a finite ring with
-    -- characteristic and cardinality `p ^ n`.
-    unfoldable pub ZMod-Equiv-Trunc : ZMod (p ^ n) ≃+* TruncatedWittVector p n (ZMod p)
-    ZMod-Equiv-Trunc =
-        ZMod.ring_equiv (TruncatedWittVector p n (ZMod p)) ⦃chRn = CharP-ZMod⦄ (in_eq card-ZMod)
-
-    pub ZMod-Equiv-Trunc_apply : {x : ZMod (p ^ n)}
-        → ⟦ ZMod-Equiv-Trunc ⟧ x
-          ≡ ⟦ ZMod.cast_hom {n = p ^ n}
-                (unfold law in dvd_refl _)
-                (TruncatedWittVector p n (ZMod p))
-                ⦃chRm = CharP-ZMod⦄ ⟧
-              x
-    unfolding DFunLike.coe RingEquiv.of_bijective ZMod-Equiv-Trunc ZMod.ring_equiv
-    ZMod-Equiv-Trunc_apply = refl
-
-  mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (n : ℕ) {m : ℕ} (hm : n ≤ m) where
-    -- The following diagram commutes:
-    -- ```
-    --           ZMod (p ^ n) --------------------------> ZMod (p ^ m)
-    --             |                                        |
-    --             |                                        |
-    --             v                                        v
-    -- TruncatedWittVector p n (ZMod p) ----> TruncatedWittVector p m (ZMod p)
-    -- ```
-    -- Here the vertical arrows are `ZMod-Equiv-Trunc`,
-    -- the horizontal arrow at the top is `ZMod.cast_hom`,
-    -- and the horizontal arrow at the bottom is `TruncatedWittVector.truncate`.
-    pub commutes :
-        RingHom.comp (truncate hm) (RingEquiv.to_ring_hom (ZMod-Equiv-Trunc p m))
-        ≡ RingHom.comp
-            (RingEquiv.to_ring_hom (ZMod-Equiv-Trunc p n))
-            (ZMod.cast_hom (pow-dvd-pow p hm) (ZMod (p ^ n)))
-    commutes = search RingHom.ext_ZMod
-
-    pub commutes' : (x : ZMod (p ^ m))
-        → ⟦ truncate {R = ZMod p} {p = p} hm ⟧ (⟦ ZMod-Equiv-Trunc p m ⟧ x)
-          ≡ ⟦ ZMod-Equiv-Trunc p n ⟧ (⟦ ZMod.cast_hom (pow-dvd-pow p hm) (ZMod (p ^ n)) ⟧ x)
-    unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-    commutes' x = ap (λ f. ⟦ f ⟧ x) commutes
-
-    pub commutes_symm' : (x : TruncatedWittVector p m (ZMod p))
-        → ⟦ RingEquiv.symm (ZMod-Equiv-Trunc p n) ⟧ (⟦ truncate {R = ZMod p} {p = p} hm ⟧ x)
-          ≡ ⟦ ZMod.cast_hom (pow-dvd-pow p hm) (ZMod (p ^ n)) ⟧
-              (⟦ RingEquiv.symm (ZMod-Equiv-Trunc p m) ⟧ x)
-    unfolding Injectiveᵖ
-    commutes_symm' x = out_eq (
-        RingEquiv.injective (ZMod-Equiv-Trunc p n)
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (
-            RingEquiv.apply_symm_apply _ _
-            ∙ ap (⟦ truncate {R = ZMod p} {p = p} hm ⟧)
-                (sym (RingEquiv.apply_symm_apply (ZMod-Equiv-Trunc p m) x))
-            ∙ commutes' _))
-
-    -- The following diagram commutes:
-    -- ```
-    -- TruncatedWittVector p n (ZMod p) ----> TruncatedWittVector p m (ZMod p)
-    --             |                                        |
-    --             |                                        |
-    --             v                                        v
-    --           ZMod (p ^ n) --------------------------> ZMod (p ^ m)
-    -- ```
-    -- Here the vertical arrows are `RingEquiv.symm (ZMod-Equiv-Trunc p _)`, the
-    -- horizontal arrow at the top is `ZMod.cast_hom`, and the horizontal arrow at the bottom is
-    -- `TruncatedWittVector.truncate`.
-    pub commutes_symm :
-        RingHom.comp (RingEquiv.to_ring_hom (RingEquiv.symm (ZMod-Equiv-Trunc p n))) (truncate hm)
-        ≡ RingHom.comp
-            (ZMod.cast_hom (pow-dvd-pow p hm) (ZMod (p ^ n)))
-            (RingEquiv.to_ring_hom (RingEquiv.symm (ZMod-Equiv-Trunc p m)))
-    unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-    commutes_symm = RingHom.ext commutes_symm'
+      coeff-truncate, mem-ker-truncate, truncate
+  pub from mathlib.RingTheory.WittVector.Verschiebung.WittVector use
+      verschiebung, verschiebung-Injective
+  unfoldable pub from mathlib.RingTheory.WittVector.Defs.WittVector use mk
 
 pub mod WittVector where
-  mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    -- `to_zmod_pow` is a family of compatible ring homs. We get this family by composing
-    -- `TruncatedWittVector.ZMod-Equiv-Trunc` (in right-to-left direction) with
-    -- `WittVector.truncate`.
-    unfoldable pub to_zmod_pow : (k : ℕ) → WittVector p (ZMod p) →+* ZMod (p ^ k)
-    to_zmod_pow k =
-        RingHom.comp
-          (RingEquiv.to_ring_hom (RingEquiv.symm (TruncatedWittVector.ZMod-Equiv-Trunc p k)))
-          (truncate k)
+  mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+    pub le-coeff-eq_iff_le-sub-coeff-eq-zero : {x y : WittVector p k} {n : ℕ}
+        → ((i : ℕ) → i < n → x.coeff i ≡ y.coeff i) ↔ ((i : ℕ) → i < n → (x - y).coeff i ≡ 𝟘)
+    le-coeff-eq_iff_le-sub-coeff-eq-zero {x} {y} {n} =
+        let e : (⟦ truncate {p = p} n {R = k} ⟧ (x - y) ≡ 𝟘)
+            ↔ (⟦ truncate {p = p} n {R = k} ⟧ x ≡ ⟦ truncate {p = p} n {R = k} ⟧ y) =
+          rw
+            (map-sub {G = WittVector p k}
+              {H = mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector p n k}
+              (truncate {p = p} n {R = k}) x y)
+            sub-eq-zero in
+        Iff.trans
+          (λ h.
+              TruncatedWittVector.ext
+                λ i. rw (coeff-truncate x i, coeff-truncate y i) (h i.val (Fin.is_lt' i)),
+            λ h i hi.
+              let j : Fin n = Fin.mk i hi in
+              sym (coeff-truncate x j) ∙ ap (TruncatedWittVector.coeff j) h ∙ coeff-truncate y j)
+          (Iff.trans (Iff.symm e)
+            (Iff.trans (Iff.symm RingHom.mem-ker) (mem-ker-truncate n (x - y))))
 
-    pub to_zmod_pow-compat : (m n : ℕ) (h : m ≤ n)
-        → RingHom.comp (ZMod.cast_hom (pow-dvd-pow p h) (ZMod (p ^ m))) (to_zmod_pow n)
-          ≡ to_zmod_pow m
-    unfolding to_zmod_pow
-    to_zmod_pow-compat m n h =
-        sym (RingHom.comp_assoc _ _ _)
-        ∙ ap (λ g. RingHom.comp g (truncate {p = p} n {R = ZMod p}))
-            (sym (TruncatedWittVector.commutes_symm p m h))
-        ∙ RingHom.comp_assoc _ _ _
-        ∙ ap (RingHom.comp _) (TruncatedWittVector.truncate-comp-WittVector-truncate h)
+    mod _ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ where
+      -- If `k` is a perfect ring of characteristic `p`, then the ring of Witt vectors
+      -- `WittVector p k` is `p`-torsion free.
+      pub eq-zero_of_p-mul-eq-zero : (x : WittVector p k) (h : x * ℕ↑ p ≡ 𝟘) → x ≡ 𝟘
+      eq-zero_of_p-mul-eq-zero x h = (map-eq-zero_iff verschiebung (verschiebung-Injective p k)).0 (
+          (map-eq-zero_iff frobenius (Bijective.injective (frobenius-Bijective p k))).0
+            (rw (← frobenius-verschiebung x) at h))
 
-    -- `to_padic_int` lifts
-    -- `to_zmod_pow k : WittVector p (ZMod p) →+* ZMod (p ^ k)` to a ring hom to `ℤ_⟨ p ⟩`
-    -- using `PadicInt.lift`, the universal property of `ℤ_⟨ p ⟩`.
-    unfoldable pub to_padic_int : WittVector p (ZMod p) →+* ℤ_⟨ p ⟩
-    to_padic_int = PadicInt.lift λ k1 k2 hk. in_eq (to_zmod_pow-compat k1 k2 hk)
+      -- If `k` is a perfect ring of characteristic `p`, a Witt vector `x : WittVector p k` falls in
+      -- ideal generated by `p` if and only if its zeroth coefficient is `𝟘`.
+      pub mem-span-p_iff_coeff-zero-eq-zero :
+          (x : WittVector p k) → x ∈ Ideal.span ｛ ℕ↑ {R = WittVector p k} p ｝ˢ ↔ x.coeff 0 ≡ 𝟘
+      mem-span-p_iff_coeff-zero-eq-zero x =
+          simp (Ideal.mem-span-singleton {α = WittVector p k} {x = _}) (
+            simp (dvd_def {α = WittVector p k} {a = _}) (
+              simp (mul_comm {G = WittVector p k} _)
+                (λ x. obtain x λ _ hu. rw (hu, mul-CharP-coeff-zero),
+                  λ h. ∣ (⟦ RingEquiv.symm (frobenius_equiv p k) ⟧ (shift x 1),
+                    (rw (Function.iterate-one ⟦ verschiebung {R = k} {p = p} ⟧) at (
+                        eq-iterate-verschiebung {x = x} {n = 1} (
+                          of_true
+                            (simp (λ (i : ℕ). Order.lt-one_iffᵖ {x = i}, forall_eqᵖ, h, eq_self)))))
+                      ∙ (rw (← verschiebung-frobenius, ← frobenius_equiv_apply p k,
+                          RingEquiv.apply_symm_apply))) ∣₁)))
 
-    pub ZMod-Equiv-Trunc-compat : (k₁ k₂ : ℕ) (hk : k₁ ≤ k₂)
-        → RingHom.comp (TruncatedWittVector.truncate hk) (
-            RingHom.comp
-              (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p k₂))
-              (PadicInt.to_zmod_pow k₂))
-          ≡ RingHom.comp
-              (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p k₁))
-              (PadicInt.to_zmod_pow k₁)
-    ZMod-Equiv-Trunc-compat k₁ k₂ hk =
-        sym (RingHom.comp_assoc (PadicInt.to_zmod_pow {p = p} k₂) _ _)
-        ∙ ap (λ f. RingHom.comp f (PadicInt.to_zmod_pow {p = p} k₂))
-            (TruncatedWittVector.commutes p k₁ hk)
-        ∙ RingHom.comp_assoc (PadicInt.to_zmod_pow {p = p} k₂) _ _
-        ∙ ap (RingHom.comp (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p k₁)))
-            (PadicInt.ZMod-cast-comp-to_zmod_pow k₁ k₂ hk)
+      -- If `k` is a perfect ring of characteristic `p`, a Witt vector `x : WittVector p k` falls in
+      -- ideal generated by `p ^ n` if and only if its initial `n` coefficients are `𝟘`.
+      pub mem-span-p-pow_iff_le-coeff-eq-zero : (x : WittVector p k) (n : ℕ)
+          → x ∈ Ideal.span ｛ ℕ↑ {R = WittVector p k} p ^ n ｝ˢ ↔ ((m : ℕ) → m < n → x.coeff m ≡ 𝟘)
+      unfolding Function.Commuteᵖ
+      mem-span-p-pow_iff_le-coeff-eq-zero x n = Iff.trans Ideal.mem-span-singleton (
+          Iff.trans dvd_def
+            (λ h m hm.
+                obtain h λ u' hu. rw (hu, mul_comm (ℕ↑ p ^ n) u', mul-pow-CharP-coeff-zero u' hm),
+              λ h. ∣ ((⟦ RingEquiv.symm (frobenius_equiv p k) ⟧ ^⟨ n ⟩) (shift x n),
+                eq-iterate-verschiebung h
+                  ∙ ap (⟦ verschiebung {R = k} {p = p} ⟧ ^⟨ n ⟩) (
+                      sym (
+                        fun_ext⁻
+                          (sym (Function.Commute.comp-iterate c n)
+                            ∙ ap (λ f. f ^⟨ n ⟩) (fun_ext a)
+                            ∙ Function.iterate-id n)
+                          (shift x n)))
+                  ∙ iterate-verschiebung-iterate-frobenius _ n
+                  ∙ mul_comm _ _) ∣₁))
+        where
+          a : (z : WittVector p k)
+              → ⟦ frobenius {R = k} {p = p} ⟧ (⟦ RingEquiv.symm (frobenius_equiv p k) ⟧ z) ≡ z
+          a z =
+              rw (← frobenius_equiv_apply p k) (RingEquiv.apply_symm_apply (frobenius_equiv p k) z)
 
-    -- `from_padic_int` uses `WittVector.lift` to lift
-    -- `TruncatedWittVector.ZMod-Equiv-Trunc` composed with `PadicInt.to_zmod_pow` to a ring hom
-    -- `ℤ_⟨ p ⟩ →+* WittVector p (ZMod p)`.
-    unfoldable pub from_padic_int : ℤ_⟨ p ⟩ →+* WittVector p (ZMod p)
-    from_padic_int =
-        lift
-          (λ k.
-            RingHom.comp (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p k))
-              (PadicInt.to_zmod_pow k))
-          λ k₁ k₂ hk. in_eq (ZMod-Equiv-Trunc-compat k₁ k₂ hk)
+          c :
+              Function.Commute
+                ⟦ frobenius {R = k} {p = p} ⟧
+                ⟦ RingEquiv.symm (frobenius_equiv p k) ⟧
+          c = Semiconj.fold λ z. rw (← frobenius_equiv_apply p k) (
+              RingEquiv.apply_symm_apply (frobenius_equiv p k) z
+              ∙ sym (RingEquiv.symm_apply_apply (frobenius_equiv p k) z))
 
-    pub to_padic_int-comp-from_padic_int :
-        RingHom.comp to_padic_int from_padic_int ≡ RingHom.id ℤ_⟨ p ⟩
-    unfolding from_padic_int to_padic_int to_zmod_pow
-    to_padic_int-comp-from_padic_int = PadicInt.to_zmod_pow-eq_iff_ext.0 λ n.
-        let e = TruncatedWittVector.ZMod-Equiv-Trunc p n in
-        sym (RingHom.comp_assoc _ _ _)
-        ∙ ap (λ g. RingHom.comp g from_padic_int)
-            (PadicInt.lift_spec (λ k1 k2 hk. in_eq (to_zmod_pow-compat k1 k2 hk)) n)
-        ∙ RingHom.comp_assoc _ _ _
-        ∙ ap (RingHom.comp (RingEquiv.to_ring_hom (RingEquiv.symm e)))
-            (truncate-comp-lift n λ k₁ k₂ hk. in_eq (ZMod-Equiv-Trunc-compat k₁ k₂ hk))
-        ∙ sym (RingHom.comp_assoc _ _ _)
-        ∙ ap (λ g. RingHom.comp g (PadicInt.to_zmod_pow n))
-            (RingEquiv.symm_to_ring_hom-comp-to_ring_hom e)
-        ∙ RingHom.id-comp _
-        ∙ sym (RingHom.comp-id _)
+      pub ker-constant_coeff : RingHom.ker· (constant_coeff {R = k} {p = p}) ≡ Ideal.span ｛ ℕ↑ p ｝ˢ
+      ker-constant_coeff = Ideal.ext λ x.
+          Iff.trans RingHom.mem-ker
+            (rw (constant_coeff_apply x) (Iff.symm (mem-span-p_iff_coeff-zero-eq-zero x)))
 
-    pub to_padic_int-comp-from_padic_int_ext :
-        (x : ℤ_⟨ p ⟩) → ⟦ RingHom.comp to_padic_int from_padic_int ⟧ x ≡ ⟦ RingHom.id ℤ_⟨ p ⟩ ⟧ x
-    to_padic_int-comp-from_padic_int_ext x = ap (λ f. ⟦ f ⟧ x) to_padic_int-comp-from_padic_int
+      -- If `k` is a perfect ring of characteristic `p`, there is an isomorphism between the
+      -- quotient `WittVector p k ⧸ Ideal.span ｛ ℕ↑ p ｝ˢ` and `k`.
+      unfoldable pub quotient_pequiv :
+          WittVector p k ⧸ Ideal.span ｛ ℕ↑ {R = WittVector p k} p ｝ˢ ≃+* k
+      quotient_pequiv =
+          RingEquiv.trans (Ideal.quot_equiv_of_eq (in_eq (sym ker-constant_coeff)))
+            (RingHom.quotient_ker_equiv_of_surjective (constant_coeff-Surjective p))
 
-    pub from_padic_int-comp-to_padic_int :
-        RingHom.comp from_padic_int to_padic_int ≡ RingHom.id (WittVector p (ZMod p))
-    unfolding from_padic_int to_padic_int to_zmod_pow
-    from_padic_int-comp-to_padic_int = hom_ext _ _ λ n.
-        sym (RingHom.comp_assoc to_padic_int from_padic_int (truncate n))
-        ∙ ap (λ g. RingHom.comp g to_padic_int)
-            (truncate-comp-lift n λ k₁ k₂ hk. in_eq (ZMod-Equiv-Trunc-compat k₁ k₂ hk))
-        ∙ RingHom.comp_assoc to_padic_int (PadicInt.to_zmod_pow n)
-            (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p n))
-        ∙ ap (RingHom.comp (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p n)))
-            (PadicInt.lift_spec (λ k1 k2 hk. in_eq (to_zmod_pow-compat k1 k2 hk)) n)
-        ∙ sym (
-            RingHom.comp_assoc (truncate n)
-              (RingEquiv.to_ring_hom (RingEquiv.symm (TruncatedWittVector.ZMod-Equiv-Trunc p n)))
-              (RingEquiv.to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p n)))
-        ∙ ap (λ g. RingHom.comp g (truncate n))
-            (RingEquiv.to_ring_hom-comp_symm_to_ring_hom (TruncatedWittVector.ZMod-Equiv-Trunc p n))
-        ∙ RingHom.id-comp _
-        ∙ sym (RingHom.comp-id _)
+      pub quotient_pequiv-mk : (x : WittVector p k)
+          → ⟦ quotient_pequiv ⟧ (
+              ⇑ (⇑
+                (Quot.mk (Submodule.quotient_rel (Ideal.span ｛ ℕ↑ {R = WittVector p k} p ｝ˢ)).r x)))
+            ≡ ⟦ constant_coeff {R = k} {p = p} ⟧ x
+      unfolding Equiv.trans Ideal.Quotient.lift Ideal.quot_equiv_of_eq MulEquiv.trans Quot.congr
+          Quot.map Quotient Quotient.congr Quotient.lift_on' QuotientAddGroup.lift RingEquiv.trans
+          RingHom.ker_lift RingHom.quotient_ker_equiv_of_right_inverse
+          RingHom.quotient_ker_equiv_of_surjective Submodule.quot_equiv_of_eq quotient_pequiv
+      quotient_pequiv-mk x = refl
 
-    pub from_padic_int-comp-to_padic_int_ext : (x : WittVector p (ZMod p))
-        → ⟦ RingHom.comp from_padic_int to_padic_int ⟧ x ≡ ⟦ RingHom.id (WittVector p (ZMod p)) ⟧ x
-    from_padic_int-comp-to_padic_int_ext x = ap (λ f. ⟦ f ⟧ x) from_padic_int-comp-to_padic_int
+      -- If `k` is a perfect ring of characteristic `p`, then the ring of Witt vectors
+      -- `WittVector p k` is `p`-adically complete.
+      instance pub is_adic_complete_ideal_span_p :
+          IsAdicComplete (Ideal.span ｛ ℕ↑ {R = WittVector p k} p ｝ˢ) (WittVector p k)
+      unfolding mk ◌<ᵖ◌ ◌≤ᵖ◌
+      is_adic_complete_ideal_span_p =
+          let q : (n : ℕ)
+              → Ideal.span ｛ ℕ↑ {R = WittVector p k} p ｝ˢ ^ n • ⊤
+                ≡ Ideal.span ｛ ℕ↑ {R = WittVector p k} p ^ n ｝ˢ =
+            λ n.
+              ap (λ J. J • ⊤) (Ideal.span-singleton-pow {R = WittVector p k} _ n)
+              ∙ Ideal.mul-top {R = WittVector p k} _ in
+          let e : (a b : WittVector p k) (n : ℕ)
+              → a ≡smod⟨ Ideal.span ｛ ℕ↑ {R = WittVector p k} p ｝ˢ ^ n • ⊤ ⟩ b
+                ↔ ((i : ℕ) → i < n → a.coeff i ≡ b.coeff i) =
+            λ a b n.
+              subst (λ U. a ≡smod⟨ U ⟩ b ↔ ((i : ℕ) → i < n → a.coeff i ≡ b.coeff i)) (sym (q n))
+                (Iff.trans SModEq.sub-mem (
+                  Iff.trans (mem-span-p-pow_iff_le-coeff-eq-zero (a - b) n)
+                    (Iff.symm le-coeff-eq_iff_le-sub-coeff-eq-zero))) in
+          record {
+            to_is_hausdorff =
+                IsHausdorff.intro
+                  λ y h. ext λ n. (e y 𝟘 (n + 1)).0 (h (n + 1)) n (Nat.lt-succ_self n);
+            to_is_precomplete = IsPrecomplete.intro λ f h. ∣ (mk p λ n. (f (n + 1)).coeff n,
+                λ n.
+                  (e (f n) _ n).1 λ i hi.
+                    sym ((e _ _ (suc i)).0 (h (suc i) n (dec hi)) i (Nat.lt-succ_self i))) ∣₁;
+          }
 
-    -- The ring of Witt vectors over `ZMod p` is isomorphic to the ring of `p`-adic integers. This
-    -- equivalence is witnessed by `to_padic_int` with inverse `from_padic_int`.
-    unfoldable pub equiv : WittVector p (ZMod p) ≃+* ℤ_⟨ p ⟩
-    unfolding DFunLike.coe
-    equiv = record {
-      to_equiv =
-          Equiv.mk ⟦ to_padic_int ⟧ ⟦ from_padic_int ⟧ (enc from_padic_int-comp-to_padic_int_ext)
-            (enc to_padic_int-comp-from_padic_int_ext);
-      map_mul'' = recode (map-mul {M = WittVector p (ZMod p)} {N = ℤ_⟨ p ⟩} to_padic_int);
-      map_add'' = recode (map-add {M = WittVector p (ZMod p)} {N = ℤ_⟨ p ⟩} to_padic_int);
-    }
+pub from WittVector use is_adic_complete_ideal_span_p as WittVector-is_adic_complete_ideal_span_p
+
+-- ── rulesets
+pub ruleset simps = (WittVector.quotient_pequiv-mk)

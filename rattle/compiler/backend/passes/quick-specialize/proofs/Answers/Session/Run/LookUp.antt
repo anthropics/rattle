@@ -2,51 +2,128 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LookUp {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
+mod PrepareAll {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+use Rattle.goal_lemmas.specs.LargeLoops as loops
 use Rattle.specializer.crate.needs {𝓁} as goal
-use Rattle.specializer.crate.proofs.Ids {𝓁} as maps
-from Rattle.specializer.specs.Internal.Core use or_itself
+from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
 from Rattle.specializer.specs.Lemmas.Lists use each_pushed
-from Rattle.specializer.specs.Lemmas.Naming use instance_can_finish
-from std.Bool use false≢true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Rattle.specializer.specs.Lemmas.Sessions.Holding use goes_on
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use lends_then, opens_serves
+from Rattle.specializer.specs.Lemmas.Sessions.Records use follows_twice
+from Rattle.specializer.specs.Lemmas.Sessions.Running use still_finishable, still_prepared
+from Rattle.specializer.specs.Lemmas.Terms.Lists use found, in_at, is_below
+from Rattle.specializer.specs.Valid.Lender use IsValidLender
+from RattleLemmas.Proofs.Rules use bounds
 
-pub session-run-look_up-loop-id-preserved : goal.session-run-look_up-loop-id-preserved-goal
-session-run-look_up-loop-id-preserved known = elim known.after-match-get.branch [
-  | inl way ↦
-      let id-same : known.into_iter.result ≡ known.args.instances.now = grind_qf in
-      let id-loop = known.loop-id.invariant in
-      let id-holds = id-loop.holds in
-      let id-fits = loops.counted_fits id-loop id-same in
-      let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-        rw known.in-Some.is at known.next.ensures.value.lower in
-      let id-test = loops.counted_inside id-loop id-same id-steps in
-      let id-item = loops.counted_item id-loop id-same id-steps known.in-Some.field-0.now in
-      loops.counted_step id-loop id-steps
-        let bought =
-            (known.requires.aside known.in-Some.field-0.now _ (
-              sym (maps.same_lookup known.args.aside.now known.in-Some.field-0.now)
-              ∙ sym
-                  (rw way.in-Some-get.is at (known.get.ensures.value bridge.default_hasher)))).1 in
-          rw way.run-is (
-            rw way.push.ensures.items (
-              each_pushed _ _ id-holds _
-                (instance_can_finish _ known.requires.held.holds
-                    (bought.term, _, bought.has_term, ap or_itself bought.has_name),
-                  λ never. absurd (false≢true (sym never)))))
-  | inr way ↦
-      let id-same : known.into_iter.result ≡ known.args.instances.now = grind_qf in
-      let id-loop = known.loop-id.invariant in
-      let id-holds = id-loop.holds in
-      let id-fits = loops.counted_fits id-loop id-same in
-      let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-        rw known.in-Some.is at known.next.ensures.value.lower in
-      let id-test = loops.counted_inside id-loop id-same id-steps in
-      let id-item = loops.counted_item id-loop id-same id-steps known.in-Some.field-0.now in
-      loops.counted_step id-loop id-steps grind_qf
-]
+pub session-run-prepare_all-loop-index-init : goal.session-run-prepare_all-loop-index-init-goal
+session-run-prepare_all-loop-index-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = search bounds;
+}
+
+pub session-run-prepare_all-prepare-requires-clause-serves :
+    goal.session-run-prepare_all-prepare-requires-clause-serves-goal
+session-run-prepare_all-prepare-requires-clause-serves known =
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let instance valid-1 : IsValidLender known.loop-index.lender = record {
+      are_plain = known.ranges-loop-index.lender-invariant.are_plain;
+      are_first = known.ranges-loop-index.lender-invariant.are_first;
+    } in
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    let (_, follows, _) = opens_serves index-holds.1 index-holds.0 known.requires.serves in
+    let index = known.loop-index.index in
+    let (can, _) =
+      still_finishable known.requires.serves.serves.holds follows _ known.requires.run
+        known.item-it.result
+        (in_at known.args.run.now index
+          (found known.args.run.now index known.item-it.ensures.value)) in
+    (is_below known.loop-index.s.graph.records _ can.1,
+      (opens_serves index-holds.1 index-holds.0 known.requires.serves).0)
+
+pub session-run-prepare_all-prepare-requires-clause-can :
+    goal.session-run-prepare_all-prepare-requires-clause-can-goal
+session-run-prepare_all-prepare-requires-clause-can known =
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let instance valid-1 : IsValidLender known.loop-index.lender = record {
+      are_plain = known.ranges-loop-index.lender-invariant.are_plain;
+      are_first = known.ranges-loop-index.lender-invariant.are_first;
+    } in
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    let (_, follows, _) = opens_serves index-holds.1 index-holds.0 known.requires.serves in
+    let index = known.loop-index.index in
+    let (can, _) =
+      still_finishable known.requires.serves.serves.holds follows _ known.requires.run
+        known.item-it.result
+        (in_at known.args.run.now index
+          (found known.args.run.now index known.item-it.ensures.value)) in
+    can
+
+pub session-run-prepare_all-loop-index-preserved :
+    goal.session-run-prepare_all-loop-index-preserved-goal
+session-run-prepare_all-loop-index-preserved known =
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let instance valid-1 : IsValidLender known.loop-index.lender = record {
+      are_plain = known.ranges-loop-index.lender-invariant.are_plain;
+      are_first = known.ranges-loop-index.lender-invariant.are_first;
+    } in
+    let instance valid-2 : IsValidLender known.borrow-prepare-2.new = record {
+      are_plain = known.ranges-returned-lender.lender-invariant.are_plain;
+      are_first = known.ranges-returned-lender.lender-invariant.are_first;
+    } in
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let (goes, lends, prepared) = index-holds in
+          let (now, so_far, _) = opens_serves lends goes known.requires.serves in
+          let (_, follows, _) =
+            opens_serves known.prepare.ensures.lends known.prepare.ensures.goes now in
+          let index = known.loop-index.index in
+          let (_, named) =
+            still_finishable known.requires.serves.serves.holds (follows_twice so_far follows) _
+              known.requires.run known.item-it.result
+              (in_at known.args.run.now index
+                (found known.args.run.now index known.item-it.ensures.value)) in
+          (goes_on known.prepare.ensures.lends goes known.prepare.ensures.goes,
+            lends_then lends known.prepare.ensures.lends,
+            rw known.push.ensures.items (
+              each_pushed _ _ (still_prepared now.serves.holds follows _ prepared) _
+                (known.prepare.ensures.ready, named)));
+    })
+
+pub session-run-prepare_all-returns-clause-goes :
+    goal.session-run-prepare_all-returns-clause-goes-goal
+session-run-prepare_all-returns-clause-goes known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    rw (ended_at known.args.lender known.end-lender, ended_at known.args.s known.end-s)
+      index-holds.0
+
+pub session-run-prepare_all-returns-clause-lends :
+    goal.session-run-prepare_all-returns-clause-lends-goal
+session-run-prepare_all-returns-clause-lends known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    rw (ended_at known.args.lender known.end-lender) index-holds.1
+
+pub session-run-prepare_all-returns-clause-valid :
+    goal.session-run-prepare_all-returns-clause-valid-goal
+session-run-prepare_all-returns-clause-valid known = rw known.end-lender (record {
+  are_first = known.ranges-loop-index.lender-invariant.are_first;
+  are_plain = known.ranges-loop-index.lender-invariant.are_plain;
+})

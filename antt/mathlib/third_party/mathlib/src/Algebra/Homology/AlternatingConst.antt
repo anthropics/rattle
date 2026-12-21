@@ -1,675 +1,549 @@
--- Copyright (c) 2025 Andrew Yang. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # The alternating constant complex
---
--- Given an object `X : C` and endomorphisms `φ, ψ : X ⟶ X` such that φ ∘ ψ = ψ ∘ φ = 0, this file
--- defines the periodic chain and cochain complexes ... ⟶ X --φ--> X --ψ--> X --φ--> X --ψ--> 0 and
--- 0 ⟶ X --ψ--> X --φ--> X --ψ--> X --φ--> ... (or more generally for any complex shape `c` on `ℕ`
--- where `c.Rel i j` implies `i` and `j` have different parity). We calculate the homology of these
--- periodic complexes.
---
--- In particular, we show ... ⟶ X --𝟙--> X --0--> X --𝟙--> X --0--> X ⟶ 0 is homotopy equivalent
--- to the single complex where `X` is in degree `0`.
+-- # Augmentation and truncation of `ℕ`-indexed (co)chain complexes.
 
-from mathlib.Algebra.Arithmetic.NatCast use -#◌
-from mathlib.Algebra.Group.Action.Defs use one-smul
-from mathlib.Algebra.Group.Basic use ite-smul
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero
-from mathlib.Algebra.Group.Even use Even, Evenᵖ
-from mathlib.Algebra.Group.Int.Defs use Int-monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
-use mathlib.Algebra.Group.Monoid.NPow
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
-from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_cancel_monoid, zero-add
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-add_monoid, Nat-has_one
 from mathlib.Algebra.Group.Semigroup use
     AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
     AddSemigroup-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul,
-    zero-smul
-from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplexᶜ, HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded
-from mathlib.Algebra.Homology.Homotopy use HomotopyEquiv
-use mathlib.Algebra.Homology.Homotopy.HomotopyEquiv
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplex-coded, ShortComplexᶜ
-from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
-    HomologicalComplex-HasHomology-encodes, HomologicalComplex-HasHomology-mere,
-    HomologicalComplex-HasHomology-of
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology, CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes,
-    ShortComplex-has_left_homology_of_has_homology
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Ring.Defs use Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Int.Defs use Int-ring
-from mathlib.Algebra.Ring.Parity use Odd
-use mathlib.Algebra.Ring.Parity.Odd
-from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use
-    alternating_face_map_complex, alternating_face_map_complex-obj-d
-use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
-from mathlib.Base.Data use ℕ_coded
+    ChainComplex, ChainComplexᶜ, CochainComplex, CochainComplexᶜ, HomologicalComplex-category,
+    HomologicalComplex-coded
+use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-use mathlib.CategoryTheory.Functor.Const.Functor
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    zero_cokernel_of_zero_cancel, zero_kernel_of_cancel_zero
-use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
-use mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, HasZeroObject-zero', IsZero-encodes
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.Instances.Parts.Category use basics, categories, naturals, number_modules, rings
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+use mathlib.Core.Prelude.Eq
+from mathlib.Instances.Parts.Algebra use add_monoids, basics
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, decode, enc, eq-false, eq-true, eq_self, in_eq, in_ex, in_refl, law,
-    logic, obtain, of_eq-false, of_eq-true, of_true, or_elim, out_eq, recode, refl, suc, sym, zero,
-    ℕ, ℕ#, ℤ, ↔-false, ↔-true, ⇓, ⊤ᵖ, 𝟘, 𝟙, ◌+◌, ◌^◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    DecidableRel, FunLike, Not-decidable, dite, dite-eq_left, dite-eq_right,
-    dite-eq_right_of_eq-false, imp_selfᵖ, implies_congr_ctx, implies_true, ite-cond_congr,
-    ite-eq_left, ite-eq_right, ite-eq_right_iffᵖ, ite-not, not-notᵖ, not-true-eq-false,
-    if◌then◌else◌, ⟦◌⟧⟨◌⟩
+    Coded, El, ap, dec, decode, enc, in_eq, in_refl, law, out_eq, refl, subst, suc, sym, zero, ℕ, ⇑,
+    ⇓, 𝟘, 𝟙, ◌+◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Nat-decidable_eq, Nat-preorder, dite, ne_of_lt
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, HasZeroMorphisms,
-    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, cancel_Epi, comp-zero, zero-comp, hom⟨◌⟩, ⌜◌⌝ₛ,
-    ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from std.Logic use ◌≢◌
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms,
+    HasZeroMorphisms-zero, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌$₁◌,
+    ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
 pub mod ChainComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.ChainComplex use
-      next-Nat-succ, next-Nat-zero, prev
-  pub from mathlib.Algebra.Homology.Single.ChainComplex use single₀
-pub mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use
-      Rel-decidable_rel_down, down, next, up
-  unfoldable pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use prev
-mod Fin where
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-neg-one-pow
-  pub from mathlib.Data.Fintype.Basic.Fin use fintype
-mod Finset where
-  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-
-pub mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use hom_ext, shape
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      ExactAt, HasHomology, cycles, homology, sc, sc'
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      ExactAtᵖ, i_cycles
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use
-        iso_of_components
-
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use has_nat_cast, has_neg
-  pub from mathlib.Algebra.Group.Int.Defs.Int use monoid
-
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use prop
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use forall_iffᵖ
-
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use zero
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_inv, refl, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-
+  pub from mathlib.Algebra.Homology.Single.ChainComplex use single₀, to_single₀_equiv
+pub mod CochainComplex where
+  pub from mathlib.Algebra.Homology.Single.CochainComplex use from_single₀_equiv, single₀
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use exists_eq-succ_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      add-eq-zero_iff, add_left_cancel_iff, add_left_cancel_iffᵖ
-  pub from mathlib.Algebra.Group.Nat.Defs.Nat use add_cancel_comm_monoid, has_one
-  pub from mathlib.Algebra.Group.Nat.Even.Nat use decidable_pred_even, not-Even-oneᵖ
-  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd, not-Odd_iff_Even
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use add-oneᵖ
-    pub from mathlib.Algebra.Ring.Parity.Nat.Even use or-Odd
-
-  pub mod Odd where
-    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use add, add'
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk
-  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use
-      HomologyData, homology, homology_map_iso
-  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
-      cycles_map-i_assoc, i_cycles, i_cycles-g
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use hom_mk, iso_mk
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
-      cycles_map_iso
-
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use mk
-
-  pub mod HasHomology where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HasHomology use dec, mk
-
-  pub mod HomologyData where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HomologyData use
-        of_is_colimit_cokernel_cofork, of_is_limit_kernel_fork, of_zeros
-
-  pub mod LeftHomologyData where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.LeftHomologyData use
-        homology_iso
-
-mod SimplicialObject where
-  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use δ
-
-  pub mod Augmented where
-    pub mod ExtraDegeneracy where
-      pub from mathlib.AlgebraicTopology.ExtraDegeneracy.SimplicialObject.Augmented.ExtraDegeneracy use
-          const, homotopy_equiv
-
-pub mod ComplexShape where
-  pub up-Nat-Odd-add : {i j : ℕ} (h : ComplexShape-Rel (up ℕ) i j) → Odd (i + j)
-  up-Nat-Odd-add {i} h = rw (← out_eq h) (Odd.add_self_one' {a = i})
-
-  pub down-Nat-Odd-add : {i j : ℕ} (h : ComplexShape-Rel (down ℕ) i j) → Odd (i + j)
-  down-Nat-Odd-add h = rw (← out_eq h) Odd.add-one_self
-
-pub mod HomologicalComplex where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (A : C)
-      {φ ψ : A ⟶⟨ 𝒞 ⟩ A} where
-    pub alternating_const-shape : {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄ (i j : ℕ)
-        → ¬ El (c.Rel i j)
-        → dite (c.Rel i j) (λ _. dite (Evenᵖ i) (λ _. φ) λ _. ψ) (λ _. 𝟘) ≐ 𝟘
-    alternating_const-shape ⦃dc⦄ i j a =
-        in_eq (dite-eq_right_of_eq-false {dc = dc i j} (eq-false a))
-
-    mod _ (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ}
-        ⦃dc : DecidableRel c.Rel⦄ where
-      pub alternating_const-d-comp-d' : (hc : (i j : ℕ) → El (c.Rel i j) → Odd (i + j)) (i j k : ℕ)
-          → El (c.Rel i j)
-          → El (c.Rel j k)
-          → dite (c.Rel i j) (λ _. dite (Evenᵖ i) (λ _. φ) λ _. ψ) (λ _. 𝟘)
-              ≫ dite (c.Rel j k) (λ _. dite (Evenᵖ j) (λ _. φ) λ _. ψ) (λ _. 𝟘)
-            ≐ 𝟘
-      alternating_const-d-comp-d' hc i j k hij hjk =
-          let this = hc i j hij in
-          rw (dite-eq_left hij, dite-eq_left hjk)
-            (by_em (Even i)
-              (λ hi. rw (dite-eq_left hi) (
-                by_em (Even j)
-                  (λ hj.
-                    absurd
-                      (Nat.not-Odd_iff_Even.1 hi (simp (Nat.Odd.add, ↔-true hj, logic) at this)))
-                  λ hj. rw (dite-eq_right hj) h_odd))
-              λ hi. rw (dite-eq_right hi) (
-                by_em (Even j) (λ hj. rw (dite-eq_left hj) h_even)
-                  λ hj. absurd (
-                    simp (Nat.Odd.add, ↔-false hj, Nat.not-Odd_iff_Even, ↔-false hi, logic) at
-                      this)))
-
-      -- Let `c : ComplexShape ℕ` be such that `i j : ℕ` have opposite parity if they are related by
-      -- `c`. Let `φ ψ : A ⟶ A` be such that φ ∘ ψ = ψ ∘ φ = 0. This is a complex of shape `c` whose
-      -- objects are all `A`. For all `i, j` related by `c`, `dᵢⱼ ≡ φ` when `i` is even, and
-      -- `dᵢⱼ ≡ ψ` when `i` is odd.
-      abbrev pub alternating_const :
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) → HomologicalComplex 𝒞 c
-      alternating_const hc = record {
-        X = λ _. A;
-        d = λ i j. dite (c.Rel i j) (λ _. dite (Evenᵖ i) (λ _. φ) λ _. ψ) λ _. 𝟘;
-        shape' = alternating_const-shape {c = c};
-        d_comp_d'' = alternating_const-d-comp-d' hc;
-      }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    mod _ (A : C) {φ ψ : A ⟶⟨ 𝒞 ⟩ A} where
-      pub alternating_const-X :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) (n : ℕ)
-          → (alternating_const A h_odd h_even {c = c} hc).X n ≡ A
-      alternating_const-X hOdd hEven hc n = refl
-
-      pub alternating_const-d :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) (i j : ℕ)
-          → (alternating_const A h_odd h_even {c = c} hc).d i j
-            ≡ (if c.Rel i j then if Evenᵖ i then φ else ψ else 𝟘)
-      alternating_const-d hOdd hEven hc i j = refl
-
-    mod _ (A : C) {φ ψ : A ⟶⟨ 𝒞 ⟩ A} (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ}
-        ⦃dc : DecidableRel c.Rel⦄ (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j))
-        {i j k : ℕ} (hij : ComplexShape-Rel c i j) (hjk : ComplexShape-Rel c j k) where
-      -- The `i, j, k`th short complex associated to the alternating constant complex on
-      -- `φ, ψ : A ⟶ A` is A --ψ--> A --φ--> A when i ~ j, j ~ k and `j` is even.
-      unfoldable pub alternating_const_sc_iso_even : (h : Even j)
-          → sc' (alternating_const A h_odd h_even {c = c} hc) i j k
-            ≅⟨ ShortComplexᶜ 𝒞 ⟩ record { X₁ = A; X₂ = A; X₃ = A; f = ψ; g = φ; zero' = h_even }
-      alternating_const_sc_iso_even h =
-          ShortComplex.iso_mk (Iso.refl _ _) (Iso.refl _ _) (Iso.refl _ _)
-            (in_eq (
-              simp (Category.id-comp, ite-eq_left hij,
-                ite-eq_right (Nat.not-Even_iff_Odd.1 ((Nat.Odd.add.0 (hc i j hij)).1 h)),
-                Category.comp-id)))
-            (in_eq (simp (Category.id-comp, ite-eq_left hjk, ite-eq_left h, Category.comp-id)))
-
-      -- The `i, j, k`th short complex associated to the alternating constant complex on
-      -- `φ, ψ : A ⟶ A` is A --φ--> A --ψ--> A when i ~ j, j ~ k and `j` is odd.
-      unfoldable pub alternating_const_sc_iso_odd : (h : Odd j)
-          → sc' (alternating_const A h_odd h_even {c = c} hc) i j k
-            ≅⟨ ShortComplexᶜ 𝒞 ⟩ record { X₁ = A; X₂ = A; X₃ = A; f = φ; g = ψ; zero' = h_odd }
-      alternating_const_sc_iso_odd h =
-          ShortComplex.iso_mk (Iso.refl 𝒞 _) (Iso.refl 𝒞 _) (Iso.refl 𝒞 _)
-            (in_eq (
-              rw (Category.id-comp, Category.comp-id, ite-eq_left {h = dc i j} hij,
-                ite-eq_left ((Nat.Odd.add'.0 (hc i j hij)).0 h))))
-            (in_eq (
-              rw (Category.id-comp, Category.comp-id, ite-eq_left {h = dc j k} hjk,
-                ite-eq_right (Nat.not-Even_iff_Odd.1 h))))
-
-    mod _ (A : C) {φ ψ : A ⟶⟨ 𝒞 ⟩ A} where
-      pub alternating_const-i_cycles-Even-comp :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) ⦃catC : CategoryWithHomology 𝒞⦄
-          {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-          (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) (h : Even j)
-          → i_cycles (alternating_const A h_odd h_even {c = c} hc) j ≫ φ ≡ 𝟘
-      unfolding alternating_const_sc_iso_even i_cycles ShortComplex.cycles_map_iso
-          ShortComplex.hom_mk ShortComplex.iso_mk
-      alternating_const-i_cycles-Even-comp h_odd h_even {c} hc hpj hnj h =
-          let S : ShortComplex 𝒞 = record {
-            X₁ = A;
-            X₂ = A;
-            X₃ = A;
-            f = ψ;
-            g = φ;
-            zero' = h_even;
-          } in
-          let e =
-            ShortComplex.cycles_map_iso
-              (alternating_const_sc_iso_even A h_odd h_even {c = c} hc hpj hnj h) in
-          (cancel_Epi e.inv
-              ⦃epif = epi_of_effective_epi e.inv
-                ⦃eef = effective_epi_of_is_iso e.inv ⦃isof = Iso.is_iso_inv e⦄⦄⦄).0
-            (ShortComplex.cycles_map-i_assoc _ φ
-              ∙ ap (λ x. ShortComplex.i_cycles S ≫ x) (Category.id-comp φ)
-              ∙ ShortComplex.i_cycles-g S
-              ∙ sym comp-zero)
-
-      pub alternating_const-i_cycles-Even-comp_assoc :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) ⦃catC : CategoryWithHomology 𝒞⦄
-          {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-          (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) (h₁ : Even j) {Z : C}
-          (h₂ : A ⟶⟨ 𝒞 ⟩ Z)
-          → i_cycles (alternating_const A h_odd h_even {c = c} hc) j ≫ φ ≫ h₂ ≡ 𝟘 ≫ h₂
-      alternating_const-i_cycles-Even-comp_assoc hOdd hEven hc hpj hnj h₁ h₂ =
-          rw (← Category.assoc)
-            (Reassoc.eq-whisker' (alternating_const-i_cycles-Even-comp hOdd hEven hc hpj hnj h₁) h₂)
-
-      pub alternating_const-i_cycles-Even-comp_apply {μ ν} :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) ⦃catC : CategoryWithHomology 𝒞⦄
-          {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-          (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) (h : Even j) {F : C → C → Type μ}
-          ⦃cF : (X Y : C) → Coded (F X Y)⦄ {carrier : C → Type ν}
-          ⦃c_carrier : (X : C) → Coded (carrier X)⦄
-          ⦃f : (X Y : C) → FunLike (F X Y) (carrier X) (carrier Y)⦄
-          ⦃conCF : ConcreteCategory 𝒞 F carrier⦄
-          (x : carrier (cycles (alternating_const A h_odd h_even {c = c} hc) j))
-          → ⟦ hom⟨ conCF ⟩ φ ⟧⟨ f ((alternating_const A h_odd h_even {c = c} hc).X j) A ⟩ (
-              ⟦ hom⟨ conCF ⟩ (i_cycles (alternating_const A h_odd h_even {c = c} hc) j) ⟧⟨ f
-                  (cycles (alternating_const A h_odd h_even hc) j)
-                  ((alternating_const A h_odd h_even {c = c} hc).X j) ⟩
-                x)
-            ≡ ⟦ hom⟨ conCF ⟩ 𝟘 ⟧⟨ f (cycles (alternating_const A h_odd h_even {c = c} hc) j) A ⟩ x
-      alternating_const-i_cycles-Even-comp_apply hOdd hEven hc hpj hnj h {F} {carrier} x =
-          sym (CategoryTheory.comp_apply {FC = F} {CC = carrier} _ φ x)
-          ∙ Elementwise.hom_elementwise {FC = F} {CC = carrier}
-              (alternating_const-i_cycles-Even-comp hOdd hEven hc hpj hnj h) x
-
-      pub alternating_const-i_cycles-Odd-comp :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) ⦃catC : CategoryWithHomology 𝒞⦄
-          {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-          (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) (h : Odd j)
-          → i_cycles (alternating_const A h_odd h_even {c = c} hc) j ≫ ψ ≡ 𝟘
-      unfolding alternating_const_sc_iso_odd i_cycles ShortComplex.cycles_map_iso
-          ShortComplex.hom_mk ShortComplex.iso_mk
-      alternating_const-i_cycles-Odd-comp h_odd h_even {c} hc hpj hnj h =
-          let S : ShortComplex 𝒞 = record { X₁ = A; X₂ = A; X₃ = A; f = φ; g = ψ; zero' = h_odd } in
-          let e =
-            ShortComplex.cycles_map_iso
-              (alternating_const_sc_iso_odd A h_odd h_even {c = c} hc hpj hnj h) in
-          (cancel_Epi e.inv
-              ⦃epif = epi_of_effective_epi e.inv
-                ⦃eef = effective_epi_of_is_iso e.inv ⦃isof = Iso.is_iso_inv e⦄⦄⦄).0
-            (ShortComplex.cycles_map-i_assoc _ ψ
-              ∙ ap (λ x. ShortComplex.i_cycles S ≫ x) (Category.id-comp ψ)
-              ∙ ShortComplex.i_cycles-g S
-              ∙ sym comp-zero)
-
-      pub alternating_const-i_cycles-Odd-comp_assoc :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) ⦃catC : CategoryWithHomology 𝒞⦄
-          {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-          (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) (h₁ : Odd j) {Z : C}
-          (h₂ : A ⟶⟨ 𝒞 ⟩ Z)
-          → i_cycles (alternating_const A h_odd h_even {c = c} hc) j ≫ ψ ≫ h₂ ≡ 𝟘 ≫ h₂
-      alternating_const-i_cycles-Odd-comp_assoc hOdd hEven hc hpj hnj h₁ h₂ =
-          rw (← Category.assoc)
-            (Reassoc.eq-whisker' (alternating_const-i_cycles-Odd-comp hOdd hEven hc hpj hnj h₁) h₂)
-
-      pub alternating_const-i_cycles-Odd-comp_apply {μ ν} :
-          (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ} ⦃dc : DecidableRel c.Rel⦄
-          (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j)) ⦃catC : CategoryWithHomology 𝒞⦄
-          {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-          (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) (h : Odd j) {F : C → C → Type μ}
-          ⦃cF : (X Y : C) → Coded (F X Y)⦄ {carrier : C → Type ν}
-          ⦃c_carrier : (X : C) → Coded (carrier X)⦄
-          ⦃f : (X Y : C) → FunLike (F X Y) (carrier X) (carrier Y)⦄
-          ⦃conCF : ConcreteCategory 𝒞 F carrier⦄
-          (x : carrier (cycles (alternating_const A h_odd h_even {c = c} hc) j))
-          → ⟦ hom⟨ conCF ⟩ ψ ⟧⟨ f ((alternating_const A h_odd h_even {c = c} hc).X j) A ⟩ (
-              ⟦ hom⟨ conCF ⟩ (i_cycles (alternating_const A h_odd h_even {c = c} hc) j) ⟧⟨ f
-                  (cycles (alternating_const A h_odd h_even hc) j)
-                  ((alternating_const A h_odd h_even {c = c} hc).X j) ⟩
-                x)
-            ≡ ⟦ hom⟨ conCF ⟩ 𝟘 ⟧⟨ f (cycles (alternating_const A h_odd h_even {c = c} hc) j) A ⟩ x
-      alternating_const-i_cycles-Odd-comp_apply hOdd hEven hc hpj hnj h {F} {carrier} x =
-          sym (CategoryTheory.comp_apply {FC = F} {CC = carrier} _ ψ x)
-          ∙ Elementwise.hom_elementwise {FC = F} {CC = carrier}
-              (alternating_const-i_cycles-Odd-comp hOdd hEven hc hpj hnj h) x
-
-    mod _ (A : C) {φ ψ : A ⟶⟨ 𝒞 ⟩ A} (h_odd : φ ≫ ψ ≐ 𝟘) (h_even : ψ ≫ φ ≐ 𝟘) {c : ComplexShape ℕ}
-        ⦃dc : DecidableRel c.Rel⦄ (hc : (i j : ℕ) → ComplexShape-Rel c i j → Odd (i + j))
-        ⦃catC : CategoryWithHomology 𝒞⦄ {j : ℕ} (hpj : ComplexShape-Rel c (ComplexShape.prev c j) j)
-        (hnj : ComplexShape-Rel c j (ComplexShape.next c j)) where
-      -- The `j`th homology of the alternating constant complex on `φ, ψ : A ⟶ A` is the homology of
-      -- A
-      -- --ψ--> A --φ--> A when prev(j) ~ j, j ~ next(j) and `j` is even.
-      unfoldable pub alternating_const_homology_iso_even : (h : Even j)
-          → homology (alternating_const A h_odd h_even {c = c} hc) j
-            ≅⟨ 𝒞 ⟩ ShortComplex.homology (ShortComplex.mk ψ φ h_even)
-      alternating_const_homology_iso_even h =
-          ShortComplex.homology_map_iso
-            (alternating_const_sc_iso_even A h_odd h_even {c = c} hc hpj hnj h)
-
-      -- The `j`th homology of the alternating constant complex on `φ, ψ : A ⟶ A` is the homology of
-      -- A
-      -- --φ--> A --ψ--> A when prev(j) ~ j, j ~ next(j) and `j` is odd.
-      unfoldable pub alternating_const_homology_iso_odd : (h : Odd j)
-          → homology (alternating_const A h_odd h_even {c = c} hc) j
-            ≅⟨ 𝒞 ⟩ ShortComplex.homology (ShortComplex.mk φ ψ h_odd)
-      alternating_const_homology_iso_odd h =
-          ShortComplex.homology_map_iso
-            (alternating_const_sc_iso_odd A h_odd h_even {c = c} hc hpj hnj h)
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-succ-ne-one
+  pub from mathlib.Algebra.Arithmetic.NatBitwise use HasNotBit
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_right_cancel_iff, one-lt-succ-succ
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use ne_of_beq-eq-false
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use
+      HasNotBitᵖ, bitwise, bitwise-unary, land
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use ctor_idx
+  unfoldable pub from mathlib.Base.Nat.Nat use shift_right
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
 pub mod ChainComplex where
-  -- The chain complex X ←0- X ←𝟙- X ←0- X ←𝟙- X ⋯.
-  -- It is exact away from `0` and has homology `X` at `0`.
-  abbrev pub alternating_const {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → 𝒞 ⥤ ChainComplexᶜ 𝒞 ℕ
-  alternating_const {C} 𝒞 = record {
-    obj =
-        let instance i𝒞 = 𝒞 in
-        λ X.
-          HomologicalComplex.alternating_const X {φ = 𝟙⟨ 𝒞 ⟩ X} {ψ = 𝟘} (in_eq (Category.id-comp 𝟘))
-            (in_eq (Category.comp-id 𝟘)) λ x x'. ComplexShape.down-Nat-Odd-add {i = x} {j = x'};
-    map =
-        let instance i𝒞 = 𝒞 in
-        λ _ _ f. record {
+  -- The truncation of an `ℕ`-indexed chain complex,
+  -- deleting the object at `0` and shifting everything else down.
+  abbrev pub truncate {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+      → ChainComplexᶜ 𝒱 ℕ ⥤ ChainComplexᶜ 𝒱 ℕ
+  truncate 𝒱 =
+      let instance i𝒱 = 𝒱 in
+      record {
+        obj = λ C. record {
+          X = λ i. C.X (i + 1);
+          d = λ i j. C.d (i + 1) (j + 1);
+          shape' =
+              unfold law in
+              λ i j w. in_eq (
+                HomologicalComplex.shape C (i + 1) (j + 1)
+                  (simp (Nat.add_right_cancel_iff, decode) λ a. w (in_eq a)));
+          d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw HomologicalComplex.d-comp-d);
+        };
+        map = λ _ _ f. record {
           out = record {
-            f = λ _. f;
-            comm'' =
-                unfold law in
-                λ i j hij.
-                  by_em (Even i)
-                    (λ h.
-                      in_eq
-                        (simp (ite-eq_left hij, ite-eq_left h, Category.comp-id, Category.id-comp)))
-                    λ h. in_eq (simp (ite-eq_left hij, ite-eq_right h, comp-zero, zero-comp));
+            f = λ i. (⇓ f).f (i + 1);
+            comm'' = unfold law in λ _ _ _. in_eq (simp HomologicalComplex.Hom.comm);
           };
         };
+        map_id' = unfold CategoryStruct-id HomologicalComplex.id in λ _. in_refl;
+        map_comp' = unfold CategoryStruct-comp HomologicalComplex.comp in λ _ _ _ _ _. in_refl;
+      }
+
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ where
+    mod _ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub truncate-obj-d :
+          (C : ChainComplex 𝒱 ℕ) (i j : ℕ) → ((truncate 𝒱).obj C).d i j ≡ C.d (i + 1) (j + 1)
+      truncate-obj-d C i j = refl
+
+      pub truncate-obj-X : (C : ChainComplex 𝒱 ℕ) (i : ℕ) → ((truncate 𝒱).obj C).X i ≡ C.X (i + 1)
+      truncate-obj-X C i = refl
+
+      pub truncate-map-f : {X Y : ChainComplex 𝒱 ℕ} (f : X ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ Y) (i : ℕ)
+          → (⇓ (truncate 𝒱 $₁ f)).f i ≡ (⇓ f).f (i + 1)
+      truncate-map-f f i = refl
+
+    -- There is a canonical chain map from the truncation of a chain map `C` to the "single object"
+    -- chain complex consisting of the truncated object `C.X 0` in degree 0. The components of this
+    -- chain map are `C.d 1 0` in degree 0, and zero otherwise.
+    unfoldable pub truncate_to :
+        ⦃zoV : HasZeroObject 𝒱⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ (C : ChainComplex 𝒱 ℕ)
+        → (truncate 𝒱).obj C ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj (C.X 0)
+    truncate_to C =
+        ⟦ Equiv.symm (to_single₀_equiv ((truncate 𝒱).obj C) (C.X 0)) ⟧
+          (C.d 1 0, in_eq (simp HomologicalComplex.d-comp-d))
+
+  pub augment-cases_on_succ-zero-has_not_bit {ℓ} : Nat.HasNotBit 2 (Nat.ctor_idx zero)
+  unfolding Nat.HasNotBitᵖ Nat.bitwise Nat.bitwise-unary Nat.ctor_idx Nat.land Nat.shift_right
+  augment-cases_on_succ-zero-has_not_bit =
+      enc (Nat.ne_of_beq-eq-false {n = Nat.land 1 (Nat.shift_right 2 0)} {m = 1} refl)
+
+  abbrev pub augment-cases_on_succ {ℓ} :
+      {motive : ℕ → Type ℓ} (t : ℕ) (succ : (n : ℕ) → motive (suc n))
+      (else' : Nat.HasNotBit 2 (Nat.ctor_idx t) → motive t)
+      → motive t
+  augment-cases_on_succ {motive} t succ =
+      elim t as (λ t. (Nat.HasNotBit 2 (Nat.ctor_idx t) → motive t) → motive t) [
+        | zero ↦ λ else'. else' (augment-cases_on_succ-zero-has_not_bit {ℓ})
+        | suc n ↦ λ _. succ n
+      ]
+
+  abbrev pub augment-cases_pair {ℓ} :
+      (motive : ℕ → ℕ → Type ℓ) (x y : ℕ) (h₁ : Unit {0} → motive 1 0)
+      (h₂ : (i j : ℕ) → motive (suc i) (suc j)) (h₃ : (x x'' : ℕ) → motive x x'')
+      → motive x y
+  augment-cases_pair motive x y h₁ h₂ h₃ =
+      augment-cases_on_succ {motive = λ x. motive x y} x
+        (λ n.
+          dite (n ≡ᵖ 0)
+            (Eq.ndrec_symm {motive = λ n. motive (suc n) y}
+              (elim y as (motive (suc 0)) [ zero ↦ h₁ tt | suc n ↦ h₂ 0 n ]))
+            λ _. augment-cases_on_succ {motive = motive (suc n)} y (h₂ n) λ _. h₃ (suc n) y)
+        λ _. h₃ x y
+
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+      (C : ChainComplex 𝒱 ℕ) {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘) where
+    -- We can "augment" a chain complex by inserting an arbitrary object in degree zero
+    -- (shifting everything else up), along with a suitable differential.
+    abbrev pub augment : ChainComplex 𝒱 ℕ
+    augment = record { X = O; d = D; shape' = sh; d_comp_d'' = dd }
+      where
+        O : ℕ → V
+        O x = elim x [ zero ↦ X | suc i ↦ C.X i ]
+
+        D : (x y : ℕ) → O x ⟶⟨ 𝒱 ⟩ O y
+        D x y = augment-cases_pair (λ a b. O a ⟶⟨ 𝒱 ⟩ O b) x y (λ _. f) (λ i j. C.d i j) λ _ _. 𝟘
+
+        sh : (x y : ℕ) → ¬ El ((ComplexShape.down ℕ).Rel x y) → D x y ≐ 𝟘
+        sh zero _ _ = in_refl
+        sh (suc zero) zero x = absurd (x in_refl)
+        sh (suc zero) (suc j) x = C.shape' zero j λ h. x (in_eq (ap suc (out_eq h)))
+        sh (suc (suc n)) (suc j) x = C.shape' (suc n) j λ h. x (in_eq (ap suc (out_eq h)))
+        sh (suc (suc _)) zero _ = in_refl
+
+        dd : (x y z : ℕ)
+            → El ((ComplexShape.down ℕ).Rel x y)
+            → El ((ComplexShape.down ℕ).Rel y z)
+            → D x y ≫ D y z ≐ 𝟘
+        dd x y zero a b = in_eq (rw (← out_eq a, ← out_eq b) (dec w))
+        dd x y (suc k) a b =
+            in_eq
+              (rw (← out_eq a, ← out_eq b) (HomologicalComplex.d-comp-d C (k + 1 + 1) (k + 1) k))
+
+    pub augment-X-zero : augment.X 0 ≡ X
+    augment-X-zero = refl
+
+    pub augment-X-succ : (i : ℕ) → augment.X (i + 1) ≡ C.X i
+    augment-X-succ i = refl
+
+    pub augment-d-one-zero : augment.d 1 0 ≡ f
+    augment-d-one-zero = refl
+
+    pub augment-d-succ-succ : (i j : ℕ) → augment.d (i + 1) (j + 1) ≡ C.d i j
+    augment-d-succ-succ zero j = refl
+    augment-d-succ-succ (suc i) j = refl
+
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+    mod _ (C : ChainComplex 𝒱 ℕ) where
+      -- Truncating an augmented chain complex is isomorphic (with components the identity)
+      -- to the original complex.
+      unfoldable pub truncate_augment : {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘)
+          → (truncate 𝒱).obj (augment C f w) ≅⟨ ChainComplexᶜ 𝒱 ℕ ⟩ C
+      truncate_augment {X} f w = record {
+        hom = ⇑ (record {
+          f = λ x. 𝟙⟨ 𝒱 ⟩ (T.X x);
+          comm'' = λ i j _. in_eq (Category.id-comp _ ∙ sym (e i j) ∙ sym (Category.comp-id _));
+        });
+        inv = ⇑ (record {
+          f = λ x. 𝟙⟨ 𝒱 ⟩ (C.X x);
+          comm'' = λ i j _. in_eq (Category.id-comp _ ∙ e i j ∙ sym (Category.comp-id _));
+        });
+        hom_inv_id' = in_eq (
+            HomologicalComplex.hom_ext _ _ λ i.
+              HomologicalComplex.comp-f {c = ComplexShape.down ℕ} {C₁ = T} {C₂ = C} {C₃ = T} _ _ i
+              ∙ Category.id-comp _
+              ∙ sym (HomologicalComplex.id-f T i));
+        inv_hom_id' = in_eq (
+            HomologicalComplex.hom_ext _ _ λ i.
+              HomologicalComplex.comp-f {c = ComplexShape.down ℕ} {C₁ = C} {C₂ = T} {C₃ = C} _ _ i
+              ∙ Category.id-comp _
+              ∙ sym (HomologicalComplex.id-f C i));
+      }
+        where
+          T : ChainComplex 𝒱 ℕ
+          T = (truncate 𝒱).obj (augment C f w)
+
+          e : (i j : ℕ) → T.d i j ≡ C.d i j
+          e i j = augment-d-succ-succ C f w i j
+
+      pub truncate_augment-hom-f : {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘) (i : ℕ)
+          → (⇓ (truncate_augment f w).hom).f i ≡ 𝟙⟨ 𝒱 ⟩ (C.X i)
+      unfolding CategoryStruct-id truncate_augment
+      truncate_augment-hom-f f w i = refl
+
+      pub truncate_augment-inv-f : {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘) (i : ℕ)
+          → (⇓ (truncate_augment f w).inv).f i ≡ 𝟙⟨ 𝒱 ⟩ (((truncate 𝒱).obj (augment C f w)).X i)
+      unfolding CategoryStruct-id truncate_augment
+      truncate_augment-inv-f f w i = refl
+
+      pub ChainComplex-d-succ-succ-zero : (i : ℕ) → C.d (i + 2) 0 ≡ 𝟘
+      ChainComplex-d-succ-succ-zero i =
+          HomologicalComplex.shape C (i + 2) 0 λ h. Ne.symm (Nat.succ-succ-ne-one i) (out_eq h)
+
+      -- Augmenting a truncated complex with the original object and morphism is isomorphic
+      -- (with components the identity) to the original complex.
+      unfoldable pub augment_truncate :
+          augment
+            ((truncate 𝒱).obj C)
+            (C.d 1 0)
+            (in_eq (HomologicalComplex.d-comp-d C (1 + 1) (0 + 1) 0))
+          ≅⟨ ChainComplexᶜ 𝒱 ℕ ⟩ C
+      unfolding CategoryStruct-comp CategoryStruct-id HomologicalComplex.comp HomologicalComplex.id
+      augment_truncate = record {
+        hom = ⇑ (record { f = h; comm'' = λ i j p. rw (← out_eq p) (q j) });
+        inv = ⇑ (record { f = k; comm'' = λ i j p. rw (← out_eq p) (q' j) });
+        hom_inv_id' = in_eq (HomologicalComplex.hom_ext _ _ r);
+        inv_hom_id' = in_eq (HomologicalComplex.hom_ext _ _ r');
+      }
+        where
+          A : ChainComplex 𝒱 ℕ
+          A =
+              augment ((truncate 𝒱).obj C) (C.d 1 0)
+                (in_eq (HomologicalComplex.d-comp-d C (1 + 1) (0 + 1) 0))
+
+          h : (x : ℕ) → A.X x ⟶⟨ 𝒱 ⟩ C.X x
+          h x = elim x as (λ x. A.X x ⟶⟨ 𝒱 ⟩ C.X x) [
+            | zero ↦ 𝟙⟨ 𝒱 ⟩ (A.X 0)
+            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (A.X (n + 1))
+          ]
+
+          k : (x : ℕ) → C.X x ⟶⟨ 𝒱 ⟩ A.X x
+          k x = elim x as (λ x. C.X x ⟶⟨ 𝒱 ⟩ A.X x) [
+            | zero ↦ 𝟙⟨ 𝒱 ⟩ (C.X 0)
+            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (C.X (n + 1))
+          ]
+
+          e : {X Y : V} {f : X ⟶⟨ 𝒱 ⟩ Y} → 𝟙⟨ 𝒱 ⟩ X ≫ f ≐ f ≫ 𝟙⟨ 𝒱 ⟩ Y
+          e = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _))
+
+          q : (j : ℕ) → h (j + 1) ≫ C.d (j + 1) j ≐ A.d (j + 1) j ≫ h j
+          q zero = e
+          q (suc m) = e
+
+          q' : (j : ℕ) → k (j + 1) ≫ A.d (j + 1) j ≐ C.d (j + 1) j ≫ k j
+          q' zero = e
+          q' (suc m) = e
+
+          r : (i : ℕ) → h i ≫ k i ≡ 𝟙⟨ 𝒱 ⟩ (A.X i)
+          r zero = Category.id-comp _
+          r (suc n) = Category.id-comp _
+
+          r' : (i : ℕ) → k i ≫ h i ≡ 𝟙⟨ 𝒱 ⟩ (C.X i)
+          r' zero = Category.id-comp _
+          r' (suc n) = Category.id-comp _
+
+      pub augment_truncate-hom-f-zero : (⇓ augment_truncate.hom).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-hom-f-zero = refl
+
+      pub augment_truncate-hom-f-succ :
+          (i : ℕ) → (⇓ augment_truncate.hom).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-hom-f-succ i = refl
+
+      pub augment_truncate-inv-f-zero : (⇓ augment_truncate.inv).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-inv-f-zero = refl
+
+      pub augment_truncate-inv-f-succ :
+          (i : ℕ) → (⇓ augment_truncate.inv).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-inv-f-succ i = refl
+
+    -- A chain map from a chain complex to a single object chain complex in degree zero
+    -- can be reinterpreted as a chain complex.
+    --
+    -- This is the inverse construction of `truncate_to`.
+    unfoldable pub to_single₀_as_complex :
+        ⦃zoV : HasZeroObject 𝒱⦄ (C : ChainComplex 𝒱 ℕ) (X : V)
+        (f : C ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj X)
+        → ChainComplex 𝒱 ℕ
+    to_single₀_as_complex C X f =
+        augment C (⟦ to_single₀_equiv C X ⟧ f).0 (⟦ to_single₀_equiv C X ⟧ f).1
+
+pub mod CochainComplex where
+  -- The truncation of an `ℕ`-indexed cochain complex,
+  -- deleting the object at `0` and shifting everything else down.
+  abbrev pub truncate {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
+      → CochainComplexᶜ 𝒱 ℕ ⥤ CochainComplexᶜ 𝒱 ℕ
+  truncate 𝒱 = record {
+    obj = λ C. record {
+      X = λ i. C.X (i + 1);
+      d = λ i j. C.d (i + 1) (j + 1);
+      shape' = λ i j w.
+          C.shape' (i + 1) (j + 1)
+            (simp (Nat.add_right_cancel_iff {m = i + 1} {k = j} {n = 1}, decode) λ x. w (in_eq x));
+      d_comp_d'' =
+          unfold law in let instance i𝒱 = 𝒱 in λ _ _ _ _ _. in_eq (rw HomologicalComplex.d-comp-d);
+    };
+    map = λ _ _ f. record {
+      out = record {
+        f = λ i. (⇓ f).f (i + 1);
+        comm'' =
+            unfold law in let instance i𝒱 = 𝒱 in λ _ _ _. in_eq (simp HomologicalComplex.Hom.comm);
+      };
+    };
     map_id' = unfold CategoryStruct-id HomologicalComplex.id in λ _. in_refl;
     map_comp' = unfold CategoryStruct-comp HomologicalComplex.comp in λ _ _ _ _ _. in_refl;
   }
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    pub alternating_const-obj : (X : C)
-        → (alternating_const 𝒞).obj X
-          ≡ HomologicalComplex.alternating_const X
-              (in_eq (Category.id-comp 𝟘))
-              (in_eq (Category.comp-id 𝟘))
-              λ x x'. ComplexShape.down-Nat-Odd-add
-    alternating_const-obj X = refl
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ where
+    mod _ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub truncate-map-f : {X Y : CochainComplex 𝒱 ℕ} (f : X ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ Y) (i : ℕ)
+          → (⇓ (truncate 𝒱 $₁ f)).f i ≡ (⇓ f).f (i + 1)
+      truncate-map-f f i = refl
 
-    pub alternating_const-map-f :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : ℕ) → (⇓ (alternating_const 𝒞 $₁ f)).f x ≡ f
-    alternating_const-map-f f x = refl
+      pub truncate-obj-X : (C : CochainComplex 𝒱 ℕ) (i : ℕ) → ((truncate 𝒱).obj C).X i ≡ C.X (i + 1)
+      truncate-obj-X C i = refl
 
-  -- The `n`-th homology of the alternating constant complex is zero for non-zero even `n`.
-  unfoldable pub alternating_const_homology_data_even_ne_zero {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ (X : C) (n : ℕ) (hn : Even n) (h₀ : n ≢ 0)
-      → ShortComplex.HomologyData ⦃𝒞 = 𝒞⦄
-          (HomologicalComplex.sc ⦃𝒞 = 𝒞⦄ ((alternating_const 𝒞).obj X) n)
-  unfolding ComplexShape.prev
-  alternating_const_homology_data_even_ne_zero {C} 𝒞 X n hn h₀ =
-      let instance i𝒞 = 𝒞 in
-      let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-      ShortComplex.HomologyData.of_is_limit_kernel_fork _
-        (in_eq (
-          simp
-            (ite-eq_left
-                {h = ComplexShape.Rel-decidable_rel_down ℕ n
-                  (ComplexShape.prev (ComplexShape.down ℕ) n)}
-                (simp (prev ℕ _, Nat.add_left_cancel_iff, decode))
-                {t = if Evenᵖ (ComplexShape.prev (ComplexShape.down ℕ) n) then 𝟙⟨ 𝒞 ⟩ X else 𝟘}
-                {e = 𝟘},
-              ite-eq_right (
-                of_eq-false {p = Evenᵖ (ComplexShape.prev (ComplexShape.down ℕ) n)}
-                  (simp (prev ℕ _, Nat.Even.add-oneᵖ, eq-true hn, not-true-eq-false))))))
-        (KernelFork.of_ι 𝟘 (in_eq (rw zero-comp)))
-        (zero_kernel_of_cancel_zero _ (
-          obtain (Nat.exists_eq-succ_of_ne-zero h₀) λ m e.
-            rw e
-              let hn' = rw e at hn in
-                λ _ g. of_true (
-                  simp
-                    (implies_congr_ctx
-                        {p₁ = g ≫ (HomologicalComplex.sc ((alternating_const 𝒞).obj X) (m + 1)).g
-                          ≡ᵖ 𝟘}
-                        {p₂ = g ≡ᵖ 𝟘} {q₁ = g ≡ᵖ 𝟘} {q₂ = ⊤ᵖ}
-                        (simp
-                          (ite-eq_left
-                              {c = (ComplexShape.down ℕ).Rel (m + 1)
-                                (ComplexShape.next (ComplexShape.down ℕ) (m + 1))}
-                              (simp (next-Nat-succ, Nat.add_left_cancel_iff {m = 1} {k = 1} {n = m},
-                                decode)),
-                            ite-eq_left hn', Category.comp-id))
-                        λ x. simp (out_eq x, eq_self),
-                      implies_true))))
+      pub truncate-obj-d :
+          (C : CochainComplex 𝒱 ℕ) (i j : ℕ) → ((truncate 𝒱).obj C).d i j ≡ C.d (i + 1) (j + 1)
+      truncate-obj-d C i j = refl
 
-  -- The `n`-th homology of the alternating constant complex is zero for odd `n`.
-  unfoldable pub alternating_const_homology_data_odd {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ (X : C) (n : ℕ) (hn : Odd n)
-      → ShortComplex.HomologyData ⦃𝒞 = 𝒞⦄
-          (HomologicalComplex.sc ⦃𝒞 = 𝒞⦄ ((alternating_const 𝒞).obj X) n)
-  alternating_const_homology_data_odd {C} 𝒞 X n hn =
-      let instance i𝒞 = 𝒞 in
-      let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-      ShortComplex.HomologyData.of_is_colimit_cokernel_cofork _
-        (of_eq-true (
-          rw (ite-eq_right_iffᵖ {α = X ⟶⟨ 𝒞 ⟩ X}, ite-eq_right_iffᵖ,
-            IsEmpty.forall_iffᵖ {α = Even n} ⦃empα = simp (IsEmpty.prop, Nat.not-Even_iff_Odd) hn⦄
-              {p = λ _. 𝟙⟨ 𝒞 ⟩ X ≡ᵖ 𝟘},
-            implies_true)))
-        (CokernelCofork.of_π 𝟘 (in_eq (rw comp-zero)))
-        (zero_cokernel_of_zero_cancel _ λ _ _. of_true (
-          simp
-            (ite-eq_left
-                {c = (ComplexShape.down ℕ).Rel (ComplexShape.prev (ComplexShape.down ℕ) n) n}
-                (simp (prev ℕ _, Nat.add_left_cancel_iff {m = 1} {k = 1}, decode)),
-              ite-eq_left {c = Evenᵖ (ComplexShape.prev (ComplexShape.down ℕ) n)}
-                (simp (prev ℕ _) (Odd.add-one hn)),
-              Category.id-comp, imp_selfᵖ)))
+    -- There is a canonical chain map from the truncation of a cochain complex `C` to the "single
+    -- object" cochain complex consisting of the truncated object `C.X 0` in degree 0. The
+    -- components of this chain map are `C.d 0 1` in degree 0, and zero otherwise.
+    unfoldable pub to_truncate :
+        ⦃zoV : HasZeroObject 𝒱⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ (C : CochainComplex 𝒱 ℕ)
+        → (single₀ 𝒱).obj (C.X 0) ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ (truncate 𝒱).obj C
+    to_truncate C =
+        ⟦ Equiv.symm (from_single₀_equiv ((truncate 𝒱).obj C) (C.X 0)) ⟧
+          (C.d 0 1, in_eq (simp HomologicalComplex.d-comp-d))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X : C)
-      (n : ℕ) (hn : n ≐ 0) where
-    pub alternating_const_homology_data_zero-f-eq-zero :
-        (HomologicalComplex.sc ((alternating_const 𝒞).obj X) n).f ≐ 𝟘
-    alternating_const_homology_data_zero-f-eq-zero = in_eq (
-        simp
-          (ite-eq_left {c = (ComplexShape.down ℕ).Rel (ComplexShape.prev (ComplexShape.down ℕ) n) n}
-              {h = ComplexShape.Rel-decidable_rel_down ℕ ⦃dα = Nat.decidable_eq⦄ n
-                (ComplexShape.prev (ComplexShape.down ℕ) n)}
-              (of_eq-true (simp (out_eq hn, prev ℕ _, eq_self)))
-              {t = if Evenᵖ (ComplexShape.prev (ComplexShape.down ℕ) n) then 𝟙⟨ 𝒞 ⟩ X else 𝟘}
-              {e = 𝟘},
-            ite-eq_right {c = Evenᵖ (ComplexShape.prev (ComplexShape.down ℕ) n)} (
-              of_eq-false {p = Evenᵖ (ComplexShape.prev (ComplexShape.down ℕ) n)}
-                (simp (out_eq hn, prev ℕ _, Nat.not-Even-oneᵖ)))))
+  abbrev pub augment-cases_pair {ℓ} :
+      (motive : ℕ → ℕ → Type ℓ) (x y : ℕ) (h₁ : Unit {0} → motive 0 1)
+      (h₂ : (i j : ℕ) → motive (suc i) (suc j)) (h₃ : (x x'' : ℕ) → motive x x'')
+      → motive x y
+  augment-cases_pair motive x y h₁ h₂ h₃ = elim x as (λ x. motive x y) [
+    | zero ↦ dite (y ≡ᵖ 1) (Eq.ndrec_symm {motive = motive zero} (h₁ tt)) λ _. h₃ zero y
+    | suc n ↦
+        ChainComplex.augment-cases_on_succ {motive = motive (suc n)} y (h₂ n) λ _. h₃ (suc n) y
+  ]
 
-    pub alternating_const_homology_data_zero-g-eq-zero :
-        (HomologicalComplex.sc ((alternating_const 𝒞).obj X) n).g ≐ 𝟘
-    alternating_const_homology_data_zero-g-eq-zero = in_eq (
-        HomologicalComplex.shape ((alternating_const 𝒞).obj X) n
-          (ComplexShape.next (ComplexShape.down ℕ) n)
-          (simp (out_eq hn, next-Nat-zero, ↔-false λ x. one-ne-zero {α = ℕ} (dec x), logic) tt))
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+      (C : CochainComplex 𝒱 ℕ) {X : V} (f : X ⟶⟨ 𝒱 ⟩ C.X 0) (w : f ≫ C.d 0 1 ≐ 𝟘) where
+    -- We can "augment" a cochain complex by inserting an arbitrary object in degree zero
+    -- (shifting everything else up), along with a suitable differential.
+    abbrev pub augment : CochainComplex 𝒱 ℕ
+    augment = record {
+      X = Obj;
+      d = D;
+      shape' = sh;
+      d_comp_d'' =
+          unfold law in
+          λ i j k a b.
+            subst (λ k. D i j ≫ D j k ≐ 𝟘) (rel b)
+              (subst (λ j. D i j ≫ D j (j + 1) ≐ 𝟘) (rel a) (g i));
+    }
+      where
+        Obj : ℕ → V
+        Obj x = elim x [ zero ↦ X | suc i ↦ C.X i ]
 
-  -- The `n`-th homology of the alternating constant complex is `X` for `n ≡ 0`.
-  unfoldable pub alternating_const_homology_data_zero {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (X : C) (n : ℕ)
-      (hn : n ≐ 0)
-      → ShortComplex.HomologyData ⦃𝒞 = 𝒞⦄
-          (HomologicalComplex.sc ⦃𝒞 = 𝒞⦄ ((alternating_const 𝒞).obj X) n)
-  alternating_const_homology_data_zero 𝒞 X n hn =
-      let instance i𝒞 = 𝒞 in
-      ShortComplex.HomologyData.of_zeros (HomologicalComplex.sc ((alternating_const 𝒞).obj X) n)
-        (alternating_const_homology_data_zero-f-eq-zero X n hn)
-        (alternating_const_homology_data_zero-g-eq-zero X n hn)
+        D : (i j : ℕ) → Obj i ⟶⟨ 𝒱 ⟩ Obj j
+        D x x' =
+            augment-cases_pair (λ x x₃. Obj x ⟶⟨ 𝒱 ⟩ Obj x₃) x x' (λ _. f) (λ i j. C.d i j) λ _ _. 𝟘
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ where
-    instance pub has_homology_nat_obj_alternating_const :
-        (X : C) (n : ℕ) → HomologicalComplex.HasHomology ((alternating_const 𝒞).obj X) n
-    has_homology_nat_obj_alternating_const X n =
-        or_elim (Nat.Even.or-Odd n)
-          (elim n
-            as (λ x. Even x → HomologicalComplex.HasHomology ((alternating_const 𝒞).obj X) x) [
-              | zero ↦ λ _. recode (ShortComplex.HasHomology.mk (Nonempty.intro
-                    (alternating_const_homology_data_zero 𝒞 X 0 in_refl)))
-              | suc n ↦ λ h. recode (ShortComplex.HasHomology.mk (Nonempty.intro (
-                    alternating_const_homology_data_even_ne_zero 𝒞 X (n + 1) h
-                      λ q. one-ne-zero (Nat.add-eq-zero_iff.0 q).1)))
-            ])
-          λ h. recode (ShortComplex.HasHomology.mk (Nonempty.intro
-              (alternating_const_homology_data_odd 𝒞 X n h)))
+        rel : {i j : ℕ} → El ((ComplexShape.up ℕ).Rel i j) → i + 1 ≡ j
+        rel {i} {j} r = out_eq (subst El (ComplexShape.up-Rel ℕ i j) r)
 
-    -- The `n`-th homology of the alternating constant complex is `X` for `n ≢ 0`.
-    pub alternating_const-ExactAt :
-        (X : C) (n : ℕ) (hn : n ≢ 0) → HomologicalComplex.ExactAt ((alternating_const 𝒞).obj X) n
-    unfolding alternating_const_homology_data_even_ne_zero alternating_const_homology_data_odd
-        HomologicalComplex.ExactAtᵖ
-    alternating_const-ExactAt X n hn =
-        or_elim (Nat.Even.or-Odd n)
-          (λ h. enc (ShortComplex.Exact.mk (
-              in_ex (alternating_const_homology_data_even_ne_zero 𝒞 X n h hn)
-                (enc (IsZero.zero C ⦃𝒞 = 𝒞⦄)))))
-          λ h. enc (ShortComplex.Exact.mk
-              (in_ex (alternating_const_homology_data_odd 𝒞 X n h) (enc (IsZero.zero C ⦃𝒞 = 𝒞⦄))))
+        unrel : {i j : ℕ} → i + 1 ≡ j → El ((ComplexShape.up ℕ).Rel i j)
+        unrel {i} {j} e = subst El (sym (ComplexShape.up-Rel ℕ i j)) (in_eq e)
 
-  pub alternating_const_homology_zero-nat_cast-zero : ℕ# 0 ≐ 0
-  alternating_const_homology_zero-nat_cast-zero = in_refl
+        sh : (i j : ℕ) → ¬ El ((ComplexShape.up ℕ).Rel i j) → D i j ≐ 𝟘
+        sh zero zero n = in_eq refl
+        sh zero (suc zero) n = absurd (n (unrel refl))
+        sh zero (suc (suc j)) n = in_eq refl
+        sh (suc i) zero n = in_eq refl
+        sh (suc i) (suc j) n =
+            in_eq (HomologicalComplex.shape C i j λ r. n (unrel (ap suc (rel r))))
 
-  -- The `n`-th homology of the alternating constant complex is `X` for `n ≡ 0`.
-  unfoldable pub alternating_const_homology_zero {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ (X : C)
-      → HomologicalComplex.homology ⦃𝒞 = 𝒞⦄ ((alternating_const 𝒞).obj X) 0 ≅⟨ 𝒞 ⟩ X
-  unfolding alternating_const_homology_data_zero
-  alternating_const_homology_zero 𝒞 X =
-      let instance i𝒞 = 𝒞 in
-      ShortComplex.LeftHomologyData.homology_iso
-        (alternating_const_homology_data_zero 𝒞 X 0 in_refl).left
-        ⦃homS = ShortComplex.HasHomology.dec _ (has_homology_nat_obj_alternating_const X 0).out⦄
+        g : (i : ℕ) → D i (i + 1) ≫ D (i + 1) (i + 1 + 1) ≐ 𝟘
+        g zero = w
+        g (suc i) = in_eq (HomologicalComplex.d-comp-d C i (i + 1) (i + 1 + 1))
 
-pub from ChainComplex use
-    has_homology_nat_obj_alternating_const as ChainComplex-has_homology_nat_obj_alternating_const
+    pub augment-X-zero : augment.X 0 ≡ X
+    augment-X-zero = refl
 
--- The alternating face complex of the constant complex is the alternating constant complex.
-unfoldable pub alternating_face_map_complex_const {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-    → Functor.const (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞 ⋙ alternating_face_map_complex 𝒞
-      ≅ᶠ ChainComplex.alternating_const 𝒞
-unfolding AlternatingFaceMapComplex.map AlternatingFaceMapComplex.obj_d CategoryStruct-comp
-    HomologicalComplex.comp SimplicialObject.δ
-alternating_face_map_complex_const {C} 𝒞 =
-    let instance i𝒞 = 𝒞 in
-    NatIso.of_components
-      (λ X.
-        HomologicalComplex.Hom.iso_of_components (λ x. Iso.refl 𝒞 _)
-          λ _ i a. rw (← out_eq a) (
-            in_eq (
-              simp
-                (ite-eq_left {h = ComplexShape.Rel-decidable_rel_down ℕ i (i + 1)}
-                    (simp (Nat.add_left_cancel_iffᵖ {m = 1} {k = 1} {n = i}) in_refl),
-                  ite-cond_congr {s = Nat.decidable_pred_even (i + 1)} {x = 𝟙⟨ 𝒞 ⟩ X} {y = 𝟘}
-                    (Nat.Even.add-oneᵖ {n = i}),
-                  ite-not (Evenᵖ i) (𝟙⟨ 𝒞 ⟩ X) 𝟘,
-                  Category.id-comp (if Evenᵖ i then 𝟘 else 𝟙⟨ 𝒞 ⟩ X),
-                  alternating_face_map_complex-obj-d
-                    ((Functor.const (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞).obj X) i,
-                  ← Finset.sum-smul {R = ℤ}
-                    {f = λ n.
-                      ◌^◌ ⦃i = NPow.to_pow ⦃npM = Int.monoid.to_npow⦄⦄
-                        (-#◌ ⦃negR = Int.has_neg⦄ ⦃ncR = Int.has_nat_cast⦄ 1) n.val}
-                    {s = Finset.univ ⦃ftα = Fin.fintype (i + 2)⦄} {x = 𝟙⟨ 𝒞 ⟩ X},
-                  Fin.sum-neg-one-pow ℤ (i + 2),
-                  ite-cond_congr {α = ℤ} {c = Evenᵖ i} {s = Nat.decidable_pred_even (i + 2)} {x = 𝟘}
-                    {y = 𝟙} (rw (Nat.Even.add-oneᵖ, Nat.Even.add-oneᵖ, not-notᵖ)),
-                  ite-smul (Evenᵖ i) (𝟙⟨ 𝒞 ⟩ X) (𝟘 {α = ℤ}) 𝟙, zero-smul ℤ (𝟙⟨ 𝒞 ⟩ X),
-                  one-smul ℤ (𝟙⟨ 𝒞 ⟩ X), Category.comp-id (if Evenᵖ i then 𝟘 else 𝟙⟨ 𝒞 ⟩ X))
-                (by_em (El (Evenᵖ i))
-                  (λ p.
-                    grind only
-                      (ite-eq_left p, ite-eq_left p, Category.comp-id, zero-smul ℤ (𝟙⟨ 𝒞 ⟩ X)))
-                  λ q.
-                    grind only
-                      (ite-eq_right q, ite-eq_right q, Category.comp-id, one-smul ℤ (𝟙⟨ 𝒞 ⟩ X))))))
-      λ X Y f. in_eq (HomologicalComplex.hom_ext _ _ λ i. rw (Category.comp-id, Category.id-comp))
+    pub augment-X-succ : (i : ℕ) → augment.X (i + 1) ≡ C.X i
+    augment-X-succ i = refl
 
-pub mod ChainComplex where
-  -- `(alternating_const 𝒞).obj X` is homotopy equivalent to the chain complex
-  -- `(single₀ 𝒞).obj X`.
-  unfoldable pub alternating_const_homotopy_equiv {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-      ⦃zoC : HasZeroObject 𝒞⦄ (X : C)
-      → let instance i𝒞 = 𝒞 in HomotopyEquiv ((alternating_const 𝒞).obj X) ((single₀ 𝒞).obj X)
-  alternating_const_homotopy_equiv 𝒞 X =
-      let instance i𝒞 = 𝒞 in
-      HomotopyEquiv.trans
-        (HomotopyEquiv.of_iso (Iso.symm (Iso.app (alternating_face_map_complex_const 𝒞) X)))
-        (SimplicialObject.Augmented.ExtraDegeneracy.homotopy_equiv
-          (SimplicialObject.Augmented.ExtraDegeneracy.const 𝒞 X))
+    pub augment-d-zero-one : augment.d 0 1 ≡ f
+    augment-d-zero-one = refl
+
+    pub augment-d-succ-succ : (i j : ℕ) → augment.d (i + 1) (j + 1) ≡ C.d i j
+    augment-d-succ-succ i j = refl
+
+    -- Truncating an augmented cochain complex is isomorphic (with components the identity)
+    -- to the original complex.
+    unfoldable pub truncate_augment : (truncate 𝒱).obj augment ≅⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C
+    truncate_augment = record {
+      hom = ⇑ (record {
+        f = λ x. 𝟙⟨ 𝒱 ⟩ (C.X x);
+        comm'' = λ _ _ _. in_eq (rw (Category.id-comp, Category.comp-id));
+      });
+      inv = ⇑ (record {
+        f = λ x. 𝟙⟨ 𝒱 ⟩ (C.X x);
+        comm'' = λ _ _ _. in_eq (rw (Category.id-comp, Category.comp-id));
+      });
+      hom_inv_id' = in_eq (
+          HomologicalComplex.hom_ext _ _
+            λ i. simp (HomologicalComplex.comp-f, HomologicalComplex.id-f, Category.id-comp));
+      inv_hom_id' = in_eq (
+          HomologicalComplex.hom_ext _ _
+            λ i. simp (HomologicalComplex.comp-f, HomologicalComplex.id-f, Category.id-comp));
+    }
+
+    pub truncate_augment-hom-f : (i : ℕ) → (⇓ truncate_augment.hom).f i ≡ 𝟙⟨ 𝒱 ⟩ (C.X i)
+    unfolding CategoryStruct-id truncate_augment
+    truncate_augment-hom-f i = refl
+
+    pub truncate_augment-inv-f :
+        (i : ℕ) → (⇓ truncate_augment.inv).f i ≡ 𝟙⟨ 𝒱 ⟩ (((truncate 𝒱).obj augment).X i)
+    unfolding CategoryStruct-id truncate_augment
+    truncate_augment-inv-f i = refl
+
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+    mod _ (C : CochainComplex 𝒱 ℕ) where
+      pub CochainComplex-d-succ-succ-zero : (i : ℕ) → C.d 0 (i + 2) ≡ 𝟘
+      CochainComplex-d-succ-succ-zero i = HomologicalComplex.shape C 0 (i + 2) λ h.
+          ne_of_lt (Nat.one-lt-succ-succ i)
+            (rw (zero-add 𝟙) at (out_eq (rw (ComplexShape.up-Rel ℕ 0 (i + 2)) at h)))
+
+      -- Augmenting a truncated complex with the original object and morphism is isomorphic
+      -- (with components the identity) to the original complex.
+      unfoldable pub augment_truncate :
+          augment ((truncate 𝒱).obj C) (C.d 0 1) (in_eq (HomologicalComplex.d-comp-d C 0 1 (1 + 1)))
+          ≅⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C
+      augment_truncate = record {
+        hom = ⇑ (record {
+          f = φ;
+          comm'' = λ i j r. in_eq (subst (λ j. φ i ≫ C.d i j ≡ A.d i j ≫ φ j) (out_eq r) (c₁ i));
+        });
+        inv = ⇑ (record {
+          f = ψ;
+          comm'' = λ i j r. in_eq (subst (λ j. ψ i ≫ A.d i j ≡ C.d i j ≫ ψ j) (out_eq r) (c₂ i));
+        });
+        hom_inv_id' = in_eq (
+            HomologicalComplex.hom_ext _ _
+              λ i. rw (HomologicalComplex.comp-f, HomologicalComplex.id-f) (hi i));
+        inv_hom_id' = in_eq (
+            HomologicalComplex.hom_ext _ _
+              λ i. rw (HomologicalComplex.comp-f, HomologicalComplex.id-f) (ih i));
+      }
+        where
+          T : CochainComplex 𝒱 ℕ
+          T = (truncate 𝒱).obj C
+
+          A : CochainComplex 𝒱 ℕ
+          A = augment T (C.d 0 1) (in_eq (HomologicalComplex.d-comp-d C 0 1 (1 + 1)))
+
+          w : C.d 0 1 ≫ T.d 0 1 ≡ 𝟘
+          w = HomologicalComplex.d-comp-d C 0 1 (1 + 1)
+
+          φ : (x : ℕ) → A.X x ⟶⟨ 𝒱 ⟩ C.X x
+          φ x = elim x as (λ x. A.X x ⟶⟨ 𝒱 ⟩ C.X x) [
+            | zero ↦ 𝟙⟨ 𝒱 ⟩ (A.X 0)
+            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (A.X (n + 1))
+          ]
+
+          ψ : (x : ℕ) → C.X x ⟶⟨ 𝒱 ⟩ A.X x
+          ψ x = elim x as (λ x. C.X x ⟶⟨ 𝒱 ⟩ A.X x) [
+            | zero ↦ 𝟙⟨ 𝒱 ⟩ (C.X 0)
+            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (C.X (n + 1))
+          ]
+
+          e0 : A.d 0 1 ≡ C.d 0 1
+          e0 = augment-d-zero-one T (C.d 0 1) (in_eq w)
+
+          es : (n : ℕ) → A.d (suc n) (suc n + 1) ≡ C.d (suc n) (suc n + 1)
+          es n = augment-d-succ-succ T (C.d 0 1) (in_eq w) n (n + 1)
+
+          c₁ : (i : ℕ) → φ i ≫ C.d i (i + 1) ≡ A.d i (i + 1) ≫ φ (i + 1)
+          c₁ zero = Category.id-comp _ ∙ sym (Category.comp-id _ ∙ e0)
+          c₁ (suc n) = Category.id-comp _ ∙ sym (Category.comp-id _ ∙ es n)
+
+          c₂ : (i : ℕ) → ψ i ≫ A.d i (i + 1) ≡ C.d i (i + 1) ≫ ψ (i + 1)
+          c₂ zero = Category.id-comp _ ∙ e0 ∙ sym (Category.comp-id _)
+          c₂ (suc n) = Category.id-comp _ ∙ es n ∙ sym (Category.comp-id _)
+
+          hi : (x : ℕ) → φ x ≫ ψ x ≡ 𝟙⟨ 𝒱 ⟩ (A.X x)
+          hi zero = Category.id-comp _
+          hi (suc n) = Category.id-comp _
+
+          ih : (x : ℕ) → ψ x ≫ φ x ≡ 𝟙⟨ 𝒱 ⟩ (C.X x)
+          ih zero = Category.id-comp _
+          ih (suc n) = Category.id-comp _
+
+      pub augment_truncate-hom-f-zero : (⇓ augment_truncate.hom).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-hom-f-zero = refl
+
+      pub augment_truncate-hom-f-succ :
+          (i : ℕ) → (⇓ augment_truncate.hom).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-hom-f-succ i = refl
+
+      pub augment_truncate-inv-f-zero : (⇓ augment_truncate.inv).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-inv-f-zero = refl
+
+      pub augment_truncate-inv-f-succ :
+          (i : ℕ) → (⇓ augment_truncate.inv).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
+      unfolding CategoryStruct-id augment_truncate
+      augment_truncate-inv-f-succ i = refl
+
+    -- A chain map from a single object cochain complex in degree zero to a cochain complex
+    -- can be reinterpreted as a cochain complex.
+    --
+    -- This is the inverse construction of `to_truncate`.
+    unfoldable pub from_single₀_as_complex :
+        ⦃zoV : HasZeroObject 𝒱⦄ (C : CochainComplex 𝒱 ℕ) (X : V)
+        (f : (single₀ 𝒱).obj X ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C)
+        → CochainComplex 𝒱 ℕ
+    from_single₀_as_complex C X f =
+        augment C (⟦ from_single₀_equiv C X ⟧ f).0 (⟦ from_single₀_equiv C X ⟧ f).1
 
 -- ── rulesets
-pub ruleset simps = (HomologicalComplex.alternating_const-i_cycles-Even-comp,
-    HomologicalComplex.alternating_const-i_cycles-Odd-comp,
-    HomologicalComplex.alternating_const-i_cycles-Odd-comp_assoc,
-    HomologicalComplex.alternating_const-i_cycles-Odd-comp_apply,
-    HomologicalComplex.alternating_const-i_cycles-Even-comp_assoc,
-    HomologicalComplex.alternating_const-i_cycles-Even-comp_apply)
+pub ruleset simps = (ChainComplex.augment-d-succ-succ, ChainComplex.augment_truncate-hom-f-zero,
+    ChainComplex.augment_truncate-inv-f-succ, CochainComplex.truncate_augment-inv-f,
+    ChainComplex.truncate_augment-hom-f, CochainComplex.augment_truncate-hom-f-zero,
+    CochainComplex.augment_truncate-inv-f-succ, CochainComplex.augment_truncate-hom-f-succ,
+    CochainComplex.CochainComplex-d-succ-succ-zero, ChainComplex.truncate_augment-inv-f,
+    ChainComplex.augment_truncate-inv-f-zero, ChainComplex.ChainComplex-d-succ-succ-zero,
+    CochainComplex.truncate_augment-hom-f, ChainComplex.augment_truncate-hom-f-succ,
+    CochainComplex.augment_truncate-inv-f-zero)

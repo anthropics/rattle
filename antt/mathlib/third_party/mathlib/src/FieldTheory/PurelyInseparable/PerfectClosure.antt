@@ -3,203 +3,227 @@
 -- Authors: Jz Pan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basic results about relative perfect closure
+-- # Tower law for purely inseparable extensions
 --
--- This file contains basic results about relative perfect closures.
---
--- ## Main definitions
---
--- - `perfect_closure`: the relative perfect closure of `F` in `E`, it consists of the elements
---   `x` of `E` such that there exists a natural number `n` such that `x ^ (ring_exp_char F) ^ n`
---   is contained in `F`, where `ring_exp_char F` is the exponential characteristic of `F`.
---   It is also the maximal purely inseparable subextension of E / F (`le-perfect_closure_iff`).
+-- This file contains results related to `Field.sep_degree`, `Field.insep_degree` and the tower law.
 --
 -- ## Main results
 --
--- - `le-perfect_closure_iff`: an intermediate field of E / F is contained in the relative perfect
---   closure of `F` in `E` if and only if it is purely inseparable over `F`.
+-- - `Field.lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic`: the separable degrees satisfy the
+--   tower law: [E:F]ₛ [K:E]ₛ = [K:F]ₛ.
 --
--- - `perfect_closure-perfect_ring`, `perfect_closure-perfect_field`: if `E` is a perfect field,
---   then the
---   (relative) perfect closure `perfect_closure F E` is perfect.
+-- - `Field.lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic`:
+--   `Field.fin_insep_degree-mul-fin_insep_degree_of_IsAlgebraic`: the inseparable degrees satisfy
+--   the tower law: [E:F]ᵢ [K:E]ᵢ = [K:F]ᵢ.
 --
--- - `IntermediateField.IsPurelyInseparable-adjoin_iff_pow-mem`: if `F` is of exponential
---   characteristic `q`, then F(S) / F is a purely inseparable extension if and only if for any
---   `x ∈ S`, `x ^ (q ^ n)` is contained in `F` for some `n : ℕ`.
+-- - `IntermediateField.sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable`,
+--   `IntermediateField.sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable'`:
+--   if K / E / F is a field extension tower, such that E / F is purely inseparable, then
+--   for any subset `S` of `K` such that F(S) / F is algebraic, the E(S) / E and F(S) / F have
+--   the same separable degree. In particular, if `S` is an intermediate field of K / F such that
+--   S / F is algebraic, the E(S) / E and S / F have the same separable degree.
+--
+-- - `minpoly-map-eq_of_IsSeparable_of_IsPurelyInseparable`: if K / E / F is a field extension
+--   tower, such that E / F is purely inseparable, then for any element `x` of `K` separable over
+--   `F`, it has the same minimal polynomials over `F` and over `E`.
+--
+-- - `Polynomial.Separable.map-Irreducible_of_IsPurelyInseparable`: if E / F is purely inseparable,
+--   `f` is a separable irreducible polynomial over `F`, then it is also irreducible over `E`.
 --
 -- ## Tags
 --
 -- separable degree, degree, separable closure, purely inseparable
 
-use mathlib.Algebra.CharP.Algebra.ExpChar
-from mathlib.Algebra.CharP.Defs use ExpChar, ring_exp_char, ring_exp_char-eq, ring_exp_char-exp_char
-from mathlib.Algebra.CharP.Frobenius use frobenius_def, iterate_frobenius-one
-from mathlib.Algebra.CharP.IntermediateField use IntermediateField-exp_char'
-from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.Field.Subfield.Defs use SubfieldClass-to_inv_mem_class
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom
-use mathlib.Algebra.Group.Monoid.NPow
-use mathlib.Algebra.Group.Submonoid.Operations.MonoidHom
-use mathlib.Algebra.Ring.Defs.CommRing
+from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.CharP.Defs use ExpChar
+from mathlib.Algebra.CharP.Lemmas use sum-pow-char-pow
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-mere
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.GroupWithZero.Associated use ◌~ᵤ◌
+use mathlib.Algebra.GroupWithZero.Units.Basic.Ne
+use mathlib.Algebra.Module.Submodule.Ker.LinearMap
 use mathlib.Algebra.Ring.Defs.Ring
-use mathlib.Algebra.Ring.Defs.Semiring
-use mathlib.Algebra.Ring.Equiv.RingEquiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subring.Defs use Subring-set_like
+from mathlib.Algebra.Ring.Subring.Defs use Subring
 use mathlib.Algebra.Ring.Subring.Defs.Subring
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-no_zero_divisors
-use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-from mathlib.Base.Std.Equivs use equiv_right
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.Sets.Finset
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use ◌⦅◌⦆
-from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
-from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed-perfect_field, IsAlgClosure
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+use mathlib.Data.Set.Operations.Set
+from mathlib.FieldTheory.IntermediateField.Basic use
+    IntermediateField, IntermediateField-is_scalar_tower, IntermediateField-is_scalar_tower_bot,
+    IntermediateField-is_scalar_tower_mid, IntermediateField-module'
+use mathlib.FieldTheory.IntermediateField.Basic.Subfield
+from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
+    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-coded, AlgebraicClosure-field,
+    AlgebraicClosure-is_alg_closed, AlgebraicClosure-is_algebraic, AlgebraicClosure-is_scalar_tower
 use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosure
-use mathlib.FieldTheory.IsSepClosed.IsSepClosure
-from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-aeval, minpoly-monic
-from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd
-from mathlib.FieldTheory.Perfect use PerfectField, PerfectField-to_perfect_ring, PerfectRing
-use mathlib.FieldTheory.Perfect.PerfectRing
-use mathlib.FieldTheory.PurelyInseparable as Up
-from mathlib.FieldTheory.PurelyInseparable.Basic use IsPurelyInseparable
-from mathlib.FieldTheory.Separable use
-    Algebra-IsSeparable-is_algebraic, IntermediateField-is_separable_tower_bot, IsSeparable
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-irreducible, minpoly-monic
+from mathlib.FieldTheory.Minpoly.Field use
+    minpoly-dvd-map_of_IsScalarTower, minpoly-eq_of_Irreducible
+from mathlib.FieldTheory.Normal.Defs use Normal-to_is_algebraic
+from mathlib.FieldTheory.PurelyInseparable.Basic use
+    IsPurelyInseparable, IsPurelyInseparable-mere, IsPurelyInseparable-normal,
+    separable_closure-adjoin-eq_of_IsAlgebraic,
+    separable_closure-adjoin-eq_of_IsAlgebraic_of_IsSeparable,
+    separable_closure-is_purely_inseparable
+use mathlib.FieldTheory.PurelyInseparable.Basic.IsPurelyInseparable
+from mathlib.FieldTheory.Separable use Algebra-IsSeparable-is_algebraic, IsSeparable, IsSeparableᵖ
 use mathlib.FieldTheory.Separable.IsSeparable
-from mathlib.FieldTheory.SeparableClosure use le-separable_closure_iff, separable_closure
-from mathlib.FieldTheory.SeparableDegree use minpoly-nat_sep_degree-eq-one_iff_pow-mem
+from mathlib.FieldTheory.SeparableClosure use
+    separable_closure, separable_closure-eq-restrict_scalars_of_IsSeparable,
+    separable_closure-is_separable, separable_closure-map-eq_of_separable_closure-eq-bot,
+    separable_closure-separable_closure-eq-bot
 from mathlib.Instances.Parts.Commutative use
-    algebra_homs, algebras, basics, commutative_algebra, complete_lattices, domains, fields,
-    monoid_homs, sets, submodules
+    algebras, basics, cardinals, commutative_algebra, domains, fields, finsupps, lattices,
+    linear_maps, monoid_homs, naturals, subrings
 from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+use mathlib.LinearAlgebra.Dimension.Basic.LinearEquiv
+use mathlib.LinearAlgebra.Dimension.Basic.Module
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-use mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
+from mathlib.LinearAlgebra.Dimension.Free use lift-rank-mul-lift-rank
 from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndepOn
+from mathlib.Order.Lattice.Nat use Nat-lattice
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, Algebra, Algebra-id,
-    Algebra-to_module, CommMonoid-to_monoid, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommSemiring-to_semiring, DivisionRing-to_division_semiring, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, InvOneClass-to_inv, IsDomain-to_no_zero_divisors, Monoid-to_mul_one_class,
-    NPow-npow, Nat-has_add, Nat-monoid, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_assoc_semiring, NonAssocSemiring-to_mul_zero_one_class,
-    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_sub_neg_monoid, algebra_map, inv-mem, inv-pow, is_domain_of_semifield,
-    is_reduced_of_no_zero_divisors, map-pow, map-zero, pow-mem, pow-mul, pow-one, pow-succ',
-    ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddZero-to_zero, AlgEquiv-fun_like-coe, AlgHom-to_ring_hom, Algebra, Algebra-id,
+    Algebra-to_module, Algebra-to_smul, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
+    IsDomain-to_no_zero_divisors, IsScalarTower, MonoidHomClass-to_mul_hom_class,
+    MulZeroOneClass-to_mul_zero_class, Nat-mul_zero_one_class, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
+    NonAssocSemiring-to_mul_zero_one_class, Polynomial-coded, Polynomial-semiring,
+    Ring-to_add_comm_group, Ring-to_non_assoc_ring, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
+    algebra_map, eq-zero_of_pow-eq-zero, map-mul, map-pow, map-zero, mul-one, mul-pow, one-mul,
+    pow-add, pow-mem, pow-mul, zero-pow, zero-smul, ∑∈, ◌[X], ◌→*₀◌, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap_proof, dec, decode, enc, eqv, iff_by, in_all, in_and, in_eq, in_ex, in_refl,
-    in_true, obtain, out_eq, out_ex, refl, subst, sym, ℕ, ∃, ∥∥₁_map, ↥◌, ◌+◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, by_em, fun_ext, in_eq, in_exists, nonempty_elim, obtain, out_eq, refl, subst,
+    subst⁻¹, sym, ℕ, ∃, ∥∥₁_map, 𝟘, -◌, ↥◌, ◌*◌, ◌-◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_lattice,
-    Finite-of_fintype, Finset, Finset-set_like-sort, Injectiveᵖ, Nat-preorder, OrderBot-to_bot,
-    OrderTop-to_top, SemilatticeInf-to_min, Set, Surjectiveᵖ, ge_of_eq, i_sup, i_sup-le,
-    inf-le_left, inf-le_right, le_antisymm, le_refl, sup-le, top_unique, ⊤, ⊥ₒ, ◌''◌, ◌∘◌, ◌⊆◌,
-    ⟮◌，◌⟯, ⨆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    Finset-set_like, Set, Set-Elem-sort, WithBot-coded, WithBot-preorder, le_of_eq, ne_of_gt, ◌→₀◌,
+    ◌∘◌, ｛◌｝ˢ
 from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-is_integral
-from mathlib.RingTheory.FiniteType use CommRing-orzech_property
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
-use mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral
-use mathlib.RingTheory.SimpleRing.Basic.DivisionRing
-use std.Logic.Iff
-pub mod AlgEquiv where
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use symm, to_alg_hom
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use trans
+use mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral
+from mathlib.SetTheory.Cardinal.Defs use Cardinal
+mod AlgEquiv where
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use symm, to_linear_equiv
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
+      of_injective, of_injective_field, of_left_inverse
 mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use commutes
+  pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use mem-field_range
   unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use to_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict, range
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
 
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin-eq-span, top-to_submodule
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
   pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
   pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.Algebra use
       cast_intermediate_field
-
-  pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic
 
   pub mod IsIntegral where
     pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
 
-pub mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use linear_independent, mk, span-eq
-  pub from mathlib.LinearAlgebra.Basis.VectorSpace.Basis use extend, extend_apply_self
+  pub mod IsSeparable where
+    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use is_algebraic, is_separable
+
+mod Associated where
+  pub from mathlib.Algebra.GroupWithZero.Associated.Associated use Irreducible-iff, fold, map
+  pub from mathlib.FieldTheory.Separable.Associated use separable
+
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use linear_independent
+  pub from mathlib.LinearAlgebra.Basis.VectorSpace.Basis use exists_Basis
+
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-id, lift-one
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-Injective
+  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat, to_nat-lift
+
+mod ExpChar where
+  pub from mathlib.Algebra.CharP.Algebra.ExpChar use of_Injective-algebra_map
+  pub from mathlib.Algebra.CharP.Defs.ExpChar use exists, pow-pos
 
 pub mod Field where
   pub from mathlib.Algebra.Field.Defs.Field use to_division_ring, to_semifield
+  pub from mathlib.FieldTheory.PurelyInseparable.Basic.Field use fin_sep_degree-eq
+  pub from mathlib.FieldTheory.SeparableDegree.Field use fin_sep_degree-eq-finrank_of_IsSeparable
+  unfoldable pub from mathlib.FieldTheory.SeparableClosure.Field use
+      fin_insep_degree, insep_degree, sep_degree
 
-mod Finite where
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
 
-  pub mod Set where
-    pub from mathlib.Data.Set.Finite.Range.Finite.Set use finite_range
+mod Finsupp where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use on_finset-sum
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use
+      ext, not_mem-support_iff, on_finset, on_finset_apply, zero_apply
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination_apply
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
 
 pub mod IntermediateField where
-  pub from mathlib.Algebra.CharP.IntermediateField.IntermediateField use exp_char'
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
-      adjoin-to_subalgebra_of_IsAlgebraic
   pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
-      FiniteDimensional-adjoin, adjoin-finrank
+      adjoin-finrank, rank-top'
   pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, adjoin-le_iff, adjoin-univ, adjoin_simple_le_iff, mem-adjoin_simple_self, mem-bot,
-      subset-adjoin, top-to_subalgebra
+      adjoin, adjoin-adjoin_comm, adjoin-le_iff, adjoin_self, restrict_scalars-adjoin_of_AlgEquiv,
+      subset-adjoin
+  pub from mathlib.FieldTheory.IntermediateField.Algebraic.IntermediateField use minpoly-eq
   pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra', algebra_subtype_mem, equiv_of_eq, ext, intermediate_field_map, map-le_iff_le-comap,
+      algebra', algebra_subtype_mem, coe-algebra_map_apply, equiv_map,
+      extend_scalars-restrict_scalars, is_scalar_tower, module', restrict_scalars-Injective,
       to_field
-  pub from mathlib.FieldTheory.PurelyInseparable.Basic.IntermediateField use
-      eq-bot_of_IsPurelyInseparable_of_IsSeparable
-  pub from mathlib.FieldTheory.Separable.IntermediateField use is_separable_tower_bot
-  pub from mathlib.FieldTheory.SeparableClosure.IntermediateField use
-      IsSeparable-adjoin_iff_IsSeparable
+  pub from mathlib.FieldTheory.LinearDisjoint.IntermediateField use LinearDisjoint
+  pub from mathlib.FieldTheory.PurelyInseparable.PerfectClosure.IntermediateField use
+      IsPurelyInseparable-adjoin_iff_pow-mem
   pub from mathlib.FieldTheory.SeparableDegree.IntermediateField use
       IsSeparable-adjoin_simple_iff_IsSeparable
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use gi
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra'-cast, algebra_subtype_mem-cast, comap, copy, map, val
+      algebra'-cast, algebra_subtype_mem-cast, extend_scalars, restrict_scalars, val
 
-pub mod IsPurelyInseparable where
-  pub from mathlib.FieldTheory.PurelyInseparable.Basic.IsPurelyInseparable use
-      iff_pow-mem, is_algebraic
+  pub mod LinearDisjoint where
+    pub from mathlib.FieldTheory.LinearDisjoint.IntermediateField.LinearDisjoint use
+        adjoin-rank-eq-rank_left_of_IsAlgebraic_left,
+        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_left, of_Basis_left
+
+mod Irreducible where
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Irreducible use nat_degree-pos
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use ne-zero
+
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom_apply
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply, of_algebra_map-eq
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
 
 pub mod LinearIndependent where
-  pub from mathlib.LinearAlgebra.Dimension.OrzechProperty.LinearIndependent use
-      of_top-le-span_of_card-eq-finrank
+  pub from mathlib.FieldTheory.PurelyInseparable.PerfectClosure.LinearIndependent use
+      map-pow-ExpChar-pow_of_IsSeparable'
   pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use map'
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use
-      LinearIndepOn-id, comp, iff_Finset-LinearIndependent, injective, of_comp
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use iff
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use fun_like-coe
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot_of_Injective
-  unfoldable pub from mathlib.Algebra.CharP.Frobenius.LinearMap use iterate_frobenius
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use map-aeval-eq-aeval-map
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use nat_degree-map-eq_of_Injective
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use IsUnit-C
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      leading_coeff-ne-zero, nat_degree-pos_iff_degree-pos
   pub from mathlib.Algebra.Polynomial.Div.Polynomial use eq_of_Monic_of_dvd_of_nat_degree-le
   pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
-  pub from mathlib.FieldTheory.SeparableDegree.Polynomial use nat_sep_degree
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use nat_degree-map
+  pub from mathlib.FieldTheory.Separable.Polynomial use Separable
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map_ring_hom
 
   pub mod Monic where
     pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use map
 
 mod RingHom where
-  pub from mathlib.Algebra.CharP.Algebra.RingHom use exp_char
-  pub from mathlib.Algebra.CharP.Frobenius.RingHom use iterate_frobenius_comm, map-frobenius
   pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use mem-range
   pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
   unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
@@ -207,714 +231,528 @@ mod RingHom where
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
       cast_of_class_subsemiring
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem, subset-univ
-  pub from mathlib.Data.Set.Image.Set use
-      image-singleton, image-univ, range-comp, range-comp-subset-range
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-image, mem-image_of_mem, mem-range, mem-range_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Subalgebra where
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use comap, copy, map, val
-  unfoldable pub from mathlib.FieldTheory.PurelyInseparable.Basic.Subalgebra use perfect_closure
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use set_like-coe
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use image-span-subset-span
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le, span_mono
-
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use closure-eq
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use copy
-
-mod Subsemiring where
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use comap, map
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy, of_class, subtype
-
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use mk, property
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
-
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
-  pub from mathlib.FieldTheory.Perfect.Surjective use frobenius
-
-mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ where
-  pub perfect_closure-inv-mem'-exp_char : ExpChar E (ring_exp_char F)
-  perfect_closure-inv-mem'-exp_char =
-      ExpChar.of_Injective-algebra_map (RingHom.injective (algebra_map F E)) (ring_exp_char F)
-
-  pub perfect_closure-inv-mem' :
-      let instance i = perfect_closure-inv-mem'-exp_char in
-      (x : E)
-      → x ∈ (Subalgebra.perfect_closure F E (ring_exp_char F)).carrier
-      → x ⁻¹ ∈ (Subalgebra.perfect_closure F E (ring_exp_char F)).carrier
-  unfolding AlgHom.range Algebra.of_id SetLike.coe Subalgebra.perfect_closure
-  perfect_closure-inv-mem' x a = obtain (out_ex a) λ n hx. in_ex n (
-      rw (inv-pow {α = E} _)
-        (inv-mem {S = IntermediateField F E} {s = ⊥ₒ} {x = x ^ ring_exp_char F ^ n} hx))
-
-  -- The relative perfect closure of `F` in `E`, consists of the elements `x` of `E` such that there
-  -- exists a natural number `n` such that `x ^ (ring_exp_char F) ^ n` is contained in `F`, where
-  -- `ring_exp_char F` is the exponential characteristic of `F`. It is also the maximal purely
-  -- inseparable subextension of E / F (`le-perfect_closure_iff`).
-  unfoldable pub perfect_closure : IntermediateField F E
-  perfect_closure = record {
-    to_subalgebra =
-        Subalgebra.perfect_closure {ℓ, κ} F ⦃cR = cF⦄ E ⦃cA = cE⦄
-          ⦃sR = Semifield-to_comm_semiring ⦃i = Field.to_semifield {ℓ} {K = F} ⦃fK = fF⦄⦄⦄
-          ⦃sA = Semifield-to_comm_semiring ⦃i = Field.to_semifield {κ} {K = E} ⦃fK = fE⦄⦄⦄
-          ⦃algRA = algFE⦄
-          (ring_exp_char {ℓ} F ⦃cR = cF⦄
-            ⦃sR = Semiring.to_non_assoc_semiring {ℓ} {α = F}
-              ⦃i = CommSemiring-to_semiring
-                ⦃i = Semifield-to_comm_semiring ⦃i = Field.to_semifield {ℓ} {K = F} ⦃fK = fF⦄⦄⦄⦄⦄)
-          ⦃ecAp = perfect_closure-inv-mem'-exp_char⦄;
-    inv_mem'' = perfect_closure-inv-mem';
-  }
-
-mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ where
-  pub mem-perfect_closure_iff : {x : E}
-      → x ∈ perfect_closure F E
-        ↔ ∃ λ (n : ℕ). x ^ ring_exp_char F ^ n ∈ RingHom.range (algebra_map F E)
-  unfolding RingHom.range RingHom.range_s SetLike.coe Subalgebra.perfect_closure Subring.copy
-      Subsemiring.copy perfect_closure ◌∈ᵖ◌
-  mem-perfect_closure_iff = (dec, enc)
-
-  pub mem-perfect_closure_iff_pow-mem : (q : ℕ) ⦃ecFq : ExpChar F q⦄ {x : E}
-      → x ∈ perfect_closure F E ↔ ∃ λ (n : ℕ). x ^ q ^ n ∈ RingHom.range (algebra_map F E)
-  mem-perfect_closure_iff_pow-mem q = rw (← ring_exp_char-eq F q) mem-perfect_closure_iff
-
-  -- An element is contained in the relative perfect closure if and only if its minimal polynomial
-  -- has separable degree one.
-  pub mem-perfect_closure_iff_nat_sep_degree-eq-one :
-      {x : E} → x ∈ perfect_closure F E ↔ Polynomial.nat_sep_degree (minpoly F x) ≡ 1
-  mem-perfect_closure_iff_nat_sep_degree-eq-one =
-      Iff.trans mem-perfect_closure_iff
-        (Iff.symm (minpoly-nat_sep_degree-eq-one_iff_pow-mem (ring_exp_char F)))
-
-pub mod IsPurelyInseparable where
-  -- A field extension E / F is purely inseparable if and only if the relative perfect closure of
-  -- `F` in `E` is equal to `E`.
-  pub iff_perfect_closure-eq-top {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄
-      → IsPurelyInseparable F E ↔ perfect_closure F E ≡ ⊤
-  unfolding IntermediateField.copy IntermediateField.gi RingHom.range RingHom.range_s Set.univ
-      Subalgebra.copy Subalgebra.perfect_closure Subring.copy Subsemiring.copy perfect_closure ◌∈ᵖ◌
-      ◌≤ᵖ◌
-  iff_perfect_closure-eq-top {F} =
-      Iff.trans (iff_pow-mem _ (ring_exp_char F))
-        (λ H. top_unique (dec (in_all₂ λ x _. enc (H x))), λ H x. dec (ge_of_eq H ⬝ x ⬝ in_true))
-
--- The relative perfect closure of `F` in `E` is purely inseparable over `F`.
-instance pub perfect_closure-is_purely_inseparable {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄
-    → IsPurelyInseparable F (↥ (perfect_closure F E))
-unfolding DFunLike.coe Injectiveᵖ RingHom.range RingHom.range_s Set.range SetLike.coe
-    Subalgebra.perfect_closure Subring.copy Subsemiring.copy Subsemiring.of_class
-    Subsemiring.subtype perfect_closure ◌∈ᵖ◌
-perfect_closure-is_purely_inseparable F E =
-    let K = perfect_closure F E in
-    let a = IntermediateField.algebra' K in
-    let f = IntermediateField.to_field K in
-    let d = Field.to_division_ring ⦃i = f⦄ in
-    (IsPurelyInseparable.iff_pow-mem F ⦃rE = d.to_ring⦄
-        ⦃domE = is_domain_of_semifield ⦃fR = Field.to_semifield ⦃fK = f⦄⦄⦄ ⦃algFE = a⦄
-        (ring_exp_char F)).1
-      λ x. obtain (out_ex x.1) λ n h. obtain (out_ex h) λ y h. ∣ (n,
-        dec (
-          in_ex y (
-            RingHom.injective
-              ⦃rR = (CommRing.to_non_assoc_comm_ring ⦃rα = f.to_comm_ring⦄).to_non_assoc_ring⦄
-              ⦃srR = DivisionRing.is_simple_ring (↥ K) ⦃rA = d⦄⦄
-              (algebra_map (↥ K) E ⦃sR = SubsemiringClass.to_comm_semiring K⦄
-                ⦃i = IntermediateField.algebra_subtype_mem K⦄)
-            ⬝ ⟦ algebra_map F (↥ K) ⦃sA = d.to_semiring⦄ ⦃i = a⦄ ⟧ y
-            ⬝ ◌^◌ ⦃i = NPow.to_pow ⦃npM = d.to_npow⦄⦄ x (ring_exp_char F ^ n)
-            ⬝ h))) ∣₁
-
--- The relative perfect closure of `F` in `E` is algebraic over `F`.
-instance pub perfect_closure-is_algebraic {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄
-    → Algebra.IsAlgebraic F (↥ (perfect_closure F E))
-perfect_closure-is_algebraic F E = IsPurelyInseparable.is_algebraic F _
-
-mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ where
-  -- If E / F is separable, then the perfect closure of `F` in `E` is equal to `F`. Note that
-  -- the converse is not necessarily true (see https://math.stackexchange.com/a/3009197)
-  -- even when E / F is algebraic.
-  pub perfect_closure-eq-bot_of_IsSeparable :
-      ⦃sepFE : Algebra.IsSeparable F E⦄ → perfect_closure F E ≡ ⊥ₒ
-  perfect_closure-eq-bot_of_IsSeparable =
-      IntermediateField.eq-bot_of_IsPurelyInseparable_of_IsSeparable _
-
-  -- An intermediate field of E / F is contained in the relative perfect closure of `F` in `E`
-  -- if it is purely inseparable over `F`.
-  pub le-perfect_closure :
-      (L : IntermediateField F E) ⦃h : IsPurelyInseparable F (↥ L)⦄ → L ≤ perfect_closure F E
-  unfolding DFunLike.coe RingHom.range RingHom.range_s Set.range SetLike.coe
-      Subalgebra.perfect_closure Subring.copy Subsemiring.copy Subsemiring.of_class
-      Subsemiring.subtype perfect_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-perfect_closure L ⦃h⦄ =
-      let a = IntermediateField.algebra' L in
-      let f = IntermediateField.to_field L in
-      let d = Field.to_division_ring ⦃i = f⦄ in
-      let p = NPow.to_pow ⦃npM = d.to_npow⦄ in
-      let g = algebra_map F (↥ L) ⦃sA = d.to_semiring⦄ ⦃i = a⦄ in
-      dec (
-        in_all₂ λ x hx.
-          obtain
-            ((IsPurelyInseparable.iff_pow-mem F ⦃rE = d.to_ring⦄
-                ⦃domE = is_domain_of_semifield ⦃fR = Field.to_semifield ⦃fK = f⦄⦄⦄ ⦃algFE = a⦄
-                (ring_exp_char F)).0
-              h (x, hx))
-            λ n h. obtain (out_ex h) λ y hy. in_ex n (
-              in_ex y (
-                in_eq (
-                  ap
-                    ⟦ algebra_map (↥ L) E ⦃sR = SubsemiringClass.to_comm_semiring L⦄
-                      ⦃i = IntermediateField.algebra_subtype_mem L⦄ ⟧
-                    {x = ⟦ g ⟧ y} {y = ◌^◌ ⦃i = p⦄ (x, hx) (ring_exp_char F ^ n)} (dec hy)))))
-
-  -- An intermediate field of E / F is contained in the relative perfect closure of `F` in `E`
-  -- if and only if it is purely inseparable over `F`.
-  pub le-perfect_closure_iff :
-      (L : IntermediateField F E) → L ≤ perfect_closure F E ↔ IsPurelyInseparable F (↥ L)
-  unfolding DFunLike.coe Injectiveᵖ RingHom.range RingHom.range_s Set.range
-      Subalgebra.perfect_closure Subring.copy Subsemiring.copy Subsemiring.of_class
-      Subsemiring.subtype perfect_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-perfect_closure_iff L =
-      let a = IntermediateField.algebra' L in
-      let f = IntermediateField.to_field L in
-      let d = Field.to_division_ring ⦃i = f⦄ in
-      (λ h.
-          (IsPurelyInseparable.iff_pow-mem F ⦃rE = d.to_ring⦄
-              ⦃domE = is_domain_of_semifield ⦃fR = Field.to_semifield ⦃fK = f⦄⦄⦄ ⦃algFE = a⦄
-              (ring_exp_char F)).1
-            λ x. obtain (out_ex (h ⬝ x.0 ⬝ x.1)) λ n h. obtain (out_ex h) λ y hy. ∣ (n,
-              dec (
-                in_ex y (
-                  RingHom.injective
-                    ⦃rR = (CommRing.to_non_assoc_comm_ring ⦃rα = f.to_comm_ring⦄).to_non_assoc_ring⦄
-                    ⦃srR = DivisionRing.is_simple_ring (↥ L) ⦃rA = d⦄⦄
-                    (algebra_map (↥ L) E ⦃sR = SubsemiringClass.to_comm_semiring L⦄
-                      ⦃i = IntermediateField.algebra_subtype_mem L⦄)
-                  ⬝ ⟦ algebra_map F (↥ L) ⦃sA = d.to_semiring⦄ ⦃i = a⦄ ⟧ y
-                  ⬝ ◌^◌ ⦃i = NPow.to_pow ⦃npM = d.to_npow⦄⦄ x (ring_exp_char F ^ n)
-                  ⬝ hy))) ∣₁,
-        λ x. le-perfect_closure L ⦃h = x⦄)
-
-  pub separable_closure-inf-perfect_closure : separable_closure F E ⊓ perfect_closure F E ≡ ⊥ₒ
-  separable_closure-inf-perfect_closure =
-      IntermediateField.eq-bot_of_IsPurelyInseparable_of_IsSeparable _
-        ⦃piFE = (le-perfect_closure_iff _).0 inf-le_right⦄
-        ⦃sepFE = (le-separable_closure_iff F E _).0 inf-le_left⦄
-
-mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-    (i : E →ₐ⟨ F ⟩ K) where
-  -- If `i` is an `F`-algebra homomorphism from `E` to `K`, then `i x` is contained in
-  -- `perfect_closure F K` if and only if `x` is contained in `perfect_closure F E`.
-  pub map-mem-perfect_closure_iff :
-      {x : E} → ⟦ i ⟧ x ∈ perfect_closure F K ↔ x ∈ perfect_closure F E
-  unfolding DFunLike.coe RingHom.range Set Set.range Subring.copy ◌∈ᵖ◌
-  map-mem-perfect_closure_iff {x} =
-      (λ a. mem-perfect_closure_iff.1 (
-          ∥∥₁_map (mem-perfect_closure_iff.0 a) λ (n, h). (n,
-            obtain (out_ex h) λ y h. dec (
-              in_ex y (
-                in_eq (
-                  Injective.unfold (RingHom.injective i.to_ring_hom) _ _
-                    (AlgHom.commutes i y ∙ out_eq h ∙ sym (map-pow i x _))))))),
-        λ a. mem-perfect_closure_iff.1 (
-          ∥∥₁_map (mem-perfect_closure_iff.0 a) λ (n, h). (n,
-            obtain (out_ex h) λ y h.
-              dec (
-                in_ex y
-                  (in_eq (sym (AlgHom.commutes i y) ∙ ap ⟦ i ⟧ (out_eq h) ∙ map-pow i x _))))))
-
-  -- If `i` is an `F`-algebra homomorphism from `E` to `K`, then the preimage of
-  -- `perfect_closure F K` under the map `i` is equal to `perfect_closure F E`.
-  pub perfect_closure-comap-eq_of_AlgHom :
-      IntermediateField.comap i (perfect_closure F K) ≡ perfect_closure F E
-  unfolding DFunLike.coe IntermediateField.comap RingHomClass.to_ring_hom Set SetLike.coe
-      Subalgebra.comap Subsemiring.comap ◌∈ᵖ◌
-  perfect_closure-comap-eq_of_AlgHom =
-      IntermediateField.ext λ x. iff_by (eqv (map-mem-perfect_closure_iff {x = x}))
-
-  -- If `i` is an `F`-algebra homomorphism from `E` to `K`, then the image of `perfect_closure F E`
-  -- under the map `i` is contained in `perfect_closure F K`.
-  pub perfect_closure-map-le_of_AlgHom :
-      IntermediateField.map i (perfect_closure F E) ≤ perfect_closure F K
-  perfect_closure-map-le_of_AlgHom =
-      IntermediateField.map-le_iff_le-comap.1 (ge_of_eq perfect_closure-comap-eq_of_AlgHom)
-
-mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-    (i : E ≃ₐ⟨ F ⟩ K) where
-  -- If `i` is an `F`-algebra isomorphism of `E` and `K`, then the image of `perfect_closure F E`
-  -- under the map `i` is equal to `perfect_closure F K`.
-  pub perfect_closure-map-eq_of_AlgEquiv :
-      IntermediateField.map (AlgEquiv.to_alg_hom i) (perfect_closure F E) ≡ perfect_closure F K
-  unfolding AlgEquiv.symm AlgEquiv.to_alg_hom DFunLike.coe IntermediateField.map MulEquiv.symm
-      RingEquiv.symm RingHomClass.to_ring_hom Set.Unwrapᵖ Set.image SetLike.coe Subalgebra.map
-      Subsemiring.map ◌∈ᵖ◌ ◌≤ᵖ◌
-  perfect_closure-map-eq_of_AlgEquiv =
-      le_antisymm (perfect_closure-map-le_of_AlgHom (AlgEquiv.to_alg_hom i)) (
-        dec (
-          in_all₂ λ x hx. in_ex _ (
-            in_and
-              ((map-mem-perfect_closure_iff (AlgEquiv.to_alg_hom (AlgEquiv.symm i))).1 (dec hx))
-              (equiv_right i.to_equiv ⬝ x))))
-
-  -- If `E` and `K` are isomorphic as `F`-algebras, then `perfect_closure F E` and
-  -- `perfect_closure F K` are also isomorphic as `F`-algebras.
-  unfoldable pub perfect_closure-alg_equiv_of_alg_equiv :
-      ↥ (perfect_closure F E) ≃ₐ⟨ F ⟩ ↥ (perfect_closure F K)
-  perfect_closure-alg_equiv_of_alg_equiv =
-      AlgEquiv.trans (IntermediateField.intermediate_field_map i (perfect_closure F E))
-        (IntermediateField.equiv_of_eq (in_eq perfect_closure-map-eq_of_AlgEquiv))
-
-pub mod AlgEquiv where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ (i : E ≃ₐ⟨ F ⟩ K) where
-    unfoldable pub perfect_closure :
-        ↥ (Up.PerfectClosure.perfect_closure F E) ≃ₐ⟨ F ⟩ ↥ (Up.PerfectClosure.perfect_closure F K)
-    perfect_closure = perfect_closure-alg_equiv_of_alg_equiv i
-
--- If `E` is a perfect field of exponential characteristic `p`, then the (relative) perfect closure
--- `perfect_closure F E` is perfect.
-instance pub perfect_closure-perfect_ring {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ (p : ℕ) ⦃ecEp : ExpChar E p⦄ ⦃prEp : PerfectRing E p⦄
-    → PerfectRing (↥ (perfect_closure F E)) p
-unfolding DFunLike.coe RingHom.range Set.range SetLike.coe Subring.copy Surjectiveᵖ frobenius
-    pow_monoid_hom ◌∈ᵖ◌
-perfect_closure-perfect_ring F E p =
-    let P = perfect_closure F E in
-    PerfectRing.of_surjective _ p ⦃rR = (IntermediateField.to_field P).to_comm_ring⦄
-      ⦃redR = is_reduced_of_no_zero_divisors
-        ⦃mM₀ = Semiring.to_monoid_with_zero ⦃i = (SubsemiringClass.to_comm_semiring P).to_semiring⦄⦄
-        ⦃nzdM₀ = SubsemiringClass.no_zero_divisors P⦄⦄
-      ⦃ecRp = IntermediateField.exp_char' P p⦄
-      (in_all λ x.
-        let c = RingHom.exp_char (algebra_map F E) (RingHom.injective (algebra_map F E)) p in
-        obtain (out_ex (Surjective.frobenius E p ⬝ x.0)) λ a hx.
-          let e = subst (◌≡ x.0) (frobenius_def p a) (dec hx) in
-          obtain ((mem-perfect_closure_iff_pow-mem p ⦃ecFq = c⦄ {x = x.0}).0 (dec x.1)) λ m h.
-            obtain (unfold Set in out_ex h) λ y hy.
-              let k : ⟦ algebra_map F E ⟧ y ≡ x.0 ^ p ^ m = dec hy in
-              let s = (mem-perfect_closure_iff_pow-mem p ⦃ecFq = c⦄).1 (
-                ∣ (m + 1,
-                  unfold Set in
-                    dec (in_ex y (in_eq (simp (← e, ← pow-mul a, ← pow-succ' p) at k)))) ∣₁) in
-              in_ex (a, s)
-                (coe 1 0 (i. ap_proof Subtype.mk e (pow-mem {S = perfect_closure F E} s p) i ≐ x)
-                  in_refl))
-
--- If `E` is a perfect field, then the (relative) perfect closure
--- `perfect_closure F E` is perfect.
-instance pub perfect_closure-perfect_field {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ ⦃pfE : PerfectField E⦄
-    → PerfectField (↥ (perfect_closure F E))
-perfect_closure-perfect_field F E = PerfectRing.to_perfect_field _ (ring_exp_char E)
+pub mod LinearIndependent where
+  -- If K / E / F is a field extension tower such that E / F is purely inseparable,
+  -- if { u_i } is a family of separable elements of `K` which is `F`-linearly independent,
+  -- then it is also `E`-linearly independent.
+  pub map_of_IsPurelyInseparable_of_IsSeparable {ℓ κ μ ν} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+      ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄ ⦃piFE : IsPurelyInseparable F E⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ {v : ι → K} (hsep : (i : ι) → IsSeparable F (v i))
+      (h : LinearIndependent F v)
+      → LinearIndependent E v
+  map_of_IsPurelyInseparable_of_IsSeparable {F} ⦃cF⦄ E ⦃cE⦄ {K} ⦃piFE⦄ {ι} {v} hsep h =
+      obtain (ExpChar.exists F) λ q hq. iff.1 λ l hl. Finsupp.ext λ i.
+        let hK : ExpChar K q =
+          ExpChar.of_Injective-algebra_map (RingHom.injective {R = F} {S = K} (algebra_map F K)) q
+            ⦃ecRq = hq⦄ in
+        let hf : (j : ι) → ∃ λ (m : ℕ). El (⟦ l ⟧ j ^ q ^ m ∈ᵖ RingHom.range (algebra_map F E)) =
+          λ j. (IsPurelyInseparable.iff_pow-mem F {E = E} q ⦃ecFq = hq⦄).0 piFE (⟦ l ⟧ j) in
+        let f : ι → ℕ = λ j. Classical.choose (in_exists (hf j)) in
+        let n : ℕ = Finset.sup l.support f in
+        let q0 : q ^ n ≢ 0 = ne_of_gt {α = ℕ} (ExpChar.pow-pos F q ⦃ecRq = hq⦄ n) in
+        let zz : (j : ι) → ¬ (j ∈ l.support) → ⟦ l ⟧ j ^ q ^ n ≡ 𝟘 =
+          λ j hs. ap (λ x. x ^ q ^ n) (Finsupp.not_mem-support_iff.0 hs) ∙ zero-pow q0 in
+        let memr : (y : E)
+            → y ∈ RingHom.range (algebra_map F E)
+            → ∃ λ (x : F). El (⟦ algebra_map F E ⟧ x ≡ᵖ y) =
+          λ y hy. ∥∥₁_map (RingHom.mem-range.0 hy) λ (x, e). (x, in_eq e) in
+        let hr : (j : ι) → ∃ λ (y : F). El (⟦ algebra_map F E ⟧ y ≡ᵖ ⟦ l ⟧ j ^ q ^ n) = λ j.
+          by_em (j ∈ l.support)
+            (λ hs.
+              let hm : ⟦ l ⟧ j ^ q ^ f j ∈ RingHom.range (algebra_map F E) =
+                Classical.choose_spec (in_exists (hf j)) in
+              memr (⟦ l ⟧ j ^ q ^ n) (
+                subst (λ y. y ∈ RingHom.range (algebra_map F E))
+                  (sym (pow-mul (⟦ l ⟧ j) (q ^ f j) (q ^ (n - f j)))
+                    ∙ ap (λ k. ⟦ l ⟧ j ^ k)
+                        (sym (pow-add q (f j) (n - f j))
+                          ∙ ap (λ k. q ^ k)
+                              (Nat.add-sub_of_le {b = n} (Finset.le-sup {α = ℕ} {f = f} hs))))
+                  (pow-mem {M = E} {A = Subring E} ⦃slAM = Subring.set_like⦄
+                    {S = RingHom.range (algebra_map F E)} hm (q ^ (n - f j)))))
+            λ hs. ∣ (𝟘, in_eq (map-zero {M = F} {N = E} (algebra_map F E) ∙ sym (zz j hs))) ∣₁ in
+        let lF : ι → F = λ j. Classical.choose (in_exists (hr j)) in
+        let hl_f : (j : ι) → ⟦ algebra_map F E ⟧ (lF j) ≡ ⟦ l ⟧ j ^ q ^ n =
+          λ j. out_eq (Classical.choose_spec (in_exists (hr j))) in
+        let hsupp : (a : ι) → lF a ≢ 𝟘 → a ∈ l.support = λ a hne.
+          by_em (a ∈ l.support) (λ x. x)
+            λ hs. absurd (hne (
+                Injective.unfold (RingHom.injective {R = F} {S = E} (algebra_map F E)) (lF a) 𝟘
+                  (hl_f a ∙ zz a hs ∙ sym (map-zero {M = F} {N = E} (algebra_map F E))))) in
+        let lF₀ : ι →₀ F = Finsupp.on_finset l.support lF hsupp in
+        let eqi : (j : ι) → lF j • (v j ^ q ^ n) ≡ (⟦ l ⟧ j • v j) ^ q ^ n = λ j.
+          Algebra.smul_def (lF j) (v j ^ q ^ n)
+          ∙ ap (◌* (v j ^ q ^ n)) (
+              IsScalarTower.algebra_map_apply F E K (lF j)
+              ∙ ap ⟦ algebra_map E K ⟧ (hl_f j)
+              ∙ map-pow (algebra_map E K) (⟦ l ⟧ j) (q ^ n))
+          ∙ sym (mul-pow (⟦ algebra_map E K ⟧ (⟦ l ⟧ j)) (v j) (q ^ n))
+          ∙ ap (λ x. x ^ q ^ n) (sym (Algebra.smul_def (⟦ l ⟧ j) (v j))) in
+        let sm : Finsupp.sum l (λ (i' : ι) (a : E). a • v i') ≡ ∑∈ l.support (λ j. ⟦ l ⟧ j • v j) =
+          unfold Finsupp.sum in refl in
+        let w : lF₀ ≡ 𝟘 = iff.0 (map-pow-ExpChar-pow_of_IsSeparable' q n ⦃hF = hq⦄ hsep h) lF₀ (
+          Finsupp.linear_combination_apply F {v = λ x. v x ^ q ^ n} lF₀
+          ∙ Finsupp.on_finset-sum {g = λ j a. a • (v j ^ q ^ n)} hsupp (λ a. zero-smul F _)
+          ∙ Finset.sum_congr refl (λ j _. eqi j)
+          ∙ sym (sum-pow-char-pow q n ⦃ecRp = hK⦄ l.support λ j. ⟦ l ⟧ j • v j)
+          ∙ pw _ (sym sm ∙ sym (Finsupp.linear_combination_apply E l) ∙ hl)
+          ∙ zero-pow {M₀ = K} q0) in
+        let onf : ⟦ lF₀ ⟧ i ≡ lF i = Finsupp.on_finset_apply in
+        let cF : ⟦ 𝟘 {α = ι →₀ F} ⟧ i ≡ 𝟘 = Finsupp.zero_apply in
+        let cE : ⟦ 𝟘 {α = ι →₀ E} ⟧ i ≡ 𝟘 = Finsupp.zero_apply in
+        let ez : lF i ≡ 𝟘 = sym onf ∙ ap (λ g. ⟦ g ⟧ i) w ∙ cF in
+        let r : ⟦ l ⟧ i ≡ 𝟘 =
+          eq-zero_of_pow-eq-zero (
+            sym (hl_f i)
+            ∙ ap ⟦ algebra_map F E ⟧ ez
+            ∙ map-zero {M = F} {N = E} (algebra_map F E)) in
+        r ∙ sym cE
+    where
+      pw : {a b : K} (k : ℕ) → a ≡ b → a ^ k ≡ b ^ k
+      pw k e = ap (λ x. x ^ k) e
 
 pub mod IntermediateField where
-  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ where
-    -- `IntermediateField.adjoin F ｛ x ｝ˢ` is a purely inseparable extension of `F` if and only if
-    -- the minimal polynomial of `x` has separable degree one.
-    pub IsPurelyInseparable-adjoin_simple_iff_nat_sep_degree-eq-one :
-        {x : E} → IsPurelyInseparable F (↥ (F ⦅ x ⦆)) ↔ Polynomial.nat_sep_degree (minpoly F x) ≡ 1
-    IsPurelyInseparable-adjoin_simple_iff_nat_sep_degree-eq-one =
-        Iff.trans (Iff.symm (le-perfect_closure_iff F E _))
-          (Iff.trans adjoin_simple_le_iff mem-perfect_closure_iff_nat_sep_degree-eq-one)
-
-    -- If `F` is of exponential characteristic `q`, then `IntermediateField.adjoin F ｛ x ｝ˢ` is a
-    -- purely inseparable extension of `F` if and only if `x ^ (q ^ n)` is contained in `F` for some
-    -- `n : ℕ`.
-    pub IsPurelyInseparable-adjoin_simple_iff_pow-mem : (q : ℕ) ⦃hF : ExpChar F q⦄ {x : E}
-        → IsPurelyInseparable F (↥ (F ⦅ x ⦆))
-          ↔ ∃ λ (n : ℕ). x ^ q ^ n ∈ RingHom.range (algebra_map F E)
-    IsPurelyInseparable-adjoin_simple_iff_pow-mem q =
-        Iff.trans (Iff.symm (le-perfect_closure_iff F E _))
-          (Iff.trans adjoin_simple_le_iff (mem-perfect_closure_iff_pow-mem q))
-
-    -- If `F` is of exponential characteristic `q`, then F(S) / F is a purely inseparable extension
-    -- if and only if for any `x ∈ S`, `x ^ (q ^ n)` is contained in `F` for some `n : ℕ`.
-    pub IsPurelyInseparable-adjoin_iff_pow-mem : (q : ℕ) ⦃hF : ExpChar F q⦄ {S : Set E}
-        → IsPurelyInseparable F (↥ (adjoin F S))
-          ↔ ((x : E) → x ∈ S → ∃ λ (n : ℕ). x ^ q ^ n ∈ RingHom.range (algebra_map F E))
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    IsPurelyInseparable-adjoin_iff_pow-mem q = simp (← le-perfect_closure_iff) (
-        simp adjoin-le_iff
-          (simp (← mem-perfect_closure_iff_pow-mem) (simp (SetLike.mem-coe, decode) Iff.rfl)))
-
-  -- A compositum of two purely inseparable extensions is purely inseparable.
-  instance pub is_purely_inseparable_sup {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ (L1 L2 : IntermediateField F E) ⦃h1 : IsPurelyInseparable F (↥ L1)⦄
-      ⦃h2 : IsPurelyInseparable F (↥ L2)⦄
-      → IsPurelyInseparable F (↥ (L1 ⊔ L2))
-  is_purely_inseparable_sup F E L1 L2 ⦃h1⦄ ⦃h2⦄ =
-      (le-perfect_closure_iff F E _).0
-        (sup-le ((le-perfect_closure_iff F E L1).1 h1) ((le-perfect_closure_iff F E L2).1 h2))
-
-  -- A compositum of purely inseparable extensions is purely inseparable.
-  instance pub is_purely_inseparable_i_sup {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {t : ι → IntermediateField F E}
-      ⦃h : (i : ι) → IsPurelyInseparable F (↥ (t i))⦄
-      → IsPurelyInseparable F (↥ ⨆ t)
-  is_purely_inseparable_i_sup F E {t} ⦃h⦄ =
-      (le-perfect_closure_iff F E (i_sup t)).0
-        (i_sup-le λ i. (le-perfect_closure_iff F E (t i)).1 (h i))
-
-  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ where
-    -- If `F` is a field of exponential characteristic `q`, F(S) / F is separable, then
-    -- F(S) = F(S ^ (q ^ n)) for any natural number `n`.
-    pub adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable :
-        (S : Set E) ⦃sepFE : Algebra.IsSeparable F (↥ (adjoin F S))⦄ (q : ℕ) ⦃ecFq : ExpChar F q⦄
-        (n : ℕ)
-        → adjoin F S ≡ adjoin F ((◌^ (q ^ n)) '' S)
-    adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable S ⦃sepFE⦄ q n =
-        le_antisymm
-          (adjoin-le_iff.1
-            unfold Set ◌≤ᵖ◌ in
-              Set.Subset.fold λ x hx. obtain (Set.mem-range.0 (mem-bot.0 (hb x hx))) λ y hy.
-                let hm : y.0 ∈ ⟦ adjoin F ((◌^ (q ^ n)) '' S) ⟧ =
-                  (SetLike.mem-coe {A = IntermediateField F E}).1 (Subtype.property y) in
-                rw (← hy)
-                  unfold Algebra.cast_intermediate_field DFunLike.coe algebra'-cast
-                      algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
-                      Subsemiring.subtype in
-                    hm)
-          (adjoin-le_iff.1
-            unfold Set ◌≤ᵖ◌ in
-              Set.Subset.fold λ z hz. obtain ((Set.mem-image (◌^ (q ^ n)) S z).0 hz) λ y p.
-                rw (← p.1) (
-                  (SetLike.mem-coe {A = IntermediateField F E}).1 (
-                    pow-mem (SetLike.mem-coe.0 (Set.mem_of_subset_of_mem (subset-adjoin F S) p.0))
-                      (q ^ n))))
+  pub mod LinearDisjoint where
+    -- If K / E / F is a field extension tower such that E / F is purely inseparable,
+    -- if `S` is an intermediate field of K / F which is separable over `F`, then `S` and `E` are
+    -- linearly disjoint over `F`.
+    pub of_IsPurelyInseparable_of_IsSeparable {ℓ κ μ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+        ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄ ⦃piFE : IsPurelyInseparable F E⦄
+        (S : IntermediateField F K) ⦃sepFK : Algebra.IsSeparable F (↥ S)⦄
+        → LinearDisjoint S E
+    unfolding AlgHom.to_linear_map DFunLike.coe val IsSeparableᵖ Subalgebra.val
+    of_IsPurelyInseparable_of_IsSeparable {F} E {K} ⦃algFK⦄ S =
+        let instance a = to_field S in
+        obtain
+          (Basis.exists_Basis F (↥ S)
+            ⦃gV = Ring.to_add_comm_group
+              ⦃i = DivisionRing-to_ring ⦃i = Field.to_division_ring ⦃i = a⦄⦄⦄⦄
+            ⦃modKV = _⦄)
+          λ s hb. nonempty_elim hb λ b. of_Basis_left {A = S} b (
+            LinearIndependent.map_of_IsPurelyInseparable_of_IsSeparable E
+              (λ i.
+                subst Polynomial.Separable (minpoly-eq {S = S} (⟦ b ⟧ᵇ i))
+                  (Algebra.IsSeparable.is_separable F ⦃rK = _⦄ ⦃algFK = _⦄ (⟦ b ⟧ᵇ i)))
+              (h ⦃f = a⦄ ⦃g = _⦄ b (val S)))
       where
-        hb : (x : E) → x ∈ S → x ∈ ⊥ₒ {α = IntermediateField (↥ adjoin F ((◌^ (q ^ n)) '' S)) E}
-        hb x hx =
-            let M = adjoin F ((◌^ (q ^ n)) '' S) in
-            subst (λ L. x ∈ L)
-              (eq-bot_of_IsPurelyInseparable_of_IsSeparable (adjoin (↥ M) ｛ x ｝ˢ)
-                ⦃piFE = (IsPurelyInseparable-adjoin_simple_iff_pow-mem (↥ M) E q
-                    ⦃hF = ExpChar.of_Injective-algebra_map (RingHom.injective (algebra_map F (↥ M)))
-                      q⦄).1
-                  (∣ (n,
-                    RingHom.mem-range.1 (
-                      ∣ (⟮ x ^ q ^ n ， SetLike.mem-coe.0 (
-                          Set.mem_of_subset_of_mem (subset-adjoin F _)
-                            (Set.mem-image_of_mem (◌^ (q ^ n)) hx)) ⟯,
-                        unfold Algebra.cast_intermediate_field DFunLike.coe algebra'-cast
-                            algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
-                            Subsemiring.subtype in
-                          refl) ∣₁)) ∣₁)⦄
-                ⦃sepFE = (IsSeparable-adjoin_simple_iff_IsSeparable (↥ M) E).1 (
-                  IsSeparable.tower_top (↥ M)
-                    ((IsSeparable-adjoin_iff_IsSeparable F E).0 sepFE x hx))⦄)
-              (mem-adjoin_simple_self (↥ M) x)
-
-    -- If E / F is a separable field extension of exponential characteristic `q`, then
-    -- F(S) = F(S ^ (q ^ n)) for any subset `S` of `E` and any natural number `n`.
-    pub adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable' :
-        ⦃sepFE : Algebra.IsSeparable F E⦄ (S : Set E) (q : ℕ) ⦃ecFq : ExpChar F q⦄ (n : ℕ)
-        → adjoin F S ≡ adjoin F ((◌^ (q ^ n)) '' S)
-    adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable' S q n =
-        adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable S q n
-
-    -- If `F` is a field of exponential characteristic `q`, F(S) / F is separable, then
-    -- F(S) = F(S ^ q).
-    pub adjoin-eq-adjoin-pow-ExpChar_of_IsSeparable :
-        (S : Set E) ⦃sepFE : Algebra.IsSeparable F (↥ (adjoin F S))⦄ (q : ℕ) ⦃ecFq : ExpChar F q⦄
-        → adjoin F S ≡ adjoin F ((◌^ q) '' S)
-    adjoin-eq-adjoin-pow-ExpChar_of_IsSeparable S q =
-        subst (λ k. adjoin F S ≡ adjoin F ((◌^ k) '' S)) (pow-one q)
-          (adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable S q 1)
-
-    -- If E / F is a separable field extension of exponential characteristic `q`, then
-    -- F(S) = F(S ^ q) for any subset `S` of `E`.
-    pub adjoin-eq-adjoin-pow-ExpChar_of_IsSeparable' :
-        ⦃sepFE : Algebra.IsSeparable F E⦄ (S : Set E) (q : ℕ) ⦃ecFq : ExpChar F q⦄
-        → adjoin F S ≡ adjoin F ((◌^ q) '' S)
-    adjoin-eq-adjoin-pow-ExpChar_of_IsSeparable' S q =
-        subst (λ k. adjoin F S ≡ adjoin F ((◌^ k) '' S)) (pow-one q)
-          (adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable' S q 1)
-
-    -- If `F` is a field of exponential characteristic `q`, `a : E` is separable over `F`, then
-    -- `IntermediateField.adjoin F ｛ a ｝ˢ ≡ adjoin F ｛ a ^ q ^ n ｝ˢ` for any natural
-    -- number `n`.
-    pub adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable :
-        {a : E} (ha : IsSeparable F a) (q : ℕ) ⦃ecFq : ExpChar F q⦄ (n : ℕ)
-        → F ⦅ a ⦆ ≡ F ⦅ a ^ q ^ n ⦆
-    adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable {a} ha q n = rw Set.image-singleton at (
-        adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable ｛ a ｝ˢ
-          ⦃sepFE = (IsSeparable-adjoin_simple_iff_IsSeparable F E).1 ha⦄ q n)
-
-    -- If `E / F` is a separable field extension of exponential characteristic `q`, then
-    -- `IntermediateField.adjoin F ｛ a ｝ˢ ≡ adjoin F ｛ a ^ q ^ n ｝ˢ` for any `a : E`
-    -- and any natural number `n`.
-    pub adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable' :
-        ⦃sepFE : Algebra.IsSeparable F E⦄ (a : E) (q : ℕ) ⦃ecFq : ExpChar F q⦄ (n : ℕ)
-        → F ⦅ a ⦆ ≡ F ⦅ a ^ q ^ n ⦆
-    adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable' a q n =
-        rw Set.image-singleton at (adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable' ｛ a ｝ˢ q n)
-
-    -- If `F` is a field of exponential characteristic `q`, `a : E` is separable over `F`, then
-    -- `IntermediateField.adjoin F ｛ a ｝ˢ ≡ adjoin F ｛ a ^ q ｝ˢ`.
-    pub adjoin_simple_eq-adjoin-pow-ExpChar_of_IsSeparable :
-        {a : E} (ha : IsSeparable F a) (q : ℕ) ⦃ecFq : ExpChar F q⦄ → F ⦅ a ⦆ ≡ F ⦅ a ^ q ⦆
-    adjoin_simple_eq-adjoin-pow-ExpChar_of_IsSeparable {a} ha q =
-        subst (λ k. adjoin F ｛ a ｝ˢ ≡ adjoin F ｛ a ^ k ｝ˢ) (pow-one q)
-          (adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable ha q 1)
-
-    -- If `E / F` is a separable field extension of exponential characteristic `q`, then
-    -- `IntermediateField.adjoin F ｛ a ｝ˢ ≡ adjoin F ｛ a ^ q ｝ˢ` for any `a : E`.
-    pub adjoin_simple_eq-adjoin-pow-ExpChar_of_IsSeparable' :
-        ⦃sepFE : Algebra.IsSeparable F E⦄ (a : E) (q : ℕ) ⦃ecFq : ExpChar F q⦄
-        → F ⦅ a ⦆ ≡ F ⦅ a ^ q ⦆
-    adjoin_simple_eq-adjoin-pow-ExpChar_of_IsSeparable' a q =
-        subst (λ k. adjoin F ｛ a ｝ˢ ≡ adjoin F ｛ a ^ k ｝ˢ) (pow-one q)
-          (adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable' a q 1)
-
-pub from IntermediateField use
-    is_purely_inseparable_sup as IntermediateField-is_purely_inseparable_sup,
-    is_purely_inseparable_i_sup as IntermediateField-is_purely_inseparable_i_sup
+        h :
+            {ι L : Type μ} ⦃c : Coded ι⦄ ⦃d : Coded L⦄ ⦃f : Field L⦄ ⦃g : Algebra F L⦄
+            (b : Basis ι F L) (φ : L →ₐ⟨ F ⟩ K)
+            → LinearIndependent F (⟦ AlgHom.to_linear_map φ ⟧ ∘ ⟦ b ⟧ᵇ)
+        h b φ =
+            LinearIndependent.map' (Basis.linear_independent b) (AlgHom.to_linear_map φ)
+              (LinearMap.ker-eq-bot_of_Injective (RingHom.injective (AlgHom-to_ring_hom φ)))
 
 pub mod Field where
-  -- If E / F is a separable extension of exponential characteristic `q`, if { u_i } is a family
-  -- of elements of `E` which `F`-linearly spans `E`, then { u_i ^ (q ^ n) } also `F`-linearly spans
-  -- `E` for any natural number `n`.
-  pub span-map-pow-ExpChar-pow-eq-top_of_IsSeparable {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ (q n : ℕ) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃sepFE : Algebra.IsSeparable F E⦄
-      ⦃hF : ExpChar F q⦄ {v : ι → E} (h : Submodule.span F (Set.range v) ≡ ⊤)
-      → Submodule.span F (Set.range λ (x : ι). v x ^ q ^ n) ≡ ⊤
-  unfolding DFunLike.coe LinearMap.iterate_frobenius MonoidHom.mrange Submonoid.copy
-      iterate_frobenius pow_monoid_hom
-  span-map-pow-ExpChar-pow-eq-top_of_IsSeparable {F} {E} ⦃algFE⦄ q n {v} h =
-      let instance i1 = LinearMap.fun_like-coe {M = E} {M₃ = E} {σ = iterate_frobenius F q n} in
-      let instance i2 = Submodule.set_like-coe {R = F} {M = E} in
-      let f =
-        LinearMap.iterate_frobenius F E q n
-          ⦃ecSp = ExpChar.of_Injective-algebra_map (RingHom.injective (algebra_map F E)) q⦄ in
-      rw (← Algebra.top-to_submodule ⦃algRA = algFE⦄, ← IntermediateField.top-to_subalgebra,
-          ← IntermediateField.adjoin-univ,
-          IntermediateField.adjoin-eq-adjoin-pow-ExpChar-pow_of_IsSeparable' _ _ _ q n,
-          IntermediateField.adjoin-to_subalgebra_of_IsAlgebraic
-            λ x _. Algebra.IsAlgebraic.is_algebraic x,
-          Set.image-univ, Algebra.adjoin-eq-span F (Set.range λ (x : E). x ^ q ^ n),
-          Submonoid.closure-eq (MonoidHom.mrange E (pow_monoid_hom {α = E} (q ^ n))))
-        (le_antisymm (Submodule.span_mono (Set.range-comp-subset-range v (NPow-npow (q ^ n)))) (
-          Submodule.span-le.1 (
-            rw (Set.range-comp (NPow-npow (q ^ n)) v, ← Set.image-univ)
-              (subst (λ x. ⟦ f ⟧ '' ⟦ x ⟧ ⊆ ⟦ Submodule.span F (⟦ f ⟧ '' Set.range v) ⟧) h
-                (Submodule.image-span-subset-span f _)))))
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    mod _ {μ} (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ where
+      -- If K / E / F is a field extension tower, such that E / F is purely inseparable and K / E
+      -- is separable, then the separable degree of K / F is equal to the degree of K / E.
+      -- It is a special case of `Field.lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic`, and is
+      -- an intermediate result used to prove it.
+      pub sep_degree-eq_of_IsPurelyInseparable_of_IsSeparable :
+          ⦃piFE : IsPurelyInseparable F E⦄ ⦃sepEK : Algebra.IsSeparable E K⦄
+          → sep_degree F K ≡ Module.rank E K
+      unfolding sep_degree
+      sep_degree-eq_of_IsPurelyInseparable_of_IsSeparable =
+          let h = sym (
+            IntermediateField.LinearDisjoint.adjoin-rank-eq-rank_left_of_IsAlgebraic_left (
+              IntermediateField.LinearDisjoint.of_IsPurelyInseparable_of_IsSeparable E
+                (separable_closure F K))) in
+          rw IntermediateField.rank-top' at (
+            subst
+              (λ (x : IntermediateField E K).
+                Module.rank F (↥ separable_closure F K) ≡ Module.rank E (↥ x))
+              (separable_closure-adjoin-eq_of_IsAlgebraic_of_IsSeparable K) h)
 
-pub mod LinearIndependent where
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ where
-    -- If E / F is a finite separable extension of exponential characteristic `q`, if { u_i } is a
-    -- family of elements of `E` which is `F`-linearly independent, then { u_i ^ (q ^ n) } is also
-    -- `F`-linearly independent for any natural number `n`. A special case of
-    -- `LinearIndependent.map-pow-ExpChar-pow_of_IsSeparable`
-    -- and is an intermediate result used to prove it.
-    map-pow-ExpChar-pow_of_fd-IsSeparable {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (q n : ℕ)
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃fdFE : FiniteDimensional F E⦄ ⦃sepFE : Algebra.IsSeparable F E⦄
-        ⦃hF : ExpChar F q⦄ {v : ι → E} (h : LinearIndependent F v)
-        → LinearIndependent F λ (x : ι). v x ^ q ^ n
-    unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-    map-pow-ExpChar-pow_of_fd-IsSeparable q n {ι} {v} h =
-        let h' = LinearIndepOn-id h in
-        let b = Basis.extend h' in
-        let instance ih' = FiniteDimensional.fintype_basis_index b in
-        let m = λ (x : ι).
-          Set.Subset.unfold (LinearIndepOn.subset-extend h' (Set.subset-univ (Set.range v))) (v x)
-            (dec (in_ex x in_refl)) in
-        simp
-          (λ (x : ι).
-            let a : v x ^ q ^ n ≡ ⟦ b ⟧ᵇ (v x, m x) ^ q ^ n = rw (Basis.extend_apply_self h') in a)
-          (comp
-            (of_top-le-span_of_card-eq-finrank
-              (ge_of_eq
-                (Field.span-map-pow-ExpChar-pow-eq-top_of_IsSeparable q n (Basis.span-eq b)))
-              (sym (Module.finrank-eq-card-Basis b)))
-            (λ i. (v i, m i))
-            (Injective.fold λ x x' e. Injective.unfold (injective h) x x' (ap (λ p. p.0) e)))
+      -- If K / E / F is a field extension tower, such that E / F is separable,
+      -- then [E:F] [K:E]ₛ = [K:F]ₛ.
+      -- It is a special case of `Field.lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic`, and is
+      -- an intermediate result used to prove it.
+      pub lift-rank-mul-lift-sep_degree_of_IsSeparable : ⦃sepFE : Algebra.IsSeparable F E⦄
+          → Cardinal.lift {κ, μ} (Module.rank F E) * Cardinal.lift {μ, κ} (sep_degree E K)
+            ≡ Cardinal.lift {μ, κ} (sep_degree F K)
+      lift-rank-mul-lift-sep_degree_of_IsSeparable =
+          ap (λ c. Cardinal.lift {κ, μ} (Module.rank F E) * Cardinal.lift {μ, κ} c) h3
+          ∙ h0
+          ∙ ap (Cardinal.lift {μ, κ}) h5
+          ∙ h2
+        where
+          h3 : sep_degree E K ≡ Module.rank E (↥ (separable_closure E K))
+          h3 = unfold sep_degree in refl
 
-    -- If E / F is a separable extension of exponential characteristic `q`, if { u_i } is a
-    -- family of elements of `E` which is `F`-linearly independent, then { u_i ^ (q ^ n) } is also
-    -- `F`-linearly independent for any natural number `n`.
-    pub map-pow-ExpChar-pow_of_IsSeparable {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (q n : ℕ)
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃sepFE : Algebra.IsSeparable F E⦄ ⦃hF : ExpChar F q⦄ {v : ι → E}
-        (h : LinearIndependent F v)
-        → LinearIndependent F λ (x : ι). v x ^ q ^ n
-    unfolding AlgHom.to_linear_map DFunLike.coe IntermediateField.val Subalgebra.val
-    map-pow-ExpChar-pow_of_IsSeparable ⦃fE⦄ ⦃algFE⦄ q n {ι} ⦃sepFE⦄ {v} h =
-        iff_Finset-LinearIndependent.1 λ s. go s (iff_Finset-LinearIndependent.0 h s)
+          h2 :
+              Cardinal.lift {μ, κ}
+                (Module.rank F (↥ (IntermediateField.restrict_scalars F (separable_closure E K))))
+              ≡ Cardinal.lift {μ, κ} (sep_degree F K)
+          h2 =
+              subst
+                (λ (S : IntermediateField F K).
+                  Cardinal.lift {μ, κ} (Module.rank F (↥ S))
+                  ≡ Cardinal.lift {μ, κ} (sep_degree F K))
+                (separable_closure-eq-restrict_scalars_of_IsSeparable F E K)
+                unfold sep_degree in refl
+
+          h5 :
+              Module.rank F (↥ (separable_closure E K))
+              ≡ Module.rank F (↥ (IntermediateField.restrict_scalars F (separable_closure E K)))
+          h5 = unfold IntermediateField.restrict_scalars SetLike.coe ◌∈ᵖ◌ in refl
+
+          h0 :
+              Cardinal.lift {κ, μ} (Module.rank F E)
+                * Cardinal.lift {μ, κ} (Module.rank E (↥ (separable_closure E K)))
+              ≡ Cardinal.lift {μ, κ} (Module.rank F (↥ (separable_closure E K)))
+          h0 = lift-rank-mul-lift-rank F E (↥ (separable_closure E K))
+
+    -- The same-universe version of `lift-rank-mul-lift-sep_degree_of_IsSeparable`.
+    pub rank-mul-sep_degree_of_IsSeparable :
+        (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃sepFE : Algebra.IsSeparable F E⦄
+        → Module.rank F E * sep_degree E K ≡ sep_degree F K
+    rank-mul-sep_degree_of_IsSeparable K =
+        rw (Cardinal.lift-id, Cardinal.lift-id, Cardinal.lift-id) at
+          (lift-rank-mul-lift-sep_degree_of_IsSeparable K)
+
+    mod _ {μ} (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ where
+      -- If K / E / F is a field extension tower, such that E / F is separable, then
+      -- [K:F]ᵢ = [K:E]ᵢ. It is a special case of
+      -- `Field.lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic`, and is an intermediate
+      -- result used to prove it.
+      pub insep_degree-eq_of_IsSeparable :
+          ⦃sepFE : Algebra.IsSeparable F E⦄ → insep_degree F K ≡ insep_degree E K
+      insep_degree-eq_of_IsSeparable =
+          let e : Module.rank (↥ separable_closure F K) K
+              ≡ Module.rank (↥ IntermediateField.restrict_scalars F (separable_closure E K)) K =
+            ap (λ L. Module.rank (↥ L) K)
+              (separable_closure-eq-restrict_scalars_of_IsSeparable F E K) in
+          unfold insep_degree IntermediateField.restrict_scalars SetLike.coe ◌∈ᵖ◌ in e
+
+      -- If `K / E / F` is a field extension tower, such that `E / F` is purely inseparable, then
+      -- `Field.sep_degree F K ≡ sep_degree E K`. It is a special case of
+      -- `Field.lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic`, and is an intermediate result
+      -- used to prove it.
+      pub sep_degree-eq_of_IsPurelyInseparable :
+          ⦃piFE : IsPurelyInseparable F E⦄ → sep_degree F K ≡ sep_degree E K
+      sep_degree-eq_of_IsPurelyInseparable =
+          let S = separable_closure E K in
+          let instance aFS = IntermediateField.algebra' {R' = F} S in
+          let instance st : IsScalarTower F (↥ S) K =
+            IsScalarTower.of_algebra_map-eq
+              unfold DFunLike.coe IntermediateField.algebra'-cast
+                  IntermediateField.algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
+                  Subsemiring.subtype in
+                λ _. refl in
+          let e =
+            separable_closure-map-eq_of_separable_closure-eq-bot F
+              (separable_closure-separable_closure-eq-bot E K) in
+          let r = LinearEquiv.rank-eq (AlgEquiv.to_linear_equiv (AlgEquiv.symm (
+              IntermediateField.equiv_map (separable_closure F (↥ S))
+                (IsScalarTower.to_alg_hom F (↥ S) K)))) in
+          let rk = ap (λ (T : IntermediateField F K). Module.rank F (↥ T)) e in
+          let tower =
+            sep_degree-eq_of_IsPurelyInseparable_of_IsSeparable (↥ S)
+              ⦃stF = IntermediateField.is_scalar_tower S {R = F}⦄
+              ⦃sepEK = separable_closure-is_separable E K⦄ in
+          unfold sep_degree in sym rk ∙ r ∙ tower
+
+      -- If K / E / F is a field extension tower, such that E / F is purely inseparable, then [E:F]
+      -- [K:E]ᵢ = [K:F]ᵢ. It is a special case of
+      -- `Field.lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic`, and is an intermediate
+      -- result used to prove it.
+      pub lift-rank-mul-lift-insep_degree_of_IsPurelyInseparable : ⦃piFE : IsPurelyInseparable F E⦄
+          → Cardinal.lift {κ, μ} (Module.rank F E) * Cardinal.lift {μ, κ} (insep_degree E K)
+            ≡ Cardinal.lift {μ, κ} (insep_degree F K)
+      unfolding insep_degree
+      lift-rank-mul-lift-insep_degree_of_IsPurelyInseparable =
+          subst
+            (λ (S : IntermediateField E K).
+              Cardinal.lift {κ, μ} (Module.rank F E) * Cardinal.lift (Module.rank (↥ S) K)
+              ≡ Cardinal.lift (insep_degree F K))
+            (separable_closure-adjoin-eq_of_IsAlgebraic K)
+            (IntermediateField.LinearDisjoint.lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_left
+              ⦃stF = stF⦄
+              (IntermediateField.LinearDisjoint.of_IsPurelyInseparable_of_IsSeparable E
+                (separable_closure F K)))
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    -- The same-universe version of `lift-rank-mul-lift-insep_degree_of_IsPurelyInseparable`.
+    pub rank-mul-insep_degree_of_IsPurelyInseparable :
+        (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃piFE : IsPurelyInseparable F E⦄
+        → Module.rank F E * insep_degree E K ≡ insep_degree F K
+    rank-mul-insep_degree_of_IsPurelyInseparable K =
+        rw (← Cardinal.lift-id (Module.rank F E), ← Cardinal.lift-id (insep_degree E K),
+            ← Cardinal.lift-id (insep_degree F K))
+          (lift-rank-mul-lift-insep_degree_of_IsPurelyInseparable F E K)
+
+    -- If K / E / F is a field extension tower, such that E / F is algebraic, then their
+    -- separable degrees satisfy the tower law: [E:F]ₛ [K:E]ₛ = [K:F]ₛ.
+    pub lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic {μ} :
+        (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄
+        → Cardinal.lift {κ, μ} (sep_degree F E) * Cardinal.lift {μ, κ} (sep_degree E K)
+          ≡ Cardinal.lift {μ, κ} (sep_degree F K)
+    unfolding sep_degree
+    lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic K =
+        rw
+          (← sep_degree-eq_of_IsPurelyInseparable _ E K
+            ⦃piFE = separable_closure-is_purely_inseparable F E⦄)
+          (lift-rank-mul-lift-sep_degree_of_IsSeparable F _ K
+            ⦃sepFE = separable_closure-is_separable F E⦄)
+
+    -- The same-universe version of `lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic`.
+    pub sep_degree-mul-sep_degree_of_IsAlgebraic :
+        (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄
+        → sep_degree F E * sep_degree E K ≡ sep_degree F K
+    sep_degree-mul-sep_degree_of_IsAlgebraic K =
+        rw (← Cardinal.lift-id (sep_degree F E), ← Cardinal.lift-id (sep_degree E K),
+            ← Cardinal.lift-id (sep_degree F K))
+          (lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic K)
+
+    -- If K / E / F is a field extension tower, such that E / F is algebraic, then their
+    -- inseparable degrees satisfy the tower law: [E:F]ᵢ [K:E]ᵢ = [K:F]ᵢ.
+    pub lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic {μ} :
+        (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄
+        → Cardinal.lift {κ, μ} (insep_degree F E) * Cardinal.lift {μ, κ} (insep_degree E K)
+          ≡ Cardinal.lift {μ, κ} (insep_degree F K)
+    unfolding insep_degree
+    lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic K =
+        rw
+          (insep_degree-eq_of_IsSeparable F _ ⦃algFE = _⦄ K
+            ⦃sepFE = separable_closure-is_separable F E⦄)
+          (lift-rank-mul-lift-insep_degree_of_IsPurelyInseparable _ E K
+            ⦃piFE = separable_closure-is_purely_inseparable F E⦄)
+
+    -- The same-universe version of `lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic`.
+    pub insep_degree-mul-insep_degree_of_IsAlgebraic :
+        (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄
+        → insep_degree F E * insep_degree E K ≡ insep_degree F K
+    insep_degree-mul-insep_degree_of_IsAlgebraic K =
+        rw (← Cardinal.lift-id (insep_degree F E), ← Cardinal.lift-id (insep_degree E K),
+            ← Cardinal.lift-id (insep_degree F K))
+          (lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic K)
+
+    -- If K / E / F is a field extension tower, such that E / F is algebraic, then their
+    -- inseparable degrees, as natural numbers, satisfy the tower law: [E:F]ᵢ [K:E]ᵢ = [K:F]ᵢ.
+    pub fin_insep_degree-mul-fin_insep_degree_of_IsAlgebraic {μ} :
+        (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
+        ⦃stF : IsScalarTower F E K⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄
+        → fin_insep_degree F E * fin_insep_degree E K ≡ fin_insep_degree F K
+    unfolding fin_insep_degree insep_degree finrank
+    fin_insep_degree-mul-fin_insep_degree_of_IsAlgebraic K =
+        simp (map-mul {M = Cardinal {κ ⊔ μ}} {N = ℕ} {F = Cardinal {κ ⊔ μ} →*₀ ℕ} _,
+            Cardinal.to_nat-lift {κ, μ}, Cardinal.to_nat-lift {μ, κ})
+          at
+          (ap ⟦ Cardinal.to_nat {κ ⊔ μ} ⟧
+            (lift-insep_degree-mul-lift-insep_degree_of_IsAlgebraic K))
+
+pub mod IntermediateField where
+  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
+      ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄ where
+    -- If K / E / F is a field extension tower, such that E / F is purely inseparable, then
+    -- for any subset `S` of `K` such that F(S) / F is algebraic, the E(S) / E and F(S) / F have
+    -- the same separable degree.
+    pub sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable :
+        (S : Set K) ⦃piFE : IsPurelyInseparable F E⦄
+        ⦃algFK' : Algebra.IsAlgebraic F (↥ (adjoin F S))⦄
+        → Field.sep_degree E (↥ (adjoin E S)) ≡ Field.sep_degree F (↥ (adjoin F S))
+    sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable S ⦃piFE⦄ =
+        let instance a = alg_ml in
+        let h =
+          sym (one-mul _)
+          ∙ ap
+              (◌* (
+                Cardinal.lift {μ, κ} (
+                  Field.sep_degree E ⦃cF = cE⦄
+                    (↥◌
+                      (adjoin E ⦃cF = cE⦄ ⦃fF = fE⦄ {E = K} ⦃cE = cK⦄ ⦃fE = fK⦄ ⦃algFE = algEK⦄ S))
+                    ⦃fF = fE⦄)))
+              (sym (Cardinal.lift-one {κ, μ})
+                ∙ ap (Cardinal.lift {κ, μ}) (sym (IsPurelyInseparable.sep_degree-eq-one F E)))
+          ∙ Field.lift-sep_degree-mul-lift-sep_degree_of_IsAlgebraic F E (↥ adjoin E S) in
+        Injective.unfold Cardinal.lift-Injective _ _ h
+        ∙ sym (
+            Field.sep_degree-mul-sep_degree_of_IsAlgebraic F (↥ adjoin F S) (↥ adjoin E S)
+              ⦃stF = IsScalarTower.of_algebra_map-eq λ x.
+                Subtype.ext (lhs x ∙ sym (coe-algebra_map_apply (adjoin F S) x) ∙ sym (amap _))⦄)
+        ∙ ap (Field.sep_degree F (↥ adjoin F S) *◌)
+            (IsPurelyInseparable.sep_degree-eq-one (↥ adjoin F S) (↥ adjoin E S) ⦃piFE = pi⦄)
+        ∙ mul-one _
       where
-        go : (s : Finset ι)
-            → LinearIndependent F (v ∘ λ (a : ↥ s). a.0)
-            → LinearIndependent F ((λ x. v x ^ q ^ n) ∘ λ (a : ↥ s). a.0)
-        go s hs =
-            let S = Set.range λ (a : ↥ s). v a.0 in
-            let K = IntermediateField.adjoin F S in
-            let fK = IntermediateField.to_field K in
-            let fd =
-              IntermediateField.FiniteDimensional-adjoin
-                ⦃finS = Finite.Set.finite_range (λ (a : ↥ s). v a.0)
-                  ⦃finι = Finite.of_fintype (↥ s) ⦃ftα = Finset.Subtype-fintype s⦄⦄⦄
-                λ x _. Algebra.IsIntegral.is_integral x in
-            let w : ↥ s → ↥ K = λ i. (v i.0,
-              unfold ◌≤ᵖ◌ in
-                Set.Subset.unfold (IntermediateField.subset-adjoin F S) (v i.0)
-                  (Set.mem-range_self i)) in
-            let g = IntermediateField.val K in
-            let f = AlgHom.to_linear_map ⦃sA = _⦄ ⦃algRA = _⦄ g in
-            let h' = of_comp ⦃mM = _⦄ ⦃modRM = _⦄ {v = w} f hs in
-            let h'' =
-              map-pow-ExpChar-pow_of_fd-IsSeparable ⦃fE = fK⦄ ⦃algFE = _⦄ q n ⦃fdFE = fd⦄
-                ⦃sepFE = IntermediateField.is_separable_tower_bot F K⦄ h' in
-            map' ⦃gM = Ring.to_add_comm_group ⦃i = fK.to_comm_ring.to_ring⦄⦄ ⦃modRM = _⦄ h'' f
-              (LinearMap.ker-eq-bot_of_Injective ⦃mM = _⦄ ⦃modRM = _⦄ Subtype.val-Injective)
+        j : E ≃ₐ⟨ F ⟩ ↥ AlgHom.field_range (IsScalarTower.to_alg_hom F E K)
+        j =
+            unfold AlgHom.field_range AlgHom.range Algebra.cast_intermediate_field algebra'-cast
+              algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring RingHom.range
+              RingHom.range_s Set.range SetLike.coe Subfield.to_intermediate_field Subring.copy
+              Subsemiring.copy ◌∈ᵖ◌ in
+            AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F E K)
 
-    -- If E / F is a field extension of exponential characteristic `q`, if { u_i } is a
-    -- family of separable elements of `E` which is `F`-linearly independent, then { u_i ^ (q ^ n) }
-    -- is also `F`-linearly independent for any natural number `n`.
-    pub map-pow-ExpChar-pow_of_IsSeparable' {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (q n : ℕ)
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃hF : ExpChar F q⦄ {v : ι → E}
-        (hsep : (i : ι) → IsSeparable F (v i)) (h : LinearIndependent F v)
-        → LinearIndependent F λ (x : ι). v x ^ q ^ n
-    unfolding AlgHom.to_linear_map DFunLike.coe IntermediateField.val Subalgebra.val
-    map-pow-ExpChar-pow_of_IsSeparable' {E} ⦃fE⦄ ⦃algFE⦄ q n {ι} {v} hsep h =
-        let s = IntermediateField.adjoin F (Set.range v) in
-        let instance l = IntermediateField.to_field s in
-        let f = AlgHom.to_linear_map ⦃sA = _⦄ ⦃algRA = _⦄ (IntermediateField.val s) in
-        let sep : Algebra.IsSeparable F (↥ s) ⦃rK = _⦄ ⦃algFK = _⦄ =
-          (IntermediateField.IsSeparable-adjoin_iff_IsSeparable F E).1
-            λ x hx. obtain (Set.mem-range.0 hx) λ y e. subst (IsSeparable F) e (hsep y) in
-        let sub : El (Set.Subsetᵖ (Set.range v) (SetLike.coe s)) =
-          unfold ◌≤ᵖ◌ in IntermediateField.subset-adjoin F (Set.range v) in
-        let v' : ι → ↥ s = λ i. (v i, Set.Subset.unfold sub (v i) (Set.mem-range_self i)) in
-        let h' : LinearIndependent F v' ⦃mM = _⦄ ⦃modRM = _⦄ = of_comp ⦃mM = _⦄ ⦃modRM = _⦄ f h in
-        let ker : LinearMap.ker ⦃mM = _⦄ ⦃modRM = _⦄ f ≡ ⊥ₒ =
-          LinearMap.ker-eq-bot_of_Injective ⦃mM = _⦄ ⦃modRM = _⦄ Subtype.val-Injective in
-        subst (λ w. LinearIndependent F w) refl
-          (map'
-            ⦃gM = Ring.to_add_comm_group
-              ⦃i = DivisionRing-to_ring ⦃i = Field.to_division_ring ⦃i = l⦄⦄⦄⦄
-            ⦃modRM = _⦄
-            (map-pow-ExpChar-pow_of_IsSeparable ⦃fE = l⦄ ⦃algFE = _⦄ q n ⦃sepFE = sep⦄ h') f ker)
+        hj :
+            ⟦ algebra_map E K ⟧
+            ≡ ⟦ algebra_map (↥ AlgHom.field_range (IsScalarTower.to_alg_hom F E K)) K ⟧ ∘ ⟦ j ⟧
+        hj = fun_ext λ x.
+            unfold AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+              AlgHom.cod_restrict AlgHom.field_range AlgHom.range Algebra.cast_intermediate_field
+              DFunLike.coe algebra'-cast algebra_subtype_mem-cast IsScalarTower.to_alg_hom
+              RingHom.cast_of_class_subsemiring RingHom.range RingHom.range_s
+              RingHomClass.to_ring_hom Set.range SetLike.coe Subfield.to_intermediate_field
+              Subring.copy Subsemiring.copy Subsemiring.subtype ◌∈ᵖ◌ in
+            refl
 
-pub mod Basis where
-  -- If E / F is a separable extension of exponential characteristic `q`, if { u_i } is an
-  -- `F`-basis of `E`, then { u_i ^ (q ^ n) } is also an `F`-basis of `E`
-  -- for any natural number `n`.
-  unfoldable pub map_pow_exp_char_pow_of_is_separable {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ (q n : ℕ) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃sepFE : Algebra.IsSeparable F E⦄
-      ⦃hF : ExpChar F q⦄ (b : Basis ι F E)
-      → Basis ι F E
-  map_pow_exp_char_pow_of_is_separable q n b =
-      mk (LinearIndependent.map-pow-ExpChar-pow_of_IsSeparable q n (linear_independent b))
-        (ge_of_eq (Field.span-map-pow-ExpChar-pow-eq-top_of_IsSeparable q n (span-eq b)))
+        hi : adjoin F S ≤ restrict_scalars F (adjoin E S)
+        hi = adjoin-le_iff.1 unfold restrict_scalars SetLike.coe in subset-adjoin E S
 
-mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ (q : ℕ) ⦃hF : ExpChar F q⦄ ⦃ecEq : ExpChar E q⦄ where
-  -- For an extension E / F of exponential characteristic `q` and a separable element `a : E`, the
-  -- minimal polynomial of `a ^ q ^ n` equals the minimal polynomial of `a` mapped via
-  -- `λ x. x ^ q ^ n`.
-  pub minpoly-iterate_frobenius_of_IsSeparable : (n : ℕ) {a : E} (hsep : IsSeparable F a)
-      → minpoly F (⟦ iterate_frobenius E q n ⟧ a)
-        ≡ Polynomial.map (iterate_frobenius F q n) (minpoly F a)
-  unfolding DFunLike.coe iterate_frobenius pow_monoid_hom
-  minpoly-iterate_frobenius_of_IsSeparable n {a} hsep =
-      let hai = IsSeparable.is_integral hsep in
-      let hapi : IsIntegral F (⟦ iterate_frobenius E q n ⟧ a) = IsIntegral.pow hai (q ^ n) in
-      let e : Polynomial.nat_degree (Polynomial.map (iterate_frobenius F q n) (minpoly F a))
-          ≡ Polynomial.nat_degree (minpoly F (⟦ iterate_frobenius E q n ⟧ a)) =
-        Polynomial.nat_degree-map-eq_of_Injective (RingHom.injective (iterate_frobenius F q n))
-          (minpoly F a)
-        ∙ sym (IntermediateField.adjoin-finrank hai)
-        ∙ ap (λ S. finrank F (↥ S))
-            (IntermediateField.adjoin_simple_eq-adjoin-pow-ExpChar-pow_of_IsSeparable F E hsep q n)
-        ∙ IntermediateField.adjoin-finrank hapi in
-      sym (
-        Polynomial.eq_of_Monic_of_dvd_of_nat_degree-le (minpoly-monic hapi)
-          (Polynomial.Monic.map (iterate_frobenius F q n) (minpoly-monic hai))
-          (minpoly-dvd F _ (
-            sym (
-              Polynomial.map-aeval-eq-aeval-map {ψ = iterate_frobenius E q n}
-                (RingHom.iterate_frobenius_comm (algebra_map F E) q n) (minpoly F a) a)
-            ∙ ap ⟦ iterate_frobenius E q n ⟧ (minpoly-aeval F a)
-            ∙ map-zero {M = E} (iterate_frobenius E q n)))
-          (subst (λ m. m ≤ Polynomial.nat_degree (minpoly F (⟦ iterate_frobenius E q n ⟧ a)))
-            (sym e) (le_refl _)))
+        alg_ml0 : Algebra (↥ adjoin F S) (↥ extend_scalars hi)
+        alg_ml0 =
+            mathlib.FieldTheory.IntermediateField.Basic.IntermediateField.algebra_subtype_mem_tower
+              (extend_scalars hi)
 
-  -- For an extension E / F of exponential characteristic `q` and a separable element `a : E`, the
-  -- minimal polynomial of `a ^ q` equals the minimal polynomial of `a` mapped via `λ x. x ^ q`.
-  pub minpoly-frobenius_of_IsSeparable : {a : E} (hsep : IsSeparable F a)
-      → minpoly F (⟦ frobenius E q ⟧ a) ≡ Polynomial.map (frobenius F q) (minpoly F a)
-  minpoly-frobenius_of_IsSeparable hsep =
-      rw (← iterate_frobenius-one E q, ← iterate_frobenius-one F q)
-        (minpoly-iterate_frobenius_of_IsSeparable 1 hsep)
+        alg_ml : Algebra (↥ adjoin F S) (↥ adjoin E S)
+        alg_ml =
+            unfold extend_scalars restrict_scalars SetLike.coe Subfield.extend_scalars
+              Subfield.to_intermediate_field ◌∈ᵖ◌ in
+            alg_ml0
 
-pub mod PerfectField {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-    ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-  pub of_perfect_closure-eq-bot :
-      ⦃h : PerfectField E⦄ (eq : perfect_closure F E ≡ ⊥ₒ) → PerfectField F
-  unfolding AlgHom.range Algebra.of_id RingHom.range_s Set.range SetLike.coe
-      Subalgebra.perfect_closure Subsemiring.copy perfect_closure ◌∈ᵖ◌
-  of_perfect_closure-eq-bot ⦃h⦄ eq =
-      let p = ring_exp_char F in
-      let instance e = ExpChar.of_Injective-algebra_map (RingHom.injective (algebra_map F E)) p in
-      PerfectRing.to_perfect_field F p
-        ⦃prKp = PerfectRing.of_surjective F p (
-          Surjective.fold λ x.
-            obtain (Surjective.unfold (Surjective.frobenius E p) (⟦ algebra_map F E ⟧ x)) λ y h.
-              let m : y ∈ perfect_closure F E =
-                in_ex 1
-                  (in_ex x (in_eq (sym h ∙ frobenius_def p y ∙ ap (y ^◌) (sym (pow-one p))))) in
-              obtain (out_ex (subst (λ S. y ∈ S) eq m)) λ z g. ∣ (z,
-                Injective.unfold (RingHom.injective (algebra_map F E)) _ x (
-                  RingHom.map-frobenius (algebra_map F E) p z
-                  ∙ ap ⟦ frobenius E p ⟧ (out_eq g)
-                  ∙ h)) ∣₁)⦄
+        amap0 :
+            (m : ↥ adjoin F S) → (⟦ algebra_map (↥ adjoin F S) (↥ extend_scalars hi) ⟧ m).0 ≡ m.0
+        amap0 m =
+            coe-algebra_map_apply (extend_scalars hi) m
+            ∙ unfold DFunLike.coe algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
+                Subsemiring.of_class Subsemiring.subtype in
+              refl
 
-  -- If E / F is a separable extension, `E` is perfect, then `F` is also perfect.
-  pub of_IsSeparable_of_PerfectField-top :
-      ⦃sepFE : Algebra.IsSeparable F E⦄ ⦃pfE : PerfectField E⦄ → PerfectField F
-  of_IsSeparable_of_PerfectField-top =
-      of_perfect_closure-eq-bot (perfect_closure-eq-bot_of_IsSeparable F E)
+        amap :
+            let instance b = alg_ml in
+            (m : ↥ adjoin F S) → (⟦ algebra_map (↥ adjoin F S) (↥ adjoin E S) ⟧ m).0 ≡ m.0
+        amap =
+            unfold extend_scalars restrict_scalars SetLike.coe Subfield.extend_scalars
+              Subfield.to_intermediate_field ◌∈ᵖ◌ in
+            amap0
 
-  -- If `E` is an algebraic closure of `F`, then `F` is perfect if and only if E / F is
-  -- separable.
-  pub iff_IsSeparable-algebraic_closure :
-      ⦃acFE : IsAlgClosure F E⦄ → PerfectField F ↔ Algebra.IsSeparable F E
-  iff_IsSeparable-algebraic_closure =
-      (λ p.
-          IsSepClosure.separable
-            ⦃i = IsSepClosure.of_is_alg_closure_of_perfect_field F E ⦃pfk = p⦄⦄,
-        λ s.
-          of_IsSeparable_of_PerfectField-top ⦃sepFE = s⦄
-            ⦃pfE = IsAlgClosed.perfect_field E ⦃ack = IsAlgClosure.is_alg_closed F⦄⦄)
+        eq :
+            extend_scalars hi
+            ≡ adjoin (↥ adjoin F S) ⟦ AlgHom.field_range (IsScalarTower.to_alg_hom F E K) ⟧
+        eq = Injective.unfold (restrict_scalars-Injective F) _ _ (
+            extend_scalars-restrict_scalars hi
+            ∙ restrict_scalars-adjoin_of_AlgEquiv j hj S
+            ∙ ap (λ T. restrict_scalars F (adjoin (↥ T) S))
+                (sym (adjoin_self F (AlgHom.field_range (IsScalarTower.to_alg_hom F E K))))
+            ∙ adjoin-adjoin_comm F _ S)
+
+        pi0 : IsPurelyInseparable (↥ adjoin F S) (↥ extend_scalars hi)
+        pi0 = obtain (ExpChar.exists F) λ q hq.
+            subst (λ T. IsPurelyInseparable (↥ adjoin F S) (↥ T)) (sym eq)
+              ((IsPurelyInseparable-adjoin_iff_pow-mem (↥ adjoin F S) K q
+                  ⦃hF = ExpChar.of_Injective-algebra_map
+                    (RingHom.injective (algebra_map F (↥ adjoin F S))) q ⦃ecRq = hq⦄⦄).1
+                λ x hx.
+                  obtain
+                    (AlgHom.mem-field_range.0 (
+                      (SetLike.mem-coe {p = AlgHom.field_range (IsScalarTower.to_alg_hom F E K)}).0
+                        hx))
+                    λ y hy.
+                      let hy' : ⟦ algebra_map E K ⟧ y ≡ x =
+                        sym (IsScalarTower.to_alg_hom_apply F E K y) ∙ hy in
+                      obtain (IsPurelyInseparable.pow-mem F q ⦃ecFq = hq⦄ y) λ n hn.
+                        obtain (RingHom.mem-range.0 hn) λ z hz. ∣ (n,
+                          RingHom.mem-range.1 (
+                            ∣ (⟦ algebra_map F (↥ adjoin F S) ⟧ z,
+                              sym (IsScalarTower.algebra_map_apply F (↥ adjoin F S) K z)
+                                ∙ IsScalarTower.algebra_map_apply F E K z
+                                ∙ ap ⟦ algebra_map E K ⟧ hz
+                                ∙ map-pow (algebra_map E K) y (q ^ n)
+                                ∙ ap (λ t. t ^ q ^ n) hy') ∣₁)) ∣₁)
+
+        pi : IsPurelyInseparable (↥ adjoin F S) (↥ adjoin E S) ⦃algFE = alg_ml⦄
+        pi =
+            unfold extend_scalars restrict_scalars SetLike.coe Subfield.extend_scalars
+              Subfield.to_intermediate_field ◌∈ᵖ◌ in
+            pi0
+
+        lhs : (x : F) → (⟦ algebra_map F (↥ adjoin E S) ⟧ x).0 ≡ ⟦ algebra_map F K ⟧ x
+        lhs x = unfold DFunLike.coe algebra'-cast in refl
+
+    -- If K / E / F is a field extension tower, such that E / F is purely inseparable, then
+    -- for any intermediate field `S` of K / F such that S / F is algebraic, the E(S) / E and
+    -- S / F have the same separable degree.
+    pub sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable' :
+        (S : IntermediateField F K) ⦃piFE : IsPurelyInseparable F E⦄
+        ⦃algFK' : Algebra.IsAlgebraic F (↥ S)⦄
+        → Field.sep_degree E (↥ (adjoin E ⟦ S ⟧)) ≡ Field.sep_degree F (↥ S)
+    sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable' S ⦃algFK'⦄ =
+        let this : Algebra.IsAlgebraic F (↥ adjoin F ⟦ S ⟧) =
+          subst⁻¹ (λ x. Algebra.IsAlgebraic F (↥ x)) (adjoin_self F S) algFK' in
+        let this' =
+          sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable ⟦ S ⟧ ⦃algFK' = this⦄ in
+        rw (adjoin_self _) at this'
+
+-- If K / E / F is a field extension tower, such that E / F is purely inseparable, then
+-- for any element `x` of `K` separable over `F`, it has the same minimal polynomials over `F` and
+-- over `E`.
+pub minpoly-map-eq_of_IsSeparable_of_IsPurelyInseparable {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+    ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+    ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄ (x : K) (hsep : IsSeparable F x)
+    ⦃piFE : IsPurelyInseparable F E⦄
+    → Polynomial.map (algebra_map F E) (minpoly F x) ≡ minpoly E x
+minpoly-map-eq_of_IsSeparable_of_IsPurelyInseparable {F} E x hsep ⦃piFE⦄ =
+    let hi = IsSeparable.is_integral hsep in
+    let hi' = IsIntegral.tower_top hi in
+    Polynomial.eq_of_Monic_of_dvd_of_nat_degree-le (minpoly-monic hi')
+      (Polynomial.Monic.map (algebra_map F E) (minpoly-monic hi))
+      (minpoly-dvd-map_of_IsScalarTower F E x)
+      (le_of_eq
+        let a = (IntermediateField.IsSeparable-adjoin_simple_iff_IsSeparable _ _).1 hsep in
+          let b =
+            (IntermediateField.IsSeparable-adjoin_simple_iff_IsSeparable _ _).1
+              (IsSeparable.tower_top E hsep) in
+          let c = Algebra.IsSeparable.is_algebraic F _ ⦃sepFK = a⦄ in
+          rw (Polynomial.nat_degree-map, ← IntermediateField.adjoin-finrank hi,
+            ← IntermediateField.adjoin-finrank hi',
+            ← Field.fin_sep_degree-eq-finrank_of_IsSeparable F _ ⦃sepFE = a⦄,
+            ← Field.fin_sep_degree-eq-finrank_of_IsSeparable E _ ⦃sepFE = b⦄,
+            Field.fin_sep_degree-eq F _ ⦃algFE' = c⦄,
+            Field.fin_sep_degree-eq _ _ ⦃algFE' = Algebra.IsSeparable.is_algebraic E _ ⦃sepFK = b⦄⦄,
+            IntermediateField.sep_degree-adjoin-eq_of_IsAlgebraic_of_IsPurelyInseparable E ｛ x ｝ˢ
+              ⦃piFE = piFE⦄ ⦃algFK' = c⦄))
+
+pub mod Polynomial where
+  pub mod Separable where
+    -- If E / F is a purely inseparable field extension, `f` is a separable irreducible polynomial
+    -- over `F`, then it is also irreducible over `E`.
+    pub map-Irreducible_of_IsPurelyInseparable {ℓ κ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+        ⦃algFE : Algebra F E⦄ {f : F [X]} (hsep : Separable f) (hirr : Irreducible f)
+        ⦃piFE : IsPurelyInseparable F E⦄
+        → Irreducible (map (algebra_map F E) f)
+    unfolding DFunLike.coe IsSeparableᵖ map_ring_hom
+    map-Irreducible_of_IsPurelyInseparable {F} E {f} hsep hirr =
+        obtain
+          (IsAlgClosed.exists_aeval-eq-zero (AlgebraicClosure E) f
+            (ne_of_gt (nat_degree-pos_iff_degree-pos.0 (Irreducible.nat_degree-pos hirr))))
+          λ x hx.
+            let ha : f ~ᵤ minpoly F x =
+              let this = IsUnit-C.1 (IsUnit.inv (Ne.is_unit (leading_coeff-ne-zero.1
+                  (Irreducible.ne-zero hirr)))) in
+              Associated.fold (
+                ∣ (IsUnit.unit this,
+                  rw (IsUnit.unit_spec, minpoly-eq_of_Irreducible hirr hx)) ∣₁) in
+            let ha' : map (algebra_map F E) f ~ᵤ map (algebra_map F E) (minpoly F x) =
+              Associated.map (map_ring_hom (algebra_map F E)).to_monoid_hom ha in
+            let heq =
+              minpoly-map-eq_of_IsSeparable_of_IsPurelyInseparable E x
+                (Associated.separable ha hsep) in
+            (Associated.Irreducible-iff ha').1
+              (rw heq (minpoly-irreducible (Algebra.IsIntegral.is_integral x)))

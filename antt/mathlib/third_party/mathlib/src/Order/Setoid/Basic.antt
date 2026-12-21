@@ -1,1302 +1,944 @@
 -- Copyright (c) 2019 Amelia Livingston. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Amelia Livingston, Bryan Gin-ge Chen
+-- Authors: Amelia Livingston, Bryan Gin-ge Chen, Patrick Massot, Wen Yang, Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalence relations
+-- # Equivalence relations: partitions
 --
--- This file defines the complete lattice of equivalence relations on a type, results about the
--- inductively defined equivalence closure of a binary relation, and the analogs of some isomorphism
--- theorems for quotients of arbitrary types.
+-- This file comprises properties of equivalence relations viewed as partitions.
+-- There are two implementations of partitions here:
+-- * A collection `c : Set (Set α)` of sets is a partition of `α` if `∅ ∉ c` and each element
+--   `a : α` belongs to a unique set `b ∈ c`. This is expressed as `Setoid.IsPartition c`
+-- * An indexed partition is a map `s : ι → Set α` whose image is a partition. This is
+--   expressed as `IndexedPartition s`.
 --
--- ## Implementation notes
+-- Of course both implementations are related to `Quotient` and `Setoid`.
 --
--- The complete lattice structure for equivalence relations could have been defined by lifting the
--- Galois insertion of equivalence relations on α into binary relations on α, and then using
--- `CompleteLattice.copy`. This does not save space, however, and is less clear.
---
--- Partitions are not defined as a separate structure here; users are encouraged to
--- reason about them using the existing `Setoid` and its infrastructure.
+-- `Finpartition.IsPartition-parts` furnishes a link between `Setoid.IsPartition` and
+-- `Finpartition`.
 --
 -- ## Tags
 --
--- setoid, equivalence, iseqv, relation, equivalence relation
+-- setoid, equivalence, iseqv, relation, equivalence relation, partition, equivalence class
 
-from mathlib.Base.Steps use in_all₂
+pub mod Card
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Basic.ExistsUnique use ∃!
+use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Subsingleton
-from mathlib.Core.Core use
-    HasEquiv-Equivˢ⁰-encodes, Quotient, Quotient-coded, Setoid, Setoid-coded, Setoid-r, Sigma,
-    Subsingleton, Subsingleton-encodes, Subsingletonᵖ, has_equiv_of_setoid, ◌≈◌
-use mathlib.Core.Core.Eq
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjective
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Lean
+use mathlib.Core.Core.Subsingleton
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-from mathlib.Core.Prelude use id, ◌∘◌, （◌，◌）
-from mathlib.Core.PropLemmas use exists_impᵖ, forall_andᵖ, or_impᵖ
-from mathlib.Core.SimpLemmas use and_impᵖ
-from mathlib.Data.Quot use pi_setoid
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of, ◌''◌, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use ◌⁻¹'◌
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Function.Basic.LeftInverse
-use mathlib.Logic.Function.Basic.RightInverse
-from mathlib.Logic.Function.Defs use ◌on◌
-use mathlib.Logic.Relation.Relation
-from mathlib.Order.Basic use Pi-preorder, Prop-partial_order
-from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot-to_bot, OrderTop-to_top, bot-le,
-    eq-bot_iff, eq-top_iff, le-bot_iff
-from mathlib.Order.Bounds.Defs use
-    InfSet, IsGlb, IsGlbᵖ, IsGreatestᵖ, lower_bounds, s_inf, s_sup, upper_bounds
-from mathlib.Order.CompleteLattice.Basic use
-    Pi-complete_lattice, Pi-inf_set, Pi-sup_set, Prop-complete_lattice, i_inf-Prop-eq, i_inf_apply,
-    i_sup-Prop-eq, i_sup_apply
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
-    CompleteLattice-to_sup_set, CompleteSemilatticeInf-to_inf_set, complete_lattice_of_inf, s_inf-le
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min
-from mathlib.Order.Defs.PartialOrder use PartialOrder, le_antisymm, le_refl
-use mathlib.Order.Defs.PartialOrder.PartialOrder
-use mathlib.Order.Defs.Prop.Pi
-from mathlib.Order.GaloisConnection.Basic use gc-map-bicompl
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisInsertion
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-use mathlib.Order.GaloisConnection.Defs.GaloisInsertion
-from mathlib.Order.Hom.Basic use ◌≃o◌
-from mathlib.Order.Monotone.Defs use Monotone
-from mathlib.Order.Notation use ⊤, ⊥ₒ
+use mathlib.Core.Data.Function.LeftInverse
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Set.Finite.Range use Set-fintype_range
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
+from mathlib.Instances.Parts.Data use basics, complete_lattices, equivs, finsets, readings, sets
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.Order.Defs.PartialOrder.Preorder
+use mathlib.Order.GaloisConnection.Basic.GaloisInsertion
+use mathlib.Order.GaloisConnection.Basic.OrderIso
+from mathlib.Order.Partition.Finpartition use Finpartition
+use mathlib.Order.Setoid as Up
+from mathlib.Order.Setoid.Basic use Setoid-complete_lattice
 from mathlib.Prelude.Base use
-    Coded, El, El-mere, H, Le, Min, Quot, Quot-coded, Subtype, ap, ap₂, dec, dec_iff, decode, enc,
-    enc_iff, eq_self, eqv, fun_ext, fun_ext⁻, in_all, in_all₃, in_all₄, in_all₅, in_all₆, in_and,
-    in_eq, in_ex, in_iff, in_left, in_refl, in_right, in_true, law, logic, obtain, obtain₂,
-    of_eq-true, or_elim, out_all, out_and, out_eq, out_ex, out_or, propext, recode, refl, subst,
-    sym, sym_law, trans_law, witness₂, Π_coded', Π_congr, Ω, ↔_mp, ↔_mpr, ↔_refl, ∀ᵖ, ∀₂ᵖ, ∃ᵖ, ⊤ᵖ,
-    ↥◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊔◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, Le, Quot, Quot-coded, Subtype, ap, ap_left, ap₂, code_of, codes, dec, enc, eq_self,
+    eqv, fun_ext, iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_not, in_refl, in_true, law,
+    obtain, out_all, out_and, out_eq, out_ex, out_false, recode, refl, subst, sym, via, Ω, ↔_mpr,
+    ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ≡_encodes, ¬ᵖ◌, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    BijOn, Bijective, Bijectiveᵖ, BoundedOrder-to_order_bot, CompleteLattice,
+    CompleteLattice-to_lattice, ConditionallyCompletePartialOrderSup-to_partial_order, Disjointᵖ,
+    Finite, Finset, Fintype, HasEquiv-Equivˢ⁰-encodes, Inhabited, InjOn, Injective, Nat-preorder,
+    OrderBot-to_bot, PLift-fintype, Pairwise, Pairwiseᵖ, PartialOrder, Pi-inhabited, Quotient,
+    Quotient-coded, SemilatticeInf-to_partial_order, Set, Set-bounded_order, Set-decidable_eq,
+    Set-distrib_lattice, Setoid, Setoid-coded, Setoid-r, Surjective, Unique, Unique-inhabited,
+    Unique-subsingleton, by_contradiction, default, exists_prop, has_equiv_of_setoid, i_sup, id,
+    le_antisymm, le_refl, le_trans, set_of, ⋃∈, ⋃₀◌, ⋃◌, ◌''◌, ◌on◌, ◌⁻¹'◌, ◌↪◌, ◌∘◌, ◌≃o◌, ◌⊆◌,
+    ｛◌｝ˢ
+use mathlib.Tactic.Contrapose.Contrapose
 from std.Equiv use ◌≃◌
 use std.Logic.Iff
+mod BijOn where
+  pub from mathlib.Data.Set.Function.BijOn use congr, image-eq, inj_on, univ
+  pub from mathlib.Data.Set.Lattice.Image.BijOn use i_union
+mod Disjoint where
+  pub from mathlib.Data.Set.Disjoint.Disjoint use ne_of_mem
+  pub from mathlib.Order.Disjoint.Disjoint use le-bot
 mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_quotient_equiv_quotient_subtype
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      left_inv, mk, right_inv, sigma_congr_right, symm, trans
-  pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
-  pub from mathlib.Logic.Equiv.Sum.Equiv use sigma_fiber_equiv
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use surj_inv
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use bicompl
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like-coe, mk, symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
+pub mod Finpartition where
+  pub from mathlib.Order.Partition.Finpartition.Finpartition use sup-parts
 
-mod Lean where
-  pub from mathlib.Core.Core.Lean use Equivalence
+mod Finset where
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup-id-Set-eq-s_union
 
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk, refl, symm, trans
-    pub from mathlib.Logic.Relation.Lean.Equivalence use comap
+  pub mod SupIndep where
+    pub from mathlib.Order.SupIndep.Finset.SupIndep use iff_PairwiseDisjoint, pairwise_disjoint
 
-mod Prod where
-  pub from mathlib.Core.Ext.Prod use ext
-  pub from mathlib.Base.Data.Prod use coded
+mod InjOn where
+  pub from mathlib.Data.Set.Function.InjOn use of_Injective
+  pub from mathlib.Data.Set.Operations.InjOn use «unfold»
 
-pub mod Quot where
-  pub from mathlib.Base.Quot.Quot use coded, ind, mk, sound
-  pub from mathlib.Data.Quot.Quot use eq
-  unfoldable pub from mathlib.Data.Quot.Quot use map, map_right
+pub mod PairwiseDisjoint where
+  pub from mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint use «elim», elim_Set
 
-pub mod Quotient where
-  pub from mathlib.Core.Core.Quotient use
-      coded, exact, ind, induction_on₂, induction_on₃, lift, lift₂, mk', sound
-  pub from mathlib.Data.Quot.Quotient use
-      eq, eq', eq'', induction_on', induction_on₂', lift₂-mk, map', mk'', mk'-Surjective, mk-out,
-      out, out-eq, sound'
-  pub from mathlib.Logic.Equiv.Defs.Quotient use congr_right
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use coded, ind, lift, mk, sound
+
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use coded
+  pub from mathlib.Data.Quot.Quotient use eq'', induction_on', mk'', out, sound'
   unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map₂
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use range-quotient-lift
-  pub from mathlib.Data.Set.Operations.Set use range
-  pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, singleton
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall, mem-inter, mem-inter_iff, not_mem-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, ext_iff
+  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff
+  pub from mathlib.Data.Set.Finite.Basic.Set use card-le-card
+  pub from mathlib.Data.Set.Finite.Range.Set use fintype_range
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, mem-singleton_iffᵖ, singleton-Nonempty
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-true, mem-i_union_of_mem
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image_of_mem, mem-preimage, mem-preimageᵖ, mem-range, mem-univ
+  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-s_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, image, inter, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
+    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, some-mem
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Image.Set.Nonempty use preimage
+    unfoldable pub from mathlib.Data.Set.Basic.Set.Nonempty use some
+
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 pub mod Setoid where
-  pub from mathlib.Core.Core.Setoid use iseqv, mk, rᵖ, symm, trans
+  pub from mathlib.Core.Core.Setoid use rᵖ
   pub from mathlib.Data.Quot.Setoid use ext
+  pub from mathlib.Order.Setoid.Basic.Setoid use comm'ᵖ, ker, ker_apply_mk-out, refl', symm', trans'
+  unfoldable pub from mathlib.Order.Setoid.Basic.Setoid use quotient_ker_equiv_of_right_inverse
 
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold
-  pub from mathlib.Logic.Function.Basic.Surjective use forall, forall₂
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Subtype use coded, property
 
 mod Root where
-  pub from mathlib.Order.BoundedOrder.Basic use eq-top_iff
+  pub from mathlib.Prelude.Basic use Quotient
+
+  pub mod Quotient where
+    pub from mathlib.Core.Core.Quotient use coded
+    pub from mathlib.Data.Quot.Quotient use mk'', out
 
 pub mod Setoid where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub ext_iff :
-        {s t : Setoid α} → s ≡ t ↔ ((a b : α) → Setoid-r ⦃i = s⦄ a b ↔ Setoid-r ⦃i = t⦄ a b)
-    ext_iff = grind ext
+  -- If x ∈ α is in 2 elements of a set of sets partitioning α, those 2 sets are equal.
+  pub eq_of_mem-eqv_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {c : Set (Set α)}
+      (H : (a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b) {x : α} {b b' : Set α} (hc : b ∈ c)
+      (hb : x ∈ b) (hc' : b' ∈ c) (hb' : x ∈ b')
+      → b ≡ b'
+  eq_of_mem-eqv_class H {x} hc hb hc' hb' =
+      ExistsUnique.unique (H x) (in_and hc hb) (in_and hc' hb')
 
-    -- Two equivalence relations are equal iff their underlying binary operations are equal.
-    pub eq_iff_rel-eq : {r₁ r₂ : Setoid α} → r₁ ≡ r₂ ↔ r₁.r ≡ r₂.r
-    eq_iff_rel-eq = grind ext
-
-  -- Defining `≤` for equivalence relations.
-  instance abbrev pub has_le {ℓ} : {α : Type ℓ} → Le (Setoid α)
-  has_le {α} = record { le = λ r s. ∀₂ᵖ λ (x y : α). r.r x y →ᵖ s.r x y }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub le_def :
-        {r s : Setoid α} → r ≤ s ↔ ((x y : α) → Setoid-r ⦃i = r⦄ x y → Setoid-r ⦃i = s⦄ x y)
-    unfolding ◌≤ᵖ◌
-    le_def = (λ hl x y hxy. hl ⬝ x ⬝ y ⬝ hxy, λ g. in_all₃ λ x y e. g x y e)
-
-    pub le_iff_rel-le : {r₁ r₂ : Setoid α} → r₁ ≤ r₂ ↔ r₁.r ≤ r₂.r
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    le_iff_rel-le = (λ h. in_all₃ λ x y hr. h ⬝ x ⬝ y ⬝ hr, λ h. in_all₃ λ x y hr. h ⬝ x ⬝ y ⬝ hr)
-
-    pub refl' : (r : Setoid α) (x : α) → Setoid-r ⦃i = r⦄ x x
-    refl' r x = grind (Lean.Equivalence.refl, iseqv)
-
-    pub symm' : (r : Setoid α) {x y : α} → Setoid-r ⦃i = r⦄ x y → Setoid-r ⦃i = r⦄ y x
-    symm' r h = grind (Lean.Equivalence.symm, iseqv)
-
-    pub trans' : (r : Setoid α) {x y z : α}
-        → Setoid-r ⦃i = r⦄ x y
-        → Setoid-r ⦃i = r⦄ y z
-        → Setoid-r ⦃i = r⦄ x z
-    trans' r h₁ h₂ = grind (Lean.Equivalence.trans, iseqv)
-
-    pub comm' : (s : Setoid α) {x y : α} → Setoid-r ⦃i = s⦄ x y ↔ Setoid-r ⦃i = s⦄ y x
-    comm' s = search symm'
-
-    pub comm'ᵖ : (s : Setoid α) {x y : α} → s.r x y ≡ s.r y x
-    comm'ᵖ s = propext (comm' s)
-
-    pub comm : ⦃setα : Setoid α⦄ {x y : α} → x ≈ y ↔ y ≈ x
-    comm = search symm
-
-  -- The kernel of a function is an equivalence relation.
-  abbrev pub ker {ℓ κ} : {α : Type ℓ} {β : Type κ} (f : α → β) → Setoid α
-  ker f = record {
-    r = ◌≡ᵖ◌ on f;
-    iseqv' = unfold law in Lean.Equivalence.mk (λ _. in_refl) (λ _ _. sym_law) λ _ _ _. trans_law;
-  }
-
-  -- The kernel of the quotient map induced by an equivalence relation r equals r.
-  pub ker-mk-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (r : Setoid α) → ker (Quotient.mk'' {s₁ = r}) ≡ r
-  ker-mk-eq r =
-      ext λ a b. (λ h. (Quotient.eq ⦃r = r⦄).0 (out_eq h), λ h. in_eq ((Quotient.eq ⦃r = r⦄).1 h))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub ker_apply_mk-out : {f : α → β} (a : α) → f (Quotient.out (Quotient.mk (ker f) a)) ≡ f a
-    ker_apply_mk-out {f} a = recode (Quotient.mk-out ⦃s = ker f⦄ a)
-
-    pub ker_def : {f : α → β} {x y : α} → Setoid-r ⦃i = ker f⦄ x y ↔ f x ≡ f y
-    ker_def = (out_eq, in_eq)
-
-    -- Given types `α`, `β`, the product of two equivalence relations `r` on `α` and `s` on `β`:
-    -- (x₁, x₂), (y₁, y₂) ∈ α × β are related by `prod r s` iff `x₁` is related to `y₁`
-    -- by `r` and `x₂` is related to `y₂` by `s`.
-    abbrev pub prod : (r : Setoid α) (s : Setoid β) → Setoid (α × β)
-    prod r s =
-        let instance ir = r in
-        let instance is = s in
-        record {
-          r = λ x y. rᵖ x.0 y.0 ∧ᵖ rᵖ x.1 y.1;
-          iseqv' =
-              unfold law in
-              Lean.Equivalence.mk (λ x. in_and (refl' r x.0) (refl' s x.1))
-                (λ x y h. in_and (symm' r (h ⬝₀)) (symm' s (h ⬝₁)))
-                λ x y z h₁ h₂. in_and (trans' r (h₁ ⬝₀) (h₂ ⬝₀)) (trans' s (h₁ ⬝₁) (h₂ ⬝₁));
-        }
-
-    pub prod_apply : ⦃r : Setoid α⦄ ⦃s : Setoid β⦄ {x₁ x₂ : α} {y₁ y₂ : β}
-        → Setoid-r ⦃i = prod r s⦄ (x₁, y₁) (x₂, y₂) ↔ Setoid-r x₁ x₂ × Setoid-r y₁ y₂
-    prod_apply = (λ h. ((out_and h).0, (out_and h).1), λ (a, b). in_and a b)
-
-  pub pi_setoid_apply {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃r : (i : ι) → Setoid (α i)⦄ {x y : (i : ι) → α i}
-      → Setoid-r x y ↔ ((i : ι) → Setoid-r (x i) (y i))
-  pi_setoid_apply = (λ h i. h ⬝ i, λ h. in_all h)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : Setoid α)
-      (s : Setoid β) where
-    -- A bijection between the product of two quotients and the quotient by the product of the
-    -- equivalence relations.
-    unfoldable pub prod_quotient_equiv : Quotient r × Quotient s ≃ Quotient (prod r s)
-    unfolding Quotient.lift_on' Quotient.map₂ Quotient.mk
-    prod_quotient_equiv =
-        let instance ir = r in
-        let instance is = s in
-        let instance is' = prod r s in
-        let l = Quotient.coded {s = r} in
-        let l' = Quotient.coded {s = s} in
-        let P = Prod.coded (Quotient r) ⦃cα = l⦄ (Quotient s) ⦃cβ = l'⦄ in
-        let f : Quotient r × Quotient s → Quotient (prod r s) =
-          λ x. Quotient.map₂ （◌，◌） (λ _ _ hx _ _ hy. dec (in_and hx.out hy.out)) x.0 x.1 in
-        let g : Quotient (prod r s) → Quotient r × Quotient s = λ q.
-          Quotient.lift_on' ⦃cφ = P⦄ q
-            (λ xy. (Quotient.mk'' {s₁ = r} xy.0, Quotient.mk'' {s₁ = s} xy.1))
-            λ x y hxy. in_eq (
-              Prod.ext ⦃cα = l⦄ ⦃cβ = l'⦄ ((Quotient.eq).1 (dec (hxy ⬝₀)))
-                ((Quotient.eq).1 (dec (hxy ⬝₁)))) in
-        Equiv.mk ⦃cα = P⦄ ⦃cβ = Quotient.coded {s = prod r s}⦄ f g
-          (in_all λ (a, b).
-            Quotient.induction_on₂' {s₁ = r} {s₂ = s} {p = λ a b. El (g (f (a, b)) ≡ᵖ (a, b))}
-              ⦃mp = λ a a'. El-mere⦄ a b λ _ _. in_refl)
-          (in_all λ q.
-            Quotient.induction_on' {s₁ = prod r s} {p = λ q. El (f (g q) ≡ᵖ q)} ⦃mp = λ a. El-mere⦄
-              q λ _. in_refl)
-
-    pub prod_quotient_equiv_symm_apply : (q : Quotient (prod r s))
-        → ⟦ Equiv.symm prod_quotient_equiv ⟧ q
-          ≡ Quotient.lift_on' ⦃s₁ = _⦄ q
-              (λ xy. (Quotient.mk'' xy.0, Quotient.mk'' xy.1))
-              unfold law in
-                let instance ir = r in
-                let instance is = s in
-                λ _ _ hxy.
-                  in_eq (Prod.ext (↔_mpr Quotient.eq (hxy ⬝₀)) (↔_mpr Quotient.eq (hxy ⬝₁)))
-    unfolding DFunLike.coe prod_quotient_equiv
-    prod_quotient_equiv_symm_apply q = refl
-
-    pub prod_quotient_equiv_apply : (x : Quotient r × Quotient s)
-        → let instance is = prod r s in
-          ⟦ prod_quotient_equiv ⟧ x
-          ≡ Quotient.map₂ ⦃sa = r⦄ ⦃sb = s⦄ （◌，◌）
-              (λ _ _ hx _ _ hy. dec (in_and hx.out hy.out))
-              x.0 x.1
-    unfolding DFunLike.coe Quotient.map₂ prod_quotient_equiv
-    prod_quotient_equiv_apply x = refl
-
-  pub pi_quotient_equiv-mk_wd {ℓ κ} :
-      {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ (r : (i : ι) → Setoid (α i))
-      → let instance ir = r in
-        (x y : (i : ι) → α i)
-        → Setoid-r x y
-        → ◌≐◌ {A = (i : ι) → Quotient (r i)} (λ i. Quotient.mk'' (x i)) λ i. Quotient.mk'' (y i)
-  pi_quotient_equiv-mk_wd r _ _ hxy = in_eq (fun_ext λ i. (Quotient.eq ⦃r = r i⦄).1 (hxy ⬝ i))
-
-  -- A bijection between an indexed product of quotients and the quotient by the product of the
-  -- equivalence relations.
-  unfoldable pub pi_quotient_equiv {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      (r : (i : ι) → Setoid (α i))
-      → ((i : ι) → Quotient (r i)) ≃ Quotient (pi_setoid ⦃setα = r⦄)
-  unfolding Quotient.lift_on' Quotient.mk
-  pi_quotient_equiv {ι} ⦃cι⦄ ⦃cα⦄ r =
-      let instance ir = r in
-      let instance cq : Coded ((i : ι) → Quotient (r i)) =
-        Π_coded' ι (λ i. Quotient (r i)) cι λ i. Quotient.coded {s = r i} in
-      let g : Quotient pi_setoid → (i : ι) → Quotient (r i) = λ q.
-        Quotient.lift_on' ⦃cφ = cq⦄ q (λ x i. Quotient.mk'' {s₁ = r i} (x i))
-          λ _ _ hxy. in_eq (fun_ext λ i. ↔_mpr Quotient.eq (hxy ⬝ i)) in
-      Equiv.mk ⦃cα = cq⦄ ⦃cβ = Quotient.coded {s = pi_setoid}⦄
-        (λ x. Quotient.mk'' {s₁ = pi_setoid} λ i. Quotient.out {s = r i} (x i)) g
-        (in_all λ q. in_eq (fun_ext λ i. Quotient.out-eq (q i)))
-        (in_all λ q.
-          Quotient.induction_on' {s₁ = pi_setoid}
-            {p = λ q. El (Quotient.mk'' {s₁ = pi_setoid} (λ i. Quotient.out (g q i)) ≡ᵖ q)}
-            ⦃mp = λ a. El-mere⦄ q
-            λ a. in_eq ((Quotient.eq'').1 (in_all λ i. Quotient.mk-out (a i))))
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      (r : (i : ι) → Setoid (α i)) where
-    pub pi_quotient_equiv_apply : (x : (i : ι) → Quotient (r i))
-        → ⟦ pi_quotient_equiv r ⟧ x ≡ Quotient.mk'' λ i. Quotient.out (x i)
-    unfolding DFunLike.coe Quotient.mk pi_quotient_equiv
-    pi_quotient_equiv_apply x = refl
-
-    pub pi_quotient_equiv_symm_apply : (q : Quotient (pi_setoid ⦃setα = r⦄)) (i : ι)
-        → let instance ir = r in
-          ⟦ Equiv.symm (pi_quotient_equiv r) ⟧ q i
-          ≡ Quotient.lift_on' q (λ x i. Quotient.mk'' (x i)) (pi_quotient_equiv-mk_wd r) i
-    unfolding DFunLike.coe Quotient.lift_on' pi_quotient_equiv
-    pi_quotient_equiv_symm_apply q i = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- The infimum of two equivalence relations.
-    instance abbrev pub has_min : Min (Setoid α)
-    has_min = record {
-      min = λ r s. record {
-        r = λ x y. r.r x y ∧ᵖ s.r x y;
-        iseqv' =
-            unfold law in
-            Lean.Equivalence.mk (λ x. in_and (refl' r x) (refl' s x))
-              (λ x y h. in_and (symm' r (h ⬝₀)) (symm' s (h ⬝₁)))
-              λ x y z h1 h2. in_and (trans' r (h1 ⬝₀) (h2 ⬝₀)) (trans' s (h1 ⬝₁) (h2 ⬝₁));
-      };
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (c : Set (Set α))
+      (H : (a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b) where
+    pub mk_classes-iseqv :
+        Lean.Equivalence λ (x y : α). ∀ᵖ λ (s : Set α). s ∈ᵖ c →ᵖ x ∈ᵖ s →ᵖ y ∈ᵖ s
+    mk_classes-iseqv = record {
+      refl' = λ _. in_all₃ λ _ _ hx. hx;
+      symm' = λ x _ h. in_all₃ λ _ hs hy. obtain (ExistsUnique.unfold (H x)) λ t (left, _).
+          let (ht, hx) = out_and left in rw (eq_of_mem-eqv_class H hs hy ht (h ⬝ t ⬝ ht ⬝ hx)) hx;
+      trans' = λ _ _ _ h1 h2. in_all₃ λ s hs hx. h2 ⬝ s ⬝ hs ⬝ (h1 ⬝ s ⬝ hs ⬝ hx);
     }
 
-    -- The infimum of 2 equivalence relations r and s is the same relation as the infimum
-    -- of the underlying binary operations.
-    pub inf_def : {r s : Setoid α} → (r ⊓ s).r ≡ r.r ⊓ s.r
-    inf_def = refl
-
-    pub inf_iff_and : {r s : Setoid α} {x y : α}
-        → Setoid-r ⦃i = r ⊓ s⦄ x y ↔ Setoid-r ⦃i = r⦄ x y × Setoid-r ⦃i = s⦄ x y
-    inf_iff_and = (λ h. (h ⬝₀, h ⬝₁), λ p. in_and p.0 p.1)
-
-    pub inf_set-iseqv : (S : Set (Setoid α))
-        → Lean.Equivalence λ (x y : α). ∀ᵖ λ (r : Setoid α). let instance r' = r in r ∈ᵖ S →ᵖ rᵖ x y
-    inf_set-iseqv S = record {
-      refl' = λ x. in_all₂ λ r _. refl' r x;
-      symm' = λ x y h. in_all₂ λ r hr. symm' r (h ⬝ r ⬝ hr);
-      trans' = λ x y z h1 h2. in_all₂ λ r hr. trans' r (h1 ⬝ r ⬝ hr) (h2 ⬝ r ⬝ hr);
+    -- Makes an equivalence relation from a set of sets partitioning α.
+    abbrev pub mk_classes : Setoid α
+    mk_classes = record {
+      r = λ x y. ∀ᵖ λ (s : Set α). s ∈ᵖ c →ᵖ x ∈ᵖ s →ᵖ y ∈ᵖ s;
+      iseqv' = mk_classes-iseqv;
     }
 
-    -- The infimum of a set of equivalence relations.
-    instance abbrev pub inf_set : InfSet (Setoid α)
-    inf_set = record {
-      s_inf = λ S. record {
-        r = λ x y. ∀ᵖ λ (r : Setoid α). let instance r' = r in r ∈ᵖ S →ᵖ rᵖ x y;
-        iseqv' = inf_set-iseqv S;
-      };
-    }
-
-    -- The underlying binary operation of the infimum of a set of equivalence relations
-    -- is the infimum of the set's image under the map to the underlying binary operation.
-    pub s_inf_def : {s : Set (Setoid α)} → (s_inf s).r ≡ s_inf ((λ a. a.r) '' s)
-    unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-    s_inf_def = fun_ext λ x. fun_ext λ y.
-        let e = i_inf_apply {a = y} ∙ i_inf-Prop-eq in
-        propext
-          (λ h. in_all λ f.
-              obtain (out_ex f.1)
-                λ r hr. subst (λ g. El (g x y)) (out_eq (hr ⬝₁)) (h ⬝ r ⬝ (hr ⬝₀)),
-            λ h. in_all₂ λ r m. h ⬝ (r.r, in_ex r (in_and m in_refl)))
-        ∙ sym e
-
-    pub partial_order-le_antisymm : (x x' : Setoid α) → x ≤ x' → x' ≤ x → x ≐ x'
-    unfolding ◌≤ᵖ◌
-    partial_order-le_antisymm _ _ h1 h2 = in_eq (ext λ x x'. ((h1 ⬝ x ⬝ x') ⬝◌, (h2 ⬝ x ⬝ x') ⬝◌))
-
-  pub partial_order-le_refl {ℓ} : {α : Type ℓ} (a : Setoid α) → a ≤ a
-  unfolding ◌≤ᵖ◌
-  partial_order-le_refl _ = in_all₂ λ _ _. in_all id
-
-  pub partial_order-le_trans {ℓ} : {α : Type ℓ} (a b c : Setoid α) → a ≤ b → b ≤ c → a ≤ c
-  unfolding ◌≤ᵖ◌
-  partial_order-le_trans _ _ _ hr hs = in_all₃ λ x x' h. hs ⬝ x ⬝ x' ⬝ (hr ⬝ x ⬝ x' ⬝ h)
+  -- Makes the equivalence classes of an equivalence relation.
+  unfoldable pub classes {ℓ} : {α : Type ℓ} (r : Setoid α) → Set (Set α)
+  classes {α} r = set_of λ s. ∃ᵖ λ (y : α). s ≡ᵖ set_of λ x. r.r x y
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub partial_order : PartialOrder (Setoid α)
-    partial_order =
-        PartialOrder.of_defaults partial_order-le_refl partial_order-le_trans
-          partial_order-le_antisymm
+    pub mem-classes : (r : Setoid α) (y : α) → set_of (λ (x : α). r.r x y) ∈ classes r
+    unfolding Set classes ◌∈ᵖ◌
+    mem-classes r y = in_ex y in_refl
 
-    pub complete_lattice-IsGlb-s_inf :
-        (x : Set (Setoid α)) → s_inf x ∈ lower_bounds x × s_inf x ∈ upper_bounds (lower_bounds x)
-    unfolding Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-IsGlb-s_inf _ = (in_all₅ λ x hr _ _ h. h ⬝ x ⬝ hr,
-        in_all λ _. in_all₆ λ hr x x' h x'' hr'. hr ⬝ x'' ⬝ hr' ⬝ x ⬝ x' ⬝ h)
+    pub classes-ker-subset_fiber_Set {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β)
+        → classes (ker f) ⊆ Set.range λ (y : β). set_of λ x. f x ≡ᵖ y
+    unfolding Set Set.Subsetᵖ Set.range classes ◌∈ᵖ◌ ◌≤ᵖ◌
+    classes-ker-subset_fiber_Set f =
+        dec (Set.Subset.fold λ s hs. obtain (out_ex hs) λ x e. in_ex (f x) (in_eq (sym (out_eq e))))
 
-  pub complete_lattice-iseqv {ℓ} : {α : Type ℓ} → Lean.Equivalence λ (_ _ : α). ⊤ᵖ
-  complete_lattice-iseqv = record {
-    refl' = λ _. in_true;
-    symm' = λ _ _ h. h;
-    trans' = λ _ _ _ h1 _. h1;
-  }
+    pub Finite-classes-ker {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃finβ : Finite β⦄ (f : α → β) → Set.Finite (classes (ker f))
+    Finite-classes-ker f = Set.Finite.subset (Set.Finite.range _) (classes-ker-subset_fiber_Set f)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub complete_lattice-IsGlb-s_inf' : (s : Set (Setoid α)) → IsGlb s (s_inf s)
-    unfolding IsGlbᵖ IsGreatestᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-IsGlb-s_inf' _ =
-        in_and (in_all₅ λ x hr _ _ h. h ⬝ x ⬝ hr)
-          (in_all λ _. in_all₆ λ hr x x' h x'' hr'. hr ⬝ x'' ⬝ hr' ⬝ x ⬝ x' ⬝ h)
+    pub card-classes-ker-le {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftβ : Fintype β⦄ (f : α → β)
+        ⦃ftf : Fintype (↥ (classes (ker f)))⦄
+        → Fintype.card (↥ (classes (ker f))) ≤ Fintype.card β
+    card-classes-ker-le {β} f =
+        let l = Set.fintype_range λ (y : β). set_of λ x. f x ≡ᵖ y in
+        le_trans (Set.card-le-card ⦃ftt = l⦄ (classes-ker-subset_fiber_Set f))
+          (Fintype.card-range-le (λ y. set_of λ x. f x ≡ᵖ y) ⦃ftf = _⦄)
 
-    pub complete_lattice-inf-le_left : (a b : Setoid α)
-        → a ⊓ b
-          ≤⟬ (complete_lattice_of_inf
-              (Setoid α)
-              unfold IsGlbᵖ IsGreatestᵖ in recode (complete_lattice-IsGlb-s_inf {α = α})).to_le ⟭
-            a
-    unfolding ◌≤ᵖ◌
-    complete_lattice-inf-le_left _ _ = in_all₂ λ _ _. in_all ◌⬝₀
-
-    pub complete_lattice-inf-le_right : (a b : Setoid α)
-        → a ⊓ b
-          ≤⟬ (complete_lattice_of_inf
-              (Setoid α)
-              unfold IsGlbᵖ IsGreatestᵖ in recode (complete_lattice-IsGlb-s_inf {α = α})).to_le ⟭
-            b
-    unfolding ◌≤ᵖ◌
-    complete_lattice-inf-le_right _ _ = in_all₂ λ _ _. in_all ◌⬝₁
-
-    pub complete_lattice-le-inf : (a b c : Setoid α) → a ≤ b → a ≤ c → a ≤ b ⊓ c
-    unfolding ◌≤ᵖ◌
-    complete_lattice-le-inf _ _ _ h1 h2 =
-        in_all₃ λ x x' h. in_and (h1 ⬝ x ⬝ x' ⬝ h) (h2 ⬝ x ⬝ x' ⬝ h)
-
-    pub complete_lattice-le_top : (a : Setoid α)
-        → a ≤ mk (λ _ _. ⊤ᵖ) (Lean.Equivalence.mk (λ _. in_true) (λ _ _ h. h) λ _ _ _ h1 _. h1)
-    unfolding ◌≤ᵖ◌
-    complete_lattice-le_top _ = in_all₃ λ _ _ _. in_true
-
-    -- The complete lattice of equivalence relations on a type, with bottom element `≡`
-    -- and top element the trivial equivalence relation.
-    instance abbrev pub complete_lattice : CompleteLattice (Setoid α)
-    complete_lattice = record (complete_lattice_of_inf (Setoid α) complete_lattice-IsGlb-s_inf') {
-      to_lattice = record {
-        to_semilattice_sup =
-            (complete_lattice_of_inf (Setoid α) complete_lattice-IsGlb-s_inf').to_semilattice_sup;
-        inf = ◌⊓◌;
-        inf_le_left' = complete_lattice-inf-le_left;
-        inf_le_right' = complete_lattice-inf-le_right;
-        le_inf' = complete_lattice-le-inf;
-      };
-      is_lub_s_sup' =
-          unfold IsGlbᵖ IsGreatestᵖ in
-          (complete_lattice_of_inf (Setoid α)
-            (recode (complete_lattice-IsGlb-s_inf {α = α}))).is_lub_s_sup';
-      is_glb_s_inf' =
-          unfold IsGlbᵖ IsGreatestᵖ in
-          (complete_lattice_of_inf (Setoid α)
-            (recode (complete_lattice-IsGlb-s_inf {α = α}))).is_glb_s_inf';
-      to_bounded_order = record {
-        to_order_top = record {
-          to_top = record { top = record { r = λ _ _. ⊤ᵖ; iseqv' = complete_lattice-iseqv } };
-          le_top' = complete_lattice-le_top;
-        };
-        to_order_bot = record {
-          to_bot = record {
-            bot = record {
-              r = ◌≡ᵖ◌;
-              iseqv' =
-                  unfold law in
-                  Lean.Equivalence.mk (λ _. in_refl) (λ _ _ h. in_eq (sym (dec h)))
-                    λ _ _ _ h1 h2. in_eq (out_eq h1 ∙ dec h2);
-            };
-          };
-          bot_le' = unfold ◌≤ᵖ◌ in λ r. in_all₃ λ x _ h. rw (← out_eq h) ((iseqv ⦃i = r⦄).refl' x);
-        };
-      };
-    }
-
-    pub top_def : (⊤ {α = Setoid α}).r ≡ ⊤
-    top_def = refl
-
-    pub bot_def : (⊥ₒ {α = Setoid α}).r ≡ ◌≡ᵖ◌
-    bot_def = refl
-
-    pub mk-eq-top : {r : α → α → Ω} (iseqv : Lean.Equivalence r) → mk r iseqv ≡ ⊤ ↔ r ≡ ⊤
-    mk-eq-top iseqv = eq_iff_rel-eq
-
-    pub mk-eq-bot : {r : α → α → Ω} (iseqv : Lean.Equivalence r) → mk r iseqv ≡ ⊥ₒ ↔ r ≡ ◌≡ᵖ◌
-    mk-eq-bot iseqv = eq_iff_rel-eq
-
-    pub eq-top_iff : {s : Setoid α} → s ≡ ⊤ ↔ ((x y : α) → Setoid-r ⦃i = s⦄ x y)
-    eq-top_iff = Iff.trans Root.eq-top_iff (
-        Iff.trans le_def
-          (λ h x y. h x y (subst (λ R. El (R x y)) (sym top_def) in_true), λ h x y _. h x y))
-
-    pub eq-top_iffᵖ : {s : Setoid α} → s ≡ᵖ ⊤ ≡ ∀₂ᵖ λ (x y : α). s.r x y
-    eq-top_iffᵖ {s} = eqv (eq-top_iff {s = s})
-
-    pub ker-eq-bot_iff {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} → ker f ≡ ⊥ₒ ↔ Injective f
-    ker-eq-bot_iff = Iff.trans (Iff.symm le-bot_iff) (
-        Iff.trans le_def (λ h. Injective.fold λ a b e. out_eq (h a b (in_eq e)),
-          λ h a b r. in_eq (Injective.unfold h a b (out_eq r))))
-
-    pub s_inf-equiv : {S : Set (Setoid α)} {x y : α}
-        → let instance iS = s_inf S in x ≈ y ↔ ((s : Setoid α) → s ∈ S → Setoid-r ⦃i = s⦄ x y)
-    s_inf-equiv = (λ h s hs. h.out ⬝ s ⬝ hs, λ h. record { out = in_all₂ h })
-
-    pub s_inf_iff : {S : Set (Setoid α)} {x y : α}
-        → Setoid-r ⦃i = s_inf S⦄ x y
-          ↔ ((s : Setoid α) → let instance s' = s in s ∈ S → Setoid-r x y)
-    s_inf_iff = (λ h s hs. h ⬝ s ⬝ hs, λ h. in_all₂ h)
-
-    pub quotient-mk-s_inf-eq : {S : Set (Setoid α)} {x y : α}
-        → Quotient.mk (s_inf S) x ≡ Quotient.mk (s_inf S) y
-          ↔ ((s : Setoid α) → let instance s' = s in s ∈ S → Setoid-r x y)
-    quotient-mk-s_inf-eq {S} = Iff.trans (Quotient.eq ⦃r = s_inf S⦄) s_inf_iff
-
-    -- The map induced between quotients by a setoid inequality.
-    unfoldable pub map_of_le : {s t : Setoid α} (h : s ≤ t) → Quotient s → Quotient t
-    unfolding ◌≤ᵖ◌
-    map_of_le {s} {t} h a =
-        let instance it = t in Quotient.map' ⦃s₁ = s⦄ id (λ a b. out_all (h ⬝ a ⬝ b)) a
-
-    -- The map from the quotient of the infimum of a set of setoids into the quotient
-    -- by an element of this set.
-    unfoldable pub map_s_inf :
-        {s : Setoid α} {S : Set (Setoid α)} (h : s ∈ S) → Quotient (s_inf S) → Quotient s
-    unfolding ◌≤ᵖ◌
-    map_s_inf {s} h a = map_of_le (in_all₃ λ _ _ a. a ⬝ s ⬝ h) a
-
-    -- The quotient by the trivial relation is equivalent to the original space.
-    unfoldable pub quotient_bot_equiv : Quotient {α = α} ⊥ₒ ≃ α
-    unfolding Quotient.mk
-    quotient_bot_equiv =
-        let instance icα = ⊥ₒ {α = Setoid α} in
-        Equiv.mk ⦃cα = Quotient.coded {s = ⊥ₒ}⦄
-          (Quotient.lift (id) λ x x'. recode (id {α = x ≈ x'})) (Quotient.mk'' {s₁ = ⊥ₒ})
-          (in_all (Quotient.ind {s = ⊥ₒ} λ _. in_refl)) (in_all λ _. in_refl)
-
-    -- The inductively defined equivalence closure of a binary relation r is the infimum
-    -- of the set of all equivalence relations containing r.
-    pub EqvGen-eq : (r : α → α → Ω)
-        → Relation.EqvGen.setoid r ≡ s_inf (set_of λ s. ∀₂ᵖ λ (x y : α). r x y →ᵖ s.r x y)
-    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    EqvGen-eq r =
-        let S = set_of λ (s : Setoid α). ∀₂ᵖ λ (x y : α). r x y →ᵖ s.r x y in
-        let instance ir = s_inf S in
-        le_antisymm
-          (dec (
-            in_all₂ λ _ _. in_all (
-              Relation.EqvGen.rec (λ x y h. in_all₂ λ _ hs. hs ⬝ x ⬝ y ⬝ h) (λ x. enc (refl' ir x))
-                (λ x y _. out_all (enc (symm' ir {x = x} {y = y})))
-                λ x y z _ _. trans' ir {x = x} {y = y} {z = z})))
-          (s_inf-le {a = Relation.EqvGen.setoid r}
-            (dec (in_all₂ λ x y. in_all (Relation.EqvGen.rel {r = r} x y))))
-
-    le_defᵖ : {r s : Setoid α} → r ≤ᵖ s ≡ ∀₂ᵖ λ (x y : α). r.r x y →ᵖ s.r x y
-    le_defᵖ {r} {s} = eqv (le_def {r = r} {s = s})
-
-    -- The supremum of two equivalence relations r and s is the equivalence closure of the binary
-    -- relation "x is related to y by r or s".
-    pub sup-eq-EqvGen : (r s : Setoid α) → r ⊔ s ≡ Relation.EqvGen.setoid λ x y. r.r x y ∨ᵖ s.r x y
-    sup-eq-EqvGen r s = rw (EqvGen-eq λ x y. r.r x y ∨ᵖ s.r x y) (
-        ap s_inf
-          let a : set_of (λ x. r ≤ᵖ x ∧ᵖ s ≤ᵖ x)
-                ≡ set_of λ s'. ∀₂ᵖ λ x y. r.r x y ∨ᵖ s.r x y →ᵖ s'.r x y =
-              simp (le_defᵖ, ← forall_andᵖ, or_impᵖ) in
-            a)
-
-    -- The supremum of 2 equivalence relations r and s is the equivalence closure of the
-    -- supremum of the underlying binary operations.
-    pub sup_def : {r s : Setoid α} → r ⊔ s ≡ Relation.EqvGen.setoid (r.r ⊔ s.r)
-    sup_def = sup-eq-EqvGen _ _
-
-    -- The supremum of a set S of equivalence relations is the equivalence closure of the binary
-    -- relation "there exists r ∈ S relating x and y".
-    pub s_sup-eq-EqvGen : (S : Set (Setoid α))
-        → s_sup S
-          ≡ Relation.EqvGen.setoid
-              λ x y. ∃ᵖ λ (r : Setoid α). let instance r' = r in r ∈ᵖ S ∧ᵖ rᵖ x y
-    unfolding Set upper_bounds ◌∈ᵖ◌
-    s_sup-eq-EqvGen S = rw (EqvGen-eq λ (x y : α). ∃ᵖ λ (r : Setoid α). r ∈ᵖ S ∧ᵖ r.r x y) (
-        ap s_inf
-          let a : upper_bounds S
-                ≡ set_of λ s. ∀₂ᵖ λ (x y : α). ∃ᵖ (λ (r : Setoid α). r ∈ᵖ S ∧ᵖ r.r x y) →ᵖ s.r x y =
-              simp (le_defᵖ, exists_impᵖ, and_impᵖ)
-                (Set.ext λ _. (λ H. dec (in_all₄ λ x y r hr. H ⬝ r ⬝ hr ⬝ x ⬝ y),
-                  λ H. dec (in_all₄ λ r hr x y. H ⬝ x ⬝ y ⬝ r ⬝ hr))) in
-            a)
-
-    -- The supremum of a set of equivalence relations is the equivalence closure of the
-    -- supremum of the set's image under the map to the underlying binary operation.
-    pub s_sup_def :
-        {s : Set (Setoid α)} → s_sup s ≡ Relation.EqvGen.setoid (s_sup ((λ a. a.r) '' s))
-    unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-    s_sup_def {s} =
-        s_sup-eq-EqvGen s
-        ∙ ap Relation.EqvGen.setoid (
-            fun_ext λ x. fun_ext λ y.
-              let e = i_sup_apply {a = y} ∙ i_sup-Prop-eq in
-              propext
-                (λ h.
-                    obtain (out_ex h) λ r hr. in_ex (r.r, in_ex r (in_and (hr ⬝₀) in_refl)) (hr ⬝₁),
-                  λ h. obtain (out_ex h) λ f hf. obtain (out_ex f.1) λ r hr.
-                    in_ex r (in_and (hr ⬝₀) (subst (λ g. El (g x y)) (sym (out_eq (hr ⬝₁))) hf)))
-              ∙ sym e)
-
-    -- The equivalence closure of an equivalence relation r is r.
-    pub EqvGen-of_setoid : (r : Setoid α) → Relation.EqvGen.setoid r.r ≡ r
+    -- Two equivalence relations are equal iff all their equivalence classes are equal.
+    pub eq_iff_classes-eq : {r₁ r₂ : Setoid α}
+        → r₁ ≡ r₂ ↔ ((x : α) → set_of (λ (y : α). r₁.r x y) ≡ set_of λ y. r₂.r x y)
     unfolding Set ◌∈ᵖ◌
-    EqvGen-of_setoid r =
-        le_antisymm (rw (EqvGen-eq r.r) (s_inf-le (in_all₃ λ x y hr. hr)))
-          (le_def.1 Relation.EqvGen.rel)
+    eq_iff_classes-eq = (λ h x i. set_of ((h i).r x), λ h. ext λ x. Set.ext_iff.0 (h x))
 
-    -- Equivalence closure is idempotent.
-    pub EqvGen-idem : (r : α → α → Ω)
-        → Relation.EqvGen.setoid (Relation.EqvGen.setoid r).r ≡ Relation.EqvGen.setoid r
-    EqvGen-idem r = EqvGen-of_setoid _
+    pub rel_iff_exists_classes : (r : Setoid α) {x y : α}
+        → Setoid-r ⦃i = r⦄ x y ↔ ∃ λ (c : Set α). c ∈ classes r × (x ∈ c × y ∈ c)
+    unfolding Set classes ◌∈ᵖ◌
+    rel_iff_exists_classes r {x} {y} =
+        let instance i = r in
+        (λ h. ∣ (set_of λ x. rᵖ x y, (mem-classes r y, (dec h, dec (refl' r y)))) ∣₁,
+          λ e. obtain e λ _ (l, (a, b)).
+            obtain (out_ex l) λ z q.
+              trans' r {y = z} (dec (rw (out_eq q) at a)) (symm' r (dec (rw (out_eq q) at b))))
 
-    -- The equivalence closure of a binary relation r is contained in any equivalence
-    -- relation containing r.
-    pub EqvGen-le :
-        {s : Setoid α} {r : α → α → Ω} (h : (x y : α) → El (r x y) → Setoid-r ⦃i = s⦄ x y)
-        → Relation.EqvGen.setoid r ≤ s
-    unfolding Set ◌∈ᵖ◌
-    EqvGen-le {r} h = rw (EqvGen-eq r) (s_inf-le (in_all₃ h))
+    -- Two equivalence relations are equal iff their equivalence classes are equal.
+    pub classes_inj : {r₁ r₂ : Setoid α} → r₁ ≡ r₂ ↔ classes r₁ ≡ classes r₂
+    classes_inj = (ap classes, λ h. ext λ _ _. simp (rel_iff_exists_classes, h) Iff.rfl)
 
-    -- Equivalence closure of binary relations is monotone.
-    pub EqvGen-mono : {r s : α → α → Ω} (h : (x y : α) → El (r x y) → El (s x y))
-        → Relation.EqvGen.setoid r ≤ Relation.EqvGen.setoid s
-    EqvGen-mono h = EqvGen-le λ x y hr. Relation.EqvGen.rel x y (h x y hr)
+    -- The empty set is not an equivalence class.
+    pub empty-not_mem-classes : {r : Setoid α} → ∅ {α = Set α} ∉ classes r
+    unfolding Set classes ◌∈ᵖ◌
+    empty-not_mem-classes {r} h =
+        let g : El (∃ᵖ λ (y : α). ∅ ≡ᵖ set_of λ x. r.r x y) = h in
+        obtain (out_ex g)
+          λ y e. Set.not_mem-empty y (subst (λ t. y ∈ t) (sym (out_eq e)) (refl' r y))
 
-    -- There is a Galois insertion of equivalence relations on α into binary relations
-    -- on α, with equivalence closure the lower adjoint.
-    unfoldable pub gi : GaloisInsertion Relation.EqvGen.setoid λ (a : Setoid α). a.r
-    gi = record {
-      choice = λ r _. Relation.EqvGen.setoid r;
-      gc' =
-          unfold ◌≤ᵖ◌ in
-          GaloisConnection.fold λ x s.
-            (λ H. in_all₃ λ x x'' h. H ⬝ x ⬝ x'' ⬝ Relation.EqvGen.rel x x'' h,
-              λ H. rw (← EqvGen-of_setoid s) (EqvGen-mono (dec H)));
-      le_l_u' = λ x. rw (EqvGen-of_setoid x) (le_refl x);
-      choice_eq' = λ _ _. in_refl;
-    }
+    -- Equivalence classes partition the type.
+    pub classes-eqv-classes : {r : Setoid α} (a : α) → ∃! λ (b : Set α). b ∈ᵖ classes r ∧ᵖ a ∈ᵖ b
+    unfolding Set classes ◌∈ᵖ◌
+    classes-eqv-classes {r} a =
+        ExistsUnique.intro (set_of λ x. r.r x a) (in_and (mem-classes r a) (refl' r a)) λ y hy.
+          obtain (dec (hy ⬝₀)) λ z e.
+            let h : Setoid-r ⦃i = r⦄ a z = subst (λ t. El (a ∈ᵖ t)) e (hy ⬝₁) in
+            e ∙ Set.ext λ x. (λ hx. trans' r hx (symm' r h), λ hx. trans' r hx h)
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- Given a function `f`, lift it to the quotient by its kernel.
-    unfoldable pub ker_lift : (f : α → β) → Quotient (ker f) → β
-    ker_lift f a = let instance if' = ker f in Quotient.lift f (λ x x'. recode (id {α = x ≈ x'})) a
+    -- If x ∈ α is in 2 equivalence classes, the equivalence classes are equal.
+    pub eq_of_mem-classes :
+        {r : Setoid α} {x : α} {b : Set α} (hc : b ∈ classes r) (hb : x ∈ b) {b' : Set α}
+        (hc' : b' ∈ classes r) (hb' : x ∈ b')
+        → b ≡ b'
+    eq_of_mem-classes hc hb hc' hb' = eq_of_mem-eqv_class classes-eqv-classes hc hb hc' hb'
 
-    -- Given a function `f : α → β` and equivalence relation `r` on `α`, the equivalence
-    -- closure of the relation on `f`'s image defined by '`x ≈ y` iff the elements of f⁻¹(x) are
-    -- related to the elements of f⁻¹(y) by `r`.'
-    abbrev pub map : (r : Setoid α) (f : α → β) → Setoid β
-    map r f = Relation.EqvGen.setoid (Relation.Mapᵖ r.r f f)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {c : Set (Set α)} where
+    mod _ (H : (a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b) where
+      -- The elements of a set of sets partitioning α are the equivalence classes of the
+      -- equivalence relation defined by the set of sets.
+      pub eq-eqv_class_of_mem :
+          {s : Set α} {y : α} (hs : s ∈ c) (hy : y ∈ s) → s ≡ set_of λ x. (mk_classes c H).r x y
+      unfolding Set ◌∈ᵖ◌
+      eq-eqv_class_of_mem {y} hs hy = Set.ext λ x.
+          (λ hx.
+              enc {P = (s' : Set α) → s' ∈ c → x ∈ s' → y ∈ s'}
+                λ s' hs' hx'. rw (eq_of_mem-eqv_class H hs' hx' hs hx) hy,
+            λ hx. obtain (ExistsUnique.unfold (H x)) λ b' (hb, _).
+              rw (eq_of_mem-eqv_class H hs hy (hb ⬝₀) (dec (hx ⬝ b' ⬝ (hb ⬝₀) ⬝ (hb ⬝₁))))
+                (dec (hb ⬝₁)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- A function from α to β is injective iff its kernel is the bottom element of the complete
-    -- lattice of equivalence relations on α.
-    pub Injective-iff_ker-bot : (f : α → β) → Injective f ↔ ker f ≡ ⊥ₒ
-    unfolding Injectiveᵖ ◌≤ᵖ◌
-    Injective-iff_ker-bot f = Iff.symm eq-bot_iff
+      -- The equivalence classes of the equivalence relation defined by a set of sets
+      -- partitioning α are elements of the set of sets.
+      pub eqv_class_mem : {y : α} → set_of (λ (x : α). (mk_classes c H).r x y) ∈ c
+      eqv_class_mem {y} = obtain (ExistsUnique.unfold (H y)) λ b (hb, _).
+          let hc : b ∈ c = dec (hb ⬝₀) in rw (← eq-eqv_class_of_mem hc (dec (hb ⬝₁))) hc
 
-    -- The elements related to x ∈ α by the kernel of f are those in the preimage of f(x) under f.
-    pub ker_iff_mem-preimage : {f : α → β} {x y : α} → Setoid-r ⦃i = ker f⦄ x y ↔ x ∈ f ⁻¹' ｛ f y ｝ˢ
-    unfolding Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≡ᵖ◌
-    ker_iff_mem-preimage = Iff.rfl
+      pub eqv_class_mem' : {x : α} → set_of (λ (y : α). (mk_classes c H).r x y) ∈ c
+      eqv_class_mem' {x} = simp (λ (x' : α). comm'ᵖ (mk_classes c H) {x = x} {y = x'}) eqv_class_mem
 
-    pub lift_equiv-rel_imp : (r : Setoid α) (f : Quotient r → β) (x y : α)
-        → Setoid-r ⦃i = r⦄ x y
-        → Setoid-r ⦃i = ker (f ∘ Quotient.mk'')⦄ x y
-    lift_equiv-rel_imp r f x y h = of_eq-true (simp (Quotient.sound' ⦃s₁ = r⦄ h, eq_self))
+      -- Distinct elements of a set of sets partitioning α are disjoint.
+      pub eqv-classes_disjoint : PairwiseDisjoint c id
+      unfolding PairwiseDisjointᵖ
+      eqv-classes_disjoint =
+          Set.Pairwise.fold
+            λ x h₁ x' h₂ h. Set.Disjoint.left.1 λ _ hx1 hx2. h (eq_of_mem-eqv_class H h₁ hx1 h₂ hx2)
 
-    pub lift_equiv-left_inv-le-ker :
-        (r : Setoid α) (f : Quotient r → β) → r ≤ ker (f ∘ Quotient.mk'')
-    unfolding ◌≤ᵖ◌
-    lift_equiv-left_inv-le-ker r f = in_all₃ λ x y h. simp (Quotient.sound' ⦃s₁ = r⦄ h, decode)
+    -- A set of disjoint sets covering α partition α (classical).
+    pub eqv-classes_of_disjoint_union : (hu : ⋃₀ c ≡ Set.univ) (H : PairwiseDisjoint c id) (a : α)
+        → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b
+    eqv-classes_of_disjoint_union hu H a =
+        obtain (Set.mem-s_union.0 (rw hu (Set.mem-univ a))) λ b (hc, ha).
+          ExistsUnique.intro b (in_and (enc hc) (enc ha))
+            λ y hy. PairwiseDisjoint.elim_Set H (dec (hy ⬝₀)) hc a (dec (hy ⬝₁)) ha
 
-    pub lift_equiv-left_inv : (r : Setoid α)
-        → let instance ir = r in
-          LeftInverse
-            (λ (f : Quotient r → β). (f ∘ Quotient.mk'', lift_equiv-left_inv-le-ker r f))
-            λ (f : Subtype λ (f : α → β). r ≤ᵖ ker f).
-              Quotient.lift f.0 unfold ◌≤ᵖ◌ in λ a b. dec (f.1 ⬝ a ⬝ b)
-    unfolding Quotient.mk ◌≤ᵖ◌
-    lift_equiv-left_inv r = in_all λ _. in_refl
-
-    pub lift_equiv-right_inv : (r : Setoid α)
-        → let instance ir = r in
-          RightInverse
-            (λ (f : Quotient r → β).
-              (f ∘ Quotient.mk'', unfold ◌≤ᵖ◌ in enc (lift_equiv-rel_imp r f)))
-            λ (f : Subtype λ (f : α → β). r ≤ᵖ ker f). Quotient.lift f.0 unfold ◌≤ᵖ◌ in dec f.1
-    unfolding Quotient.mk
-    lift_equiv-right_inv r = in_all λ x. in_eq (
-        fun_ext λ x'.
-          Quotient.induction_on' {s₁ = r}
-            {p = λ x''.
-              Quotient.lift ⦃s = r⦄ (x ∘ Quotient.mk'' {s₁ = r})
-                (dec (in_all₃ λ x y h. simp (Quotient.sound' ⦃s₁ = r⦄ h, decode))) x''
-              ≡ x x''}
-            x' λ (_ : α). refl)
-
-    -- Equivalence between functions `α → β` such that `r x y → f x ≡ f y` and functions
-    -- `Quotient r → β`.
-    unfoldable pub lift_equiv :
-        (r : Setoid α) → Subtype (λ (f : α → β). r ≤ᵖ ker f) ≃ (Quotient r → β)
-    unfolding ◌≤ᵖ◌
-    lift_equiv r =
-        let instance ir = r in
-        Equiv.mk (λ f. Quotient.lift f.0 (dec f.1))
-          (λ f. (f ∘ Quotient.mk'',
-            enc {P = (x y : α) → Setoid-r x y → Setoid-r ⦃i = ker (f ∘ Quotient.mk'')⦄ x y}
-              λ x y h. of_eq-true (simp (Quotient.sound' ⦃s₁ = r⦄ h, eq_self))))
-          (lift_equiv-left_inv r) (lift_equiv-right_inv r)
-
-    -- The uniqueness part of the universal property for quotients of an arbitrary type.
-    pub lift_unique :
-        {r : Setoid α} {f : α → β} (H : r ≤ ker f) (g : Quotient r → β) (Hg : f ≡ g ∘ Quotient.mk'')
-        → let instance ir = r in Quotient.lift f (unfold ◌≤ᵖ◌ in λ a b. dec (H ⬝ a ⬝ b)) ≡ g
-    unfolding Quotient Quotient.mk ◌≤ᵖ◌
-    lift_unique {r} {f} H g Hg = fun_ext λ q.
-        dec (
-          Quot.ind {β = λ q. Quotient.lift ⦃s = r⦄ f (dec H) q ≡ᵖ g q} (λ x. enc (fun_ext⁻ Hg x)) q)
-
-    pub ker_lift-mk : (f : α → β) (x : α) → ker_lift f (Quotient.mk (ker f) x) ≡ f x
-    unfolding Quotient.mk ker_lift
-    ker_lift-mk f x = refl
-
-    -- Given a map f from α to β, the natural map from the quotient of α by the kernel of f is
-    -- injective.
-    pub ker_lift-Injective : (f : α → β) → Injective (ker_lift f)
-    unfolding Injectiveᵖ Quotient.mk ker_lift
-    ker_lift-Injective f = in_all₃ λ x y h.
-        Quotient.induction_on₂' {s₁ = ker f} {s₂ = ker f}
-          {p = λ a b. El (ker_lift f a ≡ᵖ ker_lift f b →ᵖ a ≡ᵖ b)} x y
-          (λ a b. in_all λ h'. in_eq (Quotient.sound' ⦃s₁ = ker f⦄ h'))
-        ⬝ h
-
-    -- Given a map f from α to β, the kernel of f is the unique equivalence relation on α whose
-    -- induced map from the quotient of α to β is injective.
-    pub ker-eq-lift_of_Injective :
-        {r : Setoid α} (f : α → β) (H : r ≤ ker f)
-        (h : let instance ir = r in
-          Injective (Quotient.lift f unfold ◌≤ᵖ◌ in λ a b. dec (H ⬝ a ⬝ b)))
-        → ker f ≡ r
-    unfolding Quotient Quotient.mk
-    ker-eq-lift_of_Injective {r} f H h =
-        le_antisymm
-          (le_def.1 λ x y hk.
-            (Quotient.exact ⦃s = r⦄ (
-              Injective.unfold ⦃cα = Quotient.coded {s = r}⦄ h (Quotient.mk r x) (Quotient.mk r y)
-                (out_eq hk))).out)
-          H
-
-    pub lift-Injective_iff_ker-eq_of_le : {r : Setoid α} {f : α → β} (hle : r ≤ ker f)
-        → let instance ir = r in
-          Injective (Quotient.lift f unfold ◌≤ᵖ◌ in λ a b. dec (hle ⬝ a ⬝ b)) ↔ ker f ≡ r
-    unfolding ker_lift ◌≤ᵖ◌
-    lift-Injective_iff_ker-eq_of_le {f} hle = (ker-eq-lift_of_Injective f hle,
-        λ e.
-          subst (λ r'. (hle' : r' ≤ ker f) → Injective (Quotient.lift ⦃s = r'⦄ f (dec hle'))) e
-            (λ hle'. ker_lift-Injective f) hle)
-
-    -- The image of `f` lifted to the quotient by its kernel is equal to the image of `f` itself.
-    pub range-ker_lift-eq-range : (f : α → β) → Set.range (ker_lift f) ≡ Set.range f
-    unfolding ker_lift
-    range-ker_lift-eq-range f = Set.range-quotient-lift ⦃s = ker f⦄ λ a b h. h.out
-
-    -- The quotient of `α` by the kernel of a function `f`
-    -- bijects with the image of `f` lifted to the quotient.
-    unfoldable pub quotient_ker_equiv_range_ker_lift :
-        (f : α → β) → Quotient (ker f) ≃ ↥ (Set.range (ker_lift f))
-    quotient_ker_equiv_range_ker_lift f = Equiv.of_injective (ker_lift f) (ker_lift-Injective f)
-
-    -- The first isomorphism theorem for sets: the quotient of α by the kernel of a function f
-    -- bijects with f's image.
-    unfoldable pub quotient_ker_equiv_range : (f : α → β) → Quotient (ker f) ≃ ↥ (Set.range f)
-    quotient_ker_equiv_range f =
-        Equiv.trans (quotient_ker_equiv_range_ker_lift f)
-          (Set.equiv_of_eq (in_eq (range-ker_lift-eq-range f)))
-
-    -- If `f` has a right-inverse, then the quotient by its kernel is equivalent to its codomain.
-    unfoldable pub quotient_ker_equiv_of_right_inverse :
-        (f : α → β) (g : β → α) (hf : RightInverse g f) → Quotient (ker f) ≃ β
-    unfolding Quotient.mk ker_lift
-    quotient_ker_equiv_of_right_inverse f g hf =
-        Equiv.mk ⦃cα = Quotient.coded {s = ker f}⦄ (ker_lift f)
-          (λ b. Quotient.mk'' {s₁ = ker f} (g b))
-          (in_all λ a.
-            Quotient.induction_on' {s₁ = ker f}
-              {p = λ x. Quotient.mk'' {s₁ = ker f} (g (ker_lift f x)) ≐ x} a
-              λ (a : α). in_eq (
-                Quotient.sound' ⦃s₁ = ker f⦄ {a = g (ker_lift f (Quotient.mk'' {s₁ = ker f} a))}
-                  {b = a} (hf ⬝ f a)))
-          hf
-
-    pub quotient_ker_equiv_of_right_inverse_symm_apply :
-        (f : α → β) (g : β → α) (hf : RightInverse g f) (b : β)
-        → ⟦ Equiv.symm (quotient_ker_equiv_of_right_inverse f g hf) ⟧ b ≡ Quotient.mk'' (g b)
-    unfolding DFunLike.coe Quotient.mk quotient_ker_equiv_of_right_inverse
-    quotient_ker_equiv_of_right_inverse_symm_apply f g hf b = refl
-
-    pub quotient_ker_equiv_of_right_inverse_apply :
-        (f : α → β) (g : β → α) (hf : RightInverse g f) (a : Quotient (ker f))
-        → ⟦ quotient_ker_equiv_of_right_inverse f g hf ⟧ a ≡ ker_lift f a
-    unfolding DFunLike.coe quotient_ker_equiv_of_right_inverse
-    quotient_ker_equiv_of_right_inverse_apply f g hf a = refl
-
-    -- The quotient of α by the kernel of a surjective function f bijects with f's codomain.
-    unfoldable pub quotient_ker_equiv_of_surjective :
-        (f : α → β) (hf : Surjective f) → Quotient (ker f) ≃ β
-    quotient_ker_equiv_of_surjective f hf =
-        quotient_ker_equiv_of_right_inverse f (Function.surj_inv hf) (RightInverse.surj_inv hf)
-
-    pub coe-map_of_ker-le :
-        (r : Setoid α) (f : α → β) (hf : ker f ≤ r) → (map r f).r ≡ Relation.Mapᵖ r.r f f ⊔ ◌≡ᵖ◌
-    unfolding ◌≤ᵖ◌
-    coe-map_of_ker-le r f hf = fun_ext λ a. fun_ext λ b.
-        propext
-          (λ h.
-              (Pi.le_def {π = λ _. Ω}).0
-                ((Pi.le_def {π = λ _. β → Ω}).0
-                  ((le_iff_rel-le {r₁ = Relation.EqvGen.setoid (Relation.Mapᵖ r.r f f)} {r₂ = S}).0
-                    ((GaloisConnection.le_iff_le (GaloisInsertion.gc gi) {b = S}).1 (
-                      (Pi.le_def {π = λ _. β → Ω}).1
-                        λ x. (Pi.le_def {π = λ _. Ω}).1 λ y. in_all in_left)))
-                  a)
-                b
-              ⬝ h,
-            λ h. or_elim (out_or h) (Relation.EqvGen.rel a b) λ e.
-              subst (Relation.EqvGen (Relation.Mapᵖ r.r f f) a) (out_eq e) (Relation.EqvGen.refl a))
-      where
-        S : Setoid β
-        S = record {
-          r = λ x y. Relation.Mapᵖ r.r f f x y ∨ᵖ x ≡ᵖ y;
-          iseqv' =
-              Lean.Equivalence.mk (λ x. in_right in_refl)
-                (λ x y p.
-                  or_elim (out_or p)
-                    (λ m. in_left (
-                      obtain₂ (Relation.Map.unfold m) λ a' b' h.
-                        Relation.Map.fold
-                          (witness₂ b' a' (r.iseqv'.symm' a' b' h.0, (h.1.1, h.1.0)))))
-                    λ e. in_right (in_eq (sym (out_eq e))))
-                λ x y z p q.
-                  or_elim (out_or p)
-                    (λ m.
-                      or_elim (out_or q)
-                        (λ n. in_left (
-                          obtain₂ (Relation.Map.unfold m) λ a' b' h.
-                            obtain₂ (Relation.Map.unfold n) λ c' d' k. Relation.Map.fold (
-                              witness₂ a' d'
-                                (r.iseqv'.trans' a' b' d' h.0 (
-                                    r.iseqv'.trans' b' c' d'
-                                      ((Pi.le_def {π = λ _. Ω}).0
-                                          ((Pi.le_def {π = λ _. α → Ω}).0
-                                            ((le_iff_rel-le {r₁ = ker f} {r₂ = r}).0 hf) b')
-                                          c'
-                                        ⬝ in_eq (h.1.1 ∙ sym k.1.0))
-                                      k.0),
-                                  (h.1.0, k.1.1)))))
-                        λ e. in_left (subst (λ w. El (Relation.Mapᵖ r.r f f x w)) (out_eq e) m))
-                    λ e. subst (λ w. El (Relation.Mapᵖ r.r f f w z ∨ᵖ w ≡ᵖ z)) (sym (out_eq e)) q;
-        }
-
-    -- Given a surjective function f whose kernel is contained in an equivalence relation r, the
-    -- equivalence relation on f's codomain defined by x ≈ y ↔ the elements of f⁻¹(x) are related to
-    -- the elements of f⁻¹(y) by r.
-    abbrev pub map_of_surjective :
-        (r : Setoid α) (f : α → β) (h : ker f ≤ r) (hf : Surjective f) → Setoid β
-    map_of_surjective r f h hf =
-        let instance ir = r in
-        record {
-          r = Relation.Mapᵖ rᵖ f f;
-          iseqv' = unfold ◌≤ᵖ◌ in Relation.map-Equivalence r.iseqv' f hf (dec h);
-        }
-
-    -- A special case of the equivalence closure of an equivalence relation r equaling r.
-    pub map_of_surjective-eq-map : {r : Setoid α} {f : α → β} (h : ker f ≤ r) (hf : Surjective f)
-        → map r f ≡ map_of_surjective r f h hf
-    map_of_surjective-eq-map h hf = EqvGen-of_setoid _
-
-    -- Given a function `f : α → β`, an equivalence relation `r` on `β` induces an equivalence
-    -- relation on `α` defined by '`x ≈ y` iff `f x` is related to `f y` by `r`'.
-    abbrev pub comap : (f : α → β) (r : Setoid β) → Setoid α
-    comap f r = record { r = r.r on f; iseqv' = Lean.Equivalence.comap r.iseqv' f }
-
-    pub comap-rel-eq : (f : α → β) (r : Setoid β) → (comap f r).r ≡ (r.r on f)
-    comap-rel-eq f r = refl
-
-    pub comap-rel : (f : α → β) (r : Setoid β) (x y : α)
-        → Setoid-r ⦃i = comap f r⦄ x y ↔ Setoid-r ⦃i = r⦄ (f x) (f y)
-    comap-rel f r x y = grind
-
-    -- Given a map `f : α → β` and an equivalence relation `r` on `β`, the equivalence relation
-    -- induced on `α` by `f` equals the kernel of `r`'s quotient map composed with `f`.
-    pub comap-eq : {r : Setoid β} {f : α → β} → comap f r ≡ ker (Quotient.mk'' {s₁ = r} ∘ f)
-    comap-eq {r} =
-        ext λ a b. (λ h. in_eq ((Quotient.eq ⦃r = r⦄).1 h), λ h. (Quotient.eq ⦃r = r⦄).0 (out_eq h))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub comap-id : (c : Setoid α) → comap id c ≡ c
-    comap-id c = refl
-
-    pub comap-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ (c : Setoid γ) (g : β → γ)
-        (f : α → β)
-        → comap (g ∘ f) c ≡ comap f (comap g c)
-    comap-comp c g f = refl
-
-    pub gc-map-comap {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} → GaloisConnection (λ s. map s f) (comap f)
-    unfolding Function.bicompl
-    gc-map-comap {f} = GaloisConnection.fold λ a b.
-        Iff.trans (GaloisConnection.le_iff_le (GaloisInsertion.gc gi))
-          (Iff.trans (GaloisConnection.le_iff_le (gc-map-bicompl f f)) (Iff.symm le_iff_rel-le))
-
-    pub map-id : (s : Setoid α) → map s id ≡ s
-    map-id s = GaloisConnection.l_unique gc-map-comap GaloisConnection.id comap-id
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map-map {μ} : {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β) (g : β → γ) (s : Setoid α)
-        → map (map s f) g ≡ map s (g ∘ f)
-    map-map f g s =
-        GaloisConnection.l_unique (GaloisConnection.compose gc-map-comap gc-map-comap) gc-map-comap
-          (λ c. sym (comap-comp c g f)) {b = s}
-
-    mod _ {f : α → β} {g : β → α} (I : LeftInverse g f) where
-      pub map-le-comap_of_inverse : (s : Setoid α) → map s f ≤ comap g s
-      map-le-comap_of_inverse s =
-          (GaloisConnection.le_iff_le gc-map-comap {a = s}).1
-            (rw (← comap-comp s g f, LeftInverse.comp-eq-id I, comap-id s) (le_refl s))
-
-      pub comap-le-map_of_inverse : (s : Setoid β) → comap f s ≤ map s g
-      unfolding Relation.Mapᵖ
-      comap-le-map_of_inverse s = le_def.1 λ x y hxy.
-          Relation.EqvGen.rel x y (in_ex (f x) (in_ex (f y) (in_and hxy (in_and (I ⬝ x) (I ⬝ y)))))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map-eq-comap_of_inverse :
-        {f : α → β} {g : β → α} (hl : LeftInverse g f) (hr : RightInverse g f) (s : Setoid α)
-        → map s f ≡ comap g s
-    map-eq-comap_of_inverse hl hr s =
-        le_antisymm (map-le-comap_of_inverse hl s) (comap-le-map_of_inverse hr s)
-
-    pub map-equiv-eq-comap_symm :
-        (e : α ≃ β) (s : Setoid α) → map s ⟦ e ⟧ ≡ comap ⟦ Equiv.symm e ⟧ s
-    unfolding DFunLike.coe
-    map-equiv-eq-comap_symm e s =
-        le_antisymm (map-le-comap_of_inverse (Equiv.left_inv e) s)
-          (comap-le-map_of_inverse (Equiv.right_inv e) s)
-
-    pub comap-equiv-eq-map_symm :
-        (e : α ≃ β) (s : Setoid β) → comap ⟦ e ⟧ s ≡ map s ⟦ Equiv.symm e ⟧
-    unfolding DFunLike.coe
-    comap-equiv-eq-map_symm e s =
-        le_antisymm (comap-le-map_of_inverse (Equiv.left_inv e) s)
-          (map-le-comap_of_inverse (Equiv.right_inv e) s)
-
-    pub map-Monotone : (f : α → β) → Monotone λ (s : Setoid α). map s f
-    map-Monotone f = GaloisConnection.Monotone-l gc-map-comap
-
-    pub comap-Monotone : (f : α → β) → Monotone (comap f)
-    comap-Monotone f = GaloisConnection.Monotone-u gc-map-comap
-
-    pub comap-Injective : (f : α → β) (hf : Surjective f) → Injective (comap f)
-    comap-Injective f hf = Injective.fold λ a b h. ext λ x y. dec_iff (
-        (Surjective.forall₂ hf {p = λ x y. El (rᵖ ⦃i = a⦄ x y ↔ᵖ rᵖ ⦃i = b⦄ x y)}).1
-          (λ x y. enc_iff (ext_iff.0 h x y)) x y)
-
-    pub le-comap-map : {r : Setoid α} {f : α → β} → r ≤ comap f (map r f)
-    unfolding ◌≤ᵖ◌
-    le-comap-map {f} = in_all₃ λ x y h.
-        Relation.EqvGen.rel (f x) (f y) (Relation.Map.fold (∣ (x, ∣ (y, (h, (refl, refl))) ∣₁) ∣₁))
-
-    pub comap-map_of_ker-le : (f : α → β) (r : Setoid α) (hf : ker f ≤ r) → comap f (map r f) ≡ r
-    unfolding ◌≤ᵖ◌
-    comap-map_of_ker-le f r hf =
-        let instance ir = r in
-        le_antisymm
-          (rw (coe-map_of_ker-le r f hf) (
-            in_all₃ λ x y a.
-              or_elim (out_or a)
-                (λ h. obtain₂ (Relation.Map.unfold h) λ a b (h'', (ha, hb)).
-                  let ha' = hf ⬝ a ⬝ x ⬝ in_eq ha in
-                  let hb' = hf ⬝ b ⬝ y ⬝ in_eq hb in
-                  (trans (symm (dec {P = a ≈ x} ha')) (trans {b = b} (dec h'') (dec hb'))).out)
-                ((hf ⬝ x ⬝ y) ⬝◌)))
-          (le-comap-map {r = r})
-
-    pub comap-map-eq : (f : α → β) (r : Setoid α) (hf : Injective f) → comap f (map r f) ≡ r
-    comap-map-eq f r hf = grind (ker-eq-bot_iff, comap-map_of_ker-le, bot-le)
-
-    pub comap-Surjective : (f : α → β) (hf : Injective f) → Surjective (comap f)
-    comap-Surjective f hf = Surjective.fold λ r. ∣ (map r f, comap-map-eq f r hf) ∣₁
-
-    -- The second isomorphism theorem for sets.
-    unfoldable pub comap_quotient_equiv : (f : α → β) (r : Setoid β)
-        → Quotient (comap f r) ≃ ↥ (Set.range (Quotient.mk'' {s₁ = r} ∘ f))
-    comap_quotient_equiv f r =
-        Equiv.trans (Quotient.congr_right (↔_mp ext_iff (comap-eq {r = r} {f = f})))
-          (quotient_ker_equiv_range (Quotient.mk'' ∘ f))
+    -- Makes an equivalence relation from a set of disjoint sets covering α.
+    abbrev pub setoid_of_disjoint_union :
+        (hu : ⋃₀ c ≐ Set.univ) (H : PairwiseDisjoint c id) → Setoid α
+    setoid_of_disjoint_union hu H = mk_classes c (eqv-classes_of_disjoint_union (dec hu) H)
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (r : Setoid α) where
-    -- The third isomorphism theorem for sets.
-    unfoldable pub quotient_quotient_equiv_quotient : (s : Setoid α) (h : r ≤ s)
-        → Quotient (ker
-            (Quot.map_right {ra = r.r} {ra' = s.r} unfold ◌≤ᵖ◌ in λ a₁ a₂. out_all (h ⬝ a₁ ⬝ a₂)))
-          ≃ Quotient s
-    unfolding Quot.map Quot.map_right Quotient.lift_on' Quotient.mk ◌≤ᵖ◌
-    quotient_quotient_equiv_quotient s h =
-        let K = ker (Quot.map_right λ a b. out_all (h ⬝ a ⬝ b)) in
-        let cK = Quotient.coded ⦃cα = Quot.coded r.r⦄ {s = K} in
-        let mK = Quot.mk K.r in
-        let f : Quotient K → Quotient s = λ x.
-          Quotient.lift_on' ⦃cφ = Quot.coded _⦄ ⦃s₁ = K⦄ x
-            (λ w.
-              Quotient.lift_on' ⦃cφ = _⦄ ⦃s₁ = r⦄ w (Quot.mk s.r)
-                λ a b H. in_eq (Quot.sound (h ⬝ a ⬝ b ⬝ H)))
-            λ a b H. H in
-        let g = λ (x : Quotient s).
-          Quotient.lift_on' ⦃cφ = cK⦄ ⦃s₁ = s⦄ x (λ w. mK (Quot.mk r.r w))
-            λ a b H. in_eq (Quot.sound (in_eq (Quot.sound H))) in
-        Equiv.mk ⦃cα = cK⦄ ⦃cβ = Quotient.coded {s = s}⦄ f g
-          (in_all λ x.
-            Quotient.induction_on' ⦃cα = Quot.coded r.r⦄ {s₁ = K} {p = λ x. g (f x) ≐ x} x λ y.
-              Quotient.induction_on' ⦃cα = cα⦄ {s₁ = r} {p = λ y. g (f (mK y)) ≐ mK y} y
-                λ w. in_refl)
-          (in_all
-            λ x. Quotient.induction_on' ⦃cα = cα⦄ {s₁ = s} {p = λ x. f (g x) ≐ x} x λ w. in_refl)
+    -- The equivalence relation made from the equivalence classes of an equivalence relation `r`
+    -- equals `r`.
+    pub mk_classes-classes : mk_classes (classes r) classes-eqv-classes ≡ r
+    unfolding Set ◌∈ᵖ◌
+    mk_classes-classes = ext λ x _. (λ h. symm' r (dec (h ⬝ _ ⬝ mem-classes r x ⬝ refl' r x)),
+        λ h. dec (
+          in_all₃ λ s b c.
+            rw
+              (← eq_of_mem-classes {x = x} (mem-classes r x) (dec (refl' r x)) {b' = s} (dec b)
+                (dec c))
+              (symm' r h)))
 
-    pub correspondence-r_wd : (s : Subtype λ (s : Setoid α). r ≤ᵖ s)
-        → let instance l = has_equiv_of_setoid ⦃setα = r⦄ in
-          (x x' x'' x₃ : α) → ◌≈◌ x x'' → ◌≈◌ x' x₃ → s.0.r x x' ≐ s.0.r x'' x₃
-    unfolding ◌≤ᵖ◌
-    correspondence-r_wd s x y z w h₁ h₂ =
-        let e = s.0.iseqv' in
-        let a = s.1 ⬝ x ⬝ z ⬝ h₁.out in
-        let b = s.1 ⬝ y ⬝ w ⬝ h₂.out in
-        in_eq (
-          Eq.prop_intro
-            (λ h.
-              Lean.Equivalence.trans e (Lean.Equivalence.trans e (Lean.Equivalence.symm e a) h) b)
-            λ h.
-              Lean.Equivalence.trans e (Lean.Equivalence.trans e a h) (Lean.Equivalence.symm e b))
+    pub s_union-classes : ⋃₀ (classes r) ≡ Set.univ
+    unfolding Set classes ◌∈ᵖ◌
+    s_union-classes = Set.eq-univ_of_forall λ x. Set.mem-s_union.1 (
+        ∣ (set_of λ y. r.r y x, (in_ex x in_refl,
+          recode (mathlib.Core.Core.Setoid.refl ⦃setα = r⦄ x))) ∣₁)
 
-    pub correspondence-iseqv : (s : Subtype λ (s : Setoid α). r ≤ᵖ s)
-        → Lean.Equivalence (Quotient.lift₂ ⦃s₁ = r⦄ ⦃s₂ = r⦄ s.0.r (correspondence-r_wd s))
-    unfolding Quotient Quotient.mk
-    correspondence-iseqv s =
-        let R : Quotient r → Quotient r → Ω =
-          Quotient.lift₂ ⦃s₁ = r⦄ ⦃s₂ = r⦄ s.0.r (correspondence-r_wd s) in
-        Lean.Equivalence.mk
-          (Quotient.ind {s = r} {motive = λ q. El (R q q)} λ a. Lean.Equivalence.refl s.0.iseqv' a)
-          (λ q₁ q₂ h.
-            (Quotient.induction_on₂ {s₁ = r} {s₂ = r} {motive = λ a b. El (R a b →ᵖ R b a)} q₁ q₂
-              λ a b. in_all λ h'. Lean.Equivalence.symm s.0.iseqv' h')
-            ⬝ h)
-          λ q₁ q₂ q₃ h₁ h₂.
-            (Quotient.induction_on₃ {s₁ = r} {s₂ = r} {s₃ = r}
-              {motive = λ a b c. El (R a b →ᵖ R b c →ᵖ R a c)} q₁ q₂ q₃
-              λ a b c. in_all λ h₁'. in_all λ h₂'. Lean.Equivalence.trans s.0.iseqv' h₁' h₂')
-            ⬝ h₁
-            ⬝ h₂
-
-    pub correspondence-left_inv-le-comap :
-        ⦃s : Setoid (Quotient r)⦄ → r ≤ comap (Quotient.mk' ⦃s = r⦄) s
-    unfolding ◌≤ᵖ◌
-    correspondence-left_inv-le-comap ⦃s⦄ =
+    -- The equivalence between the quotient by an equivalence relation and its
+    -- type of equivalence classes.
+    unfoldable pub Quotient-Equiv-classes : Quotient r ≃ ↥ (classes r)
+    unfolding Bijectiveᵖ Quotient Set classes ◌∈ᵖ◌
+    Quotient-Equiv-classes =
         let instance ir = r in
-        in_all₃ λ _ y h.
-          (comap-rel Quotient.mk' s _ _).1
-            (rw (Quotient.eq'.1 h) (mathlib.Core.Core.Setoid.refl (Quotient.mk' y)).out)
-
-    pub correspondence-left_inv-r_wd : (s : Subtype λ (s : Setoid α). r ≤ᵖ s)
-        → let instance l = has_equiv_of_setoid ⦃setα = r⦄ in
-          (a₁ b₁ a₂ b₂ : α) → ◌≈◌ a₁ a₂ → ◌≈◌ b₁ b₂ → s.0.r a₁ b₁ ≐ s.0.r a₂ b₂
-    unfolding ◌≤ᵖ◌
-    correspondence-left_inv-r_wd s x x' x'' x₃ h₁ h₂ = in_eq (
-        Eq.prop_intro
-          (λ h.
-            trans' s.0 (trans' s.0 (symm' s.0 (s.1 ⬝ x ⬝ x'' ⬝ h₁.out)) h) (s.1 ⬝ x' ⬝ x₃ ⬝ h₂.out))
-          λ h.
-            trans' s.0 (trans' s.0 (s.1 ⬝ x ⬝ x'' ⬝ h₁.out) h) (symm' s.0 (s.1 ⬝ x' ⬝ x₃ ⬝ h₂.out)))
-
-    pub correspondence-left_inv-iseqv : (s : Subtype λ (s : Setoid α). r ≤ᵖ s)
-        → Lean.Equivalence (Quotient.lift₂ ⦃s₁ = r⦄ ⦃s₂ = r⦄ s.0.r (correspondence-left_inv-r_wd s))
-    unfolding Quotient Quotient.mk
-    correspondence-left_inv-iseqv s =
-        let f : Quotient r → Quotient r → Ω =
-          Quotient.lift₂ ⦃s₁ = r⦄ ⦃s₂ = r⦄ s.0.r (correspondence-left_inv-r_wd s) in
-        record {
-          refl' = Quotient.ind {s = r} λ a. s.0.iseqv'.refl' a;
-          symm' = λ x y.
-              Quotient.ind {s = r} {motive = λ q. El (f q y) → El (f y q)}
-                (λ a.
-                  Quotient.ind {s = r}
-                    {motive = λ w. El (f (Quotient.mk r a) w) → El (f w (Quotient.mk r a))}
-                    (λ b. s.0.iseqv'.symm' a b) y)
-                x;
-          trans' = λ x y z.
-              Quotient.ind {s = r} {motive = λ q. El (f q y) → El (f y z) → El (f q z)}
-                (λ a.
-                  Quotient.ind {s = r}
-                    {motive = λ w.
-                      El (f (Quotient.mk r a) w) → El (f w z) → El (f (Quotient.mk r a) z)}
-                    (λ b.
-                      Quotient.ind {s = r}
-                        {motive = λ v.
-                          El (f (Quotient.mk r a) (Quotient.mk r b))
-                          → El (f (Quotient.mk r b) v)
-                          → El (f (Quotient.mk r a) v)}
-                        (λ c. s.0.iseqv'.trans' a b c) z)
-                    y)
-                x;
-        }
-
-    pub correspondence-left_inv :
-        let instance ir = r in
-        LeftInverse
-          (λ (s : Setoid (Quotient r)).
-            let instance s' = s in (comap Quotient.mk' s, correspondence-left_inv-le-comap))
-          λ (s : Subtype λ (s : Setoid α). r ≤ᵖ s).
-            mk
-              (Quotient.lift₂ s.0.r (correspondence-left_inv-r_wd s))
-              (correspondence-left_inv-iseqv s)
-    unfolding Quotient.mk ◌≤ᵖ◌
-    correspondence-left_inv = dec (in_all λ _. in_refl)
-
-    pub correspondence-comap-r_wd :
-        (x₁ : Setoid (Quotient r)) (x₂ x₃ x₄ x₅ : α) (h₁ : let instance ir = r in x₂ ≈ x₄)
-        (h₂ : let instance ir = r in x₃ ≈ x₅)
-        → let instance i = comap (Quotient.mk' ⦃s = r⦄) x₁ in rᵖ x₂ x₃ ≐ rᵖ x₄ x₅
-    correspondence-comap-r_wd x₁ x₂ x₃ x₄ x₅ h₁ h₂ =
-        in_eq (ap₂ x₁.r (Quotient.sound ⦃s = r⦄ h₁) (Quotient.sound ⦃s = r⦄ h₂))
-
-    pub correspondence-comap-iseqv : (x : Setoid (Quotient r))
-        → let instance ir = r in
-          Lean.Equivalence (Quotient.lift₂ (comap Quotient.mk' x).r (correspondence-comap-r_wd x))
-    unfolding Quotient.mk
-    correspondence-comap-iseqv x = gen _ λ a b. Iff.rfl
+        Equiv.of_bijective ⦃cα = Quot.coded rᵖ⦄ g (
+          in_and (Injective.fold ⦃cα = Quot.coded _⦄ λ p q h. inj p q h) (
+            Surjective.fold ⦃cα = Quot.coded _⦄ λ c.
+              let h : ∃ λ y. c.0 ≡ set_of λ x. r.r x y = dec c.1 in
+              obtain h λ a e. ∣ (Quot.mk _ a, Subtype.ext (sym e)) ∣₁))
       where
-        gen : (R : Quotient r → Quotient r → Ω)
-            → ((a b : α)
-                → El (R (Quotient.mk r a) (Quotient.mk r b))
-                  ↔ El (x.r (Quotient.mk r a) (Quotient.mk r b)))
-            → Lean.Equivalence R
-        gen R e =
-            Lean.Equivalence.mk
-              (Quotient.ind {s = r}
-                λ a. (e a a).1 (Lean.Equivalence.refl ⦃cα = Quotient.coded {s = r}⦄ x.iseqv' _))
-              (λ q₁ q₂ h.
-                (Quotient.induction_on₂ {s₁ = r} {s₂ = r} {motive = λ a b. El (R a b →ᵖ R b a)} q₁
-                  q₂
-                  λ a b. in_all λ h'.
-                    (e b a).1
-                      (Lean.Equivalence.symm ⦃cα = Quotient.coded {s = r}⦄ x.iseqv' ((e a b).0 h')))
-                ⬝ h)
-              λ q₁ q₂ q₃ h₁ h₂.
-                (Quotient.induction_on₃ {s₁ = r} {s₂ = r} {s₃ = r}
-                  {motive = λ a b c. El (R a b →ᵖ R b c →ᵖ R a c)} q₁ q₂ q₃
-                  λ a b c. in_all₂ λ h₁' h₂'. (e a c).1 (
-                    Lean.Equivalence.trans ⦃cα = Quotient.coded {s = r}⦄ x.iseqv' ((e a b).0 h₁')
-                      ((e b c).0 h₂')))
-                ⬝ h₁
-                ⬝ h₂
+        f : α → ↥ classes r
+        f a = (set_of λ x. r.r x a, mem-classes r a)
 
-    pub correspondence-right_inv :
-        let instance ir = r in
-        (x : Setoid (Quotient r))
-        → mk
-            (Quotient.lift₂ (comap Quotient.mk' x).r (correspondence-comap-r_wd x))
-            (correspondence-comap-iseqv x)
-          ≐ x
-    unfolding Quotient.mk
-    correspondence-right_inv x = gen x _ _ λ a b. Iff.rfl
+        resp : (a b : α) → El (r.r a b) → f a ≡ f b
+        resp a b h = Subtype.ext (
+            eq_of_mem-classes {r = r} (mem-classes r a) (unfold Set ◌∈ᵖ◌ in symm' r h)
+              (mem-classes r b) unfold Set ◌∈ᵖ◌ in refl' r b)
+
+        g : Quot (rᵖ ⦃i = r⦄) → ↥ classes r
+        g = Quot.lift f (in_all₃ λ a b h. in_eq (resp a b h))
+
+        inj : (p q : Quot (rᵖ ⦃i = r⦄)) → g p ≡ g q → p ≡ q
+        inj p q h = out_eq ⦃c = Quot.coded _⦄ (
+            Quot.ind {β = λ p. ∀ᵖ λ q. ∀ᵖ λ (e : El (g p ≡ᵖ g q)). p ≡ᵖ q}
+              (λ a. in_all λ q.
+                Quot.ind {β = λ q. ∀ᵖ λ (e : El (g (Quot.mk _ a) ≡ᵖ g q)). Quot.mk _ a ≡ᵖ q}
+                  (λ b. in_all λ e. in_eq (
+                    Quot.sound
+                      unfold Set ◌∈ᵖ◌ in
+                        subst (λ s. El (◌∈ᵖ◌ a s)) (ap (λ s. s.0) (out_eq e))
+                          unfold Set ◌∈ᵖ◌ in refl' r a))
+                  q)
+              p
+            ⬝ q
+            ⬝ in_eq h)
+
+    pub Quotient-Equiv-classes-mk-eq :
+        (a : α) → (⟦ Quotient-Equiv-classes ⟧ (Quotient.mk r a)).0 ≡ set_of λ x. r.r x a
+    unfolding DFunLike.coe Equiv.of_bijective Quotient.mk Quotient-Equiv-classes
+    Quotient-Equiv-classes-mk-eq a = refl
+
+  mod _ {ℓ} {α : Type ℓ} (c : Set (Set α)) where
+    unfoldable pub IsPartitionᵖ : Ω
+    IsPartitionᵖ = code_of (∅ {α = Set α} ∉ c × ((a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b))
+
+    -- A collection `c : Set (Set α)` of sets is a partition of `α` into pairwise
+    -- disjoint sets if `∅ ∉ c` and each element `a : α` belongs to a unique set `b ∈ c`.
+    abbrev pub IsPartition : Type 0
+    IsPartition = El IsPartitionᵖ
+
+  pub mod IsPartition where
+    pub «unfold» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {c : Set (Set α)} (h : IsPartition c)
+        → ∅ {α = Set α} ∉ c × ((a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b)
+    unfolding IsPartitionᵖ
+    «unfold» h = dec h
+
+  -- A partition of `α` does not contain the empty set.
+  pub Nonempty-of_mem-IsPartition {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {c : Set (Set α)} (hc : IsPartition c) {s : Set α} (h : s ∈ c)
+      → Set.Nonempty s
+  Nonempty-of_mem-IsPartition {c} hc h =
+      Set.Nonempty.iff_ne-empty.1 λ hs0. (IsPartition.unfold hc).0 (subst (λ t. t ∈ c) hs0 h)
+
+  pub mod IsPartition where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub fold :
+          {c : Set (Set α)} (h : ∅ {α = Set α} ∉ c × ((a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b))
+          → IsPartition c
+      unfolding IsPartitionᵖ
+      fold h = enc h
+
+      pub classes : (r : Setoid α) → IsPartition (Setoid.classes r)
+      classes r = fold (empty-not_mem-classes, classes-eqv-classes)
+
+      pub pairwise_disjoint : {c : Set (Set α)} (hc : IsPartition c) → PairwiseDisjoint c id
+      pairwise_disjoint hc = eqv-classes_disjoint («unfold» hc).1
+
+pub mod PairwiseDisjoint where
+  pub IsPartition-of_exists_of_ne-empty {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set (Set α)} (h₁ : PairwiseDisjoint s id)
+      (h₂ : (a : α) → ∃ λ (x : Set α). x ∈ s × a ∈ x) (h₃ : ∅ {α = Set α} ∉ s)
+      → Setoid.IsPartition s
+  IsPartition-of_exists_of_ne-empty h₁ h₂ h₃ = Setoid.IsPartition.fold (h₃,
+      λ a.
+        ExistsUnique.of_exists_of_unique (∥∥₁_map (h₂ a) λ (x, (hx, ha)). (x, in_and hx ha))
+          λ b₁ b₂ hb₁ hb₂.
+            PairwiseDisjoint.elim h₁ (hb₁ ⬝₀) (hb₂ ⬝₀)
+              (Set.not-Disjoint_iff.1 (∣ (a, (hb₁ ⬝₁, hb₂ ⬝₁)) ∣₁)))
+
+pub mod Setoid where
+  pub mod IsPartition where
+    pub s_union-eq-univ {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {c : Set (Set α)} (hc : IsPartition c) → ⋃₀ c ≡ Set.univ
+    s_union-eq-univ hc = Set.eq-univ_of_forall λ x.
+        Set.mem-s_union.1
+          (obtain (ExistsUnique.unfold ((«unfold» hc).1 x)) λ t ht. ∣ (t, (ht.0 ⬝₀, ht.0 ⬝₁)) ∣₁)
+
+  -- All elements of a partition of α are the equivalence class of some y ∈ α.
+  pub exists_of_mem-IsPartition {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {c : Set (Set α)} (hc : IsPartition c) {s : Set α} (hs : s ∈ c)
+      → ∃ λ (y : α). s ≡ set_of λ x. (mk_classes c unfold IsPartitionᵖ in out_all (hc ⬝₁)).r x y
+  exists_of_mem-IsPartition hc hs =
+      obtain (Set.Nonempty.unfold (Nonempty-of_mem-IsPartition hc hs))
+        λ y hy. ∣ (y, eq-eqv_class_of_mem (unfold IsPartitionᵖ in out_all (hc ⬝₁)) hs hy) ∣₁
+
+  -- The equivalence classes of the equivalence relation defined by a partition of α equal
+  -- the original partition.
+  pub classes-mk_classes {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (c : Set (Set α)) (hc : IsPartition c)
+      → classes (mk_classes c unfold IsPartitionᵖ in out_all (hc ⬝₁)) ≡ c
+  unfolding Set classes ◌∈ᵖ◌
+  classes-mk_classes {α} c hc =
+      let H : (a : α) → ∃! λ (b : Set α). b ∈ᵖ c ∧ᵖ a ∈ᵖ b =
+        unfold IsPartitionᵖ in out_all (hc ⬝₁) in
+      Set.ext λ s.
+        (λ h.
+            let e : ∃ λ (y : α). s ≡ set_of λ x. (mk_classes c H).r x y = dec h in
+            obtain e λ y hy. rw hy (
+              obtain (ExistsUnique.unfold (H y))
+                λ b hb. rw (← eq-eqv_class_of_mem H (hb.0 ⬝₀) (hb.0 ⬝₁)) (hb.0 ⬝₀)),
+          λ h. enc (exists_of_mem-IsPartition hc h))
+
+  -- The subtype of partitions of a type, endowed with the canonical order on partitions.
+  unfoldable pub Partitions {ℓ} : (α : Type ℓ) → Type ℓ
+  Partitions α = Subtype (IsPartitionᵖ {α = α})
+
+  pub mod Partitions where
+    instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Partitions α)
+    unfolding Partitions
+    coded = Subtype.coded
+
+    mod _ {ℓ} {α : Type ℓ} where
+      unfoldable abbrev pub wrap : (x : Subtype (IsPartitionᵖ {α = α})) → Partitions α
+      unfolding Partitions
+      wrap x = x
+
+      unfoldable abbrev pub unwrap : (x : Partitions α) → Subtype (IsPartitionᵖ {α = α})
+      unfolding Partitions
+      unwrap x = x
+
+      instance abbrev pub wrap-cast : Wrap (Partitions α)
+      wrap-cast = record { Inner = Subtype (IsPartitionᵖ {α = α}); fn = wrap }
+
+      instance abbrev pub unwrap-cast : Unwrap (Partitions α)
+      unwrap-cast = record { Inner = Subtype (IsPartitionᵖ {α = α}); fn = unwrap }
+
+    -- Interpreting an element of `Partitions α` as a set of sets.
+    unfoldable pub to_set {ℓ} : {α : Type ℓ} (p : Partitions α) → Set (Set α)
+    unfolding Partitions
+    to_set p = p.0
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : Partitions α) where
+      pub ext_iff : (q : Partitions α) → p ≡ q ↔ to_set p ≡ to_set q
+      unfolding Partitions to_set
+      ext_iff q = Subtype.ext_iff
+
+      pub is_partition : IsPartition (to_set p)
+      unfolding Partitions to_set
+      is_partition = Subtype.property p
+
+  from Partitions use coded as Partitions-coded
+
+  pub mod Partition where
+    -- Defining `≤` on partitions as the `≤` defined on their induced equivalence relations.
+    instance abbrev pub le {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Le (Partitions α)
+    le = record {
+      le = λ x y.
+          mk_classes (Partitions.to_set x) (IsPartition.unfold (Partitions.is_partition x)).1
+          ≤ᵖ mk_classes (Partitions.to_set y) (IsPartition.unfold (Partitions.is_partition y)).1;
+    }
+
+  from Partition use le as Partition-le
+
+  pub mod Partitions where
+    pub ext_iffᵖ {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ (p q : Partitions α) → p ≡ᵖ q ≡ to_set p ≡ᵖ to_set q
+    ext_iffᵖ p q = eqv (ext_iff p q)
+
+  pub mod Partition where
+    -- Defining a partial order on partitions as the partial order on their induced
+    -- equivalence relations.
+    instance abbrev pub partial_order {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ → PartialOrder (Partitions α)
+    partial_order {α} = record {
+      to_preorder = record {
+        to_le = le;
+        to_lt = record { lt = λ a b. a ≤ᵖ b ∧ᵖ ¬ᵖ b ≤ᵖ a };
+        le_refl' = unfold ◌≤ᵖ◌ in λ x. le_refl (m x);
+        le_trans' = unfold ◌≤ᵖ◌ in λ a b c. le_trans {a = m a} {b = m b} {c = m c};
+        lt_iff_le_not_ge' = Preorder.of_defaults-lt_iff_le_not_ge;
+      };
+      le_antisymm' =
+          unfold ◌≤ᵖ◌ in
+          λ x y hx hy. rw Partitions.ext_iffᵖ (
+            in_eq (
+              sym (classes-mk_classes (Partitions.to_set x) (Partitions.is_partition x))
+              ∙ ap classes (le_antisymm hx hy)
+              ∙ classes-mk_classes (Partitions.to_set y) (Partitions.is_partition y)));
+    }
       where
-        gen : (x : Setoid (Quotient r)) (R : Quotient r → Quotient r → Ω) (P : Lean.Equivalence R)
-            → ((a b : α)
-                → El (R (Quotient.mk r a) (Quotient.mk r b))
-                  ↔ El (x.r (Quotient.mk r a) (Quotient.mk r b)))
-            → record { r = R; iseqv' = P } ≐ x
-        gen x R P e = in_eq (
-            ext ⦃cα = Quotient.coded {s = r}⦄ λ a b. dec_iff (
-              Quotient.induction_on₂ {s₁ = r} {s₂ = r} {motive = λ a b. El (R a b ↔ᵖ x.r a b)} a b
-                λ c d. in_iff (e c d).0 (e c d).1))
+        m : Partitions α → Setoid α
+        m x = mk_classes (Partitions.to_set x) (IsPartition.unfold (Partitions.is_partition x)).1
 
-    -- Given an equivalence relation `r` on `α`, the order-preserving bijection between the set of
-    -- equivalence relations containing `r` and the equivalence relations on the quotient of `α` by
-    -- `r`.
-    unfoldable pub correspondence : Subtype (λ (s : Setoid α). r ≤ᵖ s) ≃o Setoid (Quotient r)
+    -- The order-preserving bijection between equivalence relations on a type `α`, and
+    -- partitions of `α` into subsets.
+    unfoldable pub order_iso {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Setoid α ≃o Partitions α
+    unfolding DFunLike.coe IsPartitionᵖ Partitions.to_set ◌≤ᵖ◌
+    order_iso α = record {
+      to_equiv =
+          Equiv.mk (λ r. (classes r, IsPartition.fold (empty-not_mem-classes, classes-eqv-classes)))
+            (λ C. mk_classes C.0 (IsPartition.unfold C.1).1) (enc (mk_classes-classes {α = α}))
+            (in_all λ C.
+              rw (Partitions.ext_iffᵖ,
+                  ← classes-mk_classes (Partitions.to_set C) (Partitions.is_partition C))
+                in_refl);
+      map_rel_iff'' = λ r s. iff_by (ap₂ ◌≤ᵖ◌ (mk_classes-classes r) (mk_classes-classes s));
+    }
+
+    -- A complete lattice instance for partitions; there is more infrastructure for the
+    -- equivalent complete lattice on equivalence relations.
+    instance abbrev pub complete_lattice {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ → CompleteLattice (Partitions α)
+    complete_lattice {α} =
+        record (GaloisInsertion.lift_complete_lattice (OrderIso.to_galois_insertion
+            (order_iso α))) {
+              to_lattice =
+                  record (GaloisInsertion.lift_complete_lattice (OrderIso.to_galois_insertion
+                      (order_iso α))).to_lattice {
+                        to_semilattice_sup =
+                            record (GaloisInsertion.lift_complete_lattice (
+                              OrderIso.to_galois_insertion (order_iso α))).to_semilattice_sup {
+                                to_partial_order = partial_order;
+                              };
+                      };
+            }
+
+  from Partition use
+      partial_order as Partition-partial_order, complete_lattice as Partition-complete_lattice
+
+  pub mod IsPartition where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {c : Finset (Set α)} (hc : IsPartition ⟦ c ⟧) where
+      -- A finite setoid partition furnishes a finpartition
+      unfoldable pub finpartition : Finpartition (Set.univ {α = α})
+      finpartition = record {
+        parts = c;
+        sup_indep' =
+            ↔_mpr Finset.SupIndep.iff_PairwiseDisjoint
+              (eqv-classes_disjoint (Setoid.IsPartition.unfold hc).1);
+        sup_parts' = in_eq (Finset.sup-id-Set-eq-s_union c ∙ s_union-eq-univ hc);
+        bot_not_mem' = unfold ◌∈ᵖ◌ in (Setoid.IsPartition.unfold hc).0;
+      }
+
+      pub finpartition-parts : finpartition.parts ≡ c
+      unfolding finpartition
+      finpartition-parts = refl
+
+pub from Setoid.Partitions use
+    wrap-cast as Setoid-Partitions-wrap-cast, unwrap-cast as Setoid-Partitions-unwrap-cast
+unfoldable pub from Setoid.Partitions use coded as Setoid-Partitions-coded
+pub from Setoid.Partition use
+    le as Setoid-Partition-le, partial_order as Setoid-Partition-partial_order,
+    complete_lattice as Setoid-Partition-complete_lattice
+
+pub mod Finpartition where
+  -- A finpartition gives rise to a setoid partition
+  pub IsPartition-parts {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : Finpartition (Set.univ {α = α}))
+      → Setoid.IsPartition ⟦ f.parts ⟧
+  unfolding ◌∈ᵖ◌
+  IsPartition-parts f = Setoid.IsPartition.fold (f.bot_not_mem',
+      Setoid.eqv-classes_of_disjoint_union
+        (sym (Finset.sup-id-Set-eq-s_union f.parts) ∙ sup-parts f)
+        (Finset.SupIndep.pairwise_disjoint f.sup_indep'))
+
+-- Constructive information associated with a partition of a type `α` indexed by another type `ι`,
+-- `s : ι → Set α`.
+--
+-- `index` sends an element to its index, while `some` sends
+-- an index to an element of the corresponding set.
+--
+-- If control of `s` is not needed, then `Setoid.ker` of the index map by itself may be sufficient.
+pub record IndexedPartition {ℓ κ} {ι : Type ℓ} {α : Type κ} (s : ι → Set α) : Type (ℓ ⊔ κ) where
+  -- two indexes are equal if they are equal in membership
+  pub eq_of_mem' : (x : α) (i j : ι) → x ∈ s i → x ∈ s j → i ≐ j
+  -- sends an index to an element of the corresponding set
+  pub some : ι → α
+  -- membership invariance for `some`
+  pub some_mem' : (i : ι) → some i ∈ s i
+  -- index for type `α`
+  pub index : α → ι
+  -- membership invariance for `index`
+  pub mem_index' : (x : α) → x ∈ s (index x)
+
+pub mod IndexedPartition where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    instance pub coded : {s : ι → Set α} → Coded (IndexedPartition s)
+    coded = hlevel codes
+
+    pub eq_of_mem :
+        {s : ι → Set α} (p : IndexedPartition s) {x : α} {i j : ι} → x ∈ s i → x ∈ s j → i ≡ j
+    eq_of_mem p {x} {i} {j} h₁ h₂ = out_eq (p.eq_of_mem' x i j h₁ h₂)
+
+    pub mem-index : {s : ι → Set α} (p : IndexedPartition s) (x : α) → x ∈ s (p.index x)
+    mem-index p = p.mem_index'
+
+    -- The non-constructive constructor for `IndexedPartition`.
+    unfoldable pub mk' :
+        (s : ι → Set α) (dis : Pairwise (Disjointᵖ on s)) (nonempty : (i : ι) → Set.Nonempty (s i))
+        (ex : (x : α) → El (∃ᵖ λ (i : ι). x ∈ᵖ s i))
+        → IndexedPartition s
+    unfolding Pairwiseᵖ Set Set.Nonempty.some Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+    mk' s dis nonempty ex = record {
+      eq_of_mem' = λ x x' x'' hxi hxj. by_contradiction λ h.
+          out_false
+            (Set.Subset.unfold (Disjoint.le-bot (dis ⬝ x' ⬝ x'' ⬝ in_not h)) x (in_and hxi hxj));
+      some = λ i. Set.Nonempty.some {s = s i} (nonempty i);
+      some_mem' = λ i. Exists.choose_spec (nonempty i);
+      index = λ x. Exists.choose (ex x);
+      mem_index' = λ x. Exists.choose_spec (ex x);
+    }
+
+    -- On a unique index set there is the obvious trivial partition
+    instance abbrev pub inhabited : ⦃uqι : Unique ι⦄ ⦃inhα : Inhabited α⦄
+        → Inhabited (IndexedPartition {α = α} λ (_ : ι). Set.univ)
+    inhabited = record {
+      default = record {
+        eq_of_mem' = unfold law in λ _ x x' _ _. in_eq (Subsingleton.elim x x');
+        some = default;
+        some_mem' = unfold Set Set.univ ◌∈ᵖ◌ in Set.mem-univ;
+        index = default;
+        mem_index' = Set.mem-univ;
+      };
+    }
+
+    mod _ {s : ι → Set α} (hs : IndexedPartition s) where
+      pub exists_mem : (x : α) → ∃ λ (i : ι). x ∈ s i
+      exists_mem x = ∣ (hs.index x, hs.mem_index' x) ∣₁
+
+      pub i_union : ⋃ s ≡ Set.univ
+      i_union = Set.ext λ x. (λ _. Set.mem-univ x, λ _. Set.mem-i_union.1 (exists_mem x))
+
+      pub disjoint : Pairwise (Disjointᵖ on s)
+      disjoint = Pairwise.fold λ i j h. Set.Disjoint.left.1 λ a hi hj. h (eq_of_mem hs hi hj)
+
+      pub mem_iff_index-eq : {x : α} {i : ι} → x ∈ s i ↔ hs.index x ≡ i
+      mem_iff_index-eq {x} = (λ hxi. sym (eq_of_mem hs hxi (hs.mem_index' x)),
+          λ h. subst (λ k. x ∈ s k) h (hs.mem_index' x))
+
+      pub eq : (i : ι) → s i ≡ set_of λ x. hs.index x ≡ᵖ i
+      unfolding Set ◌∈ᵖ◌
+      eq i = Set.ext λ x. (λ h. enc ((mem_iff_index-eq).0 h), λ h. (mem_iff_index-eq).1 (dec h))
+
+  pub some-mem {ℓ κ} :
+      {ι : Type ℓ} {α : Type κ} {s : ι → Set α} (e : IndexedPartition s) (i : ι) → e.some i ∈ s i
+  some-mem e = e.some_mem'
+
+  -- The equivalence relation associated to an indexed partition. Two
+  -- elements are equivalent if they belong to the same set of the partition.
+  abbrev pub setoid {ℓ κ} :
+      {ι : Type ℓ} {α : Type κ} {s : ι → Set α} (hs : IndexedPartition s) → Setoid α
+  setoid hs = Setoid.ker hs.index
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {s : ι → Set α}
+      (hs : IndexedPartition s) where
+    pub index-some : (i : ι) → hs.index (hs.some i) ≡ i
+    index-some i = (mem_iff_index-eq hs).0 (hs.some_mem' i)
+
+    pub some-index : (x : α) → Setoid-r ⦃i = setoid hs⦄ (hs.some (hs.index x)) x
+    some-index x = recode (index-some (hs.index x))
+
+  -- The quotient associated to an indexed partition.
+  unfoldable pub Quotient {ℓ κ} :
+      {ι : Type ℓ} {α : Type κ} {s : ι → Set α} (hs : IndexedPartition s) → Type κ
+  Quotient hs = Root.Quotient (setoid hs)
+
+  pub mod Quotient where
+    instance unfoldable abbrev pub coded {ℓ κ} :
+        {ι : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {s : ι → Set α} {hs : IndexedPartition s}
+        → Coded (Quotient hs)
+    unfolding Quotient
+    coded = Root.Quotient.coded
+
+  from Quotient use coded as Quotient-coded
+
+  -- The projection onto the quotient associated to an indexed partition.
+  unfoldable pub proj {ℓ κ} :
+      {ι : Type ℓ} {α : Type κ} {s : ι → Set α} (hs : IndexedPartition s) → α → Quotient hs
+  unfolding Quotient
+  proj hs a = Root.Quotient.mk'' a
+
+  pub mod Quotient where
+    mod _ {ℓ κ} {ι : Type ℓ} {α : Type κ} {s : ι → Set α} where
+      instance abbrev pub inhabited :
+          (hs : IndexedPartition s) ⦃inhα : Inhabited α⦄ → Inhabited (Quotient hs)
+      inhabited hs = record { default = proj hs default }
+
+      unfoldable abbrev pub unwrap :
+          {hs : IndexedPartition s} (x : Quotient hs) → Root.Quotient (setoid hs)
+      unfolding Quotient
+      unwrap x = x
+
+    mod _ {ℓ κ} {ι : Type ℓ} {α : Type κ} {s : ι → Set α} {hs : IndexedPartition s} where
+      unfoldable abbrev pub wrap : (x : Root.Quotient (setoid hs)) → Quotient hs
+      unfolding Quotient
+      wrap x = x
+
+      instance abbrev pub wrap-cast : Wrap (Quotient hs)
+      wrap-cast = record { Inner = Root.Quotient (setoid hs); fn = wrap }
+
+      instance abbrev pub unwrap-cast : Unwrap (Quotient hs)
+      unwrap-cast = record { Inner = Root.Quotient (setoid hs); fn = unwrap }
+
+  from Quotient use inhabited as Quotient-inhabited
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {s : ι → Set α}
+      (hs : IndexedPartition s) where
+    pub proj-eq_iff : {x y : α} → proj hs x ≡ proj hs y ↔ hs.index x ≡ hs.index y
+    unfolding proj
+    proj-eq_iff = iff_by ⦃a = ≡_encodes ⦃c = Quotient.coded {hs = hs}⦄⦄ (
+        eqv ⦃a = ≡_encodes ⦃c = mathlib.Core.Core.Quotient.coded⦄⦄
+          (mathlib.Data.Quot.Quotient.eq'' ⦃s₁ = setoid hs⦄))
+
+    pub proj-some-index : (x : α) → proj hs (hs.some (hs.index x)) ≡ proj hs x
+    unfolding Quotient proj
+    proj-some-index x = (mathlib.Data.Quot.Quotient.eq'' ⦃s₁ = setoid hs⦄).1 (some-index hs x)
+
+    -- The obvious equivalence between the quotient associated to an indexed partition and
+    -- the indexing type.
+    unfoldable pub equiv_quotient : ι ≃ Quotient hs
+    unfolding Quotient
+    equiv_quotient =
+        Equiv.symm ⦃cα = mathlib.Core.Core.Quotient.coded⦄
+          (Setoid.quotient_ker_equiv_of_right_inverse hs.index hs.some (enc (index-some hs)))
+
+    pub equiv_quotient-index_apply : (x : α) → ⟦ equiv_quotient ⟧ (hs.index x) ≡ proj hs x
+    unfolding DFunLike.coe equiv_quotient proj Setoid.quotient_ker_equiv_of_right_inverse
+    equiv_quotient-index_apply x = (proj-eq_iff).1 (index-some hs (hs.index x))
+
+    pub equiv_quotient_symm_proj_apply :
+        (x : α) → ⟦ Equiv.symm equiv_quotient ⟧ (proj hs x) ≡ hs.index x
+    unfolding DFunLike.coe equiv_quotient proj Setoid.quotient_ker_equiv_of_right_inverse
+    equiv_quotient_symm_proj_apply x = refl
+
+    pub equiv_quotient-index : ⟦ equiv_quotient ⟧ ∘ hs.index ≡ proj hs
+    equiv_quotient-index = fun_ext equiv_quotient-index_apply
+
+    -- A map choosing a representative for each element of the quotient associated to an indexed
+    -- partition.
+    unfoldable pub out : Quotient hs ↪ α
+    out = Embedding.trans (Equiv.to_embedding (Equiv.symm equiv_quotient)) (record {
+      to_fun = hs.some;
+      inj'' = LeftInverse.injective {g = hs.index} (enc (index-some hs));
+    })
+
+    -- This lemma is analogous to `Quotient.mk-out'`.
+    pub out-proj : (x : α) → ⟦ out ⟧ (proj hs x) ≡ hs.some (hs.index x)
+    unfolding DFunLike.coe Embedding.trans equiv_quotient out proj
+        Setoid.quotient_ker_equiv_of_right_inverse
+    out-proj x = refl
+
+    -- The indices of `Quotient.out` and `out` are equal.
+    pub index-out :
+        (x : Quotient hs) → hs.index (Root.Quotient.out (Quotient.unwrap x)) ≡ hs.index (⟦ out ⟧ x)
+    unfolding DFunLike.coe Embedding.trans equiv_quotient out
+        Setoid.quotient_ker_equiv_of_right_inverse
+    index-out x = dec (
+        mathlib.Data.Quot.Quotient.induction_on' {s₁ = setoid hs}
+          {p = λ q. El (
+            hs.index (mathlib.Data.Quot.Quotient.out q)
+            ≡ᵖ hs.index (⟦◌⟧ ⦃d = Embedding.fun_like-coe⦄ out q))}
+          x
+          λ a. in_eq (Setoid.ker_apply_mk-out {f = hs.index} a ∙ sym (index-some hs (hs.index a))))
+
+    -- This lemma is analogous to `Quotient.out-eq'`.
+    pub proj-out : (x : Quotient hs) → proj hs (⟦ out ⟧ x) ≡ x
+    unfolding mathlib.Core.Core.Quotient.mk DFunLike.coe Embedding.trans equiv_quotient out proj
+        Setoid.quotient_ker_equiv_of_right_inverse
+    proj-out x = out_eq ⦃c = Quotient.coded {hs = hs}⦄ (
+        mathlib.Data.Quot.Quotient.induction_on' {s₁ = setoid hs}
+          {p = λ q. El (proj hs (⟦◌⟧ ⦃d = Embedding.fun_like-coe⦄ out q) ≡ᵖ q)} x
+          λ a. in_eq (mathlib.Data.Quot.Quotient.sound' ⦃s₁ = setoid hs⦄ (some-index hs a)))
+
+    pub class_of : {x : α} → set_of ((setoid hs).r x) ≡ s (hs.index x)
+    unfolding Set ◌∈ᵖ◌
+    class_of = Set.ext λ y. (λ h. (mem_iff_index-eq hs).1 (sym (out_eq h)),
+        λ h. in_eq (sym ((mem_iff_index-eq hs).0 h)))
+
+    pub proj_fiber : (x : Quotient hs) → proj hs ⁻¹' ｛ x ｝ˢ ≡ s (⟦ Equiv.symm equiv_quotient ⟧ x)
+    unfolding DFunLike.coe equiv_quotient proj Setoid.quotient_ker_equiv_of_right_inverse
+    proj_fiber x = dec (
+        mathlib.Data.Quot.Quotient.induction_on' {s₁ = setoid hs}
+          {p = λ q. El (
+            proj hs ⁻¹' ｛ q ｝ˢ
+            ≡ᵖ s (
+                ⟦◌⟧ ⦃d = Equiv.equiv_like-coe ⦃cα = Quotient.coded {hs = hs}⦄⦄
+                  (Equiv.symm ⦃cβ = Quotient.coded {hs = hs}⦄ equiv_quotient) q))}
+          x
+          λ a. in_eq (
+            Set.ext λ y.
+              Iff.trans
+                (Iff.trans (Set.mem-preimage ⦃cβ = Quotient.coded {hs = hs}⦄)
+                  (Iff.trans (Set.mem-singleton_iff ⦃cα = Quotient.coded {hs = hs}⦄) proj-eq_iff))
+                (Iff.symm (mem_iff_index-eq hs))))
+
+  -- Combine functions with disjoint domains into a new function.
+  unfoldable pub piecewise {ℓ κ μ} :
+      {ι : Type ℓ} {α : Type κ} {s : ι → Set α} (hs : IndexedPartition s) {β : Type μ}
+      (f : ι → α → β)
+      → α
+      → β
+  piecewise hs f a = f (hs.index a) a
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {s : ι → Set α}
+      (hs : IndexedPartition s) {β : Type μ} ⦃cβ : Coded β⦄ where
+    pub piecewise_apply : {f : ι → α → β} (x : α) → piecewise hs f x ≡ f (hs.index x) x
+    unfolding piecewise
+    piecewise_apply x = refl
+
+    -- A family of injective functions with pairwise disjoint
+    -- domains and pairwise disjoint ranges can be glued together
+    -- to form an injective function.
+    pub piecewise_inj :
+        {f : ι → α → β} (h_inj_on : (i : ι) → InjOn (f i) (s i))
+        (h_disjoint : PairwiseDisjoint Set.univ λ (i : ι). f i '' s i)
+        → Injective (piecewise hs f)
+    unfolding piecewise Set.univ
+    piecewise_inj {f} h_inj_on h_disjoint = Injective.fold λ x y h.
+        let this : hs.index x ≡ hs.index y =
+          PairwiseDisjoint.elim h_disjoint (unfold Set ◌∈ᵖ◌ in in_true) (unfold Set ◌∈ᵖ◌ in in_true)
+            (Contrapose.contrapose₃
+              (λ h.
+                Disjoint.ne_of_mem h (Set.mem-image_of_mem (f (hs.index x)) (hs.mem_index' x))
+                  (Set.mem-image_of_mem (f (hs.index y)) (hs.mem_index' y)))
+              h) in
+        InjOn.unfold (h_inj_on (hs.index x)) x (hs.mem_index' x) y (rw this (hs.mem_index' y))
+          (via h (simp this))
+
+    -- A family of bijective functions with pairwise disjoint
+    -- domains and pairwise disjoint ranges can be glued together
+    -- to form a bijective function.
+    pub piecewise_bij :
+        {f : ι → α → β} {t : ι → Set β} (ht : IndexedPartition t)
+        (hf : (i : ι) → BijOn (f i) (s i) (t i))
+        → Bijective (piecewise hs f)
+    unfolding PairwiseDisjointᵖ
+    piecewise_bij {f} {t} ht hf =
+        let hg_bij : (i : ι) → BijOn (piecewise hs f) (s i) (t i) = λ i. BijOn.congr (hf i) (
+          EqOn.fold λ x hx.
+            rw (Up.Partition.IndexedPartition.piecewise_apply _)
+              (sym (ap_left f ((mem_iff_index-eq hs).0 hx)))) in
+        let hg_inj = InjOn.of_Injective (
+          piecewise_inj (λ i. BijOn.inj_on (hf i))
+            (simp (λ (i : ι). BijOn.image-eq (hf i))
+              (Set.Pairwise.fold λ i _ j _. Pairwise.unfold (disjoint ht) i j))) in
+        simp (← BijOn.univ) (rw (← i_union hs, ← i_union ht) (BijOn.i_union hg_bij hg_inj))
+
+    pub piecewise-preimage :
+        (f : ι → α → β) (t : Set β) → piecewise hs f ⁻¹' t ≡ ⋃ λ (i : ι). s i ∩ f i ⁻¹' t
+    unfolding piecewise Set ◌∈ᵖ◌
+    piecewise-preimage f t = Set.ext λ x.
+        (λ hx.
+            Set.mem-i_union_of_mem {s = λ i. s i ∩ f i ⁻¹' t} (hs.index x)
+              (Set.mem-inter {b = f (hs.index x) ⁻¹' t} (mem-index hs x) hx),
+          λ h. obtain (Set.mem-i_union.0 h) λ i hi.
+            let p = (Set.mem-inter_iff x (s i) (f i ⁻¹' t)).0 hi in
+            subst (λ j. x ∈ f j ⁻¹' t) (sym ((mem_iff_index-eq hs).0 p.0)) p.1)
+
+    pub range-piecewise : (f : ι → α → β) → Set.range (piecewise hs f) ≡ ⋃ λ (i : ι). f i '' s i
+    unfolding piecewise Set Set.i_union Set.image Set.range i_sup ◌∈ᵖ◌
+    range-piecewise f = Set.ext λ x.
+        (λ a. obtain (out_ex a) λ y h. rw (← out_eq h) (
+            Set.mem-i_union_of_mem (hs.index y) (dec (in_ex y (in_and (hs.mem_index' y) in_refl)))),
+          λ b.
+            obtain {P = λ t. t ∈ Set.range (λ (i : ι). f i '' s i) × x ∈ t} (dec b)
+              λ (_ : Set β) (l, t). obtain (out_ex l) λ i e.
+                obtain {P = λ a. a ∈ s i × f i a ≡ x} (dec (simp (← out_eq e) at (enc t)))
+                  λ (a : α) (m, q).
+                    dec (in_ex a (via q (simp (← simp (mem_iff_index-eq hs) at m)))))
+
+    pub range-piecewise-subset :
+        (f : ι → α → β) → Set.range (piecewise hs f) ⊆ ⋃ λ (i : ι). Set.range (f i)
     unfolding ◌≤ᵖ◌
-    correspondence =
-        let instance ir = r in
-        record {
-          to_equiv =
-              Equiv.mk
-                (λ s. record {
-                  r = Quotient.lift₂ s.0.r (correspondence-r_wd s);
-                  iseqv' = correspondence-iseqv s;
-                })
-                (λ s. (comap Quotient.mk' s,
-                  unfold ◌≤ᵖ◌ in
-                    in_all₂ λ x y. in_all λ h. enc (
-                      (comap-rel Quotient.mk' s x y).1
-                        (rw (Quotient.sound {b = y} (recode h)) (refl' s _)))))
-                correspondence-left_inv unfold ◌≤ᵖ◌ in in_all correspondence-right_inv;
-          map_rel_iff'' =
-              unfold DFunLike.coe ◌≤ᵖ◌ in
-              λ a b.
-                (λ h. in_all₃ λ x y hs.
-                    rw (mk b x y) at (h ⬝ Quotient.mk r x ⬝ Quotient.mk r y ⬝ rw (mk a x y) hs),
-                  λ h. in_all₂ λ x y. in_all (mpr a b h x y));
-        }
-      where
-        q : (s : Subtype λ s. r ≤ᵖ s) → Quotient r → Quotient r → Ω
-        q s = Quotient.lift₂ ⦃s₁ = r⦄ ⦃s₂ = r⦄ s.0.r (correspondence-r_wd s)
+    range-piecewise-subset f = dec (
+        Set.Subset.fold λ x hx. Set.mem-i_union.1 (
+          ∥∥₁_map (Set.mem-range.0 hx)
+            λ (y, hy). (hs.index y, Set.mem-range.1 (∣ (y, sym (piecewise_apply y) ∙ hy) ∣₁))))
 
-        mk : (s : Subtype λ s. r ≤ᵖ s) (u v : α)
-            → q s (Quotient.mk r u) (Quotient.mk r v) ≡ s.0.r u v
-        mk s u v =
-            Quotient.lift₂-mk ⦃setα = r⦄ ⦃setβ = r⦄ s.0.r
-              (λ a₁ a₂ b₁ b₂ e₁ e₂. dec (correspondence-r_wd s a₁ a₂ b₁ b₂ e₁ e₂)) u v
+  -- Given a collections of sets `s : ι → Set α` that forms an indexed partition, we can group
+  -- some of the sets to obtain a coarser partition.
+  unfoldable pub coarser_partition {ℓ₁ ℓ₂ ℓ₃} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {s : ι → Set α}
+      (hs : IndexedPartition s) {κ : Type ℓ₃} ⦃cκ : Coded κ⦄ (g : ι → κ) (hg : Surjective g)
+      → IndexedPartition λ (k : κ). ⋃∈ (g ⁻¹' ｛ k ｝ˢ) s
+  coarser_partition hs {κ} g hg = record {
+    eq_of_mem' = λ x x' x'' hxi hxj. obtain (Set.mem-i_union.0 hxi) λ c hc.
+        obtain (Set.mem-i_union.0 hc) λ gc hc'. obtain (Set.mem-i_union.0 hxj) λ d hd.
+          obtain (Set.mem-i_union.0 hd) λ gd hd'. in_eq (
+            sym (Set.mem-singleton_iff.0 (Set.mem-preimage.0 gc))
+            ∙ ap g (eq_of_mem hs hc' hd')
+            ∙ Set.mem-singleton_iff.0 (Set.mem-preimage.0 gd));
+    some = λ k. hs.some (Set.Nonempty.some (p k));
+    some_mem' = λ k. Set.mem-i_union_of_mem (Set.Nonempty.some (p k)) (
+        simp (Set.mem-singleton_iffᵖ, Set.mem-i_union, exists_prop)
+          (via (Set.Nonempty.some-mem (p k)) (simp Set.mem-singleton_iffᵖ),
+            hs.some_mem' (Set.Nonempty.some (p k))));
+    index = λ x. g (hs.index x);
+    mem_index' = λ x. Set.mem-i_union_of_mem (hs.index x) (
+        rw (Set.mem-preimageᵖ, Set.mem-singleton_iffᵖ, eq_self, Set.i_union-true)
+          (hs.mem_index' x));
+  }
+    where
+      p : (k : κ) → Set.Nonempty (g ⁻¹' ｛ k ｝ˢ)
+      p k = Set.Nonempty.preimage (Set.singleton-Nonempty k) hg
 
-        mpr : (a b : Subtype λ s. r ≤ᵖ s)
-            → El (a.0 ≤ᵖ b.0)
-            → (x y : Quotient r) → El (q a x y)
-            → El (q b x y)
-        mpr a b h x y =
-            Quotient.induction_on₂ {motive = λ x y. El (q a x y) → El (q b x y)} x y
-              λ u v hs. rw (mk b u v) unfold ◌≤ᵖ◌ in h ⬝ u ⬝ v ⬝ rw (mk a u v) at hs
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r s : Setoid α} (hle : r ≤ s) where
-    pub sigma_quotient_equiv_of_le-mem-preimage_iff : (x : Quotient s) (a : α)
-        → a ∈ Quotient.mk s ⁻¹' ｛ x ｝ˢ
-          ↔ Quotient.lift ⦃s = r⦄
-              (Quotient.mk s)
-              (unfold ◌≤ᵖ◌ in
-                λ x x'' h. in_eq (Quotient.sound ⦃s = _⦄ (dec (hle ⬝ x ⬝ x'' ⬝ h.out))))
-              (Quotient.mk r a)
-            ≐ x
-    unfolding Quotient.mk Set Set.singleton ◌∈ᵖ◌
-    sigma_quotient_equiv_of_le-mem-preimage_iff x _ = Iff.rfl
-
-    -- Given two equivalence relations with `r ≤ s`, a bijection between the sum of the quotients by
-    -- `r` on each equivalence class by `s` and the quotient by `r`.
-    unfoldable pub sigma_quotient_equiv_of_le :
-        Sigma (λ (q : Quotient s).
-          Quotient (comap (λ (a : Subtype λ (x : α). x ∈ᵖ Quotient.mk s ⁻¹' ｛ q ｝ˢ). a.0) r))
-        ≃ Quotient r
-    unfolding ◌≤ᵖ◌
-    sigma_quotient_equiv_of_le =
-        Equiv.trans
-          (Equiv.symm (
-            Equiv.sigma_congr_right λ x.
-              Equiv.subtype_quotient_equiv_quotient_subtype _ ⦃s₁ = r⦄ ⦃s₂ = comap (λ a. a.0) r⦄ _
-                (sigma_quotient_equiv_of_le-mem-preimage_iff x) λ _ _. ↔_refl))
-          (Equiv.sigma_fiber_equiv (
-            Quotient.lift ⦃s = r⦄ (Quotient.mk s)
-              let instance is = s in λ x x' h. in_eq (Quotient.sound (dec (hle ⬝ x ⬝ x' ⬝ h.out)))))
-
-pub from Setoid use
-    has_le as Setoid-has_le, has_min as Setoid-has_min, inf_set as Setoid-inf_set,
-    partial_order as Setoid-partial_order, complete_lattice as Setoid-complete_lattice
-
-pub mod Quotient where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Setoid α} where
-    pub Subsingleton-iff : Subsingleton (Quotient s) ↔ s ≡ ⊤
-    Subsingleton-iff =
-        let instance is = s in
-        simp (Subsingleton.iff, eq-top_iff, Setoid.le_def)
-          (Iff.trans (Surjective.forall (mk'-Surjective)) (
-            Π_congr λ a.
-              Iff.trans (Surjective.forall (mk'-Surjective))
-                (Π_congr λ _. simp logic (simp eq' Iff.rfl))))
-
-    pub Subsingleton-iffᵖ : Subsingletonᵖ (Quotient s) ≡ s ≡ᵖ ⊤
-    Subsingleton-iffᵖ = eqv Subsingleton-iff
-
-pub mod Quot where
-  pub Subsingleton-iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) → Subsingleton (Quot r) ↔ Relation.EqvGenᵖ r ≡ ⊤
-  Subsingleton-iff r =
-      (λ s. fun_ext λ a.
-          fun_ext λ b. propext (λ _. in_true, λ _. eq.0 (Subsingleton.iff.0 s (mk r a) (mk r b))),
-        λ e. Subsingleton.iff.1 λ x y. out_eq (
-          ind {β = λ q. q ≡ᵖ y}
-            (λ a.
-              ind {β = λ q. mk r a ≡ᵖ q}
-                (λ b. in_eq (eq.1 (subst (λ R. El (R a b)) (sym e) in_true))) y)
-            x))
+pub from IndexedPartition.Quotient use
+    wrap-cast as IndexedPartition-Quotient-wrap-cast,
+    unwrap-cast as IndexedPartition-Quotient-unwrap-cast
+pub from IndexedPartition use
+    coded as IndexedPartition-coded, inhabited as IndexedPartition-inhabited
+unfoldable pub from IndexedPartition.Quotient use coded as IndexedPartition-Quotient-coded
+pub from IndexedPartition.Quotient use inhabited as IndexedPartition-Quotient-inhabited
 
 -- ── rulesets
-pub ruleset simps = (Setoid.EqvGen-of_setoid, Setoid.ker-eq-bot_iff, Setoid.pi_quotient_equiv_apply,
-    Setoid.range-ker_lift-eq-range, Setoid.quotient_ker_equiv_of_right_inverse_symm_apply,
-    Quotient.Subsingleton-iff, Quotient.Subsingleton-iffᵖ, Setoid.ker-mk-eq, Setoid.mk-eq-bot,
-    Setoid.prod_quotient_equiv_symm_apply, Setoid.ker_lift-mk, Setoid.pi_quotient_equiv_symm_apply,
-    Setoid.mk-eq-top, Setoid.quotient_ker_equiv_of_right_inverse_apply,
-    Setoid.prod_quotient_equiv_apply, Setoid.map-id)
+pub ruleset simps = (IndexedPartition.index-some, IndexedPartition.equiv_quotient-index_apply,
+    IndexedPartition.proj-out, Setoid.Quotient-Equiv-classes-mk-eq,
+    IndexedPartition.proj-some-index, IndexedPartition.equiv_quotient_symm_proj_apply,
+    Setoid.s_union-classes, IndexedPartition.out-proj)

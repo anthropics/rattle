@@ -1,335 +1,563 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Editing one piece of a crate's text.
+use crate::fixture::{accepted, core, resolve};
+use limits::Limit;
+use resolve::{BuildTarget, Error, ImplError, Interface};
 
-use crate::fixture::{accepted, app, core, id, resolve_source};
-use base::{ItemId, Span};
-use pool::Pool;
-use resolve::{Changes, Definitions, Interface, Location, Source};
-
-const BEFORE: &str = "
-    use inner::imported;
-    mod inner { pub fn imported() {} // inner
-    }
-
-    #[derive(Clone)] struct Leaf(u8);
-    struct Tree(Leaf);
-    impl Tree { fn size(&self) {} // method
-    }
-    impl Tree { fn depth(&self) {} }
-    struct Tally { count: u8 }
-    trait Show {}
-    trait Scale<T> {}
-    trait Pick { type Out; }
-    impl<T: Clone + Send> Pick for (T,) { type Out = bool; }
-
-    fn grow(tree: Tree) {}
-    fn show<T: Show>(value: T) {}
-    fn other(x: u8) {}
-    // item
-";
-
-fn source<'s>(file: &'s std::sync::Arc<syntax::ParsedFile>) -> Source<'s> {
-    Source::new(id("app"), file)
-}
-
-pub(crate) fn spans(locations: &[Location<'_>]) -> Vec<(ItemId, Span)> {
-    let mut spans = Vec::new();
-    for location in locations {
-        spans.push((location.id, location.item.span()));
-    }
-    spans.sort_by_key(|(id, _)| id.to_bits());
-    spans
-}
-
-fn assert_same_items(a: &Definitions, b: &Definitions) {
-    assert_eq!(a.items().all().len(), b.items().all().len());
-    for item in a.items().all() {
-        assert!(b.items().find(item.id()) == Some(item));
-        assert!(!Changes::between(a, b).touches(&[item.id()]));
-    }
-}
-
-/// Checks that an update gives what a clean build does, or else changes nothing.
-fn update(from: &str, to: &str) -> Option<Changes> {
-    let text = BEFORE.replace(from, to);
-    let (old_file, new_file) = (
-        crate::fixture::parsed(BEFORE),
-        crate::fixture::parsed(&text),
+fn assert_refused(text: &str, expected: Error) {
+    let (_definitions, errors) = resolve("app", text, &[core()]);
+    assert_eq!(
+        (text, errors.first().map(|it| it.error)),
+        (text, Some(expected))
     );
-    assert!(text.as_str() != BEFORE && new_file.file().errors().is_empty());
+}
 
-    let mut resolved = resolve_source("app", source(&old_file), &[core()]);
-    let Some((changes, locations)) = resolved.definitions.update_functions(
-        source(&old_file),
-        &spans(&resolved.locations),
-        source(&new_file),
-    )
-    else {
-        assert_same_items(&resolved.definitions, &app(BEFORE));
-        return None;
+#[test]
+fn a_bound_may_decide_a_parameter_that_no_field_uses() {
+    let is_refused = |it: &str| {
+        let text = format!("trait T {{ type Item; }} {it}");
+        !crate::fixture::resolve("app", &text, &[crate::fixture::core()])
+            .1
+            .is_empty()
     };
-
-    let clean = resolve_source("app", source(&new_file), &[core()]);
-    assert!(clean.errors.is_empty());
-    assert_same_items(&resolved.definitions, &clean.definitions);
-    assert!(spans(&locations) == spans(&clean.locations));
-    Some(changes)
-}
-
-/// The same for resolving the whole file again. It says whether that was enough.
-fn updates_file(from: &str, to: &str) -> bool {
-    let text = BEFORE.replace(from, to);
-    let (old_file, new_file) = (
-        crate::fixture::parsed(BEFORE),
-        crate::fixture::parsed(&text),
-    );
-
-    let mut resolved = resolve_source("app", source(&old_file), &[core()]);
-    let is_updated = resolved
-        .definitions
-        .update_file(
-            source(&old_file),
-            &spans(&resolved.locations),
-            source(&new_file),
-            &Pool::new(1),
-        )
-        .is_some();
-    assert_same_items(
-        &resolved.definitions,
-        &app(if is_updated { text.as_str() } else { BEFORE }),
-    );
-    is_updated
-}
-
-/// The same for a crate that depends on the edited one. It says whether its own interface may change.
-fn update_dependency(from: &str, to: &str) -> Option<bool> {
-    let (library, user) = (
-        "pub struct Shown; pub struct Hidden; // item",
-        "pub fn f(x: a::Shown) {}",
-    );
-    let old = vec![
-        core(),
-        Interface::new(&accepted("a", library, &[core()]), &pool::Pool::new(1)),
-    ];
-    let new = vec![
-        core(),
-        Interface::new(
-            &accepted("a", &library.replace(from, to), &[core()]),
-            &pool::Pool::new(1)
-        ),
-    ];
-
-    let mut definitions = accepted("b", user, &old);
-    let interface = Interface::new(&definitions, &pool::Pool::new(1));
-    let changes = definitions.update_dependencies(&old, &new)?;
-    assert_same_items(&definitions, &accepted("b", user, &new));
-    Some(interface.may_show(&changes))
-}
-
-/// Which of the three functions an edit touches.
-fn touched(changes: &Changes) -> [bool; 3] {
-    [
-        changes.touches(&[id("app::grow")]),
-        changes.touches(&[id("app::show")]),
-        changes.touches(&[id("app::other")]),
-    ]
-}
-
-fn touched_by(from: &str, to: &str) -> [bool; 3] {
-    touched(&Changes::between(&app(BEFORE), &app(&BEFORE.replace(from, to))))
-}
-
-fn assert_updates(from: &str, to: &str, changed: &str) {
-    let changes = update(from, to).expect("only plain functions changed");
-    assert!(changes.touches(&[id(changed)]));
-    assert!(!changes.touches(&[id("app::grow"), id("app::Tree")]));
-}
-
-#[test]
-fn plain_functions_are_updated_in_place() {
-    assert_updates("// item", "fn added() {}", "app::added");
-    assert_updates("// inner", "fn added() {}", "app::inner::added");
-    assert_updates("// method", "fn added(self) {}", "app::impl-Tree::added");
-    assert_updates("x: u8", "x: &&Leaf", "app::other");
-    assert_updates("fn other(x: u8) {}", "", "app::other");
-}
-
-#[test]
-fn an_update_and_a_clean_build_see_the_same_derived_impls() {
-    assert_updates("x: u8", "x: <(Leaf,) as Pick>::Out", "app::other");
-    assert!(update("x: u8", "x: <(Tree,) as Pick>::Out").is_none());
-}
-
-#[test]
-fn other_edits_are_not() {
-    assert!(update("// method", "fn depth(self) {}").is_none());
-    assert!(update("Leaf(u8)", "Leaf(u16)").is_none());
-    assert!(update("#[derive(Clone)]", "#[derive(Drop)]").is_none());
-    assert!(update("pub fn imported", "fn imported").is_none());
-    assert!(update("pub fn imported", "pub fn renamed").is_none());
-    assert!(update("// item", "fn other() {}").is_none());
-    assert!(update("// item", "fn imported() {}").is_none());
-    assert!(update("fn other", "async fn other").is_none());
-    assert!(update("x: u8", "x: Missing").is_none());
-}
-
-#[test]
-fn a_file_resolves_alone_unless_other_headers_could_tell() {
-    assert!(updates_file("// item", "struct New; impl Show for New {}"));
-    assert!(updates_file("// item", "use inner::imported as again;"));
-    assert!(updates_file("count: u8", "count: u64, leaf: Leaf"));
-
-    assert!(!updates_file("count: u8", "count: *const u8"));
-    assert!(!updates_file("count: u8", "count: Tally"));
-    assert!(!updates_file("// item", "impl Show for Tree {}"));
-}
-
-#[test]
-fn a_dependency_is_updated_in_place_on_the_same_terms() {
-    assert_eq!(
-        update_dependency("// item", "pub fn added() {}"),
-        Some(false)
-    );
-    assert_eq!(
-        update_dependency("// item", "impl Hidden { pub fn added() {} }"),
-        Some(false)
-    );
-    assert_eq!(
-        update_dependency("// item", "impl Shown { pub fn added() {} }"),
-        Some(true)
-    );
-    assert_eq!(
-        update_dependency("// item", "impl !Send for Hidden {}"),
-        None
-    );
-}
-
-#[test]
-fn a_change_spreads_to_what_mentions_it() {
-    assert_eq!(touched_by("Leaf(u8)", "Leaf(u16)"), [true, false, false]);
-    assert_eq!(touched_by("#[derive(Clone)]", ""), [true, false, false]);
-    assert_eq!(
-        touched_by("// item", "impl Show for u8 {}"),
-        [false, true, false]
-    );
-    assert_eq!(
-        touched_by("// item", "struct New; impl Show for New {}"),
-        [false; 3]
-    );
-}
-
-#[test]
-fn an_impl_touches_what_reads_both_its_trait_and_its_types() {
-    let new = app(&BEFORE.replace("// item", "impl Scale<&Leaf> for Tally {}"));
-    let changes = Changes::between(&app(BEFORE), &new);
-    assert!(touched(&changes) == [false; 3]);
-    assert!(!changes.touches(&[id("app::Scale")]));
-    assert!(changes.touches(&[id("app::Scale"), id("app::grow")]));
-
-    // A built-in type may be anywhere.
-    let new = app(&BEFORE.replace("// item", "impl Scale<&Leaf> for f64 {}"));
-    let changes = Changes::between(&app(BEFORE), &new);
-    assert!(touched(&changes) == [false; 3]);
-    assert!(changes.touches(&[id("app::Scale")]));
-}
-
-#[test]
-fn a_dialect_touches_bodies_whose_headers_stay_the_same() {
-    assert!(update("// inner", "#![dialect(Rust)]").is_none());
-
-    let (old, new) = (
-        app(BEFORE),
-        app(&BEFORE.replace("// inner", "#![dialect(Rust)]")),
-    );
-    assert!(Changes::between(&old, &new).touches(&[id("app::inner::imported")]));
-}
-
-#[test]
-fn a_clause_on_main_needs_the_whole_crate() {
-    assert!(update("// item", "fn not_main() ensures { true } {}").is_some());
-    assert!(update("// item", "fn main() {}").is_none());
-    assert!(update("// item", "fn main() ensures { true } {}").is_none());
-    assert!(!updates_file("// item", "fn main() ensures { true } {}"));
-    assert!(update("// item", "#[unconfined] fn main() {}").is_none());
-
-    assert!(app("#![dialect(Rust)] fn main() {}").is_unconfined());
-    assert!(!app("#![dialect(Rust)] fn main() ensures { true } {}").is_unconfined());
-    assert!(!app("mod m { #![dialect(Rust)] } fn main() {}").is_unconfined());
-}
-
-#[test]
-fn importing_a_named_impl_touches_the_whole_module() {
-    let named = "mod loud { pub impl super::Show for u8 as Loud {} }";
-    assert!(touched_by("// item", named) == [false, true, false]);
-    assert!(touched_by("// item", &format!("{named} use loud::Loud;")) == [true; 3]);
-    assert!(!updates_file("// item", "impl Show for u8 as Loud {}"));
-}
-
-#[test]
-fn another_files_alias_may_name_a_type_that_is_not_back_yet() {
-    let root =
-        "mod edited; trait Pick { type Out; } struct Needs<T: Pick>(T::Out); type Alias = edited::Late;";
-    let before =
-        "pub struct Late; impl crate::Pick for Late { type Out = u8; } type Uses = crate::Needs<crate::Alias>;";
-    let after = format!("{before} struct New;");
-    let (root_file, old_file, new_file) = (
-        crate::fixture::parsed(root),
-        crate::fixture::parsed(before),
-        crate::fixture::parsed(&after),
-    );
-    assert!(updates_second(
-        source(&root_file),
-        edited(&old_file),
-        edited(&new_file)
+    assert!(!is_refused(
+        "struct S<'a, A: T<Item = &'a B>, B: T<Item = C>, C>(A);"
     ));
+    assert!(is_refused("struct S<A: T<Item = B>, B>(B);"));
 }
 
-fn edited<'s>(file: &'s std::sync::Arc<syntax::ParsedFile>) -> Source<'s> {
-    Source::new(id("app::edited"), file)
+#[test]
+fn no_body_goes_unread() {
+    assert_refused(
+        "struct S; impl !Send for S { fn a() { prove! { -- }} } fn hidden() {} impl !Sync for S { fn b() {{\n}} }",
+        Error::MisplacedItem,
+    );
+
+    let in_constant = Error::Unsupported(resolve::Feature::ItemInConstant);
+    assert_refused(
+        "#[must_use = { fn a() { prove! { -- }} 1 }] fn hidden() {} #[must_use = { fn b() {{\n}} 1 }] fn f() {}",
+        in_constant,
+    );
+    assert_refused(
+        "fn f() where [u8; { fn a() { prove! { -- }} 1 }]: {}",
+        in_constant,
+    );
 }
 
-fn updates_second<'s>(root: Source<'s>, old: Source<'s>, new: Source<'_>) -> bool {
-    let (pool, mut sources) = (Pool::new(1), Vec::new());
-    sources.push(root);
-    sources.push(old);
-    let mut resolved = resolve::resolve_crate(&pool, "app", &sources, &[]);
-    assert!(resolved.errors.is_empty());
+#[test]
+fn names() {
+    assert_refused("fn f(x: S) {}", Error::UnknownName);
+    assert_refused("struct S; enum S {}", Error::DuplicateName);
+    assert_refused("mod m { struct S; } use m::S;", Error::Private);
+    assert_refused(
+        "mod m { pub(crate) struct S; } pub use m::S;",
+        Error::Private,
+    );
+    assert_refused("use a as b; use b as a;", Error::UnknownName);
+    assert_refused(
+        "mod a { pub struct S; } mod b { pub struct S; } use a::*; use b::*; type T = S;",
+        Error::AmbiguousName,
+    );
+}
 
-    let mut located = Vec::new();
-    for location in &resolved.locations {
-        if location.file == 1 {
-            located.push((location.id, location.item.span()));
-        }
+#[test]
+fn lifetimes() {
+    assert_refused(
+        "fn f(x: &bool, y: &bool) -> &bool {}",
+        Error::MissingLifetime,
+    );
+    assert_refused("fn f(x: fn(&bool)) -> &bool {}", Error::MissingLifetime);
+    assert_refused(
+        "trait T<'a> {} fn f(x: Box<dyn for<'a> T<'a>>) -> &bool {}",
+        Error::MissingLifetime,
+    );
+    assert_refused("struct S(&bool);", Error::MissingLifetime);
+    assert_refused("fn f(x: &'a bool) {}", Error::UnknownLifetime);
+}
+
+#[test]
+fn types() {
+    assert_refused("fn f(x: [bool; 1u8]) {}", Error::Uncomputed);
+    assert_refused(
+        "const N: u8 = 1; fn f(x: [bool; N]) {}",
+        Error::ExpectedNumber,
+    );
+    assert_refused("fn f(x: [bool]) {}", Error::Unsized);
+    assert_refused("fn f(x: Box) {}", Error::WrongArguments);
+    assert_refused("fn f(x: Box<bool, bool>) {}", Error::WrongArguments);
+    assert_refused("fn f(x: _) {}", Error::InferredInHeader);
+    assert_refused(
+        "struct S<F: Future>(F); fn f(x: S<bool>) {}",
+        Error::UnmetBound,
+    );
+    assert_refused("struct S<T>(Box<S<T>>);", Error::UnusedParameter);
+    assert_refused("struct P<T>(T); struct S(P<S>);", Error::EndlessType);
+}
+
+#[test]
+fn cycles() {
+    assert_refused(
+        "use core::prelude as p; use p::Box as core;",
+        Error::Unavailable,
+    );
+    assert_accepted("mod m { pub mod n { pub fn m() {} } } use m::n; use n::m;");
+    assert_refused("type A = B; type B = A;", Error::Unavailable);
+    assert_refused("trait A: B {} trait B: A {}", Error::Unavailable);
+    assert_refused("trait A: A {}", Error::Unavailable);
+    assert_refused(
+        "trait A { type X; } impl A for bool { type X = Self::X; }",
+        Error::Unavailable,
+    );
+}
+
+fn assert_accepted(text: &str) {
+    assert_eq!((text, resolve("app", text, &[core()]).1.len()), (text, 0));
+}
+
+#[test]
+fn imports() {
+    assert_refused("use core::Drop as Clone;", Error::DuplicateName);
+    assert_refused(
+        "macro_rules! m { () => {} } use m as prove;",
+        Error::DuplicateName,
+    );
+    assert_accepted("struct S; enum E { A } trait T {} use {E::A as Eq, S as Hash, T as Clone};");
+    assert_refused("trait T {} use T::*;", Error::ExpectedModule);
+    assert_refused(
+        "mod m { pub struct u16; } use m::*; use u16 as g;",
+        Error::AmbiguousName,
+    );
+    assert_accepted("mod m { pub enum E { A } pub trait T {} } use m::{E::{self, *}, T::{self}};");
+}
+
+#[test]
+fn a_variant_is_as_visible_as_its_enum() {
+    assert_refused(
+        "mod m { enum E { A } pub use self::E::*; } use m::A;",
+        Error::Private,
+    );
+}
+
+#[test]
+fn a_list_attribute_takes_no_value() {
+    assert_refused("#[repr = \"C\"] struct S;", Error::MalformedAttribute);
+    assert_refused("#[derive = \"Clone\"] struct S;", Error::MalformedAttribute);
+}
+
+#[test]
+fn only_a_function_has_the_path_of_main() {
+    let (definitions, errors) = resolve("app", "struct main {} const main: u8 = 3;", &[core()]);
+    assert!(errors.is_empty());
+    assert!(definitions.items().find(crate::fixture::id("app::main")).is_none());
+}
+
+#[test]
+fn associated_types() {
+    assert_refused(
+        "trait T { type A: T; } fn f<X: T>(x: X::A::A) {}",
+        Error::UnqualifiedAssociatedType,
+    );
+    assert_refused(
+        "trait U { type B; } impl<X: Future> U for X { type B = Self::Output; }",
+        Error::UnknownAssociatedType,
+    );
+}
+
+#[test]
+fn unsafe_main() {
+    assert_refused("unsafe fn main() {}", Error::UnsafeMain);
+    assert_refused("fn main<'a>() {}", Error::GenericMain);
+    assert_refused("fn main() where u8: Copy {}", Error::GenericMain);
+}
+
+fn assert_wrong_signature(text: &str) {
+    let errors = resolve("std", text, &[core()]).1;
+    assert_eq!(
+        errors.first().map(|it| it.error),
+        Some(Error::WrongIntrinsicSignature)
+    );
+}
+
+#[test]
+fn signatures_of_intrinsics() {
+    assert_wrong_signature("#[intrinsic = \"forget\"] fn f(x: u8) -> u64;");
+    assert_wrong_signature("#[intrinsic = \"wake\"] fn f(word: *const u32, count: u64);");
+    assert_wrong_signature("#[intrinsic = \"wrapping_add\"] fn f<T>(a: T, b: T) -> !;");
+    assert_wrong_signature("#[system_call = \"read\"] fn f(x: (u8, u8)) -> isize;");
+}
+
+fn nested(name: &str, depth: u32) -> String {
+    let mut text = String::from("u8");
+    for _ in 0..depth {
+        text = format!("{name}<{text}>");
     }
-    resolved
-        .definitions
-        .update_file(old, &located, new, &pool)
-        .is_some()
+    text
+}
+
+fn projections(depth: u32) -> String {
+    let mut ty = String::from("u8");
+    for _ in 0..depth {
+        ty = format!("<{ty} as D>::O");
+    }
+    format!("trait D {{ type O; }} impl<T> D for T {{ type O = (T, T); }} struct S({ty});")
 }
 
 #[test]
-fn a_new_function_can_not_take_the_id_of_an_import_or_a_module() {
-    assert!(update("// inner", "fn z1ora0sDiPX7mz() {}").is_none());
-    assert!(update("// inner", "fn zbyq0P6a0Ps0Y_() {}").is_none());
-    assert!(!updates_file("// inner", "fn zbyq0P6a0Ps0Y_() {}"));
+fn projections_that_double() {
+    assert_refused(&projections(40), Error::TypeTooLarge);
+    assert_accepted(&projections(8));
 }
 
 #[test]
-fn another_file_may_implement_a_trait_that_is_not_back_yet() {
-    let root =
-        "mod edited; struct S; impl edited::Pick for S { type Out = u8; } fn f<T: edited::Pick>() {}";
-    let before = "type Picked = <crate::S as Pick>::Out; pub trait Pick { type Out; }";
-    let after = format!("{before} struct New;");
-    let (root_file, old_file, new_file) = (
-        crate::fixture::parsed(root),
-        crate::fixture::parsed(before),
-        crate::fixture::parsed(&after),
+fn impls_that_double() {
+    let mut nested = String::from("bool");
+    for _ in 0..40 {
+        nested = format!("({nested},)");
+    }
+    let impls = "trait A { type X; } impl A for bool { type X = bool; }
+        impl<T: A> A for (T,) { type X = (T::X, T::X); }";
+    assert_refused(
+        &format!("{impls} fn f(x: <{nested} as A>::X) {{}}"),
+        Error::TypeTooLarge,
     );
-    assert!(updates_second(
-        source(&root_file),
-        edited(&old_file),
-        edited(&new_file)
-    ));
+}
+
+fn ladder(height: u32) -> String {
+    let mut text = String::from("trait A0 {} trait B0 {}");
+    for below in 0..height {
+        let (level, both) = (below.saturating_add(1), format!("A{below} + B{below}"));
+        text.push_str(&format!(
+            " trait A{level}: {both} {{}} trait B{level}: {both} {{}}"
+        ));
+    }
+    text
+}
+
+#[test]
+fn supertraits_that_double() {
+    let mut text = ladder(40);
+    assert_accepted(&text);
+    text.push_str(" type Object<'a> = &'a dyn A40;");
+    assert_refused(&text, Error::Reached(Limit::ImpliedBounds));
+}
+
+#[test]
+fn types_that_double() {
+    let (large, small) = (nested("D", 40), nested("D", 8));
+    assert_refused(
+        &format!("type D<T> = (T, T); struct S({large});"),
+        Error::TypeTooLarge,
+    );
+    assert_refused(
+        &format!("struct D<A, B = A>(A, B); struct S({large});"),
+        Error::TypeTooLarge,
+    );
+    assert_accepted(&format!("type D<T> = (T, T); struct S({small});"));
+}
+
+#[test]
+fn cyclic_constants() {
+    assert_refused("const K: u32 = K + 1;", Error::CyclicConstant);
+    assert_refused(
+        "const A: u8 = { let x = B; x }; const B: u8 = (A,).0;",
+        Error::CyclicConstant,
+    );
+    assert_refused(
+        "struct S; impl S { const K: u8 = Self::K; }",
+        Error::CyclicConstant,
+    );
+    assert_accepted("const A: u8 = B + B; const B: u8 = C; const C: u8 = 1;");
+}
+
+#[test]
+fn repeated_members() {
+    assert_refused(
+        "struct S; impl S { fn m(&self) {} } impl S { fn m(self) {} }",
+        Error::DuplicateName,
+    );
+    assert_refused(
+        "struct S<T>(T); impl<T> S<T> { fn m() {} } impl S<u8> { const m: u8 = 0; }",
+        Error::DuplicateName,
+    );
+    assert_accepted("struct S<T>(T); impl S<u8> { fn m() {} } impl S<u16> { fn m() {} }");
+}
+
+#[test]
+fn attributes() {
+    assert_refused("#[test] fn takes(count: u8) {}", Error::TestSignature);
+    assert_refused("#[test] fn asks() requires { p } {}", Error::TestSignature);
+    assert_refused(
+        "#[test] fn owns() requires* io { p } {}",
+        Error::TestSignature,
+    );
+    assert_refused(
+        "#[test] #[should_panic] fn gives() -> u8 { 0 }",
+        Error::PanicWithResult,
+    );
+    assert_refused("struct S { #[cfg(test)] x: u8 }", Error::UnknownAttribute);
+    assert_refused("enum E { #[cfg(test)] A, B }", Error::UnknownAttribute);
+    assert_refused("fn f<#[cfg(test)] T>() {}", Error::UnknownAttribute);
+    assert_refused("struct S(#[inline] u8);", Error::MisplacedAttribute);
+    assert_refused("#[derive(Clone)] fn f() {}", Error::MisplacedAttribute);
+    assert_refused("#[total] const A: u8 = 1;", Error::MisplacedAttribute);
+    assert_refused("#[never_panics] use core::mem;", Error::MisplacedAttribute);
+    assert_refused("#[never_panics] struct S;", Error::MisplacedAttribute);
+    assert_refused("#[inline] #![total] fn f() {}", Error::MisplacedAttribute);
+    assert_refused("#[total(false)] fn f() {}", Error::MalformedAttribute);
+    assert_refused("#[total] mod m {}", Error::MisplacedAttribute);
+    assert_refused("#![unconfined]", Error::MisplacedAttribute);
+    assert_refused("struct S; impl S { #![total] }", Error::MisplacedItem);
+    assert!(
+        resolve("app", "#![total] #[partial] fn f() {}", &[core()])
+            .1
+            .is_empty()
+    );
+}
+
+#[test]
+fn impls() {
+    assert_refused(
+        "unsafe impl Send for bool {}",
+        Error::Impl(ImplError::MisplacedImpl),
+    );
+    assert_refused("impl bool {}", Error::Impl(ImplError::ForeignInherentImpl));
+    assert_refused(
+        "struct S; impl S { fn f() {} } mod m { impl super::S { fn f() {} } }",
+        Error::DuplicateName,
+    );
+    assert_refused(
+        "struct S; impl Send for S {}",
+        Error::Impl(ImplError::WrongSafety),
+    );
+    assert_refused(
+        "struct S; impl Future for S {}",
+        Error::MissingAssociatedType,
+    );
+}
+
+#[test]
+fn default_members_in_a_dyn() {
+    let text = "#[default_in_dyn] trait Shape {}";
+    assert_refused(text, Error::OnlyInLibrary);
+    accepted("std", text, &[core()]);
+
+    let (_definitions, errors) = resolve(
+        "std",
+        "#[default_in_dyn] unsafe trait Shape {}",
+        &[core()],
+    );
+    assert_eq!(
+        errors.first().map(|it| it.error),
+        Some(Error::MisplacedAttribute)
+    );
+}
+
+#[test]
+fn intrinsics() {
+    let text = "#[intrinsic = \"abort\"] fn f() -> !;";
+    assert_refused(text, Error::OnlyInLibrary);
+    accepted("std", text, &[core()]);
+}
+
+#[test]
+fn only_core_reports() {
+    let text = "#[system_call = \"report\"] unsafe fn f(text: *const u8, size: usize) -> isize;";
+    assert_refused(text, Error::OnlyInCore);
+
+    let (_definitions, errors) = resolve("std", text, &[core()]);
+    assert_eq!(errors.first().map(|it| it.error), Some(Error::OnlyInCore));
+
+    let in_core = format!("#[lang = \"prelude\"] pub mod prelude {{}} {text}");
+    accepted("core", &in_core, &[]);
+}
+
+#[test]
+fn editions_and_targets() {
+    assert_refused("#![edition = \"2015\"]", Error::UnknownEdition);
+    assert_refused("#![targets(\"wasm64\")]", Error::UnknownTarget);
+    assert_refused("#![targets()] #![targets()]", Error::RepeatedAttribute);
+    assert_refused("mod m { #![edition = \"2026\"] }", Error::OnlyOnCrate);
+
+    let linux = "#![edition = \"2026\"] #![targets(\"x86_64-linux\")]";
+    assert!(resolve("app", linux, &[core()]).1.is_empty());
+
+    let (nowhere, _errors) = resolve("nowhere", "#![targets()]", &[core()]);
+    let below = [core(), Interface::new(&nowhere, &pool::Pool::new(1))];
+    assert!(resolve("app", "#![targets()]", &below).1.is_empty());
+    for text in [linux, ""] {
+        let (_definitions, errors) = resolve("app", text, &below);
+        assert_eq!(
+            errors.first().map(|it| it.error),
+            Some(Error::DependencyLacksTarget(BuildTarget::X64Linux))
+        );
+    }
+}
+
+fn assert_invalid_intrinsic(text: &str) {
+    let errors = resolve("std", text, &[core()]).1;
+    assert_eq!(
+        errors.first().map(|it| it.error),
+        Some(Error::InvalidIntrinsic)
+    );
+}
+
+#[test]
+fn an_intrinsic_is_a_bare_signature() {
+    assert_invalid_intrinsic("#[intrinsic = \"abort\"] fn f() ensures { False };");
+    assert_invalid_intrinsic("#[system_call = \"read\"] fn f() requires { False };");
+    assert_invalid_intrinsic("#[intrinsic = \"abort\"] #[total] fn f();");
+    assert_invalid_intrinsic("#[intrinsic = \"abort\"] async fn f();");
+    assert_invalid_intrinsic("trait T { #[intrinsic = \"abort\"] fn f(); }");
+}
+
+#[test]
+fn a_search_that_gives_up() {
+    // The `where` would do, but a deeper search could have found an impl first.
+    assert_refused(
+        "
+        trait A { type X; }
+        struct W<T>(T);
+        impl<T> A for W<T> where W<W<T>>: A { type X = bool; }
+        fn f(x: &<W<bool> as A>::X) where W<bool>: A {}
+    ",
+        Error::Reached(Limit::SearchDepth),
+    );
+}
+
+fn assert_deep_refused(text: &str, named: &str, expected: Error) {
+    let deep = format!("{}bool{}", "W<".repeat(200), ">".repeat(200));
+    assert_refused(
+        &format!("struct W<T>(*const T); {text} fn f(x: <{deep} as {named}) {{}}"),
+        expected,
+    );
+}
+
+#[test]
+fn a_projection_that_is_its_own_value_ends() {
+    let traits = "trait A { type X; } trait B { type Y; }";
+    for bounds in [
+        "T: A, T: A<X = <T as A>::X>",
+        "T: A, U: A<X = <T as A>::X>, T: A<X = <U as A>::X>",
+    ] {
+        let text = format!("{traits} fn f<T, U>(x: <<T as A>::X as B>::Y) where {bounds} {{}}");
+        let (_definitions, errors) = resolve("app", &text, &[core()]);
+        assert!(!errors.is_empty());
+    }
+}
+
+#[test]
+fn a_search_that_grows_gives_up() {
+    assert_deep_refused(
+        "trait A<U> { type X; } impl<T: A<W<U>>, U> A<U> for T { type X = bool; }",
+        "A<fn(&bool)>>::X",
+        Error::Reached(Limit::SearchDepth),
+    );
+    assert_deep_refused(
+        "trait A { type X; } impl<T> A for W<T> where W<(T, T)>: A { type X = bool; }",
+        "A>::X",
+        Error::Reached(Limit::SearchDepth),
+    );
+    assert_deep_refused(
+        "trait A<U> { type X; } impl<T, U: A<W<T>>> A<U> for T { type X = bool; }",
+        "A<bool>>::X",
+        Error::Reached(Limit::SearchDepth),
+    );
+    assert_deep_refused(
+        "
+        trait A<U> { type X; }
+        impl<U> A<U> for bool { type X = U; }
+        impl<U, T: A<(U, U)>> A<U> for W<T> { type X = T::X; }
+    ",
+        "A<bool>>::X",
+        Error::Reached(Limit::SearchDepth),
+    );
+    assert_deep_refused(
+        "
+        trait A { type X; }
+        trait B {}
+        impl A for bool { type X = bool; }
+        impl B for bool {}
+        impl<T: A + B> A for W<T> { type X = T::X; }
+        impl<T: A + B> B for W<T> {}
+    ",
+        "A>::X",
+        Error::Reached(Limit::SearchDepth),
+    );
+    assert_deep_refused(
+        "
+        trait A { type X; }
+        impl A for bool { type X = bool; }
+        impl<T: A> A for W<T> { type X = (T::X, T::X); }
+    ",
+        "A>::X",
+        Error::TypeTooLarge,
+    );
+    assert_deep_refused(
+        "
+        trait A { type X<U>; }
+        impl A for bool { type X<U> = U; }
+        impl<T: A> A for W<T> { type X<U> = T::X<(U, U)>; }
+    ",
+        "A>::X<bool>",
+        Error::TypeTooLarge,
+    );
+}
+
+fn assert_misshapen(text: &str) {
+    let (_definitions, errors) = resolve(
+        "core",
+        &format!("#[lang = \"prelude\"] mod prelude {{}} {text}"),
+        &[],
+    );
+    assert_eq!(
+        errors.first().map(|it| it.error),
+        Some(Error::MisshapenLangItem)
+    );
+}
+
+#[test]
+fn lang_items() {
+    assert_misshapen("#[lang = \"non_null\"] struct NonNull;");
+    assert_misshapen("#[lang = \"non_null\"] struct NonNull<const N: usize>;");
+    assert_misshapen("#[lang = \"drop\"] struct Drop;");
+    assert_misshapen("#[lang = \"copy\"] type Copy = u8;");
+    assert_misshapen("#[lang = \"future\"] fn future() {}");
+    assert_misshapen("#[lang = \"future\"] struct Future;");
+    assert_misshapen("#[lang = \"ref_dyn\"] struct RefDyn<D>(D);");
+    assert_misshapen("#[lang = \"clone_for_copy\"] struct S;");
+    assert_misshapen("#[lang = \"allocate\"] trait Allocate {}");
+}
+
+#[test]
+fn a_module_with_the_roots_id() {
+    assert_refused(
+        "mod inner_x421tewbkknmdd { type u64 = u8; }",
+        Error::IdCollision,
+    );
+}
+
+#[test]
+fn an_impl_for_a_slice() {
+    assert_refused("trait A {} impl A for [u8] {}", Error::Unsized);
+    assert_refused(
+        "#![dialect(Rust)] impl Clone for [u8] {}",
+        Error::Unsupported(resolve::Feature::UnsizedImpl),
+    );
+    assert_refused(
+        "#![dialect(Rust)] trait A { fn f(&mut self); } impl A for [u8] { fn f(&self) {} }",
+        Error::UnlikeTraitMethod,
+    );
+}
+
+#[test]
+fn a_member_is_found_among_many_impls() {
+    let mut text = String::from("struct C;");
+    for index in 0..40u32 {
+        text.push_str(&format!("impl C {{ fn f{index}() {{}} }}"));
+    }
+    text.push_str("impl C { fn f7() {} }");
+
+    let (_definitions, errors) = crate::fixture::resolve("app", &text, &[crate::fixture::core()]);
+    assert!(matches!(errors.first(), Some(it) if it.error == resolve::Error::DuplicateName));
 }

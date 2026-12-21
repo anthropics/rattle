@@ -1,33 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The x86 proofs' floats, in MIR's own copy of the IEEE 754 library.
+-- The types of `src/instruction.rt`, gathered in one module.
+--
+-- `LockedOp` and `FloatOp` share names with `AluOp`, so their variants are written as `FloatOp.Add`.
 
-use RattleIeee.Arithmetic
-from RattleIeee.Arithmetic use
-    Rounding, ties_away, ties_even, toward_negative, toward_positive, toward_zero
-from RattleIeee.Float use
-    Float, Float as X-Float, Format, Format as X-Format, binary32, binary64, fin, fin as X-fin, inf,
-    inf as X-inf, nan, nan as X-nan
-use RattleIntegers.Integer
-from RattleIntegers.Integer use negsuc, pos, ℤ
-
-abbrev pub our_integer : ℤ → Integer.ℤ
-our_integer (pos n) = Integer.pos n
-our_integer (negsuc n) = Integer.negsuc n
-
-abbrev pub our_format : X-Format → Format
-our_format binary32 = Format.binary32
-our_format binary64 = Format.binary64
-
-abbrev pub ours : X-Float → Float
-ours (X-nan sign quiet payload) = nan sign quiet payload
-ours (X-inf sign) = inf sign
-ours (X-fin sign m e) = fin sign m (our_integer e)
-
-abbrev pub our_rounding : Rounding → Arithmetic.Rounding
-our_rounding toward_zero = Arithmetic.toward_zero
-our_rounding toward_negative = Arithmetic.toward_negative
-our_rounding toward_positive = Arithmetic.toward_positive
-our_rounding ties_away = Arithmetic.ties_away
-our_rounding ties_even = Arithmetic.ties_even
+pub from Rattle.assembler.types use
+    Above, AboveOrEqual, Adc, Add, Alu, And, Below, BelowOrEqual, Bits, Bits16, Bits32, Bits64,
+    Bits8, Call, CallIndirect, ClearHighHalves, Cmov, Cmp, Cqo, Div, Double, Equal, EqualWide,
+    Float, FloatToFloat, FloatToInt, FromXmm, Greater, GreaterOrEqual, Idiv, Imm, Imul, IntToFloat,
+    Jump, JumpIf, JumpIndirect, Lea, LeaWide, Less, LessOrEqual, Load, LoadAddress, LoadWide,
+    Locked, Lzcnt, Mem, Mov, MovAbs, Mul, MulAdd, NoParity, NotEqual, Or, Parity, Pause, Popcnt,
+    R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Reg, Relative, Ret, Rorx,
+    Rsi, Rsp, Sar, Sbb, Set, Shift, ShiftImm, Shl, Shr, SignExtend, SignsWide, Single, SpreadWide,
+    Store, StoreWide, Sub, Syscall, TiesEven, ToXmm, TowardNegative, TowardPositive, TowardZero,
+    Tzcnt, Ucomis, Ud2, Xmm0, Xmm1, Xmm2, Xmm3, Xmm4, Xmm5, Xmm6, Xmm7, Xor, ZeroExtend,
+    instruction-Address as Address, instruction-AluOp as AluOp, instruction-BitsOp as BitsOp,
+    instruction-Condition as Condition, instruction-FloatOp as FloatOp,
+    instruction-Instruction as Instruction, instruction-LockedOp as LockedOp,
+    instruction-Precision as Precision, instruction-Register as Register,
+    instruction-RelativeOp as RelativeOp, instruction-Rounding as Rounding,
+    instruction-ShiftOp as ShiftOp, instruction-Source as Source, instruction-Width as Width,
+    instruction-Xmm as Xmm

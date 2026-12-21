@@ -1,231 +1,222 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The last character is found from the end, and others by counting where characters start.
-from RattleGenerated.Prelude use ThisTarget, usize_bits
-mod Text {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+-- What the tactic leaves of the contracts that say what an iterator yields.
+from RattleGenerated.Prelude use ThisTarget
+mod Yielding {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
 use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Values.Text.Counting {𝓁} use all_starts
-from Rattle.core.specs.Traits.Iterator use Enumerating, Lifted, Steps, begins, turns
-from Rattle.core.specs.Traits.Iterator.Results use IsLast as GivesLast
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Traits.Skipping use
-    Counts, Passes, Skips, Suffices, counts_passed, has_no_last, is_last, skips_in
-from Rattle.core.specs.Lemmas.Text.Str use test_cut, test_out
-from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length
-from Rattle.core.specs.Text.Str use IsBoundary, YieldsFirstIndexed, is_utf8
-from Rattle.core.specs.Text.Starts use starts_in
-from Rattle.core.specs.Text.Utf8 use
-    AreScalars, HasNo, IsFirst, IsLast, IsUtf8, Takes, encode, encode_all
-from native.List use drop, length, length-drop, lengths, take, take-append-drop
-from std.Bool use true
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, transport, ◌≡◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at, with_last
+from Rattle.core.specs.Text.Str.Lines use YieldsFirstLine
+from Rattle.core.specs.Traits.Iterator use Lifted, SkipsThenYields, Steps, Trims, Zipping
+from Rattle.core.specs.Lemmas.Traits.Iterator use takes_one_more, yields_one_more
+from native.List use
+    drop, drop-append_of_le, drop_of_length-le, length, length-append, length-take, take,
+    take_of_length-le
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev chars : Steps {𝓁} (List ℕ) ℕ
-chars = Lifted (Takes IsFirst)
+-- ---- Loops
 
-abbrev indexed : Steps {𝓁} (Enumerating (List ℕ)) (ℕ × ℕ)
-indexed = Lifted YieldsFirstIndexed
+pub iter-iterator-Iterator-nth-loop-index-preserved :
+    needs.iter-iterator-Iterator-nth-loop-index-preserved-goal
+iter-iterator-Iterator-nth-loop-index-preserved g known =
+    let (xs, yields, counted) = known.loop-index.invariant in
+    let x = known.in_ok-item.field-0 in
+    (xs ++ [ x ],
+      yields_one_more g.Self-Iterator.next_gives _ xs yields (rw (known.in_ok-item.is) at known.next-item.ensures.value),
+      omega only (counted, length-append xs [ x ], known.index.is, known.if-index-eq0.is))
 
-abbrev at : List ℕ → ℕ → Enumerating (List ℕ)
-at source count = record { source = source; count = count }
+pub iter-traits-DoubleEndedIterator-nth_back-loop-index-preserved :
+    needs.iter-traits-DoubleEndedIterator-nth_back-loop-index-preserved-goal
+iter-traits-DoubleEndedIterator-nth_back-loop-index-preserved g known =
+    let (xs, yields, counted) = known.loop-index.invariant in
+    let x = known.in_ok-next_back.field-0 in
+    (xs ++ [ x ],
+      yields_one_more g.Self-DoubleEndedIterator.next_back_gives _ xs yields (rw (known.in_ok-next_back.is) at known.next_back.ensures.value),
+      omega only (counted, length-append xs [ x ], known.index.is, known.loop-index-test.is))
 
-has_none : HasNo IsFirst []
-has_none c rest first = grind only (lengths, encode_length c, first.1)
+pub iter-iterator-Iterator-position-predicate-requires :
+    needs.iter-iterator-Iterator-position-predicate-requires-goal
+iter-iterator-Iterator-position-predicate-requires g known =
+    known.requires _ _ _ (_, known.loop-predicate.invariant.0, _,
+      subst (λ it. g.Self-Iterator.next_gives known.loop-predicate.self it known.borrow-next.new)
+        known.in_ok-next.is known.next.ensures.value)
 
-passes_chars : (characters tail : List ℕ)
-    → AreScalars characters
-    → Passes chars (encode_all characters ++ tail) (length characters) tail
-passes_chars [] _ _ = record { lower = refl }
-passes_chars (c ∷ rest) tail scalars =
-    (c, encode_all rest ++ tail, record { lower = (scalars.0, append_assoc (encode c) (encode_all rest) tail) },
-      passes_chars rest tail scalars.1)
+pub iter-iterator-Iterator-collect-loop-self-preserved :
+    needs.iter-iterator-Iterator-collect-loop-self-preserved-goal
+iter-iterator-Iterator-collect-loop-self-preserved g known =
+    let (start, xs, starts, yields, takes) = known.loop-self.invariant.0 in
+    ((start, xs ++ [ known.in-Some-next.field-0 ], starts,
+      yields_one_more g.Self-Iterator.next_gives _ xs yields (rw (known.in-Some-next.is) at known.next.ensures.value),
+      takes_one_more g.B-FromIterator.collect_one_gives _ xs takes
+        (rw (known.if-not-collect_one.is) at known.collect_one.ensures.value)),
+      grind)
 
-last_char : (text front : List ℕ) (it : Option ℕ)
-    → Takes IsLast text it front
-    → is_utf8 front ≡ true
-    → GivesLast chars text it
-last_char text _ none takes _ = rw takes.2 (has_no_last chars [] [] (record { lower = (refl, has_none, refl) }))
-last_char text front (some c) takes is =
-    let (characters, scalars, spelled) = test_out front is in
-    rw (takes.1, spelled) (
-      is_last chars _ _ (encode c) c [] [] (passes_chars characters (encode c) scalars)
-        (record { lower = (takes.0, sym (append-nil (encode c))) }) (record { lower = (refl, has_none, refl) }))
+pub iter-iterator-Iterator-collect-returns :
+    needs.iter-iterator-Iterator-collect-returns-goal
+iter-iterator-Iterator-collect-returns _ known =
+    inr (known.loop-self.self, known.borrow-next.new, known.loop-self.collected, known.loop-self.invariant.0,
+      elim known.after-loop-self.branch [
+        | inl way ↦ inr (way.in-Some-next.field-0, grind, grind)
+        | inr way ↦ inl (grind, way.collected-is)
+      ])
 
-starts_in_both : (front back : List ℕ) → starts_in (front ++ back) ≡ starts_in front + starts_in back
-starts_in_both [] _ = omega
-starts_in_both (_ ∷ front) back = omega only (starts_in_both front back)
+pub iter-iterator-Iterator-collect-collect_one-allowed :
+    needs.iter-iterator-Iterator-collect-collect_one-allowed-goal
+iter-iterator-Iterator-collect-collect_one-allowed _ _ cause =
+    inr (inr (inl (_, _, _, cause)))
 
-skips_chars : (text : List ℕ) (at index passed : ℕ) (it : Option ℕ) (after : List ℕ)
-    → is_utf8 text ≡ true
-    → IsBoundary text at
-    → passed + starts_in (drop at text) ≡ starts_in text
-    → passed ≤ index
-    → (at < length text → passed ≡ index)
-    → chars (drop at text) it after
-    → Skips chars text index it after
-skips_chars text at index passed it after is cuts counted within all step =
-    let back = drop at text in
-    let (characters, scalars, spelled) = test_out (take at text) (test_cut at text is cuts).0 in
-    let whole : encode_all characters ++ back ≡ text = rw (← spelled) (take-append-drop at text) in
-    let as_many : length characters ≡ passed = omega only (counted, all_starts characters scalars,
-      starts_in_both (encode_all characters) back, ap starts_in whole) in
-    let suffices : (found : Option ℕ) → chars back found after → Suffices passed index found = elim [
-      | some c ↦ λ takes. all (grind only (lengths, encode_length c, takes.lower.1))
-      | none ↦ λ _. within
-    ] in
-    (passed, back, transport (λ i. Passes chars (whole i) (as_many i) back) (passes_chars characters back scalars),
-      step, suffices it step)
+pub iter-iterator-Iterator-collect-next-allowed :
+    needs.iter-iterator-Iterator-collect-next-allowed-goal
+iter-iterator-Iterator-collect-next-allowed _ _ cause =
+    inr (inr (inr (inl (_, cause))))
 
--- A position that has wrapped around may be anything.
-abbrev Reaches : (count len position : ℕ) → Type 0
-Reaches count len position = (position ≡ count + len) ⊎ (0 < len × 2 ^ usize_bits ≤ count + len)
+pub iter-iterator-Iterator-collect-size_hint-more-allowed :
+    needs.iter-iterator-Iterator-collect-size_hint-more-allowed-goal
+iter-iterator-Iterator-collect-size_hint-more-allowed _ _ cause =
+    inr (inr (inr (inr (inl (_, cause)))))
 
-passes_indexed : (characters tail : List ℕ) (count position : ℕ)
-    → AreScalars characters
-    → Reaches count (length (encode_all characters)) position
-    → Passes indexed (at (encode_all characters ++ tail) count) (length characters) (at tail position)
-passes_indexed [] _ _ _ _ reaches = record { lower = grind only reaches }
-passes_indexed (c ∷ []) tail count position scalars reaches =
-    ((count, c), at tail position,
-      record { lower = ((scalars.0, append_assoc (encode c) [] tail), refl, grind only (lengths, reaches)) },
-      record { lower = refl })
-passes_indexed (c ∷ d ∷ rest) tail count position scalars reaches =
-    let later = encode_all (d ∷ rest) in
-    let next = count + length (encode c) in
-    ((count, c), at (later ++ tail) next,
-      record { lower = ((scalars.0, append_assoc (encode c) later tail), refl, inl refl) },
-      passes_indexed (d ∷ rest) tail next position scalars.1 (grind only (lengths, encode_length d, reaches)))
+pub str-split-impl-Iterator-for-Lines-a-nth-loop-index-preserved :
+    needs.str-split-impl-Iterator-for-Lines-a-nth-loop-index-preserved-goal
+str-split-impl-Iterator-for-Lines-a-nth-loop-index-preserved _ known =
+    let (lines, yields, counted) = known.loop-index.invariant in
+    let line = known.in_ok-next.field-0 in
+    (lines ++ [ line ],
+      yields_one_more (Lifted {𝓁} YieldsFirstLine) _ lines yields
+        (rw (known.in_ok-next.is) at known.next.ensures.value),
+      omega only (counted, length-append lines [ line ], known.index.is, known.loop-index-test.is))
 
-skips_indexed : (text : List ℕ) (count cut position index passed : ℕ) (it : Option (ℕ × ℕ))
-    (after : Enumerating (List ℕ))
-    → is_utf8 text ≡ true
-    → IsBoundary text cut
-    → Reaches count cut position
-    → passed + starts_in (drop cut text) ≡ starts_in text
-    → passed ≤ index
-    → (cut < length text → passed ≡ index)
-    → indexed (at (drop cut text) position) it after
-    → Skips indexed (at text count) index it after
-skips_indexed text count cut position index passed it after is cuts reaches counted within all step =
-    let back = drop cut text in
-    let (characters, scalars, spelled) = test_out (take cut text) (test_cut cut text is cuts).0 in
-    let whole : encode_all characters ++ back ≡ text = rw (← spelled) (take-append-drop cut text) in
-    let as_many : length characters ≡ passed = omega only (counted, all_starts characters scalars,
-      starts_in_both (encode_all characters) back, ap starts_in whole) in
-    let as_long : length (encode_all characters) ≡ cut = grind only (lengths, spelled, cuts.0) in
-    let suffices : (found : Option (ℕ × ℕ)) → indexed (at back position) found after → Suffices passed index found =
-      elim [
-        | some x ↦ λ takes. all (grind only (lengths, encode_length x.1, takes.lower.0.1))
-        | none ↦ λ _. within
-      ] in
-    (passed, at back position,
-      transport (λ i. Passes indexed (at (whole i) count) (as_many i) (at back position))
-        (passes_indexed characters back count position scalars (rw as_long reaches)),
-      step, suffices it step)
+-- ---- Zipping from the back
 
-last_indexed : (text front : List ℕ) (count position c : ℕ)
-    → IsLast text c front
-    → is_utf8 front ≡ true
-    → Reaches count (length front) position
-    → GivesLast indexed (at text count) (some (position, c))
-last_indexed text front count position c takes is reaches =
-    let (characters, scalars, spelled) = test_out front is in
-    let done = at [] (position + length (encode c)) in
-    rw (takes.1, spelled) (
-      is_last indexed _ _ (at (encode c) position) (position, c) done done
-        (passes_indexed characters (encode c) count position scalars (rw spelled at reaches))
-        (record { lower = ((takes.0, sym (append-nil (encode c))), refl, inl refl) })
-        (record { lower = ((refl, has_none, refl), refl) }))
+trims : {S A : Type 0} (steps : Steps {𝓁} S A) (before after : S) (count : ℕ) (last : Option A)
+    → 0 < count
+    → SkipsThenYields steps before (count - 1) last after
+    → Trims steps before count after
+trims _ _ _ zero _ never _ = absurd (omega only never)
+trims steps before after (suc count) last _ skips =
+    let same : suc count - 1 ≡ count = omega in
+    (last, subst (λ it. SkipsThenYields steps before it last after) same skips)
 
-abbrev IsCount : (text : List ℕ) (count : ℕ) → Type 0
-IsCount text count =
-    (characters : List ℕ) → AreScalars characters → text ≡ encode_all characters → count ≡ length characters
+keeps : {S A : Type 0} (steps : Steps {𝓁} S A) (before after : S) (count : ℕ)
+    → count ≡ 0
+    → after ≡ before
+    → Trims steps before count after
+keeps steps before after _ none same = subst (λ it. Trims steps before it after) (sym none) (record { lower = same })
 
-counts_chars : (text : List ℕ) (count : ℕ) → IsUtf8 text → IsCount text count → Counts chars text count
-counts_chars text count (characters, scalars, spelled) counted =
-    let passes = subst (λ it. Passes chars it (length characters) []) (append-nil (encode_all characters))
-      (passes_chars characters [] scalars) in
-    rw (counted characters scalars spelled, spelled) (
-      counts_passed chars _ _ [] [] passes (record { lower = (refl, has_none, refl) }))
+pub iter-joining-trim_back-returns : needs.iter-joining-trim_back-returns-goal
+iter-joining-trim_back-returns g known =
+    let steps = g.I-DoubleEndedIterator.next_back_gives in
+    let it = known.args in
+    elim known.if-count-gt0.branch [
+      | inl way ↦ trims steps it.iter.old it.iter.new it.count way.nth_back.result grind grind
+      | inr way ↦ keeps steps it.iter.old it.iter.new it.count grind grind
+    ]
 
-counts_indexed : (text : List ℕ) (position count : ℕ)
-    → IsUtf8 text
-    → IsCount text count
-    → Counts indexed (at text position) count
-counts_indexed text position count (characters, scalars, spelled) counted =
-    let done = at [] (position + length (encode_all characters)) in
-    let passes = subst (λ it. Passes indexed (at it position) (length characters) done)
-      (append-nil (encode_all characters)) (passes_indexed characters [] position _ scalars (inl refl)) in
-    rw (counted characters scalars spelled, spelled) (
-      counts_passed indexed _ _ done done passes (record { lower = ((refl, has_none, refl), refl) }))
+pub iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-in_err-left :
+    needs.iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-in_err-left-goal
+iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-in_err-left _ known =
+    (known.len.result, known.len-2.result,
+      record { left = known.borrow-trim_back.new; right = known.borrow-trim_back-2.new },
+      grind, grind, grind, grind, inl grind)
 
-pub str-chars-impl-Iterator-for-Chars-count-returns : needs.str-chars-impl-Iterator-for-Chars-count-returns-goal
-str-chars-impl-Iterator-for-Chars-count-returns _ known =
-    counts_chars known.args.self known.count.result (subst IsUtf8 known.as_str.ensures.value known.chars.ensures.is_utf8)
-      λ characters scalars same. known.count.ensures.value characters scalars grind
+pub iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-in_err-right :
+    needs.iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-in_err-right-goal
+iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-in_err-right _ known =
+    (known.len.result, known.len-2.result,
+      record { left = known.borrow-trim_back.new; right = known.borrow-trim_back-2.new },
+      grind, grind, grind, grind, inr (known.in_ok-left.field-0, grind, grind))
 
-pub str-chars-impl-Iterator-for-CharIndices-count-returns :
-    needs.str-chars-impl-Iterator-for-CharIndices-count-returns-goal
-str-chars-impl-Iterator-for-CharIndices-count-returns _ known =
-    counts_indexed known.args.self.source known.args.self.count known.count.result
-      (subst IsUtf8 known.as_str.ensures.value known.chars.ensures.is_utf8)
-      λ characters scalars same. known.count.ensures.value characters scalars grind
+pub iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns :
+    needs.iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns-goal
+iter-joining-impl-DoubleEndedIterator-for-Zip-A-B-next_back-returns _ known =
+    (known.len.result, known.len-2.result,
+      record { left = known.borrow-trim_back.new; right = known.borrow-trim_back-2.new },
+      grind, grind, grind, grind, grind)
 
-pub str-chars-impl-Iterator-for-Chars-nth-returns : needs.str-chars-impl-Iterator-for-Chars-nth-returns-goal
-str-chars-impl-Iterator-for-Chars-nth-returns _ known =
-    let (passed, counted, within, all) = known.start_after.ensures.passes in
-    let text = known.fields_of-self-rest.bytes.now in
-    let left : known.cut_at-rest.result.1.now ≡ drop known.start_after.result text = grind in
-    rw (known.fields_of-self.is, known.fields_of-self-rest.is, known.end-self) (
-      skips_in chars _ _ _ _ (
-        skips_chars text known.start_after.result _ passed _ _ grind known.start_after.ensures.cuts counted within all
-          (rw left at known.next.ensures.value)))
+-- ---- Slices
 
-pub str-chars-impl-CharIndices-a-nth-returns :
-    needs.str-chars-impl-CharIndices-a-nth-returns-goal
-str-chars-impl-CharIndices-a-nth-returns known =
-    let jump = known.start_after-passed in
-    let (passed, counted, within, all) = jump.ensures.passes in
-    let text = known.fields_of-self-chars-rest.bytes.now in
-    let left : known.cut_at-rest.result.1.now ≡ drop jump.result text = grind in
-    rw (known.fields_of-self.is, known.fields_of-self-chars.is, known.fields_of-self-chars-rest.is, known.end-self) (
-      skips_in indexed _ _ _ _ (
-        skips_indexed text known.fields_of-self.position jump.result _ _ passed _ _ grind jump.ensures.cuts grind
-          counted within all (rw left at known.next.ensures.value)))
+pub slice-iter-impl-Iterator-for-Iter-a-T-next-returns-then-index-len :
+    needs.slice-iter-impl-Iterator-for-Iter-a-T-next-returns-then-index-len-goal
+slice-iter-impl-Iterator-for-Iter-a-T-next-returns-then-index-len _ known =
+    grind drop_of_length-le
 
-pub str-chars-impl-Iterator-for-Chars-last-returns : needs.str-chars-impl-Iterator-for-Chars-last-returns-goal
-str-chars-impl-Iterator-for-Chars-last-returns _ known =
-    let parts = known.split_last_char in
-    rw known.fields_of-self.is (last_char _ _ _ parts.ensures.takes parts.ensures.is_utf8)
+pub slice-iter-impl-Iterator-for-Iter-a-T-next-returns :
+    needs.slice-iter-impl-Iterator-for-Iter-a-T-next-returns-goal
+slice-iter-impl-Iterator-for-Iter-a-T-next-returns _ known =
+    let it = known.fields_of-self in
+    grind (drop_at it.items.now it.index known.element-items.is)
 
-pub str-chars-impl-Iterator-for-CharIndices-last-returns-in_err-last :
-    needs.str-chars-impl-Iterator-for-CharIndices-last-returns-in_err-last-goal
-str-chars-impl-Iterator-for-CharIndices-last-returns-in_err-last _ known =
-    let takes = rw known.in_err-last.is at known.split_last_char-last.ensures.takes in
-    let done = at [] known.fields_of-self.position in
-    rw (known.fields_of-self.is, known.fields_of-self-chars.is, takes.2) (
-      has_no_last indexed done done (record { lower = ((refl, has_none, refl), refl) }))
+pub slice-iter-impl-DoubleEndedIterator-for-Iter-a-T-next_back-returns-then-index-len :
+    needs.slice-iter-impl-DoubleEndedIterator-for-Iter-a-T-next_back-returns-then-index-len-goal
+slice-iter-impl-DoubleEndedIterator-for-Iter-a-T-next_back-returns-then-index-len _ known =
+    grind drop_of_length-le
 
-pub str-chars-impl-Iterator-for-CharIndices-last-returns :
-    needs.str-chars-impl-Iterator-for-CharIndices-last-returns-goal
-str-chars-impl-Iterator-for-CharIndices-last-returns _ known =
-    let parts = known.split_last_char-last in
-    rw (known.fields_of-self.is, known.fields_of-self-chars.is) (
-      last_indexed _ parts.result.1.now _ _ _ (rw known.in_ok-last.is at parts.ensures.takes) parts.ensures.is_utf8
-        grind)
+pub slice-iter-impl-DoubleEndedIterator-for-Iter-a-T-next_back-returns :
+    needs.slice-iter-impl-DoubleEndedIterator-for-Iter-a-T-next_back-returns-goal
+slice-iter-impl-DoubleEndedIterator-for-Iter-a-T-next_back-returns _ known =
+    let it = known.fields_of-self in
+    let last = known.last.result in
+    let front = take last it.items.now in
+    grind (with_last it.items.now last grind known.element-items.is, length-take last it.items.now,
+      drop-append_of_le it.index front [ known.element-items.value ])
 
-pub str-split-impl-Iterator-for-Lines-a-count-loop-self-init :
-    needs.str-split-impl-Iterator-for-Lines-a-count-loop-self-init-goal
-str-split-impl-Iterator-for-Lines-a-count-loop-self-init _ _ = begins
+pub slice-iter-split_at_most-returns-then-len-count-clause-front :
+    needs.slice-iter-split_at_most-returns-then-len-count-clause-front-goal
+slice-iter-split_at_most-returns-then-len-count-clause-front _ known = grind take_of_length-le
 
-pub str-split-impl-Iterator-for-Lines-a-count-loop-self-preserved :
-    needs.str-split-impl-Iterator-for-Lines-a-count-loop-self-preserved-goal
-str-split-impl-Iterator-for-Lines-a-count-loop-self-preserved _ known =
-    let now = known.loop-self in
-    turns now.self tt now.count! known.in-Some.field-0 _ tt _ now.invariant
-      (rw known.in-Some.is at known.next.ensures.value) (record { lower = grind auto })
+pub slice-iter-split_at_most-returns-then-len-count-clause-rest :
+    needs.slice-iter-split_at_most-returns-then-len-count-clause-rest-goal
+slice-iter-split_at_most-returns-then-len-count-clause-rest _ known = grind drop_of_length-le
+
+pub iter-collect-impl-FromIterator-Option-A-for-Option-C-collect_one-collect_one-allowed :
+    needs.iter-collect-impl-FromIterator-Option-A-for-Option-C-collect_one-collect_one-allowed-goal
+iter-collect-impl-FromIterator-Option-A-for-Option-C-collect_one-collect_one-allowed _ _ cause =
+    inl (_, _, _, cause)
+
+pub iter-collect-impl-FromIterator-Result-A-E-for-Result-C-E-collect_one-collect_one-allowed :
+    needs.iter-collect-impl-FromIterator-Result-A-E-for-Result-C-E-collect_one-collect_one-allowed-goal
+iter-collect-impl-FromIterator-Result-A-E-for-Result-C-E-collect_one-collect_one-allowed _ _ cause =
+    inl (_, _, _, cause)
+
+pub iter-collect-impl-Extend-A-B-for-L-R-extend_one-extend_one-allowed :
+    needs.iter-collect-impl-Extend-A-B-for-L-R-extend_one-extend_one-allowed-goal
+iter-collect-impl-Extend-A-B-for-L-R-extend_one-extend_one-allowed _ _ cause =
+    inl (_, _, cause)
+
+pub iter-collect-impl-Extend-A-B-for-L-R-extend_one-extend_one-2-allowed :
+    needs.iter-collect-impl-Extend-A-B-for-L-R-extend_one-extend_one-2-allowed-goal
+iter-collect-impl-Extend-A-B-for-L-R-extend_one-extend_one-2-allowed _ _ cause =
+    inr (_, _, cause)
+
+pub iter-collect-impl-Extend-A-B-for-L-R-make_room-make_room-allowed :
+    needs.iter-collect-impl-Extend-A-B-for-L-R-make_room-make_room-allowed-goal
+iter-collect-impl-Extend-A-B-for-L-R-make_room-make_room-allowed _ _ cause =
+    inl (_, _, cause)
+
+pub iter-collect-impl-Extend-A-B-for-L-R-make_room-make_room-2-allowed :
+    needs.iter-collect-impl-Extend-A-B-for-L-R-make_room-make_room-2-allowed-goal
+iter-collect-impl-Extend-A-B-for-L-R-make_room-make_room-2-allowed _ _ cause =
+    inr (_, _, cause)
+
+pub iter-collect-partition-next-allowed :
+    needs.iter-collect-partition-next-allowed-goal
+iter-collect-partition-next-allowed _ _ cause =
+    inr (inr (inr (inl (_, cause))))
+
+pub iter-collect-partition-predicate-allowed :
+    needs.iter-collect-partition-predicate-allowed-goal
+iter-collect-partition-predicate-allowed _ _ cause =
+    inr (inr (inl (_, _, cause)))
+
+pub iter-collect-partition-extend_one-allowed :
+    needs.iter-collect-partition-extend_one-allowed-goal
+iter-collect-partition-extend_one-allowed _ _ cause =
+    inr (inl (_, _, cause))
+
+pub iter-collect-partition-extend_one-else-predicate-allowed :
+    needs.iter-collect-partition-extend_one-else-predicate-allowed-goal
+iter-collect-partition-extend_one-else-predicate-allowed _ _ cause =
+    inr (inl (_, _, cause))

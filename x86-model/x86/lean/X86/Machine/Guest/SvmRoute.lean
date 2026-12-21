@@ -2,50 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Vmcb
-public import X86.Machine.Guest.Arrival
-public import X86.State.Mode
+public import X86.State.Translation
 
-/-! Where events go in an SVM guest. APM 2 15.13, 15.17, 15.21 and 15.33.2. -/
+/-! The flushes that a hypervisor asks for. SDM 3C 31.4.3.1, APM 2 15.16. INVEPT is
+`TlbOp.invept`. -/
 
 @[expose] public section
-namespace X86
-namespace SvmGuest
-open Vmcb
-variable (g : SvmGuest) (r : Regs)
+namespace X86.TlbFlush
 
-def interruptFlag : Bool :=
-  if g.vmcb.flag vIntrMasking then (SystemFlags.ofBits (g.host.word Save.rflags)).ie
-  else r.systemFlags.ie
+def whole (asids : Asids) (globals : Bool) (nested : NestedReach) : TlbFlush :=
+  { pages := none, tables := none, pcid := none, globals := globals, widePages := true
+    asids := asids, nested := nested }
 
-def acceptsEvents : Bool := r.virt.gif && r.interruptShadow == .none && !r.trapDue
+/-! INVVPID, types 0 to 3. -/
 
-def takesVirtual : Bool := acceptsEvents r && (!g.vmcb.flag vGifEnable || g.vmcb.flag vGif)
+/-- Chips may keep a 4 MiB page, against the manual. -/
+def invvpidAddress (vpid : Bits 32) (la : Bits 64) : TlbFlush :=
+  { pages := some [la], tables := some [la], pcid := none, globals := true, widePages := false
+    asids := .only vpid, nested := .guestTables }
 
-def nmiPending : Bool := g.vmcb.flag vNmiEnable && g.vmcb.flag vNmi
+def invvpidContext (vpid : Bits 32) : TlbFlush := whole (.only vpid) (globals := true) .guestTables
+def invvpidAll : TlbFlush := whole .allButZero (globals := true) .guestTables
+def invvpidKeepGlobals (vpid : Bits 32) : TlbFlush :=
+  whole (.only vpid) (globals := false) .guestTables
 
-def nmiDue : Bool := g.nmiPending && !g.vmcb.flag vNmiMask && g.takesVirtual r
+/-- Entry and exit without VPIDs. -/
+def withoutVpids : TlbFlush := invvpidContext 0#32
 
-def requested : Bool := if g.vmcb.flag avicEnable then g.offered.isSome else g.vmcb.flag vIrq
+/-! TLB control 01h, 03h and 07h. -/
 
-def interruptOffered : Bool :=
-  if g.vmcb.flag avicEnable then g.offered.any (g.vmcb.vTpr <ᵇ ·.field 4 4)
-  else g.vmcb.flag vIrq && (g.vmcb.flag vIgnTpr || g.vmcb.vTpr <ᵇ g.vmcb.vIntrPrio)
+def allAsids : TlbFlush := whole .all (globals := true) .bothTables
+def oneAsid (asid : Bits 32) : TlbFlush := whole (.only asid) (globals := true) .bothTables
+def asidKeepGlobals (asid : Bits 32) : TlbFlush :=
+  whole (.only asid) (globals := false) .guestTables
 
-def interruptDue : Bool := g.interruptOffered && r.systemFlags.ie && g.takesVirtual r
+/-! INVLPGA. -/
 
-def route : Arrival → Route
-  | .init => .divert
-  | .nmi =>
-    (Route.divertIf (g.vmcb.intercepts SvmExit.nmi)).unless
-      ((r.nmiBlocked || r.interruptShadow == .movSs) && !g.exitsEarly || r.trapDue)
-  | .interrupt =>
-    (Route.divertIf (g.vmcb.intercepts SvmExit.intr)).unless
-      !(g.interruptFlag r && (acceptsEvents r || g.exitsEarly && !r.trapDue))
-  | .sipi | .user | .preemption => .deliver
-  | .doorbell => Route.divert.unless !g.vmcb.flag avicEnable
-  | .virtualNmi => Route.divert.unless !g.nmiDue r
-  | .owed => Route.divert.unless !g.interruptDue r
+def invlpga (asid : Bits 32) (la : Bits 64) (nested : NestedReach) : TlbFlush :=
+  { pages := some [la], tables := some [la], pcid := none, globals := true, widePages := true
+    asids := .only asid, nested := nested }
 
-end SvmGuest
-end X86
+end X86.TlbFlush

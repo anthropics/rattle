@@ -1,342 +1,274 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Function pointers and `dyn`, whose types hold the contracts of the code behind them. A call through
--- either may be on any thread, and does what that contract allows. A `dyn`'s tag may promise more.
-mod Code {𝓁} where
+-- Structs and enums.
+--
+-- A mention of one cites its generated values, reader and name. The crate that declares it checks those
+-- here, so no other crate has to see its fields.
+mod Data {𝓁} where
 from Prim.Native.Nat use suc, ℕ
-from RattleDescriptions.Callable {𝓁} use Over, Regions
-from RattleDescriptions.Calls use partial_calls
-from RattleDescriptions.Generics.Groups {𝓁} use place_in, promised_place, this_group
-from RattleDescriptions.Generics.Hiding {𝓁} use
-    Awaited, Promise, a_supertrait, a_type, awaiting_all, bundle_name, hidden_source, hiding_name,
-    open_source, quoted_name
-from RattleDescriptions.Mode {𝓁} use any_effects
-use RattleDescriptions.Pointers {𝓁} as pointers
-pub from RattleDescriptions.Prototype {𝓁} use PointerMeasure, least_pointer_measure
-from RattleDescriptions.Prototype {𝓁} use
-    Prototype, implying, lending, placed, prototype, with_ghosts
-from RattleGenerated.Logic.Types.Code {𝓁} use dyn_group, dyn_method, method_promise
-from RattleGenerated.Logic.Types.Forms {𝓁} use flatten
-from RattleGenerated.Logic.Types.Values use NestedPairs, TupleOf
-from RattleGenerated.Source.Functions {𝓁} use Curried, Signature
-from RattleGenerated.Source.Traits {𝓁} use
-    Bound, Method, Witness, method_callable, method_of, no_method
-from RattleGenerated.Source.Types {𝓁} use Context, Region, Ty, everywhere, source_in, values_of
-from RattleLanguage.Options use find
+from RattleDescriptions.DataType {𝓁} use
+    DataType, Fixed, Parameters, fields_use, generic_arg, instance_id, number_in, owns_use,
+    type_name
+from RattleDescriptions.Heads use TypeHead
+from RattleDescriptions.Reader use Cases, Reader, a_field, case_at, last_case, making, next_case
+from RattleDescriptions.Use {𝓁} use Use
+from RattleGenerated.Logic.Types.Code {𝓁} use Predicate, predicate_in, predicate_names
+from RattleGenerated.Logic.Types.Forms {𝓁} use
+    Owns, box_dyn-name, only_named, pointer_owns, ref_dyn-name, simd-name, table-name, table-owns,
+    with_pin_mark, witness_name
+from RattleGenerated.Logic.Types.Invariants {𝓁} use OfModels, by_variant, holding, holds_of_field
+pub from RattleGenerated.Logic.Types.Kept {𝓁} use
+    kept_invariant, kept_invariants, no_invariant, seen
+from RattleGenerated.Logic.Types.Values use Unseen, unseen
+from RattleGenerated.Source.Functions {𝓁} use Curried
+from RattleGenerated.Source.Traits {𝓁} use Witness
+from RattleGenerated.Source.Types {𝓁} use Context, Region, Ty, everywhere, outside_calls, values_of
+from RattleLanguage.Types use Concrete, Declarations, a_const
 from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use Definition
 from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model, number
-from RattleOwnership.Name {𝓁} use Name, concrete_of, nothing
-from native.Bool use eqb
-from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use Lift
+from RattleOwnership.Model use Model, number, pair
+from RattleOwnership.Name {𝓁} use Name, concrete_of, nothing, region
+from RattleOwnership.Source {𝓁} use SourceType
+from std.Bool use Bool, cond
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
--- The `'a` of `for<'a> fn(..)` or of `dyn for<'a> Trait`.
-abbrev pub bound_by : Regions → ℕ → Region
-bound_by regions index _ = regions index
+-- ---- Parameters
 
--- ---- Function pointers. One's value is a tag, which its contract may depend on.
+-- `itself` is the type at its own parameters. `Value` is what its `impl Model` or `impl Owns` says that a
+-- clause sees.
+pub data Declaration (Body : Type 0 → Type (𝓁 + 1)) : Type (𝓁 + 1) where
+  over_lifetime : (Region → Declaration Body) → Declaration Body
+  over_type : (Ty → Declaration Body) → Declaration Body
+  over_constant : (ℕ → Declaration Body) → Declaration Body
+  over_witness : (Witness → Declaration Body) → Declaration Body
+  -- The ghost members of a bound on an `unsafe trait`, as one name.
+  over_kept : (Name → Declaration Body) → Declaration Body
+  -- An associated type or a witness inside a bound. The type's name has it, but its MIR doesn't.
+  over_inner_type : (Ty → Declaration Body) → Declaration Body
+  over_inner_witness : (Witness → Declaration Body) → Declaration Body
+  over_predicate : (Predicate → Declaration Body) → Declaration Body
+  with_body : (itself : Ty) (Value : Type 0) → Body itself.Value → Declaration Body
 
-abbrev pub Totality : Type 0
-Totality = Bool
+pub record Given : Type (𝓁 + 1) where
+  -- A name numbers lifetimes, types and kept members together, and MIR types and witnesses.
+  -- A constant counts as a type in both, but only MIR has its value.
+  pub lifetime : (in_name : ℕ) → Lifetime
+  pub type : (in_name : ℕ) → SourceType
+  pub witness : (in_mir : ℕ) → Concrete
+  pub predicate : ℕ → Predicate
 
-pub record PointerSignature : Type (𝓁 + 1) where
-  pub parameters : List Ty
-  pub result : Ty
-
-abbrev pub unpaired : (context : Context) (types : List Ty) (A : Type (𝓁 + 1))
-    → (NestedPairs (values_of types) → A)
-    → Over (map (source_in context) types) A
-unpaired _ [] _ clause = clause tt
-unpaired _ [ _ ] _ clause = clause
-unpaired context (_ ∷ next ∷ rest) A clause =
-    λ first. unpaired context (next ∷ rest) A λ others. clause (first, others)
-
-abbrev pub untupled : (context : Context) (types : List Ty) (A : Type (𝓁 + 1))
-    → (TupleOf (values_of types) → A)
-    → Over (map (source_in context) types) A
-untupled context types A clause =
-    unpaired context types A λ pairs. clause (flatten (values_of types) pairs)
-
--- ---- `dyn`
-
-abbrev pub dyn_self : (tag : Model) → Ty
-dyn_self tag = everywhere (pointers.self_source tag)
-
-abbrev pub DynMembers : ((tag : Model) → Regions → Bound) → Type (𝓁 + 1)
-DynMembers bound = (bound (number 0) λ _. []).Members
-
--- One of the traits that a `dyn` lists.
-pub record Listed : Type (𝓁 + 2) where
-  pub bound : (tag : Model) → Regions → Bound
-  pub members : (tag : Model) (κ : Regions) → Option (bound tag κ).Members
-  pub binds : ℕ
-  -- The bounds on those lifetimes that its arguments imply. In each, the second outlives the first.
-  pub implied : Regions → List (Region × Region)
-  -- The index of each method that is listed, and how many of its bounds between lifetimes are on the
-  -- trait's hidden one.
-  pub methods : List (ℕ × ℕ)
-  -- Where the method with this index is, if the trait is in a group.
-  pub place : Context → (index : ℕ) → Name
-
-abbrev pub in_no_group : Context → (index : ℕ) → Name
-in_no_group _ _ = nothing
-
-abbrev pub uncallable : Method
-uncallable = record no_method {
-  triple = record { Ghosts = Unit; requires = λ _ _. Lift {0, 𝓁} ⊥; ensures = λ _ _ _. Unit };
-  without_ghosts = some tt;
-  starred = none;
-  demanded = none;
-  total_if = λ _. Lift {0, 𝓁} ⊥;
-  allows = λ _. any_effects;
+-- What the logic reads back from a name.
+abbrev pub given_by : Fixed → Parameters → Given
+given_by fixed parameters = record {
+  lifetime = parameters.lifetime;
+  type = λ n. only_named (parameters.type n);
+  witness = generic_arg fixed;
+  predicate = predicate_in fixed;
 }
 
--- What a call gets if it picks no ghosts. That is nothing if the method has ghost parameters, or if
--- nothing gives its trait's ghost members.
-abbrev pub callable_method :
-    (bound : Bound) → Option bound.Members → (index : ℕ) → (it : Method) × it.triple.Ghosts
-callable_method _ none _ = (uncallable, tt)
-callable_method bound (some members) index =
-    let it = method_of bound members index in
-    elim it.without_ghosts [ none ↦ (uncallable, tt) | some ghosts ↦ (it, ghosts) ]
+pub record Applied (Body : Type 0 → Type (𝓁 + 1)) : Type (𝓁 + 1) where
+  pub itself : Ty
+  pub Value : Type 0
+  pub body : Body itself.Value
+  pub names : List Name
+  pub mir : List Concrete
+  pub predicates : List Predicate
 
-abbrev pub ghostly_method : (bound : Bound) → Option bound.Members → (index : ℕ) → Option Method
-ghostly_method _ none _ = none
-ghostly_method bound (some members) index =
-    let it = method_of bound members index in
-    elim it.without_ghosts [ none ↦ some it | some _ ↦ none ]
+mod _ {Body : Type 0 → Type (𝓁 + 1)} (given : Given) where
+  abbrev pub applied_from : Declaration Body → (in_name in_mir predicates : ℕ) → Applied Body
+  applied_from (over_lifetime rest) n m p =
+      let it = applied_from (rest λ _. given.lifetime n) (suc n) m p in
+      record it { names = region (given.lifetime n) ∷ it.names }
+  applied_from (over_type rest) n m p =
+      let it = applied_from (rest (everywhere (given.type n))) (suc n) (suc m) p in
+      record it {
+        names = (given.type n).name ∷ it.names;
+        mir = concrete_of (given.type n).name ∷ it.mir;
+      }
+  applied_from (over_constant rest) n m p =
+      let value = number_in (given.witness m) in
+      let it = applied_from (rest value) (suc n) (suc m) p in
+      record it { names = nothing ∷ it.names; mir = a_const value ∷ it.mir }
+  applied_from (over_witness rest) n m p =
+      let it = applied_from (rest λ _. given.witness m) n (suc m) p in
+      record it { mir = given.witness m ∷ it.mir }
+  applied_from (over_kept rest) n m p =
+      let it = applied_from (rest (given.type n).name) (suc n) m p in
+      record it { names = (given.type n).name ∷ it.names }
+  applied_from (over_inner_type rest) n m p =
+      let it = applied_from (rest (everywhere (given.type n))) (suc n) m p in
+      record it { names = (given.type n).name ∷ it.names }
+  applied_from (over_inner_witness rest) n m p =
+      let witness = concrete_of (given.type n).name in
+      let it = applied_from (rest λ _. witness) (suc n) m p in
+      record it { names = witness_name witness ∷ it.names }
+  applied_from (over_predicate rest) n m p =
+      let it = applied_from (rest (given.predicate p)) n m (suc p) in
+      record it { predicates = given.predicate p ∷ it.predicates }
+  applied_from (with_body itself Value body) _ _ _ = record {
+    itself = itself;
+    Value = Value;
+    body = body;
+    names = [];
+    mir = [];
+    predicates = [];
+  }
 
-mod _ (context : Context) (listed : Listed) where
-  abbrev pub listed_trait : ℕ
-  listed_trait = (listed.bound (number 0) λ _. []).trait
+  abbrev pub applied : Declaration Body → Applied Body
+  applied declaration = applied_from declaration 0 0 0
 
-  abbrev pub prototype_of : (index : ℕ) → Regions → Prototype
-  prototype_of index regions =
-      let at = λ (tag : Model).
-        callable_method (listed.bound tag regions) (listed.members tag regions) index in
-      let plain =
-        prototype (at (number 0)).0.signature.lifetime_count
-          (λ tag. method_callable context 0 (at tag).0) λ tag κ. (κ, (at tag).1) in
-      let ghostly = λ (tag : Model).
-        ghostly_method (listed.bound tag regions) (listed.members tag regions) index in
-      elim (ghostly (number 0)) [
-        | none ↦ plain
-        | some _ ↦ with_ghosts plain λ tag.
-            method_callable context 0 (elim (ghostly tag) [ none ↦ uncallable | some it ↦ it ])
-      ]
+-- ---- Its name
 
-  abbrev pub implied_at : Regions → List (Lifetime × Lifetime)
-  implied_at κ = map (λ (it : Region × Region). (it.0 context, it.1 context)) (listed.implied κ)
+-- The logic has its own names for vectors, and for a `dyn`'s table and pointers.
+pub data Naming : Type 0 where
+  ordinary : (has_pins : Bool) → Naming
+  as_simd as_table as_dyn_reference as_boxed_dyn : Naming
 
-  abbrev pub listed_methods : (part : ℕ) → List pointers.Method
-  listed_methods part =
-      map
-        (λ (it : ℕ × ℕ).
-          dyn_method part listed_trait it.0 listed.binds
-            λ κ. implying (implied_at κ) (
-              lending it.1 (placed (listed.place context it.0) (prototype_of it.0 κ))))
-        listed.methods
+abbrev pub name_for : {Body : Type 0 → Type (𝓁 + 1)} → Naming → TypeHead → Given → Applied Body → Name
+name_for (ordinary has_pins) head _ it =
+    let ghosts = predicate_names it.predicates in
+    type_name head it.mir (cond has_pins (with_pin_mark ghosts) ghosts) it.names
+name_for as_simd head given _ = simd-name head.id (given.type 0) (number_in (given.witness 1))
+name_for as_table head given _ = table-name head.id (given.type 0) (given.type 1)
+name_for as_dyn_reference head given _ = ref_dyn-name head.id (given.lifetime 0) (given.type 1)
+name_for as_boxed_dyn head given _ = box_dyn-name head.id (given.type 0)
 
-  -- For the trait `Drop`.
-  abbrev pub droppable_name : pointers.AnyDyn → Name
-  droppable_name others = (pointers.droppable_dyn others listed_trait (prototype_of 0 λ _. [])).name
+abbrev pub owns_for : Naming → Owns
+owns_for (ordinary _) = owns_use
+owns_for as_simd = owns_use
+owns_for as_table = table-owns
+owns_for _ = pointer_owns
 
-abbrev pub all_methods : Context → (first_part : ℕ) → List Listed → List pointers.Method
-all_methods _ _ [] = []
-all_methods context part (first ∷ rest) =
-    listed_methods context first part ++ all_methods context (suc part) rest
+-- ---- A type that is its fields
 
--- ---- Traits whose methods mention each other's `dyn`s. They have no clauses, and share their parameters.
+-- `make` is the variant's constructor, or what an `impl Model` gives in its place.
+pub record Variant (Value : Type 0) : Type (𝓁 + 1) where
+  pub fields : List Ty
+  pub make : Curried (values_of fields) Value
+  pub Invariant : Curried (values_of fields) (Type 𝓁)
 
--- Each method's, given `Self`. A generic method has none.
-abbrev pub Signatures : Type (𝓁 + 1)
-Signatures = List (Option (Ty → Signature))
+pub record ByFields (Value : Type 0) : Type (𝓁 + 1) where
+  pub first : Variant Value
+  pub others : List (Variant Value)
+  pub has_ghost_fields : Bool
+  -- The variant and the index of each `pin` field.
+  pub pins : List (ℕ × ℕ)
+  -- If its name keeps its invariants, that has the variants' place.
+  pub kept : Option Predicate
+  -- A reader of the whole model, which takes the place of the variants' `make`s.
+  pub whole : Option (Reader Value)
 
-abbrev pub ignoring : {A : Type (𝓁 + 1)} (parameters : List (Type 0)) → A → Curried parameters A
-ignoring [] it = it
-ignoring (_ ∷ rest) it = λ _. ignoring rest it
+abbrev pub as_unseen : Option (Reader Unseen)
+as_unseen = some λ model. unseen model
 
-abbrev pub with_no_clauses : Signature → Method
-with_no_clauses s =
-    let all = values_of s.parameters in
-    record {
-      signature = s;
-      triple = record {
-        Ghosts = Unit;
-        requires = λ _ _. ignoring all (Unit {𝓁});
-        ensures = λ _ _. ignoring all λ (_ : s.result.Value). Unit {𝓁};
-      };
-      without_ghosts = some tt;
-      starred = none;
-      demanded = none;
-      total_if = λ _. ignoring all (Lift {0, 𝓁} ⊥);
-      allows = λ _. ignoring all any_effects;
-    }
+-- What each `make` gives beside `as_unseen`. Nothing reads it.
+abbrev pub unmade : Unseen
+unmade = unseen (number 0)
 
-abbrev pub hidden_self : (is_seen : Bool) (tag : Model) → Ty
-hidden_self is_seen tag = everywhere (hidden_source is_seen tag)
+mod _ {Value : Type 0} (D : Declarations) (ends : Ends) where
+  abbrev pub read_fields : (fields : List Ty) → Curried (values_of fields) Value → Reader Value
+  read_fields [] value = making value
+  read_fields (T ∷ rest) make = a_field (T.read D ends) λ x. read_fields rest (make x)
 
-abbrev pub prototype_in_group : Context → Option (Ty → Signature) → Prototype
-prototype_in_group context none =
-    prototype 0 (λ _. method_callable context 0 uncallable) λ _ κ. (κ, tt)
-prototype_in_group context (some at) =
-    prototype (at (hidden_self true (number 0))).lifetime_count
-      (λ tag. method_callable context 0 (with_no_clauses (at (hidden_self true tag))))
-      λ _ κ. (κ, tt)
+  abbrev pub read_variants : Variant Value → List (Variant Value) → Cases Value
+  read_variants last [] = last_case (read_fields last.fields last.make)
+  read_variants first (next ∷ rest) =
+      next_case (read_fields first.fields first.make) (read_variants next rest)
 
-abbrev pub group_of : List Signatures → Context → Name
-group_of traits context = dyn_group (map (map (prototype_in_group context)) traits)
-
--- The same, inside its own signatures.
-abbrev pub own_group : Context → Name
-own_group _ = this_group
-
--- The group has all that a call needs, so this doesn't cite the trait's `Bound`, which cites the group.
-abbrev pub listed_in_group :
-    (group : Context → Name) (position trait : ℕ) (methods : List (ℕ × ℕ)) → Listed
-listed_in_group group position trait methods = record {
-  bound = λ _ _. record {
-    trait = trait;
-    parts = [];
-    Members = Unit;
-    constants = λ _. [];
-    methods = λ _. [];
-    indexes = [];
-    counted = [];
-    has_slot = false;
-  };
-  members = λ _ _. none;
-  binds = 0;
-  implied = λ _. [];
-  methods = methods;
-  place = λ context. place_in (group context) ((dyn_self (number 0)).name context) position;
-}
-
--- The same, as a hidden type's bound. It has `Self` and the supertraits with these indexes.
-abbrev pub promised_in_group :
-    (group : Context → Name) (position trait : ℕ) (methods : List (ℕ × ℕ)) (parts : List ℕ) → Listed
-promised_in_group group position trait methods parts =
-    let plain = listed_in_group group position trait methods in
-    let self : Witness = λ _. concrete_of (hidden_source true (number 0)).name in
-    record plain {
-      bound = λ tag κ. record (plain.bound tag κ) {
-        parts = map {B = ℕ × Witness} (λ index. (index, self)) parts;
-      };
-      members = λ _ _. none;
-      place = λ context. promised_place (group context) position;
-    }
-
--- ---- A `dyn` that a call has to open
-
-abbrev pub quoted : Ty → Ty
-quoted T = record { Value = T.Value; read = T.read; name = λ context. quoted_name (T.name context) }
-
--- An associated type that the `dyn` leaves open.
-abbrev pub left_open : (witness index : ℕ) (is_seen : Bool) → Ty
-left_open witness index is_seen = everywhere (open_source witness index is_seen)
-
--- `Self` in a bound on one of a trait's other types. Clauses see it as they see an open one.
-abbrev pub part_self : Ty → (is_seen : Bool) (tag : Model) → Ty
-part_self T is_seen _ = record (left_open 0 0 is_seen) { name = T.name }
-
--- One of the hidden type's bounds, or a bound among their parts. It is at `hidden_self` or `part_self`,
--- and its other types are `quoted` or `left_open`.
-pub record HiddenBound : Type (𝓁 + 2) where
-  pub witness : ℕ
-  pub listed : Listed
-  -- The index of each part that is a bound's, with its witness's number.
-  pub supertraits : List (ℕ × ℕ)
-
-pub record Hiding : Type (𝓁 + 2) where
-  -- The table's, and how many witnesses it bundles.
-  pub trait : ℕ
-  pub bundled : ℕ
-  -- There are none if the `dyn` can't be opened.
-  pub bounds : List HiddenBound
-  pub awaited : List Awaited
-
-mod _ (context : Context) where
-  abbrev pub part_promise : HiddenBound → ℕ × Witness → Promise
-  part_promise it part = elim (find (λ (own : ℕ × ℕ). eqb own.0 part.0) it.supertraits) [
-    | some own ↦ a_supertrait it.witness part.0 own.1
-    | none ↦ a_type it.witness part.0 (part.1 context)
+  abbrev pub read_body : ByFields Value → (variant : ℕ) (fields : Model) → Value
+  read_body body variant fields = elim body.whole [
+    | none ↦ case_at (read_variants body.first body.others) variant fields
+    | some read ↦ read (pair (number variant) fields)
   ]
 
-  abbrev pub all_promises : List HiddenBound → List Promise
-  all_promises [] = []
-  all_promises (it ∷ rest) =
-      map (part_promise it) (it.listed.bound (number 0) λ _. []).parts
-      ++ map method_promise (listed_methods context it.listed it.witness)
-      ++ all_promises rest
+mod _ (D : Declarations) (ends : Ends) where
+  abbrev pub fields_hold : (fields : List Ty) → Curried (values_of fields) (Type 𝓁) → OfModels
+  fields_hold [] Claim = holding Claim
+  fields_hold (T ∷ rest) Claim = holds_of_field (T.read D ends) λ x. fields_hold rest (Claim x)
 
-  abbrev pub hiding_of : Option Hiding → Name
-  hiding_of none = nothing
-  hiding_of (some it) = elim it.bounds [
-    | [] ↦ bundle_name it.trait it.bundled
-    | _ ↦ hiding_name it.trait it.bundled (awaiting_all it.awaited (all_promises it.bounds))
-  ]
+  abbrev pub invariant_of : {Value : Type 0} → ByFields Value → OfModels
+  invariant_of {Value} body =
+      let of = λ (variant : Variant Value). fields_hold variant.fields variant.Invariant in
+      let own : OfModels = elim body.kept [
+        | none ↦ by_variant (of body.first) (map of body.others)
+        | some kept ↦ kept_invariant 0 kept ends
+      ] in
+      cond body.has_ghost_fields own (holding Unit)
 
--- ---- Any `dyn`
+-- The first of the invariants that a name keeps.
+abbrev pub own_invariant : Declarations → ByFields (Unit {0}) → Predicate
+own_invariant D body ends = invariant_of D ends body
 
-abbrev pub dyn_named : (Context → Name) → Ty
-dyn_named name = record { Value = Ends × Model; read = λ _ ends model. (ends, model); name = name }
+abbrev pub shown {ℓ} : (Claim : Type ℓ) → Claim → Claim
+shown _ proof = proof
 
--- A method has lifetimes of its own, which `of_call` and `of_bound` would mean inside it. So a trait's
--- arguments are read where the `dyn` is.
-abbrev pub with_its_context : (Context → Ty) → Ty
-with_its_context object = dyn_named λ context. (object context).name context
+abbrev pub field_names : {Value : Type 0} → Context → ByFields Value → List (List Name)
+field_names {Value} context body =
+    map (λ (variant : Variant Value). map (λ (T : Ty). T.name context) variant.fields)
+      (body.first ∷ body.others)
 
-abbrev pub with_regions_of : (outer inner : Context) → Context
-with_regions_of outer inner = record inner {
-  regions = outer.regions;
-  first_bound = outer.first_bound;
-}
+-- ---- A type with an `impl Owns`
 
-abbrev pub region_at : Context → Region → Region
-region_at outer region inner = region (with_regions_of outer inner)
+pub record ByHand (Value : Type 0) : Type (𝓁 + 1) where
+  pub decode : Declarations → Ends → Ends → Reader Value
+  pub definition : Declarations → (self : Concrete) → Definition
 
-abbrev pub type_at : Context → Ty → Ty
-type_at outer T = record T { name = λ inner. T.name (with_regions_of outer inner) }
+abbrev pub of_type : (A : Type (𝓁 + 1)) → A → A
+of_type _ it = it
 
--- The table of several traits has each as a part, after `Self`, and `Drop` is the first.
-abbrev pub dyn :
-    Region
-    → (is_send is_sync : Bool) (drop : Option Listed) (traits : List Listed) → Option Hiding
-    → Ty
-dyn region is_send is_sync drop traits hiding = dyn_named λ context.
-    let calling = partial_calls (region context) in
-    let markers = RattleDescriptions.Calls.listing is_send is_sync in
-    elim drop [
-      | some it ↦ droppable_name context it (record {
-        listed = markers;
-        calling = calling;
-        other_methods = all_methods context 2 traits;
-        hiding = hiding_of context hiding;
-      })
-      | none ↦
-          (pointers.dyn_hiding (hiding_of context hiding) markers calling
-            (all_methods context (elim traits [ [ _ ] ↦ 0 | _ ↦ 1 ]) traits)).name
-    ]
+abbrev pub AreSame : {A : Type (𝓁 + 1)} → A → A → Type (𝓁 + 1)
+AreSame one other = one ≡ other
 
--- The `D` of `D: DynDrop`.
-abbrev pub any_droppable : (drop : Listed) → pointers.AnyDyn → Ty
-any_droppable drop others = dyn_named λ context. droppable_name context drop others
+-- ---- What is checked
 
-abbrev pub IfGiven : {Members : Type (𝓁 + 1)} → Option Members → Type (𝓁 + 1)
-IfGiven {Members} (some _) = Members
-IfGiven none = Unit
+-- A head's variances aren't described, since the logic checks them itself.
+mod _ (id levels : ℕ) (head : TypeHead) (naming : Naming) where
+  pub record IsNamed {Body : Type 0 → Type (𝓁 + 1)} (declaration : Declaration Body)
+      : Type (𝓁 + 1) where
+    pub has_id : ◌≡◌ {A = ℕ × ℕ} (head.declared, head.id) (id, instance_id id levels)
+    pub has_values : (given : Given)
+        → (applied given declaration).itself.Value ≡ (applied given declaration).Value
+    pub has_name : (given : Given) (context : Context)
+        → let it = applied given declaration in
+          it.itself.name context ≡ name_for naming head given it
 
-abbrev pub given : {Members : Type (𝓁 + 1)} (members : Option Members) → IfGiven members
-given (some members) = members
-given none = tt
+  pub record IsItsFields (declaration : Declaration ByFields) (ownership : Use) : Type (𝓁 + 3) where
+    pub is_named : IsNamed declaration
+    pub reads_them : (given : Given) (D : Declarations) (ends : Ends) (variant : ℕ) (fields : Model)
+        → let it = applied given declaration in
+          it.itself.read D ends (pair (number variant) fields) ≡ read_body D ends it.body variant fields
+    pub data_type : DataType
+    pub is_its_use : ownership ≡ fields_use data_type
+    pub has_head : data_type.head ≡ head
+    pub owns_them : (D : Declarations) (fixed : Fixed) (parameters : Parameters)
+        → data_type.variants D fixed parameters
+          ≡ field_names
+              (outside_calls D)
+              (applied (given_by fixed parameters) declaration).body
+    pub has_pins : (given : Given) → data_type.pins ≡ (applied given declaration).body.pins
+    pub has_invariant :
+        (D : Declarations) (fixed : Fixed) (parameters : Parameters) (ends : Ends) (model : Model)
+        → let it = applied (given_by fixed parameters) declaration in
+          data_type.Invariant D fixed ends model ≡ invariant_of D ends it.body model
 
--- A trait's default members. Using them is a type error if it has none.
-abbrev pub given_defaults :
-    (bound : Model → Regions → Bound)
-    (defaults : (tag : Model) (κ : Regions) → Option (bound tag κ).Members)
-    → IfGiven (defaults (number 0) λ _. [])
-given_defaults _ defaults = given (defaults (number 0) λ _. [])
+  -- Nothing owns such a type, so it doesn't matter how one is read.
+  pub record HasNoVariants (declaration : Declaration λ _. Unit {𝓁 + 1}) (ownership : Use)
+      : Type (𝓁 + 3) where
+    pub is_named : IsNamed declaration
+    pub data_type : DataType
+    pub is_its_use : ownership ≡ fields_use data_type
+    pub has_head : data_type.head ≡ head
+    pub owns_nothing : (D : Declarations) (fixed : Fixed) (parameters : Parameters)
+        → data_type.variants D fixed parameters ≡ []
+
+  pub record IsAsWritten (declaration : Declaration ByHand) (ownership : Use) : Type (𝓁 + 3) where
+    pub is_named : IsNamed declaration
+    pub decodes : (given : Given) (D : Declarations) (ends : Ends)
+        → let it = applied given declaration in it.itself.read D ends ≡ it.body.decode D ends ends
+    pub is_its_use :
+        ownership ≡ owns_for naming head λ D fixed parameters.
+          (applied (given_by fixed parameters) declaration).body.definition D fixed.self

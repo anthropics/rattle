@@ -1,92 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The nestings of open storage that the wrapper makes room for.
+-- What the checks for open operands say.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.layout.specs.Internal.Functions use answers_of
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.o3_tracking.specs.Shared.Wrapper use Chain
-from Rattle.to_mid.specs.Internal.Shared.Wrapping use chains_of
-from Rattle.to_mid.types use shared-wrapper-Chain as Nested-Chain
-from RattleLanguage.Options use is_some
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.mir.specs.Meaning use operand_of
+from Rattle.mir.specs.Types.TyTerm use Term
+from Rattle.mir.types use rvalue-Projection as Projection, ty-Term as Term-variants
+from Rattle.o3_tracking.specs.Admitting use is_closed, statement_is_closed, words_are_closed
+from Rattle.o3_tracking.specs.Known use Run
+from Rattle.to_mid.specs.Internal.Control.Overlays use AreGone
+from Rattle.to_mid.specs.Internal.Control.Walking use Serves, WalksLeaf
+from Rattle.to_mid.specs.Internal.Statements use fixed
+from Rattle.to_mid.types use function-Lowering as Lowering, shared-Shared as Shared
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Arms, Body, Statement, TermIndex
-from RattleTables.Table use IsIn
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, not
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 
--- Only a term's type can be open.
-abbrev pub IsOpenTerm : Layouts → Ty → prelude-Option TermIndex → Type 0
-IsOpenTerm layouts ty (Some term) = (ty ≡ Ty.Term term) × ((answers_of layouts).shape ty ≡ None)
-IsOpenTerm layouts ty None =
-    (term : TermIndex) → ty ≡ Ty.Term term → ¬ ((answers_of layouts).shape ty ≡ None)
+abbrev pub ServesShared : Run → Lowering → Shared → Type 1
+ServesShared it pass shared = Serves it (fixed pass) shared × (shared.is_generic ≡ true)
 
-abbrev pub is_open_in : Layouts → Ty → Bool
-is_open_in layouts (Ty.Term term) = not (is_some ((answers_of layouts).shape (Ty.Term term)))
-is_open_in _ _ = false
+-- If the check passes, so does the test in each call of a generic function. In another function,
+-- it passes when only locals with no value at hand are left out.
+pub record Closes (pass : Lowering) (shared : Shared) (passes : Bool)
+    (test : (is_open : ℕ → Bool) → Bool) : Type 1 where
+  pub holds : passes ≡ true → (it : Run) → ServesShared it pass shared → test it.plan.is_open ≡ true
+  pub finds :
+      passes ≡ true
+      → shared.is_generic ≡ false
+      → (is_gone : ℕ → Bool) → AreGone pass is_gone
+      → test is_gone ≡ true
 
-abbrev pub is_found_open : Layouts → Option Ty → Bool
-is_found_open layouts (some ty) = is_open_in layouts ty
-is_found_open _ none = false
+pub record ClosesWhole (pass : Lowering) (shared : Shared) (passes : Bool)
+    (statement : Mir.Statement) : Type 1 where
+  pub holds :
+      passes ≡ true
+      → (it : Run) → ServesShared it pass shared
+      → statement_is_closed it.plan.is_open statement ≡ true
 
-abbrev pub is_open_at : Layouts → List Ty → (local : ℕ) → Bool
-is_open_at layouts types local = is_found_open layouts (get_elem? types local)
+-- What is left to check is enough.
+pub record ClosesAfter (pass : Lowering) (shared : Shared)
+    (rest whole : (is_open : ℕ → Bool) → Bool) : Type 1 where
+  pub holds : (it : Run)
+      → ServesShared it pass shared
+      → rest it.plan.is_open ≡ true
+      → whole it.plan.is_open ≡ true
+  pub finds :
+      shared.is_generic ≡ false
+      → (is_gone : ℕ → Bool) → AreGone pass is_gone
+      → rest is_gone ≡ true
+      → whole is_gone ≡ true
 
--- The pass takes an open type for `()`.
-abbrev pub closed_type : Layouts → Ty → Ty
-closed_type layouts ty = cond (is_open_in layouts ty) Ty.Unit ty
+-- A statement of a generic function, which may name open locals.
+abbrev pub WalksOpen : (old new : Lowering) (before after : Shared) → Mir.Statement → Type 1
+WalksOpen old new before after statement =
+    before.is_generic ≡ true
+    → Closes old before true (λ is_open. words_are_closed is_open statement)
+    → WalksLeaf old new before after statement
 
-abbrev pub IsOuterPart : (part whole : Chain) → Type 0
-IsOuterPart part whole = (inner : Chain) × (whole ≡ inner ++ part)
+abbrev pub step_is_closed : (is_open : ℕ → Bool) → Projection → Bool
+step_is_closed is_open (Projection.Element count) = is_closed is_open (operand_of count)
+step_is_closed is_open (Projection.Further count) = is_closed is_open (operand_of count)
+step_is_closed _ _ = true
 
-abbrev pub IsCovered : List Chain → Chain → Type 0
-IsCovered chains chain = (whole : Chain) × IsIn whole chains × IsOuterPart chain whole
-
-abbrev pub AreCovered : (chains needed : List Chain) → Type 0
-AreCovered chains needed = (chain : Chain) → IsIn chain needed → IsCovered chains chain
-
--- The term that storage of this type adds to a chain, if any.
-abbrev pub added_by : Layouts → Mir.Ty → Chain
-added_by layouts (Mir.generic term) = cond (is_open_in layouts (Ty.Term term)) [ term ] []
-added_by _ _ = []
-
-abbrev pub own_chains : Layouts → (outer : Chain) → Mir.Ty → List Chain
-own_chains layouts outer ty = map (λ term. term ∷ outer) (added_by layouts ty)
-
--- The chains that some code enters, inside `outer`.
-abbrev mutual
-  pub body_chains : Layouts → (outer : Chain) → Body → List Chain
-  body_chains _ _ Mir.skip = []
-  body_chains layouts outer (Mir.◌⨾◌ first rest) =
-      statement_chains layouts outer first ++ body_chains layouts outer rest
-
-  pub statement_chains : Layouts → (outer : Chain) → Statement → List Chain
-  statement_chains layouts outer (Mir.with_storage _ ty body) =
-      own_chains layouts outer ty ++ body_chains layouts (added_by layouts ty ++ outer) body
-  statement_chains layouts outer (Statement.cond _ on_true on_false) =
-      body_chains layouts outer on_true ++ body_chains layouts outer on_false
-  statement_chains layouts outer (Mir.switch _ arms) = arms_chains layouts outer arms
-  statement_chains layouts outer (Mir.block body) = body_chains layouts outer body
-  statement_chains layouts outer (Mir.loop body) = body_chains layouts outer body
-  statement_chains _ _ _ = []
-
-  pub arms_chains : Layouts → (outer : Chain) → Arms → List Chain
-  arms_chains layouts outer (Mir.arm _ body rest) =
-      body_chains layouts outer body ++ arms_chains layouts outer rest
-  arms_chains layouts outer (Mir.otherwise body) = body_chains layouts outer body
-
-abbrev pub AreFilled : List Nested-Chain → Type 0
-AreFilled chains = (chain : Chain) → IsIn chain (chains_of chains) → 0 < length chain
-
--- The search leaves out a chain only if it has found more than the limit.
-pub record FindsChains (limit : ℕ) (needed : List Chain) (old new : List Nested-Chain)
-    : Type 0 where
-  pub keeps : (chain : Chain) → IsIn chain (chains_of old) → IsIn chain (chains_of new)
-  pub grows : length old ≤ length new
-  pub are_filled : AreFilled old → AreFilled new
-  pub covers : length new ≤ limit → AreCovered (chains_of new) needed
+abbrev pub is_uninit_in : List Term → (index : ℕ) → Bool
+is_uninit_in [] _ = false
+is_uninit_in (Term-variants.MaybeUninit _ ∷ _) zero = true
+is_uninit_in (_ ∷ _) zero = false
+is_uninit_in (_ ∷ rest) (suc index) = is_uninit_in rest index

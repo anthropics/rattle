@@ -1,261 +1,251 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Blocks that call and never go on, as those of failed checks do, and that differ only in numbers.
-//! Each keeps the moves that set those numbers, and jumps to one copy of the rest. It takes three
-//! steps: an empty block takes the place of each, the numbers move there, and then the blocks
-//! behind are twins.
+//! A block as its lines and what they read.
 
-mod shape;
-pub mod write;
+use check_reshape::is_nop;
+use ids::{Class, FnId};
+use machine::Width;
+use mid::{Addr, BLOCKS, Base, Func, INSTS, Index, Inst, LISTS, Operand, REGS, Reg, Term};
 
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.mid_func.specs.Filled use Room as Room_ };
-ghost { from Rattle.simplify.specs.Kept use Good, Kept as Kept_ };
+/// The most lines of such a block but for its moves, and the most words that they read.
+pub const LINES: usize = 12;
 
-use crate::branches::spans::same_code;
-use crate::edit;
-use crate::edit::Written;
-use ids::{Label, MAX_WORDS, Run};
-use mid::{BLOCKS, Func, INSTS, Inst, LISTS, MAX_GROWN_REGS, REGS, Reg, Term};
-use mid_func::regs::{Regs, reads, term_reads};
-use shape::{LINES, Shape, WORDS};
+pub const WORDS: usize = 12;
 
-/// The most numbers in which the blocks of a group may differ, since each takes a register.
-const MAX_DIFFERING: u32 = 6;
+/// The most rows of such a block.
+const ROWS: usize = 24;
 
-const GROUPS: usize = 256;
-
-const BUCKETS: usize = 1024;
-
-/// How many groups of its bucket a block is held against.
-const MAX_TRIED: u32 = 8;
-
-/// Blocks of one shape.
+/// What a line reads.
 #[derive(Clone, Copy)]
-pub struct Group {
-    pub first: Label,
-    pub size: u32,
-    /// The numbers of the latest block, and how often each differed from the block's before.
-    pub latest: [u64; WORDS],
-    pub changes: [u32; WORDS],
-    /// The group before it in its bucket.
-    pub next: Option<u32>,
-    /// The first of the registers for what the lines make, and then for the numbers.
-    pub regs: Reg,
+pub enum Word {
+    Number { bits: u64 },
+    /// What the line at this place among the block's lines wrote.
+    Made { by: u32 },
+    /// What another block wrote.
+    Outer { reg: Reg },
 }
 
-impl Group {
-    fn pays(&self) -> bool {
-        let mut differing = 0u32;
-        for k in 0..WORDS {
-            differing = differing.saturating_add((self.changes[k] != 0) as u32);
+impl Word {
+    pub fn bits(self) -> u64 {
+        match self {
+            Word::Number { bits } => bits,
+            Word::Made { .. } | Word::Outer { .. } => 0,
         }
-        self.size >= 2 && differing <= MAX_DIFFERING
     }
 
-    fn add(&mut self, shape: &Shape) {
-        for k in 0..WORDS {
-            let bits = shape.words[k].bits();
-            if self.size > 0 && bits != self.latest[k] {
-                self.changes[k] = self.changes[k].saturating_add(1);
-            }
-            self.latest[k] = bits;
+    fn is_like(self, other: Word) -> bool {
+        match (self, other) {
+            (Word::Number { .. }, Word::Number { .. }) => true,
+            (Word::Made { by }, Word::Made { by: other }) => by == other,
+            (Word::Outer { reg }, Word::Outer { reg: other }) => reg.id == other.id,
+            _ => false,
         }
-        self.size = self.size.saturating_add(1);
     }
 }
 
+const ZERO: Word = Word::Number { bits: 0 };
+
+/// A line, without what it reads and writes. Each place is in the area.
+#[derive(Clone, Copy)]
+pub enum Line {
+    Symbol { at: u32 },
+    Local { disp: i32 },
+    Store { w: Width, disp: i32 },
+    Call { callee: FnId },
+}
+
+impl Line {
+    fn number(self) -> u32 {
+        match self {
+            Line::Symbol { at } => at,
+            Line::Local { disp } => disp.unsigned_abs(),
+            Line::Store { disp, .. } => disp.unsigned_abs(),
+            Line::Call { callee } => callee.id,
+        }
+    }
+
+    fn is_like(self, other: Line) -> bool {
+        match (self, other) {
+            (Line::Symbol { at }, Line::Symbol { at: other }) => at == other,
+            (Line::Local { disp }, Line::Local { disp: other }) => disp == other,
+            (Line::Store { w, disp }, Line::Store { w: x, disp: other }) => w == x && disp == other,
+            (Line::Call { callee }, Line::Call { callee: other }) => callee.id == other.id,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Shape {
+    pub lines: [Line; LINES],
+    pub nlines: usize,
+    pub words: [Word; WORDS],
+    pub nwords: usize,
+}
+
+/// What the registers hold that the block has written so far, the latest last.
 #[derive(Drop)]
-pub struct Tables {
-    /// Some block reads the register before it writes it.
-    pub crosses: [bool; REGS],
-    /// The block that wrote the register last.
-    pub writer: [Option<u32>; REGS],
-    pub groups: [Group; GROUPS],
-    pub ngroups: usize,
-    pub buckets: [Option<u32>; BUCKETS],
-    pub group_of: [Option<u32>; BLOCKS],
-    /// Where the rows of the block went.
-    pub behind: [Label; BLOCKS],
-    /// The blocks before the first step.
-    pub nblocks: usize,
+struct Written {
+    regs: [Reg; ROWS],
+    words: [Word; ROWS],
+    len: usize,
 }
 
-impl Tables {
-    fn note_reads(&mut self, list: &Regs, b: u32) {
-        for k in 0..list.len {
-            let row = list.regs[k % MAX_WORDS].id as usize % REGS;
-            self.crosses[row] |= self.writer[row] != Some(b);
+impl Written {
+    fn set(&mut self, dst: Reg, word: Word) {
+        if self.len < ROWS {
+            self.regs[self.len] = dst;
+            self.words[self.len] = word;
+            self.len += 1;
         }
     }
 
-    fn note_writes(&mut self, f: &Func, inst: &Inst, b: u32) {
-        match edit::written_by(inst) {
-            Written::None => {}
-            Written::One { dst } => self.writer[dst.id as usize % REGS] = Some(b),
-            Written::Many { results } => {
-                for k in 0..results.len {
-                    let dst = f.results[results.first.wrapping_add(k) as usize % LISTS];
-                    self.writer[dst.id as usize % REGS] = Some(b);
-                }
+    fn get(&self, a: Operand) -> Word {
+        let wanted = match a {
+            Operand::Imm { bits } => return Word::Number { bits },
+            Operand::Reg { reg } => reg,
+        };
+        let mut found = Word::Outer { reg: wanted };
+        for k in 0..self.len {
+            if self.regs[k % ROWS].id == wanted.id {
+                found = self.words[k % ROWS];
             }
         }
+        found
     }
 
-    fn note_rows(&mut self, f: &Func, rows: Run, list: &mut Regs, b: u32)
-        requires { Good f.now × Within_ rows f.now.ninsts × Room_ list.old }
-        ensures { Room_ list.new }
-    {
-        for row in rows.first..rows.first + rows.len {
-            let inst = &f.insts[row as usize];
-            reads(f, inst, list);
-            self.note_reads(list, b);
-            self.note_writes(f, inst, b);
-        }
-    }
-
-    fn find_crossings(&mut self, f: &Func)
-        requires { Good f.now }
-    {
-        for r in 0..f.nregs {
-            self.crosses[r % REGS] = false;
-            self.writer[r % REGS] = None;
-        }
-        let mut list = Regs::new();
-        for b in 0..f.nblocks {
-            self.note_rows(f, f.blocks[b].insts, &mut list, b as u32);
-            term_reads(f, &f.blocks[b].term, &mut list);
-            self.note_reads(&list, b as u32);
-        }
-    }
-
-    fn find_group(&self, f: &Func, shape: &Shape, bucket: usize) -> Option<u32> {
-        let mut link = self.buckets[bucket % BUCKETS];
-        for counter in 0..MAX_TRIED {
-            let group = &self.groups[link? as usize % GROUPS];
-            if let Some(first) = Shape::of(f, &self.crosses, group.first.id as usize) {
-                if first.is_like(shape) {
-                    return link;
-                }
+    /// Whether all are general registers that no other block reads.
+    fn are_local(&self, f: &Func, crosses: &[bool; REGS]) -> bool {
+        for k in 0..self.len {
+            let row = self.regs[k % ROWS].id as usize % REGS;
+            if crosses[row] || f.classes[row] != Class::Int {
+                return false;
             }
-            link = group.next;
         }
-        None
+        true
     }
+}
 
-    fn new_group(&mut self, first: Label, bucket: usize) -> Option<u32> {
-        if self.ngroups >= GROUPS {
+fn in_area(addr: Addr) -> Option<i32> {
+    match (addr.base, addr.index) {
+        (Base::Area, Index::None) => Some(addr.disp),
+        _ => None,
+    }
+}
+
+impl Shape {
+    /// Gives what the line makes.
+    fn add_line(&mut self, line: Line) -> Option<Word> {
+        if self.nlines >= LINES {
             return None;
         }
-        let made = Some(self.ngroups as u32);
-        self.groups[self.ngroups] = Group {
-            first,
-            size: 0,
-            latest: [0; WORDS],
-            changes: [0; WORDS],
-            next: self.buckets[bucket % BUCKETS],
-            regs: Reg { id: 0 },
-        };
-        self.ngroups += 1;
-        self.buckets[bucket % BUCKETS] = made;
-        made
+        let by = self.nlines as u32;
+        self.lines[self.nlines] = line;
+        self.nlines += 1;
+        Some(Word::Made { by })
     }
 
-    /// Adds the block to the group of its shape.
-    fn place(&mut self, f: &Func, block: Label) -> Option<u32> {
-        let shape = Shape::of(f, &self.crosses, block.id as usize)?;
-        let bucket = (shape.hash() % BUCKETS as u64) as usize;
-        let g = match self.find_group(f, &shape, bucket) {
-            Some(g) => g,
-            None => self.new_group(block, bucket)?,
-        };
-        self.groups[g as usize % GROUPS].add(&shape);
-        Some(g)
-    }
-
-    /// The block's group, if it is to be joined.
-    fn group_at(&self, b: usize) -> Option<Group> {
-        if b >= self.nblocks {
+    fn add_word(&mut self, word: Word) -> Option<()> {
+        if self.nwords >= WORDS {
             return None;
         }
-        let group = self.groups[self.group_of[b % BLOCKS]? as usize % GROUPS];
-        if group.pays() { Some(group) } else { None }
+        self.words[self.nwords] = word;
+        self.nwords += 1;
+        Some(())
     }
 
-    fn some_group_pays(&self) -> bool {
-        for g in 0..self.ngroups {
-            if self.groups[g % GROUPS].pays() {
-                return true;
+    fn take(&mut self, f: &Func, written: &mut Written, inst: Inst) -> Option<()> {
+        match inst {
+            Inst::Nop => {}
+            Inst::Move { dst, src } => written.set(dst, written.get(src)),
+            Inst::Address { dst, at } => written.set(dst, self.add_line(Line::Symbol { at })?),
+            Inst::Lea { dst, addr } => {
+                let disp = in_area(addr)?;
+                written.set(dst, self.add_line(Line::Local { disp })?);
+            }
+            Inst::Store { w, addr, src } => {
+                let disp = in_area(addr)?;
+                self.add_line(Line::Store { w, disp })?;
+                self.add_word(written.get(src))?;
+            }
+            Inst::Call {
+                callee,
+                args,
+                results,
+            } if results.len == 0 => {
+                self.add_line(Line::Call { callee })?;
+                for k in 0..args.len {
+                    let row = (args.first as usize + k as usize) % LISTS;
+                    self.add_word(written.get(f.operands[row]))?;
+                }
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
+    /// The shape of block `b`, if its one call is its last line and it is stuck there, and it writes no
+    /// register that another block reads.
+    pub fn of(f: &Func, crosses: &[bool; REGS], b: usize) -> Option<Shape> {
+        if b == 0 || b >= f.nblocks {
+            return None;
+        }
+        let block = f.blocks[b % BLOCKS];
+        if !matches!(block.term, Term::Stuck) || block.insts.len as usize > ROWS {
+            return None;
+        }
+        let mut shape = Shape {
+            lines: [Line::Symbol { at: 0 }; LINES],
+            nlines: 0,
+            words: [ZERO; WORDS],
+            nwords: 0,
+        };
+        let mut written = Written {
+            regs: [Reg { id: 0 }; ROWS],
+            words: [ZERO; ROWS],
+            len: 0,
+        };
+        let mut called = false;
+        for k in 0..block.insts.len {
+            let inst = f.insts[block.insts.first.wrapping_add(k) as usize % INSTS];
+            if called && !is_nop(&inst) {
+                return None;
+            }
+            called |= matches!(inst, Inst::Call { .. });
+            shape.take(f, &mut written, inst)?;
+        }
+        if called && written.are_local(f, crosses) {
+            Some(shape)
+        } else {
+            None
+        }
+    }
+
+    pub fn hash(&self) -> u64 {
+        let mut hash = self.nwords as u64;
+        for k in 0..self.nlines {
+            let number = self.lines[k % LINES].number() as u64;
+            hash = hash.wrapping_mul(31).wrapping_add(number);
+        }
+        hash
+    }
+
+    /// Whether the two differ in numbers alone.
+    pub fn is_like(&self, other: &Shape) -> bool {
+        if self.nlines != other.nlines || self.nwords != other.nwords {
+            return false;
+        }
+        for k in 0..self.nlines {
+            if !self.lines[k % LINES].is_like(other.lines[k % LINES]) {
+                return false;
             }
         }
-        false
-    }
-}
-
-/// How many blocks have rows and are stuck at their end.
-fn count_ends(f: &Func) -> usize {
-    let mut count = 0usize;
-    for b in 0..f.nblocks {
-        let block = &f.blocks[b % BLOCKS];
-        if matches!(block.term, Term::Stuck) && block.insts.len > 0 {
-            count = count.saturating_add(1);
+        for k in 0..self.nwords {
+            if !self.words[k % WORDS].is_like(other.words[k % WORDS]) {
+                return false;
+            }
         }
-    }
-    count
-}
-
-/// Whether there is room for a block and the moves before each end, and for each group's registers.
-fn has_room(f: &Func, ends: usize) -> bool {
-    let moves = ends.saturating_mul(MAX_DIFFERING as usize);
-    f.nblocks.saturating_add(ends) <= BLOCKS
-        && f.ninsts.saturating_add(moves) <= INSTS
-        && f.nregs.saturating_add(GROUPS * (LINES + WORDS)) <= MAX_GROWN_REGS
-}
-
-/// Returns whether some blocks are worth joining, and the function has room for the steps.
-pub fn search(f: &Func, t: &mut Tables) -> bool
-    requires { Good f.now }
-{
-    let ends = count_ends(f);
-    if ends < 2 || !has_room(f, ends) {
-        return false;
-    }
-    t.find_crossings(f);
-    for bucket in 0..BUCKETS {
-        t.buckets[bucket] = None;
-    }
-    t.ngroups = 0;
-    t.nblocks = f.nblocks;
-    for b in 0..f.nblocks {
-        t.group_of[b] = t.place(f, Label { id: b as u32 });
-    }
-    t.some_group_pays()
-}
-
-fn go_to_twin(f: &mut Func, b: usize, twin: Label)
-    requires { Good f.old × (b < f.old.nblocks) }
-    ensures { Kept_ f.old f.new × (f.new.nblocks ≡ f.old.nblocks) }
-{
-    let Term::Jump { to } = f.blocks[b].term else {
-        return;
-    };
-    if twin.id == 0 || twin.id as usize >= f.nblocks {
-        return;
-    }
-    if same_code(f, to, twin) {
-        f.blocks[b].term = Term::Jump { to: twin };
-    }
-}
-
-/// Sends each block that sets numbers to the first of the twins.
-pub fn join(f: &mut Func, t: &Tables)
-    requires { Good f.old }
-    ensures { Kept_ f.old f.new }
-{
-    for b in 0..f.nblocks {
-        if let Some(group) = t.group_at(b) {
-            go_to_twin(f, b, t.behind[group.first.id as usize % BLOCKS]);
-        }
+        true
     }
 }

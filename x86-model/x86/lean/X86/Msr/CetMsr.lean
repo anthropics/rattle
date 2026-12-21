@@ -3,60 +3,66 @@
 module
 
 public import X86.Msr.MsrSpec
+public import X86.Msr.PlatformMsr
 
-/-! The MSRs of control-flow enforcement. SDM 4 Table 2-2, APM 2 18.12. -/
+/-! The MSRs that extend the debug registers. SDM 3B 20.4.1 and 21.4.2, APM 2 13.1.1.6 and
+13.1.7. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-inductive CetMsr
-  | uCet | sCet | isstAddr
-  | plSsp (level : Bits 2)
+inductive DebugMsr
+  | debugCtl
+  | mask (i : Bits 2)
 
-namespace CetMsr
+namespace DebugMsr
 
-def ofIndex (index : Bits 32) : Option CetMsr :=
-  if index &&& ~~~3#32 == 0x6A4#32 then some (plSsp (index.slice 0 2))
-  else [(0x6A0#32, uCet), (0x6A2#32, sCet), (0x6A8#32, isstAddr)].lookup index
+def debugCtlIndex : Bits 32 := 0x1D9#32
 
-def implemented (c : CpuModel) : CetMsr → Bool
-  | uCet | sCet => c.has .cetSs || c.has .cetIbt
-  | isstAddr => c.has .cetSs
-  | plSsp level => c.has .cetSs || (c.has .fred && level == ring0)
+def ofIndex (index : Bits 32) : Option DebugMsr :=
+  [(debugCtlIndex, debugCtl), (0xC0011019#32, mask 1#2), (0xC001101A#32, mask 2#2),
+   (0xC001101B#32, mask 3#2), (0xC0011027#32, mask 0#2)].lookup index
 
-def read (x : Cet) : CetMsr → Bits 64
-  | uCet => x.user.toBits
-  | sCet => x.kernel.toBits
-  | isstAddr => x.isstAddr
-  | plSsp level => x.plSsp.get level
+def implemented (c : CpuModel) : DebugMsr → Bool
+  | debugCtl => true
+  | mask _ => c.has .breakpointMasks
 
-def assign (x : Cet) (v : Bits 64) : CetMsr → Cet
-  | uCet => { x with user := .ofBits v }
-  | sCet => { x with kernel := .ofBits v }
-  | isstAddr => { x with isstAddr := v }
-  | plSsp level => x.save level v
+/-- Branch recording may be absent, or stopped by a counter's interrupt. -/
+def read (d : Debug) : DebugMsr → Sem (Bits 64)
+  | debugCtl => disturb (Bits.ofBool 64 d.debugCtl.lbr) d.debugCtl.toBits
+  | mask i => pure (Bits.zext 64 (d.mask.get i))
 
-def lacksBits (c : CpuModel) (v : Bits 64) : Bool :=
-  (!c.has .cetSs && v.slice 0 2 != 0#2) || (!c.has .cetIbt && v >>> 2 != 0#64)
+/-- Storing branches in memory (bit 7) is not modelled. AMD's unused bits vary by family. -/
+def debugCtlRule (c : CpuModel) : MsrRule :=
+  let writable := bitsAt [0, 1] ||| c.bitsFor [(2, .busLockDetect), (15, .rtm)]
+  let intelDefined := bitsBelow 16 &&& ~~~bitsAt [3, 4, 5]
+  if c.hasQuirk .amdRegisters then .control writable everyBit
+  else { MsrRule.control writable intelDefined with unmodelled := bitsAt [7] }
 
-/-- Reserved bits, and a tracker both waiting and suppressed, do not survive `ofBits`. -/
-def admitControl (c : CpuModel) (v : Bits 64) : Sem Unit := do
-  gpIf ((CetControl.ofBits v).toBits != v || !c.canonical v)
-  gpIf (lacksBits c v)
-  mayGpIf (lacksBits c.asReported v)
+/-- Bit 14 can change if a capability register reports it. SDM 3B 22.8. -/
+def debugCtlRuleFor (changed : Bits 64) : Sem MsrRule := do
+  let rule := debugCtlRule (← cpu).asReported
+  if !changed.bit 14 then pure rule else do
+    pure { rule with writable := rule.writable.setBit 14 (← PlatformMsr.freezesInSmm) }
 
-def admit (c : CpuModel) (v : Bits 64) : CetMsr → Sem Unit
-  | uCet | sCet => admitControl c v
-  | isstAddr => gpIf (!c.canonical v)
-  | plSsp _ => gpIf (v.slice 0 2 != 0#2 || !c.canonical v)
+/-- The bits that some kind of breakpoint uses. -/
+def maskRule (c : CpuModel) (i : Bits 2) : MsrRule :=
+  .control (bitsBelow (if c.has .wideBreakpointMasks || i == 0#2 then 32 else 12)) everyBit
 
-def write (reg : CetMsr) (v : Bits 64) : Sem Unit := do
-  reg.admit (← cpu) v
-  modifyRegs fun r => { r with cet := reg.assign r.cet v }
+def write (reg : DebugMsr) (v : Bits 64) : Sem Unit := do
+  let d := (← regs).debug
+  match reg with
+  | debugCtl => do
+    let old := d.debugCtl.toBits
+    let kept ← (← debugCtlRuleFor (old ^^^ v)).accept old v
+    modifyRegs fun r => { r with debug := { d with debugCtl := .ofBits kept } }
+  | mask i => do
+    let kept ← (maskRule (← cpu).asReported i).accept (Bits.zext 64 (d.mask.get i)) v
+    modifyRegs fun r => { r with debug := { d with mask := d.mask.set i (Bits.zext 32 kept) } }
 
-def spec (reg : CetMsr) : MsrSpec :=
-  .serializing (reg.implemented ·) (fun r => pure (reg.read r.cet)) reg.write
+def spec (reg : DebugMsr) : MsrSpec :=
+  .serializing (reg.implemented ·) (fun r => reg.read r.debug) reg.write
 
-end CetMsr
+end DebugMsr
 end X86.Insn

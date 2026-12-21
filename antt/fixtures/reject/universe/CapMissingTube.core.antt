@@ -1,14 +1,17 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A cap annotates EVERY tube of its composite type: under k = 0 the type's second tube holds and
--- `cap` must compute there to the coercion back along it (docs/kernel/universe.md "Formal
--- composite types": φ ⊢ cap … t ≡ coe s r (i.B) t), which it can only do with that tube in hand
--- (same section: "a `cap` computes under the faces only with its tubes"; "Notes for the evaluator":
--- with an empty annotation it would stay stuck there). One of the
--- two tubes is missing from the annotation, so the composite the cap carries is not t's type,
--- against which t is checked (docs/kernel/universe.md "Unstable formers as input"). (The box
--- analog, a missing side, is reject/universe/BoxMissingSide.core.antt.)
+-- cap, once its face holds, is coercion from s to r and not from r to s.
 
-bad : (A : Type 0) (j k : 𝕀) → hcom 0 1 (Type 0) [j = 0 ↦ z. A | k = 0 ↦ z. A] A → A
-bad = λ A (j k : 𝕀) t. cap 0 1 A [j = 0 ↦ z. A] t
+axiom A : Type 0
+
+axiom P : A → Type 0
+
+ida : A → A
+ida = λ x. x
+
+U : Type 0
+U = {}
+
+t : (i j : 𝕀) → (L : 𝕀 → Path (Type 0) A A) → (m : hcom 0 1 (Type 0) [i = 0 ↦ z. L j @ z] A) → P (cap 0 1 A [i = 0 ↦ z. L j @ z] m) → U
+t = λ (i j : 𝕀) L m x. let y : P (ida (cap 0 1 A [i = 0 ↦ z. L j @ z] m)) = x in let z : [i = 0 ∧ j = 1] → P (coe 0 1 (z. L 1 @ z) m) = λ [i = 0 ∧ j = 1]. x in record {}

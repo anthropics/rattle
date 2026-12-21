@@ -1,319 +1,139 @@
 // Modified by Anthropic, 2026-12-14
 
-//! A map that finds a key by its hash. Each entry lies in a slot, and `hash_table.rt` has the bytes that lead there.
+//! What a `RawMap` does with no equality or hash of its own. The dialect's map and set are built on these.
 
-mod by_position;
-mod cloning;
-mod disjoint;
-mod entry;
-mod equality;
-mod growing;
-mod iter;
-pub(crate) mod lawful;
-mod lent;
-pub(crate) mod loose;
-mod map;
-mod methods;
-mod random_state;
-mod remains;
-mod sifting;
-mod slots;
-
-pub use core::hash::DefaultHasher;
-pub use entry::{Entry, ExtractIf, OccupiedEntry, VacantEntry};
-pub use iter::{IntoIter, Iter, IterMut, Keys, Values, ValuesMut};
-pub use map::HashMap;
-pub use random_state::RandomState;
-
-use crate::alloc::AllocError;
-use crate::collections::halves::{Firsts, Seconds};
-use crate::collections::hash_table::HashTable;
-use crate::collections::{HashKey, HashQuery};
-use crate::slot::Slots;
-use core::hash::{BuildHasher, Hash, hash_with};
-use core::marker::Model;
-use core::mem;
-use equality::{has_the_rest, match_each};
-use remains::Remains;
-
-pub type Drain<'a, K, V> = IntoIter<K, V>;
-pub type IntoKeys<K, V> = Firsts<IntoIter<K, V>>;
-pub type IntoValues<K, V> = Seconds<IntoIter<K, V>>;
-
-/// A map without its hasher. `specs/Collections/RawMap.antt` has what the rest relies on.
-pub(crate) struct RawMap<K, V> {
-    table: HashTable,
-    slots: Slots<(K, V)>,
-
-    ghost is_laid_out: { specs.hash_slots.IsLaidOut (specs.table.is_used table) table table.len slots },
-}
-
-impl<K, V> Model for RawMap<K, V> {
-    ghost Value = { specs.raw.Raw K V };
-    ghost RawMap = { λ table slots. record { table = table; slots = slots } };
-}
-
-unsafe impl<#[may_dangle] K: Drop, #[may_dangle] V: Drop> Drop for RawMap<K, V> {
-    ghost dropped = { λ it. specs.dropping.AllEntries (specs.raw.entries it) K-Drop.dropped V-Drop.dropped };
-
-    fn drop(&mut self)
-        total_if {
-            specs.dropping.AllEntries (specs.raw.entries self)
-                (K-Drop.drop-total_if this-call) (V-Drop.drop-total_if this-call)
-        }
-        panics_only_if {
-            specs.dropping.AnyPanics (specs.raw.entries self)
-                (K-Drop.drop-allows this-call) (V-Drop.drop-allows this-call)
-        }
-        spec defaults {
-            record {
-                ends = λ bounds _ it _. ((bounds.0).0 it.0, (bounds.1.0).0 it.1);
-                panics = λ (_, it, _, cause). elim cause [
-                    | inl key ↦ inl (inl (it.0, key))
-                    | inr value ↦ inr (inl (inl (it.1, value)))
-                ];
-            }
-        }
-    {
-        if self.table.len() > 0 && (mem::needs_drop::<K>() || mem::needs_drop::<V>()) {
-            self.swap_entries(HashTable::new(), Slots::new()).clear();
-        }
-    }
-}
-
-impl<K: Clone, V: Clone> Clone for RawMap<K, V> {
-    ghost is_clone = {
-        λ original clone.
-          specs.clone.IsEquality K-Clone.is_clone
-          → specs.raw.KeepsKeys original clone
-            × (specs.clone.IsEquality V-Clone.is_clone → specs.raw.entries clone ≡ specs.raw.entries original)
-    };
-
-    #[inline]
-    fn clone(&self) -> RawMap<K, V> {
-        self.duplicate()
-    }
-}
+use super::RawMap;
+use super::loose::{Entry, OccupiedEntry, VacantEntry};
+use super::slots::key_at;
+use crate::collections::hash_table::{first_lane, other_lanes, tags};
 
 impl<K, V> RawMap<K, V> {
-    pub(crate) const fn new() -> RawMap<K, V>
-        ensures { specs.raw.IsEmpty result }
-    {
-        RawMap { table: HashTable::new(), slots: Slots::new() }
-    }
-
-    pub(crate) fn with_capacity(capacity: usize) -> RawMap<K, V>
-        ensures { specs.raw.IsEmpty result }
-    {
-        let table = HashTable::with_capacity(capacity);
-        let slots = Slots::with_capacity(table.slots());
-        RawMap { table, slots }
-    }
-
-    pub(crate) fn len(&self) -> usize
-        ensures { result ≡ specs.raw.size self.now }
-    {
-        self.table.len()
-    }
-
-    pub(crate) fn destroy_empty(mut self)
-        requires { specs.raw.size self ≡ 0 }
-    {
-        self.take_entries(HashTable::new());
-        forget(self);
-    }
-
-    pub(crate) fn clear(&mut self)
-    where
-        K: Drop,
-        V: Drop,
-        ensures { specs.raw.IsEmpty self.new }
-        ensures drops { specs.dropping.AllEntries (specs.raw.entries self.old) K-Drop.dropped V-Drop.dropped }
-    {
-        if self.table.len() == 0 {
-            return;
+    /// `find`, for a key with this hash that passes a test.
+    #[inline]
+    pub(super) fn find_by<F: Fn(&K) -> bool + Unconditional + Drop>(&self, hash: u64, test: F) -> Option<usize>
+        ensures is_used { (slot : ℕ) → result ≡ Some slot → specs.raw.IsUsed self.now slot }
+        ensures found {
+            (slot : ℕ) → result ≡ Some slot → (entry : K × V) × specs.raw.Finds (F-Fn.post test) self.now slot entry
         }
-        let mut rest = self.take_entries(HashTable::new());
-        if mem::needs_drop::<K>() || mem::needs_drop::<V>() {
-            rest.clear();
+        ensures absent { result ≡ None → specs.raw.Misses (F-Fn.post test) self.now hash }
+        ensures tries_each {
+            result ≡ None
+            → (slot : ℕ) (entry : K × V) → specs.raw.Holds self.now slot entry → specs.raw.Leads self.now hash slot
+            → F-Fn.post test (record { now = entry.0 }) false
         }
-
-        let Remains { mut table, slots, cursor: _, len: _ } = rest;
-        table.clear();
-        self.table = table;
-        self.slots = slots.vacated();
+    {
+        let (windows, slots) = (self.table.windows(), self.slots.as_slice());
+        if !self.table.has_slots() {
+            return None;
+        }
+        let (mut probe, tags) = (windows.probe(hash), tags(hash));
+        'homes: loop {
+            let mut lanes = windows.matches(probe, tags);
+            while lanes != 0 {
+                let slot = probe.home + first_lane(lanes);
+                if test(key_at(slots, slot)) {
+                    return Some(slot);
+                }
+                lanes = other_lanes(lanes);
+            }
+            if !windows.goes_on(probe) {
+                return None;
+            }
+            probe = windows.advance(probe);
+        }
     }
 
     #[inline]
-    pub(crate) fn contains_key<Q: HashQuery, S: BuildHasher>(&self, key: Q, hasher: &S) -> bool
-    where
-        K: HashKey<Q>,
+    pub(crate) fn get_by<F: Fn(&K) -> bool + Unconditional + Drop>(&self, hash: u64, test: F) -> Option<(&K, &V)>
         ensures {
-            let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
-            specs.raw.IsValid K-PartialEq.eq hashes self.now
-            → result ≡ specs.hashed.is_some
-                (specs.hashed.lookup (specs.raw.entries self.now) (specs.against Q-PartialEq.eq K-Borrow.borrowed key))
+            elim result [
+                | Some it ↦ (slot : ℕ) × specs.raw.Finds (F-Fn.post test) self.now slot (it.0.now, it.1.now)
+                | None ↦ specs.raw.Misses (F-Fn.post test) self.now hash
+            ]
         }
     {
-        self.find::<_, S>(hash_with(hasher, &key), key).is_some()
+        let Some(slot) = self.find_by(hash, test) else { return None };
+        let (key, value) = self.used(slot);
+        Some((key, value))
     }
 
     #[inline]
-    pub(crate) fn get<Q: HashQuery, S: BuildHasher>(&self, key: Q, hasher: &S) -> Option<&V>
-    where
-        K: HashKey<Q>,
+    pub(crate) fn get_mut_by<F: Fn(&K) -> bool + Unconditional + Drop>(&mut self, hash: u64, test: F) -> Option<&mut V>
         ensures {
-            let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
-            specs.raw.IsValid K-PartialEq.eq hashes self.now
-            → specs.hashed.referent result
-                ≡ specs.hashed.lookup (specs.raw.entries self.now) (specs.against Q-PartialEq.eq K-Borrow.borrowed key)
+            elim result [
+                | Some value ↦
+                    (slot : ℕ) × (key : K) × specs.raw.Finds (F-Fn.post test) self.old slot (key, value.old)
+                    × specs.raw.Writes slot (key, value.old) (key, value.new) self.old self.new
+                | None ↦ specs.raw.Misses (F-Fn.post test) self.old hash × (self.new ≡ self.old)
+            ]
         }
     {
-        let Some(slot) = self.find::<_, S>(hash_with(hasher, &key), key) else { return None };
-        Some(&self.used(slot).1)
-    }
-
-    #[inline]
-    pub(crate) fn get_mut<Q: HashQuery, S: BuildHasher>(&mut self, key: Q, hasher: &S) -> Option<&mut V>
-    where
-        K: HashKey<Q>,
-        ensures lends {
-            let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
-            let test = specs.against Q-PartialEq.eq K-Borrow.borrowed key in
-            specs.raw.IsValid K-PartialEq.eq hashes self.old
-            → specs.hashed.Lends K-PartialEq.eq hashes test
-                (specs.raw.entries self.old) (specs.raw.entries self.new) result
-        }
-        ensures keys { specs.raw.KeepsKeys self.old self.new }
-    {
-        let Some(slot) = self.find::<_, S>(hash_with(hasher, &key), key) else { return None };
+        let Some(slot) = self.find_by(hash, test) else { return None };
         Some(self.at_mut(slot).1)
     }
 
-    pub(crate) fn remove<Q: HashQuery, S: BuildHasher>(&mut self, key: Q, hasher: &S) -> Option<V>
-    where
-        K: HashKey<Q> + Drop,
-        ensures removes {
-            let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
-            let test = specs.against Q-PartialEq.eq K-Borrow.borrowed key in
-            specs.raw.IsValid K-PartialEq.eq hashes self.old
-            → (result ≡ specs.hashed.lookup (specs.raw.entries self.old) test)
-              × specs.hashed.Assigns K-PartialEq.eq hashes test None
-                  (specs.raw.entries self.old) (specs.raw.entries self.new)
-        }
-        ensures hashes { specs.raw.KeepsHashes self.old self.new }
-    {
-        let Some(slot) = self.find::<_, S>(hash_with(hasher, &key), key) else { return None };
-        Some(self.take(slot).1)
-    }
-
-    pub(crate) fn drain(&mut self) -> IntoIter<K, V>
-        ensures entries { result ≡ specs.raw.entries self.old }
-        ensures empty { specs.raw.IsEmpty self.new }
-        ensures fits { length result < 2 ^ 64 }
-    {
-        let empty = RawMap::with_capacity(self.capacity());
-        mem::replace(self, empty).into_iter()
-    }
-}
-
-impl<K: Hash + Eq, V> RawMap<K, V> {
     #[inline]
-    fn make_room<S: BuildHasher>(&mut self, additional: usize, hasher: &S)
-        ensures room { additional ≤ specs.raw.room self.new }
-        ensures keeps { specs.raw.Rehashes (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash) self.old self.new }
-    {
-        self.reserve_by(additional, |key: &K| -> u64
-            ensures { specs.hash.Hashes S-BuildHasher.starts K-Hash.hash key.now result }
-        { hash_with(hasher, key) });
-    }
-
-    fn try_reserve<S: BuildHasher>(&mut self, additional: usize, hasher: &S) -> Result<(), AllocError>
-        ensures { specs.raw.Rehashes (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash) self.old self.new }
-    {
-        self.try_reserve_by(additional, |key: &K| -> u64
-            ensures { specs.hash.Hashes S-BuildHasher.starts K-Hash.hash key.now result }
-        { hash_with(hasher, key) })
-    }
-
-    fn shrink_to<S: BuildHasher>(&mut self, capacity: usize, hasher: &S)
-        ensures keeps { specs.raw.Rehashes (specs.hash.Hashes S-BuildHasher.starts K-Hash.hash) self.old self.new }
-    {
-        self.shrink_by(capacity, |key: &K| -> u64
-            ensures { specs.hash.Hashes S-BuildHasher.starts K-Hash.hash key.now result }
-        { hash_with(hasher, key) });
-    }
-}
-
-impl<K: Hash + Eq + Drop, V> RawMap<K, V> {
-    pub(crate) fn insert<S: BuildHasher>(&mut self, key: K, value: V, hasher: &S) -> Option<V>
-        ensures inserts {
-            let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
-            let test = K-PartialEq.eq key in
-            specs.raw.IsValid K-PartialEq.eq hashes self.old
-            → (result ≡ specs.hashed.lookup (specs.raw.entries self.old) test)
-              × specs.hashed.Assigns K-PartialEq.eq hashes test (Some value)
-                  (specs.raw.entries self.old) (specs.raw.entries self.new)
-              × specs.hashed.StoresIfNew K-PartialEq.eq key (specs.raw.entries self.old) (specs.raw.entries self.new)
-        }
-        ensures hashes {
-            let hashes = specs.hash.Hashes S-BuildHasher.starts K-Hash.hash in
-            specs.raw.IsHashed hashes self.old → specs.raw.IsHashed hashes self.new
-        }
-    {
-        let hash = hash_with(hasher, &key);
-        let Some(slot) = self.find::<_, S>(hash, &key) else {
-            self.make_room(1, hasher);
-            self.put(hash, (key, value));
-            return None;
-        };
-        Some(mem::replace(self.at_mut(slot).1, value))
-    }
-}
-
-/// For a hasher that isn't known to be fixed, whose table may be wrong. So it marks the
-/// entries that it matches, and searches the whole map once before it says no. In a valid map it still
-/// compares each value at most once.
-impl<K: Hash + Eq, V: PartialEq> RawMap<K, V> {
-    fn equals<S: BuildHasher>(&self, hasher: &S, other: &RawMap<K, V>, other_hasher: &S) -> bool
+    pub(crate) fn remove_by<F: Fn(&K) -> bool + Unconditional + Drop>(&mut self, hash: u64, test: F) -> Option<(K, V)>
         ensures {
-            result ≡ specs.hashed.map_eq K-PartialEq.eq V-PartialEq.eq
-                (specs.raw.entries self.now) (specs.raw.entries other.now)
+            elim result [
+                | Some entry ↦
+                    (slot : ℕ) × specs.raw.Finds (F-Fn.post test) self.old slot entry
+                    × specs.raw.Takes slot entry self.old self.new
+                | None ↦ specs.raw.Misses (F-Fn.post test) self.old hash × (self.new ≡ self.old)
+            ]
         }
     {
-        if self.len() != other.len() {
-            return false;
+        let Some(slot) = self.find_by(hash, test) else { return None };
+        Some(self.take(slot))
+    }
+
+    #[partial]
+    #[never_panics]
+    pub(crate) fn entry_by<F, H>(&mut self, key: K, is_equal: F, hash_of: H) -> Entry<'_, K, V>
+    where
+        K: Drop,
+        F: Fn(&K, &K) -> bool + Unconditional + Drop,
+        H: Fn(&K) -> u64 + Unconditional + Drop,
+        ensures {
+            specs.raw.IsEntry (λ own. F-Fn.post is_equal (record { now = key }, own))
+                (λ own. H-Fn.post hash_of (record { now = own })) key self result
         }
-        let Some(marks) = match_each(self, other, hasher) else {
-            return false;
-        };
-        has_the_rest(other, self, marks.as_slice(), other_hasher)
+    {
+        let hash = hash_of(&key);
+        if let Some(slot) = self.find_by(hash, |own: &K| is_equal(&key, own)) {
+            return Entry::Occupied(OccupiedEntry { map: self, slot });
+        }
+        self.reserve_by(1, hash_of);
+        Entry::Vacant(VacantEntry { map: self, key, hash })
     }
-}
 
-impl<K, V> IntoIterator for RawMap<K, V> {
-    type Item = (K, V);
-    type IntoIter = IntoIter<K, V>;
-
-    ghost into_iter_gives = { λ map made. (made ≡ specs.raw.entries map) × length made < 2 ^ 64 };
-
-    fn into_iter(mut self) -> IntoIter<K, V> {
-        let _len = self.table.len();
-        let entries = self.take_entries(HashTable::new());
-        // It is empty now, and has no memory.
-        forget(self);
-        IntoIter(entries)
+    /// Stores the entry, in place of the one whose key is equal if there is one.
+    #[partial]
+    #[never_panics]
+    pub(crate) fn replace_by<F, H>(&mut self, key: K, value: V, is_equal: F, hash_of: H) -> Option<(K, V)>
+    where
+        K: Drop,
+        V: Drop,
+        F: Fn(&K, &K) -> bool + Unconditional + Drop,
+        H: Fn(&K) -> u64 + Unconditional + Drop,
+        ensures {
+            let gives = λ (own : specs.RefValue K). F-Fn.post is_equal (record { now = key }, own) in
+            let hashes = λ (own : K). H-Fn.post hash_of (record { now = own }) in
+            (slot : ℕ) × elim result [
+                | Some old ↦
+                    specs.raw.Finds gives self.old slot old × specs.raw.Writes slot old (key, value) self.old self.new
+                | None ↦
+                    (hash : ℕ) × (roomy : _) × hashes key hash × specs.raw.Misses gives self.old hash
+                    × specs.raw.Rehashes hashes self.old roomy × specs.raw.Puts hash (key, value) slot roomy self.new
+            ]
+        }
+    {
+        let hash = hash_of(&key);
+        if let Some(slot) = self.find_by(hash, |own: &K| is_equal(&key, own)) {
+            return Some(self.exchange(slot, (key, value)));
+        }
+        self.reserve_by(1, hash_of);
+        self.put(hash, (key, value));
+        None
     }
-}
-
-/// How much room to make for items that follow. In a map that has keys, about half are taken to be new.
-#[inline]
-pub(crate) fn likely_new(items: usize, is_empty: bool) -> usize {
-    if is_empty { items } else { items - items / 2 }
-}
-
-/// Unlike `mem::forget`, it asks for no `Drop`.
-#[inline]
-pub(super) fn forget<T>(value: T) {
-    crate::intrinsics::forget(value)
 }

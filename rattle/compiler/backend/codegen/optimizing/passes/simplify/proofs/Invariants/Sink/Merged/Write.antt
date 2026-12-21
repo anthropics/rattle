@@ -2,90 +2,76 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Write {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Packs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Sums
+pub mod Search
+pub mod Order
+pub mod Late
+pub mod Handing
+pub mod Fields
+pub mod Counts
+pub mod Check
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.mid.specs.Grown use RowsGrew, Sized
 from Rattle.mid_func.specs.Filled use Room
 use Rattle.simplify.crate.given {𝓁} as goal
 
-abbrev pub sink-merged-write-impl-Tables-flush : goal.sink-merged-write-impl-Tables-flush-given {0}
-sink-merged-write-impl-Tables-flush = record {
-  loop-first = λ now.
-      loops.Ranged now.first-initial (λ at. now.first-initial ≤ now.first-end → at ≤ now.first-end)
-        now.first λ first-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at. Unit;
+abbrev pub sink-packs-impl-Tables-copy_rows : goal.sink-packs-impl-Tables-copy_rows-given {0}
+sink-packs-impl-Tables-copy_rows = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
 }
 
-abbrev pub sink-merged-write-impl-Tables-level_end :
-    goal.sink-merged-write-impl-Tables-level_end-given {0}
-sink-merged-write-impl-Tables-level_end = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at. Unit;
-}
-
-abbrev pub sink-merged-write-impl-Tables-level_of :
-    goal.sink-merged-write-impl-Tables-level_of-given {0}
-sink-merged-write-impl-Tables-level_of = record {
+abbrev pub sink-packs-impl-Tables-note_uses : goal.sink-packs-impl-Tables-note_uses-given {0}
+sink-packs-impl-Tables-note_uses = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;
 }
 
-abbrev pub sink-merged-write-impl-Tables-names_member :
-    goal.sink-merged-write-impl-Tables-names_member-given {0}
-sink-merged-write-impl-Tables-names_member = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+abbrev pub sink-packs-impl-Tables-survey : goal.sink-packs-impl-Tables-survey-given {0}
+sink-packs-impl-Tables-survey = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Unit;
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Room now.list;
 }
 
-abbrev pub sink-merged-write-impl-Tables-state : goal.sink-merged-write-impl-Tables-state-given {0}
-sink-merged-write-impl-Tables-state = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+abbrev pub sink-packs-impl-Tables-survey_rows : goal.sink-packs-impl-Tables-survey_rows-given {0}
+sink-packs-impl-Tables-survey_rows = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Room now.list.old;
 }
 
-abbrev pub sink-merged-write-impl-Tables-take_listed :
-    goal.sink-merged-write-impl-Tables-take_listed-given {0}
-sink-merged-write-impl-Tables-take_listed = record {
+abbrev pub sink-packs-impl-Tables-write_rows : goal.sink-packs-impl-Tables-write_rows-given {0}
+sink-packs-impl-Tables-write_rows = record {
+  loop-first =
+      λ now. Sized now.out.old × RowsGrew now.args.out.old now.out.old × (now.first ≤ now.end);
+  loop-first-measure = λ now. now.end - now.first;
+}
+
+abbrev pub sink-packs-impl-Tables-write_window : goal.sink-packs-impl-Tables-write_window-given {0}
+sink-packs-impl-Tables-write_window = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
 }
 
-abbrev pub sink-merged-write-impl-Tables-wait : goal.sink-merged-write-impl-Tables-wait-given {0}
-sink-merged-write-impl-Tables-wait = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at. Unit;
-}
-
-abbrev pub sink-merged-write-impl-Tables-write_block :
-    goal.sink-merged-write-impl-Tables-write_block-given {0}
-sink-merged-write-impl-Tables-write_block = record {
+abbrev pub sink-packs-movable_rows : goal.sink-packs-movable_rows-given {0}
+sink-packs-movable_rows = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Sized now.out.old × RowsGrew now.out-initial.old now.out.old × Room now.list;
+        λ row-at. Unit;
 }
 
-abbrev pub sink-merged-write-impl-Tables-write_level :
-    goal.sink-merged-write-impl-Tables-write_level-given {0}
-sink-merged-write-impl-Tables-write_level = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
-  loop-nth-2 = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-2-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
-  loop-nth-3 = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-3-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
-  loop-nth-4 = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-4-at. Sized now.out.old × RowsGrew now.args.out.old now.out.old;
+abbrev pub sink-packs-pack : goal.sink-packs-pack-given {0}
+sink-packs-pack = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Sized now.spare.old;
 }

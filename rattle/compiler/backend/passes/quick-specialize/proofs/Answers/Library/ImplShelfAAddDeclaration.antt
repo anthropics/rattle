@@ -2,64 +2,101 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplShelfAAddDeclaration {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod Lender {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.layout.specs.Lemmas.Lists use each_with_last
 use Rattle.specializer.crate.needs {𝓁} as goal
-use Rattle.specializer.crate.proofs.Ids {𝓁} as maps
-from Rattle.specializer.specs.Lemmas.Sessions.Library use
-    all_less, all_with, either_still, has_new_key, has_old_key, with_key
-from Rattle.specializer.specs.Library use IsItemFor
-from Rattle.std_lemmas.specs.Maps use ContainsKey, get
-from RattleLemmas.Options use IsNone
-from RattleLemmas.Proofs.Tests use or_of_right
-from native.Bool use eqb
+from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use
+    borrows_nothing, borrows_then, lends_nothing, lends_then
+from Rattle.specializer.specs.Shelves use item_in
+from RattleLists.Elements use at_end, still_at
+from native.List use length
+from std.Option use some as Some
 from std.Path use refl, ◌≡◌
 
-pub library-impl-Shelf-a-add_declaration-invariant_of-self :
-    goal.library-impl-Shelf-a-add_declaration-invariant_of-self-goal
-library-impl-Shelf-a-add_declaration-invariant_of-self known =
-    let shelf = known.args.self.old in
-    let was = known.ranges.self-invariant in
-    let old = get eqb shelf.declarations in
-    let new = get eqb known.borrow-insert.new in
-    let written = (known.insert.ensures.value bridge.default_hasher).1 in
-    let updates =
-      maps.assigned shelf.declarations known.borrow-insert.new known.args.id written in
-    let still = has_old_key old new _ _ updates in
-    let has = has_new_key old new _ _ updates in
-    let noted = known.note_storage.ensures.value (ContainsKey eqb known.borrow-insert.new) has in
-    record {
-      plain = known.add_item.ensures.plain was.plain;
-      listed = rw known.push.ensures.value (
-          all_with _ _ (all_less (λ id. either_still _ _ _ _ (λ same. same, still id)) was.listed)
-            (or_of_right _ _ has));
-      stored = (noted.0 (all_less still was.stored.0), noted.1 (all_less still was.stored.1));
-    }
+pub lender-impl-Lender-l-s-a-lend-invariant_of-self :
+    goal.lender-impl-Lender-l-s-a-lend-invariant_of-self-goal
+lender-impl-Lender-l-s-a-lend-invariant_of-self known = record {
+  are_plain = rw known.push.ensures.value (
+      each_with_last _ _ _ known.ranges.self-invariant.are_plain
+        (rw known.in_ok-item.is at known.item-item.ensures).is_plain);
+  are_first =
+      let it = known.args.self.old in
+      rw known.push.ensures.value (
+        each_with_last (λ entry. item_in it.library.now entry.0 ≡ Some entry.1.now) it.lent _
+          known.ranges.self-invariant.are_first
+          (rw known.in_ok-item.is at known.item-item.ensures).first);
+}
 
-pub library-impl-Shelf-a-add_declaration-returns :
-    goal.library-impl-Shelf-a-add_declaration-returns-goal
-library-impl-Shelf-a-add_declaration-returns known =
-    λ earlier. rw known.end-self (record { each = known.add_item.ensures.each earlier.each })
+pub lender-impl-Lender-l-s-a-lend-returns-clause-more :
+    goal.lender-impl-Lender-l-s-a-lend-returns-clause-more-goal
+lender-impl-Lender-l-s-a-lend-returns-clause-more known =
+    rw (ended_at known.args.self known.end-self) (record {
+      had_lent = λ _ (limits, has). (limits,
+          λ it (index, found).
+            has it (index,
+              rw known.push.ensures.value (still_at known.args.self.old.lent _ index found)));
+      is_lender = λ is. record {
+        library = is.library;
+        lent = rw known.push.ensures.value (
+            each_with_last _ _ _ is.lent
+              ((rw known.in_ok-item.is at known.item-item.ensures).plain is.library));
+      };
+      is_valid = λ _. record {
+        are_plain = rw known.push.ensures.value (
+            each_with_last _ _ _ known.ranges.self-invariant.are_plain
+              (rw known.in_ok-item.is at known.item-item.ensures).is_plain);
+        are_first =
+            let it = known.args.self.old in
+            rw known.push.ensures.value (
+              each_with_last (λ entry. item_in it.library.now entry.0 ≡ Some entry.1.now) it.lent _
+                known.ranges.self-invariant.are_first
+                (rw known.in_ok-item.is at known.item-item.ensures).first);
+      };
+      same_library = refl;
+    })
 
-pub library-add_item-returns-clause-plain : goal.library-add_item-returns-clause-plain-goal
-library-add_item-returns-clause-plain known = λ was.
-    let old = known.args.items.old in
-    let new = known.args.items.new in
-    let written = (known.insert.ensures.value bridge.default_hasher).1 in
-    let made = known.from_packed.ensures in
-    with_key (λ id item. (item.id ≡ id) × IsNone item.root) (get eqb old) (get eqb new) _ _
-      (maps.assigned old new known.args.id written) was (made.id, rw made.no_root refl)
+pub lender-impl-Lender-l-s-a-lend-returns-clause-item :
+    goal.lender-impl-Lender-l-s-a-lend-returns-clause-item-goal
+lender-impl-Lender-l-s-a-lend-returns-clause-item known = rw known.end-self λ _ (_, has).
+    let lent = known.args.self.old.lent in
+    has (known.args.id, known.in_ok-item.field-0)
+      (length lent, rw known.push.ensures.value (at_end lent _))
 
-pub library-add_item-returns-clause-each : goal.library-add_item-returns-clause-each-goal
-library-add_item-returns-clause-each known = λ was.
-    let old = known.args.items.old in
-    let new = known.args.items.new in
-    let written = (known.insert.ensures.value bridge.default_hasher).1 in
-    let made = known.from_packed.ensures in
-    let is : IsItemFor known.args.id known.from_packed.result = record {
-      has_id = made.id;
-      is_plain = λ declarations declares. made.holds declarations (rw made.declaration at declares);
-    } in
-    with_key IsItemFor (get eqb old) (get eqb new) _ _ (maps.assigned old new known.args.id written)
-      was is
+pub lender-impl-Lender-l-s-a-lend_item-returns-clause-more :
+    goal.lender-impl-Lender-l-s-a-lend_item-returns-clause-more-goal
+lender-impl-Lender-l-s-a-lend_item-returns-clause-more known =
+    rw (ended_at known.args.self known.end-self)
+      (lends_then known.lend-item.ensures.more (lends_nothing _ _ (refl, refl)))
+
+pub lender-impl-Lender-l-s-a-lend_item-returns-clause-borrows :
+    goal.lender-impl-Lender-l-s-a-lend_item-returns-clause-borrows-goal
+lender-impl-Lender-l-s-a-lend_item-returns-clause-borrows known = rw known.end-self (record {
+  is = known.borrow.ensures.is;
+  table = λ declarations has.
+      known.borrow.ensures.table declarations
+        (rw known.in-Some.is at (known.lend-item.ensures.item declarations has));
+})
+
+pub lender-impl-Lender-l-s-a-lend_items-loop-self-preserved :
+    goal.lender-impl-Lender-l-s-a-lend_items-loop-self-preserved-goal
+lender-impl-Lender-l-s-a-lend_items-loop-self-preserved known =
+    let (lends, borrows, _) = known.loop-self.invariant in
+    let more =
+      lends_then (lends_nothing known.loop-self.self _ (refl, refl)) known.lend_item.ensures.more in
+    (lends_then lends more, borrows_then more borrows known.lend_item.ensures.borrows,
+      known.ranges-returned-self.self-invariant)
+
+pub lender-impl-Lender-l-s-a-lend_items-returns-clause-more :
+    goal.lender-impl-Lender-l-s-a-lend_items-returns-clause-more-goal
+lender-impl-Lender-l-s-a-lend_items-returns-clause-more known =
+    rw (ended_at known.args.self known.end-self)
+      (lends_then known.loop-self.invariant.0 (lends_nothing _ _ (refl, refl)))
+
+pub lender-impl-Lender-l-s-a-lend_items-returns-clause-borrows :
+    goal.lender-impl-Lender-l-s-a-lend_items-returns-clause-borrows-goal
+lender-impl-Lender-l-s-a-lend_items-returns-clause-borrows known =
+    rw (ended_at known.args.terms known.end-terms, ended_at known.args.self known.end-self)
+      (borrows_then (lends_nothing _ _ (refl, refl)) known.loop-self.invariant.1
+        (borrows_nothing _ _))

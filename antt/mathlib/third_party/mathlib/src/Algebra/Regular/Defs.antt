@@ -1,164 +1,185 @@
--- Copyright (c) 2021 Damiano Testa. All rights reserved.
+-- Copyright (c) 2025 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Regular elements
---
--- We introduce left-regular, right-regular and regular elements, along with their additive analogs
--- add-left-regular, add-right-regular and add-regular elements.
---
--- For monoids where _every_ element is regular, see `IsCancelMul` and nearby classes.
+-- # Results about `IsRegular` and `MulOpposite`
 
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-from mathlib.Prelude.Base use
-    Add, Coded, El, El-encodes, Enc, Mere, Mul, by_prf, eqv, mere, ×_encodes, Ω, ◌*◌, ◌+◌, ◌↔◌,
-    ◌∧ᵖ◌, ◌≡◌, ⟪◌⟫
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+from mathlib.Algebra.Opposites use
+    AddOpposite-coded, AddOpposite-has_add, MulOpposite, MulOpposite-coded, MulOpposite-has_mul,
+    ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.AddOpposite
+use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Algebra.Regular.Defs use
+    IsAddLeftRegular, IsAddRegular, IsAddRightRegular, IsLeftRegular, IsRegular, IsRightRegular
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Core use and_comm
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use Add, Coded, Mul, ◌*◌, ◌+◌, ◌↔◌
+use std.Logic.Iff
+pub mod IsAddRegular where
+  pub from mathlib.Algebra.Regular.Defs.IsAddRegular use iff
+pub mod IsRegular where
+  pub from mathlib.Algebra.Regular.Defs.IsRegular use iff
 
-mod _ {ℓ} {R : Type ℓ} ⦃addR : Add R⦄ (c : R) where
-  abbrev pub IsAddLeftRegularᵖ : Ω
-  IsAddLeftRegularᵖ = Injectiveᵖ λ (x : R). c + x
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  pub is_left_regular-op :
+      ⦃mulR : Mul R⦄ {a : R} → IsLeftRegular (MulOpposite.op a) ↔ IsRightRegular a
+  unfolding DFunLike.coe MulOpposite MulOpposite.op_equiv
+  is_left_regular-op {a} =
+      (λ h.
+          (Equiv.comp-Injective (λ x. x * a) MulOpposite.op_equiv).0
+            ((Equiv.Injective-comp MulOpposite.op_equiv λ x. MulOpposite.op a * x).1 h),
+        λ h.
+          (Equiv.Injective-comp MulOpposite.op_equiv λ x. MulOpposite.op a * x).0
+            ((Equiv.comp-Injective (λ x. x * a) MulOpposite.op_equiv).1 h))
 
-  -- An add-left-regular element is an element `c` such that addition
-  -- on the left by `c` is injective.
-  abbrev pub IsAddLeftRegular : Type 0
-  IsAddLeftRegular = El IsAddLeftRegularᵖ
+  pub is_add_left_regular-op :
+      ⦃addR : Add R⦄ {a : R} → IsAddLeftRegular (AddOpposite.op a) ↔ IsAddRightRegular a
+  unfolding AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe
+  is_add_left_regular-op {a} =
+      (λ h.
+          (Equiv.comp-Injective (λ x. x + a) AddOpposite.op_equiv).0
+            ((Equiv.Injective-comp AddOpposite.op_equiv λ x. AddOpposite.op a + x).1 h),
+        λ h.
+          (Equiv.Injective-comp AddOpposite.op_equiv λ x. AddOpposite.op a + x).0
+            ((Equiv.comp-Injective (λ x. x + a) AddOpposite.op_equiv).1 h))
+
+  pub is_right_regular-op :
+      ⦃mulR : Mul R⦄ {a : R} → IsRightRegular (MulOpposite.op a) ↔ IsLeftRegular a
+  unfolding DFunLike.coe MulOpposite MulOpposite.op_equiv
+  is_right_regular-op {a} =
+      (λ h.
+          (Equiv.comp-Injective (λ x. a * x) MulOpposite.op_equiv).0
+            ((Equiv.Injective-comp MulOpposite.op_equiv λ x. x * MulOpposite.op a).1 h),
+        λ h.
+          (Equiv.Injective-comp MulOpposite.op_equiv λ x. x * MulOpposite.op a).0
+            ((Equiv.comp-Injective (λ x. a * x) MulOpposite.op_equiv).1 h))
+
+  pub is_add_right_regular-op :
+      ⦃addR : Add R⦄ {a : R} → IsAddRightRegular (AddOpposite.op a) ↔ IsAddLeftRegular a
+  unfolding AddOpposite.op AddOpposite.op_equiv AddOpposite.unop DFunLike.coe
+  is_add_right_regular-op {a} =
+      (λ h.
+          (Equiv.comp-Injective (λ x. a + x) AddOpposite.op_equiv).0
+            ((Equiv.Injective-comp AddOpposite.op_equiv λ x. x + AddOpposite.op a).1 h),
+        λ h.
+          (Equiv.Injective-comp AddOpposite.op_equiv λ x. x + AddOpposite.op a).0
+            ((Equiv.comp-Injective (λ x. a + x) AddOpposite.op_equiv).1 h))
+
+  pub is_regular-op : ⦃mulR : Mul R⦄ {a : R} → IsRegular (MulOpposite.op a) ↔ IsRegular a
+  is_regular-op = Iff.trans IsRegular.iff (
+      Iff.trans (Iff.and is_left_regular-op is_right_regular-op)
+        (Iff.trans and_comm (Iff.symm IsRegular.iff)))
+
+  pub is_add_regular-op : ⦃addR : Add R⦄ {a : R} → IsAddRegular (AddOpposite.op a) ↔ IsAddRegular a
+  is_add_regular-op = Iff.trans IsAddRegular.iff (
+      Iff.trans (Iff.and is_add_left_regular-op is_add_right_regular-op)
+        (Iff.trans and_comm (Iff.symm IsAddRegular.iff)))
 
 pub mod IsAddLeftRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃addR : Add R⦄ {c : R} where
-    pub fold : (h : Injective λ (x : R). c + x) → IsAddLeftRegular c
-    fold h = h
-
-    pub «unfold» : (h : IsAddLeftRegular c) → Injective λ (x : R). c + x
-    «unfold» h = h
-
-mod _ {ℓ} {R : Type ℓ} ⦃mulR : Mul R⦄ (c : R) where
-  abbrev pub IsLeftRegularᵖ : Ω
-  IsLeftRegularᵖ = Injectiveᵖ λ (x : R). c * x
-
-  -- A left-regular element is an element `c` such that multiplication on the left by `c`
-  -- is injective.
-  abbrev pub IsLeftRegular : Type 0
-  IsLeftRegular = El IsLeftRegularᵖ
-
-  abbrev pub IsRightRegularᵖ : Ω
-  IsRightRegularᵖ = Injectiveᵖ λ (x : R). x * c
-
-  -- A right-regular element is an element `c` such that multiplication on the right by `c`
-  -- is injective.
-  abbrev pub IsRightRegular : Type 0
-  IsRightRegular = El IsRightRegularᵖ
+  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R}
+      → IsAddRightRegular a
+      → IsAddLeftRegular (AddOpposite.op a)
+  op h = grind is_add_left_regular-op
 
 pub mod IsLeftRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃mulR : Mul R⦄ {c : R} where
-    pub fold : (h : Injective λ (x : R). c * x) → IsLeftRegular c
-    fold h = h
-
-    pub «unfold» : (h : IsLeftRegular c) → Injective λ (x : R). c * x
-    «unfold» h = h
+  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R}
+      → IsRightRegular a
+      → IsLeftRegular (MulOpposite.op a)
+  op h = grind is_left_regular-op
 
 pub mod IsRightRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃mulR : Mul R⦄ {c : R} where
-    pub fold : (h : Injective λ (x : R). x * c) → IsRightRegular c
-    fold h = h
-
-    pub «unfold» : (h : IsRightRegular c) → Injective λ (x : R). x * c
-    «unfold» h = h
-
-mod _ {ℓ} {R : Type ℓ} ⦃addR : Add R⦄ (c : R) where
-  abbrev pub IsAddRightRegularᵖ : Ω
-  IsAddRightRegularᵖ = Injectiveᵖ λ (x : R). x + c
-
-  -- An add-right-regular element is an element `c` such that addition
-  -- on the right by `c` is injective.
-  abbrev pub IsAddRightRegular : Type 0
-  IsAddRightRegular = El IsAddRightRegularᵖ
+  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R}
+      → IsLeftRegular a
+      → IsRightRegular (MulOpposite.op a)
+  op h = grind is_right_regular-op
 
 pub mod IsAddRightRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃addR : Add R⦄ {c : R} where
-    pub fold : (h : Injective λ (x : R). x + c) → IsAddRightRegular c
-    fold h = h
-
-    pub «unfold» : (h : IsAddRightRegular c) → Injective λ (x : R). x + c
-    «unfold» h = h
-
--- An add-regular element is an element `c` such that addition by `c` both on the left and
--- on the right is injective.
-pub record IsAddRegular {ℓ} {R : Type ℓ} ⦃addR : Add R⦄ (c : R) : Type 0 where
-  -- An add-regular element `c` is left-regular
-  pub left' : IsAddLeftRegular c
-  -- An add-regular element `c` is right-regular
-  pub right' : IsAddRightRegular c
-
-abbrev pub IsAddRegularᵖ {ℓ} : {R : Type ℓ} ⦃addR : Add R⦄ (c : R) → Ω
-IsAddRegularᵖ c = ⟪ IsAddRegular c ⟫
-
-pub mod IsAddRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃addR : Add R⦄ {c : R} where
-    instance abbrev pub encodes : Enc (IsAddRegular c)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsAddRegular c)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (left : IsAddLeftRegular c) (right : IsAddRightRegular c) → IsAddRegular c
-    mk left right = record { left' = left; right' = right }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {c : R} (h : IsAddRegular c) where
-    pub left : IsAddLeftRegular c
-    left = h.left'
-
-    pub right : IsAddRightRegular c
-    right = h.right'
-
-pub from IsAddRegular use encodes as IsAddRegular-encodes, mere as IsAddRegular-mere
-
--- A regular element is an element `c` such that multiplication by `c` both on the left and
--- on the right is injective.
-pub record IsRegular {ℓ} {R : Type ℓ} ⦃mulR : Mul R⦄ (c : R) : Type 0 where
-  -- A regular element `c` is left-regular
-  pub left' : IsLeftRegular c
-  -- A regular element `c` is right-regular
-  pub right' : IsRightRegular c
-
-abbrev pub IsRegularᵖ {ℓ} : {R : Type ℓ} ⦃mulR : Mul R⦄ (c : R) → Ω
-IsRegularᵖ c = ⟪ IsRegular c ⟫
+  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R}
+      → IsAddLeftRegular a
+      → IsAddRightRegular (AddOpposite.op a)
+  op h = grind is_add_right_regular-op
 
 pub mod IsRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃mulR : Mul R⦄ {c : R} where
-    instance abbrev pub encodes : Enc (IsRegular c)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsRegular c)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (left : IsLeftRegular c) (right : IsRightRegular c) → IsRegular c
-    mk left right = record { left' = left; right' = right }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {c : R} where
-    pub left : (h : IsRegular c) → IsLeftRegular c
-    left h = h.left'
-
-    pub right : (h : IsRegular c) → IsRightRegular c
-    right h = h.right'
-
-    pub iff : IsRegular c ↔ IsLeftRegular c × IsRightRegular c
-    iff = grind
-
-    pub iffᵖ : IsRegularᵖ c ≡ IsLeftRegularᵖ c ∧ᵖ IsRightRegularᵖ c
-    iffᵖ = eqv iff
-
-pub from IsRegular use encodes as IsRegular-encodes, mere as IsRegular-mere
+  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R}
+      → IsRegular a
+      → IsRegular (MulOpposite.op a)
+  op h = is_regular-op.1 h
 
 pub mod IsAddRegular where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {c : R} where
-    pub iff : IsAddRegular c ↔ IsAddLeftRegular c × IsAddRightRegular c
-    iff = grind
+  pub op {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R}
+      → IsAddRegular a
+      → IsAddRegular (AddOpposite.op a)
+  op h = is_add_regular-op.1 h
 
-    pub iffᵖ : IsAddRegularᵖ c ≡ IsAddLeftRegularᵖ c ∧ᵖ IsAddRightRegularᵖ c
-    iffᵖ = eqv iff
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  pub is_add_left_regular-unop :
+      ⦃addR : Add R⦄ {a : R ᵃᵒᵖ} → IsAddLeftRegular (AddOpposite.unop a) ↔ IsAddRightRegular a
+  unfolding AddOpposite.op AddOpposite.unop
+  is_add_left_regular-unop = Iff.symm is_add_right_regular-op
+
+  pub is_left_regular-unop :
+      ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ} → IsLeftRegular (MulOpposite.unop a) ↔ IsRightRegular a
+  unfolding MulOpposite
+  is_left_regular-unop = simp is_right_regular-op Iff.rfl
+
+  pub is_right_regular-unop :
+      ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ} → IsRightRegular (MulOpposite.unop a) ↔ IsLeftRegular a
+  unfolding MulOpposite
+  is_right_regular-unop = simp is_left_regular-op Iff.rfl
+
+  pub is_add_right_regular-unop :
+      ⦃addR : Add R⦄ {a : R ᵃᵒᵖ} → IsAddRightRegular (AddOpposite.unop a) ↔ IsAddLeftRegular a
+  unfolding AddOpposite.op AddOpposite.unop
+  is_add_right_regular-unop = Iff.symm is_add_left_regular-op
+
+  pub is_add_regular-unop :
+      ⦃addR : Add R⦄ {a : R ᵃᵒᵖ} → IsAddRegular (AddOpposite.unop a) ↔ IsAddRegular a
+  unfolding AddOpposite.op AddOpposite.unop
+  is_add_regular-unop = Iff.symm is_add_regular-op
+
+  pub is_regular-unop : ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ} → IsRegular (MulOpposite.unop a) ↔ IsRegular a
+  unfolding MulOpposite
+  is_regular-unop = simp is_regular-op Iff.rfl
+
+pub mod IsAddLeftRegular where
+  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R ᵃᵒᵖ}
+      → IsAddRightRegular a
+      → IsAddLeftRegular (AddOpposite.unop a)
+  unop h = grind is_add_left_regular-unop
+
+pub mod IsLeftRegular where
+  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ}
+      → IsRightRegular a
+      → IsLeftRegular (MulOpposite.unop a)
+  unop h = grind is_left_regular-unop
+
+pub mod IsAddRightRegular where
+  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R ᵃᵒᵖ}
+      → IsAddLeftRegular a
+      → IsAddRightRegular (AddOpposite.unop a)
+  unop h = grind is_add_right_regular-unop
+
+pub mod IsRightRegular where
+  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ}
+      → IsLeftRegular a
+      → IsRightRegular (MulOpposite.unop a)
+  unop h = grind is_right_regular-unop
+
+pub mod IsAddRegular where
+  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ {a : R ᵃᵒᵖ}
+      → IsAddRegular a
+      → IsAddRegular (AddOpposite.unop a)
+  unop h = is_add_regular-unop.1 h
+
+pub mod IsRegular where
+  pub unop {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ {a : R ᵐᵒᵖ}
+      → IsRegular a
+      → IsRegular (MulOpposite.unop a)
+  unop h = is_regular-unop.1 h
 
 -- ── rulesets
-pub ruleset simps = (IsRegular.left, IsRegular.right)
+pub ruleset simps = (is_left_regular-op, is_right_regular-op, is_regular-op, is_add_left_regular-op,
+    is_add_right_regular-op, is_add_regular-op, is_add_regular-unop, is_add_left_regular-unop,
+    is_right_regular-unop, is_add_right_regular-unop, is_regular-unop, is_left_regular-unop)

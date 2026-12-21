@@ -1,555 +1,241 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Groups a file's items into batches, which are checked and compiled together.
-//!
-//! Each query has a fixed cost in every build, and most items are only a few lines long.
-//!
-//! A batch is named by its first item. Whether an item starts one depends only on that item, so adding
-//! or removing an item leaves the file's other batches as they were.
+//! A crate's MIR, as the optimizer reads it.
 
-ghost { from Rattle.driver.specs.Inputs use HasBatch };
-ghost { from Rattle.engine.specs.Inputs use AreInputs, IsInput };
-ghost { from Rattle.std_lemmas.specs.Maps use values };
-ghost { from RattleLemmas.Quantifiers use All };
+mod kept;
 
-use crate::error::Failure;
-use crate::known::found;
-use crate::passes::locations::asking::{Anchors, with_expansions};
-use crate::passes::locations::{Unexpanded, has_moved, has_other_files, has_other_paths};
-use crate::query::{Key, Value};
-use crate::scope::reals::Reusable;
-use crate::session::Session;
-use base::{ItemId, Span};
-use limits::{BATCHES_PER_CRATE, BYTES_PER_ITEM, ITEMS_PER_BATCH};
-use resolve::{Changes, Location};
-use std::collections::HashMap;
+use crate::Session;
+use crate::back::foreign::ForeignHeaders;
+use crate::checked::Checked;
+use crate::error::Diagnostic;
+use crate::outputs::built_in_ids;
+use base::ItemId;
+use codegen::{Named, Unit};
+use foreign::Crossing;
+pub use kept::{Edited, KeptBodies};
+use mir::PackedFunction;
+use mir_library::{Bodies, Declared, Defined, Hint, Naming, Source};
+use pool::Pool;
+use resolve::Interface;
+use std::collections::HashSet;
 use std::sync::Arc;
-use syntax::{KeptItem, ParsedFile};
-use types::{Implementation, Initializer, Item, ItemKind, Items};
-
-/// One of the crate's own items. One that nobody wrote has the text and span of its source.
-#[derive(Clone, Drop)]
-pub struct Member {
-    pub(crate) id: ItemId,
-    /// The module or the expansion that it is written in.
-    pub(crate) source: ItemId,
-    pub(crate) written: KeptItem,
-    pub(crate) span: Span,
-    /// If this has the calls in its body replaced, and the crate has locations.
-    pub(crate) unexpanded: Option<Arc<Unexpanded>>,
-}
-
-impl Member {
-    pub fn new(id: ItemId, source: ItemId, written: KeptItem) -> Self {
-        let span = written.item().span();
-        Member {
-            id,
-            source,
-            written,
-            span,
-            unexpanded: None,
-        }
-    }
-
-    pub fn at(location: &Location<'_>) -> Self {
-        Member::new(location.id, location.source, location.origin.keep())
-    }
-
-    #[total]
-    pub fn file(&self) -> &Arc<ParsedFile> {
-        self.written.file()
-    }
-
-    #[total]
-    pub(crate) fn text(&self) -> Option<syntax::Input<'_>> {
-        self.file().file().input().part(self.span)
-    }
-}
-
-#[derive(Drop)]
-pub struct Batch {
-    pub(crate) id: ItemId,
-    pub(crate) kind: Kind,
-    pub(crate) module: ItemId,
-    pub(crate) file: Arc<ParsedFile>,
-    pub(crate) members: Vec<Member>,
-}
-
-/// A batch, as the queries read it.
-#[derive(Clone, Drop)]
-pub struct Versioned {
-    pub(crate) batch: Arc<Batch>,
-    /// It goes up when a definition that the members looked up changes.
-    version: u64,
-}
-
-impl Versioned {
-    #[total]
-    pub fn is_same(&self, other: &Versioned) -> bool {
-        self.version == other.version && self.batch.has_same_text(&other.batch)
-    }
-}
-
-impl Batch {
-    fn empty(id: ItemId, module: ItemId, file: &Arc<ParsedFile>) -> Arc<Batch>
-        ensures { (result).id ≡ id }
-    {
-        Arc::new(Batch {
-            id,
-            kind: Kind::Declarations,
-            module,
-            file: file.clone(),
-            members: Vec::new(),
-        })
-    }
-
-    pub(crate) fn source_len(&self) -> usize {
-        let mut len = 0usize;
-        for member in &self.members {
-            len = len.saturating_add(member.span.len() as usize);
-        }
-        len
-    }
-
-    #[total]
-    pub(crate) fn has_same_text(&self, other: &Batch) -> bool {
-        self.members.len() == other.members.len()
-            && self
-                .members
-                .iter()
-                .zip(other.members.iter())
-                .all(|(a, b)| a.id == b.id && are_same(a.text(), b.text()))
-    }
-}
-
-#[total]
-fn are_same(this: Option<syntax::Input<'_>>, that: Option<syntax::Input<'_>>) -> bool {
-    match (this, that) {
-        (Some(this), Some(that)) => this.is_same(that),
-        _ => false,
-    }
-}
-
-/// Items of different kinds don't share a batch, so a codegen interface needs no ordinary body.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Declarations,
-    /// Their MIR also has made-up parts that other items use.
-    AsyncFunctions,
-    /// Nobody wrote these functions, so their contracts depend on what they call.
-    Derived,
-    Bodies,
-}
-
-/// A file as it last resolved, and its batches.
-#[derive(Drop)]
-pub struct Resolved {
-    pub(crate) file: Arc<ParsedFile>,
-    batches: Vec<Arc<Batch>>,
-}
-
-#[derive(Drop)]
-pub struct Batches {
-    /// The average number of items in one.
-    size: u64,
-    is_size_chosen: bool,
-    pub(crate) files: HashMap<ItemId, Resolved>,
-    /// Those of the files, and the one for the built-in items.
-    by_id: HashMap<ItemId, Arc<Batch>>,
-    /// The id of the one for the built-in items, if this crate has them.
-    pub(crate) built_ins: Option<ItemId>,
-    anchors: Anchors,
-}
-
-/// Each batch's id, kind and items.
-pub type Groups = Vec<(ItemId, Kind, Vec<Member>)>;
-
-impl Batches {
-    pub fn new() -> Self
-        ensures files { values result.files ≡ [] }
-        ensures built_ins { result.built_ins ≡ None }
-    {
-        Batches {
-            size: ITEMS_PER_BATCH as u64,
-            is_size_chosen: false,
-            files: HashMap::new(),
-            by_id: HashMap::new(),
-            built_ins: None,
-            anchors: Anchors::new(),
-        }
-    }
-
-    pub(crate) fn all(&self) -> Vec<&Arc<Batch>> {
-        self.by_id.values().collect()
-    }
-
-    /// It is `None` once an edit has removed the batch.
-    pub fn find(&self, id: ItemId) -> Option<&Arc<Batch>> {
-        self.by_id.get(&id)
-    }
-
-    /// Where edits are expected, batches grow with the crate, and in a small one each item is its own.
-    /// Only the first call counts.
-    pub fn choose_size(&mut self, item_count: usize)
-        ensures files { self.new.files ≡ self.old.files }
-        ensures built_ins { self.new.built_ins ≡ self.old.built_ins }
-    {
-        if !self.is_size_chosen {
-            self.size = (item_count / BATCHES_PER_CRATE).min(ITEMS_PER_BATCH).max(1) as u64;
-            self.is_size_chosen = true;
-        }
-    }
-
-    /// A long item is likelier to, except where edits are expected, as those change its length.
-    fn starts_batch(&self, member: &Member) -> bool {
-        let extra = if self.is_size_chosen {
-            0
-        } else {
-            member.span.len() / BYTES_PER_ITEM
-        };
-        member.id.to_bits().checked_rem(self.size).unwrap_or(0) <= u64::from(extra)
-    }
-
-    pub fn group(&self, items: &Items, runs: &[Vec<Member>]) -> Result<Groups, Failure> {
-        let mut sorted = Vec::new();
-        for run in runs {
-            for member in run {
-                sorted.push((kind_of(items, found(items, member.id)?), member));
-            }
-        }
-        sorted.sort_unstable_by_key(|(kind, member)| {
-            (*kind as u8, member.span.start(), member.id.to_bits())
-        });
-
-        let mut groups: Groups = Vec::new();
-        for (kind, member) in sorted {
-            if !self.starts_batch(member)
-                && let Some(last) = groups.last_mut()
-                && last.1 == kind
-            {
-                last.2.push(member.clone());
-            } else {
-                groups.push((member.id, kind, vec![member.clone()]));
-            }
-        }
-        Ok(groups)
-    }
-}
-
-fn have_same_ids(these: &[Member], those: &[Member]) -> bool {
-    these.len() == those.len() && these.iter().zip(those.iter()).all(|(a, b)| a.id == b.id)
-}
-
-/// Whether computing a constant may need its body. If so, its MIR can be in the codegen interface.
-pub fn is_computable(items: &Items, item: &Item) -> bool {
-    match (item.kind(), item.constant()) {
-        (ItemKind::Function(signature), _) => signature.is_const(),
-        (_, Some((owner, Initializer::Bits(_)))) => items.is_in_table(owner),
-        (kind, _) => matches!(kind, ItemKind::Const(_) | ItemKind::Static(_)),
-    }
-}
-
-pub fn kind_of(items: &Items, item: &Item) -> Kind {
-    match item.kind() {
-        ItemKind::Function(signature) if signature.is_async() || item.returned_type().is_some() =>
-            Kind::AsyncFunctions,
-        ItemKind::Function(signature)
-            if !signature.is_const()
-                && matches!(signature.implementation(), Implementation::Derived) => Kind::Derived,
-        ItemKind::Function(_) | ItemKind::Const(_) if !is_computable(items, item) => Kind::Bodies,
-        _ => Kind::Declarations,
-    }
-}
+use types::{Implementation, Inline, Item, ItemKind, Items, Tested};
 
 impl Session {
-    ghost { from Rattle.driver.specs.Internal.Session use HasBatches };
+    pub fn bodies(&mut self, pool: &Pool) -> Result<Bodies, Vec<Diagnostic>> {
+        Ok(self.bodies_and_interfaces(pool)?.0)
+    }
 
-    /// The batches of these kinds, in source order.
-    pub(crate) fn batches_of(&self, kinds: &[Kind]) -> Vec<ItemId>
-        ensures { All (HasBatch self.now.engine.inputs) result }
-    {
-        let (mut files, mut ids) = (Vec::new(), Vec::new());
-        for module in &self.modules {
-            files.push(module.id());
-        }
-        for expansion in &self.passes.scope.expansions {
-            files.push(expansion.id);
-        }
+    /// Also gives those of [`Self::interface_items`] and [`Self::codegen_interface`].
+    pub fn bodies_and_interfaces(
+        &mut self,
+        pool: &Pool,
+    ) -> Result<(Bodies, Interface, Arc<Unit>), Vec<Diagnostic>> {
+        let batches = self.check_layouts(pool)?;
+        let (functions, declarations) = self.items_of_all(&batches, pool);
+        let interface = self.interface_items(pool)?;
+        let (mut roots, layouts) = self.named_roots(&interface, pool)?;
+        add_crossings(&functions, &declarations, &mut roots);
+        let bodies = self.with_externs(functions, declarations, roots);
+        Ok((bodies, interface, layouts))
+    }
 
-        'files: for file in files {
-            'batches: for batch in self.batches_in(file) {
-                if kinds.contains(&batch.kind) {
-                    ids.push(batch.id);
-                }
+    /// Also gives the codegen interface.
+    fn named_roots(
+        &mut self,
+        interface: &Interface,
+        pool: &Pool,
+    ) -> Result<(Vec<ItemId>, Arc<Unit>), Vec<Diagnostic>> {
+        let mut roots: Vec<ItemId> = interface.items().iter().map(|it| it.id()).collect();
+        roots.append(&mut built_in_ids(self, pool)?);
+
+        // A dependent copies a constant's value, which may point to a static or a closure that has no
+        // name.
+        let exported = self.codegen_interface(pool)?;
+        roots.extend(exported.declarations().iter().map(|it| it.id()));
+        roots.extend(exported.functions().iter().map(|it| it.id()));
+
+        let added = self.items().added();
+        roots.extend(added.iter().filter_map(|it| it.defines()));
+        Ok((roots, exported))
+    }
+
+    fn with_externs(
+        &self,
+        functions: Vec<Defined>,
+        declarations: Vec<Declared>,
+        roots: Vec<ItemId>,
+    ) -> Bodies {
+        Bodies::with_foreign(functions, declarations, roots, self.foreign_functions()).with_linked(
+            self.linked(),
+        )
+    }
+
+    /// An edit may have added a dependency's item to the crate's.
+    pub(crate) fn is_own(&self, item: &Item) -> bool {
+        item.krate() == self.name.as_str()
+    }
+
+    fn linked(&self) -> Vec<Defined> {
+        let (mut linked, mut tested) = (Vec::new(), Tested::new(self.items()));
+        let headers = ForeignHeaders::none();
+        for item in self.items().added() {
+            if item.is_linked()
+                && self.is_own(item)
+                && let Ok(Some(header)) = headers.get(
+                    &self.passes,
+                    &mut tested,
+                    &self.imported,
+                    item.id(),
+                )
+            {
+                linked.push(Defined {
+                    id: header.id(),
+                    name: header.name().clone(),
+                    header: Some(header.item().clone()),
+                    source: None,
+                });
             }
         }
-        ids
+        linked
     }
 
-    pub(crate) fn members_in(&self, module: ItemId) -> Vec<&Member> {
-        let mut members = Vec::new();
-        for batch in self.batches_in(module) {
-            for member in &batch.members {
-                members.push(member);
-            }
+    /// The same with no roots, for a crate that is specialized with its dependents and exports nothing.
+    /// Its summaries have no references. The ids are what `mir_library::wanted_by` would find there.
+    pub fn bodies_in_program(
+        &mut self,
+        pool: &Pool,
+    ) -> Result<(Bodies, Vec<ItemId>), Vec<Diagnostic>> {
+        let batches = self.check_layouts(pool)?;
+        let items = self.items();
+        let (mut functions, mut declarations) = (Naming::new(), Vec::new());
+        for (named, mut declared) in pool.map(&batches, |batch| naming_items_of(batch, items)) {
+            functions.append(named);
+            declarations.append(&mut declared);
         }
-        members
+        Ok(functions.finish(declarations, self.foreign_functions(), self.linked()))
     }
 
-    /// Replaces a file's batches.
-    pub(crate) fn set_batches(&mut self, module: ItemId, file: Arc<ParsedFile>, groups: Groups) {
-        self.store_batches(module, file, groups);
-        for (item, batch) in self.batch_of_each(module) {
-            self.passes.batch_of.insert(item, batch);
+    fn items_of_all(&self, batches: &[Arc<Checked>], pool: &Pool) -> (Vec<Defined>, Vec<Declared>) {
+        let items = self.items();
+        let (mut functions, mut declarations) = (Vec::new(), Vec::new());
+        for mut batch in pool.map(batches, |batch| items_of(batch, items)) {
+            functions.append(&mut batch.0);
+            declarations.append(&mut batch.1);
+        }
+        (functions, declarations)
+    }
+}
+
+/// No MIR names a crossing, which the link reads, or has to name an exported function.
+pub fn add_crossings(functions: &[Defined], declarations: &[Declared], roots: &mut Vec<ItemId>) {
+    let mut declared = HashSet::new();
+    for declaration in declarations {
+        declared.insert(declaration.id);
+    }
+    add_crossings_among(functions, &declared, roots);
+}
+
+fn add_crossings_among(functions: &[Defined], declared: &HashSet<ItemId>, roots: &mut Vec<ItemId>) {
+    for function in functions {
+        let constant = Crossing::constant_of(function.id);
+        if declared.contains(&constant) {
+            roots.push(function.id);
+            roots.push(constant);
         }
     }
+}
 
-    /// Each of a file's items, with its batch.
-    pub(crate) fn batch_of_each(&self, module: ItemId) -> Vec<(ItemId, ItemId)>
-        ensures { All (λ it. HasBatch self.now.engine.inputs it.1) result }
-    {
-        let mut pairs = Vec::new();
-        'batches: for batch in self.batches_in(module) {
-            'members: for member in &batch.members {
-                pairs.push((member.id, batch.id));
-            }
+fn items_of(batch: &Checked, items: &Items) -> (Vec<Defined>, Vec<Declared>) {
+    let mut functions = Vec::new();
+    'parts: for part in &batch.parts {
+        'functions: while functions.len() < part.functions.end
+            && let Some(function) = batch.unit.functions().get(functions.len())
+        {
+            functions.push(defined(batch, function, part.id, items));
         }
-        pairs
     }
+    (functions, declarations_of(batch))
+}
 
-    /// Like `set_batches`, but the caller then puts their items in `batch_of`.
-    pub(crate) fn store_batches(&mut self, module: ItemId, file: Arc<ParsedFile>, groups: Groups) {
-        let mut batches = Vec::with_capacity(groups.len());
-        for (id, kind, members) in groups {
-            let batch = Arc::new(Batch {
+fn naming_items_of(batch: &Checked, items: &Items) -> (Naming, Vec<Declared>) {
+    let mut functions = Naming::new();
+    'parts: for part in &batch.parts {
+        'functions: while functions.len() < part.functions.end
+            && let Some(function) = batch.unit.functions().get(functions.len())
+        {
+            let id = function.id();
+            functions.add(
                 id,
-                kind,
-                module,
-                file: file.clone(),
-                members,
-            });
-            self.add_batch(batch.clone(), 0);
-            batches.push(batch);
-        }
-
-        if let Some(old) = self
-            .batches
-            .files
-            .insert(module, Resolved { file, batches })
-        {
-            self.remove_batches(&old.batches);
+                function.name().clone(),
+                batch.header(id).map(|header| header.clone()),
+                function.item().clone(),
+                hint(id, part.id, items),
+            );
         }
     }
+    (functions, declarations_of(batch))
+}
 
-    pub(crate) fn remove_file(&mut self, module: ItemId) {
-        if let Some(old) = self.batches.files.remove(&module) {
-            self.remove_batches(&old.batches);
+fn declarations_of(batch: &Checked) -> Vec<Declared> {
+    let mut declarations = Vec::with_capacity(batch.unit.declarations().len());
+    for it in batch.unit.declarations() {
+        declarations.push(Declared {
+            id: it.id(),
+            name: it.name().clone(),
+            declaration: it.item().clone(),
+        });
+    }
+    declarations
+}
+
+/// `owner` is the item that it was lowered from.
+fn defined(
+    batch: &Checked,
+    function: &Named<PackedFunction>,
+    owner: ItemId,
+    items: &Items,
+) -> Defined {
+    let id = function.id();
+    Defined {
+        id,
+        name: function.name().clone(),
+        header: batch.header(id).map(|header| header.clone()),
+        source: Some(Source::new(function.item().clone(), hint(id, owner, items))),
+    }
+}
+
+/// What nobody wrote, such as a derived `drop`, counts as `inline`. A closure or a `poll` follows its
+/// function in that. A linked function's body is always inlined, so that its callers' constants reach it.
+fn hint(id: ItemId, owner: ItemId, items: &Items) -> Hint {
+    if id != owner && items.in_mir(owner) == id {
+        return Hint::ALWAYS;
+    }
+    let hint = match (attribute(id, items), attribute(owner, items)) {
+        (Some(Inline::Always), _) => Hint::ALWAYS,
+        (Some(Inline::Never), _) => Hint::NEVER,
+        (Some(Inline::Unmarked), _) | (None, Some(Inline::Unmarked | Inline::Never)) =>
+            Hint::UNMARKED,
+        _ => Hint::INLINE,
+    };
+    hint.with_cold(is_cold(id, items))
+}
+
+fn is_cold(id: ItemId, items: &Items) -> bool {
+    let Some(item) = items.find(id) else {
+        return false;
+    };
+    matches!(item.kind(), ItemKind::Function(signature) if signature.is_cold())
+}
+
+/// `None` unless the item is a function with a written body.
+fn attribute(id: ItemId, items: &Items) -> Option<Inline> {
+    match items.find(id)?.kind() {
+        ItemKind::Function(signature)
+            if matches!(signature.implementation(), Implementation::Written) => {
+            Some(signature.inline())
         }
-    }
-
-    /// It has the id of the crate's root, whose file this is.
-    pub(crate) fn set_built_ins(&mut self, id: ItemId, file: &Arc<ParsedFile>) {
-        self.add_batch(Batch::empty(id, id, file), 1);
-        self.batches.built_ins = Some(id);
-    }
-
-    /// Call this before the first build.
-    pub fn batch_each_item(&mut self) {
-        self.choose_batch_size(0);
-    }
-
-    /// A build that records reads has to check them again.
-    pub(crate) fn keep_constants(&mut self) {
-        let mut kept = std::mem::replace(&mut self.passes.scope.computing.kept, HashMap::new());
-        if matches!(self.passes.mode, engine::Mode::Incremental) {
-            kept.clear();
-        }
-        self.passes.reusable = Box::new(Reusable::of_constants(kept, &self.batches));
-    }
-
-    pub(crate) fn choose_batch_size(&mut self, item_count: usize) {
-        self.batches.choose_size(item_count);
-    }
-
-    /// Makes each batch that looked up something changed be checked again.
-    /// Says whether anything had read what has changed.
-    pub(crate) fn mark_stale(&mut self, changes: &Changes) -> bool {
-        let had_reals = self.reals.forget(changes);
-        self.passes.reusable = Box::new(Reusable::new());
-        self.mark_batches_stale(changes) || had_reals
-    }
-
-    pub(crate) fn mark_batches_stale(&mut self, changes: &Changes) -> bool
-        ensures { AreInputs self.new.engine.inputs (IsInput self.old.engine.inputs) }
-    {
-        let stale = self.readers_of(changes);
-        let is_any = !stale.is_empty();
-        for batch in stale {
-            self.set_batch(batch, 1);
-        }
-        is_any
-    }
-
-    pub(crate) fn readers_of(&self, changes: &Changes) -> Vec<Arc<Batch>> {
-        let mut stale = Vec::new();
-        if !changes.may_touch_noted(&self.passes.scope.definitions) {
-            return stale;
-        }
-        for (_, batch) in self.batches.by_id.iter() {
-            if let Some(last) = self.last_value(Key::Mir(batch.id))
-                && changes.touches_sorted(&last.mir().reads)
-            {
-                stale.push(batch.clone());
-            }
-        }
-        stale
-    }
-
-    fn has_renamed_file(&self) -> bool {
-        if let Some(id) = self.batches.built_ins
-            && let Some(last) = self.last_value(Key::Mir(id))
-        {
-            return has_other_paths(&self.passes.scope, last.mir());
-        }
-        false
-    }
-
-    /// Makes each batch whose code has a line that has moved be checked again. Says whether computing a
-    /// value may have run such code.
-    pub(crate) fn mark_moved(&mut self) -> bool {
-        let renewed = self.passes.scope.update_lines(&self.modules);
-        if !matches!(self.passes.mode, engine::Mode::Incremental) {
-            return false;
-        }
-        if self.passes.scope.lines.has_new_files() {
-            self.mark_users_of_files();
-        }
-        self.mark_moved_in(&renewed)
-    }
-
-    fn mark_moved_in(&mut self, modules: &[ItemId]) -> bool {
-        let files = with_expansions(&self.passes.scope, modules);
-        let mut anchors = std::mem::replace(&mut self.batches.anchors, Anchors::new());
-        let (moved, moves_values) = self.moved_in(&files, &mut anchors);
-        self.batches.anchors = anchors;
-
-        for (batch, asks) in moved {
-            if asks {
-                self.reals.forget_batch(batch.id);
-            }
-            self.set_batch(batch, 1);
-        }
-        moves_values
-    }
-
-    /// Each comes with whether it asks for its line.
-    fn moved_in(&self, files: &[ItemId], anchors: &mut Anchors) -> (Vec<(Arc<Batch>, bool)>, bool) {
-        let (scope, mut moved, mut moves_values) = (&self.passes.scope, Vec::new(), false);
-        for &file in files {
-            for batch in self.batches_in(file) {
-                let (asks, panics) = (anchors.update(scope, batch), self.panics_elsewhere(batch));
-                let has_moved = asks || panics == Some(true);
-                if has_moved {
-                    moved.push((batch.clone(), asks));
-                }
-                moves_values = moves_values
-                    || (has_moved || panics.is_none()) && scope.computing.may_run(&batch.members);
-            }
-        }
-        (moved, moves_values)
-    }
-
-    /// It is `None` for a batch that was never checked.
-    fn panics_elsewhere(&self, batch: &Batch) -> Option<bool> {
-        let last = self.last_value(Key::Mir(batch.id))?;
-        Some(has_moved(&self.passes.scope, batch, &last.mir().printed))
-    }
-
-    fn mark_users_of_files(&mut self) {
-        let (scope, files, mut stale) = (&self.passes.scope, self.batches.built_ins, Vec::new());
-        let is_renamed = self.has_renamed_file();
-        for (_, batch) in self.batches.by_id.iter() {
-            if let Some(last) = self.last_value(Key::Mir(batch.id))
-                && (is_renamed || files == Some(batch.id) && has_other_files(scope, last.mir()))
-            {
-                stale.push(batch.clone());
-            }
-        }
-        for batch in stale {
-            self.set_batch(batch, 1);
-        }
-    }
-
-    /// Whether a file's batches have these ids, kinds and items.
-    pub(crate) fn has_groups(&self, module: ItemId, groups: &Groups) -> bool {
-        let batches = self.batches_in(module);
-        batches.len() == groups.len()
-            && batches.iter().zip(groups.iter()).all(|(old, new)| {
-                old.id == new.0 && old.kind == new.1 && have_same_ids(&old.members, &new.2)
-            })
-    }
-
-    pub(crate) fn all_batches(&self) -> Vec<ItemId>
-        ensures { All (HasBatch self.now.engine.inputs) result }
-    {
-        let mut ids = self.batches_of(&[
-            Kind::Declarations,
-            Kind::AsyncFunctions,
-            Kind::Derived,
-            Kind::Bodies,
-        ]);
-        self.add_built_ins(&mut ids);
-        ids
-    }
-
-    pub(crate) fn add_built_ins(&self, ids: &mut Vec<ItemId>)
-        requires { All (HasBatch self.now.engine.inputs) ids.old }
-        ensures { All (HasBatch self.now.engine.inputs) ids.new }
-    {
-        if let Some(id) = self.batches.built_ins {
-            ids.push(id);
-        }
-    }
-
-    fn add_batch(&mut self, batch: Arc<Batch>, increase: u64)
-        ensures set { HasBatch self.new.engine.inputs (batch).id }
-        ensures kept { AreInputs self.new.engine.inputs (IsInput self.old.engine.inputs) }
-    {
-        self.batches.by_id.insert(batch.id, batch.clone());
-        self.set_batch(batch, increase);
-    }
-
-    /// Skips those that have been replaced. The others are left empty, since an old query may still read them.
-    fn remove_batches(&mut self, batches: &[Arc<Batch>]) {
-        for old in batches {
-            if matches!(self.batches.find(old.id), Some(current) if Arc::ptr_eq(current, old)) {
-                self.batches.by_id.remove(&old.id);
-                self.set_batch(Batch::empty(old.id, old.module, &old.file), 1);
-            }
-        }
-    }
-
-    fn set_batch(&mut self, batch: Arc<Batch>, increase: u64)
-        ensures set { HasBatch self.new.engine.inputs (batch).id }
-        ensures kept { AreInputs self.new.engine.inputs (IsInput self.old.engine.inputs) }
-    {
-        let (id, key) = (batch.id, Key::Batch(batch.id));
-        let version = match self.find(key) {
-            Some(old) => old.batch().version.wrapping_add(increase),
-            None => 0,
-        };
-        self.engine
-            .set(key, Value::Batch(Versioned { batch, version }));
-        self.lasting.touch(id);
-    }
-
-    fn batches_in(&self, module: ItemId) -> &[Arc<Batch>]
-        ensures { HasBatches self.now.engine.inputs result.now }
-    {
-        match self.batches.files.get(&module) {
-            Some(resolved) => resolved.batches.as_slice(),
-            None => &[],
-        }
+        _ => None,
     }
 }

@@ -1,11 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Shifts by a count in each lane, where the counts are known.
+//! An `Or` of two shifts, or a pick, that takes eight neighboring bytes from two words.
 
 ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of, values_of };
-ghost { from Rattle.simplify.specs.Walk.Told.Counts use PowersOf, ShiftFor, ShiftsLeft };
-ghost { from Rattle.simplify.specs.Walk.Told.Units use SameIf, Unshifted };
+ghost {
+  from Rattle.simplify.specs.Walk.Told.Units use PicksMiddle, SameIf, Shifted as Shifted_, Slides
+};
+ghost { from Rattle.simplify.specs.Walk.Values use InTable };
 ghost { from RattleLemmas.Tests use Passes as T };
 
 use crate::walk::lanes::choosing::masks::defined;
@@ -14,118 +16,123 @@ use crate::walk::state::Walk;
 use machine::Width;
 use mid::{BinOp, LaneOp, Operand, Reg, VectorOp};
 use mid_func::lanes;
-use mid_func::operand::{imm, same};
-use support::word;
+use mid_func::operand::same;
 
-/// The shift by one number that stands for a shift by lane.
-pub fn plain_shift(by: VectorOp) -> Option<VectorOp>
-    ensures { ShiftFor by result }
+/// The count by which the line shifts a whole word, if it is an `op`.
+fn count(line: Line, op: VectorOp) -> Option<u64>
+    ensures { Shifted_ line op result }
 {
-    match by {
-        VectorOp::ShlBy => Some(VectorOp::Shl),
-        VectorOp::ShrBy => Some(VectorOp::Shr),
-        VectorOp::SarBy => Some(VectorOp::Sar),
+    match line.rhs {
+        Operand::Imm { bits }
+            if lanes::same(line.op, LaneOp::Vector { op }) && line.w == Width::W64 => Some(bits),
         _ => None,
     }
 }
 
-/// The shift by one number, where each lane has that count and the machine has the shift. A count
-/// of 64 or more stays a shift by lane, since selection takes no larger number.
-pub fn by_number(w: &Walk, line: Line) -> Option<Line>
+fn of_shifts(down: Line, up: Line) -> Option<Line>
+    ensures { Slides down up result }
+{
+    let Some(bits) = count(down, VectorOp::Shr) else {
+        return None;
+    };
+    let Some(rest) = count(up, VectorOp::Shl) else {
+        return None;
+    };
+    if bits == 0 || bits >= 64 || bits % 8 != 0 || rest != 64 - bits {
+        return None;
+    }
+    Some(Line {
+        op: LaneOp::Slide {
+            skip: (bits / 8) as u8,
+        },
+        w: Width::W64,
+        lhs: down.lhs,
+        rhs: up.lhs,
+    })
+}
+
+/// Whether the pick takes the middle of its two words. Either lane serves of a word whose two lanes
+/// are one number.
+fn picks_middle(w: &Walk, line: Line) -> bool
+    requires { WalkOk w.now × InTable line.lhs }
+    ensures { T result → PicksMiddle (values_of w.now) line }
+{
+    let LaneOp::Pick { low, high: 2 } = line.op else {
+        return false;
+    };
+    if low == 1 {
+        return true;
+    }
+    let k = w.t.values.known_of(line.lhs);
+    low == 0 && k.is_exact() && k.lo >> 32 == k.lo & 0xFFFF_FFFF
+}
+
+/// The slide by 4 bytes that a pick is, where the line beside it slides over the next word.
+pub fn of_pick(w: &Walk, dst: Reg, line: Line) -> Option<Line>
     requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
     ensures { SameIf w.now line result }
 {
-    let LaneOp::Vector { op } = line.op else {
-        return None;
-    };
-    let Some(op) = plain_shift(op) else {
-        return None;
-    };
-    let op = LaneOp::Vector { op };
-    let k = w.t.values.known_of(line.rhs);
-    let count = word::low(line.w, k.lo);
-    if !k.is_exact() || count >= 64 || k.lo != count * lanes::units(line.w) {
+    let op = LaneOp::Slide { skip: 4 };
+    if !picks_middle(w, line) || !lanes::has(&w.t.lanes, op, Width::W64) {
         return None;
     }
-    if !lanes::has(&w.t.lanes, op, line.w) {
+    let other = beside::mate(w, dst)?;
+    let follow = if beside::comes_second(w, dst) {
+        same(line.lhs, other.rhs)
+    } else {
+        same(line.rhs, other.lhs)
+    };
+    if !picks_middle(w, other) || !follow || same(line.lhs, line.rhs) {
         return None;
     }
-    let rhs = imm(count);
-    Some(Line { op, rhs, ..line })
+    Some(Line {
+        op,
+        w: Width::W64,
+        ..line
+    })
 }
 
-/// What a shift by `count` of lanes of the width shifts, if such a line wrote the word.
-fn unshifted(w: &Walk, op: VectorOp, width: Width, word: Operand, count: Operand) -> Option<Operand>
-    requires { WalkOk w.now × Live (out_of w.now) word }
-    ensures { Unshifted w.now op width word count result }
+/// The slide that the line is, where the line beside it, if there is one, slides over the next word
+/// or is no slide. Two slides over other words cost more shuffles than the shifts do.
+pub fn slid_with_mate(w: &Walk, dst: Reg, line: Line) -> Option<Line>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { SameIf w.now line result }
 {
-    let line = defined(w, word)?;
-    if lanes::same(line.op, LaneOp::Vector { op }) && line.w == width && same(line.rhs, count) {
-        Some(line.lhs)
+    let found = slid(w, line)?;
+    let Some(other) = beside::mate(w, dst) else {
+        return Some(found);
+    };
+    let Some(theirs) = slid(w, other) else {
+        return Some(found);
+    };
+    if same(found.rhs, theirs.lhs) || same(found.lhs, theirs.rhs) {
+        Some(found)
     } else {
         None
     }
 }
 
-/// A shift right drops the low bits, so what cleared them before it is not needed. A count of the
-/// lane's width or more clears the sign too, so the count must be below it.
-pub fn past_cleared(w: &Walk, line: Line) -> Option<Line>
+fn slid(w: &Walk, line: Line) -> Option<Line>
     requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
     ensures { SameIf w.now line result }
 {
-    if !lanes::same(line.op, LaneOp::Vector { op: VectorOp::Sar }) {
+    let is_or = lanes::same(line.op, LaneOp::Each { op: BinOp::Or });
+    // A set has one bit for all slides.
+    if !is_or || !lanes::has(&w.t.lanes, LaneOp::Slide { skip: 1 }, Width::W64) {
         return None;
     }
-    let Operand::Imm { bits } = line.rhs else {
+    let Some(first) = defined(w, line.lhs) else {
         return None;
     };
-    if bits >= word::bits(line.w) as u64 {
+    let Some(second) = defined(w, line.rhs) else {
         return None;
-    }
-    let lowered = unshifted(w, VectorOp::Shl, line.w, line.lhs, line.rhs)?;
-    let lhs = unshifted(w, VectorOp::Shr, line.w, lowered, line.rhs)?;
-    Some(Line { lhs, ..line })
-}
-
-/// Whether the line shifts left by a count in each lane with no one instruction for it: an `Each`
-/// `Shl`, or a `ShlBy` at 16 bits.
-fn shifts_left(line: Line) -> bool
-    ensures { T result → ShiftsLeft line.op }
-{
-    if lanes::same(line.op, LaneOp::Each { op: BinOp::Shl }) {
-        return true;
-    }
-    let by_lane = LaneOp::Vector {
-        op: VectorOp::ShlBy,
     };
-    lanes::same(line.op, by_lane) && line.w == Width::W16
-}
-
-/// The word with 2 to the power of each count, for a shift left by counts that differ, where a
-/// product of such lanes is one instruction and the shift is not.
-pub fn as_powers(w: &Walk, dst: Reg, line: Line) -> Option<u64>
-    requires { WalkOk w.now × Live (out_of w.now) line.rhs }
-    ensures { PowersOf (values_of w.now) line result }
-{
-    if !shifts_left(line) {
+    // A rotation of one word stays two shifts, which work on both words of a register.
+    if same(first.lhs, second.lhs) {
         return None;
     }
-    let k = w.t.values.known_of(line.rhs);
-    let is_one = k.lo == word::low(line.w, k.lo) * lanes::units(line.w);
-    if !k.is_exact()
-        || (is_one && beside::counts_alike(w, dst, line))
-        || !lanes::has(&w.t.lanes, LaneOp::Each { op: BinOp::Mul }, line.w)
-    {
-        return None;
+    if let Some(found) = of_shifts(first, second) {
+        return Some(found);
     }
-    let bits = word::bits(line.w);
-    let mut powers = 0;
-    for i in 0..8 / word::bytes(line.w) {
-        let count = word::low(line.w, k.lo >> (i * bits));
-        if count >= bits as u64 {
-            return None;
-        }
-        powers |= 1 << count << (i * bits);
-    }
-    Some(powers)
+    of_shifts(second, first)
 }

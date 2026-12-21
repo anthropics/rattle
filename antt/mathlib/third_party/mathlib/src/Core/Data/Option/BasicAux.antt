@@ -1,76 +1,27 @@
--- Copyright (c) 2019 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2026 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 
-from mathlib.Base.Std.Types use Option, none, some
-from mathlib.Core.Prelude use Inhabited
-use mathlib.Core.Prelude.Char
-use mathlib.Core.Prelude.String
-from mathlib.Core.Util use panic_with_pos_with_decl
-from std.List use [], ◌∷◌
+from mathlib.Core.Data.Function use Injective
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Prelude use Option-coded
+from mathlib.Prelude.Base use
+    Coded, El, Option, ap, in_true, none, out_false, refl, some, subst, sym, ⊤ᵖ, ⊥ᵖ, ◌≡◌
+pub mod Option where
+  pub from mathlib.Core.Prelude.Option use map
 
 pub mod Option where
-  -- Extracts the value from an `Option`, panicking on `none`.
-  unfoldable pub get! {ℓ} : {α : Type ℓ} ⦃inhα : Inhabited α⦄ → Option α → α
-  get! o = elim o [
-    | none ↦
-        panic_with_pos_with_decl
-          (String.of_list (
-            Char.of_nat 73
-            ∷ Char.of_nat 110
-            ∷ Char.of_nat 105
-            ∷ Char.of_nat 116
-            ∷ Char.of_nat 46
-            ∷ Char.of_nat 68
-            ∷ Char.of_nat 97
-            ∷ Char.of_nat 116
-            ∷ Char.of_nat 97
-            ∷ Char.of_nat 46
-            ∷ Char.of_nat 79
-            ∷ Char.of_nat 112
-            ∷ Char.of_nat 116
-            ∷ Char.of_nat 105
-            ∷ Char.of_nat 111
-            ∷ Char.of_nat 110
-            ∷ Char.of_nat 46
-            ∷ Char.of_nat 66
-            ∷ Char.of_nat 97
-            ∷ Char.of_nat 115
-            ∷ Char.of_nat 105
-            ∷ Char.of_nat 99
-            ∷ Char.of_nat 65
-            ∷ Char.of_nat 117
-            ∷ Char.of_nat 120
-            ∷ []))
-          (String.of_list (
-            Char.of_nat 79
-            ∷ Char.of_nat 112
-            ∷ Char.of_nat 116
-            ∷ Char.of_nat 105
-            ∷ Char.of_nat 111
-            ∷ Char.of_nat 110
-            ∷ Char.of_nat 46
-            ∷ Char.of_nat 103
-            ∷ Char.of_nat 101
-            ∷ Char.of_nat 116
-            ∷ Char.of_nat 33
-            ∷ []))
-          22 14
-          (String.of_list (
-            Char.of_nat 118
-            ∷ Char.of_nat 97
-            ∷ Char.of_nat 108
-            ∷ Char.of_nat 117
-            ∷ Char.of_nat 101
-            ∷ Char.of_nat 32
-            ∷ Char.of_nat 105
-            ∷ Char.of_nat 115
-            ∷ Char.of_nat 32
-            ∷ Char.of_nat 110
-            ∷ Char.of_nat 111
-            ∷ Char.of_nat 110
-            ∷ Char.of_nat 101
-            ∷ []))
-    | some x ↦ x
-  ]
+  pub map-Injective {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} (hf : Injective f)
+      → Injective (map f)
+  map-Injective {α} {f} hf = Injective.fold G
+    where
+      G : (a b : Option α) → map f a ≡ map f b → a ≡ b
+      G none none e = refl
+      G none (some y) e =
+          absurd (out_false (subst (λ o. El (elim o [ none ↦ ⊤ᵖ | some z ↦ ⊥ᵖ ])) e in_true))
+      G (some x) none e =
+          absurd (out_false (subst (λ o. El (elim o [ none ↦ ⊤ᵖ | some z ↦ ⊥ᵖ ])) (sym e) in_true))
+      G (some x) (some y) e =
+          ap some (Injective.unfold hf x y (ap (λ o. elim o [ none ↦ f x | some z ↦ z ]) e))

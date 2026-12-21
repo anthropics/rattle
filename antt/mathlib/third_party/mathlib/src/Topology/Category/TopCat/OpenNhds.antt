@@ -3,623 +3,1192 @@
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of open neighborhoods of a point
+-- # The category of open sets in a topological space.
 --
--- Given an object `X` of the category `TopCat` of topological spaces and a point `x : X`, this file
--- builds the type `OpenNhds x` of open neighborhoods of `x` in `X` and endows it with the partial
--- order given by inclusion and the corresponding category structure (as a full subcategory of the
--- poset category `Set X`). This is used in `mathlib.Topology.Sheaves.Stalks` to build the stalk of
--- a sheaf at `x` as a limit over `OpenNhds x`.
+-- We define `Opens.to_top_cat : Opens X ⥤ TopCat` and
+-- `map : (f : X ⟶ Y) → Opens Y ⥤ Opens X`, given by taking preimages of open sets.
 --
--- ## Main declarations
+-- Unfortunately `Opens` isn't (usefully) a functor `TopCat ⥤ Cat`.
 --
--- Besides `OpenNhds`, the main constructions here are:
+-- Really it's a 2-functor from (spaces, continuous functions, equalities)
+-- to (categories, functors, natural isomorphisms).
+-- We don't attempt to set up the full theory here, but do provide the natural isomorphisms
+-- `Opens.map_id : map (𝟙ᶜ X) ≅ 𝟭 (Opens X)` and
+-- `Opens.map_comp : map (f ≫ g) ≅ map g ⋙ map f`.
 --
--- * `OpenNhds.inclusion x`: the obvious functor `OpenNhds x ⥤ Opens X`
--- * `IsOpenMap.functor_nhds`: An open map `f : X ⟶ Y` induces a functor
---   `OpenNhds x ⥤ OpenNhds (f x)`
--- * `IsOpenMap.adjunction_nhds`: An open map `f : X ⟶ Y` induces an adjunction between `OpenNhds x`
---   and
---                     `OpenNhds (f x)`.
+-- Beyond that, there's a collection of lemmas for working with these constructions.
 
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
 from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
-use mathlib.CategoryTheory.Category.Preorder.Monotone
-use mathlib.CategoryTheory.Category.Preorder.Preorder
+from mathlib.CategoryTheory.Category.Preorder use
+    Preorder-small_category, Preorder-subsingleton_hom, hom_of_le
+use mathlib.CategoryTheory.Category.Preorder.Le
 use mathlib.CategoryTheory.Category.Preorder.Quiver
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_iso
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.FinCategory.Basic use FinCategory
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfSize
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
+from mathlib.CategoryTheory.Limits.Preserves.Finite use PreservesFiniteLimits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
+from mathlib.CategoryTheory.Limits.Preserves.Lattice use
+    Limits-CompleteLattice-preserves_colimit_to_functor,
+    Limits-CompleteLattice-preserves_limit_finite_to_functor
+use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.CategoryTheory.Opposites.Functor
-use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Prelude.PLift
+use mathlib.Core.Prelude.ULift
+use mathlib.Data.Set.Lattice.Image.InjOn
 from mathlib.Instances.Parts.Category use basics, categories, complete_lattices, sets
-use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.CompleteLattice.Basic.IsGlb
+from mathlib.Order.GaloisConnection.Defs use GaloisInsertion
+from mathlib.Order.Hom.Bounded use BoundedOrderHomClass-to_rel_hom_class
+from mathlib.Order.Hom.BoundedLattice use BoundedLatticeHomClass-to_bounded_order_hom_class
+from mathlib.Order.Hom.CompleteLattice use
+    FrameHom, FrameHom-coded, FrameHom-frame_hom_class, FrameHom-fun_like, FrameHom-fun_like-coe,
+    FrameHomClass-to_bounded_lattice_hom_class, FrameHomClass-to_inf_top_hom_class,
+    FrameHomClass-tos_sup_hom_class
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, CoeFun, Subtype, U, dec, in_all₃, in_and, in_eq, in_ex, in_refl, in_true, obtain, refl,
-    ↔_mpr, ⇑, ⇓, ↥₁◌, ↥◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, CoeFun, Nonempty, U, ap, dec, enc_iff, in_all, in_all₃, in_and, in_eq, in_ex, in_refl,
+    in_true, law, le_of_eq_of_le, obtain, out_eq, out_ex, out_iff, refl, subst, sym, ↔_mp, ↔_mpr,
+    ↔_symm, ⇑, ⇓, ⊤ᵖ, ↥₁◌, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌,
+    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_lattice, FunLike, Inhabited, Lattice, OrderTop,
-    OrderTop-to_top, PLift⁰, PartialOrder, SemilatticeInf-to_min, Set, id, inf-le_left,
-    inf-le_right, le-inf, le-sup_left, le-sup_right, le-top, sup-le, ⊤, ◌ᵒᵖ, ◌⊆◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
+    BoundedOrder-to_order_top, CompleteLattice-to_lattice, CompleteSemilatticeInf-to_inf_set,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
+    Equiv-equiv_like-coe, Finite, FunLike, Injective, OrderBot-to_bot, OrderTop-to_top,
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, bot-le, ge_of_eq, i_inf-le, id,
+    inf-le_left, inf-le_right, le-i_sup, le-top, le_antisymm, s_sup, set_of, ⊤, ⊥ₒ, ◌''◌, ◌ᵒᵖ,
+    ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⨅◌, ⨆◌
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, 𝟙ˡ, 𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌≅ᶠ◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌, ◌⟹◌,
-    ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, Discrete, IsLimit-coded, Mono,
+    PreservesColimit, PreservesColimits, PreservesColimitsOfShape, PreservesColimitsOfSize,
+    PreservesLimit, PreservesLimitsOfShape, SmallCategory, 𝟙ˡ, 𝟙ₛ, 𝟭, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌ᵘⁿᵒᵖ₁,
+    ◌≅ᶠ◌, ◌≅◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌, ◌⥤ᶜ◌, ◌⥤◌
+use mathlib.Topology.Category.TopCat as Up
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier-coded, TopCat-carrier-type, TopCat-category,
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-carrier-unwrap-cast,
+    TopCat-carrier-wrap-cast, TopCat-category, TopCat-coded, TopCat-concrete_category,
     TopCat-concrete_category-coe, TopCat-str
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
-from mathlib.Topology.Defs.Basic use IsOpen, IsOpenMap
-from mathlib.Topology.Defs.Induced use IsInducing, IsOpenEmbedding
+from mathlib.Topology.Constructions use continuous-Subtype-val
+from mathlib.Topology.ContinuousMap.Defs use ContinuousMap-fun_like-coe, ◌→ᶜ◌
+from mathlib.Topology.Defs.Basic use Continuous, IsOpen, IsOpenMap, IsOpenᵖ
+from mathlib.Topology.Defs.Induced use IsInducing, IsOpenEmbedding, Subtype-topological_space
 from mathlib.Topology.Sets.Opens use
-    Opens, Opens-coded, Opens-complete_lattice, Opens-set_like, Opens-set_like-coe,
+    Opens, Opens-coded, Opens-complete_lattice, Opens-frame, Opens-set_like, Opens-set_like-coe,
     Opens-set_like-sort
 use std.Logic.Iff
+mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use def
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
+  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.ContinuousMap use cast_to_top_cat_of
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+
+mod Functor where
+  pub from mathlib.CategoryTheory.EqToHom.Functor use ext
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
+
+mod GaloisConnection where
+  pub from mathlib.CategoryTheory.Category.GaloisConnection.GaloisConnection use adjunction
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use fold
+
+mod Homeomorph where
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+  unfoldable pub from mathlib.Topology.Sets.Opens.Homeomorph use opens_congr
+
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+
+mod IsEmbedding where
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsEmbedding use injective
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use Continuous-iff
+
 pub mod IsInducing where
-  pub from mathlib.Topology.Category.TopCat.Opens.IsInducing use
-      adjunction, functor, mem-functor_obj_iff
-  unfoldable pub from mathlib.Topology.Category.TopCat.Opens.IsInducing use functor_obj
+  pub from mathlib.Topology.Maps.Basic.IsInducing use IsOpen-iff
+
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use union
+  pub from mathlib.Topology.Constructions.IsOpen use IsOpenEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+
 pub mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use to_is_embedding
   pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use is_open_map
+
 pub mod IsOpenMap where
-  pub from mathlib.Topology.Category.TopCat.Opens.IsOpenMap use functor
-mod Opens where
-  pub from mathlib.Topology.Category.TopCat.Opens.Opens use inclusion', is_open_embedding, map
-  pub from mathlib.Topology.Sets.Opens.Opens use mk
+  pub from mathlib.Topology.Defs.Basic.IsOpenMap use «unfold»
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
+  pub from mathlib.CategoryTheory.Iso.Iso use refl
+
+mod Limits where
+  pub mod CompleteLattice where
+    pub from mathlib.CategoryTheory.Limits.Preserves.Lattice.Limits.CompleteLattice use
+        preserves_colimit_to_functor, preserves_limit_finite_to_functor
+
+pub mod Opens where
+  pub from mathlib.Topology.Sets.Opens.Opens use
+      coe-i_inf, coe-i_sup, coe-inf, ext, is_open, is_open', mem-s_sup, mk, set_like-coe
+  unfoldable pub from mathlib.Topology.Sets.Opens.Opens use comap
+
+mod OrderHom where
+  pub from mathlib.CategoryTheory.Category.Preorder.OrderHom use to_functor
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderHom use of_class
+
+mod OrderIso where
+  pub from mathlib.CategoryTheory.Category.Preorder.OrderIso use equivalence
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
+
+mod Preorder where
+  pub from mathlib.CategoryTheory.Category.Preorder.Preorder use small_category
+  pub from mathlib.CategoryTheory.Limits.Preorder.Preorder use is_limit_i_inf, is_limit_of_is_glb
+
+mod PreservesLimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape use mk
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesLimitsOfShape use
+      of_Discrete
+
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-union_left
+  pub from mathlib.Data.Set.Basic.Set use mem-union_left, union-eq_right
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use
+      image-Injective, image-preimage-eq-inter-range, image-univ, image_mono, preimage-image-eq
   pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter, univ
+  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-image, preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter, union, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
 mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Order.Basic.Subtype use partial_order, preorder
-  pub from mathlib.Order.Monotone.Defs.Subtype use mono_coe
+  pub from mathlib.Data.Set.Image.Subtype use coe-preimage_self, range-coe
+  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
 
-mod TopCat where
+pub mod TopCat where
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
+      carrier-coded, concrete_category, hom_coded, of, of_hom
+  pub from mathlib.Topology.Category.TopCat.EpiMono.TopCat use Mono-iff_Injective
+  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.TopCat use homeo_of_iso
+
   pub mod Hom where
-    unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
+    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
 
--- The type of open neighborhoods of a point `x` in a (bundled) topological space.
--- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-abbrev pub OpenNhds {ℓ} : {X : TopCat {ℓ}} (x : ↥₁ X) → Type ℓ
-OpenNhds {X} x = Subtype λ (U : Opens (↥₁ X)). x ∈ᵖ U
+pub mod Opens where
+  mod _ {ℓ} {X : TopCat {ℓ}} {U : Opens (↥₁ X)} where
+    -- Since `Opens X` has a partial order, it is a category. The morphisms `U ⟶ V` are not just
+    -- proofs `U ≤ V`, but rather `ULift (PLift (U ≤ V))`.
 
-pub mod OpenNhds where
-  abbrev pub coded {ℓ} : {X : TopCat {ℓ}} {x : ↥₁ X} → Coded (OpenNhds x)
-  coded = Subtype.coded
+    pub opens_hom-fun_like-coe-Injective-coe-subset :
+        {V : Opens (↥₁ X)} (f : U ⟶ₛ V) → ⟦ U ⟧ ⊆ ⟦ V ⟧
+    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    opens_hom-fun_like-coe-Injective-coe-subset f = Quiver.Hom-le f
 
-  instance abbrev pub partial_order {ℓ} : {X : TopCat {ℓ}} (x : ↥₁ X) → PartialOrder (OpenNhds x)
-  partial_order {X} x =
-      let instance ix = Subtype.partial_order λ (U : Opens (↥₁ X)). x ∈ᵖ U in
-      record {
-        to_preorder = record {
-          to_le = record { le = ◌≤ᵖ◌ };
-          to_lt = record { lt = ◌<ᵖ◌ };
-          le_refl' = unfold ◌≤ᵖ◌ in (Subtype.partial_order λ (U : Opens (↥₁ X)). x ∈ᵖ U).le_refl';
-          le_trans' = unfold ◌≤ᵖ◌ in (Subtype.partial_order λ (U : Opens (↥₁ X)). x ∈ᵖ U).le_trans';
-          lt_iff_le_not_ge' =
-              unfold ◌<ᵖ◌ ◌≤ᵖ◌ in
-              (Subtype.partial_order λ (U : Opens (↥₁ X)). x ∈ᵖ U).lt_iff_le_not_ge';
-        };
-        le_antisymm' =
-            unfold ◌≤ᵖ◌ in (Subtype.partial_order λ (U : Opens (↥₁ X)). x ∈ᵖ U).le_antisymm';
-      }
-
-  pub le_def {ℓ} : {X : TopCat {ℓ}} {x : ↥₁ X} (U V : OpenNhds x) → U ≤ V ↔ U.0 ≤ V.0
-  unfolding ◌≤ᵖ◌
-  le_def U V = Iff.rfl
-
-  instance abbrev pub lattice {ℓ} : {X : TopCat {ℓ}} (x : ↥₁ X) → Lattice (OpenNhds x)
-  lattice x = record {
-    to_semilattice_sup = record {
-      to_partial_order = partial_order x;
-      sup = λ U V. (U.0 ⊔ V.0,
-          unfold SetLike.coe ◌∈ᵖ◌ in Set.mem-union_left {x = x} {a = ⟦ U.0 ⟧} V.0.carrier U.1);
-      le_sup_left' =
-          unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ U V. le-sup_left {a = U.0.carrier} {b = V.0.carrier};
-      le_sup_right' =
-          unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ U V. le-sup_right {b = V.0.carrier};
-      sup_le' =
-          unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ U V W. sup-le {a = U.0.carrier} {b = V.0.carrier} {c = W.0.carrier};
-    };
-    inf = λ U V. (U.0 ⊓ V.0, unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ in in_and U.1 V.1);
-    inf_le_left' =
-        unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-        λ U V. inf-le_left {a = U.0.carrier} {b = V.0.carrier};
-    inf_le_right' =
-        unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-        λ U V. inf-le_right {a = U.0.carrier} {b = V.0.carrier};
-    le_inf' =
-        unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-        λ U V W. le-inf {c = U.0.carrier} {a = V.0.carrier} {b = W.0.carrier};
-  }
-
-  instance abbrev pub order_top {ℓ} : {X : TopCat {ℓ}} (x : ↥₁ X) → OrderTop (OpenNhds x)
-  order_top x = record {
-    to_top = record { top = (⊤, unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in in_true) };
-    le_top' = unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in λ (_, _). simp le_def le-top;
-  }
-
-  instance abbrev pub inhabited {ℓ} : {X : TopCat {ℓ}} (x : ↥₁ X) → Inhabited (OpenNhds x)
-  inhabited x = record { default = ⊤ }
-
-  mod _ {ℓ} {X : TopCat {ℓ}} {x : ↥₁ X} {U : OpenNhds x} where
-    pub opens_nhds-fun_like-carrier-subset :
-        {V : OpenNhds x} (f : U ⟶ₛ V) → U.0.carrier ⊆ V.0.carrier
+    pub opens_hom-fun_like-carrier-subset : {V : Opens (↥₁ X)} (f : U ⟶ₛ V) → U.carrier ⊆ V.carrier
     unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    opens_nhds-fun_like-carrier-subset f = Quiver.Hom-le f
+    opens_hom-fun_like-carrier-subset f = Quiver.Hom-le f
 
-    pub opens_nhds-fun_like-val-mem-carrier : (a : ↥ U.0) → a.0 ∈ U.0.carrier
+    pub opens_hom-fun_like-val-mem-carrier : (a : ↥ U) → a.0 ∈ U.carrier
     unfolding SetLike.coe ◌∈ᵖ◌
-    opens_nhds-fun_like-val-mem-carrier x' = x'.1
+    opens_hom-fun_like-val-mem-carrier x = x.1
 
-    instance abbrev pub opens_nhds-fun_like : {V : OpenNhds x} → FunLike (U ⟶ₛ V) (↥ U.0) (↥ V.0)
-    opens_nhds-fun_like = record {
-      coe' = λ f x'.
-          ((Set.inclusion (opens_nhds-fun_like-carrier-subset f)
-              (x'.0, opens_nhds-fun_like-val-mem-carrier x')).0,
+    instance abbrev pub opens_hom-fun_like : {V : Opens (↥₁ X)} → FunLike (U ⟶ₛ V) (↥ U) (↥ V)
+    opens_hom-fun_like {V} = record {
+      coe' = λ f a.
+          ((Set.inclusion (opens_hom-fun_like-carrier-subset f)
+              (a.0, opens_hom-fun_like-val-mem-carrier a)).0,
             unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-              (Set.inclusion (Quiver.Hom-le f) (x'.0, x'.1)).1);
-      coe_injective' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in Injective.fold λ _ _ _. refl;
+              (Set.inclusion {s = U.carrier} {t = V.carrier} (Quiver.Hom-le f) (a.0, a.1)).1);
+      coe_injective' = unfold Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in Injective.fold λ _ _ _. refl;
     }
 
-    instance abbrev pub opens_nhds-fun_like-coe : {V : OpenNhds x} → CoeFun (U ⟶ₛ V)
-    opens_nhds-fun_like-coe {V} = record {
-      Arrow = ↥ U.0 → ↥ V.0;
-      fn = DFunLike.coe {β = λ _. ↥ V.0};
-    }
+    instance abbrev pub opens_hom-fun_like-coe : {V : Opens (↥₁ X)} → CoeFun (U ⟶ₛ V)
+    opens_hom-fun_like-coe {V} = record { Arrow = ↥ U → ↥ V; fn = DFunLike.coe {β = λ _. ↥ V} }
 
-  mod _ {ℓ} {X : TopCat {ℓ}} {x : ↥₁ X} {U : OpenNhds x} where
-    pub apply_mk : {V : OpenNhds x} (f : U ⟶ₛ V) (y : ↥₁ X) (hy : y ∈ U.0)
-        → ⟦ f ⟧ (y, hy) ≡ (y, unfold ◌≤ᵖ◌ in Quiver.Hom-le f ⬝ y ⬝ hy)
+    pub apply_def : {V : Opens (↥₁ X)} (f : U ⟶ₛ V) (x : ↥ U)
+        → ⟦ f ⟧ x ≡ (x.0, unfold ◌≤ᵖ◌ in Quiver.Hom-le f ⬝ x.0 ⬝ x.1)
     unfolding DFunLike.coe
-    apply_mk f y hy = refl
+    apply_def f x = refl
 
-    pub val_apply : {V : OpenNhds x} (f : U ⟶ₛ V) (y : ↥ U.0) → (⟦ f ⟧ y).0 ≡ y.0
+    pub apply_mk : {V : Opens (↥₁ X)} (f : U ⟶ₛ V) (x : ↥₁ X) (hx : x ∈ U)
+        → ⟦ f ⟧ (x, hx) ≡ (x, unfold ◌≤ᵖ◌ in Quiver.Hom-le f ⬝ x ⬝ hx)
     unfolding DFunLike.coe
-    val_apply f y = refl
+    apply_mk f x hx = refl
+
+    pub val_apply : {V : Opens (↥₁ X)} (f : U ⟶ₛ V) (x : ↥ U) → (⟦ f ⟧ x).0 ≡ x.0
+    unfolding DFunLike.coe
+    val_apply f x = refl
 
     pub coe-id : (f : U ⟶ₛ U) → ⟦ f ⟧ ≡ id
     unfolding DFunLike.coe
     coe-id f = refl
 
-    pub id_apply : (f : U ⟶ₛ U) (y : ↥ U.0) → ⟦ f ⟧ y ≡ y
+    pub id_apply : (f : U ⟶ₛ U) (x : ↥ U) → ⟦ f ⟧ x ≡ x
     unfolding DFunLike.coe
-    id_apply f y = refl
+    id_apply f x = refl
 
-    pub comp_apply : {V W : OpenNhds x} (f : U ⟶ₛ V) (g : V ⟶ₛ W) (y : ↥ U.0)
-        → ⟦ f ≫⟨ ⌜ OpenNhds x ⌝ₛ ⟩ g ⟧ y ≡ ⟦ g ⟧ (⟦ f ⟧ y)
-    unfolding CategoryStruct-comp DFunLike.coe ◌∈ᵖ◌
-    comp_apply f g y = refl
+  pub comp_apply {ℓ} : {X : TopCat {ℓ}} {U V W : Opens (↥₁ X)} (f : U ⟶ₛ V) (g : V ⟶ₛ W) (x : ↥ U)
+      → ⟦ f ≫⟨ ⌜ Opens (↥₁ X) ⌝ₛ ⟩ g ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
+  unfolding CategoryStruct-comp DFunLike.coe ◌∈ᵖ◌
+  comp_apply f g x = refl
 
-  mod _ {ℓ} {X : TopCat {ℓ}} {x : ↥₁ X} (U V : OpenNhds x) where
+  mod _ {ℓ} {X : TopCat {ℓ}} (U V : Opens (↥₁ X)) where
+    -- We now construct as morphisms various inclusions of open sets.
+
     -- The inclusion `U ⊓ V ⟶ U` as a morphism in the category of open sets.
     unfoldable pub inf_le_left : U ⊓ V ⟶ₛ U
-    inf_le_left = hom_of_le inf-le_left
+    inf_le_left = Le.le-hom inf-le_left
 
     -- The inclusion `U ⊓ V ⟶ V` as a morphism in the category of open sets.
     unfoldable pub inf_le_right : U ⊓ V ⟶ₛ V
-    inf_le_right = hom_of_le inf-le_right
+    inf_le_right = Le.le-hom inf-le_right
 
-  unfoldable abbrev pub inclusion-cast {ℓ} :
-      {a : TopCat {ℓ}} {b : ↥₁ a}
-      (x : Preorder.small_category
-          (Subtype λ (U : Opens (↥₁ a)). b ∈ᵖ U)
-          ⦃oα = Subtype.preorder (b ∈ᵖ◌)⦄
-        ⥤ ⌜ Opens (↥₁ a) ⌝ₛ)
-      → ⌜ OpenNhds b ⌝ₛ ⥤ ⌜ Opens (↥₁ a) ⌝ₛ
-  unfolding ◌≤ᵖ◌
-  inclusion-cast x = x
+  -- The inclusion `U i ⟶ ⨆ U` as a morphism in the category of open sets.
+  unfoldable pub le_supr {ℓ κ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ {X : TopCat {ℓ}} (U : ι → Opens (↥₁ X)) (i : ι) → U i ⟶ₛ ⨆ U
+  le_supr U i = Le.le-hom (le-i_sup U i)
 
-  mod _ {ℓ} {X : TopCat {ℓ}} (x : ↥₁ X) where
-    -- The inclusion functor from open neighborhoods of `x`
-    -- to open sets in the ambient topological space.
-    abbrev pub inclusion : ⌜ OpenNhds x ⌝ₛ ⥤ ⌜ Opens (↥₁ X) ⌝ₛ
-    inclusion =
-        inclusion-cast (
-          Monotone.functor ⦃oX = Subtype.preorder (x ∈ᵖ◌)⦄ {f = λ a. a.0}
-            (Subtype.mono_coe (x ∈ᵖ◌)))
+  mod _ {ℓ} {X : TopCat {ℓ}} (U : Opens (↥₁ X)) where
+    -- The inclusion `⊥ₒ ⟶ U` as a morphism in the category of open sets.
+    unfoldable pub bot_le : ⊥ₒ ⟶ₛ U
+    bot_le = Le.le-hom bot-le
 
-    pub inclusion-obj : (U : Opens (↥₁ X)) (p : x ∈ U) → inclusion.obj (U, p) ≡ U
-    unfolding inclusion-cast
-    inclusion-obj U p = refl
+    -- The inclusion `U ⟶ ⊤` as a morphism in the category of open sets.
+    unfoldable pub le_top : U ⟶ₛ ⊤
+    le_top = Le.le-hom le-top
 
-  pub is_open_embedding {ℓ} :
-      {X : TopCat {ℓ}} {x : ↥₁ X} (U : OpenNhds x) → IsOpenEmbedding ⟦ Opens.inclusion' U.0 ⟧
-  is_open_embedding U = Opens.is_open_embedding _
+    pub inf_le_left_apply : (V : Opens (↥₁ X)) (x : ↥ (U ⊓ V))
+        → ⟦ inf_le_left U V ⟧ x ≡ (x.0, unfold ◌≤ᵖ◌ in inf-le_left {b = V} ⬝ x.0 ⬝ x.1)
+    unfolding DFunLike.coe
+    inf_le_left_apply V x = refl
 
-pub from OpenNhds use
-    partial_order as OpenNhds-partial_order, lattice as OpenNhds-lattice,
-    order_top as OpenNhds-order_top, inhabited as OpenNhds-inhabited,
-    opens_nhds-fun_like as OpenNhds-opens_nhds-fun_like,
-    opens_nhds-fun_like-coe as OpenNhds-opens_nhds-fun_like-coe
+    pub inf_le_left_apply_mk : (V : Opens (↥₁ X)) (x : ↥₁ X) (m : x ∈ U ⊓ V)
+        → ⟦ inf_le_left U V ⟧ (x, m) ≡ (x, unfold ◌≤ᵖ◌ in inf-le_left {b = V} ⬝ x ⬝ m)
+    unfolding DFunLike.coe
+    inf_le_left_apply_mk V x m = refl
 
-pub mod PLift where
-  unfoldable abbrev pub cast_opens_le {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds (⟦ a₃ ⟧ a₄)}
-      (x : PLift⁰ (a₅ ≤ᵖ a₆))
-      → PLift⁰ (a₅.0 ≤ᵖ a₆.0)
-  unfolding ◌≤ᵖ◌
-  cast_opens_le x = x
+  pub le_supr_apply_mk {ℓ κ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ {X : TopCat {ℓ}} (U : ι → Opens (↥₁ X)) (i : ι) (x : ↥₁ X)
+      (m : x ∈ U i)
+      → ⟦ le_supr U i ⟧ (x, m) ≡ (x, unfold ◌≤ᵖ◌ in le-i_sup U i ⬝ x ⬝ m)
+  unfolding DFunLike.coe
+  le_supr_apply_mk U i x m = refl
 
-abbrev pub via_opens {ℓ} :
-    {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds (⟦ a₃ ⟧ a₄)}
-    (x : ((Preorder.small_category (OpenNhds (⟦ a₃ ⟧ a₄))).Hom a₅ a₆).carrier)
-    → ((Preorder.small_category (Opens (↥₁ a₂))).Hom a₅.0 a₆.0).carrier
-via_opens x = record { lower = PLift.cast_opens_le x.lower }
-
-pub mod PLift where
-  unfoldable abbrev pub cast_opens_map_nhds {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds (⟦ a₃ ⟧ a₄)}
-      (x : PLift⁰ ((Opens.map a₃).obj a₅.0 ≤ᵖ (Opens.map a₃).obj a₆.0))
-      → PLift⁰ (
-          ⟮ (Opens.map a₃).obj a₅.0 ∶ (a₄ ∈ᵖ◌) ， (unfold DFunLike.coe OrderHom.of_class Set
-              SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
-            a₅.1) ⟯
-          ≤ᵖ ((Opens.map a₃).obj a₆.0,
-              unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
-                a₆.1))
-  unfolding ◌≤ᵖ◌
-  cast_opens_map_nhds x = x
-
-pub mod OpenNhds where
-  abbrev pub map-via_open_nhds_hom {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds (⟦ a₃ ⟧ a₄)}
-      (x : ((Preorder.small_category (Opens (↥₁ a₁))).Hom
-        ((Opens.map a₃).obj a₅.0)
-        ((Opens.map a₃).obj a₆.0)).carrier)
-      → ((Preorder.small_category (OpenNhds a₄)).Hom
-          ((Opens.map a₃).obj a₅.0,
-            unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in a₅.1)
-          ((Opens.map a₃).obj a₆.0,
-            unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
-              a₆.1)).carrier
-  map-via_open_nhds_hom {a₅} {a₆} x = record {
-    lower = PLift.cast_opens_map_nhds {a₅ = a₅} {a₆ = a₆} x.lower;
-  }
-
-  mod _ {ℓ} {X Y : TopCat {ℓ}} (f : X ⟶ Y) (x : ↥₁ X) where
-    -- The preimage functor from neighborhoods of `f x` to neighborhoods of `x`.
-    abbrev pub map : ⌜ OpenNhds (⟦ f ⟧ x) ⌝ₛ ⥤ ⌜ OpenNhds x ⌝ₛ
-    map = record {
-      obj = λ U. ((Opens.map f).obj U.0,
-          unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in U.1);
-      map = λ X Y i. ⇑ (
-          map-via_open_nhds_hom {a₅ = X} {a₆ = Y}
-            (⇓ (Opens.map f $₁ ⇑ {F = X.0 ⟶ₛ Y.0} (via_opens (⇓ i)))));
-      map_id' =
-          unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ _. in_refl;
-      map_comp' =
-          unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ _ _ _ _ _. in_refl;
-    }
-
-    pub map-obj : (U : Opens (↥₁ Y)) (q : ⟦ f ⟧ x ∈ U)
-        → map.obj (U, q) ≡ ((Opens.map f).obj U,
-            unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in q)
-    map-obj U q = refl
-
-  mod _ {ℓ} {X : TopCat {ℓ}} (x : ↥₁ X) where
-    pub map-id-obj : (U : OpenNhds (⟦ 𝟙ˡ X ⟧ x))
-        → (map (𝟙ˡ X) x).obj U
-          ≡ (U.0, unfold CategoryStruct-id ContinuousMap.id DFunLike.coe in U.1)
-    unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe OrderHom.of_class Set SetLike.coe
-        TopCat.Hom.frame_hom ◌∈ᵖ◌
-    map-id-obj U = refl
-
-    pub map-id-obj' : (U : Set (↥₁ X)) (p : IsOpen U) (q : ⟦ 𝟙ˡ X ⟧ x ∈ Opens.mk U p)
-        → (map (𝟙ˡ X) x).obj (record { carrier = U; is_open'' = p }, q)
-          ≡ (record { carrier = U; is_open'' = p },
-              unfold CategoryStruct-id ContinuousMap.id DFunLike.coe in q)
-    unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe OrderHom.of_class Set SetLike.coe
-        TopCat.Hom.frame_hom ◌∈ᵖ◌
-    map-id-obj' U p q = refl
-
-pub mod Opposite where
-  unfoldable abbrev pub cast_top_cat {ℓ} :
-      {a : TopCat {ℓ}} {b : ↥₁ a} (x : (OpenNhds b) ᵒᵖ) → (OpenNhds (⟦ 𝟙ˡ a ⟧ b)) ᵒᵖ
-  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe
-  cast_top_cat x = x
-
-pub mod OpenNhds where
-  mod _ {ℓ} {X : TopCat {ℓ}} (x : ↥₁ X) (U : (OpenNhds x) ᵒᵖ) where
-    pub map-id-obj-unop : (map (𝟙ˡ X) x).obj (Opposite.cast_top_cat U).unop ≡ U.unop
-    unfolding Opposite.cast_top_cat
-    map-id-obj-unop = map-id-obj x (Opposite.cast_top_cat U).unop
-
-    pub op-map-id-obj : (Functor.op (map (𝟙ˡ X) x)).obj (Opposite.cast_top_cat U) ≡ U
-    unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe OrderHom.of_class Set SetLike.coe
-        TopCat.Hom.frame_hom ◌∈ᵖ◌
-    op-map-id-obj = refl
-
-  mod _ {ℓ} {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {a₄ : ↥₁ a₁} {a₅ : OpenNhds (⟦ a₃ ⟧ a₄)} where
-    unfoldable abbrev pub inclusion_map_iso-cast :
-        (x : (inclusion (⟦ a₃ ⟧ a₄) ⋙ Opens.map a₃).obj a₅
-          ⟶ₛ (inclusion (⟦ a₃ ⟧ a₄) ⋙ Opens.map a₃).obj a₅)
-        → (inclusion (⟦ a₃ ⟧ a₄) ⋙ Opens.map a₃).obj a₅ ⟶ₛ (map a₃ a₄ ⋙ inclusion a₄).obj a₅
+  mod _ {ℓ} (X₁ : TopCat {ℓ}) {X₂ Y : Opens (↥₁ X₁)} (i : X₂ ⟶ₛ Y) where
+    pub to_top_cat-val-mem : (x : ↥ X₂) → x.0 ∈ Y
     unfolding ◌≤ᵖ◌
-    inclusion_map_iso-cast x = x
+    to_top_cat-val-mem x = Quiver.Hom-le i ⬝ x.0 ⬝ x.1
 
-    unfoldable abbrev pub inclusion_map_iso-cast_inv :
-        (x : (map a₃ a₄ ⋙ inclusion a₄).obj a₅ ⟶ₛ (map a₃ a₄ ⋙ inclusion a₄).obj a₅)
-        → (map a₃ a₄ ⋙ inclusion a₄).obj a₅ ⟶ₛ (inclusion (⟦ a₃ ⟧ a₄) ⋙ Opens.map a₃).obj a₅
-    unfolding ◌≤ᵖ◌
-    inclusion_map_iso-cast_inv x = x
+    pub to_top_cat-Continuous-to_fun :
+        Continuous {Y = ↥ Y} λ (x : ↥ X₂). (x.0, unfold ◌≤ᵖ◌ in Quiver.Hom-le i ⬝ x.0 ⬝ x.1)
+    to_top_cat-Continuous-to_fun =
+        (IsEmbedding.Continuous-iff IsEmbedding.subtype_val).1 Continuous.induced_dom
 
-  -- `Opens.map f` and `map f` form a commuting square (up to natural isomorphism)
-  -- with the inclusion functors into `Opens X`.
-  unfoldable pub inclusion_map_iso {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y) (x : ↥₁ X)
-      → inclusion (⟦ f ⟧ x) ⋙ Opens.map f ≅ᶠ map f x ⋙ inclusion x
-  unfolding CategoryStruct-comp ◌≤ᵖ◌
-  inclusion_map_iso f x =
-      NatIso.of_components
-        (λ U. record {
-          hom = inclusion_map_iso-cast {a₅ = U} (𝟙ₛ ((inclusion (⟦ f ⟧ x) ⋙ Opens.map f).obj U));
-          inv = inclusion_map_iso-cast_inv {a₅ = U} (𝟙ₛ ((map f x ⋙ inclusion x).obj U));
-          hom_inv_id' = in_refl;
-          inv_hom_id' = in_refl;
-        })
-        λ _ _ _. in_refl
-
-  unfoldable abbrev pub inclusion_map_iso-hom-cast {ℓ} :
-      {a b : TopCat {ℓ}} {c : a ⟶ b} {d : ↥₁ a}
-      (x : inclusion (⟦ c ⟧ d) ⋙ Opens.map c ⟹ inclusion (⟦ c ⟧ d) ⋙ Opens.map c)
-      → inclusion (⟦ c ⟧ d) ⋙ Opens.map c ⟹ map c d ⋙ inclusion d
-  unfolding ◌≤ᵖ◌
-  inclusion_map_iso-hom-cast x = x
-
-  pub inclusion_map_iso-hom {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y) (x : ↥₁ X)
-      → (inclusion_map_iso f x).hom
-        ≡ inclusion_map_iso-hom-cast (𝟙ₛ (inclusion (⟦ f ⟧ x) ⋙ Opens.map f))
-  inclusion_map_iso-hom f x = refl
-
-  unfoldable abbrev pub inclusion_map_iso-inv-cast {ℓ} :
-      {a b : TopCat {ℓ}} {c : a ⟶ b} {d : ↥₁ a} (x : map c d ⋙ inclusion d ⟹ map c d ⋙ inclusion d)
-      → map c d ⋙ inclusion d ⟹ inclusion (⟦ c ⟧ d) ⋙ Opens.map c
-  unfolding ◌≤ᵖ◌
-  inclusion_map_iso-inv-cast x = x
-
-  pub inclusion_map_iso-inv {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y) (x : ↥₁ X)
-      → (inclusion_map_iso f x).inv ≡ inclusion_map_iso-inv-cast (𝟙ₛ (map f x ⋙ inclusion x))
-  inclusion_map_iso-inv f x = refl
-
-pub mod PLift where
-  unfoldable abbrev pub cast_opens {ℓ} :
-      {a : TopCat {ℓ}} {b : ↥₁ a} {c d : OpenNhds b} (x : PLift⁰ (c ≤ᵖ d)) → PLift⁰ (c.0 ≤ᵖ d.0)
-  unfolding ◌≤ᵖ◌
-  cast_opens x = x
-
-pub mod IsOpenMap where
-  abbrev pub functor_nhds-via_opens_hom {ℓ} :
-      {a : TopCat {ℓ}} {b : ↥₁ a} {c d : OpenNhds b}
-      (x : ((Preorder.small_category (OpenNhds b)).Hom c d).carrier)
-      → ((Preorder.small_category (Opens (↥₁ a))).Hom c.0 d.0).carrier
-  functor_nhds-via_opens_hom x = record { lower = PLift.cast_opens x.lower }
-
-pub mod PLift where
-  unfoldable abbrev pub cast_open_map_nhds {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsOpenMap ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : PLift⁰ ((IsOpenMap.functor h).obj a₅.0 ≤ᵖ (IsOpenMap.functor h).obj a₆.0))
-      → PLift⁰ (
-          ⟮◌，◌⟯ {p = ⟦ a₃ ⟧ a₄ ∈ᵖ◌}
-            ((IsOpenMap.functor h).obj a₅.0)
-            (unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in in_ex a₄ (in_and a₅.1 in_refl))
-          ≤ᵖ ((IsOpenMap.functor h).obj a₆.0,
-              unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in in_ex a₄ (in_and a₆.1 in_refl)))
-  unfolding ◌≤ᵖ◌
-  cast_open_map_nhds x = x
-
-pub mod IsOpenMap where
-  abbrev pub functor_nhds-via_open_nhds_hom {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsOpenMap ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : ((Preorder.small_category (Opens (↥₁ a₂))).Hom
-        ((functor h).obj a₅.0)
-        ((functor h).obj a₆.0)).carrier)
-      → ((Preorder.small_category (OpenNhds (⟦ a₃ ⟧ a₄))).Hom
-          ((functor h).obj a₅.0,
-            unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in in_ex a₄ (in_and a₅.1 in_refl))
-          ((functor h).obj a₆.0,
-            unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in in_ex a₄ (in_and a₆.1 in_refl))).carrier
-  functor_nhds-via_open_nhds_hom {a₅} {a₆} x = record {
-    lower = PLift.cast_open_map_nhds {a₅ = a₅} {a₆ = a₆} x.lower;
+  -- The functor from open sets in `X` to `TopCat`,
+  -- realizing each open set as a topological space itself.
+  abbrev pub to_top_cat {ℓ} : (X : TopCat {ℓ}) → ⌜ Opens (↥₁ X) ⌝ₛ ⥤ ⌜ TopCat {ℓ} ⌝
+  to_top_cat X = record {
+    obj = λ U. record { carrier = ⟨ ↥ U ⟩; str = Subtype.topological_space };
+    map = λ _ _ i. TopCat.of_hom (record {
+      to_fun = λ x. (x.0, to_top_cat-val-mem X i x);
+      continuous_to_fun' = to_top_cat-Continuous-to_fun X i;
+    });
+    map_id' = unfold CategoryStruct-id ContinuousMap.id Set TopCat-carrier ◌≤ᵖ◌ in λ _. in_refl;
+    map_comp' =
+        unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier ◌≤ᵖ◌ in λ _ _ _ _ _. in_refl;
   }
 
-  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsOpenMap ⟦ f ⟧) (x : ↥₁ X) where
-    -- An open map `f : X ⟶ Y` induces a functor `OpenNhds x ⥤ OpenNhds (f x)`.
-    unfoldable pub functor_nhds : ⌜ OpenNhds x ⌝ₛ ⥤ ⌜ OpenNhds (⟦ f ⟧ x) ⌝ₛ
-    unfolding Set Set.image SetLike.coe ◌∈ᵖ◌
-    functor_nhds = record {
-      obj = λ U. ((functor {f = f} h).obj U.0,
-          unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in in_ex x (in_and U.1 in_refl));
-      map = λ X Y i. ⇑ (
-          functor_nhds-via_open_nhds_hom {a₃ = f} {h = h} {a₄ = x} {a₅ = X} {a₆ = Y} (
-            ⇓ (
-              functor {f = f} h
-              $₁ ⇑ {F = X.0 ⟶ₛ Y.0} (functor_nhds-via_opens_hom {b = x} {c = X} {d = Y} (⇓ i)))));
-      map_id' = λ _. in_refl;
-      map_comp' = λ _ _ _ _ _. in_refl;
-    }
+  pub to_top_cat-map {ℓ} : (X : TopCat {ℓ}) {U V : Opens (↥₁ X)} {f : U ⟶ₛ V} {x : ↥₁ X} {h : x ∈ U}
+      → ⟦ to_top_cat X $₁ f ⟧ (⇑ (x, h)) ≡ ⇑ (x, unfold ◌≤ᵖ◌ in Quiver.Hom-le f ⬝ x ⬝ h)
+  unfolding ContinuousMap.cast_to_top_cat_of DFunLike.coe
+  to_top_cat-map X = refl
 
-    pub functor_nhds-obj-coe : (U : OpenNhds x) → (functor_nhds.obj U).0 ≡ (functor h).obj U.0
-    unfolding functor_nhds
-    functor_nhds-obj-coe U = refl
+  unfoldable abbrev pub inclusion'-cast {ℓ} :
+      {a : TopCat {ℓ}} {b : Opens (↥₁ a)} (x : TopCat.of ⟨ ↥ b ⟩ ⟶ TopCat.of ⟨ ↥₁ a ⟩)
+      → (to_top_cat a).obj b ⟶ a
+  unfolding Set TopCat-carrier
+  inclusion'-cast x = x
 
-pub mod PLift where
-  unfoldable abbrev pub cast_open_map_functor_le {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsOpenMap ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : PLift⁰ ((IsOpenMap.functor_nhds h a₄).obj a₅ ≤ᵖ (IsOpenMap.functor_nhds h a₄).obj a₆))
-      → PLift⁰ ((IsOpenMap.functor h).obj a₅.0 ≤ᵖ (IsOpenMap.functor h).obj a₆.0)
-  unfolding IsOpenMap.functor_nhds ◌≤ᵖ◌
-  cast_open_map_functor_le x = x
+  -- The inclusion map from an open subset to the whole space, as a morphism in `TopCat`.
+  abbrev pub inclusion' {ℓ} : {X : TopCat {ℓ}} (U : Opens (↥₁ X)) → (to_top_cat X).obj U ⟶ X
+  inclusion' U =
+      inclusion'-cast {b = U}
+        (TopCat.of_hom (record { to_fun = λ a. a.0; continuous_to_fun' = continuous-Subtype-val }))
 
-pub mod IsOpenMap where
-  abbrev pub functor_nhds-map-via_opens_hom {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsOpenMap ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : ((Preorder.small_category (OpenNhds (⟦ a₃ ⟧ a₄))).Hom
-        ((functor_nhds h a₄).obj a₅)
-        ((functor_nhds h a₄).obj a₆)).carrier)
-      → ((Preorder.small_category (Opens (↥₁ a₂))).Hom
-          ((functor h).obj a₅.0)
-          ((functor h).obj a₆.0)).carrier
-  functor_nhds-map-via_opens_hom x = record { lower = PLift.cast_open_map_functor_le x.lower }
+  unfoldable abbrev pub inclusion'-hom_apply-cast {ℓ} :
+      {a : TopCat {ℓ}} {b : Opens (↥₁ a)} (x : ↥₁ ((to_top_cat a).obj b) →ᶜ ↥₁ a) → ↥ b →ᶜ ↥₁ a
+  unfolding Set TopCat-carrier
+  inclusion'-hom_apply-cast x = x
 
-  pub functor_nhds-map {ℓ} :
-      {X₁ Y₁ : TopCat {ℓ}} {f : X₁ ⟶ Y₁} (h : IsOpenMap ⟦ f ⟧) (x : ↥₁ X₁) {X₂ Y₂ : OpenNhds x}
-      (i : X₂ ⟶ₛ Y₂)
-      → ⇑ {F = (functor h).obj X₂.0 ⟶ₛ (functor h).obj Y₂.0}
-          (functor_nhds-map-via_opens_hom (⇓ (functor_nhds h x $₁ i)))
-        ≡ functor h $₁ ⇑ (functor_nhds-via_opens_hom (⇓ i))
-  functor_nhds-map h x i = refl
+  pub inclusion'-hom_apply {ℓ} : {X : TopCat {ℓ}} (U : Opens (↥₁ X))
+      → ⟦ inclusion'-hom_apply-cast (TopCat.Hom.hom (⇓ (inclusion' U))) ⟧ ≡ λ s. s.0
+  unfolding DFunLike.coe inclusion'-hom_apply-cast
+  inclusion'-hom_apply U = refl
 
-  -- An open map `f : X ⟶ Y` induces an adjunction between `OpenNhds x` and `OpenNhds (f x)`.
-  unfoldable pub adjunction_nhds {ℓ} :
-      {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsOpenMap ⟦ f ⟧) (x : ↥₁ X)
-      → functor_nhds h x ⊣ OpenNhds.map f x
-  unfolding DFunLike.coe functor_nhds OrderHom.of_class Set Set.image SetLike.coe
-      TopCat.Hom.frame_hom ◌∈ᵖ◌ ◌≤ᵖ◌
-  adjunction_nhds {X} {f} h x = record {
-    unit = ⇑ (record {
-      app = λ x'. hom_of_le (in_all₂ λ x hxU. in_ex x (in_and hxU in_refl));
-      naturality' = in_all₃ λ _ _ _. in_eq refl;
-    });
-    counit = ⇑ (record {
-      app = λ x'. hom_of_le (
-          in_all₂ λ x'' x₃.
-            obtain {P = λ w. w ∈ ⟦ ((OpenNhds.map f x).obj x').0 ⟧ × ⟦ f ⟧ w ≡ x''} (dec x₃)
-              λ (_ : ↥₁ X) (hfxV, hxy). rw (← hxy) hfxV);
-      naturality' = in_all₃ λ _ _ _. in_eq refl;
-    });
-    left_triangle_components' = λ _. in_eq refl;
-    right_triangle_components' = λ _. in_eq refl;
+  pub coe-inclusion' {ℓ} : {X : TopCat {ℓ}} {U : Opens (↥₁ X)} → ⟦ inclusion' U ⟧ ≡ λ a. (⇓ a).0
+  unfolding DFunLike.coe inclusion'-cast
+  coe-inclusion' = refl
+
+  pub is_open_embedding {ℓ} : {X : TopCat {ℓ}} (U : Opens (↥₁ X)) → IsOpenEmbedding ⟦ inclusion' U ⟧
+  unfolding DFunLike.coe inclusion'-cast SetLike.coe ◌∈ᵖ◌
+  is_open_embedding {X} U =
+      IsOpen.IsOpenEmbedding-subtype_val ⦃cX = X.carrier.coded⦄ ⦃tX = X.str⦄
+        (is_open' ⦃cα = X.carrier.coded⦄ ⦃tα = X.str⦄ U)
+
+  pub inclusion_top_iso-Continuous-to_fun {ℓ} : (X : TopCat {ℓ})
+      → Continuous {Y = ↥ (⊤ {α = Opens (↥₁ X)})}
+          λ (x : ↥₁ X). (x, unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in in_true)
+  unfolding IsOpenᵖ Set ◌∈ᵖ◌
+  inclusion_top_iso-Continuous-to_fun X = Continuous.def.1 λ x x'.
+      obtain {P = λ w. IsOpen w × (λ a. a.0) ⁻¹' w ≡ x} (dec x')
+        λ (_ : Set (↥₁ X)) (hS, hSU). rw (← hSU) hS
+
+  unfoldable abbrev pub inclusion_top_iso-cast {ℓ} :
+      {a : TopCat {ℓ}} (x : TopCat.of ⟨ ↥₁ a ⟩ ⟶ TopCat.of ⟨ ↥ (⊤ {α = Opens (↥₁ a)}) ⟩)
+      → a ⟶ (to_top_cat a).obj ⊤
+  unfolding Set TopCat-carrier
+  inclusion_top_iso-cast x = x
+
+  -- The inclusion of the top open subset (i.e. the whole space) is an isomorphism.
+  unfoldable pub inclusion_top_iso {ℓ} : (X : TopCat {ℓ}) → (to_top_cat X).obj ⊤ ≅ X
+  unfolding Set Set.univ SetLike.coe ◌∈ᵖ◌
+  inclusion_top_iso X = record {
+    hom = inclusion' ⊤;
+    inv = inclusion_top_iso-cast (TopCat.of_hom (record {
+      to_fun = λ x. (x, in_true);
+      continuous_to_fun' = inclusion_top_iso-Continuous-to_fun X;
+    }));
+    hom_inv_id' =
+        unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe IsOpenᵖ Set
+          TopCat-carrier in
+        in_refl;
+    inv_hom_id' =
+        unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe IsOpenᵖ Set
+          TopCat-carrier in
+        in_refl;
   }
 
-pub mod IsOpenEmbedding where
-  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsOpenEmbedding ⟦ f ⟧) (x : ↥₁ X) where
-    -- An open embedding `f : X ⟶ Y` induces a functor `OpenNhds x ⥤ OpenNhds (f x)`. We define
-    -- `functor_nhds` as
-    -- `IsOpenMap.functor_nhds {f = f} (is_open_map h) x`.
-    abbrev pub functor_nhds : ⌜ OpenNhds x ⌝ₛ ⥤ ⌜ OpenNhds (⟦ f ⟧ x) ⌝ₛ
-    functor_nhds = IsOpenMap.functor_nhds (is_open_map h) x
+pub from Opens use
+    opens_hom-fun_like as Opens-opens_hom-fun_like,
+    opens_hom-fun_like-coe as Opens-opens_hom-fun_like-coe
 
-    -- An open embedding `f : X ⟶ Y` induces an adjunction between `OpenNhds x` and
-    -- `OpenNhds (f x)`. We define `adjunction_nhds` as
-    -- `IsOpenMap.adjunction_nhds (is_open_map h) x`; `IsInducing.adjunction_nhds` is
-    -- an adjunction in the other direction.
-    abbrev pub adjunction_nhds : IsOpenMap.functor_nhds (is_open_map h) x ⊣ OpenNhds.map f x
-    adjunction_nhds = IsOpenMap.adjunction_nhds (is_open_map h) x
+pub mod TopCat where
+  pub mod Hom where
+    mod _ {ℓ} {X Y : TopCat {ℓ}} (f : X ⟶ Y) where
+      pub frame_hom-map-s_sup' : (x : Set (Opens (↥₁ Y)))
+          → Opens.mk
+              (⟦ f ⟧ ⁻¹' ⟦ s_sup x ⟧)
+              (IsOpen.preimage (ContinuousMap.continuous (hom (⇓ f))) (Opens.is_open (s_sup x)))
+            ≐ s_sup (
+                (λ U.
+                  Opens.mk
+                    (⟦ f ⟧ ⁻¹' ⟦ U ⟧)
+                    (IsOpen.preimage (ContinuousMap.continuous (hom (⇓ f))) (Opens.is_open U)))
+                '' x)
+      frame_hom-map-s_sup' x = in_eq (Opens.ext (
+            Set.ext λ y.
+              let g : Opens (↥₁ Y) → Opens (↥₁ X) = λ U. record {
+                carrier = ⟦ f ⟧ ⁻¹' ⟦ U ⟧;
+                is_open'' =
+                    IsOpen.preimage (ContinuousMap.continuous (hom (⇓ f))) (Opens.is_open U);
+              } in
+              (λ h.
+                  let h1 : ⟦ f ⟧ y ∈ s_sup x = unfold Set SetLike.coe ◌∈ᵖ◌ in h in
+                  obtain (Opens.mem-s_sup.0 h1) λ u (hu, hy).
+                    let hy' : y ∈ g u = unfold Set SetLike.coe ◌∈ᵖ◌ in hy in
+                    let r : y ∈ s_sup (g '' x) =
+                      Opens.mem-s_sup.1
+                        (∣ (g u, ((Set.mem-image g x (g u)).1 (∣ (u, (hu, refl)) ∣₁), hy')) ∣₁) in
+                    unfold ◌∈ᵖ◌ in r,
+                λ h.
+                  let h1 : y ∈ s_sup (g '' x) = unfold ◌∈ᵖ◌ in h in
+                  obtain (Opens.mem-s_sup.0 h1) λ v (hv, hy).
+                    obtain ((Set.mem-image g x v).0 hv) λ u (hu, e).
+                      let hy2 : y ∈ g u = rw e hy in
+                      let hy3 : ⟦ f ⟧ y ∈ u = unfold Set SetLike.coe ◌∈ᵖ◌ in hy2 in
+                      let r : ⟦ f ⟧ y ∈ s_sup x = Opens.mem-s_sup.1 (∣ (u, (hu, hy3)) ∣₁) in
+                      unfold Set SetLike.coe ◌∈ᵖ◌ in r)))
 
-pub mod IsInducing where
-  pub functor_nhds-mem-functor_obj {ℓ} :
-      {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsInducing ⟦ f ⟧) (x : ↥₁ X) (U : OpenNhds x)
-      → ⟦ f ⟧ x ∈ functor_obj h U.0
-  functor_nhds-mem-functor_obj h x U = (mem-functor_obj_iff h _).1 U.1
-
-pub mod PLift where
-  unfoldable abbrev pub cast_inducing_nhds_le {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsInducing ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : PLift⁰ ((IsInducing.functor h).obj a₅.0 ≤ᵖ (IsInducing.functor h).obj a₆.0))
-      → PLift⁰ (
-          ⟮ (IsInducing.functor h).obj a₅.0 ∶ (⟦ a₃ ⟧ a₄
-            ∈ᵖ◌) ， IsInducing.functor_nhds-mem-functor_obj h a₄ a₅ ⟯
-          ≤ᵖ ((IsInducing.functor h).obj a₆.0, IsInducing.functor_nhds-mem-functor_obj h a₄ a₆))
-  unfolding ◌≤ᵖ◌
-  cast_inducing_nhds_le x = x
-
-pub mod IsInducing where
-  abbrev pub functor_nhds-via_open_nhds_hom_obj {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsInducing ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : ((Preorder.small_category (Opens (↥₁ a₂))).Hom
-        ((functor h).obj a₅.0)
-        ((functor h).obj a₆.0)).carrier)
-      → ((Preorder.small_category (OpenNhds (⟦ a₃ ⟧ a₄))).Hom
-          ((functor h).obj a₅.0, functor_nhds-mem-functor_obj h a₄ a₅)
-          ((functor h).obj a₆.0, functor_nhds-mem-functor_obj h a₄ a₆)).carrier
-  functor_nhds-via_open_nhds_hom_obj x = record { lower = PLift.cast_inducing_nhds_le x.lower }
-
-  -- An inducing map `f : X ⟶ Y` induces a functor `OpenNhds x ⥤ OpenNhds (f x)`.
-  unfoldable pub functor_nhds {ℓ} : {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsInducing ⟦ f ⟧) (x : ↥₁ X)
-      → ⌜ OpenNhds x ⌝ₛ ⥤ ⌜ OpenNhds (⟦ f ⟧ x) ⌝ₛ
-  unfolding ◌≤ᵖ◌
-  functor_nhds {f} h x =
-      let F = functor {f = f} h in
-      record {
-        obj = λ U. (F.obj U.0, ↔_mpr (mem-functor_obj_iff h _) U.1);
-        map = λ A B a. ⇑ (
-            functor_nhds-via_open_nhds_hom_obj {a₅ = A} {a₆ = B} (
-              ⇓ (
-                F
-                $₁ ⇑ {F = A.0 ⟶ₛ B.0}
-                    (IsOpenMap.functor_nhds-via_opens_hom {c = A} {d = B} (⇓ a)))));
-        map_id' = λ _. in_refl;
-        map_comp' = λ _ _ _ _ _. in_refl;
+      -- The FrameHom sending an open in `Y` to its preimage in `X`.
+      unfoldable pub frame_hom : FrameHom (Opens (↥₁ Y)) (Opens (↥₁ X))
+      frame_hom = record {
+        to_inf_top_hom = record {
+          to_inf_hom = record {
+            to_fun = λ U. record {
+              carrier = ⟦ f ⟧ ⁻¹' ⟦ U ⟧;
+              is_open'' = IsOpen.preimage (ContinuousMap.continuous (hom (⇓ f))) (Opens.is_open U);
+            };
+            map_inf'' = unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ in λ _ _. in_refl;
+          };
+          map_top'' = unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in in_refl;
+        };
+        map_s_sup'' = frame_hom-map-s_sup';
       }
 
-pub mod PLift where
-  unfoldable abbrev pub cast_open_nhds {ℓ} :
-      {a : TopCat {ℓ}} {b : ↥₁ a} {c d : OpenNhds b} (x : PLift⁰ (c.0 ≤ᵖ d.0)) → PLift⁰ (c ≤ᵖ d)
-  unfolding ◌≤ᵖ◌
-  cast_open_nhds x = x
+      pub coe-frame_hom-to_fun : (U : Opens (↥₁ Y)) → ⟦ ⟦ frame_hom ⟧ U ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ U ⟧
+      unfolding DFunLike.coe SetLike.coe frame_hom
+      coe-frame_hom-to_fun U = refl
 
-pub mod IsInducing where
-  abbrev pub functor_nhds-map-via_open_nhds_hom {ℓ} :
-      {a : TopCat {ℓ}} {b : ↥₁ a} {c d : OpenNhds b}
-      (x : ((Preorder.small_category (Opens (↥₁ a))).Hom c.0 d.0).carrier)
-      → ((Preorder.small_category (OpenNhds b)).Hom c d).carrier
-  functor_nhds-map-via_open_nhds_hom x = record { lower = PLift.cast_open_nhds x.lower }
+pub mod Opens where
+  mod _ {ℓ} {X Y : TopCat {ℓ}} (f : X ⟶ Y) where
+    -- `map f` gives the functor from open sets in Y to open set in X,
+    -- given by taking preimages under f.
+    abbrev pub map : ⌜ Opens (↥₁ Y) ⌝ₛ ⥤ ⌜ Opens (↥₁ X) ⌝ₛ
+    map = OrderHom.to_functor (OrderHom.of_class (TopCat.Hom.frame_hom f))
 
-pub mod PLift where
-  unfoldable abbrev pub cast_inducing_functor_le {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsInducing ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : PLift⁰ ((IsInducing.functor_nhds h a₄).obj a₅ ≤ᵖ (IsInducing.functor_nhds h a₄).obj a₆))
-      → PLift⁰ ((IsInducing.functor h).obj a₅.0 ≤ᵖ (IsInducing.functor h).obj a₆.0)
-  unfolding IsInducing.functor_nhds ◌≤ᵖ◌
-  cast_inducing_functor_le x = x
+    pub map_def-map-comp-down : (X' Y' Z : Opens (↥₁ Y)) (f' : X' ⟶ₛ Y') (g : Y' ⟶ₛ Z)
+        → mk
+            (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+            (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+          ≤ mk
+              (⟦ f ⟧ ⁻¹' ⟦ Z ⟧)
+              (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Z))
+    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    map_def-map-comp-down X' Y' Z f' g =
+        in_all λ x. in_all ((Quiver.Hom-le (f' ≫⟨ ⌜ Opens (↥₁ Y) ⌝ₛ ⟩ g) ⬝ ⟦ f ⟧ x) ⬝◌)
 
-pub mod IsInducing where
-  abbrev pub functor_nhds-map-via_opens_hom_obj {ℓ} :
-      {a₁ a₂ : TopCat {ℓ}} {a₃ : a₁ ⟶ a₂} {h : IsInducing ⟦ a₃ ⟧} {a₄ : ↥₁ a₁} {a₅ a₆ : OpenNhds a₄}
-      (x : ((Preorder.small_category (OpenNhds (⟦ a₃ ⟧ a₄))).Hom
-        ((functor_nhds h a₄).obj a₅)
-        ((functor_nhds h a₄).obj a₆)).carrier)
-      → ((Preorder.small_category (Opens (↥₁ a₂))).Hom
-          ((functor h).obj a₅.0)
-          ((functor h).obj a₆.0)).carrier
-  functor_nhds-map-via_opens_hom_obj x = record { lower = PLift.cast_inducing_functor_le x.lower }
+    pub map_def-le-fst : (X' Y' : Opens (↥₁ Y)) (f' : X' ⟶ₛ Y')
+        → mk
+            (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+            (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+          ≤ mk
+              (⟦ f ⟧ ⁻¹' ⟦ Y' ⟧)
+              (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Y'))
+    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    map_def-le-fst X' Y' f' = in_all λ x. in_all ((Quiver.Hom-le f' ⬝ ⟦ f ⟧ x) ⬝◌)
 
-  pub functor_nhds-map {ℓ} :
-      {X₁ Y₁ : TopCat {ℓ}} {f : X₁ ⟶ Y₁} (h : IsInducing ⟦ f ⟧) (x : ↥₁ X₁) {X₂ Y₂ : OpenNhds x}
-      (a : X₂.0 ⟶ₛ Y₂.0)
-      → ⇑ (functor_nhds-map-via_opens_hom_obj (⇓
-          (functor_nhds h x $₁ ⇑ {F = X₂ ⟶ₛ Y₂} (functor_nhds-map-via_open_nhds_hom (⇓ a)))))
-        ≡ functor h $₁ a
-  functor_nhds-map h x a = refl
+    pub map_def-le-snd : (Y' Z : Opens (↥₁ Y)) (g : Y' ⟶ₛ Z)
+        → mk
+            (⟦ f ⟧ ⁻¹' ⟦ Y' ⟧)
+            (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Y'))
+          ≤ mk
+              (⟦ f ⟧ ⁻¹' ⟦ Z ⟧)
+              (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Z))
+    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    map_def-le-snd Y' Z g = in_all λ x. in_all ((Quiver.Hom-le g ⬝ ⟦ f ⟧ x) ⬝◌)
 
-  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (h : IsInducing ⟦ f ⟧) (x : ↥₁ X) where
-    pub functor_nhds-obj-coe : (U : OpenNhds x) → ((functor_nhds h x).obj U).0 ≡ (functor h).obj U.0
-    unfolding functor_nhds functor_obj
-    functor_nhds-obj-coe U = refl
+    pub map_def-map-comp : (X' Y' Z : Opens (↥₁ Y)) (f' : X' ⟶ₛ Y') (g : Y' ⟶ₛ Z)
+        → ⇑
+            {F = mk
+                (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+                (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+              ⟶ₛ mk
+                  (⟦ f ⟧ ⁻¹' ⟦ Z ⟧)
+                  (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Z))}
+            (ULift.up (PLift.up⁰ (map_def-map-comp-down X' Y' Z f' g)))
+          ≐ ⇑
+              {F = mk
+                  (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+                  (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+                ⟶ₛ mk (⟦ f ⟧ ⁻¹' ⟦ Y' ⟧) (
+                    IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Y'))}
+              (ULift.up (PLift.up⁰ (map_def-le-fst X' Y' f')))
+            ≫ ⇑ (ULift.up (PLift.up⁰ (map_def-le-snd Y' Z g)))
+    map_def-map-comp _ _ _ _ _ = in_refl
 
-    -- An inducing map `f : X ⟶ Y` induces an adjunction between `OpenNhds (f x)` and `OpenNhds x`.
-    unfoldable pub adjunction_nhds : OpenNhds.map f x ⊣ functor_nhds h x
-    unfolding functor_nhds functor_obj ◌≤ᵖ◌
-    adjunction_nhds = record {
-      unit = ⇑ (
-          NatTrans.mk (λ U. hom_of_le (le_of_hom ((⇓ (adjunction h).unit).app U.0)))
-            (in_all₃ λ _ _ _. in_eq refl));
-      counit = ⇑ (
-          NatTrans.mk (λ U. hom_of_le (le_of_hom ((⇓ (adjunction h).counit).app U.0)))
-            (in_all₃ λ _ _ _. in_eq refl));
+    pub map_def-map-id-down : (X' : Opens (↥₁ Y))
+        → mk
+            (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+            (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+          ≤ mk
+              (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+              (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    map_def-map-id-down X' = in_all λ x. in_all ((Quiver.Hom-le (𝟙ₛ X') ⬝ ⟦ f ⟧ x) ⬝◌)
+
+    pub map_def-map-id : (X : Opens (↥₁ Y))
+        → ⇑
+            {F = mk
+                (⟦ f ⟧ ⁻¹' ⟦ X ⟧)
+                (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X))
+              ⟶ₛ mk
+                  (⟦ f ⟧ ⁻¹' ⟦ X ⟧)
+                  (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X))}
+            (ULift.up (PLift.up⁰ (map_def-map-id-down X)))
+          ≐ 𝟙ₛ (
+              mk
+                (⟦ f ⟧ ⁻¹' ⟦ X ⟧)
+                (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X)))
+    map_def-map-id _ = in_refl
+
+    pub map_def-down : (X' Y' : Opens (↥₁ Y)) (i : X' ⟶ₛ Y')
+        → mk
+            (⟦ f ⟧ ⁻¹' ⟦ X' ⟧)
+            (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open X'))
+          ≤ mk
+              (⟦ f ⟧ ⁻¹' ⟦ Y' ⟧)
+              (IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open Y'))
+    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    map_def-down X' Y' i = in_all λ x. in_all ((Quiver.Hom-le i ⬝ ⟦ f ⟧ x) ⬝◌)
+
+    pub map_def : map ≡ record {
+      obj = λ U. record {
+        carrier = ⟦ f ⟧ ⁻¹' ⟦ U ⟧;
+        is_open'' = IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) (is_open U);
+      };
+      map = λ X Y i. ⇑ (ULift.up (PLift.up⁰ (map_def-down X Y i)));
+      map_id' = map_def-map-id;
+      map_comp' = map_def-map-comp;
+    }
+    unfolding DFunLike.coe OrderHom.of_class TopCat.Hom.frame_hom
+    map_def = refl
+
+    pub map-coe : (U : Opens (↥₁ Y)) → ⟦ map.obj U ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ U ⟧
+    unfolding DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
+    map-coe U = refl
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} where
+    pub mem-map : {f : X ⟶ Y} {U : Opens (↥₁ Y)} {x : ↥₁ X}
+        → x ∈ (map f).obj U ↔ ⟦ TopCat.Hom.hom (⇓ f) ⟧ x ∈ U
+    unfolding DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+    mem-map = Iff.rfl
+
+    pub map-obj : (f : X ⟶ Y) (U : Set (↥₁ Y)) (p : IsOpen U)
+        → (map f).obj (record { carrier = U; is_open'' = p }) ≡ record {
+          carrier = ⟦ f ⟧ ⁻¹' U;
+          is_open'' = IsOpen.preimage (ContinuousMap.continuous (TopCat.Hom.hom (⇓ f))) p;
+        }
+    unfolding DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
+    map-obj f U p = refl
+
+    pub map-hom_of_le : (f : X ⟶ Y) {U V : Opens (↥₁ Y)} (e : U ≤ V)
+        → map f $₁ hom_of_le e
+          ≡ hom_of_le
+              unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+                  ◌≤ᵖ◌ in
+                in_all λ x. in_all ((e ⬝ ⟦ f ⟧ x) ⬝◌)
+    map-hom_of_le f e = refl
+
+  pub map-id-obj {ℓ} : {X : TopCat {ℓ}} (U : Opens (↥₁ X)) → (map (𝟙ˡ X)).obj U ≡ U
+  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe OrderHom.of_class Set SetLike.coe
+      TopCat.Hom.frame_hom ◌∈ᵖ◌
+  map-id-obj U = refl
+
+  pub map-id-obj' {ℓ} : {X : TopCat {ℓ}} (U : Set (↥₁ X)) (p : IsOpen U)
+      → (map (𝟙ˡ X)).obj (record { carrier = U; is_open'' = p })
+        ≡ record { carrier = U; is_open'' = p }
+  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe OrderHom.of_class Set SetLike.coe
+      TopCat.Hom.frame_hom ◌∈ᵖ◌
+  map-id-obj' U p = refl
+
+  mod _ {ℓ} {X : TopCat {ℓ}} (U : (Opens (↥₁ X)) ᵒᵖ) where
+    pub map-id-obj-unop : (map (𝟙ˡ X)).obj U.unop ≡ U.unop
+    map-id-obj-unop = map-id-obj _
+
+    pub op-map-id-obj : (Functor.op (map (𝟙ˡ X))).obj U ≡ U
+    op-map-id-obj = simp map-id-obj
+
+  pub map-top {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y) → (map f).obj ⊤ ≡ ⊤
+  unfolding DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat.Hom.frame_hom ⊤ᵖ ◌∈ᵖ◌
+  map-top f = refl
+
+  unfoldable abbrev pub le_map_top-cast {ℓ} :
+      {a b : TopCat {ℓ}} {c : a ⟶ b} {d : Opens (↥₁ a)} (x : d ⟶ₛ ⊤) → d ⟶ₛ (map c).obj ⊤
+  unfolding DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+  le_map_top-cast x = x
+
+  -- The inclusion `U ⟶ (map f).obj ⊤` as a morphism in the category of open sets.
+  unfoldable pub le_map_top {ℓ} :
+      {X Y : TopCat {ℓ}} (f : X ⟶ Y) (U : Opens (↥₁ X)) → U ⟶ₛ (map f).obj ⊤
+  le_map_top f U = le_map_top-cast (le_top U)
+
+  unfoldable abbrev pub map-comp-map-cast {ℓ} :
+      {a₁ a₂ a₃ : TopCat {ℓ}} {a₄ : a₁ ⟶ a₂} {a₅ : a₂ ⟶ a₃} {a₆ a₇ : Opens (↥₁ a₃)}
+      (x : (map a₄).obj ((map a₅).obj a₆) ⟶ₛ (map a₄).obj ((map a₅).obj a₇))
+      → (map (a₄ ≫ a₅)).obj a₆ ⟶ₛ (map (a₄ ≫ a₅)).obj a₇
+  unfolding CategoryStruct-comp DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom
+      ◌∈ᵖ◌
+  map-comp-map-cast x = x
+
+  mod _ {ℓ} {X Y Z : TopCat {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) where
+    pub map-comp-obj : (U : Opens (↥₁ Z)) → (map (f ≫ g)).obj U ≡ (map f).obj ((map g).obj U)
+    unfolding CategoryStruct-comp DFunLike.coe OrderHom.of_class Set SetLike.coe
+        TopCat.Hom.frame_hom ◌∈ᵖ◌
+    map-comp-obj U = refl
+
+    pub map-comp-obj' : (U : Set (↥₁ Z)) (p : IsOpen U)
+        → (map (f ≫ g)).obj (record { carrier = U; is_open'' = p })
+          ≡ (map f).obj ((map g).obj (record { carrier = U; is_open'' = p }))
+    unfolding CategoryStruct-comp DFunLike.coe OrderHom.of_class Set SetLike.coe
+        TopCat.Hom.frame_hom ◌∈ᵖ◌
+    map-comp-obj' U p = refl
+
+    pub map-comp-map : {U V : Opens (↥₁ Z)} (i : U ⟶ₛ V)
+        → map (f ≫ g) $₁ i ≡ map-comp-map-cast (map f $₁ map g $₁ i)
+    map-comp-map i = refl
+
+    pub map-comp-obj-unop :
+        (U : (Opens (↥₁ Z)) ᵒᵖ) → (map (f ≫ g)).obj U.unop ≡ (map f).obj ((map g).obj U.unop)
+    unfolding CategoryStruct-comp DFunLike.coe OrderHom.of_class Set SetLike.coe
+        TopCat.Hom.frame_hom ◌∈ᵖ◌
+    map-comp-obj-unop U = refl
+
+    pub op-map-comp-obj : (U : (Opens (↥₁ Z)) ᵒᵖ)
+        → (Functor.op (map (f ≫ g))).obj U ≡ (Functor.op (map f)).obj ((Functor.op (map g)).obj U)
+    unfolding CategoryStruct-comp DFunLike.coe OrderHom.of_class Set SetLike.coe
+        TopCat.Hom.frame_hom ◌∈ᵖ◌
+    op-map-comp-obj U = refl
+
+  pub map-i_sup {ℓ κ} :
+      {X Y : TopCat {ℓ}} (f : X ⟶ Y) {ι : Type κ} ⦃cι : Coded ι⦄ (U : ι → Opens (↥₁ Y))
+      → (map f).obj (⨆ U) ≡ ⨆ ((map f).obj ∘ U)
+  unfolding DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
+  map-i_sup f U =
+      ext (ap (Set.preimage ⟦ f ⟧) (coe-i_sup U) ∙ Set.preimage-i_union ∙ sym (coe-i_sup _))
+
+  -- The functor `Opens X ⥤ Opens X` given by taking preimages under the identity function
+  -- is naturally isomorphic to the identity functor.
+  unfoldable pub map_id {ℓ} : (X : TopCat {ℓ}) → map (𝟙ˡ X) ≅ᶠ 𝟭 ⌜ Opens (↥₁ X) ⌝ₛ
+  map_id X = record {
+    hom = ⇑ (record {
+      app = λ U. eq_to_hom (Preorder.small_category (Opens (↥₁ X)) ˢᵗ) (in_eq (map-id-obj U));
+      naturality' = in_all₃ λ _ _ _. in_refl;
+    });
+    inv = ⇑ (record {
+      app = λ U. eq_to_hom (Preorder.small_category (Opens (↥₁ X)) ˢᵗ) (in_eq (sym (map-id-obj U)));
+      naturality' = in_all₃ λ _ _ _. in_refl;
+    });
+    hom_inv_id' = in_refl;
+    inv_hom_id' = in_refl;
+  }
+
+  mod _ {ℓ} (X : TopCat {ℓ}) (U : Opens (↥₁ X)) where
+    pub map_id-hom-app :
+        (⇓ (map_id X).hom).app U
+        ≡ eq_to_hom ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ) (in_eq (map-id-obj U))
+    map_id-hom-app = refl
+
+    pub map_id-inv-app :
+        (⇓ (map_id X).inv).app U
+        ≡ eq_to_hom ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ) (in_eq (sym (map-id-obj U)))
+    map_id-inv-app = refl
+
+  pub map-id-eq {ℓ} : (X : TopCat {ℓ}) → map (𝟙ˡ X) ≡ 𝟭 ⌜ Opens (↥₁ X) ⌝ₛ
+  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe OrderHom.of_class Set SetLike.coe
+      TopCat.Hom.frame_hom ◌∈ᵖ◌
+  map-id-eq X = refl
+
+  mod _ {ℓ} {X Y Z : TopCat {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) where
+    -- The natural isomorphism between taking preimages under `f ≫ g`, and the composite
+    -- of taking preimages under `g`, then preimages under `f`.
+    unfoldable pub map_comp : map (f ≫ g) ≅ᶠ map g ⋙ map f
+    unfolding CategoryStruct-comp
+    map_comp = record {
+      hom = ⇑ (record {
+        app =
+            λ U. eq_to_hom (Preorder.small_category (Opens (↥₁ X)) ˢᵗ) (in_eq (map-comp-obj f g U));
+        naturality' = in_all₃ λ _ _ _. in_refl;
+      });
+      inv = ⇑ (record {
+        app = λ U.
+            eq_to_hom (Preorder.small_category (Opens (↥₁ X)) ˢᵗ)
+              (in_eq (sym (map-comp-obj f g U)));
+        naturality' = in_all₃ λ _ _ _. in_refl;
+      });
+      hom_inv_id' = in_refl;
+      inv_hom_id' = in_refl;
+    }
+
+    pub map_comp-hom-app : (U : Opens (↥₁ Z))
+        → (⇓ map_comp.hom).app U
+          ≡ eq_to_hom ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ) (in_eq (map-comp-obj f g U))
+    map_comp-hom-app U = refl
+
+    pub map_comp-inv-app : (U : Opens (↥₁ Z))
+        → (⇓ map_comp.inv).app U
+          ≡ eq_to_hom
+              ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ)
+              (in_eq (sym (map-comp-obj f g U)))
+    map_comp-inv-app U = refl
+
+    pub map-comp-eq : map (f ≫ g) ≡ map g ⋙ map f
+    unfolding CategoryStruct-comp DFunLike.coe OrderHom.of_class Set SetLike.coe
+        TopCat.Hom.frame_hom ◌∈ᵖ◌
+    map-comp-eq = refl
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} (f : X ⟶ Y) where
+    -- If two continuous maps `f g : X ⟶ Y` are equal,
+    -- then the functors `Opens Y ⥤ Opens X` they induce are isomorphic.
+    unfoldable pub map_iso : (g : X ⟶ Y) (h : f ≐ g) → map f ≅ᶠ map g
+    unfolding CategoryStruct-comp
+    map_iso g h =
+        NatIso.of_components
+          (λ U.
+            eq_to_iso ⌜ Opens (↥₁ X) ⌝ₛ
+              (in_eq ((map f).obj U ≡⟨ (λ i. (map (dec {P = f ≡ g} h i)).obj U) ⟩ (map g).obj U ∎)))
+          λ _ _ _. in_refl
+
+    pub map-eq : (g : X ⟶ Y) (h : f ≡ g) → map f ≡ map g
+    map-eq g h = ap map h
+
+    pub map_iso_refl :
+        (h : f ≐ f) → map_iso f h ≡ Iso.refl (⌜ Opens (↥₁ Y) ⌝ₛ ⥤ᶜ ⌜ Opens (↥₁ X) ⌝ₛ) (map f)
+    map_iso_refl h = refl
+
+    pub map_iso-hom-app : (g : X ⟶ Y) (h : f ≐ g) (U : Opens (↥₁ Y))
+        → (⇓ (map_iso g h).hom).app U
+          ≡ eq_to_hom
+              ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ)
+              (in_eq ((map f).obj U ≡⟨ (λ i. (map (dec {P = f ≡ g} h i)).obj U) ⟩ (map g).obj U ∎))
+    map_iso-hom-app g h U = refl
+
+    pub map_iso-inv-app : (g : X ⟶ Y) (h : f ≐ g) (U : Opens (↥₁ Y))
+        → (⇓ (map_iso g h).inv).app U
+          ≡ eq_to_hom
+              ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ)
+              unfold law in rw (out_eq h) in_refl
+    map_iso-inv-app g h U = refl
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} (H : X ≅ Y) where
+    -- A homeomorphism of spaces gives an equivalence of categories of open sets.
+    unfoldable pub map_map_iso : ⌜ Opens (↥₁ Y) ⌝ₛ ≌ ⌜ Opens (↥₁ X) ⌝ₛ
+    map_map_iso =
+        Equivalence.symm (OrderIso.equivalence (Homeomorph.opens_congr (TopCat.homeo_of_iso H)))
+
+    pub map_map_iso-functor : map_map_iso.functor ≡ map H.hom
+    unfolding DFunLike.coe Homeomorph.opens_congr map_map_iso comap OrderHom.of_class OrderIso.symm
+        RelIso.symm TopCat.Hom.frame_hom TopCat.homeo_of_iso
+    map_map_iso-functor = refl
+
+    pub map_map_iso-inverse : map_map_iso.inverse ≡ map H.inv
+    unfolding DFunLike.coe Homeomorph.opens_congr Homeomorph.symm map_map_iso comap
+        OrderHom.of_class TopCat.Hom.frame_hom TopCat.homeo_of_iso
+    map_map_iso-inverse = refl
+
+    pub map_map_iso-unit_iso-obj-eq : (U : Opens (↥₁ Y))
+        → (𝟭 ⌜ Opens (↥₁ Y) ⌝ₛ).obj U ≐ ((map_map_iso).functor ⋙ (map_map_iso).inverse).obj U
+    unfolding DFunLike.coe Homeomorph.opens_congr Homeomorph.symm map_map_iso comap OrderIso.symm
+        RelIso.symm SetLike.coe TopCat.Hom.frame_hom TopCat.homeo_of_iso
+    map_map_iso-unit_iso-obj-eq U = in_eq (ext (
+          Set.ext λ _.
+            simp (SetLike.mem-coe,
+                Iso.inv-hom-id_apply _ ⦃cF = TopCat.hom_coded⦄ ⦃f = _⦄
+                  ⦃conCF = TopCat.concrete_category {ℓ}⦄ _)
+              Iff.rfl))
+
+    pub map_map_iso-unit_iso :
+        (map_map_iso).unit_iso
+        ≡ NatIso.of_components
+            (λ U. eq_to_iso ⌜ Opens (↥₁ Y) ⌝ₛ (map_map_iso-unit_iso-obj-eq U))
+            unfold CategoryStruct-comp in λ _ _ _. in_refl
+    map_map_iso-unit_iso = refl
+
+    pub map_map_iso-counit_iso-obj-eq : (U : Opens (↥₁ X))
+        → ((map_map_iso).inverse ⋙ (map_map_iso).functor).obj U ≐ (𝟭 ⌜ Opens (↥₁ X) ⌝ₛ).obj U
+    unfolding DFunLike.coe Homeomorph.opens_congr Homeomorph.symm map_map_iso comap OrderIso.symm
+        RelIso.symm TopCat.homeo_of_iso
+    map_map_iso-counit_iso-obj-eq U = in_eq (ext (
+          Set.ext λ _.
+            simp
+              (Iso.hom-inv-id_apply _ ⦃cF = TopCat.hom_coded⦄ ⦃f = _⦄
+                  ⦃conCF = TopCat.concrete_category {ℓ}⦄ _,
+                SetLike.mem-coe)
+              Iff.rfl))
+
+    pub map_map_iso-counit_iso :
+        (map_map_iso).counit_iso
+        ≡ NatIso.of_components
+            (λ U. eq_to_iso ⌜ Opens (↥₁ X) ⌝ₛ (map_map_iso-counit_iso-obj-eq U))
+            unfold CategoryStruct-comp in λ _ _ _. in_refl
+    map_map_iso-counit_iso = refl
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} where
+    instance pub preserves_limit_carrier_map {κ} :
+        (f : X ⟶ Y) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄
+        (K : 𝒥 ⥤ ⌜ Opens (↥₁ Y) ⌝ₛ)
+        → PreservesLimit K (map f)
+    preserves_limit_carrier_map f K =
+        Limits.CompleteLattice.preserves_limit_finite_to_functor (TopCat.Hom.frame_hom f) K
+
+    instance pub preserves_limits_of_shape_carrier_map {κ} :
+        (f : X ⟶ Y) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄
+        → PreservesLimitsOfShape 𝒥 (map f)
+    preserves_limits_of_shape_carrier_map f =
+        PreservesLimitsOfShape.mk (preserves_limit_carrier_map f)
+
+    instance pub preserves_finite_limits_carrier_map : (f : X ⟶ Y) → PreservesFiniteLimits (map f)
+    preserves_finite_limits_carrier_map f =
+        PreservesFiniteLimits.mk
+          λ T i h. preserves_limits_of_shape_carrier_map f ⦃cJ = T.coded⦄ ⦃𝒥 = i⦄ ⦃finJ = h⦄
+
+    instance pub preserves_colimit_carrier_map {κ μ} :
+        (f : X ⟶ Y) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {κ, μ} J⦄ (K : 𝒥 ⥤ ⌜ Opens (↥₁ Y) ⌝ₛ)
+        → PreservesColimit K (map f)
+    preserves_colimit_carrier_map f K =
+        Limits.CompleteLattice.preserves_colimit_to_functor (TopCat.Hom.frame_hom f) K
+
+    instance pub preserves_colimits_of_shape_carrier_map {κ μ} :
+        (f : X ⟶ Y) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {κ, μ} J⦄
+        → PreservesColimitsOfShape 𝒥 (map f)
+    preserves_colimits_of_shape_carrier_map f =
+        PreservesColimitsOfShape.mk (preserves_colimit_carrier_map f)
+
+    instance pub preserves_colimits_of_size_carrier_map {κ μ} :
+        (f : X ⟶ Y) → PreservesColimitsOfSize {ℓ, ℓ, ℓ, ℓ, κ, μ} (map f)
+    preserves_colimits_of_size_carrier_map f =
+        PreservesColimitsOfSize.mk λ J i. preserves_colimits_of_shape_carrier_map f ⦃cJ = _⦄ ⦃𝒥 = i⦄
+
+    instance pub preserves_colimits_carrier_map : (f : X ⟶ Y) → PreservesColimits (map f)
+    preserves_colimits_carrier_map f =
+        PreservesColimitsOfSize.mk
+          λ Jc i. preserves_colimits_of_shape_carrier_map f ⦃cJ = Jc.coded⦄ ⦃𝒥 = i⦄
+
+pub from Opens use
+    preserves_limit_carrier_map as Opens-preserves_limit_carrier_map,
+    preserves_limits_of_shape_carrier_map as Opens-preserves_limits_of_shape_carrier_map,
+    preserves_finite_limits_carrier_map as Opens-preserves_finite_limits_carrier_map,
+    preserves_colimit_carrier_map as Opens-preserves_colimit_carrier_map,
+    preserves_colimits_of_shape_carrier_map as Opens-preserves_colimits_of_shape_carrier_map,
+    preserves_colimits_of_size_carrier_map as Opens-preserves_colimits_of_size_carrier_map,
+    preserves_colimits_carrier_map as Opens-preserves_colimits_carrier_map
+
+pub mod IsOpenMap where
+  -- If `f : X ⟶ Y` is a map of topological spaces and `U ⊆ V` are open subsets of `X` whose images
+  -- are open, this is the morphism `⟦ f ⟧ '' U ⟶ ⟦ f ⟧ '' V` in `Opens Y`. Useful for applications
+  -- to presheaves when we don't want to suppose that `f` is an open map.
+  unfoldable pub functor_map {ℓ} :
+      {X Y : TopCat {ℓ}} {f : X ⟶ Y} {U V : Opens (↥₁ X)} (HU : IsOpen (⟦ f ⟧ '' ⟦ U ⟧))
+      (HV : IsOpen (⟦ f ⟧ '' ⟦ V ⟧)) (le : U ≤ V)
+      → Opens.mk (⟦ f ⟧ '' ⟦ U ⟧) HU ⟶ₛ Opens.mk (⟦ f ⟧ '' ⟦ V ⟧) HV
+  unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  functor_map {U} {V} HU HV le =
+      ⇑ (ULift.up (PLift.up⁰ (Set.image_mono {s = ⟦ U ⟧} {t = ⟦ V ⟧} le)))
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsOpenMap ⟦ f ⟧) where
+    pub functor-is_open' : (U : Opens (↥₁ X)) → IsOpen (⟦ f ⟧ '' ⟦ U ⟧)
+    unfolding SetLike.coe
+    functor-is_open' U = IsOpenMap.unfold hf ⟦ U ⟧ U.is_open''
+
+    -- An open map `f : X ⟶ Y` induces a functor `Opens X ⥤ Opens Y`.
+    abbrev pub functor : ⌜ Opens (↥₁ X) ⌝ₛ ⥤ ⌜ Opens (↥₁ Y) ⌝ₛ
+    functor = record {
+      obj = λ U. record { carrier = ⟦ f ⟧ '' ⟦ U ⟧; is_open'' = functor-is_open' U };
+      map = λ U V h. functor_map {f = f} (functor-is_open' U) (functor-is_open' V) (⇓ h).lower.down;
+      map_id' = unfold CategoryStruct-id SetLike.coe in λ _. in_refl;
+      map_comp' = unfold CategoryStruct-comp SetLike.coe in λ _ _ _ _ _. in_refl;
+    }
+
+    pub coe-functor-obj : (U : Opens (↥₁ X)) → ⟦ functor.obj U ⟧ ≡ ⟦ f ⟧ '' ⟦ U ⟧
+    unfolding Set.image SetLike.coe
+    coe-functor-obj U = refl
+
+    -- An open map `f : X ⟶ Y` induces an adjunction between `Opens X` and `Opens Y`.
+    unfoldable pub adjunction : functor ⊣ Opens.map f
+    adjunction = record {
+      unit = record {
+        out = record {
+          app =
+              unfold DFunLike.coe OrderHom.of_class Set Set.image SetLike.coe TopCat.Hom.frame_hom
+                ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              λ _. hom_of_le (in_all₂ λ x hxU. in_ex x (in_and hxU in_refl));
+          naturality' = in_all₃ λ _ _ _. in_eq refl;
+        };
+      };
+      counit = record {
+        out = record {
+          app =
+              unfold DFunLike.coe OrderHom.of_class Set Set.image SetLike.coe TopCat.Hom.frame_hom
+                ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              λ _.
+                hom_of_le (in_all₂ λ y h. obtain (out_ex h) λ x hx. rw (← out_eq (hx ⬝₁)) (hx ⬝₀));
+          naturality' = in_all₃ λ _ _ _. in_eq refl;
+        };
+      };
       left_triangle_components' = λ _. in_eq refl;
       right_triangle_components' = λ _. in_eq refl;
     }
 
+    pub functor_full_of_mono : ⦃H : Mono f⦄ → Functor.Full functor
+    unfolding Set Set.image SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    functor_full_of_mono ⦃H⦄ = Functor.Full.mk λ _ Y. Surjective.fold λ i.
+        ∣ (hom_of_le (
+            in_all₂ λ x hx.
+              obtain {P = λ y. y ∈ ⟦ Y ⟧ × ⟦ f ⟧ y ≡ ⟦ f ⟧ x}
+                (dec (Quiver.Hom-le i ⬝ ⟦ f ⟧ x ⬝ in_ex x (in_and hx in_refl)))
+                λ y (hy, e). rw (← Injective.unfold ((TopCat.Mono-iff_Injective f).0 H) y x e) hy),
+          refl) ∣₁
+
+    pub functor_faithful : Functor.Faithful functor
+    functor_faithful = Functor.Faithful.mk λ _ _. Injective.fold λ a₁ a₂ _. Subsingleton.elim a₁ a₂
+
+pub mod IsOpenEmbedding where
+  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsOpenEmbedding ⟦ f ⟧) where
+    -- An open embedding `f : X ⟶ Y` induces a functor `Opens X ⥤ Opens Y`. We define
+    -- `functor` as `IsOpenMap.functor {f = f} (is_open_map hf)`.
+    abbrev pub functor : ⌜ Opens (↥₁ X) ⌝ₛ ⥤ ⌜ Opens (↥₁ Y) ⌝ₛ
+    functor = IsOpenMap.functor {f = f} (is_open_map hf)
+
+    pub functor-obj-Injective : Injective functor.obj
+    functor-obj-Injective = Injective.fold λ a b e. Opens.ext (
+        Injective.unfold (Set.image-Injective.1 (IsEmbedding.injective (to_is_embedding hf))) _ _
+          (sym (IsOpenMap.coe-functor-obj _ a) ∙ ap (λ U. ⟦ U ⟧) e ∙ IsOpenMap.coe-functor-obj _ b))
+
+  pub functor-obj-i_inf {ℓ κ} :
+      {X Y : TopCat {ℓ}} (f : X ⟶ Y) (hf : IsOpenEmbedding ⟦ f ⟧) {ι : Type κ} ⦃cι : Coded ι⦄
+      ⦃neι : Nonempty ι⦄ ⦃finι : Finite ι⦄ (g : ι → Opens (↥₁ X))
+      → (functor hf).obj (⨅ g) ≡ ⨅ λ (i : ι). (functor hf).obj (g i)
+  functor-obj-i_inf f hf g = Opens.ext (
+      simp (IsOpenMap.coe-functor-obj, Opens.coe-i_inf)
+        (InjOn.image-i_inter-eq (Injective.inj_on hf.injective')))
+
+pub mod IsInducing where
+  -- Given an inducing map `X ⟶ Y` and some `U : Opens X`, this is the union of all open sets
+  -- whose preimage is `U`. This is right adjoint to `Opens.map`.
+  unfoldable pub functor_obj {ℓ} :
+      {X Y : TopCat {ℓ}} {f : X ⟶ Y} → IsInducing ⟦ f ⟧ → (U : Opens (↥₁ X)) → Opens (↥₁ Y)
+  functor_obj {f} h U = s_sup (set_of λ s. (Opens.map f).obj s ≡ᵖ U)
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsInducing ⟦ f ⟧) where
+    pub map-functor_obj : (U : Opens (↥₁ X)) → (Opens.map f).obj (functor_obj hf U) ≡ U
+    unfolding DFunLike.coe functor_obj OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom ◌≤ᵖ◌
+    map-functor_obj U =
+        le_antisymm
+          (in_all₂ λ x a.
+            let a' : ⟦ f ⟧ x ∈ functor_obj {f = f} hf U = unfold Set ◌∈ᵖ◌ in a in
+            obtain (Opens.mem-s_sup.0 a') λ u (hu, hx).
+              let e : (Opens.map f).obj u ≡ U = out_eq unfold Set ◌∈ᵖ◌ in hu in
+              let hx' : x ∈ (Opens.map f).obj u = unfold Set ◌∈ᵖ◌ in hx in rw (← e) hx')
+          (in_all₂ λ x hx. obtain ((IsOpen-iff hf).0 U.is_open'') λ t (ht, e).
+            let h1 : x ∈ U.carrier = unfold Set ◌∈ᵖ◌ in hx in
+            let h2 : x ∈ ⟦ f ⟧ ⁻¹' t = rw e h1 in
+            let hfx : ⟦ f ⟧ x ∈ record { carrier = t; is_open'' = ht } = unfold Set ◌∈ᵖ◌ in h2 in
+            let h : ⟦ f ⟧ x ∈ functor_obj {f = f} hf U = Opens.mem-s_sup.1 (
+              ∣ (record { carrier = t; is_open'' = ht }, (unfold Set ◌∈ᵖ◌ in in_eq (Opens.ext e),
+                hfx)) ∣₁) in
+            unfold Set ◌∈ᵖ◌ in h)
+
+    pub mem-functor_obj_iff : (U : Opens (↥₁ X)) {x : ↥₁ X} → ⟦ f ⟧ x ∈ functor_obj hf U ↔ x ∈ U
+    unfolding DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+    mem-functor_obj_iff U {x} = out_iff (
+        Eq.mpr⁰ (rw (ap (x ∈ᵖ◌) (sym (map-functor_obj U))))
+          (enc_iff {P = ⟦ f ⟧ x ∈ functor_obj {f = f} hf U} Iff.rfl))
+
+    pub le-functor_obj_iff :
+        {U : Opens (↥₁ X)} {V : Opens (↥₁ Y)} → V ≤ functor_obj hf U ↔ (Opens.map f).obj V ≤ U
+    unfolding DFunLike.coe functor_obj OrderHom.of_class Set Set.Subsetᵖ Set.union SetLike.coe
+        TopCat.Hom.frame_hom ◌∈ᵖ◌ ◌≤ᵖ◌
+    le-functor_obj_iff {U} {V} =
+        (λ i. in_all₂ λ x hx. ↔_mp (mem-functor_obj_iff U) (i ⬝ ⟦ f ⟧ x ⬝ hx),
+          λ h. in_all₂ λ x hx. obtain ((IsOpen-iff hf).0 U.is_open'') λ t (ht, e).
+            Opens.mem-s_sup.1 (
+              ∣ (record { carrier = V.carrier ∪ t; is_open'' = IsOpen.union V.is_open'' ht },
+                (in_eq (Opens.ext (
+                    subst (λ s. ((Opens.map f).obj V).carrier ∪ s ≡ U.carrier) (sym e)
+                      (Set.union-eq_right.1 h))),
+                Set.mem-union_left {a = V.carrier} t hx)) ∣₁))
+
+    -- An inducing map `f : X ⟶ Y` induces a Galois insertion between `Opens Y` and `Opens X`.
+    unfoldable pub opens_gi : GaloisInsertion (Opens.map f).obj (functor_obj hf)
+    opens_gi = record {
+      choice = λ x _. (Opens.map f).obj x;
+      gc' = GaloisConnection.fold λ _ _. ↔_symm le-functor_obj_iff;
+      le_l_u' = λ U. ge_of_eq (map-functor_obj U);
+      choice_eq' = λ _ _. in_refl;
+    }
+
+    -- An inducing map `f : X ⟶ Y` induces a functor `Opens X ⥤ Opens Y`.
+    abbrev pub functor : ⌜ Opens (↥₁ X) ⌝ₛ ⥤ ⌜ Opens (↥₁ Y) ⌝ₛ
+    functor = record {
+      obj = functor_obj hf;
+      map = λ U _ h.
+          hom_of_le ((le-functor_obj_iff).1 (le_of_eq_of_le (map-functor_obj U) (Quiver.Hom-le h)));
+      map_id' = λ _. in_refl;
+      map_comp' = λ _ _ _ _ _. in_refl;
+    }
+
+  mod _ {ℓ} {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsInducing ⟦ f ⟧) where
+    pub functor-map : {U V : Opens (↥₁ X)} (h : U ⟶ₛ V)
+        → functor hf $₁ h
+          ≡ hom_of_le
+              unfold law in
+                ↔_mpr
+                  (le-functor_obj_iff hf)
+                  (le_of_eq_of_le (map-functor_obj hf U) (Quiver.Hom-le h))
+    functor-map h = refl
+
+    pub functor-obj : (U : Opens (↥₁ X)) → (functor hf).obj U ≡ functor_obj hf U
+    functor-obj U = refl
+
+    -- An inducing map `f : X ⟶ Y` induces an adjunction between `Opens Y` and `Opens X`.
+    unfoldable pub adjunction : Opens.map f ⊣ functor hf
+    adjunction = GaloisConnection.adjunction (opens_gi hf).gc'
+
+pub mod Opens where
+  mod _ {ℓ} {X : TopCat {ℓ}} (U : Opens (↥₁ X)) where
+    pub is_open_embedding-obj-top : (IsOpenEmbedding.functor (is_open_embedding U)).obj ⊤ ≡ U
+    unfolding SetLike.coe
+    is_open_embedding-obj-top = ext (
+        Set.image-univ
+        ∙ unfold DFunLike.coe Set TopCat-carrier ◌∈ᵖ◌ in
+          Subtype.range-coe ⦃cα = TopCat.carrier-coded {s = X}⦄)
+
+    pub inclusion'-map-eq-top : (map (inclusion' U)).obj U ≡ ⊤
+    unfolding OrderHom.of_class TopCat.Hom.frame_hom
+    inclusion'-map-eq-top =
+        ext
+          unfold DFunLike.coe Set SetLike.coe TopCat-carrier ◌∈ᵖ◌ in
+            Subtype.coe-preimage_self ⦃cα = TopCat.carrier-coded {s = X}⦄
+              (⟦◌⟧ ⦃d = set_like-coe ⦃cα = TopCat.carrier-coded {s = X}⦄ ⦃tα = TopCat-str X⦄⦄ U)
+
+    pub adjunction-counit-app_self :
+        (⇓ (IsOpenMap.adjunction (IsOpenEmbedding.is_open_map (is_open_embedding U))).counit).app U
+        ≡ eq_to_hom
+            ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ)
+            unfold law in
+              in_eq ((rw (Up.Opens.Opens.inclusion'-map-eq-top {ℓ})) ∙ is_open_embedding-obj-top)
+    adjunction-counit-app_self = refl
+
+  pub inclusion'-top-functor {ℓ} : (X : TopCat {ℓ})
+      → IsOpenEmbedding.functor (is_open_embedding ⊤) ≡ map (inclusion_top_iso X).inv
+  unfolding DFunLike.coe inclusion_top_iso OrderHom.of_class Set.image SetLike.coe
+      TopCat.Hom.frame_hom
+  inclusion'-top-functor X =
+      Functor.ext
+        (λ U. ext (
+          Set.ext λ x.
+            (λ h.
+                unfold ContinuousMap.cast_to_top_cat_of in
+                obtain (out_ex h) λ a h. rw (← out_eq ⦃c = X.carrier.coded⦄ (h ⬝₁)) (h ⬝₀),
+              λ h.
+                unfold ContinuousMap.cast_to_top_cat_of in in_ex (x, in_true) (in_and h in_refl))))
+        λ _ _ _. refl
+
+  pub functor-obj-map-obj {ℓ} :
+      {X Y : TopCat {ℓ}} {f : X ⟶ Y} (hf : IsOpenMap ⟦ f ⟧) (U : Opens (↥₁ Y))
+      → (IsOpenMap.functor hf).obj ((map f).obj U) ≡ (IsOpenMap.functor hf).obj ⊤ ⊓ U
+  unfolding DFunLike.coe OrderHom.of_class Set Set.image Set.inter Set.univ SetLike.coe
+      TopCat.Hom.frame_hom ◌∈ᵖ◌
+  functor-obj-map-obj hf U = ext (
+      Set.ext λ y.
+        (λ a.
+            obtain (out_ex a)
+              λ x h. rw (← out_eq (h ⬝₁)) (in_and (in_ex x (in_and in_true in_refl)) (h ⬝₀)),
+          λ a.
+            obtain (out_ex (a ⬝₀))
+              λ x h. rw (← out_eq (h ⬝₁)) (in_ex x (in_and (rw (out_eq (h ⬝₁)) (a ⬝₁)) in_refl))))
+
+  mod _ {ℓ} {X : TopCat {ℓ}} (U : Opens (↥₁ X)) where
+    pub Set-range-inclusion' : Set.range ⟦ inclusion' U ⟧ ≡ ⟦ U ⟧
+    unfolding Set.range ◌∈ᵖ◌
+    Set-range-inclusion' = Set.ext λ x.
+        (λ a. obtain (out_ex unfold Set in a) λ (y : ↥₁ ((to_top_cat X).obj U)) h.
+            rw (← out_eq {a = ⟦ inclusion' U ⟧ y} {b = x} h)
+              unfold DFunLike.coe Set TopCat-carrier in y.1,
+          λ h. unfold Set TopCat-carrier in in_ex (x, h) unfold DFunLike.coe in in_refl)
+
+    pub functor-map-eq-inf : (V : Opens (↥₁ X))
+        → (IsOpenEmbedding.functor (is_open_embedding U)).obj ((map (inclusion' U)).obj V) ≡ V ⊓ U
+    unfolding DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
+    functor-map-eq-inf V =
+        ext (simp (coe-inf, Set.image-preimage-eq-inter-range, Up.Opens.Opens.Set-range-inclusion'))
+
+  pub map-functor-eq' {ℓ} :
+      {X U : TopCat {ℓ}} (f : U ⟶ X) (hf : IsOpenEmbedding ⟦ f ⟧) (V : Opens (↥₁ U))
+      → (map f).obj ((IsOpenEmbedding.functor hf).obj V) ≡ V
+  unfolding DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
+  map-functor-eq' f hf V = ext (Set.preimage-image-eq ⟦ V ⟧ hf.injective')
+
+  unfoldable abbrev pub cast_top_cat {ℓ} :
+      {a : TopCat {ℓ}} {b : Opens (↥₁ a)} (x : Opens (↥ b)) → Opens (↥₁ ((to_top_cat a).obj b))
+  unfolding Set TopCat-carrier
+  cast_top_cat x = x
+
+  mod _ {ℓ} {X : TopCat {ℓ}} {U : Opens (↥₁ X)} (V : Opens (↥ U)) where
+    pub map-functor-eq :
+        (map (inclusion' U)).obj
+          ((IsOpenEmbedding.functor (is_open_embedding U)).obj (cast_top_cat V))
+        ≡ cast_top_cat V
+    map-functor-eq = simp map-functor-eq'
+
+    pub adjunction-counit-map-functor :
+        (⇓ (IsOpenMap.adjunction (IsOpenEmbedding.is_open_map (is_open_embedding U))).counit).app
+          ((IsOpenEmbedding.functor (is_open_embedding U)).obj (cast_top_cat V))
+        ≡ eq_to_hom
+            ((Preorder.small_category (Opens (↥₁ X))) ˢᵗ)
+            unfold Set TopCat-carrier in rw map-functor-eq in_refl
+    adjunction-counit-map-functor = refl
+
+  instance pub preserves_limits_of_shape_functor {ℓ κ} :
+      {X Y : TopCat {ℓ}} (f : X ⟶ Y) (hf : IsOpenEmbedding ⟦ f ⟧) {ι : Type κ} ⦃cι : Coded ι⦄
+      ⦃neι : Nonempty ι⦄ ⦃finι : Finite ι⦄
+      → PreservesLimitsOfShape ⌜ Discrete ι ⌝ₛ (IsOpenEmbedding.functor hf)
+  preserves_limits_of_shape_functor f hf =
+      PreservesLimitsOfShape.of_Discrete (IsOpenEmbedding.functor hf)
+        ⦃plF = λ g. PreservesLimit.of_PreservesLimit-Cone (Preorder.is_limit_i_inf g) (
+          ⟦ Equiv.symm (
+              Fan.is_limit_map_cone_equiv (IsOpenEmbedding.functor hf) g
+                (Fan.mk (⨅ g) λ i. hom_of_le (i_inf-le g i))) ⟧
+            (Preorder.is_limit_of_is_glb _ _ (
+              simp (Discrete.range-functor _, IsOpenEmbedding.functor-obj-i_inf _ hf)
+                IsGlb.i_inf)))⦄
+
+pub from Opens use preserves_limits_of_shape_functor as Opens-preserves_limits_of_shape_functor
+
+unfoldable abbrev pub cast_subtype {ℓ κ} :
+    {a₁ : TopCat {ℓ}} {α : ↥₁ a₁ → Type κ} {a₂ a₃ : Opens (↥₁ a₁)} {a₄ : a₂ ⟶ₛ a₃} {a₅ : ↥ a₂}
+    (x : α (⟦ a₄ ⟧ a₅).0)
+    → α a₅.0
+unfolding DFunLike.coe
+cast_subtype x = x
+
+pub mod AlgebraicGeometry where
+  pub mod ProjectiveSpectrum where
+    pub mod Proj where
+      unfoldable abbrev pub away_to_section-is_locally_fraction-cast_subtype_val {ℓ κ} :
+          {a₁ : TopCat {ℓ}} {α : ↥₁ a₁ → Type κ} {a₂ a₃ : Opens (↥₁ a₁)} {a₄ : a₃ ⟶ₛ a₂} {a₅ : ↥ a₃}
+          (x : α (⟦ a₄ ⟧ a₅).0)
+          → α a₅.0
+      unfolding DFunLike.coe
+      away_to_section-is_locally_fraction-cast_subtype_val x = x
+
+pub mod IsAffineOpen where
+  unfoldable abbrev pub algebra_map-Spec-obj-cast_unop_op {ℓ κ} :
+      {a₁ : TopCat {ℓ}} {α : ↥₁ a₁ → Type κ} {a₂ a₃ : (Opens (↥₁ a₁)) ᵒᵖ} {a₄ : a₂ ⟶ₛ a₃}
+      {a₅ : ↥ a₃.unop} (x : α (⟦ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ a₄ ⟧ a₅).0)
+      → α a₅.0
+  unfolding DFunLike.coe
+  algebra_map-Spec-obj-cast_unop_op x = x
+
+pub mod Proj where
+  unfoldable abbrev pub res_apply-cast_op_id_obj {ℓ κ} :
+      {a : TopCat {ℓ}} {α : ↥₁ a → Type κ} {b : (Opens (↥₁ a)) ᵒᵖ} {c : ↥ b.unop}
+      (x : α (⟦ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ (𝟙ₛ b) ⟧ c).0)
+      → α c.0
+  unfolding DFunLike.coe
+  res_apply-cast_op_id_obj x = x
+
 -- ── rulesets
-pub ruleset simps = (OpenNhds.map-id-obj', OpenNhds.comp_apply, IsInducing.functor_nhds-map,
-    OpenNhds.map-id-obj, OpenNhds.coe-id, IsOpenMap.functor_nhds-obj-coe,
-    OpenNhds.inclusion_map_iso-hom, OpenNhds.apply_mk, IsOpenMap.functor_nhds-map,
-    OpenNhds.inclusion_map_iso-inv, OpenNhds.val_apply, OpenNhds.map-id-obj-unop,
-    IsInducing.functor_nhds-obj-coe)
+pub ruleset simps = (Opens.map-id-obj', Opens.mem-map, Opens.map-comp-obj,
+    IsOpenMap.coe-functor-obj, Opens.op-map-comp-obj, Opens.is_open_embedding-obj-top,
+    Opens.apply_mk, Opens.inclusion'-map-eq-top, Opens.adjunction-counit-app_self,
+    Opens.map_comp-hom-app, Opens.map-id-obj, Opens.map_iso-hom-app, Opens.map-comp-map,
+    Opens.map-functor-eq, Opens.map_iso_refl, Opens.map-coe, Opens.map-comp-obj',
+    Opens.map_map_iso-inverse, Opens.map_iso-inv-app, Opens.map_id-hom-app,
+    Opens.map_map_iso-counit_iso, Opens.map-top, Opens.comp_apply, Opens.functor-map-eq-inf,
+    Opens.map_map_iso-unit_iso, Opens.map-obj, Opens.val_apply, Opens.map_id-inv-app,
+    Opens.to_top_cat-map, Opens.map_comp-inv-app, Opens.map_map_iso-functor,
+    Opens.adjunction-counit-map-functor, Opens.inclusion'-hom_apply, Opens.map-comp-obj-unop,
+    Opens.coe-id, Opens.coe-inclusion', TopCat.Hom.coe-frame_hom-to_fun, Opens.le_supr_apply_mk,
+    Opens.inf_le_left_apply_mk)
+
+pub ruleset unmarked = (IsOpenMap.functor_faithful, IsOpenMap.functor_full_of_mono)

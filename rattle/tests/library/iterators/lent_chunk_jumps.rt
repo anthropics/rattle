@@ -1,36 +1,30 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-#![dialect(Rust)]
-
-fn mark(chunk: Option<&mut [u8]>) -> Option<usize> {
-    let chunk = chunk?;
-    chunk.iter_mut().for_each(|item| *item += 10);
-    Some(chunk.len())
-}
-
-fn main() {
-    for len in [0, 1, 3, 6, 7] {
-        for index in [0, 1, 2, len, usize::MAX] {
-            let mut all = [[1u8, 2, 3, 4, 5, 6, 7]; 4];
-            let [one, two, three, four] = &mut all;
-            let mut chunks = one[..len].chunks_mut(3);
-            let mut exact = two[..len].chunks_exact_mut(3);
-            let mut back = three[..len].rchunks_mut(3);
-            let mut back_exact = four[..len].rchunks_exact_mut(3);
-            print!("{:?} {} {:?} ", mark(chunks.nth(index)), chunks.len(), chunks.next());
-            print!("{:?} {} {:?} ", mark(exact.nth(index)), exact.len(), exact.next());
-            print!("{:?} {} {:?} ", mark(back.nth(index)), back.len(), back.next());
-            print!("{:?} {} {:?} ", mark(back_exact.nth(index)), back_exact.len(), back_exact.next());
-            print!("{:?} {:?} ", exact.into_remainder(), back_exact.into_remainder());
-            println!("{all:?}");
-        }
-        let mut all = [1u8, 2, 3, 4, 5, 6, 7];
-        let items = &mut all[..len];
-        print!("{} {:?} ", items.chunks_mut(3).count(), mark(items.chunks_mut(3).last()));
-        print!("{} {:?} ", items.chunks_exact_mut(3).count(), mark(items.chunks_exact_mut(3).last()));
-        print!("{} {:?} ", items.rchunks_mut(3).count(), mark(items.rchunks_mut(3).last()));
-        print!("{} {:?} ", items.rchunks_exact_mut(3).count(), mark(items.rchunks_exact_mut(3).last()));
-        println!("{all:?}");
-    }
-}
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+0 None 0 None 0 None 0 None [1, 2, 3, 4, 5, 6, 7]
+Some(1) 0 None None 0 None Some(1) 0 None None 0 None [1] [1] [[11, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [11, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [1] [1] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [1] [1] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [1] [1] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [1] [1] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+1 Some(1) 0 None 1 Some(1) 0 None [21, 2, 3, 4, 5, 6, 7]
+Some(3) 0 None Some(3) 0 None Some(3) 0 None Some(3) 0 None [] [] [[11, 12, 13, 4, 5, 6, 7], [11, 12, 13, 4, 5, 6, 7], [11, 12, 13, 4, 5, 6, 7], [11, 12, 13, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+1 Some(3) 1 Some(3) 1 Some(3) 1 Some(3) [41, 42, 43, 4, 5, 6, 7]
+Some(3) 1 Some([4, 5, 6]) Some(3) 1 Some([4, 5, 6]) Some(3) 1 Some([1, 2, 3]) Some(3) 1 Some([1, 2, 3]) [] [] [[11, 12, 13, 4, 5, 6, 7], [11, 12, 13, 4, 5, 6, 7], [1, 2, 3, 14, 15, 16, 7], [1, 2, 3, 14, 15, 16, 7]]
+Some(3) 0 None Some(3) 0 None Some(3) 0 None Some(3) 0 None [] [] [[1, 2, 3, 14, 15, 16, 7], [1, 2, 3, 14, 15, 16, 7], [11, 12, 13, 4, 5, 6, 7], [11, 12, 13, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [] [] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+2 Some(3) 2 Some(3) 2 Some(3) 2 Some(3) [21, 22, 23, 24, 25, 26, 7]
+Some(3) 2 Some([4, 5, 6]) Some(3) 1 Some([4, 5, 6]) Some(3) 2 Some([2, 3, 4]) Some(3) 1 Some([2, 3, 4]) [7] [1] [[11, 12, 13, 4, 5, 6, 7], [11, 12, 13, 4, 5, 6, 7], [1, 2, 3, 4, 15, 16, 17], [1, 2, 3, 4, 15, 16, 17]]
+Some(3) 1 Some([7]) Some(3) 0 None Some(3) 1 Some([1]) Some(3) 0 None [7] [1] [[1, 2, 3, 14, 15, 16, 7], [1, 2, 3, 14, 15, 16, 7], [1, 12, 13, 14, 5, 6, 7], [1, 12, 13, 14, 5, 6, 7]]
+Some(1) 0 None None 0 None Some(1) 0 None None 0 None [7] [1] [[1, 2, 3, 4, 5, 6, 17], [1, 2, 3, 4, 5, 6, 7], [11, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [7] [1] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+None 0 None None 0 None None 0 None None 0 None [7] [1] [[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]]
+3 Some(1) 2 Some(3) 3 Some(1) 2 Some(3) [11, 12, 13, 24, 15, 16, 17]

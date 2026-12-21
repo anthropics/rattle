@@ -1,228 +1,240 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loop over a vector's lanes.
+-- Which lanes are active, and numbers that name a lane.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Fragment, Label, Placement, label_address
-from Rattle.assembler.specs.Lemmas.Bytes use Writes, load-stored, load_unchanged, stored_writes
-from Rattle.assembler.specs.Lemmas.Running use set_register-twice
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use
-    Core, add_with, compute, set_bytes, set_flags, set_register, unknown_flags, wrap
-from Rattle.x64_refinement.specs.Instructions use Below, Mem, Rax
-from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen
-from Rattle.x64_refinement.specs.Internal.Frame use local_repr
+from Prim.Native.Nat use bit_and, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Machine use Core, bit, set_register
+from Rattle.x64_refinement.specs.Instructions use Rax, Rcx, Rdx, Register
+from Rattle.x64_refinement.specs.Internal.Codegen use is_scalar, operand_repr
+from Rattle.x64_refinement.specs.Internal.Frame use Plan, is_long
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use IsLane
 from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use
-    CountLanes, EachLane, NextLane, StartLanes, count_at, count_depth, lane_repr, lanes_depth,
-    log_size
+    LoadIndex, TestBit, TestMask, in_lane, log_size
+from Rattle.x64_refinement.specs.Internal.Long use LoadLong, is_long_operand
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, assuming, at_address, at_core, frame_base, go, go_branch
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Repeat use run_load_size
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Shapes use sample_vector, whole_size
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use
-    VectorType, log_is_small, sample_has_repr, size_bounds
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Words use
-    effective-depth, reads_free, run_store_free, word_at_depth
+    Activation, Aim, At, Heap, assuming, go, the_context
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Bytes use IsNear
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Fetching use
+    AtLane, no_lanes_yet, run_fetch, with_fewer
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use
+    lane_read, run_load_lane_number
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use size_of_lane
 from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
-from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use run_load_known
-from RattleDenotation.Expressions use Locals
-from RattleLanguage.Syntax use Local
+from Rattle.x64_refinement.specs.Lemmas.Operands use repr_of_operand, run_load_scalar, run_load_word
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Operands use run_load_long
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use by_choice
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use halves
+from RattleDenotation.Context use as_bool
+from RattleDenotation.Expressions use Locals, read
+from RattleDenotation.Vectors use as_index, is_active, top_bit
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use modulo, negsuc, pos, ℤ
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use
+    IntTy, Mask, Operand, Ty, first_lanes, set_bits, top_bits, true_lanes, u8
+from RattleLanguage.Value use Value, bool, fits, int, is_signed, to_bits, width
 from RattleMachine.Thread use Computation
-from native.Nat use mul-div_cancel
-from std.Logic use inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Bits use bit_and-two-pow-sub-one, digit_laws, eq_of_test_bit-eq
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, not, true, ◌&&◌, ◌||◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-pub depth_order :
-    (loop : ℕ) → (loop + 8 ≤ count_depth loop) × (count_depth loop + 8 ≤ lanes_depth loop)
-depth_order _ = omega only
+natural_is_long : (ty : IntTy) (n : ℕ) → fits ty (pos n) ≡ true → n < 2 ^ width ty × n < 2 ^ 128
+natural_is_long u8 _ does_fit = grind_qf only does_fit
+natural_is_long _ _ does_fit = grind_qf only does_fit
 
-mod _ {linked : Linked} (this : Activation linked) where
-  -- The loop's words have the number of lanes, and the current one.
-  pub record Counts (loop count lane : ℕ) (bytes : ℕ → ℕ) : Type 0 where
-    pub has_count : word_at_depth this (count_depth loop) bytes ≡ count
-    pub has_lane : word_at_depth this (lanes_depth loop) bytes ≡ lane
+width_bounds : (ty : IntTy) → (8 ≤ width ty) × (width ty ≤ 128) × (8 * (width ty / 8) ≡ width ty)
+width_bounds u8 = omega only
+width_bounds _ = omega only
+
+top_place : (ty : IntTy) (n : ℤ)
+    → modulo n (2 ^ 128) / 2 ^ (width ty - 1) % 2 ≡ bit (leb (2 ^ (width ty - 1)) (to_bits ty n))
+top_place u8 (pos _) = grind_qf only
+top_place u8 (negsuc _) = grind_qf only
+top_place _ (pos _) = grind_qf only
+top_place _ (negsuc _) = grind_qf only
+
+low_place : (n place : ℕ) → place < 64 → n % 2 ^ 64 / 2 ^ place % 2 ^ 1 ≡ n / 2 ^ place % 2 ^ 1
+low_place _ _ is_low = eq_of_test_bit-eq _ _ λ it. simp digit_laws grind_qf
+
+high_place : (n place : ℕ) → n / 2 ^ 64 / 2 ^ place % 2 ^ 1 ≡ n / 2 ^ (64 + place) % 2 ^ 1
+high_place _ _ = eq_of_test_bit-eq _ _ λ it. simp digit_laws grind_qf
+
+tested_bit : (n place : ℕ)
+    → place < 128
+    → bit_and (cond (leb 64 place) (n / 2 ^ 64) (n % 2 ^ 64) / 2 ^ (place % 64)) 1
+      ≡ n / 2 ^ place % 2
+tested_bit n place is_inside =
+    bit_and-two-pow-sub-one 1 _
+    ∙ by_test (leb 64 place)
+        (λ is_high.
+          let same : 64 + place % 64 ≡ place = grind_qf only (is_high, is_inside) in
+          rw is_high (high_place n (place % 64) ∙ ap (λ k. n / 2 ^ k % 2 ^ 1) same))
+        λ is_low.
+          let same : place % 64 ≡ place = grind_qf only is_low in
+          rw (is_low, same) (low_place n place (grind_qf only is_low))
+
+loaded_is_lane :
+    (plan : Plan) (low high : Register) (source : Operand) (at : Placement) (from to : ℕ)
+    → LoadLong plan low high source at from to
+    → IsLane plan.shapes (operand_repr plan source)
+loaded_is_lane plan _ _ source at _ to code =
+    by_choice (is_long_operand plan source) _ _ at code.middle to code.rest
+      (λ is _. grind_qf only is)
+      λ _ extends. ap (λ repr. is_scalar repr || is_long plan.shapes repr) extends.fact
+
+abbrev bit_of : (lane : ℕ) → Value → Option Bool
+bit_of lane = elim [
+  | int ty (pos bits) ↦
+      only_if (not (is_signed ty) && ltb lane (width ty)) (eqb (bits / 2 ^ lane % 2) 1)
+  | _ ↦ none
+]
+
+pub index_found :
+    (value : Value) (n : ℕ) → as_index value ≡ some n → (ty : IntTy) × (value ≡ int ty (pos n))
+index_found (int ty (pos _)) _ found = (ty, cc only found)
+index_found (int _ (negsuc _)) _ never = absurd (cc only never)
+index_found _ _ never = absurd (cc only never)
 
 mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
     {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {rsp : ℕ}
     (ready : Ready scope rsp locals h.shared (kept s)) where
-  pub run_count_lanes : (local : Local) (it : VectorType this local)
-      → CountLanes this.plan local at from to
-      → At aim tree h to (compute Rax it.count s)
+  pub run_load_index : (source : Operand) (n : ℕ)
+      → LoadIndex this.plan source at from to
+      → bind (read (the_context this) locals source) as_index ≡ some n
+      → ((t : Core) → IsNear s t → t.register Rcx ≡ min n (2 ^ 64 - 1) → At aim tree h to t)
       → At aim tree h from s
-  run_count_lanes local it code rest =
-      let log = log_size (lane_repr this.plan local) in
-      run_load_size at code.middle ready Rax
-        (sample_vector it.is_laid_out this.host.is_linked.is_for_x86) (local_repr this.plan local)
-        code.first (sample_has_repr it) (λ _. (local, refl))
-        λ size is_size.
-          let is_log : log % 64 ≡ log = omega only (log_is_small (lane_repr this.plan local)) in
-          let is_count : size / 2 ^ (log % 64) ≡ it.count =
-            rw (is_log, ← it.has_size, ← is_size, whole_size it.is_laid_out)
-              (mul-div_cancel it.count (omega only (size_bounds it))) in
-          go code.rest tt tt refl (
-            at_core
-              (ap (set_flags unknown_flags)
-                (sym (set_register-twice Rax size _ s ∙ ap (λ n. set_register Rax n s) is_count)))
-              rest)
+  run_load_index source n code found rest =
+      let (value, is_read, is_index) =
+        bind_found (read (the_context this) locals source) as_index found in
+      let (ty, same) = index_found value n is_index in
+      run_load_long at _ ready Rcx Rdx source ty (pos n) code.first (refl, refl)
+        (is_read ∙ ap some same)
+        λ _ facts. go code.rest.first tt tt refl (
+          go code.rest.rest.first tt tt refl (
+            go code.rest.rest.rest refl tt refl (
+              rest _ (record { keeps = refl; keeps_rdi = refl })
+                (grind_qf only (natural_is_long ty n facts.0)))))
+
+  run_test_bit : (source : Operand) (ty : IntTy) (n : ℤ) (place : ℕ)
+      → TestBit this.plan source at from to
+      → read (the_context this) locals source ≡ some (int ty n)
+      → (s.register Rcx ≡ place) × (place < 128)
+      → (fits ty n ≡ true
+          → (t : Core) → kept t ≡ kept s
+          → t.register Rax ≡ modulo n (2 ^ 128) / 2 ^ place % 2
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_test_bit source ty n place code is_read is_place rest =
+      let later = code.rest.rest in
+      run_load_long at _ ready Rax Rdx source ty n code.first (refl, refl) is_read
+        λ _ facts. go code.rest.first tt tt refl (
+          go later.first refl tt refl (
+            go later.rest.first tt tt refl (
+              go later.rest.rest tt tt refl (
+                rest facts.0 _ refl (
+                  rw (is_place.0, (halves n).0, (halves n).1)
+                    (tested_bit (modulo n (2 ^ 128)) place is_place.1))))))
 
 mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {rsp : ℕ}
-    (ready : Ready scope rsp locals h.shared (kept s)) where
-  pub run_start_lanes : (local : Local) (it : VectorType this local)
-      → StartLanes this.plan scope.depth local at from to
-      → ((t : Core)
-          → Ready scope rsp locals h.shared (kept t)
-          → Counts this scope.depth it.count 0 t.bytes
-          → lanes_depth scope.depth ≤ this.plan.greatest_depth
-          → At aim tree h to t)
+    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {loop count lane : ℕ}
+    (here : AtLane aim scope locals loop count lane)
+    (ready : Ready scope scope.bottom locals h.shared (kept s)) (active : Bool)
+    (rest : (t : Core)
+      → Ready scope scope.bottom locals h.shared (kept t)
+      → t.register Rax ≡ bit active
+      → At aim tree h to t) where
+  on_true_lanes : (source : Operand) (value : Value)
+      → TestMask this.plan loop (true_lanes source) at from to
+      → lane_read this locals count lane source ≡ some value
+      → as_bool value ≡ some active
       → At aim tree h from s
-  run_start_lanes local it code rest =
-      let order = depth_order scope.depth in
-      let (first, second) : ℕ × ℕ = (count_depth scope.depth, lanes_depth scope.depth) in
-      let has_room : second ≤ this.plan.greatest_depth = code.rest.rest.rest.fact in
-      let is_low = (effective-depth h s ready second has_room).1 in
-      let counted = compute Rax it.count s in
-      let saved = set_bytes 8 (frame_base this - first) it.count counted in
-      let wrote = stored_writes 8 (frame_base this - second) 0 saved.bytes in
-      run_count_lanes at _ ready local it code.first (
-        run_store_free at _ {s = counted} ready first Rax code.rest.first.code
-          (order.0, code.rest.first.fact)
-          λ still. go code.rest.rest.first tt tt refl (
-            run_store_free at to {s = set_register Rax 0 saved} still second Rax
-              code.rest.rest.rest.code (omega only order, has_room)
-              λ last.
-                rest _ last
-                  (record {
-                    has_count =
-                        load_unchanged 8 _ wrote (inr (omega only (order, is_low)))
-                        ∙ omega only (size_bounds it,
-                            load-stored 8 (frame_base this - first) it.count s.bytes);
-                    has_lane = omega only (load-stored 8 (frame_base this - second) 0 saved.bytes);
-                  })
-                  has_room))
+  on_true_lanes source (bool b) code is_read is_bool =
+      run_fetch at _ here (no_lanes_yet here) ready source (bool b) code.first is_read
+        λ later t _ has still is_fetched.
+          run_load_scalar at to still Rax _ (bool b) code.rest is_fetched
+            λ _ represents. rest _ (with_fewer has.grows still) (cc only (represents, is_bool))
+  on_true_lanes _ _ _ _ never = absurd (cc only never)
 
-  pub run_next_lane : (count lane : ℕ)
-      → NextLane scope.depth at from to
-      → lanes_depth scope.depth ≤ this.plan.greatest_depth
-      → Counts this scope.depth count lane s.bytes
-      → lane < 2 ^ 63
-      → ((t : Core)
-          → Ready scope rsp locals h.shared (kept t)
-          → Counts this scope.depth count (lane + 1) t.bytes
-          → t.register Rax ≡ lane + 1
-          → Writes (frame_base this - lanes_depth scope.depth) 8 s.bytes t.bytes
-          → At aim tree h to t)
+  on_top_bits : (source : Operand) (value : Value)
+      → TestMask this.plan loop (top_bits source) at from to
+      → lane_read this locals count lane source ≡ some value
+      → top_bit value ≡ some active
       → At aim tree h from s
-  run_next_lane count lane code has_room counts is_small rest = assuming λ well_formed _.
-      let depth = lanes_depth scope.depth in
-      let slot = frame_base this - depth in
-      let order = depth_order scope.depth in
-      let is_past : scope.depth + 8 ≤ depth = omega only order in
-      let found = reads_free h s ready depth has_room well_formed is_past in
-      let is_low = (effective-depth h s ready depth has_room).1 in
-      let added = add_with Rax 1 0 (set_register Rax lane s) in
-      let is_next : wrap (lane + 1 + 0) ≡ lane + 1 = omega only is_small in
-      let wrote = stored_writes 8 slot (wrap (lane + 1 + 0)) s.bytes in
-      run_load_known s lane code.first
-        (record { can_read = found.can_read; has_word = found.has_word ∙ counts.has_lane })
-        (go code.rest.first tt tt refl (
-          run_store_free at to {s = added} ready depth Rax code.rest.rest (is_past, has_room)
-            λ still.
-              rest _ still
-                (record {
-                  has_count =
-                      load_unchanged 8 _ wrote (inr (omega only (order, is_low)))
-                      ∙ counts.has_count;
-                  has_lane =
-                      omega only (load-stored 8 slot (wrap (lane + 1 + 0)) s.bytes, is_small);
-                })
-                is_next wrote))
+  on_top_bits source (int ty n) code is_read is_top =
+      let lane_source = in_lane this.plan source in
+      let repr = operand_repr this.plan lane_source in
+      let place = 8 * 2 ^ log_size repr - 1 in
+      run_fetch at _ here (no_lanes_yet here) ready source (int ty n) code.first is_read
+        λ later t _ has still is_fetched.
+          let has_size : width ty / 8 ≡ 2 ^ log_size repr =
+            size_of_lane this repr (int ty n)
+              (loaded_is_lane this.plan Rax Rdx lane_source at _ _ code.rest.rest.first)
+              (repr_of_operand still.frame lane_source (int ty n) is_fetched) in
+          let is_place : place ≡ width ty - 1 = omega only (has_size, width_bounds ty) in
+          run_load_word at _ Rcx place code.rest.first (omega only (is_place, width_bounds ty)) (
+            run_test_bit at to {s = set_register Rcx place t} still lane_source ty n place
+              code.rest.rest is_fetched (refl, omega only (is_place, width_bounds ty))
+              λ _ u keeps has_bit. rest u (rw keeps (with_fewer has.grows still)) (
+                has_bit
+                ∙ ap (λ k. modulo n (2 ^ 128) / 2 ^ k % 2) is_place
+                ∙ top_place ty n
+                ∙ ap bit (cc only is_top)))
+  on_top_bits _ _ _ _ never = absurd (cc only never)
 
-mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (locals : Locals) (count : ℕ)
-    -- What is left to run, and what the code has done, before each lane.
-    (IsBefore : (lane : ℕ) → Computation → Heap → (bytes : ℕ → ℕ) → Type 0) where
-  abbrev pub IsAtLane : (lane : ℕ) → Computation → Heap → Core → Type 0
-  IsAtLane lane tree h s =
-      Ready scope scope.bottom locals h.shared (kept s)
-      × Counts this scope.depth count lane s.bytes
-      × IsBefore lane tree h s.bytes
-
-  -- The code does one lane's work, and leaves the loop's words alone.
-  abbrev pub DoesLane : (from to : ℕ) → Type 0
-  DoesLane from to =
-      (lane : ℕ) (tree : Computation) (h : Heap) (s : Core)
-      → lane < count
-      → IsAtLane lane tree h s
-      → ((later : Computation) (after : Heap) (t : Core)
-          → Ready scope scope.bottom locals after.shared (kept t)
-          → Counts this scope.depth count lane t.bytes
-          → IsBefore (lane + 1) later after t.bytes
-          → At aim later after to t)
+  on_set_bits : (source : Operand) (value : Value)
+      → TestMask this.plan loop (set_bits source) at from to
+      → read (the_context this) locals source ≡ some value
+      → bit_of lane value ≡ some active
       → At aim tree h from s
+  on_set_bits source (int ty (pos bits)) code is_read is_set =
+      let (passes, is_active) = only_if_found _ _ is_set in
+      run_load_lane_number at _ ready loop lane Rcx code.first here.has_lane (
+        run_test_bit at to {s = set_register Rcx lane s} ready source ty (pos bits) lane code.rest
+          is_read (refl, grind_qf only (passes, width_bounds ty))
+          λ does_fit u keeps has_bit.
+            let is_whole : bits % 2 ^ 128 ≡ bits = omega only (natural_is_long ty bits does_fit) in
+            rest u (rw keeps ready)
+              (has_bit ∙ ap (λ n. n / 2 ^ lane % 2) is_whole ∙ grind_qf only is_active))
+  on_set_bits _ (int _ (negsuc _)) _ _ never = absurd (cc only never)
+  on_set_bits _ _ _ _ never = absurd (cc only never)
 
-  abbrev pub IgnoresIndex : Type 0
-  IgnoresIndex =
-      (lane : ℕ) (tree : Computation) (h : Heap) (old new : ℕ → ℕ)
-      → Writes (frame_base this - lanes_depth scope.depth) 8 old new
-      → IsBefore lane tree h old
-      → IsBefore lane tree h new
+  on_first_lanes : (source : Operand) (n : ℕ)
+      → TestMask this.plan loop (first_lanes source) at from to
+      → bind (read (the_context this) locals source) as_index ≡ some n
+      → ltb lane n ≡ active
+      → At aim tree h from s
+  on_first_lanes source n code found is_active =
+      run_load_index at _ ready source n code.first found λ t near has_count.
+        assuming λ well_formed _.
+          let still = subst⁻¹ (Ready scope scope.bottom locals h.shared) near.keeps ready in
+          let shows = here.has_lane locals h t scope.bottom still well_formed in
+          let compares = code.rest.rest in
+          go code.rest.first tt tt refl (
+            go compares.first tt shows.can_read refl (
+              go compares.rest.first refl tt refl (
+                go compares.rest.rest tt tt refl (
+                  rest _ still
+                    (grind_qf only (shows.has_word, has_count, is_active, here.is_inside))))))
 
-  mod _ (has_room : lanes_depth scope.depth ≤ this.plan.greatest_depth) (is_small : count < 2 ^ 63)
-      (ignores : IgnoresIndex) (to : ℕ)
-      (finishes : (tree : Computation) (h : Heap) (t : Core)
-        → IsAtLane count tree h t
-        → At aim tree h to t) where
-    mod _ (label : Label) (start middle last : ℕ) (is_start : label_address at label ≡ start)
-        (does : DoesLane start middle) (next : NextLane scope.depth at middle last)
-        (jumps : JumpWhen Rax Below (Mem (count_at scope.depth)) label at last to) where
-      abbrev GoesFrom : (lane : ℕ) → Type 0
-      GoesFrom lane =
-          (tree : Computation) (h : Heap) (s : Core)
-          → IsAtLane lane tree h s
-          → At aim tree h start s
-
-      one_turn :
-          (lane : ℕ) → lane < count → (lane + 1 < count → GoesFrom (lane + 1)) → GoesFrom lane
-      one_turn lane is_inside again tree h s is_at =
-          does lane tree h s is_inside is_at λ later after t ready counts is_before.
-            run_next_lane at last ready count lane next has_room counts
-              (omega only (is_inside, is_small))
-              λ u still counted has_next wrote. assuming λ well_formed _.
-                let order = depth_order scope.depth in
-                let found =
-                  reads_free after u still (count_depth scope.depth) (omega only (order, has_room))
-                    well_formed order.0 in
-                let has_count = found.has_word ∙ counted.has_count in
-                let now = ignores (lane + 1) later after t.bytes u.bytes wrote is_before in
-                go jumps.first tt found.can_read refl (
-                  go_branch Below label jumps.rest refl
-                    (λ is_below. at_address (sym is_start) (
-                      again (grind_qf only (is_below, has_next, has_count)) later after _
-                        (still, counted, now)))
-                    λ is_not.
-                      let is_last : lane + 1 ≡ count =
-                        grind_qf only (is_not, has_next, has_count, is_inside) in
-                      finishes later after _
-                        (subst (λ n. IsAtLane n later after u) is_last (still, counted, now)))
-
-      go_round : (left lane : ℕ) → lane + suc left ≡ count → GoesFrom lane
-      go_round zero lane is_left =
-          one_turn lane (omega only is_left) λ never. absurd (omega only (never, is_left))
-      go_round (suc left) lane is_left =
-          one_turn lane (omega only is_left) λ _. go_round left (lane + 1) (omega only is_left)
-
-    pub run_each_lane : (body : Fragment) (from : ℕ)
-        → EachLane scope.depth body at from to
-        → ((start end : ℕ) → body at start end → DoesLane start end)
-        → 0 < count
-        → (tree : Computation) (h : Heap) (s : Core) → IsAtLane 0 tree h s
-        → At aim tree h from s
-    run_each_lane body from labeled does has_lanes tree h s is_at =
-        let code = labeled.code in
-        let turn = code.rest in
-        at_address code.first.0 (
-          go_round labeled.label code.middle turn.middle turn.rest.middle
-            (code.first.1 ∙ sym code.first.0) (does _ _ turn.first) turn.rest.first turn.rest.rest
-            (count - 1) 0 (omega only has_lanes) tree h s is_at)
+  pub run_test_mask : (destination : Ty) (nans : ℕ) (mask : Mask)
+      → TestMask this.plan loop mask at from to
+      → is_active (the_context this) locals destination nans mask count lane ≡ some active
+      → At aim tree h from s
+  run_test_mask _ _ (true_lanes source) code found =
+      let (value, is_read, is_it) = bind_found (lane_read this locals count lane source) _ found in
+      on_true_lanes source value code is_read is_it
+  run_test_mask _ _ (top_bits source) code found =
+      let (value, is_read, is_it) = bind_found (lane_read this locals count lane source) _ found in
+      on_top_bits source value code is_read is_it
+  run_test_mask _ _ (set_bits source) code found =
+      let (value, is_read, is_it) = bind_found (read (the_context this) locals source) _ found in
+      on_set_bits source value code is_read is_it
+  run_test_mask _ _ (first_lanes source) code found =
+      let (n, is_read, is_it) =
+        bind_found (bind (read (the_context this) locals source) as_index) _ found in
+      on_first_lanes source n code is_read (cc only is_it)

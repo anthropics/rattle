@@ -1,8 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "derivation": "The blank is forced to a part of its pattern: it is read as written (11.2a).",
- "term_by": "none"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Q, down
+
+abbrev pub f : {n : ℕ} → Q n → ℕ
+f {n = zero} v = zero
+f {n = suc n} v = f (down v)

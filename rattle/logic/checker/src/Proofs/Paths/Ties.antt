@@ -1,425 +1,508 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a case says of a variable's drop flags, and that each change to the cases keeps it true.
-mod Ties {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleChecker.Places {𝓁} use same_guard
-from RattleChecker.Proofs.Paths.Footprints {𝓁} use
-    Within, fits_narrowed, grafted_within, within_tested, within_trans
-from RattleChecker.Proofs.Tests {𝓁} use
-    Listed, by_truth, is_itself, never_both, passed, region_is, same_number
-from RattleChecker.Rules.Cases {𝓁} use
-    case_fits, fits_a_case, has_flags, meets_tie, same_exact, split_each, split_on, tells_more,
-    tie_fits
-from RattleChecker.Rules.Damage {𝓁} use Footprint, grafted, narrowed, with_each_damage
-from RattleChecker.Rules.Flags {𝓁} use
-    for_each_flag, found_as, has_a_value, has_flag, settled_by, tie_on, with_clear, with_flag,
-    without_flag, without_tie
-from RattleChecker.Steps {𝓁} use Case, Tie, a_tie
-from RattleChecker.Tests use Passes, Test, for_every, is, passes, ◌&◌
-from RattleLanguage.Options use is_some
-from RattleTyping.Loans {𝓁} use
-    Atoms, Fits, Key, Loans, behind, below, has_key, left, marks, node, only, right, with_exact,
-    without_key
-from RattleTyping.Proofs.Loans {𝓁} use FitsByComputing, each_of, fits_computed, fits_trans, one_of
+-- Following a path from a variable, as its code runs.
+mod Visits {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌-◌
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleChecker.Goals {𝓁} use
+    Exists, Models, PathExists, model_along, model_of, model_past, put_along
+from RattleChecker.Invariant {𝓁} use
+    Always, Around, Holds, Keeps, Seated, World, ahead, bare_for, context_of, full_depth,
+    lifetime_in, site_for
+from RattleChecker.Lowering {𝓁} use
+    Location, location_along, location_past, path_code, sets_it, sets_local, with_place
+from RattleChecker.Meaning {𝓁} use Laws, Scene, lifetime_of, lifetimes_of
+from RattleChecker.Places {𝓁} use
+    Access, Spot, accessed, binding_of, changed_along, indices_in, is_an_index, is_bound, is_free,
+    loans_along, loans_past, may_access, may_follow, may_project, root_spot, spot_along, spot_of,
+    spot_past
+from RattleChecker.Places.Pinned {𝓁} use from_pinned_root, may_leave_pin, may_visit, pinned_or_not
+from RattleChecker.Proofs.Access {𝓁} use
+    after_part, at_weaker, deeper_by, models_after, root_is_at, rooted_beside, scalar_name,
+    when_held
+from RattleChecker.Proofs.Invariant {𝓁} use bare_follows, holds_kept, other_variable, was_bound
+from RattleChecker.Proofs.Paths {𝓁} use At, Cursor, Narrows
+from RattleChecker.Proofs.Paths.Footprints {𝓁} use clean_within
+from RattleChecker.Proofs.Paths.Indices {𝓁} use AreIndices, IsIndex, later_indices, projects
+from RattleChecker.Proofs.Paths.Pinned {𝓁} use
+    PinCursor, behind_pin, inside_pinned, knowing_local, plain_field_follows, rooted_pinned,
+    still_leaves_pin
+from RattleChecker.Proofs.Planting {𝓁} use Has, base_of
+from RattleChecker.Proofs.Planting.Pinned {𝓁} use field_bare
+from RattleChecker.Proofs.Regions {𝓁} use alive_means, entered_means, type_laws
+from RattleChecker.Proofs.Tests {𝓁} use by_truth, for_listed, neither_of, never_both, same_number
+from RattleChecker.Steps {𝓁} use
+    Case, Projection, State, Variable, Where, behind_mut, in_field, index_of_field, variant_of_field
+from RattleChecker.Tables {𝓁} use Region, entered_positions, entered_region, field_scheme
+from RattleChecker.Tests use Passes, Test, for_every, is, ◌&◌
+from RattleContracts.Copy {𝓁} use scalar_copies
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use Value
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.References use mut_now
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_notes
+from RattleSep.Statements.Control {𝓁} use Position, Stack, before_body, to_go_on
+from RattleSep.Statements.Scalars use usize_type
+from RattleSep.Statements.Symbolic use Assigned, local_value
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, have, ◌>>◌
+from RattleTypes.Observing use observed_mono
+from RattleTyping.Context {𝓁} use
+    Context, Derivation, Evaluated, Holding, Shows, Variables, all_alive, all_but, held_by,
+    variable_in
+from RattleTyping.Cursor {𝓁} use Purpose, Reached, Route, staying, to_read
+from RattleTyping.Loans {𝓁} use Loans, behind, below, clean
+from RattleTyping.Proofs.Loans {𝓁} use fits_plainly, plain_fit
+from RattleTyping.Rules.Accesses {𝓁} use read_local
+from RattleTyping.Rules.Elements {𝓁} use Index
+from RattleTyping.Rules.Elements.Indices {𝓁} use by_facts, by_index
+from RattleTyping.Rules.Places {𝓁} use from_variable, leave
+from RattleTyping.Values {𝓁} use Later
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from native.List use length
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
--- That a flag has a value.
-abbrev pub Flags : Type 1
-Flags = ℕ × Bool → Type 0
-
-abbrev pub IsTied : Flags → (damage : Loans) → Tie → Type 0
-IsTied Has damage t =
-    Has (t.flag, false)
-    ⊎ (Has (t.flag, true)
-        × Within damage t.damage
-        × ((flag : ℕ) → has_key t.excluded flag ≡ true → Has (flag, false)))
-
-abbrev pub AreTied : Flags → (damage : Loans) → List Tie → Type 0
-AreTied _ _ [] = Unit {0}
-AreTied Has damage (t ∷ rest) = IsTied Has damage t × AreTied Has damage rest
-
--- The case is true of a variable with these loans.
-pub record Describes (Has : Flags) (loans : Loans) (c : Case) : Type 0 where
-  pub flags : (flag : ℕ × Bool) → has_flag c.flags flag ≡ true → Has flag
-  pub ties : AreTied Has loans c.ties
-  pub fits : (E : Atoms) → Fits E loans E c.loans
-
--- ---- Lists of flags
-
-pub same_truth : (a b : Bool) → cond a b (not b) ≡ true → a ≡ b
-same_truth true _ e = sym e
-same_truth false true e = e
-same_truth false false _ = refl
-
-flag_kept : (actual stated : List (ℕ × Bool)) (flag : ℕ × Bool)
-    → Passes (has_flags actual stated)
-    → has_flag stated flag ≡ true
-    → has_flag actual flag ≡ true
-flag_kept actual [] flag _ e = never_both refl e
-flag_kept actual (it ∷ rest) flag each e =
-    let is_it = cond it.1 flag.1 (not flag.1) in
-    elim (one_of (eqb it.0 flag.0 && is_it) (has_flag rest flag) e) [
-      | inl h ↦
-          let both = each_of (eqb it.0 flag.0) is_it h in
-          sym (λ i.
-            has_flag actual (same_number it.0 flag.0 both.0 i, same_truth it.1 flag.1 both.1 i))
-          ∙ each.0
-      | inr later ↦ flag_kept actual rest flag each.1 later
-    ]
-
-other_flag : (flag : ℕ) (all : List (ℕ × Bool)) (other : ℕ × Bool)
-    → has_flag (without_flag flag all) other ≡ true
-    → (eqb other.0 flag ≡ false) × (has_flag all other ≡ true)
-other_flag flag [] other = never_both refl
-other_flag flag (it ∷ rest) other =
-    let is_it = eqb it.0 other.0 && cond it.1 other.1 (not other.1) in
-    let Found = (eqb other.0 flag ≡ false) × ((is_it || has_flag rest other) ≡ true) in
-    let later : has_flag (without_flag flag rest) other ≡ true → Found = λ h.
-      let found = other_flag flag rest other h in
-      (found.0,
-        elim is_it as (λ b. (b || has_flag rest other) ≡ true) [ true ↦ refl | false ↦ found.1 ]) in
-    by_truth (eqb it.0 flag)
-      (λ b.
-        has_flag (cond b (without_flag flag rest) (it ∷ without_flag flag rest)) other ≡ true
-        → Found)
-      (λ _. later)
-      λ differs h. elim (one_of is_it (has_flag (without_flag flag rest) other) h) [
-        | inl e ↦
-            let same_flag =
-              same_number it.0 other.0
-                (each_of (eqb it.0 other.0) (cond it.1 other.1 (not other.1)) e).0 in
-            (ap (λ k. eqb k flag) (sym same_flag) ∙ differs, ap (λ b. b || has_flag rest other) e)
-        | inr e ↦ later e
-      ]
-
-other_key : (key : ℕ) (all : List ℕ) (other : ℕ)
-    → has_key (without_key key all) other ≡ true
-    → (eqb other key ≡ false) × (has_key all other ≡ true)
-other_key _ [] _ = never_both refl
-other_key key (it ∷ rest) other =
-    let others = without_key key rest in
-    let Found = (eqb other key ≡ false) × (has_key (it ∷ rest) other ≡ true) in
-    let later : has_key others other ≡ true → Found =
-      λ h. let found = other_key key rest other h in (found.0, grind only found.1) in
-    by_truth (eqb it key) (λ b. has_key (cond b others (it ∷ others)) other ≡ true → Found)
-      (λ _. later)
-      λ differs h. elim (one_of (eqb other it) (has_key others other) h) [
-        | inl e ↦ (ap (λ k. eqb k key) (same_number other it e) ∙ differs,
-            ap (λ b. b || has_key rest other) e)
-        | inr e ↦ later e
-      ]
-
-for_key : (test : ℕ → Test) (all : List ℕ) (key : ℕ)
-    → Passes (for_every test all)
-    → has_key all key ≡ true
-    → Passes (test key)
-for_key _ [] _ _ e = never_both refl e
-for_key test (it ∷ rest) key each e = elim (one_of (eqb key it) (has_key rest key) e) [
-  | inl h ↦ subst (λ k. Passes (test k)) (sym (same_number key it h)) each.0
-  | inr later ↦ for_key test rest key each.1 later
-]
-
-for_flag : (test : ℕ → Test) (all : List (ℕ × Bool)) (flag : ℕ × Bool)
-    → Passes (for_every (λ (it : ℕ × Bool). test it.0) all)
-    → has_flag all flag ≡ true
-    → Passes (test flag.0)
-for_flag _ [] _ _ e = never_both refl e
-for_flag test (it ∷ rest) flag each e =
-    let is_it = cond it.1 flag.1 (not flag.1) in
-    elim (one_of (eqb it.0 flag.0 && is_it) (has_flag rest flag) e) [
-      | inl h ↦
-          subst (λ k. Passes (test k))
-            (same_number it.0 flag.0 (each_of (eqb it.0 flag.0) is_it h).0) each.0
-      | inr later ↦ for_flag test rest flag each.1 later
-    ]
-
--- ---- Ties
-
-mod _ (Has : Flags) (K : Loans) where
-  pub ties_within :
-      {A : Loans} (all : List Tie) → Within A K → AreTied Has K all → AreTied Has A all
-  ties_within [] _ _ = tt
-  ties_within (_ ∷ rest) less (inl h, later) = (inl h, ties_within rest less later)
-  ties_within (_ ∷ rest) less (inr h, later) =
-      (inr (h.0, within_trans less h.1, h.2), ties_within rest less later)
-
-  pub ties_grafted : (it : Footprint) (L : Loans) (all : List Tie)
-      → AreTied Has K all
-      → AreTied Has (grafted it L K) (with_each_damage (grafted it L) all)
-  ties_grafted _ _ [] _ = tt
-  ties_grafted it L (_ ∷ rest) (inl h, later) = (inl h, ties_grafted it L rest later)
-  ties_grafted it L (_ ∷ rest) (inr h, later) =
-      (inr (h.0, grafted_within it L h.1, h.2), ties_grafted it L rest later)
-
-  pub ties_moved : (Still : Flags) (all : List Tie)
-      → ((flag : ℕ × Bool) → Has flag → Still flag)
-      → AreTied Has K all
-      → AreTied Still K all
-  ties_moved _ [] _ _ = tt
-  ties_moved Still (t ∷ rest) stays (inl h, later) =
-      (inl (stays (t.flag, false) h), ties_moved Still rest stays later)
-  ties_moved Still (t ∷ rest) stays (inr h, later) =
-      (inr (stays (t.flag, true) h.0, h.1, λ flag e. stays (flag, false) (h.2 flag e)),
-        ties_moved Still rest stays later)
-
--- Only the flags that a case speaks of have to stay as they are.
-mod _ (Has Still : Flags) (test : ℕ → Test)
-    (stays : (flag : ℕ × Bool) → Passes (test flag.0) → Has flag → Still flag) where
-  ties_kept : (K : Loans) (all : List Tie)
-      → Passes (for_every (λ (t : Tie). test t.flag & for_every test t.excluded) all)
-      → AreTied Has K all
-      → AreTied Still K all
-  ties_kept _ [] _ _ = tt
-  ties_kept K (t ∷ rest) each (inl h, later) =
-      (inl (stays (t.flag, false) each.0.0 h), ties_kept K rest each.1 later)
-  ties_kept K (t ∷ rest) each (inr h, later) =
-      (inr (stays (t.flag, true) each.0.0 h.0, h.1,
-          λ flag e. stays (flag, false) (for_key test t.excluded flag each.0.1 e) (h.2 flag e)),
-        ties_kept K rest each.1 later)
-
-  pub flags_kept : (c : Case) (K : Loans)
-      → Passes (for_each_flag test c)
-      → ((flag : ℕ × Bool) → has_flag c.flags flag ≡ true → Has flag)
-      → AreTied Has K c.ties
-      → ((flag : ℕ × Bool) → has_flag c.flags flag ≡ true → Still flag) × AreTied Still K c.ties
-  flags_kept c K each flags ties =
-      (λ flag e. stays flag (for_flag test c.flags flag each.0 e) (flags flag e),
-        ties_kept K c.ties each.1 ties)
-
--- One flag gets a value.
-mod _ (Has Now : Flags) (flag : ℕ)
-    (others : (other : ℕ × Bool) → eqb other.0 flag ≡ false → Has other → Now other) where
-  other_ties :
-      (K : Loans) (all : List Tie) → AreTied Has K all → AreTied Now K (without_tie flag all)
-  other_ties _ [] _ = tt
-  other_ties K (t ∷ rest) (this, later) =
-      let kept = a_tie t.flag (without_key flag t.excluded) t.damage in
-      let remaining = other_ties K rest later in
-      by_truth (eqb t.flag flag)
-        (λ b. AreTied Now K (cond b (without_tie flag rest) (kept ∷ without_tie flag rest)))
-        (λ _. remaining)
-        λ differs. elim this [
-          | inl h ↦ (inl (others (t.flag, false) differs h), remaining)
-          | inr h ↦
-              let is_clear = λ (other : ℕ) (e : has_key kept.excluded other ≡ true).
-                let found = other_key flag t.excluded other e in
-                others (other, false) found.0 (h.2 other found.1) in
-              (inr (others (t.flag, true) differs h.0, h.1, is_clear), remaining)
-        ]
-
-  pub describes_set : {A : Loans} (b : Bool) (c : Case)
-      → Now (flag, b)
-      → Describes Has A c
-      → Describes Now A (with_flag flag b c)
-  describes_set {A} b c is_set it = record {
-    flags = λ other has_it.
-        let same_value = cond b other.1 (not other.1) in
-        elim (one_of (eqb flag other.0 && same_value) (has_flag (without_flag flag c.flags) other)
-          has_it) [
-            | inl e ↦
-                let both = each_of (eqb flag other.0) same_value e in
-                subst Now (λ i. (same_number flag other.0 both.0 i, same_truth b other.1 both.1 i))
-                  is_set
-            | inr e ↦
-                let found = other_flag flag c.flags other e in
-                others other found.0 (it.flags other found.1)
-          ];
-    ties = other_ties A c.ties it.ties;
-    fits = it.fits;
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  abbrev pub context_beside :
+      Scene → State → Around → (others : Hypotheses) → World → List Evaluated → Context
+  context_beside Z s around others W operands = record (context_of Z s around W operands) {
+    others = others;
   }
 
-mod _ (Has : Flags) (A : Loans) where
-  abbrev IsTiedTo : (flag : ℕ) → Option Tie → Type 0
-  IsTiedTo _ none = Unit {0}
-  IsTiedTo flag (some t) = (t.flag ≡ flag) × IsTied Has A t
+  abbrev pub with_indices : List Variable → Variables → World → World
+  with_indices all variables W = record W {
+    variables = variables;
+    Facts = λ π. W.Facts π × AreIndices W.assigned (W.models π) all;
+  }
 
-  tie_found : (flag : ℕ) (all : List Tie) → AreTied Has A all → IsTiedTo flag (tie_on flag all)
-  tie_found _ [] _ = tt
-  tie_found flag (t ∷ rest) (this, later) =
-      by_truth (eqb t.flag flag)
-        (λ b.
-          IsTiedTo flag (elim b as (λ _. Option Tie) [ true ↦ some t | false ↦ tie_on flag rest ]))
-        (λ e. (same_number t.flag flag e, this)) λ _. tie_found flag rest later
+  mod _ {Z : Scene} (laws : Laws Z) (s : State) (around : Around) (others : Hypotheses)
+      (operands : List Evaluated) (position : Position) where
+    knowing_index : (x : Variable) (W : World)
+        → Holds laws s around W
+        → Passes (is_an_index Z.tables s x)
+        → ((variables : Variables)
+            → let V : World = record W {
+              variables = variables;
+              Facts = λ π. W.Facts π × IsIndex W.assigned (W.models π) x;
+            } in
+              Holds laws s around V
+              → Derivation Z.typing
+                  (context_beside Z s around others V operands)
+                  (W.assigned, position))
+        → Derivation Z.typing (context_beside Z s around others W operands) (W.assigned, position)
+    knowing_index x W holds ((is_there, is_root), ((is_usize, alive), each_case)) next =
+        let b = binding_of s.variables x in
+        let it = holds x is_there in
+        let κ = lifetimes_of Z W.atoms b.kind.regions in
+        let ϝ = lifetime_in Z b.kind κ in
+        let r = it.seat.value in
+        let site = λ (is_in_memory : Bool). site_for is_in_memory (around.slots x) r in
+        let tree = bare_for laws b.kind κ (site b.is_in_memory) in
+        let v : Later = λ π. W.models π x in
+        let h = held_by tree.skeleton it.loans v in
+        let L = it.seat.case.loans in
+        let route = from_variable to_read x h W.variables in
+        let found = root_is_at laws s around W x none b r is_root it.seat.local in
+        let same = scalar_name laws W.atoms b.kind Mir.usize is_usize in
+        let has_value : local_value W.assigned x ≡ some (usize_type, r) =
+          found.2
+          ∙ ap (λ c. some (c, r))
+              (sym ((type_laws laws b.kind.type).erases κ) ∙ ap concrete_of same) in
+        let (free, fits) =
+          for_listed (λ (c : Case). is_free c.loans & is (fits_plainly clean c.loans)) b.cases
+            it.seat.case each_case it.seat.listed in
+        let Seats = λ (y : Variable) (held : Option Holding).
+          Seated laws (around.slots y) W.atoms W.assigned held (λ π. W.models π y) y
+            (binding_of s.variables y) in
+        let again = some (held_by tree.skeleton clean v) in
+        at_weaker x to_read h L it.is it.fits (
+          when_held {T = Index} {r = r}
+            (λ own.
+              Reached Z.typing (context_beside Z s around others W operands) to_read route
+                (held_by own.skeleton L v) (W.assigned, position))
+            (transport (λ i. Has ϝ (same i) (site (found.0 i)) tree)
+              (base_of Z ϝ (full_depth Z.tables) b.kind.type κ (site b.is_in_memory) tree
+                (bare_follows laws b.is_in_memory b.kind κ (around.slots x) r found.1)))
+            λ lent form H. do
+              read_local {H = H} (scalar_copies _) free (
+                  ⊑_trans (alive_means laws W.atoms s (entered_region Z.tables b.kind) alive)
+                    (entered_means laws W.atoms b.kind.regions
+                      (entered_positions Z.tables b.kind)).0)
+              leave refl
+              by_index
+                  (context_beside Z s around others
+                    (record W { variables = route.variables clean v }) operands)
+                  x r v has_value (λ π. W.Facts π × IsIndex W.assigned (W.models π) x)
+                  λ _ facts e. (facts, (r, has_value, e))
+              next (route.variables clean v) λ y is_a_variable.
+                  by_truth (eqb y x)
+                    (λ c. Seats y (cond c again (variable_in (all_but x W.variables) y)))
+                    (λ e.
+                      subst (λ z. Seats z again) (sym (same_number y x e))
+                        (record {
+                          seat = it.seat;
+                          loans = clean;
+                          fits = λ E. plain_fit E clean L fits;
+                          within = clean_within;
+                          is = refl;
+                        }))
+                    λ differs.
+                      subst (Seats y) (sym (other_variable x y W.variables differs))
+                        (holds y is_a_variable))
 
-  describes_clear : (all : List ℕ) (c : Case)
-      → ((flag : ℕ) → has_key all flag ≡ true → Has (flag, false))
-      → Describes Has A c
-      → Describes Has A (with_clear all c)
-  describes_clear [] _ _ it = it
-  describes_clear (flag ∷ rest) c are_clear it =
-      describes_set Has Has flag (λ _ _ h. h) false (with_clear rest c)
-        (are_clear flag (ap (λ b. b || has_key rest flag) (is_itself flag)))
-        (describes_clear rest c (λ other e. are_clear other (grind only e)) it)
+    pub knowing_indices : (all : List Variable) (W : World)
+        → Holds laws s around W
+        → Passes (for_every (is_an_index Z.tables s) all)
+        → ((variables : Variables)
+            → let V = with_indices all variables W in
+              Holds laws s around V
+              → Derivation Z.typing
+                  (context_beside Z s around others V operands)
+                  (W.assigned, position))
+        → Derivation Z.typing (context_beside Z s around others W operands) (W.assigned, position)
+    knowing_indices [] W holds _ next =
+        (by_facts (with_indices [] W.variables W).Facts λ _ facts. (facts, tt)).run
+          (next W.variables holds)
+    knowing_indices (x ∷ rest) W holds test next =
+        knowing_indices rest W holds test.1 λ earlier still.
+          knowing_index x (with_indices rest earlier W) still test.0 λ variables now.
+            (by_facts (with_indices (x ∷ rest) variables W).Facts
+                λ _ facts. (facts.0.0, (facts.1, facts.0.1))).run
+              (next variables now)
 
-  describes_settled : (t : Tie) (c : Case)
-      → IsTied Has A t
-      → Describes Has A c
-      → (b : Bool) × Describes Has A (settled_by (some t) b c)
-        × (has_flag (settled_by (some t) b c).flags (t.flag, b) ≡ true)
-  describes_settled t c (inl h) it = (false,
-      describes_set Has Has t.flag (λ _ _ other. other) false c h it, grind only (is_itself t.flag))
-  describes_settled t c (inr h) it =
-      let less : Case = record c { loans = narrowed c.loans t.damage } in
-      let still : Describes Has A less = record {
-        flags = it.flags;
-        ties = it.ties;
-        fits = λ E. fits_narrowed (it.fits E) h.1;
-      } in
-      (true,
-        describes_set Has Has t.flag (λ _ _ other. other) true (with_clear t.excluded less) h.0
-          (describes_clear t.excluded less h.2 still),
-        grind only (is_itself t.flag))
+  mod _ {Z : Scene} (laws : Laws Z) (s : State) (around : Around) (W : World) where
+    pub without_indices :
+        {purpose : Purpose} {route : Route} {h : Holding} {g : Assigned × Position}
+        (others : Hypotheses) (all : List Variable) (variables : Variables)
+        (operands : List Evaluated)
+        → Reached Z.typing (context_beside Z s around others W operands) purpose route h g
+        → Reached Z.typing
+            (context_beside Z s around others (with_indices all variables W) operands)
+            purpose route h g
+    without_indices _ all variables _ next = record {
+      it = λ ended spot. do
+        have [ "facts" ] [ "facts" ] (
+            observed_mono {P = (with_indices all variables W).Facts} {Q = W.Facts}
+              λ _ facts. facts.0)
+        staying next ended spot itself;
+    }
 
-  -- One of the flag's values is the one that it has.
-  pub describes_found : (flag : ℕ) (c : Case)
-      → Describes Has A c
-      → (b : Bool) × Describes Has A (found_as flag b c)
-        × (has_a_value flag c ≡ true → has_flag (found_as flag b c).flags (flag, b) ≡ true)
-  describes_found flag c it =
-      let is_known = λ (b : Bool). has_flag c.flags (flag, b) in
-      let Found = λ (o : Option Tie).
-        (b : Bool) × Describes Has A (settled_by o b c)
-        × ((is_some o || (is_known true || is_known false)) ≡ true
-            → has_flag (settled_by o b c).flags (flag, b) ≡ true) in
-      elim (tie_on flag c.ties) as (λ o. IsTiedTo flag o → Found o) [
-        | none ↦ λ _.
-            by_truth (is_known true) (λ _. Found none) (λ e. (true, it, λ _. e))
-              λ e. (false, it, λ h. ap (λ b. b || is_known false) (sym e) ∙ h)
-        | some t ↦ λ h.
-            let (b, still, has_it) = describes_settled t c h.1 it in
-            (b, still,
-              λ _. ap (λ k. has_flag (settled_by (some t) b c).flags (k, b)) (sym h.0) ∙ has_it)
-      ]
-        (tie_found flag c.ties it.ties)
+    mod _ (Γ : Context) (access : Access) (has_code : access.has_code ≡ true) (ϝ : Lifetime)
+        (entered : Region) (in_use : all_alive Γ ⊑ ϝ)
+        (is_entered : ϝ ⊑ lifetime_of Z W.atoms entered) (stack : Stack) (act : Location → Mir.Body)
+        (Rest : Ends → Type 𝓁) where
+      following :
+          (depth : ℕ) (path : List Projection) (n : ℕ) (t : Spot)
+          (it : Cursor Z s W ϝ (deeper_by path depth) t) (L : Loans) (v : Later)
+          → Passes (may_follow Z.tables s entered access path t L)
+          → it.route.may_leave (changed_along path access.change L) ≡ true
+          → Shows Γ (λ π. PathExists (W.models π) path (v π) (Rest π))
+          → Shows Γ (λ π. AreIndices W.assigned (W.models π) (indices_in path))
+          → let there = spot_along Z.tables path t in
+            let K = loans_along path L in
+            ((later : ℕ) (inner : Cursor Z s W ϝ depth there)
+              → Passes (access.allows K)
+              → Narrows it.route inner.route
+                  (changed_along path access.change L)
+                  (access.change K)
+                  (λ w π. put_along (W.models π) path (w π) (v π))
+              → ((y : ℕ)
+                  → sets_local path y ≡ false
+                  → local_value inner.assigned y ≡ local_value it.assigned y)
+              → At laws Γ access.purpose inner K
+                  (λ π. model_along (W.models π) path (v π))
+                  (ahead later to_go_on (before_body (act there.location) stack)))
+            → At laws Γ access.purpose it L v (
+                ahead n to_go_on (
+                  before_body
+                    (path_code Z.tables path t.location
+                      (act (location_along Z.tables path t.location)))
+                    stack))
+      following _ [] n t it L v allowed leaves _ _ next =
+          next n it allowed (record { leaves = leaves; variables = λ _. refl }) λ _ _. refl
+      following depth (p ∷ path) n t it L v (typed, (present, (passable, later))) leaves exist
+            indices next =
+          let inner = loans_past p L in
+          let past = location_past Z.tables p t.location in
+          let Further =
+            λ (π : Ends). PathExists (W.models π) path (model_past (W.models π) p (v π)) (Rest π) in
+          projects laws Γ access.purpose s W ϝ entered in_use is_entered stack n
+            (deeper_by path depth) p (indices_in path) indices t it L
+            (changed_along path access.change inner) v Further
+            (path_code Z.tables path past (act (location_along Z.tables path past)))
+            (subst (λ b. Passes (may_project Z.tables b s entered p t)) has_code typed) present
+            passable leaves exist
+            λ m cursor first untouched.
+              following depth path m (spot_past Z.tables p t) cursor inner
+                (λ π. model_past (W.models π) p (v π)) later first.leaves
+                (λ π facts. after_part (W.models π) p (v π) (Further π) (exist π facts))
+                (λ π facts.
+                  later_indices W.assigned (W.models π) p (indices_in path) (indices π facts))
+                λ k last allowed second still.
+                  next k last allowed
+                    (record {
+                      leaves = second.leaves;
+                      variables = λ w.
+                          first.variables (λ π.
+                            put_along (W.models π) path (w π) (model_past (W.models π) p (v π)))
+                          ∙ second.variables w;
+                    })
+                    λ y e.
+                      let (now, then) = neither_of (sets_it p y) (sets_local path y) e in
+                      still y then ∙ untouched y now
 
-  abbrev pub OneDescribes : List Case → Type 0
-  OneDescribes all = (c : Case) × Listed c all × Describes Has A c
+      following_pin :
+          (path : List Projection) (n : ℕ) (t : Spot) (it : PinCursor laws W ϝ t) (L : Loans)
+          (v : Later)
+          → Passes (may_leave_pin Z.tables s access entered path t L)
+          → it.route.may_leave (changed_along path access.change L) ≡ true
+          → Shows Γ (λ π. PathExists (W.models π) path (v π) (Rest π))
+          → Shows Γ (λ π. AreIndices W.assigned (W.models π) (indices_in path))
+          → let there = spot_along Z.tables path t in
+            let K = loans_along path L in
+            ((depth later : ℕ) (inner : Cursor Z s W ϝ (suc (suc depth)) there)
+              → Passes (access.allows K)
+              → Narrows it.route inner.route
+                  (changed_along path access.change L)
+                  (access.change K)
+                  (λ w π. put_along (W.models π) path (w π) (v π))
+              → ((y : ℕ)
+                  → sets_local path y ≡ false
+                  → local_value inner.assigned y ≡ local_value W.assigned y)
+              → At laws Γ access.purpose inner K
+                  (λ π. model_along (W.models π) path (v π))
+                  (ahead later to_go_on (before_body (act there.location) stack)))
+            → Reached Z.typing Γ access.purpose it.route (held_by it.bare.skeleton L v) (W.assigned,
+                ahead n to_go_on (
+                  before_body
+                    (path_code Z.tables path t.location
+                      (act (location_along Z.tables path t.location)))
+                    stack))
+      following_pin (behind_mut named ∷ path) n t it L v (this, later) leaves exist indices next =
+          behind_pin laws s W Γ access ϝ _ entered named path t it L v in_use is_entered this leaves
+            λ cursor first.
+              following_pin path n (spot_past Z.tables (behind_mut named) t) cursor (below behind L)
+                (λ π. mut_now (v π)) later first.leaves exist indices
+                λ depth k last allowed second. next depth k last allowed (record {
+                  leaves = second.leaves;
+                  variables = λ w.
+                      first.variables (λ π. put_along (W.models π) path (w π) (mut_now (v π)))
+                      ∙ second.variables w;
+                })
+      following_pin (in_field f ∷ path) n t it L v (this, ((is_plain, is_short), later)) leaves
+            exist indices next =
+          let p = in_field f in
+          let variant = variant_of_field f in
+          let i = index_of_field f in
+          let depth = Z.tables.longest_path - length path in
+          let part : Later = λ π. model_past (W.models π) p (v π) in
+          let Further = λ (π : Ends). PathExists (W.models π) path (part π) (Rest π) in
+          inside_pinned laws s W Γ access ϝ _ f false t it L
+            (changed_along path access.change (loans_past p L)) v Further this is_plain exist leaves
+            λ field first.
+              let start : Cursor Z s W ϝ (deeper_by path (suc (suc depth)))
+                  (spot_past Z.tables p t) =
+                record {
+                  value = Value.unit;
+                  pointer = field.pointer;
+                  bare =
+                      field_bare laws ϝ (lifetimes_of Z W.atoms t.kind.regions)
+                        (field_scheme Z.tables t.kind.type variant i) field.pointer false;
+                  follows =
+                      plain_field_follows laws ϝ W.atoms t.kind variant i field.pointer path
+                        is_short;
+                  assigned = W.assigned;
+                  keeps = λ _ _. refl;
+                  is_at = field.is_at;
+                  route = field.route;
+                  behind = field.behind;
+                } in
+              following (suc (suc depth)) path n (spot_past Z.tables p t) start (loans_past p L)
+                part later first.leaves
+                (λ π facts. after_part (W.models π) p (v π) (Further π) (exist π facts)) indices
+                λ k last allowed second. next depth k last allowed (record {
+                  leaves = second.leaves;
+                  variables = λ w.
+                      first.variables (λ π. put_along (W.models π) path (w π) (part π))
+                      ∙ second.variables w;
+                })
+      following_pin _ _ _ _ _ _ e _ _ _ _ = never_both refl e
 
-  after_split : (ties : List Tie) (c : Case) (later : List Case)
-      → Describes Has A c ⊎ OneDescribes later
-      → OneDescribes (split_on ties c later)
-  after_split [] c _ (inl it) = (c, inl refl, it)
-  after_split [] _ _ (inr it) = (it.0, inr it.1, it.2)
-  after_split (t ∷ rest) c later h =
-      let if_clear = split_on rest (found_as t.flag false c) later in
-      let both = split_on rest (found_as t.flag true c) if_clear in
-      let first = after_split rest (found_as t.flag true c) if_clear in
-      let second = after_split rest (found_as t.flag false c) later in
-      let one_way : (b : Bool) → Describes Has A (found_as t.flag b c) → OneDescribes both = elim [
-        | true ↦ λ it. first (inl it)
-        | false ↦ λ it. first (inr (second (inl it)))
-      ] in
-      elim (tells_more c.loans (tie_on t.flag c.ties))
-        as (λ b.
-          OneDescribes
-            (elim b as (λ _. List Case) [ true ↦ both | false ↦ split_on rest c later ])) [
-              | true ↦ elim h [
-                | inl it ↦ let found = describes_found t.flag c it in one_way found.0 found.1
-                | inr it ↦ first (inr (second (inr it)))
-              ]
-              | false ↦ after_split rest c later h
-            ]
+    -- A cursor at the end of a path.
+    pub record Visit (access : Access) (w : Where) : Type (𝓁 + 1) where
+      pub lifetime : Lifetime
+      pub in_use : all_alive (context_of Z s around W []) ⊑ lifetime
+      pub is_entered :
+          lifetime ⊑ lifetime_of Z W.atoms (entered_region Z.tables (root_spot Z.tables s w).kind)
+      pub depth : ℕ
+      pub cursor : Cursor Z s W lifetime (suc (suc depth)) (spot_of Z.tables s w)
+      pub loans : Loans
+      pub allowed : Passes (access.allows loans)
+      pub untouched : (y : ℕ)
+          → sets_local w.path y ≡ false
+          → local_value cursor.assigned y ≡ local_value W.assigned y
+      pub leaves : cursor.route.may_leave (access.change loans) ≡ true
+      pub holds : (new : Later)
+          → Holds laws (accessed access w s) around (record W {
+            variables = cursor.route.variables (access.change loans) new;
+            models =
+                models_after access.purpose w.variable
+                  (λ π. put_along (W.models π) w.path (new π) (W.models π w.variable))
+                  W.models;
+            assigned = cursor.assigned;
+          })
 
-  pub describes_split : (all : List Case) (c : Case)
-      → Listed c all
-      → Describes Has A c
-      → OneDescribes (split_each all)
-  describes_split [] _ found _ = absurd found
-  describes_split (d ∷ rest) _ (inl e) it =
-      after_split d.ties d (split_each rest) (inl (subst (Describes Has A) (sym e) it))
-  describes_split (d ∷ rest) c (inr found) it =
-      after_split d.ties d (split_each rest) (inr (describes_split rest c found it))
+    -- The world once the cursor has left a new value.
+    abbrev pub left_with : {access : Access} {w : Where} → Visit access w → (new : Later) → World
+    left_with {access} {w} it new = record W {
+      variables = it.cursor.route.variables (access.change it.loans) new;
+      models =
+          models_after access.purpose w.variable
+            (λ π. put_along (W.models π) w.path (new π) (W.models π w.variable)) W.models;
+      assigned = it.cursor.assigned;
+    }
 
--- ---- Weakening
+    abbrev pub Visits : (others : Hypotheses) (test : Access → Where → Test) → Type (𝓁 + 2)
+    Visits others test =
+        (access : Access) (has_code : access.has_code ≡ true) (w : Where)
+        (operands : List Evaluated) (n : ℕ) (stack : Stack) (act : Location → Mir.Body)
+        (Rest : Ends → Type 𝓁)
+        → Holds laws s around W
+        → Passes (test access w)
+        → Always W (λ π all. Exists w all (Rest π))
+        → let Γ : Context = record (context_of Z s around W operands) { others = others } in
+          ((later : ℕ) (it : Visit access w)
+            → At laws Γ access.purpose it.cursor it.loans (λ π. model_of w (W.models π))
+                (ahead later to_go_on (before_body (act (spot_of Z.tables s w).location) stack)))
+          → Derivation Z.typing Γ
+              (W.assigned, ahead n to_go_on (before_body (with_place Z.tables w act) stack))
 
-pub guard_is : (a b : Option (List Key)) → Passes (same_guard a b) → a ≡ b
-guard_is none none _ = refl
-guard_is none (some _) e = never_both refl e
-guard_is (some _) none e = never_both refl e
-guard_is (some these) (some those) e = ap some (region_is these those e)
+    still_holds :
+        (access : Access) (w : Where) (A : Assigned) (models : Ends → Models)
+        {these those : Variables}
+        → is_bound s.variables w.variable ≡ true
+        → Keeps Z s W.assigned A
+        → these ≡ those
+        → Holds laws (accessed access w s) around (record W { variables = these; models = models })
+        → Holds laws
+            (accessed access w s)
+            around
+            (record W { variables = those; models = models; assigned = A })
+    still_holds access w A models {those} is_there keeps e holds =
+        let world =
+          λ (variables : Variables). record W { variables = variables; models = models } in
+        let after = accessed access w s in
+        holds_kept laws after around (world those) A
+          (λ y matters. keeps y (elim matters [
+            | inl h ↦ inl (was_bound w.variable y _ s is_there h)
+            | inr h ↦ inr h
+          ]))
+          (subst (λ variables. Holds laws after around (world variables)) e holds)
 
-pub exact_is : (L K : Loans) → Passes (same_exact L K) → with_exact L K ≡ K
-exact_is L (only _) _ = refl
-exact_is L (node n a b c) ((first, (second, guards)), (in_a, (in_b, in_c))) = λ i.
-    node
-      (record n {
-        exact = record {
-          is_empty = (first ∙ sym second) i;
-          guard = guard_is (marks L).exact.guard n.exact.guard guards i;
-        };
-      })
-      (exact_is (below left L) a in_a i) (exact_is (below right L) b in_b i)
-      (exact_is (below behind L) c in_c i)
+    visiting_plainly : (others : Hypotheses) → Visits others (may_access Z.tables s)
+    visiting_plainly others access has_code w operands n stack act Rest holds test exist next =
+        let t = root_spot Z.tables s w in
+        let v : Later = λ π. W.models π w.variable in
+        knowing_indices laws s around others operands _ (indices_in w.path) W holds test.1.1.0.1
+          λ variables still.
+            let V = with_indices (indices_in w.path) variables W in
+            let Γ : Context = record (context_of Z s around V operands) { others = others } in
+            rooted_beside laws s around V others access w operands _ still test λ root.
+              let start : Cursor Z s W root.lifetime (deeper_by w.path (suc (suc root.depth))) t =
+                record {
+                  value = root.value;
+                  pointer = around.slots w.variable;
+                  bare = root.bare;
+                  follows = root.follows;
+                  assigned = W.assigned;
+                  keeps = λ _ _. refl;
+                  is_at = root.is_at;
+                  route = root.route;
+                  behind = root.is_outermost;
+                } in
+              following Γ access has_code root.lifetime (entered_region Z.tables t.kind) root.in_use
+                root.is_entered stack act Rest (suc (suc root.depth)) w.path n t start root.loans v
+                root.allowed root.leaves (λ π facts. exist π facts.0) (λ _ facts. facts.1)
+                λ later cursor allowed narrows untouched.
+                  without_indices others (indices_in w.path) variables operands (
+                    next later (record {
+                      lifetime = root.lifetime;
+                      in_use = root.in_use;
+                      is_entered = root.is_entered;
+                      depth = root.depth;
+                      cursor = cursor;
+                      loans = loans_along w.path root.loans;
+                      allowed = allowed;
+                      untouched = untouched;
+                      leaves = narrows.leaves;
+                      holds = λ new.
+                          let whole : Later = λ π. put_along (W.models π) w.path (new π) (v π) in
+                          still_holds access w cursor.assigned
+                            (models_after access.purpose w.variable whole W.models) test.0
+                            cursor.keeps (narrows.variables new) (root.holds whole);
+                    }))
 
-fitting_case : (c : Case) (all : List Case)
-    → fits_a_case c all ≡ true
-    → (d : Case) × Listed d all × Passes (case_fits c d)
-fitting_case c [] e = never_both refl e
-fitting_case c (d ∷ rest) e = elim (one_of (passes (case_fits c d)) (fits_a_case c rest) e) [
-  | inl h ↦ (d, inl refl, passed (case_fits c d) h)
-  | inr later ↦ let it = fitting_case c rest later in (it.0, inr it.1, it.2)
-]
+    visiting_past_pin : (others : Hypotheses)
+        → Visits others
+            λ access. from_pinned_root Z.tables s access (may_leave_pin Z.tables s access)
+    visiting_past_pin others access has_code w operands n stack act Rest holds test exist next =
+        let t = root_spot Z.tables s w in
+        let v : Later = λ π. W.models π w.variable in
+        knowing_local W.assigned w.variable λ is_typed.
+          knowing_indices laws s around others operands _ (indices_in w.path) W holds test.1.0
+            λ variables still.
+              let V = with_indices (indices_in w.path) variables W in
+              let Γ : Context = record (context_of Z s around V operands) { others = others } in
+              rooted_pinned laws s around V access others (may_leave_pin Z.tables s access) w
+                operands _ still is_typed (still_leaves_pin Z.tables s access) test
+                λ root.
+                  let start : PinCursor laws W root.lifetime t = record {
+                    pointer = root.cursor.pointer;
+                    is_non_null = root.cursor.is_non_null;
+                    bare = root.cursor.bare;
+                    is = root.cursor.is;
+                    is_at = root.cursor.is_at;
+                    route = root.cursor.route;
+                    behind = root.cursor.behind;
+                  } in
+                  following_pin Γ access has_code root.lifetime (entered_region Z.tables t.kind)
+                    root.in_use root.is_entered stack act Rest w.path n t start root.loans v
+                    root.allowed root.leaves (λ π facts. exist π facts.0) (λ _ facts. facts.1)
+                    λ depth later cursor allowed narrows untouched.
+                      without_indices others (indices_in w.path) variables operands (
+                        next later (record {
+                          lifetime = root.lifetime;
+                          in_use = root.in_use;
+                          is_entered = root.is_entered;
+                          depth = depth;
+                          cursor = cursor;
+                          loans = loans_along w.path root.loans;
+                          allowed = allowed;
+                          untouched = untouched;
+                          leaves = narrows.leaves;
+                          holds = λ new.
+                              let whole : Later =
+                                λ π. put_along (W.models π) w.path (new π) (v π) in
+                              still_holds access w cursor.assigned
+                                (models_after access.purpose w.variable whole W.models) test.0.0
+                                cursor.keeps (narrows.variables new) (root.holds whole);
+                        }))
 
-mod _ (Has : Flags) (A : Loans) (c : Case) (it : Describes Has A c)
-    (within : Within A c.loans) where
-  tie_weaker : (t u : Tie)
-      → t.flag ≡ u.flag
-      → Passes (tie_fits c.flags t u)
-      → IsTied Has A t
-      → IsTied Has A u
-  tie_weaker _ _ same _ (inl h) = inl (subst (λ k. Has (k, false)) same h)
-  tie_weaker t u same test (inr h) = inr (subst (λ k. Has (k, true)) same h.0,
-      within_trans h.1 (within_tested t.damage u.damage test.0),
-      λ flag e.
-        elim (one_of (has_key t.excluded flag) (has_flag c.flags (flag, false)) (
-          for_key (λ k. is (has_key t.excluded k || has_flag c.flags (k, false))) u.excluded flag
-            test.1 e)) [
-              | inl is_excluded ↦ h.2 flag is_excluded
-              | inr is_known ↦ it.flags (flag, false) is_known
-            ])
+    pub visiting_beside : (others : Hypotheses) → Visits others (may_visit Z.tables s)
+    visiting_beside others access has_code w operands n stack act Rest holds test =
+        elim (pinned_or_not Z.tables s access w test) [
+          | inl h ↦ visiting_past_pin others access has_code w operands n stack act Rest holds h
+          | inr h ↦ visiting_plainly others access has_code w operands n stack act Rest holds h
+        ]
 
-  tie_met : (u : Tie) (o : Option Tie)
-      → IsTiedTo Has A u.flag o
-      → Passes (meets_tie c o u)
-      → IsTied Has A u
-  tie_met u (some t) h test = tie_weaker t u h.0 test h.1
-  tie_met u none _ test =
-      let known = a_tie u.flag [] c.loans in
-      by_truth (has_flag c.flags (u.flag, true))
-        (λ b.
-          Passes (elim b as (λ _. Test) [
-            | true ↦ tie_fits c.flags known u
-            | false ↦ is (has_flag c.flags (u.flag, false))
-          ])
-          → IsTied Has A u)
-        (λ e fits.
-          tie_weaker known u refl fits
-            (inr (it.flags (u.flag, true) e, within, λ _. never_both refl)))
-        (λ _ e. inl (it.flags (u.flag, false) e)) test
-
-  ties_met : (all : List Tie)
-      → Passes (for_every (λ (u : Tie). meets_tie c (tie_on u.flag c.ties) u) all)
-      → AreTied Has A all
-  ties_met [] _ = tt
-  ties_met (u ∷ rest) test =
-      (tie_met u (tie_on u.flag c.ties) (tie_found Has A u.flag c.ties it.ties) test.0,
-        ties_met rest test.1)
-
-  pub describes_weaker : (all : List Case) → fits_a_case c all ≡ true → OneDescribes Has A all
-  describes_weaker all e =
-      let (d, listed, fit) = fitting_case c all e in
-      let computed_fit : FitsByComputing c.loans d.loans =
-        λ i. (fit.1.0.0 i, exact_is c.loans d.loans fit.1.0.1 i) in
-      (d, listed,
-        record {
-          flags = λ flag h. it.flags flag (flag_kept c.flags d.flags flag fit.0 h);
-          ties = ties_met d.ties fit.1.1;
-          fits = λ E. fits_trans (it.fits E) (fits_computed E c.loans d.loans computed_fit);
-        })
+    pub visiting : Visits (context_of Z s around W []).others (may_visit Z.tables s)
+    visiting = visiting_beside (context_of Z s around W []).others

@@ -1,41 +1,49 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! What an import brings from elsewhere may have the name of one of the crate's variants.
+# The invariants may import a module of proofs/, unless it leads to a goal or back to them.
+source "$(dirname "$0")/steps.sh"
 
-ghost { from Rattle.imported_variants.specs.Sums use Oblong };
-ghost { from Rattle.imported_variants.types use Key as Sizes };
-ghost { use Rattle.spec_names.types as below };
-ghost { from Rattle.spec_names.types use Shape };
-
-use spec_names::Shape;
-
-pub enum Step {
-    Oblong { long: u8, short: u8 },
+step() {
+  "$RATTLE" "$1" --crate-name app --library-crates app --threads 8 --output "$work/$1" "${logic[@]}" --untracked "${@:2}"
 }
 
-pub enum Key {
-    Oblong(u8, u8),
+# Takes each module of proofs/ and its text.
+prove() {
+  local files=()
+  while (($#)); do
+    echo "$2" > "$work/${1//\//-}.antt"
+    files+=(--antt "$1.antt=$work/${1//\//-}.antt")
+    shift 2
+  done
+  step theorem --contracts "$work/contracts" "${files[@]}" "$work/lib.rt"
 }
 
-pub fn of_another_crate(across: u8, down: u8) -> Shape
-    ensures { result ≡ Shape.Oblong across down }
-    ensures by_module { result ≡ below.Shape.Oblong across down }
-{
-    Shape::Oblong {
-        width: across,
-        height: down,
-    }
+# Takes the file at fault, the words that the error has, and then those.
+refused() {
+  if ! fails prove "${@:3}" || ! grep -qF "/$1.antt" "$work/errors" || ! grep -qF "$2" "$work/errors"; then
+    echo "expected an error in $1 with: $2"
+    cat "$work/errors"
+    exit 1
+  fi
 }
 
-pub fn of_another_type(across: u8, down: u8) -> Key
-    ensures { result ≡ Sizes.Oblong across down }
-{
-    Key::Oblong(across, down)
-}
+echo 'pub struct Unused;' > "$work/lib.rt"
+step contracts "$work/lib.rt"
+use='use Rattle.app.crate'
+both=$'pub mod A\npub mod B'
 
-pub fn of_the_specs(across: u8, down: u8) -> u16
-    ensures { result ≡ Oblong across down }
-{
-    across as u16 + down as u16
-}
+prove Invariants "$use.proofs.A.Inner" Lib "$both" A $'pub mod Inner\n'"$use.needs" A/Inner "$use.proofs.B" B "$use.given"
+prove Invariants "$use.proofs.A.Inner"$'\n'"$use.proofs.B" Lib "$both" A 'pub mod Inner' A/Inner '' B "$use.proofs.A"
+for name in "Mid'dle" "End'"; do
+  prove Invariants "$use.proofs.$name" Lib "pub mod $name" "$name" ''
+done
+
+refused Invariants 'cites no goal' Invariants "$use.needs"
+refused B 'cites no goal' Invariants "$use.proofs.A" Lib "$both" A "$use.proofs.B" B "$use.goals"
+refused A-Inner 'cites no goal' Invariants "$use.proofs.A" Lib 'pub mod A' A 'pub mod Inner' A/Inner "$use.needs"
+refused A 'cites no goal' Invariants "$use.proofs.A" Lib 'pub mod A' A "$use.invariants"
+refused Invariants 'is in none of them' Invariants "$use.proofs" Lib ''
+refused Invariants 'import each other' Invariants "$use.proofs.A" Lib "$both" \
+  A $'pub mod Inner\n'"$use.proofs.B" A/Inner '' B "$use.proofs.A.Inner"

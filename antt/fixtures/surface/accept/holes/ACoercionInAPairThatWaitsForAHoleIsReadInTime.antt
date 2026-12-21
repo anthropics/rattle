@@ -2,30 +2,36 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s5 §5.7: what hangs on a hole is read off the pairs that wait for it, with their coercions computed; tubes lie within tubes there.
+-- `h1`'s case is a hole, and `h3` is written before `h2`. Two faces of `h3`'s `s3p` case reach the hole only through `h2`'s `s2` case, so that comparison
+-- waits for `h2`; run again, it meets the hole and waits for the filling. Guards against a later run that treated the hole's hidden variable as a plain
+-- variable and refused the sketch (matches §16.6); the other five orders of the members stood.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev cst : {X : Type 0} → X → ℕ → ℕ
+cst x y = y
 
-abbrev Fib : (A C : Type 0) (f : A → C) (c : C) → Type 0
-Fib A C f c = (a : A) × Path C (f a) c
+mutual
+  data S1 (A : Type 0) : Type 0 where
+    s1 : A → S1 A
 
-abbrev Contr : (C : Type 0) → Type 0
-Contr C = (c : C) × ((x : C) → Path C x c)
+  data S2 (A : Type 0) : Type 0 where
+    s2 : S1 A → S2 A
+    s2p : (k : A) (i : 𝕀) → S2 A [ i = 0 ↦ s2 (s1 k) | i = 1 ↦ s2 (s1 k) ]
 
-abbrev Eqv : (A C : Type 0) → Type 0
-Eqv A C = (f : A → C) × ((c : C) → Contr (Fib A C f c))
+  data S3 (A : Type 0) : Type 0 where
+    s3 : S2 A → S3 A
+    s3p : (k : A) (i j : 𝕀) → S3 A [ i = 0 ↦ s3 (s2p k j) | i = 1 ↦ s3 (s2p k j) | j = 0 ↦ s3 (s2 (s1 k)) | j = 1 ↦ s3 (s2 (s1 k)) ]
 
-at_an_end : (A B : Type 0) (e : Eqv B (A × B)) → Path (Eqv B (A × B)) (coe 0 1 (z. Eqv B (A × B)) e) e
-at_an_end A B e = λ _. ?
+abbrev mutual
+  h1 : (m : ℕ) → (A : Type 0) → S1 A → ℕ → ℕ
+  h1 m A (s1 k) y = ?
 
-along_v : (A : Type 0) (e : Eqv (A × A) (A × A)) (j k : 𝕀) (x : V j (A × A) (A × A) e)
-  → Path (V k (A × A) (A × A) e) (coe j k (z. V z (A × A) (A × A) e) x) (coe j k (z. V z (A × A) (A × A) e) x)
-along_v A e j k x = λ _. coe j k (z. V z (A × A) (A × A) e) ?
+  h3 : (m : ℕ) → (A : Type 0) → S3 A → ℕ → ℕ
+  h3 m A (s3 x) y = h2 m A x y
+  h3 m A (s3p k i j) y = cst k y
 
-beside_a_blank : (A : Type 0) (e : Eqv (A × A) (A × A)) (j k : 𝕀) (x : V j (A × A) (A × A) e)
-  → Path (V k (A × A) (A × A) e) (coe j k (z. V z (A × A) (A × A) e) x) (coe j k (z. V z (A × A) (A × A) e) x)
-beside_a_blank A e j k x = let n : ℕ = _ in λ _. coe j k (z. V z (A × A) (A × A) e) (elim n [ zero ↦ ? | suc m ↦ x ])
+  h2 : (m : ℕ) → (A : Type 0) → S2 A → ℕ → ℕ
+  h2 m A (s2 x) y = h1 m A x y
+  h2 m A (s2p k i) y = cst k y

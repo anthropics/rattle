@@ -1,93 +1,99 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A loop whose counter takes long steps looks at its room before it counts its turns.
+//! Small cases in Mid written by hand, a module for each rule.
 
-use crate::{report, simplified};
-use ids::Class;
-use machine::{Scale, Size, Width};
-use mid::{Addr, Base, BinOp, Cond, Func, Index, Inst, Operand, Reg, Term, Test};
-use mid_func::build;
-use mid_func::operand::{imm, reg, same};
+mod bases;
+mod blanked;
+mod capped;
+mod arguments;
+mod couples;
+mod either;
+mod extremes;
+mod factors;
+mod forks;
+mod growing;
+mod infinite;
+mod items;
+mod joined;
+mod keys;
+mod leaps;
+mod nests;
+mod steady;
+mod paces;
+mod parts;
+mod passing;
+mod products;
+mod rooms;
+mod rows;
+mod shifted;
+mod short;
+mod small;
+mod spread;
+mod strides;
+mod tops;
+mod turns;
+
+use mid_func::lanes;
 use o3_passes::Tables;
+use refusal::Outcome;
+use simplify::{Effort, simplify};
 
-fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
-    let (s, lhs) = (Size::S64, reg(lhs));
-    let line = Inst::Bin {
-        op,
-        s,
-        dst,
-        lhs,
-        rhs,
+/// Whether the pass took the function in the tables.
+fn simplified(t: &mut Tables, unrolls: bool) -> bool {
+    let effort = Effort {
+        unrolls,
+        vectorizes: false,
+        parts_exits: false,
+        unroll_growth: 0,
     };
-    build::push(f, line);
+    let outcome = simplify(
+        t.function,
+        t.middle.spare,
+        t.middle.saved,
+        t.middle.simplify,
+        t.equations,
+        effort,
+        lanes::NONE,
+    );
+    matches!(outcome, Outcome::Ok)
 }
 
-fn below(lhs: Reg, rhs: Operand) -> Test {
-    let (cond, w, lhs) = (Cond::Ult, Width::W64, reg(lhs));
-    Test::Int { cond, w, lhs, rhs }
+fn report(name: &str, holds: bool) {
+    println!("{}: {}", if holds { "ok" } else { "FAILED" }, name);
 }
 
-/// Mixes the words that lie `step` bytes apart, and stops the program if the place would wrap.
-fn mixes(f: &mut Func, step: u64) {
-    build::clear(f);
-    let [bytes, len, at, next, word, mixed] = [0; 6].map(|_| build::fresh(f, Class::Int));
-    build::push_result(f, bytes);
-    build::push_result(f, len);
-    f.params = support::run::from(0, 2);
-    let [entry, head, fits, body, stuck, after] = [0; 6].map(|_| build::label(f));
-    build::start(f, entry);
-    for dst in [at, mixed] {
-        let src = imm(0);
-        build::push(f, Inst::Move { dst, src });
+fn main() {
+    if let Some(mut tables) = o3_worker::zeroed::tables() {
+        extremes::run(&mut tables.passes);
+        bases::run(&mut tables.passes);
+        tops::run(&mut tables.passes);
+        small::run(&mut tables.passes);
+        rows::run(&mut tables.passes);
+        couples::run(&mut tables.passes);
+        products::run(&mut tables.passes);
+        factors::run(&mut tables.passes);
+        paces::run(&mut tables.passes);
+        spread::run(&mut tables.passes);
+        rooms::run(&mut tables.passes);
+        forks::run(&mut tables.passes);
+        growing::run(&mut tables.passes);
+        strides::run(&mut tables.passes);
+        nests::run(&mut tables.passes);
+        items::run(&mut tables.passes);
+        turns::run(&mut tables.passes);
+        capped::run(&mut tables.passes);
+        short::run(&mut tables.passes);
+        arguments::run(&mut tables.passes);
+        shifted::run(&mut tables.passes);
+        parts::run(&mut tables.passes);
+        blanked::run(&mut tables.passes);
+        keys::run(&mut tables.passes);
+        leaps::run(&mut tables.passes);
+        steady::run(&mut tables.passes);
+        joined::run(&mut tables.passes);
+        either::run(&mut tables.passes);
+        infinite::run(&mut tables.passes);
+        passing::run(&mut tables.passes);
     }
-    build::end(f, entry, Term::Jump { to: head });
-
-    build::start(f, head);
-    let (test, yes, no) = (below(at, imm(0u64.wrapping_sub(step))), fits, stuck);
-    build::end(f, head, Term::Branch { test, yes, no });
-    build::start(f, fits);
-    bin(f, BinOp::Add, next, at, imm(step));
-    let (test, yes, no) = (below(next, reg(len)), body, after);
-    build::end(f, fits, Term::Branch { test, yes, no });
-    build::start(f, body);
-    let addr = Addr {
-        base: Base::Reg { reg: bytes },
-        index: Index::Scaled {
-            reg: at,
-            scale: Scale::X1,
-        },
-        disp: 0,
-    };
-    let (w, dst) = (Width::W64, word);
-    build::push(f, Inst::Load { w, dst, addr });
-    bin(f, BinOp::Xor, mixed, mixed, reg(word));
-    bin(f, BinOp::Mul, mixed, mixed, imm(77));
-    let (dst, src) = (at, reg(next));
-    build::push(f, Inst::Move { dst, src });
-    build::end(f, body, Term::Jump { to: head });
-    build::start(f, stuck);
-    build::end(f, stuck, Term::Stuck);
-
-    build::start(f, after);
-    let start = f.noperands;
-    build::push_operand(f, reg(mixed));
-    let values = support::run::from(start, start + 1);
-    build::end(f, after, Term::Return { values });
-}
-
-fn tests_for(f: &Func, room: u64) -> bool {
-    f.blocks[..f.nblocks].iter().any(|block| match block.term {
-        Term::Branch {
-            test: Test::Int { rhs, .. },
-            ..
-        } => same(rhs, imm(room)),
-        _ => false,
-    })
-}
-
-pub fn run(t: &mut Tables) {
-    mixes(t.function, 8);
-    let holds = simplified(t, true) && tests_for(t.function, 32);
-    report("a loop by words asks for four of them first", holds);
 }

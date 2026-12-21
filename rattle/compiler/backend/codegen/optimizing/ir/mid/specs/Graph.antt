@@ -1,85 +1,238 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function of Mid with its runs looked up: what relations and proofs speak of.
-from Prim.Native.Nat use ℕ
-from Rattle.ids.specs.Rows use rows
-from Rattle.mid.types use Func, Inst, Operand, Otherwise, Term, Test-Type as Test
-from native.List use take
-from std.Bool use cond
-from std.List use List, [], map
-from std.Option use Option, none, some
+-- A function of Mid as its builder leaves it: what the clauses of the builder say of the tables.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Case, Class
+from Rattle.mid.specs.TheConstants use BLOCKS, INSTS, LISTS, REGS
+from Rattle.mid.types use Block-Type as Block, Func, Inst, Operand, Reg-Type as Reg, Term
+from native.List use get_elem?, get_or, length, set
+from std.Bool use false
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
 
--- `plain` of a call has no meaning
-pub data Line : Type 0 where
-  plain : Inst → Line
-  call : ℕ → List Operand → List ℕ → Line
+-- The tables have their size, and the counts are within them.
+pub record Sized (f : Func) : Type 0 where
+  pub blocks : length f.blocks ≡ BLOCKS
+  pub insts : length f.insts ≡ INSTS
+  pub operands : length f.operands ≡ LISTS
+  pub results : length f.results ≡ LISTS
+  pub cases : length f.cases ≡ LISTS
+  pub classes : length f.classes ≡ REGS
+  pub nblocks : f.nblocks ≤ BLOCKS
+  pub ninsts : f.ninsts ≤ INSTS
+  pub noperands : f.noperands ≤ LISTS
+  pub nresults : f.nresults ≤ LISTS
+  pub ncases : f.ncases ≤ LISTS
+  pub nregs : f.nregs ≤ REGS
 
-pub data End : Type 0 where
-  jump : ℕ → End
-  branch : Test → ℕ → ℕ → End
-  -- the register, each key with its block, and the block for any other number
-  switch : ℕ → List (ℕ × ℕ) → Option ℕ → End
-  return : List Operand → End
-  stuck : End
+-- A push leaves the blocks, and the lists that their ends name only grow, whether or not the table
+-- had room.
+abbrev pub RowsStay : Func → Func → Type 0
+RowsStay f f' =
+    (f'.blocks ≡ f.blocks)
+    × (f'.nblocks ≡ f.nblocks)
+    × (f.ncases ≤ f'.ncases)
+    × (f.noperands ≤ f'.noperands)
 
-abbrev pub Code : Type 0
-Code = List Line × End
+-- A new register, whether or not the table had room: what the next step may name.
+abbrev pub Reached : Func → Func → Reg → Type 0
+Reached f f' r = Sized f' × (r.id < f'.nregs) × (f.nregs ≤ f'.nregs) × (f'.area ≡ f.area)
 
-pub record Graph : Type 0 where
-  pub blocks : List Code
-  pub params : List ℕ
-  pub area : ℕ
+-- ---- each step of the builder, where the table has room
+abbrev pub push_row : Func → Inst → Func
+push_row f i = record {
+  blocks = f.blocks;
+  nblocks = f.nblocks;
+  insts = set f.insts f.ninsts i;
+  ninsts = f.ninsts + 1;
+  operands = f.operands;
+  noperands = f.noperands;
+  results = f.results;
+  nresults = f.nresults;
+  cases = f.cases;
+  ncases = f.ncases;
+  classes = f.classes;
+  nregs = f.nregs;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}
 
-mod _ (f : Func) where
-  abbrev pub line_of : Inst → Line
-  line_of (Inst.Call g args results) =
-      call g.id (rows f.operands args) (map (λ r. r.id) (rows f.results results))
-  line_of Inst.Nop = plain Inst.Nop
-  line_of (Inst.Move a b) = plain (Inst.Move a b)
-  line_of (Inst.Bin a b c d e) = plain (Inst.Bin a b c d e)
-  line_of (Inst.Div a b c d e) = plain (Inst.Div a b c d e)
-  line_of (Inst.Un a b c d) = plain (Inst.Un a b c d)
-  line_of (Inst.Zext a b c) = plain (Inst.Zext a b c)
-  line_of (Inst.Sext a b c d) = plain (Inst.Sext a b c d)
-  line_of (Inst.AssumeFits a b c) = plain (Inst.AssumeFits a b c)
-  line_of (Inst.AssumeIs b c a) = plain (Inst.AssumeIs b c a)
-  line_of (Inst.Set a b) = plain (Inst.Set a b)
-  line_of (Inst.Select a b c d) = plain (Inst.Select a b c d)
-  line_of (Inst.Lea a b) = plain (Inst.Lea a b)
-  line_of (Inst.Load a b c) = plain (Inst.Load a b c)
-  line_of (Inst.Store a b c) = plain (Inst.Store a b c)
-  line_of (Inst.Copy a b c d) = plain (Inst.Copy a b c d)
-  line_of (Inst.Bulk a b c d) = plain (Inst.Bulk a b c d)
-  line_of (Inst.FloatBin a b c d e) = plain (Inst.FloatBin a b c d e)
-  line_of (Inst.Three a c d e b) = plain (Inst.Three a c d e b)
-  line_of (Inst.Block a hi c d e b) = plain (Inst.Block a hi c d e b)
-  line_of (Inst.Lanes a b c d e) = plain (Inst.Lanes a b c d e)
-  line_of (Inst.Address c b) = plain (Inst.Address c b)
-  line_of (Inst.FloatNeg a b c) = plain (Inst.FloatNeg a b c)
-  line_of (Inst.IntToFloat a b c d) = plain (Inst.IntToFloat a b c d)
-  line_of (Inst.FloatToInt a b c d) = plain (Inst.FloatToInt a b c d)
-  line_of (Inst.FloatToFloat a b c) = plain (Inst.FloatToFloat a b c)
-  line_of (Inst.Havoc a) = plain (Inst.Havoc a)
+abbrev pub fresh_row : Func → Class → Func
+fresh_row f c = record {
+  blocks = f.blocks;
+  nblocks = f.nblocks;
+  insts = f.insts;
+  ninsts = f.ninsts;
+  operands = f.operands;
+  noperands = f.noperands;
+  results = f.results;
+  nresults = f.nresults;
+  cases = f.cases;
+  ncases = f.ncases;
+  classes = set f.classes f.nregs c;
+  nregs = f.nregs + 1;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}
 
-  abbrev pub otherwise : Otherwise → Option ℕ
-  otherwise Otherwise.Stuck = none
-  otherwise (Otherwise.Goto l) = some l.id
+abbrev pub operand_row : Func → Operand → Func
+operand_row f a = record {
+  blocks = f.blocks;
+  nblocks = f.nblocks;
+  insts = f.insts;
+  ninsts = f.ninsts;
+  operands = set f.operands f.noperands a;
+  noperands = f.noperands + 1;
+  results = f.results;
+  nresults = f.nresults;
+  cases = f.cases;
+  ncases = f.ncases;
+  classes = f.classes;
+  nregs = f.nregs;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}
 
-  abbrev pub end_of : Term → End
-  end_of (Term.Jump l) = jump l.id
-  end_of (Term.Branch t a b) = branch t a.id b.id
-  end_of (Term.Switch r cases o) =
-      switch r.id (map (λ c. (c.key, c.to.id)) (rows f.cases cases)) (otherwise o)
-  end_of (Term.Return values) = return (rows f.operands values)
-  end_of Term.Stuck = stuck
+abbrev pub result_row : Func → Reg → Func
+result_row f r = record {
+  blocks = f.blocks;
+  nblocks = f.nblocks;
+  insts = f.insts;
+  ninsts = f.ninsts;
+  operands = f.operands;
+  noperands = f.noperands;
+  results = set f.results f.nresults r;
+  nresults = f.nresults + 1;
+  cases = f.cases;
+  ncases = f.ncases;
+  classes = f.classes;
+  nregs = f.nregs;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}
 
-  -- a function that is not whole has no block
-  unfoldable pub graph : Graph
-  graph = record {
-    blocks =
-        cond f.full [] (
-          map (λ b. (map line_of (rows f.insts b.insts), end_of b.term)) (take f.nblocks f.blocks));
-    params = map (λ r. r.id) (rows f.results f.params);
-    area = f.area;
-  }
+-- ---- the blocks
+abbrev pub empty_block : Block
+empty_block = record { insts = record { first = 0; len = 0 }; term = Term.Stuck }
+
+-- what a read past the end of the table gives, in the proofs that Rattle makes
+abbrev pub no_block : Block
+no_block = record { insts = record { first = 0; len = 0 }; term = Term.Jump (record { id = 0 }) }
+
+abbrev pub block_row : Func → ℕ → Block
+block_row f l = get_or f.blocks l no_block
+
+abbrev pub with_blocks : Func → List Block → ℕ → Func
+with_blocks f bs n = record {
+  blocks = bs;
+  nblocks = n;
+  insts = f.insts;
+  ninsts = f.ninsts;
+  operands = f.operands;
+  noperands = f.noperands;
+  results = f.results;
+  nresults = f.nresults;
+  cases = f.cases;
+  ncases = f.ncases;
+  classes = f.classes;
+  nregs = f.nregs;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}
+
+-- build::label
+abbrev pub labeled : Func → Func
+labeled f = with_blocks f (set f.blocks f.nblocks empty_block) (f.nblocks + 1)
+
+-- build::start
+abbrev pub opened : Func → ℕ → Func
+opened f l =
+    with_blocks f
+      (set f.blocks l (record {
+        insts = record { first = f.ninsts; len = (block_row f l).insts.len };
+        term = (block_row f l).term;
+      }))
+      f.nblocks
+
+-- the block starts within the rows
+abbrev pub IsOpen : Func → ℕ → Type 0
+IsOpen f l = (block_row f l).insts.first ≤ f.ninsts
+
+abbrev pub AreOpen : Func → Type 0
+AreOpen f = (l : ℕ) → l < f.nblocks → IsOpen f l
+
+-- the block is open, unless a table had no room
+abbrev pub HasBegun : Func → ℕ → Type 0
+HasBegun f l = f.full ≡ false → IsOpen f l
+
+-- the same blocks and no fewer rows, whether or not a table had room
+abbrev pub RowsGrew : Func → Func → Type 0
+RowsGrew f f' = (f'.blocks ≡ f.blocks) × (f.ninsts ≤ f'.ninsts)
+
+-- build::end
+abbrev pub closed : Func → ℕ → Term → Func
+closed f l t =
+    with_blocks f
+      (set f.blocks l (record {
+        insts = record {
+          first = (block_row f l).insts.first;
+          len = f.ninsts - (block_row f l).insts.first;
+        };
+        term = t;
+      }))
+      f.nblocks
+
+-- what build::label leaves, whether or not the table had room
+abbrev pub Labels : Func → Func → Type 0
+Labels f f' = (f' ≡ labeled f) ⊎ RowsStay f f'
+
+-- what build::end leaves, whether or not it could close the block
+abbrev pub Ended : Func → Func → ℕ → Term → Type 0
+Ended f f' l t =
+    (f'.nblocks ≡ f.nblocks)
+    × (f'.ncases ≡ f.ncases)
+    × ((f'.blocks ≡ f.blocks) ⊎ (f'.blocks ≡ (closed f l t).blocks))
+
+-- what build::clear leaves
+abbrev pub Cleared : Func → Type 0
+Cleared f =
+    (f.nblocks ≡ 0)
+    × (f.ninsts ≡ 0)
+    × (f.noperands ≡ 0)
+    × (f.nresults ≡ 0)
+    × (f.ncases ≡ 0)
+    × (f.nregs ≡ 0)
+    × (f.full ≡ false)
+    × Sized f
+    × (f.area ≡ 0)
+
+-- the rows of cases stay, whether or not the table had room
+abbrev pub CasesStay : Func → Func → Type 0
+CasesStay f f' =
+    (f.ncases ≤ f'.ncases) × ((i : ℕ) → i < f.ncases → get_elem? f'.cases i ≡ get_elem? f.cases i)
+
+abbrev pub case_row : Func → Case → Func
+case_row f c = record {
+  blocks = f.blocks;
+  nblocks = f.nblocks;
+  insts = f.insts;
+  ninsts = f.ninsts;
+  operands = f.operands;
+  noperands = f.noperands;
+  results = f.results;
+  nresults = f.nresults;
+  cases = set f.cases f.ncases c;
+  ncases = f.ncases + 1;
+  classes = f.classes;
+  nregs = f.nregs;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}

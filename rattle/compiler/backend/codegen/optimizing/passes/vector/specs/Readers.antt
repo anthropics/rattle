@@ -1,65 +1,93 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which blocks read a register, and the registers on which the two sides agree.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.expand_theory.specs.Running use Lines, Tabled
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use Run
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_build.specs.Written use lines_of
-from Rattle.mid.specs.Graph use Code, graph
-from Rattle.mid.types use Func
-from Rattle.mid_func.specs.Filled use ids_of
-from Rattle.simplify_theory.specs.Uses use All, end_inputs
-from Rattle.vector.specs.View use rows_of
-from Rattle.vector.types use Readers, Tables, turn-Turn as Turn
-from Rattle.vector_theory.specs.Exposed use among, exposed, read_any
-from Rattle.vector_theory.specs.Turns use Unwritten
+-- The tables of the pass have their sizes, from one loop to the next.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mid.specs.TheConstants use REGS
+from Rattle.mid.types use Base, Index, Operand, Reg-Type as Reg
+from Rattle.mid_func.specs.Filled use Room
+from Rattle.vector.specs.Turns.Bounds use Shapely
+from Rattle.vector.types use
+    Plan, Tables, ranges-Range as Range, ranges-Ranges as Ranges, roles-Role as Role,
+    roles-Roles as Roles, widths-Widths as Widths
+from RattleIntegers.Integer use neg_ℤ, pos
+from RattleLemmas.Integers use leb_by_signs
 from RattleLemmas.Tests use Passes
-from native.List use get_elem?, get_or
-from std.Bool use Bool
-from std.Logic use ◌⊎◌
-from std.Option use some
+from native.List use get_or, length
+from std.Bool use false
+from std.List use List
 from std.Path use ◌≡◌
 
-abbrev pub old_of : Func → ℕ → Bool
-old_of f = exposed (graph f)
+-- each sum that a role names is in the table of sums
+abbrev pub SumsNamed : List Role → Type 0
+SumsNamed roles =
+    (u nth : ℕ) (of : Reg)
+    → get_or roles u (Role.Step (Operand.Reg record { id = 0 }) 0) ≡ Role.Sum nth of
+    → nth < 8
 
--- the rows from first on are written as they were
-abbrev pub Copied : Func → Func → Func → ℕ → ℕ → Type 0
-Copied f o₁ o first k = (Whole o → Tabled f o) × Lines o₁ o (lines_of f first k)
+abbrev pub RolesSized : Roles → Type 0
+RolesSized r =
+    (length r.of ≡ 512)
+    × (length r.is_guarded ≡ 512)
+    × (length r.sums ≡ 8)
+    × (r.nsums ≤ 8)
+    × (length r.held ≡ 512)
+    × SumsNamed r.of
 
--- the entry allows that the block l reads the register
-abbrev pub Allows : Readers → ℕ → Type 0
-Allows Readers.None l = ⊥
-Allows (Readers.One b) l = b.id ≡ l
-Allows Readers.Many l = Unit {0}
+-- each row's range is in the table, and its stride is small
+abbrev pub Ranging : Ranges → Type 0
+Ranging r =
+    (length r.of ≡ 512)
+    × ((row : ℕ) → get_or r.of row 0 < 12)
+    × ((row : ℕ)
+        → (get_or r.all (get_or r.of row 0) record {
+          addr = record { base = Base.Reg record { id = 0 }; index = Index.None; disp = pos 0 };
+          start = record { id = 0 };
+          stride = 0;
+          from = pos 0;
+          past = pos 0;
+          stores = false;
+          against = false;
+        }).stride
+          ≤ 1024)
 
-abbrev pub Seen : Tables → ℕ → ℕ → Type 0
-Seen t l r = Allows (get_or t.readers r Readers.None) l
+-- MAX_DISP
+abbrev pub max_disp : ℕ
+max_disp = 2 ^ 31 - 1 - 8192
 
-abbrev pub NotedAt : Func → Tables → ℕ → Type 0
-NotedAt f t l =
-    (c : Code) (r : ℕ)
-    → get_elem? (graph f).blocks l ≡ some c
-    → Passes (among r (end_inputs c.1)) ⊎ Passes (read_any r c.0)
-    → Seen t l r
+-- a range lies near its start, and its stride is small
+abbrev pub Near : Range → Type 0
+Near x =
+    Passes (leb_by_signs (neg_ℤ (pos max_disp)) x.from)
+    × Passes (leb_by_signs x.from x.past)
+    × Passes (leb_by_signs x.past (pos (max_disp + 8)))
+    × (x.stride ≤ 1024)
 
-abbrev pub Noted : Func → Tables → Type 0
-Noted f t = (l : ℕ) → NotedAt f t l
+abbrev pub AllNear : Ranges → Type 0
+AllNear r =
+    (k : ℕ)
+    → Near (
+        get_or r.all k record {
+          addr = record { base = Base.Reg record { id = 0 }; index = Index.None; disp = pos 0 };
+          start = record { id = 0 };
+          stride = 0;
+          from = pos 0;
+          past = pos 0;
+          stores = false;
+          against = false;
+        })
 
--- what was seen stays seen
-abbrev pub More : Tables → Tables → Type 0
-More t t' = (l r : ℕ) → Seen t l r → Seen t' l r
+abbrev pub RangesSized : Ranges → Type 0
+RangesSized r = (length r.all ≡ 12) × (length r.of ≡ 512) × (r.len ≤ 12) × Ranging r × AllNear r
 
-abbrev pub Marked : Tables → Tables → ℕ → Type 0
-Marked t t' l = More t t' × All (Seen t' l) (ids_of t.list)
+abbrev pub WidthsSized : Widths → Type 0
+WidthsSized w = (length w.of ≡ 512) × (length w.natural ≡ 512)
 
--- if the turn writes r, nothing outside it needs r
-abbrev pub Inner : Func → Turn → ℕ → Type 0
-Inner f t r = Passes (old_of f r) → Unwritten (rows_of f t) r
+pub record PlanSized (p : Plan) : Type 0 where
+  pub roles : RolesSized p.roles
+  pub bounds : Shapely p.bounds
+  pub widths : WidthsSized p.widths
+  pub ranges : RangesSized p.ranges
 
--- the run r of o holds the cases
-abbrev pub Cased : Func → Run → Func → Run → Type 0
-Cased f cases o r = Whole o → (r.first + r.len ≤ o.ncases) × (rows o.cases r ≡ rows f.cases cases)
+abbrev pub TablesSized : Tables → Type 0
+TablesSized t = PlanSized t.plan × (length t.readers ≡ REGS) × Room t.list

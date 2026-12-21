@@ -1,1590 +1,843 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2019 Reid Barton. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Reid Barton, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Enriched ordinary categories
+-- # Facts about epimorphisms and monomorphisms.
 --
--- If `V` is a monoidal category, a `V`-enriched category `C` does not need
--- to be a category. However, when we have both `Category C` and `EnrichedCategory V C`,
--- we may require that the type of morphisms `X ⟶ Y` in `C` identify to
--- `𝟙ᵗ V ⟶ EnrichedCategory-Hom X Y`. This data shall be packaged in the
--- class `EnrichedOrdinaryCategory V C`.
---
--- In particular, if `C` is a `V`-enriched category, it is shown that the "underlying" category
--- `ForgetEnrichment V C` is equipped with a `EnrichedOrdinaryCategory V C` structure.
---
--- Simplicial categories are implemented in `mathlib.AlgebraicTopology.SimplicialCategory.Basic` as
--- `EnrichedOrdinaryCategory SSet C`.
+-- The definitions of `Epi` and `Mono` are in `Category`, since they are used by some lemmas for
+-- `Iso`, which is used everywhere.
 
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory as Up
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    CategoryStruct-to_quiver, Epi, Epi-encodes, Epiᵖ, Mono, Mono-encodes, Monoᵖ, cancel_Epi,
+    cancel_Epi-id, cancel_Mono, cancel_Mono-id, epi_comp, eq-whisker, mono_comp, whisker-eq, ◌ˢᵗ,
+    ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Enriched.Basic use
-    EnrichedCategory, EnrichedCategory-Hom, EnrichedCategory-coded, ForgetEnrichment,
-    ForgetEnrichment-coded, ForgetEnrichment-unwrap-cast, ForgetEnrichment-wrap-cast,
-    ForgetEnrichmentᶜ, TransportEnrichment, TransportEnrichment-coded,
-    TransportEnrichment-enriched_category, TransportEnrichment-unwrap-cast,
-    TransportEnrichment-wrap-cast, category_forget_enrichment, e-comp-id, e-id-comp, e_assoc,
-    e_assoc', e_comp, e_id
-use mathlib.CategoryTheory.Enriched.Ordinary as Up
-use mathlib.CategoryTheory.Equivalence.Equivalence
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory, MonoidalCategory-tensor_hom_def',
-    MonoidalCategory-to_monoidal_category_struct, λ_, ρ_, 𝟙ᵗ, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.CommSq use CommSq
+from mathlib.CategoryTheory.Functor.Basic use ◌$₁◌, ◌⥤◌
+from mathlib.CategoryTheory.Groupoid.Defs use Groupoid
+from mathlib.CategoryTheory.Iso use IsIso, IsIso-inv_is_iso, IsIso-mere
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.Opposites use Category-opposite, unop-comp, unop-id-op, ◌ᵒᵖᶜ
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
+use mathlib.Data.Quot.Trunc
+from mathlib.Instances.Parts.Base use basics, class_codes
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, codes, fun_ext, in_all, in_all₃, in_eq, in_refl, law, out_eq, refl, sym, ⇑, ⇓,
-    ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Equiv-coded, Equiv-equiv_like-coe, LeftInverse, RightInverse, ◌ᵒᵖ, （◌，◌）
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, FullSubcategoryᶜ, Functor-category, Functor-coded,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, Quiver,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, unop-comp, unop-id, 𝟭, ◌$₁◌,
-    ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≅⟨◌⟩◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from std.Equiv use ◌≃◌
-pub mod EnrichedCategory where
-  pub from mathlib.CategoryTheory.Enriched.Basic.EnrichedCategory use coded
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, coded, injective, inv_fun, mk, symm, symm_apply_apply
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-pub mod ForgetEnrichment where
-  pub from mathlib.CategoryTheory.Enriched.Basic.ForgetEnrichment use
-      hom_of-comp, hom_of-e_id, hom_of-hom_to, hom_to-comp, hom_to-hom_of, hom_to-id, of, to
-  unfoldable pub from mathlib.CategoryTheory.Enriched.Basic.ForgetEnrichment use
-      hom_of, hom_of-cast, hom_to, hom_to-cast, wrap
+    Coded, El, Enc, Mere, Nonempty, ap, by_fields, by_prf, dec, enc, eqv, in_and, in_eq, in_ex,
+    mere, obtain, out_eq, refl, subst, sym, Ω, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use Injectiveᵖ, Opposite-coded, Trunc⁰, ◌ᵒᵖ, ◌ᵒᵖ₀
+pub mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+pub mod CommSq where
+  pub from mathlib.CategoryTheory.CommSq.CommSq use intro, w
+pub mod Epi where
+  pub from mathlib.CategoryTheory.Category.Basic.Epi use intro, of_Epi
+pub mod Groupoid where
+  pub from mathlib.CategoryTheory.Groupoid.Defs.Groupoid use of_is_iso
+pub mod IsIso where
+  pub from mathlib.CategoryTheory.Iso.IsIso use hom-inv-id, inv-hom-id, mk
+pub mod Mono where
+  pub from mathlib.CategoryTheory.Category.Basic.Mono use intro, mk, of_Mono
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Quiver where
+  pub from mathlib.CategoryTheory.Opposites.Quiver use
+      Hom-op-unop, Hom-op_inj, Hom-unop-op, Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, id, map-comp
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use category
-  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use
-      LaxMonoidal, LaxMonoidal-ε, LaxMonoidal-μ
+pub unop_mono_of_epi {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C ᵒᵖ} (f : B ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ A)
+    ⦃epif : Epi f⦄
+    → Mono (f ᵘⁿᵒᵖ₁)
+unop_mono_of_epi {C} ⦃𝒞⦄ {A} f = Mono.intro go
+  where
+    go : (Z : C) (g h : Z ⟶⟨ 𝒞 ⟩ A.unop) → g ≫ (f ᵘⁿᵒᵖ₁) ≡ h ≫ (f ᵘⁿᵒᵖ₁) → g ≡ h
+    go Z g h eq =
+        let e : ((f ≫ (g ᵒᵖ₁)) ᵘⁿᵒᵖ₁) ≡ ((f ≫ (h ᵒᵖ₁)) ᵘⁿᵒᵖ₁) = unfold CategoryStruct-comp in eq in
+        Injective.unfold Quiver.Hom-op_inj g h
+          ((cancel_Epi f).0 (Injective.unfold Quiver.Hom-unop_inj _ _ e))
 
-  pub mod FullyFaithful where
-    unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        hom_equiv
+pub unop_epi_of_mono {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C ᵒᵖ} (f : A ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B)
+    ⦃monof : Mono f⦄
+    → Epi (f ᵘⁿᵒᵖ₁)
+unop_epi_of_mono {C} ⦃𝒞⦄ {A} f = Epi.intro go
+  where
+    go : (Z : C) (g h : A.unop ⟶⟨ 𝒞 ⟩ Z) → (f ᵘⁿᵒᵖ₁) ≫ g ≡ (f ᵘⁿᵒᵖ₁) ≫ h → g ≡ h
+    go Z g h eq =
+        let e : (((g ᵒᵖ₁) ≫ f) ᵘⁿᵒᵖ₁) ≡ (((h ᵒᵖ₁) ≫ f) ᵘⁿᵒᵖ₁) = unfold CategoryStruct-comp in eq in
+        Injective.unfold Quiver.Hom-op_inj g h
+          ((cancel_Mono f).0 (Injective.unfold Quiver.Hom-unop_inj _ _ e))
 
-  pub mod LaxMonoidal where
-    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.LaxMonoidal use
-        left_unitality_inv, right_unitality_inv_assoc, μ_natural_assoc
+instance pub op_epi_of_mono {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C} (f : A ⟶⟨ 𝒞 ⟩ B) ⦃monof : Mono f⦄
+    → Epi (f ᵒᵖ₁)
+op_epi_of_mono {C} ⦃𝒞⦄ {A} f = Epi.intro go
+  where
+    go : (Z : C ᵒᵖ) (g h : (A ᵒᵖ₀) ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z) → (f ᵒᵖ₁) ≫ g ≡ (f ᵒᵖ₁) ≫ h → g ≡ h
+    go Z g h eq =
+        let e : (((g ᵘⁿᵒᵖ₁) ≫ f) ᵒᵖ₁) ≡ (((h ᵘⁿᵒᵖ₁) ≫ f) ᵒᵖ₁) = unfold CategoryStruct-comp in eq in
+        Injective.unfold Quiver.Hom-unop_inj g h
+          ((cancel_Mono f).0 (Injective.unfold Quiver.Hom-op_inj _ _ e))
 
-pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      hom-inv-id, hom-inv-id_assoc, inv-hom-id, inv-hom-id_assoc, refl, symm
+instance pub op_mono_of_epi {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A B : C} (f : B ⟶⟨ 𝒞 ⟩ A) ⦃epif : Epi f⦄
+    → Mono (f ᵒᵖ₁)
+op_mono_of_epi f = Mono.mk λ Z g h eq.
+    in_eq
+      let e : ((f ≫ (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ≡ ((f ≫ (h ᵘⁿᵒᵖ₁)) ᵒᵖ₁) = unfold CategoryStruct-comp in eq in
+        Injective.unfold Quiver.Hom-unop_inj g h
+          ((cancel_Epi f).0 (Injective.unfold Quiver.Hom-op_inj _ _ e))
 
-mod MonoidalCategory where
-  pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
-      associator-inv_naturality_left_assoc, associator-inv_naturality_right_assoc,
-      comp-whisker_right, comp-whisker_right_assoc, id-whisker_left, id-whisker_left_assoc,
-      id-whisker_right, id-whisker_right_assoc, left_unitor-inv-whisker_right,
-      left_unitor-inv-whisker_right_assoc, left_unitor-inv_naturality_assoc,
-      left_unitor-tensor-inv_assoc, right_unitor-inv_naturality_assoc, tensor-whisker_left,
-      tensor_hom-comp-tensor_hom_assoc, tensor_hom_def, tensor_hom_def'_assoc, tensor_hom_def_assoc,
-      triangle_assoc_comp_left_inv_assoc, whisker_assoc_symm, whisker_exchange_assoc,
-      whisker_left-comp, whisker_left-comp_assoc, whisker_left-right_unitor-inv,
-      whisker_left-right_unitor-inv_assoc, whisker_left-right_unitor_assoc, whisker_right-id_assoc,
-      whisker_right-tensor
-  pub from mathlib.CategoryTheory.Monoidal.CoherenceLemmas.MonoidalCategory use unitors_inv_equal
+pub op-Epi_iff {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → Epi (f ᵒᵖ₁) ↔ Mono f
+op-Epi_iff f =
+    (λ h. subst Mono (Quiver.Hom-unop-op f) (unop_mono_of_epi (Quiver.Hom-op f) ⦃epif = h⦄),
+      λ h. op_epi_of_mono f ⦃monof = h⦄)
 
-pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
-      fully_faithful_ι, ι
+pub op-Mono_iff {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+    → Mono (f ᵒᵖ₁) ↔ Epi f
+op-Mono_iff f =
+    (λ h. subst Epi (Quiver.Hom-unop-op f) (unop_epi_of_mono (Quiver.Hom-op f) ⦃monof = h⦄),
+      λ h. op_mono_of_epi f ⦃epif = h⦄)
 
-pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  pub op-Mono_iffᵖ : (f : Y ⟶⟨ 𝒞 ⟩ X) → Monoᵖ (f ᵒᵖ₁) ≡ Epiᵖ f
+  op-Mono_iffᵖ f = eqv (op-Mono_iff f)
 
-pub mod TransportEnrichment where
-  pub from mathlib.CategoryTheory.Enriched.Basic.TransportEnrichment use
-      coded, e_comp-eq, e_id-eq, enriched_category
-  unfoldable pub from mathlib.CategoryTheory.Enriched.Basic.TransportEnrichment use unwrap
+  pub op-Epi_iffᵖ : (f : X ⟶⟨ 𝒞 ⟩ Y) → Epiᵖ (f ᵒᵖ₁) ≡ Monoᵖ f
+  op-Epi_iffᵖ f = eqv (op-Epi_iff f)
 
--- An enriched ordinary category is a category `C` that is also enriched over a category `V` in such
--- a way that morphisms `X ⟶ Y` in `C` identify to morphisms `𝟙ᵗ 𝒱 ⟶ EnrichedCategory-Hom 𝒱 X Y` in
--- `V`.
-pub record EnrichedOrdinaryCategory {ℓ κ μ ν} {V : Type ℓ} (𝒱 : Category {ℓ, κ} V) {C : Type μ}
-    ⦃monV : MonoidalCategory 𝒱⦄ (𝒞 : Category {μ, ν} C) : Type (μ ⊔ ℓ ⊔ ν ⊔ κ) where
-  pub to_enriched_category : EnrichedCategory 𝒱 C
-  pub open to_enriched_category use *
-  -- morphisms `X ⟶ Y` in the category identify morphisms `𝟙ᵗ 𝒱 ⟶ EnrichedCategory-Hom 𝒱 X Y` in `V`
-  pub hom_equiv :
-      let instance i = to_enriched_category in
-      (X Y : C) → X ⟶⟨ 𝒞 ⟩ Y ≃ 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ EnrichedCategory-Hom 𝒱 X Y
-  pub hom_equiv_id' :
-      let instance i = to_enriched_category in (X : C) → ⟦ hom_equiv X X ⟧ (𝟙⟨ 𝒞 ⟩ X) ≐ e_id 𝒱 X
-  pub hom_equiv_comp' :
-      let instance i = to_enriched_category in
-      let instance i𝒱 = 𝒱 in
-      (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-      → ⟦ hom_equiv X Z ⟧ (f ≫⟨ 𝒞 ⟩ g)
-        ≐ (λ_ monV (𝟙ᵗ monV)).inv ≫ (⟦ hom_equiv X Y ⟧ f ⊗ₘ ⟦ hom_equiv Y Z ⟧ g) ≫ e_comp 𝒱 X Y Z
+pub unop-Epi_iff {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+    → Epi (f ᵘⁿᵒᵖ₁) ↔ Mono f
+unop-Epi_iff f = (λ h. subst Mono (Quiver.Hom-op-unop f) (op_mono_of_epi (f ᵘⁿᵒᵖ₁) ⦃epif = h⦄),
+    λ h. unop_epi_of_mono f ⦃monof = h⦄)
 
-pub mod EnrichedOrdinaryCategory where
-  instance pub coded {ℓ κ μ ν} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {C : Type μ} ⦃cC : Coded C⦄ {𝒱 : Category {ℓ, κ} V}
-      ⦃monV : MonoidalCategory 𝒱⦄ {𝒞 : Category {μ, ν} C}
-      → Coded (EnrichedOrdinaryCategory 𝒱 𝒞)
-  coded = hlevel (codes, EnrichedCategory.coded, Quiver.Hom-coded, Equiv.coded)
+pub unop-Mono_iff {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C ᵒᵖ} (f : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X)
+    → Mono (f ᵘⁿᵒᵖ₁) ↔ Epi f
+unop-Mono_iff f = (λ h. subst Epi (Quiver.Hom-op-unop f) (op_epi_of_mono (f ᵘⁿᵒᵖ₁) ⦃monof = h⦄),
+    λ h. unop_mono_of_epi f ⦃epif = h⦄)
 
-pub from EnrichedOrdinaryCategory use coded as EnrichedOrdinaryCategory-coded
+-- A split monomorphism is a morphism `f : X ⟶ Y` with a given retraction `retraction : Y ⟶ X` such
+-- that `f ≫ retraction ≡ 𝟙ᶜ X`.
+--
+-- Every split monomorphism is a monomorphism.
+pub record SplitMono {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type κ where
+  -- The map splitting `f`
+  pub retraction : Y ⟶⟨ 𝒞 ⟩ X
+  -- `f` composed with `retraction` is the identity
+  pub id' : f ≫ retraction ≐ 𝟙⟨ 𝒞 ⟩ X
 
-abbrev pub EnrichedOrdinaryCategory-hom_equiv {ℓ κ μ ν} :
-    {V : Type ℓ} (𝒱 : Category {ℓ, κ} V) {C : Type μ} ⦃monV : MonoidalCategory 𝒱⦄
-    (𝒞 : Category {μ, ν} C) ⦃i : EnrichedOrdinaryCategory 𝒱 𝒞⦄ {X Y : C}
-    → X ⟶⟨ 𝒞 ⟩ Y ≃ 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ i.Hom X Y
-EnrichedOrdinaryCategory-hom_equiv 𝒱 𝒞 ⦃i⦄ {X} {Y} = i.hom_equiv X Y
+pub mod SplitMono where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    instance abbrev pub coded : Coded (SplitMono f)
+    coded =
+        by_fields (_ × _) (λ s. (s.retraction, s.id')) (λ t. record { retraction = t.0; id' = t.1 })
+          λ _. Id.refl
 
-abbrev pub EnrichedOrdinaryCategory-to_enriched_category {ℓ κ μ ν} :
-    {V : Type ℓ} ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {C : Type μ}
-    ⦃𝒞 : Category {μ, ν} C⦄ ⦃i : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-    → EnrichedCategory 𝒱 C
-EnrichedOrdinaryCategory-to_enriched_category ⦃i⦄ = i.to_enriched_category
+    abbrev pub mk : (retraction : Y ⟶⟨ 𝒞 ⟩ X) (id : f ≫ retraction ≐ 𝟙⟨ 𝒞 ⟩ X) → SplitMono f
+    mk retraction id = record { retraction = retraction; id' = id }
 
-pub mod EnrichedOrdinaryCategory where
-  mod _ {ℓ κ μ ν} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃i : EnrichedOrdinaryCategory 𝒱 𝒞⦄ where
-    pub hom_equiv-id : (X : C)
-        → let instance ii = i.to_enriched_category in
-          ⟦ EnrichedOrdinaryCategory-hom_equiv 𝒱 𝒞 {X = X} {Y = X} ⟧ (𝟙⟨ 𝒞 ⟩ X) ≡ e_id 𝒱 X
-    hom_equiv-id X = out_eq (i.hom_equiv_id' X)
+  pub id {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (s : SplitMono f)
+      → f ≫ s.retraction ≡ 𝟙⟨ 𝒞 ⟩ X
+  id s = dec s.id'
 
-    pub hom_equiv-comp : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → let instance ii = i.to_enriched_category in
-          ⟦ EnrichedOrdinaryCategory-hom_equiv 𝒱 𝒞 {X = X} {Y = Z} ⟧ (f ≫ g)
-          ≡ (λ_ monV (𝟙ᵗ monV)).inv
-            ≫ (⟦ EnrichedOrdinaryCategory-hom_equiv 𝒱 𝒞 {X = X} {Y = Y} ⟧ f
-                ⊗ₘ ⟦ EnrichedOrdinaryCategory-hom_equiv 𝒱 𝒞 {X = Y} {Y = Z} ⟧ g)
-            ≫ e_comp 𝒱 X Y Z
-    hom_equiv-comp {X} {Y} {Z} f g = out_eq (i.hom_equiv_comp' X Y Z f g)
+pub from SplitMono use coded as SplitMono-coded
 
-mod _ {ℓ κ μ} {V : Type ℓ} (𝒱 : Category {ℓ, κ} V) {C : Type μ} where
-  -- The bijection `X ⟶⟨ 𝒞 ⟩ Y ≃ 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ eoVC.Hom X Y` given by an `EnrichedOrdinaryCategory`
-  -- structure.
-  unfoldable pub e_hom_equiv {ν} :
-      ⦃monV : MonoidalCategory 𝒱⦄ (𝒞 : Category {μ, ν} C) ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-      {X Y : C}
-      → X ⟶⟨ 𝒞 ⟩ Y ≃ 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ eoVC.Hom X Y
-  e_hom_equiv 𝒞 = EnrichedOrdinaryCategory-hom_equiv 𝒱 𝒞
+-- `IsSplitMono f` is the assertion that `f` admits a retraction
+pub record IsSplitMono {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type 0 where
+  -- There is a splitting
+  pub exists_split_mono' : Nonempty (SplitMono f)
 
-  -- The morphism `EnrichedCategory-Hom 𝒱 X' Y ⟶ EnrichedCategory-Hom 𝒱 X Y` induced by a morphism
-  -- `X ⟶ X'`.
-  unfoldable pub e_hom_whisker_right {ν} :
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃monV : MonoidalCategory 𝒱⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-      {X X' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (Y : C)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        EnrichedCategory-Hom 𝒱 X' Y ⟶⟨ 𝒱 ⟩ EnrichedCategory-Hom 𝒱 X Y
-  e_hom_whisker_right ⦃𝒞⦄ ⦃monV⦄ ⦃eoVC⦄ {X} {X'} f Y =
-      let instance i𝒱 = 𝒱 in
-      let instance ieoVC = eoVC.to_enriched_category in
-      (λ_ monV (EnrichedCategory-Hom 𝒱 X' Y)).inv
-      ≫ ⟦ e_hom_equiv 𝒞 {X = X} {Y = X'} ⟧ f ▷ EnrichedCategory-Hom 𝒱 X' Y
-      ≫ e_comp 𝒱 X X' Y
+abbrev pub IsSplitMonoᵖ {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Ω
+IsSplitMonoᵖ f = ⟪ IsSplitMono f ⟫
 
-pub e_hom_equiv-id {ℓ κ μ ν} :
-    (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {C : Type μ}
-    ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄ (X : C)
-    → let instance ieoVC = eoVC.to_enriched_category in
-      ⟦ e_hom_equiv 𝒱 𝒞 {X = X} {Y = X} ⟧ (𝟙⟨ 𝒞 ⟩ X) ≡ e_id 𝒱 X
-unfolding e_hom_equiv
-e_hom_equiv-id V ⦃𝒞⦄ X = EnrichedOrdinaryCategory.hom_equiv-id ⦃𝒞 = 𝒞⦄ X
+pub mod IsSplitMono where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    instance abbrev pub encodes : Enc (IsSplitMono f)
+    encodes = by_prf λ x _ _. x
 
--- The morphism `EnrichedCategory-Hom 𝒱 X Y ⟶ EnrichedCategory-Hom 𝒱 X Y'` induced by a morphism
--- `Y ⟶ Y'`.
-unfoldable pub e_hom_whisker_left {ℓ κ μ ν} :
-    {V : Type ℓ} (𝒱 : Category {ℓ, κ} V) {C : Type μ} ⦃𝒞 : Category {μ, ν} C⦄
-    ⦃monV : MonoidalCategory 𝒱⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄ (X : C) {Y Y' : C}
-    (g : Y ⟶⟨ 𝒞 ⟩ Y')
-    → let instance ieoVC = eoVC.to_enriched_category in
-      EnrichedCategory-Hom 𝒱 X Y ⟶⟨ 𝒱 ⟩ EnrichedCategory-Hom 𝒱 X Y'
-e_hom_whisker_left 𝒱 ⦃𝒞⦄ ⦃monV⦄ ⦃eoVC⦄ X {Y} {Y'} g =
-    let instance i𝒱 = 𝒱 in
-    let instance ieoVC = eoVC.to_enriched_category in
-    (ρ_ monV (EnrichedCategory-Hom 𝒱 X Y)).inv
-    ≫ EnrichedCategory-Hom 𝒱 X Y ◁ ⟦ e_hom_equiv 𝒱 𝒞 {X = Y} {Y = Y'} ⟧ g
-    ≫ e_comp 𝒱 X Y Y'
+    instance pub mere : Mere (IsSplitMono f)
+    mere = Root.mere λ x _ _. x
 
-mod _ {ℓ κ μ ν} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-    {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄ where
-  pub e_hom_equiv-comp : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        ⟦ e_hom_equiv 𝒱 𝒞 {X = X} {Y = Z} ⟧ (f ≫ g)
-        ≡ (λ_ monV (𝟙ᵗ monV)).inv
-          ≫ (⟦ e_hom_equiv 𝒱 𝒞 {X = X} {Y = Y} ⟧ f ⊗ₘ ⟦ e_hom_equiv 𝒱 𝒞 {X = Y} {Y = Z} ⟧ g)
-          ≫ e_comp 𝒱 X Y Z
-  unfolding e_hom_equiv
-  e_hom_equiv-comp f g = EnrichedOrdinaryCategory.hom_equiv-comp f g
+    pub mk : (exists_split_mono : Nonempty (SplitMono f)) → IsSplitMono f
+    mk exists_split_mono = record { exists_split_mono' = exists_split_mono }
 
-  pub e_hom_equiv-comp_assoc :
-      {X Y Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : V} (h : eoVC.Hom X Z₁ ⟶⟨ 𝒱 ⟩ Z₂)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        ⟦ e_hom_equiv 𝒱 𝒞 {X = X} {Y = Z₁} ⟧ (f ≫ g) ≫ h
-        ≡ (λ_ monV (𝟙ᵗ monV)).inv
-          ≫ (⟦ e_hom_equiv 𝒱 𝒞 {X = X} {Y = Y} ⟧ f ⊗ₘ ⟦ e_hom_equiv 𝒱 𝒞 {X = Y} {Y = Z₁} ⟧ g)
-          ≫ e_comp 𝒱 X Y Z₁
-          ≫ h
-  e_hom_equiv-comp_assoc f g h =
-      rw (Reassoc.eq-whisker' (e_hom_equiv-comp f g) h, Category.assoc, Category.assoc)
+  pub exists_SplitMono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃i : IsSplitMono f⦄
+      → Nonempty (SplitMono f)
+  exists_SplitMono ⦃i⦄ = dec i.exists_split_mono'
 
-  pub e_hom_whisker_right-id : (X Y : C)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_hom_whisker_right 𝒱 (𝟙⟨ 𝒞 ⟩ X) Y ≡ 𝟙⟨ 𝒱 ⟩ (EnrichedCategory-Hom 𝒱 X Y)
-  unfolding e_hom_whisker_right
-  e_hom_whisker_right-id X Y = simp (e_hom_equiv-id _, e-id-comp _)
+pub from IsSplitMono use encodes as IsSplitMono-encodes, mere as IsSplitMono-mere
 
-  pub e_hom_whisker_right-comp : {X X' X'' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (f' : X' ⟶⟨ 𝒞 ⟩ X'') (Y : C)
-      → e_hom_whisker_right 𝒱 (f ≫ f') Y ≡ e_hom_whisker_right 𝒱 f' Y ≫ e_hom_whisker_right 𝒱 f Y
-  unfolding e_hom_whisker_right
-  e_hom_whisker_right-comp {X} {X'} {X''} f f' Y =
-      let instance ieoVC = EnrichedOrdinaryCategory-to_enriched_category ⦃i = eoVC⦄ in
-      rw (Category.assoc _ _ (e_hom_whisker_right 𝒱 f Y),
-        Category.assoc _ _ (e_hom_whisker_right 𝒱 f Y), e_hom_equiv-comp f f',
-        MonoidalCategory.comp-whisker_right_assoc _ _ (EnrichedCategory-Hom 𝒱 X'' Y),
-        MonoidalCategory.comp-whisker_right_assoc _ _ (EnrichedCategory-Hom 𝒱 X'' Y),
-        ← e_assoc' V {C = C} X X' X'' Y,
-        MonoidalCategory-tensor_hom_def' (⟦◌⟧ (e_hom_equiv 𝒱 𝒞 {X = X} {Y = X'}) f)
-          (⟦◌⟧ (e_hom_equiv 𝒱 𝒞 {X = X'} {Y = X''}) f'),
-        MonoidalCategory.comp-whisker_right_assoc _ _ (EnrichedCategory-Hom 𝒱 X'' Y),
-        MonoidalCategory.id-whisker_left (⟦◌⟧ (e_hom_equiv 𝒱 𝒞 {X = X'} {Y = X''}) f'),
-        MonoidalCategory.comp-whisker_right_assoc _ _ (EnrichedCategory-Hom 𝒱 X'' Y),
-        ← MonoidalCategory.comp-whisker_right_assoc (λ_ monV (𝟙ᵗ monV)).inv (λ_ monV (𝟙ᵗ monV)).hom,
-        Iso.inv-hom-id {C = V} (λ_ monV (𝟙ᵗ monV)),
-        MonoidalCategory.id-whisker_right_assoc (𝟙ᵗ monV) (EnrichedCategory-Hom 𝒱 X'' Y),
-        MonoidalCategory.comp-whisker_right_assoc _ _ (EnrichedCategory-Hom 𝒱 X'' Y),
-        MonoidalCategory.left_unitor-inv-whisker_right_assoc (eoVC.Hom X' X'')
-          (EnrichedCategory-Hom 𝒱 X'' Y),
-        ← MonoidalCategory.associator-inv_naturality_left_assoc, Iso.inv-hom-id_assoc {C = V},
-        ← MonoidalCategory.whisker_exchange_assoc,
-        MonoidalCategory.id-whisker_left_assoc (e_comp 𝒱 X' X'' Y), Iso.inv-hom-id_assoc {C = V})
+-- A split epimorphism is a morphism `f : X ⟶ Y` with a given section `section_ f : Y ⟶ X` such that
+-- `section_ f ≫ f ≡ 𝟙ᶜ Y`.
+--
+-- Every split epimorphism is an epimorphism.
+pub record SplitEpi {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type κ where
+  -- The map splitting `f`
+  pub section_ : Y ⟶⟨ 𝒞 ⟩ X
+  -- `section_` composed with `f` is the identity
+  pub id' : section_ ≫ f ≐ 𝟙⟨ 𝒞 ⟩ Y
 
-  pub e_hom_whisker_right-comp_assoc :
-      {X X' X'' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (f' : X' ⟶⟨ 𝒞 ⟩ X'') (Y : C) {Z : V}
-      (h : eoVC.Hom X Y ⟶⟨ 𝒱 ⟩ Z)
-      → e_hom_whisker_right 𝒱 (f ≫ f') Y ≫ h
-        ≡ e_hom_whisker_right 𝒱 f' Y ≫ e_hom_whisker_right 𝒱 f Y ≫ h
-  e_hom_whisker_right-comp_assoc f f' Y h =
-      Reassoc.eq-whisker' (e_hom_whisker_right-comp f f' Y) h ∙ Category.assoc _ _ h
+pub mod SplitEpi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    instance abbrev pub coded : Coded (SplitEpi f)
+    coded =
+        by_fields (_ × _) (λ s. (s.section_, s.id')) (λ t. record { section_ = t.0; id' = t.1 })
+          λ _. Id.refl
 
-  -- Whiskering commutes with the enriched composition.
-  pub e_comp-e_hom_whisker_right : {X X' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (Y Z : C)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_comp 𝒱 X' Y Z ≫ e_hom_whisker_right 𝒱 f Z
-        ≡ e_hom_whisker_right 𝒱 f Y ▷ EnrichedCategory-Hom 𝒱 Y Z ≫ e_comp 𝒱 X Y Z
-  unfolding e_hom_whisker_right
-  e_comp-e_hom_whisker_right f Y Z =
-      rw
-        (MonoidalCategory.left_unitor-inv_naturality_assoc, MonoidalCategory.whisker_exchange_assoc)
-        (simp (MonoidalCategory.whisker_right-tensor {C = V}, Category.assoc, e_assoc' _,
-          MonoidalCategory.comp-whisker_right {C = V},
-          MonoidalCategory.left_unitor-inv-whisker_right {C = V}))
+    abbrev pub mk : (section_ : Y ⟶⟨ 𝒞 ⟩ X) (id : section_ ≫ f ≐ 𝟙⟨ 𝒞 ⟩ Y) → SplitEpi f
+    mk section_ id = record { section_ = section_; id' = id }
 
-  pub e_comp-e_hom_whisker_right_assoc :
-      {X X' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (Y Z₁ : C) {Z₂ : V} (h : eoVC.Hom X Z₁ ⟶⟨ 𝒱 ⟩ Z₂)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_comp 𝒱 X' Y Z₁ ≫ e_hom_whisker_right 𝒱 f Z₁ ≫ h
-        ≡ e_hom_whisker_right 𝒱 f Y ▷ EnrichedCategory-Hom 𝒱 Y Z₁ ≫ e_comp 𝒱 X Y Z₁ ≫ h
-  e_comp-e_hom_whisker_right_assoc f Y Z₁ h =
-      rw (← Category.assoc, e_comp-e_hom_whisker_right f Y Z₁, Category.assoc)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    pub id : (e : SplitEpi f) → e.section_ ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y
+    id e = dec e.id'
 
-  pub e_hom_whisker_left-id : (X Y : C)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_hom_whisker_left 𝒱 X (𝟙⟨ 𝒞 ⟩ Y) ≡ 𝟙⟨ 𝒱 ⟩ (EnrichedCategory-Hom 𝒱 X Y)
-  unfolding e_hom_whisker_left
-  e_hom_whisker_left-id X Y = simp (e_hom_equiv-id _, e-comp-id _)
+    pub ext : {x y : SplitEpi f} (section_ : x.section_ ≡ y.section_) → x ≡ y
+    ext {x} {y} section_ =
+        subst (λ s. (h : El (s ≫ f ≡ᵖ 𝟙⟨ 𝒞 ⟩ Y)) → x ≡ record { section_ = s; id' = h }) section_
+          (λ h. refl) y.id'
 
-  pub e_hom_whisker_left-comp : (X : C) {Y Y' Y'' : C} (g : Y ⟶⟨ 𝒞 ⟩ Y') (g' : Y' ⟶⟨ 𝒞 ⟩ Y'')
-      → e_hom_whisker_left 𝒱 X (g ≫ g') ≡ e_hom_whisker_left 𝒱 X g ≫ e_hom_whisker_left 𝒱 X g'
-  unfolding e_hom_whisker_left
-  e_hom_whisker_left-comp X g g' = rw (Category.assoc, Category.assoc, Up.Basic.e_hom_equiv-comp _,
-      MonoidalCategory.whisker_left-comp_assoc, MonoidalCategory.whisker_left-comp_assoc,
-      ← e_assoc _, MonoidalCategory.tensor_hom_def, MonoidalCategory.whisker_right-id_assoc,
-      MonoidalCategory.whisker_left-comp_assoc, MonoidalCategory.whisker_left-comp_assoc,
-      MonoidalCategory.whisker_left-comp_assoc, MonoidalCategory.whisker_left-right_unitor_assoc,
-      MonoidalCategory.whisker_left-right_unitor-inv_assoc,
-      MonoidalCategory.triangle_assoc_comp_left_inv_assoc, MonoidalCategory.whisker_right-id_assoc,
-      Iso.hom-inv-id_assoc, Iso.inv-hom-id_assoc,
-      MonoidalCategory.associator-inv_naturality_right_assoc, Iso.hom-inv-id_assoc,
-      MonoidalCategory.whisker_exchange_assoc, MonoidalCategory.whisker_right-id_assoc,
-      Iso.inv-hom-id_assoc)
+    pub ext_iff : {x y : SplitEpi f} → x ≡ y ↔ x.section_ ≡ y.section_
+    ext_iff = (ap λ s. s.section_, ext)
 
-  pub e_hom_whisker_left-comp_assoc :
-      (X : C) {Y Y' Y'' : C} (g : Y ⟶⟨ 𝒞 ⟩ Y') (g' : Y' ⟶⟨ 𝒞 ⟩ Y'') {Z : V}
-      (h : eoVC.Hom X Y'' ⟶⟨ 𝒱 ⟩ Z)
-      → e_hom_whisker_left 𝒱 X (g ≫ g') ≫ h
-        ≡ e_hom_whisker_left 𝒱 X g ≫ e_hom_whisker_left 𝒱 X g' ≫ h
-  e_hom_whisker_left-comp_assoc X g g' h =
-      Reassoc.eq-whisker' (e_hom_whisker_left-comp X g g') h ∙ Category.assoc _ _ h
+pub from SplitEpi use coded as SplitEpi-coded
 
-  -- Whiskering commutes with the enriched composition.
-  pub e_comp-e_hom_whisker_left : (X Y : C) {Z Z' : C} (g : Z ⟶⟨ 𝒞 ⟩ Z')
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_comp 𝒱 X Y Z ≫ e_hom_whisker_left 𝒱 X g
-        ≡ EnrichedCategory-Hom 𝒱 X Y ◁ e_hom_whisker_left 𝒱 Y g ≫ e_comp 𝒱 X Y Z'
-  unfolding e_hom_whisker_left
-  e_comp-e_hom_whisker_left X Y g =
-      rw (MonoidalCategory.right_unitor-inv_naturality_assoc,
-          ← MonoidalCategory.whisker_exchange_assoc)
-        (simp (MonoidalCategory.tensor-whisker_left {C = V}, Category.assoc, e_assoc _,
-          MonoidalCategory.whisker_left-comp {C = V},
-          MonoidalCategory.whisker_left-right_unitor-inv {C = V}))
+pub mod SplitMono where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {x y : SplitMono f} where
+    pub ext : (retraction : x.retraction ≡ y.retraction) → x ≡ y
+    ext retraction =
+        subst (λ s. (h : El (f ≫ s ≡ᵖ 𝟙⟨ 𝒞 ⟩ X)) → x ≡ record { retraction = s; id' = h })
+          retraction (λ h. refl) y.id'
 
-  pub e_comp-e_hom_whisker_left_assoc :
-      (X Y : C) {Z₁ Z' : C} (g : Z₁ ⟶⟨ 𝒞 ⟩ Z') {Z₂ : V} (h : eoVC.Hom X Z' ⟶⟨ 𝒱 ⟩ Z₂)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_comp 𝒱 X Y Z₁ ≫ e_hom_whisker_left 𝒱 X g ≫ h
-        ≡ EnrichedCategory-Hom 𝒱 X Y ◁ e_hom_whisker_left 𝒱 Y g ≫ e_comp 𝒱 X Y Z' ≫ h
-  e_comp-e_hom_whisker_left_assoc X Y g h =
-      rw (← Category.assoc, e_comp-e_hom_whisker_left X Y g, Category.assoc)
+    pub ext_iff : x ≡ y ↔ x.retraction ≡ y.retraction
+    ext_iff = (ap λ s. s.retraction, ext)
 
-  -- Given an isomorphism `α : Y ≅ Y₁` in C, the enriched composition map `e_comp 𝒱 X Y Z :
-  -- EnrichedCategory-Hom 𝒱 X Y ⊗ EnrichedCategory-Hom 𝒱 Y Z ⟶ EnrichedCategory-Hom 𝒱 X Z` factors
-  -- through the `V` object `EnrichedCategory-Hom 𝒱 X Y₁ ⊗ EnrichedCategory-Hom 𝒱 Y₁ Z` via the map
-  -- defined by whiskering in the middle with `α.hom` and `α.inv`.
-  pub e_hom-whisker_cancel : {X Y Y₁ Z : C} (α : Y ≅⟨ 𝒞 ⟩ Y₁)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_hom_whisker_left 𝒱 X α.hom ▷ EnrichedCategory-Hom 𝒱 Y Z
-          ≫ EnrichedCategory-Hom 𝒱 X Y₁ ◁ e_hom_whisker_right 𝒱 α.inv Z
-          ≫ e_comp 𝒱 X Y₁ Z
-        ≡ e_comp 𝒱 X Y Z
-  unfolding e_hom_whisker_left e_hom_whisker_right
-  e_hom-whisker_cancel α =
-      simp (MonoidalCategory.whisker_left-comp_assoc, MonoidalCategory.whisker_assoc_symm,
-          Category.assoc, e_assoc' _, MonoidalCategory.triangle_assoc_comp_left_inv_assoc)
-        (simp (← MonoidalCategory.comp-whisker_right_assoc) (
-          rw (← Up.Basic.e_hom_whisker_left-comp _, Iso.hom-inv-id,
-            Up.Basic.e_hom_whisker_left-id _, MonoidalCategory.id-whisker_right, Category.id-comp)))
+-- `IsSplitEpi f` is the assertion that `f` admits a section
+pub record IsSplitEpi {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type 0 where
+  -- There is a splitting
+  pub exists_split_epi' : Nonempty (SplitEpi f)
 
-  pub e_hom-whisker_cancel_assoc :
-      {X Y Y₁ Z₁ : C} (α : Y ≅⟨ 𝒞 ⟩ Y₁) {Z₂ : V} (h : eoVC.Hom X Z₁ ⟶⟨ 𝒱 ⟩ Z₂)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_hom_whisker_left 𝒱 X α.hom ▷ EnrichedCategory-Hom 𝒱 Y Z₁
-          ≫ EnrichedCategory-Hom 𝒱 X Y₁ ◁ e_hom_whisker_right 𝒱 α.inv Z₁
-          ≫ e_comp 𝒱 X Y₁ Z₁
-          ≫ h
-        ≡ e_comp 𝒱 X Y Z₁ ≫ h
-  e_hom-whisker_cancel_assoc {X} α h =
-      sym (ap (e_hom_whisker_left 𝒱 X α.hom ▷ _ ≫◌) (Category.assoc _ _ h))
-      ∙ sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (e_hom-whisker_cancel α) h
+abbrev pub IsSplitEpiᵖ {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Ω
+IsSplitEpiᵖ f = ⟪ IsSplitEpi f ⟫
 
-  pub e_hom-whisker_cancel_inv : {X Y Y₁ Z : C} (α : Y ≅⟨ 𝒞 ⟩ Y₁)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_hom_whisker_left 𝒱 X α.inv ▷ EnrichedCategory-Hom 𝒱 Y₁ Z
-          ≫ EnrichedCategory-Hom 𝒱 X Y ◁ e_hom_whisker_right 𝒱 α.hom Z
-          ≫ e_comp 𝒱 X Y Z
-        ≡ e_comp 𝒱 X Y₁ Z
-  e_hom-whisker_cancel_inv α = e_hom-whisker_cancel (Iso.symm α)
+pub mod IsSplitEpi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+    instance abbrev pub encodes : Enc (IsSplitEpi f)
+    encodes = by_prf λ x _ _. x
 
-  pub e_hom-whisker_cancel_inv_assoc :
-      {X Y Y₁ Z₁ : C} (α : Y ≅⟨ 𝒞 ⟩ Y₁) {Z₂ : V} (h : eoVC.Hom X Z₁ ⟶⟨ 𝒱 ⟩ Z₂)
-      → let instance ieoVC = eoVC.to_enriched_category in
-        e_hom_whisker_left 𝒱 X α.inv ▷ EnrichedCategory-Hom 𝒱 Y₁ Z₁
-          ≫ EnrichedCategory-Hom 𝒱 X Y ◁ e_hom_whisker_right 𝒱 α.hom Z₁
-          ≫ e_comp 𝒱 X Y Z₁
-          ≫ h
-        ≡ e_comp 𝒱 X Y₁ Z₁ ≫ h
-  e_hom-whisker_cancel_inv_assoc α h =
-      rw (Category.assoc, Category.assoc) at (Reassoc.eq-whisker' (e_hom-whisker_cancel_inv α) h)
+    instance pub mere : Mere (IsSplitEpi f)
+    mere = Root.mere λ x _ _. x
 
-  pub e_hom-whisker_exchange : {X X' Y Y' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (g : Y ⟶⟨ 𝒞 ⟩ Y')
-      → e_hom_whisker_left 𝒱 X' g ≫ e_hom_whisker_right 𝒱 f Y'
-        ≡ e_hom_whisker_right 𝒱 f Y ≫ e_hom_whisker_left 𝒱 X g
-  unfolding e_hom_whisker_left e_hom_whisker_right
-  e_hom-whisker_exchange {X'} {Y} f g =
-      let instance ieoVC = EnrichedOrdinaryCategory-to_enriched_category ⦃i = eoVC⦄ in
-      simp Category.assoc (
-        rw (MonoidalCategory.left_unitor-inv_naturality_assoc,
-          MonoidalCategory.whisker_exchange_assoc, ← e_assoc _,
-          MonoidalCategory.left_unitor-tensor-inv_assoc,
-          MonoidalCategory.associator-inv_naturality_left_assoc, Iso.hom-inv-id_assoc,
-          ← MonoidalCategory.comp-whisker_right_assoc (λ_ monV (EnrichedCategory-Hom 𝒱 X' Y)).inv,
-          MonoidalCategory.whisker_exchange_assoc, MonoidalCategory.whisker_right-id_assoc,
-          Category.assoc, Iso.inv-hom-id_assoc, MonoidalCategory.whisker_exchange_assoc,
-          MonoidalCategory.whisker_right-id_assoc, Iso.inv-hom-id_assoc))
+    pub mk : (exists_split_epi : Nonempty (SplitEpi f)) → IsSplitEpi f
+    mk exists_split_epi = record { exists_split_epi' = exists_split_epi }
 
-  pub e_hom-whisker_exchange_assoc :
-      {X X' Y Y' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (g : Y ⟶⟨ 𝒞 ⟩ Y') {Z : V} (h : eoVC.Hom X Y' ⟶⟨ 𝒱 ⟩ Z)
-      → e_hom_whisker_left 𝒱 X' g ≫ e_hom_whisker_right 𝒱 f Y' ≫ h
-        ≡ e_hom_whisker_right 𝒱 f Y ≫ e_hom_whisker_left 𝒱 X g ≫ h
-  e_hom-whisker_exchange_assoc f g h =
-      sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (e_hom-whisker_exchange f g) h
-      ∙ Category.assoc _ _ h
+  pub exists_SplitEpi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      ⦃i : IsSplitEpi f⦄
+      → Nonempty (SplitEpi f)
+  exists_SplitEpi ⦃i⦄ = dec i.exists_split_epi'
 
--- The bifunctor `𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ᶜ 𝒱` which sends `X : C ᵒᵖ` and `Y : C` to
--- `EnrichedCategory-Hom 𝒱 X.unop Y`.
-abbrev pub e_hom_functor {ℓ κ μ ν} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) {C : Type μ} ⦃cC : Coded C⦄
-    ⦃monV : MonoidalCategory 𝒱⦄ (𝒞 : Category {μ, ν} C) ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-    → 𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ᶜ 𝒱
-e_hom_functor {V} 𝒱 𝒞 ⦃eoVC⦄ =
-    let instance i𝒱 = 𝒱 in
-    let instance i𝒞 = 𝒞 in
-    let instance ieoVC = EnrichedOrdinaryCategory-to_enriched_category ⦃i = eoVC⦄ in
-    record {
-      obj = λ X. record {
-        obj = λ Y. EnrichedCategory-Hom 𝒱 X.unop Y;
-        map = λ _ _ φ. e_hom_whisker_left 𝒱 X.unop φ;
-        map_id' = unfold law in λ _. in_eq (rw (e_hom_whisker_left-id _));
-        map_comp' = unfold law in λ _ _ _ _ _. in_eq (rw (e_hom_whisker_left-comp _));
-      };
-      map = λ _ _ φ. ⇑ (record {
-        app = λ Y. e_hom_whisker_right 𝒱 (φ ᵘⁿᵒᵖ₁) Y;
-        naturality' = in_all₃ λ _ _ f. in_eq (e_hom-whisker_exchange V (φ ᵘⁿᵒᵖ₁) f);
-      });
-      map_id' =
-          unfold law in
-          λ X. in_eq (NatTrans.ext' (
-              fun_ext
-                λ Y. rw (NatTrans.id-app, unop-id) (e_hom_whisker_right-id V ⦃𝒞 = 𝒞⦄ X.unop Y)));
-      map_comp' =
-          unfold law in
-          λ _ _ _ f g. in_eq (NatTrans.ext' (
-              fun_ext λ W.
-                rw (NatTrans.comp-app, unop-comp)
-                  (e_hom_whisker_right-comp V (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁) W)));
+pub from IsSplitEpi use encodes as IsSplitEpi-encodes, mere as IsSplitEpi-mere
+
+pub mod SplitMono where
+  pub id_assoc {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (s : SplitMono f) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+      → f ≫ s.retraction ≫ h ≡ h
+  id_assoc {f} s h = rw (← Category.assoc f, id s, Category.id-comp h)
+
+pub mod SplitEpi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    pub id_assoc :
+        {f : X ⟶⟨ 𝒞 ⟩ Y} (e : SplitEpi f) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → e.section_ ≫ f ≫ h ≡ h
+    id_assoc {f} e h = rw (← Category.assoc e.section_ f h, id e, Category.id-comp h)
+
+    -- A composition of `SplitEpi` is a split `SplitEpi`.
+    unfoldable pub comp :
+        {Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ Z} (sef : SplitEpi f) (seg : SplitEpi g)
+        → SplitEpi (f ≫ g)
+    comp sef seg = record {
+      section_ = seg.section_ ≫ sef.section_;
+      id' = in_eq (rw (Category.assoc, id_assoc, id));
     }
 
-mod _ {ℓ κ μ ν} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-    (C : Type μ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄ where
-  pub e_hom_functor-obj-obj :
-      (X : C ᵒᵖ) (Y : C) → ((e_hom_functor 𝒱 𝒞).obj X).obj Y ≡ eoVC.Hom X.unop Y
-  e_hom_functor-obj-obj X Y = refl
+pub mod SplitMono where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub comp-id :
+        {X Y Z : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} (sef : SplitMono f) (seg : SplitMono g)
+        → (g ≫ f) ≫ sef.retraction ≫ seg.retraction ≐ 𝟙⟨ 𝒞 ⟩ Z
+    comp-id {Z} {f} {g} sef seg =
+        enc
+          let e : (g ≫ f) ≫ sef.retraction ≫ seg.retraction ≡ 𝟙⟨ 𝒞 ⟩ Z =
+              rw (Category.assoc g f, ← Category.assoc f, id sef, Category.id-comp, id seg) in
+            e
 
-  pub e_hom_functor-map-app : {X Y₁ : C ᵒᵖ} (φ : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y₁) (Y₂ : C)
-      → (⇓ (e_hom_functor 𝒱 𝒞 $₁ φ)).app Y₂ ≡ e_hom_whisker_right 𝒱 (φ ᵘⁿᵒᵖ₁) Y₂
-  e_hom_functor-map-app φ Y₂ = refl
+    mod _ {Z Y X : C} {f : Z ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ X} (smf : SplitMono f)
+        (smg : SplitMono g) where
+      -- A composition of `SplitMono` is a `SplitMono`.
+      unfoldable pub comp : SplitMono (f ≫ g)
+      comp = record { retraction = smg.retraction ≫ smf.retraction; id' = comp-id smg smf }
 
-  pub e_hom_functor-obj-map : (X₁ : C ᵒᵖ) {X₂ Y : C} (φ : X₂ ⟶⟨ 𝒞 ⟩ Y)
-      → (e_hom_functor 𝒱 𝒞).obj X₁ $₁ φ ≡ e_hom_whisker_left 𝒱 X₁.unop φ
-  e_hom_functor-obj-map X₁ φ = refl
+      pub comp-retraction : comp.retraction ≡ smg.retraction ≫ smf.retraction
+      unfolding CategoryStruct-comp comp
+      comp-retraction = refl
 
-pub mod EnrichedCategory where
-  abbrev pub via_forget_enrichment {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type μ}
-      ⦃enrα₁α₂ : EnrichedCategory catα₁ α₂⦄ (x : EnrichedCategory catα₁ α₂)
-      → EnrichedCategory catα₁ (ForgetEnrichment catα₁ α₂)
-  via_forget_enrichment x = record {
-    Hom = λ a a'. x.Hom (⇓ a) (⇓ a');
-    id = λ X. x.id (⇓ X);
-    comp = λ X Y Z. x.comp (⇓ X) (⇓ Y) (⇓ Z);
-    id_comp' = unfold ForgetEnrichment in x.id_comp';
-    comp_id' = unfold ForgetEnrichment in x.comp_id';
-    assoc' = unfold ForgetEnrichment in x.assoc';
-  }
+pub mod SplitEpi where
+  pub comp-section_ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      {g : Y ⟶⟨ 𝒞 ⟩ Z} (sef : SplitEpi f) (seg : SplitEpi g)
+      → (comp sef seg).section_ ≡ seg.section_ ≫ sef.section_
+  unfolding CategoryStruct-comp comp
+  comp-section_ sef seg = refl
 
-pub mod Equiv where
-  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-      ⦃enrα₁α₂ : EnrichedCategory catα₁ α₂⦄ {a b : ForgetEnrichment catα₁ α₂} where
-    unfoldable abbrev pub cast_to_forget_enrichment :
-        (x : 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ (EnrichedCategory.via_forget_enrichment enrα₁α₂).Hom a b)
-        → a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b
-    unfolding DFunLike.coe
-    cast_to_forget_enrichment x = ⇑ x
+pub mod IsSplitEpi where
+  -- A constructor for `IsSplitEpi f` taking a `SplitEpi f` as an argument
+  pub mk' {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (se : SplitEpi f)
+      → IsSplitEpi f
+  mk' se = search Nonempty.intro
 
-    unfoldable abbrev pub cast_from_forget_enrichment : (x : a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b)
-        → 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ (EnrichedCategory.via_forget_enrichment enrα₁α₂).Hom a b
-    unfolding DFunLike.coe
-    cast_from_forget_enrichment x = ⇓ x
+pub mod IsSplitMono where
+  -- A constructor for `IsSplitMono f` taking a `SplitMono f` as an argument
+  pub mk' {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
+      (se : SplitMono f)
+      → IsSplitMono f
+  mk' se = search Nonempty.intro
 
-    pub via_tensor_unit-left_inv :
-        (x : a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b ≃ a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b)
-        → LeftInverse
-            (λ (a : 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ (EnrichedCategory.via_forget_enrichment enrα₁α₂).Hom a b).
-              inv_fun x (cast_to_forget_enrichment a))
-            λ a. cast_from_forget_enrichment (x.0 a)
-    via_tensor_unit-left_inv x = unfold DFunLike.coe in equiv_left x
+pub mod CategoryTheory where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    -- The chosen section of a split epimorphism.
+    unfoldable pub section_ : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃hf : IsSplitEpi f⦄ → Y ⟶⟨ 𝒞 ⟩ X
+    section_ f ⦃hf⦄ = (Nonempty.some hf.exists_split_epi').section_
 
-    pub via_tensor_unit-right_inv :
-        (x : a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b ≃ a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b)
-        → RightInverse
-            (λ (a : 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ (EnrichedCategory.via_forget_enrichment enrα₁α₂).Hom a b).
-              inv_fun x (cast_to_forget_enrichment a))
-            λ a. cast_from_forget_enrichment (x.0 a)
-    unfolding DFunLike.coe
-    via_tensor_unit-right_inv x = in_all λ x'. in_eq (
-        ap (λ (x : a ⟶⟨ category_forget_enrichment α₁ ⦃𝒲 = catα₁⦄ ⟩ b). ⇓ x)
-          (out_eq (equiv_right x ⬝ ⇑ x')))
+    -- The chosen retraction of a split monomorphism.
+    unfoldable pub retraction : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃hf : IsSplitMono f⦄ → X ⟶⟨ 𝒞 ⟩ Y
+    retraction f ⦃hf⦄ = (Nonempty.some hf.exists_split_mono').retraction
 
-    abbrev pub via_tensor_unit :
-        (x : a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b ≃ a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b)
-        → a ⟶⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ b
-          ≃ 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ (EnrichedCategory.via_forget_enrichment enrα₁α₂).Hom a b
-    via_tensor_unit x =
-        mk (λ a. cast_from_forget_enrichment (x.0 a)) (λ a. inv_fun x (cast_to_forget_enrichment a))
-          (via_tensor_unit-left_inv x) (via_tensor_unit-right_inv x)
+pub mod IsSplitMono where
+  pub id {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+      ⦃hf : IsSplitMono f⦄
+      → f ≫ CategoryTheory.retraction f ≡ 𝟙⟨ 𝒞 ⟩ Y
+  unfolding CategoryTheory.retraction
+  id f ⦃hf⦄ = dec (Nonempty.some hf.exists_split_mono').id'
 
-pub mod ForgetEnrichment where
-  mod _ {ℓ κ μ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      {D : Type μ} ⦃cD : Coded D⦄ ⦃enrVD : EnrichedCategory 𝒱 D⦄ where
-    pub enriched_ordinary_category-hom_equiv-id :
-        let instance i = EnrichedCategory.via_forget_enrichment enrVD in
-        (X : ForgetEnrichment 𝒱 D)
-        → ⟦ Equiv.via_tensor_unit (Equiv.refl (X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ X)) ⟧
-            (𝟙⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ X)
-          ≐ e_id 𝒱 X
-    unfolding Equiv.refl e_id
-    enriched_ordinary_category-hom_equiv-id _ =
-        in_eq unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe in Category.id-comp _
+pub mod IsSplitEpi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃hf : IsSplitEpi f⦄ where
+    pub id : CategoryTheory.section_ f ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y
+    unfolding CategoryTheory.section_
+    id = simp SplitEpi.id
 
-    pub enriched_ordinary_category-hom_equiv-comp :
-        let instance i = EnrichedCategory.via_forget_enrichment enrVD in
-        (X Y Z : ForgetEnrichment 𝒱 D) (f : X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Y)
-        (g : Y ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Z)
-        → ⟦ Equiv.via_tensor_unit (Equiv.refl (X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Z)) ⟧ (f ≫ g)
-          ≐ (λ_ monV (𝟙ᵗ monV)).inv
-            ≫ (⟦ Equiv.via_tensor_unit (Equiv.refl (X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Y)) ⟧ f
-                ⊗ₘ ⟦ Equiv.via_tensor_unit (Equiv.refl (Y ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Z)) ⟧ g)
-            ≫ e_comp 𝒱 X Y Z
-    unfolding DFunLike.coe Equiv.refl e_comp
-    enriched_ordinary_category-hom_equiv-comp X Y Z x x' =
-        unfold CategoryStruct-comp in
-        in_eq (
-          Category.assoc (λ_ monV (𝟙ᵗ monV)).inv ((（ ⇓ x ， ⇓ x' ）).0 ⊗ₘ (（ ⇓ x ， ⇓ x' ）).1)
-            (e_comp 𝒱 (⇓ X) (⇓ Y) (⇓ Z)))
+    pub id_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → CategoryTheory.section_ f ≫ f ≫ h ≡ h
+    id_assoc h = rw (← Category.assoc, id, Category.id-comp h)
 
-  instance abbrev pub enriched_ordinary_category {ℓ κ μ} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃enrVD : EnrichedCategory 𝒱 D⦄
-      → EnrichedOrdinaryCategory 𝒱 (ForgetEnrichmentᶜ D 𝒱)
-  enriched_ordinary_category V ⦃𝒱⦄ {D} ⦃enrVD⦄ = record {
-    to_enriched_category = EnrichedCategory.via_forget_enrichment enrVD;
-    hom_equiv = λ X Y. Equiv.via_tensor_unit (Equiv.refl (X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Y));
-    hom_equiv_id' = enriched_ordinary_category-hom_equiv-id V;
-    hom_equiv_comp' = enriched_ordinary_category-hom_equiv-comp V;
-  }
+pub mod IsSplitMono where
+  pub id_assoc {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+      ⦃hf : IsSplitMono f⦄ {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
+      → f ≫ CategoryTheory.retraction f ≫ h ≡ h
+  id_assoc f h = rw (← Category.assoc f (CategoryTheory.retraction f) h, id f, Category.id-comp h)
 
-  mod _ {ℓ κ μ ν} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄ where
-    pub equiv_inverse-map-id :
-        let instance ieoVD = eoVD.to_enriched_category in
-        (X : D)
-        → hom_of V {Y = X} (⟦ e_hom_equiv 𝒱 𝒟 {X = X} {Y = X} ⟧ (𝟙⟨ 𝒟 ⟩ X))
-          ≐ 𝟙⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ (of 𝒱 X)
-    equiv_inverse-map-id _ = in_eq (simp (e_hom_equiv-id _, hom_of-e_id))
+pub mod SplitEpi where
+  -- The section of a split epimorphism has an obvious retraction.
+  unfoldable pub split_mono {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (se : SplitEpi f)
+      → SplitMono se.section_
+  split_mono {f} se = record { retraction = f; id' = se.id' }
 
-    pub equiv_inverse-map-comp :
-        let instance ieoVD = eoVD.to_enriched_category in
-        (X Y Z : D) (f : X ⟶⟨ 𝒟 ⟩ Y) (g : Y ⟶⟨ 𝒟 ⟩ Z)
-        → hom_of V {X = X} {Y = Z} (⟦ e_hom_equiv 𝒱 𝒟 {X = X} {Y = Z} ⟧ (f ≫ g))
-          ≐ hom_of V {X = X} {Y = Y} (⟦ e_hom_equiv 𝒱 𝒟 {X = X} {Y = Y} ⟧ f)
-            ≫ hom_of V {X = Y} {Y = Z} (⟦ e_hom_equiv 𝒱 𝒟 {X = Y} {Y = Z} ⟧ g)
-    equiv_inverse-map-comp _ _ _ _ _ = in_eq (simp (e_hom_equiv-comp _, hom_of-comp))
+pub mod SplitMono where
+  -- The retraction of a split monomorphism has an obvious section.
+  unfoldable pub split_epi {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} (se : SplitMono f)
+      → SplitEpi se.retraction
+  split_epi {f} se = record { section_ = f; id' = search id }
 
-  mod _ {ℓ κ μ ν} {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) {D : Type μ} ⦃cD : Coded D⦄
-      ⦃monV : MonoidalCategory 𝒱⦄ (𝒟 : Category {μ, ν} D)
-      ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄ where
-    -- If `D` is already an enriched ordinary category, there is a canonical functor from `D` to
-    -- `ForgetEnrichment V D`.
-    abbrev pub equiv_inverse :
-        let instance ieoVD = eoVD.to_enriched_category in 𝒟 ⥤ ForgetEnrichmentᶜ D 𝒱
-    equiv_inverse =
-        let instance i𝒱 = 𝒱 in
-        let instance ieoVD = eoVD.to_enriched_category in
-        record {
-          obj = of 𝒱;
-          map = λ X Y f. hom_of V (⟦ e_hom_equiv 𝒱 𝒟 {X = X} {Y = Y} ⟧ f);
-          map_id' = equiv_inverse-map-id V D ⦃𝒟 = 𝒟⦄;
-          map_comp' = equiv_inverse-map-comp V D ⦃𝒟 = 𝒟⦄;
-        }
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+  -- The section of a split epimorphism is itself a split monomorphism.
+  instance pub section_is_split_mono :
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃sef : IsSplitEpi f⦄ → IsSplitMono (CategoryTheory.section_ f)
+  unfolding CategoryTheory.section_
+  section_is_split_mono f ⦃sef⦄ =
+      IsSplitMono.mk' (SplitEpi.split_mono (Nonempty.some sef.exists_split_epi'))
 
-    -- If `D` is already an enriched ordinary category, there is a canonical functor from
-    -- `ForgetEnrichment V D` to `D`.
-    abbrev pub equiv_functor :
-        let instance ieoVD = eoVD.to_enriched_category in ForgetEnrichmentᶜ D 𝒱 ⥤ 𝒟
-    equiv_functor =
-        let instance i𝒱 = 𝒱 in
-        let instance i𝒟 = 𝒟 in
-        let instance ieoVD = EnrichedOrdinaryCategory-to_enriched_category ⦃i = eoVD⦄ in
-        record {
-          obj = to {C = D} V ⦃𝒲 = 𝒱⦄;
-          map = λ X Y f.
-              ⟦ Equiv.symm (e_hom_equiv 𝒱 𝒟 {X = to V ⦃𝒲 = 𝒱⦄ X} {Y = to V ⦃𝒲 = 𝒱⦄ Y}) ⟧
-                (hom_to V f);
-          map_id' =
-              unfold law in λ _. rw (hom_to-id, ← e_hom_equiv-id _, Equiv.symm_apply_apply) in_refl;
-          map_comp' =
-              unfold law in
-              let instance j = category_forget_enrichment {C = D} V ⦃𝒲 = 𝒱⦄ in
-              λ X Y Z f g. in_eq (
-                Injective.unfold
-                  (Equiv.injective (e_hom_equiv 𝒱 𝒟 {X = to V ⦃𝒲 = 𝒱⦄ X} {Y = to V ⦃𝒲 = 𝒱⦄ Z})) _ _
-                  (simp (hom_to-comp, Category.assoc, Equiv.apply_symm_apply, e_hom_equiv-comp _)));
-        }
+  -- The retraction of a split monomorphism is itself a split epimorphism.
+  instance pub retraction_is_split_epi :
+      (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃smf : IsSplitMono f⦄ → IsSplitEpi (CategoryTheory.retraction f)
+  unfolding CategoryTheory.retraction
+  retraction_is_split_epi f ⦃smf⦄ =
+      IsSplitEpi.mk' (SplitMono.split_epi (Nonempty.some smf.exists_split_mono'))
 
-  mod _ {ℓ κ μ ν} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄ where
-    pub equiv_inverse-obj : (X : D)
-        → let instance ieoVD = eoVD.to_enriched_category in (equiv_inverse 𝒱 𝒟).obj X ≡ of 𝒱 X
-    equiv_inverse-obj X = refl
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    -- A split epi which is mono is an iso.
+    pub of_Mono_of_IsSplitEpi : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ ⦃sef : IsSplitEpi f⦄ → IsIso f
+    of_Mono_of_IsSplitEpi f ⦃monof⦄ = mk (
+        in_ex (CategoryTheory.section_ f) (
+          in_and
+            (in_eq (
+              simp (← cancel_Mono f ⦃monof = monof⦄, Category.assoc, IsSplitEpi.id,
+                Category.comp-id, Category.id-comp)))
+            (in_eq (rw IsSplitEpi.id))))
 
-    pub equiv_inverse-map : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y)
-        → let instance ieoVD = eoVD.to_enriched_category in
-          equiv_inverse 𝒱 𝒟 $₁ f ≡ hom_of V {X = X} {Y = Y} (⟦ e_hom_equiv 𝒱 𝒟 {X = X} {Y = Y} ⟧ f)
-    equiv_inverse-map f = refl
+    -- A split mono which is epi is an iso.
+    pub of_Epi_of_IsSplitMono : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃epif : Epi f⦄ ⦃smf : IsSplitMono f⦄ → IsIso f
+    of_Epi_of_IsSplitMono f =
+        let q : f ≫ (CategoryTheory.retraction f ≫ f) ≡ f ≫ 𝟙⟨ 𝒞 ⟩ X =
+          rw (← Category.assoc f (CategoryTheory.retraction f) f, IsSplitMono.id f,
+            Category.id-comp f, Category.comp-id f) in
+        let p : CategoryTheory.retraction f ≫ f ≡ 𝟙⟨ 𝒞 ⟩ X = (cancel_Epi f).0 q in
+        mk (in_ex (CategoryTheory.retraction f) (in_and (in_eq (IsSplitMono.id f)) (in_eq p)))
 
-    pub equiv_functor-map :
-        {X Y : ForgetEnrichment 𝒱 D ⦃enrWC = _⦄}
-        (f : let instance ieoVD = eoVD.to_enriched_category in X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Y)
-        → let instance ieoVD = eoVD.to_enriched_category in
-          equiv_functor 𝒱 𝒟 $₁ f
-          ≡ ⟦ Equiv.symm (e_hom_equiv 𝒱 𝒟 {X = to V X} {Y = to V Y}) ⟧ (hom_to V f)
-    equiv_functor-map f = refl
+pub mod IsSplitEpi where
+  -- Every iso is a split epi.
+  instance pub of_iso {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃isof : IsIso f⦄
+      → IsSplitEpi f
+  of_iso f = mk' (record { section_ = CategoryTheory.inv f; id' = in_eq (IsIso.inv-hom-id f) })
 
-    pub equiv_functor-obj :
-        (X : ForgetEnrichment 𝒱 D ⦃enrWC = _⦄) → (equiv_functor 𝒱 𝒟).obj X ≡ to V ⦃enrWC = _⦄ X
-    equiv_functor-obj X = refl
+pub from IsSplitEpi use of_iso as IsSplitEpi-of_iso
 
-pub from ForgetEnrichment use
-    enriched_ordinary_category as ForgetEnrichment-enriched_ordinary_category
+pub mod IsSplitMono where
+  -- Every iso is a split mono.
+  instance pub of_iso {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+      ⦃isof : IsIso f⦄
+      → IsSplitMono f
+  of_iso f = mk' (record { retraction = CategoryTheory.inv f; id' = in_eq (IsIso.hom-inv-id f) })
 
-pub mod Iso where
-  unfoldable abbrev pub cast_forget_enrichment_comp {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃monα₁ : MonoidalCategory catα₁⦄
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, ν} α₂⦄
-      ⦃eoα₁α₂ : EnrichedOrdinaryCategory catα₁ catα₂⦄ {a : ForgetEnrichment catα₁ α₂ ⦃enrWC = _⦄}
-      (x : let instance ieoα₁α₂ = eoα₁α₂.to_enriched_category in
-        (𝟭 (ForgetEnrichmentᶜ α₂ catα₁)).obj a
-        ≅⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩ (𝟭 (ForgetEnrichmentᶜ α₂ catα₁)).obj a)
-      → let instance ieoα₁α₂ = eoα₁α₂.to_enriched_category in
-        (𝟭 (ForgetEnrichmentᶜ α₂ catα₁)).obj a
-        ≅⟨ ForgetEnrichmentᶜ α₂ catα₁ ⟩
-          (ForgetEnrichment.equiv_functor catα₁ catα₂
-              ⋙ ForgetEnrichment.equiv_inverse catα₁ catα₂).obj
-            a
-  unfolding ForgetEnrichment
-  cast_forget_enrichment_comp x = x
+pub from IsSplitMono use of_iso as IsSplitMono-of_iso
 
-pub mod ForgetEnrichment where
-  pub equiv-naturality {ℓ κ μ ν} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄
-      → let instance ieoVD = eoVD.to_enriched_category in
-        (X Y : ForgetEnrichment 𝒱 D) (f : X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Y)
-        → 𝟭 (ForgetEnrichmentᶜ D 𝒱) $₁ f
-            ≫ (Iso.cast_forget_enrichment_comp ⦃catα₂ = 𝒟⦄ {a = Y}
-                (Iso.refl (ForgetEnrichmentᶜ D 𝒱) ((𝟭 (ForgetEnrichmentᶜ D 𝒱)).obj Y))).hom
-          ≐ (Iso.cast_forget_enrichment_comp ⦃catα₂ = 𝒟⦄ {a = X}
-              (Iso.refl (ForgetEnrichmentᶜ D 𝒱) ((𝟭 (ForgetEnrichmentᶜ D 𝒱)).obj X))).hom
-            ≫ (equiv_functor 𝒱 𝒟 ⋙ equiv_inverse 𝒱 𝒟) $₁ f
-  equiv-naturality V ⦃𝒱⦄ {D} ⦃𝒟⦄ ⦃eoVD⦄ X Y f =
-      let instance ieoVD = eoVD.to_enriched_category in
-      let h₁ = Category.comp-id f in
-      let h₂ = hom_of-hom_to V f in
-      let h₃ =
-        ap (hom_of V ⦃enrWC = ieoVD⦄) (sym (Equiv.apply_symm_apply (e_hom_equiv 𝒱 𝒟) (hom_to V f)))
-        ∙ sym (Category.id-comp _) in
-      unfold ForgetEnrichment in in_eq (h₁ ∙ sym h₂ ∙ h₃)
-
-pub mod Iso where
-  unfoldable abbrev pub cast_forget_enrichment_id {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃monα₁ : MonoidalCategory catα₁⦄
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, ν} α₂⦄
-      ⦃eoα₁α₂ : EnrichedOrdinaryCategory catα₁ catα₂⦄ {a : α₂}
-      (x : (ForgetEnrichment.equiv_inverse catα₁ catα₂
-            ⋙ ForgetEnrichment.equiv_functor catα₁ catα₂).obj
-          a
-        ≅⟨ catα₂ ⟩
-          (ForgetEnrichment.equiv_inverse catα₁ catα₂
-              ⋙ ForgetEnrichment.equiv_functor catα₁ catα₂).obj
-            a)
-      → (ForgetEnrichment.equiv_inverse catα₁ catα₂
-            ⋙ ForgetEnrichment.equiv_functor catα₁ catα₂).obj
-          a
-        ≅⟨ catα₂ ⟩ (𝟭 catα₂).obj a
-  unfolding ForgetEnrichment
-  cast_forget_enrichment_id x = x
-
-pub mod ForgetEnrichment where
-  mod _ {ℓ κ μ ν} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄ where
-    pub equiv-unit_iso_naturality : (X Y : D) (f : X ⟶⟨ 𝒟 ⟩ Y)
-        → (equiv_inverse 𝒱 𝒟 ⋙ equiv_functor 𝒱 𝒟) $₁ f
-            ≫ (Iso.cast_forget_enrichment_id
-                (Iso.refl 𝒟 ((equiv_inverse 𝒱 𝒟 ⋙ equiv_functor 𝒱 𝒟).obj Y))).hom
-          ≐ (Iso.cast_forget_enrichment_id
-              (Iso.refl 𝒟 ((equiv_inverse 𝒱 𝒟 ⋙ equiv_functor 𝒱 𝒟).obj X))).hom
-            ≫ 𝟭 𝒟 $₁ f
-    unfolding hom_of hom_to
-    equiv-unit_iso_naturality _ _ _ =
-        unfold DFunLike.coe ForgetEnrichment in
-        in_eq (simp (Equiv.symm_apply_apply, Category.comp-id, Category.id-comp))
-
-    pub equiv-functor-unit_iso-comp :
-        let instance ieoVD = eoVD.to_enriched_category in
-        (X : ForgetEnrichment 𝒱 D)
-        → equiv_functor 𝒱 𝒟
-              $₁ (⇓
-                    (NatIso.of_components {F = 𝟭 (ForgetEnrichmentᶜ D 𝒱)}
-                      {G = equiv_functor 𝒱 𝒟 ⋙ equiv_inverse 𝒱 𝒟}
-                      (λ (X : ForgetEnrichment 𝒱 D).
-                        Iso.cast_forget_enrichment_comp ⦃catα₂ = 𝒟⦄
-                          (Iso.refl (ForgetEnrichmentᶜ D 𝒱) ((𝟭 (ForgetEnrichmentᶜ D 𝒱)).obj X)))
-                      (equiv-naturality V ⦃𝒟 = 𝒟⦄)).hom).app
-                  X
-            ≫ (⇓
-                  (NatIso.of_components ⦃𝒞 = 𝒟⦄ {F = equiv_inverse 𝒱 𝒟 ⋙ equiv_functor 𝒱 𝒟}
-                    {G = 𝟭 𝒟}
-                    (λ (X : D).
-                      Iso.cast_forget_enrichment_id ⦃catα₁ = 𝒱⦄
-                        (Iso.refl 𝒟 ((equiv_inverse 𝒱 𝒟 ⋙ equiv_functor 𝒱 𝒟).obj X)))
-                    equiv-unit_iso_naturality).hom).app
-                ((equiv_functor 𝒱 𝒟).obj X)
-          ≐ 𝟙⟨ 𝒟 ⟩ ((equiv_functor 𝒱 𝒟).obj X)
-    equiv-functor-unit_iso-comp = λ X.
-        in_eq
-          unfold Iso.cast_forget_enrichment_comp Iso.cast_forget_enrichment_id in
-            rw (Category.comp-id {obj = D} ⦃c_obj = cD⦄ ⦃i = 𝒟⦄,
-                hom_to-id {C = D} ⦃cC = cD⦄ V ⦃cW = cV⦄, ← e_hom_equiv-id V ⦃cV = cV⦄ ⦃cC = cD⦄,
-                Equiv.symm_apply_apply)
-              refl
-
-  -- If `D` is already an enriched ordinary category, it is equivalent to `ForgetEnrichment V D`.
-  abbrev pub equiv {ℓ κ μ ν} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) {D : Type μ} ⦃cD : Coded D⦄
-      ⦃monV : MonoidalCategory 𝒱⦄ (𝒟 : Category {μ, ν} D) ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄
-      → let instance ieoVD = eoVD.to_enriched_category in ForgetEnrichmentᶜ D 𝒱 ≌ 𝒟
-  equiv {V} 𝒱 {D} 𝒟 ⦃eoVD⦄ =
-      let instance i𝒱 = 𝒱 in
-      let instance i𝒟 = 𝒟 in
-      let instance ieoVD = EnrichedOrdinaryCategory-to_enriched_category ⦃i = eoVD⦄ in
-      let instance ieoVD' = category_forget_enrichment {C = D} V ⦃𝒲 = 𝒱⦄ in
-      record {
-        functor = equiv_functor 𝒱 𝒟;
-        inverse = equiv_inverse 𝒱 𝒟;
-        unit_iso =
-            NatIso.of_components
-              (λ X.
-                Iso.cast_forget_enrichment_comp ⦃catα₂ = 𝒟⦄ {a = X}
-                  (Iso.refl (ForgetEnrichmentᶜ D 𝒱) ((𝟭 (ForgetEnrichmentᶜ D 𝒱)).obj X)))
-              (equiv-naturality V ⦃𝒟 = 𝒟⦄);
-        counit_iso =
-            NatIso.of_components
-              (λ X.
-                Iso.cast_forget_enrichment_id ⦃catα₁ = 𝒱⦄ {a = X}
-                  (Iso.refl 𝒟 ((equiv_inverse 𝒱 𝒟 ⋙ equiv_functor 𝒱 𝒟).obj X)))
-              (equiv-unit_iso_naturality V ⦃𝒱 = 𝒱⦄ ⦃𝒟 = 𝒟⦄);
-        functor_unit_iso_comp' = equiv-functor-unit_iso-comp V ⦃𝒟 = 𝒟⦄;
-      }
-
-  pub equiv-unit_iso {ℓ κ μ ν} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄
-      → let instance ieoVD = eoVD.to_enriched_category in
-        (equiv 𝒱 𝒟).unit_iso
-        ≡ NatIso.of_components
-            (λ X.
-              Iso.cast_forget_enrichment_comp ⦃catα₂ = 𝒟⦄
-                (Iso.refl (ForgetEnrichmentᶜ D 𝒱) ((𝟭 (ForgetEnrichmentᶜ D 𝒱)).obj X)))
-            (equiv-naturality V ⦃𝒟 = 𝒟⦄)
-  equiv-unit_iso V = refl
-
-  pub equiv-inverse {ℓ κ μ ν} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄
-      → (equiv 𝒱 𝒟).inverse ≡ equiv_inverse 𝒱 𝒟
-  equiv-inverse V = refl
-
-  pub equiv-counit_iso {ℓ κ μ ν} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category V⦄ ⦃monV : MonoidalCategory {ℓ, κ} 𝒱⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄
-      → Path
-          (Functor.comp ⦃𝒟 = _⦄ (equiv_inverse 𝒱 𝒟) (equiv_functor 𝒱 𝒟) ≅⟨ Functor.category ⟩ (𝟭 𝒟))
-          (equiv 𝒱 𝒟).counit_iso
-          (NatIso.of_components
-            (λ X. Iso.cast_forget_enrichment_id (
-              Iso.refl {μ, ν} 𝒟
-                ((Functor.comp ⦃𝒟 = _⦄ (equiv_inverse 𝒱 𝒟) (equiv_functor 𝒱 𝒟)).obj X)))
-            (equiv-unit_iso_naturality V))
-  equiv-counit_iso V = refl
-
-  pub equiv-functor {ℓ κ μ ν} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃eoVD : EnrichedOrdinaryCategory 𝒱 𝒟⦄
-      → (equiv 𝒱 𝒟).functor ≡ equiv_functor 𝒱 𝒟
-  equiv-functor V = refl
-
--- enriched coyoneda functor Y ↦ `EnrichedCategory-Hom 𝒱 X Y`, as a functor `𝒞 ⥤ 𝒱`.
-abbrev pub e_coyoneda {ℓ κ μ ν} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) {C : Type μ} ⦃cC : Coded C⦄
-    ⦃monV : MonoidalCategory 𝒱⦄ (𝒞 : Category {μ, ν} C) ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-    (X : C)
-    → 𝒞 ⥤ 𝒱
-e_coyoneda 𝒱 𝒞 X = (e_hom_functor 𝒱 𝒞).obj (record { unop = X })
-
-pub mod Quiver where
-  abbrev pub via_transport_enrichment {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {α₁ : Type ℓ₁} ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃}
-      {α₃ : Type ℓ₄} ⦃catα₃ : Category {ℓ₄, ℓ₅} α₃⦄ ⦃monα₃ : MonoidalCategory catα₃⦄
-      {a : catα₁ ⥤ catα₃} ⦃lma : Functor.LaxMonoidal a⦄ (x : Quiver {ℓ₃, ℓ₆} α₂)
-      → Quiver {ℓ₃, ℓ₆} (TransportEnrichment a α₂)
-  via_transport_enrichment x = record { Hom = λ a a''. x.Hom (⇓ a) (⇓ a'') }
-
-pub mod CategoryStruct where
-  abbrev pub via_transport_enrichment {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {α₁ : Type ℓ₁} ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃}
-      ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₄} ⦃catα₃ : Category {ℓ₄, ℓ₅} α₃⦄
-      ⦃monα₃ : MonoidalCategory catα₃⦄ {a : catα₁ ⥤ catα₃} ⦃lma : Functor.LaxMonoidal a⦄
-      (x : CategoryStruct {ℓ₃, ℓ₆} α₂)
-      → CategoryStruct {ℓ₃, ℓ₆} (TransportEnrichment a α₂)
-  via_transport_enrichment x = record {
-    to_quiver = Quiver.via_transport_enrichment x.to_quiver;
-    id = λ X. ⇑ (⇓ (x.id (⇓ X)));
-    comp = λ X Y Z a a''. ⇑ (⇓ (x.comp (⇓ X) (⇓ Y) (⇓ Z) (⇑ (⇓ a)) (⇑ (⇓ a''))));
-  }
-
-pub mod TransportEnrichment where
-  instance abbrev pub category {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {V : Type ℓ₁} ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ (C : Type ℓ₃)
-      ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {W : Type ℓ₅} ⦃𝒲 : Category {ℓ₅, ℓ₆} W⦄
-      ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲) ⦃lmF : Functor.LaxMonoidal F⦄
-      → Category {ℓ₃, ℓ₄} (TransportEnrichment F C)
-  category C ⦃𝒞⦄ F = record {
-    to_category_struct = CategoryStruct.via_transport_enrichment (𝒞 ˢᵗ);
-    id_comp' = unfold TransportEnrichment in 𝒞.id_comp';
-    comp_id' = unfold TransportEnrichment in 𝒞.comp_id';
-    assoc' = unfold TransportEnrichment in 𝒞.assoc';
-  }
-
-  unfoldable abbrev pub of_ordinary_enriched_category_equiv-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {α₁ : Type ℓ₁} ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄ ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃}
-      ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ {α₃ : Type ℓ₅} ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄
-      ⦃monα₃ : MonoidalCategory catα₃⦄ {a : catα₁ ⥤ catα₃} ⦃lma : Functor.LaxMonoidal a⦄
-      (x : category α₂ ⦃𝒞 = catα₂⦄ a ≌ category α₂ ⦃𝒞 = catα₂⦄ a)
-      → category α₂ ⦃𝒞 = catα₂⦄ a ≌ catα₂
-  unfolding TransportEnrichment
-  of_ordinary_enriched_category_equiv-cast x = x
-
-  -- If `C` is an ordinary enriched category, the category structure on `TransportEnrichment F C`
-  -- is trivially equivalent to the one on `C` itself.
-  unfoldable pub of_ordinary_enriched_category_equiv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {V : Type ℓ₁} ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₃, ℓ₄} C) {W : Type ℓ₅} ⦃𝒲 : Category {ℓ₅, ℓ₆} W⦄
-      ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲) ⦃lmF : Functor.LaxMonoidal F⦄
-      → category C ⦃𝒞 = 𝒞⦄ F ≌ 𝒞
-  of_ordinary_enriched_category_equiv {C} 𝒞 F =
-      let instance i𝒞 = 𝒞 in
-      of_ordinary_enriched_category_equiv-cast (Equivalence.refl (category C F))
-
-  unfoldable abbrev pub enriched_ordinary_category-cast_hom_equiv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃eoα₁α₂ : EnrichedOrdinaryCategory catα₁ catα₂⦄ {α₃ : Type ℓ₅}
-      ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ℓ₅, ℓ₆} α₃⦄ ⦃monα₃ : MonoidalCategory catα₃⦄
-      {a : catα₁ ⥤ catα₃} ⦃lma : Functor.LaxMonoidal a⦄ {b c : TransportEnrichment a α₂}
-      (x : let instance ieoα₁α₂ = eoα₁α₂.to_enriched_category in
-        ⇓ b ⟶⟨ catα₂ ⟩ ⇓ c ≃ 𝟙ᵗ monα₃ ⟶⟨ catα₃ ⟩ EnrichedCategory-Hom catα₃ b c)
-      → let instance ieoα₁α₂ = eoα₁α₂.to_enriched_category in
-        b ⟶⟨ category α₂ ⦃𝒞 = catα₂⦄ a ⟩ c ≃ 𝟙ᵗ monα₃ ⟶⟨ catα₃ ⟩ EnrichedCategory-Hom catα₃ b c
-  unfolding TransportEnrichment
-  enriched_ordinary_category-cast_hom_equiv x = x
-
-  mod _ {ℓ₁ ℓ₂} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄
-      ⦃monV : MonoidalCategory 𝒱⦄ where
-    pub enriched_ordinary_category-hom_equiv-comp {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        (C : Type ℓ₃) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-        {W : Type ℓ₅} ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₅, ℓ₆} W⦄ ⦃monW : MonoidalCategory 𝒲⦄
-        (F : 𝒱 ⥤ 𝒲) ⦃lmF : Functor.LaxMonoidal F⦄
-        (e : (v : V) → 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v ≃ 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj v)
-        (h : (v : V) (f : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ e v ⟧ f ≐ Functor.LaxMonoidal-ε F ≫ F $₁ f)
-        → let instance ieoVC = eoVC.to_enriched_category in
-          (X Y Z : TransportEnrichment F C) (f : X ⟶⟨ category C F ⟩ Y) (g : Y ⟶⟨ category C F ⟩ Z)
-          → ⟦ enriched_ordinary_category-cast_hom_equiv
-                (Equiv.trans (e_hom_equiv 𝒱 𝒞) (e (EnrichedCategory-Hom 𝒱 (⇓ X) (⇓ Z)))) ⟧
-              (f ≫ g)
-            ≐ (λ_ monW (𝟙ᵗ monW)).inv
-              ≫ (⟦ enriched_ordinary_category-cast_hom_equiv
-                      (Equiv.trans (e_hom_equiv 𝒱 𝒞) (e (EnrichedCategory-Hom 𝒱 (⇓ X) (⇓ Y)))) ⟧
-                    f
-                  ⊗ₘ ⟦ enriched_ordinary_category-cast_hom_equiv
-                        (Equiv.trans (e_hom_equiv 𝒱 𝒞) (e (EnrichedCategory-Hom 𝒱 (⇓ Y) (⇓ Z)))) ⟧
-                      g)
-              ≫ e_comp 𝒲 X Y Z
-    unfolding DFunLike.coe Equiv.trans
-    enriched_ordinary_category-hom_equiv-comp C ⦃𝒞⦄ ⦃eoVC⦄ ⦃𝒲⦄ F e h =
-        let instance ie = eoVC.to_enriched_category in
-        λ X Y Z f g.
-          let hb : (a b : TransportEnrichment F C) (k : a ⟶⟨ category C F ⟩ b)
-              → ⟦ enriched_ordinary_category-cast_hom_equiv
-                    (Equiv.trans (e_hom_equiv 𝒱 𝒞) (e (EnrichedCategory-Hom 𝒱 (⇓ a) (⇓ b)))) ⟧
-                  k
-                ≡ Functor.LaxMonoidal-ε F
-                  ≫ F $₁ (⟦ e_hom_equiv 𝒱 𝒞 {X = ⇓ a} {Y = ⇓ b} ⟧ (⇑ (⇓ k))) =
-            λ a b k.
-              let r = out_eq (h _ (⟦ e_hom_equiv 𝒱 𝒞 {X = ⇓ a} {Y = ⇓ b} ⟧ (⇑ (⇓ k)))) in
-              unfold TransportEnrichment enriched_ordinary_category-cast_hom_equiv in r in
-          let q : ◌≡◌ {A = ⇓ X ⟶⟨ 𝒞 ⟩ ⇓ Z} (⇑ (⇓ (f ≫ g))) (◌≫◌ {Y = ⇓ Y} (⇑ (⇓ f)) (⇑ (⇓ g))) =
-            unfold CategoryStruct-comp in refl in
-          in_eq (
-            rw (hb X Z (f ≫ g), q, hb X Y f, hb Y Z g,
-              ← MonoidalCategory.tensor_hom-comp-tensor_hom_assoc, e_comp-eq,
-              MonoidalCategory.tensor_hom_def_assoc, MonoidalCategory.whisker_right-id_assoc,
-              MonoidalCategory.unitors_inv_equal, Iso.inv-hom-id_assoc,
-              Functor.LaxMonoidal.μ_natural_assoc, Functor.LaxMonoidal.right_unitality_inv_assoc,
-              e_hom_equiv-comp V, ← Functor.map-comp, ← Functor.map-comp,
-              MonoidalCategory.unitors_inv_equal))
-
-    -- If for a lax monoidal functor `F : 𝒱 ⥤ 𝒲` the canonical function
-    -- `(𝟙ᵗ monV ⟶ v) → (𝟙ᵗ monW ⟶ F.obj v)` is bijective, and `C` is an enriched ordinary category
-    -- on `V`, then `F` induces the structure of a `W`-enriched ordinary category on
-    -- `TransportEnrichment F C`, i.e. on the same underlying category `C`.
-    abbrev pub enriched_ordinary_category {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₃} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₃, ℓ₄} C) {W : Type ℓ₅} ⦃cW : Coded W⦄
-        ⦃𝒲 : Category {ℓ₅, ℓ₆} W⦄ ⦃monW : MonoidalCategory 𝒲⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-        (F : 𝒱 ⥤ 𝒲) ⦃lmF : Functor.LaxMonoidal F⦄
-        (e : (v : V) → 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v ≃ 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj v)
-        (h : (v : V) (f : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ e v ⟧ f ≐ Functor.LaxMonoidal-ε F ≫ F $₁ f)
-        → EnrichedOrdinaryCategory 𝒲 (category C ⦃𝒞 = 𝒞⦄ F)
-    enriched_ordinary_category {C} ⦃cC⦄ 𝒞 {W} ⦃𝒲⦄ ⦃monW⦄ ⦃eoVC⦄ F e h = record {
-      to_enriched_category = enriched_category ⦃cV = cV⦄ ⦃enrVC = eoVC.to_enriched_category⦄ F;
-      hom_equiv = λ X Y.
-          enriched_ordinary_category-cast_hom_equiv ⦃catα₂ = 𝒞⦄
-            (Equiv.trans (e_hom_equiv 𝒱 𝒞) (e (eoVC.Hom (⇓ X) (⇓ Y))));
-      hom_equiv_id' =
-          unfold DFunLike.coe Equiv.trans TransportEnrichment e_id in
-          λ X.
-            let u = C in
-            let u = F in
-            let u = e in
-            in_eq (
-              rw
-                (e_hom_equiv-id V ⦃cV = cV⦄ ⦃𝒱 = 𝒱⦄ ⦃monV = monV⦄ ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃eoVC = eoVC⦄ X)
-                (out_eq
-                  ⦃c = Quiver.Hom-coded {i = 𝒲.to_quiver} {a = 𝟙ᵗ monW} {b = F.obj (eoVC.Hom X X)}⦄
-                  (h _ (e_id 𝒱 ⦃enrVC = eoVC.to_enriched_category⦄ X))));
-      hom_equiv_comp' = enriched_ordinary_category-hom_equiv-comp C ⦃𝒞 = 𝒞⦄ F e h;
-    }
-
-pub from TransportEnrichment use category as TransportEnrichment-category
-
-pub mod Quiver where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃} where
-    unfoldable abbrev pub Hom-cast_transport_enrichment {ℓ₄ ℓ₅} :
-        ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃monα₂ : MonoidalCategory catα₂⦄
-        {α₃ : Type ℓ₅} ⦃cα₃ : Coded α₃⦄ ⦃enrα₁α₃ : EnrichedCategory catα₁ α₃⦄ {a : catα₁ ⥤ catα₂}
-        ⦃lma : Functor.LaxMonoidal a⦄ {b c : TransportEnrichment a (ForgetEnrichment catα₁ α₃)}
-        (x : 𝟙ᵗ monα₂
-          ⟶⟨ catα₂ ⟩ a.obj ((ForgetEnrichment.enriched_ordinary_category α₁).Hom (⇓ b) (⇓ c)))
-        → 𝟙ᵗ monα₂
-          ⟶⟨ catα₂ ⟩
-            EnrichedCategory-Hom catα₂ (⇑ {F = TransportEnrichment a α₃} (⇓ (⇓ b))) (⇑ (⇓ (⇓ c)))
-    unfolding TransportEnrichment
-    Hom-cast_transport_enrichment x = x
-
-    mod _ {ℓ₄ ℓ₅} ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃monα₂ : MonoidalCategory catα₂⦄ {α₃ : Type ℓ₅}
-        ⦃cα₃ : Coded α₃⦄ ⦃enrα₁α₃ : EnrichedCategory catα₁ α₃⦄ {a : catα₁ ⥤ catα₂}
-        ⦃lma : Functor.LaxMonoidal a⦄
-        {b c : TransportEnrichment a (ForgetEnrichment catα₁ α₃)} where
-      unfoldable abbrev pub Hom-cast_forget_enrichment :
-          (x : b
-            ⟶⟨ TransportEnrichment.category
-                (ForgetEnrichment catα₁ α₃)
-                ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄
-                a ⟩
-              c)
-          → let instance i =
-              (ForgetEnrichment.enriched_ordinary_category α₁ ⦃𝒱 = catα₁⦄
-                {D = α₃}).to_enriched_category in
-            ⇑ (⇓ b) ⟶⟨ ForgetEnrichmentᶜ (ForgetEnrichment catα₁ α₃) catα₁ ⟩ ⇑ (⇓ c)
-      unfolding ForgetEnrichment TransportEnrichment
-      Hom-cast_forget_enrichment x = x
-
-      unfoldable abbrev pub Hom-cast_to :
-          (x : let instance i =
-              (ForgetEnrichment.enriched_ordinary_category α₁ ⦃𝒱 = catα₁⦄
-                {D = α₃}).to_enriched_category in
-            𝟙ᵗ monα₁
-            ⟶⟨ catα₁ ⟩
-              EnrichedCategory-Hom catα₁
-                (ForgetEnrichment.to {C = ForgetEnrichment catα₁ α₃} α₁ ⦃𝒲 = catα₁⦄ (⇑ (⇓ b)))
-                (ForgetEnrichment.to α₁ ⦃𝒲 = catα₁⦄ (⇑ (⇓ c))))
-          → 𝟙ᵗ monα₁
-            ⟶⟨ catα₁ ⟩
-              (ForgetEnrichment.enriched_ordinary_category α₁ ⦃𝒱 = catα₁⦄ {D = α₃}).Hom (⇓ b) (⇓ c)
-      unfolding ForgetEnrichment
-      Hom-cast_to x = x
-
-pub mod TransportEnrichment where
-  unfoldable abbrev pub forget_enrichment_equiv_inverse-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃monα₂ : MonoidalCategory catα₂⦄ {α₃ : Type ℓ₅}
-      ⦃cα₃ : Coded α₃⦄ ⦃enrα₁α₃ : EnrichedCategory catα₁ α₃⦄ {a : catα₁ ⥤ catα₂}
-      ⦃lma : Functor.LaxMonoidal a⦄ {b c : ForgetEnrichment catα₂ (TransportEnrichment a α₃)}
-      (x : ForgetEnrichment.of catα₁ (⇓ (ForgetEnrichment.to α₂ b))
-        ⟶⟨ ForgetEnrichmentᶜ α₃ catα₁ ⟩ ForgetEnrichment.of catα₁ (⇓ (ForgetEnrichment.to α₂ c)))
-      → ⇑ (ForgetEnrichment.of catα₁ (⇓ (ForgetEnrichment.to α₂ b)))
-        ⟶⟨ category (ForgetEnrichment catα₁ α₃) ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄ a ⟩
-          ⇑ (ForgetEnrichment.of catα₁ (⇓ (ForgetEnrichment.to α₂ c)))
-  unfolding TransportEnrichment
-  forget_enrichment_equiv_inverse-cast x = x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄
-      ⦃monV : MonoidalCategory 𝒱⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄
-      ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲) ⦃lmF : Functor.LaxMonoidal F⦄ (D : Type ℓ₅)
-      ⦃cD : Coded D⦄ ⦃enrVD : EnrichedCategory 𝒱 D⦄
-      (e : (v : V) → 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v ≃ 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj v)
-      (h : (v : V) (f : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ e v ⟧ f ≐ Functor.LaxMonoidal-ε F ≫ F $₁ f) where
-    pub forget_enrichment_equiv_functor-map-comp :
-        let instance i =
-          (ForgetEnrichment.enriched_ordinary_category V ⦃𝒱 = 𝒱⦄ {D = D}).to_enriched_category in
-        (X Y Z : TransportEnrichment F (ForgetEnrichment 𝒱 D))
-        (f : X ⟶⟨ category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F ⟩ Y)
-        (g : Y ⟶⟨ category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F ⟩ Z)
-        → ForgetEnrichment.hom_of {C = TransportEnrichment F D} W {X = ⇑ (⇓ (⇓ X))}
-            {Y = ⇑ (⇓ (⇓ Z))}
-            (Quiver.Hom-cast_transport_enrichment ⦃catα₁ = 𝒱⦄ {b = X} {c = Z} (
-              ⟦ e (EnrichedCategory-Hom 𝒱 (⇓ X) (⇓ Z)) ⟧ (
-                Quiver.Hom-cast_to ⦃catα₂ = 𝒲⦄ {b = X} {c = Z}
-                  (ForgetEnrichment.hom_to V (Quiver.Hom-cast_forget_enrichment (f ≫ g))))))
-          ≐ ForgetEnrichment.hom_of {C = TransportEnrichment F D} W {X = ⇑ (⇓ (⇓ X))}
-              {Y = ⇑ (⇓ (⇓ Y))}
-              (Quiver.Hom-cast_transport_enrichment ⦃catα₁ = 𝒱⦄ {b = X} {c = Y} (
-                ⟦ e (EnrichedCategory-Hom 𝒱 (⇓ X) (⇓ Y)) ⟧ (
-                  Quiver.Hom-cast_to ⦃catα₂ = 𝒲⦄ {b = X} {c = Y}
-                    (ForgetEnrichment.hom_to V (Quiver.Hom-cast_forget_enrichment f)))))
-            ≫ ForgetEnrichment.hom_of W {X = ⇑ (⇓ (⇓ Y))} {Y = ⇑ (⇓ (⇓ Z))} (
-                Quiver.Hom-cast_transport_enrichment ⦃catα₁ = 𝒱⦄ {b = Y} {c = Z} (
-                  ⟦ e (EnrichedCategory-Hom 𝒱 (⇓ Y) (⇓ Z)) ⟧ (
-                    Quiver.Hom-cast_to ⦃catα₂ = 𝒲⦄ {b = Y} {c = Z}
-                      (ForgetEnrichment.hom_to V (Quiver.Hom-cast_forget_enrichment g)))))
-    forget_enrichment_equiv_functor-map-comp X Y Z f g = in_eq (
-        ap (ForgetEnrichment.hom_of {C = TransportEnrichment F D} W)
-          (unfold ForgetEnrichment TransportEnrichment in key4 f g ∙ eq5 _ _ _ _ _)
-        ∙ ForgetEnrichment.hom_of-comp W _ _)
-      where
-        key0 :
-            (A B C : V) (a : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ A) (b : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ B) (c : A ⊗ᶜ⟨ monV ⟩ B ⟶⟨ 𝒱 ⟩ C)
-            → (λ_ monW (𝟙ᵗ monW)).inv
-                ≫ (⟦ e A ⟧ a ⊗ₘ ⟦ e B ⟧ b)
-                ≫ Functor.LaxMonoidal-μ F A B
-                ≫ F $₁ c
-              ≡ ⟦ e C ⟧ ((λ_ monV (𝟙ᵗ monV)).inv ≫ (a ⊗ₘ b) ≫ c)
-        key0 A B C a b c = rw (out_eq (h A a), out_eq (h B b),
-            out_eq (h C ((λ_ monV (𝟙ᵗ monV)).inv ≫ (a ⊗ₘ b) ≫ c)), Functor.map-comp F,
-            Functor.map-comp F, ← Functor.LaxMonoidal.left_unitality_inv F (𝟙ᵗ monV),
-            Category.assoc, Category.assoc, ← MonoidalCategory.tensor_hom-comp-tensor_hom_assoc,
-            Functor.LaxMonoidal.μ_natural_assoc F a b, MonoidalCategory.tensor_hom_def'_assoc,
-            ← MonoidalCategory.left_unitor-inv_naturality_assoc)
-
-        key4 :
-            {X Y Z : ForgetEnrichment 𝒱 D} (f : X ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Y)
-            (g : Y ⟶⟨ ForgetEnrichmentᶜ D 𝒱 ⟩ Z)
-            → ⟦ e (EnrichedCategory-Hom 𝒱 (ForgetEnrichment.to V X) (ForgetEnrichment.to V Z)) ⟧
-                (ForgetEnrichment.hom_to V (f ≫ g))
-              ≡ (λ_ monW (𝟙ᵗ monW)).inv
-                ≫ (⟦ e (
-                        EnrichedCategory-Hom 𝒱
-                          (ForgetEnrichment.to V X)
-                          (ForgetEnrichment.to V Y)) ⟧
-                      (ForgetEnrichment.hom_to V f)
-                    ⊗ₘ ⟦ e (
-                          EnrichedCategory-Hom 𝒱
-                            (ForgetEnrichment.to V Y)
-                            (ForgetEnrichment.to V Z)) ⟧
-                        (ForgetEnrichment.hom_to V g))
-                ≫ Functor.LaxMonoidal-μ F
-                    (EnrichedCategory-Hom 𝒱 (ForgetEnrichment.to V X) (ForgetEnrichment.to V Y))
-                    (EnrichedCategory-Hom 𝒱 (ForgetEnrichment.to V Y) (ForgetEnrichment.to V Z))
-                ≫ F
-                  $₁ e_comp 𝒱
-                      (ForgetEnrichment.to V X)
-                      (ForgetEnrichment.to V Y)
-                      (ForgetEnrichment.to V Z)
-        key4 {X} {Y} {Z} f g =
-            ap ⟦ e (EnrichedCategory-Hom 𝒱 (ForgetEnrichment.to V X) (ForgetEnrichment.to V Z)) ⟧
-              (ForgetEnrichment.hom_to-comp V f g ∙ Category.assoc _ _ _)
-            ∙ sym (
-                key0 _ _ _ (ForgetEnrichment.hom_to V f) (ForgetEnrichment.hom_to V g) (
-                  e_comp 𝒱 (ForgetEnrichment.to V X) (ForgetEnrichment.to V Y)
-                    (ForgetEnrichment.to V Z)))
-
-        eq5 :
-            (X Y Z : TransportEnrichment F D) (A : 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ EnrichedCategory-Hom 𝒲 X Y)
-            (B : 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ EnrichedCategory-Hom 𝒲 Y Z)
-            → (λ_ monW (𝟙ᵗ monW)).inv
-                ≫ (A ⊗ₘ B)
-                ≫ Functor.LaxMonoidal-μ F
-                    (EnrichedCategory-Hom 𝒱 (unwrap X) (unwrap Y))
-                    (EnrichedCategory-Hom 𝒱 (unwrap Y) (unwrap Z))
-                ≫ F $₁ e_comp 𝒱 (unwrap X) (unwrap Y) (unwrap Z)
-              ≡ (λ_ monW (𝟙ᵗ monW)).inv ≫ (A ⊗ₘ B) ≫ e_comp 𝒲 X Y Z
-        eq5 X Y Z A B = ap ((λ_ monW (𝟙ᵗ monW)).inv ≫◌) (ap ((A ⊗ₘ B) ≫◌) (sym (e_comp-eq F X Y Z)))
-
-    -- The functor that makes up `TransportEnrichment.forget_enrichment_equiv`.
-    abbrev pub forget_enrichment_equiv_functor :
-        category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F
-        ⥤ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲
-    forget_enrichment_equiv_functor = record {
-      obj = λ X. ForgetEnrichment.of 𝒲 (⇑ (⇓ (⇓ X)));
-      map = λ X Y f. ForgetEnrichment.hom_of W {X = ⇑ (⇓ (⇓ X))} {Y = ⇑ (⇓ (⇓ Y))} (
-          Quiver.Hom-cast_transport_enrichment ⦃catα₁ = 𝒱⦄ {b = X} {c = Y} (
-            ⟦ e ((ForgetEnrichment.enriched_ordinary_category V ⦃𝒱 = 𝒱⦄ {D = D}).Hom (⇓ X) (⇓ Y)) ⟧
-              (Quiver.Hom-cast_to ⦃catα₂ = 𝒲⦄ {b = X} {c = Y} (
-                ForgetEnrichment.hom_to V
-                  ⦃enrWC = (ForgetEnrichment.enriched_ordinary_category V ⦃𝒱 = 𝒱⦄
-                    {D = D}).to_enriched_category⦄
-                  (Quiver.Hom-cast_forget_enrichment f)))));
-      map_id' =
-          unfold ForgetEnrichment TransportEnrichment in
-          λ X. in_eq (
-            map_id_of_eq X (
-              ForgetEnrichment.hom_to-id ⦃cC = _⦄ V ⦃cW = cV⦄ ⦃𝒲 = 𝒱⦄
-                ⦃enrWC = (ForgetEnrichment.enriched_ordinary_category V ⦃cV = cV⦄ ⦃𝒱 = 𝒱⦄ {D = D}
-                  ⦃cD = cD⦄ ⦃enrVD = enrVD⦄).to_enriched_category⦄
-                X));
-      map_comp' = forget_enrichment_equiv_functor-map-comp;
-    }
-      where
-        -- `hom_of (e a)` is the identity once `a` is the enriched identity
-        map_id_of_eq :
-            (X : TransportEnrichment F D)
-            {a : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ EnrichedCategory-Hom 𝒱 (unwrap X) (unwrap X)}
-            → a ≡ e_id 𝒱 (unwrap X)
-            → ForgetEnrichment.hom_of W {X = X} {Y = X}
-                (⟦ e (EnrichedCategory-Hom 𝒱 (unwrap X) (unwrap X)) ⟧ a)
-              ≡ 𝟙⟨ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲 ⟩ (ForgetEnrichment.of 𝒲 X)
-        map_id_of_eq X p =
-            ap (ForgetEnrichment.hom_of W {X = X} {Y = X}) (
-              ap ⟦ e (EnrichedCategory-Hom 𝒱 (unwrap X) (unwrap X)) ⟧ p
-              ∙ out_eq (h _ _)
-              ∙ sym (e_id-eq F X))
-            ∙ ForgetEnrichment.hom_of-e_id W X
-
-    pub forget_enrichment_equiv_functor-obj : (X : TransportEnrichment F (ForgetEnrichment 𝒱 D))
-        → forget_enrichment_equiv_functor.obj X ≡ ForgetEnrichment.of 𝒲 (⇑ (⇓ (⇓ X)))
-    forget_enrichment_equiv_functor-obj X = refl
-
-    pub forget_enrichment_equiv_functor-map :
-        {X Y : TransportEnrichment F (ForgetEnrichment 𝒱 D)}
-        (f : X ⟶⟨ category (ForgetEnrichment 𝒱 D) F ⟩ Y)
-        → let instance i =
-            (ForgetEnrichment.enriched_ordinary_category V ⦃𝒱 = 𝒱⦄ {D = D}).to_enriched_category in
-          forget_enrichment_equiv_functor $₁ f
-          ≡ ForgetEnrichment.hom_of W (
-              Quiver.Hom-cast_transport_enrichment ⦃catα₁ = 𝒱⦄ {c = Y} (
-                ⟦ e (EnrichedCategory-Hom 𝒱 (⇓ X) (⇓ Y)) ⟧ (
-                  Quiver.Hom-cast_to ⦃catα₂ = 𝒲⦄ {c = Y}
-                    (ForgetEnrichment.hom_to V (Quiver.Hom-cast_forget_enrichment f)))))
-    forget_enrichment_equiv_functor-map f = refl
-
-    pub forget_enrichment_equiv_inverse-map-comp :
-        (X Y Z : ForgetEnrichment 𝒲 (TransportEnrichment F D))
-        (f : X ⟶⟨ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲 ⟩ Y)
-        (g : Y ⟶⟨ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲 ⟩ Z)
-        → forget_enrichment_equiv_inverse-cast {c = Z} (
-            ForgetEnrichment.hom_of V (
-              ⟦ Equiv.symm (e (
-                    EnrichedCategory-Hom 𝒱
-                      (⇓ (ForgetEnrichment.to W X))
-                      (⇓ (ForgetEnrichment.to W Z)))) ⟧
-                (ForgetEnrichment.hom_to W (f ≫ g))))
-          ≐ forget_enrichment_equiv_inverse-cast (
-              ForgetEnrichment.hom_of V (
-                ⟦ Equiv.symm (e (
-                      EnrichedCategory-Hom 𝒱
-                        (⇓ (ForgetEnrichment.to W X))
-                        (⇓ (ForgetEnrichment.to W Y)))) ⟧
-                  (ForgetEnrichment.hom_to W f)))
-            ≫ forget_enrichment_equiv_inverse-cast (
-                ForgetEnrichment.hom_of V (
-                  ⟦ Equiv.symm (e (
-                        EnrichedCategory-Hom 𝒱
-                          (⇓ (ForgetEnrichment.to W Y))
-                          (⇓ (ForgetEnrichment.to W Z)))) ⟧
-                    (ForgetEnrichment.hom_to W g)))
-    forget_enrichment_equiv_inverse-map-comp X Y Z f g = in_eq (
-        ap forget_enrichment_equiv_inverse-cast (
-          ap (ForgetEnrichment.hom_of V) (
-            Injective.unfold (Equiv.injective (e _)) _ _ (
-              Equiv.apply_symm_apply (e _) _
-              ∙ ForgetEnrichment.hom_to-comp W f g
-              ∙ Category.assoc _ _ _
-              ∙ ap ((λ_ monW (𝟙ᵗ monW)).inv ≫◌) (
-                  ap₂ ◌≫◌
-                    (sym
-                      (ap₂ ◌⊗ₘ◌ (Equiv.apply_symm_apply (e _) _) (Equiv.apply_symm_apply (e _) _)))
-                    (e_comp-eq {C = D} F _ _ _))
-              ∙ key0 _ _ _ _ _ _ _ _ (out_eq (h _ _)) (out_eq (h _ _))
-              ∙ sym (out_eq (h _ _))))
-          ∙ ForgetEnrichment.hom_of-comp V _ _)
-        ∙ unfold TransportEnrichment in refl)
-      where
-        inj : Unit {0}
-        inj = tt
-
-        key0 :
-            (A B C : V) (a : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ A) (b : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ B) (c : A ⊗ᶜ⟨ monV ⟩ B ⟶⟨ 𝒱 ⟩ C)
-            (a' : 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj A) (b' : 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj B)
-            → a' ≡ Functor.LaxMonoidal-ε F ≫ F $₁ a
-            → b' ≡ Functor.LaxMonoidal-ε F ≫ F $₁ b
-            → (λ_ monW (𝟙ᵗ monW)).inv ≫ (a' ⊗ₘ b') ≫ Functor.LaxMonoidal-μ F A B ≫ F $₁ c
-              ≡ Functor.LaxMonoidal-ε F ≫ F $₁ ((λ_ monV (𝟙ᵗ monV)).inv ≫ (a ⊗ₘ b) ≫ c)
-        key0 A B C a b c a' b' ha hb =
-            ap ((λ_ monW (𝟙ᵗ monW)).inv ≫◌) (
-              ap₂ ◌≫◌ (ap₂ ◌⊗ₘ◌ ha hb) refl
-              ∙ sym (
-                  MonoidalCategory.tensor_hom-comp-tensor_hom_assoc (Functor.LaxMonoidal-ε F)
-                    (Functor.LaxMonoidal-ε F) (F $₁ a) (F $₁ b)
-                    (Functor.LaxMonoidal-μ F A B ≫ F $₁ c))
-              ∙ MonoidalCategory.tensor_hom_def'_assoc (Functor.LaxMonoidal-ε F)
-                  (Functor.LaxMonoidal-ε F) _)
-            ∙ sym (MonoidalCategory.left_unitor-inv_naturality_assoc (Functor.LaxMonoidal-ε F) _)
-            ∙ ap (Functor.LaxMonoidal-ε F ≫◌) (
-                ap ((λ_ monW (F.obj (𝟙ᵗ monV))).inv ≫◌) (
-                  ap (Functor.LaxMonoidal-ε F ▷ F.obj (𝟙ᵗ monV) ≫◌)
-                    (Functor.LaxMonoidal.μ_natural_assoc F a b (F $₁ c)))
-                ∙ sym (
-                    Category.assoc (λ_ monW (F.obj (𝟙ᵗ monV))).inv
-                      (Functor.LaxMonoidal-ε F ▷ F.obj (𝟙ᵗ monV)
-                        ≫ Functor.LaxMonoidal-μ F (𝟙ᵗ monV) (𝟙ᵗ monV))
-                      (F $₁ (a ⊗ₘ b) ≫ F $₁ c)
-                    ∙ ap ((λ_ monW (F.obj (𝟙ᵗ monV))).inv ≫◌) (
-                        Category.assoc (Functor.LaxMonoidal-ε F ▷ F.obj (𝟙ᵗ monV))
-                          (Functor.LaxMonoidal-μ F (𝟙ᵗ monV) (𝟙ᵗ monV)) (F $₁ (a ⊗ₘ b) ≫ F $₁ c)))
-                ∙ ap (◌≫ (F $₁ (a ⊗ₘ b) ≫ F $₁ c))
-                    (Functor.LaxMonoidal.left_unitality_inv F (𝟙ᵗ monV))
-                ∙ sym (
-                    Functor.map-comp F (λ_ monV (𝟙ᵗ monV)).inv ((a ⊗ₘ b) ≫ c)
-                    ∙ ap (F $₁ (λ_ monV (𝟙ᵗ monV)).inv ≫◌) (Functor.map-comp F (a ⊗ₘ b) c)))
-
-    -- The inverse functor that makes up `TransportEnrichment.forget_enrichment_equiv`.
-    abbrev pub forget_enrichment_equiv_inverse :
-        ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲
-        ⥤ category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F
-    forget_enrichment_equiv_inverse = record {
-      obj = λ X. ⇑ (ForgetEnrichment.of 𝒱 (⇓ (ForgetEnrichment.to W X)));
-      map = λ X Y f. forget_enrichment_equiv_inverse-cast {b = X} {c = Y} (
-          ForgetEnrichment.hom_of V {X = ⇓ (ForgetEnrichment.to W X)}
-            {Y = ⇓ (ForgetEnrichment.to W Y)}
-            (⟦ Equiv.symm (e (
-                  EnrichedCategory-Hom 𝒱 (⇓ (ForgetEnrichment.to W X))
-                    (⇓ (ForgetEnrichment.to W Y)))) ⟧
-              (ForgetEnrichment.hom_to W f)));
-      map_id' =
-          unfold TransportEnrichment in
-          λ X.
-            let u = F in
-            let u = D in
-            let u = W in
-            let u = 𝒱 in
-            in_eq (
-              rw (ForgetEnrichment.hom_to-id, e_id-eq,
-                  ← out_eq ⦃c = Quiver.Hom-coded {i = 𝒲.to_quiver} {a = 𝟙ᵗ monW}⦄ (
-                    h _ (
-                      e_id 𝒱 ⦃enrVC = enrVD⦄ (
-                        unwrap {monV = monV} {monW = monW} {F = F} {lmF = lmF}
-                          (ForgetEnrichment.to W ⦃𝒲 = 𝒲⦄ ⦃enrWC = _⦄ X)))),
-                  Equiv.symm_apply_apply)
-                (ForgetEnrichment.hom_of-e_id ⦃cC = cD⦄ V ⦃cW = cV⦄ ⦃𝒲 = 𝒱⦄ ⦃enrWC = enrVD⦄ _));
-      map_comp' = forget_enrichment_equiv_inverse-map-comp;
-    }
-
-    pub forget_enrichment_equiv_inverse-obj : (X : ForgetEnrichment 𝒲 (TransportEnrichment F D))
-        → ⇓ (forget_enrichment_equiv_inverse.obj X)
-          ≡ ForgetEnrichment.of 𝒱 (⇓ (ForgetEnrichment.to W X))
-    unfolding ForgetEnrichment.wrap unwrap
-    forget_enrichment_equiv_inverse-obj X = refl
-
-  unfoldable abbrev pub forget_enrichment_equiv_inverse-map-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃monα₂ : MonoidalCategory catα₂⦄ {α₃ : Type ℓ₅}
-      ⦃cα₃ : Coded α₃⦄ ⦃enrα₁α₃ : EnrichedCategory catα₁ α₃⦄ {a : catα₁ ⥤ catα₂}
-      ⦃lma : Functor.LaxMonoidal a⦄
-      {b : (v : α₁) → 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ v ≃ 𝟙ᵗ monα₂ ⟶⟨ catα₂ ⟩ a.obj v}
-      {h : (v : α₁) (f : 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ v) → ⟦ b v ⟧ f ≐ Functor.LaxMonoidal-ε a ≫ a $₁ f}
-      {c d : ForgetEnrichment catα₂ (TransportEnrichment a α₃)}
-      (x : (forget_enrichment_equiv_inverse a α₃ b h).obj c
-        ⟶⟨ category (ForgetEnrichment catα₁ α₃) ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄ a ⟩
-          (forget_enrichment_equiv_inverse a α₃ b h).obj d)
-      → ForgetEnrichment.of catα₁ (⇓ (ForgetEnrichment.to α₂ c))
-        ⟶⟨ ForgetEnrichmentᶜ α₃ catα₁ ⟩ ForgetEnrichment.of catα₁ (⇓ (ForgetEnrichment.to α₂ d))
-  unfolding TransportEnrichment
-  forget_enrichment_equiv_inverse-map-cast x = x
-
-  pub forget_enrichment_equiv_inverse-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      {W : Type ℓ₃} ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲)
-      ⦃lmF : Functor.LaxMonoidal F⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃enrVD : EnrichedCategory 𝒱 D⦄
-      (e : (v : V) → 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v ≃ 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj v)
-      (h : (v : V) (f : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ e v ⟧ f ≐ Functor.LaxMonoidal-ε F ≫ F $₁ f)
-      {X Y : ForgetEnrichment 𝒲 (TransportEnrichment F D)}
-      (f : X ⟶⟨ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲 ⟩ Y)
-      → forget_enrichment_equiv_inverse-map-cast {h = h}
-          (forget_enrichment_equiv_inverse F D e h $₁ f)
-        ≡ ForgetEnrichment.hom_of V (
-            ⟦ Equiv.symm (e (
-                  EnrichedCategory-Hom 𝒱
-                    (⇓ (ForgetEnrichment.to W X))
-                    (⇓ (ForgetEnrichment.to W Y)))) ⟧
-              (ForgetEnrichment.hom_to W f))
-  unfolding ForgetEnrichment.hom_of forget_enrichment_equiv_inverse-map-cast
-  forget_enrichment_equiv_inverse-map F D e h f = refl
-
-pub mod Iso where
-  unfoldable abbrev pub cast_transport_enrichment_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃monα₂ : MonoidalCategory catα₂⦄ {α₃ : Type ℓ₅}
-      ⦃cα₃ : Coded α₃⦄ ⦃enrα₁α₃ : EnrichedCategory catα₁ α₃⦄ {a : catα₁ ⥤ catα₂}
-      ⦃lma : Functor.LaxMonoidal a⦄
-      {b : (v : α₁) → 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ v ≃ 𝟙ᵗ monα₂ ⟶⟨ catα₂ ⟩ a.obj v}
-      {h : (v : α₁) (f : 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ v) → ⟦ b v ⟧ f ≐ Functor.LaxMonoidal-ε a ≫ a $₁ f}
-      {c : TransportEnrichment a (ForgetEnrichment catα₁ α₃)}
-      (x : (𝟭 (
-            TransportEnrichment.category
-              (ForgetEnrichment catα₁ α₃)
-              ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄
-              a)).obj
-          c
-        ≅⟨ TransportEnrichment.category
-            (ForgetEnrichment catα₁ α₃)
-            ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄
-            a ⟩
-          (𝟭 (
-              TransportEnrichment.category
-                (ForgetEnrichment catα₁ α₃)
-                ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄
-                a)).obj
-            c)
-      → (𝟭 (
-            TransportEnrichment.category
-              (ForgetEnrichment catα₁ α₃)
-              ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄
-              a)).obj
-          c
-        ≅⟨ TransportEnrichment.category
-            (ForgetEnrichment catα₁ α₃)
-            ⦃𝒞 = ForgetEnrichmentᶜ α₃ catα₁⦄
-            a ⟩
-          (TransportEnrichment.forget_enrichment_equiv_functor a α₃ b h
-              ⋙ TransportEnrichment.forget_enrichment_equiv_inverse a α₃ b h).obj
-            c
-  unfolding ForgetEnrichment TransportEnrichment
-  cast_transport_enrichment_comp x = x
-
-pub mod TransportEnrichment where
-  pub forget_enrichment_equiv-naturality {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄ ⦃monV : MonoidalCategory 𝒱⦄
-      {W : Type ℓ₃} ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄ ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲)
-      ⦃lmF : Functor.LaxMonoidal F⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃enrVD : EnrichedCategory 𝒱 D⦄
-      (e : (v : V) → 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v ≃ 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj v)
-      (h : (v : V) (f : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ e v ⟧ f ≐ Functor.LaxMonoidal-ε F ≫ F $₁ f)
-      (X Y : TransportEnrichment F (ForgetEnrichment 𝒱 D))
-      (f : X ⟶⟨ category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F ⟩ Y)
-      → 𝟭 (category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F) $₁ f
-          ≫ (Iso.cast_transport_enrichment_comp {h = h} {c = Y} (
-              Iso.refl {ℓ₅, ℓ₂}
-                (category (ForgetEnrichment 𝒱 D) F)
-                ((𝟭 (category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F)).obj Y))).hom
-        ≐ (Iso.cast_transport_enrichment_comp {h = h} {c = X} (
-            Iso.refl {ℓ₅, ℓ₂}
-              (category (ForgetEnrichment 𝒱 D) F)
-              ((𝟭 (category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F)).obj X))).hom
-          ≫ (forget_enrichment_equiv_functor F D e h ⋙ forget_enrichment_equiv_inverse F D e h) $₁ f
-  unfolding ForgetEnrichment.hom_of ForgetEnrichment.hom_to
-  forget_enrichment_equiv-naturality {V} ⦃cV⦄ ⦃𝒱⦄ ⦃monV⦄ ⦃cW⦄ ⦃𝒲⦄ F D ⦃cD⦄ ⦃enrVD⦄ e h X Y f =
-      let instance c = category (ForgetEnrichment 𝒱 D) F in
-      in_eq
-        unfold DFunLike.coe ForgetEnrichment ForgetEnrichment.hom_of-cast
-            ForgetEnrichment.hom_to-cast Iso.cast_transport_enrichment_comp
-            Quiver.Hom-cast_forget_enrichment Quiver.Hom-cast_to
-            Quiver.Hom-cast_transport_enrichment TransportEnrichment
-            forget_enrichment_equiv_inverse-cast in
-          Category.comp-id ⦃c_obj = cD⦄ ⦃i = c⦄ f
-          ∙ sym (ap (ForgetEnrichment.hom_of ⦃cC = cD⦄ V ⦃cW = cV⦄ ⦃𝒲 = 𝒱⦄ ⦃enrWC = enrVD⦄) (p _ _))
-          ∙ sym (Category.id-comp ⦃c_obj = cD⦄ ⦃i = c⦄ _)
+pub mod SplitMono where
+  pub mono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
+      (se : SplitMono f)
+      → Mono f
+  mono {C} ⦃𝒞⦄ {Y} {f} se = Mono.mk (dec (enc go))
     where
-      p : (v : V) (x : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ Equiv.symm (e v) ⟧ (⟦ e v ⟧ x) ≡ x
-      p v x = Equiv.symm_apply_apply (e v) x
+      go : (Z : C) (g h : Z ⟶⟨ 𝒞 ⟩ Y) → g ≫ f ≡ h ≫ f → g ≡ h
+      go Z g h w =
+          sym (Category.comp-id g)
+          ∙ ap (g ≫◌) (sym (id se))
+          ∙ sym (Category.assoc g f se.retraction)
+          ∙ eq-whisker w se.retraction
+          ∙ Category.assoc h f se.retraction
+          ∙ ap (h ≫◌) (id se)
+          ∙ Category.comp-id h
 
-pub mod Iso where
-  unfoldable abbrev pub cast_transport_enrichment_id {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ₁, ℓ₂} α₁⦄
-      ⦃monα₁ : MonoidalCategory catα₁⦄ {α₂ : Type ℓ₃} ⦃cα₂ : Coded α₂⦄
-      ⦃catα₂ : Category {ℓ₃, ℓ₄} α₂⦄ ⦃monα₂ : MonoidalCategory catα₂⦄ {α₃ : Type ℓ₅}
-      ⦃cα₃ : Coded α₃⦄ ⦃enrα₁α₃ : EnrichedCategory catα₁ α₃⦄ {a : catα₁ ⥤ catα₂}
-      ⦃lma : Functor.LaxMonoidal a⦄
-      {b : (v : α₁) → 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ v ≃ 𝟙ᵗ monα₂ ⟶⟨ catα₂ ⟩ a.obj v}
-      {h : (v : α₁) (f : 𝟙ᵗ monα₁ ⟶⟨ catα₁ ⟩ v) → ⟦ b v ⟧ f ≐ Functor.LaxMonoidal-ε a ≫ a $₁ f}
-      {c : ForgetEnrichment catα₂ (TransportEnrichment a α₃)}
-      (x : (TransportEnrichment.forget_enrichment_equiv_inverse a α₃ b h
-            ⋙ TransportEnrichment.forget_enrichment_equiv_functor a α₃ b h).obj
-          c
-        ≅⟨ ForgetEnrichmentᶜ (TransportEnrichment a α₃) catα₂ ⟩
-          (TransportEnrichment.forget_enrichment_equiv_inverse a α₃ b h
-              ⋙ TransportEnrichment.forget_enrichment_equiv_functor a α₃ b h).obj
-            c)
-      → (TransportEnrichment.forget_enrichment_equiv_inverse a α₃ b h
-            ⋙ TransportEnrichment.forget_enrichment_equiv_functor a α₃ b h).obj
-          c
-        ≅⟨ ForgetEnrichmentᶜ (TransportEnrichment a α₃) catα₂ ⟩
-          (𝟭 (ForgetEnrichmentᶜ (TransportEnrichment a α₃) catα₂)).obj c
-  unfolding ForgetEnrichment TransportEnrichment
-  cast_transport_enrichment_id x = x
+pub mod SplitEpi where
+  pub epi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (se : SplitEpi f)
+      → Epi f
+  epi {C} ⦃𝒞⦄ {Y} {f} se = Epi.intro go
+    where
+      go : (Z : C) (g h : Y ⟶⟨ 𝒞 ⟩ Z) → f ≫ g ≡ f ≫ h → g ≡ h
+      go Z g h w = sym (id_assoc se g) ∙ whisker-eq se.section_ w ∙ id_assoc se h
 
-pub mod TransportEnrichment where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {V : Type ℓ₁} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₁, ℓ₂} V⦄
-      ⦃monV : MonoidalCategory 𝒱⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄ ⦃𝒲 : Category {ℓ₃, ℓ₄} W⦄
-      ⦃monW : MonoidalCategory 𝒲⦄ (F : 𝒱 ⥤ 𝒲) ⦃lmF : Functor.LaxMonoidal F⦄ (D : Type ℓ₅)
-      ⦃cD : Coded D⦄ ⦃enrVD : EnrichedCategory 𝒱 D⦄
-      (e : (v : V) → 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v ≃ 𝟙ᵗ monW ⟶⟨ 𝒲 ⟩ F.obj v)
-      (h : (v : V) (f : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v) → ⟦ e v ⟧ f ≐ Functor.LaxMonoidal-ε F ≫ F $₁ f) where
-    pub forget_enrichment_equiv-counit_naturality :
-        (X Y : ForgetEnrichment 𝒲 (TransportEnrichment F D))
-        (f : X ⟶⟨ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲 ⟩ Y)
-        → (forget_enrichment_equiv_inverse F D e h ⋙ forget_enrichment_equiv_functor F D e h) $₁ f
-            ≫ (Iso.cast_transport_enrichment_id {h = h} (
-                Iso.refl (ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲) (
-                  (forget_enrichment_equiv_inverse F D e h
-                      ⋙ forget_enrichment_equiv_functor F D e h).obj
-                    Y))).hom
-          ≐ (Iso.cast_transport_enrichment_id {h = h} (
-              Iso.refl (ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲) (
-                (forget_enrichment_equiv_inverse F D e h
-                    ⋙ forget_enrichment_equiv_functor F D e h).obj
-                  X))).hom
-            ≫ 𝟭 (ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲) $₁ f
-    forget_enrichment_equiv-counit_naturality X Y f =
-        let instance a = enriched_category F in
-        let instance d =
-          EnrichedOrdinaryCategory-to_enriched_category ⦃𝒱 = 𝒱⦄
-            ⦃𝒞 = category_forget_enrichment ⦃cC = cD⦄ V ⦃𝒲 = 𝒱⦄⦄ in
-        let c = ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲 ⦃enrWC = a⦄ in
-        in_eq
-          unfold ForgetEnrichment TransportEnrichment in
-            Category.comp-id ⦃c_obj = cD⦄ ⦃i = c⦄ _
-            ∙ ap (ForgetEnrichment.hom_of ⦃cC = _⦄ W ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄ ⦃enrWC = a⦄) (
-                ap (DFunLike.coe ⦃i = _⦄ (e _))
-                  (ForgetEnrichment.hom_to-hom_of ⦃cC = _⦄ V ⦃cW = cV⦄ ⦃𝒲 = 𝒱⦄ ⦃enrWC = d⦄ _)
-                ∙ Equiv.apply_symm_apply ⦃cα = _⦄ ⦃cβ = _⦄ (e _) _)
-            ∙ ForgetEnrichment.hom_of-hom_to ⦃cC = _⦄ W ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄ ⦃enrWC = a⦄ f
-            ∙ sym (Category.id-comp ⦃c_obj = cD⦄ ⦃i = c⦄ f)
+pub mod IsSplitEpi where
+  -- Every split epi is an epi.
+  instance pub epi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃hf : IsSplitEpi f⦄
+      → Epi f
+  epi f ⦃hf⦄ = SplitEpi.epi (Nonempty.some hf.exists_split_epi')
 
-    -- If `D` is a `V`-enriched category, then forgetting the enrichment and transporting the
-    -- resulting enriched ordinary category along a functor `F : 𝒱 ⥤ 𝒲`, for which
-    -- `λ f. Functor.LaxMonoidal-ε F ≫ F $₁ f` has an inverse, results in a category equivalent to
-    -- transporting along `F` and then forgetting about the resulting `W`-enrichment.
-    abbrev pub forget_enrichment_equiv :
-        category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F
-        ≌ ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲
-    forget_enrichment_equiv = record {
-      functor = forget_enrichment_equiv_functor F D e h;
-      inverse = forget_enrichment_equiv_inverse F D e h;
-      unit_iso =
-          NatIso.of_components
-            (λ x. Iso.cast_transport_enrichment_comp {c = x} (
-              Iso.refl (category (ForgetEnrichment 𝒱 D) F)
-                ((𝟭 (category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F)).obj x)))
-            (forget_enrichment_equiv-naturality F D e h);
-      counit_iso =
-          NatIso.of_components
-            (λ x. Iso.cast_transport_enrichment_id {c = x} (
-              Iso.refl (ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲) (
-                (forget_enrichment_equiv_inverse F D e h
-                    ⋙ forget_enrichment_equiv_functor F D e h).obj
-                  x)))
-            forget_enrichment_equiv-counit_naturality;
-      functor_unit_iso_comp' =
-          unfold ForgetEnrichment TransportEnrichment in
-          let instance a =
-            enriched_category ⦃cV = cV⦄ ⦃𝒱 = 𝒱⦄ {C = D} ⦃cC = cD⦄ ⦃enrVC = enrVD⦄ ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄
-              F in
-          λ X. in_eq (
-            Category.comp-id ⦃c_obj = cD⦄
-              ⦃i = category_forget_enrichment ⦃cC = cD⦄ W ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄ ⦃enrWC = a⦄⦄ _
-            ∙ ap (ForgetEnrichment.hom_of ⦃cC = cD⦄ W ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄ ⦃enrWC = a⦄) (
-                he (
-                  ForgetEnrichment.hom_to-id {C = D} ⦃cC = cD⦄ V ⦃cW = cV⦄ ⦃𝒲 = 𝒱⦄ ⦃enrWC = enrVD⦄
-                    X)
-                ∙ sym (
-                    e_id-eq ⦃cV = cV⦄ ⦃𝒱 = 𝒱⦄ {C = D} ⦃cC = cD⦄ ⦃enrVC = enrVD⦄ ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄ F
-                      X))
-            ∙ ForgetEnrichment.hom_of-e_id ⦃cC = cD⦄ W ⦃cW = cW⦄ ⦃𝒲 = 𝒲⦄ ⦃enrWC = a⦄ X);
-    }
-      where
-        he : {v : V} {f g : 𝟙ᵗ monV ⟶⟨ 𝒱 ⟩ v} → f ≡ g → ⟦ e v ⟧ f ≡ Functor.LaxMonoidal-ε F ≫ F $₁ g
-        he p = rw (← p) (out_eq (h _ _))
+pub from IsSplitEpi use epi as IsSplitEpi-epi
 
-    pub forget_enrichment_equiv-functor :
-        forget_enrichment_equiv.functor ≡ forget_enrichment_equiv_functor F D e h
-    forget_enrichment_equiv-functor = refl
+pub mod IsSplitMono where
+  -- Every split mono is a mono.
+  instance pub mono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
+      ⦃hf : IsSplitMono f⦄
+      → Mono f
+  mono f = SplitMono.mono (Nonempty.some exists_SplitMono)
 
-    pub forget_enrichment_equiv-counit_iso :
-        forget_enrichment_equiv.counit_iso ≡ NatIso.of_components
-          (λ x. Iso.cast_transport_enrichment_id (
-            Iso.refl (ForgetEnrichmentᶜ (TransportEnrichment F D) 𝒲) (
-              (forget_enrichment_equiv_inverse F D e h
-                  ⋙ forget_enrichment_equiv_functor F D e h).obj
-                x)))
-          forget_enrichment_equiv-counit_naturality
-    forget_enrichment_equiv-counit_iso = refl
+pub from IsSplitMono use mono as IsSplitMono-mono
 
-    pub forget_enrichment_equiv-unit_iso :
-        forget_enrichment_equiv.unit_iso ≡ NatIso.of_components
-          (λ x. Iso.cast_transport_enrichment_comp (
-            Iso.refl
-              (category (ForgetEnrichment 𝒱 D) F)
-              ((𝟭 (category (ForgetEnrichment 𝒱 D) ⦃𝒞 = ForgetEnrichmentᶜ D 𝒱⦄ F)).obj x)))
-          (forget_enrichment_equiv-naturality F D e h)
-    forget_enrichment_equiv-unit_iso = refl
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} where
+  instance pub is_split_mono_comp :
+      {f : Y ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} ⦃hf : IsSplitMono f⦄ ⦃hg : IsSplitMono g⦄
+      → IsSplitMono (g ≫ f)
+  is_split_mono_comp = IsSplitMono.mk' (
+      SplitMono.comp (Nonempty.some IsSplitMono.exists_SplitMono)
+        (Nonempty.some IsSplitMono.exists_SplitMono))
 
-    pub forget_enrichment_equiv-inverse :
-        forget_enrichment_equiv.inverse ≡ forget_enrichment_equiv_inverse F D e h
-    forget_enrichment_equiv-inverse = refl
+  instance pub is_split_epi_comp :
+      {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ Z} ⦃hf : IsSplitEpi f⦄ ⦃hg : IsSplitEpi g⦄ → IsSplitEpi (f ≫ g)
+  is_split_epi_comp = IsSplitEpi.mk' (
+      SplitEpi.comp (Nonempty.some IsSplitEpi.exists_SplitEpi)
+        (Nonempty.some IsSplitEpi.exists_SplitEpi))
 
-pub mod ObjectProperty where
-  pub mod FullSubcategory where
-    -- A full subcategory of an enriched ordinary category is an enriched ordinary category.
-    instance abbrev pub enriched_ordinary_category {ℓ κ μ ν} :
-        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃monV : MonoidalCategory 𝒱⦄ {C : Type μ}
-        ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ ⦃eoVC : EnrichedOrdinaryCategory 𝒱 𝒞⦄
-        (P : ObjectProperty (𝒞 ˢᵗ))
-        → EnrichedOrdinaryCategory 𝒱 (FullSubcategoryᶜ 𝒞 P)
-    enriched_ordinary_category V ⦃𝒱⦄ ⦃𝒞⦄ ⦃eoVC⦄ P =
-        let instance ieoVC = EnrichedOrdinaryCategory-to_enriched_category ⦃i = eoVC⦄ in
-        record {
-          to_enriched_category = record {
-            Hom = λ X Y. EnrichedCategory-Hom 𝒱 X.obj Y.obj;
-            id = λ X. e_id 𝒱 X.obj;
-            comp = λ X Y Z. e_comp 𝒱 X.obj Y.obj Z.obj;
-            id_comp' = unfold law in λ _ _. in_eq (rw (e-id-comp _));
-            comp_id' = unfold law in λ _ _. in_eq (rw (e-comp-id _));
-            assoc' = unfold law in λ _ _ _ _. in_eq (rw (e_assoc _));
-          };
-          hom_equiv = λ X Y.
-              Equiv.trans (Functor.FullyFaithful.hom_equiv (fully_faithful_ι 𝒞 P))
-                (e_hom_equiv 𝒱 𝒞);
-          hom_equiv_id' =
-              unfold CategoryStruct-id DFunLike.coe Equiv.trans Functor.FullyFaithful.hom_equiv
-                e_id in
-              λ _. rw (← e_hom_equiv-id _) in_refl;
-          hom_equiv_comp' =
-              unfold DFunLike.coe Equiv.trans Functor.FullyFaithful.hom_equiv e_comp in
-              λ _ _ _ f g. rw (Functor.map-comp (ι 𝒞 P) f g, e_hom_equiv-comp _) in_refl;
-        }
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    -- Every split epi whose section is epi is an iso.
+    pub of_Epi_section' : {f : X ⟶⟨ 𝒞 ⟩ Y} (hf : SplitEpi f) ⦃epihf : Epi hf.section_⦄ → IsIso f
+    of_Epi_section' hf = mk (
+        in_ex hf.section_ (
+          in_and (in_eq ((cancel_Epi-id hf.section_).0 (SplitEpi.id_assoc hf hf.section_)))
+            (in_eq (dec hf.id'))))
 
-  from FullSubcategory use enriched_ordinary_category as FullSubcategory-enriched_ordinary_category
+    -- Every split mono whose retraction is mono is an iso.
+    pub of_Mono-retraction' :
+        {f : Y ⟶⟨ 𝒞 ⟩ X} (hf : SplitMono f) ⦃monohf : Mono hf.retraction⦄ → IsIso f
+    of_Mono-retraction' {f} hf = mk (
+        in_ex hf.retraction (
+          in_and (in_eq (SplitMono.id hf)) (
+            in_eq (
+              (cancel_Mono-id hf.retraction).0 (
+                Category.assoc hf.retraction f hf.retraction
+                ∙ ap (hf.retraction ≫◌) (SplitMono.id hf)
+                ∙ Category.comp-id hf.retraction)))))
 
-pub from ObjectProperty.FullSubcategory use
-    enriched_ordinary_category as ObjectProperty-FullSubcategory-enriched_ordinary_category
+    -- Every split epi whose section is epi is an iso.
+    pub of_Epi_section :
+        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃hf : IsSplitEpi f⦄ ⦃hf' : Epi (CategoryTheory.section_ f)⦄ → IsIso f
+    unfolding CategoryTheory.section_
+    of_Epi_section f = search of_Epi_section'
+
+    -- Every split mono whose retraction is mono is an iso.
+    pub of_Mono-retraction :
+        (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃hf : IsSplitMono f⦄ ⦃hf' : Mono (CategoryTheory.retraction f)⦄ → IsIso f
+    unfolding CategoryTheory.retraction
+    of_Mono-retraction f = search of_Mono-retraction'
+
+pub mod Groupoid where
+  -- A category where every morphism has a `Trunc` retraction is a groupoid.
+  abbrev pub of_trunc_split_mono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      (all_split_mono : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Trunc⁰ (IsSplitMonoᵖ f))
+      → Groupoid {ℓ, κ} C
+  of_trunc_split_mono all_split_mono = of_is_iso λ X Y f.
+      obtain (Trunc.exists_rep⁰ (all_split_mono X Y f)) λ a.
+        let instance ia = dec {P = IsSplitMono f} a in
+        λ _. obtain (Trunc.exists_rep⁰ (all_split_mono Y X (CategoryTheory.retraction f))) λ b _.
+          IsIso.of_Mono-retraction f
+            ⦃hf' = IsSplitMono.mono (CategoryTheory.retraction f) ⦃hf = dec b⦄⦄
+
+-- A split mono category is a category in which every monomorphism is split.
+pub record SplitMonoCategory {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+  -- All monos are split
+  pub is_split_mono_of_mono' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono ⦃𝒞 = 𝒞⦄ f → IsSplitMono ⦃𝒞 = 𝒞⦄ f
+
+abbrev pub SplitMonoCategoryᵖ {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
+SplitMonoCategoryᵖ 𝒞 = ⟪ SplitMonoCategory 𝒞 ⟫
+
+pub mod SplitMonoCategory where
+  instance abbrev pub encodes {ℓ κ} :
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Enc (SplitMonoCategory 𝒞)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (SplitMonoCategory 𝒞)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+      (is_split_mono_of_mono : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → IsSplitMono f)
+      → SplitMonoCategory 𝒞
+  mk is_split_mono_of_mono = record { is_split_mono_of_mono' = is_split_mono_of_mono }
+
+  pub IsSplitMono-of_Mono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : SplitMonoCategory 𝒞⦄ {X Y : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+      → IsSplitMono f
+  IsSplitMono-of_Mono ⦃i⦄ {X} {Y} f ⦃monof⦄ =
+      dec (enc i.is_split_mono_of_mono' ⬝ X ⬝ Y ⬝ f ⬝ enc monof)
+
+pub from SplitMonoCategory use encodes as SplitMonoCategory-encodes, mere as SplitMonoCategory-mere
+
+-- A split epi category is a category in which every epimorphism is split.
+pub record SplitEpiCategory {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+  -- All epis are split
+  pub is_split_epi_of_epi' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi ⦃𝒞 = 𝒞⦄ f → IsSplitEpi ⦃𝒞 = 𝒞⦄ f
+
+abbrev pub SplitEpiCategoryᵖ {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
+SplitEpiCategoryᵖ 𝒞 = ⟪ SplitEpiCategory 𝒞 ⟫
+
+pub mod SplitEpiCategory where
+  instance abbrev pub encodes {ℓ κ} :
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Enc (SplitEpiCategory 𝒞)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (SplitEpiCategory 𝒞)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+      (is_split_epi_of_epi : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi f → IsSplitEpi f)
+      → SplitEpiCategory 𝒞
+  mk is_split_epi_of_epi = record { is_split_epi_of_epi' = is_split_epi_of_epi }
+
+  pub IsSplitEpi-of_Epi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : SplitEpiCategory 𝒞⦄ {X Y : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄
+      → IsSplitEpi f
+  IsSplitEpi-of_Epi ⦃i⦄ {X} {Y} f ⦃epif⦄ = dec (enc i.is_split_epi_of_epi' ⬝ X ⬝ Y ⬝ f ⬝ enc epif)
+
+pub from SplitEpiCategory use encodes as SplitEpiCategory-encodes, mere as SplitEpiCategory-mere
+
+pub mod IsSplitEpi where
+  -- In a category in which every epimorphism is split, every epimorphism splits.
+  pub of_Epi {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃seC : SplitEpiCategory 𝒞⦄ {X Y : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄
+      → IsSplitEpi f
+  of_Epi f = SplitEpiCategory.IsSplitEpi-of_Epi _
+
+pub mod IsSplitMono where
+  -- In a category in which every monomorphism is split, every monomorphism splits.
+  pub of_Mono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃smC : SplitMonoCategory 𝒞⦄ {X Y : C}
+      (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄
+      → IsSplitMono f
+  of_Mono f = SplitMonoCategory.IsSplitMono-of_Mono _
+
+pub mod SplitEpi where
+  -- Split epimorphisms are also absolute epimorphisms.
+  unfoldable pub map {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C}
+      {f : X ⟶⟨ 𝒞 ⟩ Y} (se : SplitEpi f) (F : 𝒞 ⥤ 𝒟)
+      → SplitEpi (F $₁ f)
+  map {X} {Y} {f} se F = record {
+    section_ = F $₁ se.section_;
+    id' = rw (← out_eq (F.map_comp' Y X Y se.section_ f), out_eq se.id') (F.map_id' Y);
+  }
+
+pub mod SplitMono where
+  -- Split monomorphisms are also absolute monomorphisms.
+  unfoldable pub map {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C}
+      {f : Y ⟶⟨ 𝒞 ⟩ X} (se : SplitMono f) (F : 𝒞 ⥤ 𝒟)
+      → SplitMono (F $₁ f)
+  map {X} {Y} {f} se F = record {
+    retraction = F $₁ se.retraction;
+    id' = rw (← out_eq (F.map_comp' Y X Y f se.retraction), out_eq se.id') (F.map_id' Y);
+  }
+
+pub mod SplitEpi where
+  pub map-section_ {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (se : SplitEpi f) (F : 𝒞 ⥤ 𝒟)
+      → (map se F).section_ ≡ F $₁ se.section_
+  unfolding map
+  map-section_ se F = refl
+
+pub mod SplitMono where
+  pub map-retraction {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} (se : SplitMono f) (F : 𝒞 ⥤ 𝒟)
+      → (map se F).retraction ≡ F $₁ se.retraction
+  unfolding map
+  map-retraction se F = refl
+
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C} where
+  pub is_split_mono_map : (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃hf : IsSplitMono f⦄ (F : 𝒞 ⥤ 𝒟) → IsSplitMono (F $₁ f)
+  is_split_mono_map f ⦃hf⦄ F =
+      IsSplitMono.mk' (SplitMono.map (Nonempty.some hf.exists_split_mono') F)
+
+  pub is_split_epi_map : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃hf : IsSplitEpi f⦄ (F : 𝒞 ⥤ 𝒟) → IsSplitEpi (F $₁ f)
+  is_split_epi_map f ⦃hf⦄ F = IsSplitEpi.mk' (SplitEpi.map (Nonempty.some hf.exists_split_epi') F)
+
+pub mod Epi where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      ⦃epif : Epi f⦄ (g : Y ⟶⟨ 𝒞 ⟩ Z) where
+    -- When `f` is an epimorphism, `f ≫ g` is epic iff `g` is.
+    pub comp_iff_of_Epi : Epi (f ≫ g) ↔ Epi g
+    comp_iff_of_Epi = (λ h. of_Epi f g ⦃epifg = h⦄, λ hg. epi_comp f g ⦃epig = hg⦄)
+
+    pub comp_iff_of_Epiᵖ : Epiᵖ (f ≫ g) ≡ Epiᵖ g
+    comp_iff_of_Epiᵖ = eqv comp_iff_of_Epi
+
+pub mod Mono where
+  -- When `f` is a monomorphism, `g ≫ f` is monic iff `g` is.
+  pub comp_iff_of_Mono {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (g : Z ⟶⟨ 𝒞 ⟩ Y)
+      (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄
+      → Mono (g ≫ f) ↔ Mono g
+  comp_iff_of_Mono g f = (λ h. of_Mono g f ⦃monogf = h⦄, λ hg. mono_comp g ⦃monog = hg⦄ f)
+
+pub mod Epi where
+  -- When `g` is an isomorphism, `f ≫ g` is epic iff `f` is.
+  pub comp_iff_of_IsIso {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃isog : IsIso g⦄
+      → Epi (f ≫ g) ↔ Epi f
+  comp_iff_of_IsIso f g =
+      (λ h.
+          rw (Category.assoc, IsIso.hom-inv-id, Category.comp-id) at
+            (epi_comp (f ≫ g) ⦃epif = h⦄ (CategoryTheory.inv g)),
+        λ h. epi_comp f ⦃epif = h⦄ g)
+
+pub mod Mono where
+  -- When `g` is an isomorphism, `g ≫ f` is monic iff `f` is.
+  pub comp_iff_of_IsIso {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (g : Z ⟶⟨ 𝒞 ⟩ Y)
+      ⦃isog : IsIso g⦄ (f : Y ⟶⟨ 𝒞 ⟩ X)
+      → Mono (g ≫ f) ↔ Mono f
+  comp_iff_of_IsIso {C} ⦃𝒞⦄ {Y} g f = (fw, bw)
+    where
+      canc :
+          {A B : C} (m : A ⟶⟨ 𝒞 ⟩ B) → Mono m → {W : C} (a b : W ⟶⟨ 𝒞 ⟩ A) → a ≫ m ≡ b ≫ m → a ≡ b
+      canc m h a b e = out_eq (enc h.right_cancellation' ⬝ _ ⬝ a ⬝ b ⬝ in_eq e)
+
+      n : {W : C} (x : W ⟶⟨ 𝒞 ⟩ Y) → (x ≫ CategoryTheory.inv g) ≫ g ≡ x
+      n x = Category.assoc x _ g ∙ ap (x ≫◌) (IsIso.inv-hom-id g) ∙ Category.comp-id x
+
+      k : {W : C} (x : W ⟶⟨ 𝒞 ⟩ Y) → (x ≫ CategoryTheory.inv g) ≫ g ≫ f ≡ x ≫ f
+      k x =
+          Category.assoc x _ _
+          ∙ ap (x ≫◌)
+              (sym (Category.assoc _ g f) ∙ ap (◌≫ f) (IsIso.inv-hom-id g) ∙ Category.id-comp f)
+
+      fw : Mono (g ≫ f) → Mono f
+      fw h = intro λ W u v e.
+          sym (n u)
+          ∙ ap (◌≫ g) (
+              canc (g ≫ f) h (u ≫ CategoryTheory.inv g) (v ≫ CategoryTheory.inv g)
+                (k u ∙ e ∙ sym (k v)))
+          ∙ n v
+
+      bw : Mono f → Mono (g ≫ f)
+      bw h = intro λ W a b e.
+          canc g (IsSplitMono.mono g) a b
+            (canc f h (a ≫ g) (b ≫ g) (Category.assoc a g f ∙ e ∙ sym (Category.assoc b g f)))
+
+pub mod SplitEpi where
+  -- The opposite of a split epi is a split mono.
+  unfoldable pub op {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (h : SplitEpi f)
+      → SplitMono (f ᵒᵖ₁)
+  op ⦃𝒞⦄ {Y} {f} h = record {
+    retraction = h.section_ ᵒᵖ₁;
+    id' = in_eq (
+        Injective.unfold (Quiver.Hom-unop_inj ⦃quiC = 𝒞.to_quiver⦄) _ _
+          (simp (unop-id-op {ℓ, κ} {X = Y}, unop-comp {f = f ᵒᵖ₁}, id)));
+  }
+
+pub mod SplitMono where
+  pub op-id-unop {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
+      (h : SplitMono f)
+      → (h.retraction ᵒᵖ₁ ≫ f ᵒᵖ₁) ᵘⁿᵒᵖ₁ ≐ (𝟙⟨ 𝒞 ᵒᵖᶜ ⟩ (Y ᵒᵖ₀)) ᵘⁿᵒᵖ₁
+  unfolding CategoryStruct-comp CategoryStruct-id
+  op-id-unop h = in_eq (dec h.id')
+
+  -- The opposite of a split mono is a split epi.
+  unfoldable pub op {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
+      (h : SplitMono f)
+      → SplitEpi (f ᵒᵖ₁)
+  op h = record {
+    section_ = h.retraction ᵒᵖ₁;
+    id' = unfold Injectiveᵖ in Quiver.Hom-unop_inj ⬝ _ ⬝ _ ⬝ op-id-unop h;
+  }
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  instance pub is_split_epi_opposite_op_of_is_split_mono :
+      {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} ⦃smf : IsSplitMono f⦄ → IsSplitEpi (f ᵒᵖ₁)
+  is_split_epi_opposite_op_of_is_split_mono =
+      IsSplitEpi.mk' (SplitMono.op (Nonempty.some IsSplitMono.exists_SplitMono))
+
+  instance pub is_split_mono_opposite_op_of_is_split_mono :
+      {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} ⦃sef : IsSplitEpi f⦄ → IsSplitMono (f ᵒᵖ₁)
+  is_split_mono_opposite_op_of_is_split_mono ⦃sef⦄ =
+      IsSplitMono.mk' (SplitEpi.op (Nonempty.some sef.exists_split_epi'))
+
+  mod _ {M000 M001 M010 M011 M100 M101 M110 M111 : C} (f00x : M000 ⟶⟨ 𝒞 ⟩ M001)
+      (f01x : M010 ⟶⟨ 𝒞 ⟩ M011) (f10x : M100 ⟶⟨ 𝒞 ⟩ M101) (f11x : M110 ⟶⟨ 𝒞 ⟩ M111)
+      (f0x0 : M000 ⟶⟨ 𝒞 ⟩ M010) (f0x1 : M001 ⟶⟨ 𝒞 ⟩ M011) (f1x0 : M100 ⟶⟨ 𝒞 ⟩ M110)
+      (f1x1 : M101 ⟶⟨ 𝒞 ⟩ M111) (fx00 : M000 ⟶⟨ 𝒞 ⟩ M100) (fx01 : M001 ⟶⟨ 𝒞 ⟩ M101)
+      (fx10 : M010 ⟶⟨ 𝒞 ⟩ M110) (fx11 : M011 ⟶⟨ 𝒞 ⟩ M111) where
+    -- This is a theorem saying if five faces of a cube commute and one edge is an epimorphism,
+    -- then the sixth face must also commute.
+    pub cube_lemma_of_Epi :
+        (h0xx : f0x0 ≫ f01x ≡ f00x ≫ f0x1) (h1xx : f1x0 ≫ f11x ≡ f10x ≫ f1x1)
+        (hx0x : fx00 ≫ f10x ≡ f00x ≫ fx01) (hx1x : fx10 ≫ f11x ≡ f01x ≫ fx11)
+        (hxx0 : f0x0 ≫ fx10 ≡ fx00 ≫ f1x0) ⦃h : Epi f00x⦄
+        → f0x1 ≫ fx11 ≡ fx01 ≫ f1x1
+    cube_lemma_of_Epi h0xx h1xx hx0x hx1x hxx0 = (cancel_Epi f00x).0 (
+        rw (← Category.assoc f00x f0x1, ← h0xx, Category.assoc f0x0 f01x, ← hx1x,
+          ← Category.assoc f0x0 fx10, hxx0, Category.assoc fx00 f1x0, h1xx,
+          ← Category.assoc fx00 f10x, hx0x, Category.assoc f00x fx01))
+
+    -- This is a theorem saying if five faces of a cube commute and one edge is a monomorphism,
+    -- then the sixth face must also commute.
+    pub cube_lemma_of_Mono :
+        (h0xx : f0x0 ≫ f01x ≡ f00x ≫ f0x1) (h1xx : f1x0 ≫ f11x ≡ f10x ≫ f1x1)
+        (hx0x : fx00 ≫ f10x ≡ f00x ≫ fx01) (hx1x : fx10 ≫ f11x ≡ f01x ≫ fx11)
+        (hxx1 : f0x1 ≫ fx11 ≡ fx01 ≫ f1x1) ⦃h : Mono f11x⦄
+        → f0x0 ≫ fx10 ≡ fx00 ≫ f1x0
+    cube_lemma_of_Mono h0xx h1xx hx0x hx1x hxx1 = (cancel_Mono f11x).0 (
+        rw (Category.assoc f0x0 fx10, hx1x, ← Category.assoc f0x0 f01x, h0xx,
+          Category.assoc f00x f0x1, hxx1, ← Category.assoc f00x fx01, ← hx0x,
+          Category.assoc fx00 f10x, ← h1xx, Category.assoc fx00 f1x0))
+
+pub mod CommSq where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {M000 M001 M010 M011 M100 M101 M110 M111 : C} (f00x : M000 ⟶⟨ 𝒞 ⟩ M001)
+        (f01x : M010 ⟶⟨ 𝒞 ⟩ M011) (f10x : M100 ⟶⟨ 𝒞 ⟩ M101) (f11x : M110 ⟶⟨ 𝒞 ⟩ M111)
+        (f0x0 : M000 ⟶⟨ 𝒞 ⟩ M010) (f0x1 : M001 ⟶⟨ 𝒞 ⟩ M011) (f1x0 : M100 ⟶⟨ 𝒞 ⟩ M110)
+        (f1x1 : M101 ⟶⟨ 𝒞 ⟩ M111) (fx00 : M000 ⟶⟨ 𝒞 ⟩ M100) (fx01 : M001 ⟶⟨ 𝒞 ⟩ M101)
+        (fx10 : M010 ⟶⟨ 𝒞 ⟩ M110) (fx11 : M011 ⟶⟨ 𝒞 ⟩ M111) where
+      pub cube_lemma_of_Epi :
+          (h0xx : CommSq f0x0 f00x f01x f0x1) (h1xx : CommSq f1x0 f10x f11x f1x1)
+          (hx0x : CommSq fx00 f00x f10x fx01) (hx1x : CommSq fx10 f01x f11x fx11)
+          (hxx0 : CommSq f0x0 fx00 fx10 f1x0) ⦃h : Epi f00x⦄
+          → CommSq f0x1 fx01 fx11 f1x1
+      cube_lemma_of_Epi h0xx h1xx hx0x hx1x hxx0 = CommSq.intro (
+          (Up.EpiMono.cube_lemma_of_Epi f00x f01x f10x f11x f0x0 f0x1 f1x0 f1x1 fx00 fx01 fx10 fx11)
+            (CommSq.w h0xx) (CommSq.w h1xx) (CommSq.w hx0x) (CommSq.w hx1x) (CommSq.w hxx0))
+
+      pub cube_lemma_of_Mono :
+          (h0xx : CommSq f0x0 f00x f01x f0x1) (h1xx : CommSq f1x0 f10x f11x f1x1)
+          (hx0x : CommSq fx00 f00x f10x fx01) (hx1x : CommSq fx10 f01x f11x fx11)
+          (hxx1 : CommSq f0x1 fx01 fx11 f1x1) ⦃h : Mono f11x⦄
+          → CommSq f0x0 fx00 fx10 f1x0
+      cube_lemma_of_Mono h0xx h1xx hx0x hx1x hxx1 = CommSq.intro (
+          (Up.EpiMono.cube_lemma_of_Mono f00x f01x f10x f11x f0x0 f0x1 f1x0 f1x1 fx00 fx01 fx10
+              fx11)
+            (CommSq.w h0xx) (CommSq.w h1xx) (CommSq.w hx0x) (CommSq.w hx1x) (CommSq.w hxx1))
+
+pub mod MorphismProperty {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) where
+  -- The class of morphisms consisting of split monomorphisms.
+  abbrev pub split_monomorphisms : MorphismProperty (𝒞 ˢᵗ)
+  split_monomorphisms x x' = IsSplitMonoᵖ ⦃𝒞 = 𝒞⦄
+
+  -- The class of morphisms consisting of split epimorphisms.
+  abbrev pub split_epimorphisms : MorphismProperty (𝒞 ˢᵗ)
+  split_epimorphisms x x' = IsSplitEpiᵖ ⦃𝒞 = 𝒞⦄
 
 -- ── rulesets
-pub ruleset unmarked = (EnrichedOrdinaryCategory-to_enriched_category)
+pub ruleset simps = (SplitMono.id, op-Epi_iff, op-Epi_iffᵖ, unop-Epi_iff, SplitEpi.id,
+    IsSplitMono.id, SplitMono.id_assoc, SplitMono.comp-retraction, SplitEpi.id_assoc, op-Mono_iff,
+    op-Mono_iffᵖ, IsSplitEpi.id, Mono.comp_iff_of_IsIso, Mono.comp_iff_of_Mono,
+    SplitEpi.map-section_, Epi.comp_iff_of_IsIso, unop-Mono_iff, SplitMono.map-retraction,
+    Epi.comp_iff_of_Epi, Epi.comp_iff_of_Epiᵖ, IsSplitEpi.id_assoc, IsSplitMono.id_assoc,
+    SplitEpi.comp-section_)
 
-pub ruleset simps = (e_hom_equiv-id, e_hom_whisker_left-id, e_hom_whisker_left-comp,
-    e_hom_whisker_right-id, e_hom_whisker_right-comp,
-    TransportEnrichment.forget_enrichment_equiv_inverse-obj,
-    TransportEnrichment.forget_enrichment_equiv_inverse-map)
+pub ruleset unmarked = (unop_mono_of_epi, unop_epi_of_mono, is_split_mono_map, is_split_epi_map)

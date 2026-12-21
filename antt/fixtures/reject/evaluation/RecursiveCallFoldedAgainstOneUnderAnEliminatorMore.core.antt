@@ -1,25 +1,20 @@
 -- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Both sides make the call f 1 at m, and the right takes the tail of its answer. The left's answer is folded under
--- same, so both spines have two frames, but only the right's second one waits on the call. At m = cons zero r the two are r and the tail of r.
--- Twin: accept/evaluation/RecursiveCallFoldedAgainstOneUnderAnEliminatorMoreTwin.core.antt.
+-- A call is noted only if the hypothesis took every argument at once. In ih p u it takes p alone. Noted with two
+-- entries, the field n would stand for p, and p for u, at a type where any two are equal. At a = suc c and b = suc d the two are λ _. c and λ _. d.
+-- Twin: accept/evaluation/RecursiveCallThatTookItsFirstArgumentAloneTwin.core.antt.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data L : Type 0 where
-  nil : L
-  cons : ℕ → L → L
+data T : Type 0 where
+  leaf : T
+  node : T → ℕ → T
 
-same : L → L
-same = λ xs. xs
-
-f : ℕ → L → L
-f = λ n. elim ℕ {0} (λ _. L → L) (λ xs. xs)
-  (λ k ih xs. elim L {0} (λ _. L) nil
-    (λ x r _. elim ℕ {0} (λ _. L) (ih r) (λ _ _. elim L {0} (λ _. L) nil (λ _ t _. t) (ih r)) x) xs) n
-
-claim : (P : L → Type 0) (m : L) → P (f (suc (suc zero)) (cons zero (same m))) → P (f (suc (suc zero)) (cons (suc zero) m))
-claim = λ P m h. h
+claim : (P : ({} → ℕ) → Type 0) (a b : ℕ) (u : {})
+  → let f : T → ℕ → {} → {} → ℕ = λ t. elim T {0} (λ _. ℕ → {} → {} → ℕ) (λ x u v. x)
+      (λ l ih n x. elim ℕ {0} (λ _. {} → {} → ℕ) (λ u v. zero) (λ p _ u. ih p u) x) t in
+    P (f (node (node leaf zero) zero) (suc a) u) → P (f (node (node leaf zero) zero) (suc b) u)
+claim = λ P a b u h. h

@@ -1,707 +1,447 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Steps that add blocks on edges: jump threading, loop rotation, preheaders, exits and blocks for
-//! moved loads. Each adds to a copy of the function, and records new blocks' origins for
-//! `check_reshape`.
+//! A select of which one arm alone waits for the steps of a long division becomes a branch. The
+//! lines from the test to the last such select get a block of their own, the block before branches
+//! on the test to two copies of it, and the next walk decides the selects of each, which leaves the
+//! other arm dead. Other selects stay, since the source may have asked for them.
 
 ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
-ghost { from Rattle.mid.types use Func };
-ghost { from Rattle.mid_flow.specs.Flow use Linked, len_at };
-ghost { from Rattle.mid_flow.specs.Tree use InOrder };
-ghost { from Rattle.simplify.specs.Bounds.Copying use CopyIn, CopyOk, Grew, PlansFit };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
 ghost { from Rattle.simplify.specs.Kept use Good };
+ghost { from Rattle.simplify.specs.Bounds.Lent use Ready as Ready_, Stays, Stepped };
 ghost { from Rattle.simplify.specs.Renaming use EndsIn };
 ghost { from Rattle.simplify.specs.View use Analyzed };
-ghost { from Rattle.vector.specs.Chains use ChainReady };
 
-use crate::analyses::Analyses;
-use crate::blocks::{in_order, way_to};
-use crate::diamonds::idle::ends_idle;
-use crate::diamonds::maps::Maps;
-use crate::edit;
-use crate::motion::carried;
-use crate::motion::carried::{Carrying, Plans};
-use crate::walk::tables::edges::goes_to;
-use crate::walk::threading::{COPIES, Copied, Copies};
+use crate::branches::copies::has_room;
+use crate::branches::heads;
+use crate::mates::kinds::is_float;
+use crate::sink::delay::rows::read_by_row;
+use crate::steps::keep::{is_whole, keep_if_reshaped};
+use crate::steps::start_copy;
+use crate::unroll::copying::copy_block;
+use crate::{Scratch, edit};
 use check_reshape::Origin;
-use ids::{ENTRY, Label, Run};
-use mid::{BLOCKS, Func, Inst, LISTS, MAX_GROWN_INSTS, Operand, Otherwise, Term, Test};
-use mid_flow::graph::Graph;
-use mid_func::build;
-use vector::chain::Chain;
+use edit::Written;
+use ids::{Label, Run};
+use machine::Width;
+use mid::{
+    BLOCKS, BinOp, Cond, FloatOp, Func, INSTS, Inst, LaneOp, Operand, REGS, Term, Test, ThreeOp,
+};
+use mid_func::operand::{imm, is_imm, reg, same, same_test};
+use mid_func::regs::Regs;
 
-fn replace(edge: &mut Label, old: Label, new: Label) {
-    if edge.id == old.id {
-        *edge = new;
+#[derive(Drop)]
+pub struct Tables {
+    /// The rows of each block that are to be copied.
+    pub cuts: [Run; BLOCKS],
+    pub tests: [Option<Test>; BLOCKS],
+    /// The arms that wait for each register, as bits.
+    pub arms: [u8; REGS],
+}
+
+const YES: u8 = 1;
+
+const NO: u8 = 2;
+
+/// So many divisions are steps of one long division.
+const LONG_DIVISION: u32 = 3;
+
+/// How many tests of a block are tried.
+const MAX_TRIES: u32 = 4;
+
+const NO_CUT: Run = Run { first: 0, len: 0 };
+
+fn mark(arms: &mut [u8; REGS], a: Operand, arm: u8) {
+    if let Operand::Reg { reg } = a {
+        arms[reg.id as usize % REGS] |= arm;
     }
 }
 
-/// Redirects the edges from `from` to `old` to `new`.
-pub fn redirect(f: &mut Func, from: Label, old: Label, new: Label)
-    requires { Sized f.old × EndsIn f.old × (from.id < f.old.nblocks) }
-    ensures { Grew f.old f.new }
-{
-    match &mut f.blocks[from.id as usize].term {
-        Term::Return { .. } | Term::Stuck => {}
-        Term::Jump { to } => replace(to, old, new),
-        Term::Branch { yes, no, .. } => {
-            replace(yes, old, new);
-            replace(no, old, new);
-        }
-        Term::Switch {
-            cases,
-            otherwise,
+/// How many divisions of one word the line counts as.
+fn weight(inst: Inst) -> u32 {
+    match inst {
+        Inst::Div { .. } => 1,
+        Inst::Three {
+            op: ThreeOp::Divide { .. },
             ..
-        } => {
-            for k in 0..cases.len {
-                replace(&mut f.cases[(cases.first + k) as usize].to, old, new);
-            }
-            if let Otherwise::Goto { to } = otherwise {
-                replace(to, old, new);
-            }
-        }
+        } => 2,
+        _ => 0,
     }
 }
 
-/// Whether the tables have room to spare for any one copy.
-pub fn has_room(f: &Func) -> bool {
-    may_grow(f) && f.ninsts < MAX_GROWN_INSTS / 2 && f.ncases < LISTS / 2
-}
-
-/// Whether a copy of `f` can have room, by its blocks alone.
-pub fn may_grow(f: &Func) -> bool {
-    f.nblocks < BLOCKS / 2
-}
-
-fn copy_onto_edge(f: &Func, out: &mut Func, origins: &mut [Origin], edge: Copied) -> Label
-    requires {
-        Good f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (length origins.old ≡ BLOCKS)
-        × CopyOk f.now out.old edge
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+fn divisions(f: &Func, insts: Run) -> u32
+    requires { insts.first + insts.len ≤ INSTS }
 {
-    let new = build::label(out);
-    origins[new.id as usize] = Origin::From { block: edge.to };
-    build::start(out, new);
-    let mut block = &f.blocks[edge.to.id as usize];
-    edit::copy_insts(f, out, block.insts);
-    let mut left = edge.blocks - 1;
-    while let Term::Jump { to } = block.term {
-        if left == 0 {
-            break;
-        }
-        left -= 1;
-        block = &f.blocks[to.id as usize];
-        edit::copy_insts(f, out, block.insts);
-    }
-    let term = edit::copy_term(f, out, block.term);
-    build::end(out, new, term);
-    redirect(out, edge.from, edge.to, new);
-    new
-}
-
-pub fn copy_all(f: &Func, out: &mut Func, origins: &mut [Origin], copies: &Copies)
-    requires { Good f.now × Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    let mut k = 0;
-    while k < copies.count && k < COPIES && has_room(out) {
-        let edge = copies.list[k];
-        if (edge.to.id as usize) < f.nblocks
-            && (edge.from.id as usize) < out.nblocks
-            && edge.blocks > 0
-            && !ends_idle(f, edge.from)
-        {
-            copy_onto_edge(f, out, origins, edge);
-        }
-        k += 1;
-    }
-}
-
-/// The most rows of a block that is copied with a return, and about the most moves after the call
-/// before it.
-const MAX_RETURN_ROWS: u32 = 8;
-
-/// How many rows at the end of the run are moves, as far as `MAX_RETURN_ROWS` and one more.
-fn last_moves(f: &Func, insts: Run) -> u32
-    requires { Sized f.now × Within_ insts f.now.ninsts }
-    ensures { result ≤ insts.len }
-{
-    let mut count = 0;
-    while count < insts.len && count <= MAX_RETURN_ROWS {
-        match f.insts[(insts.first + insts.len - 1 - count) as usize] {
-            Inst::Nop | Inst::Move { .. } | Inst::AssumeFits { .. } => count += 1,
-            _ => return count,
-        }
+    let mut count: u32 = 0;
+    for row in insts.first..insts.first + insts.len {
+        count = count.saturating_add(weight(f.insts[row as usize]));
     }
     count
 }
 
-/// How many results the last call gives, if only moves follow it.
-fn last_results(f: &Func, insts: Run) -> Option<u32>
-    requires { Sized f.now × Within_ insts f.now.ninsts }
-{
-    let moves = last_moves(f, insts);
-    if moves == insts.len {
-        return None;
-    }
-    let last = f.insts[(insts.first + insts.len - 1 - moves) as usize];
-    match last {
-        Inst::Call { results, .. } => Some(results.len),
-        _ => None,
-    }
+/// What a walk back from the selects on one test finds.
+#[derive(Clone, Copy)]
+struct Found {
+    /// The divisions for which one arm alone waits.
+    yes: u32,
+    no: u32,
+    /// The row after the last that writes an operand of the test.
+    after: u32,
 }
 
-const MAX_RETURN_BLOCKS: u32 = 3;
-
-/// How many blocks of moves lead from `start` to a return of at most `words` values, or 0.
-fn blocks_to_return(f: &Func, start: Label, words: u32) -> u32
-    requires { Good f.now × (start.id < f.now.nblocks) }
-{
-    let mut at = start;
-    for count in 1..MAX_RETURN_BLOCKS + 1 {
-        let block = f.blocks[at.id as usize];
-        if block.insts.len > MAX_RETURN_ROWS || last_moves(f, block.insts) < block.insts.len {
-            return 0;
-        }
-        match block.term {
-            Term::Return { values } if values.len <= words => return count,
-            Term::Jump { to } => at = to,
-            _ => return 0,
-        }
-    }
-    0
-}
-
-/// The way from a block that ends in a call to a return, if it only moves values.
-fn return_after_call(f: &Func, from: Label) -> Option<Copied>
-    requires { Good f.now × (from.id < f.now.nblocks) }
-    ensures { CopyIn f.now result }
-{
-    let block = f.blocks[from.id as usize];
-    let Term::Jump { to } = block.term else {
-        return None;
+fn is_read_by(test: Test, id: u32) -> bool {
+    let (lhs, rhs) = match test {
+        Test::Int { lhs, rhs, .. } => (lhs, rhs),
+        Test::Float { lhs, rhs, .. } => (Operand::Reg { reg: lhs }, Operand::Reg { reg: rhs }),
     };
-    let words = last_results(f, block.insts)?;
-    let blocks = blocks_to_return(f, to, words);
-    if blocks == 0 {
-        return None;
-    }
-    Some(Copied { from, to, blocks })
+    matches!(lhs, Operand::Reg { reg } if reg.id == id)
+        || matches!(rhs, Operand::Reg { reg } if reg.id == id)
 }
 
-pub fn has_return_after_call(f: &Func) -> bool
-    requires { Good f.now }
+/// Walks the rows from `last` back to the first that follows the test's operands.
+fn walk_back(f: &Func, arms: &mut [u8; REGS], first: u32, last: u32, test: Test) -> Found
+    requires { Good f.now × (first ≤ last) × (last < f.now.ninsts) }
+    ensures { result.after ≤ last + 1 }
 {
-    for b in 0..f.nblocks {
-        if return_after_call(f, Label { id: b as u32 }).is_some() {
-            return true;
-        }
-    }
-    false
-}
-
-/// Gives each call that a return follows a copy of that return, so that it can become a jump.
-pub fn part_returns(f: &Func, out: &mut Func, origins: &mut [Origin])
-    requires {
-        Good f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    for b in 0..f.nblocks {
-        if let Some(edge) = return_after_call(f, Label { id: b as u32 }) {
-            if has_room(out) {
-                copy_onto_edge(f, out, origins, edge);
-            }
-        }
-    }
-}
-
-/// Limits on a loop head that rotation copies: instructions that are code, and rows.
-const MAX_HEAD_COST: u32 = 24;
-
-const MAX_HEAD_ROWS: u32 = 200;
-
-fn is_short(f: &Func, insts: Run) -> bool
-    requires { Good f.now × Within_ insts f.now.ninsts }
-{
-    let mut cost = 0;
-    for k in 0..insts.len {
-        match f.insts[(insts.first + k) as usize] {
-            Inst::Nop
-            | Inst::Move { .. }
-            | Inst::Havoc { .. }
-            | Inst::AssumeFits { .. }
-            | Inst::AssumeIs { .. } => {}
-            Inst::Call { .. } => return false,
-            _ => cost += 1,
-        }
-    }
-    cost <= MAX_HEAD_COST && insts.len <= MAX_HEAD_ROWS
-}
-
-/// Whether the head is short and ends in an exit test, and some latch jumps to it.
-fn tests_first(f: &Func, analyses: &Analyses, head: Label) -> bool
-    requires { Good f.now × Analyzed analyses.now f.now × InOrder analyses.now.graph head.id }
-{
-    let block = &f.blocks[head.id as usize];
-    let Term::Branch { yes, no, .. } = block.term else {
-        return false;
+    let mut found = Found {
+        yes: 0,
+        no: 0,
+        after: first,
     };
-    let leaves = analyses.loops.contains(&analyses.graph, head, yes)
-        != analyses.loops.contains(&analyses.graph, head, no);
-    if !leaves {
-        return false;
-    }
-    for k in 0..analyses.graph.npreds(head) {
-        let p = analyses.graph.pred(head, k);
-        if let Term::Jump { .. } = f.blocks[p.id as usize].term {
-            if analyses.loops.contains(&analyses.graph, head, p) {
-                return is_short(f, block.insts);
-            }
-        }
-    }
-    false
-}
-
-/// Gives each back edge a copy of the head, or one copy to all of them if `shared`.
-fn copy_head(
-    f: &Func,
-    out: &mut Func,
-    origins: &mut [Origin],
-    analyses: &Analyses,
-    head: Label,
-    shared: bool,
-)
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-        × InOrder analyses.now.graph head.id
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    let mut first = None;
-    for k in 0..analyses.graph.npreds(head) {
-        let from = analyses.graph.pred(head, k);
-        if !analyses.loops.contains(&analyses.graph, head, from) {
+    let mut list = Regs::new();
+    let mut row = last + 1;
+    while row > first {
+        row -= 1;
+        let inst = f.insts[row as usize];
+        let Written::One { dst } = edit::written_by(&inst) else {
             continue;
-        }
-        if let Some(copy) = first {
-            redirect(out, from, head, copy);
-            continue;
-        }
-        let edge = Copied {
-            from,
-            to: head,
-            blocks: 1,
         };
-        let copy = copy_onto_edge(f, out, origins, edge);
-        if shared {
-            first = Some(copy);
+        if is_read_by(test, dst.id) {
+            found.after = row + 1;
+            return found;
+        }
+        let wanted = arms[dst.id as usize % REGS];
+        match inst {
+            Inst::Select {
+                test: own,
+                yes,
+                no,
+                ..
+            } if same_test(own, test) => {
+                mark(arms, yes, YES);
+                mark(arms, no, NO);
+            }
+            _ => {
+                read_by_row(f, row as usize, &mut list);
+                for k in 0..list.len {
+                    arms[list.regs[k].id as usize] |= wanted;
+                }
+            }
+        }
+        if wanted == YES {
+            found.yes = found.yes.saturating_add(weight(inst));
+        }
+        if wanted == NO {
+            found.no = found.no.saturating_add(weight(inst));
         }
     }
+    found
 }
 
-/// Makes each loop test at its end. One that `maps` names keeps one way round, where its arms meet.
-pub fn rotate(f: &Func, out: &mut Func, origins: &mut [Origin], analyses: &Analyses, maps: &Maps)
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+/// Clears the marks of what the rows read.
+fn clear(f: &Func, arms: &mut [u8; REGS], first: u32, last: u32)
+    requires { Good f.now × (last < f.now.ninsts) }
 {
-    let mut i = 0;
-    while i < analyses.graph.norder && has_room(out) {
-        let head = analyses.graph.order[i];
-        i += 1;
-        if !analyses.loops.is_head[head.id as usize] || !tests_first(f, analyses, head) {
-            continue;
+    let mut list = Regs::new();
+    for row in first..last + 1 {
+        read_by_row(f, row as usize, &mut list);
+        for k in 0..list.len {
+            arms[list.regs[k].id as usize] = 0;
         }
-        copy_head(f, out, origins, analyses, head, maps.has(analyses, head));
     }
 }
 
-fn ends_at_number(test: Test) -> bool {
-    matches!(
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wanted {
+    /// A choice between a long division and a short one.
+    Long,
+    /// In a long division, a quotient of 0 where the dividend's word is below the divisor.
+    Spared,
+    /// A float of a word without a sign, which is halved first and then doubled if its top bit is
+    /// set. Few numbers have it.
+    Halved,
+}
+
+impl Wanted {
+    fn divisions(self) -> u32 {
+        match self {
+            Wanted::Long => LONG_DIVISION,
+            Wanted::Spared => 1,
+            Wanted::Halved => 0,
+        }
+    }
+}
+
+/// Whether a row gives `quotient` by dividing `a` by the register `b`.
+fn is_quotient(f: &Func, insts: Run, quotient: Operand, a: Operand, b: Operand) -> bool
+    requires { insts.first + insts.len ≤ INSTS }
+{
+    for row in insts.first..insts.first + insts.len {
+        if let Inst::Div { dst, lhs, rhs, .. } = f.insts[row as usize] {
+            if same(reg(dst), quotient) {
+                return same(lhs, a) && same(rhs, b) && !is_imm(b);
+            }
+        }
+    }
+    false
+}
+
+fn spares_quotient(f: &Func, insts: Run, test: Test, yes: Operand, no: Operand) -> bool
+    requires { insts.first + insts.len ≤ INSTS }
+{
+    let Test::Int { cond, lhs, rhs, .. } = test else {
+        return false;
+    };
+    match cond {
+        Cond::Ult => same(yes, imm(0)) && is_quotient(f, insts, no, lhs, rhs),
+        Cond::Ugt => same(yes, imm(0)) && is_quotient(f, insts, no, rhs, lhs),
+        Cond::Uge => same(no, imm(0)) && is_quotient(f, insts, yes, lhs, rhs),
+        Cond::Ule => same(no, imm(0)) && is_quotient(f, insts, yes, rhs, lhs),
+        _ => false,
+    }
+}
+
+/// Whether a float is picked by the sign of a word.
+fn picks_by_sign(f: &Func, test: Test, yes: Operand) -> bool {
+    let is_of_sign = matches!(
         test,
         Test::Int {
-            rhs: Operand::Imm { .. },
+            cond: Cond::Slt,
+            w: Width::W64,
+            rhs: Operand::Imm { bits: 0 },
             ..
         }
-    )
+    );
+    is_of_sign && matches!(yes, Operand::Reg { reg } if is_float(f, reg))
 }
 
-/// Whether the head only reads its phis and tests whether to leave. A loop that ends at a number
-/// stays as `vector` and unrolling take it.
-fn only_tests(f: &Func, analyses: &Analyses, head: Label) -> bool
-    requires { Good f.now × Analyzed analyses.now f.now × InOrder analyses.now.graph head.id }
+/// Whether a row gives `yes` by doubling the float `no`.
+fn is_doubled(f: &Func, insts: Run, yes: Operand, no: Operand) -> bool
+    requires { insts.first + insts.len ≤ INSTS }
 {
-    let block = &f.blocks[head.id as usize];
-    let Term::Branch { test, yes, no } = block.term else {
+    for row in insts.first..insts.first + insts.len {
+        let line = f.insts[row as usize];
+        match line {
+            Inst::FloatBin {
+                op: FloatOp::Add,
+                dst,
+                lhs,
+                rhs,
+                ..
+            } if same(reg(dst), yes) => return same(reg(lhs), no) && same(reg(rhs), no),
+            Inst::Lanes {
+                op: LaneOp::Float { op: FloatOp::Add },
+                dst,
+                lhs,
+                rhs,
+                ..
+            } if same(reg(dst), yes) => return same(lhs, no) && same(rhs, no),
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The longest step of a count.
+const MAX_STEP: u64 = 0xffff;
+
+/// How many times one search reads the whole function.
+const MAX_SCANS: u32 = 16;
+
+/// Whether the tested word counts up, or is a float made whole. The top bit of a hash or a loaded
+/// word may be set as often as not, and a branch on it would be guessed wrong.
+fn is_of_count(f: &Func, test: Test, scans: &mut u32) -> bool
+    requires { Good f.now }
+{
+    let Test::Int { lhs: word, .. } = test else {
         return false;
     };
-    let leaves = analyses.loops.contains(&analyses.graph, head, yes)
-        != analyses.loops.contains(&analyses.graph, head, no);
-    leaves && !ends_at_number(test) && last_moves(f, block.insts) == block.insts.len
-}
-
-/// Copies such a head onto the ways back, where the test before it may decide its own.
-pub fn rotate_tests(f: &Func, out: &mut Func, origins: &mut [Origin], analyses: &Analyses)
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    let mut i = 0;
-    while i < analyses.graph.norder && has_room(out) {
-        let head = analyses.graph.order[i];
-        i += 1;
-        if !analyses.loops.is_head[head.id as usize] || !only_tests(f, analyses, head) {
-            continue;
-        }
-        copy_head(f, out, origins, analyses, head, false);
-    }
-}
-
-pub fn insert_preheaders(out: &mut Func, origins: &mut [Origin], analyses: &Analyses)
-    requires {
-        ((h : Func) × Good h × Analyzed analyses.now h × (h.nblocks ≤ out.old.nblocks))
-        × Sized out.old
-        × EndsIn out.old
-        × (length origins.old ≡ BLOCKS)
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    let mut i = 0;
-    while i < analyses.graph.norder && has_room(out) {
-        let head = analyses.graph.order[i];
-        i += 1;
-        if !analyses.loops.is_head[head.id as usize] {
-            continue;
-        }
-        let entry = way_to(out, origins, head);
-        for k in 0..analyses.graph.npreds(head) {
-            let from = analyses.graph.pred(head, k);
-            if !analyses.loops.contains(&analyses.graph, head, from) {
-                redirect(out, from, head, entry);
-            }
-        }
-    }
-}
-
-/// Whether `chain` wants a block before some head.
-pub fn wants_front(f: &Func, analyses: &Analyses, chain: &mut Chain) -> bool
-    requires { Good f.now × Analyzed analyses.now f.now × ChainReady chain.old }
-    ensures { ChainReady chain.new }
-{
-    if !may_grow(f) {
+    if *scans >= MAX_SCANS {
         return false;
     }
-    for i in 0..analyses.graph.norder {
-        let head = analyses.graph.order[i];
-        if analyses.loops.is_head[head.id as usize] && chain.forks_at(f, &analyses.loops, head) {
+    *scans += 1;
+    for row in 0..f.ninsts {
+        let line = f.insts[row];
+        match line {
+            Inst::Bin {
+                op: BinOp::Add,
+                lhs,
+                rhs: Operand::Imm { bits },
+                ..
+            } if same(lhs, word) && bits <= MAX_STEP => return true,
+            Inst::Select {
+                test: Test::Float { .. },
+                dst,
+                ..
+            } if same(reg(dst), word) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A block is cut only before a line that computes.
+fn first_line(f: &Func, from: u32, end: u32) -> u32
+    requires { Good f.now × (from ≤ end) × (end ≤ f.now.ninsts) }
+    ensures { result ≤ end }
+{
+    for row in from..end {
+        match f.insts[row as usize] {
+            Inst::Nop | Inst::AssumeFits { .. } | Inst::AssumeIs { .. } => {}
+            _ => return row,
+        }
+    }
+    end
+}
+
+/// Finds the block's last select that is worth a branch.
+fn search_block(f: &Func, t: &mut Tables, b: usize, wanted: Wanted, scans: &mut u32) -> bool
+    requires { Good f.now × (b < f.now.nblocks) }
+{
+    let insts = f.blocks[b].insts;
+    if wanted != Wanted::Halved && divisions(f, insts) < LONG_DIVISION {
+        return false;
+    }
+    let mut tries = 0;
+    let mut row = insts.first + insts.len;
+    while row > insts.first && tries < MAX_TRIES {
+        row -= 1;
+        let Inst::Select { test, yes, no, .. } = f.insts[row as usize] else {
+            continue;
+        };
+        if wanted == Wanted::Spared && !spares_quotient(f, insts, test, yes, no) {
+            continue;
+        }
+        if wanted == Wanted::Halved && !picks_by_sign(f, test, yes) {
+            continue;
+        }
+        tries += 1;
+        if wanted == Wanted::Halved
+            && !(is_doubled(f, insts, yes, no) && is_of_count(f, test, scans))
+        {
+            continue;
+        }
+        let found = walk_back(f, &mut t.arms, insts.first, row, test);
+        clear(f, &mut t.arms, found.after, row);
+        if found.yes.max(found.no) >= wanted.divisions() {
+            let first = first_line(f, found.after, row + 1);
+            let len = row + 1 - first;
+            t.cuts[b] = Run { first, len };
+            t.tests[b] = Some(test);
             return true;
         }
     }
     false
 }
 
-/// Puts an empty block on every edge into each head that `chain` wants one for. Returns whether it
-/// put any.
-pub fn insert_fronts(
-    f: &Func,
-    out: &mut Func,
-    origins: &mut [Origin],
-    analyses: &Analyses,
-    chain: &mut Chain,
-) -> bool
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × Sized out.old
-        × EndsIn out.old
-        × (length origins.old ≡ BLOCKS)
-        × ChainReady chain.old
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) × ChainReady chain.new }
+/// Returns how many blocks it found.
+fn search(f: &Func, t: &mut Tables, wanted: Wanted) -> u32
+    requires { Good f.now }
 {
-    let mut any = false;
-    let mut i = 0;
-    while i < analyses.graph.norder && has_room(out) {
-        let head = analyses.graph.order[i];
-        i += 1;
-        if !analyses.loops.is_head[head.id as usize] || !chain.forks_at(f, &analyses.loops, head) {
-            continue;
-        }
-        let front = way_to(out, origins, head);
-        for k in 0..analyses.graph.npreds(head) {
-            redirect(out, analyses.graph.pred(head, k), head, front);
-        }
-        any = true;
+    if !has_room(f) {
+        return 0;
     }
-    any
+    let (mut found, mut scans) = (0u32, 0);
+    for b in 0..f.nblocks {
+        t.cuts[b] = NO_CUT;
+        t.tests[b] = None;
+        found = found.saturating_add(search_block(f, t, b, wanted, &mut scans) as u32);
+    }
+    found
 }
 
-/// Puts an empty block on the edges from the block to the head.
-fn enter_by_new_block(f: &Func, out: &mut Func, origins: &mut [Origin], b: usize, head: Label)
+/// Each block among the first `count` that was cut branches to the lines and to a copy of them.
+fn add_tests(f: &Func, out: &mut Func, origins: &mut [Origin], t: &Tables, count: usize)
     requires {
         Good f.now
         × Sized out.old
         × EndsIn out.old
-        × (b < f.now.nblocks)
-        × (f.now.nblocks ≤ out.old.nblocks)
         × (length origins.old ≡ BLOCKS)
+        × (count ≤ BLOCKS)
     }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+    ensures { Sized out.new × (length origins.new ≡ BLOCKS) }
 {
-    if !goes_to(f, &f.blocks[b].term, head) {
-        return;
+    for b in 0..count {
+        let end = f.blocks[b].term;
+        if let (Some(test), Term::Jump { to }) = (t.tests[b], end) {
+            if !has_room(out) || to.id as usize >= f.nblocks {
+                return;
+            }
+            let no = Label {
+                id: out.nblocks as u32,
+            };
+            copy_block(f, out, origins, to);
+            out.blocks[b].term = Term::Branch { test, yes: to, no };
+        }
     }
-    let new = way_to(out, origins, head);
-    redirect(out, Label { id: b as u32 }, head, new);
 }
 
-/// A join with more ways in takes too many copies of a load.
-const MAX_WAYS_IN: u32 = 4;
-
-/// Whether the block has a few ways in, each of them a jump or a way out of a loop.
-fn is_plain_join(f: &Func, analyses: &Analyses, b: Label) -> bool
-    requires { Linked analyses.now.graph × InOrder analyses.now.graph b.id }
+fn cut(f: &mut Func, spare: &mut Func, s: &mut Scratch) -> bool
+    requires { Ready_ f.old spare.old s.old }
+    ensures { Stepped f.old f.new spare.new s.new }
 {
-    let ways = analyses.graph.npreds(b);
-    if ways < 2 || ways > MAX_WAYS_IN {
+    if s.stopped || !expand::cuts::part(f, spare, &s.costly.cuts) || !is_whole(spare, s) {
         return false;
     }
-    for k in 0..ways {
-        let p = analyses.graph.pred(b, k);
-        if let Term::Jump { .. } = f.blocks[p.id as usize].term {
-            continue;
-        }
-        if analyses.loops.depth[p.id as usize] <= analyses.loops.depth[b.id as usize] {
-            return false;
-        }
-    }
+    edit::replace_with(f, spare);
     true
 }
 
-/// Whether the block lies in a loop and has a few ways in, one of them from the block above it,
-/// straight or by an empty block.
-fn is_next_join(f: &Func, analyses: &Analyses, b: Label) -> bool
-    requires { Linked analyses.now.graph × InOrder analyses.now.graph b.id }
+fn branch(f: &mut Func, spare: &mut Func, s: &mut Scratch, count: usize)
+    requires { Ready_ f.old spare.old s.old × (count ≤ BLOCKS) }
+    ensures { Stepped f.old f.new spare.new s.new }
 {
-    let ways = analyses.graph.npreds(b);
-    if ways < 2 || ways > MAX_WAYS_IN || analyses.loops.depth[b.id as usize] == 0 {
+    start_copy(f, spare, s);
+    add_tests(f, spare, &mut s.origins, &s.costly, count);
+    keep_if_reshaped(f, spare, s);
+}
+
+/// Returns how many blocks had such a select.
+pub fn part(f: &mut Func, spare: &mut Func, s: &mut Scratch, wanted: Wanted) -> u32
+    requires { Ready_ f.old spare.old s.old }
+    ensures {
+        Stepped f.old f.new spare.new s.new
+        × (result ≡ 0 → (f.new ≡ f.old) × (s.new.analyses ≡ s.old.analyses))
+    }
+{
+    let count = f.nblocks;
+    let found = search(f, &mut s.costly, wanted);
+    if found == 0 {
+        return 0;
+    }
+    if cut(f, spare, s) {
+        branch(f, spare, s, count);
+    }
+    found
+}
+
+fn finds_heads(f: &Func, s: &mut Scratch) -> bool
+    requires { Good f.now }
+    ensures { Stays s.old s.new }
+{
+    has_room(f) && heads::search(f, &s.analyses, &mut s.costly.cuts)
+}
+
+/// Cuts the joins that `heads` finds. Returns whether it found one.
+pub fn cut_heads(f: &mut Func, spare: &mut Func, s: &mut Scratch) -> bool
+    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
+    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
+{
+    if !finds_heads(f, s) {
         return false;
     }
-    let above = analyses.dom.idom[b.id as usize];
-    for k in 0..ways {
-        let p = analyses.graph.pred(b, k).id as usize % BLOCKS;
-        if p == above.id as usize
-            || (f.blocks[p].insts.len == 0 && analyses.dom.idom[p].id == above.id)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn suits(f: &Func, analyses: &Analyses, b: Label, kind: Carrying) -> bool
-    requires { Linked analyses.now.graph × InOrder analyses.now.graph b.id }
-{
-    let is_head = analyses.loops.is_head[b.id as usize % BLOCKS];
-    match kind {
-        Carrying::Turns => is_head,
-        Carrying::Copies => !is_head && is_plain_join(f, analyses, b),
-        Carrying::Updates => !is_head && is_next_join(f, analyses, b),
-        Carrying::Shared => {
-            let depth = analyses.loops.depth[b.id as usize % BLOCKS];
-            !is_head && depth > 0 && analyses.graph.npreds(b) > 1
-        }
-    }
-}
-
-/// Plans the load of the block, if it has one of that kind to carry, and puts a new block on every
-/// edge in. Returns whether it did.
-fn plan_head(
-    f: &Func,
-    out: &mut Func,
-    origins: &mut [Origin],
-    analyses: &Analyses,
-    plans: &mut Plans,
-    head: Label,
-    kind: Carrying,
-) -> bool
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-        × PlansFit plans.old
-        × InOrder analyses.now.graph head.id
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) × PlansFit plans.new }
-{
-    if head.id == ENTRY.id {
-        return false;
-    }
-    if !suits(f, analyses, head, kind) {
-        return false;
-    }
-    if let Some(load) = carried::find(f, analyses, head, kind) {
-        plans.of[head.id as usize] = Some(load);
-        for b in 0..f.nblocks {
-            enter_by_new_block(f, out, origins, b, head);
-        }
-        return true;
-    }
-    false
-}
-
-/// Whether some block has a load of that kind to carry.
-pub fn finds_load(f: &Func, analyses: &Analyses, kind: Carrying) -> bool
-    requires { Good f.now × Analyzed analyses.now f.now }
-{
-    for i in 0..analyses.graph.norder {
-        let b = analyses.graph.order[i];
-        if suits(f, analyses, b, kind) {
-            if let Some(_) = carried::find(f, analyses, b, kind) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Plans each load of that kind. Returns whether it planned one.
-pub fn plan_loads(
-    f: &Func,
-    out: &mut Func,
-    origins: &mut [Origin],
-    analyses: &Analyses,
-    plans: &mut Plans,
-    kind: Carrying,
-) -> bool
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-        × PlansFit plans.old
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) × PlansFit plans.new }
-{
-    let mut any = false;
-    let mut i = 0;
-    while i < analyses.graph.norder && has_room(out) {
-        let head = analyses.graph.order[i];
-        any |= plan_head(f, out, origins, analyses, plans, head, kind);
-        i += 1;
-    }
-    any
-}
-
-/// Takes the edges from each block that is not reached.
-pub fn end_unreached(out: &mut Func, origins: &mut [Origin], g: &Graph)
-    requires { Sized out.old × (length origins.old ≡ BLOCKS) × Linked g.now }
-    ensures { Sized out.new × (length origins.new ≡ BLOCKS) }
-{
-    for b in 0..out.nblocks {
-        if !in_order(g, Label { id: b as u32 }) {
-            origins[b] = Origin::Inserted;
-            out.blocks[b].insts.len = 0;
-            out.blocks[b].term = Term::Stuck;
-        }
-    }
-}
-
-/// Whether the nth edge into `to` leaves a loop. Two edges from one block count once.
-fn is_exit(analyses: &Analyses, to: Label, nth: u32) -> bool
-    requires {
-        Linked analyses.now.graph
-        × InOrder analyses.now.graph to.id
-        × (nth < len_at analyses.now.graph to.id)
-    }
-{
-    let from = analyses.graph.pred(to, nth);
-    analyses.loops.depth[from.id as usize] > analyses.loops.depth[to.id as usize]
-        && (nth == 0 || analyses.graph.pred(to, nth - 1).id != from.id)
-}
-
-/// Whether several edges lead to a block into which something may be live.
-fn is_shared(f: &Func, analyses: &Analyses, to: Label) -> bool
-    requires { to.id < BLOCKS }
-{
-    match f.blocks[to.id as usize].term {
-        Term::Stuck => false,
-        _ => analyses.graph.npreds(to) > 1,
-    }
-}
-
-fn insert_exits_to(out: &mut Func, origins: &mut [Origin], analyses: &Analyses, to: Label)
-    requires {
-        ((h : Func) × Good h × Analyzed analyses.now h × (h.nblocks ≤ out.old.nblocks))
-        × Sized out.old
-        × EndsIn out.old
-        × (length origins.old ≡ BLOCKS)
-        × InOrder analyses.now.graph to.id
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    let mut k = 0;
-    while k < analyses.graph.npreds(to) && has_room(out) {
-        if is_exit(analyses, to, k) {
-            let exit = way_to(out, origins, to);
-            redirect(out, analyses.graph.pred(to, k), to, exit);
-        }
-        k += 1;
-    }
-}
-
-/// Gives each edge that leaves a loop for a block with other edges into it a block of its own, so
-/// that allocation has a place for what must run only where the loop ends.
-pub fn insert_exits(f: &Func, out: &mut Func, origins: &mut [Origin], analyses: &Analyses)
-    requires {
-        Good f.now
-        × Analyzed analyses.now f.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (length origins.old ≡ BLOCKS)
-    }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    for i in 0..analyses.graph.norder {
-        let to = analyses.graph.order[i];
-        if is_shared(f, analyses, to) {
-            insert_exits_to(out, origins, analyses, to);
-        }
-    }
+    cut(f, spare, s);
+    s.analyses.update(f);
+    true
 }

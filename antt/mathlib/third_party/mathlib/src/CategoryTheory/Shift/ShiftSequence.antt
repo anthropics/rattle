@@ -1,682 +1,509 @@
--- Copyright (c) 2023 Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sequences of functors from a category equipped with a shift
+-- # Shifted morphisms
 --
--- Let `F : 𝒞 ⥤ 𝒜` be a functor from a category `C` that is equipped with a shift by an additive
--- monoid `M`. In this file, we define a class `Functor.ShiftSequence F M` which includes the data
--- of a sequence of functors `Functor.shift F a : 𝒞 ⥤ 𝒜` for all `a : M`. For each `a : M`, we have
--- an isomorphism `Functor.iso_shift F a : shift_functor 𝒞 a ⋙ F ≅ᶠ Functor.shift F a` which
--- satisfies some coherence relations. This allows to state results (e.g. the long exact sequence of
--- a homology functor) using functors `Functor.shift F a` rather than `shift_functor 𝒞 a ⋙ F`. For
--- example, if `C` is the derived category of an abelian category `A` and `F` is the homology
--- functor in degree `0`, then for any `n : ℤ`, we may choose `Functor.shift F n` to be the homology
--- functor in degree `n`.
+-- Given a category `C` endowed with a shift by an additive monoid `M` and two objects `X` and `Y`
+-- in `C`, we consider the types `ShiftedHom 𝒞 X Y m` defined as `X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ m` for all
+-- `m : M`, and the composition on these shifted hom.
 
-from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Monoid use AddMonoid, AddZero-to_add, AddZero-to_zero, add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, add_assoc, add_left_inj,
-    add_left_injᵖ
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddMonoid, AddZero-to_zero, add-zero, zero-add
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, add_assoc
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Ring.Defs use Ring, Ring-to_semiring, Semiring-to_monoid
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.EqToHom use eq_to_iso, eq_to_iso_refl
+from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module
+use mathlib.CategoryTheory.Linear.Basic.Linear
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
 from mathlib.CategoryTheory.Shift.Basic use
-    HasShift, shift_functor, shift_functor_add, shift_functor_add',
-    shift_functor_add'-eq-shift_functor_add, shift_functor_add'-zero-add,
-    shift_functor_add'_assoc_inv-app, shift_functor_comp_iso_id, shift_functor_zero, ◌⇧⟨◌⟩◌
-from mathlib.Instances.Parts.Algebra use add_groups, basics
+    HasShift, shift_functor, shift_functor_add', shift_functor_add'-add-zero-inv-app,
+    shift_functor_add'-zero-add-inv-app, shift_functor_add'_assoc_inv-app, shift_functor_zero,
+    shift_functor_zero', shift_functor_zero'-shift_functor_congr, ◌⇧⟨◌⟩◌
+from mathlib.CategoryTheory.Shift.CommShift use Functor-CommShift-id
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Instances.Parts.Category use add_groups, categories, encodings, modules
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, any_proof, ap, codes, dec, enc, fun_ext, in_eq, in_refl, law, out_eq, refl, subst, sym,
-    ⇓, ≡ᵖ_intro, 𝟘, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, ap, ap₂, dec, in_all, in_eq, in_refl, law, out_eq, refl, subst, sym, ⇓, 𝟘, -◌, ◌+◌, ◌•◌,
+    ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
-    HasZeroMorphisms, HasZeroMorphisms-zero, Iso-coded, Preadditive, Quiver-Hom-unwrap-cast,
-    zero-comp, ◌$₁◌, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Category, CategoryStruct-comp, HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, comp-zero, zero-comp, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+from std.Equiv use ◌≃◌
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec⁰
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-comp_assoc, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc, map-id
   pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, map-zero, preserves_zero_morphisms_comp
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, additive_comp
+      PreservesZeroMorphisms, map-zero
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear, map-smul
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, map-add, map-neg
   pub from mathlib.CategoryTheory.Shift.CommShift.Functor use
-      CommShift, comm_shift_iso, comm_shift_iso-add, comm_shift_iso-zero
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_left, iso_whisker_right, whisker_left-app, whisker_right-app,
-      whiskering_right-obj-map
-
-  pub mod Additive where
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use of_iso
+      CommShift, comm_shift_iso, comm_shift_iso-add', comm_shift_iso-comp-hom-app,
+      comm_shift_iso-hom_naturality_assoc, comm_shift_iso-id-hom-app, comm_shift_iso-zero
 
   pub mod CommShift where
     pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use
-        iso_add-hom-app, iso_zero-hom-app
-
-  pub mod PreservesZeroMorphisms where
-    pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor.PreservesZeroMorphisms use
-        of_iso
+        comp, iso_add'-hom-app, iso_zero-hom-app
 
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use coded, ext, refl, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use hom-inv-id-app, inv-hom-id-app
+  pub from mathlib.CategoryTheory.Iso.Iso use refl_trans, symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use
+      hom-inv-id-app, inv-hom-id-app, inv-hom-id-app_assoc
 
 mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+  pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans use CommShift, shift-app_comm
 
-pub mod Functor where
-  pub mod ShiftSequence where
-    pub add-add-eq {ℓ} :
-        (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (n m a a' a'' : M) (ha' : n + a ≐ a')
-        (ha'' : m + a' ≐ a'')
-        → m + n + a ≐ a''
-    add-add-eq M n m a a' a'' ha' ha'' = rw (add_assoc m n a, out_eq ha') ha''
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans.CommShift use of_iso_symm
 
-  -- A shift sequence for a functor `F : 𝒞 ⥤ 𝒜` when `C` is equipped with a shift
-  -- by a monoid `M` involves a sequence of functor `sequence n : 𝒞 ⥤ 𝒜` for all `n : M`
-  -- which behave like `shift_functor C n ⋙ F`.
-  pub record ShiftSequence {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂}
-      ⦃cA : Coded A⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) (M : Type ℓ₅)
-      ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-      : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₅ ⊔ ℓ₃ ⊔ ℓ₄) where
-    -- a sequence of functors
-    pub sequence : M → 𝒞 ⥤ 𝒜
-    -- `sequence 𝟘` identifies to the given functor
-    pub iso_zero : sequence 𝟘 ≅ᶠ F
-    -- compatibility isomorphism with the shift
-    pub shift_iso : (n a a' : M) → n + a ≐ a' → shift_functor 𝒞 n ⋙ sequence a ≅ᶠ sequence a'
-    pub shift_iso_zero' : (a : M)
-        → shift_iso 𝟘 a a (in_eq (zero-add a))
-          ≐ iso_whisker_right (shift_functor_zero M 𝒞) (sequence a) ≪≫ left_unitor (sequence a)
-    pub shift_iso_add' : (n m a a' a'' : M) (ha' : n + a ≡ a') (ha'' : m + a' ≡ a'')
-        → shift_iso (m + n) a a'' (ShiftSequence.add-add-eq M n m a a' a'' (in_eq ha') (in_eq ha''))
-          ≐ iso_whisker_right (shift_functor_add 𝒞 m n) (sequence a)
-            ≪≫ associator (shift_functor 𝒞 m) (shift_functor 𝒞 n) (sequence a)
-            ≪≫ iso_whisker_left (shift_functor 𝒞 m) (shift_iso n a a' (in_eq ha'))
-            ≪≫ shift_iso m a' a'' (in_eq ha'')
+-- In a category `C` equipped with a shift by an additive monoid, this is the type of morphisms
+-- `X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ m` for `m : M`.
+abbrev pub ShiftedHom {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {M : Type μ} ⦃cM : Coded M⦄
+    ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ (X Y : C) (m : M)
+    → Type κ
+ShiftedHom 𝒞 ⦃shiftCM⦄ X Y m = X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ m
 
-  pub mod ShiftSequence where
-    instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
-        ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ {F : 𝒞 ⥤ 𝒜} {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
-        ⦃shiftCM : HasShift M 𝒞⦄
-        → Coded (ShiftSequence F M)
-    coded = hlevel (codes, Functor.coded, Iso.coded)
+pub mod ShiftedHom where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    abbrev pub coded {κ μ} :
+        {𝒞 : Category {ℓ, κ} C} {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+        ⦃shiftCM : HasShift M 𝒞⦄ {X Y : C} {m : M}
+        → Coded (ShiftedHom 𝒞 X Y m)
+    coded = Quiver.Hom-coded
 
-  from ShiftSequence use coded as ShiftSequence-coded
+    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+        ⦃shiftCM : HasShift M 𝒞⦄ where
+      -- The composition of `f : ShiftedHom 𝒞 X Y a` and `g : ShiftedHom 𝒞 Y Z b`, as a morphism
+      -- `X ⟶⟨ 𝒞 ⟩ Z ⇧⟨ shiftCM ⟩ c` when `b + a ≡ c`.
+      unfoldable pub comp :
+          {X Y Z : C} {a b c : M} (f : ShiftedHom 𝒞 X Y a) (g : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+          → ShiftedHom 𝒞 X Z c
+      comp {Z} {a} {b} {c} f g h =
+          f ≫ shift_functor 𝒞 a $₁ g ≫ (⇓ (shift_functor_add' 𝒞 b a c h).inv).app Z
 
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ where
-    abbrev pub ShiftSequence-sequence {ℓ₃ ℓ₄ ℓ₅} :
-        ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) {M : Type ℓ₅} ⦃cM : Coded M⦄
-        ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃i : ShiftSequence F M⦄
-        → M
-        → 𝒞 ⥤ 𝒜
-    ShiftSequence-sequence F ⦃i⦄ a = i.sequence a
+      pub comp_assoc :
+          {X Y Z T : C} {a₁ a₂ a₃ a₁₂ a₂₃ a : M} (α : ShiftedHom 𝒞 X Y a₁) (β : ShiftedHom 𝒞 Y Z a₂)
+          (γ : ShiftedHom 𝒞 Z T a₃) (h₁₂ : a₂ + a₁ ≐ a₁₂) (h₂₃ : a₃ + a₂ ≐ a₂₃)
+          (h : a₃ + a₂ + a₁ ≡ a)
+          → comp {Z = T} {a = a₁₂} {b = a₃} {c = a}
+              (comp {a = a₁} {b = a₂} α β h₁₂)
+              γ
+              (unfold law in rw (← out_eq h₁₂, ← add_assoc a₃ a₂ a₁, h) in_refl)
+            ≡ comp {Z = T} {a = a₁} {b = a₂₃} {c = a} α
+                (comp {Z = T} {a = a₂} {b = a₃} β γ h₂₃)
+                unfold law in rw (← out_eq h₂₃, h) in_refl
+      unfolding comp
+      comp_assoc {T} {a₁} {a₂} {a₃} {a₁₂} {a₂₃} {a} α β γ h₁₂ h₂₃ h =
+          simp (Category.assoc, Functor.map-comp (shift_functor 𝒞 a₁),
+              ← NatTrans.naturality_assoc (⇓ (shift_functor_add' 𝒞 a₂ a₁ a₁₂ h₁₂).inv) γ)
+            (ap
+              (λ k.
+                α ≫ shift_functor 𝒞 a₁ $₁ β ≫ (shift_functor 𝒞 a₂ ⋙ shift_functor 𝒞 a₁) $₁ γ ≫ k)
+              (sym (shift_functor_add'_assoc_inv-app a₃ a₂ a₁ a₂₃ a₁₂ a h₂₃ h₁₂ h T)))
 
-    mod _ {ℓ₃ ℓ₄ ℓ₅} (𝒞 : Category {ℓ₁, ℓ₃} C) (𝒜 : Category {ℓ₂, ℓ₄} A) {M : Type ℓ₅}
-        ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {F : 𝒞 ⥤ 𝒜} ⦃shiftCM : HasShift M 𝒞⦄
-        ⦃i : ShiftSequence ⦃𝒞 = _⦄ ⦃𝒜 = _⦄ F M⦄ where
-      abbrev pub ShiftSequence-iso_zero : ShiftSequence-sequence ⦃𝒞 = _⦄ ⦃𝒜 = _⦄ F {M = M} 𝟘 ≅ᶠ F
-      ShiftSequence-iso_zero = i.iso_zero
+      -- In degree `𝟘 : M`, shifted hom `ShiftedHom 𝒞 X Y 𝟘` identify to morphisms `X ⟶ Y`. We
+      -- generalize this to `m₀ : M` such that `m₀ ≡ 𝟘` as it shall be convenient when we apply this
+      -- with M = ℤ and `m₀` the image `↑ℤ 0` of `0 : ℕ`.
 
-      abbrev pub ShiftSequence-shift_iso : (n a a' : M) (ha' : n + a ≐ a')
-          → shift_functor 𝒞 n ⋙ ShiftSequence-sequence ⦃𝒞 = _⦄ ⦃𝒜 = _⦄ F a
-            ≅ᶠ ShiftSequence-sequence ⦃𝒞 = _⦄ ⦃𝒜 = _⦄ F a'
-      ShiftSequence-shift_iso n a a' ha' = i.shift_iso n a a' ha'
+      -- The element of `ShiftedHom X Y m₀` (when `m₀ ≡ 𝟘`) attached to a morphism `X ⟶ Y`.
+      unfoldable pub mk₀ : {X Y : C} (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (f : X ⟶⟨ 𝒞 ⟩ Y) → ShiftedHom 𝒞 X Y m₀
+      mk₀ {Y} m₀ hm₀ f = f ≫ (⇓ (shift_functor_zero' 𝒞 m₀ hm₀).inv).app Y
 
-  pub mod ShiftSequence where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ where
-      mod _ {ℓ₅} {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-          {F : 𝒞 ⥤ 𝒜} ⦃i : ShiftSequence F M⦄ where
-        pub shift_iso-zero : (a : M)
-            → ShiftSequence-shift_iso 𝒞 𝒜 {F = F} 𝟘 a a (in_eq (zero-add a))
-              ≡ iso_whisker_right (shift_functor_zero M 𝒞) (ShiftSequence-sequence F a)
-                ≪≫ left_unitor (ShiftSequence-sequence F a)
-        shift_iso-zero = dec (enc i.shift_iso_zero')
+    -- The bijection `(X ⟶ Y) ≃ ShiftedHom X Y m₀` when `m₀ ≡ 𝟘`.
+    unfoldable pub hom_equiv {κ μ} :
+        (𝒞 : Category {ℓ, κ} C) {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+        ⦃shiftCM : HasShift M 𝒞⦄ {X Y : C} (m₀ : M) (hm₀ : m₀ ≐ 𝟘)
+        → X ⟶⟨ 𝒞 ⟩ Y ≃ ShiftedHom 𝒞 X Y m₀
+    unfolding mk₀
+    hom_equiv 𝒞 {Y} m₀ hm₀ =
+        let instance i𝒞 = 𝒞 in
+        Equiv.mk (λ f. mk₀ m₀ hm₀ f) (◌≫ (⇓ (shift_functor_zero' 𝒞 m₀ hm₀).hom).app Y)
+          (in_all λ _. in_eq (simp (Category.assoc, Iso.inv-hom-id-app, Category.comp-id)))
+          (in_all λ _. in_eq (simp (Category.assoc, Iso.hom-inv-id-app, Category.comp-id)))
 
-        pub shift_iso-add : (n m a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'')
-            → ShiftSequence-shift_iso 𝒞 𝒜 {F = F}
-                (m + n)
-                a a''
-                (unfold law in rw (add_assoc m n a, out_eq ha', out_eq ha'') in_refl)
-              ≡ iso_whisker_right (shift_functor_add 𝒞 m n) (ShiftSequence-sequence F a)
-                ≪≫ associator (shift_functor 𝒞 m) (shift_functor 𝒞 n) (ShiftSequence-sequence F a)
-                ≪≫ iso_whisker_left
-                    (shift_functor 𝒞 m)
-                    (ShiftSequence-shift_iso 𝒞 𝒜 {F = F} n a a' ha')
-                ≪≫ ShiftSequence-shift_iso 𝒞 𝒜 {F = F} m a' a'' ha''
-        shift_iso-add n m a a' a'' ha' ha'' =
-            out_eq (i.shift_iso_add' n m a a' a'' (out_eq ha') (out_eq ha''))
+    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+        ⦃shiftCM : HasShift M 𝒞⦄ {X Y : C} where
+      pub hom_equiv_apply : (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → ⟦ hom_equiv 𝒞 {X = X} {Y = Y} m₀ hm₀ ⟧ f ≡ mk₀ m₀ hm₀ f
+      unfolding CategoryStruct-comp DFunLike.coe hom_equiv mk₀
+      hom_equiv_apply m₀ hm₀ f = refl
 
-      mod _ {ℓ₅} (F : 𝒞 ⥤ 𝒜) (M : Type ℓ₅) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
-          ⦃shiftCM : HasShift M 𝒞⦄ where
-        pub tautological-shift_iso-add : (n m a a' a'' : M) (ha' : n + a ≡ a') (ha'' : m + a' ≡ a'')
-            → Iso.symm (associator (shift_functor 𝒞 (m + n)) (shift_functor 𝒞 a) F)
-                ≪≫ iso_whisker_right
-                    (Iso.symm (
-                      shift_functor_add' 𝒞
-                        (m + n)
-                        a a''
-                        unfold law in rw (add_assoc m n a, ha', ha'') in_refl))
-                    F
-              ≐ iso_whisker_right (shift_functor_add 𝒞 m n) (shift_functor 𝒞 a ⋙ F)
-                ≪≫ associator (shift_functor 𝒞 m) (shift_functor 𝒞 n) (shift_functor 𝒞 a ⋙ F)
-                ≪≫ iso_whisker_left (shift_functor 𝒞 m) (
-                    Iso.symm (associator (shift_functor 𝒞 n) (shift_functor 𝒞 a) F)
-                    ≪≫ iso_whisker_right (Iso.symm (shift_functor_add' 𝒞 n a a' (in_eq ha'))) F)
-                ≪≫ Iso.symm (associator (shift_functor 𝒞 m) (shift_functor 𝒞 a') F)
-                ≪≫ iso_whisker_right (Iso.symm (shift_functor_add' 𝒞 m a' a'' (in_eq ha''))) F
-        unfolding CategoryStruct-comp
-        tautological-shift_iso-add n m a a' a'' ha' ha'' = in_eq (Iso.ext (NatTrans.ext' (
-              fun_ext λ X.
-                let S = shift_functor_add' 𝒞 m n (m + n) in_refl in
-                let s = shift_functor 𝒞 a in
-                let h =
-                  shift_functor_add'_assoc_inv-app m n a (m + n) a' a'' in_refl (in_eq ha')
-                    (rw (← ha'', ← ha') (add_assoc m n a)) X in
-                let K =
-                  (⇓
-                      (shift_functor_add' 𝒞 (m + n) a a''
-                        (rw (add_assoc m n a, ha', ha'') in_refl)).inv).app
-                    X in
-                simp (Category.id-comp, ← map-comp)
-                  (rw (← shift_functor_add'-eq-shift_functor_add C m n) (
-                    ap (λ g. F $₁ g)
-                      (sym (Category.id-comp K)
-                        ∙ ap (◌≫ K) (
-                            sym (map-id s ((shift_functor 𝒞 (m + n)).obj X))
-                            ∙ ap (λ g. s $₁ g) (sym (Iso.hom-inv-id-app S X)))
-                        ∙ map-comp_assoc s ((⇓ S.hom).app X) ((⇓ S.inv).app X) K
-                        ∙ ap (λ g. s $₁ (⇓ S.hom).app X ≫ g) h))))))
+      pub mk₀-comp :
+          {Z : C} (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (f : X ⟶⟨ 𝒞 ⟩ Y) {a : M} (g : ShiftedHom 𝒞 Y Z a)
+          → comp {c = a} (mk₀ m₀ hm₀ f) g (unfold law in rw (out_eq hm₀, add-zero a) in_refl)
+            ≡ f ≫ g
+      unfolding shift_functor_zero' comp mk₀
+      mk₀-comp {Z} m₀ hm₀ f {a} g =
+          subst
+            (λ m.
+              (h : m ≐ 𝟘) → comp {c = a} (mk₀ m h f) g (rw (out_eq h, add-zero a) in_refl) ≡ f ≫ g)
+            (sym (out_eq hm₀)) (λ _. k) hm₀
+        where
+          k : comp (mk₀ {M = M} 𝟘 in_refl f) g (in_eq (add-zero a)) ≡ f ≫ g
+          k =
+              let e : eq_to_iso (𝒞 ⥤ᶜ 𝒞)
+                    (shift_functor_zero'-shift_functor_congr C {A = M} 𝟘 in_refl)
+                  ≡ _ =
+                eq_to_iso_refl in_refl in
+              let d : (⇓ (shift_functor_add' 𝒞 a 𝟘 a (in_eq (add-zero a))).inv).app Z ≡ _ =
+                shift_functor_add'-add-zero-inv-app a Z in
+              rw (e, Category.comp-id (shift_functor_zero M 𝒞).inv, d, Category.assoc,
+                  NatTrans.naturality (⇓ (shift_functor_zero M 𝒞).hom) g, Iso.inv-hom-id-app_assoc)
+                refl
 
-        -- The tautological shift sequence on a functor.
-        abbrev pub tautological : ShiftSequence F M
-        tautological = record {
-          sequence = λ n. shift_functor 𝒞 n ⋙ F;
-          iso_zero = iso_whisker_right (shift_functor_zero M 𝒞) F ≪≫ left_unitor F;
-          shift_iso = λ n a a' ha'.
-              Iso.symm (associator (shift_functor 𝒞 n) (shift_functor 𝒞 a) F)
-              ≪≫ iso_whisker_right (Iso.symm (shift_functor_add' 𝒞 n a a' ha')) F;
-          shift_iso_zero' =
-              unfold CategoryStruct-comp in
-              λ a. in_eq (
-                rw (shift_functor_add'-zero-add C a) (
-                  Iso.ext (NatTrans.ext' (
-                    fun_ext λ X. rw (Category.id-comp, Category.comp-id, Category.comp-id) refl))));
-          shift_iso_add' = tautological-shift_iso-add;
-        }
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ {X Y : C} where
+    pub mk₀-id-comp : (m₀ : M) (hm₀ : m₀ ≐ 𝟘) {a : M} (f : ShiftedHom 𝒞 X Y a)
+        → comp {c = a} (mk₀ m₀ hm₀ (𝟙⟨ 𝒞 ⟩ X)) f (unfold law in rw (out_eq hm₀, add-zero a) in_refl)
+          ≡ f
+    mk₀-id-comp m₀ hm₀ f = mk₀-comp m₀ hm₀ (𝟙⟨ 𝒞 ⟩ X) f ∙ Category.id-comp f
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) where
-    mod _ {ℓ₅} {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-        ⦃ssFM : ShiftSequence F M⦄ where
-      -- The shifted functors given by the shift sequence.
-      abbrev pub shift : (n : M) → 𝒞 ⥤ 𝒜
-      shift n = ShiftSequence-sequence F n
+    pub comp-mk₀ : {Z : C} {a : M} (f : ShiftedHom 𝒞 X Y a) (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        → comp {c = a} f (mk₀ m₀ hm₀ g) (unfold law in rw (out_eq hm₀, zero-add a) in_refl)
+          ≡ f ≫ shift_functor 𝒞 a $₁ g
+    unfolding comp mk₀
+    comp-mk₀ {Z} {a} f m₀ hm₀ g = dec (
+        Eq.rec⁰
+          {motive = λ m h.
+            comp {c = a} f (mk₀ m (in_eq (sym (dec h))) g) (rw (← out_eq h, zero-add a) in_refl)
+            ≡ᵖ f ≫ shift_functor 𝒞 a $₁ g}
+          (in_eq (
+            simp (e, k)
+              (rw (← Functor.map-comp, Category.assoc, Iso.inv-hom-id-app, Category.comp-id))))
+          (sym (out_eq hm₀)))
+      where
+        e : (p : 𝟘 ≐ 𝟘) → shift_functor_zero' {A = M} 𝒞 𝟘 p ≡ shift_functor_zero M 𝒞
+        e p =
+            unfold shift_functor_zero' in
+            ap (λ z. z ≪≫ shift_functor_zero M 𝒞) (eq_to_iso_refl in_refl) ∙ Iso.refl_trans _
 
-      -- Compatibility isomorphism `shift_functor C n ⋙ shift F a ≅ shift F a'` when
-      -- `n + a ≡ a'`.
-      unfoldable pub shift_iso :
-          (n a a' : M) (ha' : n + a ≐ a') → shift_functor 𝒞 n ⋙ shift a ≅ᶠ shift a'
-      shift_iso n a a' ha' = ShiftSequence-shift_iso 𝒞 𝒜 {F = F} n a a' ha'
+        k : (h : 𝟘 + a ≐ a)
+            → (⇓ (shift_functor_add' 𝒞 𝟘 a a h).inv).app Z
+              ≡ shift_functor 𝒞 a $₁ (⇓ (shift_functor_zero M 𝒞).hom).app Z
+        k h = shift_functor_add'-zero-add-inv-app a Z
 
-      pub shift_iso-hom_naturality : {X Y : C} (n a a' : M) (ha' : n + a ≐ a') (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → shift a $₁ shift_functor 𝒞 n $₁ f ≫ (⇓ (shift_iso n a a' ha').hom).app Y
-            ≡ (⇓ (shift_iso n a a' ha').hom).app X ≫ shift a' $₁ f
-      shift_iso-hom_naturality n a a' ha' f =
-          NatTrans.naturality (⇓ (shift_iso n a a' (≡ᵖ_intro M (n + a) a' (out_eq ha'))).hom) f
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ {X Y : C} where
+    pub comp-mk₀-id : {a : M} (f : ShiftedHom 𝒞 X Y a) (m₀ : M) (hm₀ : m₀ ≐ 𝟘)
+        → comp {b = m₀} {c = a} f
+            (mk₀ m₀ hm₀ (𝟙⟨ 𝒞 ⟩ Y))
+            (unfold law in rw (out_eq hm₀, zero-add a) in_refl)
+          ≡ f
+    comp-mk₀-id f m₀ hm₀ = comp-mk₀ f m₀ hm₀ (𝟙⟨ 𝒞 ⟩ Y) ∙ rw (Functor.map-id, Category.comp-id)
 
-      pub shift_iso-hom_naturality_assoc :
-          {X Y : C} (n a a' : M) (ha' : n + a ≐ a') (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : A}
-          (h : (shift a').obj Y ⟶⟨ 𝒜 ⟩ Z)
-          → shift a $₁ shift_functor 𝒞 n $₁ f ≫ (⇓ (shift_iso n a a' ha').hom).app Y ≫ h
-            ≡ (⇓ (shift_iso n a a' ha').hom).app X ≫ shift a' $₁ f ≫ h
-      shift_iso-hom_naturality_assoc n a a' ha' f h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (shift_iso-hom_naturality n a a' ha' f) h
-          ∙ Category.assoc _ _ h
-
-      pub shift_iso-inv_naturality : {X Y : C} (n a a' : M) (ha' : n + a ≐ a') (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → shift a' $₁ f ≫ (⇓ (shift_iso n a a' ha').inv).app Y
-            ≡ (⇓ (shift_iso n a a' ha').inv).app X ≫ shift a $₁ shift_functor 𝒞 n $₁ f
-      shift_iso-inv_naturality n a a' ha' f = NatTrans.naturality (⇓ (shift_iso n a a' ha').inv) f
-
-      pub shift_iso-inv_naturality_assoc :
-          {X Y : C} (n a a' : M) (ha' : n + a ≐ a') (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : A}
-          (h : (shift a).obj (Y ⇧⟨ shiftCM ⟩ n) ⟶⟨ 𝒜 ⟩ Z)
-          → shift a' $₁ f ≫ (⇓ (shift_iso n a a' ha').inv).app Y ≫ h
-            ≡ (⇓ (shift_iso n a a' ha').inv).app X ≫ shift a $₁ shift_functor 𝒞 n $₁ f ≫ h
-      shift_iso-inv_naturality_assoc n a a' ha' f h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (shift_iso-inv_naturality n a a' ha' f) h
-          ∙ Category.assoc _ _ h
-
-    -- The canonical isomorphism `shift F 𝟘 ≅ F`.
-    unfoldable pub iso_shift_zero {ℓ₅} :
-        (M : Type ℓ₅) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-        ⦃ssFM : ShiftSequence F M⦄
-        → shift {M = M} 𝟘 ≅ᶠ F
-    iso_shift_zero M = ShiftSequence-iso_zero 𝒞 𝒜 {M = M}
-
-    mod _ {ℓ₅} {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-        ⦃ssFM : ShiftSequence F M⦄ where
-      -- The canonical isomorphism `shift_functor C n ⋙ F ≅ shift F n`.
-      unfoldable pub iso_shift : (n : M) → shift_functor 𝒞 n ⋙ F ≅ᶠ shift n
-      iso_shift n =
-          iso_whisker_left (shift_functor 𝒞 n) (Iso.symm (iso_shift_zero M))
-          ≪≫ shift_iso n 𝟘 n (in_eq (add-zero n))
-
-      pub iso_shift-hom_naturality : (n : M) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → F $₁ shift_functor 𝒞 n $₁ f ≫ (⇓ (iso_shift n).hom).app Y
-            ≡ (⇓ (iso_shift n).hom).app X ≫ shift n $₁ f
-      iso_shift-hom_naturality n f = NatTrans.naturality (⇓ (iso_shift n).hom) f
-
-      pub iso_shift-hom_naturality_assoc :
-          (n : M) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : A} (h : (shift n).obj Y ⟶⟨ 𝒜 ⟩ Z)
-          → F $₁ shift_functor 𝒞 n $₁ f ≫ (⇓ (iso_shift n).hom).app Y ≫ h
-            ≡ (⇓ (iso_shift n).hom).app X ≫ shift n $₁ f ≫ h
-      iso_shift-hom_naturality_assoc n f h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (iso_shift-hom_naturality n f) h
-          ∙ Category.assoc _ _ h
-
-      pub iso_shift-inv_naturality : (n : M) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → shift n $₁ f ≫ (⇓ (iso_shift n).inv).app Y
-            ≡ (⇓ (iso_shift n).inv).app X ≫ F $₁ shift_functor 𝒞 n $₁ f
-      iso_shift-inv_naturality n f = NatTrans.naturality (⇓ (iso_shift n).inv) f
-
-      pub iso_shift-inv_naturality_assoc :
-          (n : M) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z : A} (h : F.obj (Y ⇧⟨ shiftCM ⟩ n) ⟶⟨ 𝒜 ⟩ Z)
-          → shift n $₁ f ≫ (⇓ (iso_shift n).inv).app Y ≫ h
-            ≡ (⇓ (iso_shift n).inv).app X ≫ F $₁ shift_functor 𝒞 n $₁ f ≫ h
-      iso_shift-inv_naturality_assoc n f h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (iso_shift-inv_naturality n f) h
-          ∙ Category.assoc _ _ h
-
-      pub shift_iso-zero : (a : M)
-          → shift_iso 𝟘 a a (in_eq (zero-add a))
-            ≡ iso_whisker_right (shift_functor_zero M 𝒞) (shift a) ≪≫ left_unitor (shift a)
-      unfolding shift_iso
-      shift_iso-zero a = ShiftSequence.shift_iso-zero {F = F} a
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) {M : Type ℓ₅} ⦃cM : Coded M⦄
-      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃ssFM : ShiftSequence F M⦄ where
-    pub shift_iso-zero-hom-app : (a : M) (X : C)
-        → (⇓ (shift_iso F 𝟘 a a (in_eq (zero-add a))).hom).app X
-          ≡ shift F a $₁ (⇓ (shift_functor_zero M 𝒞).hom).app X
-    shift_iso-zero-hom-app a X = simp (shift_iso-zero _, NatTrans.comp-app, Category.comp-id)
-
-    pub shift_iso-zero-inv-app : (a : M) (X : C)
-        → (⇓ (shift_iso F 𝟘 a a (in_eq (zero-add a))).inv).app X
-          ≡ shift F a $₁ (⇓ (shift_functor_zero M 𝒞).inv).app X
-    shift_iso-zero-inv-app a X = simp (shift_iso-zero _, NatTrans.comp-app, Category.id-comp)
-
-    pub shift_iso-add : (n m a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'')
-        → shift_iso F
-            (m + n)
-            a a''
-            (unfold law in rw (add_assoc m n a, out_eq ha', out_eq ha'') in_refl)
-          ≡ iso_whisker_right (shift_functor_add 𝒞 m n) (shift F a)
-            ≪≫ associator (shift_functor 𝒞 m) (shift_functor 𝒞 n) (shift F a)
-            ≪≫ iso_whisker_left (shift_functor 𝒞 m) (shift_iso F n a a' ha')
-            ≪≫ shift_iso F m a' a'' ha''
-    unfolding shift_iso
-    shift_iso-add n m a a' a'' ha' ha'' = ShiftSequence.shift_iso-add {F = F} n m a a' a'' ha' ha''
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) {M : Type ℓ₅} ⦃cM : Coded M⦄
-      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃ssFM : ShiftSequence F M⦄ (n m : M) where
-    pub shift_iso-add-hom-app : (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'') (X : C)
-        → (⇓
-              (shift_iso F
-                (m + n)
-                a a''
-                unfold law in rw (add_assoc m n a, out_eq ha', out_eq ha'') in_refl).hom).app
-            X
-          ≡ shift F a $₁ (⇓ (shift_functor_add 𝒞 m n).hom).app X
-            ≫ (⇓ (shift_iso F n a a' ha').hom).app (X ⇧⟨ shiftCM ⟩ m)
-            ≫ (⇓ (shift_iso F m a' a'' ha'').hom).app X
-    unfolding CategoryStruct-comp
-    shift_iso-add-hom-app a a' a'' ha' ha'' X =
-        ap (λ i. (⇓ i.hom).app X) (shift_iso-add F ⦃cM = cM⦄ ⦃mM = mM⦄ n m a a' a'' ha' ha'')
-        ∙ simp (Category.id-comp ⦃i = 𝒜⦄) refl
-
-    pub shift_iso-add-inv-app : (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'') (X : C)
-        → (⇓
-              (shift_iso F
-                (m + n)
-                a a''
-                unfold law in rw (add_assoc m n a, out_eq ha', out_eq ha'') in_refl).inv).app
-            X
-          ≡ (⇓ (shift_iso F m a' a'' ha'').inv).app X
-            ≫ (⇓ (shift_iso F n a a' ha').inv).app (X ⇧⟨ shiftCM ⟩ m)
-            ≫ shift F a $₁ (⇓ (shift_functor_add 𝒞 m n).inv).app X
-    unfolding CategoryStruct-comp
-    shift_iso-add-inv-app a a' a'' ha' ha'' X =
-        ap (λ i. (⇓ i.inv).app X) (shift_iso-add F n m a a' a'' ha' ha'')
-        ∙ simp (Category.assoc {obj = A}, Category.id-comp {obj = A}) refl
-
-    pub shift_iso-add' :
-        (mn : M) (hnm : m + n ≐ mn) (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'')
-        → shift_iso F mn a a''
-            (unfold law in rw (← out_eq hnm, ← out_eq ha'', ← out_eq ha', add_assoc m n a) in_refl)
-          ≡ iso_whisker_right (shift_functor_add' 𝒞 m n mn hnm) (shift F a)
-            ≪≫ associator (shift_functor 𝒞 m) (shift_functor 𝒞 n) (shift F a)
-            ≪≫ iso_whisker_left (shift_functor 𝒞 m) (shift_iso F n a a' ha')
-            ≪≫ shift_iso F m a' a'' ha''
-    shift_iso-add' mn hnm a a' a'' ha' ha'' =
+    pub mk₀-comp-mk₀ :
+        {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) {a b c : M} (h : b + a ≐ c) (ha : a ≐ 𝟘)
+        (hb : b ≐ 𝟘)
+        → comp (mk₀ a ha f) (mk₀ b hb g) h
+          ≡ mk₀ c (unfold law in rw (← out_eq h, out_eq ha, out_eq hb, add-zero 𝟘) in_refl) (f ≫ g)
+    unfolding mk₀
+    mk₀-comp-mk₀ f g {b} {c} h ha hb =
         subst
-          (λ k.
-            (h : m + n ≐ k)
-            → shift_iso F k a a''
-                (rw (← out_eq h, ← (out_eq ha''), ← (out_eq ha'), add_assoc m n a) in_refl)
-              ≡ iso_whisker_right (shift_functor_add' 𝒞 m n k h) (shift F a)
-                ≪≫ associator (shift_functor 𝒞 m) (shift_functor 𝒞 n) (shift F a)
-                ≪≫ iso_whisker_left (shift_functor 𝒞 m) (shift_iso F n a a' ha')
-                ≪≫ shift_iso F m a' a'' ha'')
-          (out_eq hnm)
+          (λ (x : M).
+            (hx : x ≡ 𝟘) (e : b + x ≡ c)
+            → comp (mk₀ x (in_eq hx) f) (mk₀ b hb g) (in_eq e)
+              ≡ mk₀ c (rw (← e, hx, out_eq hb, add-zero 𝟘) in_refl) (f ≫ g))
+          (sym (out_eq ha))
+          (λ _ e.
+            subst
+              (λ (y : M).
+                (hy : y ≡ 𝟘) (e : y + 𝟘 ≡ c)
+                → comp (mk₀ {M = M} 𝟘 in_refl f) (mk₀ y (in_eq hy) g) (in_eq e)
+                  ≡ mk₀ c (rw (← e, hy, add-zero 𝟘) in_refl) (f ≫ g))
+              (sym (out_eq hb))
+              (λ _ e.
+                subst
+                  (λ (z : M).
+                    (e : 𝟘 + 𝟘 ≡ z)
+                    → comp (mk₀ {M = M} 𝟘 in_refl f) (mk₀ {M = M} 𝟘 in_refl g) (in_eq e)
+                      ≡ mk₀ z (rw (← e, add-zero 𝟘) in_refl) (f ≫ g))
+                  (sym (sym e ∙ add-zero 𝟘))
+                  (λ _.
+                    mk₀-comp {M = M} 𝟘 in_refl f (mk₀ {M = M} 𝟘 in_refl g)
+                    ∙ sym (Category.assoc f g _))
+                  e)
+              (out_eq hb) e)
+          (out_eq ha) (out_eq h)
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ where
+    pub mk₀-comp-mk₀_assoc :
+        {X Y Z T : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) {a : M} (ha : a ≐ 𝟘) {d : M}
+        (h : ShiftedHom 𝒞 Z T d)
+        → comp {Z = T} {b = d} {c = d}
+            (mk₀ a ha f)
+            (comp {Z = T} {b = d} {c = d}
+              (mk₀ a ha g)
+              h
+              unfold law in rw (out_eq ha, add-zero d) in_refl)
+            (unfold law in rw (out_eq ha, add-zero d) in_refl)
+          ≡ comp {Z = T} {b = d} {c = d}
+              (mk₀ a ha (f ≫ g))
+              h
+              unfold law in rw (out_eq ha, add-zero d) in_refl
+    mk₀-comp-mk₀_assoc f g ha {d} h =
+        subst
+          (λ (x : M).
+            (hx : x ≡ 𝟘)
+            → comp {M = M} (mk₀ x (in_eq hx) f)
+                (comp {M = M} (mk₀ x (in_eq hx) g) h (rw (hx, add-zero d) in_refl))
+                (rw (hx, add-zero d) in_refl)
+              ≡ comp {M = M} (mk₀ x (in_eq hx) (f ≫ g)) h (rw (hx, add-zero d) in_refl))
+          (sym (out_eq ha))
+          (λ _.
+            sym (
+              comp_assoc (mk₀ {M = M} 𝟘 in_refl f) (mk₀ {M = M} 𝟘 in_refl g) h (in_eq (add-zero 𝟘))
+                (in_eq (add-zero d)) (add-zero (d + 𝟘) ∙ add-zero d))
+            ∙ ap (λ k. comp k h (in_eq (add-zero d)))
+                (mk₀-comp-mk₀ f g (in_eq (add-zero {M = M} 𝟘)) in_refl in_refl))
+          (out_eq ha)
+
+    pub mk₀-zero : (X Y : C) ⦃paC : Preadditive 𝒞⦄ (m₀ : M) (hm₀ : m₀ ≐ 𝟘)
+        → mk₀ m₀ hm₀ (𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y}) ≡ 𝟘
+    unfolding mk₀
+    mk₀-zero X Y m₀ hm₀ = simp mathlib.Prelude.Category.zero-comp
+
+    pub mk₀-add : ⦃paC : Preadditive 𝒞⦄ {X Y : C} (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (f g : X ⟶⟨ 𝒞 ⟩ Y)
+        → mk₀ m₀ hm₀ (f + g) ≡ mk₀ m₀ hm₀ f + mk₀ m₀ hm₀ g
+    unfolding mk₀
+    mk₀-add m₀ hm₀ f g = simp Preadditive.add-comp
+
+    pub mk₀-neg : ⦃paC : Preadditive 𝒞⦄ {X Y : C} (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → mk₀ m₀ hm₀ (- f) ≡ - mk₀ m₀ hm₀ f
+    unfolding mk₀
+    mk₀-neg m₀ hm₀ f = simp Preadditive.neg-comp
+
+    pub comp-add :
+        ⦃paC : Preadditive 𝒞⦄ ⦃addC : (a : M) → Functor.Additive (shift_functor 𝒞 a)⦄ {X Y Z : C}
+        {a b c : M} (α : ShiftedHom 𝒞 X Y a) (β₁ β₂ : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+        → comp α (β₁ + β₂) h ≡ comp α β₁ h + comp α β₂ h
+    unfolding comp
+    comp-add {a} α β₁ β₂ h =
+        rw (Functor.map-add (shift_functor _ a), Preadditive.add-comp, Preadditive.comp-add)
+
+    pub add-comp :
+        ⦃paC : Preadditive 𝒞⦄ {X Y Z : C} {a b c : M} (α₁ α₂ : ShiftedHom 𝒞 X Y a)
+        (β : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+        → comp (α₁ + α₂) β h ≡ comp α₁ β h + comp α₂ β h
+    unfolding comp
+    add-comp α₁ α₂ β h = rw Preadditive.add-comp (ap₂ ◌+◌ refl refl)
+
+    pub comp-neg :
+        ⦃paC : Preadditive 𝒞⦄ ⦃addC : (a : M) → Functor.Additive (shift_functor 𝒞 a)⦄ {X Y Z : C}
+        {a b c : M} (α : ShiftedHom 𝒞 X Y a) (β : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+        → comp α (- β) h ≡ - comp α β h
+    unfolding comp
+    comp-neg {a} α β h =
+        rw (Functor.map-neg (shift_functor 𝒞 a), Preadditive.neg-comp, Preadditive.comp-neg)
+
+    pub neg-comp :
+        ⦃paC : Preadditive 𝒞⦄ {X Y Z : C} {a b c : M} (α : ShiftedHom 𝒞 X Y a)
+        (β : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+        → comp (- α) β h ≡ - comp α β h
+    unfolding comp
+    neg-comp α β h = rw Preadditive.neg-comp
+
+    pub comp-zero :
+        {X Y : C} (Z : C) ⦃paC : Preadditive 𝒞⦄
+        ⦃pzmC : (a : M) → Functor.PreservesZeroMorphisms (shift_functor 𝒞 a)⦄ {a : M}
+        (β : ShiftedHom 𝒞 X Y a) {b c : M} (h : b + a ≐ c)
+        → comp {Z = Z} β 𝟘 h ≡ 𝟘
+    unfolding comp
+    comp-zero Z {a} β h = rw (Functor.map-zero (shift_functor 𝒞 a),
+        mathlib.Prelude.Category.zero-comp, mathlib.Prelude.Category.comp-zero)
+
+    pub zero-comp :
+        (X : C) ⦃paC : Preadditive 𝒞⦄ {Y Z : C} (a : M) {b c : M} (β : ShiftedHom 𝒞 Y Z b)
+        (h : b + a ≐ c)
+        → comp {X = X} 𝟘 β h ≡ 𝟘
+    unfolding comp
+    zero-comp X a β h = rw mathlib.Prelude.Category.zero-comp
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+      ⦃shiftCM : HasShift M 𝒞⦄ ⦃shiftDM : HasShift M 𝒟⦄ {X Y : C} where
+    -- The action on `ShiftedHom` of a functor which commutes with the shift.
+    unfoldable pub map : {a : M} (f : ShiftedHom 𝒞 X Y a) (F : 𝒞 ⥤ 𝒟) ⦃csFM : Functor.CommShift F M⦄
+        → ShiftedHom 𝒟 (F.obj X) (F.obj Y) a
+    map {a} f F = F $₁ f ≫ (⇓ (Functor.comm_shift_iso F a).hom).app Y
+
+    pub map-mk₀ :
+        (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (f : X ⟶⟨ 𝒞 ⟩ Y) (F : 𝒞 ⥤ 𝒟) ⦃csFM : Functor.CommShift F M⦄
+        → map (mk₀ m₀ hm₀ f) F ≡ mk₀ m₀ hm₀ (F $₁ f)
+    unfolding shift_functor_zero' map mk₀
+    map-mk₀ m₀ hm₀ f F =
+        subst (λ m. (h : m ≐ 𝟘) → map (mk₀ m h f) F ≡ mk₀ m h (F $₁ f)) (sym (out_eq hm₀))
           (λ h.
-            let e : shift_functor_add' 𝒞 m n (m + n) h ≡ shift_functor_add 𝒞 m n =
-              shift_functor_add'-eq-shift_functor_add C m n in
-            rw e (shift_iso-add F n m a a' a'' ha' ha''))
-          hnm
+            ap
+              (λ i. F $₁ (f ≫ (⇓ i.inv).app Y) ≫ (⇓ (Functor.comm_shift_iso F {A = M} 𝟘).hom).app Y)
+              (ap (λ i. i ≪≫ shift_functor_zero M 𝒞) (eq_to_iso_refl ⦃𝒞 = 𝒞 ⥤ᶜ 𝒞⦄ in_refl)
+                ∙ Iso.refl_trans _)
+            ∙ k
+            ∙ ap (λ i. F $₁ f ≫ (⇓ i.inv).app (F.obj Y))
+                (sym (
+                  ap (λ i. i ≪≫ shift_functor_zero M 𝒟) (eq_to_iso_refl ⦃𝒞 = 𝒟 ⥤ᶜ 𝒟⦄ in_refl)
+                  ∙ Iso.refl_trans _)))
+          hm₀
+      where
+        k :
+            F $₁ (f ≫ (⇓ (shift_functor_zero M 𝒞).inv).app Y)
+              ≫ (⇓ (Functor.comm_shift_iso F {A = M} 𝟘).hom).app Y
+            ≡ F $₁ f ≫ (⇓ (shift_functor_zero M 𝒟).inv).app (F.obj Y)
+        k = rw (Functor.comm_shift_iso-zero, Functor.CommShift.iso_zero-hom-app, ← Category.assoc,
+            ← Functor.map-comp, Category.assoc, Iso.inv-hom-id-app, Category.comp-id)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) {M : Type ℓ₅} ⦃cM : Coded M⦄
-      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃ssFM : ShiftSequence F M⦄ (n m mn : M)
-      (hnm : m + n ≐ mn) (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'') (X : C) where
-    pub shift_iso-add'-hom-app :
-        (⇓
-            (shift_iso F mn a a''
-              unfold law in
-                rw (← out_eq hnm, ← out_eq ha'', ← out_eq ha', add_assoc m n a) in_refl).hom).app
-          X
-        ≡ shift F a $₁ (⇓ (shift_functor_add' 𝒞 m n mn hnm).hom).app X
-          ≫ (⇓ (shift_iso F n a a' ha').hom).app (X ⇧⟨ shiftCM ⟩ m)
-          ≫ (⇓ (shift_iso F m a' a'' ha'').hom).app X
-    unfolding CategoryStruct-comp
-    shift_iso-add'-hom-app =
-        ap (λ i. (⇓ i.hom).app X)
-          (shift_iso-add' F ⦃cM = cM⦄ ⦃mM = mM⦄ n m mn hnm a a' a'' ha' ha'')
-        ∙ simp (Category.id-comp ⦃i = 𝒜⦄) refl
+  pub id-map {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ {X Y : C} {a : M} (f : ShiftedHom 𝒞 X Y a)
+      → map {a = a} f (𝟭 𝒞) ≡ f
+  unfolding map
+  id-map {C} {Y} {a} f = rw (Functor.comm_shift_iso-id-hom-app C a Y) (Category.comp-id f)
 
-    pub shift_iso-add'-inv-app :
-        (⇓
-            (shift_iso F mn a a''
-              unfold law in
-                rw (← out_eq hnm, ← out_eq ha'', ← out_eq ha', add_assoc m n a) in_refl).inv).app
-          X
-        ≡ (⇓ (shift_iso F m a' a'' ha'').inv).app X
-          ≫ (⇓ (shift_iso F n a a' ha').inv).app (X ⇧⟨ shiftCM ⟩ m)
-          ≫ shift F a $₁ (⇓ (shift_functor_add' 𝒞 m n mn hnm).inv).app X
-    unfolding CategoryStruct-comp
-    shift_iso-add'-inv-app =
-        ap (λ i. (⇓ i.inv).app X) (shift_iso-add' F n m mn hnm a a' a'' ha' ha'')
-        ∙ simp (Category.assoc {obj = A}, Category.id-comp {obj = A}) refl
-
-  pub shift_iso-hom-app-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
-      ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
-      ⦃shiftCM : HasShift M 𝒞⦄ ⦃ssFM : ShiftSequence F M⦄ (n m mn : M) (hnm : m + n ≐ mn)
-      (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'') (X : C)
-      → (⇓ (shift_iso F n a a' ha').hom).app (X ⇧⟨ shiftCM ⟩ m)
-          ≫ (⇓ (shift_iso F m a' a'' ha'').hom).app X
-        ≡ shift F a $₁ (⇓ (shift_functor_add' 𝒞 m n mn hnm).inv).app X
-          ≫ (⇓
-                (shift_iso F mn a a''
-                  unfold law in
-                    rw
-                      (← out_eq hnm, ← out_eq ha'', ← out_eq ha', add_assoc m n a)
-                      in_refl).hom).app
-              X
-  shift_iso-hom-app-comp ⦃𝒞⦄ F ⦃shiftCM⦄ n m mn hnm a a' a'' ha' ha'' X =
-      let s = shift_functor_add' 𝒞 m n mn hnm in
-      let H = shift F a in
-      let r =
-        (⇓ (shift_iso F n a a' ha').hom).app (X ⇧⟨ shiftCM ⟩ m)
-        ≫ (⇓ (shift_iso F m a' a'' ha'').hom).app X in
-      sym (
-        ap (λ x. H $₁ (⇓ s.inv).app X ≫ x) (shift_iso-add'-hom-app F n m mn hnm a a' a'' ha' ha'' X)
-        ∙ sym (map-comp_assoc H ((⇓ s.inv).app X) ((⇓ s.hom).app X) r)
-        ∙ ap (λ g. H $₁ g ≫ r) (Iso.inv-hom-id-app s X)
-        ∙ ap (◌≫ r) (map-id H _)
-        ∙ Category.id-comp r)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) {M : Type ℓ₅} ⦃cM : Coded M⦄
-      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃ssFM : ShiftSequence F M⦄ where
-    pub shift_iso-hom-app-comp_assoc :
-        (n m mn : M) (hnm : m + n ≐ mn) (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'')
-        (X : C) {Z : A} (h : (shift F a'').obj X ⟶⟨ 𝒜 ⟩ Z)
-        → (⇓ (shift_iso F n a a' ha').hom).app (X ⇧⟨ shiftCM ⟩ m)
-            ≫ (⇓ (shift_iso F m a' a'' ha'').hom).app X
-            ≫ h
-          ≡ shift F a $₁ (⇓ (shift_functor_add' 𝒞 m n mn hnm).inv).app X
-            ≫ (⇓
-                  (shift_iso F mn a a''
-                    unfold law in
-                      rw
-                        (← out_eq hnm, ← out_eq ha'', ← out_eq ha', add_assoc m n a)
-                        in_refl).hom).app
-                X
-            ≫ h
-    shift_iso-hom-app-comp_assoc n m mn hnm a a' a'' ha' ha'' X h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (shift_iso-hom-app-comp F n m mn hnm a a' a'' ha' ha'' X) h
-        ∙ Category.assoc _ _ h
-
-    -- The morphism `(shift F a).obj X ⟶ (shift F a').obj Y` induced by a morphism
-    -- `f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ n` when `n + a ≡ a'`.
-    unfoldable pub shift_map :
-        {X Y : C} {n : M} (f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ n) (a a' : M) (ha' : n + a ≐ a')
-        → (shift F a).obj X ⟶⟨ 𝒜 ⟩ (shift F a').obj Y
-    shift_map {Y} {n} f a a' ha' = shift F a $₁ f ≫ (⇓ (shift_iso F n a a' ha').hom).app Y
-
-    pub shift_map-comp :
-        {X Y Z : C} {n : M} (f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ n) (g : Y ⟶⟨ 𝒞 ⟩ Z) (a a' : M)
-        (ha' : n + a ≐ a')
-        → shift_map (f ≫ shift_functor 𝒞 n $₁ g) a a' ha' ≡ shift_map f a a' ha' ≫ shift F a' $₁ g
-    unfolding shift_map
-    shift_map-comp {n} f g a a' ha' =
-        rw (map-comp, Category.assoc, shift_iso-hom_naturality F n a a' ha' g, ← Category.assoc)
-
-    pub shift_map-comp_assoc :
-        {X Y Z₁ : C} {n : M} (f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ n) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) (a a' : M)
-        (ha' : n + a ≐ a') {Z₂ : A} (h : (shift F a').obj Z₁ ⟶⟨ 𝒜 ⟩ Z₂)
-        → shift_map (f ≫ shift_functor 𝒞 n $₁ g) a a' ha' ≫ h
-          ≡ shift_map f a a' ha' ≫ shift F a' $₁ g ≫ h
-    shift_map-comp_assoc f g a a' ha' h =
-        Reassoc.eq-whisker' (shift_map-comp f g a a' ha') h ∙ Category.assoc _ _ h
-
-    pub shift_map-comp' :
-        {X Y Z : C} {n : M} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z ⇧⟨ shiftCM ⟩ n) (a a' : M)
-        (ha' : n + a ≐ a')
-        → shift_map (f ≫ g) a a' ha' ≡ shift F a $₁ f ≫ shift_map g a a' ha'
-    unfolding shift_map
-    shift_map-comp' f g a a' ha' = rw (map-comp, Category.assoc)
-
-    pub shift_map-comp'_assoc :
-        {X Y Z₁ : C} {n : M} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁ ⇧⟨ shiftCM ⟩ n) (a a' : M)
-        (ha' : n + a ≐ a') {Z₂ : A} (h : (shift F a').obj Z₁ ⟶⟨ 𝒜 ⟩ Z₂)
-        → shift_map (f ≫ g) a a' ha' ≫ h ≡ shift F a $₁ f ≫ shift_map g a a' ha' ≫ h
-    shift_map-comp'_assoc f g a a' ha' h =
-        Reassoc.eq-whisker' (shift_map-comp' f g a a' ha') h ∙ Category.assoc _ _ h
-
-    -- When `f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ m`, `m + n ≡ mn`, `n + a ≡ a'` and `ha'' : m + a' ≡ a''`,
-    -- this lemma relates the two morphisms `shift_map F f a' a'' ha''` and
-    -- `shift F a $₁ shift_functor 𝒞 n $₁ f`. Indeed, via canonical isomorphisms, they both
-    -- identify to morphisms `(shift F a').obj X ⟶ (shift F a'').obj Y`.
-    pub shift_iso-hom-app-comp-shift_map :
-        {X Y : C} {m : M} (f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCM ⟩ m) (n mn : M) (hnm : m + n ≐ mn)
-        (a a' a'' : M) (ha' : n + a ≐ a') (ha'' : m + a' ≐ a'')
-        → (⇓ (shift_iso F n a a' ha').hom).app X ≫ shift_map f a' a'' ha''
-          ≡ shift F a $₁ shift_functor 𝒞 n $₁ f
-            ≫ shift F a $₁ (⇓ (shift_functor_add' 𝒞 m n mn hnm).inv).app Y
-            ≫ (⇓
-                  (shift_iso F mn a a''
-                    unfold law in
-                      rw
-                        (← out_eq ha'', ← out_eq ha', ← out_eq hnm, add_assoc m n a)
-                        in_refl).hom).app
-                Y
-    unfolding shift_map
-    shift_iso-hom-app-comp-shift_map {Y} {m} f n mn hnm a a' a'' ha' ha'' =
-        let s = shift_functor_add' 𝒞 m n mn hnm in
-        let H = shift F a in
-        let r =
-          (⇓ (shift_iso F n a a' ha').hom).app (Y ⇧⟨ shiftCM ⟩ m)
-          ≫ (⇓ (shift_iso F m a' a'' ha'').hom).app Y in
-        sym (
-          ap (λ x. H $₁ (shift_functor 𝒞 n $₁ f) ≫ H $₁ (⇓ s.inv).app Y ≫ x)
-            (shift_iso-add'-hom-app F n m mn hnm a a' a'' ha' ha'' Y)
-          ∙ ap (λ x. H $₁ (shift_functor 𝒞 n $₁ f) ≫ x)
-              (sym (map-comp_assoc H ((⇓ s.inv).app Y) ((⇓ s.hom).app Y) r)
-                ∙ ap (λ g. H $₁ g ≫ r) (Iso.inv-hom-id-app s Y)
-                ∙ ap (◌≫ r) (map-id H _)
-                ∙ Category.id-comp r)
-          ∙ shift_iso-hom_naturality_assoc F n a a' ha' f _)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒜 : Category {ℓ₂, ℓ₄} A⦄ (F : 𝒞 ⥤ 𝒜) where
-    -- If `f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCG ⟩ m`, `n + m ≡ 𝟘` and `ha' : m + a ≡ a'`, this lemma relates
-    -- the two morphisms `shift_map F f a a' ha'` and
-    -- `shift F a' $₁ shift_functor 𝒞 n $₁ f`. Indeed, via canonical isomorphisms, they both
-    -- identify to morphisms `(shift F a).obj X ⟶ (shift F a').obj Y`.
-    pub shift_iso-hom-app-comp-shift_map_of_add-eq-zero {ℓ₅} :
-        {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃shiftCG : HasShift G 𝒞⦄
-        ⦃ssFG : ShiftSequence F G⦄ {X Y : C} {m : G} (f : X ⟶⟨ 𝒞 ⟩ Y ⇧⟨ shiftCG ⟩ m) (n : G)
-        (hnm : n + m ≡ 𝟘) (a a' : G) (ha' : m + a ≐ a')
-        → (⇓
-                (shift_iso F n a' a
-                  unfold law in
-                    rw (← out_eq ha', ← add_assoc n m a, hnm, zero-add a) in_refl).hom).app
-              X
-            ≫ shift_map F f a a' ha'
-          ≡ shift F a'
-            $₁ (shift_functor 𝒞 n $₁ f
-                ≫ (⇓
-                      (shift_functor_comp_iso_id 𝒞 m n
-                        unfold law in
-                          rw
-                            (← add_left_injᵖ m, add_assoc m n m, hnm, zero-add m, add-zero m)
-                            in_refl).hom).app
-                    Y)
-    unfolding CategoryStruct-comp shift_functor_comp_iso_id
-    shift_iso-hom-app-comp-shift_map_of_add-eq-zero {G} {Y} {m} f n hnm a a' ha' =
-        let hnm' : m + n ≡ 𝟘 =
-          (add_left_inj m).0 (rw (add_assoc m n m, hnm, zero-add m, add-zero m)) in
-        let p : n + a' ≡ a = rw (← (out_eq ha'), ← add_assoc n m a, hnm, zero-add a) in
-        let g = (⇓ (shift_functor_add' 𝒞 m n 𝟘 (in_eq hnm')).inv).app Y in
-        let z = (⇓ (shift_functor_zero G 𝒞).hom).app Y in
-        shift_iso-hom-app-comp-shift_map F f n 𝟘 (in_eq hnm') a' a a' (in_eq p) ha'
-        ∙ ap (λ x. shift F a' $₁ (shift_functor 𝒞 n $₁ f) ≫ shift F a' $₁ g ≫ x)
-            (shift_iso-zero-hom-app F a' Y)
-        ∙ sym (
-            map-comp (shift F a') (shift_functor 𝒞 n $₁ f) (g ≫ z)
-            ∙ ap (λ x. shift F a' $₁ (shift_functor 𝒞 n $₁ f) ≫ x) (map-comp (shift F a') g z))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+    pub comp-map {ℓ₅ ℓ₆ ℓ₇} :
+        {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄
+        ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃shiftDM : HasShift M 𝒟⦄
+        ⦃shiftEM : HasShift M ℰ⦄ {X Y : C} {a : M} (f : ShiftedHom 𝒞 X Y a) (F : 𝒞 ⥤ 𝒟)
+        ⦃csFM : Functor.CommShift F M⦄ (G : 𝒟 ⥤ ℰ) ⦃csGM : Functor.CommShift G M⦄
+        → map {a = a} f (F ⋙ G) ⦃csFM = Functor.CommShift.comp F G⦄
+          ≡ map {a = a} (map {a = a} f F) G
+    unfolding map
+    comp-map {Y} {a} f F G =
+        rw (Functor.comm_shift_iso-comp-hom-app F G a Y, Functor.map-comp G, Category.assoc)
 
     mod _ {ℓ₅} {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmA : HasZeroMorphisms 𝒜⦄
-        ⦃pzmC : (n : M) → PreservesZeroMorphisms (shift_functor 𝒞 n)⦄ ⦃ssFM : ShiftSequence F M⦄
-        ⦃pzmF : PreservesZeroMorphisms F⦄ where
-      pub preserves_zero_morphisms_shift : (n : M) → PreservesZeroMorphisms (shift F n)
-      preserves_zero_morphisms_shift n =
-          PreservesZeroMorphisms.of_iso ⦃pzmF₁ = preserves_zero_morphisms_comp _ F⦄ (iso_shift F n)
+        ⦃shiftDM : HasShift M 𝒟⦄ where
+      pub map_naturality :
+          {X Y : C} {a : M} (f : ShiftedHom 𝒞 X Y a) {F G : 𝒞 ⥤ 𝒟} (τ : F ⟹ G)
+          ⦃csFM : Functor.CommShift F M⦄ ⦃csGM : Functor.CommShift G M⦄
+          ⦃csτM : NatTrans.CommShift τ M⦄
+          → comp (map {a = a} f F) (mk₀ {M = M} 𝟘 in_refl ((⇓ τ).app Y)) (in_eq (zero-add a))
+            ≡ comp (mk₀ {M = M} 𝟘 in_refl ((⇓ τ).app X)) (map {a = a} f G) (in_eq (add-zero a))
+      unfolding map
+      map_naturality {X} {Y} {a} f {F} {G} τ =
+          let q : map {M = M} f F ≫ shift_functor 𝒟 a $₁ (⇓ τ).app Y
+              ≡ (⇓ τ).app X ≫ map {M = M} f G =
+            rw (Category.assoc, NatTrans.shift-app_comm τ a Y, NatTrans.naturality_assoc) in
+          comp-mk₀ {M = M} (map {M = M} f F) 𝟘 in_refl ((⇓ τ).app Y)
+          ∙ q
+          ∙ sym (mk₀-comp {M = M} 𝟘 in_refl ((⇓ τ).app X) (map {M = M} f G))
 
-      pub shift_map-zero :
-          (X Y : C) (n a a' : M) (ha' : n + a ≐ a') → shift_map F {X = X} {Y = Y} 𝟘 a a' ha' ≡ 𝟘
-      unfolding shift_map
-      shift_map-zero X Y n a a' ha' =
-          rw (map-zero (shift F a) ⦃pzmF = preserves_zero_morphisms_shift a⦄ X _, zero-comp)
+      pub map_naturality_1 :
+          {X Y : C} {a : M} (f : ShiftedHom 𝒞 X Y a) {F G : 𝒞 ⥤ 𝒟} (e : F ≅ᶠ G)
+          ⦃csFM : Functor.CommShift F M⦄ ⦃csGM : Functor.CommShift G M⦄
+          ⦃cseM : NatTrans.CommShift e.hom M⦄
+          → comp
+              (mk₀ {M = M} 𝟘 in_refl ((⇓ e.inv).app X))
+              (comp
+                (map {a = a} f F)
+                (mk₀ {M = M} 𝟘 in_refl ((⇓ e.hom).app Y))
+                (in_eq (zero-add a)))
+              (in_eq (add-zero a))
+            ≡ map {a = a} f G
+      map_naturality_1 {X} {a} f {G} e =
+          ap (λ g. comp (mk₀ {M = M} 𝟘 in_refl ((⇓ e.inv).app X)) g (in_eq (add-zero a)))
+            (map_naturality f e.hom)
+          ∙ mk₀-comp-mk₀_assoc {M = M} ((⇓ e.inv).app X) ((⇓ e.hom).app X) in_refl (map {M = M} f G)
+          ∙ ap (λ k. comp (mk₀ {M = M} 𝟘 in_refl k) (map {M = M} f G) (in_eq (add-zero a)))
+              (Iso.inv-hom-id-app e X)
+          ∙ mk₀-id-comp {M = M} 𝟘 in_refl (map {M = M} f G)
 
-    pub additive_shift {ℓ₅} :
-        {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃paA : Preadditive 𝒜⦄ ⦃addC : (n : M) → Additive (shift_functor 𝒞 n)⦄
-        ⦃ssFM : ShiftSequence F M⦄ ⦃addF : Additive F⦄ (n : M)
-        → Additive (shift F n)
-    additive_shift n = Additive.of_iso ⦃addF = additive_comp (shift_functor 𝒞 n) F⦄ (iso_shift F n)
+      pub map_naturality_2 :
+          {X Y : C} {a : M} (f : ShiftedHom 𝒞 X Y a) {F G : 𝒞 ⥤ 𝒟} (e : F ≅ᶠ G)
+          ⦃csFM : Functor.CommShift F M⦄ ⦃csGM : Functor.CommShift G M⦄
+          ⦃cseM : NatTrans.CommShift e.hom M⦄
+          → comp
+              (mk₀ {M = M} 𝟘 in_refl ((⇓ e.hom).app X))
+              (comp
+                (map {a = a} f G)
+                (mk₀ {M = M} 𝟘 in_refl ((⇓ e.inv).app Y))
+                (in_eq (zero-add a)))
+              (in_eq (add-zero a))
+            ≡ map {a = a} f F
+      map_naturality_2 f e =
+          map_naturality_1 f (Iso.symm e) ⦃cseM = NatTrans.CommShift.of_iso_symm e M⦄
 
-  pub mod ShiftSequence where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-        {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄
-        ⦃𝒜 : Category {ℓ₃, ℓ₆} A⦄ where
-      mod _ {ℓ₇} {F : 𝒞 ⥤ 𝒜} {π : 𝒞 ⥤ 𝒟} {H : 𝒟 ⥤ 𝒜} (e : π ⋙ H ≅ᶠ F) (M : Type ℓ₇) ⦃cM : Coded M⦄
-          ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ ⦃shiftDM : HasShift M 𝒟⦄
-          ⦃csπM : CommShift π M⦄ ⦃ssHM : ShiftSequence H M⦄ where
-        -- Given an isomorphism `π ⋙ H ≅ F`, where `π` is a functor which commutes
-        -- with the shift by `M` and `H` is equipped with a shift sequence,
-        -- then this is the shift sequence for `F` induced by composition.
-        abbrev pub left_comp : ShiftSequence F M
-        left_comp = record {
-          sequence = λ n. π ⋙ shift H n;
-          iso_zero = iso_whisker_left π (iso_shift_zero H M) ≪≫ e;
-          shift_iso = λ n a a' ha'.
-              Iso.symm (associator (shift_functor 𝒞 n) π (shift H a))
-              ≪≫ iso_whisker_right (comm_shift_iso π n) (shift H a)
-              ≪≫ associator π (shift_functor 𝒟 n) (shift H a)
-              ≪≫ iso_whisker_left π (shift_iso H n a a' ha');
-          shift_iso_zero' =
-              unfold CategoryStruct-comp in
-              λ _. in_eq (Iso.ext (NatTrans.ext' (
-                  fun_ext λ _.
-                    simp (comm_shift_iso-zero, CommShift.iso_zero-hom-app, shift_iso-zero-hom-app _,
-                        Category.id-comp, Category.comp-id, Category.assoc, ← map-comp,
-                        Iso.inv-hom-id-app)
-                      refl)));
-          shift_iso_add' =
-              unfold CategoryStruct-comp in
-              λ n m a a' a'' ha' ha''. in_eq (Iso.ext (NatTrans.ext' (
-                  fun_ext λ x.
-                    simp (whisker_left-app π, whiskering_right-obj-map _ _ _ (shift H a),
-                        whiskering_right-obj-map _ _ _ (shift H a'), whisker_right-app)
-                      (simp (comm_shift_iso-add π m n,
-                          CommShift.iso_add-hom-app {A = M} {F = π} (comm_shift_iso π m)
-                            (comm_shift_iso π n),
-                          any_proof (λ q. (⇓ (shift_iso H (m + n) a a'' q).hom).app (π.obj x))
-                            (shift_iso-add-hom-app H n m a a' a'' (in_eq ha') (in_eq ha'')
-                              (π.obj x)))
-                        (simp (Category.id-comp ⦃i = 𝒜⦄, Category.id-comp ⦃i = 𝒟⦄,
-                            Category.comp-id ⦃i = 𝒜⦄, Category.comp-id ⦃i = 𝒟⦄, ← map-comp_assoc,
-                            Category.assoc ⦃i = 𝒜⦄, Category.assoc ⦃i = 𝒟⦄, Iso.inv-hom-id-app)
-                          (simp (map-comp ⦃𝒟 = 𝒜⦄, map-comp π, Category.assoc ⦃i = 𝒜⦄,
-                              Category.assoc ⦃i = 𝒟⦄,
-                              shift_iso-hom_naturality_assoc H n a a' (in_eq ha'))
-                            refl))))));
-        }
+      pub map-comp :
+          {X Y Z : C} {a b c : M} (f : ShiftedHom 𝒞 X Y a) (g : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+          (F : 𝒞 ⥤ 𝒟) ⦃csFM : Functor.CommShift F M⦄
+          → map {a = c} (comp f g h) F ≡ comp (map {a = a} f F) (map {a = b} g F) h
+      unfolding comp map
+      map-comp {Z} {a} {b} {c} f g h F =
+          let s = shift_functor_add' 𝒞 b a c h in
+          simp (Functor.map-comp, Category.assoc, ← Functor.comm_shift_iso-hom_naturality_assoc F)
+            (rw (Functor.comm_shift_iso-add' F h, Functor.CommShift.iso_add'-hom-app h _ _ Z,
+              ← Functor.map-comp_assoc F ((⇓ s.inv).app Z) ((⇓ s.hom).app Z),
+              Iso.inv-hom-id-app s Z,
+              ← Functor.map-comp_assoc F (shift_functor 𝒞 a $₁ g) (𝟙⟨ 𝒞 ⟩ _), Category.comp-id,
+              ← Functor.map-comp_assoc F))
 
-        pub left_comp-sequence : (n : M) → left_comp.sequence n ≡ π ⋙ shift H n
-        left_comp-sequence n = refl
+      pub map-add :
+          ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ {X Y : C} {a : M} (α₁ α₂ : ShiftedHom 𝒞 X Y a)
+          (F : 𝒞 ⥤ 𝒟) ⦃csFM : Functor.CommShift F M⦄ ⦃addF : Functor.Additive F⦄
+          → map {a = a} (α₁ + α₂) F ≡ map {a = a} α₁ F + map {a = a} α₂ F
+      unfolding map
+      map-add α₁ α₂ F = rw (Functor.map-add F, Preadditive.add-comp)
 
-        pub left_comp-iso_zero : left_comp.iso_zero ≡ iso_whisker_left π (iso_shift_zero H M) ≪≫ e
-        left_comp-iso_zero = refl
+      pub map-zero :
+          ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ {X Y : C} {a : M} (F : 𝒞 ⥤ 𝒟)
+          ⦃csFM : Functor.CommShift F M⦄ ⦃addF : Functor.Additive F⦄
+          → map {X = X} {Y = Y} {a = a} 𝟘 F ≡ 𝟘
+      unfolding map
+      map-zero F = rw (Functor.map-zero F, mathlib.Prelude.Category.zero-comp)
 
-        pub left_comp-shift_iso : (n a a' : M) (ha' : n + a ≐ a')
-            → left_comp.shift_iso n a a' ha'
-              ≡ Iso.symm (associator (shift_functor 𝒞 n) π (shift H a))
-                ≪≫ iso_whisker_right (comm_shift_iso π n) (shift H a)
-                ≪≫ associator π (shift_functor 𝒟 n) (shift H a)
-                ≪≫ iso_whisker_left π (shift_iso H n a a' ha')
-        left_comp-shift_iso n a a' ha' = refl
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddMonoid M⦄ ⦃shiftCM : HasShift M 𝒞⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ where
+    pub comp-smul :
+        ⦃linRC' : (a : M) → Functor.Linear R (shift_functor 𝒞 a)⦄ {X Y Z : C} (r : R) {a b c : M}
+        (α : ShiftedHom 𝒞 X Y a) (β : ShiftedHom 𝒞 Y Z b) (h : b + a ≐ c)
+        → comp α (r • β) h ≡ r • comp α β h
+    unfolding comp
+    comp-smul r α β h = rw (Functor.map-smul, Linear.smul-comp, Linear.comp-smul)
 
-      abbrev pub comp_of_comm_shift {ℓ₇} :
-          {π : 𝒞 ⥤ 𝒟} {H : 𝒟 ⥤ 𝒜} (M : Type ℓ₇) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
-          ⦃shiftCM : HasShift M 𝒞⦄ ⦃shiftDM : HasShift M 𝒟⦄ ⦃csπM : CommShift π M⦄
-          ⦃ssHM : ShiftSequence H M⦄
-          → ShiftSequence (π ⋙ H) M
-      comp_of_comm_shift {π} {H} M = left_comp {H = H} (Iso.refl (𝒞 ⥤ᶜ 𝒜) (π ⋙ H)) M
+    pub smul-comp :
+        {X Y Z : C} (r : R) {a b c : M} (α : ShiftedHom 𝒞 X Y a) (β : ShiftedHom 𝒞 Y Z b)
+        (h : b + a ≐ c)
+        → comp (r • α) β h ≡ r • comp α β h
+    unfolding comp
+    smul-comp r α β h = Linear.smul-comp _ _ _ r α _
 
-pub from Functor.ShiftSequence use coded as Functor-ShiftSequence-coded
+    pub mk₀-smul : {X Y : C} (m₀ : M) (hm₀ : m₀ ≐ 𝟘) (r : R) {f : X ⟶⟨ 𝒞 ⟩ Y}
+        → mk₀ m₀ hm₀ (r • f) ≡ r • mk₀ m₀ hm₀ f
+    unfolding mk₀
+    mk₀-smul m₀ hm₀ r {f} = Linear.smul-comp _ _ _ r f _
+
+  pub map-smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄
+      ⦃shiftCM : HasShift M 𝒞⦄ ⦃shiftDM : HasShift M 𝒟⦄ {R : Type ℓ₆} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ ⦃linRD : Linear R 𝒟⦄
+      {X Y : C} (r : R) {a : M} (α : ShiftedHom 𝒞 X Y a) (F : 𝒞 ⥤ 𝒟) ⦃csFM : Functor.CommShift F M⦄
+      ⦃linRF : Functor.Linear R F⦄
+      → map {a = a} (r • α) F ≡ r • map {a = a} α F
+  unfolding map
+  map-smul r α F = rw (Functor.map-smul F r α, Linear.smul-comp _ _ _ r (F $₁ α) _)
 
 -- ── rulesets
-pub ruleset simps = (Functor.shift_iso-zero-hom-app, Functor.shift_iso-hom_naturality,
-    Functor.shift_iso-hom_naturality_assoc, Functor.iso_shift-hom_naturality,
-    Functor.shift_iso-zero-inv-app, Functor.shift_map-zero)
-
-pub ruleset unmarked = (Functor.preserves_zero_morphisms_shift, Functor.additive_shift,
-    Functor.ShiftSequence.comp_of_comm_shift)
+pub ruleset simps = (ShiftedHom.neg-comp, ShiftedHom.mk₀-comp-mk₀, ShiftedHom.mk₀-comp-mk₀_assoc,
+    ShiftedHom.mk₀-id-comp, ShiftedHom.map_naturality_1, ShiftedHom.map_naturality_2,
+    ShiftedHom.mk₀-add, ShiftedHom.comp-mk₀-id, ShiftedHom.mk₀-smul, ShiftedHom.comp-smul,
+    ShiftedHom.zero-comp, ShiftedHom.map-add, ShiftedHom.comp-neg, ShiftedHom.comp-add,
+    ShiftedHom.comp-zero, ShiftedHom.map-smul, ShiftedHom.id-map, ShiftedHom.map-mk₀,
+    ShiftedHom.add-comp, ShiftedHom.hom_equiv_apply, ShiftedHom.mk₀-zero, ShiftedHom.smul-comp,
+    ShiftedHom.map-zero, ShiftedHom.mk₀-neg)

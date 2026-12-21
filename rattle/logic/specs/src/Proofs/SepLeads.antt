@@ -3,135 +3,60 @@
 
 -- Lemmas that a definition of this library is built from. They aren't trusted.
 
-mod SepLeads {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use ◌or◌
-from RattleAssertions.Quantifiers use exists
-from RattleLanguage.Types use Declarations
+mod SepMilestones {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, ◌∗◌, ◌⊢◌
 from RattleMemory.Memory use ThreadId
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    applied, assoc, assuming, choosing₁, comm, for_each_beside₁, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
-from RattleSpecs.Proofs.SepMilestones {𝓁} use excused_beside, free_beside
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_all, for_each, picking, there_is
-from RattleSpecs.Proofs.SepRule {𝓁} use no_shift, shift_beside
-from RattleSpecs.Proofs.SepScript {𝓁} use by, cases, exact, from, ◌>>◌
-from RattleTriples.Leading {𝓁} use
-    Leads, System, by_cases, by_ghost, by_jumping, by_repeating, by_step, by_waiting, by_way_of,
-    ghostly, retry
-from RattleTriples.Memory {𝓁} use Machine
-from RattleTriples.Milestones {𝓁} use free
-from RattleTriples.Obligations use News
-from RattleTriples.Rule {𝓁} use Logic, shift
-from std.List use [], ◌∷◌
+    applied, assoc, assuming, comm, emp_objective, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use or_objective
+from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
+from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, for_each_beside
+from RattleTriples.Memory {𝓁} use Machine, all_joined
+from RattleTriples.Milestones {𝓁} use
+    excused, farewell, free, gone, posted, public, reached, receipt, visible
+from RattleTriples.Obligations use
+    Milestone, News, Obligation, Patience, are_joined, is_kept, is_leaving, is_noticed, is_visible,
+    no_milestone
 
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  pub shift_ghostly : (P : Assertion) → shift P ⊢ ghostly P
-  unfolding ghostly
-  shift_ghostly P = assuming _ _ _ (shift_beside _ _ _ (comm _ _ ⨾ no_shift))
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
+  pub farewell_objective : (o : Obligation) → Objective (farewell o)
+  unfolding farewell
+  farewell_objective o = exists_objective λ q. variable_objective _ _ _ _
 
-  pub at_once : {P : Assertion} → P ⊢ ghostly P
-  at_once = no_shift ⨾ shift_ghostly _
+  pub reached_objective : (m : Milestone) → Objective (reached m)
+  unfolding gone visible posted all_joined
+  reached_objective (is_kept o) =
+      or_objective (exists_objective λ i. M.retired.entry_objective _ _) (farewell_objective o)
+  reached_objective (is_leaving t) = exists_objective λ z. farewell_objective z.0
+  reached_objective are_joined = exists_objective λ q. variable_objective _ _ _ _
+  reached_objective (is_visible zero) = emp_objective
+  reached_objective (is_visible (suc n)) = exists_objective λ z. variable_objective _ _ _ _
+  reached_objective (is_noticed i m) = exists_objective λ q. variable_objective _ _ _ _
+  reached_objective no_milestone = exists_objective λ _. emp_objective
 
-  pub ghostly_beside : (P F Q : Assertion) → P ∗ F ⊢ ghostly Q → ghostly P ∗ F ⊢ ghostly Q
-  unfolding ghostly
-  ghostly_beside P F Q e = assuming _ _ _ (
-      mono (comm _ _) itself
-      ⨾ assoc _ _ _
-      ⨾ mono itself (applied _)
-      ⨾ comm _ _
-      ⨾ shift_beside _ _ _ (assoc _ _ _ ⨾ comm _ _ ⨾ mono e itself ⨾ applied _))
+  pub public_objective : (n : ℕ) (m : Milestone) → Objective (public n m)
+  public_objective n m = exists_objective λ z. reached_objective (is_noticed z.0 m)
 
-  mod _ {me : ThreadId} {X : System} where
-    abbrev pub implies : (I O : X.State → Assertion) → ((s : X.State) → I s ⊢ O s) → Leads me X I O
-    implies I O e = by_ghost I O λ s. e s ⨾ at_once
+  pub receipt_objective : (o : Obligation) → Objective (receipt o)
+  receipt_objective o = or_objective (public_objective _ _) (exists_objective λ _. emp_objective)
 
-    abbrev pub leads_from : {K O : X.State → Assertion} (I : X.State → Assertion)
-        → ((s : X.State) → I s ⊢ K s)
-        → Leads me X K O
-        → Leads me X I O
-    leads_from {K} {O} I e = by_way_of I O K (implies I K e)
+  pub excused_beside :
+      {Q : Assertion} (me : ThreadId) (own : Patience) (news : News) (P F : Assertion)
+      → P ∗ F ⊢ Q
+      → excused me own news P ∗ F ⊢ excused me own news Q
+  excused_beside me own news P F e = for_each_beside _ _ λ z. choosing _ z (
+      assoc _ _ _
+      ⨾ mono itself (
+          assoc _ _ _
+          ⨾ mono itself (
+              assuming _ _ _
+                (mono (comm _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (applied _) ⨾ comm _ _ ⨾ e))))
 
-    pub leads_to : {I K : X.State → Assertion} (O : X.State → Assertion)
-        → Leads me X I K
-        → ((s : X.State) → K s ⊢ O s)
-        → Leads me X I O
-    leads_to {I} {K} O d e = by_way_of I O K d (implies K O e)
-
-  abbrev pub image : {A B : Type 0} (link : A → B → Assertion) → (A → Assertion) → B → Assertion
-  image link I y = exists λ x. I x ∗ link x y
-
-  pub image_mono : {A B : Type 0} (link : A → B → Assertion) (I O : A → Assertion)
-      → ((x : A) → I x ⊢ O x)
-      → (y : B) → image link I y ⊢ image link O y
-  image_mono link I O e y = for_each λ x. choosing _ x (mono (e x) itself)
-
-  pub image_or : {A B : Type 0} (link : A → B → Assertion) (I O : A → Assertion) (y : B)
-      → image link (λ x. I x or O x) y ⊢ image link I y or image link O y
-  image_or link I O y = for_each λ x. by do
-    from [ "either", "link" ]
-    cases "either" itself (exact [ "either", "link" ] (choosing _ x itself ⨾ on_left _))
-    exact [ "either", "link" ] (choosing _ x itself ⨾ on_right _)
-
-  -- A step of X, to I, is one or more of Y.
-  pub record Matched (me : ThreadId) (X Y : System) (link : X.State → Y.State → Assertion)
-      (I : X.State → Assertion) : Type (𝓁 + 2) where
-    pub Next : Y.State → Assertion
-    pub step : (y : Y.State) → image link (X.rule I) y ⊢ Y.rule Next y
-    pub rest : Leads me Y Next (image link I)
-
-  mod _ {me : ThreadId} (X Y : System) (link : X.State → Y.State → Assertion)
-      (repeats : X.MayRepeat → Y.MayRepeat) (no_jump : X.Jump → ⊥)
-      (matched : (I : X.State → Assertion) → Matched me X Y link I) where
-    pub retry_matched :
-        (own : RattleTriples.Obligations.Patience) (Top : News → X.State → Assertion)
-        (latest : News) (y : Y.State)
-        → image link (retry me X own Top latest) y
-          ⊢ retry me Y own (λ news. (matched (Top news)).Next) latest y
-    retry_matched own Top latest y = for_each λ x. excused_beside _ _ _ _ _ (
-        for_all λ later. assuming _ _ _ (
-          mono (comm _ _ ⨾ mono itself (picking _ later)) itself
-          ⨾ assoc _ _ _
-          ⨾ mono itself (applied _)
-          ⨾ comm _ _
-          ⨾ there_is (λ s. X.rule (Top later) s ∗ link s y) x
-          ⨾ (matched (Top later)).step y))
-
-    pub free_matched : (Top : X.State → Assertion) (y : Y.State)
-        → image link (λ s. free me (X.rule Top s)) y ⊢ free me (Y.rule (matched Top).Next y)
-    free_matched Top y =
-        for_each
-          λ x. free_beside me _ _ (there_is (λ s. X.rule Top s ∗ link s y) x ⨾ (matched Top).step y)
-
-    unfoldable pub translate :
-        (I O : X.State → Assertion) → Leads me X I O → Leads me Y (image link I) (image link O)
-    translate _ _ (by_ghost I O e) =
-        by_ghost _ _ λ y.
-          for_each λ x. mono (e x) itself ⨾ ghostly_beside _ _ _ (choosing _ x itself ⨾ at_once)
-    translate _ _ (by_step I O e) =
-        by_way_of _ _ (matched O).Next
-          (by_step _ (matched O).Next λ y. image_mono link I (X.rule O) e y ⨾ (matched O).step y)
-          (matched O).rest
-    translate _ _ (by_way_of I O K one two) =
-        by_way_of _ _ (image link K) (translate I K one) (translate K O two)
-    translate _ _ (by_cases I O A K e each) =
-        by_cases _ _ A (λ c. image link (K c))
-          (λ y.
-            for_each λ x.
-              mono (e x) itself ⨾ for_each_beside₁ _ _ λ c. choosing₁ _ c (choosing _ x itself))
-          λ c. translate (K c) O (each c)
-    translate _ _ (by_waiting I O own Top news e body) =
-        by_waiting _ _ own (λ latest. (matched (Top latest)).Next) news
-          (λ y. image_mono link I (retry me X own Top news) e y ⨾ retry_matched own Top news y)
-          λ latest. by_way_of _ _ _ (matched (Top latest)).rest (
-            leads_to _ (translate _ _ (body latest)) λ y.
-              image_or link O (retry me X own Top latest) y
-              ⨾ either (on_left _) (retry_matched own Top latest y ⨾ on_right _))
-    translate _ _ (by_repeating I O may Top e body) =
-        by_repeating _ _ (repeats may) (matched Top).Next
-          (λ y. image_mono link I (λ s. free me (X.rule Top s)) e y ⨾ free_matched Top y)
-          (by_way_of _ _ _ (matched Top).rest (
-            leads_to _ (translate _ _ body) λ y.
-              image_or link O (λ s. free me (X.rule Top s)) y
-              ⨾ either (on_left _) (free_matched Top y ⨾ on_right _)))
-    translate _ _ (by_jumping _ _ _ j _ _) = absurd (no_jump j)
+  pub free_beside :
+      {Q : Assertion} (me : ThreadId) (P F : Assertion) → P ∗ F ⊢ Q → free me P ∗ F ⊢ free me Q
+  free_beside me P F e =
+      assoc _ _ _
+      ⨾ mono itself (
+          assuming _ _ _
+            (mono (comm _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (applied _) ⨾ comm _ _ ⨾ e))

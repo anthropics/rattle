@@ -1,157 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How errors pass through one operation.
-
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.lemmas.specs.Integers use IsLight-color, die, fraction, never_ties
+from Rattle.lemmas.specs.Lengths use
+    coordinates, direction, length-≤, length_nonneg, length_squared, unit_of
+from Rattle.lemmas.specs.Linear use atom, follows, linear, of_≡, square, to_≡, ◌&◌, ◌✕◌
+from Rattle.lemmas.specs.Outcomes.March use buried, escapes, fate, struck
+from Rattle.lemmas.specs.Outcomes.Merely use either, ◌>>=◌
+from Rattle.lemmas.specs.Reals use by_margin, max_above
+from Rattle.optics.specs.Light use
+    Dice, Escapes, after, black, on_sphere, radiance, sunlight, things
+from Rattle.optics.specs.May use May, ◌∈◌
+from Rattle.optics.specs.Solids use Ray, StartsIn, Strikes, Touches, aim, ball
+from Rattle.optics.specs.Space use
+    Vec, color, length, max, vec, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌/◌, ◌<◌, ◌·◌, ◌≤◌, ◌⊕◌, ◌⊖◌, ◌⊙◌,
+    ◌⊛◌
+from Rattle.optics.types use Scene, Thing
+from reals.Field.CompleteField use ◌#◌
+from reals.Field.FieldLaws use <_cotrans, ≤_of_<, ≤_refl
+from reals.Field.Strict use <_of_part_of_gap
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst⁻¹, ◌≡◌
+-- If ε > 0, every step of the spec merely has an outcome. So a program needn't trace a ray whose
+-- outcome doesn't matter.
+pub mod Heights
+pub mod March
+pub mod Merely
 use Prim.Native.Nat as Nat
-from Rattle.lemmas.specs.Floats use
-    IsFinite, Rounds, add_rounds, cast_rounds, div_rounds, huge, int_rounds, limits, mul_add_rounds,
-    mul_rounds, rat-neg, real, rounding_error, sqrt_rounds, sub_rounds, tiny
-from Rattle.lemmas.specs.Prelude use
-    Float, Format, In, abs, abs-≤, ap, atom, down, false, fin, follows, linear, multiple, neg,
-    of_int, of_≡, prec, rat, rounded, sqrt, sqrt-mul-sqrt_of_nonneg, sqrt_nonneg, up, whole, ℕ, ℝ,
-    ℝ_algebra, ℝ_field, ℤ, ≤_of_≡, ≤±-abs, ≤±_cancel, 𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌∙◌, ◌≤±◌,
-    ◌≤◌, ◌≺◌, ◌✕◌
-from Rattle.lemmas.specs.Reals use bit, gap_of_squares, ◌✕±◌
-from RattleFloats.Proofs.FloatOps use neg_val
-from RattleFloats.Proofs.Whole use int
-from RattleFloats.Value use val
-use RattleIeee.Arithmetic as Ieee
-from reals.Solver.Order use abs-mul
+pub from Rattle.lemmas.specs.Integers use IsLight
 
--- The float a stands for the real x.
-pub record Near (size error : ℝ) (a : Float) (x : ℝ) : Type 0 where
-  pub 0 : IsFinite a
-  pub 1 : (x ≤± size) × (real a - x ≤± error)
+abbrev pub SomeLight : May Vec → Type 1
+SomeLight step = ∥ ((light : Vec) × (light ∈ step) × IsLight light) ∥₁
 
--- What one rounding adds to the error, for each unit of size. It has an eighth to spare,
-abbrev pub ulp : Format → ℝ
-ulp f = bit (prec f) * rat (9 // 8)
+pub IsLight-black : IsLight black
+IsLight-black = (≤_refl 𝟘, ≤_refl 𝟘, ≤_refl 𝟘)
 
--- which covers underflow, and the rounding of the error itself.
-abbrev pub Fits : (size error : ℝ) → Type 0
-Fits size error = In (whole 8 * error + tiny) huge size
+pub no_tie : (face gloss : ℕ) → die face # fraction gloss
+no_tie face gloss = elim (never_ties face gloss) [
+  | inl gap ↦ inl (by_margin 25 gap)
+  | inr gap ↦ inr (by_margin 25 gap)
+]
 
-mod _ where
-  unfolding follows
+mod _ (ε : ℝ) (thick : 𝟘 < ε) where
+  -- If v is too short to have a direction, any will do.
+  pub some_aim :
+      (from v : Vec) → ∥ ((ray : Ray) × (ray ∈ aim ε from v) × (length ray.toward ≡ 𝟙)) ∥₁
+  unfolding aim follows
+  some_aim from v =
+      either
+        (<_cotrans 𝟘 (ε / 2) (length v)
+          (<_of_part_of_gap 2 _ _ 𝟘 (ε / 2) thick (linear sign (reify atom))))
+        (λ long.
+          let (n, unit, exact) = direction v long in
+          toward n unit
+            (subst⁻¹ (ball v ε) exact (length-≤ (v ⊖ v) sign (linear (square ε) (reify atom)))))
+        λ short.
+          let small = ≤_of_< _ _ short in
+          let facts =
+            small ✕ (small & length_nonneg v)
+            & length_nonneg v ✕ (coordinates v).0
+            & of_≡ (length_squared v) in
+          toward (vec 𝟙 𝟘 𝟘) (unit_of (vec 𝟙 𝟘 𝟘) (to_≡ (linear tt (reify atom))))
+            (length-≤ (vec 𝟙 𝟘 𝟘 ⊛ length v ⊖ v) sign (linear facts (reify atom)))
+    where
+      sign : 𝟘 ≤ ε
+      sign = ≤_of_< _ _ thick
 
-  -- Any float stands for its own value.
-  pub Near-self : (size : ℝ) (a : Float) → IsFinite a → real a ≤± size → Near size 𝟘 a (real a)
-  Near-self size a finite small = (finite, linear small (reify atom))
+      toward : (n : Vec)
+          → length n ≡ 𝟙
+          → n ⊛ length v ∈ ball v ε
+          → ∥ ((ray : Ray) × (ray ∈ aim ε from v) × (length ray.toward ≡ 𝟙)) ∥₁
+      toward n unit close = ∣ (record { from = from; toward = n }, (refl, unit, close), unit) ∣₁
 
-  pub Near-literal : (f : Format) (m : ℕ) (e : ℤ) (x : ℝ)
-      → (𝟘 ≤ x) × (rat ((m Nat.* up e) // down e) - x ≤± ulp f * x)
-      → Near x (ulp f * x) (fin false m e) x
-  unfolding val
-  Near-literal f m e x h = (tt, linear h (reify atom))
+  pub escapes_or_touches : (scene : Scene) (ray : Ray)
+      → length ray.toward ≡ 𝟙
+      → ∥ (
+          Escapes scene ray
+          ⊎ ((it : Thing) × (it ∈ things scene) × (t : ℝ) × Touches ε ray it.shape t)) ∥₁
+  unfolding StartsIn Strikes
+  escapes_or_touches scene ray unit = fate ε thick ray unit scene >>= elim [
+    | escapes free ↦ ∣ inl free ∣₁
+    | buried it member starts ↦ ∣ inr (it, member, starts.1, starts.2) ∣₁
+    | struck it member t _ _ hit ↦ ∣ inr (it, member, t, hit.1.0) ∣₁
+  ]
 
-  pub Near-round : {f : Format} {a : Float} {y : ℝ}
-      → Rounds f a y
-      → {s e x : ℝ} → (x ≤± s) × (y - x ≤± e)
-      → Fits s e
-      → Near s (e + ulp f * s) a x
-  Near-round {f} step {s} {e} h fits =
-      let (finite, error) = rounding_error step (s + e) (linear (h & fits) (reify atom)) in
-      (finite, linear (h & error & (limits f).0 ✕ fits.0) (reify atom))
+  pub some_sunlight : (scene : Scene) (sun p n : Vec) → SomeLight (sunlight ε scene sun p n)
+  unfolding sunlight follows
+  some_sunlight scene sun p n = do
+    (ray, aimed, unit) ← some_aim p sun
+    let cosine = max (ray.toward · n) 𝟘
+    let signs = IsLight-color scene.sun.color ✕ (max_above (ray.toward · n) 𝟘).1
+    either (escapes_or_touches scene ray unit)
+        (λ free. ∣ (color scene.sun.color ⊛ cosine, (ray, aimed, inl (free, refl)),
+          linear signs (reify atom)) ∣₁)
+        λ (it, member, t, touch).
+          ∣ (black, (ray, aimed, inr (it, member, (t, tt, (touch, refl)))), IsLight-black) ∣₁
 
-  pub Near-int : (f : Format) (n : ℤ) (s : ℝ)
-      → (rat (int n) ≤± s) × Fits s 𝟘
-      → Near s (𝟘 + ulp f * s) (of_int f n) (rat (int n))
-  Near-int f n s (small, fits) = Near-round (int_rounds f n) (linear small (reify atom)) fits
-
-mod _ (f : Format) {s e : ℝ} {a : Float} {x : ℝ} (h : Near s e a x) where
-  unfolding follows
-
-  pub Near-neg : Near s e (RattleIeee.Float.neg a) (neg x)
-  Near-neg =
-      let (finite, value) = neg_val a h.0 in
-      (finite, linear (h.1 & of_≡ (ap rat value ∙ rat-neg (val a))) (reify atom))
-
-  pub Near-cast : Fits s e → Near s (e + ulp f * s) (rounded f a) x
-  Near-cast = Near-round (cast_rounds f a h.0) h.1
-
-  -- A root or a quotient z is checked by multiplying back. The caller says how good it is to be.
-  pub Near-sqrt : (size error z : ℝ)
-      → (In 𝟘 size z × (tiny ≤ error))
-        × ((e ≤ x) × (x - z * z ≤± (error - tiny) * z - e))
-        × Fits size error
-      → Near size (error + ulp f * size) (Ieee.sqrt f a) z
-  Near-sqrt size error z (signs, back, fits) =
-      let sign : 𝟘 ≤ real a = linear (h.1 & back) (reify atom) in
-      let (_, cut, step) = sqrt_rounds f a h.0 sign in
-      let root = sqrt_nonneg (real a) in
-      let gap : sqrt (real a) - z ≤± error - tiny =
-        gap_of_squares (linear (root & signs) (reify atom)) (
-          linear (h.1 & back & root ✕ signs.1 & of_≡ (sqrt-mul-sqrt_of_nonneg _ sign))
-            (reify atom)) in
-      Near-round step (linear (signs & cut & gap) (reify atom)) fits
-
-  -- A quotient by a small number may be far off, but multiplying it back comes close.
-  pub div_undone : (b : Float)
-      → IsFinite b
-      → In (bit 60) (whole 2) (abs (real b)) × (s * bit 60 ≤ 𝟙) × Fits s (e + tiny)
-      → IsFinite (Ieee.div f a b) × (real b * real (Ieee.div f a b) - x ≤± e + ulp f * s)
-  div_undone b finite (divisor, small, fits) =
-      let (k, inverse, step) = div_rounds f a b h.0 finite λ is_zero.
-        linear (divisor & abs-≤ (real b) 𝟘 (linear (of_≡ is_zero) (reify atom))) (reify atom) in
-      let cancels : abs (real b) * abs k ≤ 𝟙 =
-        rw (← abs-mul ℝ_algebra (real b) k) (abs-≤ _ _ (linear (of_≡ inverse) (reify atom))) in
-      let top : real a ≤± s + e = linear h.1 (reify atom) in
-      let most : abs k * bit 60 ≤ 𝟙 = linear (cancels & divisor.0 ✕ ≤±-abs k) (reify atom) in
-      let (finite, error) =
-        rounding_error step ((s + e) * abs k)
-          (top ✕± ≤±-abs k, linear (top ✕ most & small & fits) (reify atom)) in
-      (finite,
-        linear
-          (h.1.1
-            & multiple (real a) (of_≡ inverse)
-            & ≤±-abs (real b) ✕± error
-            & (limits f).0
-            & (limits f).0 ✕ (top ✕ cancels & divisor & fits.0))
-          (reify atom))
-
-mod _ (f : Format) {s e t g : ℝ} {a b : Float} {x y : ℝ} (h : Near s e a x) (k : Near t g b y) where
-  unfolding follows
-
-  pub Near-add :
-      Fits (s + t) (e + g) → Near (s + t) (e + g + ulp f * (s + t)) (Ieee.add f a b) (x + y)
-  Near-add = Near-round (add_rounds f a b h.0 k.0) (linear (h.1 & k.1) (reify atom))
-
-  pub Near-sub :
-      Fits (s + t) (e + g) → Near (s + t) (e + g + ulp f * (s + t)) (Ieee.sub f a b) (x - y)
-  Near-sub = Near-round (sub_rounds f a b h.0 k.0) (linear (h.1 & k.1) (reify atom))
-
-  pub Near-mul :
-      let error = e * (t + g) + s * g in
-      Fits (s * t) error → Near (s * t) (error + ulp f * (s * t)) (Ieee.mul f a b) (x * y)
-  Near-mul =
-      Near-round (mul_rounds f a b h.0 k.0)
-        (h.1.0 ✕± k.1.0, linear (h.1.0 ✕± k.1.1 & h.1.1 ✕± k.1.0 & h.1.1 ✕± k.1.1) (reify atom))
-
-  pub Near-mul_add : {u d z : ℝ} {c : Float}
-      → Near u d c z
-      → let error = e * (t + g) + s * g + d in
-        Fits (s * t + u) error
-        → Near (s * t + u) (error + ulp f * (s * t + u)) (Ieee.mul_add f a b c) (x * y + z)
-  Near-mul_add {c} term = Near-round (mul_add_rounds f a b h.0 k.0 c term.0) (
-      linear (term.1 & h.1.0 ✕± k.1.0 & h.1.0 ✕± k.1.1 & h.1.1 ✕± k.1.0 & h.1.1 ✕± k.1.1)
-        (reify atom))
-
-  pub Near-add_product : {u d z : ℝ} {c : Float}
-      → Near u d c z
-      → let error = e * (t + g) + s * g + d in
-        Fits (s * t + u) error
-        → Near (s * t + u) (error + ulp f * (s * t + u)) (Ieee.mul_add f a b c) (z + x * y)
-  Near-add_product term fits = let it = Near-mul_add term fits in (it.0, linear it.1 (reify atom))
-
-  pub Near-div : (size error z : ℝ)
-      → ((x ≤± s → z ≤± size) × (𝟘 ≤ error))
-        × ((g ≺ y) × (x - z * y ≤± error * (y - g) - e - size * g))
-        × Fits size error
-      → Near size (error + ulp f * size) (Ieee.div f a b) z
-  Near-div size error z ((small, sign), back, fits) =
-      let positive : 𝟘 ≺ real b = linear (k.1 & back.0) (reify atom) in
-      let (_, inverse, step) = div_rounds f a b h.0 k.0 λ is_zero. positive (≤_of_≡ _ _ is_zero) in
-      let facts =
-        h.1.1 & back.1 & multiple (real a) (of_≡ inverse) & small h.1.0 ✕± k.1.1 & sign ✕ k.1.1 in
-      Near-round step (small h.1.0, ≤±_cancel _ _ _ positive (linear facts (reify atom))) fits
+  pub some_radiance : (scene : Scene) (sun : Vec) (left : ℕ) (dice : Dice) (ray : Ray)
+      → ((i gloss : ℕ) → dice i # whole gloss / 255)
+      → length ray.toward ≡ 𝟙
+      → SomeLight (radiance ε scene sun left dice ray)
+  unfolding radiance follows
+  some_radiance scene sun zero dice ray untied unit = ∣ (black, refl, IsLight-black) ∣₁
+  some_radiance scene sun (suc left) dice ray untied unit =
+      let onward =
+        λ (next : Ray). some_radiance scene sun left (after 3 dice) next λ i. untied (3 Nat.+ i) in
+      fate ε thick ray unit scene >>= elim [
+        | escapes free ↦ ∣ (_, inl (free, refl), IsLight-color scene.sky) ∣₁
+        | buried it member starts ↦
+            ∣ (black, inr (inl (it, member, (starts, refl))), IsLight-black) ∣₁
+        | struck it member t p n hit ↦
+            let shaded : (light : Vec)
+                → IsLight light
+                → IsLight (color it.glow ⊕ color it.color ⊙ light) =
+              λ light sign.
+                linear (IsLight-color it.glow & IsLight-color it.color ✕ sign) (reify atom) in
+            either ∣ untied 2 it.gloss ∣₁
+              (λ mirror. do
+                (next, aimed, unit) ← some_aim p (ray.toward ⊖ n ⊛ (whole 2 * (ray.toward · n)))
+                (light, seen, sign) ← onward next unit
+                ∣ (_,
+                    inr (
+                      inr (it, member, ((t, p, n), tt, (hit, (light,
+                        inl (mirror, (next, aimed, seen)), refl))))),
+                    shaded light sign) ∣₁)
+              λ matte. do
+                (direct, lit, lit_sign) ← some_sunlight scene sun p n
+                (next, aimed, unit) ← some_aim p (n ⊕ on_sphere (dice 0) (dice 1))
+                (light, seen, sign) ← onward next unit
+                ∣ (_,
+                    inr (
+                      inr (it, member, ((t, p, n), tt, (hit, (direct ⊕ light,
+                        inr (matte, (direct, lit, (light, (next, aimed, seen), refl))), refl))))),
+                    shaded (direct ⊕ light) (linear (lit_sign & sign) (reify atom))) ∣₁
+      ]

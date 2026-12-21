@@ -1,15 +1,34 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use injectle
-
--- the clauses, stated of the compiler's term
-abbrev cl-injectle-0 : (n₂ : ℕ) (n₉ : ℕ) (p₅ : Le n₂ n₉) → Id (Fin (suc n₉)) (injectle {m = suc n₂} {n = suc n₉} (fz {n = n₂}) (s≤ {m = n₂} {n = n₉} p₅)) (fz)
-cl-injectle-0 n₂ n₉ p₅ = refl
-abbrev cl-injectle-1 : (n₁₁ : ℕ) (i₁ : Fin n₁₁) (n₁₈ : ℕ) (p₁₀ : Le n₁₁ n₁₈) → Id (Fin (suc n₁₈)) (injectle {m = suc n₁₁} {n = suc n₁₈} (fs {n = n₁₁} i₁) (s≤ {m = n₁₁} {n = n₁₈} p₁₀)) (fs (injectle {m = n₁₁} {n = n₁₈} i₁ p₁₀))
-cl-injectle-1 n₁₁ i₁ n₁₈ p₁₀ = refl
-abbrev wl-injectle-0 : (m₁₀ : ℕ) (n₂₀ : ℕ) (a₁₅ : Fin m₁₀) (a₁₆ : Le m₁₀ n₂₀) (n₂₁ : ℕ) (n₂₂ : ℕ) (a₁₇ : Fin (suc n₂₁)) (a₁₈ : Le (suc n₂₁) n₂₂) (a₁₉ : Le (suc n₂₁) n₂₂) (m₁₁ : ℕ) (n₂₃ : ℕ) (f3₁ : Le m₁₁ n₂₃) (n₂₄ : ℕ) (f3₂ : Le n₂₁ n₂₄) (a₂₀ : Fin (suc n₂₁)) (a₂₁ : Le (suc n₂₁) (suc n₂₄)) (a₂₂ : Le (suc n₂₁) (suc n₂₄)) (m₁₂ : ℕ) (n₂₅ : ℕ) (f3₃ : Le m₁₂ n₂₅) (f3₄ : Le n₂₁ n₂₄) → Id (Fin (suc n₂₄)) (injectle {m = suc n₂₁} {n = suc n₂₄} (fz {n = n₂₁}) (s≤ {m = n₂₁} {n = n₂₄} f3₄)) (fz)
-wl-injectle-0 m₁₀ n₂₀ a₁₅ a₁₆ n₂₁ n₂₂ a₁₇ a₁₈ a₁₉ m₁₁ n₂₃ f3₁ n₂₄ f3₂ a₂₀ a₂₁ a₂₂ m₁₂ n₂₅ f3₃ f3₄ = refl
-abbrev wl-injectle-1 : (m₁₃ : ℕ) (n₂₆ : ℕ) (a₂₃ : Fin m₁₃) (a₂₄ : Le m₁₃ n₂₆) (n₂₇ : ℕ) (f2₁ : Fin n₂₇) (n₂₈ : ℕ) (a₂₅ : Fin (suc n₂₇)) (a₂₆ : Le (suc n₂₇) n₂₈) (f2₂ : Fin n₂₇) (a₂₇ : Le (suc n₂₇) n₂₈) (m₁₄ : ℕ) (n₂₉ : ℕ) (f3₅ : Le m₁₄ n₂₉) (n₃₀ : ℕ) (f3₆ : Le n₂₇ n₃₀) (a₂₈ : Fin (suc n₂₇)) (a₂₉ : Le (suc n₂₇) (suc n₃₀)) (f2₃ : Fin n₂₇) (a₃₀ : Le (suc n₂₇) (suc n₃₀)) (m₁₅ : ℕ) (n₃₁ : ℕ) (f3₇ : Le m₁₅ n₃₁) (f3₈ : Le n₂₇ n₃₀) → Id (Fin (suc n₃₀)) (injectle {m = suc n₂₇} {n = suc n₃₀} (fs {n = n₂₇} f2₃) (s≤ {m = n₂₇} {n = n₃₀} f3₈)) (fs (injectle {m = n₂₇} {n = n₃₀} f2₃ f3₈))
-wl-injectle-1 m₁₃ n₂₆ a₂₃ a₂₄ n₂₇ f2₁ n₂₈ a₂₅ a₂₆ f2₂ a₂₇ m₁₄ n₂₉ f3₅ n₃₀ f3₆ a₂₈ a₂₉ f2₃ a₃₀ m₁₅ n₃₁ f3₇ f3₈ = refl
+=== inject
+3.8 root: [n : ℕ , i : Fin n , a₁ : Fin (toN i) ⊢ Fin n]
+11.3: node ind on i (Fin n); serves calls (inject i j); reach Σ = (n) named by: n (an index)
+split i : Fin n ; Δ₂ = (a₁) [ind, Σ = (n)]
+case fz: [n₂ : ℕ , n₃ : ℕ , q₁ : suc n₂ ≗ n₃ , a₃ : Fin (toN (J ℕ (suc n₂) (λ k₂ _. Fin k₂) (fz {n = n₂}) n₃ q₁)) ⊢ Fin n₃]
+  in hand q₁ : suc n₂ ≗ n₃ at ℕ place [0]
+  Binder (scrutinee side): n₃ ≔ suc n₂ by J; Ξ = (a₃) → [n₂ : ℕ , a₆ : Fin zero ⊢ Fin (suc n₂)]
+  4.8: absurd clause 0: split a₆
+  split a₆ : Fin zero ; Δ₂ = ()
+  case fz: [n₂ : ℕ , n₅ : ℕ , q₃ : suc n₅ ≗ toN (J ℕ (suc n₂) (λ k₂ _. Fin k₂) (fz {n = n₂}) (suc n₂) refl) ⊢ Fin (suc n₂)]
+    in hand q₃ : suc n₅ ≗ zero at ℕ place [0]
+    Refute (conflict) suc ≠ zero; Ξ = ()
+  case fs: [n₂ : ℕ , n₆ : ℕ , f2₁ : Fin n₆ , q₄ : suc n₆ ≗ toN (J ℕ (suc n₂) (λ k₂ _. Fin k₂) (fz {n = n₂}) (suc n₂) refl) ⊢ Fin (suc n₂)]
+    in hand q₄ : suc n₆ ≗ zero at ℕ place [0]
+    Refute (conflict) suc ≠ zero; Ξ = ()
+case fs: [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ , n₈ : ℕ , q₅ : suc n₇ ≗ n₈ , a₈ : Fin (toN (J ℕ (suc n₇) (λ k₆ _. Fin k₆) (fs {n = n₇} i₂) n₈ q₅)) ⊢ Fin n₈]
+  in hand q₅ : suc n₇ ≗ n₈ at ℕ place [0]
+  Binder (scrutinee side): n₈ ≔ suc n₇ by J; Ξ = (a₈) → [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ , a₁₁ : Fin (suc (toN i₂)) ⊢ Fin (suc n₇)]
+  split a₁₁ : Fin (suc (toN i₂)) ; Δ₂ = ()
+  case fz: [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ , n₁₀ : ℕ , q₇ : suc n₁₀ ≗ toN (J ℕ (suc n₇) (λ k₆ _. Fin k₆) (fs {n = n₇} i₂) (suc n₇) refl) ⊢ Fin (suc n₇)]
+    in hand q₇ : suc n₁₀ ≗ suc (toN i₂) at ℕ place [0]
+    Heads suc; parts (q₈); Ξ = ()
+    in hand q₈ : n₁₀ ≗ toN i₂ at ℕ place [0,"suc.0"]
+    Field case 2: n₁₀ ≔ toN i₂ by J'; Ξ = () → [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ ⊢ Fin (suc n₇)]
+    leaf of clause 1: [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ ⊢ Fin (suc n₇)]
+  case fs: [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ , n₁₂ : ℕ , j₁ : Fin n₁₂ , q₁₀ : suc n₁₂ ≗ toN (J ℕ (suc n₇) (λ k₆ _. Fin k₆) (fs {n = n₇} i₂) (suc n₇) refl) ⊢ Fin (suc n₇)]
+    in hand q₁₀ : suc n₁₂ ≗ suc (toN i₂) at ℕ place [0]
+    Heads suc; parts (q₁₁); Ξ = ()
+    in hand q₁₁ : n₁₂ ≗ toN i₂ at ℕ place [0,"suc.0"]
+    Field case 2: n₁₂ ≔ toN i₂ by J'; Ξ = (j₁) → [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ , j₃ : Fin (toN i₂) ⊢ Fin (suc n₇)]
+    leaf of clause 2: [n₇ : ℕ , i₂ : Fin n₇ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₇ n₁) → (a₂ : Fin (toN (J ℕ n₇ (λ k₁ _. Fin k₁) i₂ n₁ e₁))) → Fin n₁ , j₃ : Fin (toN i₂) ⊢ Fin (suc n₇)]
+    11.8: inject i j ↦ ind node on i; part i₂; Σ := (n₇); Δ₂ := (j₃)
+WALK clause 1: Λ has 10 binders: †n₁₄ †i₃ †a₁₃ n₁₅ †f2₂ †i₄ †a₁₄ f2₃ †a₁₅ †n₁₆
+WALK clause 2: Λ has 12 binders: †n₁₇ †i₅ †a₁₆ n₁₈ †f2₄ †i₆ †a₁₇ f2₅ †a₁₈ †n₁₉ †f2₆ f2₇

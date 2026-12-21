@@ -1,63 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Versions with their code, on the way to the link.
+-- A worker's versions are right in each program that has what was lent.
 
-from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach
-from Rattle.codegen.specs.Internal.Index use Every
-from Rattle.layout.specs.Internal.Functions use IsRightIn
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.object.specs.Object use Definition
-from Rattle.specialized.specs.Internal.Shares use Declared, Version
-from Rattle.specializer.types use lender-Lender as Lender
-from Rattle.specializing.specs.Internal.Direct use IsDefined
-from Rattle.specializing.specs.Internal.Lending use SuitsLender, SuitsList
-from Rattle.specializing.specs.Types.DirectSettled use Settled
-from Rattle.specializing.types use direct-Placed as Placed, worker-Made as Made
-from RattleLanguage.Limits use CompilationConfig
-from RattleLanguage.Options use is_some
-from RattleLanguage.Types use Declarations
-from RattleLemmas.Lists use flat_map
-from RattleLemmas.Options use IfSome
-from RattleTables.Table use IsIn
-from std.List use List, []
+from Rattle.mir.specs.Types.Items.ItemFunction use Function as Written-Function
+from Rattle.specialized.specs.Internal.Shares use HasOrigin
+from Rattle.specializer.specs.Internal.View use waiting
+from Rattle.specializer.specs.Lending use HasLent, IsLender, LendsMore
+from Rattle.specializer.specs.Session use StandsFor, handed_by, lender_of, specializer_of
+from Rattle.specializer.specs.Types.Session use Session
+from Rattle.specializer.types use instances-Instance as Instance
+from Rattle.specializing.specs.Internal.Working use Bench, IsWorking
+from Rattle.specializing.types use walker-Walker as Walker, worker-Worker as Worker
+from RattleDenotation.Program use Program
+from std.List use []
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub version_in : Settled → Version
-version_in it = it.version
+abbrev pub bench_at : Session → Worker → Bench
+bench_at session out = record { specializer = specializer_of session; out = out }
 
-pub record IsSettled (made : Made) (it : Settled) : Type 0 where
-  pub shown : it.version.shown ≡ made.shown
-  pub description : it.version.description ≡ made.description
-  pub origin : it.version.origin ≡ made.origin
-  pub code : it.code ≡ made.code
-  pub is_direct : it.version.is_direct ≡ is_some made.code
+abbrev pub bench_of : Walker → Bench
+bench_of it = bench_at it.session it.worker
 
-abbrev pub AreSettled : List Made → List Settled → Type 0
-AreSettled all = Every λ it. (made : Made) × IsIn made all × IsSettled made it
+pub record WorksOn (old new : Session × Worker) (Given : Program → Type 0) : Type 1 where
+  pub lends : LendsMore (lender_of old.0) (lender_of new.0)
+  pub at : (program : Program)
+      → IsWorking (bench_at old.0 old.1) program
+      → HasLent (lender_of new.0) program.declarations
+      → Given program
+      → IsWorking (bench_at new.0 new.1) program
 
-abbrev pub AreRight : Lender → Layouts → Type 0
-AreRight lender layouts =
-    (known : Declarations) → SuitsLender lender known → IsRightIn layouts known
+-- The instance has been handed out, and is left to write.
+pub record IsNext (session : Session) (instance : Instance) (description : Written-Function)
+    (program : Program) : Type 0 where
+  pub is_handed : handed_by session ≡ Some instance
+  pub from : HasOrigin program.declarations instance.id (Some description) instance.generic
+  pub stands : StandsFor session instance from.callee
 
-mod _ (Suits : Declarations → Type 0) where
-  pub record IsPlaced (it : Settled) (whole : List Definition) : Type 0 where
-    pub if_direct : IfSome it.code λ code.
-        let shown = it.version.shown in
-        IsDefined Suits shown.id shown.item code it.version.has_thunk whole
+abbrev pub Stands : Walker → Program → Type 0
+Stands it program = HasLent (lender_of it.session) program.declarations
 
-  pub record ArePlaced (all : List Settled) (definitions : List Definition) : Type 0 where
-    pub adds : Adds [] definitions (HasEach IsPlaced all)
+pub record IsWalking (it : Walker) (program : Program) : Type 1 where
+  pub is_lender : IsLender (lender_of it.session)
+  pub has_limits : program.declarations.limits ≡ (lender_of it.session).library.now.limits
+  pub is_working : Stands it program → IsWorking (bench_of it) program
 
-abbrev pub HasPlaced : CompilationConfig → List Settled → Placed → Type 0
-HasPlaced limits all it = ArePlaced (SuitsList limits it.declarations) all it.code
+pub record KeepsWalking (old new : Walker) : Type 1 where
+  pub at : (program : Program) → IsWalking old program → IsWalking new program
 
-abbrev pub code_in : List Placed → List Definition
-code_in = flat_map λ (it : Placed). it.code
+pub record IsDone (it : Walker) (program : Program) : Type 0 where
+  pub has_none : Stands it program → waiting (specializer_of it.session) ≡ []
 
-abbrev pub declarations_in : List Placed → Declared
-declarations_in = flat_map λ (it : Placed). it.declarations
+abbrev pub Finishes : (old new : Walker) → Type 1
+Finishes old new = (program : Program) → IsWalking old program → IsDone new program
 
-pub record IsJoinOf (all : List Placed) (it : Placed) : Type 0 where
-  pub code : it.code ≡ code_in all
-  pub declarations : it.declarations ≡ declarations_in all
+abbrev pub Gives : (old new : Walker) → Instance × Written-Function → Type 1
+Gives old new next =
+    (program : Program)
+    → IsWalking old program
+    → Stands new program
+    → IsNext new.session next.0 next.1 program

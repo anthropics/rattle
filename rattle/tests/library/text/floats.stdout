@@ -1,42 +1,71 @@
-0: 00000000 0000000000000000
--0: 80000000 8000000000000000
-+.5: 3f000000 3fe0000000000000
-5.: 40a00000 4014000000000000
-0.1: 3dcccccd 3fb999999999999a
-1E+2: 42c80000 4059000000000000
-12.5e-1: 3fa00000 3ff4000000000000
-007: 40e00000 401c000000000000
-inf: 7f800000 7ff0000000000000
--Infinity: ff800000 fff0000000000000
-NaN: 7fc00000 7ff8000000000000
--nan: ffc00000 fff8000000000000
-: Err(ParseFloatError { kind: Empty })
-+: Err(ParseFloatError { kind: Invalid })
-.: Err(ParseFloatError { kind: Invalid })
-e5: Err(ParseFloatError { kind: Invalid })
-1e: Err(ParseFloatError { kind: Invalid })
-1e+: Err(ParseFloatError { kind: Invalid })
-1e5e5: Err(ParseFloatError { kind: Invalid })
-1E5e5: Err(ParseFloatError { kind: Invalid })
-1.2.3: Err(ParseFloatError { kind: Invalid })
-+-1: Err(ParseFloatError { kind: Invalid })
-1_0: Err(ParseFloatError { kind: Invalid })
-0x1: Err(ParseFloatError { kind: Invalid })
-infinite: Err(ParseFloatError { kind: Invalid })
-1e-45: 00000001 3696d601ad376ab9
-7e-46: 00000000 368ff868bf4d956a
-3.4028235e38: 7f7fffff 47efffffe54daff8
-3.4028236e38: 7f800000 47effffff514a7bc
-2.4703282292062327e-324: 00000000 0000000000000000
-2.4703282292062328e-324: 00000000 0000000000000001
-2.2250738585072011e-308: 00000000 000fffffffffffff
-1.7976931348623158e308: 7f800000 7fefffffffffffff
-1.7976931348623159e308: 7f800000 7ff0000000000000
-0e99999999999999999999: 00000000 0000000000000000
-1e99999999999999999999: 7f800000 7ff0000000000000
-1e-99999999999999999999: 00000000 0000000000000000
-16777217: 4b800000 4170000010000000
-16777219: 4b800002 4170000030000000
-9007199254740993: 5a000000 4340000000000000
-9007199254740995: 5a000000 4340000000000002
-5a000000 4340000000000001
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! What is shown, joined or repeated with no text in between.
+
+#![dialect(Rust)]
+
+use std::ffi::{CString, OsStr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+use std::os::unix::ffi::OsStrExt;
+use std::time::Duration;
+
+fn durations() {
+    let nanos = [0, 999, 1_050, 1_500, 2_500, 999_499, 999_500, 1_000_001, 500_000_000, 500_000_001, 999_999_999];
+    for secs in [0, 2, 9, u64::MAX] {
+        for nano in nanos {
+            let it = Duration::new(secs, nano);
+            println!("{it:?} {it:.0?} {it:.1?} {it:+.3?} {it:.8?} {it:.12?} [{it:9?}] [{it:>12.2?}] [{it:*^+25.0?}]");
+        }
+    }
+}
+
+fn addresses() {
+    for port in [0, 10, 65_535] {
+        let four = SocketAddrV4::new(Ipv4Addr::new(255, 255, 255, 255), port);
+        println!("{four} [{four:>23}] [{four:.17}] {four:+}");
+        for scope in [0, 7, u32::MAX] {
+            let long = SocketAddrV6::new(Ipv6Addr::from(u128::MAX), port, 3, scope);
+            let mapped = SocketAddrV6::new(Ipv4Addr::new(255, 0, 10, 200).to_ipv6_mapped(), port, 0, scope);
+            let short = SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, scope);
+            println!("{long} {mapped:?} [{short:<12}]");
+        }
+    }
+}
+
+fn quoted() {
+    for bytes in [&b""[..], b"plain", b"'\"\\\n\t\x01\x7f", b"\xff\xc3\xa9\xc3", "e\u{301}\u{200b}".as_bytes()] {
+        println!("{:?} {:?}", OsStr::from_bytes(bytes), CString::new(bytes).unwrap());
+    }
+}
+
+fn joined() {
+    let words = [String::from("ab"), String::new(), String::from("é")];
+    let lists = [vec![1, 2], vec![], vec![3]];
+    let parts: Vec<&[i32]> = lists.iter().map(|list| list.as_slice()).collect();
+    let arrays = [[1, 2], [3, 4], [5, 6]];
+    for count in 0..4 {
+        println!("{:?} {:?}", words[..count].join(", "), words[..count].concat());
+        println!("{:?} {:?}", lists[..count].join(&0), lists[..count].concat());
+        println!("{:?} {:?}", parts[..count].join(&[8, 9][..]), parts[..count].concat());
+        println!("{:?} {:?}", arrays[..count].join(&0), arrays[..count].concat());
+    }
+}
+
+fn repeated() {
+    let mut text = String::from("aé");
+    for start in [0, 1, 3, 6] {
+        text.extend_from_within(start..);
+        text.extend_from_within(..start);
+        text.extend_from_within(start..start);
+        println!("{text}");
+    }
+}
+
+fn main() {
+    durations();
+    addresses();
+    quoted();
+    joined();
+    repeated();
+}

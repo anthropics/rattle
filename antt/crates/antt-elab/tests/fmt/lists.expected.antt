@@ -1,72 +1,55 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-data ℕ : Type 0 where
+-- docs/surface-syntax.md §1.1, as written there (before the ragged and separator rulings), so that
+-- the golden beside this file shows the canonical form of the page's own examples.
+pub data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
-
-infixr 5 ◌∷◌
-data List (A : Type 0) : Type 0 where
-  [] : List A
-  ◌∷◌ : A → List A → List A
+  suc  : ℕ → ℕ
 
 infixl 6 ◌+◌
-◌+◌ : ℕ → ℕ → ℕ
-m + n = m
+abbrev pub ◌+◌ : ℕ → ℕ → ℕ
+zero  + n = n
+suc m + n = suc (m + n)            -- clauses are sugar for elim (§2.3); the call  m + n  is m's hypothesis at n
 
-whole : List ℕ
-whole = [ zero, suc zero, zero + zero ]
+abbrev pub pred : ℕ → ℕ
+pred = elim [ zero ↦ zero | suc n ↦ n ]                    -- elim as a λ: checked against (x : ℕ) → ℕ
 
-argument : List ℕ → List (List ℕ)
-argument [ x ] = f [ x ] [ [ x ], [ x, x ] ]
-argument xs = [ zero ∷ xs ]
+abbrev pub +-idr : (m : ℕ) → m + zero ≡ m
++-idr = elim [ zero ↦ refl | suc (m → h) ↦ ap suc h ]      -- (m → h) names the induction hypothesis h
 
-bracketed : List ℕ × List ℕ
-bracketed = ([ zero ], f [ zero ])
+abbrev pub +-suc : (m n : ℕ) → m + suc n ≡ suc (m + n)
++-suc = elim [ zero ↦ λ n. refl | suc (m → h) ↦ λ n. ap suc (h n) ]
 
--- these stay: another operator, a tail, a comment, a face's places, a tactic's argument, a projection, a section
-stay : (P : List ℕ → Type 0) (p : zero ∷ []) → (zero ∷ []) → P (zero + zero ∷ [])
-stay xs = (zero ∷ xs, zero ∷ {- one -} [], simp (zero ∷ zero ∷ []), (zero ∷ []).0, ◌+ zero ∷ [])
-commented = (
-  [ zero ],  -- behind it
-  f [ zero ],
-)
-(x ∷ []) + m = m
-tight = [ x ]  -- behind it
-tight_cases = elim b [ t ↦ [ x ] | f ↦ do [ x ]; [ x ] ]
+abbrev pub +-comm : (m n : ℕ) → m + n ≡ n + m
++-comm m n = elim m                 -- elim on a scrutinee: m is bound in the goal, giving the motive
+  [ zero        ↦ sym (+-idr n)     --   λ x. x + n ≡ n + x  (n stays free);  goal here: n ≡ n + zero
+  | suc (k → h) ↦ ap suc h ∙ sym (+-suc n k) ]   -- h : k + n ≡ n + k;  goal: suc (k + n) ≡ n + suc k
 
-filled : List ℕ
-filled = [ first_element_of_the_list, second element of the list, third element of the list,
-    fourth element, fifth element ]
+pub data Bool : Type 0 where
+  true false : Bool
 
-table : List (ℕ × ℕ)
-table = [
-  (first_component_of_a_row, second_component_of_a_row),
-  (first_component, second_component),
-  (zero, zero),
-]
+infix 5 ◌≤?◌
+abbrev pub ◌≤?◌ : ℕ → ℕ → Bool
+zero  ≤? n     = true
+suc m ≤? zero  = false
+suc m ≤? suc n = m ≤? n            -- split on the first argument, then (under suc) on the second
 
-nested : Nest
-nested = ((e.0, (e.0, (e.0, (e.0, (e.2.1, (e.3.1, (e.4.1, (e.5.1, (e.2.0, (e.3.0, (e.4.0, (e.5.0,
-      (e.6.0, (e.7.0, less)))))))))))))),
-    (e.1, (e.2.2, (e.3.2, (e.4.2, e.5.2)))))
+abbrev pub decide≤ : (m n : ℕ) → (m ≤? n ≡ true) ⊎ (m ≤? n ≡ false)
+decide≤ m n = elim (m ≤? n)        -- the no-with showcase: every occurrence of  m ≤? n  in the goal is
+  [ true ↦ inl refl                --   abstracted, motive λ b. (b ≡ true) ⊎ (b ≡ false); Agda needs
+  | false ↦ inr refl ]             --   with m ≤? n  or the inspect idiom here
 
-called : Goal
-called =
-    rw (c.flip_wide.ensures, top_bit c.quarter_sin-v.result c.quarter_sin-v.type_inv,
-        one_bit (i + two), v)
-      refl
-nest
-      (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (
-        suc (suc (suc (suc (suc (suc zero))))))))))))))))))))))))
-      n =
-    n
+mutual                             -- one block = one kernel signature with two sorts, one eliminator family
+  pub data Even : ℕ → Type 0 where
+    ezero : Even zero
+    esuc  : {n : ℕ} → Odd n → Even (suc n)
+  pub data Odd : ℕ → Type 0 where
+    osuc  : {n : ℕ} → Even n → Odd (suc n)
 
-infix 4 ◌<◌
-binders : (x y de dd a b c c' : ℕ)
-    → zero < length_of_the_first_vector + length_of_the_second_vector + length_of_the_third_vector
-        + fourth
-    → Via L
-        (λ k. Bs n k ps cs)
-        (λ k a x ws. Fs n k ps cs a ws (Q k a x a_longer_argument_here))
-        P k m js
+abbrev mutual
+  pub depthE : {n : ℕ} → Even n → ℕ
+  depthE ezero    = zero
+  depthE (esuc o) = suc (depthO o) -- a sibling call on a recursive field is that field's hypothesis
+  pub depthO : {n : ℕ} → Odd n → ℕ
+  depthO (osuc e) = suc (depthE e)

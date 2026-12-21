@@ -1,12 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- fcoe r s (z. X ps ē) v is v at r = s (docs/kernel/kan-data.md "Coercion"; Cavallo–Harper Fig.
--- 4), also when r = s comes to hold by restricting a value built earlier
--- (docs/soundness-ledger.md, stability under restriction).
+-- What a formal coercion in a face moves is a boundary term (docs/kernel/theory-data.md, 17.3, row B6): here a
+-- constructor at external arguments, n and zero.
 
-data Id (A : Type 0) (a : A) : (b : A) → Type 0 where
-  refl : Id A a a
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-argumentAtTheStart : (A : Type 0) (a : A) (v : Id A a a) (j : 𝕀) → Sub (Id A a a) [j = 0 ↦ v]
-argumentAtTheStart = λ A a v (j : 𝕀). let v : Id A a a = fcoe 0 j (z. Id A a a) v in in_s v
+data E : ℕ → Type 0 where
+  pt : (n : ℕ) → ℕ → E n
+  glue : (n : ℕ) (x : E n) (i : 𝕀) → E n
+    [i = 0 ↦ fcoe 0 1 (z. E n) (pt n zero)]
+
+use : E zero
+use = pt zero zero

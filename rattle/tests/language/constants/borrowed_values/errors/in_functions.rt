@@ -1,17 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a value is dropped while it is borrowed
+  --> in_functions.rt:12:10
+   |
+12 |     &LEVEL
+   |          ^
 
-#![dialect(Rust)]
+error: a value is dropped while it is borrowed
+  --> in_functions.rt:16:13
+   |
+16 |     &LETTERED
+   |             ^
 
-use private::{Crossing, Signal};
-
-const LEVEL: Crossing = Crossing::new();
-const LETTERED: Signal<String> = Signal::caution(String::new());
-
-fn level() -> &'static Crossing {
-    &LEVEL
-}
-
-fn lettered() -> &'static Signal<String> {
-    &LETTERED
-}
+found 2 errors

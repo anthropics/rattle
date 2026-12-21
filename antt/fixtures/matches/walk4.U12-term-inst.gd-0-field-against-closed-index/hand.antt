@@ -1,13 +1,17 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, D2, d0, d1
-abbrev pub gd-0·hand : (x : ℕ) → D2 zero → ℕ
-gd-0·hand x y = (elim y as (λ i _. (q : Id ℕ i zero) → ℕ)
-  [ d0 m ↦ λ q. J' ℕ zero (λ m' _. ℕ) zero m q
-  | d1 m (t → h) ↦ λ q. J' ℕ zero (λ m' _. (t' : D2 m') (h' : Id ℕ m' zero → ℕ) → ℕ) (λ t' h'. suc (h' refl)) m q t h ]) refl
--- the clauses, stated of the hand-written term
-abbrev c-c1 : (x : ℕ) → Id ℕ (gd-0·hand x (d0 zero)) zero
-c-c1 x = refl
-abbrev c-c2 : (x : ℕ) (t : D2 zero) → Id ℕ (gd-0·hand x (d1 zero t)) (suc (gd-0·hand x t))
-c-c2 x t = refl
+{
+ "functions": [
+  "gd-0"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "7.5 case 2",
+  "7.9 J'",
+  "3.9",
+  "9.4"
+ ],
+ "derivation": "ind node on y : D2 zero, no copy, Δ₁ = x untouched. d0: x , m , q : Id ℕ m zero: Field case 2, m ≔ zero by J', Ξ empty. d1: x , m , t , h , q: Field case 2, m ≔ zero by J', Ξ = t , h (the hypothesis bound again); rest suc (h' refl).",
+ "term_by": "a hand",
+ "note": "The clauses come from the stated c-c1 and c-c2; the forced field m is written '_' and not 'zero', because the term does not split there. x is unused by the function. This is the companion of gd-id in the same text; no law is stated between the two."
+}

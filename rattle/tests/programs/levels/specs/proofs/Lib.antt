@@ -1,18 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-from Rattle.specs.crate.needs use main-closure-1-Fn-call-needs, main-needs
-from RattleStatements.Proofs.Effects use only_panics
+//! A spec on `main` and one on a closure, each with a promise in `Type 1`.
 
-pub main-closure-1-Fn-call {𝓁} : main-closure-1-Fn-call-needs {𝓁}
-main-closure-1-Fn-call = record { returns = λ _. record { lower = λ _ holds. holds } }
-
-pub main {𝓁} : main-needs {𝓁}
-main = record {
-  same-requires = λ _. record { lower = tt };
-  same-ends = λ _ _. tt;
-  same-allowed = λ _. only_panics _ _ λ never. never;
-  returns = λ known. known.same.ensures.value.lower;
+fn main<level l>() -> u8
+where
+    l >= 1,
+    logic l
+    spec { λ run. total (λ _. panics_only_if ⊥) (λ _. ⊤) run (λ _ result. (P : ℕ → Type 0) → P 7 → P result) }
+{
+    let same = |x: u8| -> u8
+        spec { λ run. total (λ _ _. panics_only_if ⊥) (λ _ _. ⊤) run (λ _ x result. (P : ℕ → Type 0) → P x → P result) }
+    {
+        x
+    };
+    same(7)
 }

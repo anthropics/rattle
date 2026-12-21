@@ -1,2047 +1,937 @@
 -- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anatole Dedecker
+-- Authors: Johannes Hölzl, Patrick Massot, Sébastien Gouëzel, Zhouhang Zhou, Reid Barton,
+-- Anatole Dedecker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equicontinuity of a family of functions
+-- # Uniform isomorphisms
 --
--- Let `X` be a topological space and `α` a `UniformSpace`. A family of functions `F : ι → X → α` is
--- said to be *equicontinuous at a point `x₀ : X`* when, for any entourage `U` in `α`, there is a
--- neighborhood `V` of `x₀` such that, for all `x ∈ V`, and *for all `i`*, `F i x` is `U`-close to
--- `F i x₀`. In other words, one has
--- `(U : _) → U ∈ 𝓤 α → ∀ᶠ (𝓝 x₀) λ x. ∀ᵖ λ i. (F i x₀, F i x) ∈ᵖ U`. For maps between metric
--- spaces, this corresponds to
--- `(ε : _) → ε > 𝟘 → ∃ λ δ. δ > 𝟘 × (x : _) → (i : _) → dist x₀ x < δ → dist (F i x₀) (F i x) < ε`.
---
--- `F` is said to be *equicontinuous* if it is equicontinuous at each point.
---
--- A closely related concept is that of ***uniform*** *equicontinuity* of a family of functions
--- `F : ι → β → α` between uniform spaces, which means that, for any entourage `U` in `α`, there is
--- an entourage `V` in `β` such that, if `x` and `y` are `V`-close, then *for all `i`*, `F i x` and
--- `F i y` are `U`-close. In other words, one has
--- `(U : _) → U ∈ 𝓤 α → ∀ᶠ (𝓤 β) λ xy. ∀ᵖ λ i. (F i xy.0, F i xy.1) ∈ᵖ U`.
--- For maps between metric spaces, this corresponds to
--- `(ε : _) → ε > 𝟘 → ∃ λ δ. δ > 𝟘 × (x y : _) → (i : _) → dist x y < δ → dist (F i x₀) (F
--- i x) < ε`.
+-- This file defines uniform isomorphisms between two uniform spaces. They are bijections with both
+-- directions uniformly continuous. We denote uniform isomorphisms with the notation `≃ᵤ`.
 --
 -- ## Main definitions
 --
--- * `EquicontinuousAt`: equicontinuity of a family of functions at a point
--- * `Equicontinuous`: equicontinuity of a family of functions on the whole domain
--- * `UniformEquicontinuous`: uniform equicontinuity of a family of functions on the whole domain
---
--- We also introduce relative versions, namely `EquicontinuousWithinAt`, `EquicontinuousOn` and
--- `UniformEquicontinuousOn`, akin to `ContinuousWithinAt`, `ContinuousOn` and `UniformContinuousOn`
--- respectively.
---
--- ## Main statements
---
--- * `Equicontinuous.iff_Continuous`: equicontinuity can be expressed as a simple continuity
---   condition between well-chosen function spaces. This is really useful for building up the
---   theory.
--- * `Set.Equicontinuous.closure`: if a set of functions is equicontinuous, its closure
---   *for the topology of pointwise convergence* is also equicontinuous.
---
--- ## Notation
---
--- Throughout this file, we use :
--- - `ι`, `κ` for indexing types
--- - `X`, `Y`, `Z` for topological spaces
--- - `α`, `β`, `γ` for uniform spaces
---
--- ## Implementation details
---
--- We choose to express equicontinuity as a property of indexed families of functions rather than
--- sets of functions for the following reasons:
--- - it is really easy to express equicontinuity of `H : Set (X → α)` using our setup: it is just
---   equicontinuity of the family `λ (f : ↥ H). f.0`. On the other hand, going the other way around
---   would require working with the range of the family, which is always annoying because it
---   introduces useless existentials.
--- - in most applications, one doesn't work with bare functions but with a more specific hom type
---   `hom`. Equicontinuity of a set `H : Set hom` would then have to be expressed as equicontinuity
---   of the image of H under the map sending each hom to its underlying function, which is super
---   annoying to work with. This is much simpler with families, because equicontinuity of a family
---   `𝓕 : ι → hom` would simply be expressed as equicontinuity of the composition of 𝓕 with that
---   map, which doesn't introduce any nasty existentials.
---
--- To simplify statements, we do provide abbreviations `Set.EquicontinuousAt`, `Set.Equicontinuous`
--- and `Set.UniformEquicontinuous` asserting the corresponding fact about the family
--- `λ (f : ↥ H). f.0` where `H : Set (X → α)`. Note however that these won't work for sets of hom
--- types, and in that case one should go back to the family definition rather than using
--- `Set.image`.
---
--- ## References
---
--- * [N. Bourbaki, *General Topology, Chapter X*][bourbaki1966]
---
--- ## Tags
---
--- equicontinuity, uniform convergence, ascoli
+-- * `UniformEquiv α β`: The type of uniform isomorphisms from `α` to `β`.
+--   This type can be denoted using the following notation: `α ≃ᵤ β`.
 
-from mathlib.Base.Steps use in_all₂
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Std.Lifts use ULift
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.Rel.SetRel
-use mathlib.Basic.Unique.Unique
-use mathlib.Data.Set.Basic.SetCoe
-use mathlib.Data.Set.Image.Subtype
-from mathlib.Instances.Parts.Topology use
-    basics, class_codes, complete_lattices, filters, product_spaces, sets
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Fin.Basic use fin_zero_elim
+from mathlib.Data.Fin.Tuple.Basic use pi_fin_two_equiv
+from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
+use mathlib.Data.Fin.VecNotation.Matrix
+use mathlib.Data.Subtype.Subtype
+from mathlib.Instances.Parts.Data use basics, equivs, sets
+from mathlib.Logic.Equiv.Fin.Basic use fin_two_arrow_equiv
+use mathlib.Logic.Function.Basic.LeftInverse
+from mathlib.Prelude.Algebra use
+    AddOpposite-coded, Fin-has_of_nat, MulOpposite-coded, Nat-ne_zero_succ, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Prod, Subtype, ap, ap₂, code_of, dec, enc, eq-true, eqv, iff_by, in_all,
-    in_and, in_ex, logicᵖ, obtain, of_true, out_all, out_and, refl, subst, sym, Π_congr, Π_reads, Ω,
-    ∀ᵖ, ∃, ∥∥₁_map, ⊤ᵖ, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    #', Coded, CoeFun, El, Fin, L-back, L-move, P-funext, PUnit, Subtype, ap, codes, dec, fun_ext,
+    in_eq, in_ex, in_refl, out_eq, refl, subst, sym, transport_refl, Ω, ↔_mpr, ↔_refl, ↥◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Finite,
-    Finite-of_fintype, IsEmpty, SemilatticeInf-to_partial_order, Set, Std-Symm-encodes,
-    True-inhabited, Unique, Unique-fintype, Unique-inhabited, default, i_inf-le, id, inf-le-inf,
-    inf-le-inf_right, inf-le_left, inf_of_le_left, le-top, le_refl, le_trans, nonempty_of_inhabited,
-    set_of, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⟮◌，◌⟯, ⨅◌, （◌，◌）
+    Bijective, EquivLike, EquivLike-to_fun_like, Injective, Injectiveᵖ, LeftInverse, RightInverse,
+    Set, Surjective, Unique, Unique-inhabited, cast_symm_symm, default, id, unique_elim,
+    unique_elim_default, ◌''◌, ◌⁻¹'◌, ◌∘◌
 from mathlib.Prelude.Topology use
-    Continuous, Continuous-encodes, ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousOnᵖ,
-    ContinuousWithinAt, ContinuousWithinAtᵖ, Continuousᵖ, Eventuallyᵖ, Filter, Filter-coded,
-    Filter-complete_lattice, IsClosed, IsUniformInducing, NeBot, Tendsto, Tendstoᵖ,
-    TopologicalSpace, TopologicalSpace-complete_lattice, UniformContinuous, UniformContinuousOn,
-    UniformContinuousOnᵖ, UniformContinuousᵖ, UniformSpace, UniformSpace-to_topological_space,
-    closure, closure-subset_iff_IsClosed, closure_minimal, comp-comp_symm_mem-uniformity_sets,
-    comp_symm_mem-uniformity_sets, nhds, nhds-basis-uniformity, nhds-basis-uniformity', nhds-i_inf,
-    nhds_within, nhds_within_mono, uniformity, ∀ᶠ, ∀ᶠᵖ, 𝓝◌, 𝓝⟨◌⟩, 𝓟◌, 𝓤◌
-from mathlib.Topology.ClusterPt use mem-closure_iff_nhds_within-NeBot
-use mathlib.Topology.Constructions.Pi
-use mathlib.Topology.Continuous.ContinuousAt
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-use mathlib.Topology.Defs.Filter.ContinuousOn
-from mathlib.Topology.NhdsWithin use mem_of_mem-nhds_within, nhds_within-le-nhds, nhds_within-univ
-use mathlib.Topology.UniformSpace as Up
+    CompleteSpace, Continuous, IsUniformEmbedding, IsUniformInducing, UniformContinuous,
+    UniformContinuousᵖ, UniformSpace, UniformSpace-to_topological_space, uniformity
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
 from mathlib.Topology.UniformSpace.Basic use
-    UniformSpace-inf_set, i_inf-uniformity, mem-uniformity-IsClosed
-use mathlib.Topology.UniformSpace.Basic.UniformContinuous
-use mathlib.Topology.UniformSpace.Defs.UniformContinuousOn
-from mathlib.Topology.UniformSpace.UniformConvergenceTopology use
-    UniformFun, UniformFun-coded, UniformFun-topological_space, UniformFun-uniform_space
-use mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformFun
-use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use apply
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, id, iff_ContinuousAt
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, and, exists, mono, mp, of_forall
-  pub from mathlib.Order.Filter.Finite.Eventually use all
-  pub from mathlib.Topology.NhdsWithin.Eventually use mem-nhds_within, nhds-subtype_iff
-
-pub mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis, basis_sets
-  pub from mathlib.Order.Filter.Basic.Filter use
-      mem-inf_of_right, mem-principal_self, principal-univ, principal_mono
-  pub from mathlib.Order.Filter.Defs.Filter use comap, has_inf, mem_of_superset, mp_mem, principal
-  pub from mathlib.Order.Filter.Map.Filter use map-comap, mem-map
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-iff, Tendsto-right_iff
-
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use eval
-  pub from mathlib.Logic.Function.Defs.Function use swap
-
-mod IsClosed where
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
-
-mod IsInducing where
-  pub from mathlib.Topology.ContinuousOn.IsInducing use ContinuousWithinAt-iff
-  pub from mathlib.Topology.Maps.Basic.IsInducing use ContinuousAt-iff
-
-pub mod IsUniformInducing where
+    AddOpposite-uniform_space, MulOpposite-uniform_space, PUnit-uniform_space, Prod-uniform_space,
+    Subtype-uniform_space, ULift-uniform_space
+use mathlib.Topology.UniformSpace.Basic.UniformSpace
+use mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding
+from mathlib.Topology.UniformSpace.Pi use Pi-uniform_space
+from std.Equiv use ◌≃◌
+from std.Path use transport
+pub mod AddOpposite where
+  pub from mathlib.Algebra.Opposites.AddOpposite use unop
+  pub from mathlib.Topology.UniformSpace.Basic.AddOpposite use
+      UniformContinuous-op, UniformContinuous-unop
+  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, op_equiv
+pub mod CompleteSpace where
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace use congr
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use ndrec-coe
+pub mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use
+      pi_congr_left_apply_apply, subtype_equiv-symm_mem, subtype_equiv_symm-symm_iff
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      apply_symm_apply, bijective, coded, ext, forall_congr_right, injective, inv_fun,
+      inv_fun_as_coe, mk, self_comp_symm, surjective, symm, symm_apply_apply, to_fun_as_coe
+  pub from mathlib.Logic.Equiv.Set.Equiv use
+      image-apply_mem-image, image-eq-preimage_symm, image-preimage, image-symm_apply_mem,
+      preimage-image, self_comp-of_injective_symm
+  pub from mathlib.Topology.Homeomorph.Lemmas.Equiv use cast_symm
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
+      pi_congr_left, pi_congr_left', pi_congr_right, subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use fun_unique, pi_unique, refl, trans, ulift
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use
+      prod_assoc, prod_comm, prod_congr, prod_punit
+  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use image, of_injective
+mod EquivLike where
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use «coe»
+  pub from mathlib.Logic.Equiv.Set.EquivLike use range-eq-univ
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-two
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod Homeomorph where
+  pub from mathlib.Logic.Equiv.Defs.Homeomorph use pi_congr_left_apply-cast_symm_symm
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+mod IsUniformInducing where
+  pub from mathlib.Topology.UniformSpace.Defs.IsUniformInducing use mk
   pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use
-      UniformContinuous-iff, UniformContinuousOn-iff, is_inducing
-
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-
+      UniformContinuous-iff, comap-UniformSpace, id, of_comp, uniform_continuous
+pub mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop
+  pub from mathlib.Topology.UniformSpace.Basic.MulOpposite use
+      UniformContinuous-op, UniformContinuous-unop
+  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
+mod Pi where
+  pub from mathlib.Topology.UniformSpace.Pi.Pi use
+      UniformContinuous-postcomp', UniformContinuous-precomp', UniformContinuous-proj
+  unfoldable pub from mathlib.Logic.Function.Defs.Pi use map
 mod Prod where
-  pub from mathlib.Base.Data.Prod use mk
   pub from mathlib.Core.Core.Prod use map
-
-pub mod Set where
+  pub from mathlib.Core.Data.Prod.Prod use swap
+mod Set where
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Image.Set use forall_subtype-range_iff, preimage_mono
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Operations.Set use comp-range_splitting, mem-range_self, mem-univ, range
-  pub from mathlib.Data.Set.Prod.Set use prod_mono, range-prod_map, univ-prod-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod, range_factorization
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use i_inf, mono_left
-  pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
-  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_mk-nhds
-
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use to_topological_space-i_inf
-  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use
-      HasBasis-nhds, ball-mem-nhds, ball-mem-nhds_within, ball_mono, mem-nhds_iff
-  unfoldable pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use ball
-
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+mod UniformContinuous where
+  pub from mathlib.Topology.UniformSpace.Basic.UniformContinuous use
+      Subtype-map, Subtype-mk, Subtype-val, comap, continuous, fst, prod_mk, snd
+  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp, const, id
+  pub from mathlib.Topology.UniformSpace.Pi.UniformContinuous use pi
 mod Root where
-  pub from mathlib.Prelude.Topology use closure
+  pub from mathlib.Prelude.Base use refl
 
-mod _ {ℓ κ μ} {ι : Type ℓ} {X : Type κ} {α : Type μ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-    (F : ι → X → α) (x₀ : X) where
-  unfoldable pub EquicontinuousAtᵖ : Ω
-  EquicontinuousAtᵖ =
-      code_of ((U : Set (α × α)) → U ∈ 𝓤 α → ∀ᶠ (𝓝 x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ U)
+-- Uniform isomorphism between `α` and `β`
+pub record UniformEquiv {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
+    : Type (ℓ ⊔ κ) where
+  pub to_equiv : α ≃ β
+  -- Uniform continuity of the function
+  pub uniform_continuous_to_fun' : UniformContinuous to_equiv.0
+  -- Uniform continuity of the inverse
+  pub uniform_continuous_inv_fun' : UniformContinuous (Equiv.inv_fun to_equiv)
 
-  -- A family `F : ι → X → α` of functions from a topological space to a uniform space is
-  -- *equicontinuous at `x₀ : X`* if, for all entourages `U ∈ 𝓤 α`, there is a neighborhood `V` of
-  -- `x₀` such that, for all `x ∈ V` and for all `i : ι`, `F i x` is `U`-close to `F i x₀`.
-  abbrev pub EquicontinuousAt : Type 0
-  EquicontinuousAt = El EquicontinuousAtᵖ
+pub mod UniformEquiv where
+  instance pub coded {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄
+      → Coded (UniformEquiv α β)
+  coded = hlevel (codes, Equiv.coded)
 
-pub mod Set where
-  abbrev pub EquicontinuousAtᵖ {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      (x₀ : X)
-      → Ω
-  EquicontinuousAtᵖ {X} {α} H x₀ =
-      Up.Equicontinuity.EquicontinuousAtᵖ (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) x₀
+  abbrev pub mk {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (to_equiv : α ≃ β)
+      (uniform_continuous_to_fun : UniformContinuous to_equiv.0)
+      (uniform_continuous_inv_fun : UniformContinuous (Equiv.inv_fun to_equiv))
+      → UniformEquiv α β
+  mk to_equiv uniform_continuous_to_fun uniform_continuous_inv_fun = record {
+    to_equiv = to_equiv;
+    uniform_continuous_to_fun' = uniform_continuous_to_fun;
+    uniform_continuous_inv_fun' = uniform_continuous_inv_fun;
+  }
 
-  -- We say that a set `H : Set (X → α)` of functions is equicontinuous at a point if the family
-  -- `λ (f : ↥ H). f.0` is equicontinuous at that point.
-  abbrev pub EquicontinuousAt {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      (x₀ : X)
-      → Type 0
-  EquicontinuousAt H x₀ = El (EquicontinuousAtᵖ H x₀)
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
+      (s : UniformEquiv α β) where
+    pub UniformContinuous-to_fun : UniformContinuous s.to_equiv.0
+    UniformContinuous-to_fun = s.uniform_continuous_to_fun'
 
-  pub mod EquicontinuousAt where
-    mod _ {ℓ κ} {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-        {H : Set (X → α)} {x₀ : X} where
-      pub fold :
-          (h : Up.Equicontinuity.EquicontinuousAt (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) x₀)
-          → EquicontinuousAt H x₀
-      fold h = h
+    pub UniformContinuous-inv_fun : UniformContinuous (Equiv.inv_fun s.to_equiv)
+    UniformContinuous-inv_fun = s.uniform_continuous_inv_fun'
 
-      pub «unfold» : (h : EquicontinuousAt H x₀)
-          → Up.Equicontinuity.EquicontinuousAt (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) x₀
-      «unfold» h = h
+pub from UniformEquiv use coded as UniformEquiv-coded
 
-mod _ {ℓ κ μ} {ι : Type ℓ} {X : Type κ} {α : Type μ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-    (F : ι → X → α) (S : Set X) (x₀ : X) where
-  unfoldable pub EquicontinuousWithinAtᵖ : Ω
-  EquicontinuousWithinAtᵖ =
-      code_of
-        ((U : Set (α × α)) → U ∈ 𝓤 α → ∀ᶠ (𝓝⟨ S ⟩ x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ U)
+infix 0 ◌≃ᵤ◌
+abbrev pub ◌≃ᵤ◌ {ℓ κ} :
+    (α : Type ℓ) ⦃uα : UniformSpace α⦄ (β : Type κ) ⦃uβ : UniformSpace β⦄ → Type (ℓ ⊔ κ)
+◌≃ᵤ◌ α β = UniformEquiv α β
 
-  -- A family `F : ι → X → α` of functions from a topological space to a uniform space is
-  -- *equicontinuous at `x₀ : X` within `S : Set X`* if, for all entourages `U ∈ 𝓤 α`, there is a
-  -- neighborhood `V` of `x₀` within `S` such that, for all `x ∈ V` and for all `i : ι`, `F i x` is
-  -- `U`-close to `F i x₀`.
-  abbrev pub EquicontinuousWithinAt : Type 0
-  EquicontinuousWithinAt = El EquicontinuousWithinAtᵖ
+pub mod UniformEquiv where
+  unfoldable abbrev pub pi_congr_left_refl-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : α₁ → Type κ} ⦃cα₂ : (a : α₁) → Coded (α₂ a)⦄
+      ⦃uα₂ : (i : α₁) → UniformSpace (α₂ i)⦄ (x : ((x : α₁) → α₂ x) ≃ᵤ ((x : α₁) → α₂ x))
+      → ((i : α₁) → α₂ (⟦ Equiv.refl α₁ ⟧ i)) ≃ᵤ ((x : α₁) → α₂ x)
+  unfolding DFunLike.coe Equiv.refl
+  pi_congr_left_refl-cast x = x
 
-pub mod Set where
-  abbrev pub EquicontinuousWithinAtᵖ {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      (S : Set X) (x₀ : X)
-      → Ω
-  EquicontinuousWithinAtᵖ {X} {α} H S x₀ =
-      Up.Equicontinuity.EquicontinuousWithinAtᵖ (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) S x₀
-
-  -- We say that a set `H : Set (X → α)` of functions is equicontinuous at a point within a subset
-  -- if the family `λ (f : ↥ H). f.0` is equicontinuous at that point within that same subset.
-  abbrev pub EquicontinuousWithinAt {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      (S : Set X) (x₀ : X)
-      → Type 0
-  EquicontinuousWithinAt H S x₀ = El (EquicontinuousWithinAtᵖ H S x₀)
-
-  pub mod EquicontinuousWithinAt where
-    mod _ {ℓ κ} {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-        {H : Set (X → α)} {S : Set X} {x₀ : X} where
-      pub fold :
-          (h : Up.Equicontinuity.EquicontinuousWithinAt
-            (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0)
-            S x₀)
-          → EquicontinuousWithinAt H S x₀
-      fold h = h
-
-      pub «unfold» : (h : EquicontinuousWithinAt H S x₀)
-          → Up.Equicontinuity.EquicontinuousWithinAt
-              (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0)
-              S x₀
-      «unfold» h = h
-
-mod _ {ℓ κ μ} {ι : Type ℓ} {X : Type κ} {α : Type μ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-    (F : ι → X → α) where
-  unfoldable pub Equicontinuousᵖ : Ω
-  Equicontinuousᵖ = code_of ((x₀ : X) → EquicontinuousAt F x₀)
-
-  -- A family `F : ι → X → α` of functions from a topological space to a uniform space is
-  -- *equicontinuous* on all of `X` if it is equicontinuous at each point of `X`.
-  abbrev pub Equicontinuous : Type 0
-  Equicontinuous = El Equicontinuousᵖ
-
-pub mod Equicontinuous where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} where
-    pub fold : (h : (x₀ : X) → EquicontinuousAt F x₀) → Equicontinuous F
-    unfolding Equicontinuousᵖ
-    fold h = in_all h
-
-    pub «unfold» : (h : Equicontinuous F) (x₀ : X) → EquicontinuousAt F x₀
-    unfolding Equicontinuousᵖ
-    «unfold» h = out_all h
-
-pub mod Set where
-  abbrev pub Equicontinuousᵖ {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      → Ω
-  Equicontinuousᵖ {X} {α} H =
-      Up.Equicontinuity.Equicontinuousᵖ λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0
-
-  -- We say that a set `H : Set (X → α)` of functions is equicontinuous if the family
-  -- `λ (f : ↥ H). f.0` is equicontinuous.
-  abbrev pub Equicontinuous {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      → Type 0
-  Equicontinuous H = El (Equicontinuousᵖ H)
-
-  pub mod Equicontinuous where
-    mod _ {ℓ κ} {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-        {H : Set (X → α)} where
-      pub fold : (h : Up.Equicontinuity.Equicontinuous λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0)
-          → Equicontinuous H
-      fold h = h
-
-      pub «unfold» : (h : Equicontinuous H)
-          → Up.Equicontinuity.Equicontinuous λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0
-      «unfold» h = h
-
-mod _ {ℓ κ μ} {ι : Type ℓ} {X : Type κ} {α : Type μ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-    (F : ι → X → α) (S : Set X) where
-  unfoldable pub EquicontinuousOnᵖ : Ω
-  EquicontinuousOnᵖ = code_of ((x₀ : X) → x₀ ∈ S → EquicontinuousWithinAt F S x₀)
-
-  -- A family `F : ι → X → α` of functions from a topological space to a uniform space is
-  -- *equicontinuous on `S : Set X`* if it is equicontinuous *within `S`* at each point of `S`.
-  abbrev pub EquicontinuousOn : Type 0
-  EquicontinuousOn = El EquicontinuousOnᵖ
-
-pub mod Set where
-  abbrev pub EquicontinuousOnᵖ {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      (S : Set X)
-      → Ω
-  EquicontinuousOnᵖ {X} {α} H S =
-      Up.Equicontinuity.EquicontinuousOnᵖ (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) S
-
-  -- We say that a set `H : Set (X → α)` of functions is equicontinuous on a subset if the family
-  -- `λ (f : ↥ H). f.0` is equicontinuous on that subset.
-  abbrev pub EquicontinuousOn {ℓ κ} :
-      {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (H : Set (X → α))
-      (S : Set X)
-      → Type 0
-  EquicontinuousOn H S = El (EquicontinuousOnᵖ H S)
-
-  pub mod EquicontinuousOn where
-    mod _ {ℓ κ} {X : Type ℓ} {α : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-        {H : Set (X → α)} {S : Set X} where
-      pub fold :
-          (h : Up.Equicontinuity.EquicontinuousOn (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) S)
-          → EquicontinuousOn H S
-      fold h = h
-
-      pub «unfold» : (h : EquicontinuousOn H S)
-          → Up.Equicontinuity.EquicontinuousOn (λ (a : Subtype λ (x : X → α). x ∈ᵖ H). a.0) S
-      «unfold» h = h
-
-mod _ {ℓ κ μ} {ι : Type ℓ} {α : Type κ} {β : Type μ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
-    (F : ι → β → α) where
-  unfoldable pub UniformEquicontinuousᵖ : Ω
-  UniformEquicontinuousᵖ =
-      code_of
-        ((U : Set (α × α)) → U ∈ 𝓤 α → ∀ᶠ (𝓤 β) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U)
-
-  -- A family `F : ι → β → α` of functions between uniform spaces is *uniformly equicontinuous* if,
-  -- for all entourages `U ∈ 𝓤 α`, there is an entourage `V ∈ 𝓤 β` such that, whenever `x` and `y`
-  -- are `V`-close, we have that, *for all `i : ι`*, `F i x` is `U`-close to `F i y`.
-  abbrev pub UniformEquicontinuous : Type 0
-  UniformEquicontinuous = El UniformEquicontinuousᵖ
-
-pub mod Set where
-  abbrev pub UniformEquicontinuousᵖ {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (H : Set (β → α)) → Ω
-  UniformEquicontinuousᵖ {α} {β} H =
-      Up.Equicontinuity.UniformEquicontinuousᵖ λ (a : Subtype λ (x : β → α). x ∈ᵖ H). a.0
-
-  -- We say that a set `H : Set (X → α)` of functions is uniformly equicontinuous if the family
-  -- `λ (f : ↥ H). f.0` is uniformly equicontinuous.
-  abbrev pub UniformEquicontinuous {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (H : Set (β → α))
-      → Type 0
-  UniformEquicontinuous H = El (UniformEquicontinuousᵖ H)
-
-  pub mod UniformEquicontinuous where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
-        {H : Set (β → α)} where
-      pub fold :
-          (h : Up.Equicontinuity.UniformEquicontinuous λ (a : Subtype λ (x : β → α). x ∈ᵖ H). a.0)
-          → UniformEquicontinuous H
-      fold h = h
-
-      pub «unfold» : (h : UniformEquicontinuous H)
-          → Up.Equicontinuity.UniformEquicontinuous λ (a : Subtype λ (x : β → α). x ∈ᵖ H). a.0
-      «unfold» h = h
-
-mod _ {ℓ κ μ} {ι : Type ℓ} {α : Type κ} {β : Type μ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
-    (F : ι → β → α) (S : Set β) where
-  unfoldable pub UniformEquicontinuousOnᵖ : Ω
-  UniformEquicontinuousOnᵖ = code_of (
-      (U : Set (α × α))
-      → U ∈ 𝓤 α
-      → ∀ᶠ (𝓤 β ⊓ 𝓟 (S ×ˢ S)) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U)
-
-  -- A family `F : ι → β → α` of functions between uniform spaces is
-  -- *uniformly equicontinuous on `S : Set β`* if, for all entourages `U ∈ 𝓤 α`, there is a relative
-  -- entourage `V ∈ 𝓤 β ⊓ 𝓟 (S ×ˢ S)` such that, whenever `x` and `y` are `V`-close, we have that,
-  -- *for all `i : ι`*, `F i x` is `U`-close to `F i y`.
-  abbrev pub UniformEquicontinuousOn : Type 0
-  UniformEquicontinuousOn = El UniformEquicontinuousOnᵖ
-
-pub mod Set where
-  abbrev pub UniformEquicontinuousOnᵖ {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (H : Set (β → α))
-      (S : Set β)
-      → Ω
-  UniformEquicontinuousOnᵖ {α} {β} H S =
-      Up.Equicontinuity.UniformEquicontinuousOnᵖ (λ (a : Subtype λ (x : β → α). x ∈ᵖ H). a.0) S
-
-  -- We say that a set `H : Set (X → α)` of functions is uniformly equicontinuous on a subset if the
-  -- family `λ (f : ↥ H). f.0` is uniformly equicontinuous on that subset.
-  abbrev pub UniformEquicontinuousOn {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (H : Set (β → α))
-      (S : Set β)
-      → Type 0
-  UniformEquicontinuousOn H S = El (UniformEquicontinuousOnᵖ H S)
-
-  pub mod UniformEquicontinuousOn where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
-        {H : Set (β → α)} {S : Set β} where
-      pub fold :
-          (h : Up.Equicontinuity.UniformEquicontinuousOn
-            (λ (a : Subtype λ (x : β → α). x ∈ᵖ H). a.0)
-            S)
-          → UniformEquicontinuousOn H S
-      fold h = h
-
-      pub «unfold» : (h : UniformEquicontinuousOn H S)
-          → Up.Equicontinuity.UniformEquicontinuousOn (λ (a : Subtype λ (x : β → α). x ∈ᵖ H). a.0) S
-      «unfold» h = h
-
-pub mod EquicontinuousAt where
-  pub «unfold» {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {x₀ : X}
-      (h : EquicontinuousAt F x₀) (U : Set (α × α))
-      → U ∈ 𝓤 α
-      → ∀ᶠ (𝓝 x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ U
-  unfolding EquicontinuousAtᵖ
-  «unfold» h = dec h
-
-pub mod EquicontinuousWithinAt where
-  pub fold {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X} {x₀ : X}
-      (h : (U : Set (α × α)) → U ∈ 𝓤 α → ∀ᶠ (𝓝⟨ S ⟩ x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ U)
-      → EquicontinuousWithinAt F S x₀
-  unfolding EquicontinuousWithinAtᵖ
-  fold h = enc h
-
-pub mod EquicontinuousAt where
-  pub equicontinuous_within_at {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {x₀ : X}
-      (H : EquicontinuousAt F x₀) (S : Set X)
-      → EquicontinuousWithinAt F S x₀
-  unfolding nhds_within
-  equicontinuous_within_at H S =
-      EquicontinuousWithinAt.fold λ U hU. Eventually.Filter-mono inf-le_left («unfold» H U hU)
-
-pub mod EquicontinuousWithinAt where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
-    pub «unfold» :
-        {F : ι → X → α} {S : Set X} {x₀ : X} (h : EquicontinuousWithinAt F S x₀) (U : Set (α × α))
-        → U ∈ 𝓤 α
-        → ∀ᶠ (𝓝⟨ S ⟩ x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ U
-    unfolding EquicontinuousWithinAtᵖ
-    «unfold» h = dec h
-
-    pub mono :
-        {F : ι → X → α} {x₀ : X} {S T : Set X} (H : EquicontinuousWithinAt F T x₀) (hST : S ⊆ T)
-        → EquicontinuousWithinAt F S x₀
-    mono {x₀} H hST =
-        fold λ U hU. Eventually.Filter-mono (nhds_within_mono x₀ hST) («unfold» H U hU)
-
-    pub univ :
-        (F : ι → X → α) (x₀ : X) → EquicontinuousWithinAt F Set.univ x₀ ↔ EquicontinuousAt F x₀
-    unfolding EquicontinuousAtᵖ EquicontinuousWithinAtᵖ
-    univ F x₀ = (λ h. rw (nhds_within-univ x₀) at h, λ h. rw (← nhds_within-univ x₀) at h)
-
-pub mod EquicontinuousAt where
-  pub restrict_iff {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (F : ι → X → α) {S : Set X} (x₀ : ↥ S)
-      → EquicontinuousAt (Set.dom_restrict S ∘ F) x₀ ↔ EquicontinuousWithinAt F S x₀.0
-  unfolding EquicontinuousAtᵖ Set.dom_restrict
-  restrict_iff F {S} x₀ =
-      (λ h. EquicontinuousWithinAt.fold λ U hU.
-          (Eventually.nhds-subtype_iff S x₀ λ y. ∀ᵖ λ i. （ F i x₀.0 ， F i y ） ∈ᵖ U).0 (h ⬝ U ⬝ hU),
-        λ h. in_all₂ λ U hU.
-          (Eventually.nhds-subtype_iff S x₀ λ y. ∀ᵖ λ i. （ F i x₀.0 ， F i y ） ∈ᵖ U).1
-            (EquicontinuousWithinAt.unfold h U hU))
-
-pub mod EquicontinuousOn where
-  pub fold {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X}
-      (h : (x₀ : X) → x₀ ∈ S → EquicontinuousWithinAt F S x₀)
-      → EquicontinuousOn F S
-  unfolding EquicontinuousOnᵖ
-  fold h = enc h
-
-pub mod Equicontinuous where
-  pub equicontinuous_on {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} (H : Equicontinuous F)
-      (S : Set X)
-      → EquicontinuousOn F S
-  equicontinuous_on H S =
-      EquicontinuousOn.fold λ x _. EquicontinuousAt.equicontinuous_within_at («unfold» H x) S
-
-pub mod EquicontinuousOn where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
-    pub «unfold» : {F : ι → X → α} {S : Set X} (h : EquicontinuousOn F S) (x₀ : X)
-        → x₀ ∈ S
-        → EquicontinuousWithinAt F S x₀
-    unfolding EquicontinuousOnᵖ
-    «unfold» h = dec h
-
-    pub mono : {F : ι → X → α} {S T : Set X} (H : EquicontinuousOn F T) (hST : S ⊆ T)
-        → EquicontinuousOn F S
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mono H hST = fold λ x hx. EquicontinuousWithinAt.mono («unfold» H x (hST ⬝ x ⬝ hx)) hST
-
-    pub univ : (F : ι → X → α) → EquicontinuousOn F Set.univ ↔ Equicontinuous F
-    unfolding Equicontinuousᵖ
-    univ F = (λ h. in_all λ x. (EquicontinuousWithinAt.univ F x).0 («unfold» h x (Set.mem-univ x)),
-        λ h. fold λ x _. (EquicontinuousWithinAt.univ F x).1 (Equicontinuous.unfold h x))
-
-pub mod Equicontinuous where
-  pub restrict_iff {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ (F : ι → X → α) {S : Set X}
-      → Equicontinuous (Set.dom_restrict S ∘ F) ↔ EquicontinuousOn F S
-  unfolding Equicontinuousᵖ
-  restrict_iff F =
-      (λ h.
-          EquicontinuousOn.fold
-            λ x hx. (EquicontinuousAt.restrict_iff F ⟮ x ， hx ⟯).0 («unfold» h _),
-        λ h. in_all λ x. (EquicontinuousAt.restrict_iff F x).1 (EquicontinuousOn.unfold h x.0 x.1))
-
-pub mod UniformEquicontinuous where
-  pub «unfold» {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} (h : UniformEquicontinuous F)
-      (U : Set (α × α))
-      → U ∈ 𝓤 α
-      → ∀ᶠ (𝓤 β) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U
-  unfolding UniformEquicontinuousᵖ
-  «unfold» h = dec h
-
-pub mod UniformEquicontinuousOn where
-  pub fold {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} {S : Set β}
-      (h : (U : Set (α × α))
-        → U ∈ 𝓤 α
-        → ∀ᶠ (𝓤 β ⊓ 𝓟 (S ×ˢ S)) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U)
-      → UniformEquicontinuousOn F S
-  unfolding UniformEquicontinuousOnᵖ
-  fold h = enc h
-
-pub mod UniformEquicontinuous where
-  pub uniform_equicontinuous_on {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} (H : UniformEquicontinuous F)
-      (S : Set β)
-      → UniformEquicontinuousOn F S
-  uniform_equicontinuous_on H S =
-      UniformEquicontinuousOn.fold λ U hU. Eventually.Filter-mono inf-le_left («unfold» H U hU)
-
-pub mod UniformEquicontinuousOn where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ where
-    pub «unfold» : {F : ι → β → α} {S : Set β} (h : UniformEquicontinuousOn F S) (U : Set (α × α))
-        → U ∈ 𝓤 α
-        → ∀ᶠ (𝓤 β ⊓ 𝓟 (S ×ˢ S)) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U
-    unfolding UniformEquicontinuousOnᵖ
-    «unfold» h = dec h
-
-    pub mono : {F : ι → β → α} {S T : Set β} (H : UniformEquicontinuousOn F T) (hST : S ⊆ T)
-        → UniformEquicontinuousOn F S
-    mono H hST = fold λ U hU.
-        Eventually.Filter-mono
-          (inf-le-inf (le_refl _) (Filter.principal_mono.1 (Set.prod_mono hST hST)))
-          («unfold» H U hU)
-
-    pub univ : (F : ι → β → α) → UniformEquicontinuousOn F Set.univ ↔ UniformEquicontinuous F
-    unfolding UniformEquicontinuousᵖ
-    univ F = (λ h. in_all₂ λ U hU. rw e at («unfold» h U hU),
-        λ h. fold λ U hU. rw e (UniformEquicontinuous.unfold h U hU))
-      where
-        e : 𝓤 β ⊓ 𝓟 (Set.univ {α = β} ×ˢ Set.univ {α = β}) ≡ 𝓤 β
-        e = rw (Set.univ-prod-univ, Filter.principal-univ, inf_of_le_left {a = 𝓤 β} le-top)
-
-pub mod UniformEquicontinuous where
-  pub restrict_iff {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (F : ι → β → α) {S : Set β}
-      → UniformEquicontinuous (Set.dom_restrict S ∘ F) ↔ UniformEquicontinuousOn F S
-  unfolding Eventuallyᵖ Filter.map Set Set.dom_restrict UniformEquicontinuousOnᵖ
-      UniformEquicontinuousᵖ uniformity ◌∈ᵖ◌
-  restrict_iff {ι} {α} {β} F {S} =
+  pub to_equiv-Injective {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄
+      → Injective λ (a : α ≃ᵤ β). a.to_equiv
+  to_equiv-Injective = Injective.fold λ a b p.
       subst
-        (λ t.
-          UniformEquicontinuous (Set.dom_restrict S ∘ F)
-          ↔ El (
-              ∀ᵖ λ (U : Set (α × α)).
-                U ∈ᵖ 𝓤 α →ᵖ ∀ᶠᵖ t λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U))
-        (sym e) Iff.rfl
-    where
-      e :
-          𝓤 β ⊓ 𝓟 (S ×ˢ S)
-          ≡ Filter.map
-              (Prod.map (λ (a : ↥ S). a.0) λ (a : ↥ S). a.0)
-              (Filter.comap (Prod.map (λ (a : ↥ S). a.0) λ (a : ↥ S). a.0) (𝓤 β))
-      e = sym (
-          Filter.map-comap (𝓤 β) (Prod.map (λ (a : ↥ S). a.0) λ (a : ↥ S). a.0)
-          ∙ ap (λ t. 𝓤 β ⊓ 𝓟 t) (Set.range-prod_map ∙ ap₂ ◌×ˢ◌ Subtype.range-val Subtype.range-val))
-
-pub mod EquicontinuousAt where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
-    -- ### Empty index type
-
-    pub fold :
-        {F : ι → X → α} {x₀ : X}
-        (h : (U : Set (α × α)) → U ∈ 𝓤 α → ∀ᶠ (𝓝 x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ U)
-        → EquicontinuousAt F x₀
-    unfolding EquicontinuousAtᵖ
-    fold h = enc h
-
-    pub empty : ⦃h : IsEmpty ι⦄ (F : ι → X → α) (x₀ : X) → EquicontinuousAt F x₀
-    empty ⦃h⦄ F x₀ = fold λ U hU.
-        Eventually.of_forall
-          λ x. in_all (IsEmpty.elim h {p = λ j. El (Membership.memᵖ U (Prod.mk (F j x₀) (F j x)))})
-
-    pub emptyᵖ : ⦃h : IsEmpty ι⦄ (F : ι → X → α) (x₀ : X) → EquicontinuousAtᵖ F x₀ ≡ ⊤ᵖ
-    emptyᵖ F x₀ = eq-true (empty F x₀)
-
-pub mod EquicontinuousWithinAt where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃h : IsEmpty ι⦄ (F : ι → X → α) (S : Set X)
-      (x₀ : X) where
-    pub empty : EquicontinuousWithinAt F S x₀
-    empty = fold λ U hU.
-        Eventually.of_forall
-          λ x. in_all (IsEmpty.elim h {p = λ j. El (Membership.memᵖ U (Prod.mk (F j x₀) (F j x)))})
-
-    pub emptyᵖ : EquicontinuousWithinAtᵖ F S x₀ ≡ ⊤ᵖ
-    emptyᵖ = eq-true empty
-
-pub mod Equicontinuous where
-  pub empty {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃empι : IsEmpty ι⦄ (F : ι → X → α)
-      → Equicontinuous F
-  unfolding Equicontinuousᵖ
-  empty F = of_true (simp (EquicontinuousAt.emptyᵖ, logicᵖ))
-
-pub mod EquicontinuousOn where
-  pub empty {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃empι : IsEmpty ι⦄ (F : ι → X → α) (S : Set X)
-      → EquicontinuousOn F S
-  unfolding EquicontinuousOnᵖ Set
-  empty F S = of_true (simp (EquicontinuousWithinAt.emptyᵖ, logicᵖ))
-
-pub mod UniformEquicontinuous where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ where
-    pub fold :
-        {F : ι → β → α}
-        (h : (U : Set (α × α))
-          → U ∈ 𝓤 α
-          → ∀ᶠ (𝓤 β) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ U)
-        → UniformEquicontinuous F
-    unfolding UniformEquicontinuousᵖ
-    fold h = enc h
-
-    pub empty : ⦃h : IsEmpty ι⦄ (F : ι → β → α) → UniformEquicontinuous F
-    empty ⦃h⦄ F = fold λ U hU.
-        Eventually.of_forall λ x.
-          in_all (IsEmpty.elim h {p = λ j. El (Membership.memᵖ U (Prod.mk (F j x.0) (F j x.1)))})
-
-pub mod UniformEquicontinuousOn where
-  pub empty {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ ⦃h : IsEmpty ι⦄ (F : ι → β → α) (S : Set β)
-      → UniformEquicontinuousOn F S
-  empty ⦃h⦄ F S = fold λ U hU.
-      Eventually.of_forall
-        λ x. in_all (IsEmpty.elim h {p = λ j. El (Membership.memᵖ U (Prod.mk (F j x.0) (F j x.1)))})
-
--- ### Finite index type
-
-pub mod EquicontinuousAt where
-  pub finite {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃finι : Finite ι⦄ {F : ι → X → α} {x₀ : X}
-      → EquicontinuousAt F x₀ ↔ ((i : ι) → ContinuousAt (F i) x₀)
-  unfolding ContinuousAtᵖ Set UniformSpace.ball ◌∈ᵖ◌
-  finite {α} =
-      (λ h i.
-          (Filter.HasBasis.Tendsto-right_iff (nhds-basis-uniformity' (Filter.basis_sets (𝓤 α)))).1
-            λ U hU. Eventually.all.0 («unfold» h U hU) i,
-        λ h. fold λ U hU. Eventually.all.1 λ i.
-          (Filter.HasBasis.Tendsto-right_iff (nhds-basis-uniformity' (Filter.basis_sets (𝓤 α)))).0
-            (h i) U hU)
-
-pub mod EquicontinuousWithinAt where
-  pub finite {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃finι : Finite ι⦄ {F : ι → X → α} {S : Set X}
-      {x₀ : X}
-      → EquicontinuousWithinAt F S x₀ ↔ ((i : ι) → ContinuousWithinAt (F i) S x₀)
-  unfolding ContinuousWithinAtᵖ Set UniformSpace.ball ◌∈ᵖ◌
-  finite {α} =
-      (λ h i.
-          (Filter.HasBasis.Tendsto-right_iff (nhds-basis-uniformity' (Filter.basis_sets (𝓤 α)))).1
-            λ U hU. Eventually.all.0 («unfold» h U hU) i,
-        λ h. fold λ U hU. Eventually.all.1 λ i.
-          (Filter.HasBasis.Tendsto-right_iff (nhds-basis-uniformity' (Filter.basis_sets (𝓤 α)))).0
-            (h i) U hU)
-
-pub mod EquicontinuousAt where
-  finiteᵖ {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃finι : Finite ι⦄ {F : ι → X → α} {x₀ : X}
-      → EquicontinuousAtᵖ F x₀ ≡ ∀ᵖ λ (i : ι). ContinuousAtᵖ (F i) x₀
-  finiteᵖ {F} {x₀} = eqv (finite {F = F} {x₀ = x₀})
-
-pub mod Equicontinuous where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃finι : Finite ι⦄ {F : ι → X → α} where
-    pub finite : Equicontinuous F ↔ ((i : ι) → Continuous (F i))
-    unfolding Equicontinuousᵖ
-    finite = (λ h i. Continuous.iff_ContinuousAt.1 λ x. EquicontinuousAt.finite.0 (h ⬝ x) i,
-        λ h. in_all λ x. EquicontinuousAt.finite.1 λ i. Continuous.iff_ContinuousAt.0 (h i) x)
-
-    finiteᵖ : Equicontinuousᵖ F ≡ ∀ᵖ λ (i : ι). Continuousᵖ (F i)
-    finiteᵖ = eqv finite
-
-pub mod EquicontinuousWithinAt where
-  finiteᵖ {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃finι : Finite ι⦄ {F : ι → X → α} {S : Set X}
-      {x₀ : X}
-      → EquicontinuousWithinAtᵖ F S x₀ ≡ ∀ᵖ λ (i : ι). ContinuousWithinAtᵖ (F i) S x₀
-  finiteᵖ {F} {S} {x₀} = eqv (finite {F = F} {S = S} {x₀ = x₀})
-
-pub mod EquicontinuousOn where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃finι : Finite ι⦄ {F : ι → X → α}
-      {S : Set X} where
-    pub finite : EquicontinuousOn F S ↔ ((i : ι) → ContinuousOn (F i) S)
-    finite = (λ h i. ContinuousOn.fold λ x hx. EquicontinuousWithinAt.finite.0 («unfold» h x hx) i,
-        λ h. fold λ x hx. EquicontinuousWithinAt.finite.1 λ i. ContinuousOn.unfold (h i) x hx)
-
-    finiteᵖ : EquicontinuousOnᵖ F S ≡ ∀ᵖ λ (i : ι). ContinuousOnᵖ (F i) S
-    finiteᵖ = eqv finite
-
-pub mod UniformEquicontinuous where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ ⦃finι : Finite ι⦄ {F : ι → β → α} where
-    pub finite : UniformEquicontinuous F ↔ ((i : ι) → UniformContinuous (F i))
-    unfolding Eventuallyᵖ Filter.map Set Tendstoᵖ UniformContinuousᵖ UniformEquicontinuousᵖ ◌∈ᵖ◌
-        ◌≤ᵖ◌
-    finite = (λ h i. in_all₂ λ U hU. (Eventually.all {l = 𝓤 β}).0 (h ⬝ U ⬝ hU) i,
-        λ h. in_all₂ λ U hU. (Eventually.all {l = 𝓤 β}).1 λ i. h i ⬝ U ⬝ hU)
-
-    finiteᵖ : UniformEquicontinuousᵖ F ≡ ∀ᵖ λ (i : ι). UniformContinuousᵖ (F i)
-    finiteᵖ = eqv finite
-
-pub mod UniformEquicontinuousOn where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ ⦃finι : Finite ι⦄ {F : ι → β → α}
-      {S : Set β} where
-    pub finite : UniformEquicontinuousOn F S ↔ ((i : ι) → UniformContinuousOn (F i) S)
-    unfolding Eventuallyᵖ Filter.map Set Tendstoᵖ UniformContinuousOnᵖ UniformEquicontinuousOnᵖ ◌∈ᵖ◌
-        ◌≤ᵖ◌
-    finite = (λ h i. in_all₂ λ U hU. (Eventually.all {l = 𝓤 β ⊓ 𝓟 (S ×ˢ S)}).0 (h ⬝ U ⬝ hU) i,
-        λ h. in_all₂ λ U hU. (Eventually.all {l = 𝓤 β ⊓ 𝓟 (S ×ˢ S)}).1 λ i. h i ⬝ U ⬝ hU)
-
-    finiteᵖ : UniformEquicontinuousOnᵖ F S ≡ ∀ᵖ λ (i : ι). UniformContinuousOnᵖ (F i) S
-    finiteᵖ = eqv finite
-
--- ### Index type with a unique element
-
-pub mod EquicontinuousAt where
-  pub unique {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃uqι : Unique ι⦄ {F : ι → X → α} {x : X}
-      → EquicontinuousAt F x ↔ ContinuousAt (F default) x
-  unique = iff_by (simp (finiteᵖ, Unique.forall_iffᵖ))
-
-pub mod EquicontinuousWithinAt where
-  pub unique {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃uqι : Unique ι⦄ {F : ι → X → α} {S : Set X}
-      {x : X}
-      → EquicontinuousWithinAt F S x ↔ ContinuousWithinAt (F default) S x
-  unique = iff_by (simp (finiteᵖ, Unique.forall_iffᵖ))
-
-pub mod Equicontinuous where
-  pub unique {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃uqι : Unique ι⦄ {F : ι → X → α}
-      → Equicontinuous F ↔ Continuous (F default)
-  unique = iff_by (simp (finiteᵖ, Unique.forall_iffᵖ))
-
-pub mod EquicontinuousOn where
-  pub unique {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃uqι : Unique ι⦄ {F : ι → X → α} {S : Set X}
-      → EquicontinuousOn F S ↔ ContinuousOn (F default) S
-  unique = iff_by (simp (finiteᵖ, Unique.forall_iffᵖ))
-
-pub mod UniformEquicontinuous where
-  pub unique {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ ⦃uqι : Unique ι⦄ {F : ι → β → α}
-      → UniformEquicontinuous F ↔ UniformContinuous (F default)
-  unique = iff_by (simp (finiteᵖ, Unique.forall_iffᵖ))
-
-pub mod UniformEquicontinuousOn where
-  pub unique {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ ⦃uqι : Unique ι⦄ {F : ι → β → α} {S : Set β}
-      → UniformEquicontinuousOn F S ↔ UniformContinuousOn (F default) S
-  unique = iff_by (simp (finiteᵖ, Unique.forall_iffᵖ))
-
-pub mod EquicontinuousWithinAt where
-  -- Reformulation of equicontinuity at `x₀` within a set `S`, comparing two variables near `x₀`
-  -- instead of comparing only one with `x₀`.
-  pub iff_pair {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X} {x₀ : X}
-      (hx₀ : x₀ ∈ S)
-      → EquicontinuousWithinAt F S x₀ ↔ (
-          (U : Set (α × α))
-          → U ∈ 𝓤 α
-          → ∃ λ (V : Set X).
-            V ∈ 𝓝⟨ S ⟩ x₀ × ((x : X) → x ∈ V → (y : X) → y ∈ V → (i : ι) → （ F i x ， F i y ） ∈ U))
-  unfolding Eventuallyᵖ Set Set.Subsetᵖ nhds_within ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  iff_pair ⦃cX⦄ ⦃tX⦄ {F} {S} {x₀} hx₀ =
-      (λ H U hU. obtain (comp_symm_mem-uniformity_sets hU) λ V hV.
-          ∣ (set_of λ x. ∀ᵖ λ i. （ F i x₀ ， F i x ） ∈ᵖ V, («unfold» H V hV.0,
-            λ x hx y hy i.
-              hV.1.1
-              ⬝ （ F i x ， F i y ）
-              ⬝ (SetRel.prod_mk-mem-comp (SetRel.symm V ⦃symmR = hV.1.0⦄ (hx ⬝ i)) (hy ⬝ i)))) ∣₁,
-        λ H. fold λ U hU. obtain (H U hU) λ V hV.
-          Filter.mem_of_superset {f = 𝓝⟨◌⟩ ⦃tX = tX⦄ S x₀} hV.0
-            (in_all₂ λ x hx. in_all λ i. hV.1 x₀ (mem_of_mem-nhds_within hx₀ hV.0) x hx i))
-
-pub mod EquicontinuousAt where
-  -- Reformulation of equicontinuity at `x₀` comparing two variables near `x₀` instead of comparing
-  -- only one with `x₀`.
-  pub iff_pair {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {x₀ : X}
-      → EquicontinuousAt F x₀ ↔ (
-          (U : Set (α × α))
-          → U ∈ 𝓤 α
-          → ∃ λ (V : Set X).
-            V ∈ 𝓝 x₀ × ((x : X) → x ∈ V → (y : X) → y ∈ V → (i : ι) → （ F i x ， F i y ） ∈ U))
-  iff_pair {F} {x₀} =
-      Iff.trans (Iff.symm (EquicontinuousWithinAt.univ F x₀))
-        (rw (nhds_within-univ x₀) at (EquicontinuousWithinAt.iff_pair {F = F} (Set.mem-univ x₀)))
-
-pub mod UniformEquicontinuous where
-  -- Uniform equicontinuity implies equicontinuity.
-  pub equicontinuous {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} (h : UniformEquicontinuous F)
-      → Equicontinuous F
-  unfolding Equicontinuousᵖ Eventuallyᵖ UniformSpace.ball ◌≤ᵖ◌
-  equicontinuous h = in_all λ x₀. EquicontinuousAt.fold λ U hU.
-      Filter.mem_of_superset (UniformSpace.ball-mem-nhds x₀ (UniformEquicontinuous.unfold h U hU))
-        (Set.Subset.fold λ x hx. unfold Set ◌∈ᵖ◌ in in_all (◌⬝◌ hx))
-
-pub mod UniformEquicontinuousOn where
-  -- Uniform equicontinuity on a subset implies equicontinuity on that subset.
-  pub equicontinuous_on {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} {S : Set β}
-      (h : UniformEquicontinuousOn F S)
-      → EquicontinuousOn F S
-  unfolding Eventuallyᵖ UniformSpace.ball ◌≤ᵖ◌
-  equicontinuous_on h = EquicontinuousOn.fold λ x hx₀. EquicontinuousWithinAt.fold λ U hU.
-      Filter.mem_of_superset
-        (UniformSpace.ball-mem-nhds_within hx₀ (UniformEquicontinuousOn.unfold h U hU))
-        (Set.Subset.fold λ x' hx. unfold Set ◌∈ᵖ◌ in in_all (◌⬝◌ hx))
-
-pub mod EquicontinuousAt where
-  -- Each function of a family equicontinuous at `x₀` is continuous at `x₀`.
-  pub continuous_at {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {x₀ : X}
-      (h : EquicontinuousAt F x₀) (i : ι)
-      → ContinuousAt (F i) x₀
-  unfolding ContinuousAtᵖ Set Tendstoᵖ UniformSpace.ball ◌∈ᵖ◌
-  continuous_at {F} {x₀} h i =
-      (Filter.HasBasis.Tendsto-right_iff (UniformSpace.HasBasis-nhds (F i x₀))).1
-        λ U hU. Eventually.mono («unfold» h U (out_and hU).0) λ x hx. hx ⬝ i
-
-pub mod EquicontinuousWithinAt where
-  -- Each function of a family equicontinuous at `x₀` within `S` is continuous at `x₀` within `S`.
-  pub continuous_within_at {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X} {x₀ : X}
-      (h : EquicontinuousWithinAt F S x₀) (i : ι)
-      → ContinuousWithinAt (F i) S x₀
-  unfolding ContinuousWithinAtᵖ Set Tendstoᵖ UniformSpace.ball ◌∈ᵖ◌
-  continuous_within_at {F} {x₀} h i =
-      (Filter.HasBasis.Tendsto-right_iff (UniformSpace.HasBasis-nhds (F i x₀))).1
-        λ U hU. Eventually.mono («unfold» h U (out_and hU).0) λ x hx. hx ⬝ i
-
-pub mod Set where
-  pub mod EquicontinuousAt where
-    pub ContinuousAt-of_mem {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H : Set (X → α)} {x₀ : X} (h : EquicontinuousAt H x₀) {f : X → α}
-        (hf : f ∈ H)
-        → ContinuousAt f x₀
-    ContinuousAt-of_mem h {f} hf = Up.Equicontinuity.EquicontinuousAt.continuous_at h (f, hf)
-
-  pub mod EquicontinuousWithinAt where
-    pub ContinuousWithinAt-of_mem {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H : Set (X → α)} {S : Set X} {x₀ : X}
-        (h : EquicontinuousWithinAt H S x₀) {f : X → α} (hf : f ∈ H)
-        → ContinuousWithinAt f S x₀
-    ContinuousWithinAt-of_mem h {f} hf =
-        Up.Equicontinuity.EquicontinuousWithinAt.continuous_within_at h (f, hf)
-
-pub mod Equicontinuous where
-  -- Each function of an equicontinuous family is continuous.
-  pub continuous {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} (h : Equicontinuous F) (i : ι)
-      → Continuous (F i)
-  continuous h i =
-      Continuous.iff_ContinuousAt.1 λ x. EquicontinuousAt.continuous_at («unfold» h x) i
-
-pub mod EquicontinuousOn where
-  -- Each function of a family equicontinuous on `S` is continuous on `S`.
-  pub continuous_on {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X}
-      (h : EquicontinuousOn F S) (i : ι)
-      → ContinuousOn (F i) S
-  continuous_on h i =
-      ContinuousOn.fold λ x hx. EquicontinuousWithinAt.continuous_within_at («unfold» h x hx) i
-
-pub mod Set where
-  pub mod Equicontinuous where
-    pub Continuous-of_mem {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H : Set (X → α)} (h : Equicontinuous H) {f : X → α} (hf : f ∈ H)
-        → Continuous f
-    Continuous-of_mem h {f} hf = Up.Equicontinuity.Equicontinuous.continuous h (f, hf)
-
-  pub mod EquicontinuousOn where
-    pub ContinuousOn-of_mem {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H : Set (X → α)} {S : Set X} (h : EquicontinuousOn H S) {f : X → α}
-        (hf : f ∈ H)
-        → ContinuousOn f S
-    ContinuousOn-of_mem h {f} hf = Up.Equicontinuity.EquicontinuousOn.continuous_on h (f, hf)
-
-pub mod UniformEquicontinuous where
-  -- Each function of a uniformly equicontinuous family is uniformly continuous.
-  pub uniform_continuous {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} (h : UniformEquicontinuous F)
-      (i : ι)
-      → UniformContinuous (F i)
-  unfolding Eventuallyᵖ Set.Subsetᵖ Set.Unwrapᵖ Tendstoᵖ UniformContinuousᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  uniform_continuous {β} h i = in_all₂ λ U hU.
-      Filter.mem-map.1
-        (Filter.mem_of_superset {f = 𝓤 β} («unfold» h U hU) (in_all₂ λ xy H. ◌⬝◌ H i))
-
-pub mod UniformEquicontinuousOn where
-  -- Each function of a family uniformly equicontinuous on `S` is uniformly continuous on `S`.
-  pub uniform_continuous_on {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} {S : Set β}
-      (h : UniformEquicontinuousOn F S) (i : ι)
-      → UniformContinuousOn (F i) S
-  unfolding Eventuallyᵖ Set Set.Subsetᵖ Tendstoᵖ UniformContinuousOnᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  uniform_continuous_on {β} {S} h i = in_all₂ λ U hU.
-      Filter.mem-map.1
-        (Filter.mem_of_superset {f = 𝓤 β ⊓ 𝓟 (S ×ˢ S)} («unfold» h U hU) (in_all₂ λ xy H. ◌⬝◌ H i))
-
-pub mod Set where
-  pub mod UniformEquicontinuous where
-    pub UniformContinuous-of_mem {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-        ⦃uβ : UniformSpace β⦄ {H : Set (β → α)} (h : UniformEquicontinuous H) {f : β → α}
-        (hf : f ∈ H)
-        → UniformContinuous f
-    UniformContinuous-of_mem h {f} hf =
-        Up.Equicontinuity.UniformEquicontinuous.uniform_continuous h (f, hf)
-
-  pub mod UniformEquicontinuousOn where
-    pub UniformContinuousOn-of_mem {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-        ⦃uβ : UniformSpace β⦄ {H : Set (β → α)} {S : Set β} (h : UniformEquicontinuousOn H S)
-        {f : β → α} (hf : f ∈ H)
-        → UniformContinuousOn f S
-    UniformContinuousOn-of_mem h {f} hf =
-        Up.Equicontinuity.UniformEquicontinuousOn.uniform_continuous_on h (f, hf)
-
-pub mod EquicontinuousAt where
-  -- Taking sub-families preserves equicontinuity at a point.
-  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α}
-      {x₀ : X} (h : EquicontinuousAt F x₀) (u : κ → ι)
-      → EquicontinuousAt (F ∘ u) x₀
-  comp h u = fold λ U hU. Eventually.mono («unfold» h U hU) λ x H. in_all λ k. H ⬝ u k
-
-pub mod EquicontinuousWithinAt where
-  -- Taking sub-families preserves equicontinuity at a point within a subset.
-  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α}
-      {S : Set X} {x₀ : X} (h : EquicontinuousWithinAt F S x₀) (u : κ → ι)
-      → EquicontinuousWithinAt (F ∘ u) S x₀
-  comp h u = fold λ U hU. Eventually.mono («unfold» h U hU) λ x H. in_all λ k. H ⬝ u k
-
-pub mod Set where
-  pub mod EquicontinuousAt where
-    pub mono {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H H' : Set (X → α)} {x₀ : X} (h : EquicontinuousAt H x₀)
-        (hH : H' ⊆ H)
-        → EquicontinuousAt H' x₀
-    mono h hH = Up.Equicontinuity.EquicontinuousAt.comp h (inclusion hH)
-
-  pub mod EquicontinuousWithinAt where
-    pub mono {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H H' : Set (X → α)} {S : Set X} {x₀ : X}
-        (h : EquicontinuousWithinAt H S x₀) (hH : H' ⊆ H)
-        → EquicontinuousWithinAt H' S x₀
-    mono h hH = Up.Equicontinuity.EquicontinuousWithinAt.comp h (inclusion hH)
-
-pub mod Equicontinuous where
-  -- Taking sub-families preserves equicontinuity.
-  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α}
-      (h : Equicontinuous F) (u : κ → ι)
-      → Equicontinuous (F ∘ u)
-  comp h u = fold λ x. EquicontinuousAt.comp («unfold» h x) u
-
-pub mod EquicontinuousOn where
-  -- Taking sub-families preserves equicontinuity on a subset.
-  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α}
-      {S : Set X} (h : EquicontinuousOn F S) (u : κ → ι)
-      → EquicontinuousOn (F ∘ u) S
-  comp h u = fold λ x hx. EquicontinuousWithinAt.comp («unfold» h x hx) u
-
-pub mod Set where
-  pub mod Equicontinuous where
-    pub mono {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H H' : Set (X → α)} (h : Equicontinuous H) (hH : H' ⊆ H)
-        → Equicontinuous H'
-    mono h hH = Up.Equicontinuity.Equicontinuous.comp h (inclusion hH)
-
-  pub mod EquicontinuousOn where
-    pub mono {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {H H' : Set (X → α)} {S : Set X} (h : EquicontinuousOn H S)
-        (hH : H' ⊆ H)
-        → EquicontinuousOn H' S
-    mono h hH = Up.Equicontinuity.EquicontinuousOn.comp h (inclusion hH)
-
-pub mod UniformEquicontinuous where
-  -- Taking sub-families preserves uniform equicontinuity.
-  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      {β : Type ℓ₄} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α}
-      (h : UniformEquicontinuous F) (u : κ → ι)
-      → UniformEquicontinuous (F ∘ u)
-  comp h u = fold λ U hU. Eventually.mono («unfold» h U hU) λ _ H. in_all λ k. H ⬝ u k
-
-pub mod UniformEquicontinuousOn where
-  -- Taking sub-families preserves uniform equicontinuity on a subset.
-  pub comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      {β : Type ℓ₄} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α}
-      {S : Set β} (h : UniformEquicontinuousOn F S) (u : κ → ι)
-      → UniformEquicontinuousOn (F ∘ u) S
-  comp h u = fold λ U hU. Eventually.mono («unfold» h U hU) λ _ H. in_all λ k. H ⬝ u k
-
-pub mod Set where
-  pub mod UniformEquicontinuous where
-    pub mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-        ⦃uβ : UniformSpace β⦄ {H H' : Set (β → α)} (h : UniformEquicontinuous H) (hH : H' ⊆ H)
-        → UniformEquicontinuous H'
-    mono h hH = Up.Equicontinuity.UniformEquicontinuous.comp h (inclusion hH)
-
-  pub mod UniformEquicontinuousOn where
-    pub mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-        ⦃uβ : UniformSpace β⦄ {H H' : Set (β → α)} {S : Set β} (h : UniformEquicontinuousOn H S)
-        (hH : H' ⊆ H)
-        → UniformEquicontinuousOn H' S
-    mono h hH = Up.Equicontinuity.UniformEquicontinuousOn.comp h (inclusion hH)
-
-pub mod EquicontinuousAt where
-  -- A family `𝓕 : ι → X → α` is equicontinuous at `x₀` iff `Set.range 𝓕` is equicontinuous at `x₀`,
-  -- i.e the family `λ a. a.0` indexed by the elements of `Set.range 𝓕` is equicontinuous at `x₀`.
-  pub iff_range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {x₀ : X}
-      → EquicontinuousAt F x₀
-        ↔ EquicontinuousAt (λ (a : Subtype λ (x : X → α). x ∈ᵖ Set.range F). a.0) x₀
-  iff_range {F} {x₀} =
-      (λ h. fold λ U hU. Eventually.mono («unfold» h U hU) λ x H. in_all λ a.
-          (Set.forall_subtype-range_iff {p = λ a. El (（ a.0 x₀ ， a.0 x ） ∈ᵖ U)}).1 (λ i. H ⬝ i) a,
-        λ h. fold λ U hU.
-          Eventually.mono («unfold» h U hU) λ _ H. in_all λ i. H ⬝ (F i, Set.mem-range_self i))
-
-pub mod EquicontinuousWithinAt where
-  -- A family `𝓕 : ι → X → α` is equicontinuous at `x₀` within `S` iff `Set.range 𝓕` is
-  -- equicontinuous at `x₀` within `S`, i.e the family `λ a. a.0` indexed by the elements of
-  -- `Set.range 𝓕` is equicontinuous at `x₀` within `S`.
-  pub iff_range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X} {x₀ : X}
-      → EquicontinuousWithinAt F S x₀
-        ↔ EquicontinuousWithinAt (λ (a : Subtype λ (x : X → α). x ∈ᵖ Set.range F). a.0) S x₀
-  iff_range {F} {x₀} =
-      (λ h. fold λ U hU. Eventually.mono («unfold» h U hU) λ x H. in_all λ a.
-          (Set.forall_subtype-range_iff {p = λ a. El (（ a.0 x₀ ， a.0 x ） ∈ᵖ U)}).1 (λ i. H ⬝ i) a,
-        λ h. fold λ U hU.
-          Eventually.mono («unfold» h U hU) λ _ H. in_all λ i. H ⬝ (F i, Set.mem-range_self i))
-
-pub mod Equicontinuous where
-  -- A family `𝓕 : ι → X → α` is equicontinuous iff `Set.range 𝓕` is equicontinuous, i.e the family
-  -- `λ a. a.0` indexed by the elements of `Set.range 𝓕` is equicontinuous.
-  pub iff_range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α}
-      → Equicontinuous F ↔ Equicontinuous λ (a : Subtype λ (x : X → α). x ∈ᵖ Set.range F). a.0
-  iff_range = (λ h. fold λ x. EquicontinuousAt.iff_range.0 («unfold» h x),
-      λ h. fold λ x. EquicontinuousAt.iff_range.1 («unfold» h x))
-
-pub mod EquicontinuousOn where
-  -- A family `𝓕 : ι → X → α` is equicontinuous on `S` iff `Set.range 𝓕` is equicontinuous on `S`,
-  -- i.e the family `λ a. a.0` indexed by the elements of `Set.range 𝓕` is equicontinuous on `S`.
-  pub iff_range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X}
-      → EquicontinuousOn F S
-        ↔ EquicontinuousOn (λ (a : Subtype λ (x : X → α). x ∈ᵖ Set.range F). a.0) S
-  iff_range = (λ h. fold λ x hx. EquicontinuousWithinAt.iff_range.0 («unfold» h x hx),
-      λ h. fold λ x hx. EquicontinuousWithinAt.iff_range.1 («unfold» h x hx))
-
-pub mod UniformEquicontinuous where
-  -- A family `𝓕 : ι → β → α` is uniformly equicontinuous iff `Set.range 𝓕` is uniformly
-  -- equicontinuous, i.e the family `λ a. a.0` indexed by the elements of `Set.range 𝓕` is uniformly
-  -- equicontinuous.
-  pub iff_range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α}
-      → UniformEquicontinuous F
-        ↔ UniformEquicontinuous λ (a : Subtype λ (x : β → α). x ∈ᵖ Set.range F). a.0
-  unfolding Set.range_factorization
-  iff_range {F} =
-      (λ h. rw (← Set.comp-range_splitting F) (comp h _), λ h. comp h (Set.range_factorization F))
-
-pub mod UniformEquicontinuousOn where
-  -- A family `𝓕 : ι → β → α` is uniformly equicontinuous on `S` iff `Set.range 𝓕` is uniformly
-  -- equicontinuous on `S`, i.e the family `λ a. a.0` indexed by the elements of `Set.range 𝓕` is
-  -- uniformly equicontinuous on `S`.
-  pub iff_range {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} {S : Set β}
-      → UniformEquicontinuousOn F S
-        ↔ UniformEquicontinuousOn (λ (a : Subtype λ (x : β → α). x ∈ᵖ Set.range F). a.0) S
-  unfolding Set.range_factorization
-  iff_range {F} =
-      (λ h. rw (← Set.comp-range_splitting F) (comp h _), λ h. comp h (Set.range_factorization F))
-
-pub mod EquicontinuousAt where
-  -- A family `𝓕 : ι → X → α` is equicontinuous at `x₀` iff the function
-  -- `Function.swap 𝓕 : X → ι → α` is continuous at `x₀` *when `ι → α` is equipped with the topology
-  -- of uniform convergence*.
-  pub iff_ContinuousAt {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {x₀ : X}
-      → EquicontinuousAt F x₀
-        ↔ ContinuousAt (⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F) x₀
-  unfolding DFunLike.coe EquicontinuousAtᵖ Set UniformFun.gen UniformFun.of_fun UniformFun.to_fun
-      ◌∈ᵖ◌
-  iff_ContinuousAt {ι} {α} {F} {x₀} = rw ContinuousAt.eq_1 (
-      simp
-        (Filter.HasBasis.Tendsto-right_iff (
-          UniformFun.HasBasis-nhds ι α
-            ((⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F) x₀)))
-        (iff_by refl))
-
-pub mod EquicontinuousWithinAt where
-  -- A family `𝓕 : ι → X → α` is equicontinuous at `x₀` within `S` iff the function
-  -- `Function.swap 𝓕 : X → ι → α` is continuous at `x₀` within `S` *when `ι → α` is equipped with
-  -- the topology of uniform convergence*.
-  pub iff_ContinuousWithinAt {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X} {x₀ : X}
-      → EquicontinuousWithinAt F S x₀
-        ↔ ContinuousWithinAt (⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F) S x₀
-  unfolding ContinuousWithinAtᵖ DFunLike.coe EquicontinuousWithinAtᵖ Set.Unwrapᵖ Tendstoᵖ
-      UniformFun.gen UniformFun.of_fun UniformFun.to_fun nhds_within ∀ᵖ ◌∈ᵖ◌
-  iff_ContinuousWithinAt {ι} {α} =
-      (λ h.
-          (Filter.HasBasis.Tendsto-right_iff (UniformFun.HasBasis-nhds ι α _)).1 λ U hU. h ⬝ U ⬝ hU,
-        λ h. fold ((Filter.HasBasis.Tendsto-right_iff (UniformFun.HasBasis-nhds ι α _)).0 h))
-
-pub mod Equicontinuous where
-  -- A family `𝓕 : ι → X → α` is equicontinuous iff the function `Function.swap 𝓕 : X → ι → α` is
-  -- continuous *when `ι → α` is equipped with the topology of uniform convergence*.
-  pub iff_Continuous {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α}
-      → Equicontinuous F ↔ Continuous (⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F)
-  unfolding Equicontinuousᵖ
-  iff_Continuous =
-      (λ h. Continuous.iff_ContinuousAt.1 λ x. EquicontinuousAt.iff_ContinuousAt.0 (h ⬝ x),
-        λ h. fold λ x. EquicontinuousAt.iff_ContinuousAt.1 (Continuous.iff_ContinuousAt.0 h x))
-
-pub mod EquicontinuousOn where
-  -- A family `𝓕 : ι → X → α` is equicontinuous on `S` iff the function
-  -- `Function.swap 𝓕 : X → ι → α` is continuous on `S` *when `ι → α` is equipped with the topology
-  -- of uniform convergence*.
-  pub iff_ContinuousOn {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {F : ι → X → α} {S : Set X}
-      → EquicontinuousOn F S
-        ↔ ContinuousOn (⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F) S
-  iff_ContinuousOn =
-      (λ h.
-          ContinuousOn.fold
-            λ x hx. EquicontinuousWithinAt.iff_ContinuousWithinAt.0 («unfold» h x hx),
-        λ h.
-          fold λ x hx. EquicontinuousWithinAt.iff_ContinuousWithinAt.1 (ContinuousOn.unfold h x hx))
-
-pub mod UniformEquicontinuous where
-  -- A family `𝓕 : ι → β → α` is uniformly equicontinuous iff the function
-  -- `Function.swap 𝓕 : β → ι → α` is uniformly continuous *when `ι → α` is equipped with the
-  -- uniform structure of uniform convergence*.
-  pub iff_UniformContinuous {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α}
-      → UniformEquicontinuous F
-        ↔ UniformContinuous (⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F)
-  unfolding DFunLike.coe Set.Unwrapᵖ Tendstoᵖ UniformContinuousᵖ UniformFun.gen UniformFun.of_fun
-      UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-  iff_UniformContinuous {ι} {α} =
-      (λ h. (Filter.HasBasis.Tendsto-right_iff (UniformFun.HasBasis-uniformity ι α)).1 («unfold» h),
-        λ h. fold ((Filter.HasBasis.Tendsto-right_iff (UniformFun.HasBasis-uniformity ι α)).0 h))
-
-pub mod UniformEquicontinuousOn where
-  -- A family `𝓕 : ι → β → α` is uniformly equicontinuous on `S` iff the function
-  -- `Function.swap 𝓕 : β → ι → α` is uniformly continuous on `S` *when `ι → α` is equipped with the
-  -- uniform structure of uniform convergence*.
-  pub iff_UniformContinuousOn {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {F : ι → β → α} {S : Set β}
-      → UniformEquicontinuousOn F S
-        ↔ UniformContinuousOn (⟦ UniformFun.of_fun {α = ι} {β = α} ⟧ ∘ Function.swap F) S
-  unfolding DFunLike.coe Set UniformContinuousOnᵖ UniformEquicontinuousOnᵖ UniformFun.gen
-      UniformFun.of_fun UniformFun.to_fun ◌∈ᵖ◌
-  iff_UniformContinuousOn {ι} {α} =
-      Iff.trans («unfold», fold)
-        (Iff.symm (Filter.HasBasis.Tendsto-right_iff (UniformFun.HasBasis-uniformity ι α)))
-
-pub mod EquicontinuousWithinAt where
-  pub i_inf_rng {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α' : Type ℓ₄} ⦃cα' : Coded α'⦄ ⦃tX : TopologicalSpace X⦄ ⦃u : κ → UniformSpace α'⦄
-      {F : ι → X → α'} {S : Set X} {x₀ : X}
-      → EquicontinuousWithinAt ⦃uα = ⨅ u⦄ F S x₀
-        ↔ ((k : κ) → EquicontinuousWithinAt ⦃uα = u k⦄ F S x₀)
-  unfolding ContinuousWithinAtᵖ
-  i_inf_rng {ι} {κ} {X} {α'} ⦃tX⦄ ⦃u⦄ {F} {S} {x₀} = Iff.trans (iff_ContinuousWithinAt ⦃uα = _⦄) (
-      Iff.trans t1
-        (Iff.trans Tendsto.i_inf (Π_congr λ k. Iff.symm (iff_ContinuousWithinAt ⦃uα = u k⦄))))
-    where
-      g : X → UniformFun ι α'
-      g = ⟦ UniformFun.of_fun {α = ι} {β = α'} ⟧ ∘ Function.swap F
-
-      e :
-          nhds ⦃tX = UniformFun.topological_space ι α' ⦃uβ = ⨅ u⦄⦄ (g x₀)
-          ≡ ⨅ λ (k : κ). nhds ⦃tX = UniformFun.topological_space ι α' ⦃uβ = u k⦄⦄ (g x₀)
-      e =
-          ap (λ U. nhds ⦃tX = U.to_topological_space⦄ (g x₀)) (UniformFun.i_inf-eq ⦃u = u⦄)
-          ∙ ap (λ T. nhds ⦃tX = T⦄ (g x₀)) (UniformSpace.to_topological_space-i_inf ⦃u = _⦄)
-          ∙ nhds-i_inf ⦃t = _⦄
-
-      t1 :
-          Tendsto g (𝓝⟨ S ⟩ x₀) (nhds ⦃tX = UniformFun.topological_space ι α' ⦃uβ = ⨅ u⦄⦄ (g x₀))
-          ↔ Tendsto g
-              (𝓝⟨ S ⟩ x₀)
-              (⨅ λ (k : κ). nhds ⦃tX = UniformFun.topological_space ι α' ⦃uβ = u k⦄⦄ (g x₀))
-      t1 = rw e Iff.rfl
-
-pub mod EquicontinuousAt where
-  pub i_inf_rng {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α' : Type ℓ₄} ⦃cα' : Coded α'⦄ ⦃tX : TopologicalSpace X⦄ ⦃u : κ → UniformSpace α'⦄
-      {F : ι → X → α'} {x₀ : X}
-      → EquicontinuousAt ⦃uα = ⨅ u⦄ F x₀ ↔ ((k : κ) → EquicontinuousAt ⦃uα = u k⦄ F x₀)
-  i_inf_rng ⦃u⦄ {F} {x₀} =
-      (λ h k. (EquicontinuousWithinAt.univ ⦃uα = u k⦄ F x₀).0 (
-          (EquicontinuousWithinAt.i_inf_rng ⦃u = u⦄).0
-            ((EquicontinuousWithinAt.univ ⦃uα = ⨅ u⦄ F x₀).1 h) k),
-        λ h. (EquicontinuousWithinAt.univ ⦃uα = ⨅ u⦄ F x₀).0 (
-          (EquicontinuousWithinAt.i_inf_rng ⦃u = u⦄).1
-            λ k. (EquicontinuousWithinAt.univ ⦃uα = u k⦄ F x₀).1 (h k)))
-
-pub mod Equicontinuous where
-  pub i_inf_rng {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α' : Type ℓ₄} ⦃cα' : Coded α'⦄ ⦃tX : TopologicalSpace X⦄ ⦃u : κ → UniformSpace α'⦄
-      {F : ι → X → α'}
-      → Equicontinuous ⦃uα = ⨅ u⦄ F ↔ ((k : κ) → Equicontinuous ⦃uα = u k⦄ F)
-  unfolding Equicontinuousᵖ
-  i_inf_rng ⦃u⦄ = (λ h k. fold ⦃uα = _⦄ λ x. (EquicontinuousAt.i_inf_rng ⦃u = u⦄).0 (h ⬝ x) k,
-      λ h. fold ⦃uα = _⦄ λ x. (EquicontinuousAt.i_inf_rng ⦃u = u⦄).1 λ k. h k ⬝ x)
-
-pub mod EquicontinuousOn where
-  pub i_inf_rng {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄
-      {α' : Type ℓ₄} ⦃cα' : Coded α'⦄ ⦃tX : TopologicalSpace X⦄ ⦃u : κ → UniformSpace α'⦄
-      {F : ι → X → α'} {S : Set X}
-      → EquicontinuousOn ⦃uα = ⨅ u⦄ F S ↔ ((k : κ) → EquicontinuousOn ⦃uα = u k⦄ F S)
-  i_inf_rng =
-      (λ h k.
-          fold ⦃uα = _⦄
-            λ x hx. (EquicontinuousWithinAt.i_inf_rng ⦃u = _⦄).0 («unfold» ⦃uα = _⦄ h x hx) k,
-        λ h.
-          fold ⦃uα = _⦄
-            λ x hx. (EquicontinuousWithinAt.i_inf_rng ⦃u = _⦄).1 λ k. «unfold» ⦃uα = _⦄ (h k) x hx)
-
-pub mod UniformEquicontinuous where
-  pub i_inf_rng {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α' : Type ℓ₃} ⦃cα' : Coded α'⦄
-      {β : Type ℓ₄} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ ⦃u : κ → UniformSpace α'⦄ {F : ι → β → α'}
-      → UniformEquicontinuous ⦃uα = ⨅ u⦄ F ↔ ((k : κ) → UniformEquicontinuous ⦃uα = u k⦄ F)
-  i_inf_rng ⦃u⦄ = Iff.trans (iff_UniformContinuous ⦃uα = ⨅ u⦄) (
-      rw UniformFun.i_inf-eq (
-        Iff.trans (UniformContinuous.i_inf_rng ⦃u₂ = _⦄)
-          (Π_congr λ k. Iff.symm (iff_UniformContinuous ⦃uα = u k⦄))))
-
-pub mod UniformEquicontinuousOn where
-  pub i_inf_rng {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α' : Type ℓ₃} ⦃cα' : Coded α'⦄
-      {β : Type ℓ₄} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ ⦃u : κ → UniformSpace α'⦄ {F : ι → β → α'}
-      {S : Set β}
-      → UniformEquicontinuousOn ⦃uα = ⨅ u⦄ F S ↔ ((k : κ) → UniformEquicontinuousOn ⦃uα = u k⦄ F S)
-  unfolding UniformContinuousOnᵖ
-  i_inf_rng {ι} ⦃u⦄ = Iff.trans (iff_UniformContinuousOn ⦃uα = _⦄) (
-      rw (UniformFun.i_inf-eq {α = ι} ⦃u = u⦄, i_inf-uniformity ⦃u = _⦄)
-        (Iff.trans Tendsto.i_inf (Π_congr λ k. Iff.symm (iff_UniformContinuousOn ⦃uα = _⦄))))
-
-pub mod EquicontinuousWithinAt where
-  pub i_inf_dom {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X' : Type ℓ₃} ⦃cX' : Coded X'⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃t : κ → TopologicalSpace X'⦄
-      {F : ι → X' → α} {S : Set X'} {x₀ : X'} {k : κ}
-      (hk : EquicontinuousWithinAt ⦃tX = t k⦄ F S x₀)
-      → EquicontinuousWithinAt ⦃tX = ⨅ t⦄ F S x₀
-  unfolding ContinuousWithinAtᵖ nhds_within
-  i_inf_dom {k} hk = (iff_ContinuousWithinAt ⦃tX = _⦄).1 (
-      rw nhds-i_inf (
-        Tendsto.mono_left ((iff_ContinuousWithinAt ⦃tX = _⦄).0 hk)
-          (inf-le-inf_right _ (i_inf-le _ k))))
-
-pub mod EquicontinuousAt where
-  pub i_inf_dom {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X' : Type ℓ₃} ⦃cX' : Coded X'⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃t : κ → TopologicalSpace X'⦄
-      {F : ι → X' → α} {x₀ : X'} {k : κ} (hk : EquicontinuousAt ⦃tX = t k⦄ F x₀)
-      → EquicontinuousAt ⦃tX = ⨅ t⦄ F x₀
-  i_inf_dom ⦃t⦄ {F} {x₀} hk =
-      (EquicontinuousWithinAt.univ ⦃tX = _⦄ F x₀).0 (
-        EquicontinuousWithinAt.i_inf_dom ⦃t = _⦄ ((EquicontinuousWithinAt.univ ⦃tX = _⦄ F x₀).1 hk))
-
-pub mod Equicontinuous where
-  pub i_inf_dom {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X' : Type ℓ₃} ⦃cX' : Coded X'⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃t : κ → TopologicalSpace X'⦄
-      {F : ι → X' → α} {k : κ} (hk : Equicontinuous ⦃tX = t k⦄ F)
-      → Equicontinuous ⦃tX = ⨅ t⦄ F
-  i_inf_dom ⦃t⦄ hk = fold ⦃tX = _⦄ λ x. EquicontinuousAt.i_inf_dom ⦃t = _⦄ («unfold» ⦃tX = _⦄ hk x)
-
-pub mod EquicontinuousOn where
-  pub i_inf_dom {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X' : Type ℓ₃} ⦃cX' : Coded X'⦄
-      {α : Type ℓ₄} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃t : κ → TopologicalSpace X'⦄
-      {F : ι → X' → α} {S : Set X'} {k : κ} (hk : EquicontinuousOn ⦃tX = t k⦄ F S)
-      → EquicontinuousOn ⦃tX = ⨅ t⦄ F S
-  i_inf_dom ⦃t⦄ hk =
-      fold ⦃tX = _⦄ λ x hx. EquicontinuousWithinAt.i_inf_dom ⦃t = _⦄ («unfold» ⦃tX = _⦄ hk x hx)
-
-pub mod UniformEquicontinuous where
-  pub i_inf_dom {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      {β' : Type ℓ₄} ⦃cβ' : Coded β'⦄ ⦃uα : UniformSpace α⦄ ⦃u : κ → UniformSpace β'⦄
-      {F : ι → β' → α} {k : κ} (hk : UniformEquicontinuous ⦃uβ = u k⦄ F)
-      → UniformEquicontinuous ⦃uβ = ⨅ u⦄ F
-  i_inf_dom ⦃u⦄ {k} hk =
-      (iff_UniformContinuous ⦃uβ = _⦄).1
-        (UniformContinuous.i_inf_dom ⦃u₁ = _⦄ ((iff_UniformContinuous ⦃uβ = u k⦄).0 hk))
-
-pub mod UniformEquicontinuousOn where
-  pub i_inf_dom {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      {β' : Type ℓ₄} ⦃cβ' : Coded β'⦄ ⦃uα : UniformSpace α⦄ ⦃u : κ → UniformSpace β'⦄
-      {F : ι → β' → α} {S : Set β'} {k : κ} (hk : UniformEquicontinuousOn ⦃uβ = u k⦄ F S)
-      → UniformEquicontinuousOn ⦃uβ = ⨅ u⦄ F S
-  unfolding UniformContinuousOnᵖ
-  i_inf_dom {ι} {κ} {α} {β'} ⦃u⦄ {F} {S} {k} hk = (iff_UniformContinuousOn ⦃uβ = _⦄).1 (
-      Tendsto.mono_left ((iff_UniformContinuousOn ⦃uβ = u k⦄).0 hk)
-        (rw i_inf-uniformity (inf-le-inf_right _ (i_inf-le _ k))))
-
-pub mod Filter where
-  pub mod HasBasis where
-    mod _ {ℓ₁} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ where
-      mod _ {ℓ₂ ℓ₃ ℓ₄} {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {X : Type ℓ₃} ⦃cX : Coded X⦄ {α : Type ℓ₄}
-          ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {p : κ → Ω} where
-        pub EquicontinuousAt-iff_left :
-            {s : κ → Set X} {F : ι → X → α} {x₀ : X} (hX : HasBasis (𝓝 x₀) p s)
-            → EquicontinuousAt F x₀ ↔ (
-                (U : Set (α × α))
-                → U ∈ 𝓤 α
-                → ∃ λ (k : κ). El (p k) × ((x : X) → x ∈ s k → (i : ι) → （ F i x₀ ， F i x ） ∈ U))
-        unfolding ContinuousAtᵖ DFunLike.coe Set.Unwrapᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        EquicontinuousAt-iff_left hX = Iff.trans EquicontinuousAt.iff_ContinuousAt (
-            Iff.trans (Tendsto-iff hX (UniformFun.HasBasis-nhds ι α _))
-              (λ h U hU. ∥∥₁_map (h U hU) λ (k, (pk, hx)). (k, (pk, λ x hxs i. hx x hxs ⬝ i)),
-                λ h ib hib.
-                  ∥∥₁_map (h ib hib) λ (k, (pk, hx)). (k, (pk, λ x hxs. in_all (hx x hxs)))))
-
-        pub EquicontinuousWithinAt-iff_left :
-            {s : κ → Set X} {F : ι → X → α} {S : Set X} {x₀ : X} (hX : HasBasis (𝓝⟨ S ⟩ x₀) p s)
-            → EquicontinuousWithinAt F S x₀ ↔ (
-                (U : Set (α × α))
-                → U ∈ 𝓤 α
-                → ∃ λ (k : κ). El (p k) × ((x : X) → x ∈ s k → (i : ι) → （ F i x₀ ， F i x ） ∈ U))
-        unfolding ContinuousWithinAtᵖ DFunLike.coe Set.Unwrapᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        EquicontinuousWithinAt-iff_left hX =
-            Iff.trans EquicontinuousWithinAt.iff_ContinuousWithinAt (
-              Iff.trans (Tendsto-iff hX (UniformFun.HasBasis-nhds ι α _))
-                (λ h U hU. ∥∥₁_map (h U hU) λ (k, (pk, hx)). (k, (pk, λ x hxs i. hx x hxs ⬝ i)),
-                  λ h ib hib.
-                    ∥∥₁_map (h ib hib) λ (k, (pk, hx)). (k, (pk, λ x hxs. in_all (hx x hxs)))))
-
-        pub EquicontinuousAt-iff_right :
-            {s : κ → Set (α × α)} {F : ι → X → α} {x₀ : X} (hα : HasBasis (𝓤 α) p s)
-            → EquicontinuousAt F x₀
-              ↔ ((k : κ) → El (p k) → ∀ᶠ (𝓝 x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ s k)
-        unfolding ContinuousAtᵖ DFunLike.coe Set.Unwrapᵖ Tendstoᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        EquicontinuousAt-iff_right hα = Iff.trans EquicontinuousAt.iff_ContinuousAt (
-            Iff.trans (Tendsto-right_iff (UniformFun.HasBasis-nhds_of_basis ι α _ hα))
-              (λ h. h, λ h. h))
-
-        pub EquicontinuousWithinAt-iff_right :
-            {s : κ → Set (α × α)} {F : ι → X → α} {S : Set X} {x₀ : X} (hα : HasBasis (𝓤 α) p s)
-            → EquicontinuousWithinAt F S x₀
-              ↔ ((k : κ) → El (p k) → ∀ᶠ (𝓝⟨ S ⟩ x₀) λ x. ∀ᵖ λ (i : ι). （ F i x₀ ， F i x ） ∈ᵖ s k)
-        unfolding ContinuousWithinAtᵖ DFunLike.coe Set.Unwrapᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        EquicontinuousWithinAt-iff_right hα =
-            Iff.trans EquicontinuousWithinAt.iff_ContinuousWithinAt
-              (Tendsto-right_iff (UniformFun.HasBasis-nhds_of_basis ι α _ hα))
-
-      mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} {X : Type ℓ₂} ⦃cX : Coded X⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-          ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {κ₁ : Type ℓ₄} ⦃cκ₁ : Coded κ₁⦄
-          {κ₂ : Type ℓ₅} ⦃cκ₂ : Coded κ₂⦄ {p₁ : κ₁ → Ω} {s₁ : κ₁ → Set X} {p₂ : κ₂ → Ω}
-          {s₂ : κ₂ → Set (α × α)} {F : ι → X → α} where
-        pub EquicontinuousAt-iff : {x₀ : X} (hX : HasBasis (𝓝 x₀) p₁ s₁) (hα : HasBasis (𝓤 α) p₂ s₂)
-            → EquicontinuousAt F x₀ ↔ (
-                (k₂ : κ₂)
-                → El (p₂ k₂)
-                → ∃ λ (k₁ : κ₁).
-                  El (p₁ k₁) × ((x : X) → x ∈ s₁ k₁ → (i : ι) → （ F i x₀ ， F i x ） ∈ s₂ k₂))
-        unfolding ContinuousAtᵖ DFunLike.coe Set.Unwrapᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        EquicontinuousAt-iff hX hα = Iff.trans EquicontinuousAt.iff_ContinuousAt (
-            Iff.trans (Tendsto-iff hX (UniformFun.HasBasis-nhds_of_basis ι α _ hα))
-              (λ h k hk. ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ x m i. q x m ⬝ i)),
-                λ h k hk. ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ x m. in_all (q x m)))))
-
-        pub EquicontinuousWithinAt-iff :
-            {S : Set X} {x₀ : X} (hX : HasBasis (𝓝⟨ S ⟩ x₀) p₁ s₁) (hα : HasBasis (𝓤 α) p₂ s₂)
-            → EquicontinuousWithinAt F S x₀ ↔ (
-                (k₂ : κ₂)
-                → El (p₂ k₂)
-                → ∃ λ (k₁ : κ₁).
-                  El (p₁ k₁) × ((x : X) → x ∈ s₁ k₁ → (i : ι) → （ F i x₀ ， F i x ） ∈ s₂ k₂))
-        unfolding ContinuousWithinAtᵖ DFunLike.coe Set.Unwrapᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        EquicontinuousWithinAt-iff hX hα = Iff.trans EquicontinuousWithinAt.iff_ContinuousWithinAt (
-            Iff.trans (Tendsto-iff hX (UniformFun.HasBasis-nhds_of_basis ι α _ hα))
-              (λ h k hk. ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ x m i. q x m ⬝ i)),
-                λ h k hk. ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ x m. in_all (q x m)))))
-
-      mod _ {ℓ₂ ℓ₃ ℓ₄} {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄ {β : Type ℓ₄}
-          ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {p : κ → Ω} where
-        pub UniformEquicontinuous-iff_left :
-            {s : κ → Set (β × β)} {F : ι → β → α} (hβ : HasBasis (𝓤 β) p s)
-            → UniformEquicontinuous F ↔ (
-                (U : Set (α × α))
-                → U ∈ 𝓤 α
-                → ∃ λ (k : κ).
-                  El (p k) × ((x y : β) → （ x ， y ） ∈ s k → (i : ι) → （ F i x ， F i y ） ∈ U))
-        unfolding DFunLike.coe Set.Unwrapᵖ UniformContinuousᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        UniformEquicontinuous-iff_left hβ = Iff.trans UniformEquicontinuous.iff_UniformContinuous (
-            Iff.trans (Tendsto-iff hβ (UniformFun.HasBasis-uniformity ι α))
-              (λ h U hU. ∥∥₁_map (h U hU) λ (k, (pk, q)). (k, (pk, λ x y m i. q (x, y) m ⬝ i)),
-                λ h U hU.
-                  ∥∥₁_map (h U hU) λ (k, (pk, q)). (k, (pk, λ xy m. in_all (q xy.0 xy.1 m)))))
-
-        pub UniformEquicontinuousOn-iff_left :
-            {s : κ → Set (β × β)} {F : ι → β → α} {S : Set β} (hβ : HasBasis (𝓤 β ⊓ 𝓟 (S ×ˢ S)) p s)
-            → UniformEquicontinuousOn F S ↔ (
-                (U : Set (α × α))
-                → U ∈ 𝓤 α
-                → ∃ λ (k : κ).
-                  El (p k) × ((x y : β) → （ x ， y ） ∈ s k → (i : ι) → （ F i x ， F i y ） ∈ U))
-        unfolding DFunLike.coe Set.Unwrapᵖ UniformContinuousOnᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        UniformEquicontinuousOn-iff_left hβ =
-            Iff.trans UniformEquicontinuousOn.iff_UniformContinuousOn (
-              Iff.trans (Tendsto-iff hβ (UniformFun.HasBasis-uniformity ι α))
-                (λ h U hU. ∥∥₁_map (h U hU) λ (k, (pk, q)). (k, (pk, λ x y m i. q (x, y) m ⬝ i)),
-                  λ h U hU.
-                    ∥∥₁_map (h U hU) λ (k, (pk, q)). (k, (pk, λ xy m. in_all (q xy.0 xy.1 m)))))
-
-        pub UniformEquicontinuous-iff_right :
-            {s : κ → Set (α × α)} {F : ι → β → α} (hα : HasBasis (𝓤 α) p s)
-            → UniformEquicontinuous F
-              ↔ ((k : κ) → El (p k) → ∀ᶠ (𝓤 β) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ s k)
-        unfolding DFunLike.coe Set.Unwrapᵖ UniformContinuousᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        UniformEquicontinuous-iff_right hα =
-            Iff.trans UniformEquicontinuous.iff_UniformContinuous
-              (Tendsto-right_iff (UniformFun.HasBasis-uniformity_of_basis ι α hα))
-
-        pub UniformEquicontinuousOn-iff_right :
-            {s : κ → Set (α × α)} {F : ι → β → α} {S : Set β} (hα : HasBasis (𝓤 α) p s)
-            → UniformEquicontinuousOn F S ↔ (
-                (k : κ)
-                → El (p k)
-                → ∀ᶠ (𝓤 β ⊓ 𝓟 (S ×ˢ S)) λ xy. ∀ᵖ λ (i : ι). （ F i xy.0 ， F i xy.1 ） ∈ᵖ s k)
-        unfolding DFunLike.coe Set.Unwrapᵖ UniformContinuousOnᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        UniformEquicontinuousOn-iff_right hα =
-            Iff.trans UniformEquicontinuousOn.iff_UniformContinuousOn
-              (Tendsto-right_iff (UniformFun.HasBasis-uniformity_of_basis ι α hα))
-
-      mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
-          ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {κ₁ : Type ℓ₄} ⦃cκ₁ : Coded κ₁⦄ {κ₂ : Type ℓ₅}
-          ⦃cκ₂ : Coded κ₂⦄ {p₁ : κ₁ → Ω} {s₁ : κ₁ → Set (β × β)} {p₂ : κ₂ → Ω}
-          {s₂ : κ₂ → Set (α × α)} {F : ι → β → α} where
-        pub UniformEquicontinuous-iff : (hβ : HasBasis (𝓤 β) p₁ s₁) (hα : HasBasis (𝓤 α) p₂ s₂)
-            → UniformEquicontinuous F ↔ (
-                (k₂ : κ₂)
-                → El (p₂ k₂)
-                → ∃ λ (k₁ : κ₁).
-                  El (p₁ k₁)
-                  × ((x y : β) → （ x ， y ） ∈ s₁ k₁ → (i : ι) → （ F i x ， F i y ） ∈ s₂ k₂))
-        unfolding DFunLike.coe Set.Unwrapᵖ UniformContinuousᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        UniformEquicontinuous-iff hβ hα = Iff.trans UniformEquicontinuous.iff_UniformContinuous (
-            Iff.trans (Tendsto-iff hβ (UniformFun.HasBasis-uniformity_of_basis ι α hα))
-              (λ h k hk. ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ x y m i. q (x, y) m ⬝ i)),
-                λ h k hk.
-                  ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ xy m. in_all (q xy.0 xy.1 m)))))
-
-        pub UniformEquicontinuousOn-iff :
-            {S : Set β} (hβ : HasBasis (𝓤 β ⊓ 𝓟 (S ×ˢ S)) p₁ s₁) (hα : HasBasis (𝓤 α) p₂ s₂)
-            → UniformEquicontinuousOn F S ↔ (
-                (k₂ : κ₂)
-                → El (p₂ k₂)
-                → ∃ λ (k₁ : κ₁).
-                  El (p₁ k₁)
-                  × ((x y : β) → （ x ， y ） ∈ s₁ k₁ → (i : ι) → （ F i x ， F i y ） ∈ s₂ k₂))
-        unfolding DFunLike.coe Set.Unwrapᵖ UniformContinuousOnᵖ UniformFun.gen UniformFun.of_fun
-            UniformFun.to_fun ∀ᵖ ◌∈ᵖ◌
-        UniformEquicontinuousOn-iff hβ hα =
-            Iff.trans UniformEquicontinuousOn.iff_UniformContinuousOn (
-              Iff.trans (Tendsto-iff hβ (UniformFun.HasBasis-uniformity_of_basis ι α hα))
-                (λ h k hk. ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ x y m i. q (x, y) m ⬝ i)),
-                  λ h k hk.
-                    ∥∥₁_map (h k hk) λ (j, (pj, q)). (j, (pj, λ xy m. in_all (q xy.0 xy.1 m)))))
-
-pub mod IsUniformInducing where
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ}
-      ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄
-      ⦃uβ : UniformSpace β⦄ {F : ι → X → α} where
-    -- Given `u : α → β` a uniform inducing map, a family `𝓕 : ι → X → α` is equicontinuous at a
-    -- point `x₀ : X` iff the family `𝓕'`, obtained by composing each function of `𝓕` by `u`, is
-    -- equicontinuous at `x₀`.
-    pub EquicontinuousAt-iff : {x₀ : X} {u : α → β} (hu : IsUniformInducing u)
-        → EquicontinuousAt F x₀ ↔ EquicontinuousAt ((u ∘◌) ∘ F) x₀
-    unfolding DFunLike.coe UniformFun.of_fun UniformFun.to_fun
-    EquicontinuousAt-iff hu = Iff.trans EquicontinuousAt.iff_ContinuousAt (
-        Iff.trans
-          (IsInducing.ContinuousAt-iff ⦃tY = _⦄ ⦃tZ = _⦄
-            (is_inducing (UniformFun.postcomp-IsUniformInducing hu)))
-          (Iff.symm EquicontinuousAt.iff_ContinuousAt))
-
-    -- Given `u : α → β` a uniform inducing map, a family `𝓕 : ι → X → α` is equicontinuous at a
-    -- point `x₀ : X` within a subset `S : Set X` iff the family `𝓕'`, obtained by composing each
-    -- function of `𝓕` by `u`, is equicontinuous at `x₀` within `S`.
-    pub EquicontinuousWithinAt-iff : {S : Set X} {x₀ : X} {u : α → β} (hu : IsUniformInducing u)
-        → EquicontinuousWithinAt F S x₀ ↔ EquicontinuousWithinAt ((u ∘◌) ∘ F) S x₀
-    unfolding DFunLike.coe UniformFun.of_fun UniformFun.to_fun
-    EquicontinuousWithinAt-iff hu = Iff.trans EquicontinuousWithinAt.iff_ContinuousWithinAt (
-        Iff.trans
-          (IsInducing.ContinuousWithinAt-iff ⦃tβ = UniformSpace-to_topological_space⦄ ⦃tγ = _⦄
-            (is_inducing (UniformFun.postcomp-IsUniformInducing hu)))
-          (Iff.symm EquicontinuousWithinAt.iff_ContinuousWithinAt))
-
-    -- Given `u : α → β` a uniform inducing map, a family `𝓕 : ι → X → α` is equicontinuous iff the
-    -- family `𝓕'`, obtained by composing each function of `𝓕` by `u`, is equicontinuous.
-    pub Equicontinuous-iff :
-        {u : α → β} (hu : IsUniformInducing u) → Equicontinuous F ↔ Equicontinuous ((u ∘◌) ∘ F)
-    Equicontinuous-iff hu =
-        (λ h. Equicontinuous.fold λ x. (EquicontinuousAt-iff hu).0 (Equicontinuous.unfold h x),
-          λ h. Equicontinuous.fold λ x. (EquicontinuousAt-iff hu).1 (Equicontinuous.unfold h x))
-
-    -- Given `u : α → β` a uniform inducing map, a family `𝓕 : ι → X → α` is equicontinuous on a
-    -- subset `S : Set X` iff the family `𝓕'`, obtained by composing each function of `𝓕` by `u`, is
-    -- equicontinuous on `S`.
-    pub EquicontinuousOn-iff : {S : Set X} {u : α → β} (hu : IsUniformInducing u)
-        → EquicontinuousOn F S ↔ EquicontinuousOn ((u ∘◌) ∘ F) S
-    EquicontinuousOn-iff hu =
-        (λ h.
-            EquicontinuousOn.fold
-              λ x hx. (EquicontinuousWithinAt-iff hu).0 (EquicontinuousOn.unfold h x hx),
-          λ h.
-            EquicontinuousOn.fold
-              λ x hx. (EquicontinuousWithinAt-iff hu).1 (EquicontinuousOn.unfold h x hx))
-
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
-      ⦃cβ : Coded β⦄ {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
-      ⦃uγ : UniformSpace γ⦄ {F : ι → β → α} where
-    -- Given `u : α → γ` a uniform inducing map, a family `𝓕 : ι → β → α` is uniformly
-    -- equicontinuous iff the family `𝓕'`, obtained by composing each function of `𝓕` by `u`, is
-    -- uniformly equicontinuous.
-    pub UniformEquicontinuous-iff : {u : α → γ} (hu : IsUniformInducing u)
-        → UniformEquicontinuous F ↔ UniformEquicontinuous ((u ∘◌) ∘ F)
-    unfolding DFunLike.coe UniformFun.of_fun UniformFun.to_fun
-    UniformEquicontinuous-iff hu = Iff.trans UniformEquicontinuous.iff_UniformContinuous (
-        Iff.trans (UniformContinuous-iff (UniformFun.postcomp-IsUniformInducing hu))
-          (Iff.symm UniformEquicontinuous.iff_UniformContinuous))
-
-    -- Given `u : α → γ` a uniform inducing map, a family `𝓕 : ι → β → α` is uniformly
-    -- equicontinuous on a subset `S : Set β` iff the family `𝓕'`, obtained by composing each
-    -- function of `𝓕` by `u`, is uniformly equicontinuous on `S`.
-    pub UniformEquicontinuousOn-iff : {S : Set β} {u : α → γ} (hu : IsUniformInducing u)
-        → UniformEquicontinuousOn F S ↔ UniformEquicontinuousOn ((u ∘◌) ∘ F) S
-    unfolding DFunLike.coe UniformFun.of_fun UniformFun.to_fun
-    UniformEquicontinuousOn-iff hu = Iff.trans UniformEquicontinuousOn.iff_UniformContinuousOn (
-        Iff.trans (UniformContinuousOn-iff (UniformFun.postcomp-IsUniformInducing hu))
-          (Iff.symm UniformEquicontinuousOn.iff_UniformContinuousOn))
-
-pub mod EquicontinuousWithinAt where
-  -- If a set of functions is equicontinuous at some `x₀` within a set `S`, the same is true for its
-  -- closure in *any* topology for which evaluation at any `x ∈ S ∪ ｛ x₀ ｝` is continuous. Since
-  -- this will be applied to `DFunLike` types, we state it for any topological space with a map to
-  -- `X → α` satisfying the right continuity conditions. See also
-  -- `Set.EquicontinuousWithinAt.closure` for a more familiar (but weaker) statement.
-  pub closure' {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃uα : UniformSpace α⦄ {A : Set Y}
-      {u : Y → X → α} {S : Set X} {x₀ : X} (hA : EquicontinuousWithinAt (u ∘ λ (s : ↥ A). s.0) S x₀)
-      (hu₁ : Continuous (Set.dom_restrict S ∘ u)) (hu₂ : Continuous (Function.eval x₀ ∘ u))
-      → EquicontinuousWithinAt (u ∘ λ (s : ↥ (closure A)). s.0) S x₀
-  unfolding Set Set.Subsetᵖ Set.dom_restrict ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure' {X} {Y} {α} {A} {u} {S} {x₀} hA hu₁ hu₂ = fold λ U hU.
-      obtain (mem-uniformity-IsClosed hU) λ V (hV, (hc, hVU)).
-        Eventually.mp {p = ◌∈ᵖ S} {f = 𝓝⟨ S ⟩ x₀} (Eventually.mem-nhds_within {α = X}) (
-          Eventually.mono {f = 𝓝⟨ S ⟩ x₀} («unfold» hA V hV) λ x hx. in_all λ hxS.
-            rw SetCoe.forallᵖ
-              let h' : A ⊆ (λ f. (u f x₀, u f x)) ⁻¹' V =
-                  dec (in_all₂ λ y h. SetCoe.forall.0 (out_all hx) y (dec h)) in
-                le_trans {α = Set Y}
-                  (closure_minimal h' (
-                    IsClosed.preimage
-                      (Continuous.prod_mk hu₂
-                        (Continuous.comp (Continuous.apply {ι = ↥ S} {A = λ _. α} (x, hxS)) hu₁))
-                      hc))
-                  (Set.preimage_mono hVU))
-
-pub mod EquicontinuousAt where
-  -- If a set of functions is equicontinuous at some `x₀`, the same is true for its closure in *any*
-  -- topology for which evaluation at any point is continuous. Since this will be applied to
-  -- `DFunLike` types, we state it for any topological space with a map to `X → α` satisfying the
-  -- right continuity conditions. See also `Set.EquicontinuousAt.closure` for a more familiar
-  -- statement.
-  pub closure' {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃uα : UniformSpace α⦄ {A : Set Y}
-      {u : Y → X → α} {x₀ : X} (hA : EquicontinuousAt (u ∘ λ (s : ↥ A). s.0) x₀) (hu : Continuous u)
-      → EquicontinuousAt (u ∘ λ (s : ↥ (closure A)). s.0) x₀
-  closure' {x₀} hA hu = (EquicontinuousWithinAt.univ _ x₀).0 (
-      EquicontinuousWithinAt.closure' ((EquicontinuousWithinAt.univ _ x₀).1 hA)
-        (Continuous.comp (Pi.Continuous-dom_restrict Set.univ) hu)
-        (Continuous.comp (Continuous.apply x₀) hu))
-
-pub mod Set where
-  pub mod EquicontinuousAt where
-    -- If a set of functions is equicontinuous at some `x₀`, its closure for the product topology is
-    -- also equicontinuous at `x₀`.
-    pub closure {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {A : Set (X → α)} {x₀ : X} (hA : EquicontinuousAt A x₀)
-        → EquicontinuousAt (Root.closure A) x₀
-    closure hA = Up.Equicontinuity.EquicontinuousAt.closure' hA Continuous.id
-
-  pub mod EquicontinuousWithinAt where
-    -- If a set of functions is equicontinuous at some `x₀` within a set `S`, its closure for the
-    -- product topology is also equicontinuous at `x₀` within `S`. This would also be true for the
-    -- coarser topology of pointwise convergence on `S ∪ ｛ x₀ ｝`.
-    pub closure {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {A : Set (X → α)} {S : Set X} {x₀ : X}
-        (hA : EquicontinuousWithinAt A S x₀)
-        → EquicontinuousWithinAt (Root.closure A) S x₀
-    closure {S} {x₀} hA =
-        Up.Equicontinuity.EquicontinuousWithinAt.closure' hA (Pi.Continuous-dom_restrict S)
-          (Continuous.apply x₀)
-
-pub mod Equicontinuous where
-  -- If a set of functions is equicontinuous, the same is true for its closure in *any* topology for
-  -- which evaluation at any point is continuous. Since this will be applied to `DFunLike` types, we
-  -- state it for any topological space with a map to `X → α` satisfying the right continuity
-  -- conditions. See also `Set.Equicontinuous.closure` for a more familiar statement.
-  pub closure' {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃uα : UniformSpace α⦄ {A : Set Y}
-      {u : Y → X → α} (hA : Equicontinuous (u ∘ λ (s : ↥ A). s.0)) (hu : Continuous u)
-      → Equicontinuous (u ∘ λ (s : ↥ (closure A)). s.0)
-  closure' hA hu = fold λ x. EquicontinuousAt.closure' («unfold» hA x) hu
-
-pub mod EquicontinuousOn where
-  -- If a set of functions is equicontinuous on a set `S`, the same is true for its closure in *any*
-  -- topology for which evaluation at any `x ∈ S` is continuous. Since this will be applied to
-  -- `DFunLike` types, we state it for any topological space with a map to `X → α` satisfying the
-  -- right continuity conditions. See also `Set.EquicontinuousOn.closure` for a more familiar (but
-  -- weaker) statement.
-  pub closure' {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃uα : UniformSpace α⦄ {A : Set Y}
-      {u : Y → X → α} {S : Set X} (hA : EquicontinuousOn (u ∘ λ (s : ↥ A). s.0) S)
-      (hu : Continuous (Set.dom_restrict S ∘ u))
-      → EquicontinuousOn (u ∘ λ (s : ↥ (closure A)). s.0) S
-  unfolding Set.dom_restrict
-  closure' hA hu = fold λ x hx.
-      EquicontinuousWithinAt.closure' («unfold» hA x hx) hu
-        (Continuous.comp (Continuous.apply ⟮ x ， hx ⟯) hu)
-
-pub mod Set where
-  pub mod Equicontinuous where
-    -- If a set of functions is equicontinuous, its closure for the product topology is also
-    -- equicontinuous.
-    pub closure {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {A : Set (X → α)} (hA : Equicontinuous A)
-        → Equicontinuous (Root.closure A)
-    unfolding Up.Equicontinuity.Equicontinuousᵖ
-    closure hA = in_all λ x. EquicontinuousAt.closure (hA ⬝ x)
-
-  pub mod EquicontinuousOn where
-    -- If a set of functions is equicontinuous, its closure for the product topology is also
-    -- equicontinuous. This would also be true for the coarser topology of pointwise convergence on
-    -- `S`, see `EquicontinuousOn.closure'`.
-    pub closure {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃uα : UniformSpace α⦄ {A : Set (X → α)} {S : Set X} (hA : EquicontinuousOn A S)
-        → EquicontinuousOn (Root.closure A) S
-    unfolding Up.Equicontinuity.EquicontinuousOnᵖ
-    closure hA = in_all₂ λ x hx. EquicontinuousWithinAt.closure (hA ⬝ x ⬝ hx)
-
-pub mod UniformEquicontinuousOn where
-  -- If a set of functions is uniformly equicontinuous on a set `S`, the same is true for its
-  -- closure in *any* topology for which evaluation at any `x ∈ S` is continuous. Since this will be
-  -- applied to `DFunLike` types, we state it for any topological space with a map to `β → α`
-  -- satisfying the right continuity conditions. See also `Set.UniformEquicontinuousOn.closure` for
-  -- a more familiar (but weaker) statement.
-  pub closure' {ℓ κ μ} :
-      {Y : Type ℓ} ⦃cY : Coded Y⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {A : Set Y}
-      {u : Y → β → α} {S : Set β} (hA : UniformEquicontinuousOn (u ∘ λ (s : ↥ A). s.0) S)
-      (hu : Continuous (Set.dom_restrict S ∘ u))
-      → UniformEquicontinuousOn (u ∘ λ (s : ↥ (closure A)). s.0) S
-  unfolding Eventuallyᵖ Set Set.Subsetᵖ Set.dom_restrict Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure' {Y} {α} {β} ⦃uα⦄ ⦃uβ⦄ {A} {u} {S} hA hu = fold λ U hU.
-      obtain (mem-uniformity-IsClosed hU) λ V (hV, (hc, hVU)).
-        Filter.mp_mem {α = Prod β β}
-          {f = (Filter.has_inf {α = β × β}).min (𝓤◌ β ⦃uα = uβ⦄)
-            (Filter.principal {α = β × β} (◌×ˢ◌ {α = β} {β = β} S S))}
-          {s = ◌×ˢ◌ {α = β} {β = β} S S}
-          {t = set_of λ x.
-            ∀ᵖ λ (i : ↥ (closure A)).
-              （ (u ∘ λ self. self.0) i x.0 ， (u ∘ λ self. self.0) i x.1 ） ∈ᵖ U}
-          (Filter.mem-inf_of_right {f = 𝓤 β}
-            {g = Filter.principal {α = β × β} (◌×ˢ◌ {α = β} {β = β} S S)}
-            (Filter.mem-principal_self (S ×ˢ S)))
-          (dec (
-            Eventually.mono {f = 𝓤 β ⊓ 𝓟 (S ×ˢ S)} («unfold» hA V hV) λ (x, y) hxy. in_all λ a.
-              let (hxS, hyS) = out_and a in
-              rw SetCoe.forallᵖ
-                let h' : A ⊆ (λ f. (u f x, u f y)) ⁻¹' V =
-                    dec (in_all₂ λ z h. SetCoe.forall.0 (out_all hxy) z (dec h)) in
-                  le_trans {α = Set Y}
-                    (closure_minimal h' (
-                      IsClosed.preimage
-                        (Continuous.prod_mk
-                          (Continuous.comp (Continuous.apply {ι = ↥ S} {A = λ _. α} (x, hxS)) hu)
-                          (Continuous.comp (Continuous.apply {ι = ↥ S} {A = λ _. α} (y, hyS)) hu))
-                        hc))
-                    (Set.preimage_mono hVU)))
-
-pub mod UniformEquicontinuous where
-  -- If a set of functions is uniformly equicontinuous, the same is true for its closure in *any*
-  -- topology for which evaluation at any point is continuous. Since this will be applied to
-  -- `DFunLike` types, we state it for any topological space with a map to `β → α` satisfying the
-  -- right continuity conditions. See also `Set.UniformEquicontinuous.closure` for a more familiar
-  -- statement.
-  pub closure' {ℓ κ μ} :
-      {Y : Type ℓ} ⦃cY : Coded Y⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {A : Set Y}
-      {u : Y → β → α} (hA : UniformEquicontinuous (u ∘ λ (s : ↥ A). s.0)) (hu : Continuous u)
-      → UniformEquicontinuous (u ∘ λ (s : ↥ (closure A)). s.0)
-  closure' hA hu = (UniformEquicontinuousOn.univ _).0 (
-      UniformEquicontinuousOn.closure' ((UniformEquicontinuousOn.univ _).1 hA)
-        (Continuous.comp (Pi.Continuous-dom_restrict Set.univ) hu))
-
-pub mod Set where
-  pub mod UniformEquicontinuous where
-    -- If a set of functions is uniformly equicontinuous, its closure for the product topology is
-    -- also uniformly equicontinuous.
-    pub closure {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-        ⦃uβ : UniformSpace β⦄ {A : Set (β → α)} (hA : UniformEquicontinuous A)
-        → UniformEquicontinuous (Root.closure A)
-    closure hA = Up.Equicontinuity.UniformEquicontinuous.closure' hA Continuous.id
-
-  pub mod UniformEquicontinuousOn where
-    -- If a set of functions is uniformly equicontinuous on a set `S`, its closure for the product
-    -- topology is also uniformly equicontinuous. This would also be true for the coarser topology
-    -- of pointwise convergence on `S`, see `UniformEquicontinuousOn.closure'`.
-    pub closure {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-        ⦃uβ : UniformSpace β⦄ {A : Set (β → α)} {S : Set β} (hA : UniformEquicontinuousOn A S)
-        → UniformEquicontinuousOn (Root.closure A) S
-    closure {S} hA =
-        Up.Equicontinuity.UniformEquicontinuousOn.closure' hA (Pi.Continuous-dom_restrict S)
-
-pub mod Tendsto where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {l : Filter ι} ⦃nel : NeBot l⦄ where
-    -- If `𝓕 : ι → X → α` tends to `f : X → α` *pointwise on `S ∪ ｛ x₀ ｝ : Set X`* along some
-    -- nontrivial filter, and if the family `𝓕` is equicontinuous at `x₀ : X` within `S`, then the
-    -- limit is continuous at `x₀` within `S`.
-    pub ContinuousWithinAt-of_EquicontinuousWithinAt :
-        {F : ι → X → α} {f : X → α} {S : Set X} {x₀ : X}
-        (h₁ : (x : X) → x ∈ S → Tendsto (λ x'. F x' x) l (𝓝 (f x)))
-        (h₂ : Tendsto (λ x. F x x₀) l (𝓝 (f x₀))) (h₃ : EquicontinuousWithinAt F S x₀)
-        → ContinuousWithinAt f S x₀
-    unfolding ContinuousWithinAtᵖ Eventuallyᵖ Set Tendstoᵖ UniformSpace.ball ◌∈ᵖ◌ ◌≤ᵖ◌
-    ContinuousWithinAt-of_EquicontinuousWithinAt {f} {S} {x₀} h₁ h₂ h₃ = in_all₂ λ U hU.
-        Filter.mem-map.1 (
-          obtain ((UniformSpace.mem-nhds_iff {s = U}).0 (dec hU)) λ _ (hV, hVU).
-            obtain (mem-uniformity-IsClosed hV) λ W (hW, (hc, hWV)).
-              Filter.mp_mem {f = 𝓝⟨◌⟩ S x₀} {s = set_of (◌∈ᵖ S)} (dec Eventually.mem-nhds_within) (
-                dec (
-                  Eventually.mono {f = 𝓝⟨ S ⟩ x₀} (EquicontinuousWithinAt.unfold h₃ W hW) λ x hx.
-                    in_all λ hxS. Set.Subset.unfold hVU (f x) (
-                      Set.Subset.unfold (UniformSpace.ball_mono hWV (f x₀)) (f x) (
-                        dec (
-                          IsClosed.mem_of_Tendsto hc (prod_mk-nhds h₂ (h₁ x (dec hxS)))
-                            (Eventually.of_forall {f = l} (out_all hx))))))))
-
-    -- If `𝓕 : ι → X → α` tends to `f : X → α` *pointwise* along some nontrivial filter, and if the
-    -- family `𝓕` is equicontinuous at some `x₀ : X`, then the limit is continuous at `x₀`.
-    pub ContinuousAt-of_EquicontinuousAt :
-        {F : ι → X → α} {f : X → α} {x₀ : X} (h₁ : Tendsto F l (𝓝 f)) (h₂ : EquicontinuousAt F x₀)
-        → ContinuousAt f x₀
-    ContinuousAt-of_EquicontinuousAt {F} {f} {x₀} h₁ h₂ = (ContinuousWithinAt.univ f x₀).0 (
-        ContinuousWithinAt-of_EquicontinuousWithinAt (λ x _. pi-nhds.0 h₁ x) (pi-nhds.0 h₁ x₀)
-          ((EquicontinuousWithinAt.univ F x₀).1 h₂))
-
-    -- If `𝓕 : ι → X → α` tends to `f : X → α` *pointwise* along some nontrivial filter, and if the
-    -- family `𝓕` is equicontinuous, then the limit is continuous.
-    pub Continuous-of_Equicontinuous :
-        {F : ι → X → α} {f : X → α} (h₁ : Tendsto F l (𝓝 f)) (h₂ : Equicontinuous F) → Continuous f
-    Continuous-of_Equicontinuous h₁ h₂ =
-        Continuous.iff_ContinuousAt.1
-          λ x. ContinuousAt-of_EquicontinuousAt h₁ (Equicontinuous.unfold h₂ x)
-
-    -- If `𝓕 : ι → X → α` tends to `f : X → α` *pointwise on `S : Set X`* along some nontrivial
-    -- filter, and if the family `𝓕` is equicontinuous, then the limit is continuous on `S`.
-    pub ContinuousOn-of_EquicontinuousOn :
-        {F : ι → X → α} {f : X → α} {S : Set X}
-        (h₁ : (x : X) → x ∈ S → Tendsto (λ x'. F x' x) l (𝓝 (f x))) (h₂ : EquicontinuousOn F S)
-        → ContinuousOn f S
-    ContinuousOn-of_EquicontinuousOn h₁ h₂ = ContinuousOn.fold λ x hx.
-        ContinuousWithinAt-of_EquicontinuousWithinAt h₁ (h₁ x hx) (EquicontinuousOn.unfold h₂ x hx)
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ {l : Filter ι} ⦃nel : NeBot l⦄ where
-    -- If `𝓕 : ι → β → α` tends to `f : β → α` *pointwise on `S : Set β`* along some nontrivial
-    -- filter, and if the family `𝓕` is uniformly equicontinuous on `S`, then the limit is uniformly
-    -- continuous on `S`.
-    pub UniformContinuousOn-of_UniformEquicontinuousOn :
-        {F : ι → β → α} {f : β → α} {S : Set β}
-        (h₁ : (x : β) → x ∈ S → Tendsto (λ x'. F x' x) l (𝓝 (f x)))
-        (h₂ : UniformEquicontinuousOn F S)
-        → UniformContinuousOn f S
-    unfolding Eventuallyᵖ Set.prod Tendstoᵖ UniformContinuousOnᵖ ◌≤ᵖ◌
-    UniformContinuousOn-of_UniformEquicontinuousOn {f} {S} h₁ h₂ = in_all₂ λ U hU.
-        Filter.mem-map.1 (
-          obtain (mem-uniformity-IsClosed hU) λ V (hV, (h_vclosed, hVU)).
-            Filter.mp_mem (Filter.mem-inf_of_right (Filter.mem-principal_self _)) (
-              Eventually.mono (UniformEquicontinuousOn.unfold h₂ V hV) λ (x, y) hxy. in_all λ a.
-                let (hxS, hyS) =
-                  out_and {p = (（ x ， y ）).0 ∈ᵖ S} {q = (（ x ， y ）).1 ∈ᵖ S} unfold Set ◌∈ᵖ◌ in a in
-                unfold Set ◌∈ᵖ◌ in
-                Set.Subset.unfold hVU _ (
-                  IsClosed.mem_of_Tendsto h_vclosed (prod_mk-nhds (h₁ x hxS) (h₁ y hyS))
-                    (Eventually.of_forall {f = l} (out_all hxy)))))
-
-    -- If `𝓕 : ι → β → α` tends to `f : β → α` *pointwise* along some nontrivial filter, and if the
-    -- family `𝓕` is uniformly equicontinuous, then the limit is uniformly continuous.
-    pub UniformContinuous-of_UniformEquicontinuous :
-        {F : ι → β → α} {f : β → α} (h₁ : Tendsto F l (𝓝 f)) (h₂ : UniformEquicontinuous F)
-        → UniformContinuous f
-    UniformContinuous-of_UniformEquicontinuous {F} h₁ h₂ = UniformContinuousOn.univ.0 (
-        UniformContinuousOn-of_UniformEquicontinuousOn (λ x _. pi-nhds.0 h₁ x)
-          ((UniformEquicontinuousOn.univ F).1 h₂))
-
-pub mod EquicontinuousAt where
-  -- If `F : ι → X → α` is a family of functions equicontinuous at `x`,
-  -- it tends to `f y` along a filter `l` for any `y ∈ s`,
-  -- the limit function `f` tends to `z` along `𝓝⟨ s ⟩ x`, and `x ∈ closure s`,
-  -- then `(λ y. F y x)` tends to `z` along `l`.
-  --
-  -- In some sense, this is a converse of `Set.EquicontinuousAt.closure`.
-  pub Tendsto-of_mem-closure {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {l : Filter ι} {F : ι → X → α} {f : X → α}
-      {s : Set X} {x : X} {z : α} (hF : EquicontinuousAt F x) (hf : Tendsto f (𝓝⟨ s ⟩ x) (𝓝 z))
-      (hs : (y : X) → y ∈ s → Tendsto (λ x. F x y) l (𝓝 (f y))) (hx : x ∈ closure s)
-      → Tendsto (λ x'. F x' x) l (𝓝 z)
-  Tendsto-of_mem-closure {ι} {X} {α} {l} {F} {f} {s} {x} {z} hF hf hs hx =
-      (Filter.HasBasis.Tendsto-right_iff (B z)).1 λ U hU.
-        obtain (comp-comp_symm_mem-uniformity_sets hU) λ V hV.
-          obtain (Eventually.exists ⦃nef = mem-closure_iff_nhds_within-NeBot.0 hx⦄ (E V hV.0))
-            λ y hy.
-              G U V y hV.1.1 (hy ⬝₁ ⬝₀) (hy ⬝₁ ⬝₁)
-                ((Filter.HasBasis.Tendsto-right_iff (B (f y))).0 (hs y (hy ⬝₀)) V hV.0)
-    where
-      B : (w : α)
-          → Filter.HasBasis (𝓝 w) (λ (t : Set (α × α)). t ∈ᵖ 𝓤 α) λ t. set_of λ y. （ y ， w ） ∈ᵖ id t
-      B w = nhds-basis-uniformity (Filter.basis_sets (𝓤 α))
-
-      E : (V : Set (α × α))
-          → V ∈ 𝓤 α
-          → ∀ᶠ (𝓝⟨ s ⟩ x) λ y.
-            y ∈ᵖ s
-            ∧ᵖ ((∀ᵖ λ (i : ι). （ F i x ， F i y ） ∈ᵖ V)
-                ∧ᵖ f y ∈ᵖ set_of {α = α} λ y'. （ y' ， z ） ∈ᵖ id V)
-      E V hV = Eventually.and Eventually.mem-nhds_within (
-          Eventually.and
-            (Eventually.Filter-mono nhds_within-le-nhds (EquicontinuousAt.unfold hF V hV))
-            ((Filter.HasBasis.Tendsto-right_iff (B z)).0 hf V hV))
-
-      G : (U V : Set (α × α)) (y : X)
-          → SetRel.comp (SetRel.comp V V) V ≤ U
-          → El (∀ᵖ λ (i : ι). （ F i x ， F i y ） ∈ᵖ V)
-          → El (f y ∈ᵖ set_of {α = α} λ y'. （ y' ， z ） ∈ᵖ id V)
-          → ∀ᶠ l (λ i. F i y ∈ᵖ set_of {α = α} λ w. （ w ， f y ） ∈ᵖ id V)
-          → ∀ᶠ l λ i. F i x ∈ᵖ set_of {α = α} λ y'. （ y' ， z ） ∈ᵖ id U
-      G U V y hVU hFy hfy hi = Eventually.mono hi λ i h.
-          unfold Set SetRel.comp ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          Set.Subset.unfold hVU （ F i x ， z ）
-            (in_ex (f y) (in_and (in_ex (F i y) (in_and (hFy ⬝ i) h)) hfy))
-
-pub mod Equicontinuous where
-  -- If `F : ι → X → α` is an equicontinuous family of functions,
-  -- `f : X → α` is a continuous function, and `l` is a filter on `ι`,
-  -- then `set_of λ x. Tendstoᵖ (λ y. F y x) l (𝓝 (f x))` is a closed set.
-  pub IsClosed-set_of_pred-Tendsto {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ {l : Filter ι} {F : ι → X → α} {f : X → α}
-      (hF : Equicontinuous F) (hf : Continuous f)
-      → IsClosed (set_of λ (x : X). Tendstoᵖ (λ x'. F x' x) l (𝓝 (f x)))
-  unfolding ContinuousAtᵖ Set Set.Subsetᵖ Tendstoᵖ nhds_within ◌∈ᵖ◌ ◌≤ᵖ◌
-  IsClosed-set_of_pred-Tendsto {l} {F} {f} hF hf = closure-subset_iff_IsClosed.0 (
-      in_all λ x. in_all (
-        EquicontinuousAt.Tendsto-of_mem-closure («unfold» hF x)
-          (Tendsto.mono_left {z = 𝓝 (f x)} (Continuous.continuous_at hf)
-            (inf-le_left {a = 𝓝 x} {b = 𝓟 (set_of λ y. Tendstoᵖ (λ x'. F x' y) l (𝓝 (f y)))}))
-          λ y h. h))
+        (λ e.
+          (h1 : UniformContinuous e.0) (h2 : UniformContinuous (Equiv.inv_fun e))
+          → a ≡ record {
+            to_equiv = e;
+            uniform_continuous_to_fun' = h1;
+            uniform_continuous_inv_fun' = h2;
+          })
+        p (λ h1 h2. Root.refl) b.uniform_continuous_to_fun' b.uniform_continuous_inv_fun'
+
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ where
+    pub equiv_like-left_inv : (h : α ≃ᵤ β) → LeftInverse (Equiv.inv_fun h.to_equiv) h.to_equiv.0
+    equiv_like-left_inv = λ h. equiv_left h.to_equiv
+
+    pub equiv_like-right_inv : (h : α ≃ᵤ β) → RightInverse (Equiv.inv_fun h.to_equiv) h.to_equiv.0
+    equiv_like-right_inv = λ h. equiv_right h.to_equiv
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄ where
+    instance abbrev pub equiv_like : EquivLike (α ≃ᵤ β) α β
+    equiv_like = record {
+      coe' = λ h. EquivLike.coe h.to_equiv;
+      inv = λ h. EquivLike.coe (Equiv.symm h.to_equiv);
+      left_inv' = equiv_like-left_inv;
+      right_inv' = equiv_like-right_inv;
+      coe_injective'' =
+          unfold DFunLike.coe in
+          λ x x' H _.
+            in_eq (Injective.unfold (to_equiv-Injective {α = α} {β = β}) x x' (DFunLike.ext' H));
+    }
+
+    instance abbrev pub equiv_like-coe : CoeFun (α ≃ᵤ β)
+    equiv_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
+
+    pub UniformEquiv-mk-coe :
+        (a : α ≃ β) (b : UniformContinuous a.0) (c : UniformContinuous (Equiv.inv_fun a))
+        → ⟦ mk a b c ⟧ ≡ ⟦ a ⟧
+    unfolding DFunLike.coe
+    UniformEquiv-mk-coe a b c = mathlib.Prelude.Base.refl
+
+    -- Inverse of a uniform isomorphism.
+    unfoldable pub symm : (h : α ≃ᵤ β) → β ≃ᵤ α
+    symm h =
+        let x : β ≃ α = Equiv.symm h.to_equiv in
+        record {
+          to_equiv = x;
+          uniform_continuous_to_fun' = h.uniform_continuous_inv_fun';
+          uniform_continuous_inv_fun' = h.uniform_continuous_to_fun';
+        }
+
+    pub coe-to_equiv : (h : α ≃ᵤ β) → ⟦ h.to_equiv ⟧ ≡ ⟦ h ⟧
+    unfolding DFunLike.coe
+    coe-to_equiv h = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄ where
+    pub coe_symm_to_equiv : (h : α ≃ᵤ β) → ⟦ Equiv.symm h.to_equiv ⟧ ≡ ⟦ symm h ⟧
+    unfolding DFunLike.coe symm
+    coe_symm_to_equiv h = mathlib.Prelude.Base.refl
+
+    pub ext : {h h' : α ≃ᵤ β} (H : (x : α) → ⟦ h ⟧ x ≡ ⟦ h' ⟧ x) → h ≡ h'
+    unfolding DFunLike.coe Injectiveᵖ
+    ext {h} {h'} H = out_eq (to_equiv-Injective ⬝ h ⬝ h' ⬝ in_eq (Equiv.ext H))
+
+    pub ext_iff : {h h' : α ≃ᵤ β} → h ≡ h' ↔ ((x : α) → ⟦ h ⟧ x ≡ ⟦ h' ⟧ x)
+    ext_iff = (λ p x. ap (λ k. ⟦ k ⟧ x) p, ext)
+
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
+    -- Identity map as a uniform isomorphism.
+    unfoldable pub refl : α ≃ᵤ α
+    refl = record {
+      to_equiv = Equiv.refl α;
+      uniform_continuous_to_fun' = unfold Equiv.refl in UniformContinuous.id;
+      uniform_continuous_inv_fun' = unfold Equiv.refl in UniformContinuous.id;
+    }
+
+    pub refl_apply : ⟦ refl ⟧ ≡ id
+    unfolding DFunLike.coe Equiv.refl refl
+    refl_apply = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃uα : UniformSpace α⦄
+        ⦃uβ : UniformSpace β⦄ ⦃uγ : UniformSpace γ⦄ (h₁ : α ≃ᵤ β) (h₂ : β ≃ᵤ γ) where
+      -- Composition of two uniform isomorphisms.
+      unfoldable pub trans : α ≃ᵤ γ
+      trans = record {
+        to_equiv = Equiv.trans h₁.to_equiv h₂.to_equiv;
+        uniform_continuous_to_fun' =
+            unfold DFunLike.coe Equiv.trans in
+            UniformContinuous.comp h₂.uniform_continuous_to_fun' h₁.uniform_continuous_to_fun';
+        uniform_continuous_inv_fun' =
+            unfold DFunLike.coe Equiv.trans in
+            UniformContinuous.comp h₁.uniform_continuous_inv_fun' h₂.uniform_continuous_inv_fun';
+      }
+
+      pub trans_apply : (a : α) → ⟦ trans ⟧ a ≡ ⟦ h₂ ⟧ (⟦ h₁ ⟧ a)
+      unfolding DFunLike.coe Equiv.trans trans
+      trans_apply a = mathlib.Prelude.Base.refl
+
+    pub UniformEquiv-mk-coe_symm {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (a : α ≃ β)
+        (b : UniformContinuous a.0) (c : UniformContinuous (Equiv.inv_fun a))
+        → ⟦ symm (mk a b c) ⟧ ≡ ⟦ Equiv.symm a ⟧
+    unfolding DFunLike.coe symm
+    UniformEquiv-mk-coe_symm a b c = mathlib.Prelude.Base.refl
+
+    pub refl_symm : ⦃uα : UniformSpace α⦄ → symm (refl α) ≡ refl α
+    unfolding Equiv.refl refl symm
+    refl_symm = mathlib.Prelude.Base.refl
+
+    pub uniform_continuous {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ (h : α ≃ᵤ β)
+        → UniformContinuous ⟦ h ⟧
+    unfolding DFunLike.coe
+    uniform_continuous h = h.uniform_continuous_to_fun'
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄ where
+    pub continuous : (h : α ≃ᵤ β) → Continuous ⟦ h ⟧
+    continuous h = search (uniform_continuous, UniformContinuous.continuous)
+
+    pub UniformContinuous-symm : (h : α ≃ᵤ β) → UniformContinuous ⟦ symm h ⟧
+    unfolding DFunLike.coe symm
+    UniformContinuous-symm h = h.uniform_continuous_inv_fun'
+
+    pub Continuous-symm : (h : α ≃ᵤ β) → Continuous ⟦ symm h ⟧
+    Continuous-symm h = search (UniformContinuous-symm, UniformContinuous.continuous)
+
+    -- A uniform isomorphism as a homeomorphism.
+    unfoldable pub to_homeomorph : (e : α ≃ᵤ β) → α ≃ₜ β
+    to_homeomorph e = record {
+      to_equiv = e.to_equiv;
+      continuous_to_fun' = unfold DFunLike.coe in continuous e;
+      continuous_inv_fun' = unfold DFunLike.coe symm in Continuous-symm e;
+    }
+
+    pub to_homeomorph_apply : (e : α ≃ᵤ β) → ⟦ to_homeomorph e ⟧ ≡ ⟦ e ⟧
+    unfolding DFunLike.coe to_homeomorph
+    to_homeomorph_apply e = mathlib.Prelude.Base.refl
+
+    pub to_homeomorph_symm_apply : (e : α ≃ᵤ β) → ⟦ Homeomorph.symm (to_homeomorph e) ⟧ ≡ ⟦ symm e ⟧
+    unfolding DFunLike.coe Homeomorph.symm symm to_homeomorph
+    to_homeomorph_symm_apply e = mathlib.Prelude.Base.refl
+
+    pub apply_symm_apply : (h : α ≃ᵤ β) (x : β) → ⟦ h ⟧ (⟦ symm h ⟧ x) ≡ x
+    unfolding DFunLike.coe symm
+    apply_symm_apply h x = Equiv.apply_symm_apply h.to_equiv x
+
+    pub symm_apply_apply : (h : α ≃ᵤ β) (x : α) → ⟦ symm h ⟧ (⟦ h ⟧ x) ≡ x
+    unfolding DFunLike.coe symm
+    symm_apply_apply h x = Equiv.symm_apply_apply h.to_equiv x
+
+    pub bijective : (h : α ≃ᵤ β) → Bijective ⟦ h ⟧
+    unfolding DFunLike.coe
+    bijective h = Equiv.bijective h.to_equiv
+
+    pub injective : (h : α ≃ᵤ β) → Injective ⟦ h ⟧
+    unfolding DFunLike.coe
+    injective h = Equiv.injective h.to_equiv
+
+    pub surjective : (h : α ≃ᵤ β) → Surjective ⟦ h ⟧
+    unfolding DFunLike.coe
+    surjective h = Equiv.surjective h.to_equiv
+
+    -- Change the uniform isomorphism `f` so that its inverse function is `g`.
+    unfoldable pub change_inv : (f : α ≃ᵤ β) (g : β → α) (hg : RightInverse g ⟦ f ⟧) → α ≃ᵤ β
+    change_inv f g hg = record {
+      to_equiv = Equiv.mk ⟦ f ⟧ g (LeftInverse.RightInverse-of_Injective hg (injective f)) hg;
+      uniform_continuous_to_fun' = uniform_continuous f;
+      uniform_continuous_inv_fun' =
+          unfold DFunLike.coe symm in
+          simp
+            (λ (x : β).
+              ◌∙◌ {c = ⟦ symm f ⟧ x}
+                (sym {a = Equiv.inv_fun f.to_equiv (f.to_equiv.0 (g x))} {b = g x}
+                  (dec (equiv_left f.to_equiv ⬝ g x)))
+                (rw (out_eq (hg ⬝ x))))
+            (uniform_continuous (symm f));
+    }
+
+    pub symm_comp_self : (h : α ≃ᵤ β) → ⟦ symm h ⟧ ∘ ⟦ h ⟧ ≡ id
+    symm_comp_self h = simp symm_apply_apply
+
+    pub self_comp_symm : (h : α ≃ᵤ β) → ⟦ h ⟧ ∘ ⟦ symm h ⟧ ≡ id
+    self_comp_symm h = simp apply_symm_apply
+
+    pub range-coe : (h : α ≃ᵤ β) → Set.range ⟦ h ⟧ ≡ Set.univ
+    range-coe h = EquivLike.range-eq-univ _
+
+    pub image_symm : (h : α ≃ᵤ β) → (⟦ symm h ⟧ ''◌) ≡ (⟦ h ⟧ ⁻¹'◌)
+    unfolding DFunLike.coe Set Set.image symm
+    image_symm h = simp Equiv.image-eq-preimage_symm
+
+    pub preimage_symm : (h : α ≃ᵤ β) → (⟦ symm h ⟧ ⁻¹'◌) ≡ (⟦ h ⟧ ''◌)
+    unfolding DFunLike.coe Set Set.image symm
+    preimage_symm h = simp Equiv.image-eq-preimage_symm
+
+    pub image-preimage : (h : α ≃ᵤ β) (s : Set β) → ⟦ h ⟧ '' (⟦ h ⟧ ⁻¹' s) ≡ s
+    unfolding DFunLike.coe
+    image-preimage h s = Equiv.image-preimage h.to_equiv s
+
+    pub preimage-image : (h : α ≃ᵤ β) (s : Set α) → ⟦ h ⟧ ⁻¹' (⟦ h ⟧ '' s) ≡ s
+    unfolding DFunLike.coe
+    preimage-image h s = Equiv.preimage-image h.to_equiv s
+
+    pub is_uniform_inducing : (h : α ≃ᵤ β) → IsUniformInducing ⟦ h ⟧
+    is_uniform_inducing h =
+        IsUniformInducing.of_comp (uniform_continuous h) (UniformContinuous-symm h)
+          (rw (symm_comp_self h) IsUniformInducing.id)
+
+    pub comap-eq : (h : α ≃ᵤ β) → UniformSpace.comap ⟦ h ⟧ uβ ≡ uα
+    comap-eq h = search (is_uniform_inducing, IsUniformInducing.comap-UniformSpace)
+
+    pub is_uniform_embedding : (h : α ≃ᵤ β) → IsUniformEmbedding ⟦ h ⟧
+    is_uniform_embedding h = search (injective, is_uniform_inducing)
+
+    pub CompleteSpace-iff : (h : α ≃ᵤ β) → CompleteSpace α ↔ CompleteSpace β
+    unfolding DFunLike.coe
+    CompleteSpace-iff h = CompleteSpace.congr {e = h.to_equiv} (is_uniform_embedding h)
+
+  -- Uniform equiv given a uniform embedding.
+  unfoldable pub of_is_uniform_embedding {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄ (f : α → β) (hf : IsUniformEmbedding f)
+      → α ≃ᵤ ↥ (Set.range f)
+  of_is_uniform_embedding f hf = record {
+    to_equiv = Equiv.of_injective f hf.injective';
+    uniform_continuous_to_fun' =
+        unfold Equiv.of_injective Set Set.range ◌∈ᵖ◌ in
+        UniformContinuous.Subtype-mk
+          (IsUniformInducing.uniform_continuous (IsUniformEmbedding.is_uniform_inducing hf))
+          λ a. in_ex a in_refl;
+    uniform_continuous_inv_fun' =
+        ↔_mpr (IsUniformInducing.UniformContinuous-iff (IsUniformEmbedding.is_uniform_inducing hf))
+          (rw (Equiv.inv_fun_as_coe (Equiv.of_injective f hf.injective'),
+              Equiv.self_comp-of_injective_symm hf.injective')
+            UniformContinuous.Subtype-val);
+  }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- If two sets are equal, then they are uniformly equivalent.
+    unfoldable pub set_congr : ⦃uα : UniformSpace α⦄ {s t : Set α} (h : s ≐ t) → ↥ s ≃ᵤ ↥ t
+    set_congr {s} {t} h = record {
+      to_equiv = Set.equiv_of_eq h;
+      uniform_continuous_to_fun' =
+          unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+            Set.equiv_of_eq in
+          UniformContinuous.Subtype-mk UniformContinuous.Subtype-val λ a.
+            (subst (λ (x : α → Ω). a.0 ∈ s ↔ El (x (⟦ Equiv.refl α ⟧ a.0))) {x = ◌∈ᵖ s} {y = ◌∈ᵖ t}
+                (λ i x. x ∈ᵖ dec {P = s ≡ t} h i) ↔_refl).0
+              a.1;
+      uniform_continuous_inv_fun' =
+          unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+            Set.equiv_of_eq in
+          UniformContinuous.Subtype-mk UniformContinuous.Subtype-val (
+            Equiv.subtype_equiv-symm_mem (Equiv.refl α) λ x.
+              subst (λ (x' : α → Ω). x ∈ s ↔ El (x' (⟦ Equiv.refl α ⟧ x))) {x = ◌∈ᵖ s} {y = ◌∈ᵖ t}
+                (λ i x. x ∈ᵖ dec {P = s ≡ t} h i) ↔_refl);
+    }
+
+    -- Product of two uniform isomorphisms.
+    unfoldable pub prod_congr {κ μ ν} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄
+        ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ ⦃uγ : UniformSpace γ⦄ ⦃uδ : UniformSpace δ⦄
+        (h₁ : α ≃ᵤ β) (h₂ : γ ≃ᵤ δ)
+        → (α × γ) ≃ᵤ (β × δ)
+    prod_congr h₁ h₂ = record {
+      to_equiv = Equiv.prod_congr h₁.to_equiv h₂.to_equiv;
+      uniform_continuous_to_fun' =
+          unfold DFunLike.coe Equiv.prod_congr in
+          UniformContinuous.prod_mk
+            (UniformContinuous.comp (uniform_continuous h₁) UniformContinuous.fst)
+            (UniformContinuous.comp (uniform_continuous h₂) UniformContinuous.snd);
+      uniform_continuous_inv_fun' =
+          unfold DFunLike.coe Equiv.prod_congr symm in
+          UniformContinuous.prod_mk
+            (UniformContinuous.comp (uniform_continuous (symm h₁)) UniformContinuous.fst)
+            (UniformContinuous.comp (uniform_continuous (symm h₂)) UniformContinuous.snd);
+    }
+
+  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+      ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
+      ⦃uγ : UniformSpace γ⦄ ⦃uδ : UniformSpace δ⦄ (h₁ : α ≃ᵤ β) (h₂ : γ ≃ᵤ δ) where
+    pub prod_congr_symm : symm (prod_congr h₁ h₂) ≡ prod_congr (symm h₁) (symm h₂)
+    unfolding DFunLike.coe Equiv.prod_congr prod_congr symm
+    prod_congr_symm = mathlib.Prelude.Base.refl
+
+    pub coe-prod_congr : ⟦ prod_congr h₁ h₂ ⟧ ≡ Prod.map ⟦ h₁ ⟧ ⟦ h₂ ⟧
+    unfolding DFunLike.coe Equiv.prod_congr prod_congr
+    coe-prod_congr = mathlib.Prelude.Base.refl
+
+  -- `α × β` is uniformly isomorphic to `β × α`.
+  unfoldable pub prod_comm {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄
+      → (α × β) ≃ᵤ (β × α)
+  prod_comm α β = record {
+    to_equiv = Equiv.prod_comm α β;
+    uniform_continuous_to_fun' =
+        unfold Equiv.prod_comm in
+        UniformContinuous.prod_mk UniformContinuous.snd UniformContinuous.fst;
+    uniform_continuous_inv_fun' =
+        unfold Equiv.prod_comm in
+        UniformContinuous.prod_mk UniformContinuous.snd UniformContinuous.fst;
+  }
+
+  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ where
+    mod _ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄ where
+      pub prod_comm_symm : symm (prod_comm α β) ≡ prod_comm β α
+      unfolding Equiv.prod_comm prod_comm symm
+      prod_comm_symm = mathlib.Prelude.Base.refl
+
+      pub coe-prod_comm : ⟦ prod_comm α β ⟧ ≡ Prod.swap
+      unfolding DFunLike.coe Equiv.prod_comm prod_comm
+      coe-prod_comm = mathlib.Prelude.Base.refl
+
+      pub prod_comm_trans_prod_comm : trans (prod_comm α β) (prod_comm β α) ≡ refl (α × β)
+      unfolding DFunLike.coe Equiv.prod_comm Equiv.refl Equiv.trans prod_comm refl trans
+      prod_comm_trans_prod_comm = mathlib.Prelude.Base.refl
+
+    -- `(α × β) × γ` is uniformly isomorphic to `α × (β × γ)`.
+    unfoldable pub prod_assoc {μ} :
+        (γ : Type μ) ⦃cγ : Coded γ⦄ ⦃uα : UniformSpace α⦄ ⦃uβ : UniformSpace β⦄
+        ⦃uγ : UniformSpace γ⦄
+        → ((α × β) × γ) ≃ᵤ (α × (β × γ))
+    prod_assoc γ = record {
+      to_equiv = Equiv.prod_assoc α β γ;
+      uniform_continuous_to_fun' =
+          unfold Equiv.prod_assoc in
+          UniformContinuous.prod_mk
+            (UniformContinuous.comp {f = λ p. p.0} (UniformContinuous.fst {α = α} {β = β})
+              UniformContinuous.fst)
+            (UniformContinuous.prod_mk
+              (UniformContinuous.comp {f = λ p. p.0} (UniformContinuous.snd {α = α} {β = β})
+                UniformContinuous.fst)
+              UniformContinuous.snd);
+      uniform_continuous_inv_fun' =
+          unfold Equiv.prod_assoc in
+          UniformContinuous.prod_mk
+            (UniformContinuous.prod_mk UniformContinuous.fst (
+              UniformContinuous.comp {f = λ p. p.1} (UniformContinuous.fst {α = β} {β = γ})
+                UniformContinuous.snd))
+            (UniformContinuous.comp {f = λ p. p.1} (UniformContinuous.snd {α = β} {β = γ})
+              UniformContinuous.snd);
+    }
+
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
+    -- `α × PUnit` is uniformly isomorphic to `α`.
+    unfoldable pub prod_punit {κ} : (α × PUnit {κ}) ≃ᵤ α
+    prod_punit = record {
+      to_equiv = Equiv.prod_punit α;
+      uniform_continuous_to_fun' = unfold Equiv.prod_punit in UniformContinuous.fst;
+      uniform_continuous_inv_fun' =
+          unfold Equiv.prod_punit in
+          UniformContinuous.prod_mk UniformContinuous.id UniformContinuous.const;
+    }
+
+    pub prod_punit_apply {κ} : ⟦ prod_punit {κ} ⟧ ≡ λ p. p.0
+    unfolding DFunLike.coe Equiv.prod_punit prod_punit
+    prod_punit_apply = mathlib.Prelude.Base.refl
+
+    -- `PUnit × α` is uniformly isomorphic to `α`.
+    unfoldable pub punit_prod {κ} : (PUnit {κ} × α) ≃ᵤ α
+    punit_prod = trans (prod_comm (PUnit {κ}) α) prod_punit
+
+    pub coe-punit_prod {κ} : ⟦ punit_prod {κ} ⟧ ≡ λ a. a.1
+    unfolding DFunLike.coe Equiv.prod_comm Equiv.prod_punit Equiv.trans prod_comm prod_punit
+        punit_prod trans
+    coe-punit_prod = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- `Equiv.pi_congr_left` as a uniform isomorphism: this is the natural isomorphism
+    -- `((i : ι) → β (e i)) ≃ᵤ ((j : ι') → β j)` obtained from a bijection `ι ≃ ι'`.
+    unfoldable pub pi_congr_left {κ μ} :
+        {ι' : Type κ} ⦃cι' : Coded ι'⦄ {β : ι' → Type μ} ⦃cβ : (a : ι') → Coded (β a)⦄
+        ⦃uβ : (j : ι') → UniformSpace (β j)⦄ (e : ι ≃ ι')
+        → ((i : ι) → β (⟦ e ⟧ i)) ≃ᵤ ((j : ι') → β j)
+    pi_congr_left {β} e = record {
+      to_equiv = Equiv.pi_congr_left β e;
+      uniform_continuous_to_fun' = ↔_mpr UniformContinuous.pi (
+          (Equiv.forall_congr_right
+              {q = λ i.
+                UniformContinuous λ (x : (i : ι) → β (⟦ e ⟧ i)). (Equiv.pi_congr_left β e).0 x i}
+              e).0
+            λ i.
+              simp (Equiv.to_fun_as_coe (Equiv.pi_congr_left β e),
+                  λ (x : (i : ι) → β (⟦ e ⟧ i)). Equiv.pi_congr_left_apply_apply β e x i)
+                (Pi.UniformContinuous-proj (λ i. β (⟦ e ⟧ i)) i));
+      uniform_continuous_inv_fun' =
+          unfold Equiv.pi_congr_left Equiv.pi_congr_left' in Pi.UniformContinuous-precomp' β ⟦ e ⟧;
+    }
+
+    mod _ {κ μ} {ι' : Type κ} ⦃cι' : Coded ι'⦄ {β : ι' → Type μ} ⦃cβ : (a : ι') → Coded (β a)⦄ where
+      pub pi_congr_left-to_equiv : ⦃uβ : (j : ι') → UniformSpace (β j)⦄ (e : ι ≃ ι')
+          → (pi_congr_left e).to_equiv ≡ Equiv.pi_congr_left β e
+      unfolding Equiv.pi_congr_left pi_congr_left
+      pi_congr_left-to_equiv e = mathlib.Prelude.Base.refl
+
+      pub pi_congr_left_apply :
+          ⦃uβ : (i : ι') → UniformSpace (β i)⦄ (e : ι ≃ ι')
+          (a : (b : ι) → β (⟦ Equiv.symm (Equiv.symm e) ⟧ b)) (b : ι')
+          → ⟦ pi_congr_left {β = β} e ⟧
+              (λ i. Homeomorph.pi_congr_left_apply-cast_symm_symm {α₃ = β} (a i))
+              b
+            ≡ ⟦ Equiv.symm (Equiv.cast_symm {a = e} (Equiv.pi_congr_left' β (Equiv.symm e))) ⟧
+                (λ b. cast_symm_symm {α₃ = β} {a = e} (a b))
+                b
+      unfolding Equiv.pi_congr_left Equiv.pi_congr_left' pi_congr_left
+      pi_congr_left_apply e a b = mathlib.Prelude.Base.refl
+
+    pub pi_congr_left_refl {κ} :
+        {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃uX : (i : ι) → UniformSpace (X i)⦄
+        → pi_congr_left (Equiv.refl ι) ≡ pi_congr_left_refl-cast (refl ((x : ι) → X x))
+    unfolding DFunLike.coe Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.refl pi_congr_left refl
+        transport
+    pi_congr_left_refl {X} = ext λ f. fun_ext λ i.
+        sym (Eq.ndrec-coe ι cι i X (f i) i mathlib.Prelude.Base.refl in_refl) ∙ transport_refl (f i)
+
+    mod _ {κ μ} {ι' : Type κ} ⦃cι' : Coded ι'⦄ {X : ι' → Type μ} ⦃cX : (a : ι') → Coded (X a)⦄
+        ⦃uX : (j : ι') → UniformSpace (X j)⦄ (e : ι ≃ ι') where
+      pub pi_congr_left_symm_apply : ⟦ symm (pi_congr_left {β = X} e) ⟧ ≡ λ x₁ x₂. x₁ (⟦ e ⟧ x₂)
+      unfolding DFunLike.coe Equiv.pi_congr_left Equiv.pi_congr_left' pi_congr_left symm
+      pi_congr_left_symm_apply = mathlib.Prelude.Base.refl
+
+      pub pi_congr_left_apply_apply :
+          (x : (i : ι) → X (⟦ e ⟧ i)) (i : ι) → ⟦ pi_congr_left {β = X} e ⟧ x (⟦ e ⟧ i) ≡ x i
+      unfolding DFunLike.coe pi_congr_left
+      pi_congr_left_apply_apply x i = simp Equiv.pi_congr_left_apply_apply
+
+    -- `Equiv.pi_congr_right` as a uniform isomorphism: this is the natural isomorphism
+    -- `((i : ι) → β₁ i) ≃ᵤ ((i : ι) → β₂ i)` obtained from uniform isomorphisms `β₁ i ≃ᵤ β₂ i` for
+    -- each `i`.
+    unfoldable pub pi_congr_right {κ μ} :
+        {β₁ : ι → Type κ} ⦃cβ₁ : (a : ι) → Coded (β₁ a)⦄ {β₂ : ι → Type μ}
+        ⦃cβ₂ : (a : ι) → Coded (β₂ a)⦄ ⦃uβ₁ : (i : ι) → UniformSpace (β₁ i)⦄
+        ⦃uβ₂ : (i : ι) → UniformSpace (β₂ i)⦄ (F : (i : ι) → β₁ i ≃ᵤ β₂ i)
+        → ((i : ι) → β₁ i) ≃ᵤ ((i : ι) → β₂ i)
+    pi_congr_right {β₁} {β₂} F = record {
+      to_equiv = Equiv.pi_congr_right λ i. (F i).to_equiv;
+      uniform_continuous_to_fun' =
+          unfold DFunLike.coe Equiv.pi_congr_right Pi.map in
+          Pi.UniformContinuous-postcomp' β₁ λ i. uniform_continuous (F i);
+      uniform_continuous_inv_fun' =
+          unfold DFunLike.coe Equiv.pi_congr_right Pi.map symm in
+          Pi.UniformContinuous-postcomp' β₂ λ i. uniform_continuous (symm (F i));
+    }
+
+    mod _ {κ μ} {β₁ : ι → Type κ} ⦃cβ₁ : (a : ι) → Coded (β₁ a)⦄ {β₂ : ι → Type μ}
+        ⦃cβ₂ : (a : ι) → Coded (β₂ a)⦄ ⦃uβ₁ : (i : ι) → UniformSpace (β₁ i)⦄
+        ⦃uβ₂ : (i : ι) → UniformSpace (β₂ i)⦄ (F : (i : ι) → β₁ i ≃ᵤ β₂ i) where
+      pub pi_congr_right_apply :
+          (a : (i : ι) → β₁ i) (i : ι) → ⟦ pi_congr_right F ⟧ a i ≡ ⟦ F i ⟧ (a i)
+      unfolding DFunLike.coe Equiv.pi_congr_right Pi.map pi_congr_right
+      pi_congr_right_apply a i = mathlib.Prelude.Base.refl
+
+      pub pi_congr_right-to_equiv :
+          (pi_congr_right F).to_equiv ≡ Equiv.pi_congr_right λ i. (F i).to_equiv
+      unfolding Equiv.pi_congr_right pi_congr_right
+      pi_congr_right-to_equiv = mathlib.Prelude.Base.refl
+
+      pub pi_congr_right_symm : symm (pi_congr_right F) ≡ pi_congr_right λ i. symm (F i)
+      unfolding DFunLike.coe Equiv.pi_congr_right pi_congr_right symm
+      pi_congr_right_symm = mathlib.Prelude.Base.refl
+
+    pub pi_congr_right_refl {κ} :
+        {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃uX : (i : ι) → UniformSpace (X i)⦄
+        → pi_congr_right (λ i. refl (X i)) ≡ refl ((i : ι) → X i)
+    unfolding DFunLike.coe Equiv.pi_congr_right Equiv.refl Pi.map pi_congr_right refl
+    pi_congr_right_refl = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ κ} {ι₁ : Type ℓ} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type κ} ⦃cι₂ : Coded ι₂⦄ where
+    -- `Equiv.pi_congr` as a uniform isomorphism: this is the natural isomorphism
+    -- `((i₁ : ι₁) → β₁ i₁) ≃ᵤ ((i₂ : ι₂) → β₂ i₂)` obtained from a bijection `ι₁ ≃ ι₂` and
+    -- isomorphisms `β₁ i₁ ≃ᵤ β₂ (e i₁)` for each `i₁ : ι₁`.
+    unfoldable pub pi_congr {μ ν} :
+        {β₁ : ι₁ → Type μ} ⦃cβ₁ : (a : ι₁) → Coded (β₁ a)⦄ {β₂ : ι₂ → Type ν}
+        ⦃cβ₂ : (a : ι₂) → Coded (β₂ a)⦄ ⦃uβ₁ : (i₁ : ι₁) → UniformSpace (β₁ i₁)⦄
+        ⦃uβ₂ : (i₂ : ι₂) → UniformSpace (β₂ i₂)⦄ (e : ι₁ ≃ ι₂)
+        (F : (i₁ : ι₁) → β₁ i₁ ≃ᵤ β₂ (⟦ e ⟧ i₁))
+        → ((i₁ : ι₁) → β₁ i₁) ≃ᵤ ((i₂ : ι₂) → β₂ i₂)
+    pi_congr e F = trans (pi_congr_right F) (pi_congr_left e)
+
+    mod _ {μ ν} {β₁ : ι₁ → Type μ} ⦃cβ₁ : (a : ι₁) → Coded (β₁ a)⦄ {β₂ : ι₂ → Type ν}
+        ⦃cβ₂ : (a : ι₂) → Coded (β₂ a)⦄ ⦃uβ₁ : (i₁ : ι₁) → UniformSpace (β₁ i₁)⦄
+        ⦃uβ₂ : (i₂ : ι₂) → UniformSpace (β₂ i₂)⦄ (e : ι₁ ≃ ι₂)
+        (F : (i₁ : ι₁) → β₁ i₁ ≃ᵤ β₂ (⟦ e ⟧ i₁)) where
+      pub pi_congr-to_equiv :
+          (pi_congr e F).to_equiv
+          ≡ Equiv.trans (Equiv.pi_congr_right λ i. (F i).to_equiv) (Equiv.pi_congr_left β₂ e)
+      unfolding Equiv.pi_congr_left Equiv.pi_congr_right pi_congr pi_congr_left pi_congr_right trans
+      pi_congr-to_equiv = mathlib.Prelude.Base.refl
+
+      pub pi_congr_apply : (a : (i : ι₁) → β₁ i) (i₂ : ι₂)
+          → ⟦ pi_congr {β₂ = β₂} e F ⟧ a i₂
+            ≡ ⟦ Equiv.pi_congr_left β₂ e ⟧
+                (⟦ Equiv.pi_congr_right (λ (i : ι₁). (F i).to_equiv) ⟧ a)
+                i₂
+      unfolding DFunLike.coe Equiv.pi_congr_left' Equiv.pi_congr_right Equiv.trans pi_congr
+          pi_congr_left pi_congr_right trans
+      pi_congr_apply a i₂ = mathlib.Prelude.Base.refl
+
+  -- Uniform equivalence between `ULift α` and `α`.
+  unfoldable pub ulift {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ → ULift {κ, ℓ} α ≃ᵤ α
+  ulift α = record {
+    to_equiv = Equiv.ulift;
+    uniform_continuous_to_fun' = unfold Equiv.ulift in UniformContinuous.comap;
+    uniform_continuous_inv_fun' =
+        unfold Equiv.ulift uniformity in
+        let hf : IsUniformInducing Equiv.ulift.0 = IsUniformInducing.mk in_refl in
+        (IsUniformInducing.UniformContinuous-iff hf).1 UniformContinuous.id;
+  }
+
+pub from UniformEquiv use
+    equiv_like as UniformEquiv-equiv_like, equiv_like-coe as UniformEquiv-equiv_like-coe
+
+pub mod MulOpposite where
+  -- `MulOpposite.op` as a uniform equivalence.
+  unfoldable pub op_uniform_equiv {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ → α ≃ᵤ α ᵐᵒᵖ
+  op_uniform_equiv = record {
+    to_equiv = op_equiv;
+    uniform_continuous_to_fun' = unfold op_equiv in UniformContinuous-op;
+    uniform_continuous_inv_fun' = unfold op_equiv in UniformContinuous-unop;
+  }
+
+pub mod AddOpposite where
+  -- `AddOpposite.op` as a uniform equivalence.
+  unfoldable pub op_uniform_equiv {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ → α ≃ᵤ α ᵃᵒᵖ
+  op_uniform_equiv = record {
+    to_equiv = op_equiv;
+    uniform_continuous_to_fun' = unfold op_equiv in UniformContinuous-op;
+    uniform_continuous_inv_fun' = unfold op_equiv in UniformContinuous-unop;
+  }
+
+pub mod MulOpposite where
+  pub op_uniform_equiv_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ (a : α)
+      → ⟦ op_uniform_equiv {α = α} ⟧ a ≡ op a
+  unfolding DFunLike.coe op_uniform_equiv op_equiv
+  op_uniform_equiv_apply a = refl
+
+pub mod AddOpposite where
+  pub op_uniform_equiv_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ (a : α)
+      → ⟦ op_uniform_equiv {α = α} ⟧ a ≡ op a
+  unfolding op_uniform_equiv op op_equiv DFunLike.coe
+  op_uniform_equiv_apply a = refl
+
+pub mod MulOpposite where
+  pub op_uniform_equiv-to_equiv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
+      → (op_uniform_equiv {α = α}).to_equiv ≡ op_equiv
+  unfolding op_uniform_equiv op_equiv
+  op_uniform_equiv-to_equiv = refl
+
+pub mod AddOpposite where
+  pub op_uniform_equiv_symm_apply {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ (a : α ᵃᵒᵖ)
+      → ⟦ UniformEquiv.symm (op_uniform_equiv {α = α}) ⟧ a ≡ unop a
+  unfolding op_uniform_equiv op_equiv DFunLike.coe UniformEquiv.symm
+  op_uniform_equiv_symm_apply a = refl
+
+pub mod MulOpposite where
+  pub op_uniform_equiv_symm_apply {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ (a : α ᵐᵒᵖ)
+      → ⟦ UniformEquiv.symm (op_uniform_equiv {α = α}) ⟧ a ≡ unop a
+  unfolding DFunLike.coe op_uniform_equiv op_equiv UniformEquiv.symm
+  op_uniform_equiv_symm_apply a = refl
+
+pub mod AddOpposite where
+  pub op_uniform_equiv-to_equiv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
+      → (op_uniform_equiv {α = α}).to_equiv ≡ op_equiv
+  unfolding op_uniform_equiv op_equiv
+  op_uniform_equiv-to_equiv = refl
+
+pub mod CompleteSpace where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
+    pub AddOpposite_iff : CompleteSpace (α ᵃᵒᵖ) ↔ CompleteSpace α
+    AddOpposite_iff =
+        UniformEquiv.CompleteSpace-iff (UniformEquiv.symm AddOpposite.op_uniform_equiv)
+
+    pub MulOpposite_iff : CompleteSpace (α ᵐᵒᵖ) ↔ CompleteSpace α
+    MulOpposite_iff =
+        UniformEquiv.CompleteSpace-iff (UniformEquiv.symm MulOpposite.op_uniform_equiv)
+
+  instance pub mul_opposite {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃cplα : CompleteSpace α⦄
+      → CompleteSpace (α ᵐᵒᵖ)
+  mul_opposite α = grind MulOpposite_iff
+
+  instance pub add_opposite {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃cplα : CompleteSpace α⦄
+      → CompleteSpace (α ᵃᵒᵖ)
+  add_opposite α ⦃cplα⦄ = AddOpposite_iff.1 cplα
+
+pub from CompleteSpace use
+    mul_opposite as CompleteSpace-mul_opposite, add_opposite as CompleteSpace-add_opposite
+
+pub mod UniformEquiv where
+  mod _ {ℓ κ} (ι : Type ℓ) ⦃cι : Coded ι⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃uqι : Unique ι⦄
+      ⦃uα : UniformSpace α⦄ where
+    -- If `ι` has a unique element, then `ι → α` is uniformly isomorphic to `α`.
+    unfoldable pub fun_unique : (ι → α) ≃ᵤ α
+    fun_unique = record {
+      to_equiv = Equiv.fun_unique ι α;
+      uniform_continuous_to_fun' =
+          unfold Equiv.fun_unique Equiv.pi_unique in Pi.UniformContinuous-proj (λ _. α) default;
+      uniform_continuous_inv_fun' =
+          unfold Equiv.fun_unique Equiv.pi_unique unique_elim in
+          UniformContinuous.pi.1 λ x.
+            L-move
+              (λ i.
+                let x' : α → α =
+                  P-funext α (λ _. α) (λ a. a) (λ x''. Equiv.inv_fun (Equiv.fun_unique ι α) x'' x)
+                    (λ a. L-back α λ i. unique_elim_default {ι = ι} a i) i in
+                UniformContinuousᵖ x')
+              UniformContinuous.id;
+    }
+
+    pub fun_unique_symm_apply : ⟦ symm fun_unique ⟧ ≡ unique_elim
+    unfolding DFunLike.coe Equiv.fun_unique Equiv.pi_unique fun_unique symm
+    fun_unique_symm_apply = mathlib.Prelude.Base.refl
+
+    pub fun_unique_apply : ⟦ fun_unique ⟧ ≡ λ f. f default
+    unfolding DFunLike.coe Equiv.fun_unique Equiv.pi_unique fun_unique
+    fun_unique_apply = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ} (α : Fin 2 → Type ℓ) ⦃cα : (a : Fin 2) → Coded (α a)⦄
+      ⦃uα : (i : Fin 2) → UniformSpace (α i)⦄ where
+    -- Uniform isomorphism between dependent functions `(i : Fin 2) → α i` and
+    -- `α (#' 0) × α (#' 1)`.
+    unfoldable pub pi_fin_two : ((i : Fin 2) → α i) ≃ᵤ (α (#' 0) × α (#' 1))
+    pi_fin_two = record {
+      to_equiv = pi_fin_two_equiv α;
+      uniform_continuous_to_fun' =
+          unfold pi_fin_two_equiv in
+          UniformContinuous.prod_mk (Pi.UniformContinuous-proj α (#' 0))
+            (Pi.UniformContinuous-proj α (#' 1));
+      uniform_continuous_inv_fun' =
+          unfold Fin.cases Fin.cons Fin.induction Fin.induction-go pi_fin_two_equiv in
+          UniformContinuous.pi.1
+            (Fin.forall_Fin-two.1 (UniformContinuous.fst, UniformContinuous.snd));
+    }
+
+    pub pi_fin_two_symm_apply : ⟦ symm pi_fin_two ⟧ ≡ λ p. Fin.cons p.0 (Fin.cons p.1 fin_zero_elim)
+    unfolding DFunLike.coe Fin.cons pi_fin_two symm fin_zero_elim pi_fin_two_equiv
+    pi_fin_two_symm_apply = mathlib.Prelude.Base.refl
+
+    pub pi_fin_two_apply : ⟦ pi_fin_two ⟧ ≡ λ f. (f (#' 0), f (#' 1))
+    unfolding DFunLike.coe pi_fin_two pi_fin_two_equiv
+    pi_fin_two_apply = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
+    -- Uniform isomorphism between `Fin 2 → α` and `α × α`.
+    unfoldable pub fin_two_arrow : (Fin 2 → α) ≃ᵤ (α × α)
+    fin_two_arrow = record {
+      to_equiv = fin_two_arrow_equiv α;
+      uniform_continuous_to_fun' =
+          unfold pi_fin_two fin_two_arrow_equiv in (pi_fin_two λ _. α).uniform_continuous_to_fun';
+      uniform_continuous_inv_fun' =
+          unfold Matrix.vec_cons Matrix.vec_empty pi_fin_two fin_two_arrow_equiv fin_zero_elim
+            pi_fin_two_equiv in
+          (pi_fin_two λ _. α).uniform_continuous_inv_fun';
+    }
+
+    pub fin_two_arrow_symm_apply : ⟦ symm fin_two_arrow ⟧ ≡ λ x. !⟨ x.0 ， x.1 ⟩
+    unfolding DFunLike.coe fin_two_arrow symm fin_two_arrow_equiv
+    fin_two_arrow_symm_apply = mathlib.Prelude.Base.refl
+
+    pub fin_two_arrow_apply : ⟦ fin_two_arrow ⟧ ≡ λ f. (f (#' 0), f (#' 1))
+    unfolding DFunLike.coe fin_two_arrow fin_two_arrow_equiv
+    fin_two_arrow_apply = mathlib.Prelude.Base.refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄ where
+    -- A subset of a uniform space is uniformly isomorphic to its image under a uniform isomorphism.
+    unfoldable pub image : (e : α ≃ᵤ β) (s : Set α) → ↥ s ≃ᵤ ↥ (⟦ e ⟧ '' s)
+    unfolding DFunLike.coe Equiv.image symm
+    image e s = record {
+      to_equiv = Equiv.image e.to_equiv s;
+      uniform_continuous_to_fun' =
+          UniformContinuous.Subtype-mk
+            (UniformContinuous.comp {f = λ a. a.0} (uniform_continuous e)
+              UniformContinuous.Subtype-val)
+            (Equiv.image-apply_mem-image e.to_equiv s);
+      uniform_continuous_inv_fun' =
+          UniformContinuous.Subtype-mk
+            (UniformContinuous.comp {f = λ a. a.0} (uniform_continuous (symm e))
+              UniformContinuous.Subtype-val)
+            (Equiv.image-symm_apply_mem e.to_equiv s);
+    }
+
+    pub subtype-iff_to_equiv :
+        {p : α → Ω} {q : β → Ω} (e : α ≃ᵤ β) (h : (a : α) → El (p a) ↔ El (q (⟦ e ⟧ a))) (a : α)
+        → El (p a) ↔ El (q (⟦ e.to_equiv ⟧ a))
+    unfolding DFunLike.coe
+    subtype-iff_to_equiv e h = h
+
+    -- A uniform isomorphism `e : α ≃ᵤ β` lifts to subtypes
+    -- `(Subtype λ (a : α). p a) ≃ᵤ Subtype λ (b : β). q b` provided `p ≡ q ∘ e`.
+    unfoldable pub subtype :
+        {p : α → Ω} {q : β → Ω} (e : α ≃ᵤ β) (h : (a : α) → El (p a) ↔ El (q (⟦ e ⟧ a)))
+        → Subtype p ≃ᵤ Subtype q
+    subtype {p} {q} e h =
+        let x : Subtype p ≃ Subtype q =
+          Equiv.subtype_equiv e.to_equiv (subtype-iff_to_equiv {q = q} e h) in
+        record {
+          to_equiv = x;
+          uniform_continuous_to_fun' =
+              unfold DFunLike.coe Equiv.subtype_equiv Subtype.map in
+              UniformContinuous.Subtype-map (uniform_continuous e) λ x. (h x).0;
+          uniform_continuous_inv_fun' =
+              unfold DFunLike.coe Equiv.subtype_equiv Subtype.map symm in
+              UniformContinuous.Subtype-map (uniform_continuous (symm e))
+                λ x. (Equiv.subtype_equiv_symm-symm_iff {q = q} e.to_equiv h x).0;
+        }
+
+    pub subtype_symm_apply_coe :
+        {p : α → Ω} {q : β → Ω} (e : α ≃ᵤ β) (h : (a : α) → El (p a) ↔ El (q (⟦ e ⟧ a)))
+        (b : Subtype q)
+        → (⟦ symm (subtype {q = q} e h) ⟧ b).0 ≡ ⟦ symm e ⟧ b.0
+    unfolding DFunLike.coe Equiv.subtype_equiv subtype symm
+    subtype_symm_apply_coe e h b = mathlib.Prelude.Base.refl
+
+    pub subtype_apply_coe :
+        {p : α → Ω} {q : β → Ω} (e : α ≃ᵤ β) (h : (a : α) → El (p a) ↔ El (q (⟦ e ⟧ a)))
+        (a : Subtype p)
+        → (⟦ subtype {q = q} e h ⟧ a).0 ≡ ⟦ e ⟧ a.0
+    unfolding DFunLike.coe Equiv.subtype_equiv subtype
+    subtype_apply_coe e h a = mathlib.Prelude.Base.refl
+
+pub mod Equiv where
+  -- A uniform inducing equiv between uniform spaces is a uniform isomorphism.
+  unfoldable pub to_uniform_equiv_of_is_uniform_inducing {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
+      ⦃uβ : UniformSpace β⦄ (f : α ≃ β) (hf : IsUniformInducing ⟦ f ⟧)
+      → α ≃ᵤ β
+  to_uniform_equiv_of_is_uniform_inducing f hf = record {
+    to_equiv = f;
+    uniform_continuous_to_fun' = unfold DFunLike.coe in IsUniformInducing.uniform_continuous hf;
+    uniform_continuous_inv_fun' =
+        ↔_mpr (IsUniformInducing.UniformContinuous-iff hf)
+          (simp (inv_fun_as_coe, self_comp_symm) UniformContinuous.id);
+  }
 
 -- ── rulesets
-pub ruleset simps = (EquicontinuousAt.empty, EquicontinuousAt.emptyᵖ, Equicontinuous.empty,
-    EquicontinuousWithinAt.univ, UniformEquicontinuous.empty, UniformEquicontinuousOn.empty,
-    EquicontinuousWithinAt.empty, EquicontinuousWithinAt.emptyᵖ, EquicontinuousOn.empty)
+pub ruleset simps = (UniformEquiv.UniformEquiv-mk-coe_symm, UniformEquiv.pi_congr_left_symm_apply,
+    UniformEquiv.pi_fin_two_symm_apply, UniformEquiv.refl_symm, UniformEquiv.preimage-image,
+    UniformEquiv.symm_apply_apply, UniformEquiv.symm_comp_self, UniformEquiv.image-preimage,
+    CompleteSpace.AddOpposite_iff, MulOpposite.op_uniform_equiv_apply, UniformEquiv.refl_apply,
+    AddOpposite.op_uniform_equiv_apply, UniformEquiv.subtype_symm_apply_coe,
+    UniformEquiv.coe-prod_congr, UniformEquiv.fin_two_arrow_symm_apply,
+    UniformEquiv.coe_symm_to_equiv, UniformEquiv.pi_congr-to_equiv,
+    UniformEquiv.fun_unique_symm_apply, UniformEquiv.pi_congr_right_symm,
+    CompleteSpace.MulOpposite_iff, UniformEquiv.prod_punit_apply,
+    MulOpposite.op_uniform_equiv-to_equiv, UniformEquiv.prod_comm_symm,
+    UniformEquiv.pi_congr_right_apply, UniformEquiv.subtype_apply_coe,
+    UniformEquiv.prod_comm_trans_prod_comm, UniformEquiv.pi_congr_right-to_equiv,
+    UniformEquiv.fin_two_arrow_apply, UniformEquiv.pi_congr_left_apply_apply,
+    UniformEquiv.fun_unique_apply, UniformEquiv.pi_fin_two_apply,
+    AddOpposite.op_uniform_equiv_symm_apply, UniformEquiv.apply_symm_apply,
+    UniformEquiv.self_comp_symm, UniformEquiv.pi_congr_apply, UniformEquiv.pi_congr_left-to_equiv,
+    MulOpposite.op_uniform_equiv_symm_apply, UniformEquiv.pi_congr_right_refl,
+    UniformEquiv.UniformEquiv-mk-coe, UniformEquiv.pi_congr_left_refl, UniformEquiv.coe-prod_comm,
+    UniformEquiv.coe-punit_prod, UniformEquiv.trans_apply, UniformEquiv.coe-to_equiv,
+    UniformEquiv.prod_congr_symm, AddOpposite.op_uniform_equiv-to_equiv)
+
+pub ruleset continuity_of_uniform_space_equiv =
+    (UniformEquiv.continuous, UniformEquiv.Continuous-symm)

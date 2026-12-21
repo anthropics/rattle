@@ -3,499 +3,1005 @@
 -- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of quadratic modules
+-- # The monoidal category structure on quadratic R-modules
+--
+-- The monoidal structure is simply the structure on the underlying modules, where the tensor
+-- product of two modules is equipped with the form constructed via `QuadraticForm.tmul`.
+--
+-- As with the monoidal structure on `ModuleCat`, the universe level of the modules must be at least
+-- the universe level of the ring, so that we have a monoidal unit. We simplify by insisting both
+-- universe levels are the same.
+--
+-- ## Implementation notes
+--
+-- This file essentially mirrors `mathlib.Algebra.Category.AlgCat.Monoidal`.
 
-pub mod Monoidal
-pub mod Symmetric
 from mathlib.Algebra.Category.ModuleCat.Basic use
     ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ↟◌, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
-use mathlib.Algebra.Module.Defs.Semiring
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+    ModuleCat-is_module, ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv
+from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic use
+    ModuleCat-MonoidalCategory-monoidal_category_struct, ModuleCat-monoidal_category
+from mathlib.Algebra.Group.Invertible.Defs use Invertible
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Limits use categories, encodings, module_categories, modules, semirings
-from mathlib.LinearAlgebra.QuadraticForm.Basic use
-    QuadraticForm, QuadraticMap-coded, QuadraticMap-fun_like-coe
-from mathlib.LinearAlgebra.QuadraticForm.Isometry use
-    QuadraticMap-Isometry-add_hom_class, QuadraticMap-Isometry-coded,
-    QuadraticMap-Isometry-fun_like, QuadraticMap-Isometry-fun_like-coe,
-    QuadraticMap-Isometry-linear_map_class
-from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv use QuadraticMap-IsometryEquiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂_faithful, forget₂⟨◌⟩
+use mathlib.CategoryTheory.Functor.Basic.Functor
+from mathlib.CategoryTheory.Monoidal.Category use
+    MonoidalCategory, MonoidalCategoryStruct, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᵢ◌, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+use mathlib.CategoryTheory.Monoidal.Transport.Monoidal
+from mathlib.Instances.Parts.Limits use
+    algebras, categories, module_categories, monoidal_categories, rings, tensor_products
+from mathlib.LinearAlgebra.QuadraticForm.Basic use QuadraticForm
+from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat use
+    QuadraticModuleCat, QuadraticModuleCat-category, QuadraticModuleCat-coded,
+    QuadraticModuleCat-concrete_category, QuadraticModuleCat-has_forget_to_module
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+use mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
+use mathlib.LinearAlgebra.TensorProduct.Map.LinearMap
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddZero-to_zero, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Module,
-    Ring-to_semiring, SMulZeroClass-to_smul, SemilinearMapClass-to_mul_action_semi_hom_class,
-    Semiring-to_add_comm_monoid, map-add, ◌→ₗ⟨◌⟩◌
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, Algebra-id, Algebra-to_smul,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, Ring-to_add_comm_group,
+    Semiring-to_add_comm_monoid, #⟨◌⟩, ◌⊗⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, ap, codes, dec, enc, in_all, in_all₆, in_eq, in_refl, law, out_eq, recode, refl, Σ_coded,
-    ⇑, ⇓, ◌+◌, ◌↔◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, ap, in_all₄, in_eq, in_refl, refl, sym, ⇑, ⇓, ∀₆ᵖ, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
-    types, 𝟙ᶜ, hom⟨◌⟩, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    CategoryStruct-comp, CategoryStruct-id, 𝟙ˡ, 𝟙ᶜ, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶◌, 𝟙⟨◌⟩
 pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, symm
+  pub from mathlib.CategoryTheory.Iso.Iso use refl, symm, trans_hom
+mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use coded, module_category
+  pub from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.ModuleCat use monoidal_category
+mod QuadraticForm where
+  pub from mathlib.LinearAlgebra.QuadraticForm.TensorProduct.QuadraticForm use tmul
+  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.TensorProduct.Isometries.QuadraticForm use
+      tensor_assoc, tensor_l_id, tensor_r_id
 
 mod QuadraticMap where
-  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use coded
+  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use sq
   pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap use Isometry
   pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use IsometryEquiv
 
   pub mod Isometry where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap.Isometry use
-        coded, ext, id_apply, map-app
-    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap.Isometry use
-        comp, id
+    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap.Isometry use id
+    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.TensorProduct.Isometries.QuadraticMap.Isometry use
+        tmul
 
   pub mod IsometryEquiv where
     unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap.IsometryEquiv use
-        refl, symm, to_isometry, trans
-
-mod Root where
-  pub mod Iso where
-    pub from mathlib.CategoryTheory.Iso.Iso use refl
-
--- The category of quadratic modules; modules with an associated quadratic form
-pub record QuadraticModuleCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-    : Type (ℓ ⊔ (κ + 1)) where
-  pub to_module_cat : ModuleCat {ℓ, κ} R
-  pub open to_module_cat use *
-  -- The quadratic form associated with the module.
-  pub form : QuadraticForm R (↥ᴹ to_module_cat)
+        symm, to_isometry
 
 pub mod QuadraticModuleCat where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    instance pub coded {κ} : Coded (QuadraticModuleCat {ℓ, κ} R)
-    coded = hlevel (codes, ModuleCat.coded, ModuleCat.carrier-coded, QuadraticMap.coded)
+  pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat use
+      has_forget_to_module, of
+  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat use
+      of_hom-cast, of_iso
 
-    pub ModuleCat-of_to_module_cat {κ} :
-        (X : QuadraticModuleCat {ℓ, κ} R) → ModuleCat.of R (↥ᴹ X.to_module_cat) ≡ X.to_module_cat
+  pub mod Hom where
+    pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.Hom use
+        mk, to_isometry
+
+pub mod QuadraticModuleCat where
+  -- Auxiliary definition used to build `QuadraticModuleCat.monoidal_category`.
+  abbrev pub monoidal_category-tensor_obj {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X Y : QuadraticModuleCat {ℓ, ℓ} R)
+      → QuadraticModuleCat {ℓ, ℓ} R
+  monoidal_category-tensor_obj X Y = of (QuadraticForm.tmul X.form Y.form)
+
+  unfoldable abbrev pub monoidal_category-tensor_obj-form-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : let instance i = inst in
+        QuadraticForm α (↥ᴹ (monoidal_category-tensor_obj a b).to_module_cat))
+      → QuadraticForm α (↥ᴹ a.to_module_cat ⊗⟨ α ⟩ ↥ᴹ b.to_module_cat)
+  unfolding ModuleCat-carrier
+  monoidal_category-tensor_obj-form-cast x = x
+
+  pub monoidal_category-tensor_obj-form {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X Y : QuadraticModuleCat R)
+      → monoidal_category-tensor_obj-form-cast {inst = inst} {a = X} {b = Y}
+          (monoidal_category-tensor_obj X Y).form
+        ≡ QuadraticForm.tmul X.form Y.form
+  unfolding monoidal_category-tensor_obj-form-cast
+  monoidal_category-tensor_obj-form X Y = refl
+
+  unfoldable abbrev pub monoidal_category-tensor_hom-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c d : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry
+        (QuadraticForm.tmul ⦃inst = inst⦄ a.form c.form)
+        (QuadraticForm.tmul ⦃inst = inst⦄ b.form d.form))
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (monoidal_category-tensor_obj a c).form
+          (monoidal_category-tensor_obj b d).form
+  unfolding ModuleCat-carrier
+  monoidal_category-tensor_hom-cast x = x
+
+  -- Auxiliary definition used to build `QuadraticModuleCat.monoidal_category`.
+  --
+  -- We want this up front so that we can re-use it to define `whisker_left` and `whisker_right`.
+  abbrev pub monoidal_category-tensor_hom {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {W X Y Z : QuadraticModuleCat R} (f : W ⟶ X) (g : Y ⟶ Z)
+      → monoidal_category-tensor_obj W Y ⟶ monoidal_category-tensor_obj X Z
+  monoidal_category-tensor_hom {W} {X} {Y} {Z} f g = ⇑ (Hom.mk (
+        monoidal_category-tensor_hom-cast {a = W} {b = X} {c = Y} {d = Z}
+          (QuadraticMap.Isometry.tmul (Hom.to_isometry (⇓ f)) (Hom.to_isometry (⇓ g)))))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α} where
+    unfoldable abbrev pub monoidal_category_struct-cast :
+        (x : of
+            (QuadraticForm.tmul ⦃inst = inst⦄ (of (QuadraticMap.sq {R = α} {A = α})).form a.form)
+          ≅ of a.form)
+        → monoidal_category-tensor_obj ⦃inst = inst⦄ (of {X = α} QuadraticMap.sq) a ≅ a
     unfolding ModuleCat-carrier
-    ModuleCat-of_to_module_cat X = refl
+    monoidal_category_struct-cast x = x
 
-  unfoldable abbrev pub of-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ (x : QuadraticForm α₁ α₂)
-      → QuadraticForm α₁ (↥ᴹ (ModuleCat.of α₁ α₂))
+    unfoldable abbrev pub monoidal_category_struct-cast_right_unitor :
+        (x : of
+            (QuadraticForm.tmul ⦃inst = inst⦄ a.form (of (QuadraticMap.sq {R = α} {A = α})).form)
+          ≅ of a.form)
+        → monoidal_category-tensor_obj ⦃inst = inst⦄ a (of {X = α} QuadraticMap.sq) ≅ a
+    unfolding ModuleCat-carrier
+    monoidal_category_struct-cast_right_unitor x = x
+
+    unfoldable abbrev pub monoidal_category_struct-cast_associator :
+        {b c : QuadraticModuleCat {ℓ, ℓ} α}
+        (x : let instance i = inst in
+          QuadraticMap.IsometryEquiv
+            (QuadraticForm.tmul ⦃scR = TensorProduct.smul_comm_class_left⦄
+              ⦃stR = TensorProduct.is_scalar_tower⦄
+              (QuadraticForm.tmul a.form b.form)
+              c.form)
+            (QuadraticForm.tmul a.form (QuadraticForm.tmul b.form c.form)))
+        → let instance i = inst in
+          QuadraticMap.IsometryEquiv
+            (QuadraticForm.tmul (monoidal_category-tensor_obj a b).form c.form)
+            (QuadraticForm.tmul a.form (monoidal_category-tensor_obj b c).form)
+    unfolding ModuleCat-carrier
+    monoidal_category_struct-cast_associator x = x
+
+    unfoldable abbrev pub monoidal_category_struct-cast_tmul_sq_right :
+        (x : QuadraticMap.IsometryEquiv
+          (QuadraticForm.tmul {M₂ = α} ⦃inst = inst⦄ a.form QuadraticMap.sq)
+          a.form)
+        → QuadraticMap.IsometryEquiv
+            (QuadraticForm.tmul ⦃inst = inst⦄ a.form (of (QuadraticMap.sq {R = α} {A = α})).form)
+            a.form
+    unfolding ModuleCat-carrier
+    monoidal_category_struct-cast_tmul_sq_right x = x
+
+    unfoldable abbrev pub monoidal_category_struct-cast_tmul_sq_left :
+        (x : QuadraticMap.IsometryEquiv
+          (QuadraticForm.tmul ⦃inst = inst⦄ (QuadraticMap.sq {R = α} {A = α}) a.form)
+          a.form)
+        → QuadraticMap.IsometryEquiv
+            (QuadraticForm.tmul ⦃inst = inst⦄ (of (QuadraticMap.sq {R = α} {A = α})).form a.form)
+            a.form
+    unfolding ModuleCat-carrier
+    monoidal_category_struct-cast_tmul_sq_left x = x
+
+  instance abbrev pub monoidal_category_struct {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      → MonoidalCategoryStruct ⌜ QuadraticModuleCat {ℓ, ℓ} R ⌝
+  monoidal_category_struct {R} ⦃inst⦄ = record {
+    tensor_obj = monoidal_category-tensor_obj;
+    whisker_left = λ X x x'. monoidal_category-tensor_hom {Y = x} {Z = x'} (𝟙ˡ X);
+    whisker_right = λ _ _ f Y. monoidal_category-tensor_hom f (𝟙ˡ Y);
+    tensor_hom = λ _ _ _ _. monoidal_category-tensor_hom;
+    tensor_unit = of {X = R} QuadraticMap.sq;
+    associator = λ X Y Z. of_iso (
+        monoidal_category_struct-cast_associator {inst = inst} {a = X} {b = Y} {c = Z}
+          (QuadraticForm.tensor_assoc X.form Y.form Z.form));
+    left_unitor = λ X. monoidal_category_struct-cast {inst = inst} (
+        of_iso (
+          monoidal_category_struct-cast_tmul_sq_left {inst = inst} {a = X}
+            (QuadraticForm.tensor_l_id X.form)));
+    right_unitor = λ X. monoidal_category_struct-cast_right_unitor {inst = inst} (
+        of_iso (
+          monoidal_category_struct-cast_tmul_sq_right {inst = inst} {a = X}
+            (QuadraticForm.tensor_r_id X.form)));
+  }
+
+  unfoldable abbrev pub to_isometry-tensor_hom-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c d : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry
+        (QuadraticForm.tmul ⦃inst = inst⦄ a.form c.form)
+        (QuadraticForm.tmul ⦃inst = inst⦄ b.form d.form))
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a c).form
+          (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ b d).form
   unfolding ModuleCat-carrier
-  of-cast x = x
+  to_isometry-tensor_hom-cast x = x
 
-  -- The object in the category of quadratic R-modules associated to a quadratic R-module.
-  abbrev pub of {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄ (Q : QuadraticForm R X)
-      → QuadraticModuleCat {ℓ, κ} R
-  of {R} {X} Q = record { to_module_cat = ModuleCat.of R X; form = of-cast Q }
+  pub to_isometry-tensor_hom {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {K L M N : QuadraticModuleCat {ℓ, ℓ} R} (f : K ⟶ L) (g : M ⟶ N)
+      → Hom.to_isometry (⇓ (f ⊗ₘ g))
+        ≡ to_isometry-tensor_hom-cast
+            (QuadraticMap.Isometry.tmul (Hom.to_isometry (⇓ f)) (Hom.to_isometry (⇓ g)))
+  unfolding to_isometry-tensor_hom-cast
+  to_isometry-tensor_hom f g = refl
 
-  -- A record wrapping `QuadraticMap.Isometry` to avoid confusion between the categorical and
-  -- algebraic spellings of composition.
-  pub record Hom {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      (V W : QuadraticModuleCat {ℓ, κ} R) : Type κ where
-    -- The underlying isometry
-    pub to_isometry' : QuadraticMap.Isometry V.form W.form
-
-  pub mod Hom where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        {V W : QuadraticModuleCat {ℓ, κ} R} where
-      instance pub coded : Coded (Hom V W)
-      coded = hlevel (codes, ModuleCat.carrier-coded, QuadraticMap.Isometry.coded)
-
-      abbrev pub mk : (to_isometry' : QuadraticMap.Isometry V.form W.form) → Hom V W
-      mk to_isometry' = record { to_isometry' = to_isometry' }
-
-      pub ext : {x y : Hom V W} (to_isometry' : x.to_isometry' ≡ y.to_isometry') → x ≡ y
-      ext to_isometry' = ap (λ t. record { to_isometry' = t }) to_isometry'
-
-      pub ext_iff : {x y : Hom V W} → x ≡ y ↔ x.to_isometry' ≡ y.to_isometry'
-      ext_iff = (ap λ z. z.to_isometry', ext)
-
-  from Hom use coded as Hom-coded
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub category-id-comp {κ} :
-        (X Y : QuadraticModuleCat {ℓ, κ} R)
-        (f : X ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat R). ⟨ Hom M N ⟩) ⟩ Y)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-              id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-              comp = λ _ _ _ f g.
-                  ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-            }⦄
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-                comp = λ _ _ _ f g.
-                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-              }⦄
-              X)
-            f
-          ≐ f
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
-        QuadraticMap.Isometry.id
-    category-id-comp x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
-
-    pub category-comp-id {κ} :
-        (X Y : QuadraticModuleCat {ℓ, κ} R)
-        (f : X ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat R). ⟨ Hom M N ⟩) ⟩ Y)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-              id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-              comp = λ _ _ _ f g.
-                  ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-            }⦄
-            f
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-                comp = λ _ _ _ f g.
-                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-              }⦄
-              Y)
-          ≐ f
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
-        QuadraticMap.Isometry.id
-    category-comp-id x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
-
-    pub category-assoc {κ} :
-        (W X Y Z : QuadraticModuleCat {ℓ, κ} R)
-        (f : W ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat {ℓ, κ} R). ⟨ Hom M N ⟩) ⟩ X)
-        (g : X ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat {ℓ, κ} R). ⟨ Hom M N ⟩) ⟩ Y)
-        (h : Y ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat {ℓ, κ} R). ⟨ Hom M N ⟩) ⟩ Z)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-              id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-              comp = λ _ _ _ f g.
-                  ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-            }⦄
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-                comp = λ _ _ _ f g.
-                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-              }⦄
-              f g)
-            h
-          ≐ ◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-                comp = λ _ _ _ f g.
-                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-              }⦄
-              f
-              (◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-                  id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-                  comp = λ _ _ _ f g.
-                      ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-                }⦄
-                g h)
-    unfolding CategoryStruct-comp DFunLike.coe QuadraticMap.Isometry.comp
-    category-assoc x _ _ x' x'' x₃ x₄ = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
-
-    instance abbrev pub category {κ} : Category {ℓ ⊔ (κ + 1), κ} (QuadraticModuleCat R)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
-        id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
-        comp = λ _ _ _ f g.
-            ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
-      };
-      id_comp' = category-id-comp;
-      comp_id' = category-comp-id;
-      assoc' = category-assoc;
-    }
-
-    instance abbrev pub concrete_category {κ} :
-        ConcreteCategory {ℓ ⊔ (κ + 1), κ, κ, κ} category
-          (λ (V W : QuadraticModuleCat R). QuadraticMap.Isometry V.form W.form)
-          λ X. ↥ᴹ X.to_module_cat
-    concrete_category = record {
-      hom = λ _ _ f. (⇓ f).to_isometry';
-      of_hom = λ _ _ f. ⇑ (Hom.mk f);
-      hom_of_hom' = λ _ _ _. in_refl;
-      of_hom_hom' = λ _ _ _. in_refl;
-      id_apply' =
-          unfold CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.id law in
-          in_all₂ λ _ _. in_refl;
-      comp_apply' =
-          unfold CategoryStruct-comp DFunLike.coe QuadraticMap.Isometry.comp law in
-          in_all₆ λ _ _ _ _ _ _. in_refl;
-    }
-
-  pub mod Hom where
-    -- Turn a morphism in `QuadraticModuleCat` back into a `QuadraticMap.Isometry`.
-    abbrev pub to_isometry {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X Y : QuadraticModuleCat {ℓ, κ} R}
-        (f : Hom X Y)
-        → QuadraticMap.Isometry X.form Y.form
-    to_isometry f = hom⟨ concrete_category ⟩ (⇑ f)
-
-  unfoldable abbrev pub of_hom-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type κ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
-      ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ {a : QuadraticForm α₁ α₂}
-      {b : QuadraticForm α₁ α₃} (x : QuadraticMap.Isometry a b)
-      → QuadraticMap.Isometry (of a).form (of b).form
+  unfoldable abbrev pub to_isometry-whisker_left-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry
+        (QuadraticForm.tmul ⦃inst = inst⦄ a.form b.form)
+        (QuadraticForm.tmul ⦃inst = inst⦄ a.form c.form))
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a b).form
+          (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a c).form
   unfolding ModuleCat-carrier
-  of_hom-cast x = x
+  to_isometry-whisker_left-cast x = x
 
-  -- Regard a `QuadraticMap.Isometry` as a morphism in the category `QuadraticModuleCat R`.
-  abbrev pub of_hom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ}
-      ⦃cY : Coded Y⦄ ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄ ⦃gY : AddCommGroup Y⦄
-      ⦃modRY : Module R Y⦄ {Q₁ : QuadraticForm R X} {Q₂ : QuadraticForm R Y}
-      (f : QuadraticMap.Isometry Q₁ Q₂)
-      → of Q₁ ⟶⟨ category ⟩ of Q₂
-  of_hom f =
-      ConcreteCategory-of_hom category (λ X. ↥ᴹ X.to_module_cat) ⦃i = concrete_category⦄
-        (of_hom-cast f)
+  pub to_isometry-whisker_left {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (L : QuadraticModuleCat R) {M N : QuadraticModuleCat R} (f : M ⟶ N)
+      → Hom.to_isometry (⇓ (L ◁ f))
+        ≡ to_isometry-whisker_left-cast
+            (QuadraticMap.Isometry.tmul (QuadraticMap.Isometry.id L.form) (Hom.to_isometry (⇓ f)))
+  unfolding CategoryStruct-id to_isometry-whisker_left-cast
+  to_isometry-whisker_left L f = refl
 
-  pub mod Hom where
-    pub to_isometry-Injective {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : QuadraticModuleCat {ℓ, κ} R)
-        → Injective (to_isometry {X = V} {Y = W})
-    to_isometry-Injective V W = Injective.fold λ a b. ext
+  unfoldable abbrev pub to_isometry-whisker_right-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry
+        (QuadraticForm.tmul ⦃inst = inst⦄ a.form c.form)
+        (QuadraticForm.tmul ⦃inst = inst⦄ b.form c.form))
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a c).form
+          (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ b c).form
+  unfolding ModuleCat-carrier
+  to_isometry-whisker_right-cast x = x
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    mod _ {κ} {M : QuadraticModuleCat {ℓ, κ} R} where
-      pub hom_ext :
-          {N : QuadraticModuleCat R} (f g : M ⟶⟨ category ⟩ N)
-          (h : Hom.to_isometry (⇓ f) ≡ Hom.to_isometry (⇓ g))
-          → f ≡ g
-      hom_ext f g h i = ⇑ (Hom.ext h i)
+  pub to_isometry-whisker_right {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {L M : QuadraticModuleCat R} (f : L ⟶ M) (N : QuadraticModuleCat R)
+      → Hom.to_isometry (⇓ (f ▷ N))
+        ≡ to_isometry-whisker_right-cast
+            (QuadraticMap.Isometry.tmul (Hom.to_isometry (⇓ f)) (QuadraticMap.Isometry.id N.form))
+  unfolding CategoryStruct-id to_isometry-whisker_right-cast
+  to_isometry-whisker_right f N = refl
 
-      pub hom_ext_iff : {N : QuadraticModuleCat R} {f g : M ⟶⟨ category ⟩ N}
-          → f ≡ g ↔ Hom.to_isometry (⇓ f) ≡ Hom.to_isometry (⇓ g)
-      hom_ext_iff {f} {g} = (ap λ z. Hom.to_isometry (⇓ z), hom_ext f g)
+  unfoldable abbrev pub to_isometry-hom-left_unitor-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry
+        (QuadraticForm.tmul ⦃inst = inst⦄ (QuadraticMap.sq {R = α} {A = α}) a.form)
+        a.form)
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+            a).form
+          a.form
+  unfolding ModuleCat-carrier
+  to_isometry-hom-left_unitor-cast x = x
 
-      pub to_isometry-comp :
-          {N U : QuadraticModuleCat R} (f : M ⟶⟨ category ⟩ N) (g : N ⟶⟨ category ⟩ U)
-          → Hom.to_isometry (⇓ (f ≫ g))
-            ≡ QuadraticMap.Isometry.comp (Hom.to_isometry (⇓ g)) (Hom.to_isometry (⇓ f))
-      unfolding CategoryStruct-comp
-      to_isometry-comp f g = refl
+  pub to_isometry-hom-left_unitor {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {M : QuadraticModuleCat R}
+      → Hom.to_isometry (⇓ (MonoidalCategory.left_unitor ⌜ QuadraticModuleCat R ⌝ M).hom)
+        ≡ to_isometry-hom-left_unitor-cast (QuadraticMap.IsometryEquiv.to_isometry
+            (QuadraticForm.tensor_l_id M.form))
+  unfolding to_isometry-hom-left_unitor-cast of_iso
+  to_isometry-hom-left_unitor = refl
 
-      pub to_isometry-id : Hom.to_isometry (⇓ (𝟙⟨ category ⟩ M)) ≡ QuadraticMap.Isometry.id M.form
-      unfolding CategoryStruct-id
-      to_isometry-id = refl
+  unfoldable abbrev pub to_isometry-inv-left_unitor-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry a.form
+        (QuadraticForm.tmul ⦃inst = inst⦄ (QuadraticMap.sq {R = α} {A = α}) a.form))
+      → let instance i = inst in
+        QuadraticMap.Isometry a.form
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+            a).form
+  unfolding ModuleCat-carrier
+  to_isometry-inv-left_unitor-cast x = x
 
-    instance abbrev pub has_forget_to_module {κ} :
-        HasForget₂ category
-          (λ (V W : QuadraticModuleCat {ℓ, κ} R). QuadraticMap.Isometry V.form W.form)
-          (λ X. ↥ᴹ X.to_module_cat)
-          (ModuleCat.module_category R)
-          (λ (x₁ x₂ : ModuleCat R). ↥ᴹ x₁ →ₗ⟨ R ⟩ ↥ᴹ x₂)
-          ⦃cFD = ModuleCat.hom_coded⦄
-          ↥ᴹ◌
-          ⦃flFD = ModuleCat.hom_fun_like⦄
-    has_forget_to_module = record {
-      forget₂ = record {
-        obj = λ M. ModuleCat.of R (↥ᴹ M.to_module_cat);
-        map = λ _ _ f. ↟ (Hom.to_isometry (⇓ f)).to_linear_map;
-        map_id' =
-            unfold CategoryStruct-id ModuleCat-carrier QuadraticMap.Isometry.id in λ _. in_refl;
-        map_comp' =
-            unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier QuadraticMap.Isometry.comp in
-            λ _ _ _ _ _. in_refl;
-      };
-      forget_comp' =
-          unfold CategoryStruct-id DFunLike.coe ModuleCat-carrier QuadraticMap.Isometry.id in
-          in_refl;
-    }
+  pub to_isometry-inv-left_unitor {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {M : QuadraticModuleCat R}
+      → Hom.to_isometry (⇓ (MonoidalCategory.left_unitor ⌜ QuadraticModuleCat R ⌝ M).inv)
+        ≡ to_isometry-inv-left_unitor-cast (QuadraticMap.IsometryEquiv.to_isometry (
+          QuadraticMap.IsometryEquiv.symm (QuadraticForm.tensor_l_id M.form)))
+  unfolding to_isometry-inv-left_unitor-cast of_iso
+  to_isometry-inv-left_unitor = refl
 
-    pub forget₂-obj {κ} : (X : QuadraticModuleCat {ℓ, κ} R)
-        → (forget₂⟨ has_forget_to_module ⟩).obj X ≡ ModuleCat.of R (↥ᴹ X.to_module_cat)
-    forget₂-obj X = refl
+  unfoldable abbrev pub to_isometry-hom-right_unitor-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry
+        (QuadraticForm.tmul {M₂ = α} ⦃inst = inst⦄ a.form QuadraticMap.sq)
+        a.form)
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            a
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)).form
+          a.form
+  unfolding ModuleCat-carrier
+  to_isometry-hom-right_unitor-cast x = x
 
-    pub forget₂-map {κ} : (X Y : QuadraticModuleCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y)
-        → forget₂⟨ has_forget_to_module ⟩ $₁ f ≡ ↟ (Hom.to_isometry (⇓ f)).to_linear_map
-    forget₂-map X Y f = refl
+  pub to_isometry-hom-right_unitor {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {M : QuadraticModuleCat R}
+      → Hom.to_isometry (⇓ (MonoidalCategory.right_unitor ⌜ QuadraticModuleCat R ⌝ M).hom)
+        ≡ to_isometry-hom-right_unitor-cast (QuadraticMap.IsometryEquiv.to_isometry
+            (QuadraticForm.tensor_r_id M.form))
+  unfolding to_isometry-hom-right_unitor-cast of_iso
+  to_isometry-hom-right_unitor = refl
 
-    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃gX : AddCommGroup X⦄
-        ⦃modRX : Module R X⦄ ⦃gY : AddCommGroup Y⦄ ⦃modRY : Module R Y⦄ {Q₁ : QuadraticForm R X}
-        {Q₂ : QuadraticForm R Y} (e : QuadraticMap.IsometryEquiv Q₁ Q₂) where
-      pub of_iso-hom-inv-id :
-          ⇓ (
-            of_hom (QuadraticMap.IsometryEquiv.to_isometry e)
-            ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e)))
-          ≐ ⇓ (𝟙⟨ category ⟩ (of Q₁))
-      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
-          QuadraticMap.Isometry.id QuadraticMap.IsometryEquiv.symm
-          QuadraticMap.IsometryEquiv.to_isometry
-      of_iso-hom-inv-id = in_eq (Hom.ext (
-            QuadraticMap.Isometry.ext
-              λ x. unfold ModuleCat-carrier in out_eq ⦃c = cX⦄ (e.left_inv' ⬝ x)))
+  unfoldable abbrev pub to_isometry-inv-right_unitor-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : QuadraticMap.Isometry a.form
+        (QuadraticForm.tmul {M₂ = α} ⦃inst = inst⦄ a.form QuadraticMap.sq))
+      → let instance i = inst in
+        QuadraticMap.Isometry a.form
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            a
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)).form
+  unfolding ModuleCat-carrier
+  to_isometry-inv-right_unitor-cast x = x
 
-      pub of_iso-inv-hom-id :
-          ⇓ (
-            of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e))
-            ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry e))
-          ≐ ⇓ (𝟙⟨ category ⟩ (of Q₂))
-      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier
-          QuadraticMap.Isometry.comp QuadraticMap.Isometry.id QuadraticMap.IsometryEquiv.symm
-          QuadraticMap.IsometryEquiv.to_isometry
-      of_iso-inv-hom-id =
-          let S = (of ⦃cR = cR⦄ ⦃cX = cY⦄ ⦃gX = gY⦄ ⦃modRX = modRY⦄ Q₂).to_module_cat in
-          let M = ModuleCat-is_module S in
-          in_eq (
-            Hom.ext ⦃cR = cR⦄ (
-              DFunLike.ext
-                ⦃cF = QuadraticMap.Isometry.coded ⦃cR = cR⦄ ⦃cM₁ = _⦄ ⦃cM₂ = _⦄ ⦃cN = cR⦄ ⦃mM₁ = _⦄
-                  ⦃mM₂ = _⦄ ⦃mN = _⦄ ⦃modRM₁ = M⦄ ⦃modRM₂ = M⦄ ⦃modRN = Semiring.to_module⦄⦄
-                ⦃cα = cY⦄ ⦃cβ = λ _. ModuleCat.carrier-coded {s = S}⦄ _ _
-                λ x. out_eq ⦃c = cY⦄ (e.right_inv' ⬝ x)))
+  pub to_isometry-inv-right_unitor {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {M : QuadraticModuleCat R}
+      → Hom.to_isometry (⇓ (MonoidalCategory.right_unitor ⌜ QuadraticModuleCat R ⌝ M).inv)
+        ≡ to_isometry-inv-right_unitor-cast (QuadraticMap.IsometryEquiv.to_isometry (
+          QuadraticMap.IsometryEquiv.symm (QuadraticForm.tensor_r_id M.form)))
+  unfolding to_isometry-inv-right_unitor-cast of_iso
+  to_isometry-inv-right_unitor = refl
 
-      -- Build an isomorphism in the category `QuadraticModuleCat R` from a
-      -- `QuadraticMap.IsometryEquiv`.
-      unfoldable pub of_iso : of Q₁ ≅⟨ category ⟩ of Q₂
-      of_iso = record {
-        hom = of_hom (QuadraticMap.IsometryEquiv.to_isometry e);
-        inv = of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e));
-        hom_inv_id' = in_eq (
-            ap {B = of Q₁ ⟶⟨ category ⟩ of Q₁} (λ (x : Hom (of Q₁) (of Q₁)). ⇑ x)
-              {x = ⇓ (
-                of_hom (QuadraticMap.IsometryEquiv.to_isometry e)
-                ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry
-                    (QuadraticMap.IsometryEquiv.symm e)))}
-              {y = ⇓ (𝟙⟨ category ⟩ (of Q₁))} (dec of_iso-hom-inv-id));
-        inv_hom_id' = in_eq (
-            ap {B = of Q₂ ⟶⟨ category ⟩ of Q₂} (λ (x : Hom (of Q₂) (of Q₂)). ⇑ x)
-              {x = ⇓ (
-                of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e))
-                ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry e))}
-              {y = ⇓ (𝟙⟨ category ⟩ (of Q₂))} (dec of_iso-inv-hom-id));
-      }
+  unfoldable abbrev pub hom-hom-associator-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : let instance i = inst in
+        QuadraticMap.Isometry
+          (QuadraticForm.tmul ⦃scR = TensorProduct.smul_comm_class_left⦄
+            ⦃stR = TensorProduct.is_scalar_tower⦄
+            (QuadraticForm.tmul a.form b.form)
+            c.form)
+          (QuadraticForm.tmul a.form (QuadraticForm.tmul b.form c.form)))
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat α ⌝
+            (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ a b)
+            c).form
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            a
+            (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ b c)).form
+  unfolding ModuleCat-carrier
+  hom-hom-associator-cast x = x
 
-      pub of_iso-inv :
-          of_iso.inv ≡ of_hom (QuadraticMap.IsometryEquiv.to_isometry
-              (QuadraticMap.IsometryEquiv.symm e))
-      unfolding of_iso
-      of_iso-inv = refl
+  pub hom-hom-associator {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      {M N K : QuadraticModuleCat R}
+      → Hom.to_isometry (⇓ (MonoidalCategory.associator ⌜ QuadraticModuleCat R ⌝ M N K).hom)
+        ≡ hom-hom-associator-cast (QuadraticMap.IsometryEquiv.to_isometry
+            (QuadraticForm.tensor_assoc M.form N.form K.form))
+  unfolding hom-hom-associator-cast of_iso
+  hom-hom-associator = refl
 
-      pub of_iso-hom : of_iso.hom ≡ of_hom (QuadraticMap.IsometryEquiv.to_isometry e)
-      unfolding of_iso
-      of_iso-hom = refl
+  unfoldable abbrev pub hom-inv-associator-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : let instance i = inst in
+        QuadraticMap.Isometry (QuadraticForm.tmul a.form (QuadraticForm.tmul b.form c.form)) (
+          QuadraticForm.tmul ⦃scR = TensorProduct.smul_comm_class_left⦄
+            ⦃stR = TensorProduct.is_scalar_tower⦄
+            (QuadraticForm.tmul a.form b.form)
+            c.form))
+      → let instance i = inst in
+        QuadraticMap.Isometry
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat α ⌝
+            a
+            (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ b c)).form
+          (MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a b)
+            c).form
+  unfolding ModuleCat-carrier
+  hom-inv-associator-cast x = x
 
-    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ where
-      pub of_iso_refl : ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄ {Q₁ : QuadraticForm R X}
-          → of_iso (QuadraticMap.IsometryEquiv.refl Q₁) ≡ Root.Iso.refl category (of Q₁)
-      unfolding CategoryStruct-id DFunLike.coe LinearEquiv.refl QuadraticMap.Isometry.id
-          QuadraticMap.IsometryEquiv.refl QuadraticMap.IsometryEquiv.symm
-          QuadraticMap.IsometryEquiv.to_isometry of_hom-cast of_iso
-      of_iso_refl = refl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+    pub hom-inv-associator : {M N K : QuadraticModuleCat R}
+        → Hom.to_isometry (⇓ (MonoidalCategory.associator ⌜ QuadraticModuleCat R ⌝ M N K).inv)
+          ≡ hom-inv-associator-cast (QuadraticMap.IsometryEquiv.to_isometry (
+            QuadraticMap.IsometryEquiv.symm (QuadraticForm.tensor_assoc M.form N.form K.form)))
+    unfolding hom-inv-associator-cast of_iso
+    hom-inv-associator = refl
 
-      pub of_iso_symm :
-          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄
-          ⦃gY : AddCommGroup Y⦄ ⦃modRY : Module R Y⦄ {Q₁ : QuadraticForm R X}
-          {Q₂ : QuadraticForm R Y} (e : QuadraticMap.IsometryEquiv Q₁ Q₂)
-          → of_iso (QuadraticMap.IsometryEquiv.symm e) ≡ Iso.symm (of_iso e)
-      unfolding DFunLike.coe QuadraticMap.IsometryEquiv.symm of_iso
-      of_iso_symm e = refl
+    pub to_module_cat-tensor : (X Y : QuadraticModuleCat {ℓ, ℓ} R)
+        → (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} R ⌝ X Y).to_module_cat
+          ≡ MonoidalCategory.tensor_obj ⌜ ModuleCat {ℓ, ℓ} R ⌝ X.to_module_cat Y.to_module_cat
+    to_module_cat-tensor X Y = refl
 
-      pub of_iso_trans :
-          {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃gX : AddCommGroup X⦄
-          ⦃modRX : Module R X⦄ ⦃gY : AddCommGroup Y⦄ ⦃modRY : Module R Y⦄ ⦃gZ : AddCommGroup Z⦄
-          ⦃modRZ : Module R Z⦄ {Q₁ : QuadraticForm R X} {Q₂ : QuadraticForm R Y}
-          {Q₃ : QuadraticForm R Z} (e : QuadraticMap.IsometryEquiv Q₁ Q₂)
-          (f : QuadraticMap.IsometryEquiv Q₂ Q₃)
-          → of_iso (QuadraticMap.IsometryEquiv.trans e f) ≡ of_iso e ≪≫ of_iso f
-      unfolding CategoryStruct-comp DFunLike.coe Equiv.trans LinearEquiv.trans
-          QuadraticMap.Isometry.comp QuadraticMap.IsometryEquiv.symm
-          QuadraticMap.IsometryEquiv.to_isometry QuadraticMap.IsometryEquiv.trans of_hom-cast of_iso
-      of_iso_trans e f = refl
+  unfoldable abbrev pub forget₂-map-associator-hom-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : MonoidalCategory.tensor_obj
+          ⌜ ModuleCat {ℓ, ℓ} α ⌝
+          (MonoidalCategory.tensor_obj ⌜ ModuleCat {ℓ, ℓ} α ⌝ a.to_module_cat b.to_module_cat)
+          c.to_module_cat
+        ⟶ MonoidalCategory.tensor_obj
+            ⌜ ModuleCat {ℓ, ℓ} α ⌝
+            a.to_module_cat
+            (MonoidalCategory.tensor_obj ⌜ ModuleCat {ℓ, ℓ} α ⌝ b.to_module_cat c.to_module_cat))
+      → let instance i = inst in
+        (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj (
+          MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a b)
+            c)
+        ⟶ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj (
+            MonoidalCategory.tensor_obj
+              ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+              a
+              (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ b c))
+  unfolding ModuleCat-carrier
+  forget₂-map-associator-hom-cast x = x
+
+  pub forget₂-map-associator-hom {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X Y Z : QuadraticModuleCat R)
+      → forget₂⟨ has_forget_to_module ⟩
+          $₁ (MonoidalCategory.associator ⌜ QuadraticModuleCat R ⌝ X Y Z).hom
+        ≡ forget₂-map-associator-hom-cast {inst = inst} {a = X} {b = Y} {c = Z}
+            (MonoidalCategory.associator
+              ⌜ ModuleCat R ⌝
+              X.to_module_cat Y.to_module_cat Z.to_module_cat).hom
+  unfolding DFunLike.coe LinearEquiv.to_module_iso QuadraticForm.tensor_assoc
+      QuadraticMap.IsometryEquiv.to_isometry monoidal_category_struct-cast_associator of_hom-cast
+      of_iso
+  forget₂-map-associator-hom X Y Z = refl
+
+  unfoldable abbrev pub forget₂-map-associator-inv-cast {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : MonoidalCategory.tensor_obj
+          ⌜ ModuleCat {ℓ, ℓ} α ⌝
+          a.to_module_cat
+          (MonoidalCategory.tensor_obj ⌜ ModuleCat {ℓ, ℓ} α ⌝ b.to_module_cat c.to_module_cat)
+        ⟶ MonoidalCategory.tensor_obj
+            ⌜ ModuleCat {ℓ, ℓ} α ⌝
+            (MonoidalCategory.tensor_obj ⌜ ModuleCat {ℓ, ℓ} α ⌝ a.to_module_cat b.to_module_cat)
+            c.to_module_cat)
+      → let instance i = inst in
+        (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj (
+          MonoidalCategory.tensor_obj
+            ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+            a
+            (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ b c))
+        ⟶ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj (
+            MonoidalCategory.tensor_obj
+              ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+              (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝ a b)
+              c)
+  unfolding ModuleCat-carrier
+  forget₂-map-associator-inv-cast x = x
+
+  pub forget₂-map-associator-inv {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X Y Z : QuadraticModuleCat R)
+      → forget₂⟨ has_forget_to_module ⟩
+          $₁ (MonoidalCategory.associator ⌜ QuadraticModuleCat R ⌝ X Y Z).inv
+        ≡ forget₂-map-associator-inv-cast {inst = inst} {a = X} {b = Y} {c = Z}
+            (MonoidalCategory.associator
+              ⌜ ModuleCat R ⌝
+              X.to_module_cat Y.to_module_cat Z.to_module_cat).inv
+  unfolding DFunLike.coe LinearEquiv.to_module_iso QuadraticForm.tensor_assoc
+      QuadraticMap.IsometryEquiv.symm QuadraticMap.IsometryEquiv.to_isometry
+      forget₂-map-associator-inv-cast monoidal_category_struct-cast_associator of_hom-cast of_iso
+  forget₂-map-associator-inv X Y Z = refl
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)} where
+    unfoldable abbrev pub monoidal_category-cast :
+        {a b : QuadraticModuleCat {ℓ, ℓ} α}
+        (x : (forget₂⟨ has_forget_to_module ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj b
+          ≅ (forget₂⟨ has_forget_to_module ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj b)
+        → (forget₂⟨ has_forget_to_module ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj b
+          ≅ (forget₂⟨ has_forget_to_module ⟩).obj
+              ((monoidal_category_struct ⦃inst = inst⦄).tensor_obj a b)
+    unfolding ModuleCat-carrier
+    monoidal_category-cast x = x
+
+    unfoldable abbrev pub monoidal_category-cast_unit_iso :
+        (x : 𝟙ᵗ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ≅ 𝟙ᵗ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ)
+        → 𝟙ᵗ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ
+          ≅ (forget₂⟨ has_forget_to_module {ℓ, ℓ} {R = α} ⟩).obj
+              (monoidal_category_struct ⦃inst = inst⦄).tensor_unit
+    unfolding ModuleCat-carrier
+    monoidal_category-cast_unit_iso x = x
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+    pub monoidal_category-tensor_hom-eq' : El (
+        ∀₆ᵖ λ (X₁ Y₁ X₂ Y₂ : QuadraticModuleCat R) (f : X₁ ⟶ Y₁) (g : X₂ ⟶ Y₂).
+          forget₂⟨ has_forget_to_module ⟩ $₁ (f ⊗ₘ g)
+          ≡ᵖ (monoidal_category-cast {inst = inst} {a = X₁} {b = X₂} (
+              Iso.refl ⌜ ModuleCat R ⌝ (
+                (forget₂⟨ has_forget_to_module ⟩).obj X₁
+                ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj X₂))).inv
+            ≫ (forget₂⟨ has_forget_to_module ⟩ $₁ f ⊗ₘ forget₂⟨ has_forget_to_module ⟩ $₁ g)
+            ≫ (monoidal_category-cast {inst = inst} {a = Y₁} {b = Y₂} (
+                Iso.refl ⌜ ModuleCat R ⌝ (
+                  (forget₂⟨ has_forget_to_module ⟩).obj Y₁
+                  ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y₂))).hom)
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier
+        QuadraticMap.Isometry.tmul
+    monoidal_category-tensor_hom-eq' = in_all₄ λ _ _ _ _. in_all₂ λ _ _. in_refl
+
+    pub monoidal_category-associator-eq' : (X Y Z : QuadraticModuleCat R)
+        → forget₂⟨ has_forget_to_module ⟩
+            $₁ (MonoidalCategory.associator ⌜ QuadraticModuleCat R ⌝ X Y Z).hom
+          ≐ ((Iso.symm (
+                  monoidal_category-cast {inst = inst}
+                    {a = MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat R ⌝ X Y} {b = Z}
+                    (Iso.refl ⌜ ModuleCat R ⌝ (
+                      (forget₂⟨ has_forget_to_module ⟩).obj
+                        (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat R ⌝ X Y)
+                      ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Z)))
+                ≪≫ (Iso.symm (
+                      monoidal_category-cast {inst = inst} {a = X} {b = Y} (
+                        Iso.refl ⌜ ModuleCat R ⌝ (
+                          (forget₂⟨ has_forget_to_module ⟩).obj X
+                          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y)))
+                    ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj Z)))
+              ≪≫ α_
+                  ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ
+                  ((forget₂⟨ has_forget_to_module ⟩).obj X)
+                  ((forget₂⟨ has_forget_to_module ⟩).obj Y)
+                  ((forget₂⟨ has_forget_to_module ⟩).obj Z)
+              ≪≫ (Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj X)
+                  ⊗ᵢ monoidal_category-cast {inst = inst} {a = Y} {b = Z} (
+                      Iso.refl ⌜ ModuleCat R ⌝ (
+                        (forget₂⟨ has_forget_to_module ⟩).obj Y
+                        ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Z)))
+              ≪≫ monoidal_category-cast {inst = inst} {a = X}
+                  {b = MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat R ⌝ Y Z}
+                  (Iso.refl ⌜ ModuleCat R ⌝ (
+                    (forget₂⟨ has_forget_to_module ⟩).obj X
+                    ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩
+                      (forget₂⟨ has_forget_to_module ⟩).obj
+                        (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat R ⌝ Y Z)))).hom
+    unfolding CategoryStruct-comp DFunLike.coe
+    monoidal_category-associator-eq' X Y Z = in_eq (
+        rw (forget₂-map-associator-hom X Y Z)
+          unfold forget₂-map-associator-hom-cast in
+            sym (g X.to_module_cat Y.to_module_cat Z.to_module_cat))
+      where
+        g : (a b c : ModuleCat R)
+            → (𝟙⟨ ⌜ ModuleCat R ⌝ ⟩ ((a ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ b) ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ c)
+                  ≫ (𝟙⟨ ⌜ ModuleCat R ⌝ ⟩ (a ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ b)
+                      ⊗ₘ 𝟙⟨ ⌜ ModuleCat R ⌝ ⟩ c))
+                ≫ ((α_ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ a b c).hom
+                    ≫ ((𝟙⟨ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⟩ a
+                          ⊗ₘ 𝟙⟨ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⟩ (b ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ ⟩ c))
+                        ≫ 𝟙⟨ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⟩ (
+                            a
+                            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ ⟩
+                              (b ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ ⟩ c))))
+              ≡ (α_ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ a b c).hom
+        g a b c =
+            Category.id-comp _
+            ∙ ap
+                (λ f.
+                  f
+                  ≫ ((α_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ a b c).hom
+                      ≫ ((𝟙⟨ ⌜ ModuleCat R ⌝ ⟩ a
+                            ⊗ₘ 𝟙⟨ ⌜ ModuleCat R ⌝ ⟩ (b ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ c))
+                          ≫ 𝟙⟨ ⌜ ModuleCat R ⌝ ⟩
+                              (a ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (b ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ c)))))
+                (MonoidalCategory.id-tensor_hom-id (a ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ b) c)
+            ∙ Category.id-comp _
+            ∙ ap (λ f. (α_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ a b c).hom ≫ f)
+                (Category.comp-id _
+                  ∙ MonoidalCategory.id-tensor_hom-id a (b ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ c))
+            ∙ Category.comp-id _
+
+    pub monoidal_category-left_unitor-eq' : (X : QuadraticModuleCat R)
+        → forget₂⟨ has_forget_to_module ⟩
+            $₁ (MonoidalCategory.left_unitor ⌜ QuadraticModuleCat R ⌝ X).hom
+          ≐ ((Iso.symm (
+                  monoidal_category-cast {inst = inst}
+                    {a = MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat R ⌝} {b = X}
+                    (Iso.refl ⌜ ModuleCat R ⌝ (
+                      (forget₂⟨ has_forget_to_module ⟩).obj
+                        (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat R ⌝)
+                      ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj X)))
+                ≪≫ (Iso.symm (
+                      monoidal_category-cast_unit_iso {inst = inst}
+                        (Iso.refl ⌜ ModuleCat R ⌝ (𝟙ᵗ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ)))
+                    ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj X)))
+              ≪≫ λ_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_module ⟩).obj X)).hom
+    unfolding DFunLike.coe LinearEquiv.to_module_iso QuadraticForm.tensor_l_id
+        QuadraticMap.IsometryEquiv.to_isometry of_iso
+    monoidal_category-left_unitor-eq' X =
+        let it =
+          in_eq (sym (gen (λ_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_module ⟩).obj X)))) in
+        unfold of_hom-cast in it
+      where
+        gen : {A B Z : ModuleCat R} (e : A ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ B ≅⟨ ⌜ ModuleCat R ⌝ ⟩ Z)
+            → ((Iso.refl ⌜ ModuleCat R ⌝ (A ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ ⟩ B)
+                  ≪≫ (Iso.refl ⌜ ModuleCat {ℓ, ℓ} R ⌝ A ⊗ᵢ Iso.refl ⌜ ModuleCat {ℓ, ℓ} R ⌝ B))
+                ≪≫ e).hom
+              ≡ e.hom
+        gen {A} {B} e =
+            Iso.trans_hom
+              (Iso.refl ⌜ ModuleCat {ℓ, ℓ} R ⌝ (A ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ ⌝ᵐ ⟩ B)
+                ≪≫ (Iso.refl ⌜ ModuleCat R ⌝ A ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ B))
+              e
+            ∙ ap (λ f. f ≫ e.hom)
+                (Iso.trans_hom (Iso.refl ⌜ ModuleCat R ⌝ (A ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ B))
+                    (Iso.refl ⌜ ModuleCat R ⌝ A ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ B)
+                  ∙ Category.id-comp (Iso.refl ⌜ ModuleCat R ⌝ A ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ B).hom
+                  ∙ MonoidalCategory.tensor_iso-hom (Iso.refl ⌜ ModuleCat R ⌝ A)
+                      (Iso.refl ⌜ ModuleCat R ⌝ B)
+                  ∙ MonoidalCategory.id-tensor_hom-id A B)
+            ∙ Category.id-comp e.hom
+
+    pub monoidal_category-right_unitor-eq' : (X : QuadraticModuleCat R)
+        → forget₂⟨ has_forget_to_module ⟩
+            $₁ (MonoidalCategory.right_unitor ⌜ QuadraticModuleCat R ⌝ X).hom
+          ≐ ((Iso.symm (
+                  monoidal_category-cast {inst = inst} {a = X}
+                    {b = MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat R ⌝}
+                    (Iso.refl ⌜ ModuleCat R ⌝ (
+                      (forget₂⟨ has_forget_to_module ⟩).obj X
+                      ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩
+                        (forget₂⟨ has_forget_to_module ⟩).obj
+                          (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat R ⌝))))
+                ≪≫ (Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj X)
+                    ⊗ᵢ Iso.symm (
+                        monoidal_category-cast_unit_iso {inst = inst}
+                          (Iso.refl ⌜ ModuleCat R ⌝ (𝟙ᵗ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ)))))
+              ≪≫ ρ_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_module ⟩).obj X)).hom
+    unfolding DFunLike.coe LinearEquiv.to_module_iso QuadraticForm.tensor_r_id
+        QuadraticMap.IsometryEquiv.to_isometry of_iso
+    monoidal_category-right_unitor-eq' X =
+        in_eq
+          unfold monoidal_category-cast_unit_iso in
+            sym (
+              ap
+                (λ g.
+                  ◌≫◌ ⦃catC = (ModuleCat.module_category R ⦃cR = cR⦄).to_category_struct⦄ g
+                    (ρ_ (ModuleCat.monoidal_category ⦃cR = cR⦄)
+                      ((forget₂⟨ (has_forget_to_module ⦃cR = cR⦄) ⟩).obj X)).hom)
+                (Category.id-comp ⦃c_obj = ModuleCat.coded ⦃cR = cR⦄⦄
+                    ⦃i = ModuleCat.module_category R ⦃cR = cR⦄⦄ _
+                  ∙ MonoidalCategory.id-tensor_hom-id ⦃cC = ModuleCat.coded ⦃cR = cR⦄⦄
+                      ⦃𝒞 = ModuleCat.module_category R ⦃cR = cR⦄⦄
+                      ⦃i = ModuleCat.monoidal_category ⦃cR = cR⦄⦄
+                      ((forget₂⟨ (has_forget_to_module ⦃cR = cR⦄) ⟩).obj X)
+                      (𝟙ᵗ (ModuleCat.monoidal_category ⦃cR = cR⦄)))
+              ∙ Category.id-comp ⦃c_obj = ModuleCat.coded ⦃cR = cR⦄⦄
+                  ⦃i = ModuleCat.module_category R ⦃cR = cR⦄⦄ _)
+
+    instance abbrev pub monoidal_category : MonoidalCategory ⌜ QuadraticModuleCat {ℓ, ℓ} R ⌝
+    monoidal_category =
+        let H = has_forget_to_module in
+        let F = forget₂⟨ H ⟩ in
+        let M = ⌜ ModuleCat R ⌝ in
+        let T = monoidal_category-tensor_hom-eq' in
+        Monoidal.induced F
+          ⦃faiF = forget₂_faithful ⦃cFC = _⦄ ⦃flFC = _⦄ ⦃cFD = _⦄ ⦃flFD = _⦄ ⦃forCD = H⦄⦄
+          (record {
+            μiso = λ x y. monoidal_category-cast (Iso.refl M (F.obj x ⊗ᶜ⟨ ⌜ M ⌝ᵐ ⟩ F.obj y));
+            whisker_left_eq' = in_all₄ λ X A B f.
+                simp (← MonoidalCategory.id-tensor_hom ⦃monC = _⦄ (F.obj X) (F $₁ f),
+                    ← Functor.map-id F X)
+                  (T ⬝ X ⬝ X ⬝ A ⬝ B ⬝ 𝟙ᶜ X ⬝ f);
+            whisker_right_eq' = in_all₄ λ A B f Y.
+                simp (← MonoidalCategory.tensor_hom-id ⦃monC = _⦄ (F $₁ f) (F.obj Y),
+                    ← Functor.map-id F Y)
+                  (T ⬝ A ⬝ B ⬝ Y ⬝ Y ⬝ f ⬝ 𝟙ᶜ Y);
+            tensor_hom_eq' = T;
+            εiso = monoidal_category-cast_unit_iso (Iso.refl M (𝟙ᵗ ⌜ M ⌝ᵐ));
+            associator_eq' = monoidal_category-associator-eq';
+            left_unitor_eq' = monoidal_category-left_unitor-eq';
+            right_unitor_eq' = monoidal_category-right_unitor-eq';
+          })
+
+  unfoldable abbrev pub monoidal_category-cast_left_unitor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : let instance i = inst in
+        (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj a
+        ≅ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj a)
+      → let instance i = inst in
+        (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj
+            (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj a
+        ≅ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj (
+            MonoidalCategory.tensor_obj
+              ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+              (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+              a)
+  unfolding ModuleCat-carrier
+  monoidal_category-cast_left_unitor x = x
+
+  pub monoidal_category-left_unitor-eq {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X : QuadraticModuleCat R)
+      → forget₂⟨ has_forget_to_module ⟩
+          $₁ (MonoidalCategory.left_unitor ⌜ QuadraticModuleCat R ⌝ X).hom
+        ≐ ((Iso.symm (
+                monoidal_category-cast_left_unitor {inst = inst} {a = X} (
+                  Iso.refl ⌜ ModuleCat R ⌝ (
+                    (forget₂⟨ has_forget_to_module ⟩).obj
+                      (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat R ⌝)
+                    ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj X)))
+              ≪≫ (Iso.symm (
+                    monoidal_category-cast_unit_iso {inst = inst}
+                      (Iso.refl ⌜ ModuleCat R ⌝ (𝟙ᵗ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ)))
+                  ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj X)))
+            ≪≫ λ_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_module ⟩).obj X)).hom
+  unfolding CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso QuadraticForm.tensor_l_id
+      QuadraticMap.IsometryEquiv.to_isometry of_iso
+  monoidal_category-left_unitor-eq {R} ⦃cR⦄ ⦃rR⦄ ⦃inst⦄ X =
+      let c = ModuleCat.coded ⦃cR = cR⦄ in
+      let 𝒞 = ModuleCat.module_category R in
+      let m = ModuleCat.monoidal_category ⦃rR = rR⦄ in
+      unfold ModuleCat-carrier in
+      let w : ◌▷◌ ⦃𝒞 = 𝒞⦄ ⦃monC = m.to_monoidal_category_struct⦄
+            (Iso.symm ⦃𝒞 = 𝒞⦄
+              (monoidal_category-cast_unit_iso ⦃cα = cR⦄ {inst = inst} (Iso.refl 𝒞 (𝟙ᵗ m)))).hom
+            X.to_module_cat
+          ≡ 𝟙⟨ 𝒞 ⟩ _ =
+        MonoidalCategory.id-whisker_right ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃i = m⦄ _ X.to_module_cat in
+      rw
+        (MonoidalCategory.tensor_hom-id ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃monC = m⦄
+            (Iso.symm ⦃𝒞 = 𝒞⦄
+              (monoidal_category-cast_unit_iso ⦃cα = cR⦄ {inst = inst} (Iso.refl 𝒞 (𝟙ᵗ m)))).hom
+            X.to_module_cat,
+          w)
+        unfold CategoryStruct-comp in in_refl
 
 pub from QuadraticModuleCat use
-    coded as QuadraticModuleCat-coded, category as QuadraticModuleCat-category,
-    concrete_category as QuadraticModuleCat-concrete_category,
-    has_forget_to_module as QuadraticModuleCat-has_forget_to_module
-pub from QuadraticModuleCat.Hom use coded as QuadraticModuleCat-Hom-coded
+    monoidal_category_struct as QuadraticModuleCat-monoidal_category_struct,
+    monoidal_category as QuadraticModuleCat-monoidal_category
 
 pub mod Iso where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    mod _ {κ} {X Y : QuadraticModuleCat {ℓ, κ} R} (i : X ≅⟨ QuadraticModuleCat.category ⟩ Y) where
-      -- Build a `QuadraticMap.IsometryEquiv` from an isomorphism in the category
-      -- `QuadraticModuleCat R`.
-      unfoldable pub to_isometry_equiv : QuadraticMap.IsometryEquiv X.form Y.form
-      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
-      to_isometry_equiv = record {
-        to_linear_equiv = record {
-          to_linear_map = record {
-            to_add_hom = record {
-              to_fun = ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.hom) ⟧;
-              map_add'' = recode (
-                  map-add {M = ↥ᴹ X.to_module_cat} {N = ↥ᴹ Y.to_module_cat}
-                    (QuadraticModuleCat.Hom.to_isometry (⇓ i.hom)));
-            };
-            map_smul'' = enc (
-                map-smul {M = R} {X = ↥ᴹ X.to_module_cat} {Y = ↥ᴹ Y.to_module_cat}
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                  (QuadraticModuleCat.Hom.to_isometry (⇓ i.hom)));
-          };
-          inv_fun = ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.inv) ⟧;
-          left_inv' = in_all λ x.
-              coe 1 0 (j. ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ (hom-inv-id i j)) ⟧ x ≐ x)
-                (rw QuadraticMap.Isometry.id_apply in_refl);
-          right_inv' = in_all λ x.
-              coe 1 0 (j. ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ (inv-hom-id i j)) ⟧ x ≐ x)
-                (rw QuadraticMap.Isometry.id_apply in_refl);
-        };
-        map_app'' =
-            recode (QuadraticMap.Isometry.map-app (QuadraticModuleCat.Hom.to_isometry (⇓ i.hom)));
-      }
+  unfoldable abbrev pub cast_quadratic_tensor_obj {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj a
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj b
+        ≅ (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj a
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj b)
+      → (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj a
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj b
+        ≅ (forget₂⟨ QuadraticModuleCat.has_forget_to_module ⟩).obj
+            ((QuadraticModuleCat.monoidal_category_struct ⦃inst = inst⦄).tensor_obj a b)
+  unfolding ModuleCat-carrier
+  cast_quadratic_tensor_obj x = x
 
-      pub to_isometry_equiv-inv_fun : (a : ↥ᴹ Y.to_module_cat)
-          → to_isometry_equiv.inv_fun a ≡ ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.inv) ⟧ a
-      unfolding to_isometry_equiv
-      to_isometry_equiv-inv_fun a = refl
+pub mod QuadraticModuleCat where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+    pub monoidal_category-whisker_left-eq : (X Y₁ Y₂ : QuadraticModuleCat {ℓ, ℓ} R) (f : Y₁ ⟶ Y₂)
+        → forget₂⟨ has_forget_to_module ⟩ $₁ (X ◁ f)
+          ≐ (Iso.cast_quadratic_tensor_obj {inst = inst} {a = X} {b = Y₁} (
+              Iso.refl ⌜ ModuleCat R ⌝ (
+                (forget₂⟨ has_forget_to_module ⟩).obj X
+                ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y₁))).inv
+            ≫ (forget₂⟨ has_forget_to_module ⟩).obj X ◁ forget₂⟨ has_forget_to_module ⟩ $₁ f
+            ≫ (Iso.cast_quadratic_tensor_obj {inst = inst} {a = X} {b = Y₂} (
+                Iso.refl ⌜ ModuleCat R ⌝ (
+                  (forget₂⟨ has_forget_to_module ⟩).obj X
+                  ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y₂))).hom
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe LinearMap.l_tensor
+        ModuleCat-carrier QuadraticMap.Isometry.id QuadraticMap.Isometry.tmul
+    monoidal_category-whisker_left-eq _ _ _ _ = in_refl
 
-      pub to_isometry_equiv-to_fun : (a : ↥ᴹ X.to_module_cat)
-          → ⟦ to_isometry_equiv ⟧ a ≡ ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.hom) ⟧ a
-      unfolding DFunLike.coe to_isometry_equiv
-      to_isometry_equiv-to_fun a = refl
+    pub monoidal_category-whisker_right-eq :
+        (X₁ X₂ : QuadraticModuleCat {ℓ, ℓ} R) (f : X₁ ⟶ X₂) (Y : QuadraticModuleCat {ℓ, ℓ} R)
+        → forget₂⟨ has_forget_to_module ⟩ $₁ (f ▷ Y)
+          ≐ (Iso.cast_quadratic_tensor_obj {inst = inst} {a = X₁} {b = Y} (
+              Iso.refl ⌜ ModuleCat R ⌝ (
+                (forget₂⟨ has_forget_to_module ⟩).obj X₁
+                ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y))).inv
+            ≫ forget₂⟨ has_forget_to_module ⟩ $₁ f ▷ (forget₂⟨ has_forget_to_module ⟩).obj Y
+            ≫ (Iso.cast_quadratic_tensor_obj {inst = inst} {a = X₂} {b = Y} (
+                Iso.refl ⌜ ModuleCat R ⌝ (
+                  (forget₂⟨ has_forget_to_module ⟩).obj X₂
+                  ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y))).hom
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe LinearMap.r_tensor
+        ModuleCat-carrier QuadraticMap.Isometry.id QuadraticMap.Isometry.tmul
+    monoidal_category-whisker_right-eq _ _ _ _ = in_refl
 
-    mod _ {κ} {X : QuadraticModuleCat {ℓ, κ} R} where
-      pub to_isometry_equiv_refl :
-          to_isometry_equiv (Root.Iso.refl QuadraticModuleCat.category X)
-          ≡ QuadraticMap.IsometryEquiv.refl X.form
-      unfolding CategoryStruct-id DFunLike.coe to_isometry_equiv LinearEquiv.refl
-          QuadraticMap.Isometry.id QuadraticMap.IsometryEquiv.refl
-      to_isometry_equiv_refl = refl
+    pub monoidal_category-tensor_hom-eq :
+        (X₁ Y₁ X₂ Y₂ : QuadraticModuleCat {ℓ, ℓ} R) (f : X₁ ⟶ Y₁) (g : X₂ ⟶ Y₂)
+        → forget₂⟨ has_forget_to_module ⟩ $₁ (f ⊗ₘ g)
+          ≐ (Iso.cast_quadratic_tensor_obj {inst = inst} {a = X₁} {b = X₂} (
+              Iso.refl ⌜ ModuleCat R ⌝ (
+                (forget₂⟨ has_forget_to_module ⟩).obj X₁
+                ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj X₂))).inv
+            ≫ (forget₂⟨ has_forget_to_module ⟩ $₁ f ⊗ₘ forget₂⟨ has_forget_to_module ⟩ $₁ g)
+            ≫ (Iso.cast_quadratic_tensor_obj {inst = inst} {a = Y₁} {b = Y₂} (
+                Iso.refl ⌜ ModuleCat R ⌝ (
+                  (forget₂⟨ has_forget_to_module ⟩).obj Y₁
+                  ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y₂))).hom
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier
+        QuadraticMap.Isometry.tmul
+    monoidal_category-tensor_hom-eq _ _ _ _ _ _ = in_refl
 
-      pub to_isometry_equiv_symm :
-          {Y : QuadraticModuleCat R} (e : X ≅⟨ QuadraticModuleCat.category ⟩ Y)
-          → to_isometry_equiv (symm e) ≡ QuadraticMap.IsometryEquiv.symm (to_isometry_equiv e)
-      unfolding DFunLike.coe to_isometry_equiv QuadraticMap.IsometryEquiv.symm
-      to_isometry_equiv_symm e = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a b c : QuadraticModuleCat {ℓ, ℓ} α} where
+    unfoldable abbrev pub monoidal_category-cast_assoc_left :
+        (x : let instance i = inst in
+          (forget₂⟨ has_forget_to_module {R = α} ⟩).obj
+              (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ a b)
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj c
+          ≅ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj
+              (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ a b)
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj c)
+        → let instance i = inst in
+          (forget₂⟨ has_forget_to_module {R = α} ⟩).obj
+              (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ a b)
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj c
+          ≅ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj (
+              MonoidalCategory.tensor_obj
+                ⌜ QuadraticModuleCat α ⌝
+                (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ a b)
+                c)
+    unfolding ModuleCat-carrier
+    monoidal_category-cast_assoc_left x = x
 
-      pub to_isometry_equiv_trans :
-          {Y Z : QuadraticModuleCat R} (e : X ≅⟨ QuadraticModuleCat.category ⟩ Y)
-          (f : Y ≅⟨ QuadraticModuleCat.category ⟩ Z)
-          → to_isometry_equiv (e ≪≫ f)
-            ≡ QuadraticMap.IsometryEquiv.trans (to_isometry_equiv e) (to_isometry_equiv f)
-      unfolding CategoryStruct-comp DFunLike.coe Equiv.trans to_isometry_equiv LinearEquiv.trans
-          QuadraticMap.Isometry.comp QuadraticMap.IsometryEquiv.trans
-      to_isometry_equiv_trans e f = refl
+    unfoldable abbrev pub monoidal_category-cast_assoc_right :
+        (x : let instance i = inst in
+          (forget₂⟨ has_forget_to_module {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩
+              (forget₂⟨ has_forget_to_module {R = α} ⟩).obj
+                (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ b c)
+          ≅ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩
+              (forget₂⟨ has_forget_to_module {R = α} ⟩).obj
+                (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ b c))
+        → let instance i = inst in
+          (forget₂⟨ has_forget_to_module {R = α} ⟩).obj a
+            ⊗ᶜ⟨ ⌜ ⌜ ModuleCat α ⌝ ⌝ᵐ ⟩
+              (forget₂⟨ has_forget_to_module {R = α} ⟩).obj
+                (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ b c)
+          ≅ (forget₂⟨ has_forget_to_module {R = α} ⟩).obj (
+              MonoidalCategory.tensor_obj
+                ⌜ QuadraticModuleCat α ⌝
+                a
+                (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat α ⌝ b c))
+    unfolding ModuleCat-carrier
+    monoidal_category-cast_assoc_right x = x
+
+  pub monoidal_category-associator-eq {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X Y Z : QuadraticModuleCat R)
+      → forget₂⟨ has_forget_to_module ⟩
+          $₁ (MonoidalCategory.associator ⌜ QuadraticModuleCat R ⌝ X Y Z).hom
+        ≐ ((Iso.symm (
+                monoidal_category-cast_assoc_left {inst = inst} {a = X} {b = Y} {c = Z} (
+                  Iso.refl ⌜ ModuleCat R ⌝ (
+                    (forget₂⟨ has_forget_to_module ⟩).obj
+                      (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat R ⌝ X Y)
+                    ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Z)))
+              ≪≫ (Iso.symm (
+                    Iso.cast_quadratic_tensor_obj {inst = inst} {a = X} {b = Y} (
+                      Iso.refl ⌜ ModuleCat R ⌝ (
+                        (forget₂⟨ has_forget_to_module ⟩).obj X
+                        ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Y)))
+                  ⊗ᵢ Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj Z)))
+            ≪≫ α_
+                ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ
+                ((forget₂⟨ has_forget_to_module ⟩).obj X)
+                ((forget₂⟨ has_forget_to_module ⟩).obj Y)
+                ((forget₂⟨ has_forget_to_module ⟩).obj Z)
+            ≪≫ (Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj X)
+                ⊗ᵢ Iso.cast_quadratic_tensor_obj {inst = inst} {a = Y} {b = Z} (
+                    Iso.refl ⌜ ModuleCat R ⌝ (
+                      (forget₂⟨ has_forget_to_module ⟩).obj Y
+                      ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩ (forget₂⟨ has_forget_to_module ⟩).obj Z)))
+            ≪≫ monoidal_category-cast_assoc_right {inst = inst} {a = X} {b = Y} {c = Z} (
+                Iso.refl ⌜ ModuleCat R ⌝ (
+                  (forget₂⟨ has_forget_to_module ⟩).obj X
+                  ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩
+                    (forget₂⟨ has_forget_to_module ⟩).obj
+                      (MonoidalCategory.tensor_obj ⌜ QuadraticModuleCat R ⌝ Y Z)))).hom
+  monoidal_category-associator-eq {R} X Y Z = in_eq (
+      forget₂-map-associator-hom X Y Z
+      ∙ unfold of_hom-cast in sym (h X.to_module_cat Y.to_module_cat Z.to_module_cat))
+    where
+      h : (A B D : ModuleCat R)
+          → let M = ⌜ ModuleCat {ℓ, ℓ} R ⌝ in
+            let t = MonoidalCategory.tensor_obj M in
+            let a = (MonoidalCategory.associator M A B D).hom in
+            (𝟙ᶜ (t (t A B) D) ≫ (𝟙ᶜ (t A B) ⊗ₘ 𝟙ᶜ D))
+              ≫ (a ≫ ((𝟙ᶜ A ⊗ₘ 𝟙ᶜ (t B D)) ≫ 𝟙ᶜ (t A (t B D))))
+            ≡ a
+      h A B D = simp (MonoidalCategory.id-tensor_hom-id, Category.id-comp, Category.comp-id) refl
+
+  unfoldable abbrev pub monoidal_category-cast_right_unitor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {inst : Invertible (#⟨ α ⟩ 2)}
+      {a : QuadraticModuleCat {ℓ, ℓ} α}
+      (x : let instance i = inst in
+        (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj a
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩
+            (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj
+              (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+        ≅ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj a
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩
+            (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj
+              (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝))
+      → let instance i = inst in
+        (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj a
+          ⊗ᶜ⟨ ⌜ ⌜ ModuleCat {ℓ, ℓ} α ⌝ ⌝ᵐ ⟩
+            (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj
+              (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝)
+        ≅ (forget₂⟨ has_forget_to_module {ℓ, ℓ} ⟩).obj (
+            MonoidalCategory.tensor_obj
+              ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝
+              a
+              (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat {ℓ, ℓ} α ⌝))
+  unfolding ModuleCat-carrier
+  monoidal_category-cast_right_unitor x = x
+
+  pub monoidal_category-right_unitor-eq {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      (X : QuadraticModuleCat R)
+      → forget₂⟨ has_forget_to_module ⟩
+          $₁ (MonoidalCategory.right_unitor ⌜ QuadraticModuleCat R ⌝ X).hom
+        ≐ ((Iso.symm (
+                monoidal_category-cast_right_unitor {inst = inst} {a = X} (
+                  Iso.refl ⌜ ModuleCat R ⌝ (
+                    (forget₂⟨ has_forget_to_module ⟩).obj X
+                    ⊗ᶜ⟨ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ⟩
+                      (forget₂⟨ has_forget_to_module ⟩).obj
+                        (MonoidalCategory.tensor_unit ⌜ QuadraticModuleCat R ⌝))))
+              ≪≫ (Iso.refl ⌜ ModuleCat R ⌝ ((forget₂⟨ has_forget_to_module ⟩).obj X)
+                  ⊗ᵢ Iso.symm (
+                      monoidal_category-cast_unit_iso {inst = inst}
+                        (Iso.refl ⌜ ModuleCat R ⌝ (𝟙ᵗ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ)))))
+            ≪≫ ρ_ ⌜ ⌜ ModuleCat R ⌝ ⌝ᵐ ((forget₂⟨ has_forget_to_module ⟩).obj X)).hom
+  unfolding DFunLike.coe LinearEquiv.to_module_iso QuadraticForm.tensor_r_id
+      QuadraticMap.IsometryEquiv.to_isometry of_iso
+  monoidal_category-right_unitor-eq {R} ⦃cR⦄ X =
+      let c = ModuleCat.coded ⦃cR = cR⦄ in
+      let m = ModuleCat.module_category R ⦃cR = cR⦄ in
+      let n = ModuleCat.monoidal_category in
+      let Y = X.to_module_cat in
+      let U = 𝟙ᵗ n in
+      let e : (𝟙⟨ m ⟩ (Y ⊗ᶜ⟨ n ⟩ U) ≫ (𝟙⟨ m ⟩ Y ⊗ₘ 𝟙⟨ m ⟩ U)) ≫ (ρ_ n Y).hom ≡ (ρ_ n Y).hom =
+        simp (Category.id-comp, MonoidalCategory.id-tensor_hom ⦃cC = c⦄ ⦃𝒞 = m⦄ Y _,
+            MonoidalCategory.whisker_left-id Y U)
+          refl in
+      unfold ModuleCat-carrier monoidal_category-cast_right_unitor
+        monoidal_category-cast_unit_iso in
+      in_eq (sym e)
 
 -- ── rulesets
-pub ruleset simps = (QuadraticModuleCat.of_iso_trans, Iso.to_isometry_equiv_trans,
-    QuadraticModuleCat.of_iso_refl, Iso.to_isometry_equiv-inv_fun, QuadraticModuleCat.of_iso-inv,
-    QuadraticModuleCat.of_iso_symm, QuadraticModuleCat.to_isometry-comp,
-    QuadraticModuleCat.to_isometry-id, Iso.to_isometry_equiv_refl,
-    QuadraticModuleCat.ModuleCat-of_to_module_cat, QuadraticModuleCat.of_iso-hom,
-    Iso.to_isometry_equiv_symm, Iso.to_isometry_equiv-to_fun)
+pub ruleset simps = (QuadraticModuleCat.monoidal_category-tensor_obj-form)

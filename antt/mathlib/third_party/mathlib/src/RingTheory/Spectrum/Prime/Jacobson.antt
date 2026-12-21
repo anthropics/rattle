@@ -1,309 +1,342 @@
--- Copyright (c) 2024 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Yongle Hu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Yongle Hu
 -- Modified by Anthropic, 2026-12-13
 --
--- # The prime spectrum of a Jacobson ring
+-- # Lemmas about `LtSeries` in the prime spectrum
 --
 -- ## Main results
--- - `PrimeSpectrum.exists_IsClosed-singleton_of_IsJacobsonRing`: The spectrum of a Jacobson ring is
---   a Jacobson space.
--- - `PrimeSpectrum.IsOpen-singleton-Tfae_of_IsNoetherian_of_IsJacobsonRing`: If `R` is both
---   Noetherian and Jacobson, then the following are equivalent for `x : Spec R`:
---   1. `｛ x ｝` is open (i.e. `x` is an isolated point)
---   2. `｛ x ｝` is clopen
---   3. `｛ x ｝` is both closed and stable under generalization
---     (i.e. `x` is both a minimal prime and a maximal ideal)
+--
+-- * `PrimeSpectrum.exist_LtSeries-mem-one_of_mem-last`: Let `R` be a Noetherian ring,
+--   𝔭₀ < … < 𝔭ₙ be a chain of primes, `x ∈ 𝔭ₙ`.
+--   Then we can find another chain of primes 𝔮₀ < … < 𝔮ₙ such that
+--   `x ∈ 𝔮₁`, `𝔭₀ ≡ 𝔮₀` and `𝔭ₙ ≡ 𝔮ₙ`.
 
-from mathlib.Algebra.Module.Defs use Semiring-to_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-coded, Submodule-partial_order, Submodule-set_like-coe
-from mathlib.Algebra.Module.Submodule.Lattice use
-    Submodule-complete_lattice, Submodule-has_bot, Submodule-order_bot
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
-    Ring-to_semiring, Semiring-to_add_comm_monoid
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.Order.Max use IsMinᵖ
-use mathlib.Order.Max.IsMax
+from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semilattice_sup
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Data.ENat.Basic use
+    ENat-has_le, ENat-has_zero, ENat-linear_order, ENat-preorder, ENat-zero_le_one_class
+from mathlib.Data.ENat.Defs use ENat, ENat-coded
+from mathlib.Data.ENat.Monoid use
+    ENat-add_monoid_with_one, ENat-canonically_ordered_add, ENat-char_zero
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
+from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+use mathlib.Order.Basic.Subtype
+use mathlib.Order.BoundedOrder.Basic.Ne
+from mathlib.Order.Fin.Basic use Fin-partial_order
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Monotone.Defs.StrictMono
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.RelSeries use LtSeries
+use mathlib.Order.RelSeries.LtSeries
+use mathlib.Order.RelSeries.RelSeries
+from mathlib.Order.SuccPred.ENat use ENat-succ_add_order
+from mathlib.Prelude.Algebra use
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, Algebra-id, CommMonoid-to_monoid,
+    CommRing, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    Fin-has_of_nat, HasQuotient-Quotient-coded, Ideal, Nat-has_add, Nat-has_lt, Nat-has_sub,
+    Nat-ne_zero_succ, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_non_assoc_semiring,
+    Submodule-coded, Submodule-order_top, Submodule-partial_order, Submodule-set_like,
+    Submodule-set_like-coe, algebra_map, is_bot_zero_class, not-lt-zero, ℕ↑
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, by_em, dec, enc, in_and, obtain, obtain₂, out_and,
-    refl, subst, suppose_not, sym, ×_encodes, Π_coded, Π_encodes, Π_mere, Ω_coded, →_encodes, ∃,
-    ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ¬ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    #', Coded, El-coded, El-encodes, El-mere, Fin, ap, by_em, enc, lt_of_lt_of_eq, nonempty_elim,
+    obtain, refl, subst, subst⁻¹, suc, sym, zero, Σ_coded, ℕ, ∃, ∥∥₁_mere, -◌, ↥◌, ◌+◌, ◌-◌, ◌<ᵖ◌,
+    ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order, Minimalᵖ,
-    OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le, Set, Set-boolean_algebra, Set-coded,
-    Set-has_compl, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, bot-le,
-    compl-eq_comm, eq-compl_comm, le-s_inf, le-s_inf_iff, le_antisymm, s_inf-le, set_of, ⊥ₒ, ⋃∈, ◌ᶜ,
-    ◌⊆◌, ｛◌｝ˢ
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
-from mathlib.RingTheory.Jacobson.Ring use IsJacobsonRing
-use mathlib.RingTheory.Jacobson.Ring.IsJacobsonRing
+    Fin-coded, Minimalᵖ, OrderIso-fun_like-coe, OrderTop-to_top, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, SemilatticeSup-to_max, Set, Set-Elem-sort, Set-has_membership,
+    SetLike-has_membership, Subtype-preorder, le-sup_left, le-sup_right, le_of_eq, le_of_lt,
+    le_refl, le_trans, lt_of_le-not-ge, lt_of_le_of_lt, lt_of_le_of_ne, lt_trans, ne_of_lt, set_of,
+    sup-le, （◌，◌）, ｛◌｝ˢ
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_ring, Ideal-has_quotient
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
+from mathlib.RingTheory.Localization.AtPrime.Basic use Localization-AtPrime-is_local_ring
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
+from mathlib.RingTheory.Localization.Defs use Localization-is_localization
+from mathlib.RingTheory.Localization.Submodule use IsLocalization-is_noetherian_ring_localization
 from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+from mathlib.RingTheory.OreLocalization.Ring use
+    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-comm_semiring
 from mathlib.RingTheory.Spectrum.Prime.Defs use
     PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime, PrimeSpectrum-partial_order
-from mathlib.RingTheory.Spectrum.Prime.Topology use PrimeSpectrum-zariski_topology
-from mathlib.Topology.Defs.Basic use
-    IsClopen, IsClopenᵖ, IsClosed, IsClosed-encodes, IsClosedᵖ, IsOpen, IsOpenᵖ, closure
-use mathlib.Topology.Defs.Basic.IsLocallyClosed
-from mathlib.Topology.Inseparable use StableUnderGeneralization, StableUnderGeneralizationᵖ
-use mathlib.Topology.Inseparable.Specializes
-use mathlib.Topology.Inseparable.StableUnderGeneralization
-from mathlib.Topology.JacobsonSpace use JacobsonSpace, closed_points, closure-inter-closed_points
-use mathlib.Topology.JacobsonSpace.JacobsonSpace
-from std.List use [], ◌∷◌
+from mathlib.Solve.Omega use nat_arith
+use std.Logic.Iff
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-one, nat_cast-zero
+  pub from mathlib.Data.ENat.Defs.ENat use has_nat_cast
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use ext, zero-eq-mk
+  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Data.Fin.Basic.Fin use one-eq-mk_of_lt
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, IsMaximalᵖ
-  pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal use exists_minimal_primes-le
-  pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson_mono, le-jacobson
-  pub from mathlib.RingTheory.Jacobson.Ring.Ideal use radical-eq-jacobson
+  pub from mathlib.RingTheory.Ideal.Height.Ideal use height, height-le_iff
+  pub from mathlib.RingTheory.Ideal.KrullsHeightTheorem.Ideal use
+      map-height-le-one_of_mem-minimal_primes
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use mem-map_of_mem
+  pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal use Nonempty-minimal_primes
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-singleton-le_iff_mem
+  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Ideal use
+      under-map_of_is_localization_at_prime
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
   unfoldable pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal use IsMinimalPrimeᵖ
-  unfoldable pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson
+  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.RingHom.Ideal use
+      prime_spectrum_order_iso_zero_locus_of_surj, prime_spectrum_quotient_order_iso_zero_locus
 
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime
+  pub mod IsMinimalPrime where
+    pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal.IsMinimalPrime use is_prime, le
 
-  pub mod IsRadical where
-    pub from mathlib.RingTheory.Ideal.Operations.Ideal.IsRadical use radical
-    pub from mathlib.RingTheory.Jacobson.Ideal.Ideal.IsRadical use jacobson
+  pub mod IsPrime where
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top'
 
-mod IsClopen where
-  pub from mathlib.Topology.Clopen.IsClopen use is_closed, is_open
-  pub from mathlib.Topology.Defs.Basic.IsClopen use fold
+mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use
+      le-maximal_ideal_of_IsPrime
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.Topology.IsLocalRing use closed_point
 
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use compl_iff
-  pub from mathlib.Topology.Closure.IsClosed use closure, closure-subset_iff
+mod IsLocalization where
+  unfoldable pub from mathlib.RingTheory.Localization.Ideal.IsLocalization use order_iso_of_prime
 
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl, compl_iff
-  pub from mathlib.Topology.Inseparable.IsOpen use stable_under_generalization
+  pub mod AtPrime where
+    unfoldable pub from mathlib.RingTheory.Localization.AtPrime.Basic.IsLocalization.AtPrime use
+        order_iso_of_prime, prime_spectrum_order_iso
 
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
-
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
-
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-lt-succ-succ
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 pub mod PrimeSpectrum where
-  pub from mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum use
-      IsMax-iff, IsMin-iff, mem-zero_locus, vanishing_ideal-zero_locus-eq-radical,
-      vanishing_ideal_anti_mono, zero_locus-bot, zero_locus-subset-zero_locus_iff
-  pub from mathlib.RingTheory.Spectrum.Prime.Defs.PrimeSpectrum use mk
-  pub from mathlib.RingTheory.Spectrum.Prime.Noetherian.PrimeSpectrum use Finite-set_of_pred-IsMin
-  pub from mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum use
-      IsClosed-iff_zero_locus-Ideal, IsClosed-singleton_iff_IsMaximal, IsClosed-zero_locus,
-      le_iff_Specializes, zero_locus-eq_iff
+  pub from mathlib.RingTheory.Spectrum.Prime.Defs.PrimeSpectrum use as_ideal-lt-as_ideal, ext, mk
   unfoldable pub from mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum use zero_locus
+  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.Defs.PrimeSpectrum use equiv_subtype
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton, mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use forall_mem-bi_union
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-univ, mem-compl, not_mem-compl_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use compl_left_iff_subset
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
-    pub from mathlib.Topology.Basic.Set.Finite use IsClosed-bi_union
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub from mathlib.Order.Interval.Set.Defs.Set use Iic
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+  unfoldable pub from mathlib.Order.Hom.Set.Set use order_iso_of_eq
 
 pub mod PrimeSpectrum where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub exists_IsClosed-singleton_of_IsJacobsonRing :
-        ⦃jrR : IsJacobsonRing R⦄ (s : Set (PrimeSpectrum R)) (hs : IsOpen s) (hs' : Set.Nonempty s)
-        → ∃ λ (x : PrimeSpectrum R). x ∈ s × IsClosed ｛ x ｝ˢ
-    unfolding Ideal.jacobson Set Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_IsClosed-singleton_of_IsJacobsonRing s hs hs' =
-        obtain ((IsClosed-iff_zero_locus-Ideal (s ᶜ)).0 (IsOpen.IsClosed-compl hs)) λ I hI.
-          suppose_not λ n.
-            let key : (J : Ideal R) → Ideal.IsMaximal J → I ≤ J = λ J hJ.
-              let p : PrimeSpectrum R = record {
-                as_ideal = J;
-                is_prime = Ideal.IsMaximal.is_prime hJ;
-              } in
-              by_em (p ∈ s ᶜ)
-                (λ hp.
-                  let hsub : ⟦ I ⟧ ⊆ ⟦ J ⟧ =
-                    (mem-zero_locus p ⟦ I ⟧).0 (subst (λ z. p ∈ z) hI hp) in
-                  unfold Set.Subsetᵖ ◌≤ᵖ◌ in hsub)
-                λ hp. absurd (n (
-                    ∣ (p, ((Set.not_mem-compl_iff {s = s}).0 hp,
-                      (IsClosed-singleton_iff_IsMaximal p).1 hJ)) ∣₁)) in
-            let h1 : Ideal.jacobson I ≤ Ideal.jacobson ⊥ₒ =
-              unfold Ideal.jacobson Set ◌∈ᵖ◌ in
-              le-s_inf λ J hJ. s_inf-le {a = J} (in_and (key J (dec (hJ ⬝₁))) (hJ ⬝₁)) in
-            let hj : Ideal.jacobson I ≡ Ideal.jacobson ⊥ₒ =
-              le_antisymm h1 (Ideal.jacobson_mono (bot-le {α = Ideal R})) in
-            let hz : zero_locus ⟦ I ⟧ ≡ Set.univ =
-              zero_locus-eq_iff.1
-                (Ideal.radical-eq-jacobson I ∙ hj ∙ sym (Ideal.radical-eq-jacobson ⊥ₒ))
-              ∙ zero_locus-bot in
-            Set.Nonempty.ne-empty hs' (eq-compl_comm.1 (sym (hI ∙ hz)) ∙ Set.compl-univ)
+  not_chain_under_height_one {ℓ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (a₀ a₁ a₂ : PrimeSpectrum S)
+      → a₀ < a₁
+      → a₁ < a₂
+      → Ideal.height a₂.as_ideal ≤ ℕ↑ ⦃ncR = ENat.has_nat_cast⦄ 1
+      → ⊥
+  not_chain_under_height_one a₀ a₁ a₂ l01 l12 h =
+      let k : Ideal.height a₁.as_ideal ≤ ℕ↑ ⦃ncR = ENat.has_nat_cast⦄ 0 = rw ENat.nat_cast-zero (
+        (Order.lt-one_iff_nonpos {α = ENat} ⦃h = NeZero.char_zero_one⦄).0 (
+          rw ENat.nat_cast-one at (
+            (Ideal.height-le_iff ⦃primep = a₂.is_prime⦄).0 h _ a₁.is_prime
+              ((as_ideal-lt-as_ideal a₁ a₂).1 l12)))) in
+      not-lt-zero {α = ENat} (
+        rw ENat.nat_cast-zero at (
+          (Ideal.height-le_iff ⦃primep = a₁.is_prime⦄).0 k _ a₀.is_prime
+            ((as_ideal-lt-as_ideal a₀ a₁).1 l01)))
 
-    instance pub jacobson_space : ⦃jrR : IsJacobsonRing R⦄ → JacobsonSpace (PrimeSpectrum R)
-    unfolding Ideal.jacobson
-    jacobson_space = JacobsonSpace.iff_IsLocallyClosed.1 λ _ s a.
-        obtain₂ (IsLocallyClosed.unfold a) λ U _ (u, (z, e)).
-          obtain ((IsClosed-iff_zero_locus-Ideal _).0 (IsClosed.compl_iff.1 u)) λ I h.
-            obtain ((IsClosed-iff_zero_locus-Ideal _).0 z) λ J k.
-              rw (e, k, ← compl-eq_comm.0 h)
-                (suppose_not λ n.
-                  Set.Nonempty.iff_ne-empty.0 (rw (e, k, ← compl-eq_comm.0 h) at s) (
-                    Set.Disjoint.iff_inter-eq-empty.0 (Set.Disjoint.compl_left_iff_subset.1 (
-                      (zero_locus-subset-zero_locus_iff J I).1 (
-                        rw Ideal.radical-eq-jacobson (
-                          le-s_inf_iff.1 λ m q.
-                            let p : El (J ≤ᵖ m ∧ᵖ Ideal.IsMaximalᵖ m) = unfold Set ◌∈ᵖ◌ in q in
-                            let y : Ideal.IsMaximal m = dec (p ⬝₁) in
-                            let x = mk m (Ideal.IsMaximal.is_prime y) in
-                            suppose_not λ t. n (Set.Nonempty.fold (
-                                ∣ (x,
-                                  unfold zero_locus Set Set.Subsetᵖ Set.inter closed_points ◌∈ᵖ◌
-                                      ◌≤ᵖ◌ in
-                                    in_and
-                                      (in_and (Set.mem-compl {s = zero_locus ⟦ I ⟧} {x = x} t)
-                                        (p ⬝₀))
-                                      (enc ((IsClosed-singleton_iff_IsMaximal x).1 y))) ∣₁))))))))
+  pub exist_mem-one_of_mem_maximal_Ideal {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lrR : IsLocalRing R⦄
+      {p₁ p₀ : PrimeSpectrum R} (h₀ : p₀ < p₁) (h₁ : p₁ < IsLocalRing.closed_point R) {x : R}
+      (hx : x ∈ IsLocalRing.maximal_ideal R)
+      → ∃ λ (q : PrimeSpectrum R).
+        x ∈ q.as_ideal × (p₀ < q × q.as_ideal < IsLocalRing.maximal_ideal R)
+  unfolding DFunLike.coe Ideal.IsMinimalPrimeᵖ Ideal.prime_spectrum_order_iso_zero_locus_of_surj
+      Ideal.prime_spectrum_quotient_order_iso_zero_locus IsLocalRing.closed_point Minimalᵖ
+      OrderIso.symm zero_locus RelIso.symm Set Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+  exist_mem-one_of_mem_maximal_Ideal {R} {p₁} {p₀} h₀ h₁ {x} hx =
+      let m = IsLocalRing.closed_point R in
+      by_em (x ∈ p₀.as_ideal)
+        (λ hn. ∣ (p₁, (up (le_of_lt {α = Ideal R} ((as_ideal-lt-as_ideal p₀ p₁).1 h₀)) hn, (h₀,
+          (as_ideal-lt-as_ideal p₁ m).1 h₁))) ∣₁)
+        λ hn.
+          nonempty_elim
+            (Ideal.Nonempty-minimal_primes (ne_of_lt (
+                lt_of_le_of_lt {α = Ideal R}
+                  (sup-le {α = Ideal R}
+                    (IsLocalRing.le-maximal_ideal_of_IsPrime _ ⦃hp = p₀.is_prime⦄)
+                    ((Ideal.span-singleton-le_iff_mem _).1 hx))
+                  (Ne.lt-top (Ideal.IsPrime.ne-top' ⦃i = m.is_prime⦄)))))
+            λ q.
+              let I = p₀.as_ideal ⊔ Ideal.span ｛ x ｝ˢ in
+              let hI = Ideal.IsMinimalPrime.le {I = I} {p = q.0} q.1 in
+              let hq = Ideal.IsMinimalPrime.is_prime {I = I} {p = q.0} q.1 in
+              let Q = mk q.0 hq in
+              let hxq : x ∈ q.0 =
+                (Ideal.span-singleton-le_iff_mem q.0).0
+                  (le_trans {α = Ideal R} (le-sup_right {α = Ideal R}) hI) in
+              ∣ (Q, (hxq,
+                ((as_ideal-lt-as_ideal p₀ Q).0 (
+                  lt_of_le-not-ge {α = Ideal R}
+                    (le_trans {α = Ideal R} (le-sup_left {α = Ideal R}) hI) λ h. hn (up h hxq)),
+                lt_of_le_of_ne (IsLocalRing.le-maximal_ideal_of_IsPrime _ ⦃hp = hq⦄) λ hqm.
+                  let h₂ = subst (λ Z. p₁ < Z) (sym (ext {x = Q} {y = m} hqm)) h₁ in
+                  let S = zero_locus ⟦ p₀.as_ideal ⟧ in
+                  let e =
+                    OrderIso.symm
+                      (Ideal.prime_spectrum_quotient_order_iso_zero_locus p₀.as_ideal) in
+                  let b₀ : ↥ S = (p₀, le_refl p₀) in
+                  let b₁ : ↥ S = (p₁, le_of_lt {a = p₀} {b = p₁} h₀) in
+                  let b₂ : ↥ S =
+                    (Q, le_of_lt {a = p₀} {b = Q} (lt_trans {a = p₀} {b = p₁} {c = Q} h₀ h₂)) in
+                  let lt : (u v : ↥ S) → u.0 < v.0 → ⟦ e ⟧ u < ⟦ e ⟧ v = λ u v h.
+                    (OrderIso.lt_iff_lt e {x = u} {y = v}).1 (
+                      (Subtype.mk-lt-mk {p = λ y. y ∈ᵖ S} {x = u.0} {y = v.0} {hx = u.1}
+                          {hy = v.1}).1
+                        h) in
+                  not_chain_under_height_one (⟦ e ⟧ b₀) (⟦ e ⟧ b₁) (⟦ e ⟧ b₂) (lt b₀ b₁ h₀)
+                    (lt b₁ b₂ h₂)
+                    (rw ENat.nat_cast-one (Ideal.map-height-le-one_of_mem-minimal_primes q.1))))) ∣₁
+    where
+      up : {I J : Ideal R} → I ≤ J → x ∈ I → x ∈ J
+      up {I} {J} h hm =
+          (Ideal.span-singleton-le_iff_mem J).0
+            (le_trans {α = Ideal R} ((Ideal.span-singleton-le_iff_mem I).1 hm) h)
 
-    pub IsJacobsonRing-iff_JacobsonSpace : IsJacobsonRing R ↔ JacobsonSpace (PrimeSpectrum R)
-    unfolding Ideal.jacobson zero_locus Set Set.Subsetᵖ Set.inter closed_points ◌∈ᵖ◌ ◌≤ᵖ◌
-    IsJacobsonRing-iff_JacobsonSpace = (λ x. jacobson_space ⦃jrR = x⦄,
-        λ H. IsJacobsonRing.intro λ I hI.
-          le_antisymm
-            (subst (λ y. Ideal.jacobson I ≤ y) (Ideal.IsRadical.radical hI)
-              (rw (← Ideal.IsRadical.radical (Ideal.IsRadical.jacobson I),
-                  ← vanishing_ideal-zero_locus-eq-radical (Ideal.jacobson I),
-                  ← vanishing_ideal-zero_locus-eq-radical I)
-                (vanishing_ideal_anti_mono (
-                  subst (λ y. y ⊆ zero_locus ⟦ Ideal.jacobson I ⟧)
-                    (closure-inter-closed_points ⦃i = H⦄ (IsClosed-zero_locus ⟦ I ⟧))
-                    ((IsClosed.closure-subset_iff (IsClosed-zero_locus _)).1 (
-                      dec (
-                        Set.Subset.fold λ (x : PrimeSpectrum R) a.
-                          let (hx, hx') = out_and a in
-                          dec (
-                            s_inf-le {a = x.as_ideal} (
-                              dec (
-                                in_and hx
-                                  (enc ((IsClosed-singleton_iff_IsMaximal x).0 (dec hx')))))))))))))
-            Ideal.le-jacobson)
+  pub exist_mem-one_of_mem-two {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄
+      {p₁ p₀ p₂ : PrimeSpectrum R} (h₀ : p₀ < p₁) (h₁ : p₁ < p₂) {x : R} (hx : x ∈ p₂.as_ideal)
+      → ∃ λ (q : PrimeSpectrum R). x ∈ q.as_ideal × (p₀ < q × q < p₂)
+  unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop Equiv.trans
+      Ideal.comap IsLocalRing.closed_point IsLocalization.AtPrime.order_iso_of_prime
+      IsLocalization.AtPrime.prime_spectrum_order_iso IsLocalization.order_iso_of_prime
+      OrderIso.symm OrderIso.trans equiv_subtype RelIso.symm RelIso.trans Set.equiv_of_eq
+      Set.order_iso_of_eq
+  exist_mem-one_of_mem-two {R} {p₁} {p₀} {p₂} h₀ h₁ {x} hx =
+      let instance ip = PrimeSpectrum-is_prime p₂ in
+      let P = p₂.as_ideal in
+      let L = Localization.AtPrime P in
+      let e = IsLocalization.AtPrime.prime_spectrum_order_iso L P in
+      let f = OrderIso.symm e in
+      let Q = Set.Iic (mk P ip) in
+      let z : ↥ Q = (p₂, le_refl p₂) in
+      let a : ↥ Q = (p₀, le_of_lt {a = p₀} {b = p₂} (lt_trans {a = p₀} {b = p₁} {c = p₂} h₀ h₁)) in
+      let b : ↥ Q = (p₁, le_of_lt {a = p₁} {b = p₂} h₁) in
+      let s = Localization.AtPrime.map-eq-maximal_ideal {I = P} in
+      let g = algebra_map R L in
+      let hm = sym (ext {x = ⟦ f ⟧ z} {y = IsLocalRing.closed_point L} s) in
+      let K : (u v : ↥ Q) → ⟦ f ⟧ u < ⟦ f ⟧ v ↔ u.0 < v.0 = λ u v.
+        Iff.trans (OrderIso.lt_iff_lt f {x = u} {y = v})
+          (Subtype.mk-lt-mk {p = λ y. y ∈ᵖ Q} {x = u.0} {y = v.0} {hx = u.1} {hy = v.1}) in
+      obtain
+        (exist_mem-one_of_mem_maximal_Ideal {p₁ = ⟦ f ⟧ b} {p₀ = ⟦ f ⟧ a} ((K a b).1 h₀)
+          (coe 1 0 (i. ⟦ f ⟧ b < hm i) ((K b z).1 h₁))
+          (subst (λ (I : Ideal L). ⟦ g ⟧ x ∈ I) s (Ideal.mem-map_of_mem g hx)))
+        λ q (hxq, (h₀', h₁')).
+          let c = ⟦ e ⟧ q in
+          let t = OrderIso.symm_apply_apply e q in
+          let hq : c.0 < p₂ = (K c z).0 (
+            (as_ideal-lt-as_ideal (⟦ f ⟧ c) (⟦ f ⟧ z)).0 (
+              lt_of_lt_of_eq {a = (⟦ f ⟧ c).as_ideal}
+                (subst⁻¹ (λ x. x.as_ideal < IsLocalRing.maximal_ideal L) t h₁') (sym s))) in
+          ∣ (c.0,
+            (le_of_eq (
+                Ideal.under-map_of_is_localization_at_prime P {S = L} ⦃primep = c.0.is_prime⦄
+                  (le_of_lt {a = c.0.as_ideal} {b = P} ((as_ideal-lt-as_ideal c.0 p₂).1 hq)))
+              ⬝ x
+              ⬝ subst⁻¹ (λ y. ⟦ g ⟧ x ∈ y.as_ideal) t hxq,
+            ((K a c).0 (subst⁻¹ (⟦ f ⟧ a <◌) t h₀'), hq))) ∣₁
 
-    -- If `R` is both Noetherian and Jacobson, then the following are equivalent for `x : Spec R`:
-    -- 1. `｛ x ｝` is open (i.e. `x` is an isolated point)
-    -- 2. `｛ x ｝` is clopen
-    -- 3. `｛ x ｝` is both closed and stable under generalization
-    --   (i.e. `x` is both a minimal prime and a maximal ideal)
-    pub IsOpen-singleton-Tfae_of_IsNoetherian_of_IsJacobsonRing :
-        ⦃nrR : IsNoetherianRing R⦄ ⦃jrR : IsJacobsonRing R⦄ (x : PrimeSpectrum R)
-        → List.Tfae (
-            IsOpenᵖ ｛ x ｝ˢ
-            ∷ IsClopenᵖ ｛ x ｝ˢ
-            ∷ (IsClosedᵖ ｛ x ｝ˢ ∧ᵖ StableUnderGeneralizationᵖ ｛ x ｝ˢ)
-            ∷ [])
-    unfolding Ideal.IsMinimalPrimeᵖ List.get_last List.get_last_d Minimalᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    IsOpen-singleton-Tfae_of_IsNoetherian_of_IsJacobsonRing x =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons (enc h12)
-            (List.IsChain.cons_cons (enc h23) (List.IsChain.singleton _)))
-          λ h. enc (h31 (dec h))
-      where
-        h12 : IsOpen ｛ x ｝ˢ → IsClopen ｛ x ｝ˢ
-        h12 h =
-            obtain
-              (exists_IsClosed-singleton_of_IsJacobsonRing _ h
-                (Set.Nonempty.fold (∣ (x, Set.mem-singleton x) ∣₁)))
-              λ y (hy, h').
-                IsClopen.fold (subst (λ z. IsClosed ｛ z ｝ˢ) (Set.mem-singleton_iff.0 hy) h', h)
+  -- Let `R` be a Noetherian ring, 𝔭₀ < … < 𝔭ₙ be a
+  -- chain of primes, `x ∈ 𝔭ₙ`. Then we can find another chain of primes
+  -- 𝔮₀ < … < 𝔮ₙ such that `x ∈ 𝔮₁`,
+  -- `𝔭₀ ≡ 𝔮₀` and `𝔭ₙ ≡ 𝔮ₙ`.
+  pub exist_LtSeries-mem-one_of_mem-last {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nrR : IsNoetherianRing R⦄
+      (p : LtSeries (PrimeSpectrum R)) {x : R} (hx : x ∈ (RelSeries.last p).as_ideal)
+      → ∃ λ (q : LtSeries (PrimeSpectrum R)).
+        x ∈ (q.to_fun (#' 1)).as_ideal
+        × (p.length ≡ q.length
+            × (RelSeries.head p ≡ RelSeries.head q × RelSeries.last p ≡ RelSeries.last q))
+  unfolding Nat.sub RelSeries.head RelSeries.last ◌<ᵖ◌
+  exist_LtSeries-mem-one_of_mem-last {R} p {x} hx = go p.length p refl hx
+    where
+      mk : {a b : PrimeSpectrum R}
+          → a < b
+          → （ a ， b ） ∈ set_of λ (y : PrimeSpectrum R × PrimeSpectrum R). y.0 <ᵖ y.1
+      mk h = unfold Set ◌∈ᵖ◌ in h
 
-        h23 : IsClopen ｛ x ｝ˢ → IsClosed ｛ x ｝ˢ × StableUnderGeneralization ｛ x ｝ˢ
-        h23 h = (IsClopen.is_closed h, IsOpen.stable_under_generalization (IsClopen.is_open h))
+      flt : {k : ℕ} {a b : Fin k} → a.val < b.val → a < b
+      flt h = h
 
-        key : (p : PrimeSpectrum R)
-            → p ∈ (⋃∈ {β = PrimeSpectrum R}
-                  (set_of λ (q : PrimeSpectrum R). IsMinᵖ q ∧ᵖ ¬ᵖ (q ≡ᵖ x))
-                  λ q. closure ｛ q ｝ˢ) ᶜ
-              ↔ ((i : PrimeSpectrum R)
-                  → i ∈ set_of (λ (q : PrimeSpectrum R). IsMinᵖ q ∧ᵖ ¬ᵖ (q ≡ᵖ x))
-                  → ¬ (i ≤ p))
-        key p =
-            (λ hp i hi hle.
-                (Set.mem-compl_iff
-                    (⋃∈ (set_of λ (q : PrimeSpectrum R). IsMinᵖ q ∧ᵖ ¬ᵖ (q ≡ᵖ x))
-                      λ q. closure ｛ q ｝ˢ)
-                    p).0
-                  hp
-                  (Set.mem-bi_union hi
-                    (Specializes.iff_mem-closure.0 ((le_iff_Specializes i p).0 hle))),
-              λ H.
-                (Set.mem-compl_iff
-                    (⋃∈ (set_of λ (q : PrimeSpectrum R). IsMinᵖ q ∧ᵖ ¬ᵖ (q ≡ᵖ x))
-                      λ q. closure ｛ q ｝ˢ)
-                    p).1
-                  λ hm.
-                    (Set.forall_mem-bi_union {p = λ y. y ≢ p}).1
-                      (λ i hi y hy k. H i hi (
-                        subst (λ z. i ≤ z) k
-                          ((le_iff_Specializes i y).1 (Specializes.iff_mem-closure.1 hy))))
-                      p hm refl)
+      r₀ : (p : LtSeries (PrimeSpectrum R)) (m : ℕ)
+          → p.length ≡ suc (suc m)
+          → RelSeries.last (RelSeries.erase_last (RelSeries.erase_last p))
+            < RelSeries.last (RelSeries.erase_last p)
+      r₀ p m hp = StrictMono.unfold (LtSeries.strict_mono p) _ _ (
+          flt {k = p.length + 1} {a = Fin.mk (p.length - 1 - 1) (omega nat_arith)}
+            {b = Fin.mk (p.length - 1) (omega nat_arith)} (rw hp (enc (Nat.lt-succ_self m))))
 
-        xle : (p : PrimeSpectrum R)
-            → ((i : PrimeSpectrum R)
-                → i ∈ set_of (λ (q : PrimeSpectrum R). IsMinᵖ q ∧ᵖ ¬ᵖ (q ≡ᵖ x))
-                → ¬ (i ≤ p))
-            → x ≤ p
-        xle p H =
-            obtain
-              (Ideal.exists_minimal_primes-le ⦃primeJ = PrimeSpectrum-is_prime p⦄
-                (bot-le {α = Ideal R}))
-              λ q (hq, hq').
-                let q' : PrimeSpectrum R = record { as_ideal = q; is_prime = dec (hq ⬝₀ ⬝₀) } in
-                let l : q' ≤ p = hq' in
-                by_em (q' ≡ x) (λ k. subst (λ z. z ≤ p) k l)
-                  λ n. absurd (H q' (in_and (enc ((IsMin-iff {x = q'}).1 hq)) (enc n)) l)
+      r₁ : (p : LtSeries (PrimeSpectrum R)) (m : ℕ)
+          → p.length ≡ suc (suc m)
+          → RelSeries.last (RelSeries.erase_last p) < RelSeries.last p
+      r₁ p m hp = StrictMono.unfold (LtSeries.strict_mono p) _ _ (
+          flt {a = Fin.mk (p.length - 1) (omega nat_arith)} {b = Fin.last p.length}
+            (rw hp (Nat.lt-succ_self (suc m))))
 
-        e :
-            IsClosed ｛ x ｝ˢ
-            → StableUnderGeneralization ｛ x ｝ˢ
-            → ｛ x ｝ˢ
-              ≡ (⋃∈ (set_of λ (q : PrimeSpectrum R). IsMinᵖ q ∧ᵖ ¬ᵖ (q ≡ᵖ x)) λ q. closure ｛ q ｝ˢ) ᶜ
-        e h₁ h₂ = Set.ext λ p.
-            (λ hp. (key p).1 λ i hi hle. dec {P = i ≢ x} (hi ⬝₁) (
-                Set.mem-singleton_iff.0 (
-                  StableUnderGeneralization.unfold h₂ x i
-                    ((le_iff_Specializes i x).0
-                      (subst (λ z. i ≤ z) (Set.mem-singleton_iff.0 hp) hle))
-                    (Set.mem-singleton x))),
-              λ hp. Set.mem-singleton_iff.1 (
-                IsMax.eq_of_ge (IsMax-iff.1 ((IsClosed-singleton_iff_IsMaximal x).0 h₁))
-                  (xle p ((key p).0 hp))))
+      e1 : (k : ℕ) → 1 < k + 1 → #' 1 ≡ Fin.cast_succ {n = k + 1} (#' 1)
+      e1 k h = Fin.ext (
+          ap (λ i. i.val) (Fin.one-eq-mk_of_lt (Nat.one-lt-succ-succ k))
+          ∙ sym (ap (λ i. (Fin.cast_succ i).val) (Fin.one-eq-mk_of_lt h)))
 
-        h31 : IsClosed ｛ x ｝ˢ × StableUnderGeneralization ｛ x ｝ˢ → IsOpen ｛ x ｝ˢ
-        h31 h = rw (e h.0 h.1) (
-            IsOpen.compl_iff.1 (
-              Set.Finite.IsClosed-bi_union
-                (Set.Finite.subset (Finite-set_of_pred-IsMin R) (Set.Subset.fold λ p hp. hp ⬝₀))
-                λ _ _. IsClosed.closure))
-
-pub from PrimeSpectrum use jacobson_space as PrimeSpectrum-jacobson_space
+      go : (n : ℕ) (p : LtSeries (PrimeSpectrum R))
+          → p.length ≡ n
+          → x ∈ (RelSeries.last p).as_ideal
+          → ∃ λ (q : LtSeries (PrimeSpectrum R)).
+            x ∈ (q.to_fun (#' 1)).as_ideal
+            × (p.length ≡ q.length
+                × (RelSeries.head p ≡ RelSeries.head q × RelSeries.last p ≡ RelSeries.last q))
+      go zero p hp hx = ∣ (RelSeries.singleton _ (RelSeries.last p), (hx, (hp,
+          (ap p.to_fun (Fin.zero-eq-mk.1 hp), refl)))) ∣₁
+      go (suc zero) p hp hx =
+          let h1 : 1 < p.length + 1 = rw hp (Nat.one-lt-succ-succ 0) in
+          ∣ (p,
+            (subst (λ i. x ∈ (p.to_fun i).as_ideal)
+              (sym (Fin.one-eq-mk_of_lt h1 ∙ Fin.ext (sym hp))) hx,
+            (refl, (refl, refl)))) ∣₁
+      go (suc (suc m)) p hp hx =
+          let E = RelSeries.erase_last (RelSeries.erase_last p) in
+          obtain
+            (exist_mem-one_of_mem-two {p₁ = RelSeries.last (RelSeries.erase_last p)}
+              {p₀ = RelSeries.last (RelSeries.erase_last (RelSeries.erase_last p))}
+              {p₂ = RelSeries.last p} (r₀ p m hp) (r₁ p m hp) hx)
+            λ q hq3.
+              let rel = mk hq3.1.0 in
+              let hl =
+                RelSeries.snoc-length E q rel
+                ∙ ap suc (
+                    RelSeries.erase_last-length (RelSeries.erase_last p)
+                    ∙ ap (λ k. k - 1) (RelSeries.erase_last-length p ∙ ap (λ k. k - 1) hp)) in
+              obtain
+                (go (suc m) (RelSeries.snoc E q rel) hl (rw (RelSeries.last-snoc E q rel) hq3.0))
+                λ Q hQ.
+                  let hQl : Q.length ≡ suc m = sym hQ.1.0 ∙ hl in
+                  let L = RelSeries.last p in
+                  let rel' = mk (rw (sym hQ.1.1.1, RelSeries.last-snoc E q rel) hq3.1.1) in
+                  ∣ (RelSeries.snoc Q L rel',
+                    (subst (λ P. x ∈ P.as_ideal)
+                      (sym (
+                        ap (RelSeries.snoc Q L rel').to_fun
+                          (e1 Q.length (rw hQl (Nat.one-lt-succ-succ m)))
+                        ∙ RelSeries.snoc-cast_succ Q L rel' _))
+                      hQ.0,
+                    (hp ∙ ap suc (sym hQl) ∙ sym (RelSeries.snoc-length Q L rel'),
+                    (sym (
+                        RelSeries.head-erase_last (RelSeries.erase_last p)
+                        ∙ RelSeries.head-erase_last p)
+                      ∙ sym (RelSeries.head-snoc E q rel)
+                      ∙ hQ.1.1.0
+                      ∙ sym (RelSeries.head-snoc Q L rel'),
+                    sym (RelSeries.last-snoc Q L rel'))))) ∣₁

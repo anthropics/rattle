@@ -1,82 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An associated type that takes lifetimes lasts while those and its trait's arguments do.
+//! The bounds of a `type Edges<'a> where Self: 'a` are asked only at the lifetimes that `Self` outlives.
 
-use crate::generics::lives::with_witness;
-use crate::generics::Generics;
-use crate::values::{Node, Region, Value};
+use crate::Error;
+use crate::generics::by_lifetimes::lifetimes_taken;
+use crate::generics::lives::Lives;
+use crate::generics::{Assumed, Generics};
+use crate::terms::{list, word};
+use crate::values::{Arguments, Region, Value, Values};
+use antt::Term;
+use types::{BoundRef, TypeRef};
+
+impl<'a> Lives<'a> {
+    /// Gives their position in `provisos`.
+    pub(crate) fn add_provisos(
+        &mut self,
+        values: &mut Values<'a>,
+        provisos: Vec<(TypeRef<'a>, u32)>,
+        at: &Arguments<'a>,
+    ) -> Result<usize, Error> {
+        let mut each = Vec::new();
+        for (ty, position) in provisos {
+            each.push((
+                Region::Argument(position as usize),
+                values.evaluate(ty, at)?,
+            ));
+        }
+        let position = self.provisos.len();
+        self.provisos.push(each);
+        Ok(position)
+    }
+}
 
 impl<'a> Generics<'a> {
-    /// Each gets its trait's arguments' lifetime, or `'static` if they have none. If they have several, it gets none.
-    pub(super) fn add_lives_of_families(&mut self) {
-        for (name, owner) in self.lives.owners.clone() {
-            if !self.is_plain_type(&name)
-                && let Some(mut all) = self
-                    .lives_of_bound(&owner)
-                    .or(self.lives_with_families(&owner))
-                && all.len() <= 1
-            {
-                self.lives
-                    .families
-                    .push((name, all.pop().unwrap_or(Region::Static)));
+    /// Those of the item's next bound, if it is asked at each lifetime in turn. A generic method's own has none.
+    pub(crate) fn provisos_of(&self, bound: BoundRef<'a>) -> Vec<(TypeRef<'a>, u32)> {
+        let is_own = self.own.values.len() >= self.item.generics().inherited() as usize;
+        if lifetimes_taken(bound).is_empty() || is_own && self.is_of_a_method() {
+            return Vec::new();
+        }
+        bound.provisos()
+    }
+
+    pub(super) fn types_in_provisos(&self) -> Vec<Value<'a>> {
+        let mut all = Vec::new();
+        for each in &self.lives.provisos {
+            for (_, ty) in each {
+                all.push(ty.clone());
             }
         }
-
-        for (subject, witness, hidden) in self.lives.of_witnesses.clone() {
-            if with_witness(&self.lives.with_families, &witness).is_some_and(
-                |it| it.is_by_lifetimes,
-            )
-                && let Some(life) = self.life_of_subject(&subject)
-            {
-                self.lives.related.push((life, hidden));
-            }
-        }
+        all
     }
 
-    fn life_of_subject(&self, subject: &Value<'a>) -> Option<Region> {
-        let ty = match subject.as_added() {
-            Node::Given(inner, _) => inner,
-            _ => subject,
-        };
-        match ty.as_added() {
-            Node::Type(name) => self.life_of_family(name),
-            _ => None,
-        }
-    }
-
-    pub(super) fn life_of_family(&self, variable: &String) -> Option<Region> {
-        Some(
-            self.lives
-                .families
-                .iter()
-                .find(|it| it.0 == *variable)?
-                .1
-                .clone(),
-        )
-    }
-
-    /// Like `lives_of_bound`, for a bound that mentions such a type or is for all lifetimes.
-    pub(super) fn lives_with_families(&self, witness: &Value<'a>) -> Option<Vec<Region>> {
-        let at = &with_witness(&self.lives.with_families, witness)?.at;
-        let mut found = self.components(&at.regions, &at.values);
-        if found.variables.is_empty() && found.others.is_empty()
-            || found.variables.iter().any(|it| !self.lives.has(it))
-            || found
-                .others
-                .iter()
-                .any(|it| self.life_of_family(it).is_none())
+    /// At most one of the logic's `Also`.
+    pub(super) fn said_by_provisos(&self, bound: &Assumed<'a>) -> Vec<Term> {
+        let mut pairs = Vec::new();
+        if let Some(position) = bound.provisos
+            && let Some(each) = self.lives.provisos.get(position)
         {
-            return None;
-        }
-
-        found.regions.append(&mut found.given);
-        let mut all = self.lives_in(&found, true);
-        for (variable, life) in &self.lives.families {
-            if found.others.contains(variable) && *life != Region::Static && !all.contains(life) {
-                all.push(life.clone());
+            for (shorter, ty) in each {
+                for longer in &self.lives_in(&self.components_of(ty), false) {
+                    pairs.push(Term::pair(shorter.describe(), longer.describe()));
+                }
             }
         }
-        Some(all)
+        if pairs.is_empty() {
+            return Vec::new();
+        }
+        vec![word("only_where").apply(list(pairs))]
     }
 }

@@ -1,7 +1,7 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `p.t.a` was found equal to `p.t.a`. That says nothing of `p.a` against `p.t.a`.
+-- `p.a` was found equal to `p.a`. That says nothing of `p.a` against `p.b`.
 -- `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
 
 data ℕ : Type 0 where
@@ -23,9 +23,6 @@ id = λ w. w
 T : Type 0
 T = {a : ℕ; b : ℕ}
 
-U : Type 0
-U = {a : ℕ; t : T}
-
-bad : (w : W) (line : Ext (l. ℕ → U) []) (l : 𝕀) (m : ℕ) (P : W → ℕ → ℕ → Type 0)
-  → let y : ℕ → U = line @ l in let p : U = y m in P (id w) p.t.a p.a → P w p.t.a p.t.a
+bad : (w : W) (line : Ext (l. ℕ → T) []) (l : 𝕀) (m : ℕ) (P : W → ℕ → ℕ → Type 0)
+  → let y : ℕ → T = line @ l in let p : T = y m in P (id w) p.a p.a → P w p.a p.b
 bad = λ w line (l : 𝕀) m P k. k

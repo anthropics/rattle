@@ -1,162 +1,258 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An rvalue or a place means the same once its operands and types are renamed.
+-- A whole function is decoded into an empty listing.
 
-from Prim.Native.Nat use ℕ
-from RattleDenotation.Context use Action, Context, as_usize, concrete, has_type
-from RattleDenotation.Expressions use Locals, evaluate, needed_align, read, store_action, with_place
-from RattleDenotation.Intrinsics use as_word
-from RattleLanguage.Options use all, bind, traverse
-from RattleLanguage.Syntax use
-    Operand, Place, Rvalue, Ty, addr, address_of, align_of, binary, cast, const_value, construct,
-    deref, element_of, extract, field_of, further, intrinsic, load, operand, size_of,
-    truncating_cast, unaligned, unary, variant_at, variant_of, with_addr
-from RattleLanguage.Types use Concrete, Environment, lookup
-use RattleLanguage.Value
-from RattleLanguage.Value use Pointer, Value
-from RattleMirOptimizer.Propagate use type_of_field
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.specializer_rules.specs.Building use
+    Condition, Expects, GoesOn, Has, Holds, IsAtHand, IsUnderWay, IsWorld, ReadsEarlier, Scene,
+    State, Variable, World, no_index, side_of
+from Rattle.specializer_rules.specs.Decoding use Accepts, Ahead, Assigned, Behind, IsSource, Visit
+from Rattle.specializer_rules.specs.Following use Side, run
+from Rattle.specializer_rules.specs.Lemmas.Alike.Versions use known_arguments
+use Rattle.specializer_rules.specs.Lemmas.Building.Ends
+from Rattle.specializer_rules.specs.Lemmas.Building.Ends use
+    Arguments, BothReturn, finished, is_whole, parameters, started
+from Rattle.specializer_rules.specs.Lemmas.Building.Reading use has_one, still_has, still_holds
+from Rattle.specializer_rules.specs.Lemmas.Building.Rows use here_weakens
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Giving use fitting_has_type
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use goes_on_as
+from Rattle.specializer_rules.specs.Moves use Sets, unknown
+from Rattle.specializer_rules.specs.Open use row
+from RattleDenotation.Context use Context, has_type, have_types
+from RattleDenotation.Denotation use Flow, normally, or_fault, returned_value, returning
+from RattleDenotation.Expressions use Locals
+from RattleLanguage.Syntax use Body, Function, Ty, local_types
+from RattleLanguage.Value use Value, to_values
+from RattleLists.Cases use both_true, same_some
+from RattleLists.Elements use at_below, is_below, still_at
+from RattleMirOptimizer.Proofs.Hiding.Confined use KnowsLocals
+from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_fault, hides_pure
+from RattleMirOptimizer.Proofs.Hiding.Relation use Hides, Known, KnowsValues, Secrets, no_secrets
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Setting
+from RattleSpecializer.Code use Op
 use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use Each, aligned_as
-from std.Bool use Bool, false, true
+from RattleSpecializer.Meaning use Frame, Ready, Spells, at
+from RattleTrees.Proofs.Tree use bind-pure, bind_assoc, fault-bind, pure-bind
+from RattleTrees.Tree use fault, node, pure, ◌>>=◌
+from native.Bool use ltb, ltb-eq-true_iff
+from native.List use get_elem?, length
+from std.Bool use false, false≢true, true
 from std.List use List, [], ◌∷◌
-from std.Option use Option
-from std.Path use ap, fun_ext, refl, subst, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub SameType : (new old : Context) (s t : Ty) → Type 0
-SameType new old s t = concrete new s ≡ concrete old t
+-- Falling off the end of a function faults.
+abbrev pub falling : Flow → Code Flow
+falling (normally _) = node fault
+falling flow = pure flow
 
-abbrev pub SameRead : (new old : Context) (l m : Locals) (a b : Operand) → Type 0
-SameRead new old l m a b = read new l a ≡ read old m b
+pub falls_anyway : (context : Context) (result : Ty) (code : Code Flow)
+    → ((code >>= falling) >>= λ flow. or_fault (returned_value context result flow))
+      ≡ (code >>= λ flow. or_fault (returned_value context result flow))
+falls_anyway context result code = bind_assoc code falling _ ∙ λ i. code >>= λ flow. by_flow flow i
+  where
+    by_flow : (flow : Flow)
+        → (falling flow >>= λ it. or_fault (returned_value context result it))
+          ≡ or_fault (returned_value context result flow)
+    by_flow (normally _) = fault-bind _
+    by_flow flow = pure-bind flow _
 
-mod _ (new old : Context) (l m : Locals) where
-  abbrev pub IsAt : (p q : Place) → Type 0
-  IsAt (deref a s) (deref b t) = SameRead new old l m a b × SameType new old s t
-  IsAt (field_of p i j) (field_of q k n) = IsAt p q × (i ≡ k) × (j ≡ n)
-  IsAt (element_of p a) (element_of q b) = IsAt p q × SameRead new old l m a b
-  IsAt (unaligned p) (unaligned q) = IsAt p q
-  IsAt (further p a) (further q b) = IsAt p q × SameRead new old l m a b
-  IsAt _ _ = ⊥
+typed_at : (context : Context) (values : List Value) (types : List Ty)
+    → have_types context values types ≡ true
+    → (length values ≡ length types)
+      × ((index : ℕ) (x : Value)
+          → get_elem? values index ≡ some x
+          → (ty : Ty) × (get_elem? types index ≡ some ty) × (has_type context x ty ≡ true))
+typed_at _ [] [] _ = (refl, λ _ x never. absurd (none-ne-some x never))
+typed_at context (value ∷ values) (ty ∷ types) p =
+    let (first, rest) = both_true (has_type context value ty) (have_types context values types) p in
+    let (counted, each) = typed_at context values types rest in
+    (ap suc counted,
+      elim [
+        | zero ↦ λ _ found. (ty, refl, rw (← same_some found) first)
+        | suc earlier ↦ each earlier
+      ])
+typed_at _ _ _ never = absurd (false≢true never)
 
-  abbrev pub IsAs : (e f : Rvalue) → Type 0
-  IsAs (operand a) (operand b) = SameRead new old l m a b
-  IsAs (unary p s a) (unary q t b) = (p ≡ q) × SameType new old s t × SameRead new old l m a b
-  IsAs (binary p s a c) (binary q t b d) =
-      (p ≡ q) × SameType new old s t × SameRead new old l m a b × SameRead new old l m c d
-  IsAs (cast s u a) (cast t v b) =
-      SameType new old s t × SameType new old u v × SameRead new old l m a b
-  IsAs (truncating_cast s u a) (truncating_cast t v b) =
-      SameType new old s t × SameType new old u v × SameRead new old l m a b
-  IsAs (construct s i news) (construct t j olds) =
-      SameType new old s t × (i ≡ j) × Each (SameRead new old l m) news olds
-  IsAs (extract a i j) (extract b k n) = SameRead new old l m a b × (i ≡ k) × (j ≡ n)
-  IsAs (variant_of a) (variant_of b) = SameRead new old l m a b
-  IsAs (load p) (load q) = IsAt p q
-  IsAs (variant_at p) (variant_at q) = IsAt p q
-  IsAs (address_of p) (address_of q) = IsAt p q
-  IsAs (size_of s) (size_of t) = SameType new old s t
-  IsAs (align_of s) (align_of t) = SameType new old s t
-  IsAs (const_value i) (const_value j) = lookup new.environment i ≡ lookup old.environment j
-  IsAs (intrinsic addr news) (intrinsic addr olds) = Each (SameRead new old l m) news olds
-  IsAs (intrinsic with_addr news) (intrinsic with_addr olds) = Each (SameRead new old l m) news olds
-  IsAs _ _ = ⊥
+mod _ (setting : Setting) (world : World) (context : Context) (f : Function) where
+  abbrev it : Frame
+  it = world.frame
 
-  pub at_either :
-      (kind : Bool) (p q : Place) → IsAt p q → IsAt (aligned_as kind p) (aligned_as kind q)
-  at_either true _ _ it = it
-  at_either false _ _ it = it
+  abbrev pub source : Side
+  source = record { context = context; types = local_types f }
 
-  pub read_alike : (news olds : List Operand)
-      → Each (SameRead new old l m) news olds
-      → traverse (read new l) news ≡ traverse (read old m) olds
-  read_alike [] [] _ = refl
-  read_alike (_ ∷ news) (_ ∷ olds) (first, rest) = rw (first, read_alike news olds rest) refl
-  read_alike _ _ never = absurd never
+  abbrev pub whole : Arguments context f → Code Flow
+  whole i = run source f.body (get_elem? i.0) >>= falling
 
-  aligned_alike : (p q : Place) → IsAt p q → needed_align p ≡ needed_align q
-  aligned_alike (deref _ _) (deref _ _) _ = refl
-  aligned_alike (field_of p _ _) (field_of q _ _) it = aligned_alike p q it.0
-  aligned_alike (element_of p _) (element_of q _) it = aligned_alike p q it.0
-  aligned_alike (further p _) (further q _) it = aligned_alike p q it.0
-  aligned_alike (unaligned _) (unaligned _) _ = refl
-  aligned_alike _ _ never = absurd never
+  abbrev Before : Condition (Arguments context f)
+  Before i now l left =
+      KnowsValues now.known (to_values i.0) × (l ≡ get_elem? i.0) × (left ≡ whole i)
 
-mod _ (new : Context) (terms : Environment) (l m : Locals) where
-  abbrev old : Context
-  old = record new { environment = terms }
+  abbrev pub whole_scene : Scene
+  whole_scene = Ends.whole_scene setting world context f Before
 
-  arrive_alike : (p q : Place) (next : Pointer → Concrete → Option Action)
-      → IsAt new old l m p q
-      → with_place new l p next ≡ with_place old m q next
-  arrive_alike (deref _ _) (deref _ _) _ (a, ty) = rw (a, ty) refl
-  arrive_alike (field_of p _ _) (field_of q _ _) _ (base, i, j) =
-      rw (i, j) (arrive_alike p q _ base)
-  arrive_alike (element_of p _) (element_of q b) _ (base, a) =
-      rw a (ap (bind (bind (read old m b) (as_usize old))) (fun_ext λ _. arrive_alike p q _ base))
-  arrive_alike (further p _) (further q b) _ (base, a) =
-      rw a (ap (bind (bind (read old m b) (as_word old))) (fun_ext λ _. arrive_alike p q _ base))
-  arrive_alike (unaligned p) (unaligned q) next base = arrive_alike p q next base
-  arrive_alike _ _ _ never = absurd never
+  abbrev pub whole_visit : (watched : Assigned) → Visit (Arguments context f)
+  whole_visit watched = record { old = source; watched = watched; around = []; rest = λ _. falling }
 
-  evaluate_beside : (e f : Rvalue) → IsAs new old l m e f → evaluate new l e ≡ evaluate old m f
-  evaluate_beside (operand _) (operand _) a = rw a refl
-  evaluate_beside (unary _ _ _) (unary _ _ _) (p, s, a) = rw (p, s, a) refl
-  evaluate_beside (binary _ _ _ _) (binary _ _ _ _) (p, s, a, c) = rw (p, s, a, c) refl
-  evaluate_beside (cast _ _ _) (cast _ _ _) (s, u, a) = rw (s, u, a) refl
-  evaluate_beside (truncating_cast _ _ _) (truncating_cast _ _ _) (s, u, a) = rw (s, u, a) refl
-  evaluate_beside (construct _ _ news) (construct _ _ olds) (s, i, all) =
-      rw (s, i, read_alike new old l m news olds all) refl
-  evaluate_beside (extract _ _ _) (extract _ _ _) (a, i, j) = rw (a, i, j) refl
-  evaluate_beside (variant_of _) (variant_of _) a = rw a refl
-  evaluate_beside (load p) (load q) it =
-      rw (aligned_alike new old l m p q it) (arrive_alike p q _ it)
-  evaluate_beside (variant_at p) (variant_at q) it =
-      rw (aligned_alike new old l m p q it) (arrive_alike p q _ it)
-  evaluate_beside (address_of p) (address_of q) it = arrive_alike p q _ it
-  evaluate_beside (size_of _) (size_of _) s = rw s refl
-  evaluate_beside (align_of _) (align_of _) s = rw s refl
-  evaluate_beside (const_value _) (const_value _) same = rw same refl
-  evaluate_beside (intrinsic addr news) (intrinsic addr olds) all =
-      rw (read_alike new old l m news olds all) refl
-  evaluate_beside (intrinsic with_addr news) (intrinsic with_addr olds) all =
-      rw (read_alike new old l m news olds all) refl
-  evaluate_beside (intrinsic _ _) (intrinsic _ _) never = absurd never
-  evaluate_beside _ _ never = absurd never
+  pub accepts :
+      (watched : Assigned) → IsSource world source → Accepts whole_scene (whole_visit watched) []
+  accepts _ is_source = record {
+    is_source = is_source;
+    are_targets = refl;
+    counted = refl;
+    are_ready = λ _ _ _ never. absurd (none-ne-some _ never);
+    lands = λ _ target _ _ _ _ _ never _ _. absurd (none-ne-some target never);
+    returns = λ _ _ _ knows. (knows, refl);
+  }
 
-  store_beside : (p q : Place) (a b : Operand) (nans : ℕ)
-      → IsAt new old l m p q
-      → SameRead new old l m a b
-      → store_action new l p a nans ≡ store_action old m q b nans
-  store_beside p q _ _ _ it a = rw (a, aligned_alike new old l m p q it) (arrive_alike p q _ it)
+  -- The first `count` variables have the arguments.
+  abbrev pub Passed : (count : ℕ) → Condition (Arguments context f)
+  Passed count i now l left =
+      KnowsLocals now.known (get_elem? i.0)
+      × (left ≡ whole i)
+      × ((index : ℕ) (x : Value)
+          → get_elem? i.0 index ≡ some x
+          → Has world l index x × (index < count → Holds world l index x))
 
-mod _ (new old : Context) (same : new.declarations ≡ old.declarations) where
-  over : (P : Context → Type 0) → P (record new { environment = old.environment }) → P old
-  over P = subst (λ declarations. P (record old { declarations = declarations })) same
+  abbrev pub HasParameters : Type 0
+  HasParameters =
+      (length f.parameters ≡ it.parameter_count)
+      × ((index : ℕ)
+          → index < it.parameter_count
+          → ((at it index).op ≡ Op.parameter) × ((at it index).folds ≡ false) × (index < 2 ^ 31))
 
-  pub evaluate_alike :
-      (l m : Locals) (e f : Rvalue) → IsAs new old l m e f → evaluate new l e ≡ evaluate old m f
-  evaluate_alike l m e f =
-      over (λ it. IsAs new it l m e f → evaluate new l e ≡ evaluate it m f)
-        (evaluate_beside new old.environment l m e f)
+  mod _ (is_world : IsWorld world) (is_source : IsSource world source) (has : HasParameters) where
+    is_inside : (i : Arguments context f) (index : ℕ) (x : Value)
+        → get_elem? i.0 index ≡ some x
+        → index < it.parameter_count
+    is_inside (values, typed) index _ found =
+        omega only
+          (is_below values index found, (typed_at context values f.parameters typed).0, has.0)
 
-  pub store_alike : (l m : Locals) (p q : Place) (a b : Operand) (nans : ℕ)
-      → IsAt new old l m p q
-      → SameRead new old l m a b
-      → store_action new l p a nans ≡ store_action old m q b nans
-  store_alike l m p q a b nans =
-      over
-        (λ it.
-          IsAt new it l m p q
-          → SameRead new it l m a b
-          → store_action new l p a nans ≡ store_action it m q b nans)
-        (store_beside new old.environment l m p q a b nans)
+    pub whole_starts : (state : State)
+        → Expects world state
+        → (length state.out ≡ it.parameter_count)
+          × ((position : ℕ)
+              → position < it.parameter_count
+              → (row state.out position).op ≡ Op.parameter)
+        → ((number : ℕ) (entry : Variable)
+            → get_elem? state.variables number ≡ some entry
+            → entry.value ≡ no_index)
+        → (state.held ≡ unknown) × (state.is_reachable ≡ true)
+        → IsUnderWay whole_scene state (parameters world) (Passed 0)
+    whole_starts state expects rows unknown_yet fresh =
+        started whole_scene state _ (is_whole setting world context f Before) expects rows
+          unknown_yet fresh
+          λ i now l _ (knows, same, left). (known_arguments now.known i.0 knows, left,
+            λ index x found.
+              let inside = is_inside i index x found in
+              let (_, kept, small) = has.1 index inside in
+              let is_first : ltb index it.parameter_count ≡ true =
+                (ltb-eq-true_iff index _).1 inside in
+              (record {
+                operand = _;
+                is_operand = Meaning.of_position small kept;
+                reads = rw (is_first, same) found;
+              },
+                λ never. absurd (omega only never)))
 
-  pub typed_alike :
-      (s t : Ty) (x : Value) → SameType new old s t → has_type new x s ≡ has_type old x t
-  typed_alike s t x =
-      over (λ it. SameType new it s t → has_type new x s ≡ has_type it x t) λ p. rw p refl
+    pub passes_next : {old new : State} (ready : Ready) (count term : ℕ)
+        → count < it.parameter_count
+        → get_elem? world.variables count ≡ some term
+        → Sets whole_scene old new count count
+        → IsUnderWay whole_scene old ready (Passed count) × (old.is_reachable ≡ true) × Unit {1}
+        → GoesOn whole_scene old new ready (Passed (count + 1))
+    passes_next ready count term inside found sets begins =
+        let (is, kept, small) = has.1 count inside in
+        let is_ready = λ (index : ℕ) (p : index < it.parameter_count).
+          begins.0.still_ready index ((ltb-eq-true_iff index _).1 p) in
+        let at_hand : IsAtHand it ready count = record {
+          is_ready = λ _. (is_ready count inside, rw is refl);
+          operand = _;
+          is_operand = Meaning.of_position small kept;
+        } in
+        goes_on_as whole_scene is_world source is_source
+          (sets ready _ term begins at_hand found λ (values, typed) _ _ _ (_, _, (_, _, each)).
+            let (counted, types) = typed_at context values f.parameters typed in
+            let (x, there) = at_below values count (omega only (inside, counted, has.0)) in
+            let (ty, has_own, fits) = types count x there in
+            (x, (each count x there).0,
+              fitting_has_type whole_scene is_world source is_source count term x found (record {
+                ty = ty;
+                found = still_at f.parameters f.variables count has_own;
+                typed = fits;
+              })))
+          λ i _ l _ (_, _, (_, (knows, left, each), later, (y, has_it, holds_it))). (knows, left,
+            λ index x there.
+              let (had, held) = each index x there in
+              let still =
+                still_has later index x (λ _. is_ready index (is_inside i index x there)) had in
+              (still,
+                λ below.
+                  let which : (index ≡ count) ⊎ (index < count) = omega only below in
+                  elim which [
+                    | inl same ↦ rw same (
+                        subst (Holds world l count) (has_one count y x has_it (rw same at still))
+                          holds_it)
+                    | inr earlier ↦
+                        still_holds later is_world index x (λ same. omega only (same, earlier))
+                          (held earlier)
+                  ]))
 
-  pub field_alike : (variant index : ℕ) (whole : Concrete)
-      → type_of_field new variant index whole ≡ type_of_field old variant index whole
-  field_alike variant index whole =
-      over (λ it. type_of_field new variant index whole ≡ type_of_field it variant index whole) refl
+    pub all_passed : {state : State} {ready : Ready} (watched : Assigned)
+        → IsUnderWay whole_scene state ready (Passed it.parameter_count)
+        → IsUnderWay whole_scene state ready
+            (Ahead whole_scene (whole_visit watched) (parameters world) f.body)
+    all_passed _ =
+        here_weakens whole_scene is_world λ (values, typed) _ _ _ (_, _, (knows, left, each)).
+          (get_elem? values,
+            (record {
+              are_known = knows;
+              holds =
+                  λ x value found. (each x value found).1 (is_inside (values, typed) x value found);
+            },
+              λ x p.
+                let inside = (ltb-eq-true_iff x _).0 p in
+                let (_, there) =
+                  at_below values x
+                    (omega only (inside, (typed_at context values f.parameters typed).0, has.0)) in
+                rw there refl,
+              λ _ never. absurd never),
+            left)
+
+  pub falls_off :
+      (watched after : Assigned) (i : Arguments context f) (now : Secrets) (l : Locals)
+      (left t : Code Flow)
+      → Behind whole_scene (whole_visit watched) after i now l left
+      → Hides setting (BothReturn context f) now t left
+  falls_off _ _ _ _ _ _ _ (_, _, is) = hides_at refl is hides_fault
+
+  pub whole_ends : (state : State) (ready : Ready) (Here : Condition (Arguments context f))
+      → (state.out ≡ it.listing) × (state.is_reachable ≡ false)
+      → IsUnderWay whole_scene state ready Here
+      → (body : Body) × Spells it []
+          (parameters world)
+          it.parameter_count
+          (length it.listing)
+          body
+          (λ _. false)
+        × ((position : ℕ) → ReadsEarlier it position)
+        × ((i : Arguments context f) (known : Known)
+            → KnowsValues known (to_values i.0)
+            → Hides setting
+                (BothReturn context f)
+                (no_secrets known)
+                (run (side_of it) body (get_elem? i.0))
+                (whole i))
+  whole_ends state ready Here over way =
+      let (body, spells, earlier, brings) =
+        finished whole_scene state ready Here (is_whole setting world context f Before) over way in
+      (body, spells, earlier,
+        λ i known knows. hides_at (sym (bind-pure _)) refl (
+          (brings i).runs pure
+            (λ _ flow _ (x, is, (is_known, same)). hides_at refl same (
+              hides_pure flow (returning x)
+                λ value p _. let equal : x ≡ value = cc only p in rw (← equal) (is, is_known)))
+            (no_secrets known) _ _ (knows, refl, refl)))

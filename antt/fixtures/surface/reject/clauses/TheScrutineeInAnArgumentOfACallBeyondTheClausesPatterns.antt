@@ -1,18 +1,32 @@
--- expect: reject [ScrutineeInCase] f
--- message: inside this case of `elim y [ … ]`, `y` is `suc k`
+-- expect: reject [ScrutineeInCase] h
+-- message: inside this case of `elim m [ … ]`, `m` is `zero`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call's second argument stands beyond the clause's one pattern, so it is applied to the hypothesis's result and is put in the term: naming `y` there is a use of it
--- (docs/elaborator/s4 §4.10). The local eliminator's case would close over the unmatched `y`: `f 1 2` would be 6, where with `suc k` written it is 5.
+-- The matches specification, 12.1 with 11.2, 11.5 and 11.8, 2 to 4. The call's text at the first argument is no constructor form, so it writes the pattern again at no place beneath it: the recursion's
+-- reach starts at `m`, and BOTH fields are taken. What is taken for the first is `m`, and the text does not show which part of it that is: the whole written argument counts.
+-- twin: accept/clauses/WhatARecursiveCallOnlyComparesMayNameTheScrutinee.antt; its `along-the-path`; broken: the argument is written as a call of `idl`
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 20 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
+data L : Type 0 where
+  nil : L
+  cons : ℕ → L → L
 
-abbrev f : ℕ → ℕ → ℕ
-f zero = λ y. y
-f (suc m) = λ y. elim y [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f m y) ]
+-- (a type of a `mutual` signature has no `Below`, so the recursion's node is the split on the second argument itself, beneath the split on the first)
+mutual
+  data A : Type 0 where
+    a0 : A
+    a1 : A → A
+    ab : B → A
+  data B : Type 0 where
+    b0 : B
+
+abbrev idl : L → L
+idl l = l
+
+abbrev h : L → A → ℕ
+h nil y = zero
+h (cons m xs) a0 = m
+h (cons m xs) (a1 j) = elim m [ zero ↦ h (idl (cons m nil)) j | suc k ↦ zero ]
+h (cons m xs) (ab b) = zero

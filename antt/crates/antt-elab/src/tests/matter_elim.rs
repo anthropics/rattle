@@ -1,171 +1,387 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The findings around an `elim` and a recursive call that the elaborator makes itself, beside the compiler of matches, each on a real text.
+//! What the operator parser finds (`crate::fixity`), each finding on a real text: what a Rust caller gets, field by field. EVERY FIELD OF EACH VARIANT IS ASSERTED: nothing else reads those that
+//! no word prints. (Two findings that only a table of operators given by hand draws: `super::fixity`. One that nothing is known to draw: `crate::matter::tests`.)
 
-use super::matter_decl::first_error;
-use super::matter_term::short;
+use super::matter_term::{NUMBERS, check, short};
+use crate::elab::error::ElabError;
+use crate::message::Since;
 
-const PRE: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nmutual\n  data Tree : Type 0 where\n    leaf : Tree\n    node : Forest → Tree\n  data Forest : Type 0 where\n    nil : Forest\n    cons : Tree → Forest → Forest\n\ndata S¹ : Type 0 where\n  base : S¹\n  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]\n\nabbrev app : {A B : Type 0} → (A → B) → A → B\napp f a = f a\n\nabbrev K : Type 0 → ℕ → Type 0\nK A n = A\n\nShut : Type 0\nShut = ℕ\n\nboth : ℕ → ℕ → ℕ\nboth a b = a\n\n";
+/// The operators of the rows' texts.
+const OPERATORS: &str = "infixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\n◌+◌ a b = a\n\ninfixl 7 ◌*◌\n◌*◌ : ℕ → ℕ → ℕ\n◌*◌ a b = a\n\ninfixr 6 ◌∸◌\n◌∸◌ : ℕ → ℕ → ℕ\n◌∸◌ a b = a\n\ninfix 4 ◌≟◌\n◌≟◌ : ℕ → ℕ → ℕ\n◌≟◌ a b = a\n\ninfix 0 if◌then◌else◌\nif◌then◌else◌ : ℕ → ℕ → ℕ → ℕ\nif◌then◌else◌ a b c = b\n\n⟨◌⟩ : ℕ → ℕ\n⟨◌⟩ a = a\n\ninfix 1 ~◌\n~◌ : ℕ → ℕ\n~◌ a = a\n\ninfixl 9 ◌!\n◌! : ℕ → ℕ\n◌! a = a\n\n◌∘◌ : ℕ → ℕ → ℕ\n◌∘◌ a b = a\n\n";
 
-/// Each row: a text, which stands after [`PRE`]; the text at the error's place; the error's matter, every field ([`short`]); its whole message, as the program said it before these
-/// places were converted.
-const ROWS: &[(&str, &str, &str, &str)] = &[
-    // the variable in a case; with a name that is written escaped, and a pattern that has a blank; in what a recursive call passes on
+/// Each row: a text, which stands after the natural numbers and [`OPERATORS`] (after the numbers alone, if its first line says so); the matter of the first error that has the row's code,
+/// every field, with what was added to the message since, as the report writes it ([`short`]).
+const ROWS: &[(&str, &str)] = &[
+    // (the first part of an infix operator)
     (
-        "t : ℕ → ℕ\nt n = elim n [ zero ↦ zero | suc m ↦ n ]\n",
-        "n",
-        r#"{"case":{"apart":null,"has_a_blank":false,"pattern":"suc m","variable":"n"},"code":"scrutinee-used-in-a-case"}"#,
-        "inside this case of `elim n [ … ]`, `n` is `suc m` — for the matched value, write `suc m` — for the unmatched value, as in the type of a variable bound before the `elim`, write `_` where the rest decides it, or give the `elim` a motive, `elim n as (λ ī x. T) [ … ]`, with `T` the type of the whole `elim`, `x` for `n` in it and `ī` for the indices of the type of `n`, if it has any: then the cases may use `n` — without a motive they may not: the eliminator does not substitute it, so it would mean the unmatched value",
+        "t : ℕ\nt = zero * + zero\n",
+        r#"{"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+    ),
+    // (the part that the `if` awaits next)
+    (
+        "t : ℕ\nt = if zero then zero + else zero\n",
+        r#"{"awaited":true,"code":"operand-missing-before-a-name-part","part":"else"}"#,
+    ),
+    // (it fills a parenthesis: perhaps a section)
+    (
+        "t : ℕ\nt = (+ zero)\n",
+        r#"{"added":[{"form":"noted-by-the-parser","note":{"form":"slip-of-form","slip":{"form":"section"}}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+    ),
+    // (a definition of the part's spelling, declared before the operator: the item)
+    (
+        "-- no operators\n+ : ℕ\n+ = zero\n\ninfixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\n◌+◌ a b = a\n\nt : ℕ\nt = +\n",
+        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"+ = scratch.T.+"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+    ),
+    // (one constructor: the item too)
+    (
+        "-- no operators\ndata A : Type 0 where\n  ⊕ : A\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ a b = a\n\nt : A\nt = ⊕\n",
+        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"⊕ = scratch.T.⊕"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"⊕"}"#,
+    ),
+    // (two constructors that share the spelling: the spelling alone)
+    (
+        "-- no operators\ndata A : Type 0 where\n  ⊕ : A\n\ndata B : Type 0 where\n  ⊕ : B\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ a b = a\n\nt : A\nt = ⊕\n",
+        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"⊕"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"⊕"}"#,
+    ),
+    // (a name that an `open` line gave: its spelling alone)
+    (
+        "record R : Type 0 where\n  one : ℕ\n\nmod _ (r : R) where\n  open r use one as +\n\n  t : ℕ\n  t = +\n",
+        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"+"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
     ),
     (
-        "t : Forest → Forest\nt «in» = elim «in» [ nil ↦ nil | cons _ f ↦ «in» ]\n",
-        "«in»",
-        r#"{"case":{"apart":null,"has_a_blank":true,"pattern":"cons _ f","variable":"«in»"},"code":"scrutinee-used-in-a-case"}"#,
-        "inside this case of `elim «in» [ … ]`, `«in»` is `cons _ f` — for the matched value, write `cons _ f`, with a name for each `_`, in the pattern too — for the unmatched value, as in the type of a variable bound before the `elim`, write `_` where the rest decides it, or give the `elim` a motive, `elim «in» as (λ ī x. T) [ … ]`, with `T` the type of the whole `elim`, `x` for `«in»` in it and `ī` for the indices of the type of `«in»`, if it has any: then the cases may use `«in»` — without a motive they may not: the eliminator does not substitute it, so it would mean the unmatched value",
+        "t : Type 0\nt = ℕ × × ℕ\n",
+        r#"{"code":"operand-missing-before-times"}"#,
     ),
     (
-        "t : ℕ → ℕ → ℕ\nt zero k = k\nt (suc n) k = elim k [ zero ↦ zero | suc j ↦ t n k ]\n",
-        "k",
-        r#"{"case":{"apart":null,"has_a_blank":false,"pattern":"suc j","variable":"k"},"code":"scrutinee-used-in-a-case"}"#,
-        "inside this case of `elim k [ … ]`, `k` is `suc j` — for the matched value, write `suc j` — for the unmatched value, as in the type of a variable bound before the `elim`, write `_` where the rest decides it, or give the `elim` a motive, `elim k as (λ ī x. T) [ … ]`, with `T` the type of the whole `elim`, `x` for `k` in it and `ī` for the indices of the type of `k`, if it has any: then the cases may use `k` — without a motive they may not: the eliminator does not substitute it, so it would mean the unmatched value",
-    ),
-    // a case names its hypothesis: the variable in a recursive call; a call that stands at it
-    (
-        "t : ℕ → ℕ\nt zero = zero\nt (suc m) = elim m [ zero ↦ zero | suc (k → h) ↦ both h (t m) ]\n",
-        "m",
-        r#"{"case":{"apart":null,"has_a_blank":false,"pattern":"suc k","variable":"m"},"code":"scrutinee-in-a-recursive-call"}"#,
-        "inside this case of `elim m [ … ]`, `m` is `suc k`, but a case of this `elim` names its induction hypothesis, so these cases also run at smaller values, where a recursive call at `m` still uses the `m` from outside; to keep the call at the outer `m`, bind it before the `elim`: `let r = … in elim m [ … r … ]`; to call at `suc k`, write `suc k`, or, if that is not structural, use nested clause patterns",
+        "t : ℕ\nt = zero +\n",
+        r#"{"code":"operand-missing-at-the-end"}"#,
     ),
     (
-        "mod _ (x : ℕ) where\n  t : ℕ → ℕ\n  t zero = x\n  t (suc m) = elim x [ zero ↦ zero | suc (k → h) ↦ both h (t m) ]\n",
-        "t m",
-        r#"{"case":{"apart":null,"has_a_blank":false,"pattern":"suc k","variable":"x"},"code":"call-stands-at-the-scrutinee"}"#,
-        "inside this case of `elim x [ … ]`, `x` is `suc k`, but a case of this `elim` names its induction hypothesis, so these cases also run at smaller values, where a recursive call at `x` still uses the `x` from outside. This call does not name that variable, but it stands at it, as every recursive call here does: the variable is bound outside the function; bind the call before the `elim`, `let r = … in elim … [ … r … ]`, to keep it at the outer variable; or make that variable an argument of the function, so that each call says what stands for it",
-    ),
-    // the motives of an `elim … as`, and what it matches on
-    (
-        "t : ℕ → ℕ → ℕ\nt m n = elim n as K ℕ [ zero ↦ zero | suc k ↦ k ]\n",
-        "ℕ",
-        r#"{"code":"motives-are-not-one-for-each-type","types":["ℕ = scratch.T.ℕ"],"written":2}"#,
-        "this `elim` has 2 motives after `as`, but `ℕ` is declared alone, so its eliminator takes one; if you meant one motive that is an application, put it in parentheses: `as (F x)`",
+        "t : ℕ\nt = (zero +)\n",
+        r#"{"added":[{"form":"noted-by-the-parser","note":{"form":"slip-of-form","slip":{"form":"section"}}}],"code":"operand-missing-at-the-end"}"#,
     ),
     (
-        "t : Tree → ℕ\nt x = elim x as (λ _. ℕ) (λ _. ℕ) (λ _. ℕ) [ leaf ↦ zero | node f ↦ zero | nil ↦ zero | cons u f ↦ zero ]\n",
-        "λ _. ℕ) (λ _. ℕ",
-        r#"{"code":"motives-are-not-one-for-each-type","types":["Tree = scratch.T.Tree","Forest = scratch.T.Forest"],"written":3}"#,
-        "this `elim` has 3 motives after `as`, but the scrutinee's data type is declared in a `mutual` block of 2 types: `Tree`, `Forest`; write one motive, for the scrutinee's own type, or one for each type of the block, in that order; if you meant one motive that is an application, put it in parentheses: `as (F x)`",
+        "t : ℕ\nt = if\n",
+        r#"{"before":null,"code":"argument-place-of-an-operator-is-empty","ended_by":["then"],"only_part_read":"if","operators":["if◌then◌else◌"]}"#,
     ),
     (
-        "t : ℕ\nt = app (λ x. elim x as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]) _\n",
-        "elim x as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]",
-        r#"{"code":"elim-with-a-motive-on-an-open-type","undetermined":{"decided_by":{"not_yet_data":"what-decides-a-metavariable"},"waits_for":null,"which":{"introduced_at":"app (λ x. elim x as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]","shown_as":"?0","stands_for":{"a_part":false,"of":{"binder":"A","form":"implicit","head":"app"}}}}}"#,
-        "`elim … as` needs a scrutinee of a data type, but this one has a type not yet determined here — it depends on ?0 (the implicit argument {A} of `app`); give it as `app {A = …}`, or give the scrutinee a type (annotate its binder, or bind it with a typed `let`)",
+        "t : ℕ\nt = ⟨ + zero ⟩\n",
+        r#"{"before":"+","code":"argument-place-of-an-operator-is-empty","ended_by":["⟩"],"only_part_read":"⟨","operators":["⟨◌⟩"]}"#,
     ),
     (
-        "t : (ℕ → ℕ) → ℕ\nt f = elim f as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]\n",
-        "elim f as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]",
-        r#"{"actual":"ℕ → ℕ","code":"elim-with-a-motive-on-no-data-type","reason":0}"#,
-        "`elim … as` needs a scrutinee of a data type, but this one has type `ℕ → ℕ`",
+        "t : ℕ\nt = ⟨ ⟩\n",
+        r#"{"before":null,"code":"argument-place-of-an-operator-is-empty","ended_by":["⟩"],"only_part_read":null,"operators":["⟨◌⟩"]}"#,
     ),
     (
-        "t : Shut → ℕ\nt s = elim s as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]\n",
-        "elim s as (λ _. ℕ) [ zero ↦ zero | suc n ↦ zero ]",
-        r#"{"actual":"Shut","added":[{"form":"the-line-of-a-trial-that-passed","line":["Shut = scratch.T.Shut"]}],"code":"elim-with-a-motive-on-no-data-type","reason":1}"#,
-        "write the line `unfolding Shut` under the signature, as its one such line: a trial run with it got past this refusal; `elim … as` needs a scrutinee of a data type, but this one has type `Shut` — to compute this type further antt would have to unfold `scratch.T.Shut`, which does not unfold here: if the body needs it, name it on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself; a line can name it in its own module and those below it, and everywhere if it is marked `unfoldable`)",
+        "infix 0 if◌so◌\nif◌so◌ : ℕ → ℕ → ℕ\nif◌so◌ a b = b\n\nt : ℕ\nt = if\n",
+        r#"{"before":null,"code":"argument-place-of-an-operator-is-empty","ended_by":["so","then"],"only_part_read":"if","operators":["if◌so◌","if◌then◌else◌"]}"#,
     ),
     (
-        "t : ℕ → ℕ\nt n = elim n as K [ zero ↦ zero | suc k ↦ k ]\n",
-        "K",
-        r#"{"actual":"Type 0 → ℕ → Type 0","code":"motive-has-another-type","expected":"ℕ → Type 0","reason":0}"#,
-        "an `as` motive here must have type `ℕ → Type 0` (the scrutinee's indices, then the scrutinee, to the goal's universe), but this has type `Type 0 → ℕ → Type 0`",
+        "t : ℕ\nt = if zero zero\n",
+        r#"{"at_the_end":true,"begun":["if◌then◌else◌"],"code":"name-part-expected-to-continue-an-operator","expected":["then"],"only_part_read":"if"}"#,
     ),
     (
-        "t : ℕ → ℕ\nt n = elim n as (λ _. Tree) [ zero ↦ leaf | suc k ↦ leaf ]\n",
-        "λ _. Tree",
-        r#"{"actual":"Tree","code":"motive-gives-another-type","expected":"ℕ","reason":0}"#,
-        "the `as` motive at the scrutinee gives `Tree`, but `ℕ` is expected",
-    ),
-    // recursive calls, and a pattern
-    (
-        "t {ℓ} : ℕ → ℕ\nt zero = zero\nt (suc n) = t {0} n\n",
-        "t {0}",
-        r#"{"code":"recursive-call-at-other-levels","function":"t"}"#,
-        "this call of `t` gives level arguments other than `t`'s own level parameters; an induction hypothesis is not level-polymorphic, so a structural call is at the declaration's own levels",
+        "t : ℕ\nt = if zero then zero\n",
+        r#"{"at_the_end":true,"begun":["if◌then◌else◌"],"code":"name-part-expected-to-continue-an-operator","expected":["else"],"only_part_read":null}"#,
     ),
     (
-        "◌⊕◌ {ℓ} : ℕ → ℕ → ℕ\n◌⊕◌ zero m = m\n◌⊕◌ (suc n) m = ◌⊕◌ {0} n m\n",
-        "◌⊕◌ {0}",
-        r#"{"code":"recursive-call-at-other-levels","function":"◌⊕◌"}"#,
-        "this call of `◌⊕◌` gives level arguments other than `◌⊕◌`'s own level parameters; an induction hypothesis is not level-polymorphic, so a structural call is at the declaration's own levels",
+        "t : ℕ\nt = if zero then zero ⟩\n",
+        r#"{"at_the_end":false,"begun":["if◌then◌else◌"],"code":"name-part-expected-to-continue-an-operator","expected":["else"],"only_part_read":null}"#,
     ),
     (
-        "mutual\n  data D : Type 0 where\n    d : D\n    e : (n : ℕ) → K ℕ (elim n [ d ↦ zero ]) → D\n  data E : Type 0 where\n    f : E\n",
-        "d",
-        r#"{"code":"pattern-on-a-constructor-being-declared"}"#,
-        "a pattern cannot name a constructor of the group that is being declared, since nothing can match on a type inside its own declaration; match on a type that is declared before this one",
+        "t : Type 0\nt = ⟨ ℕ → ℕ ⟩\n",
+        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"cut-by-an-arrow","operators":["⟨◌⟩"]}}],"at_the_end":true,"begun":["⟨◌⟩"],"code":"name-part-expected-to-continue-an-operator","expected":["⟩"],"only_part_read":"⟨"}"#,
+    ),
+    (
+        "t : ℕ\nt = suc ~ zero\n",
+        r#"{"code":"application-of-an-operator-as-an-argument","operators":["~◌"],"part":"~"}"#,
+    ),
+    (
+        "t : ℕ\nt = zero then zero\n",
+        r#"{"code":"name-part-cannot-stand-here","operators":["if◌then◌else◌"],"part":"then"}"#,
+    ),
+    (
+        "t : ℕ\nt = if λ x. x then zero else zero\n",
+        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"a-tail-reaches-as-far-right-as-it-can"}}],"code":"name-part-cannot-stand-here","operators":["if◌then◌else◌"],"part":"then"}"#,
+    ),
+    (
+        "t : ℕ\nt = suc ◌+ zero\n",
+        r#"{"code":"section-as-an-argument","operator":"◌+◌"}"#,
+    ),
+    (
+        "t : Type 0\nt = ℕ (x : ℕ) × ℕ\n",
+        r#"{"code":"sigma-binder-after-an-operand"}"#,
+    ),
+    (
+        "t : ℕ\nt = zero ! {x = zero}\n",
+        r#"{"code":"cannot-continue-the-expression"}"#,
+    ),
+    (
+        "infixl 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ a b = a\n\ninfixr 3 ◌⊢◌∶◌\n◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ\n◌⊢◌∶◌ a b c = a\n\nt : ℕ\nt = zero ⊢ zero\n",
+        r#"{"code":"first-name-part-shared-but-not-a-fixity","first":{"fixity":{"assoc":{"form":"left"},"level":3},"operator":"◌⊢◌"},"other":{"fixity":{"assoc":{"form":"right"},"level":3},"operator":"◌⊢◌∶◌"}}"#,
+    ),
+    // (one of the two has none)
+    (
+        "infixl 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ a b = a\n\n◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ\n◌⊢◌∶◌ a b c = a\n\nt : ℕ\nt = zero ⊢ zero\n",
+        r#"{"code":"first-name-part-shared-but-not-a-fixity","first":{"fixity":{"assoc":{"form":"left"},"level":3},"operator":"◌⊢◌"},"other":{"fixity":null,"operator":"◌⊢◌∶◌"}}"#,
+    ),
+    (
+        "infix 3 √◌\n√◌ : ℕ → ℕ\n√◌ a = a\n\ninfix 4 √◌∶◌\n√◌∶◌ : ℕ → ℕ → ℕ\n√◌∶◌ a b = a\n\nt : ℕ\nt = √ zero\n",
+        r#"{"code":"first-name-part-shared-but-not-a-level","first":"√◌","first_level":3,"other":"√◌∶◌","other_level":4}"#,
+    ),
+    (
+        "t : ℕ\nt = zero ∘ zero\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"where-it-is-declared"},"operator":"◌∘◌"}"#,
+    ),
+    // (the example of a prefix application has a letter for each of the operator's places: one, and three)
+    (
+        "◌‼ : ℕ → ℕ\n◌‼ a = a\n\nt : ℕ\nt = zero ‼\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"where-it-is-declared"},"operator":"◌‼"}"#,
+    ),
+    (
+        "◌⟨◌⟩◌ : ℕ → ℕ → ℕ → ℕ\n◌⟨◌⟩◌ a b c = a\n\nt : ℕ\nt = zero ⟨ zero ⟩ zero\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"where-it-is-declared"},"operator":"◌⟨◌⟩◌"}"#,
+    ),
+    (
+        "t : (ℕ → ℕ → ℕ) → ℕ\nt = λ ◌⊕◌. zero ⊕ zero\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"nowhere"},"operator":"◌⊕◌"}"#,
+    ),
+    (
+        "mod _ (◌⊕◌ : ℕ → ℕ → ℕ) where\n  t : ℕ\n  t = zero ⊕ zero\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"in-its-module-block"},"operator":"◌⊕◌"}"#,
+    ),
+    (
+        "record R : Type 0 where\n  ◌⊕◌ : ℕ → ℕ → ℕ\n  q : zero ⊕ zero\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"among-the-fields"},"operator":"◌⊕◌"}"#,
+    ),
+    (
+        "mod _ (m : record { ◌⊕◌ : ℕ → ℕ → ℕ }) where\n  open m use ◌⊕◌\n\n  t : ℕ\n  t = zero ⊕ zero\n",
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"in-the-block-of-the-open-line"},"operator":"◌⊕◌"}"#,
+    ),
+    (
+        "infix 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ a b = a\n\ninfix 3 ◌⊢◌!\n◌⊢◌! : ℕ → ℕ → ℕ\n◌⊢◌! a b = a\n\nt : ℕ\nt = zero ⊢ zero ! !\n",
+        r#"{"code":"expression-on-the-left-binds-looser","fixity":{"assoc":{"form":"left"},"level":9},"level_on_the_left":3}"#,
+    ),
+    (
+        "t : ℕ\nt = zero ≟ zero ≟ zero\n",
+        r#"{"code":"operators-of-one-level-side-by-side","earlier":{"assoc":{"form":"non"},"level":4},"later":{"assoc":{"form":"non"},"level":4}}"#,
+    ),
+    (
+        "t : ℕ\nt = zero + zero ∸ zero\n",
+        r#"{"code":"operators-of-one-level-side-by-side","earlier":{"assoc":{"form":"left"},"level":6},"later":{"assoc":{"form":"right"},"level":6}}"#,
+    ),
+    (
+        "t : ℕ\nt = if◌thenelse◌ zero\n",
+        r#"{"code":"section-fills-an-inner-place","operator":"if◌then◌else◌"}"#,
+    ),
+    (
+        "t : Type 0\nt = ℕ + (x : ℕ) × ℕ\n",
+        r#"{"code":"sigma-type-as-an-operand-that-binds-tighter","least_level":7}"#,
+    ),
+    (
+        "t : Type 0\nt = ⟨ (x : ℕ) × ℕ ⟩\n",
+        r#"{"code":"something-after-the-body-of-a-sigma-type"}"#,
+    ),
+    (
+        "t : ℕ\nt = zero * ~ zero\n",
+        r#"{"code":"looser-prefix-operator-as-an-operand","least_level":8,"level":1,"operator":"~◌"}"#,
+    ),
+    (
+        "t : ℕ\nt = +◌\n",
+        r#"{"code":"section-needs-an-operand-on-its-left","operator":"◌+◌"}"#,
+    ),
+    (
+        "t : ℕ\nt = zero * ◌+ zero\n",
+        r#"{"code":"looser-section-as-an-operand","least_level":8,"level":6,"operator":"◌+◌"}"#,
+    ),
+    (
+        "t : ℕ\nt = zero + {x = zero}\n",
+        r#"{"code":"argument-in-braces-begins-an-operand"}"#,
+    ),
+    (
+        "t : ℕ\nt = zero + [ 0 = 0 ↦ zero ]\n",
+        r#"{"code":"restriction-begins-an-operand"}"#,
     ),
 ];
 
+/// What each row's error says, whole, in the rows' order. Only a test that spells a finding's sentence keeps its wording from changing unnoticed.
+const SAYS: &[&str] = &[
+    "an operand is missing before `+`",
+    "an operand is missing before `else`",
+    "an operand is missing before `+` (note: a section has a `◌` where an operand is left out, `(a +◌)`, `(◌+ a)`)",
+    "an operand is missing before `+` (here `+` is read as part of an operator; to use the name `+` that is in scope, write `(+)`)",
+    "an operand is missing before `⊕` (here `⊕` is read as part of an operator; to use the name `⊕` that is in scope, write `(⊕)`)",
+    "an operand is missing before `⊕` (here `⊕` is read as part of an operator; to use the name `⊕` that is in scope, write `(⊕)`)",
+    "an operand is missing before `+` (here `+` is read as part of an operator; to use the name `+` that is in scope, write `(+)`)",
+    "an operand is missing before `×`",
+    "an operand is missing at the end",
+    "an operand is missing at the end (note: a section has a `◌` where an operand is left out, `(a +◌)`, `(◌+ a)`)",
+    "an operand is missing here: `if` is the first name part of `if◌then◌else◌`, which wants one before `then`; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name",
+    "an operand is missing before `+`: `⟨` is the first name part of `⟨◌⟩`, which wants one before `⟩`; if a variable `⟨` was meant, write `(⟨)` for an existing one, or give a new one another name",
+    "an operand is missing here: `⟨◌⟩` wants one before `⟩`",
+    "an operand is missing here: `if` is the first name part of `if◌so◌` / `if◌then◌else◌`, which want one before `so` / `then`; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name",
+    "expected `then` to continue `if◌then◌else◌` begun here; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name",
+    "expected `else` to continue `if◌then◌else◌` begun here",
+    "expected `else` to continue `if◌then◌else◌` begun here",
+    "expected `⟩` to continue `⟨◌⟩` begun here; if a variable `⟨` was meant, write `(⟨)` for an existing one, or give a new one another name (`⟨◌⟩` cannot hold a bare `→`: put the arrow and its two sides in parentheses)",
+    "`~` begins an application of `~◌` here, which must be parenthesized to be an argument",
+    "`then` is a name part of `if◌then◌else◌` and cannot stand here; if a variable of that name is meant, rename it or write `(then)`",
+    "`then` is a name part of `if◌then◌else◌` and cannot stand here; if a variable of that name is meant, rename it or write `(then)`; or, if it goes on with an operator begun further left: the λ, `let` or `do` between them reaches as far right as it can, so parenthesize the λ, `let` or `do`",
+    "this section of `◌+◌` must be parenthesized to be an argument",
+    "a Σ binder `(x : A) ×` cannot follow an operand; it begins a type",
+    "this cannot continue the expression",
+    "`◌⊢◌` and `◌⊢◌∶◌` share their first name part but not a fixity; give them the same fixity, or apply one of them prefix (`◌⊢◌∶◌ x y z`)",
+    "`◌⊢◌` and `◌⊢◌∶◌` share their first name part but not a fixity; give them the same fixity, or apply one of them prefix (`◌⊢◌∶◌ x y z`)",
+    "`√◌` and `√◌∶◌` share their first name part but not a level; give them one, or apply one prefix",
+    "`◌∘◌` is used as an operator but no fixity for it is in scope; declare one where it is declared (`infixl 20 ◌∘◌`, say) or apply it prefix (`◌∘◌ x y`)",
+    "`◌‼` is used as an operator but no fixity for it is in scope; declare one where it is declared (`infixl 20 ◌‼`, say) or apply it prefix (`◌‼ x`)",
+    "`◌⟨◌⟩◌` is used as an operator but no fixity for it is in scope; declare one where it is declared (`infixl 20 ◌⟨◌⟩◌`, say) or apply it prefix (`◌⟨◌⟩◌ x y z`)",
+    "`◌⊕◌` is used as an operator but no fixity for it is in scope; only a declared name, a `mod _` parameter or a record field can be given one, and this name is bound by another binder (a λ, a Π or `×`, a pattern, a `let`, a case, a `data` or `record` parameter); apply it prefix (`◌⊕◌ x y`)",
+    "`◌⊕◌` is used as an operator but no fixity for it is in scope; declare one in its `mod _` block (`infixl 20 ◌⊕◌`, say, among the block's declarations) or apply it prefix (`◌⊕◌ x y`)",
+    "`◌⊕◌` is used as an operator but no fixity for it is in scope; declare one among the record's fields (`infixl 20 ◌⊕◌`, say) or apply it prefix (`◌⊕◌ x y`)",
+    "`◌⊕◌` is used as an operator but no fixity for it is in scope; an `open` or `use` line brought it without one: declare one among the declarations of that line's block (`infixl 20 ◌⊕◌`, say) or apply it prefix (`◌⊕◌ x y`)",
+    "the expression on the left binds looser than this operator takes; parenthesize it",
+    "non-associative operators of one level side by side; parenthesize",
+    "operators of one precedence level whose associativity does not let them stand side by side (left with right, either with non; a prefix operator's operand admits only right-associative operators of its level); parenthesize",
+    "a section of `if◌then◌else◌` may fill only its first or last argument place from the context; write a λ for this one",
+    "a Σ type `(x : A) × …` in an operand position that binds tighter; parenthesize it",
+    "a dependent pair type `(x : A) × …` extends to the end of the expression it stands in, but something follows its body here; parenthesize the Σ type",
+    "`~◌` (level 1) begins an operand here that a tighter operator takes; parenthesize the `~◌` application",
+    "this section needs an operand on its left; parenthesize it together with one",
+    "this section of `◌+◌` (level 6) begins an operand here that a tighter operator takes; parenthesize it",
+    "an argument in braces or in `⦃ ⦄` follows the function it is given to",
+    "a restriction `[ φ ↦ u ]` follows the type it restricts",
+];
+
 #[test]
-fn each_finding_has_its_place_its_fields_and_its_words() {
+fn each_finding_has_its_fields() {
+    assert_eq!(SAYS.len(), ROWS.len());
     let mut wrong = Vec::new();
-    for (k, (text, at, matter, said)) in ROWS.iter().enumerate() {
-        let text = format!("{PRE}{text}");
-        let e = first_error(&text).expect("refused");
-        let wanted: serde_json::Value = serde_json::from_str(matter).expect("it is JSON");
-        let found = (e.span.text(&text), short(&e, &text), e.message.to_string());
-        if found != (*at, wanted, said.to_string()) {
-            wrong.push(format!("ROW {k} FOUND {found:?}"));
+    for (k, (text, matter)) in ROWS.iter().enumerate() {
+        let src = match text.strip_prefix("-- no operators\n") {
+            Some(text) => format!("{NUMBERS}{text}"),
+            None => format!("{NUMBERS}{OPERATORS}{text}"),
+        };
+        let c = check(src.clone());
+        let wanted: serde_json::Value = serde_json::from_str(matter).expect(matter);
+        let code = |e: &ElabError| e.message.matter().map(|found| found.code());
+        let all = || (c.stopped.iter()).chain(c.decls.iter().flat_map(|d| d.errors.iter()));
+        let Some(e) = all().find(|e| code(e) == wanted["code"].as_str()) else {
+            let told: Vec<_> = all()
+                .map(|e| code(e).map_or_else(|| e.words().into_owned(), String::from))
+                .collect();
+            wrong.push(format!("ROW {k} NOT FOUND AMONG {told:?}"));
+            continue;
+        };
+        assert_eq!(
+            e.message.matter().expect("it has a code").kind(),
+            e.kind,
+            "{text}"
+        );
+        assert_eq!(e.message.since(), Since::Whole, "{text}");
+        let found = short(e, &src);
+        if found != wanted {
+            wrong.push(format!("ROW {k} FOUND {found}\nROW {k} WANTED {wanted}"));
+        }
+        if SAYS.get(k).copied() != Some(&*e.words()) {
+            wrong.push(format!(
+                "ROW {k} SAYS {:?}\nROW {k} WANTED {:?}",
+                e.words(),
+                SAYS[k]
+            ));
         }
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
-/// A recursion whose blanks are not read names the argument that stands in the way.
+/// An operator that is imported with no fixity can be given one only where it is declared.
 #[test]
-fn the_argument_that_is_not_fixed_is_named() {
-    let src = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\ndata P : Type 0 where\n  done : P\n  step : P → P\n\
-        run : P → ℕ → ℕ\nrun done k = k\nrun (step p) k = run p (suc k)\naxiom same : ℕ → ℕ\naxiom is : (n : ℕ) → Path ℕ (same n) n\n\
-        axiom back : {p : P} {k m : ℕ} → Path ℕ (run (step p) k) m → (j : ℕ) × Path ℕ (run p j) (same m)\n\
-        app : {A B : Type 0} → A → (A → B) → B\napp a f = f a\nlem : {k : ℕ} {p : P} {m : ℕ} → Path ℕ (run p k) m → ℕ\n\
-        lem {p = done} e = zero\nlem {p = step q} e = app (simp is at (back e)) (λ s. lem s.1)\n";
-    let c = antt_terms::with_large_stack(move |stack| crate::session::check_file(src, stack));
-    let said = c.decls.last().expect("lem").errors[0].message.to_string();
-    assert!(
-        said.contains("write `{k = …}` in the call `lem s.1`"),
-        "{said}"
+fn an_imported_operator_with_no_fixity() {
+    use crate::session::{CheckOptions, MemoryModules, check_with};
+    let entry = "from L.A use N, z, ◌⊕◌\n\nt : N\nt = z ⊕ z\n";
+    let files = [(
+        "L.A".to_string(),
+        "pub data N : Type 0 where\n  z : N\n\npub ◌⊕◌ : N → N → N\n◌⊕◌ a b = a\n".to_string(),
+    )];
+    let c = antt_terms::with_large_stack(move |stack| {
+        check_with(
+            entry,
+            "L.Main",
+            &mut MemoryModules(files.into_iter().collect()),
+            CheckOptions::on(stack),
+        )
+    });
+    let e = (c.stopped.as_ref())
+        .or_else(|| c.decls.iter().find_map(|d| d.errors.first()))
+        .expect("it is refused");
+    let wanted: serde_json::Value = serde_json::from_str(
+        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"in-the-module-that-declares-it"},"operator":"◌⊕◌"}"#,
+    )
+    .expect("it is JSON");
+    assert_eq!(short(e, entry), wanted, "{}", e.words());
+    assert_eq!(
+        e.words(),
+        "`◌⊕◌` is used as an operator but no fixity for it is in scope; it is imported without one, and a fixity can only be declared in the module that declares the name (it travels with the export): declare it there, or apply it prefix here (`◌⊕◌ x y`)"
     );
 }
 
-/// In a `mutual` block too a face is told with the calls that its hypotheses are.
+/// The note on a declaration that is not checked for want of the fixity of an operator that a refused `open` would have brought. The session keeps a note's words alone
+/// (`Checked::decls`, `notes`): so the matter is read where the scope checker tells its session of the group.
 #[test]
-fn a_face_in_a_block_is_told_by_calls() {
-    let src = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\ndata M : Type 0 where\n  nil : M\n  cons : M → M\n\
-        \x20 two : (m : M) → Path M (cons (cons m)) (cons (cons m))\nmutual\n  ev : M → ℕ\n  ev nil = zero\n  ev (cons m) = suc (od m)\n\
-        \x20 ev (two m i) = zero\n  od : M → ℕ\n  od nil = zero\n  od (cons m) = suc (ev m)\n  od (two m i) = suc (suc (od m))\n";
-    let c = antt_terms::with_large_stack(move |stack| crate::session::check_file(src, stack));
-    let said = c.decls.iter().find(|d| d.name == "ev").expect("ev").errors[0]
-        .message
-        .to_string();
-    assert!(
-        said.contains("where `suc (suc (ev m))` is wanted"),
-        "{said}"
-    );
-}
-
-/// An `elim` that begins a `do` block shares its place with the block's first step.
-#[test]
-fn an_elim_that_begins_a_block_is_refused_in_words() {
-    let known = "data N : Type 0 where\n  z : N\n  s : N → N\ndata B : Type 0 where\n  t : B\ninfixl 1 ◌>>=◌ ◌>>◌\n\
-        ◌>>=◌ : N → (N → N) → N\na >>= k = k a\n◌>>◌ : N → N → N\na >> b = b\nr : N → N\nr n = do\n";
-    for (case, words) in [
-        ("m ↦ t", "`t` is not a constructor of `N`"),
-        ("m ↦ n", "`n` is `m`"),
-    ] {
-        let src = format!("{known}  elim n [ z ↦ z | {case} ]\n  n\n");
-        let c = antt_terms::with_large_stack(move |stack| crate::session::check_file(&src, stack));
-        let said = c.decls.last().expect("r").errors[0].message.to_string();
-        assert!(said.contains(words), "{said}");
+fn the_note_on_an_operator_of_a_refused_open() {
+    use super::scope::FakeSession;
+    use crate::ast::GlobalId;
+    use crate::scope::*;
+    use crate::span::Span;
+    use crate::token::TokIx;
+    struct Listening {
+        session: FakeSession,
+        told: Vec<ScopeError>,
     }
+    impl Admit for Listening {
+        fn admit(
+            &mut self,
+            toks: Toks<'_>,
+            globals: &mut GlobalTable,
+            group: &Scoped,
+        ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
+            self.session.admit(toks, globals, group)
+        }
+
+        fn unscoped(
+            &mut self,
+            toks: Toks<'_>,
+            globals: &mut GlobalTable,
+            file: FileId,
+            group: Option<TokIx>,
+            names: &[(TokIx, GlobalKind, Option<Span>)],
+            err: &ScopeError,
+        ) -> Vec<(TokIx, GlobalId)> {
+            self.told.push(err.clone());
+            (self.session).unscoped(toks, globals, file, group, names, err)
+        }
+    }
+    let src = format!(
+        "{NUMBERS}record R : Type 0 where\n  x : ℕ\n\nr : R\nr = record {{ x = zero }}\n\nopen r use ◌*◌\n\nu : ℕ\nu = zero * zero\n"
+    );
+    let stack = antt_terms::StackBudget::UNLIMITED;
+    let (toks, cst) = crate::parse_file(&src, stack).expect("it parses");
+    let (mut globals, file) = (GlobalTable::default(), FileId(0));
+    let mut listening = Listening {
+        session: FakeSession { file },
+        told: Vec::new(),
+    };
+    let mut s = Scoper::new(&src, &toks, &cst, file, &mut globals, stack);
+    (s.file(&cst.file, &mut listening)).expect("the file goes on");
+    let note = (listening.told.iter())
+        .find(|e| e.kind == ScopeErrorKind::NotChecked)
+        .expect("a declaration is not checked");
+    assert_eq!(note.span.text(&src), "*");
+    assert_eq!(note.message.since(), Since::Whole);
+    let wanted: serde_json::Value = serde_json::from_str(
+        r#"{"code":"not-checked-for-an-operator-of-a-refused-open","operator":"◌*◌"}"#,
+    )
+    .expect("it is JSON");
+    assert_eq!(short(&ElabError::from(note.clone()), &src), wanted);
 }

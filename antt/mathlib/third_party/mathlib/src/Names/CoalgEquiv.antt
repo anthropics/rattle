@@ -1,54 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `CoalgEquiv`.
+-- What the library has under `CoalgHom`.
 
-pub from mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv use
-    to_coalg_iso-hom, to_coalg_iso-inv, to_coalg_iso_refl, to_coalg_iso_symm, to_coalg_iso_trans
-unfoldable pub from mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv use to_coalg_iso
-pub from mathlib.RingTheory.Coalgebra.Equiv use CoalgEquiv
-pub from mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv use
-    apply_symm_apply, coalg_equiv_class, coded, coe-coalg_hom_of_class, coe-mk, coe-of_bijective,
-    coe-of_class, coe-of_coalg_hom, coe-to_equiv, coe-to_equiv_symm, coe-to_equiv_trans,
-    coe-to_linear_equiv, coe_symm_to_equiv, coe_symm_to_linear_equiv, congr_arg, congr_fun,
-    equiv_like, ext, ext_iff, fun_like, inv_fun-eq_symm, left_inv, mk, of_bijective_apply,
-    of_coalg_hom_symm, refl_apply, refl_symm_apply, refl_to_coalg_hom, refl_to_linear_equiv,
-    right_inv, symm_apply_apply, symm_to_coalg_hom, symm_to_linear_equiv, to_coalg_hom-Injective,
-    to_coalg_hom-eq-of_class, to_coalg_hom_inj, to_coalgebra, to_equiv-Injective, to_equiv_inj,
-    to_equiv_symm, to_linear_equiv, to_linear_equiv-to_linear_map, trans_apply, trans_symm_apply,
-    trans_to_coalg_hom, trans_to_linear_equiv
-unfoldable pub from mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv use
-    of_bijective, of_class, of_coalg_hom, refl, symm, to_equiv, trans
+pub from mathlib.RingTheory.Coalgebra.Convolution.CoalgHom use
+    conv_precomp-Injective, conv_precomp-comp, conv_precomp-comp-conv_postcomp, conv_precomp-id,
+    conv_precomp_apply_of_conv
+unfoldable pub from mathlib.RingTheory.Coalgebra.Convolution.CoalgHom use conv_precomp
+pub from mathlib.RingTheory.Coalgebra.Hom use CoalgHom
+pub from mathlib.RingTheory.Coalgebra.Hom.CoalgHom use
+    End-to_mul-mul, End-to_one-one, coalg_hom_class, coded, coe-Injective, coe-LinearMap-mk,
+    coe-comp, coe-copy, coe-id, coe-linear_map_of_class, coe-mk, coe-mks, coe-of_class,
+    coe-to_add_monoid_hom, coe_inj, comp-id, comp-to_linear_map, comp_apply, comp_assoc, congr_arg,
+    congr_fun, copy-eq, counit-comp, ext, ext_iff, ext_of_ring, ext_of_ring_iff, fun_like, id-comp,
+    id-to_linear_map, id_apply, linear_map_of_class-Injective, map-comp-comul, map-smul_of_tower,
+    mk, mk-coe, monoid, monoid-mul-one, monoid-mul_assoc, monoid-one-mul, mul_apply, one_apply,
+    to_add_monoid_hom-Injective, to_linear_map-eq-of_class
+unfoldable pub from mathlib.RingTheory.Coalgebra.Hom.CoalgHom use comp, copy, id, of_class
+pub from mathlib.RingTheory.Coalgebra.TensorProduct.CoalgHom use l_tensor, r_tensor
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv.to_coalg_iso-hom,
-    mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv.to_coalg_iso-inv,
-    mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv.to_coalg_iso_refl,
-    mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv.to_coalg_iso_symm,
-    mathlib.Algebra.Category.CoalgCat.Basic.CoalgEquiv.to_coalg_iso_trans,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.apply_symm_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-coalg_hom_of_class,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-mk,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-of_bijective,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-of_class,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-of_coalg_hom,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-to_equiv,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-to_equiv_trans,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe-to_linear_equiv,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.coe_symm_to_equiv,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.inv_fun-eq_symm,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.of_bijective_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.refl_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.refl_symm_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.refl_to_coalg_hom,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.refl_to_linear_equiv,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.symm_apply_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.symm_to_coalg_hom,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.symm_to_linear_equiv,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.to_coalg_hom-eq-of_class,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.to_coalg_hom_inj,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.to_equiv_inj,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.to_equiv_symm,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.trans_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.trans_symm_apply,
-    mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv.trans_to_coalg_hom)
+pub ruleset simps = (mathlib.RingTheory.Coalgebra.Convolution.CoalgHom.conv_precomp-id,
+    mathlib.RingTheory.Coalgebra.Convolution.CoalgHom.conv_precomp_apply_of_conv,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-LinearMap-mk,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-comp,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-copy,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-id,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-linear_map_of_class,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-mk,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.coe-of_class,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.comp-id,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.comp-to_linear_map,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.comp_apply,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.id-comp,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.id-to_linear_map,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.id_apply,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.mk-coe,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.mul_apply,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.one_apply,
+    mathlib.RingTheory.Coalgebra.Hom.CoalgHom.to_linear_map-eq-of_class)

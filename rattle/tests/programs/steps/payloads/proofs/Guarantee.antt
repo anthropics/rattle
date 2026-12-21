@@ -1,22 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Guarantee
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.payloads.crate.needs use pack-returns-goal
+from RattleDescriptions.Calls use DropEnds
+from std.Path use subst
 
-from Rattle.payloads.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 3;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-its_claim = refl
+pub pack-returns {𝓁} : pack-returns-goal {𝓁}
+pack-returns known =
+    let (_, state, _, is_boxed) = known.from_sized.ensures.value in
+    subst (DropEnds known.this-call) is_boxed (known.as_dyn-result.drop_ends state)

@@ -1,73 +1,48 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The status follows only from the contracts of the methods that read, lend and move a queue's elements.
+//! Total code can search a queue.
 
-#![total]
+use std::collections::VecDeque;
 
-mod searching;
-
-use std::collections::{LinkedList, VecDeque};
-
-fn three() -> VecDeque<u8>
-    ensures { result ≡ [ 1, 2, 3 ] }
+fn has<T: PartialEq>(queue: &VecDeque<T>, value: &T) -> bool
+    requires { queue.now ≡ [] }
+    ensures { result ≡ false }
 {
-    let mut queue = VecDeque::new();
-    queue.push_back(2u8);
-    queue.push_back(3);
-    queue.push_front(1);
-    queue
+    queue.contains(value)
 }
 
-fn turned() -> u8
-    ensures { result ≡ 2 }
+fn nearest(queue: &VecDeque<u8>, value: u8) -> usize
+    ensures { result ≤ length queue.now }
 {
-    let mut queue = three();
-    queue.rotate_left(2);
-    queue.swap(0, 2);
-    let Some(first) = queue.front() else { return 0 };
-    *first
+    match queue.binary_search(&value) {
+        Ok(index) | Err(index) => index,
+    }
 }
 
-fn written() -> u8
-    ensures { result ≡ 9 }
+fn found(queue: &VecDeque<u8>, value: u8) -> u8
+    requires { specs.IsSorted specs.nat_cmp queue.now }
+    ensures { result ≡ value }
 {
-    let mut queue = three();
-    let Some(last) = queue.back_mut() else {
-        return 0
-    };
-    *last = 9;
-    queue.rotate_right(1);
-    queue.make_contiguous()[0]
+    match queue.binary_search(&value) {
+        Ok(index) => queue[index],
+        Err(_) => value,
+    }
 }
 
-fn removed() -> u8
-    ensures { result ≡ 1 }
+fn bounds(queue: &VecDeque<(u8, u8)>) -> (usize, bool, bool)
+    ensures { result.0 ≤ length queue.now }
 {
-    let mut queue = three();
-    queue.swap_remove_front(1);
-    queue.swap_remove_back(1);
-    let Some(left) = queue.get(0) else { return 0 };
-    *left
+    let by_key = queue.binary_search_by_key(&3, |pair| pair.0);
+    let by_order = queue.binary_search_by(|pair| pair.1.cmp(&3));
+    (
+        queue.partition_point(|pair| pair.0 < 3),
+        by_key.is_ok(),
+        by_order.is_ok(),
+    )
 }
 
-fn linked() -> u8
-    ensures { result ≡ 30 }
-{
-    let mut list = LinkedList::new();
-    list.push_back(10u8);
-    list.push_back(20);
-    let Some(first) = list.front_mut() else {
-        return 0
-    };
-    *first = 30;
-    list.pop_back();
-    let Some(last) = list.back() else { return 0 };
-    *last
-}
-
-fn main() -> u8
-    ensures { result ≡ 42 }
-{
-    turned() + written() + removed() + linked()
+fn without_zero_ends(queue: &mut VecDeque<u8>) -> bool {
+    queue.pop_front_if(|first| *first == 0).is_some()
+        & queue.pop_back_if(|last| *last == 0).is_some()
 }

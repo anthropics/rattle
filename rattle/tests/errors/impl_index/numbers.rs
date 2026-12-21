@@ -1,59 +1,53 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this impl applies to some of the same types as `app::impl-Computed-for-u8-THREE`
+  --> numbers.rs:11:9
+   |
+11 |         impl $name for [u8; 3] {}
+   |         ^
+note: in the macro call at numbers.rs:24:1
+   |
+24 | for_lengths!(Computed);
+   | ^^^^^^^^^^^^^^^^^^^^^^^
 
-// Each trait has enough impls for one head that the index tells them apart by a number.
+error: this impl applies to some of the same types as `app::impl-Computed-for-u8-3`
+  --> numbers.rs:25:1
+   |
+25 | impl Computed for [u8; THREE] {}
+   | ^
 
-macro_rules! for_lengths {
-    ($name:ident) => {
-        trait $name {}
-        impl $name for [u8; 1] {}
-        impl $name for [u8; 2] {}
-        impl $name for [u8; 3] {}
-        impl $name for [u8; 4] {}
-        impl $name for [u8; 5] {}
-        impl $name for [u8; 6] {}
-        impl $name for [u8; 7] {}
-        impl $name for [u8; 8] {}
-        impl $name for [u8; 9] {}
-        impl $name for [u8; 10] {}
-    };
-}
+error: this impl applies to some of the same types as `app::impl-Generic-for-u16-4`
+  --> numbers.rs:28:1
+   |
+28 | impl<const N: usize> Generic for [u16; N] {}
+   | ^
 
-const THREE: usize = 1 + 2;
+error: this impl applies to some of the same types as `app::impl-Generic-for-u16-N`
+  --> numbers.rs:29:1
+   |
+29 | impl Generic for [u16; 4] {}
+   | ^
 
-for_lengths!(Computed);
-impl Computed for [u8; THREE] {}
+error: this impl applies to some of the same types as `app::impl-Counted-for-Count-THREE`
+  --> numbers.rs:40:1
+   |
+40 | impl Counted for Count<3> {}
+   | ^
 
-for_lengths!(Generic);
-impl<const N: usize> Generic for [u16; N] {}
-impl Generic for [u16; 4] {}
+error: this impl applies to some of the same types as `app::impl-Counted-for-Count-3`
+  --> numbers.rs:48:1
+   |
+48 | impl Counted for Count<THREE> {}
+   | ^
 
-for_lengths!(OtherElement);
-impl OtherElement for [u16; 3] {}
-impl<const N: usize> OtherElement for [u32; N] {}
+error: `[u8; 11]` doesn't implement `OtherElement`
+  --> numbers.rs:57:5
+   |
+57 |     other_element::<[u8; 11]>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-struct Count<const N: usize>;
+error: `[u8; N]` doesn't implement `OtherElement`
+  --> numbers.rs:58:5
+   |
+58 |     other_element::<[u8; N]>();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-trait Counted {}
-impl Counted for Count<1> {}
-impl Counted for Count<2> {}
-impl Counted for Count<3> {}
-impl Counted for Count<4> {}
-impl Counted for Count<5> {}
-impl Counted for Count<6> {}
-impl Counted for Count<7> {}
-impl Counted for Count<8> {}
-impl Counted for Count<9> {}
-impl Counted for Count<10> {}
-impl Counted for Count<THREE> {}
-
-fn other_element<T: OtherElement>() {}
-
-fn searches<const N: usize>() {
-    other_element::<[u8; THREE]>();
-    other_element::<[u16; 3]>();
-    other_element::<[u32; 77]>();
-    other_element::<[u32; N]>();
-    other_element::<[u8; 11]>();
-    other_element::<[u8; N]>();
-}
+found 8 errors

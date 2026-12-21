@@ -1,278 +1,415 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each helper computes its model.
+-- Each lane of a vector computes the model of one float.
 from RattleGenerated.Prelude use ThisTarget
-mod Helpers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Links use
-    bits_of_nan, bits_of_number, found, in_column, in_two_columns
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Between use is_between
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Nans use
-    of_divisor, of_factor, of_logarithm, same_power
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce use large_bits
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.One use acosh-one
-use Rattle.core.specs.Numbers.Elementary.Models.Double as D
+mod Lanes {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.crate.proofs.Numbers.Elementary.TrigHelpers {𝓁} use shifted_number
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Binary use exp2_has_steps
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Growth use exp_has_steps
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.AnyCount use some_more, spelled
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.Lists use
+    add_blind, as_scalar, binary, compared, div_blind, each, fused, is_found, joined, le_blind,
+    lt_blind, marked, mul_blind, on_words, one_more, roots, selected, served, sizes, sub_blind,
+    unmarked
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.Ways use
+    IfBelow, IsUsualAngle, SameSize, Splits, if_below, not_at_least, number_kept, same_size, splits,
+    usual_angle
+from Rattle.core.crate.proofs.Numbers.Elementary.Results use
+    cos_meets, exp2_meets, exp_meets, kept-cos, kept-exp, kept-exp2, kept-ln, kept-log10, kept-log2,
+    kept-sin, ln_meets, log10_meets, log2_meets, sin_meets
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.core.specs.Numbers.Elementary as Outcomes
+from Rattle.core.specs.Numbers.Elementary.Lanes use InLanes, binary64
 use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
+from Rattle.core.specs.Numbers.Elementary.Models.Four use
+    Marks, any_angle, exp2_range, exp_range, is_apart, lane, normal_range, real, word
 use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
-from Rattle.core.specs.Numbers.Elementary.Models.LogTable use binary_logarithms, reciprocals
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit, mul_add, neg, to_bits
-use Rattle.core.specs.Numbers.Elementary.Models.Power as Power
-use Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns as QuarterTurns
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use from_bits, lit, to_bits
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
+from Rattle.core.specs.Numbers.F64 use NotNan, zero
+from Rattle.core.specs.Numbers.Simd use f64, u64
 use Rattle.core.crate.needs {𝓁} as needs
-from RattleIeee.Convert use of_int
-from RattleIeee.Float use binary64, canonicalize
-from RattleIntegers.Integer use floor_div, pos
-from RattleLanguage.Operators use wrap
-from RattleLanguage.Syntax use i128
-from std.Logic use inl, inr
+from Prim.Native.Nat use ◌%◌, ◌-◌, ◌^◌
+from RattleIeee.Float use canonicalize
+from RattleSep.Proofs.Ieee.Bits use to_bits-of_bits
+from native.Bits use bit_and-two-pow-sub-one, test_bit, test_bit-two-pow-sub-one
+from native.List use drop, elements, take
+from std.Bool use false, true
+from std.List use [], ◌∷◌
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-pub num-elementary-exp-power_of_two-returns : needs.num-elementary-exp-power_of_two-returns-goal
-num-elementary-exp-power_of_two-returns it = unfold Exp.power_of_two in grind_qf
+-- ---- Four lanes
 
-pub num-elementary-exp-scale-returns : needs.num-elementary-exp-scale-returns-goal
-num-elementary-exp-scale-returns it = unfold Exp.scale in grind_qf
+pub num-elementary-lanes-four-reals-returns : needs.num-elementary-lanes-four-reals-returns-goal
+num-elementary-lanes-four-reals-returns it = unfold lane word in grind (auto, elements, is_found)
 
-pub num-elementary-exp-at_most-returns : needs.num-elementary-exp-at_most-returns-goal
-num-elementary-exp-at_most-returns it = unfold Exp.at_most in grind_qf
+pub num-elementary-lanes-four-words-returns : needs.num-elementary-lanes-four-words-returns-goal
+num-elementary-lanes-four-words-returns it = unfold lane word in grind (auto, elements, is_found)
 
-pub num-elementary-exp-exp-returns : needs.num-elementary-exp-exp-returns-goal
-num-elementary-exp-exp-returns it = unfold Exp.exp in grind_qf
+pub num-elementary-lanes-four-impl-Reals-of-returns :
+    needs.num-elementary-lanes-four-impl-Reals-of-returns-goal
+num-elementary-lanes-four-impl-Reals-of-returns it =
+    unfold lane word in grind (auto, elements, is_found)
 
-pub num-elementary-common-is_between-returns : needs.num-elementary-common-is_between-returns-goal
-num-elementary-common-is_between-returns it short =
-    let test =
-      is_between it.args.x it.args.low it.args.high
-        (it.ranges.x.0, it.ranges.low.0, it.ranges.high.0) short in
+pub num-elementary-lanes-four-impl-Words-of-returns :
+    needs.num-elementary-lanes-four-impl-Words-of-returns-goal
+num-elementary-lanes-four-impl-Words-of-returns it =
+    unfold lane word in grind (auto, elements, is_found)
+
+pub num-elementary-lanes-four-impl-Words-parts-returns :
+    needs.num-elementary-lanes-four-impl-Words-parts-returns-goal
+num-elementary-lanes-four-impl-Words-parts-returns it =
+    unfold lane word in grind (auto, elements, is_found)
+
+pub num-elementary-lanes-four-impl-Reals-from_bits-returns :
+    needs.num-elementary-lanes-four-impl-Reals-from_bits-returns-goal
+num-elementary-lanes-four-impl-Reals-from_bits-returns it =
+    each (λ i. real it.words_to_reals.result i ≡ from_bits (word it.args.bits.lanes i))
+      λ i within.
+        ap canonicalize
+          (spelled within binary64 it.ranges.bits-lanes-length it.words_to_reals.ensures.value)
+
+pub num-elementary-lanes-four-impl-Reals-to_bits-returns :
+    needs.num-elementary-lanes-four-impl-Reals-to_bits-returns-goal
+num-elementary-lanes-four-impl-Reals-to_bits-returns it =
+    each (λ i. word it.reals_to_words.result i ≡ to_bits (lane it.args.self.lanes i))
+      λ i within.
+        unfold word in
+        sym (
+          ap to_bits
+            (spelled within binary64 it.reals_to_words.range-length it.reals_to_words.ensures.value)
+          ∙ to_bits-of_bits binary64 _ (it.reals_to_words.range-lanes i within))
+
+pub num-elementary-lanes-four-impl-Reals-to_bits-returns-clause-of_numbers :
+    needs.num-elementary-lanes-four-impl-Reals-to_bits-returns-clause-of_numbers-goal
+num-elementary-lanes-four-impl-Reals-to_bits-returns-clause-of_numbers it =
+    let x = it.args.self.lanes in
+    let kept = each (λ i. NotNan (real x i) → real x i ≡ lane x i) λ i _. number_kept (lane x i) in
+    let bits = num-elementary-lanes-four-impl-Reals-to_bits-returns it in grind_qf
+
+pub num-elementary-lanes-four-impl-Reals-abs-returns :
+    needs.num-elementary-lanes-four-impl-Reals-abs-returns-goal
+num-elementary-lanes-four-impl-Reals-abs-returns it =
+    sizes it.ranges.self-lanes-length it.abs.ensures.value
+
+pub num-elementary-lanes-four-impl-Reals-mul_add-returns :
+    needs.num-elementary-lanes-four-impl-Reals-mul_add-returns-goal
+num-elementary-lanes-four-impl-Reals-mul_add-returns it =
+    fused it.ranges.self-lanes-length it.ranges.factor-lanes-length it.ranges.term-lanes-length
+      it.mul_add.range-length it.mul_add.ensures.value
+
+pub num-elementary-lanes-four-impl-Reals-where_below-returns :
+    needs.num-elementary-lanes-four-impl-Reals-where_below-returns-goal
+num-elementary-lanes-four-impl-Reals-where_below-returns it =
+    compared f64.lt (lt_blind binary64) _ it.ranges.self-lanes-length it.ranges.other-lanes-length
+      it.simd_lt.ensures.value it.to_bitmask.ensures.bits
+
+pub num-elementary-lanes-four-impl-Reals-if_below-returns :
+    needs.num-elementary-lanes-four-impl-Reals-if_below-returns-goal
+num-elementary-lanes-four-impl-Reals-if_below-returns it =
+    selected f64.lt (lt_blind binary64) _ it.ranges.self-lanes-length it.ranges.other-lanes-length
+      it.ranges.yes-lanes-length it.ranges.no-lanes-length it.simd_lt.ensures.value
+      it.select.ensures.value
+
+pub num-elementary-lanes-four-impl-Reals-where_at_most-returns :
+    needs.num-elementary-lanes-four-impl-Reals-where_at_most-returns-goal
+num-elementary-lanes-four-impl-Reals-where_at_most-returns it =
+    compared f64.le (le_blind binary64) _ it.ranges.self-lanes-length it.ranges.other-lanes-length
+      it.simd_le.ensures.value it.to_bitmask.ensures.bits
+
+pub num-elementary-lanes-four-impl-Reals-if_at_most-returns :
+    needs.num-elementary-lanes-four-impl-Reals-if_at_most-returns-goal
+num-elementary-lanes-four-impl-Reals-if_at_most-returns it =
+    selected f64.le (le_blind binary64) _ it.ranges.self-lanes-length it.ranges.other-lanes-length
+      it.ranges.yes-lanes-length it.ranges.no-lanes-length it.simd_le.ensures.value
+      it.select.ensures.value
+
+pub num-elementary-lanes-four-impl-Words-fraction-returns :
+    needs.num-elementary-lanes-four-impl-Words-fraction-returns-goal
+num-elementary-lanes-four-impl-Words-fraction-returns it =
+    let x = it.args.self.lanes in
+    let masked =
+      on_words u64.and it.ranges.self-lanes-length it.splat.range-length it.bitand.ensures.value in
+    let low =
+      each (λ i. u64.and (word x i) (2 ^ 52 - 1) ≡ word x i % 2 ^ 52)
+        λ i _. bit_and-two-pow-sub-one 52 (word x i) in
+    unfold word in grind elements
+
+pub num-elementary-lanes-four-impl-Words-where_below-returns :
+    needs.num-elementary-lanes-four-impl-Words-where_below-returns-goal
+num-elementary-lanes-four-impl-Words-where_below-returns it =
+    unfold word in
+    marked u64.lt 0 _ it.ranges.self-lanes-length it.ranges.other-lanes-length
+      it.simd_lt.ensures.value it.to_bitmask.ensures.bits
+
+pub num-elementary-lanes-four-impl-Add-for-Reals-add-returns :
+    needs.num-elementary-lanes-four-impl-Add-for-Reals-add-returns-goal
+num-elementary-lanes-four-impl-Add-for-Reals-add-returns it =
+    binary f64.add (add_blind binary64) it.ranges.self!-lanes-length it.ranges.other!-lanes-length
+      it.add.range-length it.add.ensures.value
+
+pub num-elementary-lanes-four-impl-Sub-for-Reals-sub-returns :
+    needs.num-elementary-lanes-four-impl-Sub-for-Reals-sub-returns-goal
+num-elementary-lanes-four-impl-Sub-for-Reals-sub-returns it =
+    binary f64.sub (sub_blind binary64) it.ranges.self!-lanes-length it.ranges.other!-lanes-length
+      it.sub.range-length it.sub.ensures.value
+
+pub num-elementary-lanes-four-impl-Mul-for-Reals-mul-returns :
+    needs.num-elementary-lanes-four-impl-Mul-for-Reals-mul-returns-goal
+num-elementary-lanes-four-impl-Mul-for-Reals-mul-returns it =
+    binary f64.mul (mul_blind binary64) it.ranges.self!-lanes-length it.ranges.other!-lanes-length
+      it.mul.range-length it.mul.ensures.value
+
+pub num-elementary-lanes-four-impl-Div-for-Reals-div-returns :
+    needs.num-elementary-lanes-four-impl-Div-for-Reals-div-returns-goal
+num-elementary-lanes-four-impl-Div-for-Reals-div-returns it =
+    binary f64.div (div_blind binary64) it.ranges.self!-lanes-length it.ranges.other!-lanes-length
+      it.div.range-length it.div.ensures.value
+
+pub num-elementary-lanes-four-impl-Reals-sqrt-returns :
+    needs.num-elementary-lanes-four-impl-Reals-sqrt-returns-goal
+num-elementary-lanes-four-impl-Reals-sqrt-returns it =
+    roots it.ranges.self-lanes-length it.sqrt.range-length it.sqrt.ensures.value
+
+pub num-elementary-lanes-four-impl-BitAnd-for-Words-bitand-returns :
+    needs.num-elementary-lanes-four-impl-BitAnd-for-Words-bitand-returns-goal
+num-elementary-lanes-four-impl-BitAnd-for-Words-bitand-returns it =
+    on_words u64.and it.ranges.self!-lanes-length it.ranges.other!-lanes-length
+      it.bitand.ensures.value
+
+pub num-elementary-lanes-four-impl-Add-for-Words-add-returns :
+    needs.num-elementary-lanes-four-impl-Add-for-Words-add-returns-goal
+num-elementary-lanes-four-impl-Add-for-Words-add-returns it =
+    on_words u64.add it.ranges.self!-lanes-length it.ranges.other!-lanes-length it.add.ensures.value
+
+pub num-elementary-lanes-four-impl-Shl-u64-for-Words-shl-returns :
+    needs.num-elementary-lanes-four-impl-Shl-u64-for-Words-shl-returns-goal
+num-elementary-lanes-four-impl-Shl-u64-for-Words-shl-returns it =
+    let shifted =
+      on_words u64.shl it.ranges.self-lanes-length it.splat.range-length it.shl.ensures.value in
+    unfold word in grind elements
+
+pub num-elementary-lanes-four-impl-Shr-u64-for-Words-shr-returns :
+    needs.num-elementary-lanes-four-impl-Shr-u64-for-Words-shr-returns-goal
+num-elementary-lanes-four-impl-Shr-u64-for-Words-shr-returns it =
+    let shifted =
+      on_words u64.shr it.ranges.self-lanes-length it.splat.range-length it.shr.ensures.value in
+    unfold word in grind elements
+
+-- ---- The loops
+
+pub num-elementary-lanes-one_by_one-loop-i-preserved :
+    needs.num-elementary-lanes-one_by_one-loop-i-preserved-goal
+num-elementary-lanes-one_by_one-loop-i-preserved g it = (grind,
+    λ or.
+      one_more g.F-Function.gives or it.i.result _ it.i.is it.element-x.is it.element-y.is
+        it.of_one-y.ensures.value (it.loop-i.invariant.1 or))
+
+pub num-elementary-lanes-in_fours-loop-i-preserved :
+    needs.num-elementary-lanes-in_fours-loop-i-preserved-goal
+num-elementary-lanes-in_fours-loop-i-preserved g it =
+    let (done, rest) =
+      some_more {Holds = g.F-Function.gives} {x = it.args.x.old} {y = it.loop-i.x}
+        {made = it.four_at_once.result} 4 (it.loop-i.invariant.1, it.loop-i.invariant.2)
+        (subst (λ v. InLanes 4 g.F-Function.gives v it.four_at_once.result)
+          {y = take 4 (drop it.loop-i.i it.loop-i.x)} grind_qf it.four_at_once.ensures.value)
+        grind_qf grind_qf in
+    (grind_qf, done, rest)
+
+pub num-elementary-lanes-four_at_once-returns-then-bits-eq15 :
+    needs.num-elementary-lanes-four_at_once-returns-then-bits-eq15-goal
+num-elementary-lanes-four_at_once-returns-then-bits-eq15 g it i within =
+    unfold lane in
+    served g.F-InFours.is_in_range g.F-Function.gives it.args.x it.of_four-values.result.0.lanes
+      it.of_four-values.result.1 it.in_range-inside.result it.in_range-inside.ensures.value
+      it.of_four-values.ensures.value i within (grind_qf (test_bit-two-pow-sub-one 4 i))
+
+pub num-elementary-lanes-four_at_once-completed-requires :
+    needs.num-elementary-lanes-four_at_once-completed-requires-goal
+num-elementary-lanes-four_at_once-completed-requires g it i within =
+    let right =
+      served g.F-InFours.is_in_range g.F-Function.gives it.args.x it.of_four-values.result.0.lanes
+        it.of_four-values.result.1 it.in_range-inside.result it.in_range-inside.ensures.value
+        it.of_four-values.ensures.value i within in
     grind_qf
 
-pub num-elementary-exp-reduce-returns-clause-same :
-    needs.num-elementary-exp-reduce-returns-clause-same-goal
-num-elementary-exp-reduce-returns-clause-same it = unfold Exp.reduce Exp.nearest_steps in grind_qf
+pub num-elementary-lanes-completed-returns : needs.num-elementary-lanes-completed-returns-goal
+num-elementary-lanes-completed-returns g it i within =
+    unfold lane in
+    let filled = it.filled_in.ensures.value zero i within (it.requires i within) in grind_qf
 
-pub num-elementary-exp-reduce-returns-clause-power :
-    needs.num-elementary-exp-reduce-returns-clause-power-goal
-num-elementary-exp-reduce-returns-clause-power it =
-    let same = same_power (it.args.x.high, it.args.x.low) it.bits_of_number.result in
-    unfold Exp.reduce Exp.nearest_steps in grind_qf
+-- ---- The main paths
 
-pub num-elementary-exp-series-returns : needs.num-elementary-exp-series-returns-goal
-num-elementary-exp-series-returns it = unfold Exp.series in grind_qf
+pub num-elementary-lanes-exp-power-returns : needs.num-elementary-lanes-exp-power-returns-goal
+num-elementary-lanes-exp-power-returns it = unfold Exp.power Exp.power_row in grind_qf
 
-pub num-elementary-exp-grown-returns : needs.num-elementary-exp-grown-returns-goal
-num-elementary-exp-grown-returns it = unfold Exp.grown in grind_qf
+pub num-elementary-lanes-exp-exp-returns : needs.num-elementary-lanes-exp-exp-returns-goal
+num-elementary-lanes-exp-exp-returns it =
+    let x = it.args.x.lanes in
+    let limit = lit 0x4085e00000000000 in
+    let numbers = each (λ i. IfBelow limit (lane x i)) λ i _. if_below limit (lane x i) in
+    let steps =
+      each (λ i. f64.lt (f64.abs (lane x i)) limit ≡ true → Exp.HasSteps (real x i))
+        λ i within. exp_has_steps (lane x i) unfold lane in (it.ranges.x-lanes-lanes i within).0 in
+    unfold Exp.exp64 Exp.exp_near Exp.steps_in Exp.growth in grind_qf
 
-pub num-elementary-exp-evaluate-returns : needs.num-elementary-exp-evaluate-returns-goal
-num-elementary-exp-evaluate-returns it = unfold Exp.evaluate in grind_qf
+pub num-elementary-lanes-exp-exp2-returns : needs.num-elementary-lanes-exp-exp2-returns-goal
+num-elementary-lanes-exp-exp2-returns it =
+    let x = it.args.x.lanes in
+    let limit = lit 0x408f400000000000 in
+    let numbers = each (λ i. IfBelow limit (lane x i)) λ i _. if_below limit (lane x i) in
+    let steps =
+      each (λ i. f64.lt (f64.abs (lane x i)) limit ≡ true → NotNan (Exp.exp2_shifted (real x i)))
+        λ i within. exp2_has_steps (lane x i) unfold lane in (it.ranges.x-lanes-lanes i within).0 in
+    unfold Exp.exp2 Exp.exp2_near in grind_qf
 
-pub num-elementary-exp-halves-returns : needs.num-elementary-exp-halves-returns-goal
-num-elementary-exp-halves-returns it = unfold Exp.halves in grind_qf
+pub num-elementary-lanes-log-split-returns : needs.num-elementary-lanes-log-split-returns-goal
+num-elementary-lanes-log-split-returns it =
+    let bits = it.args.bits.lanes in
+    let same = each (λ i. Splits (word bits i)) λ i _. splits (word bits i) in (cc, cc, cc, cc)
 
-pub num-elementary-exp-exp_far-returns : needs.num-elementary-exp-exp_far-returns-goal
-num-elementary-exp-exp_far-returns it = unfold Exp.exp_far in grind_qf
+pub num-elementary-lanes-log-reduce-returns : needs.num-elementary-lanes-log-reduce-returns-goal
+num-elementary-lanes-log-reduce-returns it = unfold Log.reduce in (cc, cc, cc, cc)
 
-pub num-elementary-exp-half_exp-returns : needs.num-elementary-exp-half_exp-returns-goal
-num-elementary-exp-half_exp-returns it = unfold Exp.half_exp in grind_qf
+pub num-elementary-lanes-log-evaluate-returns : needs.num-elementary-lanes-log-evaluate-returns-goal
+num-elementary-lanes-log-evaluate-returns it = unfold Log.evaluate in grind_qf
 
-pub num-elementary-exp-less_one-returns : needs.num-elementary-exp-less_one-returns-goal
-num-elementary-exp-less_one-returns it = unfold Exp.less_one in grind_qf
+pub num-elementary-lanes-log-ln-returns : needs.num-elementary-lanes-log-ln-returns-goal
+num-elementary-lanes-log-ln-returns it = unfold Log.ln64 in grind_qf
 
-pub num-elementary-exp-exp2_near-returns : needs.num-elementary-exp-exp2_near-returns-goal
-num-elementary-exp-exp2_near-returns it = unfold Exp.exp2_near in grind_qf
+pub num-elementary-lanes-log-log2-returns : needs.num-elementary-lanes-log-log2-returns-goal
+num-elementary-lanes-log-log2-returns it = unfold Log.log2 in grind_qf
 
-pub num-elementary-exp-tanh_near-returns : needs.num-elementary-exp-tanh_near-returns-goal
-num-elementary-exp-tanh_near-returns it = unfold Exp.tanh_near in grind_qf
+pub num-elementary-lanes-log-normal_log2-returns :
+    needs.num-elementary-lanes-log-normal_log2-returns-goal
+num-elementary-lanes-log-normal_log2-returns it = unfold Log.normal_log2 in (cc, cc, cc, cc)
 
-pub num-elementary-common-odd-returns : needs.num-elementary-common-odd-returns-goal
-num-elementary-common-odd-returns it = unfold Exp.odd in grind_qf
+pub num-elementary-lanes-log-log10-returns : needs.num-elementary-lanes-log-log10-returns-goal
+num-elementary-lanes-log-log10-returns it = unfold Log.log10 in grind_qf
 
-pub num-elementary-exp-exp_parts-returns : needs.num-elementary-exp-exp_parts-returns-goal
-num-elementary-exp-exp_parts-returns it = unfold Exp.exp_parts in grind_qf
+pub num-elementary-lanes-trig-small_sin-returns :
+    needs.num-elementary-lanes-trig-small_sin-returns-goal
+num-elementary-lanes-trig-small_sin-returns it = unfold Trig.small_sin in grind_qf
 
-pub num-elementary-log-ln-returns : needs.num-elementary-log-ln-returns-goal
-num-elementary-log-ln-returns it = unfold Log.ln in grind_qf
+pub num-elementary-lanes-trig-sin-returns : needs.num-elementary-lanes-trig-sin-returns-goal
+num-elementary-lanes-trig-sin-returns it =
+    let x = it.args.x.lanes in
+    let sizes = each (λ i. SameSize Trig.tiny (lane x i)) λ i _. same_size Trig.tiny (lane x i) in
+    unfold Trig.sin Trig.signed_sine in grind_qf steps 12000000
 
-pub num-elementary-log-evaluate_wide-returns : needs.num-elementary-log-evaluate_wide-returns-goal
-num-elementary-log-evaluate_wide-returns it = unfold Log.evaluate_wide in grind_qf
+pub num-elementary-lanes-trig-small_cos-returns :
+    needs.num-elementary-lanes-trig-small_cos-returns-goal
+num-elementary-lanes-trig-small_cos-returns it = unfold Trig.small_cos in grind_qf
 
-pub num-elementary-log-ln_outside-returns : needs.num-elementary-log-ln_outside-returns-goal
-num-elementary-log-ln_outside-returns it = unfold Log.ln_outside in grind_qf
+pub num-elementary-lanes-trig-cos-returns : needs.num-elementary-lanes-trig-cos-returns-goal
+num-elementary-lanes-trig-cos-returns it =
+    let x = it.args.x.lanes in
+    let sizes = each (λ i. SameSize Trig.tiny (lane x i)) λ i _. same_size Trig.tiny (lane x i) in
+    unfold Trig.cos Trig.cosine in grind_qf
 
-pub num-elementary-log-wide_ln_1p-returns-then-abs-lt-2 :
-    needs.num-elementary-log-wide_ln_1p-returns-then-abs-lt-2-goal
-num-elementary-log-wide_ln_1p-returns-then-abs-lt-2 it = unfold Log.wide_ln_1p in grind_qf
+pub num-elementary-lanes-trig-where_apart-returns-then-apart-eq15 :
+    needs.num-elementary-lanes-trig-where_apart-returns-then-apart-eq15-goal
+num-elementary-lanes-trig-where_apart-returns-then-apart-eq15 it =
+    let either = joined it.where_at_most.result it.args.smalls in unfold is_apart in grind_qf
 
-pub num-elementary-log-split-returns : needs.num-elementary-log-split-returns-goal
-num-elementary-log-split-returns it = grind_qf
+pub num-elementary-lanes-trig-where_apart-returns :
+    needs.num-elementary-lanes-trig-where_apart-returns-goal
+num-elementary-lanes-trig-where_apart-returns it =
+    let either = joined it.where_at_most.result it.args.smalls in
+    let any = joined it.apart.result it.where_below.result in unfold is_apart in grind_qf
 
-pub num-elementary-log-normal_log2-returns : needs.num-elementary-log-normal_log2-returns-goal
-num-elementary-log-normal_log2-returns it = unfold Log.normal_log2 in grind_qf
+pub num-elementary-lanes-trig-sine-returns : needs.num-elementary-lanes-trig-sine-returns-goal
+num-elementary-lanes-trig-sine-returns it = unfold Trig.sine in grind_qf
 
-pub num-elementary-tables-log-binary_logarithm-returns :
-    needs.num-elementary-tables-log-binary_logarithm-returns-goal
-num-elementary-tables-log-binary_logarithm-returns it =
-    let entry = in_two_columns binary_logarithms it.part.result 0 in
-    let a = it.new.ensures.value ∙ entry 0 _ _ it.element-value-log2.is it.element-value.is in
-    let b = it.new-2.ensures.value ∙ entry 1 _ _ it.element-value-log2.is it.element-value-2.is in
-    unfold Log.binary_logarithm in cc only (a, b, it.part.is)
-
-pub num-elementary-log-reduce-returns : needs.num-elementary-log-reduce-returns-goal
-num-elementary-log-reduce-returns it = unfold Log.reduce in grind_qf
-
-pub num-elementary-log-evaluate-returns : needs.num-elementary-log-evaluate-returns-goal
-num-elementary-log-evaluate-returns it = unfold Log.evaluate in grind_qf
-
-pub num-elementary-log-ln_plus-returns : needs.num-elementary-log-ln_plus-returns-goal
-num-elementary-log-ln_plus-returns it =
-    let spoiled =
-      λ (bits : ℕ). of_logarithm (Log.reduce bits Log.usual) it.args.error it.args.inverse in
-    let ours = spoiled it.bits_of_number.result in
-    let fixed = spoiled (to_bits it.args.x) in unfold Log.ln_plus in grind_qf
-
-pub num-elementary-log-evaluate_times-returns : needs.num-elementary-log-evaluate_times-returns-goal
-num-elementary-log-evaluate_times-returns it = grind_qf
-
-pub num-elementary-log-ln_of_sides-returns : needs.num-elementary-log-ln_of_sides-returns-goal
-num-elementary-log-ln_of_sides-returns it =
-    let total = D.fast_sum it.args.long it.args.short in
-    let difference = D.fast_sum it.args.long (neg it.args.short) in
-    let number =
-      of_factor total.0 (mul_add total.1 it.args.side difference.1)
-        (mul_add difference.0 total.0 (lit 0xbff0000000000000)) in
-    unfold Log.ln_of_sides in grind_qf
-
-pub num-elementary-log-ln_of_quotient-returns : needs.num-elementary-log-ln_of_quotient-returns-goal
-num-elementary-log-ln_of_quotient-returns it =
-    let above = D.fast_sum Exp.one it.args.x in
-    let below = D.fast_sum Exp.one (neg it.args.x) in
-    let quotient = Ops.◌/◌ above.0 below.0 in
-    let number =
-      of_factor quotient (neg below.1) (Ops.◌+◌ (mul_add quotient (neg below.0) above.0) above.1) in
+pub num-elementary-lanes-trig-unless_small-returns-then-smalls-eq15 :
+    needs.num-elementary-lanes-trig-unless_small-returns-then-smalls-eq15-goal
+num-elementary-lanes-trig-unless_small-returns-then-smalls-eq15 it =
+    let x = it.args.x.lanes in
+    let sizes = each (λ i. SameSize Trig.small (lane x i)) λ i _. same_size Trig.small (lane x i) in
+    let small =
+      each
+        (λ i.
+          f64.lt (f64.abs (lane x i)) Trig.small ≡ true
+          → f64.le Trig.small (f64.abs (lane x i)) ≡ false)
+        λ i _. not_at_least (f64.abs (lane x i)) Trig.small in
     grind_qf
 
-pub num-elementary-log-outside_times-returns : needs.num-elementary-log-outside_times-returns-goal
-num-elementary-log-outside_times-returns it = unfold Log.outside_times in grind_qf
+pub num-elementary-lanes-trig-unless_small-returns-then-is_few :
+    needs.num-elementary-lanes-trig-unless_small-returns-then-is_few-goal
+num-elementary-lanes-trig-unless_small-returns-then-is_few it = grind_qf only unmarked
 
-pub num-elementary-log-wide_ln_1p-returns : needs.num-elementary-log-wide_ln_1p-returns-goal
-num-elementary-log-wide_ln_1p-returns it = unfold Log.wide_ln_1p in grind_qf
+pub num-elementary-lanes-trig-unless_small-returns-then-usual-eq0 :
+    needs.num-elementary-lanes-trig-unless_small-returns-then-usual-eq0-goal
+num-elementary-lanes-trig-unless_small-returns-then-usual-eq0 it = grind_qf only unmarked
 
-pub num-elementary-log-wide_asinh-returns : needs.num-elementary-log-wide_asinh-returns-goal
-num-elementary-log-wide_asinh-returns it = unfold Log.wide_asinh in grind_qf
+pub num-elementary-lanes-trig-unless_small-returns :
+    needs.num-elementary-lanes-trig-unless_small-returns-goal
+num-elementary-lanes-trig-unless_small-returns it =
+    let x = it.args.x.lanes in
+    let more = it.args.more.lanes in
+    let small = it.args.small.lanes in
+    let usual =
+      each
+        (λ i.
+          IsUsualAngle (lane x i) (word more i) (real small i)
+            (test_bit it.where_below-smalls.result i))
+        λ i _.
+          usual_angle shifted_number (lane x i) (word more i) (real small i)
+            (test_bit it.where_below-smalls.result i) in
+    let flags : Marks it.usual.result λ i.
+      (test_bit it.where_below-moderate.result i ≡ true)
+      × (test_bit it.where_apart.result i ≡ true) =
+      grind_qf only (joined it.where_below-moderate.result it.where_apart.result, it.usual.is) in
+    (grind_qf, grind_qf, grind_qf, grind_qf)
 
-pub num-elementary-log-wide_acosh-returns : needs.num-elementary-log-wide_acosh-returns-goal
-num-elementary-log-wide_acosh-returns it = unfold Log.wide_acosh in grind_qf
+-- ---- The functions
 
-pub num-elementary-log-wide_atanh-returns : needs.num-elementary-log-wide_atanh-returns-goal
-num-elementary-log-wide_atanh-returns it = unfold Log.wide_atanh in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Exp-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Exp-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Exp-of_four-returns it =
+    as_scalar exp_range Outcomes.exp Exp.exp64 kept-exp exp_meets it.args.x!.lanes
+      it.exp.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.exp.result.1 it.exp.ensures.value
 
-pub num-elementary-log-wide_ln_1p-returns-then-abs-lt :
-    needs.num-elementary-log-wide_ln_1p-returns-then-abs-lt-goal
-num-elementary-log-wide_ln_1p-returns-then-abs-lt it = unfold Log.wide_ln_1p in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Exp2-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Exp2-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Exp2-of_four-returns it =
+    as_scalar exp2_range Outcomes.exp2 Exp.exp2 kept-exp2 exp2_meets it.args.x!.lanes
+      it.exp2.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.exp2.result.1 it.exp2.ensures.value
 
-pub num-elementary-log-wide_asinh-returns-then-abs-lt :
-    needs.num-elementary-log-wide_asinh-returns-then-abs-lt-goal
-num-elementary-log-wide_asinh-returns-then-abs-lt it = unfold Log.wide_asinh in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Ln-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Ln-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Ln-of_four-returns it =
+    as_scalar normal_range Outcomes.ln Log.ln64 kept-ln ln_meets it.args.x!.lanes
+      it.ln.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.ln.result.1 it.ln.ensures.value
 
-pub num-elementary-log-wide_acosh-returns-then-x-lt :
-    needs.num-elementary-log-wide_acosh-returns-then-x-lt-goal
-num-elementary-log-wide_acosh-returns-then-x-lt it = unfold Log.wide_acosh in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Log2-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Log2-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Log2-of_four-returns it =
+    as_scalar normal_range Outcomes.log2 Log.log2 kept-log2 log2_meets it.args.x!.lanes
+      it.log2.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.log2.result.1 it.log2.ensures.value
 
-pub num-elementary-log-wide_atanh-returns-then-abs-lt :
-    needs.num-elementary-log-wide_atanh-returns-then-abs-lt-goal
-num-elementary-log-wide_atanh-returns-then-abs-lt it = unfold Log.wide_atanh in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Log10-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Log10-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Log10-of_four-returns it =
+    as_scalar normal_range Outcomes.log10 Log.log10 kept-log10 log10_meets it.args.x!.lanes
+      it.log10.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.log10.result.1 it.log10.ensures.value
 
-pub num-elementary-log-ln_with_root-returns : needs.num-elementary-log-ln_with_root-returns-goal
-num-elementary-log-ln_with_root-returns it =
-    let x = D.exactly (canonicalize it.args.x) in
-    let number =
-      of_divisor Exp.one (D.add x (D.sqrt (D.add (D.square x.0) (D.exactly it.args.one)))).0 in
-    unfold Log.ln_with_root in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Sin-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Sin-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Sin-of_four-returns it =
+    as_scalar any_angle Outcomes.sin Trig.sin kept-sin sin_meets it.args.x!.lanes
+      it.sin.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.sin.result.1 it.sin.ensures.value
 
-pub num-elementary-power-is_whole-returns : needs.num-elementary-power-is_whole-returns-goal
-num-elementary-power-is_whole-returns it = unfold Power.is_whole in grind_qf
-
-pub num-elementary-roots-diagonal-returns : needs.num-elementary-roots-diagonal-returns-goal
-num-elementary-roots-diagonal-returns it = unfold Power.diagonal in grind_qf
-
-pub num-elementary-roots-scaled_diagonal-returns :
-    needs.num-elementary-roots-scaled_diagonal-returns-goal
-num-elementary-roots-scaled_diagonal-returns it = unfold Power.scaled_diagonal in grind_qf
-
-pub num-elementary-quarter_turns-reduce-returns-then-angle-le :
-    needs.num-elementary-quarter_turns-reduce-returns-then-angle-le-goal
-num-elementary-quarter_turns-reduce-returns-then-angle-le it =
-    unfold QuarterTurns.reduce in grind_qf
-
-pub num-elementary-quarter_turns-reduce-reduce_large-requires :
-    needs.num-elementary-quarter_turns-reduce-reduce_large-requires-goal
-num-elementary-quarter_turns-reduce-reduce_large-requires it =
-    subst (λ n. n < 2047 * 2 ^ 52) (sym it.to_bits.ensures.value)
-      (large_bits _ it.ranges.angle.0 it.if-angle-ge.is it.if-angle-le.is)
-
-pub num-elementary-quarter_turns-reduce-returns :
-    needs.num-elementary-quarter_turns-reduce-returns-goal
-num-elementary-quarter_turns-reduce-returns it = unfold QuarterTurns.reduce in grind_qf
-
-pub num-elementary-quarter_turns-turns_of-returns :
-    needs.num-elementary-quarter_turns-turns_of-returns-goal
-num-elementary-quarter_turns-turns_of-returns it = unfold QuarterTurns.turns_of in grind_qf
-
-pub num-elementary-quarter_turns-reduce_large-returns :
-    needs.num-elementary-quarter_turns-reduce_large-returns-goal
-num-elementary-quarter_turns-reduce_large-returns it =
-    let n = it.fraction.result in
-    let small = it.fraction.range in
-    let same : wrap i128 (pos n) ≡ QuarterTurns.signed n = grind only small in
-    let top = it.top.is ∙ ap (λ z. floor_div z (2 ^ 86)) same in
-    let nearest : it.nearest.result ≡ QuarterTurns.wrapped (it.turns_of-turns.result + 2 ^ 125)
-          / 2 ^ 126 =
-      it.nearest.is in
-    let fraction : n ≡ QuarterTurns.wrapped (it.turns_of-turns.result * 4) = it.fraction.is in
-    unfold QuarterTurns.reduce_large in
-    cc only (it.mul.ensures.value, it.quarter_turn.ensures.value, it.sum.ensures.value,
-      it.sum-high.ensures.value, it.first.is, it.second.is, it.third.is, it.part.ensures.value,
-      it.part-2.ensures.value, top, nearest, fraction, it.turns_of-turns.ensures.value)
-
-pub num-elementary-quarter_turns-part-returns : needs.num-elementary-quarter_turns-part-returns-goal
-num-elementary-quarter_turns-part-returns it =
-    let low : it.args.digits % 2 ^ 64 % 2 ^ 42 ≡ it.args.digits % 2 ^ 42 = omega in
-    ap (λ n. of_int binary64 (pos n)) low
-
-pub num-elementary-quarter_turns-digits-returns :
-    needs.num-elementary-quarter_turns-digits-returns-goal
-num-elementary-quarter_turns-digits-returns it = unfold QuarterTurns.digits in grind_qf
-
-pub num-elementary-quarter_turns-reduce_small-returns :
-    needs.num-elementary-quarter_turns-reduce_small-returns-goal
-num-elementary-quarter_turns-reduce_small-returns it = unfold QuarterTurns.reduce_small in grind_qf
-
-pub num-elementary-quarter_turns-word-returns : needs.num-elementary-quarter_turns-word-returns-goal
-num-elementary-quarter_turns-word-returns it =
-    unfold QuarterTurns.word in
-    found QuarterTurns.two_over_pi it.args.index it.element-table.value 0 it.element-table.is
-
-pub num-elementary-double-to_bits-returns : needs.num-elementary-double-to_bits-returns-goal
-num-elementary-double-to_bits-returns it = elim it.if-value-value.branch [
-  | inl at ↦
-      at.value-is
-      ∙ bits_of_number _ _ at.to_bits.range at.if-value-value.is at.to_bits.ensures.value
-  | inr at ↦ at.value-is ∙ bits_of_nan _ it.ranges.value.1 at.if-value-value.is
-]
-
-pub num-elementary-tables-log-reciprocal-returns :
-    needs.num-elementary-tables-log-reciprocal-returns-goal
-num-elementary-tables-log-reciprocal-returns it =
-    let a =
-      it.new.ensures.value
-      ∙ in_column reciprocals it.part.result 0 _ it.element-value-reciprocals.is in
-    let entry = in_two_columns reciprocals it.part.result 1 in
-    let b = it.new-2.ensures.value ∙ entry 0 _ _ it.element-value-ln.is it.element-value.is in
-    let c = it.new-3.ensures.value ∙ entry 1 _ _ it.element-value-ln.is it.element-value-2.is in
-    unfold Log.reciprocal in cc only (a, b, c, it.part.is)
-
-pub num-elementary-log-wide_acosh-returns-then-x-eq :
-    needs.num-elementary-log-wide_acosh-returns-then-x-eq-goal
-num-elementary-log-wide_acosh-returns-then-x-eq it =
-    let zero = acosh-one it.args.x it.ranges.x.0 in grind_qf
+pub num-elementary-lanes-impl-InFours-for-Cos-of_four-returns :
+    needs.num-elementary-lanes-impl-InFours-for-Cos-of_four-returns-goal
+num-elementary-lanes-impl-InFours-for-Cos-of_four-returns it =
+    as_scalar any_angle Outcomes.cos Trig.cos kept-cos cos_meets it.args.x!.lanes
+      it.cos.result.0.lanes (λ i within. unfold lane in (it.ranges.x!-lanes-lanes i within).0)
+      it.cos.result.1 it.cos.ensures.value

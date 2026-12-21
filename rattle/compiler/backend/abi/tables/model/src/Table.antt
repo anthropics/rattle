@@ -1,60 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a table can stand for.
+-- What a thread knows of the tables. It only grows, so each fact about it stays true.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
-from RattleDenotation.Program use Program
-from RattleLanguage.Options use bind
-from RattleLanguage.Syntax use FunctionId, Generics, ImplId, TypeId
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
+from RattleTables.Table use Table, value_table
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- Anything that has a recipe.
-pub data Item : Type 0 where
-  type_item : TypeId → Item
-  impl_item : ImplId → Item
-  function_item : FunctionId → Item
-  scope_item : (id : ℕ) → Item  -- a `with_witness`
-  startup_item : (id : ℕ) → Item  -- makes a copy's descriptor as `main` starts
+pub record View : Type 0 where
+  -- The words that are filled, which never change again. Some are filled with zero.
+  pub word : (address : ℕ) → Option ℕ
+  pub table_at : (address : ℕ) → Option Table
 
-pub data Table : Type 0 where
-  value_table : Concrete → Table  -- a type, a const or a witness
-  vtable : (witness : Concrete) → Table
-  descriptor : Callee → Table
-  -- The descriptor for a method with the wrong number of arguments.
-  uncallable : Table
-  -- The slots of an item with no parameters.
-  globals : Item → Table
-  -- The slots of a type with no parameters, whose own table is a constant.
-  fields_of : TypeId → Table
-  scope_table : (id : ℕ) (witness : Concrete) (enclosing : Table) → Table
+pub record Extends (old new : View) : Type 0 where
+  pub word : (address n : ℕ) → old.word address ≡ some n → new.word address ≡ some n
+  pub table_at : (address : ℕ) (table : Table)
+      → old.table_at address ≡ some table
+      → new.table_at address ≡ some table
 
-abbrev pub IsIn : {A : Type 0} → A → List A → Type 0
-IsIn _ [] = ⊥
-IsIn a (first ∷ rest) = (a ≡ first) ⊎ IsIn a rest
+mod _ (view : View) where
+  abbrev pub Represents : (address : ℕ) → Concrete → Type 0
+  Represents address value = view.table_at address ≡ some (value_table value)
 
-abbrev pub gather : {A B : Type 0} → (A → List B) → List A → List B
-gather _ [] = []
-gather each (first ∷ rest) = each first ++ gather each rest
+  abbrev pub PointsTo : (address : ℕ) → Concrete → Type 0
+  PointsTo address value = (table : ℕ) × (view.word address ≡ some table) × Represents table value
 
-abbrev pub or_zero : Option ℕ → ℕ
-or_zero (some n) = n
-or_zero none = 0
+  abbrev pub IsSet : (address : ℕ) → Type 0
+  IsSet address = (n : ℕ) × (view.word address ≡ some n) × 0 < n
 
-abbrev pub word_at : (base index : ℕ) → ℕ
-word_at base index = base + 8 * index
-
-abbrev pub slot_at : (table index : ℕ) → ℕ
-slot_at table index = table - 8 * (index + 1)
-
-mod _ (program : Program) where
-  abbrev pub generics_of : Item → Option Generics
-  generics_of (type_item id) = bind (program.declarations.types id) λ it. some it.generics
-  generics_of (impl_item id) = bind (program.declarations.impls id) λ it. some it.generics
-  generics_of (function_item id) = bind (program.functions id) λ it. some it.generics
-  generics_of _ = none
+-- A search with a limit on its depth finds this value once the limit is `depth`, and nothing
+-- before.
+pub record Settles {A : Type 0} (within : ℕ → Option A) (depth : ℕ) (value : A) : Type 0 where
+  pub from_then_on : (limit : ℕ) → depth ≤ limit → within limit ≡ some value
+  pub not_before : (limit : ℕ) → limit < depth → within limit ≡ none

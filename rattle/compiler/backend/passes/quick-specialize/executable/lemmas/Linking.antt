@@ -1,36 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The driver's objects link to an executable that is built from the crates.
+-- Only what `main`, the statics and the declared copies reach has to be compiled.
 
 from Prim.Native.Nat use ℕ
-from Rattle.beside.specs.Beside use IsCompiledBeside
-from Rattle.link.specs.Link use CanLink
-use Rattle.link.specs.Loading
-from Rattle.link.specs.Memory use HasProgram
-from Rattle.link.specs.Stubs use as_linked
-from Rattle.object.specs.Object use Object
-from Rattle.specialized.specs.Driver use AreBuiltFast
-from Rattle.specialized.specs.Lemmas.Theorem use declaring_build
-from Rattle.x64_linking.specs.Lemmas.Theorem use objects_run_with_copies
+from Rattle.specialized.specs.Specializes use KeepsDeclared, only_kept, running
 from RattleBehavior.Budget use RuntimeConfig
-from RattleGuarantees.Crates use CrateCode
-from RattleLanguage.Limits use CompilationConfig
-from RattleMirOptimizer.Foreign use Foreign
-from std.List use List
+from RattleDenotation.Program use Program
+from RattleInstances.Declaring use declaring
+from RattleInstances.Program use Instances
+from RattleLanguage.Syntax use Ty, u8
+from RattleLanguage.Types use scalar
+from RattleMirOptimizer.Foreign use IsTame
+from RattleMirOptimizer.Inlined use Functions, with_functions
+from RattleMirOptimizer.Proofs.Declaring use MayStandIn
+from RattlePruning.Proofs.Live use declared_scene
+from RattlePruning.Proofs.Theorem use pruning_stands_in
+from RattlePruning.Pruned use IsSameAt, items_of
+from std.Bool use Bool, true
+from std.Path use refl, ◌≡◌
 
--- The premises after the first are what `link` ensures.
-pub fast_build :
-    (foreign : Foreign) (limits : CompilationConfig) (config : RuntimeConfig) (old : List CrateCode)
-    (main : ℕ) (objects : List Object) (bytes : List ℕ)
-    → AreBuiltFast foreign limits config old main objects
-    → CanLink (as_linked objects)
-    → Loading.IsStaticPie bytes
-    → Loading.WhenLoaded bytes (HasProgram (as_linked objects))
-    → IsCompiledBeside foreign limits config old main bytes
-fast_build foreign limits config old main objects bytes it can_link is_static loads =
-    declaring_build foreign limits config old it.new it.declared main it.keeps bytes it.specializes
-      it.are_instances it.keeps_declared
-      λ closed.
-        let (holds, has_declared) = it.hold closed in
-        rw (← has_declared) (objects_run_with_copies _ objects bytes holds can_link is_static loads)
+is_same_if_kept : (source : Program) (new : Functions) (keeps : ℕ → Bool) (id : ℕ)
+    → keeps id ≡ true
+    → IsSameAt
+        (items_of (with_functions source (only_kept keeps new)))
+        (items_of (with_functions source new))
+        id
+is_same_if_kept _ _ _ _ is_kept = record {
+  function = rw is_kept;
+  type = refl;
+  impl = refl;
+  thread_local = refl;
+}
+
+pub kept_stands_in :
+    (config : RuntimeConfig) (source : Program) (new : Functions) (declared : Instances) (main : ℕ)
+    (keeps : ℕ → Bool)
+    → IsTame source.foreign
+    → KeepsDeclared source new declared main keeps
+    → MayStandIn
+        (declaring (running config (with_functions source (only_kept keeps new)) main) declared)
+        (declaring (running config (with_functions source new) main) declared)
+kept_stands_in config source new declared main keeps is_tame reached =
+    let scene =
+      declared_scene (with_functions source new) declared main
+        (items_of (with_functions source (only_kept keeps new)))
+        (record {
+          is_tame = is_tame;
+          keeps = λ id is_reached. is_same_if_kept source new keeps id (reached id is_reached);
+        }) in
+    pruning_stands_in scene (scalar (Ty.int u8)) config

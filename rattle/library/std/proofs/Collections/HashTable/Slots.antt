@@ -1,198 +1,249 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which slots are full, before and after one is written.
-mod Slots {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
-from Rattle.core.specs.Unsafe.Slot use IsFullAt, contents as filled, vacant
+-- A table's entries while it grows: first they spread out, and then the pending ones settle.
+mod Spreading {𝓁} where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, same_or_not
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Unsafe.Slot use contents
+from Rattle.std.crate.proofs.Collections.HashTable.Changes use one_apart, unchanged
+from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use
+    content_after, content_at, empty_at, has_content
 from Rattle.std.specs.Collections.HashTable use
-    HasEmpty, IsUnused, Table, Toggles, is_used, slot_count
-from Rattle.std.specs.Collections.HashTable.Slots use IsLaidOut, content, is_full
+    Cursor, IsBlank, IsPending, Reaches, SameCounts, Settles, Steps, Table, Toggles, is_ahead,
+    is_used, slot_count
+from Rattle.std.specs.Collections.HashTable.Layout use IsSettling, Rearranges
+from Rattle.std.specs.Collections.HashTable.Slots use content, is_full, relocated
 from Rattle.std.specs.Collections.Hashed use is_some
-from Rattle.std.specs.Lemmas.Hashed use by_option
+from Rattle.std.specs.Collections.RawMap use IsHashed
 from native.Bool use eqb
-from native.List use
-    get_elem?, get_elem?-eq-get_or, get_or-set-ne, get_or-set_same, length, length-replicate,
-    length-set, replicate, set
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from native.List use length, length-set, set
+from native.Nat use mod-eq_of_lt
+from std.Bool use cond, false, true, ◌||◌
+from std.List use List, Permᴰ, ◌∷◌
+use std.List.Permᴰ
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  one_more : (first : Option A) (rest : List (Option A))
-      → length (filled (first ∷ rest)) ≡ cond (is_some first) 1 0 + length (filled rest)
-  one_more none _ = grind
-  one_more (some _) _ = grind
+-- ---- Moving one
 
-  pub count_after : (slots : List (Option A)) (slot : ℕ) (before after : Option A)
-      → get_elem? slots slot ≡ some before
-      → length (filled (set slots slot after)) + cond (is_some before) 1 0
-        ≡ length (filled slots) + cond (is_some after) 1 0
-  count_after [] _ _ _ was = absurd (grind only was)
-  count_after (first ∷ rest) zero before after was =
-      grind only (was, one_more first rest, one_more after rest)
-  count_after (first ∷ rest) (suc slot) before after was =
-      grind only (count_after rest slot before after was, one_more first rest,
-        one_more first (set rest slot after))
+mod _ {A : Type 0} (slots : List (Option A)) (from to : ℕ) {x : A}
+    (found : HasAt slots from (some x)) (inside : to < length slots) where
+  abbrev emptied : List (Option A)
+  emptied = set slots from none
 
-  pub content_at : (slots : List (Option A)) (i : ℕ) {x : Option A}
-      → get_elem? slots i ≡ some x
-      → content slots i ≡ x
-  content_at [] _ found = absurd (grind only found)
-  content_at (_ ∷ _) zero found = grind only found
-  content_at (_ ∷ rest) (suc i) found = content_at rest i found
+  still_inside : to < length emptied
+  still_inside = omega only (inside, length-set slots from none)
 
-  pub at_content : (slots : List (Option A)) (i : ℕ)
-      → i < length slots
-      → get_elem? slots i ≡ some (content slots i)
-  at_content slots _ low = get_elem?-eq-get_or slots none low
+  moved_content : (i : ℕ)
+      → content (relocated slots from to) i
+        ≡ cond (eqb i to) (some x) (cond (eqb i from) none (content slots i))
+  moved_content i = cc only (content_after emptied to (content slots from) still_inside i,
+      content_at slots from found, content_after slots from none (at_bound slots from found) i)
 
-  pub full_is_inside : (slots : List (Option A)) (i : ℕ) → is_full slots i ≡ true → i < length slots
-  full_is_inside [] _ e = absurd (grind only e)
-  full_is_inside (_ ∷ _) zero _ = omega
-  full_is_inside (_ ∷ rest) (suc i) e = omega only (full_is_inside rest i e)
+  moved_length : length (relocated slots from to) ≡ length slots
+  moved_length = length-set emptied to _ ∙ length-set slots from none
 
-  pub to_full_at : (slots : List (Option A)) (i : ℕ) → is_full slots i ≡ true → IsFullAt slots i
-  to_full_at slots i e =
-      (full_is_inside slots i e, λ found. grind only (e, content_at slots i found))
+  moved_entries :
+      (to ≢ from → is_full slots to ≡ false)
+      → Permᴰ (contents slots) (contents (relocated slots from to))
+  moved_entries is_free =
+      let is_empty =
+        empty_at emptied to still_inside
+          (grind only (is_free, content_after slots from none (at_bound slots from found) to)) in
+      let out : Permᴰ (x ∷ contents emptied) (contents slots) =
+        subst (λ it. Permᴰ (x ∷ contents emptied) (contents it)) (unchanged slots from found)
+          (one_apart slots from x found) in
+      Permᴰ.trans (Permᴰ.symm out) (
+        subst
+          (λ (z : List (Option A) × Option A).
+            Permᴰ (x ∷ contents z.0) (contents (set emptied to z.1)))
+          (λ i. (unchanged emptied to is_empty i, sym (content_at slots from found) i))
+          (one_apart emptied to x is_empty))
 
-  pub empty_at : (slots : List (Option A)) (i : ℕ)
-      → i < length slots
-      → is_full slots i ≡ false
-      → get_elem? slots i ≡ some none
-  empty_at slots i low is_empty = elim (by_option (content slots i)) [
-    | inl e ↦ at_content slots i low ∙ ap some e
-    | inr (_, e) ↦ absurd (grind only (e, is_empty))
-  ]
+mod _ {K V : Type 0} where
+  pub not_rearranged :
+      (table : Table) (slots : List (Option (K × V))) → Rearranges table slots table slots
+  not_rearranged _ _ = record { counts = ((refl, refl), refl); moves = Permᴰ.refl _ }
 
-  pub content_after : (slots : List (Option A)) (slot : ℕ) (after : Option A)
-      → slot < length slots
-      → (i : ℕ) → content (set slots slot after) i ≡ cond (eqb i slot) after (content slots i)
-  content_after _ _ _ inside _ = grind only (inside, get_or-set_same, get_or-set-ne)
+  pub then_rearranges : {first now new : Table} {before slots after : List (Option (K × V))}
+      → Rearranges first before now slots
+      → Rearranges now slots new after
+      → Rearranges first before new after
+  then_rearranges one other = record {
+    counts = grind only (one.counts, other.counts);
+    moves = Permᴰ.trans one.moves other.moves;
+  }
 
-  an_empty_slot : (slots : List (Option A))
-      → length (filled slots) < length slots
-      → (i : ℕ) × i < length slots × (is_full slots i ≡ false)
-  an_empty_slot [] fewer = absurd (omega only fewer)
-  an_empty_slot (none ∷ _) _ = (0, omega, refl)
-  an_empty_slot (some _ ∷ rest) fewer =
-      let (i, low, e) = an_empty_slot rest (omega only fewer) in (suc i, omega only low, e)
+mod _ {κ} {K V : Type 0} (hash : K → ℕ → Type κ) where
+  -- An entry that has moved lies above a slot that the cursor has passed, by a multiple of the old size.
+  pub record IsSpreading (old : Table) (cursor : Cursor) (table : Table)
+      (slots : List (Option (K × V))) : Type κ where
+    pub as_many : length slots ≡ slot_count table
+    pub are_old : (i : ℕ) → is_ahead old cursor i ≡ true → i < slot_count old
+    pub which : (i : ℕ) → is_full slots i ≡ (is_ahead old cursor i || is_used table i)
+    pub are_apart :
+        (i : ℕ) → is_used table i ≡ true → is_ahead old cursor (i % slot_count old) ≡ false
+    pub each : (slot : ℕ) (entry : K × V)
+        → HasAt slots slot (some entry)
+        → is_used table slot ≡ true
+        → IsPending table slot ⊎ ((number : ℕ) × hash entry.0 number × Reaches table number slot)
 
-  pub none_full :
-      (slots : List (Option A)) → length (filled slots) ≡ 0 → (i : ℕ) → is_full slots i ≡ false
-  none_full [] _ _ = grind
-  none_full (some _ ∷ _) e _ = absurd (omega only e)
-  none_full (none ∷ _) _ zero = refl
-  none_full (none ∷ rest) e (suc i) = none_full rest e i
+mod _ {κ} {K V : Type 0} {hash : K → ℕ → Type κ} {table : Table}
+    {slots : List (Option (K × V))} where
+  -- ---- Spreading
 
-  pub no_entries :
-      (slots : List (Option A)) → ((i : ℕ) → is_full slots i ≡ false) → filled slots ≡ []
-  no_entries [] _ = refl
-  no_entries (some _ ∷ _) each = absurd (grind only (each 0))
-  no_entries (none ∷ rest) each = no_entries rest λ i. each (suc i)
+  pub starts_spreading : {old : Table} {cursor : Cursor}
+      → IsBlank table
+      → length slots ≡ slot_count table
+      → ((i : ℕ) → is_ahead old cursor i ≡ is_used old i)
+      → ((i : ℕ) → is_used old i ≡ is_full slots i)
+      → IsSpreading hash old cursor table slots
+  starts_spreading blank as_many starts are_full = record {
+    as_many = as_many;
+    are_old = λ i e. grind only (e, starts i);
+    which = λ i. rw (blank i, starts i, are_full i) (grind only as_many);
+    are_apart = λ i e. absurd (cc only (e, blank i));
+    each = λ i _ _ e. absurd (cc only (e, blank i));
+  }
 
-  pub first_entry : (slots : List (Option A)) (slot : ℕ) {x : A}
-      → get_elem? slots slot ≡ some (some x)
-      → ((i : ℕ) → i < slot → is_full slots i ≡ false)
-      → filled slots ≡ x ∷ filled (set slots slot none)
-  first_entry [] _ found _ = absurd (grind only found)
-  first_entry (first ∷ rest) zero found _ =
-      ap (λ it. filled (it ∷ rest)) (content_at (first ∷ rest) 0 found)
-  first_entry (some _ ∷ _) (suc _) _ before = absurd (grind only (before 0 omega))
-  first_entry (none ∷ rest) (suc slot) found before =
-      first_entry rest slot found λ i low. before (suc i) (omega only low)
+  pub spreads_one : {old new : Table} {cursor next : Cursor} {from to number : ℕ} {entry : K × V}
+      → IsSpreading hash old cursor table slots
+      → Steps old cursor from next
+      → HasAt slots from (some entry)
+      → hash entry.0 number
+      → to % slot_count old ≡ from
+      → Toggles to true table new
+      → IsPending new to ⊎ Reaches new number to
+      → SameCounts table new
+      → IsSpreading hash old next new (relocated slots from to)
+        × Rearranges table slots new (relocated slots from to)
+  spreads_one {old} {new} {from} {to} {number} {entry} it step found is_hash above toggle placed
+        counts =
+      let inside : to < length slots = omega only (toggle.inside, it.as_many) in
+      let after = moved_content slots from to found inside in
+      let own = λ (i : ℕ) (e : _). mod-eq_of_lt (it.are_old i e) in
+      let is_new : is_used table to ≡ false = grind only (it.are_apart to, above, step.was_ahead) in
+      let was_old : is_used table from ≡ false =
+        grind only (it.are_apart from, own from step.was_ahead, step.was_ahead) in
+      let is_free : to ≢ from → is_full slots to ≡ false =
+        λ other. grind only (other, it.which to, is_new, own to, above) in
+      (record {
+        as_many = moved_length slots from to found inside ∙ it.as_many ∙ sym toggle.as_many;
+        are_old = λ i e. it.are_old i (grind only (e, step.passes i));
+        which = λ i. grind only (after i, step.passes i, toggle.uses i, it.which i, was_old);
+        are_apart = λ i e.
+            grind only (e, toggle.uses i, step.passes (i % slot_count old), it.are_apart i, above);
+        each = λ i x is_there used.
+            let now = sym (after i) ∙ content_at _ i is_there in
+            elim (same_or_not i to) [
+              | inl same ↦ elim placed [
+                | inl pending ↦ inl (cc only (same, pending))
+                | inr finds ↦
+                    let is_entry : entry ≡ x = grind only (same, now) in
+                    inr (number, subst (λ (z : K × V). hash z.0 number) is_entry is_hash,
+                      subst (Reaches new number) (sym same) finds)
+              ]
+              | inr other ↦
+                  let was : is_used table i ≡ true = grind only (other, used, toggle.uses i) in
+                  elim (it.each i x (has_content slots i (grind only (other, now))) was) [
+                    | inl pending ↦ inl (toggle.pending i other (grind only was) pending)
+                    | inr (n, gives, finds) ↦ inr (n, gives, toggle.others n i other finds)
+                  ]
+            ];
+      },
+        record {
+          counts = (counts, toggle.as_many);
+          moves = moved_entries slots from to found inside is_free;
+        })
 
-  pub all_vacant : (count i : ℕ) → content (vacant {A = A} count) i ≡ none
-  unfolding replicate
-  all_vacant zero _ = grind
-  all_vacant (suc _) zero = refl
-  all_vacant (suc count) (suc i) = all_vacant count i
-
-  pub none_in_vacant : (count : ℕ) → filled (vacant {A = A} count) ≡ []
-  none_in_vacant count = no_entries _ λ i. ap is_some (all_vacant count i)
-
-  pub more_content :
-      (slots : List (Option A)) (more i : ℕ) → content (slots ++ vacant more) i ≡ content slots i
-  more_content [] more i = grind only (all_vacant more i)
-  more_content (_ ∷ _) _ zero = refl
-  more_content (_ ∷ rest) more (suc i) = more_content rest more i
-
-  pub more_entries :
-      (slots : List (Option A)) (more : ℕ) → filled (slots ++ vacant more) ≡ filled slots
-  more_entries [] more = none_in_vacant more
-  more_entries (none ∷ rest) more = more_entries rest more
-  more_entries (some x ∷ rest) more = ap (λ it. x ∷ it) (more_entries rest more)
-
-  pub has_content : (slots : List (Option A)) (i : ℕ) {x : A}
-      → content slots i ≡ some x
-      → get_elem? slots i ≡ some (some x)
-  has_content slots i e = at_content slots i (full_is_inside slots i (ap is_some e)) ∙ ap some e
-
-  -- ---- A table with its slots
-
-  pub when_picked : {is : ℕ → Bool} {table : Table} {len : ℕ} {slots : List (Option A)}
-      → IsLaidOut is table len slots
-      → (i : ℕ) → is i ≡ true
-      → IsFullAt slots i
-  when_picked {slots = slots} it i e = to_full_at slots i (sym (it.which i) ∙ e)
-
-  pub none_is_picked : {is : ℕ → Bool} {table : Table} {len : ℕ} {slots : List (Option A)}
-      → IsLaidOut is table len slots
-      → len ≡ 0
-      → (i : ℕ) → is i ≡ false
-  none_is_picked {slots = slots} it e i = it.which i ∙ none_full slots (sym it.counts ∙ e) i
-
-  pub has_empty : {table : Table} {slots : List (Option A)}
-      → IsLaidOut (is_used table) table table.len slots
-      → table.len < slot_count table
-      → HasEmpty table
-  has_empty {slots = slots} it fewer =
-      let (i, low, e) = an_empty_slot slots (omega only (fewer, it.as_many, it.counts)) in
+  pub has_spread : {old : Table} {cursor : Cursor}
+      → IsSpreading hash old cursor table slots
+      → ((i : ℕ) → is_ahead old cursor i ≡ false)
+      → IsSettling hash table slots 0
+  has_spread it ended =
+      let picks : (i : ℕ) → is_used table i ≡ is_full slots i =
+        λ i. grind only (it.which i, ended i) in
       record {
-        slot = i;
-        inside = omega only (low, it.as_many);
-        is_empty = grind only (low, it.as_many, it.which i ∙ e);
+        as_many = it.as_many;
+        which = picks;
+        each = λ i x found.
+            elim (it.each i x found (picks i ∙ ap is_some (content_at slots i found))) [
+              | inl pending ↦ inl (omega, pending)
+              | inr finds ↦ inr finds
+            ];
       }
 
-  pub layout_after :
-      {was is : ℕ → Bool} {old new : Table} {len new_len : ℕ} {slots written : List (Option A)}
-      (slot : ℕ) {before : Option A} (after : Option A)
-      → IsLaidOut was old len slots
-      → get_elem? slots slot ≡ some before
-      → written ≡ set slots slot after
-      → ((i : ℕ) → is i ≡ cond (eqb i slot) (is_some after) (was i))
-      → (slot_count new ≡ slot_count old)
-        × (new_len + cond (is_some before) 1 0 ≡ len + cond (is_some after) 1 0)
-      → IsLaidOut is new new_len written
-  layout_after {is = is} {new = new} {new_len = new_len} {slots = slots} slot {before = before}
-        after it found e each sizes =
-      subst (IsLaidOut is new new_len) (sym e) (record {
-        as_many = length-set slots slot after ∙ it.as_many ∙ sym sizes.0;
-        which = λ i.
-            grind only
-              (each i, it.which i, content_after slots slot after (at_bound slots slot found) i);
-        counts = grind only (it.counts, sizes.1, count_after slots slot before after found);
-      })
+  -- ---- Settling
 
-  pub vacant_layout : (table : Table) (slots : List (Option A))
-      → IsUnused table
-      → slots ≡ vacant (slot_count table)
-      → IsLaidOut (is_used table) table table.len slots
-  vacant_layout table slots unused e =
-      let empty = ap length (ap filled e ∙ none_in_vacant (slot_count table)) in
-      record {
-        as_many = grind only (e, length-replicate);
-        which = λ i. unused.1 i ∙ sym (none_full slots empty i);
-        counts = unused.0 ∙ sym empty;
-      }
+  pub settles_one : {new : Table} {start from to number : ℕ} {entry : K × V}
+      → IsSettling hash table slots start
+      → ((i : ℕ) → start ≤ i → i < slot_count table → IsPending table i → from ≤ i)
+      → HasAt slots from (some entry)
+      → hash entry.0 number
+      → Settles number from to table new
+      → SameCounts table new
+      → IsSettling hash new (relocated slots from to) (from + 1)
+        × Rearranges table slots new (relocated slots from to)
+  settles_one {new} {from} {to} {number} {entry} it is_first found is_hash step counts =
+      let as_many = step.takes.as_many ∙ step.leaves.as_many in
+      let inside : to < length slots =
+        omega only (step.takes.inside, step.leaves.as_many, it.as_many) in
+      let after = moved_content slots from to found inside in
+      let is_free : to ≢ from → is_full slots to ≡ false =
+        λ other. grind only (other, it.which to, step.was_empty, step.leaves.uses to) in
+      (record {
+        as_many = moved_length slots from to found inside ∙ it.as_many ∙ sym as_many;
+        which = λ i. grind only (after i, step.takes.uses i, step.leaves.uses i, it.which i);
+        each = λ i x is_there.
+            let now = sym (after i) ∙ content_at _ i is_there in
+            elim (same_or_not i to) [
+              | inl same ↦
+                  let is_entry : entry ≡ x = grind only (same, now) in
+                  inr (number, subst (λ (z : K × V). hash z.0 number) is_entry is_hash,
+                    subst (Reaches new number) (sym same) step.finds)
+              | inr other ↦
+                  let stays : i ≢ from = λ e. grind only (e, other, now) in
+                  let was : HasAt slots i (some x) =
+                    has_content slots i (grind only (other, now)) in
+                  let low : i < slot_count table = omega only (at_bound slots i was, it.as_many) in
+                  elim (it.each i x was) [
+                    | inl (late, pending) ↦ inl (omega only (stays, is_first i late low pending),
+                        step.takes.pending i other (omega only (low, step.leaves.as_many))
+                          (step.leaves.pending i stays low pending))
+                    | inr (n, gives, finds) ↦
+                        inr (n, gives,
+                          step.takes.others n i other (step.leaves.others n i stays finds))
+                  ]
+            ];
+      },
+        record {
+          counts = (counts, as_many);
+          moves = moved_entries slots from to found inside is_free;
+        })
 
-  pub when_claimed : {old new : Table} {slots : List (Option A)} {slot : ℕ}
-      → IsLaidOut (is_used old) old old.len slots
-      → Toggles slot true old new
-      → is_used old slot ≡ false
-      → get_elem? slots slot ≡ some none
-  when_claimed {slots = slots} {slot = slot} it claim was =
-      empty_at slots slot (omega only (it.as_many, claim.inside)) (sym (it.which slot) ∙ was)
+  pub has_settled : {start : ℕ}
+      → IsSettling hash table slots start
+      → ((i : ℕ) → start ≤ i → i < slot_count table → IsPending table i → ⊥)
+      → IsSettling hash table slots (length slots)
+  has_settled it never = record {
+    as_many = it.as_many;
+    which = it.which;
+    each = λ i x found. elim (it.each i x found) [
+      | inl (late, pending) ↦
+          absurd (never i late (omega only (at_bound slots i found, it.as_many)) pending)
+      | inr finds ↦ inr finds
+    ];
+  }
+
+  pub is_hashed :
+      IsSettling hash table slots (length slots)
+      → IsHashed hash (record { table = table; slots = slots })
+  is_hashed it = record {
+    each = λ i x found. elim (it.each i x found) [
+      | inl (late, _) ↦ absurd (omega only (late, at_bound slots i found))
+      | inr finds ↦ finds
+    ];
+  }

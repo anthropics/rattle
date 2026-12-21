@@ -1,411 +1,414 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which message an atomic access finds, and that it has the bytes that the processor finds.
+-- Atomic writes: a release store, which is buffered, and a locked update, which isn't.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌-◌, ◌≤◌
-from RattleLanguage.Bytes use Bytes, from_offset, overwrite, range
-from RattleLanguage.Value use BlockId, Pointer, uninit
-from RattleMachine.History use Access, History, Location, Message, View, conflict, messages_at
-from RattleMemory.Memory use Block, Memory, ThreadId, access, load_bytes
-from RattleMemory.Proofs.Memory use IfDone
-from RattleMemory.Result use Result, done, impossible, require, undefined, ◌>>=◌
-from RattleThreads.Buffers use Buffered, seen_by
-from RattleThreads.Proofs.Foresight use Tags
-from RattleThreads.Proofs.Forward use IsRecent
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Encoding
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleMachine.History use Access, Location, Message, View, collide, conflict, same_location
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use Patch, assigned, patched
 from RattleThreads.Proofs.Landing.Facts use
-    Has, IsAmong, IsSorted, StartsWith, among_back, among_front, among_parts, is_false,
-    joined_twice, map_joined, never_both, not_both, plain_write_conflicts, same_or_not, sorted_parts
-from RattleThreads.Proofs.Landing.Ghost use
-    Ghost, Lands, LandsAfter, MailListed, MailSettled, coherent_spared, mail_spared, message_of,
-    scene_of, spared_by
+    Has, assigned_at, assigned_off, collide_commutes, none_or_some, patched_at, patched_off,
+    same_location_or_not, same_location_path, same_or_not, share_a_byte, true_or_false
 from RattleThreads.Proofs.Landing.Invariant use
-    Final, IsCoherent, IsListed, IsListedAt, IsSettled, IsTrimmed, Release, Scene, UnlistedPuts,
-    final_is_unique, final_of_same
-from RattleThreads.Proofs.Landing.Ledger use HoldsNothing, Ledger, MeansAt, atomic_at
-from RattleThreads.Proofs.Landing.Performing use Accessed, MayKnow, Pick
-from RattleThreads.Proofs.Landing.Queue use QueuePuts, has_tag, queue_is_orderly, seen_is_final
-from RattleThreads.Proofs.Landing.Views use
-    SeesConflicts, coherent_recorded, coherent_reshaped, listed_puts, only_own_bars, only_own_held
-from native.Bool use eqb, eqb-eq-true_iff
-from native.List use get_elem?, length, take, take_left
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
+    AnyPuts, Final, IsCoherent, IsListed, IsListedAt, IsSettled, IsTrimmed, Release, Scene,
+    UnlistedPuts, Unseen, final_of_equal, final_of_same
+from RattleThreads.Proofs.Landing.Ledger use atomic_at
+from RattleThreads.Proofs.Landing.Stores use AlsoPuts
+from RattleThreads.Proofs.Landing.Views use Hides, listed_puts, still_bars, still_secret
+from native.List use get_elem?
+from std.Bool use Bool, false, not, true, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some, some-injective
+from std.Option use some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub beyond_is_old : (size : ℕ) (bytes : Bytes) (i : ℕ)
-    → size ≤ i
-    → overwrite (range 0 size) bytes (λ _. uninit) i ≡ uninit
-beyond_is_old size bytes i beyond = grind_qf
+-- What holds once a thread's atomic write has been recorded with no race.
+pub record MayPublish (scene : Scene) (id : ThreadId) (location : Location) : Type 0 where
+  pub holds : IsCoherent scene
+  pub has_bytes : 0 < location.addresses.size
+  pub settled : (message : Message) × scene.Settled location message
+  pub alone : (other : Location) (message : Message)
+      → scene.Settled other message
+      → collide location other ≡ true
+      → other ≡ location
+  pub own_or_listed : (other : ThreadId) (due address n : ℕ)
+      → Has location address
+      → scene.Puts other due address n
+      → (other ≡ id) ⊎ IsListedAt scene location other due
+  pub not_held : (other : ThreadId) (it : Access)
+      → scene.Held other it
+      → ¬ (collide it.location location ≡ true)
+  pub let_go : (it : Access) → ¬ (scene.Held id it)
 
-pub loaded_is_trimmed : (memory : Memory) (pointer : Pointer) (size : ℕ) (current : Bytes)
-    → load_bytes memory pointer size size ≡ done current
-    → (i : ℕ) → size ≤ i
-    → current i ≡ uninit
-loaded_is_trimmed memory pointer size current is_loaded i beyond =
-    subst (λ it. IfDone it λ (bytes : Bytes). bytes i ≡ uninit) is_loaded
-      (by_cases (eqb (pointer.address % size) 0) (eqb size 0) (access memory pointer size))
-  where
-    by_cases : (aligned empty : Bool) (found : Result (BlockId × Block))
-        → IfDone
-            (require aligned >>= λ _. cond empty (done λ _. uninit) (
-              found >>= λ it.
-              done
-                (overwrite (range 0 size) (from_offset pointer.address it.1.contents) λ _. uninit)))
-            λ (bytes : Bytes). bytes i ≡ uninit
-    by_cases false _ _ = tt
-    by_cases true true _ = refl
-    by_cases true false (done it) =
-        beyond_is_old size (from_offset pointer.address it.1.contents) i beyond
-    by_cases true false undefined = tt
-    by_cases true false impossible = tt
-
-abbrev pub found_of : List Release → Message → Message
-found_of [] first = first
-found_of (it ∷ _) _ = it.message
-
-abbrev pub older_of : List Release → Message → List Message → List Message
-older_of [] _ older = older
-older_of (_ ∷ rest) first older = map message_of rest ++ first ∷ older
-
-pub found_and_older : (back : List Release) (first : Message) (older : List Message)
-    → map message_of back ++ first ∷ older ≡ found_of back first ∷ older_of back first older
-found_and_older [] _ _ = refl
-found_and_older (_ ∷ _) _ _ = refl
-
-among_messages : (list : List Release) (it : Message)
-    → IsAmong it (map message_of list)
-    → (release : Release) × IsAmong release list × (release.message ≡ it)
-among_messages [] _ never = absurd never
-among_messages (first ∷ _) _ (inl same) = (first, inl refl, sym same)
-among_messages (_ ∷ rest) it (inr later) =
-    let found = among_messages rest it later in (found.0, inr found.1, found.2)
-
-found_is_among :
-    (list : List Message) (i : ℕ) (it : Message) → get_elem? list i ≡ some it → IsAmong it list
-found_is_among [] _ _ found = not_both refl found
-found_is_among (first ∷ _) zero it found = inl (sym (some-injective first it found))
-found_is_among (_ ∷ rest) (suc i) it found = inr (found_is_among rest i it found)
-
-pub accessed_views :
-    {landed : View} {id : ThreadId} {before : History} {new : Access} {accesses : List Access}
-    {views : ThreadId → View} {woken : ℕ → View}
-    → Accessed landed id before new accesses views woken
-    → (other : ThreadId) (number : ℕ) → views other number ≡ true
-    → (before.views other number ≡ true)
-      ⊎ (landed number ≡ true)
-      ⊎ ((other ≡ id) × (number ≡ length before.accesses))
-accessed_views {id} {before} {views} accessed other number knows = elim (same_or_not other id) [
-  | inr differs ↦ inl (sym (accessed.others other number differs) ∙ knows)
-  | inl own ↦ elim (accessed.own number (ap (λ it. views it number) (sym own) ∙ knows)) [
-    | inl (inl old) ↦ inl (ap (λ it. before.views it number) own ∙ old)
-    | inl (inr old) ↦ inr (inl old)
-    | inr fresh ↦ inr (inr (own, fresh))
-  ]
-]
-
--- A location's latest message that isn't buffered, which MIR makes up if it has none.
-pub record Base (ghost : Ghost) (history : History) (location : Location) (current : Bytes)
+-- The patch is the message's bytes.
+pub record Carries (Means : Encoding) (location : Location) (message : Message) (patch : Patch)
     : Type 0 where
-  pub first : Message
-  pub older : List Message
-  pub splits :
-      messages_at location current history
-      ≡ map message_of (ghost.mail.pending location) ++ first ∷ older
-  pub origin :
-      MailSettled ghost.mail location first
-      ⊎ (((it : Release) → ¬ (MailListed ghost.mail location it))
-          × (first.bytes ≡ current)
-          × ((number : ℕ) → ¬ (first.view number ≡ true)))
+  pub within : (address n : ℕ) → patch address ≡ some n → Has location address
+  pub value : (address : ℕ)
+      → Has location address
+      → (n : ℕ) × (patch address ≡ some n)
+        × Means (message.bytes (address - location.addresses.start)) n
+  pub trimmed : IsTrimmed location message.bytes
 
-mod _ {real : Buffered} {tags : Tags} {ledger : Ledger} (holds : Lands real tags ledger)
-    (id : ThreadId) where
-  abbrev scene : Scene
-  scene = scene_of real.ram holds.ghost ledger
+spared_is_atomic : (location : Location) (it : Access)
+    → collide location it.location ≡ true
+    → conflict (atomic_at location true) it ≡ false
+    → (it.is_atomic ≡ true) × (it.location ≡ location)
+spared_is_atomic location it collides spared =
+    let parts =
+      both (collide location it.location) it.is_atomic (same_location location it.location) collides
+        spared in
+    (parts.0, sym (same_location_path _ _ parts.1))
+  where
+    both : (a b c : Bool) → a ≡ true → a && true && not (b && c) ≡ false → (b ≡ true) × (c ≡ true)
+    both a b c one two = (grind_qf only (one, two), grind_qf only (one, two))
 
-  -- An access that adds no message.
-  pub lands_accessed : (new : Access) (after : History)
-      → Accessed holds.ghost.landed id ledger.history new after.accesses after.views after.woken
-      → ((location : Location)
-          → after.messages location
-            ≡ cond (conflict new (atomic_at location false)) [] (ledger.history.messages location))
-      → ((number : ℕ) → after.fenced number ≡ true → holds.ghost.landed number ≡ true)
-      → (Held : ThreadId → Access → Type 0)
-      → ((other : ThreadId) (it : Access)
-          → Held other it
-          → ledger.Held other it ⊎ ((other ≡ id) × (it ≡ new) × (new.is_atomic ≡ false)))
-      → Lands real tags (record ledger { history = after; Held = Held })
-  lands_accessed new after accessed messages fenced Held held =
-      let ghost = record holds.ghost { mail = spared_by new holds.ghost.mail } in
-      let spared = coherent_spared real.ram holds.ghost ledger id new after.views (
-        coherent_recorded scene holds.coherent id new after.views (accessed_views accessed)
-          accessed.keeps accessed.sees) in
-      record {
-        ghost = ghost;
-        queue = holds.queue;
-        mail = mail_spared holds.mail new after.messages messages;
-        fenced = fenced;
-        woken = λ address number a b it.
-            holds.woken address number a b
-              (ap (λ (woken : ℕ → View). woken address number) (sym accessed.same_woken) ∙ it);
-        coherent =
-            subst⁻¹
-              (λ accesses. IsCoherent (
-                scene_of real.ram ghost
-                  (record ledger { history = record after { accesses = accesses }; Held = Held })))
-              accessed.appends
-              (coherent_reshaped _ spared ledger.flat ledger.Place Held ledger.Means (λ _. refl)
-                held (λ _ _ it. it) spared.one_place (λ _ _ it. inl it) λ _ _ it. inl it);
-      }
+mod _ {scene : Scene} {id : ThreadId} {location : Location}
+    (may : MayPublish scene id location) where
+  placed_collides : (other : Location) (address : ℕ)
+      → Has location address
+      → scene.Place address other.block
+      → Has other address
+      → collide location other ≡ true
+  placed_collides other address has placed also =
+      share_a_byte location other address
+        (may.holds.one_place address _ _
+          ((may.holds.settled location _ may.settled.1).placed address has) placed)
+        has also
 
-  pub no_held_conflict : (new : Access)
-      → HoldsNothing ledger id
-      → SeesConflicts (scene_of real.ram holds.ghost ledger).known id new
-      → (other : ThreadId) (it : Access) → ledger.Held other it
-      → conflict it new ≡ false
-  no_held_conflict new let_go sees other it held = is_false _ λ clash. let_go it (
-      subst⁻¹ (λ owner. ledger.Held owner it)
-        (only_own_held holds.coherent id other new it sees held clash) held)
+  only_location : (other : Location) (message : Message) (address : ℕ)
+      → scene.Settled other message
+      → Has other address
+      → Has location address
+      → other ≡ location
+  only_location other message address it also has = may.alone other message it (
+      placed_collides other address has ((may.holds.settled other message it).placed address also)
+        also)
 
-  mod _ (location : Location) (current : Bytes) where
-    pub base_at : Base holds.ghost ledger.history location current
-    base_at =
-        by_cases (holds.ghost.mail.pending location) (holds.ghost.mail.tail location) refl refl
-          (holds.mail.splits location)
-      where
-        by_cases : (pending : List Release) (tail : List Message)
-            → holds.ghost.mail.pending location ≡ pending
-            → holds.ghost.mail.tail location ≡ tail
-            → ledger.history.messages location ≡ map message_of pending ++ tail
-            → Base holds.ghost ledger.history location current
-        by_cases [] [] no_pending _ same = record {
-          first = record { access = 0; bytes = current; view = λ _. false; is_update = false };
-          older = [];
-          splits = rw (same, no_pending);
-          origin = inr (λ it. subst (IsAmong it) no_pending, refl, λ _. false≢true);
-        }
-        by_cases (it ∷ _) [] has_pending no_tail _ = absurd (
-            not_both (ap (λ list. get_elem? list 0) no_tail)
-              (holds.coherent.listed location it
-                (subst⁻¹ (IsAmong it) has_pending (inl refl))).settled.1)
-        by_cases [] (first ∷ older) has_pending has_tail same = record {
-          first = first;
-          older = older;
-          splits = rw (same, has_pending);
-          origin = inl (ap (λ list. get_elem? list 0) has_tail);
-        }
-        by_cases (_ ∷ _) (first ∷ older) has_pending has_tail same = record {
-          first = first;
-          older = older;
-          splits = rw (same, has_pending);
-          origin = inl (ap (λ list. get_elem? list 0) has_tail);
-        }
+  mod _ (new : Release) (stamp : ℕ) (patch : Patch) (flat : ℕ → ℕ) where
+    abbrev pub with_release : Scene
+    with_release = record scene {
+      known.released = assigned scene.known.released new.due (scene.known.views id);
+      Puts = AlsoPuts scene id new.due patch;
+      Firm =
+          λ other due it. scene.Firm other due it ⊎ ((other ≡ id) × (due ≡ new.due) × (it ≡ stamp));
+      Listed = λ other it. scene.Listed other it ⊎ ((other ≡ location) × (it ≡ new));
+      flat = flat;
+    }
 
-  mod _ {location : Location} {current : Bytes}
-      (base : Base holds.ghost ledger.history location current) where
-    mod _ (front back : List Release)
-        (splits : holds.ghost.mail.pending location ≡ front ++ back) where
-      pub front_is_listed : (it : Release)
-          → IsAmong it front
-          → IsListed (scene_of real.ram holds.ghost ledger) location it
-      front_is_listed it among =
-          holds.coherent.listed location it
-            (subst⁻¹ (IsAmong it) splits (among_front it front back among))
+  mod _ (due stamp : ℕ) (message : Message) (patch : Patch) (flat : ℕ → ℕ)
+      (carries : Carries scene.Means location message patch)
+      (is_fresh : (other : ThreadId) (theirs address n : ℕ)
+        → scene.Puts other theirs address n
+        → ¬ (theirs ≡ due) × (other ≡ id → theirs < due))
+      (has_access : get_elem? scene.known.accesses message.access ≡ some (atomic_at location true))
+      (is_unseen : Unseen scene.known id message.access due)
+      (has_view : (number : ℕ) → message.view number ≡ true → scene.known.views id number ≡ true)
+      (is_recent : stamp ≤ message.access) (is_store : message.is_update ≡ false) where
+    abbrev new : Release
+    new = record { due = due; thread = id; message = message }
 
-      pub back_is_listed : (it : Release)
-          → IsAmong it back
-          → IsListed (scene_of real.ram holds.ghost ledger) location it
-      back_is_listed it among =
-          holds.coherent.listed location it
-            (subst⁻¹ (IsAmong it) splits (among_back it front back among))
+    abbrev after : Scene
+    after = with_release new stamp patch flat
 
-      pub front_is_recent : (i : ℕ) (write : Message)
-          → get_elem? (map message_of front) i ≡ some write
-          → IsRecent tags write
-      front_is_recent i write found =
-          let it = among_messages front write (found_is_among _ i write found) in
-          let firm = (front_is_listed it.0 it.1).firm in
-          let position = has_tag holds.queue it.0.thread firm.1.0 firm.1.1 in
-          (it.0.thread, position.0, firm.1.0.tag, position.1,
-            omega (firm.2, firm.1.3, ap (λ (m : Message). m.access) it.2))
+    release_hides : Hides scene.known after.known λ owner theirs. owner ≡ id → theirs ≤ due
+    release_hides = record {
+      accesses = λ _ _ found. found;
+      unseen = λ owner number theirs _ matters unseen. record {
+        not_landed = unseen.not_landed;
+        by_others = unseen.by_others;
+        till_due = λ other it. elim (same_or_not other due) [
+          | inl same ↦ omega (matters (sym (
+                unseen.by_others id (
+                  ap (λ (view : View). view number)
+                    (sym (assigned_at scene.known.released (scene.known.views id) same))
+                  ∙ it))))
+          | inr differs ↦ unseen.till_due other (
+              ap (λ (view : View). view number)
+                (sym (assigned_off scene.known.released (scene.known.views id) differs))
+              ∙ it)
+        ];
+      };
+    }
 
-      pub regrouped : (tail : List Message)
-          → map message_of (holds.ghost.mail.pending location) ++ tail
-            ≡ map message_of front ++ (map message_of back ++ tail)
-      regrouped tail =
-          ap (λ list. list ++ tail) (ap (map message_of) splits ∙ map_joined message_of front back)
-          ∙ joined_twice (map message_of front) (map message_of back) tail
+    stays_unseen : Unseen after.known id message.access due
+    stays_unseen =
+        release_hides.unseen id message.access due (index_in_bounds _ message.access _ has_access)
+          (λ _. omega) is_unseen
 
-      pub front_is_unseen :
-          ((it : Release) → IsAmong it front → ¬ (it.thread ≡ id))
-          → (it : Message) → IsAmong it (map message_of front)
-          → ¬ (MayKnow holds.ghost.landed id ledger.history it.access) × (it.is_update ≡ false)
-      front_is_unseen foreign message among =
-          let it = among_messages front message among in
-          let listed = front_is_listed it.0 it.1 in
-          subst
-            (λ (m : Message).
-              ¬ (MayKnow holds.ghost.landed id ledger.history m.access) × (m.is_update ≡ false))
-            it.2
-            (elim [
-              | inl seen ↦ foreign it.0 it.1 (sym (listed.unseen.by_others id seen))
-              | inr seen ↦ listed.unseen.not_landed seen
-            ],
-              listed.shape.1)
+    new_is_listed : IsListed after location new
+    new_is_listed = record {
+      settled = may.settled;
+      has_bytes = may.has_bytes;
+      value = λ address has.
+          let found = carries.value address has in (found.0, inr (refl, refl, found.1), found.2);
+      is_late = λ other theirs address n has. elim [
+        | inl old ↦ elim (may.own_or_listed other theirs address n has old) [
+          | inl own ↦ inl ((is_fresh other theirs address n old).1 own)
+          | inr (it, listed, by, when) ↦ inr (it, inl listed, by, when)
+        ]
+        | inr (own, same, _) ↦ inr (new, inr (refl, refl), sym own, sym same)
+      ];
+      access = has_access;
+      unseen = stays_unseen;
+      view = λ number seen. (has_view number seen,
+          ap (λ (view : View). view number)
+              (assigned_at scene.known.released (scene.known.views id) {id = due} refl)
+            ∙ has_view number seen);
+      firm = (stamp, inr (refl, refl, refl), is_recent);
+      shape = (carries.trimmed, is_store);
+    }
 
-      abbrev pub pick_at :
-          ((it : Release) → IsAmong it front → ¬ (it.thread ≡ id))
-          → Pick holds.ghost.landed id ledger.history location current
-      pick_at foreign = record {
-        newer = map message_of front;
-        found = found_of back base.first;
-        older = older_of back base.first base.older;
-        splits =
-            base.splits
-            ∙ regrouped (base.first ∷ base.older)
-            ∙ ap (λ list. map message_of front ++ list)
-                (found_and_older back base.first base.older);
-        are_listed =
-            ap (take (length (map message_of front)))
-              (holds.mail.splits location ∙ regrouped (holds.ghost.mail.tail location))
-            ∙ take_left (map message_of front)
-                (map message_of back ++ holds.ghost.mail.tail location);
-        are_unseen = λ it among. (front_is_unseen foreign it among).0;
-        are_stores = λ it among. (front_is_unseen foreign it among).1;
-      }
-
-    mod _ (placed : (address : ℕ) → Has location address → ledger.Place address location.block)
-        (is_write : Bool)
-        (sees : SeesConflicts
-          (scene_of real.ram holds.ghost ledger).known
-          id
-          (atomic_at location is_write)) where
-      pub own_or_listed : (other : ThreadId) (due address n : ℕ)
-          → Has location address
-          → QueuePuts holds.ghost.queue other due address n
-          → (other ≡ id) ⊎ IsListedAt (scene_of real.ram holds.ghost ledger) location other due
-      own_or_listed other due address n has puts =
-          elim (holds.coherent.guarded other due address n (atomic_at location is_write) puts
-            (placed address has) has) [
-              | inl bars ↦
-                  inl (sym (only_own_bars id other due (atomic_at location is_write) sees bars))
-              | inr listed ↦ inr listed.1
+    old_is_listed :
+        (other : Location) (it : Release) → scene.Listed other it → IsListed after other it
+    old_is_listed other it listed =
+        let old = may.holds.listed other it listed in
+        let earlier = is_fresh it.thread it.due _ _ (listed_puts old).1 in
+        record {
+          settled = old.settled;
+          has_bytes = old.has_bytes;
+          value =
+              λ address has. let found = old.value address has in (found.0, inl found.1, found.2);
+          is_late = λ owner theirs address n has. elim [
+            | inl puts ↦ elim (old.is_late owner theirs address n has puts) [
+              | inl early ↦ inl early
+              | inr (release, also, by, when) ↦ inr (release, inl also, by, when)
             ]
-
-      pub base_is_settled :
-          HoldsNothing ledger id
-          → IsTrimmed location current
-          → MeansAt ledger location.addresses current ledger.flat
-          → IsSettled (scene_of real.ram holds.ghost ledger) location base.first
-      base_is_settled let_go trimmed agrees = elim base.origin [
-        | inl settled ↦ holds.coherent.settled location base.first settled
-        | inr (unlisted, same, blind) ↦ record {
-          placed = placed;
-          value = λ address has. (ledger.flat address,
-              final_of_same (UnlistedPuts scene.Puts (scene.Listed location) address)
-                (holds.coherent.flat address)
-                (λ _ _ puts. (puts, λ it listed _. unlisted it listed)) λ _ _ puts. puts.0,
-              subst⁻¹
-                (λ (bytes : Bytes).
-                  ledger.Means (bytes (address - location.addresses.start)) (ledger.flat address))
-                same (agrees address has));
-          view = λ number seen. absurd (blind number seen);
-          trimmed = subst⁻¹ (IsTrimmed location) same trimmed;
-          not_held = λ other it held wrote collides.
-              never_both
-                (plain_write_conflicts it (atomic_at location is_write) wrote
-                  (holds.coherent.held other it held).0 collides)
-                (no_held_conflict (atomic_at location is_write) let_go sees other it held);
+            | inr (own, same, found) ↦ inr (new,
+                inr
+                  (only_location other _ address old.settled.1 has (carries.within address n found),
+                    refl),
+                sym own, sym same)
+          ];
+          access = old.access;
+          unseen =
+              release_hides.unseen _ _ _ (index_in_bounds _ it.message.access _ old.access)
+                (λ own. omega (earlier.1 own)) old.unseen;
+          view = λ number seen. ((old.view number seen).0,
+              ap (λ (view : View). view number)
+                  (assigned_off scene.known.released (scene.known.views id) earlier.0)
+                ∙ (old.view number seen).1);
+          firm = (old.firm.0, inl old.firm.1, old.firm.2);
+          shape = old.shape;
         }
-      ]
 
-    -- A read finds the thread's own latest release, or else what has landed.
-    pub read_is_known : (front back : List Release)
-        → holds.ghost.mail.pending location ≡ front ++ back
-        → StartsWith (λ (it : Release). eqb it.thread id) back
-        → IsTrimmed location current
-        → IsTrimmed location (found_of back base.first).bytes
-          × ((number : ℕ)
-              → (found_of back base.first).view number ≡ true
-              → MayKnow holds.ghost.landed id ledger.history number)
-    read_is_known _ [] _ _ trimmed = elim base.origin [
-      | inl it ↦
-          let settled = holds.coherent.settled location base.first it in
-          (settled.trimmed, λ number seen. inr (settled.view number seen))
-      | inr (_, same, blind) ↦
-          (subst⁻¹ (IsTrimmed location) same trimmed, λ number seen. absurd (blind number seen))
-    ]
-    read_is_known front (it ∷ rest) splits own _ =
-        let listed = back_is_listed front (it ∷ rest) splits it (inl refl) in
-        (listed.shape.0,
-          λ number seen. inl (
-            ap (λ owner. ledger.history.views owner number)
-              (sym ((eqb-eq-true_iff it.thread id).0 own))
-            ∙ (listed.view number seen).0))
+    pub coherent_released :
+        ((address : ℕ)
+          → Final
+              (AnyPuts (AlsoPuts scene id due patch) address)
+              (scene.ram address)
+              (flat address))
+        → IsCoherent
+            (with_release (record { due = due; thread = id; message = message }) stamp patch flat)
+    coherent_released is_flat = record {
+      bounded = record {
+        views = may.holds.bounded.views;
+        landed = may.holds.bounded.landed;
+        released = λ other number it. elim (same_or_not other due) [
+          | inl same ↦ may.holds.bounded.views id number (
+              ap (λ (view : View). view number)
+                (sym (assigned_at scene.known.released (scene.known.views id) same))
+              ∙ it)
+          | inr differs ↦ may.holds.bounded.released other number (
+              ap (λ (view : View). view number)
+                (sym (assigned_off scene.known.released (scene.known.views id) differs))
+              ∙ it)
+        ];
+      };
+      one_place = may.holds.one_place;
+      flat = is_flat;
+      guarded = λ other theirs address n it. elim [
+        | inl puts ↦ λ placed has.
+            elim (may.holds.guarded other theirs address n it puts placed has) [
+              | inl bars ↦ inl (
+                  still_bars release_hides other theirs it
+                    (λ own. omega ((is_fresh other theirs address n puts).1 own)) bars)
+              | inr (is_atomic, (release, listed, by, when)) ↦
+                  inr (is_atomic, (release, inl listed, by, when))
+            ]
+        | inr (own, same, found) ↦ λ placed has.
+            elim (true_or_false (conflict (atomic_at location true) it)) [
+              | inl clash ↦ inl (message.access, atomic_at location true, has_access, clash,
+                  subst⁻¹ (λ owner. Unseen after.known owner message.access theirs) own
+                    (subst⁻¹ (Unseen after.known id message.access) same stays_unseen))
+              | inr spared ↦
+                  let parts =
+                    spared_is_atomic location it
+                      (placed_collides it.location address (carries.within address n found) placed
+                        has)
+                      spared in
+                  inr (parts.0, (new, inr (parts.1, refl), sym own, sym same))
+            ]
+      ];
+      loose_alone = λ one two first second address a b. elim [
+        | inl mine ↦ elim [
+          | inl theirs ↦ elim (may.holds.loose_alone one two first second address a b mine theirs) [
+            | inl same ↦ inl same
+            | inr firm ↦ inr (firm.0, inl firm.1)
+          ]
+          | inr (own, _, found) ↦
+              elim (may.own_or_listed one first address a (carries.within address b found) mine) [
+                | inl also ↦ inl (own ∙ sym also)
+                | inr (release, listed, by, when) ↦
+                    let firm = (may.holds.listed location release listed).firm in
+                    inr (firm.0,
+                      inl (
+                        subst (λ owner. scene.Firm owner first firm.0) by
+                          (subst (λ it. scene.Firm release.thread it firm.0) when firm.1)))
+              ]
+        ]
+        | inr (own, same, _) ↦ λ _. inr (stamp, inr (own, same, refl))
+      ];
+      held = λ other it held. ((may.holds.held other it held).0,
+          still_secret release_hides other it
+            (λ _ own. absurd (may.let_go it (subst (λ owner. scene.Held owner it) own held)))
+            (may.holds.held other it held).1);
+      held_apart = may.holds.held_apart;
+      held_calm = λ one other it theirs address n held placed has. elim [
+        | inl puts ↦ may.holds.held_calm one other it theirs address n held placed has puts
+        | inr (_, _, found) ↦ absurd (
+            may.not_held one it held (
+              collide_commutes it.location location
+              ∙ placed_collides it.location address (carries.within address n found) placed has))
+      ];
+      settled = λ other settled it.
+          let old = may.holds.settled other settled it in
+          record {
+            placed = old.placed;
+            value = λ address has.
+                let found = old.value address has in
+                (found.0,
+                  final_of_same (UnlistedPuts after.Puts (after.Listed other) address) found.1
+                    (λ theirs n puts. ((puts.0.0, inl puts.0.1),
+                      λ release. elim [
+                        | inl listed ↦ puts.1 release listed
+                        | inr same ↦ λ equal.
+                            (is_fresh _ theirs address n puts.0.1).0
+                              (sym equal ∙ ap (λ (r : Release). r.due) same.1)
+                      ]))
+                    λ theirs n puts. elim puts.0.1 [
+                      | inl earlier ↦
+                          ((puts.0.0, earlier), λ release listed. puts.1 release (inl listed))
+                      | inr (_, same, value) ↦ absurd (
+                          puts.1 new
+                            (inr
+                              (only_location other settled address it has
+                                  (carries.within address n value),
+                                refl))
+                            (sym same))
+                    ],
+                  found.2);
+            view = old.view;
+            trimmed = old.trimmed;
+            not_held = old.not_held;
+          };
+      listed = λ other it. elim [
+        | inl listed ↦ old_is_listed other it listed
+        | inr same ↦
+            subst⁻¹ (λ place. IsListed after place it) same.0
+              (subst⁻¹ (IsListed after location) same.1 new_is_listed)
+      ];
+    }
 
-    pub read_is_seen : (front back : List Release)
-        → holds.ghost.mail.pending location ≡ front ++ back
-        → ((it : Release) → IsAmong it front → ¬ (it.thread ≡ id))
-        → StartsWith (λ (it : Release). eqb it.thread id) back
-        → IsSettled (scene_of real.ram holds.ghost ledger) location base.first
-        → ((other : ThreadId) (due address n : ℕ)
-            → Has location address
-            → QueuePuts holds.ghost.queue other due address n
-            → (other ≡ id) ⊎ IsListedAt (scene_of real.ram holds.ghost ledger) location other due)
-        → MeansAt ledger location.addresses (found_of back base.first).bytes (seen_by real id)
-    read_is_seen front back splits foreign starts settled others address has =
-        let found = by_cases back splits starts in
-        subst (ledger.Means ((found_of back base.first).bytes (address - location.addresses.start)))
-          (final_is_unique found.1 (seen_is_final holds.queue id real.ram address)
-            λ due a b one two.
-              (queue_is_orderly holds.queue id id due address address a b one two).1 refl)
-          found.2
-      where
-        by_cases : (list : List Release)
-            → holds.ghost.mail.pending location ≡ front ++ list
-            → StartsWith (λ (it : Release). eqb it.thread id) list
-            → (n : ℕ) × Final (λ due m. scene.Puts id due address m) (real.ram address) n
-              × ledger.Means
-                  ((found_of list base.first).bytes (address - location.addresses.start))
-                  n
-        by_cases [] parts _ =
-            let value = settled.value address has in
-            (value.0,
-              final_of_same (λ due m. scene.Puts id due address m) value.1
-                (λ due n puts. elim (others puts.0.0 due address n has puts.0.1) [
-                  | inl own ↦ subst (λ owner. scene.Puts owner due address n) own puts.0.1
-                  | inr (it, listed, _, when) ↦ absurd (puts.1 it listed when)
-                ])
-                λ due n puts. ((id, puts),
-                  λ it listed when.
-                    elim (among_parts it front [] (subst (IsAmong it) parts listed)) [
-                      | inr never ↦ never
-                      | inl among ↦
-                          let theirs = (listed_puts (holds.coherent.listed location it listed)).1 in
-                          foreign it among (
-                            holds.queue.apart it.thread id theirs.0 puts.0 theirs.1 puts.1
-                              (theirs.2 ∙ when ∙ sym puts.2))
-                    ]),
-              value.2)
-        by_cases (first ∷ rest) parts own =
-            let listed = back_is_listed front (first ∷ rest) parts first (inl refl) in
-            let value = listed.value address has in
-            let sorted =
-              (sorted_parts LandsAfter front (first ∷ rest)
-                (subst (IsSorted LandsAfter) parts (holds.mail.sorted location))).1 in
-            (value.0,
-              inl (first.due,
-                subst (λ owner. scene.Puts owner first.due address value.0)
-                  ((eqb-eq-true_iff first.thread id).0 own) value.1,
-                λ due n puts. elim (listed.is_late id due address n has puts) [
-                  | inl early ↦ omega
-                  | inr (it, also, by, when) ↦
-                      elim (among_parts it front (first ∷ rest) (subst (IsAmong it) parts also)) [
-                        | inl among ↦ absurd (foreign it among by)
-                        | inr (inl same) ↦ omega (ap (λ (r : Release). r.due) same)
-                        | inr (inr among) ↦ omega (sorted.0 it among)
-                      ]
-                ]),
-              value.2)
+  abbrev pub with_update : Message → Patch → (flat : ℕ → ℕ) → Scene
+  with_update message patch flat = record scene {
+    ram = patched patch scene.ram;
+    Settled = λ other it.
+        (scene.Settled other it × ¬ (other ≡ location)) ⊎ ((other ≡ location) × (it ≡ message));
+    flat = flat;
+  }
+
+  pub coherent_updated : (message : Message) (patch : Patch) (flat : ℕ → ℕ)
+      → Carries scene.Means location message patch
+      → ((due address n : ℕ) → ¬ (scene.Puts id due address n))
+      → ((number : ℕ) → message.view number ≡ true → scene.known.landed number ≡ true)
+      → ((address : ℕ)
+          → Final (AnyPuts scene.Puts address) (patched patch scene.ram address) (flat address))
+      → IsCoherent (with_update message patch flat)
+  coherent_updated message patch flat carries is_drained has_view is_flat =
+      let after = with_update message patch flat in
+      let is_settled : IsSettled after location message = record {
+        placed = (may.holds.settled location _ may.settled.1).placed;
+        value = λ address has.
+            let found = carries.value address has in
+            (found.0,
+              inr
+                (λ due n puts. elim (may.own_or_listed puts.0.0 due address n has puts.0.1) [
+                  | inl own ↦
+                      is_drained due address n
+                        (subst (λ owner. scene.Puts owner due address n) own puts.0.1)
+                  | inr (release, listed, _, when) ↦ puts.1 release listed when
+                ],
+                  patched_at patch scene.ram address found.1),
+              found.2);
+        view = has_view;
+        trimmed = carries.trimmed;
+        not_held = λ other it held _. may.not_held other it held;
+      } in
+      record {
+        bounded = may.holds.bounded;
+        one_place = may.holds.one_place;
+        flat = is_flat;
+        guarded = may.holds.guarded;
+        loose_alone = may.holds.loose_alone;
+        held = may.holds.held;
+        held_apart = may.holds.held_apart;
+        held_calm = may.holds.held_calm;
+        settled = λ other settled. elim [
+          | inr same ↦
+              subst⁻¹ (λ place. IsSettled after place settled) same.0
+                (subst⁻¹ (IsSettled after location) same.1 is_settled)
+          | inl (it, differs) ↦
+              let old = may.holds.settled other settled it in
+              record {
+                placed = old.placed;
+                value = λ address has.
+                    let found = old.value address has in
+                    elim (none_or_some (patch address)) [
+                      | inl empty ↦ (found.0,
+                          final_of_equal (patched_off patch scene.ram address empty) refl found.1,
+                          found.2)
+                      | inr (n, value) ↦ absurd (differs (
+                            only_location other settled address it has
+                              (carries.within address n value)))
+                    ];
+                view = old.view;
+                trimmed = old.trimmed;
+                not_held = old.not_held;
+              }
+        ];
+        listed = λ other it listed.
+            let old = may.holds.listed other it listed in
+            record {
+              settled = elim (same_location_or_not other location) [
+                | inl same ↦ (message, inr (same, refl))
+                | inr differs ↦ (old.settled.0, inl (old.settled.1, differs))
+              ];
+              has_bytes = old.has_bytes;
+              value = old.value;
+              is_late = old.is_late;
+              access = old.access;
+              unseen = old.unseen;
+              view = old.view;
+              firm = old.firm;
+              shape = old.shape;
+            };
+      }
+
+-- A store that lands before one of some others, or in memory, makes no difference to their last.
+pub final_hidden :
+    {Stores : ℕ → ℕ → Type 0} {first last : ℕ} (More : ℕ → ℕ → Type 0) (start due n : ℕ)
+    → Final Stores first last
+    → Stores due n
+    → ((other m : ℕ) → Stores other m → More other m)
+    → ((other m : ℕ) → More other m → Stores other m ⊎ other ≤ due)
+    → Final More start last
+final_hidden _ _ _ _ (inr (never, _)) puts _ _ = absurd (never _ _ puts)
+final_hidden _ _ due n (inl (latest, last_puts, is_last)) puts to from = inl (latest,
+    to _ _ last_puts,
+    λ other m it. elim (from other m it) [
+      | inl old ↦ is_last other m old
+      | inr early ↦ omega (is_last due n puts)
+    ])

@@ -1,13 +1,29 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-set -e
-cd "$(dirname "$0")"
+# env.sh [COMMAND...] runs a command, or else a shell, with the antt in ANTT_HOME, a folder with lib
+# and either bin/antt or target/release/antt.
+# Sourcing this file would end or replace the caller's shell.
+(return 0 2> /dev/null) && { echo "Run env.sh as a command, not with source or sh." >&2; return 1; }
+set -eo pipefail
 
-(cd x86/lean && lake build)
-(cd x86-user/lean && lake build)
-[[ $(uname -sm) != "Linux x86_64" ]] || (cd x86-run && lake build)
-(cd x86-demo && lake build)
-antt check x86/antt/X86
-antt check x86-user/antt/X86User
-echo "All builds and checks passed."
+# The antt projects mount their libraries through this link.
+link=$(dirname "$0")/antt.lib
+if [[ -n $ANTT_HOME ]]; then
+  bin=$ANTT_HOME/bin
+  [[ -x $bin/antt ]] || bin=$ANTT_HOME/target/release
+  [[ $ANTT_HOME == /* && -x $bin/antt && -d $ANTT_HOME/lib/native ]] ||
+    { echo "ANTT_HOME is $ANTT_HOME. Unset it, or give the absolute path of a folder with lib/native, and bin/antt or target/release/antt." >&2; exit 1; }
+  PATH=$bin:$PATH
+  [[ $link -ef $ANTT_HOME/lib ]] || { rm -f "$link"; ln -sfn "$ANTT_HOME/lib" "$link"; }
+elif [[ ! -e $link && ${1:-antt} == antt ]]; then
+  echo "antt will not find its libraries: set ANTT_HOME and run env.sh again to link them." >&2
+fi
+
+if (($#)) && ! type -P -- "$1" > /dev/null; then
+  echo "There is no command $1. For Lean, install elan. For antt, set ANTT_HOME." >&2
+  echo "usage: env.sh [COMMAND...]" >&2
+  exit 127
+fi
+(($#)) || echo "New shell with antt from ${ANTT_HOME:-PATH}. Type exit to leave." >&2
+exec "${@:-${SHELL:-sh}}"

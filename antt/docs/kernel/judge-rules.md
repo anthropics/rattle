@@ -1,166 +1,86 @@
-# antt-judge: from the theory's ids to the code
+# antt-judge
 
-`theory.md`, `theory-data.md` and `theory-universe.md` state the theory as numbered rows, and `theory-index.md` names the rules inside a row. This page says where `kernels/judge/src` states each. What saves time or memory on the way is in `judge.md`.
-Long runs state δ, β, ι, `let`, projection, hypotheses and the operations' answers a second time: code.rs lowers them and run.rs runs them (`judge.md`, "Lowered code"). The lines name those places after "in code".
+`kernels/judge` is a kernel for finished terms. It decides the theory of `theory.md`, `theory-data.md` and `theory-universe.md`, with typed conversion, and answers yes, no, or that it met a limit.
+Its calls and their bytes: `wire.md`. It has no metavariables, prints no term, and links no other crate of AnTT. `proved.md` is of the second kernel behind the same wire, which was written from this one's code: it is a check on this one's rules only where its proof speaks. The natives follow `crates/antt-native`. The rules for `coe` and `hcom` are the texts of the reference checker, which is not published.
 
-## Sections 2 to 7, 9 and 10, and Δ1, Δ2, Δ5 to Δ7
+## What a yes rests on
 
-| id | where |
-|---|---|
-| F1, L3, T2, J8.a1, J8.a2, J8.a3, J9.q, J9.w, J9.w2, K0, K1, K2, K3, K4, K5, K6, K11, K12, 9.3 | none: the framework, laws of the decided relation, or claims about a kernel |
-| F6 | congruence, as far as it is a rule here: conv.rs `alike`, `one_layer`, `spines`, `principals`, `arguments`, `coercions`, `as_functions` |
-| F2, F5, J1.f, T1, T1.f, T4.2, R2, R6 | check.rs `sort_of`, `Sort`; two elements of a universe are compared as types: conv.rs `heads` |
-| F3, F7, J2.f, J3.f, J4.f, J5.f, R1 | check.rs `sort_of_form`, the arm at Π, with `with_level`; for a definition also `definition` |
-| F4, J6.f | check.rs `sort_of_form`, the arm at a subtype |
-| I1, C1, L4, J9.v2, J9.v3 | by the text: load.rs `read` (places), `walk` (classes of variables; a proof variable stands nowhere); as an argument: check.rs `argument`; the values: cube.rs `eval_cube` |
-| C2.1, J0.p, J9.s4 | check.rs `argument`, the arm at [φ]: the proof is `*`, and φ is ⊤ |
-| C3.1 | cof.rs `equivalent`, `entails` |
-| C4.1, C8.1, C8.2, J0.2a, J0.2b, J0.4b | cof.rs `cof_eq`; a cofibration holds when it is ⊤: cube.rs `holds` |
-| C4.2, J0.1, J0.4a, J0.5b, J0.5c | cof.rs `split`, `equate`: an assumed clause becomes a substitution; subst.rs `subst` |
-| C5 | cof.rs `for_all` |
-| C6.1, C6.2, J0.5a | cof.rs `cof_and`, `split` |
-| C7.1, C7.2, J0.6a, J0.6b | cof.rs `cof_or` |
-| C9 | load.rs `reference`; cube.rs `eval_cube`, the arms at a symbol |
-| C10 | held.rs `install_symbol`, `symbol_holds`, `assume_all`, `join` |
-| L1, J0.7a, J0.7b, J0.c5, R3 | cof.rs `clauses`, and the loops over them: check.rs `under`, conv.rs `under_each`, `cover`. With no clause nothing runs |
-| L2.f, L6, X1-elem | check.rs `check_cube`, the arm at a system: `covered`, `partial_element`, `overlaps` |
-| L2.1, L2.2, L2.3, X1-face, X1-η | cube.rs `eval_cube`, the arm at a system, with `first_face` |
-| L5, X1-form, J7.f | check.rs `sort_of_form`, the arm at a system |
-| X1-ext, J8.c2, J8.c3, J8.c4, J8.c5 | conv.rs `heads`, the arm at two Π |
-| T3, J8.b | conv.rs `conv_ty`, `heads`; equal levels have one id: level.rs `level` |
-| T4.1 | check.rs `infer_other`, the arm at a universe |
-| T5.1, T5.2, T5.3 | level.rs `level`, `level_succ`, `level_max`; scope and number: load.rs `reference`, `build_under`, `universe`; the bound on what is written: load.rs `level`, check.rs `composite` |
-| T5.4 | level.rs `fits_in` |
-| T5.5, T5.6 | level.rs `inst_level`, `inst_levels`; eval.rs `lenv_of`; in a declaration its parameters stand for themselves: check.rs `EMPTY` |
-| T6 | check.rs `kan_type`, `kan_operand` |
-| J0.c1, J0.c2, J0.c3, J0.c4 | check.rs `EMPTY`, `assume`, `define`; conv.rs `bound` |
-| J0.3, J8.c7, J8.e | none: a system has computed, and a universe is one value, before anything is compared |
-| J2.i, J3.i, J4.i, J5.i | check.rs `check_form`, the two arms at λ, with `binder_for`; `definition` |
-| J2.e, J3.e, J4.e, J5.e | check.rs `infer_app`, `argument` |
-| J2.β, J3.β, J4.β, J5.β | eval.rs `apply_now`, `beta`; in code: code.rs `go` |
-| J2.η, J3.η, J4.η, J5.η | conv.rs `eta`, the arm at Π |
-| J6.i | check.rs `check_cube`, the arm at `in_s` |
-| J6.e | check.rs `infer_cube`, the arm at `out_s` |
-| J6.β, J6.1 | cube.rs `out_s`, with `type_of` |
-| J6.η | conv.rs `eta`, the arms at a subtype |
-| J8.d | conv.rs `heads`, the arm at two subtypes, with `cover` |
-| J8.f | see X1-face, X1-η, X1-ext |
-| J8.1 | check.rs `check`, its last line; `carries` |
-| J9.v1 | check.rs `infer`, the arm at a variable, with `type_of_index` |
-| J9.s1 | eval.rs `run`; close.rs `close`, `enter` |
-| J9.s2, J9.s3 | subst.rs `subst`, `rebuild` |
-| H1, H4.2, H6 | check.rs `infer_cube`, the arm at `hcom`, with `tubes` |
-| H2, H4.1, H5 | check.rs `infer_cube`, the arm at `coe` |
-| H3, H3.1 | no code: `com` is written out in kan.rs `FillCom`, `CoeExt`, `CoeVAcross`, `CoeComposite`, `ElimFHCom`, and in data.rs `read_anew` |
-| H5.1 | cube.rs `coe`; before the parts are made, `eval_cube` |
-| H5.2, H5.3 | cube.rs `hcom`, `live`; before the parts are made, `eval_cube` |
-| Δ1 | door.rs `define`, `typed`; check.rs `definition` |
-| Δ1.1 | check.rs `constant`; eval.rs `def_type` |
-| Δ1.2 | eval.rs `call_anew`, `unfold`; shape.rs `open_body`; a body that is another reference: eval.rs `see_through`; in code: code.rs `go_def`, run.rs `look`; when: conv.rs `unfold_pair` |
-| Δ2.1, Δ2.5 | check.rs `let_bound`, called by `check_form`, `infer_other` and `sort_of_form` |
-| Δ2.2, Δ2.4, Δ2.6, R7 | eval.rs `run`, the arms at `let` and `the` |
-| Δ2.3 | check.rs `infer_other`, the arm at `the` |
-| Δ5 | axioms, trust and late bodies: door.rs `part`, `define`, `admit`; gifts and their circles: reads.rs `may_give`, `give`, `lead_to`; bindings: bind.rs `bind_sort`, `bind_op`; literals: load.rs `literal`, native.rs `peel`, `fold`, `literal`, and against constructors force.rs `as_con`; answers: native.rs `operate`, `answer`, `answer_at_sight`, eval.rs `method_at_sight`; in code: native.rs `short_answer`, `at_literals`, `digits`, run.rs `native`, `compare` |
-| Δ6, Δ6.2 | held.rs `install_seal`, `conjunction`; door.rs `typed`; check.rs `subtype` |
-| Δ6.1 | held.rs `reference_type`; shape.rs `unfolds`, `opens`; shut, it is rigid: eval.rs `call_anew` |
-| Δ7 | held.rs `install_symbol`, `conjunction` |
-| 9.1, R4, R5 | the modes: check.rs `sort_of`, `check`, `infer`, `argument`; what is never inferred: the last arm of `infer_cube` |
-| 9.2 | term.rs `Node`; load.rs `read`, `build`. No tag stands for a metavariable |
-| 9.4 | check.rs `sort_of`, `type_or_pretype`; the type of a neutral: cube.rs `type_of`; the type of a comparison: conv.rs `How`, `made` |
+- The crate's own code, rustc and std, `num-bigint`, and `libc` for the reservations of address space in `src/raw.rs`, the file with the `unsafe` code. Its four calls that write the store of terms, or take a word as atomic, are `unsafe`, and `src/term.rs` answers for them: a word is written only when no node in it is in use (the row on drafts). Its safe functions lean on one habit: a machine hands out no borrow of its memory. Miri has judged the file's own tests, and the gate holds it to that state (`kernels/judge/miri.sh`).
+- Unwinding: a limit is a panic that the door catches, so the crate must not be built with `panic = "abort"`.
+- What the caller adds on trust, which is held to the grammar of `raw-terms.md` and to the rules of shape, and is not typed. Of a body that is given on trust that is the caller's word that it has the declared type, as when the same term was judged before.
+- That a promised body does not lead back to its definition: the caller's doors test it (`Globals::keep`, `Kept::install`); the kernel tests it again when the body is given. For part 9 it asks that the term names earlier items alone; that none of these is given a body which names the definition is the doors' again.
+- The extensions `nat`, `char` and `string` once they are bound: their answers are computed in `src/native.rs` and are not compared with the checked bodies (`../native-extensions.md`).
+- That what it derives from a data declaration is what the theory says (`theory-data.md`, S11). Of a declaration that is checked, a task apart types the derived types and both sides of each eliminator's rules, a rule with dimensions as a cube, and answers `Internal` if they fail; that task has 2¹⁷ steps at most, and a limit in it says nothing. The proved kernel types each eliminator's methods in every build.
 
-## Section 8, and sections 14 to 16
+A hypothesis is split into clauses, and the solution of each is substituted into all that is in hand, symbols too. So a value assumes nothing, and means the same wherever it is met. Most contracts below lean on that.
 
-| id | where |
-|---|---|
-| P1.f, P2 | see F3; as a term, check.rs `infer`, the arm at Π |
-| P1.i, P1.e, P1.β, P1.η | see J2.i, J2.e, J2.β, J2.η |
-| P3.f | check.rs `infer_other`, the arm at a record type; declared: see Δ4a |
-| P3.i | check.rs `check_form`, the arm at a record, with `open_record`, `tuple` |
-| P3.e | check.rs `infer_proj`; cube.rs `field_type` |
-| P3.β | eval.rs `proj`; in code: run.rs `field` |
-| P3.η | conv.rs `eta`, the arm at a record type, with `entries_equal`; `has_one_element` |
-| P4.f | check.rs `infer_cube`, the arm at an extension type |
-| P4.i | check.rs `check_cube`, the arm at ⟨ī⟩ |
-| P4.e | check.rs `infer_cube`, the arm at `@`, with `open_ext` |
-| P4.β | cube.rs `ext_app`; on a face of its type: `on_a_face`, with `type_of` |
-| P4.η | conv.rs `eta`, the arm at an extension type |
-| P4.q | conv.rs `heads`, the arm at two extension types, with `cover` |
-| P5 | see T4.1, T4.2 |
-| P6.f | check.rs `v_formation`; two V types: conv.rs `v_types` |
-| P6.1, P6.2 | cube.rs `v_type`; before the parts are made, `eval_cube` |
-| P6.i | check.rs `check_cube`, the arm at `vin` |
-| P6.3, P6.4 | cube.rs `vin`; before the parts are made, `eval_cube` |
-| P6.e | check.rs `infer_cube`, the arm at `vproj` |
-| P6.5, P6.6, P6.β | cube.rs `vproj`, `equiv_app`; before the parts are made, `eval_cube` |
-| P6.η | conv.rs `eta`, the arm at a V type |
-| P7.f | written: see H1; carried: check.rs `composite`; two composites: conv.rs `composites` |
-| P7.1, P7.2 | see H5.2, H5.3 |
-| P7.i | check.rs `check_cube`, the arm at `box` |
-| P7.3, P7.4 | cube.rs `mk_box`; before the parts are made, `eval_cube` |
-| P7.e | check.rs `infer_cube`, the arm at `cap` |
-| P7.5, P7.6, P7.β | cube.rs `cap`; before the parts are made, `eval_cube` |
-| P7.η | conv.rs `eta`, the arm at a composite type |
-| HΠ.1 | kan.rs `CoePi`, `CoeArrow`, chosen by `compute_coe` |
-| HΠ.2 | kan.rs `HComPi`, chosen by `compute_hcom` |
-| HR.1, M4 | kan.rs `compute_coe`, the arm at a record type, with `moved_entry`, `push_moved` |
-| HR.2, M5, M6 | kan.rs `compute_hcom`, its last arm, with `filler`, `FillHCom`, `FillCom` |
-| HE.1a, HE.1b | kan.rs `CoeExt`, `CoeExtFree` |
-| HE.2 | kan.rs `HComExt` |
-| HT.1 | kan.rs `compute_coe`, its first arm; cube.rs `coe` |
-| HT.2 | kan.rs `compute_hcom`, at its head |
-| M1 | check.rs `telescope`, and the loop at a record type in `infer_other` |
-| M2 | check.rs `tuple`; conv.rs `conv_tele`, `entries_equal` |
-| M3 | none: notation |
-| EQ1, EQ2, EQ3 | text.rs `BUILT_IN`; kan.rs `equiv_type`; the fiber again in `CoeVAlong` |
-| HV1 | kan.rs `HComV` |
-| HV2, HV3, 15.4 | kan.rs `CoeVAcross`; `CoeVAlong`, `CoeVToOne`; chosen by `compute_coe`, the arm at a V type |
-| HU1 | kan.rs `HComComposite` |
-| HU2, 16.2, 16.3 | kan.rs `CoeComposite`, with its arguments from `compute_coe`, the arm at a composite type; cof.rs `for_all` |
+## The devices
 
-## Sections 17 to 21, and Δ3, Δ4
+Each saves time or memory, and can change a verdict if it is wrong. The build of `tools/cfg/plain-way.toml` turns off each that names a plain way, and a yes or a no must not change; the others stay on. That of `tools/cfg/lower-at-once.toml` sends small texts through lowered code.
 
-| id | where |
-|---|---|
-| S1, S2 | check.rs `data`, `telescope`; over the table before it: load.rs `data`, `root` |
-| S3, S4, S5 | scope, and no constant of the declaration: load.rs `data`, `root`; counts: data.rs `derive`; types: check.rs `data` |
-| S6 | data.rs `face_equations` |
-| S7, B1, B2, B3, B4, B5, B6 | data.rs `read_anew`, arm by arm, with `external`, `dim`, `keeps_off`, `earlier`, `motive_at`, `method_at` |
-| B1ᴰ, B2ᴰ, B3ᴰ, B4ᴰ, B5ᴰ, B6ᴰ | what the same arms give |
-| S8, S9, BT1, BT2, BT3, BT4, BT5, BT6 | check.rs `data`, its last loop: `partial_element` at the target, by the ordinary rules |
-| S10 | data.rs `con`, the field `dependent` |
-| S11, K7, K8 | door.rs `admit`, check.rs `derived`, data.rs `rules_of` |
-| 17.2 | data.rs `derive`, the fields `plain` and `closed` |
-| 18.1 | none: the faces are typed with the whole declaration in the table |
-| N1, R8 | data.rs `derive`; check.rs `constant`; eval.rs `declared`, `saturate`; two data types: conv.rs `constants` |
-| N2, R9, K9 | check.rs `check_form`, the arm at a constructor; two constructors: conv.rs `fields` |
-| N3 | data.rs `con`, the field `path` |
-| N4 | cube.rs `path_con` |
-| N5, R11 | check.rs `infer_cube`, the arm at `coe` and `fcoe`; cube.rs `fcoe` |
-| N6, R12 | check.rs `infer_cube`, the arm at `tcoe`; kan.rs `tcoe`, `tcoe_type`; the class of the line: load.rs `read`, `walk` |
-| N7, 19.1 | data.rs `elim_type`, `shared`, `family`, `method`, `over` |
-| 19.3 | data.rs `con`, the field `hypothesis`; force.rs `hypothesis`, close.rs `fetch`; in code: code.rs `chosen`, run.rs `hyp` |
-| E1 | force.rs `elim_on`, `elim_text`, `iota`, `unroll`; in code: code.rs `case`, run.rs `select`, `chosen`, `recur` |
-| E2 | cube.rs `elim_cube`, its last arm |
-| E3 | kan.rs `ElimFHCom`, `RecFHCom`, chosen by cube.rs `elim_cube` |
-| E4 | kan.rs `ElimFCoe` |
-| E5 | conv.rs `eta`, the arm at a data type; `has_one_element`; under an eliminator: `take_nothing` |
-| 19.4, 20.1 | none: notation |
-| G1 | kan.rs `hcom_plain`, with `filler`; applied to the end: `ground`, `computed_tree` |
-| G2 | kan.rs `compute_hcom`, the arm at a data type |
-| G3 | kan.rs `compute_coe`; cube.rs `coe` |
-| G4 | kan.rs `CoeData` |
-| G5 | kan.rs `tcoe`, `compute_coe`, `compute_tcoe` |
-| G6 | kan.rs `TCoeFHCom` |
-| G7 | kan.rs `TCoeFCoe` |
-| G8 | kan.rs `TCoePoint`, `TCoePath`, `TCoePathFree`, with `stage`, chosen by `compute_tcoe` |
-| R10 | see H1, H2 |
-| R13, Δ3, Δ3a, P8 | door.rs `admit`: load.rs `data`, data.rs `install`, check.rs `item` |
-| K10 | conv.rs `spines`, `heads`: what they read of two frames, and of two path constructors |
-| Δ4, Δ4a | door.rs `admit`: load.rs `record`, data.rs `install`, check.rs `item` |
-
-## Section 12, the departures from the thesis
-
-| id | where |
-|---|---|
-| D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D25, D26 | at the rows that each names |
-| D24 | limit.rs `Meter`, `limit`; door.rs `task` |
+- **One word for equal parts** (machine.rs `commit`). An object is returned in place of a new one only if header and parts are equal word by word, so it is the same value, and its cells hold only what that value came to. It is looked for beside its youngest part, then, unless a bit beside that part says that it was never put there, in tables that forget by counts alone (the newest, those found again, the others; what `keep` was given stays, with as much of what it is made of as its cost pays for, and so does a wide object, and these take no room from the others); a search that goes through 256 rows finds nothing. Plain: off.
+- **Flat closures** (close.rs). A closure holds the values of exactly the free variables of its node, and of levels and symbols what the node's flags say that it reads. Entering it gives each of those variables its value and leaves the frame's other places unread.
+- **`later`** (close.rs). An argument is evaluated when it is met only if that unfolds nothing and its text is small; else it is a thunk. Either way the value is the term's. A constructor's field is made the same way: one that applies a function, matches or is large waits. The value is the same; such cells take under a tenth of the heap on real text, and code forces a chain of them off the thread's stack.
+- **Put off** (eval.rs `apply`, `proj`; force.rs `uncover`). An application or a field of a thunk that has no value yet is a cell for that application or field, unless a head form is wanted; where one is wanted in a task that has done some work, so is the application of a closure or of cases. It stands for its value as a thunk does.
+- **A task's own lists** (term.rs `begin_task`). Levels and lists that a task computes past a count are found by that task alone, which looks among them first, and their room is used again. All levels that an item's terms hold last from its admission on, so equal levels have one id in a task.
+- **Cells** (force.rs). The cell of a value that waits holds an equal value that its own computation gave: the head form, or a form on the way to it, which waits in its turn; a second cell holds one step. A value assumes nothing, so a cell is right wherever the value is met.
+- **What is kept** (value.rs `kept`; audit.rs). What a cell, a row or a constant of code holds names no variable (a level with its type), dimension, cofibration variable or set of symbols that the words of its owner or key do not reach, since it is made of those words and of their cells alone: of the run of another word nothing is taken but a result that is one word and names nothing. Every build asserts this of the flags, which tell levels apart modulo four; `antt_lower_at_once` asserts it exactly, within a bound. Beside that, conversion takes two variables for one only if their types are equal too, and two calls for alike only under one set. A kept result holds no word that waits and that its key has dropped: such a word has a type, which no name shows.
+- **Lowered code** (code.rs, code/lazy.rs; run.rs). A text that a task has run a few times, or that code calls, becomes code that computes the head form which eval.rs gives for the same text, captured values, levels and symbols: β, ι, lets and projections of what is written are done as it is lowered, what a path does not use is not made, and any form that it does not know goes to eval.rs. Code is the task's own, is found under text or definition, levels, symbols and number of arguments whole, is charged to it, and goes when it ends; past bounds on a path, an entry and a task (`FUEL`, `COPIES`, `ENOUGH`) nothing is put in place or copied. Plain: off; `antt_lower_at_once` lowers at the first use.
+- **Frames and records** (run.rs; raw.rs `Window`). What waits for a head form is a record on the machine's own stack, which says where the result goes; a value whose rule needs the head form of a part first is looked at again when that has come. A frame is a window on the stack that begins at a place cut to it, and code has an array of its own, so that no word of either leads out of its array; plain: only the four fixed words are run, and parts are forced by eval.rs.
+- **Definitions in place** (code.rs `go_def`, `fits`). A small body that is open where these symbols hold is lowered in place of its call and noted as read. An argument stays a text until the path needs its head form, once, or its value.
+- **Constants of code** (code.rs `go_const`; code/lazy.rs). A closed text, and an object or call all of whose parts are constants, is made as the block is lowered and stands in the code. It is forced then only if the block is sure to force it next; what it came to selects fields, cases and callees.
+- **Cases in place** (code.rs `case`, `may_recur`). Cases none of whose methods names a hypothesis are a branch in the frame, and the hypotheses are not made; the mask of a text holds every variable that occurs.
+- **Code that writes itself** (run.rs `PROJ`, `RECURS`). A projection keeps the labels and the place that it last found, and uses the place only at those labels; a test that only decided when a block may be lowered becomes a jump to that block, which makes its own tests.
+- **Remembered calls** (run.rs `remember`, `came_to`). Code enters a call without an object, and its key (definition, levels, symbols and arguments; or closure or cases and arguments) is given the head form in which the call ends. Before the call a cell that has come to data gives way to it, in key and frame alike, and after it only if the result is a small numeral or a constructor with no field, which holds nothing; a key answers only for equal words and only with a head form; which calls are remembered goes by their cost. Sharing rests on this: wherever lowering begins anew there is a key or a cell, but for a method that applies nothing. Plain: each call is an object.
+- **Strict arguments** (shape.rs `strict`, `forced_by_body`, `forced_by_cases`). Code forces an argument before the call only if its head form is the first thing that the body needs, before anything can be stuck (or that every case of a recursion needs, if the scrutinee is seen to end; a function that the cases hold is read from its value). It changes the order of evaluation, never a value, and opens no body but one that is entered next; in a case that may not run it looks only at bodies that the task has read, and again when it has. Plain: off.
+- **Unrolled hypotheses** (force.rs `try_unroll`, `unrolled`). An argument of a recursion that applies a hypothesis is the method's value at the field's head form, with calls left folded, and is kept under cases, field and arguments. It equals the application; it is a trial of bounded work, after which the argument is the application. Plain: off.
+- **Principals run once** (eval.rs `principal`). Where nothing unfolds, a closure at arguments under an elimination is evaluated once and kept under the closure and those arguments. The kept value is what applying it gives. Plain: off.
+- **Unused lets** (eval.rs `run`). A let whose variable the body's mask does not hold is bound to nothing. The mask holds every variable that occurs. Plain: off.
+- **The proof of a character** (native.rs `is_scalar`). `peel` puts `record {}` for it. That its type computes to the record type with no fields is asked of each character that a checked term writes, once a task (`InvalidLiteral`), and before a constructor is folded; the operations make no other character than the one that the binding tests. Not switched off.
+- **Parts of texts** (native.rs `slice`). A tail or a slice of 64 bytes or more names the text and the place at which it begins. All who read a text read it through `bytes`, and two texts are compared by their bytes; the order of two that begin alike, and whether two such wide numerals are equal, is kept for the task under the two words. Plain: it is copied.
+- **Runs of constructors** (native.rs `literal`). The literal that a constructor's value was found to equal is kept under that value for the task. It is what the walk down the run gave. So is, under a literal that no word holds, the constructor that it is taken apart into. Not switched off. In a run of 1,024 `suc` or more, one object that computed to a link, for each sixteen links, keeps its row in the tables, unless they have another equal to it (machine.rs `keep_row`), so it is found again as the first device says; plain: off.
+- **Free variables of wide texts** (close.rs `marked`). Those of a `FUZZY` text are marked in words of bits, which are made of those of its parts and kept for the task. The marks are exactly the variables that occur. Not switched off.
+- **λs through lets** (shape.rs `spine`, eval.rs `beta`). A let of a λ or of cases between two λs is bound again for each whole call. That repeats no work but making the closure. Plain: a call takes the first λs alone.
+- **Slots not yet made** (value.rs `unmade`; close.rs `fetch`). A slot of a frame of eval.rs may name a hypothesis by its cases; the field lies below it. Whoever reads the slot makes that value, and such a word never leaves its frame. Plain: off.
+- **Whole calls** (eval.rs `call_anew`, `unfold`). A folded call holds all its arguments, an axiom is such a call until it is found to have no body, and each counts as reading symbols, so that nothing tells whether a body came with the type, later, or not at all. When it is unfolded, what lies past the body's λs is applied to the one call at the others.
+- **Reads** (reads.rs). A task reaches a declaration through `data_decl` and `record_decl`, a type through `def_type` or `constant`, a seal, or that there is none, through its row and a body through `open_body`, and each notes the read; rows last a task. An assumed symbol is noted in cof.rs, and sent as a read of its body. Added at the end: what the part's own terms mention, and, in the texts that were read, the sorts of literals and the declarations of eliminators, whose nodes hold their counts. The lists of a small definition leave out the definitions that it names, which the test for circles reads off its terms.
+- **Levels of items** (reads.rs `lead_to`). An item names items of no higher level, so the walk for a circle leaves out what lies below the definition's. An item's level is its id, until a gift's walk that found no circle lowers all that it met to the definition's level.
+- **Aliases** (eval.rs `see_through`). A reference whose body, where it is open, is another reference is that reference. A folded call looks through seals alone. Plain: off.
+- **Rows and look-asides of evaluation** (shape.rs; reads.rs `data_decl`, `record_decl`; eval.rs `eval_closed`, `call`). A row repeats what the table of items says of a definition, constructor or declaration and is read for its own id alone; the value of a closed term or of a constant is kept under their ids, levels and symbols for the task. Plain: the values are made each time.
+- **Numerals** (native.rs). `zero` and `suc` of a small numeral are folded when made, and `peel` is the inverse; a call on short numerals is answered when it is met, also through a call known to give the operation. `narrow`, `in_one_pass`, `log2` by the last limb and `digits` (a remainder of a quotient that code left folded for it, both by powers of two) give what num-bigint gives. Plain: no fold, no answer at sight, no `digits`.
+- **Check once** (check.rs `once`, `asked`). An `Asked` object names a judgment by its node, the context up to the innermost variable that the node names (as it was bound, with the hypotheses put into it since, if one changed an entry there; those that only add symbols are named by all that then hold), the expected type or mode, and the symbols that hold; its cell holds the answer that the rule gave, for as long as the tables remember the object; one that was dear is kept. Plain: no two are one object.
+- **Arguments that nothing names** (check.rs `named_later`, `infer_app`; cube.rs `entry_type`). An entry of a telescope whose variable no later text names is left empty; the mask holds every variable that occurs. Plain: every entry is filled, but for `entry_type`, which writes the free variables of one entry's type and reads no other place.
+- **A face in place** (check.rs `under`). The substitution is put into the entries of the context that the premise's texts name; no other is read while it runs, and nothing in them is run before it is asked for. Plain: all are substituted into.
+- **Masks** (subst.rs `moved`, `restrict`, `greatest_atom`, `least_atom`). A substitution is left out, wholly or in part, only for variables whose bit the value lacks or that are all greater than its greatest or all less than its least, and for symbols only if it lacks `SYM`. A `Moved` cell holds what `rebuild` gave for its value and substitution; into a thunk that has its value the substitution goes by that value, which is the thunk's own and names nothing more (plain: by its text).
+- **A literal carried over** (subst.rs, end of `rebuild`). What has come to a literal, a constructor without fields or a universe comes to the same when it is rebuilt as its like under a substitution, by the bodies that this task has read for it; such a word names nothing. Plain: off.
+- **Types on demand** (conv.rs `How`, `made`). A judgment's type is the one that the typed rules would hand down, made when a rule reads it. A recursive field is compared at its parent's type, and the arguments of two `tcoe` at the sort short of its indices: of these the rules read the parameters alone.
+- **Attempts** (conv.rs `take_up`, `settle`). One head means one item at the same levels and symbols. Two calls with one head are equal if their arguments are; a no inside an attempt sends a pair on to its unfoldings and is never the answer. What an attempt wrote into `no` is read inside attempts alone, and another no is written only of a neutral, which fixes the type; plain: nothing is read.
+- **Attempts given up** (conv.rs `give_up`, `other_road`, `in_some_way`). An attempt that has spent its allowance is dropped unrecorded; then, as after one that refused a pair without unfolding it (unless that was lately in vain), the unfoldings are judged as a trial, whose answer is the pair's; with none, the attempt is made again: once, to its end, or, if the unfoldings had come to the arguments at which it stood, up to 64 times; until then other attempts refuse the pair at which it was cut. An attempt that is made again after it was given up has no allowance (if the unfoldings had come to its arguments, on these alone). Otherwise it works under a cap. A task that meets a limit of steps, bytes or stack, or fills the last room, is begun again, in two ways. As soon as an attempt was made again after it was given up: attempts count as failed when they are given up. And if there was such a pair, or if half of the work went on trials that attempts cut and on fields compared in vain: these fields get an eighth of the work, a trial of head forms ends with its attempt's allowance, the pair is refused during the trial alone, what attempts wrote goes with it, the cap holds on arguments of both roads too, and an attempt that may be made again is given up after a short look at a pair on which half an allowance went in vain, until the trials that followed have cost a whole one (plain: never). This run, and one after it, has an eighth of the steps; if it meets such a limit, answer and cost are those of the run before.
+- **Fields as functions** (conv.rs `as_functions`). Two applications are equal if their functions have equal types, are equal at that type, and their arguments are equal: congruence, with the first two judged once and remembered. Anything but a yes sends the pair on to its unfoldings; plain: off.
+- **Out of reach** (conv.rs `out_of_reach`). Inside an attempt a call in which no variable occurs is refused against a term that is stuck on a variable, at a data type, a universe or as types, with nothing computed. It is an attempt's no, and computing could give no other. Plain: it is computed.
+- **A field at hand** (conv.rs `field_at_hand`). A projection from a value whose head form is known to be a record is equal to the other side if that is the field's very word. Nothing is opened, written or moved; plain: off.
+- **Trials** (conv.rs `try_heads`; force.rs `trial`, `try_unroll`). Both sides are replaced by their head forms if these come within an allowance; else the sides stay as they were. A trial that is cut short, by its allowance or by an operation that is refused, has spent something, and leaves only cells that hold what their own computation gave.
+- **Descent** (conv.rs `descend`, `landed`). The result is what steps give once no head ranks above the other side's; a frame is made again on what its principal came to; a long one is cut, and goes on after a trial of the head forms. Plain: nothing is remembered.
+- **Remembered yes** (conv.rs `yes`, `equal`, `was_yes`). A yes is looked up only if a bit beside its first value says that one was noted under it. A key is two values that were found equal, with the head form of the type if neither is neutral and the comparison read it; two objects that are equal without the type are keyed by their offsets alone, if these have 32 bits. Values carry their levels, symbols and the types of their variables, so the key is the whole judgment. The sides of a dear yes that wait and name a variable are kept, some of a nest; plain: nothing is looked up.
+- **Apart** (conv.rs `apart`). Two stuck values whose congruence failed are not compared by congruence again under the frames that η adds. What an attempt wrote is read inside attempts alone; plain: nothing is.
+- **Glances** (conv.rs `glance`, `cheaply`). A type that may not be needed is taken to its head form as a trial. If that is cut short it claims nothing, and the type takes turns with the sides, each turn four times the last.
+- **One element** (conv.rs `has_one_element`, `look_back`). Yes only where η at the type makes any two elements equal. A goal with such a type is answered yes, and what was under way above it is dropped unrecorded; it stands for typed conversion's look at the type first, so it stays on in plain.
+- **Ground trees, tubes as found** (kan.rs `hcom_plain`). If cap and tubes are one tree of literals and constructors of plain declarations, rule G1 applied to the end gives that tree; with no tube, a closed cap is computed to such a tree within an allowance. A tube under a clause, unless that gives it other variables or symbols, is replaced by its head form there, as a function of the fresh dimension.
+- **Faces read as trees** (cof.rs `holds_under`). The answer is whether substituting gives ⊤, found by reading ∧, ∨ and equations with nothing made; the first long reading is answered by substituting. A face whose shared parts make that four times as long as it has formers is substituted from then on; not switched off.
+- **Names of dimensions** (value.rs `fresh`, subst.rs `fresh_for`). A binder of the checker or of conversion takes the first of 14 names that is free in what is in hand, or else a name by its level, which is above the levels of all free variables. A Kan rule takes one that is free in its line, and what is put for it is put at once with all that waits, so nothing is captured.
+- **Constant lines** (subst.rs `dim_clo`, cube.rs `coe`, `elim_cube`; kan.rs `CoeArrow`). A line whose value lacks the variable, or whose text does not name it, is replaced by the constant function, and a rule that reads only the line's value at a fresh variable is asked at once. Plain: the variable is abstracted all the same.
+- **Ends and faces first** (cube.rs `eval_cube`, kan.rs `CoeVToOne`). Where the ends meet, a face holds or a dimension is an endpoint, the part that the form's own rule selects is evaluated and the rest is not built. It is the rule that `hcom`, `cap`, `mk_box`, `vin`, `vproj` and `v_type` state on values.
+- **Look-asides of the cube** (conv.rs `types`, `clauses`, `atoms`, `grounds`, `units`, `piles`; a stuck value's cell). Each holds what the code below the look-up gave for that word; a pile's head, which chooses a road alone, may since have been computed further. Plain: nothing is looked up.
+- **One walk for type and body** (check.rs `definition`, `hypotheses`). A binder with which both begin is gone under once, with the premises of both rules. A run of hypotheses that are symbols is gone under as their conjunction. Plain: the type is checked whole, then the body.
+- **A statement once** (door.rs `typed`; check.rs `element`). The type of a definition of kind 5 that was checked is not typed again for part 9. Of a type `[φ] → … → A` in a definition of kind 5, A is tried first, in a short task, with nothing assumed, which gives the whole by weakening (after a refusal, or at the limit of steps, bytes or stack, the whole is typed). A seal at A whose term calls such a definition, of type A or with A so found, takes over that task's yes, cost and reads, if the limits are the same. Where a part takes two tasks, each is held to the limits, and the cost is the dearer's. Plain: each is typed whole.
+- **Sets written out** (held.rs `symbol_holds`, `join`). A row holds the bits of all that the set with its id entails, and a join, or whether a wide face holds, is looked aside by the two ids. Plain: both are made each time.
+- **Levels that stand for themselves** (close.rs `trim`). A list that is the first parameters in order is dropped, since to instantiate by it changes nothing. Plain: it is kept.
+- **One id for equal terms** (term.rs `node`, `lasting`). A node is returned in place of a new one only if tag and operands are equal, and no two ids have equal nodes, but that the types of eliminators, which are derived on demand, have nodes of their own, and that a task may draft a level or a list while another door writes it. The first lasting node over a youngest child is noted in that child, by compare-and-swap, and the others in the table; no draft is noted there before it is kept. In a draft, the first node over a youngest drafted child is noted in that child until the draft is kept or dropped.
+- **Masks and far lists** (term.rs `write`). Every free variable is in the mask or below the bound; unless the node is `FUZZY`, mask and list hold exactly those that occur. `mentions` is exact in both cases.
+- **Levels looked aside** (term.rs `again`). A row holds what the code below it gave for that key, which names the operation and its operands whole. Plain: off.
+- **Classes once a node** (load.rs `read`, `Scope::walk`). The places of a node are found from those of its children; the classes of variables are walked only where one may be no term, once for each node and classes of the variables in its reach. Plain: every root is walked whole.
+- **Leaves looked aside** (load.rs `Seen`, `vars`). A row holds the node that was built for that reference or universe, under a key that has its tag, id, place and list of levels; such nodes are in no draft. A list that is looked aside is compared whole. Whether the levels are in scope is asked at each use; plain: a reference is resolved each time.
+- **Drafts** (term.rs `Draft`, door.rs). The new nodes of a definition, gift or judgment are found by their own pen alone; after a yes they are put into the table, or give way to equal nodes that came meanwhile, and else their room is written again, by any pen. Nothing that is keyed by a term outlives its task, and what lasts (leaves, declarations, what is derived from them) never has a drafted child.
+- **Rent** (limit.rs, machine.rs `pay_rent`). What a task holds past 512 MiB of values, 256 MiB of frames and 256 MiB of goals counts against its limit of steps, three quarters of a unit a word, by marks that begin anew with each run. It is no work: no allowance, cost or road reads it.
+- **Rooms** (door.rs `task`). A task that outgrows the machine's memory before the frame's limit is begun again in a larger one, if there is one. Heaps past 32 GiB are given only where address space is free, and up to a sum for the session. Answer and cost are those of the last room. Where address space or data is limited, the store of terms begins small and grows in place. After a task a machine holds on to 256 MiB of its heap and 16 MiB of its tables at most, and gives them back when small tasks have not needed them for a while.
+- **Derived on demand, moved or copied** (data.rs `elim_type`, `moved_with`, `copied`). An eliminator's type is derived when it is first asked for, from a declaration whose boundaries were read at its admission; no task is charged for it. A text is put into another context as it is, in a `Moved`, or written anew with its variables renumbered, whichever is least; the three have one value.

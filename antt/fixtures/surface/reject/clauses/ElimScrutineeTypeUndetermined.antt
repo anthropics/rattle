@@ -1,19 +1,27 @@
--- expect: reject [CannotInfer] k
--- message: here `?0` is the implicit argument {v} of `mkN`
--- code: match-needs-what-is-still-open k
+-- expect: reject [ConstructorArity] a
+-- message: `np` has one explicit field and one dimension, and this pattern writes 3
+-- code: match-constructor-arity a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A match reads its scrutinee's type in full. Here the scrutinee is `mkN` with its implicit index `{v}` left to inference, and nothing decides it:
--- the match waits for it, and what is left at the end is refused, the metavariable named by what it stands for (matches §16.3, §16.5).
+-- A path constructor's case binds as many dimensions as the constructor has (matches §4.6).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data AtN : ℕ → Type 0 where
-  hereN : (v : ℕ) → AtN v
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-abbrev mkN : {v : ℕ} → AtN v
-mkN {v} = hereN v
+mutual
+  data K : Type 0 where
+    k0 : K
+    kn : N → K
 
-abbrev k : ℕ
-k = let a = mkN in elim a [ hereN v ↦ zero ]
+  data N : Type 0 where
+    lf : N
+    wr : K → N
+    np : (c : K) (i : 𝕀) → N [ i = 0 ↦ wr c | i = 1 ↦ wr c ]
+
+a : K → ℕ
+a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c i j ↦ zero ]

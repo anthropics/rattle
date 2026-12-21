@@ -1,411 +1,314 @@
--- Copyright (c) 2023 Oliver Nash. All rights reserved.
+-- Copyright (c) 2022 Damiano Testa. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Emilie Uthaiwat, Oliver Nash
+-- Authors: Damiano Testa
 -- Modified by Anthropic, 2026-12-13
 --
--- # Nilpotency in polynomial rings.
+-- # Interactions between `R [X]` and `R ᵐᵒᵖ [X]`
 --
--- This file is a place for results related to nilpotency in (single-variable) polynomial rings.
---
--- ## Main results:
--- * `Polynomial.IsNilpotent-iff`
--- * `Polynomial.IsUnit-iff_coeff-IsUnit-IsNilpotent`
+-- This file contains the basic API for "pushing through" the isomorphism
+-- `Polynomial.op_ring_equiv R : R [X] ᵐᵒᵖ ≃+* R ᵐᵒᵖ [X]`. It allows going back and forth between a
+-- polynomial ring over a semiring and the polynomial ring over the opposite semiring.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, algebra_map
-use mathlib.Algebra.Algebra.Hom.Algebra
-from mathlib.Algebra.Group.Basic use add-sub_cancel
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, add-sub_cancel_right
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
-from mathlib.Algebra.Group.Hom.Defs use map-mul, map-one
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, Monoid-to_mul_one_class, MulOne-to_one, add-zero,
-    is_dedekind_finite_monoid, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, Commuteᵖ, SemiconjByᵖ
-from mathlib.Algebra.Group.Units.Defs use IsUnit, IsUnitᵖ
-from mathlib.Algebra.Group.Units.Hom use IsLocalHom
-use mathlib.Algebra.Group.Units.Hom.IsLocalHom
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsNilpotentᵖ, IsReduced
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroOneClass-to_mul_zero_class, mul-zero, zero-mul
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_left_iff
-use mathlib.Algebra.GroupWithZero.Regular.IsLeftRegular
-from mathlib.Algebra.Module.Defs use Semiring-to_module
-use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-zero
-use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-tsub_cancel_of_le
-from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Polynomial.Div use ◌/ₘ◌
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
-use mathlib.Algebra.Regular.Defs.IsRegular
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, Semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul_zero_class_of_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Group.Opposite use AddOpposite-add_monoid, MulOpposite-monoid
+use mathlib.Algebra.Group.Semigroup.AddCommMagma
+use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
+use mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero
+from mathlib.Algebra.GroupWithZero.Opposite use MulOpposite-mul_zero_class
+from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddMonoidAlgebra, AddMonoidAlgebra-coded, AddMonoidAlgebra-has_mul,
+    AddMonoidAlgebra-non_unital_non_assoc_semiring, AddMonoidAlgebra-semiring
+use mathlib.Algebra.Ring.Basic.IsDomain
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Instances.Parts.Ring use
-    add_groups, basics, cancel_orders, class_codes, linear_ordered_monoids, monoids_with_zero,
-    naturals, ordered_monoids, orders, polynomials, ring_homs
-from mathlib.LinearAlgebra.Quotient.Defs use Submodule-Quotient-has_zero
+use mathlib.Data.Finsupp.Basic.Finsupp
+from mathlib.Instances.Parts.Ring use actions, encodings, polynomials, ring_homs, semirings
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Equiv.Defs.EquivLike
+use mathlib.Order.WithBot.WithBot
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
+    AddOpposite-coded, AddOpposite-has_add, AddZero-to_add, AddZero-to_zero, IsCancelAdd,
+    IsCancelAdd-encodes, IsCancelMulZero, IsDomain, IsLeftCancelMulZero,
+    IsLeftCancelMulZero-encodes, IsRightCancelMulZero, IsRightCancelMulZero-encodes,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOpposite, MulOpposite-coded, MulOpposite-has_add,
+    MulOpposite-has_mul, MulOpposite-has_zero, Nat-add_comm_monoid, Nat-has_add,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    Polynomial-is_left_cancel_mul_zero, RingEquivClass-to_non_unital_ring_hom_class,
+    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring,
+    Semiring-to_add_comm_monoid, add-mul, add-zero, distrib_smul_self, map-mul, map-pow, mul-add,
+    mul-one, mul_assoc, one-mul, pow-two, smul-eq-mul, smul-zero, zero-add, 𝐗, ◌[X], ◌ᵐᵒᵖ, ◌≃+*◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, in_all₄, in_refl, logic, obtain, or_elim, out_eq, refl,
-    subst, suc, sym, zero, ℕ, ∀ᵖ, ∥∥₁_map, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, ap, ap₂, iff_by, out_eq, out_false, propext, sym, ℕ, ≡_mere, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌^ₙ◌,
+    ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finsupp-fun_like-coe, LinearOrder-to_partial_order, WithBot-coded, WithBot-preorder, le-or-gt,
-    le_refl, lt_irrefl, lt_of_le_of_lt, ne_of_gt, ne_of_lt, not-le
-from mathlib.RingTheory.Ideal.Defs use Ideal-is_two_sided
-use mathlib.RingTheory.Ideal.Maps.RingHom
-from mathlib.RingTheory.Ideal.Quotient.Basic use
-    Ideal-Quotient-is_domain, Ideal-Quotient-no_zero_divisors
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-semiring, Ideal-has_quotient_ring
+    Equiv-equiv_like-coe, Finsupp-fun_like-coe, Nat-linear_order, and-and-and_commᵖ, and_self,
+    ite-eq_right_of_eq-false
 from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
 use std.Logic.Iff
-mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all, symm
-  pub from mathlib.RingTheory.Nilpotent.Basic.Commute use IsNilpotent-mul_left_iff, IsNilpotent-sub
-  pub from mathlib.RingTheory.Nilpotent.Defs.Commute use IsNilpotent-mul_left, IsNilpotent-mul_right
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use mk-ker
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use is_domain, no_zero_divisors
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk
-
-mod IsNilpotent where
-  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use
-      fold, iff_eq-zero, «unfold», zero, zeroᵖ
-  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use IsUnit-add_left_of_Commute, sum
-  pub from mathlib.RingTheory.Nilpotent.Lemmas.IsNilpotent use iff_mem-IsPrime
-
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use exists_right_inv, of_mul-eq-one
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+mod AddMonoidAlgebra where
+  pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use
+      coeff-map_add_equiv, coeff-map_domain_add_equiv, coeff-map_domain_ring_equiv,
+      map_add_equiv-single, map_domain_add_equiv-single, map_domain_ring_equiv,
+      map_domain_ring_equiv-single
+  pub from mathlib.Algebra.MonoidAlgebra.Opposite.AddMonoidAlgebra use
+      op_ring_equiv, op_ring_equiv_apply
+mod AddOpposite where
+  pub from mathlib.Algebra.Group.Equiv.Opposite.AddOpposite use op_add_equiv_symm_apply
+  pub from mathlib.Algebra.Opposites.AddOpposite use op_equiv_apply, unop-op
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.AddOpposite use op_add_equiv
+  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, op_equiv, unop
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Max.Finset use max
+mod Injective where
+  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use is_left_cancel_mul_zero
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+mod MulEquiv where
+  pub from mathlib.Algebra.Ring.Equiv.MulEquiv use IsLeftCancelMulZero-iff
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use trans
+mod MulOpposite where
+  pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv_apply
+  pub from mathlib.Algebra.GroupWithZero.Opposite.MulOpposite use IsLeftCancelMulZero-iff
+  pub from mathlib.Algebra.Opposites.MulOpposite use IsCancelAdd-iff, op, op-eq-zero_iff, unop
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use sub-lt
-  pub from mathlib.Data.Nat.Init.Nat use strong_induction_on
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
 
-  pub mod WithBot where
-    pub from mathlib.Data.Nat.WithBot.Nat.WithBot use add-eq-zero_iff
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-  pub from mathlib.Order.BoundedOrder.Basic.Ne use bot-lt
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
 pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval·, coeff-zero-eq-aeval-zero, eval-map-algebra_map
   pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C-eq-zero, C-mul-X-pow-eq-monomial, C-pow, C_0, Commute-X, Commute-X-pow, coeff-C-succ,
-      coeff-C-zero, coeff-X-zero, coeff-one-zero, monomial-eq-zero_iff, monomial-pow, monomial·,
-      sum-monomial-eq, support
+      C-Injective, C-add, C-mul, C-mul-X-pow-eq-monomial, C_0, C_1, Nontrivial-iff, X-mul-C,
+      X-pow-mul, coeff-C-succ, coeff-X-one, coeff-of_finsupp, ext, is_left_cancel_mul_zero,
+      mem-support_iff, monomial·, of_finsupp-single, semiring-add_assoc, semiring-add_comm, support,
+      to_finsupp_iso, to_finsupp_iso_apply, to_finsupp_iso_symm_apply
   pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
-      IsRegular-X, coeff-X-mul, coeff-add, coeff-mul-X, mul-coeff-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-one, leading_coeff-eq-zero, nat_degree, nat_degree-pos_iff_degree-pos,
-      nat_degree-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      coeff-eq-zero_of_degree-lt, coeff-eq-zero_of_nat_degree-lt, degree-mul,
-      eq-C_of_nat_degree-eq-zero
-  pub from mathlib.Algebra.Polynomial.Div.Polynomial use mod_by_monic-X, mod_by_monic-add-div
-  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use
-      erase_lead, erase_lead-add-monomial-nat_degree-leading_coeff, erase_lead-coeff_of_ne,
-      erase_lead-nat_degree-le
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      coe-map_ring_hom, eval-C, eval-add, eval-pow, eval-zero, map, map_ring_hom
-  pub from mathlib.Algebra.Polynomial.Identities.Polynomial use eval_sub_factor
-  pub from mathlib.Algebra.Polynomial.Inductions.Polynomial use rec_on_horner
-  pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use
-      coeff-reflect, reflect, rev_at-eq_self_of_lt, rev_at-le
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, coeff, sum
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval₂_ring_hom'
-  unfoldable pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use reverse
+      C-mul', coeff-X-pow, coeff-add, coeff-smul
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use X-add-C-ne-zero
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, X, coeff
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      degree, leading_coeff, nat_degree
 
 pub mod Polynomial where
+  -- Ring isomorphism between `(R [X]) ᵐᵒᵖ` and `R ᵐᵒᵖ [X]` sending each coefficient of a polynomial
+  -- to the corresponding element of the opposite ring.
+  unfoldable pub op_ring_equiv {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → R [X] ᵐᵒᵖ ≃+* R ᵐᵒᵖ [X]
+  op_ring_equiv R =
+      RingEquiv.trans
+        (RingEquiv.trans
+          (⟦ RingEquiv.op {α = R [X]} {β = AddMonoidAlgebra R ℕ} ⟧ (to_finsupp_iso R))
+          (RingEquiv.trans (AddMonoidAlgebra.op_ring_equiv {M = ℕ}) (
+            AddMonoidAlgebra.map_domain_ring_equiv (R ᵐᵒᵖ)
+              (AddEquiv.symm AddOpposite.op_add_equiv))))
+        (RingEquiv.symm (to_finsupp_iso (R ᵐᵒᵖ)))
+
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub IsNilpotent-C-mul-pow-X_of_IsNilpotent :
-        {r : R} (n : ℕ) (hnil : IsNilpotent r) → IsNilpotent (𝐂 r * 𝐗 ^ n)
-    unfolding IsNilpotentᵖ
-    IsNilpotent-C-mul-pow-X_of_IsNilpotent {r} n hnil =
-        Commute.IsNilpotent-mul_right (Commute.symm (Commute-X-pow (𝐂 r) n))
-          let e : ∥ ((k : ℕ) × (r ^ k ≡ 𝟘)) ∥₁ = dec hnil in
-            let g : ∥ ((k : ℕ) × (𝐂 r ^ k ≡ 𝟘)) ∥₁ =
-              ∥∥₁_map e λ (k, hk). (k, rw (← C-pow, hk) C_0) in
-            enc g
+    -- Lemmas to get started, using `op_ring_equiv R` on the various expressions of
+    -- `Finsupp.single`: `Polynomial.monomial`, `C a`, `X`, `C a * X ^ n`.
 
-    pub IsNilpotent-pow-X-mul-C_of_IsNilpotent :
-        {r : R} (n : ℕ) (hnil : IsNilpotent r) → IsNilpotent (𝐗 ^ n * 𝐂 r)
-    unfolding Commuteᵖ SemiconjByᵖ
-    IsNilpotent-pow-X-mul-C_of_IsNilpotent {r} n hnil =
-        rw (out_eq (Commute-X-pow (𝐂 r) n)) (IsNilpotent-C-mul-pow-X_of_IsNilpotent n hnil)
+    pub op_ring_equiv-op-monomial : (n : ℕ) (r : R)
+        → ⟦ op_ring_equiv R ⟧ (MulOpposite.op (monomial· n r)) ≡ monomial· n (MulOpposite.op r)
+    unfolding AddOpposite.op AddOpposite.unop DFunLike.coe Equiv.trans MulEquiv.trans MulOpposite
+        op_ring_equiv RingEquiv.trans
+    op_ring_equiv-op-monomial n r = ext λ _. simp (← of_finsupp-single, RingEquiv.op_apply_apply,
+        to_finsupp_iso_apply, AddMonoidAlgebra.op_ring_equiv_apply,
+        AddMonoidAlgebra.map_domain_add_equiv-single, AddOpposite.op_equiv_apply,
+        AddMonoidAlgebra.map_add_equiv-single, MulOpposite.op_add_equiv_apply,
+        AddMonoidAlgebra.map_domain_ring_equiv-single, AddOpposite.op_add_equiv_symm_apply,
+        to_finsupp_iso_symm_apply, coeff-of_finsupp)
 
-    pub IsNilpotent-monomial_iff : {r : R} {n : ℕ} → IsNilpotent (monomial· n r) ↔ IsNilpotent r
-    IsNilpotent-monomial_iff {r} {n} =
-        (λ h. IsNilpotent.fold (
-            ∥∥₁_map (IsNilpotent.unfold h)
-              λ (k, hk). (k, (monomial-eq-zero_iff (r ^ k) _).0 (rw (monomial-pow n r k) at hk))),
-          λ h. IsNilpotent.fold (
-            ∥∥₁_map (IsNilpotent.unfold h)
-              λ (k, hk). (k, rw (monomial-pow n r k, hk) ((monomial-eq-zero_iff 𝟘 _).1 refl))))
-
-    pub IsNilpotent-C_iff : {r : R} → IsNilpotent (𝐂 r) ↔ IsNilpotent r
-    unfolding IsNilpotentᵖ
-    IsNilpotent-C_iff {r} =
-        (λ h.
-            let e : ∥ ((k : ℕ) × (𝐂 r ^ k ≡ 𝟘)) ∥₁ = dec h in
-            let g : ∥ ((k : ℕ) × (r ^ k ≡ 𝟘)) ∥₁ =
-              ∥∥₁_map e λ (k, hk). (k, C-eq-zero.0 (rw (← C-pow {R = R} {a = r} {n = k}) at hk)) in
-            enc g,
-          λ h.
-            let e : ∥ ((k : ℕ) × (r ^ k ≡ 𝟘)) ∥₁ = dec h in
-            let g : ∥ ((k : ℕ) × (𝐂 r ^ k ≡ 𝟘)) ∥₁ =
-              ∥∥₁_map e λ (k, hk). (k, rw (← C-pow {R = R} {a = r} {n = k}, hk) C_0) in
-            enc g)
-
-    pub IsNilpotent-X-mul_iff : {P : R [X]} → IsNilpotent (𝐗 * P) ↔ IsNilpotent P
-    IsNilpotent-X-mul_iff {P} = Commute.IsNilpotent-mul_left_iff (Commute-X P) (
-        (mem-non_zero_divisors_left_iff (R [X])).1
-          λ y. (IsLeftRegular.mul_left_eq-zero_iff (IsRegular.left IsRegular-X)).0)
-
-    pub IsNilpotent-mul-X_iff : {P : R [X]} → IsNilpotent (P * 𝐗) ↔ IsNilpotent P
-    unfolding Commuteᵖ SemiconjByᵖ
-    IsNilpotent-mul-X_iff {P} =
-        let e : 𝐗 * P ≡ P * 𝐗 = dec (Commute-X P) in rw (← e) IsNilpotent-X-mul_iff
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub IsNilpotent-iff : {P : R [X]} → IsNilpotent P ↔ ((i : ℕ) → IsNilpotent (⟦ coeff P ⟧ i))
-    unfolding AddMonoidAlgebra.coeff_equiv Algebra.of_id DFunLike.coe aeval aeval_equiv coeff eval
-        eval₂_alg_hom eval₂_ring_hom' sum RingHomClass.to_ring_hom
-    IsNilpotent-iff {P} =
-        (rec_on_horner {M = λ x. IsNilpotent x → (i : ℕ) → IsNilpotent (⟦ coeff x ⟧ i)} P
-            (simp (the IsNilpotent.zeroᵖ, the IsNilpotent.zeroᵖ, logic) tt)
-            (λ p r z _ hp q i.
-              let hr : IsNilpotent (𝐂 r) = obtain (IsNilpotent.unfold {R = R [X]} q) λ k hk.
-                IsNilpotent-C_iff.1 (IsNilpotent.fold (
-                  ∣ (k,
-                    ap (◌^ k) (
-                        sym (ap (◌+ r) (out_eq (rw (coeff-zero-eq-aeval-zero p) at z)) ∙ zero-add r)
-                        ∙ ap (eval 𝟘 p +◌) (sym eval-C)
-                        ∙ sym eval-add)
-                      ∙ sym (eval-pow k)
-                      ∙ ap (eval 𝟘) hk
-                      ∙ eval-zero {x = 𝟘}) ∣₁)) in
-              elim i as (λ x. IsNilpotent (⟦ coeff (p + 𝐂 r) ⟧ x)) [
-                | zero ↦
-                    subst IsNilpotent
-                      (sym (coeff-add p (𝐂 r) 0 ∙ ap₂ ◌+◌ (out_eq z) coeff-C-zero ∙ zero-add r))
-                      (IsNilpotent-C_iff.0 hr)
-                | suc i ↦
-                    rw (coeff-add, coeff-C-succ, add-zero {M = R} _)
-                      (hp
-                        (rw (add-sub_cancel_right p (𝐂 r)) at
-                          (Commute.IsNilpotent-sub (Commute.all _ _) q hr))
-                        _)
-              ])
-            λ p _ g y i. elim i as (λ x. IsNilpotent (⟦ coeff (p * 𝐗) ⟧ x)) [
-              | zero ↦
-                  subst IsNilpotent
-                    (sym (mul-coeff-zero p 𝐗 ∙ ap (⟦ coeff p ⟧ 0 *◌) coeff-X-zero ∙ mul-zero _))
-                    IsNilpotent.zero
-              | suc i ↦ rw coeff-mul-X (g (IsNilpotent-mul-X_iff.0 y) i)
-            ],
-          λ h.
-            rw (← sum-monomial-eq P)
-              (IsNilpotent.sum {s = support P} λ i _. IsNilpotent-monomial_iff.1 (h i)))
-
-    pub IsNilpotent-reflect_iff :
-        {P : R [X]} {N : ℕ} (hN : nat_degree P ≤ N) → IsNilpotent (reflect N P) ↔ IsNilpotent P
-    IsNilpotent-reflect_iff {N} hN =
-        (λ h. IsNilpotent-iff.1 λ i.
-            or_elim (le-or-gt i N)
-              (λ hi.
-                let hle : N - i ≤ N = omega nat_arith in
-                rw (coeff-reflect, rev_at-le hle, tsub-tsub_cancel_of_le hi) at
-                  (IsNilpotent-iff.0 h (N - i)))
-              λ hi. rw (coeff-eq-zero_of_nat_degree-lt (lt_of_le_of_lt hN hi)) IsNilpotent.zero,
-          λ h. IsNilpotent-iff.1 λ i. rw coeff-reflect (
-            or_elim (le-or-gt i N) (λ hi. rw (rev_at-le hi) (IsNilpotent-iff.0 h (N - i)))
-              λ hi. rw (rev_at-eq_self_of_lt hi) (IsNilpotent-iff.0 h i)))
-
-    pub IsNilpotent-reverse_iff : {P : R [X]} → IsNilpotent (reverse P) ↔ IsNilpotent P
-    unfolding reverse
-    IsNilpotent-reverse_iff = search (IsNilpotent-reflect_iff, le_refl)
-
-    -- Let `P` be a polynomial over `R`. If its constant term is a unit and its other coefficients
-    -- are nilpotent, then `P` is a unit.
-    --
-    -- See also `Polynomial.IsUnit-iff_coeff-IsUnit-IsNilpotent`.
-    pub IsUnit-of_coeff-IsUnit-IsNilpotent :
-        {P : R [X]} (hunit : IsUnit (⟦ coeff P ⟧ 0))
-        (hnil : (i : ℕ) → i ≢ 0 → IsNilpotent (⟦ coeff P ⟧ i))
-        → IsUnit P
-    unfolding leading_coeff
-    IsUnit-of_coeff-IsUnit-IsNilpotent {P} hunit hnil =
-        Nat.strong_induction_on
-          {p = λ x. El (
-            ∀ᵖ λ (P : R [X]).
-              IsUnitᵖ (⟦ coeff P ⟧ 0)
-              →ᵖ ∀ᵖ (λ i. i ≢ᵖ 0 →ᵖ IsNilpotentᵖ (⟦ coeff P ⟧ i))
-              →ᵖ nat_degree P ≡ᵖ x
-              →ᵖ IsUnitᵖ P)}
-          (nat_degree P)
-          (λ _ hind. in_all₄ λ P hunit hnil h.
-            by_em (nat_degree P ≡ 0)
-              (λ hdeg. rw (eq-C_of_nat_degree-eq-zero hdeg) (IsUnit.map C hunit))
-              λ hdeg.
-                let d =
-                  lt_of_le_of_lt (erase_lead-nat_degree-le P)
-                    (Nat.sub-lt (Nat.pos_of_ne-zero hdeg) zero-lt-one) in
-                rw (← erase_lead-add-monomial-nat_degree-leading_coeff P, ← C-mul-X-pow-eq-monomial)
-                  (IsNilpotent.IsUnit-add_left_of_Commute
-                    (IsNilpotent-C-mul-pow-X_of_IsNilpotent _ (hnil ⬝ _ ⬝ enc hdeg))
-                    (hind _ (rw (out_eq h) at d)
-                      ⬝ erase_lead P
-                      ⬝ (rw (erase_lead-coeff_of_ne _ (Ne.symm hdeg)) hunit)
-                      ⬝ in_all₂ (λ i hi.
-                        by_em (i ≤ nat_degree (erase_lead P))
-                          (λ H.
-                            rw (erase_lead-coeff_of_ne _ (ne_of_lt (lt_of_le_of_lt H d)))
-                              (hnil ⬝ i ⬝ hi))
-                          λ H. rw (coeff-eq-zero_of_nat_degree-lt (not-le.0 H)) IsNilpotent.zero)
-                      ⬝ in_refl)
-                    (Commute.all _ _)))
-        ⬝ P
-        ⬝ hunit
-        ⬝ enc hnil
-        ⬝ in_refl
-
-    -- Let `P` be a polynomial over `R`. If `P` is a unit, then all its coefficients are nilpotent,
-    -- except its constant term which is a unit.
-    --
-    -- See also `Polynomial.IsUnit-iff_coeff-IsUnit-IsNilpotent`.
-    pub coeff-IsUnit-IsNilpotent_of_IsUnit : {P : R [X]} (hunit : IsUnit P)
-        → IsUnit (⟦ coeff P ⟧ 0) × ((i : ℕ) → i ≢ 0 → IsNilpotent (⟦ coeff P ⟧ i))
-    coeff-IsUnit-IsNilpotent_of_IsUnit {P} hunit = obtain (IsUnit.exists_right_inv hunit) λ Q hQ.
-        (IsUnit.of_mul-eq-one (⟦ coeff Q ⟧ 0)
-            (rw (hQ, coeff-one-zero) at (sym (mul-coeff-zero P Q))),
-          λ n hn. IsNilpotent.iff_mem-IsPrime.1 λ I hI.
-            let e : degree (⟦ map_ring_hom (Ideal.Quotient.mk I) ⟧ P) ≡ 𝟘
-                × degree (⟦ map_ring_hom (Ideal.Quotient.mk I) ⟧ Q) ≡ 𝟘 =
-              Nat.WithBot.add-eq-zero_iff.0 (
-                rw (← degree-mul ⦃nzdR = Ideal.Quotient.no_zero_divisors I ⦃hI = hI⦄⦄,
-                  ← map-mul {M = R [X]} {N = (R ⧸ I) [X]}
-                    ⦃mhF = mathlib.Algebra.Group.Hom.Defs.MonoidHomClass-to_mul_hom_class⦄
-                    (map_ring_hom (Ideal.Quotient.mk I)) P Q,
-                  hQ, map-one {M = R [X]} {N = (R ⧸ I) [X]} (map_ring_hom (Ideal.Quotient.mk I)),
-                  degree-one ⦃ntR = (Ideal.Quotient.is_domain I ⦃hI = hI⦄).to_nontrivial⦄)) in
-            rw Ideal.mk-ker at (
-              RingHom.mem-ker.1 (
-                rw (coe-map_ring_hom (Ideal.Quotient.mk I), coeff-map) at
-                  (coeff-eq-zero_of_degree-lt {n = n} {p = ⟦ map_ring_hom (Ideal.Quotient.mk I) ⟧ P}
-                    (rw e.0 (WithBot.coe-pos.1 (Ne.bot-lt hn)))))))
-
-    -- Let `P` be a polynomial over `R`. `P` is a unit if and only if all its coefficients are
-    -- nilpotent, except its constant term which is a unit.
-    --
-    -- See also `Polynomial.IsUnit-iff'`.
-    pub IsUnit-iff_coeff-IsUnit-IsNilpotent : {P : R [X]}
-        → IsUnit P ↔ IsUnit (⟦ coeff P ⟧ 0) × ((i : ℕ) → i ≢ 0 → IsNilpotent (⟦ coeff P ⟧ i))
-    IsUnit-iff_coeff-IsUnit-IsNilpotent =
-        grind (IsUnit-of_coeff-IsUnit-IsNilpotent, coeff-IsUnit-IsNilpotent_of_IsUnit)
-
-    pub IsUnit-C-add-X-mul_iff :
-        {r : R} {P : R [X]} → IsUnit (𝐂 r + 𝐗 * P) ↔ IsUnit r × IsNilpotent P
-    IsUnit-C-add-X-mul_iff {r} {P} =
-        Iff.trans IsUnit-iff_coeff-IsUnit-IsNilpotent
-          (λ h. (rw e0 at h.0,
-              IsNilpotent-iff.1 λ i. rw (e1 i) at (h.1 (suc i) λ p. omega nat_arith)),
-            λ h. (rw e0 h.0, g h.1))
-      where
-        e0 : ⟦ coeff (𝐂 r + 𝐗 * P) ⟧ 0 ≡ r
-        e0 = rw (coeff-add (𝐂 r) (𝐗 * P) 0, coeff-C-zero, mul-coeff-zero 𝐗 P, coeff-X-zero,
-            zero-mul (⟦ coeff P ⟧ 0), add-zero {M = R} r)
-
-        e1 : (i : ℕ) → ⟦ coeff (𝐂 r + 𝐗 * P) ⟧ (i + 1) ≡ ⟦ coeff P ⟧ i
-        e1 i =
-            rw
-              (coeff-add (𝐂 r) (𝐗 * P) (i + 1), coeff-C-succ, coeff-X-mul, zero-add (⟦ coeff P ⟧ i))
-
-        g : IsNilpotent P → (i : ℕ) → i ≢ 0 → IsNilpotent (⟦ coeff (𝐂 r + 𝐗 * P) ⟧ i)
-        g n zero ne = absurd (ne refl)
-        g n (suc j) _ = rw (e1 j) (IsNilpotent-iff.0 n j)
-
-    pub IsUnit-iff' : {P : R [X]} → IsUnit P ↔ IsUnit (eval 𝟘 P) × IsNilpotent (P /ₘ 𝐗)
-    IsUnit-iff' {P} =
-        let e : 𝐂 (eval 𝟘 P) + 𝐗 * (P /ₘ 𝐗) ≡ P =
-          rw (mod_by_monic-X P) at (mod_by_monic-add-div P 𝐗) in
-        subst (λ Q. IsUnit Q ↔ IsUnit (eval 𝟘 P) × IsNilpotent (P /ₘ 𝐗)) e IsUnit-C-add-X-mul_iff
-
-    pub not-IsUnit_of_nat_degree-pos_of_IsReduced :
-        ⦃redR : IsReduced R⦄ (p : R [X]) (hpl : 0 < nat_degree p) → ¬ IsUnit p
-    unfolding leading_coeff
-    not-IsUnit_of_nat_degree-pos_of_IsReduced p hpl hu =
-        let h0 = leading_coeff-eq-zero.0 (IsNilpotent.iff_eq-zero.0
-            ((IsUnit-iff_coeff-IsUnit-IsNilpotent.0 hu).1 (nat_degree p) (ne_of_gt hpl))) in
-        lt_irrefl 0 (rw (h0, nat_degree-zero) at hpl)
-
-  pub not-IsUnit_of_degree-pos_of_IsReduced {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃redR : IsReduced R⦄ (p : R [X])
-      (hpl : 𝟘 < degree p)
-      → ¬ IsUnit p
-  not-IsUnit_of_degree-pos_of_IsReduced p hpl =
-      grind (not-IsUnit_of_nat_degree-pos_of_IsReduced, nat_degree-pos_iff_degree-pos)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    instance pub is_local_hom_ring_hom_c : ⦃rR : CommRing R⦄ → IsLocalHom R (R [X]) (C {R = R})
-    is_local_hom_ring_hom_c =
-        IsLocalHom.mk λ a hu. rw coeff-C-zero at (IsUnit-iff_coeff-IsUnit-IsNilpotent.0 hu).0
-
-    instance pub is_local_hom_ring_hom_algebra_map :
-        ⦃rR : CommRing R⦄ → IsLocalHom R (R [X]) (algebra_map R (R [X]))
+    pub op_ring_equiv-op-C :
+        (a : R) → ⟦ op_ring_equiv R ⟧ (MulOpposite.op (𝐂 a)) ≡ 𝐂 (MulOpposite.op a)
     unfolding DFunLike.coe C
-    is_local_hom_ring_hom_algebra_map = is_local_hom_ring_hom_c
+    op_ring_equiv-op-C a = op_ring_equiv-op-monomial 0 a
 
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ where
-      pub IsNilpotent-aeval-sub_of_IsNilpotent-sub :
-          (P : R [X]) {a b : S} (h : IsNilpotent (a - b)) → IsNilpotent (aeval· a P - aeval· b P)
-      IsNilpotent-aeval-sub_of_IsNilpotent-sub P {a} {b} h =
-          let s = eval_sub_factor (map (algebra_map R S) P) a b in
-          rw (← eval-map-algebra_map P a, ← eval-map-algebra_map P b, out_eq s.1)
-            (Commute.IsNilpotent-mul_left (Commute.all _ _) h)
+    pub op_ring_equiv-op-X : ⟦ op_ring_equiv R ⟧ (MulOpposite.op 𝐗) ≡ 𝐗
+    unfolding X
+    op_ring_equiv-op-X = op_ring_equiv-op-monomial 1 𝟙
 
-      pub IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub :
-          {P : R [X]} {a b : S} (hb : IsUnit (aeval· b P)) (hab : IsNilpotent (a - b))
-          → IsUnit (aeval· a P)
-      IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub {P} {a} {b} hb hab =
-          rw (← add-sub_cancel (aeval· b P) (aeval· a P)) (
-            IsNilpotent.IsUnit-add_left_of_Commute (IsNilpotent-aeval-sub_of_IsNilpotent-sub P hab)
-              hb (Commute.all (aeval· a P - aeval· b P) (aeval· b P)))
+    pub op_ring_equiv-op-C-mul-X-pow : (r : R) (n : ℕ)
+        → ⟦ op_ring_equiv R ⟧ (MulOpposite.op (𝐂 r * 𝐗 ^ n)) ≡ 𝐂 (MulOpposite.op r) * 𝐗 ^ n
+    unfolding MulOpposite
+    op_ring_equiv-op-C-mul-X-pow r n =
+        let f = op_ring_equiv R in
+        simp (map-mul {N = R ᵐᵒᵖ [X]} f (MulOpposite.op 𝐗 ^ n) (MulOpposite.op (𝐂 r)),
+          map-pow {H = R ᵐᵒᵖ [X]} f (MulOpposite.op (𝐗 {R = R})) n, op_ring_equiv-op-X,
+          op_ring_equiv-op-C, X-pow-mul {R = R ᵐᵒᵖ} {n = n})
 
-pub from Polynomial use
-    is_local_hom_ring_hom_c as Polynomial-is_local_hom_ring_hom_c,
-    is_local_hom_ring_hom_algebra_map as Polynomial-is_local_hom_ring_hom_algebra_map
+    -- Lemmas to get started, using `RingEquiv.symm (op_ring_equiv R)` on the various
+    -- expressions of `Finsupp.single`: `Polynomial.monomial`, `𝐂 a`, `𝐗`, `𝐂 a * 𝐗 ^ n`.
+
+    pub op_ring_equiv_symm_monomial : (n : ℕ) (r : R ᵐᵒᵖ)
+        → ⟦ RingEquiv.symm (op_ring_equiv R) ⟧ (monomial· n r)
+          ≡ MulOpposite.op (monomial· n (MulOpposite.unop r))
+    unfolding DFunLike.coe MulOpposite
+    op_ring_equiv_symm_monomial n r = Injective.unfold (RingEquiv.injective (op_ring_equiv R)) _ _ (
+        rw
+          (RingEquiv.apply_symm_apply {R = (R [X]) ᵐᵒᵖ} {S = (R ᵐᵒᵖ) [X]} (op_ring_equiv R)
+              (monomial· n r),
+            op_ring_equiv-op-monomial n (MulOpposite.unop r)))
+
+    pub op_ring_equiv_symm_C : (a : R ᵐᵒᵖ)
+        → ⟦ RingEquiv.symm (op_ring_equiv R) ⟧ (𝐂 a) ≡ MulOpposite.op (𝐂 (MulOpposite.unop a))
+    unfolding DFunLike.coe C
+    op_ring_equiv_symm_C a = op_ring_equiv_symm_monomial 0 a
+
+    pub op_ring_equiv_symm_X : ⟦ RingEquiv.symm (op_ring_equiv R) ⟧ 𝐗 ≡ MulOpposite.op 𝐗
+    unfolding MulOpposite X
+    op_ring_equiv_symm_X = op_ring_equiv_symm_monomial 1 𝟙
+
+    pub op_ring_equiv_symm_C-mul-X-pow : (r : R ᵐᵒᵖ) (n : ℕ)
+        → ⟦ RingEquiv.symm (op_ring_equiv R) ⟧ (𝐂 r * 𝐗 ^ n)
+          ≡ MulOpposite.op (𝐂 (MulOpposite.unop r) * 𝐗 ^ n)
+    op_ring_equiv_symm_C-mul-X-pow r n = rw (C-mul-X-pow-eq-monomial {a = r} {n = n},
+        op_ring_equiv_symm_monomial n r, C-mul-X-pow-eq-monomial {a = MulOpposite.unop r} {n = n})
+
+    -- Lemmas about more global properties of polynomials and opposites.
+
+    pub coeff-op_ring_equiv : (p : R [X] ᵐᵒᵖ) (n : ℕ)
+        → ⟦ coeff (⟦ op_ring_equiv R ⟧ p) ⟧ n ≡ MulOpposite.op (⟦ coeff (MulOpposite.unop p) ⟧ n)
+    unfolding AddEquiv.symm AddOpposite.op_add_equiv AddOpposite.op_equiv DFunLike.coe
+        EquivLike.to_equiv Finsupp.equiv_map_domain MulOpposite MulOpposite.op_add_equiv
+        Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub op_ring_equiv coeff
+    coeff-op_ring_equiv p n = rw (RingEquiv.trans_apply, RingEquiv.trans_apply,
+        RingEquiv.trans_apply, to_finsupp_iso_symm_apply (R ᵐᵒᵖ),
+        AddMonoidAlgebra.coeff-map_domain_ring_equiv, AddMonoidAlgebra.op_ring_equiv_apply,
+        RingEquiv.op_apply_apply, to_finsupp_iso_apply R, AddMonoidAlgebra.coeff-map_add_equiv,
+        AddMonoidAlgebra.coeff-map_domain_add_equiv, AddOpposite.unop-op)
+
+    pub support-op_ring_equiv :
+        (p : R [X] ᵐᵒᵖ) → support (⟦ op_ring_equiv R ⟧ p) ≡ support (MulOpposite.unop p)
+    support-op_ring_equiv p =
+        Finset.ext
+          λ a. simp (mem-support_iff, coeff-op_ring_equiv, MulOpposite.op-eq-zero_iff) Iff.rfl
+
+    pub nat_degree-op_ring_equiv :
+        (p : R [X] ᵐᵒᵖ) → nat_degree (⟦ op_ring_equiv R ⟧ p) ≡ nat_degree (MulOpposite.unop p)
+    unfolding degree nat_degree
+    nat_degree-op_ring_equiv p =
+        ap (λ s. WithBot.unbot_d 0 (Finset.max s)) (support-op_ring_equiv p)
+
+    pub leading_coeff-op_ring_equiv : (p : R [X] ᵐᵒᵖ)
+        → leading_coeff (⟦ op_ring_equiv R ⟧ p)
+          ≡ MulOpposite.op (leading_coeff (MulOpposite.unop p))
+    unfolding MulOpposite leading_coeff
+    leading_coeff-op_ring_equiv p = rw (coeff-op_ring_equiv, nat_degree-op_ring_equiv)
+
+    pub IsLeftCancelMulZero-iff :
+        IsLeftCancelMulZero (R [X]) ↔ IsLeftCancelMulZero R × IsCancelAdd R
+    IsLeftCancelMulZero-iff =
+        (λ h. (Injective.is_left_cancel_mul_zero 𝐂◌ C-Injective C_0 (λ x y. C-mul) ⦃lcmzM₀' = h⦄,
+            AddCommMagma.IsLeftCancelAdd-to_is_cancel_add R
+              ⦃lcaG = IsLeftCancelAdd.mk λ a. Injective.fold (k h a)⦄),
+          λ p. is_left_cancel_mul_zero ⦃caR = p.1⦄ ⦃lcmzR = p.0⦄)
+      where
+        sa : (a b c : R [X]) → a + b + c ≡ a + (b + c)
+        sa a b c = out_eq (semiring-add_assoc a b c)
+
+        sc : (a b : R [X]) → a + b ≡ b + a
+        sc a b = out_eq (semiring-add_comm a b)
+
+        ab : (p q s t w c : R [X]) → p + q + s + (t + w + c) ≡ p + (t + q) + (s + w) + c
+        ab p q s t w c =
+            sym (sa _ _ c)
+            ∙ ap (◌+ c) (
+                sa (p + q) s _
+                ∙ ap ((p + q) +◌) (sym (sa s t w) ∙ ap (◌+ w) (sc s t) ∙ sa t s w)
+                ∙ sym (sa _ t _)
+                ∙ ap (◌+ (s + w)) (sa p q t ∙ ap (p +◌) (sc q t)))
+
+        g : (x A B : R [X])
+            → x * A ≡ A * x
+            → x * B ≡ B * x
+            → (x + 𝐂 𝟙) * (A * (x * x) + B * x + A)
+              ≡ A * (x * (x * x)) + (A + B) * (x * x) + (A + B) * x + A
+        g x A B u v =
+            let Y = A * (x * x) + B * x + A in
+            add-mul x (𝐂 𝟙) Y
+            ∙ ap₂ ◌+◌
+                (mul-add x _ A
+                  ∙ ap₂ ◌+◌
+                      (mul-add x _ (B * x)
+                        ∙ ap₂ ◌+◌
+                            (sym (mul_assoc x A (x * x))
+                              ∙ ap (◌* (x * x)) u
+                              ∙ mul_assoc A x (x * x))
+                            (sym (mul_assoc x B x) ∙ ap (◌* x) v ∙ mul_assoc B x x))
+                      u)
+                (ap (◌* Y) C_1 ∙ one-mul Y)
+            ∙ ab _ _ _ _ _ _
+            ∙ ap₂ (λ c d. A * (x * (x * x)) + c + d + A) (sym (add-mul A B (x * x)))
+                (sym (add-mul A B x))
+
+        sq : 𝐗 {R = R} ^ₙ 2 ≡ 𝐗 * 𝐗
+        sq = pow-two 𝐗
+
+        ht : (a r : R)
+            → (𝐗 + 𝐂 𝟙) * (𝐂 a * 𝐗 ^ₙ 2 + 𝐂 r * 𝐗 + 𝐂 a)
+              ≡ 𝐂 a * (𝐗 * (𝐗 * 𝐗)) + 𝐂 (a + r) * (𝐗 * 𝐗) + 𝐂 (a + r) * 𝐗 + 𝐂 a
+        ht a r = simp (sq, C-add) (g 𝐗 (𝐂 a) (𝐂 r) (X-mul-C a) (X-mul-C r))
+
+        nz : ◌≡◌ {A = ℕ} 1 2 → ⊥
+        nz e = omega nat_arith
+
+        h12 : ◌≡ᵖ◌ {A = ℕ} 1 2 ≡ ⊥ᵖ
+        h12 = propext (λ e. absurd (nz (out_eq e)), λ f. absurd (out_false f))
+
+        c2 : ⟦ coeff (𝐗 {R = R} ^ₙ 2) ⟧ 1 ≡ 𝟘
+        c2 = rw (coeff-X-pow 2 1, ite-eq_right_of_eq-false {α = R} 𝟙 𝟘 h12)
+
+        c1 : (a r : R) → ⟦ coeff (𝐂 a * 𝐗 ^ₙ 2 + 𝐂 r * 𝐗 + 𝐂 a) ⟧ 1 ≡ r
+        c1 a r =
+            ap (λ p. ⟦ coeff p ⟧ 1) (ap₂ (λ u v. u + v + 𝐂 a) (C-mul' a (𝐗 ^ₙ 2)) (C-mul' r 𝐗))
+            ∙ coeff-add _ _ 1
+            ∙ ap₂ ◌+◌
+                (coeff-add _ _ 1
+                  ∙ ap₂ ◌+◌ (coeff-smul a _ 1 ∙ ap (a •◌) c2 ∙ smul-zero a)
+                      (coeff-smul r _ 1 ∙ ap (r •◌) coeff-X-one ∙ smul-eq-mul r 𝟙 ∙ mul-one r))
+                (coeff-C-succ {n = 0})
+            ∙ ap (◌+ 𝟘) (zero-add r)
+            ∙ add-zero r
+
+        k : IsLeftCancelMulZero (R [X]) → (a b c : R) → a + b ≡ a + c → b ≡ c
+        k h a b c e =
+            Nontriviality.Subsingleton-or-Nontrivial_elim (λ s. out_eq (s.all_eq' b c))
+              λ n.
+                sym (c1 a b)
+                ∙ ap (λ p. ⟦ coeff p ⟧ 1)
+                    (Injective.unfold
+                      (h.mul_left_cancel_of_ne_zero' _ (X-add-C-ne-zero ⦃ntR = n⦄ 𝟙)) _ _
+                      (ht a b ∙ sym (rw (← e) at (ht a c))))
+                ∙ c1 a c
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    pub IsRightCancelMulZero-iff :
+        IsRightCancelMulZero (R [X]) ↔ IsRightCancelMulZero R × IsCancelAdd R
+    IsRightCancelMulZero-iff = Iff.trans (Iff.symm MulOpposite.IsLeftCancelMulZero-iff) (
+        Iff.trans (MulEquiv.IsLeftCancelMulZero-iff (RingEquiv.to_mul_equiv (op_ring_equiv R))) (
+          Iff.trans IsLeftCancelMulZero-iff
+            (Iff.and MulOpposite.IsLeftCancelMulZero-iff MulOpposite.IsCancelAdd-iff)))
+
+    pub IsCancelMulZero-iff : IsCancelMulZero (R [X]) ↔ IsCancelMulZero R × IsCancelAdd R
+    IsCancelMulZero-iff = simp IsCancelMulZero.iff (
+        simp IsLeftCancelMulZero-iff
+          (simp IsRightCancelMulZero-iff (iff_by (rw (and-and-and_commᵖ, and_self)))))
+
+    pub IsDomain-iff : IsDomain (R [X]) ↔ IsDomain R × IsCancelAdd R
+    IsDomain-iff =
+        simp (IsDomain.iff_IsCancelMulZero-and-Nontrivial, Nontrivial-iff, IsCancelMulZero-iff)
+          (λ h. ((h.0.0, h.1), h.0.1), λ h. ((h.0.0, h.1), h.0.1))
 
 -- ── rulesets
-pub ruleset simps = (Polynomial.IsNilpotent-C_iff, Polynomial.IsNilpotent-X-mul_iff,
-    Polynomial.IsNilpotent-mul-X_iff, Polynomial.IsNilpotent-monomial_iff,
-    Polynomial.IsNilpotent-reflect_iff, Polynomial.IsNilpotent-reverse_iff,
-    Polynomial.IsUnit-C-add-X-mul_iff)
+pub ruleset simps = (Polynomial.coeff-op_ring_equiv, Polynomial.support-op_ring_equiv,
+    Polynomial.nat_degree-op_ring_equiv, Polynomial.leading_coeff-op_ring_equiv,
+    Polynomial.op_ring_equiv-op-monomial, Polynomial.op_ring_equiv-op-X,
+    Polynomial.op_ring_equiv_symm_monomial, Polynomial.op_ring_equiv_symm_X,
+    Polynomial.op_ring_equiv-op-C, Polynomial.op_ring_equiv_symm_C)

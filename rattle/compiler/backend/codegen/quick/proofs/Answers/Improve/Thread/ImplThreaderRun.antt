@@ -2,43 +2,59 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplThreaderRun {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod ImplThreaderThread {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Deciding use unchanged
 from Rattle.flat.specs.Lemmas.Deciding.Putting use is_improved
+from Rattle.flat.specs.Lemmas.Deciding.Threading use may_insert, threads
 from Rattle.flat_stages.specs.Lemmas.Passes use one_after_another
-from std.Logic use inl, inr
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from RattleLemmas.Proofs.Rules use bounds
+from std.Path use refl
 
-pub improve-thread-impl-Threader-run-returns-then-len-eq0 :
-    goal.improve-thread-impl-Threader-run-returns-then-len-eq0-goal
-improve-thread-impl-Threader-run-returns-then-len-eq0 known =
-    rw known.end-b
-      (is_improved known.requires.0 unchanged, known.requires.1, known.requires.2, known.requires.3)
+pub improve-thread-impl-Threader-thread-find-requires :
+    goal.improve-thread-impl-Threader-thread-find-requires-goal
+improve-thread-impl-Threader-thread-find-requires known = search bounds
 
-pub improve-thread-impl-Threader-run-drop_branches-requires :
-    goal.improve-thread-impl-Threader-run-drop_branches-requires-goal
-improve-thread-impl-Threader-run-drop_branches-requires known =
-    (known.requires, known.survey-survey.ensures.inside)
+pub improve-thread-impl-Threader-thread-returns-then-not-find :
+    goal.improve-thread-impl-Threader-thread-returns-then-not-find-goal
+improve-thread-impl-Threader-thread-returns-then-not-find known = bridge.but known.args.b.new (
+    simp (known.end-b, known.end-self) ((is_improved known.requires.0.0 unchanged,
+          known.requires.0.1, known.requires.0.2, known.requires.0.3),
+        refl))
 
-pub improve-thread-impl-Threader-run-has_start-requires :
-    goal.improve-thread-impl-Threader-run-has_start-requires-goal
-improve-thread-impl-Threader-run-has_start-requires known =
-    let (improved, counted, indexed, unlinked) = known.drop_branches.ensures.value.0 in
-    (improved.is_shaped, counted, indexed, unlinked)
+pub improve-thread-impl-Threader-thread-insert-requires :
+    goal.improve-thread-impl-Threader-thread-insert-requires-goal
+improve-thread-impl-Threader-thread-insert-requires known =
+    may_insert known.args.b.old known.borrow-drop_marked.new known.borrow-find.new.search
+      ((rw known.if-not-find.is at known.find.ensures.value) refl).0
+      ((rw known.if-not-find.is at known.find.ensures.value) refl).1 known.drop_marked.ensures.value
 
-pub improve-thread-impl-Threader-run-thread-requires :
-    goal.improve-thread-impl-Threader-run-thread-requires-goal
-improve-thread-impl-Threader-run-thread-requires known =
-    let ((improved, counted, indexed, unlinked), variables, _) =
-      known.drop_branches.ensures.value in
-    ((improved.is_shaped, counted, indexed, unlinked),
-      rw variables known.survey-survey.ensures.tested)
+pub improve-thread-impl-Threader-thread-run-requires :
+    goal.improve-thread-impl-Threader-thread-run-requires-goal
+improve-thread-impl-Threader-thread-run-requires known =
+    let (improves, counted, indexed, unlinked) =
+      threads known.args.b.old known.borrow-drop_marked.new known.borrow-find.new.search
+        ((rw known.if-not-find.is at known.find.ensures.value) refl).0
+        ((rw known.if-not-find.is at known.find.ensures.value) refl).1
+        known.drop_marked.ensures.value known.borrow-insert-2.new known.insert.ensures.value in
+    (improves.is_shaped, counted, indexed, unlinked)
 
-pub improve-thread-impl-Threader-run-returns : goal.improve-thread-impl-Threader-run-returns-goal
-improve-thread-impl-Threader-run-returns known = elim known.if-has_start.branch [
-  | inl way ↦
-      let (threaded, counted, indexed, unlinked) = way.thread.ensures.value in
-      (one_after_another known.drop_branches.ensures.value.0.0 threaded, counted, indexed, unlinked)
-  | inr way ↦ rw way.end-b known.drop_branches.ensures.value.0
-]
+pub improve-thread-impl-Threader-thread-returns :
+    goal.improve-thread-impl-Threader-thread-returns-goal
+improve-thread-impl-Threader-thread-returns known =
+    let (improves, _, _, _) =
+      threads known.args.b.old known.borrow-drop_marked.new known.borrow-find.new.search
+        ((rw known.if-not-find.is at (
+            (simp known.end-self at
+              (bridge.beside known.args.self.new known.find.ensures.value)).0))
+          refl).0
+        ((rw known.if-not-find.is at (
+            (simp known.end-self at
+              (bridge.beside known.args.self.new known.find.ensures.value)).0))
+          refl).1
+        known.drop_marked.ensures.value known.borrow-insert-2.new known.insert.ensures.value in
+    let (last, counted, indexed, unlinked) = known.run.ensures.betters in
+    bridge.but known.args.self.new
+      (simp known.end-self ((one_after_another improves last, counted, indexed, unlinked), refl))

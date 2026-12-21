@@ -1,37 +1,42 @@
-error: `logic` has to name a level that this item binds
- --> functions.rt:6:20
-  |
-6 | fn unbound() logic l {}
-  |                    ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: expected a level: the name of one, a number up to 16, or a block such as `{ max(l, m) + 1 }`
-  --> functions.rt:17:22
-   |
-17 | fn not_a_level<T, F: Fn<T>(u8)>(_step: F) {}
-   |                      ^^
+trait Owes<level l> logic l {}
 
-error: `logic` comes after every bound, and not on an impl whose trait has a `logic`
-  --> functions.rt:19:42
-   |
-19 | fn logic_first<level l, T>() where logic l, T: Owes {}
-   |                                          ^
+trait Plain {}
 
-error: expected a level: the name of one, a number up to 16, or a block such as `{ max(l, m) + 1 }`
-  --> functions.rt:21:30
-   |
-21 | fn fraction<level l>() where l >= 1.0, logic l {}
-   |                              ^
+struct Byte(u8);
 
-error: expected a level: the name of one, a number up to 16, or a block such as `{ max(l, m) + 1 }`
-  --> functions.rt:23:30
-   |
-23 | fn too_high<level l>() where l >= 17, logic l {}
-   |                              ^
+impl<level l> Owes for Byte logic l {}
 
-error: the enclosing impl or trait already names the logic's level
-  --> functions.rt:30:33
-   |
-30 |     fn another<level m>() logic m {}
-   |                                 ^
+impl<level l, T: Owes> Owes<l> for (T,) {}
 
-found 6 errors
+impl<level l> Plain<l> for Byte {}
+
+type Alias<level l> logic l = Byte;
+
+trait Holds {
+    type Item<level m>;
+}
+
+struct At<level m>;
+
+impl Copy for At<1> {}
+
+impl Clone for At<1> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+unsafe impl<level m> Send for At<m> where m >= 1 {}
+
+struct Inner<level l> logic l;
+
+impl<level l> Plain for Inner logic l {}
+
+unsafe impl<level a, level b> Sync for At<b> {}
+
+fn main() -> u8 {
+    0
+}

@@ -1,8 +1,14 @@
--- expect: reject [IllSorted] t
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What 𝕀 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
--- types"). Here a V type stands at `the 𝕀 i`. It would evaluate to one, so nothing but that grammar refuses it.
+-- Two elements of V i A B e are equal when their projections to B are equal AND, under i = 0,
+-- they are equal as elements of A (docs/kernel/universe.md "V types": the η rule compares vproj
+-- and the restriction to i = 0, where V i A B e is A). The map e.0 here is constant, so vin i … u
+-- b and vin i … v b have one projection b, but at i = 0 they are the distinct variables u and v.
+-- Comparing the projections alone would identify them, and restricting that equation to i = 0
+-- would give u ≡ v.
+-- Twin: accept/universe/VElementsDifferOnlyInTheirAPartTwin.core.antt.
 
-t : (A B : Type 0) (e : Equiv {0} A B) (i : 𝕀) → Type 0
-t = λ A B e (i : 𝕀). V (the 𝕀 i) A B e
+bad : (A B : Type 0) (b : B) (c : (y : B) → IsContr {0} (Fiber {0} A B (λ x. b) y)) (u v : A) (i : 𝕀)
+  → Path (V i A B (record {0 = λ x. b; 1 = c})) (vin i A B (record {0 = λ x. b; 1 = c}) u b) (vin i A B (record {0 = λ x. b; 1 = c}) v b)
+bad = λ A B b c u v (i : 𝕀). ⟨_⟩ vin i A B (record {0 = λ x. b; 1 = c}) u b

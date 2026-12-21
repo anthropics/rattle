@@ -1,74 +1,33 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `search` rewrites a goal that nothing else proves by the entries of its list that end in a path, as its last rule.
+-- `search`'s two bounds, given after its list, each by a word and a numeral. The words are names everywhere else.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record St : Type 0 where
-  x : ℕ
-  k : ℕ
+infix 4 ◌≤◌
+data ◌≤◌ : ℕ → ℕ → Type 0 where
+  z≤ : (n : ℕ) → zero ≤ n
+  s≤ : (m n : ℕ) → m ≤ n → suc m ≤ suc n
 
-data Le : ℕ → ℕ → Type 0 where
-  le-refl : (n : ℕ) → Le n n
+≤-refl : (n : ℕ) → n ≤ n
+≤-refl zero = z≤ zero
+≤-refl (suc n) = s≤ n n (≤-refl n)
 
--- an identity by a lemma and not by computation: it is no `abbrev`, so it does not unfold
-back : St → St
-back s = s
+≤-step : (m n : ℕ) → m ≤ n → m ≤ suc n
+≤-step zero n h = z≤ (suc n)
+≤-step (suc m) zero h = elim h [ ]
+≤-step (suc m) (suc n) (s≤ _ _ h) = s≤ m (suc n) (≤-step m n h)
 
-back-is : (s : St) → Path St (back s) s
-unfolding back
-back-is s = λ _. s
+six-deep : (k : ℕ) → k ≤ suc (suc (suc (suc (suc k))))
+six-deep k = search (≤-step, ≤-refl) depth 6
 
-data Ok : St → Type 0 where
-  ok : (s : St) → Ok s
+in-either-order : (k : ℕ) → k ≤ suc (suc (suc (suc (suc k))))
+in-either-order k = search (≤-step, ≤-refl) fits 50 depth 6
 
-back-if : (s : St) → Ok s → Path St (back s) s
-unfolding back
-back-if s o = λ _. s
+with-no-list : (m n : ℕ) → m ≤ n → m ≤ n
+with-no-list m n h = search depth 1
 
-ruleset trips = (back-is, le-refl)
-
--- the lemma fits only the part under the projection
-under-a-projection : (n m : ℕ) → Path ℕ (back (record { x = n; k = m })).x n
-under-a-projection n m = search back-is
-
--- a goal that is no path: once it is rewritten, a lemma proves what is left
-no-path : (n m : ℕ) → Le (back (record { x = n; k = m })).x n
-no-path n m = search trips
-
--- an equation's premise is proved by the same search, from the same list; or by a hypothesis
-with-a-premise : (n m : ℕ) → Path ℕ (back (record { x = n; k = m })).x n
-with-a-premise n m = search (back-if, ok)
-
-by-a-hypothesis : (s : St) → Ok s → Path ℕ (back s).x s.x
-by-a-hypothesis s o = search back-if
-
--- the goal itself holds nothing to rewrite: it is a premise of `fine` that does, which no `simp L (search L)` sees
-data Fine : ℕ → Type 0 where
-  fine : (m : ℕ) → Le (back (record { x = zero; k = m })).x zero → Fine m
-
-only-a-premise : (m : ℕ) → Fine m
-only-a-premise m = search (trips, fine)
-
--- a listed hypothesis that is a path is an equation
-a-listed-hypothesis : (a b : ℕ) → Path ℕ a b → Le a b
-a-listed-hypothesis a b e = search (e, le-refl)
-
--- `←` turns an entry round, for the rewriting alone
-there : ℕ → ℕ
-there n = n
-
-here : ℕ → ℕ
-here n = n
-
-there-here : (n : ℕ) → Path ℕ (there n) (here n)
-unfolding there here
-there-here n = λ _. n
-
-turned : (Q : ℕ → Type 0) (a : ℕ) → Q (there a) → Q (here a)
-turned Q a h = search (← there-here)
-
-as-it-is-stated : (a : ℕ) → Path ℕ (there a) (here a)
-as-it-is-stated a = search (← there-here)
+a-lemma-called-depth : (depth : (n : ℕ) → n ≤ n) (k : ℕ) → k ≤ k
+a-lemma-called-depth depth k = search depth depth 1

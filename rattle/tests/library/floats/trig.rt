@@ -1,57 +1,16 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-#![dialect(Rust)]
-
-use std::f64::consts::{FRAC_PI_2, PI};
-
-/// A NaN may have any bits.
-fn show(double: f64, single: f32) {
-    if double.is_nan() && single.is_nan() {
-        print!("NaN ");
-    } else {
-        print!("{:x}/{:x} ", double.to_bits(), single.to_bits());
-    }
-}
-
-const SPECIAL: [f64; 7] = [
-    0.0,
-    -0.0,
-    1.0,
-    -1.0,
-    f64::INFINITY,
-    f64::NEG_INFINITY,
-    f64::NAN,
-];
-
-macro_rules! one {
-    ($name:ident: $($x:expr),*) => {
-        for x in SPECIAL.into_iter().chain([$($x),*]) {
-            show(x.$name(), (x as f32).$name());
-        }
-        println!();
-    };
-}
-
-fn main() {
-    // Each quarter turn, and both sides of each seam between reductions.
-    one!(sin: 1e-40, 0.2, 0.25, 0.5, 2.0, -4.0, 5.5, PI, 99999999.9, 1e8, 999999999.9, 1e9, 1e22, -3e38);
-    one!(cos: 1e-40, 0.2, 0.25, 0.5, 2.0, -4.0, 5.5, FRAC_PI_2, 99999999.9, 1e8, 999999999.9, 1e9, 1e22, -3e38);
-    one!(tan: 1e-40, 0.2, 0.25, 0.5, 2.0, -4.0, 5.5, PI, 99999999.9, 1e8, 999999999.9, 1e9, 1e22, -3e38);
-    one!(asin: 1e-40, 0.05, 0.5, -0.75, 0.9999999, 1.5);
-    one!(acos: 1e-40, 0.05, 0.5, -0.625, 0.9999999, 1.5);
-    one!(atan: 1e-40, 0.05, 0.2, 0.3, 0.5, 0.6, -0.75, 0.9, 3.0, -20.0, 1e30);
-    for y in SPECIAL {
-        for x in SPECIAL {
-            show(y.atan2(x), (y as f32).atan2(x as f32));
-        }
-        println!();
-    }
-
-    println!("{:?} {:?}", 2.0f64.sin_cos(), (-4.0f32).sin_cos());
-    println!("{:?} {:?}", f64::MAX.sin_cos(), f64::MIN.tan());
-    println!("{:?} {:?} {:?}", f64::MAX.atan2(1e308), 5e-324f64.atan2(-1e-323), 1e-300f64.atan2(1e300));
-
-    // No float is closer to an odd multiple of pi / 2. This is the nearest float to its cosine.
-    assert_eq!(f64::from_bits(0x7506_ac5b_262c_a1ff).cos(), -4.687165924254628e-19);
-}
+0/0 8000000000000000/80000000 3feaed548f090cee/3f576aa4 bfeaed548f090cee/bf576aa4 NaN NaN NaN 37a16c262777579c/116c2 3fc96dff233dd2bc/3e4b6ff9 3fcfaaeed4f31577/3e7d5777 3fdeaee8744b05f0/3ef57744 3fed18f6ead1b446/3f68c7b7 3fe837b9dddc1eae/3f41bdcf bfe693c94e0ab057/bf349e4a 3ca1a62633145c07/b3bbbd2e 3feed30c44b1ee62/3f6e7fe5 3fedcffca623a20b/3f6e7fe5 3fdd67e9b896da2f/3f0bbc65 3fe1778cae83c69b/3f0bbc65 bfeb453ab76bf397/bf3becc4 3f983f2a8b782f80/bf5ff9c4 
+3ff0000000000000/3f800000 3ff0000000000000/3f800000 3fe14a280fb5068c/3f0a5140 3fe14a280fb5068c/3f0a5140 NaN NaN NaN 3ff0000000000000/3f800000 3fef5cb49577627a/3f7ae5a5 3fef01549f7deea1/3f780aa5 3fec1528065b7d50/3f60a940 bfdaa22657537205/bed51133 bfe4eaa606db24c1/bf275530 3fe6ad6c3c07d448/3f356b62 3c91a62633145c07/b33bbd2e bfd1301a605320c6/beba0d9c bfd741b388a8c029/beba0d9c 3fec6c1736bc49e3/3f567fc6 3feacff8c7364234/3f567fc6 3fe0be2cef01c8f4/3f2dd6f7 3feffdb40355df0a/bef7f57c 
+0/0 8000000000000000/80000000 3ff8eb245cbee3a6/3fc75923 bff8eb245cbee3a6/bfc75923 NaN NaN NaN 37a16c262777579c/116c2 3fc9f267068a55ec/3e4f9338 3fd05785a43c4c56/3e82bc2d 3fe17b4f5bf3474a/3f0bda7b c0017af62e0950f8/c00bd7b1 bff2866f9be4de13/bf94337d bfefdbd31615b07a/bf7ede99 bca1a62633145c07/33bbbd2e c00cb1ad1dff83b0/c02414f4 c004829e83f49589/c02414f4 3fe08dc2c0e8dc5e/3f26c592 3fe4d8b249e3dba7/3f26c592 bffa0f79c1b6b257/bf8a5efe 3f9840e8319b93d2/3fe73d2d 
+0/0 8000000000000000/80000000 3ff921fb54442d18/3fc90fdb bff921fb54442d18/bfc90fdb NaN NaN NaN 37a16c262777579c/116c2 3fa99c5570328659/3d4ce2ac 3fe0c152382d7366/3f060a92 bfeb235315c680dc/bf591a99 3ff920266447a7fa/3fc8ffdb NaN 
+3ff921fb54442d18/3fc90fdb 3ff921fb54442d18/3fc90fdb 0/0 400921fb54442d18/40490fdb NaN NaN NaN 3ff921fb54442d18/3fc90fdb 3ff85518a8c298e5/3fc2a8c5 3ff0c152382d7366/3f860a92 4001f7a90695ca90/400fbd48 3f3d4effc851e7f2/3a000000 NaN 
+0/0 8000000000000000/80000000 3fe921fb54442d18/3f490fdb bfe921fb54442d18/bf490fdb 3ff921fb54442d18/3fc90fdb bff921fb54442d18/bfc90fdb NaN 37a16c262777579c/116c2 3fa9942597929f27/3d4ca12d 3fc94441f8f7260c/3e4a2210 3fd2a73a661eaf06/3e9539d4 3fddac670561bb4f/3eed6338 3fe14b1dd5f90ce1/3f0a58ef bfe4978fa3269ee1/bf24bc7d 3fe77338a80603be/3f3b99c5 3ff3fc176b7a8560/3f9fe0bb bff8555a2787981f/bfc2aad1 3ff921fb54442d18/3fc90fdb 
+0/0 400921fb54442d18/40490fdb 0/0 400921fb54442d18/40490fdb 0/0 400921fb54442d18/40490fdb NaN 
+8000000000000000/80000000 c00921fb54442d18/c0490fdb 8000000000000000/80000000 c00921fb54442d18/c0490fdb 8000000000000000/80000000 c00921fb54442d18/c0490fdb NaN 
+3ff921fb54442d18/3fc90fdb 3ff921fb54442d18/3fc90fdb 3fe921fb54442d18/3f490fdb 4002d97c7f3321d2/4016cbe4 0/0 400921fb54442d18/40490fdb NaN 
+bff921fb54442d18/bfc90fdb bff921fb54442d18/bfc90fdb bfe921fb54442d18/bf490fdb c002d97c7f3321d2/c016cbe4 8000000000000000/80000000 c00921fb54442d18/c0490fdb NaN 
+3ff921fb54442d18/3fc90fdb 3ff921fb54442d18/3fc90fdb 3ff921fb54442d18/3fc90fdb 3ff921fb54442d18/3fc90fdb 3fe921fb54442d18/3f490fdb 4002d97c7f3321d2/4016cbe4 NaN 
+bff921fb54442d18/bfc90fdb bff921fb54442d18/bfc90fdb bff921fb54442d18/bfc90fdb bff921fb54442d18/bfc90fdb bfe921fb54442d18/bf490fdb c002d97c7f3321d2/c016cbe4 NaN 
+NaN NaN NaN NaN NaN NaN NaN 
+(0.9092974268256817, -0.4161468365471424) (0.7568025, -0.6536436)
+(0.004961954789184062, -0.9999876894265599) 0.004962015874444895
+1.0631532171418951 2.677945044588987 0.0

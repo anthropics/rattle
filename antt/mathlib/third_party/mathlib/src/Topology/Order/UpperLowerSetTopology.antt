@@ -1,925 +1,698 @@
--- Copyright (c) 2023 Christopher Hoskin. All rights reserved.
+-- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christopher Hoskin
+-- Authors: Rémy Degenne, Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Upper and lower sets topologies
+-- # Order topology on `WithTop ι`
 --
--- This file introduces the upper set topology on a preorder as the topology where the open sets are
--- the upper sets and the lower set topology on a preorder as the topology where the open sets are
--- the lower sets.
---
--- In general the upper set topology does not coincide with the upper topology and the lower set
--- topology does not coincide with the lower topology.
---
--- ## Main statements
---
--- - `Topology.IsUpperSet.to_alexandrov_discrete`: The upper set topology is Alexandrov-discrete.
--- - `Topology.IsUpperSet.IsClosed-iff_IsLower` - a set is closed if and only if it is a Lower set
--- - `Topology.IsUpperSet.closure-eq-lower_closure` - topological closure coincides with lower
---   closure
--- - `Topology.IsUpperSet.Monotone-iff_Continuous` - the continuous functions are the monotone
---   functions
--- - `Topology.IsUpperSet.Monotone-to_upper_topology-Continuous`: A monotone map from a preorder
---   with the upper set topology to a preorder with the upper topology is continuous.
---
--- We provide the upper set topology in three ways (and similarly for the lower set topology):
--- * `upper_set`: The upper set topology as a `TopologicalSpace α`
--- * `Topology.IsUpperSet`: mixin class stating that an existing topology is the upper set topology.
--- * `WithUpperSet`: Type synonym equipping a preorder with its upper set topology.
---
--- ## Motivation
---
--- An Alexandrov topology is a topology where the intersection of any collection of open sets is
--- open. The upper set topology is an Alexandrov topology and, given any Alexandrov topological
--- space, we can equip it with a preorder (namely the specialization preorder) whose upper set
--- topology coincides with the original topology. See `mathlib.Topology.Specialization`.
---
--- ## Tags
---
--- upper set topology, lower set topology, preorder, Alexandrov
+-- When `ι` is a topological space with the order topology, we also endow `WithTop ι` with the order
+-- topology. If `ι` is second countable, we prove that `WithTop ι` also is.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Prop
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Instances.Parts.Data use basics, complete_lattices, equivs, order_duals, sets
-use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Order.UpperLower.Basic use is_lower_set-compl, is_upper_set-compl
-use mathlib.Order.UpperLower.Basic.IsLowerSet
-use mathlib.Order.UpperLower.Basic.IsUpperSet
-from mathlib.Order.UpperLower.Closure use
-    lower_closure, lower_closure-min, lower_closure-singleton, mem-lower_closure, mem-upper_closure,
-    subset-lower_closure, upper_closure, upper_closure-singleton
-from mathlib.Order.UpperLower.CompleteLattice use
-    LowerSet-set_like, LowerSet-set_like-coe, UpperSet-set_like, UpperSet-set_like-coe
-use mathlib.Order.UpperLower.Principal.UpperSet
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Instances.Parts.Topology use
+    complete_lattices, encodings, mere_types, order_topologies, product_spaces, sets, with_ends
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_iio, Set-ord_connected_ioi
+from mathlib.Order.Max use NoMaxOrder
 from mathlib.Prelude.Base use
-    Coded, Enc, Le, Lt, Mere, Nonempty, Unwrap, Wrap, ap, by_prf, dec, enc, in_eq, in_refl, law,
-    logic, out_eq, refl, sym, Ω, ⇑, ⇓, ∥∥₁_congr, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El-coded, Nonempty, U-coded, ap, by_em, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex,
+    in_refl, in_true, none, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, out_not,
+    out_or, propext, refl, some, subst, sym, Σ_coded, ∃, ∃ᵖ, ∅, ↥◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌∨ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌⊎◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, Inhabited, IsLowerSet, IsLowerSetᵖ,
-    IsUpperSet, IsUpperSetᵖ, LowerSet-coded, Monotone, OrderDual, Preorder, Prop-partial_order, Set,
-    Set-Unwrap-cast, Set-wrap-cast, UpperSet-coded, compl-compl, default, subset_antisymm_iff, ◌ᵒᵈ,
-    ◌⁻¹'◌, ◌→o◌, ◌∘◌, ◌≃o◌, ｛◌｝ˢ
+    LinearOrder, LinearOrder-to_decidable_eq, OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top,
+    PUnit-coded, Preorder, SemilatticeInf-to_partial_order, Set, Set-coded, Set-has_singleton,
+    Sum-coded, Unit', WithBot, WithBot-decidable_eq, WithBot-nontrivial, WithTop, WithTop-has_lt,
+    WithTop-nontrivial, bot_nonempty, dite, dite-eq_left, dite-eq_left_of_eq-true, dite-eq_right,
+    dite-eq_right_of_eq-false, infer_instance, le_antisymm, le_of_lt, lt_self_iff_false, not-top-lt,
+    sdiff_self, set_of, top_nonempty, ⊤, ⊥ₒ, ⋂∈, ↑⊤◌, ↑⊥◌, ◌''◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Continuous, Filter-coded, IsClosed, IsInducing, IsOpen, IsOpenᵖ, OrderDual-topological_space,
-    TopologicalSpace, TopologicalSpace-coded, TopologicalSpace-partial_order, closure,
-    closure_minimal, closure_mono, induced-id, nhds-false, nhds-true, nhds_ker, sierpinski_space,
-    subset-closure, ◌→ᶜ◌, ◌⤳◌, 𝓝ˢ◌, 𝓝◌, 𝓟◌
-from mathlib.Topology.AlexandrovDiscrete use
-    AlexandrovDiscrete, principal-nhds_ker, principal-nhds_ker-singleton
-use mathlib.Topology.AlexandrovDiscrete.AlexandrovDiscrete
-use mathlib.Topology.Basic.IsOpen
+    Continuous, ContinuousAtᵖ, ContinuousOn, Eventuallyᵖ, Filter, IsEmbedding, IsOpen,
+    IsOpenEmbedding, OrderTopology, SecondCountableTopology, T2Space-t1_space, Tendsto,
+    TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-coded, at_top, exists_Countable-generate_from-Ioi-Iio, frontier,
+    interior-eq_iff_IsOpen, nhds-bot-basis, nhds-top-basis, ∀ᶠ, IsOpen⟬◌⟭, 𝓝◌
+use mathlib.Topology.Bases.SecondCountableTopology
+use mathlib.Topology.Bases.SeparableSpace
+use mathlib.Topology.Closure.Dense
 use mathlib.Topology.Closure.IsClosed
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
-use mathlib.Topology.Defs.Induced.IsInducing
+use mathlib.Topology.ContinuousOn.ContinuousAt
 from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-use mathlib.Topology.Inseparable.Specializes
-from mathlib.Topology.NhdsKer use mem-nhds_ker_iff_Specializes
-use mathlib.Topology.Order as Up
-from mathlib.Topology.Order.LowerUpperTopology use IsLower, IsUpper, OrderDual-is_upper
-use mathlib.Topology.Order.LowerUpperTopology.IsLower
-use mathlib.Topology.Order.LowerUpperTopology.IsUpper
-from std.Equiv use ◌≃◌
+use mathlib.Topology.Maps.Basic.IsEmbedding
+use mathlib.Topology.Order.Basic.OrderTopology
+use mathlib.Topology.Order.Basic.Preorder
+use mathlib.Topology.Order.Basic.StrictMono
 use std.Logic.Iff
 mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use closure-preimage-subset, def
-  pub from mathlib.Topology.Order.Defs.Continuous use coinduced_rng
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use inl, sum_dom
+  pub from mathlib.Topology.Continuous.Continuous use const, iff_ContinuousAt
+  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn
+  pub from mathlib.Topology.Piecewise.Continuous use if'
+mod ContinuousOn where
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use singleton
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
 mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+  unfoldable pub from mathlib.Order.WithBot.Equiv use with_bot_subtype_ne, with_top_subtype_ne
+
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use principal-univ
-  pub from mathlib.Order.Filter.Map.Filter use principal-singleton
-mod LowerSet where
-  pub from mathlib.Order.UpperLower.CompleteLattice.LowerSet use lower
-  pub from mathlib.Order.UpperLower.Principal.LowerSet use coe-Iic
-mod Monotone where
-  pub from mathlib.Order.Monotone.Basic.Monotone use dual, dual_iff
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-pub mod OrderDual where
-  pub from mathlib.Order.OrderDual.OrderDual use
-      of_dual-to_dual, of_dual·, to_dual-of_dual, to_dual·
-  pub from mathlib.Topology.Order.LowerUpperTopology.OrderDual use is_upper
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-basis-Ioi
+  pub from mathlib.Order.Filter.Defs.Filter use map, mp_mem, univ-mem'
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-right_iff, mem_of_mem
+
+mod IsOpen where
+  pub from mathlib.Topology.Closure.IsOpen use iff_forall_mem-IsOpen
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Order.Basic.IsOpen use iio', ioi'
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio, ioi
+
+mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use mk
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use map-nhds-eq
+
+mod IsTopologicalBasis where
+  pub from mathlib.Topology.Bases.IsTopologicalBasis use IsOpen-iff
+  pub from mathlib.Topology.Order.Basic.IsTopologicalBasis use bi_inter-Ioi-Iio_of_generate_from
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem_of_mem_of_subset
+  pub from mathlib.Data.Set.Basic.Set use
+      bot-eq-empty, eq-empty-or-Nonempty, mem-empty_iff_false, mem-inter_iff, mem-union, subset_def
+  pub from mathlib.Data.Set.Countable.Set use Countable
   pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq
+  pub from mathlib.Order.Interval.Set.Basic.Set use Ioi-subset-Ioi
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iio, mem-Ioi
+  pub from mathlib.Order.Interval.Set.OrdConnected.Set use ord_connected_iio, ord_connected_ioi
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioi
 
-  pub mod Ici where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use false, subset-Ici, true
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use image, singleton, union
 
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
+    pub from mathlib.Topology.Basic.Set.Finite use IsOpen-bi_inter
+    pub from mathlib.Topology.Separation.Basic.Set.Finite use is_closed
 
-mod TopologicalSpace where
-  pub from mathlib.Topology.Basic.TopologicalSpace use ext
-  pub from mathlib.Topology.Neighborhoods.TopologicalSpace use ext_iff_nhds
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, id, map'_iff
+  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+
+pub mod TopologicalSpace where
+  pub from mathlib.Topology.Order.Defs.TopologicalSpace use
+      IsOpen-generate_from_of_mem, generate_from, le-generate_from_iff_subset-IsOpen
+
+pub mod WithBot where
+  pub from mathlib.Order.Interval.Set.WithBotTop.WithBot use range-coe
+  pub from mathlib.Order.WithBot.WithBot use
+      bot-lt-coe, coe-StrictMono, coe-ne-bot, decidable_eq, lt-coe-bot, nontrivial, unbot,
+      unbot-coe, unbot_a, unbot_a-eq-unbot
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe, some
+  unfoldable pub from mathlib.Order.WithBot.WithBot use unbot_d
+
+pub mod WithTop where
+  pub from mathlib.Order.Interval.Set.WithBotTop.WithTop use range-coe
+  pub from mathlib.Order.WithBot.WithTop use
+      coe-StrictMono, coe-lt-coe, coe-lt-top, coe-ne-top, coe-top-lt, nontrivial, untop, untop_a,
+      untop_a-eq-untop
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Prelude.Basic use IsUpperSet, IsLowerSet
+  pub from mathlib.Prelude.Base use some
 
-  pub mod IsUpperSet where
-    pub from mathlib.Order.UpperLower.Basic.IsUpperSet use s_inter, preimage
+  pub mod Unit where
+    pub from mathlib.Core.Prelude.Unit use unit
 
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  -- Topology whose open sets are upper sets.
-  --
-  -- Note: In general the upper set topology does not coincide with the upper topology.
-  abbrev pub upper_set : TopologicalSpace α
-  upper_set = record {
-    IsOpen = IsUpperSetᵖ;
-    is_open_univ' = IsUpperSet.univ;
-    is_open_inter' = unfold law in λ _ _. IsUpperSet.inter;
-    is_open_s_union' = unfold law in λ _. IsUpperSet.s_union;
+pub mod TopologicalSpace where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ where
+    instance abbrev pub with_bot_of_order_topology : TopologicalSpace (WithBot ι)
+    with_bot_of_order_topology = Preorder.topology (WithBot ι)
+
+    instance abbrev pub with_top_of_order_topology : TopologicalSpace (WithTop ι)
+    with_top_of_order_topology = Preorder.topology (WithTop ι)
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ where
+    mod _ ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄ where
+      instance pub order_topology_with_bot : OrderTopology (WithBot ι)
+      order_topology_with_bot = OrderTopology.mk in_refl
+
+      instance pub order_topology_with_top : OrderTopology (WithTop ι)
+      order_topology_with_top = OrderTopology.mk in_refl
+
+    instance pub second_countable_topology_with_top :
+        ⦃ts : TopologicalSpace ι⦄ ⦃ht : OrderTopology ι⦄ ⦃sctι : SecondCountableTopology ι⦄
+        → SecondCountableTopology (WithTop ι)
+    second_countable_topology_with_top ⦃ts⦄ ⦃ht⦄ = SecondCountableTopology.mk (
+        obtain (exists_Countable-generate_from-Ioi-Iio ι) λ c hc.
+          obtain SeparableSpace.exists_Countable-Dense λ c' hc'. obtain ex₁ λ x₁ hx.
+            let D : Set (WithTop ι) = ((↑⊤◌ '' c ∪ ↑⊤◌ '' c') ∪ ｛ ⊤ ｝ˢ) ∪ ｛ x₁ ｝ˢ in
+            let hT : ⊤ {α = WithTop ι} ∈ D = mem_l (mem_r (Set.mem-singleton_iff.1 refl)) in
+            let hD : (z : ι) → z ∈ c → ↑⊤ z ∈ D = λ z h. mem_l (mem_l (mem_l (mem_img ↑⊤◌ h))) in
+            let hd =
+              Set.Countable.union
+                (Set.Countable.union
+                  (Set.Countable.union (Set.Countable.image hc.0 ↑⊤◌)
+                    (Set.Countable.image hc'.0 ↑⊤◌))
+                  (Set.Countable.singleton _))
+                (Set.Countable.singleton x₁) in
+            in_ex (Set.Ioi '' D ∪ Set.Iio '' D) (
+              in_and
+                (Set.Countable.union (Set.Countable.image hd Set.Ioi)
+                  (Set.Countable.image hd Set.Iio))
+                (in_eq (
+                  OrderTopology.topology-eq-generate_intervals
+                  ∙ le_antisymm
+                      ((le-generate_from_iff_subset-IsOpen {t = Preorder.topology (WithTop ι)}).1 (
+                        sub_of λ s hs. rw Set.mem-of_pred-eq (
+                          or_elim ((Set.mem-union s _ _).0 hs)
+                            (λ h.
+                              obtain ((Set.mem-image _ _ _).0 h)
+                                λ a ha. rw (← ha.1) (IsOpen.ioi' a))
+                            λ h.
+                              obtain ((Set.mem-image _ _ _).0 h)
+                                λ a ha. rw (← ha.1) (IsOpen.iio' a))))
+                      ((le-generate_from_iff_subset-IsOpen {t = G D}).1 (
+                        sub_of λ s hs. rw Set.mem-of_pred-eq (
+                          obtain (out_ex (rw Set.mem-of_pred-eq at hs)) λ a h.
+                            or_elim (out_or h)
+                              (λ e. rw (out_eq e) (
+                                WithTop.rec_top_coe {C = λ a. IsOpen⟬ G D ⟭ (Set.Ioi a)}
+                                  (gen_ioi D ⊤ hT)
+                                  (λ a. (IsOpen.iff_forall_mem-IsOpen ⦃tX = _⦄).1 (
+                                    WithTop.rec_top_coe
+                                      (λ _.
+                                        or_elim (Set.eq-empty-or-Nonempty (Set.Ioi a))
+                                          (λ e. ∣ (Set.Ioi x₁, ((hx a e).1,
+                                            (gen_ioi D x₁ (mem_r (Set.mem-singleton_iff.1 refl)),
+                                            (hx a e).0))) ∣₁)
+                                          λ ne.
+                                            obtain
+                                              (Dense.exists_mem-IsOpen hc'.1 (IsOpen.ioi' a) ne)
+                                              λ b hb. ∣ (Set.Ioi (↑⊤ b),
+                                                (Set.Ioi-subset-Ioi (le_of_lt (Set.mem-Ioi.0
+                                                    ((ioi_coe a b).0 hb.1))),
+                                                (gen_ioi D (↑⊤ b)
+                                                  (mem_l (mem_l (mem_r (mem_img ↑⊤◌ hb.0)))),
+                                                Set.mem-Ioi.1 (WithTop.coe-lt-top b)))) ∣₁)
+                                      λ b. lift c D hc.1 hT hD _ (IsOpen.ioi' a) _ (ioi_coe a) b))
+                                  a))
+                              λ e. rw (out_eq e) (
+                                WithTop.rec_top_coe {C = λ a. IsOpen⟬ G D ⟭ (Set.Iio a)}
+                                  (gen_iio D ⊤ hT)
+                                  (λ a. (IsOpen.iff_forall_mem-IsOpen ⦃tX = _⦄).1 (
+                                    WithTop.rec_top_coe
+                                      (λ hb. elim (not-top-lt (Set.mem-Iio.0 hb)) [ ])
+                                      λ b. lift c D hc.1 hT hD _ (IsOpen.iio' a) _ (iio_coe a) b))
+                                  a))))))))
+      where
+        sub_of : {A : Type ℓ} ⦃cA : Coded A⦄ {s t : Set A} → ((x : A) → x ∈ s → x ∈ t) → s ⊆ t
+        sub_of h = rw Set.subset_def (enc h)
+
+        of_sub : {A : Type ℓ} ⦃cA : Coded A⦄ {s t : Set A} → s ⊆ t → (x : A) → x ∈ s → x ∈ t
+        of_sub h = dec (rw Set.subset_def at h)
+
+        mem_l : {A : Type ℓ} ⦃cA : Coded A⦄ {x : A} {a b : Set A} → x ∈ a → x ∈ a ∪ b
+        mem_l h = (Set.mem-union _ _ _).1 (or_inl h)
+
+        mem_r : {A : Type ℓ} ⦃cA : Coded A⦄ {x : A} {a b : Set A} → x ∈ b → x ∈ a ∪ b
+        mem_r h = (Set.mem-union _ _ _).1 (or_inr h)
+
+        mem_img : {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ (f : A → B) {s : Set A} {z : A}
+            → z ∈ s
+            → f z ∈ f '' s
+        mem_img f {z} h = (Set.mem-image _ _ _).1 (∣ (z, (h, refl)) ∣₁)
+
+        ioi_coe : (a w : ι) → w ∈ Set.Ioi a ↔ ↑⊤ w ∈ Set.Ioi (↑⊤ a)
+        ioi_coe a w = simp (Set.mem-Ioi, WithTop.coe-lt-coe) Iff.rfl
+
+        iio_coe : (a w : ι) → w ∈ Set.Iio a ↔ ↑⊤ w ∈ Set.Iio (↑⊤ a)
+        iio_coe a w = simp (Set.mem-Iio, WithTop.coe-lt-coe) Iff.rfl
+
+        ex₁ : ∃ λ (x₁ : WithTop ι). (a : ι)
+            → Set.Ioi a ≡ ∅
+            → (⊤ {α = WithTop ι} ∈ Set.Ioi x₁) × (Set.Ioi x₁ ⊆ Set.Ioi (↑⊤ a))
+        ex₁ =
+            by_em (∃ λ (x : ι). Set.Ioi x ≡ ∅)
+              (λ h. obtain h λ x hx. ∣ (↑⊤ x,
+                λ a ha. (Set.mem-Ioi.1 (WithTop.coe-lt-top x),
+                  sub_of (
+                    WithTop.rec_top_coe (λ _. Set.mem-Ioi.1 (WithTop.coe-lt-top a))
+                      λ w hw.
+                        elim ((Set.mem-empty_iff_false w).0
+                          (rw (← hx) ((ioi_coe x w).1 hw))) [ ]))) ∣₁)
+              λ n. ∣ (⊤, λ a ha. elim (n (∣ (a, ha) ∣₁)) [ ]) ∣₁
+
+        G : Set (WithTop ι) → TopologicalSpace (WithTop ι)
+        G D = generate_from (Set.Ioi '' D ∪ Set.Iio '' D)
+
+        gen_ioi : (D : Set (WithTop ι)) (a : WithTop ι) → a ∈ D → IsOpen⟬ G D ⟭ (Set.Ioi a)
+        gen_ioi D a h = IsOpen-generate_from_of_mem (mem_l (mem_img Set.Ioi h))
+
+        gen_iio : (D : Set (WithTop ι)) (a : WithTop ι) → a ∈ D → IsOpen⟬ G D ⟭ (Set.Iio a)
+        gen_iio D a h = IsOpen-generate_from_of_mem (mem_r (mem_img Set.Iio h))
+
+        tr : (f g : Set ι) (w : ι)
+            → ↑⊤ w ∈ (⋂∈ {α = ι} f λ z. Set.Ioi (↑⊤ z)) ∩ (⋂∈ {α = ι} g λ z. Set.Iio (↑⊤ z))
+              ↔ w ∈ (⋂∈ {α = ι} f Set.Ioi) ∩ ⋂∈ {α = ι} g Set.Iio
+        tr f g w =
+            simp (Set.mem-inter_iff, Set.mem-i_inter₂, Set.mem-Ioi, Set.mem-Iio, WithTop.coe-lt-coe)
+              Iff.rfl
+
+        lift : (c : Set ι) (D : Set (WithTop ι))
+            → ts ≡ generate_from
+                (set_of λ s. ∃ᵖ λ (a : ι). a ∈ᵖ c ∧ᵖ (s ≡ᵖ Set.Ioi a ∨ᵖ s ≡ᵖ Set.Iio a))
+            → ⊤ {α = WithTop ι} ∈ D
+            → ((z : ι) → z ∈ c → ↑⊤ z ∈ D)
+            → (U : Set ι) → IsOpen U
+            → (S : Set (WithTop ι)) → ((w : ι) → w ∈ U ↔ ↑⊤ w ∈ S)
+            → (b : ι) → ↑⊤ b ∈ S
+            → ∃ λ (T : Set (WithTop ι)). T ⊆ S × (IsOpen⟬ G D ⟭ T × ↑⊤ b ∈ T)
+        lift c D hc hT hD U hU S hS b hb =
+            obtain
+              ((IsTopologicalBasis.IsOpen-iff
+                  (IsTopologicalBasis.bi_inter-Ioi-Iio_of_generate_from c hc)).0
+                hU b ((hS b).1 hb))
+              λ t ht. obtain (out_ex (rw Set.mem-of_pred-eq at ht.0)) λ f hf.
+                obtain (out_ex hf) λ g h.
+                  let e = out_eq (h ⬝₁ ⬝₁ ⬝₁ ⬝₁) in
+                  ∣ ((⋂∈ {α = ι} f (λ z. Set.Ioi (↑⊤ z)) ∩ ⋂∈ {α = ι} g λ z. Set.Iio (↑⊤ z))
+                      ∩ Set.Iio ⊤,
+                    (sub_of (
+                      WithTop.rec_top_coe
+                        (λ hw.
+                          elim (not-top-lt (Set.mem-Iio.0 ((Set.mem-inter_iff _ _ _).0 hw).1)) [ ])
+                        λ w hw. (hS w).0 (
+                          of_sub ht.1.1 w
+                            (rw e ((tr f g w).0 ((Set.mem-inter_iff _ _ _).0 hw).0)))),
+                    (IsOpen.inter ⦃tX = _⦄
+                      (IsOpen.inter ⦃tX = _⦄
+                        (Set.Finite.IsOpen-bi_inter ⦃tX = _⦄ (h ⬝₁ ⬝₁ ⬝₀)
+                          λ i hi. gen_ioi D _ (hD i (of_sub (h ⬝₀) i hi)))
+                        (Set.Finite.IsOpen-bi_inter ⦃tX = _⦄ (h ⬝₁ ⬝₁ ⬝₁ ⬝₀)
+                          λ i hi. gen_iio D _ (hD i (of_sub (h ⬝₁ ⬝₀) i hi))))
+                      (gen_iio D ⊤ hT),
+                    (Set.mem-inter_iff _ _ _).1
+                      ((tr f g b).1 (rw e at ht.1.0), Set.mem-Iio.1 (WithTop.coe-lt-top b))))) ∣₁
+
+pub from TopologicalSpace use
+    with_bot_of_order_topology as TopologicalSpace-with_bot_of_order_topology,
+    with_top_of_order_topology as TopologicalSpace-with_top_of_order_topology,
+    order_topology_with_bot as TopologicalSpace-order_topology_with_bot,
+    order_topology_with_top as TopologicalSpace-order_topology_with_top,
+    second_countable_topology_with_top as TopologicalSpace-second_countable_topology_with_top
+
+pub mod WithBot where
+  pub IsEmbedding-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → IsEmbedding (↑⊥◌ {α = ι})
+  IsEmbedding-coe =
+      StrictMono.IsEmbedding-of_OrdConnected coe-StrictMono (rw range-coe Set.ord_connected_ioi)
+
+pub mod WithTop where
+  pub IsEmbedding-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → IsEmbedding (↑⊤◌ {α = ι})
+  IsEmbedding-coe =
+      StrictMono.IsEmbedding-of_OrdConnected coe-StrictMono (rw range-coe Set.ord_connected_iio)
+
+pub mod WithBot where
+  pub IsOpenEmbedding-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → IsOpenEmbedding (↑⊥◌ {α = ι})
+  IsOpenEmbedding-coe = IsOpenEmbedding.mk IsEmbedding-coe (rw range-coe IsOpen.ioi)
+
+pub mod WithTop where
+  pub IsOpenEmbedding-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → IsOpenEmbedding (↑⊤◌ {α = ι})
+  IsOpenEmbedding-coe = IsOpenEmbedding.mk IsEmbedding-coe (rw range-coe IsOpen.iio)
+
+pub mod WithBot where
+  pub nhds-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ {r : ι}
+      → 𝓝 ↑⊥ r ≡ Filter.map ↑⊥◌ (𝓝 r)
+  nhds-coe {r} = sym (IsOpenEmbedding.map-nhds-eq IsOpenEmbedding-coe r)
+
+pub mod WithTop where
+  pub nhds-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ {r : ι}
+      → 𝓝 ↑⊤ r ≡ Filter.map ↑⊤◌ (𝓝 r)
+  nhds-coe {r} = sym (IsOpenEmbedding.map-nhds-eq IsOpenEmbedding-coe r)
+
+pub mod WithBot where
+  pub Continuous-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → Continuous (↑⊥◌ {α = ι})
+  Continuous-coe = IsEmbedding.continuous IsEmbedding-coe
+
+pub mod WithTop where
+  pub Continuous-coe {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → Continuous (↑⊤◌ {α = ι})
+  Continuous-coe = IsEmbedding.continuous IsEmbedding-coe
+
+pub mod WithBot where
+  pub Tendsto-unbot_d {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ (d : ι) {a : WithBot ι} (ha : a ≢ ⊥ₒ)
+      → Tendsto (unbot_d d) (𝓝 a) (𝓝 (unbot_d d a))
+  unfolding WithBot rec_bot_coe some unbot_d
+  Tendsto-unbot_d {ι} d {a} ha = go a ha
+    where
+      go : (b : WithBot ι) → b ≢ ⊥ₒ → Tendsto (unbot_d d) (𝓝 b) (𝓝 (unbot_d d b))
+      go none h = absurd (h refl)
+      go (Root.some y) _ =
+          subst (λ F. Tendsto (unbot_d d) F (𝓝 y)) (sym nhds-coe) (Tendsto.map'_iff.1 Tendsto.id)
+
+pub mod WithTop where
+  pub Tendsto-untop_d {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ (d : ι) {a : WithTop ι} (ha : a ≢ ⊤)
+      → Tendsto (untop_d d) (𝓝 a) (𝓝 (untop_d d a))
+  unfolding WithTop rec_top_coe some untop_d
+  Tendsto-untop_d {ι} d {a} ha = go a ha
+    where
+      go : (b : WithTop ι) → b ≢ ⊤ → Tendsto (untop_d d) (𝓝 b) (𝓝 (untop_d d b))
+      go none h = absurd (h refl)
+      go (Root.some y) _ =
+          subst (λ F. Tendsto (untop_d d) F (𝓝 y)) (sym nhds-coe) (Tendsto.map'_iff.1 Tendsto.id)
+
+pub mod WithBot where
+  pub ContinuousOn-unbot_d {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ (d : ι)
+      → ContinuousOn (unbot_d d) (set_of (◌≢ᵖ ⊥ₒ))
+  unfolding ContinuousAtᵖ Set ◌∈ᵖ◌
+  ContinuousOn-unbot_d d =
+      ContinuousOn.fold λ x hx. ContinuousAt.continuous_within_at (Tendsto-unbot_d d (dec hx))
+
+pub mod WithTop where
+  pub ContinuousOn-untop_d {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ (d : ι)
+      → ContinuousOn (untop_d d) (set_of (◌≢ᵖ ⊤))
+  unfolding ContinuousAtᵖ Set ◌∈ᵖ◌
+  ContinuousOn-untop_d d =
+      ContinuousOn.fold λ x hx. ContinuousAt.continuous_within_at (Tendsto-untop_d d (dec hx))
+
+pub mod WithBot where
+  pub Tendsto-unbot_a {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ ⦃neι : Nonempty ι⦄ {a : WithBot ι} (ha : a ≢ ⊥ₒ)
+      → Tendsto unbot_a (𝓝 a) (𝓝 (unbot_a a))
+  Tendsto-unbot_a ha = Tendsto-unbot_d _ ha
+
+pub mod WithTop where
+  pub Tendsto-untop_a {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ ⦃neι : Nonempty ι⦄ {a : WithTop ι} (ha : a ≢ ⊤)
+      → Tendsto untop_a (𝓝 a) (𝓝 (untop_a a))
+  Tendsto-untop_a ha = Tendsto-untop_d _ ha
+
+pub mod WithBot where
+  pub ContinuousOn-unbot_a {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ ⦃neι : Nonempty ι⦄
+      → ContinuousOn (unbot_a {α = ι}) (set_of (◌≢ᵖ ⊥ₒ))
+  ContinuousOn-unbot_a = ContinuousOn-unbot_d _
+
+pub mod WithTop where
+  pub ContinuousOn-untop_a {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ ⦃neι : Nonempty ι⦄
+      → ContinuousOn (untop_a {α = ι}) (set_of (◌≢ᵖ ⊤))
+  ContinuousOn-untop_a = ContinuousOn-untop_d _
+
+pub mod WithBot where
+  pub Tendsto-unbot {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ (a : ↥ (set_of λ (a : WithBot ι). a ≢ᵖ ⊥ₒ))
+      → Tendsto
+          (λ x. unbot x.0 unfold Set ◌∈ᵖ◌ in λ x'. out_not x.1 (in_eq x'))
+          (𝓝 a)
+          (𝓝 (unbot a.0 unfold Set ◌∈ᵖ◌ in λ x. out_not a.1 (in_eq x)))
+  Tendsto-unbot {ι} a =
+      let P : (x : ↥ (set_of λ (a : WithBot ι). a ≢ᵖ ⊥ₒ)) → x.0 ≢ ⊥ₒ =
+        λ x. unfold Set.Unwrapᵖ ◌∈ᵖ◌ in λ y. out_not x.1 (in_eq y) in
+      let n = Nonempty.intro (unbot a.0 (P a)) in
+      subst (λ g. Tendsto g (𝓝 a) (𝓝 (g a))) (fun_ext λ x. unbot_a-eq-unbot ⦃neα = n⦄ (P x))
+        (Tendsto.comp (Tendsto-unbot_a ⦃neι = n⦄ (P a)) (Tendsto.Subtype-rng.0 Tendsto.id))
+
+pub mod WithTop where
+  pub Tendsto-untop {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ (a : ↥ (set_of λ (a : WithTop ι). a ≢ᵖ ⊤))
+      → Tendsto
+          (λ x. untop x.0 unfold Set ◌∈ᵖ◌ in λ x'. out_not x.1 (in_eq x'))
+          (𝓝 a)
+          (𝓝 (untop a.0 unfold Set ◌∈ᵖ◌ in λ x. out_not a.1 (in_eq x)))
+  Tendsto-untop {ι} a =
+      let P : (x : ↥ (set_of λ (a : WithTop ι). a ≢ᵖ ⊤)) → x.0 ≢ ⊤ =
+        λ x. unfold Set.Unwrapᵖ ◌∈ᵖ◌ in λ y. out_not x.1 (in_eq y) in
+      let n = Nonempty.intro (untop a.0 (P a)) in
+      subst (λ g. Tendsto g (𝓝 a) (𝓝 (g a))) (fun_ext λ x. untop_a-eq-untop ⦃neα = n⦄ (P x))
+        (Tendsto.comp (Tendsto-untop_a ⦃neι = n⦄ (P a)) (Tendsto.Subtype-rng.0 Tendsto.id))
+
+pub mod WithBot where
+  pub Continuous-unbot {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → Continuous λ (x : ↥ (set_of λ (a : WithBot ι). a ≢ᵖ ⊥ₒ)).
+        unbot x.0 unfold Set ◌∈ᵖ◌ in λ x'. out_not x.1 (in_eq x')
+  unfolding ContinuousAtᵖ
+  Continuous-unbot = Continuous.iff_ContinuousAt.1 Tendsto-unbot
+
+pub mod WithTop where
+  pub Continuous-untop {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → Continuous λ (x : ↥ (set_of λ (a : WithTop ι). a ≢ᵖ ⊤)).
+        untop x.0 unfold Set ◌∈ᵖ◌ in λ x'. out_not x.1 (in_eq x')
+  unfolding ContinuousAtᵖ
+  Continuous-untop = Continuous.iff_ContinuousAt.1 Tendsto-untop
+
+  -- Homeomorphism between the non-top elements of `WithTop ι` and `ι`.
+  unfoldable pub ne_top_homeomorph {ℓ} :
+      (ι : Type ℓ) ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → ↥ (set_of λ (a : WithTop ι). a ≢ᵖ ⊤) ≃ₜ ι
+  unfolding Equiv.with_top_subtype_ne Set ◌∈ᵖ◌
+  ne_top_homeomorph ι = record {
+    to_equiv = Equiv.with_top_subtype_ne;
+    continuous_to_fun' = Continuous-untop;
+    continuous_inv_fun' = Continuous.Subtype-mk Continuous-coe λ x. enc (coe-ne-top {a = x});
   }
 
-  -- Topology whose open sets are lower sets.
-  --
-  -- Note: In general the lower set topology does not coincide with the lower topology.
-  abbrev pub lower_set : TopologicalSpace α
-  lower_set = record {
-    IsOpen = IsLowerSetᵖ;
-    is_open_univ' = IsLowerSet.univ;
-    is_open_inter' = unfold law in λ _ _. IsLowerSet.inter;
-    is_open_s_union' = unfold law in λ _. IsLowerSet.s_union;
+pub mod WithBot where
+  -- Homeomorphism between the non-bot elements of `WithBot ι` and `ι`.
+  unfoldable pub ne_bot_homeomorph {ℓ} :
+      (ι : Type ℓ) ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄
+      → ↥ (set_of λ (a : WithBot ι). a ≢ᵖ ⊥ₒ) ≃ₜ ι
+  unfolding Equiv.with_bot_subtype_ne Set ◌∈ᵖ◌
+  ne_bot_homeomorph ι = record {
+    to_equiv = Equiv.with_bot_subtype_ne;
+    continuous_to_fun' = Continuous-unbot;
+    continuous_inv_fun' = Continuous.Subtype-mk Continuous-coe λ x. enc (coe-ne-bot {a = x});
   }
 
--- Type synonym for a preorder equipped with the upper set topology.
-unfoldable pub WithUpperSet {ℓ} : (α : Type ℓ) → Type ℓ
-WithUpperSet α = α
+pub mod WithTop where
+  mod _ {ℓ} (ι : Type ℓ) ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
+    pub sum_homeomorph-left_inv : ⦃oι' : OrderTop ι⦄ (x : WithTop ι)
+        → (elim (dite {α = ι ⊎ Unit {0}} (x ≡ᵖ ⊤) (λ _. Sum.inr tt) λ _. Sum.inl (untop_a x))
+            as (λ _. WithTop ι) [ Sum.inl i ↦ ↑⊤ i | Sum.inr _ ↦ ⊤ ])
+          ≐ x
+    unfolding WithTop rec_top_coe some untop_d
+    sum_homeomorph-left_inv none = in_eq refl
+    sum_homeomorph-left_inv (mathlib.Prelude.Base.some i) = in_refl
 
-pub mod WithUpperSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance unfoldable abbrev pub coded : Coded (WithUpperSet α)
-    unfolding WithUpperSet
-    coded = cα
+    pub sum_homeomorph-right_inv : ⦃oι' : OrderTop ι⦄ (x : ι ⊎ Unit {0})
+        → dite
+            ((elim x as (λ _. WithTop ι) [ Sum.inl i ↦ ↑⊤ i | Sum.inr _ ↦ ⊤ ]) ≡ᵖ ⊤)
+            (λ _. Sum.inr tt)
+            (λ _.
+              Sum.inl (untop_a (elim x as (λ _. WithTop ι) [ Sum.inl i ↦ ↑⊤ i | Sum.inr _ ↦ ⊤ ])))
+          ≐ x
+    unfolding WithTop rec_top_coe some untop_d
+    sum_homeomorph-right_inv (Sum.inl i) = in_eq (
+        dite-eq_right_of_eq-false {dc = infer_instance} {t = λ _. Sum.inr tt}
+          {e = λ _. Sum.inl (untop_a (↑⊤ i))}
+          (propext (λ e. absurd (coe-ne-top {a = i} (out_eq e)), λ e. absurd (out_false e))))
+    sum_homeomorph-right_inv (Sum.inr _) =
+        let b : WithTop ι = ⊤ in
+        in_eq (
+          dite-eq_left_of_eq-true {c = b ≡ᵖ b} {dc = infer_instance} {t = λ _. Sum.inr tt}
+            {e = λ _. Sum.inl (untop_a b)} (propext (λ _. in_true, λ _. in_refl)))
 
-    -- `to_upper_set` is the identity function to the `WithUpperSet` of a type.
-    unfoldable pub to_upper_set : α ≃ WithUpperSet α
-    unfolding WithUpperSet
-    to_upper_set = Equiv.refl α
-
-    -- `of_upper_set` is the identity function from the `WithUpperSet` of a type.
-    unfoldable pub of_upper_set : WithUpperSet α ≃ α
-    unfolding WithUpperSet
-    of_upper_set = Equiv.refl (WithUpperSet α)
-
-    pub to_upper_set_symm : Equiv.symm to_upper_set ≡ of_upper_set
-    unfolding Equiv.refl of_upper_set to_upper_set
-    to_upper_set_symm = refl
-
-    pub of_upper_set_symm : Equiv.symm of_upper_set ≡ to_upper_set
-    unfolding Equiv.refl of_upper_set to_upper_set
-    of_upper_set_symm = refl
-
-    pub to_upper_set-of_upper_set : (a : WithUpperSet α) → ⟦ to_upper_set ⟧ (⟦ of_upper_set ⟧ a) ≡ a
-    unfolding DFunLike.coe Equiv.refl of_upper_set to_upper_set
-    to_upper_set-of_upper_set a = refl
-
-    pub of_upper_set-to_upper_set : (a : α) → ⟦ of_upper_set ⟧ (⟦ to_upper_set ⟧ a) ≡ a
-    unfolding DFunLike.coe Equiv.refl of_upper_set to_upper_set
-    of_upper_set-to_upper_set a = refl
-
-    pub to_upper_set_inj : {a b : α} → ⟦ to_upper_set ⟧ a ≡ ⟦ to_upper_set ⟧ b ↔ a ≡ b
-    unfolding DFunLike.coe Equiv.refl WithUpperSet to_upper_set
-    to_upper_set_inj = Iff.rfl
-
-    pub of_upper_set_inj : {a b : WithUpperSet α} → ⟦ of_upper_set ⟧ a ≡ ⟦ of_upper_set ⟧ b ↔ a ≡ b
-    unfolding DFunLike.coe Equiv.refl WithUpperSet of_upper_set
-    of_upper_set_inj = Iff.rfl
-
-unfoldable pub from WithUpperSet use coded as WithUpperSet-coded
-
-pub mod WithUpperSet where
-  -- A recursor for `WithUpperSet`.
-  unfoldable pub rec {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {motive : WithUpperSet α → Type κ}
-      (to_upper_set : (a : α) → motive (⟦ WithUpperSet.to_upper_set {α = α} ⟧ a))
-      (a : WithUpperSet α)
-      → motive a
-  unfolding DFunLike.coe Equiv.refl WithUpperSet.of_upper_set WithUpperSet.to_upper_set
-  rec {α} to_upper_set a = to_upper_set (⟦ WithUpperSet.of_upper_set {α = α} ⟧ a)
-
-  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃neα : Nonempty α⦄ → Nonempty (WithUpperSet α)
-  unfolding WithUpperSet
-  nonempty ⦃neα⦄ = neα
-
-  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : α) → WithUpperSet α
-  unfolding WithUpperSet
-  wrap x = x
-
-  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithUpperSet α)
-  wrap-cast {α} = record { Inner = α; fn = wrap }
-
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃inhα : Inhabited α⦄ → Inhabited (WithUpperSet α)
-  inhabited ⦃inhα⦄ = record { default = ⇑ (default ⦃i = inhα⦄) }
-
-  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithUpperSet α) → α
-  unfolding WithUpperSet
-  unwrap x = x
-
-  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithUpperSet α)
-  unwrap-cast {α} = record { Inner = α; fn = unwrap }
-
-pub from WithUpperSet use
-    nonempty as WithUpperSet-nonempty, wrap-cast as WithUpperSet-wrap-cast,
-    inhabited as WithUpperSet-inhabited, unwrap-cast as WithUpperSet-unwrap-cast
-
-pub mod Le where
-  abbrev pub via_with_upper_set {ℓ} : {α : Type ℓ} (x : Le α) → Le (WithUpperSet α)
-  via_with_upper_set x = record { le = λ a a'. x.le (⇓ a) (⇓ a') }
-
-pub mod Lt where
-  abbrev pub via_with_upper_set {ℓ} : {α : Type ℓ} (x : Lt α) → Lt (WithUpperSet α)
-  via_with_upper_set x = record { lt = λ a a'. x.lt (⇓ a) (⇓ a') }
-
-pub mod Preorder where
-  abbrev pub via_with_upper_set {ℓ} : {α : Type ℓ} (x : Preorder α) → Preorder (WithUpperSet α)
-  via_with_upper_set x = record {
-    to_le = Le.via_with_upper_set x.to_le;
-    to_lt = Lt.via_with_upper_set x.to_lt;
-    le_refl' = unfold WithUpperSet in x.le_refl';
-    le_trans' = unfold WithUpperSet in x.le_trans';
-    lt_iff_le_not_ge' = unfold WithUpperSet in x.lt_iff_le_not_ge';
-  }
-
-pub mod WithUpperSet where
-  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Preorder (WithUpperSet α)
-  preorder ⦃oα⦄ = Preorder.via_with_upper_set oα
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    instance abbrev pub topological_space : TopologicalSpace (WithUpperSet α)
-    topological_space = record {
-      IsOpen = λ a. IsUpperSetᵖ {α = α} (⇑ λ a'. ⇓ a (wrap a'));
-      is_open_univ' = unfold Set Set.univ in IsUpperSet.univ;
-      is_open_inter' = unfold Set WithUpperSet in λ _ _. IsUpperSet.inter;
-      is_open_s_union' = unfold Set WithUpperSet in λ _. IsUpperSet.s_union;
+    -- If `ι` has a top element, then `WithTop ι` is homeomorphic to `ι ⊎ Unit`.
+    unfoldable pub sum_homeomorph :
+        ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄ ⦃oι' : OrderTop ι⦄
+        → WithTop ι ≃ₜ (ι ⊎ Unit {0})
+    sum_homeomorph = record {
+      to_equiv =
+          Equiv.mk (λ x. dite (x ≡ᵖ ⊤) (λ _. Sum.inr tt) λ _. Sum.inl (untop_a x))
+            (λ x. elim x as (λ _. WithTop ι) [ Sum.inl i ↦ ↑⊤ i | Sum.inr _ ↦ ⊤ ])
+            (in_all sum_homeomorph-left_inv) (in_all sum_homeomorph-right_inv);
+      continuous_to_fun' =
+          unfold Set.singleton frontier in
+          let op : IsOpen {X = WithTop ι} ｛ ⊤ ｝ˢ =
+            rw
+              (Set.ext
+                λ x. Iff.trans Set.mem-singleton_iff (Iff.symm (Iff.trans Set.mem-Ioi coe-top-lt)))
+              IsOpen.ioi in
+          let nf : (a : WithTop ι) → a ∈ frontier ｛ ⊤ ｝ˢ → ⊥ = λ a ha.
+            (Set.mem-empty_iff_false a).0 (
+              rw (IsClosed.closure-eq (Set.Finite.is_closed (Set.Finite.singleton ⊤)),
+                  interior-eq_iff_IsOpen.1 op, sdiff_self, Set.bot-eq-empty)
+                at ha) in
+          Continuous.if' {f = λ _. Sum.inr Root.Unit.unit} (λ a ha. absurd (nf a ha))
+            (λ a ha. absurd (nf a ha)) (ContinuousOn.singleton _ ⊤)
+            (Continuous.comp-ContinuousOn Continuous.inl ContinuousOn-untop_a);
+      continuous_inv_fun' = Continuous.sum_dom.1 (Continuous-coe, Continuous.const);
     }
 
-    pub of_upper_set-le_iff :
-        {a b : WithUpperSet α} → ⟦ of_upper_set {α = α} ⟧ a ≤ ⟦ of_upper_set {α = α} ⟧ b ↔ a ≤ b
-    unfolding DFunLike.coe Equiv.refl WithUpperSet of_upper_set
-    of_upper_set-le_iff = Iff.rfl
+pub mod WithBot where
+  mod _ {ℓ} (ι : Type ℓ) ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
+    pub sum_homeomorph-left_inv : ⦃oι' : OrderBot ι⦄ (x : WithBot ι)
+        → (elim (dite {α = ι ⊎ Unit {0}} (x ≡ᵖ ⊥ₒ) (λ _. Sum.inr tt) λ _. Sum.inl (unbot_a x))
+            as (λ _. WithBot ι) [ Sum.inl i ↦ ↑⊥ i | Sum.inr _ ↦ ⊥ₒ ])
+          ≐ x
+    unfolding WithBot rec_bot_coe some unbot_d
+    sum_homeomorph-left_inv none = in_eq refl
+    sum_homeomorph-left_inv (mathlib.Prelude.Base.some i) = in_refl
 
-    pub to_upper_set-le_iff :
-        {a b : α} → ⟦ to_upper_set {α = α} ⟧ a ≤ ⟦ to_upper_set {α = α} ⟧ b ↔ a ≤ b
-    unfolding DFunLike.coe Equiv.refl WithUpperSet to_upper_set
-    to_upper_set-le_iff = Iff.rfl
+    mod _ ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄ where
+      pub sum_homeomorph-Continuous-to_fun : ⦃oι' : OrderBot ι⦄
+          → Continuous {Y = ι ⊎ Unit {0}}
+              λ (x : WithBot ι). dite (x ≡ᵖ ⊥ₒ) (λ _. Sum.inr tt) λ _. Sum.inl (unbot_a x)
+      unfolding Set.singleton frontier
+      sum_homeomorph-Continuous-to_fun =
+          Continuous.if' {f = λ _. Sum.inr mathlib.Core.Prelude.Unit.unit}
+            (λ a ha. absurd (nf a ha)) (λ a ha. absurd (nf a ha)) (ContinuousOn.singleton _ ⊥ₒ)
+            (Continuous.comp-ContinuousOn Continuous.inl ContinuousOn-unbot_a)
+        where
+          op : IsOpen {X = WithBot ι} ｛ ⊥ₒ ｝ˢ
+          op =
+              rw
+                (Set.ext λ x.
+                  Iff.trans Set.mem-singleton_iff (Iff.symm (Iff.trans Set.mem-Iio lt-coe-bot)))
+                IsOpen.iio
 
-    -- `of_upper_set` as an `OrderIso`
-    unfoldable pub of_upper_set_order_iso : WithUpperSet α ≃o α
-    of_upper_set_order_iso =
-        let x : WithUpperSet α ≃ α = of_upper_set in
-        record { to_equiv = x; map_rel_iff'' = λ _ _. of_upper_set-le_iff }
+          nf : (a : WithBot ι) → a ∈ frontier {X = WithBot ι} ｛ ⊥ₒ ｝ˢ → ⊥
+          nf a ha = (Set.mem-empty_iff_false a).0 (
+              rw (IsClosed.closure-eq (Set.Finite.is_closed (Set.Finite.singleton ⊥ₒ)),
+                  interior-eq_iff_IsOpen.1 op, sdiff_self, Set.bot-eq-empty)
+                at ha)
 
-    -- `to_upper_set` as an `OrderIso`
-    unfoldable pub to_upper_set_order_iso : α ≃o WithUpperSet α
-    to_upper_set_order_iso =
-        let x : α ≃ WithUpperSet α = to_upper_set in
-        record { to_equiv = x; map_rel_iff'' = λ _ _. to_upper_set-le_iff }
+      pub sum_homeomorph-Continuous-inv_fun :
+          Continuous
+            λ (x : ι ⊎ Unit {0}). elim x as (λ _. WithBot ι) [ Sum.inl i ↦ ↑⊥ i | Sum.inr _ ↦ ⊥ₒ ]
+      sum_homeomorph-Continuous-inv_fun = Continuous.sum_dom.1 (Continuous-coe, Continuous.const)
 
-pub from WithUpperSet use
-    preorder as WithUpperSet-preorder, topological_space as WithUpperSet-topological_space
-
--- Type synonym for a preorder equipped with the lower set topology.
-unfoldable pub WithLowerSet {ℓ} : (α : Type ℓ) → Type ℓ
-WithLowerSet α = α
-
-pub mod WithLowerSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance unfoldable abbrev pub coded : Coded (WithLowerSet α)
-    unfolding WithLowerSet
-    coded = cα
-
-    -- `to_lower_set` is the identity function to the `WithLowerSet` of a type.
-    unfoldable pub to_lower_set : α ≃ WithLowerSet α
-    unfolding WithLowerSet
-    to_lower_set = Equiv.refl α
-
-    -- `of_lower_set` is the identity function from the `WithLowerSet` of a type.
-    unfoldable pub of_lower_set : WithLowerSet α ≃ α
-    unfolding WithLowerSet
-    of_lower_set = Equiv.refl (WithLowerSet α)
-
-    pub to_lower_set_symm : Equiv.symm to_lower_set ≡ of_lower_set
-    unfolding Equiv.refl of_lower_set to_lower_set
-    to_lower_set_symm = refl
-
-    pub of_lower_set_symm : Equiv.symm of_lower_set ≡ to_lower_set
-    unfolding Equiv.refl of_lower_set to_lower_set
-    of_lower_set_symm = refl
-
-    pub to_lower_set-of_lower_set : (a : WithLowerSet α) → ⟦ to_lower_set ⟧ (⟦ of_lower_set ⟧ a) ≡ a
-    unfolding DFunLike.coe Equiv.refl of_lower_set to_lower_set
-    to_lower_set-of_lower_set a = refl
-
-    pub of_lower_set-to_lower_set : (a : α) → ⟦ of_lower_set ⟧ (⟦ to_lower_set ⟧ a) ≡ a
-    unfolding DFunLike.coe Equiv.refl of_lower_set to_lower_set
-    of_lower_set-to_lower_set a = refl
-
-    pub to_lower_set_inj : {a b : α} → ⟦ to_lower_set ⟧ a ≡ ⟦ to_lower_set ⟧ b ↔ a ≡ b
-    unfolding DFunLike.coe Equiv.refl WithLowerSet to_lower_set
-    to_lower_set_inj = Iff.rfl
-
-    pub of_lower_set_inj : {a b : WithLowerSet α} → ⟦ of_lower_set ⟧ a ≡ ⟦ of_lower_set ⟧ b ↔ a ≡ b
-    unfolding DFunLike.coe Equiv.refl WithLowerSet of_lower_set
-    of_lower_set_inj = Iff.rfl
-
-unfoldable pub from WithLowerSet use coded as WithLowerSet-coded
-
-pub mod WithLowerSet where
-  -- A recursor for `WithLowerSet`.
-  unfoldable pub rec {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {motive : WithLowerSet α → Type κ}
-      (to_lower_set : (a : α) → motive (⟦ WithLowerSet.to_lower_set {α = α} ⟧ a))
-      (a : WithLowerSet α)
-      → motive a
-  unfolding DFunLike.coe Equiv.refl WithLowerSet.of_lower_set WithLowerSet.to_lower_set
-  rec {α} to_lower_set a = to_lower_set (⟦ WithLowerSet.of_lower_set {α = α} ⟧ a)
-
-  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃neα : Nonempty α⦄ → Nonempty (WithLowerSet α)
-  unfolding WithLowerSet
-  nonempty ⦃neα⦄ = neα
-
-  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : α) → WithLowerSet α
-  unfolding WithLowerSet
-  wrap x = x
-
-  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithLowerSet α)
-  wrap-cast {α} = record { Inner = α; fn = wrap }
-
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃inhα : Inhabited α⦄ → Inhabited (WithLowerSet α)
-  inhabited ⦃inhα⦄ = record { default = ⇑ (default ⦃i = inhα⦄) }
-
-  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithLowerSet α) → α
-  unfolding WithLowerSet
-  unwrap x = x
-
-  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithLowerSet α)
-  unwrap-cast {α} = record { Inner = α; fn = unwrap }
-
-  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Preorder (WithLowerSet α)
-  preorder ⦃oα⦄ = record {
-    to_le = record { le = λ a a'. oα.to_le.le (⇓ a) (⇓ a') };
-    to_lt = record { lt = λ a a'. oα.to_lt.lt (⇓ a) (⇓ a') };
-    le_refl' = unfold WithLowerSet in oα.le_refl';
-    le_trans' = unfold WithLowerSet in oα.le_trans';
-    lt_iff_le_not_ge' = unfold WithLowerSet in oα.lt_iff_le_not_ge';
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    instance abbrev pub topological_space : TopologicalSpace (WithLowerSet α)
-    topological_space = record {
-      IsOpen = λ a. IsLowerSetᵖ {α = α} (⇑ λ a'. ⇓ a (wrap a'));
-      is_open_univ' = unfold Set Set.univ in IsLowerSet.univ;
-      is_open_inter' = unfold Set WithLowerSet in λ _ _. IsLowerSet.inter;
-      is_open_s_union' = unfold Set WithLowerSet in λ _. IsLowerSet.s_union;
-    }
-
-    pub of_lower_set-le_iff :
-        {a b : WithLowerSet α} → ⟦ of_lower_set {α = α} ⟧ a ≤ ⟦ of_lower_set {α = α} ⟧ b ↔ a ≤ b
-    unfolding DFunLike.coe Equiv.refl WithLowerSet of_lower_set
-    of_lower_set-le_iff = Iff.rfl
-
-    pub to_lower_set-le_iff :
-        {a b : α} → ⟦ to_lower_set {α = α} ⟧ a ≤ ⟦ to_lower_set {α = α} ⟧ b ↔ a ≤ b
-    unfolding DFunLike.coe Equiv.refl WithLowerSet to_lower_set
-    to_lower_set-le_iff = Iff.rfl
-
-    -- `of_lower_set` as an `OrderIso`
-    unfoldable pub of_lower_set_order_iso : WithLowerSet α ≃o α
-    of_lower_set_order_iso =
-        let x : WithLowerSet α ≃ α = of_lower_set in
-        record { to_equiv = x; map_rel_iff'' = λ _ _. of_lower_set-le_iff }
-
-    -- `to_lower_set` as an `OrderIso`
-    unfoldable pub to_lower_set_order_iso : α ≃o WithLowerSet α
-    to_lower_set_order_iso =
-        let x : α ≃ WithLowerSet α = to_lower_set in
-        record { to_equiv = x; map_rel_iff'' = λ _ _. to_lower_set-le_iff }
-
-pub from WithLowerSet use
-    nonempty as WithLowerSet-nonempty, wrap-cast as WithLowerSet-wrap-cast,
-    inhabited as WithLowerSet-inhabited, unwrap-cast as WithLowerSet-unwrap-cast,
-    preorder as WithLowerSet-preorder, topological_space as WithLowerSet-topological_space
-
-pub mod WithUpperSet where
-  -- The Upper Set topology is homeomorphic to the Lower Set topology on the dual order
-  unfoldable pub to_dual_homeomorph {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → WithUpperSet α ≃ₜ WithLowerSet (α ᵒᵈ)
-  unfolding DFunLike.coe Equiv.refl IsLowerSetᵖ IsOpenᵖ IsUpperSetᵖ OrderDual.of_dual
-      OrderDual.to_dual Set WithLowerSet WithUpperSet ◌∈ᵖ◌ ◌≤ᵖ◌
-  to_dual_homeomorph {α} = record {
-    to_equiv =
-        Equiv.mk OrderDual.to_dual· OrderDual.of_dual· (enc (OrderDual.to_dual-of_dual {α = α}))
-          (enc (OrderDual.of_dual-to_dual {α = WithLowerSet (α ᵒᵈ)}));
-    continuous_to_fun' = Continuous.coinduced_rng ⦃t = _⦄;
-    continuous_inv_fun' = Continuous.coinduced_rng ⦃t = _⦄;
-  }
-
-pub mod Topology where
-  -- Mixin for an ordered topological space to have the upper set topology. The upper set topology
-  -- is the topology where the open sets are the upper sets. In general the upper set topology does
-  -- not coincide with the upper topology.
-  pub record IsUpperSet {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-      : Type 0 where
-    pub topology_eq_upper_set_topology' : t ≐ upper_set α
-
-  abbrev pub IsUpperSetᵖ {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Ω
-  IsUpperSetᵖ α = ⟪ IsUpperSet α ⟫
-
-  pub mod IsUpperSet where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ where
-      instance abbrev pub encodes : Enc (IsUpperSet α)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsUpperSet α)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (topology_eq_upper_set_topology : t ≐ upper_set α) → IsUpperSet α
-      mk topology_eq_upper_set_topology = record {
-        topology_eq_upper_set_topology' = topology_eq_upper_set_topology;
+      -- If `ι` has a bot element, then `WithBot ι` is homeomorphic to `ι ⊎ Unit`.
+      unfoldable pub sum_homeomorph : ⦃oι' : OrderBot ι⦄ → WithBot ι ≃ₜ (ι ⊎ Unit {0})
+      sum_homeomorph = record {
+        to_equiv = Equiv.mk f g (in_all sum_homeomorph-left_inv) (in_all r);
+        continuous_to_fun' = sum_homeomorph-Continuous-to_fun;
+        continuous_inv_fun' = sum_homeomorph-Continuous-inv_fun;
       }
-
-      pub topology-eq-upper_set_topology : ⦃i : IsUpperSet α⦄ → t ≡ upper_set α
-      topology-eq-upper_set_topology ⦃i⦄ = dec i.topology_eq_upper_set_topology'
-
-      pub intro : (topology_eq_upper_set_topology : t ≡ upper_set α) → IsUpperSet α
-      intro topology_eq_upper_set_topology = mk (in_eq topology_eq_upper_set_topology)
-
-  from IsUpperSet use encodes as IsUpperSet-encodes, mere as IsUpperSet-mere
-
-pub from Topology.IsUpperSet use
-    encodes as Topology-IsUpperSet-encodes, mere as Topology-IsUpperSet-mere
-
-pub mod WithUpperSet where
-  instance pub is_upper_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Topology.IsUpperSet (WithUpperSet α)
-  unfolding Set WithUpperSet
-  is_upper_set = Topology.IsUpperSet.mk in_refl
-
-pub from WithUpperSet use is_upper_set as WithUpperSet-is_upper_set
-
-pub mod Topology where
-  instance pub is_upper_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → IsUpperSet α ⦃t = upper_set α⦄
-  is_upper_set = IsUpperSet.mk ⦃t = _⦄ in_refl
-
-  -- The lower set topology is the topology where the open sets are the lower sets. In general the
-  -- lower set topology does not coincide with the lower topology.
-  pub record IsLowerSet {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-      : Type 0 where
-    pub topology_eq_lower_set_topology' : t ≐ lower_set α
-
-  abbrev pub IsLowerSetᵖ {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ → Ω
-  IsLowerSetᵖ α = ⟪ IsLowerSet α ⟫
-
-  pub mod IsLowerSet where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄ where
-      instance abbrev pub encodes : Enc (IsLowerSet α)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsLowerSet α)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (topology_eq_lower_set_topology : t ≐ lower_set α) → IsLowerSet α
-      mk topology_eq_lower_set_topology = record {
-        topology_eq_lower_set_topology' = topology_eq_lower_set_topology;
-      }
-
-      pub topology-eq-lower_set_topology : ⦃i : IsLowerSet α⦄ → t ≡ lower_set α
-      topology-eq-lower_set_topology ⦃i⦄ = dec i.topology_eq_lower_set_topology'
-
-    pub intro {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃t : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-        (topology_eq_lower_set_topology : t ≡ lower_set α)
-        → IsLowerSet α
-    intro topology_eq_lower_set_topology = record {
-      topology_eq_lower_set_topology' = in_eq topology_eq_lower_set_topology;
-    }
-
-  from IsLowerSet use encodes as IsLowerSet-encodes, mere as IsLowerSet-mere
-
-pub from Topology use is_upper_set as Topology-is_upper_set
-pub from Topology.IsLowerSet use
-    encodes as Topology-IsLowerSet-encodes, mere as Topology-IsLowerSet-mere
-
-pub mod WithLowerSet where
-  instance pub is_lower_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Topology.IsLowerSet (WithLowerSet α)
-  unfolding Set WithLowerSet
-  is_lower_set = Topology.IsLowerSet.mk in_refl
-
-pub from WithLowerSet use is_lower_set as WithLowerSet-is_lower_set
-
-instance pub is_lower_set {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Topology.IsLowerSet α ⦃t = lower_set α⦄
-is_lower_set = Topology.IsLowerSet.mk ⦃t = _⦄ in_refl
-
-pub mod Topology where
-  pub mod IsUpperSet where
-    pub topology-eq {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃upperα : IsUpperSet α⦄
-        → tα ≡ upper_set α
-    topology-eq α = topology-eq-upper_set_topology
-
-pub mod OrderDual where
-  instance pub is_lower_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃upperα : Topology.IsUpperSet α⦄
-      → Topology.IsLowerSet (α ᵒᵈ)
-  unfolding IsLowerSetᵖ IsUpperSetᵖ ◌≤ᵖ◌
-  is_lower_set {α} = Topology.IsLowerSet.mk (in_eq (TopologicalSpace.ext
-        (rw (Topology.IsUpperSet.topology-eq α) unfold OrderDual Set in refl)))
-
-pub from OrderDual use is_lower_set as OrderDual-is_lower_set
-
-pub mod Topology where
-  pub mod IsUpperSet where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃upperα : IsUpperSet α⦄ where
-      pub with_upper_set_homeomorph-IsInducing : IsInducing ⟦ WithUpperSet.of_upper_set {α = α} ⟧
-      unfolding DFunLike.coe Equiv.refl Set WithUpperSet.of_upper_set
-      with_upper_set_homeomorph-IsInducing =
-          IsInducing.mk ⦃tX = _⦄ ⦃tY = _⦄
-            (rw (topology-eq α ⦃tα = tα⦄) (in_eq (sym (induced-id ⦃t = _⦄))))
-
-      -- If `α` is equipped with the upper set topology, then it is homeomorphic to
-      -- `WithUpperSet α`.
-      unfoldable pub with_upper_set_homeomorph : WithUpperSet α ≃ₜ α
-      with_upper_set_homeomorph =
-          Equiv.to_homeomorph_of_is_inducing WithUpperSet.of_upper_set
-            with_upper_set_homeomorph-IsInducing
-
-      pub IsOpen-iff_IsUpperSet : {s : Set α} → IsOpen s ↔ Root.IsUpperSet s
-      unfolding IsOpenᵖ
-      IsOpen-iff_IsUpperSet = rw (topology-eq α) Iff.rfl
-
-      instance pub to_alexandrov_discrete : AlexandrovDiscrete α
-      to_alexandrov_discrete =
-          AlexandrovDiscrete.mk λ _. simp IsOpen-iff_IsUpperSet Root.IsUpperSet.s_inter
-
-      pub IsClosed-iff_IsLower : {s : Set α} → IsClosed s ↔ Root.IsLowerSet s
-      IsClosed-iff_IsLower =
-          simp (← IsOpen.compl_iff, IsOpen-iff_IsUpperSet, ← is_lower_set-compl,
-              compl-compl {α = Set α} _)
-            Iff.rfl
-
-      pub closure-eq-lower_closure : {s : Set α} → closure s ≡ ⟦ lower_closure s ⟧
-      closure-eq-lower_closure {s} =
-          subset_antisymm_iff.1
-            (closure_minimal subset-lower_closure
-                (IsClosed-iff_IsLower.1 (LowerSet.lower (lower_closure s))),
-              lower_closure-min subset-closure (IsClosed-iff_IsLower.0 IsClosed.closure))
-
-      -- The closure of a singleton `｛ a ｝` in the upper set topology is the right-closed
-      -- left-infinite interval (-∞,a].
-      pub closure-singleton : {a : α} → closure ｛ a ｝ˢ ≡ Set.Iic a
-      unfolding SetLike.coe
-      closure-singleton = rw (closure-eq-lower_closure, lower_closure-singleton)
-
-      pub Specializes-iff_le : {a b : α} → a ⤳ b ↔ b ≤ a
-      Specializes-iff_le =
-          Iff.trans Specializes.iff_closure-subset
-            (rw (closure-singleton, closure-singleton) Set.Iic.subset-Iic)
-
-      pub nhds_ker-eq-upper_closure : (s : Set α) → nhds_ker s ≡ ⟦ upper_closure s ⟧
-      nhds_ker-eq-upper_closure s = Set.ext λ _.
-          simp (mem-nhds_ker_iff_Specializes, Specializes-iff_le, SetLike.mem-coe,
-              mem-upper_closure, ∥∥₁_congr)
-            Iff.rfl
-
-      pub nhds_ker-singleton : (a : α) → nhds_ker ｛ a ｝ˢ ≡ Set.Ici a
-      nhds_ker-singleton a =
-          rw (nhds_ker-eq-upper_closure, upper_closure-singleton, UpperSet.coe-Ici)
-
-      pub nhds-eq-principal-Ici : (a : α) → 𝓝 a ≡ 𝓟 (Set.Ici a)
-      nhds-eq-principal-Ici a = rw (← principal-nhds_ker-singleton, nhds_ker-singleton)
-
-      pub nhds_set-eq-principal-upper_closure : (s : Set α) → 𝓝ˢ s ≡ 𝓟 ⟦ upper_closure s ⟧
-      nhds_set-eq-principal-upper_closure s = rw (← principal-nhds_ker, nhds_ker-eq-upper_closure)
-
-    pub iff_nhds {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-        → IsUpperSet α ↔ ((a : α) → 𝓝 a ≡ 𝓟 (Set.Ici a))
-    iff_nhds {α} = (λ u. nhds-eq-principal-Ici ⦃upperα = u⦄,
-        λ h. mk (in_eq (
-            TopologicalSpace.ext_iff_nhds.1
-              λ a. h a ∙ sym (nhds-eq-principal-Ici ⦃tα = upper_set α⦄ a))))
-
-    instance pub has_prop : IsUpperSet Ω
-    has_prop =
-        simp (iff_nhds, Prop.forall, nhds-false, Set.Ici.false, Filter.principal-univ, nhds-true,
-            Set.Ici.true, Filter.principal-singleton, logic)
-          tt
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-        ⦃oβ : Preorder β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
-        ⦃upperα : IsUpperSet α⦄ where
-      pub Monotone-iff_Continuous : ⦃upperβ : IsUpperSet β⦄ {f : α → β} → Monotone f ↔ Continuous f
-      Monotone-iff_Continuous {f} =
-          (λ hf. Continuous.def.1 λ s hs.
-              IsOpen-iff_IsUpperSet.1 (Root.IsUpperSet.preimage (IsOpen-iff_IsUpperSet.0 hs) hf),
-            λ hf. Monotone.fold λ a b hab. Set.mem-Iic.0 (
-              rw closure-singleton at (
-                (Set.mem-preimage {a = a}).0 (
-                  Set.mem_of_mem_of_subset
-                    (Set.mem_of_mem_of_subset (rw closure-singleton (Set.mem-Iic.1 hab)) (
-                      closure_mono (Set.singleton-subset_iff.1 (Set.mem-preimage.1
-                        (Set.mem-singleton_iff.1 refl)))))
-                    (Continuous.closure-preimage-subset hf ｛ f b ｝ˢ)))))
-
-      pub Monotone-to_upper_topology-Continuous :
-          ⦃upperβ : IsUpper β⦄ {f : α → β} (hf : Monotone f) → Continuous f
-      Monotone-to_upper_topology-Continuous hf = Continuous.def.1 λ s hs.
-          IsOpen-iff_IsUpperSet.1 (Root.IsUpperSet.preimage (IsUpper.IsUpperSet-of_IsOpen hs) hf)
-
-    pub IsUpperSet-le-upper {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {t₁ t₂ : TopologicalSpace α}
-        ⦃upperα : IsUpperSet α ⦃t = t₁⦄⦄ ⦃upperα' : IsUpper α ⦃t = t₂⦄⦄
-        → t₁ ≤ t₂
-    unfolding ◌≤ᵖ◌
-    IsUpperSet-le-upper {t₁} {t₂} =
-        in_all₂
-          λ _ hs. (IsOpen-iff_IsUpperSet ⦃tα = t₁⦄).1 (IsUpper.IsUpperSet-of_IsOpen ⦃tα = t₂⦄ hs)
-
-  from IsUpperSet use
-      to_alexandrov_discrete as IsUpperSet-to_alexandrov_discrete, has_prop as IsUpperSet-has_prop
-
-  pub mod IsLowerSet where
-    pub topology-eq {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃lowerα : IsLowerSet α⦄
-        → tα ≡ lower_set α
-    topology-eq α = topology-eq-lower_set_topology
-
-pub from Topology.IsUpperSet use
-    to_alexandrov_discrete as Topology-IsUpperSet-to_alexandrov_discrete,
-    has_prop as Topology-IsUpperSet-has_prop
-
-pub mod OrderDual where
-  instance pub is_upper_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃lowerα : Topology.IsLowerSet α⦄
-      → Topology.IsUpperSet (α ᵒᵈ)
-  unfolding IsLowerSetᵖ IsUpperSetᵖ ◌≤ᵖ◌
-  is_upper_set {α} = Topology.IsUpperSet.mk (in_eq (TopologicalSpace.ext
-        (rw (Topology.IsLowerSet.topology-eq α) unfold OrderDual Set in refl)))
-
-pub from OrderDual use is_upper_set as OrderDual-is_upper_set
-
-pub mod Topology where
-  pub mod IsLowerSet where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃lowerα : IsLowerSet α⦄ where
-      pub with_lower_set_homeomorph-IsInducing : IsInducing ⟦ WithLowerSet.of_lower_set {α = α} ⟧
-      unfolding DFunLike.coe Equiv.refl Set WithLowerSet.of_lower_set
-      with_lower_set_homeomorph-IsInducing =
-          IsInducing.mk ⦃tX = _⦄ ⦃tY = _⦄
-            (rw (topology-eq α ⦃tα = tα⦄) (in_eq (sym (induced-id ⦃t = _⦄))))
-
-      -- If `α` is equipped with the lower set topology, then it is homeomorphic to
-      -- `WithLowerSet α`.
-      unfoldable pub with_lower_set_homeomorph : WithLowerSet α ≃ₜ α
-      with_lower_set_homeomorph =
-          Equiv.to_homeomorph_of_is_inducing WithLowerSet.of_lower_set
-            with_lower_set_homeomorph-IsInducing
-
-      pub IsOpen-iff_IsLowerSet : {s : Set α} → IsOpen s ↔ Root.IsLowerSet s
-      unfolding IsOpenᵖ
-      IsOpen-iff_IsLowerSet = rw (topology-eq α) Iff.rfl
-
-      instance pub to_alexandrov_discrete : AlexandrovDiscrete α
-      unfolding mathlib.Prelude.Basic.OrderDual Set
-      to_alexandrov_discrete =
-          IsUpperSet.to_alexandrov_discrete ⦃oα = _⦄
-            ⦃upperα = Up.UpperLowerSetTopology.OrderDual.is_upper_set ⦃oα = oα⦄⦄
-
-      pub IsClosed-iff_IsUpper : {s : Set α} → IsClosed s ↔ Root.IsUpperSet s
-      IsClosed-iff_IsUpper =
-          simp (← IsOpen.compl_iff, IsOpen-iff_IsLowerSet, ← is_upper_set-compl,
-              compl-compl {α = Set α} _)
-            Iff.rfl
-
-      pub closure-eq-upper_closure : {s : Set α} → closure s ≡ ⟦ upper_closure s ⟧
-      unfolding mathlib.Prelude.Basic.OrderDual Set SetLike.coe lower_closure upper_closure ◌≤ᵖ◌
-      closure-eq-upper_closure =
-          IsUpperSet.closure-eq-lower_closure ⦃oα = _⦄
-            ⦃upperα = Up.UpperLowerSetTopology.OrderDual.is_upper_set ⦃oα = oα⦄⦄
-
-      -- The closure of a singleton `｛ a ｝` in the lower set topology is the left-closed
-      -- right-infinite interval [a, +∞).
-      pub closure-singleton : {a : α} → closure ｛ a ｝ˢ ≡ Set.Ici a
-      unfolding SetLike.coe
-      closure-singleton = rw (closure-eq-upper_closure, upper_closure-singleton)
-
-      pub Specializes-iff_le : {a b : α} → a ⤳ b ↔ a ≤ b
-      Specializes-iff_le =
-          Iff.trans Specializes.iff_closure-subset
-            (rw (closure-singleton, closure-singleton) Set.Ici.subset-Ici)
-
-      pub nhds_ker-eq-lower_closure : (s : Set α) → nhds_ker s ≡ ⟦ lower_closure s ⟧
-      nhds_ker-eq-lower_closure s = Set.ext λ _.
-          simp (mem-nhds_ker_iff_Specializes, Specializes-iff_le, SetLike.mem-coe,
-              mem-lower_closure, ∥∥₁_congr)
-            Iff.rfl
-
-      pub nhds_ker-singleton : (a : α) → nhds_ker ｛ a ｝ˢ ≡ Set.Iic a
-      nhds_ker-singleton a =
-          rw (nhds_ker-eq-lower_closure, lower_closure-singleton, LowerSet.coe-Iic)
-
-      pub nhds-eq-principal-Iic : (a : α) → 𝓝 a ≡ 𝓟 (Set.Iic a)
-      nhds-eq-principal-Iic a = rw (← principal-nhds_ker-singleton, nhds_ker-singleton)
-
-      pub nhds_set-eq-principal-lower_closure : (s : Set α) → 𝓝ˢ s ≡ 𝓟 ⟦ lower_closure s ⟧
-      nhds_set-eq-principal-lower_closure s = rw (← principal-nhds_ker, nhds_ker-eq-lower_closure)
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub iff_nhds : ⦃tα : TopologicalSpace α⦄ ⦃oα : Preorder α⦄
-          → IsLowerSet α ↔ ((a : α) → 𝓝 a ≡ 𝓟 (Set.Iic a))
-      iff_nhds = (λ u. nhds-eq-principal-Iic ⦃lowerα = u⦄,
-          λ h. mk (in_eq (
-              TopologicalSpace.ext_iff_nhds.1
-                λ a. h a ∙ sym (nhds-eq-principal-Iic ⦃tα = lower_set α⦄ a))))
-
-      mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-          ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃lowerα : IsLowerSet α⦄ where
-        pub Monotone-iff_Continuous :
-            ⦃lowerβ : IsLowerSet β⦄ {f : α → β} → Monotone f ↔ Continuous f
-        unfolding mathlib.Order.OrderDual.OrderDual.of_dual
-            mathlib.Order.OrderDual.OrderDual.to_dual DFunLike.coe Equiv.refl Set
-        Monotone-iff_Continuous = Iff.trans (Iff.symm (Monotone.dual_iff ⦃oα = oα⦄ ⦃oβ = oβ⦄)) (
-            IsUpperSet.Monotone-iff_Continuous ⦃oα = _⦄ ⦃oβ = _⦄
-              ⦃upperα = Up.UpperLowerSetTopology.OrderDual.is_upper_set ⦃oα = oα⦄⦄
-              ⦃upperβ = Up.UpperLowerSetTopology.OrderDual.is_upper_set ⦃oα = oβ⦄⦄)
-
-        pub Monotone-to_lower_topology-Continuous :
-            ⦃lowerβ : IsLower β⦄ {f : α → β} (hf : Monotone f) → Continuous f
-        unfolding mathlib.Order.OrderDual.OrderDual.of_dual
-            mathlib.Order.OrderDual.OrderDual.to_dual DFunLike.coe Equiv.refl Set
-        Monotone-to_lower_topology-Continuous hf =
-            IsUpperSet.Monotone-to_upper_topology-Continuous ⦃oα = _⦄ ⦃oβ = _⦄
-              ⦃upperα = Up.UpperLowerSetTopology.OrderDual.is_upper_set ⦃oα = oα⦄⦄
-              ⦃upperβ = mathlib.Topology.Order.LowerUpperTopology.OrderDual.is_upper ⦃oα = oβ⦄⦄
-              (Monotone.dual ⦃oα = oα⦄ ⦃oβ = oβ⦄ hf)
-
-      pub IsLowerSet-le-lower :
-          ⦃oα : Preorder α⦄ {t₁ t₂ : TopologicalSpace α} ⦃lowerα : IsLowerSet α ⦃t = t₁⦄⦄
-          ⦃lowerα' : IsLower α ⦃t = t₂⦄⦄
-          → t₁ ≤ t₂
-      unfolding ◌≤ᵖ◌
-      IsLowerSet-le-lower {t₁} {t₂} =
-          in_all₂
-            λ _ hs. (IsOpen-iff_IsLowerSet ⦃tα = t₁⦄).1 (IsLower.IsLowerSet-of_IsOpen ⦃tα = t₂⦄ hs)
-
-  from IsLowerSet use to_alexandrov_discrete as IsLowerSet-to_alexandrov_discrete
-
-  pub mod IsUpperSet where
-    pub order_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        → IsUpperSet (α ᵒᵈ) ↔ IsLowerSet α
-    unfolding mathlib.Prelude.Basic.IsLowerSetᵖ mathlib.Prelude.Basic.IsUpperSetᵖ ◌≤ᵖ◌
-    order_dual =
-        (λ h. IsLowerSet.mk (in_eq (
-              TopologicalSpace.ext
-                unfold OrderDual Set in
-                  ap (λ t. IsOpenᵖ ⦃tX = t⦄) (out_eq h.topology_eq_upper_set_topology'))),
-          λ h. OrderDual.is_upper_set ⦃lowerα = h⦄)
-
-  pub mod IsLowerSet where
-    pub order_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        → IsLowerSet (α ᵒᵈ) ↔ IsUpperSet α
-    order_dual =
-        (λ h. IsUpperSet.mk (
-            in_eq
-              unfold mathlib.Prelude.Basic.IsLowerSetᵖ mathlib.Prelude.Basic.IsUpperSetᵖ
-                  mathlib.Prelude.Basic.OrderDual Set ◌≤ᵖ◌ in
-                out_eq h.topology_eq_lower_set_topology'),
-          λ h. mk (
-            in_eq
-              unfold mathlib.Prelude.Basic.IsLowerSetᵖ mathlib.Prelude.Basic.IsUpperSetᵖ
-                  mathlib.Prelude.Basic.OrderDual Set ◌≤ᵖ◌ in
-                out_eq h.topology_eq_upper_set_topology'))
-
-pub from Topology.IsLowerSet use
-    to_alexandrov_discrete as Topology-IsLowerSet-to_alexandrov_discrete
-
-pub mod WithUpperSet where
-  -- A monotone map between preorders spaces induces a continuous map between themselves considered
-  -- with the upper set topology.
-  unfoldable pub map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      (f : α →o β)
-      → WithUpperSet α →ᶜ WithUpperSet β
-  map {α} {β} f = record {
-    to_fun = ⟦ to_upper_set {α = β} ⟧ ∘ ⟦ f ⟧ ∘ ⟦ of_upper_set {α = α} ⟧;
-    continuous_to_fun' =
-        unfold DFunLike.coe Equiv.refl IsOpenᵖ Set of_upper_set to_upper_set in
-        Continuous.def.1 λ _ hs. IsUpperSet.preimage hs (OrderHom.monotone f);
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub map-id : ⦃oα : Preorder α⦄ → map OrderHom.id ≡ ContinuousMap.id (WithUpperSet α)
-    unfolding ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id map of_upper_set to_upper_set
-    map-id = refl
-
-    pub map-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-        ⦃oγ : Preorder γ⦄ (g : β →o γ) (f : α →o β)
-        → map (OrderHom.comp g f) ≡ ContinuousMap.comp (map g) (map f)
-    unfolding DFunLike.coe Equiv.refl OrderHom.comp map of_upper_set to_upper_set
-    map-comp g f = refl
-
-    mod _ ⦃oα : Preorder α⦄ where
-      pub to_upper_set-Specializes-to_upper_set :
-          {a b : α} → ⟦ to_upper_set {α = α} ⟧ a ⤳ ⟦ to_upper_set {α = α} ⟧ b ↔ b ≤ a
-      to_upper_set-Specializes-to_upper_set = Iff.trans Specializes.iff_closure-subset (
-          rw (Topology.IsUpperSet.closure-singleton, Topology.IsUpperSet.closure-singleton)
-            (Iff.trans Set.Iic.subset-Iic to_upper_set-le_iff))
-
-      pub of_upper_set-le-of_upper_set :
-          {a b : WithUpperSet α} → ⟦ of_upper_set {α = α} ⟧ a ≤ ⟦ of_upper_set {α = α} ⟧ b ↔ b ⤳ a
-      unfolding DFunLike.coe Equiv.refl of_upper_set to_upper_set
-      of_upper_set-le-of_upper_set = Iff.symm to_upper_set-Specializes-to_upper_set
-
-      pub IsUpperSet-to_upper_set-preimage :
-          {s : Set (WithUpperSet α)} → IsUpperSet (⟦ to_upper_set {α = α} ⟧ ⁻¹' s) ↔ IsOpen s
-      unfolding DFunLike.coe Equiv.refl IsOpenᵖ to_upper_set ◌∈ᵖ◌
-      IsUpperSet-to_upper_set-preimage = Iff.rfl
-
-      pub IsOpen-of_upper_set-preimage :
-          {s : Set α} → IsOpen (⟦ of_upper_set {α = α} ⟧ ⁻¹' s) ↔ IsUpperSet s
-      unfolding DFunLike.coe Equiv.refl Set of_upper_set to_upper_set ◌∈ᵖ◌
-      IsOpen-of_upper_set-preimage = Iff.symm IsUpperSet-to_upper_set-preimage
-
-pub mod WithLowerSet where
-  -- A monotone map between preorders spaces induces a continuous map between themselves considered
-  -- with the lower set topology.
-  unfoldable pub map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      (f : α →o β)
-      → WithLowerSet α →ᶜ WithLowerSet β
-  map {α} {β} f = record {
-    to_fun = ⟦ to_lower_set {α = β} ⟧ ∘ ⟦ f ⟧ ∘ ⟦ of_lower_set {α = α} ⟧;
-    continuous_to_fun' =
-        unfold DFunLike.coe Equiv.refl IsOpenᵖ Set of_lower_set to_lower_set in
-        Continuous.def.1 λ _ hs. IsLowerSet.preimage hs (OrderHom.monotone f);
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub map-id : ⦃oα : Preorder α⦄ → map OrderHom.id ≡ ContinuousMap.id (WithLowerSet α)
-    unfolding ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id map of_lower_set to_lower_set
-    map-id = refl
-
-    pub map-comp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-        ⦃oγ : Preorder γ⦄ (g : β →o γ) (f : α →o β)
-        → map (OrderHom.comp g f) ≡ ContinuousMap.comp (map g) (map f)
-    unfolding DFunLike.coe Equiv.refl OrderHom.comp map of_lower_set to_lower_set
-    map-comp g f = refl
-
-    mod _ ⦃oα : Preorder α⦄ where
-      pub to_lower_set-Specializes-to_lower_set :
-          {a b : α} → ⟦ to_lower_set {α = α} ⟧ a ⤳ ⟦ to_lower_set {α = α} ⟧ b ↔ a ≤ b
-      to_lower_set-Specializes-to_lower_set = Iff.trans Specializes.iff_closure-subset (
-          rw (Topology.IsLowerSet.closure-singleton, Topology.IsLowerSet.closure-singleton)
-            (Iff.trans Set.Ici.subset-Ici to_lower_set-le_iff))
-
-      pub of_lower_set-le-of_lower_set :
-          {a b : WithLowerSet α} → ⟦ of_lower_set {α = α} ⟧ a ≤ ⟦ of_lower_set {α = α} ⟧ b ↔ a ⤳ b
-      unfolding DFunLike.coe Equiv.refl of_lower_set to_lower_set
-      of_lower_set-le-of_lower_set = Iff.symm to_lower_set-Specializes-to_lower_set
-
-      pub IsLowerSet-to_lower_set-preimage :
-          {s : Set (WithLowerSet α)} → IsLowerSet (⟦ to_lower_set {α = α} ⟧ ⁻¹' s) ↔ IsOpen s
-      unfolding DFunLike.coe Equiv.refl IsOpenᵖ to_lower_set ◌∈ᵖ◌
-      IsLowerSet-to_lower_set-preimage = Iff.rfl
-
-      pub IsOpen-of_lower_set-preimage :
-          {s : Set α} → IsOpen (⟦ of_lower_set {α = α} ⟧ ⁻¹' s) ↔ IsLowerSet s
-      unfolding DFunLike.coe Equiv.refl Set of_lower_set to_lower_set ◌∈ᵖ◌
-      IsOpen-of_lower_set-preimage = Iff.symm IsLowerSet-to_lower_set-preimage
+        where
+          f : WithBot ι → ι ⊎ Unit'
+          f x =
+              let instance ix = decidable_eq ⦃dα = λ a b. oι.to_decidable_eq a b⦄ x ⊥ₒ in
+              dite (x ≡ᵖ ⊥ₒ) (λ _. Sum.inr Root.Unit.unit) λ _. Sum.inl (unbot_a x)
+
+          g : ι ⊎ Unit' → WithBot ι
+          g x = elim x as (λ _. WithBot ι) [ Sum.inl i ↦ ↑⊥ i | Sum.inr _ ↦ ⊥ₒ ]
+
+          r : (x : ι ⊎ Unit') → f (g x) ≐ x
+          r (Sum.inl i) = in_eq (
+              dite-eq_right {h = decidable_eq ⦃dα = λ a b. oι.to_decidable_eq a b⦄ (↑⊥ i) ⊥ₒ}
+                (λ h. coe-ne-bot (out_eq h))
+              ∙ ap Sum.inl (unbot_a-eq-unbot coe-ne-bot ∙ unbot-coe i _))
+          r (Sum.inr _) =
+              in_eq
+                (dite-eq_left {h = decidable_eq ⦃dα = λ a b. oι.to_decidable_eq a b⦄ ⊥ₒ ⊥ₒ} in_refl)
+
+pub mod WithTop where
+  pub Tendsto-nhds-top_iff {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {f : Filter α} (x : α → WithTop ι)
+      → Tendsto x f (𝓝 ⊤) ↔ ((i : ι) → ∀ᶠ f λ a. ↑⊤ i <ᵖ x a)
+  unfolding Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
+  Tendsto-nhds-top_iff {ι} {f} x =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ e. (λ _ i. absurd (e.false' i),
+          λ _.
+            subst (λ g. Tendsto g f (𝓝 ⊤))
+              (fun_ext
+                λ a. sym (rec_top_coe {C = λ y. y ≡ ⊤} refl (λ i. absurd (e.false' i)) (x a)))
+              Tendsto.const-nhds))
+        λ ne.
+          Iff.trans
+            (Filter.HasBasis.Tendsto-right_iff (nhds-top-basis ⦃ntα = nontrivial ⦃neα = ne⦄⦄))
+            (λ h i. h (↑⊤ i) (coe-lt-top i),
+              λ h.
+                rec_top_coe (λ l. absurd ((lt_self_iff_false {α = WithTop ι} ⊤).0 (dec l)))
+                  λ i _. h i)
+
+pub mod WithBot where
+  pub Tendsto-nhds-bot_iff {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {f : Filter α} (x : α → WithBot ι)
+      → Tendsto x f (𝓝 ⊥ₒ) ↔ ((i : ι) → ∀ᶠ f λ a. x a <ᵖ ↑⊥ i)
+  unfolding Set.Iio Set.Unwrapᵖ ◌∈ᵖ◌
+  Tendsto-nhds-bot_iff {ι} {f} x =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ e. (λ _ i. absurd (e.false' i),
+          λ _.
+            subst (λ g. Tendsto g f (𝓝 ⊥ₒ))
+              (fun_ext
+                λ a. sym (rec_bot_coe {C = λ y. y ≡ ⊥ₒ} refl (λ i. absurd (e.false' i)) (x a)))
+              Tendsto.const-nhds))
+        λ ne.
+          Iff.trans
+            (Filter.HasBasis.Tendsto-right_iff (nhds-bot-basis ⦃ntα = nontrivial ⦃neα = ne⦄⦄))
+            (λ h i. h (↑⊥ i) (bot-lt-coe i),
+              λ h.
+                rec_bot_coe (λ l. absurd ((lt_self_iff_false {α = WithBot ι} ⊥ₒ).0 (dec l)))
+                  λ i _. h i)
+
+pub mod WithTop where
+  pub Tendsto-coe-at_top {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
+      ⦃otι : OrderTopology ι⦄ ⦃nmoι : NoMaxOrder ι⦄
+      → Tendsto (↑⊤◌ {α = ι}) at_top (𝓝 ⊤)
+  unfolding Eventuallyᵖ Set ◌∈ᵖ◌
+  Tendsto-coe-at_top {ι} = (Tendsto-nhds-top_iff _).1 λ i.
+      Filter.mp_mem {α = ι} {f = at_top}
+        (Filter.HasBasis.mem_of_mem (Filter.at_top-basis-Ioi ⦃neα = Nonempty.intro i⦄) in_true)
+        (Filter.univ-mem' {α = ι} {f = at_top} λ a. in_all λ hx. coe-lt-coe.1 (Set.mem-Ioi.0 hx))
 
 -- ── rulesets
-pub ruleset simps = (Topology.IsLowerSet.closure-singleton,
-    WithLowerSet.IsLowerSet-to_lower_set-preimage, WithLowerSet.to_lower_set_symm,
-    WithLowerSet.of_lower_set_symm, Topology.IsUpperSet.closure-singleton, WithUpperSet.map-id,
-    WithLowerSet.to_lower_set-Specializes-to_lower_set,
-    WithUpperSet.to_upper_set-Specializes-to_upper_set, WithUpperSet.of_upper_set-le-of_upper_set,
-    WithUpperSet.IsUpperSet-to_upper_set-preimage, WithUpperSet.IsOpen-of_upper_set-preimage,
-    WithLowerSet.of_lower_set-to_lower_set, WithUpperSet.of_upper_set-to_upper_set,
-    Topology.IsLowerSet.nhds_ker-singleton, WithLowerSet.of_lower_set-le-of_lower_set,
-    Topology.IsUpperSet.nhds_ker-singleton, WithLowerSet.IsOpen-of_lower_set-preimage,
-    WithUpperSet.to_upper_set-of_upper_set, WithUpperSet.to_upper_set_symm, WithUpperSet.map-comp,
-    WithUpperSet.of_upper_set_symm, WithLowerSet.map-comp, WithLowerSet.map-id,
-    WithLowerSet.to_lower_set-of_lower_set)
+pub ruleset fun_prop = (WithTop.Continuous-coe)
+
+pub ruleset continuity = (WithTop.Continuous-coe)

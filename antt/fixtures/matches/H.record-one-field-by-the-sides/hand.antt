@@ -1,18 +1,22 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Box, D, d
-
--- Record by the sides, n = 1 (7.2b, 7.2); Field k ≔ n by J'
-abbrev pub f·hand : (n : ℕ) → D (record { unbox = n }) → ℕ → ℕ
-f·hand n y b = (elim y as (λ i y'. (e : Id Box i (record { unbox = n })) (b₁ : ℕ) → ℕ)
-  [ d k ↦ λ e b₁. J Box (record { unbox = k })
-      (λ u' e'. ((q₁ : Id ℕ k u'.unbox) (α : Id (Id Box (record { unbox = k }) u') e' (J ℕ k (λ c _. Id Box (record { unbox = k }) (record { unbox = c })) refl u'.unbox q₁)) → (b₀ : ℕ) → ℕ) → (b₀ : ℕ) → ℕ)
-      (λ κ. κ refl refl) (record { unbox = n }) e
-      (λ q₁ α. J' (Id Box (record { unbox = k }) (record { unbox = n })) (J ℕ k (λ c _. Id Box (record { unbox = k }) (record { unbox = c })) refl n q₁)
-        (λ e' _. (b₂ : ℕ) → ℕ)
-        (λ b₂. J' ℕ n (λ k' q'. (b₃ : ℕ) → ℕ) (λ b₃. n) k q₁ b₂)
-        e α) b₁ ]) refl b
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (k b : ℕ) → Id ℕ (f·hand k (d k) b) k
-cl-1 k b = refl
+{
+ "functions": [
+  "f"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "7.2b",
+  "2.3e a bare variable beneath the top is rigid",
+  "7.2 n = 1",
+  "7.5 case 2",
+  "7.9 J'",
+  "3.6 bare place through a record's field",
+  "9.3",
+  "9.4",
+  "9.7"
+ ],
+ "derivation": "split y (Δ₁ = n, Δ₂ = b, one equation e : Id Box (record { unbox = k }) (record { unbox = n }) at place (1)); no side is a candidate; each side is shut, its one part being a bare variable beneath the top: Record by the sides at n = 1, Ξ = b, leaves q₁ : Id ℕ k n at (1, unbox); Field case 2, k ≔ n by J', Ξ = b; leaf n.",
+ "term_by": "a hand",
+ "note": "It keeps 7.2's display at n = 1 under test, since M.record-one-field's own text is solved whole."
+}

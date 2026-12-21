@@ -1,261 +1,365 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writing a type, finding a witness and shaping a closure all need each other.
-//!
-//! So each is a question, which waits on the heap while another is answered.
+//! What a settled type is made of.
 
+ghost { from Rattle.elaborate.specs.Internal.Drafting use Keeps };
+ghost { from Rattle.elaborate.specs.Internal.Ends use run_end };
 ghost {
-  from Rattle.elaborate.specs.Internal.Asking use
-    HasAnswer, HasQuestion, HasWaiting, Kind, Leads, asking, asks, evidence_in, gives, kind_of,
-    takes, witness_in
+  from Rattle.elaborate.specs.Internal.Typing use
+    CanRead, Extends, Fits, HasAnyTy, HasData, HasTy, HasTys, InTable
 };
-ghost { from Rattle.elaborate.specs.Internal.Typing use Extends };
+ghost { from Rattle.types.specs.Closure.Closed use parameters_at };
+ghost { from Rattle.types.specs.Known use table_at };
+ghost { from RattleLemmas.Quantifiers use All };
 
-use crate::closures::captures::Captures;
-use crate::closures::shapes::{self, Bounds, Numbering, Shape, Subject};
-use crate::context::{Candidate, Context, Evidence, Wanted};
-use crate::writer::dyn_calls;
-use crate::writer::{self, Parts, Writing};
-use base::{ItemId, Span};
-use stack::{Machine, Step};
-use std::sync::Arc;
-use types::{Head, Ty};
-use walk::{Preorder, Seen};
+use super::Context;
+use crate::context::fields::{has_discriminants, hides_fields};
+use crate::draft::Draft;
+use crate::op::List;
+use base::checked::to_u32;
+use base::{ItemId, SmallVec};
+use types::{Access, Definition, Field, Head, IntTy, LangItem, ProofView, Scalar, Table, Ty};
+use walk::{Postorder, Step as Visit};
 
-#[derive(Clone, Copy)]
-pub(crate) enum Question {
-    Erased(Span, Ty),
-    Part(Writing, Ty),
-    Witness(Wanted, Ty),
-    CopyWitness(Ty),
-    Candidate { wanted: Wanted, ty: Ty, witness: Ty },
-    /// Of a trait, for a closure.
-    Evidence(ItemId, u32),
-    StructLifetimes(Subject),
-    DroppedShape(Subject),
-    CalledShape(Subject),
-    Signature(Subject),
-}
-
-#[derive(Drop)]
-pub(crate) enum Answer {
-    Written(Ty),
-    Witness(Option<Ty>),
-    Evidence(Option<Vec<Ty>>),
-    Count(u32),
-    Shape(Shape),
-}
-
-/// What is left of a question that has asked another. It is kept small, since steps are copied.
-#[derive(Drop)]
-pub(crate) enum Waiting {
-    Parts(Box<Parts>),
-    LibraryDrop(Writing, Ty),
-    CloneByCopying {
-        writing: Writing,
-        witness: Ty,
-        array: Ty,
-    },
-    ClosureWitness {
-        writing: Writing,
-        trait_id: ItemId,
-        subject: Head,
-    },
-    DynCall {
-        writing: Writing,
-        trait_id: ItemId,
-        witness: Ty,
-        /// The number that the outer shape resumes at.
-        interrupted: u32,
-    },
-    StructRoot(Writing, Arc<Captures>),
-    /// Or that of an `async` block's future, which has the same generics.
-    ImplRoot(Writing, Arc<Captures>, Head),
-    Representative(Wanted, Ty),
-    Candidate(Box<Candidate>),
-    Evidence(Box<Evidence>),
-    StructLifetimes(Numbering),
-    DroppedShape(Numbering),
-    CalledShape(Subject),
-    Signature(Numbering, Shape),
-    /// With how many bounds have been numbered.
-    Inherited(Subject, Bounds, usize),
-}
-
-pub(crate) type Next = Step<Question, Waiting, Answer>;
-
-impl Answer {
-    pub fn written(self) -> Ty
-        requires { kind_of self ≡ Kind.written }
+impl<'a> Context<'a> {
+    pub fn definition(&self, ty: Ty) -> Option<&'a Definition>
+        requires known { HasTy self.now.types ty }
     {
-        match self {
-            Answer::Written(ty) => ty,
-            _ => unreachable!(),
+        match self.types.head(ty) {
+            Head::Named(id) => Some(self.types.definition(id)),
+            _ => None,
         }
     }
 
-    pub fn witness(self) -> Option<Ty>
-        requires { kind_of self ≡ Kind.witness }
-        ensures { result ≡ witness_in self }
+    pub fn is_dropped_whole(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
     {
-        match self {
-            Answer::Witness(witness) => witness,
-            _ => unreachable!(),
+        matches!(self.definition(ty), Some(it) if it.is_dropped_whole())
+    }
+
+    pub fn has_written_drop(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
+    {
+        matches!(self.definition(ty), Some(it) if it.has_written_drop())
+    }
+
+    pub fn owns_more_than_fields(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
+    {
+        let Some(it) = self.definition(ty) else {
+            return false;
+        };
+        it.has_written_drop() || it.proof_view() == ProofView::Custom || self.is_exclusive(ty)
+    }
+
+    pub fn has_hidden_fields(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
+    {
+        matches!(self.definition(ty), Some(it) if hides_fields(it))
+    }
+
+    pub fn is_non_exhaustive(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
+    {
+        matches!(self.definition(ty), Some(it) if it.is_non_exhaustive())
+    }
+
+    /// Whether it is a `#[non_exhaustive]` enum from another crate.
+    pub fn may_gain_variants(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
+    {
+        self.is_non_exhaustive(ty)
+            && matches!(self.types.head(ty), Head::Named(id) if self.is_from_other_crate(id))
+    }
+
+    fn is_from_other_crate(&self, id: ItemId) -> bool {
+        let items = self.types.items();
+        matches!((items.find(id), items.find(self.item)), (Some(it), Some(own)) if it.krate() != own.krate())
+    }
+
+    pub fn variant_count(&self, ty: Ty) -> u32
+        requires known { HasTy self.now.types ty }
+    {
+        match self.definition(ty) {
+            Some(it) => {
+                if it.is_enum() {
+                    to_u32(it.variants().len())
+                } else {
+                    1
+                }
+            }
+            None => {
+                if self.types.head(ty) == Head::Never {
+                    0
+                } else {
+                    1
+                }
+            }
         }
     }
 
-    pub fn evidence(self) -> Option<Vec<Ty>>
-        requires { kind_of self ≡ Kind.evidence }
-        ensures { result ≡ evidence_in self }
+    pub fn discriminants(&self, ty: Ty) -> Option<Vec<i128>>
+        requires known { HasTy self.now.types ty }
     {
-        match self {
-            Answer::Evidence(evidence) => evidence,
-            _ => unreachable!(),
+        let Head::Named(id) = self.types.head(ty) else {
+            return None;
+        };
+        let (it, table) = (self.types.definition(id), self.types.item(id).table());
+        if !has_discriminants(table, it) {
+            return None;
+        }
+        it.all_discriminants(table)
+    }
+
+    /// As the bits of a constant.
+    pub fn first_discriminant(&self, ty: Ty) -> Option<u64>
+        requires known { HasTy self.now.types ty }
+    {
+        let tag = self.definition(ty)?.tag().unwrap_or(IntTy::Isize);
+        let values = self.discriminants(ty)?;
+        tag.bits_of(*values.first()?)
+    }
+
+    /// The integer whose bytes an enum's values are, if the library can read them.
+    pub fn bare_tag(&self, ty: Ty) -> Option<IntTy>
+        requires known { HasTy self.now.types ty }
+    {
+        self.types.lang(LangItem::RawTag)?;
+        self.definition(ty)?.bare_tag(&self.discriminants(ty)?)
+    }
+
+    pub fn array_length(&self, ty: Ty) -> Option<u64>
+        requires known { HasTy self.now.types ty }
+    {
+        match self.types.head(self.types.as_array(ty)?.1) {
+            Head::Number(length) => Some(length),
+            _ => None,
         }
     }
 
-    pub fn count(self) -> u32
-        requires { kind_of self ≡ Kind.count }
+    /// Of an array that a pattern takes apart. The type checker allows that only if its length is a number.
+    pub fn matched_length(&self, ty: Ty) -> u64
+        requires known { HasTy self.now.types ty }
     {
-        match self {
-            Answer::Count(count) => count,
-            _ => unreachable!(),
+        let Some(length) = self.array_length(ty) else {
+            self.types.note_flaw();
+            return 0;
+        };
+        length
+    }
+
+    /// Of a struct, an enum, a tuple or a closure. An array's elements count as one field.
+    pub fn fields(&mut self, ty: Ty, variant: u32) -> SmallVec<Ty>
+        requires known { HasTy self.old.types ty }
+        ensures typed { Extends self.old.types self.new.types × HasTys self.new.types result }
+    {
+        if let Some((id, arguments)) = self.types.as_named(ty) {
+            return self.named_fields(id, variant, arguments.as_slice());
         }
-    }
 
-    pub fn shape(self) -> Shape
-        requires { kind_of self ≡ Kind.shape }
-    {
-        match self {
-            Answer::Shape(shape) => shape,
-            _ => unreachable!(),
+        let mut fields = SmallVec::new();
+        match self.types.head(ty) {
+            _ if let Some((element, _)) = self.types.as_array(ty) => {
+                // One of unknown length has none, since its `drop` drops the elements itself.
+                if matches!(self.array_length(ty), Some(length) if length > 0) {
+                    fields.push(element);
+                }
+            }
+            Head::AsyncBlock(_) => {}
+            Head::Closure(index) => {
+                if let Some(captures) = self.types.captures(index) {
+                    fields = captures.types();
+                }
+            }
+            _ => return self.children(ty),
         }
-    }
-}
-
-impl Context<'_> {
-    pub fn ask(&mut self, question: Question) -> Answer
-        requires known { HasQuestion self.old.types question }
-        ensures typed { Extends self.old.types self.new.types × HasAnswer self.new.types result }
-        ensures kind { kind_of result ≡ asks question }
-    {
-        stack::run(self, question)
-    }
-}
-
-impl Machine<Question> for Context<'_> {
-    type Frame = Waiting;
-
-    type Value = Answer;
-
-    ghost contract = { asking (λ it. it.types) };
-
-    #[inline(always)]
-    fn start(&mut self, task: Question) -> Next {
-        self.start_answering(task)
+        fields
     }
 
-    #[inline(always)]
-    fn resume(&mut self, frame: Waiting, value: Answer) -> Next {
-        self.resume_answering(frame, value)
-    }
-}
-
-impl Context<'_> {
-    #[inline(always)]
-    fn start_answering(&mut self, task: Question) -> Next
-        requires known { HasQuestion self.old.types task }
+    fn declared_fields(&mut self, id: ItemId, variant: u32) -> &'a [Field]
+        requires known { HasData self.old.types id }
         ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types (asks task) result
+            Extends self.old.types self.new.types
+            × All (λ it. InTable (table_at self.old.types.items id) it.ty) result.now
         }
     {
-        match task {
-            Question::Erased(span, ty) => self.erase(span, ty),
-            Question::Part(writing, ty) => self.write_part(writing, ty),
-            Question::Witness(wanted, ty) => self.seek_witness(wanted, ty),
-            Question::CopyWitness(ty) => self.seek_copy_witness(ty),
-            Question::Candidate {
-                wanted,
-                ty,
-                witness,
-            } => {
-                self.check_closures(Candidate {
-                    wanted,
-                    ty,
-                    witness,
-                    unchecked: Preorder::new(witness),
-                    seen: Seen::new(),
-                })
+        let variants = self.types.definition(id).variants();
+        if (variant as usize) < variants.len() {
+            return variants[variant as usize].fields();
+        }
+        if !variants.is_empty() {
+            self.wrong_shape();
+        }
+        &[]
+    }
+
+    fn named_fields(&mut self, id: ItemId, variant: u32, arguments: &[Ty]) -> SmallVec<Ty>
+        requires known { HasTys self.old.types arguments.now × HasData self.old.types id }
+        requires count { parameters_at self.old.types.items id ≤ length arguments.now }
+        ensures typed { Extends self.old.types self.new.types × HasTys self.new.types result }
+    {
+        let (item, mut fields, mut goals) = (self.types.item(id), SmallVec::new(), Vec::new());
+        for field in self.declared_fields(id, variant) {
+            fields.push(
+                self.types
+                    .instantiate(item, field.ty(), arguments, &mut goals),
+            );
+        }
+        self.solve_all(goals);
+        fields
+    }
+
+    /// The fields with their indices, in the order that they are written.
+    pub fn drop_order(&mut self, ty: Ty, variant: u32) -> SmallVec<(u32, Ty)>
+        requires known { HasTy self.old.types ty }
+        ensures typed {
+            Extends self.old.types self.new.types × All (λ it. HasTy self.new.types it.1) result
+        }
+    {
+        let mut order = SmallVec::new();
+        let (Some((id, arguments)), Some(_)) = (self.types.as_named(ty), self.definition(ty)) else {
+            for &field in self.fields(ty, variant).as_slice() {
+                order.push((to_u32(order.len()), field));
             }
-            Question::Evidence(trait_id, closure) => self.seek_evidence(trait_id, closure),
-            Question::StructLifetimes(it) => shapes::count_lifetimes(self, it),
-            Question::DroppedShape(it) => shapes::dropped_shape(self, it),
-            Question::CalledShape(it) => shapes::called_shape(self, it),
-            Question::Signature(it) => shapes::numbered_signature(self, it),
+            return order;
+        };
+
+        let mut declared = Vec::new();
+        for it in self.declared_fields(id, variant) {
+            declared.push((it.position(), to_u32(declared.len()), it.ty()));
+        }
+        declared.sort_unstable_by_key(|&(position, _, _)| position);
+
+        let item = self.types.item(id);
+        for &(_, index, field) in &declared {
+            order.push((index, self.instantiate(item, field, arguments.as_slice())));
+        }
+        order
+    }
+
+    pub fn children(&self, ty: Ty) -> SmallVec<Ty>
+        requires known { HasTy self.now.types ty }
+        ensures typed { HasTys self.now.types result }
+    {
+        SmallVec::from_slice(self.types.children(ty))
+    }
+
+    /// A function type's result and parameters.
+    pub fn split_signature(&mut self, ty: Ty) -> (Ty, SmallVec<Ty>)
+        requires known { HasTy self.old.types ty }
+        ensures typed {
+            Extends self.old.types self.new.types
+            × HasTy self.new.types result.0
+            × HasTys self.new.types result.1
+        }
+    {
+        let parts = self.types.children(ty);
+        if parts.is_empty() {
+            self.wrong_shape();
+            return (self.types.unit(), SmallVec::new());
+        }
+        (parts[0], SmallVec::from_slice(&parts[1..]))
+    }
+
+    /// Adds some of this inference's types to a draft.
+    pub fn list_types(&self, draft: &mut Draft, types: &[Ty]) -> List
+        requires known { Fits self.now.types draft.old × HasTys self.now.types types.now }
+        ensures keeps { Keeps draft.old draft.new }
+        ensures has { run_end result ≤ draft.new.types }
+        ensures typed { Fits self.now.types draft.new }
+    {
+        draft.add_types(types)
+    }
+
+    /// From a table with this function's generics, keeping its lifetimes and levels.
+    pub fn copy_exactly(&mut self, from: &Table, ty: Ty) -> Ty
+        requires known { CanRead self.old.types from.now ty }
+        ensures typed { Extends self.old.types self.new.types × HasTy self.new.types result }
+    {
+        let mut walk = Postorder::new(ty);
+        loop {
+            match walk.step() {
+                Visit::Enter(part) => walk.open(part, from.children_at(part)),
+                Visit::Leave(part) => {
+                    let copy = self.types.make_with_levels(
+                        from.head_for(part, walk.results()),
+                        from.lifetimes_at(part),
+                        from.levels(part),
+                        walk.results(),
+                    );
+                    walk.finish(copy);
+                }
+                Visit::Done => return walk.result(),
+            }
+        }
+    }
+
+    /// `()` if there are no fields.
+    pub fn tuple(&mut self, fields: &[Ty]) -> Ty
+        requires known { HasTys self.old.types fields.now }
+        ensures typed { Extends self.old.types self.new.types × HasTy self.new.types result }
+    {
+        if fields.is_empty() {
+            self.types.unit()
+        } else {
+            self.types.tuple(fields)
         }
     }
 
     #[inline(always)]
-    fn resume_answering(&mut self, frame: Waiting, value: Answer) -> Next
-        requires known { HasWaiting self.old.types frame × HasAnswer self.old.types value }
-        requires kind { kind_of value ≡ takes frame }
-        ensures typed {
-            Extends self.old.types self.new.types × Leads self.new.types (gives frame) result
-        }
+    pub fn is_unit(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
     {
-        match frame {
-            Waiting::Parts(parts) => self.add_part(parts, value.written()),
-            Waiting::LibraryDrop(writing, witness) => {
-                writer::with_library_drop(self, writing, witness, value.witness())
-            }
-            Waiting::CloneByCopying {
-                writing,
-                witness,
-                array,
-            } => { writer::clone_by_copying(self, writing, witness, array, value.witness()) }
-            Waiting::ClosureWitness {
-                writing,
-                trait_id,
-                subject,
-            } => { writer::closure_witness(self, writing, trait_id, subject, value.evidence()) }
-            Waiting::DynCall {
-                writing,
-                trait_id,
-                witness,
-                interrupted,
-            } => {
-                let count = self.memory.writer.number_from(interrupted);
-                dyn_calls::write_impl(self, writing, trait_id, witness, value.written(), count)
-            }
-            Waiting::StructRoot(writing, it) => {
-                let root = shapes::struct_root(self, &it, value.count());
-                self.write_root(writing, root)
-            }
-            Waiting::ImplRoot(writing, it, head) => {
-                let root = shapes::impl_root(self, &it, head, value.shape());
-                self.write_root(writing, root)
-            }
-            Waiting::Representative(wanted, ty) => {
-                let example = self.example(value.written(), ty);
-                self.find_witness(wanted, example)
-            }
-            Waiting::Candidate(it) => match value.evidence() {
-                Some(_) => self.check_closures(Box::into_inner(it)),
-                None => Step::Done(Answer::Witness(self.remember_witness(it.wanted, it.ty, None))),
-            },
-            Waiting::Evidence(it) => match value.witness() {
-                Some(witness) => self.add_evidence(it, witness),
-                None => self.lack_evidence(it),
-            },
-            Waiting::StructLifetimes(it) => shapes::remember_lifetimes(self, it),
-            Waiting::DroppedShape(it) => shapes::remember_dropped(self, it, value.written()),
-            Waiting::CalledShape(it) => shapes::number_call(self, it, value.shape()),
-            Waiting::Signature(it, dropped) => {
-                shapes::remember_called(self, it, dropped, value.written())
-            }
-            Waiting::Inherited(it, bounds, done) => shapes::number_inherited(
-                self, it, bounds, done,
+        self.types.head(ty) == Head::Scalar(Scalar::Unit)
+    }
+
+    pub fn access(&self, ty: Ty) -> Option<Access>
+        requires known { HasTy self.now.types ty }
+    {
+        match self.types.head(ty) {
+            Head::Reference(access) => Some(access),
+            _ => None,
+        }
+    }
+
+    pub fn is_owning(&self, ty: Ty) -> bool
+        requires known { HasTy self.now.types ty }
+    {
+        matches!(self.access(ty), Some(Access::Owning | Access::OwningPinned))
+    }
+
+    pub fn lang_of(&self, ty: Ty) -> Option<LangItem>
+        requires known { HasTy self.now.types ty }
+    {
+        match self.types.head(ty) {
+            Head::Named(id) => self.types.item(id).lang(),
+            _ => None,
+        }
+    }
+
+    /// The `dyn` type that a pointer points to.
+    pub fn object_behind(&self, pointer: Ty) -> Option<Ty>
+        requires known { HasTy self.now.types pointer }
+        ensures typed { HasAnyTy self.now.types result }
+    {
+        match self.lang_of(pointer)? {
+            LangItem::RefDyn => self.types.argument_of(LangItem::RefDyn, pointer),
+            LangItem::MutDyn => self.types.argument_of(LangItem::MutDyn, pointer),
+            LangItem::PinDyn => self.types.argument_of(LangItem::PinDyn, pointer),
+            _ => self.types.argument_of(LangItem::BoxDyn, pointer),
+        }
+    }
+
+    /// Whether what a pointer points to can be changed through it alone.
+    pub fn is_exclusive(&self, pointer: Ty) -> bool
+        requires known { HasTy self.now.types pointer }
+    {
+        match self.access(pointer) {
+            Some(access) => access != Access::Shared,
+            None => matches!(
+                self.lang_of(pointer),
+                Some(LangItem::MutSlice | LangItem::MutDyn | LangItem::PinDyn | LangItem::BoxDyn)
             ),
         }
     }

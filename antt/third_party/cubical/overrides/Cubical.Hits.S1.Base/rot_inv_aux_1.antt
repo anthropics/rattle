@@ -1,33 +1,34 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use rev, meet, join, meet_nn
+from cubical.Cubical.Core.Everything use ◌≡◌, rev, join, meet_n, meet_nn
+from cubical.Cubical.Foundations.Isomorphism use Iso, iso_to_equiv
+from cubical.Agda.Builtin.Cubical.Equiv use ◌≃◌
 
--- Agda's filler varies the LEADING loop — cap (loop (k ∨ i) · loop j) · loop (~ k) — and so needs
--- loop (~ k) · loop j ≡ loop j · loop (~ k) at its i = 1 corner: judgmental in Agda, where ~ k is
--- a dimension term and rotLoop's system is symmetric, false here, where loop (~ k) is the composite
--- rev loop k and loop j · rev loop k ELIMINATES it (a com along rev's filler — not the composite
--- rev loop k · loop j is). This is the mirror image: the TRAILING loop⁻¹ carries the extra
--- dimension (meet_nn loop k i: rev loop k along i = 0, base along i = 1 and k = 1, rev loop i along
--- k = 0), so the cap's i = 1 side is (loop k · loop j) · base, contracted by join as Agda contracts
--- its k = 0 side, and the one face that still eliminates a composite — loop j · rev loop i, at
--- k = 0 — is matched through that same elimination by loop j · (the square with rev loop i along
--- l = 0, base along l = 1 and i = 0, loop l along i = 1: rev's own hcom with its i = 1 tube bent
--- onto loop). Everything else eliminates constructors. At l = 1 the four EDGES are Agda's —
--- (loop k · loop j) · loop⁻¹ k along i = 0, loop j along i = 1 and k = ε —; the l = 1 square itself
--- (which is rot_inv_1 at two loops) and the interior are a different filler of that boundary than
--- Agda's, homotopic to it since S¹ is a 1-type; the dependents admitted with it need only the
--- edges to check, and are in turn homotopic to, not identical with, Agda's terms. (Agda's rot_inv_2
--- is this filler at ~ k: see its own override.)
-abbrev pub rot_inv_aux_1 : (i : 𝕀) → (i' : 𝕀) → (i'' : 𝕀) → (i''' : 𝕀) → S¹
-rot_inv_aux_1 j k i = λ l.
-    hcom 0 l (◌·◌ (◌·◌ (loop k) (loop j)) (meet_nn {A = S¹} (λ k'. loop k') k i)) [
-      | k = 0 ↦ l. ◌·◌ (loop j) (
-          hcom 0 1 base [
-            | i = 0 ↦ y. loop y
-            | i = 1 ↦ y. meet {A = S¹} (λ k'. loop k') l y
-            | l = 1 ↦ y. loop y
-          ])
-      | k = 1 ↦ _. loop j
-      | i = 0 ↦ _. ◌·◌ (◌·◌ (loop k) (loop j)) (rev {A = S¹} (λ k'. loop k') k)
-      | i = 1 ↦ l. ◌·◌ (join {A = S¹} (λ k'. loop k') k l) (loop j)
+-- left_inv: Agda's rotLoopInv a (~ i), which is homotopySymInv rot_loop a j (~ i). The generated
+-- text applies ~ i to rot_loop_inv as a whole (revP over the line of its types), whose type is
+-- then the reversed line of types rev (λ i'. …) i and not the iso's inv (fun a) ≡ a, whose left
+-- end rot_loop (rot_loop a i) (~ i) is rendered rev (λ k. rot_loop (rot_loop a i) k) i. Here instead
+-- homotopySymInv's own composition is written out with ~ i substituted for its i, each interval
+-- expression of the substituted cube spelled by its filler: the cap rot_loop (rot_loop a (i ∨ j)) (~ i)
+-- as rev of that line over join; the (~ i = i1) tube rot_loop a (j ∧ ~ k) as meet_n; the j = 0
+-- tube rot_loop (rot_loop a i) (~ i) as the same rev the iso's inverse is; the j = 1 tube
+-- rot_loop a (~ i ∧ ~ k) as meet_nn. All tube/cap edges then agree on the nose (join/meet_n/meet_nn
+-- are strict on every face; join … i 0 is rot_loop a i, join … i 1 is a), and the j = 0 side is
+-- literally inv (fun a). fun, inv and right_inv are the generated text.
+abbrev rot_loop_equiv-left_inv :
+    (a : S¹) → (i : 𝕀) → ◌≡◌ {0} {A = S¹} (rev {A = S¹} (λ k. rot_loop (rot_loop a i) k) i) a
+rot_loop_equiv-left_inv a i j =
+    hcom 0 1 (rev {A = S¹} (λ m. rot_loop (join {A = S¹} (λ n. rot_loop a n) i j) m) i) [
+      | i = 1 ↦ _. a
+      | i = 0 ↦ k. meet_n {A = S¹} (λ n. rot_loop a n) k j
+      | j = 0 ↦ _. rev {A = S¹} (λ m. rot_loop (rot_loop a i) m) i
+      | j = 1 ↦ k. meet_nn {A = S¹} (λ n. rot_loop a n) i k
     ]
+
+abbrev pub rot_loop_equiv : (i : 𝕀) → ◌≃◌ {0, 0} S¹ S¹
+rot_loop_equiv i = iso_to_equiv {0, 0} {A = S¹} {B = S¹} record {
+  fun = λ a. rot_loop a i;
+  inv = λ a. rev {A = S¹} (λ k. rot_loop a k) i;
+  right_inv = λ a. rot_loop_inv a i;
+  left_inv = λ a. rot_loop_equiv-left_inv a i;
+}

@@ -1,85 +1,47 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The two file formats. Any bytes are a scene, since those past the end count as 0.
+-- What the program claims of its system calls, other than those for memory and threads.
+-- It may also abort for lack of either, and a short input can ask for a very large scene.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌
-from Rattle.alloc.specs.Lists use concat
-from Rattle.core.specs.Numbers.Decimal use of_natural
-from Rattle.core.specs.Numbers.Int use signed
-from Rattle.core.specs.Sequences.Array use indices
-from Rattle.optics.types use Ball, Block, Camera, Color, Point, Scene, Sun, Thing
-from RattleIntegers.Integer use ℤ
-from native.Bool use eqb
-from native.List use drop, get_or
-from std.Bool use cond
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from text.TextBytes use bytes
+pub mod Files
+from Prim.Native.Nat use ℕ
+from Rattle.claim.specs.Files use ppm, scene
+from Rattle.fast.specs.Net use net
+from Rattle.optics.specs.May use May, only, ◌>>=◌, ◌∈◌
+from Rattle.optics.specs.Picture use picture, ◌÷◌
+from Rattle.std.specs.System.Io use Exchange, Transfers, is_transfer
+from RattleIntegers.Integer use pos, ◌<ℤ◌
+from std.Bool use true
+from std.List use List, Mem, [], ◌++◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
 
-abbrev pub byte : List ℕ → ℕ
-byte it = get_or it 0 0
+abbrev pub output : (input : List ℕ) → May (List ℕ)
+output input = do pixels ← picture (3 ÷ 100_000) net (scene input); only (ppm (scene input) pixels)
 
-abbrev pub word : List ℕ → ℕ
-word it = byte it + 256 * byte (drop 1 it)
+abbrev pub IsEnd : Exchange → Type 0
+IsEnd call = (is_transfer "read" 0 call ≡ true) × (call.result ≡ pos 0)
 
-abbrev pub long : List ℕ → ℕ
-long it = word it + 65536 * word (drop 2 it)
+abbrev pub Failed : List Exchange → Type 0
+Failed calls = (call : Exchange) × Mem call calls × (call.result <ℤ pos 0)
 
-abbrev pub number : List ℕ → ℤ
-number it = signed 16 (word it)
+-- The calls did nothing but read.
+abbrev pub Reading : List Exchange → Type 0
+Reading calls = (input : List ℕ) × Transfers 0 1 calls input []
 
-abbrev pub many : {A : Type 0} (count size : ℕ) → (List ℕ → A) → List ℕ → List A
-many count size one it = map (λ i. one (drop (size * i) it)) (indices 0 count)
+-- They read this input to its end, wrote these bytes, and did nothing else.
+abbrev pub Moved : List Exchange → (input written : List ℕ) → Type 0
+Moved calls input written =
+    Transfers 0 1 calls input written × (call : Exchange) × Mem call calls × IsEnd call
 
-abbrev pub point : List ℕ → Point
-point it = record { x = number it; y = number (drop 2 it); z = number (drop 4 it) }
+-- What they wrote is a picture of what they read, all but the `rest` of it.
+abbrev pub Wrote : List Exchange → (rest : List ℕ) → Type 1
+Wrote calls rest =
+    (input written : List ℕ) × Moved calls input written × (written ++ rest ∈ output input)
 
-abbrev pub color : List ℕ → Color
-color it = record { red = byte it; green = byte (drop 1 it); blue = byte (drop 2 it) }
+abbrev pub Runs : List Exchange → Type 1
+Runs calls = Reading calls ⊎ ((rest : List ℕ) × Wrote calls rest)
 
-abbrev pub thing : List ℕ → Thing
-thing it = record {
-  color = color it;
-  gloss = byte (drop 3 it);
-  glow = color (drop 4 it);
-  shape =
-      cond (eqb (byte (drop 7 it)) 0) (Ball (point (drop 8 it)) (number (drop 14 it)))
-        (Block (point (drop 8 it)) (point (drop 14 it)));
-}
-
-abbrev pub throw : List ℕ → List ℕ
-throw = many 16 2 word
-
-abbrev pub sun : List ℕ → Sun
-sun it = record { center = point it; radius = number (drop 6 it); color = color (drop 8 it) }
-
-abbrev pub camera : List ℕ → Camera
-camera it = record {
-  eye = point it;
-  corner = point (drop 6 it);
-  right = point (drop 12 it);
-  down = point (drop 18 it);
-}
-
-abbrev pub scene : List ℕ → Scene
-scene it = record {
-  width = word it;
-  height = word (drop 2 it);
-  camera = camera (drop 4 it);
-  sun = sun (drop 28 it);
-  sky = color (drop 39 it);
-  things = many (long (drop 42 it)) 20 thing (drop 50 it);
-  noise = many (long (drop 46 it)) 32 throw (drop (50 + 20 * long (drop 42 it)) it);
-}
-
-abbrev pub raster : List Color → List ℕ
-raster = concat λ pixel. [ pixel.red, pixel.green, pixel.blue ]
-
-abbrev pub ppm : Scene → List Color → List ℕ
-ppm it pixels =
-    bytes "P6 "
-    ++ of_natural it.width
-    ++ bytes " "
-    ++ of_natural it.height
-    ++ bytes " 255\n"
-    ++ raster pixels
+abbrev pub Exits : (status : ℕ) → List Exchange → Type 1
+Exits status calls = ((status ≡ 0) × Wrote calls []) ⊎ ((status ≡ 1) × Failed calls)

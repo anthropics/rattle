@@ -1,1260 +1,531 @@
--- Copyright (c) 2020 Floris van Doorn. All rights reserved.
+-- Copyright (c) 2025 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn, Yaël Dillies
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Closed sets
+-- # Compact open covered sets
 --
--- We define a few types of closed sets in a topological space.
+-- In this file we define the notion of a compact-open covered set with respect to a family of
+-- maps `fᵢ : X i → S`. A set `U` is compact-open covered by the family `fᵢ` if it is the finite
+-- union of images of compact open sets in the `X i`.
 --
--- ## Main Definitions
+-- This notion is not interesting, if the `fᵢ` are open maps (see
+-- `IsCompactOpenCovered.of_IsOpenMap`).
 --
--- For a topological space `α`,
--- * `Closeds α`: The type of closed sets.
--- * `Clopens α`: The type of clopen sets.
+-- This is used to define the fpqc topology of schemes, there a cover is given by a family of flat
+-- morphisms such that every compact open is compact-open covered.
+--
+-- ## Main results
+--
+-- - `IsCompactOpenCovered.of_IsOpenMap`: If all the `fᵢ` are open maps, then every compact open
+--   of `S` is compact-open covered.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SProd use SProd, SProd-sprod
+from mathlib.Basic.Finite.Sigma use Finite-has_sigma
+use mathlib.Basic.Finite.Sigma.Finite
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-from mathlib.Data.Finset.Lattice.Fold use map-Finset-inf, map-Finset-sup
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Function.Basic.Bijective
-from mathlib.Order.Atoms use IsAtom, IsCoatom, Set-is_atomistic
-use mathlib.Order.Atoms.IsAtom
-use mathlib.Order.Atoms.OrderIso
-from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra, BooleanAlgebra-to_bot, BooleanAlgebra-to_top,
-    GeneralizedBooleanAlgebra-to_distrib_lattice
-from mathlib.Order.CompactlyGenerated.Basic use
-    is_atomic_of_complemented_lattice, is_compactly_generated_of_is_atomistic
-use mathlib.Order.CompleteBooleanAlgebra.Order
-use mathlib.Order.CompleteLattice.Defs.CompleteLattice
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisInsertion
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-from mathlib.Order.Hom.BoundedLattice use
-    InfTopHom, InfTopHom-coded, InfTopHom-fun_like, InfTopHom-inf_top_hom_class, SupBotHom,
-    SupBotHom-coded, SupBotHom-fun_like, SupBotHom-sup_bot_hom_class
-from mathlib.Order.ModularLattice use DistribLattice-is_modular_lattice
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.OrderDual.OrderDual
-use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Fintype.Basic.Nonempty
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Lattice.Bounded.Surjective
+use mathlib.Data.Sigma.Basic.Sigma
+use mathlib.Data.Subtype.Subtype
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeSort, El, Max, Min, SDiff, Singleton, Subtype, ap, ap_proof₂, back, codes,
-    dec, enc, eqv, iff_by, in_all, in_and, in_eq, in_refl, law, obtain, refl, subst, sym, ∀ᵖ, ∃,
-    ∃_congr, ∅, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
-    ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ｛◌｝
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Fin, ap, by_em, code_of, dec, enc, fun_ext,
+    fun_ext⁻, in_all, in_and, in_eq, in_ex, in_exists, in_refl, logic, nonempty_elim, obtain,
+    obtain₂, obtain₃, or_elim, out_eq, out_ex, refl, subst, sym, witness₃, ×_encodes, ×_mere,
+    ×_reads, Π_coded, Π_encodes, Π_proof_encodes, Π_reads, Σ_coded, Ω, Ω_coded, ℕ, ∃, ∃_encodes,
+    ∃_reads, ∃₃, ∅, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_reads, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_heyting_algebra, Bijective, BooleanAlgebra-to_biheyting_algebra,
-    BooleanAlgebra-to_complemented_lattice, BooleanAlgebra-to_generalized_boolean_algebra, Bot,
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Compl,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, CompleteLattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set, Disjoint,
-    Equiv-equiv_like-coe, False-is_empty, Finset, Finset-set_like,
-    GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
-    GeneralizedCoheytingAlgebra-to_lattice, HImp, HeytingAlgebra-to_order_bot, Inhabited, Injective,
-    IsGlb, IsLub, LeftInverse, Monotone, OrderBot-to_bot, OrderDual-coded, OrderDual-has_le,
-    OrderDual-order_bot, OrderDual-partial_order, OrderTop-to_top, PartialOrder,
-    RelIso-fun_like-coe, RightInverse, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set,
-    Set-Elem-sort, Set-boolean_algebra, Set-complete_atomic_boolean_algebra, Set-distrib_lattice,
-    Set-has_compl, Set-has_empty_collection, Set-has_himp, Set-has_inter, Set-has_le,
-    Set-has_membership, Set-has_sdiff, Set-has_union, Set-order_top, SetLike,
-    SetLike-has_membership, StrictMono, Subtype-preorder, Top, classical_eq, compl-compl,
-    forall_apply_eq_imp_iffᵖ, forall_exists_indexᵖ, ge_trans, i_inf, le-i_inf_iff, le_antisymm,
-    le_of_eq, le_trans, s_inf, s_inf-image, s_inf-le, s_sup, set_of, sup-le-sup_left, ⊤, ⊥ₒ, ⋂∈, ⋃∈,
-    ⨅∈, ⋂◌, ⋃₀◌, ◌''◌, ◌×ˢ◌, ◌ᵒᵈ, ◌ᶜ, ◌⁻¹'◌, ◌⇨◌, ◌∘◌, ◌≃o◌, ◌⊆◌, ⨅◌, （◌，◌）, ｛◌｝ˢ, ｛◌｝⟨◌⟩
-from mathlib.Tactic.Lift use CanLift
-use mathlib.Tactic.Lift.CanLift
-use mathlib.Topology.Basic.IsOpen
-use mathlib.Topology.Clopen.IsClopen
-from mathlib.Topology.Closure use
-    closure-eq_iff_IsClosed, closure_minimal, closure_mono, subset-closure
-from mathlib.Topology.Constructions.SumProd use Prod-topological_space
-use mathlib.Topology.Continuous.Nonempty
-use mathlib.Topology.ContinuousOn.Continuous
-from mathlib.Topology.Defs.Basic use
-    Continuous, IsClopen, IsClosed, IsClosed-encodes, IsClosedᵖ, IsOpen, TopologicalSpace, closure
-from mathlib.Topology.Defs.Induced use IsInducing, IsOpenEmbedding
-from mathlib.Topology.Irreducible use
-    IsIrreducible, IsIrreducibleᵖ, closure-image-preimage_of_IsPreirreducible
-use mathlib.Topology.Irreducible.IsIrreducible
-use mathlib.Topology.Irreducible.IsPreirreducible
-use mathlib.Topology.Maps.Basic.IsEmbedding
-use mathlib.Topology.Maps.Basic.IsInducing
-use mathlib.Topology.Maps.Basic.IsOpenEmbedding
-use mathlib.Topology.Maps.Basic.IsOpenMap
-from mathlib.Topology.Separation.Basic use
-    Prod-t1_space, T0Space, T1Space, closure-singleton, minimal_Nonempty-IsClosed-eq-singleton
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_sup_set,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, DecidableEq, Equiv-equiv_like-coe,
+    False-is_empty, Fin-coded, Finite, Finite-encodes, Finset, Finset-set_like, Finset-set_like-coe,
+    Le-le-refl, PUnit-coded, PUnit-unique, PartialOrder-to_preorder, Preorder-to_le, Set,
+    Set-Elem-sort, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_empty_collection,
+    Set-has_le, Set-has_membership, SetLike-has_membership, Sigma, Sigma-coded, Unique,
+    Unique-inhabited, default, dite, dite-eq_left, id, s_sup, subset_antisymm, ⊥ₒ, ⋃∈, ⋃◌, ◌''◌,
+    ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⨆◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    Continuous, IsCompact, IsOpen, IsOpenMap, Sigma-topological_space, TopologicalSpace
+use mathlib.Topology.Constructions.Continuous
 from mathlib.Topology.Sets.Opens use
-    Opens, Opens-coded, Opens-complete_lattice, Opens-partial_order, Opens-set_like-coe
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
+    Opens, Opens-coded, Opens-complete_lattice, Opens-set_like, Opens-set_like-coe
+use mathlib.Topology.Sets.Opens.Opens
+from mathlib.Topology.Spectral.Hom use IsSpectralMap
+from mathlib.Topology.Spectral.Prespectral use PrespectralSpace, PrespectralSpace-sigma
+use mathlib.Topology.Spectral.Prespectral.PrespectralSpace
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  pub from mathlib.Order.Hom.Basic.Equiv use to_order_iso
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
 mod Finset where
-  pub from mathlib.Data.Finset.Empty.Finset use not_mem-emptyᵖ
-  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insertᵖ
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, sup, sup-empty, sup-insert
-mod GaloisInsertion where
-  pub from mathlib.Order.Atoms.GaloisInsertion use IsAtom-iff'
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisInsertion use lift_complete_lattice
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, eq_iff', fold, «unfold»
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
-  pub from mathlib.Order.BooleanAlgebra.Basic.Injective use boolean_algebra
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use bi_inter, empty, i_inter, inter, union, univ
-  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq, closure-subset_iff
-  pub from mathlib.Topology.Constructions.SumProd.IsClosed use prod
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
-mod Le where
-  pub from mathlib.Base.Notation.Classes.Le use mk
-pub mod Opens where
-  pub from mathlib.Topology.Sets.Opens.Opens use ext, partial_order
-mod PartialOrder where
-  pub from mathlib.Order.Basic.PartialOrder use lift
-  pub from mathlib.Order.Defs.PartialOrder.PartialOrder use of_defaults
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      elim_finite_subcover, i_union, image, sigma_exists_Finite-sigma-eq
+  pub from mathlib.Topology.Spectral.Hom.IsCompact use preimage_of_IsOpen
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use empty
+  pub from mathlib.Topology.Constructions.IsOpen use sigma_iff
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+mod IsOpenMap where
+  pub from mathlib.Topology.Constructions.IsOpenMap use sigma
+  pub from mathlib.Topology.Spectral.Prespectral.IsOpenMap use
+      exists_Opens-image-eq_of_PrespectralSpace
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, inter-subset_left, inter-subset_right, subset-inter, subset-union_left,
-      subset-union_right, subset-univ, union-subset
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, coded, ext
-  pub from mathlib.Data.Set.Image.Set use image_mono, preimage_mono
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-Injective
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union_of_empty, union-i_inter₂
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, subset_def
+  pub from mathlib.Data.Set.Defs.Set use ext, of_pred, univ
+  pub from mathlib.Data.Set.Image.Set use
+      image-comp, image-eq-empty, image-id', image-subset_iff, image_mono, subset-preimage-image
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union-coe-Set, i_union_of_empty
+  pub from mathlib.Data.Set.Lattice.Image.Set use image-i_union
   pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      i_union-empty, i_union-i_union-eq-or_left, mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use mem-rangeᵖ
-  pub from mathlib.Data.Set.Prod.Set use singleton-prod-singleton
-  pub from mathlib.Order.Atoms.Set use IsAtom-iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Nonemptyᵖ, Subsetᵖ, diff, inter, singleton, union, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod, range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter, s_union
+      i_union-empty, i_union-i_union-eq_left, i_union-subset_iff, i_union-true
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-imageᵖ, mem-of_pred-eq, mem-range, mem-univᵖ
+  pub from mathlib.Data.Set.Sigma.Set use
+      image-sigma-eq-i_union, mk-preimage-sigma, mk-preimage-sigma-eq-empty, sigma
+  pub from mathlib.Data.Set.Subsingleton.Set use eq-empty-or-singleton_of_Unique
+  pub from mathlib.Order.SetNotation.Set use i_union, mem-i_union, mem-i_unionᵖ
+  pub from mathlib.Topology.Compactness.Compact.Set use IsCompact-sigma
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+  pub mod Finite where
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty, singleton, univ
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
 
-mod Root where
-  pub from mathlib.Topology.Defs.Basic use closure
-  pub from mathlib.Prelude.Basic use compl-compl
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
--- ### Closed sets
+mod _ {ℓ κ μ} {S : Type ℓ} {ι : Type κ} {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+    (f : (i : ι) → X i → S) ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ (U : Set S) where
+  unfoldable pub IsCompactOpenCoveredᵖ : Ω
+  IsCompactOpenCoveredᵖ = code_of (
+      ∃₃ λ (s : Set ι) (_ : Set.Finite s) (V : (i : ι) → i ∈ s → Opens (X i)).
+        ((i : ι) (h : i ∈ s) → IsCompact (V i h).carrier)
+        × ⋃ (λ (i : ι). ⋃ λ (h : i ∈ s). f i '' ⟦ V i h ⟧) ≡ U)
 
--- The type of closed subsets of a topological space.
-pub record Closeds {ℓ} (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ : Type ℓ where
-  -- the carrier set, i.e. the points in this set
-  pub carrier : Set α
-  pub is_closed'' : IsClosed carrier
+  -- A set `U` is compact-open covered by the family `fᵢ : X i → S`, if
+  -- `U` is the finite union of images of compact open sets in the `X i`.
+  abbrev pub IsCompactOpenCovered : Type 0
+  IsCompactOpenCovered = El IsCompactOpenCoveredᵖ
 
-pub mod Closeds where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Coded (Closeds α)
-  coded = hlevel (codes, Set.coded)
+pub mod IsCompactOpenCovered where
+  pub fold {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ {f : (i : ι) → X i → S} ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+      {U : Set S}
+      (h : ∃₃ λ (s : Set ι) (_ : Set.Finite s) (V : (i : ι) → i ∈ s → Opens (X i)).
+        ((i : ι) (h : i ∈ s) → IsCompact (V i h).carrier)
+        × ⋃ (λ (i : ι). ⋃ λ (h : i ∈ s). f i '' ⟦ V i h ⟧) ≡ U)
+      → IsCompactOpenCovered f U
+  unfolding IsCompactOpenCoveredᵖ
+  fold h =
+      enc
+        ⦃d = ∃_encodes
+          ⦃a = λ _.
+            ∃_encodes
+              ⦃a = λ _. ∃_encodes ⦃a = λ _. ×_encodes ⦃a = Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄⦄⦄⦄⦄
+        h
 
-  abbrev pub mk {ℓ} :
-      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (carrier : Set α) (is_closed' : IsClosed carrier)
-      → Closeds α
-  mk carrier is_closed' = record { carrier = carrier; is_closed'' = is_closed' }
+  mod _ {ℓ κ μ} {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ where
+    pub empty :
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {f : (i : ι) → X i → S} → IsCompactOpenCovered f ∅
+    empty = fold (
+        ∣ (∅,
+          ∣ (Set.Finite.empty,
+            ∣ (λ i h. absurd ((Set.mem-empty_iff_false i).0 h),
+              (λ i h. absurd ((Set.mem-empty_iff_false i).0 h),
+              ap ⋃◌ (
+                  fun_ext λ i. Set.ext λ x.
+                    (λ hx.
+                        obtain (Set.mem-i_union.0 hx)
+                          λ h _. absurd ((Set.mem-empty_iff_false i).0 h),
+                      λ hx. absurd ((Set.mem-empty_iff_false x).0 hx)))
+                ∙ Set.i_union-empty)) ∣₁) ∣₁) ∣₁)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub is_closed' : (s : Closeds α) → IsClosed s.carrier
-    is_closed' s = s.is_closed''
+    pub «unfold» :
+        {f : (i : ι) → X i → S} ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {U : Set S}
+        (h : IsCompactOpenCovered f U)
+        → ∃₃ λ (s : Set ι) (_ : Set.Finite s) (V : (i : ι) → i ∈ s → Opens (X i)).
+          ((i : ι) (h : i ∈ s) → IsCompact (V i h).carrier)
+          × ⋃ (λ (i : ι). ⋃ λ (h : i ∈ s). f i '' ⟦ V i h ⟧) ≡ U
+    unfolding IsCompactOpenCoveredᵖ
+    «unfold» h =
+        dec
+          ⦃d = ∃_encodes
+            ⦃a = λ _.
+              ∃_encodes
+                ⦃a = λ _.
+                  ∃_encodes ⦃a = λ _. ×_encodes ⦃a = Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄⦄⦄⦄⦄
+          h
 
-    pub set_like-coe-Injective : Injective λ (a : Closeds α). a.carrier
-    set_like-coe-Injective =
-        Injective.fold
-          λ s _ h i. record { carrier = h i; is_closed'' = rw (back h i) s.is_closed'' }
-
-    instance abbrev pub set_like : SetLike (Closeds α) α
-    set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
-
-    instance abbrev pub set_like-sort : CoeSort (Closeds α)
-    set_like-sort = record { sort = λ x. Subtype λ (x' : α). x' ∈ᵖ x }
-
-    pub partial_order-le_refl :
-        (a : Closeds α) → a ≤⟬ Le.mk (λ (a a'' : Closeds α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a'') ⟭ a
-    unfolding ◌≤ᵖ◌
-    partial_order-le_refl _ = in_all₂ λ _ h. h
-
-    pub partial_order-le_trans :
-        let instance i = Le.mk λ (a a' : Closeds α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' in
-        (a b c : Closeds α) → a ≤ b → b ≤ c → a ≤ c
-    unfolding ◌≤ᵖ◌
-    partial_order-le_trans _ _ _ h₁ h₂ = in_all₂ λ x h₃. h₂ ⬝ x ⬝ (h₁ ⬝ x ⬝ h₃)
-
-    instance abbrev pub set_like-coe : CoeFun (Closeds α)
-    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
-
-    pub partial_order-le_antisymm :
-        let instance i = Le.mk λ (a a' : Closeds α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' in
-        (a b : Closeds α) → a ≤ b → b ≤ a → a ≐ b
-    unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    partial_order-le_antisymm = (PartialOrder.lift ⟦◌⟧ set_like.coe_injective').le_antisymm'
-
-    instance abbrev pub partial_order : PartialOrder (Closeds α)
-    partial_order =
-        PartialOrder.of_defaults ⦃leα = record { le = λ a a'. ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' }⦄
-          partial_order-le_refl partial_order-le_trans partial_order-le_antisymm
-
-    instance pub can_lift_set_coe_is_closed : CanLift (Set α) (Closeds α) ⟦◌⟧ IsClosedᵖ
-    unfolding SetLike.coe
-    can_lift_set_coe_is_closed =
-        CanLift.intro λ s hs. ∣ (record { carrier = s; is_closed'' = dec hs }, refl) ∣₁
-
-    pub is_closed : (s : Closeds α) → IsClosed ⟦ s ⟧
-    unfolding SetLike.coe
-    is_closed s = is_closed' s
-
-    pub carrier-eq-coe : (s : Closeds α) → s.carrier ≡ ⟦ s ⟧
-    unfolding SetLike.coe
-    carrier-eq-coe s = refl
-
-    pub ext : {s t : Closeds α} (h : ⟦ s ⟧ ≡ ⟦ t ⟧) → s ≡ t
-    ext h = search SetLike.ext'
-
-    pub ext_iff : {s t : Closeds α} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
-    ext_iff = grind ext
-
-    pub coe-mk : (s : Set α) (h : IsClosed s) → ⟦ mk s h ⟧ ≡ s
-    unfolding SetLike.coe
-    coe-mk s h = refl
-
-    pub mem-mk : {s : Set α} {hs : IsClosed s} {x : α} → x ∈ mk s hs ↔ x ∈ s
-    unfolding SetLike.coe
-    mem-mk = Iff.symm SetLike.mem-coe
-
-    -- The closure of a set, as an element of `Closeds`.
-    unfoldable pub closure : (s : Set α) → Closeds α
-    closure s = record { carrier = Root.closure s; is_closed'' = IsClosed.closure }
-
-    pub coe-closure : (s : Set α) → ⟦ closure s ⟧ ≡ Root.closure s
-    unfolding mathlib.Topology.Defs.Basic.closure closure Set.s_inter SetLike.coe
-    coe-closure s = refl
-
-    pub mem-closure : {s : Set α} {x : α} → x ∈ closure s ↔ x ∈ Root.closure s
-    unfolding mathlib.Topology.Defs.Basic.closure closure SetLike.coe
-    mem-closure = Iff.symm SetLike.mem-coe
-
-    pub gc : GaloisConnection closure ⟦◌⟧
-    unfolding mathlib.Topology.Defs.Basic.closure closure Set Set.Subsetᵖ Set.s_inter SetLike.coe
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    gc = GaloisConnection.fold λ (a : Set α) (U : Closeds α).
-        (λ h.
-            le_trans {a = a} {b = mathlib.Topology.Defs.Basic.closure a} {c = ⟦ U ⟧} subset-closure
-              h,
-          λ h. closure_minimal {s = a} {t = ⟦ U ⟧} h (is_closed' U))
-
-    pub closure-le : {s : Set α} {t : Closeds α} → closure s ≤ t ↔ s ⊆ ⟦ t ⟧
-    unfolding mathlib.Topology.Defs.Basic.closure closure Set Set.Subsetᵖ Set.s_inter SetLike.coe
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-le {t} = IsClosed.closure-subset_iff (is_closed t)
-
-    -- The Galois insertion between sets and closeds.
-    unfoldable pub gi : GaloisInsertion closure ⟦◌⟧
-    gi = record {
-      choice = λ s hs. record {
-        carrier = s;
-        is_closed'' =
-            unfold closure SetLike.coe in closure-eq_iff_IsClosed.0 (le_antisymm hs subset-closure);
-      };
-      gc' = gc;
-      le_l_u' = unfold closure Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-closure;
-      choice_eq' =
-          unfold closure SetLike.coe in
-          λ _ hs.
-            in_eq (Injective.unfold set_like.coe_injective' _ _ (le_antisymm subset-closure hs));
-    }
-
-    pub complete_lattice-IsLub-s_sup : (s : Set (Closeds α)) → IsLub s (closure (s_sup (⟦◌⟧ '' s)))
-    complete_lattice-IsLub-s_sup s =
-        let instance i = GaloisInsertion.lift_complete_lattice gi in CompleteLattice.IsLub-s_sup s
-
-    pub complete_lattice-IsGlb-s_inf : (s : Set (Closeds α))
-        → IsGlb s (
-            mk
-              (⋂∈ s (⟦◌⟧ {F = Closeds α}))
-              unfold SetLike.coe in IsClosed.bi_inter λ s _. is_closed' s)
-    unfolding gi Set.i_inter
-    complete_lattice-IsGlb-s_inf s =
-        let instance i = GaloisInsertion.lift_complete_lattice gi in
-        subst (IsGlb s) (Injective.unfold (set_like).coe_injective' (s_inf s) _ (s_inf-image))
-          (CompleteLattice.IsGlb-s_inf s)
-
-    instance abbrev pub complete_lattice : CompleteLattice (Closeds α)
-    complete_lattice = record {
-      to_lattice = record {
-        to_semilattice_sup = record {
-          to_partial_order = partial_order;
-          sup = λ a a'. record {
-            carrier = ⟦ a ⟧ ∪ ⟦ a' ⟧;
-            is_closed'' = unfold SetLike.coe in IsClosed.union (is_closed' a) (is_closed' a');
-          };
-          le_sup_left' = unfold law in λ a b. le (rw coe-mk Set.subset-union_left);
-          le_sup_right' = unfold law in λ a b. le (rw coe-mk Set.subset-union_right);
-          sup_le' = unfold law in λ a b c h k. le (rw coe-mk (Set.union-subset (ge h) (ge k)));
-        };
-        inf = λ a a'. record {
-          carrier = ⟦ a ⟧ ∩ ⟦ a' ⟧;
-          is_closed'' = unfold SetLike.coe in IsClosed.inter (is_closed' a) (is_closed' a');
-        };
-        inf_le_left' = unfold law in λ a b. le (rw coe-mk Set.inter-subset_left);
-        inf_le_right' = unfold law in λ a b. le (rw coe-mk Set.inter-subset_right);
-        le_inf' = unfold law in λ a b c h k. le (rw coe-mk (Set.subset-inter (ge h) (ge k)));
-      };
-      to_sup_set = record { s_sup = λ a. closure (s_sup (⟦◌⟧ '' a)) };
-      is_lub_s_sup' = complete_lattice-IsLub-s_sup;
-      to_inf_set = record {
-        s_inf = λ a. record {
-          carrier = ⋂∈ a ⟦◌⟧;
-          is_closed'' = unfold SetLike.coe in IsClosed.bi_inter λ s _. s.is_closed'';
-        };
-      };
-      is_glb_s_inf' = complete_lattice-IsGlb-s_inf;
-      to_bounded_order = record {
-        to_order_top = record {
-          to_top = record { top = record { carrier = Set.univ; is_closed'' = IsClosed.univ } };
-          le_top' = unfold law in λ a. le (rw coe-mk (Set.subset-univ _));
-        };
-        to_order_bot = record {
-          to_bot = record { bot = record { carrier = ∅; is_closed'' = IsClosed.empty } };
-          bot_le' = unfold law in λ a. le (rw coe-mk (Set.empty-subset _));
-        };
-      };
-    }
-      where
-        le : {a b : Closeds α} → ⟦ a ⟧ ⊆ ⟦ b ⟧ → a ≤ b
-        le h =
-            (SetLike.coe-subset-coe
-                ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (Closeds α)⦄).0
-              h
-
-        ge : {a b : Closeds α} → a ≤ b → ⟦ a ⟧ ⊆ ⟦ b ⟧
-        ge h =
-            (SetLike.coe-subset-coe
-                ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (Closeds α)⦄).1
-              h
-
-    -- The type of closed sets is inhabited, with default element the empty set.
-    instance abbrev pub inhabited : Inhabited (Closeds α)
-    inhabited = record { default = ⊥ₒ }
-
-    pub coe-sup : (s t : Closeds α) → ⟦ s ⊔ t ⟧ ≡ ⟦ s ⟧ ∪ ⟦ t ⟧
-    unfolding Set.union SetLike.coe
-    coe-sup s t = refl
-
-    pub coe-inf : (s t : Closeds α) → ⟦ s ⊓ t ⟧ ≡ ⟦ s ⟧ ∩ ⟦ t ⟧
-    unfolding Set.inter SetLike.coe
-    coe-inf s t = refl
-
-    pub coe-top : ⟦ ⊤ {α = Closeds α} ⟧ ≡ Set.univ
-    unfolding Set.univ SetLike.coe
-    coe-top = refl
-
-    pub coe-eq-univ : {s : Closeds α} → ⟦ s ⟧ ≡ Set.univ ↔ s ≡ ⊤
-    unfolding Set.univ SetLike.coe
-    coe-eq-univ = Injective.eq_iff' SetLike.coe-Injective refl
-
-    pub coe-bot : ⟦ ⊥ₒ {α = Closeds α} ⟧ ≡ ∅
-    unfolding SetLike.coe
-    coe-bot = refl
-
-    pub coe-eq-empty : {s : Closeds α} → ⟦ s ⟧ ≡ ∅ ↔ s ≡ ⊥ₒ
-    unfolding SetLike.coe
-    coe-eq-empty = Injective.eq_iff' SetLike.coe-Injective refl
-
-    pub coe-eq-emptyᵖ : {s : Closeds α} → ⟦ s ⟧ ≡ᵖ ∅ ≡ s ≡ᵖ ⊥ₒ
-    coe-eq-emptyᵖ {s} = eqv (coe-eq-empty {s = s})
-
-    pub coe-Nonempty : {s : Closeds α} → Set.Nonempty ⟦ s ⟧ ↔ s ≢ ⊥ₒ
-    coe-Nonempty = simp (coe-eq-empty, Set.Nonempty.iff_ne-empty) Iff.rfl
-
-    pub coe-s_inf : {S : Set (Closeds α)} → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = Closeds α})
-    unfolding Set.i_inter SetLike.coe
-    coe-s_inf = refl
-
-    pub coe-s_sup : {S : Set (Closeds α)} → ⟦ s_sup S ⟧ ≡ Root.closure (⋃₀ (⟦◌⟧ '' S))
-    unfolding mathlib.Topology.Defs.Basic.closure closure Set.s_inter Set.s_union SetLike.coe
-    coe-s_sup = refl
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
-      (f : ι → Closeds α) (s : Finset ι) where
-    pub coe-Finset-sup : ⟦ Finset.sup s f ⟧ ≡ Finset.sup s (⟦◌⟧ ∘ f)
-    unfolding DFunLike.coe
-    coe-Finset-sup =
-        map-Finset-sup {F = SupBotHom (Closeds α) (Set α)}
-          (record {
-            to_sup_hom = record { to_fun = SetLike.coe; map_sup'' = λ a b. in_eq (coe-sup a b) };
-            map_bot'' = in_eq coe-bot;
-          })
-          s f
-
-    pub coe-Finset-inf : ⟦ Finset.inf s f ⟧ ≡ Finset.inf s (⟦◌⟧ ∘ f)
-    unfolding DFunLike.coe
-    coe-Finset-inf =
-        map-Finset-inf {F = InfTopHom (Closeds α) (Set α)}
-          (record {
-            to_inf_hom = record { to_fun = SetLike.coe; map_inf'' = λ a b. in_eq (coe-inf a b) };
-            map_top'' = in_eq coe-top;
-          })
-          s f
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub mem-s_inf : {S : Set (Closeds α)} {x : α} → x ∈ s_inf S ↔ ((s : Closeds α) → s ∈ S → x ∈ s)
-    unfolding SetLike.coe ◌∈ᵖ◌
-    mem-s_inf {S} {x} = iff_by (eqv
-          (Set.mem-i_inter₂ {ι = Closeds α} {κ = λ a. El (a ∈ᵖ S)} {x = x} {s = λ i _. ⟦ i ⟧}))
-
-    mem-s_infᵖ :
-        {S : Set (Closeds α)} {x : α} → x ∈ᵖ s_inf S ≡ ∀ᵖ λ (s : Closeds α). s ∈ᵖ S →ᵖ x ∈ᵖ s
-    mem-s_infᵖ {S} {x} = eqv (mem-s_inf {S = S} {x = x})
-
-    pub mem-i_inf {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ {x : α} {s : ι → Closeds α} → x ∈ ⨅ s ↔ ((i : ι) → x ∈ s i)
-    unfolding Set Set.range i_inf
-    mem-i_inf =
-        iff_by (simp (mem-s_infᵖ, Set.mem-rangeᵖ, forall_exists_indexᵖ, forall_apply_eq_imp_iffᵖ))
-
-    pub coe-i_inf {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Closeds α) → ⟦ ⨅ s ⟧ ≡ ⋂ λ (i : ι). ⟦ s i ⟧
-    coe-i_inf s = Set.ext λ x.
-        (λ h. Set.mem-i_inter.1 λ i. SetLike.mem-coe.1 (mem-i_inf.0 (SetLike.mem-coe.0 h) i),
-          λ h. SetLike.mem-coe.1 (mem-i_inf.1 λ i. SetLike.mem-coe.0 (Set.mem-i_inter.0 h i)))
-
-    pub i_inf_def {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Closeds α)
-        → ⨅ s
-          ≡ Closeds.mk
-              (⋂ λ (i : ι). ⟦ s i ⟧)
-              unfold SetLike.coe in IsClosed.i_inter λ i. is_closed' (s i)
-    unfolding Set Set.i_inter SetLike.coe i_inf
-    i_inf_def s = search (ext, coe-i_inf)
-
-    pub i_inf-mk {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set α) (h : (i : ι) → IsClosed (s i))
-        → ⨅ (λ (i : ι). Closeds.mk (s i) (h i)) ≡ mk (⋂ s) (IsClosed.i_inter h)
-    unfolding Set.i_inter SetLike.coe
-    i_inf-mk s h = i_inf_def _
-
-    instance abbrev pub coframe : Order.Coframe (Closeds α)
-    coframe = record {
-      to_complete_lattice = complete_lattice;
-      to_sdiff = record {
-        sdiff = λ a a'. record {
-          carrier = ⋂∈ (set_of λ (c : Closeds α). a ≤ᵖ a' ⊔ c) (⟦◌⟧ {F = Closeds α});
-          is_closed'' = unfold SetLike.coe in IsClosed.bi_inter λ s _. s.is_closed'';
-        };
-      };
-      sdiff_le_iff' =
-          unfold Set SetLike.coe ◌∈ᵖ◌ in
-          let ax : (x : Closeds α) (s : Set (Closeds α)) → ⨅∈ s (x ⊔◌) ≤ x ⊔ s_inf s = λ x s.
-            le_of_eq (
-              Injective.unfold (SetLike.coe-Injective {B = α}) (⨅∈ s (x ⊔◌)) (x ⊔ s_inf s)
-                (simp (coe-i_inf, coe-sup, Set.union-i_inter₂))) in
-          λ a b _.
-            (λ h. ge_trans (sup-le-sup_left h b) (
-                ge_trans (ax b (set_of λ c. a ≤ᵖ b ⊔ c))
-                  (le-i_inf_iff.1 λ i. (le-i_inf_iff {f = λ _. b ⊔ i}).1 dec)),
-              λ h. s_inf-le (dec h));
-      to_hnot = record {
-        hnot = λ a. record {
-          carrier = ⋂∈ (set_of λ (c : Closeds α). ⊤ ≤ᵖ a ⊔ c) (⟦◌⟧ {F = Closeds α});
-          is_closed'' = unfold SetLike.coe in IsClosed.bi_inter λ s _. s.is_closed'';
-        };
-      };
-      top_sdiff' = unfold law in λ _. in_refl;
-    }
-
-    instance abbrev pub has_singleton : ⦃t1α : T1Space α⦄ → Singleton α (Closeds α)
-    has_singleton = record {
-      singleton = λ x. record { carrier = ｛ x ｝ˢ; is_closed'' = IsClosed.singleton };
-    }
-
-    pub coe-singleton : ⦃t1α : T1Space α⦄ (x : α) → ⟦ ｛ x ｝⟨ Closeds α ⟩ ⟧ ≡ ｛ x ｝ˢ
-    unfolding Set.singleton SetLike.coe
-    coe-singleton x = refl
-
-    pub mk-singleton : ⦃t1α : T1Space α⦄ {x : α} → mk ｛ x ｝ˢ IsClosed.singleton ≡ ｛ x ｝
-    mk-singleton = refl
-
-    pub mem-singleton : ⦃t1α : T1Space α⦄ {a b : α} → a ∈ ｛ b ｝⟨ Closeds α ⟩ ↔ a ≡ b
+  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ where
+    pub iff_of_Unique {κ μ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃uqι : Unique ι⦄ {f : (i : ι) → X i → S} {U : Set S}
+        → IsCompactOpenCovered f U
+          ↔ ∃ λ (V : Opens (X default)). IsCompact V.carrier × f default '' V.carrier ≡ U
     unfolding Set Set.singleton SetLike.coe ◌∈ᵖ◌
-    mem-singleton = iff_by refl
-
-    pub singleton-Injective : ⦃t1α : T1Space α⦄ → Injective {β = Closeds α} λ (x : α). ｛ x ｝
-    unfolding SetLike.coe
-    singleton-Injective = Injective.of_comp {f = SetLike.coe} Set.singleton-Injective
-
-    pub singleton_inj : ⦃t1α : T1Space α⦄ {x y : α} → ｛ x ｝⟨ Closeds α ⟩ ≡ ｛ y ｝ ↔ x ≡ y
-    singleton_inj = Injective.eq_iff singleton-Injective
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    -- The preimage of a closed set under a continuous map.
-    unfoldable pub preimage : (s : Closeds β) {f : α → β} (hf : Continuous f) → Closeds α
-    preimage s {f} hf = record {
-      carrier = f ⁻¹' ⟦ s ⟧;
-      is_closed'' = IsClosed.preimage hf (is_closed s);
-    }
-
-    pub coe-preimage :
-        (s : Closeds β) {f : α → β} (hf : Continuous f) → ⟦ preimage s hf ⟧ ≡ f ⁻¹' ⟦ s ⟧
-    unfolding preimage SetLike.coe
-    coe-preimage s hf = refl
-
-    instance abbrev pub has_sprod : SProd (Closeds α) (Closeds β) (Closeds (α × β))
-    has_sprod = record {
-      sprod = λ s t. record {
-        carrier = ⟦ s ⟧ ×ˢ ⟦ t ⟧;
-        is_closed'' = unfold SetLike.coe in IsClosed.prod s.is_closed'' t.is_closed'';
-      };
-    }
-
-    pub coe-prod :
-        (s : Closeds α) (t : Closeds β) → ⟦ SProd-sprod {γ = Closeds (α × β)} s t ⟧ ≡ ⟦ s ⟧ ×ˢ ⟦ t ⟧
-    unfolding Set.prod SetLike.coe
-    coe-prod s t = refl
-
-    pub mem-prod : {s : Closeds α} {t : Closeds β} {x : α × β}
-        → x ∈ SProd-sprod {γ = Closeds (α × β)} s t ↔ x.0 ∈ s × x.1 ∈ t
-    unfolding Set Set.prod SetLike.coe ◌∈ᵖ◌
-    mem-prod = iff_by refl
-
-    pub singleton-prod-singleton : ⦃t1α : T1Space α⦄ ⦃t1β : T1Space β⦄ (x : α) (y : β)
-        → SProd-sprod {γ = Closeds (α × β)} ｛ x ｝⟨ Closeds α ⟩ ｛ y ｝⟨ Closeds β ⟩ ≡ ｛ （ x ， y ） ｝
-    unfolding SetLike.coe
-    singleton-prod-singleton x y = ext Set.singleton-prod-singleton
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (s : Closeds α) where
-    -- The complement of a closed set as an open set.
-    unfoldable pub compl : Opens α
-    unfolding SetLike.coe
-    compl = record { carrier = ⟦ s ⟧ ᶜ; is_open'' = s.is_closed''.is_open_compl' }
-
-    pub coe-compl : ⟦ compl ⟧ ≡ ⟦ s ⟧ ᶜ
-    unfolding compl SetLike.coe
-    coe-compl = refl
-
-pub from Closeds use
-    coded as Closeds-coded, set_like as Closeds-set_like, set_like-sort as Closeds-set_like-sort,
-    set_like-coe as Closeds-set_like-coe, partial_order as Closeds-partial_order,
-    can_lift_set_coe_is_closed as Closeds-can_lift_set_coe_is_closed,
-    complete_lattice as Closeds-complete_lattice, inhabited as Closeds-inhabited,
-    coframe as Closeds-coframe, has_singleton as Closeds-has_singleton,
-    has_sprod as Closeds-has_sprod
-
-pub mod Opens where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (s : Opens α) where
-    -- The complement of an open set as a closed set.
-    unfoldable pub compl : Closeds α
-    compl = record {
-      carrier = ⟦ s ⟧ ᶜ;
-      is_closed'' = unfold SetLike.coe in IsOpen.IsClosed-compl s.is_open'';
-    }
-
-    pub coe-compl : ⟦ compl ⟧ ≡ ⟦ s ⟧ ᶜ
-    unfolding compl SetLike.coe
-    coe-compl = refl
-
-pub mod Closeds where
-  pub compl-compl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (s : Closeds α)
-      → Opens.compl (compl s) ≡ s
-  unfolding compl Opens.compl SetLike.coe
-  compl-compl s = search (ext, Root.compl-compl)
-
-pub mod Opens where
-  pub compl-compl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (s : Opens α)
-      → Closeds.compl (compl s) ≡ s
-  unfolding Closeds.compl compl
-  compl-compl s = search (ext, Root.compl-compl)
-
-pub mod Closeds where
-  pub compl-Bijective {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Bijective (compl {α = α})
-  compl-Bijective = Bijective.iff_has_inverse.1 (
-      ∣ (Opens.compl, (in_all λ x. in_eq (compl-compl x),
-        in_all λ x. in_eq (Opens.compl-compl x))) ∣₁)
-
-pub mod Opens where
-  pub compl-Bijective {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Bijective (compl {α = α})
-  compl-Bijective = Bijective.iff_has_inverse.1 (
-      ∣ (Closeds.compl, (in_all λ x. in_eq (compl-compl x),
-        in_all λ x. in_eq (Closeds.compl-compl x))) ∣₁)
-
-pub mod Closeds where
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub compl_order_iso-left_inv :
-        (s : Closeds α) → (Opens.compl ∘ OrderDual.of_dual·) ((OrderDual.to_dual· ∘ compl) s) ≐ s
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
-    compl_order_iso-left_inv _ = in_eq (simp compl-compl)
-
-    pub compl_order_iso-right_inv :
-        (s : (Opens α) ᵒᵈ) → (OrderDual.to_dual· ∘ compl) ((Opens.compl ∘ OrderDual.of_dual·) s) ≐ s
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
-    compl_order_iso-right_inv _ = in_eq (simp Opens.compl-compl)
-
-    -- `compl` as an `OrderIso` to the order dual of
-    -- `Opens α`.
-    unfoldable pub compl_order_iso : Closeds α ≃o (Opens α) ᵒᵈ
-    compl_order_iso = record {
-      to_equiv =
-          Equiv.mk (OrderDual.to_dual· ∘ compl) (Opens.compl ∘ OrderDual.of_dual·)
-            (in_all compl_order_iso-left_inv) (in_all compl_order_iso-right_inv);
-      map_rel_iff'' =
-          unfold compl DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set.Subsetᵖ
-            SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ a b.
-            Iff.trans
-              (OrderDual.to_dual-le-to_dual ⦃leα = Opens.partial_order.to_le⦄
-                {a = OrderDual.to_dual· (compl a)} {b = OrderDual.to_dual· (compl b)})
-              Set.compl-subset-compl;
-    }
-
-    pub compl_order_iso_symm_apply : (a : (Opens α) ᵒᵈ)
-        → ⟦ RelIso.symm compl_order_iso ⟧ a ≡ (Opens.compl ∘ OrderDual.of_dual·) a
-    unfolding compl_order_iso DFunLike.coe Opens.compl RelIso.symm
-    compl_order_iso_symm_apply a = refl
-
-    pub compl_order_iso_apply :
-        (a : Closeds α) → ⟦ compl_order_iso ⟧ a ≡ (OrderDual.to_dual· ∘ compl) a
-    unfolding compl compl_order_iso DFunLike.coe OrderDual.to_dual
-    compl_order_iso_apply a = refl
-
-pub mod Opens where
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    -- `compl` as an `OrderIso` to the order dual of
-    -- `Closeds α`.
-    unfoldable pub compl_order_iso : Opens α ≃o (Closeds α) ᵒᵈ
-    compl_order_iso = record {
-      to_equiv =
-          Equiv.mk (OrderDual.to_dual· ∘ compl) (Closeds.compl ∘ OrderDual.of_dual·)
-            (in_all λ s. in_eq (ap Closeds.compl (OrderDual.of_dual-to_dual _) ∙ compl-compl _))
-            (in_all λ s.
-              in_eq (ap OrderDual.to_dual· (Closeds.compl-compl _) ∙ OrderDual.to_dual-of_dual s));
-      map_rel_iff'' =
-          unfold DFunLike.coe Equiv.refl compl OrderDual.of_dual OrderDual.to_dual Set.Subsetᵖ
-            SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ a b.
-            Iff.trans
-              (OrderDual.to_dual-le-to_dual ⦃leα = Closeds.partial_order.to_le⦄
-                {a = OrderDual.to_dual· (compl a)} {b = OrderDual.to_dual· (compl b)})
-              Set.compl-subset-compl;
-    }
-
-    pub compl_order_iso_apply :
-        (a : Opens α) → ⟦ compl_order_iso ⟧ a ≡ (OrderDual.to_dual· ∘ compl) a
-    unfolding DFunLike.coe compl compl_order_iso OrderDual.to_dual
-    compl_order_iso_apply a = refl
-
-    pub compl_order_iso_symm_apply : (a : (Closeds α) ᵒᵈ)
-        → ⟦ RelIso.symm compl_order_iso ⟧ a ≡ (Closeds.compl ∘ OrderDual.of_dual·) a
-    unfolding Closeds.compl DFunLike.coe compl_order_iso RelIso.symm
-    compl_order_iso_symm_apply a = refl
-
-pub mod Closeds where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub coe-eq-singleton_of_IsAtom :
-        ⦃t0α : T0Space α⦄ {s : Closeds α} (hs : IsAtom s) → ∃ λ (a : α). ⟦ s ⟧ ≡ ｛ a ｝ˢ
-    unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    coe-eq-singleton_of_IsAtom {s} hs =
-        minimal_Nonempty-IsClosed-eq-singleton (is_closed s) (coe-Nonempty.1 (IsAtom.unfold hs).0)
-          λ t hts ht htc.
-            let u' : Closeds α = record { carrier = t; is_closed'' = htc } in
-            ap SetLike.coe ((IsAtom.le_iff_eq hs ((coe-Nonempty {s = u'}).0 ht)).0 hts)
-
-    pub IsAtom-coe : ⦃t1α : T1Space α⦄ {s : Closeds α} → IsAtom ⟦ s ⟧ ↔ IsAtom s
-    unfolding closure SetLike.coe
-    IsAtom-coe {s} =
-        GaloisInsertion.IsAtom-iff' gi refl
-          (λ t ht. obtain (Set.IsAtom-iff.0 ht) λ x e. rw e closure-singleton) s
-
-    -- in a `T1Space`, atoms of `Closeds α` are precisely the singletons.
-    pub IsAtom-iff : ⦃t1α : T1Space α⦄ {s : Closeds α} → IsAtom s ↔ ∃ λ (x : α). s ≡ ｛ x ｝
-    unfolding SetLike.coe
-    IsAtom-iff =
-        Iff.trans (Iff.symm IsAtom-coe)
-          (Iff.trans Set.IsAtom-iff (∃_congr λ x. (ext, ap SetLike.coe)))
-
-pub mod Opens where
-  -- in a `T1Space`, coatoms of `Opens α` are precisely complements of singletons:
-  -- `Closeds.compl ｛ x ｝`.
-  pub IsCoatom-iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃t1α : T1Space α⦄ {s : Opens α}
-      → IsCoatom s ↔ ∃ λ (x : α). s ≡ Closeds.compl ｛ x ｝
-  unfolding Closeds.compl_order_iso DFunLike.coe
-  IsCoatom-iff {α} {s} = Iff.trans (Iff.symm IsAtom.dual_iff_IsCoatom) (
-      Iff.trans
-        (subst (λ z. IsAtom (⟦ OrderDual.to_dual {α = Opens α} ⟧ z) ↔ IsAtom (compl s))
-          (compl-compl s) (OrderIso.IsAtom-iff (Closeds.compl_order_iso α) (compl s)))
-        (Iff.trans Closeds.IsAtom-iff (
-          ∃_congr λ x. Iff.symm (
-            rw (compl-compl s) at (
-              Injective.eq_iff (Bijective.injective Closeds.compl-Bijective) {a = compl s}
-                {b = ｛ x ｝})))))
-
--- ### Clopen sets
-
--- The type of clopen sets of a topological space.
-pub record Clopens {ℓ} (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ : Type ℓ where
-  -- the carrier set, i.e. the points in this set
-  pub carrier : Set α
-  pub is_clopen'' : IsClopen carrier
-
-pub mod Clopens where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Coded (Clopens α)
-  coded = hlevel (codes, Set.coded)
-
-  abbrev pub mk {ℓ} :
-      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (carrier : Set α) (is_clopen' : IsClopen carrier)
-      → Clopens α
-  mk carrier is_clopen' = record { carrier = carrier; is_clopen'' = is_clopen' }
-
-  pub is_clopen' {ℓ} : {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (s : Clopens α) → IsClopen s.carrier
-  is_clopen' s = s.is_clopen''
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub set_like-coe-Injective : Injective λ (s : Clopens α). s.carrier
-    set_like-coe-Injective =
-        Injective.fold
-          λ s _ h i. record { carrier = h i; is_clopen'' = rw (back h i) s.is_clopen'' }
-
-    instance abbrev pub set_like : SetLike (Clopens α) α
-    set_like = record { coe' = λ s. s.carrier; coe_injective' = set_like-coe-Injective }
-
-    pub partial_order-le_refl :
-        (a : Clopens α) → a ≤⟬ Le.mk (λ (a a'' : Clopens α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a'') ⟭ a
-    unfolding ◌≤ᵖ◌
-    partial_order-le_refl _ = in_all₂ λ _ h. h
-
-    pub partial_order-le_trans :
-        let instance i = Le.mk λ (a a' : Clopens α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' in
-        (a b c : Clopens α) → a ≤ b → b ≤ c → a ≤ c
-    unfolding ◌≤ᵖ◌
-    partial_order-le_trans _ _ _ h₁ h₂ = in_all₂ λ x h₃. h₂ ⬝ x ⬝ (h₁ ⬝ x ⬝ h₃)
-
-    instance abbrev pub set_like-coe : CoeFun (Clopens α)
-    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
-
-    pub partial_order-le_antisymm :
-        let instance i = Le.mk λ (a a' : Clopens α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' in
-        (a b : Clopens α) → a ≤ b → b ≤ a → a ≐ b
-    unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    partial_order-le_antisymm = (PartialOrder.lift ⟦◌⟧ set_like.coe_injective').le_antisymm'
-
-    instance abbrev pub partial_order : PartialOrder (Clopens α)
-    partial_order =
-        PartialOrder.of_defaults ⦃leα = record { le = λ a a'. ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' }⦄
-          partial_order-le_refl partial_order-le_trans partial_order-le_antisymm
-
-    pub is_clopen : (s : Clopens α) → IsClopen ⟦ s ⟧
-    unfolding SetLike.coe
-    is_clopen s = s.is_clopen''
-
-    pub is_open : (s : Clopens α) → IsOpen ⟦ s ⟧
-    is_open s = search (is_clopen, IsClopen.is_open)
-
-    pub is_closed : (s : Clopens α) → IsClosed ⟦ s ⟧
-    is_closed s = search (is_clopen, IsClopen.is_closed)
-
-    -- Reinterpret a clopen as an open.
-    unfoldable pub to_opens : (s : Clopens α) → Opens α
-    to_opens s = record { carrier = ⟦ s ⟧; is_open'' = is_open s }
-
-    pub coe-to_opens : (s : Clopens α) → ⟦ to_opens s ⟧ ≡ ⟦ s ⟧
-    unfolding to_opens Set SetLike.coe
-    coe-to_opens s = search
-
-    -- Reinterpret a clopen as a closed.
-    unfoldable pub to_closeds : (s : Clopens α) → Closeds α
-    to_closeds s = record { carrier = ⟦ s ⟧; is_closed'' = is_closed s }
-
-    pub coe-to_closeds : (s : Clopens α) → ⟦ to_closeds s ⟧ ≡ ⟦ s ⟧
-    unfolding to_closeds Set SetLike.coe
-    coe-to_closeds s = search
-
-    pub ext : {s t : Clopens α} (h : ⟦ s ⟧ ≡ ⟦ t ⟧) → s ≡ t
-    ext h = search SetLike.ext'
-
-    pub ext_iff : {s t : Clopens α} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
-    ext_iff = grind ext
-
-    pub coe-mk : (s : Set α) (h : IsClopen s) → ⟦ mk s h ⟧ ≡ s
-    unfolding SetLike.coe
-    coe-mk s h = refl
-
-    pub mem-mk : {s : Set α} {x : α} {h : IsClopen s} → x ∈ mk s h ↔ x ∈ s
-    unfolding SetLike.coe
-    mem-mk = Iff.symm SetLike.mem-coe
-
-    instance abbrev pub has_max : Max (Clopens α)
-    has_max = record {
-      max = λ s t. record {
-        carrier = ⟦ s ⟧ ∪ ⟦ t ⟧;
-        is_clopen'' = unfold SetLike.coe in IsClopen.union s.is_clopen'' t.is_clopen'';
-      };
-    }
-
-    instance abbrev pub has_min : Min (Clopens α)
-    has_min = record {
-      min = λ s t. record {
-        carrier = ⟦ s ⟧ ∩ ⟦ t ⟧;
-        is_clopen'' = unfold SetLike.coe in IsClopen.inter s.is_clopen'' t.is_clopen'';
-      };
-    }
-
-    instance abbrev pub has_top : Top (Clopens α)
-    has_top = record { top = record { carrier = ⊤; is_clopen'' = IsClopen.univ } }
-
-    instance abbrev pub has_bot : Bot (Clopens α)
-    has_bot = record { bot = record { carrier = ⊥ₒ; is_clopen'' = IsClopen.empty } }
-
-    instance abbrev pub has_sdiff : SDiff (Clopens α)
-    has_sdiff = record {
-      sdiff = λ s t. record {
-        carrier = ⟦ s ⟧ ∖ ⟦ t ⟧;
-        is_clopen'' = unfold SetLike.coe in IsClopen.diff s.is_clopen'' t.is_clopen'';
-      };
-    }
-
-    instance abbrev pub has_himp : HImp (Clopens α)
-    has_himp = record {
-      himp = λ s t. record {
-        carrier = ⟦ s ⟧ ⇨ ⟦ t ⟧;
-        is_clopen'' = unfold SetLike.coe in IsClopen.himp s.is_clopen'' t.is_clopen'';
-      };
-    }
-
-    instance abbrev pub has_compl : Compl (Clopens α)
-    has_compl = record {
-      compl = λ s. record {
-        carrier = ⟦ s ⟧ ᶜ;
-        is_clopen'' = unfold SetLike.coe in IsClopen.compl s.is_clopen'';
-      };
-    }
-
-    pub coe-sup : (s t : Clopens α) → ⟦ s ⊔ t ⟧ ≡ ⟦ s ⟧ ∪ ⟦ t ⟧
-    unfolding Set.union SetLike.coe
-    coe-sup s t = refl
-
-    pub coe-inf : (s t : Clopens α) → ⟦ s ⊓ t ⟧ ≡ ⟦ s ⟧ ∩ ⟦ t ⟧
-    unfolding Set.inter SetLike.coe
-    coe-inf s t = refl
-
-    pub coe-top : ⟦ ⊤ {α = Clopens α} ⟧ ≡ Set.univ
-    unfolding Set.univ SetLike.coe
-    coe-top = refl
-
-    pub coe-bot : ⟦ ⊥ₒ {α = Clopens α} ⟧ ≡ ∅
-    unfolding SetLike.coe
-    coe-bot = refl
-
-    pub coe-sdiff : (s t : Clopens α) → ⟦ s ∖ t ⟧ ≡ ⟦ s ⟧ ∖ ⟦ t ⟧
-    unfolding Set.diff SetLike.coe
-    coe-sdiff s t = refl
-
-    pub coe-himp : (s t : Clopens α) → ⟦ s ⇨ t ⟧ ≡ ⟦ s ⟧ ⇨ ⟦ t ⟧
-    unfolding SetLike.coe
-    coe-himp s t = refl
-
-    pub coe-compl : (s : Clopens α) → ⟦ s ᶜ ⟧ ≡ ⟦ s ⟧ ᶜ
-    unfolding SetLike.coe
-    coe-compl s = refl
-
-    instance abbrev pub boolean_algebra : BooleanAlgebra (Clopens α)
-    boolean_algebra =
-        Injective.boolean_algebra (SetLike.coe {A = Clopens α} {B = α}) SetLike.coe-Injective
-          (λ x y.
-            SetLike.coe-subset-coe ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (Clopens α)⦄)
-          (λ x y.
-            SetLike.coe-ssubset-coe ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (Clopens α)⦄)
-          (λ a b. in_eq (coe-sup a b)) (λ a b. in_eq (coe-inf a b)) (in_eq coe-top) (in_eq coe-bot)
-          (λ a. in_eq (coe-compl a)) (λ a b. in_eq (coe-sdiff a b)) λ a b. in_eq (coe-himp a b)
-
-    instance abbrev pub inhabited : Inhabited (Clopens α)
-    inhabited = record { default = ⊥ₒ }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    instance abbrev pub has_sprod : SProd (Clopens α) (Clopens β) (Clopens (α × β))
-    has_sprod = record {
-      sprod = λ s t. record {
-        carrier = ⟦ s ⟧ ×ˢ ⟦ t ⟧;
-        is_clopen'' = unfold SetLike.coe in IsClopen.prod s.is_clopen'' t.is_clopen'';
-      };
-    }
-
-    pub mem-prod : {s : Clopens α} {t : Clopens β} {x : α × β}
-        → x ∈ SProd-sprod {γ = Clopens (α × β)} s t ↔ x.0 ∈ s × x.1 ∈ t
-    unfolding Set Set.prod SetLike.coe ◌∈ᵖ◌
-    mem-prod = iff_by refl
-
-  pub coe-Finset-sup {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
-      (s : Finset ι) (U : ι → Clopens α)
-      → ⟦ Finset.sup s U ⟧ ≡ ⋃∈ s λ (i : ι). ⟦ U i ⟧
+    iff_of_Unique {ι} ⦃cι⦄ {X} {f} {U} =
+        (λ h.
+            let M = λ (t : Set ι).
+              (W : (j : ι) → El (j ∈ᵖ t) → Opens (X j))
+              → ((j : ι) (m : El (j ∈ᵖ t)) → IsCompact (W j m).carrier)
+              → ⋃ (λ (j : ι). ⋃ λ (m : El (j ∈ᵖ t)). f j '' (W j m).carrier) ≡ U
+              → ∃ λ (V : Opens (X default)). IsCompact V.carrier × f default '' V.carrier ≡ U in
+            let k0 : M ∅ = λ W hW hq.
+              let B : Opens (X default) = ⊥ₒ ⦃botα = _⦄ in
+              let e0 : B.carrier ≡ ∅ = (Opens.coe-eq-empty {U = B}).1 refl in
+              ∣ (B, (subst IsCompact (sym e0) (Set.Finite.is_compact Set.Finite.empty),
+                Set.image-eq-empty.1 e0
+                  ∙ sym (
+                      ap Set.i_union (fun_ext λ j. Set.i_union_of_empty λ m. f j '' (W j m).carrier)
+                      ∙ Set.i_union-empty)
+                  ∙ hq)) ∣₁ in
+            let k1 : M ｛ default ｝ˢ = λ W hW hq. ∣ (W default in_refl, (hW default in_refl,
+              sym Set.i_union-i_union-eq_left ∙ hq)) ∣₁ in
+            obtain₃ («unfold» h) λ s _ V (hc, hq).
+              or_elim (Set.eq-empty-or-singleton_of_Unique s) (λ e. subst M (sym e) k0 V hc hq)
+                λ e. subst M (sym e) k1 V hc hq,
+          λ h. obtain h λ V (hc, e).
+            let R : Eq.rec {motive = λ x _. Opens (X x)} V in_refl ≡ V =
+              Eq.rec_refl ι cι default (λ x _. Opens (X x)) V in_refl in
+            let W : (i : ι) → El (i ∈ᵖ ｛◌｝ˢ {α = ι} default) → Opens (X i) =
+              λ i m. Eq.rec {motive = λ x _. Opens (X x)} V (in_eq (sym (dec m))) in
+            fold (
+              witness₃ ｛ default ｝ˢ (Set.Finite.singleton default) W
+                (λ i m.
+                    subst (λ k. (q : El (k ∈ᵖ ｛◌｝ˢ {α = ι} default)) → IsCompact (W k q).carrier)
+                      (sym (dec m))
+                      (λ _. subst (λ (Z : Opens (X default)). IsCompact Z.carrier) (sym R) hc) m,
+                  Set.i_union-i_union-eq_left
+                    ∙ ap (λ (Z : Opens (X default)). f default '' Z.carrier) R
+                    ∙ e)))
+
+    pub id_iff_IsOpen-and-IsCompact : ⦃tS : TopologicalSpace S⦄ {U : Set S}
+        → IsCompactOpenCovered (λ (_ : Unit {0}). id) U ↔ IsOpen U × IsCompact U
+    id_iff_IsOpen-and-IsCompact {U} =
+        Iff.trans iff_of_Unique
+          (λ x. obtain x λ V (hV, heq). simp (← heq, Set.image-id') (V.is_open'', hV),
+            λ (ho, hc). ∣ (record { carrier = U; is_open'' = ho }, (hc, simp Set.image-id')) ∣₁)
+
+  pub iff_IsCompactOpenCovered-sigma_mk {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {f : (i : ι) → X i → S}
+      {U : Set S}
+      → IsCompactOpenCovered f U
+        ↔ IsCompactOpenCovered {X = λ _. Sigma X} (λ (_ : Unit {0}) p. f p.fst p.snd) U
   unfolding SetLike.coe
-  coe-Finset-sup {ι} {α} s U =
-      let instance i = classical_eq {α = ι} in
-      Finset.induction_on {motive = λ s. ⟦ Finset.sup s U ⟧ ≡ ⋃∈ s λ i. ⟦ U i ⟧} s
-        (simp (Finset.sup-empty, Finset.not_mem-emptyᵖ, Set.i_union_of_empty, Set.i_union-empty))
-        λ _ _ _ h. simp (Finset.sup-insert, h, Finset.mem-insertᵖ, Set.i_union-i_union-eq-or_left)
+  iff_IsCompactOpenCovered-sigma_mk {ι} {X} {f} =
+      (λ h. iff_of_Unique.1 (
+          obtain₃ («unfold» h) λ s hs V (hc, hU).
+            let t : (i : ι) → Set (X i) = λ i.
+              dite (i ∈ᵖ s) ⦃h = Classical.prop_decidable (i ∈ᵖ s)⦄ (λ m. (V i m).carrier) λ _. ∅ in
+            let tv : (i : ι) (m : El (i ∈ᵖ s)) → t i ≡ (V i m).carrier =
+              λ i m. dite-eq_left {h = Classical.prop_decidable (i ∈ᵖ s)} m in
+            ∣ (record {
+              carrier = Set.sigma s t;
+              is_open'' = IsOpen.sigma_iff.1 λ i.
+                  by_em (El (i ∈ᵖ s))
+                    (λ m.
+                      subst IsOpen (sym (tv i m) ∙ sym (Set.mk-preimage-sigma {t = t} m))
+                        (Opens.is_open' (V i m)))
+                    λ n. subst IsOpen (sym (Set.mk-preimage-sigma-eq-empty {t = t} n)) IsOpen.empty;
+            },
+              (Set.IsCompact-sigma hs λ i m. subst IsCompact (sym (tv i m)) (hc i m),
+              Set.image-sigma-eq-i_union (λ (p : Sigma X). f p.fst p.snd)
+                ∙ ap Set.i_union (
+                    fun_ext λ (i : ι).
+                      ap Set.i_union (fun_ext λ (m : El (i ∈ᵖ s)). ap (λ Z. f i '' Z) (tv i m)))
+                ∙ hU)) ∣₁),
+        λ h. obtain (iff_of_Unique.0 h) λ W (hc, heq).
+          obtain₂ (IsCompact.sigma_exists_Finite-sigma-eq W.carrier hc) λ s t (hs, (ht, e)). fold (
+            witness₃ s hs
+              (λ i m. record {
+                carrier = t i;
+                is_open'' =
+                    subst IsOpen (Set.mk-preimage-sigma {t = t} m)
+                      (IsOpen.sigma_iff.0 (subst IsOpen (sym e) (Opens.is_open' W)) i);
+              })
+              (λ i _. ht i,
+                sym (Set.image-sigma-eq-i_union λ (p : Sigma X). f p.fst p.snd)
+                  ∙ ap (λ Z. (λ (p : Sigma X). f p.fst p.snd) '' Z) e
+                  ∙ heq)))
 
-  pub coe-Disjoint {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {s t : Clopens α}
-      → Disjoint ⟦ s ⟧ ⟦ t ⟧ ↔ Disjoint s t
+  pub of_i_union-eq_of_Finite {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+      {S : Type ℓ₁} ⦃cS : Coded S⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₃}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {κ : Type ℓ₄}
+      ⦃cκ : Coded κ⦄ ⦃finκ : Finite κ⦄ {f : (i : ι) → X i → S} {U : Set S} (s : κ → Set S)
+      (hs : ⋃ s ≡ U) (H : (i : κ) → IsCompactOpenCovered f (s i))
+      → IsCompactOpenCovered f U
   unfolding SetLike.coe
-  coe-Disjoint = Iff.trans Disjoint.iff (Iff.trans SetLike.coe-Set-eq (Iff.symm Disjoint.iff))
+  of_i_union-eq_of_Finite {X} {κ} {f} s hs H = iff_IsCompactOpenCovered-sigma_mk.1 (
+      iff_of_Unique.1 (
+        ∣ (⨆ λ (i : κ). Classical.choose (enc (c i)),
+          (rw (Opens.coe-i_sup λ (i : κ). Classical.choose (enc (c i)))
+            (IsCompact.i_union λ i. (x i).0),
+          simp (Opens.coe-i_sup, Set.image-i_union, λ (i : κ). (x i).1, ← hs))) ∣₁))
+    where
+      c : (i : κ)
+          → ∃ λ (V : Opens (Sigma X)). IsCompact V.carrier × (λ p. f p.fst p.snd) '' V.carrier ≡ s i
+      c i = iff_of_Unique.0 (iff_IsCompactOpenCovered-sigma_mk.0 (H i))
 
-pub from Clopens use
-    coded as Clopens-coded, set_like as Clopens-set_like, set_like-coe as Clopens-set_like-coe,
-    partial_order as Clopens-partial_order, has_max as Clopens-has_max, has_min as Clopens-has_min,
-    has_top as Clopens-has_top, has_bot as Clopens-has_bot, has_sdiff as Clopens-has_sdiff,
-    has_himp as Clopens-has_himp, has_compl as Clopens-has_compl,
-    boolean_algebra as Clopens-boolean_algebra, inhabited as Clopens-inhabited,
-    has_sprod as Clopens-has_sprod
+      x : (i : κ)
+          → IsCompact (Classical.choose (enc (c i))).carrier
+            × (λ p. f p.fst p.snd) '' (Classical.choose (enc (c i))).carrier ≡ s i
+      x i = dec (Classical.choose_spec (enc (c i)))
 
--- ### Irreducible closed sets
+  pub of_bi_union-eq_of_Finite {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ {f : (i : ι) → X i → S}
+      {U : Set S} (s : Set (Set S)) (hs : ⋃∈ s (λ (t : Set S). t) ≡ U) (hf : Set.Finite s)
+      (H : (t : Set S) → t ∈ s → IsCompactOpenCovered f t)
+      → IsCompactOpenCovered f U
+  of_bi_union-eq_of_Finite s hs hf H =
+      of_i_union-eq_of_Finite ⦃finκ = Set.Finite.to_subtype hf⦄ (λ (i : ↥ s). i.0)
+        (Set.i_union-coe-Set s (λ i. i.0) ∙ hs) λ i. H i.0 (Subtype.coe_prop i)
 
--- The type of irreducible closed subsets of a topological space.
-pub record IrreducibleCloseds {ℓ} (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ : Type ℓ where
-  -- the carrier set, i.e. the points in this set
-  pub carrier : Set α
-  pub is_irreducible'' : IsIrreducible carrier
-  pub is_closed'' : IsClosed carrier
+  pub of_bi_union-eq_of_IsCompact {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃tS : TopologicalSpace S⦄
+      {f : (i : ι) → X i → S} {U : Set S} (hU : IsCompact U) (s : Set (Opens S))
+      (hs : ⋃∈ s (⟦◌⟧ {F = Opens S}) ≡ U) (H : (t : Opens S) → t ∈ s → IsCompactOpenCovered f ⟦ t ⟧)
+      → IsCompactOpenCovered f U
+  unfolding SetLike.coe ◌≤ᵖ◌
+  of_bi_union-eq_of_IsCompact {S} {U} hU s hs H =
+      obtain (IsCompact.elim_finite_subcover hU (λ V. ⟦ V.0 ⟧) (λ V. Opens.is_open' V.0) hs_u)
+        λ t ht.
+          of_bi_union-eq_of_Finite ((λ V. ⟦ V.0 ⟧) '' ⟦ t ⟧) (eq_u t ht)
+            (rw (← Finset.coe-image ⦃dβ = dS⦄) (
+              Finset.Finite-to_set (
+                Finset.image ⦃dβ = λ a b. Classical.prop_decidable (◌≡ᵖ◌ {A = Set S} a b)⦄
+                  (λ x. ⟦◌⟧ x.0) t)))
+            λ u' hu. obtain ((Set.mem-image _ _ u').0 hu) λ a hae. rw (← hae.1) (H a.0 a.1)
+    where
+      dS : DecidableEq (Set S)
+      dS a b = Classical.prop_decidable (a ≡ᵖ b)
 
-pub mod IrreducibleCloseds where
-  instance pub coded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Coded (IrreducibleCloseds α)
-  coded = hlevel (codes, Set.coded)
+      hs_u : U ⊆ ⋃ λ (V : ↥ s). ⟦ V.0 ⟧
+      hs_u = dec (
+          Set.Subset.fold λ x hx. obtain (Set.mem-i_union.0 (rw (← hs) at hx)) λ V hV.
+            obtain (Set.mem-i_union.0 hV) λ hVs hxV. Set.mem-i_union.1 (∣ ((V, hVs), hxV) ∣₁))
 
-  abbrev pub mk {ℓ} :
-      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (carrier : Set α)
-      (is_irreducible' : IsIrreducible carrier) (is_closed' : IsClosed carrier)
-      → IrreducibleCloseds α
-  mk carrier is_irreducible' is_closed' = record {
-    carrier = carrier;
-    is_irreducible'' = is_irreducible';
-    is_closed'' = is_closed';
-  }
+      eq_u : (t : Finset (↥ s))
+          → U ⊆ ⋃∈ t (λ (V : ↥ s). ⟦ V.0 ⟧)
+          → ⋃∈ ((λ (V : ↥ s). ⟦ V.0 ⟧) '' ⟦ t ⟧) (λ (u' : Set S). u') ≡ U
+      eq_u t ht = Set.ext λ x.
+          (λ hx. obtain (Set.mem-i_union.0 hx) λ u' hu. obtain (Set.mem-i_union.0 hu) λ hm hxu.
+              obtain ((Set.mem-image _ _ u').0 hm) λ a hae. rw (← hs) (
+                Set.mem-i_union.1
+                  (∣ (a.0, Set.mem-i_union.1 (∣ (a.1, rw (← hae.1) at hxu) ∣₁)) ∣₁)),
+            λ hx. obtain (Set.mem-i_union.0 (Set.Subset.unfold ht x hx)) λ V hV.
+              obtain (Set.mem-i_union.0 hV) λ hVt hxV. Set.mem-i_union.1 (
+                ∣ (⟦ V.0 ⟧,
+                  Set.mem-i_union.1 (
+                    ∣ ((Set.mem-image _ _ _).1 (∣ (V, (Finset.mem-coe.1 hVt, refl)) ∣₁),
+                      hxV) ∣₁)) ∣₁))
 
-  pub is_irreducible' {ℓ} :
-      {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (s : IrreducibleCloseds α) → IsIrreducible s.carrier
-  is_irreducible' s = s.is_irreducible''
+  mod _ {ℓ κ μ} {S : Type ℓ} ⦃cS : Coded S⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {X : ι → Type μ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ where
+    pub of_IsCompact_of_forall_exists_IsCompactOpenCovered :
+        ⦃tS : TopologicalSpace S⦄ {f : (i : ι) → X i → S} {U : Set S} (hU : IsCompact U)
+        (H : (x : S)
+          → x ∈ U
+          → ∃ λ (t : Set S). t ⊆ U × (x ∈ t × (IsOpen t × IsCompactOpenCovered f t)))
+        → IsCompactOpenCovered f U
+    unfolding SetLike.coe ◌≤ᵖ◌
+    of_IsCompact_of_forall_exists_IsCompactOpenCovered {f} {U} hU H =
+        of_bi_union-eq_of_IsCompact hU
+          (Set.of_pred λ (t : Opens S). ⟦ t ⟧ ⊆ᵖ U ∧ᵖ IsCompactOpenCoveredᵖ f ⟦ t ⟧)
+          (Set.ext λ x.
+            (λ h. obtain (Set.mem-i_union.0 h) λ t h'.
+                obtain (Set.mem-i_union.0 h')
+                  λ ht. Set.Subset.unfold ((rw Set.mem-of_pred-eq at ht) ⬝₀) x,
+              λ hx. obtain (H x hx) λ t p.
+                let t' : Opens S = record { carrier = t; is_open'' = p.1.1.0 } in
+                Set.mem-i_union.1 (
+                  ∣ (t',
+                    Set.mem-i_union.1
+                      (∣ (rw Set.mem-of_pred-eq (in_and p.0 p.1.1.1), p.1.0) ∣₁)) ∣₁)))
+          λ t ht. (rw Set.mem-of_pred-eq at ht) ⬝₁
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub is_closed' : (s : IrreducibleCloseds α) → IsClosed s.carrier
-    is_closed' s = s.is_closed''
+    pub image : {f : (i : ι) → X i → S} {i : ι} (V : Opens (X i)) (hV : IsCompact ⟦ V ⟧)
+        → IsCompactOpenCovered f (f i '' ⟦ V ⟧)
+    unfolding Set Set.singleton SetLike.coe ◌∈ᵖ◌
+    image {f} {i} V hV =
+        let Q = λ (k : ι). (W : Opens (X k)) × IsCompact W.carrier in
+        let R = λ (j : ι) (h : El (j ∈ᵖ ｛ i ｝ˢ)).
+          Eq.rec {motive = λ x _. Q x} (V, hV) (in_eq (sym (out_eq h))) in
+        fold (
+          witness₃ ｛ i ｝ˢ (Set.Finite.singleton i) (λ j h. (R j h).0) (λ j h. (R j h).1,
+              Set.i_union-i_union-eq_left
+                ∙ ap (λ W. f i '' W.0.carrier) (Eq.rec_refl ι cι i (λ x _. Q x) (V, hV) _)))
 
-    pub set_like-coe-Injective : Injective λ (a : IrreducibleCloseds α). a.carrier
-    set_like-coe-Injective = Injective.fold λ s _ h i. record {
-      carrier = h i;
-      is_irreducible'' = rw (back h i) s.is_irreducible'';
-      is_closed'' = rw (back h i) s.is_closed'';
-    }
-
-    instance abbrev pub set_like : SetLike (IrreducibleCloseds α) α
-    set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
-
-    pub partial_order-le_refl : (a : IrreducibleCloseds α)
-        → a ≤⟬ Le.mk (λ (a a'' : IrreducibleCloseds α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a'') ⟭ a
-    unfolding ◌≤ᵖ◌
-    partial_order-le_refl _ = in_all₂ λ _ h. h
-
-    pub partial_order-le_trans :
-        let instance i = Le.mk λ (a a' : IrreducibleCloseds α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' in
-        (a b c : IrreducibleCloseds α) → a ≤ b → b ≤ c → a ≤ c
-    unfolding ◌≤ᵖ◌
-    partial_order-le_trans _ _ _ h₁ h₂ = in_all₂ λ x h₃. h₂ ⬝ x ⬝ (h₁ ⬝ x ⬝ h₃)
-
-    instance abbrev pub set_like-coe : CoeFun (IrreducibleCloseds α)
-    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
-
-    pub partial_order-le_antisymm :
-        let instance i = Le.mk λ (a a' : IrreducibleCloseds α). ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' in
-        (a b : IrreducibleCloseds α) → a ≤ b → b ≤ a → a ≐ b
-    unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    partial_order-le_antisymm = (PartialOrder.lift ⟦◌⟧ set_like.coe_injective').le_antisymm'
-
-    instance abbrev pub partial_order : PartialOrder (IrreducibleCloseds α)
-    partial_order =
-        PartialOrder.of_defaults ⦃leα = record { le = λ a a'. ∀ᵖ λ (x : α). x ∈ᵖ a →ᵖ x ∈ᵖ a' }⦄
-          partial_order-le_refl partial_order-le_trans partial_order-le_antisymm
-
-    pub is_irreducible : (s : IrreducibleCloseds α) → IsIrreducible ⟦ s ⟧
-    unfolding SetLike.coe
-    is_irreducible s = s.is_irreducible''
-
-    pub is_closed : (s : IrreducibleCloseds α) → IsClosed ⟦ s ⟧
-    unfolding SetLike.coe
-    is_closed s = is_closed' s
-
-    pub ext : {s t : IrreducibleCloseds α} (h : ⟦ s ⟧ ≡ ⟦ t ⟧) → s ≡ t
-    ext h = search SetLike.ext'
-
-    pub ext_iff : {s t : IrreducibleCloseds α} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
-    ext_iff = grind ext
-
-    pub coe-mk : (s : Set α) (h : IsIrreducible s) (h' : IsClosed s) → ⟦ mk s h h' ⟧ ≡ s
-    unfolding SetLike.coe
-    coe-mk s h h' = refl
-
-    instance abbrev pub has_singleton : ⦃t1α : T1Space α⦄ → Singleton α (IrreducibleCloseds α)
-    has_singleton = record {
-      singleton = λ x. record {
-        carrier = ｛ x ｝ˢ;
-        is_irreducible'' = IsIrreducible.singleton;
-        is_closed'' = IsClosed.singleton;
-      };
-    }
-
-    pub coe-singleton : ⦃t1α : T1Space α⦄ (x : α) → ⟦ ｛ x ｝⟨ IrreducibleCloseds α ⟩ ⟧ ≡ ｛ x ｝ˢ
-    unfolding Set.singleton SetLike.coe
-    coe-singleton x = refl
-
-    pub mk-singleton :
-        ⦃t1α : T1Space α⦄ {x : α} → mk ｛ x ｝ˢ IsIrreducible.singleton IsClosed.singleton ≡ ｛ x ｝
-    mk-singleton = refl
-
-    pub mem-singleton : ⦃t1α : T1Space α⦄ {a b : α} → a ∈ ｛ b ｝⟨ IrreducibleCloseds α ⟩ ↔ a ≡ b
-    mem-singleton {b} =
-        Iff.trans (Iff.symm SetLike.mem-coe) (rw (coe-singleton b) Set.mem-singleton_iff)
-
-    pub singleton-Injective :
-        ⦃t1α : T1Space α⦄ → Injective {β = IrreducibleCloseds α} λ (x : α). ｛ x ｝
-    unfolding SetLike.coe
-    singleton-Injective = Injective.of_comp {f = SetLike.coe} Set.singleton-Injective
-
-    pub singleton_inj : ⦃t1α : T1Space α⦄ {x y : α} → ｛ x ｝⟨ IrreducibleCloseds α ⟩ ≡ ｛ y ｝ ↔ x ≡ y
-    singleton_inj = Injective.eq_iff singleton-Injective
-
-    -- The equivalence between `IrreducibleCloseds α` and
-    -- `Subtype λ (x : Set α). IsIrreducibleᵖ x ∧ᵖ IsClosedᵖ x`.
-    unfoldable pub equiv_subtype :
-        IrreducibleCloseds α ≃ Subtype λ (x : Set α). IsIrreducibleᵖ x ∧ᵖ IsClosedᵖ x
-    equiv_subtype =
-        Equiv.mk (λ a. (a.carrier, in_and a.is_irreducible'' (enc a.is_closed'')))
-          (λ a. record { carrier = a.0; is_irreducible'' = a.1 ⬝₀; is_closed'' = dec (a.1 ⬝₁) })
-          (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub equiv_subtype_apply : (a : IrreducibleCloseds α)
-        → ⟦ equiv_subtype ⟧ a ≡ (a.carrier, in_and a.is_irreducible'' (enc a.is_closed''))
-    unfolding DFunLike.coe equiv_subtype
-    equiv_subtype_apply a = refl
-
-    pub equiv_subtype_symm_apply : (a : Subtype λ (x : Set α). IsIrreducibleᵖ x ∧ᵖ IsClosedᵖ x)
-        → ⟦ Equiv.symm equiv_subtype ⟧ a ≡ IrreducibleCloseds.mk a.0 (a.1 ⬝₀) (dec (a.1 ⬝₁))
-    unfolding DFunLike.coe equiv_subtype
-    equiv_subtype_symm_apply a = refl
-
-    -- The equivalence between `IrreducibleCloseds α` and
-    -- `Subtype λ (x : Set α). IsClosedᵖ x ∧ᵖ IsIrreducibleᵖ x`.
-    unfoldable pub equiv_subtype' :
-        IrreducibleCloseds α ≃ Subtype λ (x : Set α). IsClosedᵖ x ∧ᵖ IsIrreducibleᵖ x
-    equiv_subtype' =
-        Equiv.mk (λ a. (a.carrier, in_and (enc a.is_closed'') a.is_irreducible''))
-          (λ a. record { carrier = a.0; is_irreducible'' = a.1 ⬝₁; is_closed'' = dec (a.1 ⬝₀) })
-          (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub equiv_subtype'_symm_apply : (a : Subtype λ (x : Set α). IsClosedᵖ x ∧ᵖ IsIrreducibleᵖ x)
-        → ⟦ Equiv.symm equiv_subtype' ⟧ a ≡ IrreducibleCloseds.mk a.0 (a.1 ⬝₁) (dec (a.1 ⬝₀))
-    unfolding DFunLike.coe equiv_subtype'
-    equiv_subtype'_symm_apply a = refl
-
-    pub equiv_subtype'_apply : (a : IrreducibleCloseds α)
-        → ⟦ equiv_subtype' ⟧ a ≡ (a.carrier, in_and (enc a.is_closed'') a.is_irreducible'')
-    unfolding DFunLike.coe equiv_subtype'
-    equiv_subtype'_apply a = refl
-
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    -- The equivalence `IrreducibleCloseds α ≃ Subtype λ (x : Set α). IsIrreducibleᵖ x ∧ᵖ IsClosedᵖ
-    -- x` is an order isomorphism.
-    unfoldable pub order_iso_subtype :
-        IrreducibleCloseds α ≃o Subtype λ (x : Set α). IsIrreducibleᵖ x ∧ᵖ IsClosedᵖ x
-    unfolding DFunLike.coe equiv_subtype Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    order_iso_subtype =
-        Equiv.to_order_iso equiv_subtype (Monotone.fold λ _ _ h. h) (Monotone.fold λ _ _ h. h)
-
-    -- The equivalence `IrreducibleCloseds α ≃ Subtype λ (x : Set α). IsClosedᵖ x ∧ᵖ IsIrreducibleᵖ
-    -- x` is an order isomorphism.
-    unfoldable pub order_iso_subtype' :
-        IrreducibleCloseds α ≃o Subtype λ (x : Set α). IsClosedᵖ x ∧ᵖ IsIrreducibleᵖ x
-    unfolding DFunLike.coe equiv_subtype' Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    order_iso_subtype' =
-        Equiv.to_order_iso equiv_subtype' (Monotone.fold λ _ _ h. h) (Monotone.fold λ _ _ h. h)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    -- ### Partial order structure on irreducible closed sets and maps thereof.
-
-    -- The map on irreducible closed sets induced by a continuous map `f`.
-    unfoldable pub map :
-        (f : β → α) (hf : Continuous f) (c : IrreducibleCloseds β) → IrreducibleCloseds α
-    map f hf c = record {
-      carrier = closure (f '' ⟦ c ⟧);
-      is_irreducible'' =
-          IsIrreducible.closure
-            (IsIrreducible.image (is_irreducible c) f (Continuous.continuous_on hf));
-      is_closed'' = IsClosed.closure;
-    }
-
-    pub coe-map : (f : β → α) (hf : Continuous f) (s : IrreducibleCloseds β)
-        → ⟦ map f hf s ⟧ ≡ closure (f '' ⟦ s ⟧)
-    unfolding map Set.s_inter SetLike.coe closure
-    coe-map f hf s = refl
-
-    pub map_mono : {f : β → α} (hf : Continuous f) → Monotone (map f hf)
-    unfolding map Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    map_mono hf = Monotone.fold λ a b h. closure_mono (Set.image_mono h)
-
-    -- The map `map` is injective when `f` is inducing.
-    -- This relies on the property of embeddings that a closed set in the domain is the preimage
-    -- of the closure of its image.
-    pub map-Injective_of_IsInducing :
-        {f : β → α} (hf : IsInducing f) → Injective (map f (IsInducing.continuous hf))
-    unfolding map SetLike.coe
-    map-Injective_of_IsInducing hf = Injective.fold λ A B e.
-        Injective.unfold (SetLike.coe-Injective {B = β}) A B (
-          rw (← IsClosed.closure-eq (is_closed A), IsInducing.closure-eq-preimage-closure-image hf,
-            ap SetLike.coe e, ← IsInducing.closure-eq-preimage-closure-image hf,
-            IsClosed.closure-eq (is_closed B)))
-
-    -- The map `map` is strictly monotone when `f` is inducing.
-    pub map-StrictMono_of_IsInducing :
-        {f : β → α} (hf : IsInducing f) → StrictMono (map f (IsInducing.continuous hf))
-    map-StrictMono_of_IsInducing hf =
-        search (map_mono, map-Injective_of_IsInducing, Monotone.StrictMono-of_Injective)
-
-    pub order_iso_of_is_open_embedding-left_inv : (f : β → α) (h : IsOpenEmbedding f)
-        → LeftInverse
-            (λ (V : ↥ (set_of λ (V : IrreducibleCloseds α). Set.Nonemptyᵖ (f ⁻¹' ⟦ V ⟧))).
-              mk
-                (f ⁻¹' ⟦ V.0 ⟧)
-                (unfold IsIrreducibleᵖ Set SetLike.coe ◌∈ᵖ◌ in
-                  in_and V.1 (
-                    IsPreirreducible.preimage
-                      (IsIrreducible.is_preirreducible V.0.is_irreducible'')
-                      h))
-                unfold SetLike.coe in
-                  IsClosed.preimage (IsOpenEmbedding.continuous h) (is_closed' V.0))
-            λ (T : IrreducibleCloseds β). (map f (IsOpenEmbedding.continuous h) T,
-              unfold map Set SetLike.coe ◌∈ᵖ◌ in
-                Nonempty.preimage-closure-image
-                  (IsOpenEmbedding.continuous h)
-                  ⟦ T ⟧
-                  (IsIrreducible.nonempty T.is_irreducible''))
-    unfolding map IsIrreducibleᵖ SetLike.coe
-    order_iso_of_is_open_embedding-left_inv f h = in_all λ V. in_eq (ext (
-          Set.ext λ x.
-            coe 1 0
-              (i.
-                x ∈ ⟦ ap_proof₂ mk
-                    (IsOpenMap.preimage-closure-image (IsOpenEmbedding.is_open_map h) h.injective'
-                      (IsOpenEmbedding.continuous h) ⟦ V ⟧ (is_closed V))
-                    (in_and
-                      (Nonempty.preimage-closure-image (IsOpenEmbedding.continuous h) ⟦ V ⟧
-                        (IsIrreducible.nonempty V.is_irreducible''))
-                      (IsPreirreducible.preimage
-                        (IsIrreducible.is_preirreducible
-                          (map f (IsOpenEmbedding.continuous h) V).is_irreducible'')
-                        h))
-                    (IsClosed.preimage (IsOpenEmbedding.continuous h)
-                      (is_closed' (map f (IsOpenEmbedding.continuous h) V)))
-                    i ⟧
-                ↔ x ∈ ⟦ V ⟧)
-              (coe 1 0 (i. El (SetLike.mem-coeᵖ {p = V} {x = x} i) ↔ x ∈ ⟦ V ⟧)
-                (coe 1 0 (i. x ∈ V ↔ El (SetLike.mem-coeᵖ {p = V} {x = x} i)) Iff.rfl))))
-
-    pub order_iso_of_is_open_embedding-right_inv : (f : β → α) (h : IsOpenEmbedding f)
-        → RightInverse
-            (λ (V : ↥ (set_of λ (V : IrreducibleCloseds α). Set.Nonemptyᵖ (f ⁻¹' ⟦ V ⟧))).
-              mk
-                (f ⁻¹' ⟦ V.0 ⟧)
-                (unfold IsIrreducibleᵖ Set SetLike.coe ◌∈ᵖ◌ in
-                  in_and V.1 (
-                    IsPreirreducible.preimage
-                      (IsIrreducible.is_preirreducible V.0.is_irreducible'')
-                      h))
-                unfold SetLike.coe in
-                  IsClosed.preimage (IsOpenEmbedding.continuous h) (is_closed' V.0))
-            λ (T : IrreducibleCloseds β). (map f (IsOpenEmbedding.continuous h) T,
-              unfold map Set SetLike.coe ◌∈ᵖ◌ in
-                Nonempty.preimage-closure-image
-                  (IsOpenEmbedding.continuous h)
-                  ⟦ T ⟧
-                  (IsIrreducible.nonempty T.is_irreducible''))
-    unfolding map IsIrreducibleᵖ Set SetLike.coe ◌∈ᵖ◌
-    order_iso_of_is_open_embedding-right_inv f h = in_all λ V. in_eq (Subtype.ext (ext (
-          Set.ext λ _. iff_by (
-            simp
-              (closure-image-preimage_of_IsPreirreducible _ (IsOpenEmbedding.is_open_map h) _ V.1
-                  (V.0.is_irreducible'' ⬝₁) (is_closed' V.0),
-                SetLike.mem-coeᵖ)))))
-
-    -- Given `f : U → X` a continuous open embedding, the irreducible closeds of `U` are order
-    -- isomorphic to the irreducible closeds of `X` nontrivially intersecting the range of `f`.
-    unfoldable pub order_iso_of_is_open_embedding : (f : β → α) (h : IsOpenEmbedding f)
-        → IrreducibleCloseds β
-          ≃o ↥ (set_of λ (V : IrreducibleCloseds α). Set.Nonemptyᵖ (f ⁻¹' ⟦ V ⟧))
-    unfolding DFunLike.coe map IsIrreducibleᵖ Set Set.Nonemptyᵖ Set.Subsetᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    order_iso_of_is_open_embedding f h = record {
-      to_equiv =
-          Equiv.mk
-            (λ T. (map f (IsOpenEmbedding.continuous h) T,
-              Nonempty.preimage-closure-image (IsOpenEmbedding.continuous h) ⟦ T ⟧
-                (IsIrreducible.nonempty T.is_irreducible'')))
-            (λ V. record {
-              carrier = f ⁻¹' ⟦ V.0 ⟧;
-              is_irreducible'' = in_and V.1 (
-                  IsPreirreducible.preimage (IsIrreducible.is_preirreducible V.0.is_irreducible'')
-                    h);
-              is_closed'' = IsClosed.preimage (IsOpenEmbedding.continuous h) (is_closed' V.0);
-            })
-            (order_iso_of_is_open_embedding-left_inv f h)
-            (order_iso_of_is_open_embedding-right_inv f h);
-      map_rel_iff'' = λ a b.
-          (λ hle.
-              subst (λ x. x ⊆ ⟦ b ⟧) (sym (e a))
-                (subst (λ y. f ⁻¹' closure (f '' ⟦ a ⟧) ⊆ y) (sym (e b)) (Set.preimage_mono hle)),
-            λ hle. Monotone.unfold (map_mono (IsOpenEmbedding.continuous h)) a b hle);
-    }
+    -- If `U` is compact-open covered and the `X i` have a basis of compact opens,
+    -- `U` can be written as the union of images of elements of the basis.
+    pub exists_mem_of_IsBasis :
+        {f : (i : ι) → X i → S} {B : (i : ι) → Set (Opens (X i))}
+        (hB : (i : ι) → Opens.IsBasis (B i))
+        (hBc : (i : ι) (U : Opens (X i)) → U ∈ B i → IsCompact U.carrier) {U : Set S}
+        (hU : IsCompactOpenCovered f U)
+        → ∃₃ λ (n : ℕ) (a : Fin n → ι) (V : (i : Fin n) → Opens (X (a i))).
+          ((i : Fin n) → V i ∈ B (a i)) × ⋃ (λ (i : Fin n). f (a i) '' ⟦ V i ⟧) ≡ U
+    unfolding Set.Finiteᵖ ◌≤ᵖ◌
+    exists_mem_of_IsBasis {f} {B} hB hBc hU = obtain («unfold» hU) λ s h1. obtain h1 λ hs h2.
+        obtain h2 λ V (hc, hunion).
+          let g = ch {V = V} hc in
+          let T = Sigma λ (i : ↥ s). ↥ (g i).0 in
+          nonempty_elim
+            (Nonempty.fintype T
+              ⦃finα = Finite.has_sigma ⦃finα = dec hs⦄ ⦃finβ = λ i. dec (g i).1.1.0⦄⦄)
+            λ ft.
+              let e = Equiv.symm (Fintype.equiv_fin T ⦃ftα = ft⦄) in
+              ∣ (Fintype.card T ⦃ftα = ft⦄,
+                ∣ (λ i. (⟦ e ⟧ i).fst.0,
+                  ∣ (λ i. (⟦ e ⟧ i).snd.0,
+                    (λ i. Set.Subset.unfold (g (⟦ e ⟧ i).fst).1.0 (⟦ e ⟧ i).snd.0 (⟦ e ⟧ i).snd.1,
+                    Surjective.i_union-comp (Equiv.surjective e) (λ k. f k.fst.0 '' ⟦ k.snd.0 ⟧)
+                      ∙ Set.ext (λ x.
+                        (λ hx. obtain (Set.mem-i_union.0 hx) λ k hk.
+                            obtain ((Set.mem-image _ _ _).0 hk) λ y (hy, hyx).
+                              let hy_v : y ∈ ⟦ V k.fst.0 k.fst.1 ⟧ =
+                                rw ((g k.fst).1.1.1, Opens.coe-s_sup)
+                                  (Set.mem-i_union.1
+                                    (∣ (k.snd.0, Set.mem-i_union.1 (∣ (k.snd.1, hy) ∣₁)) ∣₁)) in
+                              Set.mem-i_union.1 (
+                                ∣ (k.fst.0,
+                                  Set.mem-i_union.1 (
+                                    ∣ (k.fst.1,
+                                      (Set.mem-image _ _ _).1 (∣ (y, (hy_v, hyx)) ∣₁)) ∣₁)) ∣₁),
+                          λ hx. obtain (Set.mem-i_union.0 hx) λ i hi.
+                            obtain (Set.mem-i_union.0 hi) λ h hh.
+                              obtain ((Set.mem-image _ _ _).0 hh) λ y (hy, hyx).
+                                let hy' : y ∈ ⋃ (λ (W : Opens (X i)).
+                                  ⋃ λ (_ : El (W ∈ᵖ (g (i, h)).0)). ⟦ W ⟧) =
+                                  rw ((g (i, h)).1.1.1, Opens.coe-s_sup) at hy in
+                                obtain (Set.mem-i_union.0 hy') λ W hW.
+                                  obtain (Set.mem-i_union.0 hW) λ hWU hyW. Set.mem-i_union.1 (
+                                    ∣ (record { fst = (i, h); snd = (W, hWU) },
+                                      (Set.mem-image _ _ _).1 (∣ (y, (hyW, hyx)) ∣₁)) ∣₁)))
+                      ∙ hunion)) ∣₁) ∣₁) ∣₁
       where
-        e : (T : IrreducibleCloseds β) → ⟦ T ⟧ ≡ f ⁻¹' closure (f '' ⟦ T ⟧)
-        e T =
-            sym (IsClosed.closure-eq (is_closed' T))
-            ∙ IsEmbedding.closure-eq-preimage-closure-image (IsOpenEmbedding.is_embedding h) ⟦ T ⟧
+        hex : {i : ι} {V : Opens (X i)}
+            → IsCompact V.carrier
+            → ∃ λ (W : Set (Opens (X i))). El (W ⊆ᵖ B i ∧ᵖ (Set.Finiteᵖ W ∧ᵖ V ≡ᵖ s_sup W))
+        hex {i} h =
+            ∥∥₁_map (Opens.IsBasis.exists_Finite_of_IsCompact (hB i) h)
+              λ (W, hW). (W, in_and hW.0 (in_and hW.1.0 (in_eq hW.1.1)))
 
-pub from IrreducibleCloseds use
-    coded as IrreducibleCloseds-coded, set_like as IrreducibleCloseds-set_like,
-    set_like-coe as IrreducibleCloseds-set_like-coe,
-    partial_order as IrreducibleCloseds-partial_order,
-    has_singleton as IrreducibleCloseds-has_singleton
+        ch : {s : Set ι} {V : (i : ι) → El (i ∈ᵖ s) → Opens (X i)}
+            → ((i : ι) (h : i ∈ s) → IsCompact (V i h).carrier)
+            → (i : ↥ s)
+            → (W : Set (Opens (X i.0))) × (W ⊆ B i.0 × (Set.Finite W × V i.0 i.1 ≡ s_sup W))
+        ch hc i =
+            let c = Classical.choose_spec (in_exists (hex (hc i.0 i.1))) in
+            (Classical.choose (in_exists (hex (hc i.0 i.1))), (c ⬝₀, (c ⬝₁ ⬝₀, out_eq (c ⬝₁ ⬝₁))))
 
--- ── rulesets
-pub ruleset simps = (Closeds.coe-preimage, Clopens.coe-himp, Clopens.coe-sup, Clopens.coe-inf,
-    Clopens.coe-bot, Clopens.coe-sdiff, Clopens.coe-compl, Clopens.coe-top, Clopens.coe-Finset-sup,
-    Clopens.coe-mk, Clopens.coe-Disjoint, Closeds.mem-prod, Opens.compl_order_iso_apply,
-    Clopens.mem-prod, Closeds.compl_order_iso_symm_apply, Closeds.mem-closure,
-    Closeds.singleton_inj, Closeds.coe-s_inf, IrreducibleCloseds.coe-mk, Closeds.IsAtom-coe,
-    Closeds.mem-s_inf, Closeds.mem-i_inf, Closeds.coe-i_inf, Closeds.coe-compl,
-    Closeds.mem-singleton, IrreducibleCloseds.coe-singleton, IrreducibleCloseds.singleton_inj,
-    Closeds.coe-eq-empty, Closeds.coe-eq-emptyᵖ, IrreducibleCloseds.equiv_subtype_apply,
-    IrreducibleCloseds.mem-singleton, Closeds.coe-sup, Closeds.coe-inf,
-    Closeds.compl_order_iso_apply, Opens.compl_order_iso_symm_apply,
-    IrreducibleCloseds.equiv_subtype'_symm_apply, Opens.coe-compl, IrreducibleCloseds.coe-map,
-    Closeds.closure-le, Closeds.carrier-eq-coe, Closeds.singleton-prod-singleton,
-    IrreducibleCloseds.equiv_subtype_symm_apply, Closeds.coe-top, Clopens.mem-mk, Closeds.coe-bot,
-    Closeds.coe-Finset-sup, Closeds.coe-mk, Clopens.coe-to_opens, Closeds.coe-eq-univ,
-    IrreducibleCloseds.equiv_subtype'_apply, Closeds.coe-closure, Closeds.coe-s_sup,
-    Closeds.i_inf-mk, Closeds.coe-prod, Closeds.coe-singleton, Closeds.mem-mk,
-    Closeds.coe-Finset-inf, Clopens.coe-to_closeds)
+    pub of_Finite_of_IsSpectralMap :
+        ⦃finι : Finite ι⦄ ⦃tS : TopologicalSpace S⦄ {f : (i : ι) → X i → S}
+        (hf : (i : ι) → IsSpectralMap (f i)) {U : Set S}
+        (hs : (x : S) → x ∈ U → ∃ λ (i : ι). x ∈ Set.range (f i)) (hU : IsOpen U) (hc : IsCompact U)
+        → IsCompactOpenCovered f U
+    unfolding Set Set.range SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    of_Finite_of_IsSpectralMap {f} hf {U} hs hU hc = fold (
+        witness₃ Set.univ Set.Finite.univ
+          (λ i _. record {
+            carrier = f i ⁻¹' U;
+            is_open'' = IsOpen.preimage (hf i).to_continuous' hU;
+          })
+          (λ i _. IsCompact.preimage_of_IsOpen (hf i) hc hU,
+            subset_antisymm
+              (simp (Set.mem-univᵖ, Set.i_union-true, Set.i_union-subset_iff, Set.image-subset_iff,
+                  Std.le_refl, logic)
+                tt)
+              (dec (
+                Set.Subset.fold λ x hx. obtain (hs x hx) λ i h. obtain (out_ex h) λ y h.
+                  rw (← out_eq h) (
+                    dec (
+                      simp (Set.mem-univᵖ, Set.i_union-true, Set.mem-i_unionᵖ, Set.mem-imageᵖ)
+                        (in_ex i (in_ex y (in_and (rw (← out_eq h) at hx) in_refl)))))))))
+
+    pub of_IsOpenMap :
+        ⦃tS : TopologicalSpace S⦄ ⦃preX : (i : ι) → PrespectralSpace (X i)⦄ {f : (i : ι) → X i → S}
+        (hfc : (i : ι) → Continuous (f i)) (h : (i : ι) → IsOpenMap (f i)) {U : Set S}
+        (hs : (x : S) → x ∈ U → ∃ λ (i : ι). x ∈ Set.range (f i)) (hU : IsOpen U) (hc : IsCompact U)
+        → IsCompactOpenCovered f U
+    unfolding SetLike.coe
+    of_IsOpenMap hfc h hs hU hc = iff_IsCompactOpenCovered-sigma_mk.1 (iff_of_Unique.1 (
+          IsOpenMap.exists_Opens-image-eq_of_PrespectralSpace (Continuous.sigma_iff.1 hfc)
+            (IsOpenMap.sigma.1 h)
+            (rw Set.subset_def (
+              in_all λ x. in_all λ hx. Set.mem-range.1 (
+                obtain (hs x hx) λ i hi.
+                  obtain (Set.mem-range.0 hi) λ y hy. ∣ (record { fst = i; snd = y }, hy) ∣₁)))
+            hU hc))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {S : Type ℓ₁} ⦃cS : Coded S⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {X : ι → Type ℓ₃}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ where
+    pub of_Finite {ℓ₄} :
+        {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ ⦃finκ : Finite κ⦄ {f : (i : ι) → X i → S} {U : Set S}
+        (a : κ → ι) (V : (k : κ) → Opens (X (a k))) (hV : (k : κ) → IsCompact (V k).carrier)
+        (hU : ⋃ (λ (k : κ). f (a k) '' ⟦ V k ⟧) ≡ U)
+        → IsCompactOpenCovered f U
+    unfolding SetLike.coe
+    of_Finite {f} a V hV hU =
+        of_i_union-eq_of_Finite (λ k. f (a k) '' ⟦ V k ⟧) hU λ k. image (V k) (hV k)
+
+    -- Being compact open covered descends along refinements if the spaces are prespectral.
+    pub of_comp {ℓ₄ ℓ₅} :
+        ⦃preX : (i : ι) → PrespectralSpace (X i)⦄ ⦃tS : TopologicalSpace S⦄ {σ : Type ℓ₄}
+        ⦃cσ : Coded σ⦄ {Y : σ → Type ℓ₅} ⦃cY : (a : σ) → Coded (Y a)⦄
+        ⦃tY : (i : σ) → TopologicalSpace (Y i)⦄ {f : (i : ι) → X i → S} (g : (i : σ) → Y i → S)
+        {a : σ → ι} (t : (i : σ) → Y i → X (a i)) (ht : (i : σ) → Continuous (t i))
+        (hge : (i : σ) → g i ≡ f (a i) ∘ t i) (hf : (i : ι) → Continuous (f i)) {U : Set S}
+        (ho : IsOpen U) (hU : IsCompactOpenCovered g U)
+        → IsCompactOpenCovered f U
+    unfolding Sigma.map
+    of_comp {Y} {f} g {a} t ht hge hf {U} ho hU = iff_IsCompactOpenCovered-sigma_mk.1 (
+        iff_of_Unique.1 (
+          obtain (iff_of_Unique.0 (iff_IsCompactOpenCovered-sigma_mk.0 hU)) λ V (hV, heq).
+            obtain
+              (PrespectralSpace.exists_IsCompact-and-IsOpen_between
+                (IsCompact.image hV (Continuous.sigma-map ht)) (IsOpen.preimage hF ho)
+                (subst (λ Z. Sigma.map a t '' V.carrier ⊆ (λ (x : Sigma X). f x.fst x.snd) ⁻¹' Z)
+                  (eqn V.carrier heq)
+                  (Set.subset-preimage-image (λ (x : Sigma X). f x.fst x.snd)
+                    (Sigma.map a t '' V.carrier))))
+              λ K (hK, (hKo, (hVK, hKU))). ∣ (record { carrier = K; is_open'' = hKo }, (hK,
+                subset_antisymm (Set.image-subset_iff.1 hKU) (
+                  subst (λ Z. Z ⊆ (λ (x : Sigma X). f x.fst x.snd) '' K) (eqn V.carrier heq)
+                    (Set.image_mono hVK)))) ∣₁))
+      where
+        hcomp : (λ (x : Sigma X). f x.fst x.snd) ∘ Sigma.map a t ≡ λ (x : Sigma Y). g x.fst x.snd
+        hcomp = fun_ext λ x. sym (fun_ext⁻ (hge x.fst) x.snd)
+
+        hF : Continuous λ (x : Sigma X). f x.fst x.snd
+        hF = Continuous.sigma_iff.1 hf
+
+        eqn : (V : Set (Sigma Y))
+            → (λ (x : Sigma Y). g x.fst x.snd) '' V ≡ U
+            → (λ (x : Sigma X). f x.fst x.snd) '' (Sigma.map a t '' V) ≡ U
+        eqn V heq =
+            sym (Set.image-comp (λ (x : Sigma X). f x.fst x.snd) (Sigma.map a t) V)
+            ∙ ap (λ H. H '' V) hcomp
+            ∙ heq

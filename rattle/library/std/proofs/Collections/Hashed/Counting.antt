@@ -1,102 +1,150 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where keys are distinct, a look-up finds the only match, and a part that is as large as the whole is all of it.
-mod Counting {𝓁} where
-from Prim.Native.Nat use ◌+◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
-from Rattle.core.specs.Traits.Cmp use IsEquivalence, IsPartialEquivalence
-from Rattle.std.specs.Collections.Hashed use AreDistinct, includes, is_entry, value_of
-from Rattle.std.specs.Lemmas.Distinct use equal_keys
-from native.List use length
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌∙◌, ◌≡◌
+-- The goals of what holds a position in a map.
+from RattleGenerated.Prelude use ThisTarget
+mod Entries {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.std.crate.needs {𝓁} as needs
+from Rattle.std.crate.proofs.Collections.Hashed.Hashes use with_no_more
+from Rattle.std.crate.proofs.Collections.Hashed.Places use
+    from_gives, read, still_at, taken, then_lent, to_gives, written
+from Rattle.std.specs.Collections.Hashed use IsFor
+from Rattle.std.specs.Collections.RawMap use entries
+from Rattle.std.specs.Lemmas.Distinct use after_seeking
+from Rattle.std.specs.Lemmas.Hashed use no_key
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, ◌∙◌
 
-abbrev pub matches : {V : Type 0} (same : V → V → Bool) → V → Option V → Bool
-matches _ _ none = false
-matches same value (some own) = same value own
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-key-returns :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-key-returns-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-key-returns g it fixed =
+    rw (it.fields_of-self.is, it.fields_of-self-map.is)
+      λ key is_of.
+        (read g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed) _ (g.K-Eq.laws.congr key)
+          it.fields_of-self.slot _ it.used.ensures.value is_of).1
 
-mod _ {K V : Type 0} {eq : K → K → Bool} (keys : IsEquivalence eq) (same : V → V → Bool) where
-  no_entry : (entry : K × V) (list : List (K × V))
-      → value_of (eq entry.0) list ≡ none
-      → is_entry eq same entry list ≡ false
-  no_entry _ [] _ = refl
-  no_entry entry (_ ∷ rest) lacks = grind only (lacks, no_entry entry rest)
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get-returns :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get-returns-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get-returns g it fixed =
+    rw (it.fields_of-self.is, it.fields_of-self-map.is)
+      λ key is_of.
+        (read g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed) _ (g.K-Eq.laws.congr key)
+          it.fields_of-self.slot _ it.used.ensures.value is_of).0
 
-  pub by_lookup : (entry : K × V) (list : List (K × V))
-      → AreDistinct eq list
-      → is_entry eq same entry list ≡ matches same entry.1 (value_of (eq entry.0) list)
-  by_lookup _ [] _ = refl
-  by_lookup entry (own ∷ rest) (absent, distinct) =
-      by_bool (eq entry.0 own.0)
-        (λ e. grind only (e, no_entry entry rest (equal_keys keys rest entry.0 own.0 e ∙ absent)))
-        λ e. grind only (e, by_lookup entry rest distinct)
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns g it fixed =
+    let lent = it.value_at.ensures in
+    rw (it.fields_of-self.is, it.end-self)
+      λ key is_of.
+        to_gives key _ _ it.value_at.result
+          (written g.K-Eq.laws (lent.was_valid fixed) _ (g.K-Eq.laws.congr key) lent.writes.1 is_of)
 
-  widened : (first : K × V) (whole part : List (K × V))
-      → includes eq same whole part ≡ true
-      → includes eq same (first ∷ whole) part ≡ true
-  widened _ _ [] _ = refl
-  widened first whole (_ ∷ rest) e = grind only (e, widened first whole rest)
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-clause-goes_on :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-clause-goes_on-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-clause-goes_on g it =
+    rw (it.fields_of-self.is, it.end-self)
+      (refl, λ key. still_at (g.K-PartialEq.eq key) it.value_at.ensures.writes.1)
 
-  nothing : (list : List (K × V)) → length list ≤ 0 → includes eq same [] list ≡ true
-  nothing [] _ = refl
-  nothing (_ ∷ _) few = absurd (omega only few)
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-into_mut-returns :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-into_mut-returns-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-into_mut-returns g it fixed =
+    let lent = it.value_at.ensures in
+    rw it.fields_of-self.is λ key is_of.
+      to_gives key _ _ it.value_at.result
+        (written g.K-Eq.laws (lent.was_valid fixed) _ (g.K-Eq.laws.congr key) lent.writes.1 is_of)
 
-  -- What is left of some entries once this entry's match is gone.
-  record Without (entry : K × V) (list : List (K × V)) : Type 0 where
-    rest : List (K × V)
-    count : length list ≡ length rest + 1
-    keeps : (other : K × V)
-        → eq entry.0 other.0 ≡ false
-        → is_entry eq same other list ≡ true
-        → is_entry eq same other rest ≡ true
-    covers : (whole : List (K × V))
-        → includes eq same whole rest ≡ true
-        → includes eq same (entry ∷ whole) list ≡ true
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-insert-returns :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-insert-returns-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-insert-returns _ it fixed key is_of =
+    let (had, assigns) = from_gives (it.get_mut.ensures.value fixed key is_of) in
+    (grind only (had, it.replace.ensures.value), rw (← it.replace.ensures.unnamed-2) assigns)
 
-  mod _ (values : IsPartialEquivalence same) where
-    without : (entry : K × V) (list : List (K × V))
-        → is_entry eq same entry list ≡ true
-        → Without entry list
-    without _ [] e = absurd (grind only e)
-    without entry (own ∷ rest) e =
-        by_bool (is_entry eq same entry rest)
-          (λ is_later.
-            let it = without entry rest is_later in
-            record {
-              rest = own ∷ it.rest;
-              count = grind only it.count;
-              keeps = λ other differs found. grind only (found, it.keeps other differs);
-              covers = λ whole has. grind only (has, it.covers whole);
-            })
-          λ is_here. record {
-            rest = rest;
-            count = grind;
-            keeps = λ other differs found. grind only (e, is_here, differs, found,
-                keys.congr entry.0 own.0 other.0, keys.symm own.0 other.0);
-            covers = λ whole has. grind only (e, is_here, keys.symm own.0 entry.0,
-                values.symm own.1 entry.1, widened entry whole rest has);
+pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-remove_entry-returns :
+    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-remove_entry-returns-goal
+collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-remove_entry-returns g it fixed =
+    rw it.fields_of-self.is λ key.
+      taken g.K-Eq.laws (it.take.ensures.was_valid fixed) _ (g.K-Eq.laws.congr key)
+        it.take.ensures.takes
+
+pub collections-hash_map-entry-impl-VacantEntry-a-K-V-S-key-returns-clause-is_new :
+    needs.collections-hash_map-entry-impl-VacantEntry-a-K-V-S-key-returns-clause-is_new-goal
+collections-hash_map-entry-impl-VacantEntry-a-K-V-S-key-returns-clause-is_new g it fixed =
+    rw it.fields_of-self.is (
+      no_key (g.K-PartialEq.eq it.fields_of-self.key) (entries it.fields_of-self.map.old)
+        (it.invariant_of-self.is_new.1 fixed))
+
+pub collections-hash_map-entry-impl-VacantEntry-a-K-V-S-insert-returns :
+    needs.collections-hash_map-entry-impl-VacantEntry-a-K-V-S-insert-returns-goal
+collections-hash_map-entry-impl-VacantEntry-a-K-V-S-insert-returns g it fixed =
+    let key = it.fields_of-self.key in
+    let put = it.put-slot.ensures in
+    let lent = it.value_at.ensures in
+    rw it.fields_of-self.is (
+      then_lent g.K-Eq.laws key it.args.value _ _ _ it.value_at.result
+        (it.invariant_of-self.is_new.1 fixed) (put.inserts fixed)
+        (written g.K-Eq.laws (lent.was_valid fixed) _ (g.K-Eq.laws.congr key) lent.writes.1
+          (_, put.is_at, g.K-Eq.laws.refl key)))
+
+pub collections-hash_map-entry-impl-VacantEntry-a-K-V-S-2-insert_entry-returns-clause-goes_on :
+    needs.collections-hash_map-entry-impl-VacantEntry-a-K-V-S-2-insert_entry-returns-clause-goes_on-goal
+collections-hash_map-entry-impl-VacantEntry-a-K-V-S-2-insert_entry-returns-clause-goes_on g it =
+    rw it.fields_of-self.is (refl,
+      λ key same.
+        (_, it.put-slot.ensures.is_at, ap (g.K-PartialEq.eq key) same ∙ g.K-Eq.laws.refl key))
+
+pub collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns :
+    needs.collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-goal
+collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns g it fixed key is_for =
+    elim it.after-match-self.branch [
+      | inl way ↦
+          let is = way.in-Occupied.is in
+          let lent =
+            way.get_mut.ensures.value fixed key (subst (IsFor g.K-PartialEq.eq key) is is_for) in
+          record {
+            if_occupied = λ _. (way.get_mut.result, way.modify.ensures.value,
+                rw (is, way.end-value) (from_gives lent));
+            if_vacant = λ e. absurd (grind only (e, is));
           }
+      | inr way ↦ record {
+        if_occupied = λ e. absurd (grind only (e, way.in-Vacant.is));
+        if_vacant = λ _. grind only (way.in-Vacant.is, way.end-value);
+      }
+    ]
 
-    still_included : (entry : K × V) (whole part : List (K × V)) (it : Without entry whole)
-        → value_of (eq entry.0) part ≡ none
-        → includes eq same whole part ≡ true
-        → includes eq same it.rest part ≡ true
-    still_included _ _ [] _ _ _ = refl
-    still_included entry whole (own ∷ rest) it lacks e =
-        grind only (e, it.keeps own (grind only lacks),
-          still_included entry whole rest it (grind only lacks))
+pub collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-clause-goes_on :
+    needs.collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-clause-goes_on-goal
+collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-clause-goes_on _ it =
+    elim it.after-match-self.branch [
+      | inl way ↦ rw (way.in-Occupied.is, way.end-value) way.get_mut.ensures.goes_on
+      | inr way ↦ rw way.end-value (refl, λ _ is_for. is_for)
+    ]
 
-    pub both_ways : (whole part : List (K × V))
-        → AreDistinct eq part
-        → includes eq same whole part ≡ true
-        → length whole ≤ length part
-        → includes eq same part whole ≡ true
-    both_ways whole [] _ _ few = nothing whole few
-    both_ways whole (entry ∷ rest) all e few =
-        let it = without entry whole (grind only e) in
-        it.covers rest (
-          both_ways it.rest rest all.1 (still_included entry whole rest it all.0 (grind only e))
-            (grind only (few, it.count)))
+pub collections-hash_map-entry-impl-Iterator-for-ExtractIf-K-V-F-S-next-invariant_of-map :
+    needs.collections-hash_map-entry-impl-Iterator-for-ExtractIf-K-V-F-S-next-invariant_of-map-goal
+collections-hash_map-entry-impl-Iterator-for-ExtractIf-K-V-F-S-next-invariant_of-map g it = record {
+  is_valid = λ fixed.
+      with_no_more g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed)
+        (after_seeking _ it.extract.ensures.seeks) it.extract.ensures.hashes;
+}
+
+pub collections-hash_set-methods-impl-Iterator-for-ExtractIf-K-F-S-next-invariant_of-map :
+    needs.collections-hash_set-methods-impl-Iterator-for-ExtractIf-K-F-S-next-invariant_of-map-goal
+collections-hash_set-methods-impl-Iterator-for-ExtractIf-K-F-S-next-invariant_of-map g it = record {
+  is_valid = λ fixed.
+      with_no_more g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed)
+        (after_seeking _ it.extract_key.ensures.seeks) it.extract_key.ensures.hashes;
+}
+
+-- ---- The dialect's
+
+pub collections-hash_map-by_position-impl-RawMap-K-V-entry_by-returns-in-Some :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-entry_by-returns-in-Some-goal
+collections-hash_map-by_position-impl-RawMap-K-V-entry_by-returns-in-Some _ it =
+    let (entry, (has, gave)) = it.find_by.ensures.found _ it.in-Some.is in
+    (refl, entry, (has, grind only gave))
+
+pub collections-hash_map-loose-impl-OccupiedEntry-a-K-V-into_mut-returns :
+    needs.collections-hash_map-loose-impl-OccupiedEntry-a-K-V-into_mut-returns-goal
+collections-hash_map-loose-impl-OccupiedEntry-a-K-V-into_mut-returns _ it =
+    rw (it.fields_of-self.is, ← it.end-value-field-1) (_, it.at_mut.ensures.writes)

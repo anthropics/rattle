@@ -1,68 +1,112 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Ultrafilter`.
+-- What the library has under `Under`.
 
-pub from mathlib.Combinatorics.Hindman.Ultrafilter use
-    Continuous-add_left, Continuous-mul_left, Eventually-add, Eventually-addᵖ, Eventually-mul,
-    Eventually-mulᵖ, add, add_semigroup, mul, semigroup
-pub from mathlib.Order.Filter.Ultrafilter.Basic.Ultrafilter use
-    Eventually-exists_iff, Eventually-exists_mem_iff, Finite-bi_union-mem_iff,
-    Finite-s_union-mem_iff, eq-pure_of_Finite, eq-pure_of_Finite-mem,
-    exists_Ultrafilter_of_finite_inter-Nonempty, le-cofinite-or-eq-pure, pure-Surjective
-pub from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter
-pub from mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter use
-    Disjoint-iff_not-le, Eventually-imp, Eventually-not, Eventually-notᵖ, Eventually-or,
-    Frequently-iff_Eventually, Nonempty-of_mem, coded, coe-Injective, coe-comap, coe-le-coe,
-    coe-map, coe-pure, coe_inj, comap-comap, comap-id, comap-inf-principal-NeBot_of_image-mem,
-    comap-pure, compl-mem_iff_not_mem, compl-not_mem_iff, em, empty-not_mem, empty-not_memᵖ,
-    eq_of_le, eq_of_le-pure, exists_le, ext, ext_iff, functor, has_bind, has_membership, has_pure,
-    inf-NeBot_iff, inhabited, is_atom, lawful_monad, le-sup_iff, le_of_inf-NeBot, le_of_inf-NeBot',
-    le_of_le, map-id, map-id', map-map, map-pure, mem-coe, mem-comap, mem-map, mem-mapᵖ,
-    mem-or-compl-mem, mem-pure, mem-pureᵖ, monad, ne-empty_of_mem, ne_bot, ne_bot', nonempty,
-    of_coe, of_comap_inf_principal-eq_of_map, of_comap_inf_principal-mem, of_le, pure-Injective,
-    sdiff-mem_iff, union-mem_iff, union-mem_iffᵖ, unique
-unfoldable pub from mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter use
-    bind, comap, map, of, of_atom, of_comap_inf_principal, of_compl_not_mem_iff
-pub from mathlib.Topology.Compactification.StoneCech.Ultrafilter use
-    IsClosed-basic, IsOpen-basic, Tendsto-pure_self, comap-pure-nhds, converges_iff, extend-eq_iff,
-    extend-pure, extend_extends, t2_space, topological_space, totally_disconnected_space
-unfoldable pub from mathlib.Topology.Compactification.StoneCech.Ultrafilter use extend
-pub from mathlib.Topology.Compactness.Compact.Ultrafilter use le-nhds-lim
-unfoldable pub from mathlib.Topology.Defs.Ultrafilter.Ultrafilter use lim
-pub from mathlib.Topology.Separation.Hausdorff.Ultrafilter use lim-eq_iff_le-nhds
-pub from mathlib.Topology.Ultrafilter.Ultrafilter use ClusterPt-iff, ClusterPt-iffᵖ
-pub from mathlib.Topology.UniformSpace.Cauchy.Ultrafilter use
-    Cauchy-of_TotallyBounded, Cauchy-of_TotallyBounded'
+pub from mathlib.CategoryTheory.Comma.LocallySmall.Under use locally_small
+pub from mathlib.CategoryTheory.Comma.Over.Basic use Under
+pub from mathlib.CategoryTheory.Comma.Over.Basic.Under use
+    Epi-of_Epi_right, Hom, Mono-of_Mono_right, Under-left, UnderMorphism-ext, UnderMorphism-ext_iff,
+    category, coded, comp_right, epi_hom_mk, epi_right_of_epi, eq_to_hom_right,
+    equivalence_of_is_initial, equivalence_of_is_initial-counit_iso,
+    equivalence_of_is_initial-functor, equivalence_of_is_initial-inverse-map,
+    equivalence_of_is_initial-inverse-obj, equivalence_of_is_initial-unit_iso, ess_surj_obj_post,
+    faithful_obj_post, forall_iff, forget, forget-map, forget-obj, forget_cone, forget_cone-pt,
+    forget_cone-π-app, forget_faithful, forget_reflects_iso, full_obj_post, hom, hom_mk,
+    hom_mk-comp, hom_mk_eta, hom_mk_right, hom_mk_surjective, hom_right_inv_right,
+    hom_right_inv_right_assoc, id_right, inhabited, inv_right_hom_right, inv_right_hom_right_assoc,
+    is_equivalence_map, is_equivalence_obj_post, is_left_adjoint_post, iso_mk-hom_right,
+    iso_mk-inv_right, lift, lift-map, lift-obj, lift_cocone, lift_cocone-pt, lift_cocone-ι-app, map,
+    map-map_right, map-obj-hom, map-obj_right, map_comp-eq, map_comp-hom, map_comp-inv,
+    map_congr-hom-app, map_congr-inv-app, map_forget-eq, map_functor, map_functor-map,
+    map_functor-obj, map_id-eq, map_id-hom-app_right, map_id-inv-app_right, map_iso-functor,
+    map_iso-inverse, mk, mk-hom, mk_id_initial_to_right, mk_right, mk_surjective, mono_hom_mk,
+    op_equiv_op_over, op_equiv_op_over-counit_iso, op_equiv_op_over-functor-map,
+    op_equiv_op_over-functor-obj, op_equiv_op_over-inverse-map, op_equiv_op_over-inverse-obj,
+    op_equiv_op_over-unit_iso, post, post-comp, post-forget-eq-forget-comp, post-map, post-obj,
+    post_adjunction_left-counit-app, post_adjunction_left-unit-app, post_comp-hom-app_right,
+    post_comp-inv-app_right, post_congr-hom-app_right, post_congr-inv-app_right, post_equiv,
+    post_equiv-counit_iso, post_equiv-functor, post_equiv-inverse, post_equiv-unit_iso,
+    post_map-app, right, w, w_assoc
+unfoldable pub from mathlib.CategoryTheory.Comma.Over.Basic.Under use
+    is_colimit_lift_cocone, iso_mk, map_comp, map_congr, map_forget, map_id, map_iso, mk_id_initial,
+    post_adjunction_left, post_comp, post_congr, post_map
+pub from mathlib.CategoryTheory.Comma.Over.Pullback.Under use
+    costar, costar-obj-hom, costar-obj_left, faithful_pushout, forget_map_initial-hom-app,
+    forget_map_initial-inv-app, is_left_adjoint_costar, is_right_adjoint_forget,
+    is_right_adjoint_post, map_pushout_adj-counit-app, map_pushout_adj-unit-app,
+    post_adjunction_right-counit-app_right, post_adjunction_right-unit-app_right, pushout,
+    pushout-map, pushout-obj, pushout_is_left_adjoint
+unfoldable pub from mathlib.CategoryTheory.Comma.Over.Pullback.Under use
+    costar_adj_forget, forget_map_initial, map_pushout_adj, post_adjunction_right, pushout_comp,
+    pushout_id
+pub from mathlib.CategoryTheory.Filtered.Final.Under use final_forget
+pub from mathlib.CategoryTheory.Limits.Comma.Under use has_initial
+pub from mathlib.CategoryTheory.Limits.Constructions.Over.Basic.Under use
+    has_colimits_of_size_of_wide_pushouts, has_finite_colimits
+pub from mathlib.CategoryTheory.Limits.Constructions.Over.Connected.Under use
+    creates_colimits_of_shape_forget_of_is_connected, has_colimits_of_shape_of_is_connected,
+    preserves_colimits_of_shape_forget_of_is_connected
+pub from mathlib.CategoryTheory.Limits.MorphismProperty.Under use
+    closed_under_colimits_of_shape_discrete_empty, closed_under_colimits_of_shape_pushout
+pub from mathlib.CategoryTheory.Limits.Over.Under use
+    Mono-iff_Mono_right, Mono-right_of_Mono, create_limits_of_size_map_comp_forget,
+    creates_limits_of_size, has_limit_of_has_limit_comp_forget, has_limits, has_limits_of_shape,
+    lift_cone, lift_cone-pt, lift_cone-π-app, preserves_limits_of_size_map
+unfoldable pub from mathlib.CategoryTheory.Limits.Over.Under use
+    is_limit_lift_cone, is_limit_to_under
+pub from mathlib.CategoryTheory.Presentable.Comma.Under use
+    is_accessible_category, is_accessible_forget
+pub from mathlib.CategoryTheory.WithTerminal.Cone.Under use
+    HasColimit-of_HasColimit-lift_from_under, has_colimits_of_shape, has_colimits_of_size
+pub mod Hom where
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Under.Hom use coded, right, w, w_assoc
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.Frequently-iff_Eventually,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.coe-comap,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.coe-le-coe,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.coe-map,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.coe-pure,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.coe_inj,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.comap-comap,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.comap-id,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.comap-pure,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.compl-not_mem_iff,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.empty-not_mem,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.empty-not_memᵖ,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.le-sup_iff,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.map-id,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.map-id',
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.map-map,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.map-pure,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.mem-coe,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.mem-comap,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.mem-map,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.mem-mapᵖ,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.mem-pure,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.mem-pureᵖ,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.union-mem_iff,
-    mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.union-mem_iffᵖ,
-    mathlib.Topology.Compactification.StoneCech.Ultrafilter.Tendsto-pure_self,
-    mathlib.Topology.Compactification.StoneCech.Ultrafilter.extend-pure,
-    mathlib.Topology.Compactification.StoneCech.Ultrafilter.extend_extends)
+pub ruleset simps = (mathlib.CategoryTheory.Comma.Over.Basic.Under.comp_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.eq_to_hom_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.hom_mk_eta,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.hom_right_inv_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.hom_right_inv_right_assoc,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.id_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.inv_right_hom_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.inv_right_hom_right_assoc,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.iso_mk-hom_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.iso_mk-inv_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_comp-hom,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_comp-inv,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_congr-hom-app,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_congr-inv-app,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_id-hom-app_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_id-inv-app_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_iso-functor,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.map_iso-inverse,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.mk_id_initial_to_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.op_equiv_op_over-counit_iso,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.op_equiv_op_over-unit_iso,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_adjunction_left-counit-app,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_adjunction_left-unit-app,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_comp-hom-app_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_comp-inv-app_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_congr-hom-app_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_congr-inv-app_right,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.post_map-app,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.w,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.w_assoc,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.forget_map_initial-hom-app,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.forget_map_initial-inv-app,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.map_pushout_adj-counit-app,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.map_pushout_adj-unit-app,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.post_adjunction_right-counit-app_right,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.post_adjunction_right-unit-app_right)
 
-pub ruleset unmarked = (mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter.ne_bot)
+pub ruleset unmarked = (mathlib.CategoryTheory.Comma.Over.Basic.Under.epi_hom_mk,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.epi_right_of_epi,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.ess_surj_obj_post,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.faithful_obj_post,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.full_obj_post,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.is_equivalence_obj_post,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.is_left_adjoint_post,
+    mathlib.CategoryTheory.Comma.Over.Basic.Under.mono_hom_mk,
+    mathlib.CategoryTheory.Comma.Over.Pullback.Under.is_right_adjoint_post,
+    mathlib.CategoryTheory.Limits.Over.Under.create_limits_of_size_map_comp_forget)

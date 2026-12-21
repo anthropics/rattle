@@ -1,101 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call of the function hosts the code of each of its statements.
+-- What exists is earlier than the next register.
 
-from Prim.Native.Nat use ℕ
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Writing use shows_after_scratch
-from Rattle.o3_tracking.specs.Activation use setting as setting_of
-from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Scope, Shows
-from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, Deed, Hosts
-from Rattle.to_mid.specs.Internal.Moves use Moves
-from Rattle.to_mid.specs.Internal.Statements use Achieves, Fits, IsReady, Setting, setting
-from Rattle.to_mid.specs.Internal.Temporaries use World, count
-from Rattle.to_mid.specs.Lemmas.Building.Bridging use
-    are_temporaries, extends, fits_earlier, still_ready
-from Rattle.to_mid.specs.Lemmas.Building.Sequencing use Claim
-from Rattle.to_mid.specs.Lemmas.Moving.Rules use Keeps
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.mid.types use Addr, Operand as Word
+from Rattle.to_mid.specs.Internal.Existing use
+    Has, HasAddress, HasEachPart, HasOpen, HasValue, end_of_part, greatest, needed_by,
+    needed_by_base, needed_by_index, needed_by_part, pieces_needed_by_part
+from Rattle.to_mid.specs.Internal.Gathering use AreChecked, IsChecked
+from Rattle.to_mid.specs.Internal.Moves use Part
+from Rattle.to_mid.specs.Internal.Shared.Copying use are_earlier, words
+from Rattle.to_mid.specs.Internal.Shared.Tables.Places use IsThere
+from Rattle.to_mid.specs.Internal.Temporaries use count, is_earlier, is_earlier_address
+from Rattle.to_mid.specs.Lemmas.Building.Existing use is_after_pieces, item_is_within
 from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, value-Piece as Piece
-from Rattle.wide_run.specs.Run use Bytes
-from RattleFunction.Agreement use IsWellFormed
-from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use leb, ltb
-from std.Bool use Bool, ◌&&◌
-from std.List use List
-from std.Logic use inl, inr
-from std.Path use ap, refl, ◌≡◌
+    builder-Builder as Builder, shared-place-Located as Located, value-Source as Source,
+    value-Value as Value
+from RattleLanguage.Options use all
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-pub shows_past :
-    {it : Run} {graph : Graph} {old new : Builder} {scope : Scope} {known : Known} {now : MirState}
-    {any_bytes bytes : Bytes} (regs last : Regs)
-    → Hosts it graph old new
-    → IsWellFormed (setting_of it.call) now.memory any_bytes
-    → IsSettled it scope known now
-    → Keeps old new regs last
-    → Shows it known now regs bytes
-    → Shows it known now last bytes
-shows_past {it} {old} {new} {scope} _ _ hosts valid settled keeps shows =
-    shows_after_scratch it scope valid settled shows (record {
-      registers = λ register matters _.
-          by_test (leb (count old) register && ltb register (count new))
-            (λ inside.
-              let temporary =
-                hosts.are_temporary register (grind_qf only inside) (grind_qf only inside) in
-              elim matters [
-                | inl pinned ↦ grind_qf only (pinned, temporary.0)
-                | inr (local, used) ↦ grind_qf only (used, temporary.1 local)
-              ])
-            λ outside. keeps register (grind_qf only outside);
-      memory = λ _. inl refl;
-    })
+pub word_is_earlier : {next : ℕ} (word : Word) → needed_by word ≤ next → is_earlier next word ≡ true
+word_is_earlier _ has = grind_qf only has
 
-pub acts_achieve : (old new : Lowering) {Done : Deed} (Wanted : Claim)
-    → IsReady old
-    → setting new ≡ setting old
-    → Acts old.out new.out Done
-    → ((it : Run) (graph : Graph) (from to : Code)
-        → Fits it graph old
-        → Fits it graph new
-        → Hosts it graph old.out new.out
-        → Done it graph from to
-        → Wanted it graph from to)
-    → Achieves old new Wanted
-acts_achieve old new _ ready same acts wanted = record {
-  advances = acts.advances;
-  keeps = record {
-    same_targets = ap (λ (it : Setting). it.targets) same;
-    same_owned = ap (λ (it : Setting). it.owned) same;
-    same_course = ap (λ (it : Setting). it.course) same;
-    same_fixed = ap (λ (it : Setting). it.fixed) same;
-    is_ready = still_ready old new ready same (extends acts.advances);
-  };
-  back = λ graph to before.
-      let (from, earlier, done) = acts.back graph to before in
-      (from, earlier,
-        λ it fits.
-          let first = fits_earlier old new ready same (extends acts.advances) it graph fits in
-          let hosts : Hosts it graph old.out new.out = record {
-            has_graph = fits.has_graph.is_graph;
-            has_names = fits.has_graph.has_names;
-            has_area = fits.has_graph.has_area;
-            has_depth = before.others.depth;
-            are_temporary = are_temporaries old new it graph ready fits same;
-          } in
-          (first, wanted it graph from to first fits hosts (done it hosts)));
+pub words_are_earlier : (next : ℕ) (list : List Word)
+    → greatest needed_by list ≤ next
+    → all (is_earlier next) list ≡ true
+words_are_earlier _ [] _ = refl
+words_are_earlier next (first ∷ rest) has =
+    grind_qf only (word_is_earlier {next = next} first (omega only has),
+      words_are_earlier next rest (omega only has))
+
+pub address_is_earlier : {next : ℕ} (address : Addr)
+    → (needed_by_base address.base ≤ next) × (needed_by_index address.index ≤ next)
+    → is_earlier_address next address ≡ true
+address_is_earlier _ has = grind_qf only has
+
+pub word_is_there :
+    (builder : Builder) (word : Word) → Has builder word → is_earlier (count builder) word ≡ true
+word_is_there _ = word_is_earlier
+
+pub address_is_there : (builder : Builder) (address : Addr)
+    → HasAddress builder address
+    → is_earlier_address (count builder) address ≡ true
+address_is_there _ = address_is_earlier
+
+pub words_are_there : (builder : Builder) (target source size : Word)
+    → Has builder target × Has builder source × Has builder size
+    → are_earlier (count builder) (words target source size) ≡ true
+words_are_there _ target source size has =
+    rw (word_is_earlier target has.0, word_is_earlier source has.1, word_is_earlier size has.2)
+
+pub located_is_there : (builder : Builder) (it : Located) → HasOpen builder it → IsThere builder it
+located_is_there _ it has = record {
+  pointer = word_is_earlier it.pointer has.0;
+  table = word_is_earlier it.table has.1;
+  own = word_is_earlier it.own has.2;
 }
 
-pub acts_somehow :
-    {old new : Builder} {writes : List Piece → ℕ → Bool} {May : World → Regs → ℕ → Type 0}
-    {Needs : World → Regs → Type 0} {Gives : World → Regs → Regs → Bytes → Type 0}
-    → Moves old new writes May Needs Gives
-    → Acts old new λ _ _ _ _. Unit {1}
-acts_somehow moves = record {
-  advances = moves.advances;
-  back = λ graph to before.
-      let (from, earlier, _) = moves.back graph to before in (from, earlier, λ _ _. tt);
-}
+source_is_checked : (builder : Builder) (source : Source) (start size : ℕ)
+    → let value : Value = record { source = source; start = start; size = size } in
+      HasValue builder value → IsChecked builder value
+source_is_checked _ (Source.Bits _) _ _ has = (tt, omega only has)
+source_is_checked builder (Source.Pieces run) _ _ has = ((has.1,
+      λ index it found.
+        is_after_pieces builder.pieces _ builder.depth builder.graph.area run index it
+          (omega only has) found),
+    omega only has)
+source_is_checked _ (Source.Memory address) _ _ has =
+    (address_is_earlier address (omega only has), omega only has)
+
+pub value_is_checked :
+    (builder : Builder) (value : Value) → HasValue builder value → IsChecked builder value
+value_is_checked builder value = source_is_checked builder value.source value.start value.size
+
+pub parts_are_checked :
+    (builder : Builder) (parts : List Part) → HasEachPart builder parts → AreChecked builder parts
+parts_are_checked builder parts has index part found =
+    let ends = item_is_within end_of_part parts index part found in
+    (value_is_checked builder part.1 (
+        omega only (has, ends, item_is_within pieces_needed_by_part parts index part found,
+          item_is_within needed_by_part parts index part found)),
+      omega only (has, ends))

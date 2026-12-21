@@ -1,210 +1,201 @@
-// ----------------------------------------------------------------------------
-// Copyright (c) 2018, Microsoft Research, Daan Leijen
-// This is free software; you can redistribute it and/or modify it under the
-// terms of the MIT license. A copy of the license can be found in the file
-// "LICENSE" at the root of this distribution.
-// -----------------------------------------------------------------------------
-// Modified by Anthropic, 2026-12-14
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
-//! A segment is the aligned part of one mapping: a header, and then 32 small pages, 4 medium ones or a large one.
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-pub mod lending;
+1. Definitions.
 
-use crate::page::{self, NO_OWNER, Page};
-use crate::queue::Link;
-use crate::size::{HEADER, MAX_PAGES, SEGMENT, SEGMENT_SHIFT, TAIL};
-use crate::stack::Block;
-use crate::vacant;
-use core::operations;
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-#[repr(C)]
-pub struct Segment {
-    pub link: Link,
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
-    /// Its place on one of the stacks of abandoned segments.
-    pub abandoned: Block,
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-    pub page_shift: usize,
-    pub page_size: usize,
-    pub page_count: usize,
-    pub used: usize,
-    pub mapping: *mut u8,
-    pub owner: usize,
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-    /// With this, each page's header starts a cache line.
-    pub padding: [usize; 7],
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-    pub pages: [Page; MAX_PAGES],
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-    /// The size of the mapping.
-    pub mapped: usize,
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-    /// Until it has pages, whether all past the header is still the host's zeros.
-    pub is_new: bool,
-}
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-/// If the host has to be asked, it is for `wanted` bytes.
-#[inline(never)]
-pub fn map(page_shift: usize, page_size: usize, page_count: usize, wanted: usize) -> *mut Segment
-    requires { specs.IsShape page_shift page_size page_count × specs.FitsSegment wanted }
-    requires* { specs.fact specs.HasLink }
-    ensures* { specs.unless_failed result (specs.new_segment result page_size page_count) }
-{
-    unsafe {
-        // A segment of larger blocks may use little of its memory, which one that was kept has all in use.
-        let segment = if page_count == MAX_PAGES { vacant::take(wanted) } else { vacant::take_from_host(wanted) };
-        if operations::addr(segment) == 0 {
-            return segment;
-        }
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-        (*segment).page_shift = page_shift;
-        (*segment).page_size = page_size;
-        (*segment).page_count = page_count;
-        (*segment).used = 0;
-        (*segment).owner = NO_OWNER;
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-        let is_new = (*segment).is_new;
-        let mut index = 0;
-        while index < page_count {
-            (*segment).pages[index].back = 0;
-            (*segment).pages[index].in_use = false;
-            (*segment).pages[index].is_held = false;
-            (*segment).pages[index].is_new = is_new;
-            let offset = if index == 0 { HEADER } else { index * page_size };
-            (*segment).pages[index].start =
-                operations::with_addr(segment, operations::addr(segment) + offset) as *mut u8;
-            index += 1;
-        }
-        segment
-    }
-}
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
 
-#[inline(never)]
-pub unsafe fn unmap(segment: *mut Segment)
-    ghost e: { specs.Entry }
-    requires { specs.used_pages e ≡ 0 }
-    requires* { specs.fact (segment ≡ specs.header_of e.segment) }
-    requires* { specs.loose e }
-    ensures* { specs.unmapped e.segment }
-{
-    unsafe {
-        let page_count = (*segment).page_count;
-        (*segment).is_new = false;
-        if page_count == MAX_PAGES {
-            vacant::keep(segment);
-        } else {
-            vacant::give_up(segment);
-        }
-    }
-}
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
 
-/// The segment that has this address in it.
-#[inline]
-pub fn of(inside: *mut u8) -> *mut Segment
-    ensures* { specs.fact (result ≡ specs.at_address inside (inside.address - inside.address % specs.segment_size)) }
-{
-    unsafe { operations::with_addr(inside, operations::addr(inside) & !(SEGMENT - 1)) as *mut Segment }
-}
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
 
-#[inline]
-pub unsafe fn page_of(segment: *mut Segment, inside: *mut u8) -> *mut Page
-    ghost p: { specs.Page }
-    ghost i: { ℕ }
-    ghost offset: { ℕ }
-    requires* { specs.fact ((segment ≡ specs.header_of p.segment) × specs.IsInside p i offset inside) }
-    requires* { specs.permit p i }
-    ensures* { specs.fact (result ≡ specs.page_at p) }
-    ensures* { specs.permit p i }
-{
-    unsafe { &raw mut (*segment).pages[(operations::addr(inside) - operations::addr(segment)) >> (*segment).page_shift] }
-}
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
 
-#[inline]
-pub unsafe fn owner(segment: *mut Segment) -> usize
-    ghost s: { specs.Segment }
-    ghost n: { ℕ }
-    requires* { specs.fact (segment ≡ specs.header_of s) }
-    requires* { specs.backs s }
-    requires* { specs.segment_share s n }
-    ensures* { specs.may_own s result }
-    ensures* { specs.segment_share s n }
-{
-    unsafe { operations::atomic_load(&raw const (*segment).owner) }
-}
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
 
-pub unsafe fn set_owner(segment: *mut Segment, owner: usize)
-    ghost e: { specs.Entry }
-    requires* { specs.fact (segment ≡ specs.header_of e.segment) }
-    requires* { specs.segment e }
-    requires* { specs.may_own e.segment owner }
-    ensures* { specs.segment e }
-{
-    unsafe { operations::atomic_store(&raw mut (*segment).owner, owner) }
-}
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
 
-pub unsafe fn is_filled(segment: *mut Segment) -> bool
-    ghost e: { specs.Entry }
-    requires* { specs.fact (segment ≡ specs.header_of e.segment) }
-    requires* { specs.segment e }
-    ensures { (result ≡ true) ↔ (specs.used_pages e ≡ e.segment.page_count) }
-    ensures* { specs.segment e }
-{
-    unsafe { (*segment).used == (*segment).page_count }
-}
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
 
-/// The caller now holds it.
-pub unsafe fn take_blank(segment: *mut Segment) -> *mut Page
-    ghost e: { specs.Entry }
-    requires { specs.used_pages e < e.segment.page_count }
-    requires* { specs.fact (segment ≡ specs.header_of e.segment) }
-    requires* { specs.segment e }
-    ensures* { specs.page_taken e result }
-{
-    unsafe {
-        let mut index = 0;
-        while (*segment).pages[index].in_use {
-            index += 1;
-        }
-        let page = &raw mut (*segment).pages[index];
-        (*page).in_use = true;
-        (*page).is_held = true;
-        (*segment).used += 1;
-        page
-    }
-}
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
 
-pub unsafe fn start_page(page: *mut Page, block_size: usize, bin: usize)
-    ghost s: { specs.Segment }
-    ghost j: { ℕ }
-    requires { j < s.page_count × specs.CanHold s block_size × specs.Holds bin block_size }
-    requires* { specs.fact (specs.IsSegment s × (page ≡ specs.page_header s j)) }
-    requires* { specs.blank s j }
-    ensures* { specs.started s j bin }
-{
-    unsafe {
-        let segment = of(page as *mut u8);
-        let shift = (*segment).page_shift;
-        let page_size = SEGMENT >> (SEGMENT_SHIFT - shift);
-        let offset = operations::addr((*page).start) - operations::addr(segment);
-        let next = ((offset >> shift) + 1) * page_size;
-        page::init(page, next - next / SEGMENT * TAIL - offset, block_size, bin);
-    }
-}
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
 
-pub unsafe fn return_page(segment: *mut Segment, page: *mut Page)
-    ghost e: { specs.Entry }
-    ghost j: { ℕ }
-    requires { j < e.segment.page_count }
-    requires* { specs.fact ((segment ≡ specs.header_of e.segment) × (page ≡ specs.page_header e.segment j)) }
-    requires* { specs.segment e }
-    requires* { specs.unlinked (specs.page_header e.segment j) }
-    requires* { specs.blank e.segment j }
-    ensures { 0 < specs.used_pages e }
-    ensures* { specs.segment (specs.with_status e j specs.unused) }
-{
-    unsafe {
-        (*page).in_use = false;
-        (*page).is_held = false;
-        (*segment).used -= 1;
-    }
-}
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

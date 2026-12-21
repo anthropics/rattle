@@ -1,15 +1,10 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+load("//bazel:rules.bzl", "rattle_library")
 
-program_test(
-    name = "progress",
+rattle_library(
+    name = "done",
     const_eval = True,
-    status = 100,
-    deps = [
-        "//compiler/proving/proof-terms/tests/examples/constants/progress/done",
-        "//compiler/proving/proof-terms/tests/examples/constants/registry",
-        "//library/std",
-    ],
+    deps = ["//compiler/proving/proof-terms/tests/examples/constants/registry"],
 )

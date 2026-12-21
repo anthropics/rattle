@@ -1,59 +1,47 @@
-error: this has no size, so it has to be borrowed
-  --> indices.rt:26:15
-   |
-26 |     let all = *bytes;
-   |               ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this has no size, so it has to be borrowed
-  --> indices.rt:27:16
-   |
-27 |     let some = bytes[1..];
-   |                ^^^^^^^^^^
+// Each of these is a mistake.
 
-error: `&[u8]` can't lend this kind of reference
-  --> indices.rt:31:16
-   |
-31 |     let some = &mut bytes[1..];
-   |                ^^^^^^^^^^^^^^^
+fn not_iterable() {
+    for _ in ..3 {}
+}
 
-error: this place isn't mutable
-  --> indices.rt:35:5
-   |
-35 |     bytes[0] = 1;
-   |     ^^^^^^^^^^^^
+fn no_end() {
+    (0u8..).rev();
+}
 
-error: this needs an impl of `core::ops::index::IndexMut`
-  --> indices.rt:39:5
-   |
-39 |     bytes[true] = 1;
-   |     ^^^^^^^^^^^
+fn too_long_to_count() -> usize {
+    (0..3u64).len()
+}
 
-error: `RangeTo<u32>` doesn't implement `SliceIndex<&[u8]>`
-  --> indices.rt:43:6
-   |
-43 |     &bytes[..1u32]
-   |      ^^^^^^^^^^^^^
+fn not_references() {
+    (0..3u8).copied();
+}
 
-error: this is borrowed while it is mutably borrowed
-  --> indices.rt:47:18
-   |
-47 |     &mut bytes[..bytes.len()]
-   |                  ^^^^^
-note: the borrow is at indices.rt:47:10
-   |
-47 |     &mut bytes[..bytes.len()]
-   |          ^^^^^
+fn refutable() {
+    for 1 in 0..3 {}
+}
 
-error: `ReadOnly` doesn't implement `From<bool>`
-  --> indices.rt:51:8
-   |
-51 |     Ok(result?)
-   |        ^^^^^^^
+fn assigns_the_variable() {
+    for index in 0..3u8 {
+        index = 1;
+    }
+}
 
-error: neither the trait nor the type is from this crate
-  --> indices.rt:54:1
-   |
-54 | impl<T> Mul<ReadOnly> for T {
-   | ^
+fn iterates_twice() {
+    let range = 0..3u8;
+    for _ in range {}
+    for _ in range {}
+}
 
-found 9 errors
+fn changes_the_items(items: &mut [u8; 2]) {
+    for item in items.iter() {
+        items[0] = *item;
+    }
+}
+
+fn item_outlives_the_array() -> Option<&'static u8> {
+    let items = [1];
+    items.iter().filter(|item| **item > 0).map(|item| item).rev().next()
+}

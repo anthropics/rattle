@@ -1,102 +1,107 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reading the clock, sleeping and timing out.
+//! A computed value has `usize` where its type is written with one.
+//!
+//! ```text
+//! struct Holder<F: Family>(F::Of<usize>);
+//! struct Marker<T>;
+//! impl Family for Same { type Of<T> = T; }
+//! impl Family for Signed { type Of<T> = isize; }
+//! impl Family for Marked { type Of<T> = Marker<T>; }
+//! impl<F: Family> Family for Twice<F> { type Of<T> = F::Of<F::Of<T>>; }
+//! impl<F: Family> Family for Doubled<F> { type Of<T> = F::Of<Both<T, T>>; }
+//! ```
 
 use crate::build::*;
-use interpreter::{Options, Outcome, Program};
-use mir::{Intrinsic, Operand, Ty};
+use crate::generics::declare_impl;
+use interpreter::{Options, Program};
+use mir::{Constant, Declaration, List, PackedDeclaration, Term, TermIndex, Ty};
 
-const EINTR: u128 = (1 << 64) - 4;
-
-const EINVAL: u128 = (1 << 64) - 22;
-
-fn time(f: &mut Code, seconds: u64, nanoseconds: u64) -> Operand {
-    let time = f.map_pages(16);
-    let rest = f.map_address(time, ADD, 8);
-    f.store(time, U64, long(seconds));
-    f.store(rest, U64, long(nanoseconds));
-    time
+/// Its `Of<T>` is the last of these terms, and `T` comes after the impl's own parameters.
+fn declare_family(program: &mut Program, name: &str, own: &[TermIndex], terms: &[Term<'_>]) {
+    let (of, count) = (format!("{name}Of"), u32::from(!own.is_empty()));
+    let witness = [Term::Impl(id(&of), List::new(own))];
+    declare_impl(program, name, over(count, &witness), &[]);
+    declare_impl(program, &of, over(count.saturating_add(1), terms), &[]);
 }
 
-fn returns_the_seconds(mut f: Code) -> Code {
-    let read = time(&mut f, 0, 0);
-    f.system_call("clock_gettime", &[constant(U32, 1), read]);
-    let seconds = f.load(read, U64);
-    f.returns(seconds);
-    f
+fn linked(f: Code) -> Program {
+    let mut program = link(vec![f]);
+    let held = [
+        Term::Part(0, 0),
+        Term::Type(Ty::Usize),
+        Term::Apply(1, List::new(&[2])),
+        Term::Part(3, 0),
+    ];
+    declare_type(&mut program, "Holder", over(1, &held), &[&[Ty::Term(4)]]);
+    declare_type(&mut program, "Marker", over(1, &[]), &[&[]]);
+
+    declare_family(&mut program, "Same", &[], &[]);
+    declare_family(&mut program, "Signed", &[], &[Term::Type(Ty::Isize)]);
+    let marked = [Term::Named(id("Marker"), List::new(&[0]))];
+    declare_family(&mut program, "Marked", &[], &marked);
+
+    let twice = [
+        Term::Part(0, 0),
+        Term::Apply(2, List::new(&[1])),
+        Term::Part(3, 0),
+        Term::Apply(2, List::new(&[4])),
+        Term::Part(5, 0),
+    ];
+    declare_family(&mut program, "Twice", &[0], &twice);
+
+    let doubled = [
+        Term::Part(0, 0),
+        Term::Named(id("Both"), List::new(&[1, 1])),
+        Term::Apply(2, List::new(&[3])),
+        Term::Part(4, 0),
+    ];
+    declare_family(&mut program, "Doubled", &[0], &doubled);
+    program
 }
 
-#[test]
-#[unconfined]
-fn a_sleep_lasts_as_long_as_asked() {
-    let mut f = Code::new("main", U64);
-    let asked = time(&mut f, 3600, 0);
-    f.system_call("nanosleep", &[asked, asked]);
-    gives(&link(vec![returns_the_seconds(f)]), 3600);
+/// A `Holder` of the family `inner`, inside this many of `outer`.
+fn holder(inner: &str, outer: &str, levels: u32) -> PackedDeclaration {
+    let whole = Ty::Term(levels.saturating_add(1));
+    let mut f = Code::new("main", whole);
+    let mut family = f.witness(inner, &[]);
+    for _ in 0..levels {
+        family = f.witness(outer, &[family]);
+    }
+    f.named("Holder", &[family]);
+
+    let (of, word) = (f.term(Term::Part(family, 0)), f.term(Term::Type(Ty::Usize)));
+    let applied = f.term(Term::Apply(of, List::new(&[word])));
+    let held = f.ty(Term::Part(applied, 0));
+    let field = if inner == "Marked" {
+        f.construct(held, 0, &[])
+    } else {
+        constant(held, 3)
+    };
+    let value = f.construct(whole, 0, &[field]);
+    f.returns(value);
+
+    let computed = linked(f).compute(id("main"), id("VALUE"), false, &Options::new());
+    computed.value.ok().expect("it has no value")
 }
 
-#[test]
-#[unconfined]
-fn a_lone_wait_times_out_at_its_deadline() {
-    let mut f = Code::new("main", U64);
-    let word = time(&mut f, 0, 0);
-    f.intrinsic(
-        Ty::Unit,
-        Intrinsic::Wait,
-        &[word, constant(U32, 0), long(5_000_000_000)],
-    );
-    gives(&link(vec![returns_the_seconds(f)]), 5);
-}
-
-/// The child sets a flag after it has slept for two seconds, and `main` waits for that.
-#[test]
-#[unconfined]
-fn nothing_wakes_a_sleeping_thread() {
-    let mut f = Code::new("main", U64);
-    let flag = f.map_pages(16);
-    f.spawn("child", flag);
-    f.await_flag(flag);
-
-    let mut child = Code::new("child", Ty::Unit);
-    let flag = child.parameter(Ty::RawPointer);
-    let asked = time(&mut child, 2, 0);
-    child.system_call("nanosleep", &[asked, asked]);
-    child.intrinsic(
-        Ty::Unit,
-        Intrinsic::AtomicStore(mir::Ordering::AcquireRelease, U32),
-        &[flag, constant(U32, 1)],
-    );
-    child.intrinsic(Ty::Unit, Intrinsic::Wake, &[flag, constant(U32, 1)]);
-    child.returns(UNIT);
-
-    let program = link(vec![returns_the_seconds(f), child]);
-    assert_eq!(
-        outcomes(&program, Options::new(), 200),
-        [Outcome::Returned(2)]
-    );
-}
-
-fn answer_to_sleep(nanoseconds: u64) -> Program {
-    let mut f = Code::new("main", Ty::Isize);
-    let asked = time(&mut f, 0, nanoseconds);
-    let answer = f.system_call("nanosleep", &[asked, asked]);
-    f.returns(answer);
-    link(vec![f])
-}
-
-#[test]
-#[unconfined]
-fn a_time_has_less_than_a_second_of_nanoseconds() {
-    gives(&answer_to_sleep(999_999_999), 0);
-    gives(&answer_to_sleep(1_000_000_000), EINVAL);
+fn holds(computed: &PackedDeclaration, expected: Ty) -> bool {
+    if let Declaration::Static(item) = computed.get()
+        && let Constant::Aggregate(_, _, mut fields) = item.initial
+    {
+        return matches!(fields.next(), Some(Constant::Scalar(ty, 3)) if ty == expected);
+    }
+    false
 }
 
 #[test]
-#[unconfined]
-fn only_an_unreliable_platform_interrupts() {
-    let mut options = Options::new();
-    options.is_unreliable = true;
-    let found = outcomes(&answer_to_sleep(1), options, 200);
-    assert!(found.contains(&Outcome::Returned(EINTR)));
+fn a_word_comes_from_an_impl_or_an_argument() {
+    assert!(holds(&holder("Signed", "Twice", 0), Ty::Isize));
+    assert!(holds(&holder("Same", "Twice", 3), Ty::Usize));
+}
+
+#[test]
+fn a_type_of_exponentially_many_parts_is_not_followed_to_its_end() {
+    holder("Marked", "Doubled", 40);
 }

@@ -1,72 +1,72 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Opening a `dyn` by value, or one that borrows a local.
+//! A trait's methods may mention its own `dyn`.
 
-pub trait Count: Drop {
-    fn get(&self) -> u8;
+use std::boxed::Box;
 
-    fn twin(&self) -> Self;
-
-    fn into_count(self) -> u8;
+pub trait Cause {
+    fn source(&self) -> Option<&(dyn Cause + 'static)>;
 }
 
-#[derive(Drop)]
-pub struct View<'a>(&'a u8);
+pub struct Root;
 
-impl<'a> Count for View<'a> {
-    fn get(&self) -> u8 {
-        *self.0
-    }
+pub struct Wrapped(pub Root);
 
-    fn twin(&self) -> View<'a> {
-        View(self.0)
-    }
-
-    fn into_count(self) -> u8 {
-        *self.0
+impl Cause for Root {
+    fn source(&self) -> Option<&(dyn Cause + 'static)> {
+        None
     }
 }
 
-pub fn boxed_again<'a>(it: &(dyn Count + 'a)) -> Box<dyn Count + 'a> {
-    Box::new(it.twin())
-}
-
-pub fn local_by_value(byte: u8) -> u8 {
-    let boxed: Box<dyn Count + '_> = Box::new(View(&byte));
-    boxed.into_count()
-}
-
-/// The loan ends in one arm's opening, and begins again for the join.
-pub fn maybe_by_value(byte: u8, is_taken: bool) {
-    let boxed: Box<dyn Count + '_> = Box::new(View(&byte));
-    if is_taken {
-        boxed.into_count();
+impl Cause for Wrapped {
+    fn source(&self) -> Option<&(dyn Cause + 'static)> {
+        Some(&self.0)
     }
 }
 
-/// The loan ends inside the opening's scope, on two paths, and begins again in the next turn.
-pub fn local_in_a_loop(mut byte: u8) -> u8 {
-    loop {
-        byte = {
-            let view = View(&byte);
-            let it: &dyn Count = &view;
-            let twin = it.twin();
-            if twin.get() == 0 {
-                return it.get();
-            }
-            twin.get() / 2
-        };
+pub fn has_two_sources(cause: &(dyn Cause + Sync)) -> bool {
+    match cause.source() {
+        Some(inner) => inner.source().is_some(),
+        None => false,
     }
 }
 
-pub trait Digit: Drop {
-    fn into_digit(self) -> u8
-        ensures { result < 10 };
+pub trait Node {
+    fn accept(&self, visitor: &mut dyn Visitor);
 }
 
-pub fn digit_of(boxed: Box<dyn Digit>) -> u8
-    ensures { result < 10 }
-{
-    boxed.into_digit()
+pub trait Visitor {
+    fn visit(&mut self, node: &dyn Node, depth: usize);
+}
+
+impl Node for u8 {
+    fn accept(&self, visitor: &mut dyn Visitor) {
+        visitor.visit(self, 0)
+    }
+}
+
+/// It leads back to itself only as a supertrait.
+pub trait Duplicate {
+    fn duplicate(&self) -> Box<dyn Shape + Drop>;
+}
+
+pub trait Shape: Duplicate {
+    fn sides(&self) -> u8;
+}
+
+impl Duplicate for u8 {
+    fn duplicate(&self) -> Box<dyn Shape + Drop> {
+        Box::new(*self)
+    }
+}
+
+impl Shape for u8 {
+    fn sides(&self) -> u8 {
+        *self
+    }
+}
+
+pub fn sides_of_a_copy(shape: &dyn Shape) -> u8 {
+    shape.duplicate().duplicate().sides()
 }

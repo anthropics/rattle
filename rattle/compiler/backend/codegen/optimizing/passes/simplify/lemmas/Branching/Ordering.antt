@@ -1,494 +1,370 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A test for less and a test for equal of the same operands as one test: the facts of numbers and
--- floats, and the step that gives a block that test, by the relation Ordered.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.check_reshape.specs.Lemmas.Ways use block_is, has_block
-from Rattle.check_reshape.specs.Paths use Known, code_at
-from Rattle.ids.types use Label
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Float, Width
-from Rattle.mid.specs.Edges use case_count, cases_up_to
-from Rattle.mid.specs.Graph use Code, End, branch, end_of, graph, line_of, plain
-from Rattle.mid.specs.Grown use Sized, block_row, no_block, with_blocks
-from Rattle.mid.specs.Meaning use Regs, operand, test
-from Rattle.mid.specs.Ops use compare, compare_floats
-from Rattle.mid.specs.Shape use Below, TermWords, TestWords, test_regs
-from Rattle.mid.types use
-    Block-Type as Block, Cond, FloatCond, Func, Inst, Operand, Reg-Type as Reg, Term,
-    Test-Type as Test
-from Rattle.mid_func.specs.Fits use EndFits, ends_Below
-from Rattle.pipeline_theory.specs.Lemmas.Stages use Ordered-step
-from Rattle.simplify.specs.Flattening use Frame
-from Rattle.simplify.specs.Kept use Good, Kept
-from Rattle.simplify.specs.Lemmas.Branching.Joining use Branch-edges, edge_id, nops_of, or-false
-from Rattle.simplify.specs.Lemmas.Branching.Searching use run_in
-from Rattle.simplify.specs.Lemmas.Checking.HoistChecked use Known-of, code_lines
-from Rattle.simplify.specs.Lemmas.Editing.Pushing use get_other, get_set_at
-from Rattle.simplify.specs.Lemmas.Flattening.ArmGood use cases_same, respliced_Good
-from Rattle.simplify.specs.Lemmas.Flattening.FlatMid use end_Frame, line_Frame, rows-Frame
-from Rattle.simplify.specs.Walk.Conditions.Spans use Empties, Orders, Pairs, or_equal
+-- What the search of walk/lookup reads of a good function: its rows and the labels of its ends.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.types use Case, Label, Run
+from Rattle.mid.specs.Edges use case_at, edge_at, edge_count, no_case
+from Rattle.mid.specs.Graph use line_of, plain, switch
+from Rattle.mid.specs.Grown use Sized, block_row, no_block
+from Rattle.mid.specs.Meaning use target
+from Rattle.mid.specs.Shape use Below, TermRuns, line_reads
+from Rattle.mid.specs.TheConstants use INSTS
+from Rattle.mid.types use Func, Inst, Operand, Otherwise, Reg-Type as Reg, Term, Test-Type as Test
+from Rattle.mid_flow.specs.Flow use Flowing
+from Rattle.mid_flow.specs.Tree use InOrder
+from Rattle.mid_flow.types use graph-Graph as Graph
+from Rattle.mid_func.specs.Lemmas.Ends use among_cases, past_cases
+from Rattle.simplify.specs.Kept use Good
+from Rattle.simplify.specs.Lemmas.Branching.Chaining use edge_in_order, in_block
+from Rattle.simplify.specs.Lemmas.Flattening.ArmRows use row_of_run, run_length
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Learning use Taught-one
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use Known-Tells
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Switching use
+    Covered, Covered-more, Covered-next, case_row, eq-true, key_at, no_case₂
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Looking use lt_dec
+from Rattle.simplify.specs.Walk.Between use Towards, cases_of
+from Rattle.simplify.specs.Walk.Ends use case_rows
+from Rattle.simplify.specs.Walk.Known use k_of
+from Rattle.simplify.specs.Walk.Lookup use
+    ArmIs, ArmsUpTo, BranchGoes, CaseGoes, GoesIn, GoesOn, OtherGoes
+from Rattle.simplify.specs.Walk.Told use Has, Live, Narrows, out_of, values_of
+from Rattle.simplify.specs.Walk.Values use KnownIs
+from Rattle.simplify.types use
+    values-known-Known as Known, walk-deciding-lookup-Tables as Look,
+    walk-deciding-lookup-chain-Goes as Goes, walk-state-Walk as Walk
 from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Ordered use Ordered
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.walk_rules.specs.Lemmas.Signs use half, to_neg, to_pos
-from RattleIeee.Compare use eq, le, level
-from RattleIeee.Float use Float as Ieee-Float, fin, inf, nan
-from RattleLemmas.Integers use leb_by_signs, ltb_by_signs
-from RattleLemmas.Proofs.Tests use
-    Passes-eqb_self, Passes-leb, Passes-ltb, eq_of_Passes-eqb, false_unless_Passes,
-    le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
-from RattleLemmas.Widths use Width as W, bits, to_ℤ
-from RattleLemmas.Words use truncate
-from native.Bits use two-pow-pos
-from native.Bool use eqb, leb, ltb
-from native.Decide use dec_lt, ℕ_discrete as dec_eq
-from native.List use get_elem?, length, length-set, set
-from native.Nat use mod-lt
-from std.Bool use Bool, beq, false, true, true≢false, ◌||◌
-from std.List use List, [], map, ◌∷◌
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Within, known
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLemmas.Widths use Fits, w32
+from native.Bits use bit_and-zero
+from native.Bool use eqb
+from native.List use get_elem?, get_or, get_or-set_same, length, length-map, length-set, set
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+use std.List.Memᴰ
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option as Maybe, Option as Opt, none, none-ne-some, some
+from std.Option use Option, Option as Std-Option, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- numbers
-eq-true : (a b : ℕ) → a ≡ b → eqb a b ≡ true
-eq-true a b e = rw e (true_of_Passes _ (Passes-eqb_self b))
+get_elem_row : {A : Type 0} (xs : List A) (i : ℕ) (d : A)
+    → i < length xs
+    → get_elem? xs i ≡ some (get_or xs i d)
+get_elem_row [] i d l = absurd (omega l)
+get_elem_row (x ∷ xs) zero d l = refl
+get_elem_row (x ∷ xs) (suc i) d l = get_elem_row xs i d (omega l)
 
-eq-false : (a b : ℕ) → ¬ (a ≡ b) → eqb a b ≡ false
-eq-false a b h = false_unless_Passes _ λ t. h (eq_of_Passes-eqb a b t)
+-- the rows of a block are rows of the function
+pub run_in : (f : Func) (b : ℕ)
+    → Good f
+    → b < f.nblocks
+    → (block_row f b).insts.first + (block_row f b).insts.len ≤ f.ninsts
+run_in f b good near =
+    let e = get_elem_row f.blocks b no_block (omega (near, good.0.blocks, good.0.nblocks)) in
+    (good.1.block_runs b _ near e).0
 
-eq_flip : (a b : ℕ) → eqb a b ≡ eqb b a
-eq_flip a b = elim (dec_eq a b) [
-  | yes e ↦ rw e refl
-  | no ne ↦ eq-false a b ne ∙ sym (eq-false b a λ e. ne (sym e))
-]
+pub run_fits : (a b : ℕ) → a + b ≤ INSTS → Fits w32 (a + b)
+run_fits a b small = record { fits = omega }
 
-le_is : (a b : ℕ) → leb a b ≡ (ltb a b || eqb a b)
-le_is a b = elim (dec_lt a b) [
-  | yes below ↦
-      let l : ltb a b ≡ true = true_of_Passes _ (Passes-ltb a b below) in
-      let u : leb a b ≡ true = true_of_Passes _ (Passes-leb a b omega) in rw (l, u) refl
-  | no h ↦
-      let l : ltb a b ≡ false = false_unless_Passes _ λ t. h (lt_of_Passes-ltb a b t) in
-      elim (dec_eq a b) [
-        | yes e ↦
-            let u : leb a b ≡ true = true_of_Passes _ (Passes-leb a b omega) in
-            rw (l, u, eq-true a b e) refl
-        | no ne ↦
-            let u : leb a b ≡ false =
-              false_unless_Passes _ λ t. let up = le_of_Passes-leb a b t in omega in
-            rw (l, u, eq-false a b ne) refl
+pub run_holds : (a b n : ℕ) → a + b ≤ n → (a ≤ a + b) × (a + b ≤ n)
+run_holds a b n p = (omega, p)
+
+pub run_small : (f : Func) (b : ℕ)
+    → Good f
+    → b < f.nblocks
+    → (block_row f b).insts.first + (block_row f b).insts.len ≤ INSTS
+run_small f b good near = let r = run_in f b good near in let most = good.0.ninsts in omega
+
+pub jump_in : (f : Func) (b : ℕ) (to : Label)
+    → Good f
+    → b < f.nblocks
+    → (block_row f b).term ≡ Term.Jump to
+    → to.id < f.nblocks
+jump_in f b to good near e = let go = good.1.go b 0 near (rw e omega) in rw e at go.1
+
+pub shift_small : (l : ℕ) → l < 6 → (1 * 2 ^ l) % 18446744073709551616 < 64
+shift_small zero p = omega
+shift_small (suc zero) p = omega
+shift_small (suc (suc zero)) p = omega
+shift_small (suc (suc (suc zero))) p = omega
+shift_small (suc (suc (suc (suc zero)))) p = omega
+shift_small (suc (suc (suc (suc (suc zero))))) p = omega
+shift_small (suc (suc (suc (suc (suc (suc l)))))) p = absurd omega
+
+pub shifted_one :
+    (l : ℕ) → l < 6 → 1 ≤ (1 * 2 ^ ((1 * 2 ^ l) % 18446744073709551616)) % 18446744073709551616
+shifted_one zero p = omega
+shifted_one (suc zero) p = omega
+shifted_one (suc (suc zero)) p = omega
+shifted_one (suc (suc (suc zero))) p = omega
+shifted_one (suc (suc (suc (suc zero)))) p = omega
+shifted_one (suc (suc (suc (suc (suc zero))))) p = omega
+shifted_one (suc (suc (suc (suc (suc (suc l)))))) p = absurd omega
+
+pub slot_small : (i len log : ℕ)
+    → i < len
+    → len ≤ 256
+    → log < 6
+    → (len * 2 ^ log) % 18446744073709551616 ≤ 256
+    → ((i * 2 ^ log) % 18446744073709551616) / 64 < 4
+slot_small i len zero p q r s =
+    let s₀ : (len * 1) % 18446744073709551616 ≤ 256 = s in
+    let less₁ : len * 1 < 18446744073709551616 = omega in
+    let s₁ : len * 1 ≤ 256 = rw (mod-eq_of_lt less₁) at s₀ in
+    let less₂ : i * 1 < 256 = omega in
+    let less₃ : i * 1 < 18446744073709551616 = omega in
+    let g : (i * 1) / 64 < 4 = omega in rw (mod-eq_of_lt less₃) g
+slot_small i len (suc zero) p q r s =
+    let s₀ : (len * 2) % 18446744073709551616 ≤ 256 = s in
+    let less₁ : len * 2 < 18446744073709551616 = omega in
+    let s₁ : len * 2 ≤ 256 = rw (mod-eq_of_lt less₁) at s₀ in
+    let less₂ : i * 2 < 256 = omega in
+    let less₃ : i * 2 < 18446744073709551616 = omega in
+    let g : (i * 2) / 64 < 4 = omega in rw (mod-eq_of_lt less₃) g
+slot_small i len (suc (suc zero)) p q r s =
+    let s₀ : (len * 4) % 18446744073709551616 ≤ 256 = s in
+    let less₁ : len * 4 < 18446744073709551616 = omega in
+    let s₁ : len * 4 ≤ 256 = rw (mod-eq_of_lt less₁) at s₀ in
+    let less₂ : i * 4 < 256 = omega in
+    let less₃ : i * 4 < 18446744073709551616 = omega in
+    let g : (i * 4) / 64 < 4 = omega in rw (mod-eq_of_lt less₃) g
+slot_small i len (suc (suc (suc zero))) p q r s =
+    let s₀ : (len * 8) % 18446744073709551616 ≤ 256 = s in
+    let less₁ : len * 8 < 18446744073709551616 = omega in
+    let s₁ : len * 8 ≤ 256 = rw (mod-eq_of_lt less₁) at s₀ in
+    let less₂ : i * 8 < 256 = omega in
+    let less₃ : i * 8 < 18446744073709551616 = omega in
+    let g : (i * 8) / 64 < 4 = omega in rw (mod-eq_of_lt less₃) g
+slot_small i len (suc (suc (suc (suc zero)))) p q r s =
+    let s₀ : (len * 16) % 18446744073709551616 ≤ 256 = s in
+    let less₁ : len * 16 < 18446744073709551616 = omega in
+    let s₁ : len * 16 ≤ 256 = rw (mod-eq_of_lt less₁) at s₀ in
+    let less₂ : i * 16 < 256 = omega in
+    let less₃ : i * 16 < 18446744073709551616 = omega in
+    let g : (i * 16) / 64 < 4 = omega in rw (mod-eq_of_lt less₃) g
+slot_small i len (suc (suc (suc (suc (suc zero))))) p q r s =
+    let s₀ : (len * 32) % 18446744073709551616 ≤ 256 = s in
+    let less₁ : len * 32 < 18446744073709551616 = omega in
+    let s₁ : len * 32 ≤ 256 = rw (mod-eq_of_lt less₁) at s₀ in
+    let less₂ : i * 32 < 256 = omega in
+    let less₃ : i * 32 < 18446744073709551616 = omega in
+    let g : (i * 32) / 64 < 4 = omega in rw (mod-eq_of_lt less₃) g
+slot_small i len (suc (suc (suc (suc (suc (suc l)))))) p q r s = absurd omega
+
+-- the case that a search found, or what it started from
+abbrev pub CaseIn : Func → ℕ → ℕ → Goes → Goes → Type 0
+CaseIn f k₀ k₁ g₀ g =
+    (g ≡ g₀)
+    ⊎ ((b : Label) × (g ≡ Goes.To b) × (k : ℕ) × (k₀ ≤ k) × (k < k₁) × (case_at f k ≡ b.id))
+
+pub case_step : (f : Func) (k₀ k₁ k : ℕ) (g₀ g r : Goes) (to : Label)
+    → CaseIn f k₀ k₁ g₀ g
+    → (r ≡ g) ⊎ (r ≡ Goes.To to)
+    → k₀ ≤ k
+    → k < k₁
+    → case_at f k ≡ to.id
+    → CaseIn f k₀ k₁ g₀ r
+case_step f k₀ k₁ k g₀ g r to h (inl e) p q here = rw e h
+case_step f k₀ k₁ k g₀ g r to h (inr e) p q here = inr (to, e, k, p, q, here)
+
+other_Goes :
+    (f : Func) (cases : Run) (o : Otherwise) (g : Goes) → OtherGoes o g → CaseGoes f cases o g
+other_Goes f cases o (Goes.To b) h = inr h
+other_Goes f cases o Goes.Stuck h = tt
+other_Goes f cases o Goes.Unknown h = tt
+
+pub case_Goes : (f : Func) (cases : Run) (o : Otherwise) (g₀ g : Goes)
+    → OtherGoes o g₀
+    → CaseIn f cases.first (cases.first + cases.len) g₀ g
+    → CaseGoes f cases o g
+case_Goes f cases o g₀ g other (inl e) = rw e (other_Goes f cases o g₀ other)
+case_Goes f cases o g₀ g other (inr (b, e, k, p, q, here)) =
+    let same : cases.first + (k - cases.first) ≡ k = omega in
+    rw e (inl (k - cases.first, omega, rw same here))
+
+pub Goes-Branch : (f : Func) (t : Test) (y n : Label) (g : Goes)
+    → BranchGoes y n g
+    → GoesOn f (Term.Branch t y n) g
+Goes-Branch f t y n (Goes.To b) (inl e) = (0, omega, rw e refl)
+Goes-Branch f t y n (Goes.To b) (inr e) = (1, omega, rw e refl)
+Goes-Branch f t y n Goes.Stuck h = tt
+Goes-Branch f t y n Goes.Unknown h = tt
+
+goes_case : (f : Func) (r : Reg) (cases : Run) (o : Otherwise) (b : Label) (k : ℕ)
+    → k < cases.len
+    → case_at f (cases.first + k) ≡ b.id
+    → (j : ℕ) × (j < edge_count (Term.Switch r cases o))
+      × (edge_at f (Term.Switch r cases o) j ≡ b.id)
+goes_case f r cases Otherwise.Stuck b k l e = (k, l, e)
+goes_case f r cases (Otherwise.Goto to) b k l e = (k, omega, among_cases k cases.len _ _ l ∙ e)
+
+goes_other : (f : Func) (r : Reg) (cases : Run) (b : Label)
+    → (j : ℕ) × (j < edge_count (Term.Switch r cases (Otherwise.Goto b)))
+      × (edge_at f (Term.Switch r cases (Otherwise.Goto b)) j ≡ b.id)
+goes_other f r cases b = (cases.len, omega, past_cases cases.len cases.len _ _ omega)
+
+pub Goes-Switch : (f : Func) (r : Reg) (cases : Run) (o : Otherwise) (g : Goes)
+    → CaseGoes f cases o g
+    → GoesOn f (Term.Switch r cases o) g
+Goes-Switch f r cases o (Goes.To b) (inl (k, l, e)) = goes_case f r cases o b k l e
+Goes-Switch f r cases o (Goes.To b) (inr e) = rw e (goes_other f r cases b)
+Goes-Switch f r cases o Goes.Stuck h = tt
+Goes-Switch f r cases o Goes.Unknown h = tt
+
+pub Goes-of_Branch : (f : Func) (x : Term) (t : Test) (y n : Label) (g : Goes)
+    → x ≡ Term.Branch t y n
+    → BranchGoes y n g
+    → GoesOn f x g
+Goes-of_Branch f x t y n g e h = rw e (Goes-Branch f t y n g h)
+
+pub Goes-of_Switch : (f : Func) (x : Term) (r : Reg) (cases : Run) (o : Otherwise) (g : Goes)
+    → x ≡ Term.Switch r cases o
+    → CaseGoes f cases o g
+    → GoesOn f x g
+Goes-of_Switch f x r cases o g e h = rw e (Goes-Switch f r cases o g h)
+
+pub term_runs : (f : Func) (b : ℕ) → Good f → b < f.nblocks → TermRuns f (block_row f b).term
+term_runs f b good near =
+    let e = get_elem_row f.blocks b no_block (omega (near, good.0.blocks, good.0.nblocks)) in
+    (good.1.block_runs b _ near e).1
+
+-- where the tests go is a block of the order
+pub goes_in : (f : Func) (g : Graph) (at : ℕ) (next : Goes)
+    → Good f
+    → Flowing f g
+    → InOrder g at
+    → GoesOn f (block_row f at).term next
+    → GoesIn f next
+goes_in f g at (Goes.To b) good flow o (k, l, e) =
+    rw e at (in_block f g _ flow (edge_in_order f g at k good flow o l))
+goes_in f g at Goes.Stuck good flow o h = tt
+goes_in f g at Goes.Unknown good flow o h = tt
+
+pub Goes-order : (f : Func) (g : Graph) (at : ℕ) (next : Goes) (b : Label)
+    → Good f
+    → Flowing f g
+    → InOrder g at
+    → GoesOn f (block_row f at).term next
+    → next ≡ Goes.To b
+    → InOrder g b.id
+Goes-order f g at next b good flow o h is_b =
+    let (k, l, e) = subst (GoesOn f (block_row f at).term) is_b h in
+    subst (InOrder g) e (edge_in_order f g at k good flow o l)
+
+pub Arm-block : (f : Func) (t : Look) (n : ℕ) (g : Goes) (b : Label)
+    → ArmsUpTo f t n
+    → GoesIn f g
+    → ArmIs t n g (Std-Option.some b)
+    → b.id < f.nblocks
+Arm-block f t n g b up here (inl e) = rw e at here
+Arm-block f t n g b up here (inr p) = rw p.1 (up (n - 1) (omega p.0))
+
+get_or_over : {A : Type 0} (xs : List A) (i : ℕ) (d : A) → length xs ≤ i → get_or xs i d ≡ d
+get_or_over [] i d p = refl
+get_or_over (x ∷ xs) zero d p = absurd omega
+get_or_over (x ∷ xs) (suc i) d p = get_or_over xs i d omega
+
+pub arms_more : (f : Func) (t : Look) (n : ℕ) (b : Label)
+    → ArmsUpTo f t n
+    → 0 < f.nblocks
+    → b.id < f.nblocks
+    → (i : ℕ) → i < n + 1
+    → (get_or (set t.arms n b) i (record { id = 0 })).id < f.nblocks
+arms_more f t n b up non low i l = elim (lt_dec i n) [
+  | inl p ↦ rw (get_or-set_other t.arms n i b _ λ q. absurd (omega (q, p))) (up i p)
+  | inr p ↦
+      let at_n : i ≡ n = omega in
+      elim (lt_dec n (length t.arms)) [
+        | inl long ↦ rw (at_n, get_or-set_same t.arms n b _ long) low
+        | inr past ↦
+            rw (at_n, get_or_over (set t.arms n b) n _ (rw (length-set t.arms n b) past)) non
       ]
 ]
 
--- two words that differ have different signed readings, and the order of these is that of the test
-sle_is : (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → leb_by_signs (to_ℤ w a) (to_ℤ w b) ≡ (ltb_by_signs (to_ℤ w a) (to_ℤ w b) || eqb a b)
-sle_is w a b p q = elim (dec_lt a (half w)) [
-  | yes small ↦ elim (dec_lt b (half w)) [
-    | yes small₂ ↦ rw (to_pos w a small, to_pos w b small₂) (le_is a b)
-    | no h ↦
-        let large : half w ≤ b = omega in
-        rw (to_pos w a small, to_neg w b large, eq-false a b λ e. omega) refl
-  ]
-  | no h ↦
-      let large : half w ≤ a = omega in
-      elim (dec_lt b (half w)) [
-        | yes small ↦ rw (to_neg w a large, to_pos w b small) refl
-        | no h₂ ↦
-            let large₂ : half w ≤ b = omega in
-            let same : eqb (2 ^ bits w - suc b) (2 ^ bits w - suc a) ≡ eqb a b = elim (dec_eq a b) [
-              | yes e ↦ rw e (eq-true _ _ refl ∙ sym (eq-true b b refl))
-              | no ne ↦ eq-false _ _ (λ e. omega) ∙ sym (eq-false a b ne)
-            ] in
-            rw (to_neg w a large, to_neg w b large₂, ← same)
-              (le_is (2 ^ bits w - suc b) (2 ^ bits w - suc a))
-      ]
-]
-
--- what or_equal's answer says of words
-abbrev pub Adds : Cond → Opt Cond → Type 0
-Adds c Opt.none = Unit {0}
-Adds c (Opt.some d) =
-    (w : W) (a b : ℕ)
-    → a < 2 ^ bits w
-    → b < 2 ^ bits w
-    → compare d w a b ≡ (compare c w a b || eqb a b)
-
-pub adds : (c : Cond) → Adds c (or_equal c)
-unfolding compare
-adds Cond.Ult = λ w a b p q. le_is a b
-adds Cond.Ugt = λ w a b p q. rw (eq_flip a b) (le_is b a)
-adds Cond.Slt = λ w a b p q. sle_is w a b p q
-adds Cond.Sgt = λ w a b p q. rw (eq_flip a b) (sle_is w b a q p)
-adds Cond.Eq = tt
-adds Cond.Ne = tt
-adds Cond.Ule = tt
-adds Cond.Uge = tt
-adds Cond.Sle = tt
-adds Cond.Sge = tt
-
-pub cut_word : (w : W) (x : ℕ) → truncate w x < 2 ^ bits w
-cut_word w x = mod-lt x (two-pow-pos (bits w))
-
--- an equality of the same operands, either way round
-pub Equal-is : (w : Width) (ρ : Regs) (a b x y : Operand)
-    → Pairs a b x y
-    → test ρ (Test.Int Cond.Eq w x y)
-      ≡ eqb (truncate (width w) (operand ρ a)) (truncate (width w) (operand ρ b))
-unfolding compare
-Equal-is w ρ a b x y (inl h) = rw (h.0, h.1) refl
-Equal-is w ρ a b x y (inr h) = rw (h.0, h.1) (eq_flip _ _)
-
-pub ints_order : (c d : Cond) (w : Width) (a b x y : Operand)
-    → or_equal c ≡ Opt.some d
-    → Pairs a b x y
-    → Orders (Test.Int c w a b) (Test.Int Cond.Eq w x y) (Test.Int d w a b)
-ints_order c d w a b x y e p = record {
-  either = λ ρ.
-      let h =
-        subst (Adds c) e (adds c) (width w) _ _ (cut_word (width w) _) (cut_word (width w) _) in
-      rw (Equal-is w ρ a b x y p) h;
-  regs = refl;
-  words = λ u. u;
-}
-
--- ---- floats
-beq_flip : (s t : Bool) → beq s t ≡ beq t s
-beq_flip true true = refl
-beq_flip true false = refl
-beq_flip false true = refl
-beq_flip false false = refl
-
-level_flip : (s t : Bool) (a b : ℕ) → level s a t b ≡ level t b s a
-level_flip s t a b = elim (dec_eq a b) [
-  | yes e ↦ rw (e, beq_flip s t) refl
-  | no ne ↦ rw (eq-false a b ne, eq-false b a λ e. ne (sym e)) refl
-]
-
-pub Float-eq_flip : (x y : Ieee-Float) → eq x y ≡ eq y x
-unfolding eq
-Float-eq_flip (nan _ _ _) (nan _ _ _) = refl
-Float-eq_flip (nan _ _ _) (inf t) = refl
-Float-eq_flip (nan _ _ _) (fin t n d) = refl
-Float-eq_flip (inf s) (nan _ _ _) = refl
-Float-eq_flip (inf s) (inf t) = beq_flip s t
-Float-eq_flip (inf s) (fin t n d) = refl
-Float-eq_flip (fin s m e) (nan _ _ _) = refl
-Float-eq_flip (fin s m e) (inf t) = refl
-Float-eq_flip (fin s m e) (fin t n d) = level_flip s t _ _
-
-pub floats_order : (f : Float) (a b x y : Reg)
-    → Pairs (Operand.Reg a) (Operand.Reg b) (Operand.Reg x) (Operand.Reg y)
-    → Orders
-        (Test.Float FloatCond.Lt f a b)
-        (Test.Float FloatCond.Eq f x y)
-        (Test.Float FloatCond.Le f a b)
-unfolding compare_floats le
-floats_order f a b x y p = record { either = λ ρ. by ρ p; regs = refl; words = λ u. u }
+-- no case leads to l, so a key of a case does not
+target_miss : (cs : List (ℕ × ℕ)) (o : Option ℕ) (x l j : ℕ)
+    → ((i : ℕ) → i < length cs → ¬ ((get_or cs i no_case₂).1 ≡ l))
+    → target cs o x ≡ some l
+    → j < length cs
+    → key_at cs j ≡ x
+    → ⊥
+target_miss [] o x l j none_to e small key = absurd omega
+target_miss (c ∷ cs) o x l zero none_to e small key =
+    none_to 0 omega (some-injective _ _ (rw (eq-true c.0 x key) at e))
+target_miss (c ∷ cs) o x l (suc j) none_to e small key =
+    by (eqb c.0 x) refl λ q. target_miss cs o x l j (λ i p. none_to (suc i) omega) q omega key
   where
-    unreg : Operand → Reg
-    unreg (Operand.Reg r) = r
-    unreg (Operand.Imm n) = record { id = 0 }
+    by : (b : Bool) → eqb c.0 x ≡ b → (target cs o x ≡ some l → ⊥) → ⊥
+    by true q r = none_to 0 omega (some-injective _ _ (rw q at e))
+    by false q r = r (rw q at e)
 
-    by : (ρ : Regs)
-        → Pairs (Operand.Reg a) (Operand.Reg b) (Operand.Reg x) (Operand.Reg y)
-        → test ρ (Test.Float FloatCond.Le f a b)
-          ≡ (test ρ (Test.Float FloatCond.Lt f a b) || test ρ (Test.Float FloatCond.Eq f x y))
-    by ρ (inl h) = rw (← (ap unreg h.0), ← (ap unreg h.1)) refl
-    by ρ (inr h) = rw (← (ap unreg h.0), ← (ap unreg h.1), Float-eq_flip _ _) refl
+-- the way to the default: the register is no key of a case
+pub Towards-past : (w w' : Walk) (on : Reg) (cases : Run) (to least : ℕ) (k₀ k : Known)
+    → Sized (out_of w)
+    → Narrows w w' (Operand.Reg on) k
+    → Within (known least 18446744073709551615 0) (k_of k)
+    → cases.first + cases.len ≤ length (out_of w).cases
+    → KnownIs k₀ (values_of w) (Operand.Reg on)
+    → Covered (case_rows (out_of w) cases) cases.len k₀.lo least
+    → ((j : ℕ) → j < cases.len → ¬ ((get_or (out_of w).cases (cases.first + j) no_case).to.id ≡ to))
+    → Towards w w' (switch on.id (cases_of (out_of w) cases) (some to)) to
+Towards-past w w' on cases to least k₀ k sized nr wi near known_on cov none_to fs sc told regs wd =
+    let f = out_of w in
+    let has : Has sc (Operand.Reg on) = regs on.id (Memᴰ.head refl) in
+    let rl : length (rows f.cases cases) ≡ cases.len = run_length f.cases cases near in
+    let len₁ : length (cases_of f cases) ≡ cases.len = length-map (rows f.cases cases) _ ∙ rl in
+    let no_row : (i : ℕ)
+        → i < length (cases_of f cases)
+        → ¬ ((get_or (cases_of f cases) i no_case₂).1 ≡ to) =
+      λ i l at.
+        let j₁ : i < cases.len = omega in
+        let row = case_row (rows f.cases cases) i omega in
+        let same = row_of_run f.cases cases i no_case j₁ in
+        none_to i j₁
+          (sym (ap (λ (c : Case). c.to.id) same) ∙ sym (ap (λ (p : ℕ × ℕ). p.1) row) ∙ at) in
+    Taught-one fs sc w w' (λ ρ. next (switch on.id (cases_of f cases) (some to)) ρ ≡ some to)
+      (Operand.Reg on) k sized told has nr
+      λ area ρ ρ' ε m under e.
+        let small : ρ' on.id < 2 ^ 64 = under.0.0 on.id in
+        let same_x : ρ' on.id % 2 ^ 64 ≡ ρ' on.id = omega in
+        let e₁ : target (cases_of f cases) (some to) (ρ' on.id) ≡ some to = rw same_x at e in
+        let low : k₀.lo ≤ ρ' on.id =
+          (Known-Tells fs sc f (values_of w) (Operand.Reg on) k₀ told.knows has known_on area ρ ρ' ε
+            m under).0 in
+        elim (lt_dec (ρ' on.id) least) [
+          | inl l ↦
+              let (j, jl, key) = cov (ρ' on.id) low l in
+              absurd (target_miss (cases_of f cases) (some to) (ρ' on.id) to j no_row e₁ omega key)
+          | inr l ↦ wi (ρ' on.id) (l, omega, bit_and-zero (ρ' on.id))
+        ]
 
--- ---- the block's new end
-abbrev pub retermed : Func → ℕ → Term → Func
-retermed f b t =
-    with_blocks f (set f.blocks b (record { insts = (block_row f b).insts; term = t })) f.nblocks
+pub cov_step : (cs : List (ℕ × ℕ)) (n lo least key r : ℕ)
+    → Covered cs n lo least
+    → key_at cs n ≡ key
+    → (r ≡ least) ⊎ ((key ≡ least) × (r ≡ least + 1))
+    → Covered cs (n + 1) lo r
+cov_step cs n lo least key r h k (inl e) = rw e (Covered-more cs n lo least h)
+cov_step cs n lo least key r h k (inr p) = rw p.1 (Covered-next cs n lo least h (k ∙ p.0))
 
-pub Frame-retermed : (f : Func) (b : ℕ) (t : Term) → Frame f (retermed f b t)
-Frame-retermed f b t = record {
-  nblocks = refl;
-  operands = refl;
-  noperands = refl;
-  results = refl;
-  nresults = refl;
-  cases = refl;
-  ncases = refl;
-  classes = refl;
-  nregs = refl;
-  params = refl;
-  area = refl;
-  full = refl;
-  ninsts = omega;
-  rows = λ row l. refl;
-}
+pub miss_more :
+    (E : ℕ → Type 0) (n : ℕ) → ((j : ℕ) → j < n → ¬ E j) → ¬ E n → (j : ℕ) → j < n + 1 → ¬ E j
+miss_more E n old now₁ j l = elim (lt_dec j n) [
+  | inl p ↦ old j p
+  | inr p ↦ let at_n : j ≡ n = omega in rw at_n now₁
+]
 
-Holds-by : (less equal : Test) (m s r : ℕ) (ρ : Regs) (u v : Bool)
-    → test ρ less ≡ u
-    → test ρ equal ≡ v
-    → (u || v) ≡ true
-    → (next (branch less m s) ρ ≡ some m)
-      ⊎ ((next (branch less m s) ρ ≡ some s) × (next (branch equal m r) ρ ≡ some m))
-Holds-by less equal m s r ρ true v p q h = inl (rw p refl)
-Holds-by less equal m s r ρ false true p q h = inr (rw p refl, rw q refl)
-Holds-by less equal m s r ρ false false p q h = absurd (true≢false (sym h))
-
-fails_by : (less equal : Test) (m s r : ℕ) (ρ : Regs) (u v : Bool)
-    → test ρ less ≡ u
-    → test ρ equal ≡ v
-    → (u || v) ≡ false
-    → (next (branch less m s) ρ ≡ some s) × (next (branch equal m r) ρ ≡ some r)
-fails_by less equal m s r ρ u v p q h =
-    let parts = or-false u v h in (rw (p, parts.0) refl, rw (q, parts.1) refl)
-
--- a new end's rows of a switch are all that the block adds to the count
-mod _ (f : Func) (b : ℕ) (t : Term) (good : Good f) (near : b < f.nblocks) where
-  before : (n : ℕ) → n ≤ b → cases_up_to (retermed f b t) n ≡ cases_up_to f n
-  before n l =
-      cases_same f (retermed f b t) n
-        λ x m. ap (λ (k : Block). case_count k.term) (get_other f.blocks b x _ no_block λ e. omega)
-
-  counted : (n : ℕ) → b < n → cases_up_to (retermed f b t) n ≤ cases_up_to f n + case_count t
-  counted zero l = absurd omega
-  counted (suc n) l = elim (dec_eq n b) [
-    | yes e ↦
-        let at : case_count (block_row (retermed f b t) b).term ≡ case_count t =
-          ap (λ (k : Block). case_count k.term)
-            (get_set_at f.blocks b _ no_block (omega (good.0.blocks, good.0.nblocks))) in
-        rw e (omega (before b omega, at))
-    | no ne ↦
-        let at : case_count (block_row (retermed f b t) n).term ≡ case_count (block_row f n).term =
-          ap (λ (k : Block). case_count k.term) (get_other f.blocks b n _ no_block ne) in
-        omega (counted n omega, at)
-  ]
-
-  pub few_cases : cases_up_to (retermed f b t) f.nblocks ≤ cases_up_to f f.nblocks + case_count t
-  few_cases = counted f.nblocks near
-
--- a new end with no table of cases keeps the count under the table's rows
-pub no_new_cases : (f : Func) (b : ℕ) (t : Term)
+pub src_Live : (f : Func) (i : ℕ) (d : Reg) (s : Operand)
     → Good f
-    → b < f.nblocks
-    → case_count t ≡ 0
-    → cases_up_to (retermed f b t) f.nblocks ≤ f.ncases
-no_new_cases f b t good near no_rows = omega (few_cases f b t good near, good.1.switches)
-
--- a block of a good function with a new end
-mod _ (f : Func) (b : ℕ) (new : Term) (good : Good f) (near : b < f.nblocks)
-    (few : cases_up_to (retermed f b new) f.nblocks ≤ f.ncases)
-    (end_fits : EndFits (retermed f b new) new) (words : TermWords new) where
-  abbrev gr : Func
-  gr = retermed f b new
-
-  frame₀ : Frame f gr
-  frame₀ = Frame-retermed f b new
-
-  sized₀ : Sized f
-  sized₀ = good.0
-
-  in_table₀ : b < length f.blocks
-  in_table₀ = omega (sized₀.blocks, sized₀.nblocks)
-
-  row₀ : block_row gr b ≡ record { insts = (block_row f b).insts; term = new }
-  row₀ = get_set_at f.blocks b _ no_block in_table₀
-
-  others₀ : (x : ℕ) → ¬ (x ≡ b) → block_row gr x ≡ block_row f x
-  others₀ x ne = get_other f.blocks b x _ no_block ne
-
-  sized₃ : Sized gr
-  sized₃ = record {
-    blocks = length-set _ _ _ ∙ sized₀.blocks;
-    insts = sized₀.insts;
-    operands = sized₀.operands;
-    results = sized₀.results;
-    cases = sized₀.cases;
-    classes = sized₀.classes;
-    nblocks = sized₀.nblocks;
-    ninsts = sized₀.ninsts;
-    noperands = sized₀.noperands;
-    nresults = sized₀.nresults;
-    ncases = sized₀.ncases;
-    nregs = sized₀.nregs;
-  }
-
-  pub retermed_Good : Good (retermed f b new)
-  retermed_Good =
-      let run = run_in f b good near in
-      respliced_Good f gr b (block_row f b).insts new good sized₃ frame₀ row₀ others₀ near few
-        end_fits words run λ i low high. absurd omega
-
-  line_gr : (x : Inst) → line_of gr x ≡ line_of f x
-  line_gr x = line_Frame frame₀ x
-
-  map_gr : (xs : List Inst) → map (line_of gr) xs ≡ map (line_of f) xs
-  map_gr [] = refl
-  map_gr (x ∷ xs) = rw (line_gr x, map_gr xs) refl
-
-  -- the rows of a block, whose end may differ
-  same_rows : (x : ℕ)
-      → (block_row gr x).insts ≡ (block_row f x).insts
-      → x < f.nblocks
-      → (code_at gr x).0 ≡ (code_at f x).0
-  same_rows x e l =
-      let run = run_in f x good l in
-      let r = rows-Frame frame₀ sized₀ sized₃ (block_row f x).insts run in rw (e, r) (map_gr _)
-
-  same_block : (x : ℕ) → ¬ (x ≡ b) → x < f.nblocks → code_at gr x ≡ code_at f x
-  same_block x ne l =
-      let e = others₀ x ne in
-      let lines₁ = same_rows x (ap (λ (k : Block). k.insts) e) l in
-      let end₁ : (code_at gr x).1 ≡ (code_at f x).1 =
-        rw e (end_Frame frame₀ (block_row f x).term) in
-      rw (lines₁, end₁) refl
-
-  known₀ : Known f
-  known₀ = Known-of f good
-
-  known₃ : Known gr
-  known₃ = Known-of gr retermed_Good
-
-  pub retermed_others : (x : ℕ)
-      → ¬ (x ≡ b)
-      → get_elem? (graph (retermed f b new)).blocks x ≡ get_elem? (graph f).blocks x
-  retermed_others x ne = by (get_elem? (graph gr).blocks x) (get_elem? (graph f).blocks x) refl refl
-    where
-      by : (o o' : Maybe Code)
-          → get_elem? (graph gr).blocks x ≡ o
-          → get_elem? (graph f).blocks x ≡ o'
-          → o ≡ o'
-      by none none p q = refl
-      by none (some c) p q =
-          let is = block_is f good.1.whole x c q in
-          absurd (none-ne-some _ (sym p ∙ has_block gr known₃ x is.0))
-      by (some c) none p q =
-          let is = block_is gr retermed_Good.1.whole x c p in
-          absurd (none-ne-some _ (sym q ∙ has_block f known₀ x is.0))
-      by (some c) (some c') p q =
-          let a = block_is gr retermed_Good.1.whole x c p in
-          let d = block_is f good.1.whole x c' q in ap some (sym a.1 ∙ same_block x ne a.0 ∙ d.1)
-
-  pub retermed_code :
-      code_at (retermed f b new) b ≡ ((code_at f b).0, end_of (retermed f b new) new)
-  retermed_code =
-      let lines₁ = same_rows b (ap (λ (k : Block). k.insts) row₀) near in
-      let end₁ : (code_at gr b).1 ≡ end_of gr new = rw row₀ refl in rw (lines₁, end₁) refl
-
-mod _ (f : Func) (b : ℕ) (t₁ t₂ t : Test) (y₁ n₁ y₂ n₂ met second rest : Label) (good : Good f)
-    (near : b < f.nblocks) (far : second.id < f.nblocks)
-    (row : (block_row f b).term ≡ Term.Branch t₁ y₁ n₁)
-    (row₂ : (block_row f second.id).term ≡ Term.Branch t₂ y₂ n₂)
-    (empty : Empties f (block_row f second.id).insts) (into : (0 < met.id) × (met.id < f.nblocks))
-    (away : (0 < rest.id) × (rest.id < f.nblocks)) (regs : Below f.nregs (test_regs t))
-    (words : TestWords t)
-    (holds : (ρ : Regs)
-      → test ρ t ≡ true
-      → (next (branch t₁ y₁.id n₁.id) ρ ≡ some met.id)
-        ⊎ ((next (branch t₁ y₁.id n₁.id) ρ ≡ some second.id)
-            × (next (branch t₂ y₂.id n₂.id) ρ ≡ some met.id)))
-    (fails : (ρ : Regs)
-      → test ρ t ≡ false
-      → (next (branch t₁ y₁.id n₁.id) ρ ≡ some rest.id)
-        ⊎ ((next (branch t₁ y₁.id n₁.id) ρ ≡ some second.id)
-            × (next (branch t₂ y₂.id n₂.id) ρ ≡ some rest.id))) where
-  abbrev new_term : Term
-  new_term = Term.Branch t met rest
-
-  abbrev g : Func
-  g = retermed f b new_term
-
-  frame : Frame f g
-  frame = Frame-retermed f b new_term
-
-  sized₁ : Sized f
-  sized₁ = good.0
-
-  end_fits : EndFits g new_term
-  end_fits = (tt, λ k m. Branch-edges g t met rest k into away, regs)
-
-  few : cases_up_to g f.nblocks ≤ f.ncases
-  few = no_new_cases f b new_term good near refl
-
-  pub Good-of : Good g
-  Good-of = retermed_Good f b new_term good near few end_fits words
-
-  known₁ : Known f
-  known₁ = Known-of f good
-
-  known₂ : Known g
-  known₂ = Known-of g Good-of
-
-  others_same : (x : ℕ) → ¬ (x ≡ b) → get_elem? (graph g).blocks x ≡ get_elem? (graph f).blocks x
-  others_same = retermed_others f b new_term good near few end_fits words
-
-  abbrev ordered_end : End
-  ordered_end = branch t met.id rest.id
-
-  target_code : code_at g b ≡ ((code_at f b).0, ordered_end)
-  target_code = retermed_code f b new_term good near few end_fits words
-
-  first_is : (code_at f b).1 ≡ branch t₁ y₁.id n₁.id
-  first_is = ap (end_of f) row
-
-  last_is : (code_at f second.id).1 ≡ branch t₂ y₂.id n₂.id
-  last_is = ap (end_of f) row₂
-
-  second_empty : All (λ l. l ≡ plain Inst.Nop) (code_at f second.id).0
-  second_empty =
-      let run = run_in f second.id good far in
-      rw (code_lines f second.id) (nops_of f _ _ (omega (sized₁.insts, sized₁.ninsts)) empty)
-
-  pub Ordered-of : Ordered (graph f) (graph g)
-  unfolding graph
-  Ordered-of = record {
-    b = b;
-    second = second.id;
-    met = met.id;
-    rest = rest.id;
-    lines = (code_at f b).0;
-    first = (code_at f b).1;
-    nops = (code_at f second.id).0;
-    last = (code_at f second.id).1;
-    t = t;
-    area = frame.area;
-    params = rw (frame.results, frame.params) refl;
-    source = has_block f known₁ b near;
-    target = has_block g known₂ b near ∙ ap some target_code;
-    others = others_same;
-    passes = has_block f known₁ second.id far;
-    empty = second_empty;
-    leaves = rw (first_is, last_is) (tt, tt);
-    holds = λ ρ e. rw (first_is, last_is) (holds ρ e);
-    fails = λ ρ e. rw (first_is, last_is) (fails ρ e);
-  }
-
-  pub kept_by : Kept f g
-  kept_by = record { good = Good-of; keeps = Ordered-step (graph f) (graph g) Ordered-of }
-
--- what a block's test reads
-pub test_fits : (f : Func) (b : ℕ) (t : Test) (y n : Label)
-    → Good f
-    → b < f.nblocks
-    → (block_row f b).term ≡ Term.Branch t y n
-    → Below f.nregs (test_regs t) × TestWords t
-test_fits f b t y n good near row =
-    (rw row at (ends_Below f good.0 good.1 b near), rw row at (good.1.words.terms b near))
-
-pub kept_of : (f : Func) (b : ℕ) (less equal t : Test) (met second rest : Label)
-    → Good f
-    → b < f.nblocks
-    → second.id < f.nblocks
-    → (block_row f b).term ≡ Term.Branch less met second
-    → (block_row f second.id).term ≡ Term.Branch equal met rest
-    → Empties f (block_row f second.id).insts
-    → Orders less equal t
-    → Kept f (retermed f b (Term.Branch t met rest))
-kept_of f b less equal t met second rest good near far row row₂ empty O =
-    let fits = test_fits f b less met second good near row in
-    kept_by f b less equal t met second met rest met second rest good near far row row₂ empty
-      (edge_id f b less met second true good near row)
-      (edge_id f second.id equal met rest false good far row₂) (rw O.regs fits.0) (O.words fits.1)
-      (λ ρ e. Holds-by less equal met.id second.id rest.id ρ _ _ refl refl (sym (O.either ρ) ∙ e))
-      λ ρ e.
-        inr (fails_by less equal met.id second.id rest.id ρ _ _ refl refl (sym (O.either ρ) ∙ e))
+    → i < f.ninsts
+    → get_or f.insts i Inst.Nop ≡ Inst.Move d s
+    → Live f s
+src_Live f i d s good l e =
+    let reads : Below f.nregs (line_reads (line_of f (Inst.Move d s))) =
+      rw e at (good.1.rows i l).1 in
+    go s reads
+  where
+    go : (o : Operand) → Below f.nregs (line_reads (plain (Inst.Move d o))) → Live f o
+    go (Operand.Reg r) b = b.0
+    go (Operand.Imm n) b = tt

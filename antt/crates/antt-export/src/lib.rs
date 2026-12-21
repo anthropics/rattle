@@ -1,29 +1,114 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a session's kernel holds, written out for checkers outside antt
-//! (`docs/export-format.md`).
-//!
-//! antt hashes every item, outside the kernel (`antt_text::digest::Hashed`: `iface_hash`, `body_hash`,
-//! `data_hash`, `record_hash`). Each digest is the SHA-256 of a MESSAGE: a
-//! tagged, self-delimiting encoding of the item's terms as the kernel shares them. This crate
-//! writes those messages out, so that a reader can hash each as it stands, compare it with
-//! that digest, and then decode it.
-//!
-//! | module | what it is | is it believed? |
-//! |---|---|---|
-//! | [`lister`] | which items there are, each one's kind, name, admission and digests, whether the trust report is clean, and which native extensions are enabled: read off the kernel's public API, the digests asked of `antt_text::digest` | YES, but for the kind and a declaration's name, which a reader checks through the message. No reader of a file can check most of the rest; `tests/asks_the_kernel.rs` holds the items to the kernel, and `tests/command.rs` the extensions' names to the items. It is kept small enough to read |
-//! | [`stream`], [`message`] | `antt_text::digest`'s encoding, written a second time over the kernel's public API | not in a whole session's file: a slip shows as a digest that does not match. In a part YES: its digests are made of these messages |
-//! | [`beside`] | names that no digest covers, what an item mentions, a data declaration's signature | under no digest: a reader can hold the signature to the derived types, and nothing holds the names |
-//! | [`file`] | the container | its loop puts the lister's four fields of an item before that item's messages: that pairing is believed too; the rest is framing |
-//! | [`part`] | some items whole, and what they mention by name | as [`file`]: the pairing of a name with its messages, or with its digest. Nothing holds the binders' names or the caller's bytes |
-//!
-//! It uses the kernel's public API alone, and nothing of antt depends on it.
-#![forbid(unsafe_code)]
+//! THE LISTER: what the kernel says of the session and of each item it holds. NO READER OF A FILE
+//! CAN CHECK MOST OF WHAT THIS MODULE GIVES (`docs/export-format.md`, "What is believed and what is
+//! checked"); only a test inside antt can, and `tests/asks_the_kernel.rs` does. A reader believes
+//! that the list is the session's, whole and in order, that the name and admission written
+//! for an item are the ones that the kernel's public API gives for that one item, that its digests are
+//! `antt_text::digest`'s of that item, and that the session's
+//! byte is the trust report's answer. So this module copies them, gives each its byte, puts the
+//! items in order, and does nothing else; [`crate::file`] only puts what it gives beside the
+//! messages.
 
-pub mod beside;
-pub mod file;
-pub mod lister;
-pub mod message;
-pub mod part;
-pub mod stream;
+use antt_terms::Globals;
+use antt_terms::globals::ItemRef;
+use antt_terms::syntax::{DataId, DefId, RecordId};
+use antt_terms::trust::Admission;
+use antt_text::hash::Digest;
+use std::sync::Arc;
+
+/// One item as the kernel holds it.
+pub struct Listed {
+    pub item: ItemRef,
+    /// A data declaration's is its first sort's.
+    pub name: Arc<str>,
+    pub admission: Admission,
+    /// A definition's interface and body digests; a declaration's one.
+    pub digests: Vec<Digest>,
+    /// Where its block of terms begins and ends in the session's arena: what the items are put in
+    /// order by (an empty block stands before the one that begins where it does).
+    pub block: (u32, u32),
+}
+
+/// 1 a definition, 2 a data declaration, 3 a record declaration.
+pub fn kind_byte(item: ItemRef) -> u8 {
+    match item {
+        ItemRef::Def(_) => 1,
+        ItemRef::Data(_) => 2,
+        ItemRef::Record(_) => 3,
+    }
+}
+
+impl Listed {
+    /// 1 checked, 2 assumed, 3 on trust.
+    pub fn admission_byte(&self) -> u8 {
+        match self.admission {
+            Admission::Checked => 1,
+            Admission::Assumed => 2,
+            Admission::Trusted => 3,
+        }
+    }
+}
+
+/// 1 if the kernel's trust report is clean, with the word of a `K` for the kernel's own, else 0.
+pub fn session_byte<K: 'static>(g: &Globals) -> u8 {
+    u8::from(g.trust_report().is_clean_under::<K>())
+}
+
+/// The header's lines `native` (section 7).
+pub fn natives(g: &Globals) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (_, extension) in g.natives().iter() {
+        let name = extension.name();
+        lines.push(format!("native {name}"));
+        if let Some(scalar) = extension.scalar() {
+            lines.push(format!("native {name} type {}", scalar.sort()));
+            let operations = scalar.ops().iter();
+            lines.extend(operations.map(|op| format!("native {name} operation {op}")));
+        }
+    }
+    lines
+}
+
+/// Every item of the session, in the order in which the kernel closed their blocks of terms.
+pub fn list(g: &Globals) -> Vec<Listed> {
+    // (an id whose item was refused or withdrawn has an empty row)
+    fn held<T>((row, id): (Option<&T>, u32)) -> Option<(&T, u32)> {
+        Some((row?, id))
+    }
+    use antt_text::digest::Hashed as _;
+    let hashed = "there is a hash of every item that the kernel holds";
+    let defs = (g.defs().iter().zip(0..))
+        .filter_map(held)
+        .map(|(d, i)| Listed {
+            item: ItemRef::Def(DefId(i)),
+            name: Arc::clone(&d.name),
+            admission: d.admission,
+            digests: [g.iface_hash(DefId(i)), g.body_hash(DefId(i))]
+                .map(|h| h.expect(hashed))
+                .to_vec(),
+            block: (d.block.start, d.block.end),
+        });
+    let datas = (g.datas().iter().zip(0..))
+        .filter_map(held)
+        .map(|(d, i)| Listed {
+            item: ItemRef::Data(DataId(i)),
+            name: Arc::clone(&d.sorts[0].name),
+            admission: d.admission,
+            digests: vec![g.data_hash(DataId(i)).expect(hashed)],
+            block: (d.block.start, d.block.end),
+        });
+    let records = (g.records().iter().zip(0..))
+        .filter_map(held)
+        .map(|(r, i)| Listed {
+            item: ItemRef::Record(RecordId(i)),
+            name: Arc::clone(&r.name),
+            admission: r.admission,
+            digests: vec![g.record_hash(RecordId(i)).expect(hashed)],
+            block: (r.block.start, r.block.end),
+        });
+    let mut all: Vec<Listed> = defs.chain(datas).chain(records).collect();
+    all.sort_by_key(|l| l.block);
+    all
+}

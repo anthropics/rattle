@@ -1,406 +1,208 @@
 -- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 
-from mathlib.Algebra.Arithmetic.Int.Nat use mod_core-eq, mod_core-eq-mod
 from mathlib.Algebra.Arithmetic.Nat use
-    add-le_of_le-sub, add-lt-add_left, add-one-ne-zero, add-sub_cancel, add_assoc, add_comm,
-    eq-zero-or-pos, le-add_left, le_of_add-le-add_right, le_of_lt, le_of_mul-le-mul_left,
-    lt_of_sub-eq-succ, lt_of_succ-lt-succ, mul-le-mul_left, mul-lt-mul_of_pos_left,
-    mul-sub_left_distrib, mul-sub_right_distrib, mul-succ, mul-zero, mul_comm, not-le, not-le_of_gt,
-    one-mul, pos_of_ne-zero, sub-add_cancel, sub-eq_of_eq-add, sub-le-sub_left, sub-pos_of_lt,
-    sub-sub, sub-succ, sub-zero, sub_self, succ-le_of_lt, succ-pred-eq_of_pos, zero-add, zero-mul,
-    zero-ne-one, zero-sub
+    add-sub_cancel_left, add_comm, eq-zero-or-pos, eq_of_mul-eq-mul_left, lawful_beq, le_of_not-le,
+    left_distrib, mul-le-mul_left, mul-one, mul-sub_left_distrib, mul-zero, mul_assoc, mul_comm,
+    mul_left_comm, ne_of_gt, one-mul, pos_of_ne-zero, sub-add_cancel, sub-eq-zero_of_le, zero-add,
+    zero-mul
+from mathlib.Algebra.Arithmetic.NatDiv use
+    add-mul-mod_self_left, div-zero, has_dvd, mod-add-div, mul-div_cancel, mul-mod_right
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    Leᵖ, div_rec_fuel_lemma, div_rec_lemma, has_add, has_div, has_le, has_lt, has_mul, has_sub,
-    le-succ, le_antisymm, le_of_lt-succ, le_refl, le_trans, lt-or-ge, lt-succ_self, lt_irrefl,
-    lt_of_le_of_lt, lt_of_lt_of_le, ne_of_beq-eq-false, not-lt-zero, sub-lt, zero-le, zero-lt-succ
-from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Nat.Laws use div_steps, drop_proof
-from mathlib.Core.Core use ite-eq_left, ite-eq_right, ite_induction
-from mathlib.Core.Core.Nat use add-zero
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
+    Leᵖ, has_add, has_div, has_le, has_lt, has_mul, has_sub, le_antisymm, lt_irrefl, succ-pos
+from mathlib.Core.Core use decidable_of_decidable_of_iff, eq_of_beq, ◌!=◌
 from mathlib.Core.Prelude use
-    And-decidable, Nat-dec_le as dec_le, Nat-dec_lt as dec_lt, Nat-has_mod as has_mod, decide, dite,
-    of_decide-eq-true, if◌then◌else◌
-use mathlib.Core.Prelude.And
-use mathlib.Core.Prelude.Bool
-from mathlib.Core.Prelude.Nat use div-go, «mod», mod-lt, mod_core-go
-use mathlib.Core.Prelude.Or
-from mathlib.Core.SimpLemmas use ite-eq_right_of_eq-false
-from mathlib.Core.Wf.Nat use strong_rec_on
+    DecidableRel, Nat-decidable_eq as decidable_eq, Nat-has_mod as has_mod, beq_of_decidable_eq,
+    ◌==◌
+from mathlib.Core.SimpLemmas use bne_iff_ne
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Dvd, El, El-encodes, El-mere, ap, by_em, dec, eq_comm, fun_ext, in_and, or_elim, out_and,
-    out_false, propext, refl, subst, suc, sym, zero, ℕ, ↔_refl, ↔_trans, ∃ᵖ, ≡_mere, ⊥ᵖ, -◌, ¬ᵖ◌,
-    ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌
-use std.Logic.Iff
-mod Nat where
-  pub from mathlib.Base.Nat.Nat use add, div
-  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
+    by_em, dec, enc, eqv, iff_by, in_eq, in_ex, in_refl, in_true, obtain, or_elim, out_eq, out_ex,
+    out_false, propext, suc, sym, true, zero, ℕ, ↔_symm, ⊤ᵖ, ⊥ᵖ, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
+    ◌<◌, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 
-mod WellFounded where
-  pub mod Nat where
-    pub from mathlib.Core.Wf.WellFounded.Nat use fix
+pub dvd_refl : (a : ℕ) → a ∣ a
+unfolding ◌∣ᵖ◌
+dvd_refl a = in_ex 1 (in_eq (sym (mul-one a)))
 
--- Divisibility of natural numbers. `a ∣ b` says that there is some `c` such that `b ≡ a * c`.
-instance abbrev pub has_dvd : Dvd ℕ
-has_dvd = record { dvd = λ a b. ∃ᵖ λ (c : ℕ). b ≡ᵖ a * c }
+pub dvd-zero : (a : ℕ) → a ∣ 0
+unfolding ◌∣ᵖ◌
+dvd-zero a = in_ex 0 (in_eq (sym (mul-zero a)))
 
-div-go-fuel_congr : (x y fuel1 fuel2 : ℕ) (hy : 0 < y) (h1 : x < fuel1) (h2 : x < fuel2)
-    → div-go y hy fuel1 x h1 ≡ div-go y hy fuel2 x h2
-unfolding div-go
-div-go-fuel_congr x y zero fuel2 hy h1 h2 = absurd (not-lt-zero x h1)
-div-go-fuel_congr x y (suc a) zero hy h1 h2 = absurd (not-lt-zero x h2)
-div-go-fuel_congr x y (suc a) (suc b) hy h1 h2 =
-    ap (λ g. dite (y ≤ᵖ x) g λ _. 0)
-      (fun_ext λ h.
-        ap (λ m. m + 1)
-          (div-go-fuel_congr (x - y) y a b hy (div_rec_fuel_lemma hy (dec h) h1)
-            (div_rec_fuel_lemma hy (dec h) h2)))
+pub dvd-mul_left : (a b : ℕ) → a ∣ b * a
+unfolding ◌∣ᵖ◌
+dvd-mul_left a b = in_ex b (in_eq (mul_comm b a))
 
-pub div-eq-ite : (x y : ℕ) → x / y ≡ (if 0 <ᵖ y ∧ᵖ y ≤ᵖ x then (x - y) / y + 1 else 0)
-div-eq-ite x y =
-    div_steps x y
-    ∙ drop_proof (λ b. Bool.Reflectsᵖ b (0 <ᵖ y ∧ᵖ y ≤ᵖ x)) 0 (Nat.add (Nat.div (Nat.sub x y) y) 1)
-        (decide (0 <ᵖ y ∧ᵖ y ≤ᵖ x)) (And.decidable {p = 0 <ᵖ y} {q = y ≤ᵖ x}).reflects_decide'
+pub dvd-mul_right : (a b : ℕ) → a ∣ a * b
+unfolding ◌∣ᵖ◌
+dvd-mul_right a b = in_ex b in_refl
 
-unfoldable pub div-induction_on-unary {ℓ} :
-    {motive : ℕ → ℕ → Type ℓ} (y : ℕ)
-    (ind : (x y : ℕ) → El (0 <ᵖ y ∧ᵖ y ≤ᵖ x) → motive (x - y) y → motive x y)
-    (base : (x y : ℕ) → El (¬ᵖ (0 <ᵖ y ∧ᵖ y ≤ᵖ x)) → motive x y) (x : ℕ)
-    → motive x y
-div-induction_on-unary y ind base x =
-    WellFounded.Nat.fix (λ x. x)
-      (λ x ih.
-        dite (0 <ᵖ y ∧ᵖ y ≤ᵖ x) (λ h. ind x y h (ih (x - y) (div_rec_lemma (out_and h))))
-          (base x y))
-      x
+pub dvd_trans : {a b c : ℕ} (h₁ : a ∣ b) (h₂ : b ∣ c) → a ∣ c
+unfolding ◌∣ᵖ◌
+dvd_trans h₁ h₂ =
+    obtain (out_ex h₁) λ d h₃.
+      obtain (out_ex h₂) λ e h₄. in_ex (d * e) (in_eq (rw (out_eq h₄, out_eq h₃, mul_assoc)))
 
--- An induction principle customized for reasoning about the recursion pattern of natural number
--- division by iterated subtraction.
-unfoldable pub div-induction_on {ℓ} :
-    {motive : ℕ → ℕ → Type ℓ} (x y : ℕ)
-    (ind : (x y : ℕ) → El (0 <ᵖ y ∧ᵖ y ≤ᵖ x) → motive (x - y) y → motive x y)
-    (base : (x y : ℕ) → El (¬ᵖ (0 <ᵖ y ∧ᵖ y ≤ᵖ x)) → motive x y)
-    → motive x y
-div-induction_on x y ind base = div-induction_on-unary y ind base x
+pub dvd-mul_left_of_dvd : {a b : ℕ} (h : a ∣ b) (c : ℕ) → a ∣ c * b
+dvd-mul_left_of_dvd h c = search (dvd_trans, dvd-mul_left)
 
-pub div-le_self : (n k : ℕ) → n / k ≤ n
-div-le_self n k = strong_rec_on {motive = λ n. n / k ≤ n} n λ n ih. rw (div-eq-ite n k) (
-    ite_induction {motive = λ z. z ≤ n}
-      (λ h.
-        let hK : 0 < k = (out_and h).0 in
-        let hKN : k ≤ n = (out_and h).1 in
-        let hSub : n - k < n = sub-lt (lt_of_lt_of_le hK hKN) hK in
-        succ-le_of_lt (lt_of_le_of_lt (ih (n - k) hSub) hSub))
-      λ _. zero-le n)
+pub dvd-mul_right_of_dvd : {a b : ℕ} (h : a ∣ b) (c : ℕ) → a ∣ b * c
+dvd-mul_right_of_dvd h c = search (dvd_trans, dvd-mul_right)
 
-pub div-lt_self : {n k : ℕ} (hLtN : 0 < n) (hLtK : 1 < k) → n / k < n
-div-lt_self {n} {k} hLtN hLtK = rw (div-eq-ite n k) (
-    ite_induction {motive = λ z. z < n}
-      (λ h.
-        let hKN : k ≤ n = (out_and {p = 0 <ᵖ k} h).1 in
-        lt_of_lt_of_le (add-lt-add_left hLtK ((n - k) / k))
-          (add-le_of_le-sub hKN (div-le_self (n - k) k)))
-      λ _. hLtN)
+pub eq-zero_of_zero-dvd : {a : ℕ} (h : 0 ∣ a) → a ≡ 0
+unfolding ◌∣ᵖ◌
+eq-zero_of_zero-dvd h = obtain (out_ex h) λ c H. out_eq H ∙ zero-mul c
 
--- Division of two divisible natural numbers. Division by `0` returns `0`.
-unfoldable pub div_exact : (x y : ℕ) (h : y ∣ x) → ℕ
-div_exact x y h = x / y
+pub zero-dvd : {n : ℕ} → 0 ∣ n ↔ n ≡ 0
+zero-dvd = grind (dvd-zero, eq-zero_of_zero-dvd)
 
-pub div_exact-eq-div : {x y : ℕ} (h : y ∣ x) → div_exact x y h ≡ x / y
-unfolding div_exact
-div_exact-eq-div h = refl
+pub dvd-add : {a b c : ℕ} (h₁ : a ∣ b) (h₂ : a ∣ c) → a ∣ b + c
+unfolding ◌∣ᵖ◌
+dvd-add h₁ h₂ = obtain (out_ex h₁) λ d hd.
+    obtain (out_ex h₂) λ e he. in_ex (d + e) (in_eq (rw (out_eq hd, out_eq he, left_distrib)))
 
-mod_core-go-fuel_congr : (x y fuel1 fuel2 : ℕ) (hy : 0 < y) (h1 : x < fuel1) (h2 : x < fuel2)
-    → mod_core-go y hy fuel1 x h1 ≡ mod_core-go y hy fuel2 x h2
-unfolding mod_core-go
-mod_core-go-fuel_congr x y zero fuel2 hy h1 h2 = absurd (not-lt-zero x h1)
-mod_core-go-fuel_congr x y (suc a) zero hy h1 h2 = absurd (not-lt-zero x h2)
-mod_core-go-fuel_congr x y (suc a) (suc b) hy h1 h2 =
-    ap (λ g. dite (y ≤ᵖ x) g λ _. x)
-      (fun_ext λ h.
-        mod_core-go-fuel_congr (x - y) y a b hy (div_rec_fuel_lemma hy (dec h) h1)
-          (div_rec_fuel_lemma hy (dec h) h2))
+pub dvd-add_iff_right : {k m n : ℕ} (h : k ∣ m) → k ∣ n ↔ k ∣ m + n
+unfolding ◌∣ᵖ◌
+dvd-add_iff_right h = (dvd-add h,
+    λ h2. obtain (out_ex h) λ d hd. obtain (out_ex h2) λ e he.
+      in_ex (e - d)
+        (in_eq (rw (mul-sub_left_distrib, ← out_eq he, out_eq hd, add-sub_cancel_left))))
 
-pub mod-eq-ite : (x y : ℕ) → x % y ≡ (if 0 <ᵖ y ∧ᵖ y ≤ᵖ x then (x - y) % y else x)
-mod-eq-ite x y = rw (← mod_core-eq-mod x y, ← mod_core-eq-mod (x - y) y, mod_core-eq x y)
+pub dvd-add_iff_left : {k m n : ℕ} (h : k ∣ n) → k ∣ m ↔ k ∣ m + n
+dvd-add_iff_left {m} {n} h = rw (add_comm m n) (dvd-add_iff_right h)
 
--- An induction principle customized for reasoning about the recursion pattern of `Nat.mod`.
-unfoldable pub mod-induction_on {ℓ} :
-    {motive : ℕ → ℕ → Type ℓ} (x y : ℕ)
-    (ind : (x y : ℕ) → El (0 <ᵖ y ∧ᵖ y ≤ᵖ x) → motive (x - y) y → motive x y)
-    (base : (x y : ℕ) → El (¬ᵖ (0 <ᵖ y ∧ᵖ y ≤ᵖ x)) → motive x y)
-    → motive x y
-mod-induction_on x y ind base = div-induction_on x y ind base
+pub dvd-mod_iff : {k m n : ℕ} (h : k ∣ n) → k ∣ m % n ↔ k ∣ m
+dvd-mod_iff {m} {n} h =
+    let t = dvd-add_iff_left {m = m % n} (dvd_trans h (dvd-mul_right n (m / n))) in
+    rw (mod-add-div m n) at t
 
-pub mod-zero : (a : ℕ) → a % 0 ≡ a
-mod-zero a = simp (mathlib.Base.Std.Thms.natives, «mod») (native.Nat.mod-zero a)
-
-pub mod-eq_of_lt : {a b : ℕ} (h : a < b) → a % b ≡ a
-mod-eq_of_lt {a} {b} h =
-    mod-eq-ite a b ∙ ite-eq_right (λ p. not-le_of_gt h (out_and p).1) {t = (a - b) % b}
-
-pub one-mod-eq-zero_iff : {n : ℕ} → 1 % n ≡ 0 ↔ n ≡ 1
-unfolding Nat.sub
-one-mod-eq-zero_iff {n = zero} =
-    (λ h. absurd (zero-ne-one (sym (rw (mod-zero 1) at h))), λ h. absurd (zero-ne-one h))
-one-mod-eq-zero_iff {n = suc zero} = (λ _. refl, λ _. refl)
-one-mod-eq-zero_iff {n = suc (suc m)} =
-    (λ h.
-        absurd
-          (add-one-ne-zero 0 (sym (mod-eq_of_lt {b = suc (suc m)} (lt_of_sub-eq-succ refl)) ∙ h)),
-      λ h. absurd (ne_of_beq-eq-false refl h))
-
-pub zero-eq-one-mod_iff : {n : ℕ} → 0 ≡ 1 % n ↔ n ≡ 1
-zero-eq-one-mod_iff = ↔_trans eq_comm (simp one-mod-eq-zero_iff ↔_refl)
-
-pub mod-eq-sub-mod : {a b : ℕ} (h : a ≥ b) → a % b ≡ (a - b) % b
-mod-eq-sub-mod {a} {b} h =
-    or_elim (eq-zero-or-pos b) (λ h1. rw (h1, sub-zero))
-      λ h1. rw (mod-eq-ite a b) (ite-eq_left (in_and h1 h) {e = a})
-
-pub sub-mod-add-mod_cancel : (a b : ℕ) ⦃nza : NeZero a⦄ → a - b % a + b % a ≡ a
-sub-mod-add-mod_cancel a b ⦃nza⦄ = sub-add_cancel (
-    (elim a as (λ a'. a ≡ a' → b % a ≤ a) [
-      | zero ↦ λ h. rw h let i = rw h at nza in absurd (simp NeZero.zero_iff_false at i)
-      | suc a ↦ λ h. rw h (le_of_lt (mod-lt b (zero-lt-succ a)))
-    ])
-      refl)
-
-pub mod-le : (x y : ℕ) → x % y ≤ x
-mod-le x y =
-    or_elim (lt-or-ge x y) (λ h. rw (mod-eq_of_lt h) (le_refl x))
-      λ h.
-        or_elim (eq-zero-or-pos y) (λ h2. rw (h2, mod-zero x) (le_refl x))
-          λ h2. le_trans (le_of_lt (mod-lt x h2)) h
-
-pub mod-lt_of_lt : {a b c : ℕ} (h : a < c) → a % b < c
-mod-lt_of_lt h = search (mod-le, lt_of_le_of_lt)
-
-pub zero-mod : (b : ℕ) → 0 % b ≡ 0
-zero-mod b = refl
-
-pub mod_self : (n : ℕ) → n % n ≡ 0
-mod_self n = rw (mod-eq-sub-mod (le_refl n), sub_self, zero-mod)
-
-pub mod-one : (x : ℕ) → x % 1 ≡ 0
-mod-one x = f (x % 1) (mod-lt x (of_decide-eq-true refl))
+pub le_of_dvd : {m n : ℕ} (h : 0 < n) → m ∣ n → m ≤ n
+unfolding ◌<ᵖ◌ ◌∣ᵖ◌ ◌≤ᵖ◌
+le_of_dvd {m} {n} h h' = obtain (out_ex h') λ k e. go k (out_eq e)
   where
-    f : (y : ℕ) → y < 1 → y ≡ 0
-    f zero _ = refl
-    f (suc y) h = absurd (not-lt-zero y (lt_of_succ-lt-succ h))
+    go : (k : ℕ) → n ≡ m * k → m ≤ n
+    go zero e = absurd (lt_irrefl 0 (grind only (e, h)))
+    go (suc k) e =
+        rw e (rw (mul-one m) at (mul-le-mul_left {n = suc 0} {m = suc k} m (dec (succ-pos k))))
 
-pub div-add-mod : (m n : ℕ) → n * (m / n) + m % n ≡ m
-div-add-mod m n = simp (mathlib.Base.Std.Thms.natives, «mod») (native.Nat.div-add-mod m n)
+pub dvd_antisymm : {m n : ℕ} → m ∣ n → n ∣ m → m ≡ n
+dvd_antisymm {n = zero} h₁ h₂ = eq-zero_of_zero-dvd h₂
+dvd_antisymm {m = zero} {n = suc b} h₁ h₂ = sym (eq-zero_of_zero-dvd h₁)
+dvd_antisymm {m = suc a} {n = suc b} h₁ h₂ =
+    le_antisymm (le_of_dvd (succ-pos _) h₁) (le_of_dvd (succ-pos _) h₂)
 
-pub div-eq-sub-div : {b a : ℕ} (h₁ : 0 < b) (h₂ : b ≤ a) → a / b ≡ (a - b) / b + 1
-div-eq-sub-div {b} {a} h₁ h₂ = rw (div-eq-ite a b, ite-eq_left (in_and h₁ h₂))
+pub pos_of_dvd_of_pos : {m n : ℕ} (H1 : m ∣ n) (H2 : 0 < n) → 0 < m
+pos_of_dvd_of_pos H1 H2 = grind (eq-zero_of_zero-dvd, ne_of_gt, pos_of_ne-zero)
 
-pub mod-add-div : (m k : ℕ) → m % k + k * (m / k) ≡ m
-mod-add-div m k = rw add_comm (div-add-mod m k)
+pub one-dvd : (n : ℕ) → 1 ∣ n
+unfolding ◌∣ᵖ◌
+one-dvd n = in_ex n (in_eq (sym (one-mul n)))
 
-pub mod_def : (m k : ℕ) → m % k ≡ m - k * (m / k)
-mod_def m k = sym (sub-eq_of_eq-add (sym (mod-add-div m k)))
+pub eq-one_of_dvd-one : {n : ℕ} (H : n ∣ 1) → n ≡ 1
+eq-one_of_dvd-one H = search (one-dvd, dvd_antisymm)
 
-pub mod-eq-sub-mul-div : {x k : ℕ} → x % k ≡ x - k * (x / k)
-mod-eq-sub-mul-div = simp mod_def
+pub mod-eq-zero_of_dvd : {m n : ℕ} (H : m ∣ n) → n % m ≡ 0
+unfolding ◌∣ᵖ◌
+mod-eq-zero_of_dvd H = obtain (out_ex H) λ z e. rw (out_eq e, mul-mod_right)
 
-pub mod-eq-sub-div-mul : {x k : ℕ} → x % k ≡ x - x / k * k
-mod-eq-sub-div-mul {k} = rw (mod-eq-sub-mul-div, mul_comm k)
+pub dvd_of_mod-eq-zero : {m n : ℕ} (H : n % m ≡ 0) → m ∣ n
+unfolding ◌∣ᵖ◌
+dvd_of_mod-eq-zero {m} {n} H = in_ex (n / m) (in_eq (sym (rw (H, zero-add) at (mod-add-div n m))))
 
-pub div-one : (n : ℕ) → n / 1 ≡ n
-div-one n = rw (mod-one, zero-add, one-mul) at (mod-add-div n 1)
+pub dvd_iff_mod-eq-zero : {m n : ℕ} → m ∣ n ↔ n % m ≡ 0
+dvd_iff_mod-eq-zero = search (mod-eq-zero_of_dvd, dvd_of_mod-eq-zero)
 
-pub div-zero : (n : ℕ) → n / 0 ≡ 0
-div-zero n =
-    let e : (0 <ᵖ 0 ∧ᵖ 0 ≤ᵖ n) ≡ ⊥ᵖ =
-      propext (λ h. absurd (lt_irrefl 0 (out_and h).0), λ e. absurd (out_false e)) in
-    rw (div-eq-ite n 0, ite-eq_right_of_eq-false _ _ e)
+instance abbrev pub decidable_dvd : DecidableRel λ (x₁ x₂ : ℕ). x₁ ∣ᵖ x₂
+decidable_dvd x x' =
+    decidable_of_decidable_of_iff {p = x' % x ≡ᵖ 0}
+      (↔_symm (iff_by (eqv (dvd_iff_mod-eq-zero {m = x} {n = x'}))))
 
-pub zero-div : (b : ℕ) → 0 / b ≡ 0
-zero-div b = grind (div-eq-ite, not-le_of_gt, ite-eq_right)
+pub emod-pos_of_not-dvd : {a b : ℕ} (h : ¬ a ∣ b) → 0 < b % a
+emod-pos_of_not-dvd h = pos_of_ne-zero λ e. h (dvd_iff_mod-eq-zero.1 e)
 
-pub le-div_iff_mul-le : {k x y : ℕ} (k0 : 0 < k) → x ≤ y / k ↔ x * k ≤ y
-unfolding Leᵖ ◌<ᵖ◌ ◌≤ᵖ◌
-le-div_iff_mul-le k0 =
-    simp mathlib.Base.Std.Thms.plain
-      (native.Nat.le-div_iff_mul-le (simp mathlib.Base.Std.Thms.plain at k0))
+pub mul-div_cancel' : {n m : ℕ} (H : n ∣ m) → n * (m / n) ≡ m
+mul-div_cancel' {n} {m} H = rw (mod-eq-zero_of_dvd H, zero-add) at (mod-add-div m n)
 
-pub le-div_iff_mul-leᵖ : {k x y : ℕ} (k0 : 0 < k) → x ≤ᵖ y / k ≡ x * k ≤ᵖ y
-le-div_iff_mul-leᵖ k0 = propext (le-div_iff_mul-le k0)
+pub div-mul_cancel : {n m : ℕ} (H : n ∣ m) → m / n * n ≡ m
+div-mul_cancel {n} {m} H = rw (mul_comm (m / n) n, mul-div_cancel' H)
 
-pub div-div-eq-div-mul : (m n k : ℕ) → m / n / k ≡ m / (n * k)
-div-div-eq-div-mul m n k = simp mathlib.Base.Std.Thms.natives (native.Nat.div-div-eq-div-mul m n k)
-
-pub div-mul-le_self : (m n : ℕ) → m / n * n ≤ m
-unfolding Leᵖ ◌≤ᵖ◌
-div-mul-le_self m n = simp mathlib.Base.Std.Thms.plain (native.Nat.div-mul-le_self m n)
-
-pub div-lt_iff_lt-mul : {k x y : ℕ} (Hk : 0 < k) → x / k < y ↔ x < y * k
-div-lt_iff_lt-mul Hk =
-    Iff.trans (Iff.symm not-le) (Iff.trans (Iff.not (le-div_iff_mul-le Hk)) not-le)
-
-pub div-lt_iff_lt-mulᵖ : {k x y : ℕ} (Hk : 0 < k) → x / k <ᵖ y ≡ x <ᵖ y * k
-div-lt_iff_lt-mulᵖ Hk = propext (div-lt_iff_lt-mul Hk)
-
-pub pos_of_div-pos : {a b : ℕ} (h : 0 < a / b) → 0 < a
-pos_of_div-pos {a = zero} {b} h = absurd (lt_irrefl 0 (rw (zero-div b) at h))
-pos_of_div-pos {a = suc a} h = zero-lt-succ a
-
-pub add-div_right : (x : ℕ) {z : ℕ} (H : 0 < z) → (x + z) / z ≡ x / z + 1
-add-div_right x H = rw (div-eq-sub-div H (le-add_left _ _), add-sub_cancel)
-
-pub add-div_left : (x : ℕ) {z : ℕ} (H : 0 < z) → (z + x) / z ≡ x / z + 1
-unfolding Leᵖ ◌<ᵖ◌
-add-div_left x H =
-    simp mathlib.Base.Std.Thms.natives
-      (native.Nat.add-div_left x (simp mathlib.Base.Std.Thms.plain at H))
-
-pub add-mul-div_left : (x z : ℕ) {y : ℕ} (H : 0 < y) → (x + y * z) / y ≡ x / y + z
-unfolding Leᵖ ◌<ᵖ◌
-add-mul-div_left x z H =
-    simp mathlib.Base.Std.Thms.natives
-      (native.Nat.add-mul-div_left x z (simp mathlib.Base.Std.Thms.plain at H))
-
-pub add-mul-div_right : (x y : ℕ) {z : ℕ} (H : 0 < z) → (x + y * z) / z ≡ x / z + y
-add-mul-div_right x y {z} H = rw (mul_comm y z, add-mul-div_left _ _ H)
-
-pub add-mod_right : (x z : ℕ) → (x + z) % z ≡ x % z
-add-mod_right x z = rw (mod-eq-sub-mod (le-add_left _ _), add-sub_cancel)
-
-pub add-mod_left : (x z : ℕ) → (x + z) % x ≡ z % x
-add-mod_left x z = rw (add_comm x z, add-mod_right z x)
-
-pub add-mul-mod_self_left : (x y z : ℕ) → (x + y * z) % y ≡ x % y
-add-mul-mod_self_left x y zero = grind only (mul-zero y, add-zero x)
-add-mul-mod_self_left x y (suc z) =
-    rw (mul-succ y z, ← add_assoc x (y * z) y, add-mod_right, add-mul-mod_self_left x y z)
-
-pub mul-add-mod_self_left : (a b c : ℕ) → (a * b + c) % a ≡ c % a
-mul-add-mod_self_left a b c = rw (add_comm (a * b) c, add-mul-mod_self_left c a b)
-
-pub add-mul-mod_self_right : (x y z : ℕ) → (x + y * z) % z ≡ x % z
-add-mul-mod_self_right x y z = rw (mul_comm y z, add-mul-mod_self_left x z y)
-
-pub mul-add-mod_self_right : (a b c : ℕ) → (a * b + c) % b ≡ c % b
-mul-add-mod_self_right a b c =
-    simp (mathlib.Base.Std.Thms.natives, «mod») (native.Nat.mul-add-mod_self_right a b c)
-
-pub mul-mod_right : (m n : ℕ) → m * n % m ≡ 0
-mul-mod_right m n = rw (← zero-add (m * n), add-mul-mod_self_left 0 m n, zero-mod m)
-
-pub mul-mod_left : (m n : ℕ) → m * n % n ≡ 0
-mul-mod_left m n = simp (mathlib.Base.Std.Thms.natives, «mod») (native.Nat.mul-mod_left m n)
-
-pub div-eq_of_lt-le : {k n m : ℕ} (lo : k * n ≤ m) (hi : m < (k + 1) * n) → m / n ≡ k
-div-eq_of_lt-le {n} lo hi =
-    le_antisymm (le_of_lt-succ ((div-lt_iff_lt-mul npos).1 hi)) ((le-div_iff_mul-le npos).1 lo)
+pub mod-mod_of_dvd : {c b : ℕ} (a : ℕ) (h : c ∣ b) → a % b % c ≡ a % c
+mod-mod_of_dvd {c} {b} a h = sym (rw q at p)
   where
-    npos : 0 < n
-    npos =
-        or_elim (eq-zero-or-pos n)
-          (λ hn. absurd (not-le_of_gt (rw (hn, mul-zero) at hi) (rw (hn, mul-zero) at lo))) λ p. p
+    p : (a % b + c * (b / c * (a / b))) % c ≡ a % b % c
+    p = add-mul-mod_self_left (a % b) c (b / c * (a / b))
 
--- See also `Nat.sub-mul-div` for a strictly more general version.
-pub sub-mul-div_of_le : (x n p : ℕ) (h₁ : n * p ≤ x) → (x - n * p) / n ≡ x / n - p
-unfolding Nat.pred Nat.sub
-sub-mul-div_of_le x n p h₁ =
-    or_elim (eq-zero-or-pos n) (λ h₀. rw (h₀, div-zero, div-zero, zero-sub)) λ h₀. g h₀ p h₁
+    q : a % b + c * (b / c * (a / b)) ≡ a
+    q = rw (← mul_assoc c, mul-div_cancel' h) (mod-add-div a b)
+
+pub dvd_of_mul-dvd-mul_left : {k m n : ℕ} (kpos : 0 < k) (H : k * m ∣ k * n) → m ∣ n
+dvd_of_mul-dvd-mul_left {k} {m} {n} kpos H =
+    dvd_of_mod-eq-zero (rw (← e) (mul-mod_right m ((k * n) / (k * m))))
   where
-    g : 0 < n → (q : ℕ) → n * q ≤ x → (x - n * q) / n ≡ x / n - q
-    g h₀ zero h = rw (mul-zero n, sub-zero x, sub-zero (x / n))
-    g h₀ (suc q) h =
-        let h₂ : n * q ≤ x = le_trans (mul-le-mul_left n (le-succ q)) h in
-        let h₃ : n ≤ x - n * q =
-          le_of_add-le-add_right {b = n * q}
-            (rw (sub-add_cancel h₂, add_comm n (n * q)) (rw (mul-succ n q) at h)) in
-        rw
-          (sub-succ (x / n) q, ← g h₀ q h₂, div-eq-sub-div h₀ h₃, sub-sub x (n * q) n, mul-succ n q)
+    e : m * ((k * n) / (k * m)) ≡ n
+    e = eq_of_mul-eq-mul_left kpos (rw (mul_assoc k m) at (mul-div_cancel' H))
 
-pub mul-sub-div : (x n p : ℕ) (h₁ : x < n * p) → (n * p - (x + 1)) / n ≡ p - (x / n + 1)
-unfolding Leᵖ Nat.sub ◌<ᵖ◌ ◌≤ᵖ◌
-mul-sub-div x n p h₁ =
-    let npos : 0 < n =
-      Or.resolve_left (eq-zero-or-pos n) λ n0. not-lt-zero x (rw (n0, zero-mul) at h₁) in
-    div-eq_of_lt-le
-      (rw (mul-sub_right_distrib, mul_comm p n)
-        (sub-le-sub_left ((div-lt_iff_lt-mul npos).0 (lt-succ_self _)) (n * p)))
-      (rw (succ-pred-eq_of_pos (sub-pos_of_lt h₁),
-          succ-pred-eq_of_pos (sub-pos_of_lt ((div-lt_iff_lt-mul npos).1 (rw mul_comm h₁))),
-          mul-sub_right_distrib, mul_comm n p)
-        (sub-le-sub_left (div-mul-le_self x n) (p * n)))
+pub dvd_of_mul-dvd-mul_right : {k m n : ℕ} (kpos : 0 < k) (H : m * k ∣ n * k) → m ∣ n
+dvd_of_mul-dvd-mul_right {k} {m} {n} kpos H =
+    dvd_of_mul-dvd-mul_left kpos (rw (mul_comm m k, mul_comm n k) at H)
 
-pub mul-mod-mul_left : (z x y : ℕ) → z * x % (z * y) ≡ z * (x % y)
-mul-mod-mul_left z x y =
-    by_em (y ≡ 0) (λ y0. grind only (y0, mod-zero (z * x), mod-zero))
-      λ y0.
-        by_em (z ≡ 0) (λ z0. rw (z0, zero-mul x, zero-mul))
-          λ z0. strong_rec_on {motive = λ x. z * x % (z * y) ≡ z * (x % y)} x λ n IH.
-            let y0' : y > 0 = pos_of_ne-zero y0 in
-            let z0' : z > 0 = pos_of_ne-zero z0 in
-            or_elim (lt-or-ge n y)
-              (λ yn. rw (mod-eq_of_lt yn) (mod-eq_of_lt (mul-lt-mul_of_pos_left yn z0')))
-              λ yn.
-                rw
-                  (mod-eq-sub-mod yn, mod-eq-sub-mod (mul-le-mul_left z yn), ← mul-sub_left_distrib)
-                  (IH (n - y) (sub-lt (lt_of_lt_of_le y0' yn) y0'))
+pub dvd-sub : {k m n : ℕ} (h₁ : k ∣ m) (h₂ : k ∣ n) → k ∣ m - n
+dvd-sub {k} {m} {n} h₁ h₂ =
+    by_em (n ≤ m) (λ H. (dvd-add_iff_left h₂).1 (rw (sub-add_cancel H) h₁))
+      λ H. rw (sub-eq-zero_of_le (le_of_not-le H)) (dvd-zero k)
 
-pub div-eq_of_lt : {a b : ℕ} (h₀ : a < b) → a / b ≡ 0
-div-eq_of_lt {a} {b} h₀ = rw (div-eq-ite a b, ite-eq_right λ h₁. not-le_of_gt h₀ (out_and h₁).1)
+pub dvd-sub_iff_right : {m n k : ℕ} (hkn : k ≤ n) (h : m ∣ n) → m ∣ n - k ↔ m ∣ k
+dvd-sub_iff_right {n} {k} hkn h =
+    (λ hy. (dvd-add_iff_left hy).1 (rw (add_comm k (n - k), sub-add_cancel hkn) h), dvd-sub h)
 
-pub mul-div_cancel : (m : ℕ) {n : ℕ} (H : 0 < n) → m * n / n ≡ m
-mul-div_cancel m H = rw (zero-add, zero-div, zero-add) at (add-mul-div_right 0 m H)
+pub dvd-sub_iff_left : {m n k : ℕ} (hkn : k ≤ n) (h : m ∣ k) → m ∣ n - k ↔ m ∣ n
+unfolding Leᵖ ◌∣ᵖ◌ ◌≤ᵖ◌
+dvd-sub_iff_left hkn h = simp mathlib.Base.Std.Thms.plain (
+    native.Nat.dvd-sub_iff_left _ (simp mathlib.Base.Std.Thms.plain at hkn)
+      (simp mathlib.Base.Std.Thms.plain at h))
 
-pub mul-div_cancel_left : (m : ℕ) {n : ℕ} (H : 0 < n) → n * m / n ≡ m
-mul-div_cancel_left m {n} H = rw (mul_comm n m) (mul-div_cancel m H)
+pub mul-dvd-mul : {a b c d : ℕ} → a ∣ b → c ∣ d → a * c ∣ b * d
+unfolding ◌∣ᵖ◌
+mul-dvd-mul {a} {b} {c} {d} h₁ h₂ =
+    let p : ∥ ((e : ℕ) × (b ≡ a * e)) ∥₁ = dec h₁ in
+    let q : ∥ ((f : ℕ) × (d ≡ c * f)) ∥₁ = dec h₂ in
+    obtain p λ e he. obtain q λ f hf.
+      let w : ∥ ((g : ℕ) × (b * d ≡ a * c * g)) ∥₁ = ∣ (e * f,
+        rw (he, hf, mul_assoc a e (c * f), mul_assoc a c (e * f), mul_left_comm e c f)) ∣₁ in
+      enc w
 
-pub div-le_of_le-mul : {m n k : ℕ} → m ≤ k * n → m / k ≤ n
-div-le_of_le-mul {m} {n} {k} h = go k h
-  where
-    go : (k : ℕ) → m ≤ k * n → m / k ≤ n
-    go zero _ = rw (div-zero m) (zero-le n)
-    go (suc k) h =
-        le_of_mul-le-mul_left
-          (le_trans (le-add_left (suc k * (m / suc k)) (m % suc k))
-            (subst (λ x. x ≤ suc k * n) (sym (mod-add-div m (suc k))) h))
-          (zero-lt-succ k)
+pub mul-dvd-mul_left : {b c : ℕ} (a : ℕ) (h : b ∣ c) → a * b ∣ a * c
+mul-dvd-mul_left a h = search (dvd_refl, mul-dvd-mul)
 
-pub mul-div_right : (n : ℕ) {m : ℕ} (H : 0 < m) → m * n / m ≡ n
-unfolding Leᵖ ◌<ᵖ◌
-mul-div_right n H =
-    simp mathlib.Base.Std.Thms.natives
-      (native.Nat.mul-div_right n (simp mathlib.Base.Std.Thms.plain at H))
+pub mul-dvd-mul_right : {a b : ℕ} (h : a ∣ b) (c : ℕ) → a * c ∣ b * c
+mul-dvd-mul_right h c = search (dvd_refl, mul-dvd-mul)
 
-pub mul-div_left : (m : ℕ) {n : ℕ} (H : 0 < n) → m * n / n ≡ m
-mul-div_left m {n} H = rw (mul_comm m n) (mul-div_right m H)
+pub dvd-one : {n : ℕ} → n ∣ 1 ↔ n ≡ 1
+dvd-one = grind (dvd_refl, eq-one_of_dvd-one)
 
-pub div_self : {n : ℕ} (H : 0 < n) → n / n ≡ 1
-div_self H = rw (zero-add, zero-div) at (add-div_right 0 H)
+pub dvd-oneᵖ : {n : ℕ} → n ∣ᵖ 1 ≡ n ≡ᵖ 1
+dvd-oneᵖ {n} = eqv (dvd-one {n = n})
 
-pub div-eq_of_eq-mul_left : {n m k : ℕ} (H1 : 0 < n) (H2 : m ≡ k * n) → m / n ≡ k
-div-eq_of_eq-mul_left H1 H2 = grind mul-div_cancel
+pub mul-div_assoc : {k n : ℕ} (m : ℕ) (H : k ∣ n) → m * n / k ≡ m * (n / k)
+mul-div_assoc {k} {n} m H =
+    or_elim (eq-zero-or-pos k) (λ h0. rw (h0, div-zero (m * n), div-zero n, mul-zero m))
+      λ hpos.
+        let h1 : m * n / k ≡ m * (n / k * k) / k = rw (div-mul_cancel H) in
+        rw (h1, ← mul_assoc, mul-div_cancel _ hpos)
 
-pub div-eq_of_eq-mul_right : {n m k : ℕ} (H1 : 0 < n) (H2 : m ≡ n * k) → m / n ≡ k
-div-eq_of_eq-mul_right H1 H2 = grind mul-div_cancel_left
+pub dvd-eq-true_of_mod-eq-zero : {m n : ℕ} (h : n % m == 0 ≡ true) → m ∣ᵖ n ≡ ⊤ᵖ
+dvd-eq-true_of_mod-eq-zero {m} h =
+    propext (λ _. in_true, λ _. enc (dvd_of_mod-eq-zero {m = m} (eq_of_beq h)))
 
-pub mul-div-mul_left : {m : ℕ} (n k : ℕ) (H : 0 < m) → m * n / (m * k) ≡ n / k
-mul-div-mul_left n k H = grind (mul-div_cancel_left, div-div-eq-div-mul)
+pub dvd_iff_mod-eq-zeroᵖ : {m n : ℕ} → m ∣ᵖ n ≡ n % m ≡ᵖ 0
+dvd_iff_mod-eq-zeroᵖ {m} {n} = eqv (dvd_iff_mod-eq-zero {m = m} {n = n})
 
-pub mul-div-mul_right : {m : ℕ} (n k : ℕ) (H : 0 < m) → n * m / (k * m) ≡ n / k
-mul-div-mul_right n k H = simp (mul-div-mul_left, mul_comm)
-
-pub mul-div-le : (m n : ℕ) → n * (m / n) ≤ m
-mul-div-le m n =
-    or_elim (eq-zero-or-pos n) (λ e. rw (e, zero-mul) (zero-le m))
-      λ h. rw (mul_comm n) ((le-div_iff_mul-le h).0 (le_refl (m / n)))
+pub dvd-eq-false_of_mod-ne-zero : {m n : ℕ} (h : n % m != 0 ≡ true) → m ∣ᵖ n ≡ ⊥ᵖ
+dvd-eq-false_of_mod-ne-zero {m} h =
+    propext (λ e. absurd (bne_iff_ne.0 h ((dvd_iff_mod-eq-zero {m = m}).0 (dec e))),
+      λ f. absurd (out_false f))
 
 -- ── rulesets
-pub ruleset simps = (add-div_right, zero-div, add-mod_right, add-mul-mod_self_left, mul-mod_right,
-    mul-add-mod_self_left, mod-zero, one-mod-eq-zero_iff, mod_self, div-zero, mul-div_right,
-    mul-div_left, div-one, add-mul-mod_self_right, mul-add-mod_self_right, mul-mod_left,
-    add-mod_left, div_self, sub-mod-add-mod_cancel, div_exact-eq-div, zero-eq-one-mod_iff,
-    add-div_left)
+pub ruleset simps = (one-dvd, mod-mod_of_dvd, dvd_refl, dvd-one, dvd-oneᵖ, dvd-zero, zero-dvd)

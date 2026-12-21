@@ -1,48 +1,163 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- Each spec says just what its mark does.
-from RattleGenerated.Prelude use ThisTarget
-mod Twins ⦃this_target : ThisTarget⦄ where
-use Rattle.marks.contracts as impls
-use Rattle.marks.crate.contracts as it
-from std.Path use refl, ◌≡◌
+//! Each `spec` here names its function's other clauses. `marked` has seven of them again, with marks.
 
-half {𝓁} :
-    (it.half-total_if {𝓁} ≡ it.marked-half-total_if {𝓁})
-    × (it.half-allows {𝓁} ≡ it.marked-half-allows {𝓁})
-half = (refl, refl)
+mod marked;
 
-weigh {𝓁} :
-    (it.weigh-total_if {𝓁} ≡ it.marked-weigh-total_if {𝓁})
-    × (it.weigh-allows {𝓁} ≡ it.marked-weigh-allows {𝓁})
-weigh = (refl, refl)
+trait Weigh {
+    fn weight(&self) -> u8;
+}
 
-wait_for {𝓁} :
-    (it.wait_for-total_if {𝓁} ≡ it.marked-wait_for-total_if {𝓁})
-    × (it.wait_for-allows {𝓁} ≡ it.marked-wait_for-allows {𝓁})
-wait_for = (refl, refl)
+#[derive(Drop)]
+struct Stone(u8);
 
-anything {𝓁} :
-    (it.anything-total_if {𝓁} ≡ it.marked-anything-total_if {𝓁})
-    × (it.anything-allows {𝓁} ≡ it.marked-anything-allows {𝓁})
-anything = (refl, refl)
+impl Weigh for Stone {
+    fn weight(&self) -> u8
+        spec {
+            λ run. total_if (λ call _. bounds-end call) (λ call _. panics_only_if (bounds-panic call))
+                requires run ensures
+        }
+    {
+        self.0
+    }
+}
 
-drop {𝓁} : (T : _) (members : _) (call : _) (one : _) (other : _)
-    → (impls.impl-Drop-for-Sack-T-drop-total_if {𝓁} T members call one
-        ≡ impls.marked-impl-Drop-for-Sack-T-drop-total_if {𝓁} T members call other)
-      × (impls.impl-Drop-for-Sack-T-drop-allows {𝓁} T members call one
-          ≡ impls.marked-impl-Drop-for-Sack-T-drop-allows {𝓁} T members call other)
-drop _ _ _ _ _ = (refl, refl)
+struct Sack<T: Drop>(T);
 
-unused_bound {𝓁} : (T : _) (drops : _) (weighs : _) (call : _) (one : _) (other : _)
-    → impls.impl-Drop-for-Load-T-drop-total_if {𝓁} T drops weighs call one
-      ≡ impls.marked-impl-Drop-for-Load-T-drop-total_if {𝓁} T drops weighs call other
-unused_bound _ _ _ _ _ _ = refl
+impl<T: Drop> Drop for Sack<T> {
+    fn drop(&mut self)
+        spec {
+            λ run. total_if (λ call _. bounds-end call)
+                (λ call _. panics_only_if (bounds-panic call)) requires run ensures
+        }
+    {
+        let _inside = &self.0;
+    }
+}
 
-measure {𝓁} :
-    ((impls.impl-Measure-for-Scale-members {𝓁}).measure-total_if
-        ≡ (impls.marked-impl-Measure-for-Scale-members {𝓁}).measure-total_if)
-    × ((impls.impl-Measure-for-Scale-members {𝓁}).measure-allows
-        ≡ (impls.marked-impl-Measure-for-Scale-members {𝓁}).measure-allows)
-measure = (refl, refl)
+/// Its drop doesn't assume `Weigh`.
+struct Load<T: Drop + Weigh>(T);
+
+impl<T: Drop + Weigh> Drop for Load<T> {
+    fn drop(&mut self)
+        spec {
+            λ run. total_if (λ call _. bounds-end call)
+                (λ call _. panics_only_if (bounds-panic call)) requires run ensures
+        }
+    {}
+}
+
+trait Measure {
+    fn measure<W: Weigh>(&self, it: &W) -> u8;
+}
+
+struct Scale;
+
+impl Measure for Scale {
+    fn measure<W: Weigh>(&self, it: &W) -> u8
+        spec {
+            λ run. total_if (λ call _ _. bounds-end call)
+                (λ call _ _. panics_only_if (bounds-panic call)) requires run ensures
+        }
+    {
+        weigh(it)
+    }
+}
+
+#[total]
+fn measure_by<M: Measure>(by: &M) -> u8 {
+    by.measure(&Sack(Stone(2)).0)
+}
+
+#[total]
+fn measure(scale: &Scale) -> u8 {
+    measure_by(scale)
+}
+
+fn half(number: u8) -> u8
+    requires { 0 < number }
+    ensures { result ≡ number / 2 }
+    ensures is_less { result < number }
+    spec {
+        λ run. total_if (λ call _. bounds-end call) (λ call _. panics_only_if (bounds-panic call))
+            requires run ensures
+    }
+{
+    number / 2
+}
+
+fn weigh<W: Weigh>(it: &W) -> u8
+    spec {
+        λ run. total_if (λ call _. bounds-end call) (λ call _. panics_only_if (bounds-panic call))
+            requires run ensures
+    }
+{
+    it.weight()
+}
+
+fn wait_for<W: Weigh>(it: &W)
+    spec { λ run. partial (λ call _. panics_only_if (bounds-panic call)) requires run ensures }
+{
+    while it.weight() == 0 {}
+}
+
+fn anything(number: u8) -> u8
+    spec { λ run. partial (λ _ _. any_effects) requires run ensures }
+{
+    assert!(number != 0);
+    number
+}
+
+fn keep(number: u8) -> u8
+    ghost bound: { ℕ }
+    requires { number < bound }
+    ensures { result < bound }
+    spec {
+        λ run. total_if (λ call _. bounds-end call) (λ call _. panics_only_if (bounds-panic call))
+            requires run ensures
+    }
+{
+    number
+}
+
+fn quiet(number: u8) -> u8
+    ensures { result ≡ number }
+    spec { λ run. partial (λ _ _. no_effects) requires run ensures }
+{
+    number
+}
+
+fn unless_zero(number: u8) -> u8
+    ensures { result ≡ number }
+    spec {
+        λ run. total_if (λ _ number. Lift (0 < number)) (λ _ _. any_effects) requires run ensures
+    }
+{
+    if number == 0 {
+        wait_for(&Stone(0));
+    }
+    number
+}
+
+fn ends() -> u8
+    total_if { ⊤ }
+{
+    unless_zero(1)
+}
+
+#[total]
+fn both() -> u8
+    ensures { result ≡ 42 }
+{
+    weigh(&Stone(1));
+    half(84)
+}
+
+fn main() -> u8
+    ensures { result ≡ 42 }
+    spec { λ run. partial (λ _. any_effects) requires run ensures }
+{
+    anything(1);
+    unless_zero(quiet(both()))
+}

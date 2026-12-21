@@ -1,11 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The cap is an earlier constructor.
+-- In a face's composite each tube is a boundary term (docs/kernel/theory-data.md, 17.3, row B5): here both are a
+-- constructor at an external argument.
 
-data T (A : Type 0) (x : A) : Type 0 where
-  pt : T A x
-  ln : (i : 𝕀) → T A x [i = 0 ↦ hcom 0 1 (T A x) [] pt]
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-use : (A : Type 0) (x : A) → T A x
-use = λ A x. pt
+data W : Type 0 where
+  node : ℕ → W
+  cell : (w : W) → (i j : 𝕀) → W
+    [i = 0 ↦ hcom 0 1 W [j = 0 ↦ _. node zero | j = 1 ↦ _. node zero] (node zero)]
+
+use : W
+use = node zero

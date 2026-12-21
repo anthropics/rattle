@@ -1,125 +1,133 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A hit with slack is near the exact one. The proof needs only that shapes are convex.
+-- A pixel is no darker than its darkest path, and no brighter than its brightest.
 
-from Rattle.lemmas.specs.Lengths use
-    along_near, cauchy_schwarz, detour, length-≤, length_nonneg, length_squared, projection,
-    step_near, unit_squared
-from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, of_≡, to_≡, ◌&◌, ◌✕◌
-from Rattle.lemmas.specs.Outcomes.Heights use height-≤, height_near, in_grown
-from Rattle.optics.specs.May use ◌∈◌
-from Rattle.optics.specs.Picture use picture
-from Rattle.optics.specs.Solids use IsNormal, Passes, Strikes, Touches, along, ball, grown
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.lemmas.specs.Lengths use loosely, same_vec
+from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, of_≡, ◌&◌, ◌✕◌
+from Rattle.optics.specs.Light use Dice, on_sphere, radiance
+from Rattle.optics.specs.May use May, each, ◌∈◌
+from Rattle.optics.specs.Picture use develop, picture, pixel, sample, sum
+from Rattle.optics.specs.Solids use Ray, aim, block
 from Rattle.optics.specs.Space use
-    In, Vec, length, point, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌·◌, ◌≤◌, ◌⊕◌, ◌⊖◌, ◌⊛◌
-from Rattle.optics.types use Ball, Block, Shape
-from Rattle.theorems.crate.proofs.Textbook use same_point
-from Rattle.theorems.specs use HitIsNear, MoreSlackAllowsMore
-from reals.Analysis.Sqrt use sqrt_nonneg
-from reals.Field.CompleteField use inv, neg
-from reals.Field.FieldLaws use mul-inv, not-≤_of_<, ≤_of_<, ≤_of_not-lt, ≤_stable, ≤_trans
-from reals.Field.Size use add_nonneg, mul_cancel
-from reals.Field.Stable use by_cases
-from reals.Field.Strict use <_of_same_gap, inv-pos
-from std.Logic use inr
-from std.Path use ap, subst⁻¹, ◌≡◌
+    In, Vec, color, fixed, point, rat, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌, ◌⊕◌, ◌⊛◌
+from Rattle.optics.specs.Throws use Throw, shifted
+from Rattle.optics.types use Color, Scene
+from Rattle.theorems.crate.proofs.Sources use from_inside, from_matte, from_mirror, from_sky, source
+from Rattle.theorems.specs use DiceAreFair, EmptySceneIsSky, MayShow, developed
+use native.List
+from native.List use get_or
+from reals.Field.FieldLaws use not-≤_of_<, rat-mul, rat_mono, ≤_refl
+from reals.Field.Size use mul_cancel, whole-suc, whole_mono, whole_nonneg, ≤±-abs
+from reals.Rational.Rat use ◌//◌
+from reals.Rational.RatLaws use //-mul, //_nonneg
+from std.List use List, [], ne-nil_of_mem, ◌∷◌
+from std.Logic use ∥∥₁_map
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-convex : (shape : Shape) (p q : Vec) (d e k : ℝ)
-    → In 𝟘 𝟙 k
-    → p ∈ grown shape d
-    → q ∈ grown shape e
-    → p ⊛ k ⊕ q ⊛ (𝟙 - k) ∈ grown shape (d * k + e * (𝟙 - k))
-unfolding grown follows
-convex (Block low high) p q d e k (part, rest) one other =
-    (linear (part ✕ one.0 & rest ✕ other.0) (reify atom),
-      linear (part ✕ one.1 & rest ✕ other.1) (reify atom),
-      linear (part ✕ one.2 & rest ✕ other.2) (reify atom))
-convex (Ball center radius) p q d e k (part, rest) one other =
-    let u = p ⊖ point center in
-    let v = q ⊖ point center in
-    let squares =
-      part ✕ rest ✕ (cauchy_schwarz u v).1
-      & multiple (k * k) (of_≡ (length_squared u))
-      & multiple ((𝟙 - k) * (𝟙 - k)) (of_≡ (length_squared v)) in
-    let mixed =
-      length-≤ (p ⊛ k ⊕ q ⊛ (𝟙 - k) ⊖ point center) {bound = length u * k + length v * (𝟙 - k)}
-        (linear (part ✕ length_nonneg u & rest ✕ length_nonneg v) (reify atom))
-        (linear squares (reify atom)) in
-    linear (mixed & part ✕ one & rest ✕ other) (reify atom)
+abbrev pub AreDice : Dice → Type 0
+AreDice dice = (i : ℕ) → 𝟘 ≤ dice i
 
--- Where the surface is smooth, the skin rises only ε over its tangent plane.
-skin_is_thin : (ε r : ℝ) (shape : Shape) (p n q : Vec)
-    → 𝟘 ≤ ε
-    → IsNormal (grown shape 𝟘) p n
-    → (𝟘 < r) × (p ⊖ n ⊛ r ∈ grown shape (neg r))
-    → q ∈ grown shape ε
-    → (q ⊖ p) · n ≤ ε
+abbrev pub EveryPath : (tolerance : ℝ) → Scene → (Vec → Type 0) → Type 1
+EveryPath tolerance scene bound =
+    (ε a b : ℝ) (v light : Vec) (dice : Dice) (ray : Ray)
+    → In 𝟘 tolerance ε
+    → AreDice dice
+    → ray ∈ aim ε (point scene.camera.eye) v
+    → light ∈ radiance ε scene (point scene.sun.center ⊕ on_sphere a b ⊛ fixed scene.sun.radius) 4
+        dice ray
+    → light ∈ bound
+
+die_sign : (n : ℕ) → 𝟘 ≤ (whole n + 𝟙 / 2) / 65536
 unfolding follows
-skin_is_thin ε r shape p n q sign (_, unit, behind) (smooth, fits) in_skin =
-    let wide = <_of_same_gap _ _ 𝟘 (r + ε) smooth (linear sign (reify atom)) in
-    let cancels = of_≡ (mul-inv (r + ε) (inr wide)) in
-    let positive = not-≤_of_< _ _ (inv-pos _ (inr wide) wide) ✕ (not-≤_of_< _ _ smooth & sign) in
-    let k = r * inv (r + ε) (inr wide) in
-    let mixed =
-      convex shape q _ ε (neg r) k (linear (positive & cancels) (reify atom)) in_skin fits in
-    let level : ε * k + neg r * (𝟙 - k) ≡ 𝟘 = to_≡ (linear (multiple r cancels) (reify atom)) in
-    let facts =
-      behind _ (rw level at mixed)
-      & of_≡ level
-      & multiple (r * (𝟙 - k)) (of_≡ (unit_squared n unit)) in
-    mul_cancel k _ _ (linear positive (reify atom)) (linear facts (reify atom))
+die_sign n = linear (whole_nonneg ℝ n) (reify atom)
 
--- The normal turns no faster than it would on a ball of half the radius.
-turns_slowly : (ε r : ℝ) (shape : Shape) (p₀ n₀ p n : Vec)
-    → 𝟘 ≤ ε
-    → IsNormal (grown shape 𝟘) p₀ n₀
-    → (𝟘 < r) × (p₀ ⊖ n₀ ⊛ r ∈ grown shape (neg r))
-    → IsNormal (grown shape ε) p n
-    → length (n ⊖ n₀) * r ≤ whole 2 * length (p ⊖ p₀)
+mod _ (low high : Vec) where
+  sum_between : (throws : List Throw) (term : Throw → May Vec) (total : Vec)
+      → total ∈ sum throws term
+      → ((throw : Throw) (light : Vec) → light ∈ term throw → light ∈ block low high)
+      → total ∈ block (low ⊛ whole (List.length throws)) (high ⊛ whole (List.length throws))
+  unfolding follows
+  sum_between [] term total is_black bounded =
+      rw (← is_black) (linear (whole_nonneg ℝ 0) (reify atom))
+  sum_between (throw ∷ rest) term total (one, is_one, (others, are_others, is_sum)) bounded =
+      let facts = bounded throw one is_one & sum_between rest term others are_others bounded in
+      rw (← is_sum, whole-suc {R = ℝ} (List.length rest)) (linear facts (reify atom))
+
+  mean_between : (n : ℕ) (total : Vec)
+      → 0 Nat.< n
+      → total ∈ block (low ⊛ whole n) (high ⊛ whole n)
+      → total ⊛ (𝟙 / n) ∈ block low high
+  unfolding follows
+  mean_between n total many (x, y, z) = (divided x, divided y, divided z)
+    where
+      divided : {a b k : ℝ} → In (a * whole n) (b * whole n) k → In a b (k * (𝟙 / n))
+      divided {a} {b} between =
+          let cancels = of_≡ (sym (rat-mul (1 // n) (n // 1)) ∙ ap rat (//-mul 1 n many)) in
+          let sign = rat_mono ℝ (0 // 1) (1 // n) (//_nonneg 1 n) in
+          linear (between ✕ sign & multiple a cancels & multiple b cancels) (reify atom)
+
+  pub pixel_between : {tolerance : ℝ} (scene : Scene) (c : Color)
+      → EveryPath tolerance scene (block low high)
+      → MayShow tolerance scene c
+      → ∥ ((mean : Vec) × (mean ∈ block low high) × (c ∈ developed mean)) ∥₁
+  unfolding picture each pixel sample follows
+  pixel_between scene c bounded (pattern, _, (ε, small, allowed), i, is_c) =
+      ∥∥₁_map (allowed.1 i c is_c) λ (total, is_sum, (_, red, (_, green, (_, blue, bytes)))).
+        let between = sum_between pattern.throws _ total is_sum λ throw light (ray, aimed, seen).
+          bounded ε _ _ _ light _ ray small
+            (λ j. die_sign (shifted scene.noise i throw (4 Nat.+ j)))
+            (loosely (linear small (reify atom)) aimed) seen in
+        (_, mean_between _ total (grind pattern.enough) between, rw (← bytes) (red, green, blue))
+
+pub pixel_exactly : {tolerance : ℝ} (scene : Scene) (light : Vec) (c : Color)
+    → EveryPath tolerance scene (block light light)
+    → MayShow tolerance scene c
+    → ∥ c ∈ developed light ∥₁
+pixel_exactly scene light c same shown =
+    ∥∥₁_map (pixel_between light light scene c same shown) λ (mean, between, bytes).
+      subst⁻¹ (λ v. c ∈ developed v) (same_vec {u = light} {v = mean} between) bytes
+
+pub exactly : {u v : Vec} → v ≡ u → v ∈ block u u
 unfolding follows
-turns_slowly ε r shape p₀ n₀ p n sign exact smooth (in_skin, unit, behind) =
-    let center = p₀ ⊖ n₀ ⊛ r in
-    let r_sign = ≤_of_< _ _ smooth.0 in
-    let rises =
-      height_near shape center (center ⊕ n ⊛ (r + ε))
-        (step_near center n (r + ε) unit (add_nonneg _ _ r_sign sign)) in
-    let facts =
-      behind _ (
-        in_grown shape (center ⊕ n ⊛ (r + ε)) {d = ε}
-          (linear (rises & height-≤ _ _ smooth.1) (reify atom)))
-      & skin_is_thin ε r shape p₀ n₀ p sign exact smooth in_skin
-      & cauchy_schwarz (p ⊖ p₀) (n ⊖ n₀)
-      & multiple r (of_≡ (length_squared (n ⊖ n₀)))
-      & multiple r (of_≡ (unit_squared n₀ exact.1))
-      & multiple (r + ε + ε) (of_≡ (unit_squared n unit)) in
-    by_cases (length (n ⊖ n₀) ≤ 𝟘) (≤_stable _ _)
-      (λ still. linear (still ✕ r_sign & length_nonneg (p ⊖ p₀)) (reify atom))
-      λ turned. mul_cancel _ _ _ turned (linear facts (reify atom))
+exactly {u} same = subst⁻¹ (block u u) same (linear (≤_refl u.x) (reify atom))
 
-pub hit_is_near : HitIsNear
-unfolding Passes Strikes Touches follows
-hit_is_near ε r ray shape t₀ t p₀ n₀ p n unit (_, ((ahead, inside), at_t₀, exact, faces))
-      (passes, ((_, in_skin), close, normal, _)) smooth =
-    let sign = ≤_trans _ _ _ (sqrt_nonneg _) close in
-    let is_p₀ = same_point p₀ (along ray t₀) at_t₀ in
-    let sooner = ≤_of_not-lt t t₀ λ later. passes t₀ (ahead, later) inside in
-    let gap =
-      subst⁻¹ (λ q. along ray t ∈ ball q (t₀ - t)) is_p₀
-        (along_near ray t₀ t (t₀ - t) unit (linear sooner (reify atom))) in
-    let steep = (rw unit at (projection ray.toward n₀ exact.1)).0 in
-    let facts =
-      skin_is_thin ε r shape p₀ n₀ (along ray t) sign exact smooth in_skin
-      & of_≡ (ap (◌· n₀) is_p₀)
-      & faces
-        ✕ (detour p (along ray t) p₀
-            & close
-            & gap
-            & turns_slowly ε r shape p₀ n₀ p n sign exact smooth normal)
-      & sign ✕ steep in
-    linear facts (reify atom)
+pub empty_scene_is_sky : EmptySceneIsSky
+empty_scene_is_sky tolerance scene c empty =
+    pixel_exactly scene (color scene.sky) c λ _ _ _ _ _ _ _ _ _ _ seen.
+      elim (source {left = 3} seen) [
+        | from_sky is _ ↦ exactly is
+        | from_inside _ member _ ↦ absurd (ne-nil_of_mem member empty)
+        | from_mirror _ lands _ _ ↦ absurd (ne-nil_of_mem lands.0 empty)
+        | from_matte _ lands _ _ ↦ absurd (ne-nil_of_mem lands.0 empty)
+      ]
 
-pub more_slack_allows_more : MoreSlackAllowsMore
-unfolding picture
-more_slack_allows_more tight loose pattern scene image looser (ε, (sign, small), pixels) =
-    (ε, (sign, ≤_trans _ _ _ small looser), pixels)
+pub dice_are_fair : DiceAreFair
+unfolding shifted
+dice_are_fair throw i value small =
+    ((value Nat.+ 65536 Nat.- get_or throw i 0 Nat.% 65536) Nat.% 65536, omega, omega)
+
+-- ---- Bytes
+
+pub black_is_zero : (byte : ℕ) → byte ∈ develop 𝟘 → byte ≡ 0
+unfolding develop follows
+black_is_zero zero _ = refl
+black_is_zero (suc n) (tone, curve, near) =
+    let facts =
+      of_≡ curve
+      & not-≤_of_< _ _ near
+      & ≤±-abs (whole (suc n) - whole 255 * tone)
+      & whole_mono ℝ 1 (suc n) omega in
+    absurd (linear facts (reify atom))
+
+pub half_is_bright : (light : ℝ) (byte : ℕ) → 𝟙 / 2 ≤ light → byte ∈ develop light → 240 Nat.≤ byte
+unfolding develop follows
+half_is_bright light byte bright (tone, curve, near) =
+    let high =
+      mul_cancel (light + 𝟙 / 32) (whole 16 / 17) tone (linear bright (reify atom))
+        (linear (bright & of_≡ curve) (reify atom)) in
+    let facts = high & not-≤_of_< _ _ near & ≤±-abs (whole byte - whole 255 * tone) in
+    let not_dim : ¬ (byte Nat.≤ 239) = λ dim. linear (facts & whole_mono ℝ _ _ dim) (reify atom) in
+    omega

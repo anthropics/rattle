@@ -1,198 +1,156 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `recall.rt` notes on its way.
+-- Sets of variables as rows, and what their tables keep.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Deciding use IsReady
-from Rattle.flat.specs.Passes.Merging use
-    ArePlain, Gathers, HidesNone, IsWhole, Joins, Merges, may_be_plain
-from Rattle.flat.specs.Passes.Recalling use
-    Gives, IsBefore, IsKnown, Leads, Settles, as_load, may_forward, renamed, spares_memory
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use
-    builder-Builder as Builder, improve-recall-merge-Join as Join,
-    improve-recall-merge-Merger as Merger
-from Rattle.flat_ir.specs.Meaning use State, number
-from Rattle.flat_ir.specs.Program use Placement, Program, is_jump_to, is_label, kind_at, op_at
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_stages.specs.Building use IsSound
-from native.Bool use ltb
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.types use sweep-sets-Entry as Entry
+from Rattle.flat_ir.specs.Meaning use changed
+from Rattle.flat_sweeping.specs.Steps use Row
+from Rattle.specializer.types use table-Span as Span
+from RattleLemmas.Bits use bit_value
+from native.Bool use eqb
 from native.List use get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use some
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.List use List, []
 from std.Path use ◌≡◌
 
-abbrev pub many : ℕ
-many = 2 ^ 32 - 2
+abbrev pub has_bit : (bits number : ℕ) → Bool
+has_bit bits number = eqb (bit_value bits (number % 64)) 1
 
-abbrev pub jump_in : List ℕ → (label : ℕ) → ℕ
-jump_in jumps label = get_or jumps label many
+abbrev pub live_in : (here : List ℕ) → Row
+live_in here number = has_bit (get_or here (number / 64) 0) number
 
--- Of the jumps below a position.
-abbrev pub AreOnly : Program → (jumps : List ℕ) (count : ℕ) → Type 0
-AreOnly program jumps count =
-    (label other : ℕ)
-    → other < count
-    → is_jump_to label (op_at program other) ≡ true
-    → (jump_in jumps label ≡ other) ⊎ (jump_in jumps label ≡ many)
+abbrev pub no_entry : Entry
+no_entry = record { word = 0; bits = 0 }
 
-abbrev pub AreNamed : Program → (jumps : List ℕ) → Type 0
-AreNamed program jumps =
-    (label position : ℕ)
-    → (is_label label (op_at program position) ≡ true)
-      ⊎ (is_jump_to label (op_at program position) ≡ true)
-    → label < length jumps
+abbrev pub no_span : Span
+no_span = record { start = 0; len = 0 }
 
-abbrev pub AreAimed : Program → (jumps : List ℕ) (count : ℕ) → Type 0
-AreAimed program jumps count = AreOnly program jumps count × AreNamed program jumps
+abbrev pub hits : Entry → Row
+hits it number = eqb it.word (number / 64) && has_bit it.bits number
 
-abbrev pub HasAimed : (old new : List ℕ) → Op → (position : ℕ) → Type 0
-HasAimed old new op position =
-    (is_jump_to op.c op ≡ true → (jump_in new op.c ≡ position) ⊎ (jump_in new op.c ≡ many))
-    × ((label : ℕ)
-        → jump_in old label < 2 ^ 32 - 1
-        → (jump_in new label ≡ jump_in old label) ⊎ (jump_in new label ≡ many))
+unfoldable pub listed : List Entry → (start len : ℕ) → Row
+listed _ _ zero _ = false
+listed entries start (suc len) number =
+    listed entries start len number || hits (get_or entries (start + len) no_entry) number
 
-abbrev pub twin_in : List ℕ → (index : ℕ) → ℕ
-twin_in twins index = get_or twins index index
+abbrev pub row_in : List Span → List Entry → (label : ℕ) → Row
+row_in spans entries label =
+    listed entries (get_or spans label no_span).start (get_or spans label no_span).len
 
-abbrev pub renamed_by : List ℕ → Op → Op
-renamed_by twins = renamed (twin_in twins)
+pub record Seen : Type 0 where
+  pub count : ℕ
+  pub labels : ℕ
+  pub live : Row
+  pub rows : (label : ℕ) → Row
+  pub marked : List ℕ
 
-pub record Repeats (program : Program) (op : Op) (position from : ℕ) : Type 0 where
-  pub at : ℕ
-  pub is_before : IsBefore program from at
-  pub leads : Leads program spares_memory at position
-  pub is_load : op.kind ≡ Kind.Load
-  pub is_same :
-      (op_at program from ≡ op)
-      ⊎ (as_load (op_at program from) ≡ op) × (may_forward program (op_at program from) ≡ true)
+-- The fields, in their order
+abbrev pub Held : Type 0
+Held = ℕ × List ℕ × List ℕ × List Span × List Entry
 
-abbrev pub IsTwin : Program → (twins : List ℕ) → Op → (position twin : ℕ) → Type 0
-IsTwin program twins op position twin =
-    (twin ≡ position)
-    ⊎ (from : ℕ) × Repeats program op position from
-      × ((kind_at program from ≡ Kind.Store → twin ≡ (op_at program from).c)
-          × (¬ (kind_at program from ≡ Kind.Store) → twin ≡ twin_in twins from))
+abbrev pub sets_of : Held → Seen
+sets_of (count, here, marked, spans, entries) = record {
+  count = count;
+  labels = length spans;
+  live = live_in here;
+  rows = row_in spans entries;
+  marked = marked;
+}
 
-pub record IsRenaming (first now : Builder) (twins jumps : List ℕ) (count : ℕ) : Type 0 where
-  pub is_ready : IsReady first
-  pub rest : now ≡ record first { ops = now.ops }
-  pub sizes : (length now.ops ≡ length first.ops) × (length twins ≡ count)
-  pub ops : (position : ℕ)
-      → op_at (program_of now) position
-        ≡ cond
-            (ltb position count)
-            (renamed_by twins (op_at (program_of first) position))
-            (op_at (program_of first) position)
-  pub why : (position : ℕ)
-      → (twin_in twins position ≡ position)
-        ⊎ (position < count) × IsKnown (program_of first) (twin_in twins) position
-  pub only : AreOnly (program_of first) jumps count
-  pub labels : length jumps ≡ length first.targets
+abbrev pub IsAmong : (word : ℕ) (words : List ℕ) (below : ℕ) → Type 0
+IsAmong word words below = (index : ℕ) × (index < below) × (get_or words index 0 ≡ word)
 
-abbrev pub IsBranch : Builder → (position : ℕ) → Type 0
-IsBranch b position =
-    IsReady b × (position < length b.ops) × (kind_at (program_of b) position ≡ Kind.Branch)
+unfoldable pub is_among : (word : ℕ) (words : List ℕ) (below : ℕ) → Bool
+is_among _ _ zero = false
+is_among word words (suc below) = is_among word words below || eqb (get_or words below 0) word
 
-mod _ (program : Program) (position : ℕ) where
-  abbrev op : Op
-  op = op_at program position
+pub record Covers (marked here : List ℕ) : Type 0 where
+  pub exist : (index : ℕ) → index < length marked → get_or marked index 0 < length here
+  pub all : (word : ℕ) → ¬ (get_or here word 0 ≡ 0) → IsAmong word marked (length marked)
 
-  abbrev pub IsAtMost : (most : ℕ) → Type 0
-  IsAtMost most =
-      (placement : Placement) (symbol : ℕ → ℕ) (now : State) (n : ℕ)
-      → IsSound program placement symbol now
-      → number program placement now op.width op.a ≡ some n
-      → n ≤ most
+abbrev pub IsClear : List ℕ → Type 0
+IsClear here = (word : ℕ) → get_or here word 0 ≡ 0
 
-  abbrev pub IsLimit : (limit : ℕ) → Type 0
-  IsLimit limit =
-      (placement : Placement) (now : State) (n : ℕ)
-      → number program placement now op.width op.b ≡ some n
-      → n ≤ limit
+abbrev pub AreInside : List Span → (size : ℕ) → Type 0
+AreInside spans size =
+    (label : ℕ) → (get_or spans label no_span).start + (get_or spans label no_span).len ≤ size
 
-  -- It compares words, and gives this if the first is small enough.
-  abbrev pub Splits : (most : ℕ) (holds : Bool) → Type 0
-  Splits most holds =
-      ((op_at program op.a).class ≤ 8)
-      × ((placement : Placement) (now : State) (found : Bool)
-          → ((n : ℕ) → number program placement now op.width op.a ≡ some n → n ≤ most)
-          → Gives program placement now position found
-          → found ≡ holds)
+abbrev pub AreSound : (count words : ℕ) → List Entry → Type 0
+AreSound count words entries =
+    (index : ℕ)
+    → index < length entries
+    → let it = get_or entries index no_entry in
+      (it.word < words) × ((number : ℕ) → hits it number ≡ true → number < count)
 
-  -- Where the test gave this, its first operand is no less.
-  abbrev pub IsAtLeast : (held : Bool) (least : ℕ) → Type 0
-  IsAtLeast held least =
-      (placement : Placement) (now : State) (n : ℕ)
-      → Gives program placement now position held
-      → number program placement now op.width op.a ≡ some n
-      → least ≤ n
+pub record IsSound (count : ℕ) (here marked : List ℕ) (spans : List Span) (entries : List Entry)
+    : Type 0 where
+  pub words : (count ≤ 64 * length here) × (64 * length here ≤ 2 ^ 31)
+  pub narrow : (number : ℕ) → live_in here number ≡ true → number < count
+  pub covers : Covers marked here
+  pub inside : AreInside spans (length entries)
+  pub sound : AreSound count (length here) entries
 
-  -- It gives this if the first is large enough.
-  abbrev pub Clears : (least : ℕ) (holds : Bool) → Type 0
-  Clears least holds =
-      (placement : Placement) (now : State) (found : Bool)
-      → ((n : ℕ) → number program placement now op.width op.a ≡ some n → least ≤ n)
-      → Gives program placement now position found
-      → found ≡ holds
+-- ## What the methods do
 
-pub data AreSettled (first : Program) : Program → Type 0 where
-  none_yet : AreSettled first first
-  one_more : {middle last : Program}
-      → AreSettled first middle
-      → Settles middle last
-      → AreSettled first last
+abbrev pub empty : (count labels : ℕ) → Seen
+empty count labels = record {
+  count = count;
+  labels = labels;
+  live = λ _. false;
+  rows = λ _ _. false;
+  marked = [];
+}
 
-abbrev pub MaySettle : (old new : Builder) → Type 0
-MaySettle old new = IsReady new × ((new ≡ old) ⊎ Settles (program_of old) (program_of new))
+abbrev pub cleared : Seen → Seen
+cleared it = record it { live = λ _. false; marked = [] }
 
--- ## Merging
+abbrev pub with_bit : (old : Seen) (number : ℕ) → Bool → (new : Seen) → Type 0
+with_bit old number is_live new =
+    new ≡ record old { live = changed old.live number is_live; marked = new.marked }
 
-abbrev pub flag_in : List Bool → (index : ℕ) → Bool
-flag_in flags index = get_or flags index false
+abbrev pub joined : (old : Seen) (label : ℕ) (new : Seen) → Type 0
+joined old label new =
+    new ≡ record old {
+      live = λ number. old.rows label number || old.live number;
+      marked = new.marked;
+    }
 
-abbrev pub HasMarked : (is_clean : Bool) (old new old_variables new_variables : List Bool)
-    → Op
-    → (are_kept : Bool) → Type 0
-HasMarked is_clean old new old_variables new_variables op are_kept =
-    (new ≡ old ++ [ may_be_plain is_clean (flag_in old) (flag_in old_variables) op ])
-    × (are_kept ≡ true
-        → (new_variables ≡ old_variables)
-          × (op.kind ≡ Kind.Set → flag_in old_variables op.c ≡ true → flag_in old op.a ≡ true)
-          × HidesNone is_clean (flag_in old) op)
+abbrev pub kept_as : (old : Seen) (label : ℕ) (new : Seen) → Type 0
+kept_as old label new =
+    new ≡ record old { rows = changed old.rows label old.live; marked = new.marked }
 
-abbrev pub HasFound : Merger → Builder → Type 0
-HasFound it b =
-    AreAimed (program_of b) it.jumps (length b.ops)
-    × ArePlain (program_of b) it.is_clean (flag_in it.values) (flag_in it.variables)
+abbrev pub Lists : Seen → Type 0
+Lists it = (number : ℕ) → it.live number ≡ true → IsAmong (number / 64) it.marked (length it.marked)
 
-abbrev pub IsTop : Builder → (jumps : List ℕ) (top : ℕ) → Type 0
-IsTop b jumps top = IsReady b × (top < length b.ops) × AreAimed (program_of b) jumps (length b.ops)
+pub record IsWordOf (it : Seen) (index word bits : ℕ) : Type 0 where
+  pub is : get_or it.marked index 0 ≡ word
+  pub fits : 64 * word < 2 ^ 31
+  pub has : (number : ℕ) → number / 64 ≡ word → it.live number ≡ has_bit bits number
+  pub narrow : (number : ℕ) → it.live number ≡ true → number < it.count
 
-abbrev pub StillHolds : Program → (load top : ℕ) → Type 0
-StillHolds program load top =
-    (at : ℕ) × IsBefore program load at × Leads program spares_memory at top
+-- ## And their steps
 
-abbrev pub MayStandFor : Program → (top : ℕ) → Op → Type 0
-MayStandFor program top whole =
-    IsWhole whole
-    × Gathers program whole top top whole.width
-    × (whole.class ≡ (op_at program top).class)
+pub record IsInside (words : ℕ) (entries : List Entry) (span : Span) : Type 0 where
+  pub ends : span.start + span.len ≤ length entries
+  pub exist : (index : ℕ) → index < length entries → (get_or entries index no_entry).word < words
 
-abbrev pub IsJoin : Builder → (at : ℕ) → Join → Type 0
-IsJoin b at it =
-    Joins (program_of b) (op_at (program_of b) at) it.low it.piece it.start it.width
-    × (it.low < length b.ops)
-    × (it.piece < length b.ops)
+pub record Drains (here : List ℕ) (old new : List Entry) (span : Span) : Type 0 where
+  pub place : (span.start ≡ length old) × (span.start + span.len ≡ length new)
+  pub earlier :
+      (index : ℕ) → index < length old → get_or new index no_entry ≡ get_or old index no_entry
+  pub later : (index : ℕ)
+      → (length old ≤ index) × (index < length new)
+      → let it = get_or new index no_entry in
+        (it.word < length here)
+        × ((number : ℕ) → hits it number ≡ true → live_in here number ≡ true)
+  pub all : (number : ℕ) → listed new span.start span.len number ≡ live_in here number
 
-pub data AreMerged (first : Program) : Program → Type 0 where
-  none_merged : AreMerged first first
-  one_merged :
-      {middle last : Program} → AreMerged first middle → Merges middle last → AreMerged first last
+abbrev pub Joins : (old new : List ℕ) → List Entry → (start len : ℕ) → Type 0
+Joins old new entries start len =
+    (number : ℕ) → live_in new number ≡ (listed entries start len number || live_in old number)
 
-abbrev pub MayMerge : (old new : Builder) → Type 0
-MayMerge old new = IsReady new × ((new ≡ old) ⊎ Merges (program_of old) (program_of new))
+abbrev pub IsWithin : (here : List ℕ) → List Entry → (start len : ℕ) → Type 0
+IsWithin here entries start len =
+    (number : ℕ) → listed entries start len number ≡ true → live_in here number ≡ true

@@ -1,25 +1,52 @@
-Copyright (c) The Rust Project Contributors
+// Modified by Anthropic, 2026-12-14
 
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
+//! Parking a thread on a futex.
 
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
+use core::sync::atomic::AtomicU32;
+use core::sync::atomic::Ordering::{AcqRel, Acquire};
+use core::time::Duration;
+use crate::sync::futex;
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
+/// Only its own thread parks on it.
+#[derive(Drop)]
+pub(crate) struct Token(AtomicU32);
+
+// The token's states. Parking subtracts 1.
+const NOTIFIED: u32 = 1;
+const EMPTY: u32 = 0;
+const PARKED: u32 = !0;
+
+impl Token {
+    #[inline]
+    pub(crate) fn new() -> Token {
+        Token(AtomicU32::new(EMPTY))
+    }
+
+    #[inline]
+    pub(crate) fn unpark(&self) {
+        if self.0.swap(NOTIFIED, AcqRel) == PARKED {
+            futex::wake_all(&self.0);
+        }
+    }
+
+    #[inline]
+    #[partial]
+    pub(crate) fn park(&self)
+        panics_only_if { ⊥ }
+    {
+        if self.0.fetch_sub(1, AcqRel) == NOTIFIED {
+            return;
+        }
+        while self.0.compare_exchange(NOTIFIED, EMPTY, AcqRel, Acquire).is_err() {
+            futex::wait(&self.0, PARKED);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn park_timeout(&self, timeout: Duration) {
+        if self.0.fetch_sub(1, AcqRel) != NOTIFIED {
+            futex::wait_at_most(&self.0, PARKED, timeout);
+            self.0.swap(EMPTY, AcqRel);
+        }
+    }
+}

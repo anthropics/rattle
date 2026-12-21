@@ -1,23 +1,30 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `sF f2` is a sibling's call on a field of `sT`'s SECOND argument. `sT`'s recursion variable is that second argument, from which the call descends
--- to `sF`'s first (matches §11.9.2). The clause computes what it says: `sT (node a f) (fcons t2 f2)` converts with `sF f2` at open arguments. Guards against a refusal with `NotStructural`.
+-- In a block of functions a dimension stands before the argument of the recursion: it is bound again with the other arguments
+-- (matches §11.5, premise 2).
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
+  suc : ℕ → ℕ
 
 mutual
-  data Tree (A : Type 0) : Type 0 where
-    node : A → Forest A → Tree A
-  data Forest (A : Type 0) : Type 0 where
-    fnil  : Forest A
-    fcons : Tree A → Forest A → Forest A
+  data Node : Type 0 where
+    leaf : ℕ → Node
+    wrap : Chain → Node
+  data Chain : Type 0 where
+    nil : Chain
+    cons : Node → Chain → Chain
+
+abbrev line : (i : 𝕀) → ℕ
+line i = suc zero
 
 abbrev mutual
-  sT : {A : Type 0} → Tree A → Forest A → ℕ
-  sT (node a f) fnil          = zero
-  sT (node a f) (fcons t2 f2) = sF f2
-  sF : {A : Type 0} → Forest A → ℕ
-  sF fnil        = suc zero
-  sF (fcons t f) = suc (suc (sF f))
+  fnode : (i : 𝕀) → Node → ℕ
+  fnode i (leaf n) = line i
+  fnode i (wrap c) = fchain 0 c
+  fchain : (i : 𝕀) → Chain → ℕ
+  fchain i nil = zero
+  fchain i (cons n c) = suc (fnode 1 n)
+
+abbrev «use» : ℕ
+«use» = fchain 0 (cons (wrap (cons (leaf zero) nil)) nil)

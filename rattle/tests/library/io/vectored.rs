@@ -1,160 +1,46 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! Each kind of stream reads into a list of buffers, and writes from one.
-
-use std::collections::VecDeque;
-use std::fs::File;
-use std::io::{self, BufReader, BufWriter, Cursor, IoSlice, IoSliceMut, LineWriter, Read, Write};
-use std::os::fd::OwnedFd;
-
-/// It inherits both methods.
-struct Plain(VecDeque<u8>);
-
-impl Read for Plain {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buffer)
-    }
-}
-
-impl Write for Plain {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// Only its second write fails.
-struct Flaky {
-    calls: u32,
-}
-
-impl Write for Flaky {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.calls += 1;
-        if self.calls == 2 {
-            return Err(io::ErrorKind::ConnectionReset.into());
-        }
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-fn pieces() -> [IoSlice<'static>; 4] {
-    [
-        IoSlice::new(b""),
-        IoSlice::new(b"ab"),
-        IoSlice::new(b""),
-        IoSlice::new(b"cd\n"),
-    ]
-}
-
-fn gather<W: Write>(name: &str, mut writer: W) -> W {
-    let count = writer.write_vectored(&pieces()).unwrap();
-    println!("{name} took {count}");
-    writer
-}
-
-fn scatter<R: Read>(name: &str, mut reader: R) {
-    let (mut one, mut other) = ([0; 2], [0; 2]);
-    let mut buffers = [
-        IoSliceMut::new(&mut []),
-        IoSliceMut::new(&mut one),
-        IoSliceMut::new(&mut other),
-    ];
-    let count = reader.read_vectored(&mut buffers).unwrap();
-    println!("{name} gave {count}: {buffers:?}");
-}
-
-fn writers() {
-    println!("{:?}", gather("a default", Plain(VecDeque::new())).0);
-    println!("{:?}", gather("a vector", Vec::new()));
-    println!("{:?}", gather("a queue", VecDeque::new()));
-    println!("{:?}", gather("a cursor", Cursor::new([0; 3])).into_inner());
-    println!("{:?}", gather("a growing cursor", Cursor::new(vec![9])).into_inner());
-    gather("a slice", &mut [0; 4][..]);
-    gather("a sink", io::sink());
-    gather("a dyn", Box::new(Vec::new()) as Box<dyn Write>);
-    gather("standard output", io::stdout());
-
-    for capacity in [4, 8] {
-        let writer = gather("a buffer", BufWriter::with_capacity(capacity, Vec::new()));
-        println!("{:?} {:?}", writer.get_ref(), writer.buffer());
-    }
-    println!("{:?}", gather("a buffer of lines", LineWriter::new(Vec::new())).get_ref());
-}
-
-fn lines() {
-    let mut list = [
-        IoSlice::new(b"a\n"),
-        IoSlice::new(b"b\n"),
-        IoSlice::new(b"c"),
-    ];
-    let mut writer = LineWriter::new(Vec::new());
-    let count = writer.write_vectored(&list).unwrap();
-    println!("took {count}, and passed on {:?}", writer.get_ref());
-
-    let mut writer = LineWriter::new(Flaky { calls: 0 });
-    let mut rest = &mut list[..2];
-    while !rest.is_empty() {
-        let outcome = writer.write_vectored(rest);
-        println!("{outcome:?}");
-        IoSlice::advance_slices(&mut rest, outcome.unwrap_or(0));
-    }
-}
-
-fn readers() {
-    let bytes: &[u8] = &[1, 2, 3];
-    scatter("a default", Plain(VecDeque::from([1, 2, 3])));
-    scatter("a slice", bytes);
-    scatter("a cursor", Cursor::new([1, 2, 3, 4, 5]));
-    scatter("nothing", io::empty());
-    scatter("a repeat", io::repeat(7));
-    scatter("a chain", io::empty().chain(bytes));
-    scatter("a dyn", &mut Cursor::new(bytes) as &mut dyn Read);
-    scatter("a small buffer", BufReader::with_capacity(2, bytes));
-    scatter("a large buffer", BufReader::with_capacity(8, bytes));
-}
-
-fn descriptors() {
-    let (reader, writer) = io::pipe().unwrap();
-    gather("a pipe", &writer);
-    scatter("a pipe", &reader);
-    gather("a file", File::from(OwnedFd::from(writer)));
-    scatter("a file", File::from(OwnedFd::from(reader)));
-}
-
-fn advancing() {
-    for count in 0..=5 {
-        let mut list = pieces();
-        let mut rest = &mut list[..];
-        IoSlice::advance_slices(&mut rest, count);
-        println!("{rest:?}");
-    }
-
-    let (mut one, mut other) = ([1, 2], [3, 4, 5]);
-    let mut list = [IoSliceMut::new(&mut one), IoSliceMut::new(&mut other)];
-    let mut rest = &mut list[..];
-    IoSliceMut::advance_slices(&mut rest, 3);
-    rest[0][0] = 9;
-    rest[0].advance(2);
-    println!("{}", rest[0].is_empty());
-    println!("{one:?} {other:?}");
-}
-
-fn main() {
-    writers();
-    lines();
-    readers();
-    descriptors();
-    advancing();
-
-    // This panics.
-    IoSlice::advance_slices(&mut &mut pieces()[..], 6);
-}
+a default took 2
+[97, 98]
+a vector took 5
+[97, 98, 99, 100, 10]
+a queue took 5
+[97, 98, 99, 100, 10]
+a cursor took 3
+[97, 98, 99]
+a growing cursor took 5
+[97, 98, 99, 100, 10]
+a slice took 4
+a sink took 5
+a dyn took 5
+abcd
+standard output took 5
+a buffer took 5
+[97, 98, 99, 100, 10] []
+a buffer took 5
+[] [97, 98, 99, 100, 10]
+a buffer of lines took 5
+[97, 98, 99, 100, 10]
+took 5, and passed on [97, 10, 98, 10]
+Ok(2)
+Err(Kind(ConnectionReset))
+Ok(2)
+a default gave 2: [[], [1, 2], [0, 0]]
+a slice gave 3: [[], [1, 2], [3, 0]]
+a cursor gave 4: [[], [1, 2], [3, 4]]
+nothing gave 0: [[], [0, 0], [0, 0]]
+a repeat gave 4: [[], [7, 7], [7, 7]]
+a chain gave 3: [[], [1, 2], [3, 0]]
+a dyn gave 3: [[], [1, 2], [3, 0]]
+a small buffer gave 3: [[], [1, 2], [3, 0]]
+a large buffer gave 3: [[], [1, 2], [3, 0]]
+a pipe took 5
+a pipe gave 4: [[], [97, 98], [99, 100]]
+a file took 5
+a file gave 4: [[], [10, 97], [98, 99]]
+[[97, 98], [], [99, 100, 10]]
+[[98], [], [99, 100, 10]]
+[[99, 100, 10]]
+[[100, 10]]
+[[10]]
+[]
+true
+[1, 2] [3, 9, 5]

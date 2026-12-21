@@ -2,85 +2,58 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplMachineRestBForMeasurerResume {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+mod ImplMeasurerArms {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Control.Measurer use After, Leads, Resumes, measuring
-from Rattle.mir_optimizer.specs.Types.Control.PassesControlShapesMeasurer use Measurer
-from Rattle.mir_optimizer.types use
-    passes-control-shapes-Frame as Frame, passes-control-shapes-Rest as Rest
-from Rattle.stack.specs.Lemmas.Contracts use goes_on_lifted
-from Rattle.stack.specs.Lemmas.Ending use goes_on_if_ends
-from Rattle.stack.specs.Machine use CanResume, GoesOn, lifted
-from Rattle.stack.specs.Pieces use in_pieces
-from Rattle.stack.types use step-Step as Step
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst, ◌≡◌
+from Rattle.mir_optimizer.specs.Control.Measurer use EndsArms, measuring
+from Rattle.mir_optimizer.specs.Control.Shapes use CanMeasureArms
+from Rattle.mir_optimizer.specs.Lemmas.Control.Branches use next_arm, no_next_arm
+from Rattle.mir_optimizer.specs.Lemmas.Control.Closing use
+    arms_still_ready, ends_arm, grows_inside, grows_opening, is_open, no_shorter, still_ready
+from Rattle.mir_optimizer.specs.Lemmas.Control.Measuring use measures_arm, measures_no_arm
+from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies
+from Rattle.stack.specs.Lemmas.Ending use ends_so
+from std.Path use subst
 
-mod _ {frame knowledge : Frame} (is : frame ≡ knowledge) where
-  can : {now : Measurer} {edges : ℕ}
-      → CanResume (lifted (in_pieces measuring)) frame now edges
-      → Resumes now knowledge
-  can {now} {edges} how = subst (Resumes now) is (how.awaits.lower now edges how.returned.lower).0
+pub passes-control-shapes-impl-Measurer-arms-returns-else-next_arm :
+    goal.passes-control-shapes-impl-Measurer-arms-returns-else-next_arm-goal
+passes-control-shapes-impl-Measurer-arms-returns-else-next_arm known =
+    let arms = known.args.arms in
+    let same = known.deref_mut-arms.ensures.value in
+    let none =
+      no_next_arm arms.branch
+        (rw same at (rw known.in-None.is at known.next_arm-arm.ensures).first) in
+    ends_so measuring _ (λ new _. EndsArms known.args.self.old arms new) known.args.self.new
+      known.end_plain.result
+      (rw (known.into_inner-edges.ensures.value, known.deref_mut-arms.ensures.unnamed-2,
+          known.end-value, same)
+        at known.end_plain.ensures.value)
+      λ _ _ after. (known.args.self.old, measures_no_arm known.args.self.old arms.nest none, after)
 
-  goes_on : (now : Measurer) (edges : ℕ) (new : Measurer) (step : Step Rest Frame ℕ)
-      → Leads (After now knowledge) new step
-      → GoesOn (lifted (in_pieces measuring)) frame now edges new step
-  goes_on now edges new step ends =
-      goes_on_lifted (in_pieces measuring) frame now edges new step
-        (goes_on_if_ends measuring frame now edges new step (rw is ends))
-
-pub passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_block-requires :
-    goal.passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_block-requires-goal
-passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_block-requires known =
-    can known.in-Block.is known.requires
-
-pub passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_loop-requires :
-    goal.passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_loop-requires-goal
-passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_loop-requires known =
-    can known.in-Loop.is known.requires
-
-pub passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_plain-requires :
-    goal.passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_plain-requires-goal
-passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_plain-requires known =
-    can known.in-Storage.is known.requires
-
-pub passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_arm-requires :
-    goal.passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_arm-requires-goal
-passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-end_arm-requires known =
-    can known.in-Arm.is known.requires
-
-pub passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-returns :
-    goal.passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-returns-goal
-passes-control-shapes-impl-Machine-Rest-b-for-Measurer-resume-returns known = record {
-  goes = elim known.match-frame.branch [
-    | inl way ↦ bridge.but (way.frame-is 0) (
-        simp (way.frame-is, way.value-is)
-          (goes_on way.in-Block.is known.args.self.old known.args.edges known.args.self.new
-              way.end_block.result way.end_block.ensures.value,
-            refl))
-    | inr (inl way) ↦ bridge.but (way.frame-is 0) (
-        simp (way.frame-is, way.value-is)
-          (goes_on way.in-Loop.is known.args.self.old known.args.edges known.args.self.new
-              way.end_loop.result way.end_loop.ensures.value,
-            refl))
-    | inr (inr (inl way)) ↦ bridge.but (way.frame-is 0) (
-        simp (way.frame-is, way.value-is)
-          (goes_on way.in-Storage.is known.args.self.old known.args.edges known.args.self.new
-              way.end_plain.result way.end_plain.ensures.value,
-            refl))
-    | inr (inr (inr way)) ↦ bridge.but (way.frame-is 0) (
-        simp (way.frame-is, way.value-is)
-          (goes_on way.in-Arm.is known.args.self.old known.args.edges known.args.self.new
-              way.end_arm.result way.end_arm.ensures.value,
-            refl))
-  ];
-  shrinks = elim known.match-frame.branch [
-    | inl way ↦ grind_qf
-    | inr (inl way) ↦ grind_qf
-    | inr (inr (inl way)) ↦ grind_qf
-    | inr (inr (inr way)) ↦ grind_qf
-  ];
-}
+pub passes-control-shapes-impl-Measurer-arms-returns :
+    goal.passes-control-shapes-impl-Measurer-arms-returns-goal
+passes-control-shapes-impl-Measurer-arms-returns known =
+    let arms = known.args.arms in
+    let same = known.deref_mut-arms.ensures.value in
+    let ((nested, given), (outer_is_open, follows)) = known.requires in
+    let body = body_of known.in-Some.field-0.body in
+    let opens = known.open_shape-opened.ensures.value.0 in
+    let taken =
+      next_arm arms.branch (rw same at (rw known.in-Some.is at known.next_arm-arm.ensures).first)
+        (rw same at (rw known.in-Some.is at known.next_arm-arm.ensures).others) in
+    let (scoped, tame) = subst (CanMeasureArms known.args.self.old) taken given in
+    rw (known.deref_mut-arms.ensures.unnamed-2, known.end-value)
+      (rw (known.whole.ensures.value, known.clone.ensures.value, known.deref-arms.ensures.value,
+          known.deref_mut-arms.ensures.unnamed-2, known.end-value, same)
+        (still_ready (grows_opening opens) arms.nest body (nested, (scoped.0, tame.0)),
+          λ _ _ done.
+            let grows = grows_inside opens done in
+            ((is_open opens done,
+                (arms_still_ready grows arms.nest (arm_bodies known.borrow-next_arm.new)
+                  (nested, (scoped.1, tame.1)),
+                (omega only (outer_is_open, no_shorter opens done),
+                still_ready grows arms.outer.nest (body_of arms.outer.body) follows))),
+              λ _ _ (_, (_, closes), (inside, later, after)). (inside,
+                measures_arm arms.nest body taken (ends_arm opens arms.nest closes body done) later,
+                after))))

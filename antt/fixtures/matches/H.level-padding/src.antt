@@ -2,8 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, Big, bz, bs, Hb, hb
+from fx.src use f
 
-abbrev pub f : (a : Big) → Hb (bs a) → ℕ
-f a (hb c) = zero
-abbrev pub g : Hb bz → ℕ
-g x = elim x [ ]
+cl-1 : (a : Big) → Id ℕ (f a (hb a)) zero
+cl-1 a = refl

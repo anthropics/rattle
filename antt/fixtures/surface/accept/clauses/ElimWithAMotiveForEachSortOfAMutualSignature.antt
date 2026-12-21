@@ -1,10 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `elim e as P Q [ … ]`: a motive for each sort of a `mutual` signature, in the order of their declaration, and a case for each constructor of
--- each sort (docs/surface-syntax.md §2.3; docs/elaborator/s4 "With `as P̄`"). It is the eliminator, placed directly (matches §12, 1). Nothing checks
--- the term placed against the text, and the kernel's typing cannot tell two things of one type apart. So the values below part each pair:
--- exchange two motives, two cases or two hypotheses, and one of them fails. (A field and its own hypothesis: accept/clauses/ElimWithAMotiveForEachSortThatReadsItsValue.)
+-- `elim e as P Q … [ … ]`, a motive for each sort of a `mutual` signature (docs/surface-syntax.md §2.3), over the shapes of signature that an eliminator
+-- knows: three sorts, with the scrutinee at each; parameters; indices; a recursive field that is a function into another sort; a field matched by a
+-- tuple; a path constructor. The values part what typing cannot (accept/clauses/ElimWithAMotiveForEachSortOfAMutualSignature says why).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -31,136 +30,118 @@ n3 = suc n2
 abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
-data Bool : Type 0 where
-  false true : Bool
-
-abbrev if : Bool → ℕ → ℕ → ℕ
-if false a b = b
-if true a b = a
-
+-- THREE SORTS. Each motive lands in ℕ, and each sort's cases add a weight of their own.
 mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
+  data A : Type 0 where
+    a0 : A
+    ab : B → A
 
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
+  data B : Type 0 where
+    b0 : B
+    bc : C → B
 
-abbrev t23 : Tree
-t23 = node (cons (leaf n2) (cons (leaf n3) nil))
+  data C : Type 0 where
+    c0 : C
+    ca : A → C
 
--- both motives land in ℕ; a hypothesis of the OTHER sort is named in `node` and in `cons`, and the two of `cons` are weighed differently
-abbrev sum : Tree → ℕ
-sum t =
-    elim t as (λ _. ℕ) (λ _. ℕ) [
-      | leaf n ↦ n
-      | node (f → h) ↦ suc h
-      | nil ↦ zero
-      | cons (u → h) (f → k) ↦ n10 * h + k
+abbrev atA : A → ℕ
+atA x = elim x as (λ _. ℕ) (λ _. ℕ) (λ _. ℕ) [ a0 ↦ n1 | ab (b → h) ↦ n10 * h | b0 ↦ n2 | bc (c → h) ↦ h + n1 | c0 ↦ n3 | ca (a → h) ↦ h + n2 ]
+
+abbrev atB : B → ℕ
+atB x = elim x as (λ _. ℕ) (λ _. ℕ) (λ _. ℕ) [ a0 ↦ n1 | ab (b → h) ↦ n10 * h | b0 ↦ n2 | bc (c → h) ↦ h + n1 | c0 ↦ n3 | ca (a → h) ↦ h + n2 ]
+
+abbrev atC : C → ℕ
+atC x = elim x as (λ _. ℕ) (λ _. ℕ) (λ _. ℕ) [ a0 ↦ n1 | ab (b → h) ↦ n10 * h | b0 ↦ n2 | bc (c → h) ↦ h + n1 | c0 ↦ n3 | ca (a → h) ↦ h + n2 ]
+
+atA-round : Id ℕ (atA (ab (bc (ca a0)))) (n10 * ((n1 + n2) + n1))
+atA-round = refl
+
+atB-c0 : Id ℕ (atB (bc c0)) (n3 + n1)
+atB-c0 = refl
+
+atC-b0 : Id ℕ (atC (ca (ab b0))) (n10 * n2 + n2)
+atC-b0 = refl
+
+-- the scrutinee at the THIRD sort where no type is expected
+abbrev atC' : C → ℕ → ℕ
+atC' x m = (elim x as (λ _. ℕ → ℕ) (λ _. ℕ → ℕ) (λ _. ℕ → ℕ) [ a0 ↦ λ k. k | ab (b → h) ↦ h | b0 ↦ λ k. suc k | bc (c → h) ↦ h | c0 ↦ λ k. suc (suc k) | ca (a → h) ↦ h ]) m
+
+atC'-c0 : Id ℕ (atC' c0 n1) n3
+atC'-c0 = refl
+
+atC'-b0 : Id ℕ (atC' (ca (ab b0)) n1) n2
+atC'-b0 = refl
+
+-- PARAMETERS, and a field matched by a TUPLE
+mutual
+  data Rose (X : Type 0) : Type 0 where
+    rose : X × ℕ → Roses X → Rose X
+
+  data Roses (X : Type 0) : Type 0 where
+    none : Roses X
+    more : Rose X → Roses X → Roses X
+
+abbrev weigh : (X : Type 0) → (X → ℕ) → Rose X → ℕ
+weigh X w r =
+    elim r as (λ _. ℕ) (λ _. ℕ) [
+      | rose (x , k) (rs → h) ↦ n10 * w x + (k + h)
+      | none ↦ zero
+      | more (s → h) (rs → k) ↦ h + k
     ]
 
-sum-leaf : Id ℕ (sum (leaf n3)) n3
-sum-leaf = refl
+weigh-two : Id ℕ (weigh ℕ (λ n. n) (rose (n2 , n1) (more (rose (n1 , n3) none) none))) (n10 * n2 + (n1 + ((n10 * n1 + (n3 + zero)) + zero)))
+weigh-two = refl
 
-sum-t23 : Id ℕ (sum t23) (suc (n10 * n2 + (n10 * n3 + zero)))
-sum-t23 = refl
+-- INDICES: each motive takes its own sort's index, and here depends on it
+mutual
+  data Even : ℕ → Type 0 where
+    ez : Even zero
+    es : (n : ℕ) → Odd n → Even (suc n)
 
--- the scrutinee is of the SECOND sort: the result is the second motive's
-abbrev sumᶠ : Forest → ℕ
-sumᶠ f =
-    elim f as (λ _. ℕ) (λ _. ℕ) [
-      | leaf n ↦ n
-      | node (g → h) ↦ suc h
-      | nil ↦ zero
-      | cons (u → h) (g → k) ↦ n10 * h + k
-    ]
+  data Odd : ℕ → Type 0 where
+    os : (n : ℕ) → Even n → Odd (suc n)
 
-sumᶠ-cons : Id ℕ (sumᶠ (cons (leaf n2) (cons t23 nil))) (n10 * n2 + (n10 * sum t23 + zero))
-sumᶠ-cons = refl
+abbrev steps : (n : ℕ) → Even n → ℕ
+steps n e = elim e as (λ _ _. ℕ) (λ _ _. ℕ) [ ez ↦ zero | es m (o → h) ↦ n10 + h | os m (d → h) ↦ n1 + h ]
 
--- the same functions by a `mutual` block of clauses
-abbrev mutual
-  total : Tree → ℕ
-  total (leaf n) = n
-  total (node f) = suc (totalᶠ f)
+steps-two : Id ℕ (steps n2 (es n1 (os zero ez))) (n10 + (n1 + zero))
+steps-two = refl
 
-  totalᶠ : Forest → ℕ
-  totalᶠ nil = zero
-  totalᶠ (cons u f) = n10 * total u + totalᶠ f
+its-index : (n : ℕ) → Even n → Id ℕ n n
+its-index n e = elim e as (λ k _. Id ℕ k k) (λ k _. Id ℕ (suc k) (suc k)) [ ez ↦ refl | es m (o → h) ↦ h | os m (d → h) ↦ refl ]
 
-as-by-clauses : Id ℕ (sum (node (cons t23 (cons (leaf n1) nil)))) (total (node (cons t23 (cons (leaf n1) nil))))
-as-by-clauses = refl
+-- A RECURSIVE FIELD THAT IS A FUNCTION into the other sort: its hypothesis is a function too
+mutual
+  data W : Type 0 where
+    wl : W
+    sup : (ℕ → Y) → W
 
--- the motives land in DIFFERENT types, so that each stands at its own sort: a forest answers whether it is empty
-abbrev childless : Tree → ℕ
-childless t =
-    elim t as (λ _. ℕ) (λ _. Bool) [
-      | leaf n ↦ n2
-      | node (f → empty) ↦ if empty n1 zero
-      | nil ↦ true
-      | cons (u → h) (f → empty) ↦ false
-    ]
+  data Y : Type 0 where
+    vw : W → Y
 
-childless-yes : Id ℕ (childless (node nil)) n1
-childless-yes = refl
+abbrev at-two : W → ℕ
+at-two w = elim w as (λ _. ℕ) (λ _. ℕ) [ wl ↦ n1 | sup (f → h) ↦ n10 * h n2 | vw (u → h) ↦ suc h ]
 
-childless-no : Id ℕ (childless (node (cons (leaf zero) nil))) zero
-childless-no = refl
+abbrev pick : ℕ → Y
+pick zero = vw wl
+pick (suc n) = vw (sup (λ _. vw wl))
 
--- the cases are read in any order
-abbrev sum' : Tree → ℕ
-sum' t =
-    elim t as (λ _. ℕ) (λ _. ℕ) [
-      | cons (u → h) (f → k) ↦ n10 * h + k
-      | leaf n ↦ n
-      | nil ↦ zero
-      | node (f → h) ↦ suc h
-    ]
+at-two-sup : Id ℕ (at-two (sup pick)) (n10 * suc (n10 * suc n1))
+at-two-sup = refl
 
-sum'-t23 : Id ℕ (sum' t23) (sum t23)
-sum'-t23 = refl
+-- A PATH CONSTRUCTOR of the sort that the scrutinee is NOT of: a case like another, its dimension bound after its fields
+mutual
+  data K : Type 0 where
+    k0 : K
+    kn : N → K → K
 
--- where no type is expected the form states its own: the scrutinee's sort's motive at the scrutinee
-abbrev plus : Tree → ℕ → ℕ
-plus t m = (elim t as (λ _. ℕ → ℕ) (λ _. ℕ → ℕ) [ leaf n ↦ λ a. n + a | node (f → h) ↦ h | nil ↦ λ a. a | cons (u → h) (f → k) ↦ λ a. h (k a) ]) m
+  data N : Type 0 where
+    lf : ℕ → N
+    wr : K → N → K → N
+    np : (c : K) (k : N) (d : K) (i : 𝕀) → N [ i = 0 ↦ wr c k d | i = 1 ↦ wr d k c ]
 
-plus-t23 : Id ℕ (plus t23 n1) (n2 + (n3 + n1))
-plus-t23 = refl
+abbrev size : K → ℕ
+size x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ n1 | kn (n → h) (c → k) ↦ h + k | lf m ↦ m | wr (c → a) (n → h) (d → b) ↦ h | np (c → a) (k → h) (d → b) i ↦ h ]
 
-abbrev plusᶠ : Forest → ℕ → ℕ
-plusᶠ f m = (elim f as (λ _. ℕ → ℕ) (λ _. ℕ → ℕ) [ leaf n ↦ λ a. n + a | node (g → h) ↦ h | nil ↦ λ a. a | cons (u → h) (g → k) ↦ λ a. h (k a) ]) m
-
-plusᶠ-cons : Id ℕ (plusᶠ (cons (leaf n3) nil) n1) (n3 + n1)
-plusᶠ-cons = refl
-
--- there too the type stated is the SCRUTINEE's sort's motive's: the scrutinee is of the second sort, and the two motives differ
-abbrev count : Forest → ℕ → ℕ
-count f m = (elim f as (λ _. ℕ) (λ _. ℕ → ℕ) [ leaf n ↦ n | node (g → h) ↦ h zero | nil ↦ λ a. a | cons (u → h) (g → k) ↦ λ a. k (h + a) ]) m
-
-count-two : Id ℕ (count (cons (leaf n2) (cons (leaf n3) nil)) n1) (n3 + (n2 + n1))
-count-two = refl
-
--- A scrutinee that is no variable is bound by a `let` around the term, and every motive is read beneath that binder. `a` and `b` have one type: a motive
--- that was read one binder off would speak of the other, and `p` or `q` would not fit.
-kept : (a b : ℕ) → Id ℕ a n1 → Id ℕ b n2 → Tree → Id ℕ a n1
-kept a b p q t =
-    elim (node (cons t nil)) as (λ _. Id ℕ a n1) (λ _. Id ℕ b n2) [
-      | leaf n ↦ p
-      | node (f → h) ↦ p
-      | nil ↦ q
-      | cons (u → h) (f → k) ↦ k
-    ]
-
-keptᶠ : (a b : ℕ) → Id ℕ a n1 → Id ℕ b n2 → Tree → Id ℕ b n2
-keptᶠ a b p q t = let r = elim (cons t nil) as (λ _. Id ℕ a n1) (λ _. Id ℕ b n2) [ leaf n ↦ p | node (f → h) ↦ p | nil ↦ q | cons (u → h) (f → k) ↦ k ] in r
-
--- a motive that is no λ
-abbrev constℕ : Forest → Type 0
-constℕ f = ℕ
-
-abbrev sum'' : Tree → ℕ
-sum'' t = elim t as (λ _. ℕ) constℕ [ leaf n ↦ n | node (f → h) ↦ suc h | nil ↦ zero | cons (u → h) (f → k) ↦ n10 * h + k ]
-
-sum''-t23 : Id ℕ (sum'' t23) (sum t23)
-sum''-t23 = refl
+size-np : Id ℕ (size (kn (np k0 (lf n2) k0 0) k0)) (n2 + n1)
+size-np = refl

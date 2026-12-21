@@ -2,17 +2,14 @@
 -- theory: E1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row E1: the eliminator on a point constructor is its method. The
--- method types are written by hand from 19.1.
+-- docs/kernel/theory-data.md, row E1 with act: the hypothesis that the eliminator supplies for a
+-- recursive field under two binders, at an index.
 
-data Tr (A : Type 0) : Type 0 where
-  inc : A → Tr A
-  sq : (x y : Tr A) (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
-  ln : (a : A) (i : 𝕀) → Tr A
-  half : (a : A) (i : 𝕀) → Tr A [i = 0 ↦ inc a]
+data Acc (A : Type 0) (R : A → A → Type 0) : (x : A) → Type 0 where
+  acc : (x : A) → (h : (y : A) → (q : R y x) → Acc A R y) → Acc A R x
 
-row : (A : Type 0) (P : Tr A → Type 0) (mi : (a : A) → P (inc a))
-  (ms : (x : Tr A) (hx : P x) (y : Tr A) (hy : P y) → PathP (i. P (sq A x y i)) hx hy)
-  (ml : (a : A) → Ext (i. P (ln A a i)) []) (mh : (a : A) → Ext (i. P (half A a i)) [i = 0 ↦ mi a])
-  (a : A) → Path (P (inc a)) (elim Tr {0} A P mi ms ml mh (inc a)) (mi a)
-row = λ A P mi ms ml mh a. ⟨_⟩ mi a
+row : (A : Type 0) (R : A → A → Type 0) (P : (x : A) → Acc A R x → Type 0)
+  (m : (x : A) (h : (y : A) → (q : R y x) → Acc A R y) (hh : (y : A) (q : R y x) → P y (h y q)) → P x
+    (acc x h)) (x : A) (h : (y : A) → (q : R y x) → Acc A R y) → Path (P x (acc x h))
+  (elim Acc {0} A R P m x (acc x h)) (m x h (λ y q. elim Acc {0} A R P m y (h y q)))
+row = λ A R P m x h. ⟨_⟩ elim Acc {0} A R P m x (acc x h)

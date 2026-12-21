@@ -1,9 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this calls an intrinsic that doesn't exist, or has another signature
+ --> atomic.rt:6:1
+  |
+6 | fn main() -> u8 {
+  | ^
 
-use core::operations;
-
-fn main() -> u8 {
-    let pair = (1, 2);
-    unsafe { operations::atomic_load::<(u8, u8)>(&pair) }.0
-}
+found 1 error

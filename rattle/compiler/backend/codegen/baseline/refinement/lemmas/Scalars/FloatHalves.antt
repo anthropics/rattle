@@ -1,255 +1,313 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Adding the largest number below one half and then truncating rounds halves away from zero.
+-- The code for an operator on floats computes its result.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.x64_refinement.specs.Lemmas.Invariant use bounds
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatGrid use
-    IsMultiple, a_step_apart, add_values, by_order, closest_is_near, dropped_digits, multiple,
-    multiple_of_multiple, power_divides, rounds_at, whole_of_value
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatRoundTrip use in_units
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatUnits use is_short
-from RattleFloats.Support.Scale use overflow
-from RattleFunction.Proofs.Blocks use by_equality
-from RattleIeee.Arithmetic use add, closest, ratio_floor, ratio_round_half_up, round_with
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use Core, bit, float_operation, test_floats
+from Rattle.x64_refinement.specs.Instructions use
+    Above, AboveOrEqual, FloatOp, Parity, Rax, Rcx, Register, TiesEven, TowardNegative,
+    TowardPositive, TowardZero
+from Rattle.x64_refinement.specs.Internal.Frame use a_float
+from Rattle.x64_refinement.specs.Internal.Number.Float use
+    CopySign, FloatArithmetic, FloatOperator, FloatUnary, nan_pattern, sign_pattern
+from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, Aim, At, Heap, PublicIn, go
+from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_word
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCode use
+    run_absolute, run_arithmetic, run_compare_floats, run_copy_sign, run_equal, run_negate,
+    run_test_floats, run_unequal
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatExtremes use
+    extreme-seen, greatest-seen, least-seen, run_by_order, run_take_right_if
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatRemainder use rem-seen, run_remainder
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use
+    IsPattern, nan_bits-is_nan, of_bits-signed_pattern, sign-of_bits, signed_pattern
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTies use run_ties_away
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use
+    IsResult, canonicalize-of_bits, eq-seen, float_type, le-seen, lt-seen, operation-seen,
+    represents_exactly, represents_result, seen
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use WithValue, WithWord, as_word
+from Rattle.x64_refinement.specs.Lemmas.Values use Represents
+use RattleIeee.Arithmetic
+from RattleIeee.Bits use nan_bits, of_bits
 from RattleIeee.Float use
-    Float, Format, binary32, binary64, down, emax, fin, is_sign_negative, low, prec, up
-from RattleIeee.Round use climb, odd, round, size, span, units
-from RattleIntegers.Integer use negsuc
-from RattleLemmas.Bits use count_trailing_zeros
-from RattleLemmas.Proofs.Floats use ratio_round_half_up_mono
-from RattleLemmas.Tests use Passes
-from RattleSep.Proofs.Ieee.Class use fits
-from RattleSep.Proofs.Ieee.Nearest use div_mono
-from RattleTrees.Tree use step
-from native.Bits use two-pow-pos
-from native.Nat use
-    lt_of_mul-lt-mul_left, mul-le-mul_left, mul-le-mul_right, mul-one, mul_comm, pow-add, pow-suc
-from std.Bool use Bool, true
+    Float, Format, binary32, binary64, canonical_nan, canonicalize, inf, is_nan, is_sign_negative,
+    neg as negated, with_sign
+from RattleLanguage.Floats use float_result, float_value
+from RattleLanguage.Operators use float_binary, float_unary
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Syntax use
+    BinaryOp, Mode, UnaryOp, abs, add, canonical, copy_sign, div, eq, ge, gt, le, lt, mul, ne, neg,
+    sqrt, sub, to_whole
+from RattleLanguage.Value use Provenance, Value
+from RattleMachine.Thread use Computation
+from native.Bool use leb
+from std.Bool use Bool, cond, false, not, true
+from std.Option use some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- In steps, the number is `q * 2 ^ k`, a half is `2 ^ p * 2 ^ e`, and we add `2 ^ e` less than that.
--- The sum is rounded to a multiple of `2 ^ d`, and `n` is the right answer.
-mod _ (p e q k d total nearby n : ℕ) (is_short : q < 2 ^ p)
-    (is_total : total + 2 ^ e ≡ q * 2 ^ k + 2 ^ p * 2 ^ e)
-    (has_digits : (2 ^ p * 2 ^ d ≤ 2 * total) × (total < 2 ^ p * 2 ^ d))
-    (on_grid : IsMultiple (2 ^ d) nearby)
-    (is_near : (2 * nearby ≤ 2 * total + 2 ^ d) × (2 * total ≤ 2 * nearby + 2 ^ d))
-    (is_answer : (n * (2 * (2 ^ p * 2 ^ e)) ≤ total + 2 ^ e)
-      × (total + 2 ^ e < (n + 1) * (2 * (2 ^ p * 2 ^ e)))) where
-  abbrev one : ℕ
-  one = 2 * (2 ^ p * 2 ^ e)
+negated-with_sign : (x : Float) → negated x ≡ with_sign (not (is_sign_negative x)) x
+negated-with_sign (inf _) = refl
+negated-with_sign _ = refl
 
-  abbrev Truncates : Type 0
-  Truncates = (n * one ≤ nearby) × (nearby < (n + 1) * one)
+-- Of what a `maybe_nan` forgets, these operators show nothing.
+signs_ignore : (forgets : Bool) (x : Float) (format : Format) (sign : Bool)
+    → (float_value (float_type format forgets) (with_sign sign x)
+        ≡ float_value (float_type format forgets) (with_sign sign (seen forgets x)))
+      × (float_value (float_type format forgets) (negated x)
+          ≡ float_value (float_type format forgets) (negated (seen forgets x)))
+      × (canonicalize x ≡ canonicalize (seen forgets x))
+      × (test_floats Parity x x ≡ is_nan (seen forgets x))
+signs_ignore false (inf _) _ _ = (refl, refl, refl, refl)
+signs_ignore true (inf _) _ _ = (refl, refl, refl, refl)
+signs_ignore _ _ _ _ = (refl, refl, refl, refl)
 
-  one_is_power : 2 ^ suc (p + e) ≡ one
-  one_is_power = omega only (pow-suc 2 (p + e), pow-add 2 p e)
+mod _ (Public : Provenance → Type 0) where
+  represents_signed : (format : Format) (forgets sign : Bool) (word : ℕ)
+      → Represents Public
+          (signed_pattern format sign word)
+          (float_value (float_type format forgets) (with_sign sign (of_bits format word)))
+  represents_signed format forgets sign word =
+      let (is_small, same) = of_bits-signed_pattern format sign word in
+      subst
+        (λ x.
+          Represents Public (signed_pattern format sign word)
+            (float_value (float_type format forgets) x))
+        same (represents_exactly Public format _ forgets is_small)
 
-  wholes : (i count : ℕ) → 2 ^ i < 2 * one → IsMultiple (2 ^ i) (count * one)
-  wholes i count is_fine =
-      multiple_of_multiple
-        (subst (IsMultiple (2 ^ i)) one_is_power
-          (power_divides i (suc (p + e)) (omega only (is_fine, one_is_power))).0)
-        (multiple count _ refl)
+  represents_canonical : (format : Format) (word : ℕ) (b : Bool)
+      → nan_bits format word ≡ b
+      → IsPattern format word
+      → Represents Public
+          (cond b (nan_pattern format) word)
+          (float_value (float_type format false) (canonicalize (of_bits format word)))
+  represents_canonical format word b same is_small =
+      subst⁻¹
+        (λ x.
+          Represents Public (cond b (nan_pattern format) word)
+            (float_value (float_type format false) x))
+        (canonicalize-of_bits format word b same)
+        (elim b
+          as (λ c.
+            Represents Public (cond c (nan_pattern format) word) (
+              float_value (float_type format false) (cond c canonical_nan (of_bits format word)))) [
+                | true ↦
+                    elim format
+                      as (λ f.
+                        Represents Public (nan_pattern f)
+                          (float_value (float_type f false) canonical_nan)) [
+                            | binary32 ↦ (refl, refl)
+                            | binary64 ↦ (refl, refl)
+                          ]
+                | false ↦ represents_exactly Public format word false is_small
+              ])
 
-  below_top : (step : ℕ) → (q + 1) * step ≤ 2 ^ p * step
-  below_top step = mul-le-mul_right step (omega only is_short)
+mod _ {linked : Linked} {this : Activation linked} {aim : Aim this} {tree : Computation} {h : Heap}
+    (to : ℕ) (s : Core) (result : Value) (rest : WithValue aim tree h to s result) where
+  giving : (word : ℕ) (value : Value)
+      → some value ≡ some result
+      → Represents (PublicIn this h.shared) word value
+      → WithWord aim tree h to s word
+  giving word value same represents =
+      as_word s word result
+        (subst (Represents (PublicIn this h.shared) word) (only_if_found true value same).1
+          represents)
+        rest
 
-  tiny_truncates : 2 ^ k ≤ 2 ^ e → Truncates
-  tiny_truncates is_tiny =
-      let is_small : q * 2 ^ k + 2 ^ e ≤ 2 ^ p * 2 ^ e =
-        omega only (mul-le-mul_left q is_tiny, below_top (2 ^ e)) in
-      let is_fine =
-        lt_of_mul-lt-mul_left (2 ^ p) {m = 2 ^ d} {n = 4 * 2 ^ e}
-          (omega only (is_small, is_total, has_digits, two-pow-pos e)) in
-      let is_zero =
-        a_step_apart (multiple n (n * one) refl) (multiple {step = one} 1 one (omega only))
-          (omega only (is_small, is_total, is_answer, two-pow-pos e)) in
-      omega only (is_small, is_fine, is_zero, is_total, is_near)
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} (format : Format) (result : Value)
+    (rest : WithValue aim tree h to s result) (has_left : IsPattern format (s.register Rax)) where
+  run_operation : (o : FloatOp) (right : Register) (mode : Mode) (forgets a b : Bool)
+      → FloatArithmetic format o right at from to
+      → IsPattern format (s.register right)
+      → float_result mode (float_type format forgets) (
+          float_operation o format
+            (seen a (of_bits format (s.register Rax)))
+            (seen b (of_bits format (s.register right))))
+        ≡ some result
+      → At aim tree h from s
+  run_operation o right mode forgets a b code has_right gives =
+      run_arithmetic at to format o right code has_left has_right λ word has.
+        as_word s word result
+          (represents_result _ format word _ mode forgets result has (
+            ap (float_result mode (float_type format forgets)) (
+              sym (
+                operation-seen o format a b (of_bits format (s.register Rax))
+                  (of_bits format (s.register right))))
+            ∙ gives))
+          rest
 
-  fraction_truncates : 2 ^ e < 2 ^ k → 2 ^ k < one → ¬ (total + 2 ^ e ≡ one) → Truncates
-  fraction_truncates is_coarse has_fraction not_half =
-      let is_fine = lt_of_mul-lt-mul_left (2 ^ p) {m = 2 ^ d} {n = 4 * 2 ^ k} (
-        omega only (below_top (2 ^ k),
-          mul-le-mul_left {m = 2 ^ e} {n = 2 ^ k} (2 ^ p) (omega only is_coarse), is_total,
-          has_digits, two-pow-pos e)) in
-      let is_finer : 2 ^ d ≤ 2 * 2 ^ k =
-        omega only ((power_divides d (suc k) (omega only (is_fine, pow-suc 2 k))).1, pow-suc 2 k) in
-      let half = (power_divides k (p + e) (omega only (has_fraction, pow-add 2 p e))).0 in
-      let exact =
-        multiple {step = 2 ^ k} (q + half.count) (total + 2 ^ e)
-          (omega only (is_total, half.is, pow-add 2 p e)) in
-      let under = a_step_apart exact (wholes k (n + 1) (omega only has_fraction)) is_answer.1 in
-      by_order (n * one) nearby
-        (λ at_most. (at_most, omega only (under, is_finer, is_near, two-pow-pos e)))
-        λ is_less.
-          let misses =
-            a_step_apart on_grid (wholes d n (omega only (is_finer, has_fraction))) is_less in
-          let is_positive =
-            a_step_apart (multiple {step = one} 0 0 (omega only)) (multiple n (n * one) refl)
-              (omega only is_less) in
-          let over =
-            a_step_apart (wholes k 1 (omega only has_fraction)) exact
-              (omega only (is_positive, is_answer, not_half)) in
-          let is_wide =
-            lt_of_mul-lt-mul_left (2 ^ p) {m = 2 * 2 ^ e} {n = 2 ^ d}
-              (omega only (over, is_coarse, has_digits)) in
-          absurd (omega only (misses, is_wide, is_near, is_answer))
+  pub run_unary_on_float : (forgets : Bool) (operator : UnaryOp)
+      → FloatUnary format operator at from to
+      → float_unary operator
+          (float_type format forgets)
+          (seen forgets (of_bits format (s.register Rax)))
+        ≡ some result
+      → At aim tree h from s
+  run_unary_on_float forgets neg code gives =
+      let word = s.register Rax in
+      let x = of_bits format word in
+      let sign = not (leb (sign_pattern format) word) in
+      run_negate at to format code has_left (
+        giving to s result rest _ _
+          (ap some (
+              ap (float_value (float_type format forgets)) (
+                ap (λ b. with_sign (not b) x) (sym (sign-of_bits format word))
+                ∙ sym (negated-with_sign x))
+              ∙ (signs_ignore forgets x format sign).1)
+            ∙ gives)
+          (represents_signed _ format forgets sign word))
+  run_unary_on_float forgets (abs Mode.strict) code gives = run_absolute at to format code (
+      giving to s result rest _ _
+        (ap some (signs_ignore forgets (of_bits format (s.register Rax)) format false).0 ∙ gives)
+        (represents_signed _ format forgets false (s.register Rax)))
+  run_unary_on_float _ (abs _) _ gives = absurd (cc only gives)
+  run_unary_on_float forgets UnaryOp.is_nan code gives =
+      run_test_floats at to format Rax Parity Rax code has_left has_left (
+        giving to s result rest _ _ gives
+          (ap bit (signs_ignore forgets (of_bits format (s.register Rax)) format false).3))
+  run_unary_on_float forgets canonical code gives =
+      let word = s.register Rax in
+      let x = of_bits format word in
+      run_load_word at code.middle Rcx (nan_pattern format) code.first
+        (elim format as (λ f. nan_pattern f < 2 ^ 64) [
+          | binary32 ↦ omega only
+          | binary64 ↦ omega only
+        ])
+        (run_compare_floats at code.rest.middle format Rax Rax code.rest.first has_left has_left
+          λ _. go code.rest.rest refl tt refl (
+            giving to s result rest _ _
+              (ap (λ y. some (float_value (float_type format false) y))
+                  (signs_ignore forgets x format false).2
+                ∙ gives)
+              (represents_canonical (PublicIn this h.shared) format word (test_floats Parity x x)
+                (nan_bits-is_nan format word ∙ sym (signs_ignore false x format false).3) has_left)
+              _ refl refl))
+  run_unary_on_float forgets (sqrt mode) code gives =
+      run_operation FloatOp.Sqrt Rax mode forgets forgets forgets code has_left gives
+  run_unary_on_float forgets (to_whole mode Arithmetic.toward_zero) code gives =
+      run_operation (FloatOp.Round TowardZero) Rax mode forgets forgets forgets code has_left gives
+  run_unary_on_float forgets (to_whole mode Arithmetic.toward_negative) code gives =
+      run_operation (FloatOp.Round TowardNegative) Rax mode forgets forgets forgets code has_left
+        gives
+  run_unary_on_float forgets (to_whole mode Arithmetic.toward_positive) code gives =
+      run_operation (FloatOp.Round TowardPositive) Rax mode forgets forgets forgets code has_left
+        gives
+  run_unary_on_float forgets (to_whole mode Arithmetic.ties_even) code gives =
+      run_operation (FloatOp.Round TiesEven) Rax mode forgets forgets forgets code has_left gives
+  run_unary_on_float forgets (to_whole mode Arithmetic.ties_away) code gives =
+      run_ties_away at to format code has_left λ word has.
+        as_word s word result
+          (represents_result _ format word _ mode forgets result has
+            (ap (float_result mode (float_type format forgets)) (ignores forgets _) ∙ gives))
+          rest
+    where
+      ignores : (b : Bool) (x : Float)
+          → Arithmetic.to_whole Arithmetic.ties_away format x
+            ≡ Arithmetic.to_whole Arithmetic.ties_away format (seen b x)
+      ignores true (inf _) = refl
+      ignores _ _ = refl
+  run_unary_on_float _ _ code _ = absurd code
 
-  whole_truncates : one ≤ 2 ^ k → Truncates
-  whole_truncates is_whole =
-      let itself = multiple {step = 2 ^ k} q (q * 2 ^ k) refl in
-      let of_one =
-        multiple_of_multiple
-          (subst (λ step. IsMultiple step (2 ^ k)) one_is_power
-            (power_divides (suc (p + e)) k (omega only (is_whole, one_is_power, two-pow-pos k))).0)
-          itself in
-      let is_fine =
-        lt_of_mul-lt-mul_left (2 ^ p) {m = 2 ^ d} {n = 2 * 2 ^ k}
-          (omega only (below_top (2 ^ k), is_whole, is_total, has_digits, two-pow-pos e)) in
-      let exact = multiple_of_multiple (power_divides d k is_fine).0 itself in
-      let adds = mul-le-mul_right {m = 1} {n = 2 ^ p} (2 ^ e) (omega only (two-pow-pos p)) in
-      let not_above : q * 2 ^ k ≤ n * one =
-        omega only
-          (a_step_apart of_one (multiple (n + 1) _ refl) (omega only (is_answer, is_total))) in
-      let not_below : n * one ≤ q * 2 ^ k =
-        by_order _ _ (λ at_most. at_most)
-          λ is_less. omega only (a_step_apart of_one (multiple n _ refl) is_less, is_answer,
-            is_total, adds, two-pow-pos e) in
-      by_order (q * 2 ^ k) nearby
-        (λ at_least.
-          by_order nearby (q * 2 ^ k)
-            (λ at_most. omega only (at_least, at_most, not_above, not_below, adds, two-pow-pos e))
-            λ is_more. omega only (a_step_apart exact on_grid is_more, is_near, is_total, not_above,
-              not_below, two-pow-pos e))
-        λ is_less.
-          absurd (
-            omega only (a_step_apart on_grid exact is_less, is_near, is_total, adds, two-pow-pos d))
+  pub run_sign_from : (other : Format) (forgets : Bool)
+      → CopySign format (a_float other) at from to
+      → IsPattern other (s.register Rcx)
+      → some (
+          float_value (float_type format forgets) (
+            with_sign
+              (is_sign_negative (of_bits other (s.register Rcx)))
+              (seen forgets (of_bits format (s.register Rax)))))
+        ≡ some result
+      → At aim tree h from s
+  run_sign_from other forgets code has_right gives =
+      let x = of_bits format (s.register Rax) in
+      let sign = leb (sign_pattern other) (s.register Rcx) in
+      run_copy_sign at to format other code has_right (
+        giving to s result rest _ _
+          (ap some (
+              (signs_ignore forgets x format sign).0
+              ∙ ap (λ b. float_value (float_type format forgets) (with_sign b (seen forgets x)))
+                  (sym (sign-of_bits other (s.register Rcx))))
+            ∙ gives)
+          (represents_signed _ format forgets sign (s.register Rax)))
 
-  truncates : ¬ (total + 2 ^ e ≡ one) → Truncates
-  truncates not_half = by_order (2 ^ k) (2 ^ e) tiny_truncates λ is_coarse.
-      by_order one (2 ^ k) whole_truncates
-        λ has_fraction. fraction_truncates is_coarse has_fraction not_half
+  pub run_binary_on_floats : (forgets a b : Bool) (operator : BinaryOp)
+      → FloatOperator format (a_float format) operator at from to
+      → IsPattern format (s.register Rcx)
+      → float_binary operator
+          (float_type format forgets)
+          (seen a (of_bits format (s.register Rax)))
+          (seen b (of_bits format (s.register Rcx)))
+        ≡ some result
+      → At aim tree h from s
+  run_binary_on_floats forgets a b operator code has_right gives = by_operator operator code gives
+    where
+      x : Float
+      x = of_bits format (s.register Rax)
 
-abbrev pub nearly_half : Format → (sign : Bool) → Float
-nearly_half f sign = fin sign (2 ^ prec f - 1) (negsuc (prec f))
+      y : Float
+      y = of_bits format (s.register Rcx)
 
--- How many steps `nearly_half` is short of a half, as a power of two.
-abbrev short_by : Format → ℕ
-short_by f = low f - prec f - 1
+      as_result : (mode : Mode) (word : ℕ) (found wanted : Float)
+          → IsResult format word found
+          → canonicalize wanted ≡ canonicalize found
+          → float_result mode (float_type format forgets) wanted ≡ some result
+          → WithWord aim tree h to s word
+      as_result mode word _ wanted has is_alike same =
+          as_word s word result
+            (represents_result (PublicIn this h.shared) format word wanted mode forgets result
+              (record { is_small = has.is_small; is = has.is ∙ sym is_alike }) same)
+            rest
 
-abbrev added : Format → ℕ
-added f = (2 ^ prec f - 1) * 2 ^ short_by f
-
-constants : (f : Format)
-    → (2 * (2 ^ prec f * 2 ^ short_by f) ≡ 2 ^ low f)
-      × (added f + 2 ^ short_by f ≡ 2 ^ prec f * 2 ^ short_by f)
-      × (2 ^ prec f ≤ added f)
-      × ((2 ^ prec f - 1) * up (negsuc (prec f)) * 2 ^ low f ≡ added f * down (negsuc (prec f)))
-constants binary32 = (refl, refl, omega, refl)
-constants binary64 = (refl, refl, omega, refl)
-
-answer_bounds : (f : Format) (steps : ℕ)
-    → let n = ratio_round_half_up steps (2 ^ low f) in
-      (n * 2 ^ low f ≤ steps + added f + 2 ^ short_by f)
-      × (steps + added f + 2 ^ short_by f < (n + 1) * 2 ^ low f)
-answer_bounds binary32 steps = omega
-answer_bounds binary64 steps = omega
-
-from_bounds : (f : Format) (steps nearby : ℕ)
-    → steps + 2 ^ low f ≤ overflow f
-    → let n = ratio_round_half_up steps (2 ^ low f) in
-      (n * 2 ^ low f ≤ nearby) × (nearby < (n + 1) * 2 ^ low f)
-      → (nearby * 1 < overflow f) × (ratio_floor (nearby * 1) (2 ^ low f) ≡ n)
-from_bounds binary32 steps nearby is_finite bounds = omega
-from_bounds binary64 steps nearby is_finite bounds = omega
-
--- The largest numbers are whole.
-below_overflow : (f : Format) (q k : ℕ)
-    → q < 2 ^ prec f
-    → q * 2 ^ k < overflow f
-    → q * 2 ^ k + 2 ^ low f ≤ overflow f
-below_overflow f q k is_short is_finite =
-    by_order (2 ^ k) (2 ^ low f) (λ is_fine. small_ones f (mul-le-mul_left q is_fine) is_short)
-      λ is_whole.
-        a_step_apart
-          (multiple_of_multiple (power_divides (low f) k (omega only is_whole)).0
-            (multiple q _ refl))
-          (multiple (2 ^ suc (emax f)) (overflow f)
-            (pow-add 2 (low f) (suc (emax f)) ∙ mul_comm _ _))
-          is_finite
-  where
-    small_ones : (own : Format)
-        → q * 2 ^ k ≤ q * 2 ^ low own
-        → q < 2 ^ prec own
-        → q * 2 ^ k + 2 ^ low own ≤ overflow own
-    small_ones binary32 at_most is_less = omega only (at_most, is_less)
-    small_ones binary64 at_most is_less = omega only (at_most, is_less)
-
-abbrev RoundsAway : Format → (sign : Bool) (steps : ℕ) → Type 0
-RoundsAway f s steps =
-    round_with ratio_floor ratio_floor f (round f s (steps + added f) (2 ^ low f))
-    ≡ round f s (ratio_round_half_up steps (2 ^ low f)) 1
-
--- Here the sum is a tie, which rounds up to one.
-half_rounds_away : (f : Format) (s : Bool) → RoundsAway f s (2 ^ prec f * 2 ^ short_by f)
-unfolding round round_with size span climb units odd count_trailing_zeros
-half_rounds_away binary32 true = refl
-half_rounds_away binary64 true = refl
-half_rounds_away _ _ = refl
-
-rounds_away : (f : Format) (s : Bool) (q k : ℕ)
-    → q < 2 ^ prec f
-    → q * 2 ^ k < overflow f
-    → RoundsAway f s (q * 2 ^ k)
-rounds_away f s q k is_short is_finite =
-    by_equality (q * 2 ^ k) (2 ^ prec f * 2 ^ short_by f)
-      (λ is_half. subst⁻¹ (RoundsAway f s) is_half (half_rounds_away f s))
-      λ not_half.
-        let (is_one, is_short_of_half, is_long, _) = constants f in
-        let total = q * 2 ^ k + added f in
-        let n = ratio_round_half_up (q * 2 ^ k) (2 ^ low f) in
-        let (d, is_above, is_below) = dropped_digits (prec f) total (omega only is_long) in
-        let nearby = closest total (2 ^ d) * 2 ^ d in
-        let (stays_finite, has_floor) =
-          from_bounds f (q * 2 ^ k) nearby (below_overflow f q k is_short is_finite) (
-            subst (λ whole. (n * whole ≤ nearby) × (nearby < (n + 1) * whole)) is_one
-              (truncates (prec f) (short_by f) q k d total nearby n is_short
-                (with_half _ _ _ _ is_short_of_half) (is_above, is_below)
-                (multiple (closest total (2 ^ d)) nearby refl)
-                (closest_is_near total (2 ^ d) (two-pow-pos d))
-                (subst⁻¹
-                  (λ whole.
-                    (n * whole ≤ total + 2 ^ short_by f)
-                    × (total + 2 ^ short_by f < (n + 1) * whole))
-                  is_one (answer_bounds f (q * 2 ^ k)))
-                λ is_tie.
-                  not_half (halved _ _ (sym (with_half _ _ _ _ is_short_of_half) ∙ is_tie)))) in
-        whole_of_value f (2 ^ low f) (two-pow-pos (low f)) _ ratio_floor s (nearby * 1) div_mono (
-          rounds_at f s total (2 ^ low f) total d 0 (two-pow-pos (low f))
-            (ap (λ a. a * 2 ^ low f) (sym (mul-one total))) (is_above, is_below) stays_finite)
-        ∙ ap (λ a. round f s a 1) has_floor
-  where
-    with_half : (steps more rest half : ℕ) → more + rest ≡ half → steps + more + rest ≡ steps + half
-    with_half _ _ _ _ parts = omega only parts
-
-    halved : (steps half : ℕ) → steps + half ≡ 2 * half → steps ≡ half
-    halved _ _ is_one = omega only is_one
-
-pub truncating_rounds_away : (f : Format) (x : Float)
-    → Passes (fits f x)
-    → round_with ratio_floor ratio_floor f (add f x (nearly_half f (is_sign_negative x)))
-      ≡ round_with ratio_round_half_up ratio_round_half_up f x
-unfolding add round_with is_sign_negative
-truncating_rounds_away f (fin s m e) is_held =
-    let (q, k, is_short, is_finite, in_steps) = in_units f s m e is_held in
-    ap (round_with ratio_floor ratio_floor f) (
-      add_values f (2 ^ low f) (two-pow-pos (low f)) (fin s m e) (nearly_half f s) s (q * 2 ^ k)
-        (added f) (refl, in_steps) (refl, (constants f).3))
-    ∙ rounds_away f s q k is_short is_finite
-    ∙ sym (
-        whole_of_value f (2 ^ low f) (two-pow-pos (low f)) (fin s m e) ratio_round_half_up s
-          (q * 2 ^ k) ratio_round_half_up_mono (refl, in_steps))
-truncating_rounds_away _ _ _ = refl
+      by_operator : (o : BinaryOp)
+          → FloatOperator format (a_float format) o at from to
+          → float_binary o (float_type format forgets) (seen a x) (seen b y) ≡ some result
+          → At aim tree h from s
+      by_operator (add mode) own same =
+          run_operation FloatOp.Add Rcx mode forgets a b own has_right same
+      by_operator (sub mode) own same =
+          run_operation FloatOp.Sub Rcx mode forgets a b own has_right same
+      by_operator (mul mode) own same =
+          run_operation FloatOp.Mul Rcx mode forgets a b own has_right same
+      by_operator (div mode) own same =
+          run_operation FloatOp.Div Rcx mode forgets a b own has_right same
+      by_operator (BinaryOp.rem mode) own same =
+          run_remainder at to format own has_left has_right λ word has.
+            as_word s word result
+              (represents_result (PublicIn this h.shared) format word _ mode forgets result has (
+                ap (float_result mode (float_type format forgets)) (sym (rem-seen format a b x y))
+                ∙ same))
+              rest
+      by_operator (BinaryOp.min mode) own same =
+          run_take_right_if at to format has_left has_right Rax Rcx own has_left has_right
+            λ word has. as_result mode word _ _ has (least-seen a b x y) same
+      by_operator (BinaryOp.max mode) own same =
+          run_take_right_if at to format has_left has_right Rcx Rax own has_right has_left
+            λ word has. as_result mode word _ _ has (greatest-seen a b x y) same
+      by_operator (BinaryOp.minimum mode) own same =
+          run_by_order at to format has_left has_right true own λ word has.
+            as_result mode word _ _ has (ap canonicalize (extreme-seen true a b x y)) same
+      by_operator (BinaryOp.maximum mode) own same =
+          run_by_order at to format has_left has_right false own λ word has.
+            as_result mode word _ _ has (ap canonicalize (extreme-seen false a b x y)) same
+      by_operator eq own same =
+          run_equal at to format has_left has_right own
+            (giving to s result rest _ _ same (ap bit (sym (eq-seen a b x y))))
+      by_operator ne own same =
+          run_unequal at to format has_left has_right own
+            (giving to s result rest _ _ same (ap (λ c. bit (not c)) (sym (eq-seen a b x y))))
+      by_operator lt own same =
+          run_test_floats at to format Rcx Above Rax own has_right has_left
+            (giving to s result rest _ _ same (ap bit (sym (lt-seen a b x y))))
+      by_operator le own same =
+          run_test_floats at to format Rcx AboveOrEqual Rax own has_right has_left
+            (giving to s result rest _ _ same (ap bit (sym (le-seen a b x y))))
+      by_operator gt own same =
+          run_test_floats at to format Rax Above Rcx own has_left has_right
+            (giving to s result rest _ _ same (ap bit (sym (lt-seen b a y x))))
+      by_operator ge own same =
+          run_test_floats at to format Rax AboveOrEqual Rcx own has_left has_right
+            (giving to s result rest _ _ same (ap bit (sym (le-seen b a y x))))
+      by_operator copy_sign _ same = absurd (cc only same)
+      by_operator _ own _ = absurd own

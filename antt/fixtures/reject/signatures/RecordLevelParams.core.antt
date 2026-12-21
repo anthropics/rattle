@@ -1,13 +1,10 @@
--- expect: reject [TypeMismatch] g
+-- expect: reject [DuplicateDefinition] tt
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Reject counterpart of accept/signatures/RecordLevelParamsTwin.core.antt: with Lift {β + 1} (Type β) the
--- field `tag : Type α` is instantiated at α := β + 1, so x.tag : Type (β + 1) — one universe too high
--- for g's declared codomain Type β (docs/kernel/interface.md add_record: projections are typed through
--- the declared telescope at the type's level arguments).
-record Lift {α} (A : Type α) : Type (α + 1) where
-  lower : A
-  tag   : Type α
+-- A record's name is unique among all names of a session, constructors' included
+-- (docs/kernel/signatures.md, "Names"): it may not be a constructor's.
+data Unit : Type 0 where
+  tt : Unit
 
-g {β} : Lift {β + 1} (Type β) → Type β
-g = λ x. x.tag
+record tt : Type 0 where
+  f : Unit

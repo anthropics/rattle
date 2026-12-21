@@ -4,9 +4,9 @@
 //= invalid: a member isn't as declared
 
 trait A {
-    unsafe fn f();
+    fn f(&self);
 }
 impl A for u8 {
-    fn f() {}
+    fn f(_: &u8) {}
 }
 fn main() -> u8 { 0 }

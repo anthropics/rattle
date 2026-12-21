@@ -1,908 +1,496 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An S-expression rendering of the CST without spans or trivia: what the formatter's
-//! parse-stability test compares, and a readable dump for debugging the parser. For tests alone: it
-//! recurses as deep as the tree and never checks the stack. `src/tests/mod.rs` and
-//! `tests/fmt_properties.rs` each take it in by path, so it says `antt_elab::`, never `crate::`.
+//! Dead positions: text under faces that cannot hold together. The kernel types nothing there, and holds what stands
+//! there to the grammar of raw terms, as it holds all text (`docs/kernel/cubical.md`, "Dead positions").
+//!
+//! Two tests with fixed seeds, which ask a door of the
+//! kernel's, `Globals::judge`:
+//!
+//! 1. `deadness_agrees_with_an_oracle`: random towers of faces, carried by `hcom` tubes and by `λ[φ]` / `[φ] →`,
+//!    whose every proper prefix can hold, so that only the leaf can be dead. Whether the faces can hold together is
+//!    decided here by an oracle that shares nothing with the kernel (disjunctive normal form, then union-find over
+//!    {0, 1, i, j, l}). Where they can: honest text is accepted, and ill-typed text, `[]` and `*` are refused. Where they
+//!    cannot: all of those are accepted but `*`, which is no term.
+//! 2. `junk_is_refused_wherever_it_is_put`: every definition of a small session (the built-in prelude and a few
+//!    definitions of this file), with a subterm of its type or of its body (up to 40 of each, all of them in a small one) replaced by something that fits
+//!    only at its own sort (`*`, `0`, `⊤`; a universe where a dimension or a cofibration stands). An accepted mutant is a
+//!    position that the kernel does not look at. `dead` and `tube` hold `[]` in dead positions, where the walk alone looks.
 
-use antt_elab::cst::*;
-use antt_elab::token::{TokIx, Tokens};
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "a test reads what it likes"
+)]
 
-pub fn file(src: &str, toks: &Tokens, cst: &Cst) -> String {
-    file_so(src, toks, cst, false)
+use antt_terms::globals::Statement;
+use antt_terms::level::Level;
+use antt_terms::syntax::{DefId, Ix, Name, Terms, Tm, TmId};
+use antt_terms::{ErrorKind, Globals};
+
+const SOURCE: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+abbrev one : ℕ
+one = suc zero
+
+abbrev dead : (i : 𝕀) → [ i = 0 ] → ℕ
+dead i = [ i = 0 ↦ zero | i = 1 ↦ [ ] ]
+
+abbrev tube : ℕ
+tube = hcom 0 1 zero [ 0 = 1 ↦ z. [ ] ]
+";
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % (n as u64)) as usize
+    }
 }
 
-/// `bare`: parentheses count only round several items beside others, binders are written one by one, `a ∷ b ∷ []` as a list, and the header's `use` lines that apply no module as the set of what they bring.
-pub fn file_so(src: &str, toks: &Tokens, cst: &Cst, bare: bool) -> String {
-    let mut w = W {
-        src,
-        toks,
-        cst,
-        bare,
-        out: String::new(),
-    };
-    w.out.push_str("(file");
-    let brought = (cst.uses().into_iter().filter(|_| bare)).map(|it| {
-        let form = (
-            it.groups.is_empty() || it.glob(src, toks),
-            it.glob(src, toks),
+/// Whether the kernel says that `t : ty`, both closed, at the level names given. `None`: a resource limit.
+fn accepted(g: &Globals, names: &[std::sync::Arc<str>], t: TmId, ty: TmId) -> Option<bool> {
+    let names: Vec<&str> = names.iter().map(|name| &**name).collect();
+    match g.judge(&names, Statement::Holds { ty, tm: t }) {
+        Ok(judged) => Some(judged.is_some()),
+        Err(e) if e.kind == ErrorKind::ResourceLimit => None,
+        Err(_) => Some(false),
+    }
+}
+
+/// The kernel's name for the item `name` of [`SOURCE`].
+fn own(name: &str) -> String {
+    format!("{}.{name}", antt_elab::session::TEXT_MODULE)
+}
+
+fn session() -> antt_elab::session::Checked {
+    let c = antt_elab::session::check_file(SOURCE, antt_terms::StackBudget::UNLIMITED);
+    for name in ["one", "dead", "tube"] {
+        assert!(
+            c.globals.lookup(&own(name)).is_some(),
+            "`{name}`, of the test's own source, is admitted"
         );
-        let marks = (it.public, it.unfoldable, it.syntax, it.rooted(src, toks));
-        let alias = it.alias.map(|alias| toks.text(src, alias));
-        format!(" {:?}", (it.whole(src, toks), alias, form, marks))
-    });
-    w.out
-        .extend(brought.collect::<std::collections::BTreeSet<_>>());
-    for &d in &cst.file {
-        w.member(d);
     }
-    w.out.push(')');
-    w.out
+    c
 }
 
-struct W<'a> {
-    src: &'a str,
-    toks: &'a Tokens,
-    cst: &'a Cst,
-    bare: bool,
-    out: String,
+// ---------------------------------------------------------------- the oracle
+
+#[derive(Clone, Debug)]
+enum Face {
+    Eq(u8, u8), // 0: the endpoint 0, 1: the endpoint 1, 2..=4: the three dimension variables
+    And(Box<Face>, Box<Face>),
+    Or(Box<Face>, Box<Face>),
+    Top,
+    Bot,
+    CofVar,
 }
 
-impl<'a> W<'a> {
-    fn tok(&mut self, t: TokIx) {
-        // a token's text never contains whitespace; only the bracket tokens themselves could be
-        // mistaken for structure, so those are quoted
-        let s = self.toks.text(self.src, t);
-        if s == "(" || s == ")" || s.is_empty() {
-            self.out.push('"');
-            self.out.push_str(s);
-            self.out.push('"');
-        } else {
-            self.out.push_str(s);
-        }
-    }
-
-    fn member(&mut self, d: DeclId) {
-        let mut inner = self.cst.decl(d);
-        while let Decl::Marked { inner: next, .. } = inner {
-            inner = self.cst.decl(*next);
-        }
-        if !(self.bare && matches!(inner, Decl::Use(line) if line.applied.is_none())) {
-            self.sp();
-            self.decl(d);
-        }
-    }
-
-    fn open(&mut self, head: &str) {
-        self.out.push('(');
-        self.out.push_str(head);
-    }
-
-    fn close(&mut self) {
-        self.out.push(')');
-    }
-
-    fn sp(&mut self) {
-        self.out.push(' ');
-    }
-
-    fn toks_list(&mut self, head: &str, ts: &[TokIx]) {
-        self.open(head);
-        for &t in ts {
-            self.sp();
-            self.tok(t);
-        }
-        self.close();
-    }
-
-    fn decl(&mut self, d: DeclId) {
-        let cst = self.cst;
-        match cst.decl(d) {
-            Decl::Fixity(f) => self.fixity(f),
-            Decl::Sig {
-                name, levels, ty, ..
-            } => {
-                self.open("sig ");
-                self.tok(*name);
-                self.level_params(levels.as_ref());
-                self.sp();
-                self.expr(*ty);
-                self.close();
+fn random_face(rng: &mut Rng, depth: u32) -> Face {
+    match rng.below(if depth == 0 { 7 } else { 10 }) {
+        0..=4 => {
+            let a = 2 + rng.below(3) as u8;
+            let mut b = rng.below(5) as u8;
+            if b == a {
+                b = rng.below(2) as u8;
             }
-            Decl::Def { lhs, body, wh, .. } => {
-                self.open("def ");
-                self.expr(*lhs);
-                self.sp();
-                self.expr(*body);
-                if let Some(b) = wh {
-                    self.sp();
-                    self.block("where", &b.items, |w, d| w.decl(*d));
-                }
-                self.close();
-            }
-            Decl::Data(dd) => {
-                self.open("data ");
-                self.tok(dd.name);
-                self.level_params(dd.levels.as_ref());
-                self.binders(&dd.params);
-                self.sp();
-                self.expr(dd.ty);
-                self.sp();
-                self.block("where", &dd.cons.items, |w, c| match c {
-                    ConDecl::Con { names, ty, .. } => {
-                        w.toks_list("con", names);
-                        w.out.pop();
-                        w.sp();
-                        w.expr(*ty);
-                        w.close();
-                    }
-                    ConDecl::Fixity(f) => w.fixity(f),
-                });
-                self.close();
-            }
-            Decl::Record(rd) => {
-                self.open("record ");
-                self.tok(rd.name);
-                self.level_params(rd.levels.as_ref());
-                self.binders(&rd.params);
-                self.sp();
-                self.expr(rd.ty);
-                self.sp();
-                self.block("where", &rd.fields.items, |w, f| match f {
-                    FieldDecl::Field {
-                        public,
-                        name,
-                        ty,
-                        opened,
-                        ..
-                    } => {
-                        w.open(if public.is_some() {
-                            "pub-field "
-                        } else {
-                            "field "
-                        });
-                        w.tok(*name);
-                        w.sp();
-                        w.expr(*ty);
-                        if let Some(line) = opened {
-                            w.sp();
-                            w.open(if line.public.is_some() {
-                                "pub-open "
-                            } else {
-                                "open "
-                            });
-                            w.tok(line.field);
-                            for item in line.list.iter().flat_map(|list| &list.items) {
-                                item.under.iter().for_each(|field| w.tok(*field));
-                                w.sp();
-                                w.tok(item.name);
-                                w.sp();
-                                w.tok(item.local());
-                            }
-                            w.close();
-                        }
-                        w.close();
-                    }
-                    FieldDecl::Fixity(f) => w.fixity(f),
-                });
-                self.close();
-            }
-            Decl::Mutual(b) => self.block("mutual", &b.items, |w, d| w.decl(*d)),
-            Decl::Module {
-                levels,
-                params,
-                body,
-                ..
-            } => {
-                self.open("module");
-                if let Decl::Module {
-                    name: Some(name), ..
-                } = self.cst.decl(d)
-                {
-                    self.sp();
-                    self.tok(*name);
-                }
-                self.level_params(levels.as_ref());
-                self.binders(params);
-                self.sp();
-                self.open("where");
-                body.items.iter().for_each(|d| self.member(*d));
-                self.close();
-                self.close();
-            }
-            Decl::Use(u) => {
-                self.open("use ");
-                self.use_tree(u, &u.tree);
-                self.close();
-            }
-            Decl::Mod { name, .. } => {
-                self.open("mod ");
-                self.tok(*name);
-                self.close();
-            }
-            Decl::Ruleset { name, list, .. } => {
-                self.open("ruleset ");
-                self.tok(*name);
-                self.sp();
-                self.expr(*list);
-                self.close();
-            }
-            Decl::Open(o) => {
-                self.open("open ");
-                self.expr(o.value);
-                self.sp();
-                self.open("use");
-                for it in &o.using.items {
-                    self.sp();
-                    for field in it.under.iter() {
-                        self.tok(*field);
-                        self.out.push('.');
-                    }
-                    match it.alias {
-                        None => self.tok(it.name),
-                        Some((_, b)) => {
-                            self.open("");
-                            self.tok(it.name);
-                            self.sp();
-                            self.tok(b);
-                            self.close();
-                        }
-                    }
-                }
-                self.close();
-                self.close();
-            }
-            Decl::Marked { mark, inner, .. } => {
-                match mark {
-                    Mark::Pub => self.open("pub "),
-                    Mark::Unfoldable => self.open("unfoldable "),
-                    Mark::Abbreviation => self.open("abbreviation "),
-                    Mark::Axiom => self.open("axiom "),
-                    Mark::Pattern => self.open("pattern "),
-                    Mark::Instance => self.open("instance "),
-                }
-                self.decl(*inner);
-                self.close();
-            }
-            Decl::Bundle { name, names, .. } => {
-                self.open("bundle ");
-                self.tok(*name);
-                for n in names {
-                    self.sp();
-                    self.tok(*n);
-                }
-                self.close();
-            }
-            Decl::Unfolding { names, .. } => {
-                self.open("unfolding");
-                for n in names {
-                    self.sp();
-                    self.tok(*n);
-                }
-                self.close();
+            if rng.below(2) == 0 {
+                Face::Eq(a, b)
+            } else {
+                Face::Eq(b, a)
             }
         }
+        5 => Face::CofVar,
+        6 => match rng.below(4) {
+            0 => Face::Top,
+            1 => Face::Bot,
+            _ => Face::Eq(rng.below(2) as u8, rng.below(2) as u8),
+        },
+        7 | 8 => Face::Or(
+            Box::new(random_face(rng, depth - 1)),
+            Box::new(random_face(rng, depth - 1)),
+        ),
+        _ => Face::And(
+            Box::new(random_face(rng, depth - 1)),
+            Box::new(random_face(rng, depth - 1)),
+        ),
     }
+}
 
-    fn use_tree(&mut self, line: &UseDecl, tree: &UseTree) {
-        match tree {
-            UseTree::Leaf {
-                syntax,
-                path,
-                alias,
-            } => {
-                self.open(if syntax.is_some() { "syntax " } else { "" });
-                self.tok(*path);
-                if let Some((_, b)) = alias {
-                    self.sp();
-                    self.tok(*b);
-                }
-                self.close();
+/// disjunctive normal form: each clause a list of equations (a cofibration variable constrains nothing)
+fn dnf(f: &Face) -> Vec<Vec<(u8, u8)>> {
+    match f {
+        Face::Eq(a, b) => vec![vec![(*a, *b)]],
+        Face::Top | Face::CofVar => vec![vec![]],
+        Face::Bot => vec![],
+        Face::Or(a, b) => {
+            let mut v = dnf(a);
+            v.extend(dnf(b));
+            v
+        }
+        Face::And(a, b) => {
+            let (x, y) = (dnf(a), dnf(b));
+            x.iter()
+                .flat_map(|p| {
+                    y.iter()
+                        .map(move |q| p.iter().chain(q.iter()).copied().collect())
+                })
+                .collect()
+        }
+    }
+}
+
+/// can all the faces hold together? (some clause of the conjunction's normal form does not identify 0 with 1)
+fn satisfiable(chain: &[Face]) -> bool {
+    let mut clauses: Vec<Vec<(u8, u8)>> = vec![vec![]];
+    for f in chain {
+        let d = dnf(f);
+        clauses = clauses
+            .iter()
+            .flat_map(|p| {
+                d.iter()
+                    .map(move |q| p.iter().chain(q.iter()).copied().collect::<Vec<_>>())
+            })
+            .collect();
+    }
+    clauses.iter().any(|c| {
+        let mut rep: [u8; 5] = [0, 1, 2, 3, 4];
+        fn find(rep: &[u8; 5], mut x: u8) -> u8 {
+            while rep[x as usize] != x {
+                x = rep[x as usize];
             }
-            UseTree::Group { path, items, .. } => {
-                self.open("group ");
-                self.tok(*path);
-                for it in items {
-                    self.sp();
-                    self.use_tree(line, line.item(*it));
-                }
-                self.close();
-            }
+            x
         }
-    }
-
-    fn block<T>(&mut self, head: &str, items: &[T], mut f: impl FnMut(&mut Self, &T)) {
-        self.open(head);
-        for it in items {
-            self.sp();
-            f(self, it);
-        }
-        self.close();
-    }
-
-    fn fixity(&mut self, f: &Fixity) {
-        self.open(match f.assoc {
-            Assoc::Non => "infix ",
-            Assoc::Left => "infixl ",
-            Assoc::Right => "infixr ",
-        });
-        self.tok(f.level);
-        for &n in &f.names {
-            self.sp();
-            self.tok(n);
-        }
-        self.close();
-    }
-
-    fn level_params(&mut self, l: Option<&LevelParams>) {
-        if let Some(l) = l {
-            self.sp();
-            self.toks_list("levels", &l.names);
-            for bound in &l.bounds {
-                self.sp();
-                self.toks_list("at-least", &[bound.name]);
-                self.level(&bound.least);
-            }
-        }
-    }
-
-    fn binders(&mut self, bs: &[Binder]) {
-        for b in bs {
-            self.sp();
-            self.binder(b);
-        }
-    }
-
-    /// `instance` for what `⦃` opens, else `in_braces`.
-    fn by(&self, open: TokIx, in_braces: &'static str) -> &'static str {
-        match self.toks.kind(open) {
-            antt_elab::token::TokKind::LInstance => "instance",
-            _ => in_braces,
-        }
-    }
-
-    fn binder(&mut self, b: &Binder) {
-        match b {
-            Binder::Typed(t) => self.typed_binder("", t),
-            Binder::Implicit(t) => self.typed_binder(self.by(t.open, "implicit"), t),
-            Binder::Cof { cof, .. } => {
-                self.open("[");
-                self.cof(cof);
-                self.out.push(']');
-                self.close();
+        for &(a, b) in c {
+            let (x, y) = (find(&rep, a), find(&rep, b));
+            if x != y {
+                rep[x.max(y) as usize] = x.min(y);
             }
         }
-    }
+        find(&rep, 0) != find(&rep, 1)
+    })
+}
 
-    /// `(head x y : A)` — `toks_list` leaves `(head x y)`; reopen it for the type.
-    fn typed_binder(&mut self, head: &str, t: &TypedBinder) {
-        let each = if self.bare { 1 } else { t.names.len() };
-        for (k, names) in t.names.chunks(each).enumerate() {
-            if k > 0 {
-                self.sp();
-            }
-            self.toks_list(head, names);
-            self.out.pop();
-            self.out.push_str(" : ");
-            self.expr(t.ty);
-            self.close();
+/// the face as a term under the four outer binders (i j l : I) (a : F) and extra tube binders
+fn face_term(ts: &Terms, f: &Face, extra: u32) -> TmId {
+    let dim = |d: u8| match d {
+        0 => ts.add(Tm::I0),
+        1 => ts.add(Tm::I1),
+        v => ts.add(Tm::Var(Ix(extra + 3 - u32::from(v - 2)))),
+    };
+    match f {
+        Face::Eq(a, b) => {
+            let (x, y) = (dim(*a), dim(*b));
+            ts.add(Tm::CofEq(x, y))
         }
-    }
-
-    /// `e`, under `bare` without the parentheses round all of it.
-    fn inside(&self, mut e: ExprId) -> ExprId {
-        while let Expr::Seq(items) = self.cst.expr(e)
-            && let ([Item::Paren { inner, .. }], true) = (&items[..], self.bare)
-        {
-            e = *inner;
+        Face::And(a, b) => {
+            let (x, y) = (face_term(ts, a, extra), face_term(ts, b, extra));
+            ts.add(Tm::CofAnd(x, y))
         }
-        e
-    }
-
-    fn lam_binder(&mut self, b: &LamBinder) {
-        match b {
-            LamBinder::Name(t) | LamBinder::Underscore(t) => self.tok(*t),
-            LamBinder::Implicit {
-                open, name, rename, ..
-            } => {
-                self.open(self.by(*open, "implicit"));
-                self.sp();
-                self.tok(*name);
-                if let Some((_, y)) = rename {
-                    self.out.push_str(" = ");
-                    self.tok(*y);
-                }
-                self.close();
-            }
-            LamBinder::Typed(t) => self.typed_binder("", t),
-            LamBinder::Tuple { elems, .. } => self.exprs("tuple", elems),
-            LamBinder::Record { fields, .. } => self.record_fields("record", fields),
-            LamBinder::Annotated { pat, ty, .. } => {
-                self.open("annotated ");
-                match pat {
-                    AnnotatedPat::Tuple { elems, .. } => self.exprs("tuple", elems),
-                    AnnotatedPat::Record { fields, .. } => self.record_fields("record", fields),
-                }
-                self.out.push_str(" : ");
-                self.expr(*ty);
-                self.close();
-            }
+        Face::Or(a, b) => {
+            let (x, y) = (face_term(ts, a, extra), face_term(ts, b, extra));
+            ts.add(Tm::CofOr(x, y))
         }
+        Face::Top => ts.add(Tm::CofTop),
+        Face::Bot => ts.add(Tm::CofBot),
+        Face::CofVar => ts.add(Tm::Var(Ix(extra))),
     }
+}
 
-    fn is_a_tail(&self, e: ExprId) -> bool {
-        match self.cst.expr(e) {
-            Expr::Seq(items) => {
-                matches!(items[..], [Item::Paren { inner, .. }] if self.is_a_tail(inner))
-            }
-            other => !matches!(other, Expr::Pi { .. } | Expr::Arrow { .. }),
-        }
-    }
-
-    /// Under `bare`, the elements of `a ∷ b ∷ []`.
-    fn elements(&self, e: ExprId) -> Option<Vec<&'a [Item]>> {
-        let is = |it: &Item, word| matches!(it, Item::Name(t) if self.toks.written(self.src, *t) == word);
-        let nil = |it: &Item| match it {
-            Item::Paren { inner, .. } => {
-                matches!(self.cst.expr(self.inside(*inner)), Expr::Seq(it) if matches!(&it[..], [one] if is(one, "[]")))
-            }
-            _ => is(it, "[]"),
+#[test]
+fn deadness_agrees_with_an_oracle() {
+    antt_terms::with_large_stack(|_| {
+        let c = session();
+        let g = &c.globals;
+        let ts = g.terms();
+        let e = g.lookup(&own("one")).expect("admitted");
+        let no_levels = ts.level_args(&[]);
+        let (e_ref, a_ty) = (
+            ts.add(Tm::Def(e, no_levels)),
+            g.def(e).expect("admitted").ty,
+        );
+        let (it, ct) = (ts.add(Tm::IType), ts.add(Tm::CofType));
+        let nm = |s: &str| ts.name(s);
+        let empty = {
+            let a = ts.args(&[]);
+            ts.add(Tm::Sys(a))
         };
-        match self.cst.expr(self.inside(e)) {
-            Expr::Seq(items) if self.bare => match &items[..] {
-                [before @ .., sign, last] if is(sign, "∷") && nil(last) => {
-                    Some(before.split(|it| is(it, "∷")).collect())
+        let star = ts.add(Tm::Prf);
+        let type0 = ts.add(Tm::Type(ts.level(Level::constant(0))));
+        let mut rng = Rng(0xDEAD);
+        let (mut live_towers, mut dead_towers) = (0, 0);
+        for _ in 0..3000 {
+            let len = 1 + rng.below(4);
+            let mut chain: Vec<Face> = Vec::new();
+            let mut tries = 0;
+            while chain.len() < len && tries < 200 {
+                tries += 1;
+                chain.push(random_face(&mut rng, 2));
+                if chain.len() < len && !satisfiable(&chain) {
+                    chain.pop(); // every proper prefix can hold: only the leaf may be dead
                 }
-                _ => None,
-            },
-            _ => None,
+            }
+            if chain.len() < len {
+                continue;
+            }
+            let live = satisfiable(&chain);
+            if live {
+                live_towers += 1;
+            } else {
+                dead_towers += 1;
+            }
+            let close = |mut body: TmId, mut ty: TmId| {
+                body = ts.add(Tm::CLam(nm("a"), body));
+                ty = ts.add(Tm::Pi(nm("a"), ct, ty));
+                for x in ["l", "j", "i"] {
+                    body = ts.add(Tm::ILam(nm(x), body));
+                    ty = ts.add(Tm::Pi(nm(x), it, ty));
+                }
+                (body, ty)
+            };
+            // hcom 0 1 ℕ [f1 ↦ z. hcom 0 z ℕ [f2 ↦ z'. … LEAF] one] one
+            for (ln, leaf, want_live, want_dead) in [
+                ("one", e_ref, true, true),
+                ("Type 0", type0, false, true),
+                ("[]", empty, false, true),
+                ("*", star, false, false),
+            ] {
+                let mut body = leaf;
+                for (lev, f) in chain.iter().enumerate().rev() {
+                    let tube = ts.add(Tm::Bind(nm("z"), body));
+                    let s = if lev == 0 {
+                        ts.add(Tm::I1)
+                    } else {
+                        ts.add(Tm::Var(Ix(0)))
+                    };
+                    let run = [
+                        ts.add(Tm::I0),
+                        s,
+                        a_ty,
+                        e_ref,
+                        face_term(ts, f, lev as u32),
+                        tube,
+                    ];
+                    let args = ts.args(&run);
+                    body = ts.add(Tm::HCom(args));
+                }
+                let (body, ty) = close(body, a_ty);
+                assert_eq!(
+                    accepted(g, &[], body, ty),
+                    Some(if live { want_live } else { want_dead }),
+                    "hcom tubes, leaf {ln}, the faces {} hold together: {chain:?}",
+                    if live { "can" } else { "cannot" }
+                );
+            }
+            // λ[f1]. λ[f2]. … LEAF : [f1] → [f2] → … → TYPE-LEAF
+            for (tl, tleaf, ln, leaf, want_live, want_dead) in [
+                ("ℕ", a_ty, "one", e_ref, true, true),
+                ("ℕ", a_ty, "Type 0", type0, false, true),
+                ("ℕ", a_ty, "[]", empty, false, true),
+                ("one", e_ref, "one", e_ref, false, true),
+                ("[]", empty, "[]", empty, false, true),
+                ("ℕ", a_ty, "*", star, false, false),
+                ("*", star, "[]", empty, false, false),
+                ("[]", empty, "*", star, false, false),
+            ] {
+                let (mut body, mut ty) = (leaf, tleaf);
+                for (lev, f) in chain.iter().enumerate().rev() {
+                    let phi = face_term(ts, f, lev as u32);
+                    body = ts.add(Tm::LamP(phi, body));
+                    let dom = ts.add(Tm::PrfType(phi));
+                    ty = ts.add(Tm::Pi(nm("*"), dom, ty));
+                }
+                let (body, ty) = close(body, ty);
+                assert_eq!(
+                    accepted(g, &[], body, ty),
+                    Some(if live { want_live } else { want_dead }),
+                    "hypotheses, term leaf {ln}, type leaf {tl}, the faces {} hold together: {chain:?}",
+                    if live { "can" } else { "cannot" }
+                );
+            }
         }
-    }
+        // the generator still makes both kinds in number
+        assert!(
+            live_towers > 1000 && dead_towers > 200,
+            "{live_towers} live, {dead_towers} dead"
+        );
+    });
+}
 
-    fn expr(&mut self, e: ExprId) {
-        let cst = self.cst;
-        if let Some(elements) = self.elements(e) {
-            self.open("list");
-            for element in elements {
-                self.sp();
-                match element {
-                    [Item::Paren { inner, .. }] => self.expr(*inner),
-                    [one] => self.item(one),
-                    several => {
-                        self.open("seq");
-                        for it in several {
-                            self.sp();
-                            self.item(it);
+// ---------------------------------------------------------------- junk
+
+/// t's children rebuilt by f, in the order of Terms::children_under.
+fn map_children(ts: &Terms, t: TmId, f: &mut dyn FnMut(TmId) -> TmId) -> TmId {
+    match ts.get(t) {
+        Tm::Var(_)
+        | Tm::Def(..)
+        | Tm::Type(_)
+        | Tm::Meta(_)
+        | Tm::DataTy(..)
+        | Tm::Elim(..)
+        | Tm::PathCon(..)
+        | Tm::RecordTy(..)
+        | Tm::Lit(_) => t,
+        Tm::Let(x, a, d, u) => {
+            let (a, d, u) = (f(a), f(d), f(u));
+            ts.add(Tm::Let(x, a, d, u))
+        }
+        Tm::The(a, u) => {
+            let (a, u) = (f(a), f(u));
+            ts.add(Tm::The(a, u))
+        }
+        Tm::App(a, u) => {
+            let (a, u) = (f(a), f(u));
+            ts.add(Tm::App(a, u))
+        }
+        Tm::Pi(x, a, b) => {
+            let (a, b) = (f(a), f(b));
+            ts.add(Tm::Pi(x, a, b))
+        }
+        Tm::Lam(x, b) => {
+            let b = f(b);
+            ts.add(Tm::Lam(x, b))
+        }
+        tm @ (Tm::RecTy(fs) | Tm::Rec(fs)) => {
+            let v: Vec<(Name, TmId)> = (0..fs.len())
+                .map(|k| {
+                    let (n, c) = ts.field(fs, k);
+                    (n, f(c))
+                })
+                .collect();
+            let fs2 = ts.fields(&v);
+            ts.add(if matches!(tm, Tm::RecTy(_)) {
+                Tm::RecTy(fs2)
+            } else {
+                Tm::Rec(fs2)
+            })
+        }
+        Tm::Proj(u, n) => {
+            let u = f(u);
+            ts.add(Tm::Proj(u, n))
+        }
+        Tm::Con(c, args) => {
+            let v: Vec<TmId> = (0..args.len()).map(|k| f(ts.arg(args, k))).collect();
+            let a2 = ts.args(&v);
+            ts.add(Tm::Con(c, a2))
+        }
+        _ => ts.map_shape(t, &mut |c, _| f(c)).unwrap_or(t),
+    }
+}
+
+fn replace_at(ts: &Terms, t: TmId, path: &[usize], new: TmId) -> TmId {
+    let Some((&first, rest)) = path.split_first() else {
+        return new;
+    };
+    let mut i = 0usize;
+    map_children(ts, t, &mut |c| {
+        let r = if i == first {
+            replace_at(ts, c, rest, new)
+        } else {
+            c
+        };
+        i += 1;
+        r
+    })
+}
+
+#[test]
+fn junk_is_refused_wherever_it_is_put() {
+    antt_terms::with_large_stack(|_| {
+        let c = session();
+        let g = &c.globals;
+        let ts = g.terms();
+        let z = ts.level(Level::constant(0));
+        // junk that fits nowhere but at its own sort. What stands at a position is read off its syntax; a variable may be
+        // of any sort, so it only gets `*`.
+        let junks = [
+            ("*", ts.add(Tm::Prf)),
+            ("0", ts.add(Tm::I0)),
+            ("⊤", ts.add(Tm::CofTop)),
+            ("Type 0", ts.add(Tm::Type(z))),
+        ];
+        let mut rng = Rng(0x7A7A);
+        let (mut mutants, mut undecided) = (0u32, 0u32);
+        for i in 0..g.defs().len() {
+            let def = g.def(DefId(i as u32)).expect("in range");
+            let Some(body) = def.body.term() else {
+                continue;
+            };
+            let names = def.level_names.to_vec();
+            for (part, root) in [("type", def.ty), ("body", body)] {
+                let mut paths: Vec<Vec<usize>> = Vec::new();
+                let mut work: Vec<(TmId, Vec<usize>)> = vec![(root, Vec::new())];
+                while let Some((x, p)) = work.pop() {
+                    if paths.len() >= 4000 {
+                        break;
+                    }
+                    for (k, (child, _)) in ts.children_under(x).into_iter().enumerate() {
+                        let mut q = p.clone();
+                        q.push(k);
+                        work.push((child, q));
+                    }
+                    paths.push(p);
+                }
+                for k in (1..paths.len()).rev() {
+                    paths.swap(k, rng.below(k + 1));
+                }
+                for p in paths.iter().take(40) {
+                    let mut at = root;
+                    for &k in p {
+                        at = ts.children_under(at)[k].0;
+                    }
+                    let here = ts.get(at);
+                    let is_var = matches!(here, Tm::Var(_));
+                    let is_dim = matches!(here, Tm::I0 | Tm::I1);
+                    let is_cof = matches!(
+                        here,
+                        Tm::CofEq(..) | Tm::CofAnd(..) | Tm::CofOr(..) | Tm::CofTop | Tm::CofBot
+                    );
+                    for (jn, j) in junks {
+                        let fits = match jn {
+                            "*" => matches!(here, Tm::Prf),
+                            "0" => is_var || is_dim,
+                            "⊤" => is_var || is_cof,
+                            _ => !(is_dim || is_cof),
+                        };
+                        if fits {
+                            continue;
                         }
-                        self.close();
-                    }
-                }
-            }
-            return self.close();
-        }
-        match cst.expr(self.inside(e)) {
-            Expr::Seq(items) => {
-                if items.len() == 1 {
-                    self.item(&items[0]);
-                } else {
-                    self.open("seq");
-                    for it in items {
-                        self.sp();
-                        self.item(it);
-                    }
-                    self.close();
-                }
-            }
-            Expr::Lam { binders, body, .. } => {
-                self.open("λ");
-                let (mut binders, mut body) = (binders, body);
-                loop {
-                    for b in binders {
-                        self.sp();
-                        self.lam_binder(b);
-                    }
-                    match cst.expr(self.inside(*body)) {
-                        Expr::Lam {
-                            binders: more,
-                            body: next,
-                            ..
-                        } if self.bare => (binders, body) = (more, next),
-                        _ => break,
-                    }
-                }
-                self.out.push_str(" . ");
-                self.expr(*body);
-                self.close();
-            }
-            Expr::Unfold { names, body, .. } => {
-                self.open("unfold");
-                for n in names {
-                    self.sp();
-                    self.tok(*n);
-                }
-                self.out.push_str(" in ");
-                self.expr(*body);
-                self.close();
-            }
-            Expr::Do(block) => {
-                self.open("do");
-                for s in &block.items {
-                    self.sp();
-                    match s {
-                        Stmt::Bind { binder, val, .. } => {
-                            self.open("← ");
-                            self.lam_binder(binder);
-                            self.sp();
-                            self.expr(*val);
-                            self.close();
+                        let m = replace_at(ts, root, p, j);
+                        let v = if part == "body" {
+                            accepted(g, &names, m, def.ty)
+                        } else {
+                            accepted(g, &names, body, m)
+                        };
+                        mutants += 1;
+                        match v {
+                            Some(false) => {}
+                            None => undecided += 1,
+                            Some(true) => panic!(
+                                "{}: {jn} at {part} path {p:?} is accepted: the kernel does not look there",
+                                def.name
+                            ),
                         }
-                        Stmt::Let { lhs, ty, val, .. } => {
-                            self.open("let ");
-                            match lhs {
-                                LetLhs::Name(t) => self.tok(*t),
-                                LetLhs::Instance(t) => {
-                                    self.open("instance ");
-                                    self.tok(*t);
-                                    self.close();
-                                }
-                                LetLhs::Tuple { elems, .. } => self.exprs("tuple", elems),
-                                LetLhs::Record { fields, .. } => {
-                                    self.record_fields("record", fields)
-                                }
-                            }
-                            if let Some((_, t)) = ty {
-                                self.out.push_str(" : ");
-                                self.expr(*t);
-                            }
-                            self.out.push_str(" = ");
-                            self.expr(*val);
-                            self.close();
-                        }
-                        Stmt::Expr(e) => self.expr(*e),
                     }
                 }
-                self.close();
-            }
-            Expr::Let {
-                lhs, ty, val, body, ..
-            } => {
-                self.open("let ");
-                match lhs {
-                    LetLhs::Name(t) => self.tok(*t),
-                    LetLhs::Instance(t) => {
-                        self.open("instance ");
-                        self.tok(*t);
-                        self.close();
-                    }
-                    LetLhs::Tuple { elems, .. } => self.exprs("tuple", elems),
-                    LetLhs::Record { fields, .. } => self.record_fields("record", fields),
-                }
-                if let Some((_, t)) = ty {
-                    self.out.push_str(" : ");
-                    self.expr(*t);
-                }
-                self.out.push_str(" = ");
-                self.expr(*val);
-                self.out.push_str(" in ");
-                self.expr(*body);
-                self.close();
-            }
-            Expr::Pi { binders, cod, .. } => {
-                self.open("Π");
-                self.binders(binders);
-                let mut cod = cod;
-                while let Expr::Pi {
-                    binders, cod: next, ..
-                } = cst.expr(self.inside(*cod))
-                    && self.bare
-                {
-                    self.binders(binders);
-                    cod = next;
-                }
-                self.sp();
-                self.expr(*cod);
-                self.close();
-            }
-            Expr::Arrow { dom, cod, .. } => {
-                self.open("→ ");
-                self.expr(*dom);
-                self.sp();
-                self.expr(*cod);
-                self.close();
             }
         }
-    }
-
-    fn record_fields(&mut self, head: &str, fields: &[RecField]) {
-        self.open(head);
-        for f in fields {
-            self.sp();
-            self.open("");
-            self.tok(f.name);
-            self.sp();
-            self.expr(f.val);
-            self.close();
-        }
-        self.close();
-    }
-
-    fn exprs(&mut self, head: &str, es: &[ExprId]) {
-        self.open(head);
-        for &e in es {
-            self.sp();
-            self.expr(e);
-        }
-        self.close();
-    }
-
-    fn item(&mut self, it: &Item) {
-        match it {
-            Item::Name(t)
-            | Item::QName(t)
-            | Item::Numeral(t)
-            | Item::Text(t)
-            | Item::Underscore(t)
-            | Item::Hole(t) => self.tok(*t),
-            Item::Proj(t) | Item::Times(t) | Item::I(t) | Item::F(t) => self.tok(*t),
-            Item::HoleFilled { inner, .. } => {
-                self.open("{!");
-                if let Some(e) = inner {
-                    self.sp();
-                    self.expr(*e);
-                }
-                self.out.push_str(" !}");
-                self.close();
-            }
-            Item::Syntax { open, body, close } => {
-                self.open("syntax ");
-                self.tok(*open);
-                self.tok(*body);
-                self.tok(*close);
-                self.close();
-            }
-            Item::SigmaBinder { binder, .. } => self.typed_binder("Σ", binder),
-            Item::Paren { inner: e, .. } | Item::Tail(e) if self.bare && self.is_a_tail(*e) => {
-                self.expr(*e)
-            }
-            Item::Paren { inner, .. }
-                if self.bare
-                    && matches!(self.cst.expr(self.inside(*inner)), Expr::Seq(it) if it.len() == 1) =>
-            {
-                self.expr(*inner)
-            }
-            Item::Paren { inner, .. } if self.elements(*inner).is_some() => self.expr(*inner),
-            Item::Paren { inner, .. } => {
-                self.open("paren ");
-                self.expr(*inner);
-                self.close();
-            }
-            Item::Action { inner, .. } => {
-                self.open("action ");
-                self.expr(*inner);
-                self.close();
-            }
-            Item::Tail(e) => {
-                self.open("tail ");
-                self.expr(*e);
-                self.close();
-            }
-            Item::Tuple { elems, .. } => self.exprs("tuple", elems),
-            Item::List { elems, .. } => self.exprs("list", elems),
-            Item::CofParen { cof, .. } => {
-                self.open("cof ");
-                self.cof(cof);
-                self.close();
-            }
-            Item::CofBrack { cof, .. } => {
-                self.open("[");
-                self.cof(cof);
-                self.out.push(']');
-                self.close();
-            }
-            Item::Sys(s) => {
-                self.open("sys");
-                for f in &s.faces {
-                    self.sp();
-                    self.open("");
-                    self.cof(&f.cof);
-                    self.out.push_str(" ↦ ");
-                    self.expr(f.body);
-                    self.close();
-                }
-                self.close();
-            }
-            Item::InstancePun { name, .. } => self.toks_list("instance", &[*name]),
-            Item::NamedArg {
-                open, name, val, ..
-            } => {
-                self.open(self.by(*open, "named"));
-                self.sp();
-                self.tok(*name);
-                self.sp();
-                self.expr(*val);
-                self.close();
-            }
-            Item::Levels { levels, .. } => {
-                self.open("levels");
-                for l in levels {
-                    self.sp();
-                    self.level(l);
-                }
-                self.close();
-            }
-            Item::RecordLit { fields, .. } => self.record_fields("record", fields),
-            Item::RecordUpdate { of, fields, .. } => {
-                self.open("update ");
-                self.expr(*of);
-                self.sp();
-                self.record_fields("record", fields);
-                self.close();
-            }
-            Item::RecTy { fields, .. } => self.record_fields("record-type", fields),
-            Item::Type { level, .. } => {
-                self.open("Type ");
-                self.level(level);
-                self.close();
-            }
-            Item::Coe {
-                kw,
-                r,
-                s,
-                line,
-                body,
-            } => {
-                let word = format!("{} ", self.toks.text(self.src, *kw));
-                self.open(&word);
-                self.expr(*r);
-                self.sp();
-                self.expr(*s);
-                self.sp();
-                self.line(line);
-                self.sp();
-                self.expr(*body);
-                self.close();
-            }
-            Item::Hcom {
-                r, s, cap, tubes, ..
-            } => {
-                self.open("hcom ");
-                self.expr(*r);
-                self.sp();
-                self.expr(*s);
-                self.sp();
-                self.expr(*cap);
-                self.sp();
-                self.tubes(tubes);
-                self.close();
-            }
-            Item::Com {
-                r,
-                s,
-                line,
-                cap,
-                tubes,
-                ..
-            } => {
-                self.open("com ");
-                self.expr(*r);
-                self.sp();
-                self.expr(*s);
-                self.sp();
-                self.line(line);
-                self.sp();
-                self.expr(*cap);
-                self.sp();
-                self.tubes(tubes);
-                self.close();
-            }
-            Item::Elim {
-                scrut,
-                motives,
-                cases,
-                ..
-            } => {
-                self.open("elim");
-                if let Some(s) = scrut {
-                    self.sp();
-                    self.expr(*s);
-                }
-                if let Some((_, ms)) = motives {
-                    self.sp();
-                    self.exprs("as", ms);
-                }
-                for c in &cases.cases {
-                    self.sp();
-                    self.open("case ");
-                    self.expr(c.lhs);
-                    self.sp();
-                    self.expr(c.body);
-                    self.close();
-                }
-                self.close();
-            }
-        }
-    }
-
-    fn line(&mut self, l: &Line) {
-        self.open("");
-        self.tok(l.name);
-        self.out.push_str(". ");
-        self.expr(l.body);
-        self.close();
-    }
-
-    fn tubes(&mut self, t: &Tubes) {
-        self.open("tubes");
-        for tb in &t.tubes {
-            self.sp();
-            self.open("");
-            self.cof(&tb.cof);
-            self.out.push_str(" ↦ ");
-            self.tok(tb.name);
-            self.out.push_str(". ");
-            self.expr(tb.body);
-            self.close();
-        }
-        self.close();
-    }
-
-    fn cof(&mut self, c: &Cof) {
-        match c {
-            Cof::Eq(a, _, b) => {
-                self.open("= ");
-                self.tok(dim_tok(*a));
-                self.sp();
-                self.tok(dim_tok(*b));
-                self.close();
-            }
-            Cof::Joined(a, op, b) => {
-                self.open("");
-                self.tok(*op);
-                self.sp();
-                self.cof(a);
-                self.sp();
-                self.cof(b);
-                self.close();
-            }
-            Cof::Forall { name, body, .. } => {
-                self.open("∀ ");
-                self.tok(*name);
-                self.sp();
-                self.cof(body);
-                self.close();
-            }
-            Cof::Paren { inner, .. } => {
-                self.open("paren ");
-                self.cof(inner);
-                self.close();
-            }
-            Cof::Var(t) => self.tok(*t),
-        }
-    }
-
-    fn level(&mut self, l: &Level) {
-        match l {
-            Level::Num(t) | Level::Var(t) => self.tok(*t),
-            Level::Plus(a, _, n) => {
-                self.open("+ ");
-                self.level(a);
-                self.sp();
-                self.tok(*n);
-                self.close();
-            }
-            Level::Max(a, _, b) => {
-                self.open("⊔ ");
-                self.level(a);
-                self.sp();
-                self.level(b);
-                self.close();
-            }
-            Level::Paren { inner, .. } => {
-                self.open("paren ");
-                self.level(inner);
-                self.close();
-            }
-        }
-    }
+        assert!(
+            mutants > 5000,
+            "only {mutants} mutants: the session has shrunk"
+        );
+        assert!(
+            undecided * 100 < mutants,
+            "{undecided} of {mutants} mutants hit a resource limit"
+        );
+    });
 }

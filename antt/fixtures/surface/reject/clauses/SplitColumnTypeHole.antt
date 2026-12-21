@@ -1,18 +1,19 @@
--- expect: reject [CannotInfer] h5
--- message: here `?0` is the hole at
--- code: match-needs-what-is-still-open h5
+-- expect: reject [Unsolved] countWith
+-- message: decided by countWith {B = ▢} with ▢ : Type ℓ
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A match reads its scrutinee's type in full, so a HOLE that stands for the index in the signature cannot be matched over: the match waits for it,
--- and what is left at the end is refused, the hole named by its place (matches §16.5, §16.6 (a)).
+-- An implicit that a recursive call leaves unwritten is a blank as at any application, decided only by what the call's text forces. Here nothing
+-- does: `λ b. zero` fits `B' → ℕ` for every `B'`. It is open at the body's end, and is asked for by its name (matches §9.7, §13.6).
+-- accept/clauses/StructuralCallInference has the blanks that are decided.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+infixr 5 ◌∷◌
+data List {ℓ} (A : Type ℓ) : Type ℓ where
+  []  : List A
+  ◌∷◌ : A → List A → List A
 
-abbrev h5 : (m : ℕ) → Vec ℕ ? → ℕ
-h5 m vnil = zero
-h5 m (vcons y ys) = y
+abbrev countWith {ℓ} : {A B : Type ℓ} → (B → ℕ) → List A → ℕ
+countWith w []       = zero
+countWith w (x ∷ xs) = suc (countWith (λ b. zero) xs)

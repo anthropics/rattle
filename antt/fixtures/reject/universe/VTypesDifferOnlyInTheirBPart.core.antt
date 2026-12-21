@@ -1,9 +1,7 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At i = 1 a V type is its B part (docs/kernel/universe.md "V types"), so two V types need equal B parts
--- whatever i is. A and e are used only at i = 0, where X @ i is C, so one e serves both types. X @ i and C
--- agree there and nowhere else: at i = 1 the two types are D and C.
+-- Two V types with one face at 0 differ if their bases differ off that face.
 
-bad : (A C D : Type 0) (X : Path (Type 0) C D) (e : Equiv {0} A C) (i : 𝕀) → V i A (X @ i) e → V i A C e
-bad = λ A C D X e (i : 𝕀) t. t
+t : (i : 𝕀) (C B0 B1 : Type 0) (e : Equiv {0} C B0) (p q : Path (Type 0) B0 B1) → V i C (p @ i) e → V i C (q @ i) e
+t = λ (i : 𝕀) C B0 B1 e p q x. x

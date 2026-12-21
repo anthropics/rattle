@@ -1,537 +1,287 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The proofs of `read_vectored_at` and `write_vectored_at`.
-from RattleGenerated.Prelude use ThisTarget
-mod Offsets {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    callee_floor, calls_down, rewriting_latest, scalars, typing_latest, with_plain
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
-    arguments_of, open_slice, slice_parts, slices_used
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain, may_call_system
-use Rattle.core.specs.Lemmas.Written
-from Rattle.core.specs.Lemmas.Written use fact_among, with_clause
-use Rattle.core.types {𝓁} as core_types
-use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.System.Io.Beside use beside_observed
-from Rattle.std.crate.proofs.System.Io.Steps {𝓁} use
-    AtMost, an_isize, as_result, decode_contract, file_is, is_false, may_rest, signed_decodes,
-    the_decode, to_decode
-from Rattle.std.crate.proofs.System.Io.Transfers {𝓁} use is_answer
-from Rattle.std.crate.proofs.System.Vectored.Calls {𝓁} use
-    a_readv, a_writev, head_of, readv_rule, writev_rule
-from Rattle.std.crate.proofs.System.Vectored.Filling {𝓁} use as_rooms
-from Rattle.std.crate.proofs.System.Vectored.Lists {𝓁} use both_parts, length_taken
-from Rattle.std.crate.proofs.System.Vectored.Steps {𝓁} use
-    after_read, front_places, it_reads, it_writes, known_item, len_row, len_use, mut_ptr_row,
-    mut_ptr_use, mut_slice, outlives_both, ptr_row, ptr_use, ref_slice, sent_from, the_usable,
-    to_usable, usable_contract, usize_is, wrote_at_most
-from Rattle.std.crate.proofs.System.Vectored.Types {𝓁} use is_mutable, is_shared
-use Rattle.std.crate.src
-from Rattle.std.specs.System.Io use Gathers, Scatters
-from Rattle.std.specs.System.Vectored use sizes, two_words
-use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsSystemCalls, makes_system_call
-from RattleDescriptions.Use {𝓁} use of_the_host, partial_only
-from RattleLanguage.Target use signed_word
-from RattleLanguage.Types use to_args
-from RattleOwnership.Model use left_of, number_of, right_of, unlisted
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use mut_name, mut_now, numbers_of
+-- A borrowed list, as the bytes of its items and of its buffers.
+mod Opening {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.std.specs.System.Vectored use fshared_item, listed_start, mutable_definition, two_words
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use step_to
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use Share, whole
+from RattleDenotation.Platform use Buffer
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, ptr, uninit
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
+from RattleOwnership.Formula {𝓁} use fpoints
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, own, shared
+from RattleOwnership.Model use Model, listed, number_of, unlisted
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.References use mut, mut_name, mut_now, numbers_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use
-    a_usize, first_value, other_values, pointer_of, slice_length, slice_start
+from RattleOwnership.Slice {𝓁} use Array, U8
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
+from RattleOwnership.Tokens use Token, halved
+from RattleOwnership.Values use type_size
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Typing use declared_variants, int_typed
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
-from RattleSep.Statements.Steps {𝓁} use assigning, receiving, returning, rewriting, typing
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, mono, ◌⨾◌
+from RattleSep.Operations.SystemCalls {𝓁} use Sent, nothing_sent
+from RattleSep.Script {𝓁} use putting_off, resuming
+from RattleSep.State.Buffers {𝓁} use AllFit, AllSpelled, all_sent, filled_in, incoming, outgoing
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, along, first, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.SystemCalls use at_offset, takes_buffers
-from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Proofs.Floors {𝓁} use same_floor
-from RattleStatements.Proofs.HostFacts {𝓁} use host_calls
-from RattleStatements.Proofs.Sessions {𝓁} use free_right, may_own, own_right
-from RattleStatements.Use {𝓁} use calls_partially
-from RattleTypes.Builtin.Owned {𝓁} use scalar_out
-from RattleTypes.Observing use observed_always, observed_possible
-from RattleTypes.Slice.References {𝓁} use ref_slice_out
-from RattleTyping.Givens {𝓁} use use_among
-from native.List use drop, length, length-map, take
-from std.Bool use false, true
-from std.List use [], map, ◌++◌, ◌∷◌
-from std.Option use none
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use offset_by
+from RattleTriples.Memory {𝓁} use bytes_at
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_open, mut_shape, opened_mut
+from RattleTypes.Builtin.Shared {𝓁} use read_close, read_open, readable
+from RattleTypes.Rules.Borrows {𝓁} use opened
+from RattleTypes.Slice {𝓁} use HasSlices
+from RattleTypes.Slice.Arrays {𝓁} use IsArrayAt
+from RattleTypes.Slice.Buffers {𝓁} use
+    AreNumbers, after_filling, array_bytes, byte_models, bytes_array, filled_numbers, open_bytes
+from RattleTypes.Slice.Elements {𝓁} use next_element, places, shared_places
+from RattleTypes.Slice.References {𝓁} use mut_array_facts
+from native.List use drop, get_or, length, length-map
+from std.List use List, [], map, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pushed : {A : Type 0} → A → (ℕ → A) → ℕ → A
+pushed x _ zero = x
+pushed _ rest (suc i) = rest i
+
+abbrev pub later : {A : Type 0} → (ℕ → A) → ℕ → A
+later f i = f (suc i)
+
+abbrev pub buffers_at : (starts : ℕ → Pointer) (sizes : List ℕ) → List Buffer
+buffers_at _ [] = []
+buffers_at starts (size ∷ rest) =
+    record { start = listed_start (starts 0) size; size = size } ∷ buffers_at (later starts) rest
+
+abbrev pub room_size : Model → ℕ
+room_size m = length (numbers_of (mut_now m))
+
+abbrev pub refilled : List Model → (old : ℕ → Bytes) (received : List (List ℕ)) → List Model
+refilled [] _ _ = []
+refilled (m ∷ rest) old received =
+    let bytes = after_filling (room_size m) (old 0) (get_or received 0 []) in
+    mut (mut_name m) (listed (byte_models (room_size m) bytes))
+    ∷ refilled rest (later old) (drop 1 received)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub io-vectored-write_vectored_at-by_hand : goals.io-vectored-write_vectored_at
-  io-vectored-write_vectored_at-by_hand G B x uses _ granted =
-      let has = use_among G B.callees goals.io-vectored-write_vectored_at-uses uses in
-      let fact = fact_among G B.callees goals.io-vectored-write_vectored_at-uses uses in
-      let K = known_by G B.callees goals.io-vectored-write_vectored_at-uses uses in
-      let instance builtins = G.runtime.builtins in
-      let instance slices =
-        slices_used G B.callees goals.io-vectored-write_vectored_at-uses uses refl in
-      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
-      let can = fact (makes_system_call "pwritev" (takes_buffers false at_offset)) refl in
-      implementing_plain src.io-vectored-write_vectored_at []
-        contracts.io-vectored-write_vectored_at-contract none B x K refl refl
-        λ no_limit (a, _) τ t lasts suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let T = types.io-vectored-IoSlice-name (a.ghost.0 1)
-          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
-          let file = number_of (left_of a.models)
-          let offset = number_of (left_of (right_of (right_of a.models)))
-          let head = head_of "pwritev" at_offset file offset 0
-          let v = first_value (other_values a.values)
-          let m = left_of (right_of a.models)
-          let p = pointer_of (slice_start v)
-          have [ "pre" ] [ "arguments", "requires" ] itself
-          have [] [ "permit" ] itself
-          have [ "arguments" ] [ "file", "list", "offset", "_" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          let partly = is_false B.wanted.is_total (z.1).1
-          a_file ← typing 0 refl
-          is_file ← learn [ "file" ] (scalar_out _ _ _)
-          rewriting 0 refl (file_is a_file is_file)
-          an_offset ← typing 2 refl
-          is_offset ← learn [ "offset" ] (scalar_out _ _ _)
-          rewriting 2 refl (usize_is {count = offset} an_offset is_offset refl)
-          typed ← typing 1 refl
-          rewriting 1 refl
-              (slice_parts
-                (declared_variants (K.has_types core_types.slice-RefSlice-head.id _ refl)
-                  (to_args [ concrete_of T ]) refl)
-                typed).0
-          is ← obtain "list" (ref_slice_out (ref_slice (concrete_of T)) (a.ghost.0 0) T m v)
-          have [ "list" ] [ "list" ] (front_places T (a.ghost.0 0) 1024 p (unlisted m))
-          _ ←
-              invoking τ t
-                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          _ ←
-              invoking τ t
-                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
-                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
-          count ← obtain "count" itself
-          have [ "count" ] [ "count", "least" ] itself
-          least ← learn [ "least" ] (Written.observed_possible _)
-          is_count ← learn [ "count" ] (scalar_out _ _ _)
-          a_count ← typing_latest refl
-          let is_usable : number_of count ≡ length (sent_from 1024 head m) =
-              omega only (least.1, is.0.1, length_taken 1024 (unlisted m),
-                length-map (take 1024 (unlisted m)) numbers_of)
-          rewriting_latest refl (usize_is a_count is_count is_usable)
-          _ ←
-              invoking τ t
-                (ptr_row G B partial_only (concrete_of T) (has (ptr_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          answer ←
-              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
-                writev_rule (may_call_system B.wanted _) can T τ
-                  (free_right λ call. granted.calls call refl) file offset 0 omega p
-                  (take 1024 (unlisted m))
-                  (known_item K types.io-vectored-IoSlice-head.id refl refl)
-                  (is_shared (has contracts.io-vectored-IoSlice-ownership refl) (arguments_of T))
-                  outer inner (may_rest B t suits (z.1).1) (omega only (is_usable, least.1))
-                  λ _ _ _. tt)
-          r ← obtain "after" itself
-          have [ "after" ] [ "permit", "alive", "thread" ] itself
-          receiving refl refl (int_typed _ answer r.1)
-          w ←
-              invoking τ t
-                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
-                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.2) r.1)
-          result ← obtain "result" itself
-          have [ "result" ] [ "result", "decoded" ] itself
-          found ← learn [ "decoded" ] (Written.observed_possible _)
-          let is_result =
-              found.1
-              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.1)
-          let few = subst (AtMost _) (sym is_result) (wrote_at_most 1024 head m answer r.2)
-          past_copies refl
-          returning refl
-          leaving [ "result" ] refl (choosing _ result (with_clause λ _. few))
+  as_listed : (q : Share) (p : Pointer) (size : ℕ) (bytes : Bytes)
+      → bytes_at q p size bytes ⊢ bytes_at q (listed_start p size) size bytes
+  unfolding bytes_at
+  as_listed _ _ zero _ = itself
+  as_listed _ _ (suc _) _ = itself
 
-  pub io-vectored-write_vectored_at-io-by_hand : goals.io-vectored-write_vectored_at-io
-  io-vectored-write_vectored_at-io-by_hand G B x uses _ _ =
-      let has = use_among G B.callees goals.io-vectored-write_vectored_at-uses uses in
-      let fact = fact_among G B.callees goals.io-vectored-write_vectored_at-uses uses in
-      let K = known_by G B.callees goals.io-vectored-write_vectored_at-uses uses in
-      let instance builtins = G.runtime.builtins in
-      let instance slices =
-        slices_used G B.callees goals.io-vectored-write_vectored_at-uses uses refl in
-      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
-      let can = fact (makes_system_call "pwritev" (takes_buffers false at_offset)) refl in
-      implementing_plain src.io-vectored-write_vectored_at []
-        contracts.io-vectored-write_vectored_at-io-contract none B x K refl refl
-        λ no_limit (a, _) τ t lasts suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let T = types.io-vectored-IoSlice-name (a.ghost.0 1)
-          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
-          let file = number_of (left_of a.models)
-          let offset = number_of (left_of (right_of (right_of a.models)))
-          let head = head_of "pwritev" at_offset file offset 0
-          let v = first_value (other_values a.values)
-          let m = left_of (right_of a.models)
-          let p = pointer_of (slice_start v)
-          have [ "pre" ] [ "arguments", "requires", "permit" ] itself
-          have [ "arguments" ] [ "file", "list", "offset", "_" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          let partly = is_false B.wanted.is_total (z.1).1
-          a_file ← typing 0 refl
-          is_file ← learn [ "file" ] (scalar_out _ _ _)
-          rewriting 0 refl (file_is a_file is_file)
-          an_offset ← typing 2 refl
-          is_offset ← learn [ "offset" ] (scalar_out _ _ _)
-          rewriting 2 refl (usize_is {count = offset} an_offset is_offset refl)
-          typed ← typing 1 refl
-          rewriting 1 refl
-              (slice_parts
-                (declared_variants (K.has_types core_types.slice-RefSlice-head.id _ refl)
-                  (to_args [ concrete_of T ]) refl)
-                typed).0
-          is ← obtain "list" (ref_slice_out (ref_slice (concrete_of T)) (a.ghost.0 0) T m v)
-          have [ "list" ] [ "list" ] (front_places T (a.ghost.0 0) 1024 p (unlisted m))
-          _ ←
-              invoking τ t
-                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          _ ←
-              invoking τ t
-                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
-                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
-          count ← obtain "count" itself
-          have [ "count" ] [ "count", "least" ] itself
-          least ← learn [ "least" ] (Written.observed_possible _)
-          is_count ← learn [ "count" ] (scalar_out _ _ _)
-          a_count ← typing_latest refl
-          let is_usable : number_of count ≡ length (sent_from 1024 head m) =
-              omega only (least.1, is.0.1, length_taken 1024 (unlisted m),
-                length-map (take 1024 (unlisted m)) numbers_of)
-          rewriting_latest refl (usize_is a_count is_count is_usable)
-          _ ←
-              invoking τ t
-                (ptr_row G B partial_only (concrete_of T) (has (ptr_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          answer ←
-              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
-                writev_rule (may_call_system B.wanted _) can T τ (own_right x.1 (a.ghost.1).1)
-                  file offset 0 omega p (take 1024 (unlisted m))
-                  (known_item K types.io-vectored-IoSlice-head.id refl refl)
-                  (is_shared (has contracts.io-vectored-IoSlice-ownership refl) (arguments_of T))
-                  outer inner (may_rest B t suits (z.1).1) (omega only (is_usable, least.1))
-                  λ received answer counts.
-                    may_own x.1 (a.ghost.1).1
-                      (Gathers head.name file head.options (take 1024 (map numbers_of (unlisted m)))
-                        (a.ghost.1).1)
-                      (λ it own. z.1.0.1 it (record { lower = own })) _
-                      (it_writes 1024 head m received answer (a.ghost.1).1 counts))
-          r ← obtain "after" itself
-          have [ "after" ] [ "permit", "alive", "thread" ] itself
-          receiving refl refl (int_typed _ answer r.1)
-          w ←
-              invoking τ t
-                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
-                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.2) r.1)
-          result ← obtain "result" itself
-          have [ "result" ] [ "result", "decoded" ] itself
-          found ← learn [ "decoded" ] (Written.observed_possible _)
-          let is_result =
-              found.1
-              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.1)
-          let few = subst (AtMost _) (sym is_result) (wrote_at_most 1024 head m answer r.2)
-          past_copies refl
-          returning refl
-          leaving [ "result", "permit" ] refl (
-              choosing _ (result, w)
-                (mono (give refl) (
-                  add_emp
-                  ⨾ mono (observed_always λ _. tt) (
-                      choosing _ _
-                        (with_plain λ _. record {
-                          lower = record {
-                            plain = few;
-                            io = (it_writes 1024 head m r.0 answer (a.ghost.1).1 r.2, is_result);
-                          };
-                        })))))
+  from_listed : (q : Share) (p : Pointer) (size : ℕ) (bytes : Bytes)
+      → bytes_at q (listed_start p size) size bytes ⊢ bytes_at q p size bytes
+  unfolding bytes_at
+  from_listed _ _ zero _ = itself
+  from_listed _ _ (suc _) _ = itself
 
-  pub io-vectored-read_vectored_at-by_hand : goals.io-vectored-read_vectored_at
-  io-vectored-read_vectored_at-by_hand G B x uses _ granted =
-      let has = use_among G B.callees goals.io-vectored-read_vectored_at-uses uses in
-      let fact = fact_among G B.callees goals.io-vectored-read_vectored_at-uses uses in
-      let K = known_by G B.callees goals.io-vectored-read_vectored_at-uses uses in
-      let instance builtins = G.runtime.builtins in
-      let instance slices =
-        slices_used G B.callees goals.io-vectored-read_vectored_at-uses uses refl in
-      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
-      let can = fact (makes_system_call "preadv" (takes_buffers true at_offset)) refl in
-      implementing_plain src.io-vectored-read_vectored_at []
-        contracts.io-vectored-read_vectored_at-contract none B x K refl refl
-        λ no_limit (a, _) τ t lasts suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let T = types.io-vectored-IoSliceMut-name (a.ghost.0 1)
-          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
-          let file = number_of (left_of a.models)
-          let offset = number_of (left_of (right_of (right_of a.models)))
-          let head = head_of "preadv" at_offset file offset 0
-          let v = first_value (other_values a.values)
-          let m = left_of (right_of a.models)
-          let p = pointer_of (slice_start v)
-          have [ "pre" ] [ "arguments", "requires" ] itself
-          have [] [ "permit" ] itself
-          have [ "arguments" ] [ "file", "list", "offset", "_" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          let partly = is_false B.wanted.is_total (z.1).1
-          a_file ← typing 0 refl
-          is_file ← learn [ "file" ] (scalar_out _ _ _)
-          rewriting 0 refl (file_is a_file is_file)
-          an_offset ← typing 2 refl
-          is_offset ← learn [ "offset" ] (scalar_out _ _ _)
-          rewriting 2 refl (usize_is {count = offset} an_offset is_offset refl)
-          typed ← typing 1 refl
-          rewriting 1 refl
-              (slice_parts
-                (declared_variants (K.has_types core_types.slice-MutSlice-head.id _ refl)
-                  (to_args [ concrete_of T ]) refl)
-                typed).0
-          update [ "list", "alive" ] [ "list" ]
-              (open_slice (mut_slice (concrete_of T)) τ T m v outer)
-          is ← obtain "list" itself
-          have [ "list" ] [ "list", "alive" ] itself
-          let models = unlisted (mut_now m)
-          assigning refl
-          assigning refl
-          assigning refl
-          _ ←
-              invoking τ t
-                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          _ ←
-              invoking τ t
-                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
-                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
-          count ← obtain "count" itself
-          have [ "count" ] [ "count", "least" ] itself
-          least ← learn [ "least" ] (Written.observed_possible _)
-          is_count ← learn [ "count" ] (scalar_out _ _ _)
-          a_count ← typing_latest refl
-          let is_usable : number_of count ≡ length (take 1024 models) =
-              omega only (least.1, is.0.1, length_taken 1024 models)
-          rewriting_latest refl (usize_is a_count is_count is_usable)
-          assigning refl
-          assigning refl
-          assigning refl
-          _ ←
-              invoking τ t
-                (mut_ptr_row G B partial_only (concrete_of T) (has (mut_ptr_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (mut_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          answer ←
-              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
-                readv_rule (may_call_system B.wanted _) can T τ
-                  (free_right λ call. granted.calls call refl) file offset 0 omega p
-                  (slice_length v) (mut_name m) (mut_now m) (take 1024 models) (drop 1024 models)
-                  (known_item K types.io-vectored-IoSliceMut-head.id refl refl)
-                  (is_mutable (has contracts.io-vectored-IoSliceMut-ownership refl)
-                    (arguments_of T))
-                  outer inner (may_rest B t suits (z.1).1) (both_parts 1024 models) is.0.1 is.1
-                  (omega only (is_usable, least.1)) λ _ _ _ _. tt)
-          r ← obtain "after" itself
-          have [ "after" ] [ "permit", "ends", "alive", "thread" ] itself
-          receiving refl refl (int_typed _ answer r.2)
-          w ←
-              invoking τ t
-                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
-                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.3.counts) r.2)
-          result ← obtain "result" itself
-          have [ "result" ] [ "result", "decoded" ] itself
-          found ← learn [ "decoded" ] (Written.observed_possible _)
-          let is_result =
-              found.1
-              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.2)
-          past_copies refl
-          returning refl
-          leaving [ "result", "ends" ] refl (
-              choosing _ result (
-                beside_observed _ _ λ π ends.
-                  let (same, few, _) = after_read 1024 head π m is.0.0 r.3 ends in
-                  record {
-                    lower = record {
-                      same_rooms = same;
-                      at_most = subst (AtMost _) (sym is_result) few;
-                    };
-                  }))
+  abbrev pub items_at : Concrete → (shares : ℕ → Share) → Pointer → List Buffer → Assertion
+  items_at _ _ _ [] = emp
+  items_at c shares p (it ∷ rest) =
+      points c (shares 0) p (two_words c it.start it.size)
+      ∗ items_at c (later shares) (offset_by p (type_size c)) rest
 
-  pub io-vectored-read_vectored_at-io-by_hand : goals.io-vectored-read_vectored_at-io
-  io-vectored-read_vectored_at-io-by_hand G B x uses _ _ =
-      let has = use_among G B.callees goals.io-vectored-read_vectored_at-uses uses in
-      let fact = fact_among G B.callees goals.io-vectored-read_vectored_at-uses uses in
-      let K = known_by G B.callees goals.io-vectored-read_vectored_at-uses uses in
-      let instance builtins = G.runtime.builtins in
-      let instance slices =
-        slices_used G B.callees goals.io-vectored-read_vectored_at-uses uses refl in
-      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
-      let can = fact (makes_system_call "preadv" (takes_buffers true at_offset)) refl in
-      implementing_plain src.io-vectored-read_vectored_at []
-        contracts.io-vectored-read_vectored_at-io-contract none B x K refl refl
-        λ no_limit (a, _) τ t lasts suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let T = types.io-vectored-IoSliceMut-name (a.ghost.0 1)
-          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
-          let file = number_of (left_of a.models)
-          let offset = number_of (left_of (right_of (right_of a.models)))
-          let head = head_of "preadv" at_offset file offset 0
-          let v = first_value (other_values a.values)
-          let m = left_of (right_of a.models)
-          let p = pointer_of (slice_start v)
-          have [ "pre" ] [ "arguments", "requires", "permit" ] itself
-          have [ "arguments" ] [ "file", "list", "offset", "_" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          let partly = is_false B.wanted.is_total (z.1).1
-          a_file ← typing 0 refl
-          is_file ← learn [ "file" ] (scalar_out _ _ _)
-          rewriting 0 refl (file_is a_file is_file)
-          an_offset ← typing 2 refl
-          is_offset ← learn [ "offset" ] (scalar_out _ _ _)
-          rewriting 2 refl (usize_is {count = offset} an_offset is_offset refl)
-          typed ← typing 1 refl
-          rewriting 1 refl
-              (slice_parts
-                (declared_variants (K.has_types core_types.slice-MutSlice-head.id _ refl)
-                  (to_args [ concrete_of T ]) refl)
-                typed).0
-          update [ "list", "alive" ] [ "list" ]
-              (open_slice (mut_slice (concrete_of T)) τ T m v outer)
-          is ← obtain "list" itself
-          have [ "list" ] [ "list", "alive" ] itself
-          let models = unlisted (mut_now m)
-          assigning refl
-          assigning refl
-          assigning refl
-          _ ←
-              invoking τ t
-                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          _ ←
-              invoking τ t
-                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
-                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
-          count ← obtain "count" itself
-          have [ "count" ] [ "count", "least" ] itself
-          least ← learn [ "least" ] (Written.observed_possible _)
-          is_count ← learn [ "count" ] (scalar_out _ _ _)
-          a_count ← typing_latest refl
-          let is_usable : number_of count ≡ length (take 1024 models) =
-              omega only (least.1, is.0.1, length_taken 1024 models)
-          rewriting_latest refl (usize_is a_count is_count is_usable)
-          assigning refl
-          assigning refl
-          assigning refl
-          _ ←
-              invoking τ t
-                (mut_ptr_row G B partial_only (concrete_of T) (has (mut_ptr_use partial_only) refl)
-                  (partly, same_floor (callee_floor B 1)))
-                (two_words (mut_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
-                (passed_on B t _ suits) (calls_down B 1) itself
-          is_field ← obtain "field" itself
-          rewriting_latest refl is_field
-          answer ←
-              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
-                readv_rule (may_call_system B.wanted _) can T τ (own_right x.1 (a.ghost.1).1) file
-                  offset 0 omega p (slice_length v) (mut_name m) (mut_now m) (take 1024 models)
-                  (drop 1024 models) (known_item K types.io-vectored-IoSliceMut-head.id refl refl)
-                  (is_mutable (has contracts.io-vectored-IoSliceMut-ownership refl)
-                    (arguments_of T))
-                  outer inner (may_rest B t suits (z.1).1) (both_parts 1024 models) is.0.1 is.1
-                  (omega only (is_usable, least.1))
-                  λ received answer old was.
-                    may_own x.1 (a.ghost.1).1
-                      (Scatters head.name file head.options
-                        (sizes (take 1024 (as_rooms z.0 models))) (a.ghost.1).1)
-                      (λ it own. z.1.0.1 it (record { lower = own })) _
-                      (it_reads 1024 head z.0 m [] received answer old (a.ghost.1).1 was))
-          r ← obtain "after" itself
-          have [ "after" ] [ "permit", "ends", "alive", "thread" ] itself
-          receiving refl refl (int_typed _ answer r.2)
-          w ←
-              invoking τ t
-                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
-                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.3.counts) r.2)
-          result ← obtain "result" itself
-          have [ "result" ] [ "result", "decoded" ] itself
-          found ← learn [ "decoded" ] (Written.observed_possible _)
-          let is_result =
-              found.1
-              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.2)
-          past_copies refl
-          returning refl
-          leaving [ "result", "permit", "ends" ] refl (
-              choosing _ (result, w)
-                (mono (give refl) (
-                  add_emp
-                  ⨾ mono (observed_always λ _. tt) (
-                      choosing _ _ (
-                        beside_observed _ _ λ π ends.
-                          let (same, few, starts) = after_read 1024 head π m is.0.0 r.3 ends in
-                          record {
-                            lower = record {
-                              plain = record {
-                                same_rooms = same;
-                                at_most = subst (AtMost _) (sym is_result) few;
-                              };
-                              io = (it_reads 1024 head π m [] r.0 answer r.1 (a.ghost.1).1 r.3,
-                                  starts, is_result);
-                            };
-                          })))))
+  abbrev pub shared_view : Concrete → (κ β : Lifetime) → Model → Pointer → Assertion
+  shared_view c κ β m p = exists λ v. readable c β p v ∗ mean (fshared_item c κ m v)
+
+  abbrev pub IsShared : Name → Lifetime → Type (𝓁 + 1)
+  IsShared T κ =
+      (β : Lifetime) (τ : Token) (m : Model) (p : Pointer)
+      → τ.lifetime ⊑ β
+      → shared T β m p ∗ alive τ ⇛ shared_view (concrete_of T) κ β m p ∗ alive τ
+
+  pub record IsMutable (T : Name) (κ : Lifetime) : Type (𝓁 + 1) where
+    pub opens : (m : Model) (v : Value)
+        → own T m v ⊢ mean ((mutable_definition (concrete_of T) κ).owned m v)
+    pub closes : (m : Model) (v : Value)
+        → mean ((mutable_definition (concrete_of T) κ).owned m v) ⊢ own T m v
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃slices : HasSlices⦄ where
+  -- ---- To write
+
+  pub record Sending (contents : List (List ℕ)) : Type 0 where
+    pub starts : ℕ → Pointer
+    pub shares : ℕ → Share
+    pub sent : ℕ → Sent
+    pub spelled : AllSpelled (buffers_at starts (map length contents)) sent
+    pub are_sent : all_sent (buffers_at starts (map length contents)) sent ≡ contents
+
+  abbrev pub to_send :
+      {contents : List (List ℕ)} → Concrete → Pointer → Sending contents → Assertion
+  to_send {contents} c p it =
+      let buffers = buffers_at it.starts (map length contents) in
+      items_at c it.shares p buffers ∗ outgoing buffers it.sent
+
+  pub open_sent : {κ β : Lifetime} (T : Name)
+      → IsShared T κ
+      → (models : List Model) (τ : Token) (p : Pointer) → τ.lifetime ⊑ β
+      → τ.lifetime ⊑ κ
+      → shared_places T β p models ∗ alive τ
+        ⇛ exists λ (it : Sending (map numbers_of models)).
+          to_send (concrete_of T) p it
+          ∗ step_to (world emp) (to_send (concrete_of T) p it) (alive τ)
+  open_sent _ _ [] _ p _ _ =
+      let it : Sending [] = record {
+        starts = λ _. p;
+        shares = λ _. whole;
+        sent = nothing_sent;
+        spelled = tt;
+        are_sent = refl;
+      } in
+      entailed (choosing _ it (mono add_emp (putting_off _ (emp ∗ emp) (entailed (first _)))))
+  open_sent {κ} {β} T looks (m ∷ rest) τ p outer inner = by do
+    let c = concrete_of T
+    let σ = halved (halved τ)
+    let size = length (numbers_of m)
+    begin [ "items", "alive" ]
+    have [ "items" ] [ "item", "rest" ] itself
+    have [ "alive" ] [ "alive", "for rest" ] (alive_split τ)
+    have [ "alive" ] [ "alive", "for bytes" ] (alive_split (halved τ))
+    update [ "item", "alive" ] [ "item", "alive" ] (looks β σ m p outer)
+    v ← obtain "item" itself
+    have [ "item" ] [ "item", "slice" ] itself
+    z ← obtain "slice" itself
+    let start = z.0
+    update [ "slice", "for bytes" ] [ "bytes" ] (open_bytes σ start z.1 m inner)
+    xs ← obtain "bytes" itself
+    have [ "bytes" ] [ "bytes", "bytes back" ] (mono (as_listed xs.0 start size xs.1) itself)
+    let w = two_words c (listed_start start size) size
+    let is : v ≡ w = sym z.2 ∙ ap (λ n. two_words c (listed_start start n) n) (sym xs.3)
+    have [ "item" ] [ "item" ] (along (readable c β p) is)
+    update [ "item", "alive" ] [ "item" ] (read_open emp σ c p w outer)
+    q ← obtain "item" itself
+    have [ "item" ] [ "item back", "item" ] itself
+    update [ "rest", "for rest" ] [ "rest" ]
+        (open_sent T looks rest (halved τ) (next_element T p) outer inner)
+    others ← obtain "rest" itself
+    have [ "rest" ] [ "rest", "rest back" ] itself
+    have [ "rest" ] [ "items", "buffers" ] itself
+    let it : Sending (map numbers_of (m ∷ rest)) = record {
+      starts = pushed start others.starts;
+      shares = pushed q others.shares;
+      sent = pushed (record { share = xs.0; bytes = xs.1; numbers = numbers_of m }) others.sent;
+      spelled = (refl, xs.2, others.spelled);
+      are_sent = ap (numbers_of m ∷◌) others.are_sent;
+    }
+    let Back =
+        opened β (fpoints c q p w) σ
+        ∗ step_to (world emp) (bytes_at xs.0 start size xs.1) (alive σ)
+        ∗ step_to (world emp) (to_send c (next_element T p) others) (alive (halved τ))
+    let closing : Back ∗ to_send c p it ⇛ alive τ = by do
+      begin [ "back", "items", "buffers" ]
+      have [ "back" ] [ "item back", "bytes back", "rest back" ] itself
+      have [ "items" ] [ "item", "items" ] itself
+      have [ "buffers" ] [ "bytes", "buffers" ] (mono (from_listed xs.0 start size xs.1) itself)
+      update [ "item back", "item" ] [ "a" ] (read_close emp β σ (fpoints c q p w))
+      update [ "bytes back", "bytes" ] [ "b" ] (resuming _)
+      update [ "rest back", "items", "buffers" ] [ "rest" ] (resuming _)
+      have [ "a", "b" ] [ "alive" ] (alive_join (halved τ))
+      finish [ "alive", "rest" ] (alive_join τ)
+    have [ "item back", "bytes back", "rest back" ] [ "back" ]
+        (putting_off Back (to_send c p it) closing)
+    have [ "item", "items" ] [ "items" ] itself
+    have [ "items", "bytes", "buffers" ] [ "lent" ] itself
+    finish [ "lent", "back" ] (choosing _ it itself)
+
+  -- ---- To read
+
+  abbrev pub AreArrays : List Model → (starts : ℕ → Pointer) (old : ℕ → Bytes) → Type 0
+  AreArrays [] _ _ = Unit {0}
+  AreArrays (m ∷ rest) starts old =
+      AreNumbers (room_size m) (old 0)
+      × IsArrayAt U8 (room_size m) (starts 0)
+      × AreArrays rest (later starts) (later old)
+
+  abbrev pub opened_rooms : Lifetime → Token → List Model → (starts : ℕ → Pointer) → Assertion
+  opened_rooms _ τ [] _ = alive τ
+  opened_rooms κ τ (m ∷ rest) starts =
+      opened_mut κ (Array U8 (room_size m)) (mut_name m) (ptr (starts 0)) (halved τ)
+      ∗ opened_rooms κ (halved τ) rest (later starts)
+
+  mod _ {κ : Lifetime} (T : Name) (is_mutable : IsMutable T κ) where
+    pub open_rooms : (models : List Model) (τ : Token) (p : Pointer)
+        → τ.lifetime ⊑ κ
+        → places T p models ∗ alive τ
+          ⇛ exists λ (z : (starts : ℕ → Pointer) × (old : ℕ → Bytes) × AreArrays models starts old).
+            let buffers = buffers_at z.0 (map room_size models) in
+            items_at (concrete_of T) (λ _. whole) p buffers
+            ∗ incoming buffers z.1
+            ∗ opened_rooms κ τ models z.0
+    open_rooms [] _ p _ = entailed (choosing _ (λ _. p, λ _ _. uninit, tt) add_emp)
+    open_rooms (m ∷ rest) τ p lasts = by do
+      let c = concrete_of T
+      let size = room_size m
+      let now = mut (mut_name m) (mut_now m)
+      begin [ "items", "alive" ]
+      have [ "items" ] [ "item", "rest" ] itself
+      have [ "alive" ] [ "alive", "for rest" ] (alive_split τ)
+      v ← obtain "item" itself
+      have [ "item" ] [ "item", "slice" ] itself
+      z ← obtain "slice" (is_mutable.opens m v)
+      is_mut ← learn [ "slice" ] (mut_shape κ (Array U8 z.1) m (ptr z.0))
+      have [ "slice" ] [ "slice" ] (along (λ x. own (Mut κ (Array U8 z.1)) x (ptr z.0)) is_mut)
+      update [ "slice", "alive" ] [ "slice" ]
+          (mut_array_facts emp (halved τ) U8 z.1 (mut_name m) (mut_now m) (ptr z.0) lasts)
+      facts ← obtain "slice" itself
+      let is_size : z.1 ≡ size = sym (length-map (unlisted (mut_now m)) number_of ∙ facts.0.1)
+      have [ "slice" ] [ "slice" ]
+          (mono (along (λ n. own (Mut κ (Array U8 n)) now (ptr z.0)) is_size) itself)
+      have [ "item" ] [ "item" ] (
+          along (points c whole p) (sym z.2 ∙ ap (λ n. two_words c (listed_start z.0 n) n) is_size))
+      update [ "slice" ] [ "opened", "bytes" ]
+          (mut_open emp (halved τ) (Array U8 size) (mut_name m) (mut_now m) (ptr z.0) lasts)
+      xs ← obtain "bytes" (array_bytes size (mut_now m) z.0)
+      update [ "rest", "for rest" ] [ "rest" ] (open_rooms rest (halved τ) (next_element T p) lasts)
+      others ← obtain "rest" itself
+      have [ "rest" ] [ "items", "buffers", "others" ] itself
+      have [ "item", "items" ] [ "items" ] itself
+      have [ "bytes", "buffers" ] [ "buffers" ] (mono (as_listed whole z.0 size xs.0) itself)
+      finish [ "items", "buffers", "opened", "others" ]
+          (choosing _ (pushed z.0 others.0, pushed xs.0 others.1, (xs.2, xs.3, others.2)) itself)
+
+    pub close_rooms :
+        (models : List Model) (τ : Token) (p : Pointer) (starts : ℕ → Pointer) (old : ℕ → Bytes)
+        (received : List (List ℕ))
+        → AreArrays models starts old
+        → let buffers = buffers_at starts (map room_size models) in
+          AllFit buffers received
+          → items_at (concrete_of T) (λ _. whole) p buffers
+              ∗ filled_in buffers old received
+              ∗ opened_rooms κ τ models starts
+            ⇛ places T p (refilled models old received) ∗ alive τ
+    close_rooms [] _ _ _ _ _ _ _ = entailed (second _)
+    close_rooms (m ∷ rest) τ p starts old received arrays fit = by do
+      let size = room_size m
+      let got = get_or received 0 []
+      let bytes = after_filling size (old 0) got
+      let new = listed (byte_models size bytes)
+      let v = two_words (concrete_of T) (listed_start (starts 0) size) size
+      begin [ "items", "buffers", "opened", "others" ]
+      have [ "items" ] [ "item", "items" ] itself
+      have [ "buffers" ] [ "bytes", "buffers" ] itself
+      have [ "bytes" ] [ "bytes" ] (
+          from_listed whole (starts 0) size bytes
+          ⨾ bytes_array bytes arrays.1 (filled_numbers size (old 0) got arrays.0))
+      update [ "opened", "bytes" ] [ "slice", "alive" ]
+          (mut_close emp κ (halved τ) (Array U8 size) (mut_name m) new (ptr (starts 0)))
+      have [ "slice" ] [ "slice" ]
+          (choosing _ (starts 0, size, refl) itself ⨾ is_mutable.closes (mut (mut_name m) new) v)
+      update [ "items", "buffers", "others" ] [ "rest", "for rest" ] (
+          close_rooms rest (halved τ) (next_element T p) (later starts) (later old)
+            (drop 1 received) arrays.2 fit.2)
+      have [ "item", "slice" ] [ "item" ] itself
+      have [ "item", "rest" ] [ "items" ] itself
+      finish [ "items", "alive", "for rest" ]
+          (mono (mono (choosing _ v itself) itself) (alive_join τ))

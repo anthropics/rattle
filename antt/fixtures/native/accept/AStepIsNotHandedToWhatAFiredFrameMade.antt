@@ -1,29 +1,41 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `pick three` is computed twice, by head forms and by layers. The match fires on `1 + 2`, and both roads meet at one call of `g`.
--- If the second road were handed the first one's result, that call would unfold to itself.
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+-- A call of a native operation is stuck until its arguments are numerals, so a comparison that meets one while an argument is
+-- an implicit argument not yet solved waits for it (docs/elaborator/s5-metavariables.md, 5.9). The extension answers then, at any size.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌^◌, min, compare, Ordering
 
-data B : Type 0 where
-  yes : B
-  no : B
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
-abbrev lo : B
-lo = yes
+abbrev IsLe : Ordering → Type 0
+IsLe Ordering.lt = Unit {0}
+IsLe Ordering.eq = Unit {0}
+IsLe Ordering.gt = ⊥
 
-abbrev g : ℕ → B
-g k = lo
+abbrev le! : {m n : ℕ} → IsLe (compare m n) → Tag m → Tag n → Unit {0}
+le! t a b = tt
 
-abbrev mk : (ℕ → ℕ) → ℕ → B
-mk f = g
+abbrev at-large-numerals : Unit {0}
+at-large-numerals = le! tt (tag (2 ^ 63)) (tag (2 ^ 64))
 
-abbrev three : ℕ
-three = 1 + 2
+-- a call among the arguments of the call, under a constructor
+abbrev le-suc! : {m n : ℕ} → IsLe (compare (suc (m + 1)) n) → Tag m → Tag n → Unit {0}
+le-suc! t a b = tt
 
-abbrev pick : ℕ → B
-pick zero = no
-pick (suc k) = let h = mk (λ y. y) in h k
+abbrev nested : Unit {0}
+nested = le-suc! tt (tag (2 ^ 63)) (tag (2 ^ 64))
 
-t : (G : B → Type 0) → G yes → G lo → (let x = pick three in G x × G x)
-t G a b = (a, b)
+-- the call inside a larger comparison
+abbrev both! : {m n : ℕ} → Tag (min m n) → Tag m → Tag n → Unit {0}
+both! p a b = tt
+
+abbrev inside : Unit {0}
+inside = both! (tag (2 ^ 63)) (tag (2 ^ 63)) (tag (2 ^ 64))
+
+-- two stuck calls of one operation are not taken apart: min 3 0 is min 5 0
+abbrev eq! : {m n : ℕ} → Id ℕ (min m 0) (min n 0) → Tag m → Tag n → Unit {0}
+eq! e a b = tt
+
+abbrev not-injective : Unit {0}
+not-injective = eq! refl (tag 3) (tag 5)

@@ -1,30 +1,31 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [TypeMismatch] q
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A coercion that is stuck on a path and is freed by a face keeps its direction.
+-- `g (⟨j⟩ y @ j)` is `t` of the `y` in `junk`, and `f` of the `x` of the statement.
 
 data B : Type 0 where
-  tt : B
-  ff : B
+  t : B
+  f : B
 
-axiom A : Type 0
+data Pr : Type 0 where
+  mk : B → B → Pr
 
-axiom a : A
+data U : Type 0 where
+  tt : U
 
-U : Type 0
-U = {}
+data E : Type 0 where
 
-axiom Q : (T : Type 0) → T → Type 0
+g : Ext (i. B) [] → B
+g = λ l. l @ 0
 
-data Bx (X : Type 0) : Type 0 where
-  bx : X → Bx X
+F : Path B t t → B → Pr
+F = λ a w. mk (a @ 0) t
 
-axiom L : Path (Type 0) A A
+q : (P : Pr → Type 0) → (w : B) → (x : Path B f f) → P (F (⟨_⟩ t) w) → P (mk (g (⟨j⟩ x @ j)) t)
+q = λ P w. let junk : (z : B) → (y : Path B t t) → (p : Path (Path B (g (⟨j⟩ y @ j)) t) (⟨_⟩ t) (⟨_⟩ t)) → (i : 𝕀) → B = (λ z y p (i : 𝕀). let v : Pr = F (p @ i) w in let e : P v → P (mk t t) = (λ c. c) in let h : [i = 0] → P v → P v = (λ [i = 0]. λ c. c) in t) in λ x c. c
 
-axiom pa : Ext (k. Bx A) [k = 0 ↦ bx a]
+T : Pr → Type 0
+T = λ p. elim Pr {1} (λ _. Type 0) (λ a b. elim B {1} (λ _. Type 0) U E a) p
 
-exA : Bx A → {q : {r : A}}
-exA = λ v. elim Bx {0} A (λ _. {q : {r : A}}) (λ _. record {q = record {r = a}}) v
-
-t : (i : 𝕀) → (let v : Bx A = (let q : B = tt in coe 0 1 (z. Bx (L @ z)) (pa @ i)) in Q (Bx A) v × Q {r : A} (exA v).q) → U
-t = λ (i : 𝕀) x. let y : Q {r : A} (record {r = (elim Bx {0} A (λ _. {q : {r : A}}) (λ _. record {q = record {r = a}}) (coe 0 1 (z. Bx (L @ z)) (pa @ i))).q.r}) = x.1 in let z : [i = 0] → Q (Bx A) (bx (coe 1 0 (z. L @ z) a)) = λ [i = 0]. x.0 in record {}
+bad : E
+bad = q T t (⟨_⟩ f) tt

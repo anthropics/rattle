@@ -1,10 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The sorts `E` and `O` have two indices, and the second's type `F n` mentions the first. In `dO (sel2 m) (pty2 m z') o` the field is `o : O zero z'`. Each written index
--- is checked at its type over the FIELD's own earlier indices: the second at `F zero`, not at `F (sel2 m)` (matches §11). `pty2 m z'` has the type
--- `F (sel2 ?m)`, so its check waits for the blank `m`, which `e` decides as `zero`.
--- The same text with `m` decided as `suc zero`: reject/clauses/ASiblingsSecondIndexIsTypedOverTheFieldsFirstTwin.antt.
+-- reject/clauses/ASiblingsWrittenIndexIsCheckedAtTheIndexsType.antt with `k` decided as `suc zero`. `F (dbl k)` is then `ℕ`, the blank `h` has the index's type, and the
+-- comparison with the field's index decides it as `zero`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -16,26 +14,26 @@ abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
 F (suc n) = ℕ
 
-abbrev sel2 : ℕ → ℕ
-sel2 zero = zero
-sel2 (suc m) = suc zero
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev pty2 : (m : ℕ) → (ℕ → ℕ) → F (sel2 m)
-pty2 zero g = g
-pty2 (suc m) g = zero
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
 
 mutual
-  data E : (n : ℕ) → F n → Type 0 where
-    e0 : (n : ℕ) (z : F n) → E n z
-    e1 : (z : ℕ → ℕ) → O zero z → E zero z
-  data O : (n : ℕ) → F n → Type 0 where
-    o0 : (n : ℕ) (z : F n) → O n z
-    o1 : (n : ℕ) (z : F n) → E n z → O n z
+  data A1 : Type 0 where
+    a0 : A1
+    a1 : B1 zero → A1
+  data B1 : ℕ → Type 0 where
+    b0 : B1 zero
+    b1 : A1 → B1 zero
 
 abbrev mutual
-  dE : (n : ℕ) → (z : F n) → E n z → ℕ
-  dE n z (e0 n' z') = zero
-  dE n z (e1 z' o) = let m : ℕ = _ in let r : ℕ = dO (sel2 m) (pty2 m z') o in let e : Eq ℕ m zero = rfl in suc r
-  dO : (n : ℕ) → (z : F n) → O n z → ℕ
-  dO n z (o0 n' z') = zero
-  dO n z (o1 n' z' x) = suc (dE n' z' x)
+  fA : A1 → ℕ
+  fA a0 = zero
+  fA (a1 y) = let k : ℕ = _ in let h : F (dbl k) = _ in let r : ℕ = fB h y in let e1 : Eq ℕ k (suc zero) = rfl in let e2 : Eq ℕ («use» (dbl k) h) zero = rfl in r
+  fB : (n : ℕ) → B1 n → ℕ
+  fB n b0 = zero
+  fB n (b1 x) = fA x

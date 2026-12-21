@@ -1,74 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The reserved ranges of addresses, and the parts of an address with a port.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌/◌, ◌^◌
-from Rattle.std.specs.System.Net use SocketV4, SocketV6, of_octets, of_segments
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌||◌
+-- What the private functions that parse an address compute. Each reads from the start of a text, and also
+-- gives the rest. `Lemmas` ties them to the grammar.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Rattle.std.specs.System.Net use colon, dot, hex_value, is_between, percent
+from RattleOwnership.References use RefValue
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
 
--- Whether two numbers differ only in their lowest `free` bits.
-abbrev pub is_in : (network free ip : ℕ) → Bool
-is_in network free ip = eqb (ip / 2 ^ free) (network / 2 ^ free)
+abbrev pub Taken : Type 0
+Taken = Option (ℕ × List ℕ)
 
--- `a.b.c.d/len`
-abbrev pub is_in_v4 : (octets : List ℕ) (len ip : ℕ) → Bool
-is_in_v4 octets len = is_in (of_octets octets) (32 - len)
+abbrev pub seen : Option (ℕ × RefValue (List ℕ)) → Taken
+seen none = none
+seen (some it) = some (it.0, it.1.now)
 
--- `first::/len`
-abbrev pub is_in_v6 : (first len ip : ℕ) → Bool
-is_in_v6 first len = is_in (of_segments [ first, 0, 0, 0, 0, 0, 0, 0 ]) (128 - len)
+abbrev pub seen_text : Option (RefValue (List ℕ)) → Option (List ℕ)
+seen_text none = none
+seen_text (some it) = some it.now
 
-abbrev pub is_private : (ip : ℕ) → Bool
-is_private ip = is_in_v4 [ 10, 0, 0, 0 ] 8 ip || is_in_v4 [ 172, 16, 0, 0 ] 12 ip || is_in_v4 [ 192, 168, 0, 0 ] 16 ip
+unfoldable pub after : (byte : ℕ) (text : List ℕ) → Option (List ℕ)
+after _ [] = none
+after byte (first ∷ rest) = cond (eqb first byte) (some rest) none
 
-abbrev pub is_documentation : (ip : ℕ) → Bool
-is_documentation ip =
-    is_in_v4 [ 192, 0, 2, 0 ] 24 ip || is_in_v4 [ 198, 51, 100, 0 ] 24 ip || is_in_v4 [ 203, 0, 113, 0 ] 24 ip
+unfoldable pub take_digit : List ℕ → Taken
+take_digit [] = none
+take_digit (byte ∷ rest) = cond (is_between 48 57 byte) (some (byte - 48, rest)) none
 
--- ---- Either version, with IPv4 on the left
+unfoldable pub take_hex_digit : List ℕ → Taken
+take_hex_digit [] = none
+take_hex_digit (byte ∷ rest) = elim (hex_value byte) [ none ↦ none | some digit ↦ some (digit, rest) ]
 
-abbrev pub is_v4 : {V4 V6 : Type 0} → V4 ⊎ V6 → Bool
-is_v4 (inl _) = true
-is_v4 (inr _) = false
+abbrev pub number_from : (most number : ℕ) (rest : List ℕ) → Taken
+number_from most number [] = cond (leb number most) (some (number, [])) none
+number_from most number (byte ∷ later) =
+    elim (is_between 48 57 byte) [
+      true ↦ number_from most (number * 10 + (byte - 48)) later
+    | false ↦ cond (leb number most) (some (number, byte ∷ later)) none
+    ]
 
-abbrev pub is_unspecified : ℕ ⊎ ℕ → Bool
-is_unspecified (inl ip) = eqb ip 0
-is_unspecified (inr ip) = eqb ip 0
+unfoldable pub take_number : (text : List ℕ) (most : ℕ) → Taken
+take_number text most =
+    elim (take_digit text) [ none ↦ none | some first ↦ number_from most first.0 first.1 ]
 
-abbrev pub is_loopback : ℕ ⊎ ℕ → Bool
-is_loopback (inl ip) = is_in_v4 [ 127, 0, 0, 0 ] 8 ip
-is_loopback (inr ip) = eqb ip 1
+unfoldable pub take_octet : List ℕ → Taken
+take_octet text = elim (take_digit text) [
+      none ↦ none
+    | some first ↦ elim (take_digit first.1) [
+        none ↦ some first
+      | some second ↦ cond (eqb first.0 0) none (
+          elim (take_digit second.1) [
+            none ↦ some (first.0 * 10 + second.0, second.1)
+          | some third ↦
+              let octet = first.0 * 100 + second.0 * 10 + third.0 in
+              cond (leb octet 0xff) (some (octet, third.1)) none
+          ])
+      ]
+    ]
 
-abbrev pub is_multicast : ℕ ⊎ ℕ → Bool
-is_multicast (inl ip) = is_in_v4 [ 224, 0, 0, 0 ] 4 ip
-is_multicast (inr ip) = is_in_v6 0xff00 8 ip
+abbrev pub octet_after_dot : List ℕ → Taken
+octet_after_dot text = elim (after dot text) [ none ↦ none | some rest ↦ take_octet rest ]
 
-abbrev pub canonical : ℕ ⊎ ℕ → ℕ ⊎ ℕ
-canonical (inl ip) = inl ip
-canonical (inr ip) = cond (eqb (ip / 2 ^ 32) 0xffff) (inl (ip % 2 ^ 32)) (inr ip)
+unfoldable pub take_ipv4 : List ℕ → Taken
+take_ipv4 text = elim (take_octet text) [
+      none ↦ none
+    | some a ↦ elim (octet_after_dot a.1) [
+        none ↦ none
+      | some b ↦ elim (octet_after_dot b.1) [
+          none ↦ none
+        | some c ↦ elim (octet_after_dot c.1) [
+            none ↦ none
+          | some d ↦ some (a.0 * 2 ^ 24 + b.0 * 2 ^ 16 + c.0 * 2 ^ 8 + d.0, d.1)
+          ]
+        ]
+      ]
+    ]
 
--- ---- With a port
+abbrev pub segment_from : (room segment : ℕ) (rest : List ℕ) → ℕ × List ℕ
+segment_from zero segment rest = (segment, rest)
+segment_from (suc room) segment rest = elim (take_hex_digit rest) [
+      none ↦ (segment, rest)
+    | some digit ↦ segment_from room (segment * 16 + digit.0) digit.1
+    ]
 
-abbrev pub socket : (ip : ℕ ⊎ ℕ) (port : ℕ) → SocketV4 ⊎ SocketV6
-socket (inl ip) port = inl (record { ip = ip; port = port })
-socket (inr ip) port = inr (record { ip = ip; port = port; flowinfo = 0; scope_id = 0 })
+unfoldable pub take_segment : List ℕ → Taken
+take_segment text =
+    elim (take_hex_digit text) [ none ↦ none | some first ↦ some (segment_from 3 first.0 first.1) ]
 
-abbrev pub ip_of : SocketV4 ⊎ SocketV6 → ℕ ⊎ ℕ
-ip_of (inl address) = inl address.ip
-ip_of (inr address) = inr address.ip
+pub record Segments : Type 0 where
+  pub bits : ℕ
+  pub room : ℕ
+  pub is_dotted : Bool
+  pub rest : List ℕ
 
-abbrev pub port_of : SocketV4 ⊎ SocketV6 → ℕ
-port_of (inl address) = address.port
-port_of (inr address) = address.port
+abbrev pub plain : (bits room : ℕ) (rest : List ℕ) → Segments
+plain bits room rest = record { bits = bits; room = room; is_dotted = false; rest = rest }
 
--- The flow and the scope stay if the version does.
-abbrev pub with_ip : SocketV4 ⊎ SocketV6 → (ip : ℕ ⊎ ℕ) → SocketV4 ⊎ SocketV6
-with_ip (inr old) (inr ip) = inr (record old { ip = ip })
-with_ip old ip = socket ip (port_of old)
+abbrev pub dotted : (room bits : ℕ) (next rest : List ℕ) → Segments
+dotted room bits next rest = cond (leb 2 room) (
+      elim (take_ipv4 next) [
+        none ↦ plain bits room rest
+      | some last ↦
+          record { bits = bits * 2 ^ 32 + last.0; room = room - 2; is_dotted = true; rest = last.1 }
+      ])
+    (plain bits room rest)
 
-abbrev pub with_port : SocketV4 ⊎ SocketV6 → (port : ℕ) → SocketV4 ⊎ SocketV6
-with_port (inl old) port = inl (record old { port = port })
-with_port (inr old) port = inr (record old { port = port })
+-- A segment may start at `next`. If none does, `rest` is left.
+abbrev pub segments_from : (room bits : ℕ) (next rest : List ℕ) → Segments
+segments_from zero bits _ rest = plain bits 0 rest
+segments_from (suc room) bits next rest = elim (take_segment next) [
+      none ↦ plain bits (suc room) rest
+    | some segment ↦ elim (after dot segment.1) [
+        some _ ↦ dotted (suc room) bits next rest
+      | none ↦ elim (after colon segment.1) [
+          none ↦ plain (bits * 2 ^ 16 + segment.0) room segment.1
+        | some later ↦ segments_from room (bits * 2 ^ 16 + segment.0) later segment.1
+        ]
+      ]
+    ]
+
+unfoldable pub take_segments : (text : List ℕ) (most : ℕ) → Segments
+take_segments text most = segments_from most 0 text text
+
+abbrev pub after_gap : List ℕ → Option (List ℕ)
+after_gap text = elim (after colon text) [ none ↦ none | some rest ↦ after colon rest ]
+
+unfoldable pub take_ipv6 : List ℕ → Taken
+take_ipv6 text =
+    let head = take_segments text 8 in
+    cond (eqb head.room 0) (some (head.bits, head.rest)) (
+      cond head.is_dotted none (
+        elim (after_gap head.rest) [
+          none ↦ none
+        | some back ↦
+            let tail = take_segments back (head.room - 1) in
+            some (head.bits * 2 ^ (16 * head.room) + tail.bits, tail.rest)
+        ]))
+
+unfoldable pub take_scope : List ℕ → Taken
+take_scope text =
+    elim (after percent text) [ none ↦ some (0, text) | some digits ↦ take_number digits (2 ^ 32 - 1) ]

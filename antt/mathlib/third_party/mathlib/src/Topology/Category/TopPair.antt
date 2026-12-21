@@ -1,711 +1,852 @@
--- Copyright (c) 2026 Jakob Scharmberg. All rights reserved.
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jakob Scharmberg
+-- Authors: Reid Barton, Patrick Massot, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topological Pairs
+-- # The category of uniform spaces
 --
--- In this file we introduce `TopPair`, the category of topological pairs. It is defined as the
--- category of arrows in `TopCat` which are topological embeddings.
---
--- We provide the inclusion and diagonal functors `TopCat ⥤ TopPair` and show that they are left and
--- right adjoint to the first projection functor, respectively.
---
--- We also define for two morphisms of topological pairs f, g : X ⟶ Y the structure `Homotopy f g`
--- of homotopies between them.
+-- We construct the category of uniform spaces, show that the complete separated uniform spaces
+-- form a reflective subcategory, and hence possess all limits that uniform spaces do.
 
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_div
-from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Notation use Unwrap
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.PEmpty
-from mathlib.Basic.Real.Basic use Real-decidable_le, Real-has_nat_cast
 from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
+from mathlib.CategoryTheory.Adjunction.Reflective use Reflective
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
-from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
-    SemiCartesianMonoidalCategory-to_monoidal_category
-use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory
-from mathlib.CategoryTheory.Monoidal.Category use ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌, ◌▷◌, ◌◁◌
-from mathlib.CategoryTheory.MorphismProperty.Comma use
-    MorphismProperty-Comma-category, MorphismProperty-Comma-coded
-use mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-has_top
-from mathlib.Core.ByCases use apply_dite
-use mathlib.Core.Core.Lean
-from mathlib.Instances.Parts.Limits use categories, monoidal_categories
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂_faithful, forget₂⟨◌⟩
+from mathlib.CategoryTheory.InducedCategory use InducedCategory-Hom-coded, induced_functor'
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Fintype.OfMap use Fintype-has_empty
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Category use categories
 from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use basics, continuous_maps, real_line, sets
+from mathlib.Instances.Parts.Topology use basics, orders, sets
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Bijective
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
 from mathlib.Prelude.Base use
-    Coded, El, H, Nonempty, Nonemptyᵖ, ap₂, back, codes, dec, enc, fun_ext, in_all₃, in_eq, in_refl,
-    in_true, refl, subst, sym, Ω, ⇑, ⇓, ¬ᵖ◌, ↥₁◌, ↥◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+    Coded, CoeFun, CoeType, El, Empty, Subtype, U, Wrap, ap, by_fields, codes, enc, fun_ext, in_all,
+    in_all₆, in_eq, in_refl, law, out_eq, refl, subst⁻¹, sym, Π_coded', ⇑, ⇓, ∀₆ᵖ, ↥₁◌, ◌↔◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Bijective, CompleteBooleanAlgebra-to_boolean_algebra, Decidable, EquivLike-to_fun_like,
-    Inhabited, PEmpty-coded, PEmpty-is_empty, Set, dite, ⊤, （◌，◌）
+    Empty-coded, Equiv-equiv_like-coe, Finite-of_fintype, FunLike, Inhabited, Set, Set-Unwrap-cast,
+    Set-wrap-cast, id, ◌∘◌, ⟮◌，◌⟯
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, 𝟙ˡ, 𝟭, ⌜◌⌝, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
+    CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
+    LargeCategory, types, 𝟙ˡ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶◌, ◌⥤◌
 from mathlib.Prelude.Topology use
-    IsEmbedding, IsEmbedding-encodes, PEmpty-topological_space, PseudoMetricSpace-to_uniform_space,
-    Subtype-topological_space, UniformSpace-to_topological_space, continuous-Subtype-val
-use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-str
-from mathlib.Topology.Category.TopCat.Monoidal use TopCat-cartesian_monoidal_category
-from mathlib.Topology.Homotopy.Basic use
-    ContinuousMap-Homotopy-coded, ContinuousMap-Homotopy-fun_like,
-    ContinuousMap-Homotopy-fun_like-coe
-use mathlib.Topology.Maps.Basic.IsOpenEmbedding
-from mathlib.Topology.UnitInterval use unit_interval
+    CompleteSpace, Continuous, DiscreteTopology-to_t2_space, DiscreteUniformity-complete_space,
+    Empty-discrete_topology, Filter, Filter-partial_order, T0Space, T1Space-t0_space,
+    T2Space-t1_space, TopologicalSpace, UniformContinuous, UniformContinuousᵖ, UniformSpace,
+    UniformSpace-coded, UniformSpace-to_topological_space, ◌→ᶜ◌
+from mathlib.Topology.Category.TopCat.Basic use TopCat, TopCat-carrier, TopCat-str
+use mathlib.Topology.Category.TopCat.Basic.TopCat
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+from mathlib.Topology.UniformSpace.Basic use Empty-uniform_space
+use mathlib.Topology.UniformSpace.Basic.Empty
+from mathlib.Topology.UniformSpace.Completion use
+    UniformSpace-Completion-coded, UniformSpace-Completion-complete_space,
+    UniformSpace-Completion-t0_space, UniformSpace-Completion-uniform_space
+use mathlib.Topology.UniformSpace.DiscreteUniformity.DiscreteUniformity
 
-mod BinaryFan where
-  pub mod IsLimit where
-    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan.IsLimit use
-        lift, lift', mk
-
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.ContinuousMap use cast_to_top_cat_of
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id, prod_map
-
-  pub mod Homotopy where
-    pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopy use
-        coded, symm_symm, symm_trans, trans_apply
-    unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopy use comp, symm
-
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use apply_symm_apply, equiv_like-coe
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
-  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use ulift
-
-mod IsEmbedding where
-  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
-  pub from mathlib.Topology.Maps.Basic.IsEmbedding use id
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map, map2
-
-mod Real where
-  pub from mathlib.Base.Real.Cut.Real use coded
+mod Functor where
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
 
 mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
   pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
 
-mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
-      carrier-coded, carrier-wrap-cast, carrier_coded, category, coded, comp-app, concrete_category,
-      ext, hom_coded, hom_ext, hom_fun_like, is_embedding, of, of_hom
-  pub from mathlib.Topology.Category.TopCat.Limits.Basic.TopCat use is_initial_pempty
-  pub from mathlib.Topology.Category.TopCat.Monoidal.TopCat use I, whisker_right_apply
-  pub from mathlib.Topology.Homotopy.TopCat.Basic.TopCat use Homotopy
-  unfoldable pub from mathlib.Topology.Category.TopCat.Limits.Products.TopCat use
-      prod_binary_fan_is_limit, prod_binary_fan_is_limit-cast
-  unfoldable pub from mathlib.Topology.Category.TopCat.Limits.ProductsCasts.TopCat use
-      prod_fst-cast, prod_snd-cast
+mod UniformContinuous where
+  pub from mathlib.Topology.UniformSpace.Basic.UniformContinuous use continuous
+  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp, id
 
-  pub mod Homotopy where
-    pub from mathlib.Topology.Homotopy.TopCat.Basic.TopCat.Homotopy use
-        comp, h-hom_apply, h_refl, refl, symm, trans
-    unfoldable pub from mathlib.Topology.Homotopy.TopCat.Basic.TopCat.Homotopy use h
+pub mod UniformSpace where
+  pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
+  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use coded
 
-  pub mod I where
-    unfoldable pub from mathlib.Topology.Category.TopCat.Monoidal.TopCat.I use homeomorph, symm
+  pub mod Completion where
+    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
+        UniformContinuous-coe, UniformContinuous-extension, UniformContinuous-map, coe', extension,
+        extension-coe, extension-comp-coe, extension-map, map, map-comp, map-id
 
-mod Root where
-  pub from mathlib.Prelude.Base use refl
+-- An object in the category of uniform spaces.
+pub record UniformSpaceCat {ℓ} : Type (ℓ + 1) where
+  -- The underlying uniform space.
+  pub carrier : U {ℓ}
+  pub str : UniformSpace carrier.carrier
 
--- A pair of topological spaces consists of an embedding `f : A ⟶ X` in `TopCat`.
-abbrev pub TopPair {ℓ} : Type (ℓ + 1)
-TopPair = MorphismProperty.Arrow TopCat.is_embedding ⊤ ⊤
+pub mod UniformSpaceCat where
+  instance pub coded {ℓ} : Coded (UniformSpaceCat {ℓ})
+  coded = hlevel (codes, UniformSpace.coded)
 
-pub mod TopPair where
-  abbrev pub coded {ℓ} : Coded (TopPair {ℓ})
-  coded = MorphismProperty.Arrow.coded
+  abbrev pub of {ℓ} : (carrier : U {ℓ}) ⦃str : UniformSpace carrier.carrier⦄ → UniformSpaceCat {ℓ}
+  of carrier ⦃str⦄ = record { carrier = carrier; str = str }
 
-  -- The first space of the pair
-  abbrev pub fst {ℓ} : (X : TopPair {ℓ}) → TopCat {ℓ}
-  fst X = X.right
+pub from UniformSpaceCat use coded as UniformSpaceCat-coded
 
-  -- The second space of the pair
-  abbrev pub snd {ℓ} : (X : TopPair {ℓ}) → TopCat {ℓ}
-  snd X = X.left
+unfoldable pub UniformSpaceCat-carrier {ℓ} : (s : UniformSpaceCat {ℓ}) → Type ℓ
+UniformSpaceCat-carrier s = s.carrier.carrier
 
-  -- The embedding of the second into the first space
-  abbrev pub map {ℓ} : {X : TopPair {ℓ}} → snd X ⟶ fst X
-  map {X} = X.hom
+pub mod UniformSpaceCat where
+  instance unfoldable abbrev pub carrier-coded {ℓ} :
+      {s : UniformSpaceCat {ℓ}} → Coded (UniformSpaceCat-carrier s)
+  unfolding UniformSpaceCat-carrier
+  carrier-coded {s} = s.carrier.coded
 
-  pub IsEmbedding-map {ℓ} : (X : TopPair {ℓ}) → IsEmbedding ⟦ map {X = X} ⟧
-  IsEmbedding-map X = dec X.prop'
+  instance abbrev pub carrier-type {ℓ} : CoeType (UniformSpaceCat {ℓ})
+  carrier-type = record { sort = λ s. UniformSpaceCat-carrier s }
 
-  -- Construct a topological pair from its components.
-  abbrev pub of {ℓ} : {A X : TopCat {ℓ}} (f : A ⟶ X) (h : IsEmbedding ⟦ f ⟧) → TopPair {ℓ}
-  of f h = MorphismProperty.Arrow.mk f (enc h)
+unfoldable pub from UniformSpaceCat use carrier-coded as UniformSpaceCat-carrier-coded
+pub from UniformSpaceCat use carrier-type as UniformSpaceCat-carrier-type
 
-  unfoldable abbrev pub of_subset-cast {ℓ} :
-      {a : TopCat {ℓ}} {b : Set (↥₁ a)}
-      (x : TopCat.of ⟨ ↥ b ⟩ ⟶ record { carrier = ⟨ ↥₁ a ⟩; str = TopCat-str a })
-      → TopCat.of ⟨ ↥ b ⟩ ⟶ a
-  unfolding Set TopCat-carrier
-  of_subset-cast x = x
+pub mod UniformSpace where
+  unfoldable abbrev pub cast_filter_carrier {ℓ} :
+      {a : UniformSpaceCat {ℓ}} (x : Filter (a.carrier.carrier × a.carrier.carrier))
+      → Filter (↥₁ a × ↥₁ a)
+  unfolding UniformSpaceCat-carrier
+  cast_filter_carrier x = x
 
-  mod _ {ℓ} {X : TopCat {ℓ}} (A : Set (↥₁ X)) where
-    pub of_subset-val-IsEmbedding :
-        IsEmbedding
-          ⟦ of_subset-cast {b = A}
-            (TopCat.of_hom (ContinuousMap.mk (λ s. s.0) continuous-Subtype-val)) ⟧
-    of_subset-val-IsEmbedding =
-        unfold DFunLike.coe Set TopCat-carrier in
-        IsEmbedding.subtype_val ⦃cX = _⦄ ⦃tX = TopCat-str X⦄
+pub mod UniformSpaceCat where
+  unfoldable abbrev pub carrier-wrap {ℓ} : {s : UniformSpaceCat {ℓ}} (x : s.carrier.carrier) → ↥₁ s
+  unfolding UniformSpaceCat-carrier
+  carrier-wrap x = x
 
-    -- Constructor for a topological pair (X, A) where A ⊆ X.
-    abbrev pub of_subset : TopPair {ℓ}
-    of_subset =
-        of
-          (of_subset-cast (TopCat.of_hom
-              (record { to_fun = λ s. s.0; continuous_to_fun' = continuous-Subtype-val })))
-          of_subset-val-IsEmbedding
+  instance abbrev pub carrier-wrap-cast {ℓ} : {s : UniformSpaceCat {ℓ}} → Wrap (↥₁ s)
+  carrier-wrap-cast {s} = record { Inner = s.carrier.carrier; fn = carrier-wrap }
 
-  pub of_top_cat-initial-IsEmbedding {ℓ} :
-      (X : TopCat {ℓ}) → IsEmbedding ⟦ IsInitial.to TopCat.is_initial_pempty X ⟧
-  of_top_cat-initial-IsEmbedding X =
-      (IsOpenEmbedding.of_IsEmpty ⦃empX = unfold TopCat-carrier in PEmpty.is_empty⦄
-        ⟦ IsInitial.to TopCat.is_initial_pempty X ⟧).to_is_embedding'
+pub from UniformSpaceCat use carrier-wrap-cast as UniformSpaceCat-carrier-wrap-cast
 
-  -- Constructs the topological pair `(X, ∅)` from `X : TopCat`.
-  abbrev pub of_top_cat {ℓ} : (X : TopCat {ℓ}) → TopPair {ℓ}
-  of_top_cat X = of (IsInitial.to TopCat.is_initial_pempty X) (of_top_cat-initial-IsEmbedding X)
+pub mod TopologicalSpace where
+  abbrev pub via_carrier_uniform_space' {ℓ} :
+      {a : UniformSpaceCat {ℓ}} (x : TopologicalSpace a.carrier.carrier) → TopologicalSpace (↥₁ a)
+  via_carrier_uniform_space' x = record {
+    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
+    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
+    is_open_inter' = unfold Set UniformSpaceCat-carrier in x.is_open_inter';
+    is_open_s_union' = unfold Set UniformSpaceCat-carrier in x.is_open_s_union';
+  }
 
-  -- Construct a morphism in `TopPair` from its components.
-  abbrev pub of_hom {ℓ} :
-      {X Y : TopPair {ℓ}} (f : fst X ⟶ fst Y) (g : snd X ⟶ snd Y)
-      (w : g ≫ map {X = Y} ≐ map {X = X} ≫ f)
-      → X ⟶ Y
-  of_hom f g w = MorphismProperty.Arrow.hom_mk g f w in_true in_true
+pub mod UniformSpace where
+  abbrev pub via_carrier_uniform_space_cat {ℓ} :
+      {a : UniformSpaceCat {ℓ}} (x : UniformSpace a.carrier.carrier) → UniformSpace (↥₁ a)
+  via_carrier_uniform_space_cat x = record {
+    to_topological_space = TopologicalSpace.via_carrier_uniform_space' x.to_topological_space;
+    uniformity = cast_filter_carrier x.uniformity;
+    symm' = unfold UniformSpaceCat-carrier in x.symm';
+    comp' = unfold UniformSpaceCat-carrier in x.comp';
+    nhds_eq_comap_uniformity' = unfold Set UniformSpaceCat-carrier in x.nhds_eq_comap_uniformity';
+  }
+
+instance abbrev pub UniformSpaceCat-str {ℓ} : (s : UniformSpaceCat {ℓ}) → UniformSpace (↥₁ s)
+UniformSpaceCat-str s = UniformSpace.via_carrier_uniform_space_cat s.str
+
+pub mod UniformSpaceCat where
+  -- A bundled uniform continuous map.
+  pub record Hom {ℓ κ} (X : UniformSpaceCat {ℓ}) (Y : UniformSpaceCat {κ}) : Type (ℓ ⊔ κ) where
+    -- The underlying `UniformContinuous` function.
+    pub hom' : Subtype λ (f : ↥₁ X → ↥₁ Y). UniformContinuousᵖ f
 
   pub mod Hom where
-    mod _ {ℓ} {X Y : TopPair {ℓ}} (f : X ⟶ Y) where
-      -- The map between the first spaces
-      abbrev pub fst : TopPair.fst X ⟶ TopPair.fst Y
-      fst = (⇓ (MorphismProperty.Comma.Hom.hom (⇓ f))).right
+    mod _ {ℓ κ} {X : UniformSpaceCat {ℓ}} {Y : UniformSpaceCat {κ}} where
+      instance abbrev pub coded : Coded (Hom X Y)
+      coded = by_fields _ (λ s. s.hom') (λ t. record { hom' = t }) λ _. Id.refl
 
-      -- The map between the second spaces
-      abbrev pub snd : TopPair.snd X ⟶ TopPair.snd Y
-      snd = (⇓ (MorphismProperty.Comma.Hom.hom (⇓ f))).left
+      abbrev pub mk : (hom' : Subtype λ (f : ↥₁ X → ↥₁ Y). UniformContinuousᵖ f) → Hom X Y
+      mk hom' = record { hom' = hom' }
 
-      pub w : snd ≫ map {X = Y} ≡ map {X = X} ≫ fst
-      w = CommaMorphism.w (⇓ (MorphismProperty.Comma.Hom.hom (⇓ f)))
+      pub ext : {x y : Hom X Y} (hom' : x.hom' ≡ y.hom') → x ≡ y
+      ext hom' i = record { hom' = hom' i }
 
-      pub w_apply :
-          (x : ↥₁ (TopPair.snd X)) → ⟦ map {X = Y} ⟧ (⟦ snd ⟧ x) ≡ ⟦ fst ⟧ (⟦ map {X = X} ⟧ x)
-      w_apply x =
-          let instance c = TopCat.hom_coded {ℓ} in
-          let instance i = TopCat.hom_fun_like {ℓ} in
-          rw (CategoryTheory.comp_apply ⦃conCFC = TopCat.concrete_category {ℓ}⦄ snd,
-              CategoryTheory.comp_apply ⦃conCFC = TopCat.concrete_category {ℓ}⦄ {X = _})
-            at (Elementwise.hom_elementwise ⦃conCFC = TopCat.concrete_category {ℓ}⦄ w x)
+      pub ext_iff : {x y : Hom X Y} → x ≡ y ↔ x.hom' ≡ y.hom'
+      ext_iff = (ap λ s. s.hom', ext)
 
-      pub w_assoc :
-          {Z : TopCat {ℓ}} (h : TopPair.fst Y ⟶ Z) → snd ≫ map {X = Y} ≫ h ≡ map {X = X} ≫ fst ≫ h
-      w_assoc h = rw (← Category.assoc, w, Category.assoc) refl
+  from Hom use coded as Hom-coded
 
-  -- The functor from topological pairs to topological spaces that forgets the second space, i.e.
-  -- the projection to the first space.
-  abbrev pub proj₁ {ℓ} : ⌜ TopPair {ℓ} ⌝ ⥤ ⌜ TopCat {ℓ} ⌝
-  proj₁ = MorphismProperty.Arrow.forget TopCat.is_embedding ⊤ ⊤ ⋙ Arrow.right_func ⌜ TopCat {ℓ} ⌝
+  instance abbrev pub large_category {ℓ} : LargeCategory (UniformSpaceCat {ℓ})
+  large_category = record {
+    to_category_struct = record {
+      to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
+      id = λ _. ⇑ (Hom.mk (id, UniformContinuous.id));
+      comp = λ _ _ _ f g.
+          ⇑ (
+            Hom.mk ((⇓ g).hom'.0 ∘ (⇓ f).hom'.0, UniformContinuous.comp (⇓ g).hom'.1 (⇓ f).hom'.1));
+    };
+    id_comp' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _ _. in_refl;
+    comp_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _ _. in_refl;
+    assoc' = unfold CategoryStruct-comp in λ _ _ _ _ _ _ _. in_refl;
+  }
 
-  -- The functor from topological pairs to topological spaces that forgets the first space, i.e. the
-  -- projection to the second space.
-  abbrev pub proj₂ {ℓ} : ⌜ TopPair {ℓ} ⌝ ⥤ ⌜ TopCat {ℓ} ⌝
-  proj₂ = MorphismProperty.Arrow.forget TopCat.is_embedding ⊤ ⊤ ⋙ Arrow.left_func ⌜ TopCat {ℓ} ⌝
+  instance abbrev pub fun_like {ℓ κ} : (X : UniformSpaceCat {ℓ}) (Y : UniformSpaceCat {κ})
+      → FunLike (Subtype λ (f : ↥₁ X → ↥₁ Y). UniformContinuousᵖ f) (↥₁ X) (↥₁ Y)
+  fun_like X Y = record {
+    coe' = λ a. a.0;
+    coe_injective' = unfold law in Injective.fold λ _ _. Subtype.ext;
+  }
 
-  pub incl-map_w {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y)
-      → 𝟙ˡ (snd (of_top_cat X)) ≫ map {X = of_top_cat Y} ≐ map {X = of_top_cat X} ≫ f
-  unfolding TopCat-carrier
-  incl-map_w {X} {Y} f = in_eq (
-      TopCat.ext λ x.
-        elim x
-          as (λ x.
-            ⟦ 𝟙ˡ (snd (of_top_cat X)) ≫ map {X = of_top_cat Y} ⟧ x
-            ≡ ⟦ map {X = of_top_cat X} ≫ f ⟧ x) [ ])
+  instance abbrev pub fun_like-coe {ℓ κ} : {X : UniformSpaceCat {ℓ}} {Y : UniformSpaceCat {κ}}
+      → CoeFun (Subtype λ (f : ↥₁ X → ↥₁ Y). UniformContinuousᵖ f)
+  fun_like-coe {X} {Y} = record { Arrow = ↥₁ X → ↥₁ Y; fn = DFunLike.coe {β = λ _. ↥₁ Y} }
 
-  -- The inclusion functor from topological spaces to topological pairs that sends a space X to
-  -- (X, ∅).
-  abbrev pub incl {ℓ} : ⌜ TopCat {ℓ} ⌝ ⥤ ⌜ TopPair {ℓ} ⌝
-  incl = record {
-    obj = of_top_cat;
-    map = λ X _ f. of_hom f (𝟙ˡ (snd (of_top_cat X))) (incl-map_w f);
+  pub concrete_category-comp_apply {ℓ} :
+      (X Y Z : UniformSpaceCat {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X)
+      → ⟦ (⇓ (f ≫⟨ ⌜ UniformSpaceCat {ℓ} ⌝ ⟩ g)).hom' ⟧ x ≐ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ f).hom' ⟧ x)
+  unfolding CategoryStruct-comp DFunLike.coe
+  concrete_category-comp_apply _ _ _ _ _ _ = in_refl
+
+  instance abbrev pub concrete_category {ℓ} :
+      ConcreteCategory
+        ⌜ UniformSpaceCat {ℓ} ⌝
+        (λ x₁ x₂. Subtype λ (f : ↥₁ x₁ → ↥₁ x₂). UniformContinuousᵖ f)
+        ↥₁◌
+  concrete_category = record {
+    hom = λ _ _ f. (⇓ f).hom';
+    of_hom = λ _ _ f. ⇑ (Hom.mk f);
+    hom_of_hom' = unfold law in λ _ _ _. in_refl;
+    of_hom_hom' = unfold law in λ _ _ _. in_refl;
+    id_apply' = unfold CategoryStruct-id DFunLike.coe in in_all₂ λ _ _. in_refl;
+    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
+  }
+
+  pub mod Hom where
+    -- Turn a morphism in `UniformSpaceCat` back into a function which is `UniformContinuous`.
+    abbrev pub hom {ℓ} : {X Y : UniformSpaceCat {ℓ}} (f : Hom X Y)
+        → Subtype λ (f : ↥₁ X → ↥₁ Y). UniformContinuousᵖ f
+    hom {X} {Y} f = hom⟨ concrete_category ⟩ (⇑ {F = X ⟶ Y} f)
+
+  unfoldable abbrev pub carrier-unwrap {ℓ} :
+      {s : UniformSpaceCat {ℓ}} (x : ↥₁ s) → s.carrier.carrier
+  unfolding UniformSpaceCat-carrier
+  carrier-unwrap x = x
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃uX : UniformSpace X⦄
+      ⦃uY : UniformSpace Y⦄ (f : Subtype λ (f : X → Y). UniformContinuousᵖ f) where
+    pub of_hom-UniformContinuous :
+        UniformContinuous {β = ↥₁ (of ⟨ Y ⟩)}
+          λ (a : ↥₁ (of ⟨ X ⟩)). carrier-wrap (f.0 (carrier-unwrap a))
+    unfolding Set UniformSpaceCat-carrier
+    of_hom-UniformContinuous = f.1
+
+    -- A function which is `UniformContinuous`, as a morphism in `UniformSpaceCat`.
+    abbrev pub of_hom : of ⟨ X ⟩ ⟶ UniformSpaceCat.of ⟨ Y ⟩
+    of_hom =
+        ConcreteCategory-of_hom ⌜ UniformSpaceCat ⌝ ↥₁◌ ⦃i = concrete_category⦄
+          (λ a. carrier-wrap (f.0 (carrier-unwrap a)), of_hom-UniformContinuous)
+
+  instance abbrev pub inhabited : Inhabited (UniformSpaceCat {0})
+  inhabited = record { default = record { carrier = ⟨ Empty ⟩; str = Empty.uniform_space } }
+
+  pub coe_of {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ → ⟨ ↥₁ (of ⟨ X ⟩) ⟩ ≡ ⟨ X ⟩
+  unfolding UniformSpaceCat-carrier
+  coe_of X = refl
+
+  instance abbrev pub concrete_category-coe {ℓ} : {X Y : UniformSpaceCat {ℓ}} → CoeFun (X ⟶ Y)
+  concrete_category-coe {X} {Y} = record {
+    Arrow = ↥₁ X → ↥₁ Y;
+    fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
+  }
+
+  pub hom-comp {ℓ} : {X Y Z : UniformSpaceCat {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
+      → Hom.hom (⇓ (f ≫⟨ ⌜ UniformSpaceCat {ℓ} ⌝ ⟩ g)) ≡ (⟦ g ⟧ ∘ ⟦ f ⟧,
+          unfold DFunLike.coe in UniformContinuous.comp (Hom.hom (⇓ g)).1 (Hom.hom (⇓ f)).1)
+  unfolding CategoryStruct-comp DFunLike.coe
+  hom-comp f g = refl
+
+  pub hom-id {ℓ} : (X : UniformSpaceCat {ℓ}) → Hom.hom (⇓ (𝟙ˡ X)) ≡ (id, UniformContinuous.id)
+  unfolding CategoryStruct-id
+  hom-id X = refl
+
+  pub hom-of_hom {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃uX : UniformSpace X⦄
+      ⦃uY : UniformSpace Y⦄ (f : Subtype λ (f : X → Y). UniformContinuousᵖ f)
+      → Hom.hom (⇓ (of_hom f))
+        ≡ (λ a. carrier-wrap (f.0 (carrier-unwrap a)), unfold Set UniformSpaceCat-carrier in f.1)
+  hom-of_hom f = refl
+
+  pub coe-comp {ℓ} :
+      {X Y Z : UniformSpaceCat {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) → ⟦ f ≫ g ⟧ ≡ ⟦ g ⟧ ∘ ⟦ f ⟧
+  unfolding CategoryStruct-comp DFunLike.coe
+  coe-comp f g = refl
+
+  pub coe-id {ℓ} : (X : UniformSpaceCat {ℓ}) → ⟦ 𝟙ˡ X ⟧ ≡ id
+  unfolding CategoryStruct-id DFunLike.coe
+  coe-id X = refl
+
+  mod _ {ℓ} {X Y : UniformSpaceCat {ℓ}} where
+    pub coe-mk : (f : ↥₁ X → ↥₁ Y) (hf : UniformContinuous f) → ⟦ Hom.hom (Hom.mk (f, hf)) ⟧ ≡ f
+    unfolding DFunLike.coe
+    coe-mk f hf = refl
+
+    pub hom_ext : {f g : X ⟶ Y} (h : ⟦ f ⟧ ≡ ⟦ g ⟧) → f ≡ g
+    unfolding DFunLike.coe
+    hom_ext {f} {g} h i = ⇑ (Hom.ext {x = ⇓ f} {y = ⇓ g} (Subtype.ext h) i)
+
+    pub hom_ext_iff : {f g : X ⟶ Y} → f ≡ g ↔ ⟦ f ⟧ ≡ ⟦ g ⟧
+    hom_ext_iff = (λ h i. ⟦ concrete_category.hom X Y (h i) ⟧, hom_ext)
+
+  abbrev pub hom_coded {ℓ} :
+      (x x' : UniformSpaceCat {ℓ}) → Coded (Subtype λ (f : ↥₁ x → ↥₁ x'). UniformContinuousᵖ f)
+  hom_coded _ _ = Subtype.coded
+
+  abbrev pub carrier_coded {ℓ} : (x : UniformSpaceCat {ℓ}) → Coded (↥₁ x)
+  carrier_coded _ = carrier-coded
+
+  abbrev pub hom_fun_like {ℓ} : (x x' : UniformSpaceCat {ℓ})
+      → FunLike (Subtype λ (f : ↥₁ x → ↥₁ x'). UniformContinuousᵖ f) (↥₁ x) (↥₁ x')
+  hom_fun_like = fun_like
+
+  pub has_forget_to_top-Continuous-to_fun {ℓ} :
+      (X Y : UniformSpaceCat {ℓ}) (f : X ⟶ Y) → Continuous ⟦ f ⟧
+  unfolding DFunLike.coe
+  has_forget_to_top-Continuous-to_fun X Y f = UniformContinuous.continuous (Hom.hom (⇓ f)).1
+
+  -- The forgetful functor from uniform spaces to topological spaces.
+  instance abbrev pub has_forget_to_top {ℓ} :
+      HasForget₂
+        ⌜ UniformSpaceCat {ℓ} ⌝
+        (λ x₁ x₂. Subtype λ (f : ↥₁ x₁ → ↥₁ x₂). UniformContinuousᵖ f)
+        ↥₁◌
+        ⌜ TopCat ⌝
+        (λ X Y. ↥₁ X →ᶜ ↥₁ Y)
+        ⦃cFD = TopCat.hom_coded⦄
+        ↥₁◌
+        ⦃cCD = TopCat.carrier_coded⦄
+        ⦃flFD = TopCat.hom_fun_like⦄
+  has_forget_to_top = record {
+    forget₂ = record {
+      obj = λ X. record { carrier = ⟨ ↥₁ X ⟩; str = UniformSpace-to_topological_space };
+      map = λ X Y f. TopCat.of_hom (record {
+        to_fun = ⟦ f ⟧;
+        continuous_to_fun' = has_forget_to_top-Continuous-to_fun X Y f;
+      });
+      map_id' =
+          unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Set TopCat-carrier in λ _. in_refl;
+      map_comp' =
+          unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier in λ _ _ _ _ _. in_refl;
+    };
+    forget_comp' = unfold DFunLike.coe Set TopCat-carrier in in_refl;
+  }
+
+  mod _ {ℓ} {s : UniformSpaceCat {ℓ}} where
+    instance abbrev pub carrier-unwrap-cast : Unwrap (UniformSpaceCat-carrier s)
+    carrier-unwrap-cast = record { Inner = s.carrier.carrier; fn = UniformSpaceCat.carrier-unwrap }
+
+pub from UniformSpaceCat use carrier-unwrap-cast as UniformSpaceCat-carrier-unwrap-cast
+pub from UniformSpaceCat.Hom use coded as UniformSpaceCat-Hom-coded
+pub from UniformSpaceCat use
+    large_category as UniformSpaceCat-large_category, fun_like as UniformSpaceCat-fun_like,
+    fun_like-coe as UniformSpaceCat-fun_like-coe,
+    concrete_category as UniformSpaceCat-concrete_category, inhabited as UniformSpaceCat-inhabited,
+    concrete_category-coe as UniformSpaceCat-concrete_category-coe,
+    has_forget_to_top as UniformSpaceCat-has_forget_to_top
+
+-- A (bundled) complete separated uniform space.
+pub record CpltSepUniformSpace {ℓ} : Type (ℓ + 1) where
+  -- The underlying space
+  pub α : U {ℓ}
+  pub is_uniform_space : UniformSpace α.carrier
+  pub is_complete_space : let instance i = is_uniform_space in CompleteSpace α.carrier
+  pub is_t0 : let instance i = is_uniform_space in T0Space α.carrier
+
+pub mod CpltSepUniformSpace where
+  instance pub coded {ℓ} : Coded (CpltSepUniformSpace {ℓ})
+  coded = hlevel (codes, UniformSpace.coded)
+
+pub from CpltSepUniformSpace use coded as CpltSepUniformSpace-coded
+
+unfoldable pub CpltSepUniformSpace-α {ℓ} : (s : CpltSepUniformSpace {ℓ}) → Type ℓ
+CpltSepUniformSpace-α s = s.α.carrier
+
+pub mod CpltSepUniformSpace where
+  instance unfoldable abbrev pub α-coded {ℓ} :
+      {s : CpltSepUniformSpace {ℓ}} → Coded (CpltSepUniformSpace-α s)
+  unfolding CpltSepUniformSpace-α
+  α-coded {s} = s.α.coded
+
+unfoldable pub from CpltSepUniformSpace use α-coded as CpltSepUniformSpace-α-coded
+
+pub mod UniformSpace where
+  unfoldable abbrev pub cast_filter_α {ℓ} :
+      {a : CpltSepUniformSpace {ℓ}} (x : Filter (a.α.carrier × a.α.carrier))
+      → Filter (CpltSepUniformSpace-α a × CpltSepUniformSpace-α a)
+  unfolding CpltSepUniformSpace-α
+  cast_filter_α x = x
+
+pub mod CpltSepUniformSpace where
+  unfoldable abbrev pub α-wrap {ℓ} :
+      {s : CpltSepUniformSpace {ℓ}} (x : s.α.carrier) → CpltSepUniformSpace-α s
+  unfolding CpltSepUniformSpace-α
+  α-wrap x = x
+
+  instance abbrev pub α-wrap-cast {ℓ} :
+      {s : CpltSepUniformSpace {ℓ}} → Wrap (CpltSepUniformSpace-α s)
+  α-wrap-cast {s} = record { Inner = s.α.carrier; fn = α-wrap }
+
+pub from CpltSepUniformSpace use α-wrap-cast as CpltSepUniformSpace-α-wrap-cast
+
+pub mod TopologicalSpace where
+  abbrev pub via_cplt_sep_uniform_space {ℓ} :
+      {a : CpltSepUniformSpace {ℓ}} (x : TopologicalSpace a.α.carrier)
+      → TopologicalSpace (CpltSepUniformSpace-α a)
+  via_cplt_sep_uniform_space x = record {
+    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
+    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
+    is_open_inter' = unfold CpltSepUniformSpace-α Set in x.is_open_inter';
+    is_open_s_union' = unfold CpltSepUniformSpace-α Set in x.is_open_s_union';
+  }
+
+pub mod UniformSpace where
+  abbrev pub via_cplt_sep_uniform_space {ℓ} :
+      {a : CpltSepUniformSpace {ℓ}} (x : UniformSpace a.α.carrier)
+      → UniformSpace (CpltSepUniformSpace-α a)
+  via_cplt_sep_uniform_space x = record {
+    to_topological_space = TopologicalSpace.via_cplt_sep_uniform_space x.to_topological_space;
+    uniformity = cast_filter_α x.uniformity;
+    symm' = unfold CpltSepUniformSpace-α in x.symm';
+    comp' = unfold CpltSepUniformSpace-α in x.comp';
+    nhds_eq_comap_uniformity' = unfold CpltSepUniformSpace-α Set in x.nhds_eq_comap_uniformity';
+  }
+
+instance abbrev pub CpltSepUniformSpace-is_uniform_space {ℓ} :
+    (s : CpltSepUniformSpace {ℓ}) → UniformSpace (CpltSepUniformSpace-α s)
+CpltSepUniformSpace-is_uniform_space s = UniformSpace.via_cplt_sep_uniform_space s.is_uniform_space
+
+instance pub CpltSepUniformSpace-is_complete_space {ℓ} :
+    (s : CpltSepUniformSpace {ℓ}) → CompleteSpace (CpltSepUniformSpace-α s)
+unfolding Set UniformSpace.cast_filter_α
+CpltSepUniformSpace-is_complete_space s = s.is_complete_space
+
+instance pub CpltSepUniformSpace-is_t0 {ℓ} :
+    (s : CpltSepUniformSpace {ℓ}) → T0Space (CpltSepUniformSpace-α s)
+unfolding CpltSepUniformSpace-α Set
+CpltSepUniformSpace-is_t0 s = s.is_t0
+
+pub mod CpltSepUniformSpace where
+  -- The function forgetting that a complete separated uniform space is complete and separated.
+  abbrev pub to_uniform_space {ℓ} : (X : CpltSepUniformSpace {ℓ}) → UniformSpaceCat {ℓ}
+  to_uniform_space X = record {
+    carrier = ⟨ CpltSepUniformSpace-α X ⟩;
+    str = CpltSepUniformSpace-is_uniform_space X;
+  }
+
+  instance pub complete_space {ℓ} :
+      (X : CpltSepUniformSpace {ℓ}) → CompleteSpace (↥₁ (to_uniform_space X))
+  unfolding Set UniformSpaceCat-carrier
+  complete_space X = CpltSepUniformSpace-is_complete_space X
+
+  instance pub t0_space {ℓ} : (X : CpltSepUniformSpace {ℓ}) → T0Space (↥₁ (to_uniform_space X))
+  unfolding Set UniformSpaceCat-carrier
+  t0_space X = CpltSepUniformSpace-is_t0 X
+
+  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ ⦃cplX : CompleteSpace X⦄
+      ⦃t0X : T0Space X⦄ where
+    -- Construct a bundled `CpltSepUniformSpace` from the underlying type and the appropriate
+    -- classes.
+    abbrev pub of : CpltSepUniformSpace {ℓ}
+    of = record { α = ⟨ X ⟩; is_uniform_space = uX; is_complete_space = cplX; is_t0 = t0X }
+
+    pub coe_of : ⟨ CpltSepUniformSpace-α of ⟩ ≡ ⟨ X ⟩
+    unfolding CpltSepUniformSpace-α
+    coe_of = refl
+
+  instance abbrev pub inhabited : Inhabited (CpltSepUniformSpace {0})
+  inhabited =
+      let instance i = DiscreteUniformity.of_finite_of_discrete_topology {Y = Empty} in
+      record { default = of Empty }
+
+  -- The category instance on `CpltSepUniformSpace`.
+  instance abbrev pub category {ℓ} : LargeCategory (CpltSepUniformSpace {ℓ})
+  category = InducedCategory.category' {F = to_uniform_space}
+
+  instance abbrev pub fun_like {ℓ κ} : (X : CpltSepUniformSpace {ℓ}) (Y : CpltSepUniformSpace {κ})
+      → FunLike
+          (Subtype λ (f : CpltSepUniformSpace-α X → CpltSepUniformSpace-α Y). UniformContinuousᵖ f)
+          (CpltSepUniformSpace-α X)
+          (CpltSepUniformSpace-α Y)
+  fun_like X Y = record {
+    coe' = λ a. a.0;
+    coe_injective' = unfold law in Injective.fold λ _ _. Subtype.ext;
+  }
+
+  pub concrete_category-UniformContinuous {ℓ} :
+      (X Y : CpltSepUniformSpace {ℓ})
+      (g : Subtype λ (f : CpltSepUniformSpace-α X → CpltSepUniformSpace-α Y). UniformContinuousᵖ f)
+      → UniformContinuous {β = ↥₁ (to_uniform_space Y)} λ (a : ↥₁ (to_uniform_space X)).
+        UniformSpaceCat.carrier-wrap (g.0 (UniformSpaceCat.carrier-unwrap a))
+  unfolding Set UniformSpaceCat-carrier
+  concrete_category-UniformContinuous X Y g = g.1
+
+  instance abbrev pub fun_like-coe {ℓ κ} :
+      {X : CpltSepUniformSpace {ℓ}} {Y : CpltSepUniformSpace {κ}}
+      → CoeFun
+          (Subtype λ (f : CpltSepUniformSpace-α X → CpltSepUniformSpace-α Y). UniformContinuousᵖ f)
+  fun_like-coe {X} {Y} = record {
+    Arrow = CpltSepUniformSpace-α X → CpltSepUniformSpace-α Y;
+    fn = DFunLike.coe {β = λ _. CpltSepUniformSpace-α Y};
+  }
+
+  pub concrete_category-comp_apply {ℓ} : El (
+      ∀₆ᵖ λ (X Y Z : CpltSepUniformSpace {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : CpltSepUniformSpace-α X).
+        ⟦ ⟮◌，◌⟯ {p = λ f. UniformContinuousᵖ f}
+            (λ a. UniformSpaceCat.carrier-unwrap (
+              (hom⟨ UniformSpaceCat.concrete_category ⟩ (⇓ (f ≫ g)).hom).0
+                (UniformSpaceCat.carrier-wrap a)))
+            (unfold Set UniformSpaceCat-carrier in
+              (hom⟨ UniformSpaceCat.concrete_category ⟩ (f ≫ g).out.hom).1) ⟧
+          x
+        ≡ᵖ ⟦ ⟮◌，◌⟯ {p = λ f. UniformContinuousᵖ f}
+              (λ a. UniformSpaceCat.carrier-unwrap (
+                (hom⟨ UniformSpaceCat.concrete_category ⟩ (⇓ g).hom).0
+                  (UniformSpaceCat.carrier-wrap a)))
+              (unfold Set UniformSpaceCat-carrier in
+                (hom⟨ UniformSpaceCat.concrete_category ⟩ g.out.hom).1) ⟧
+            (⟦ ⟮◌，◌⟯ {p = λ f. UniformContinuousᵖ f}
+                (λ a. UniformSpaceCat.carrier-unwrap (
+                  (hom⟨ UniformSpaceCat.concrete_category ⟩ (⇓ f).hom).0
+                    (UniformSpaceCat.carrier-wrap a)))
+                (unfold Set UniformSpaceCat-carrier in
+                  (hom⟨ UniformSpaceCat.concrete_category ⟩ f.out.hom).1) ⟧
+              x))
+  unfolding CategoryStruct-comp Set UniformSpaceCat-carrier
+  concrete_category-comp_apply = in_all₆ λ _ _ _ x x' x''. in_eq (
+      ConcreteCategory.comp_apply ⦃cC = UniformSpaceCat.coded⦄ ⦃cFC = UniformSpaceCat.hom_coded⦄
+        ⦃cCC = UniformSpaceCat.carrier_coded⦄ ⦃a = _⦄ ⦃i = UniformSpaceCat.concrete_category⦄
+        x.out.hom x'.out.hom x'')
+
+  -- The concrete category instance on `CpltSepUniformSpace`.
+  instance abbrev pub concrete_category {ℓ} :
+      ConcreteCategory
+        ⌜ CpltSepUniformSpace {ℓ} ⌝
+        (λ x₁ x₂.
+          Subtype λ (f : CpltSepUniformSpace-α x₁ → CpltSepUniformSpace-α x₂). UniformContinuousᵖ f)
+        λ a. CpltSepUniformSpace-α a
+  concrete_category = record {
+    hom = λ _ _ f.
+        (λ a. UniformSpaceCat.carrier-unwrap (
+            (hom⟨ UniformSpaceCat.concrete_category ⟩ (⇓ f).hom).0
+              (UniformSpaceCat.carrier-wrap a)),
+          unfold Set UniformSpaceCat-carrier in
+            (hom⟨ UniformSpaceCat.concrete_category ⟩ f.out.hom).1);
+    of_hom = λ X Y g. InducedCategory.hom_mk' {D = UniformSpaceCat {ℓ}} {F = to_uniform_space} (
+        ConcreteCategory-of_hom ⌜ UniformSpaceCat {ℓ} ⌝ ↥₁◌
+          ⦃i = UniformSpaceCat.concrete_category {ℓ}⦄
+          (λ a. UniformSpaceCat.carrier-wrap (g.0 (UniformSpaceCat.carrier-unwrap a)),
+            concrete_category-UniformContinuous X Y g));
+    hom_of_hom' =
+        unfold Set UniformSpaceCat-carrier in
+        λ X Y x. in_eq (
+          ConcreteCategory.hom-of_hom ⦃cC = UniformSpaceCat.coded⦄ ⦃cFC = UniformSpaceCat.hom_coded⦄
+            ⦃cCC = UniformSpaceCat.carrier_coded⦄ ⦃g = _⦄
+            ⦃i = UniformSpaceCat.concrete_category {ℓ}⦄ {X = to_uniform_space X}
+            {Y = to_uniform_space Y} x);
+    of_hom_hom' =
+        unfold Set UniformSpaceCat-carrier in
+        λ X Y x. in_eq (
+          InducedCategory.hom_ext' ⦃cC = coded⦄ ⦃cD = UniformSpaceCat.coded⦄ (
+            ConcreteCategory.ext ⦃cC = UniformSpaceCat.coded⦄ ⦃cFC = UniformSpaceCat.hom_coded⦄
+              ⦃cCC = UniformSpaceCat.carrier_coded⦄ ⦃flFC = _⦄
+              ⦃conCFC = UniformSpaceCat.concrete_category {ℓ}⦄
+              (rw
+                (ConcreteCategory.of_hom-hom ⦃cC = UniformSpaceCat.coded⦄
+                    ⦃cFC = UniformSpaceCat.hom_coded⦄ ⦃cCC = UniformSpaceCat.carrier_coded⦄ ⦃g = _⦄
+                    ⦃i = UniformSpaceCat.concrete_category {ℓ}⦄ x.out.hom,
+                  InducedCategory.hom_mk-hom' ⦃cC = coded⦄ ⦃cD = UniformSpaceCat.coded⦄
+                    {F = to_uniform_space} {X = X} {Y = Y} x.out.hom)
+                refl)));
+    id_apply' =
+        unfold CategoryStruct-id Set UniformSpaceCat-carrier in
+        in_all₂ λ X x. in_eq (
+          ConcreteCategory.id_apply ⦃cC = UniformSpaceCat.coded⦄ ⦃cFC = UniformSpaceCat.hom_coded⦄
+            ⦃cCC = UniformSpaceCat.carrier_coded⦄ ⦃f = _⦄
+            ⦃i = UniformSpaceCat.concrete_category {ℓ}⦄ {X = to_uniform_space X} x);
+    comp_apply' = concrete_category-comp_apply {ℓ};
+  }
+
+  abbrev pub hom_coded {ℓ} : (x x' : CpltSepUniformSpace {ℓ})
+      → Coded
+          (Subtype λ (f : CpltSepUniformSpace-α x → CpltSepUniformSpace-α x'). UniformContinuousᵖ f)
+  hom_coded _ _ = Subtype.coded
+
+  abbrev pub carrier_coded {ℓ} : (x : CpltSepUniformSpace {ℓ}) → Coded (CpltSepUniformSpace-α x)
+  carrier_coded _ = α-coded
+
+  instance abbrev pub has_forget_to_uniform_space {ℓ} :
+      HasForget₂
+        ⌜ CpltSepUniformSpace {ℓ} ⌝
+        (λ x₁ x₂.
+          Subtype λ (f : CpltSepUniformSpace-α x₁ → CpltSepUniformSpace-α x₂). UniformContinuousᵖ f)
+        (λ a. CpltSepUniformSpace-α a)
+        ⌜ UniformSpaceCat ⌝
+        (λ x₁ x₂. Subtype λ (f : ↥₁ x₁ → ↥₁ x₂). UniformContinuousᵖ f)
+        ↥₁◌
+  has_forget_to_uniform_space = record {
+    forget₂ = induced_functor' ⌜ UniformSpaceCat {ℓ} ⌝ to_uniform_space;
+    forget_comp' = unfold Set UniformSpaceCat-carrier in in_refl;
+  }
+
+  instance abbrev pub concrete_category-coe {ℓ} : {X Y : CpltSepUniformSpace {ℓ}} → CoeFun (X ⟶ Y)
+  concrete_category-coe {X} {Y} = record {
+    Arrow = CpltSepUniformSpace-α X → CpltSepUniformSpace-α Y;
+    fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
+  }
+
+  pub hom-comp {ℓ} : {X Y Z : CpltSepUniformSpace {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
+      → hom⟨ concrete_category ⟩ (f ≫ g) ≡ (⟦ g ⟧ ∘ ⟦ f ⟧,
+          unfold DFunLike.coe Set UniformSpaceCat-carrier in
+            UniformContinuous.comp ⦃cα = α-coded⦄
+              ⦃cβ = UniformSpaceCat.carrier-coded {s = to_uniform_space Y}⦄
+              ⦃cγ = UniformSpaceCat.carrier-coded {s = to_uniform_space Z}⦄ ⦃uα = _⦄ ⦃uβ = _⦄
+              ⦃uγ = _⦄
+              (UniformSpaceCat.Hom.hom g.out.hom.out).1
+              (UniformSpaceCat.Hom.hom f.out.hom.out).1)
+  unfolding CategoryStruct-comp DFunLike.coe UniformSpaceCat-carrier
+  hom-comp f g = refl
+
+  pub hom-id {ℓ} :
+      (X : CpltSepUniformSpace {ℓ}) → hom⟨ concrete_category ⟩ (𝟙ˡ X) ≡ (id, UniformContinuous.id)
+  unfolding CategoryStruct-id UniformSpaceCat-carrier
+  hom-id X = refl
+
+  pub hom-of_hom {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃uX : UniformSpace X⦄
+      ⦃uY : UniformSpace Y⦄ (f : Subtype λ (f : X → Y). UniformContinuousᵖ f)
+      → UniformSpaceCat.Hom.hom (⇓ (UniformSpaceCat.of_hom f))
+        ≡ (λ a. UniformSpaceCat.carrier-wrap (f.0 (UniformSpaceCat.carrier-unwrap a)),
+            unfold Set UniformSpaceCat-carrier in f.1)
+  hom-of_hom f = refl
+
+  unfoldable abbrev pub α-unwrap {ℓ} :
+      {s : CpltSepUniformSpace {ℓ}} (x : CpltSepUniformSpace-α s) → s.α.carrier
+  unfolding CpltSepUniformSpace-α
+  α-unwrap x = x
+
+  mod _ {ℓ} {s : CpltSepUniformSpace {ℓ}} where
+    instance abbrev pub α-unwrap-cast : Unwrap (CpltSepUniformSpace-α s)
+    α-unwrap-cast = record { Inner = s.α.carrier; fn = CpltSepUniformSpace.α-unwrap }
+
+pub from CpltSepUniformSpace use α-unwrap-cast as CpltSepUniformSpace-α-unwrap-cast
+pub from CpltSepUniformSpace use
+    complete_space as CpltSepUniformSpace-complete_space, t0_space as CpltSepUniformSpace-t0_space,
+    inhabited as CpltSepUniformSpace-inhabited, category as CpltSepUniformSpace-category,
+    fun_like as CpltSepUniformSpace-fun_like, fun_like-coe as CpltSepUniformSpace-fun_like-coe,
+    concrete_category as CpltSepUniformSpace-concrete_category,
+    has_forget_to_uniform_space as CpltSepUniformSpace-has_forget_to_uniform_space,
+    concrete_category-coe as CpltSepUniformSpace-concrete_category-coe
+
+pub mod UniformSpaceCat where
+  pub completion_functor-map-UniformContinuous {ℓ} : (X Y : UniformSpaceCat {ℓ}) (f : X ⟶ Y)
+      → UniformContinuous
+          {β = CpltSepUniformSpace-α (CpltSepUniformSpace.of (UniformSpace.Completion (↥₁ Y)))}
+          λ (a : CpltSepUniformSpace-α (CpltSepUniformSpace.of (UniformSpace.Completion (↥₁ X)))).
+            CpltSepUniformSpace.α-wrap
+              (UniformSpace.Completion.map ⟦ (⇓ f).hom' ⟧ (CpltSepUniformSpace.α-unwrap a))
+  unfolding CpltSepUniformSpace-α Set
+  completion_functor-map-UniformContinuous X Y f =
+      UniformSpace.Completion.UniformContinuous-map ⦃cα = _⦄ ⦃uα = UniformSpaceCat-str X⦄ ⦃cβ = _⦄
+        ⦃uβ = UniformSpaceCat-str Y⦄
+
+  -- The functor turning uniform spaces into complete separated uniform spaces.
+  abbrev pub completion_functor {ℓ} : ⌜ UniformSpaceCat {ℓ} ⌝ ⥤ ⌜ CpltSepUniformSpace {ℓ} ⌝
+  completion_functor = record {
+    obj = λ X. CpltSepUniformSpace.of (UniformSpace.Completion (↥₁ X));
+    map = λ X Y f.
+        ConcreteCategory-of_hom ⌜ CpltSepUniformSpace ⌝ (λ s. CpltSepUniformSpace-α s)
+          ⦃i = CpltSepUniformSpace.concrete_category⦄
+          (λ a.
+              CpltSepUniformSpace.α-wrap
+                (UniformSpace.Completion.map ⟦ (⇓ f).hom' ⟧ (CpltSepUniformSpace.α-unwrap a)),
+            completion_functor-map-UniformContinuous X Y f);
     map_id' =
-        unfold CategoryStruct-id MorphismProperty.Arrow.hom_mk MorphismProperty.Comma.id in
-        λ _. in_refl;
+        unfold CategoryStruct-id CpltSepUniformSpace-α DFunLike.coe Set UniformSpaceCat-carrier in
+        λ x. in_eq (
+          InducedCategory.hom_ext' ⦃cC = CpltSepUniformSpace.coded⦄ ⦃cD = coded⦄
+            (hom_ext (UniformSpace.Completion.map-id ⦃cα = _⦄ ⦃uα = UniformSpaceCat-str x⦄)));
     map_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-          MorphismProperty.Arrow.hom_mk MorphismProperty.Comma.Hom.comp in
-        λ _ _ _ _ _. in_refl;
+        unfold CategoryStruct-comp CpltSepUniformSpace-α DFunLike.coe Set UniformSpaceCat-carrier in
+        λ _ _ _ f g. in_eq (
+          InducedCategory.hom_ext' ⦃cC = CpltSepUniformSpace.coded⦄ ⦃cD = coded⦄ (
+            hom_ext (sym (
+              UniformSpace.Completion.map-comp ⦃cα = _⦄ ⦃uα = _⦄ ⦃cβ = _⦄ ⦃uβ = _⦄ ⦃cγ = _⦄ ⦃uγ = _⦄
+                (Hom.hom (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded⦄⦄ g)).1
+                (Hom.hom (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded⦄⦄ f)).1))));
   }
 
-  pub incl-map {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y)
-      → incl $₁ f
-        ≡ of_hom f
-            (𝟙ˡ (snd (of_top_cat X)))
-            unfold TopCat-carrier in
-              in_eq (
-                TopCat.ext λ x.
-                  elim x
-                    as (λ x.
-                      ⟦ 𝟙ˡ (snd (of_top_cat X)) ≫ map {X = of_top_cat Y} ⟧ x
-                      ≡ ⟦ map {X = of_top_cat X} ≫ f ⟧ x) [ ])
-  incl-map f = refl
+  pub completion_functor-map {ℓ} : {X Y : UniformSpaceCat {ℓ}} (f : X ⟶ Y)
+      → completion_functor $₁ f
+        ≡ ConcreteCategory-of_hom
+            ⌜ CpltSepUniformSpace ⌝
+            CpltSepUniformSpace-α
+            ⦃i = CpltSepUniformSpace.concrete_category⦄
+            (λ a.
+                CpltSepUniformSpace.α-wrap
+                  (UniformSpace.Completion.map ⟦ (⇓ f).hom' ⟧ (CpltSepUniformSpace.α-unwrap a)),
+              unfold CpltSepUniformSpace-α Set in
+                UniformSpace.Completion.UniformContinuous-map ⦃cα = _⦄ ⦃uα = _⦄ ⦃cβ = _⦄ ⦃uβ = _⦄)
+  completion_functor-map f = refl
 
-  pub incl-obj {ℓ} : (X : TopCat {ℓ}) → incl.obj X ≡ of_top_cat X
-  incl-obj X = refl
+  pub completion_hom-coe-UniformContinuous {ℓ} : (X : UniformSpaceCat {ℓ})
+      → UniformContinuous
+          {β = ↥₁ (
+            (forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space {ℓ} ⟩).obj
+              (completion_functor.obj X))}
+          λ (a : ↥₁ X). carrier-wrap (CpltSepUniformSpace.α-wrap (UniformSpace.Completion.coe' a))
+  unfolding CpltSepUniformSpace-α Set UniformSpaceCat-carrier
+  completion_hom-coe-UniformContinuous X =
+      UniformSpace.Completion.UniformContinuous-coe (↥₁ X) ⦃cα = _⦄ ⦃uα = UniformSpaceCat-str X⦄
 
-  pub diag-map_w {ℓ} : {X Y : TopCat {ℓ}} (f : X ⟶ Y)
-      → f
-          ≫ map
-              {X = of
-                (𝟙ˡ Y)
-                unfold CategoryStruct-id ContinuousMap.id DFunLike.coe in IsEmbedding.id}
-        ≐ map
-            {X = of (𝟙ˡ X) unfold CategoryStruct-id ContinuousMap.id DFunLike.coe in IsEmbedding.id}
-          ≫ f
-  unfolding CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-  diag-map_w f = in_refl
+  -- The inclusion of a uniform space into its completion.
+  unfoldable pub completion_hom {ℓ} : (X : UniformSpaceCat {ℓ})
+      → X
+        ⟶ (forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space ⟩).obj
+            (completion_functor.obj X)
+  completion_hom X = ⇑ (
+      Hom.mk (λ a. carrier-wrap (CpltSepUniformSpace.α-wrap (UniformSpace.Completion.coe' a)),
+        completion_hom-coe-UniformContinuous X))
 
-  pub diag-id-IsEmbedding {ℓ} : (X : TopCat {ℓ}) → IsEmbedding ⟦ 𝟙ˡ X ⟧
-  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe
-  diag-id-IsEmbedding X = IsEmbedding.id
+  pub completion_hom-val {ℓ} : (X : UniformSpaceCat {ℓ}) (x : ↥₁ X)
+      → ⟦ completion_hom X ⟧ x
+        ≡ carrier-wrap (CpltSepUniformSpace.α-wrap (UniformSpace.Completion.coe' x))
+  unfolding DFunLike.coe completion_hom
+  completion_hom-val X x = refl
 
-  -- The functor from topological spaces to topological pairs that sends a space X to the identity
-  -- morphism on X.
-  abbrev pub diag {ℓ} : ⌜ TopCat {ℓ} ⌝ ⥤ ⌜ TopPair {ℓ} ⌝
-  diag = record {
-    obj = λ X. TopPair.of (𝟙ˡ X) (TopPair.diag-id-IsEmbedding X);
-    map = λ X Y f. TopPair.of_hom f f (TopPair.diag-map_w f);
-    map_id' =
-        unfold CategoryStruct-id ContinuousMap.id DFunLike.coe MorphismProperty.Arrow.hom_mk
-          MorphismProperty.Comma.id in
-        λ _. in_refl;
-    map_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-          MorphismProperty.Arrow.hom_mk MorphismProperty.Comma.Hom.comp in
-        λ _ _ _ _ _. in_refl;
+  mod _ {ℓ} {X : UniformSpaceCat {ℓ}} {Y : CpltSepUniformSpace {ℓ}} where
+    mod _ (f : X ⟶ (forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space ⟩).obj Y) where
+      pub extension_hom-UniformContinuous :
+          UniformContinuous λ (a : CpltSepUniformSpace-α ((completion_functor).obj X)).
+            UniformSpace.Completion.extension
+              (λ a. carrier-unwrap (⟦ f ⟧ a))
+              (CpltSepUniformSpace.α-unwrap a)
+      extension_hom-UniformContinuous =
+          unfold CpltSepUniformSpace-α Set in
+          UniformSpace.Completion.UniformContinuous-extension ⦃cα = _⦄ ⦃uα = UniformSpaceCat-str X⦄
+            ⦃cβ = _⦄ ⦃uβ = _⦄ ⦃cplβ = CpltSepUniformSpace-is_complete_space Y⦄
+
+      -- The mate of a morphism from a `UniformSpace` to a `CpltSepUniformSpace`.
+      unfoldable pub extension_hom : completion_functor.obj X ⟶ Y
+      extension_hom =
+          ConcreteCategory-of_hom ⌜ CpltSepUniformSpace ⌝ (λ a. CpltSepUniformSpace-α a)
+            ⦃i = CpltSepUniformSpace.concrete_category⦄
+            (λ a.
+                UniformSpace.Completion.extension (λ a. carrier-unwrap (⟦ f ⟧ a))
+                  (CpltSepUniformSpace.α-unwrap a),
+              extension_hom-UniformContinuous)
+
+      pub extension_hom-val : (x : CpltSepUniformSpace-α (completion_functor.obj X))
+          → ⟦ extension_hom ⟧ x
+            ≡ carrier-unwrap
+                (UniformSpace.Completion.extension ⟦ f ⟧ (CpltSepUniformSpace.α-unwrap x))
+      unfolding DFunLike.coe Set UniformSpace.cast_filter_carrier UniformSpaceCat-carrier
+          extension_hom
+      extension_hom-val x = refl
+
+    pub extension-comp-hom :
+        (f : CpltSepUniformSpace.to_uniform_space (CpltSepUniformSpace.of (UniformSpace.Completion
+              (↥₁ X)))
+          ⟶ CpltSepUniformSpace.to_uniform_space Y)
+        → (⇓ (extension_hom (completion_hom X ≫ f))).hom ≡ f
+    unfolding CategoryStruct-comp CpltSepUniformSpace-α DFunLike.coe Set UniformSpaceCat-carrier
+        completion_hom extension_hom
+    extension-comp-hom f = hom_ext (
+        UniformSpace.Completion.extension-comp-coe ⦃cα = _⦄ ⦃uα = _⦄ ⦃cβ = _⦄ ⦃uβ = _⦄
+          ⦃t0β = CpltSepUniformSpace.t0_space Y⦄ ⦃cplβ = CpltSepUniformSpace.complete_space Y⦄
+          (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded⦄⦄ f).hom'.1)
+
+  mod _ {ℓ} (X : UniformSpaceCat {ℓ}) (Y : CpltSepUniformSpace {ℓ}) where
+    pub adj-extension_hom-comp : (f : completion_functor.obj X ⟶ Y)
+        → (⇓ (extension_hom (completion_hom X ≫⟨ ⌜ UniformSpaceCat {ℓ} ⌝ ⟩ (⇓ f).hom))).hom
+          ≐ (⇓ f).hom
+    adj-extension_hom-comp f = in_eq (rw extension-comp-hom)
+
+    pub adj-right_inv :
+        (f : X ⟶ (forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space {ℓ} ⟩).obj Y)
+        → completion_hom X ≫⟨ ⌜ UniformSpaceCat {ℓ} ⌝ ⟩ (⇓ (extension_hom f)).hom ≐ f
+    unfolding CategoryStruct-comp CpltSepUniformSpace-α DFunLike.coe Set UniformSpaceCat-carrier
+        completion_hom extension_hom
+    adj-right_inv f = in_eq (hom_ext (fun_ext (
+          UniformSpace.Completion.extension-coe ⦃cα = _⦄ ⦃uα = _⦄ ⦃cβ = _⦄ ⦃uβ = _⦄
+            ⦃t0β = CpltSepUniformSpace.t0_space Y⦄
+            (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded⦄⦄ f).hom'.1)))
+
+  pub adj-hom_equiv_naturality_left_symm {ℓ} :
+      (X' X : UniformSpaceCat {ℓ}) (Y : CpltSepUniformSpace {ℓ}) (f : X' ⟶ X)
+      (g : X ⟶ (forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space ⟩).obj Y)
+      → ⟦ Equiv.symm (
+            Equiv.mk
+              (λ (f : completion_functor.obj X' ⟶ Y). completion_hom X' ≫ (⇓ f).hom)
+              (λ f. extension_hom f)
+              (in_all
+                λ f. in_eq (InducedCategory.hom_ext' (out_eq (adj-extension_hom-comp X' Y f))))
+              (in_all (adj-right_inv X' Y))) ⟧
+          (f ≫ g)
+        ≐ completion_functor $₁ f
+          ≫ ⟦ Equiv.symm (
+                Equiv.mk
+                  (λ (f : completion_functor.obj X ⟶ Y). completion_hom X ≫ (⇓ f).hom)
+                  (λ f. extension_hom f)
+                  (in_all
+                    λ f. in_eq (InducedCategory.hom_ext' (out_eq (adj-extension_hom-comp X Y f))))
+                  (in_all (adj-right_inv X Y))) ⟧
+              g
+  unfolding CategoryStruct-comp CpltSepUniformSpace-α DFunLike.coe Set UniformSpaceCat-carrier
+      completion_hom extension_hom
+  adj-hom_equiv_naturality_left_symm X' _ Y f g = in_eq (
+      ConcreteCategory.ext ⦃cC = CpltSepUniformSpace.coded⦄ ⦃cFC = CpltSepUniformSpace.hom_coded⦄
+        ⦃cCC = CpltSepUniformSpace.carrier_coded⦄ ⦃flFC = _⦄
+        ⦃conCFC = CpltSepUniformSpace.concrete_category⦄
+        (Subtype.ext
+          ⦃cα = Π_coded' (CpltSepUniformSpace-α (completion_functor.obj X'))
+            (λ _. CpltSepUniformSpace-α Y)
+            (CpltSepUniformSpace.α-coded {s = completion_functor.obj X'})
+            λ _. CpltSepUniformSpace.α-coded {s = Y}⦄
+          (fun_ext λ x.
+            subst⁻¹
+              (λ z.
+                (hom⟨ CpltSepUniformSpace.concrete_category ⟩ (extension_hom {Y = Y} (◌≫◌ f g))).0 x
+                ≡ z x)
+              (UniformSpace.Completion.extension-map ⦃cα = _⦄ ⦃uα = _⦄ ⦃cβ = _⦄ ⦃uβ = _⦄ ⦃cγ = _⦄
+                ⦃uγ = _⦄ ⦃cplγ = CpltSepUniformSpace-is_complete_space Y⦄
+                ⦃t0γ = CpltSepUniformSpace-is_t0 Y⦄
+                (Hom.hom (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded⦄⦄ g)).1
+                (Hom.hom (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = coded⦄⦄ f)).1)
+              refl)))
+
+  -- The completion functor is left adjoint to the forgetful functor.
+  unfoldable pub adj {ℓ} :
+      completion_functor {ℓ} ⊣ forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space ⟩
+  unfolding CategoryStruct-comp DFunLike.coe
+  adj = Adjunction.mk_of_hom_equiv (record {
+    hom_equiv = λ X Y.
+        Equiv.mk (λ f. ◌≫◌ ⦃catC = large_category.to_category_struct⦄ (completion_hom X) (⇓ f).hom)
+          (λ f. extension_hom f)
+          (in_all
+            λ _. in_eq (InducedCategory.hom_ext' {D = UniformSpaceCat {ℓ}} (rw extension-comp-hom)))
+          (in_all (adj-right_inv X Y));
+    hom_equiv_naturality_left_symm' = adj-hom_equiv_naturality_left_symm;
+    hom_equiv_naturality_right' =
+        λ X Y Y' f g. in_eq (sym (Category.assoc (completion_hom X) (⇓ f).hom (⇓ g).hom));
+  })
+
+  instance abbrev pub reflective_cplt_sep {ℓ} :
+      Reflective forget₂⟨ CpltSepUniformSpace.has_forget_to_uniform_space {ℓ} ⟩
+  reflective_cplt_sep = record {
+    to_full =
+        unfold Set UniformSpaceCat-carrier in
+        Functor.Full.mk λ _ _. Surjective.fold ⦃cα = Quiver.Hom-coded⦄ ⦃cβ = Quiver.Hom-coded⦄ λ f.
+          ∣ (ConcreteCategory-of_hom ⌜ CpltSepUniformSpace ⌝ CpltSepUniformSpace-α
+              ⦃i = CpltSepUniformSpace.concrete_category⦄ (Hom.hom f.out),
+            refl) ∣₁;
+    to_faithful = forget₂_faithful ⦃forCD = CpltSepUniformSpace.has_forget_to_uniform_space⦄;
+    L = completion_functor;
+    adj = adj;
   }
 
-  pub incl_adj_proj₁-counit_naturality {ℓ} : (X Y : TopPair {ℓ}) (f : X ⟶ Y)
-      → (proj₁ {ℓ} ⋙ incl {ℓ}) $₁ f
-          ≫ of_hom {X = (proj₁ {ℓ} ⋙ incl {ℓ}).obj Y} {Y = (𝟭 ⌜ TopPair {ℓ} ⌝).obj Y}
-              (𝟙ˡ (fst Y))
-              (IsInitial.to TopCat.is_initial_pempty (snd Y))
-              (unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe in
-                simp IsInitial.to_comp in_refl)
-        ≐ of_hom (𝟙ˡ (fst X)) (IsInitial.to TopCat.is_initial_pempty (snd X)) (
-            unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe in
-            simp IsInitial.to_comp in_refl)
-          ≫ 𝟭 ⌜ TopPair {ℓ} ⌝ $₁ f
-  unfolding CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-      MorphismProperty.Arrow.hom_mk MorphismProperty.Comma.Hom.comp
-  incl_adj_proj₁-counit_naturality X Y f = in_eq (
-      MorphismProperty.Arrow.Hom.ext
-        (Category.id-comp (IsInitial.to TopCat.is_initial_pempty (snd Y))
-          ∙ sym (IsInitial.to_comp TopCat.is_initial_pempty (Hom.snd f)))
-        (TopCat.ext λ _. refl))
-
-  -- The inclusion functor is left adjoint to the projection to the first component.
-  unfoldable pub incl_adj_proj₁ {ℓ} : incl {ℓ} ⊣ proj₁
-  unfolding CategoryStruct-comp MorphismProperty.Arrow.hom_mk
-  incl_adj_proj₁ = record {
-    unit = ⇑ (record {
-      app = 𝟙ˡ;
-      naturality' = in_all₃ λ X Y f.
-          in_eq
-            (Category.comp-id f ∙ sym (Category.id-comp {obj = TopCat {ℓ}} ((incl ⋙ proj₁) $₁ f)));
-    });
-    counit = ⇑ (record {
-      app = λ X.
-          of_hom (𝟙ˡ (fst X)) (IsInitial.to TopCat.is_initial_pempty (snd X))
-            (in_eq (IsInitial.hom_ext TopCat.is_initial_pempty _ _));
-      naturality' = enc (incl_adj_proj₁-counit_naturality {ℓ});
-    });
-    left_triangle_components' =
-        unfold CategoryStruct-id MorphismProperty.Comma.Hom.comp MorphismProperty.Comma.id in
-        λ X. in_eq (
-          MorphismProperty.Arrow.Hom.ext
-            (Category.id-comp _ ∙ IsInitial.to_self TopCat.is_initial_pempty) (Category.id-comp _));
-    right_triangle_components' =
-        unfold CategoryStruct-id ContinuousMap.id DFunLike.coe in λ _. in_refl;
-  }
-
-  pub incl_adj_proj₁-unit-app {ℓ} : (X : TopCat {ℓ}) → (⇓ (incl_adj_proj₁ {ℓ}).unit).app X ≡ 𝟙ˡ X
-  unfolding incl_adj_proj₁
-  incl_adj_proj₁-unit-app X = refl
-
-  pub incl_adj_proj₁-counit-app {ℓ} : (X : TopPair {ℓ})
-      → (⇓ (incl_adj_proj₁ {ℓ}).counit).app X
-        ≡ of_hom
-            (𝟙ˡ (fst X))
-            (IsInitial.to TopCat.is_initial_pempty (snd X))
-            unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe in
-              simp IsInitial.to_comp in_refl
-  unfolding incl_adj_proj₁
-  incl_adj_proj₁-counit-app X = refl
-
-  -- The projection functor to the first component is left adjoint to the diagonal functor.
-  unfoldable pub proj₁_adj_diag {ℓ} : proj₁ {ℓ} ⊣ diag
-  unfolding CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-      MorphismProperty.Arrow.hom_mk MorphismProperty.Comma.Hom.comp MorphismProperty.Comma.id
-  proj₁_adj_diag = record {
-    unit = ⇑ (record {
-      app = λ X. of_hom (𝟙ˡ (fst X)) (map {X = X}) in_refl;
-      naturality' = in_all₃ λ _ _ f.
-          in_eq (MorphismProperty.Arrow.Hom.ext (CommaMorphism.w (⇓ f).to_comma_morphism) refl);
-    });
-    counit = ⇑ (record { app = 𝟙ˡ; naturality' = in_all₃ λ _ _ _. in_refl });
-    left_triangle_components' = λ _. in_refl;
-    right_triangle_components' = λ _. in_refl;
-  }
-
-  pub proj₁_adj_diag-unit-app {ℓ} : (X : TopPair {ℓ})
-      → (⇓ (proj₁_adj_diag {ℓ}).unit).app X ≡ of_hom (𝟙ˡ (fst X)) (map {X = X}) in_refl
-  unfolding proj₁_adj_diag
-  proj₁_adj_diag-unit-app X = refl
-
-  pub proj₁_adj_diag-counit-app {ℓ} :
-      (X : TopCat {ℓ}) → (⇓ (proj₁_adj_diag {ℓ}).counit).app X ≡ 𝟙ˡ X
-  unfolding proj₁_adj_diag
-  proj₁_adj_diag-counit-app X = refl
-
-  -- The unique morphism (X, ∅) ⟶ (X, A) that is the identity on X.
-  abbrev pub j {ℓ} : (X : TopPair {ℓ}) → incl.obj (fst X) ⟶ X
-  j X =
-      of_hom (𝟙ˡ (fst (incl.obj (fst X)))) (IsInitial.to TopCat.is_initial_pempty (snd X))
-        (simp IsInitial.to_comp in_refl)
-
-  -- A homotopy of maps between topological pairs is a homotopy on the first space and a homotopy on
-  -- the second space that fit in a commutative square with the maps of the pairs.
-  pub record Homotopy {ℓ} {X Y : TopPair {ℓ}} (f g : X ⟶ Y) : Type ℓ where
-    -- The homotopy on the first space.
-    pub fst : TopCat.Homotopy (Hom.fst f) (Hom.fst g)
-    -- The homotopy on the second space.
-    pub snd : TopCat.Homotopy (Hom.snd f) (Hom.snd g)
-    -- The proof that the homotopies fit into a commutative square with the maps of the pairs.
-    pub w' :
-        map {X = X} ▷ TopCat.I ≫ TopCat.Homotopy.h {f₀ = Hom.fst f} {f₁ = Hom.fst g} fst
-        ≐ TopCat.Homotopy.h {f₀ = Hom.snd f} {f₁ = Hom.snd g} snd ≫ map {X = Y}
-
-  pub mod Homotopy where
-    mod _ {ℓ} {X Y : TopPair {ℓ}} {f g : X ⟶ Y} where
-      instance pub coded : Coded (Homotopy f g)
-      coded = hlevel (codes, TopCat.coded, TopCat.carrier-coded, ContinuousMap.Homotopy.coded)
-
-      pub w : (s : Homotopy f g)
-          → map {X = X} ▷ TopCat.I ≫ TopCat.Homotopy.h {f₀ = Hom.fst f} {f₁ = Hom.fst g} s.fst
-            ≡ TopCat.Homotopy.h {f₀ = Hom.snd f} {f₁ = Hom.snd g} s.snd ≫ map {X = Y}
-      w s = dec s.w'
-
-      pub ext : {x y : Homotopy f g} (fst : x.fst ≡ y.fst) (snd : x.snd ≡ y.snd) → x ≡ y
-      ext {x} fst snd i = record { fst = fst i; snd = snd i; w' = rw (back fst i, back snd i) x.w' }
-
-      pub ext_iff : {x y : Homotopy f g} → x ≡ y ↔ x.fst ≡ y.fst × x.snd ≡ y.snd
-      ext_iff = (λ h. rw (← h) (Root.refl, Root.refl), λ (left, right). ext left right)
-
-      pub w_apply : (s : Homotopy f g) (x : ↥₁ (snd X ⊗ᶜ⟨ ⌜ ⌜ TopCat {ℓ} ⌝ ⌝ᵐ ⟩ TopCat.I))
-          → ⟦ s.fst ⟧ (⟦ TopCat.I.homeomorph {ℓ} ⟧ (⇓ x).1, ⟦ map {X = X} ⟧ (⇓ x).0)
-            ≡ ⟦ map {X = Y} ⟧ (⟦ s.snd ⟧ (⟦ TopCat.I.homeomorph {ℓ} ⟧ (⇓ x).1, (⇓ x).0))
-      unfolding BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk CartesianMonoidalCategory.lift
-          ContinuousMap.id ContinuousMap.prod_map TopCat.Homotopy.h TopCat.prod_binary_fan_is_limit
-      w_apply s x =
-          unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe Set TopCat-carrier in
-          Elementwise.hom_elementwise ⦃cC = TopCat.coded⦄ ⦃𝒞 = _⦄ ⦃cFC = TopCat.hom_coded⦄
-            ⦃cCC = TopCat.carrier_coded⦄ ⦃x = _⦄ ⦃conCFC = TopCat.concrete_category {ℓ}⦄ (w s) x
-
-      pub w_assoc : (s : Homotopy f g) {Z : TopCat {ℓ}} (h : fst Y ⟶ Z)
-          → map {X = X} ▷ TopCat.I ≫ TopCat.Homotopy.h s.fst ≫ h
-            ≡ TopCat.Homotopy.h s.snd ≫ map {X = Y} ≫ h
-      w_assoc s h = rw (← Category.assoc, w s, Category.assoc) Root.refl
-
-      pub w_apply' : (H : Homotopy f g) (x : ↥₁ (snd X)) (t : ↥ unit_interval)
-          → ⟦ H.fst ⟧ (t, ⟦ map {X = X} ⟧ x) ≡ ⟦ map {X = Y} ⟧ (⟦ H.snd ⟧ (t, x))
-      unfolding TopCat-carrier
-      w_apply' H x t =
-          let t' =
-            ⟦◌⟧
-              ⦃d = Homeomorph.equiv_like-coe ⦃cX = Subtype.coded ⦃cα = Real.coded⦄⦄
-                ⦃cY = TopCat.carrier-coded {s = TopCat.I}⦄ ⦃tX = _⦄ ⦃tY = _⦄⦄
-              (Homeomorph.symm ⦃cX = TopCat.carrier-coded {s = TopCat.I}⦄
-                ⦃cY = Subtype.coded ⦃cα = Real.coded⦄⦄ ⦃tX = TopCat-str TopCat.I⦄
-                ⦃tY = Subtype.topological_space ⦃cX = Real.coded⦄
-                  ⦃t = UniformSpace-to_topological_space⦄⦄
-                TopCat.I.homeomorph)
-              t in
-          simp (simp Homeomorph.apply_symm_apply at (w_apply H （ x ， t' ）))
-
-    mod _ {ℓ} {X Y : TopPair {ℓ}} (f : X ⟶ Y) where
-      -- Given a morphism `f` of topological pairs, we can define a `Homotopy f f` by
-      -- `TopCat.Homotopy.refl` on the first and second components.
-      unfoldable pub refl : Homotopy f f
-      refl = record {
-        fst = TopCat.Homotopy.refl (Hom.fst f);
-        snd = TopCat.Homotopy.refl (Hom.snd f);
-        w' =
-            unfold CategoryStruct-comp DFunLike.coe in
-            simp (TopCat.Homotopy.h_refl {ℓ},
-                CartesianMonoidalCategory.whisker_right-fst_assoc ⦃𝒞 = TopCat.category {ℓ}⦄ {X = _})
-              (in_eq (TopCat.ext λ _. simp (TopCat.comp-app {ℓ}, Hom.w_apply {ℓ})));
-      }
-
-      pub refl_fst : refl.fst ≡ TopCat.Homotopy.refl (Hom.fst f)
-      unfolding refl
-      refl_fst = mathlib.Prelude.Base.refl
-
-      pub refl_snd : refl.snd ≡ TopCat.Homotopy.refl (Hom.snd f)
-      unfolding refl
-      refl_snd = mathlib.Prelude.Base.refl
-
-    instance abbrev pub inhabited {ℓ} : {X : TopPair {ℓ}} → Inhabited (Homotopy (𝟙ˡ X) (𝟙ˡ X))
-    inhabited {X} = record { default = refl (𝟙ˡ X) }
-
-    mod _ {ℓ} {X Y : TopPair {ℓ}} {f₀ f₁ : X ⟶ Y} (F : Homotopy f₀ f₁) where
-      -- Given a `Homotopy f₀ f₁`, we can define a `Homotopy f₁ f₀` by `TopCat.Homotopy.symm` on
-      -- the first and second components.
-      unfoldable pub symm : Homotopy f₁ f₀
-      symm = record {
-        fst = TopCat.Homotopy.symm {f₀ = Hom.fst f₀} {f₁ = Hom.fst f₁} F.fst;
-        snd = TopCat.Homotopy.symm {f₀ = Hom.snd f₀} {f₁ = Hom.snd f₁} F.snd;
-        w' =
-            unfold BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk CartesianMonoidalCategory.lift
-              CategoryStruct-comp CategoryStruct-id ContinuousMap.Homotopy.symm ContinuousMap.id
-              ContinuousMap.prod_map DFunLike.coe Equiv.ulift Homeomorph.symm Homeomorph.ulift
-              TopCat.Homotopy.h TopCat.I.homeomorph TopCat.I.symm TopCat.prod_binary_fan_is_limit in
-            in_eq
-              let mon_cat =
-                  SemiCartesianMonoidalCategory-to_monoidal_category ⦃cC = TopCat.coded⦄ in
-                let mon_struct = mon_cat.to_monoidal_category_struct in
-                let whisker = ◌◁◌ ⦃monC = mon_struct⦄ (snd X) TopCat.I.symm in
-                let homotopy = TopCat.Homotopy.h {f₁ = Hom.snd f₁} F.snd in
-                TopCat.ext (λ _. simp w_apply')
-                ∙ sym (Category.assoc ⦃c_obj = TopCat.coded⦄ whisker homotopy (map {X = Y}));
-      }
-
-      pub symm_snd : symm.snd ≡ TopCat.Homotopy.symm F.snd
-      unfolding symm
-      symm_snd = mathlib.Prelude.Base.refl
-
-      pub symm_fst : symm.fst ≡ TopCat.Homotopy.symm F.fst
-      unfolding symm
-      symm_fst = mathlib.Prelude.Base.refl
-
-    pub symm_symm {ℓ} : {X Y : TopPair {ℓ}} {f₀ f₁ : X ⟶ Y} (F : Homotopy f₀ f₁) → symm (symm F) ≡ F
-    symm_symm F =
-        ext (rw (symm_fst, symm_fst) (ContinuousMap.Homotopy.symm_symm F.fst))
-          (rw (symm_snd, symm_snd) (ContinuousMap.Homotopy.symm_symm F.snd))
-
-    mod _ {ℓ} {X Y : TopPair {ℓ}} {f₀ f₁ : X ⟶ Y} where
-      pub symm_Bijective : Bijective (symm {f₀ = f₀} {f₁ = f₁})
-      symm_Bijective =
-          Bijective.iff_has_inverse.1 (
-            ∣ (symm, (enc (symm_symm {f₀ = f₀} {f₁ = f₁}), enc (symm_symm {f₀ = f₁} {f₁ = f₀}))) ∣₁)
-
-      mod _ {f₂ : X ⟶ Y} (F : Homotopy f₀ f₁) (G : Homotopy f₁ f₂) where
-        -- Given `Homotopy f₀ f₁` and `Homotopy f₁ f₂`, we can define a `Homotopy f₀ f₂` by
-        -- `TopCat.Homotopy.trans` on the first and second components.
-        unfoldable pub trans : Homotopy f₀ f₂
-        trans = record {
-          fst = TopCat.Homotopy.trans F.fst G.fst;
-          snd = TopCat.Homotopy.trans F.snd G.snd;
-          w' =
-              unfold TopCat-carrier in
-              let a = X in
-              let b = f₀ in
-              let d = f₂ in
-              in_eq (TopCat.hom_ext (
-                ContinuousMap.ext
-                  ⦃cX = TopCat.carrier-coded
-                    {s = snd X
-                      ⊗ᶜ⟨ ⌜ ⌜ TopCat ⌝ ⌝ᵐ
-                          ⦃monC = SemiCartesianMonoidalCategory-to_monoidal_category
-                            ⦃cC = TopCat.coded⦄⦄ ⟩
-                        TopCat.I}⦄
-                  ⦃cY = TopCat.carrier-coded {s = fst Y}⦄
-                  ⦃tX = TopCat-str (
-                    snd X
-                    ⊗ᶜ⟨ ⌜ ⌜ TopCat ⌝ ⌝ᵐ
-                        ⦃monC = SemiCartesianMonoidalCategory-to_monoidal_category
-                          ⦃cC = TopCat.coded⦄⦄ ⟩
-                      TopCat.I)⦄
-                  ⦃tY = TopCat-str (fst Y)⦄
-                  λ p.
-                    simp (TopCat.comp-app, TopCat.whisker_right_apply, TopCat.Homotopy.h-hom_apply,
-                        ContinuousMap.Homotopy.trans_apply,
-                        apply_dite ⦃cα = TopCat.carrier-coded {s = snd Y}⦄
-                          ⦃cβ = TopCat.carrier-coded {s = fst Y}⦄ ⟦ map {X = Y} ⟧)
-                      (dc
-                        (λ h.
-                          wf F
-                            (λ t x. w_apply F (
-                              ⇑
-                                ⦃d = TopCat.carrier-wrap-cast
-                                  {s = snd X
-                                    ⊗ᶜ⟨ ⌜ ⌜ TopCat ⌝ ⌝ᵐ
-                                        ⦃monC = SemiCartesianMonoidalCategory-to_monoidal_category
-                                          ⦃cC = TopCat.coded⦄⦄ ⟩
-                                      TopCat.I}⦄
-                                (x, t)))
-                            _ _ _ _ Root.refl Root.refl)
-                        λ h.
-                          wf G
-                            (λ t x. w_apply G (
-                              ⇑
-                                ⦃d = TopCat.carrier-wrap-cast
-                                  {s = snd X
-                                    ⊗ᶜ⟨ ⌜ ⌜ TopCat ⌝ ⌝ᵐ
-                                        ⦃monC = SemiCartesianMonoidalCategory-to_monoidal_category
-                                          ⦃cC = TopCat.coded⦄⦄ ⟩
-                                      TopCat.I}⦄
-                                (x, t)))
-                            _ _ _ _ Root.refl Root.refl)));
-        }
-          where
-            dc : {P : Ω} {d : Decidable P} {x u : El P → ↥₁ (fst Y)} {y v : El (¬ᵖ P) → ↥₁ (fst Y)}
-                → ((h : El P) → x h ≡ u h)
-                → ((h : El (¬ᵖ P)) → y h ≡ v h)
-                → dite P ⦃h = d⦄ x y ≡ dite P ⦃h = d⦄ u v
-            dc {P} {d} a b = ap₂ (λ f g. dite P ⦃h = d⦄ f g) (fun_ext a) (fun_ext b)
-
-            wf :
-                {f g : X ⟶ Y} (H : Homotopy f g)
-                (w : (t : ↥₁ TopCat.I) (x : ↥₁ (snd X))
-                  → ⟦ H.fst ⟧ (⟦ TopCat.I.homeomorph {ℓ} ⟧ t, ⟦ map {X = X} ⟧ x)
-                    ≡ ⟦ map {X = Y} ⟧ (⟦ H.snd ⟧ (⟦ TopCat.I.homeomorph {ℓ} ⟧ t, x)))
-                (s' s : ↥ unit_interval) (x : ↥₁ (snd X)) (y : ↥₁ (fst X))
-                → s' ≡ s
-                → y ≡ ⟦ map {X = X} ⟧ x
-                → ⟦ H.fst ⟧ (s', y) ≡ ⟦ map {X = Y} ⟧ (⟦ H.snd ⟧ (s, x))
-            wf H w s' s x y e₁ e =
-                ap₂ (λ a z. ⟦ H.fst ⟧ (a, z)) e₁ e
-                ∙ subst (λ u. ⟦ H.fst ⟧ (u, ⟦ map {X = X} ⟧ x) ≡ ⟦ map {X = Y} ⟧ (⟦ H.snd ⟧ (u, x)))
-                    (Homeomorph.apply_symm_apply (TopCat.I.homeomorph {ℓ}) s)
-                    (w (⟦ Homeomorph.symm (TopCat.I.homeomorph {ℓ}) ⟧ s) x)
-
-        pub trans_fst : trans.fst ≡ TopCat.Homotopy.trans F.fst G.fst
-        unfolding trans
-        trans_fst = mathlib.Prelude.Base.refl
-
-        pub trans_snd : trans.snd ≡ TopCat.Homotopy.trans F.snd G.snd
-        unfolding trans
-        trans_snd = mathlib.Prelude.Base.refl
-
-    pub symm_trans {ℓ} :
-        {X Y : TopPair {ℓ}} {f₀ f₁ f₂ : X ⟶ Y} (F : Homotopy f₀ f₁) (G : Homotopy f₁ f₂)
-        → symm (trans F G) ≡ trans (symm G) (symm F)
-    unfolding symm trans
-    symm_trans F G =
-        ext (ContinuousMap.Homotopy.symm_trans _ _) (ContinuousMap.Homotopy.symm_trans _ _)
-
-    mod _ {ℓ} {a₁ a₂ a₃ : TopPair {ℓ}} {a₄ a₅ : a₁ ⟶ a₂} {a₆ a₇ : a₂ ⟶ a₃} where
-      unfoldable abbrev pub comp-cast :
-          (x : TopCat.Homotopy ((⇓ a₄).right ≫ Hom.fst a₆) ((⇓ a₅).right ≫ Hom.fst a₇))
-          → TopCat.Homotopy (Hom.fst (a₄ ≫ a₆)) (Hom.fst (a₅ ≫ a₇))
-      unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp
-      comp-cast x = x
-
-      unfoldable abbrev pub comp-cast_snd :
-          (x : TopCat.Homotopy ((⇓ a₄).left ≫ Hom.snd a₆) ((⇓ a₅).left ≫ Hom.snd a₇))
-          → TopCat.Homotopy (Hom.snd (a₄ ≫ a₆)) (Hom.snd (a₅ ≫ a₇))
-      unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp
-      comp-cast_snd x = x
-
-    -- If we have a `Homotopy g₀ g₁` and a `Homotopy f₀ f₁`, we can define a
-    -- `Homotopy (f₀ ≫ g₀) (f₁ ≫ g₁)` by `TopCat.Homotopy.comp` on the first and second components.
-    unfoldable pub comp {ℓ} :
-        {X Y Z : TopPair {ℓ}} {f₀ f₁ : X ⟶ Y} {g₀ g₁ : Y ⟶ Z} (G : Homotopy g₀ g₁)
-        (F : Homotopy f₀ f₁)
-        → Homotopy (f₀ ≫ g₀) (f₁ ≫ g₁)
-    comp {f₀} {f₁} {g₀} {g₁} G F = record {
-      fst =
-          comp-cast {a₄ = f₀} {a₅ = f₁} {a₆ = g₀} {a₇ = g₁}
-            (TopCat.Homotopy.comp {f₀ = (⇓ f₀).right} {f₁ = (⇓ f₁).right} G.fst F.fst);
-      snd =
-          comp-cast_snd {a₄ = f₀} {a₅ = f₁} {a₆ = g₀} {a₇ = g₁}
-            (TopCat.Homotopy.comp {f₀ = (⇓ f₀).left} {f₁ = (⇓ f₁).left} G.snd F.snd);
-      w' =
-          unfold BinaryFan.IsLimit.lift BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk
-            CartesianMonoidalCategory.lift CategoryStruct-comp CategoryStruct-id
-            ContinuousMap.Homotopy.comp ContinuousMap.cast_to_top_cat_of ContinuousMap.id
-            ContinuousMap.prod_map DFunLike.coe MorphismProperty.Comma.Hom.comp TopCat.Homotopy.h
-            TopCat.prod_binary_fan_is_limit TopCat.prod_binary_fan_is_limit-cast
-            TopCat.prod_fst-cast TopCat.prod_snd-cast comp-cast comp-cast_snd in
-          in_eq (TopCat.ext λ x. rw (w_apply' F, w_apply' G));
-    }
-
-    unfoldable abbrev pub comp-snd-cast {ℓ} :
-        {a₁ a₂ a₃ : TopPair {ℓ}} {a₄ a₅ : a₁ ⟶ a₂} {a₆ a₇ : a₂ ⟶ a₃}
-        (x : TopCat.Homotopy (Hom.snd (a₄ ≫ a₆)) (Hom.snd (a₅ ≫ a₇)))
-        → TopCat.Homotopy ((⇓ a₄).left ≫ Hom.snd a₆) ((⇓ a₅).left ≫ Hom.snd a₇)
-    unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp
-    comp-snd-cast x = x
-
-    pub comp-snd {ℓ} :
-        {X Y Z : TopPair {ℓ}} {f₀ f₁ : X ⟶ Y} {g₀ g₁ : Y ⟶ Z} (G : Homotopy g₀ g₁)
-        (F : Homotopy f₀ f₁)
-        → comp-snd-cast (comp G F).snd ≡ TopCat.Homotopy.comp G.snd F.snd
-    unfolding comp comp-cast_snd
-    comp-snd G F = Root.refl
-
-    unfoldable abbrev pub comp-fst-cast {ℓ} :
-        {a₁ a₂ a₃ : TopPair {ℓ}} {a₄ a₅ : a₁ ⟶ a₂} {a₆ a₇ : a₂ ⟶ a₃}
-        (x : TopCat.Homotopy (Hom.fst (a₄ ≫ a₆)) (Hom.fst (a₅ ≫ a₇)))
-        → TopCat.Homotopy ((⇓ a₄).right ≫ Hom.fst a₆) ((⇓ a₅).right ≫ Hom.fst a₇)
-    unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp
-    comp-fst-cast x = x
-
-    pub comp-fst {ℓ} :
-        {X Y Z : TopPair {ℓ}} {f₀ f₁ : X ⟶ Y} {g₀ g₁ : Y ⟶ Z} (G : Homotopy g₀ g₁)
-        (F : Homotopy f₀ f₁)
-        → comp-fst-cast (comp G F).fst ≡ TopCat.Homotopy.comp G.fst F.fst
-    unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp comp
-    comp-fst G F = Root.refl
-
-  from Homotopy use coded as Homotopy-coded, inhabited as Homotopy-inhabited
-
-  mod _ {ℓ} {X Y : TopPair {ℓ}} (f g : X ⟶ Y) where
-    unfoldable pub Homotopicᵖ : Ω
-    Homotopicᵖ = Nonemptyᵖ (Homotopy f g)
-
-    -- Two maps between topological pairs are homotopic if there is a homotopy between them.
-    abbrev pub Homotopic : Type 0
-    Homotopic = El Homotopicᵖ
-
-  pub mod Homotopic where
-    mod _ {ℓ} {X Y : TopPair {ℓ}} {f g : X ⟶ Y} where
-      pub fold : (h : Nonempty (Homotopy f g)) → Homotopic f g
-      unfolding Homotopicᵖ
-      fold h = h
-
-      pub «unfold» : (h : Homotopic f g) → Nonempty (Homotopy f g)
-      unfolding Homotopicᵖ
-      «unfold» h = h
-
-    -- Two maps of topological pairs being homotopic defines an equivalence relation.
-    pub equivalence {ℓ} : {X Y : TopPair {ℓ}} → Lean.Equivalence (Homotopicᵖ {X = X} {Y = Y})
-    unfolding Homotopicᵖ
-    equivalence =
-        Lean.Equivalence.mk (λ f. Nonempty.intro (Homotopy.refl f))
-          (λ _ _. Nonempty.map Homotopy.symm) λ _ _ _. Nonempty.map2 Homotopy.trans
-
-pub from TopPair.Homotopy use
-    coded as TopPair-Homotopy-coded, inhabited as TopPair-Homotopy-inhabited
+pub from UniformSpaceCat use reflective_cplt_sep as UniformSpaceCat-reflective_cplt_sep
 
 -- ── rulesets
-pub ruleset simps = (TopPair.Homotopy.trans_fst, TopPair.Homotopy.comp-snd,
-    TopPair.Homotopy.trans_snd, TopPair.Homotopy.symm_snd, TopPair.Homotopy.symm_fst,
-    TopPair.Homotopy.symm_symm, TopPair.Homotopy.refl_fst, TopPair.Homotopy.refl_snd,
-    TopPair.proj₁_adj_diag-unit-app, TopPair.proj₁_adj_diag-counit-app, TopPair.Homotopy.comp-fst,
-    TopPair.incl_adj_proj₁-unit-app, TopPair.incl_adj_proj₁-counit-app)
+pub ruleset simps = (UniformSpaceCat.extension-comp-hom, CpltSepUniformSpace.coe_of,
+    CpltSepUniformSpace.hom-comp, UniformSpaceCat.completion_hom-val, CpltSepUniformSpace.hom-id,
+    UniformSpaceCat.extension_hom-val, UniformSpaceCat.hom-comp, UniformSpaceCat.hom-id)

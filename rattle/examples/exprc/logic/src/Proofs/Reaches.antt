@@ -1,83 +1,77 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Goals chain, and a goal that ends the process gives total correctness.
+-- A process with no threads left shows nothing more.
 
-mod Ended
-mod Runs
-from Ended use is_modeled, stays_ended
-from Prim.Native.Nat use ◌+◌, ◌-◌
+from Prim.Native.Nat use ℕ
 from RattleX86Thread.Setup use Outside, Process, Trace, linux
-from RattleX86Thread.Thread use HasEnded, Reaches
-from Runs use after, fair_after, path_to, run_through
-from X86.Init use inl, inr, none, ◌≡◌, ◌⊎◌
+from RattleX86Thread.Thread use HasEnded
+use X86.Base.Lts
+from X86.Init use none, ◌≡◌, ◌≢◌
 from X86.Isa use x86Isa
 from X86User.Linux.Interface use ExitStatus
+use X86User.Machine.Closed
 from X86User.Machine.Modelled use Closed-Modelled
-from X86User.Machine.Properties use Reachable, Total
+from X86User.Machine.Pins use Thread-pinned, UserMachine-disturbed
+from X86User.Machine.Properties use Reachable
+from X86User.Machine.Step use Step
 from X86User.Machine.UserConfig use UserConfig
-from std.Path use subst, sym, ◌∙◌
+from X86User.Machine.UserMachine use Thread, Threads-get
+from X86User.Proofs.Threads use Threads-get_nil
+from std.Path use sym, ◌∙◌
 
-mod _ (config : UserConfig) (world : Outside) (start : Process) where
-  pub here : (Goal : Process → Type 0) → Goal start → Reaches config world start Goal
-  here Goal met run =
-      let now : Goal (run.state 0) = subst Goal (sym run.first) met in
-      (λ _. (0, now), λ _. inl (0, omega, now))
+mod _ (Ends : Trace → ExitStatus → Type 0) (process : Process) (ended : HasEnded Ends process) where
+  is_absent : (thread : ℕ) → Threads-get process.threads thread ≡ Thread.absent
+  is_absent _ = rw (ended.0, Threads-get_nil)
 
-  pub then : (Between Goal : Process → Type 0)
-      → Reaches config world start Between
-      → ((next : Process) → Between next → Reaches config world next Goal)
-      → Reaches config world start Goal
-  then Between Goal first second run =
-      (λ fair.
-          let (u, met) = (first run).0 fair in
-          let (t, done) = (second _ met (after run u)).0 (fair_after run u fair) in (u + t, done),
-        λ t. elim ((first run).1 t) [
-          | inl (u, early, met) ↦ elim ((second _ met (after run u)).1 (t - u)) [
-            | inl (v, soon, done) ↦ inl (u + v, omega only (early, soon), done)
-            | inr running ↦
-                let same : u + (t - u) ≡ t = omega only early in inr (rw same at running)
-          ]
-          | inr running ↦ inr running
-        ])
+  not_running : process.status ≢ none
+  not_running running = cc (sym ended.2 ∙ running)
 
-  passed_or_running : (Goal : Process → Type 0)
-      → Reaches config world start Goal
-      → (now : Process) → Reachable x86Isa config linux world start now
-      → ((goal : Process) × Goal goal × Reachable x86Isa config linux world goal now)
-        ⊎ ((now.status ≡ none) × Closed-Modelled linux world now)
-  passed_or_running Goal reaches now path =
-      let (run, t, passes) = run_through path in
-      rw (← passes) (elim ((reaches run).1 t) [
-        | inl (u, early, met) ↦
-            let same : u + (t - u) ≡ t = omega only early in
-            inl (run.state u, met, rw same at (path_to (after run u) (t - u)))
-        | inr running ↦ inr running
-      ])
+  is_undisturbed : (thread : ℕ) → UserMachine-disturbed process.machine thread ≡ none
+  unfolding UserMachine-disturbed
+  is_undisturbed thread = rw (is_absent thread)
 
-  pub total : (Goal : Process → Type 0) (Ends : Trace → ExitStatus → Type 0)
-      → Reaches config world start Goal
-      → ((next : Process) → Goal next → Total x86Isa config linux world next λ _. Ends)
-      → Total x86Isa config linux world start λ _. Ends
-  total Goal Ends reaches ends =
-      ((λ now path. elim (passed_or_running Goal reaches now path) [
-        | inl (goal, met, rest) ↦ (ends goal met).0.0 now rest
-        | inr running ↦ running.1
-      ],
-          λ now status path ended. elim (passed_or_running Goal reaches now path) [
-            | inl (goal, met, rest) ↦ (ends goal met).0.1 now status rest ended
-            | inr running ↦ absurd (cc (sym running.0 ∙ ended))
-          ]),
-        λ run fair.
-          let (u, met) = (reaches run).0 fair in
-          let (t, ended) = (ends _ met).1 (after run u) (fair_after run u fair) in (u + t, ended))
+  pub is_modeled : (world : Outside) → Closed-Modelled linux world process
+  unfolding Thread-pinned
+  is_modeled _ = record {
+    machine = record {
+      threads = λ thread. rw (is_absent thread) tt;
+      raceFree = λ thread _ _ _. rw (is_absent thread);
+    };
+    worldRaceFree = λ thread _ _ _ _ _. rw (is_absent thread);
+    defined = λ _ _ _ running. absurd (not_running running);
+    describes = λ thread _ _ _ _ _ waits. cc (is_absent thread);
+    describesChange = λ thread _ _ disturbed. cc (is_undisturbed thread);
+    promises = record {
+      replies = λ thread _ _ _ _ _ waits. cc (is_absent thread);
+      samples = λ thread _ _ _ _ asks. cc (is_absent thread);
+      acts = λ _ running. absurd (not_running running);
+    };
+  }
 
-  pub total_of_ended : (Ends : Trace → ExitStatus → Type 0)
-      → HasEnded Ends start
-      → Total x86Isa config linux world start λ _. Ends
-  total_of_ended Ends ended =
-      ((λ now path. is_modeled Ends now (stays_ended Ends ended path) world,
-          λ now status path is.
-            let (_, seen, same, good) = stays_ended Ends ended path in
-            let agree : seen ≡ status = cc (sym same ∙ is) in subst (Ends now.trace) agree good),
-        λ run _. (0, rw (run.first, ended.2)))
+  after_step : {config : UserConfig} {world : Outside} {label : Closed.Label} {next : Process}
+      → Closed.Step x86Isa config linux world process label next
+      → HasEnded Ends next
+  unfolding Thread-pinned
+  after_step (Closed.Step.ofMachine (Step.user {i} now step)) =
+      elim (rw (sym now ∙ is_absent i) at step) [ ]
+  after_step (Closed.Step.sync (Step.user {i} now step) _) =
+      elim (rw (sym now ∙ is_absent i) at step) [ ]
+  after_step (Closed.Step.ofMachine (Step.kernel {i} inside _ _)) = absurd (cc (is_absent i))
+  after_step (Closed.Step.sync (Step.kernel {i} inside _ _) _) = absurd (cc (is_absent i))
+  after_step (Closed.Step.ofMachine (Step.contest {i} _ _ race)) =
+      absurd (cc (rw (is_absent i) at race))
+  after_step (Closed.Step.sync (Step.reread i _ disturbed) _) = absurd (cc (is_undisturbed i))
+  after_step (Closed.Step.sync (Step.act _ running _ _) _) = absurd (not_running running)
+  after_step (Closed.Step.ofWorld running _) = absurd (not_running running)
+  after_step _ = ended
+
+pub stays_ended :
+    (Ends : Trace → ExitStatus → Type 0) {config : UserConfig} {world : Outside}
+    {start now : Process}
+    → HasEnded Ends start
+    → Reachable x86Isa config linux world start now
+    → HasEnded Ends now
+stays_ended _ ended Lts.Reachable.start = ended
+stays_ended Ends ended (Lts.Reachable.step path step) =
+    after_step Ends _ (stays_ended Ends ended path) step

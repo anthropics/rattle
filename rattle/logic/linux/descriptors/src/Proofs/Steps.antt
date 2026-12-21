@@ -1,152 +1,91 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Small facts about the table's steps.
+-- A stream that the program never closes or replaces keeps its file.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Prim.Native.String use String
-from RattleDenotation.Platform use Exchange, SystemRequest
-from RattleGuarantees.Calls use is_named
-from RattleIntegers.Integer use negsuc, pos, ℤ
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from RattleDenotation.Platform use Event, is_refusal, replied
 from RattleLanguage.Options use any
+from RattleLinuxDescriptors.Proofs.Steps use given_is_acted_on, of_each_thread, one_fewer, times_in
+from RattleLinuxDescriptors.Streams use
+    IsRun, OpenFile, asks_to_remove, at_launch, given_at, is_given_by, last_file, last_file_from
 from RattleLinuxDescriptors.Table use
-    Progress, Table, acted_on, argument, fills_two, given, given_if, is_among, may_remove,
-    replaces_one, returns_one, with_call
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
+    Progress, Runs, Step, Table, acted_on, acts, given, idle, ignores, may_remove, replies,
+    requests, steps, stops, under_way
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, false≢true, true, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-from text.TextEquality use path_by_compare
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-abbrev pub bit : Bool → ℕ
-bit b = cond b 1 0
+in_either : (test : Event → Bool) (earlier later : List Event)
+    → any test (earlier ++ later) ≡ any test earlier || any test later
+in_either _ [] _ = refl
+in_either test (_ ∷ earlier) later = grind_qf only (in_either test earlier later)
 
-abbrev pub times_in : (descriptor : ℕ) → List ℕ → ℕ
-times_in _ [] = 0
-times_in descriptor (own ∷ rest) = bit (eqb own descriptor) + times_in descriptor rest
+mod _ (n : ℕ) where
+  not_among : (numbers : List ℕ) → times_in n numbers ≤ 0 → any (λ own. eqb own n) numbers ≡ false
+  not_among [] _ = refl
+  not_among (_ ∷ rest) none_ = grind_qf only (none_, not_among rest (omega only none_))
 
-pub either_way : {A : Type 0} (b : Bool) → (b ≡ true → A) → (b ≡ false → A) → A
-either_way true yes_ _ = yes_ refl
-either_way false _ no_ = no_ refl
+  -- The call can't remove the number, and hasn't taken it.
+  abbrev IsHarmless : Progress → Type 0
+  IsHarmless idle = Unit {0}
+  IsHarmless (under_way call left) =
+      (may_remove call.request n ≡ false) × times_in n (given call) ≤ times_in n left
 
-pub both_of : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
-both_of true _ e = (refl, e)
-both_of false _ e = absurd (cc only e)
+  abbrev IsKept : Table → Type 0
+  IsKept now = (now.live n ≡ true) × ((thread : ℕ) → IsHarmless (now.calls thread))
 
-pub one_fewer : (n own : ℕ) (before after : List ℕ)
-    → times_in n (before ++ own ∷ after) ≡ bit (eqb own n) + times_in n (before ++ after)
-one_fewer _ _ [] _ = refl
-one_fewer n own (_ ∷ before) after = omega only (one_fewer n own before after)
+  after_step : {now next : Table} {shown : List Event}
+      → Step now shown next
+      → any (asks_to_remove n) shown ≡ false
+      → IsKept now
+      → (any (is_given_by n) shown ≡ false)
+        × (next.live n ≡ true)
+        × ((thread : ℕ) → IsHarmless (next.calls thread))
+  after_step {now} (requests thread call) never (is_live, each) = (refl, is_live,
+      of_each_thread (λ _. IsHarmless) now thread (under_way call (acted_on call))
+        (grind_qf only never, given_is_acted_on call n) λ other _. each other)
+  after_step {now} (acts thread own call before after was unused) _ (is_live, each) =
+      let (never, due) = subst IsHarmless was (each thread) in
+      (refl, grind_qf only (is_live, never, unused),
+        of_each_thread (λ _. IsHarmless) now thread (under_way call (before ++ after))
+          (never, grind_qf only (is_live, never, due, unused, one_fewer n own before after))
+          λ other _. each other)
+  after_step {now} (replies thread call was) _ (is_live, each) =
+      (rw (not_among (given call) (subst IsHarmless was (each thread)).1), is_live,
+        of_each_thread (λ _. IsHarmless) now thread idle tt λ other _. each other)
+  after_step (ignores event is_refused) _ kept = (gives_none event is_refused, kept.0, kept.1)
+    where
+      gives_none : (it : Event) → is_refusal it ≡ true → any (is_given_by n) [ it ] ≡ false
+      gives_none (replied _ _) never = absurd (false≢true never)
+      gives_none _ _ = refl
 
-pub of_each_thread : (Holds : ℕ → Progress → Type 0) (now : Table) (thread : ℕ) (it : Progress)
-    → Holds thread it
-    → ((other : ℕ) → eqb thread other ≡ false → Holds other (now.calls other))
-    → (other : ℕ) → Holds other ((with_call now thread it).calls other)
-of_each_thread Holds _ thread it own others other =
-    either_way (eqb thread other)
-      (λ is_own. rw is_own (subst (λ same. Holds same it) (grind_qf only is_own) own))
-      λ differs. rw differs (others other differs)
+  never_given : {now : Table} {trace : List Event}
+      → Runs now trace
+      → any (asks_to_remove n) trace ≡ false
+      → IsKept now
+      → any (is_given_by n) trace ≡ false
+  never_given stops _ _ = refl
+  never_given (steps {shown} {rest} step run) never kept =
+      let parts = in_either (asks_to_remove n) shown rest in
+      let (here, is_live, each) = after_step step (grind_qf only (never, parts)) kept in
+      let later = never_given run (grind_qf only (never, parts)) (is_live, each) in
+      grind_qf only (here, later, in_either (is_given_by n) shown rest)
 
--- ---- Kinds of call
+  stays : (trace : List Event) (position : ℕ) (file : OpenFile)
+      → any (is_given_by n) trace ≡ false
+      → last_file_from n trace position file ≡ file
+  stays [] _ _ _ = refl
+  stays (event ∷ rest) position file never =
+      let here : is_given_by n event ≡ false = grind_qf only never in
+      ap (λ b. last_file_from n rest (suc position) (cond b (given_at position n) file)) here
+      ∙ stays rest (suc position) file (rw here at never)
 
-same_name : (wanted name : String) → is_named wanted name ≡ true → wanted ≡ name
-same_name wanted name is = path_by_compare wanted name (grind_qf only is)
-
-none_among : (test : String → Bool) (name : String) (names : List String)
-    → any test names ≡ false
-    → any (λ (own : String). is_named own name) names ≡ true
-    → test name ≡ false
-none_among _ _ [] _ never = absurd (false≢true never)
-none_among test name (first ∷ rest) none_ among =
-    either_way (is_named first name)
-      (λ is. ap test (sym (same_name first name is)) ∙ grind_qf only none_)
-      λ differs. none_among test name rest (grind_qf only none_) (rw differs at among)
-
-abbrev pub is_close : SystemRequest → Bool
-is_close request = is_among request [ "close" ]
-
-abbrev pub kinds_of : SystemRequest → ℕ
-kinds_of it = bit (returns_one it) + bit (fills_two it) + bit (replaces_one it) + bit (is_close it)
-
-pub one_kind : (request : SystemRequest) → kinds_of request ≤ 1
-one_kind request =
-    let is_dup = λ (it : SystemRequest). is_among it [ "dup2", "dup3" ] in
-    let is_mixed = λ (name : String).
-      let it = record request { name = name } in
-      ltb 1 (bit (returns_one it) + bit (fills_two it) + bit (is_dup it) + bit (is_close it)) in
-    sums (returns_one request) (fills_two request) (is_dup request) (is_close request)
-      (not (eqb (argument request 0) (argument request 1)))
-      (none_among is_mixed request.name [ "pipe", "pipe2", "socketpair" ] refl)
-      (none_among is_mixed request.name [ "dup2", "dup3" ] refl)
-      (none_among is_mixed request.name [ "close" ] refl)
-  where
-    sums : (a b c d differs : Bool)
-        → let all = bit a + bit b + bit c + bit d in
-          (b ≡ true → ltb 1 all ≡ false)
-          → (c ≡ true → ltb 1 all ≡ false)
-          → (d ≡ true → ltb 1 all ≡ false)
-          → bit a + bit b + bit (c && differs) + bit d ≤ 1
-    sums _ _ _ _ _ = grind_qf
-
-only_one : (a b c d : Bool)
-    → bit a + bit b + bit c + bit d ≤ 1
-    → (a ≡ true → (b ≡ false) × (c ≡ false) × (d ≡ false))
-      × (b ≡ true → (a ≡ false) × (c ≡ false) × (d ≡ false))
-      × (d ≡ true → (a ≡ false) × (b ≡ false) × (c ≡ false))
-only_one at_most = grind_qf only at_most
-
-mod _ (it : SystemRequest) where
-  pub only_returns :
-      returns_one it ≡ true
-      → (fills_two it ≡ false) × (replaces_one it ≡ false) × (is_close it ≡ false)
-  only_returns =
-      (only_one (returns_one it) (fills_two it) (replaces_one it) (is_close it) (one_kind it)).0
-
-  pub only_fills :
-      fills_two it ≡ true
-      → (returns_one it ≡ false) × (replaces_one it ≡ false) × (is_close it ≡ false)
-  only_fills =
-      (only_one (returns_one it) (fills_two it) (replaces_one it) (is_close it) (one_kind it)).1
-
-  pub only_closes :
-      is_close it ≡ true
-      → (returns_one it ≡ false) × (fills_two it ≡ false) × (replaces_one it ≡ false)
-  only_closes =
-      (only_one (returns_one it) (fills_two it) (replaces_one it) (is_close it) (one_kind it)).2
-
-mod _ (call : Exchange) (n : ℕ) where
-  -- Other calls give only a number that they replace.
-  given_by_others : (result : ℤ)
-      → returns_one call.request ≡ false
-      → fills_two call.request ≡ false
-      → times_in n (given_if call result)
-        ≤ bit (replaces_one call.request && eqb (argument call.request 1) n)
-  given_by_others (negsuc _) _ _ = omega
-  given_by_others (pos _) first second =
-      rw (first, second)
-        (either_way (replaces_one call.request) (λ it. rw it omega) λ it. rw it omega)
-
-  pub if_close :
-      is_close call.request ≡ true
-      → times_in n (acted_on call) ≡ bit (eqb (argument call.request 0) n)
-  if_close is = rw is omega
-
-  pub unless_close :
-      is_close call.request ≡ false → times_in n (acted_on call) ≡ times_in n (given call)
-  unless_close is = rw is
-
-  pub close_gives_none : is_close call.request ≡ true → times_in n (given call) ≡ 0
-  close_gives_none is =
-      let (first, second, third) = only_closes call.request is in
-      omega only (rw third at (given_by_others call.result first second))
-
-  pub given_is_acted_on : times_in n (given call) ≤ times_in n (acted_on call)
-  given_is_acted_on =
-      either_way (is_close call.request) (λ is. omega only (close_gives_none is))
-        λ differs. omega only (unless_close differs)
-
-  pub acted_on_by_others :
-      returns_one call.request ≡ false
-      → fills_two call.request ≡ false
-      → times_in n (acted_on call) ≤ bit (may_remove call.request n)
-  acted_on_by_others = grind_qf only (if_close, unless_close, given_by_others call.result)
+  pub keeps_its_file : {trace : List Event}
+      → IsRun trace
+      → n < 3
+      → any (asks_to_remove n) trace ≡ false
+      → last_file n trace ≡ at_launch n
+  keeps_its_file {trace} (_, streams, run) low kept =
+      stays trace 0 (at_launch n) (never_given run kept (streams n low, λ _. tt))

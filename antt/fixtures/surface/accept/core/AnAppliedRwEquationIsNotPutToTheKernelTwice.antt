@@ -1,50 +1,115 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An entry of a `rw` list that is left out of the term is put to the kernel by itself. An equation that
--- is applied stands in the term and is not. Here the goal alone decides the equation's blank. Asked about where it was elaborated,
--- the equation would have to be closed over the twenty `let`s and kept, and closing reads each `let`'s definition back from its value,
--- which doubles at each: the step limit, where the text takes some thousand steps.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- What `simp` rewrites at function parts stands in the way of no later attempt (docs/elaborator/s4 §4.13, "The later attempts").
+data N : Type 0 where
+  z : N
+  s : N → N
 
-data Two : Type 0 where
-  a b : Two
+data B : Type 0 where
+  yes no : B
 
-data Q (t : Two) : Type 0 where
-  q : Q t
+abbrev F : B × N → N
+F (yes, n) = z
+F (no, n) = n
 
-abbrev useB : Q b → ℕ
-useB x = zero
+mod _ (k : N → N → N) (f g : N → N) (x : B × N) (y : N) (e : Path B x.0 yes) where
+  alone : Path (N → N) f g → Path N (k (F x) (f y)) (k z (f y))
+  alone c = simp (e, c)
 
-abbrev useT : {t : Two} → Q t → ℕ
-useT x = zero
+  in-a-row : Path (N → N) f g → Path N (k (F x) (f y)) (k z (f y))
+  in-a-row c = first_of (simp (e, c), assumption)
 
-abbrev pickN : ℕ → ℕ → ℕ
-pickN n m = n
+  with-more-steps : Path (N → N) f g → Path N (k (F x) (f y)) (k z (f y))
+  with-more-steps c = first_of (simp (e, c) steps 10000001, assumption)
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
+  -- The kernel refuses the line.
+  refused : (U : N → Type 0) (d : (n : N) → U n → N) (o : U (f y)) (P : Type 0) (a b : N → N)
+      → Path (N → N) f g
+      → (P → Path (N → N) a b)
+      → Path N (k (F x) (k (a y) (d (f y) o))) (k z (k (a y) (d (f y) o)))
+  refused U d o P a b c pa = first_of (simp (e, c, pa) steps 10000001, assumption)
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]
+  -- The equation of functions fits, but is not applied.
+  unproved : (P : Type 0) → (P → Path (N → N) f g) → Path N (k (F x) (f y)) (k z (f y))
+  unproved P c = simp (e, c)
 
-abbrev refl {ℓ} : {A : Type ℓ} {x : A} → x ≡ x
-refl {x = x} = λ _. x
+  not-smaller : (m : (N → N) → (N → N) → N → N) → ((a b : N → N) → Path (N → N) (m a b) (m b a))
+      → Path N (k (F x) (m f g y)) (k z (m f g y))
+  not-smaller m c = simp (e, c)
 
-abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
+abbrev T : B → Type 0
+T yes = Unit
+T no = N
 
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
+abbrev G : (N → N) → B × N → N
+G h (yes, n) = h n
+G h (no, n) = n
 
-abbrev lem : (m n : ℕ) → n + zero ≡ n
-lem m n = +-zero n
+-- What those rounds lead to comes first: an attempt that is cut would bar it.
+mod _ (h : N → N) (x : B × N) (e : Path B x.0 yes) (d : (n : N) → Path N (h n) (h (s n))) where
+  the-one-element : (f : N → B) → Path (N → B) f (λ _. yes) → T (f (G h x))
+  the-one-element f c = simp (c, e, d)
 
-abbrev val : ℕ → ℕ
-val k = let w1 : ℕ = k in let w2 : ℕ = w1 + w1 in let w3 : ℕ = w2 + w2 in let w4 : ℕ = w3 + w3 in let w5 : ℕ = w4 + w4 in let w6 : ℕ = w5 + w5 in let w7 : ℕ = w6 + w6 in let w8 : ℕ = w7 + w7 in let w9 : ℕ = w8 + w8 in let w10 : ℕ = w9 + w9 in let w11 : ℕ = w10 + w10 in let w12 : ℕ = w11 + w11 in let w13 : ℕ = w12 + w12 in let w14 : ℕ = w13 + w13 in let w15 : ℕ = w14 + w14 in let w16 : ℕ = w15 + w15 in let w17 : ℕ = w16 + w16 in let w18 : ℕ = w17 + w17 in let w19 : ℕ = w18 + w18 in let w20 : ℕ = w19 + w19 in let p : (k + zero) ≡ k = rw (lem w20 _) refl in zero
+  the-constant-path : (A : Type 0) (a : N → A) (k : N → N → N) (P : Type 0) (f g : N → N)
+      → (P → Path (N → N) f g) → Path A (a (k (f z) (G h x))) (a (k (f z) (G h x)))
+  the-constant-path A a k P f g c = simp (c, e, d)
+
+-- So does the second course of a call that asks for more steps.
+mod _ (A : Type 0) (a : N → A) (x : B × N) (e : Path B x.0 yes) (c : Path (N → A) a a) where
+  abbrev in-two-courses : Path A (a (F x)) (a (F x))
+  in-two-courses = simp (c, e) steps 10000001
+
+  is-constant : Id (Path A (a (F x)) (a (F x))) in-two-courses (λ _. a (F x))
+  is-constant = refl
+
+record L : Type 0 where
+  infixl 6 ◌∙◌
+  ◌∙◌ : N → N → N
+
+-- They are made in the run up to an `open` line too.
+record Above (k : N → N → N) (f g : N → N) (x : B × N) (y : N) (e : Path B x.0 yes) (c : Path (N → N) f g)
+    (P : Path N (k (F x) (f y)) (k z (f y)) → Type 0) : Type 0 where
+  p : P (simp (e, c))
+  q : L
+  open q use ◌∙◌
+  r : Path N (y ∙ y ∙ y) y
+
+-- With a last term no attempt is made once more: an answer that does not fit would stop the row.
+a-last-term : (k : N → N → N) (f g : N → N) (x : B × N) (y : N) (P : Type 0) → Path B x.0 yes
+    → (P → Path (N → N) f g)
+    → (Path N (k (F x) (f y)) y → Path N (k (F x) (f y)) y)
+    → Path N (k (F x) (f y)) y
+    → Path N (k (F x) (f y)) y
+a-last-term k f g x y P e c i h =
+  first_of (assumption only (i (simp (e, c) h)), assumption only h)
+
+record Add (A : Type 0) : Type 0 where
+  add : A → A → A
+
+record Mon (A : Type 0) : Type 0 where
+  nil : A
+  add : A → A → A
+
+abbrev mon_add : {A : Type 0} ⦃m : Mon A⦄ → Add A
+mon_add ⦃m⦄ = record { add = m.add }
+
+sum : N → N → N
+sum a _ = a
+
+instance abbrev numbers : Mon N
+numbers = record { nil = z; add = sum }
+
+abbrev own : Add N
+own = record { add = sum }
+
+double : {A : Type 0} ⦃p : Add A⦄ → A → A
+double ⦃p⦄ a = p.add a a
+
+whole : {A : Type 0} ⦃m : Mon A⦄ → Path (A → A) (double ⦃p = mon_add⦄) (λ a. m.add a a)
+unfolding double
+whole ⦃m⦄ = λ _ a. m.add a a
+
+-- It fits on one side alone, and the goal holds as it stands.
+as-it-stands : (a : N) → Path N (double ⦃p = mon_add ⦃m = numbers⦄⦄ a) (double ⦃p = own⦄ a)
+as-it-stands a = simp whole

@@ -1,203 +1,268 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Items are formed if each is new and tested, or was formed at an earlier closing and has stayed.
+-- An item keeps its shape and its exact counts among closed items that have grown.
 
-from Prim.Native.Nat use max, ℕ, ◌-◌, ◌<◌
-from Rattle.types.specs.Checks.Kinds use AreKinded, IsKindedItem
-from Rattle.types.specs.Checks.Strict use AreStrict, IsStrict
-from Rattle.types.specs.Closure.Closed use IsClosed
-from Rattle.types.specs.Closure.Shapes use AreWellFormed
-from Rattle.types.specs.Internal.Earlier use
-    AreEntries, IsEntryFor, IsFormedAt, IsSteady, IsTestedAt, MayBeNew, MayGiveWay, PassesAt,
-    Recalls, Replaces, Survives, position_count
-from Rattle.types.specs.Internal.Formed use AreFormed, IsFormed
-from Rattle.types.specs.Layout.Lookup use Items, at_position, item_at, position_of
-from Rattle.types.specs.Lemmas.Checks.Growing.Formed use IsStrict-grows, IsWellFormed-grows
-from Rattle.types.specs.Lemmas.Checks.Growing.Items use IsKindedItem-grows
-from Rattle.types.specs.Lemmas.Checks.Growing.Views use world_of-nil
-from Rattle.types.specs.Lemmas.Checks.Growing.Worlds use Grows, Replaces-refl
-from Rattle.types.specs.Lemmas.Closure.Closed use with_id-found
-from Rattle.types.specs.Lemmas.Numbers use same_or_not
-from Rattle.types.specs.Lemmas.Options use IsSomeAnd-more, IsSomeAnd-value
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.types.specs.Checks.Kinds use
+    Extends, HasArguments, IsA, IsKindedItem, World, bound_trait, family_at, family_in,
+    lifetime_count, shows, trait_in
+from Rattle.types.specs.Checks.Strict use
+    CompletesFamily, HasExactCounts, HidesFamily, IsMethodOf, IsStrict
+from Rattle.types.specs.Closure.Closed use
+    HasItsTraits, IsClosed, KnowsHead, KnowsItem, KnowsOwner, NamesATrait, sort_at
+use Rattle.types.specs.Closure.Mentions
+from Rattle.types.specs.Closure.Mentions use
+    head_of_part, header_of, id_in, id_of_owner, owner_of, parts_of, sort_of
+from Rattle.types.specs.Closure.Shapes use HasHiddenImpl, IsTraitImpl, IsWellFormed, NamesWitnesses
+from Rattle.types.specs.Internal.Earlier use HasNoOpaqueType
+from Rattle.types.specs.Layout.Lookup use Items, item_at
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.specs.Lemmas.Checks.Growing.Items use Extends-alike
+from Rattle.types.specs.Lemmas.Checks.Growing.Scopes use shows-kept
+from Rattle.types.specs.Lemmas.Checks.Growing.Worlds use
+    Grows, IsKept, Replaces-refl, family_at-kept, found_alike
+from Rattle.types.specs.Lemmas.Closure.Closed use All-found
+from Rattle.types.specs.Lemmas.Options use IfSome-found, IsSomeAnd-value, Keeps-and_then
+from Rattle.types.specs.Table use node_at
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Types.WellFormed.WellFormedEarlierEntry use Entry
-from Rattle.types.specs.Views use world_of
-from RattleLemmas.Options use and_then
-from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
-from RattleLemmas.Proofs.Options use by_bind
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLemmas.Tests use IsTrue
-from native.List use get_or, get_or-append, length, length-append
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from Rattle.types.types use
+    closed-Sort as Sort, head-Head as Head, head-Lifetime as Lifetime, item-Generics as Generics,
+    item-ItemKind as ItemKind, item-Part as Part, item-signature-Owner as Owner, table-Ty as Ty
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Options use IfSome, IsSome, and_then
+from RattleLemmas.Proofs.Options use IfSome_weaken, by_bind
+from RattleLemmas.Quantifiers use All
+from native.List use get_elem?, length
+from std.List use List
+from std.Logic use inl, inr
 from std.Option use Option, none as None, some as Some
-from std.Path use fun_ext, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (items : Items) where
-  same_world : world_of items [] ≡ item_at items
-  same_world = fun_ext (world_of-nil items)
+is_impl : (kind : ItemKind) → IsSome (header_of kind) → sort_of kind ≡ Sort.Impl
+is_impl (ItemKind.Impl _) _ = refl
+is_impl _ some = absurd cc
 
-  is_counted : (position : ℕ) (item : Header)
-      → at_position items position ≡ Some item
-      → position < position_count items
-  is_counted position item found = grind (get_elem?_cases items.shared position,
-      get_elem?_cases items.added (position - length items.shared))
+names_a_bound : (head : Head) (id : ℕ)
+    → Mentions.trait_in head ≡ Some id
+    → (bound_trait head ≡ Some id) × (id_in head ≡ Some id)
+names_a_bound (Head.Bound _ _ _) _ names = (names, names)
+names_a_bound _ _ names = absurd cc
 
-  has_a_position : (id : ℕ) (item : Header)
-      → item_at items id ≡ Some item
-      → (position : ℕ) × (position_of items id ≡ Some position)
-        × (at_position items position ≡ Some item)
-        × (item.path.id ≡ id)
-  unfolding item_at
-  has_a_position id item found =
-      let (listed, same) =
-        with_id-found id (and_then (at_position items) (position_of items id)) item found in
-      by_bind _ _ {b = item} listed λ position is at. (position, is, at, same)
+mod _ {old new : World} (grows : Grows old new) where
+  stays_a : (sort : Sort) (id : ℕ) (P : Header → Type 0)
+      → IsKept sort
+      → IsA old sort id P
+      → new id ≡ old id
+  stays_a sort id P is_kept is =
+      let (item, found, has) =
+        IsSomeAnd-value (old id) (λ item. (sort_of item.kind ≡ sort) × P item) is in
+      grows.kept id item found (subst IsKept (sym has.0) is_kept) ∙ sym found
 
-  pub is_found : (position : ℕ) (item : Header)
-      → position_of items item.path.id ≡ Some position
-      → at_position items position ≡ Some item
-      → item_at items item.path.id ≡ Some item
-  unfolding item_at
-  is_found position item is at = grind only (is, at)
+  CompletesFamily-grows : (index lifetimes trait id : ℕ) (outer : Header) (P : Header → Type 0)
+      → old trait ≡ Some outer
+      → family_at old trait index ≡ Some id
+      → IsA old Sort.Trait id P
+      → CompletesFamily old index lifetimes trait
+      → CompletesFamily new index lifetimes trait
+  CompletesFamily-grows index lifetimes trait id outer P found listed is completes =
+      let (other, now, alike) = IsSomeAnd-value (new trait) _ (grows.alike trait outer found) in
+      let before : IfSome (old id) λ it. lifetime_count outer + lifetimes ≡ lifetime_count it =
+        grind_qf only (found, listed, completes) in
+      let after : IfSome (new id) λ it. lifetime_count other + lifetimes ≡ lifetime_count it =
+        rw (stays_a Sort.Trait id P (inl refl) is, alike.lifetimes) before in
+      grind_qf only (now, family_at-kept grows trait index id listed, after)
 
-  each_is_formed :
-      ((id : ℕ) (item : Header) → item_at items id ≡ Some item → IsFormed items item)
-      → AreFormed items
-  unfolding AreKinded AreStrict AreWellFormed
-  each_is_formed each = record {
-    shapes = λ id item found. (each id item found).shapes;
-    kinds = λ id item found. (each id item (sym (world_of-nil items id) ∙ found)).kinds;
-    strict = λ id item found. (each id item (sym (world_of-nil items id) ∙ found)).strict;
-  }
+  HasExactCounts-grows :
+      (table : Table) (generics : Generics) (head : Head) (lifetimes : List Lifetime)
+      (children : List Ty)
+      → HasArguments old table generics head lifetimes children
+      → HasExactCounts old table generics head (length lifetimes) children
+      → HasExactCounts new table generics head (length lifetimes) children
+  HasExactCounts-grows _ _ (Head.Impl id) _ _ has exact =
+      rw (stays_a Sort.Impl id _ (inr refl) has) exact
+  HasExactCounts-grows table generics (Head.Apply index) lifetimes children has exact =
+      let first = get_elem? children 0 in
+      let (trait, shown, rest) =
+        IsSomeAnd-value (and_then (shows old table generics) first) _ has in
+      let (outer, found, more) = IsSomeAnd-value (old trait) _ rest in
+      let (id, listed, family) = IsSomeAnd-value (family_at old trait index) _ more in
+      let still = Keeps-and_then _ _ (shows-kept table generics grows) first trait shown in
+      subst (λ it. IfSome it (CompletesFamily new index (length lifetimes))) (sym still)
+        (CompletesFamily-grows index _ trait id outer _ found listed family
+          (subst (λ it. IfSome it (CompletesFamily old index (length lifetimes))) shown exact))
+  HasExactCounts-grows _ _ _ _ _ _ exact = exact
 
-  pub AreFormed-from_positions :
-      ((position : ℕ) → position < position_count items → IsFormedAt items position)
-      → AreFormed items
-  unfolding IsFormedAt
-  AreFormed-from_positions each = each_is_formed λ id item found.
-      let (position, is, at, same) = has_a_position id item found in
-      each position (is_counted position item at) item at
-        (subst (λ it. position_of items it ≡ Some position) (sym same) is)
+mod _ (old new : Items) (grows : Grows (item_at old) (item_at new)) where
+  stays : (sort : Sort) (id : ℕ)
+      → IsKept sort
+      → sort_at old id ≡ Some sort
+      → item_at new id ≡ item_at old id
+  unfolding sort_at
+  stays sort id is_kept is = stays_a grows sort id (λ _. ⊤) is_kept (grind_qf only is)
 
-  pub AreEntries-push : (entries : List (Option Entry)) (entry : Option Entry)
-      → AreEntries items entries
-      → IsEntryFor items (length entries) entry
-      → AreEntries items (entries ++ [ entry ])
-  AreEntries-push entries entry each last position within =
-      elim (same_or_not position (length entries)) [
-        | inl same ↦
-            let is : get_or (entries ++ [ entry ]) position None ≡ entry =
-              grind only (same, common_steps) in
-            rw (is, same) last
-        | inr differs ↦
-            let inside : position < length entries = omega (length-append entries [ entry ]) in
-            rw (get_or-append entries [ entry ] None position inside) (each position inside)
-      ]
+  impl_stays : (id : ℕ) → IsTraitImpl old id → item_at new id ≡ item_at old id
+  impl_stays id =
+      (elim (item_at old id)
+          as (λ it.
+            item_at old id ≡ it
+            → IsSome (and_then (λ (it : Header). header_of it.kind) it)
+            → item_at new id ≡ it) [
+              | Some item ↦ λ found is. grows.kept id item found (inr (is_impl item.kind is))
+              | None ↦ λ _ is. absurd cc
+            ])
+        refl
 
-pub PassesAt-steady : (old new : Items) (entries : List (Option Entry)) (position : ℕ) (it : Entry)
-    → Recalls old entries
-    → position < length entries
-    → get_or entries position None ≡ Some it
-    → IsTrue it.is_steady
-    → position_of new it.id ≡ Some position
-    → at_position new position ≡ Some it.item
-    → PassesAt old new entries position
-unfolding IsTestedAt Survives
-PassesAt-steady old new entries position it recalls within is is_steady listed at =
-    let entry = subst (IsEntryFor old position) is (recalls.each position within) in
-    record {
-      before = rw is (inl (is_found new position it.item (rw (← entry.id) listed) at));
-      now = λ item there _.
-          let same : it.item ≡ item = cc only (at, there) in
-          inl (subst (IsSteady old) same (entry.steady is_steady));
+  IsTraitImpl-grows : (id : ℕ) → IsTraitImpl old id → IsTraitImpl new id
+  IsTraitImpl-grows id is = rw (impl_stays id is) is
+
+  is_there : (id : ℕ) (sort : Sort)
+      → sort_at old id ≡ Some sort
+      → (item : Header) × (item_at old id ≡ Some item)
+  unfolding sort_at
+  is_there id sort is =
+      let (item, found, _) = IsSomeAnd-value (item_at old id) (λ _. ⊤) (grind_qf only is) in
+      (item, found)
+
+  family_stays : (part : Part) (id : ℕ)
+      → KnowsHead old (head_of_part part)
+      → family_in part ≡ Some id
+      → item_at new id ≡ item_at old id
+  family_stays (Part.Family own) id known names =
+      let same : own ≡ id = cc in rw (← same) (stays Sort.Trait own (inl refl) known)
+  family_stays _ _ _ names = absurd cc
+
+  HasHiddenImpl-grows : (impl : ℕ) (part : Part)
+      → KnowsHead old (head_of_part part)
+      → HasHiddenImpl old impl part
+      → HasHiddenImpl new impl part
+  unfolding HasHiddenImpl
+  HasHiddenImpl-grows impl part known has id family is found =
+      IsTraitImpl-grows _
+        (has id family is (sym (family_stays part id known (ap family_in is)) ∙ found))
+
+  HidesFamily-grows : (impl : Header) (part : Part)
+      → KnowsHead old (head_of_part part)
+      → HasHiddenImpl old impl.path.id part
+      → HidesFamily (item_at old) impl part
+      → HidesFamily (item_at new) impl part
+  unfolding HasHiddenImpl
+  HidesFamily-grows impl (Part.Family id) known has hides =
+      rw (stays Sort.Trait id (inl refl) known) (
+        IfSome-found (item_at old id) hides
+          λ family found hidden. rw (impl_stays _ (has id family refl found)) hidden)
+  HidesFamily-grows _ _ _ _ _ = tt
+
+  owner_stays : (owner : Owner)
+      → KnowsOwner old owner
+      → and_then (item_at new) (id_of_owner owner) ≡ and_then (item_at old) (id_of_owner owner)
+  owner_stays (Owner.Trait id _) = stays Sort.Trait id (inl refl)
+  owner_stays (Owner.Final id) = stays Sort.Trait id (inl refl)
+  owner_stays (Owner.Impl id) = stays Sort.Impl id (inr refl)
+  owner_stays _ = λ _. refl
+
+  member_extends : (item : Header) (id : ℕ)
+      → IsSome (sort_at old id)
+      → IfSome (item_at old id) (Extends (item_at old) item)
+      → IfSome (item_at new id) (Extends (item_at new) item)
+  unfolding sort_at
+  member_extends item id known extends =
+      let still =
+        found_alike grows id _ _ (Extends-alike grows item) (grind_qf only (known, extends)) in
+      grind_qf only still
+
+  IsMethodOf-grows : (trait index id : ℕ)
+      → sort_at old id ≡ Some Sort.Function
+      → IsMethodOf (item_at old) trait index id
+      → IsMethodOf (item_at new) trait index id
+  unfolding sort_at
+  IsMethodOf-grows trait index id known is =
+      let Was = λ (it : Header).
+        (sort_of it.kind ≡ Sort.Function) × (owner_of it.kind ≡ Owner.Trait trait index) in
+      let still =
+        found_alike grows id Was (λ it. owner_of it.kind ≡ Owner.Trait trait index)
+          (λ _ _ alike was. alike.owner was.0 ∙ was.1) (grind_qf only (known, is)) in
+      grind_qf only still
+
+  mod _ (closed : IsClosed old) (item : Header) (known : KnowsItem old item)
+      (plain : HasNoOpaqueType item) (shapes : IsWellFormed old item) where
+    -- The trait that it implements is there, and so are the families of that.
+    abbrev HasItsTrait : (header : Ty) → Type 0
+    HasItsTrait header =
+        (id : ℕ) × (trait : Header) × (trait_in item.table header ≡ Some id)
+        × (id_in (node_at item.table header).head ≡ Some id)
+        × (item_at old id ≡ Some trait)
+        × (item_at new id ≡ Some trait)
+        × All (λ it. KnowsHead old (head_of_part it)) (parts_of trait.kind)
+
+    has_its_trait : (header : Ty) → header_of item.kind ≡ Some header → HasItsTrait header
+    unfolding HasItsTraits IsClosed NamesATrait
+    has_its_trait header implements =
+        let names = known.traits.1.2 (rw implements refl) header implements in
+        by_bind _ _ {b = Sort.Trait} names.1 λ id named is.
+          let (trait, found) = is_there id Sort.Trait is in
+          let (shown, mentioned) = names_a_bound _ id named in
+          (id, trait, shown, mentioned, found, stays Sort.Trait id (inl refl) is ∙ found,
+            (closed.0 id trait found).families)
+
+    pub IsWellFormed-grows : IsWellFormed new item
+    unfolding NamesWitnesses
+    IsWellFormed-grows = record {
+      bounds = shapes.bounds;
+      parts = shapes.parts;
+      signature = shapes.signature;
+      header = shapes.header;
+      parameters = shapes.parameters;
+      witnesses = λ ty has id is. IsTraitImpl-grows id (shapes.witnesses ty has id is);
+      future = λ is. absurd (grind_qf only (is, plain.future));
+      hidden = λ header implements _.
+          let (id, trait, _, named, before, now, families) = has_its_trait header implements in
+          let had : All (HasHiddenImpl old item.path.id) (parts_of trait.kind) =
+            rw (named, before) at (shapes.hidden header implements plain.impl) in
+          rw (named, now)
+            λ index other within.
+              HasHiddenImpl-grows item.path.id _ (families index other within)
+                (had index other within);
     }
 
-mod _ (old new : Items) (entries : List (Option Entry)) (recalls : Recalls old entries)
-    (passes : (position : ℕ)
-      → position < max (length entries) (position_count new)
-      → PassesAt old new entries position) where
-  survives : (id : ℕ) (item : Header)
-      → item_at old id ≡ Some item
-      → (item.path.id ≡ id) × Survives new item
-  survives id item found =
-      let (position, _, at, same) = has_a_position old id item found in
-      let within : position < length entries =
-        omega (recalls.count, is_counted old position item at) in
-      let entry = (recalls.each position within).item ∙ at in
-      let before = (passes position omega).before in (same, grind_qf only (entry, before))
+    hides_families : (implemented : Option Ty)
+        → header_of item.kind ≡ implemented
+        → IfSome
+            (and_then (item_at old) (and_then (trait_in item.table) implemented))
+            (λ trait. All (HidesFamily (item_at old) item) (parts_of trait.kind))
+        → IfSome
+            (and_then (item_at new) (and_then (trait_in item.table) implemented))
+            λ trait. All (HidesFamily (item_at new) item) (parts_of trait.kind)
+    hides_families None _ _ = tt
+    hides_families (Some header) implements hides =
+        let (id, trait, shown, named, before, now, families) = has_its_trait header implements in
+        let had : All (HasHiddenImpl old item.path.id) (parts_of trait.kind) =
+          rw (named, before) at (shapes.hidden header implements plain.impl) in
+        let hid : All (HidesFamily (item_at old) item) (parts_of trait.kind) =
+          rw (shown, before) at hides in
+        rw (shown, now)
+          λ index other within.
+            HidesFamily-grows item _ (families index other within) (had index other within)
+              (hid index other within)
 
-  is_tested :
-      (id : ℕ) (item : Header) → item_at new id ≡ Some item → IsSteady old item ⊎ MayBeNew new item
-  unfolding IsTestedAt
-  is_tested id item found =
-      let (position, is, at, same) = has_a_position new id item found in
-      (passes position (omega (is_counted new position item at))).now item at
-        (subst (λ it. position_of new it ≡ Some position) (sym same) is)
-
-  grows : Grows (item_at old) (item_at new)
-  unfolding Survives
-  grows = record {
-    kept = λ id item found is_kept.
-        let (same, it) = survives id item found in
-        elim it [
-          | inl stays ↦ rw (← same) stays
-          | inr gives_way ↦
-              let (_, _, may) =
-                IsSomeAnd-value (item_at new item.path.id) (MayGiveWay item) gives_way in
-              absurd (grind_qf only (is_kept, may.0, may.1))
-        ];
-    alike = λ id item found.
-        let (same, it) = survives id item found in
-        elim it [
-          | inl stays ↦ rw (← same, stays) (Replaces-refl item)
-          | inr gives_way ↦ rw (← same) (
-              IsSomeAnd-more (item_at new item.path.id) (MayGiveWay item) (Replaces item)
-                (λ _ may. may.2) gives_way)
-        ];
-    impls = λ id trait shown. by_bind (item_at new id) _ {b = trait} shown λ item found implements.
-        elim (is_tested id item found) [
-          | inl steady ↦
-              let same = (has_a_position new id item found).3 in
-              inl (rw (← same, steady.listed) implements)
-          | inr may ↦ inr (rw (implements, same_world new) at may.plain)
-        ];
-  }
-
-  was_kinded :
-      (id : ℕ) (item : Header) → item_at old id ≡ Some item → IsKindedItem (item_at old) item
-  unfolding AreKinded
-  was_kinded id item found =
-      subst (λ world. IsKindedItem world item) (same_world old)
-        (recalls.formed.kinds id item (world_of-nil old id ∙ found))
-
-  stays_formed : (item : Header) → IsSteady old item → IsFormed new item
-  unfolding AreStrict AreWellFormed IsClosed
-  stays_formed item steady =
-      let id = item.path.id in
-      let known = recalls.closed.0 id item steady.listed in
-      let shapes = recalls.formed.shapes id item steady.listed in
-      let kinded = was_kinded id item steady.listed in
-      let strict =
-        subst (λ world. IsStrict world item) (same_world old)
-          (recalls.formed.strict id item (world_of-nil old id ∙ steady.listed)) in
-      record {
-        shapes = IsWellFormed-grows old new grows recalls.closed item known steady.plain shapes;
-        kinds =
-            subst (λ world. IsKindedItem world item) (sym (same_world new))
-              (IsKindedItem-grows grows item (λ _ _ trait _. was_kinded trait) kinded);
-        strict =
-            subst (λ world. IsStrict world item) (sym (same_world new))
-              (IsStrict-grows old new grows recalls.closed item known steady.plain shapes kinded
-                strict);
-      }
-
-  is_formed : (id : ℕ) (item : Header) → item_at new id ≡ Some item → IsFormed new item
-  is_formed id item found = elim (is_tested id item found) [
-    | inl steady ↦ stays_formed item steady
-    | inr may ↦ may.formed
-  ]
-
-  pub AreFormed-again : AreFormed new
-  AreFormed-again = each_is_formed new is_formed
+    pub IsStrict-grows :
+        IsKindedItem (item_at old) item → IsStrict (item_at old) item → IsStrict (item_at new) item
+    IsStrict-grows kinded strict = record {
+      entries = λ ty has.
+          HasExactCounts-grows grows item.table item.generics _ _ _
+            (kinded.scope.entries ty has).arguments (strict.entries ty has);
+      owner = rw (owner_stays _ known.owner) (
+          IfSome_weaken _ strict.owner
+            λ outer. Extends-alike grows outer item item (Replaces-refl item));
+      members = λ index other within.
+          member_extends item _ (known.members index other within)
+            (strict.members index other within);
+      methods = λ index id found.
+          let is_function =
+            All-found (λ it. sort_at old it ≡ Some Sort.Function) _ index id known.methods found in
+          IsMethodOf-grows _ index id is_function (strict.methods index id found);
+      hidden = hides_families _ refl strict.hidden;
+      families = strict.families;
+      future = λ is. absurd (grind_qf only (is, plain.future));
+      returned = λ is names. absurd (plain.returned is names);
+    }

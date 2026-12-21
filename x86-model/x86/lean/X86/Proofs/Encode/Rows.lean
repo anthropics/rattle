@@ -2,207 +2,185 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Encode.Encoder
-public import X86.Proofs.Encode.GetsBase
-public import X86.Proofs.Encode.PutsOperand
-public import X86.Proofs.Encode.Sound
+public import X86.Proofs.Encode.Address
 
-/-! Lines whose forms depend on more than their conditions. -/
+/-! Which lines can fit a form, found by comparing conditions. -/
 
 @[expose] public section
 namespace X86.Encode
-open Insn Decode
-variable {w : Seen} {E : Slots} {o : Operands} {fs : List Form} {first count : Nat}
-  {us : List Variant}
+open Insn Decode DecodeM
 
-theorem Picks.one {u} (p : Picks w first 1 [u]) : w.h.opcodeKey = first ∧ w.v = u :=
-  ⟨by have := p.key; omega, List.mem_singleton.1 p.variant⟩
+def lengthOf (h : Head) (m : Byte) : Nat := if h.evexB && m.field 6 2 == 3 then 2 else h.ll.toNat
 
-theorem Done.given {x} (g : Granted w [.fails] x) (l : Only [.fails] (needing x))
-    (h : Done w [.fails] fs (needing x)) : Done w [] fs blank :=
-  ⟨fun n seen _ ok => h.out n seen l { ok with needs := List.forall_mem_singleton.2 g }⟩
+/-- `When.holds`, once ModRM is known. -/
+def test (d : Dialect) (h : Head) (m : Byte) : When → Bool
+  | .mandatory p => h.mandatory == p
+  | .noRep => h.rep == .none
+  | .w bit => wAllows d h.w bit
+  | .rexB => h.b != 0
+  | .locked => h.lock
+  | .rex2 => h.rex2
+  | .noRex2 => !h.rex2
+  | .apx => d.apx
+  | .digit n => m.field 3 3 == n
+  | .modrm n => m.toNat == n
+  | .register => m.field 6 2 == 3
+  | .memory => !(m.field 6 2 == 3)
+  | .only64 => d.is64Bit
+  | .not64 => !d.is64Bit
+  | .lengthIn lengths => (lengths.map Length.code).contains (lengthOf h m)
+  | .has feature => d.cpu.has feature
+  | .hasUnless512 feature => lengthOf h m == 2 || d.cpu.has feature
+  | .avx10v2 => 2 ≤ᵇ d.cpu.avx10Version
+  | .avx10Aux => 2 ≤ᵇ d.cpu.avx10Version || (d.cpu.has .avx10 && d.cpu.has .avx10Aux)
+  | .amd => d.cpu.hasQuirk .amdEncodings
+  | .intel => !d.cpu.hasQuirk .amdEncodings
 
-theorem Covers.Row.skinit : Covers forms
-    ⟨0x0F01, 1, [⟨.legacy, [.mandatory .np, .modrm 0xDE, .has .svm], .unscaled⟩],
-      pure (.svm .skinit)⟩ := by
-  refine .gets (fun w p => .pure (.given (x := .fails (.has .svmLock)) ⟨rfl, nofun, ?_⟩
-    ⟨rfl, rfl, rfl⟩ (.right (.entry (rows := [(_, _)]) p (by decide +kernel))))) rfl
-  have e := w.earlier (cs := [.mandatory .np, .modrm 0xDE, .has .svmLock])
-    (by rw [p.one.1, p.one.2]; decide +kernel)
-  have t := w.holds
-  simp_all [p.one.2]
+def readsModrm (evexB : Bool) : When → Bool
+  | .digit _ | .modrm _ | .register | .memory => true
+  | .lengthIn _ | .hasUnless512 _ => evexB
+  | _ => false
 
-theorem Covers.Row.tdcall : Covers forms
-    ⟨0x0F01, 1, [⟨.legacy, [.mandatory .p66, .modrm 0xCC, .has .vmx], .unscaled⟩],
-      pure (.confidential .tdcall)⟩ := by
-  refine .gets (fun w p => .pure ?_) rfl
-  cases k : test w.d w.h w.m .intel
-  · exact .given (x := .holds .amd) ⟨rfl, (Bool.not_eq_false' _).mp k⟩ ⟨rfl, rfl, rfl⟩
-      (.right (.entry (rows := [(_, _)]) p (by decide +kernel)))
-  refine .given (x := .fails (.has .hypervisor)) ⟨rfl, nofun, ?_⟩ ⟨rfl, rfl, rfl⟩
-    (.left (.entry (rows := [(_, _)]) p (by decide +kernel)))
-  have e := w.earlier (cs := [.intel, .mandatory .p66, .modrm 0xCC, .has .hypervisor])
-    (by rw [p.one.1, p.one.2]; decide +kernel)
-  have t := w.holds
-  simp_all [p.one.2]
+variable {s : DecodeState} {bs : List Byte}
 
-theorem Done.low (h : o.low = w.h.opcodeKey % 256 % align E → Done w E fs o) : Done w E fs o :=
-  ⟨fun n seen only ok =>
-    (h ((key_parts w.parsed.tidy.map).2.2 ▸ ok.low)).out n seen only ok⟩
+theorem run_holds (c : When) : run c.holds s bs =
+    if readsModrm s.head.evexB c then
+      (run modrm s bs).map fun x => ((test x.1.2.dialect x.1.2.head x.1.1 c, x.1.2), x.2)
+    else some ((test s.dialect s.head 0#8 c, s), bs) := by
+  obtain ⟨d, h, t, a, u⟩ := s
+  cases hm : h.modrm <;> cases bs <;> cases hb : h.evexB <;> cases c <;>
+    (try cases ‹WBit›) <;>
+    simp [When.holds, WBit.holds, readsModrm, test, run_bind, run_pure, run_head, run_dialect,
+      run_long, operand64, isRegister, DecodeM.lengthCode, hasEmbeddedRounding, has, amd, wAllows,
+      modrm, hm, hb, run_parse, Parser.feed_byte, Parser.feed_byte_nil, changeHead, run_change,
+      run_ite, lengthOf] <;> split <;> simp [*]
 
-def movrsRead : DecodeM Instr := do
-  return .move (.movrs (← DecodeM.opSizeOrByte) (← Field.reg) (← DecodeM.mem))
+theorem test_free {d h m x} (e : readsModrm h.evexB x = false) : test d h 0#8 x = test d h m x := by
+  cases x <;> simp_all [readsModrm, test, lengthOf]
 
-theorem Covers.movrs {u} (k : ∀ w, Picks w first 1 [u] → ∀ sz (r : Reg sz) a,
-    (opSizeOrByte sz).low = first % 2 → Done w (seq byteSlots (seq regSlots (seq memSlots [])))
-      (movrs sz [opSizeOrByte sz, reg r, mem a]) (join [opSizeOrByte sz, reg r, mem a])) :
-    Covers forms ⟨first, 1, [u], movrsRead⟩ := by
-  refine .gets (fun w p => .step .opSizeOrByte (fun sz => .step .reg (fun r => .step .mem
-    (fun a => .pure (.low fun e => k w p sz r a ?_)) rfl) rfl) rfl) rfl
-  have e : (opSizeOrByte sz).low + (0 + (addressSize a.addressSize).low) = _ % 256 % 2 := e
-  have : (addressSize a.addressSize).low = 0 := by cases a.addressSize <;> rfl
-  have := p.one.1
-  omega
+theorem leb_false {a b : Nat} : (a ≤ᵇ b) = false ↔ b < a := by simp [← Bool.not_eq_true]
 
-theorem Covers.Row.movrsWide : Covers forms
-    ⟨0x048B, 1, [⟨.evex, [.lengthIn [.v128], .only64, .noRep, .has .movrs], .unscaled⟩],
-      movrsRead⟩ :=
-  .movrs fun _ p sz _ _ e => by
-    cases sz <;> cases e <;> exact .right (.entry (rows := [(_, _)]) p (by decide +kernel))
+def excludes (vex : Bool) : When → When → Bool
+  | .mandatory p, .mandatory q => p != q
+  | .mandatory p, .noRep => !vex && p.rep != .none
+  | .w .w0, .w .w1 | .w .w0, .w .size64 | .w .size32, .w .size64 | .w .size64, .not64 => true
+  | .digit n, .digit k | .modrm n, .modrm k => n != k
+  | .modrm n, .digit k => n / 8 % 8 != k
+  | .modrm n, .memory => n / 64 % 4 == 3
+  | .lengthIn a, .lengthIn b => (a.map Length.code).all (!(b.map Length.code).contains ·)
+  | .register, .memory | .only64, .not64 | .amd, .intel | .rex2, .noRex2 => true
+  | _, _ => false
 
-theorem bytes_rexB {d code o} (r : o.rep = none)
-    (b : (Form.head d ⟨code, ⟨.legacy, [], .unscaled⟩, o⟩).b ≠ 0) :
-    Form.bytes 0 d ⟨code, ⟨.legacy, [.noRep, .rexB], .unscaled⟩, o⟩ =
-      Form.bytes 0 d ⟨code, ⟨.legacy, [], .unscaled⟩, o⟩ := by
-  have : [When.noRep, .rexB].all
-      (Form.meets d ⟨code, ⟨.legacy, [.noRep, .rexB], .unscaled⟩, o⟩) = true := by
-    show ((o.rep.getD .none == .none) && (_ != 0 && true)) = true
-    simp [r]; exact b
-  simp only [Form.bytes, Form.valid, Form.segmentFits, Form.broadcastFits, Form.roundingFits,
-    this]
-  rfl
+theorem test_excludes {d h m a b vex} (pp : vex = false → h.rep = .none → h.pp.rep = .none)
+    (e : excludes vex a b) : ¬(test d h m a ∧ test d h m b) := by
+  unfold excludes at e
+  split at e <;> simp_all [test, wAllows, field_eq, Bits.toNat]
+  · rintro rfl r
+    simp_all [Head.mandatory]
+    split at e <;> simp_all [MandatoryPrefix.rep]
+  · rintro (a | a) b <;> simp_all
+  · exact fun x a b y c k => e x a y c (k.trans b.symm)
 
-theorem Done.withRax {s : Size16Up} {r : Reg s.size} (n : (register r).number ≠ 0)
-    (lt : (register r).number < 32) (h : Done w E (op 0x90 [] [opSize s, opcodeReg r]) o) :
-    Done w E (exchangeWithRax s.size (.reg r) (.low .rax)) o := by
-  have : exchangeWithRax s.size (.reg r) (.low .rax) = op 0x90
-      (if (register r).number % 8 == 0 then [.noRep, .rexB] else []) [opSize s, opcodeReg r] := by
-    cases s <;> rfl
-  rw [this]
-  split; rotate_left; · exact h
-  refine ⟨fun k seen a b c d => ⟨_, .head _, ?_⟩⟩
-  obtain ⟨_, m, e⟩ := h.out k seen a b c d
-  have : upper (register r).number ≠ 0 := by simp [upper, bit3, bit4] at *; omega
-  rw [bytes_rexB (by cases s <;> rfl) (by cases s <;> exact this)]
-  exact List.mem_singleton.1 m ▸ e
+abbrev Facts := List (When × Bool)
 
-/-- The register in the opcode is not RAX. -/
-def notRax (first count : Nat) (us : List Variant) : Bool :=
-  (List.range' first count).all (· % 8 != 0) || us.all (·.conditions.contains .rexB)
+def surely (facts : Facts) (c : When) : Bool := facts.contains (c, true)
+def never (vex : Bool) (facts : Facts) (c : When) : Bool :=
+  facts.any fun x => if x.2 then excludes vex x.1 c || excludes vex c x.1 else x.1 == c
 
-theorem Picks.notRax (p : Picks w first count us) (k : notRax first count us) :
-    w.h.opcode.field 0 3 + w.h.b ≠ 0 := by
-  have := (key_parts w.parsed.tidy.map).2.2
-  simp only [Encode.notRax, Bool.or_eq_true, List.all_eq_true, List.mem_range'_1] at k
-  rcases k with k | k
-  · have := k _ p.key
-    simp [field_eq] at *; omega
-  · have := w.holds _ (List.contains_iff_mem.1 (k _ p.variant))
-    simp_all [test]
+/-- The facts start with these conditions. A quick test for the line that is meant. -/
+def leads : List When → Facts → Bool
+  | c :: cs, x :: facts => c == x.1 && leads cs facts
+  | cs, _ => cs.isEmpty
 
-def xchgSlots : Slots := seq sizeSlots (seq opcodeSlots [])
+/-- How a form uses ModRM: not at all, as part of the opcode, or for an operand. -/
+inductive Shape | bare | fixed | operand
+  deriving DecidableEq
 
-def xchgRead : DecodeM Instr := do
-  return .exchange (.xchg (← DecodeM.opSize).size (.reg (← Field.opcodeReg)) (.low .rax))
+def twoSizes (cs : List When) : Bool := cs.contains (.mandatory .p66) && cs.contains (.w .size64)
 
-theorem Covers.Row.xchg (n : notRax first count us)
-    (k : covers xchgSlots first count us (opRows 0x90 [])) :
-    Covers forms ⟨first, count, us, xchgRead⟩ := by
-  refine .gets (fun w p => .step .opSize (fun s => .bind (Gets.Row.numbered fun r e =>
-    .pure (.left (.withRax (e ▸ p.notRax n) ?_ (.entry p k)))) rfl) rfl)
-    (List.all_eq_true.2 fun _ _ => rfl)
-  have := field_lt w.h.opcode 0; have := w.parsed.tidy.b
-  omega
+/-- The lines that may fit, up to the first that surely does. -/
+def possible (facts : Facts) (vex oneSize : Bool) (shape : Shape) :
+    List (Variant × DecodeM Instr) → Option (List (TupleType × DecodeM Instr))
+  | [] => none
+  | (v, read) :: rest =>
+    let later := possible facts vex oneSize shape rest
+    let reads := v.conditions.any (readsModrm false)
+    if shape == .bare && reads then none
+    else if !leads v.conditions facts &&
+      (v.conditions.any (never vex facts) || oneSize && twoSizes v.conditions) then later
+    else if shape == .fixed && !reads then none
+    else if v.conditions.all (surely facts) then some [(v.tuple, read)]
+    else later.map ((v.tuple, read) :: ·)
 
-theorem Done.Row.nop : Done w E (forms (.move .nop)) o :=
-  .always fun d => by
-    obtain ⟨_, mode, _, all⟩ := d
-    cases mode <;> cases all <;> rfl
+/-- The lines by rows of 16 opcodes, so that evaluation looks at few of them. -/
+def opcodeRows : List (Nat × List Line) :=
+  [(0x0, row0x), (0x1, row1x), (0x2, row2x), (0x3, row3x), (0x4, row4x), (0x5, row5x),
+   (0x6, row6x), (0x7, row7x), (0x8, row8x), (0x9, row9x), (0xA, rowAx), (0xB, rowBx),
+   (0xC, rowCx), (0xD, rowDx), (0xE, rowEx), (0xF, rowFx), (0xD, rowD8), (0xD, rowD9),
+   (0xD, rowDA), (0xD, rowDB), (0xD, rowDC), (0xD, rowDD), (0xD, rowDE), (0xD, rowDF),
+   (0x0F0, row0F0x), (0x0F1, row0F1x), (0x0F2, row0F2x), (0x0F3, row0F3x), (0x0F4, row0F4x),
+   (0x0F5, row0F5x), (0x0F6, row0F6x), (0x0F7, row0F7x), (0x0F8, row0F8x), (0x0F9, row0F9x),
+   (0x0FA, row0FAx), (0x0FB, row0FBx), (0x0FC, row0FCx), (0x0FD, row0FDx), (0x0FE, row0FEx),
+   (0x0FF, row0FFx), (0x0F380, row0F380x), (0x0F381, row0F381x), (0x0F382, row0F382x),
+   (0x0F383, row0F383x), (0x0F384, row0F384x), (0x0F385, row0F385x), (0x0F386, row0F386x),
+   (0x0F387, row0F387x), (0x0F388, row0F388x), (0x0F389, row0F389x), (0x0F38A, row0F38Ax),
+   (0x0F38B, row0F38Bx), (0x0F38C, row0F38Cx), (0x0F38D, row0F38Dx), (0x0F38E, row0F38Ex),
+   (0x0F38F, row0F38Fx), (0x0F3A0, row0F3A0x), (0x0F3A1, row0F3A1x), (0x0F3A2, row0F3A2x),
+   (0x0F3A3, row0F3A3x), (0x0F3A4, row0F3A4x), (0x0F3A5, row0F3A5x), (0x0F3A6, row0F3A6x),
+   (0x0F3A7, row0F3A7x), (0x0F3AC, row0F3ACx), (0x0F3AD, row0F3ADx), (0x0F3AF, row0F3AFx),
+   (0x040, row040x), (0x041, row041x), (0x042, row042x), (0x043, row043x), (0x044, row044x),
+   (0x046, row046x), (0x048, row048x), (0x04A, row04Ax), (0x04C, row04Cx), (0x04D, row04Dx),
+   (0x04F, row04Fx), (0x051, row051x), (0x052, row052x), (0x055, row055x), (0x056, row056x),
+   (0x057, row057x), (0x05F, row05Fx), (0x061, row061x), (0x062, row062x), (0x064, row064x),
+   (0x065, row065x), (0x068, row068x), (0x069, row069x), (0x06A, row06Ax), (0x06B, row06Bx),
+   (0x06D, row06Dx), (0x07F, map7Lines)]
 
-theorem Done.Row.ud2 : Done w E (forms (.move .ud2)) o :=
-  .always fun d => by
-    obtain ⟨_, mode, _, all⟩ := d
-    cases mode <;> cases all <;> rfl
+theorem lines_eq : lines = opcodeRows.flatMap (·.2) := by
+  simp only [lines, oneByteLines, x87EscapeLines, map0FLines, map0F38Lines, map0F3ALines, map4Lines,
+    map5Lines, map6Lines, opcodeRows, List.flatMap_cons, List.flatMap_nil, List.append_assoc,
+    List.append_nil]
 
-theorem Done.having {x} (p : Picks w first count us) (k : us.all (·.conditions.contains (.has x)))
-    (h : ∀ d : Dialect, d.cpu.has x → fs.any fun f => (f.bytes 0 d).isSome) : Done w E fs o :=
-  ⟨fun _ _ _ _ _ _ => List.any_eq_true.1
-    (h _ (w.holds _ (List.contains_iff_mem.1 (List.all_eq_true.1 k _ p.variant))))⟩
+theorem in_rows : opcodeRows.all fun r => r.2.all fun l =>
+    Nat.ble (16 * r.1) l.first && Nat.ble (l.first + l.count) (16 * r.1 + 16) := by decide +kernel
 
-theorem Done.Row.vmmcall (p : Picks w first count us)
-    (k : us.all (·.conditions.contains (.has .svm))) : Done w E (forms (.svm .vmmcall)) o :=
-  .having p k fun ⟨_, mode, _, all⟩ h => by
-    simp only [forms, svmForms, op, List.any, Form.bytes, Form.valid, List.all, Form.meets, h]
-    cases mode <;> cases all <;> rfl
+def spans (key : Nat) (l : Line) : Bool := Nat.ble l.first key && Nat.blt key (l.first + l.count)
 
-theorem Done.Row.never (k : o.needs.any Need.never) : Done w E fs o := by
-  refine ⟨fun _ _ _ ok => ?_⟩
-  obtain ⟨x, m, n⟩ := List.any_eq_true.1 k
-  have := ok.needs x m
-  cases x <;> first | cases n; done | cases this
+def rowsAt (n : Nat) (rows : List (Nat × List Line)) : List Line :=
+  rows.foldr (fun r rest => _root_.cond (Nat.beq r.1 n) (r.2 ++ rest) rest) []
 
-theorem Done.Row.notRegister (p : Picks w first count us)
-    (k : us.all (·.conditions.contains .memory) && !E.contains .loose)
-    (r : o.rm.any (·.isRegister)) : Done w E fs o := by
-  refine ⟨fun _ _ _ ok => ?_⟩
-  obtain ⟨x, e, r⟩ := (Option.any_eq_true ..).1 r
-  obtain ⟨_, -, y⟩ := ok.rm
-  simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, Bool.not_eq_true'] at k
-  have := w.holds _ (k.1 _ p.variant)
-  simp [test, (y x e).kind k.2 (by simp [RmField.bare, r]), r] at this
+theorem filter_rowsAt {n p} : (rows : List (Nat × List Line)) →
+    (∀ r ∈ rows, ∀ l ∈ r.2, p l = true → r.1 = n) →
+    (rowsAt n rows).filter p = (rows.flatMap (·.2)).filter p
+  | [], _ => rfl
+  | r :: rows, h => by
+    rw [List.flatMap_cons, List.filter_append, ← filter_rowsAt rows fun x m => h x (.tail _ m)]
+    show List.filter p (_root_.cond (Nat.beq r.1 n) _ _) = _
+    cases e : Nat.beq r.1 n
+    · rw [List.filter_eq_nil_iff.2 fun l m k => Nat.ne_of_beq_eq_false e (h r (.head _) l m k)]; rfl
+    · exact List.filter_append ..
 
-/-- What the need says of the processor. -/
-def factsFrom : Need → Facts
-  | .fails (.has x) => [(.has x, false)]
-  | .holds .amd => [(.amd, true)]
-  | _ => []
+theorem row_of {key r l} (m : r ∈ opcodeRows) (k : l ∈ r.2) (s : spans key l) :
+    r.1 = key / 16 ∧ l.first / 16 = key / 16 := by
+  have := List.all_eq_true.1 (List.all_eq_true.1 in_rows r m) l k
+  simp [spans, Nat.blt_eq] at *; omega
 
-theorem Good.Row.given {i cs x} (a : Need.steady [.fails] x)
-    (s : Selects [.fails] (fun _ => factsFrom x) (pure i) (opRows 0x0F01 cs))
-    (k : (opRows 0x0F01 cs).all (calm [.fails]))
-    (p : (opRows 0x0F01 cs).all fun r => portable [.fails] r.2 i) :
-    Good i (op 0x0F01 cs [needing x]) := by
-  refine .extra (.need (.widen (.pure rfl) rfl) a) s k p fun _ _ c => ?_
-  have v := c.valid
-  simp only [Form.valid, Form.segmentFits, Form.broadcastFits, Form.roundingFits,
-    Bool.and_eq_true, List.all_eq_true] at v
-  have := v.1.1.1.1.1.2 _ (.head _)
-  unfold factsFrom
-  split
-  · exact List.forall_mem_singleton.2 ((Bool.not_eq_true' _).mp this)
-  · exact List.forall_mem_singleton.2 this
-  · nofun
+def linesAt (key : Nat) (e : Encoding) : List (Variant × DecodeM Instr) :=
+  ((rowsAt (key / 16) opcodeRows).filter (spans key)).flatMap fun l =>
+    (l.variants.filter (·.encoding == e)).map fun v => (v, l.read)
 
-theorem Good.Row.xchg {sz left right}
-    (a : Selects xchgSlots (fun _ => []) xchgRead (opRows 0x90 [.noRep, .rexB]))
-    (b : Selects xchgSlots (fun low => factIf (low == 0) .rexB true) xchgRead (opRows 0x90 [])) :
-    Good (.exchange (.xchg sz left right)) (exchangeWithRax sz left right) := by
-  have one : ∀ (s : Size16Up) r, Good (.exchange (.xchg s.size (.reg r) (.low .rax))) (op 0x90
-      (if (register r).number % 8 == 0 then [.noRep, .rexB] else []) [opSize s, opcodeReg r]) := by
-    intro s r
-    have h : Puts xchgSlots xchgRead _ (join [opSize s, opcodeReg r]) :=
-      .bind .opSize (.bind .opcodeReg (.pure rfl) rfl) rfl
-    split
-    · exact .entry h a rfl rfl
-    · have : (join [opSize s, opcodeReg r]).low = 0 + (register r).number % 8 := by cases s <;> rfl
-      exact .extra h b rfl rfl (by simp_all [factIf])
-  cases left; rotate_left; · exact .nil
-  cases right; rotate_left; · exact .nil
-  refine .onlyIf fun e => eq_of_beq e ▸ ?_
-  cases sz
-  · exact .nil
-  · exact one .b16 _
-  · exact one .b32 _
-  · exact one .b64 _
+theorem rowsAt_eq (key) :
+    (rowsAt (key / 16) opcodeRows).filter (spans key) = lines.filter (spans key) :=
+  lines_eq ▸ filter_rowsAt _ fun _ m _ k s => (row_of m k s).1
+
+theorem candidates_eq (h : Head) :
+    candidates h (linesByByte.getD h.opcode.toNat []) = linesAt h.opcodeKey h.encoding := by
+  have := h.opcode.isLt
+  have k : h.opcodeKey % 256 = h.opcode.toNat := by simp only [Head.opcodeKey, Bits.toNat]; omega
+  simp only [candidates, linesAt, linesByByte, List.getD, List.getElem?_map, rowsAt_eq,
+    List.getElem?_range this, Option.map_some, Option.getD_some, List.filter_filter]
+  refine congrArg _ (List.filter_congr fun l m => ?_)
+  obtain ⟨r, a, b⟩ := List.mem_flatMap.1 (lines_eq ▸ m)
+  have := row_of (key := h.opcodeKey) a b
+  rw [Bool.eq_iff_iff]; simp [spans, Nat.blt_eq, Bits.toNat] at *; omega
 
 end X86.Encode

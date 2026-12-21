@@ -1,43 +1,129 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Filling and emptying an option in place.
+//! These are traits so that an unconfined crate's prelude can replace them with ones that print.
 
-impl<T: Drop> Option<T> {
-    pub fn insert(&mut self, value: T) -> &mut T
-        ensures found { result.old ≡ value }
-        ensures updates { self.new ≡ Some result.new }
-    {
-        *self = Some(value);
-        self.as_mut().unwrap()
-    }
+pub trait Expect {
+    type Value;
 
-    pub fn get_or_insert(&mut self, value: T) -> &mut T
-        ensures found { result.old ≡ elim self.old [ Some old ↦ old | None ↦ value ] }
-        ensures updates { self.new ≡ Some result.new }
-        ensures drops_unused { (old : T) → self.old ≡ Some old → T-Drop.dropped value }
+    ghost holds: { Self → Self-Value → Type 0 };
+
+    #[track_caller]
+    fn expect(self, message: &str) -> Self::Value
+        ensures { holds self result };
+}
+
+impl<T> Expect for Option<T> {
+    type Value = T;
+
+    ghost holds = { λ it value. it ≡ Some value };
+
+    #[inline]
+    #[track_caller]
+    fn expect(self, message: &str) -> T
+        panics_only_if { self ≡ None }
     {
-        if self.is_none() {
-            *self = Some(value);
+        match self {
+            Some(value) => value,
+            None => crate::panicking::abort(message),
         }
-        self.as_mut().unwrap()
-    }
-
-    pub fn get_or_insert_default(&mut self) -> &mut T
-    where
-        T: Default,
-        ensures found { elim self.old [ Some old ↦ result.old ≡ old | None ↦ T-Default.is_default result.old ] }
-        ensures updates { self.new ≡ Some result.new }
-    {
-        if self.is_none() {
-            *self = Some(T::default());
-        }
-        self.as_mut().unwrap()
     }
 }
 
-impl<T> Option<T> {
-    pub fn take_if<F: FnOnce(&mut T) -> bool + Unconditional + Drop>(&mut self, takes: F) -> Option<T> {
-        if takes(self.as_mut()?) { self.take() } else { None }
+impl<T, E> Expect for Result<T, E> {
+    type Value = T;
+
+    ghost holds = { λ it value. it ≡ Ok value };
+
+    #[inline]
+    #[track_caller]
+    fn expect(self, message: &str) -> T
+        panics_only_if { (error : E) × (self ≡ Err error) }
+    {
+        match self {
+            Ok(value) => value,
+            Err(_) => crate::panicking::abort(message),
+        }
+    }
+}
+
+pub trait ExpectErr {
+    type Error;
+
+    ghost holds: { Self → Self-Error → Type 0 };
+
+    #[track_caller]
+    fn expect_err(self, message: &str) -> Self::Error
+        ensures { holds self result };
+}
+
+impl<T, E> ExpectErr for Result<T, E> {
+    type Error = E;
+
+    ghost holds = { λ it error. it ≡ Err error };
+
+    #[inline]
+    #[track_caller]
+    fn expect_err(self, message: &str) -> E
+        panics_only_if { (value : T) × (self ≡ Ok value) }
+    {
+        match self {
+            Err(value) => value,
+            Ok(_) => crate::panicking::abort(message),
+        }
+    }
+}
+
+pub trait Unwrap {
+    type Value;
+
+    ghost holds: { Self → Self-Value → Type 0 };
+
+    #[track_caller]
+    fn unwrap(self) -> Self::Value
+        ensures { holds self result };
+}
+
+impl<T, E> Unwrap for Result<T, E> {
+    type Value = T;
+
+    ghost holds = { λ it value. it ≡ Ok value };
+
+    #[inline]
+    #[track_caller]
+    fn unwrap(self) -> T
+        panics_only_if { (error : E) × (self ≡ Err error) }
+    {
+        match self {
+            Ok(value) => value,
+            Err(_) => crate::panicking::abort("called `Result::unwrap()` on an `Err` value"),
+        }
+    }
+}
+
+pub trait UnwrapErr {
+    type Error;
+
+    ghost holds: { Self → Self-Error → Type 0 };
+
+    #[track_caller]
+    fn unwrap_err(self) -> Self::Error
+        ensures { holds self result };
+}
+
+impl<T, E> UnwrapErr for Result<T, E> {
+    type Error = E;
+
+    ghost holds = { λ it error. it ≡ Err error };
+
+    #[inline]
+    #[track_caller]
+    fn unwrap_err(self) -> E
+        panics_only_if { (value : T) × (self ≡ Ok value) }
+    {
+        match self {
+            Ok(_) => crate::panicking::abort("called `Result::unwrap_err()` on an `Ok` value"),
+            Err(error) => error,
+        }
     }
 }

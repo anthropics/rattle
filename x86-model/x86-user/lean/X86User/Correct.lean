@@ -2,29 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.Host
-public import X86User.Linux.Kernel
-public import X86User.Machine.Properties
+public import X86User.Machine.Closed
 
-/-! What it means for a file to be correct under Linux. docs/CLAIM.md states the claim about real
-systems. -/
+/-! States that differ only in what is left of the instructions under way. -/
 
 @[expose] public section
-namespace X86.User.Linux
-variable {ω : Type}
+namespace X86.User
+variable {I : Interface} {κ ω : Type}
 
-/-- The file has just been loaded, in an initial state of the world. -/
-structure Start (h : Host) (W : World interface ω) (f : File) (launch : Launch)
-    (s : Closed interface State ω) : Prop where
-  machine : Loaded s.machine h.boot f launch
-  world : W.Initial s.kernel.pid s.world
-  trace : s.trace = []
+inductive Thread.EqUpToRest : Thread I κ → Thread I κ → Prop
+  | same (t : Thread I κ) : EqUpToRest t t
+  | running (r : Regs) (d : Bool) (t u : Prog Regs) : EqUpToRest (.running r d t) (.running r d u)
 
-/-- The file can start, so it is `loadable`. However Linux loads it on `h`, it and its descendants
-in `scope` stay `Defined` and run to an end that `post` allows. -/
-def Correct (isa : Isa) (h : Host) (A : Allocator) (scope : Scope) (W : World interface ω)
-    (f : File) (launch : Launch) (post : ω → List (Event interface) → ExitStatus → Prop) : Prop :=
-  (∃ s, Start h W f launch s) ∧
-    ∀ s, Start h W f launch s → Total isa h.config (kernel A scope) W s post
+def UserMachine.EqUpToRest (t s : UserMachine I κ) : Prop :=
+  t = { s with threads := t.threads } ∧ t.threads.length = s.threads.length ∧
+    ∀ i, (t.threads.get i).EqUpToRest (s.threads.get i)
 
-end X86.User.Linux
+def Closed.EqUpToRest (t s : Closed I κ ω) : Prop :=
+  t = { s with machine := t.machine } ∧ t.machine.EqUpToRest s.machine
+
+end X86.User

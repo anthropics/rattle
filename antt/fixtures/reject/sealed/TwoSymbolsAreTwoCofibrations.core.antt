@@ -1,18 +1,24 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [BoundaryMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": Υ c and Υ d are equal cofibrations exactly when c and d are one definition, though the two have one type and one body.
--- twin: accept/sealed/ASymbolIsACofibration.core.antt; its `same`; broken: the second symbol is another definition's
+-- docs/kernel/sealed.md, "The symbol": a symbol is an atom, and what is claimed under a disjunction holds under each disjunct. Under Υ υg, f is sealed.
+-- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: the hypothesis is Υ υf ∨ Υ υg
 
-symbol υa
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-δa : Type 1
-δa = Type 0
+symbol υf
 
-symbol υb
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-δb : Type 1
-δb = Type 0
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : (k : (α : 𝔽) → Type 0) → k (Υ υa) → k (Υ υb)
-claim = λ k x. x
+symbol υg
+
+δg : ℕ → ℕ
+δg = λ n. suc (suc n)
+
+claim : [Υ υf ∨ Υ υg] → Path ℕ (f zero) (suc (suc zero))
+claim = λ [Υ υf ∨ Υ υg]. ⟨_⟩ suc (suc zero)

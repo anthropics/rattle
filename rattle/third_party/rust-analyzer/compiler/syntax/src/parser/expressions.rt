@@ -1,372 +1,201 @@
-// Modified by Anthropic, 2026-12-14
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
-//! Operators, from the loosest to the tightest.
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-ghost { from Rattle.syntax.specs.Input use size };
-ghost {
-  from Rattle.syntax.specs.Internal.Productions use
-    after_primary, after_primary_up_to, binary, binary_end, borrow, cast_end, condition, expression,
-    expression_list, expressions_up_to, member, method_arguments, no_suffix, operator,
-    operators_up_to, optional_operand, range, range_end, suffix, unary
-};
-ghost {
-  from Rattle.syntax.specs.Internal.State use
-    Begins, Continues, Extends, IsAtSign, IsMark, Parses, passes, rounds
-};
-ghost { from Rattle.syntax.specs.Internal.Steps use optional };
-ghost { from Rattle.syntax.specs.Internal.Tasks use rank };
-ghost {
-  from Rattle.syntax.specs.Internal.Tests use at_expression_end, at_prefix, at_range, at_suffix
-};
-ghost { from Rattle.syntax.specs.Operators use at_operator };
+1. Definitions.
 
-use crate::error::Error;
-use crate::form::Form;
-use crate::operator::{ASSIGNMENT, CAST, COMPARISON, PREFIX, RANGE};
-use crate::parser::primaries::from_primary;
-use crate::parser::tasks::Task;
-use crate::parser::types::{IN_VALUE, borrow_access, const_or_mut, segment, segment_arguments, ty};
-use crate::parser::{Mark, Parser};
-use crate::token::TokenKind::{self, *};
-use limits::MAX_FILE_BYTES;
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-/// Whether a path may start a struct literal. In a condition, the `{` starts the block instead.
-pub(super) const WITH_STRUCTS: bool = true;
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
-pub(super) const NO_STRUCTS: bool = false;
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-pub(super) fn expression(parser: &mut Parser<'_>)
-    ensures { Begins expression (rank 11) parser.old parser.new }
-{
-    binary(parser, ASSIGNMENT, WITH_STRUCTS);
-}
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-pub(super) fn condition(parser: &mut Parser<'_>)
-    ensures { Begins condition (rank 11) parser.old parser.new }
-{
-    binary(parser, ASSIGNMENT, NO_STRUCTS);
-}
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-/// An expression whose operators have at least this precedence.
-pub(super) fn binary(parser: &mut Parser<'_>, lowest: u8, structs: bool)
-    requires { 0 < lowest }
-    ensures { Begins (binary lowest structs) (rank 11) parser.old parser.new }
-{
-    if at_prefix(parser) {
-        let start = parser.mark();
-        parser.later(&[Task::Operators(start, lowest, structs, MAX_FILE_BYTES)]);
-        unary(parser, structs);
-    } else {
-        from_primary(parser, lowest, structs);
-    }
-}
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-pub(super) fn operators(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool, limit: u32)
-    requires mark { IsMark start parser.old }
-    requires lowest { 0 < lowest }
-    ensures {
-        Extends start
-          (operators_up_to limit start.stack_len lowest structs)
-          (rounds limit 1 parser.old)
-          parser.old parser.new
-    }
-{
-    if parser.allows(limit) && at_operator(parser, lowest) {
-        parser.later(&[Task::Operators(start, lowest, structs, limit - 1)]);
-        operator(parser, start, structs);
-    }
-}
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-/// Extends the expression at `start` with an operator and its right side.
-fn operator(parser: &mut Parser<'_>, start: Mark, structs: bool)
-    requires mark { IsMark start parser.old }
-    requires text { 0 < size parser.old.tokens.rest }
-    ensures { Extends start (operator start.stack_len structs) (rank 0) parser.old parser.new }
-{
-    let level = parser.peek().precedence();
-    if level >= CAST {
-        parser.skip();
-        parser.later(&[Task::CastEnd(start)]);
-        return ty(parser);
-    }
-    if level == RANGE {
-        return range(parser, start, structs);
-    }
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-    // Only assignments group to the right.
-    parser.keep();
-    let lowest = if level == ASSIGNMENT {
-        level
-    } else {
-        level + 1
-    };
-    parser.later(&[Task::BinaryEnd(start, level)]);
-    binary(parser, lowest, structs);
-}
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-pub(super) fn cast_end(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Continues start (cast_end start.stack_len) parser.old parser.new }
-{
-    parser.close(start, Form::Cast);
-    no_suffix(parser);
-}
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-pub(super) fn binary_end(parser: &mut Parser<'_>, start: Mark, level: u8)
-    requires { IsMark start parser.old }
-    ensures { Continues start (binary_end start.stack_len level) parser.old parser.new }
-{
-    parser.close(start, Form::Binary);
-    if level == COMPARISON && parser.peek().precedence() == COMPARISON {
-        parser.fail(Error::ChainedComparison);
-    }
-}
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
 
-#[inline(always)]
-fn at_operator(parser: &Parser<'_>, lowest: u8) -> bool
-    ensures passes { result ≡ passes (at_operator lowest) parser.now }
-    ensures text { result ≡ true → 0 < lowest → 0 < size parser.now.tokens.rest }
-{
-    lowest <= parser.peek().precedence()
-}
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
 
-pub(super) fn at_range(parser: &Parser<'_>) -> bool
-    ensures passes { result ≡ passes at_range parser.now }
-    ensures text { result ≡ true → 0 < size parser.now.tokens.rest }
-{
-    parser.at(DotDot) || parser.at(DotDotEq)
-}
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
 
-fn range(parser: &mut Parser<'_>, start: Mark, structs: bool)
-    requires mark { IsMark start parser.old }
-    requires text { 0 < size parser.old.tokens.rest }
-    ensures { Extends start (range start.stack_len structs) (rank 0) parser.old parser.new }
-{
-    parser.keep();
-    parser.later(&[Task::RangeEnd(start)]);
-    optional_operand(parser, RANGE + 1, structs);
-}
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
 
-pub(super) fn range_end(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Continues start (range_end start.stack_len) parser.old parser.new }
-{
-    parser.close(start, Form::Range);
-    if at_operator(parser, ASSIGNMENT) {
-        parser.fail(Error::Expected(CloseParen));
-    }
-}
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
 
-pub(super) fn optional_operand(parser: &mut Parser<'_>, lowest: u8, structs: bool)
-    requires { 0 < lowest }
-    ensures { Begins (optional_operand lowest structs) (rank 12) parser.old parser.new }
-{
-    if at_expression_end(parser) || (!structs && parser.at(OpenBrace)) {
-        parser.absent()
-    } else {
-        parser.later(&[Task::Binary(lowest, structs)])
-    }
-}
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
 
-/// The expression after `sign`, if that token is next.
-pub(super) fn optional_expression(parser: &mut Parser<'_>, sign: TokenKind)
-    ensures { Begins (optional sign expression) (rank 11) parser.old parser.new }
-{
-    if parser.eat(sign) {
-        expression(parser)
-    } else {
-        parser.absent()
-    }
-}
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
 
-fn at_expression_end(parser: &Parser<'_>) -> bool
-    ensures { result ≡ passes at_expression_end parser.now }
-{
-    parser.at(Semicolon)
-        || parser.at(Comma)
-        || parser.at(CloseParen)
-        || parser.at(CloseBracket)
-        || parser.at(CloseBrace)
-        || parser.at(CloseFragment)
-        || parser.at(FatArrow)
-        || parser.at(End)
-}
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
 
-fn at_prefix(parser: &Parser<'_>) -> bool
-    ensures { result ≡ passes at_prefix parser.now }
-{
-    parser.at(Minus)
-        || parser.at(Bang)
-        || parser.at(Star)
-        || parser.at(And)
-        || parser.at(AndAnd)
-        || at_range(parser)
-}
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
 
-fn unary(parser: &mut Parser<'_>, structs: bool)
-    requires { passes at_prefix parser.old ≡ true }
-    ensures { Begins (unary structs) (rank 0) parser.old parser.new }
-{
-    let start = parser.mark();
-    if parser.at(Minus) || parser.at(Bang) || parser.at(Star) {
-        parser.keep();
-        parser.later(&[
-            Task::Binary(PREFIX, structs),
-            Task::Close(start, Form::Unary),
-        ]);
-    } else if parser.at(And) || parser.at(AndAnd) {
-        borrow(parser, structs);
-    } else {
-        parser.absent();
-        range(parser, start, structs);
-    }
-}
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
 
-fn borrow(parser: &mut Parser<'_>, structs: bool)
-    requires { IsAtSign parser.old }
-    ensures { Begins (borrow structs) (rank 0) parser.old parser.new }
-{
-    let start = parser.mark();
-    parser.skip_byte();
-    if parser.at_word("raw") && (parser.second_is(Const) || parser.second_is(Mut)) {
-        parser.skip();
-        const_or_mut(parser);
-        parser.later(&[
-            Task::Binary(PREFIX, structs),
-            Task::Close(start, Form::RawBorrow),
-        ]);
-    } else {
-        borrow_access(parser);
-        parser.later(&[
-            Task::Binary(PREFIX, structs),
-            Task::Close(start, Form::Borrow),
-        ]);
-    }
-}
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
 
-fn at_suffix(parser: &Parser<'_>) -> bool
-    ensures { result ≡ passes at_suffix parser.now }
-{
-    parser.at(OpenParen) || parser.at(OpenBracket) || parser.at(Question) || parser.at(Dot)
-}
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
 
-/// Adds a task for the suffixes and operators, if any follow.
-pub(super) fn after_primary(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool)
-    requires mark { IsMark start parser.old }
-    requires lowest { 0 < lowest }
-    ensures {
-        Extends start (after_primary start.stack_len lowest structs) (rank 10) parser.old parser.new
-    }
-{
-    if at_suffix(parser) || at_operator(parser, lowest) {
-        parser.later(&[Task::Suffixes(start, lowest, structs, MAX_FILE_BYTES)]);
-    }
-}
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
 
-/// The suffixes, and then the operators.
-pub(super) fn suffixes(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool, limit: u32)
-    requires mark { IsMark start parser.old }
-    requires lowest { 0 < lowest }
-    ensures {
-        Extends start
-          (after_primary_up_to limit start.stack_len lowest structs)
-          (limit * rank 3 + rank 7)
-          parser.old parser.new
-    }
-{
-    if parser.allows(limit) && at_suffix(parser) {
-        parser.later(&[Task::Suffixes(start, lowest, structs, limit - 1)]);
-        suffix(parser, start);
-    } else {
-        operators(parser, start, lowest, structs, MAX_FILE_BYTES);
-    }
-}
+END OF TERMS AND CONDITIONS
 
-fn suffix(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Extends start (suffix start.stack_len) (rank 2) parser.old parser.new }
-{
-    if parser.eat(Dot) {
-        member(parser, start);
-    } else if parser.eat(Question) {
-        parser.close(start, Form::Try);
-    } else if parser.eat(OpenBracket) {
-        parser.later(&[Task::CloseAfter(CloseBracket, start, Form::Index)]);
-        expression(parser);
-    } else {
-        parser.later(&[Task::Close(start, Form::Call)]);
-        expression_list(parser, CloseParen);
-    }
-}
+APPENDIX: How to apply the Apache License to your work.
 
-/// What follows a `.`.
-fn member(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Extends start (member start.stack_len) (rank 3) parser.old parser.new }
-{
-    if parser.eat(Await) {
-        parser.close(start, Form::Await);
-    } else if parser.at(Number) {
-        // The `0.1` of `pair.0.1` is one token, so this takes only its first digits.
-        parser.keep_word();
-        parser.close(start, Form::FieldAccess);
-    } else if parser.at(Identifier) {
-        // This is the common case of the next two branches, which needs no look ahead.
-        let name = parser.mark();
-        parser.keep();
-        if parser.at(ColonColon) {
-            parser.later(&[Task::MethodArguments(start)]);
-            segment_arguments(parser, name, IN_VALUE);
-        } else if parser.at(OpenParen) {
-            method_arguments(parser, start);
-        } else {
-            parser.close(start, Form::FieldAccess);
-        }
-    } else if parser.second_is(OpenParen) || parser.second_is(ColonColon) {
-        parser.later(&[Task::MethodArguments(start)]);
-        segment(parser, IN_VALUE);
-    } else {
-        parser.token(Identifier);
-        parser.close(start, Form::FieldAccess);
-    }
-}
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
 
-pub(super) fn method_arguments(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Extends start (method_arguments start.stack_len) (rank 2) parser.old parser.new }
-{
-    if !parser.at(OpenParen) {
-        return parser.fail(Error::Expected(OpenParen));
-    }
-    parser.later(&[Task::Close(start, Form::MethodCall)]);
-    expression_list(parser, CloseParen);
-}
+Copyright 2018 The Rust Programming Language Team
 
-/// It starts at the opening bracket.
-pub(super) fn expression_list(parser: &mut Parser<'_>, closer: TokenKind)
-    ensures { Begins (expression_list closer) (rank 1) parser.old parser.new }
-{
-    let start = parser.mark();
-    parser.skip();
-    parser.later(&[Task::CloseAfter(closer, start, Form::List)]);
-    expressions(parser, closer, MAX_FILE_BYTES);
-}
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
 
-pub(super) fn expressions(parser: &mut Parser<'_>, closer: TokenKind, limit: u32)
-    ensures {
-        Begins (expressions_up_to limit closer) (rounds limit 12 parser.old) parser.old parser.new
-    }
-{
-    if parser.allows(limit) && !parser.at_list_end(closer) {
-        parser.later(&[Task::MoreExpressions(closer, limit - 1)]);
-        expression(parser);
-    }
-}
+    http://www.apache.org/licenses/LICENSE-2.0
 
-fn no_suffix(parser: &mut Parser<'_>)
-    ensures { Parses no_suffix parser.old parser.new }
-{
-    if parser.at(Dot) || parser.at(Question) || parser.at(OpenBracket) || parser.at(OpenParen) {
-        parser.fail(Error::Expected(CloseParen));
-    }
-}
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

@@ -1,25 +1,11 @@
-error: this condition is malformed
- --> malformed.rs:4:1
-  |
-4 | #[cfg(unix, windows)]
-  | ^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this condition is malformed
- --> malformed.rs:7:1
-  |
-7 | #[cfg(not())]
-  | ^^^^^^^^^^^^^
+// By the tokens that we know, the first body would end only after `swallowed`.
+#[test]
+fn first() { call!(x#"say "hi"#); }
 
-error: this condition is malformed
-  --> malformed.rs:10:1
-   |
-10 | #[cfg(some(unix))]
-   | ^^^^^^^^^^^^^^^^^^
+pub fn swallowed() {}
 
-error: this condition is malformed
-  --> malformed.rs:13:1
-   |
-13 | #[cfg(target_pointer_width = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-found 4 errors
+#[test]
+fn second() { call!(x#"bye" now"#); }

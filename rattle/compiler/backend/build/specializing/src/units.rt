@@ -1,205 +1,202 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The MIR that is left to compile once the walk is over. A mistake here only makes the verdict
-//! fail.
+//! Checks that the parts of an executable make up the program that was proved. It compiles nothing.
 
-use crate::offers::Offers;
-use crate::reach::Scope;
-use crate::worker::Made;
-use crate::{copy, order};
-use base::{ItemId, Name};
-use codegen::{BuildError, Named, Unit};
-use lanes::context::{self, Context};
-use mir::{Declaration, Generics, PackedDeclaration, PackedFunction, Term};
-use pool::Pool;
-use specializer::Library;
+mod hints;
+pub(crate) mod items;
+mod owners;
+
+ghost { from Rattle.beside.specs.Beside use IsCompiledBeside };
+ghost { from Rattle.codegen.specs.Internal.Index use Every };
+ghost { from Rattle.codegen.specs.Internal.Pieces use IsAmong };
+ghost { from Rattle.codegen.specs.Program use IsBuiltFrom, code_of };
+ghost { from Rattle.specialized.specs.Internal.Verdict use needed_by, shown_in, versions_of };
+ghost { from Rattle.specializing.specs.Internal.Kinds use HasThunkless };
+ghost { from Rattle.specializing.specs.Internal.Parts use HasLimits, IsLinked, IsLinkedBeside };
+ghost { from RattleBehavior.Budget use RuntimeConfig };
+ghost { from RattleLemmas.Results use IfOk };
+ghost { from RattleMirOptimizer.Foreign use Foreign };
+ghost { from RattleTables.Table use gather };
+ghost { from std.List use map };
+
+use crate::copy;
+use crate::linked::{Linked, declared_in};
+use crate::share::{Share, Version};
+use apply::by_id::ById;
+use apply::{Misfit, by_id};
+use base::ItemId;
+use codegen::{BuildError, Named, Unit, check_locals, check_origins, pointed};
+use items::Items;
+use limits::CompilationConfig;
+use link::Rope;
+use mir::PackedFunction;
 use std::collections::HashSet;
-use x64_backend::generic_callees;
 
-#[derive(Drop)]
-pub(crate) struct Left {
-    /// The packed versions, and then the items that stay as they are.
-    pub(crate) units: Vec<Unit>,
-    /// What others have to compile.
-    pub(crate) needed: Vec<ItemId>,
+/// Gives the linked bytes, if they are the code of these crates.
+pub fn executable_for<'a, level l>(
+    crates: &[Unit],
+    main: ItemId,
+    limits: CompilationConfig,
+    linked: &'a Linked,
+) -> Result<&'a Rope, BuildError>
+where
+    l >= 1,
+    logic l
+    ensures same { IfOk result λ bytes. bytes.now ≡ linked.now.code.bytes }
+    ensures is_built {
+        IfOk result (λ bytes. (config : RuntimeConfig)
+          → IsLinked config linked.now
+          → IsBuiltFrom limits config (map code_of crates.now) main bytes.now)
+    }
+{
+    let bytes = executable_beside(crates, main, limits, linked)?;
+    Ok(bytes)
 }
 
-pub(crate) fn left_by(
-    made: &[Made],
-    reached: &[ItemId],
-    library: &Library<'_, '_>,
-    scope: &Scope,
-) -> Result<Left, BuildError> {
-    let (mut packed, mut changed) = (Vec::new(), HashSet::with_capacity(made.len()));
-    'versions: for it in made {
-        changed.insert(it.shown.id().to_bits());
-        if it.code.is_none() {
-            packed.push(copy::function(&it.shown));
-        }
+/// The same, whatever code with no MIR was linked.
+pub(crate) fn executable_beside<'a, level l>(
+    crates: &[Unit],
+    main: ItemId,
+    limits: CompilationConfig,
+    linked: &'a Linked,
+) -> Result<&'a Rope, BuildError>
+where
+    l >= 1,
+    logic l
+    ensures same { IfOk result λ bytes. bytes.now ≡ linked.now.code.bytes }
+    ensures is_built {
+        IfOk result (λ bytes. (foreign : Foreign) (config : RuntimeConfig)
+          → IsLinkedBeside foreign config linked.now
+          → IsCompiledBeside foreign limits config (map code_of crates.now) main bytes.now)
     }
-
-    let (mut left, mut needed) = (Vec::new(), Vec::new());
-    'reached: for id in reached {
-        if changed.contains(&id.to_bits()) {
-            continue;
-        }
-        if scope.compiles(library, *id) {
-            left.push(*id);
-        } else {
-            needed.push(*id);
-        }
+{
+    let code = linked.code();
+    if code.main().to_bits() != main.to_bits() {
+        return Err(BuildError::NoMain);
     }
-    order::sort(&mut needed);
-
-    let (mut functions, mut declarations) = (Vec::new(), Vec::new());
-    'items: for id in in_order(&left, library) {
-        add_item(id, library, &mut functions, &mut declarations)?;
+    if !code.limits().is_same(limits) {
+        return Err(BuildError::OtherLimits);
     }
+    check_locals(crates, code)?;
+    let shares = linked.shares();
+    check_limits(shares, limits)?;
+    let changed = shown_in(shares);
+    let mut items = Items {
+        crates,
+        functions: table(by_id::functions(crates))?,
+        declarations: table(by_id::declarations(crates))?,
+        changed: table(by_id::of_items(&changed))?,
+        kept: HashSet::new(),
+        compiled: hints::declared_in(code),
+    };
+    items.kept = hints::kept(&items, crates, linked);
+    items.check_main(main)?;
+    items.check_shares(shares)?;
+    owners::check_owned(&items, shares)?;
+    let copies = declared_in(shares);
+    let needed = all_needed_by(&copies);
+    items.check_kept(&needed)?;
+    items.check_copies(&copies)?;
+    items.check_entry(main, &copies)?;
 
-    let mut units = Vec::new();
-    units.push(Unit::new(packed, Vec::new()));
-    units.push(Unit::new(functions, declarations));
-    Ok(Left { units, needed })
+    let packed = items.packed_versions(shares);
+    let (mut unchanged, mut declared) = (Vec::new(), Vec::new());
+    items.unchanged_functions(crates, &mut unchanged)?;
+    items.kept_declarations(crates, &mut declared)?;
+    items.check_scopes(packed.as_slice())?;
+    items.check_scopes(unchanged.as_slice())?;
+
+    let mut compiled = Vec::new();
+    compiled.push(Unit::new(packed, Vec::new()));
+    compiled.push(Unit::new(unchanged, declared));
+    check_origins(&compiled, main, code, &thunkless_in(shares), &needed)?;
+    Ok(code.bytes())
 }
 
-/// Shared generic code isn't among them.
-pub(crate) fn offered(made: &[Made], units: &[Unit], offers: &Offers) -> HashSet<u64> {
-    let mut ids = HashSet::new();
-    'versions: for it in made {
-        if offers.has(it.origin, it.description.as_ref()) {
-            ids.insert(it.shown.id().to_bits());
+fn check_limits(shares: &[Share], limits: CompilationConfig) -> Result<(), BuildError>
+    ensures { IfOk result λ _. Every (HasLimits limits) shares.now }
+{
+    for share in shares {
+        if !share.limits().is_same(limits) {
+            return Err(BuildError::OtherLimits);
         }
-    }
-    'units: for unit in units {
-        'functions: for it in unit.functions() {
-            if it.item().get().generics.parameter_count > 0 {
-                ids.remove(&it.id().to_bits());
-            } else if offers.has(it.id(), None) {
-                ids.insert(it.id().to_bits());
-            }
-        }
-    }
-    ids
-}
-
-/// The library's own come first, as it has them.
-fn in_order(reached: &[ItemId], library: &Library<'_, '_>) -> Vec<ItemId> {
-    let (mut own, mut others) = (HashSet::with_capacity(reached.len()), Vec::new());
-    'reached: for id in reached {
-        if library.is_own(*id) {
-            own.insert(id.to_bits());
-        } else {
-            others.push(*id);
-        }
-    }
-    order::sort(&mut others);
-
-    let mut ids = Vec::with_capacity(reached.len());
-    'own: for id in library.own_ids() {
-        if own.contains(&id.to_bits()) {
-            ids.push(*id);
-        }
-    }
-    ids.append(&mut others);
-    ids
-}
-
-/// An id that names nothing is the link's to report.
-fn add_item(
-    id: ItemId,
-    library: &Library<'_, '_>,
-    functions: &mut Vec<Named<PackedFunction>>,
-    declarations: &mut Vec<Named<PackedDeclaration>>,
-) -> Result<(), BuildError> {
-    if let Some(function) = library.function(id) {
-        let body = function.body.ok_or(BuildError::Missing(id))?;
-        functions.push(Named::new(id, function.name.clone(), body.clone()));
-    } else if let Some(it) = library.declaration(id) {
-        declarations.push(Named::new(id, it.name.clone(), it.declaration.clone()));
     }
     Ok(())
 }
 
-/// All that compiling these units lays out.
-pub(crate) fn context_for(units: &[Unit], library: &Library<'_, '_>, pool: &Pool) -> Context {
-    let (mut named, mut callees) = (Vec::new(), Vec::new());
-    'units: for unit in units {
-        add_needs(unit, &mut named, &mut callees);
-    }
-    let callees = headers_of(&callees, library, &mut named);
-
-    let copies = declarations_from(named, library);
-    let mut declarations = Vec::with_capacity(copies.len());
-    'declared: for it in &copies {
-        declarations.push(it);
-    }
-    let mut context = context::new(&declarations, library.limits(), pool);
-    'headers: for callee in &callees {
-        context::add_header(&mut context, callee.0, callee.1, callee.2);
-    }
-    context
-}
-
-fn add_needs(unit: &Unit, named: &mut Vec<ItemId>, callees: &mut Vec<ItemId>) {
-    'functions: for it in unit.functions() {
-        let function = it.item().get();
-        add_heads(&function.generics, named);
-        callees.append(&mut generic_callees(&function));
-    }
-    'declarations: for it in unit.declarations() {
-        named.push(it.id());
+fn table<'a, T>(made: Result<ById<'a, T>, Misfit>) -> Result<ById<'a, T>, BuildError>
+    ensures { IfOk result λ it. made ≡ Ok it }
+{
+    match made {
+        Ok(it) => Ok(it),
+        Err(Misfit::SameId(id)) => Err(BuildError::SameId(id)),
+        Err(Misfit::Stale(id)) => Err(BuildError::StaleRewrite(id)),
+        Err(Misfit::OtherLimits) => Err(BuildError::OtherLimits),
     }
 }
 
-type Header<'a> = (ItemId, &'a Name, &'a PackedFunction);
-
-fn headers_of<'a>(
-    callees: &[ItemId],
-    library: &Library<'a, '_>,
-    named: &mut Vec<ItemId>,
-) -> Vec<Header<'a>> {
-    let (mut headers, mut seen) = (Vec::new(), HashSet::new());
-    for id in callees {
-        if seen.insert(id.to_bits())
-            && let Some(function) = library.function(*id)
-            && let Some(header) = function.header.or(function.body)
-        {
-            add_heads(&header.get().generics, named);
-            headers.push((*id, function.name, header));
-        }
+fn thunkless_in(shares: &[Share]) -> Vec<ItemId>
+    ensures { HasThunkless (versions_of shares.now) result }
+{
+    let mut ids = Vec::new();
+    for share in shares {
+        add_thunkless(share.versions(), &mut ids);
     }
-    headers
+    ids
 }
 
-fn declarations_from(
-    mut pending: Vec<ItemId>,
-    library: &Library<'_, '_>,
-) -> Vec<Named<PackedDeclaration>> {
-    let (mut copies, mut seen) = (Vec::new(), HashSet::new());
-    while let Some(id) = pending.pop() {
-        if seen.insert(id.to_bits())
-            && let Some(it) = library.declaration(id)
-        {
-            add_declared(it.declaration, &mut pending);
-            copies.push(Named::new(id, it.name.clone(), it.declaration.clone()));
-        }
-    }
-    copies
-}
-
-fn add_declared(declaration: &PackedDeclaration, out: &mut Vec<ItemId>) {
-    match declaration.get() {
-        Declaration::Type(it) => add_heads(&it.generics, out),
-        Declaration::Impl(it) => add_heads(&it.generics, out),
-        other => pruning::add_declaration(other, out),
+fn add_thunkless(versions: &[Version], out: &mut Vec<ItemId>)
+    ensures keeps { IsAmong out.old out.new }
+    ensures adds { HasThunkless versions.now out.new }
+{
+    for version in versions {
+        add_if_thunkless(version, out);
     }
 }
 
-fn add_heads(generics: &Generics<'_>, out: &mut Vec<ItemId>) {
-    for term in generics.terms.clone() {
-        if let Term::Named(id, _) | Term::Impl(id, _) = term {
-            out.push(id);
-        }
+fn add_if_thunkless(version: &Version, out: &mut Vec<ItemId>)
+    ensures keeps { IsAmong out.old out.new }
+    ensures adds { HasThunkless [ version.now ] out.new }
+{
+    if version.is_direct() & !version.has_thunk() {
+        out.push(version.shown().id());
+    }
+}
+
+fn all_needed_by(copies: &[Named<PackedFunction>]) -> Vec<ItemId>
+    ensures { result ≡ gather needed_by copies.now }
+{
+    let mut ids = Vec::new();
+    for copy in copies {
+        add_needed_by(copy, &mut ids);
+    }
+    ids
+}
+
+fn add_needed_by(copy: &Named<PackedFunction>, out: &mut Vec<ItemId>)
+    ensures { out.new ≡ out.old ++ needed_by copy.now }
+{
+    let description = copy.item().get();
+    out.push(copy.id());
+    pointed::add_body(description.body, out);
+    pointed::add_heads(description.generics.terms, out);
+}
+
+pub(crate) fn shown_in(shares: &[Share]) -> Vec<Named<PackedFunction>>
+    ensures { result ≡ shown_in (versions_of shares.now) }
+{
+    let mut all = Vec::new();
+    for share in shares {
+        add_shown(share.versions(), &mut all);
+    }
+    all
+}
+
+fn add_shown(versions: &[Version], out: &mut Vec<Named<PackedFunction>>)
+    ensures { out.new ≡ out.old ++ shown_in versions.now }
+{
+    for version in versions {
+        out.push(copy::function(version.shown()));
     }
 }

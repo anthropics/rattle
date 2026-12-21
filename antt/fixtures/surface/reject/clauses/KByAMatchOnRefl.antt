@@ -1,9 +1,13 @@
--- expect: reject [IndexEquationNotSolved] k
--- message: antt does not delete an equation (that would be axiom K)
--- code: match-equation-sides-are-the-same k
+-- expect: reject [NotStructural] g
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As UipByAMatchOnRefl: this is K itself. The result type `P e` lies over the equation `a ≗ a` (matches §7.10).
--- twin: accept/clauses/AReflexiveIndexEquationIsLeftStandingTwin.antt; its `f`; broken: stated at `Id A a a`, with the result type `P e`
-abbrev k : (A : Type 0) → (a : A) → (P : Id A a a → Type 0) → P refl → (e : Id A a a) → P e
-k A a P p refl = p
+-- The twin of `accept/clauses/KeptDimensionAtRecursiveCall`: the recursive call writes `0` where
+-- the hypothesis keeps the pinned interval argument `i` (matches §11.8: a kept argument
+-- is compared, never varied) — refused as not structural, the dimension compared as a dimension.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+abbrev g : (i : 𝕀) (m : ℕ [ i = 0 ↦ zero ]) → ℕ → ℕ
+g i m zero = m
+g i m (suc n) = suc (g 0 m n)

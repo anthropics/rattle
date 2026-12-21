@@ -1,68 +1,163 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a new row of uses and definitions keeps of `Recorded`.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.register_alloc.specs.Lemmas.Tables use All-more, All-set, Linked-up
-from Rattle.register_alloc.specs.Live use Marked, Recorded, Recording, UseOk, no_use
-from Rattle.register_alloc.specs.Ranges use Linked, OriginOk
-from Rattle.register_alloc.specs.TheConstants use liveness-USE_DEFS as USE_DEFS
+-- Sums over blocks, and what a write to a table keeps.
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.register_alloc.specs.Input use sum_to
+from Rattle.register_alloc.specs.Live use UntilOk
+from Rattle.register_alloc.specs.Ranges use
+    AssignedOk, KindOk, Linked, Listed, NumberedOk, OriginOk, RangeOk, StepOk, alive, no_operand
 from Rattle.register_alloc.types use
-    liveness-Liveness as Liveness, liveness-UseDef as UseDef, order-Link as Link,
-    vregs-Origin as Origin
-from native.List use get_or, length, set
-from std.Path use subst, ◌∙◌, ◌≡◌
+    operands-Operand as Operand, operands-Operands as Operands, order-Link as Link,
+    vregs-Assignment as Assignment, vregs-Kind as Kind, vregs-LiveRange as LiveRange,
+    vregs-Origin as Origin, vregs-VReg as VReg, vregs-VRegs as VRegs
+from RattleIeee.Round use under
+from RattleLemmas.Bits use count_trailing_zeros
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLemmas.Proofs.Tests use le_of_Passes-leb
+from RattleLemmas.Widths use of_bool
+from native.Bits use bit_and-le_left
+from native.Bool use leb
+from native.Decide use ℕ_discrete
+from native.List use get_or, get_or-set_same, length, set
+from std.Bool use Bool, false, not, true, true≢false
+from std.List use List
+from std.Option use Option
+from std.Path use refl, subst, sym, ◌≡◌
 
-pub Recorded-more : (blocks points n id : ℕ) (u : UseDef) (l l' : Liveness)
-    → Recorded blocks points n l
-    → id < n
-    → id < length l.lasts
-    → l.count < length l.use_defs
-    → l.count < USE_DEFS
-    → u.block < blocks
-    → u.point < points
-    → OriginOk n u.origin
-    → u.earlier ≡ get_or l.lasts id Link.End
-    → l'.count ≡ l.count + 1
-    → l'.lasts ≡ set l.lasts id (Link.To l.count)
-    → l'.use_defs ≡ set l.use_defs l.count u
-    → Recorded blocks points n l'
-Recorded-more blocks points n id u l l' r hn hl hu room b p o e ec el eu =
-    let old = r.lasts id hn in
-    record {
-      count = omega (ec, room);
-      lasts = λ i w.
-          rw (el, ec)
-            (All-set Link.End (λ _ y. Linked (l.count + 1) y) l.lasts n id (Link.To l.count) hl
-              (λ k v.
-                Linked-up l.count (l.count + 1) (get_or l.lasts k Link.End) omega (r.lasts k v))
-              (λ _. omega) i w);
-      rows = λ k w. rw eu (
-          All-more no_use (λ i y. UseOk blocks points n i y) l.use_defs l.count u hu r.rows
-            (b, p, rw e old, o) k (rw (← ec) w));
-    }
+pub sum_step : (g : ℕ → ℕ) (n : ℕ) → sum_to g (n + 1) ≡ sum_to g n + g n
+sum_step g n = let e : n + 1 ≡ suc n = omega in rw e
 
-pub Recorded-Marked : (blocks points n : ℕ) (l l' : Liveness)
-    → Marked l l'
-    → Recorded blocks points n l
-    → Recorded blocks points n l'
-Recorded-Marked blocks points n l l' m r = record {
-  count = rw m.2 r.count;
-  lasts = λ i w. rw (m.0, m.2) (r.lasts i w);
-  rows = λ k w. rw m.1 (r.rows k (rw (← m.2) w));
+sum_grow : (g : ℕ → ℕ) (a d : ℕ) → sum_to g a ≤ sum_to g (a + d)
+sum_grow g a zero = let e : a + zero ≡ a = omega in rw e omega
+sum_grow g a (suc d) =
+    let e : a + suc d ≡ suc (a + d) = omega in let h = sum_grow g a d in rw e (omega h)
+
+pub sum_mono : (g : ℕ → ℕ) (a b : ℕ) → a ≤ b → sum_to g a ≤ sum_to g b
+sum_mono g a b h = let e : a + (b - a) ≡ b = omega in rw e at (sum_grow g a (b - a))
+
+pub Linked-up : (a b : ℕ) (l : Link) → a ≤ b → Linked a l → Linked b l
+Linked-up a b Link.End h u = tt
+Linked-up a b (Link.To r) h u = omega
+
+-- A write keeps what holds of each row, if the row written has the property at its number.
+pub All-set : {A : Type 0} (d : A) (P : ℕ → A → Type 0) (xs : List A) (n j : ℕ) (x : A)
+    → j < length xs
+    → ((i : ℕ) → i < n → P i (get_or xs i d))
+    → (j < n → P j x)
+    → (i : ℕ) → i < n
+    → P i (get_or (set xs j x) i d)
+All-set d P xs n j x h old new i u = elim (ℕ_discrete i j) [
+  | yes same ↦ rw (same, get_or-set_same xs j x d h) (new (rw (← same) u))
+  | no other ↦ rw (get_or-set_other xs j i x d other) (old i u)
+]
+
+-- The next row is written.
+pub All-more : {A : Type 0} (d : A) (P : ℕ → A → Type 0) (xs : List A) (n : ℕ) (x : A)
+    → n < length xs
+    → ((i : ℕ) → i < n → P i (get_or xs i d))
+    → P n x
+    → (i : ℕ) → i < n + 1
+    → P i (get_or (set xs n x) i d)
+All-more d P xs n x h old new i u = elim (ℕ_discrete i n) [
+  | yes same ↦ rw (same, get_or-set_same xs n x d h) new
+  | no other ↦ rw (get_or-set_other xs n i x d other) (old i omega)
+]
+
+-- What a link, a kind and a step say, once the arm of a match has told which they are.
+pub Linked-on : (l : Link) {n m : ℕ} → n ≡ m → Linked m l → Linked n l
+Linked-on l {n} {m} e h = subst (λ (k : ℕ). Linked k l) (sym e) h
+
+pub Origin-on : (o : Origin) {n m : ℕ} → n ≡ m → OriginOk m o → OriginOk n o
+Origin-on o {n} {m} e h = subst (λ (k : ℕ). OriginOk k o) (sym e) h
+
+pub Linked-to : {n r : ℕ} {l : Link} → l ≡ Link.To r → Linked n l → r < n
+Linked-to {n} e h = subst (Linked n) e h
+
+pub Kind-virtual :
+    (v : VRegs) {x : VReg} {k : Kind} → k ≡ Kind.Virtual x → KindOk v k → x.id < v.count
+Kind-virtual v e h = subst (KindOk v) e h
+
+pub Kind-physical : (v : VRegs) {bit : ℕ} {k : Kind} → k ≡ Kind.Physical bit → KindOk v k → bit < 64
+Kind-physical v e h = subst (KindOk v) e h
+
+pub step_Range : (v : VRegs) {x : LiveRange} {s : Option LiveRange}
+    → s ≡ Option.some x
+    → StepOk v s
+    → RangeOk v x
+step_Range v e h = subst (StepOk v) e h
+
+pub step_falls :
+    (a b : ℕ) {x : LiveRange} {s : Option LiveRange} → s ≡ Option.some x → a + alive s ≤ b → a < b
+step_falls a b {x} {s} e h = let o : alive s ≡ 1 = rw e in omega (o, h)
+
+pub Kind-ok : (v : VRegs) (k : Kind) (id registers : ℕ)
+    → id + registers ≤ v.count
+    → NumberedOk k id registers
+    → KindOk v k
+Kind-ok v (Kind.Physical bit) id registers h n = n
+Kind-ok v (Kind.Virtual x) id registers h n = omega
+Kind-ok v Kind.Stack id registers h n = tt
+
+below_by : (n v d : ℕ)
+    → v % 2 ≡ d
+    → (v % 2 ≡ 0 → count_trailing_zeros n (v / 2) < n)
+    → under d (count_trailing_zeros n (v / 2)) < suc n
+below_by n v zero e ih = let h = ih e in omega
+below_by n v (suc d) e ih = omega
+
+-- A word that is not zero has a set digit among its n digits.
+pub trailing_below : (n v : ℕ) → ¬ (v ≡ 0) → v < 2 ^ n → count_trailing_zeros n v < n
+unfolding count_trailing_zeros
+trailing_below zero v f h = absurd omega
+trailing_below (suc n) v f h = below_by n v (v % 2) refl λ e. trailing_below n (v / 2) omega omega
+
+pub Origin-copy : (n : ℕ) {x : VReg} {o : Origin} → o ≡ Origin.Copy x → OriginOk n o → x.id < n
+Origin-copy n e h = subst (OriginOk n) e h
+
+-- What a test of `!x` says of x.
+pub not-false : (b : Bool) → not b ≡ false → b ≡ true
+not-false true e = refl
+not-false false e = absurd (true≢false e)
+
+pub below_more :
+    (P : ℕ → Type 0) (k : ℕ) → ((i : ℕ) → i < k → P i) → P k → (i : ℕ) → i < k + 1 → P i
+below_more P k old new i u = elim (ℕ_discrete i k) [
+  | yes same ↦ rw same new
+  | no other ↦ old i omega
+]
+
+-- A row of the operands is written, with the same bundle.
+pub Listed-same : {n : ℕ} {os os' : Operands} (at : ℕ) (o : Operand)
+    → Listed n os
+    → at < 4
+    → length os.rows ≡ 4
+    → os'.len ≡ os.len
+    → os'.rows ≡ set os.rows at o
+    → (at < os.len → o.bundle.id < n)
+    → Listed n os'
+Listed-same {n} {os} {os'} at o l room long el er new = record {
+  len = rw el l.len;
+  rows = λ k u. rw er (
+      All-set no_operand (λ _ y. y.bundle.id < n) os.rows os.len at o (omega (long, room)) l.rows
+        new k (rw (← el) u));
 }
 
--- One more step of `record`, at a point that is no later, with the count of registers that stayed.
-pub Recording-step : {a l l' : Liveness} {n m block p q : ℕ} (origin : Origin)
-    → m ≡ n
-    → p ≤ q
-    → Recording a l n block q origin
-    → Recording l l' m block p origin
-    → Recording a l' n block q origin
-Recording-step {a} {l} {l'} {n} {m} {block} {p} {q} origin e le old new =
-    let step : Recording l l' n block p origin =
-      subst (λ (k : ℕ). Recording l l' k block p origin) e new in
-    λ blocks points u v o r. step blocks points u (omega (le, v)) o (old blocks points u v o r)
+pub until_end : {n end : ℕ} {u : Option ℕ} → u ≡ Option.some end → UntilOk n u → end ≤ n
+until_end {n} e h = subst (UntilOk n) e h
 
-pub Marked-then : (a b c : Liveness) → Marked a b → Marked b c → Marked a c
-Marked-then _ _ _ one two = (two.0 ∙ one.0, two.1 ∙ one.1, two.2 ∙ one.2)
+pub leb-true : {a b : ℕ} → leb a b ≡ true → a ≤ b
+leb-true {a} {b} e = le_of_Passes-leb a b (rw e tt)
+
+pub assigned_Reg : {bit : ℕ} {a : Assignment} → a ≡ Assignment.Reg bit → AssignedOk a → bit < 64
+assigned_Reg e h = subst AssignedOk e h
+
+pub and2_below : (x a b : ℕ) → x < 2 ^ 64 → bit_and (bit_and x a) b < 2 ^ 64
+and2_below x a b h = let e = bit_and-le_left x a in let g = bit_and-le_left (bit_and x a) b in omega
+
+pub and_below : (x a : ℕ) → x < 2 ^ 64 → bit_and x a < 2 ^ 64
+and_below x a h = let e = bit_and-le_left x a in omega
+
+pub byte_small : (b : Bool) → of_bool b ≤ 1
+byte_small true = omega
+byte_small false = omega

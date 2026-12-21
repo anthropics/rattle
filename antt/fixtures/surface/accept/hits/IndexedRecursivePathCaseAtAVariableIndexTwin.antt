@@ -1,8 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- IndexedRecursivePathCaseAtAVariableIndex with a written motive, and the hypotheses by name, `dp (x → h) i ↦ h`; the face at
--- the recursive field holds by computation (matches §12.4, §14.5).
+-- IndexedRecursivePathCaseAtAFixedIndex, with the motive given. A match with a written motive
+-- carries no index equations, so the path constructor's face at its recursive field holds by
+-- computation.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -13,5 +14,5 @@ data D : Bool → Type 0 where
   ds : D false → D false
   dp : (x : D false) (i : 𝕀) → D false [ i = 0 ↦ ds x | i = 1 ↦ x ]
 
-abbrev g4 : {b : Bool} → D b → ℕ
-g4 d = elim d as (λ _ _. ℕ) [ dn ↦ zero | ds (x → h) ↦ h | dp (x → h) i ↦ h ]
+abbrev g : D false → ℕ
+g d = elim d as (λ b y. ℕ) [ dn ↦ zero | ds (x → hx) ↦ hx | dp (x → hx) i ↦ hx ]

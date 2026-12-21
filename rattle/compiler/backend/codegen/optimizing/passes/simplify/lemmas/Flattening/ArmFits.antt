@@ -1,181 +1,224 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rows that flatten pushes fit the tables.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.mid.specs.Shape use Below, InstWords, TestWords, Word, operand_regs, test_regs
-from Rattle.mid.types use Func, Inst, Operand, Reg-Type as Reg
-from Rattle.mid_func.specs.Fits use InstFits
+-- The rows that flatten leaves, and its loop over the selects.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.types use Run
+from Rattle.mid.specs.Grown use Sized, push_row
+from Rattle.mid.specs.TheConstants use INSTS
+from Rattle.mid.types use Func, Inst
 from Rattle.simplify.specs.Flattening use
-    Chosen, agreed, input_of, last_move, moved, no_write, none_left, pushed, rows_of, selected,
-    speculated, writes_phi
+    Chosen, Frame, PushedTo, agreed, no_write, none_left, pushed, rows_of, selected, speculated
+from Rattle.simplify.specs.Lemmas.Flattening.ArmRows use run_pushed, take_more
+from Rattle.simplify.specs.Lemmas.Flattening.ArmStep use Frame-then, rows_same
 from Rattle.simplify.types use diamonds-Diamond as Diamond, ssa-roles-Roles as Roles
-from native.Bool use eqb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use refl, subst, ◌≡◌
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from native.List use drop, drop-drop, get_or, length, set, take, take-add
+from std.Bool use false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub RowOk : Func → Inst → Type 0
-RowOk f x = InstFits f x × InstWords x
+-- a run cut in two at b
+rows_cut : {A : Type 0} (l : List A) (a b g : ℕ)
+    → a ≤ b
+    → b ≤ g
+    → rows l (record { first = a; len = g - a })
+      ≡ rows l (record { first = a; len = b - a }) ++ rows l (record { first = b; len = g - b })
+rows_cut l a b g h₁ h₂ =
+    let m = b - a in
+    let n = g - b in
+    let e₁ : g - a ≡ m + n = omega in
+    let e₂ : a + m ≡ b = omega in
+    let base : take (m + n) (drop a l) ≡ take m (drop a l) ++ take n (drop (a + m) l) =
+      rw (← drop-drop m a l) (take-add m n (drop a l)) in
+    rw e₁
+      (subst (λ (x : ℕ). take (m + n) (drop a l) ≡ take m (drop a l) ++ take n (drop x l)) e₂ base)
 
-abbrev pub OperandOk : Func → Operand → Type 0
-OperandOk f o = Below f.nregs (operand_regs o) × Word o
+pub rows_four : {A : Type 0} (l : List A) (a b c e g : ℕ)
+    → a ≤ b
+    → b ≤ c
+    → c ≤ e
+    → e ≤ g
+    → rows l (record { first = a; len = g - a })
+      ≡ rows l (record { first = a; len = b - a })
+        ++ (rows l (record { first = b; len = c - b })
+            ++ (rows l (record { first = c; len = e - c })
+                ++ rows l (record { first = e; len = g - e })))
+rows_four l a b c e g h₁ h₂ h₃ h₄ =
+    rows_cut l a b g h₁ omega
+    ∙ ap (λ (x : List _). rows l (record { first = a; len = b - a }) ++ x)
+        (rows_cut l b c g h₂ omega
+          ∙ ap (λ (x : List _). rows l (record { first = b; len = c - b }) ++ x)
+              (rows_cut l c e g h₃ h₄))
 
-abbrev pub Each : (Inst → Type 0) → List Inst → Type 0
-Each P [] = Unit {0}
-Each P (x ∷ xs) = P x × Each P xs
+app_assoc : {A : Type 0} (a b c : List A) → (a ++ b) ++ c ≡ a ++ (b ++ c)
+app_assoc [] b c = refl
+app_assoc (x ∷ xs) b c = ap (λ (l : List _). x ∷ l) (app_assoc xs b c)
 
-pub each_at : (P : Inst → Type 0) (xs : List Inst) (k : ℕ)
-    → Each P xs
-    → k < length xs
-    → P (get_or xs k Inst.Nop)
-each_at P [] k h l = absurd omega
-each_at P (x ∷ xs) zero h l = h.0
-each_at P (x ∷ xs) (suc k) h l = each_at P xs k h.1 omega
+assoc_four : {A : Type 0} (a b c e : List A) → ((a ++ b) ++ c) ++ e ≡ a ++ (b ++ (c ++ e))
+assoc_four a b c e =
+    ap (λ (x : List _). x ++ e) (app_assoc a b c)
+    ∙ app_assoc a (b ++ c) e
+    ∙ ap (λ (x : List _). a ++ x) (app_assoc b c e)
 
-pub each_of : (P : Inst → Type 0) (xs : List Inst)
-    → ((k : ℕ) → k < length xs → P (get_or xs k Inst.Nop))
-    → Each P xs
-each_of P [] h = tt
-each_of P (x ∷ xs) h = (h 0 omega,
-    each_of P xs λ k l.
-      let e : k + 1 ≡ suc k = omega in
-      subst (λ (n : ℕ). P (get_or (x ∷ xs) n Inst.Nop)) e (h (k + 1) omega))
+abbrev pub run_from : ℕ → ℕ → Run
+run_from a b = record { first = a; len = b - a }
 
-pub Each-app : (P : Inst → Type 0) (a b : List Inst) → Each P a → Each P b → Each P (a ++ b)
-Each-app P [] b h k = k
-Each-app P (x ∷ xs) b h k = (h.0, Each-app P xs b h.1 k)
+-- the rows of f' from f's end, with the three pushes and the chosen lines
+pub Flat-rows : (f f₁ f₂ f₃ f₄ f₅ : Func) (roles : Roles) (d : Diamond) (ys : List Inst) (own : Run)
+    → Sized f₅
+    → PushedTo f₁ f₂ roles own false
+    → PushedTo f₂ f₃ roles d.yes.body true
+    → PushedTo f₃ f₄ roles d.no.body true
+    → Frame f₄ f₅
+    → rows_of f₅ (run_from f₄.ninsts f₅.ninsts) ≡ ys
+    → f₁.ninsts ≡ f.ninsts
+    → rows_of f₁ own ≡ rows_of f own
+    → rows_of f₂ d.yes.body ≡ rows_of f d.yes.body
+    → rows_of f₃ d.no.body ≡ rows_of f d.no.body
+    → rows_of f₅ (run_from f.ninsts f₅.ninsts)
+      ≡ pushed roles (λ x. x) (rows_of f own)
+        ++ pushed roles speculated (rows_of f d.yes.body)
+        ++ pushed roles speculated (rows_of f d.no.body)
+        ++ ys
+Flat-rows f f₁ f₂ f₃ f₄ f₅ roles d ys own z p₂ p₃ p₄ fr e_ys e_n e_own e_y e_no =
+    let fr₄ = Frame-then f₃ f₄ f₅ p₄.frame fr in
+    let fr₃ = Frame-then f₂ f₃ f₅ p₃.frame fr₄ in
+    let n₂ = p₂.frame.ninsts in
+    let n₃ = p₃.frame.ninsts in
+    let n₄ = p₄.frame.ninsts in
+    let n₅ = fr.ninsts in
+    let a₂ : rows_of f₅ (run_from f₁.ninsts f₂.ninsts) ≡ rows_of f₂ (run_from f₁.ninsts f₂.ninsts) =
+      rows_same f₂ f₅ (run_from f₁.ninsts f₂.ninsts) p₂.sized z fr₃ omega in
+    let a₃ : rows_of f₅ (run_from f₂.ninsts f₃.ninsts) ≡ rows_of f₃ (run_from f₂.ninsts f₃.ninsts) =
+      rows_same f₃ f₅ (run_from f₂.ninsts f₃.ninsts) p₃.sized z fr₄ omega in
+    let a₄ : rows_of f₅ (run_from f₃.ninsts f₄.ninsts) ≡ rows_of f₄ (run_from f₃.ninsts f₄.ninsts) =
+      rows_same f₄ f₅ (run_from f₃.ninsts f₄.ninsts) p₄.sized z fr omega in
+    let whole : rows_of f₅ (run_from f₁.ninsts f₅.ninsts)
+        ≡ pushed roles (λ x. x) (rows_of f own)
+          ++ (pushed roles speculated (rows_of f d.yes.body)
+              ++ (pushed roles speculated (rows_of f d.no.body) ++ ys)) =
+      rw (rows_four f₅.insts f₁.ninsts f₂.ninsts f₃.ninsts f₄.ninsts f₅.ninsts n₂ n₃ n₄ n₅, a₂, a₃,
+          a₄, e_ys, p₂.rows, p₃.rows, p₄.rows, e_own, e_y, e_no)
+        refl in
+    rw (← e_n) whole
+    ∙ sym (
+        assoc_four (pushed roles (λ x. x) (rows_of f own))
+          (pushed roles speculated (rows_of f d.yes.body))
+          (pushed roles speculated (rows_of f d.no.body)) ys)
 
-pub Each-pushed : (P : Inst → Type 0) (roles : Roles) (s : Inst → Inst) (xs : List Inst)
-    → Each (λ x. P (s x)) xs
-    → Each P (pushed roles s xs)
-Each-pushed P roles s [] h = tt
-Each-pushed P roles s (x ∷ xs) h = by (writes_phi roles (s x)) (Each-pushed P roles s xs h.1)
-  where
-    by : (b : Bool)
-        → Each P (pushed roles s xs)
-        → Each P (cond b (pushed roles s xs) (s x ∷ pushed roles s xs))
-    by true r = r
-    by false r = (h.0, r)
+-- ---- the loop over the yes arm's inputs
+Chosen-more :
+    (F : Func) (roles : Roles) (d : Diamond) (x : Inst) (c : List Inst) {xs ys : List Inst}
+    → Chosen F roles d xs ys
+    → Chosen F roles d [ x ] c
+    → Chosen F roles d (xs ++ [ x ]) (ys ++ c)
+Chosen-more F roles d x c none_left h = h
+Chosen-more F roles d x c (no_write y n r) h = no_write y n (Chosen-more F roles d x c r h)
+Chosen-more F roles d x c (agreed dst v a phi same input r) h =
+    agreed dst v a phi same input (Chosen-more F roles d x c r h)
+Chosen-more F roles d x c (selected dst v a phi same apart r) h =
+    selected dst v a phi same apart (Chosen-more F roles d x c r h)
 
-pub spec_ok : (f : Func) (x : Inst) → RowOk f x → RowOk f (speculated x)
-spec_ok f (Inst.Move d a) h = h
-spec_ok f Inst.Nop h = h
-spec_ok f (Inst.Bin op s d a b) h = h
-spec_ok f (Inst.Div op s d a b) h = h
-spec_ok f (Inst.Un op s d a) h = h
-spec_ok f (Inst.Zext w d a) h = h
-spec_ok f (Inst.Sext w s d a) h = h
-spec_ok f (Inst.AssumeFits w d a) h = (h.0, tt)
-spec_ok f (Inst.AssumeIs d a w) h = (h.0, tt)
-spec_ok f (Inst.Set t d) h = h
-spec_ok f (Inst.Select t d a b) h = h
-spec_ok f (Inst.Lea d a) h = h
-spec_ok f (Inst.Load w d a) h = h
-spec_ok f (Inst.Store w a v) h = h
-spec_ok f (Inst.Copy d a n apart) h = h
-spec_ok f (Inst.Bulk d a n most) h = h
-spec_ok f (Inst.FloatBin op k d a b) h = h
-spec_ok f (Inst.Three op d a b k) h = h
-spec_ok f (Inst.Block op hi d a b k) h = h
-spec_ok f (Inst.Lanes op k d a b) h = h
-spec_ok f (Inst.Address d k) h = h
-spec_ok f (Inst.FloatNeg k d a) h = h
-spec_ok f (Inst.IntToFloat k s d a) h = h
-spec_ok f (Inst.FloatToInt k s d a) h = h
-spec_ok f (Inst.FloatToFloat k d a) h = h
-spec_ok f (Inst.Call g args results) h = h
-spec_ok f (Inst.Havoc d) h = h
+pub Frame-pushed : (f₀ f : Func) (y : Inst) → Frame f₀ f → Frame f₀ (push_row f y)
+Frame-pushed f₀ f y fr = record {
+  nblocks = fr.nblocks;
+  operands = fr.operands;
+  noperands = fr.noperands;
+  results = fr.results;
+  nresults = fr.nresults;
+  cases = fr.cases;
+  ncases = fr.ncases;
+  classes = fr.classes;
+  nregs = fr.nregs;
+  params = fr.params;
+  area = fr.area;
+  full = fr.full;
+  ninsts = omega fr.ninsts;
+  rows = λ row low.
+      get_or-set_other f.insts f.ninsts row y Inst.Nop (omega fr.ninsts) ∙ fr.rows row low;
+}
 
-by_cond : (b : Bool) (f : Func) (s o : Operand)
-    → cond b (some s) none ≡ some o
-    → OperandOk f s
-    → OperandOk f o
-by_cond true f s o e h = rw (← some-injective _ _ e) h
-by_cond false f s o e h = absurd (none-ne-some o e)
+pub record ChoseTo (F f₄ f : Func) (roles : Roles) (d : Diamond) (k : ℕ) : Type 0 where
+  pub sized : Sized f
+  pub blocks : f.blocks ≡ f₄.blocks
+  pub frame : Frame f₄ f
+  pub ys : List Inst
+  pub chose : Chosen F roles d (take k (rows_of F d.yes.inputs)) ys
+  pub rows : rows_of f (run_from f₄.ninsts f.ninsts) ≡ ys
+  pub room : f.ninsts ≤ f₄.ninsts + k
 
-moved_ok :
-    (f : Func) (x : Inst) (p : ℕ) (o : Operand) → RowOk f x → moved x p ≡ some o → OperandOk f o
-moved_ok f (Inst.Move d s) p o h e = by_cond (eqb d.id p) f s o e (h.0.1, h.1)
-moved_ok f Inst.Nop p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Bin op s d a b) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Div op s d a b) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Un op s d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Zext w d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Sext w s d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.AssumeFits w d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.AssumeIs d a w) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Set t d) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Select t d a b) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Lea d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Load w d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Store w a v) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Copy d a n apart) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Bulk d a n most) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.FloatBin op k d a b) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Three op d a b k) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Block op hi d a b k) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Lanes op k d a b) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Address d k) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.FloatNeg k d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.IntToFloat k s d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.FloatToInt k s d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.FloatToFloat k d a) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Call g args results) p o h e = absurd (none-ne-some o e)
-moved_ok f (Inst.Havoc d) p o h e = absurd (none-ne-some o e)
+pub chose_begin : (F f₄ : Func) (roles : Roles) (d : Diamond) → Sized f₄ → ChoseTo F f₄ f₄ roles d 0
+chose_begin F f₄ roles d z =
+    let none₀ : f₄.ninsts - f₄.ninsts ≡ 0 = omega in
+    record {
+      sized = z;
+      blocks = refl;
+      frame = record {
+        nblocks = refl;
+        operands = refl;
+        noperands = refl;
+        results = refl;
+        nresults = refl;
+        cases = refl;
+        ncases = refl;
+        classes = refl;
+        nregs = refl;
+        params = refl;
+        area = refl;
+        full = refl;
+        ninsts = omega;
+        rows = λ row l. refl;
+      };
+      ys = [];
+      chose = none_left;
+      rows = rw none₀ refl;
+      room = omega;
+    }
 
-last_ok : (f : Func) (xs : List Inst) (p : ℕ) (o : Operand)
-    → Each (RowOk f) xs
-    → last_move xs p ≡ some o
-    → OperandOk f o
-last_ok f [] p o h e = absurd (none-ne-some o e)
-last_ok f (x ∷ xs) p o h e = by (last_move xs p) refl e λ y q. last_ok f xs p y h.1 q
-  where
-    by : (q : Option Operand)
-        → last_move xs p ≡ q
-        → elim q [ none ↦ moved x p | some y ↦ some y ] ≡ some o
-        → ((y : Operand) → last_move xs p ≡ some y → OperandOk f y)
-        → OperandOk f o
-    by none e₁ e₂ ih = moved_ok f x p o h.0 e₂
-    by (some y) e₁ e₂ ih = rw (← some-injective _ _ e₂) (ih y e₁)
+-- a line that leaves nothing: nothing is pushed
+pub chose_skip : (F f₄ f : Func) (roles : Roles) (d : Diamond) (k : ℕ) (x : Inst)
+    → ChoseTo F f₄ f roles d k
+    → k < length (rows_of F d.yes.inputs)
+    → x ≡ get_or (rows_of F d.yes.inputs) k Inst.Nop
+    → Chosen F roles d [ x ] []
+    → ChoseTo F f₄ f roles d (k + 1)
+chose_skip F f₄ f roles d k x h l e c = record {
+  sized = h.sized;
+  blocks = h.blocks;
+  frame = h.frame;
+  ys = h.ys ++ [];
+  chose =
+      rw (take_more (rows_of F d.yes.inputs) k Inst.Nop l, ← e)
+        (Chosen-more F roles d x [] h.chose c);
+  rows = h.rows ∙ sym (append-nil h.ys);
+  room = omega h.room;
+}
 
-pub input_ok : (f : Func) (xs : List Inst) (p : Reg)
-    → p.id < f.nregs
-    → Each (RowOk f) xs
-    → OperandOk f (input_of xs p)
-input_ok f xs p l h = by (last_move xs p.id) refl
-  where
-    by : (q : Option Operand)
-        → last_move xs p.id ≡ q
-        → OperandOk f (elim q [ none ↦ Operand.Reg p | some o ↦ o ])
-    by none e = ((l, tt), tt)
-    by (some o) e = last_ok f xs p.id o h e
-
-Below-app : (n : ℕ) (a b : List ℕ) → Below n a → Below n b → Below n (a ++ b)
-Below-app n [] b h k = k
-Below-app n (x ∷ xs) b h k = (h.0, Below-app n xs b h.1 k)
-
-pub Each-Chosen : (f : Func) (roles : Roles) (d : Diamond) {xs ys : List Inst}
-    → Below f.nregs (test_regs d.test)
-    → TestWords d.test
-    → Each (RowOk f) (rows_of f d.no.inputs)
-    → Each (RowOk f) xs
-    → Chosen f roles d xs ys
-    → Each (RowOk f) ys
-Each-Chosen f roles d tb tw ni h none_left = tt
-Each-Chosen f roles d tb tw ni h (no_write x n c) = Each-Chosen f roles d tb tw ni h.1 c
-Each-Chosen f roles d tb tw ni h (agreed dst v a phi same input c) =
-    (h.0, Each-Chosen f roles d tb tw ni h.1 c)
-Each-Chosen f roles d tb tw ni h (selected dst v a phi same apart c) =
-    let m = h.0 in
-    let o = input_ok f (rows_of f d.no.inputs) dst m.0.2.0 ni in
-    (((tt,
-          Below-app f.nregs (test_regs d.test)
-            (operand_regs v ++ operand_regs (input_of (rows_of f d.no.inputs) dst)) tb
-            (Below-app f.nregs (operand_regs v)
-              (operand_regs (input_of (rows_of f d.no.inputs) dst)) m.0.1 o.0),
-          m.0.2),
-        (tw, m.1, o.1)),
-      Each-Chosen f roles d tb tw ni h.1 c)
+-- a line that leaves a row: it goes to the end of the output
+pub chose_push : (F f₄ f f' : Func) (roles : Roles) (d : Diamond) (k : ℕ) (x y : Inst)
+    → ChoseTo F f₄ f roles d k
+    → k < length (rows_of F d.yes.inputs)
+    → x ≡ get_or (rows_of F d.yes.inputs) k Inst.Nop
+    → Chosen F roles d [ x ] (y ∷ [])
+    → Sized f'
+    → f.ninsts < INSTS
+    → f' ≡ push_row f y
+    → ChoseTo F f₄ f' roles d (k + 1)
+chose_push F f₄ f f' roles d k x y h l e c z room e' =
+    let grown : rows (set f.insts f.ninsts y) (run_from f₄.ninsts (f.ninsts + 1))
+        ≡ rows f.insts (run_from f₄.ninsts f.ninsts) ++ [ y ] =
+      run_pushed f.insts f₄.ninsts f.ninsts y h.frame.ninsts (omega h.sized.insts) in
+    subst (λ (g : Func). ChoseTo F f₄ g roles d (k + 1)) (sym e')
+      (record {
+        sized = subst (λ (g : Func). Sized g) e' z;
+        blocks = h.blocks;
+        frame = Frame-pushed f₄ f y h.frame;
+        ys = h.ys ++ [ y ];
+        chose =
+            rw (take_more (rows_of F d.yes.inputs) k Inst.Nop l, ← e)
+              (Chosen-more F roles d x [ y ] h.chose c);
+        rows = grown ∙ ap (λ (ls : List Inst). ls ++ [ y ]) h.rows;
+        room = omega h.room;
+      })

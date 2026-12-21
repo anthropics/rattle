@@ -1,251 +1,341 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A build that runs again when it is asked or a file changes, and redoes only what the edits reach.
-//!
-//! Each one gives a fresh build's errors, or a program that behaves like a fresh build's. That is only
-//! tested, so no step that leads to a verdict takes anything from it. `docs/REFERENCE.md` has exceptions.
+//! What a build does with each crate.
 
-use super::crates::Crate;
-use super::executable::Executable;
-use super::kept::Kept;
-use super::round::{self, Bases};
-use super::specialized::Export;
-use cli::arguments::Arguments;
-use driver::Scratches;
-use limits::{
-    WATCH_GLANCE_FILES, WATCH_GLANCE_MILLISECONDS, WATCH_LONGEST_LOOK_MILLISECONDS,
-    WATCH_PAUSE_MILLISECONDS, WATCH_PAUSE_PER_LOOK,
-};
+use super::crates::{Crate, Interfaces};
+use crate::bodies::read_own;
+use base::ItemId;
+use cli::arguments::Level;
+use cli::exports::Export;
+use cli::{messages, render, stored};
+use driver::{Diagnostic, Loaded, Scratches, Session};
+use engine::Mode;
+use files::Disk;
+use limits::{CompilationConfig, EffortConfig};
+use link_versions::Versions;
+use mir_library::{Bodies, Layouts};
+use object::Object;
 use pool::Pool;
-use std::io::{self, Read, Write};
-use std::thread;
-use std::time::{Duration, UNIX_EPOCH};
+use resolve::Interface;
+use std::sync::{Arc, Mutex};
+
+/// Work that owns its input. Unlike one of `parallel`'s jobs, it has loops of its own.
+pub trait Job: Send + Drop {
+    type Output: Send + Drop;
+
+    fn run(self, pool: &Pool) -> Self::Output;
+}
 
 #[never_panics]
-#[unconfined]
-pub fn run(arguments: &Arguments<'_>, listed: &[Crate<'_>], pool: &Pool) -> Result<(), String> {
-    let mut build = Build {
-        crates: Vec::new(),
-        bases: Bases::new(),
-        offered: Vec::new(),
-        executable: Executable::new(arguments.output),
-        edited: Vec::new(),
-    };
-    let scratches = Scratches::new();
-    for it in listed {
-        let kept = Kept::new(it, arguments, scratches.share());
-        build.crates.push(Some(kept));
+pub fn run_all<J: Job>(jobs: Vec<J>, pool: &Pool) -> Vec<J::Output>
+    requires never_panics { (call : _) (job : _) (workers : _) → J-Job.run-allows call job workers panic → ⊥ }
+{
+    let mut cells = Vec::new();
+    'cells: for job in jobs {
+        cells.push(Mutex::new(Some(job)));
     }
 
-    let outcome = build.serve(arguments, listed, pool);
-    let cleaned = build.executable.clean_up();
+    let mut outputs = Vec::new();
+    'outputs: for output in pool.map(
+        &cells,
+        |cell|
+            panics_only_if { (job : _) × (workers : _) × J-Job.run-allows this-call job workers panic }
+        { run_once(cell, pool) },
+    ) {
+        outputs.extend(output);
+    }
+    outputs
+}
 
-    // The process is about to exit, so freeing this would only waste time.
-    std::mem::forget(build);
-    outcome.and(cleaned)
+fn run_once<J: Job>(cell: &Mutex<Option<J>>, pool: &Pool) -> Option<J::Output>
+    panics_only_if { (job : _) × (workers : _) × J-Job.run-allows this-call job workers panic }
+{
+    let job = cell.lock().take();
+    Some(job?.run(pool))
 }
 
 #[derive(Drop)]
-struct Build {
-    /// One for each listed crate. It is missing only while some thread has it.
-    crates: Vec<Option<Kept>>,
-    bases: Bases,
-    /// What the crates exported when they were last specialized.
-    offered: Vec<Export>,
-    executable: Executable,
-    /// The files that were edited last, which are likely to be again: each one's crate and position.
-    edited: Vec<(usize, usize)>,
+pub struct Parsed<'a> {
+    pub listed: &'a Crate<'a>,
+    session: Box<Session>,
 }
 
-impl Build {
+impl Parsed<'_> {
+    /// The bytes of its files.
     #[never_panics]
-    #[unconfined]
-    fn serve(
-        &mut self,
-        arguments: &Arguments<'_>,
-        listed: &[Crate<'_>],
-        pool: &Pool,
-    ) -> Result<(), String> {
-        // A build skips the dependents of a crate that fails, and those would then look new.
-        if arguments.watches {
-            self.take_changes(listed, pool);
+    pub fn size(&self) -> usize {
+        let mut size = 0usize;
+        for module in self.session.modules() {
+            size = size.saturating_add(module.source().as_str().len());
         }
-
-        loop {
-            let outcome = self.rebuild(arguments, listed, pool);
-            match self.answer_and_wait(&outcome, arguments.watches, listed, pool) {
-                Ok(true) => {}
-                Ok(false) => {
-                    return outcome.map_err(|_| String::from("error: the last build failed"));
-                }
-                Err(error) => return Err(format!("error: can't use a standard stream: {error}")),
-            }
-        }
-    }
-
-    /// Gives `false` once the input has ended.
-    #[never_panics]
-    #[unconfined]
-    fn answer_and_wait(
-        &mut self,
-        outcome: &Result<(), String>,
-        watches: bool,
-        listed: &[Crate<'_>],
-        pool: &Pool,
-    ) -> io::Result<bool> {
-        answer(outcome)?;
-        if !watches {
-            return wait_for_line();
-        }
-
-        self.wait_for_change(listed, pool);
-        Ok(true)
+        size
     }
 
     #[never_panics]
-    #[unconfined]
-    fn wait_for_change(&mut self, listed: &[Crate<'_>], pool: &Pool) {
-        // On one thread, a look's time is all that it costs.
-        let alone = pool.alone();
-        loop {
-            let start = milliseconds();
-            round::look(listed, &mut self.crates, &alone);
-            if self.take_changes(listed, pool) {
-                return;
-            }
-            if self.pause(pause_after(milliseconds().saturating_sub(start)))
-                && self.take_changes(listed, pool)
-            {
-                return;
-            }
-        }
+    pub fn items(&self) -> usize {
+        self.session.items().added().len()
     }
+}
 
-    /// It ends early, and says so, if a file that was edited lately has other times.
-    #[never_panics]
-    #[unconfined]
-    fn pause(&mut self, milliseconds: u64) -> bool {
-        for _glance in 0..milliseconds / WATCH_GLANCE_MILLISECONDS {
-            let _ = thread::try_sleep(Duration::from_millis(WATCH_GLANCE_MILLISECONDS));
-            for &(position, file) in &self.edited {
-                if let Some(Some(kept)) = self.crates.get_mut(position)
-                    && kept.sources.glance_at(file)
-                {
-                    return true;
-                }
-            }
-        }
-        false
-    }
+#[derive(Drop)]
+pub enum Opened<'a> {
+    Source(Parsed<'a>),
+    /// With its files' path, and its interfaces if any crate wants them.
+    Built(&'a Crate<'a>, &'a str, Option<Interfaces>),
+}
 
-    /// Reads what a look has found.
-    #[never_panics]
-    #[unconfined]
-    fn take_changes(&mut self, listed: &[Crate<'_>], pool: &Pool) -> bool {
-        let mut has_changed = false;
-        for it in listed {
-            if let Some(Some(kept)) = self.crates.get_mut(it.position) {
-                has_changed |= kept.look_for_changes(it, pool);
-                if let Some(file) = kept.sources.take_edited() {
-                    remember(&mut self.edited, (it.position, file));
-                }
-            }
-        }
-        has_changed
-    }
-
-    #[never_panics]
-    #[unconfined]
-    fn rebuild(
-        &mut self,
-        arguments: &Arguments<'_>,
-        listed: &[Crate<'_>],
-        pool: &Pool,
-    ) -> Result<(), String> {
-        self.executable.set_aside()?;
-
-        let objects = round::run(
-            listed,
-            &mut self.crates,
-            &mut self.bases,
-            &mut self.offered,
-            arguments,
-            pool,
-        )?;
-        let outcome = self.executable.link(objects, arguments, pool);
-        if outcome.is_err() && self.forget_patched() {
-            let objects = round::run(
-                listed,
-                &mut self.crates,
-                &mut self.bases,
-                &mut self.offered,
-                arguments,
-                pool,
-            )?;
-            self.executable.link(objects, arguments, pool)?;
+#[never_panics]
+#[unconfined]
+pub fn open<'a>(
+    listed: &'a Crate<'a>,
+    limits: CompilationConfig,
+    effort: EffortConfig,
+    scratches: Scratches,
+    pool: &Pool,
+) -> Result<Opened<'a>, String> {
+    if let Some(stem) = listed.built() {
+        let interfaces = if listed.is_wanted {
+            Some(Interfaces::open(stem)?)
         } else {
-            outcome?;
-        }
-        super::note_unproved()
+            None
+        };
+        return Ok(Opened::Built(listed, stem, interfaces));
     }
 
-    /// Copies that nothing wants any more may be to blame for a failed link.
+    let mut session = new_session(Mode::OneShot, listed, limits, effort);
+    session.share_scratches(scratches);
+    load(&mut session, listed, pool)?;
+    Ok(Opened::Source(Parsed { listed, session }))
+}
+
+#[never_panics]
+pub fn new_session(
+    mode: Mode,
+    listed: &Crate<'_>,
+    limits: CompilationConfig,
+    effort: EffortConfig,
+) -> Box<Session> {
+    let session = Session::new(mode, listed.name, limits, effort, Vec::new(), &[]);
+    let mut session = Box::new(session);
+    session.set_may_be_library(listed.is_library);
+    session.set_features(listed.features.clone());
+    session.set_debug_assertions(listed.has_debug_assertions);
+    session.set_edition(listed.edition);
+    session.set_variables(listed.variables.clone());
+    session
+}
+
+#[never_panics]
+#[unconfined]
+pub fn load(session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> Result<(), String> {
+    match session.load(&Disk, listed.path, pool) {
+        Ok(()) => Ok(()),
+        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
+    }
+}
+
+#[never_panics]
+#[unconfined]
+pub fn load_asked(session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> Result<(), String> {
+    match session.load_asked(&Disk, listed.path, pool) {
+        Ok(()) => Ok(()),
+        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
+    }
+}
+
+/// Takes the interfaces of a crate's dependencies, and gives its own if any crate wants them.
+#[derive(Drop)]
+pub struct Exchange<'a> {
+    pub parsed: Parsed<'a>,
+    pub below: Below,
+}
+
+/// The interfaces of a crate's dependencies.
+#[derive(Drop)]
+pub struct Below {
+    pub all: Vec<Interfaces>,
+    /// Those of them that every dependent has too.
+    pub given: Vec<Interfaces>,
+    /// Those that come first, if other crates share them.
+    pub loaded: Option<Loaded>,
+}
+
+impl<'a> Exchange<'a> {
     #[never_panics]
-    fn forget_patched(&mut self) -> bool {
-        let mut has_any = false;
-        for kept in self.crates.iter_mut().flatten() {
-            has_any |= kept.forget_object_if_patched();
+    #[unconfined]
+    pub fn run(self, pool: &Pool) -> Result<(Parsed<'a>, Option<Interfaces>), String> {
+        let Exchange { mut parsed, below } = self;
+        import(&mut parsed.session, &below);
+        parsed.session.share_object_with(&parsed.listed.partners);
+        load_asked(&mut parsed.session, parsed.listed, pool)?;
+        let own = if parsed.listed.is_wanted {
+            Some(export(&mut parsed.session, pool)?)
+        } else {
+            None
+        };
+        Ok((parsed, own))
+    }
+}
+
+#[never_panics]
+pub fn import(session: &mut Session, below: &Below) {
+    let (types, layouts) = by_kind(&below.all);
+    session.set_interfaces(types);
+    session.set_layouts(&layouts);
+
+    let (types, layouts) = by_kind(&below.given);
+    session.join_build(types, &layouts);
+    if let Some(loaded) = &below.loaded {
+        session.start_from(loaded);
+    }
+}
+
+/// A crate's dependencies stay the same ones.
+#[never_panics]
+pub fn has_below(session: &Session, below: &[&Interfaces]) -> bool {
+    let mut all = below.iter().enumerate();
+    all.all(|(position, it)| session.has_dependency(position, &it.types, &it.layouts))
+}
+
+#[never_panics]
+pub fn load_built(built: &[Interfaces]) -> Option<Loaded> {
+    let (types, layouts) = by_kind(built);
+    Loaded::new(&types, &layouts)
+}
+
+#[never_panics]
+fn by_kind(all: &[Interfaces]) -> (Vec<Interface>, Vec<Layouts>) {
+    let (mut types, mut layouts) = (Vec::new(), Vec::new());
+    for it in all {
+        types.push(it.types.clone());
+        layouts.push(it.layouts.clone());
+    }
+    (types, layouts)
+}
+
+#[never_panics]
+pub fn export(session: &mut Session, pool: &Pool) -> Result<Interfaces, String> {
+    let outcome = session.interface(pool);
+    let types = worded(session, outcome)?;
+
+    let alone = pool.alone();
+    let outcome = session.codegen_interface(if session.is_small() { &alone } else { pool });
+    let layouts = Layouts::Made(worded(session, outcome)?);
+    Ok(Interfaces::made(types, layouts))
+}
+
+/// Checks a crate's bodies, or reads its code.
+#[derive(Drop)]
+pub struct Finish<'a> {
+    pub input: Input<'a>,
+    pub level: Level,
+}
+
+#[derive(Drop)]
+pub enum Input<'a> {
+    Source(Parsed<'a>),
+    /// Its position, its files' path, the limits that they have to record, and its interfaces if
+    /// any crate wants them.
+    Built(usize, &'a str, CompilationConfig, Option<Interfaces>),
+}
+
+/// A crate's position, and what came of it.
+pub type Finished = (usize, Result<Compiled, String>);
+
+#[derive(Drop)]
+pub enum Compiled {
+    Code(Object),
+    /// With the ids that it has or names.
+    ToOptimize(Bodies, Vec<ItemId>),
+    /// Read from files. In a dev build, it has what the crate exports.
+    Built(Versions, stored::Input, Option<Export>),
+    /// Read from a file, for O3 to compile again.
+    BuiltBodies(Versions, Bodies),
+}
+
+impl Finish<'_> {
+    #[never_panics]
+    #[unconfined]
+    pub fn run(self, pool: &Pool) -> Finished {
+        let Finish { input, level } = self;
+        let mut parsed = match input {
+            Input::Source(parsed) => parsed,
+            Input::Built(position, stem, limits, wanted) => {
+                return (position, read(stem, limits, &wanted, level, pool));
+            }
+        };
+
+        let position = parsed.listed.position;
+        let alone = pool.alone();
+        let pool = if parsed.session.is_small() {
+            &alone
+        } else {
+            pool
+        };
+        (position, compile(&mut parsed.session, level, pool))
+    }
+}
+
+#[never_panics]
+#[unconfined]
+fn read(
+    stem: &str,
+    limits: CompilationConfig,
+    wanted: &Option<Interfaces>,
+    level: Level,
+    pool: &Pool,
+) -> Result<Compiled, String> {
+    let mut compiled = read_code(stem, limits, level, pool)?;
+    if let Some(interfaces) = wanted
+        && let Compiled::Built(versions, ..) | Compiled::BuiltBodies(versions, _) = &mut compiled
+    {
+        interfaces.add_to(versions);
+    }
+    Ok(compiled)
+}
+
+#[never_panics]
+#[unconfined]
+fn read_code(
+    stem: &str,
+    limits: CompilationConfig,
+    level: Level,
+    pool: &Pool,
+) -> Result<Compiled, String> {
+    match level {
+        Level::Baseline => {
+            let (versions, object) = stored::Input::open(&format!("{stem}.rto"), limits, pool)?;
+            Ok(Compiled::Built(versions, object, None))
         }
-        has_any
+        Level::Dev => {
+            let (mut versions, object) = stored::Input::open(&format!("{stem}.rts"), limits, pool)?;
+            let (exported, export) = Export::open(&format!("{stem}.rtg"), limits)?;
+            versions.add_dependency(&exported);
+            Ok(Compiled::Built(versions, object, Some(export)))
+        }
+        Level::O3 => {
+            let (versions, bodies) = read_own(&format!("{stem}.rtb"), limits)?;
+            Ok(Compiled::BuiltBodies(versions, bodies))
+        }
     }
 }
 
 #[never_panics]
-fn remember(edited: &mut Vec<(usize, usize)>, file: (usize, usize)) {
-    edited.retain(|it| *it != file);
-    edited.insert(0, file);
-    edited.truncate(WATCH_GLANCE_FILES);
-}
-
-/// Unlike `Instant::now`, this can't abort. But the time of day may jump.
-#[never_panics]
-#[unconfined]
-fn milliseconds() -> u64 {
-    match UNIX_EPOCH.try_elapsed() {
-        Ok(time) => u64::try_from(time.as_millis()).unwrap_or(0),
-        Err(_) => 0,
+fn compile(session: &mut Session, level: Level, pool: &Pool) -> Result<Compiled, String> {
+    if let Level::Baseline = level {
+        let outcome = session.object(pool);
+        return Ok(Compiled::Code(worded(session, outcome)?));
     }
+    let outcome = session.bodies_in_program(pool);
+    let (bodies, wanted) = worded(session, outcome)?;
+    Ok(Compiled::ToOptimize(bodies, wanted))
 }
 
 #[never_panics]
-fn pause_after(look: u64) -> u64 {
-    let counted = look.min(WATCH_LONGEST_LOOK_MILLISECONDS);
-    let pause = counted.saturating_mul(WATCH_PAUSE_PER_LOOK);
-    pause.max(WATCH_PAUSE_MILLISECONDS)
-}
-
-#[never_panics]
-#[unconfined]
-fn answer(outcome: &Result<(), String>) -> io::Result<()> {
+pub fn worded<T>(session: &Session, outcome: Result<T, Vec<Diagnostic>>) -> Result<T, String> {
     match outcome {
-        Ok(()) => io::stdout().write_all("ok\n".as_bytes())?,
-        Err(report) => {
-            io::stderr().write_all(format!("{report}\n").as_bytes())?;
-            io::stdout().write_all("failed\n".as_bytes())?;
-        }
+        Ok(value) => Ok(value),
+        Err(errors) => Err(render::errors(session, &errors)),
     }
-    Ok(())
-}
-
-#[never_panics]
-#[unconfined]
-fn wait_for_line() -> io::Result<bool> {
-    let mut byte = [0u8];
-    while byte[0] != b'\n' {
-        if io::stdin().read(&mut byte)? == 0 {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }

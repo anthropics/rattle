@@ -1,130 +1,303 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What starred clauses, rows, IO and `main` are stated with.
+-- A triple as its text has it.
 
-mod Special {𝓁} where
+mod Specs {𝓁} where
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Callable {𝓁} use Callable, Regions
-from RattleDescriptions.Calls use ThisCall
-from RattleDescriptions.Clauses {𝓁} use Arguments, Starred
-from RattleDescriptions.Function {𝓁} use FunctionContract
-from RattleDescriptions.Io {𝓁} use AtReturn, AtTheEnd
-from RattleDescriptions.Io.Known use Run
-from RattleDescriptions.Io.Sessions use HoldsAfter, Log, Step
-from RattleDescriptions.Io.Started use inputs_in, only_started
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Value, Values
-from RattleLinuxInputs.Inputs use Inputs
-from RattleOwnership.Model use Model, left_of, right_of
-from RattleOwnership.Stage use everything
-from RattleOwnership.Values use first_value, other_values
-from RattleTriples.Measure use unbounded
-from std.Bool use true
-from std.List use List, []
+from RattleDescriptions.Callable {𝓁} use Over, Regions, Written, on_models
+from RattleDescriptions.Calls use Receiver, ThisCall
+from RattleDescriptions.Changing {𝓁} use Change
+from RattleDescriptions.Function {𝓁} use Instance
+from RattleDescriptions.Mode {𝓁} use Effects
+from RattleDescriptions.Spec {𝓁} use
+    Limit, OfRuns, Pre, SpecifiedInstance, Suffice, SufficeToChange, WrittenChange, read_as,
+    read_changing
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Source {𝓁} use SourceType
+from RattleSpecs.Accounts use Account
+from RattleSpecs.Forms.Needs use AllFrom
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Logic use Lift
+from std.Path use ◌≡◌
 
-abbrev pub no_ghosts : Unit {𝓁}
-no_ghosts = tt
+-- A triple as the four plain clauses.
+pub record Rule (Condition Limit Promise : Type (𝓁 + 1)) : Type (𝓁 + 1) where
+  pub requires : Condition
+  pub ensures : Promise
+  pub total_if : Condition
+  pub allows : Limit
 
--- What `main`'s clauses are read at in the program's claim. They can name only its inputs.
-abbrev pub first_call : (started : Model) → ThisCall
-first_call started = record {
-  ends = only_started started;
-  lock_limit = 0;
-  alive = everything;
-  depth = unbounded;
+-- In place of `total_if`, or with its first argument for `partial` or `total`, this makes the text of an
+-- impl's triple a rule. That repeats its trait's contract, so nothing in it is lifted.
+abbrev pub as_rule :
+    (Condition Limit Promise : Type (𝓁 + 1)) (total_if : Condition) (allows : Limit)
+    (pre : Condition) (run : Unit {𝓁})
+    → Promise
+    → Rule Condition Limit Promise
+as_rule _ _ _ total_if allows pre _ post = record {
+  requires = pre;
+  ensures = post;
+  total_if = total_if;
+  allows = allows;
 }
 
-abbrev pub Started : Type 0
-Started = Model
+-- A spec's text, with `limited_to` and `this-clauses` as variables of unknown types.
+abbrev pub LimitText : (Limit : Type (𝓁 + 1)) → Type (𝓁 + 4)
+LimitText Limit =
+    (Clauses : Type (𝓁 + 1)) (Run : Type (𝓁 + 2)) (Said : Type (𝓁 + 3))
+    → (Limit → Clauses → Run → Said)
+    → Clauses
+    → Run
+    → Said
 
--- Their `this-call`. It has no `ends`, since a program's claim is about no particular run.
-pub record MainCall : Type 0 where
-  pub inputs : Inputs
+-- `λ run. limited_to allows this-clauses run`
+abbrev pub limit_text : (Limit : Type (𝓁 + 1)) → Limit → LimitText Limit
+limit_text _ allows = λ _ _ _ limited clauses run. limited allows clauses run
 
-abbrev pub only_inputs : Run → MainCall
-only_inputs ends = record { inputs = inputs_in ends }
+abbrev pub guessed_limit : (Limit : Type (𝓁 + 1)) → LimitText Limit → Limit
+guessed_limit Limit text =
+    (text (Unit {𝓁 + 1}) (Unit {𝓁 + 2}) (Lift {𝓁 + 1, 𝓁 + 3} Limit)
+      (λ allows _ _. record { lower = allows }) tt tt).lower
 
-abbrev pub seen_by_main : Started → MainCall
-seen_by_main started = only_inputs (only_started started)
+-- The equation is `refl`. So the text says just that, whatever those two words mean.
+abbrev pub limit_in : (Limit : Type (𝓁 + 1)) (text : LimitText Limit)
+    → text ≡ limit_text Limit (guessed_limit Limit text)
+    → Limit
+limit_in Limit text _ = guessed_limit Limit text
 
-abbrev pub no_regions : Regions
-no_regions _ = []
+-- A triple's three parts as they are written, each at its own level.
+pub record TripleText {κ μ ν} (First : Type κ) (Second : Type μ) (Last : Type ν)
+    : Type (κ ⊔ μ ⊔ ν) where
+  pub first : First
+  pub second : Second
+  pub last : Last
 
-abbrev pub nth_model : (arguments : Model) → ℕ → Model
-nth_model arguments zero = left_of arguments
-nth_model arguments (suc n) = nth_model (right_of arguments) n
+-- In place of `partial` and the like, this takes a triple's text apart.
+abbrev pub triple_text {κ μ ν} : (First : Type κ) (Second : Type μ) (Last : Type ν)
+    → First
+    → Second
+    → (run : Unit {𝓁}) → Last
+    → TripleText First Second Last
+triple_text _ _ _ first second _ last = record { first = first; second = second; last = last }
 
-abbrev pub nth_value : Values → ℕ → Value
-nth_value values zero = first_value values
-nth_value values (suc n) = nth_value (other_values values) n
+-- `total_if` and `acquiring` have one part more.
+pub record LongerText {ι κ μ ν} (Extra : Type ι) (First : Type κ) (Second : Type μ) (Last : Type ν)
+    : Type (ι ⊔ κ ⊔ μ ⊔ ν) where
+  pub extra : Extra
+  pub text : TripleText First Second Last
 
-mod _ {Ghosts : Type 𝓁} (call : Arguments (Regions × Ghosts)) where
-  abbrev pub regions_of : Regions
-  regions_of = call.ghost.0
-
-  abbrev pub ghosts_of : Ghosts
-  ghosts_of = call.ghost.1
-
-  abbrev pub model_at : ℕ → Model
-  model_at = nth_model call.models
-
-  abbrev pub mir_at : ℕ → Value
-  mir_at = nth_value call.values
-
-abbrev pub StarredOver : (Ghosts : Type 𝓁) → Type (𝓁 + 1)
-StarredOver Ghosts = Starred (Regions × Ghosts)
-
--- A higher-ranked bound's types depend on the call's lifetimes.
-abbrev pub at_each_call : {Ghosts : Type 𝓁} → (Regions → StarredOver Ghosts) → StarredOver Ghosts
-at_each_call starred = record {
-  pre = λ call. (starred (regions_of call)).pre call;
-  post = λ call. (starred (regions_of call)).post call;
+abbrev pub total_if_text {ι κ μ ν} :
+    (Extra : Type ι) (First : Type κ) (Second : Type μ) (Last : Type ν)
+    → Extra
+    → First
+    → Second
+    → (run : Unit {𝓁}) → Last
+    → LongerText Extra First Second Last
+total_if_text _ _ _ _ ends allows pre run post = record {
+  extra = ends;
+  text = triple_text _ _ _ allows pre run post;
 }
 
--- ---- IO
+abbrev pub acquiring_text {ι κ μ ν} :
+    (Extra : Type ι) (First : Type κ) (Second : Type μ) (Last : Type ν)
+    → First
+    → Extra
+    → Second
+    → (run : Unit {𝓁}) → Last
+    → LongerText Extra First Second Last
+acquiring_text _ _ _ _ allows debt = total_if_text _ _ _ _ debt allows
 
-abbrev pub Events : Type 0
-Events = List Exchange
+-- A condition in the triple of an impl's method is its trait's.
+pub data IsItsTraits {A : Type (𝓁 + 1)} (written : A) : A → Type (𝓁 + 1) where
+  is_its_traits : IsItsTraits written written
 
-pub record Both {κ μ} (Plain : Type κ) (Io : Type μ) : Type (κ ⊔ μ) where
-  pub plain : Plain
-  pub io : Io
+-- `acquiring` or `releasing` as the four plain clauses, which leave out what it does to the account.
+pub record GuardRule (Reader : Type 0) (Condition Limit Promise : Type (𝓁 + 1)) : Type (𝓁 + 1) where
+  pub debt : Reader
+  pub requires : Condition
+  pub ensures : Promise
+  pub total_if : Condition
+  pub allows : Limit
 
-abbrev pub io_before : List Exchange → record { old : List Exchange }
-io_before old = record { old = old }
+abbrev pub as_releasing :
+    (Reader : Type 0) (Condition Limit Promise : Type (𝓁 + 1)) (always : Condition)
+    (anything : Promise)
+    → Limit
+    → (Unit {0} → Reader)
+    → (run : Unit {𝓁}) → GuardRule Reader Condition Limit Promise
+as_releasing _ _ _ _ always anything allows debt _ = record {
+  debt = debt tt;
+  requires = always;
+  ensures = anything;
+  total_if = always;
+  allows = allows;
+}
 
-abbrev pub io_during : (old : List Exchange) → Log → record { old : List Exchange; log : Log }
-io_during old log = record { old = old; log = log }
+-- A triple that binds the account.
+pub record ChangeRule (Condition Limit Promise : Type (𝓁 + 1)) : Type (𝓁 + 1) where
+  pub requires : Account → Condition
+  pub ensures : Account → Promise
+  pub total_if : Account → Condition
+  pub allows : Limit
+  pub serves_in_debt : Bool
 
-abbrev pub io_after :
-    (old new : List Exchange) → record { old : List Exchange; new : List Exchange }
-io_after old new = record { old = old; new = new }
+-- What a function knows of a bound's method, if its spec names that method's rule.
+pub record BoundRule (Condition Limit Promise : Type (𝓁 + 1)) : Type (𝓁 + 1) where
+  -- Otherwise the method has its trait's plain triples, and the rest says nothing.
+  pub is_given : Bool
+  pub requires : Account → Condition
+  pub ensures : Account → Promise
+  pub total_if : Account → Condition
+  pub allows : Limit
 
-abbrev pub io_at_exit : Log → record { log : Log }
-io_at_exit log = record { log = log }
+abbrev pub given_rule : {Condition Limit Promise : Type (𝓁 + 1)}
+    → ChangeRule Condition Limit Promise
+    → BoundRule Condition Limit Promise
+given_rule it = record {
+  is_given = true;
+  requires = it.requires;
+  ensures = it.ensures;
+  total_if = it.total_if;
+  allows = it.allows;
+}
 
-abbrev pub after_step {κ} : (old : List Exchange)
-    → Step
-    → (clause : record { old : List Exchange; log : Log } → Type κ) → Type κ
-after_step old step clause = HoldsAfter (λ log. clause (io_during old log)) step
+abbrev pub change_by :
+    (parameters : Regions → List SourceType) (result : Regions → SourceType) (Ghost : Type 𝓁)
+    → ((κ : Regions)
+        → BoundRule
+            (Pre (parameters κ))
+            (Limit (parameters κ))
+            (ThisCall → Over (parameters κ) ((result κ).Value → Account → Type 𝓁)))
+    → Change (Regions × Ghost)
+change_by parameters result _ rule = record {
+  Requires = λ g before this.
+      on_models (parameters g.0) (Type 𝓁) ((rule g.0).requires before this) this.ends;
+  Ensures = λ g before this m r.
+      let T = result g.0 in
+      on_models (parameters g.0) (T.Value → Account → Type 𝓁) ((rule g.0).ensures before this)
+        this.ends m (T.decode this.ends r);
+  IsTotal = λ g before this.
+      on_models (parameters g.0) (Type 𝓁) ((rule g.0).total_if before this) this.ends;
+  Allows = λ g this. on_models (parameters g.0) Effects ((rule g.0).allows this) this.ends;
+  ServesInDebt = λ _. ⊥;
+}
 
-abbrev pub at_exit_of_main {κ μ} : (new : List Exchange)
-    → AtReturn
-    → (always : record { old : List Exchange; log : Log } → Type κ)
-      (ensures : record { log : Log } → Type μ)
-    → Type (κ ⊔ μ)
-at_exit_of_main new this always ensures =
-    AtTheEnd (λ log. always (io_during [] log)) (λ log. ensures (io_at_exit log)) this new
+-- The same, with `callable`'s arguments.
+abbrev pub changes_by :
+    Receiver
+    → (lifetime_count : ℕ) (outlives : Regions → List (Lifetime × Lifetime))
+      (parameters : Regions → List SourceType) (result : Regions → SourceType) (Ghost : Type 𝓁)
+    → ((κ : Regions)
+        → BoundRule
+            (Pre (parameters κ))
+            (Limit (parameters κ))
+            (ThisCall → Over (parameters κ) ((result κ).Value → Account → Type 𝓁)))
+    → Change (Regions × Ghost)
+changes_by _ _ _ = change_by
 
--- The same function, confined, for whatever the whole program allows.
-abbrev pub with_io : (f : FunctionContract)
-    → (Declarations → f.Generics → (Allowed : Step → Type 𝓁) → Callable)
-    → FunctionContract
-with_io f callable = record {
-  id = f.id;
-  is_confined = true;
-  Generics = f.Generics × (Step → Type 𝓁);
-  at_generics = λ D g. record (f.at_generics D g.0) { callable = callable D g.0 g.1 };
+-- The type of the place that a condition skips.
+abbrev pub Skipped : Type 0
+Skipped = Unit
+
+abbrev pub written_change : {parameters : List SourceType} {result : SourceType}
+    → ChangeRule
+        (Pre parameters)
+        (Limit parameters)
+        (ThisCall → Over parameters (result.Value → Account → Type 𝓁))
+    → WrittenChange parameters result
+written_change it = record {
+  requires = it.requires;
+  ensures = it.ensures;
+  total_if = it.total_if;
+  allows = it.allows;
+  serves_in_debt = it.serves_in_debt;
+}
+
+-- Its plain clauses, for a caller that knows little of its account and needs it left alone.
+mod _ (Result : Type 0) (Requires IsTotal : Account → Type 𝓁)
+    (Ensures : Account → Result → Account → Type 𝓁) where
+  abbrev pub KeepsIt : Account → Type 𝓁
+  KeepsIt before = record {
+    requires : Requires before;
+    keeps : (result : Result) (after : Account) → Ensures before result after → before ≡ after;
+  }
+
+  abbrev pub Kept-requires : Type 𝓁
+  Kept-requires = (before : Account) → before.owes ≡ [] → KeepsIt before
+
+  abbrev pub Kept-ensures : Result → Type 𝓁
+  Kept-ensures result = (it : Account) × Ensures it result it
+
+  abbrev pub Kept-total_if : ThisCall → Type 𝓁
+  Kept-total_if this =
+      (before : Account) → AllFrom this.lock_limit before.owes → KeepsIt before × IsTotal before
+
+-- Any index past the end picks the last.
+abbrev pub pick_rule {ℓ} : {A : Type ℓ} → A → List A → ℕ → A
+pick_rule first [] _ = first
+pick_rule first (_ ∷ _) zero = first
+pick_rule _ (next ∷ rest) (suc index) = pick_rule next rest index
+
+abbrev pub NoRest : Type (𝓁 + 2)
+NoRest = Unit
+
+abbrev pub AndRest : Type (𝓁 + 2) → Type (𝓁 + 2) → Type (𝓁 + 2)
+AndRest first rest = first × rest
+
+abbrev pub first_fact {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → A × B → A
+first_fact both = both.0
+
+abbrev pub later_facts {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → A × B → B
+later_facts both = both.1
+
+-- It takes what `callable` does, and then the spec.
+abbrev pub specified_by :
+    Instance
+    → Receiver
+    → (lifetime_count : ℕ) (outlives : Regions → List (Lifetime × Lifetime))
+      (parameters : Regions → List SourceType) (result : Regions → SourceType) (Ghost : Type 𝓁)
+      (rules : (κ : Regions) → Ghost → Written (parameters κ) (result κ))
+      (Rest spec : (κ : Regions) → OfRuns (parameters κ) (result κ))
+    → ((κ : Regions)
+        → Suffice {parameters = parameters κ} {result = result κ} Ghost (rules κ) (Rest κ) (spec κ))
+    → SpecifiedInstance
+specified_by plain receiver count outlives parameters result Ghost rules Rest spec suffice =
+    record {
+      generic_args = plain.generic_args;
+      constraints = plain.constraints;
+      receiver = receiver;
+      lifetime_count = count;
+      outlives = outlives;
+      parameters = parameters;
+      result = result;
+      Ghost = Ghost;
+      conjuncts = λ κ. read_as Ghost (rules κ) (Rest κ) (spec κ) (suffice κ);
+    }
+
+-- The same for a spec that binds the thread's account.
+abbrev pub changing_by :
+    Instance
+    → Receiver
+    → (lifetime_count : ℕ) (outlives : Regions → List (Lifetime × Lifetime))
+      (parameters : Regions → List SourceType) (result : Regions → SourceType) (Ghost : Type 𝓁)
+      (rules : (κ : Regions) → Ghost → WrittenChange (parameters κ) (result κ))
+      (Rest spec : (κ : Regions) → OfRuns (parameters κ) (result κ))
+    → ((κ : Regions)
+        → SufficeToChange {parameters = parameters κ} {result = result κ} Ghost
+            (rules κ)
+            (Rest κ)
+            (spec κ))
+    → SpecifiedInstance
+changing_by plain receiver count outlives parameters result Ghost rules Rest spec suffice = record {
+  generic_args = plain.generic_args;
+  constraints = plain.constraints;
+  receiver = receiver;
+  lifetime_count = count;
+  outlives = outlives;
+  parameters = parameters;
+  result = result;
+  Ghost = Ghost;
+  conjuncts = λ κ. read_changing Ghost (rules κ) (Rest κ) (spec κ) (suffice κ);
 }

@@ -1,73 +1,79 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Trait bounds. A generic function is declared with the spec `provided bounds s`. Its proof gets the
--- bounds as facts, and whoever shows them may call it by s, or use it as a witness.
+-- Rows as triples, and the form of a row that is read off a spec. Start at `Spec.antt`.
 
-mod Bounds {𝓁} where
+mod Contract {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleDenotation.Expressions use method_of
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Callee
-from RattleOwnership.Formula {𝓁} use Bound, Row, WithName, no_types
-from RattleOwnership.Formula.Forms {𝓁} use under_bound
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Setting {𝓁} use Setting, the_base
-from RattleOwnership.Stored.Setting {𝓁} use AllNeverPinned, Declared
-from RattleOwnership.Values use or_else
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp
+from RattleAssertions.Quantifiers use given
+from RattleDenotation.Operations use Invocation, call
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value
+from RattleOwnership.Formula {𝓁} use Formula, Row, falive, ◌⋆◌
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Needs use Home
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_machine
+from RattleOwnership.Stored.Setting {𝓁} use Declared
+from RattleOwnership.Stored.World {𝓁} use law_slots, world
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use HasType
+from RattleSpecs.Accounts use Thread
+from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use whole_world_objective
+from RattleSpecs.Thread {𝓁} use fthread
+from RattleTriples.Fold use Fold
+from RattleTriples.Rule {𝓁} use Code, Logic
+from RattleTriples.Triple {𝓁} use Triple
 from std.List use List, [], ◌∷◌
-from std.Logic use Lift
-from std.Option use Option, some
 from std.Path use ◌≡◌
 
-abbrev pub provided : List Bound → Row → Row
-provided [] s = s
-provided (b ∷ rest) s = under_bound b (provided rest s)
-
--- A callee that is found by some lookup, for each index, and has a spec for each name that fits it.
-abbrev pub found_for_names : (Index : Type 0) (Fits : Index → Name → Type 0)
-    → (Index → Option Callee)
-    → (Index → Name → Row)
-    → Bound
-found_for_names Index Fits found spec =
-    let callee : Index → Callee = λ i. or_else (record { id = 0; generic_args = [] }) (found i) in
-    record {
-      Fact = Lift {0, 𝓁} ((i : Index) → found i ≡ some (callee i));
-      Index = λ T. Lift {0, 𝓁} ((i : Index) × Fits i T);
-      callee = λ z. callee z.1.lower.0;
-      spec = λ z. spec z.1.lower.0 z.0;
-      unpins = no_types;
-    }
-
-abbrev pub found_bound : (Index : Type 0) → (Index → Option Callee) → (Index → Row) → Bound
-found_bound Index found spec = found_for_names Index (λ _ _. Unit {0}) found λ i _. spec i
-
--- `T: Unpin`
-abbrev pub unpin_bound : Name → Bound
-unpin_bound T = record {
-  Fact = Unit;
-  Index = λ _. Lift {0, 𝓁} ⊥;
-  callee = λ i. absurd i.1.lower;
-  spec = λ i. absurd i.1.lower;
-  unpins = record { Index = Unit; type = λ _. T };
-}
-
-mod _ ⦃D : Declarations⦄ where
-  -- A generic method has a row for each choice of its own arguments.
-  unfoldable pub generic_method : (witness : Concrete) (trait index : ℕ) (Index : Type 0)
-      → (Index → List Concrete)
-      → (Index → Row)
-      → Bound
-  generic_method w trait index Index more =
-      found_bound Index λ i. method_of D w trait index (more i)
+abbrev pub frunning : Token → Thread → Formula → Formula
+frunning τ t P = falive τ ⋆ fthread t ⋆ P
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub record Satisfied (b : Bound) : Type (𝓁 + 1) where
-    pub fact : b.Fact
-    pub each : (i : WithName b.Index) → Declared (b.callee i) (b.spec i)
-    pub unpins : AllNeverPinned b.unpins
+  -- The same setting, as another thread has it.
+  abbrev pub on_home : Home → Setting
+  on_home home = record S { home = home }
 
-  abbrev pub AllSatisfied : List Bound → Type (𝓁 + 1)
-  AllSatisfied [] = Unit {𝓁 + 1}
-  AllSatisfied (b ∷ rest) = Satisfied b × AllSatisfied rest
+  abbrev pub mean_on : Home → Formula → Assertion
+  mean_on home = mean ⦃S = on_home home⦄
+
+  abbrev pub Typed : List Concrete → List Value → Type 0
+  Typed [] [] = Unit {0}
+  Typed (c ∷ types) (v ∷ values) = HasType c v × Typed types values
+  Typed _ _ = ⊥
+
+  -- One of the callee's rows, its ghost, and the home at which both sides read it.
+  abbrev pub CallGhost : Invocation → Type (𝓁 + 1)
+  CallGhost (call f arguments result) =
+      (s : Row) × Declared f s × s.Ghost × (s.result ≡ result) × Typed s.parameters arguments × Home
+
+  abbrev pub call_fold : (invocation : Invocation) → CallGhost invocation → Fold
+  call_fold (call _ _ _) z = (z.0.claim z.2).fold
+
+  abbrev pub call_pre : ℕ → (invocation : Invocation) → CallGhost invocation → Assertion
+  call_pre me (call _ arguments _) z =
+      given ((z.0.claim z.2).thread ≡ me) (mean_on z.5 (z.0.pre z.2 arguments))
+
+  abbrev pub call_post : (invocation : Invocation) → CallGhost invocation → Value → Assertion
+  call_post (call _ _ result) z v = given (HasType result v) (mean_on z.5 (z.0.post z.2 v))
+
+  -- A call may use any row that is declared for the callee. No proof sees the callee's tree.
+  instance abbrev pub the_logic : Logic
+  the_logic = record {
+    world = world emp;
+    outer = law_slots;
+    objective = whole_world_objective;
+    Ghost = CallGhost;
+    fold = call_fold;
+    pre = call_pre;
+    post = λ _. call_post;
+  }
+
+  -- A function's tree, with its calls left open, meets a row.
+  abbrev pub Meets : (List Value → Concrete → Code Value) → Row → Type (𝓁 + 2)
+  Meets tree s =
+      (z : s.Ghost) (arguments : List Value)
+      → Typed s.parameters arguments
+      → Triple (s.claim z) (mean (s.pre z arguments)) (tree arguments s.result)
+          λ v. given (HasType s.result v) (mean (s.post z v))

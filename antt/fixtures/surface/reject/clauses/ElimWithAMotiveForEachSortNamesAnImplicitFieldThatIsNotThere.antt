@@ -1,9 +1,8 @@
 -- expect: reject [ConstructorArity] a
--- message: `es` has no implicit field called `zzz`
--- code: match-no-such-implicit-field a
+-- message: is written too late
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An implicit field is given by its name: refused at the pattern, as under one motive (matches §4.6).
+-- Implicit fields are matched by name in the type's order: refused at the pattern, as under one motive.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -39,4 +38,4 @@ mutual
     os : {n : ℕ} → Even n → Odd (suc n)
 
 a : (k : ℕ) → Even k → ℕ
-a k e = elim e as (λ _ _. ℕ) (λ _ _. ℕ) [ ez ↦ zero | es {zzz = x} p (o → h) ↦ h | os (d → h) ↦ h ]
+a k e = elim e as (λ _ _. ℕ) (λ _ _. ℕ) [ ez ↦ zero | es {m = y} {n = x} p (o → h) ↦ h | os (d → h) ↦ h ]

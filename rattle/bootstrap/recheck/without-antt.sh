@@ -1,13 +1,55 @@
-#!/bin/bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-# without-antt.sh FOLDER: copies compiler/antt's source, with each import as a function that never returns.
-# The reference has no foreign functions, and compiler/cli/listing calls none of these.
-
-set -euo pipefail
-source=$(dirname "$(realpath "$0")")/../../compiler/antt/src
-cp -rT "$source" "$1"
-sed -E '/^#\[rust_path|^unsafe extern|#\[rust_name/d; /^unsafe impl Drop/,$d; /^}$/d
-  s/pub type (\w+).*/#[derive(Drop)]\n    pub struct \1;/; s/pub safe fn/pub fn/; /^ /s/\};$/}\n    {\n        loop {}\n    }/' \
-  "$source/facade.rt" > "$1/facade.rt"
+core::any::outline::_: a bound stays undecided
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::array::tuples::_::from: its header is refused
+core::num::nonzero::casts::_: its header is refused
+core::num::nonzero::casts::_::Error: its header is refused
+core::num::nonzero::casts::_::try_from: its header is refused
+std::os::unix::net::address::SocketAddrExt::from_abstract_name: its header is refused
+std::os::unix::net::address::_::from_abstract_name: its header is refused
+std::thread::ending::LATE: control flow in a static or a pattern's constant

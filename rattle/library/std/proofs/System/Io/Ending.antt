@@ -1,308 +1,473 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the tactic leaves of when a stream's method may panic. Most answers only name the call that did.
+-- `read`, straight into a vector's spare room.
 from RattleGenerated.Prelude use ThisTarget
-mod Ending {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, ℕ
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.specs.Fmt use is_stated
-from Rattle.std.specs.System.Io.Buffers use
-    Bytes, Chained, Limited, ReadsChained, ShowsChained, ShowsLimited
-from Rattle.std.specs.System.Io.Ending {𝓁} use Overruns, WasShown
-from Rattle.std.specs.System.Io.Streams use Giving, Reading
+mod Filling {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.alloc.specs.Lemmas.Buffers {𝓁} use buffered_bounds
+from Rattle.core.specs.Lemmas.Steps.Allocating {𝓁} use may_run_out
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use rewriting_latest
+from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use asking, calling_at
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed, may_allocate, may_make_call
+from Rattle.core.specs.Lemmas.Written use fact_among, io_asked_possible
+use Rattle.std.crate.contracts {𝓁} as private
+use Rattle.std.crate.goals {𝓁} as goals
+from Rattle.std.crate.proofs.System.Fs.Types {𝓁} use a_file
+from Rattle.std.crate.proofs.System.Io.Beside use beside_observed
+from Rattle.std.crate.proofs.System.Io.Parts {𝓁} use
+    close_vec, open_vec, to_from_parts, to_into_parts
+from Rattle.std.crate.proofs.System.Io.Spare {𝓁} use
+    first_spare, longer_by, spare_addressable, spare_in, spare_out
+from Rattle.std.crate.proofs.System.Io.Steps {𝓁} use
+    an_isize, file_is, may_rest, signed_decodes, the_len, the_len_use, the_ptr, the_ptr_use
+from Rattle.std.crate.proofs.System.Io.Transfers {𝓁} use
+    Counts, MayRead, a_read, buffer_starts, is_answer, it_reads, read_counts
+use Rattle.std.crate.src
+from Rattle.std.specs.System.Descriptors use ReadsSome
+use Rattle.std.specs.System.Io as Io
+from Rattle.std.specs.System.Io use Exchange, IsAnswer, bytes_read, decode
+from Rattle.std.specs.System.Io.Streams use Appends
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use whole
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDenotation.Operations use system_call
+from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsSystemCalls, makes_system_call
+from RattleDescriptions.Use {𝓁} use of_the_host
+from RattleDenotation.Platform use Event
 from RattleGenerated.Prelude use Err, Ok
-from native.List use lengths
-from std.Bool use Bool, false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ⊎_map, ◌⊎◌
-from std.Option use none
-from std.Path use refl, ◌≡◌
+from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Options use only_if
+from RattleLanguage.Target use address_space, signed_word, unsigned_word
+from RattleLanguage.Value use Pointer, Value, fits
+from RattleLinuxSignatures.Signatures use named
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Meaning {𝓁} use own
+from RattleOwnership.Model use Model, left_of, listed, number_of, right_of, unlisted
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.References use mut_now, numbers_of, scalar_model
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Slice {𝓁} use U8
+from RattleOwnership.Source {𝓁} use decode_signed
+from RattleOwnership.Tokens use before, halved
+from RattleOwnership.Values use a_usize, first_value
+from RattleSep.Obtaining use learn
+use RattleSep.Operations.SystemCalls {𝓁} as Calls
+from RattleSep.Operations.SystemCalls {𝓁} use
+    CanCall, MayGive, answered_then, by_call, called_with, nothing_sent
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Places.Typing use declared_variants, int_typed
+from RattleSep.Statements.Accesses {𝓁} use loading, storing
+from RattleSep.Statements.Copies {𝓁} use converting, past_copies
+from RattleSep.Statements.Effects {𝓁} use addressing, by_intrinsic, performing
+from RattleSep.Statements.Scalars use as_raw, usize_difference, usize_result
+from RattleSep.Statements.Steps {𝓁} use
+    assigning, branching, computing, giving_up, receiving, returning, rewriting, typing
+from RattleSep.Statements.Symbolic use directly
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
+from RattleSpecs.SystemCalls use filling, operands_of, with_u32
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleStatements.Proofs.HostFacts {𝓁} use host_calls
+from RattleStatements.Proofs.Sessions {𝓁} use Right, by_right, free_right, may_own, own_right
+from RattleTriples.Fold use Allows
+from RattleTriples.Memory {𝓁} use bytes_at
+from RattleTriples.Rule {𝓁} use Claim, rests_in_call
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in, scalar_out
+from RattleTypes.Lifetime use meet_left
+from RattleTypes.Model use unlisted_listed
+from RattleTypes.Observing use observed_always, observed_mono, observed_possible
+from RattleTypes.Rules.Borrows {𝓁} use ghost
+from RattleTypes.Slice.Buffers {𝓁} use
+    after_filling, byte_models, byte_value, filled_bytes, filled_prefix, filled_start
+from native.List use drop_left, get_or, length, length-append, take
+from std.Bool use false, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- Loops
+abbrev count_of : (answer : ℤ) → ℕ
+count_of (pos count) = count
+count_of (negsuc _) = 0
 
-pub io-output-write_from-write-allowed : needs.io-output-write_from-write-allowed-goal
-io-output-write_from-write-allowed _ _ cause = inl (_, (_, cause))
+is_counted : (most : ℕ) (answer : ℤ) → Counts most answer → count_of answer ≤ most
+is_counted _ (pos _) few = few
+is_counted _ (negsuc _) _ = omega
 
-pub io-read-append_rest-read-allowed : needs.io-read-append_rest-read-allowed-goal
-io-read-append_rest-read-allowed _ _ cause = inl (_, (_, cause))
+no_count : (answer : ℤ) → ltb_ℤ answer (pos 0) ≡ true → count_of answer ≡ 0
+no_count (pos _) below = absurd (grind only below)
+no_count (negsuc _) _ = refl
 
-pub io-read-fill_by_reading-read-allowed : needs.io-read-fill_by_reading-read-allowed-goal
-io-read-fill_by_reading-read-allowed _ _ cause = inl (_, (_, cause))
+first_numbers : (count size : ℕ) (xs : Bytes)
+    → count ≤ size
+    → map number_of (byte_models count xs) ≡ take count (map number_of (byte_models size xs))
+first_numbers zero _ _ _ = refl
+first_numbers (suc _) zero _ few = absurd (omega only few)
+first_numbers (suc count) (suc size) xs few =
+    ap (byte_value (xs 0) ∷◌) (first_numbers count size (λ i. xs (suc i)) (omega only few))
 
-pub io-util-relay-read-allowed : needs.io-util-relay-read-allowed-goal
-io-util-relay-read-allowed _ _ cause = inl (inl (_, (_, cause)))
+same_count : (call : Exchange) (answer : ℤ) → count_of answer ≡ Io.count_of (record call { result = answer })
+same_count _ (pos _) = refl
+same_count _ (negsuc _) = refl
 
-pub io-util-relay-write_all-allowed : needs.io-util-relay-write_all-allowed-goal
-io-util-relay-write_all-allowed _ _ cause = inr (_, (_, cause))
+appends : (old got : List ℕ) (answer : ℤ)
+    → length got ≡ count_of answer
+    → Appends old (old ++ got) (decode Ok Err answer)
+appends old got (pos _) counted =
+    (ap (old ++◌) (sym (drop_left old got)), λ _ is. grind only (is, counted, length-append old got))
+appends old got (negsuc _) _ = (ap (old ++◌) (sym (drop_left old got)), λ _ is. absurd (grind only is))
 
-pub io-buf_read-append_line-fill_buf-allowed : needs.io-buf_read-append_line-fill_buf-allowed-goal
-io-buf_read-append_line-fill_buf-allowed _ _ cause = inl (_, cause)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  as_count : (answer : ℤ)
+      → ltb_ℤ answer (pos 0) ≡ false
+      → count_of answer < address_space S.declarations.target
+      → let word = unsigned_word S.declarations.target in
+        only_if (fits word answer) (Value.int word answer) ≡ some (a_usize (count_of answer))
+  as_count (pos count) _ small = usize_result count small
+  as_count (negsuc _) at_least _ = absurd (grind only at_least)
 
-pub io-buf_read-append_line-consume-allowed : needs.io-buf_read-append_line-consume-allowed-goal
-io-buf_read-append_line-consume-allowed _ it cause =
-    inr (_, _, inr (_, it.in-Ok.field-0, rw it.in-Ok.is at it.fill_buf.ensures.value, grind), cause)
+  adds_what_was_read :
+      (file size : ℕ) (received : List (List ℕ)) (answer : ℤ) (models : List Model) (old : Bytes)
+      → MayRead size received answer
+      → let new = after_filling size old (get_or received 0 []) in
+        numbers_of (listed (models ++ byte_models (count_of answer) new))
+        ≡ map number_of models ++ bytes_read (a_read file size received answer)
+  adds_what_was_read file size received answer models old may =
+      let got = get_or received 0 [] in
+      let new = after_filling size old got in
+      let count = count_of answer in
+      let all = byte_models size new in
+      let starts =
+        buffer_starts file size received answer _ may.counts (filled_start size old got (may.is_short, may.are_bytes)) in
+      ap (map number_of) (unlisted_listed (models ++ byte_models count new))
+      ∙ map-append number_of models (byte_models count new)
+      ∙ ap (map number_of models ++◌) (
+          first_numbers count size new (omega only (is_counted (length got) answer may.counts, may.is_short))
+          ∙ (λ i.
+              take (same_count (a_read file size received answer) answer i)
+                (map number_of (sym (unlisted_listed all) i)))
+          ∙ starts)
 
-pub io-buf_read-append_line-consume-in-Ok-allowed :
-    needs.io-buf_read-append_line-consume-in-Ok-allowed-goal
-io-buf_read-append_line-consume-in-Ok-allowed _ it cause =
-    inr (_, _, inr (_, it.in-Ok.field-0, rw it.in-Ok.is at it.fill_buf.ensures.value, grind), cause)
+  tells : {most : ℕ} (old new : List ℕ) (call : Exchange) (answer : ℤ)
+      → let word = signed_word S.declarations.target in
+        let result = decode_signed word (scalar_model (an_isize answer)) in
+        fits word answer ≡ true
+        → Counts most answer
+        → length (bytes_read call) ≡ Io.count_of (record call { result = answer })
+        → new ≡ old ++ bytes_read call
+        → IsAnswer result × Appends old new (decode Ok Err result)
+  tells old _ call answer is_word counts has_bytes is =
+      rw (is, signed_decodes (signed_word S.declarations.target) answer is_word)
+        (is_answer _ answer counts, appends old (bytes_read call) answer (has_bytes ∙ sym (same_count call answer)))
 
-pub io-buf_read-advance-fill_buf-allowed : needs.io-buf_read-advance-fill_buf-allowed-goal
-io-buf_read-advance-fill_buf-allowed _ _ cause = inl (inl (_, cause))
+  read_rule {κ} : {c : Claim}
+      → CanCall "read" (named "read")
+      → (F : Assertion) → F ⊢ rests_in_call c
+      → (why : Right {κ}) (file : ℕ) (p : Pointer) (size : ℕ) (_ : 0 < size)
+        ⦃allowed : Allows c.fold (
+          system_call "read" (operands_of S.declarations.target [ with_u32 file, filling p size ]))⦄
+        (old : Bytes)
+      → ((received : List (List ℕ)) (answer : ℤ)
+          → MayRead size received answer
+          → why.MayHear (a_read file size received answer))
+      → Triple c ((bytes_at whole p size old ∗ why.before) ∗ F)
+          (Calls.asking "read" (operands_of S.declarations.target [ with_u32 file, filling p size ]))
+          λ answer.
+            (exists λ (z : (received : List (List ℕ)) × MayRead size received answer).
+              bytes_at whole p size (after_filling size old (get_or z.0 0 []))
+              ∗ why.after (a_read file size z.0 answer))
+            ∗ F
+  read_rule {c} can F rests why file p size has_room old may =
+      let it = called_with can [ with_u32 file, filling p size ] refl (inl has_room, tt) refl in
+      let valid : (earlier : List Event) (received : List (List ℕ)) (answer : ℤ)
+          → MayGive it nothing_sent earlier received answer
+          → MayRead size received answer =
+        λ earlier received answer h.
+          let call = a_read file size received answer in
+          record {
+            is_word = h.1;
+            is_short = (h.0).0;
+            are_bytes = (h.0).1;
+            counts = read_counts call answer (can.answers earlier call h.2);
+          } in
+      (answered_then
+          (by_call it nothing_sent (λ _. old) c
+            (by_right it nothing_sent c.thread why can.stops
+              λ earlier received answer h. may received answer (valid earlier received answer h))
+            none tt (can.accepts [] tt))
+          (mono (alone ⨾ add_emp) alone)
+          λ answer. for_each λ z.
+            choosing _ (z.0, valid z.1 z.0 answer z.2) (mono (second _ ⨾ first _) (first _))).beside
+        F λ _. second _ ⨾ rests
 
-pub io-buf_read-advance-consume-allowed : needs.io-buf_read-advance-consume-allowed-goal
-io-buf_read-advance-consume-allowed _ it cause =
-    inl (inr (_, _, inr (_, it.in-Ok.field-0, rw it.in-Ok.is at it.fill_buf.ensures.value, grind), cause))
+  pub io-filling-read-by_hand : goals.io-filling-read
+  io-filling-read-by_hand G B x uses _ granted =
+      let used = goals.io-filling-read-uses in
+      let K = known_by G B.callees used uses in
+      let fact = fact_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
+      implementing_listed src.io-filling-read [] private.io-filling-read-contract none B x K refl
+        refl
+        λ permitted (a, _) τ t lasts suits. do
+          let instance allocating = may_allocate B.wanted permitted refl
+          let instance calm = entered B t suits
+          let κ = a.ghost.0 0
+          let models = unlisted (mut_now (left_of a.models))
+          let len = length models
+          let file = number_of (left_of (right_of a.models))
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "self", "file", "_" ] itself
+          z ← learn [ "requires" ] (observed_possible _)
+          a_file ← typing 1 refl
+          is_file ← learn [ "file" ] (scalar_out _ _ _)
+          rewriting 1 refl (file_is a_file is_file)
+          update [ "self", "alive" ] [ "self" ] (
+              open_vec κ τ (left_of a.models) (first_value a.values) (⊑_trans lasts (meet_left κ _)))
+          is_place ← obtain "self" itself
+          vector ← obtain "self" itself
+          have [ "self" ] [ "opened", "alive", "place", "vec" ] itself
+          addressing refl is_place
+          assigning refl
+          loading _ _ "place" refl itself
+          _ ←
+              calling_at directly (to_into_parts G B (halved τ) t suits used uses (z.1).1 refl _ vector)
+                [ "vec" ] "parts" refl itself
+          old ← obtain "parts" itself
+          let buffer : Pointer = old.0
+          let capacity : ℕ = old.1
+          rewriting_latest refl old.3
+          have [ "parts" ] [ "contents", "block" ] itself
+          bounds ← learn [ "contents" ] (buffered_bounds U8 buffer capacity models)
+          assigning refl
+          assigning refl
+          assigning refl
+          computing refl (usize_difference capacity len bounds.0 (omega only bounds.1))
+          assigning refl
+          has_room ← branching refl λ _. giving_up ⦃allowed = may_run_out B.wanted⦄
+          let size : ℕ = capacity - len
+          let is_within : 0 < size × len + size ≤ capacity = grind only has_room
+          let start = first_spare buffer capacity models
+          in_space ← learn [ "contents" ] (spare_addressable buffer capacity models)
+          converting refl as_raw refl
+          assigning refl
+          computing {v = a_usize start.address} refl (
+              usize_result (buffer.address + len) (omega only in_space) ∙ λ i.
+              some (a_usize (in_space.0 i)))
+          assigning refl
+          xs ← obtain "contents" (spare_out buffer capacity models size is_within.1)
+          have [ "contents" ] [ "bytes", "contents" ] itself
+          have [] [ "permit" ] itself
+          have [ "bytes", "permit" ] [ "ready" ] itself
+          let can = fact (makes_system_call "read" (named "read")) refl
+          answer ← performing [ "ready", "thread" ] "after" refl (by_intrinsic refl) (
+              read_rule can (on_thread t) (may_rest B t suits (z.1).1)
+                (free_right λ call. granted.calls call refl) file start size is_within.0
+                ⦃allowed = may_make_call B.wanted permitted "read" _ refl⦄ xs.0
+                λ _ _ _. tt)
+          have [ "after" ] [ "after", "thread" ] itself
+          r ← obtain "after" itself
+          have [ "after" ] [ "bytes", "permit" ] itself
+          receiving refl refl (int_typed _ answer r.1.is_word)
+          let got = get_or r.0 0 []
+          let count = count_of answer
+          let new = after_filling size xs.0 got
+          let few = is_counted (length got) answer r.1.counts
+          have [ "bytes", "contents" ] [ "contents" ] (
+              spare_in buffer capacity models size count new is_within.1
+                (omega only (few, r.1.is_short))
+                (λ i below. filled_prefix size xs.0 got i (omega only (below, few)))
+                (filled_bytes size xs.0 got xs.1))
+          let adds = adds_what_was_read file size r.0 answer models xs.0 r.1
+          let call = a_read file size r.0 answer
+          let reads = it_reads file [] is_within.0 r.1
+          let told = λ (last : List ℕ).
+              tells (map number_of models) last call answer r.1.is_word r.1.counts reads.has_bytes
+          let ending = λ (last : ℕ) (is_last : last ≡ len + count).
+              to_from_parts G B (halved τ) t suits used uses (z.1).1 refl buffer last capacity _
+                (is_last ∙ longer_by models count new)
+          assigning refl
+          has_count ← branching refl (λ has_failed. do
+            _ ←
+                calling_at directly (ending len (omega only (no_count answer has_failed)))
+                  [ "contents", "block" ] "vec" refl itself
+            storing "place" refl (points_room _ _ _)
+            update [ "opened", "place", "vec", "alive" ] [ "ends", "alive" ] (close_vec τ)
+            past_copies refl
+            returning refl
+            leaving [ "ends" ] refl (
+              choosing _ (scalar_model (an_isize answer)) (
+                add_emp
+                ⨾ mono (scalar_in _ _) (
+                  observed_mono λ π e.
+                    let it = told _ (ap numbers_of e ∙ adds) in
+                    record { lower = record { answer = it.0; appends = it.1 } }))))
+          assigning refl
+          computing refl
+              (as_count answer has_count (omega only (few, r.1.is_short, is_within.1, bounds.1)))
+          computing refl
+              (usize_result (len + count) (omega only (few, r.1.is_short, is_within.1, bounds.1)))
+          _ ←
+              calling_at directly (ending (len + count) refl)
+                [ "contents", "block" ] "vec" refl itself
+          storing "place" refl (points_room _ _ _)
+          update [ "opened", "place", "vec", "alive" ] [ "ends", "alive" ] (close_vec τ)
+          past_copies refl
+          returning refl
+          leaving [ "ends" ] refl (
+              choosing _ (scalar_model (an_isize answer)) (
+                add_emp
+                ⨾ mono (scalar_in _ _) (
+                  observed_mono λ π e.
+                    let it = told _ (ap numbers_of e ∙ adds) in
+                    record { lower = record { answer = it.0; appends = it.1 } })))
 
-pub io-adapters-impl-Iterator-for-Bytes-R-next-read-allowed :
-    needs.io-adapters-impl-Iterator-for-Bytes-R-next-read-allowed-goal
-io-adapters-impl-Iterator-for-Bytes-R-next-read-allowed _ _ cause = (_, (_, cause))
-
-pub io-adapters-impl-Iterator-for-Lines-R-next-read_line-allowed :
-    needs.io-adapters-impl-Iterator-for-Lines-R-next-read_line-allowed-goal
-io-adapters-impl-Iterator-for-Lines-R-next-read_line-allowed _ _ cause = (_, (_, cause))
-
-pub io-adapters-impl-Iterator-for-Split-R-next-read_until-allowed :
-    needs.io-adapters-impl-Iterator-for-Split-R-next-read_until-allowed-goal
-io-adapters-impl-Iterator-for-Split-R-next-read_until-allowed _ _ cause = (_, (_, (_, cause)))
-
-pub io-buf_read-impl-BufRead-for-Box-R-consume-consume-allowed :
-    needs.io-buf_read-impl-BufRead-for-Box-R-consume-consume-allowed-goal
-io-buf_read-impl-BufRead-for-Box-R-consume-consume-allowed _ it cause =
-    (it.deref_mut-self.result.new, grind)
-
-either_way : (b : Bool) → (b ≡ false) ⊎ (b ≡ true)
-either_way false = inl refl
-either_way true = inr refl
-
-pub io-output-Write-write_fmt-impl_failed-allowed : needs.io-output-Write-write_fmt-impl_failed-allowed-goal
-io-output-Write-write_fmt-impl_failed-allowed g it _ =
-    let start = record it.borrow-write_fmt.new { inner = it.args.self; error = none } in
-    let passes = it.write_fmt.ensures.passes in
-    inr (inr (elim (either_way (g.AsText-Takes.is_faithful it.args.arguments)) [
-      | inl is_not ↦ inl is_not
-      | inr is ↦ elim (either_way (is_stated (g.AsText-Write-2.failed start))) [
-        | inl silent ↦ inr (start, grind only silent)
-        | inr says ↦ inr (it.borrow-write_fmt.new, grind (passes is says))
-      ]
-    ]))
-
-pub io-streams-write_pieces-impl_failed-allowed : needs.io-streams-write_pieces-impl_failed-allowed-goal
-io-streams-write_pieces-impl_failed-allowed g it _ =
-    let start = it.new-printer.result in
-    inr (inr (elim (either_way (g.Printer-Takes.is_faithful it.args.arguments)) [
-      | inl is_not ↦ inl is_not
-      | inr is ↦ elim (either_way (is_stated (g.Printer-Write.failed start))) [
-        | inl silent ↦ inr (start, grind only silent)
-        | inr says ↦ inr (it.borrow-write_fmt.new, grind (it.write_fmt-shown.ensures.passes is says))
-      ]
-    ]))
-
--- ---- Buffers
-
-pub io-buf_reader-impl-BufReader-R-4-read_more-read-allowed :
-    needs.io-buf_reader-impl-BufReader-R-4-read_more-read-allowed-goal
-io-buf_reader-impl-BufReader-R-4-read_more-read-allowed _ _ cause = inl (_, (_, cause))
-
-pub io-buf_reader-impl-Read-for-BufReader-R-read_to_end-read_to_end-more-allowed :
-    needs.io-buf_reader-impl-Read-for-BufReader-R-read_to_end-read_to_end-more-allowed-goal
-io-buf_reader-impl-Read-for-BufReader-R-read_to_end-read_to_end-more-allowed _ _ cause =
-    inl (_, (_, cause))
-
-pub io-buf_reader-impl-Read-for-BufReader-R-read_vectored-read_vectored-allowed :
-    needs.io-buf_reader-impl-Read-for-BufReader-R-read_vectored-read_vectored-allowed-goal
-io-buf_reader-impl-Read-for-BufReader-R-read_vectored-read_vectored-allowed _ _ cause =
-    inr (_, (_, cause))
-
-pub io-buf_reader-impl-BufRead-for-BufReader-R-fill_buf-read-count-allowed :
-    needs.io-buf_reader-impl-BufRead-for-BufReader-R-fill_buf-read-count-allowed-goal
-io-buf_reader-impl-BufRead-for-BufReader-R-fill_buf-read-count-allowed _ _ cause =
-    inl (_, (_, cause))
-
-pub io-buf_writer-impl-BufWriter-W-write_all_past_room-write_all-allowed :
-    needs.io-buf_writer-impl-BufWriter-W-write_all_past_room-write_all-allowed-goal
-io-buf_writer-impl-BufWriter-W-write_all_past_room-write_all-allowed _ _ cause = inr (_, (_, cause))
-
-pub io-buf_writer-impl-Write-for-BufWriter-W-write-write-allowed :
-    needs.io-buf_writer-impl-Write-for-BufWriter-W-write-write-allowed-goal
-io-buf_writer-impl-Write-for-BufWriter-W-write-write-allowed _ _ cause = inl (_, (_, cause))
-
-pub io-buf_writer-impl-Write-for-BufWriter-W-write_vectored-write_vectored-allowed :
-    needs.io-buf_writer-impl-Write-for-BufWriter-W-write_vectored-write_vectored-allowed-goal
-io-buf_writer-impl-Write-for-BufWriter-W-write_vectored-write_vectored-allowed _ _ cause =
-    inr (_, (_, cause))
-
-pub io-buf_writer-impl-Write-for-BufWriter-W-flush-flush-allowed :
-    needs.io-buf_writer-impl-Write-for-BufWriter-W-flush-flush-allowed-goal
-io-buf_writer-impl-Write-for-BufWriter-W-flush-flush-allowed _ _ cause = inr (_, cause)
-
-pub io-buf_writer-impl-Seek-for-BufWriter-W-seek-seek-allowed :
-    needs.io-buf_writer-impl-Seek-for-BufWriter-W-seek-seek-allowed-goal
-io-buf_writer-impl-Seek-for-BufWriter-W-seek-seek-allowed _ _ cause = inr (_, (_, cause))
-
-pub io-buf_writer-impl-Write-for-LineWriter-W-write_vectored-write_vectored-written-allowed :
-    needs.io-buf_writer-impl-Write-for-LineWriter-W-write_vectored-write_vectored-written-allowed-goal
-io-buf_writer-impl-Write-for-LineWriter-W-write_vectored-write_vectored-written-allowed _ _ cause =
-    inr (_, (_, cause))
-
-pub io-buf_writer-write_through-write-allowed : needs.io-buf_writer-write_through-write-allowed-goal
-io-buf_writer-write_through-write-allowed _ _ cause = inl (_, (_, cause))
-
-pub io-buf_writer-pass_lines-write_all-allowed :
-    needs.io-buf_writer-pass_lines-write_all-allowed-goal
-io-buf_writer-pass_lines-write_all-allowed _ _ cause = inr (_, (_, cause))
-
--- ---- `Take`
-
-limited_shown : {R : Type 0} (fills : Giving R Bytes) (it : Limited R) (count : ℕ)
-    → WasShown (ShowsLimited fills) it count
-    → WasShown fills it.inner (min count it.limit)
-limited_shown _ _ _ (inl is_zero) = inl omega
-limited_shown _ _ _ (inr (_, _, inl at_limit, fits)) = inl (grind only (at_limit, fits))
-limited_shown _ _ _ (inr (before, _, inr (Ok bytes, _, shows, _, is), fits)) =
-    inr (before.inner, bytes, shows, grind only (is, fits, lengths))
-limited_shown _ _ _ (inr (_, _, inr (Err _, _, _, _, is), _)) = absurd (cc only is)
-
-pub io-adapters-impl-Read-for-Take-R-read-read-count-allowed :
-    needs.io-adapters-impl-Read-for-Take-R-read-read-count-allowed-goal
-io-adapters-impl-Read-for-Take-R-read-read-count-allowed _ _ cause = inl (_, (_, cause))
-
-pub io-adapters-impl-BufRead-for-Take-R-read_until-append_until-allowed :
-    needs.io-adapters-impl-BufRead-for-Take-R-read_until-append_until-allowed-goal
-io-adapters-impl-BufRead-for-Take-R-read_until-append_until-allowed g _ cause = elim cause [
-  | inl (_, it) ↦ inl it.lower
-  | inr (stream, count, shown, consumes) ↦
-      inr (_, _, limited_shown g.R-BufRead.fill_buf_gives stream.old count shown, consumes.lower.1)
-]
-
-pub io-adapters-impl-BufRead-for-Take-R-read_line-append_line-allowed :
-    needs.io-adapters-impl-BufRead-for-Take-R-read_line-append_line-allowed-goal
-io-adapters-impl-BufRead-for-Take-R-read_line-append_line-allowed g _ cause = elim cause [
-  | inl (_, it) ↦ inl it.lower
-  | inr (stream, count, shown, consumes) ↦
-      inr (_, _, limited_shown g.R-BufRead.fill_buf_gives stream.old count shown, consumes.lower.1)
-]
-
-pub io-adapters-impl-BufRead-for-Take-R-consume-consume-allowed :
-    needs.io-adapters-impl-BufRead-for-Take-R-consume-consume-allowed-goal
-io-adapters-impl-BufRead-for-Take-R-consume-consume-allowed _ it cause =
-    (it.borrow-consume.new, grind)
-
--- ---- `Chain`
-
-chained_overruns : {A B : Type 0} (first : Reading A ℕ) (second : Reading B ℕ)
-    → Overruns (ReadsChained first second)
-    → Overruns first ⊎ Overruns second
-chained_overruns _ _ (_, old, new, count, _, inl ((_, reads, _), _), over) =
-    inl (_, old, new, count, _, reads, over)
-chained_overruns _ _ (_, _, new, count, _, inr (inl (between, _, same, (_, _, reads, _))), over) =
-    inr (_, between, new, count, _, reads, omega only (same, over))
-chained_overruns _ _ (_, old, new, count, _, inr (inr (_, reads, _)), over) =
-    inr (_, old, new, count, _, reads, over)
-
-chained_shown :
-    {A B : Type 0} (first : Giving A Bytes) (second : Giving B Bytes) (it : Chained A B)
-    (count : ℕ)
-    → WasShown (ShowsChained first second) it count
-    → (it.is_first_done ≡ false → WasShown first it.first count)
-      × (it.is_first_done ≡ true → WasShown second it.second count)
-chained_shown _ _ _ _ (inl is_zero) = (λ _. inl is_zero, λ _. inl is_zero)
-chained_shown _ _ _ _ (inr (_, shown, inl ((is, shows, same), _), fits)) =
-    (λ _. inr (_, shown, shows, fits), λ other. absurd (grind only (is, same, other)))
-chained_shown _ _ _ _ (inr (_, shown, inr (inl (_, _, shows, is)), fits)) =
-    (λ other. absurd (cc only (is, other)), λ _. inr (_, shown, shows, fits))
-chained_shown _ _ _ _ (inr (_, shown, inr (inr (is, shows, same)), fits)) =
-    (λ other. absurd (grind only (is, same, other)), λ _. inr (_, shown, shows, fits))
-
-pub io-adapters-impl-Read-for-Chain-A-B-read_to_end-append_rest-allowed :
-    needs.io-adapters-impl-Read-for-Chain-A-B-read_to_end-append_rest-allowed-goal
-io-adapters-impl-Read-for-Chain-A-B-read_to_end-append_rest-allowed g _ cause = elim cause [
-  | inl (_, (_, it)) ↦ ⊎_map inl inl it.lower
-  | inr over ↦ ⊎_map inr inr (chained_overruns g.A-Read.read_gives g.B-Read.read_gives over)
-]
-
-pub io-adapters-impl-Read-for-Chain-A-B-read_exact-fill_by_reading-allowed :
-    needs.io-adapters-impl-Read-for-Chain-A-B-read_exact-fill_by_reading-allowed-goal
-io-adapters-impl-Read-for-Chain-A-B-read_exact-fill_by_reading-allowed g _ cause = elim cause [
-  | inl (_, (_, it)) ↦ ⊎_map inl inl it.lower
-  | inr over ↦ ⊎_map inr inr (chained_overruns g.A-Read.read_gives g.B-Read.read_gives over)
-]
-
-pub io-adapters-impl-BufRead-for-Chain-A-B-read_until-append_until-allowed :
-    needs.io-adapters-impl-BufRead-for-Chain-A-B-read_until-append_until-allowed-goal
-io-adapters-impl-BufRead-for-Chain-A-B-read_until-append_until-allowed g _ cause = elim cause [
-  | inl (_, it) ↦ ⊎_map inl inl it.lower
-  | inr (stream, count, shown, consumes) ↦
-      let shown =
-        chained_shown g.A-BufRead.fill_buf_gives g.B-BufRead.fill_buf_gives stream.old count
-          shown in
-      ⊎_map (λ (is, _, it). inr (_, count, shown.0 is, it))
-        (λ (is, _, it). inr (_, count, shown.1 is, it)) consumes.lower
-]
-
-pub io-adapters-impl-BufRead-for-Chain-A-B-read_line-append_line-allowed :
-    needs.io-adapters-impl-BufRead-for-Chain-A-B-read_line-append_line-allowed-goal
-io-adapters-impl-BufRead-for-Chain-A-B-read_line-append_line-allowed g _ cause = elim cause [
-  | inl (_, it) ↦ ⊎_map inl inl it.lower
-  | inr (stream, count, shown, consumes) ↦
-      let shown =
-        chained_shown g.A-BufRead.fill_buf_gives g.B-BufRead.fill_buf_gives stream.old count
-          shown in
-      ⊎_map (λ (is, _, it). inr (_, count, shown.0 is, it))
-        (λ (is, _, it). inr (_, count, shown.1 is, it)) consumes.lower
-]
-
-pub io-adapters-impl-BufRead-for-Chain-A-B-consume-consume-allowed :
-    needs.io-adapters-impl-BufRead-for-Chain-A-B-consume-consume-allowed-goal
-io-adapters-impl-BufRead-for-Chain-A-B-consume-consume-allowed _ it cause =
-    inr (grind, it.borrow-consume.new, grind)
-
-pub io-adapters-impl-BufRead-for-Chain-A-B-consume-consume-else-is_first_done-allowed :
-    needs.io-adapters-impl-BufRead-for-Chain-A-B-consume-consume-else-is_first_done-allowed-goal
-io-adapters-impl-BufRead-for-Chain-A-B-consume-consume-else-is_first_done-allowed _ it cause =
-    inl (grind, it.borrow-consume-else-is_first_done.new, grind)
-
--- ---- Calls of one method of a bound
-
-pub fmt-write_fmt-write_pieces-outcome-allowed :
-    needs.fmt-write_fmt-write_pieces-outcome-allowed-goal
-fmt-write_fmt-write_pieces-outcome-allowed _ _ cause = inl (_, (_, cause))
-
-pub fmt-append-fmt-outcome-allowed :
-    needs.fmt-append-fmt-outcome-allowed-goal
-fmt-append-fmt-outcome-allowed _ _ cause = (_, (_, cause))
-
-pub io-read-append_rest_as_text-read_to_end-answer-allowed :
-    needs.io-read-append_rest_as_text-read_to_end-answer-allowed-goal
-io-read-append_rest_as_text-read_to_end-answer-allowed _ _ cause = (_, (_, cause))
-
-pub io-adapters-impl-Read-for-Chain-A-B-read-read-count-allowed :
-    needs.io-adapters-impl-Read-for-Chain-A-B-read-read-count-allowed-goal
-io-adapters-impl-Read-for-Chain-A-B-read-read-count-allowed _ _ cause = inl (_, (_, cause))
-
-pub io-adapters-impl-Read-for-Chain-A-B-read-read-allowed :
-    needs.io-adapters-impl-Read-for-Chain-A-B-read-read-allowed-goal
-io-adapters-impl-Read-for-Chain-A-B-read-read-allowed _ _ cause = inr (_, (_, cause))
-
-pub io-adapters-impl-Read-for-Chain-A-B-read_vectored-read_vectored-count-allowed :
-    needs.io-adapters-impl-Read-for-Chain-A-B-read_vectored-read_vectored-count-allowed-goal
-io-adapters-impl-Read-for-Chain-A-B-read_vectored-read_vectored-count-allowed _ _ cause =
-    inl (_, (_, cause))
-
-pub io-adapters-impl-Read-for-Chain-A-B-read_vectored-read_vectored-allowed :
-    needs.io-adapters-impl-Read-for-Chain-A-B-read_vectored-read_vectored-allowed-goal
-io-adapters-impl-Read-for-Chain-A-B-read_vectored-read_vectored-allowed _ _ cause =
-    inr (_, (_, cause))
-
-pub io-adapters-impl-BufRead-for-Chain-A-B-fill_buf-fill_buf-buffered-allowed :
-    needs.io-adapters-impl-BufRead-for-Chain-A-B-fill_buf-fill_buf-buffered-allowed-goal
-io-adapters-impl-BufRead-for-Chain-A-B-fill_buf-fill_buf-buffered-allowed _ _ cause = inl (_, cause)
-
-pub io-adapters-impl-BufRead-for-Chain-A-B-fill_buf-fill_buf-allowed :
-    needs.io-adapters-impl-BufRead-for-Chain-A-B-fill_buf-fill_buf-allowed-goal
-io-adapters-impl-BufRead-for-Chain-A-B-fill_buf-fill_buf-allowed _ _ cause = inr (_, cause)
-
-pub io-adapters-impl-BufRead-for-Take-R-fill_buf-fill_buf-buffered-allowed :
-    needs.io-adapters-impl-BufRead-for-Take-R-fill_buf-fill_buf-buffered-allowed-goal
-io-adapters-impl-BufRead-for-Take-R-fill_buf-fill_buf-buffered-allowed _ _ cause = (_, cause)
+  pub io-filling-read-io-by_hand : goals.io-filling-read-io
+  io-filling-read-io-by_hand G B x uses _ _ =
+      let used = goals.io-filling-read-uses in
+      let K = known_by G B.callees used uses in
+      let fact = fact_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
+      implementing_listed src.io-filling-read [] private.io-filling-read-io-contract none B x K refl
+        refl
+        λ permitted (a, _) τ t lasts suits. do
+          let instance allocating = may_allocate B.wanted permitted refl
+          let instance calm = entered B t suits
+          let κ = a.ghost.0 0
+          let models = unlisted (mut_now (left_of a.models))
+          let len = length models
+          let log = (a.ghost.1).1
+          let file = number_of (left_of (right_of a.models))
+          have [ "pre" ] [ "arguments", "requires", "permit" ] itself
+          have [ "arguments" ] [ "self", "file", "_" ] itself
+          z ← learn [ "requires" ] (io_asked_possible _ _)
+          a_file ← typing 1 refl
+          is_file ← learn [ "file" ] (scalar_out _ _ _)
+          rewriting 1 refl (file_is a_file is_file)
+          update [ "self", "alive" ] [ "self" ] (
+              open_vec κ τ (left_of a.models) (first_value a.values) (⊑_trans lasts (meet_left κ _)))
+          is_place ← obtain "self" itself
+          vector ← obtain "self" itself
+          have [ "self" ] [ "opened", "alive", "place", "vec" ] itself
+          addressing refl is_place
+          assigning refl
+          loading _ _ "place" refl itself
+          _ ←
+              calling_at directly (to_into_parts G B (halved τ) t suits used uses (z.1).1 refl _ vector)
+                [ "vec" ] "parts" refl itself
+          old ← obtain "parts" itself
+          let buffer : Pointer = old.0
+          let capacity : ℕ = old.1
+          rewriting_latest refl old.3
+          have [ "parts" ] [ "contents", "block" ] itself
+          bounds ← learn [ "contents" ] (buffered_bounds U8 buffer capacity models)
+          assigning refl
+          assigning refl
+          assigning refl
+          computing refl (usize_difference capacity len bounds.0 (omega only bounds.1))
+          assigning refl
+          has_room ← branching refl λ _. giving_up ⦃allowed = may_run_out B.wanted⦄
+          let size : ℕ = capacity - len
+          let is_within : 0 < size × len + size ≤ capacity = grind only has_room
+          let start = first_spare buffer capacity models
+          in_space ← learn [ "contents" ] (spare_addressable buffer capacity models)
+          converting refl as_raw refl
+          assigning refl
+          computing {v = a_usize start.address} refl (
+              usize_result (buffer.address + len) (omega only in_space) ∙ λ i.
+              some (a_usize (in_space.0 i)))
+          assigning refl
+          xs ← obtain "contents" (spare_out buffer capacity models size is_within.1)
+          have [ "contents" ] [ "bytes", "contents" ] itself
+          have [ "bytes", "permit" ] [ "ready" ] itself
+          let can = fact (makes_system_call "read" (named "read")) refl
+          answer ← performing [ "ready", "thread" ] "after" refl (by_intrinsic refl) (
+              read_rule can (on_thread t) (may_rest B t suits (z.1).1) (own_right x.1 log) file start size is_within.0
+                ⦃allowed = may_make_call B.wanted permitted "read" _ refl⦄ xs.0
+                λ received answer may.
+                  may_own x.1 log (ReadsSome file log) (λ it own. ((z.1).0).1 it (record { lower = own }))
+                    (a_read file size received answer) (size, it_reads file log is_within.0 may))
+          have [ "after" ] [ "after", "thread" ] itself
+          r ← obtain "after" itself
+          have [ "after" ] [ "bytes", "permit" ] itself
+          receiving refl refl (int_typed _ answer r.1.is_word)
+          let got = get_or r.0 0 []
+          let count = count_of answer
+          let new = after_filling size xs.0 got
+          let few = is_counted (length got) answer r.1.counts
+          have [ "bytes", "contents" ] [ "contents" ] (
+              spare_in buffer capacity models size count new is_within.1
+                (omega only (few, r.1.is_short))
+                (λ i below. filled_prefix size xs.0 got i (omega only (below, few)))
+                (filled_bytes size xs.0 got xs.1))
+          let adds = adds_what_was_read file size r.0 answer models xs.0 r.1
+          let is_read = signed_decodes (signed_word S.declarations.target) answer r.1.is_word
+          let call = a_read file size r.0 answer
+          let reads = it_reads file log is_within.0 r.1
+          let told = λ (last : List ℕ).
+              tells (map number_of models) last call answer r.1.is_word r.1.counts reads.has_bytes
+          let ending = λ (last : ℕ) (is_last : last ≡ len + count).
+              to_from_parts G B (halved τ) t suits used uses (z.1).1 refl buffer last capacity _
+                (is_last ∙ longer_by models count new)
+          assigning refl
+          has_count ← branching refl (λ has_failed. do
+            _ ←
+                calling_at directly (ending len (omega only (no_count answer has_failed)))
+                  [ "contents", "block" ] "vec" refl itself
+            storing "place" refl (points_room _ _ _)
+            update [ "opened", "place", "vec", "alive" ] [ "ends", "alive" ] (close_vec τ)
+            past_copies refl
+            returning refl
+            leaving [ "permit", "ends" ] refl (
+              choosing _ (scalar_model (an_isize answer), an_isize answer) (
+                add_emp
+                ⨾ mono (scalar_in _ _ ⨾ give refl) (
+                    add_emp
+                    ⨾ mono (observed_always λ _. tt) (
+                      choosing _ _ (
+                        beside_observed _ _ λ π e.
+                          let is = ap numbers_of e ∙ adds in
+                          record {
+                            lower = record {
+                              plain = record { answer = (told _ is).0; appends = (told _ is).1 };
+                              io = ((size, reads), is, ap (decode Ok Err) is_read);
+                            };
+                          }))))))
+          assigning refl
+          computing refl
+              (as_count answer has_count (omega only (few, r.1.is_short, is_within.1, bounds.1)))
+          computing refl
+              (usize_result (len + count) (omega only (few, r.1.is_short, is_within.1, bounds.1)))
+          _ ←
+              calling_at directly (ending (len + count) refl)
+                [ "contents", "block" ] "vec" refl itself
+          storing "place" refl (points_room _ _ _)
+          update [ "opened", "place", "vec", "alive" ] [ "ends", "alive" ] (close_vec τ)
+          past_copies refl
+          returning refl
+          leaving [ "permit", "ends" ] refl (
+              choosing _ (scalar_model (an_isize answer), an_isize answer) (
+                add_emp
+                ⨾ mono (scalar_in _ _ ⨾ give refl) (
+                    add_emp
+                    ⨾ mono (observed_always λ _. tt) (
+                      choosing _ _ (
+                        beside_observed _ _ λ π e.
+                          let is = ap numbers_of e ∙ adds in
+                          record {
+                            lower = record {
+                              plain = record { answer = (told _ is).0; appends = (told _ is).1 };
+                              io = ((size, reads), is, ap (decode Ok Err) is_read);
+                            };
+                          })))))

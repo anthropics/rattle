@@ -1,334 +1,143 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- MIR's bytes as the low bytes of a word, for the types that atomics work on.
+-- One instruction that MIR matches with an atomic step.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Instructions use Width
-from Rattle.assembler.specs.Lemmas.Bytes use low_bytes-suc
-from Rattle.assembler.specs.Machine use byte_count
-from Rattle.x64_refinement.specs.Convention use Holds, type_of, word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use
-    bytes_of_low_part, cond_found, holds_int, holds_moves, holds_of_represents, own_layout,
-    represents_of_holds, scalar_size, word_bytes-suc
-from RattleDenotation.Context use Context, as_number, as_usize, concrete, usize_value
-from RattleDenotation.Intrinsics use atomic_layout, fetched
-from RattleFunction.Agreement use Encodes
-from RattleFunction.Processor use Encoding
-from RattleFunction.Proofs.Blocks use by_test
-from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
-from RattleIntegers.Proofs.Modulo use modulo-add, modulo-sub
-from RattleLanguage.Bytes use Bytes, byte_number, read_digits, read_number
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Scalars use int_layout
-from RattleLanguage.Operators use binary_value, wrap
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy, to_bits-lt
-from RattleLanguage.Syntax use
-    BinaryOp, IntTy, Ty, add, i128, non_null, raw_pointer, sub, u128, u64, wrapping
-from RattleLanguage.Target use Target, word_bytes as word_size, x86_64
-from RattleLanguage.Types use Concrete, Declarations, scalar
-from RattleLanguage.Value use
-    Byte, Provenance, Value, bool, byte, eqb_IntTy, int, ptr, to_bits, uninit, width
+from Prim.Native.Nat use suc, ℕ, ◌<◌
+from Rattle.assembler.specs.Follows use Allows, Suits
+from Rattle.assembler.specs.Instructions use Instruction
+from Rattle.assembler.specs.Lemmas.Running use From, Goal, assume_valid, state_of, the_processor
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use CanExecute, Core, MayGive, access_of, destination, execute
+from RattleDenotation.Expressions use Locals
+from RattleFunction.Agreement use Agree, IsWellFormed
+from RattleFunction.Frames use frames_after
+from RattleFunction.Operations use IsAtomic, perform_atomic
+from RattleFunction.Processor use Access, atomic
+from RattleFunction.Proofs.Frame use Grows
+from RattleFunction.Simulation use
+    Executes, InSync, Reaches, Synchronizes, after_instruction, after_step, by_atomic
+from RattleMachine.Thread use Thread
 from RattleMemory.Memory use Memory
-from RattleMini.Objects use as_integer, width_for
-from RattleMini.Statements.Calls use is_word
-from RattleMiniProof.Arithmetic.Operands use to_bits-wrap
-from RattleMiniProof.Arithmetic.Sums use fits-wrap
-from RattleMiniProof.Encodings.Laws use holds_of_decode
-from native.Bool use eqb, leb, ltb
-from std.Bool use true
-from std.List use [], ◌∷◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleMemory.Result use done
+from RattleMini.Code use emit
+from RattleMiniProof.Activation.Accesses use IsHidden, afresh, is_hidden, synchronizing
+from RattleMiniProof.Activation.Trees use world_on
+from RattleMiniProof.Host use runner_of
+from RattleMiniProof.Invariant use Activation, Described, Heap, IsFrame, Scope
+from RattleMiniProof.Machine.Placed use At, emitted, past, unlabeled
+from std.Path use subst, subst⁻¹, ◌≡◌
 
-abbrev pub Spells : Encoding → (size : ℕ) → Bytes → (word : ℕ) → Type 0
-Spells Stands size bytes word = (i : ℕ) → i < size → Stands (bytes i) (word_bytes word i)
+mod _ {linked : Linked} {this : Activation linked} (goal : Goal (runner_of this.host))
+    (scope : Scope this) (locals : Locals) (i : Instruction) (to : ℕ) (access : Access) where
+  -- The instruction, run from `s`, matches an atomic operation that gives this thread and memory.
+  pub record MatchesAtomic (s : Core) (thread : Thread) (changed : Memory) : Type 0 where
+    pub can_execute : CanExecute i to s
+    pub is_allowed : Allows (atomic access) (access_of i s)
+    pub is_hidden : IsHidden scope changed
+    pub frame : (result : ℕ) → IsFrame this scope locals changed (execute i to result s).bytes
+    pub goes_on : (result : ℕ) (after : Memory) (bytes : ℕ → ℕ)
+        → MayGive i s result
+        → Grows this.host.setting changed after
+        → IsFrame this scope locals after bytes
+        → From goal
+            (world_on this scope.frames thread (afresh after))
+            (destination i to s)
+            (record (execute i to result s) { bytes = bytes })
 
-mod _ (Describes : Provenance → Type 0) (memory : Memory) where
-  same_number : (it : Byte) (actual n : ℕ)
-      → Encodes Describes memory it actual
-      → byte_number it ≡ some n
-      → actual ≡ n
-  same_number uninit _ _ _ found = absurd (cc only found)
-  same_number (byte _ _) _ _ encodes found = cc only (encodes.0, found)
-
-  pub spelled_number : (size : ℕ) (bytes : Bytes) (word n : ℕ)
-      → Spells (Encodes Describes memory) size bytes word
-      → read_digits size bytes ≡ some n
-      → word % 256 ^ size ≡ n
-  spelled_number zero _ word n _ found = let is_zero : 0 ≡ n = cc only found in omega only is_zero
-  spelled_number (suc size) bytes word n spells found =
-      let (low, has_low, more) = bind_found (byte_number (bytes 0)) _ found in
-      let (high, has_high, joins) = bind_found (read_digits size λ i. bytes (suc i)) _ more in
-      let is_sum : low + 256 * high ≡ n = cc only joins in
-      let is_low = same_number (bytes 0) _ low (spells 0 omega) has_low in
-      let is_high =
-        spelled_number size (λ i. bytes (suc i)) (word / 256) high
-          (λ i inside.
-            subst (Encodes Describes memory (bytes (suc i))) (word_bytes-suc word i)
-              (spells (suc i) (omega only inside)))
-          has_high in
-      omega only (is_sum, is_low, is_high, low_bytes-suc size word)
-
--- ## Layouts
-
-pub some_found :
-    {A : Type 0} (option : Option A) → is_some option ≡ true → (a : A) × (option ≡ some a)
-some_found (some a) _ = (a, refl)
-some_found none wrong = absurd (cc only wrong)
-
-abbrev pub IsSmall : Value → Type 0
-IsSmall (int ty _) = is_word (scalar (Ty.int ty)) ≡ true
-IsSmall (bool _) = Unit
-IsSmall (ptr _) = Unit
-IsSmall _ = ⊥
-
-pub small_fits : (value : Value) → IsSmall value → is_word (type_of value) ≡ true
-small_fits (int _ _) small = small
-small_fits (bool _) _ = refl
-small_fits (ptr _) _ = refl
-small_fits _ never = absurd never
-
-pub record IsPlain (declarations : Declarations) (ty : Concrete) (layout : Layout) (w : Width)
-    : Type 0 where
-  pub has_layout : layout_of declarations ty ≡ some layout
-  pub has_size : layout.size ≡ byte_count w
-  pub ignores_nans : (nans : ℕ) → layout.encode nans ≡ layout.encode 0
-  pub is_small : (bytes : Bytes) (value : Value) → layout.decode bytes ≡ some value → IsSmall value
-
-has_width : (size : ℕ) (w : Width) → width_for size ≡ some w → size ≡ byte_count w
-has_width size w found =
-    by_test (eqb size 8) (λ is. rw (← some-injective _ _ (rw is at found)) (grind_qf only is))
-      λ not_8.
-        by_test (eqb size 1)
-          (λ is. rw (← some-injective _ _ (rw (not_8, is) at found)) (grind_qf only is))
-          λ not_1.
-            by_test (eqb size 4)
-              (λ is. rw (← some-injective _ _ (rw (not_8, not_1, is) at found)) (grind_qf only is))
-              λ not_4.
-                let (is, same) = only_if_found (eqb size 2) _ (rw (not_8, not_1, not_4) at found) in
-                rw (← same) (grind_qf only is)
-
-decodes_int : (target : Target) (ty : IntTy) (w : Width) (bytes : Bytes) (value : Value)
-    → width_for (width ty / 8) ≡ some w
-    → (int_layout target ty).decode bytes ≡ some value
-    → IsSmall value
-decodes_int _ u128 _ _ _ never _ = absurd (cc only never)
-decodes_int _ i128 _ _ _ never _ = absurd (cc only never)
-decodes_int target ty _ bytes _ _ found =
-    subst IsSmall
-      (some-injective _ _
-        (bind_found (read_number target.endianness (width ty / 8) bytes) _ found).2)
-      refl
-
-mod _ (context : Context) (is_for_x86 : context.declarations.target ≡ x86_64) where
-  is_plain : (ty : Concrete) (layout : Layout) (w : Width)
-      → atomic_layout (record context { environment = [ some ty ] }) (Ty.generic 0) ≡ some layout
-      → bind (as_integer ty) (λ own. width_for (width own / 8)) ≡ some w
-      → IsPlain context.declarations ty layout w
-  is_plain (scalar Ty.bool) layout w found is_width =
-      subst (λ it. IsPlain context.declarations _ it w) (only_if_found _ _ found).1
-        (record {
-          has_layout = refl;
-          has_size = has_width 1 w is_width;
-          ignores_nans = λ _. refl;
-          is_small = λ bytes _ decodes.
-              let (n, _, more) =
-                bind_found (read_number context.declarations.target.endianness 1 bytes) _ decodes in
-              subst IsSmall (only_if_found (ltb n 2) _ more).1 tt;
-        })
-  is_plain (scalar (Ty.int ty)) layout w found is_width =
-      subst (λ it. IsPlain context.declarations _ it w) (only_if_found _ _ found).1
-        (record {
-          has_layout = refl;
-          has_size = has_width _ w is_width;
-          ignores_nans = λ _. refl;
-          is_small =
-              λ bytes value. decodes_int context.declarations.target ty w bytes value is_width;
-        })
-  is_plain (scalar raw_pointer) layout w found is_width =
-      subst (λ it. IsPlain context.declarations _ it w) (only_if_found _ _ found).1
-        (record {
-          has_layout = refl;
-          has_size = rw is_for_x86 (has_width 8 w is_width);
-          ignores_nans = λ _. refl;
-          is_small = λ bytes _ decodes.
-              let (n, _, more) =
-                bind_found
-                  (read_number context.declarations.target.endianness
-                    (word_size context.declarations.target) bytes)
-                  _ decodes in
-              subst IsSmall (only_if_found (leb 0 n) _ more).1 tt;
-        })
-  is_plain (scalar non_null) layout w found is_width =
-      subst (λ it. IsPlain context.declarations _ it w) (only_if_found _ _ found).1
-        (record {
-          has_layout = refl;
-          has_size = rw is_for_x86 (has_width 8 w is_width);
-          ignores_nans = λ _. refl;
-          is_small = λ bytes _ decodes.
-              let (n, _, more) =
-                bind_found
-                  (read_number context.declarations.target.endianness
-                    (word_size context.declarations.target) bytes)
-                  _ decodes in
-              subst IsSmall (only_if_found (leb 1 n) _ more).1 tt;
-        })
-  is_plain _ _ _ found _ = absurd (cc only found)
-
-  pub atomic_is_plain : (ty : Ty) (layout : Layout) (w : Width)
-      → atomic_layout context ty ≡ some layout
-      → bind (bind (concrete context ty) as_integer) (λ own. width_for (width own / 8)) ≡ some w
-      → (own : Concrete) × IsPlain context.declarations own layout w
-  atomic_is_plain ty layout w found is_width =
-      let (own, is_own, has_atomic) = bind_found (concrete context ty) _ found in
-      (own, is_plain own layout w has_atomic (rw is_own at is_width))
-
-mod _ {declarations : Declarations} (is_for_x86 : declarations.target ≡ x86_64)
-    (Describes : Provenance → Type 0) (memory : Memory) {ty : Concrete} {layout : Layout}
-    {w : Width} (facts : IsPlain declarations ty layout w) where
-  pub encodes : (word : ℕ) (value : Value) (bytes : Bytes)
-      → Holds declarations (Encodes Describes memory) value (word_bytes word)
-      → layout.encode 0 value ≡ some bytes
-      → Spells (Encodes Describes memory) (byte_count w) bytes word
-  encodes word value bytes held is_bytes i inside =
-      let (mine, has_mine, equal_size, same_code, _) =
-        own_layout declarations ty layout 0 value bytes facts.has_layout is_bytes in
-      let is_mine : held.layout ≡ mine = cc only (held.has_layout, has_mine) in
-      let both =
-        sym held.encodes
-        ∙ ap (λ (l : Layout). l.encode held.nans value) is_mine
-        ∙ same_code held.nans
-        ∙ ap (λ (f : Value → Option Bytes). f value) (facts.ignores_nans held.nans)
-        ∙ is_bytes in
-      let same_bytes : held.bytes ≡ bytes = cc only both in
-      subst (λ (it : Bytes). Encodes Describes memory (it i) (word_bytes word i)) same_bytes
-        (held.each i
-          (omega only (inside, facts.has_size, equal_size, ap (λ (l : Layout). l.size) is_mine)))
-
-  pub decodes : (word : ℕ) (value : Value) (bytes : Bytes)
-      → Spells (Encodes Describes memory) (byte_count w) bytes word
-      → layout.decode bytes ≡ some value
-      → Holds declarations (Encodes Describes memory) value (word_bytes word)
-  decodes word value bytes spells is_decoded =
-      (holds_of_decode declarations is_for_x86 Describes memory ty layout bytes value
-        (word_bytes word) facts.has_layout is_decoded
-        λ i inside. (spells i (omega only (inside, facts.has_size)), omega)).0
-
--- ## Adding and subtracting
-
-abbrev pub IsTotal : BinaryOp → (x y total : ℕ) → Type 0
-IsTotal (add wrapping) x y total = total % 2 ^ 64 ≡ (x + y) % 2 ^ 64
-IsTotal (sub wrapping) x y total = (total + y) % 2 ^ 64 ≡ x % 2 ^ 64
-IsTotal _ _ _ _ = ⊥
-
-mod _ (x y total : ℕ) (a b : ℤ) where
-  abbrev HasBits : IntTy → ℕ → ℤ → Type 0
-  HasBits ty word n = word % 256 ^ (width ty / 8) ≡ to_bits ty n % 256 ^ (width ty / 8)
-
-  adds : (ty : IntTy)
-      → is_word (scalar (Ty.int ty)) ≡ true
-      → IsTotal (add wrapping) x y total
-      → HasBits ty x a
-      → HasBits ty y b
-      → HasBits ty total (a +ℤ b)
-  adds u128 never _ _ _ = absurd (cc only never)
-  adds i128 never _ _ _ = absurd (cc only never)
-  adds ty _ sum first second = omega only (sum, first, second, modulo-add (2 ^ width ty) omega a b)
-
-  subtracts : (ty : IntTy)
-      → is_word (scalar (Ty.int ty)) ≡ true
-      → IsTotal (sub wrapping) x y total
-      → HasBits ty x a
-      → HasBits ty y b
-      → HasBits ty total (a -ℤ b)
-  subtracts u128 never _ _ _ = absurd (cc only never)
-  subtracts i128 never _ _ _ = absurd (cc only never)
-  subtracts ty _ sum first second =
-      omega only (sum, first, second, modulo-sub (2 ^ width ty) omega a b, to_bits-lt ty b)
-
-mod _ (context : Context) (is_for_x86 : context.declarations.target ≡ x86_64)
-    (Describes : Provenance → Type 0) (memory : Memory) (x y total : ℕ) where
-  abbrev Has : Value → ℕ → Type 0
-  Has value word = Holds context.declarations (Encodes Describes memory) value (word_bytes word)
-
-  bits_of : (ty : IntTy) (n : ℤ) (word : ℕ) → Has (int ty n) word → HasBits x y total n n ty word n
-  bits_of ty n word held =
-      ((holds_int context.declarations is_for_x86 Describes memory ty n word).0 held).1
-
-  wrapped : (ty : IntTy) (n : ℤ) → HasBits x y total n n ty total n → Has (int ty (wrap ty n)) total
-  wrapped ty n bits =
-      (holds_int context.declarations is_for_x86 Describes memory ty (wrap ty n) total).1
-        (fits-wrap ty n, rw (to_bits-wrap ty n) bits)
-
-  ints_total : (op : BinaryOp) (ty : IntTy) (a : ℤ) (value new : Value)
-      → IsTotal op x y total
-      → is_word (scalar (Ty.int ty)) ≡ true
-      → Has (int ty a) x
-      → Has value y
-      → binary_value op (int ty a) value ≡ some new
-      → (n : ℤ) × (new ≡ int ty (wrap ty n)) × Has (int ty (wrap ty n)) total
-  ints_total (add wrapping) ty a (int other b) _ sum fits first second gives =
-      let (same, is_new) = cond_found (eqb_IntTy ty other) _ gives in
-      (a +ℤ b, sym (some-injective _ _ is_new),
-        wrapped ty _ (
-          adds x y total a b ty fits sum (bits_of ty a x first)
-            (bits_of ty b y (rw (eq_of_eqb_IntTy ty other same) second))))
-  ints_total (sub wrapping) ty a (int other b) _ sum fits first second gives =
-      let (same, is_new) = cond_found (eqb_IntTy ty other) _ gives in
-      (a -ℤ b, sym (some-injective _ _ is_new),
-        wrapped ty _ (
-          subtracts x y total a b ty fits sum (bits_of ty a x first)
-            (bits_of ty b y (rw (eq_of_eqb_IntTy ty other same) second))))
-  ints_total (add wrapping) _ _ _ _ _ _ _ _ gives = absurd (cc only gives)
-  ints_total (sub wrapping) _ _ _ _ _ _ _ _ gives = absurd (cc only gives)
-  ints_total _ _ _ _ _ never _ _ _ _ = absurd never
-
-  pub fetched_holds : (op : BinaryOp) (old value new : Value)
-      → IsTotal op x y total
-      → x < 2 ^ 64
-      → IsSmall old
-      → Has old x
-      → Has value y
-      → fetched context op old value ≡ some new
-      → Has new total
-  fetched_holds op (int ty a) value new sum _ fits first second gives =
-      let (_, same, held) = ints_total op ty a value new sum fits first second gives in rw same held
-  fetched_holds op (ptr pointer) value new sum is_low _ first second gives =
-      let moved = binary_value op (usize_value context pointer.address) value in
-      let (address, has_address, is_new) = bind_found (bind moved (as_usize context)) _ gives in
-      let (number, has_number, is_number) = bind_found moved (as_usize context) has_address in
-      let old =
-        represents_of_holds context.declarations is_for_x86 Describes memory x (ptr pointer) _ refl
-          is_low first in
-      let (n, same, held) =
-        ints_total op u64 (pos pointer.address) value number sum refl
-          ((holds_int context.declarations is_for_x86 Describes memory u64 (pos pointer.address)
-              x).1
-            (grind_qf only (old.0, old.1), omega only (old.0, old.1)))
-          second (rw is_for_x86 at has_number) in
-      let is_address = address_of (wrap u64 n) address (rw (same, is_for_x86) at is_number) in
-      let bits =
-        (holds_int context.declarations is_for_x86 Describes memory u64 (pos address) total).0
-          (rw is_address at held) in
-      let moved_pointer = ptr (record pointer { address = address }) in
-      rw (← some-injective _ _ is_new) (
-        holds_moves (word_bytes total)
-          (holds_of_represents context.declarations is_for_x86 Describes memory (total % 2 ^ 64)
-            moved_pointer (omega only, grind_qf only bits, old.2))
-          λ i inside. bytes_of_low_part 8 total (total % 2 ^ 64) (omega only) i (
-            omega only (inside,
-              scalar_size context.declarations is_for_x86 Describes memory moved_pointer _ refl)))
-    where
-      address_of :
-          (n : ℤ) (address : ℕ) → as_number u64 (int u64 n) ≡ some address → n ≡ pos address
-      address_of (pos _) _ found = cc only found
-      address_of (negsuc _) _ found = absurd (cc only found)
-  fetched_holds (add wrapping) (bool _) (bool _) _ _ _ _ _ _ gives = absurd (cc only gives)
-  fetched_holds (add wrapping) (bool _) _ _ _ _ _ _ _ gives = absurd (cc only gives)
-  fetched_holds (sub wrapping) (bool _) (bool _) _ _ _ _ _ _ gives = absurd (cc only gives)
-  fetched_holds (sub wrapping) (bool _) _ _ _ _ _ _ _ gives = absurd (cc only gives)
-  fetched_holds _ (bool _) _ _ never _ _ _ _ _ = absurd never
-  fetched_holds _ _ _ _ _ _ never _ _ _ = absurd never
+mod _ {linked : Linked} {this : Activation linked} {goal : Goal (runner_of this.host)} (h : Heap)
+    {from : ℕ} {s : Core} {scope : Scope this} {locals : Locals} {i : Instruction}
+    (frame : IsFrame this scope locals h.memory s.bytes) (code : At linked.text (emit i) from) where
+  pub go_atomic : (thread : Thread) (access : Access)
+      → Suits (atomic access) i
+      → IsAtomic this.host.setting h.memory thread access
+      → frames_after thread scope.frames ≡ scope.frames
+      → ((before : Memory) (bytes : ℕ → ℕ) (next : Thread) (memory : Memory)
+          → Grows this.host.setting h.memory before
+          → IsFrame this scope locals before bytes
+          → IsWellFormed this.host.setting before bytes
+          → perform_atomic thread before ≡ done (next, memory)
+          → MatchesAtomic goal scope locals i
+              (past (emit i) from)
+              access
+              (record s { bytes = bytes })
+              next memory)
+      → From goal (world_on this scope.frames thread h) from s
+  go_atomic thread access suits is_one_access same_frames matches =
+      assume_valid {runner = runner_of this.host} λ valid. record {
+        reaches = λ registers steps count shows counts.
+            let processor = the_processor (runner_of this.host) in
+            let hidden = is_hidden frame.is_laid_out valid.well_formed in
+            let executes =
+              λ (memory : Memory) (bytes : ℕ → ℕ)
+                  (well_formed : IsWellFormed this.host.setting memory bytes).
+                this.host.follows.executes this.host.setting.image (unlabeled linked)
+                  (atomic access) i from (past (emit i) from) registers (record s { bytes = bytes })
+                  this.host.has_code (emitted i code)
+                  (record {
+                    is_at = shows.is_at;
+                    register = shows.register;
+                    xmm = shows.xmm;
+                    wide = shows.wide;
+                    flags = shows.flags;
+                  })
+                  well_formed.has_bytes
+                  λ address n found.
+                    subst (λ it. it < 256) (well_formed.has_image address n found)
+                      (well_formed.has_bytes address) in
+            by_atomic is_one_access frame.is_laid_out.in_frame.agree
+              (λ state next memory synchronized.
+                synchronizing
+                  (λ it.
+                    perform_atomic it.thread it.memory ≡ done (next, memory)
+                    → Executes processor this.host.setting (atomic access) it λ cpu.
+                      InSync processor this.host.setting (record it { memory = memory; cpu = cpu }))
+                  _ state synchronized frame hidden
+                  λ before bytes grows new_frame well_formed _ performed.
+                    let it =
+                      matches before bytes next memory grows new_frame well_formed performed in
+                    let (may_run, goes) =
+                      executes before bytes well_formed it.can_execute it.is_allowed suits in
+                    (may_run,
+                      λ cpu went.
+                        let (result, _, _, has_bytes) = goes cpu went in
+                        subst⁻¹ (Agree (Described this) memory) has_bytes
+                          (it.frame result).is_laid_out.in_frame.agree))
+              λ state last next memory cpu synchronized.
+                synchronizing
+                  (λ it.
+                    perform_atomic it.thread it.memory ≡ done (next, memory)
+                    → processor.Step this.host.setting.image (atomic access) it.cpu cpu
+                    → Synchronizes processor this.host.setting
+                        (after_instruction processor this.host.setting
+                          (after_step processor this.host.setting it next memory) cpu)
+                        last
+                    → Reaches processor this.host.setting goal.Holds last)
+                  _ state synchronized frame hidden
+                  λ before bytes grows new_frame well_formed _ performed went again.
+                    let it =
+                      matches before bytes next memory grows new_frame well_formed performed in
+                    let (result, may_give, now_shows, has_bytes) =
+                      (executes before bytes well_formed it.can_execute it.is_allowed suits).1 cpu
+                        went in
+                    synchronizing {scope = scope} {locals = locals}
+                      (Reaches processor this.host.setting goal.Holds) _ last again
+                      (subst⁻¹ (IsFrame this scope locals memory) has_bytes (it.frame result))
+                      it.is_hidden
+                      λ after new grows_again last_frame _ _.
+                        subst⁻¹
+                          (λ frames. Reaches processor this.host.setting goal.Holds (
+                            state_of (world_on this frames next (afresh after)) cpu.registers new
+                              (suc steps) (suc count)))
+                          same_frames
+                          ((it.goes_on result after new may_give grows_again last_frame).reaches
+                            cpu.registers (suc steps) (suc count)
+                            (record {
+                              is_at = now_shows.is_at;
+                              register = now_shows.register;
+                              xmm = now_shows.xmm;
+                              wide = now_shows.wide;
+                              flags = now_shows.flags;
+                            })
+                            (omega only counts));
+      }

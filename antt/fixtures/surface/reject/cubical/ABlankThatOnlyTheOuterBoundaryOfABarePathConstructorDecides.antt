@@ -1,9 +1,10 @@
 -- expect: reject [Unsolved] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A right program that antt does not finish: `m` can only be `zero`. `sq m` stands bare where a square is wanted, so antt η-expands it over two cubes. The inner cube's boundary, `pt (pick ?m x) ≡ pt x`,
--- cannot be decided until `m` is, so a metavariable stands for the inner cube. Only the outer boundary, `λ j. ln ?m j ≡ λ j. ln zero j`, would decide `m`, and it is stuck on what stands for the inner cube. A written
--- `λ i j.` pays the same price: ABlankThatOnlyTheOuterBoundaryOfACubeInACubeDecides.antt. With `m` written out it is admitted: accept/cubical, this name and `Twin`.
+-- A right program that antt does not finish: `m` can only be `zero`. The inner λ's boundary, `pick ?m x ≡ x`, cannot be decided until `m` is, so a metavariable stands for the
+-- inner λ (docs/elaborator/s5 §5.3, "A rule fits a term in hand"). Only the outer boundary, `λ j. w ?m j ≡ λ j. w zero j`, would decide `m`, and it is stuck on what stands
+-- for the inner λ. To look into the inner λ there would be to compute with a term that is not yet known to have its type. Spelled `λ i. λ j. q m i j`, where each λ is checked by itself, the text is left unsolved likewise.
+-- With `m` written out: accept/cubical/ABlankThatOnlyTheOuterBoundaryOfACubeInACubeDecidesTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -15,13 +16,8 @@ pick (suc m) n = zero
 abbrev Path : (A : Type 0) → A → A → Type 0
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-data T (p : ℕ → ℕ) : Type 0 where
-  pt : ℕ → T p
-  ln : (n : ℕ) (j : 𝕀) → T p [ j = 0 ↦ pt (p n) | j = 1 ↦ pt (p n) ]
-  sq : (n : ℕ) (i j : 𝕀) → T p [ i = 0 ↦ ln n j | i = 1 ↦ ln n j | j = 0 ↦ pt (p n) | j = 1 ↦ pt (p n) ]
+abbrev Sq : (x : ℕ) → ((n : ℕ) → Path ℕ (pick n x) (pick n x)) → ℕ → Type 0
+Sq x w n = (i : 𝕀) → Path ℕ (pick n x) (pick n x) [ i = 0 ↦ λ j. w n j | i = 1 ↦ λ j. w n j ]
 
-abbrev SqT : ℕ → Type 0
-SqT x = (i : 𝕀) → Path (T (λ n. pick n x)) (pt x) (pt x) [ i = 0 ↦ λ j. ln zero j | i = 1 ↦ λ j. ln zero j ]
-
-abbrev f : ℕ → ℕ
-f x = let m : ℕ = _ in let s : SqT x = sq m in zero
+abbrev f : (x : ℕ) (w : (n : ℕ) → Path ℕ (pick n x) (pick n x)) (q : (n : ℕ) → Sq x w n) → ℕ
+f x w q = let m : ℕ = _ in let s : Sq x w zero = λ i j. q m i j in s 0 1

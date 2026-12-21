@@ -1,551 +1,740 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The watch over late reads.
+-- The steps of `finish.rt`.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Decoding use IsSafe, marked
-from Rattle.specializer.specs.Internal.Nested.Sure use
-    Fits, IsBelow, IsInside, IsSound, Keeps, Lands, Meets, Sets, Undoes, exempt, held, is_flagged,
-    sure_at
-from Rattle.specializer.specs.Internal.Nested.Watching use
-    HasCome, HasLeft, IsAlive, IsAwaited, IsKept, IsOpened, IsReady, ReadsLate, Walks, Watches,
-    WatchesBody, WatchesIn, everything
-from Rattle.specializer.specs.Internal.Terms.Steps use IsBefore
-from Rattle.specializer.specs.Lemmas.Decoding.Sure use
-    back_at, below_itself, below_then, held_more, keeps_itself, keeps_then, met, noted, same_sure,
-    still_fits, still_sure
-from Rattle.specializer.specs.Lemmas.Lists use each_pushed, each_set
-from Rattle.specializer.specs.Lemmas.Prefixes use before_both, is_itself, is_longer
-from Rattle.specializer.specs.Lemmas.Terms.Lists use before_same
-from Rattle.specializer.specs.Types.DecodeAssignedWatch use Watch
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.mir_library.types use reader-Reader as Reader
+from Rattle.specializer.specs.Internal.Codes use AreKnown, IsSpelled, IsWalked
+from Rattle.specializer.specs.Internal.Core use
+    Bodies, Core, HasBodies, Rest, bodies_in, core, cut, lasting_in, reading_in, store_in,
+    with_bodies
+from Rattle.specializer.specs.Internal.Graph use
+    Follows, Given, HasTemplate, Holds, IsDecoded, IsStock, LastsWhole, StandsIn, Steps, StoreGrows
+from Rattle.specializer.specs.Internal.Links use IsReadyToWalk, StandsFor
+from Rattle.specializer.specs.Internal.Results use
+    CanFinish, IsHeld, IsIndexed, IsPlainRecord, IsTemplateOf, KeepsFinished, Retargets
+from Rattle.specializer.specs.Internal.Tables use code_of, instruction_of, op_of, tables_of
+use Rattle.specializer.specs.Internal.Terms.Meaning
+from Rattle.specializer.specs.Internal.Terms.Meaning use closed, is_callee
+from Rattle.specializer.specs.Internal.Terms.Steps use HasKind
+from Rattle.specializer.specs.Internal.Terms.Table use
+    callee_of, function_of, graph_of, no_index, value_of, within
+from Rattle.specializer.specs.Internal.Walking use
+    CallsRecord, CanWalk, HoldsOfRows, IsMeasured, IsSetToRecall
+from Rattle.specializer.specs.Lemmas.Graph.Exploring use argument_count
+from Rattle.specializer.specs.Lemmas.Lists use each_popped, each_pushed, each_taken
+from Rattle.specializer.specs.Lemmas.Prefixes use still_before
+from Rattle.specializer.specs.Lemmas.Sessions.Codes use closed_template, walked_lasts
+from Rattle.specializer.specs.Lemmas.Sessions.Holding use
+    gives, relinked, replaces_quietly, with_own_bodies, writes
+from Rattle.specializer.specs.Lemmas.Sessions.Records use
+    callee_has_record, calls_records, extends, fixed_lasts, placed_lasts, same_store, still_ready,
+    template_stays, values_last
+from Rattle.specializer.specs.Lemmas.Terms.Growing use
+    grows_refl, head_at, long_graph, looked_up, still_function
+from Rattle.specializer.specs.Lemmas.Terms.Kinds use function_means
+from Rattle.specializer.specs.Lemmas.Terms.Lists use
+    at_end, at_take, before_itself, before_more, found as found_at, is_below, long_within,
+    mapped_at, or_is, same_found, short_take, still_at, take_whole
+from Rattle.specializer.specs.Lemmas.Terms.Meanings use value_inside
+from Rattle.specializer.specs.Lemmas.Terms.Recorded use is_recorded, was_recorded
+from Rattle.specializer.specs.Types.Builder use Builder
+from Rattle.specializer.specs.Types.CodeStore use Store as Tables-Store
+from Rattle.specializer.specs.Types.Graph use Graph
+from Rattle.specializer.specs.Types.Terms use Terms
+from Rattle.specializer.specs.Types.WalkWalker use Walker
+from Rattle.specializer.specs.Valid.Terms use IsValidTerms, of_Terms
 from Rattle.specializer.types use
-    decode-assigned-Awaited as Awaited, decode-assigned-sure-Join as Join
-from Rattle.specializer_rules.specs.Decoding use
-    Assigned, Assigns, AssignsIn, AssignsInArms, after_leaf, is_assigned, is_late, is_nested,
-    operands_in, then, via_block, via_exit, via_last, via_leaf, via_loop, via_next
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Assigned use
-    leaf_keeps, only_watched, sure_in_body, with_more, within
-from RattleLanguage.Options use all
-use RattleLanguage.Syntax as Mir
-from RattleLists.Cases use below_or_beyond, either_true
-from RattleLists.Elements use at_end, at_front, at_set, is_below
-from RattleLists.Ends use same_ends
-from RattleLists.Members use in_at, in_front, last_is_in
-from RattleLists.Tests use among, is_among
-from RattleSpecializer.Meaning use AreAmong, Each
-from RattleSpecializer.Proofs.Pairs use
-    each_at, each_itself, each_last, each_long, each_next, partner_in
+    code-Code as Code, code-Instruction as Instruction, code-Op as Op, finish-Visit as Visit,
+    graph-Record as Record, graph-Template as Template, table-Span as Span,
+    terms-Environment as Environment, terms-Node as Node
+from Rattle.specializer_passes.specs.Lemmas.Packing.Rows use
+    call_has_callee, storage_has_type, value_has_type
+from Rattle.specializer_passes.specs.Lemmas.Readable use is_readable
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
+from Rattle.specializer_rules.specs.Moves use HasArms
+from RattleDenotation.Program use Program
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Callee
+from RattleLemmas.Options use IfSome, MatchOption
+from RattleLists.Cases use by_test
+from RattleLists.Ends use is_empty as nil_from_length
+from RattleMirOptimizer.Inlined use plain_callee
+from RattleSpecializer.Code use Reading, Store, blank, listing_of
+from RattleSpecializer.Proofs.Spans use in_mapped, or_at_index
 from RattleTables.Table use IsIn
-from native.List use get_elem?, length, length-reverse, length-set, set, take
-from std.Bool use Bool, false, not, true, ◌||◌
-from std.List use List, [], reverse, reverse-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb, ltb
+from native.List use
+    get_elem?, get_elem? as slice_get, get_or, get_or-append, get_or-set-ne, get_or-set_same,
+    length, length-append, length-map, length-set, map-take, set, take
+from std.Bool use true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option as Maybe, none as None, some, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Finding : Type 1
-Finding = (around : List Assigned) (before after : Assigned) → Type 0
+-- ## Visits
 
-pub from_the_end : {A : Type 0} (all : List A) (depth : ℕ) {it : A}
-    → depth < length all
-    → get_elem? all (length all - depth - 1) ≡ some it ↔ get_elem? (reverse all) depth ≡ some it
-from_the_end [] _ never = absurd (omega only never)
-from_the_end (first ∷ rest) depth inside =
-    rw (reverse-append [ first ] rest) (elim (below_or_beyond depth (length rest)) [
-      | inl earlier ↦
-          let same : length (first ∷ rest) - depth - 1 ≡ suc (length rest - depth - 1) =
-            omega only earlier in
-          rw (same, at_front (reverse rest) [ first ] depth (rw (length-reverse rest) earlier))
-            (from_the_end rest depth earlier)
-      | inr last ↦
-          let same : length (first ∷ rest) - depth - 1 ≡ 0 = omega only (last, inside) in
-          let is : depth ≡ length (reverse rest) = omega only (last, inside, length-reverse rest) in
-          rw (same, is, at_end (reverse rest) first) (λ p. p, λ p. p)
-    ])
+mod _ (old : Core) where
+  pub visits : (all : List Visit) (Premise : Type 0)
+      → (Premise
+          → (visit : Visit) → IsIn visit all
+          → IsIn visit old.links.visits ⊎ IsReadyToWalk old.terms old.records visit.«record»)
+      → Given old (record old { links.visits = all }) (λ _. Premise) λ _. Unit
+  visits _ _ each = record {
+    at = λ _ held premise.
+        let (after, follows) = relinked held (record {
+          edges = held.links.edges;
+          targets = held.links.targets;
+          are_few = held.links.are_few;
+          bought = held.links.bought;
+          visits = λ visit listed. elim (each premise visit listed) [
+            | inl was ↦ held.links.visits visit was
+            | inr ready ↦ ready
+          ];
+        }) in
+        (after, follows, tt);
+  }
 
--- ## Targets
+  pub puts_visit : (position : ℕ) (visit : Visit)
+      → Given old
+          (record old { links.visits = take position old.links.visits ++ [ visit ] })
+          (λ _. IsReadyToWalk old.terms old.records visit.«record»)
+          λ _. Unit
+  puts_visit position visit =
+      visits _ _
+        λ ready. each_pushed _ _ (each_taken _ _ (λ _ was. inl was) position) visit (inr ready)
 
-all_below_then : (a b c : List Join) → Each IsBelow a b → Each IsBelow b c → Each IsBelow a c
-all_below_then [] [] [] _ _ = tt
-all_below_then (_ ∷ a) (_ ∷ b) (_ ∷ c) (p, more) (q, most) =
-    (below_then p q, all_below_then a b c more most)
-all_below_then [] (_ ∷ _) _ never _ = absurd never
-all_below_then (_ ∷ _) [] _ never _ = absurd never
-all_below_then _ _ _ _ never = absurd never
+  pub takes_visit : (left : List Visit) (result : Maybe Visit)
+      → MatchOption result
+          ((old.links.visits ≡ []) × (left ≡ []))
+          (λ last. old.links.visits ≡ left ++ [ last ])
+      → Steps old
+          (record old { links.visits = left })
+          λ _. IfSome result λ (it : Visit). IsReadyToWalk old.terms old.records it.«record»
+  takes_visit left result is =
+      gives (visits left Unit λ _. (each_popped _ _ (λ _ was. inl was) left result is).1)
+        λ _ held _ _ _. (each_popped _ _ held.links.visits left result is).0
 
-below_set : (all : List Join) (index : ℕ) (old new : Join)
-    → get_elem? all index ≡ some old
-    → IsBelow new old
-    → Each IsBelow (set all index new) all
-below_set [] _ old _ never _ = absurd (none-ne-some old never)
-below_set (first ∷ rest) zero old new found below =
-    (subst (IsBelow new) (sym (some-injective first old found)) below,
-      each_itself IsBelow below_itself rest)
-below_set (first ∷ rest) (suc index) old new found below =
-    (below_itself first, below_set rest index old new found below)
+-- ## The part of the store that lasts
 
-kept_before : (a b : Assigned) (promised : List Assigned) (new old : List Join)
-    → AreAmong a b
-    → Each IsBelow new old
-    → Each (IsKept a) promised new
-    → Each (IsKept b) promised old
-kept_before _ _ [] [] [] _ _ _ = tt
-kept_before a b (_ ∷ promised) (_ ∷ new) (_ ∷ old) among (below, more) (kept, most) =
-    (λ x p. elim (kept x p) [ inl was ↦ inl (among x was) | inr it ↦ inr (below.common x it) ],
-      kept_before a b promised new old among more most)
-kept_before _ _ _ [] (_ ∷ _) _ never _ = absurd never
-kept_before _ _ _ (_ ∷ _) [] _ never _ = absurd never
-kept_before _ _ _ _ _ _ _ never = absurd never
+pub cut_grows : (lasting : Maybe (ℕ × ℕ)) {old new : Store}
+    → cut lasting old ≡ old
+    → StoreGrows old new
+    → StoreGrows (cut lasting old) (cut lasting new)
+cut_grows None _ grows = grows
+cut_grows (Some (instructions, lists)) whole grows = rw whole (record {
+  instructions =
+      still_before instructions (ap (λ (it : Store). it.instructions) whole) grows.instructions;
+  lists = still_before lists (ap (λ (it : Store). it.lists) whole) grows.lists;
+  constants = grows.constants;
+  arms = grows.arms;
+  keys = grows.keys;
+  others = grows.others;
+})
 
-pub has_last : (found other : List Join) (last : Join)
-    → Each IsBelow found (other ++ [ last ])
-    → ¬ (found ≡ [])
-has_last _ [] _ below empty = rw empty at below
-has_last _ (_ ∷ _) _ below empty = rw empty at below
-
--- The targets that were open at `first` started no later.
-ready_again : (first now next : Watch)
-    → IsReady first × IsReady now
-    → Each IsBelow next.targets first.targets
-    → ((join : Join) → IsIn join next.targets → IsIn join now.targets)
-    → Keeps now.sure next.sure
-    → IsBefore first.sure.trail next.sure.trail
-    → IsReady next
-ready_again first _ next (was_ready, ready) fewer stays keeps trail = (keeps.inside ready.0,
-    λ join listed.
-      let (own, there, below) = partner_in IsBelow next.targets first.targets join fewer listed in
-      (omega only (below.start, (was_ready.1 own there).0, is_longer trail),
-        rw keeps.count (ready.1 join (stays join listed)).1))
-
--- ## Steps
-
-pub watches_then : {first middle last : Watch} {P Q : Finding} (R : Finding)
-    → Watches first middle P
-    → Watches middle last Q
-    → ((base : Assigned) (around : List Assigned)
-        → P around (sure_at base first.sure) (sure_at base middle.sure)
-        → Q around (sure_at base middle.sure) (sure_at base last.sure)
-        → R around (sure_at base first.sure) (sure_at base last.sure))
-    → Watches first last R
-watches_then {last = last} _ one two gives = record {
-  was_ready = one.was_ready;
-  ready = two.ready;
-  is_safe = λ p. one.is_safe (two.is_safe p);
-  keeps = keeps_then one.keeps two.keeps;
-  trail = before_both one.trail two.trail;
-  fewer = all_below_then _ _ _ two.fewer one.fewer;
-  finds = λ base sound promised kept safe.
-      gives base _
-        (one.finds base sound promised (kept_before _ _ promised _ _ (λ _ p. p) two.fewer kept)
-          (two.is_safe safe))
-        (two.finds base (one.keeps.sound base sound) promised
-          (kept_before _ _ promised _ _ (held_more base one.trail)
-            (each_itself IsBelow below_itself last.targets) kept)
-          safe);
+pub cut_at_end : (store : Tables-Store)
+    → cut (Some (length store.instructions, length store.lists)) (tables_of store) ≡ tables_of store
+cut_at_end store = λ i. record (tables_of store) {
+  instructions =
+      take_whole (map instruction_of store.instructions) (length store.instructions)
+        (omega only (length-map store.instructions instruction_of)) i;
+  lists = take_whole store.lists (length store.lists) (omega only) i;
 }
 
--- The targets stay, and the trail may go back as far as it was at `first`.
-pub moves_on : {first now next : Watch} {P : Finding} (Q : Finding)
-    → Watches first now P
-    → (next.targets ≡ now.targets) × (next.is_safe ≡ true → now.is_safe ≡ true)
-    → Keeps now.sure next.sure
-    → IsBefore first.sure.trail next.sure.trail
-    → ((base : Assigned) (around : List Assigned)
-        → IsSound base now.sure
-        → next.is_safe ≡ true
-        → P around (sure_at base first.sure) (sure_at base now.sure)
-        → Q around (sure_at base first.sure) (sure_at base next.sure))
-    → Watches first next Q
-moves_on {first} {now} {next} _ it (targets, safe) keeps trail gives =
-    let fewer : Each IsBelow next.targets first.targets = rw targets it.fewer in
-    record {
-      was_ready = it.was_ready;
-      ready =
-          ready_again first now next (it.was_ready, it.ready) fewer
-            (λ join. subst (IsIn join) targets) keeps trail;
-      is_safe = λ p. it.is_safe (safe p);
-      keeps = keeps_then it.keeps keeps;
-      trail = trail;
-      fewer = fewer;
-      finds = λ base sound promised kept is_safe.
-          gives base _ (it.keeps.sound base sound) is_safe
-            (it.finds base sound promised (rw targets at kept) (safe is_safe));
-    }
-
-pub finds_too : {old new : Watch} {P Q : Finding}
-    → Watches old new P
-    → ((around : List Assigned) (before after : Assigned)
-        → P around before after
-        → Q around before after)
-    → Watches old new Q
-finds_too {new = new} it gives =
-    moves_on _ it (refl, λ p. p) (keeps_itself new.sure) it.trail λ _ around _ _. gives around _ _
-
-pub stays : (w : Watch) (P : Finding)
-    → IsReady w
-    → ((base : Assigned) (around : List Assigned)
-        → P around (sure_at base w.sure) (sure_at base w.sure))
-    → Watches w w P
-stays w _ ready holds = record {
-  was_ready = ready;
-  ready = ready;
-  is_safe = λ p. p;
-  keeps = keeps_itself w.sure;
-  trail = is_itself w.sure.trail;
-  fewer = each_itself IsBelow below_itself w.targets;
-  finds = λ base _ _ _ _. holds base _;
+pub starts_latest : (old : Core)
+    → let ends = Some (length old.rest.store.instructions, length old.rest.store.lists) in
+      Given old (record old { rest.lasting = ends }) (λ _. old.rest.lasting ≡ None) λ _. Unit
+starts_latest old = record {
+  at = λ _ held is_open.
+      let (after, follows) =
+        writes _ old.terms old.evaluated held (held.table, grows_refl _)
+          (rw (is_open, cut_at_end old.rest.store) (same_store _)) held.stock (before_itself _)
+          (before_itself _) in
+      (after, follows, tt);
 }
 
-pub stays_dead :
-    (w : Watch) (body : Mir.Body) → IsReady w → w.sure.is_dead ≡ true → WatchesBody w w body
-stays_dead w body ready is = stays w _ ready λ base around.
-    with_more
-      (sure_in_body everything body around (sure_at base w.sure) (λ _ _ _ _ _. refl)
-        λ _ _. rw is refl)
-      λ _ _. refl
+pub drops_latest : (old : Core) (instructions lists : ℕ)
+    → old.rest.lasting ≡ Some (instructions, lists)
+    → let store = record old.rest.store {
+      instructions = take instructions old.rest.store.instructions;
+      lists = take lists old.rest.store.lists;
+    } in
+      Steps old (record old { rest = record old.rest { store = store; lasting = None } }) λ _. Unit
+drops_latest old instructions lists is = record {
+  at = λ _ held _.
+      let store = record old.rest.store {
+        instructions = take instructions old.rest.store.instructions;
+        lists = take lists old.rest.store.lists;
+      } in
+      let (after, follows) =
+        writes (record old.rest { store = store; lasting = None }) old.terms old.evaluated held
+          (held.table, grows_refl _)
+          (rw (is, map-take instruction_of instructions old.rest.store.instructions) (same_store _))
+          (record {
+            rows = λ row (index, found).
+                held.stock.rows row
+                  (index, sym (at_take _ instructions index (below index found)) ∙ found);
+            terms = λ row (index, found).
+                held.stock.terms row
+                  (index, sym (at_take _ instructions index (below index found)) ∙ found);
+            stocked = record {
+              has_unit = held.stock.stocked.has_unit;
+              cond_keys = held.stock.stocked.cond_keys;
+              cond_last = held.stock.stocked.cond_last;
+              constants = held.stock.stocked.constants;
+            };
+          })
+          (before_itself _) (before_itself _) in
+      (after, follows, tt);
+}
+  where
+    below : {row : Instruction} (index : ℕ)
+        → get_elem? (take instructions old.rest.store.instructions) index ≡ some row
+        → index < instructions
+    below index found =
+        omega only (is_below (take instructions old.rest.store.instructions) index found,
+          short_take old.rest.store.instructions instructions)
 
--- No way goes on from here.
-pub stops : (old new : Watch) (P : Finding)
-    → IsReady old
-    → new ≡ record old { sure = record old.sure { is_dead = true } }
-    → ((around : List Assigned) (before after : Assigned) → P around before after)
-    → Watches old new P
-stops old _ _ ready is holds = rw is (
-    moves_on _ (stays old (λ _ _ _. Unit) ready λ _ _. tt) (refl, λ p. p)
-      (record { count = refl; inside = λ p. p; sound = λ _ p. p }) (is_itself old.sure.trail)
-      λ _ around _ _ _. holds around _ _)
+pub drops_nothing : (old : Core)
+    → old.rest.lasting ≡ None
+    → Steps old (record old { rest.lasting = None }) λ _. Unit
+drops_nothing old is = record {
+  at = λ _ held _.
+      let (after, follows) =
+        writes _ old.terms old.evaluated held (held.table, grows_refl _) (rw is (same_store _))
+          held.stock (before_itself _) (before_itself _) in
+      (after, follows, tt);
+}
 
-mod _ {old middle new : Watch} (body : Mir.Body) where
-  pub comes_past : (s : Mir.Statement) (rest : Mir.Body)
-      → HasCome old body middle (Mir.◌⨾◌ s rest)
-      → WatchesIn middle new s
-      → HasCome old body new rest
-  comes_past _ _ so_far watched =
-      watches_then _ so_far watched λ _ _ earlier first after rest. earlier after (then first rest)
+-- ## Code
 
-  pub comes_to_end : (rest : Mir.Body)
-      → HasCome old body middle rest
-      → WatchesBody middle new rest
-      → WatchesBody old new body
-  comes_to_end _ so_far watched = watches_then _ so_far watched λ _ _ earlier rest. earlier _ rest
-
--- ## Assignments and late reads
-
-abbrev pub Adds : (locals : List ℕ) → Finding
-Adds locals _ before after = (x : ℕ) → after x ≡ true → (before x ≡ true) ⊎ IsIn x locals
-
-pub watched_sets : (old new : Watch) (locals : List ℕ)
-    → IsReady old × IsAlive old
-    → (new.targets ≡ old.targets) × (new.is_safe ≡ old.is_safe)
-    → Sets old.sure new.sure locals
-    → Watches old new (Adds locals)
-watched_sets old new locals (ready, alive) (targets, safe) sets =
-    moves_on _ (stays old (λ _ _ _. Unit) ready λ _ _. tt) (rw targets refl, λ p. sym safe ∙ p)
-      sets.keeps sets.trail
-      λ base _ _ _ _ x p.
-        let now : held base new.sure.trail x ≡ true = grind_qf only (p, alive, sets.is_dead) in
-        elim (either_true (base x) _ now) [
-          | inl from_start ↦ inl (grind_qf only from_start)
-          | inr listed ↦ elim (sets.only x (among x new.sure.trail listed)) [
-            | inl was ↦ inl (grind_qf only (is_among x old.sure.trail was))
-            | inr added ↦ inr added
-          ]
-        ]
-
-all_have : (a b : Assigned) (operands : List Mir.Operand)
-    → AreAmong a b
-    → all (is_assigned a) operands ≡ true
-    → all (is_assigned λ x. not true || b x) operands ≡ true
-all_have _ _ [] _ _ = refl
-all_have a b (Mir.copy x ∷ rest) among p = grind_qf only (p, among x, all_have a b rest among)
-all_have a b (_ ∷ rest) among p = all_have a b rest among p
-
-pub watched_leaf : (old middle new : Watch) (s : Mir.Statement) (locals : List ℕ)
-    → IsReady old × IsAlive old
-    → ReadsLate old middle s
-    → (new.targets ≡ middle.targets) × (new.is_safe ≡ middle.is_safe)
-    → Sets middle.sure new.sure locals
-    → ((sure : Assigned) (x : ℕ) → IsIn x locals → after_leaf s sure x ≡ true)
-    → Watches old new
-        λ around before after. is_nested s ≡ false → AssignsIn everything around before s after
-watched_leaf old middle new s locals (ready, alive) late same sets writes =
-    let read =
-      moves_on {next = middle}
-        (λ _ before after.
-          (after ≡ before)
-          × (is_late s ≡ true → all (is_assigned λ x. not true || before x) (operands_in s) ≡ true))
-        (stays old (λ _ _ _. Unit) ready λ _ _. tt) (rw late.targets refl, late.is_safe)
-        (noted late.notes) (before_same late.notes.trail)
-        λ base _ sound safe _.
-          (same_sure base middle.sure old.sure late.notes.trail late.notes.is_dead,
-            λ is.
-              all_have (is_flagged old.sure.marks) (sure_at base old.sure) (operands_in s)
-                (λ x p. grind_qf only (sound x p)) (late.reads safe is)) in
-    watches_then _ read
-      (watched_sets middle new locals (read.ready, late.notes.is_dead ∙ alive) same sets)
-      λ base _ (is, safe) adds plain. via_leaf plain (grind_qf only safe) λ x p. elim (adds x p) [
-        | inl was ↦ leaf_keeps everything s _ x (sym (λ i. is i x) ∙ was)
-        | inr added ↦ writes _ x added
-      ]
-
--- ## Arms
-
-mod _ (old : Watch) (s : Mir.Statement) (middle last : Watch) (join : Join) (body : Mir.Body)
-    (watched : WatchesBody middle last body) where
-  past_body : (arms : Mir.Arms) (Rest : Finding)
-      → ((around : List Assigned) (before after : Assigned)
-          → Assigns everything around before body after
-          → Rest around before after
-          → AssignsInArms everything around before arms after)
-      → HasLeft old s middle join arms
-      → Watches old last λ around before now. (after : Assigned)
-          → IsKept before after join
-          → AreAmong after now
-          → Rest around before after
-          → AssignsIn everything around before s after
-  past_body _ _ gives left =
-      watches_then _ left.watched watched λ base around earlier arm after kept fewer rest.
-        let same =
-          same_sure base middle.sure old.sure left.trail (left.alive ∙ sym left.was_alive) in
-        earlier after kept (
-          gives _ _ _
-            (with_more
-              (subst (λ it. Assigns everything around it body (sure_at base last.sure)) same arm)
-              fewer)
-            rest)
-
-  pub fits_past : (arms : Mir.Arms) → HasLeft old s middle join arms → Fits last.sure join
-  fits_past _ left = still_fits join watched.keeps watched.trail left.fits
-
-  pub past_arm : (next : Watch) (after_arm : Join) (keys : List ℕ) (rest : Mir.Arms)
-      → HasLeft old s middle join (Mir.arm keys body rest)
-      → Meets last.sure join after_arm
-      → (next.targets ≡ last.targets) × (next.is_safe ≡ last.is_safe)
-      → Undoes last.sure next.sure after_arm.start
-      → HasLeft old s next after_arm rest
-  past_arm next after_arm _ rest left meets (targets, safe) undoes =
-      let so_far =
-        past_body _ (λ around before after. AssignsInArms everything around before rest after)
-          (λ _ _ _. via_next) left in
-      let start = meets.below.start ∙ left.start in
-      let trail = undoes.trail ∙ back_at after_arm.start so_far.trail start in
+pub still_plain :
+    {old new : Core} (id : ℕ) → Follows old new → IsPlainRecord old id → IsPlainRecord new id
+still_plain id follows (own, listed, plain) =
+    let (later, stays, develops) = follows.moves.records id own listed in
+    let was = plain.found in
+    let (node, has_node, lasts, _) = follows.moves.terms.nodes own.instance was.node was.has_node in
+    (later, stays,
       record {
-        trail = trail;
-        was_alive = left.was_alive;
-        alive = undoes.is_dead;
-        start = start;
-        fits = (rw (trail, start) (omega only), rw undoes.keeps.count meets.inside);
-        watched =
-            moves_on _ so_far (rw targets refl, λ p. sym safe ∙ p) undoes.keeps (before_same trail)
-              λ base _ sound _ earlier after kept.
-                earlier after
-                  (λ x p. elim (kept x p) [
-                    | inl was ↦ inl was
-                    | inr it ↦ inr (meets.below.common x it)
-                  ])
-                  λ x p. elim (kept x p) [
-                    | inl was ↦ still_sure base old.sure last.sure left.was_alive so_far.trail x was
-                    | inr it ↦ met base meets sound x it
-                  ];
-      }
+        found = record {
+          node = node;
+          has_node = rw develops.instance has_node;
+          template = was.template;
+          has_template =
+              rw lasts.payload
+                (follows.moves.templates _ was.template was.has_template was.is_decoded);
+          is_decoded = was.is_decoded;
+          code = was.code;
+          has_code = still_at was.template.code follows.moves.codes was.has_code;
+        };
+        has_no_parameters = plain.has_no_parameters;
+        has_no_arguments = rw lasts.arguments plain.has_no_arguments;
+      })
 
-  pub past_last_arm : (final : Watch)
-      → HasLeft old s middle join (Mir.otherwise body)
-      → (final.targets ≡ last.targets) × (final.is_safe ≡ last.is_safe)
-      → Lands last.sure join final.sure
-      → WatchesIn old final s
-  past_last_arm final left (targets, safe) lands =
-      let so_far = past_body _ (λ _ _ _. Unit) (λ _ _ _ arm _. via_last arm) left in
-      let back = back_at join.start so_far.trail left.start in
-      moves_on _ so_far (rw targets refl, λ p. sym safe ∙ p) lands.keeps (rw back at lands.trail)
-        λ base _ sound _ earlier.
-          let found = rw back at (lands.found base sound) in
-          earlier _
-            (λ x p. elim (found x p) [ inl was ↦ inl (grind_qf only was) | inr (it, _) ↦ inr it ])
-            (λ x p. elim (found x p) [
-              | inl was ↦ grind_qf only (held_more base so_far.trail x was)
-              | inr (_, is) ↦ is
-            ])
-            tt
+pub still_can_finish : {old new : Core} {program : Program} (id : ℕ)
+    → Holds old program
+    → Follows old new
+    → CanFinish old id
+    → CanFinish new id
+still_can_finish id held follows (own, listed, inl usable) =
+    let (later, stays, is) = still_ready held follows.moves id (own, listed, usable) in
+    (later, stays, inl is)
+still_can_finish id _ follows (own, listed, inr plain) =
+    let (later, stays, is) = still_plain id follows (own, listed, plain) in (later, stays, inr is)
 
-pub opens_arms : (w : Watch) (s : Mir.Statement) (join : Join) (arms : Mir.Arms)
-    → IsReady w × IsAlive w
-    → (join.start ≡ length w.sure.trail) × (join.is_reached ≡ false) × (join.common ≡ [])
-    → ((around : List Assigned) (before after : Assigned)
-        → AssignsInArms everything around before arms after
-        → AssignsIn everything around before s after)
-    → HasLeft w s w join arms
-opens_arms w _ _ _ (ready, alive) (start, _, empty) gives = record {
-  trail = refl;
-  was_alive = alive;
-  alive = alive;
-  start = start;
-  fits = (omega only start, λ x listed. absurd (subst (IsIn x) empty listed));
-  watched = stays w _ ready λ _ around after _. gives around _ after;
+pub was_finished :
+    {it : Core} {program : Program} (id : ℕ) (own : Record) (code : Code) (callee : Callee)
+    → Holds it program
+    → get_elem? it.records id ≡ some own
+    → ¬ (own.code ≡ no_index)
+    → get_elem? it.codes own.code ≡ some code
+    → StandsFor it.terms it.records id callee
+    → HasBodies it program
+    → IsWalked (lasting_in it) (reading_in it) code program callee
+was_finished {program = program} id own _ callee held listed is_set found stands has =
+    let it = (held.records id own listed).code is_set in
+    let is_code = same_found it.has_code found in
+    let is_own = same_found stands.is_listed listed in
+    rw (← is_code) (it.is_finished (bodies_in program) callee (rw is_own at stands.has_callee) has)
+
+pub can_inline :
+    {it : Core} {program : Program} (term : ℕ) (node : Node) (own : Record) (code : Code)
+    (callee : Callee)
+    → get_elem? it.terms.nodes term ≡ some node
+    → get_elem? it.records node.memo ≡ some own
+    → ¬ (own.code ≡ no_index)
+    → get_elem? it.codes own.code ≡ some code
+    → Holds it program
+    → HasBodies it program
+    → HasKind (graph_of it.terms) term (λ kind. is_callee kind ≡ true)
+    → callee_of it.terms term ≡ some callee
+    → IsWalked (lasting_in it) (reading_in it) code program callee
+can_inline {it} term node own code callee found listed is_set has_code held has
+      (head, has_head, kind) calls =
+    let same = same_found has_head (head_at it.terms term found) in
+    let (other, is_other, has_term) =
+      held.memos term node found (callee_has_record node.kind (rw same at kind))
+        λ unset. omega only (unset, held.are_few, is_below it.records node.memo listed) in
+    let is_own = same_found is_other listed in
+    let placed = (held.records node.memo own listed).placed in
+    let is_callee = same_found (rw (rw is_own at has_term) at placed.calls) calls in
+    was_finished node.memo own code callee held listed is_set has_code
+      (record { own = own; is_listed = listed; has_callee = rw (← is_callee) placed.has_callee })
+      has
+
+still_fixed : {A B C : Type 0} (reader : Maybe Reader)
+    → IfSome reader (λ _. A × B)
+    → C
+    → IfSome reader λ _. A × C
+still_fixed None _ _ = tt
+still_fixed (Some _) it more = (it.0, more)
+
+pub kept_finished :
+    (rest : Rest) (terms : Terms) {old new : Graph} {id : ℕ} {code : Code} {program : Program}
+    → KeepsFinished old new id code
+    → Holds (core rest terms old) program
+    → ((bodies : Bodies) (callee : Callee)
+        → StandsFor terms old.records id callee
+        → HasBodies (core rest terms old) (with_bodies program bodies)
+        → IsWalked
+            (lasting_in (core rest terms old))
+            (reading_in (core rest terms old))
+            code
+            (with_bodies program bodies)
+            callee)
+    → Holds (core rest terms new) program × Follows (core rest terms old) (core rest terms new)
+kept_finished rest terms {old} {id = id} {code} keeps held finished =
+    let (crate_id, read, templates, evaluated, queue) = keeps.others in
+    let (edges, targets, bought, visited) = keeps.links in
+    let own = keeps.own in
+    let before = held.records id own keeps.was in
+    let is_index : ¬ (id ≡ no_index) =
+      λ unset. omega only (unset, held.are_few, is_below old.records id keeps.was) in
+    rw (keeps.records, keeps.codes, crate_id, read, templates, evaluated, queue, edges, targets,
+        bought, visited)
+      (replaces_quietly id own (record own { code = length old.codes }) (old.codes ++ [ code ]) held
+        keeps.was
+        (record {
+          term = refl;
+          instance = refl;
+          shared = λ is. is;
+          explored = λ is. (is, refl, λ usable. usable);
+        },
+          refl)
+        (before_more _ refl)
+        λ moves.
+          let placed = placed_lasts held.are_few moves is_index before.placed in
+          record {
+            placed = record {
+              node = placed.node;
+              has_node = placed.has_node;
+              is_callee = placed.is_callee;
+              points_back = placed.points_back;
+              function = placed.function;
+              has_function = placed.has_function;
+              is_function = placed.is_function;
+              has_template = placed.has_template;
+              callee = placed.callee;
+              has_callee = placed.has_callee;
+              calls = placed.calls;
+            };
+            values = λ usable.
+                let it = values_last held.are_few moves (before.values usable) in
+                record {
+                  found = it.found;
+                  are_inside = it.are_inside;
+                  are_usable = it.are_usable;
+                  are_bounded = it.are_bounded;
+                  are_terms = it.are_terms;
+                  are_filed = it.are_filed;
+                };
+            code = λ _. record {
+              code = code;
+              has_code = at_end old.codes code;
+              is_finished = λ bodies callee is has.
+                  walked_lasts moves.store (extends held.are_few moves) refl (
+                    finished bodies callee
+                      (record { own = own; is_listed = keeps.was; has_callee = is }) has);
+            };
+            was_explored = before.was_explored;
+            is_bought = before.is_bought;
+            fixed = λ usable found.
+                still_fixed found.template.reader
+                  (fixed_lasts held.are_few moves (before.values usable).found (before.fixed usable)
+                    found)
+                  keeps.is_index;
+          })
+
+-- What `finish` finds of a record.
+pub record Found (it : Core) (id : ℕ) (code : Code) : Type 0 where
+  pub own : Record
+  pub is_listed : get_elem? it.records id ≡ some own
+  pub found : HasTemplate it own.instance
+  pub is_code : found.code ≡ code
+  pub is_usable : own.is_usable ≡ true
+
+pub finds_template :
+    (rest : Rest) (terms : Terms) (g : Graph) {program : Program} (id : ℕ) (template : Template)
+    (code : Code)
+    → Holds (core rest terms g) program
+    → IsReadyToWalk terms g.records id
+    → IsTemplateOf terms g id template
+    → get_elem? g.codes template.code ≡ some code
+    → (it : Found (core rest terms g) id code) × (it.found.template ≡ template)
+finds_template _ terms _ id _ _ held (own, listed, usable) of has_code =
+    let is_own = same_found of.has_record listed in
+    let found = ((held.records id own listed).values usable).found in
+    let has_node = looked_up terms own.instance (rw is_own at of.has_node) found.has_node in
+    let same =
+      of.is_only found.template (rw (← same_found found.has_node has_node) found.has_template) in
+    (record {
+      own = own;
+      is_listed = listed;
+      found = found;
+      is_code = same_found found.has_code (rw same has_code);
+      is_usable = usable;
+    },
+      same)
+
+pub has_template_code : (rest : Rest) (terms : Terms) (g : Graph) (id : ℕ) (template : Template)
+    → IsHeld (core rest terms g)
+    → CanFinish (core rest terms g) id
+    → IsTemplateOf terms g id template
+    → template.code < length g.codes
+has_template_code rest terms g id _ it (own, listed, can) of =
+    let found : HasTemplate (core rest terms g) own.instance = elim can [
+      | inl usable ↦ ((it.holds.records id own listed).values usable).found
+      | inr plain ↦ plain.found
+    ] in
+    let is_own = same_found of.has_record listed in
+    let has_node = looked_up terms own.instance (rw is_own at of.has_node) found.has_node in
+    let same =
+      of.is_only found.template (rw (← same_found found.has_node has_node) found.has_template) in
+    rw (← same) (is_below g.codes found.template.code found.has_code)
+
+-- A reader has a parameter.
+pub is_no_reader : {it : Core} {program : Program} {item : ℕ} {template : Template}
+    → IsDecoded it program item template
+    → template.parameter_count ≡ 0
+    → template.reader ≡ None
+is_no_reader {it} {template = template} decoded count = by_reader template.reader decoded.stands
+  where
+    by_reader : (reader : Maybe Reader)
+        → MatchOption reader
+            ((bodies : Bodies) → decoded.seen bodies ≡ bodies)
+            (StandsIn it decoded.id template decoded.seen)
+        → reader ≡ None
+    by_reader None _ = refl
+    by_reader (Some _) stands = absurd (stands.is_generic count)
+
+is_as_written :
+    {it : Core} {program : Program} {item : ℕ} {template : Template}
+    (decoded : IsDecoded it program item template)
+    → template.parameter_count ≡ 0
+    → (bodies : Bodies) → decoded.seen bodies ≡ bodies
+is_as_written decoded count = rw (is_no_reader decoded count) at decoded.stands
+
+pub is_unset : (g : Graph) (id : ℕ) {own other : Record}
+    → get_elem? g.records id ≡ some own
+    → slice_get g.records id ≡ Some other
+    → other.code ≡ no_index
+    → own.code ≡ no_index
+is_unset g id listed there test = rw (same_found listed (found_at g.records id there)) test
+
+pub is_unfixed : {it : Core} {program : Program} {id : ℕ} {code : Code} (found : Found it id code)
+    → Holds it program
+    → found.own.code ≡ no_index
+    → found.found.template.reader ≡ None
+is_unfixed {id = id} found held unset =
+    by_reader found.found.template.reader
+      ((held.records id found.own found.is_listed).fixed found.is_usable found.found)
+  where
+    by_reader : (reader : Maybe Reader)
+        → IfSome reader (λ _. (found.own.is_fixed ≡ true) × ¬ (found.own.code ≡ no_index))
+        → reader ≡ None
+    by_reader None _ = refl
+    by_reader (Some _) fixed = absurd (fixed.1 unset)
+
+-- With no arguments, the template is the function's code.
+pub template_runs :
+    {it : Core} {program : Program} {id : ℕ} {code : Code} (callee : Callee)
+    (found : Found it id code)
+    → Holds it program
+    → function_of it.terms found.own.instance ≡ some callee
+    → callee.generic_args ≡ []
+    → HasBodies it program
+    → IsWalked (lasting_in it) (reading_in it) code program callee
+template_runs {it} {program} {id} callee found held has_callee is_plain has =
+    let template = found.found.template in
+    let decoded = held.templates _ template found.found.has_template found.found.is_decoded in
+    let (_, bound, has_id) =
+      function_means it.terms found.own.instance found.found.node held.table found.found.has_node
+        has_callee in
+    let values = (held.records id found.own found.is_listed).values found.is_usable in
+    let same_node = same_found values.found.has_node found.found.has_node in
+    let same : values.found.template ≡ template =
+      same_found values.found.has_template (rw same_node found.found.has_template) in
+    let arguments = same_found values.are_usable.has_arguments bound in
+    let count : template.parameter_count ≡ 0 =
+      rw (← same) (sym values.are_usable.count ∙ rw (arguments, is_plain)) in
+    let filed = rw found.is_code at (calls_records found.own found.found held values count) in
+    let is_id : callee ≡ plain_callee decoded.id = λ i. record {
+      id = (has_id ∙ or_is it.terms.items _ 0 decoded.has_id) i;
+      generic_args = is_plain i;
+    } in
+    let is_code = same_found decoded.has_code found.found.has_code ∙ found.is_code in
+    let as_is = is_as_written decoded count (bodies_in program) in
+    let closed = rw (count, is_code, as_is) at (decoded.is_template (bodies_in program) has) in
+    rw is_id (
+      closed_template (lasting_in it) it.terms (reading_in it) _ program decoded.id held.table
+        (refl, λ term _ p. is_recorded it.terms term (filed term p)) closed refl
+        (closed.closed_terms refl))
+
+pub if_some {𝓀 𝓁} : {P : Code → Type 𝓀} {Q : Code → Type 𝓁} (it : Maybe Code)
+    → IfSome it P
+    → ((code : Code) → P code → Q code)
+    → IfSome it Q
+if_some (Some code) holds implies = implies code holds
+if_some None _ _ = tt
+
+pub stood_for : {old new : Core} {program : Program} {id : ℕ} {callee : Callee}
+    → Holds old program
+    → Follows old new
+    → new.records ≡ old.records
+    → (own : Record) → get_elem? old.records id ≡ some own
+    → StandsFor new.terms new.records id callee
+    → StandsFor old.terms old.records id callee
+stood_for {id = id} held follows same own listed stands =
+    let placed = (held.records id own listed).placed in
+    let is_own : stands.own ≡ own = same_found stands.is_listed (rw same listed) in
+    let is_callee =
+      same_found (still_function follows.moves.terms.graph own.instance placed.has_callee)
+        (rw is_own at stands.has_callee) in
+    record { own = own; is_listed = listed; has_callee = rw (← is_callee) placed.has_callee }
+
+pub is_set_to_recall :
+    (rest : Rest) (b : Builder) ⦃valid-b_terms : IsValidTerms b.terms⦄ (g : Graph) (id : ℕ)
+    (code : Code)
+    → let it = core rest b.terms g in
+      rest.store ≡ b.store
+      → IsHeld it
+      → LastsWhole it
+      → Found it id code
+      → IsSetToRecall b g id code
+is_set_to_recall rest b g id code store held whole it = record {
+  own = it.own;
+  is_listed = it.is_listed;
+  function = it.found.node;
+  has_function = it.found.has_node;
+  recorded = λ _.
+      let values = (held.holds.records id it.own it.is_listed).values it.is_usable in
+      let same_node = same_found values.found.has_node it.found.has_node in
+      let same : values.found.template ≡ it.found.template =
+        same_found values.found.has_template (rw same_node it.found.has_template) in
+      let is_code : values.found.code ≡ code =
+        same_found values.found.has_code (rw same it.found.has_code) ∙ it.is_code in
+      let all = rw (is_code, whole, store) at values.are_usable in
+      let decoded = held.holds.templates _ _ it.found.has_template it.found.is_decoded in
+      let (bodies, _, read) = with_own_bodies held.holds in
+      let is_decoded = same_found decoded.has_code it.found.has_code ∙ it.is_code in
+      let terms = rw (is_decoded, whole, store) at (decoded.is_template bodies read).terms_in in
+      record {
+        list_fits = all.are_inside.0;
+        values_fit = values.are_inside;
+        as_many = sym (long_within g.evaluated it.own.values values.are_inside.0) ∙ all.has_each;
+        are_terms = λ term listed.
+            omega only (terms term listed, long_graph b.terms, (of_Terms b.terms).counted);
+      };
 }
 
--- ## Blocks and loops
+is_in_listing : (store : Tables-Store) (code : Code)
+    → HoldsOfRows store.instructions code
+        λ row. IsIn (instruction_of row) (listing_of (tables_of store) (code_of code))
+is_in_listing store code position row (low, high) there =
+    let rows = map instruction_of store.instructions in
+    rw (← or_is rows position blank (mapped_at instruction_of store.instructions position there))
+      (in_mapped (λ index. get_or rows index blank) _ _ position low high)
 
-opened_ready : (old now : Watch) (is_reached : Bool) → IsOpened old now is_reached → IsReady now
-opened_ready old _ _ it =
-    rw (it.sure, it.targets) (it.ready.0,
-        each_pushed (Fits old.sure) old.targets it.ready.1 it.join
-          (omega only it.start, λ x listed. absurd (subst (IsIn x) it.empty listed)))
+pub are_measured : (it : Core) {declarations : Declarations} (code : Code)
+    → IsSpelled (store_in it) (reading_in it) code declarations
+    → HoldsOfRows it.rest.store.instructions code (IsMeasured it.terms)
+are_measured it code spelled position row range there =
+    let given = spelled.is_code.is_listing in
+    let listed = is_in_listing it.rest.store code position row range there in
+    let inside = λ (term : ℕ) (own : Concrete) (has : value_of it.terms term ≡ some own).
+      rw (long_graph it.terms) at (value_inside closed (graph_of it.terms) term has) in
+    (λ is. let (own, has) = storage_has_type given _ listed is in inside row.c own has,
+      λ gives. let (own, has) = value_has_type given _ listed gives in inside row.ty own has)
 
-pub ready_inside :
-    (old : Watch) (s : Mir.Statement) (now : Watch) (inner : Mir.Body) (awaited : Awaited)
-    → IsAwaited old s now inner awaited
-    → IsReady now
-ready_inside _ _ _ _ Awaited.Storage it = it.0
-ready_inside old _ now _ Awaited.Block it = opened_ready old now false it.1
-ready_inside old _ now _ Awaited.Loop it = opened_ready old now true it.1
-ready_inside _ _ _ _ (Awaited.Arm _) it = it.1.watched.ready
-ready_inside _ _ _ _ (Awaited.LastArm _) it = it.watched.ready
+pub call_records : (it : Core) (g : Graph) {declarations : Declarations} (code : Code)
+    → IsIndexed it.terms g
+    → IsSpelled (store_in it) (reading_in it) code declarations
+    → HoldsOfRows it.rest.store.instructions code (CallsRecord it.terms (length g.records))
+call_records it g code indexed spelled position row range there is =
+    let listed = is_in_listing it.rest.store code position row range there in
+    let (_, has) = call_has_callee spelled.is_code.is_listing _ listed is in
+    let ((node, found, kind, is_set), _) = was_recorded it.terms row.c has in
+    let (_, filed, _) = indexed.memos row.c node found kind is_set in
+    (node, found, kind, is_below g.records node.memo filed)
 
-pub fits_landed : (w : Watch) (rest : List Join) (landed : Join)
-    → IsReady w
-    → w.targets ≡ rest ++ [ landed ]
-    → IsInside w.sure × Fits w.sure landed
-fits_landed _ rest landed ready is = (ready.0, ready.1 landed (rw is (last_is_in rest landed)))
+row_is_listed : (store : Tables-Store) (code : Code) (position : ℕ) (row : Instruction)
+    → (code.instructions.start ≤ position)
+      × (position < code.instructions.start + code.instructions.len)
+    → get_elem? store.instructions position ≡ some row
+    → get_or
+        (listing_of (tables_of store) (code_of code))
+        (position - code.instructions.start)
+        blank
+      ≡ instruction_of row
+row_is_listed store code position row (low, high) there =
+    let span = code.instructions in
+    let rows = map instruction_of store.instructions in
+    let here = position - span.start in
+    let place : span.start + here ≡ position = omega only low in
+    or_at_index (λ index. get_or rows index blank) blank span.start span.len here
+      (omega only (low, high))
+    ∙ rw place
+        (or_is rows position blank (mapped_at instruction_of store.instructions position there))
 
-mod _ (old inside last final : Watch) (body : Mir.Body) (is_reached : Bool) (landed : Join)
-    (inner : WatchesBody inside last body) (opens : IsOpened old inside is_reached)
-    (closes : (last.targets ≡ final.targets ++ [ landed ]) × (final.is_safe ≡ last.is_safe)) where
-  closed :
-      Each IsBelow final.targets old.targets × (take landed.start last.sure.trail ≡ old.sure.trail)
-  closed =
-      let (front, own, is, early, late) =
-        each_last IsBelow final.targets landed _ (rw (closes.0, opens.targets) at inner.fewer) in
-      let (same_front, same_last) = same_ends old.targets front opens.join own is in
-      (rw same_front early,
-        back_at landed.start (rw opens.sure at inner.trail)
-          (late.start ∙ rw (← same_last) opens.start))
+pub have_leaves :
+    {declarations : Declarations} {reading : Reading} (store : Tables-Store) (code : Code)
+    → IsSpelled (tables_of store) reading code declarations
+    → HoldsOfRows store.instructions code λ it. it.op ≡ Op.Other → it.c < length store.others
+have_leaves store code spelled position row range there is =
+    let here = position - code.instructions.start in
+    let same = row_is_listed store code position row range there in
+    let complete = (is_readable spelled.is_code spelled.tidy spelled.is_small).rows here in
+    let leaf = (rw same at complete.leaf) (ap op_of is) in
+    omega only (is_below (tables_of store).others row.c leaf.is_listed, length-map store.others _)
 
-  around_body : (P : Finding)
-      → Keeps last.sure final.sure
-      → IsBefore old.sure.trail final.sure.trail
-      → ((base : Assigned) (around : List Assigned)
-          → IsSound base last.sure
-          → ((promise : Assigned)
-              → IsKept (held base old.sure.trail) promise landed
-              → Assigns everything
-                  (promise ∷ around)
-                  (sure_at base old.sure)
-                  body
-                  (sure_at base last.sure))
-          → P around (sure_at base old.sure) (sure_at base final.sure))
-      → Watches old final P
-  around_body _ keeps trail gives =
-      let same = opens.sure in
-      let ready = opens.ready in
-      let so_far : Keeps old.sure last.sure = rw same at inner.keeps in
-      record {
-        was_ready = ready;
-        ready =
-            ready_again old last final (ready, inner.ready) closed.0
-              (λ join listed. rw closes.0 (in_front _ [ landed ] join listed)) keeps trail;
-        is_safe = λ p. sym opens.is_safe ∙ inner.is_safe (sym closes.1 ∙ p);
-        keeps = keeps_then so_far keeps;
-        trail = trail;
-        fewer = closed.0;
-        finds = λ base sound promised kept is_safe.
-            gives base _ (so_far.sound base sound) λ promise own.
-              rw (reverse-append promised [ promise ], same) at
-                (inner.finds base (rw same sound) (promised ++ [ promise ])
-                  (rw (closes.0, same)
-                    (each_next (IsKept (held base old.sure.trail)) promised final.targets kept own))
-                  (sym closes.1 ∙ is_safe));
-      }
+pub have_arms :
+    {declarations stocked : Declarations} {graph : Meaning.Graph} {reading : Reading}
+    (store : Tables-Store) (code : Code)
+    → IsSpelled (tables_of store) reading code declarations
+    → IsStock stocked graph store
+    → HoldsOfRows store.instructions code
+        λ it. it.op ≡ Op.Switch → HasArms (tables_of store) it.c it.b
+have_arms store code spelled stock position row range there is =
+    let here = position - code.instructions.start in
+    let same = row_is_listed store code position row range there in
+    let complete = (is_readable spelled.is_code spelled.tidy spelled.is_small).rows here in
+    let kind = ap op_of is in
+    by_cases (ltb 0 row.c) (λ p. ((rw same at complete.arms) kind).1 (grind_qf only p))
+      λ p.
+        let first : row.c ≡ 0 = grind_qf only p in
+        let count = (rw same at complete.tests) kind first in
+        record {
+          counted = (omega only count, λ _. count);
+          listed =
+              rw (first, count)
+                (elim [
+                  | zero ↦ λ _. (_, stock.stocked.cond_keys.0,
+                      inl (is_below store.keys 0 stock.stocked.cond_keys.1),
+                      λ never. absurd (omega only never))
+                  | suc zero ↦ λ _. (_, stock.stocked.cond_last, inr refl, λ _. refl)
+                  | suc (suc _) ↦ λ never. absurd (omega only never)
+                ]);
+        }
 
-  pub watched_block : Lands last.sure landed final.sure → WatchesIn old final (Mir.block body)
-  watched_block lands =
-      let so_far : IsBefore old.sure.trail last.sure.trail = rw opens.sure at inner.trail in
-      around_body _ lands.keeps (rw closed.1 at lands.trail) λ base _ sound inner_at.
-        let found = rw closed.1 at (lands.found base sound) in
-        via_block (
-          with_more
-            (inner_at _ λ x p. elim (found x p) [ inl was ↦ inl was | inr (it, _) ↦ inr it ])
-            λ x p. elim (found x p) [
-              | inl was ↦ grind_qf only (held_more base so_far x was)
-              | inr (_, is) ↦ is
-            ])
+pub no_arguments :
+    {it : Core} {program : Program} (id : ℕ) (own : Record) (node : Node) (callee : Callee)
+    → Holds it program
+    → get_elem? it.records id ≡ some own
+    → get_elem? it.terms.nodes own.instance ≡ some node
+    → node.arguments.len ≡ 0
+    → function_of it.terms own.instance ≡ some callee
+    → callee.generic_args ≡ []
+no_arguments {it} _ own node callee held _ found is_empty has_callee =
+    let (_, bound, _) = function_means it.terms own.instance node held.table found has_callee in
+    nil_from_length callee.generic_args
+      (argument_count it.terms own.instance node held.table found bound ∙ is_empty)
 
-  pub watched_loop :
-      final.sure ≡ record last.sure { is_dead = true } → WatchesIn old final (Mir.loop body)
-  watched_loop is =
-      let so_far : IsBefore old.sure.trail last.sure.trail = rw opens.sure at inner.trail in
-      let alive = opens.alive in
-      around_body _ (rw is (record { count = refl; inside = λ p. p; sound = λ _ p. p }))
-        (rw is so_far)
-        λ base _ _ inner_at.
-          via_loop
-            (with_more (inner_at (sure_at base old.sure) λ _ p. inl (grind_qf only (p, alive)))
-              (still_sure base old.sure last.sure alive so_far))
-            λ _ p. p
+pub has_arguments : {it : Core} {program : Program} (instance : ℕ) (node : Node) (callee : Callee)
+    → Holds it program
+    → get_elem? it.terms.nodes instance ≡ some node
+    → ¬ (node.arguments.len ≡ 0)
+    → function_of it.terms instance ≡ some callee
+    → ¬ (callee.generic_args ≡ [])
+has_arguments {it} instance node _ held found some_arguments has_callee is_empty =
+    let (_, bound, _) = function_means it.terms instance node held.table found has_callee in
+    some_arguments
+      (sym (argument_count it.terms instance node held.table found bound) ∙ ap length is_empty)
 
--- ## Exits
+pub knows_next :
+    (lists : List ℕ) (listed : Span) (evaluated : List ℕ) (values : Span) (known : List ℕ)
+    (count term value : ℕ)
+    → (count < listed.len) × (term < length known)
+    → (get_or lists (listed.start + count) 0 ≡ term)
+      × (get_elem? (within evaluated values) count ≡ some value)
+    → AreKnown lists listed evaluated values known count
+    → AreKnown lists listed evaluated values (set known term value) (count + 1)
+knows_next lists listed _ _ known count term value (inside, has_place) (is_term, is_value) are index
+      early =
+    let own = get_or lists (listed.start + index) 0 in
+    by_test (eqb own term)
+      (λ equal.
+        let same : own ≡ term = grind_qf only equal in
+        rw (same, length-set known term value, get_or-set_same known term value 0 has_place)
+          (has_place, count, inside, is_term, is_value))
+      λ differs.
+        let other : ¬ (term ≡ own) = grind_qf only differs in
+        let before : ¬ (index ≡ count) = λ here. other (rw here (sym is_term)) in
+        rw (length-set known term value, get_or-set-ne known term own value 0 other)
+          (are index (omega only (early, before)))
 
-abbrev pub Reaches : (old new : List Join) (depth : ℕ) → (Join → Join → Type 0) → Type 0
-Reaches old new depth Meets =
-    ((new ≡ old) × (length old ≤ depth))
-    ⊎ ((depth < length old)
-        × (own : Join) × (after : Join) × (get_elem? old (length old - depth - 1) ≡ some own)
-        × Meets own after
-        × (new ≡ set old (length old - depth - 1) after))
+pub knows_more :
+    (lists : List ℕ) (listed : Span) (evaluated : List ℕ) (values : Span) (known more : List ℕ)
+    (count : ℕ)
+    → AreKnown lists listed evaluated values known count
+    → AreKnown lists listed evaluated values (known ++ more) count
+knows_more _ _ _ _ known more _ are index early =
+    let (has_place, other, inside, same, found) = are index early in
+    (omega only (has_place, length-append known more), other, inside, same,
+      rw (get_or-append known more 0 _ has_place) found)
 
-pub watched_exit : (old new : Watch) (depth : ℕ)
-    → IsReady old × IsAlive old
-    → (new.sure ≡ record old.sure { is_dead = true }) × (new.is_safe ≡ old.is_safe)
-    → Reaches old.targets new.targets depth (Meets old.sure)
-    → WatchesIn old new (Mir.exit depth)
-watched_exit old new depth (ready, alive) (is, safe) how =
-    let targets = old.targets in
+pub still_known :
+    (rest : Rest) (b : Builder) (environment : Maybe Environment) (known : List ℕ)
+    (listed values : Span) {old new : Graph}
+    → Retargets old new
+    → cut rest.lasting (tables_of b.store) ≡ tables_of b.store
+    → IfSome environment (λ _. AreKnown b.store.lists listed old.evaluated values known listed.len)
+    → IfSome environment λ _.
+      AreKnown
+        (cut rest.lasting (tables_of b.store)).lists
+        listed new.evaluated values known listed.len
+still_known rest b _ _ _ _ linked whole are =
+    rw (whole, ap (λ (it : Core). it.evaluated) (linked.is rest b.terms)) are
+
+pub can_walk :
+    (old : Core) (b : Builder) (rest : Rest) (g : Graph) (w : Walker) {program : Program} {id : ℕ}
+    {code : Code} (environment : Maybe Environment) (callee : Callee) (it : Found old id code)
+    → it.own.code ≡ no_index
+    → Holds old program
+    → Follows old (core rest b.terms g)
+    → function_of old.terms it.own.instance ≡ some callee
+    → IfSome environment (λ _.
+      AreKnown
+        (lasting_in (core rest b.terms g)).lists
+        code.terms g.evaluated it.own.values w.known code.terms.len)
+    → (w.sleeps ≡ code.sleeps) × (w.asks ≡ code.asks)
+    → MatchOption environment
+        (callee.generic_args ≡ [])
+        (λ at. (at.stamp ≡ it.own.instance) × ¬ (callee.generic_args ≡ []))
+    → CanWalk b rest g w code environment program callee
+unfolding template_stays
+can_walk _ _ _ _ _ {id = id} _ _ it unset held follows has_callee known sleeps environment =
     record {
-      was_ready = ready;
-      ready = rw is (ready.0,
-          elim how [
-            | inl (same, _) ↦ rw same ready.1
-            | inr (_, own, after, found, meets, same) ↦ rw same (
-                each_set (Fits old.sure) targets ready.1 _ after
-                  (rw meets.below.start (ready.1 own (in_at targets _ found)).0, meets.inside))
-          ]);
-      is_safe = λ p. sym safe ∙ p;
-      keeps = rw is (record { count = refl; inside = λ p. p; sound = λ _ p. p });
-      trail = rw is (is_itself old.sure.trail);
-      fewer = elim how [
-        | inl (same, _) ↦ rw same (each_itself IsBelow below_itself targets)
-        | inr (_, own, after, found, meets, same) ↦
-            rw same (below_set targets _ own after found meets.below)
-      ];
-      finds = λ base sound promised kept _.
-          via_exit {around = reverse promised} {before = sure_at base old.sure} λ there has x p.
-            let size = each_long (IsKept (held base old.sure.trail)) promised new.targets kept in
-            elim how [
-              | inl (same, beyond) ↦ absurd (
-                  omega only (beyond, is_below (reverse promised) depth has,
-                    length-reverse promised, rw same at size))
-              | inr (inside, _, after, _, meets, same) ↦
-                  let long : length promised ≡ length targets =
-                    rw same at size ∙ length-set targets _ after in
-                  let index = length targets - depth - 1 in
-                  elim (each_at (IsKept (held base old.sure.trail)) promised
-                    (set targets index after) index (rw same at kept)
-                    (rw long at ((from_the_end promised depth (omega only (inside, long))).1 has))
-                    (at_set targets index after (omega only inside)) x p) [
-                      | inl was ↦ grind_qf only was
-                      | inr it ↦ met base meets sound x it
-                    ]
-            ];
+      own = it.own;
+      has_callee = still_function follows.moves.terms.graph it.own.instance has_callee;
+      found = template_stays held.are_few follows.moves it.found;
+      is_template = it.is_code;
+      is_plain = is_unfixed it held unset;
+      values =
+          values_last held.are_few follows.moves
+            ((held.records id it.own it.is_listed).values it.is_usable);
+      known = known;
+      sleeps = sleeps;
+      has_environment = environment;
     }
-
--- ## The whole body
-
-pub safe_by_walk : {is_watched : List Bool} {count : ℕ} {old new : Watch} {body : Mir.Body}
-    → Walks old new body true
-    → IsSound (exempt is_watched count) old.sure
-    → IsSafe is_watched count body
-safe_by_walk {is_watched} {count} walks sound =
-    let (_, after, among, assigns) = walks.finds (exempt is_watched count) sound refl in
-    (marked is_watched, within (marked is_watched) after, λ _ p. p,
-      only_watched (marked is_watched) _ assigns λ x. grind_qf only (among x))

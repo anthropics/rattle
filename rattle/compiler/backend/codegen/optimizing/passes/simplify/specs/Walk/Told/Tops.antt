@@ -1,176 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the rules for the top bits of masks find: words of masks, the lines before a line that
--- stands for another, and what a number of top bits says.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use Mask, lane, per, result, total
-from Rattle.machine.specs.Sizes use width
+-- What the rule for the sum of a word's bytes finds: lanes of 16 bits added up, words of bytes, and
+-- the distances between bytes.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.lanes_theory.specs.Lane use result, total
+from Rattle.lanes_theory.specs.Lemmas.Folds.ByteSums use byte_sum, word_sum
 from Rattle.machine.types use Width
 from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use BinOp, Cond, LaneOp, Operand, Test-Type as Test, VectorOp
-from Rattle.simplify.specs.Walk.Conditions use KeptTest
-from Rattle.simplify.specs.Walk.Known use Ordered, k_of
-from Rattle.simplify.specs.Walk.Reading use lanes_word
+from Rattle.mid.types use BinOp, Cond, LaneOp, Operand, VectorOp
 from Rattle.simplify.specs.Walk.Told use
-    Both, Has, Held, Holding, Live, Open, Stepped, ToldAt, Valued, WalkOk, out_of, values_of, widen
-from Rattle.simplify.specs.Walk.Told.Units use Anywhere, Under_scope, Wherever
-from Rattle.simplify.specs.Walk.Values use KnownIs
+    Both, Has, Holding, Live, Stepped, ToldAt, Valued, WalkOk, Word, out_of
+from Rattle.simplify.specs.Walk.Told.Units use Anywhere, Defined, Under_scope, Wherever
 from Rattle.simplify.types use
-    values-known-Known as Known, walk-lanes-Line as Line, walk-state-Dest as Dest,
+    walk-lanes-Line as Line, walk-lanes-widths-totals-Bytes as Bytes, walk-state-Dest as Dest,
     walk-state-Walk as Walk
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Exact
-from Rattle.walk_theory.specs.Facts use AllHold, Fact, Meets, Names
-from Rattle.walk_theory.specs.Leaves use Under
-from Rattle.wide_run.specs.Run use Floats, Mem
-from RattleLemmas.Bits use count_ones
-from RattleLemmas.Widths use bits, w64
-from RattleLemmas.Words use sign_bit, truncate
-from std.Bool use Bool, false, not
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option
+from Rattle.walk_theory.specs.Facts use Fact
+from RattleLemmas.Widths use w16
+from RattleLemmas.Words use truncate
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use Bool, cond
+from std.List use List
+from std.Option use Option, Option as Maybe, none, some
 from std.Path use ◌≡◌
 
--- A line that was written: under the facts of the rule its register reads what the line gives.
-pub record LineIn (w w' : Walk) (dest : Dest) (l : Line) (r : Operand) : Type 0 where
-  pub valued : Valued w w' dest (Both l.lhs l.rhs) (lanes_word l) r
-  pub says :
-      (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
-      (op : Open sc (out_of w) dest) (pre : Both l.lhs l.rhs fs sc) (area : ℕ) (ρ τ : Regs)
-      (ε : Names) (m : Mem)
-      → AllHold area ρ τ ε m (valued.gave whole fs sc told op pre).facts
-      → operand τ r ≡ result m.space.floats l.op l.w (operand τ l.lhs) (operand τ l.rhs)
+-- the line adds lanes of 16 bits
+abbrev pub SumOf : Walk → Operand → Option Line → Type 0
+SumOf w a Option.none = Unit {0}
+SumOf w a (Option.some l) =
+    Defined w a (Option.some l) × (l.op ≡ LaneOp.Each BinOp.Add) × (l.w ≡ Width.W16)
 
--- the word of the line meets this, whatever it reads
-abbrev pub AlwaysMet : Line → Option Known → Type 0
-AlwaysMet l Option.none = Unit {0}
-AlwaysMet l (Option.some k) =
-    Ordered (k_of k) × ((φ : Floats) (x y : ℕ) → Meets (k_of k) (result φ l.op l.w x y))
-
-abbrev pub IsMask : Walk → Operand → Width → Type 0
-IsMask w a u = Anywhere w (Holding a) λ area ρ m. Mask u (operand ρ a)
-
--- a mask that a line wrote, which so is a word
-abbrev pub WordMask : Walk → Operand → Width → Type 0
-WordMask w a u = Wherever w (Holding a) λ area ρ m. Mask u (operand ρ a) × (operand ρ a < 2 ^ 64)
-
--- the line asks whether 0 is above each lane of a mask of the width
-pub record MaskIs (w : Walk) (l : Line) : Type 0 where
-  pub op : l.op ≡ LaneOp.Test Cond.Sgt
-  pub k : Known
-  pub known : KnownIs k (values_of w) l.lhs
-  pub exact : Exact (k_of k)
-  pub zero : k.lo ≡ 0
-  pub mask : WordMask w l.rhs l.w
-
--- the lanes of a have the top bits of the lanes of the operand
-abbrev pub SignsFrom : Walk → Operand → Width → Option Operand → Type 0
-SignsFrom w a u Option.none = Unit {0}
-SignsFrom w a u (Option.some o) =
+-- a is o with its own lanes from bit n on added to it
+abbrev pub Unfolded : Walk → Operand → ℕ → Option Operand → Type 0
+Unfolded w a n Option.none = Unit {0}
+Unfolded w a n (Option.some o) =
     Under_scope w a o
-    × Anywhere w (Holding a) λ area ρ m.
-      (i : ℕ)
-      → i < per u
-      → sign_bit (width u) (lane u (operand ρ a) i) ≡ sign_bit (width u) (lane u (operand ρ o) i)
+    × Wherever w (Holding a) λ area ρ m.
+      operand ρ a
+      ≡ result m.space.floats (LaneOp.Each BinOp.Add) Width.W16 (operand ρ o)
+          (result m.space.floats (LaneOp.Vector VectorOp.Shr) Width.W64 (operand ρ o) n)
 
--- the lanes of a have the opposite top bits
-abbrev pub FlipsOf : Walk → Operand → Width → Option Operand → Type 0
-FlipsOf w a u Option.none = Unit {0}
-FlipsOf w a u (Option.some o) =
-    Under_scope w a o
-    × Anywhere w (Holding a) λ area ρ m.
-      (i : ℕ)
-      → i < per u
-      → sign_bit (width u) (lane u (operand ρ a) i)
-        ≡ not (sign_bit (width u) (lane u (operand ρ o) i))
+-- the line chooses among bytes
+abbrev pub ChosenBy : Walk → Cond → Operand → Option Line → Type 0
+ChosenBy w k a Option.none = Unit {0}
+ChosenBy w k a (Option.some l) =
+    Defined w a (Option.some l) × (l.op ≡ LaneOp.Choose k) × (l.w ≡ Width.W8)
 
--- both lines take top bits, and those of the second are the opposite
-abbrev pub OppositeIf : Walk → Line → Option Line → Type 0
-OppositeIf w l Option.none = Unit {0}
-OppositeIf w l (Option.some l') =
-    (l.op ≡ LaneOp.Vector VectorOp.Tops)
-    × (l'.w ≡ l.w)
-    × FlipsOf w l.lhs l.w (Option.some l'.lhs)
-    × FlipsOf w l.rhs l.w (Option.some l'.rhs)
+-- a holds the distances between the bytes of the two operands of the line
+abbrev pub Apart : Walk → Operand → Option Line → Type 0
+Apart w a Option.none = Unit {0}
+Apart w a (Option.some l) =
+    Under_scope w a l.lhs
+    × Under_scope w a l.rhs
+    × Wherever w (Holding a) λ area ρ m.
+      byte_sum (operand ρ a)
+      ≡ result m.space.floats (LaneOp.Vector VectorOp.SumAbs) Width.W8 (operand ρ l.lhs)
+          (operand ρ l.rhs)
 
--- the lines before l', which stands for l: any rule that gives the word of l' next gives the word
--- of l
-pub record WeighedAs (w w' : Walk) (l l' : Line) : Type 0 where
+-- what an index past the end of a list of operands reads
+abbrev pub no_operand : Operand
+no_operand = Operand.Reg record { id = 0 }
+
+-- the sum of the bytes of the first n words of the list
+abbrev pub bytes_of : List Operand → ℕ → Regs → ℕ
+bytes_of ws n ρ = total n λ k. byte_sum (operand ρ (get_or ws k no_operand))
+
+-- the line that adds two words
+abbrev pub add_line : Operand → Operand → Line
+add_line a b = record { op = LaneOp.Each BinOp.Add; w = Width.W64; lhs = a; rhs = b }
+
+-- o is in scope wherever P is told
+abbrev pub Within : Walk → (List Fact → (ℕ → Bool) → Type 0) → Operand → Type 0
+Within w P o =
+    Live (out_of w) o × ((fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w → P fs sc → Has sc o)
+
+-- the words of b are in scope, and the sum of their bytes is that of the two operands' lanes, cut
+-- to 16 bits
+pub record Listed (w : Walk) (low high : Operand) (b : Bytes) : Type 0 where
+  pub some_left : 0 < b.len
+  pub few : b.len ≤ 8
+  pub size : length b.words ≡ 8
+  pub each : (k : ℕ) → k < b.len → Within w (Both low high) (get_or b.words k no_operand)
+  pub sum : Wherever w (Both low high) λ area ρ m.
+      truncate w16 (word_sum (operand ρ low) (operand ρ high))
+      ≡ truncate w16 (bytes_of b.words b.len ρ)
+
+-- What the walk down the sums has found: the words of f, and what is left in a and b.
+pub record Listing (w : Walk) (low high a b : Operand) (f : Bytes) : Type 0 where
+  pub few : f.len ≤ 8
+  pub size : length f.words ≡ 8
+  pub left : Within w (Both low high) a
+  pub right : Within w (Both low high) b
+  pub each : (k : ℕ) → k < f.len → Within w (Both low high) (get_or f.words k no_operand)
+  pub sum : Wherever w (Both low high) λ area ρ m.
+      truncate w16 (word_sum (operand ρ low) (operand ρ high))
+      ≡ truncate w16 (word_sum (operand ρ a) (operand ρ b) + bytes_of f.words f.len ρ)
+
+-- the word v, where z holds 0
+abbrev pub when_zero : Operand → Regs → ℕ → Maybe ℕ
+when_zero z ρ v = cond (eqb (operand ρ z) 0) (some v) none
+
+-- the total of a word of bytes
+abbrev pub total_word : Operand → Operand → Word
+total_word a z area ρ m = when_zero z ρ (byte_sum (operand ρ a))
+
+-- the lines from w to w' may stand before any rule that gives q from Q: together they give p from P
+pub record Before (w w' : Walk) (P Q : List Fact → (ℕ → Bool) → Type 0) (p q : Word) : Type 0 where
   pub ok : WalkOk w'
   pub stepped : Stepped w w'
-  pub left : Live (out_of w') l'.lhs
-  pub right : Live (out_of w') l'.rhs
-  pub next : (w'' : Walk) (dest : Dest) (r : Operand)
-      → Valued w' w'' dest (Both l'.lhs l'.rhs) (lanes_word l') r
-      → Valued w w'' dest (Both l.lhs l.rhs) (lanes_word l) r
+  pub next :
+      (w'' : Walk) (dest : Dest) (r : Operand) → Valued w' w'' dest Q q r → Valued w w'' dest P p r
 
-abbrev pub Weighed : Walk → Walk → Line → Option Line → Type 0
-Weighed w w' l Option.none = w' ≡ w
-Weighed w w' l (Option.some l') = WeighedAs w w' l l'
+-- a has the word of o
+abbrev pub MovedFrom : Walk → Operand → Option Operand → Type 0
+MovedFrom w a Option.none = Unit {0}
+MovedFrom w a (Option.some o) =
+    Under_scope w a o
+    × Wherever w (Holding a) (λ area ρ m. operand ρ a ≡ operand ρ o)
+    × Anywhere w (Holding a) λ area ρ m. operand ρ a ≡ operand ρ o
 
--- Lines that only run. Where P stands before them the operands rs stand after them, and S holds of
--- each state that has their facts and those before them.
-pub record Ran (w w' : Walk) (P : List Fact → (ℕ → Bool) → Type 0) (rs : List Operand)
-    (S : Regs → Mem → Type 0) : Type 0 where
-  pub ok : WalkOk w'
-  pub stepped : Stepped w w'
-  pub indexes : All (Live (out_of w')) rs
-  pub gave : (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
-      → ToldAt fs sc w
-      → P fs sc
-      → (G : Held fs sc w w') × All (Has (widen sc G.lines)) rs
-        × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
-            → Under (G.facts ++ fs) area ρ ρ' ε m
-            → S ρ' m)
+-- the first words of f are in scope
+abbrev pub Words : Bytes → List Fact → (ℕ → Bool) → Type 0
+Words f fs sc = (k : ℕ) → k < f.len → Has sc (get_or f.words k no_operand)
 
-abbrev pub no_state : Regs → Mem → Type 0
-no_state ρ m = Unit {0}
+-- the sum of their bytes, cut to 16 bits
+abbrev pub words_word : Bytes → Word
+words_word f area ρ m = some (truncate w16 (bytes_of f.words f.len ρ))
 
--- n has at most k bits, and the lanes of both words with the count of its set bits add up to 0
--- modulo a lane
-abbrev pub Counts : Width → ℕ → ℕ → ℕ → ℕ → Type 0
-Counts u k n x y =
-    (n < 2 ^ k)
-    × ((total (per u) (lane u x) + total (per u) (lane u y) + count_ones n) % 2 ^ bits (width u)
-        ≡ 0)
+abbrev pub low_word : Operand → Word
+low_word o area ρ m = some (truncate w16 (operand ρ o))
 
--- n has at most k bits, both words are masks, and they are 0 exactly where n is
-abbrev pub NoneOf : Width → ℕ → ℕ → ℕ → ℕ → Type 0
-NoneOf u k n x y =
-    (n < 2 ^ k)
-    × Mask u x
-    × Mask u y
-    × ((n ≡ 0) → (truncate w64 x ≡ 0) × (truncate w64 y ≡ 0))
-    × ((truncate w64 x ≡ 0) → (truncate w64 y ≡ 0) → n ≡ 0)
-
--- n has at most k bits, both words are masks, and they are all ones exactly where n has all k bits
-abbrev pub AllOf : Width → ℕ → ℕ → ℕ → ℕ → Type 0
-AllOf u k n x y =
-    (n < 2 ^ k)
-    × Mask u x
-    × Mask u y
-    × ((n ≡ 2 ^ k - 1) → (truncate w64 x ≡ 2 ^ 64 - 1) × (truncate w64 y ≡ 2 ^ 64 - 1))
-    × ((truncate w64 x ≡ 2 ^ 64 - 1) → (truncate w64 y ≡ 2 ^ 64 - 1) → n ≡ 2 ^ k - 1)
-
-abbrev pub add_op : LaneOp
-add_op = LaneOp.Each BinOp.Add
-
-abbrev pub or_op : LaneOp
-or_op = LaneOp.Each BinOp.Or
-
-abbrev pub and_op : LaneOp
-and_op = LaneOp.Each BinOp.And
-
--- what two words say of the number n, by the operation that joins such words
-abbrev pub Stands : LaneOp → Width → ℕ → ℕ → ℕ → ℕ → Type 0
-Stands by u k n x y =
-    ((by ≡ add_op) → Counts u k n x y)
-    × ((by ≡ or_op) → NoneOf u k n x y)
-    × ((by ≡ and_op) → AllOf u k n x y)
-
--- the test that may stand for t, or lines that only ran
-abbrev pub Asked : Walk → Walk → Test → Option Test → Type 0
-Asked w w' t Option.none = KeptTest w w' t t
-Asked w w' t (Option.some t') = KeptTest w w' t t'
+-- what the rule for the low 16 bits of a leaves
+abbrev pub BytesTotal : Walk → Walk → Dest → Operand → Option Operand → Type 0
+BytesTotal w w' dest a Option.none = w' ≡ w
+BytesTotal w w' dest a (Option.some r) = Valued w w' dest (Holding a) (low_word a) r

@@ -1,427 +1,501 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Bytes that are kept in variables.
+//! Values of any type, as words. Both readers are built on this.
+
+mod chains;
+mod counting;
+pub mod doubles;
+pub mod halves;
+pub mod listing;
+pub mod memory;
+pub mod parts;
+pub mod several;
+pub mod vectors;
 
 ghost {
-  from Rattle.flat.specs.Cells use
-    AreCut, AreFloats, AreListed, ClearsCells, IsAccess, IsFew, IsJoined, IsOnHalf, IsPair,
-    IsVector, JoinsCells, MayPeek, Peeks, ReadsCells, ReadsPart, ReadsVector, SplitsCells,
-    WritesCells, WritesVector, cells_of
+  from Rattle.flat.specs.Internal.Data use
+    Declares, Gets, IsCleared, Makes, SameLists, Sets, word_at
 };
-ghost { from Rattle.flat.specs.Open use Gets };
+ghost { from Rattle.flat.specs.Internal.Existing use ValueExists };
+ghost { from Rattle.flat.specs.Internal.Fine use AreFine, IsIdle };
+ghost { from Rattle.flat.specs.Internal.Flow use HasFlow, KeepsFlow, finished };
 ghost {
-  from Rattle.flat.specs.Internal.Existing use
-    GivesExisting, IsIndexed, StaysIndexed, ValueExists, VariableExists
+  from Rattle.flat.specs.Internal.Holding use
+    DatumExists, HomeExists, IsBacked, ScalarExists, StaysListed, StaysListedWith, WordExists,
+    YieldsExisting, as_scalar
 };
 ghost {
-  from Rattle.flat.specs.Internal.Fine use
-    AreFine, IsPart, IsSide, IsStorable, IsWide, KeepsWords, Makes, Refines
+  from Rattle.flat.specs.Internal.Types use
+    CanTest, Checks, FindsType, HasWidth, IsCompound, IsType, is_float, is_kept, is_scalar,
+    is_signed, kept_type, shows_lanes
 };
-ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
-ghost {
-  from Rattle.flat.specs.Internal.Pieces use
-    IsPiece, KeepsLowBytes, PutsIn, ReadsVariable, TakesPart, WritesPiece
-};
+ghost { from Rattle.flat.specs.Open use IsSmall };
 ghost { from Rattle.flat.specs.View use program_of };
-ghost { from Rattle.limits.specs.TheConstants use MAX_FLAT_PROMOTED_BYTES };
+ghost { from Rattle.flat.types use data-Form as Form };
+ghost { from Rattle.flat_ir.specs.Program use IsShaped, lasting };
+ghost { from Rattle.x64_refinement.specs.Convention use padded };
+ghost { from Rattle.layout.specs.Internal.Functions use answers_of };
 ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from native.Bool use eqb };
 
 use crate::builder::Builder;
-use crate::fold::{bytes, vectors};
+use crate::fold::address;
+use crate::table::Table;
 use flat_ir::*;
+use layout::{Layouts, ShapeId};
+use limits::{MAX_FLAT_VALUE_BYTES, MAX_FLAT_PROMOTED_BYTES};
+use mir::{Format, IntTy, Ty};
+use x64_backend::Passing;
 
-/// Each variable has one word, or a half of one, or else each has a vector.
-#[derive(Clone, Copy)]
-pub struct Cells {
-    pub first: Variable,
+/// A larger value is kept in memory.
+const LARGEST_SPLIT: u32 = 64;
+
+/// Where a function works on vectors, one of this size is words too, and so is an array that it
+/// may be read as.
+const LARGEST_VECTOR: u32 = 128;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Bool,
+    Unsigned,
+    Signed,
+    Float,
+    Words,
+    Memory,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Type {
+    pub form: Form,
     pub size: u32,
-    /// A bit for each word that has two variables.
-    pub halved: u32,
-    pub are_vectors: bool,
 }
 
-/// The bytes of an access that one variable has.
+pub const EMPTY: Type = Type {
+    form: Form::Words,
+    size: 0,
+};
+
+pub const WORD: Type = Type {
+    form: Form::Unsigned,
+    size: 8,
+};
+
+pub const FLAG: Type = Type {
+    form: Form::Bool,
+    size: 1,
+};
+
+pub const ORDERING: Type = Type {
+    form: Form::Signed,
+    size: 1,
+};
+
+impl Type {
+    #[inline(always)]
+    #[total]
+    pub fn is_scalar(self) -> bool
+        ensures { result ≡ is_scalar self.form }
+    {
+        (self.form as u8) < Form::Words as u8
+    }
+
+    /// Whether it can be an address.
+    #[inline(always)]
+    #[total]
+    pub fn is_word(self) -> bool
+        ensures {
+            IsTrue result
+            → IsTrue (is_scalar self.form) × (self.size ≡ 8) × (is_float self.form ≡ false)
+        }
+    {
+        self.is_scalar() && self.size == 8 && self.form != Form::Float
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn is_byte(self) -> bool
+        ensures { IsTrue result → (self.form ≡ Form.Unsigned) × (self.size ≡ 1) }
+    {
+        self.form == Form::Unsigned && self.size == 1
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn is_float(self) -> bool
+        ensures { result ≡ is_float self.form }
+    {
+        matches!(self.form, Form::Float)
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn is_signed(self) -> bool
+        ensures { result ≡ is_signed self.form }
+    {
+        matches!(self.form, Form::Signed)
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn width(self) -> u8
+        requires { HasWidth self }
+        ensures { result ≡ min self.size 8 }
+    {
+        self.size as u8
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn in_words(self) -> Type
+        ensures { result ≡ record self { form = Form.Words } }
+    {
+        Type {
+            form: Form::Words,
+            ..self
+        }
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn at(self, at: u32) -> Datum
+        ensures { result ≡ record { ty = self; at = at } }
+    {
+        Datum { ty: self, at }
+    }
+}
+
+/// A scalar is `at` a value, and words are at that index of `words`. Memory is at that address, and
+/// whoever holds it has to know that nothing writes there. `NONE` means that it is uninitialized.
+///
+/// As a variable, it has the first of the builder's variables or else an address.
 #[derive(Clone, Copy)]
-struct Piece {
-    variable: Variable,
-    size: u8,
-    start: u8,
-    taken: u8,
+pub struct Datum {
+    pub ty: Type,
+    pub at: u32,
 }
 
-impl Cells {
-    /// The variable with this byte, and its width.
-    #[inline(always)]
-    pub fn find(self, offset: u32) -> (Variable, u8)
-        requires { IsFew self × (offset < self.size) }
-        ensures { result ≡ ((cells_of self).variable offset, (cells_of self).width offset) }
-    {
-        let word = offset / 8;
-        if self.halved == 0 {
-            return (self.first + word, 8);
+#[derive(Drop)]
+pub struct Lowerer {
+    pub b: Builder,
+    pub words: Table<Value>,
+    /// For the next `construct`, in order of their offsets.
+    fields: Table<(u32, Datum)>,
+    /// For the next call, or from `receive_parameters`.
+    pub arguments: Table<(Datum, Passing)>,
+    pub outgoing: Table<Op>,
+
+    pub result: Type,
+    pub result_address: Value,
+    /// Where `room` puts the next one: in the innermost room that is open, or in a scope.
+    pub inner: Object,
+    pub is_supported: bool,
+    /// Also storage that might have moved into variables gets padding.
+    pub pads_all: bool,
+    /// Whether the function works on vectors.
+    pub has_lanes: bool,
+}
+
+impl Lowerer {
+    pub fn new() -> Lowerer {
+        Lowerer {
+            b: Builder::new(),
+            words: Table::new(),
+            fields: Table::new(),
+            arguments: Table::new(),
+            outgoing: Table::new(),
+            result: EMPTY,
+            result_address: ANY,
+            inner: LASTING,
+            is_supported: true,
+            pads_all: false,
+            has_lanes: false,
         }
-        let first = self.first + word + (self.halved & (bit(word) - 1)).count_ones();
-        if !has(self.halved, word) {
-            (first, 8)
+    }
+
+    pub fn clear(&mut self)
+        ensures meaning { IsCleared self.new }
+        ensures exists { IsBacked self.new × (self.new.arguments ≡ []) }
+        ensures flows { HasFlow self.new.b finished }
+    {
+        self.b.clear();
+        self.words.clear();
+        self.fields.clear();
+        self.arguments.clear();
+        self.result_address = ANY;
+        self.inner = LASTING;
+        self.is_supported = true;
+    }
+
+    /// Padded storage stays in memory.
+    pub fn pads(&self, size: u32) -> bool {
+        self.pads_all || size > MAX_FLAT_PROMOTED_BYTES
+    }
+
+    pub fn decline(&mut self) -> Value
+        ensures declines { self.new ≡ record self.old { is_supported = false } }
+        ensures any { result ≡ 0 }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        self.is_supported = false;
+        ANY
+    }
+
+    /// Whether the function has been read, and its numbers don't wrap.
+    pub fn has_succeeded(&self) -> bool
+        ensures shaped {
+            AreFine self.now.b × IsIdle self.now.b × HasFlow self.now.b finished
+            → IsTrue result
+            → IsShaped (program_of self.now.b) × IsSmall self.now.b
+        }
+        ensures supported {
+            IsTrue result → (self.now.is_supported ≡ true) × (length self.now.words + 1 < 2 ^ 32)
+        }
+    {
+        if !self.is_supported || self.words.len() == NONE {
+            return false;
+        }
+        self.b.is_small()
+    }
+
+    /// The value itself, which has to be a scalar.
+    #[inline(always)]
+    pub fn scalar(&mut self, value: Datum) -> Datum
+        requires { IsBacked self.old × DatumExists self.old (as_scalar value) }
+        ensures meaning {
+            Checks self.old self.new ((result ≡ value) × IsTrue (is_scalar value.ty.form))
+        }
+        ensures exists { StaysListed self.old self.new × ScalarExists self.new result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        if value.ty.is_scalar() {
+            value
         } else {
-            (first + offset / 4 % 2, 4)
+            WORD.at(self.decline())
+        }
+    }
+
+    /// The value itself, which has to be a number that keys can be compared with.
+    #[inline(always)]
+    pub fn tested(&mut self, value: Datum) -> Datum
+        requires { IsBacked self.old × DatumExists self.old value }
+        ensures meaning { Checks self.old self.new ((result ≡ value) × CanTest value.ty) }
+        ensures exists { YieldsExisting self.old self.new result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        let is_word = value.ty.is_scalar() && value.ty.form != Form::Float;
+        self.is_supported &= is_word || value.ty == vectors::TWO_WORDS;
+        value
+    }
+
+    #[inline(always)]
+    pub fn scalar_type(&mut self, ty: Ty) -> Type
+        ensures form { result ≡ kept_type ty }
+        ensures keeps {
+            self.new ≡ record self.old { is_supported = self.old.is_supported && is_kept ty }
+        }
+        ensures exists { IsType result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        let (form, size) = match ty {
+            Ty::Bool => (Form::Bool, 1),
+            Ty::Int(IntTy::U8) => (Form::Unsigned, 1),
+            Ty::Int(IntTy::U16) => (Form::Unsigned, 2),
+            Ty::Int(IntTy::U32) => (Form::Unsigned, 4),
+            Ty::Int(IntTy::U64) | Ty::Usize | Ty::RawPointer | Ty::NonNull => (Form::Unsigned, 8),
+            Ty::Int(IntTy::I8) => (Form::Signed, 1),
+            Ty::Int(IntTy::I16) => (Form::Signed, 2),
+            Ty::Int(IntTy::I32) => (Form::Signed, 4),
+            Ty::Int(IntTy::I64) | Ty::Isize => (Form::Signed, 8),
+            Ty::Int(IntTy::U128 | IntTy::I128) => (Form::Words, 16),
+            Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32) => (Form::Float, 4),
+            Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64) => (Form::Float, 8),
+            _ => {
+                self.is_supported &= matches!(ty, Ty::Unit);
+                return EMPTY;
+            }
+        };
+        Type { form, size }
+    }
+
+    pub fn shaped_type<level l>(&mut self, layouts: &Layouts<'_>, shape: Option<ShapeId>) -> Type
+    where
+        l >= 1,
+        logic l
+        ensures meaning { FindsType layouts.now self.old self.new shape result }
+        ensures exists { IsType result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        if let Some(shape) = shape {
+            let size = layouts.layout(shape).size();
+            if let layout::Kind::Scalar(scalar) = layouts.kind(shape) {
+                return self.scalar_type(scalar);
+            } else if size <= MAX_FLAT_VALUE_BYTES {
+                let form = if size as u32 <= LARGEST_SPLIT
+                    || self.has_lanes && is_long_vector(layouts, shape, size)
+                {
+                    Form::Words
+                } else {
+                    Form::Memory
+                };
+                return Type {
+                    form,
+                    size: size as u32,
+                };
+            }
+        }
+        self.decline();
+        EMPTY
+    }
+
+    /// Some bytes that later rooms are inside of, unless they last.
+    #[inline(always)]
+    pub fn room<level l>(&mut self, size: u32) -> Value
+    where
+        l >= 1,
+        logic l
+        requires { IsBacked self.old × (size + 7 < 2 ^ 32) }
+        ensures makes { Makes self.old self.new self.old.inner size result }
+        ensures lists { SameLists self.old self.new }
+        ensures exists { StaysListedWith self.old self.new result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        self.room_in(self.inner, size)
+    }
+
+    fn room_in<level l>(&mut self, outer: Object, size: u32) -> Value
+    where
+        l >= 1,
+        logic l
+        requires {
+            IsBacked self.old × ((outer ≡ lasting) ⊎ (outer ≡ self.old.inner)) × (size + 7 < 2 ^ 32)
+        }
+        ensures makes { Makes self.old self.new outer size result }
+        ensures lists { SameLists self.old self.new }
+        ensures exists { StaysListedWith self.old self.new result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        let scope = std::mem::replace(&mut self.b.scope, outer);
+        let start = self.b.object(padded(size), 8);
+        let made = std::mem::replace(&mut self.b.scope, scope);
+        if outer != LASTING {
+            self.inner = made;
+        }
+        start
+    }
+
+    pub fn variable<level l>(&mut self, ty: Type) -> Datum
+    where
+        l >= 1,
+        logic l
+        requires { IsBacked self.old × IsType ty }
+        ensures declares { Declares self.old self.new ty result }
+        ensures lists { SameLists self.old self.new }
+        ensures exists { StaysListed self.old self.new × HomeExists self.new result }
+        ensures typed { result.ty ≡ ty }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        if ty.form == Form::Memory {
+            return ty.at(self.room_in(LASTING, ty.size));
+        }
+        let first = self.b.variables.len();
+        for _turn in 0..ty.size.div_ceil(8) {
+            self.b.variable(ty.form == Form::Float);
+        }
+        ty.at(first)
+    }
+
+    /// Memory isn't copied.
+    #[inline(always)]
+    pub fn get<level l>(&mut self, variable: Datum) -> Datum
+    where
+        l >= 1,
+        logic l
+        requires { IsBacked self.old × HomeExists self.old variable }
+        ensures meaning { Gets self.old self.new variable result }
+        ensures exists { YieldsExisting self.old self.new result }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        let (ty, first) = (variable.ty, self.words.len());
+        if ty.is_scalar() {
+            return ty.at(self.b.get(variable.at));
+        } else if ty.form == Form::Memory {
+            return variable;
+        }
+        for index in 0..ty.size.div_ceil(8) {
+            let word = self.b.get(self.b.variables.after(variable.at, index));
+            self.words.push(word);
+        }
+        ty.at(first)
+    }
+
+    #[inline(always)]
+    pub fn set<level l>(&mut self, variable: Datum, value: Datum)
+    where
+        l >= 1,
+        logic l
+        requires { IsBacked self.old × HomeExists self.old variable × DatumExists self.old value }
+        ensures sets { Sets self.old self.new variable value }
+        ensures lists { SameLists self.old self.new }
+        ensures exists { StaysListed self.old self.new }
+        ensures flows { KeepsFlow self.old.b self.new.b }
+    {
+        if variable.ty != value.ty {
+            self.is_supported = false;
+            return;
+        } else if variable.ty.is_scalar() {
+            return self.b.set(variable.at, value.at, false);
+        } else if variable.ty.form == Form::Memory {
+            let to = address::address(&self.b, variable.at);
+            return memory::store(self, to, value);
+        }
+        for index in 0..variable.ty.size.div_ceil(8) {
+            let word = self.word(value, index);
+            self.b
+                .set(self.b.variables.after(variable.at, index), word, false);
         }
     }
 
     #[inline(always)]
-    fn piece(self, offset: u32, width: u8, done: u8) -> Piece
-        requires { IsAccess self offset width × (done < width) }
-        ensures { IsPiece (cells_of self) offset width done result }
+    pub fn word(&self, whole: Datum, index: u32) -> Value
+        requires { IsBacked self.now × WordExists self.now whole index }
+        ensures meaning { result ≡ word_at self.now whole index }
+        ensures exists { ValueExists self.now.b result }
     {
-        let (variable, size) = self.find(offset + done as u32);
-        let start = (byte(offset) + done) & (size - 1);
-        let taken = (size - start).min(width - done);
-        Piece {
-            variable,
-            size,
-            start,
-            taken,
+        if whole.at == NONE {
+            ANY
+        } else {
+            self.words.later(whole.at, index)
         }
     }
 }
 
-#[inline(always)]
-fn read_variable(b: &mut Builder, variable: Variable, size: u8) -> Value
-    requires { IsIndexed b.old × VariableExists b.old variable }
-    ensures meaning { (cells : _) → ReadsVariable b.old b.new cells variable size result }
-    ensures fine {
-        AreFine b.old
-        → IsWide size × (variable < length b.old.variables)
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
+fn is_long_vector(layouts: &Layouts<'_>, shape: ShapeId, size: u64) -> bool
+    ensures { result ≡ (eqb size 128 && shows_lanes ((answers_of layouts.now).kind shape)) }
 {
-    let whole = b.get(variable);
-    bytes::to_word(b, whole, size)
-}
-
-/// Up to eight bytes, extended as in `extract`.
-pub fn read_cells(b: &mut Builder, cells: Cells, offset: u32, width: u8, is_signed: bool) -> Value
-    requires { IsIndexed b.old × IsAccess cells offset width × AreListed b.old cells }
-    ensures meaning { ReadsCells b.old b.new cells offset width is_signed result }
-    ensures fine {
-        AreFine b.old
-        → IsAccess cells offset width
-        → AreListed b.old cells
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let (mut word, mut done) = (ANY, 0u8);
-    for _round in 0..3u32 {
-        let it = cells.piece(offset, width, done);
-        let whole = read_variable(b, it.variable, it.size);
-        if it.taken == width {
-            if width == 8 {
-                return whole;
-            }
-            return bytes::extract(b, whole, it.start, width, is_signed);
+    size == LARGEST_VECTOR as u64
+        && match layouts.kind(shape) {
+            layout::Kind::Simd(_) => true,
+            layout::Kind::Array(count) => count >= 16,
+            _ => false,
         }
-        let part = bytes::extract(b, whole, it.start, it.taken, false);
-        word = bytes::insert(b, word, done, it.taken, part, true);
-        done += it.taken;
-        if done == width {
-            return bytes::extend(b, word, width, is_signed);
-        }
-    }
-    unreachable!()
 }
 
-/// Whether the bit for these four bytes is set.
-#[inline(always)]
-pub fn has_place(places: u64, place: u32) -> bool {
-    places >> (place % 64) & 1 == 1
-}
-
-/// Whether it loads from one half of what is likely to be a vector.
-#[inline(always)]
-pub fn may_peek(op: Op, room: Room, offset: u32) -> bool
-    ensures { IsTrue result → Peeks op offset }
+/// Whether it may be a scalar's shape.
+pub fn names_scalar(layouts: &Layouts<'_>, shape: Option<ShapeId>) -> bool
+    ensures { result ≡ false → IsCompound layouts.now shape }
 {
-    matches!(op.kind, Kind::Load) && room.align >= 16 && offset % 8 + op.width as u32 <= 8
-}
-
-/// The same as `read_cells`, of words or of vectors.
-pub fn read_part(b: &mut Builder, cells: Cells, offset: u32, width: u8, is_signed: bool) -> Value
-    requires { IsIndexed b.old × IsAccess cells offset width × AreListed b.old cells }
-    ensures meaning { ReadsPart b.old b.new cells offset width is_signed result }
-    ensures fine {
-        AreFine b.old
-        → IsAccess cells offset width × MayPeek b.old cells offset width
-        → AreListed b.old cells
-        → Makes b.old b.new false result
+    match shape {
+        Some(shape) => matches!(layouts.kind(shape), layout::Kind::Scalar(_)),
+        None => true,
     }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if !cells.are_vectors {
-        return read_cells(b, cells, offset, width, is_signed);
-    }
-    let whole = get_vector(b, cells, offset);
-    let half = vectors::get_lane(b, 8, byte(offset / 8 % 2), whole);
-    bytes::extract(b, half, byte(offset % 8), width, is_signed)
 }
 
 #[inline(always)]
-fn get_vector(b: &mut Builder, cells: Cells, offset: u32) -> Value
-    requires { IsIndexed b.old × (IsFew cells × (offset < cells.size)) × AreListed b.old cells }
-    ensures meaning { Gets b.old b.new (cells.first + offset / 16) result false }
-    ensures fine { AreFine b.old → AreFloats b.old cells → Makes b.old b.new true result }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
+#[total]
+pub fn padded(size: u32) -> u32
+    requires { size + 7 < 2 ^ 32 }
+    ensures { result ≡ padded size }
 {
-    b.get(cells.first.wrapping_add(offset / 16))
-}
-
-pub fn write_cells(b: &mut Builder, cells: Cells, offset: u32, width: u8, value: Value)
-    requires {
-        IsIndexed b.old
-        × ValueExists b.old value
-        × IsAccess cells offset width
-        × AreListed b.old cells
-    }
-    ensures meaning { WritesCells b.old b.new cells offset width value }
-    ensures fine {
-        AreFine b.old
-        → IsAccess cells offset width × IsStorable b.old width value
-        → AreListed b.old cells
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let (word, mut done) = (bytes::to_word(b, value, width), 0u8);
-    for _round in 0..3u32 {
-        let it = cells.piece(offset, width, done);
-        write_piece(b, cells, offset, width, done, word, it);
-        done += it.taken;
-        if done == width {
-            return;
-        }
-    }
-    unreachable!()
-}
-
-#[inline(always)]
-fn write_piece(
-    b: &mut Builder,
-    cells: Cells,
-    offset: u32,
-    width: u8,
-    done: u8,
-    word: Value,
-    it: Piece,
-)
-    requires exist { IsIndexed b.old × ValueExists b.old word × VariableExists b.old it.variable }
-    requires fits { (offset ≤ MAX_FLAT_PROMOTED_BYTES) × IsPart done it.taken × (it.start + it.taken ≤ 8) }
-    ensures meaning { WritesPiece b.old b.new (cells_of cells) offset width done word it }
-    ensures fine {
-        AreFine b.old
-        → IsSide b.old false word × IsPart done it.taken × IsPart it.start it.taken × IsWide it.size
-        → it.variable < length b.old.variables
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let part = part_of(b, word, width, done, it.taken);
-    let end = offset + (done + it.taken) as u32;
-    let whole = put_in(b, it, part, is_top(it, end, cells.size));
-    let new = on_its_side(b, it.variable, whole, it.size);
-    b.set(it.variable, new, false);
-}
-
-#[inline(always)]
-fn part_of(b: &mut Builder, word: Value, width: u8, done: u8, taken: u8) -> Value
-    requires exist { IsIndexed b.old × ValueExists b.old word }
-    requires part { done < 8 }
-    ensures meaning { (cells : _) → TakesPart b.old b.new cells word done taken result }
-    ensures fine {
-        AreFine b.old → IsSide b.old false word × IsPart done taken → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if done == 0 && taken == width {
-        word
-    } else {
-        bytes::extract(b, word, done, taken, false)
-    }
-}
-
-/// Whether the variable has no byte of the object above the piece.
-#[inline(always)]
-fn is_top(it: Piece, end: u32, size: u32) -> bool
-    requires { it.start + it.taken ≤ 8 }
-    ensures { IsTrue result → (it.start + it.taken ≡ it.size) ⊎ (size ≤ end) }
-{
-    it.start + it.taken == it.size || end >= size
-}
-
-#[inline(always)]
-fn put_in(b: &mut Builder, it: Piece, part: Value, is_top: bool) -> Value
-    requires exist { IsIndexed b.old × ValueExists b.old part × VariableExists b.old it.variable }
-    requires part { it.start + it.taken ≤ 8 }
-    ensures meaning { (cells : _) → PutsIn b.old b.new cells it part is_top result }
-    ensures fine {
-        AreFine b.old
-        → IsSide b.old false part × IsPart it.start it.taken × IsWide it.size
-        → it.variable < length b.old.variables
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if it.taken >= it.size {
-        return part;
-    } else if it.start == 0 && is_top {
-        return bytes::insert(b, ANY, it.start, it.taken, part, is_top);
-    }
-    let old = read_variable(b, it.variable, it.size);
-    bytes::insert(b, old, it.start, it.taken, part, is_top)
-}
-
-#[inline(always)]
-fn on_its_side(b: &mut Builder, variable: Variable, word: Value, size: u8) -> Value
-    requires { IsIndexed b.old × ValueExists b.old word × VariableExists b.old variable }
-    ensures meaning { (cells : _) → KeepsLowBytes b.old b.new cells word size result }
-    ensures fine {
-        AreFine b.old
-        → IsSide b.old false word × IsWide size
-        → Makes b.old b.new ((program_of b.new).is_float variable) result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if b.known(variable).is_float {
-        bytes::to_float(b, word, size)
-    } else {
-        word
-    }
-}
-
-pub fn read_vector(b: &mut Builder, cells: Cells, offset: u32) -> Value
-    requires { IsIndexed b.old × IsVector cells offset × AreListed b.old cells }
-    ensures meaning { ReadsVector b.old b.new cells offset result }
-    ensures fine {
-        AreFine b.old
-        → IsVector cells offset
-        → AreListed b.old cells × AreFloats b.old cells
-        → Makes b.old b.new true result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    b.get(cells.first.wrapping_add(offset / 16))
-}
-
-pub fn write_vector(b: &mut Builder, cells: Cells, offset: u32, value: Value)
-    requires {
-        IsIndexed b.old × ValueExists b.old value × IsVector cells offset × AreListed b.old cells
-    }
-    ensures meaning { WritesVector b.old b.new cells offset value }
-    ensures fine {
-        AreFine b.old
-        → IsVector cells offset × IsSide b.old true value
-        → AreListed b.old cells × AreFloats b.old cells
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    b.set(cells.first.wrapping_add(offset / 16), value, false);
-}
-
-/// A vector of bytes that are kept as words.
-pub fn join_cells(b: &mut Builder, cells: Cells, offset: u32) -> Value
-    requires { IsIndexed b.old × IsPair cells offset × AreListed b.old cells }
-    ensures meaning { JoinsCells b.old b.new cells offset result }
-    ensures fine {
-        AreFine b.old → IsPair cells offset → AreListed b.old cells → Makes b.old b.new true result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let low = read_cells(b, cells, offset, 8, false);
-    let high = read_cells(b, cells, offset + 8, 8, false);
-    if are_cut(b, low, high) {
-        return b.at(low).a;
-    }
-    let half = vectors::set_lane(b, 8, 0, ANY, low);
-    vectors::set_lane(b, 8, 1, half, high)
-}
-
-pub fn split_cells(b: &mut Builder, cells: Cells, offset: u32, value: Value)
-    requires {
-        IsIndexed b.old × ValueExists b.old value × IsPair cells offset × AreListed b.old cells
-    }
-    ensures meaning { SplitsCells b.old b.new cells offset value }
-    ensures fine {
-        AreFine b.old
-        → IsPair cells offset × IsSide b.old true value
-        → AreListed b.old cells
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if is_joined(b, value) {
-        let whole = b.at(value);
-        let low = b.at(whole.a).b;
-        write_cells(b, cells, offset, 8, low);
-        write_cells(b, cells, offset + 8, 8, whole.b);
-        return;
-    }
-    let low = vectors::get_lane(b, 8, 0, value);
-    let high = vectors::get_lane(b, 8, 1, value);
-    write_cells(b, cells, offset, 8, low);
-    write_cells(b, cells, offset + 8, 8, high);
-}
-
-/// Whether the words are the halves of one vector.
-fn are_cut(b: &Builder, low: Value, high: Value) -> bool
-    requires { IsIndexed b.now × ValueExists b.now low × ValueExists b.now high }
-    ensures { IsTrue result → AreCut b.now low high }
-{
-    let (low, high) = (b.at(low), b.at(high));
-    is_on_half(low, Kind::GetLane, 0) && is_on_half(high, Kind::GetLane, 1) && low.a == high.a
-}
-
-/// Whether the vector was put together from two words.
-fn is_joined(b: &Builder, vector: Value) -> bool
-    requires { IsIndexed b.now × ValueExists b.now vector }
-    ensures { IsTrue result → IsJoined b.now vector }
-{
-    let whole = b.at(vector);
-    is_on_half(whole, Kind::SetLane, 1) && is_on_half(b.at(whole.a), Kind::SetLane, 0)
-}
-
-#[inline(always)]
-pub fn is_on_half(op: Op, kind: Kind, half: u8) -> bool
-    ensures { IsTrue result → IsOnHalf op kind half }
-{
-    op.kind == kind && op.width == 8 && op.x == half
-}
-
-/// Nothing is known of the bytes after this.
-pub fn clear_cells(b: &mut Builder, cells: Cells)
-    requires { IsIndexed b.old × IsFew cells × AreListed b.old cells }
-    ensures meaning { ClearsCells b.old b.new cells }
-    ensures fine { AreFine b.old → IsFew cells × AreListed b.old cells → Refines b.old b.new }
-    ensures silent { KeepsWords b.old b.new × (b.new.is_reached ≡ b.old.is_reached) }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let count = cells.size.div_ceil(8) + cells.halved.count_ones();
-    for index in 0..count {
-        b.set(cells.first + index, ANY, false);
-    }
+    (size + 7) & !7
 }

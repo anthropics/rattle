@@ -1,25 +1,41 @@
--- expect: reject [NotStructural] a4
+-- expect: reject [TypeMismatch] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: the index equations decide what stands there, so that pattern is a match on another argument, argument 2
--- message: write the pattern that stands at field 1 of `r0` at argument 3 at argument 2 as well
--- code: match-not-structural a4
--- The index of `r0 y : R0 n y` makes `c` and the field `y` one, so the pattern `fs y`, written on the field, comes to bear on `c`. The call `a4 _ y
--- (r0 y)` descends there only by that value: in the text, argument 2's own pattern is the variable `c`, and `r0 y` is no part of `r0 (fs y)`. A
--- pattern's place is the text's, and no value is read to place a recursion (matches §4.7, §11.1).
--- The remedy, the pattern written on the variable's own argument, `a4 k (fs y) (r0 _)`:
--- accept/clauses/DeterminedIndexRefinedUnderRule3's `a4`.
+-- The members `x` and `y` stand under a tuple pattern, and the call writes `pg m a x y` there, of the type `G (sel ?m a)`, which is a pair type only if `sel ?m a` is a
+-- successor. They are read off as its two projections. While the comparison of the whole argument with the pattern waits for the blank `m`, what stands for each goes to
+-- the hypothesis, as in reject/clauses/AMemberReadOffACallWaitsForItsColumn.antt.
+-- The same text with `m` decided as `zero`: accept/clauses/AProjectionReadOffACallWaitsForItsColumnTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data R0 : (n : ℕ) → Fin n → Type 0 where
-  r0 : {n : ℕ} (y : Fin n) → R0 n y
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev a4 : (k : ℕ) (c : Fin k) → R0 k c → ℕ
-a4 k c (r0 fz) = zero
-a4 k c (r0 (fs y)) = suc (a4 _ y (r0 y))
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
+
+abbrev G : ℕ → Type 0
+G zero = ℕ
+G (suc n) = ℕ × ℕ
+
+abbrev pg : (m a : ℕ) → ℕ → ℕ → G (sel m a)
+pg zero a x y = (x , y)
+pg (suc m) a x y = zero
+
+data P : Type 0 where
+  mk : (n : ℕ) → G n → P
+
+abbrev fstP : P → ℕ
+fstP (mk zero z) = zero
+fstP (mk (suc a) (x , y)) = x
+
+abbrev f : (p : P) → ℕ → Vec ℕ (fstP p) → ℕ
+f (mk zero z) k v = zero
+f (mk (suc a) (x , y)) zero v = zero
+f (mk (suc a) (x , y)) (suc k) v = let m : ℕ = _ in let r : ℕ = f (mk (sel m a) (pg m a x y)) k v in let e : Eq ℕ m (suc zero) = rfl in r

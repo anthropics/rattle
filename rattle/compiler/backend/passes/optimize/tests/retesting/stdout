@@ -1,6 +1,30 @@
-variant 1 leaves: 0 loads and stores
-variant 0 leaves: 2 loads and stores
-10000 variables read after all are tested: 39776 loads and stores
-7 or 7, last arm reached false: 0 switches
-7 or 8, last arm reached false: 1 switches
-7 or 7, last arm reached true: 1 switches
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+
+rattle_library(
+    name = "rewritten",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:logic",
+    deps = [
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/codegen",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/backend/passes/optimize/rewrite",
+        "//compiler/base",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)
+
+theorem_test(
+    name = "rewritten_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":rewritten",
+)

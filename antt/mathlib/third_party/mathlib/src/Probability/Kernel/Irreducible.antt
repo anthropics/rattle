@@ -1,158 +1,326 @@
--- Copyright (c) 2025 Bryan Wang. All rights reserved.
+-- Copyright (c) 2023 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bryan Wang
+-- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Irreducibility of kernels
+-- # Measurability of the integral against a kernel
 --
--- A kernel `κ : Kernel α α` is `φ`-irreducible, for a given measure `φ` on `α`,
--- if for every measurable set `A` with positive measure under `φ`, and for every `a : α`,
--- there exists a positive integer `n` such that we have `(κ ^ n) a A > 𝟘`.
---
--- When the kernel `κ` is the transition kernel of a Markov chain,
--- this precisely means that the Markov chain is `φ`-irreducible,
--- that is, there is a positive probability of reaching any
--- (`φ`-positive measure) set of states from any other state within a finite number of steps.
---
--- ## Main definitions
---
--- * `Kernel.IsIrreducible`:
---   irreducibility of a given kernel with respect to a measure `φ`.
+-- The Bochner integral of a strongly measurable function against a kernel is strongly measurable.
 --
 -- ## Main statements
 --
--- * `Kernel.IsIrreducible.of_le-measure`: If a kernel `κ` is irreducible with respect to a measure
---   `φ₂`, then it is also irreducible with respect to any measure `φ₁` with `φ₁ ≤ φ₂`.
---
--- ## References
---
--- * [Meyn, S.P. and Tweedie, R.L., *Markov Chains and Stochastic Stability*][meyntweedie1993]
--- * [C Robert, G Casella, *Monte Carlo Statistical Methods*][robertcasella2004]
+-- * `StronglyMeasurable.integral-Kernel-prod_right`: the function `λ a. ∫∂ (κ a) λ b. f a b` is
+--   measurable, for an s-finite kernel `κ : Kernel α β` and a function `f : α → β → E` such that
+--   `uncurry f` is measurable.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add, EnnReal-char_zero,
-    EnnReal-coded, EnnReal-comm_semiring, EnnReal-has_le, EnnReal-has_one, EnnReal-has_zero,
-    EnnReal-is_ordered_ring, EnnReal-no_zero_divisors, EnnReal-partial_order, ℝ≥0∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Set.Basic.Subsingleton
-from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
-use mathlib.MeasureTheory.Measure.Dirac.Def.Measure
-use mathlib.MeasureTheory.Measure.MeasureSpaceDef.Nonempty
-from mathlib.MeasureTheory.Measure.Module use Measure-has_smul
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Function
+from mathlib.Instances.Parts.Measure use
+    basics, complete_lattices, extended_real_line, measures, modules, naturals, normed_spaces,
+    order_topologies, ordered_rings, real_numbers, rings, separation, sets
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral use HasFiniteIntegralᵖ
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
+use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
+from mathlib.MeasureTheory.Function.SimpleFunc use SimpleFunc, SimpleFunc-fun_like-coe
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral_def, integral_undef, ∫∂
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use measurable-fst, measurable-snd
+use mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure
+use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, Algebra-id, CommSemiring-to_semiring,
-    Distrib-to_mul, IsOrderedRing-to_zero_le_one_class, IsScalarTower-right, Monoid-to_npow,
-    NPow-to_pow, distrib_of_semiring, pow-one, zero-lt-one
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddSemigroup-to_add,
+    NegZeroClass-to_zero, SMulZeroClass-to_smul, SubNegMonoid-to_add_monoid
+from mathlib.Prelude.Analysis use
+    ESeminormedAddMonoid-to_add_monoid, NonUnitalSeminormedRing-to_seminormed_add_comm_group,
+    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm, NormedSpace,
+    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, Enc, Mere, SameCode-refl, by_prf, dec, enc, recode, Π_encodes,
-    Ω, ℕ, ∃, ∃_encodes, ∃ᵖ, 𝟘, ◌>ᵖ◌, ◌>◌, ◌^◌, ◌•◌, ◌↔◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, ap, by_em, dec, enc, eq-true, fun_ext, in_and, in_eq, in_refl, or_inl, or_inr, out_false,
+    propext, refl, subst, sym, ℕ, 𝟘, ¬ᵖ◌, ↥◌, ◌+◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Le-le-has_trans, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set, Set-coded,
-    Subsingleton, gt_iff_lt, lawful_order_lt', ne_of_lt, smul_of_mul
-from mathlib.Prelude.Measure use
-    MeasurableSet, MeasurableSpace, Measure, Measure-fun_like-coe, Measure⟬◌⟭
-from mathlib.Probability.Kernel.Composition.Comp use Kernel-monoid
-from mathlib.Probability.Kernel.Defs use Kernel, Kernel-coded, ⟦◌⟧ᵏ
-pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Basic.Kernel use id, id_apply
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+    ChainCompletePartialOrder-to_partial_order, Set, classical, dite-eq_right,
+    dite-eq_right_of_eq-false, nonempty_of_inhabited, set_of, subset_rfl, true-and, ◌⁻¹'◌, （◌，◌）,
+    ｛◌｝ˢ
+from mathlib.Prelude.Measure use BorelSpace, Measurable, MeasurableSet, MeasurableSpace, borel, ∀ᵐ
+from mathlib.Prelude.Topology use
+    CompleteSpace, CompleteSpace-encodes, CompleteSpace-mere, EMetricSpace-to_pseudo_emetric_space,
+    PseudoEMetricSpace-to_uniform_space, SeparableSpace, Subtype-topological_space, Tendsto,
+    TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-second_countable_topology, at_top, subset-closure, 𝓝◌
+from mathlib.Probability.Kernel.Defs use IsSFiniteKernel, Kernel
 
-pub mod Kernel where
-  -- A kernel `κ : Kernel α α` is `φ`-irreducible (w.r.t. a given measure `φ` on `α`),
-  -- if for every measurable set `A` with positive measure under `φ`,
-  -- and for every `a : α`, there exists an integer `n` such that `(κ ^ n) a A > 𝟘`.
-  -- Ref. *Meyn-Tweedie* Proposition 4.2.1(ii), page 89
-  pub record IsIrreducible {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {mα : MeasurableSpace α}
-      (φ : Measure⟬ mα ⟭) (κ : Kernel α α ⦃msα = mα⦄ ⦃msβ = mα⦄) : Type ℓ where
-    pub irreducible' :
-        let instance imα = mα in
-        (A : Set α)
-        → MeasurableSet A
-        → ⟦ φ ⟧ A > 𝟘
-        → (a : α) → El (∃ᵖ λ (n : ℕ). ⟦ κ ^ n ⟧ᵏ a A >ᵖ 𝟘)
+mod Finset where
+  pub from mathlib.Data.Finset.Filter.Finset use filter-subset
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Finset use
+      StronglyMeasurable-fun-sum
 
-  abbrev pub IsIrreducibleᵖ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : MeasurableSpace α} (φ : Measure⟬ mα ⟭)
-      (κ : Kernel α α ⦃msα = mα⦄ ⦃msβ = mα⦄)
-      → Ω
-  IsIrreducibleᵖ φ κ = ⟪ IsIrreducible φ κ ⟫
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use trans
 
-  pub mod IsIrreducible where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      mod _ {mα : MeasurableSpace α} {φ : Measure⟬ mα ⟭}
-          {κ : Kernel α α ⦃msα = mα⦄ ⦃msβ = mα⦄} where
-        instance abbrev pub encodes : Enc (IsIrreducible φ κ)
-        encodes = by_prf λ x _ _. x
+mod Kernel where
+  pub from mathlib.Probability.Kernel.Defs.Kernel use Measurable-coe
+  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Kernel use Measurable-Kernel-prod_mk_left
 
-        instance pub mere : Mere (IsIrreducible φ κ)
-        mere = Root.mere λ x _ _. x
+mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
+      strongly_measurable
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
+      prod_mk, prod_mk_left, snd, swap
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const
+  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Measurable use
+      lintegral-Kernel, lintegral-Kernel-prod_right
 
-        pub mk :
-            (irreducible : let instance imα = mα in
-              (A : Set α)
-              → MeasurableSet A
-              → ⟦ φ ⟧ A > 𝟘
-              → (a : α) → El (∃ᵖ λ (n : ℕ). ⟦ κ ^ n ⟧ᵏ a A >ᵖ 𝟘))
-            → IsIrreducible φ κ
-        mk irreducible = record { irreducible' = irreducible }
+pub mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use lt
 
-      pub irreducible :
-          ⦃mα : MeasurableSpace α⦄ {φ : Measure α} {κ : Kernel α α} ⦃i : IsIrreducible φ κ⦄
-          {A : Set α} (hA : MeasurableSet A) (hφA : ⟦ φ ⟧ A > 𝟘) (a : α)
-          → ∃ λ (n : ℕ). ⟦ κ ^ n ⟧ᵏ a A > 𝟘
-      irreducible ⦃i⦄ {A} hA hφA a = dec (i.irreducible' A hA hφA a)
+mod Set where
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator, indicator_of_mem, indicator_of_not_mem
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, union-singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
 
-      pub iff : ⦃mα : MeasurableSpace α⦄ (φ : Measure α) (κ : Kernel α α)
-          → IsIrreducible φ κ ↔ (
-              (A : Set α)
-              → MeasurableSet A
-              → ⟦ φ ⟧ A > 𝟘
-              → (a : α) → ∃ λ (n : ℕ). ⟦ κ ^ n ⟧ᵏ a A > 𝟘)
-      iff φ κ = (λ h A. irreducible ⦃i = h⦄, λ f. mk λ A hA hφ a. enc (f A hA hφ a))
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-      pub intro :
-          {mα : MeasurableSpace α} {φ : Measure⟬ mα ⟭} {κ : Kernel α α ⦃msα = mα⦄ ⦃msβ = mα⦄}
-          (irreducible : let instance imα = mα in
-            (A : Set α) → MeasurableSet A → ⟦ φ ⟧ A > 𝟘 → (a : α) → ∃ λ (n : ℕ). ⟦ κ ^ n ⟧ᵏ a A > 𝟘)
-          → IsIrreducible φ κ
-      intro irreducible = mk (recode irreducible)
+mod SimpleFunc where
+  pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
+      MeasurableSet-fiber, range, range-comp-subset-range
+  pub from mathlib.MeasureTheory.Function.SimpleFuncDense.SimpleFunc use
+      Tendsto-approx_on, approx_on
+  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.SimpleFunc use norm-approx_on-zero-le
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.SimpleFunc use
+      aestrongly_measurable
+  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.SimpleFunc use integral-eq-integral
+  pub from mathlib.MeasureTheory.Integral.Bochner.L1.SimpleFunc use
+      integral, integral-eq, integral-eq-sum_of_subset
+  unfoldable pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use comp
 
-  from IsIrreducible use encodes as IsIrreducible-encodes, mere as IsIrreducible-mere
+pub mod StronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
+      aestrongly_measurable
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
+      SeparableSpace-range-union-singleton, comp-Measurable, const, enorm, indicator, measurable,
+      of_Tendsto, of_uncurry_left, smul-const
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    instance pub is_irreducible_id : ⦃ssα : Subsingleton α⦄ {φ : Measure α} → IsIrreducible φ id
-    is_irreducible_id = IsIrreducible.intro λ s _ hsp a. ∣ (1,
-        simp (pow-one {M = Kernel α α} _, id_apply,
-            Measure.dirac_apply_of_mem (
-              (Subsingleton.mem_iff_Nonempty {x = a}).1
-                (Nonempty.of_measure-ne-zero (Ne.symm (ne_of_lt hsp)))))
-          (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) ∣₁
+mod Tendsto where
+  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.Tendsto use
+      integral-approx_on_of_Measurable_of_range-subset
+  pub from mathlib.MeasureTheory.Integral.DominatedConvergence.Tendsto use
+      integral_of_dominated_convergence
+  pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
+  pub from mathlib.Topology.Separation.Basic.Tendsto use const-nhds_iff
 
-    instance pub is_irreducible_hsmul_enn_real_measure :
-        {c : ℝ≥0∞} {φ : Measure α} {κ : Kernel α α} ⦃hκ : IsIrreducible φ κ⦄
-        → IsIrreducible (c • φ) κ
-    unfolding DFunLike.coe
-    is_irreducible_hsmul_enn_real_measure {φ} {κ} = IsIrreducible.mk λ s hs hsp a. enc (
-        IsIrreducible.irreducible {φ = φ} {κ = κ} hs
-          (gt_iff_lt.1 (CanonicallyOrderedAdd.mul-pos.0 (gt_iff_lt.0 hsp)).1) a)
+pub mod MeasurableSet where
+  pub integrable_kernel {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      {κ : Kernel α β} {f : β → E} (hf : StronglyMeasurable f)
+      → MeasurableSet (set_of λ (a : α). Integrableᵖ f (⟦ κ ⟧ a))
+  unfolding HasFiniteIntegralᵖ Integrableᵖ
+  integrable_kernel {κ} hf =
+      rw
+        (ap set_of (
+          fun_ext λ a.
+            propext (λ h. h ⬝₁,
+              in_and (enc (StronglyMeasurable.aestrongly_measurable {μ = ⟦ κ ⟧ a} hf)))))
+        (MeasurableSet.lt (Measurable.lintegral-Kernel (StronglyMeasurable.enorm hf))
+          Measurable.const)
 
-  pub mod IsIrreducible where
-    pub of_le-measure {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {φ₁ φ₂ : Measure α} (hφ : φ₁ ≤ φ₂)
-        {κ : Kernel α α} ⦃hκ : IsIrreducible φ₂ κ⦄
-        → IsIrreducible φ₁ κ
-    unfolding ◌≤ᵖ◌
-    of_le-measure hφ {κ} = mk λ s hs hsp a.
-        enc (irreducible {κ = κ} hs (gt_iff_lt.1 (Std.lt_of_lt_of_le (gt_iff_lt.0 hsp) (hφ ⬝ s))) a)
+  pub Kernel-Integrable {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {f : α → β → E}
+      (hf : StronglyMeasurable (Function.uncurry f))
+      → MeasurableSet (set_of λ (x : α). Integrableᵖ (f x) (⟦ κ ⟧ x))
+  unfolding Function.uncurry HasFiniteIntegralᵖ Integrableᵖ
+  Kernel-Integrable {α} {κ} hf =
+      simp
+        (λ (x : α). eq-true (
+          StronglyMeasurable.aestrongly_measurable {μ = ⟦ κ ⟧ x}
+            (StronglyMeasurable.of_uncurry_left hf {x = x})))
+        (simp true-and (
+          lt (Measurable.lintegral-Kernel-prod_right (StronglyMeasurable.enorm hf))
+            Measurable.const))
 
-pub from Kernel.IsIrreducible use
-    encodes as Kernel-IsIrreducible-encodes, mere as Kernel-IsIrreducible-mere
-pub from Kernel use
-    is_irreducible_id as Kernel-is_irreducible_id,
-    is_irreducible_hsmul_enn_real_measure as Kernel-is_irreducible_hsmul_enn_real_measure
+pub mod StronglyMeasurable where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {κ : Kernel α β} where
+    pub integral-Kernel :
+        {f : β → E} (hf : StronglyMeasurable f) → StronglyMeasurable λ (x : α). ∫∂ (⟦ κ ⟧ x) f
+    unfolding Measure.real Set ◌∈ᵖ◌
+    integral-Kernel {f} hf = by_em (CompleteSpace E) yes' λ hE.
+        subst StronglyMeasurable
+          (sym
+            (fun_ext λ x. integral_def (⟦ κ ⟧ x) f ∙ dite-eq_right {h = classical} λ h. hE (dec h)))
+          const
+      where
+        yes' : CompleteSpace E → StronglyMeasurable λ (x : α). ∫∂ (⟦ κ ⟧ x) f
+        yes' hE =
+            let instance ihE = hE in
+            let instance mE = borel E in
+            let instance bE = BorelSpace.mk {α = E} in_refl in
+            let instance sep = SeparableSpace-range-union-singleton hf {b = 𝟘} in
+            let hm : Measurable f = measurable hf in
+            let s : ℕ → SimpleFunc β E =
+              SimpleFunc.approx_on f hm (Set.range f ∪ ｛ 𝟘 ｝ˢ) 𝟘
+                (rw Set.union-singleton (Set.mem-insert_iff.1 (or_inl refl))) in
+            let S : Set α = set_of λ x. Integrableᵖ f (⟦ κ ⟧ x) in
+            let F : ℕ → α → E = λ n y. SimpleFunc.integral (⟦ κ ⟧ y) (s n) in
+            let hM : (n : ℕ) → StronglyMeasurable (F n) = λ n.
+              subst StronglyMeasurable (sym (fun_ext λ y. SimpleFunc.integral-eq (⟦ κ ⟧ y) (s n))) (
+                Finset.StronglyMeasurable-fun-sum (SimpleFunc.range (s n)) λ z _.
+                  smul-const
+                    (Measurable.strongly_measurable (Measurable.EnnReal-to_real
+                        (Kernel.Measurable-coe κ (SimpleFunc.MeasurableSet-fiber (s n) z))))
+                    z) in
+            of_Tendsto at_top (λ n. indicator (hM n) (MeasurableSet.integrable_kernel hf))
+              ((Tendsto.pi-nhds).1 λ x.
+                by_em (Integrable f (⟦ κ ⟧ x))
+                  (λ hfx.
+                    subst (λ φ. Tendsto φ at_top (𝓝 (∫∂ (⟦ κ ⟧ x) f)))
+                      (sym (fun_ext λ i. Set.indicator_of_mem hfx (F i)))
+                      (Tendsto.integral-approx_on_of_Measurable_of_range-subset hm hfx
+                        (Set.range f ∪ ｛ 𝟘 ｝ˢ) subset_rfl))
+                  λ hfx.
+                    subst (λ φ. Tendsto φ at_top (𝓝 (∫∂ (⟦ κ ⟧ x) f)))
+                      (sym (fun_ext λ i. Set.indicator_of_not_mem hfx (F i)))
+                      (Tendsto.const-nhds_iff.1 (sym (integral_undef hfx))))
+
+    pub integral-Kernel-prod_right :
+        ⦃sfkκ : IsSFiniteKernel κ⦄ {f : α → β → E} (hf : StronglyMeasurable (Function.uncurry f))
+        → StronglyMeasurable λ (x : α). ∫∂ (⟦ κ ⟧ x) (f x)
+    unfolding DFunLike.coe Function.uncurry Measure.real Set.Subsetᵖ SimpleFunc.comp ◌≤ᵖ◌
+    integral-Kernel-prod_right {f} hf =
+        by_em (CompleteSpace E)
+          (λ hE.
+            let instance ihE = hE in
+            let instance mE = borel E in
+            let instance bE = BorelSpace.mk {α = E} (in_eq refl) in
+            of_Tendsto at_top {f = f'}
+              (λ n.
+                indicator
+                  (rw
+                    (fun_ext λ x.
+                      SimpleFunc.integral-eq-sum_of_subset ⦃dF = λ _. Classical.prop_decidable _⦄ (
+                        Finset.Subset.trans
+                          (Finset.filter-subset (λ y. ¬ᵖ (y ≡ᵖ 𝟘))
+                            ⦃dp = λ _. Classical.prop_decidable _⦄ (SimpleFunc.range (s' n x)))
+                          (SimpleFunc.range-comp-subset-range (s n) Measurable.prod_mk_left)))
+                    (Finset.StronglyMeasurable-fun-sum _ λ y _.
+                      smul-const
+                        (Measurable.strongly_measurable (
+                          Measurable.EnnReal-to_real
+                            let e : (λ (x : α). （◌，◌） x ⁻¹' (⟦ s n ⟧ ⁻¹' ｛ y ｝ˢ)) ≡ λ x.
+                                  ⟦ s' n x ⟧ ⁻¹' ｛ y ｝ˢ =
+                                fun_ext λ x. unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in refl in
+                              subst (λ g. Measurable λ x. ⟦ ⟦ κ ⟧ x ⟧ (g x)) e
+                                (Kernel.Measurable-Kernel-prod_mk_left {κ = κ}
+                                  (SimpleFunc.MeasurableSet-fiber (s n) y))))
+                        y))
+                  (MeasurableSet.Kernel-Integrable {κ = κ} hf))
+              (Tendsto.pi-nhds.1 λ x.
+                by_em (Integrable (f x) (⟦ κ ⟧ x))
+                  (λ hfx.
+                    let hb2 : Integrable (λ y. ‖ f x y ‖ + ‖ f x y ‖) (⟦ κ ⟧ x) =
+                      Integrable.add (Integrable.norm hfx) (Integrable.norm hfx) in
+                    let e : (λ i. f' i x) ≡ λ i. ∫∂ (⟦ κ ⟧ x) ⟦ s' i x ⟧ = fun_ext λ i.
+                      Set.indicator_of_mem {s = set_of λ x. Integrableᵖ (f x) (⟦ κ ⟧ x)} {a = x}
+                        (unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in hfx) _
+                      ∙ SimpleFunc.integral-eq-integral (s' i x) (
+                          Integrable.mono' hb2 (SimpleFunc.aestrongly_measurable (s' i x))
+                            (hb x i)) in
+                    rw e (
+                      Tendsto.integral_of_dominated_convergence _
+                        (λ n. SimpleFunc.aestrongly_measurable (s' n x)) hb2 (hb x)
+                        (Eventually.of_forall λ y.
+                          SimpleFunc.Tendsto-approx_on (measurable hf) h0 ⦃seps = sep⦄ (
+                            Set.Subset.unfold subset-closure _ (
+                              rw Set.union-singleton (
+                                Set.mem-insert_iff.1 (or_inr (Set.mem-range.1
+                                  (∣ ((x, y), refl) ∣₁)))))))))
+                  λ hfx.
+                    let e : (λ i. f' i x) ≡ λ _. 𝟘 = fun_ext λ i.
+                      Set.indicator_of_not_mem {s = set_of λ x. Integrableᵖ (f x) (⟦ κ ⟧ x)} {a = x}
+                        (unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in hfx) _ in
+                    rw (e, integral_undef hfx) (Tendsto.const-nhds_iff.1 refl)))
+          λ hE.
+            let e : (λ x. ∫∂ (⟦ κ ⟧ x) (f x)) ≡ λ _. 𝟘 = fun_ext λ x.
+              integral_def (⟦ κ ⟧ x) (f x)
+              ∙ dite-eq_right_of_eq-false {dc = classical} {e = λ _. 𝟘}
+                  (propext (λ h. absurd (hE (dec h)), λ b. absurd (out_false b))) in
+            rw e const
+      where
+        h0 : ◌∈◌ {α = E} 𝟘 (Set.range (Function.uncurry f) ∪ ｛ 𝟘 ｝ˢ)
+        h0 = rw Set.union-singleton (Set.mem-insert_iff.1 (or_inl refl))
+
+        sep : SeparableSpace (↥ (Set.range (Function.uncurry f) ∪ ｛ 𝟘 ｝ˢ))
+        sep = SeparableSpace-range-union-singleton hf
+
+        s : ⦃mE : MeasurableSpace E⦄ ⦃bE : BorelSpace E⦄ → ℕ → SimpleFunc (α × β) E
+        s n = SimpleFunc.approx_on _ (measurable hf) _ _ h0 ⦃seps = sep⦄ n
+
+        s' : ⦃mE : MeasurableSpace E⦄ ⦃bE : BorelSpace E⦄ → ℕ → α → SimpleFunc β E
+        s' n x = SimpleFunc.comp (s n) (（◌，◌） x) Measurable.prod_mk_left
+
+        f' : ⦃mE : MeasurableSpace E⦄ ⦃bE : BorelSpace E⦄ → ℕ → α → E
+        f' n =
+            Set.indicator (set_of λ x. Integrableᵖ (f x) (⟦ κ ⟧ x))
+              λ x. SimpleFunc.integral (⟦ κ ⟧ x) (s' n x)
+
+        hb : ⦃mE : MeasurableSpace E⦄ ⦃bE : BorelSpace E⦄ (x : α) (n : ℕ)
+            → ∀ᵐ (⟦ κ ⟧ x) λ y. ‖ ⟦ s' n x ⟧ y ‖ ≤ᵖ ‖ f x y ‖ + ‖ f x y ‖
+        hb x n =
+            Eventually.of_forall
+              λ y. SimpleFunc.norm-approx_on-zero-le (measurable hf) h0 ⦃seps = sep⦄ (x, y) n
+
+    pub integral-Kernel-prod_right' :
+        ⦃sfkκ : IsSFiniteKernel κ⦄ {f : α × β → E} (hf : StronglyMeasurable f)
+        → StronglyMeasurable λ (x : α). ∫∂ (⟦ κ ⟧ x) λ y. f (x, y)
+    unfolding Function.curry
+    integral-Kernel-prod_right' {f} hf =
+        integral-Kernel-prod_right (rw (← Function.uncurry-curry f) at hf)
+
+  pub integral-Kernel-prod_right'' {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄ {E : Type ν}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {a : α}
+      {η : Kernel (α × β) γ} ⦃sfkη : IsSFiniteKernel η⦄ {f : β × γ → E} (hf : StronglyMeasurable f)
+      → StronglyMeasurable λ (x : β). ∫∂ (⟦ η ⟧ (a, x)) λ y. f (x, y)
+  integral-Kernel-prod_right'' hf =
+      comp-Measurable
+        (integral-Kernel-prod_right'
+          (comp-Measurable hf (Measurable.prod_mk (Measurable.snd measurable-fst) measurable-snd)))
+        Measurable.prod_mk_left
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {κ : Kernel α β}
+      ⦃sfkκ : IsSFiniteKernel κ⦄ where
+    pub integral-Kernel-prod_left : {f : β → α → E} (hf : StronglyMeasurable (Function.uncurry f))
+        → StronglyMeasurable λ (y : α). ∫∂ (⟦ κ ⟧ y) λ x. f x y
+    unfolding Function.uncurry
+    integral-Kernel-prod_left hf = integral-Kernel-prod_right' (comp-Measurable hf Measurable.swap)
+
+    pub integral-Kernel-prod_left' : {f : β × α → E} (hf : StronglyMeasurable f)
+        → StronglyMeasurable λ (y : α). ∫∂ (⟦ κ ⟧ y) λ x. f (x, y)
+    integral-Kernel-prod_left' hf = integral-Kernel-prod_right' (comp-Measurable hf Measurable.swap)
+
+  pub integral-Kernel-prod_left'' {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄ {E : Type ν}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {a : α}
+      {η : Kernel (α × β) γ} ⦃sfkη : IsSFiniteKernel η⦄ {f : γ × β → E} (hf : StronglyMeasurable f)
+      → StronglyMeasurable λ (y : β). ∫∂ (⟦ η ⟧ (a, y)) λ x. f (x, y)
+  integral-Kernel-prod_left'' hf =
+      comp-Measurable
+        (integral-Kernel-prod_left'
+          (comp-Measurable hf (Measurable.prod_mk measurable-fst (Measurable.snd measurable-snd))))
+        Measurable.prod_mk_left
+
+-- ── rulesets
+pub ruleset fun_prop = (StronglyMeasurable.integral-Kernel)

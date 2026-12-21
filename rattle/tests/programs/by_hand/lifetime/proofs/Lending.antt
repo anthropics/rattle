@@ -1,147 +1,177 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lending two elements of an array.
+-- `pair_mut`
 from RattleGenerated.Prelude use ThisTarget
-mod Lending {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Lending
+from Prim.Native.Nat use ℕ, ◌<◌
+use Rattle.core.contracts {𝓁} as core
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    and_scalar, asking_only, naming_size, nth_number, only_starred, rewriting_latest, scalars,
+    starred_part, typing_latest
+from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use CanCall, asking, by_contract
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Steps.Pairs {𝓁} use pair_in
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from Rattle.core.specs.Lemmas.Tokens {𝓁} use
+    bounded_callee, bounded_row, calls_bounded, for_ever, live_throughout, with_bound
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use addressable_below
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
+    decoded_element, decoded_length, decoded_set, open_slice, slice_parts, slices_used
+from Rattle.core.specs.Lemmas.Written use asked_possible, to_clause
 from Rattle.core.specs.Unsafe.Memory use element
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌
-from RattleAssertions.Quantifiers use exists
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use own
-from RattleOwnership.Model use Model, listed, model_at, unlisted
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.References use as_long_as, mut
+use Rattle.core.types {𝓁} as core_types
+use Rattle.lifetime.contracts {𝓁} as contracts
+use Rattle.lifetime.crate.goals {𝓁} as goals
+from Rattle.lifetime.crate.proofs.Lending {𝓁} use lend_two
+use Rattle.lifetime.crate.src
+from RattleAssertions.Assertion {𝓁} use Resources, emp
+from RattleAssertions.Quantifiers use truth
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDescriptions.Function {𝓁} use callee_at
+from RattleDescriptions.Rows {𝓁} use calls_rows, row_for_index
+from RattleDescriptions.Use {𝓁} use lower_rank
+from RattleLanguage.Types use to_args
+from RattleLanguage.Value use ptr
+from RattleOwnership.Builtin {𝓁} use Mut
+from RattleOwnership.Lifetime use ◌⊑◌
+from RattleOwnership.Model use left_of, model_at, unlisted
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.References use mut, mut_name, mut_now, variant
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use Array
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono, ◌⨾◌
+from RattleOwnership.Values use
+    a_usize, first_value, pointer_of, raw_pointer_type, slice_length, slice_start
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Typing use declared_variants
+from RattleSep.Statements.Effects {𝓁} use addressing_part
+from RattleSep.Statements.Scalars use as_non_null, typed_raw, usize_type
+from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting, typing
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Observing use observed_both, observed_mono
-from RattleTypes.Slice {𝓁} use HasSlices
-from RattleTypes.Slice.Elements {𝓁} use first_element, listed_length, unlisted_listed
-from RattleTypes.Slice.Lengths {𝓁} use is_as_long
-from RattleTypes.Slice.References {𝓁} use joined, mut_element, mut_split
-from native.List use drop, length, length-set, set, take
-from std.List use List, [], ◌++◌, ◌∷◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Lifetime use meet_left, meet_right
+from RattleTypes.Slice.Arrays {𝓁} use array_end
+from RattleTypes.Slice.Lengths {𝓁} use read_last
+from RattleTyping.Givens {𝓁} use use_among
+from native.List use length-set, map-set, set
+from std.List use [], ◌∷◌
+from std.Option use none
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-taken_at :
-    (ms : List Model) (low high : ℕ) → low < high → model_at (take high ms) low ≡ model_at ms low
-taken_at _ _ zero below = absurd omega
-taken_at [] _ (suc _) _ = refl
-taken_at (_ ∷ _) zero (suc _) _ = refl
-taken_at (_ ∷ rest) (suc low) (suc high) below = taken_at rest low high omega
-
-dropped_at : (ms : List Model) (high : ℕ) → model_at (drop high ms) 0 ≡ model_at ms high
-dropped_at [] zero = refl
-dropped_at (_ ∷ _) zero = refl
-dropped_at [] (suc _) = refl
-dropped_at (_ ∷ rest) (suc high) = dropped_at rest high
-
-in_front : (ms : List Model) (low high : ℕ)
-    → low < high
-    → model_at (unlisted (listed (take high ms))) low ≡ model_at ms low
-in_front ms low high below =
-    ap (λ l. model_at l low) (unlisted_listed (take high ms)) ∙ taken_at ms low high below
-
-starts_rear :
-    (ms : List Model) (high : ℕ) → model_at (unlisted (listed (drop high ms))) 0 ≡ model_at ms high
-starts_rear ms high = ap (λ l. model_at l 0) (unlisted_listed (drop high ms)) ∙ dropped_at ms high
-
-set_after : (ms : List Model) (high : ℕ) (b : Model)
-    → take high ms ++ set (drop high ms) 0 b ≡ set ms high b
-set_after [] zero _ = refl
-set_after (_ ∷ _) zero _ = refl
-set_after [] (suc _) _ = refl
-set_after (m ∷ rest) (suc high) b = ap (λ l. m ∷ l) (set_after rest high b)
-
-set_both : (ms : List Model) (low high : ℕ) (a b : Model)
-    → low < high
-    → set (take high ms) low a ++ set (drop high ms) 0 b ≡ set (set ms low a) high b
-set_both _ _ zero _ _ below = absurd omega
-set_both [] _ (suc _) _ _ _ = refl
-set_both (_ ∷ rest) zero (suc high) a b _ = ap (λ l. a ∷ l) (set_after rest high b)
-set_both (m ∷ rest) (suc low) (suc high) a b below =
-    ap (λ l. m ∷ l) (set_both rest low high a b omega)
-
--- A write keeps a part's length, so reading the part at its old length changes nothing.
-written : (part : List Model) (i : ℕ) (w : Model)
-    → unlisted (as_long_as (listed part) (listed (set (unlisted (listed part)) i w))) ≡ set part i w
-written part i w =
-    let same = unlisted_listed part in
-    let new = set (unlisted (listed part)) i w in
-    ap unlisted (
-      is_as_long (listed part) (listed new) (listed_length part refl)
-        (listed_length new (length-set _ i w ∙ ap length same)))
-    ∙ unlisted_listed new
-    ∙ ap (λ l. set l i w) same
-
-rejoined : (ms : List Model) (low high : ℕ) (a b : Model)
-    → low < high
-    → high < length ms
-    → let front = listed (take high ms) in
-      let rear = listed (drop high ms) in
-      joined
-        (as_long_as front (listed (set (unlisted front) low a)))
-        (as_long_as rear (listed (set (unlisted rear) 0 b)))
-      ≡ listed (set (set ms low a) high b)
-rejoined ms low high a b ordered _ =
-    (λ i. listed (written (take high ms) low a i ++ written (drop high ms) 0 b i))
-    ∙ ap listed (set_both ms low high a b ordered)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A borrowed array becomes two borrowed elements, whose last values make the array's.
-  pub lend_two :
-      ⦃builtins : HasBuiltins⦄ ⦃slices : HasSlices⦄ {κ : Lifetime} (τ : Token) (T : Name)
-      (count γ : ℕ) (x : Model) (p : Pointer) (low high : ℕ)
-      → τ.lifetime ⊑ κ
-      → low < high
-      → high < count
-      → length (unlisted x) ≡ count
-      → own (Mut κ (Array T count)) (mut γ x) (ptr p) ∗ alive τ
-        ⇛ exists λ (ε : ℕ × ℕ).
-          own (Mut κ T) (mut ε.0 (model_at (unlisted x) low)) (ptr (element T p low))
-          ∗ own (Mut κ T) (mut ε.1 (model_at (unlisted x) high)) (ptr (element T p high))
-          ∗ observed (λ π. π γ ≡ listed (set (set (unlisted x) low (π ε.0)) high (π ε.1)))
-          ∗ alive τ
-  lend_two {κ} τ T count γ x p low high lasts ordered inside long = by do
-    let ms = unlisted x
-    let front = listed (take high ms)
-    let rear = listed (drop high ms)
-    let middle = element T p high
-    begin [ "array", "alive" ]
-    update [ "array", "alive" ] [ "all" ] (mut_split emp τ T count γ x (ptr p) lasts high omega)
-    halves ← obtain "all" itself
-    have [ "all" ] [ "front", "rear", "whole_ends", "alive" ] itself
-    update [ "front", "alive" ] [ "all" ]
-        (mut_element emp τ T high halves.0 front (ptr p) lasts low ordered)
-    δ ← obtain "all" itself
-    have [ "all" ] [ "low", "front_ends", "alive" ] itself
-    update [ "rear", "alive" ] [ "all" ]
-        (mut_element emp τ T (count - high) halves.1 rear (ptr middle) lasts 0 omega)
-    η ← obtain "all" itself
-    have [ "all" ] [ "high", "rear_ends", "alive" ] itself
-    have [ "low" ] [ "low" ] (
-        along (λ m. own (Mut κ T) (mut δ m) (ptr (element T p low))) (in_front ms low high ordered))
-    have [ "high" ] [ "high" ] (
-        along (λ m. own (Mut κ T) (mut η m) (ptr (element T middle 0))) (starts_rear ms high)
-        ⨾ along (λ q. own (Mut κ T) (mut η (model_at ms high)) (ptr q)) (first_element T middle))
-    have [ "whole_ends", "front_ends", "rear_ends" ] [ "ends" ] (
-        mono itself (observed_both _ _)
-        ⨾ observed_both _ _
-        ⨾ observed_mono {Q = λ π. π γ ≡ listed (set (set ms low (π δ)) high (π η))}
-            λ π (whole, (one, other)).
-              whole
-              ∙ (λ i. joined (as_long_as front (one i)) (as_long_as rear (other i)))
-              ∙ rejoined ms low high (π δ) (π η) ordered (omega (inside, long)))
-    finish [ "low", "high", "ends", "alive" ] (choosing _ (δ, η) itself)
+  pub pair_mut-by_hand : goals.pair_mut
+  pair_mut-by_hand G B g uses met _ =
+      let K = known_by G B.callees goals.pair_mut-uses uses in
+      implementing_plain src.pair_mut [ concrete_of g.T.name ] contracts.pair_mut-contract none B g
+        K refl refl
+        λ no_limit (a, _) τ t lasts suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees goals.pair_mut-uses uses refl
+          let has = use_among G B.callees goals.pair_mut-uses uses
+          let T = g.T.name
+          let κ = a.ghost.0 0
+          let in_use : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ _)
+          let slice = first_value a.values
+          let m = left_of a.models
+          let models = unlisted (mut_now m)
+          let start = pointer_of (slice_start slice)
+          let count = slice_length slice
+          let low = nth_number a.models 1
+          let high = nth_number a.models 2
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "slice", "numbers" ] itself
+          asked ← learn [ "requires" ] (asked_possible _)
+          _ ← naming_size _ _ G 1 "numbers" refl
+          _ ← naming_size _ _ G 2 "numbers" refl
+          typed ← typing 0 refl
+          let declared = K.has_types core_types.slice-MutSlice-head.id _ refl
+          rewriting 0 refl
+              (slice_parts (declared_variants declared (to_args [ concrete_of T ]) refl) typed).0
+          -- All of the lending is one ghost step, before any statement.
+          update [ "slice", "alive" ] [ "array" ] (open_slice _ τ T m slice in_use)
+          is ← obtain "array" itself
+          let ordered : low < high = asked.1.0.0
+          let inside : high < count =
+              omega (asked.1.0.1, decoded_length (g.T.decode asked.0) (mut_now m) is.0)
+          update [ "array" ] [ "all" ] (
+              lend_two τ T count (mut_name m) (mut_now m) start low high in_use ordered inside
+                is.0.1)
+          ε ← obtain "all" itself
+          have [ "all" ] [ "low", "high", "ends", "alive" ] itself
+          -- all.as_mut_ptr(), after the reborrow takes the slice apart and puts it together
+          let lives = live_throughout G B g.T-lives T met.0 met.1.0
+          assigning refl
+          assigning refl
+          assigning refl
+          let as_mut_ptr = core.slice-impl-MutSlice-a-T-as_mut_ptr-contract
+          let rows = core.slice-impl-MutSlice-a-T-as_mut_ptr-rows
+          _ ←
+              invoking τ t
+                (bounded_row G B as_mut_ptr rows (record { lifetime-a = []; T = g.T })
+                  (has (calls_rows lower_rank as_mut_ptr rows) refl) (tt, (for_ever, (lives, tt)))
+                  (row_for_index tt))
+                _ [] "field" refl ⊑_static (passed_on B t _ suits) (calls_bounded B 1) itself
+          is_start ← obtain "field" itself
+          rewriting_latest refl is_start
+          -- &mut *start.add(index), twice
+          let add = core.ptr-impl-mut-T-add-contract
+          let adding : (index : ℕ)
+                → index < count
+                → CanCall B τ t (callee_at add S.declarations (record { T = g.T }))
+                    [ (raw_pointer_type, ptr start), (usize_type, a_usize index) ] emp
+                    (λ v. truth (v ≡ ptr (element T start index))) raw_pointer_type =
+              λ index below.
+                by_contract (with_bound B add (record { T = g.T }))
+                  (bounded_callee G B add (record { T = g.T }) (has (calls_function add) refl)
+                    (tt, (lives, tt)))
+                  (scalars [ ptr start, a_usize index ]) refl
+                  (⊑_trans lasts (meet_right κ _), passed_on B t _ suits, calls_bounded B 1)
+                  (give (addressable_below T start index count omega (array_end T is.1))
+                    ⨾ only_starred
+                        (and_scalar G _ (ptr start) (and_scalar G _ (a_usize index) itself))
+                        λ _. asking_only B.wanted tt)
+                  λ v typed.
+                    starred_part _ _ (λ q. truth (q ≡ element T start index)) v
+                    ⨾ for_each λ e. give ((typed_raw typed).0 ∙ ap ptr e)
+          _ ← asking (ptr (element T start low)) (adding low omega) refl
+          low_typed ← typing_latest refl
+          addressing_part refl refl
+              (as_non_null {v = ptr (element T start low)} (omega is.1.not_null) low_typed)
+          _ ← asking (ptr (element T start high)) (adding high inside) refl
+          high_typed ← typing_latest refl
+          addressing_part refl refl
+              (as_non_null {v = ptr (element T start high)} (omega is.1.not_null) high_typed)
+          assigning refl
+          returning refl
+          let first = mut ε.0 (model_at models low)
+          let second = mut ε.1 (model_at models high)
+          let long = is.0.1
+          have [ "low", "high" ] [ "pair" ]
+              (pair_in (Mut κ T) (Mut κ T) _ uses.1.1.1.0 first second _ _)
+          leaving [ "pair", "ends" ] refl (
+              choosing _ (variant 0 [ first, second ]) (
+                mono itself (
+                  to_clause λ π e.
+                    let once = set models low (π ε.0) in
+                    let decode = g.T.decode π in
+                    record {
+                      lends_low =
+                          decoded_element decode models low (omega only (ordered, inside, long));
+                      lends_high = decoded_element decode models high (omega only (inside, long));
+                      writes_back =
+                          read_last g.T.decode π m (set once high (π ε.1)) e
+                            (length-set once high (π ε.1) ∙ length-set models low (π ε.0))
+                          ∙ decoded_set decode once high (π ε.1)
+                          ∙ ap (λ l. set l high (decode (π ε.1)))
+                              (map-set decode models low (π ε.0));
+                    })))

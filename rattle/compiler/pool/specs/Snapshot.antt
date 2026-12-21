@@ -1,21 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a contract sees of a `Snapshot`.
+-- No thread takes a lock while it holds one of these, so they all have the lowest level.
 from Prim.Native.Nat use ℕ
-from RattleOwnership.Model use Model, unlisted
-from std.List use List, map
+from Rattle.std.specs.Concurrency.Mutex use MayLock, MaybeLevel
+from std.Option use some
 
--- What each `&mut` ends with.
-abbrev pub Ends : Type 0
-Ends = ℕ → Model
+abbrev pub lock_level : MaybeLevel
+lock_level = some 0
 
-abbrev pub Models : Type 0
-Models = List Model
-
-abbrev pub models_in : Model → Models
-models_in = unlisted
-
--- The values that these models stand for.
-abbrev pub values_at : {T : Type 0} → (Ends → Model → T) → List Model → Ends → List T
-values_at decode models ends = map (decode ends) models
+abbrev pub MayWait : (lock_limit : ℕ) → Type 0
+MayWait = MayLock lock_level

@@ -1,207 +1,152 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Making and dropping an `Atomic<T>`.
-from RattleGenerated.Prelude use ThisTarget
-mod Making {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use zero
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.goals {𝓁} as goals
-from Rattle.core.crate.proofs.Concurrency.Atomic.Plain {𝓁} use
-    Given, cell, given, holding, in_cell, in_struct, its_layout
-from Rattle.core.crate.proofs.Unsafe.Memory.CellDrops {𝓁} use bound_floor, cell_generics, drop_cell
-use Rattle.core.crate.src
-from Rattle.core.specs.Threads.Atomic use is_made_from
-from Rattle.core.specs.Threads.AtomicWord use only_field, word_type
-from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use struct_value, wrapping
-from Rattle.core.specs.Lemmas.Threads.PlainSharing {𝓁} use Atomic, atomic_means, atomic_owned
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use only_starred, passing_in, scalar_owned
-from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use cell_to_drop, only_cause
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use arguments_of
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use known_struct, owned_out
-from Rattle.core.specs.Lemmas.Written use with_clause
-from Rattle.core.specs.Threads.PlainAtomic {𝓁} use IsAScalar
-use Rattle.core.types {𝓁} as types
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_listed
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, given as given_that
+-- Opening a word's invariant for one step, and closing it afterwards.
+mod Opening {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, seen, ◌-∗◌, ◌at◌, ◌∗◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use exists, given
 from RattleAssertions.Shares use whole
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleContracts.Witness {𝓁} use unpinned
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.Use {𝓁} use Basics
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use instance_of, scalar, to_args
-from RattleLanguage.Value use Value, int, ptr, unit
-from RattleOwnership.Builtin {𝓁} use Scalar
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, left_of, nil
-from RattleOwnership.Name {𝓁} use Name, a_witness, concrete_of, datum, item
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place {𝓁} use points, room
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use scalar_model
+from RattleAssertions.Views use ⊆_trans, ◌⊆◌
+from RattleDenotation.Operations use AtomicOp
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use Message, View, join
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use field_pointer, first_value, pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use points_field, points_fields, rooms_room
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, points_typed
-from RattleSep.Statements.Accesses {𝓁} use loading, loading_from, releasing, reserving, storing
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
-from RattleSep.Statements.Steps {𝓁} use returning, rewriting, typing
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use type_size
+from RattleOwnership.Word {𝓁} use fword_keeping
+from RattleSep.Assertion {𝓁} use at_upd
+from RattleSep.Operations.Atomics {𝓁} use OpenWord
+from RattleSep.Script {𝓁} use update_at
+from RattleSep.State.Messages {𝓁} use AtomicStep, after_writing, new_message
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assuming, comm, first, itself, mono, ◌⨾◌
+    alone, applied, at_join, at_later, at_mono, at_objective, at_seen, at_split, both_objective,
+    emp_objective, from_view, itself, mono, same, to_view, under, ⊆_left, ⊆_refl, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use seen_at
+from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give, picking
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use
-    all_met_above, called, declared_at, goal_contract, known_by
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTypes.Lifetime use meet_right, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono
-from RattleTyping.Givens {𝓁} use use_among
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, give, picking
+from RattleSpecs.Proofs.SepScript {𝓁} use basic, begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use whole_world, world_objective
+from RattleTriples.Memory {𝓁} use word_at
+from RattleTriples.State.Blocks {𝓁} use addresses_at
+from RattleTypes.Alive {𝓁} use mark
+from RattleTypes.Rules.Invariants {𝓁} use atomic_close, atomic_open, atomic_opened
+from RattleTypes.Rules.Words {𝓁} use step_world
+from RattleTypes.Setting {𝓁} use atomic_invariant
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use sym, ◌∙◌, ◌≡◌
+
+has_one : (newer : List Message) (m : Message) (older : List Message) → ¬ (newer ++ m ∷ older ≡ [])
+has_one [] m older e = cc
+has_one (x ∷ newer) m older e = cc
+
+pub never_empty :
+    ⦃D : Declarations⦄ {o : AtomicOp} {size : ℕ} {V : View} {messages : List Message}
+    (s : AtomicStep o size V messages) (wrote : Option Bytes)
+    → ¬ (after_writing s wrote ≡ [])
+never_empty s none e =
+    has_one s.position.passed s.position.found s.position.older (sym s.position.parts ∙ e)
+never_empty s (some xs) e =
+    has_one s.position.passed (new_message s xs) (s.position.found ∷ s.position.older) e
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub made : (it : Given) (ty : Ty) (v : Value)
-      → let Self = Atomic (Scalar ty) in
-        let result = holding it (Scalar ty) v in
-        emp ⊢ exists λ (o : Model × Value).
-          given_that (result ≡ o.1) (own Self o.0 result)
-          ∗ observed (λ _. Unit {𝓁})
-          ∗ mean (is_made_from (concrete_of Self) o.1 v)
-  made it ty v =
-      let result = holding it (Scalar ty) v in
-      choosing _ (nil, result)
-        (give (its_layout it (Scalar ty), refl)
-          ⨾ only_starred (atomic_owned it.defines ty nil result ⨾ give refl) λ _. tt)
+  mod _ {κ : Lifetime} (kept : ℕ) (c : Concrete) (p : Pointer) (start : View)
+      (J : List Message → Formula) (τ : Token) (P : Assertion) (is_within : τ.lifetime ⊑ κ) where
+    abbrev pub word_rest : View → OpenWord → Assertion
+    word_rest V x = given (x.start ⊆ start × start ⊆ V × ¬ (x.messages ≡ [])) (
+        step_world
+        ∗ atomic_opened κ (fword_keeping kept c p start J) τ x.view at V
+        ∗ addresses_at whole p.address kept at x.view
+        ∗ mean (J x.messages) at x.view
+        ∗ P at V)
 
-  any_value : Basics → (v : Value) (T : Name) → IsAScalar T → emp ⊢ own T (scalar_model v) v
-  any_value G v (item (scalar ty) zero (datum (a_witness _))) e =
-      scalar_owned G ty v
-      ⨾ along (λ c. own (item (scalar ty) 0 (datum (a_witness c))) (scalar_model v) v) e
-  any_value _ _ _ never = absurd never
+    pub word_opens : (V : View)
+        → Update emp
+            (whole_world
+              ∗ ((seen start ∗ atomic_invariant κ (fword_keeping kept c p start J)) ∗ alive τ ∗ P)
+                at V)
+            (exists λ (x : OpenWord).
+              given
+                (x.start ⊆ V)
+                (word_at p (type_size c) x.start x.messages at x.view ∗ word_rest V x))
+    word_opens V =
+        let I = fword_keeping kept c p start J in
+        by do
+          begin [ "world", "mine" ]
+          have [ "world" ] [ "world", "laws", "token" ] itself
+          have [ "mine" ] [ "word", "alive", "p" ] (at_split _ _ _ ⨾ mono itself (at_split _ _ _))
+          have [ "word" ] [ "start", "word" ] (at_split _ _ _ ⨾ mono (seen_at _ _) itself)
+          born ← obtain "start" itself
+          have [ "token", "word", "alive" ] [ "all" ]
+              (mono (to_view V (variable_objective _ _ _ _)) (at_join _ _ _) ⨾ at_join _ _ _)
+          update [ "world", "all" ] [ "world", "all" ]
+              (basic (update_at V (world_objective emp_objective) (atomic_open τ I is_within)).it)
+          U ← obtain "all" (at_exists _ _ _)
+          have [ "all" ] [ "opened", "body" ]
+              (at_split _ _ _ ⨾ mono itself (from_view _ (at_objective _ _)))
+          z ← obtain "body" (at_exists _ _ _)
+          have [ "body" ] [ "word", "addresses", "messages" ]
+              (at_split _ _ _ ⨾ mono itself (at_split _ _ _))
+          have [ "world", "laws" ] [ "world" ] itself
+          finish [ "word", "world", "opened", "addresses", "messages", "p" ] (
+              choosing _ (record { start = z.0; view = U; messages = z.1 })
+                (choosing _ (⊆_trans z.2 born) (mono itself (give (z.2, born, z.3)))))
 
-  pub sync-atomic-plain-impl-Atomic-T-into_inner-by_hand :
-      goals.sync-atomic-plain-impl-Atomic-T-into_inner
-  sync-atomic-plain-impl-Atomic-T-into_inner-by_hand G B generics uses _ _ =
-      let it =
-        given G B goals.sync-atomic-plain-impl-Atomic-T-into_inner-uses uses refl refl refl in
-      let K = it.known in
-      let T = generics.T.name in
-      let word_type = concrete_of T in
-      let cell_type = cell it T in
-      let atomic_type = concrete_of (Atomic T) in
-      implementing src.sync-atomic-plain-impl-Atomic-T-into_inner [ word_type ]
-        (goal_contract contracts.sync-atomic-plain-impl-Atomic-T-into_inner-contract none B
-          generics)
-        K refl refl
-        λ g _ _ _ _. do
-          is_scalar ← obtain "pre"
-              (first _ ⨾ first _ ⨾ owned_out (atomic_means it.defines T) atomic_type _ _)
-          typed ← typing 0 refl
-          let outer = struct_value (in_struct it T) typed
-          let inside = struct_value (in_cell it T) outer.2.0
-          let word = inside.0.0
-          let shape = sym (ap (wrapping atomic_type) inside.1 ∙ outer.1)
-          let self = wrapping atomic_type (wrapping cell_type word)
-          rewriting 0 refl shape
-          p ← reserving "self" "storage" refl
-          storing "self" refl itself
-          loading_from whole word (points atomic_type whole p self) "self" refl (
-              points_field whole p (known_variant {types = [ cell_type ]} K atomic_type 0 refl)
-                (wrapping cell_type word, tt) 0 refl
-              ⨾ mono
-                  (points_field whole _ (known_variant {types = [ word_type ]} K cell_type 0 refl)
-                    (word, tt) 0 refl)
-                  (picking _ (wrapping cell_type word))
-              ⨾ assoc _ _ _
-              ⨾ mono itself (
-                  assuming _ _ _ (
-                    mono (comm _ _) itself
-                    ⨾ assoc _ _ _
-                    ⨾ mono itself (mono (picking _ word) itself ⨾ applied _)
-                    ⨾ applied _)))
-          loading _ _ "self" refl itself
-          past_copies refl
-          returning refl
-          releasing "self" "storage" refl (mono (points_room _ _ _) itself)
-          leaving [] refl (
-              choosing _ (scalar_model word, word)
-                (give (ap (λ v. only_field (only_field v)) shape)
-                  ⨾ only_starred (any_value G word T is_scalar ⨾ give refl) λ _. tt))
-
-  pub sync-atomic-plain-impl-Drop-for-Atomic-T-drop-by_hand :
-      goals.sync-atomic-plain-impl-Drop-for-Atomic-T-drop
-  sync-atomic-plain-impl-Drop-for-Atomic-T-drop-by_hand G B g uses met _ =
-      let f = contracts.sync-atomic-plain-impl-Drop-for-Atomic-T-drop-contract in
-      let all = goals.sync-atomic-plain-impl-Drop-for-Atomic-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let T = g.T.name in
-      implementing_listed src.sync-atomic-plain-impl-Drop-for-Atomic-T-drop
-        [ concrete_of T, g.T-Drop-witness ] f none B g K refl refl
-        λ _ (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let it = given G B all uses refl refl refl
-          let c = concrete_of (Atomic T)
-          let cell_type = instance_of types.cell-UnsafeCell-head.id (to_args [ concrete_of T ])
-          let p = pointer_of (first_value a.values)
-          let m = left_of a.models
-          let only = known_variant {types = [ cell_type ]} K c 0 refl
-          have [ "pre" ] [ "self", "clauses" ] (
-              mono (first _ ⨾ unpinned c (arguments_of (Atomic T)) m p it.defines λ _. refl) itself)
-          v ← obtain "self" itself
-          typed ← learn [ "self" ] (first _ ⨾ points_typed _ _ _ v)
-          is_place ← learn [ "self" ] (first _ ⨾ points_place _ _ _ v)
-          have [ "self" ] [ "bytes", "fact" ]
-              (mono itself (owned_out (atomic_means it.defines T) c m v))
-          is_scalar ← obtain "fact" itself
-          let cell = struct_value (known_struct {types = [ cell_type ]} K c refl) typed
-          let inside =
-              struct_value (known_struct {types = [ concrete_of T ]} K cell_type refl) cell.2.0
-          let value = inside.0.0
-          have [ "bytes" ] [ "cell", "padding" ] (
-              along (points c whole p) (sym (ap (wrapping c) inside.1 ∙ cell.1))
-              ⨾ points_fields whole p only (wrapping cell_type value, tt))
-          have [ "cell" ] [ "cell" ] (
+    pub word_closes : (V N : View) (x : OpenWord) (after : List Message) (Q : Assertion)
+        → V ⊆ N
+        → ¬ (after ≡ [])
+        → (start ⊆ V
+            → Update step_world
+                (mean (J x.messages) at x.view ∗ P at V)
+                (alive τ at N -∗ mean (J after) at join x.view N ∗ Q at N))
+        → Update emp
+            (word_at p (type_size c) x.start after at join x.view N ∗ word_rest V x)
+            (whole_world ∗ Q at N)
+    word_closes V N x after Q grows some_message stepped =
+        let I = fword_keeping kept c p start J in
+        by do
+          begin [ "word", "rest" ]
+          born ← obtain "rest" itself
+          have [ "rest" ] [ "world", "opened", "addresses", "mine" ] itself
+          update [ "world", "mine" ] [ "world", "last" ] (basic (stepped born.1).it)
+          have [ "world" ] [ "world", "laws" ] itself
+          have [ "world", "opened" ] [ "alive", "close" ] (
+              mono (to_view N (world_objective emp_objective)) (at_later _ grows)
+              ⨾ at_join _ _ _
+              ⨾ at_mono _ (atomic_close _ _ _ _)
+              ⨾ at_split _ _ _)
+          have [ "alive" ] [ "alive", "marked" ] (
               alone
-              ⨾ mono itself (any_value G value T is_scalar)
-              ⨾ cell_to_drop (has contracts.cell-UnsafeCell-ownership refl) T (scalar_model value)
-                  (field_pointer c 0 0 p) value)
-          addressing refl is_place
-          let bounds =
-              all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
-                (to_height B B.witnesses.during 0 ⊑_refl) met
-          _ ←
-              invoking τ t
-                (declared_at B.wanted (
-                  called G drop_cell (cell_generics g.T g.T-Drop-witness g.T-Drop) (bound_floor B 0)
-                    (has (calls_function drop_cell) refl) tt bounds))
-                (passing_in [] [ scalar_model value ] [ ptr (field_pointer c 0 0 p) ])
-                [ "cell", "clauses" ] "cell" refl
-                (⊑_meet ⊑_static (⊑_trans lasts (meet_right (a.ghost.0 0) B.witnesses.during)))
-                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
-                (mono itself (
-                  observed_mono λ _ h. (tt, λ e. (((h.1 e).lower, tt), tt),
-                    by_listed B.wanted.may h.2 refl (λ cause. record { lower = only_cause cause })
-                      (λ _ it. it),
-                    tt)))
-          have [ "cell", "padding" ] [ "room" ]
-              (mono (for_each λ _. first _ ⨾ first _) itself ⨾ rooms_room p only)
-          returning refl
-          leaving [ "room" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono itself (scalar_owned G Ty.unit unit)
-                ⨾ with_clause λ _. tt))
+              ⨾ mono itself (at_seen (⊆_refl {V = N}))
+              ⨾ at_join _ _ _
+              ⨾ at_mono _ (mark _ _ is_within)
+              ⨾ at_split _ _ _)
+          have [ "last", "alive" ] [ "messages", "result" ] (applied _)
+          have [ "word", "addresses", "messages" ] [ "body" ] (
+              mono itself (mono (at_later _ (⊆_left x.view N)) itself ⨾ at_join _ _ _)
+              ⨾ at_join _ _ _
+              ⨾ at_mono _ (choosing _ (x.start, after, born.0, some_message) itself ⨾ same (mean I))
+              ⨾ to_view N (at_objective _ _))
+          update [ "close", "body", "marked" ] [ "world", "token" ] (
+              basic (
+                mono itself (at_join _ _ _)
+                ⨾ at_join _ _ _
+                ⨾ at_mono _ (mono (picking _ N) itself ⨾ applied _)
+                ⨾ at_upd _ _
+                ⨾ under (
+                    from_view _ (
+                      both_objective (world_objective emp_objective)
+                        (variable_objective _ _ _ _)))))
+          have [ "world", "laws", "token" ] [ "world" ] itself
+          finish [ "world", "result" ] itself

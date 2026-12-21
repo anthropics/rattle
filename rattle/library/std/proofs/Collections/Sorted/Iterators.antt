@@ -1,185 +1,199 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The iterators of a `BTreeMap` and a `BTreeSet`, and the ranges that select them.
+-- A `BTreeMap`'s and a `BTreeSet`'s own methods.
 from RattleGenerated.Prelude use ThisTarget
-mod Iterators {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, suc, ℕ, ◌-◌
-from Rattle.core.specs.Lemmas.Traits.Skipping use
-    Counts, Passes, counts_passed, has_no_last, is_last, lasts_list, passes_by
-from Rattle.core.specs.Sequences.Slice.Bound use Bound, Excluded, Included, Unbounded
-from Rattle.core.specs.Traits.Cmp use Ordering
-from Rattle.core.specs.Traits.Iterator.Counted use Counted
-from Rattle.core.specs.Traits.Iterator.Results use IsLast
-from Rattle.core.specs.Traits.Iterator use Lifted, Steps, YieldsFirstBy
+mod Map {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use less_of_at_most, ties
+from Rattle.core.specs.Traits.Clone use all_equal, both_equal
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, Less, Ordering
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use drop_at, is_nil
-from Rattle.std.crate.proofs.Collections.Ordered.Parts {𝓁} use in_leaf
-from Rattle.std.specs.Collections.BTree use both_now, keys, values
-from Rattle.std.specs.Collections.KeyRanges use end_in, start_in
-from Rattle.std.specs.Collections.Walking use Reads, all_of
-from RattleOwnership.References use RefValue
-from native.List use drop, length, lengths
-from std.List use List, [], map-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from Rattle.std.crate.proofs.Collections.Ordered.Entries {𝓁} use still_ascends, stores
+from Rattle.std.crate.proofs.Collections.Ordered.Map {𝓁} use lawful
+from Rattle.std.specs.Collections.BTree use
+    Ascends, Each, IsValid, altered, is_some, keys, lookup, pick
+from Rattle.std.specs.Collections.Nodes use key_of, later
+from Rattle.std.specs.Collections.Query use against
+from Rattle.std.specs.Collections.RawTree use IsValid as IsValidRaw, RawMap
+from Rattle.std.specs.Lemmas.Query use stays_below
+from native.List use get_elem?, length, length-map
+from std.List use List, [], map, map-append, ◌∷◌
+from std.Logic use ◌≢◌
 from std.Option use none, some
-from std.Path use ap, refl, subst, sym, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {A B : Type 0} (view : A → B) (item_of : B → A) (shows : (x : B) → x ≡ view (item_of x)) where
-  abbrev steps : Steps {𝓁} (Counted B) A
-  steps = Lifted (Reads (YieldsFirstBy view))
+pub sorted : {K V : Type 0} {cmp : K → K → Ordering} {map : RawMap K V} → IsValidRaw cmp map → IsValid cmp map.entries
+sorted valid = record { ascends = valid.ascends }
 
-  one_step : (left : List B) (len count : ℕ)
-      → min len (length left) ≡ suc count
-      → (x : A) × (next : Counted B)
-        × steps (record { left = left; len = len }) (some x) next
-        × (min next.len (length next.left) ≡ count)
-  one_step [] _ _ never = absurd (omega only never)
-  one_step (x ∷ rest) len _ has =
-      (item_of x, record { left = rest; len = len - 1 },
-        record { lower = (ap (λ it. it ∷ rest) (shows x), omega only has) }, omega only has)
+pub collections-btree_map-impl-BTreeMap-K-V-iter_mut-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-iter_mut-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-iter_mut-invariant_of-sorted g it =
+    record { valid = it.iter_mut.ensures.keeps.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-  none_left : (left : List B) (len : ℕ) → min len (length left) ≡ 0 → (len ≡ 0) ⊎ (left ≡ [])
-  none_left [] _ _ = inr refl
-  none_left (_ ∷ _) _ done = inl (omega only done)
+pub collections-btree_map-impl-BTreeMap-K-V-iter_mut-returns-clause-valid :
+    needs.collections-btree_map-impl-BTreeMap-K-V-iter_mut-returns-clause-valid-goal
+collections-btree_map-impl-BTreeMap-K-V-iter_mut-returns-clause-valid g it =
+    rw it.end-self (sorted (it.iter_mut.ensures.keeps.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid))
 
-  counts_left : (source : Counted B) (count : ℕ) → count ≡ min source.len (length source.left)
-      → Counts steps source count
-  counts_left source count is =
-      let (rest, passes, done) =
-        passes_by steps (λ left it. min it.len (length it.left) ≡ left) (λ left it. one_step it.left it.len left) count
-          source (sym is) in
-      counts_passed steps source count rest rest passes (record { lower = (none_left rest.left rest.len done, refl) })
+pub collections-btree_map-impl-BTreeMap-K-V-range_mut-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-range_mut-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-range_mut-invariant_of-sorted g it =
+    record { valid = it.range_mut_between.ensures.keeps.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-  passes_front : (front : List B) (last : B)
-      → Passes steps (all_of (front ++ [ last ])) (length front) (all_of [ last ])
-  passes_front [] _ = record { lower = refl }
-  passes_front (x ∷ rest) last =
-      (item_of x, all_of (rest ++ [ last ]), record { lower = (ap (λ it. it ∷ (rest ++ [ last ])) (shows x), omega) },
-        passes_front rest last)
+pub collections-btree_map-impl-BTreeMap-K-V-range_mut-returns-clause-valid :
+    needs.collections-btree_map-impl-BTreeMap-K-V-range_mut-returns-clause-valid-goal
+collections-btree_map-impl-BTreeMap-K-V-range_mut-returns-clause-valid g it =
+    rw it.end-self (sorted (it.range_mut_between.ensures.keeps.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid))
 
-  ends_with : (source : Counted B) (front : List B) (last : A)
-      → all_of (front ++ [ view last ]) ≡ source
-      → IsLast steps source (some last)
-  ends_with _ front last parts =
-      subst (λ it. IsLast steps it (some last)) parts (
-        is_last steps _ (length front) (all_of [ view last ]) last (all_of []) (all_of [])
-          (passes_front front (view last)) (record { lower = (refl, refl) }) (record { lower = (inl refl, refl) }))
+pub collections-btree_map-impl-BTreeMap-K-V-2-pop_first-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-pop_first-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-2-pop_first-invariant_of-sorted g it =
+    record { valid = it.pop_first.ensures.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-  is_over : (source : Counted B) → source.left ≡ [] → IsLast steps source none
-  is_over source empty = has_no_last steps source source (record { lower = (inr empty, refl) })
+pub collections-btree_map-impl-BTreeMap-K-V-2-pop_last-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-pop_last-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-2-pop_last-invariant_of-sorted g it =
+    record { valid = it.pop_last.ensures.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-pub collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-count-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-count-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-count-returns _ it =
-    counts_left both_now (λ x. (record { now = x.0 }, record { now = x.1 })) (λ _. refl) it.args.self! _ grind
+pub collections-btree_map-impl-BTreeMap-K-V-2-retain-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-retain-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-2-retain-invariant_of-sorted g it =
+    record { valid = it.keep_if.ensures.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-pub collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-last-returns-in_err-entry :
-    needs.collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-last-returns-in_err-entry-goal
-collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-last-returns-in_err-entry _ it =
-    is_over both_now (λ x. (record { now = x.0 }, record { now = x.1 })) (λ _. refl) it.args.self! grind
+pub collections-btree_map-impl-BTreeMap-K-V-2-retain-returns-clause-valid :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-retain-returns-clause-valid-goal
+collections-btree_map-impl-BTreeMap-K-V-2-retain-returns-clause-valid g it =
+    rw it.end-self (sorted (it.keep_if.ensures.valid g.K-Ord.cmp it.invariant_of-self-sorted.valid))
 
-pub collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-last-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-last-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Iter-a-K-V-last-returns _ it =
-    ends_with both_now (λ x. (record { now = x.0 }, record { now = x.1 })) (λ _. refl) it.args.self!
-      it.borrow-next_back.new _ (grind (lengths, map-append))
+pub collections-btree_map-impl-BTreeMap-K-V-2-split_off-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-split_off-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-2-split_off-invariant_of-sorted g it =
+    record { valid = it.split_off.ensures.kept g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-pub collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-count-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-count-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-count-returns g it =
-    counts_left (λ (x : RefValue g.K.Value). x.now) (λ x. record { now = x }) (λ _. refl) it.args.self! _
-        (grind lengths)
+pub collections-btree_map-impl-BTreeMap-K-V-2-split_off-invariant_of-result :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-split_off-invariant_of-result-goal
+collections-btree_map-impl-BTreeMap-K-V-2-split_off-invariant_of-result g it =
+    record { valid = it.split_off.ensures.moved g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-pub collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-last-returns-in_err-entry :
-    needs.collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-last-returns-in_err-entry-goal
-collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-last-returns-in_err-entry g it =
-    is_over (λ (x : RefValue g.K.Value). x.now) (λ x. record { now = x }) (λ _. refl) it.args.self! grind
+pub collections-btree_map-impl-BTreeMap-K-V-2-split_off-returns-clause-valid :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-split_off-returns-clause-valid-goal
+collections-btree_map-impl-BTreeMap-K-V-2-split_off-returns-clause-valid g it =
+    let valid = it.invariant_of-self-sorted.valid in
+    (rw it.end-self (sorted (it.split_off.ensures.kept g.K-Ord.cmp valid)),
+      sorted (it.split_off.ensures.moved g.K-Ord.cmp valid))
 
-pub collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-last-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-last-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Keys-a-K-V-last-returns g it =
-    ends_with (λ (x : RefValue g.K.Value). x.now) (λ x. record { now = x }) (λ _. refl) it.args.self!
-      (keys it.borrow-next_back.new) _ (grind (lengths, map-append))
+pub collections-btree_map-impl-Clone-for-BTreeMap-K-V-clone-invariant_of-result :
+    needs.collections-btree_map-impl-Clone-for-BTreeMap-K-V-clone-invariant_of-result-goal
+collections-btree_map-impl-Clone-for-BTreeMap-K-V-clone-invariant_of-result g it =
+    record { valid =
+        it.duplicate.ensures.valid (g.K-Clone-exact (Unit {𝓁})) g.K-Ord.cmp it.invariant_of-self-sorted.valid }
 
-pub collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-count-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-count-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-count-returns g it =
-    counts_left (λ (x : RefValue g.V.Value). x.now) (λ x. record { now = x }) (λ _. refl) it.args.self! _
-        (grind lengths)
+pub collections-btree_map-impl-Clone-for-BTreeMap-K-V-clone-returns :
+    needs.collections-btree_map-impl-Clone-for-BTreeMap-K-V-clone-returns-goal
+collections-btree_map-impl-Clone-for-BTreeMap-K-V-clone-returns g it =
+    let clones = it.duplicate.ensures.clones in
+    rw (it.fields_of-self.is, it.fields_of-self-sorted.is) (
+      clones,
+      λ keys values.
+        all_equal (both_equal {R = g.K-Clone.is_clone} {S = g.V-Clone.is_clone} keys values) _ _ clones)
 
-pub collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-last-returns-in_err-entry :
-    needs.collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-last-returns-in_err-entry-goal
-collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-last-returns-in_err-entry g it =
-    is_over (λ (x : RefValue g.V.Value). x.now) (λ x. record { now = x }) (λ _. refl) it.args.self! grind
+pub collections-btree_set-impl-Clone-for-BTreeSet-K-clone-returns :
+    needs.collections-btree_set-impl-Clone-for-BTreeSet-K-clone-returns-goal
+collections-btree_set-impl-Clone-for-BTreeSet-K-clone-returns g it exact =
+    it.clone.ensures.value.1 exact (λ _ _ _. refl) ∙ sym it.fields_of-self.is
 
-pub collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-last-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-last-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Values-a-K-V-last-returns g it =
-    ends_with (λ (x : RefValue g.V.Value). x.now) (λ x. record { now = x }) (λ _. refl) it.args.self!
-      (values it.borrow-next_back.new) _ (grind (lengths, map-append))
+pub collections-btree_map-impl-BTreeMap-K-V-2-append-invariant_of-sorted :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-append-invariant_of-sorted-goal
+collections-btree_map-impl-BTreeMap-K-V-2-append-invariant_of-sorted g it =
+    record { valid = it.append_by.ensures.empties.1 g.K-Ord.cmp }
 
-pub collections-btree_map-iter-impl-Iterator-for-Range-a-K-V-last-returns :
-    needs.collections-btree_map-iter-impl-Iterator-for-Range-a-K-V-last-returns-goal
-collections-btree_map-iter-impl-Iterator-for-Range-a-K-V-last-returns _ it =
-    lasts_list both_now (λ x. (record { now = x.0 }, record { now = x.1 })) (λ _. refl)
-      it.args.self it.next_back.result _ it.next_back.ensures.value
+-- ---- A set's last key
 
-pub collections-btree_set-impl-Iterator-for-Range-a-K-last-returns :
-    needs.collections-btree_set-impl-Iterator-for-Range-a-K-last-returns-goal
-collections-btree_set-impl-Iterator-for-Range-a-K-last-returns g it =
-    lasts_list (λ (x : RefValue g.K.Value). x.now) (λ x. record { now = x }) (λ _. refl)
-      it.args.self it.next_back.result _ it.next_back.ensures.value
+key_at : {K V : Type 0} (list : List (K × V)) (i : ℕ) → get_elem? (keys list) i ≡ key_of (get_elem? list i)
+key_at [] _ = refl
+key_at (_ ∷ _) zero = refl
+key_at (_ ∷ rest) (suc i) = key_at rest i
 
-pub collections-btree_set-impl-DoubleEndedIterator-for-Range-a-K-next_back-returns :
-    needs.collections-btree_set-impl-DoubleEndedIterator-for-Range-a-K-next_back-returns-goal
-collections-btree_set-impl-DoubleEndedIterator-for-Range-a-K-next_back-returns _ it =
-    record { lower = grind map-append }
+last_key : {K V : Type 0} (list : List (K × V))
+    → get_elem? (keys list) (length (keys list) - 1) ≡ key_of (get_elem? list (length list - 1))
+last_key list = rw (length-map list _) (key_at list (length list - 1))
 
-pub collections-btree_set-impl-DoubleEndedIterator-for-IntoIter-K-next_back-returns :
-    needs.collections-btree_set-impl-DoubleEndedIterator-for-IntoIter-K-next_back-returns-goal
-collections-btree_set-impl-DoubleEndedIterator-for-IntoIter-K-next_back-returns _ it =
-    record { lower = grind (lengths, map-append) }
+pub collections-btree_set-impl-BTreeSet-K-last-returns-in_err-last_key_value :
+    needs.collections-btree_set-impl-BTreeSet-K-last-returns-in_err-last_key_value-goal
+collections-btree_set-impl-BTreeSet-K-last-returns-in_err-last_key_value _ it = grind (last_key it.args.self.now)
 
--- ---- Ranges
+pub collections-btree_set-impl-BTreeSet-K-last-returns :
+    needs.collections-btree_set-impl-BTreeSet-K-last-returns-goal
+collections-btree_set-impl-BTreeSet-K-last-returns _ it = grind (last_key it.args.self.now)
 
-in_nothing : {K V : Type 0} (cmp : K → K → Ordering) (bound : Bound K)
-    → (start_in {V = V} cmp [] bound ≡ 0) × (end_in {V = V} cmp [] bound ≡ 0)
-in_nothing _ (Included _) = (refl, refl)
-in_nothing _ (Excluded _) = (refl, refl)
-in_nothing _ Unbounded = (refl, refl)
+pub collections-btree_set-impl-BTreeSet-K-pop_last-returns :
+    needs.collections-btree_set-impl-BTreeSet-K-pop_last-returns-goal
+collections-btree_set-impl-BTreeSet-K-pop_last-returns _ it = grind map-append
 
-pub collections-btree_map-key_range-impl-RawMap-K-V-gaps_of-returns-then-len-eq0 :
-    needs.collections-btree_map-key_range-impl-RawMap-K-V-gaps_of-returns-then-len-eq0-goal
-collections-btree_map-key_range-impl-RawMap-K-V-gaps_of-returns-then-len-eq0 g it valid =
-    let none = is_nil it.args.self.now.entries (grind valid.counts) in
-    let range = it.args.range.now in
-    grind (none, in_nothing {V = g.V.Value} g.K-Ord.cmp (g.R-KeyRange.start range),
-      in_nothing {V = g.V.Value} g.K-Ord.cmp (g.R-KeyRange.end range))
+-- ---- A key that is removed is gone
 
--- ---- Comparing two leaves
+mod _ {K V : Type 0} (cmp : K → K → Ordering) (query : K → Ordering)
+    (below : (x y : K) → query x ≢ Greater → cmp x y ≡ Less → query y ≡ Less) where
+  not_above : (key : K) (list : List (K × V))
+      → query key ≡ Equal
+      → Each (λ (it : K × V). cmp key it.0 ≡ Less) list
+      → lookup query list ≡ none
+  not_above _ [] _ _ = refl
+  not_above key (next ∷ rest) tie each =
+      ap (λ side. pick side none (some next.1) (lookup query rest))
+        (below key next.0 (λ greater. cc only (tie, greater)) each.0)
 
-pub collections-btree_map-leaves-impl-RawMap-K-V-only_leaf-returns :
-    needs.collections-btree_map-leaves-impl-RawMap-K-V-only_leaf-returns-goal
-collections-btree_map-leaves-impl-RawMap-K-V-only_leaf-returns _ it =
-    grind (in_leaf it.fields_of-self-root.entries it.fields_of-self-root.children)
+  by_side : (first : K × V) (rest left : List (K × V)) (side : Ordering)
+      → query first.0 ≡ side
+      → Each (λ (it : K × V). cmp first.0 it.0 ≡ Less) rest
+      → lookup query left ≡ none
+      → lookup query (pick side (first ∷ rest) rest (first ∷ left)) ≡ none
+  by_side first rest _ Less is _ _ = ap (λ side. pick side none (some first.1) (lookup query rest)) is
+  by_side first rest _ Equal is each _ = not_above first.0 rest is each
+  by_side first _ left Greater is _ later =
+      ap (λ side. pick side none (some first.1) (lookup query left)) is ∙ later
 
-pub collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-returns-then-len-len :
-    needs.collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-returns-then-len-len-goal
-collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-returns-then-len-len _ it =
-    let index = it.loop-index.index in
-    grind (is_nil (drop index it.in-Some.field-0.now), is_nil (drop index it.in-Some-only_leaf.field-0.now), lengths)
+  is_gone : (list : List (K × V)) → Ascends cmp list → lookup query (altered query none none list) ≡ none
+  is_gone [] _ = refl
+  is_gone (first ∷ rest) all =
+      by_side first rest (altered query none none rest) (query first.0) refl all.0 (is_gone rest all.1)
 
-pub collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-returns-then-not-eq :
-    needs.collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-returns-then-not-eq-goal
-collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-returns-then-not-eq _ it =
-    let index = it.loop-index.index in
-    grind (drop_at it.in-Some.field-0.now index _ it.at.ensures.value,
-      drop_at it.in-Some-only_leaf.field-0.now index _ it.at-then-len-len.ensures.value)
+pub collections-btree_map-impl-BTreeMap-K-V-2-remove-returns-clause-gone :
+    needs.collections-btree_map-impl-BTreeMap-K-V-2-remove-returns-clause-gone-goal
+collections-btree_map-impl-BTreeMap-K-V-2-remove-returns-clause-gone g it =
+    let query = against g.Q-Ord.cmp g.K-Borrow.borrowed it.args.key in
+    let below = stays_below g.K-Borrow.borrowed g.Q-Ord.total g.K-Ord.cmp g.K-OrdKey.keeps_cmp it.args.key in
+    let valid = it.invariant_of-self-sorted.valid in
+    let (_, (_, left)) = it.remove.ensures.value valid in
+    let gone = is_gone g.K-Ord.cmp query below it.fields_of-self-sorted.raw.entries valid.ascends in
+    ap is_some (ap (lookup query) (it.end-self ∙ left) ∙ gone)
 
-pub collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-loop-index-preserved :
-    needs.collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-loop-index-preserved-goal
-collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-loop-index-preserved _ it =
-    let index = it.loop-index.index in
-    grind (drop_at it.in-Some.field-0.now index _ it.at.ensures.value,
-      drop_at it.in-Some-only_leaf.field-0.now index _ it.at-then-len-len.ensures.value)
+pub collections-btree_set-methods-impl-BTreeSet-K-2-replace-returns-clause-replaces :
+    needs.collections-btree_set-methods-impl-BTreeSet-K-2-replace-returns-clause-replaces-goal
+collections-btree_set-methods-impl-BTreeSet-K-2-replace-returns-clause-replaces g it =
+    let key = it.args.key in
+    let query = g.K-Ord.cmp key in
+    let guides = less_of_at_most g.K-Ord.total key in
+    let valid = it.invariant_of-self-map-sorted.valid in
+    let all = it.fields_of-self-map-sorted.raw.entries in
+    let (old, still, is) =
+      it.replace_by.ensures.value g.K-Ord.cmp (lawful g.K-Ord.total query guides λ _ _ call. grind call) valid in
+    let without = altered query none none all in
+    let between : IsValid g.K-Ord.cmp without =
+      record { ascends = still_ascends g.K-Ord.cmp query none none all tt valid.ascends } in
+    let was : it.args.self.old ≡ all = grind in
+    rw (was, it.end-self) (old, without, ((sorted valid, between), refl), ((between, sorted still), is))
+
+pub collections-btree_set-methods-impl-BTreeSet-K-2-replace-returns-clause-stores :
+    needs.collections-btree_set-methods-impl-BTreeSet-K-2-replace-returns-clause-stores-goal
+collections-btree_set-methods-impl-BTreeSet-K-2-replace-returns-clause-stores g it =
+    let key = it.args.key in
+    let query = g.K-Ord.cmp key in
+    let guides = less_of_at_most g.K-Ord.total key in
+    let valid = it.invariant_of-self-map-sorted.valid in
+    let all = it.fields_of-self-map-sorted.raw.entries in
+    let (_, _, is) =
+      it.replace_by.ensures.value g.K-Ord.cmp (lawful g.K-Ord.total query guides λ _ _ call. grind call) valid in
+    let tie : query key ≡ Equal = grind only ((ties g.K-Ord.total).refl key) in
+    rw (it.end-self, is) (stores query (key, tt) (some tt) _ tie (is_gone g.K-Ord.cmp query guides all valid.ascends))

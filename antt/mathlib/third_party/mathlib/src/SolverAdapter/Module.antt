@@ -2,192 +2,79 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `by_semimodule R`, `by_module R` and `by_vectors K`. Every law comes from a field of a class.
-from Prim.Native.Nat use ℕ
-from mathlib.Algebra.Field.Defs use Field
-from mathlib.Algebra.Group.Defs use AddCommGroup
-from mathlib.Algebra.Group.Defs.AddCommGroup use
-    to_add_comm_monoid as AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.Monoid use AddCommMonoid
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Ring.Defs use CommRing, CommSemiring, Semiring
-from mathlib.Base.Notation use SMul, ◌•◌
-from mathlib.Base.Plain use out_eq
-from mathlib.Base.Sets.Iter use Coded
-from mathlib.SolverAdapter.Abel use differences, sums
-from mathlib.SolverAdapter.Field use Char0, any_field_setting, field_setting
-from mathlib.SolverAdapter.Groups use neg_unique, nsmul_unique
-from mathlib.SolverAdapter.Ring use ring, ring_setting, semiring_setting
-from mathlib.SolverAdapter.Shut use Mode
-from mathlib.SolverAdapter.Vectors use Acts, Agree, Ops, ReadBy, linear
-from solver.Settings use shut, shut-eq
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- `linarith₀ (over_nn_real ⨾ h ⨾ k) …` at ℝ≥0. It rests on the module that defines ℝ≥0, and every
+-- law is by unfolding.
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddMonoid-to_add, Monoid-to_mul
+from mathlib.Algebra.Ring.Defs use Semiring-to_add_comm_monoid, Semiring-to_monoid
+from mathlib.Base.Codes use is_set
+from mathlib.Base.Notation use 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Base.Prop use El-prop
+from mathlib.Base.Real use Real-coded
+from mathlib.Basic.NnReal.Defs use NnReal, ℝ≥0, ↑ℝ◌
+from mathlib.Basic.NnReal.Defs.NnReal use
+    coded as NnReal-coded, has_inv as NnReal-has_inv, has_one as NnReal-has_one,
+    has_zero as NnReal-has_zero, mk as NnReal-mk, partial_order as NnReal-partial_order,
+    semifield as NnReal-semifield, semiring as NnReal-semiring, to_real as NnReal-to_real,
+    unwrap as NnReal-unwrap, wrap as NnReal-wrap
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Basic.Real.Basic.Real use
+    field as Real-field, has_add as Real-has_add, has_inv as Real-has_inv, has_le as Real-has_le,
+    has_lt as Real-has_lt, has_mul as Real-has_mul, has_one as Real-has_one,
+    has_zero as Real-has_zero, is_strict_ordered_ring as Real-is_strict_ordered_ring,
+    linear_order as Real-linear_order
+from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt
+from mathlib.SolverAdapter.Field use any_semifield_setting
+from mathlib.SolverAdapter.Inside use Inside
+pub from mathlib.SolverAdapter.Inside use linarith₀, nlinarith₀
+from mathlib.SolverAdapter.Order use field_linear
+from solver.Facts use Facts
+from std.HLevel use Σ_prop_path
+from std.HProp use h_prop_ext
+from std.Path use ap, refl, ◌≡◌
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-  abbrev pub Over : Semiring R → AddCommMonoid M → Type (ℓ ⊔ κ)
-  Over r m = Module R M ⦃sR = r⦄ ⦃mM = m⦄
+pub up_laws :
+    (↑ℝ◌ 𝟘 ≡ 𝟘)
+    × (↑ℝ◌ 𝟙 ≡ 𝟙)
+    × ((x y : ℝ≥0) → ↑ℝ◌ (x + y) ≡ ↑ℝ◌ x + ↑ℝ◌ y)
+    × ((x y : ℝ≥0) → ↑ℝ◌ (x * y) ≡ ↑ℝ◌ x * ↑ℝ◌ y)
+    × ((x : ℝ≥0) → ↑ℝ◌ (x ⁻¹) ≡ (↑ℝ◌ x) ⁻¹)
+unfolding NnReal NnReal-mk NnReal-to_real NnReal-unwrap NnReal-wrap
+up_laws = (refl, refl, λ x y. refl, λ x y. refl, λ x. refl)
 
-  abbrev pub OverGroup : Semiring R → AddCommGroup M → Type (ℓ ⊔ κ)
-  OverGroup r g = Over r (AddCommGroup-to_add_comm_monoid ⦃i = g⦄)
+pub le-eq : (x y : ℝ≥0) → (↑ℝ◌ x ≤ ↑ℝ◌ y) ≡ (x ≤ y)
+unfolding NnReal NnReal-to_real NnReal-unwrap ◌≤ᵖ◌
+le-eq x y = refl
 
-  pub nat-smul : (r : Semiring R) (m : AddCommMonoid M) (w : Over r m) (n : ℕ) (x : M)
-      → w.to_smul.smul (r.to_nat_cast.nat_cast n) x ≡ m.to_nsmul.nsmul n x
-  nat-smul r m w =
-      let smul = w.to_smul.smul in
-      let nat = r.to_nat_cast.nat_cast in
-      nsmul_unique (sums m) (λ n. smul (nat n))
-        (λ x. ap (λ a. smul a x) (out_eq r.nat_cast_zero') ∙ out_eq (w.zero_smul' x))
-        λ n x.
-          ap (λ a. smul a x) (out_eq (r.nat_cast_succ' n))
-          ∙ out_eq (w.add_smul' (nat n) r.to_one.one x)
-          ∙ ap (m.to_add.add (smul (nat n) x)) (out_eq (w.one_smul' x))
+pub lt-eq : (x y : ℝ≥0) → (↑ℝ◌ x < ↑ℝ◌ y) ≡ (x < y)
+unfolding NnReal NnReal-to_real NnReal-unwrap ◌<ᵖ◌
+lt-eq x y = refl
 
-  abbrev pub of_semimodule : (r : CommSemiring R) (m : AddCommMonoid M)
-      → Over r.to_semiring m
-      → Acts (semiring_setting r) M
-  of_semimodule r m w =
-      let smul : R → M → M = λ a x. ◌•◌ ⦃i = w.to_smul⦄ a x in
-      record {
-        V = record {
-          𝟘 = m.to_zero.zero;
-          ◌+◌ = (sums m).◌+◌;
-          ◌-◌ = λ x y. shut 1 (m.to_add.add x (shut 0 (smul r.to_one.one y)));
-          neg = λ x. shut 0 (smul r.to_one.one x);
-          ◌•◌ = smul;
-          add_assoc = (sums m).add_assoc;
-          add_comm = (sums m).add_comm;
-          add-zero = (sums m).add-zero;
-          one-smul = λ x. out_eq (w.one_smul' x);
-          zero-smul = λ x. out_eq (w.zero_smul' x);
-          smul-zero = λ a. out_eq (w.smul_zero' a);
-          add-smul = λ a b x. out_eq (w.add_smul' a b x);
-          mul-smul = λ a b x. out_eq (w.mul_smul' a b x);
-          smul-add = λ a x y. out_eq (w.smul_add' a x y);
-          neg-eq = λ x. shut-eq 0 _;
-          sub-eq = λ x y. shut-eq 1 _;
-        };
-        smul = smul;
-        nsmul = (sums m).nsmul;
-        smul-eq = λ a x. refl;
-        nsmul-eq = nat-smul r.to_semiring m w;
-      }
+pub eq-eq : (x y : ℝ≥0) → (↑ℝ◌ x ≡ ↑ℝ◌ y) ≡ (x ≡ y)
+unfolding NnReal NnReal-to_real
+eq-eq x y = h_prop_ext (is_set ℝ _ _) (is_set ℝ≥0 x y) (Σ_prop_path λ r. El-prop _) (ap ↑ℝ◌)
 
-  pub neg-eq : (r : CommRing R) (g : AddCommGroup M) (w : OverGroup r.to_semiring g) (x : M)
-      → g.to_neg.neg x ≡ w.to_smul.smul (r.to_neg.neg r.to_one.one) x
-  neg-eq r g w x =
-      let smul = w.to_smul.smul in
-      let one = r.to_one.one in
-      neg_unique (differences g) (
-        ap (λ y. g.to_add.add y (smul (r.to_neg.neg one) x)) (sym (out_eq (w.one_smul' x)))
-        ∙ sym (out_eq (w.add_smul' one (r.to_neg.neg one) x))
-        ∙ ap (λ a. smul a x) ((ring r λ a. a).add-neg one)
-        ∙ out_eq (w.zero_smul' x))
+pub nonneg : (x : ℝ≥0) → 𝟘 ≤ ↑ℝ◌ x
+unfolding NnReal NnReal-to_real
+nonneg x = x.1
 
-  abbrev pub of_module :
-      (r : CommRing R) (g : AddCommGroup M) → OverGroup r.to_semiring g → Acts (ring_setting r) M
-  of_module r g w =
-      let smul : R → M → M = λ a x. ◌•◌ ⦃i = w.to_smul⦄ a x in
-      let m = (differences g).monoid in
-      record {
-        V = record {
-          𝟘 = m.𝟘;
-          ◌+◌ = m.◌+◌;
-          ◌-◌ = (differences g).sub;
-          neg = (differences g).neg;
-          ◌•◌ = smul;
-          add_assoc = m.add_assoc;
-          add_comm = m.add_comm;
-          add-zero = m.add-zero;
-          one-smul = λ x. out_eq (w.one_smul' x);
-          zero-smul = λ x. out_eq (w.zero_smul' x);
-          smul-zero = λ a. out_eq (w.smul_zero' a);
-          add-smul = λ a b x. out_eq (w.add_smul' a b x);
-          mul-smul = λ a b x. out_eq (w.mul_smul' a b x);
-          smul-add = λ a x y. out_eq (w.smul_add' a x y);
-          neg-eq = neg-eq r g w;
-          sub-eq = (differences g).sub-eq;
-        };
-        smul = smul;
-        nsmul = m.nsmul;
-        smul-eq = λ a x. refl;
-        nsmul-eq = nat-smul r.to_semiring (AddCommGroup-to_add_comm_monoid ⦃i = g⦄) w;
-      }
+abbrev pub inside : Inside ℝ≥0 ℝ
+inside = record {
+  T = any_semifield_setting NnReal-semifield;
+  le = λ x y. x ≤ y;
+  lt = λ x y. x < y;
+  L = field_linear Real-field Real-is_strict_ordered_ring;
+  up = ↑ℝ◌;
+  neg-eq = λ x. refl;
+  up-zero = up_laws.0;
+  up-one = up_laws.1;
+  up-add = up_laws.2;
+  up-mul = up_laws.3;
+  up-recip = up_laws.4;
+  le-eq = le-eq;
+  lt-eq = lt-eq;
+  eq-eq = eq-eq;
+  nonneg = nonneg;
+}
 
-  -- in characteristic 0, where the scalars may be fractions
-  abbrev pub of_space : (f : Field R) (z : Char0 f.to_semiring) (g : AddCommGroup M)
-      → OverGroup f.to_semiring g
-      → Acts (field_setting f z) M
-  of_space f z g w =
-      let A = of_module f.to_comm_ring g w in
-      record {
-        V = record {
-          𝟘 = A.V.𝟘;
-          ◌+◌ = A.V.◌+◌;
-          ◌-◌ = A.V.◌-◌;
-          neg = A.V.neg;
-          ◌•◌ = A.V.◌•◌;
-          add_assoc = A.V.add_assoc;
-          add_comm = A.V.add_comm;
-          add-zero = A.V.add-zero;
-          one-smul = A.V.one-smul;
-          zero-smul = A.V.zero-smul;
-          smul-zero = A.V.smul-zero;
-          add-smul = A.V.add-smul;
-          mul-smul = A.V.mul-smul;
-          smul-add = A.V.smul-add;
-          neg-eq = A.V.neg-eq;
-          sub-eq = A.V.sub-eq;
-        };
-        smul = A.smul;
-        nsmul = A.nsmul;
-        smul-eq = A.smul-eq;
-        nsmul-eq = A.nsmul-eq;
-      }
-
-  abbrev pub semimodule_ops : CommSemiring R → AddCommMonoid M → SMul R M → Ops R M
-  semimodule_ops r m w =
-      let smul : R → M → M = λ a x. ◌•◌ ⦃i = w⦄ a x in
-      record {
-        zero = m.to_zero.zero;
-        add = (sums m).◌+◌;
-        sub = λ x y. shut 1 (m.to_add.add x (shut 0 (smul r.to_one.one y)));
-        neg = λ x. shut 0 (smul r.to_one.one x);
-        smul = smul;
-        nsmul = (sums m).nsmul;
-      }
-
-  abbrev pub module_ops : AddCommGroup M → SMul R M → Ops R M
-  module_ops g w =
-      let m = (differences g).monoid in
-      record {
-        zero = m.𝟘;
-        add = m.◌+◌;
-        sub = (differences g).sub;
-        neg = (differences g).neg;
-        smul = λ a x. ◌•◌ ⦃i = w⦄ a x;
-        nsmul = m.nsmul;
-      }
-
-pub by_semimodule {ℓ κ} :
-    ⦃md : Mode⦄ (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃r : CommSemiring R⦄
-    ⦃m : AddCommMonoid M⦄ ⦃w : Over r.to_semiring m⦄ {s t : M}
-    (q : ReadBy (semiring_setting r) (semimodule_ops r m w.to_smul) s t)
-    → Agree (of_semimodule r m w) q
-    → s ≡ t
-by_semimodule R ⦃r⦄ ⦃m⦄ ⦃w⦄ = linear (of_semimodule r m w)
-
-pub by_module {ℓ κ} :
-    ⦃md : Mode⦄ (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃r : CommRing R⦄
-    ⦃g : AddCommGroup M⦄ ⦃w : OverGroup r.to_semiring g⦄ {s t : M}
-    (q : ReadBy (ring_setting r) (module_ops g w.to_smul) s t)
-    → Agree (of_module r g w) q
-    → s ≡ t
-by_module R ⦃r⦄ ⦃g⦄ ⦃w⦄ = linear (of_module r g w)
-
-pub by_vectors {ℓ κ} :
-    ⦃md : Mode⦄ (K : Type ℓ) ⦃cK : Coded K⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃f : Field K⦄
-    ⦃z : Char0 f.to_semiring⦄ ⦃g : AddCommGroup M⦄ ⦃w : OverGroup f.to_semiring g⦄ {s t : M}
-    (q : ReadBy (any_field_setting f) (module_ops g w.to_smul) s t)
-    → Agree (of_space f z g w) q
-    → s ≡ t
-by_vectors K ⦃f⦄ ⦃z⦄ ⦃g⦄ ⦃w⦄ = linear (of_space f z g w)
+pub over_nn_real : Facts inside (Unit {0})
+over_nn_real = record { out = tt }

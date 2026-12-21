@@ -1,7 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ARecursiveCallsOmittedImplicitIsFittedToTheHypothesis with `m` decided as `zero`.
+-- The first column is kept as `suc a`, and `sel ?m a ≟ suc a` must wait for the blank `m`, which `e` decides only afterward. The later positions are typed over the
+-- hypothesis's `suc a`, so `wc` is checked at `W (suc a)`, the hypothesis's own domain for it, and goes there as it is. The call's type is then `R (suc a) wc`, which
+-- computes to `ℕ × ℕ`, and `.0` sees a pair type. Typed over the call's `sel ?m a`, `wc` would have to be stood for where the hypothesis takes it, the call's type would be stuck on
+-- the stand-in, and this right program would be refused (ExpectedRecord).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -9,30 +12,17 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+data W (n : ℕ) : Type 0 where
+  wc : W n
 
-abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
+abbrev R : (n : ℕ) → W n → Type 0
+R n wc = ℕ × ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = y
-
-data Q : (n : ℕ) → F n → Type 0 where
-  q : (n : ℕ) (x : F n) → Q n x
-
-abbrev f : (n : ℕ) → ℕ → {x : F n} → Q n x → Vec ℕ («use» n x) → ℕ
-f zero zero v w = zero
-f zero (suc k) v w = let m : ℕ = _ in let r : ℕ = f (dbl m) k (q (dbl m) (pt (dbl m))) nil in let e : Eq ℕ m zero = rfl in r
-f (suc n) k v w = zero
+abbrev f : (n : ℕ) → (w : W n) → R n w → ℕ → R n w
+f zero w d k = d
+f (suc a) w d zero = d
+f (suc a) w d (suc k) = let m : ℕ = _ in let r : ℕ = (f (sel m a) wc (suc zero , zero) k).0 in let e : Eq ℕ m zero = rfl in d

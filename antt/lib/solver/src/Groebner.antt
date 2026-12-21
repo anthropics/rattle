@@ -1,130 +1,208 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A search for the factors by which a polynomial is a combination of others: Buchberger's algorithm, with fuel. Nothing of it is proved: `Ideal` checks what it finds.
-from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌-◌
-from solver.Algebra use Numbers
+-- Equations that follow from equations in a commutative ring.
+-- `combination e (reify atoms) tt` proves a ≡ b from e : l ≡ r, if a + r and b + l are one polynomial.
+-- `ideal (given R & h & k) (reify atoms) found tt` looks for the factors of the listed equations.
+from Prim.Native.Nat use Ordering, suc, zero, ℕ
+from solver.Algebra use Field, Holds, IsEq, Ring, semifield
+from solver.Facts use Facts, Found, Passes, of_Passes
+use solver.Groebner
+from solver.Groebner use Combination
+use solver.Laws
+use solver.Numbers.Q
+use solver.Numbers.Z
+from solver.Numbers.Z use Z, neg_suc, pos
 use solver.Poly
-from solver.Poly use Base, Exp, Mono, Poly, by_order, factor, nil, order_exp, term, then, unit
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+from solver.Poly use Poly, by_order, nil, unit
+from solver.Ring use Alike, Expr, Read, Setting, norm, ring, run, sub, value-norm
+use solver.RingLaws
+use solver.SemifieldLaws
+use solver.Settings
+use solver.Value
+from solver.Value use value
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, ap₂, refl, sym, transport, ◌∙◌, ◌≡◌
 
--- k times the goal is the sum of the facts, each times its factor
-pub record Combination (C : Type 0) : Type 0 where
-  pub k : C
-  pub factors : List (Poly C)
+-- A ring with its numbers. The good ones may be canceled; `pair` serves the search alone.
+pub record Ideals {ℓ} (R : Type ℓ) : Type (ℓ ⊔ 1) where
+  pub T : Setting R
+  pub add-neg : (x : R) → T.S.◌+◌ x (T.neg x) ≡ T.S.𝟘
+  pub pair : T.C → T.C → T.C × T.C
+  pub good : T.C → Bool
+  pub cancel : (k : T.C) → Holds (good k) → (x : R) → T.S.◌*◌ (T.φ.cast k) x ≡ T.S.𝟘 → x ≡ T.S.𝟘
 
--- k times what was begun with is p, plus the sum of the facts, each times its factor
-pub record Row (C : Type 0) : Type 0 where
-  pub k : C
-  pub p : Poly C
-  pub factors : List (Poly C)
+abbrev pub pair_of_integers : Z → Z → Z × Z
+pair_of_integers c d =
+    let g = Q.gcd (suc (Z.abs d)) (Z.abs c) (Z.abs d) in
+    let a = Z.div_nat d g in let b = Z.div_nat c g in cond (Z.is_pos d) (a, b) (Z.neg a, Z.neg b)
 
--- `pair c d` is (a, b) with a * c = b * d
-mod _ {C : Type 0} (K : Numbers C) (minus : Poly C → Poly C) (pair : C → C → C × C) where
-  abbrev pub key : Base C → Exp → Base C → Exp → Ordering
-  key a e b f = then (Poly.order_base K a b) (order_exp e f)
+abbrev pub is_one : Z → Bool
+is_one (pos zero) = false
+is_one (pos (suc zero)) = true
+is_one (pos (suc (suc n))) = false
+is_one (neg_suc n) = false
 
-  abbrev pub with_factor : Base C → Exp → ℕ → Option (Mono C) → Option (Mono C)
-  with_factor b e k none = none
-  with_factor b e k (some m) = some (factor b e k m)
+pub cancel_one {ℓ} : {R : Type ℓ} (A : Ring R) (k : Z)
+    → Holds (is_one k)
+    → (x : R) → A.semiring.◌*◌ (Z.cast A k) x ≡ A.semiring.𝟘
+    → x ≡ A.semiring.𝟘
+cancel_one A (pos zero) t x h = absurd t
+cancel_one A (pos (suc zero)) t x h =
+    sym (ap (λ w. A.semiring.◌*◌ w x) (Laws.nat-one A.semiring) ∙ Laws.one-mul A.semiring x) ∙ h
+cancel_one A (pos (suc (suc n))) t x h = absurd t
+cancel_one A (neg_suc n) t x h = absurd t
 
-  -- m / n
-  abbrev pub divide : Mono C → Mono C → Option (Mono C)
-  divide unit unit = some unit
-  divide unit (factor b f l n) = none
-  divide (factor a e k m) unit = some (factor a e k m)
-  divide (factor a e k m) (factor b f l n) = elim (key a e b f) [
-    | Ordering.lt ↦ none
-    | Ordering.eq ↦
-        let rest = divide m n in by_order (compare k l) none rest (with_factor a e (k - suc l) rest)
-    | Ordering.gt ↦ with_factor a e k (divide m (factor b f l n))
-  ]
+abbrev pub of_ring {ℓ} : {R : Type ℓ} → Ring R → Ideals R
+of_ring A = record {
+  T = Settings.of_ring A;
+  add-neg = A.add-neg;
+  pair = pair_of_integers;
+  good = is_one;
+  cancel = cancel_one A;
+}
 
-  -- what n lacks of m: the least common multiple over n
-  abbrev pub lacks : Mono C → (Mono C → Mono C) → Base C → Exp → ℕ → Mono C
-  lacks unit rest a e k = factor a e k (rest unit)
-  lacks (factor b f l n) rest a e k = elim (key a e b f) [
-    | Ordering.lt ↦ lacks n rest a e k
-    | Ordering.eq ↦ elim (compare k l) [
-      | Ordering.gt ↦ factor a e (k - suc l) (rest n)
-      | _ ↦ rest n
-    ]
-    | Ordering.gt ↦ factor a e k (rest (factor b f l n))
-  ]
+mod _ {ℓ} {R : Type ℓ} (A : Ring R)
+    (h : (n : ℕ) (x : R)
+      → A.semiring.◌*◌ (A.semiring.nat (suc n)) x ≡ A.semiring.𝟘
+      → x ≡ A.semiring.𝟘) where
+  pub cancel_pos : (k : Z)
+      → Holds (Z.is_pos k)
+      → (x : R) → A.semiring.◌*◌ (Z.cast A k) x ≡ A.semiring.𝟘
+      → x ≡ A.semiring.𝟘
+  cancel_pos (pos zero) t = absurd t
+  cancel_pos (pos (suc n)) t = h n
+  cancel_pos (neg_suc n) t = absurd t
 
-  abbrev pub beyond : Mono C → Mono C → Mono C
-  beyond unit n = unit
-  beyond (factor a e k m) n = lacks n (beyond m) a e k
-
-  abbrev pub sums : List (Poly C) → List (Poly C) → List (Poly C)
-  sums [] t = t
-  sums (p ∷ s) [] = p ∷ s
-  sums (p ∷ s) (q ∷ t) = Poly.add K p q ∷ sums s t
-
-  -- a * m * x − b * n * y, where y began with nothing
-  abbrev pub less : C → Mono C → Row C → C → Mono C → Row C → Row C
-  less a m x b n y = record {
-    k = K.mul a x.k;
-    p = Poly.add K (Poly.times K a m x.p) (minus (Poly.times K b n y.p));
-    factors =
-        sums (map (Poly.times K a m) x.factors) (map (λ q. minus (Poly.times K b n q)) y.factors);
+  -- of a ring in which numerals can be canceled
+  abbrev pub of_torsion_free : Ideals R
+  of_torsion_free = record {
+    T = Settings.of_ring A;
+    add-neg = A.add-neg;
+    pair = pair_of_integers;
+    good = Z.is_pos;
+    cancel = cancel_pos;
   }
 
-  -- x with its first term c * m taken away by the first row that can
-  abbrev pub step : C → Mono C → Row C → List (Row C) → Option (Row C)
-  step c m x [] = none
-  step c m x (y ∷ rows) = elim y.p [
-    | nil ↦ step c m x rows
-    | term d n q ↦ elim (divide m n) [
-      | none ↦ step c m x rows
-      | some r ↦ let s = pair c d in some (less s.0 unit x s.1 r y)
-    ]
-  ]
+mod _ {ℓ} {R : Type ℓ} (F : Field R)
+    (char_zero : (n : ℕ) → F.ring.semiring.nat (suc n) ≢ F.ring.semiring.𝟘) where
+  pub cancel_nonzero : (k : Q.Q)
+      → Holds (not (Q.is_zero k))
+      → (x : R) → F.ring.semiring.◌*◌ (Q.cast F k) x ≡ F.ring.semiring.𝟘
+      → x ≡ F.ring.semiring.𝟘
+  cancel_nonzero k t x h =
+      SemifieldLaws.mul_left_cancel (semifield F) _
+        (Q.cast-ne-zero F char_zero k (not_both (Q.is_zero k) t))
+        (h ∙ sym (F.ring.semiring.mul-zero _))
+    where
+      not_both : (b : Bool) → Holds (not b) → ¬ Holds b
+      not_both true t u = t
+      not_both false t u = u
 
-  abbrev pub reduce : ℕ → List (Row C) → Row C → Row C
-  reduce zero rows x = x
-  reduce (suc fuel) rows x = elim x.p [
-    | nil ↦ x
-    | term c m q ↦ elim (step c m x rows) [ none ↦ x | some y ↦ reduce fuel rows y ]
-  ]
+  abbrev pub of_field : Ideals R
+  of_field = record {
+    T = Settings.of_field F char_zero;
+    add-neg = F.ring.add-neg;
+    pair = λ c d. (Q.one, Q.mul c (Q.inv d));
+    good = λ k. not (Q.is_zero k);
+    cancel = cancel_nonzero;
+  }
 
-  abbrev pub critical : Row C → Row C → Row C
-  critical x y = elim x.p [
-    | nil ↦ x
-    | term c m p ↦ elim y.p [
-      | nil ↦ y
-      | term d n q ↦ let s = pair c d in less s.0 (beyond n m) x s.1 (beyond m n) y
-    ]
-  ]
+pub data Equations : Type 0 where
+  none : Equations
+  more : Equations → Expr → Expr → Equations
 
-  abbrev pub answer : Row C → Combination C
-  answer x = record { k = x.k; factors = x.factors }
+pub given {ℓ} : (R : Type ℓ) ⦃I : Ideals R⦄ → Facts I (Unit {ℓ})
+given R = record { out = tt }
 
-  -- The goal as far as it is reduced, the rows so far, and the rows to come. A new row is followed by its critical pairs.
-  abbrev pub complete : ℕ → Row C → List (Row C) → List (Row C) → Combination C
-  complete zero goal rows todo = answer goal
-  complete (suc fuel) goal rows [] = answer goal
-  complete (suc fuel) goal rows (x ∷ todo) =
-      let y = reduce 1000 rows x in
-      elim y.p [
-        | nil ↦ complete fuel goal rows todo
-        | term c m p ↦
-            let more = rows ++ [ y ] in
-            let g = reduce 1000 more goal in
-            elim g.p [
-              | nil ↦ answer g
-              | term d n q ↦ complete fuel g more (todo ++ map (critical y) rows)
-            ]
-      ]
+mod _ {ℓ} {R : Type ℓ} (I : Ideals R) where
+  infixl 65 ◌+◌
+  infixl 70 ◌*◌
+  open I use T
+  open T.S use 𝟘, ◌+◌, ◌*◌, add-zero, add_assoc, add_comm, mul-one, mul-zero
 
-  -- (nothing is a fact plus −1 times that fact)
-  abbrev pub rows_of : List (Poly C) → List (Poly C) → List (Row C)
-  rows_of before [] = []
-  rows_of before (p ∷ s) =
-      record { k = K.one; p = p; factors = before ++ [ minus (Poly.constant K K.one) ] }
-      ∷ rows_of (nil ∷ before) s
+  abbrev A : Ring R
+  A = record { semiring = T.S; neg = T.neg; ◌-◌ = T.sub; add-neg = I.add-neg; sub-eq = T.sub-eq }
 
-  abbrev pub search : Poly C → List (Poly C) → Combination C
-  search goal facts =
-      complete 200 (record { k = K.one; p = goal; factors = [] }) [] (rows_of [] facts)
+  pub of_sums : {a b l r : R} → l ≡ r → a + r ≡ b + l → a ≡ b
+  of_sums {a} {b} {l} {r} e h = RingLaws.add_right_cancel A r (h ∙ ap (λ w. b + w) e)
+
+  abbrev pub say : List R → List ℕ → Equations → Type ℓ
+  say ρ σ none = Unit {ℓ}
+  say ρ σ (more c a b) = say ρ σ c × (run T ρ σ a ≡ run T ρ σ b)
+
+  abbrev pub facts : Equations → List (Poly T.C)
+  facts none = []
+  facts (more c a b) = norm T (sub a b) ∷ facts c
+
+  abbrev pub total : List (Poly T.C) → List (Poly T.C) → Poly T.C
+  total [] fs = nil
+  total (c ∷ cs) [] = nil
+  total (c ∷ cs) (f ∷ fs) = Poly.add T.K (Poly.mul T.K c f) (total cs fs)
+
+  abbrev pub checks : Poly T.C → List (Poly T.C) → Combination T.C → Bool
+  checks goal fs c =
+      by_order (Poly.order_poly T.K (Poly.times T.K c.k unit goal) (total c.factors fs)) false
+        (I.good c.k) false
+
+  mod _ (ρ : List R) (σ : List ℕ) where
+    value-total :
+        (cs : List (Poly T.C)) (f : Equations) → say ρ σ f → value T.φ ρ σ (total cs (facts f)) ≡ 𝟘
+    value-total [] f h = refl
+    value-total (c ∷ cs) none h = refl
+    value-total (c ∷ cs) (more f a b) (h, e) =
+        let gap : value T.φ ρ σ (norm T (sub a b)) ≡ 𝟘 =
+          value-norm T ρ σ (sub a b) ∙ ap (λ w. T.sub w (run T ρ σ b)) e ∙ RingLaws.sub_self A _ in
+        Value.value-add T.φ ρ σ (Poly.mul T.K c (norm T (sub a b))) (total cs (facts f))
+        ∙ ap₂ ◌+◌
+            (Value.value-mul T.φ ρ σ c (norm T (sub a b))
+              ∙ ap (λ w. value T.φ ρ σ c * w) gap
+              ∙ mul-zero _)
+            (value-total cs f h)
+        ∙ add-zero _
+
+    pub of_checks : (a b : Expr) (f : Equations) (c : Combination T.C)
+        → say ρ σ f
+        → Holds (checks (norm T (sub a b)) (facts f) c)
+        → run T ρ σ a ≡ run T ρ σ b
+    of_checks a b f c h t =
+        let p = Poly.times T.K c.k unit (norm T (sub a b)) in
+        let (same, good) = both (Poly.order_poly T.K p (total c.factors (facts f))) t in
+        RingLaws.eq_of_sub-eq-zero A (
+          I.cancel c.k good _ (
+            sym (
+              Value.value-times T.φ ρ σ c.k unit (norm T (sub a b))
+              ∙ ap₂ ◌*◌ (mul-one _) (value-norm T ρ σ (sub a b)))
+            ∙ Value.of_order_poly T.φ ρ σ p (total c.factors (facts f)) same
+            ∙ value-total c.factors f h))
+      where
+        both : (o : Ordering)
+            → Holds (by_order o false (I.good c.k) false)
+            → IsEq o × Holds (I.good c.k)
+        both Ordering.lt t = absurd t
+        both Ordering.eq t = (tt, t)
+        both Ordering.gt t = absurd t
+
+  -- what `reify` finds for the facts and the goal
+  abbrev pub ReadAll : Type ℓ → R → R → Type (ℓ + 1)
+  ReadAll F s t =
+      (ρ : List R) × (σ : List ℕ) × (f : Equations) × (a : Expr) × (b : Expr) × (say ρ σ f ≡ F)
+      × (run T ρ σ a ≡ s)
+      × (run T ρ σ b ≡ t)
+
+pub combination {ℓ} : {R : Type ℓ} ⦃I : Ideals R⦄ {a b l r : R}
+    → l ≡ r
+    → (q : Read I.T (I.T.S.◌+◌ a r) (I.T.S.◌+◌ b l)) → Alike I.T (norm I.T q.2) (norm I.T q.3)
+    → a ≡ b
+combination ⦃I⦄ e q h = of_sums I e (ring ⦃T = I.T⦄ q h)
+
+pub ideal {ℓ} : {R : Type ℓ} {I : Ideals R} {F : Type ℓ} {s t : R}
+    → Facts I F
+    → (q : ReadAll I F s t)
+      (c : Found (Groebner.search I.T.K I.T.minus I.pair (norm I.T (sub q.3 q.4)) (facts I q.2)))
+    → Passes (checks I (norm I.T (sub q.3 q.4)) (facts I q.2) c.value)
+    → s ≡ t
+ideal {I} h (ρ, σ, f, a, b, e, u, w) c t =
+    sym u ∙ of_checks I ρ σ a b f c.value (transport (sym e) h.out) (of_Passes _ t) ∙ w

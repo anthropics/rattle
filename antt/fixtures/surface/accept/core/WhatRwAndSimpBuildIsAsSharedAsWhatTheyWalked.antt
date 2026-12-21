@@ -1,44 +1,46 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What `rw` and `simp` build is as shared as what they walked. `W` uses its argument twice, and is opened for
--- the search and left open. The walk meets each value once, so N calls nested in one another cost it N. But the
--- term that it builds, read as a tree, has 2^N leaves, and everything that reads a term reads it so. A rebuilt term that stands at two
--- places is bound once, by a `let`.
--- Only N = 8 stands here. The reference checker reads every item of this file and shares nothing, so to it a tower
--- costs 2^N with the `let`s too. N = 20 and 30, which meet a step limit without the `let`s, are a test of antt-elab's:
--- `tests/rw.rs`, `a_tower_of_calls_that_use_their_argument_twice_costs_what_it_is_tall`.
--- `dependent`, `dependent-simp`: the place has type `F a` in the goal, and the rebuilt `h x` has type `F x`. `rw` binds it at `F x`. `simp`
--- binds its term at `F a`, the kernel refuses that, the line as the walk built it is used, and a note says so.
-data ℕ : Type 0 where
+-- The mirror image of `APairThatIsRunAgainWaitsUntilTheWalkHasEnded`. `T a b` is a definition, so it decides neither of `use`'s blanks. It is compared
+-- unfolded, its domain waits for the field `q` of `a`, its codomain is left, and the pair is parked (docs/elaborator/s5 §5.3, "A comparison stops
+-- where it must wait"). The walk over `S`'s parameters solves `?a`'s fields, the domains hold, and the parked pair is kept. Here that pair is
+-- what solves `?b`, in its codomain `E b`, and the walk comes next to `B`, which hands `b` down to each of its 2²⁰ leaves and never looks at it.
+-- Conversion tries to tell the two calls of `B` equal from their arguments and meets `?b`, which may not be solved there. What was kept is run
+-- before that attempt is given up, `?b` is solved, and the two calls are equal from their arguments. Were the pair kept until the walk had ended, every
+-- leaf would be compared, and `test` would be refused at the step limit.
+pub data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-data T : Type 0 where
-  leaf : T
-  node : T → T → T
+abbrev five : ℕ → ℕ
+five n = suc (suc (suc (suc (suc n))))
 
-abbrev W : T → T
-W x = node x x
+abbrev K : {X : Type 0} → X → Type 0 → Type 0
+K x B = B
 
-abbrev by-rw-8 : (P : T → Type 0) (a b : T) → a ≡ b → P (W (W (W (W (W (W (W (W (b))))))))) → P (W (W (W (W (W (W (W (W (a)))))))))
-by-rw-8 P a b e h = rw e h
+pub record A : Type 1 where
+  pub p : ℕ → Type 0
+  pub q : ℕ → Type 0
 
-abbrev by-simp-8 : (P : T → Type 0) (a b : T) → a ≡ b → P (W (W (W (W (W (W (W (W (b))))))))) → P (W (W (W (W (W (W (W (W (a)))))))))
-by-simp-8 P a b e h = simp e h
+data E (n : ℕ) : Type 0 where
+  mk : E n
 
-abbrev by-rw-at-8 : (P : T → Type 0) (a b : T) → a ≡ b → P (W (W (W (W (W (W (W (W (a))))))))) → P (W (W (W (W (W (W (W (W (b)))))))))
-by-rw-at-8 P a b e h = rw e at h
+abbrev B : ℕ → ℕ → (a : A) → ℕ → Type 0
+B zero k a b = a.p k
+B (suc n) k a b = B n (dbl k) a b × B n (suc (dbl k)) a b
 
-abbrev Dup : (F : T → Type 0) (G : (k : T) → F k → F k → Type 0) (k : T) → F k → Type 0
-Dup F G k y = G k y y
+abbrev T : (a : A) → ℕ → Type 0
+T a b = (x : a.q zero) → K x (E b)
 
-abbrev dependent : (F : T → Type 0) (h : (k : T) → F k) (G : (k : T) → F k → F k → Type 0) (a b : T) → a ≡ b → Dup F G b (h b) → Dup F G a (h a)
-dependent F h G a b e g = rw e g
+record S (a : A) (X : Type 0) : Type 0 where
+  s : ℕ
 
-abbrev dependent-simp : (F : T → Type 0) (h : (k : T) → F k) (G : (k : T) → F k → F k → Type 0) (a b : T) → a ≡ b → Dup F G b (h b) → Dup F G a (h a)
-dependent-simp F h G a b e g = simp e g
+abbrev «use» : {a : A} {b : ℕ} → T a b → S a (B (five (five (five (five zero)))) zero a b) → ℕ
+«use» t s = zero
+
+abbrev test : (a : A) (b : ℕ) → T a b → S a (B (five (five (five (five zero)))) zero a b) → ℕ
+test a b t s = «use» t s

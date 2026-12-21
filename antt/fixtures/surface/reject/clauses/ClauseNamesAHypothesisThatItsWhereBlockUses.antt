@@ -1,17 +1,22 @@
--- expect: reject [Scope] f
--- message: a clause of a function cannot name an induction hypothesis
--- code: match-hypothesis-named-in-a-clause f
+-- expect: reject [IndexEquationNotSolved] k
+-- message: cannot solve the index equation `0` = `n + 0`
+-- code: match-no-step-solves-the-equation k
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ClauseNamesAHypothesis, with the name used in a function of the clause's `where` block. The refusal is the same, and comes before the block is
--- read. (Read first, the block has no variable for `h`, and antt would panic.)
+-- The match's index equation, `zero ≗ n + zero`, is one that no step takes: a constructor against a stuck application (matches §7.0, §7.8). What to
+-- write: accept/clauses/StuckIndexEquation. The same in a case of an `elim` expression and in a bare `elim`: ElimCaseUnderStuckIndexEquation,
+-- TailElimUnderStuckIndexEquation.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev f : ℕ → ℕ → ℕ
-f zero a = a
-f (suc (n → h)) a = go a
-  where
-    go : ℕ → ℕ
-    go y = suc (h y)
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc k + m = suc (k + m)
+
+data IsZ : ℕ → Type 0 where
+  isz : IsZ zero
+
+abbrev k : (n : ℕ) → IsZ (n + zero) → ℕ
+k n isz = λ e₁ e₂. suc n

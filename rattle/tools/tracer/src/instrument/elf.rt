@@ -1,258 +1,239 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reads an executable's functions, and adds segments to it.
+//! Moves a function's first instructions, to make room for a jump.
 
 #![dialect(Rust)]
 
-use crate::format::{PAGE_BYTES, push, read, read_text, round_up, write};
+use super::code::{Code, Condition, JUMP_BYTES};
+use crate::format::read;
 
-const MAGIC: [u8; 6] = [0x7f, b'E', b'L', b'F', 2, 1];
+const LEA: u8 = 0x8d;
 
-const X86_64: usize = 62;
-
-// Offsets into the file's header.
-const MACHINE: usize = 18;
-const ENTRY: usize = 24;
-const SEGMENTS: usize = 32;
-const SECTIONS: usize = 40;
-const SEGMENT_COUNT: usize = 56;
-const SECTION_COUNT: usize = 60;
-const SECTION_NAMES: usize = 62;
-
-// Offsets into a segment's header.
-const SEGMENT_ADDRESS: usize = 16;
-const SEGMENT_SIZE: usize = 40;
-const SEGMENT_BYTES: usize = 56;
-
-// Offsets into a section's header.
-const SECTION_ADDRESS: usize = 16;
-const SECTION_OFFSET: usize = 24;
-const SECTION_SIZE: usize = 32;
-const SECTION_LINK: usize = 40;
-const SECTION_BYTES: usize = 64;
-
-// Offsets into a symbol.
-const SYMBOL_ADDRESS: usize = 8;
-const SYMBOL_SIZE: usize = 16;
-const SYMBOL_BYTES: usize = 24;
-
-const PT_LOAD: usize = 1;
-const PT_PHDR: usize = 6;
-
-const READ: usize = 4;
-const READ_RUN: usize = 5;
-const READ_WRITE: usize = 6;
-
-const PADDING: u8 = 0xcc;
-
-const SYSCALL_RET: [u8; 3] = [0x0f, 0x05, 0xc3];
-
-pub struct Function {
-    /// Without the hash that tells a generic function's copies apart.
-    pub name: String,
-    pub address: usize,
-    /// Where it lies in the file, with the padding after it.
-    pub start: usize,
-    pub end: usize,
-    ends_with_system_call: bool,
-}
-
-impl Function {
-    /// Whether it is the runtime's.
-    pub fn is_routine(&self) -> bool {
-        self.name.starts_with('_') && !self.name.contains("::")
-    }
-
-    pub fn is_system_call(&self) -> bool {
-        self.is_routine() && self.ends_with_system_call
-    }
-
-    /// Whether it was compiled from source, and isn't a mark. An adapter has foreign code's convention.
-    pub fn is_ordinary(&self) -> bool {
-        self.name.contains("::")
-            && !self.name.ends_with("::adapter")
-            && !self.name.starts_with("trace::")
-    }
+#[derive(Clone, Copy)]
+enum Form {
+    /// It means the same anywhere.
+    Plain,
+    /// It has a distance to its operand, at this offset.
+    Relative(usize),
+    /// These end with a distance of this many bytes.
+    Jump(usize),
+    JumpIf(Condition, usize),
+    Call,
 }
 
 #[derive(Clone, Copy)]
-struct Section {
-    name: usize,
-    address: usize,
-    offset: usize,
-    size: usize,
-    link: usize,
+struct Instruction {
+    len: usize,
+    form: Form,
 }
 
-pub struct Executable {
-    pub entry: usize,
-    /// Only Rattle's own, if the program has foreign code too.
-    pub functions: Vec<Function>,
-    /// The first page above every segment.
-    pub end: usize,
-    segments: Vec<u8>,
-}
-
-impl Executable {
-    pub fn parse(file: &[u8]) -> Result<Executable, &'static str> {
-        if !file.starts_with(&MAGIC) || number(file, MACHINE, 2) != Some(X86_64) {
-            return Err("isn't an executable for x86-64");
-        }
-        if section_named(file, ".symtab").is_none() {
-            return Err("has no symbols");
-        }
-        Executable::read_tables(file).ok_or("is damaged")
+/// Writes code that does what the function at `address` does, once a jump has replaced its start.
+pub fn move_start(code: &mut Code, body: &[u8], address: usize) -> Result<(), &'static str> {
+    let (mut moved, mut len) = (Vec::new(), 0);
+    while len < JUMP_BYTES {
+        let instruction = decode(body, len).ok_or("it starts with an unknown instruction")?;
+        moved.push((len, instruction));
+        len += instruction.len;
+    }
+    if may_jump_before(body, len) {
+        return Err("it may jump to its first bytes");
     }
 
-    fn read_tables(file: &[u8]) -> Option<Executable> {
-        let (start, count) = (number(file, SEGMENTS, 8)?, number(file, SEGMENT_COUNT, 2)?);
-        let segments = file.get(start..start + count * SEGMENT_BYTES)?.to_vec();
-        let mut end = 0;
-        for index in 0..count {
-            let at = index * SEGMENT_BYTES;
-            end = usize::max(
-                end,
-                number(&segments, at + SEGMENT_ADDRESS, 8)?
-                    + number(&segments, at + SEGMENT_SIZE, 8)?,
-            );
-        }
-        Some(Executable {
-            entry: number(file, ENTRY, 8)?,
-            functions: functions(file)?,
-            end: round_up(end, PAGE_BYTES),
-            segments,
-        })
-    }
-
-    /// Where added code starts, if this many zeros are added below it.
-    pub fn code_address(&self, zeros: usize) -> usize {
-        self.end + zeros + self.new_table_bytes()
-    }
-
-    fn new_table_bytes(&self) -> usize {
-        self.segments.len() + 2 * SEGMENT_BYTES
-    }
-
-    /// The table of segments has no room to grow, so it moves to the start of the code's.
-    pub fn extend(&self, file: &mut Vec<u8>, zeros: usize, code: &[u8], entry: usize) {
-        let (offset, address) = (round_up(file.len(), PAGE_BYTES), self.end + zeros);
-        let table = self.new_table_bytes();
-        file.resize(offset, 0);
-
-        for index in 0..self.segments.len() / SEGMENT_BYTES {
-            let at = index * SEGMENT_BYTES;
-            if number(&self.segments, at, 4) == Some(PT_PHDR) {
-                push_segment(file, PT_PHDR, READ, offset, address, table, table);
-            } else {
-                file.extend_from_slice(&self.segments[at..at + SEGMENT_BYTES]);
+    for (at, instruction) in moved {
+        let end = at + instruction.len;
+        match instruction.form {
+            Form::Plain => code.raw(&body[at..end]),
+            Form::Relative(offset) => {
+                let rest = at + offset + 4;
+                code.raw(&body[at..at + offset]);
+                code.distance(
+                    target(body, rest, 4).wrapping_add(address + end - rest),
+                    end - rest,
+                );
+                code.raw(&body[rest..end]);
             }
+            Form::Jump(width) => code.jump(target(body, end, width).wrapping_add(address)),
+            Form::JumpIf(condition, width) => code.jump_if(
+                condition,
+                target(body, end, width).wrapping_add(address),
+            ),
+            Form::Call => code.call(target(body, end, 4).wrapping_add(address)),
         }
-        push_segment(file, PT_LOAD, READ_WRITE, offset, self.end, 0, zeros);
-        push_segment(
-            file,
-            PT_LOAD,
-            READ_RUN,
-            offset,
-            address,
-            table + code.len(),
-            table + code.len(),
-        );
-        file.extend_from_slice(code);
+    }
+    code.jump(address + len);
+    Ok(())
+}
 
-        write(file, ENTRY, 8, entry as u64);
-        write(file, SEGMENTS, 8, offset as u64);
-        write(file, SEGMENT_COUNT, 2, (table / SEGMENT_BYTES) as u64);
+/// The `target`, if the bytes before `end` look like a call or a long jump.
+pub fn callee(body: &[u8], end: usize) -> Option<usize> {
+    if matches!(body[end - JUMP_BYTES], 0xe8 | 0xe9) {
+        Some(target(body, end, 4))
+    } else {
+        None
     }
 }
 
-fn push_segment(
-    file: &mut Vec<u8>,
-    kind: usize,
-    access: usize,
-    offset: usize,
-    address: usize,
-    stored: usize,
-    size: usize,
-) {
-    push(file, 4, kind as u64);
-    push(file, 4, access as u64);
-    for word in [offset, address, address, stored, size, PAGE_BYTES] {
-        push(file, 8, word as u64);
-    }
-}
-
-/// A symbol with a dot names a function's thunk or recipe.
-fn functions(file: &[u8]) -> Option<Vec<Function>> {
-    let text = section_named(file, ".rattle.text").or(section_named(file, ".text"))?;
-    let symbols = section_named(file, ".symtab")?;
-    let names = section(file, symbols.link)?;
-
-    let mut functions = Vec::new();
-    for index in 0..symbols.size / SYMBOL_BYTES {
-        let at = symbols.offset + index * SYMBOL_BYTES;
-        let (address, size) = (
-            number(file, at + SYMBOL_ADDRESS, 8)?,
-            number(file, at + SYMBOL_SIZE, 8)?,
-        );
-        if size == 0 || address < text.address || address + size > text.address + text.size {
-            continue;
-        }
-        let mut name = string(file, names.offset + number(file, at, 4)?)?;
-        if name.contains('.') {
-            continue;
-        }
-
-        name.truncate(name.find('#').unwrap_or(name.len()));
-        let start = address - text.address + text.offset;
-        let mut end = start + size;
-        while end % 16 != 0 && *file.get(end)? == PADDING {
-            end += 1;
-        }
-        let ends_with_system_call = file[start..start + size].ends_with(&SYSCALL_RET);
-        functions.push(Function {
-            name,
-            address,
-            start,
-            end,
-            ends_with_system_call,
-        });
-    }
-    Some(functions)
-}
-
-fn section_named(file: &[u8], name: &str) -> Option<Section> {
-    let names = section(file, number(file, SECTION_NAMES, 2)?)?;
-    for index in 0..number(file, SECTION_COUNT, 2)? {
-        let found = section(file, index)?;
-        if string(file, names.offset + found.name)?.as_str() == name
-            && found.offset + found.size <= file.len()
-        {
-            return Some(found);
-        }
-    }
-    None
-}
-
-fn section(file: &[u8], index: usize) -> Option<Section> {
-    let at = number(file, SECTIONS, 8)? + index * SECTION_BYTES;
-    Some(Section {
-        name: number(file, at, 4)?,
-        address: number(file, at + SECTION_ADDRESS, 8)?,
-        offset: number(file, at + SECTION_OFFSET, 8)?,
-        size: number(file, at + SECTION_SIZE, 8)?,
-        link: number(file, at + SECTION_LINK, 4)?,
+/// Where the distance that ends at `end` leads, as an offset into `body` that may have wrapped.
+fn target(body: &[u8], end: usize, width: usize) -> usize {
+    let distance = read(body, end - width, width).unwrap_or(0);
+    end.wrapping_add(if width == 1 {
+        distance as i8 as usize
+    } else {
+        distance as i32 as usize
     })
 }
 
-fn number(bytes: &[u8], at: usize, width: usize) -> Option<usize> {
-    Some(read(bytes, at, width)? as usize)
+/// After an unknown instruction, or once a table may lie ahead, any byte may start a jump.
+fn may_jump_before(body: &[u8], limit: usize) -> bool {
+    let (mut at, mut is_lost) = (0, false);
+    while at < body.len() {
+        let Some(instruction) = decode(body, at) else {
+            is_lost = true;
+            at += 1;
+            continue;
+        };
+        if let Form::Jump(width) | Form::JumpIf(_, width) = instruction.form
+            && target(body, at + instruction.len, width) < limit
+        {
+            return true;
+        }
+        if let Form::Relative(offset) = instruction.form
+            && body[at + offset - 2] == LEA
+        {
+            let table = target(body, at + offset + 4, 4);
+            if may_list_before(body, table, limit) {
+                return true;
+            }
+            is_lost |= table < body.len();
+        }
+        at += if is_lost { 1 } else { instruction.len };
+    }
+    false
 }
 
-fn string(file: &[u8], start: usize) -> Option<String> {
-    let mut end = start;
-    while *file.get(end)? != 0 {
-        end += 1;
+/// A `match` may have a table in its function, of distances from the table. Nothing marks its end,
+/// so this reads on until one leads outside.
+fn may_list_before(body: &[u8], table: usize, limit: usize) -> bool {
+    let mut at = table;
+    while let Some(distance) = read(body, at, 4) {
+        let arm = table.wrapping_add(distance as i32 as usize);
+        if arm < limit || arm >= body.len() {
+            return arm < limit;
+        }
+        at += 4;
     }
-    read_text(file, start, end - start)
+    false
+}
+
+/// It knows the usual instructions of Rattle's code generators.
+fn decode(body: &[u8], start: usize) -> Option<Instruction> {
+    let bytes = body.get(start..)?;
+    let (mut at, mut number, mut is_wide) = (0, 4, false);
+    while matches!(*bytes.get(at)?, 0x2e | 0x3e | 0x66 | 0xf0 | 0xf2 | 0xf3) {
+        if bytes[at] == 0x66 {
+            number = 2;
+        }
+        at += 1;
+    }
+    if bytes[at] & 0xf0 == 0x40 {
+        is_wide = bytes[at] & 8 != 0;
+        at += 1;
+    }
+    if is_wide {
+        number = 4;
+    }
+
+    let (opcode, next) = (*bytes.get(at)?, at + 1);
+    let instruction = match opcode {
+        0x0f => decode_escaped(bytes, next)?,
+        0x00..=0x3f if opcode & 7 < 4 => with_operand(bytes, next, 0)?,
+        0x00..=0x3f if opcode & 7 == 4 => plain(next + 1),
+        0x00..=0x3f if opcode & 7 == 5 => plain(next + number),
+        0x50..=0x5f | 0x90 | 0x98 | 0x99 | 0xc3 | 0xcc => plain(next),
+        0x63 | 0x84..=0x8b | 0x8d | 0xd0..=0xd3 | 0xfe | 0xff => with_operand(bytes, next, 0)?,
+        0x6b | 0x80 | 0x83 | 0xc0 | 0xc1 | 0xc6 => with_operand(bytes, next, 1)?,
+        0x69 | 0x81 | 0xc7 => with_operand(bytes, next, number)?,
+        0x70..=0x7f => Instruction {
+            len: next + 1,
+            form: Form::JumpIf(Condition(opcode & 15), 1),
+        },
+        0xa8 | 0xb0..=0xb7 => plain(next + 1),
+        0xa9 => plain(next + number),
+        0xb8..=0xbf => plain(next + if is_wide { 8 } else { number }),
+        0xc4 => match *bytes.get(next)? & 31 {
+            1 => decode_escaped(bytes, next + 2)?,
+            2 => with_operand(bytes, next + 3, 0)?,
+            3 => with_operand(bytes, next + 3, 1)?,
+            _ => return None,
+        },
+        0xc5 => decode_escaped(bytes, next + 1)?,
+        0xe8 => Instruction {
+            len: next + 4,
+            form: Form::Call,
+        },
+        0xe9 => Instruction {
+            len: next + 4,
+            form: Form::Jump(4),
+        },
+        0xeb => Instruction {
+            len: next + 1,
+            form: Form::Jump(1),
+        },
+        // Of these groups, only `test` takes a number.
+        0xf6 | 0xf7 if *bytes.get(next)? & 0x38 != 0 => with_operand(bytes, next, 0)?,
+        0xf6 => with_operand(bytes, next, 1)?,
+        0xf7 => with_operand(bytes, next, number)?,
+        _ => return None,
+    };
+    if instruction.len <= bytes.len() {
+        Some(instruction)
+    } else {
+        None
+    }
+}
+
+/// The opcodes that follow `0x0f`, or a VEX prefix that stands for it.
+fn decode_escaped(bytes: &[u8], at: usize) -> Option<Instruction> {
+    let (opcode, next) = (*bytes.get(at)?, at + 1);
+    match opcode {
+        0x05 | 0x0b | 0x77 | 0xc8..=0xcf => Some(plain(next)),
+        0x70..=0x73 | 0xa4 | 0xac | 0xba | 0xc2 | 0xc4..=0xc6 => with_operand(bytes, next, 1),
+        0x80..=0x8f => Some(Instruction {
+            len: next + 4,
+            form: Form::JumpIf(Condition(opcode & 15), 4),
+        }),
+        0x10..=0x1f | 0x28..=0x2f | 0x40..=0x6f | 0x74..=0x76 | 0x7e | 0x7f | 0x90..=0x9f =>
+            with_operand(bytes, next, 0),
+        0xa3 | 0xaf..=0xb1 | 0xb6..=0xb8 | 0xbc..=0xc1 | 0xd1..=0xfe => with_operand(
+            bytes, next, 0,
+        ),
+        _ => None,
+    }
+}
+
+fn plain(len: usize) -> Instruction {
+    Instruction {
+        len,
+        form: Form::Plain,
+    }
+}
+
+/// An instruction whose ModR/M byte is at `at`, and which ends with a number of this many bytes.
+fn with_operand(bytes: &[u8], at: usize, number: usize) -> Option<Instruction> {
+    let (mode, base) = (*bytes.get(at)? >> 6, bytes[at] & 7);
+    let rest = match (mode, base) {
+        (0, 5) => return Some(Instruction {
+            len: at + 5 + number,
+            form: Form::Relative(at + 1),
+        }),
+        (0, 4) if *bytes.get(at + 1)? & 7 == 5 => 5,
+        (0, 4) => 1,
+        (1, 4) => 2,
+        (2, 4) => 5,
+        (1, _) => 1,
+        (2, _) => 4,
+        _ => 0,
+    };
+    Some(plain(at + 1 + rest + number))
 }

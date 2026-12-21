@@ -1,428 +1,603 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A value that is copies of one element.
+-- The operands of an operation that goes one lane at a time.
 
-from Prim.Native.Nat use max, suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Aggregates use
-    AreFields, AreInOrder, AreThere, Copied, Fields, Fills, HoldsByte, HoldsCopies, HoldsFields,
-    IsElsewhere, Lists, Widens, filling, span
+from Prim.Native.Nat use bit_and, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.flat.specs.Adding
+from Rattle.flat.specs.Adding use IsBits, always, ideal, known_value, moved, reached, the_word
+from Rattle.flat.specs.Internal.Aggregates use HasPart
 from Rattle.flat.specs.Internal.Data use
-    AddsRoom, IsFit, IsFree, IsThere, IsUnder, IsWord, KeepsLists, NoVariable, Points, Writes,
-    code_of, made_of, mark_of_object
-from Rattle.flat.specs.Internal.Fine use AreFine
-from Rattle.flat.specs.Internal.Types use IsType, is_scalar
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use holds_less
+    AddsRoom, Finds, Goes, Holds, IsNumber, IsThere, IsWhole, IsWord, Leads, NoVariable, Runs,
+    made_of, making, mark_of_object
+from Rattle.flat.specs.Internal.Fine use AreFine, IsAddress, Makes, Refines
+from Rattle.flat.specs.Internal.Operating use TakesWord, datum
+from Rattle.flat.specs.Internal.Operating.Sides use HasLaneAt, IsSet, IsSpelled, as_lane, lane_start
+from Rattle.flat.specs.Internal.Types use HasWidth, is_float, is_scalar
+from Rattle.flat.specs.Lemmas.Fine.Adding use refines_itself
+from Rattle.flat.specs.Lemmas.Readers.Calls.Passing use
+    StoresBy, covers_object, put_less, stores_by_pointer
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Accessing use Source
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use has_part, unsigned
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Copying use constant_is
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use
+    Seen, Sees, SpellsAs, folds_compare, folds_constant, folds_from_float, folds_masked,
+    folds_product, folds_same, folds_wide, read_is, sees_by_address, sees_stride
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    both_last, each_lasts, fact_lasts, goes_keeping, goes_less, goes_next, goes_then, holds_lasts,
-    is_further, number_lasts
+    both_last, fact_lasts, goes_keeping, goes_less, goes_next, goes_then, holds_lasts, is_further,
+    number_lasts, points_lasts
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
-    kept_blank, kept_in_memory, pointer_is_there, scalar_side, still_held, still_made, still_word
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Loading use is_set
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use made_is_new, put_part, room_has, was_made
+    kept_alone, kept_in_memory, of_scalar, pointer_is_there, still_held, still_made, still_there
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Loading use IsLoadable
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use
+    made_is_new, under_fits, under_part, was_made
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Numbers use holds_alike
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Rooms use added_is_made
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_listing, runs_nowhere, still_fit
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use
-    ends_before, extends_then, writes_less, writes_then
-from Rattle.flat.specs.Open use count
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_as, runs_nowhere, runs_on
+from Rattle.flat.specs.Lemmas.Readers.Values.Learning use Family, Learns, learns_as, learns_both
 from Rattle.flat.types use
-    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Kept
+    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
+    fold-Address as Address, lanes-sides-Side as Side
+from Rattle.flat_ir.specs.Meaning use word
+from Rattle.flat_ir.specs.Words use number_in, plain
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Lemmas.Pointing use number_is_short
 from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    Covers, covers_itself, covers_nothing, moves_less
-from Rattle.flat_rules.specs.Reading.Known use Run, start_of
-from Rattle.flat_rules.specs.Reading.Moving use Facts, IsNew, Moves, behind
+    covers_itself, moves_learning, moves_nothing, moves_when_ready
+from Rattle.flat_rules.specs.Lemmas.Words use
+    Spells, exactly_spelled, no_digit_beyond, zero_beyond, zero_byte
+from Rattle.flat_rules.specs.Reading.Data use Regs
+from Rattle.flat_rules.specs.Reading.Known use Code, Run, start_of
+from Rattle.flat_rules.specs.Reading.Moving use Allowed, Facts, IsNew, Made, Travels
+from Rattle.flat_stages.specs.Building use result_of
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond
 from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_tracking.specs.Known use Known
-from Rattle.x64_refinement.specs.Convention use padded
-from RattleLanguage.Bytes use Bytes, in_range, range
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Value use uninit
-from RattleLists.Cases use by_test, same_some
-from RattleTables.Table use IsIn
-from native.Bool use eqb, ltb
+use Rattle.wide_run.specs.Run as Machine
+from RattleLanguage.Bytes use Bytes, from_offset
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Value use Byte, uninit
+from RattleLemmas.Widths use of_bool, w64
+from RattleLists.Cases use by_test
+from native.Bits use
+    bit_and-div-two-pow, bit_and-le_right, bit_and-mod-two-pow, bit_and-two-pow-sub-one,
+    bit_and-zero, two-pow-pos
+from native.Bool use all_below, all_below_of_forall, eqb, leb, ltb, of_all_below
 from native.List use length
 from native.Nat use
-    add-zero, div-lt_iff_lt-mul, div-mul-le_self, lt-div-mul-add, mul-div_cancel, mul-le-mul_right,
-    suc-mul
-from std.Bool use false, true
-from std.List use []
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, some
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+    div-add-mod, div_self, mod-eq_of_lt, mod-lt, mod_self, pow-le-pow_right, zero-add
+from std.Bool use Bool, cond, false, not, true
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (stride times size : ℕ) (total : times * stride ≡ size) where
-  copies_count : 0 < stride → size / max stride 1 ≡ times
-  copies_count positive =
-      let most : max stride 1 ≡ stride = grind_qf only positive in
-      rw (most, ← total) (mul-div_cancel times positive)
+pub is_whole_if_set :
+    (form : Form) (size : ℕ) (image : Bytes) → IsSet size image → IsWhole form size image
+is_whole_if_set Form.Words _ _ _ = tt
+is_whole_if_set Form.Memory _ _ _ = tt
+is_whole_if_set _ _ _ set = set
 
-  copy_at : (i : ℕ) → i < size → (0 < stride) × (i / stride < times)
-  copy_at _ inside =
-      let positive : 0 < stride =
-        by_test (ltb 0 stride) (λ is. grind_qf only is)
-          λ is_not.
-            let none : stride ≡ 0 = grind_qf only is_not in
-            absurd (omega only (rw none at total, inside)) in
-      (positive, (div-lt_iff_lt-mul positive).1 (rw total inside))
+mod _ (it : Run) (now : MirState) (regs : Regs) (bytes : Machine.Bytes) (l : Lowerer) where
+  pub number_held : (size at address n : ℕ) (image : Bytes)
+      → IsSpelled size image n
+      → Holds it now l (unsigned size at) address image regs bytes
+      → IsNumber it now at n regs bytes
+  number_held size at _ n _ (small, each) (own, found, (stands, ends, short)) =
+      let spelled : Spells 8 own n = λ i inside.
+        by_test (ltb i size)
+          (λ early.
+            let below : i < size = grind_qf only early in
+            let same : i % 8 ≡ i = omega only inside in
+            (rw ((each i below).1, same) at (stands i below)).0)
+          λ late.
+            let above : size ≤ i = grind_qf only late in
+            rw (no_digit_beyond size n i small above)
+              (zero_byte (own i) (zero_beyond size i own ends above inside)) in
+      rw (sym (read_is it now regs bytes false at) ∙ found) (
+        exactly_spelled 8 n own spelled
+          (omega only (small, pow-le-pow_right {n = 256} (omega only) short)))
 
-mod _ (old : Lowerer) (ty : Kept) (room : ℕ) (element : Datum) where
-  abbrev pub IsGathered : (new : Lowerer) (result : Datum)
-      → ((it : Run) → MirState → Copied old new ty room → Facts)
-      → Type 1
-  IsGathered new result More =
-      Fills old new ty room result (code_of new) (Copied old new ty room)
-        (λ asked target.
-          (asked.count * element.ty.size ≡ ty.size)
-          × IsElsewhere element asked.source target (span ty room)
-          × (old.b.is_reached ≡ true))
+  -- The address of a scalar doesn't count.
+  pub scalar_anywhere : (held : Datum) (address other : ℕ) (image : Bytes)
+      → is_scalar held.ty.form ≡ true
+      → Holds it now l held address image regs bytes
+      → Holds it now l held other image regs bytes
+  scalar_anywhere held _ _ _ form holds =
+      rw (kept_alone l held form) (rw (kept_alone l held form) at holds)
+
+abbrev is_set : Byte → Bool
+is_set uninit = false
+is_set _ = true
+
+set_if : (own : Byte) → ¬ (own ≡ uninit) → is_set own ≡ true
+set_if uninit never = absurd (never refl)
+set_if _ _ = refl
+
+pub moves_when_set :
+    (it : Run) {made : Made} {known : Known} {now : MirState} {allowed : Allowed} {Needs : Facts}
+    {Gives : Regs → Machine.Bytes → Facts} {from : ℕ} {to : Code it} (size : ℕ) (image : Bytes)
+    → ((regs : Regs) (bytes : Machine.Bytes) → Needs regs bytes → IsSet size image)
+    → (IsSet size image → Travels it made (some from) to known now allowed Needs Gives)
+    → Travels it made (some from) to known now allowed Needs Gives
+moves_when_set it size image says moving =
+    moves_learning it (all_below size λ i. is_set (image i))
+      (λ regs bytes needed.
+        all_below_of_forall size (λ i. is_set (image i))
+          λ i inside. set_if (image i) (says regs bytes needed i inside))
+      λ all. moving λ i inside unset.
+        cc only (rw unset at (of_all_below size (λ i. is_set (image i)) all i inside))
+
+pub number_is_small : (it : Run) (now : MirState) (at n : ℕ) (regs : Regs) (bytes : Machine.Bytes)
+    → IsNumber it now at n regs bytes
+    → n < 256 ^ 8
+number_is_small it _ at n regs _ has =
+    let (own, _, reads) =
+      bind_found (word it.program it.placement regs.state at) (number_in 8) has in
+    number_is_short 8 n own reads
+
+-- ## One lane
+
+mod _ (old : Lowerer) (side : Side) (index : ℕ) (form : Form) where
+  abbrev pub HasLane : Family Source
+  HasLane it now asked = HasLaneAt it now old side (lane_start side index) asked.0 asked.1
+
+  abbrev pub FindsLane : (new : Lowerer) (result : Datum) → Type 1
+  FindsLane new result =
+      Finds old new result Source HasLane (λ _. 0)
+        λ asked. from_offset (lane_start side index) asked.1
+
+  pub lane_of_vector : (new : Lowerer) (result : Datum)
+      → (0 < side.count) × (is_scalar form ≡ true) × (result.ty ≡ as_lane side form)
+      → let start = index * side.lane.size in
+        Finds old new result Source
+          (λ it now asked regs bytes.
+            HasPart it now old side.value asked.0 start side.lane.size asked.1 regs bytes
+            × IsWhole form side.lane.size (from_offset start asked.1))
+          (λ asked. asked.0 + start)
+          (λ asked. from_offset start asked.1)
+        → FindsLane new result
+  lane_of_vector new result (some_lanes, scalar, same) finds =
+      let test : ltb 0 side.count ≡ true = grind_qf only some_lanes in
+      rw test (record {
+        runs = runs_as finds.runs λ it _ now _ moving asked.
+            goes_less it (covers_itself it _ _)
+              (λ regs bytes _ (holds, inside, set).
+                (has_part it now regs bytes old asked.0 side.value _ _ asked.1 inside holds,
+                  is_whole_if_set form _ _ set))
+              (moving asked)
+              λ regs bytes _. scalar_anywhere it now regs bytes new result _ 0 _ (rw same scalar);
+        is_there = finds.is_there;
+      })
+
+  mod _ (alone : side.count ≡ 0) (typed : side.value.ty ≡ side.lane) (width : HasWidth side.lane)
+      (there : IsThere old side.value) where
+    pub lane_itself : FindsLane old side.value
+    lane_itself = rw alone (record {
+      runs = runs_nowhere old λ it _ now _ asked.
+          moves_nothing it λ regs bytes _ (_, (holds, _, _)).
+            let scalar : is_scalar side.value.ty.form ≡ true = rw typed width.0 in
+            holds_alike it now old side.value 0 asked.1 _ regs bytes scalar
+              (λ i _. ap asked.1 (zero-add i))
+              (scalar_anywhere it now regs bytes old side.value asked.0 0 asked.1 scalar holds);
+      is_there = there;
+    })
+
+    pub lane_in_other_form : (b : Builder) (new : Lowerer) (word result : ℕ)
+        → Adding.Finds old.b b
+            (the_word word)
+            (result_of (ideal Kind.FromFloat side.lane.size 0 side.value.at 0 0))
+          × Adding.Finds old.b b (the_word word) (the_word side.value.at)
+        → Makes old.b b false word
+        → TakesWord (record old { b = b }) new (as_lane side form) word result
+        → IsThere new (datum (as_lane side form) result)
+        → FindsLane new (datum (as_lane side form) result)
+    lane_in_other_form b new word result (converts, copies) makes takes is_there =
+        let size = side.lane.size in
+        let at = side.value.at in
+        let middle = record old { b = b } in
+        let plain = of_scalar side.lane.form size width.0 in
+        let kind = is_float side.lane.form in
+        let step : Learns old middle Bytes (SpellsAs old b kind at size)
+            (SpellsAs old b false word size) =
+          by_test kind
+            (λ float.
+              rw float
+                (folds_from_float old b at size word converts makes (plain.wide float width.1)))
+            λ other. rw other (folds_same old b at size word copies makes) in
+        rw alone (record {
+          runs = runs_on step takes.runs λ it _ now _ early late (address, image).
+              moves_when_set it size (from_offset 0 image) (λ _ _ needed. needed.2)
+                λ set.
+                  goes_next it (made_of middle) (is_further it step.writes.extends)
+                    (covers_itself it _ _, covers_itself it _ _)
+                    (goes_less it (covers_itself it _ _)
+                      (λ regs bytes _ (holds, _, _).
+                        let (own, has, (each, _, _)) =
+                          rw (kept_alone old side.value (rw typed width.0), typed, plain.side) at
+                            holds in
+                        (own, sym (read_is it now regs bytes kind at) ∙ has,
+                          λ i inside.
+                            let same : (i % 8 ≡ i) × (0 + i ≡ i) = omega only inside.1 in
+                            rw same.1 (rw same.0 at (each i inside.0))))
+                      (early (from_offset 0 image)) λ _ _ _ spells. spells)
+                    (late 0 (from_offset 0 image) (is_whole_if_set form _ _ set)).0;
+          is_there = is_there;
+        })
+
+-- ## Signs and choices
+
+above_or_equal : (x y : ℕ) → not (compare Cond.Ult w64 x y) ≡ leb y x
+unfolding compare
+above_or_equal x y = grind_qf only
+
+pub tests_sign :
+    (old middle : Lowerer) (side : Side) (index : ℕ) (first second : Builder) (bits : Datum)
+    (top result : ℕ)
+    → HasWidth side.lane × (bits.ty ≡ as_lane side Form.Unsigned)
+    → FindsLane old side index Form.Unsigned middle bits
+    → Adding.Finds middle.b first (the_word top) (always (plain (2 ^ (8 * side.lane.size - 1))))
+      × Makes middle.b first false top
+    → Adding.Finds first second (the_word result) (result_of (ideal Kind.Compare 8 3 bits.at top 0))
+      × Makes first second false result
+    → Learns old
+        (record middle { b = second })
+        (ℕ × Bytes × ℕ)
         (λ it now asked regs bytes.
-          HoldsCopies it now old element asked.source asked.count asked.image regs bytes
-          × More it now asked regs bytes)
-        λ asked. asked.image
+          HasLane old side index Form.Unsigned it now (asked.0, asked.1) regs bytes
+          × IsSpelled side.lane.size (from_offset (lane_start side index) asked.1) asked.2)
+        λ it now asked.
+          IsNumber it now result (of_bool (leb (2 ^ (8 * side.lane.size - 1)) asked.2))
+tests_sign old middle side index first second bits top result (width, same) finds (is_top, made)
+      (compares, makes) =
+    let size = side.lane.size in
+    let short : size ≤ 8 = grind_qf only ((of_scalar side.lane.form size width.0).width width.1) in
+    let high = 2 ^ (8 * size - 1) in
+    let small : high < 2 ^ 64 =
+      let few : 8 * size - 1 ≤ 63 = omega only short in
+      omega only (pow-le-pow_right {n = 2} (omega only) few) in
+    let top_stays : high % 256 ^ 8 ≡ high = mod-eq_of_lt small in
+    let early : bits.at < length middle.b.ops = (rw same at finds.is_there).is_there.0 in
+    let Short : Family (ℕ × Bytes × ℕ) = λ _ _ asked _ _. asked.2 < 256 ^ 8 in
+    learns_both
+      {Between = λ it now asked regs bytes.
+        IsNumber it now bits.at asked.2 regs bytes × Short it now asked regs bytes}
+      (learns_as (λ asked. (asked.0, asked.1))
+        (λ _ _ asked _ _. IsSpelled size (from_offset (lane_start side index) asked.1) asked.2)
+        finds.runs (λ it _ _. fact_lasts it _) (λ _ _ _ _ _ both. both)
+        λ it now asked regs bytes (holds, spelled).
+          (number_held it now regs bytes middle size bits.at 0 asked.2 _ spelled (rw same at holds),
+            omega only (spelled.0, pow-le-pow_right {n = 256} (omega only) short)))
+      (learns_both
+        {Between = λ it now asked regs bytes.
+          IsNumber it now top high regs bytes
+          × (IsNumber it now bits.at asked.2 regs bytes × Short it now asked regs bytes)}
+        (learns_as (λ _. tt) _ (folds_constant middle first high top is_top made small)
+          (λ it now asked.
+            both_last it (number_lasts it now bits.at asked.2 early) (fact_lasts it _))
+          (λ _ _ _ _ _ both. (tt, both)) λ _ _ _ _ _ both. both)
+        (learns_as (λ asked. (asked.2, high)) Short
+          (folds_compare (record middle { b = first }) second 3 8 bits.at top result
+            (λ x y. leb y x) compares makes refl λ x y. ap some (above_or_equal x y))
+          (λ it _ _. fact_lasts it _) (λ _ _ _ _ _ (one, (other, few)). ((other, one), few))
+          λ _ _ _ _ _ (is, few). rw (mod-eq_of_lt few, top_stays) at is))
 
-  abbrev pub IsRepeated : (new : Lowerer) (result : Datum) → Type 1
-  IsRepeated new result =
-      IsGathered new result λ it now asked. HoldsByte it now element asked.byte ty.size asked.image
+pub has_bit : (n index : ℕ) → eqb (bit_and n (2 ^ index)) (2 ^ index) ≡ eqb (n / 2 ^ index % 2) 1
+has_bit n index =
+    let bit = 2 ^ index in
+    let some : 0 < bit = two-pow-pos index in
+    let low : bit_and n bit % bit ≡ 0 =
+      bit_and-mod-two-pow index n bit ∙ rw (mod_self bit) (bit_and-zero (n % bit)) in
+    let high : bit_and n bit / bit ≡ n / bit % 2 =
+      bit_and-div-two-pow index n bit ∙ rw (div_self some) (bit_and-two-pow-sub-one 1 (n / bit)) in
+    let whole : bit_and n bit ≡ bit * (n / bit % 2) =
+      sym (div-add-mod (bit_and n bit) bit) ∙ rw (low, high) (omega only) in
+    by_test (eqb (n / bit % 2) 1)
+      (λ set. let one : n / bit % 2 ≡ 1 = grind_qf only set in rw (whole, one) (grind_qf only))
+      λ clear.
+        let none : n / bit % 2 ≡ 0 = grind_qf only clear in rw (whole, none) (grind_qf only some)
 
-  -- ## In memory
+is_equal : (x y : ℕ) → compare Cond.Eq w64 x y ≡ eqb x y
+unfolding compare
+is_equal _ _ = refl
 
-  abbrev pub IsSpread : (first new : Lowerer) (start : ℕ) → Type 1
-  IsSpread first new start =
-      KeepsLists first new
-      × (new.b.objects ≡ first.b.objects)
-      × (first.b.is_reached ≡ true → new.b.is_reached ≡ true)
-      × Writes first new NoVariable λ it.
-        (known : Known) (now : MirState) (source count n : ℕ) (image : Bytes) (mark : Option ℕ)
-        (target : ℕ)
-        → (count * element.ty.size ≡ ty.size) × IsElsewhere element source target ty.size
-        → first.b.is_reached ≡ true
-        → Moves it (made_of first) (code_of new) known now (behind it mark target ty.size)
-            (λ regs bytes.
-              (HoldsCopies it now first element source count image regs bytes
-                × HoldsByte it now element n ty.size image regs bytes)
-              × IsFree it now start mark target ty.size regs bytes)
-            λ _ _ regs bytes.
-              Points it now start mark target regs bytes
-              × IsUnder it now mark target ty.size image regs bytes
+pub tests_flag :
+    (old middle : Lowerer) (side : Side) (index : ℕ) (first second third : Builder) (bits : Datum)
+    (own kept result : ℕ)
+    → HasWidth side.lane × (bits.ty ≡ as_lane side Form.Unsigned) × (index < 64)
+    → FindsLane old side index Form.Unsigned middle bits
+    → Adding.Finds middle.b first (the_word own) (always (plain (2 ^ index)))
+      × Makes middle.b first false own
+    → Adding.Finds first second (the_word kept) (result_of (ideal Kind.Alu 8 4 bits.at own 0))
+      × Makes first second false kept
+    → Adding.Finds second third (the_word result) (result_of (ideal Kind.Compare 8 4 kept own 0))
+      × Makes second third false result
+    → Learns old
+        (record middle { b = third })
+        (ℕ × Bytes × ℕ)
+        (λ it now asked regs bytes.
+          HasLane old side index Form.Unsigned it now (asked.0, asked.1) regs bytes
+          × IsSpelled side.lane.size (from_offset (lane_start side index) asked.1) asked.2)
+        λ it now asked. IsNumber it now result (of_bool (eqb (asked.2 / 2 ^ index % 2) 1))
+tests_flag old middle side index first second third bits own kept result (width, same, inside) finds
+      (is_own, made) (keeps, masked) (compares, makes) =
+    let size = side.lane.size in
+    let bit = 2 ^ index in
+    let small : bit < 2 ^ 64 =
+      let few : index ≤ 63 = omega only inside in
+      omega only (pow-le-pow_right {n = 2} (omega only) few) in
+    let short : (x : ℕ) → bit_and x bit < 2 ^ 64 =
+      λ x. omega only (small, bit_and-le_right x bit) in
+    let early : bits.at < length middle.b.ops = (rw same at finds.is_there).is_there.0 in
+    let Known =
+      λ (value : ℕ) (n : ℕ × Bytes × ℕ → ℕ) (it : Run) (now : MirState) (asked : ℕ × Bytes × ℕ).
+        IsNumber it now value (n asked) in
+    learns_both {Between = Known bits.at λ asked. asked.2}
+      (learns_as (λ asked. (asked.0, asked.1))
+        (λ _ _ asked _ _. IsSpelled size (from_offset (lane_start side index) asked.1) asked.2)
+        finds.runs (λ it _ _. fact_lasts it _) (λ _ _ _ _ _ both. both)
+        λ it now asked regs bytes (holds, spelled).
+          number_held it now regs bytes middle size bits.at 0 asked.2 _ spelled (rw same at holds))
+      (learns_both
+        {Between = λ it now asked regs bytes.
+          IsNumber it now own bit regs bytes × IsNumber it now bits.at asked.2 regs bytes}
+        (learns_as (λ _. tt) _ (folds_constant middle first bit own is_own made small)
+          (λ it now asked. number_lasts it now bits.at asked.2 early)
+          (λ _ _ _ _ _ known. (tt, known)) λ _ _ _ _ _ both. both)
+        (learns_both
+          {Between = λ it now asked regs bytes.
+            IsNumber it now kept (bit_and asked.2 bit) regs bytes
+            × IsNumber it now own bit regs bytes}
+          (learns_as (λ asked. asked.2) (λ it now _. IsNumber it now own bit)
+            (folds_masked (record middle { b = first }) second bits.at own kept bit small keeps
+              masked)
+            (λ it now _. number_lasts it now own bit made.1.is_there.0)
+            (λ _ _ _ _ _ (one, other). ((other, one), one)) λ _ _ _ _ _ both. both)
+          (learns_as (λ asked. (bit_and asked.2 bit, bit)) (λ _ _ _ _ _. Unit)
+            (folds_compare (record middle { b = second }) third 4 8 kept own result
+              (compare Cond.Eq w64) compares makes refl λ _ _. refl)
+            (λ it _ _. fact_lasts it _) (λ _ _ _ _ _ both. (both, tt))
+            λ _ _ asked _ _ (is, _).
+              rw (mod-eq_of_lt (short asked.2), mod-eq_of_lt small, is_equal, has_bit asked.2 index)
+                at is)))
 
-  mod _ (form : ty.form ≡ Form.Memory) (no_fields : old.fields ≡ []) {new : Lowerer} where
-    pub spreads_in_place :
-        ¬ (room ≡ 0)
-        → AreFine old.b × IsWord old room
-        → IsSpread old new room
-        → IsRepeated new (record { ty = ty; at = room })
-    spreads_in_place given (fine, side) (lists, objects, _, writes) =
-        let result : Datum = record { ty = ty; at = room } in
-        let still = still_word writes.extends fine side in
-        let test : eqb room 0 ≡ false = grind_qf only given in
-        record {
-          has_type = refl;
-          is_there = pointer_is_there new result form still;
-          lists = (lists.fields ∙ no_fields, lists.arguments, lists.outgoing);
-          place = λ _. inr (given, refl, objects);
-          nests = λ _ _ _. form;
-          writes =
-              writes_less writes (λ _ never. never)
-                λ it ends _ does known now asked mark target _ (total, apart, reached).
-                  moves_less it
-                    (record {
-                      variables = λ _ never. absurd never;
-                      hidden = λ _ _ inside. inl ((form, given), inside);
-                      objects = omega only;
-                      addresses = λ _ inside. inl ((form, given), inside);
-                    })
-                    (λ _ _ _ (held, free). (held, free (form, given)))
-                    (λ _ _ _ _ _ _ (points, under).
-                      rw (kept_in_memory new result form (is_set ends.is_end still))
-                        (mark, points, under))
-                    (does known now asked.source asked.count asked.byte asked.image mark target
-                      (total, rw test at apart) reached);
-        }
+abbrev pub Choice : Type 0
+Choice = Bool × ℕ × ℕ
 
-    pub spreads_in_room : {first : Lowerer} (at : ℕ)
-        → room ≡ 0
-        → IsFit old.b × IsThere old element
-        → AddsRoom old first old.inner ty.size at
-        → IsSpread first new at
-        → IsRepeated new (record { ty = ty; at = at })
-    spreads_in_room {first} at is_new (fit, there) added (lists, objects, _, writes) =
-        let result : Datum = record { ty = ty; at = at } in
-        let object = length old.b.objects in
-        let size = ty.size in
-        let is_made =
-          still_made writes.extends (still_fit added.runs.writes fit).1 writes.builds.follows
-            (added_is_made added) in
-        let made = is_made.is_room in
-        let earlier = (extends_then added.runs.writes.extends writes.extends).rooms in
-        let more : length new.b.objects ≡ object + 1 = ap length objects ∙ added.is_next.1 in
-        let whole : span ty room ≡ padded size = rw is_new in
-        record {
-          has_type = refl;
-          is_there = pointer_is_there new result form made.has;
-          lists = (lists.fields ∙ rw added.keeps no_fields, rw added.keeps at lists.arguments,
-              rw added.keeps at lists.outgoing);
-          place = λ _. inl (is_new, is_made);
-          nests = λ _ _ _. form;
-          writes =
-              writes_then added.runs.writes writes (λ _ never. absurd never)
-                λ it ends _ early late known now asked _ target starts (total, apart, reached).
-                  let is_start = starts form is_new in
-                  let own = mark_of_object it now object in
-                  let fresh : IsNew it (made_of old) (length new.b.objects) object =
-                    made_is_new it old new object _ (omega only more)
-                      (was_made it old new object (earlier, ends.is_end.objects) is_made) in
-                  let lies = λ (address : ℕ) (inside : in_range (range target size) address ≡ true).
-                    room_has it ends.is_end made (range address 1)
-                      (grind_qf only (inside, is_start)) in
-                  goes_then it (made_of first)
-                    (λ regs bytes.
-                      HoldsCopies it now old element asked.source asked.count asked.image regs bytes
-                      × HoldsByte it now element asked.byte ty.size asked.image regs bytes)
-                    (is_further it added.runs.writes.extends)
-                    (record {
-                      variables = λ _ never. absurd never;
-                      hidden = λ _ _ never. absurd never;
-                      objects = omega only more;
-                      addresses = λ _ never. absurd never;
-                    },
-                      record {
-                        variables = λ _ never. absurd never;
-                        hidden =
-                            λ _ _ (marked, _). inr (rw (← (only_if_found _ object marked).1) fresh);
-                        objects = omega only;
-                        addresses = λ address inside. inr (object, fresh, lies address inside);
-                      })
-                    (both_last it
-                      (each_lasts it ℕ _ λ index. each_lasts it (index < asked.count) _ λ _.
-                        holds_lasts it now old element _ _ (there, omega only)
-                          λ in_memory. record {
-                            each = λ i inside. ((λ _ never. never, λ _ _ never. absurd never),
-                                λ other (numbered, _) (found, exists, above, below).
-                                  let same : other ≡ object = omega only numbered in
-                                  let is_it = same_some (
-                                    sym (ends.is_end.objects object _ made.room)
-                                    ∙ rw same at exists) in
-                                  omega only (rw whole at (apart in_memory), inside, is_start,
-                                    rw same at above, rw (same, ← is_it) at below));
-                          })
-                      (each_lasts it ((element.ty.form ≡ Form.Unsigned) × (element.ty.size ≡ 1)) _
-                        λ is_byte.
-                          both_last it
-                            (number_lasts it now element.at asked.byte
-                              (scalar_side old element (rw is_byte.0 refl) there).is_there.0)
-                            (fact_lasts it _)))
-                    (λ _ _ _ (held, _). (tt, held)) (early known now)
-                    (λ regs bytes _ ((points, may), (held, known_byte)).
-                      ((λ index inside.
-                            still_held added.runs.writes.extends it now element _ _ regs bytes there
-                              (held index inside),
-                          known_byte),
-                        (rw is_start points,
-                        rw is_start (
-                          rw (add-zero (start_of it object)) at (
-                            put_part it now regs bytes own (start_of it object) (padded size) 0 size
-                              (omega only) may)))))
-                    (goes_less it (covers_itself it _ _) (λ _ _ _ needed. needed)
-                      (late known now asked.source asked.count asked.byte asked.image own target
-                        (total, λ in_memory. omega only (rw whole at (apart in_memory)))
-                        (added.runs.same_reach ∙ reached))
-                      λ _ _ _ (points, under).
-                        rw (kept_in_memory new result form (is_set ends.is_end made.has))
-                          (own, points, under));
-        }
+mod _ (test on_true on_false : ℕ) where
+  abbrev pub MayChoose : Family Choice
+  MayChoose it now asked regs bytes =
+      IsNumber it now test (of_bool asked.0) regs bytes
+      × IsNumber it now on_true asked.1 regs bytes
+      × IsNumber it now on_false asked.2 regs bytes
 
-  -- ## Field by field
+  abbrev pub HasChosen : (result : ℕ) → Family Choice
+  HasChosen result it now asked = IsNumber it now result (cond asked.0 asked.1 asked.2)
 
-  abbrev IsLeftOut : Type 0
-  IsLeftOut = (element.ty.size ≡ 0) ⊎ (element.at ≡ 2 ^ 32 - 1)
+  pub chooses_now : (l : Lowerer) (known result : ℕ)
+      → IsWord l test × IsBits l.b test known × (known < 2 ^ 64)
+      → result ≡ cond (eqb known 0) on_false on_true
+      → Learns l l Choice MayChoose (HasChosen result)
+  chooses_now l known _ (side, bits, small) same = runs_nowhere l λ it _ _ ends (holds, _, _).
+      moves_nothing it λ regs _ _ (_, (tested, first, second)).
+        let is = constant_is it test known _ regs.state ends.is_end (side, bits) tested in
+        by_test holds
+          (λ yes.
+            let other : eqb known 0 ≡ false = grind_qf only (rw yes at is, small) in
+            rw (same, other, yes) first)
+          λ no.
+            let zero : eqb known 0 ≡ true = grind_qf only (rw no at is, small) in
+            rw (same, zero, no) second
 
-  pub record ListsCopies (l : Lowerer) (done : ℕ) : Type 0 where
-    pub keeps : l ≡ record old { fields = l.fields }
-    pub in_order : AreInOrder l.fields
-    pub only : (field : ℕ × Datum)
-        → IsIn field l.fields
-        → (index : ℕ) × (index < done)
-          × (field ≡ (index * element.ty.size, element))
-          × ¬ (element.at ≡ 2 ^ 32 - 1)
-    pub each :
-        (index : ℕ) → index < done → IsIn (index * element.ty.size, element) l.fields ⊎ IsLeftOut
+  blended : (holds : Bool) (x y : ℕ)
+      → (x < 256 ^ 8) × (y < 256 ^ 8)
+      → bin BinOp.Add w64 y (bin BinOp.Sub w64 x y * of_bool holds % 2 ^ 64) ≡ cond holds x y
+  unfolding bin
+  blended true _ _ small = omega only small
+  blended false _ _ small = omega only small
 
-  pub lists_none : old.fields ≡ [] → ListsCopies old 0
-  lists_none none = record {
-    keeps = refl;
-    in_order = rw none (record {
-      have_bytes = λ _ never. absurd never;
-      ascend = λ _ _ _ _ _ never _. absurd (cc only never);
-    });
-    only = λ _ member. absurd (rw none at member);
-    each = λ _ never. absurd (omega only never);
-  }
+  wraps : (x y : ℕ) → (bin BinOp.Add w64 x y < 2 ^ 64) × (bin BinOp.Sub w64 x y < 2 ^ 64)
+  unfolding bin
+  wraps _ _ = (mod-lt _ (omega only), mod-lt _ (omega only))
 
-  pub lists_more : {l new : Lowerer} (done : ℕ)
-      → ListsCopies l done
-      → (new ≡ record l { fields = new.fields })
-        × Lists l.fields new.fields (done * element.ty.size) element
-      → ListsCopies new (done + 1)
-  lists_more done so_far (keeps, lists) = record {
-    keeps = rw (keeps, so_far.keeps) refl;
-    in_order = lists.in_order so_far.in_order λ other member _.
-        let (index, early, same, _) = so_far.only other member in
-        rw same (
-          inl (
-            omega only (suc-mul index element.ty.size,
-              mul-le-mul_right {m = suc index} element.ty.size early)));
-    only = λ field member. elim (lists.only field member) [
-      | inl was ↦
-          let (index, early, same, set) = so_far.only field was in
-          (index, omega only early, same, set)
-      | inr (same, _, set) ↦ (done, omega only, same, set)
-    ];
-    each = λ index inside.
-        by_test (ltb index done)
-          (λ early. elim (so_far.each index (grind_qf only early)) [
-            | inl member ↦ inl (lists.keeps _ member)
-            | inr out ↦ inr out
-          ])
-          λ late. let same : index ≡ done = grind_qf only (late, inside) in rw same lists.adds;
-  }
+  pub chooses_later : (l : Lowerer) (first second third : Builder) (difference change result : ℕ)
+      → IsWord l test × IsWord l on_false
+      → Adding.Finds l.b first
+          (the_word difference)
+          (result_of (ideal Kind.Alu 8 5 on_true on_false 0))
+        × Makes l.b first false difference
+      → Adding.Finds first second
+          (the_word change)
+          (result_of (ideal Kind.Multiply 8 0 difference test 0))
+        × Makes first second false change
+      → Adding.Finds second third
+          (the_word result)
+          (result_of (ideal Kind.Alu 8 0 on_false change 0))
+        × Makes second third false result
+      → Learns l (record l { b = third }) Choice MayChoose (HasChosen result)
+  chooses_later l first second third difference change result (tested, other) (subtracts, one)
+        (multiplies, two) (adds, three) =
+      let step =
+        folds_wide l first 5 on_true on_false difference BinOp.Sub refl (λ x y. (wraps x y).1)
+          subtracts one in
+      let Small : Family Choice = λ _ _ asked _ _. (asked.1 < 256 ^ 8) × (asked.2 < 256 ^ 8) in
+      let Last : Family Choice = λ it now asked regs bytes.
+        IsNumber it now on_false asked.2 regs bytes × Small it now asked regs bytes in
+      let apart = λ (asked : Choice). bin BinOp.Sub w64 asked.1 asked.2 in
+      learns_both
+        {Between = λ it now asked regs bytes.
+          IsNumber it now difference (apart asked) regs bytes
+          × (IsNumber it now test (of_bool asked.0) regs bytes × Last it now asked regs bytes)}
+        (learns_as (λ asked. (asked.1, asked.2)) _ step
+          (λ it now asked.
+            both_last it (number_lasts it now test _ tested.is_there.0)
+              (both_last it (number_lasts it now on_false _ other.is_there.0) (fact_lasts it _)))
+          (λ it now asked regs bytes (is, x, y). ((x, y), (is, (y,
+            (number_is_small it now on_true _ regs bytes x,
+            number_is_small it now on_false _ regs bytes y)))))
+          λ _ _ _ _ _ both. both)
+        (learns_both
+          {Between = λ it now asked regs bytes.
+            IsNumber it now change (apart asked * of_bool asked.0 % 2 ^ 64) regs bytes
+            × Last it now asked regs bytes}
+          (learns_as (λ asked. (apart asked, of_bool asked.0)) Last
+            (folds_product (record l { b = first }) second difference test change multiplies two)
+            (λ it now asked.
+              both_last it
+                (number_lasts it now on_false _
+                  (omega only (other.is_there.0, step.writes.extends.ops)))
+                (fact_lasts it _))
+            (λ _ _ _ _ _ (x, (is, last)). ((x, is), last)) λ _ _ _ _ _ both. both)
+          (learns_as (λ asked. (asked.2, apart asked * of_bool asked.0 % 2 ^ 64)) Small
+            (folds_wide (record l { b = second }) third 0 on_false change result BinOp.Add refl
+              (λ x y. (wraps x y).0) adds three)
+            (λ it _ _. fact_lasts it _) (λ _ _ _ _ _ (x, (y, small)). ((y, x), small))
+            λ _ _ asked _ _ (is, small). rw (blended asked.0 asked.1 asked.2 small) at is))
 
-  pub copies_are_there : {l : Lowerer} {done : ℕ}
-      → IsThere old element × IsType element.ty
-      → ListsCopies l done
-      → AreThere l
-  copies_are_there there copies field member =
-      let (_, _, same, _) = copies.only field member in rw (same, copies.keeps) there
+-- ## Lanes in memory
 
-  covers_each : {l : Lowerer} (times : ℕ)
-      → times * element.ty.size ≡ ty.size
-      → ¬ (element.at ≡ 2 ^ 32 - 1)
-      → ListsCopies l (ty.size / max element.ty.size 1)
-      → (i : ℕ) → i < ty.size
-      → (field : ℕ × Datum) × IsIn field l.fields × (field.0 ≤ i) × (i < field.0 + field.1.ty.size)
-  covers_each times total is_there copies i inside =
-      let stride = element.ty.size in
-      let (positive, below) = copy_at stride times ty.size total i inside in
-      elim (copies.each (i / stride)
-        (rw (copies_count stride times ty.size total positive) below)) [
-          | inl member ↦ (_, member, div-mul-le_self i stride, lt-div-mul-add positive)
-          | inr out ↦ absurd (grind_qf only (out, positive, is_there))
-        ]
-
-  abbrev BuildsCopies : (l new : Lowerer) (result : Datum) → Type 1
-  BuildsCopies l new result =
-      old.fields ≡ []
-      → IsThere old element × IsType element.ty
-      → ListsCopies l (ty.size / max element.ty.size 1)
-      → (new.b.is_reached ≡ l.b.is_reached)
-        × Fills l new ty room result (some (count new.b)) (Bytes × (ℕ → ℕ))
-            (λ asked. AreFields l new ty room asked.0 asked.1)
-            (λ it now asked. HoldsFields l new ty room it now asked.0 asked.1) (λ asked. asked.0)
-      → (More : (it : Run) → MirState → Copied old new ty room → Facts) → IsGathered new result More
-
-  builds_from : (fields : Fields) (new : Lowerer) (result : Datum)
-      → BuildsCopies (record old { fields = fields }) new result
-  builds_from fields new result none (there, is_element) copies (reach, fills) _ =
-      let stride = element.ty.size in
-      let built = fills.writes in
-      let listed =
-        runs_listing (record old { fields = fields }) refl (λ _ _ found. found, omega only)
-          (runs_nowhere old {Does = λ _ _ _. Unit} λ _ _ _ _. tt) in
-      record {
-        has_type = fills.has_type;
-        is_there = fills.is_there;
-        lists = fills.lists;
-        place = λ form. elim (fills.place form) [
-          | inl (none_given, made) ↦
-              inl (none_given, record { is_room = made.is_room; is_open = made.is_open })
-          | inr given ↦ inr given
-        ];
-        nests = λ _ never. absurd (rw none at never);
-        writes =
-            writes_then listed.writes built (λ _ never. absurd never)
-              λ it ends _ _ does known now asked mark target start (total, apart, is_reached).
-                let times = copies_count stride asked.count ty.size total in
-                let within = copy_at stride asked.count ty.size total in
-                let covers = covers_itself it (made_of old) (filling old new ty room it mark target) in
-                rw (reach ∙ is_reached) (
-                  by_test (eqb element.at (2 ^ 32 - 1))
-                    (λ test.
-                      let unset : element.at ≡ 2 ^ 32 - 1 = grind_qf only test in
-                      let blank =
-                        by_test (is_scalar element.ty.form)
-                          (λ scalar. absurd (
-                            is_set (ends_before built it.program ends).is_end
-                              (scalar_side old element scalar there) unset))
-                          λ is_not. kept_blank old element is_not unset in
-                      goes_less it covers
-                        (λ _ _ _ ((held, _), free).
-                          ((λ field member. absurd ((copies.only field member).3 unset), free),
-                            λ i inside.
-                              let (positive, below) = within i inside in
-                              let back : i / stride * stride + (i - i / stride * stride) ≡ i =
-                                omega only (div-mul-le_self i stride) in
-                              rw back at (
-                                (rw blank at (held (i / stride) below)) (i - i / stride * stride)
-                                  (omega only (lt-div-mul-add {a = i} positive, back)))))
-                        (goes_keeping it
-                          (fact_lasts it ((i : ℕ) → i < ty.size → asked.image i ≡ uninit))
-                          (does known now (λ _. uninit, λ _. asked.source) mark target start
-                            (record {
-                              in_order = copies.in_order;
-                              rest = λ _ _. inl refl;
-                              are_clear =
-                                  λ field member. absurd ((copies.only field member).3 unset);
-                            })))
-                        λ regs bytes _ (holds, are_unset).
-                          holds_less it now regs bytes new target result asked.image _
-                            (λ i inside. inl (are_unset i (rw fills.has_type at inside))) holds)
-                    λ test.
-                      moves_less it covers
-                        (λ _ _ _ ((held, _), free).
-                          (λ field member.
-                              let (index, early, same, _) = copies.only field member in
-                              let positive = rw same at (copies.in_order.have_bytes field member) in
-                              rw same (held index (rw (times positive) at early)),
-                            free))
-                        (λ _ _ _ _ _ _ holds. holds)
-                        (does known now (asked.image, λ _. asked.source) mark target start
-                          (record {
-                            in_order = copies.in_order;
-                            rest = λ i inside. inr (
-                                covers_each asked.count total (grind_qf only test) copies i inside);
-                            are_clear = λ field member.
-                                let (_, _, same, _) = copies.only field member in
-                                inr (rw same apart);
-                          })));
-      }
-
-  pub builds_copies : {l new : Lowerer} (result : Datum) → BuildsCopies l new result
-  builds_copies {l} {new} result kind there copies =
-      subst⁻¹ (λ own. BuildsCopies own new result) copies.keeps (builds_from l.fields new result)
-        kind there copies
-
-pub gathers_widened :
-    (old middle new : Lowerer) (ty : Kept) (room : ℕ) (element wide result : Datum)
-    → ¬ (ty.form ≡ Form.Memory) × (old.fields ≡ [])
-    → Widens old middle ty.size element wide
-    → IsGathered middle ty room wide new result (λ _ _ _ _ _. Unit)
-    → IsRepeated old ty room element new result
-gathers_widened _ middle _ _ _ _ _ _ (other, none) early fills = record {
-  has_type = fills.has_type;
-  is_there = fills.is_there;
-  lists = (fills.lists.0, fills.lists.1 ∙ rw early.keeps.0, fills.lists.2 ∙ rw early.keeps.0);
-  place = λ form. absurd (other form);
-  nests = λ _ never. absurd (rw none at never);
-  writes =
-      writes_then early.runs.writes fills.writes (λ _ never. absurd never)
-        λ it _ _ widening gathering known now asked mark target _ (total, apart, was).
-          let (many, all, moving) = widening known now asked.source asked.count asked.image total in
-          goes_next it (made_of middle) (is_further it early.runs.writes.extends)
-            (covers_nothing it _ _, covers_itself it _ _)
-            (goes_less it (covers_itself it _ _) (λ _ _ _ ((held, _), _). held) moving
-              λ _ _ _ held. ((held, tt), λ given. absurd (other given.0)))
-            (gathering known now
-              (record { image = asked.image; source = asked.source; count = many; byte = 0 }) mark
-              target (λ form. absurd (other form)) (all,
-                λ form. rw (early.is_same form) (apart (rw (early.is_same form) at form)),
-                early.runs.same_reach ∙ was));
+abbrev pub in_room : Datum → (start : ℕ) → Datum
+in_room value start = record {
+  ty = record { form = Form.Memory; size = value.ty.size };
+  at = start;
 }
+
+abbrev pub MovesTo : (old new : Lowerer) (value result : Datum) → Type 1
+MovesTo old new value result = Runs old new NoVariable λ it known now.
+    (address : ℕ) (image : Bytes)
+    → (other : ℕ) × Unit {0}
+      × Goes old new it known now (making (length new.b.objects))
+          (Holds it now old value address image) (Holds it now new result other image)
+
+pub stays_in_memory : (l : Lowerer) (value : Datum) → MovesTo l l value value
+stays_in_memory l _ =
+    runs_nowhere l λ it _ _ _ address _. (address, tt, moves_nothing it λ _ _ _ (_, holds). holds)
+
+pub spills : (old middle new : Lowerer) (start : ℕ) (to : Address) (value : Datum)
+    → AddsRoom old middle old.inner value.ty.size start
+    → (AreFine old.b × AreFine middle.b) × IsThere old value × ¬ (value.ty.form ≡ Form.Memory)
+    → Adding.Finds middle.b middle.b (reached to) (known_value start) × IsAddress middle.b to
+    → StoresBy middle new value (λ it now. Leads it now to)
+    → new.b.objects ≡ middle.b.objects
+    → IsThere new (in_room value start) × MovesTo old new value (in_room value start)
+spills old middle new start to value added ((old_fine, fine), there, other) finds stores objects =
+    let size = value.ty.size in
+    let object = length old.b.objects in
+    let counted : length new.b.objects ≡ suc object = rw objects (omega only added.is_next.1) in
+    let made =
+      still_made stores.writes.extends fine stores.writes.builds.follows (added_is_made added) in
+    let room = made.is_room in
+    let still = still_there added.runs.writes.extends old_fine value there in
+    let result = in_room value start in
+    (pointer_is_there new result refl room.has,
+      runs_on added.runs (stores_by_pointer middle new start to value (fine, still) finds stores)
+        λ it _ now ends makes storing address image.
+          let mark = mark_of_object it now object in
+          let target = start_of it object in
+          let found = ends.is_end.objects object _ room.room in
+          let is_new : IsNew it (made_of old) (suc object) object =
+            made_is_new it old new object (suc object) (omega only) (
+              was_made it old new object
+                (rw objects added.runs.writes.extends.rooms, ends.is_end.objects) made) in
+          let same : object + 1 ≡ suc object = omega only in
+          (target, tt,
+            rw counted (
+              goes_then it (made_of middle) (Holds it now old value address image)
+                (is_further it added.runs.writes.extends)
+                (covers_itself it _ _, covers_object it old object size _ found is_new)
+                (holds_lasts it now old value address image (there, omega only)
+                  λ never. absurd (other never))
+                (λ _ _ _ holds. (tt, holds)) (rw same at makes) (λ _ _ _ has. has)
+                (goes_less it (covers_itself it _ _)
+                  (λ regs bytes _ ((points, may_put), holds). ((points,
+                      put_less it now regs bytes mark target size _ (omega only) may_put,
+                      still_held added.runs.writes.extends it now value address image regs bytes
+                        there holds),
+                    points))
+                  (goes_keeping it
+                    (points_lasts it now start mark target added.is_room.has.is_there.0)
+                    (storing mark target address image λ never. absurd (other never)))
+                  λ _ _ _ (under, points).
+                    rw
+                      (kept_in_memory new result refl (
+                        omega only (room.has.is_there.0, ends.is_end.is_longer,
+                          ends.is_end.is_shaped.is_small.0)))
+                      (mark, points, under)))))
+
+pub indexes :
+    (old new : Lowerer) (b : Builder) (table : Side) (index : ℕ) (form : Form)
+    (start from : Address) (result : Datum)
+    → (table.value.ty.form ≡ Form.Memory) × ¬ (table.value.at ≡ 2 ^ 32 - 1)
+    → AreFine old.b × IsWord old index × HasWidth (as_lane table form)
+    → Adding.Finds old.b old.b (reached start) (known_value table.value.at) × IsAddress old.b start
+    → Adding.Finds old.b b
+        (reached from)
+        (moved (reached start) (known_value index) table.lane.size)
+      × (Refines old.b b × IsAddress b from)
+    → (result.ty ≡ as_lane table form)
+      × Finds
+          (record old { b = b })
+          new result Source
+          (IsLoadable (as_lane table form) from)
+          (λ asked. asked.0)
+          (λ asked. asked.1)
+    → Finds old new result
+        (ℕ × Bytes × ℕ)
+        (λ it now asked regs bytes.
+          HasLaneAt it now old table (asked.2 * table.lane.size) asked.0 asked.1 regs bytes
+          × IsNumber it now index asked.2 regs bytes)
+        (λ _. 0)
+        λ asked. from_offset (asked.2 * table.lane.size) asked.1
+indexes old new b table index form start from result (in_memory, is_set) (fine, counter, width)
+      (aims, place) (strides, further) (same, loads) =
+    let size = table.lane.size in
+    let some_bytes : 0 < size = grind_qf only ((of_scalar form size width.0).width width.1) in
+    let Asked = ℕ × Bytes × ℕ in
+    let seen : Asked → Seen = λ asked. record {
+      address = asked.0;
+      start = asked.0 + asked.2 * size;
+      size = size;
+      image = from_offset (asked.2 * size) asked.1;
+    } in
+    let Set : Family Asked = λ _ _ asked _ _. IsSet size (seen asked).image in
+    let aimed : Learns old (record old { b = b }) Asked
+        (λ it now asked regs bytes.
+          HasLaneAt it now old table (asked.2 * size) asked.0 asked.1 regs bytes
+          × IsNumber it now index asked.2 regs bytes)
+        (λ it now asked regs bytes.
+          Sees it now (λ mark. Leads it now from mark ((seen asked).start % 2 ^ 64)) (seen asked)
+            regs bytes
+          × Set it now asked regs bytes) =
+      learns_both
+        {Between = λ it now asked regs bytes.
+          Sees it now (λ mark. Leads it now start mark asked.0) (seen asked) regs bytes
+          × (IsNumber it now index asked.2 regs bytes × Set it now asked regs bytes)}
+        (learns_as seen _
+          (sees_by_address old old.b table.value.at start aims (refines_itself old.b fine, place))
+          (λ it now asked.
+            both_last it (number_lasts it now index asked.2 counter.is_there.0) (fact_lasts it _))
+          (λ it now asked regs bytes ((holds, inside, set), counts).
+            let (mark, points, under) =
+              rw (kept_in_memory old table.value in_memory is_set) at holds in
+            ((mark, points,
+                under_part it now regs bytes mark asked.0 table.value.ty.size _ size asked.1 inside
+                  under),
+              (counts, set)))
+          λ _ _ _ _ _ both. both)
+        (learns_as (λ asked. (seen asked, asked.2)) Set
+          (sees_stride old b start from index size strides further) (λ it _ _. fact_lasts it _)
+          (λ _ _ _ _ _ ((mark, leads, under), (counts, set)). ((mark, (leads, counts), under), set))
+          λ _ _ _ _ _ both. both) in
+    record {
+      runs = runs_on aimed loads.runs λ it _ now _ early late asked. moves_when_ready it λ ready.
+          goes_next it (made_of (record old { b = b })) (is_further it aimed.writes.extends)
+            (covers_itself it _ _, covers_itself it _ _) (early asked)
+            (goes_less it (covers_itself it _ _)
+              (λ regs bytes has_base ((mark, leads, under), set).
+                let small : (seen asked).start < 2 ^ 64 =
+                  omega only
+                    (under_fits it ready regs bytes has_base mark _ _ _ some_bytes under) in
+                ((mark, rw (mod-eq_of_lt small) at leads, under), is_whole_if_set form size _ set))
+              (late ((seen asked).start, (seen asked).image))
+              λ regs bytes _. scalar_anywhere it now regs bytes new result _ 0 _ (rw same width.0));
+      is_there = loads.is_there;
+    }

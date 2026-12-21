@@ -1,1122 +1,821 @@
--- Copyright (c) 2020 Joseph Myers. All rights reserved.
+-- Copyright (c) 2025 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Spheres
+-- # Spaces orthogonal to the radius vector in spheres.
 --
--- This file defines and proves basic results about spheres and cospherical sets of points in
--- Euclidean affine spaces.
+-- This file defines the affine subspace orthogonal to the radius vector at a point.
 --
 -- ## Main definitions
 --
--- * `Sphere` bundles a `center` and a `radius`.
---
--- * `Sphere.IsDiameter` is the property of two points being the two endpoints
---   of a diameter of a sphere.
---
--- * `Sphere.of_diameter` constructs the sphere on a given diameter.
---
--- * `Cospherical` is the property of a set of points being equidistant from some
---   point.
---
--- * `Concyclic` is the property of a set of points being cospherical and
---   coplanar.
+-- * `Sphere.orth_radius`: the affine subspace orthogonal to the radius vector at
+--   a point (the tangent space, if that point lies in the sphere; more generally, the polar of the
+--   inversion of that point in the sphere).
 
-from mathlib.Algebra.CharP.Invertible use invertible_two
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
-from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
-from mathlib.Algebra.Torsor.Basic use vsub_left_cancel
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Group.Action.Units use Units-has_smul
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero_iff_left, smul-eq-zero_iff_right
+from mathlib.Algebra.Order.Ring.Abs use sq-abs, sq-le-sq, sq-lt-sq
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+use mathlib.Algebra.Ring.CharZero.CharZero
+from mathlib.Algebra.Ring.Commute use sq-eq-sq_iff_eq-or-eq-neg
+from mathlib.Algebra.Torsor.Basic use vsub_left_cancel_iff
 from mathlib.Algebra.Torsor.Defs use
-    AddTorsor-nonempty, eq-vadd_iff_vsub-eqᵖ, neg-vsub-eq-vsub_rev, vadd-vsub_assoc,
-    vsub-add-vsub_cancel, vsub-eq-zero_iff_eq, vsub-ne-zero, vsub-sub-vsub_cancel_right, vsub_self
-from mathlib.Analysis.Convex.Between use Sbtw, Wbtw, Wbtwᵖ, affine_segment
-from mathlib.Analysis.Convex.Strict use StrictConvexᵖ
-from mathlib.Analysis.Convex.StrictConvexSpace use eq_of_norm-eq_of_norm-add-eq
-use mathlib.Analysis.Convex.StrictConvexSpace.StrictConvex
-from mathlib.Analysis.Convex.Uniform use UniformConvexSpace-to_strict_convex_space
-from mathlib.Analysis.InnerProductSpace.Convex use InnerProductSpace-to_uniform_convex_space
-use mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule
-from mathlib.Analysis.Normed.Affine.AddTorsor use
-    dist-midpoint_left, dist-midpoint_right, dist_left_midpoint,
-    dist_left_midpoint-eq-dist_right_midpoint
-use mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    AffineSubspace-to_normed_add_torsor, NormedAddTorsor, dist-eq-norm-vsub, dist-eq-norm-vsub',
-    dist-vadd_left
-from mathlib.Analysis.Normed.Module.RcLike.Real use interior-closed_ball
-use mathlib.Analysis.Normed.Module.RcLike.Real.NormedSpace
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Base.Real.Cut use Real-coded
+    eq-vadd_iff_vsub-eq, neg-vsub-eq-vsub_rev, vadd-vsub, vadd_right_cancel_iff,
+    vsub-add-vsub_cancel, vsub-eq-zero_iff_eq, vsub-ne-zero, vsub-sub-vsub_cancel_right, vsub-vadd,
+    vsub_self
+use mathlib.Algebra.Torsor.Defs.AddTorsor
+from mathlib.Analysis.InnerProductSpace.Orthogonal use ◌ᗮ
+from mathlib.Analysis.InnerProductSpace.Projection.Basic use
+    Submodule-HasOrthogonalProjection-of_complete_space,
+    Submodule-has_orthogonal_projection_orthogonal
+from mathlib.Analysis.Normed.Affine.Isometry use
+    AffineIsometryEquiv-equiv_like, ◌≃ᵃⁱ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃⁱᵉ
+use mathlib.Analysis.Normed.Affine.Isometry.AffineIsometryEquiv
+from mathlib.Analysis.Normed.Group.AddTorsor use NormedAddTorsor, dist-eq-norm-vsub
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-RcLike-proper_space_submodule
+from mathlib.Analysis.Real.Sqrt use √◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Classical
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Subsingleton
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Fin.VecNotation use !⟨◌，◌，◌⟩
-use mathlib.Data.Fin.VecNotation.Matrix
-from mathlib.Geometry.Euclidean.Basic use
-    dist-smul-vadd-eq-dist, eq_of_dist-eq_of_dist-eq_of_finrank-eq-two,
-    eq_of_dist-eq_of_dist-eq_of_mem_of_finrank-eq-two
-from mathlib.Geometry.Euclidean.PerpBisector use inner-vsub-vsub_of_dist-eq_of_dist-eq
+use mathlib.Core.Prelude.Subtype
 from mathlib.Geometry.Euclidean.Projection use
-    dist-eq_iff_dist-orthogonal_projection-eq, orthogonal_projection
-use mathlib.Geometry.Euclidean.Sphere as Up
+    coe-orthogonal_projection-eq_iff_mem, orthogonal_projection
+from mathlib.Geometry.Euclidean.Sphere.Basic use Sphere, Sphere-has_membership
 from mathlib.Instances.Parts.Analysis use
-    add_actions, algebras, basics, cancel_orders, domains, fields, inner_product_spaces,
-    normed_products, ordered_rings, orders, readings, real_numbers, sets
+    add_actions, algebras, basics, cancel_orders, class_codes, fields, finiteness,
+    inner_product_spaces, lattices, linear_ordered_monoids, naturals, normed_products,
+    ordered_rings, real_numbers, ring_homs, separation, sets, submodules
+from mathlib.Instances.Parts.Commutative use commutative_algebra
 use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use AffineSubspace-to_add_torsor
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use AffineSubspace-to_add_torsor, ◌∥ₐ◌
 from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace, AffineSubspace-partial_order, AffineSubspace-set_like,
-    AffineSubspace-set_like-sort, affine_span
-from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional use Collinear, Coplanar
-use mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.AffineIndependent
-use mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.Coplanar
-from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
-from mathlib.LinearAlgebra.AffineSpace.Midpoint use
-    midpoint, midpoint-eq_iffᵖ, midpoint-point_reflection_right, midpoint_comm, midpoint_self
+    AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice,
+    AffineSubspace-nonempty_subtype_mem_mk', AffineSubspace-partial_order, AffineSubspace-set_like,
+    AffineSubspace-set_like-coe, AffineSubspace-set_like-sort
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition use finrank-eq-one_iff'
+from mathlib.LinearAlgebra.FiniteDimensional.Basic use
+    finrank-eq-one_iff_of_nonzero', finrank-span-singleton
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-span_singleton
+use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd,
-    AddZero-to_add, AddZero-to_zero, DivisionRing-to_ring, Module, Nat-ne_zero_succ,
-    NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoidWithOne-to_add_monoid,
+    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CommRing-to_comm_semiring,
+    CommRing-to_ring, DivisionRing-to_ring, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroOneClass-to_mul_zero_class,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonUnitalNonAssocRing-to_add_comm_group,
     NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    Submodule-add_comm_group, Submodule-has_module, Submodule-set_like-sort, add_right_cancel,
-    inv-mul-eq-div, is_right_cancel_add_of_add_right_reflect_le, mul-div_cancel_left₀, mul-eq-zero,
-    mul-inv_cancel_left₀, mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_right, mul-neg, one-smul,
-    pos_of_mul-pos_right, smul-sub, smul-zero, sq-pos_of_pos, sub-add_cancel, sub-eq-add-neg,
-    sub-eq-zero, sub-pos, sub-smul, sub-zero, two-mul, zero-add, zero-smul, zero-vadd, #◌, #⟨◌⟩,
-    ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌
+    Semifield-to_comm_semiring, Semigroup-to_mul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_sub_neg_monoid, Submodule, Submodule-add_comm_group,
+    SubtractionMonoid-to_involutive_neg, abs_of_nonneg, add-eq-zero_iff_eq-neg, add_comm,
+    div-eq-mul-inv, div-eq_iff, div-mul_cancel₀, eq-neg_iff_add-eq-zero, inv-mul_cancel₀,
+    is_right_cancel_add_of_add_right_reflect_le, le-abs_self, left_eq-add, lt-abs, mul-eq-zero,
+    mul-one, mul_assoc, neg-eq-zero, neg-mem_iff, neg-mul, neg-smul, one-mul, one-ne-zero, one-smul,
+    pow-eq-zero_iff, pow-two, pow_left_inj₀, smul-smul, smul-zero, sq-eq-sq₀, sub-eq-zero,
+    sub-eq_iff_eq-add', sub-mul, sub_left_inj, sub_nonneg, two-ne-zero, two-smul, zero-mul,
+    zero-pow, zero-smul, #◌, ∣◌∣, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌ˣ, ◌∙ₛ◌
 from mathlib.Prelude.Analysis use
     DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
     NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
-    NormedAddGroup-to_add_group, NormedField-to_field, NormedSpace, Real-div_inv_monoid, Real-field,
-    Real-has_nat_cast, Real-normed_field, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, dist-zero_right, inner-eq-norm-mul_iff_real,
-    inner-neg_right, inner-sub_left, inner-zero_left, mem-sphere_iff_norm, norm-add-sq_real,
-    norm-eq-zero, norm-pos_iff, norm_nonneg, ℝ, ℝ#, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
+    NormedAddGroup-to_add_group, NormedDivisionRing-to_norm, NormedField-to_field,
+    Real-add_comm_group, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
+    Real-normed_add_comm_group, Real-normed_field, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_norm, inner-eq-zero_symm,
+    inner-neg_left, inner-sub_left, inner_self_eq-zero, norm,
+    norm-add-sq-eq-norm-sq-add-norm-sq_iff_Real-inner-eq-zero, norm-div, norm-eq-zero, norm-inv,
+    norm-ne-zero_iff, norm-neg, norm-norm, norm-zero, ℝ, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Fin, Membership, Mere, Nonempty, ap, by_em, by_prf, code_of, codes, dec, enc,
-    eq_commᵖ, in_eq, mere, nonempty_elim, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex,
-    out_false, out_or, refl, subst, suc, sym, witness₂, zero, Ω, ∃, ∃₂, ∅, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌,
-    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀,
-    ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, Nonempty, ap, ap₂, dec, enc, eq_comm, in_eq, logic, obtain, or_elim, or_inl, or_inr,
+    out_eq, refl, subst, sym, ℕ, ∃, ∅, ∥∥₁_congr, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Injective, Nat-at_least_two_hadd, Nontrivial, Set, eq-or-ne, le_of_lt,
-    le_refl, le_trans, lt-or-eq_of_le, lt_iff_le-and-ne, lt_of_le_of_lt, lt_of_le_of_ne, ne_of_lt,
-    ◌''◌, ◌⊆◌, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_lattice, Fact, Injective, OrderBot-to_bot, OrderTop-to_top,
+    SemilatticeInf-to_partial_order, Set, Subsingleton, Subsingleton-mere, eq-or-ne, le-top,
+    le_of_eq, le_of_lt, le_trans, lt_of_le_of_lt, lt_trichotomy, ne_of_gt, ne_of_lt, not-and, ⊤, ⊥ₒ,
+    ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, Subtype-metric_space, T1Space-t0_space, closed_ball, dist,
-    dist_comm, dist_self, edist, interior, sphere
+    EMetricSpace-to_pseudo_emetric_space, T1Space-t0_space, complete_of_proper, dist, dist_nonneg,
+    sphere
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field, ◌✕◌
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-from mathlib.Topology.Algebra.ContinuousAffineMap use ContinuousAffineMap-fun_like
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.Topology.Algebra.ContinuousAffineMap use ContinuousAffineMap-fun_like, ⟦◌⟧ᴬ
 from mathlib.Topology.MetricSpace.Defs use
     MetricSpace, MetricSpace-to_pseudo_metric_space, dist-eq-zero
-from mathlib.Topology.MetricSpace.Isometry use Isometry, Isometryᵖ
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
 from std.Logic use ◌≢◌
 use std.Logic.Iff
+use std.Logic.Or
+
 mod AffineSubspace where
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      affine_span-singleton
+      map, map-mk', vsub_right_mem-direction_iff_mem
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      direction, mem-singleton_iff
-  unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.AffineSubspace use subtypeₐᵢ
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      inclusion, subtype
-mod Collinear where
-  pub from mathlib.Analysis.Convex.StrictConvexBetween.Collinear use
-      Sbtw-of_dist-eq_of_dist-lt, Wbtw-of_dist-eq_of_dist-le
-  pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.Collinear use
-      iff_of_mem, insert_of_mem-affine_span-pair
-mod Equiv where
-  pub from mathlib.Algebra.Torsor.Defs.Equiv use point_reflection
-  pub from mathlib.LinearAlgebra.AffineSpace.Midpoint.Equiv use
-      point_reflection-midpoint_left, point_reflection-midpoint_right
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use elim0
-  pub from mathlib.Core.Prelude.Fin use mk
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons-Injective_iff
-mod Root where
-  pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional use Coplanar
-pub mod Isometry where
-  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use dist-eq
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map
+      coe-eq-bot_iff, direction, direction-le, direction-mk', mem-coe, mem-mk', mk', mk'-Nonempty,
+      mk'-top, nonempty_subtype_mem_mk', self_mem-mk'
+
+  pub mod Parallel where
+    pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace.Parallel use
+        iff_direction-eq-and-eq-bot_iff_eq-bot
+
+mod Module where
+  pub mod Finite where
+    pub from mathlib.LinearAlgebra.Dimension.Free.Module.Finite use of_finrank-eq-succ
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq_left
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+
 mod Real where
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use
-      inner-le-norm, inner_self_eq-norm-mul-norm
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-of_nat
-  pub from mathlib.Basic.Real.Basic.Real use zero_le_one_class
-  pub from mathlib.Base.Real.Cut.Real use coded
-pub mod Sbtw where
-  pub from mathlib.Analysis.Convex.Between.Sbtw use midpoint_of_ne, «unfold»
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-smul_left, inner-smul_right
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt, sqrt-pos
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, eq-empty-or-Nonempty, mem-empty_iff_false, mem-union, mem_of_mem_of_subset,
-      union-subset_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Image.Set use image-image
+  pub from mathlib.Data.Set.Basic.Set use empty-inter, mem-empty_iff_false, mem-inter_iff
+  pub from mathlib.Data.Set.Card.Set use ncard, ncard-empty, ncard-pair, ncard-singleton
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-singleton
   pub from mathlib.Data.Set.Insert.Set use
-      insert_comm, mem-insert, mem-insert_of_mem, mem-singleton, mem-singleton_iff,
-      pair-eq-singleton, singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-range_self, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, insert, singleton
-  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+      mem-insert_iff, mem-singleton, mem-singleton_iff, singleton-ne-empty
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-pub mod Wbtw where
-  pub from mathlib.Analysis.Convex.Between.Wbtw use mem-affine_span, midpoint
-  pub from mathlib.Analysis.Normed.Affine.Convex.Wbtw use dist-add-dist
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A `Sphere P` bundles a `center` and `radius`. This definition does not require the radius to
--- be positive; that should be given as a hypothesis to lemmas that require it.
-pub record Sphere {ℓ} (P : Type ℓ) ⦃metP : MetricSpace P⦄ : Type ℓ where
-  -- center of this sphere
-  pub center : P
-  -- radius of the sphere; not required to be positive
-  pub radius : ℝ
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
 pub mod Sphere where
-  instance pub coded {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ → Coded (Sphere P)
-  coded = hlevel (codes, Real.coded)
+  pub from mathlib.Geometry.Euclidean.Sphere.Basic.Sphere use radius_nonneg_of_mem
 
-  abbrev pub mk {ℓ} : {P : Type ℓ} ⦃metP : MetricSpace P⦄ (center : P) (radius : ℝ) → Sphere P
-  mk center radius = record { center = center; radius = radius }
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use mk-eq-zero, neg-mem_iff, smul-mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
+      exists_mem-ne-zero_of_ne-bot, mem-bot
+  pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use
+      bot-orthogonal-eq-top, le-orthogonal-orthogonal, map-orthogonal-equiv,
+      mem-orthogonal-singleton_iff_inner_left, orthogonal-le
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use
+      HasOrthogonalProjection, has_orthogonal_projection_orthogonal
+  pub from mathlib.Analysis.InnerProductSpace.Projection.FiniteDimensional.Submodule use
+      finrank-add-finrank-orthogonal
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Submodule.Submodule use
+      orthogonal-eq-bot_iff, orthogonal-le-orthogonal_iff, orthogonal-orthogonal,
+      orthogonal_complement-eq-orthogonal_complement
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Submodule use finrank-eq-zero
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-span, span-singleton-eq-span-singleton
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      mem-span-singleton, mem-span-singleton_self, span-singleton-eq-top_iff,
+      span-singleton-le_iff_mem, span-zero-singleton
 
-  mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ where
-    pub ext : {x y : Sphere P} (center : x.center ≡ y.center) (radius : x.radius ≡ y.radius) → x ≡ y
-    ext center radius i = record { center = center i; radius = radius i }
+pub mod Sphere where
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
+    -- The affine subspace orthogonal to the radius vector of the sphere `s` at the point `p` (if
+    -- `p` lies in `s`, this is the tangent space; generally, this is the polar of the inversion of
+    -- `p` in `s`).
+    unfoldable pub orth_radius : (s : Sphere P) (p : P) → AffineSubspace ℝ V P
+    orth_radius s p = AffineSubspace.mk' p ((ℝ ∙ₛ (p -ᵥ s.center)) ᗮ)
 
-    pub ext_iff : {x y : Sphere P} → x ≡ y ↔ x.center ≡ y.center × x.radius ≡ y.radius
-    ext_iff = (λ e. (ap (λ s. s.center) e, ap (λ s. s.radius) e), λ (a, b). ext a b)
+    instance pub nonempty_orth_radius : (s : Sphere P) (p : P) → Nonempty (↥ (orth_radius s p))
+    unfolding orth_radius
+    nonempty_orth_radius s p = AffineSubspace.nonempty_subtype_mem_mk' p _
 
-    instance pub nonempty : ⦃neP : Nonempty P⦄ → Nonempty (Sphere P)
-    nonempty = Nonempty.intro (record { center = Classical.arbitrary P; radius = 𝟘 })
+    pub self_mem-orth_radius : (s : Sphere P) (p : P) → p ∈ orth_radius s p
+    unfolding orth_radius
+    self_mem-orth_radius s p = AffineSubspace.self_mem-mk' p _
 
-  instance abbrev pub has_membership {ℓ} :
-      {P : Type ℓ} ⦃metP : MetricSpace P⦄ → Membership P (Sphere P)
-  has_membership = record { mem = λ s p. p ∈ᵖ sphere s.center s.radius }
+    pub mem-orth_radius_iff_inner_left :
+        {s : Sphere P} {p x : P} → x ∈ orth_radius s p ↔ ⟪ x -ᵥ⟨ V ⟩ p ， p -ᵥ s.center ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    unfolding orth_radius
+    mem-orth_radius_iff_inner_left =
+        Iff.trans AffineSubspace.mem-mk' Submodule.mem-orthogonal-singleton_iff_inner_left
 
-  mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ where
-    pub mk-center : (c : P) (r : ℝ) → (mk c r).center ≡ c
-    mk-center c r = refl
+    pub mem-orth_radius_iff_inner_right :
+        {s : Sphere P} {p x : P} → x ∈ orth_radius s p ↔ ⟪ p -ᵥ⟨ V ⟩ s.center ， x -ᵥ p ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    mem-orth_radius_iff_inner_right =
+        Iff.trans mem-orth_radius_iff_inner_left (inner-eq-zero_symm {E = V})
 
-    pub mk-radius : (c : P) (r : ℝ) → (mk c r).radius ≡ r
-    mk-radius c r = refl
+    pub direction-orth_radius : (s : Sphere P) (p : P)
+        → AffineSubspace.direction (orth_radius s p) ≡ (ℝ ∙ₛ (p -ᵥ s.center)) ᗮ
+    unfolding orth_radius
+    direction-orth_radius s p = AffineSubspace.direction-mk' p _
 
-    pub mk-center-radius : (s : Sphere P) → Sphere.mk s.center s.radius ≡ s
-    mk-center-radius s = refl
+    instance pub has_orthogonal_projection_orth_radius : (s : Sphere P) (p : P)
+        → Submodule.HasOrthogonalProjection (AffineSubspace.direction (orth_radius s p))
+    has_orthogonal_projection_orth_radius s p =
+        subst Submodule.HasOrthogonalProjection (sym (direction-orth_radius s p))
+          (Submodule.has_orthogonal_projection_orthogonal (ℝ ∙ₛ (p -ᵥ s.center)))
 
-    pub coe-mk : (c : P) (r : ℝ) → sphere (mk c r).center (mk c r).radius ≡ sphere c r
-    coe-mk c r = refl
+    pub orth_radius-center : (s : Sphere P) → orth_radius s s.center ≡ ⊤
+    unfolding orth_radius
+    orth_radius-center s =
+        ap (λ x. AffineSubspace.mk' s.center ((ℝ ∙ₛ x) ᗮ)) (vsub_self s.center)
+        ∙ ap (λ (K : Submodule ℝ V). AffineSubspace.mk' s.center (K ᗮ))
+            (Submodule.span-zero-singleton ℝ)
+        ∙ ap (AffineSubspace.mk' s.center) Submodule.bot-orthogonal-eq-top
+        ∙ AffineSubspace.mk'-top ℝ V s.center
 
-    pub mem-coe : {p : P} {s : Sphere P} → p ∈ sphere s.center s.radius ↔ p ∈ s
-    unfolding Set sphere ◌∈ᵖ◌
-    mem-coe = Iff.rfl
+    pub center-mem-orth_radius_iff :
+        {s : Sphere P} {p : P} → s.center ∈ orth_radius s p ↔ p ≡ s.center
+    center-mem-orth_radius_iff {s} {p} = Iff.trans mem-orth_radius_iff_inner_left (
+        rw (← neg-vsub-eq-vsub_rev {G = V} p s.center, inner-neg_left ⦃ip𝕜E = ipV⦄ _)
+          (simp (neg-eq-zero {α = ℝ}, inner_self_eq-zero ⦃ip𝕜E = ipV⦄, vsub-eq-zero_iff_eq)
+            Iff.rfl))
 
-    pub mem-coe' : {p : P} {s : Sphere P} → dist p s.center ≡ s.radius ↔ p ∈ s
-    unfolding Set.Unwrapᵖ sphere ◌∈ᵖ◌ ◌≡ᵖ◌
-    mem-coe' = (enc, dec)
+    pub orthogonal_projection-orth_radius-center :
+        (s : Sphere P) (p : P) → (⟦ orthogonal_projection (orth_radius s p) ⟧ᴬ s.center).0 ≡ p
+    unfolding ◌≤ᵖ◌
+    orthogonal_projection-orth_radius-center s p =
+        (coe-orthogonal_projection-eq_iff_mem ⦃ops = _⦄).1 (self_mem-orth_radius s p,
+          let m : ◌-ᵥ◌ {G = V} s.center p ∈ ℝ ∙ₛ (p -ᵥ s.center) = (Submodule.neg-mem_iff _).0 (
+              subst (λ x. x ∈ ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) (sym (neg-vsub-eq-vsub_rev s.center p))
+                (Submodule.mem-span-singleton_self _)) in
+            subst (λ (K : Submodule ℝ V). ◌-ᵥ◌ {G = V} s.center p ∈ K ᗮ)
+              (sym (direction-orth_radius s p))
+              (dec (Submodule.le-orthogonal-orthogonal _ ⬝ _ ⬝ enc m)))
+
+    pub orth_radius-le-orth_radius_iff :
+        {s : Sphere P} {p q : P} → orth_radius s p ≤ orth_radius s q ↔ p ≡ q ∨₁ q ≡ s.center
+    orth_radius-le-orth_radius_iff {s} {p} {q} =
+        (λ h.
+            let m : p ∈ orth_radius s q = unfold ◌≤ᵖ◌ in h ⬝ p ⬝ self_mem-orth_radius s p in
+            obtain
+              (hm _ _ (
+                subst (λ T. T) (ap₂ ◌≤◌ (direction-orth_radius s p) (direction-orth_radius s q))
+                  (AffineSubspace.direction-le h)))
+              λ r hr. Or.imp vsub_left_cancel_iff.0 vsub-eq-zero_iff_eq.0 (
+                f r _ _ hr (
+                  rw (← vsub-sub-vsub_cancel_right {G = V} p q s.center) at
+                    (mem-orth_radius_iff_inner_left.0 m))),
+          λ h.
+            let M = λ (X : AffineSubspace ℝ V P). orth_radius s p ≤ X in
+            or_elim h (λ e. subst M (ap (orth_radius s) e) (Std.le_refl _))
+              λ e. subst M (sym (ap (orth_radius s) e ∙ orth_radius-center s)) le-top)
+      where
+        hm : (u w : V) → (ℝ ∙ₛ u) ᗮ ≤ (ℝ ∙ₛ w) ᗮ → ∃ λ (r : ℝ). r • u ≡ w
+        hm u w d = Submodule.mem-span-singleton.0 (
+            (Submodule.span-singleton-le_iff_mem w (ℝ ∙ₛ u)).0 (
+              subst (λ T. T)
+                (ap₂ ◌≤◌ (Submodule.orthogonal-orthogonal (ℝ ∙ₛ w))
+                  (Submodule.orthogonal-orthogonal (ℝ ∙ₛ u)))
+                (Submodule.orthogonal-le d)))
+
+        f : (r : ℝ) (u w : V) → r • u ≡ w → ⟪ u - w ， w ⟫_⟨ ℝ ⟩ ≡ 𝟘 → u ≡ w ∨₁ w ≡ 𝟘
+        f r u w hr k =
+            let e : (r - r * r) * ⟪ u ， u ⟫_⟨ ℝ ⟩ ≡ ⟪ u - w ， w ⟫_⟨ ℝ ⟩ =
+              sub-mul r (r * r) ⟪ u ， u ⟫_⟨ ℝ ⟩
+              ∙ ap₂ ◌-◌ (sym (Real.inner-smul_right u u r)) (
+                  mul_assoc r r ⟪ u ， u ⟫_⟨ ℝ ⟩
+                  ∙ ap (r *◌) (sym (Real.inner-smul_right u u r))
+                  ∙ sym (Real.inner-smul_left u (r • u) r))
+              ∙ sym (inner-sub_left {𝕜 = ℝ} u (r • u) (r • u))
+              ∙ ap (λ t. ⟪ u - t ， t ⟫_⟨ ℝ ⟩) hr in
+            or_elim (mul-eq-zero.0 (e ∙ k))
+              (λ a.
+                let a' : (𝟙 - r) * r ≡ 𝟘 = rw (sub-mul, one-mul) a in
+                or_elim (mul-eq-zero.0 a')
+                  (λ e. or_inl (sym (one-smul ℝ u) ∙ ap (λ t. t • u) (sub-eq-zero.0 e) ∙ hr))
+                  λ e. or_inr (sym hr ∙ ap (λ t. t • u) e ∙ zero-smul ℝ u))
+              λ b.
+                or_inr (sym hr ∙ ap (λ t. r • t) ((inner_self_eq-zero {𝕜 = ℝ}).0 b) ∙ smul-zero r)
+
+    pub orth_radius-eq-orth_radius_iff :
+        {s : Sphere P} {p q : P} → orth_radius s p ≡ orth_radius s q ↔ p ≡ q
+    orth_radius-eq-orth_radius_iff {s} =
+        (λ h.
+            or_elim (orth_radius-le-orth_radius_iff.0 (le_of_eq h)) (λ e. e)
+              λ e.
+                or_elim (orth_radius-le-orth_radius_iff.0 (le_of_eq (sym h))) sym λ e2. e2 ∙ sym e,
+          ap (orth_radius s))
+
+    pub orth_radius-Injective : (s : Sphere P) → Injective (orth_radius s)
+    orth_radius-Injective s = Injective.fold λ _ _. orth_radius-eq-orth_radius_iff.0
+
+    pub finrank-orth_radius :
+        ⦃fdV : FiniteDimensional ℝ V⦄ {s : Sphere P} {p : P} (hp : p ≢ s.center)
+        → finrank ℝ (↥ (AffineSubspace.direction (orth_radius s p))) + 1 ≡ finrank ℝ V
+    finrank-orth_radius {s} {p} hp =
+        let K : Submodule ℝ V = ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center) in
+        ap (λ (L : Submodule ℝ V). finrank ℝ (↥ L) + 1) (direction-orth_radius s p)
+        ∙ add_comm _ 1
+        ∙ ap (λ (n : ℕ). n + finrank ℝ (↥ K ᗮ)) (sym (finrank-span-singleton (vsub-ne-zero.1 hp)))
+        ∙ Submodule.finrank-add-finrank-orthogonal K
+
+    pub orth_radius-map :
+        {s : Sphere P} (p : P) {f : P ≃ᵃⁱ⟨ ℝ ， V ， V ⟩ P} (h : ⟦ f ⟧ᵃⁱᵉ s.center ≡ s.center)
+        → AffineSubspace.map (AffineEquiv.to_affine_map f.to_affine_equiv) (orth_radius s p)
+          ≡ orth_radius s (⟦ f ⟧ᵃⁱᵉ p)
+    unfolding AffineEquiv.to_affine_map AffineIsometryEquiv.linear_isometry_equiv DFunLike.coe
+        orth_radius
+    orth_radius-map {s} p {f} h =
+        rw (AffineSubspace.map-mk' _ p,
+            Submodule.map-orthogonal-equiv _ (AffineIsometryEquiv.linear_isometry_equiv f),
+            Submodule.map-span, Set.image-singleton {α = V} {β = V},
+            AffineIsometryEquiv.map-vsub f p s.center, h)
+          refl
+
+    pub direction-orth_radius-le_iff : {s : Sphere P} {p q : P}
+        → AffineSubspace.direction (orth_radius s p) ≤ AffineSubspace.direction (orth_radius s q)
+          ↔ ∃ λ (r : ℝ). q -ᵥ⟨ V ⟩ s.center ≡ r • (p -ᵥ s.center)
+    direction-orth_radius-le_iff =
+        simp (direction-orth_radius, Submodule.orthogonal-le-orthogonal_iff,
+            Submodule.span-singleton-le_iff_mem, Submodule.mem-span-singleton, eq_comm, ∥∥₁_congr)
+          Iff.rfl
+
+    pub orth_radius-Parallel-orth_radius_iff : {s : Sphere P} {p q : P}
+        → orth_radius s p ∥ₐ orth_radius s q
+          ↔ ∃ λ (r : ℝ). r ≢ 𝟘 × q -ᵥ⟨ V ⟩ s.center ≡ r • (p -ᵥ s.center)
+    unfolding orth_radius
+    orth_radius-Parallel-orth_radius_iff {s} {p} {q} =
+        (λ h.
+            ∥∥₁_map
+              (U.0 (
+                ∥∥₁_map
+                  (Submodule.span-singleton-eq-span-singleton.0 (
+                    Submodule.orthogonal_complement-eq-orthogonal_complement.0 (
+                      sym (direction-orth_radius s p)
+                      ∙ (AffineSubspace.Parallel.iff_direction-eq-and-eq-bot_iff_eq-bot.0 h).0
+                      ∙ direction-orth_radius s q)))
+                  λ (z, e). (z, in_eq e)))
+              λ (r, (m, e)). (r, (m, sym (out_eq e))),
+          λ h.
+            AffineSubspace.Parallel.iff_direction-eq-and-eq-bot_iff_eq-bot.1
+              (direction-orth_radius s p
+                  ∙ ap (λ K. K ᗮ)
+                      (Submodule.span-singleton-eq-span-singleton.1 (
+                        ∥∥₁_map (U.1 (∥∥₁_map h λ (r, (m, e)). (r, (m, in_eq (sym e)))))
+                          λ (z, e). (z, out_eq e)))
+                  ∙ sym (direction-orth_radius s q),
+                (λ e. absurd (n e), λ e. absurd (n e))))
+      where
+        n : {x : P} {d : Submodule ℝ V} → AffineSubspace.mk' x d ≢ ⊥ₒ
+        n e =
+            Set.Nonempty.iff_ne-empty.0 (AffineSubspace.mk'-Nonempty _ _)
+              ((AffineSubspace.coe-eq-bot_iff _).1 e)
+
+        U :
+            ∃ (λ (u' : ℝ ˣ). El (◌≡ᵖ◌ {A = V} (u'.val • (p -ᵥ s.center)) (q -ᵥ s.center)))
+            ↔ ∃ λ (x : ℝ). x ≢ 𝟘 × El (◌≡ᵖ◌ {A = V} (x • (p -ᵥ s.center)) (q -ᵥ s.center))
+        U = Units.exists_iff_ne-zero
+
+    pub dist-sq-eq_iff_mem-orth_radius : {s : Sphere P} {p q : P}
+        → dist q s.center ^ₙ 2 ≡ dist p s.center ^ₙ 2 + dist q p ^ₙ 2 ↔ q ∈ orth_radius s p
+    dist-sq-eq_iff_mem-orth_radius {s} {p} {q} =
+        subst (λ T. T ↔ q ∈ orth_radius s p) (sym (ap₂ (λ (a b : ℝ). a ≡ b) e1 e2))
+          (Iff.trans
+            (norm-add-sq-eq-norm-sq-add-norm-sq_iff_Real-inner-eq-zero {F = V} (q -ᵥ p)
+              (p -ᵥ s.center))
+            (Iff.symm mem-orth_radius_iff_inner_left))
+      where
+        e1 :
+            dist q s.center ^ₙ 2
+            ≡ ‖ (q -ᵥ⟨ V ⟩ p) + (p -ᵥ⟨ V ⟩ s.center) ‖ * ‖ (q -ᵥ⟨ V ⟩ p) + (p -ᵥ⟨ V ⟩ s.center) ‖
+        e1 =
+            pow-two _
+            ∙ ap (λ x. x * x)
+                (dist-eq-norm-vsub V q s.center
+                  ∙ ap norm (sym (vsub-add-vsub_cancel {G = V} q p s.center)))
+
+        e2 :
+            dist p s.center ^ₙ 2 + dist q p ^ₙ 2
+            ≡ ‖ q -ᵥ⟨ V ⟩ p ‖ * ‖ q -ᵥ⟨ V ⟩ p ‖ + ‖ p -ᵥ⟨ V ⟩ s.center ‖ * ‖ p -ᵥ⟨ V ⟩ s.center ‖
+        e2 =
+            ap₂ ◌+◌ (pow-two _ ∙ ap (λ x. x * x) (dist-eq-norm-vsub V p s.center))
+              (pow-two _ ∙ ap (λ x. x * x) (dist-eq-norm-vsub V q p))
+            ∙ add_comm _ _
+
+    pub dist-sq-eq_of_mem-orth_radius : {s : Sphere P} {p q : P}
+        → q ∈ orth_radius s p
+        → dist q s.center ^ₙ 2 ≡ dist p s.center ^ₙ 2 + dist q p ^ₙ 2
+    dist-sq-eq_of_mem-orth_radius h = dist-sq-eq_iff_mem-orth_radius.1 h
+
+    pub mem-inter-orth_radius_iff_radius_nonneg_and-vsub-mem-and-norm-sq : {s : Sphere P} {p q : P}
+        → q ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+          ↔ 𝟘 ≤ s.radius
+            × (q -ᵥ⟨ V ⟩ p ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ
+                × ‖ q -ᵥ⟨ V ⟩ p ‖ ^ₙ 2 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2)
+    mem-inter-orth_radius_iff_radius_nonneg_and-vsub-mem-and-norm-sq {s} {p} {q} =
+        let A = AffineSubspace.vsub_right_mem-direction_iff_mem (self_mem-orth_radius s p) q in
+        let D = direction-orth_radius s p in
+        (λ h.
+            let a = (Set.mem-inter_iff q _ _).0 h in
+            let m = Metric.mem-sphere.0 a.0 in
+            let o = SetLike.mem-coe.0 a.1 in
+            (rw (← m) (dist_nonneg {α = P}), (rw (← D) (A.1 o),
+              rw (← dist-eq-norm-vsub V q p, ← m)
+                (sym (sub-eq_iff_eq-add'.1 (dist-sq-eq_iff_mem-orth_radius.1 o))))),
+          λ (r, (v', n)).
+            let o = A.0 (rw D v') in
+            (Set.mem-inter_iff q _ _).1
+              (Metric.mem-sphere.1 (
+                  (pow_left_inj₀ (dist_nonneg {α = P}) r λ e. omega nat_arith).0 (
+                    sub_left_inj.0 (
+                      sub-eq_iff_eq-add'.1 (dist-sq-eq_iff_mem-orth_radius.1 o)
+                      ∙ ap (λ x. x ^ₙ 2) (dist-eq-norm-vsub V q p)
+                      ∙ n))),
+                SetLike.mem-coe.1 o))
+
+    pub mem-inter-orth_radius_iff_vsub-mem-and-norm-sq : {s : Sphere P} {p q : P} (h : 𝟘 ≤ s.radius)
+        → q ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+          ↔ q -ᵥ⟨ V ⟩ p ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ
+            × ‖ q -ᵥ⟨ V ⟩ p ‖ ^ₙ 2 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2
+    mem-inter-orth_radius_iff_vsub-mem-and-norm-sq h =
+        Iff.trans mem-inter-orth_radius_iff_radius_nonneg_and-vsub-mem-and-norm-sq
+          (λ x. x.1, λ y. (h, y))
+
+    pub vadd-mem-inter-orth_radius_iff_norm-sq :
+        {s : Sphere P} {p : P} {v : V} (h : 𝟘 ≤ s.radius) (hv : v ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ)
+        → v +ᵥ p ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+          ↔ ‖ v ‖ ^ₙ 2 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2
+    vadd-mem-inter-orth_radius_iff_norm-sq {p} {v} h hv =
+        Iff.trans (mem-inter-orth_radius_iff_vsub-mem-and-norm-sq h)
+          (λ x. rw (vadd-vsub v p) at x.1, λ y. (rw (vadd-vsub v p) hv, rw (vadd-vsub v p) y))
+
+    pub inter-orth_radius-eq-singleton_of_dist-eq-radius :
+        {s : Sphere P} {p : P} (hp : dist p s.center ≡ s.radius)
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ ≡ ｛ p ｝ˢ
+    inter-orth_radius-eq-singleton_of_dist-eq-radius {s} {p} hp = Set.ext λ x.
+        (λ h.
+            let hh = (Set.mem-inter_iff x _ _).0 h in
+            let e : dist x s.center ^ₙ 2 ≡ dist p s.center ^ₙ 2 + dist x p ^ₙ 2 =
+              dist-sq-eq_of_mem-orth_radius (SetLike.mem-coe.0 hh.1) in
+            let e2 = rw (Metric.mem-sphere.0 hh.0, hp) at e in
+            Set.mem-singleton_iff.1 (dist-eq-zero.0 (
+              (pow-eq-zero_iff (Nat.succ-ne-zero 1)).0
+                ((left_eq-add ⦃lcaM = AddLeftCancelSemigroup-to_is_left_cancel_add⦄).0 e2))),
+          λ h. rw (Set.mem-singleton_iff.0 h) (
+            (Set.mem-inter_iff p _ _).1
+              ((Metric.mem-sphere {α = P}).1 hp, SetLike.mem-coe.1 (self_mem-orth_radius s p))))
+
+    pub inter-orth_radius-eq-singleton_iff : {s : Sphere P} {p q : P}
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ ≡ ｛ q ｝ˢ
+          ↔ q ≡ p × dist p s.center ≡ s.radius
+    unfolding Set Set.inter sphere ◌∈ᵖ◌
+    inter-orth_radius-eq-singleton_iff {s} {p} {q} =
+        (λ h.
+            let inter = sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ in
+            let hq : q ∈ inter = subst (λ t. q ∈ t) (sym h) (Set.mem-singleton q) in
+            let h' : (q' : P) → q' ∈ inter ↔ q' ≡ q =
+              λ q'. subst (λ t. q' ∈ t ↔ q' ≡ q) (sym h) Set.mem-singleton_iff in
+            let hr = radius_nonneg_of_mem {s = s} {p = q} (dec (hq ⬝₀)) in
+            let hq' =
+              (mem-inter-orth_radius_iff_vsub-mem-and-norm-sq {s = s} {p = p} {q = q} hr).0 hq in
+            let x = ◌-ᵥ◌ {G = V} q p in
+            let q_refl = - x +ᵥ p in
+            let v = ◌-ᵥ◌ {G = V} q_refl p in
+            let vv : v ≡ - x = vadd-vsub _ p in
+            let hq'' : v ∈ (ℝ ∙ₛ ◌-ᵥ◌ {G = V} p s.center) ᗮ
+                × ‖ v ‖ ^ₙ 2 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2 =
+              (subst (λ y. y ∈ (ℝ ∙ₛ ◌-ᵥ◌ {G = V} p s.center) ᗮ) (sym vv)
+                  ((neg-mem_iff {S = Submodule ℝ V} {G = V}).1 hq'.0),
+                ap (λ y. y ^ₙ 2) (ap (λ y. ‖ y ‖) vv ∙ norm-neg {E = V} _) ∙ hq'.1) in
+            let hqq : q_refl ≡ q = (h' q_refl).0 (
+              (mem-inter-orth_radius_iff_vsub-mem-and-norm-sq {s = s} {p = p} {q = q_refl} hr).1
+                hq'') in
+            let e1 : x ≡ - x = (eq-vadd_iff_vsub-eq {G = V} q (- x) p).0 (sym hqq) in
+            let e2 : ◌•◌ {M = ℝ} (# 2) x ≡ 𝟘 = two-smul ℝ x ∙ eq-neg_iff_add-eq-zero.0 e1 in
+            let e : q ≡ p = (vsub-eq-zero_iff_eq {G = V}).0 (
+              (smul-eq-zero_iff_right {R = ℝ} {M = V}
+                  (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)).0
+                e2) in
+            let d : dist q s.center ≡ s.radius = dec (hq ⬝₀) in
+            (e, subst (λ y. dist y s.center ≡ s.radius) e d),
+          λ (left, h).
+            subst (λ y. sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ ≡ ｛ y ｝ˢ) (sym left)
+              (inter-orth_radius-eq-singleton_of_dist-eq-radius {s = s} {p = p} h))
+
+    pub inter-orth_radius-eq-empty_of_radius-lt-dist :
+        {s : Sphere P} {p : P} (hp : s.radius < dist p s.center)
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ ≡ ∅
+    inter-orth_radius-eq-empty_of_radius-lt-dist {p} hp = Set.ext λ p'.
+        Iff.trans mem-inter-orth_radius_iff_radius_nonneg_and-vsub-mem-and-norm-sq (
+          simp (Set.mem-empty_iff_false, not-and, logic)
+            λ hle _ h.
+              linarith (over_field ℝ ⨾ sq_nonneg ‖ p' -ᵥ⟨ V ⟩ p ‖ ⨾ h ⨾ hp ✕ hp ⨾ hp ✕ hle)
+                (reify terms) found tt)
+
+    pub inter-orth_radius-eq-empty_of_finrank-eq-one :
+        {s : Sphere P} {p : P} (hpc : p ≢ s.center) (hp : dist p s.center ≢ s.radius)
+        (hf : finrank ℝ V ≡ 1)
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ ≡ ∅
+    inter-orth_radius-eq-empty_of_finrank-eq-one {s} {p} hpc hp hf = Set.ext λ q.
+        (λ h.
+            let (hr, (hpo, hn)) =
+              mem-inter-orth_radius_iff_radius_nonneg_and-vsub-mem-and-norm-sq.0 h in
+            let fd : FiniteDimensional ℝ V = Module.Finite.of_finrank-eq-succ hf in
+            let e1 : finrank ℝ (↥ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center))) ≡ 1 =
+              finrank-span-singleton (vsub-ne-zero.1 hpc) in
+            let ha1 : 1 + finrank ℝ (↥ ((ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ)) ≡ 1 =
+              sym (ap (λ (n : ℕ). n + finrank ℝ (↥ ((ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ))) e1)
+              ∙ Submodule.finrank-add-finrank-orthogonal ⦃fd𝕜E = fd⦄ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center))
+              ∙ hf in
+            let ha : finrank ℝ (↥ ((ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ)) ≡ 0 = Nat.add-eq_left.0 ha1 in
+            let hb : (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ ≡ ⊥ₒ =
+              (Submodule.finrank-eq-zero
+                  ⦃finRM = FiniteDimensional.finite_dimensional_submodule ⦃fdKV = fd⦄
+                    ((ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ)⦄).0
+                ha in
+            let hq : q ≡ p =
+              vsub-eq-zero_iff_eq.0
+                ((Submodule.mem-bot ℝ).0 (subst (λ (K : Submodule ℝ V). q -ᵥ⟨ V ⟩ p ∈ K) hb hpo)) in
+            let n2 : 2 ≢ 0 = omega nat_arith in
+            let z : ‖ q -ᵥ⟨ V ⟩ p ‖ ^ₙ 2 ≡ 𝟘 =
+              ap (λ x. ‖ x -ᵥ⟨ V ⟩ p ‖ ^ₙ 2) hq
+              ∙ ap (λ (v : V). ‖ v ‖ ^ₙ 2) (vsub_self p)
+              ∙ ap (λ (r : ℝ). r ^ₙ 2) (norm-zero {E = V})
+              ∙ zero-pow n2 in
+            let e : 𝟘 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2 = sym z ∙ hn in
+            (Set.mem-empty_iff_false q).1
+              (hp ((sq-eq-sq₀ (dist_nonneg {x = p}) hr).0 (sym (sub-eq-zero.0 (sym e))))),
+          λ h. absurd ((Set.mem-empty_iff_false q).0 h))
+
+    pub inter-orth_radius-eq-empty_iff : {s : Sphere P} {p : P}
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ ≡ ∅
+          ↔ s.radius < dist p s.center
+            ∨₁ finrank ℝ V ≡ 1 × (dist p s.center < s.radius × p ≢ s.center)
+            ∨₁ Subsingleton V × s.radius ≢ 𝟘
+    inter-orth_radius-eq-empty_iff {s} {p} =
+        (λ e.
+            or_elim (lt_trichotomy (dist p s.center) s.radius)
+              (λ hd. or_inr (
+                or_elim (eq-or-ne (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ⊤)
+                  (λ hb.
+                    let hb' = (Submodule.span-singleton-eq-top_iff ℝ (p -ᵥ⟨ V ⟩ s.center)).0 hb in
+                    or_elim (eq-or-ne p s.center)
+                      (λ hpc.
+                        or_inr (Subsingleton.intro λ a b. in_eq (z hb' hpc a ∙ sym (z hb' hpc b)),
+                          ne_of_gt (lt_of_le_of_lt (dist_nonneg {x = p}) hd)))
+                      λ hpc.
+                        or_inl
+                          (finrank-eq-one_iff'.1 (∣ (_, (vsub-ne-zero.1 hpc, hb')) ∣₁), (hd, hpc)))
+                  λ hb.
+                    let x = s.radius ^ₙ 2 - dist p s.center ^ₙ 2 in
+                    absurd (
+                      obtain
+                        (Submodule.exists_mem-ne-zero_of_ne-bot
+                          λ h. hb (Submodule.orthogonal-eq-bot_iff.0 h))
+                        λ v hv.
+                          Set.Nonempty.iff_ne-empty.0
+                            (Set.Nonempty.fold (
+                              ∣ (_,
+                                (vadd-mem-inter-orth_radius_iff_norm-sq
+                                    (le_trans (dist_nonneg {x = p}) (le_of_lt hd))
+                                    (Submodule.smul-mem _ (√ x / ‖ v ‖) hv.0)).1
+                                  (n x
+                                    (sub_nonneg.1 (sq-le-sq.1 (
+                                        rw (abs_of_nonneg (dist_nonneg {x = p}))
+                                          (le_trans (le_of_lt hd) (le-abs_self s.radius)))))
+                                    v hv.1)) ∣₁))
+                            e)))
+              λ h.
+                or_elim h
+                  (λ h. absurd (
+                    Set.singleton-ne-empty p
+                      (rw (inter-orth_radius-eq-singleton_of_dist-eq-radius h) at e)))
+                  or_inl,
+          λ h. or_elim h inter-orth_radius-eq-empty_of_radius-lt-dist λ h.
+            or_elim h (λ h. inter-orth_radius-eq-empty_of_finrank-eq-one h.1.1 (ne_of_lt h.1.0) h.0)
+              λ h.
+                ap (◌∩ ⟦ orth_radius s p ⟧) (
+                  Metric.sphere-eq-empty_of_Subsingleton
+                    ⦃ssα = (AddTorsor.Subsingleton-iff V P).0 h.0⦄ h.1)
+                ∙ Set.empty-inter _)
+      where
+        n : (x : ℝ) → 𝟘 ≤ x → (v : V) → v ≢ 𝟘 → ‖ (√ x / ‖ v ‖) • v ‖ ^ₙ 2 ≡ x
+        n x hx v h =
+            rw (norm-smul (√ x / ‖ v ‖) v, norm-div (√ x) (‖ v ‖), norm-norm v,
+                div-mul_cancel₀ (‖ √ x ‖) (norm-ne-zero_iff.1 h), Real.norm-eq-abs (√ x))
+              (sq-abs (√ x) ∙ Real.sq-sqrt hx)
+
+        z : ((w : V) → ∃ λ (r : ℝ). r • (p -ᵥ⟨ V ⟩ s.center) ≡ w) → p ≡ s.center → (a : V) → a ≡ 𝟘
+        z hb hpc a =
+            obtain (hb a) λ r hr. sym hr ∙ rw ((vsub-eq-zero_iff_eq {G = V}).1 hpc) (smul-zero r)
+
+    -- In 2D, the line defined by `orth_radius s p` intersects `s` at at most two points so
+    -- long as `p` lies within `s` and not at its center.
+    --
+    -- This version provides expressions for those points in terms of an arbitrary vector in
+    -- `orth_radius s p` with norm `𝟙`.
+    pub inter-orth_radius-eq_of_dist-le-radius_of_norm-eq-one :
+        ⦃hf2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ {s : Sphere P} {p : P} (hp : dist p s.center ≤ s.radius)
+        (hpc : p ≢ s.center) {v : V} (hv : v ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ) (hv1 : ‖ v ‖ ≡ 𝟙)
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+          ≡ ｛ √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) • v +ᵥ p ， - √ (
+                  s.radius ^ₙ 2 - dist p s.center ^ₙ 2)
+                • v
+              +ᵥ p ｝ˢ
+    inter-orth_radius-eq_of_dist-le-radius_of_norm-eq-one {s} {p} hp hpc {v} hv hv1 =
+        Set.ext λ p'. (fwd p', bwd p')
+      where
+        hr : 𝟘 ≤ s.radius
+        hr = le_trans (dist_nonneg {x = p}) hp
+
+        hv0 : v ≢ 𝟘
+        hv0 = norm-ne-zero_iff.0 λ e. one-ne-zero {α = ℝ} ⦃h = NeZero.char_zero_one⦄ (sym hv1 ∙ e)
+
+        hvp : 𝟘 ≤ s.radius ^ₙ 2 - dist p s.center ^ₙ 2
+        hvp = sub_nonneg.1 (
+            (sq-le-sq {b = s.radius}).1 (
+              subst (λ x. x ≤ ∣ s.radius ∣) (sym (abs_of_nonneg (dist_nonneg {x = p})))
+                (subst (λ x. dist p s.center ≤ x) (sym (abs_of_nonneg hr)) hp)))
+
+        hf1 : finrank ℝ (↥ ((ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ)) ≡ 1
+        hf1 =
+            let e : finrank ℝ (↥ ((ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ)) + 1 ≡ 2 =
+              ap (λ (K : Submodule ℝ V). finrank ℝ (↥ K) + 1) (sym (direction-orth_radius s p))
+              ∙ finrank-orth_radius ⦃fdV = FiniteDimensional.of_Fact-finrank-eq-two⦄ {s = s} {p = p}
+                  hpc
+              ∙ out_eq Fact.out in
+            omega nat_arith
+
+        hvc : (w : V) → w ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ → ∃ λ (c : ℝ). c • v ≡ w
+        hvc w hw =
+            ∥∥₁_map
+              ((finrank-eq-one_iff_of_nonzero' (v, hv) λ e. hv0 ((Submodule.mk-eq-zero _ hv).0 e)).0
+                hf1 (w, hw))
+              λ (c, e). (c, ap (λ x. x.0) e)
+
+        nsm : (c : ℝ) → ‖ c • v ‖ ≡ ‖ c ‖
+        nsm c = norm-smul c v ∙ ap (λ y. ‖ c ‖ * y) hv1 ∙ mul-one ‖ c ‖
+
+        mem : (c : ℝ)
+            → ‖ c ‖ ^ₙ 2 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2
+            → c • v +ᵥ p ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+        mem c e =
+            (vadd-mem-inter-orth_radius_iff_norm-sq {s = s} {p = p} hr
+                (Submodule.smul-mem _ c hv)).1
+              (ap (λ x. x ^ₙ 2) (nsm c) ∙ e)
+
+        h2 : (p' : P) → p' ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧ → p' ∈ orth_radius s p
+        h2 p' h = (AffineSubspace.mem-coe p' (orth_radius s p)).0 ((Set.mem-inter_iff p' _ _).0 h).1
+
+        sqn : (c : ℝ) → ‖ c ‖ ^ₙ 2 ≡ c ^ₙ 2
+        sqn c = ap (λ x. x ^ₙ 2) (Real.norm-eq-abs c) ∙ sq-abs c
+
+        fwd : (p' : P)
+            → p' ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+            → p' ∈ ｛ √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) • v +ᵥ p ， - √ (
+                    s.radius ^ₙ 2 - dist p s.center ^ₙ 2)
+                  • v
+                +ᵥ p ｝ˢ
+        fwd p' h =
+            let h' : p' -ᵥ⟨ V ⟩ p ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ =
+              subst (λ (K : Submodule ℝ V). p' -ᵥ⟨ V ⟩ p ∈ K) (direction-orth_radius s p)
+                ((AffineSubspace.vsub_right_mem-direction_iff_mem (self_mem-orth_radius s p) p').1
+                  (h2 p' h)) in
+            let hq : ‖ p' -ᵥ⟨ V ⟩ p ‖ ^ₙ 2 ≡ s.radius ^ₙ 2 - dist p s.center ^ₙ 2 =
+              (vadd-mem-inter-orth_radius_iff_norm-sq {s = s} {p = p} hr h').0 (
+                subst (λ x. x ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧)
+                  (sym (vsub-vadd {G = V} p' p)) h) in
+            obtain (hvc _ h') λ c hc.
+              subst
+                (λ x.
+                  x ∈ ｛ √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) • v +ᵥ p ， - √ (
+                        s.radius ^ₙ 2 - dist p s.center ^ₙ 2)
+                      • v
+                    +ᵥ p ｝ˢ)
+                (sym (sym (vsub-vadd {G = V} p' p) ∙ ap (λ x. x +ᵥ p) (sym hc)))
+                (Set.mem-insert_iff.1 (
+                  Or.imp (ap λ x. x • v +ᵥ p)
+                    (λ e. Set.mem-singleton_iff.1 (ap (λ x. x • v +ᵥ p) e))
+                    (sq-eq-sq_iff_eq-or-eq-neg.0 (
+                      sym (sqn c)
+                      ∙ sym (ap (λ x. x ^ₙ 2) (nsm c))
+                      ∙ ap (λ w. ‖ w ‖ ^ₙ 2) hc
+                      ∙ hq
+                      ∙ sym (Real.sq-sqrt hvp)))))
+
+        bwd : (p' : P)
+            → p' ∈ ｛ √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) • v +ᵥ p ， - √ (
+                    s.radius ^ₙ 2 - dist p s.center ^ₙ 2)
+                  • v
+                +ᵥ p ｝ˢ
+            → p' ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+        bwd p' h =
+            or_elim (Set.mem-insert_iff.0 h)
+              (λ e.
+                subst (λ x. x ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧) (sym e)
+                  (mem (√ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2)) (sqn _ ∙ Real.sq-sqrt hvp)))
+              λ e.
+                subst (λ x. x ∈ sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧)
+                  (sym (Set.mem-singleton_iff.0 e))
+                  (mem (- √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2)) (
+                    ap (λ x. x ^ₙ 2) (norm-neg (√ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2)))
+                    ∙ sqn _
+                    ∙ Real.sq-sqrt hvp))
+
+    -- In 2D, the line defined by `orth_radius s p` intersects `s` at at most two points so
+    -- long as `p` lies within `s` and not at its center.
+    --
+    -- This version provides expressions for those points in terms of an arbitrary vector in
+    -- `orth_radius s p`.
+    pub inter-orth_radius-eq_of_dist-le-radius :
+        ⦃hf2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ {s : Sphere P} {p : P} (hp : dist p s.center ≤ s.radius)
+        (hpc : p ≢ s.center) {v : V} (hv : v ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ) (hv0 : v ≢ 𝟘)
+        → sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧
+          ≡ ｛ (√ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) / ‖ v ‖) • v +ᵥ p ， - (
+                  √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) / ‖ v ‖)
+                • v
+              +ᵥ p ｝ˢ
+    inter-orth_radius-eq_of_dist-le-radius {s} {p} hp hpc {v} hv hv0 =
+        let a = √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) in
+        let n1 : norm (norm v ⁻¹ • v) ≡ 𝟙 =
+          norm-smul (norm v ⁻¹) v
+          ∙ ap (λ x. x * norm v) (norm-inv (norm v) ∙ ap (λ x. x ⁻¹) (norm-norm {E = V} v))
+          ∙ inv-mul_cancel₀ (norm-ne-zero_iff.1 hv0) in
+        let e1 : (a / norm v) • v ≡ a • norm v ⁻¹ • v =
+          ap (◌• v) (div-eq-mul-inv a (norm v)) ∙ sym (smul-smul a (norm v ⁻¹) v) in
+        let e2 : (- (a / norm v)) • v ≡ (- a) • norm v ⁻¹ • v =
+          ap (◌• v) (ap (λ x. - x) (div-eq-mul-inv a (norm v)) ∙ sym (neg-mul a (norm v ⁻¹)))
+          ∙ sym (smul-smul (- a) (norm v ⁻¹) v) in
+        inter-orth_radius-eq_of_dist-le-radius_of_norm-eq-one hp hpc
+          (Submodule.smul-mem _ (norm v ⁻¹) hv) n1
+        ∙ sym (ap₂ (λ x y. ｛ x +ᵥ p ， y +ᵥ p ｝ˢ) e1 e2)
+
+    -- In 2D, the line defined by `orth_radius s p` intersects `s` at exactly two points so
+    -- long as `p` lies strictly within `s` and not at its center.
+    pub ncard-inter-orth_radius-eq-two_of_dist-lt-radius :
+        ⦃hf2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ {s : Sphere P} {p : P} (hp : dist p s.center < s.radius)
+        (hpc : p ≢ s.center)
+        → Set.ncard (sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧) ≡ 2
+    unfolding DFunLike.coe Nat.sub finrank
+    ncard-inter-orth_radius-eq-two_of_dist-lt-radius {s} {p} hp hpc =
+        obtain (finrank-eq-one_iff'.0 hf1) λ v hv.
+          let h0 : v.0 ≢ 𝟘 = λ e. hv.0 (ZeroMemClass.coe-eq-zero.0 e) in
+          let hm : v.0 ∈ (ℝ ∙ₛ (p -ᵥ⟨ V ⟩ s.center)) ᗮ =
+            subst (λ (K : Submodule ℝ V). v.0 ∈ K) (direction-orth_radius s p)
+              (Subtype.property v) in
+          ap Set.ncard (inter-orth_radius-eq_of_dist-le-radius (le_of_lt hp) hpc hm h0)
+          ∙ Set.ncard-pair (hne _ v.0 (hc v.0 h0) h0)
+      where
+        hf1 : finrank ℝ (↥ (AffineSubspace.direction {V = V} (orth_radius s p))) ≡ 1
+        hf1 =
+            let h2 : finrank ℝ V ≡ 2 = out_eq Fact.out in
+            ap (λ (n : ℕ). n - 1)
+              (finrank-orth_radius ⦃fdV = FiniteDimensional.of_Fact-finrank-eq-two⦄ {s = s} {p = p}
+                  hpc
+                ∙ h2)
+
+        hpos : 𝟘 < s.radius ^ₙ 2 - dist p s.center ^ₙ 2
+        hpos =
+            let hd : 𝟘 ≤ dist p s.center = dist_nonneg {α = P} in
+            let q : ∣ dist p s.center ∣ < ∣ s.radius ∣ =
+              rw (abs_of_nonneg hd) (lt-abs.1 (or_inl hp)) in
+            let lt2 : dist p s.center ^ₙ 2 < s.radius ^ₙ 2 = sq-lt-sq.1 q in
+            linarith (over_field ℝ ⨾ lt2) (reify terms) found tt
+
+        hvp : 𝟘 < √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2)
+        hvp = Real.sqrt-pos.1 hpos
+
+        hc : (w : V) → w ≢ 𝟘 → √ (s.radius ^ₙ 2 - dist p s.center ^ₙ 2) / ‖ w ‖ ≢ 𝟘
+        hc w h0 e = ne_of_gt hvp ((div-eq_iff λ n. h0 (norm-eq-zero.0 n)).0 e ∙ zero-mul _)
+
+        hne : (c : ℝ) (w : V) → c ≢ 𝟘 → w ≢ 𝟘 → c • w +ᵥ p ≢ - c • w +ᵥ p
+        hne c w hc0 h0 e =
+            let e1 : c • w ≡ - (c • w) = (vadd_right_cancel_iff {G = V} p).0 e ∙ neg-smul c w in
+            let e2 : ◌•◌ {M = ℝ} (# 2) (c • w) ≡ 𝟘 =
+              two-smul ℝ (c • w) ∙ add-eq-zero_iff_eq-neg.1 e1 in
+            hc0 (
+              (smul-eq-zero_iff_left {R = ℝ} {M = V} h0).0 (
+                (smul-eq-zero_iff_right {R = ℝ} {M = V}
+                    (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)).0
+                  e2))
+
+    pub ncard-inter-orth_radius-le-two :
+        ⦃hf2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ {s : Sphere P} {p : P} (hpc : p ≢ s.center)
+        → Set.ncard (sphere s.center s.radius ∩ ⟦ orth_radius s p ⟧) ≤ 2
+    ncard-inter-orth_radius-le-two {s} {p} hpc =
+        or_elim (lt_trichotomy (dist p s.center) s.radius)
+          (λ h. le_of_eq (ncard-inter-orth_radius-eq-two_of_dist-lt-radius h hpc))
+          λ h.
+            or_elim h
+              (λ e.
+                rw (inter-orth_radius-eq-singleton_of_dist-eq-radius e, Set.ncard-singleton p)
+                  (omega nat_arith))
+              λ l.
+                rw (inter-orth_radius-eq-empty_of_radius-lt-dist l, Set.ncard-empty P)
+                  (omega nat_arith)
 
 pub from Sphere use
-    coded as Sphere-coded, nonempty as Sphere-nonempty, has_membership as Sphere-has_membership
-
-pub mem-Sphere {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ {p : P} {s : Sphere P}
-    → p ∈ s ↔ dist p s.center ≡ s.radius
-unfolding Set.Unwrapᵖ sphere ◌∈ᵖ◌ ◌≡ᵖ◌
-mem-Sphere = (dec, enc)
-
-pub mem-Sphere' {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ {p : P} {s : Sphere P}
-    → p ∈ s ↔ dist s.center p ≡ s.radius
-mem-Sphere' = Iff.trans (Iff.symm Sphere.mem-coe) Metric.mem-sphere'
-
-mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ where
-  pub subset-sphere :
-      {ps : Set P} {s : Sphere P} → ps ⊆ sphere s.center s.radius ↔ ((p : P) → p ∈ ps → p ∈ s)
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  subset-sphere = (λ h p hp. Sphere.mem-coe.0 (Set.mem_of_mem_of_subset hp h),
-      λ f. dec (Set.Subset.fold λ x hx. Sphere.mem-coe.1 (f x hx)))
-
-  pub dist_of_mem-subset-sphere :
-      {p : P} {ps : Set P} {s : Sphere P} (hp : p ∈ ps) (hps : ps ⊆ sphere s.center s.radius)
-      → dist p s.center ≡ s.radius
-  dist_of_mem-subset-sphere hp hps =
-      mem-Sphere.0 (Sphere.mem-coe.0 (Set.mem_of_mem_of_subset hp hps))
-
-  pub dist_of_mem-subset-mk-sphere :
-      {p c : P} {ps : Set P} {r : ℝ} (hp : p ∈ ps) (hps : ps ⊆ sphere c r) → dist p c ≡ r
-  dist_of_mem-subset-mk-sphere hp hps = dist_of_mem-subset-sphere hp hps
-
-pub mod Sphere where
-  mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ {s₁ s₂ : Sphere P} where
-    pub ne_iff : s₁ ≢ s₂ ↔ s₁.center ≢ s₂.center ∨₁ s₁.radius ≢ s₂.radius
-    ne_iff = (λ n. by_em (s₁.center ≡ s₂.center) (λ hc. or_inr λ hr. n (ext hc hr)) or_inl,
-        λ h e. or_elim h (λ nc. nc (ap (λ s. s.center) e)) λ nr. nr (ap (λ s. s.radius) e))
-
-    pub center-eq_iff_eq_of_mem :
-        {p : P} (hs₁ : p ∈ s₁) (hs₂ : p ∈ s₂) → s₁.center ≡ s₂.center ↔ s₁ ≡ s₂
-    center-eq_iff_eq_of_mem hs₁ hs₂ =
-        (λ h. ext h (sym (mem-Sphere.0 hs₁) ∙ rw h (mem-Sphere.0 hs₂)), ap λ s. s.center)
-
-    pub center-ne_iff_ne_of_mem :
-        {p : P} (hs₁ : p ∈ s₁) (hs₂ : p ∈ s₂) → s₁.center ≢ s₂.center ↔ s₁ ≢ s₂
-    center-ne_iff_ne_of_mem hs₁ hs₂ =
-        let e = center-eq_iff_eq_of_mem hs₁ hs₂ in (λ n h. n (e.1 h), λ n h. n (e.0 h))
-
-mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ {p₁ p₂ : P} {s : Sphere P}
-    (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) where
-  pub dist-center-eq-dist-center_of_mem-Sphere : dist p₁ s.center ≡ dist p₂ s.center
-  dist-center-eq-dist-center_of_mem-Sphere = mem-Sphere.0 hp₁ ∙ sym (mem-Sphere.0 hp₂)
-
-  pub dist-center-eq-dist-center_of_mem-Sphere' : dist s.center p₁ ≡ dist s.center p₂
-  dist-center-eq-dist-center_of_mem-Sphere' = mem-Sphere'.0 hp₁ ∙ sym (mem-Sphere'.0 hp₂)
-
-pub mod Sphere where
-  mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ {s : Sphere P} where
-    pub radius_nonneg_of_mem : {p : P} (h : p ∈ s) → 𝟘 ≤ s.radius
-    unfolding Set sphere ◌∈ᵖ◌
-    radius_nonneg_of_mem {p} h =
-        Metric.nonneg_of_mem-sphere {y = p} (in_eq ((mem-Sphere {P = P}).0 h))
-
-    pub center-mem_iff : s.center ∈ s ↔ s.radius ≡ 𝟘
-    center-mem_iff = (λ h. sym (mem-Sphere.0 h) ∙ dist_self s.center,
-        λ e. mem-Sphere.1 (dist_self s.center ∙ sym e))
-
-    -- A point of a sphere that differs from another point of the sphere is not its center.
-    pub ne-center_of_mem_of_mem_of_ne :
-        {p q : P} (hp : p ∈ s) (hq : q ∈ s) (hpq : p ≢ q) → p ≢ s.center
-    ne-center_of_mem_of_mem_of_ne hp hq hpq e = hpq (
-        e
-        ∙ sym (dist-eq-zero.0
-            (mem-Sphere.0 hq ∙ sym (mem-Sphere.0 hp) ∙ rw e (dist_self s.center))))
-
-mod _ {ℓ} {P : Type ℓ} ⦃metP : MetricSpace P⦄ (ps : Set P) where
-  unfoldable pub Cosphericalᵖ : Ω
-  Cosphericalᵖ = code_of (∃₂ λ (center : P) (radius : ℝ). (p : P) → p ∈ ps → dist p center ≡ radius)
-
-  -- A set of points is cospherical if they are equidistant from some
-  -- point. In two dimensions, this is the same thing as being
-  -- concyclic.
-  abbrev pub Cospherical : Type 0
-  Cospherical = El Cosphericalᵖ
-
-pub mod Cospherical where
-  mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ where
-    -- The definition of `Cospherical`.
-    pub def : (ps : Set P)
-        → Cospherical ps ↔ ∃₂ λ (center : P) (radius : ℝ). (p : P) → p ∈ ps → dist p center ≡ radius
-    unfolding Cosphericalᵖ
-    def ps = (dec, enc)
-
-    pub fold :
-        {ps : Set P} (h : ∃₂ λ (center : P) (radius : ℝ). (p : P) → p ∈ ps → dist p center ≡ radius)
-        → Cospherical ps
-    unfolding Cosphericalᵖ
-    fold h = enc h
-
-    pub «unfold» : {ps : Set P} (h : Cospherical ps)
-        → ∃₂ λ (center : P) (radius : ℝ). (p : P) → p ∈ ps → dist p center ≡ radius
-    unfolding Cosphericalᵖ
-    «unfold» h = dec h
-
-    -- A set of points is cospherical if and only if they lie in some sphere.
-    pub iff_exists_sphere :
-        {ps : Set P} → Cospherical ps ↔ ∃ λ (s : Sphere P). ps ⊆ sphere s.center s.radius
-    unfolding Set Set.Subsetᵖ sphere ◌∈ᵖ◌ ◌≤ᵖ◌
-    iff_exists_sphere =
-        (λ h. obtain₂ (Cospherical.unfold h) λ c r hc.
-            ∣ (record { center = c; radius = r }, dec (Set.Subset.fold λ x hx. in_eq (hc x hx))) ∣₁,
-          λ h.
-            obtain h
-              λ s hs. fold (witness₂ s.center s.radius λ x hx. out_eq (Set.Subset.unfold hs x hx)))
-
-    -- A subset of a cospherical set is cospherical.
-    pub subset : {ps₁ ps₂ : Set P} (hs : ps₁ ⊆ ps₂) (hc : Cospherical ps₂) → Cospherical ps₁
-    unfolding Set Set.Subsetᵖ ◌≤ᵖ◌
-    subset hs hc = fold (
-        obtain₂ (Cospherical.unfold hc)
-          λ c r h. witness₂ c r λ p hp. h p (Set.Subset.unfold hs p hp))
-
-    -- The empty set is cospherical.
-    pub empty : ⦃neP : Nonempty P⦄ → Cospherical {P = P} ∅
-    unfolding Set ◌∈ᵖ◌
-    empty ⦃neP⦄ = nonempty_elim neP λ p. fold (witness₂ p 𝟘 λ q hq. absurd (out_false hq))
-
-    -- A single point is cospherical.
-    pub singleton : (p : P) → Cospherical ｛ p ｝ˢ
-    singleton p = fold (witness₂ p 𝟘 λ q hq. rw (Set.mem-singleton_iff.0 hq) (dist_self p))
-
-pub mod Sphere where
-  -- The set of points in a sphere is cospherical.
-  pub cospherical {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃metP : MetricSpace P⦄ (s : Sphere P)
-      → Cospherical (sphere s.center s.radius)
-  cospherical s = Cospherical.iff_exists_sphere.1 (∣ (s, Set.Subset.rfl) ∣₁)
-
-pub mod Isometry where
-  -- If `ps` is cospherical, then any of its isometric images is cospherical.
-  pub cospherical {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃metE : MetricSpace E⦄
-      ⦃metF : MetricSpace F⦄ {f : E → F} (hf : Isometry f) {ps : Set E} (hps : Cospherical ps)
-      → Cospherical (f '' ps)
-  unfolding Set Set.image ◌∈ᵖ◌
-  cospherical {f} hf hps = Cospherical.fold (
-      obtain₂ (Cospherical.unfold hps) λ c r h.
-        witness₂ (f c) r
-          λ q hq. obtain (out_ex hq) λ a ha. rw (← out_eq (ha ⬝₁), dist-eq hf) (h a (ha ⬝₀)))
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-    ⦃gV : NormedAddCommGroup V⦄ where
-  -- For a point on a sphere, the norm of its displacement from the center equals the radius.
-  pub norm-vsub-center-eq-radius :
-      ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {s : Sphere P} {p : P} (hp : p ∈ s)
-      → ‖ p -ᵥ⟨ V ⟩ s.center ‖ ≡ s.radius
-  norm-vsub-center-eq-radius hp = rw (← dist-eq-norm-vsub' V) (mem-Sphere'.0 hp)
-
-pub mod Cospherical where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-      ⦃gV : NormedAddCommGroup V⦄ where
-    mod _ ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-      -- If a set of points is cospherical, then its image under the inclusion of any affine
-      -- subspace containing it is cospherical.
-      pub inclusion :
-          {S₁ S₂ : AffineSubspace ℝ V P} ⦃nePS₁ : Nonempty (↥ S₁)⦄ {ps : Set (↥ S₁)}
-          (hps : Cospherical ps) (hS : S₁ ≤ S₂)
-          → Cospherical (⟦ AffineSubspace.inclusion hS ⟧ᵃ '' ps)
-      unfolding AffineSubspace.inclusion AffineSubspace.subtype AffineSubspace.subtypeₐᵢ
-          DFunLike.coe Isometryᵖ edist
-      inclusion {S₁} hps hS =
-          Isometry.cospherical (AffineIsometry.isometry (AffineSubspace.subtypeₐᵢ S₁)) hps
-
-      -- If a set of points in an affine subspace is cospherical, then its image under the inclusion
-      -- into the ambient space is cospherical.
-      pub Subtype-val :
-          {S : AffineSubspace ℝ V P} ⦃nePS : Nonempty (↥ S)⦄ {ps : Set (↥ S)} (hps : Cospherical ps)
-          → Cospherical ((λ a. a.0) '' ps)
-      unfolding AffineSubspace.subtype AffineSubspace.subtypeₐᵢ DFunLike.coe
-      Subtype-val {S} hps =
-          Isometry.cospherical
-            (AffineIsometry.isometry ⦃gV = _⦄ ⦃n𝕜V = _⦄ (AffineSubspace.subtypeₐᵢ S)) hps
-
-pub mod Sphere where
-  pub Nonempty-iff {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃ntV : Nontrivial V⦄ {s : Sphere P}
-      → Set.Nonempty (sphere s.center s.radius) ↔ 𝟘 ≤ s.radius
-  Nonempty-iff {V} {s} =
-      (λ h. obtain (Set.Nonempty.unfold h) λ p hp.
-          radius_nonneg_of_mem {s = s}
-            (mem-Sphere'.1 (dist_comm s.center p ∙ Metric.mem-sphere.0 hp)),
-        λ h.
-          obtain (Set.Nonempty.unfold ((NormedSpace.sphere-Nonempty {x = 𝟘 {α = V}}).1 h)) λ v' hv.
-            Set.Nonempty.fold (
-              ∣ (v' +ᵥ s.center,
-                Metric.mem-sphere.1
-                  (rw (dist-vadd_left, ← sub-zero v') (mem-sphere_iff_norm.0 hv))) ∣₁))
-
-pub mod Cospherical where
-  -- Two points are cospherical.
-  pub pair {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (p₁ p₂ : P)
-      → Cospherical ｛ p₁ ， p₂ ｝ˢ
-  unfolding Set.Unwrapᵖ Set.insert Set.singleton ◌∈ᵖ◌
-  pair {V} ⦃nV⦄ p₁ p₂ =
-      let instance i = invertible_two {K = ℝ} in
-      fold (
-        witness₂ (midpoint ℝ V p₁ p₂) (‖ ℝ# 2 ‖ ⁻¹ * dist p₁ p₂) λ p a.
-          or_elim (out_or a)
-            (λ h.
-              rw (← out_eq h, dist_comm p (midpoint ℝ V p p₂), dist-midpoint_left ⦃n𝕜V = nV⦄ p p₂))
-            λ h.
-              rw
-                (out_eq h, dist_comm p₂ (midpoint ℝ V p₁ p₂), dist-midpoint_right ⦃n𝕜V = nV⦄ p₁ p₂))
-
--- A set of points is concyclic if it is cospherical and coplanar. (Most results are stated directly
--- in terms of `Cospherical` instead of using `Concyclic`.)
-pub record Concyclic {ℓ κ} (V : Type ℓ) ⦃cV : Coded V⦄ {P : Type κ} ⦃gV : NormedAddCommGroup V⦄
-    ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (ps : Set P)
-    : Type 0 where
-  pub Cospherical' : Cospherical ps
-  pub Coplanar' : Coplanar ℝ V ps
-
-abbrev pub Concyclicᵖ {ℓ κ} :
-    (V : Type ℓ) ⦃cV : Coded V⦄ {P : Type κ} ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
-    ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (ps : Set P)
-    → Ω
-Concyclicᵖ V ps = ⟪ Concyclic V ps ⟫
-
-pub mod Concyclic {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} where
-  mod _ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄
-      ⦃natVP : NormedAddTorsor V P⦄ {ps : Set P} where
-    instance abbrev pub encodes : Enc (Concyclic V ps)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (Concyclic V ps)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (Cospherical : Up.Basic.Cospherical ps) (Coplanar : Root.Coplanar ℝ V ps) → Concyclic V ps
-    mk Cospherical Coplanar = record { Cospherical' = Cospherical; Coplanar' = Coplanar }
-
-  mod _ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄
-      ⦃natVP : NormedAddTorsor V P⦄ {ps : Set P} (h : Concyclic V ps) where
-    pub cospherical : Cospherical ps
-    cospherical = h.Cospherical'
-
-    pub coplanar : Coplanar ℝ V ps
-    coplanar = h.Coplanar'
-
-  mod _ ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄
-      ⦃natVP : NormedAddTorsor V P⦄ where
-    -- A subset of a concyclic set is concyclic.
-    pub subset : {ps₁ ps₂ : Set P} (hs : ps₁ ⊆ ps₂) (h : Concyclic V ps₂) → Concyclic V ps₁
-    subset hs h = mk (Cospherical.subset hs h.Cospherical') (Coplanar.subset hs h.Coplanar')
-
-    -- The empty set is concyclic.
-    pub empty : Concyclic V {P = P} ∅
-    empty = mk (Cospherical.empty ⦃neP = AddTorsor-nonempty {G = V}⦄) (Coplanar.empty ℝ P)
-
-    -- A single point is concyclic.
-    pub singleton : (p : P) → Concyclic V ｛ p ｝ˢ
-    singleton p = mk (Cospherical.singleton p) (Coplanar.singleton ℝ p)
-
-    -- Two points are concyclic.
-    pub pair : (p₁ p₂ : P) → Concyclic V ｛ p₁ ， p₂ ｝ˢ
-    pair p₁ p₂ = mk (Cospherical.pair {V = V} p₁ p₂) (Coplanar.pair ℝ p₁ p₂)
-
-pub from Concyclic use encodes as Concyclic-encodes, mere as Concyclic-mere
-
-pub mod Sphere where
-  -- `IsDiameter V s p₁ p₂` says that `p₁` and `p₂` are the two endpoints of a diameter of `s`.
-  pub record IsDiameter {ℓ κ} (V : Type ℓ) ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-      ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄
-      ⦃natVP : NormedAddTorsor V P⦄ (s : Sphere P) (p₁ p₂ : P) : Type 0 where
-    pub left_mem' : p₁ ∈ s
-    pub midpoint_eq_center' : midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ≐ s.center
-
-  abbrev pub IsDiameterᵖ {ℓ κ} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (s : Sphere P)
-      (p₁ p₂ : P)
-      → Ω
-  IsDiameterᵖ V s p₁ p₂ = ⟪ IsDiameter V s p₁ p₂ ⟫
-
-  pub mod IsDiameter where
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-        ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-      instance abbrev pub encodes : {s : Sphere P} {p₁ p₂ : P} → Enc (IsDiameter V s p₁ p₂)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : {s : Sphere P} {p₁ p₂ : P} → Mere (IsDiameter V s p₁ p₂)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          {s : Sphere P} {p₁ p₂ : P} (left_mem : p₁ ∈ s)
-          (midpoint_eq_center : midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ≐ s.center)
-          → IsDiameter V s p₁ p₂
-      mk left_mem midpoint_eq_center = record {
-        left_mem' = left_mem;
-        midpoint_eq_center' = midpoint_eq_center;
-      }
-
-      pub midpoint-eq-center : {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂)
-          → midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ≡ s.center
-      midpoint-eq-center h = out_eq h.midpoint_eq_center'
-
-      pub intro :
-          {s : Sphere P} {p₁ p₂ : P} (left_mem : p₁ ∈ s)
-          (midpoint_eq_center : midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ≡ s.center)
-          → IsDiameter V s p₁ p₂
-      intro left_mem midpoint_eq_center = record {
-        left_mem' = left_mem;
-        midpoint_eq_center' = in_eq midpoint_eq_center;
-      }
-
-      pub left_mem : {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂) → p₁ ∈ s
-      left_mem h = h.left_mem'
-
-      pub right_mem : {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂) → p₂ ∈ s
-      right_mem {p₁} {p₂} h = mem-Sphere.1 (
-          rw (← mem-Sphere.0 h.left_mem', ← midpoint-eq-center h)
-            (sym (dist_left_midpoint-eq-dist_right_midpoint ⦃inst = _⦄ p₁ p₂)))
-
-      pub symm : {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂) → IsDiameter V s p₂ p₁
-      symm {p₁} {p₂} h = intro (right_mem h) (midpoint_comm ⦃inst = _⦄ p₂ p₁ ∙ midpoint-eq-center h)
-
-      pub comm : {s : Sphere P} {p₁ p₂ : P} → IsDiameter V s p₁ p₂ ↔ IsDiameter V s p₂ p₁
-      comm = (symm, symm)
-
-      pub iff_left_mem-and-midpoint-eq-center : {s : Sphere P} {p₁ p₂ : P}
-          → IsDiameter V s p₁ p₂ ↔ p₁ ∈ s × midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ≡ s.center
-      iff_left_mem-and-midpoint-eq-center =
-          (λ h. (h.left_mem', midpoint-eq-center h), λ h. intro h.0 h.1)
-
-      pub iff_right_mem-and-midpoint-eq-center : {s : Sphere P} {p₁ p₂ : P}
-          → IsDiameter V s p₁ p₂ ↔ p₂ ∈ s × midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ≡ s.center
-      iff_right_mem-and-midpoint-eq-center {p₁} {p₂} = (λ h. (right_mem h, midpoint-eq-center h),
-          λ h. symm (intro h.0 (midpoint_comm ⦃inst = _⦄ p₂ p₁ ∙ h.1)))
-
-      pub point_reflection-center_left : {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂)
-          → ⟦ Equiv.point_reflection V s.center ⟧ p₁ ≡ p₂
-      point_reflection-center_left {p₁} {p₂} h =
-          rw (← midpoint-eq-center h) (Equiv.point_reflection-midpoint_left ⦃inst = _⦄ p₁ p₂)
-
-      pub point_reflection-center_right : {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂)
-          → ⟦ Equiv.point_reflection V s.center ⟧ p₂ ≡ p₁
-      point_reflection-center_right {p₁} {p₂} h =
-          rw (← midpoint-eq-center h) (Equiv.point_reflection-midpoint_right ⦃inst = _⦄ p₁ p₂)
-
-      pub iff_left_mem-and-point_reflection-center_left : {s : Sphere P} {p₁ p₂ : P}
-          → IsDiameter V s p₁ p₂ ↔ p₁ ∈ s × ⟦ Equiv.point_reflection V s.center ⟧ p₁ ≡ p₂
-      iff_left_mem-and-point_reflection-center_left {s} {p₁} =
-          (λ h. (h.left_mem', point_reflection-center_left h),
-            λ h. intro h.0 (
-              subst (λ x. midpoint ℝ V ⦃inst = _⦄ p₁ x ≡ s.center) h.1
-                (midpoint-point_reflection_right ⦃inst = _⦄ s.center p₁)))
-
-      pub iff_right_mem-and-point_reflection-center_right : {s : Sphere P} {p₁ p₂ : P}
-          → IsDiameter V s p₁ p₂ ↔ p₂ ∈ s × ⟦ Equiv.point_reflection V s.center ⟧ p₂ ≡ p₁
-      iff_right_mem-and-point_reflection-center_right =
-          Iff.trans comm iff_left_mem-and-point_reflection-center_left
-
-      pub right_eq_of_IsDiameter :
-          {s : Sphere P} {p₁ p₂ p₃ : P} (h₁₂ : IsDiameter V s p₁ p₂) (h₁₃ : IsDiameter V s p₁ p₃)
-          → p₂ ≡ p₃
-      right_eq_of_IsDiameter h₁₂ h₁₃ =
-          sym (point_reflection-center_left h₁₂) ∙ point_reflection-center_left h₁₃
-
-      pub left_eq_of_IsDiameter :
-          {s : Sphere P} {p₁ p₂ p₃ : P} (h₁₃ : IsDiameter V s p₁ p₃) (h₂₃ : IsDiameter V s p₂ p₃)
-          → p₁ ≡ p₂
-      left_eq_of_IsDiameter h₁₃ h₂₃ =
-          sym (point_reflection-center_right h₁₃) ∙ point_reflection-center_right h₂₃
-
-      mod _ {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂) where
-        pub dist_left_right : dist p₁ p₂ ≡ # 2 * s.radius
-        dist_left_right =
-            let r : s.radius ≡ ‖ #⟨ ℝ ⟩ 2 ‖ ⁻¹ * dist p₁ p₂ =
-              sym (mem-Sphere.0 h.left_mem')
-              ∙ ap (dist p₁) (sym (midpoint-eq-center h))
-              ∙ dist_left_midpoint {V = V} {𝕜 = ℝ} ⦃inst = invertible_two⦄ p₁ p₂ in
-            rw (r, Real.norm-of_nat 2, mul-inv_cancel_left₀ (OfNat.of_nat-ne-zero {R = ℝ} 2))
-
-        pub dist_left_right_div-two : dist p₁ p₂ / # 2 ≡ s.radius
-        dist_left_right_div-two =
-            rw (dist_left_right, mul-div_cancel_left₀ s.radius (OfNat.of_nat-ne-zero 2))
-
-        pub left_eq_right_iff : p₁ ≡ p₂ ↔ s.radius ≡ 𝟘
-        left_eq_right_iff = Iff.trans (Iff.symm dist-eq-zero) (
-            rw dist_left_right (
-              Iff.trans mul-eq-zero
-                (λ o. or_elim o (λ e. absurd (OfNat.of_nat-ne-zero 2 e)) λ e. e, or_inr)))
-
-        pub left_ne_right_iff_radius-ne-zero : p₁ ≢ p₂ ↔ s.radius ≢ 𝟘
-        left_ne_right_iff_radius-ne-zero =
-            (λ n e. n ((left_eq_right_iff).1 e), λ n e. n ((left_eq_right_iff).0 e))
-
-        pub left_ne_right_iff_radius-pos : p₁ ≢ p₂ ↔ 𝟘 < s.radius
-        left_ne_right_iff_radius-pos =
-            Iff.trans left_ne_right_iff_radius-ne-zero
-              (λ hr. lt_iff_le-and-ne.1 (radius_nonneg_of_mem h.left_mem', λ e. hr (sym e)),
-                λ lt e. (lt_iff_le-and-ne.0 lt).1 (sym e))
-
-        pub wbtw : Wbtw ℝ V p₁ s.center p₂
-        wbtw = rw (← midpoint-eq-center h) (Wbtw.midpoint ℝ p₁ p₂)
-
-        pub sbtw : (hr : s.radius ≢ 𝟘) → Sbtw ℝ V p₁ s.center p₂
-        sbtw hr =
-            rw (← midpoint-eq-center h)
-              (Sbtw.midpoint_of_ne ℝ ((left_ne_right_iff_radius-ne-zero).1 hr))
-
-  from IsDiameter use encodes as IsDiameter-encodes, mere as IsDiameter-mere
-
-  -- Construct the sphere with the given diameter.
-  unfoldable pub of_diameter {ℓ κ} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (p₁ p₂ : P)
-      → Sphere P
-  of_diameter V p₁ p₂ = record {
-    center = midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂;
-    radius = dist p₁ p₂ / # 2;
-  }
-
-  pub mod IsDiameter where
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-        ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-      pub of_diameter : (p₁ p₂ : P) → IsDiameter V (Sphere.of_diameter V p₁ p₂) p₁ p₂
-      unfolding Sphere.of_diameter
-      of_diameter p₁ p₂ =
-          let h : dist p₁ (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂) ≡ dist p₁ p₂ / # 2 =
-            rw (dist_left_midpoint p₁ p₂, Real.norm-of_nat 2, inv-mul-eq-div {α = ℝ}) in
-          intro (mem-Sphere.1 h) refl
-
-      pub of_diameter-eq :
-          {s : Sphere P} {p₁ p₂ : P} (h : IsDiameter V s p₁ p₂) → Sphere.of_diameter V p₁ p₂ ≡ s
-      unfolding Sphere.of_diameter
-      of_diameter-eq h = ext (midpoint-eq-center h) (dist_left_right_div-two h)
-
-      pub iff_of_diameter-eq :
-          {s : Sphere P} {p₁ p₂ : P} → IsDiameter V s p₁ p₂ ↔ Sphere.of_diameter V p₁ p₂ ≡ s
-      iff_of_diameter-eq {p₁} {p₂} =
-          (of_diameter-eq, λ e. subst (λ t. IsDiameter V t p₁ p₂) e (of_diameter p₁ p₂))
-
-pub from Sphere.IsDiameter use encodes as Sphere-IsDiameter-encodes, mere as Sphere-IsDiameter-mere
-
-pub mod Cospherical where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-    -- A set of points in an affine subspace is cospherical if and only if its image in the ambient
-    -- space is cospherical.
-    pub Subtype-val_iff :
-        {S : AffineSubspace ℝ V P} ⦃nePS : Nonempty (↥ S)⦄
-        ⦃opS : Submodule.HasOrthogonalProjection (AffineSubspace.direction S)⦄ {ps : Set (↥ S)}
-        → Cospherical ((λ a. a.0) '' ps) ↔ Cospherical ps
-    unfolding dist
-    Subtype-val_iff {S} {ps} =
-        (λ h.
-            or_elim (Set.eq-empty-or-Nonempty ps) (λ e. rw e empty)
-              λ ne. obtain (Set.Nonempty.unfold ne) λ p₀ hp₀.
-                obtain₂ (Cospherical.unfold h) λ c r hr. fold (
-                  witness₂ (DFunLike.coe (orthogonal_projection S) c)
-                    (dist p₀ (DFunLike.coe (orthogonal_projection S) c))
-                    λ p hp. (dist-eq_iff_dist-orthogonal_projection-eq c (dec p.1) (dec p₀.1)).0 (
-                      hr p.0 ((Set.mem-image _ _ _).1 (∣ (p, (hp, refl)) ∣₁))
-                      ∙ sym (hr p₀.0 ((Set.mem-image _ _ _).1 (∣ (p₀, (hp₀, refl)) ∣₁))))),
-          Subtype-val)
-
-    -- Any three points in a cospherical set are affinely independent.
-    pub affine_independent :
-        {s : Set P} (hs : Cospherical s) {p : Fin 3 → P} (hps : Set.range p ⊆ s) (hpi : Injective p)
-        → AffineIndependent ℝ V p
-    affine_independent {s} hs {p} hps hpi =
-        let i0 : Fin 3 = Fin.mk 0 (omega nat_arith) in
-        let i1 : Fin 3 = Fin.mk 1 (omega nat_arith) in
-        let i2 : Fin 3 = Fin.mk 2 (omega nat_arith) in
-        let n10 : i1 ≢ i0 =
-          λ e. let h : suc zero ≡ zero = ap (λ (x : Fin 3). x.val) e in omega nat_arith in
-        let n20 : i2 ≢ i0 =
-          λ e. let h : suc (suc zero) ≡ zero = ap (λ (x : Fin 3). x.val) e in omega nat_arith in
-        let n12 : i1 ≢ i2 =
-          λ e. let h : suc zero ≡ suc (suc zero) = ap (λ (x : Fin 3). x.val) e in omega nat_arith in
-        AffineIndependent.iff_not-Collinear.1 λ hc.
-          obtain ((Collinear.iff_of_mem (Set.mem-range_self i0)).0 hc) λ v' hv.
-            obtain₂ (Cospherical.unfold hs) λ c r hr.
-              obtain (hv (p i1) (Set.mem-range_self i1)) λ f1 h1.
-                obtain (hv (p i2) (Set.mem-range_self i2)) λ f2 h2.
-                  let nv : v' ≢ 𝟘 = λ e. n10 (hv0 i0 i1 v' f1 h1 e) in
-                  or_elim ((dist-smul-vadd-eq-dist (p i0) c nv f1).0 (d c r hr i0 i1 f1 v' h1))
-                    (λ e1. n10 (z i0 i1 f1 v' h1 e1))
-                    λ e1.
-                      or_elim ((dist-smul-vadd-eq-dist (p i0) c nv f2).0 (d c r hr i0 i2 f2 v' h2))
-                        (λ e2. n20 (z i0 i2 f2 v' h2 e2))
-                        λ e2. n12 (
-                          Injective.unfold hpi i1 i2
-                            (h1 ∙ ap (λ t. t • v' +ᵥ p i0) (e1 ∙ sym e2) ∙ sym h2))
-      where
-        d : (c : P) (r : ℝ) (hr : (q : P) → q ∈ s → dist q c ≡ r) (o i : Fin 3) (f : ℝ) (v' : V)
-            → p i ≡ f • v' +ᵥ p o
-            → dist (f • v' +ᵥ p o) c ≡ dist (p o) c
-        d c r hr o i f v' h =
-            sym (ap (λ q. dist q c) h)
-            ∙ hr (p i) (Set.mem_of_mem_of_subset (Set.mem-range_self i) hps)
-            ∙ sym (hr (p o) (Set.mem_of_mem_of_subset (Set.mem-range_self o) hps))
-
-        z : (o i : Fin 3) (f : ℝ) (v' : V) → p i ≡ f • v' +ᵥ p o → f ≡ 𝟘 → i ≡ o
-        z o i f v' h e = Injective.unfold hpi i o (
-            h
-            ∙ ap (λ (t : ℝ). t • v' +ᵥ p o) e
-            ∙ ap (λ (w : V). w +ᵥ p o) (zero-smul ℝ v')
-            ∙ zero-vadd V (p o))
-
-        hv0 : (o i : Fin 3) (v' : V) (f : ℝ) → p i ≡ f • v' +ᵥ p o → v' ≡ 𝟘 → i ≡ o
-        hv0 o i v' f h e = Injective.unfold hpi i o (
-            h
-            ∙ ap (λ (w : V). f • w +ᵥ p o) e
-            ∙ ap (λ (w : V). w +ᵥ p o) (smul-zero f)
-            ∙ zero-vadd V (p o))
-
-    -- Any three points in a cospherical set are affinely independent.
-    pub AffineIndependent-of_mem_of_ne :
-        {s : Set P} (hs : Cospherical s) {p₁ p₂ p₃ : P} (h₁ : p₁ ∈ s) (h₂ : p₂ ∈ s) (h₃ : p₃ ∈ s)
-        (h₁₂ : p₁ ≢ p₂) (h₁₃ : p₁ ≢ p₃) (h₂₃ : p₂ ≢ p₃)
-        → AffineIndependent ℝ V !⟨ p₁ ， p₂ ， p₃ ⟩
-    unfolding Matrix.vec_cons
-    AffineIndependent-of_mem_of_ne hs h₁ h₂ h₃ h₁₂ h₁₃ h₂₃ =
-        affine_independent hs
-          (simp
-            (Matrix.range-cons, Matrix.range-empty, Set.union-subset_iff, Set.singleton-subset_iff)
-            (h₁, (h₂, (h₃, Set.empty-subset _))))
-          (simp (Fin.cons-Injective_iff, Matrix.range-cons, Matrix.range-empty, Set.mem-union,
-              Set.mem-singleton_iff, Set.mem-empty_iff_false, Iff.or)
-            (λ o. or_elim o h₁₂ λ o. or_elim o h₁₃ λ z. z, (λ o. or_elim o h₂₃ λ z. z, (λ z. z,
-              Injective.fold λ a. Fin.elim0 a))))
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  -- Suppose that `p₁` and `p₂` lie in spheres `s₁` and `s₂`. Then the vector between the centers
-  -- of those spheres is orthogonal to that between `p₁` and `p₂`; this is a version of
-  -- `inner-vsub-vsub_of_dist-eq_of_dist-eq` for bundled spheres. (In two dimensions, this says that
-  -- the diagonals of a kite are orthogonal.)
-  pub inner-vsub-vsub_of_mem-Sphere_of_mem-Sphere :
-      {p₁ p₂ : P} {s₁ s₂ : Sphere P} (hp₁s₁ : p₁ ∈ s₁) (hp₂s₁ : p₂ ∈ s₁) (hp₁s₂ : p₁ ∈ s₂)
-      (hp₂s₂ : p₂ ∈ s₂)
-      → ⟪ s₂.center -ᵥ⟨ V ⟩ s₁.center ， p₂ -ᵥ p₁ ⟫_⟨ ℝ ⟩ ≡ 𝟘
-  inner-vsub-vsub_of_mem-Sphere_of_mem-Sphere hp₁s₁ hp₂s₁ hp₁s₂ hp₂s₂ =
-      inner-vsub-vsub_of_dist-eq_of_dist-eq {V = V} {P = P}
-        (dist-center-eq-dist-center_of_mem-Sphere hp₁s₁ hp₂s₁)
-        (dist-center-eq-dist-center_of_mem-Sphere hp₁s₂ hp₂s₂)
-
-pub mod Cospherical where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-    -- The three points of a cospherical set are affinely independent.
-    pub AffineIndependent-of_ne :
-        {p₁ p₂ p₃ : P} (hs : Cospherical ｛ p₁ ， p₂ ， p₃ ｝ˢ) (h₁₂ : p₁ ≢ p₂) (h₁₃ : p₁ ≢ p₃)
-        (h₂₃ : p₂ ≢ p₃)
-        → AffineIndependent ℝ V !⟨ p₁ ， p₂ ， p₃ ⟩
-    AffineIndependent-of_ne hs h₁₂ h₁₃ h₂₃ =
-        AffineIndependent-of_mem_of_ne hs (Set.mem-insert _ _)
-          (Set.mem-insert_of_mem _ (Set.mem-insert _ _))
-          (Set.mem-insert_of_mem _ (Set.mem-insert_of_mem _ (Set.mem-singleton _))) h₁₂ h₁₃ h₂₃
-
-    -- A set of points is cospherical in an affine subspace `S₁` if and only if its image under the
-    -- inclusion into a larger affine subspace `S₂` is cospherical.
-    pub inclusion_iff :
-        {S₁ S₂ : AffineSubspace ℝ V P} ⦃nePS₁ : Nonempty (↥ S₁)⦄ {ps : Set (↥ S₁)}
-        ⦃opS₁ : Submodule.HasOrthogonalProjection (AffineSubspace.direction S₁)⦄
-        ⦃opS₂ : Submodule.HasOrthogonalProjection (AffineSubspace.direction S₂)⦄ (hS : S₁ ≤ S₂)
-        → Cospherical (⟦ AffineSubspace.inclusion hS ⟧ᵃ '' ps) ↔ Cospherical ps
-    unfolding AffineSubspace.inclusion DFunLike.coe
-    inclusion_iff {S₁} {S₂} ⦃nePS₁⦄ hS =
-        Iff.trans
-          (Iff.symm
-            (Subtype-val_iff {S = S₂} ⦃nePS = Nonempty.map ⟦ AffineSubspace.inclusion hS ⟧ᵃ nePS₁⦄))
-          (rw (Set.image-image {γ = P}) Subtype-val_iff)
-
-pub mod Sphere where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      {p₁ p₂ : P} where
-    -- The vector from the midpoint of a chord to the center of the sphere is
-    -- orthogonal to the chord.
-    pub inner-vsub-center-midpoint-vsub : {s : Sphere P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
-        → ⟪ s.center -ᵥ⟨ V ⟩ midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ， p₂ -ᵥ p₁ ⟫_⟨ ℝ ⟩ ≡ 𝟘
-    inner-vsub-center-midpoint-vsub hp₁ hp₂ =
-        inner-vsub-vsub_of_dist-eq_of_dist-eq {V = V} {P = P}
-          (dist_left_midpoint-eq-dist_right_midpoint ⦃inst = _⦄ p₁ p₂)
-          (dist-center-eq-dist-center_of_mem-Sphere hp₁ hp₂)
-
-    -- The distance from the center of a sphere to any point strictly between
-    -- two points on the sphere is strictly less than the radius.
-    pub dist-center-lt-radius_of_Sbtw :
-        {p : P} {s : Sphere P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (hp : Sbtw ℝ V p₁ p p₂)
-        → dist s.center p < s.radius
-    unfolding Set Set.Icc Set.Pairwiseᵖ Set.image StrictConvexᵖ Wbtwᵖ affine_segment ◌∈ᵖ◌
-    dist-center-lt-radius_of_Sbtw {p} {s} hp₁ hp₂ hp =
-        let (hw, (hne₁, hne₂)) = Sbtw.unfold hp in
-        obtain (out_ex hw) λ t ht.
-          let hpt : ⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ t ≡ p = out_eq (ht ⬝₁) in
-          let ht₀ : 𝟘 < t = lt_of_le_of_ne ((ht ⬝₀) ⬝₀) λ e. hne₁ (
-            sym hpt
-            ∙ subst (λ z. ⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ z ≡ p₁) e
-                (AffineMap.line_map_apply_zero {V1 = V} p₁ p₂)) in
-          let ht₁ : t < 𝟙 = lt_of_le_of_ne ((ht ⬝₀) ⬝₁) λ e. hne₂ (
-            sym hpt
-            ∙ subst (λ z. ⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ z ≡ p₂) (sym e)
-                (AffineMap.line_map_apply_one {V1 = V} p₁ p₂)) in
-          let hu : ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖ ≡ s.radius =
-            norm-vsub-center-eq-radius {V = V} hp₁ in
-          let hv : ‖ ◌-ᵥ◌ {G = V} p₂ s.center ‖ ≡ s.radius =
-            norm-vsub-center-eq-radius {V = V} hp₂ in
-          let huv : ◌-ᵥ◌ {G = V} p₁ s.center ≢ ◌-ᵥ◌ {G = V} p₂ s.center = λ e. hne₁ (
-            sym hpt
-            ∙ subst (λ y. ⟦ AffineMap.line_map {V1 = V} p₁ y ⟧ᵃ t ≡ p₁) (vsub_left_cancel {G = V} e)
-                (ap (λ f. ⟦ f ⟧ᵃ t) (AffineMap.line_map_same {V1 = V} p₁)
-                  ∙ AffineMap.const_apply ℝ ℝ {V2 = V} p₁ t)) in
-          let hm0 : t • (◌-ᵥ◌ {G = V} p₂ s.center - ◌-ᵥ◌ {G = V} p₁ s.center)
-                + ◌-ᵥ◌ {G = V} p₁ s.center
-              ≡ (𝟙 - t) • ◌-ᵥ◌ {G = V} p₁ s.center + t • ◌-ᵥ◌ {G = V} p₂ s.center =
-            lin (◌-ᵥ◌ {G = V} p₁ s.center) (◌-ᵥ◌ {G = V} p₂ s.center) t in
-          let hpo : ◌-ᵥ◌ {G = V} p s.center
-              ≡ (𝟙 - t) • ◌-ᵥ◌ {G = V} p₁ s.center + t • ◌-ᵥ◌ {G = V} p₂ s.center =
-            ap (λ x. ◌-ᵥ◌ {G = V} x s.center) (sym hpt ∙ AffineMap.line_map_apply {V1 = V} p₁ p₂ t)
-            ∙ vadd-vsub_assoc (t • ◌-ᵥ◌ {G = V} p₂ p₁) p₁ s.center
-            ∙ ap (λ w. t • w + ◌-ᵥ◌ {G = V} p₁ s.center)
-                (sym (vsub-sub-vsub_cancel_right {G = V} p₂ p₁ s.center))
-            ∙ hm0 in
-          let hr : s.radius ≢ 𝟘 =
-            λ e. huv (norm-eq-zero.0 (hu ∙ e) ∙ sym (norm-eq-zero.0 (hv ∙ e))) in
-          let du : dist (◌-ᵥ◌ {G = V} p₁ s.center) 𝟘 ≤ s.radius =
-            subst (λ y. y ≤ s.radius) (sym (dist-zero_right (◌-ᵥ◌ {G = V} p₁ s.center) ∙ hu))
-              (le_refl s.radius) in
-          let dv : dist (◌-ᵥ◌ {G = V} p₂ s.center) 𝟘 ≤ s.radius =
-            subst (λ y. y ≤ s.radius) (sym (dist-zero_right (◌-ᵥ◌ {G = V} p₂ s.center) ∙ hv))
-              (le_refl s.radius) in
-          let mu : ◌-ᵥ◌ {G = V} p₁ s.center ∈ closed_ball (𝟘 {α = V}) s.radius =
-            Metric.mem-closed_ball.1 du in
-          let mv : ◌-ᵥ◌ {G = V} p₂ s.center ∈ closed_ball (𝟘 {α = V}) s.radius =
-            Metric.mem-closed_ball.1 dv in
-          let hm : (𝟙 - t) • ◌-ᵥ◌ {G = V} p₁ s.center + t • ◌-ᵥ◌ {G = V} p₂ s.center
-              ∈ interior (closed_ball (𝟘 {α = V}) s.radius) =
-            StrictConvex.closed_ball ℝ (𝟘 {α = V}) s.radius
-            ⬝ ◌-ᵥ◌ {G = V} p₁ s.center
-            ⬝ mu
-            ⬝ ◌-ᵥ◌ {G = V} p₂ s.center
-            ⬝ mv
-            ⬝ enc huv
-            ⬝ (𝟙 - t)
-            ⬝ t
-            ⬝ sub-pos.1 ht₁
-            ⬝ ht₀
-            ⬝ in_eq (sub-add_cancel 𝟙 t) in
-          let m2 : dist ((𝟙 - t) • ◌-ᵥ◌ {G = V} p₁ s.center + t • ◌-ᵥ◌ {G = V} p₂ s.center) 𝟘
-              < s.radius =
-            Metric.mem-ball.0 (
-              subst (λ S. (𝟙 - t) • ◌-ᵥ◌ {G = V} p₁ s.center + t • ◌-ᵥ◌ {G = V} p₂ s.center ∈ S)
-                (interior-closed_ball (𝟘 {α = V}) hr) hm) in
-          subst (λ y. y < s.radius)
-            (sym (
-              dist_comm s.center p
-              ∙ dist-eq-norm-vsub V p s.center
-              ∙ ap (λ w. ‖ w ‖) hpo
-              ∙ sym (dist-zero_right
-                  ((𝟙 - t) • ◌-ᵥ◌ {G = V} p₁ s.center + t • ◌-ᵥ◌ {G = V} p₂ s.center))))
-            m2
-      where
-        lin : {W : Type ℓ} ⦃cW : Coded W⦄ ⦃gW : AddCommGroup W⦄ ⦃mW : Module ℝ W⦄ (u v : W) (r : ℝ)
-            → r • (v - u) + u ≡ (𝟙 - r) • u + r • v
-        lin u v r = rw (smul-sub r v u, sub-smul 𝟙 r u, one-smul ℝ u) (by_abel (reify vectors) tt)
-
-    -- The distance from the center of a sphere to the midpoint of a chord
-    -- with distinct endpoints is strictly less than the radius.
-    pub dist-center-midpoint-lt-radius :
-        {s : Sphere P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (hp₁p₂ : p₁ ≢ p₂)
-        → dist s.center (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂) < s.radius
-    dist-center-midpoint-lt-radius hp₁ hp₂ hp₁p₂ =
-        dist-center-lt-radius_of_Sbtw hp₁ hp₂ (Sbtw.midpoint_of_ne ℝ hp₁p₂)
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  -- Two spheres intersect in at most two points in a two-dimensional subspace containing their
-  -- centers; this is a version of `eq_of_dist-eq_of_dist-eq_of_mem_of_finrank-eq-two` for bundled
-  -- spheres.
-  pub eq_of_mem-Sphere_of_mem-Sphere_of_mem_of_finrank-eq-two :
-      {s : AffineSubspace ℝ V P} ⦃fdVs : FiniteDimensional ℝ (↥ (AffineSubspace.direction s))⦄
-      (hd : finrank ℝ (↥ (AffineSubspace.direction s)) ≡ 2) {s₁ s₂ : Sphere P} {p₁ p₂ p : P}
-      (hs₁ : s₁.center ∈ s) (hs₂ : s₂.center ∈ s) (hp₁s : p₁ ∈ s) (hp₂s : p₂ ∈ s) (hps : p ∈ s)
-      (hs : s₁ ≢ s₂) (hp : p₁ ≢ p₂) (hp₁s₁ : p₁ ∈ s₁) (hp₂s₁ : p₂ ∈ s₁) (hps₁ : p ∈ s₁)
-      (hp₁s₂ : p₁ ∈ s₂) (hp₂s₂ : p₂ ∈ s₂) (hps₂ : p ∈ s₂)
-      → p ≡ p₁ ∨₁ p ≡ p₂
-  eq_of_mem-Sphere_of_mem-Sphere_of_mem_of_finrank-eq-two hd hs₁ hs₂ hp₁s hp₂s hps hs hp hp₁s₁ hp₂s₁
-        hps₁ hp₁s₂ hp₂s₂ hps₂ =
-      eq_of_dist-eq_of_dist-eq_of_mem_of_finrank-eq-two hd hs₁ hs₂ hp₁s hp₂s hps
-        ((Sphere.center-ne_iff_ne_of_mem hps₁ hps₂).1 hs) hp (mem-Sphere.0 hp₁s₁)
-        (mem-Sphere.0 hp₂s₁) (mem-Sphere.0 hps₁) (mem-Sphere.0 hp₁s₂) (mem-Sphere.0 hp₂s₂)
-        (mem-Sphere.0 hps₂)
-
-  -- Two spheres intersect in at most two points in two-dimensional space; this is a version of
-  -- `eq_of_dist-eq_of_dist-eq_of_finrank-eq-two` for bundled spheres.
-  pub eq_of_mem-Sphere_of_mem-Sphere_of_finrank-eq-two :
-      ⦃fdV : FiniteDimensional ℝ V⦄ (hd : finrank ℝ V ≡ 2) {s₁ s₂ : Sphere P} {p₁ p₂ p : P}
-      (hs : s₁ ≢ s₂) (hp : p₁ ≢ p₂) (hp₁s₁ : p₁ ∈ s₁) (hp₂s₁ : p₂ ∈ s₁) (hps₁ : p ∈ s₁)
-      (hp₁s₂ : p₁ ∈ s₂) (hp₂s₂ : p₂ ∈ s₂) (hps₂ : p ∈ s₂)
-      → p ≡ p₁ ∨₁ p ≡ p₂
-  eq_of_mem-Sphere_of_mem-Sphere_of_finrank-eq-two hd hs hp hp₁s₁ hp₂s₁ hps₁ hp₁s₂ hp₂s₂ hps₂ =
-      eq_of_dist-eq_of_dist-eq_of_finrank-eq-two hd
-        ((Sphere.center-ne_iff_ne_of_mem hps₁ hps₂).1 hs) hp (mem-Sphere.0 hp₁s₁)
-        (mem-Sphere.0 hp₂s₁) (mem-Sphere.0 hps₁) (mem-Sphere.0 hp₁s₂) (mem-Sphere.0 hp₂s₂)
-        (mem-Sphere.0 hps₂)
-
-  -- Given a point on a sphere and a point not outside it, the inner product between the
-  -- difference of those points and the radius vector is positive unless the points are equal.
-  pub inner-pos-or-eq_of_dist-le-radius :
-      {s : Sphere P} {p₁ p₂ : P} (hp₁ : p₁ ∈ s) (hp₂ : dist p₂ s.center ≤ s.radius)
-      → 𝟘 < ⟪ p₁ -ᵥ⟨ V ⟩ p₂ ， p₁ -ᵥ s.center ⟫_⟨ ℝ ⟩ ∨₁ p₁ ≡ p₂
-  inner-pos-or-eq_of_dist-le-radius {s} {p₁} {p₂} hp₁ hp₂ = by_em (p₁ ≡ p₂) or_inr λ h. or_inl (
-      rw (← vsub-sub-vsub_cancel_right {G = V} p₁ p₂ s.center,
-          inner-sub_left {𝕜 = ℝ} (◌-ᵥ◌ {G = V} p₁ s.center) (◌-ᵥ◌ {G = V} p₂ s.center)
-            (◌-ᵥ◌ {G = V} p₁ s.center),
-          Real.inner_self_eq-norm-mul-norm (◌-ᵥ◌ {G = V} p₁ s.center))
-        (sub-pos.1 (
-          lt_of_le_of_ne
-            (le_trans (Real.inner-le-norm (◌-ᵥ◌ {G = V} p₂ s.center) (◌-ᵥ◌ {G = V} p₁ s.center))
-              (mul-le-mul_of_nonneg_right hb (norm_nonneg (◌-ᵥ◌ {G = V} p₁ s.center))))
-            (hne h))))
-    where
-      ha : ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖ ≡ s.radius
-      ha = sym (dist-eq-norm-vsub V p₁ s.center) ∙ mem-Sphere.0 hp₁
-
-      hb : ‖ ◌-ᵥ◌ {G = V} p₂ s.center ‖ ≤ ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖
-      hb = rw (dist-eq-norm-vsub V p₂ s.center, ← ha) at hp₂
-
-      hne :
-          p₁ ≢ p₂
-          → ⟪ ◌-ᵥ◌ {G = V} p₂ s.center ， ◌-ᵥ◌ {G = V} p₁ s.center ⟫_⟨ ℝ ⟩
-            ≢ ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖ * ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖
-      hne h =
-          or_elim (lt-or-eq_of_le hb)
-            (λ lt. ne_of_lt (
-              lt_of_le_of_lt
-                (Real.inner-le-norm (◌-ᵥ◌ {G = V} p₂ s.center) (◌-ᵥ◌ {G = V} p₁ s.center))
-                (mul-lt-mul_of_pos_right lt
-                  (lt_of_le_of_lt (norm_nonneg (◌-ᵥ◌ {G = V} p₂ s.center)) lt))))
-            λ he e.
-              or_elim
-                (smul-eq-zero.0 (
-                  ap (λ x. ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖ • x)
-                    (sym (vsub-sub-vsub_cancel_right {G = V} p₂ p₁ s.center))
-                  ∙ smul-sub ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖ (◌-ᵥ◌ {G = V} p₂ s.center)
-                      (◌-ᵥ◌ {G = V} p₁ s.center)
-                  ∙ sub-eq-zero.1 (
-                      inner-eq-norm-mul_iff_real.0
-                        (e ∙ ap (λ t. t * ‖ ◌-ᵥ◌ {G = V} p₁ s.center ‖) (sym he))
-                      ∙ ap (λ t. t • ◌-ᵥ◌ {G = V} p₁ s.center) he)))
-                (λ n0. h (
-                  (vsub-eq-zero_iff_eq {G = V}).0 (norm-eq-zero.0 n0)
-                  ∙ sym ((vsub-eq-zero_iff_eq {G = V}).0 (norm-eq-zero.0 (he ∙ n0)))))
-                λ v0. h (sym ((vsub-eq-zero_iff_eq {G = V}).0 v0))
-
-  -- Given a point on a sphere and a point not outside it, the inner product between the
-  -- difference of those points and the radius vector is nonnegative.
-  pub inner_nonneg_of_dist-le-radius :
-      {s : Sphere P} {p₁ p₂ : P} (hp₁ : p₁ ∈ s) (hp₂ : dist p₂ s.center ≤ s.radius)
-      → 𝟘 ≤ ⟪ p₁ -ᵥ⟨ V ⟩ p₂ ， p₁ -ᵥ s.center ⟫_⟨ ℝ ⟩
-  inner_nonneg_of_dist-le-radius {s} {p₁} hp₁ hp₂ =
-      or_elim (inner-pos-or-eq_of_dist-le-radius hp₁ hp₂) le_of_lt λ e.
-        subst (λ r. 𝟘 ≤ r)
-          (sym (
-            ap (λ q. ⟪ p₁ -ᵥ⟨ V ⟩ q ， p₁ -ᵥ⟨ V ⟩ s.center ⟫_⟨ ℝ ⟩) (sym e)
-            ∙ ap (λ v. ⟪ v ， p₁ -ᵥ⟨ V ⟩ s.center ⟫_⟨ ℝ ⟩) (vsub_self p₁)
-            ∙ inner-zero_left (p₁ -ᵥ⟨ V ⟩ s.center)))
-          (Std.le_refl 𝟘)
-
-  -- Given a point on a sphere and a point inside it, the inner product between the difference of
-  -- those points and the radius vector is positive.
-  pub inner-pos_of_dist-lt-radius :
-      {s : Sphere P} {p₁ p₂ : P} (hp₁ : p₁ ∈ s) (hp₂ : dist p₂ s.center < s.radius)
-      → 𝟘 < ⟪ p₁ -ᵥ⟨ V ⟩ p₂ ， p₁ -ᵥ s.center ⟫_⟨ ℝ ⟩
-  inner-pos_of_dist-lt-radius hp₁ hp₂ =
-      or_elim (inner-pos-or-eq_of_dist-le-radius hp₁ (le_of_lt hp₂)) (λ h. h)
-        λ e. absurd (ne_of_lt hp₂ (rw e at (mem-Sphere.0 hp₁)))
-
-  -- Given two distinct points on a sphere, the inner product of the chord with
-  -- the radius vector at one endpoint is negative.
-  pub inner-vsub-center-vsub-pos :
-      {p₁ p₂ : P} {s : Sphere P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s) (hp₁p₂ : p₁ ≢ p₂)
-      → 𝟘 < ⟪ p₂ -ᵥ⟨ V ⟩ p₁ ， s.center -ᵥ p₁ ⟫_⟨ ℝ ⟩
-  inner-vsub-center-vsub-pos {p₁} {p₂} {s} hp₁ hp₂ hp₁p₂ =
-      let h₁ : ‖ p₂ -ᵥ⟨ V ⟩ p₁ + (p₁ -ᵥ⟨ V ⟩ s.center) ‖ ≡ s.radius =
-        rw (vsub-add-vsub_cancel p₂ p₁ s.center) (norm-vsub-center-eq-radius {V = V} hp₂) in
-      let h₃ : ⟪ p₂ -ᵥ⟨ V ⟩ p₁ ， p₁ -ᵥ⟨ V ⟩ s.center ⟫_⟨ ℝ ⟩
-          ≡ - ⟪ p₂ -ᵥ⟨ V ⟩ p₁ ， s.center -ᵥ⟨ V ⟩ p₁ ⟫_⟨ ℝ ⟩ =
-        rw (← neg-vsub-eq-vsub_rev {G = V} s.center p₁)
-          (inner-neg_right (p₂ -ᵥ⟨ V ⟩ p₁) (s.center -ᵥ⟨ V ⟩ p₁)) in
-      let e : ‖ p₂ -ᵥ⟨ V ⟩ p₁ ‖ ^ₙ 2 ≡ # 2 * ⟪ p₂ -ᵥ⟨ V ⟩ p₁ ， s.center -ᵥ⟨ V ⟩ p₁ ⟫_⟨ ℝ ⟩ =
-        key _ _ _ _ _ _ (norm-add-sq_real (p₂ -ᵥ⟨ V ⟩ p₁) (p₁ -ᵥ s.center)) h₁
-          (norm-vsub-center-eq-radius {V = V} hp₁) h₃ in
-      pos_of_mul-pos_right ⦃pmrlα = RcLike.to_pos_mul_reflect_lt⦄
-        (rw e at (sq-pos_of_pos (norm-pos_iff.1 ((vsub-ne-zero {G = V}).1 (Ne.symm hp₁p₂)))))
-        (zero-le-two ⦃zloα = Real.zero_le_one_class⦄)
-    where
-      key :
-          (A B C N M R : ℝ) → N ^ₙ 2 ≡ A + # 2 * C + M ^ₙ 2 → N ≡ R → M ≡ R → C ≡ - B → A ≡ # 2 * B
-      key A B C N M R h₀ k₁ k₂ k₃ = sub-eq-zero.0 (add_right_cancel
-            (sym (rw (k₁, k₂, k₃, mul-neg, ← sub-eq-add-neg) at h₀) ∙ sym (zero-add _)))
-
-pub mod Wbtw where
-  -- Given three collinear points, two on a sphere and one not outside it, the one not outside it
-  -- is weakly between the other two points.
-  pub of_Collinear_of_dist-center-le-radius {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      {s : Sphere P} {p₁ p₂ p₃ : P} (h : Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ) (hp₁ : p₁ ∈ s)
-      (hp₂ : dist p₂ s.center ≤ s.radius) (hp₃ : p₃ ∈ s) (hp₁p₃ : p₁ ≢ p₃)
-      → Wbtw ℝ V p₁ p₂ p₃
-  of_Collinear_of_dist-center-le-radius h hp₁ hp₂ hp₃ hp₁p₃ =
-      Collinear.Wbtw-of_dist-eq_of_dist-le h (mem-Sphere.0 hp₁) hp₂ (mem-Sphere.0 hp₃) hp₁p₃
-
-pub mod Sbtw where
-  -- Given three collinear points, two on a sphere and one inside it, the one inside it is
-  -- strictly between the other two points.
-  pub of_Collinear_of_dist-center-lt-radius {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      {s : Sphere P} {p₁ p₂ p₃ : P} (h : Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ) (hp₁ : p₁ ∈ s)
-      (hp₂ : dist p₂ s.center < s.radius) (hp₃ : p₃ ∈ s) (hp₁p₃ : p₁ ≢ p₃)
-      → Sbtw ℝ V p₁ p₂ p₃
-  of_Collinear_of_dist-center-lt-radius h hp₁ hp₂ hp₃ hp₁p₃ =
-      Collinear.Sbtw-of_dist-eq_of_dist-lt h (mem-Sphere.0 hp₁) hp₂ (mem-Sphere.0 hp₃) hp₁p₃
-
-pub mod Sphere where
-  pub mod IsDiameter where
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-        {s : Sphere P} {p₁ p₂ : P} where
-      pub iff_mem-and-mem-and-dist :
-          IsDiameter V s p₁ p₂ ↔ p₁ ∈ s × (p₂ ∈ s × dist p₁ p₂ ≡ # 2 * s.radius)
-      iff_mem-and-mem-and-dist = (λ h. (h.left_mem', (right_mem h, dist_left_right h)),
-          λ (h₁, (h₂, hr)). mk h₁ (
-            rw (midpoint-eq_iffᵖ, AffineEquiv.point_reflection_apply _, eq_commᵖ,
-                eq-vadd_iff_vsub-eqᵖ)
-              (in_eq (
-                eq_of_norm-eq_of_norm-add-eq
-                  (simp (← dist-eq-norm-vsub V _) (rw (mem-Sphere'.0 h₁, mem-Sphere.0 h₂)))
-                  (simp (vsub-add-vsub_cancel {G = V} {P = P}) (
-                    simp (← dist-eq-norm-vsub V _)
-                      (rw (mem-Sphere'.0 h₁, mem-Sphere.0 h₂, dist_comm, hr, two-mul _))))))))
-
-      pub iff_mem-and-mem-and-Wbtw :
-          IsDiameter V s p₁ p₂ ↔ p₁ ∈ s × (p₂ ∈ s × Wbtw ℝ V p₁ s.center p₂)
-      iff_mem-and-mem-and-Wbtw = (λ h. (h.left_mem', (right_mem h, wbtw h)),
-          λ (h₁, (h₂, hr)). iff_mem-and-mem-and-dist.1 (h₁, (h₂,
-            sym (rw (mem-Sphere.0 h₁, mem-Sphere'.0 h₂, ← two-mul) at (Wbtw.dist-add-dist hr)))))
-
-  -- The center lies on the line through two points of a sphere if and only if those
-  -- points are the endpoints of a diameter.
-  pub center-mem-affine_span-pair_iff_IsDiameter {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      {s : Sphere P} {p₁ p₂ : P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
-      → s.center ∈ affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ ↔ IsDiameter V s p₁ p₂
-  center-mem-affine_span-pair_iff_IsDiameter {p₁} {p₂} hp₁ hp₂ =
-      or_elim (eq-or-ne p₁ p₂)
-        (λ h.
-          simp (← h, Set.pair-eq-singleton, AffineSubspace.affine_span-singleton,
-              AffineSubspace.mem-singleton_iff, IsDiameter.iff_left_mem-and-midpoint-eq-center,
-              midpoint_self ℝ)
-            (λ e. (hp₁, sym e), λ q. sym q.1))
-        λ n.
-          simp IsDiameter.iff_mem-and-mem-and-Wbtw
-            (λ h. (hp₁, (hp₂,
-                Wbtw.of_Collinear_of_dist-center-le-radius
-                  (rw Set.insert_comm (Collinear.insert_of_mem-affine_span-pair h)) hp₁
-                  (rw dist_self (radius_nonneg_of_mem hp₁)) hp₂ n)),
-              λ h. Wbtw.mem-affine_span h.1.1)
+    nonempty_orth_radius as Sphere-nonempty_orth_radius,
+    has_orthogonal_projection_orth_radius as Sphere-has_orthogonal_projection_orth_radius
 
 -- ── rulesets
-pub ruleset simps = (Sphere.center-mem_iff, Sphere.mem-coe', Cospherical.Subtype-val_iff)
+pub ruleset simps = (Sphere.direction-orth_radius, Sphere.self_mem-orth_radius,
+    Sphere.orth_radius-center, Sphere.orth_radius-eq-orth_radius_iff,
+    Sphere.center-mem-orth_radius_iff, Sphere.orthogonal_projection-orth_radius-center)

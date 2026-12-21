@@ -1,478 +1,572 @@
--- Copyright (c) 2021 Adam Topaz. All rights reserved.
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adam Topaz
+-- Authors: Kim Morrison, Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Adjunctions involving evaluation
+-- # Adjoints of fully faithful functors
 --
--- We show that evaluation of functors has adjoints, given the existence of (co)products.
+-- A left adjoint is
+-- * faithful, if and only if the unit is a monomorphism
+-- * full, if and only if the unit is a split epimorphism
+-- * fully faithful, if and only if the unit is an isomorphism
+--
+-- A right adjoint is
+-- * faithful, if and only if the counit is an epimorphism
+-- * full, if and only if the counit is a split monomorphism
+-- * fully faithful, if and only if the counit is an isomorphism
+--
+-- This is Lemma 4.5.13 in Riehl's *Category Theory in Context* [riehl2017]. See also
+-- https://stacks.math.columbia.edu/tag/07RB for the statements about fully faithful functors.
+--
+-- In the file `mathlib.CategoryTheory.Monad.Adjunction`, we prove that in fact, if there exists
+-- an isomorphism `L ⋙ R ≅ 𝟭 C`, then the unit is an isomorphism, and similarly for the counit.
+-- See `Adjunction.IsIso-unit_of_iso` and
+-- `Adjunction.IsIso-counit_of_iso`.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Adjunction as Up
 from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.Functor.EpiMono use
-    Functor-preserves_epimorphisms_of_is_left_adjoint,
-    Functor-preserves_monomorphisms_of_is_right_adjoint
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproduct-of, HasCoproductsOfShape, HasProduct-of, HasProductsOfShape, ∏ᶜ⟨◌⟩, ∐⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
-from mathlib.CategoryTheory.Products.Basic use evaluation
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.CategoryTheory.Category.Basic.Epi
+use mathlib.CategoryTheory.Category.Basic.Mono
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi, IsSplitMono, SplitEpi, SplitMono
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.MorphismProperty.Basic.NatTrans
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.Instances.Parts.Base use encodings
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, enc, fun_ext, in_all, in_all₃, in_eq, in_ex, law, out_eq, refl, sym,
-    Π_encodes, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El, Nonemptyᵖ, ap, dec, enc, fun_ext, in_eq, in_ex, nonempty_elim, obtain, out_eq,
+    out_ex, refl, subst, subst⁻¹, sym, ⇓, ∃ᵖ, ◌↔◌, ◌∎, ◌∙◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijective, Equiv-equiv_like-coe, Injectiveᵖ, Surjectiveᵖ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete,
-    Discrete-coded, Epi, Functor-category, Functor-coded, HasColimit-encodes, HasLimit-encodes,
-    Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, colimit-ι-desc,
-    colimit-ι-desc_assoc, discrete_category, get_colimit_cocone,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-lift,
-    limit-lift-π, limit-lift-π_assoc, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, Epi, Functor-IsEquivalence-ess_surj,
+    Functor-IsEquivalence-faithful, Functor-IsEquivalence-full, Functor-category, Functor-coded,
+    IsIso, IsIso-comp_is_iso, IsIso-inv_is_iso, IsIso-mere, Mono, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, as_iso, ◌$₁◌, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+pub mod Adjunction where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
+      counit_naturality, hom_equiv-counit, hom_equiv-unit, left_triangle, left_triangle_components,
+      left_triangle_components_assoc, right_triangle, right_triangle_components,
+      right_triangle_components_assoc, to_equivalence, unit_naturality, unit_naturality_assoc
+  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use hom_equiv
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.EpiMono.CategoryTheory use retraction, section_
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint, IsRightAdjoint
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id, mk
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi, map_mono
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.EssentialImage.Functor use obj_obj_preimage_iso
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+      Faithful, Full, FullyFaithful, map-Injective, map-preimage, preimage
+  pub from mathlib.CategoryTheory.Iso.Functor use map-inv, map_is_iso
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      is_iso_whisker_left, is_iso_whisker_right, iso_whisker_right, whisker_left, whisker_right
+  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
 
-  pub mod IsLeftAdjoint where
-    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsLeftAdjoint use mk
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
 
-  pub mod IsRightAdjoint where
-    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use mk
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
 
-mod Limits where
-  pub mod Pi where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use hom_ext, lift, lift-π, π
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+        map-preimage, of_fully_faithful
+    unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+        hom_equiv
 
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
-        desc, hom_ext, ι, ι-comp-desc, ι-comp-desc_assoc
-
-pub mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use
-      Epi-of_Epi-app, Mono-of_Mono-app, comp-app, ext', id-app
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+mod IsIso where
+  pub from mathlib.CategoryTheory.EpiMono.IsIso use of_Epi_of_IsSplitMono, of_Mono_of_IsSplitEpi
+  pub from mathlib.CategoryTheory.Iso.IsIso use
+      comp_is_iso, eq-comp-inv, eq-inv-comp, hom-inv-id, inv-eq_of_hom-inv-id, inv-eq_of_inv-hom-id,
+      inv-hom-id_assoc, of_comp-hom-eq-id, of_hom-comp-eq-id
+  pub from mathlib.CategoryTheory.Yoneda.IsIso use of_coyoneda-map-Bijective
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  -- The left adjoint of evaluation.
-  abbrev pub evaluation_left_adjoint {κ μ ν} :
-      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
-      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
-      → 𝒟 ⥤ 𝒞 ⥤ᶜ 𝒟
-  evaluation_left_adjoint 𝒞 𝒟 c =
-      let instance i𝒞 = 𝒞 in
-      let instance i𝒟 = 𝒟 in
-      record {
-        obj = λ d. record {
-          obj = λ t. ∐⟨ 𝒟 ⟩ λ (_ : c ⟶⟨ 𝒞 ⟩ t). d;
-          map = λ X _ f. Limits.Sigma.desc λ (g : c ⟶⟨ 𝒞 ⟩ X). Limits.Sigma.ι 𝒟 (λ _. d) (g ≫ f);
-          map_id' =
-              unfold law in
-              λ X. in_eq (
-                Limits.Sigma.hom_ext _ _ λ b.
-                  Limits.Sigma.ι-comp-desc _ b
-                  ∙ ap (Limits.Sigma.ι 𝒟 λ _. d) (Category.comp-id b)
-                  ∙ sym (Category.comp-id _));
-          map_comp' =
-              unfold law in
-              λ X Y Z f g. in_eq (
-                Limits.Sigma.hom_ext _ _ λ b.
-                  Limits.Sigma.ι-comp-desc _ b
-                  ∙ ap (Limits.Sigma.ι 𝒟 λ _. d) (sym (Category.assoc b f g))
-                  ∙ sym (
-                      Limits.Sigma.ι-comp-desc_assoc _ b _
-                      ∙ Limits.Sigma.ι-comp-desc {f = λ _. d} _ (b ≫ f)));
-        };
-        map = λ d₁ d₂ f. record {
-          out = record {
-            app = λ x. Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). f ≫ Limits.Sigma.ι 𝒟 (λ _. d₂) h;
-            naturality' =
-                unfold law in
-                in_all₃ λ X Y f'. in_eq (
-                  Limits.Sigma.hom_ext _ _ λ b.
-                    Limits.Sigma.ι-comp-desc_assoc _ b _
-                    ∙ Limits.Sigma.ι-comp-desc {f = λ _. d₁} _ (b ≫ f')
-                    ∙ sym (
-                        Limits.Sigma.ι-comp-desc_assoc _ b _
-                        ∙ Category.assoc _ _ _
-                        ∙ ap (f ≫◌) (Limits.Sigma.ι-comp-desc _ b)));
-          };
-        };
-        map_id' =
-            unfold law in
-            λ d. in_eq (NatTrans.ext' (
-                fun_ext λ t. rw NatTrans.id-app (
-                  Limits.Sigma.hom_ext _ _ λ b.
-                    Limits.Sigma.ι-comp-desc _ b ∙ Category.id-comp _ ∙ sym (Category.comp-id _))));
-        map_comp' =
-            unfold law in
-            λ X Y Z f g. in_eq (NatTrans.ext' (
-                fun_ext λ t. rw NatTrans.comp-app (
-                  Limits.Sigma.hom_ext _ _ λ b.
-                    Limits.Sigma.ι-comp-desc _ b
-                    ∙ Category.assoc f g _
-                    ∙ sym (
-                        Limits.Sigma.ι-comp-desc_assoc _ b _
-                        ∙ Category.assoc _ _ _
-                        ∙ ap (f ≫◌) (Limits.Sigma.ι-comp-desc _ b)))));
-      }
+pub mod Adjunction where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) where
+    -- If the left adjoint is faithful, then each component of the unit is a monomorphism.
+    pub unit_mono_of_l_faithful : ⦃faiL : Functor.Faithful L⦄ (X : C) → Mono ((⇓ h.unit).app X)
+    unfolding Injectiveᵖ
+    unit_mono_of_l_faithful X = Mono.intro λ Z g k hfg. out_eq (
+        Functor.map-Injective L
+        ⬝ g
+        ⬝ k
+        ⬝ (Equiv.injective (hom_equiv h Z (L.obj X))
+            ⬝ (L $₁ g)
+            ⬝ (L $₁ k)
+            ⬝ in_eq (
+                hom_equiv-unit h Z (L.obj X) (L $₁ g)
+                ∙ unit_naturality h g
+                ∙ hfg
+                ∙ sym (unit_naturality h k)
+                ∙ sym (hom_equiv-unit h Z (L.obj X) (L $₁ k)))))
 
-  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
-    pub evaluation_left_adjoint-map-app : {x d₂ : D} (f : x ⟶⟨ 𝒟 ⟩ d₂) (y : C)
-        → (⇓ (evaluation_left_adjoint 𝒞 𝒟 c $₁ f)).app y
-          ≡ Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ y). f ≫ Limits.Sigma.ι 𝒟 (λ _. d₂) h
-    evaluation_left_adjoint-map-app f y = refl
+    -- If the left adjoint is full, then each component of the unit is a split epimorphism.
+    unfoldable pub unit_split_epi_of_l_full :
+        ⦃fullL : Functor.Full L⦄ (X : C) → SplitEpi ((⇓ h.unit).app X)
+    unit_split_epi_of_l_full X = record {
+      section_ = Functor.preimage L ((⇓ h.counit).app (L.obj X));
+      id' = in_eq (simp (← unit_naturality, Functor.map-preimage, right_triangle_components));
+    }
 
-    pub evaluation_left_adjoint-obj-map : (d : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (evaluation_left_adjoint 𝒞 𝒟 c).obj d $₁ f
-          ≡ Limits.Sigma.desc λ (g : c ⟶⟨ 𝒞 ⟩ X). Limits.Sigma.ι 𝒟 (λ _. d) (g ≫ f)
-    evaluation_left_adjoint-obj-map d f = refl
+    -- If the left adjoint is full, then each component of the unit is a split epimorphism.
+    pub unit_is_split_epi_of_l_full :
+        ⦃fullL : Functor.Full L⦄ (X : C) → IsSplitEpi ((⇓ h.unit).app X)
+    unit_is_split_epi_of_l_full X = IsSplitEpi.mk (Nonempty.intro (unit_split_epi_of_l_full X))
 
-    pub evaluation_left_adjoint-obj-obj : (d : D) (t : C)
-        → ((evaluation_left_adjoint 𝒞 𝒟 c).obj d).obj t ≡ ∐⟨ 𝒟 ⟩ λ (_ : c ⟶⟨ 𝒞 ⟩ t). d
-    evaluation_left_adjoint-obj-obj d t = refl
+    pub is_iso_app_unit :
+        ⦃fullL : Functor.Full L⦄ ⦃faiL : Functor.Faithful L⦄ (X : C) → IsIso ((⇓ h.unit).app X)
+    is_iso_app_unit X = search (Up.FullyFaithful.Adjunction.unit_is_split_epi_of_l_full,
+        Up.FullyFaithful.Adjunction.unit_mono_of_l_faithful, IsIso.of_Mono_of_IsSplitEpi)
 
-  -- The adjunction showing that evaluation is a right adjoint.
-  unfoldable pub evaluation_adjunction_right {κ μ ν} :
-      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
-      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
-      → evaluation_left_adjoint 𝒞 𝒟 c ⊣ (evaluation 𝒞 𝒟).obj c
-  unfolding CategoryStruct-comp DFunLike.coe
-  evaluation_adjunction_right 𝒞 {D} ⦃cD⦄ 𝒟 ⦃cosD⦄ c =
-      let instance i𝒞 = 𝒞 in
-      let instance i𝒟 = 𝒟 in
-      Adjunction.mk_of_hom_equiv (record {
-        hom_equiv = λ d F.
-            Equiv.mk (λ f. Limits.Sigma.ι 𝒟 (λ _. d) (𝟙⟨ 𝒞 ⟩ c) ≫ (⇓ f).app c)
-              (λ f. ⇑ (record {
-                app = λ x. Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). f ≫ F $₁ h;
-                naturality' =
-                    enc
-                      {P = (X Y : C) (f' : X ⟶⟨ 𝒞 ⟩ Y)
-                        → (evaluation_left_adjoint 𝒞 𝒟 c).obj d $₁ f'
-                            ≫ Limits.Sigma.desc ⦃𝒞 = 𝒟⦄ (λ (h : c ⟶⟨ 𝒞 ⟩ Y). f ≫ F $₁ h)
-                          ≐ Limits.Sigma.desc (λ (h : c ⟶⟨ 𝒞 ⟩ X). f ≫ F $₁ h) ≫ F $₁ f'}
-                      λ X Y f'. in_eq (
-                        Limits.Sigma.hom_ext _ _ λ _.
-                          simp (colimit-ι-desc_assoc {J = Discrete (c ⟶⟨ 𝒞 ⟩ X)} {C = D},
-                              colimit-ι-desc, Functor.map-comp {C = C} {D = D},
-                              Category.assoc {obj = D})
-                            refl);
-              }))
-              (let ιd : (x : C) (W P : D) (p : c ⟶⟨ 𝒞 ⟩ x → W ⟶⟨ 𝒟 ⟩ P) (b : c ⟶⟨ 𝒞 ⟩ x)
-                    → Limits.Sigma.ι 𝒟 (λ _. W) b ≫ Limits.Sigma.desc p ≡ p b =
-                  λ x W P p b. colimit-ι-desc (Cofan.mk P p) (Discrete.mk b) in
-                in_all λ f. in_eq (NatTrans.ext' (
-                    fun_ext λ x. Limits.Sigma.hom_ext _ _ λ h.
-                      ιd x d _ _ h
-                      ∙ Category.assoc _ _ _
-                      ∙ ap
-                          (((get_colimit_cocone (Discrete.functor 𝒟 λ x''. d)).cocone.ι.out.app
-                              (Discrete.mk ((𝟙⟨ 𝒞 ⟩) c)))
-                            ≫◌)
-                          (sym (NatTrans.naturality (⇓ f) h))
-                      ∙ sym (Category.assoc _ _ _)
-                      ∙ ap (◌≫ (⇓ f).app x) (
-                          ιd c d _ _ (𝟙⟨ 𝒞 ⟩ c)
-                          ∙ ap (Limits.Sigma.ι 𝒟 λ _. d) (Category.id-comp h)))))
-              (in_all λ f. in_eq (
-                Limits.Sigma.ι-comp-desc {β = c ⟶⟨ 𝒞 ⟩ c} {f = λ _. d} (λ h. f ≫ F $₁ h) (𝟙⟨ 𝒞 ⟩ c)
-                ∙ ap (f ≫◌) (Functor.map-id F c)
-                ∙ Category.comp-id f));
-        hom_equiv_naturality_left_symm' =
-            let ιd : (x : C) (W P : D) (p : c ⟶⟨ 𝒞 ⟩ x → W ⟶⟨ 𝒟 ⟩ P) (b : c ⟶⟨ 𝒞 ⟩ x)
-                → Limits.Sigma.ι 𝒟 (λ _. W) b ≫ Limits.Sigma.desc p ≡ p b =
-              λ x W P p b.
-                colimit-ι-desc {F = Discrete.functor 𝒟 λ (_ : c ⟶⟨ 𝒞 ⟩ x). W} (Cofan.mk P p)
-                  (Discrete.mk b) in
-            λ X' X Y f g. in_eq (NatTrans.ext' (
-                fun_ext λ x. Limits.Sigma.hom_ext _ _ λ b.
-                  ιd x _ _ _ b
-                  ∙ sym (
-                      sym (Category.assoc _ _ _)
-                      ∙ ap (◌≫ Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). g ≫ Y $₁ h) (ιd x _ _ _ b)
-                      ∙ Category.assoc _ _ _
-                      ∙ ap (f ≫◌) (ιd x _ _ _ b)
-                      ∙ sym (Category.assoc _ _ _))));
-        hom_equiv_naturality_right' = λ X Y Y' f g. in_eq (
-            ap (Limits.Sigma.ι 𝒟 (λ _. X) (𝟙⟨ 𝒞 ⟩ c) ≫◌) (NatTrans.comp-app f g c)
-            ∙ sym (Category.assoc _ _ _));
-      })
+    -- If the left adjoint is fully faithful, then the unit is an isomorphism.
+    pub unit_is_iso_of_l_fully_faithful :
+        ⦃fullL : Functor.Full L⦄ ⦃faiL : Functor.Faithful L⦄ → IsIso h.unit
+    unit_is_iso_of_l_fully_faithful =
+        search (Up.FullyFaithful.Adjunction.is_iso_app_unit, NatIso.IsIso-of_IsIso-app)
 
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
-  pub evaluation_adjunction_right-unit-app : (X : D)
-      → (⇓ (evaluation_adjunction_right 𝒞 𝒟 c).unit).app X ≡ Limits.Sigma.ι 𝒟 (λ _. X) (𝟙⟨ 𝒞 ⟩ c)
-  unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv CategoryStruct-id DFunLike.coe
-      evaluation_adjunction_right
-  evaluation_adjunction_right-unit-app X = simp (Category.comp-id {obj = D}) refl
+    -- If the right adjoint is faithful, then each component of the counit is an epimorphism.
+    pub counit_epi_of_r_faithful : ⦃faiR : Functor.Faithful R⦄ (X : D) → Epi ((⇓ h.counit).app X)
+    unfolding Injectiveᵖ
+    counit_epi_of_r_faithful X = Epi.intro λ Z g k hfg. out_eq (
+        Functor.map-Injective R
+        ⬝ g
+        ⬝ k
+        ⬝ (Equiv.injective (Equiv.symm (hom_equiv h (R.obj X) Z))
+            ⬝ (R $₁ g)
+            ⬝ (R $₁ k)
+            ⬝ in_eq (
+                hom_equiv-counit h (R.obj X) Z (R $₁ g)
+                ∙ counit_naturality h g
+                ∙ hfg
+                ∙ sym (counit_naturality h k)
+                ∙ sym (hom_equiv-counit h (R.obj X) Z (R $₁ k)))))
 
-  pub evaluation_adjunction_right-counit-app-app : (Y : 𝒞 ⥤ 𝒟) (x : C)
-      → (⇓ ((⇓ (evaluation_adjunction_right 𝒞 𝒟 c).counit).app Y)).app x
-        ≡ Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). Y $₁ h
-  unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv evaluation_adjunction_right
-  evaluation_adjunction_right-counit-app-app Y x =
-      simp
-        (Category.id-comp {obj = D} {X = ((evaluation 𝒞 𝒟).obj c).obj Y}
-          {Y = ((mathlib.CategoryTheory.Functor.Basic.𝟭 (𝒞 ⥤ᶜ 𝒟)).obj Y).obj x})
-        refl
+    -- If the right adjoint is full, then each component of the counit is a split monomorphism.
+    unfoldable pub counit_split_mono_of_r_full :
+        ⦃fullR : Functor.Full R⦄ (X : D) → SplitMono ((⇓ h.counit).app X)
+    counit_split_mono_of_r_full X = record {
+      retraction = Functor.preimage R ((⇓ h.unit).app (R.obj X));
+      id' = in_eq (simp (← counit_naturality, Functor.map-preimage, left_triangle_components));
+    }
 
-  pub evaluation_is_right_adjoint : Functor.IsRightAdjoint ((evaluation 𝒞 𝒟).obj c)
-  evaluation_is_right_adjoint =
-      Functor.IsRightAdjoint.mk (in_ex _ (Nonempty.intro (evaluation_adjunction_right _ _ c)))
+    -- If the right adjoint is full, then each component of the counit is a split monomorphism.
+    pub counit_is_split_mono_of_r_full :
+        ⦃fullR : Functor.Full R⦄ (X : D) → IsSplitMono ((⇓ h.counit).app X)
+    counit_is_split_mono_of_r_full X =
+        IsSplitMono.mk (Nonempty.intro (counit_split_mono_of_r_full X))
 
-pub mod NatTrans where
-  -- See also the file `mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono`
-  -- for a similar result under a `HasPullbacks` assumption.
-  pub Mono-iff_Mono-app' {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ {F G : 𝒞 ⥤ 𝒟}
-      (η : F ⟹ G)
-      → Mono η ↔ ((c : C) → Mono ((⇓ η).app c))
-  Mono-iff_Mono-app' ⦃𝒞⦄ D ⦃𝒟⦄ η =
-      (λ h c.
-          let instance ic = evaluation_is_right_adjoint ⦃𝒞 = 𝒞⦄ D ⦃𝒟 = 𝒟⦄ c in
-          Functor.map_mono ((evaluation 𝒞 𝒟).obj c) η ⦃monof = h⦄,
-        λ a. Mono-of_Mono-app η ⦃monoα = a⦄)
+    pub is_iso_app_counit :
+        ⦃fullR : Functor.Full R⦄ ⦃faiR : Functor.Faithful R⦄ (X : D) → IsIso ((⇓ h.counit).app X)
+    is_iso_app_counit X = search (Up.FullyFaithful.Adjunction.counit_epi_of_r_faithful,
+        Up.FullyFaithful.Adjunction.counit_is_split_mono_of_r_full, IsIso.of_Epi_of_IsSplitMono)
 
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
-  pub evaluation_right_adjoint-map-id : (d : D) (X : C)
-      → Limits.Pi.lift (λ (g : X ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (𝟙⟨ 𝒞 ⟩ X ≫ g))
-        ≐ 𝟙⟨ 𝒟 ⟩ (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X ⟶⟨ 𝒞 ⟩ c). d)
-  evaluation_right_adjoint-map-id d X =
-      in_eq (simp (λ (g : X ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.id_comp' X c g), Limits.Pi.lift-π))
+    -- If the right adjoint is fully faithful, then the counit is an isomorphism.
+    pub counit_is_iso_of_r_fully_faithful :
+        ⦃fullR : Functor.Full R⦄ ⦃faiR : Functor.Faithful R⦄ → IsIso h.counit
+    counit_is_iso_of_r_fully_faithful =
+        search (Up.FullyFaithful.Adjunction.is_iso_app_counit, NatIso.IsIso-of_IsIso-app)
 
-  pub evaluation_right_adjoint-map-comp : (d : D) (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-      → Limits.Pi.lift (λ (g' : Z ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) ((f ≫ g) ≫ g'))
-        ≐ Limits.Pi.lift (λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f ≫ g))
-          ≫ Limits.Pi.lift λ (g' : Z ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (g ≫ g')
-  evaluation_right_adjoint-map-comp d X Y Z f g =
-      simp (λ (g' : Z ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.assoc' X Y Z c f g g'))
-        (in_eq (Limits.Pi.hom_ext _ _ λ (_ : Z ⟶⟨ 𝒞 ⟩ c). simp (limit-lift-π, Category.assoc)))
+    -- If the unit of an adjunction is an isomorphism, then its inverse on the image of L is given
+    -- by L whiskered with the counit.
+    pub inv-map-unit : {X : C} ⦃isohX : IsIso ((⇓ h.unit).app X)⦄
+        → CategoryTheory.inv (L $₁ (⇓ h.unit).app X) ⦃I = Functor.map_is_iso L ((⇓ h.unit).app X)⦄
+          ≡ (⇓ h.counit).app (L.obj X)
+    inv-map-unit = search (left_triangle_components, IsIso.inv-eq_of_hom-inv-id)
 
-  pub evaluation_right_adjoint-naturality :
-      {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) (X' Y' : C) (f' : X' ⟶⟨ 𝒞 ⟩ Y')
-      → Functor.mk
-              (λ t. ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). X)
-              (λ _ Y f. Limits.Pi.lift λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) (f ≫ g))
-              (evaluation_right_adjoint-map-id X)
-              (evaluation_right_adjoint-map-comp X)
-            $₁ f'
-          ≫ Limits.Pi.lift (λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
-        ≐ Limits.Pi.lift (λ (g : X' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
-          ≫ Functor.mk
-              (λ t. ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). Y)
-              (λ _ Y'' f. Limits.Pi.lift λ (g : Y'' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. Y) (f ≫ g))
-              (evaluation_right_adjoint-map-id Y)
-              (evaluation_right_adjoint-map-comp Y)
-            $₁ f'
-  evaluation_right_adjoint-naturality {X} {Y} f X' Y' f' = in_eq (
-      Limits.Pi.hom_ext _ _ λ b.
-        Category.assoc _ _ _
-        ∙ ap (◌≫◌ _) (
-            limit-lift-π
-              (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : Y' ⟶⟨ 𝒞 ⟩ c). X)
-                λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
-              (Discrete.mk b))
-        ∙ limit-lift-π_assoc
-            (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X' ⟶⟨ 𝒞 ⟩ c). X)
-              λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) (f' ≫ g))
-            (Discrete.mk b) f
-        ∙ sym (
-            Category.assoc _ _ _
-            ∙ ap (◌≫◌ _) (
-                limit-lift-π
-                  (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X' ⟶⟨ 𝒞 ⟩ c). Y)
-                    λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. Y) (f' ≫ g))
-                  (Discrete.mk b))
-            ∙ limit-lift-π
-                (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X' ⟶⟨ 𝒞 ⟩ c). X)
-                  λ (g : X' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
-                (Discrete.mk (f' ≫ b))))
+    -- If the unit of an adjunction is an isomorphism, then one has an isomorphism `L ⋙ R ⋙ L ≅ L`.
+    unfoldable pub whisker_left_l_counit_iso_of_is_iso_unit : ⦃isoh : IsIso h.unit⦄ → L ⋙ R ⋙ L ≅ᶠ L
+    whisker_left_l_counit_iso_of_is_iso_unit =
+        Iso.symm (Functor.associator L R L)
+        ≪≫ Functor.iso_whisker_right (Iso.symm (as_iso h.unit)) L
+        ≪≫ Functor.left_unitor L
 
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  -- The right adjoint of evaluation.
-  abbrev pub evaluation_right_adjoint {κ μ ν} :
-      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
-      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
-      → 𝒟 ⥤ 𝒞 ⥤ᶜ 𝒟
-  evaluation_right_adjoint 𝒞 {D} 𝒟 c =
-      let instance i𝒞 = 𝒞 in
-      let instance i𝒟 = 𝒟 in
-      record {
-        obj = λ d. record {
-          obj = λ t. ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). d;
-          map = λ _ Y f. Limits.Pi.lift λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f ≫ g);
-          map_id' =
-              unfold law in
-              λ X. in_eq (simp (λ (g : X ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.id_comp' X c g), Limits.Pi.lift-π));
-          map_comp' =
-              unfold law in
-              λ X Y Z f g.
-                simp (λ (g' : Z ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.assoc' X Y Z c f g g'))
-                  (in_eq (
-                    Limits.Pi.hom_ext _ _ λ (_ : Z ⟶⟨ 𝒞 ⟩ c). simp (limit-lift-π, Category.assoc)));
-        };
-        map = λ X _ f. ⇑ (record {
-          app = λ x. Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f;
-          naturality' = enc (evaluation_right_adjoint-naturality ⦃𝒞 = 𝒞⦄ D c f);
-        });
-        map_id' =
-            unfold law in
-            λ X. in_eq (NatTrans.ext' (
-                fun_ext λ x. Limits.Pi.hom_ext _ _ λ g.
-                  simp (NatTrans.id-app, limit-lift-π, Category.comp-id, Category.id-comp) refl));
-        map_comp' =
-            unfold CategoryStruct-comp in
-            let lπ : (x : C) (P W : D) (p : x ⟶⟨ 𝒞 ⟩ c → P ⟶⟨ 𝒟 ⟩ W) (b : x ⟶⟨ 𝒞 ⟩ c)
-                → Limits.Pi.lift p ≫ Limits.Pi.π 𝒟 (λ _. W) b ≡ p b =
-              λ x P W p b.
-                limit-lift-π {F = Discrete.functor 𝒟 λ (_ : x ⟶⟨ 𝒞 ⟩ c). W} (Fan.mk P p)
-                  (Discrete.mk b) in
-            λ X Y Z f g. in_eq (NatTrans.ext' (
-                fun_ext λ x. Limits.Pi.hom_ext _ _ λ b.
-                  lπ x _ Z (λ h. Limits.Pi.π 𝒟 (λ _. X) h ≫ f ≫ g) b
-                  ∙ sym (
-                      Category.assoc _ _ _
-                      ∙ ap
-                          (λ t.
-                            Limits.Pi.lift (λ (h : x ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) h ≫ f) ≫ t)
-                          (lπ x _ Z (λ h. Limits.Pi.π 𝒟 (λ _. Y) h ≫ g) b)
-                      ∙ sym (Category.assoc _ _ _)
-                      ∙ ap (λ t. t ≫ g) (lπ x _ Y (λ h. Limits.Pi.π 𝒟 (λ _. X) h ≫ f) b)
-                      ∙ Category.assoc _ _ _)));
-      }
+    pub whisker_left_l_counit_iso_of_is_iso_unit-inv-app : ⦃isoh : IsIso h.unit⦄ (X : C)
+        → (⇓ whisker_left_l_counit_iso_of_is_iso_unit.inv).app X ≡ L $₁ (⇓ h.unit).app X
+    unfolding whisker_left_l_counit_iso_of_is_iso_unit CategoryStruct-comp
+    whisker_left_l_counit_iso_of_is_iso_unit-inv-app X = simp (Category.comp-id, Category.id-comp)
 
-  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
-    pub evaluation_right_adjoint-obj-obj : (d : D) (t : C)
-        → ((evaluation_right_adjoint 𝒞 𝒟 c).obj d).obj t ≡ ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). d
-    evaluation_right_adjoint-obj-obj d t = refl
+    -- If the counit of an adjunction is an isomorphism, then its inverse on the image of R is given
+    -- by R whiskered with the unit.
+    pub inv-counit-map : {X : D} ⦃isohX : IsIso ((⇓ h.counit).app X)⦄
+        → CategoryTheory.inv
+            (R $₁ (⇓ h.counit).app X)
+            ⦃I = Functor.map_is_iso R ((⇓ h.counit).app X)⦄
+          ≡ (⇓ h.unit).app (R.obj X)
+    inv-counit-map = search (right_triangle_components, IsIso.inv-eq_of_inv-hom-id)
 
-    pub evaluation_right_adjoint-obj-map : (d : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (evaluation_right_adjoint 𝒞 𝒟 c).obj d $₁ f
-          ≡ Limits.Pi.lift λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f ≫ g)
-    evaluation_right_adjoint-obj-map d f = refl
+    -- If the counit of an adjunction is an isomorphism, then one has an isomorphism
+    -- `(R ⋙ L ⋙ R) ≅ R`.
+    unfoldable pub whisker_left_r_unit_iso_of_is_iso_counit :
+        ⦃isoh : IsIso h.counit⦄ → R ⋙ L ⋙ R ≅ᶠ R
+    whisker_left_r_unit_iso_of_is_iso_counit =
+        Iso.symm (Functor.associator R L R)
+        ≪≫ Functor.iso_whisker_right (as_iso h.counit) R
+        ≪≫ Functor.left_unitor R
 
-    pub evaluation_right_adjoint-map-app : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) (x : C)
-        → (⇓ (evaluation_right_adjoint 𝒞 𝒟 c $₁ f)).app x
-          ≡ Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f
-    evaluation_right_adjoint-map-app f x = refl
+  pub whisker_left_l_counit_iso_of_is_iso_unit-hom-app {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) ⦃isoh : IsIso h.unit⦄ (X : C)
+      → (⇓ (whisker_left_l_counit_iso_of_is_iso_unit h).hom).app X ≡ (⇓ h.counit).app (L.obj X)
+  unfolding whisker_left_l_counit_iso_of_is_iso_unit
+  whisker_left_l_counit_iso_of_is_iso_unit-hom-app {L} h X =
+      unfold CategoryStruct-comp in
+      rw (Category.id-comp, Category.comp-id, NatIso.IsIso-inv-app h.unit, Functor.map-inv L)
+        let e : CategoryTheory.inv (L $₁ (⇓ h.unit).app X)
+                ⦃I = Functor.map_is_iso L _ ⦃isof = NatIso.is_iso_app_of_is_iso h.unit X⦄⦄
+              ≡ _ =
+            inv-map-unit h ⦃isohX = NatIso.is_iso_app_of_is_iso h.unit X⦄ in
+          e
 
-    pub evaluation_adjunction_left-naturality :
-        (F : 𝒞 ⥤ 𝒟) (d : D) (f : ((evaluation 𝒞 𝒟).obj c).obj F ⟶⟨ 𝒟 ⟩ d) (X Y : C)
-        (f' : X ⟶⟨ 𝒞 ⟩ Y)
-        → F $₁ f' ≫ Limits.Pi.lift (λ (g : Y ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f)
-          ≐ Limits.Pi.lift (λ (g : X ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f)
-            ≫ (evaluation_right_adjoint 𝒞 𝒟 c).obj d $₁ f'
-    evaluation_adjunction_left-naturality F d f X Y f' = in_eq (
-        Limits.Pi.hom_ext _ _ λ b.
-          Category.assoc _ _ _
-          ∙ ap (F $₁ f' ≫◌)
-              (limit-lift-π (Fan.mk (F.obj Y) λ (g : Y ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f) (Discrete.mk b))
-          ∙ sym (Category.assoc _ _ _)
-          ∙ ap (◌≫ f) (sym (Functor.map-comp F f' b))
-          ∙ sym (
-              limit-lift-π (Fan.mk (F.obj X) λ (g : X ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f) (Discrete.mk (f' ≫ b)))
-          ∙ ap (Limits.Pi.lift (λ (g : X ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f) ≫◌) (
-              sym (
-                limit-lift-π
-                  (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X ⟶⟨ 𝒞 ⟩ c). d)
-                    λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f' ≫ g))
-                  (Discrete.mk b)))
-          ∙ sym (Category.assoc _ _ _))
+  pub whisker_left_r_unit_iso_of_is_iso_counit-inv-app {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) ⦃isoh : IsIso h.counit⦄ (X : D)
+      → (⇓ (whisker_left_r_unit_iso_of_is_iso_counit h).inv).app X ≡ (⇓ h.unit).app (R.obj X)
+  unfolding whisker_left_r_unit_iso_of_is_iso_counit
+  whisker_left_r_unit_iso_of_is_iso_counit-inv-app {R} h X =
+      unfold CategoryStruct-comp in
+      rw (Category.id-comp, Category.comp-id, NatIso.IsIso-inv-app h.counit, Functor.map-inv R)
+        let e : CategoryTheory.inv (R $₁ (⇓ h.counit).app X)
+                ⦃I = Functor.map_is_iso R _ ⦃isof = NatIso.is_iso_app_of_is_iso h.counit X⦄⦄
+              ≡ _ =
+            inv-counit-map h ⦃isohX = NatIso.is_iso_app_of_is_iso h.counit X⦄ in
+          e
 
-  -- The adjunction showing that evaluation is a left adjoint.
-  unfoldable pub evaluation_adjunction_left {κ μ ν} :
-      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
-      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
-      → (evaluation 𝒞 𝒟).obj c ⊣ evaluation_right_adjoint 𝒞 𝒟 c
-  unfolding CategoryStruct-comp DFunLike.coe
-  evaluation_adjunction_left 𝒞 {D} 𝒟 c =
-      let instance i𝒞 = 𝒞 in
-      let instance i𝒟 = 𝒟 in
-      Adjunction.mk_of_hom_equiv (record {
-        hom_equiv = λ F d.
-            Equiv.mk
-              (λ f. ⇑ (record {
-                app = λ x. Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f;
-                naturality' = enc (evaluation_adjunction_left-naturality D c F d f);
-              }))
-              (λ f. (⇓ f).app c ≫ Limits.Pi.π 𝒟 (λ _. d) (𝟙⟨ 𝒞 ⟩ c))
-              (in_all λ _. in_eq (
-                simp (limit-lift-π, Functor.map-id {C = C} {D = D},
-                  Category.id-comp {obj = D} {X = F.obj c} {Y = d})))
-              let πl : (x : C) (W P : D) (p : x ⟶⟨ 𝒞 ⟩ c → P ⟶⟨ 𝒟 ⟩ W) (b : x ⟶⟨ 𝒞 ⟩ c)
-                    → Limits.Pi.lift p ≫ Limits.Pi.π 𝒟 (λ _. W) b ≡ p b =
-                  λ x W P p b. limit-lift-π ⦃limitF = _⦄ (Fan.mk P p) (Discrete.mk b) in
-                in_all λ f. in_eq (NatTrans.ext' (
-                    fun_ext λ x. Limits.Pi.hom_ext ⦃prof = _⦄ _ _ λ g.
-                      πl x d _ _ g
-                      ∙ NatTrans.naturality_assoc (⇓ f) g _
-                      ∙ ap ((⇓ f).app x ≫◌) (
-                          πl c d _ _ (𝟙⟨ 𝒞 ⟩ c) ∙ ap (Limits.Pi.π 𝒟 λ _. d) (Category.comp-id g))));
-        hom_equiv_naturality_left_symm' = λ _ _ Y f g.
-            in_eq (Category.assoc ((⇓ f).app c) ((⇓ g).app c) (Limits.Pi.π 𝒟 (λ _. Y) (𝟙⟨ 𝒞 ⟩ c)));
-        hom_equiv_naturality_right' =
-            let πl : (x : C) (W P : D) (p : x ⟶⟨ 𝒞 ⟩ c → P ⟶⟨ 𝒟 ⟩ W) (b : x ⟶⟨ 𝒞 ⟩ c)
-                → Limits.Pi.lift p ≫ Limits.Pi.π 𝒟 (λ _. W) b ≡ p b =
-              λ x W P p b. limit-lift-π (Fan.mk P p) (Discrete.mk b) in
-            λ X Y Y' f g. in_eq (NatTrans.ext' (
-                fun_ext λ x. Limits.Pi.hom_ext ⦃prof = _⦄ _ _ λ b.
-                  πl x Y' _ (λ h. X $₁ h ≫ (f ≫ g)) b
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ ap (◌≫ g) (sym (πl x Y _ (λ h. X $₁ h ≫ f) b))
-                  ∙ Category.assoc _ _ _
-                  ∙ ap
-                      (limit-lift (Discrete.functor 𝒟 λ x''. Y) (Fan.mk (X.obj x) λ h. (X $₁ h) ≫ f)
-                        ≫◌)
-                      (sym (πl x Y' _ (λ h. Limits.Pi.π 𝒟 (λ _. Y) h ≫ g) b))
-                  ∙ sym (Category.assoc _ _ _)));
-      })
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) where
+    pub whisker_left_r_unit_iso_of_is_iso_counit-hom-app : ⦃isoh : IsIso h.counit⦄ (X : D)
+        → (⇓ (whisker_left_r_unit_iso_of_is_iso_counit h).hom).app X ≡ R $₁ (⇓ h.counit).app X
+    unfolding whisker_left_r_unit_iso_of_is_iso_counit CategoryStruct-comp
+    whisker_left_r_unit_iso_of_is_iso_counit-hom-app X = simp (Category.comp-id, Category.id-comp)
 
-  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
-    pub evaluation_adjunction_left-counit-app : (Y : D)
-        → (⇓ (evaluation_adjunction_left 𝒞 𝒟 c).counit).app Y ≡ Limits.Pi.π 𝒟 (λ _. Y) (𝟙⟨ 𝒞 ⟩ c)
-    unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv CategoryStruct-id evaluation_adjunction_left
-    evaluation_adjunction_left-counit-app Y = simp Category.id-comp refl
+    -- If each component of the unit is a monomorphism, then the left adjoint is faithful.
+    pub Faithful-L_of_Mono-unit-app :
+        ⦃monoh : (X : C) → Mono ((⇓ h.unit).app X)⦄ → Functor.Faithful L
+    unfolding Injectiveᵖ
+    Faithful-L_of_Mono-unit-app ⦃monoh⦄ = Functor.Faithful.mk λ X Y. enc (inj X Y)
+      where
+        inj : (X Y : C) (f g : X ⟶⟨ 𝒞 ⟩ Y) → L $₁ f ≡ L $₁ g → f ≡ g
+        inj X Y f g hfg = Mono.right_cancellation ⦃i = monoh Y⦄ f g (
+            out_eq (
+              Equiv.injective (Equiv.symm (hom_equiv h X (L.obj Y)))
+              ⬝ _
+              ⬝ _
+              ⬝ in_eq (
+                  simp (hom_equiv-counit h, Functor.map-comp L, Category.assoc,
+                      left_triangle_components h, Category.comp-id)
+                    hfg)))
 
-    pub evaluation_adjunction_left-unit-app-app : (X : 𝒞 ⥤ 𝒟) (x : C)
-        → (⇓ ((⇓ (evaluation_adjunction_left 𝒞 𝒟 c).unit).app X)).app x
-          ≡ Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). X $₁ g
-    unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv DFunLike.coe evaluation_adjunction_left
-    evaluation_adjunction_left-unit-app-app X x =
-        simp (Category.comp-id {obj = D} {X = X.obj x} {Y = X.obj c}) refl
+    -- If each component of the unit is a split epimorphism, then the left adjoint is full.
+    pub Full-L_of_IsSplitEpi-unit-app :
+        ⦃seh : (X : C) → IsSplitEpi ((⇓ h.unit).app X)⦄ → Functor.Full L
+    unfolding Surjectiveᵖ
+    Full-L_of_IsSplitEpi-unit-app = Functor.Full.mk λ X Y. enc (sur X Y)
+      where
+        sur : (X Y : C) (f : L.obj X ⟶⟨ 𝒟 ⟩ L.obj Y) → ∥ ((a : X ⟶⟨ 𝒞 ⟩ Y) × L $₁ a ≡ f) ∥₁
+        sur X Y f =
+            let key : L $₁ CategoryTheory.section_ ((⇓ h.unit).app Y) ≡ (⇓ h.counit).app (L.obj Y) =
+              sym (Category.comp-id _)
+              ∙ rw (← left_triangle_components h Y, ← Category.assoc, ← Functor.map-comp,
+                    IsSplitEpi.id ((⇓ h.unit).app Y), Functor.map-id, Category.id-comp)
+                  refl in
+            ∣ (⟦ hom_equiv h X (L.obj Y) ⟧ f ≫ CategoryTheory.section_ ((⇓ h.unit).app Y),
+              rw (hom_equiv-unit h, Functor.map-comp, Functor.map-comp, key, Category.assoc,
+                  counit_naturality h, left_triangle_components_assoc h)
+                refl) ∣₁
 
-    pub evaluation_is_left_adjoint : Functor.IsLeftAdjoint ((evaluation 𝒞 𝒟).obj c)
-    evaluation_is_left_adjoint =
-        Functor.IsLeftAdjoint.mk (in_ex _ (Nonempty.intro (evaluation_adjunction_left _ _ c)))
+    -- If the unit is an isomorphism, then the left adjoint is fully faithful.
+    unfoldable pub fully_faithful_l_of_is_iso_unit : ⦃isoh : IsIso h.unit⦄ → Functor.FullyFaithful L
+    fully_faithful_l_of_is_iso_unit = record {
+      preimage = λ x Y f.
+          ⟦ hom_equiv h x (L.obj Y) ⟧ f
+          ≫ CategoryTheory.inv ((⇓ h.unit).app Y) ⦃I = NatIso.is_iso_app_of_is_iso h.unit Y⦄;
+      map_preimage' = λ X Y.
+          let instance iY : IsIso ((⇓ h.unit).app Y) = NatIso.is_iso_app_of_is_iso h.unit Y in
+          λ f. in_eq (
+            (λ i. L.map X Y (
+              (⟦ hom_equiv h X (L.obj Y) ⟧ f ≫ CategoryTheory.inv ((⇓ h.unit).app Y)
+                  ≡⟨ (λ i.
+                      hom_equiv-unit h X (L.obj Y) f i ≫ CategoryTheory.inv ((⇓ h.unit).app Y)) ⟩
+                    ((⇓ h.unit).app X ≫ R $₁ f) ≫ CategoryTheory.inv ((⇓ h.unit).app Y)
+                  ≡⟨ Category.assoc ((⇓ h.unit).app X) (R $₁ f)
+                      (CategoryTheory.inv ((⇓ h.unit).app Y)) ⟩
+                    (⇓ h.unit).app X ≫ R $₁ f ≫ CategoryTheory.inv ((⇓ h.unit).app Y) ∎)
+                i))
+            ∙ Functor.map-comp L ((⇓ h.unit).app X) (R $₁ f ≫ CategoryTheory.inv ((⇓ h.unit).app Y))
+            ∙ ◌∙◌
+                {a = L $₁ (⇓ h.unit).app X ≫ L $₁ (R $₁ f ≫ CategoryTheory.inv ((⇓ h.unit).app Y))}
+                (λ i.
+                  L $₁ (⇓ h.unit).app X
+                  ≫ (Functor.map-comp L (R $₁ f) (CategoryTheory.inv ((⇓ h.unit).app Y))
+                        ∙ ◌∙◌ {a = L $₁ R $₁ f ≫ L $₁ CategoryTheory.inv ((⇓ h.unit).app Y)}
+                            (λ i.
+                              L $₁ R $₁ f
+                              ≫ (Functor.map-inv L ((⇓ h.unit).app Y) ∙ inv-map-unit h) i)
+                            (counit_naturality h f))
+                      i)
+                (left_triangle_components_assoc h X f));
+      preimage_map' = λ _ _ _. in_eq (
+          simp
+            (hom_equiv-unit, unit_naturality, Category.assoc, IsIso.hom-inv-id, Category.comp-id));
+    }
 
-pub mod NatTrans where
-  -- See also the file `mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono`
-  -- for a similar result under a `HasPushouts` assumption.
-  pub Epi-iff_Epi-app' {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ {F G : 𝒞 ⥤ 𝒟}
-      (η : F ⟹ G)
-      → Epi η ↔ ((c : C) → Epi ((⇓ η).app c))
-  Epi-iff_Epi-app' ⦃𝒞⦄ D ⦃𝒟⦄ η =
-      (λ h c.
-          let instance ic = evaluation_is_left_adjoint ⦃𝒞 = 𝒞⦄ D ⦃𝒟 = 𝒟⦄ c in
-          Functor.map_epi ((evaluation 𝒞 𝒟).obj c) η ⦃epif = h⦄,
-        λ a. Epi-of_Epi-app η ⦃epiα = a⦄)
+    -- If each component of the counit is an epimorphism, then the right adjoint is faithful.
+    pub Faithful-R_of_Epi-counit-app :
+        ⦃epih : (X : D) → Epi ((⇓ h.counit).app X)⦄ → Functor.Faithful R
+    unfolding Injectiveᵖ
+    Faithful-R_of_Epi-counit-app ⦃epih⦄ = Functor.Faithful.mk λ X Y. enc (inj X Y)
+      where
+        inj : (X Y : D) (f g : X ⟶⟨ 𝒟 ⟩ Y) → R $₁ f ≡ R $₁ g → f ≡ g
+        inj X Y f g hfg = Epi.left_cancellation ⦃i = epih X⦄ f g (
+            out_eq (
+              Equiv.injective (hom_equiv h (R.obj X) Y)
+              ⬝ _
+              ⬝ _
+              ⬝ in_eq (
+                  simp (hom_equiv-unit h, Functor.map-comp R, right_triangle_components_assoc h)
+                    hfg)))
+
+    -- If each component of the counit is a split monomorphism, then the right adjoint is full.
+    pub Full-R_of_IsSplitMono-counit-app :
+        ⦃smh : (X : D) → IsSplitMono ((⇓ h.counit).app X)⦄ → Functor.Full R
+    unfolding Surjectiveᵖ
+    Full-R_of_IsSplitMono-counit-app = Functor.Full.mk λ X Y. enc (sur X Y)
+      where
+        sur : (X Y : D) (f : R.obj X ⟶⟨ 𝒞 ⟩ R.obj Y) → ∥ ((a : X ⟶⟨ 𝒟 ⟩ Y) × R $₁ a ≡ f) ∥₁
+        sur X Y f =
+            let key : R $₁ CategoryTheory.retraction ((⇓ h.counit).app X)
+                ≡ (⇓ h.unit).app (R.obj X) =
+              rw (← Category.id-comp (R $₁ CategoryTheory.retraction ((⇓ h.counit).app X)),
+                  ← right_triangle_components h X, Category.assoc, ← Functor.map-comp,
+                  IsSplitMono.id ((⇓ h.counit).app X), Functor.map-id, Category.comp-id)
+                refl in
+            ∣ (CategoryTheory.retraction ((⇓ h.counit).app X)
+                ≫ ⟦ Equiv.symm (hom_equiv h (R.obj X) Y) ⟧ f,
+              rw (hom_equiv-counit h, Functor.map-comp, Functor.map-comp, key,
+                  unit_naturality_assoc h, right_triangle_components h, Category.comp-id)
+                refl) ∣₁
+
+    -- If the counit is an isomorphism, then the right adjoint is fully faithful.
+    unfoldable pub fully_faithful_r_of_is_iso_counit :
+        ⦃isoh : IsIso h.counit⦄ → Functor.FullyFaithful R
+    fully_faithful_r_of_is_iso_counit = record {
+      preimage = λ X Y f.
+          CategoryTheory.inv ((⇓ h.counit).app X) ⦃I = NatIso.is_iso_app_of_is_iso h.counit X⦄
+          ≫ ⟦ Equiv.symm (hom_equiv h (R.obj X) Y) ⟧ f;
+      map_preimage' = λ X.
+          let instance iX : IsIso ((⇓ h.counit).app X) = NatIso.is_iso_app_of_is_iso h.counit X in
+          λ Y f. in_eq (
+            (λ i.
+              R.map X Y
+                (CategoryTheory.inv ((⇓ h.counit).app X) ≫ hom_equiv-counit h (R.obj X) Y f i))
+            ∙ Functor.map-comp R (CategoryTheory.inv ((⇓ h.counit).app X))
+                (L $₁ f ≫ (⇓ h.counit).app Y)
+            ∙ ◌∙◌
+                {a = R $₁ CategoryTheory.inv ((⇓ h.counit).app X)
+                  ≫ R $₁ (L $₁ f ≫ (⇓ h.counit).app Y)}
+                (λ i.
+                  (Functor.map-inv R ((⇓ h.counit).app X) ∙ inv-counit-map h) i
+                  ≫ Functor.map-comp R (L $₁ f) ((⇓ h.counit).app Y) i)
+                (unit_naturality_assoc h f (R $₁ (⇓ h.counit).app Y)
+                  ∙ ap (◌≫◌ {Z = R.obj Y} f) (right_triangle_components h Y)
+                  ∙ Category.comp-id f));
+      preimage_map' =
+          λ _ _ _. in_eq (simp (hom_equiv-counit, counit_naturality, IsIso.inv-hom-id_assoc));
+    }
+
+    pub whisker_left_counit_iso_of_l_fully_faithful :
+        ⦃fullL : Functor.Full L⦄ ⦃faiL : Functor.Faithful L⦄
+        → IsIso (Functor.whisker_left L h.counit)
+    whisker_left_counit_iso_of_l_fully_faithful =
+        let instance i1 = unit_is_iso_of_l_fully_faithful h in
+        let instance i2 = Functor.is_iso_whisker_right h.unit L in
+        let a = Functor.associator L R L in
+        let e = (IsIso.eq-inv-comp (Functor.whisker_right h.unit L)).1 (left_triangle h) in
+        subst⁻¹ IsIso
+          (sym (Iso.inv-hom-id_assoc a (Functor.whisker_left L h.counit)) ∙ ap (a.inv ≫◌) e)
+          (IsIso.comp_is_iso ⦃isof = Iso.is_iso_inv a⦄
+            ⦃isoh = IsIso.comp_is_iso
+              ⦃isoh = IsIso.comp_is_iso ⦃isof = Iso.is_iso_hom (Functor.left_unitor L)⦄
+                ⦃isoh = Iso.is_iso_inv (Functor.right_unitor L)⦄⦄⦄)
+
+    pub whisker_right_counit_iso_of_l_fully_faithful :
+        ⦃fullL : Functor.Full L⦄ ⦃faiL : Functor.Faithful L⦄
+        → IsIso (Functor.whisker_right h.counit R)
+    whisker_right_counit_iso_of_l_fully_faithful =
+        let instance i1 = unit_is_iso_of_l_fully_faithful h in
+        let instance i2 = Functor.is_iso_whisker_left R h.unit in
+        let e =
+          (Iso.inv-comp-eq (Functor.associator R L R)).0
+            ((IsIso.eq-inv-comp (Functor.whisker_left R h.unit)).1 (right_triangle h)) in
+        subst⁻¹ IsIso e (
+          IsIso.comp_is_iso ⦃isof = Iso.is_iso_hom (Functor.associator R L R)⦄
+            ⦃isoh = IsIso.comp_is_iso
+              ⦃isoh = IsIso.comp_is_iso ⦃isof = Iso.is_iso_hom (Functor.right_unitor R)⦄
+                ⦃isoh = Iso.is_iso_inv (Functor.left_unitor R)⦄⦄⦄)
+
+    pub whisker_left_unit_iso_of_r_fully_faithful :
+        ⦃fullR : Functor.Full R⦄ ⦃faiR : Functor.Faithful R⦄ → IsIso (Functor.whisker_left R h.unit)
+    whisker_left_unit_iso_of_r_fully_faithful =
+        let instance ifaiR = counit_is_iso_of_r_fully_faithful h in
+        let instance iR = Iso.is_iso_inv (Functor.associator R L R) in
+        let instance ifaiR' = Functor.is_iso_whisker_right h.counit R in
+        let instance iR'' = Iso.is_iso_inv (Functor.left_unitor R) in
+        let this = right_triangle h in rw ((IsIso.eq-comp-inv _).1 this) IsIso.comp_is_iso
+
+    pub whisker_right_unit_iso_of_r_fully_faithful :
+        ⦃fullR : Functor.Full R⦄ ⦃faiR : Functor.Faithful R⦄
+        → IsIso (Functor.whisker_right h.unit L)
+    whisker_right_unit_iso_of_r_fully_faithful =
+        let instance ifaiR = counit_is_iso_of_r_fully_faithful h in
+        let instance iR = Iso.is_iso_hom (Functor.associator L R L) in
+        let instance ifaiR' = Functor.is_iso_whisker_left L h.counit in
+        let instance iL' = Iso.is_iso_inv (Functor.right_unitor L) in
+        let this = left_triangle h in rw ((IsIso.eq-comp-inv _).1 this) IsIso.comp_is_iso
+
+    pub is_iso_app_counit_obj : ⦃faiL : Functor.Faithful L⦄ ⦃fullL : Functor.Full L⦄ {Y : C}
+        → IsIso ((⇓ h.counit).app (L.obj Y))
+    is_iso_app_counit_obj {Y} =
+        IsIso.of_hom-comp-eq-id (L $₁ (⇓ h.unit).app Y)
+          ⦃isog = Functor.map_is_iso L ((⇓ h.unit).app Y) ⦃isof = is_iso_app_unit h Y⦄⦄
+          (left_triangle_components h Y)
+
+    pub is_iso_map_app_counit : ⦃faiL : Functor.Faithful L⦄ ⦃fullL : Functor.Full L⦄ {Y : D}
+        → IsIso (R $₁ (⇓ h.counit).app Y)
+    is_iso_map_app_counit =
+        grind (is_iso_app_unit, right_triangle_components, IsIso.of_hom-comp-eq-id)
+
+    pub IsIso-counit-app_iff_mem-ess_image :
+        ⦃faiL : Functor.Faithful L⦄ ⦃fullL : Functor.Full L⦄ {X : D}
+        → IsIso ((⇓ h.counit).app X) ↔ El (Functor.ess_image L X)
+    unfolding Functor.ess_image
+    IsIso-counit-app_iff_mem-ess_image {X} =
+        (λ i. in_ex (R.obj X) (Nonempty.intro (as_iso ((⇓ h.counit).app X) ⦃isof = i⦄)),
+          λ e. obtain (out_ex e) λ Y ne.
+            nonempty_elim ne
+              λ i. (NatTrans.IsIso-app_iff_of_iso h.counit i).0 is_iso_app_counit_obj)
+
+    pub mem-ess_image_of_counit-IsIso :
+        (A : D) ⦃isohA : IsIso ((⇓ h.counit).app A)⦄ → El (Functor.ess_image L A)
+    unfolding Functor.ess_image ∃ᵖ
+    mem-ess_image_of_counit-IsIso A = in_ex (R.obj A) (Nonempty.intro (as_iso ((⇓ h.counit).app A)))
+
+    pub IsIso-counit-app_of_iso :
+        ⦃faiL : Functor.Faithful L⦄ ⦃fullL : Functor.Full L⦄ {X : D} {Y : C} (e : X ≅⟨ 𝒟 ⟩ L.obj Y)
+        → IsIso ((⇓ h.counit).app X)
+    unfolding Functor.ess_image
+    IsIso-counit-app_of_iso {Y} e =
+        (IsIso-counit-app_iff_mem-ess_image).1 (in_ex Y (Nonempty.intro (Iso.symm e)))
+
+    pub is_iso_app_unit_obj : ⦃faiR : Functor.Faithful R⦄ ⦃fullR : Functor.Full R⦄ {Y : D}
+        → IsIso ((⇓ h.unit).app (R.obj Y))
+    is_iso_app_unit_obj {Y} =
+        IsIso.of_comp-hom-eq-id (R $₁ (⇓ h.counit).app Y)
+          ⦃isog = Functor.map_is_iso R ((⇓ h.counit).app Y) ⦃isof = is_iso_app_counit h Y⦄⦄
+          (right_triangle_components h Y)
+
+    pub is_iso_map_app_unit :
+        ⦃faiR : Functor.Faithful R⦄ ⦃fullR : Functor.Full R⦄ {X : C} → IsIso (L $₁ (⇓ h.unit).app X)
+    is_iso_map_app_unit =
+        grind (is_iso_app_counit, left_triangle_components, IsIso.of_comp-hom-eq-id)
+
+    pub IsIso-unit-app_iff_mem-ess_image :
+        ⦃faiR : Functor.Faithful R⦄ ⦃fullR : Functor.Full R⦄ {Y : C}
+        → IsIso ((⇓ h.unit).app Y) ↔ El (Functor.ess_image R Y)
+    unfolding Functor.ess_image
+    IsIso-unit-app_iff_mem-ess_image {Y} =
+        (λ i. in_ex (L.obj Y) (Nonempty.intro (Iso.symm (as_iso ((⇓ h.unit).app Y) ⦃isof = i⦄))),
+          λ hm. obtain (dec {P = ∥ ((Z : D) × El (Nonemptyᵖ (R.obj Z ≅⟨ 𝒞 ⟩ Y))) ∥₁} hm) λ Z ne.
+            nonempty_elim ne λ i. (NatTrans.IsIso-app_iff_of_iso h.unit i).0 is_iso_app_unit_obj)
+
+    -- If η_A is an isomorphism, then `A` is in the essential image of `R`.
+    pub mem-ess_image_of_unit-IsIso :
+        (A : C) ⦃isohA : IsIso ((⇓ h.unit).app A)⦄ → El (Functor.ess_image R A)
+    unfolding Functor.ess_image
+    mem-ess_image_of_unit-IsIso A =
+        in_ex (L.obj A) (Nonempty.intro (Iso.symm (as_iso ((⇓ h.unit).app A))))
+
+    pub IsIso-unit-app_of_iso :
+        ⦃faiR : Functor.Faithful R⦄ ⦃fullR : Functor.Full R⦄ {X : D} {Y : C} (e : Y ≅⟨ 𝒞 ⟩ R.obj X)
+        → IsIso ((⇓ h.unit).app Y)
+    unfolding Functor.ess_image
+    IsIso-unit-app_of_iso {X} e =
+        (IsIso-unit-app_iff_mem-ess_image).1 (in_ex X (Nonempty.intro (Iso.symm e)))
+
+    pub is_iso_functor_unit : ⦃equR : Functor.IsEquivalence R⦄ → IsIso h.unit
+    is_iso_functor_unit =
+        NatIso.IsIso-of_IsIso-app h.unit
+          ⦃isoα = λ Y. IsIso-unit-app_of_iso (Iso.symm (Functor.obj_obj_preimage_iso R Y))⦄
+
+    pub is_iso_functor_counit : ⦃equL : Functor.IsEquivalence L⦄ → IsIso h.counit
+    is_iso_functor_counit =
+        NatIso.IsIso-of_IsIso-app h.counit
+          ⦃isoα = λ X. IsIso-counit-app_of_iso (Iso.symm (Functor.obj_obj_preimage_iso L X))⦄
+
+    pub IsEquivalence-left_of_IsEquivalence_right :
+        ⦃equR : Functor.IsEquivalence R⦄ → Functor.IsEquivalence L
+    IsEquivalence-left_of_IsEquivalence_right = Equivalence.is_equivalence_functor (
+        to_equivalence h ⦃h = NatIso.is_iso_app_of_is_iso h.unit ⦃isoα = is_iso_functor_unit⦄⦄
+          ⦃h' = is_iso_app_counit h⦄)
+
+    pub IsEquivalence-right_of_IsEquivalence_left :
+        ⦃equL : Functor.IsEquivalence L⦄ → Functor.IsEquivalence R
+    IsEquivalence-right_of_IsEquivalence_left = Equivalence.is_equivalence_inverse (
+        to_equivalence h ⦃h = is_iso_app_unit h⦄
+          ⦃h' = NatIso.is_iso_app_of_is_iso h.counit ⦃isoα = is_iso_functor_counit⦄⦄)
+
+    pub is_iso_unit_of_is_equivalence : ⦃equL : Functor.IsEquivalence L⦄ → IsIso h.unit
+    is_iso_unit_of_is_equivalence =
+        is_iso_functor_unit ⦃equR = IsEquivalence-right_of_IsEquivalence_left⦄
+
+    pub is_iso_counit_of_is_equivalence : ⦃equR : Functor.IsEquivalence R⦄ → IsIso h.counit
+    is_iso_counit_of_is_equivalence =
+        is_iso_functor_counit ⦃equL = IsEquivalence-left_of_IsEquivalence_right⦄
+
+  pub IsIso-map-unit_of_IsLeftAdjoint-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) {E : Type ℓ₅} ⦃cE : Coded E⦄
+      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {T : 𝒞 ⥤ ℰ} {S : ℰ ⥤ 𝒟} {X : C} (adj2 : T ⊣ S ⋙ R)
+      ⦃faiR : Functor.Faithful R⦄ ⦃fullR : Functor.Full R⦄
+      → IsIso (T $₁ (⇓ h.unit).app X)
+  unfolding hom_equiv DFunLike.coe Equiv.trans Functor.FullyFaithful.hom_equiv
+  IsIso-map-unit_of_IsLeftAdjoint-comp {L} {R} h {S} {X} adj2 =
+      let FF = Functor.FullyFaithful.of_fully_faithful R in
+      IsIso.of_coyoneda-map-Bijective _ λ Z.
+        let e = Equiv.trans (hom_equiv adj2 (R.obj (L.obj X)) Z) (
+          Equiv.trans (Equiv.symm (Functor.FullyFaithful.hom_equiv FF))
+            (Equiv.trans (hom_equiv h X (S.obj Z)) (Equiv.symm (hom_equiv adj2 X Z)))) in
+        subst Bijective
+          (fun_ext λ x. rw (Functor.FullyFaithful.map-preimage FF, Functor.map-comp,
+            Functor.map-comp, Category.assoc, Category.assoc, counit_naturality adj2,
+            left_triangle_components_assoc adj2))
+          (Equiv.bijective e)
 
 -- ── rulesets
-pub ruleset simps = (evaluation_adjunction_right-unit-app, evaluation_adjunction_left-counit-app,
-    evaluation_adjunction_left-unit-app-app, evaluation_adjunction_right-counit-app-app)
+pub ruleset unmarked = (Adjunction.unit_mono_of_l_faithful, Adjunction.unit_is_split_epi_of_l_full,
+    Adjunction.is_iso_app_unit, Adjunction.is_iso_app_counit_obj,
+    Adjunction.counit_epi_of_r_faithful, Adjunction.counit_is_split_mono_of_r_full,
+    Adjunction.is_iso_app_counit, Adjunction.is_iso_app_unit_obj,
+    Adjunction.counit_is_iso_of_r_fully_faithful,
+    Adjunction.whisker_left_unit_iso_of_r_fully_faithful,
+    Adjunction.unit_is_iso_of_l_fully_faithful,
+    Adjunction.whisker_right_counit_iso_of_l_fully_faithful, Adjunction.is_iso_functor_unit,
+    Adjunction.is_iso_functor_counit, Adjunction.is_iso_counit_of_is_equivalence,
+    Adjunction.whisker_left_counit_iso_of_l_fully_faithful, Adjunction.is_iso_map_app_unit,
+    Adjunction.whisker_right_unit_iso_of_r_fully_faithful, Adjunction.is_iso_map_app_counit,
+    Adjunction.is_iso_unit_of_is_equivalence)
 
-pub ruleset unmarked = (evaluation_is_right_adjoint, evaluation_is_left_adjoint)
+pub ruleset simps = (Adjunction.inv-map-unit, Adjunction.inv-counit-map,
+    Adjunction.whisker_left_r_unit_iso_of_is_iso_counit-inv-app,
+    Adjunction.whisker_left_r_unit_iso_of_is_iso_counit-hom-app,
+    Adjunction.whisker_left_l_counit_iso_of_is_iso_unit-hom-app,
+    Adjunction.whisker_left_l_counit_iso_of_is_iso_unit-inv-app)

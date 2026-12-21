@@ -1,499 +1,523 @@
--- Copyright (c) 2024 Peter Nelson. All rights reserved.
+-- Copyright (c) 2023 Peter Nelson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Peter Nelson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Some constructions of matroids
+-- # Matroid Duality
 --
--- This file defines some very elementary examples of matroids, namely those with at most one base.
+-- For a matroid `M` on ground set `E`, the collection of complements of the bases of `M` is the
+-- collection of bases of another matroid on `E` called the 'dual' of `M`.
+-- The map from `M` to its dual is an involution, interacts nicely with minors,
+-- and preserves many important matroid properties such as representability and connectivity.
 --
--- ## Main definitions
+-- This file defines the dual matroid `M ✶` of `M`, and gives associated API. The definition
+-- is in terms of its independent sets, using `IndepMatroid.matroid`.
 --
--- * `Matroid.empty_on α` is the matroid on `α` with empty ground set.
+-- We also define 'Co-independence' (independence in the dual) of a set as a predicate
+-- `Matroid.Coindep M X`. This means that `X` is independent in `M ✶`, but has its own name.
 --
--- For `E : Set α`, ...
+-- ## Main Definitions
 --
--- * `Matroid.loopy_on E` is the matroid on `E` whose elements are all loops, or equivalently in
---   which `∅` is the only base.
--- * `Matroid.free_on E` is the 'free matroid' whose ground set `E` is the only base.
--- * For `I ⊆ E`, `Matroid.unique_base_on I E` is the matroid with ground set `E` in which `I` is
---   the only base.
+-- * `Matroid.dual M`, written `M ✶`, is the matroid on `M.E` which a set `B ⊆ M.E` is a base if and
+--   only if `M.E ∖ B` is a base for `M`.
 --
--- ## Implementation details
---
--- To avoid the tedious process of certifying the matroid axioms for each of these easy examples, we
--- bootstrap the definitions starting with `Matroid.empty_on α` and then construct the other
--- examples using duality and restriction.
+-- * `Matroid.Coindep M X` means that `X` is independent in `M ✶`, or equivalently that `X` is
+--   contained in `M.E ∖ B` for some base `B` of `M`.
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Combinatorics.Matroid.Basic use Matroid, Matroid-Indep, Matroid-IsBase
-from mathlib.Combinatorics.Matroid.Dual use ◌✶
+from mathlib.Combinatorics.Matroid.Basic use Matroid, Matroid-Indep, Matroid-IsBase, Matroid-coded
+from mathlib.Combinatorics.Matroid.IndepAxioms use IndepMatroid
 use mathlib.Combinatorics.Matroid.IndepAxioms.IndepMatroid
-from mathlib.Combinatorics.Matroid.Minor.Restrict use ◌↾ₘ◌
-use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Data.Function.Injective
 from mathlib.Instances.Parts.Data use basics, complete_lattices, sets
+use mathlib.Logic.Function.Basic.Involutive
+use mathlib.Order.Defs.Unbundled.Maximal
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, decode, enc, eq_comm, eq_self, in_and, in_eq, in_ex, in_refl, logic, obtain,
-    or_elim, or_inl, or_inr, out_and, out_eq, propext, recode, refl, subst, suppose_not, sym,
-    ↔-false, ↔_refl, ∀ᵖ, ∃ᵖ, ∅, ◌↔◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
+    Coded, El, ap, by_em, dec, enc, eqv, iff_by, in_and, in_eq, in_ex, insert, logicᵖ, obtain,
+    of_true, out_and, out_eq, out_ex, propext, refl, subst, suppose_not, sym, Ω, ∃, ∃_imp, ∃ᵖ, ∅,
+    ∥∥₁_map, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, IsEmpty, Mathlib-em, Maximalᵖ, Set,
-    Set-has_singleton, Set-lawful_singleton, Subtype-is_empty, True-inhabited, and_iff_left_iff_imp,
-    and_impᵖ, and_self, exists_eq_left, forall_constᵖ, forall_eqᵖ, imp_selfᵖ, insert-empty-eq,
-    le_trans, nonempty_of_inhabited, sdiff-sdiff_right_self, subset_antisymm_iff, true-and, ◌⊆ᵖ◌,
-    ◌⊆◌, ｛◌｝ˢ
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order, Disjoint, Disjointᵖ,
+    Injective, Involutive, Involutiveᵖ, Mathlib-by_contra, SemilatticeInf-to_partial_order, Set,
+    Set-bounded_order, Set-distrib_lattice, and_iff_left, iff_of_false, le_trans, lt_of_le_of_lt,
+    lt_of_le_of_ne, sdiff-sdiff_right_self, set_of, ◌''◌, ◌⊂◌, ◌⊆ᵖ◌, ◌⊆◌
 use std.Logic.Iff
-use std.Logic.Or
+mod Disjoint where
+  pub from mathlib.Data.Set.Disjoint.Disjoint use ne_of_mem
+  pub from mathlib.Order.Disjoint.Disjoint use mono_left, mono_right, symm
 
 pub mod Matroid where
   pub from mathlib.Combinatorics.Matroid.Basic.Matroid use
-      Finitary, Finite, Indep-IsBasis-self, Indep-eq_of_IsBasis, Indep-iff, Indep-subset,
-      Indep-subset-ground, IsBase-iff_Maximal-Indep, IsBasis, IsBasis', Nonempty, RankFinite,
-      RankPos, empty-Indep, ext_Indep, ext_IsBase, ext_iff_Indep
-  pub from mathlib.Combinatorics.Matroid.Dual.Matroid use
-      dual-IsBase_iff, dual-IsBase_iff', dual-dual, dual_inj
-  pub from mathlib.Combinatorics.Matroid.Minor.Restrict.Matroid use
-      IsBase-restrict_iff', restrict-Indep_iff, restrict-eq-restrict_iff, restrict-ground-eq
-  unfoldable pub from mathlib.Combinatorics.Matroid.Dual.Matroid use dual, dual_indep_matroid
-  unfoldable pub from mathlib.Combinatorics.Matroid.Minor.Restrict.Matroid use
-      restrict, restrict_indep_matroid
+      Dep, Finite, Indep-IsBasis-of_forall_insert, Indep-exists_IsBase-subset-union-IsBase,
+      Indep-exists_IsBase-superset, Indep-sdiff, Indep-subset, Indep-subset-ground,
+      IsBase-compl_iff_Maximal-Disjoint-IsBase, IsBase-eq_of_subset-Indep, IsBase-exchange,
+      IsBase-iff_Maximal-Indep, IsBase-indep, IsBase-subset-ground, IsBasis, Nonempty, RankPos,
+      exists_IsBase, exists_IsBasis, ext_IsBase, ground-Finite, ground-Nonempty,
+      inter_right_subset-ground
 
-  pub mod ExchangeProperty where
-    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.ExchangeProperty use fold
+  pub mod Dep where
+    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.Dep use fold, «unfold»
 
   pub mod ExistsMaximalSubsetProperty where
     pub from mathlib.Combinatorics.Matroid.Basic.Matroid.ExistsMaximalSubsetProperty use fold
-
-  pub mod Finitary where
-    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.Finitary use mk
 
   pub mod Finite where
     pub from mathlib.Combinatorics.Matroid.Basic.Matroid.Finite use mk
 
   pub mod IsBasis where
     pub from mathlib.Combinatorics.Matroid.Basic.Matroid.IsBasis use
-        iff, iff_Maximal, indep, subset-ground
-
-  pub mod IsBasis' where
-    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.IsBasis' use iff_IsBasis-inter-ground
-
-  pub mod RankFinite where
-    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.RankFinite use intro
-
-  pub mod RankPos where
-    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.RankPos use iff, mk
-
-mod Maximal where
-  pub from mathlib.Order.Defs.Unbundled.Maximal use fold, «unfold»
-  pub from mathlib.Order.Minimal.Maximal use iff_eq
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, empty-subsetᵖ, eq-empty-or-Nonempty, eq-empty_of_IsEmpty,
-      inter-eq_self_of_subset_left, inter-eq_self_of_subset_right, inter-subset_left,
-      inter-subset_right, inter_comm, inter_right_comm, mem-empty_iff_false, subset-empty_iff,
-      subset-empty_iffᵖ, subset-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Insert.Set use singleton-ne-empty, singleton-subset_iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      empty-sdiff, sdiff-empty, sdiff-eq-empty, sdiff-inter_self_eq-sdiff, sdiff-sdiff_cancel_left,
-      sdiff-singleton-eq_self, sdiff-subset
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty, singleton, subset
+        indep, mem_of_insert-Indep, subset
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use ne-empty
+    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.Nonempty use mk
+
+  pub mod RankPos where
+    pub from mathlib.Combinatorics.Matroid.Basic.Matroid.RankPos use iff
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      empty-subset, inter-eq_self_of_subset_right, inter-subset_left, inter-subset_right,
+      mem-inter_iff, subset-inter_iff, subset-union_right, union_comm
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Disjoint.Set use empty-Disjoint, not-Disjoint_iff_Nonempty-inter
+  pub from mathlib.Data.Set.Insert.Set use
+      insert-subset, insert-subset-insert, insert-subset_iff, union-singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-imageᵖ, mem-sdiff
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      sdiff-empty, sdiff-sdiff_cancel_left, sdiff-subset, sdiff-subset_iff, subset-sdiff
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use of_subset_left, of_subset_right, union_right
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use insert_left, singleton_right
+    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use sdiff_left, sdiff_right
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 pub mod Matroid where
-  -- The `Matroid α` with empty ground set.
-  unfoldable pub empty_on {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Matroid α
-  empty_on α = record {
-    E = ∅;
-    IsBase = ◌≡ᵖ ∅;
-    Indep = ◌≡ᵖ ∅;
-    indep_iff'' = λ I.
-        simp
-          (propext {p = ∃ᵖ λ (B : Set α). B ≡ᵖ ∅ ∧ᵖ I ⊆ᵖ B} {q = ∅ {α = Set α} ≡ᵖ ∅ ∧ᵖ I ⊆ᵖ ∅}
-              (λ h. obtain {P = λ x. x ≡ ∅ × I ⊆ x} (dec h) λ (_ : Set α) h. enc (rw h.0 at h),
-                in_ex ∅),
-            eq_self, Set.subset-empty_iffᵖ, true-and)
-          ↔_refl;
-    exists_is_base' = in_ex ∅ in_refl;
-    is_base_exchange' = ExchangeProperty.fold λ _ _ a. rw (out_eq a) (
-        simp (Set.empty-sdiff, Set.mem-empty_iff_false, Set.sdiff-empty,
-            λ (a : α).
-              Set.sdiff-singleton-eq_self {s = ∅} {a = a}
-                (simp (Set.mem-empty_iff_false, logic) tt),
-            insert-empty-eq {α = α} {β = Set α} _,
-            λ (b : α). ↔-false {a = ｛ b ｝ˢ ≐ ∅} λ x. Set.singleton-ne-empty b (dec x), logic)
-          tt);
-    maximality' =
-        unfold Maximalᵖ in
-        λ _ _. ExistsMaximalSubsetProperty.fold λ _ a. rw (out_eq a) λ _. ∣ (∅,
-          simp (eq_self, Set.empty-subsetᵖ, and_self, Set.subset-empty_iffᵖ, forall_constᵖ,
-              and_impᵖ, forall_eqᵖ, imp_selfᵖ, logic)
-            tt) ∣₁;
-    subset_ground' =
-        let h : (B : Set α) → B ≡ ∅ → B ⊆ ∅ = λ _. simp (Set.subset-empty_iff, logic) tt in
-        recode h;
-  }
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (M : Matroid α) where
+    -- Given `M : Matroid α`, the `IndepMatroid α` whose independent sets are
+    -- the subsets of `M.E` that are disjoint from some base of `M`
+    unfoldable pub dual_indep_matroid : IndepMatroid α
+    dual_indep_matroid = record {
+      E = M.E;
+      Indep = λ I. I ⊆ᵖ M.E ∧ᵖ ∃ᵖ λ (B : Set α). M.IsBase B ∧ᵖ Disjointᵖ I B;
+      indep_empty' = in_and (Set.empty-subset M.E) (
+          enc {P = ∃ λ (B : Set α). El (M.IsBase B) × Disjoint ∅ B}
+            (∃_imp (λ x hB. (hB, Set.empty-Disjoint x)) (exists_IsBase M)));
+      indep_subset' = λ I J hJ hIJ.
+          let (hJE, r) = out_and hJ in
+          obtain {P = λ w. El (M.IsBase w) × Disjoint J w} (dec r) λ B (hB, hJB).
+            in_and (le_trans hIJ hJE) (in_ex B (in_and hB (Set.Disjoint.of_subset_left hIJ hJB)));
+      indep_aug' =
+          unfold ◌≤ᵖ◌ in
+          λ I X hI hn hX.
+            let (hIE, r) = out_and hI in
+            obtain {P = λ w. El (M.IsBase w) × Disjoint I w} (dec r) λ B (hB, hIB).
+              obtain
+                (Indep-exists_IsBase-subset-union-IsBase {M = M}
+                  (Indep-sdiff {M = M}
+                    (IsBase-indep {M = M} (
+                      (IsBase-compl_iff_Maximal-Disjoint-IsBase {M = M}
+                          ((Maximal.unfold hX).0 ⬝₀)).1
+                        hX))
+                    I)
+                  hB)
+                λ B'' (hB'', (h₁, h₂)).
+                  let dj : Disjoint I B'' =
+                    Set.Disjoint.of_subset_right h₂
+                      (Set.Disjoint.union_right.1 (Set.Disjoint.sdiff_right, hIB)) in
+                  suppose_not λ n. hn (
+                    (IsBase-compl_iff_Maximal-Disjoint-IsBase {M = M} hIE).0
+                      let e : M.E ∖ I ≡ B'' =
+                          Set.Subset.antisymm
+                            (Set.Subset.fold λ x hx.
+                              let m = (Set.mem-sdiff x).0 hx in
+                              by_em (x ∈ X)
+                                (λ xX. suppose_not λ nb. n (
+                                  in_ex x (
+                                    in_and ((Set.mem-sdiff x).1 (xX, m.1)) (
+                                      in_and (Set.insert-subset m.0 hIE) (
+                                        in_ex B''
+                                          (in_and hB'' (Set.Disjoint.insert_left.1 (nb, dj))))))))
+                                λ nX.
+                                  Set.Subset.unfold h₁ x
+                                    ((Set.mem-sdiff x).1 ((Set.mem-sdiff x).1 (m.0, nX), m.1)))
+                            (Set.Subset.fold λ x hx.
+                              (Set.mem-sdiff x).1
+                                (Set.Subset.unfold (IsBase-subset-ground {M = M} hB'') x hx,
+                                  λ xi. Disjoint.ne_of_mem dj xi hx refl)) in
+                        rw e hB'');
+      indep_maximal' =
+          unfold ◌≤ᵖ◌ in
+          λ X hX. ExistsMaximalSubsetProperty.fold λ I' hI' hI'X.
+            let hh : I' ⊆ M.E × ∃ λ (B : Set α). Matroid-IsBase M B × Disjoint I' B = dec hI' in
+            obtain hh.1 λ B p. obtain (exists_IsBasis M (M.E ∖ X) Set.sdiff-subset) λ I hI.
+              obtain (Indep-exists_IsBase-subset-union-IsBase {M = M} (IsBasis.indep hI) p.0)
+                λ B' q.
+                  let dXI : Disjoint X I =
+                    Disjoint.mono_right (IsBasis.subset hI) Set.Disjoint.sdiff_right in
+                  ∣ ((X ∖ B') ∩ M.E,
+                    (Set.subset-inter_iff.1
+                      (Set.subset-sdiff.1 (hI'X,
+                          Disjoint.mono_right q.1.1
+                            (Set.Disjoint.union_right.1 (Disjoint.mono_left hI'X dXI, p.1))),
+                        hh.0),
+                    Maximal.fold
+                      (in_and
+                          (in_and Set.inter-subset_right (
+                            in_ex B' (
+                              in_and q.0 (
+                                Set.Disjoint.of_subset_left Set.inter-subset_left
+                                  Set.Disjoint.sdiff_left))))
+                          (le_trans {α = Set α} Set.inter-subset_left Set.sdiff-subset),
+                        λ K hK hJK.
+                          let hk : (K ⊆ M.E × ∃ λ (B : Set α). Matroid-IsBase M B × Disjoint K B)
+                              × K ⊆ X =
+                            dec hK in
+                          Set.subset-inter_iff.1
+                            (Set.subset-sdiff.1 (hk.1,
+                                obtain hk.0.1 λ B'' p2.
+                                  obtain
+                                    (Indep-exists_IsBase-subset-union-IsBase {M = M}
+                                      (IsBasis.indep hI) p2.0)
+                                    λ B₁ s.
+                                      let e : B₁ ≡ B' =
+                                        IsBase-eq_of_subset-Indep {M = M} s.0
+                                          (IsBase-indep {M = M} q.0)
+                                          (Set.Subset.fold λ y hy. Mathlib-by_contra λ nb.
+                                            let hy_b'' : y ∈ B'' =
+                                              Set.Subset.unfold (Set.sdiff-subset_iff.1 s.1.1) y (
+                                                (Set.mem-sdiff y).1
+                                                  (hy, λ m. nb (Set.Subset.unfold q.1.0 y m))) in
+                                            let yE : y ∈ M.E =
+                                              Set.Subset.unfold (IsBase-subset-ground {M = M} p2.0)
+                                                y hy_b'' in
+                                            by_em (El (y ∈ᵖ X))
+                                              (λ hyX.
+                                                Disjoint.ne_of_mem p2.1
+                                                  (Set.Subset.unfold hJK y (
+                                                    (Set.mem-inter_iff y (X ∖ B') M.E).1
+                                                      ((Set.mem-sdiff y).1 (hyX, nb), yE)))
+                                                  hy_b'' refl)
+                                              λ nyX. nb (
+                                                Set.Subset.unfold q.1.0 y (
+                                                  IsBasis.mem_of_insert-Indep hI
+                                                    ((Set.mem-sdiff y).1 (yE, nyX))
+                                                    (Indep-subset {M = M} (IsBase-indep {M = M} s.0)
+                                                      (Set.insert-subset hy s.1.0))))) in
+                                      Disjoint.mono_right (subst (λ Z. Z ⊆ I ∪ B'') e s.1.1) (
+                                        Set.Disjoint.union_right.1
+                                          (Disjoint.mono_left hk.1 dXI, p2.1))),
+                              hk.0.0)))) ∣₁;
+      subset_ground' =
+          unfold ◌≤ᵖ◌ in
+          λ I a. Set.Subset.fold λ a'.
+            let (left, right) = out_and a in
+            obtain {P = λ w. El (M.IsBase w) × Disjoint I w} (dec right)
+              λ (_ : Set α) (_, _). Set.Subset.unfold left a';
+    }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub empty_on-ground : (empty_on α).E ≡ ∅
-    unfolding empty_on
-    empty_on-ground = refl
+    pub dual_indep_matroid-Indep : (I : Set α)
+        → dual_indep_matroid.Indep I ≡ I ⊆ᵖ M.E ∧ᵖ ∃ᵖ λ (B : Set α). M.IsBase B ∧ᵖ Disjointᵖ I B
+    unfolding dual_indep_matroid
+    dual_indep_matroid-Indep I = search
 
-    pub empty_on-IsBase_iff : {B : Set α} → Matroid-IsBase (empty_on α) B ↔ B ≡ ∅
-    unfolding empty_on
-    empty_on-IsBase_iff = (out_eq, in_eq)
+    pub dual_indep_matroid-E : dual_indep_matroid.E ≡ M.E
+    unfolding dual_indep_matroid Set
+    dual_indep_matroid-E = search
 
-    pub empty_on-Indep_iff : {I : Set α} → Matroid-Indep (empty_on α) I ↔ I ≡ ∅
-    unfolding empty_on
-    empty_on-Indep_iff = (out_eq, in_eq)
+    -- The dual of a matroid; the bases are the complements (w.r.t. `M.E`) of the bases of `M`.
+    unfoldable pub dual : Matroid α
+    dual = IndepMatroid.matroid dual_indep_matroid
 
-    pub ground-eq-empty_iff : {M : Matroid α} → M.E ≡ ∅ ↔ M ≡ empty_on α
-    unfolding empty_on
-    ground-eq-empty_iff {M} =
-        (λ h. ext_iff_Indep.1 (h,
-            λ I hI. (λ i. in_eq (Set.subset-empty_iff.0 (rw h at hI)),
-              λ i. rw (out_eq i) (empty-Indep M))),
-          ap λ m. m.E)
+infixl 1024 ◌✶
+abbrev pub ◌✶ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (M : Matroid α) → Matroid α
+◌✶ M = Matroid.dual M
 
-    pub empty_on-dual-eq : (empty_on α) ✶ ≡ empty_on α
-    unfolding IndepMatroid.matroid empty_on dual dual_indep_matroid
-    empty_on-dual-eq = ground-eq-empty_iff.0 refl
+pub mod Matroid where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Matroid α} where
+    pub dual-Indep_iff_exists' : {I : Set α}
+        → Matroid-Indep (M ✶) I ↔ I ⊆ M.E × ∃ λ (B : Set α). Matroid-IsBase M B × Disjoint I B
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual-Indep_iff_exists' = iff_by refl
 
-    pub restrict-empty : (M : Matroid α) → M ↾ₘ ∅ ≡ empty_on α
-    restrict-empty M =
-        ground-eq-empty_iff.0 unfold IndepMatroid.matroid restrict restrict_indep_matroid in refl
+    pub dual-ground : (M ✶).E ≡ M.E
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual-ground = refl
 
-    pub eq-empty_on-or-Nonempty : (M : Matroid α) → M ≡ empty_on α ∨₁ Nonempty M
-    eq-empty_on-or-Nonempty M =
-        or_elim (Set.eq-empty-or-Nonempty M.E) (λ h. or_inl (ground-eq-empty_iff.0 h))
-          λ h. or_inr (record { ground_nonempty' = h })
+    pub dual-Indep_iff_exists : {I : Set α} (hI : I ⊆ M.E)
+        → Matroid-Indep (M ✶) I ↔ ∃ λ (B : Set α). Matroid-IsBase M B × Disjoint I B
+    dual-Indep_iff_exists hI =
+        (λ h. (dual-Indep_iff_exists'.0 h).1, λ e. dual-Indep_iff_exists'.1 (hI, e))
 
-    pub eq-empty_on : ⦃empα : IsEmpty α⦄ (M : Matroid α) → M ≡ empty_on α
-    eq-empty_on M = ground-eq-empty_iff.0 (Set.eq-empty_of_IsEmpty M.E)
-
-  instance pub finite_empty_on {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Finite (empty_on α)
-  unfolding empty_on
-  finite_empty_on α = search Set.Finite.empty
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (E : Set α) where
-    -- The `Matroid α` with ground set `E` whose only base is `∅`.
-    -- The elements are all 'loops' - see `Matroid.IsLoop` and `Matroid.loopy_on-IsLoop_iff`.
-    unfoldable pub loopy_on : Matroid α
-    loopy_on = empty_on α ↾ₘ E
-
-    pub loopy_on-ground : loopy_on.E ≡ E
-    unfolding IndepMatroid.matroid loopy_on restrict restrict_indep_matroid
-    loopy_on-ground = refl
-
-  pub loopy_on-empty {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → loopy_on ∅ ≡ empty_on α
-  loopy_on-empty α = ground-eq-empty_iff.0 (loopy_on-ground ∅)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub loopy_on-Indep_iff : {E I : Set α} → Matroid-Indep (loopy_on E) I ↔ I ≡ ∅
-    unfolding loopy_on
-    loopy_on-Indep_iff {E} =
-        Iff.trans restrict-Indep_iff
-          (λ h. empty_on-Indep_iff.0 h.0, λ e. (empty_on-Indep_iff.1 e, rw e (Set.empty-subset E)))
-
-    pub eq-loopy_on_iff : {M : Matroid α} {E : Set α}
-        → M ≡ loopy_on E ↔ M.E ≡ E × ((X : Set α) → X ⊆ M.E → Matroid-Indep M X → X ≡ ∅)
-    eq-loopy_on_iff {M} {E} =
-        Iff.trans ext_iff_Indep
-          (λ h. (h.0 ∙ loopy_on-ground E, λ X hX hi. loopy_on-Indep_iff.0 ((h.1 X hX).0 hi)),
-            λ h. (h.0 ∙ sym (loopy_on-ground E),
-              λ I hI. (λ hi. loopy_on-Indep_iff.1 (h.1 I hI hi),
-                λ li. rw (loopy_on-Indep_iff.0 li) (empty-Indep M))))
-
-    pub loopy_on-IsBase_iff : {E B : Set α} → Matroid-IsBase (loopy_on E) B ↔ B ≡ ∅
-    loopy_on-IsBase_iff {E} =
+    pub dual-Dep_iff_forall : {I : Set α}
+        → Dep (M ✶) I ↔ ((B : Set α) → Matroid-IsBase M B → Set.Nonempty (I ∩ B)) × I ⊆ M.E
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual-Dep_iff_forall =
         (λ h.
-            loopy_on-Indep_iff.0
-              (Maximal.unfold ((IsBase-iff_Maximal-Indep {M = loopy_on E}).0 h)).0,
-          λ e. (IsBase-iff_Maximal-Indep {M = loopy_on E}).1 (
-            Maximal.fold (rw e (empty-Indep (loopy_on E)),
-              λ y hy _. rw e (Set.subset-empty_iff.1 (loopy_on-Indep_iff.0 hy)))))
+            let k = Dep.unfold h in
+            (λ B hB.
+                Set.not-Disjoint_iff_Nonempty-inter.0
+                  λ d. k.0 ((dual-Indep_iff_exists').1 (k.1, ∣ (B, (hB, d)) ∣₁)),
+              k.1),
+          λ h.
+            Dep.fold
+              (λ hi.
+                  obtain ((dual-Indep_iff_exists').0 hi).1
+                    λ B p. Set.not-Disjoint_iff_Nonempty-inter.1 (h.0 B p.0) p.1,
+                h.1))
 
-    pub loopy_on-IsBasis_iff : {E I X : Set α} → IsBasis (loopy_on E) I X ↔ I ≡ ∅ × X ⊆ E
-    loopy_on-IsBasis_iff {X} =
-        (λ h. (loopy_on-Indep_iff.0 (IsBasis.indep h),
-            rw loopy_on-ground at (IsBasis.subset-ground h)),
-          λ h. (IsBasis.iff (rw loopy_on-ground h.1)).1 (loopy_on-Indep_iff.1 h.0,
-            (rw h.0 (Set.empty-subset X), λ J hJ _ _. h.0 ∙ sym (loopy_on-Indep_iff.0 hJ))))
+    instance pub dual_finite : ⦃finM : Finite M⦄ → Finite (M ✶)
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual_finite = Finite.mk (ground-Finite M)
 
-    instance pub loopy_on_rank_finite : {E : Set α} → RankFinite (loopy_on E)
-    loopy_on_rank_finite =
-        RankFinite.intro (∣ (∅, (loopy_on-IsBase_iff.1 refl, Set.Finite.empty)) ∣₁)
+    instance pub dual_nonempty : ⦃neM : Nonempty M⦄ → Nonempty (M ✶)
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual_nonempty = Nonempty.mk (ground-Nonempty M)
 
-    pub loopy_on-restrict : (E R : Set α) → loopy_on E ↾ₘ R ≡ loopy_on R
-    unfolding IndepMatroid.matroid restrict restrict_indep_matroid
-    loopy_on-restrict E R = ext_Indep (unfold loopy_on in refl) λ I _.
-        simp (restrict-Indep_iff, loopy_on-Indep_iff, and_iff_left_iff_imp)
-          λ e. rw e (Set.empty-subset R)
-
-    pub empty-IsBase_iff : {M : Matroid α} → Matroid-IsBase M ∅ ↔ M ≡ loopy_on M.E
-    unfolding IndepMatroid.matroid loopy_on restrict restrict_indep_matroid Maximalᵖ
-    empty-IsBase_iff {M} =
-        simp (IsBase-iff_Maximal-Indep, empty-Indep, Set.empty-subset, Set.subset-empty_iff,
-            ext_iff_Indep, loopy_on-Indep_iff, decode, logic)
-          (λ h I _. (h I, λ hI. rw hI (empty-Indep M)),
-            λ h I hI. (h I (Indep-subset-ground {M = M} hI)).0 hI)
-
-    pub eq-loopy_on-or-RankPos : (M : Matroid α) → M ≡ loopy_on M.E ∨₁ RankPos M
-    eq-loopy_on-or-RankPos M =
-        Or.imp empty-IsBase_iff.0 (λ nb. (RankPos.iff M).1 nb) (Mathlib-em (El (M.IsBase ∅)))
-
-    pub not-RankPos_iff : {M : Matroid α} → ¬ RankPos M ↔ M ≡ loopy_on M.E
-    not-RankPos_iff {M} = (λ n. empty-IsBase_iff.0 (suppose_not λ nb. n ((RankPos.iff M).1 nb)),
-        λ e r. (RankPos.iff M).0 r (empty-IsBase_iff.1 e))
-
-    -- The `Matroid α` with ground set `E` whose only base is `E`.
-    unfoldable pub free_on : (E : Set α) → Matroid α
-    free_on E = (loopy_on E) ✶
-
-    pub free_on-ground : {E : Set α} → (free_on E).E ≡ E
-    unfolding IndepMatroid.matroid free_on loopy_on dual dual_indep_matroid restrict
-        restrict_indep_matroid
-    free_on-ground = refl
-
-    pub free_on-dual-eq : {E : Set α} → (free_on E) ✶ ≡ loopy_on E
-    unfolding free_on
-    free_on-dual-eq {E} = dual-dual (loopy_on E)
-
-    pub loopy_on-dual-eq : {E : Set α} → (loopy_on E) ✶ ≡ free_on E
-    unfolding free_on dual
-    loopy_on-dual-eq = refl
-
-  pub mod Finite where
-    pub loopy_on-Finite {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {E : Set α} (hE : Set.Finite E) → Finite (loopy_on E)
-    unfolding IndepMatroid.matroid loopy_on restrict restrict_indep_matroid
-    loopy_on-Finite hE = mk hE
-
-  pub free_on-empty {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → free_on ∅ ≡ empty_on α
-  unfolding free_on
-  free_on-empty α = rw (loopy_on-empty α) empty_on-dual-eq
+    pub dual-IsBase_iff :
+        {B : Set α} (hB : B ⊆ M.E) → Matroid-IsBase (M ✶) B ↔ Matroid-IsBase M (M.E ∖ B)
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual-IsBase_iff hB =
+        Iff.trans (IsBase-iff_Maximal-Indep {M = M ✶})
+          (Iff.symm (IsBase-compl_iff_Maximal-Disjoint-IsBase {M = M} hB))
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub free_on-IsBase_iff : {E B : Set α} → Matroid-IsBase (free_on E) B ↔ B ≡ E
-    unfolding IndepMatroid.matroid loopy_on restrict restrict_indep_matroid
-    free_on-IsBase_iff {B} =
-        simp (← loopy_on-dual-eq, dual-IsBase_iff', loopy_on-IsBase_iff, Set.sdiff-eq-empty,
-            ← subset_antisymm_iff {α = Set α} {a = _}, eq_comm {b = B})
+    pub dual-IsBase_iff' :
+        {M : Matroid α} {B : Set α} → Matroid-IsBase (M ✶) B ↔ Matroid-IsBase M (M.E ∖ B) × B ⊆ M.E
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual-IsBase_iff' {M} {B} =
+        by_em (B ⊆ M.E) (λ h. simp (dual-IsBase_iff h, and_iff_left h) Iff.rfl)
+          λ h. iff_of_false (λ x. h (IsBase-subset-ground {M = M ✶} x)) λ x. h x.1
+
+    dual-IsBase_iff'ᵖ :
+        {M : Matroid α} {B : Set α} → (M ✶).IsBase B ≡ M.IsBase (M.E ∖ B) ∧ᵖ B ⊆ᵖ M.E
+    dual-IsBase_iff'ᵖ {M} {B} = eqv (dual-IsBase_iff' {M = M} {B = B})
+
+    pub set_of_pred-dual-IsBase-eq : {M : Matroid α}
+        → set_of (λ (B : Set α). (M ✶).IsBase B)
+          ≡ (λ (X : Set α). M.E ∖ X) '' set_of λ B. M.IsBase B
+    unfolding Set ◌∈ᵖ◌
+    set_of_pred-dual-IsBase-eq {M} = Set.ext λ B. iff_by (
+        simp (dual-IsBase_iff'ᵖ, Set.mem-imageᵖ)
+          (propext {p = M.IsBase (M.E ∖ B) ∧ᵖ B ⊆ᵖ M.E}
+            {q = ∃ᵖ λ (x : Set α). M.IsBase x ∧ᵖ M.E ∖ x ≡ᵖ B}
+            (λ h.
+                in_ex (M.E ∖ B)
+                  (in_and (h ⬝₀) (in_eq (Set.sdiff-sdiff_cancel_left {t = M.E} (h ⬝₁)))),
+              λ x. obtain (out_ex x) λ B' hh.
+                let h' : M.E ∖ B' ≡ B = out_eq (hh ⬝₁) in
+                let hB' : El (M.IsBase B') = hh ⬝₀ in
+                in_and
+                  (subst (λ s. El (M.IsBase (M.E ∖ s))) h'
+                    (rw (Set.sdiff-sdiff_cancel_left (IsBase-subset-ground {M = M} hB')) hB'))
+                  (subst (λ s. s ⊆ M.E) h' (Set.sdiff-subset {s = M.E} {t = B'})))))
+
+    pub dual-dual : (M : Matroid α) → M ✶ ✶ ≡ M
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    dual-dual M = ext_IsBase refl λ B h.
+        simp (dual-IsBase_iff h,
+            dual-IsBase_iff {M = M} {B = (M ✶).E ∖ B}
+              (simp Set.sdiff-subset_iff Set.subset-union_right),
+            Set.sdiff-sdiff_cancel_left h)
           Iff.rfl
 
-    pub free_on-Indep_iff : {E I : Set α} → Matroid-Indep (free_on E) I ↔ I ⊆ E
-    free_on-Indep_iff {E} =
-        Iff.trans (Indep-iff {M = free_on E}) (simp (free_on-IsBase_iff, Iff.trunc) exists_eq_left)
+    pub dual-Involutive : Involutive (◌✶ {α = α})
+    unfolding Involutiveᵖ
+    dual-Involutive = of_true (simp (dual-dual, logicᵖ))
 
-    pub free_on-Indep : {E I : Set α} (hIE : I ⊆ E) → Matroid-Indep (free_on E) I
-    free_on-Indep hIE = grind free_on-Indep_iff
+    pub dual-Injective : Injective (◌✶ {α = α})
+    dual-Injective = search (dual-Involutive, Involutive.injective)
 
-    pub free_on-IsBasis_iff : {E I X : Set α} → IsBasis (free_on E) I X ↔ I ≡ X × X ⊆ E
-    unfolding IndepMatroid.matroid free_on loopy_on dual dual_indep_matroid restrict
-        restrict_indep_matroid
-    free_on-IsBasis_iff =
-        (λ h. (Indep-eq_of_IsBasis (free_on-Indep (IsBasis.subset-ground h)) h,
-            IsBasis.subset-ground h),
-          λ p. rw p.0 (Indep-IsBasis-self (free_on-Indep p.1)))
+    pub dual_inj : {M₁ M₂ : Matroid α} → M₁ ✶ ≡ M₂ ✶ ↔ M₁ ≡ M₂
+    dual_inj = Injective.eq_iff dual-Injective
 
-    pub free_on-IsBasis'_iff : {E I X : Set α} → IsBasis' (free_on E) I X ↔ I ≡ X ∩ E
-    free_on-IsBasis'_iff =
-        (λ h.
-            (free_on-IsBasis_iff.0
-              (rw free_on-ground at (IsBasis'.iff_IsBasis-inter-ground.0 h))).0,
-          λ e.
-            IsBasis'.iff_IsBasis-inter-ground.1
-              (rw free_on-ground (free_on-IsBasis_iff.1 (e, Set.inter-subset_right))))
+    pub eq-dual_comm : {M₁ M₂ : Matroid α} → M₁ ≡ M₂ ✶ ↔ M₂ ≡ M₁ ✶
+    eq-dual_comm {M₁} {M₂} =
+        (λ h. sym (ap dual h ∙ dual-dual M₂), λ h. sym (ap dual h ∙ dual-dual M₁))
 
-    pub eq-free_on_iff : {M : Matroid α} {E : Set α} → M ≡ free_on E ↔ M.E ≡ E × Matroid-Indep M E
-    eq-free_on_iff {M} = (λ e. rw e (free_on-ground, free_on-Indep Set.Subset.rfl),
-        λ h. ext_iff_Indep.1 (h.0 ∙ sym free_on-ground,
-          λ I hI. (λ _. free_on-Indep_iff.1 (rw h.0 at hI),
-            λ _. Indep-subset {M = M} h.1 (rw h.0 at hI))))
+    pub eq-dual_iff_dual-eq : {M₁ M₂ : Matroid α} → M₁ ≡ M₂ ✶ ↔ M₁ ✶ ≡ M₂
+    eq-dual_iff_dual-eq = Iff.symm (Involutive.eq_iff dual-Involutive)
 
-    pub ground-Indep_iff_eq-free_on : {M : Matroid α} → Matroid-Indep M M.E ↔ M ≡ free_on M.E
-    ground-Indep_iff_eq-free_on = (λ h. eq-free_on_iff.1 (refl, h), λ e. (eq-free_on_iff.0 e).1)
+    pub IsBase-compl-IsBase_of_dual :
+        {M : Matroid α} {B : Set α} (h : Matroid-IsBase (M ✶) B) → Matroid-IsBase M (M.E ∖ B)
+    IsBase-compl-IsBase_of_dual h = (dual-IsBase_iff'.0 h).0
 
-    pub free_on-restrict : {E R : Set α} (h : R ⊆ E) → free_on E ↾ₘ R ≡ free_on R
-    free_on-restrict {R} h =
-        eq-free_on_iff.1
-          (restrict-ground-eq, restrict-Indep_iff.1 (free_on-Indep_iff.1 h, Std.le_refl R))
+    pub IsBase-compl-IsBase-dual :
+        {M : Matroid α} {B : Set α} (h : Matroid-IsBase M B) → Matroid-IsBase (M ✶) (M.E ∖ B)
+    IsBase-compl-IsBase-dual {M} {B} h =
+        let g : El (M.IsBase (M.E ∖ (M.E ∖ B))) =
+          rw (Set.sdiff-sdiff_cancel_left (IsBase-subset-ground {M = M} h)) h in
+        (dual-IsBase_iff Set.sdiff-subset).1 g
 
-    pub restrict-eq-free_on_iff :
-        {M : Matroid α} {I : Set α} → M ↾ₘ I ≡ free_on I ↔ Matroid-Indep M I
-    restrict-eq-free_on_iff = Iff.trans eq-free_on_iff (λ h. (restrict-Indep_iff.0 h.1).0,
-        λ h. (restrict-ground-eq, restrict-Indep_iff.1 (h, Set.Subset.rfl)))
-
-    pub Indep-restrict-eq-free_on :
-        {M : Matroid α} {I : Set α} (hI : Matroid-Indep M I) → M ↾ₘ I ≡ free_on I
-    Indep-restrict-eq-free_on hI = restrict-eq-free_on_iff.1 hI
-
-    instance pub free_on_finitary : {E : Set α} → Finitary (free_on E)
-    unfolding Set Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    free_on_finitary = Finitary.mk λ I h. free_on-Indep_iff.1 (
-        in_all₂ λ e he. dec (Set.singleton-subset_iff.0 (free_on-Indep_iff.0
-            (h ｛ e ｝ˢ (Set.singleton-subset_iff.1 he) (Set.Finite.singleton e)))))
-
-    pub free_on-RankPos : {E : Set α} (hE : Set.Nonempty E) → RankPos (free_on E)
-    free_on-RankPos hE = RankPos.mk λ h. Set.Nonempty.ne-empty hE (sym (free_on-IsBase_iff.0 h))
-
-    -- The matroid on `E` whose unique base is the subset `I` of `E`.
-    -- Intended for use when `I ⊆ E`; if this is not the case, then the base is `I ∩ E`.
-    unfoldable pub unique_base_on : (I E : Set α) → Matroid α
-    unique_base_on I E = free_on I ↾ₘ E
-
-    pub unique_base_on-ground : {E I : Set α} → (unique_base_on I E).E ≡ E
-    unfolding IndepMatroid.matroid unique_base_on restrict restrict_indep_matroid
-    unique_base_on-ground = refl
-
-    pub unique_base_on-IsBase_iff :
-        {E B I : Set α} (hIE : I ⊆ E) → Matroid-IsBase (unique_base_on I E) B ↔ B ≡ I
-    unfolding unique_base_on
-    unique_base_on-IsBase_iff hIE =
-        Iff.trans (Iff.trans IsBase-restrict_iff' free_on-IsBasis'_iff)
-          (rw (Set.inter-eq_self_of_subset_right hIE) Iff.rfl)
-
-    pub unique_base_on-inter-ground-eq :
-        (I E : Set α) → unique_base_on (I ∩ E) E ≡ unique_base_on I E
-    unfolding unique_base_on
-    unique_base_on-inter-ground-eq I E =
-        (restrict-eq-restrict_iff (free_on (I ∩ E)) (free_on I) E).1 λ J hJ.
-          Iff.trans free_on-Indep_iff (
-            Iff.trans Set.subset-inter_iff
-              (Iff.trans (λ p. p.0, λ a. (a, hJ)) (Iff.symm free_on-Indep_iff)))
-
-    pub unique_base_on-Indep_iff' :
-        {E I J : Set α} → Matroid-Indep (unique_base_on I E) J ↔ J ⊆ I ∩ E
-    unfolding unique_base_on
-    unique_base_on-Indep_iff' =
-        Iff.trans restrict-Indep_iff
-          (Iff.trans (Iff.and free_on-Indep_iff Iff.rfl) (Iff.symm Set.subset-inter_iff))
-
-    pub unique_base_on-Indep_iff :
-        {E I J : Set α} (hIE : I ⊆ E) → Matroid-Indep (unique_base_on I E) J ↔ J ⊆ I
-    unique_base_on-Indep_iff hIE =
-        Iff.trans unique_base_on-Indep_iff' (rw (Set.inter-eq_self_of_subset_left hIE) Iff.rfl)
-
-    pub unique_base_on-IsBasis_iff :
-        {E I X J : Set α} (hX : X ⊆ E) → IsBasis (unique_base_on I E) J X ↔ J ≡ X ∩ I
-    unfolding IndepMatroid.matroid unique_base_on restrict restrict_indep_matroid Maximalᵖ
-    unique_base_on-IsBasis_iff {E} {I} {X} hX =
-        Iff.trans (IsBasis.iff_Maximal hX) (Maximal.iff_eq hy hP)
-      where
-        hy : El ((unique_base_on I E).Indep (X ∩ I) ∧ᵖ X ∩ I ⊆ᵖ X)
-        hy =
-            in_and
-              (unique_base_on-Indep_iff'.1 (
-                Set.subset-inter_iff.1 (Set.inter-subset_right, le_trans Set.inter-subset_left hX)))
-              Set.inter-subset_left
-
-        hP : (x : Set α) → El ((unique_base_on I E).Indep x ∧ᵖ x ⊆ᵖ X) → x ⊆ X ∩ I
-        hP x h = Set.subset-inter_iff.1 ((out_and h).1,
-            le_trans (unique_base_on-Indep_iff'.0 (out_and h).0) Set.inter-subset_left)
-
-    pub unique_base_on-inter-IsBasis :
-        {E I X : Set α} (hX : X ⊆ E) → IsBasis (unique_base_on I E) (X ∩ I) X
-    unique_base_on-inter-IsBasis hX = (unique_base_on-IsBasis_iff hX).1 refl
-
-    pub unique_base_on-dual-eq : (I E : Set α) → (unique_base_on I E) ✶ ≡ unique_base_on (E ∖ I) E
-    unfolding IndepMatroid.matroid unique_base_on dual dual_indep_matroid restrict
-        restrict_indep_matroid
-    unique_base_on-dual-eq I E =
-        ap (λ M. M ✶) (sym (unique_base_on-inter-ground-eq I E))
-        ∙ ext_IsBase refl λ B hB.
-          let hB' : B ⊆ E = hB in
-          Iff.trans
-            (Iff.trans (dual-IsBase_iff {M = unique_base_on (I ∩ E) E} hB)
-              (unique_base_on-IsBase_iff Set.inter-subset_right))
-            (Iff.trans
-              (let f : E ∖ B ≡ I ∩ E → B ≡ E ∖ I = λ h.
-                  sym (Set.sdiff-sdiff_cancel_left hB')
-                  ∙ ap (λ s. E ∖ s) h
-                  ∙ Set.sdiff-inter_self_eq-sdiff in
-                let g : B ≡ E ∖ I → E ∖ B ≡ I ∩ E =
-                  λ h. ap (λ s. E ∖ s) h ∙ sdiff-sdiff_right_self ∙ Set.inter_comm E I in
-                (f, g))
-              (Iff.symm (unique_base_on-IsBase_iff Set.sdiff-subset)))
-
-    pub unique_base_on_self : (I : Set α) → unique_base_on I I ≡ free_on I
-    unfolding unique_base_on
-    unique_base_on_self I = free_on-restrict Set.Subset.rfl
-
-    pub unique_base_on-empty : (I : Set α) → unique_base_on ∅ I ≡ loopy_on I
-    unique_base_on-empty I =
-        dual_inj.0 (
-          rw (unique_base_on-dual-eq ∅ I, Set.sdiff-empty, unique_base_on_self I, loopy_on-dual-eq))
-
-    pub unique_base_on-restrict' :
-        (I E R : Set α) → unique_base_on I E ↾ₘ R ≡ unique_base_on (I ∩ R ∩ E) R
-    unfolding IndepMatroid.matroid free_on unique_base_on dual dual_indep_matroid restrict
-        restrict_indep_matroid
-    unique_base_on-restrict' I E R = ext_iff_Indep.1 (refl,
-        λ K hK. Iff.trans (restrict-Indep_iff {M = unique_base_on I E}) (
-          Iff.trans (Iff.and unique_base_on-Indep_iff' Iff.rfl)
-            (Iff.trans (f K, g K) (Iff.symm unique_base_on-Indep_iff'))))
-      where
-        f : (K : Set α) → K ⊆ I ∩ E × K ⊆ R → K ⊆ I ∩ R ∩ E ∩ R
-        f K (a, b) =
-            Set.subset-inter_iff.1
-              (Set.subset-inter_iff.1 (Set.subset-inter_iff.1 (le_trans a Set.inter-subset_left, b),
-                  le_trans a Set.inter-subset_right),
-                b)
-
-        g : (K : Set α) → K ⊆ I ∩ R ∩ E ∩ R → K ⊆ I ∩ E × K ⊆ R
-        g K c =
-            let c1 : K ⊆ I ∩ R ∩ E = le_trans c Set.inter-subset_left in
-            (Set.subset-inter_iff.1
-                (le_trans c1 (le_trans Set.inter-subset_left Set.inter-subset_left),
-                  le_trans c1 Set.inter-subset_right),
-              le_trans c Set.inter-subset_right)
-
-    pub unique_base_on-restrict :
-        {E I : Set α} (h : I ⊆ E) (R : Set α) → unique_base_on I E ↾ₘ R ≡ unique_base_on (I ∩ R) R
-    unique_base_on-restrict {E} {I} h R = rw (unique_base_on-restrict' I E R,
-        Set.inter_right_comm I R E, Set.inter-eq_self_of_subset_left h)
-
-    pub unique_base_on-RankFinite :
-        {E I : Set α} (hI : Set.Finite I) → RankFinite (unique_base_on I E)
-    unique_base_on-RankFinite {E} {I} hI = subst RankFinite (unique_base_on-inter-ground-eq I E) (
-        RankFinite.intro (
-          ∣ (I ∩ E, ((unique_base_on-IsBase_iff Set.inter-subset_right).1 refl,
-            Set.Finite.subset hI Set.inter-subset_left)) ∣₁))
-
-    instance pub unique_base_on_finitary : {E I : Set α} → Finitary (unique_base_on I E)
+    pub IsBase-compl-inter-IsBasis_of_inter-IsBasis :
+        {M : Matroid α} {B X : Set α} (hB : Matroid-IsBase M B) (hBX : IsBasis M (B ∩ X) X)
+        → IsBasis (M ✶) ((M.E ∖ B) ∩ (M.E ∖ X)) (M.E ∖ X)
     unfolding ◌≤ᵖ◌
-    unique_base_on_finitary = Finitary.mk λ K hK. unique_base_on-Indep_iff'.1 (dec (
-          Set.Subset.fold λ x hx. Set.singleton-subset_iff.0 (unique_base_on-Indep_iff'.0
-              (hK ｛ x ｝ˢ (Set.singleton-subset_iff.1 hx) (Set.Finite.singleton x)))))
+    IsBase-compl-inter-IsBasis_of_inter-IsBasis {M} {B} {X} hB hBX =
+        Indep-IsBasis-of_forall_insert
+          ((dual-Indep_iff_exists hE).1 (
+            ∣ (B, (hB,
+              Set.Disjoint.of_subset_left Set.inter-subset_left Set.Disjoint.sdiff_left)) ∣₁))
+          Set.inter-subset_right g
+      where
+        hE : (M.E ∖ B) ∩ (M.E ∖ X) ⊆ M.E
+        hE = inter_right_subset-ground {M = M} Set.sdiff-subset
 
-    pub unique_base_on-RankPos :
-        {E I : Set α} (hIE : I ⊆ E) (hI : Set.Nonempty I) → RankPos (unique_base_on I E)
-    unique_base_on-RankPos hIE hI =
-        RankPos.mk λ h. Set.Nonempty.ne-empty hI (sym ((unique_base_on-IsBase_iff hIE).0 h))
+        m : (e : α) (S : Set α) → e ∈ insert e S
+        m e S =
+            (Set.insert-subset_iff.0 (Set.insert-subset-insert (Set.inter-subset_left {t = S}))).0
 
-pub from Matroid use
-    finite_empty_on as Matroid-finite_empty_on,
-    loopy_on_rank_finite as Matroid-loopy_on_rank_finite,
-    free_on_finitary as Matroid-free_on_finitary,
-    unique_base_on_finitary as Matroid-unique_base_on_finitary
+        s : (e : α) (S : Set α) → S ⊆ insert e S
+        s e S = rw (← Set.union-singleton, Set.union_comm) Set.subset-union_right
+
+        g : (e : α)
+            → e ∈ (M.E ∖ X) ∖ ((M.E ∖ B) ∩ (M.E ∖ X))
+            → Dep (M ✶) (insert e ((M.E ∖ B) ∩ (M.E ∖ X)))
+        g e he =
+            let (a, b) = (Set.mem-sdiff e).0 he in
+            let (c, d) = (Set.mem-sdiff e).0 a in
+            let k : e ∈ B =
+              Mathlib-by_contra
+                λ n. b ((Set.mem-inter_iff e _ _).1 ((Set.mem-sdiff e).1 (c, n), a)) in
+            dual-Dep_iff_forall.1
+              (λ B' h.
+                  by_em (e ∈ B')
+                    (λ j. Set.Nonempty.fold (∣ (e, (Set.mem-inter_iff e _ _).1 (m e _, j)) ∣₁))
+                    λ n. obtain (IsBase-exchange {M = M} hB h ((Set.mem-sdiff e).1 (k, n))) λ f p.
+                      let (u, v) = (Set.mem-sdiff f).0 p.0 in
+                      by_em (f ∈ X)
+                        (λ y. absurd (
+                          v
+                            ((Set.mem-inter_iff f B X).0 (
+                              IsBasis.mem_of_insert-Indep hBX y (
+                                Indep-subset {M = M} (IsBase-indep {M = M} p.1) (
+                                  Set.insert-subset-insert (
+                                    Set.subset-sdiff.1 (Set.inter-subset_left,
+                                      Set.Disjoint.singleton_right.1
+                                        λ z. d ((Set.mem-inter_iff e B X).0 z).1)))))).0))
+                        λ w.
+                          let q = Set.Subset.unfold (IsBase-subset-ground {M = M} h) f u in
+                          Set.Nonempty.fold (
+                            ∣ (f,
+                              (Set.mem-inter_iff f _ _).1
+                                (Set.Subset.unfold (s e _) f (
+                                    (Set.mem-inter_iff f _ _).1
+                                      ((Set.mem-sdiff f).1 (q, v), (Set.mem-sdiff f).1 (q, w))),
+                                  u)) ∣₁),
+                Set.insert-subset c hE)
+
+    pub IsBase-inter-IsBasis_iff_compl-inter-IsBasis-dual :
+        {M : Matroid α} {B X : Set α} (hB : Matroid-IsBase M B) (hX : X ⊆ M.E)
+        → IsBasis M (B ∩ X) X ↔ IsBasis (M ✶) ((M.E ∖ B) ∩ (M.E ∖ X)) (M.E ∖ X)
+    unfolding IndepMatroid.matroid dual dual_indep_matroid
+    IsBase-inter-IsBasis_iff_compl-inter-IsBasis-dual {M} {B} {X} hB hX =
+        (IsBase-compl-inter-IsBasis_of_inter-IsBasis {B = B} hB,
+          λ h.
+            simp (dual-dual, sdiff-sdiff_right_self {x = M.E} {y = B},
+                Set.inter-eq_self_of_subset_right (IsBase-subset-ground {M = M} hB),
+                sdiff-sdiff_right_self {x = M.E} {y = X}, Set.inter-eq_self_of_subset_right hX)
+              at
+              (IsBase-compl-inter-IsBasis_of_inter-IsBasis {B = M.E ∖ B}
+                (IsBase-compl-IsBase-dual {M = M} {B = B} hB) h))
+
+    pub IsBase-iff_dual-IsBase-compl : {M : Matroid α} {B : Set α} (hB : B ⊆ M.E)
+        → Matroid-IsBase M B ↔ Matroid-IsBase (M ✶) (M.E ∖ B)
+    IsBase-iff_dual-IsBase-compl {M} {B} hB = Iff.symm (
+        rw (Set.sdiff-sdiff_cancel_left hB) at (dual-IsBase_iff {M = M} (Set.sdiff-subset {t = B})))
+
+    pub ground-not-IsBase : (M : Matroid α) ⦃h : RankPos (M ✶)⦄ → ¬ Matroid-IsBase M M.E
+    ground-not-IsBase M ⦃h⦄ hb =
+        (RankPos.iff (dual M)).0 h
+          ((dual-IsBase_iff (Set.empty-subset M.E)).1 (rw Set.sdiff-empty hb))
+
+    pub IsBase-ssubset-ground :
+        {M : Matroid α} {B : Set α} ⦃h : RankPos (M ✶)⦄ (hB : Matroid-IsBase M B) → B ⊂ M.E
+    IsBase-ssubset-ground {M} hB =
+        lt_of_le_of_ne (IsBase-subset-ground {M = M} hB)
+          λ a. let hB' = rw a at hB in ground-not-IsBase M hB'
+
+    pub Indep-ssubset-ground :
+        {M : Matroid α} {I : Set α} ⦃h : RankPos (M ✶)⦄ (hI : Matroid-Indep M I) → I ⊂ M.E
+    Indep-ssubset-ground {M} hI =
+        obtain (Indep-exists_IsBase-superset {M = M} hI)
+          λ (_ : Set α) hB. lt_of_le_of_lt hB.1 (IsBase-ssubset-ground {M = M} hB.0)
+
+    abbrev pub Coindepᵖ : (M : Matroid α) (I : Set α) → Ω
+    Coindepᵖ M I = (M ✶).Indep I
+
+    -- A coindependent set of `M` is an independent set of the dual of `M ✶`. We give it a separate
+    -- definition; which spelling is better depends on context.
+    abbrev pub Coindep : (M : Matroid α) (I : Set α) → Type 0
+    Coindep M I = El (Coindepᵖ M I)
+
+    pub dual-Coindep_iff : {M : Matroid α} {X : Set α} → Coindep (M ✶) X ↔ Matroid-Indep M X
+    dual-Coindep_iff {M} {X} =
+        (subst (λ N. El (N.Indep X)) (dual-dual M), subst (λ N. El (N.Indep X)) (sym (dual-dual M)))
+
+    pub Indep-coindep : {M : Matroid α} {I : Set α} (hI : Matroid-Indep M I) → Coindep (M ✶) I
+    Indep-coindep hI = grind dual-Coindep_iff
+
+  pub mod Coindep where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Matroid α} {I : Set α} where
+      pub fold : (h : Matroid-Indep (M ✶) I) → Coindep M I
+      fold h = h
+
+      pub «unfold» : (h : Coindep M I) → Matroid-Indep (M ✶) I
+      «unfold» h = h
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Matroid α} {X : Set α} where
+      pub def : Coindep M X ↔ Matroid-Indep (M ✶) X
+      def = Iff.rfl
+
+      pub indep : (hX : Coindep M X) → Matroid-Indep (M ✶) X
+      indep hX = search
+
+      pub iff_exists' : Coindep M X ↔ ∃ (λ (B : Set α). Matroid-IsBase M B × B ⊆ M.E ∖ X) × X ⊆ M.E
+      iff_exists' =
+          (λ h.
+              let k = dual-Indep_iff_exists'.0 h in
+              (∥∥₁_map k.1 λ (B, (hB, d)).
+                  (B, (hB, Set.subset-sdiff.1 (IsBase-subset-ground {M = M} hB, Disjoint.symm d))),
+                k.0),
+            λ p.
+              dual-Indep_iff_exists'.1 (p.1,
+                ∥∥₁_map p.0 λ (B, (hB, s)). (B, (hB, Disjoint.symm (Set.subset-sdiff.0 s).1))))
+
+      pub iff_exists :
+          (hX : X ⊆ M.E) → Coindep M X ↔ ∃ λ (B : Set α). Matroid-IsBase M B × B ⊆ M.E ∖ X
+      iff_exists hX = (λ h. (iff_exists'.0 h).0, λ e. iff_exists'.1 (e, hX))
+
+      pub iff_subset-compl-IsBase : Coindep M X ↔ ∃ λ (B : Set α). Matroid-IsBase M B × X ⊆ M.E ∖ B
+      iff_subset-compl-IsBase =
+          Iff.trans iff_exists'
+            (λ p. ∥∥₁_map p.0 λ (B, (hB, s)).
+                (B, (hB, Set.subset-sdiff.1 (p.1, Disjoint.symm (Set.subset-sdiff.0 s).1))),
+              λ q.
+                (∥∥₁_map q λ (B, (hB, s)). (B, (hB,
+                    Set.subset-sdiff.1
+                      (IsBase-subset-ground {M = M} hB, Disjoint.symm (Set.subset-sdiff.0 s).1))),
+                  obtain q λ B hB. (Set.subset-sdiff.0 hB.1).0))
+
+      pub subset-ground : (hX : Coindep M X) → X ⊆ M.E
+      unfolding IndepMatroid.matroid dual dual_indep_matroid
+      subset-ground hX = Indep-subset-ground {M = M ✶} (indep hX)
+
+      pub exists_IsBase-subset-compl :
+          (h : Coindep M X) → ∃ λ (B : Set α). Matroid-IsBase M B × B ⊆ M.E ∖ X
+      exists_IsBase-subset-compl h = grind (subset-ground, iff_exists)
+
+      pub exists_subset-compl-IsBase :
+          (h : Coindep M X) → ∃ λ (B : Set α). Matroid-IsBase M B × X ⊆ M.E ∖ B
+      exists_subset-compl-IsBase h = iff_subset-compl-IsBase.0 h
+
+pub from Matroid use dual_finite as Matroid-dual_finite, dual_nonempty as Matroid-dual_nonempty
 
 -- ── rulesets
-pub ruleset simps = (Matroid.empty_on-Indep_iff, Matroid.loopy_on-Indep_iff,
-    Matroid.loopy_on-IsBase_iff, Matroid.free_on-IsBase_iff, Matroid.free_on-Indep_iff,
-    Matroid.empty_on-dual-eq, Matroid.free_on-IsBasis_iff, Matroid.unique_base_on-Indep_iff',
-    Matroid.free_on-IsBasis'_iff, Matroid.empty_on-IsBase_iff, Matroid.unique_base_on_self,
-    Matroid.loopy_on-IsBasis_iff, Matroid.loopy_on-restrict, Matroid.unique_base_on-dual-eq,
-    Matroid.loopy_on-empty, Matroid.free_on-empty, Matroid.loopy_on-dual-eq,
-    Matroid.unique_base_on-empty, Matroid.free_on-dual-eq, Matroid.empty_on-ground,
-    Matroid.restrict-empty)
+pub ruleset simps = (Matroid.dual-ground, Matroid.dual-IsBase_iff, Matroid.dual-dual,
+    Matroid.dual-Coindep_iff, Matroid.dual_indep_matroid-Indep, Matroid.dual_inj,
+    Matroid.dual_indep_matroid-E)

@@ -1,497 +1,391 @@
--- Copyright (c) 2019 Rohan Mitta. All rights reserved.
+-- Copyright (c) 2025 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rohan Mitta, Kevin Buzzard, Alistair Tucker, Johannes Hölzl, Yury Kudryashov
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Contracting maps
+-- # Covers in a metric space
 --
--- A Lipschitz continuous self-map with Lipschitz constant `K < 𝟙` is called a *contracting map*.
--- In this file we prove the Banach fixed point theorem, some explicit estimates on the rate
--- of convergence, and some properties of the map sending a contracting map to its fixed point.
+-- This file defines covers, aka nets, which are a quantitative notion of compactness in a metric
+-- space.
 --
--- ## Main definitions
+-- A `ε`-cover of a set `s` is a set `N` such that every element of `s` is at distance at most `ε`
+-- to some element of `N`.
 --
--- * `ContractingWith K f` : a Lipschitz continuous self-map with `K < 𝟙`;
--- * `ContractingWith.efixed_point` : given a contracting map `f` on a complete emetric space and a
---   point `x` such that `edist x (f x) ≢ ∞`, `ContractingWith.efixed_point f hf x hx` is the unique
---   fixed point of `f` in `eball x ∞`;
--- * `ContractingWith.fixed_point` : the unique fixed point of a contracting map on a complete
---   nonempty metric space.
+-- In a proper metric space, sets admitting a finite cover are precisely the relatively compact
+-- sets.
 --
--- ## Tags
+-- ## References
 --
--- contracting map, fixed point, Banach fixed point theorem
+-- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], Section 4.2.
 
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
-from mathlib.Algebra.Order.Sub.Defs use tsub-le_iff_right
-from mathlib.Analysis.SpecificLimits.Basic use edist-le_of_edist-le_geometric_of_Tendsto
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Real.Cut use Real-coded
+use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Core.Prelude.Or
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-use mathlib.Logic.Function.Iterate.Nat
-use mathlib.Order.Filter.Tendsto.Tendsto
-use mathlib.Order.Setoid.Basic.Setoid
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, extended_real_line, metric_spaces, ordered_monoids, sets
+use mathlib.Order.TypeTags.WithTop
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZeroClass-to_add_zero, CommRing-to_non_unital_comm_ring,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivInvMonoid-to_div, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, Monoid-to_npow,
-    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
-    Nat-has_add, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Semifield-to_division_semiring, Semiring-to_monoid,
-    SubNegMonoid-to_add_monoid, add-le-add, add-zero, add_right_comm, distrib_of_semiring,
-    div-le-div_iff_of_pos_right, div-le-div_of_nonneg_right, le-div_iff₀, mul-lt-mul_of_pos_right,
-    mul-one, mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul,
-    pow-zero, sub-le_iff_le-add, sub-mul
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    Distrib-to_mul, MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_add_comm_monoid_with_one,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul-le-mul',
+    mul_zero_one_class_of_semiring, one-mul, zero-le
 from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add,
-    EnnReal-coded, EnnReal-comm_semiring, EnnReal-div_inv_monoid, EnnReal-has_le, EnnReal-has_one,
-    EnnReal-has_sub, EnnReal-has_top, EnnReal-is_ordered_add_monoid, EnnReal-linear_order,
-    EnnReal-order_top, EnnReal-ordered_sub, EnnReal-partial_order, NnReal-has_one,
-    NnReal-partial_order, Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-div_inv_monoid,
-    Real-field, Real-has_le, Real-has_lt, Real-has_one, Real-has_sub, Real-is_ordered_add_monoid,
-    Real-is_strict_ordered_ring, Real-linear_order, Real-monoid, Real-partial_order, Real-preorder,
-    Real-semiring, ℝ, ℝ≥0, ∞, ↑ℝ≥0∞◌, ↑ℝ◌
+    EnnReal, EnnReal-comm_semiring, NnReal, Real-preorder, ℝ≥0, ↑ℝ≥0∞◌, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-reads, Nonempty, U-coded, by_em, code_of, dec, enc, in_eq,
-    in_exists, obtain, or_elim, or_inl, or_inr, out_and, refl, suppose_not, ×_encodes, ×_reads,
-    Π_encodes, Σ_coded, Ω, ℕ, ℚ_coded, ∃, ∃_encodes, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, dec, eq-true, eqv, iff_by, in_and, in_ex, in_refl, le_of_eq_of_le, logic, obtain,
+    of_true, sym, Ω, ∃, ∅, ⊤ᵖ, 𝟘, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    IsFixedPt, IsFixedPtᵖ, MapsTo, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
-    Preorder-to_lt, Set, Set-Elem-sort, Set-has_membership, le_of_lt, le_refl, le_rfl, le_trans,
-    lt-top_iff_ne-top, lt_of_le_of_lt, ne_of_gt, ne_of_lt, not-le, ⊤
+    ChainCompletePartialOrder-to_partial_order, Maximal, Set, Surjective, exists_propᵖ,
+    le_imp_le_of_le_of_le, le_of_lt, le_refl, le_trans, lt_of_le_of_lt, lt_of_le_of_ne', set_of, ⋃∈,
+    ◌''◌, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompleteSpace, EMetricSpace, EMetricSpace-metrizable_space,
-    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, IsComplete,
-    MetricSpace-to_emetric_space, PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_dist,
-    Subtype-emetric_space, Subtype-topological_space, Tendsto,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
-    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeakPseudoEMetricSpace-to_edist, at_top,
-    continuous-Subtype-val, dist, dist-triangle4_right, dist_comm, dist_self, edist, edist-le-zero,
-    edist-ne-top, edist-triangle4, edist_comm, edist_self, 𝓝◌
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.EMetricSpace.Defs.Metric
+    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
+    IsClosed, IsCompact, ProperSpace, PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace, TotallyBounded, closed_ball, closed_eball, closure, dist-le-coe, edist,
+    edist-le-coe, edist_comm, edist_self, subset-closure
+use mathlib.Topology.EMetricSpace.Basic.EMetric
 from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space, dist-pos
-use mathlib.Topology.UniformSpace.UniformEmbedding.IsComplete
+use mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith
+use mathlib.Topology.MetricSpace as Up
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.MetricSpace.Isometry use Isometry
+from mathlib.Topology.MetricSpace.Thickening use cthickening
+use mathlib.Topology.UniformSpace.Cauchy.TotallyBounded
 from std.Logic use ◌≢◌
-mod CauchySeq where
-  pub from mathlib.Analysis.SpecificLimits.Basic.CauchySeq use of_edist-le_geometric
-  pub from mathlib.Topology.UniformSpace.Cauchy.CauchySeq use Tendsto_of_complete
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Core.Classical.Classical use choose, choose_spec
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-lt-one_iff, coe-ne-top, coe-one
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use inv-ne-top, le-div_iff_mul-le, zero-div
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use coe-sub, mul-ne-top, sub-mul
-mod IsFixedPt where
-  pub from mathlib.Dynamics.FixedPoints.Topology.IsFixedPt use of_Tendsto-iterate
-  pub from mathlib.Logic.Function.Defs.IsFixedPt use eq, fold, «unfold»
-mod LipschitzWith where
-  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use
-      continuous, edist-iterate-succ-le_geometric, fold, «unfold»
-  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use
-      dist-iterate-succ-le_geometric, dist-le-mul
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use iterate-restrict
-  unfoldable pub from mathlib.Data.Set.Operations.MapsTo use restrict
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-  pub from mathlib.Order.BoundedOrder.Basic.Ne use lt-top
-mod Subtype where
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+use std.Logic.Iff
+mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-subset_iff
+  pub from mathlib.Topology.MetricSpace.Thickening.IsClosed use cthickening-eq-bi_union-closed_ball
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use of_IsClosed-subset
+  pub from mathlib.Topology.MetricSpace.Thickening.IsCompact use cthickening
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+  pub from mathlib.Topology.UniformSpace.Cauchy.IsCompact use totally_bounded
+pub mod Isometry where
+  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use edist-eq, lipschitz_with
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : EMetricSpace α⦄ (K : ℝ≥0) (f : α → α) where
-  unfoldable pub ContractingWithᵖ : Ω
-  ContractingWithᵖ = code_of (K < 𝟙 × LipschitzWith K f)
+pub mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use
+      closed_eball-zero, mem-closed_eballᵖ, mem-eball
+  pub from mathlib.Topology.EMetricSpace.Diam.Metric use ediam, edist-le-ediam_of_mem
+  pub from mathlib.Topology.MetricSpace.MetricSeparated.Metric use IsSeparatedᵖ
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use mem-closed_ball
+  pub from mathlib.Topology.MetricSpace.Thickening.Metric use
+      IsClosed-cthickening, cthickening-subset-i_union-closed_ball_of_lt
 
-  -- A map is said to be `ContractingWith K`, if `K < 𝟙` and `f` is `LipschitzWith K`.
-  abbrev pub ContractingWith : Type 0
-  ContractingWith = El ContractingWithᵖ
+  pub mod IsSeparated where
+    pub from mathlib.Topology.MetricSpace.MetricSeparated.Metric.IsSeparated use
+        iff_set_rel_is_separatedᵖ
 
-pub mod ContractingWith where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : EMetricSpace α⦄ {K : ℝ≥0} {f : α → α} where
-    pub fold : (h : K < 𝟙 × LipschitzWith K f) → ContractingWith K f
-    unfolding ContractingWithᵖ
-    fold h = enc h
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-i_unionᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
 
-    pub «unfold» : (h : ContractingWith K f) → K < 𝟙 × LipschitzWith K f
-    unfolding ContractingWithᵖ
-    «unfold» h = out_and h
+  pub mod Finite where
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
 
-    pub to_lipschitz_with : (hf : ContractingWith K f) → LipschitzWith K f
-    to_lipschitz_with hf = («unfold» hf).1
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-    pub one-sub-K-pos' : (hf : ContractingWith K f) → 𝟘 < 𝟙 - ↑ℝ≥0∞ K
-    one-sub-K-pos' hf = tsub-pos_iff_lt.1 (EnnReal.coe-lt-one_iff.1 («unfold» hf).0)
+mod SetRel where
+  pub from mathlib.Basic.Rel.SetRel use IsRefl, IsSymm
+  unfoldable pub from mathlib.Basic.Rel.Cover.SetRel use IsCoverᵖ
+  pub from mathlib.Basic.Rel.Cover.SetRel use IsCover
 
-    pub one-sub-K-ne-zero : (hf : ContractingWith K f) → 𝟙 - ↑ℝ≥0∞ K ≢ 𝟘
-    one-sub-K-ne-zero hf = ne_of_gt (one-sub-K-pos' hf)
+  pub mod IsCover where
+    pub from mathlib.Basic.Rel.Cover.SetRel.IsCover use
+        anti, empty_right, emptyᵖ, fold, mono, mono_entourage, nonempty, of_Maximal-IsSeparated,
+        rfl, «unfold»
 
-  pub one-sub-K-ne-top : {K : ℝ≥0} → 𝟙 - ↑ℝ≥0∞ K ≢ ∞
-  one-sub-K-ne-top = rw (← EnnReal.coe-one, ← EnnReal.coe-sub) EnnReal.coe-ne-top
+mod Std where
+  pub mod Refl where
+    pub from mathlib.Core.Core.Std.Refl use mk
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : EMetricSpace α⦄ where
-    mod _ {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) where
-      pub edist_inequality : {x y : α} (h : edist x y ≢ ∞)
-          → edist x y ≤ (edist x (f x) + edist y (f y)) / (𝟙 - ↑ℝ≥0∞ K)
-      edist_inequality {x} {y} h =
-          (EnnReal.le-div_iff_mul-le (or_inl (one-sub-K-ne-zero hf)) (or_inl one-sub-K-ne-top)).1 (
-            rw (mul_comm (edist x y) (𝟙 - ↑ℝ≥0∞ K), EnnReal.sub-mul λ _ _. h, one-mul (edist x y))
-              (tsub-le_iff_right.1 (
-                le_trans (edist-triangle4 x (f x) (f y) y) (
-                  rw (edist_comm (f y) y, add_right_comm (edist x (f x)))
-                    (add-le-add le_rfl (LipschitzWith.unfold («unfold» hf).1 x y))))))
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
-      pub edist-le_of_fixed_point : {x y : α} (h : edist x y ≢ ∞) (hy : IsFixedPt f y)
-          → edist x y ≤ edist x (f x) / (𝟙 - ↑ℝ≥0∞ K)
-      edist-le_of_fixed_point {x} {y} h hy =
-          rw (IsFixedPt.eq hy, edist_self y, add-zero (edist x (f x))) at (edist_inequality h)
+mod Root where
+  pub from mathlib.Prelude.Topology use closure
 
-      pub eq-or-edist-eq-top_of_fixed_points :
-          {x y : α} (hx : IsFixedPt f x) (hy : IsFixedPt f y) → x ≡ y ∨₁ edist x y ≡ ∞
-      eq-or-edist-eq-top_of_fixed_points {x} {y} hx hy = by_em (edist x y ≡ ⊤) or_inr λ n. or_inl (
-          edist-le-zero.0 (
-            rw (IsFixedPt.eq hx, edist_self x, EnnReal.zero-div) at (edist-le_of_fixed_point n hy)))
+pub mod Metric where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
+    instance pub is_refl_edist_le :
+        {ε : ℝ≥0} → SetRel.IsRefl {α = X} (set_of λ x. edist x.0 x.1 ≤ᵖ ↑ℝ≥0∞ ε)
+    unfolding Set ◌∈ᵖ◌
+    is_refl_edist_le = Std.Refl.mk λ a. rw (edist_self a) zero-le
 
-      -- If a map `f` is `ContractingWith K`, and `s` is a forward-invariant set, then
-      -- restriction of `f` to `s` is `ContractingWith K` as well.
-      pub restrict : {s : Set α} (hs : MapsTo f s s) → ContractingWith K (MapsTo.restrict f s s hs)
-      unfolding MapsTo.restrict Subtype.map edist
-      restrict hs =
-          fold ((«unfold» hf).0,
-            LipschitzWith.fold λ a b. LipschitzWith.unfold («unfold» hf).1 a.0 b.0)
+    instance pub is_symm_edist_le :
+        {ε : ℝ≥0} → SetRel.IsSymm {α = X} (set_of λ x. edist x.0 x.1 ≤ᵖ ↑ℝ≥0∞ ε)
+    unfolding Set ◌∈ᵖ◌
+    is_symm_edist_le = Std.Symm.mk λ a b h. rw (edist_comm b a) h
 
-    -- Banach fixed-point theorem, contraction mapping theorem, `EMetricSpace` version.
-    -- A contracting map on a complete metric space has a fixed point.
-    -- We include more conclusions in this theorem to avoid proving them again later.
+    unfoldable pub IsCoverᵖ : (ε : ℝ≥0) (s N : Set X) → Ω
+    IsCoverᵖ ε s N = SetRel.IsCoverᵖ (set_of λ x. edist x.0 x.1 ≤ᵖ ↑ℝ≥0∞ ε) s N
+
+    -- A set `N` is an *`ε`-cover* of a set `s` if every point of `s` lies at distance at most `ε`
+    -- of some point of `N`.
     --
-    -- The main API for this theorem are the functions `ContractingWith.efixed_point` and
-    -- `ContractingWith.fixed_point`, and lemmas about these functions.
-    pub exists_fixed_point :
-        ⦃cplα : CompleteSpace α⦄ {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) (x : α)
-        (hx : edist x (f x) ≢ ∞)
-        → ∃ λ (y : α).
-          IsFixedPt f y
-          × (Tendsto (λ (n : ℕ). (f ^⟨ n ⟩) x) at_top (𝓝 y)
-              × ((n : ℕ) → edist ((f ^⟨ n ⟩) x) y ≤ edist x (f x) * ↑ℝ≥0∞ K ^ n / (𝟙 - ↑ℝ≥0∞ K)))
-    exists_fixed_point {K} {f} hf x hx =
+    -- This is also called an *`ε`-net* in the literature.
+    --
+    -- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], 4.2.1.
+    abbrev pub IsCover : (ε : ℝ≥0) (s N : Set X) → Type 0
+    IsCover ε s N = El (IsCoverᵖ ε s N)
+
+  pub mod IsCover where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ε : ℝ≥0}
+        {s N : Set X} where
+      pub fold : (h : SetRel.IsCover (set_of λ x. edist x.0 x.1 ≤ᵖ ↑ℝ≥0∞ ε) s N) → IsCover ε s N
+      unfolding IsCoverᵖ
+      fold h = h
+
+      pub «unfold» : (h : IsCover ε s N) → SetRel.IsCover (set_of λ x. edist x.0 x.1 ≤ᵖ ↑ℝ≥0∞ ε) s N
+      unfolding IsCoverᵖ
+      «unfold» h = h
+
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
+      pub empty : {ε : ℝ≥0} {N : Set X} → IsCover ε ∅ N
+      unfolding IsCoverᵖ
+      empty = of_true (simp SetRel.IsCover.emptyᵖ)
+
+      pub emptyᵖ : {ε : ℝ≥0} {N : Set X} → IsCoverᵖ ε ∅ N ≡ ⊤ᵖ
+      emptyᵖ = eq-true empty
+
+      pub empty_right : {ε : ℝ≥0} {s : Set X} → IsCover ε s ∅ ↔ s ≡ ∅
+      unfolding IsCoverᵖ
+      empty_right = simp (SetRel.IsCover.empty_right, logic) tt
+
+      pub empty_rightᵖ : {ε : ℝ≥0} {s : Set X} → IsCoverᵖ ε s ∅ ≡ s ≡ᵖ ∅
+      empty_rightᵖ {ε} {s} = eqv (empty_right {ε = ε} {s = s})
+
+      pub nonempty :
+          {ε : ℝ≥0} {s N : Set X} (hsN : IsCover ε s N) (hs : Set.Nonempty s) → Set.Nonempty N
+      unfolding IsCoverᵖ
+      nonempty hsN hs = search SetRel.IsCover.nonempty
+
+      pub refl : (ε : ℝ≥0) (s : Set X) → IsCover ε s s
+      unfolding IsCoverᵖ
+      refl ε s = search SetRel.IsCover.rfl
+
+      pub rfl : {ε : ℝ≥0} {s : Set X} → IsCover ε s s
+      rfl = refl _ _
+
+      pub mono : {ε : ℝ≥0} {s N₁ N₂ : Set X} (hN : N₁ ⊆ N₂) (h₁ : IsCover ε s N₁) → IsCover ε s N₂
+      unfolding IsCoverᵖ
+      mono hN h₁ = search SetRel.IsCover.mono
+
+      pub anti : {ε : ℝ≥0} {s t N : Set X} (hst : s ⊆ t) (ht : IsCover ε t N) → IsCover ε s N
+      unfolding IsCoverᵖ
+      anti hst ht = search SetRel.IsCover.anti
+
+      pub mono_radius : {ε δ : ℝ≥0} {s N : Set X} (hεδ : ε ≤ δ) (hε : IsCover ε s N) → IsCover δ s N
+      unfolding IsCoverᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      mono_radius hεδ hε =
+          SetRel.IsCover.mono_entourage
+            (dec (
+              Set.Subset.fold
+                λ xy hxy. dec (le_trans {α = EnnReal} (dec hxy) (EnnReal.coe-le-coe.1 hεδ))))
+            hε
+
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄
+        ⦃metX : PseudoEMetricSpace X⦄ ⦃metY : PseudoEMetricSpace Y⦄ {f : X → Y} where
+      pub image_lipschitz :
+          {s N : Set X} {ε K₂ : ℝ≥0} (hs : IsCover ε s N) (hf : LipschitzWith K₂ f)
+          → IsCover (K₂ * ε) (f '' s) (f '' N)
+      unfolding EnnReal.of_nn_real IsCoverᵖ Set Set.image WithTop.some ◌∈ᵖ◌
+      image_lipschitz {s} {K₂} hs hf = SetRel.IsCover.fold λ x a.
+          obtain {P = λ x'. x' ∈ s × f x' ≡ x} (dec a) λ (x : X) (hx, right). rw (← right) (
+            obtain (SetRel.IsCover.unfold hs x hx) λ x₀ (hx₀, hcover). ∣ (f x₀,
+              (in_ex x₀ (in_and hx₀ in_refl),
+              le_imp_le_of_le_of_le (LipschitzWith.unfold hf x x₀) (le_refl _)
+                (mul-le-mul' {b = ↑ℝ≥0∞ K₂} (le_refl _) hcover))) ∣₁)
+
+      pub image_lipschitz_of_Surjective :
+          {s : Set Y} {N : Set X} {ε K₂ : ℝ≥0} (hs : IsCover ε (f ⁻¹' s) N)
+          (hf : LipschitzWith K₂ f) (hf_surj : Surjective f)
+          → IsCover (K₂ * ε) s (f '' N)
+      image_lipschitz_of_Surjective {s} hs hf hf_surj =
+          rw (Set.image-preimage-eq s hf_surj) at (image_lipschitz hs hf)
+
+pub from Metric use
+    is_refl_edist_le as Metric-is_refl_edist_le, is_symm_edist_le as Metric-is_symm_edist_le
+
+pub mod Isometry where
+  pub IsCover-image_iff {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
+      ⦃metY : PseudoEMetricSpace Y⦄ {ε : ℝ≥0} {s : Set X} {f : X → Y} (hf : Isometry f) (C : Set X)
+      → Metric.IsCover ε (f '' s) (f '' C) ↔ Metric.IsCover ε s C
+  unfolding Metric.IsCoverᵖ Set Set.image ◌∈ᵖ◌
+  IsCover-image_iff {X} {ε} {s} {f} hf C =
+      (λ h. SetRel.IsCover.fold λ x hx.
+          obtain (SetRel.IsCover.unfold h (f x) (Set.mem-image_of_mem f {x = x} {a = s} hx))
+            λ c (hc_mem, hc).
+              obtain {P = λ c'. c' ∈ C × f c' ≡ c} (dec hc_mem) λ (c' : X) (hc', right).
+                let hc'' = rw (← right) at hc in
+                ∣ (c', (hc', le_of_eq_of_le (sym (edist-eq hf x c')) hc'')) ∣₁,
+        λ h.
+          simp (one-mul {M = ℝ≥0} _) at
+            (Metric.IsCover.image_lipschitz {ε = ε} h (lipschitz_with hf)))
+
+pub mod Metric where
+  pub mod IsCover where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ε : ℝ≥0} {s : Set X} where
+      pub singleton_of_ediam-le : {x : X} (hA : ediam s ≤ ↑ℝ≥0∞ ε) (hx : x ∈ s) → IsCover ε s ｛ x ｝ˢ
+      unfolding IsCoverᵖ Set ◌∈ᵖ◌
+      singleton_of_ediam-le {x} hA hx = SetRel.IsCover.fold λ x' h_mem.
+          ∣ (x, (simp Set.mem-singleton_iff, le_trans (edist-le-ediam_of_mem h_mem hx) hA)) ∣₁
+
+      pub iff_subset-i_union-closed_eball :
+          {N : Set X} → IsCover ε s N ↔ s ⊆ ⋃∈ N λ (y : X). closed_eball y (↑ℝ≥0∞ ε)
+      unfolding IsCoverᵖ Set Set.Subsetᵖ SetRel.IsCoverᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      iff_subset-i_union-closed_eball =
+          iff_by (simp (Set.mem-i_unionᵖ, mem-closed_eballᵖ, exists_propᵖ))
+
+      pub iff_subset-i_union-emetric_closed_ball :
+          {N : Set X} → IsCover ε s N ↔ s ⊆ ⋃∈ N λ (y : X). closed_eball y (↑ℝ≥0∞ ε)
+      iff_subset-i_union-emetric_closed_ball = iff_subset-i_union-closed_eball
+
+      -- A maximal `ε`-separated subset of a set `s` is an `ε`-cover of `s`.
+      --
+      -- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], 4.2.6.
+      pub of_Maximal-IsSeparated :
+          {N : Set X} (hN : Maximal (λ N. N ⊆ᵖ s ∧ᵖ IsSeparatedᵖ (↑ℝ≥0∞ ε) N) N) → IsCover ε s N
+      unfolding IsCoverᵖ
+      of_Maximal-IsSeparated hN =
+          SetRel.IsCover.of_Maximal-IsSeparated (simp IsSeparated.iff_set_rel_is_separatedᵖ at hN)
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ε : ℝ≥0} {s : Set X}
+      (hε : ε ≢ 𝟘) where
+    -- A totally bounded set has finite `ε`-covers for all `ε > 𝟘`.
+    pub exists_Finite-IsCover_of_TotallyBounded :
+        (hs : TotallyBounded s) → ∃ λ (N : Set X). N ⊆ s × (Set.Finite N × IsCover ε s N)
+    unfolding IsCoverᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_Finite-IsCover_of_TotallyBounded hs =
         obtain
-          (CauchySeq.Tendsto_of_complete (
-            CauchySeq.of_edist-le_geometric (↑ℝ≥0∞ K) (edist x (f x))
-              (EnnReal.coe-lt-one_iff.1 («unfold» hf).0) hx
-              (LipschitzWith.edist-iterate-succ-le_geometric (to_lipschitz_with hf) x)))
-          λ y hy. ∣ (y,
-            (IsFixedPt.of_Tendsto-iterate hy
-              (Continuous.continuous_at (LipschitzWith.continuous (to_lipschitz_with hf))),
-            (hy,
-            edist-le_of_edist-le_geometric_of_Tendsto (↑ℝ≥0∞ K) (edist x (f x))
-              (LipschitzWith.edist-iterate-succ-le_geometric (to_lipschitz_with hf) x) hy))) ∣₁
+          (EMetric.TotallyBounded-iff'.0 hs (↑ℝ≥0∞ ε)
+            (EnnReal.coe-pos.1 (lt_of_le_of_ne' (zero-le {α = ℝ≥0}) hε)))
+          λ t p. ∣ (t, (p.0, (p.1.0,
+            SetRel.IsCover.fold λ x hx.
+              obtain (Set.mem-i_union.0 (Set.Subset.unfold p.1.1 x hx)) λ y hy.
+                obtain (Set.mem-i_union.0 hy)
+                  λ hyN hc. ∣ (y, (hyN, le_of_lt (mem-eball.0 hc))) ∣₁))) ∣₁
 
-    -- Let `x` be a point of a complete emetric space. Suppose that `f` is a contracting map,
-    -- and `edist x (f x) ≢ ∞`. Then `efixed_point` is the unique fixed point of `f`
-    -- in `eball x ∞`.
-    unfoldable pub efixed_point :
-        {K : ℝ≥0} (f : α → α) ⦃cplα : CompleteSpace α⦄ (hf : ContractingWith K f) (x : α)
-        (hx : edist x (f x) ≢ ∞)
-        → α
-    efixed_point f hf x hx = Classical.choose (enc (exists_fixed_point hf x hx))
+    -- A relatively compact set admits a finite cover.
+    pub exists_Finite-IsCover_of_IsCompact-closure :
+        (hs : IsCompact (closure s)) → ∃ λ (N : Set X). N ⊆ s × (Set.Finite N × IsCover ε s N)
+    exists_Finite-IsCover_of_IsCompact-closure hs =
+        exists_Finite-IsCover_of_TotallyBounded
+          (TotallyBounded.subset subset-closure (IsCompact.totally_bounded hs))
 
-    mod _ ⦃cplα : CompleteSpace α⦄ {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) {x : α}
-        (hx : edist x (f x) ≢ ∞) where
-      pub efixed_point-IsFixedPt : IsFixedPt f (efixed_point f hf x hx)
-      unfolding efixed_point
-      efixed_point-IsFixedPt = Classical.choose_spec (enc (exists_fixed_point hf x hx)) ⬝₀
+    -- A compact set admits a finite cover.
+    pub exists_Finite-IsCover_of_IsCompact :
+        (hs : IsCompact s) → ∃ λ (N : Set X). N ⊆ s × (Set.Finite N × IsCover ε s N)
+    exists_Finite-IsCover_of_IsCompact hs =
+        search (Up.Cover.Metric.exists_Finite-IsCover_of_TotallyBounded, IsCompact.totally_bounded)
 
-      pub Tendsto-iterate-efixed_point :
-          Tendsto (λ (n : ℕ). (f ^⟨ n ⟩) x) at_top (𝓝 (efixed_point f hf x hx))
-      unfolding efixed_point
-      Tendsto-iterate-efixed_point =
-          Classical.choose_spec
-            (in_exists (∥∥₁_map (exists_fixed_point hf x hx) λ (y, h). (y, enc h))) ⬝₁ ⬝₀
+  pub mod IsCover where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoMetricSpace X⦄ where
+      mod _ {ε : ℝ≥0} {s N : Set X} where
+        pub iff_subset-i_union-closed_ball :
+            IsCover ε s N ↔ s ⊆ ⋃∈ N λ (y : X). closed_ball y (↑ℝ ε)
+        unfolding IsCoverᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+        iff_subset-i_union-closed_ball =
+            (λ h. dec (
+                Set.Subset.fold λ x hx. obtain (SetRel.IsCover.unfold h x hx) λ y p.
+                  Set.mem-i_union.1 (
+                    ∣ (y,
+                      Set.mem-i_union.1 (
+                        ∣ (p.0,
+                          mem-closed_ball.1
+                            ((dist-le-coe {y = y}).1 ((edist-le-coe {y = y}).0 p.1))) ∣₁)) ∣₁)),
+              λ h. SetRel.IsCover.fold λ x hx.
+                obtain (Set.mem-i_union.0 (Set.Subset.unfold h x hx)) λ y hy.
+                  obtain (Set.mem-i_union.0 hy) λ hyN hc. ∣ (y, (hyN,
+                    (edist-le-coe {y = y}).1 ((dist-le-coe {y = y}).0 (mem-closed_ball.0 hc)))) ∣₁)
 
-      pub apriori_edist-iterate-efixed_point-le : (n : ℕ)
-          → edist ((f ^⟨ n ⟩) x) (efixed_point f hf x hx)
-            ≤ edist x (f x) * ↑ℝ≥0∞ K ^ n / (𝟙 - ↑ℝ≥0∞ K)
-      unfolding efixed_point
-      apriori_edist-iterate-efixed_point-le n =
-          Classical.choose_spec
-            (in_exists (∥∥₁_map (exists_fixed_point hf x hx) λ (y, h). (y, enc h))) ⬝₁ ⬝₁
-          ⬝ n
+        pub subset-i_union-closed_ball : IsCover ε s N → s ⊆ ⋃∈ N λ (y : X). closed_ball y (↑ℝ ε)
+        subset-i_union-closed_ball h = iff_subset-i_union-closed_ball.0 h
 
-      pub edist-efixed_point-le : edist x (efixed_point f hf x hx) ≤ edist x (f x) / (𝟙 - ↑ℝ≥0∞ K)
-      unfolding Nat.iterate
-      edist-efixed_point-le =
-          rw (pow-zero (↑ℝ≥0∞ K), mul-one (edist x (f x))) at
-            (apriori_edist-iterate-efixed_point-le 0)
+        pub of_subset-i_union-closed_ball :
+            s ⊆ ⋃∈ N (λ (y : X). closed_ball y (↑ℝ ε)) → IsCover ε s N
+        of_subset-i_union-closed_ball h = iff_subset-i_union-closed_ball.1 h
 
-      pub edist-efixed_point-lt-top : edist x (efixed_point f hf x hx) < ∞
-      unfolding DivInvMonoid.div'
-      edist-efixed_point-lt-top =
-          lt_of_le_of_lt edist-efixed_point-le
-            (Ne.lt-top (EnnReal.mul-ne-top hx (EnnReal.inv-ne-top.1 (one-sub-K-ne-zero hf))))
+      pub of_subset-cthickening_of_lt :
+          {ε : ℝ≥0} {s N : Set X} {δ : ℝ≥0} (hsN : s ⊆ cthickening (↑ℝ ε) N) (hεδ : ε < δ)
+          → IsCover δ s N
+      unfolding NnReal.to_real ◌<ᵖ◌
+      of_subset-cthickening_of_lt {ε} {N} {δ} hsN hεδ =
+          let h : ↑ℝ ε < ↑ℝ δ = hεδ in
+          of_subset-i_union-closed_ball
+            (le_trans hsN (cthickening-subset-i_union-closed_ball_of_lt N (lt_of_le_of_lt ε.1 h) h))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : EMetricSpace α⦄ where
-    pub efixed_point-eq_of_edist-lt-top :
-        ⦃cplα : CompleteSpace α⦄ {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) {x : α}
-        (hx : edist x (f x) ≢ ∞) {y : α} (hy : edist y (f y) ≢ ∞) (h : edist x y ≢ ∞)
-        → efixed_point f hf x hx ≡ efixed_point f hf y hy
-    efixed_point-eq_of_edist-lt-top {f} hf {x} hx {y} hy h =
-        or_elim
-          (eq-or-edist-eq-top_of_fixed_points hf (efixed_point-IsFixedPt hf hx)
-            (efixed_point-IsFixedPt hf hy))
-          (λ e. e)
-          λ e. absurd (
-            ne_of_lt
-              (dec (
-                Setoid.trans' Metric.edist_lt_top_setoid {y = x}
-                  (Setoid.symm' {α = α} Metric.edist_lt_top_setoid
-                    (dec (edist-efixed_point-lt-top hf hx)))
-                  (Setoid.trans' Metric.edist_lt_top_setoid {y = y} (dec (lt-top_iff_ne-top.1 h))
-                    (dec (edist-efixed_point-lt-top hf hy)))))
-              e)
+      mod _ ⦃proX : ProperSpace X⦄ {ε : ℝ≥0} {s N : Set X} (hN : IsClosed N) where
+        pub iff_subset-cthickening : IsCover ε s N ↔ s ⊆ cthickening (↑ℝ ε) N
+        unfolding NnReal NnReal.to_real
+        iff_subset-cthickening =
+            rw (IsClosed.cthickening-eq-bi_union-closed_ball hN ε.1) iff_subset-i_union-closed_ball
 
-    -- Banach fixed-point theorem for maps contracting on a complete subset.
-    pub exists_fixed_point' :
-        {K : ℝ≥0} {f : α → α} {s : Set α} (hsc : IsComplete s) (hsf : MapsTo f s s)
-        (hf : ContractingWith K (MapsTo.restrict f s s hsf)) {x : α} (hxs : x ∈ s)
-        (hx : edist x (f x) ≢ ∞)
-        → ∃ λ (y : α).
-          y ∈ s
-          × (IsFixedPt f y
-              × (Tendsto (λ (n : ℕ). (f ^⟨ n ⟩) x) at_top (𝓝 y)
-                  × ((n : ℕ)
-                      → edist ((f ^⟨ n ⟩) x) y ≤ edist x (f x) * ↑ℝ≥0∞ K ^ n / (𝟙 - ↑ℝ≥0∞ K))))
-    unfolding IsFixedPtᵖ MapsTo.restrict Subtype.map edist
-    exists_fixed_point' {K} {f} {s} hsc hsf hf {x} hxs hx =
-        let this = IsComplete.CompleteSpace-coe hsc in
-        obtain (exists_fixed_point ⦃cplα = this⦄ hf (x, hxs) hx) λ y (hfy, (h_tendsto, hle)).
-          ∣ (y.0, (y.1,
-            (in_eq ((Subtype.ext_iff {a1 = MapsTo.restrict f s s hsf y} {a2 = y}).0 (dec hfy)),
-            (simp
-              (λ (x' : ℕ).
-                coe 1 0 (i. (f ^⟨ x' ⟩) x ≡ (MapsTo.iterate-restrict hsf x' i (x, hxs)).0) refl)
-              (Tendsto.comp (Continuous.tendsto continuous-Subtype-val y) h_tendsto),
-            λ n.
-              rw
-                (let a : edist ((f ^⟨ n ⟩) x) y.0 ≤ᵖ edist x (f x) * ↑ℝ≥0∞ K ^ n / (𝟙 - ↑ℝ≥0∞ K)
-                      ≡ edist ((MapsTo.restrict f s s hsf ^⟨ n ⟩) (x, hxs)) y
-                        ≤ᵖ edist (x, hxs) (MapsTo.restrict f s s hsf (x, hxs))
-                          * ↑ℝ≥0∞ K ^ n
-                          / (𝟙 - ↑ℝ≥0∞ K) =
-                    rw
-                      (← let a' : edist ((f ^⟨ n ⟩) x) y.0
-                            ≡ edist ((MapsTo.restrict f s s hsf ^⟨ n ⟩) (x, hxs)) y =
-                          rw (MapsTo.iterate-restrict hsf n) in
-                        a') in
-                  a)
-                (hle n))))) ∣₁
+        pub of_subset-cthickening : s ⊆ cthickening (↑ℝ ε) N → IsCover ε s N
+        of_subset-cthickening h = (iff_subset-cthickening).1 h
 
-    -- Let `s` be a complete forward-invariant set of a self-map `f`. If `f` contracts on `s` and
-    -- `x ∈ s` satisfies `edist x (f x) ≢ ∞`, then `efixed_point'` is the unique fixed
-    -- point of the restriction of `f` to `s ∩ eball x ∞`.
-    unfoldable pub efixed_point' :
-        {K : ℝ≥0} (f : α → α) {s : Set α} (hsc : IsComplete s) (hsf : MapsTo f s s)
-        (hf : ContractingWith K (MapsTo.restrict f s s hsf)) (x : α) (hxs : x ∈ s)
-        (hx : edist x (f x) ≢ ∞)
-        → α
-    efixed_point' f hsc hsf hf x hxs hx =
-        Classical.choose (enc (exists_fixed_point' hsc hsf hf hxs hx))
+        pub subset-cthickening : IsCover ε s N → s ⊆ cthickening (↑ℝ ε) N
+        subset-cthickening h = (iff_subset-cthickening).0 h
 
-    mod _ {K : ℝ≥0} {f : α → α} {s : Set α} (hsc : IsComplete s) (hsf : MapsTo f s s)
-        (hf : ContractingWith K (MapsTo.restrict f s s hsf)) {x : α} (hxs : x ∈ s)
-        (hx : edist x (f x) ≢ ∞) where
-      pub efixed_point-mem' : efixed_point' f hsc hsf hf x hxs hx ∈ s
-      unfolding efixed_point'
-      efixed_point-mem' =
-          Classical.choose_spec
-            (in_exists (∥∥₁_map (exists_fixed_point' hsc hsf hf hxs hx) λ (y, h). (y, enc h))) ⬝₀
+  pub is_cover-closure {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoMetricSpace X⦄ ⦃proX : ProperSpace X⦄ {ε : ℝ≥0}
+      {s N : Set X} (hN : IsClosed N)
+      → IsCover ε (closure s) N ↔ IsCover ε s N
+  is_cover-closure hN = Iff.trans (IsCover.iff_subset-cthickening hN) (
+      Iff.trans (IsClosed.closure-subset_iff IsClosed-cthickening)
+        (Iff.symm (IsCover.iff_subset-cthickening hN)))
 
-      pub efixed_point-IsFixedPt' : IsFixedPt f (efixed_point' f hsc hsf hf x hxs hx)
-      unfolding efixed_point'
-      efixed_point-IsFixedPt' =
-          Classical.choose_spec
-            (in_exists (∥∥₁_map (exists_fixed_point' hsc hsf hf hxs hx) λ (y, h). (y, enc h))) ⬝₁ ⬝₀
+  pub mod IsCover where
+    pub closure {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoMetricSpace X⦄ ⦃proX : ProperSpace X⦄ {ε : ℝ≥0}
+        {s N : Set X} (hN : IsClosed N)
+        → IsCover ε s N
+        → IsCover ε (Root.closure s) N
+    closure hN h = (is_cover-closure hN).1 h
 
-      pub Tendsto-iterate-efixed_point' :
-          Tendsto (λ (n : ℕ). (f ^⟨ n ⟩) x) at_top (𝓝 (efixed_point' f hsc hsf hf x hxs hx))
-      unfolding efixed_point'
-      Tendsto-iterate-efixed_point' =
-          Classical.choose_spec
-            (in_exists
-              (∥∥₁_map (exists_fixed_point' hsc hsf hf hxs hx) λ (y, h). (y, enc h))) ⬝₁ ⬝₁ ⬝₀
+    pub zero {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : EMetricSpace X⦄ {s N : Set X} → IsCover 𝟘 s N ↔ s ⊆ N
+    zero =
+        simp
+          (IsCover.iff_subset-i_union-closed_eball, closed_eball-zero _, Set.bi_union_of_singleton)
+          Iff.rfl
 
-      pub apriori_edist-iterate-efixed_point-le' : (n : ℕ)
-          → edist ((f ^⟨ n ⟩) x) (efixed_point' f hsc hsf hf x hxs hx)
-            ≤ edist x (f x) * ↑ℝ≥0∞ K ^ n / (𝟙 - ↑ℝ≥0∞ K)
-      unfolding efixed_point'
-      apriori_edist-iterate-efixed_point-le' n =
-          Classical.choose_spec
-            (in_exists
-              (∥∥₁_map (exists_fixed_point' hsc hsf hf hxs hx) λ (y, h). (y, enc h))) ⬝₁ ⬝₁ ⬝₁
-          ⬝ n
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃proX : ProperSpace X⦄ where
+      -- A closed set in a proper metric space which admits a compact cover is compact.
+      pub is_compact :
+          {ε : ℝ≥0} {s N : Set X} (hsN : IsCover ε s N) (hs : IsClosed s) (hN : IsCompact N)
+          → IsCompact s
+      is_compact hsN hs hN =
+          IsCompact.of_IsClosed-subset (IsCompact.cthickening hN) hs
+            (subset-cthickening (IsCompact.is_closed hN) hsN)
 
-      pub edist-efixed_point-le' :
-          edist x (efixed_point' f hsc hsf hf x hxs hx) ≤ edist x (f x) / (𝟙 - ↑ℝ≥0∞ K)
-      unfolding Nat.iterate
-      edist-efixed_point-le' =
-          rw (pow-zero (↑ℝ≥0∞ K), mul-one (edist x (f x))) at
-            (apriori_edist-iterate-efixed_point-le' 0)
+      -- A set in a proper metric space which admits a compact cover is relatively compact.
+      pub IsCompact-closure : {ε : ℝ≥0} {s N : Set X} (hsN : IsCover ε s N) (hN : IsCompact N)
+          → IsCompact (Root.closure s)
+      IsCompact-closure hsN hN =
+          is_compact (closure (IsCompact.is_closed hN) hsN) IsClosed.closure hN
 
-      pub edist-efixed_point-lt-top' : edist x (efixed_point' f hsc hsf hf x hxs hx) < ∞
-      unfolding DivInvMonoid.div'
-      edist-efixed_point-lt-top' =
-          lt_of_le_of_lt edist-efixed_point-le'
-            (Ne.lt-top (EnnReal.mul-ne-top hx (EnnReal.inv-ne-top.1 (one-sub-K-ne-zero hf))))
+  -- A set in a proper metric space admits a finite cover iff it is relatively compact.
+  --
+  -- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], 4.2.3. Note that the print
+  -- edition incorrectly claims that this holds without the `ProperSpace X` assumption.
+  pub IsCompact-closure_iff_exists_Finite-IsCover {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃proX : ProperSpace X⦄ {ε : ℝ≥0}
+      {s : Set X} (hε : ε ≢ 𝟘)
+      → IsCompact (closure s) ↔ ∃ λ (N : Set X). N ⊆ s × (Set.Finite N × IsCover ε s N)
+  IsCompact-closure_iff_exists_Finite-IsCover hε = (exists_Finite-IsCover_of_IsCompact-closure hε,
+      λ h. obtain h λ N p. IsCover.IsCompact-closure p.1.1 (Set.Finite.is_compact p.1.0))
 
-    -- If a globally contracting map `f` has two complete forward-invariant sets `s`, `t`, and
-    -- `x ∈ s` is at a finite distance from `y ∈ t`, then the `efixed_point'` constructed by
-    -- `x` is the same as the `efixed_point'` constructed by `y`.
-    --
-    -- This lemma takes additional arguments stating that `f` contracts on `s` and `t` because this
-    -- way it can be used to prove the desired equality with non-trivial proofs of these facts.
-    pub efixed_point-eq_of_edist-lt-top' :
-        {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) {s : Set α} (hsc : IsComplete s)
-        (hsf : MapsTo f s s) (hfs : ContractingWith K (MapsTo.restrict f s s hsf)) {x : α}
-        (hxs : x ∈ s) (hx : edist x (f x) ≢ ∞) {t : Set α} (htc : IsComplete t) (htf : MapsTo f t t)
-        (hft : ContractingWith K (MapsTo.restrict f t t htf)) {y : α} (hyt : y ∈ t)
-        (hy : edist y (f y) ≢ ∞) (hxy : edist x y ≢ ∞)
-        → efixed_point' f hsc hsf hfs x hxs hx ≡ efixed_point' f htc htf hft y hyt hy
-    efixed_point-eq_of_edist-lt-top' hf hsc hsf hfs {x} hxs hx htc htf hft {y} hyt hy hxy =
-        or_elim
-          (eq-or-edist-eq-top_of_fixed_points hf (efixed_point-IsFixedPt' hsc hsf hfs hxs hx)
-            (efixed_point-IsFixedPt' htc htf hft hyt hy))
-          (λ h. h)
-          λ h'. absurd (
-            ne_of_lt
-              (Setoid.trans' Metric.edist_lt_top_setoid {y = x}
-                (Setoid.symm' Metric.edist_lt_top_setoid {x = x}
-                  (edist-efixed_point-lt-top' hsc hsf hfs hxs hx))
-                (Setoid.trans' Metric.edist_lt_top_setoid {y = y} (lt-top_iff_ne-top.1 hxy)
-                  (edist-efixed_point-lt-top' htc htf hft hyt hy)))
-              h')
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ where
-    mod _ {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) where
-      pub one-sub-K-pos : 𝟘 < 𝟙 - ↑ℝ K
-      unfolding NnReal.mk NnReal.to_real ◌<ᵖ◌
-      one-sub-K-pos = linarith (over_field ℝ ⨾ («unfold» hf).0) (reify terms) found tt
-
-      pub dist-le-mul : (x y : α) → dist (f x) (f y) ≤ ↑ℝ K * dist x y
-      dist-le-mul x y = LipschitzWith.dist-le-mul (to_lipschitz_with hf) x y
-
-      pub dist_inequality : (x y : α) → dist x y ≤ (dist x (f x) + dist y (f y)) / (𝟙 - ↑ℝ K)
-      dist_inequality x y =
-          let this : dist x y ≤ dist x (f x) + dist y (f y) + ↑ℝ K * dist x y =
-            le_trans (dist-triangle4_right x y (f x) (f y))
-              (add-le-add (le_refl (dist x (f x) + dist y (f y))) (dist-le-mul x y)) in
-          (le-div_iff₀ one-sub-K-pos).1 (
-            rw (mul_comm {G = ℝ} _, sub-mul {α = ℝ} _, one-mul (dist x y))
-              (sub-le_iff_le-add.1 this))
-
-      pub dist-le_of_fixed_point :
-          (x : α) {y : α} (hy : IsFixedPt f y) → dist x y ≤ dist x (f x) / (𝟙 - ↑ℝ K)
-      dist-le_of_fixed_point x {y} hy =
-          rw (IsFixedPt.eq hy, dist_self {α = α}, add-zero {M = ℝ}) at (dist_inequality x y)
-
-      pub fixed_point_unique' : {x y : α} (hx : IsFixedPt f x) (hy : IsFixedPt f y) → x ≡ y
-      fixed_point_unique' {x} {y} hx hy =
-          Or.resolve_right (eq-or-edist-eq-top_of_fixed_points hf hx hy) (edist-ne-top x y)
-
-      -- Let `f` be a contracting map with constant `K`; let `g` be another map uniformly
-      -- `C`-close to `f`. If `x` and `y` are their fixed points, then `dist x y ≤ C / (𝟙 - K)`.
-      pub dist-fixed_point-fixed_point_of_dist-le' :
-          (g : α → α) {x y : α} (hx : IsFixedPt f x) (hy : IsFixedPt g y) {C : ℝ}
-          (hfg : (z : α) → dist (f z) (g z) ≤ C)
-          → dist x y ≤ C / (𝟙 - ↑ℝ K)
-      dist-fixed_point-fixed_point_of_dist-le' g {x} {y} hx hy hfg = rw (dist_comm x y) (
-          le_trans (dist-le_of_fixed_point y hx) (
-            (div-le-div_iff_of_pos_right one-sub-K-pos).1
-              (rw (dist_comm y (f y)) (rw (IsFixedPt.eq hy) at (hfg y)))))
-
-    -- The unique fixed point of a contracting map in a nonempty complete metric space.
-    unfoldable pub fixed_point :
-        {K : ℝ≥0} (f : α → α) (hf : ContractingWith K f) ⦃neα : Nonempty α⦄ ⦃cplα : CompleteSpace α⦄
-        → α
-    fixed_point f hf ⦃neα⦄ =
-        efixed_point f hf (Classical.choice neα)
-          (edist-ne-top (Classical.choice neα) (f (Classical.choice neα)))
-
-    mod _ {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) ⦃neα : Nonempty α⦄
-        ⦃cplα : CompleteSpace α⦄ where
-      -- The point provided by `fixed_point` is actually a fixed point.
-      pub fixed_point-IsFixedPt : IsFixedPt f (fixed_point f hf)
-      unfolding fixed_point
-      fixed_point-IsFixedPt = efixed_point-IsFixedPt hf _
-
-      pub fixed_point_unique : {x : α} (hx : IsFixedPt f x) → x ≡ fixed_point f hf
-      fixed_point_unique hx = fixed_point_unique' hf hx fixed_point-IsFixedPt
-
-      pub dist-fixed_point-le : (x : α) → dist x (fixed_point f hf) ≤ dist x (f x) / (𝟙 - ↑ℝ K)
-      dist-fixed_point-le x = dist-le_of_fixed_point hf x fixed_point-IsFixedPt
-
-      -- A posteriori estimates on the convergence of iterates to the fixed point.
-      pub aposteriori_dist-iterate-fixed_point-le : (x : α) (n : ℕ)
-          → dist ((f ^⟨ n ⟩) x) (fixed_point f hf)
-            ≤ dist ((f ^⟨ n ⟩) x) ((f ^⟨ n + 1 ⟩) x) / (𝟙 - ↑ℝ K)
-      aposteriori_dist-iterate-fixed_point-le x n =
-          rw (Function.iterate-succ_apply' f n x) (dist-fixed_point-le _)
-
-      pub apriori_dist-iterate-fixed_point-le : (x : α) (n : ℕ)
-          → dist ((f ^⟨ n ⟩) x) (fixed_point f hf) ≤ dist x (f x) * ↑ℝ K ^ n / (𝟙 - ↑ℝ K)
-      apriori_dist-iterate-fixed_point-le x n =
-          le_trans (aposteriori_dist-iterate-fixed_point-le x n) (
-            div-le-div_of_nonneg_right
-              (LipschitzWith.dist-iterate-succ-le_geometric (to_lipschitz_with hf) x n)
-              (le_of_lt (one-sub-K-pos hf)))
-
-      pub Tendsto-iterate-fixed_point :
-          (x : α) → Tendsto (λ (n : ℕ). (f ^⟨ n ⟩) x) at_top (𝓝 (fixed_point f hf))
-      Tendsto-iterate-fixed_point x =
-          rw (← fixed_point_unique (efixed_point-IsFixedPt hf (edist-ne-top x (f x))))
-            (Tendsto-iterate-efixed_point hf (edist-ne-top x (f x)))
-
-    pub fixed_point_lipschitz_in_map :
-        {K : ℝ≥0} {f : α → α} (hf : ContractingWith K f) ⦃neα : Nonempty α⦄ ⦃cplα : CompleteSpace α⦄
-        {g : α → α} (hg : ContractingWith K g) {C : ℝ} (hfg : (z : α) → dist (f z) (g z) ≤ C)
-        → dist (fixed_point f hf) (fixed_point g hg) ≤ C / (𝟙 - ↑ℝ K)
-    fixed_point_lipschitz_in_map hf {g} hg hfg =
-        dist-fixed_point-fixed_point_of_dist-le' hf g (fixed_point-IsFixedPt hf)
-          (fixed_point-IsFixedPt hg) hfg
-
-    -- If a map `f` has a contracting iterate `f ^⟨ n ⟩`, then the fixed point of `f ^⟨ n ⟩` is also
-    -- a fixed point of `f`.
-    pub IsFixedPt-fixed_point-iterate :
-        ⦃neα : Nonempty α⦄ ⦃cplα : CompleteSpace α⦄ {K : ℝ≥0} {f : α → α} {n : ℕ}
-        (hf : ContractingWith K (f ^⟨ n ⟩))
-        → IsFixedPt f (fixed_point (f ^⟨ n ⟩) hf)
-    IsFixedPt-fixed_point-iterate {f} {n} hf = IsFixedPt.fold (
-        suppose_not λ ne.
-          let p = fixed_point (f ^⟨ n ⟩) hf in
-          let hx : (f ^⟨ n ⟩) p ≡ p = IsFixedPt.unfold (fixed_point-IsFixedPt hf) in
-          let d = LipschitzWith.dist-le-mul (to_lipschitz_with hf) p (f p) in
-          let d2 =
-            rw (← Function.iterate-succ_apply f n p, Function.iterate-succ_apply' f n p, hx) at d in
-          let lt = rw one-mul at (
-            mul-lt-mul_of_pos_right (NnReal.coe-lt-one.1 («unfold» hf).0)
-              (dist-pos.1 (Ne.symm ne))) in
-          not-le.1 lt d2)
+-- ── rulesets
+pub ruleset simps = (Metric.is_cover-closure, Metric.IsCover.empty_right,
+    Metric.IsCover.empty_rightᵖ, Metric.IsCover.empty, Metric.IsCover.emptyᵖ, Metric.IsCover.zero,
+    Metric.IsCover.refl)

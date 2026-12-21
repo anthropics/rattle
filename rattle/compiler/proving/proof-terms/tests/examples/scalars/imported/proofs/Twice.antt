@@ -1,7 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌*◌
+//! A loop's invariant uses modules of `proofs/` that cite no goal.
 
-abbrev pub twice : ℕ → ℕ
-twice n = 2 * n
+#[total]
+pub fn double(count: u8) -> u16
+    ensures { result ≡ 2 * count }
+{
+    let (mut left, mut sum) = (count, 0);
+    while left > 0 {
+        left -= 1;
+        sum += 2;
+    }
+    sum
+}

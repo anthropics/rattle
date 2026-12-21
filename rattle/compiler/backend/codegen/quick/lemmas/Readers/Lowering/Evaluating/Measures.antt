@@ -1,185 +1,418 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The size and the alignment of a type, for both readers.
+-- Operators and casts on scalars and on integers of 128 bits alike, for both readers.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Data use Holds, IsNumber
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating use Has, has_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use Reaches, covers_making
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Places use as_word, holds_word
-from Rattle.flat.specs.Open use count
-from Rattle.flat.types use data-Lowerer as Lowerer
-from Rattle.flat_rules.specs.Lemmas.Reading.Giving use at_once, evaluates_by_giving, offers_if
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use moves_less
-from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Evaluating use Evaluates
-from Rattle.flat_rules.specs.Reading.Known use Code, IsSettled, Run, reader_of
-from Rattle.flat_rules.specs.Reading.Moving use IsWithin, Made, home_of
+from Prim.Native.Nat use ℕ
+from Rattle.flat.specs.Internal.Data use Goes, made_of
+from Rattle.flat.specs.Internal.Operating use AreHeld, Content, HoldsNumber
+from Rattle.flat.specs.Internal.Operating.Halves use HasSigns, IsAnyCast
+from Rattle.flat.specs.Internal.Operating.Numbers use
+    HasNumber, HaveNumbers, IsKindOf, IsLong, IsNumber
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating use
+    Finds, Has, content, has_lasts, offers_answer
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Casts use
+    Converts, converted, is_type_or_not
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use
+    FetchesOne, FetchesTwo, IsOf, Suits, reaches_less
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Numbers use kind_of_number
+from Rattle.flat.specs.Lemmas.Readers.Operating.Targets use saturated_integer
+from Rattle.flat.types use
+    data-Datum as Datum, data-Lowerer as Lowerer, data-Type as Written-Type,
+    scalars-long-Signs as Signs
+from Rattle.flat_rules.specs.Lemmas.Reading.Giving use
+    Offers, at_once, choosing, evaluates_by_giving, faults, offers_if
+from Rattle.flat_rules.specs.Reading.Known use Code, Run, reader_of
+from Rattle.flat_rules.specs.Reading.Moving use IsFurther, IsWithin, Made, nothing
 from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
+from Rattle.o3_rules.specs.Lemmas.Values.Computing use valid_of_image
 from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_typed, number_of_image, on_x86
-from Rattle.o3_tracking.specs.Homes use IsImage
 from Rattle.o3_tracking.specs.Known use Known, Scope
-from Rattle.o3_tracking.specs.Numbers use Spells
-from Rattle.o3_tracking.specs.Reading.Reader use types
-from Rattle.o3_tracking.specs.Reading.Statements use run_reserved
+from Rattle.o3_tracking.specs.Numbers use IsScalar, Spells
 from Rattle.o3_tracking.specs.Shared.Loans use AreApartFrom
-from Rattle.wide_run.specs.Run use Bytes
-from RattleDenotation.Context use concrete, gives, usize_value, with_layout
-from RattleDenotation.Denotation use finish_with, run_action
-from RattleIntegers.Integer use pos
+from Rattle.x64_refinement.specs.Convention use type_of
+from Rattle.x64_refinement.specs.Lemmas.Places.Parts use the_value
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long
+from Rattle.x64_refinement.specs.Lemmas.Values use size_of_layout
+from RattleDenotation.Context use concrete, has_type, type_layout
+from RattleDenotation.Expressions use gives_in, read
+use RattleIeee.Compare
+from RattleIeee.Convert use in_float, of_int, rounded
+from RattleIeee.Float use Float, Format
+from RattleIntegers.Integer use ℤ
 use RattleLanguage.Bytes as Mir
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use bind
+from RattleLanguage.Floats use FloatTy, as_float, float_result, float_value, some_nan
+from RattleLanguage.Layout use Layout, scalar_layout
+from RattleLanguage.Operators use
+    binary_mode, binary_value, cast_value, exact, rounded_value, saturated_value, truncated_value,
+    unary_mode, unary_value
+from RattleLanguage.Options use bind, only_if
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
 use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Local, TermIndex, Ty, align_of, assign, const_value, size_of, u64, u8
-from RattleLanguage.Target use unsigned_word
-from RattleLanguage.Types use Concrete, a_const, as_const, lookup
-from RattleLanguage.Value use eqb_IntTy, fits, int
-from RattleTrees.Tree use ◌>>=◌
-from std.Bool use ◌&&◌
-from std.Option use none, some, some-injective
+from RattleLanguage.Syntax use Local, Operand, Ty
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Value, eqb_IntTy, fits, no_provenance, width
+from RattleLists.Cases use by_test, not_none, same_some
+from RattleTrees.Node use ω
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, Option as Maybe, none, some, some as Some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-the_const : (value : Concrete) (n : ℕ) → as_const value ≡ some n → value ≡ a_const n
-the_const (a_const _) _ same = cc only same
-the_const _ _ never = absurd (cc only never)
+-- ## Only numbers have a result
+
+one_number :
+    (operator : Syntax.UnaryOp) (a found : Value) → unary_value operator a ≡ some found → IsScalar a
+one_number Syntax.neg (Value.any_bytes _ _) _ never = not_none never
+one_number _ (Value.any_bytes _ _) _ never = not_none never
+one_number Syntax.neg (Value.aggregate _ _ _) _ never = not_none never
+one_number _ (Value.aggregate _ _ _) _ never = not_none never
+one_number _ _ _ _ = tt
+
+first_number : (operator : Syntax.BinaryOp) (a b found : Value)
+    → binary_value operator a b ≡ some found
+    → IsScalar a
+first_number Syntax.copy_sign (Value.any_bytes _ _) (Value.float _ _) _ never = not_none never
+first_number _ (Value.any_bytes _ _) _ _ never = not_none never
+first_number Syntax.copy_sign (Value.aggregate _ _ _) (Value.float _ _) _ never = not_none never
+first_number _ (Value.aggregate _ _ _) _ _ never = not_none never
+first_number _ _ _ _ _ = tt
+
+second_number : (operator : Syntax.BinaryOp) (a b found : Value)
+    → binary_value operator a b ≡ some found
+    → IsScalar b
+second_number Syntax.copy_sign Value.unit (Value.any_bytes _ _) _ never = not_none never
+second_number _ Value.unit (Value.any_bytes _ _) _ never = not_none never
+second_number Syntax.copy_sign _ (Value.any_bytes _ _) _ never = not_none never
+second_number _ _ (Value.any_bytes _ _) _ never = not_none never
+second_number Syntax.copy_sign Value.unit (Value.aggregate _ _ _) _ never = not_none never
+second_number _ Value.unit (Value.aggregate _ _ _) _ never = not_none never
+second_number Syntax.copy_sign _ (Value.aggregate _ _ _) _ never = not_none never
+second_number _ _ (Value.aggregate _ _ _) _ never = not_none never
+second_number _ _ _ _ _ = tt
+
+cast_from : (own : Ty) (a found : Value) → cast_value own a ≡ some found → IsScalar a
+cast_from (Ty.int _) (Value.any_bytes _ _) _ never = not_none never
+cast_from _ (Value.any_bytes _ _) _ never = not_none never
+cast_from (Ty.int _) (Value.aggregate _ _ _) _ never = not_none never
+cast_from _ (Value.aggregate _ _ _) _ never = not_none never
+cast_from _ _ _ _ = tt
+
+truncated_from : (own : Ty) (a found : Value) → truncated_value own a ≡ some found → IsScalar a
+truncated_from (Ty.int _) (Value.any_bytes _ _) _ never = not_none never
+truncated_from _ (Value.any_bytes _ _) _ never = not_none never
+truncated_from (Ty.int _) (Value.aggregate _ _ _) _ never = not_none never
+truncated_from _ (Value.aggregate _ _ _) _ never = not_none never
+truncated_from _ _ _ _ = tt
+
+rounded_from : (mode : Syntax.Mode) (own : Ty) (a found : Value)
+    → rounded_value mode own a ≡ some found
+    → IsScalar a
+rounded_from _ _ (Value.any_bytes _ _) _ never = grind_qf only never
+rounded_from _ _ (Value.aggregate _ _ _) _ never = grind_qf only never
+rounded_from _ _ _ _ _ = tt
+
+saturated_from : (own : Ty) (a found : Value) → saturated_value own a ≡ some found → IsScalar a
+saturated_from (Ty.int _) (Value.any_bytes _ _) _ never = not_none never
+saturated_from _ (Value.any_bytes _ _) _ never = not_none never
+saturated_from (Ty.int _) (Value.aggregate _ _ _) _ never = not_none never
+saturated_from _ (Value.aggregate _ _ _) _ never = not_none never
+saturated_from _ _ _ _ = tt
+
+record IsAnswer (result : Option Value) : Type 0 where
+  each : (found : Value) → result ≡ some found → IsScalar found
+
+no_answer : IsAnswer none
+no_answer = record { each = λ _ never. absurd (not_none never) }
+
+answer : (value : Value) → IsScalar value → IsAnswer (some value)
+answer _ is_so = record { each = λ _ same. subst IsScalar (same_some same) is_so }
+
+answer_if :
+    (test : Bool) {result : Option Value} → IsAnswer result → IsAnswer (cond test result none)
+answer_if true is_so = is_so
+answer_if false _ = no_answer
+
+exact_answer : (ty : Syntax.IntTy) (n : ℤ) → IsAnswer (exact ty n)
+exact_answer ty n = answer_if _ (answer (Value.int ty n) tt)
+
+float_answer : (ty : FloatTy) (x : Float) → IsAnswer (float_result Syntax.strict ty x)
+float_answer ty x =
+    answer_if _
+      (answer (float_value ty x) (by_test ty.is_maybe_nan (λ is. rw is tt) λ other. rw other tt))
+
+rounded_answer : (ty : FloatTy) (found : Option (FloatTy × Float))
+    → IsAnswer (
+        bind found λ (_, x).
+          cond (Compare.eq (rounded ty.format x) x) (float_result Syntax.strict ty x) none)
+rounded_answer _ none = no_answer
+rounded_answer ty (some (_, x)) = answer_if _ (float_answer ty x)
+
+abbrev float_type : Format → (is_maybe_nan : Bool) → FloatTy
+float_type format is_maybe_nan = record { format = format; is_maybe_nan = is_maybe_nan }
+
+cast_answer : (own : Ty) (a : Value) → IsAnswer (cast_value own a)
+cast_answer (Ty.int ty) (Value.int _ n) = exact_answer ty n
+cast_answer (Ty.int _) (Value.bool _) = answer _ tt
+cast_answer (Ty.int ty) (Value.float _ _) = answer_if _ (exact_answer ty _)
+cast_answer (Ty.int ty) (Value.maybe_nan _ _) = answer_if _ (exact_answer ty _)
+cast_answer (Ty.float own) (Value.int _ n) =
+    answer_if (in_float own n) (float_answer (float_type own false) (of_int own n))
+cast_answer (Ty.float own) a = rounded_answer (float_type own false) (as_float a)
+cast_answer (Ty.maybe_nan own) (Value.int _ n) =
+    answer_if (in_float own n) (float_answer (float_type own true) (of_int own n))
+cast_answer (Ty.maybe_nan own) a = rounded_answer (float_type own true) (as_float a)
+cast_answer _ Value.unit = no_answer
+cast_answer _ _ = no_answer
+
+whole_answer : (ty : Syntax.IntTy) (n : ℤ) (test : Bool) → IsAnswer (cond test none (exact ty n))
+whole_answer _ _ true = no_answer
+whole_answer ty n false = exact_answer ty n
+
+truncated_answer : (own : Ty) (a : Value) → IsAnswer (truncated_value own a)
+truncated_answer (Ty.int _) (Value.int _ _) = answer _ tt
+truncated_answer (Ty.int ty) (Value.float _ _) = whole_answer ty _ _
+truncated_answer (Ty.int ty) (Value.maybe_nan _ _) = whole_answer ty _ _
+truncated_answer own (Value.bool b) = cast_answer own (Value.bool b)
+truncated_answer _ _ = no_answer
+
+nearest_answer : (mode : Syntax.Mode) (own : Ty) (a found : Value)
+    → rounded_value mode own a ≡ some found
+    → IsScalar found
+nearest_answer _ _ _ (Value.any_bytes _ _) never = grind_qf only never
+nearest_answer _ _ _ (Value.aggregate _ _ _) never = grind_qf only never
+nearest_answer _ _ _ _ _ = tt
+
+casts_numbers : (own : Ty) (a found : Value) → IsAnyCast own a found → IsScalar a × IsScalar found
+casts_numbers own a found (inl (inl is_cast)) =
+    (cast_from own a found is_cast, (cast_answer own a).each found is_cast)
+casts_numbers own a found (inl (inr (inl (mode, is_near)))) =
+    (rounded_from mode own a found is_near, nearest_answer mode own a found is_near)
+casts_numbers own a found (inl (inr (inr is_cut))) =
+    (truncated_from own a found is_cut, (truncated_answer own a).each found is_cut)
+casts_numbers own a found (inr is_clamped) =
+    (saturated_from own a found is_clamped, rw (← (saturated_integer own a found is_clamped).3) tt)
+
+is_long_or_not : (value : Value) → IsLong value ⊎ ¬ (IsLong value)
+is_long_or_not (Value.int ty _) =
+    by_test (eqb (width ty) 128) (λ is. inl (grind_qf only is))
+      λ other. inr λ never. grind_qf only (other, never)
+is_long_or_not _ = inr λ never. never
+
+is_kind_or_not :
+    (ty : Written-Type) (value : Value) → IsNumber ty → IsKindOf ty value ⊎ ¬ (IsKindOf ty value)
+is_kind_or_not ty value number = elim (is_type_or_not ty value) [
+  | inl typed ↦ inl (inl typed)
+  | inr other ↦ elim number [
+    | inl is_so ↦
+        inr (elim [ inl typed ↦ other typed | inr (pair, _) ↦ cc only (rw pair at is_so) ])
+    | inr pair ↦ elim (is_long_or_not value) [
+      | inl wide ↦ inl (inr (pair, wide))
+      | inr short ↦ inr (elim [ inl typed ↦ other typed | inr (_, wide) ↦ short wide ])
+    ]
+  ]
+]
+
+-- Whatever MIR gives is of the same kind.
+offers_kind : {Good : Value → Type 1} (ty : Written-Type) (mode : Syntax.Mode) (value : Value)
+    → IsScalar value
+    → ((given : Value) → IsScalar given × (IsKindOf ty given → IsKindOf ty value) → Good given)
+    → Offers Good (gives_in mode value)
+offers_kind _ Syntax.any_nan (Value.maybe_nan own (some bits)) _ good =
+    at_once _ (good (Value.float own bits) (tt, λ kind. kind))
+offers_kind _ Syntax.any_nan (Value.maybe_nan own none) _ good =
+    choosing ω _ 0 (Value.float own (some_nan own 0)) refl (good _ (tt, λ kind. kind))
+offers_kind _ Syntax.any_nan _ _ _ = faults
+offers_kind _ _ value is_so good = at_once value (good value (is_so, λ kind. kind))
+
+is_integer : (ty : Syntax.IntTy) (value : Value) (nans : ℕ) (bytes : Mir.Bytes)
+    → bind (scalar_layout x86_64 (Ty.int ty)) (λ layout. layout.encode nans value) ≡ some bytes
+    → (n : ℤ) × (value ≡ Value.int ty n)
+is_integer ty (Value.int own n) _ _ encodes =
+    let test = (only_if_found (eqb_IntTy own ty && fits ty n) _ encodes).0 in
+    (n, rw (eq_of_eqb_IntTy own ty (grind_qf only test)))
+is_integer _ _ _ _ never = absurd (not_none never)
+
+-- ## The code
 
 mod _ (it : Run) where
-  -- A `usize` that has an image is a word.
-  pub spells_byte : (n : ℕ) (image : Mir.Bytes)
-      → IsImage it.context.declarations (int u8 (pos n)) image
-      → Spells n (int u8 (pos n)) 1 image
-  spells_byte n image is_image =
+  pub integer_of_type : (ty : Ty) (own : Syntax.IntTy) (value : Value)
+      → concrete it.context ty ≡ some (scalar (Ty.int own))
+      → has_type it.context value ty ≡ true
+      → (n : ℤ) × (value ≡ Value.int own n)
+  integer_of_type ty own value is_own typed =
+      let (bytes, encodes) = the_value _ typed in
+      let laid_out : type_layout it.context ty ≡ scalar_layout x86_64 (Ty.int own) =
+        rw is_own (on_x86 it.context.declarations (is_for_x86 (reader_of it)) (Ty.int own)) in
+      is_integer own value 0 bytes (
+        ap (λ found. bind found λ (layout : Layout). layout.encode 0 value) (sym laid_out)
+        ∙ encodes)
+
+  abbrev pub IsLongIf : Maybe Bool → Ty → Type 0
+  IsLongIf sign ty =
+      (signed : Bool)
+      → sign ≡ Some signed
+      → concrete it.context ty ≡ some (scalar (Ty.int (long signed)))
+
+  pub number_of : (known : Known) (source : Operand) (held : Datum) (value : Value) (address : ℕ)
+      → IsNumber held.ty × IsScalar value
+      → IsOf it known source held value
+      → (n : ℕ) × HasNumber held.ty (content it known source value n address)
+  number_of _ _ held value _ is_so (form, is_image) =
       let declarations = it.context.declarations in
       let for_x86 = is_for_x86 (reader_of it) in
-      let same =
-        some-injective _ is_image.layout
-          (sym (on_x86 declarations for_x86 (Syntax.int u8)) ∙ is_image.has_layout) in
-      let (passes, _) =
-        only_if_found (eqb_IntTy u8 u8 && fits u8 (pos n)) _ (rw (← same) at is_image.encodes) in
-      let small : n < 256 = grind_qf only passes in
-      let (m, spells) = number_of_image declarations for_x86 _ image is_image tt in
-      let is_it : m ≡ n = omega only (spells.is_number, small) in
-      rw (← ap (λ (layout : Layout). layout.size) same, is_it) at spells
-
-  pub spells_usize : (n : ℕ) (image : Mir.Bytes)
-      → IsImage it.context.declarations (int u64 (pos n)) image
-      → (n < 2 ^ 64) × Spells n (int u64 (pos n)) 8 image
-  spells_usize n image is_image =
-      let declarations = it.context.declarations in
-      let for_x86 = is_for_x86 (reader_of it) in
-      let same =
-        some-injective _ is_image.layout
-          (sym (on_x86 declarations for_x86 (Syntax.int u64)) ∙ is_image.has_layout) in
-      let (passes, _) =
-        only_if_found (eqb_IntTy u64 u64 && fits u64 (pos n)) _ (rw (← same) at is_image.encodes) in
-      let small : n < 2 ^ 64 = grind_qf only passes in
-      let (m, spells) = number_of_image declarations for_x86 _ image is_image tt in
-      let is_it : m ≡ n = omega only (spells.is_number, small) in
-      (small, rw (← ap (λ (layout : Layout). layout.size) same, is_it) at spells)
-
-  pub holds_usize :
-      (now : MirState) (l : Lowerer) (regs : Regs) (bytes : Bytes) (at n address : ℕ)
-      (image : Mir.Bytes)
-      → IsImage it.context.declarations (usize_value it.context n) image
-      → IsNumber it now at n regs bytes
-      → Holds it now l (as_word at) address image regs bytes
-  holds_usize now l regs bytes at n address image is_image has =
-      let (_, spells) = spells_usize n image (
-        subst (λ target. IsImage it.context.declarations (int (unsigned_word target) (pos n)) image)
-          (is_for_x86 (reader_of it)) is_image) in
-      holds_word it now l regs bytes image address (as_word at) (refl, refl, refl) n _ spells has tt
-
-  -- The number is this measure of the type's layout.
-  abbrev pub IsMeasure : (measure : Layout → ℕ) → Ty → (n : ℕ) → Type 0
-  IsMeasure measure ty n =
-      (own : Concrete)
-      → concrete it.context ty ≡ some own
-      → (layout : Layout) × (layout_of it.context.declarations own ≡ some layout)
-        × (measure layout ≡ n)
+      let (n, spells) = number_of_image declarations for_x86 value _ is_image is_so.1 in
+      (n,
+        record {
+          kind = kind_of_number declarations for_x86 value _ held.ty (form, is_image) is_so;
+          is_valid = valid_of_image declarations for_x86 value _ is_image;
+          spells =
+              rw (form.size ∙ size_of_layout declarations (type_of value) _ is_image.has_layout)
+                spells;
+        })
 
   mod _ (made : Made) (from : Code it) (scope : Scope) (target : Local) (bound : ℕ)
       (is_free : (scope.owned target ≡ none) × AreApartFrom scope.loans target)
-      (within : IsWithin it made scope) (At : ℕ → Type 0) (anywhere : At 0) (l : Lowerer) (at n : ℕ)
-      (writes : (known : Known) (now : MirState)
-        → IsSettled it scope known now
-        → Reaches it made from bound l known now (IsNumber it now at n)) where
-    measures : (measure : Layout → ℕ) (ty : Ty)
-        → IsMeasure measure ty n
-        → Evaluates it scope target from
-            (some (count l.b))
-            (λ locals.
-              run_action (
-                bind (concrete it.context ty) λ own.
-                  with_layout it.context own
-                    λ layout. gives (usize_value it.context (measure layout)))
-              >>= finish_with it.context (types (reader_of it)) locals target)
-            (Has it l (as_word at) At)
-    measures _ ty is_measure =
-        evaluates_by_giving it made from _ target (Has it l (as_word at) At) bound _ is_free within
-          (has_lasts it l (as_word at) At)
-          λ known now settled. offers_if (concrete it.context ty) _ λ own is_own.
-            let (layout, has_layout, same) = is_measure own is_own in
-            rw (has_layout, same)
-              (at_once _ λ other typed.
-                let (image, is_image, _, _, _) = image_of_typed it.context _ other typed.1 in
-                (0, image, is_image,
-                  moves_less it (covers_making it made bound (home_of it target bound) (omega only))
-                    (λ _ _ _ shows. shows)
-                    (λ _ _ regs bytes _ _ has.
-                      (holds_usize now l regs bytes at n 0 image is_image has, anywhere))
-                    (writes known now settled)))
+      (within : IsWithin it made scope) (At : ℕ → Type 0) (l new : Lowerer) (result : Datum)
+      (further : IsFurther it made (made_of l)) (suits : Suits it target result.ty)
+      (is_so : IsNumber result.ty) (anywhere : At 0) where
+    -- What `Replies` says of the code that runs.
+    abbrev pub Answers :
+        (Asked : Type 0) (operands : Asked → List (Datum × Content))
+        (Means : Asked → Value → Type 0)
+        → Type 1
+    Answers Asked operands Means =
+        (known : Known) (now : MirState) (asked : Asked) (value : Value)
+        → HaveNumbers (operands asked) × Means asked value
+        → (n : ℕ) × Unit {0}
+          × Spells n value result.ty.size (Mir.digits n no_provenance)
+          × Goes l new it known now nothing (AreHeld it now l (operands asked))
+              (HoldsNumber it now new result n)
 
-    pub evaluates_number : (term : TermIndex)
-        → ((other : ℕ) → lookup it.context.environment term ≡ some (a_const other) → n ≡ other)
-        → Evaluates it scope target from
-            (some (count l.b))
-            (run_reserved (reader_of it) (assign target (const_value term)))
-            (Has it l (as_word at) At)
-    evaluates_number term is_written =
-        evaluates_by_giving it made from _ target (Has it l (as_word at) At) bound _ is_free within
-          (has_lasts it l (as_word at) At)
-          λ known now settled.
-            offers_if (bind (lookup it.context.environment term) as_const) _ λ found is_found.
-              let (value, has_value, is_const) =
-                bind_found (lookup it.context.environment term) as_const is_found in
-              let same : n ≡ found =
-                is_written found (has_value ∙ ap some (the_const value found is_const)) in
-              rw (← same) (
-                at_once _ λ other typed.
-                  let (image, is_image, _, _, _) = image_of_typed it.context _ other typed.1 in
-                  (0, image, is_image,
-                    moves_less it
-                      (covers_making it made bound (home_of it target bound) (omega only))
-                      (λ _ _ _ shows. shows)
-                      (λ _ _ regs bytes _ _ has.
-                        (holds_usize now l regs bytes at n 0 image is_image has, anywhere))
-                      (writes known now settled)))
+    pub evaluates_on_one : (operator : Syntax.UnaryOp) (ty : Ty) (source : Operand) (held : Datum)
+        → IsNumber held.ty
+        → FetchesOne it made from bound scope l source held (λ _. Unit)
+        → Answers Content
+            (λ asked. [ (held, asked) ])
+            (λ asked found. unary_value operator asked.value ≡ some found)
+        → Finds it made from scope target bound is_free within At
+            (Syntax.unary operator ty source)
+            new result
+    evaluates_on_one operator ty source held number fetches answers =
+        evaluates_by_giving it made from _ target (Has it new result At) bound _ is_free within
+          (has_lasts it new result At)
+          λ known now settled. offers_if _ (gives_in (unary_mode operator)) λ value found.
+            let (a, is_a, gives) = bind_found _ (unary_value operator) found in
+            let (own, is_read, checked) =
+              bind_found (read it.context known.locals source)
+                (λ b. only_if (has_type it.context b ty) b) is_a in
+            let same = (only_if_found (has_type it.context own ty) own checked).1 in
+            let operated : unary_value operator own ≡ some value = rw same gives in
+            let (of, address, _, moving) = fetches known now own settled is_read in
+            let (x, has) =
+              number_of known source held own address
+                (number, one_number operator own value operated) of in
+            let asked = content it known source own x address in
+            let (n, _, spells, computes) = answers known now asked value ((has, tt), operated) in
+            offers_answer it made from scope target bound is_free within At l new result further
+              suits is_so anywhere known now _ value n [ (held, asked) ] spells
+              (reaches_less it l moving λ _ _ _ holds. (holds, tt)) computes
 
-    pub evaluates_constant : (term : TermIndex)
-        → ((value : Concrete) → lookup it.context.environment term ≡ some value → value ≡ a_const n)
-        → Evaluates it scope target from
-            (some (count l.b))
-            (run_reserved (reader_of it) (assign target (const_value term)))
-            (Has it l (as_word at) At)
-    evaluates_constant term is_written =
-        evaluates_number term λ other found. cc only (is_written _ found)
+    pub evaluates_on_two :
+        (Is : Value → Type 0) (operator : Syntax.BinaryOp) (ty : Ty) (left right : Operand)
+        (first second : Datum)
+        → ((value : Value) → has_type it.context value ty ≡ true → Is value)
+        → IsNumber first.ty × IsNumber second.ty
+        → FetchesTwo it made from bound scope l left right first second
+        → Answers
+            (Content × Content)
+            (λ asked. [ (first, asked.0), (second, asked.1) ])
+            (λ asked found.
+              Is asked.0.value × (binary_value operator asked.0.value asked.1.value ≡ some found))
+        → Finds it made from scope target bound is_free within At
+            (Syntax.binary operator ty left right)
+            new result
+    evaluates_on_two _ operator ty left right first second of_type (one, other) fetches answers =
+        evaluates_by_giving it made from _ target (Has it new result At) bound _ is_free within
+          (has_lasts it new result At)
+          λ known now settled. offers_if _ _ λ a is_a. offers_if _ _ λ b is_b.
+            offers_if (binary_value operator a b) (gives_in (binary_mode operator)) λ value gives.
+              let (own, is_read, checked) =
+                bind_found (read it.context known.locals left)
+                  (λ c. only_if (has_type it.context c ty) c) is_a in
+              let (typed, same) = only_if_found (has_type it.context own ty) own checked in
+              let operated : binary_value operator own b ≡ some value = rw same gives in
+              let ((of_a, of_b), here, there, moving) =
+                fetches known now own b settled (is_read, is_b) in
+              let (x, has_a) =
+                number_of known left first own here
+                  (one, first_number operator own b value operated) of_a in
+              let (y, has_b) =
+                number_of known right second b there
+                  (other, second_number operator own b value operated) of_b in
+              let asked : Content × Content =
+                (content it known left own x here, content it known right b y there) in
+              let (n, _, spells, computes) =
+                answers known now asked value
+                  ((has_a, (has_b, tt)), (of_type own typed, operated)) in
+              offers_answer it made from scope target bound is_free within At l new result further
+                suits is_so anywhere known now _ value n [ (first, asked.0), (second, asked.1) ]
+                spells (reaches_less it l moving λ _ _ _ holds. (holds.0, (holds.1, tt))) computes
 
-    pub evaluates_size : (ty : Ty)
-        → IsMeasure (λ layout. layout.size) ty n
-        → Evaluates it scope target from
-            (some (count l.b))
-            (run_reserved (reader_of it) (assign target (size_of ty)))
-            (Has it l (as_word at) At)
-    evaluates_size = measures λ layout. layout.size
-
-    pub evaluates_align : (ty : Ty)
-        → IsMeasure (λ layout. layout.align) ty n
-        → Evaluates it scope target from
-            (some (count l.b))
-            (run_reserved (reader_of it) (assign target (align_of ty)))
-            (Has it l (as_word at) At)
-    evaluates_align = measures λ layout. layout.align
+    pub evaluates_cast_to :
+        (Casts : Ty → (a found : Value) → Type 0) (signs : Signs)
+        (convert : Ty → Value → Option Value) (mode : Syntax.Mode) (first second : Ty)
+        (source : Operand) (held : Datum)
+        → ((own : Ty) (a found : Value)
+            → convert own a ≡ some found
+            → Casts own a found × IsAnyCast own a found)
+        → IsLongIf signs.from first × IsLongIf signs.to second
+        → IsNumber held.ty
+        → FetchesOne it made from bound scope l source held (λ _. Unit)
+        → Answers
+            (Ty × Content)
+            (λ asked. [ (held, asked.1) ])
+            (λ asked found.
+              IsKindOf result.ty found × HasSigns signs Casts asked.0 asked.1.value found)
+        → Converts it made from scope target bound is_free within At convert mode first second
+            source new result
+    evaluates_cast_to _ _ convert mode first second source held casts (early, late) number fetches
+          answers =
+        evaluates_by_giving it made from _ target (Has it new result At) bound _ is_free within
+          (has_lasts it new result At)
+          λ known now settled. offers_if _ (gives_in mode) λ value found.
+            let (a, is_a, gives) = bind_found _ _ found in
+            let (own, is_read, checked) =
+              bind_found (read it.context known.locals source)
+                (λ b. only_if (has_type it.context b first) b) is_a in
+            let (has_first, same) = only_if_found (has_type it.context own first) own checked in
+            let (kind, is_second, is_converted) = bind_found (concrete it.context second) _ gives in
+            let (ty, is_ty, converts) = converted convert a value kind is_converted in
+            let (kept, any) = casts ty own value (rw same converts) in
+            let (from_number, to_number) = casts_numbers ty own value any in
+            elim (is_kind_or_not result.ty value is_so) [
+              | inl is_kind ↦
+                  let (of, address, _, moving) = fetches known now own settled is_read in
+                  let (x, has) = number_of known source held own address (number, from_number) of in
+                  let asked = content it known source own x address in
+                  let (n, _, spells, computes) =
+                    answers known now (ty, asked) value ((has, tt), (is_kind,
+                        ((λ signed is. integer_of_type first _ own (early signed is) has_first,
+                          λ signed is. cc only (late signed is, is_second, is_ty)),
+                        kept))) in
+                  offers_answer it made from scope target bound is_free within At l new result
+                    further suits is_so anywhere known now mode value n [ (held, asked) ] spells
+                    (reaches_less it l moving λ _ _ _ holds. (holds, tt)) computes
+              | inr other ↦
+                  offers_kind result.ty mode value to_number λ given (is_number, alike) local typed.
+                    let (image, is_image, _, _, _) =
+                      image_of_typed it.context given local typed.1 in
+                    absurd (other (alike (
+                      kind_of_number it.context.declarations (is_for_x86 (reader_of it)) given image
+                        result.ty (suits given local typed, is_image) (is_so, is_number))))
+            ]

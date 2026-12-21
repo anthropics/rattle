@@ -2,11 +2,9 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Statics {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Told {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Terms use AreBelow, count_of
 
-abbrev pub heuristics-statics-note_witnesses : goal.heuristics-statics-note_witnesses-given {0}
-heuristics-statics-note_witnesses = record {
-  loop-left = λ now. AreBelow (count_of now.args.terms.now) now.left;
-}
+abbrev pub heuristics-told-arm_for : goal.heuristics-told-arm_for-given {0}
+heuristics-told-arm_for = record { loop-arm = λ now. Unit; loop-key = λ now. Unit }

@@ -1,104 +1,287 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The statements that name a lent local, as the pass sorts them.
+-- What the walk over statements does, in any function.
 
-from Prim.Native.Nat use max, suc, ℕ
+from Prim.Native.Nat use ℕ
+from Rattle.ids.types use Label
 from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.specs.Meaning use operand_of, place_of
-from Rattle.mir.types use rvalue-Operand as Operand
-from Rattle.o3_tracking.specs.Admitting use is_closed, place_is_closed
-from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreHidden, Loan, Loans
-from Rattle.to_mid.specs.Internal.Control.Lending use AreCarried
-from Rattle.to_mid.specs.Internal.Control.Overlays use AreGone
-from Rattle.to_mid.specs.Internal.Existing use named_by_place
-from Rattle.to_mid.specs.Internal.Shaped use lacked_by
-from Rattle.to_mid.specs.Internal.Slots use
-    fixed, is_lent_in, is_rooted_in, is_spare_in, is_special_in
-from Rattle.to_mid.specs.Internal.Statements use loans_in, target_of
-from Rattle.to_mid.types use
-    function-Lowering as Lowering, shared-spots-lent-Built as Built,
-    shared-spots-lent-Usage as Usage
+use Rattle.mid.specs.Graph as MidGraph
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.types use Reg-Type as Reg
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.o3_graph.types use Graph
+from Rattle.o3_tracking.specs.Admitting use is_closed
+from Rattle.o3_tracking.specs.Known use Run, Scope, lending, types
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreHidden, Loans
+from Rattle.o3_tracking.specs.Shared.Spots use AreOwn
+from Rattle.o3_tracking.specs.Shared.Wrapper use Chain
+from Rattle.o3_tracking.specs.Statements use Passes, leaving, run_reserved
+from Rattle.o3_tracking.specs.Within use AreUsed
+from Rattle.to_mid.specs.Internal.Asking use AsksMore
+from Rattle.to_mid.specs.Internal.Code use block_at
+from Rattle.to_mid.specs.Internal.Control.Hiding use
+    AreHideable, Heads, arms_heads, body_heads, statement_heads
+from Rattle.to_mid.specs.Internal.Control.Overlays use Overlays
+from Rattle.to_mid.specs.Internal.Shared.Chains use
+    AreCovered, arms_chains, body_chains, statement_chains
+from Rattle.to_mid.specs.Internal.Shared.Open use HasOpen
+from Rattle.to_mid.specs.Internal.Shared.Wrapping use chains_of
+from Rattle.to_mid.specs.Internal.Statements use
+    Achieves, Fixed, IsReady, MayWrite, exits_in, fixed, labels_of, loans_in, resume_point,
+    scope_of, targets_in
+from Rattle.to_mid.types use Declined, function-Lowering as Lowering, shared-Shared as Shared
+from Rattle.x64_refinement.specs.Internal.Uses use body_uses, statement_uses
+from RattleDenotation.Coroutine use append, from_label, inside
+from RattleDenotation.Denotation use Flow, run_body
 use RattleLanguage.Syntax as Mir
 from RattleTables.Table use IsIn
-from native.List use get_elem?
 from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use some
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub statement_for : Usage → Mir.Statement
-statement_for (Usage.Load local from) = Mir.assign local (Mir.load (place_of from))
-statement_for (Usage.Copy local source) = Mir.assign local (Mir.operand (Mir.copy source))
-statement_for (Usage.Extract local source variant index) =
-    Mir.assign local (Mir.extract (Mir.copy source) variant index)
-statement_for (Usage.Store to source) = Mir.store (place_of to) (Mir.copy source)
+abbrev pub type_in : prelude-Option Ty → Option Mir.Ty
+type_in (Some ty) = some (ty_of ty)
+type_in None = none
 
-abbrev pub named_by_usage : Usage → ℕ
-named_by_usage (Usage.Load local from) = max (suc local) (named_by_place from)
-named_by_usage (Usage.Copy local source) = max (suc local) (suc source)
-named_by_usage (Usage.Extract local source _ _) = max (suc local) (suc source)
-named_by_usage (Usage.Store to source) = max (named_by_place to) (suc source)
+-- ## The two halves of the pass
 
-abbrev pub lent_in : Usage → ℕ
-lent_in (Usage.Load local _) = local
-lent_in (Usage.Copy _ source) = source
-lent_in (Usage.Extract _ source _ _) = source
-lent_in (Usage.Store _ source) = source
+-- This is a call of the function that the pass goes on to finish, as `Fits` says of `Lowering`.
+pub record Serves (it : Run) (basis : Fixed) (shared : Shared) : Type 1 where
+  pub if_direct : shared.is_generic ≡ false → Overlays it basis
+  pub if_shared : shared.is_generic ≡ true → HasOpen it basis.layouts shared
 
-abbrev pub IsUsage : Lowering → Usage → Type 0
-IsUsage pass usage = is_lent_in (fixed pass) (lent_in usage) ≡ true
+-- In a function that isn't generic, a local borrows only its own home.
+abbrev pub MayLend : (is_generic : Bool) → Loans → Type 0
+MayLend is_generic loans = is_generic ≡ false → AreOwn loans
 
-abbrev pub place_is_read : (is_open : ℕ → Bool) → Usage → Bool
-place_is_read is_open (Usage.Load _ from) = place_is_closed is_open (place_of from)
-place_is_read is_open (Usage.Store to _) = place_is_closed is_open (place_of to)
-place_is_read _ _ = true
+pub record IsWalking (pass : Lowering) (shared : Shared) : Type 0 where
+  pub is_ready : IsReady pass
+  pub may_lend : MayLend shared.is_generic (loans_in pass)
 
-abbrev pub WritesNoneLent : Lowering → Mir.Statement → Type 0
-WritesNoneLent pass statement =
-    (local : ℕ) → target_of statement ≡ some local → is_special_in (fixed pass) local ≡ false
+-- What the enclosing statements have pushed.
+pub record Nesting : Type 0 where
+  pub targets : List Label
+  pub exits : List Loans
+  pub owned : List (ℕ × Ty)
+  pub given : List ℕ
 
-abbrev pub WritesNoRoot : Lowering → Mir.Statement → Type 0
-WritesNoRoot pass statement =
-    (local : ℕ) → target_of statement ≡ some local → is_rooted_in (fixed pass) local ≡ false
+abbrev pub nesting : Lowering → Nesting
+nesting pass = record {
+  targets = targets_in pass;
+  exits = exits_in pass;
+  owned = pass.owned;
+  given = pass.given;
+}
 
--- All but the field at `lent`, counting from `index`.
-abbrev pub AreSizedFrom : Layouts → (lent index : ℕ) → List Operand → Type 0
-AreSizedFrom _ _ _ [] = Unit
-AreSizedFrom layouts lent index (first ∷ rest) =
-    (¬ (index ≡ lent) → lacked_by layouts first ≡ 0) × AreSizedFrom layouts lent (suc index) rest
+-- The pass, with what the walk changes taken from another.
+abbrev pub scoped_as : (other pass : Lowering) → Lowering
+scoped_as other pass = record pass {
+  exits = other.exits;
+  owned = other.owned;
+  given = other.given;
+  loans = other.loans;
+  resume_points = other.resume_points;
+}
 
-pub record IsBuilt (pass : Lowering) (built : Built) : Type 0 where
-  pub is_lent : is_lent_in (fixed pass) built.lent ≡ true
-  pub is_field : get_elem? built.fields built.index ≡ some (Operand.Copy built.lent)
-  pub are_sized : AreSizedFrom pass.layouts.now built.index 0 built.fields
+-- What the walk leaves of the other half.
+pub record Kind : Type 0 where
+  pub is_generic : Bool
+  pub types : List Ty
+  pub returns : Ty
+  pub pointer : Reg
+  pub chains : List Chain
+  pub open_terms : List (prelude-Option ℕ)
 
-abbrev pub AreClosedFrom : (is_open : ℕ → Bool) (lent index : ℕ) → List Operand → Type 0
-AreClosedFrom _ _ _ [] = Unit
-AreClosedFrom is_open lent index (first ∷ rest) =
-    (¬ (index ≡ lent) → is_closed is_open (operand_of first) ≡ true)
-    × AreClosedFrom is_open lent (suc index) rest
+abbrev pub kind_of : Shared → Kind
+kind_of shared = record {
+  is_generic = shared.is_generic;
+  types = shared.types;
+  returns = shared.returns;
+  pointer = shared.frame.pointer;
+  chains = chains_of shared.frame.chains;
+  open_terms = shared.frame.buffers.open_terms;
+}
 
--- The code can read those fields.
-abbrev pub AreReadFrom : Lowering → (lent index : ℕ) → List Operand → Type 0
-AreReadFrom pass lent index fields =
-    AreSizedFrom pass.layouts.now lent index fields
-    × ((is_gone : ℕ → Bool) → AreGone pass is_gone → AreClosedFrom is_gone lent index fields)
+pub record Strides (change : Nesting → Nesting) (old new : Lowering) (before after : Shared)
+    (Written : Run → Graph → (from to : Code) → Type 1) : Type 1 where
+  pub nests : nesting new ≡ change (nesting old)
+  pub is_walking : IsWalking new after
+  pub same_kind : kind_of after ≡ kind_of before
+  pub adds : AsksMore old new
+  pub achieves : Achieves old (scoped_as old new) λ it graph from to.
+      Serves it (fixed new) after → Serves it (fixed old) before × Written it graph from to
 
-pub record CanBuild (pass : Lowering) (rvalue : Mir.Rvalue) (place : Mir.Place) (built : Built)
-    : Type 0 where
-  pub is_built : IsBuilt pass built
-  pub stated : Mir.Ty
-  pub is_value : rvalue ≡ Mir.construct stated built.variant (map operand_of built.fields)
-  pub reads : (is_gone : ℕ → Bool)
-      → AreGone pass is_gone
-      → (place_is_closed is_gone place ≡ true) × AreClosedFrom is_gone built.index 0 built.fields
+abbrev pub Walks :
+    (old new : Lowering) (before after : Shared) (Written : Run → Graph → (from to : Code) → Type 1)
+    → Type 1
+Walks = Strides λ it. it
 
--- The pass keeps the loans that MIR can't reach, and these are the others that it needs.
-pub record Parts (old new : Lowering) (lent : Loans) : Type 0 where
-  pub is_new : new ≡ record old { loans = new.loans }
-  pub are_kept : AreAmong (loans_in new) (loans_in old) × AreHidden (loans_in new)
-  pub are_plain :
-      (loan : Loan) → IsIn loan (loans_in new) → is_spare_in (fixed old) loan.local ≡ false
-  pub are_lent :
-      AreAmong lent (loans_in old) × AreCarried (fixed old) (is_spare_in (fixed old)) lent
+-- ## Storage
+
+-- What says whether the wrapper has room for the storage that some code nests here, and whether
+-- storage can be hidden.
+pub record Storage : Type 0 where
+  pub layouts : Layouts
+  pub is_generic : Bool
+  pub given : Chain
+  pub chains : List Chain
+  pub unread : List Bool
+
+abbrev pub storage_of : Lowering → Shared → Storage
+storage_of pass shared = record {
+  layouts = pass.layouts.now;
+  is_generic = shared.is_generic;
+  given = pass.given;
+  chains = chains_of shared.frame.chains;
+  unread = pass.unread;
+}
+
+pub record Covers (storage : Storage) (needed : List Chain) (heads : Heads) : Type 0 where
+  pub if_shared : storage.is_generic ≡ true → AreCovered storage.chains needed
+  pub if_direct : storage.is_generic ≡ false → AreHideable storage.layouts storage.unread heads
+
+abbrev pub CoversBody : Storage → Mir.Body → Type 0
+CoversBody it body = Covers it (body_chains it.layouts it.given body) (body_heads body)
+
+abbrev pub CoversStatement : Storage → Mir.Statement → Type 0
+CoversStatement it statement =
+    Covers it (statement_chains it.layouts it.given statement) (statement_heads statement)
+
+abbrev pub CoversArms : Storage → Mir.Arms → Type 0
+CoversArms it arms = Covers it (arms_chains it.layouts it.given arms) (arms_heads arms)
+
+-- What the check for open operands leaves to the search for unread locals.
+abbrev pub CoversNames : Lowering → Shared → Mir.Statement → Type 0
+CoversNames pass shared statement = Covers (storage_of pass shared) [] (statement_heads statement)
+
+-- ## Statements and bodies
+
+mod _ (it : Run) (scope : Scope) (targets : List ℕ) (left : Flow → Loans) where
+  abbrev pub PassesStatement : Mir.Statement → (from to : Code) → Type 1
+  PassesStatement statement = Passes it scope targets left (run_reserved it statement)
+
+  abbrev pub PassesBody : Mir.Body → (from to : Code) → Type 1
+  PassesBody body = Passes it scope targets left (run_body it.context (types it) body)
+
+-- No label inside storage is found.
+abbrev pub OwnsNothing : Scope → Type 0
+OwnsNothing scope = (local : ℕ) → scope.owned local ≡ none
+
+-- As at a label.
+abbrev pub bare : Lowering → Scope
+bare pass = lending (scope_of pass) []
+
+-- `rest number` is what is left to run from that label, if the code has it.
+mod _ (old new : Lowering) (targets : List ℕ) (left : Flow → Loans) (rest : ℕ → Option Mir.Body)
+    (it : Run) (graph : Graph) (to : Code) where
+  pub data Resumes (number : ℕ) : Type 1 where
+    is_past : resume_point old number ≡ none → resume_point new number ≡ none → Resumes number
+    is_ahead :
+        resume_point new number ≡ resume_point old number → rest number ≡ none → Resumes number
+    is_here : (label : Label) (part : Mir.Body) (code : Code)
+        → resume_point old number ≡ some label
+        → resume_point new number ≡ none
+        → rest number ≡ some part
+        → block_at graph label ≡ some code
+        → OwnsNothing (bare old)
+        → PassesBody it (bare old) targets left part code to
+        → Resumes number
+
+abbrev pub left_by : (old new : Lowering) → Flow → Loans
+left_by old new = leaving (loans_in new) (exits_in old)
+
+mod _ (old new : Lowering) (before after : Shared) where
+  abbrev pub WalksStatement : Mir.Statement → Type 1
+  WalksStatement statement =
+      IsWalking old before
+      → CoversStatement (storage_of old before) statement
+      → Walks old new before after λ it graph from to.
+        AreUsed it (statement_uses statement)
+        → PassesStatement it (scope_of old) (labels_of old) (left_by old new) statement from to
+          × ((number : ℕ)
+              → Resumes old new (labels_of old) (left_by old new) (λ own. inside own statement) it
+                  graph to number)
+
+  abbrev pub WalksOver : (targets : List ℕ) (exits : List Loans) → Mir.Body → Type 1
+  WalksOver targets exits body = Walks old new before after λ it graph from to.
+      let left = leaving (loans_in new) exits in
+      AreUsed it (body_uses body)
+      → PassesBody it (scope_of old) targets left body from to
+        × ((number : ℕ)
+            → Resumes old new targets left (λ own. from_label own body) it graph to number)
+
+  -- A statement, and those that its code takes with it.
+  abbrev pub WalksFront : Mir.Statement → (rest later : Mir.Body) → Type 1
+  WalksFront statement rest later =
+      IsWalking old before
+      → CoversStatement (storage_of old before) statement
+      → (part : Mir.Body) × (Mir.◌⨾◌ statement rest ≡ append part later)
+        × WalksOver (labels_of old) (exits_in old) part
+
+  -- A statement that has no body and doesn't exit.
+  abbrev pub WalksLeaf : Mir.Statement → Type 1
+  WalksLeaf statement =
+      MayWrite old statement
+      → IsWalking old before
+      → (new.resume_points ≡ old.resume_points)
+        × Walks old new before after λ it _ from to.
+          AreUsed it (statement_uses statement)
+          → PassesStatement it (scope_of old) [] (leaving (loans_in new) []) statement from to
+
+  -- Such a statement, and those that its code takes with it.
+  abbrev pub WalksLeaves : Mir.Statement → (rest later : Mir.Body) → Type 1
+  WalksLeaves statement rest later =
+      MayWrite old statement
+      → IsWalking old before
+      → (part : Mir.Body) × (Mir.◌⨾◌ statement rest ≡ append part later)
+        × (new.resume_points ≡ old.resume_points)
+        × ((number : ℕ) → inside number statement ≡ none → from_label number part ≡ none)
+        × Walks old new before after λ it _ from to.
+          AreUsed it (body_uses part)
+          → PassesBody it (scope_of old) [] (leaving (loans_in new) []) part from to
+
+  abbrev pub WalksBody : Mir.Body → Type 1
+  WalksBody body =
+      IsWalking old before
+      → CoversBody (storage_of old before) body
+      → (new.out.depth ≡ old.out.depth) × WalksOver (labels_of old) (exits_in old) body
+
+  -- A body that may exit to its target, where these loans hold.
+  abbrev pub WalksInside : (target : Label) (there : Loans) → Mir.Body → Type 1
+  WalksInside target there body =
+      MayLend before.is_generic there
+      → IsWalking old before
+      → CoversBody (storage_of old before) body
+      → (new.out.depth ≡ old.out.depth)
+        × (loans_in new ≡ there)
+        × WalksOver (labels_of old ++ [ target.id ]) (exits_in old ++ [ there ]) body
+
+  -- A function's body. Only a fault lies beyond its end.
+  abbrev pub WalksWhole : Mir.Body → Type 1
+  WalksWhole body = Walks old new before after λ it _ from to.
+      AreUsed it (body_uses body)
+      → to ≡ ([], MidGraph.stuck)
+      → PassesBody it (scope_of old) (labels_of old) (leaving [] (exits_in old)) body from to
+
+-- ## Loans
+
+-- The pass goes on with these loans, which it has.
+abbrev pub Joins : (old new : Lowering) (there : Loans) → Type 0
+Joins old new there =
+    (new ≡ record old { loans = new.loans; out = new.out })
+    × (loans_in new ≡ there)
+    × (((new.out ≡ old.out) × AreAmong there (loans_in old))
+        ⊎ (new.out ≡ record old.out { declined = Some Declined.Borrow }))
+
+-- Only the hints change.
+abbrev pub Hints : Lowering → (before after : Shared) → Type 1
+Hints pass before after =
+    IsWalking pass before → Walks pass pass before after λ _ _ from to. (from ≡ to) × Unit {1}
+
+abbrev pub IsClosed : Lowering → Shared → Mir.Operand → Type 1
+IsClosed pass shared source =
+    (it : Run) → Serves it (fixed pass) shared → is_closed it.plan.is_open source ≡ true

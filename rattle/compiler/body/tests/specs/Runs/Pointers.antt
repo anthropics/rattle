@@ -1,119 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Slices, raw pointers and intrinsics.
+-- Types as trees with no lifetimes, so that those of two tables can be compared.
 
-from Prim.Native.Nat use ℕ
-from Rattle.body.specs.Syntax use
-    Function, address, borrow, call, cast, const_value, constant, construct, copy, deref, element,
-    function, move, operand, payload, read, reborrow, repeat, replace, to_slice, variable, write
+from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.body.specs.Types use
-    Items, array, inferred, named, number, pointer, reference, scalar, shared, type_parameter,
-    unique, witness_parameter
-from Rattle.body_tests.specs.Build use given, meets, names_from, signature, table_of, with, ◌⇐◌
-from Rattle.body_tests.specs.Runs.Harness use
-    Does, Ends, Loud, a, b, bool, first, items, lang, log, logged, loud, loud_drops, procedure,
-    program, put, put_two, second, taking, u8, unit
-from Rattle.body_tests.specs.Typing use is_valid
+    Access, Bound, Items, Table, Ty, apply, array, dyn, function_type, impl, impl_marker,
+    marker_parameter, maybe_uninit, named, number, part, pointer, reference, scalar, term_at,
+    witness_parameter
+from RattleLanguage.Options use bind, find, is_some, only_if, traverse, without, ◌>>=◌
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Value
-from RattleMachine.Machine use faulted
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from RattleLanguage.Types use compare_numbers
+from RattleMachineTests.Build use usual_limits
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 
--- `let mut a = [Loud(1), Loud(2)]; let b: &mut [Loud] = &mut a; b[1] = Loud(3); say(a[1].0)`, with no drop of `a`
-abbrev through_a_slice : Function
-through_a_slice = names_from 10 5 λ two both lent_array lent_slice usize.
-    procedure [ number 2, array Loud two, reference inferred unique both,
-        named lang.mut_slice (given [] [ Loud ]), scalar Mir.usize ]
-      bool [ both, lent_slice ] []
-      [ with [ 1, 2, first lent_array, first usize ] [ put_two a both 0 1 2,
-            first lent_array ⇐ borrow unique a,
-            put b lent_slice (to_slice (move (first lent_array)) two),
-            first usize ⇐ operand (constant usize 1),
-            with [ first Loud, second lent_slice ] [ first Loud ⇐ loud 3,
-                second lent_slice ⇐ reborrow b,
-                replace (element (variable (second lent_slice)) (first usize) Loud)
-                  (move (first Loud)) loud_drops ],
-            log (read (payload (element a (first usize) Loud) 0 0 u8)) ] ]
+pub data Head : Type 0 where
+  of_parameter of_named of_trait of_number of_impl of_part of_apply of_binding : ℕ → Head
+  of_scalar : Mir.Ty → Head
+  of_reference : Access → Head
+  of_pointer : Bool → Head
+  of_function of_array of_uninit of_dyn of_marker : Head
 
-element_of_a_slice : Does through_a_slice true (logged 23)
-element_of_a_slice = (refl, refl)
+pub data Shape : Type 0 where
+  leaf : Head → Shape
+  applied : Shape → (argument : Shape) → Shape
 
--- `let a = [7u32, 8]; let b: &[u32] = &a; say(b[index] as u8)`
-abbrev indexing : (index : ℕ) → Function
-indexing index = names_from 10 6 λ word two both lent_array lent_slice usize.
-    procedure [ scalar (Mir.int Mir.u32), number 2, array word two, reference inferred shared both,
-        named lang.ref_slice (given [] [ word ]), scalar Mir.usize ]
-      bool [ both ] []
-      [ with [ 1, first word, first lent_array, first lent_slice, first usize ]
-          [ put a both (construct 0 [ constant word 7, constant word 8 ]),
-            first lent_array ⇐ borrow shared a,
-            first lent_slice ⇐ to_slice (move (first lent_array)) two,
-            first usize ⇐ operand (constant usize index),
-            first word ⇐ read (element (variable (first lent_slice)) (first usize) word),
-            log (cast (move (first word))) ] ]
+abbrev compare_shapes : Discrete Shape
+compare_shapes = hlevel compare_numbers
 
-last_index : Does (indexing 1) true (logged 8)
-last_index = (refl, refl)
+abbrev pub same_shape : Shape → Shape → Bool
+same_shape a b = elim (compare_shapes a b) [ yes _ ↦ true | no _ ↦ false ]
 
-index_past_the_end : Does (indexing 2) true faulted
-index_past_the_end = (refl, refl)
+abbrev apply_all : Shape → List Shape → Shape
+apply_all start [] = start
+apply_all start (first ∷ rest) = apply_all (applied start first) rest
 
--- Its address is that of element 0.
-index_that_wraps : Does (indexing 0x4000_0000_0000_0000) true faulted
-index_that_wraps = (refl, refl)
+abbrev pub shape : Head → List Shape → Shape
+shape head = apply_all (leaf head)
 
--- `let a = [4; 3]; say(a[0]); say(a[2]); say(3 as u8)`
-abbrev repeated : Function
-repeated = names_from 10 3 λ three bytes usize.
-    let say_element = λ (index : ℕ).
-      with []
-        [ first usize ⇐ operand (constant usize index), log (read (element a (first usize) u8)) ] in
-    procedure [ number 3, array u8 three, scalar Mir.usize ] bool [ bytes ] []
-      [ with [ 1, first usize ] [ put a bytes (repeat (constant u8 4) three), say_element 0,
-            say_element 2, first usize ⇐ const_value three, log (cast (copy (first usize))) ] ]
+abbrev pub head_of : Shape → Head
+head_of (leaf head) = head
+head_of (applied front _) = head_of front
 
-repeat_fills_each_element : Does repeated true (logged 443)
-repeat_fills_each_element = (refl, refl)
+abbrev pub parts_of : Shape → List Shape
+parts_of (leaf _) = []
+parts_of (applied front last) = parts_of front ++ [ last ]
 
--- `let a = 4; say(*(&raw mut a as *const u8))`
-abbrev through_a_cast : Function
-through_a_cast = names_from 10 2 λ writable readable.
-    procedure [ pointer true u8, pointer false u8 ] bool [ u8, readable ] []
-      [ with [ 1, 2, first writable ] [ write a (constant u8 4), first writable ⇐ address a,
-            put b readable (cast (move (first writable))), log (read (deref b u8)) ] ]
+-- One of a `dyn`'s bounds has the trait's arguments, and then the associated types that it fixes.
 
-cast_of_a_pointer : Does through_a_cast true (logged 4)
-cast_of_a_pointer = (refl, refl)
+abbrev pub trait_arguments : Shape → List Shape
+trait_arguments it =
+    without (λ each. elim (head_of each) [ of_binding _ ↦ true | _ ↦ false ]) (parts_of it)
 
--- Functions 12 to 14 are `store`, `fetch_add` and `drop_in_place`.
-abbrev with_intrinsics : Items
-with_intrinsics =
-    let plain = table_of [] [ type_parameter "T" ] [ pointer true 0, scalar Mir.unit ] in
-    let dropping =
-      table_of [] [ type_parameter "T", witness_parameter (meets 0 [ 0 ]) ] plain.terms in
-    items [] [] [ taking unit, taking unit, taking unit, signature plain [ 1, 0 ] 2,
-        signature plain [ 1, 0 ] 0, signature dropping [ 2 ] 3 ]
-      []
+abbrev fixed_in : (index : ℕ) → Shape → Option Shape
+fixed_in index it =
+    bind (find (λ each. same_shape (leaf (head_of each)) (leaf (of_binding index))) (parts_of it))
+      λ found. get_elem? (parts_of found) 0
 
--- `store(&raw mut a, 4); say(fetch_add(&raw mut a, 2)); say(a); let b = Loud(1); drop_in_place(&raw mut b)`
-abbrev by_intrinsics : Function
-by_intrinsics = names_from 10 2 λ to_byte to_loud.
-    procedure [ pointer true u8, pointer true Loud ] bool [ u8, Loud ] []
-      [ with [ 1, 2, first to_byte, first to_loud, first unit, second u8 ]
-          [ first to_byte ⇐ address a,
-            call (first unit) (function 12 (given [] [ u8 ]))
-              [ copy (first to_byte), constant u8 4 ],
-            call (second u8) (function 13 (given [] [ u8 ]))
-              [ copy (first to_byte), constant u8 2 ],
-            log (operand (move (second u8))), log (read a), put b Loud (loud 1),
-            first to_loud ⇐ address b,
-            call (first unit) (function 14 (given [] [ Loud, loud_drops ]))
-              [ move (first to_loud) ] ] ]
+abbrev parameters_below : ℕ → List Shape
+parameters_below zero = []
+parameters_below (suc index) = parameters_below index ++ [ leaf (of_parameter index) ]
 
-intrinsics_in_place :
-    (is_valid with_intrinsics lang by_intrinsics false ≡ true)
-    × Ends (program [] [] [] by_intrinsics) [ Value.bool true ] (logged 461)
-intrinsics_in_place = (refl, refl)
+-- Seen from a body with the table `own`.
+mod _ (items : Items) (own : Table) where
+  abbrev pub own_arguments : List Shape
+  own_arguments = parameters_below (length own.parameters)
+
+  -- The bound that a parameter or an impl meets, with the table and the arguments to read it in.
+  abbrev pub bound_met_by : Shape → Option (Bound × Table × List Shape)
+  bound_met_by witness = elim (head_of witness) [
+    | of_impl id ↦ bind (items.impls id) λ it. some (it.implements, it.table, parts_of witness)
+    | of_parameter index ↦ elim (get_elem? own.parameters index) [
+      | some (witness_parameter it) ↦ some (it, own, own_arguments)
+      | some (marker_parameter it) ↦ some (it, own, own_arguments)
+      | _ ↦ none
+    ]
+    | _ ↦ none
+  ]
+
+  abbrev shape_within : (depth : ℕ) → Table → (arguments : List Shape) → Ty → Option Shape
+  shape_within zero _ _ _ = none
+  shape_within (suc depth) table arguments ty =
+      let over = λ (head : Head) (types : List Ty).
+        bind (traverse (λ it. shape_within depth table arguments it) types)
+          λ parts. some (shape head parts) in
+      elim (term_at table ty) [
+        | none ↦ only_if (ltb ty (length table.parameters)) tt >>= λ _. get_elem? arguments ty
+        | some (scalar it) ↦ over (of_scalar it) []
+        | some (reference _ access pointee) ↦ over (of_reference access) [ pointee ]
+        | some (pointer is_mutable pointee) ↦ over (of_pointer is_mutable) [ pointee ]
+        | some (function_type _ parameters result) ↦ over of_function (result ∷ parameters)
+        | some (array of count) ↦ over of_array [ of, count ]
+        | some (maybe_uninit of) ↦ over of_uninit [ of ]
+        | some (named id given) ↦ over (of_named id) given.terms
+        | some (dyn bounds _) ↦
+            let of_bound = λ (it : Bound). do
+              trait ← over (of_trait it.trait) it.arguments
+              fixed ←
+                  traverse (λ (entry : ℕ × Ty). over (of_binding entry.0) [ entry.1 ]) it.bindings
+              some (apply_all trait fixed)
+            in bind (traverse of_bound bounds) λ parts. some (shape of_dyn parts)
+        | some (number n) ↦ over (of_number n) []
+        | some (impl id given) ↦ over (of_impl id) given.terms
+        | some (impl_marker id given) ↦ over (of_impl id) given.terms
+        | some (apply outer index given) ↦ over (of_apply index) (outer ∷ given.terms)
+        | some (part witness index) ↦
+            let defined = do
+              (it, its_table, its_arguments) ←
+                  bind (shape_within depth table arguments witness) bound_met_by
+              (_, value) ← find (λ (entry : ℕ × Ty). eqb entry.0 index) it.bindings
+              shape_within depth its_table its_arguments value
+            in let in_dyn = bind (shape_within depth table arguments witness) (fixed_in index) in
+              elim (cond (is_some defined) defined in_dyn) [
+                | some found ↦ some found
+                | none ↦ over (of_part index) [ witness ]
+              ]
+        | _ ↦ over of_marker []
+      ]
+
+  -- Associated types are replaced where an impl or a bound fixes them.
+  abbrev pub shape_of : Table → (arguments : List Shape) → Ty → Option Shape
+  shape_of = shape_within usual_limits.max_type_depth

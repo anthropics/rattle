@@ -1,41 +1,85 @@
 -- expect: accept
--- nf: transportRefl
 -- Modified by Anthropic, 2026-12-13
--- The opening of a cubical prelude through the kernel's core (docs/kernel/cubical.md): paths as
--- the extension of a line, funExt as exchange of binders, sym and trans by homogeneous
--- composition (cctt's definitions), a connection-style square by hcom with a diagonal face
--- (redtt's weak connection: the kernel is Cartesian, there is no ∧ on the interval), transport
--- by coe along a line of types, and subst. `transportRefl` pins that coe along a constant line
--- of a type VARIABLE is stuck (Cartesian, no regularity) — its normal form keeps the coe.
+-- A composition whose tube is checked against its cap UNDER THE FACE i = 1, the cap being a
+-- glued (defined) square of V types whose own i = 1 face is declared: the tube at r ≡ cap
+-- premise of hcom (docs/kernel/cubical.md "The Kan operations", "Agreement premises") must be
+-- decided where the cap's declared face makes both sides the same term — the face its application
+-- carries holds under the clause (docs/kernel/extension-types.md §5): for a cap evaluated there, as the
+-- rule does (`underFace`), and for a value made outside and forced there, by
+-- `Ev::fired_ext_frame` (`underFaceLet`) — and not by normalizing the equivalence inside the V type on
+-- both sides, which is what conversion does once its folded spine comparison has failed on the
+-- unfired face. Distilled from the port of cubical Agda's
+-- Foundations.Univalence.uaη (lib/src/Path.antt path_retract_refl at ua/pathToEquiv), where
+-- the second route cost 6.6e7 kernel steps against 8.5e3 for the first: in this
+-- file `underFace` and `underFaceLet` take 2.28e6 kernel steps each by the second route and
+-- about 1.5e3 by the first. That both are accepted is not in question — every route accepts them;
+-- what is pinned, by crates/antt-elab/tests/step_bounds.rs, is that the kernel's check of each
+-- stays under 5e4 steps. `underFaceLet` binds the cap to a local name first, so that the value
+-- compared under the face is one a surrounding binder made, not the hcom rule's own evaluation
+-- of its cap: the repair is in forcing, not in the rule, and must cover both.
+infix 4 ◌≡◌
+infix 1 ◌≃◌
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-refl {α} : (A : Type α) (a : A) → Path A a a
-refl = λ A a. ⟨i⟩ a
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = Path A a b
 
-funExt : (A : Type 0) (B : A → Type 0) (f g : (x : A) → B x)
-       → ((x : A) → Path (B x) (f x) (g x)) → Path ((x : A) → B x) f g
-funExt = λ A B f g p. ⟨i⟩ λ x. p x @ i
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-sym : (A : Type 0) (x y : A) → Path A x y → Path A y x
-sym = λ A x y p. ⟨i⟩ hcom 0 1 A [ i = 0 ↦ j. p @ j | i = 1 ↦ j. x ] x
+abbrev IsContr {ℓ} : Type ℓ → Type ℓ
+IsContr A = (c : A) × ((x : A) → x ≡ c)
 
-trans : (A : Type 0) (x y z : A) → Path A x y → Path A y z → Path A x z
-trans = λ A x y z p q. ⟨i⟩ hcom 0 1 A [ i = 0 ↦ j. x | i = 1 ↦ j. q @ j ] (p @ i)
+abbrev Fiber {ℓ} : {A B : Type ℓ} → (A → B) → B → Type ℓ
+Fiber {A = A} f b = (a : A) × f a ≡ b
 
--- the square with x on two sides and p on the other two (redtt's weak connection/and: the
--- inner composites are written so that the OUTER tube variable k selects their face)
-connAnd : (A : Type 0) (x y : A) (p : Path A x y)
-        → PathP (i. Path A x (p @ i)) (⟨j⟩ x) p
-connAnd = λ A x y p. ⟨i j⟩
-  hcom 0 1 A [ i = 0 ∨ j = 0 ↦ k. x
-             | i = 1 ↦ k. hcom 0 j A [ k = 0 ↦ m. x | k = 1 ↦ m. p @ m ] x
-             | j = 1 ↦ k. hcom 0 i A [ k = 0 ↦ m. x | k = 1 ↦ m. p @ m ] x ]
-             x
+abbrev IsEquiv {ℓ} : {A B : Type ℓ} → (A → B) → Type ℓ
+IsEquiv {B = B} f = (b : B) → IsContr (Fiber f b)
 
-transport : (A B : Type 0) → Path (Type 0) A B → A → B
-transport = λ A B p a. coe 0 1 (i. p @ i) a
+abbrev ◌≃◌ {ℓ} : Type ℓ → Type ℓ → Type ℓ
+A ≃ B = (f : A → B) × IsEquiv f
 
-subst : (A : Type 0) (B : A → Type 0) (x y : A) → Path A x y → B x → B y
-subst = λ A B x y p b. coe 0 1 (i. B (p @ i)) b
+abbrev idContr {ℓ} : {A : Type ℓ} {a : A} (p : (x : A) × x ≡ a) → (i j : 𝕀) → A
+idContr {a = a} p = λ i j. hcom 1 j a [ i = 0 ↦ j. p.1 j | i = 1 ↦ _. a ]
 
-transportRefl : (A : Type 0) (a : A) → A
-transportRefl = λ A a. transport A A (refl {1} (Type 0) A) a
+abbrev idEquiv {ℓ} : (A : Type ℓ) → A ≃ A
+idEquiv A = (λ a. a, λ a. ((a, refl), λ p i. (idContr p i 0, λ j. idContr p i j)))
+
+abbrev transport {ℓ} : {A B : Type ℓ} → A ≡ B → A → B
+transport p a = coe 0 1 (i. p i) a
+
+abbrev isEquivTransport {ℓ} : {A B : Type ℓ} (p : A ≡ B) → IsEquiv (transport p)
+isEquivTransport {A = A} p = coe 0 1 (i. IsEquiv {A = A} {B = p i} (λ a. coe 0 i (k. p k) a)) (idEquiv A).1
+
+abbrev pathToEquiv {ℓ} : {A B : Type ℓ} → A ≡ B → A ≃ B
+pathToEquiv p = (transport p, isEquivTransport p)
+
+abbrev ua {ℓ} : {A B : Type ℓ} → A ≃ B → A ≡ B
+ua {A = A} {B = B} e = λ i. V i A B e
+
+abbrev conn {ℓ} : {A : Type ℓ} {x y : A} (p : x ≡ y) → (i j : 𝕀) → A [ i = 0 ↦ x | j = 0 ↦ x | i = 1 ↦ p j ]
+conn {x = x} p = λ i j. hcom 0 j x [ i = 0 ↦ _. x | i = 1 ↦ k. p k ]
+
+abbrev connAnd {ℓ} : {A : Type ℓ} {x y : A} (p : x ≡ y)
+    → (i j : 𝕀) → A [ i = 0 ↦ x | j = 0 ↦ x | i = 1 ↦ p j | j = 1 ↦ p i ]
+connAnd {x = x} p = λ i j.
+    hcom 0 1 x [ i = 0 ↦ _. x | j = 0 ↦ _. x | i = 1 ↦ k. conn p k j | j = 1 ↦ k. conn p k i ]
+
+-- q = ua (pathToEquiv refl), the loop the retract argument straightens
+abbrev loop {ℓ} : (A : Type ℓ) → A ≡ A
+loop A = ua (pathToEquiv (refl {a = A}))
+
+-- ua of pathToEquiv of the connection square's i-th column: a square of types whose i = 1 side
+-- is declared to be ua (pathToEquiv q)
+abbrev cap₁ {ℓ} : (A : Type ℓ) → (i j : 𝕀) → Type ℓ
+    [ j = 0 ↦ A | j = 1 ↦ loop A i | i = 0 ↦ loop A j | i = 1 ↦ ua (pathToEquiv (loop A)) j ]
+cap₁ A = λ i j. ua {B = loop A i} (pathToEquiv (λ k. connAnd (loop A) i k)) j
+
+-- the tube on i = 1 against the cap, decided under the hypothesis i = 1
+abbrev underFace {ℓ} : (A : Type ℓ) → (i j : 𝕀) → Type ℓ
+underFace A = λ i j. hcom 0 1 (cap₁ A i j) [ i = 1 ↦ _. cap₁ A 1 j ]
+
+-- the same with the cap bound to a local name (a value built outside the hypothesis)
+abbrev underFaceLet {ℓ} : (A : Type ℓ) → (i j : 𝕀) → Type ℓ
+underFaceLet A = λ i j. let c : Type ℓ = cap₁ A i j in hcom 0 1 c [ i = 1 ↦ _. cap₁ A 1 j ]

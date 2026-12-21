@@ -1,13 +1,38 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Takes the largest alignment as its argument.
+load("//bazel:rules.bzl", "rattle_binary")
 
-mod checks;
+rattle_binary(
+    name = "realign",
+    proved = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/backend/object",
+        "//compiler/base",
+        "//compiler/cli/header:file_header",
+        "//compiler/encoding",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/limits",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)
 
-fn main() -> u8 {
-    match std::env::args().nth(1).map(|it| it.parse::<usize>()) {
-        Some(Ok(widest)) => checks::run(widest),
-        _ => 1,
-    }
-}
+rattle_binary(
+    name = "realign.proved",
+    tags = ["manual"],
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/backend/object",
+        "//compiler/base",
+        "//compiler/cli/header:file_header",
+        "//compiler/encoding",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/limits",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

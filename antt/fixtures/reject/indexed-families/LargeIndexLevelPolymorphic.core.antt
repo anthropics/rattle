@@ -1,11 +1,11 @@
 -- expect: reject [InvalidSignature] F
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- No large indices (docs/kernel/core.md "Levels of data types": an index type A : Type ℓ_A must
--- satisfy ℓ_A ⊔ ℓ = ℓ for a family in Type ℓ; docs/kernel/signatures.md R6), here under LEVEL
--- POLYMORPHISM: the index ranges over Type ℓ, which lives in Type (ℓ + 1), against a family in
--- Type ℓ. The signature is judged once, for a generic ℓ, on level normal forms, and (ℓ + 1) ⊔ ℓ = ℓ
--- holds for no ℓ — so it must be refused (reject/indexed-families/LargeIndex.core.antt is the ℓ = 0
--- instance written out; fixtures/accept/indexed-families/LargeIndexTwin.core.antt the honest bump).
-data F {ℓ} : Type ℓ → Type ℓ where
+-- No large indices (docs/kernel/core.md "Levels of data types"; docs/kernel/signatures.md R6), the
+-- level-arithmetic case: index type Type ℓ (in Type (ℓ + 1)) against a family in Type (ℓ ⊔ κ).
+-- (ℓ + 1) ⊔ (ℓ ⊔ κ) = ℓ ⊔ κ holds only when κ ≥ ℓ + 1, which a generic κ is not; the signature is
+-- judged once, generically, so it must be refused — accepted, F {0, 0} : Type 0 would be indexed
+-- by Type 0. The same arithmetic for a FIELD rather than an index is
+-- reject/signatures/JoinDoesNotDominateSucc.core.antt.
+data F {ℓ κ} : Type ℓ → Type (ℓ ⊔ κ) where
   mk : (A : Type ℓ) → F A

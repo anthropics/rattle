@@ -1,9 +1,8 @@
--- expect: reject [Scope] claim
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As for a numeral.
-from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
+-- At `Char` a quoted text is one character.
+from Prim.Native.Char use Char
 
-claim : String → ℕ
-claim "a" = 1
+claim : Char
+claim = "ab"

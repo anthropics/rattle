@@ -1,49 +1,46 @@
-error: the name `Of` is already taken
-  --> declarations.rt:18:10
-   |
-18 |     type Of<'a>;
-   |          ^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: an associated type of this trait isn't given
-  --> declarations.rt:21:15
-   |
-21 | impl Lend for u8 {}
-   |               ^^
+// A method's bound gives a type that its impl's bound left open. So each `name` could be either method.
 
-error: this type's generic parameters aren't those that its trait declares
-  --> declarations.rt:24:10
-   |
-24 |     type Item = u8;
-   |          ^^^^
+trait Name {
+    fn name(&self) -> u8;
+}
 
-error: this type's generic parameters aren't those that its trait declares
-  --> declarations.rt:28:10
-   |
-28 |     type Item<T> = u8;
-   |          ^^^^
+struct Own;
 
-error: this has to repeat the trait bounds on its parameters
-  --> declarations.rt:32:10
-   |
-32 |     type Of<T> = T;
-   |          ^^
+impl Own {
+    fn name(&self) -> u8 {
+        1
+    }
+}
 
-error: the trait doesn't have this bound, so an impl can't add it
-  --> declarations.rt:36:24
-   |
-36 |     type Of<T: Value + Clone> = T;
-   |                        ^^^^^
+impl Name for Own {
+    fn name(&self) -> u8 {
+        2
+    }
+}
 
-error: these generic arguments don't fit
-  --> declarations.rt:39:32
-   |
-39 | type NoArguments<L: Lend> = L::Item;
-   |                                ^^^^
+trait Inner {
+    type Named: Name;
+}
 
-error: a lifetime of the `for` is in this result, but in no parameter
-  --> declarations.rt:41:57
-   |
-41 | type OnlyInResult<L: Lend> = for<'a> fn(L::Item<'a>) -> &'a u8;
-   |                                                         ^^^^^^
+impl Inner for Own {
+    type Named = Own;
+}
 
-found 8 errors
+trait Lend {
+    type Item<'a>: Name + Inner;
+}
+
+struct Holder<T: Lend>(T::Item<'static>, <T::Item<'static> as Inner>::Named);
+
+impl<T: Lend> Holder<T> {
+    fn direct(&self) -> u8 where T: for<'a> Lend<Item<'a> = Own> {
+        self.0.name()
+    }
+
+    fn nested(&self) -> u8 where T: for<'a> Lend<Item<'a> = Own> {
+        self.1.name()
+    }
+}

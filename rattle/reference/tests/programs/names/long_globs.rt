@@ -1,15 +1,26 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 2
+//= 00002 00004 returns 0
 
-mod a { pub use super::b::*; }
-mod b { pub use super::c::*; }
-mod c { pub use super::d::*; }
-mod d { pub use super::e::*; }
-mod e { pub use super::f::*; }
-mod f { pub use super::g::*; }
-mod g { pub use super::a::*; pub const N: u8 = 7; }
-use self::a::*;
+mod base;
+use base::say;
 
-fn main() -> u8 { match 3u8 { N => 1, _ => 2 } }
+const K: u32 = 1;
+fn f() {}
+
+#[derive(Clone, Copy)]
+struct Unit;
+
+impl Unit {
+    fn get(self) -> u32 {
+        let Self = self;
+        4
+    }
+}
+
+fn main() -> u8 {
+    match 2 { K => say(1), f => say(f) }
+    say(Unit.get());
+    0
+}

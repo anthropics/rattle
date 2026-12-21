@@ -1,245 +1,719 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Safe code of which the proof assumes nothing: whatever it answers is checked, or only costs time.
+//! Immutable trees with one word for equal parts, and memo tables. To the kernel a `T` is a tree: tag, aux, kids.
+//! This file is proved against raw.rs and pool.rs.
+#![deny(unsafe_code)]
+// Clippy's advice here is a slice or a method of std. The proof is written over the vectors and the plain operations.
+#![allow(clippy::len_zero, clippy::ptr_arg)]
 
-use super::raw::{self, Arena, T};
-use std::collections::hash_map::{Entry, HashMap};
-use std::hash::{BuildHasher, BuildHasherDefault, Hasher, RandomState};
+mod hint;
+#[allow(unsafe_code)]
+mod life;
+mod pool;
+#[allow(unsafe_code)]
+mod raw;
 
-#[inline(always)]
-fn mix(h: u64, w: u64) -> u64 {
-    h.wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(w.rotate_right(16))
+pub use hint::{NoRoom, no_room, want_room};
+pub use life::{is_made, join, make_room, new, owns, reset, successor, used};
+pub use pool::Pool;
+pub use raw::{Full, T};
+
+/// No tree: what a table gives when it has nothing.
+pub const NONE: u8 = 0;
+/// aux: de Bruijn index
+pub const BVAR: u8 = 1;
+/// aux: name; [type]
+pub const FVAR: u8 = 2;
+/// aux: a level parameter's number
+pub const PARAM: u8 = 3;
+/// aux: a number
+pub const NAT: u8 = 4;
+/// [text, …]: the loose variables of kid 0 are not the node's
+pub const CLO: u8 = 5;
+pub const WCLO: u8 = 6;
+/// From this tag on, a node binds one variable in its kids: 96 and 98 from kid 1 on, 99 from kid 2 on, the others in all. Tags are below 128.
+pub const BINDERS: u8 = 96;
+
+// Flags, above the three marks.
+const OPEN: u8 = 8;
+const PARAMS: u8 = 16;
+const BUT_OPEN: u8 = 23;
+
+pub struct Heap {
+    arena: raw::Arena,
+    /// The first node made over a youngest kid is that kid's link. The others are here.
+    nodes: Vec<T>,
+    index: hint::Index,
+    spare: hint::Spare,
+    pool: pool::Pool,
+    /// It looks in the pool before it makes a node that has no kid of its own.
+    draft: bool,
+    /// All its nodes go into the pool.
+    pooled: bool,
 }
 
 #[inline(always)]
-fn end(h: u64) -> u64 {
-    // (the fraction of π)
-    let p = (h as u128).wrapping_mul(0x243F_6A88_85A3_08D3);
-    (p as u64 ^ (p >> 64) as u64) & !0xffff_ffff
+pub fn none() -> T {
+    raw::leaf(NONE, 0, 0)
 }
-
-/// A hash in the high half, and in the low half the table: one for each stretch of the heap in which the youngest kid lies, so
-/// that the tables in use are small.
 #[inline(always)]
-pub fn node_key(age: usize, tag: u8, aux: u64, kids: &[T]) -> u64 {
-    end(kids.iter().fold(aux.rotate_left(8) ^ tag as u64, |h, &k| {
-        mix(h, raw::word(k))
-    })) | (age >> 20) as u64
+pub fn tag(t: T) -> u8 {
+    raw::tag(t)
 }
-
 #[inline(always)]
-pub fn row_key(kind: u8, cx: T, a: T, b: T, c: T) -> u64 {
-    end([c, b, cx, a]
-        .iter()
-        .fold(kind as u64, |h, &k| mix(h, raw::word(k))))
+pub fn aux(t: T) -> u64 {
+    raw::aux(t)
 }
-
 #[inline(always)]
-pub fn near_key(cx: T, a: T) -> usize {
-    ((raw::word(a) ^ raw::word(cx) << 7).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        >> (64 - super::NEAR.ilog2())) as usize
+pub fn len(t: T) -> usize {
+    raw::len(t)
 }
-
+/// Panics past the end.
 #[inline(always)]
-pub fn youngest(a: &Arena, kids: &[T]) -> T {
-    match raw::sign(a) {
-        0 => last(kids, |k| raw::owns(a, k)),
-        sign => last(kids, |k| raw::word(k) & sign != 0),
-    }
+pub fn kid(t: T, i: usize) -> T {
+    raw::kid(t, i)
 }
-
+/// True only of equal trees; always true of equal trees that one heap made with the same marks.
 #[inline(always)]
-fn last(kids: &[T], own: impl Fn(T) -> bool) -> T {
-    kids.iter().fold(raw::leaf(0, 0, 0), |best, &k| {
-        std::hint::select_unpredictable(own(k) & (raw::word(k) > raw::word(best)), k, best)
-    })
+pub fn same(a: T, b: T) -> bool {
+    raw::same(a, b)
 }
-
-/// From keys to numbers above 0.
-#[derive(Default)]
-pub struct Index {
-    first: Table,
-    more: Vec<Table>,
-}
-
-/// By hash. Where that is taken, by the next one that is free.
-type Table = HashMap<u32, u32, BuildHasherDefault<Twice>>;
-
-#[derive(Default)]
-struct Twice(u64);
-
-impl Hasher for Twice {
-    fn write(&mut self, _: &[u8]) {
-        unreachable!()
-    }
-    #[inline(always)]
-    fn write_u32(&mut self, hash: u32) {
-        self.0 = u64::from(hash) * 0x1_0000_0001
-    }
-    #[inline(always)]
-    fn finish(&self) -> u64 {
-        self.0
-    }
-}
-
-/// So many fit in a table as it is first made.
-const ROOM: usize = 1792;
-
-/// The number that was added under a like key, after `skip` others; else 0.
+/// No bound variable is loose.
 #[inline(always)]
-pub fn find(x: &Index, key: u64, skip: usize) -> usize {
-    let table = match key as u32 as usize {
-        0 => &x.first,
-        k if k <= x.more.len() => &x.more[k - 1],
-        _ => return 0,
-    };
-    table
-        .get(&((key >> 32) as u32).wrapping_add(skip as u32))
-        .map_or(0, |&n| n as usize)
+pub fn closed(t: T) -> bool {
+    raw::flags(t) & OPEN == 0
 }
-
+/// Every loose index is below this.
 #[inline(always)]
-pub fn add(x: &mut Index, key: u64, n: usize) {
-    let k = key as u32 as usize;
-    if k > x.more.len() {
-        x.more.resize_with(k, Table::default);
-    }
-    let table = if k == 0 {
-        &mut x.first
+pub fn loose(t: T) -> usize {
+    if tag(t) == BVAR {
+        aux(t) as usize + 1
     } else {
-        &mut x.more[k - 1]
-    };
-    if table.capacity() == 0 {
-        table.reserve(ROOM);
+        raw::loose(t)
     }
-    let mut hash = (key >> 32) as u32;
+}
+/// Bit i is set if index i < 64 is loose.
+#[inline(always)]
+pub fn mask(t: T) -> u64 {
+    if tag(t) != BVAR {
+        return raw::mask(t);
+    }
+    let i = aux(t);
+    if i < 64 { 1 << i } else { 0 }
+}
+/// For a tree with `loose` above 64: how many loose indices it lists, which are then all there are; 0 if they are too many (over 64).
+#[inline(always)]
+pub fn listed(t: T) -> usize {
+    if tag(t) == BVAR { 1 } else { raw::listed(t) }
+}
+/// In no order.
+#[inline(always)]
+pub fn listed_at(t: T, k: usize) -> usize {
+    if tag(t) == BVAR {
+        aux(t) as usize
+    } else {
+        raw::listed_at(t, k)
+    }
+}
+/// Every name of an `FVAR` anywhere in the tree is below this.
+#[inline(always)]
+pub fn top(t: T) -> u64 {
+    raw::top(t)
+}
+/// False only if no `PARAM` is anywhere in the tree.
+#[inline(always)]
+pub fn has_params(t: T) -> bool {
+    raw::flags(t) & PARAMS != 0
+}
+
+// Hints: the proof assumes nothing of these.
+/// The marks of the node and all that lies below it, ORed.
+#[inline(always)]
+pub fn marks(t: T) -> u8 {
+    raw::flags(t) & 7
+}
+/// It lies in a lasting heap. A leaf with aux below 2⁴⁸ lies in its word, and in no heap.
+#[inline(always)]
+pub fn lasting(t: T) -> bool {
+    raw::lasting(t)
+}
+/// Size as a tree, saturating; a closure or free variable counts 1.
+#[inline(always)]
+pub fn weight(t: T) -> u8 {
+    raw::weight(t)
+}
+#[inline(always)]
+pub fn word(t: T) -> u64 {
+    raw::word(t)
+}
+
+#[inline(always)]
+pub fn mk(h: &mut Heap, tag: u8, aux: u64, kids: &[T]) -> T {
+    mk_marked(h, 0, tag, aux, kids)
+}
+
+/// The same with marks of its own (the low 3 bits).
+#[inline(always)]
+pub fn mk_marked(h: &mut Heap, marks: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    if tag == BVAR {
+        assert!(kids.len() == 0);
+        assert!(aux < 0xffff_ffff);
+        return raw::leaf(tag, OPEN, aux);
+    }
+    let flags = own_flags(marks, tag);
+    if fits(tag, aux, kids.len()) {
+        raw::leaf(tag, flags, aux)
+    } else {
+        intern(h, flags, tag, aux, kids)
+    }
+}
+
+#[inline(always)]
+fn own_flags(marks: u8, tag: u8) -> u8 {
+    if tag == PARAM {
+        marks & 7 | PARAMS
+    } else {
+        marks & 7
+    }
+}
+
+#[inline(always)]
+fn fits(tag: u8, aux: u64, kids: usize) -> bool {
+    kids == 0 && aux < 0x1_0000_0000_0000 && tag != FVAR
+}
+
+/// A copy of the code for each small number of kids, so that it has no loops.
+#[inline(always)]
+fn intern(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    match kids.len() {
+        1 => sized::<1>(h, flags, tag, aux, kids),
+        2 => sized::<2>(h, flags, tag, aux, kids),
+        3 => sized::<3>(h, flags, tag, aux, kids),
+        4 => sized::<4>(h, flags, tag, aux, kids),
+        5 => sized::<5>(h, flags, tag, aux, kids),
+        6 => sized::<6>(h, flags, tag, aux, kids),
+        7 => sized::<7>(h, flags, tag, aux, kids),
+        8 => sized::<8>(h, flags, tag, aux, kids),
+        _ => sized::<0>(h, flags, tag, aux, kids),
+    }
+}
+
+#[inline(never)]
+fn sized<const N: usize>(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    assert!(N == 0 || kids.len() == N);
+    if h.pooled {
+        by_pool(h, flags, tag, aux, kids)
+    } else {
+        by_link(h, flags, tag, aux, kids)
+    }
+}
+
+#[inline(always)]
+fn by_link(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    let young = hint::youngest(&h.arena, kids);
+    let age = raw::age(&h.arena, young);
+    if age != 0 {
+        let first = raw::link(&h.arena, young);
+        if raw::tag(first) == NONE {
+            let t = build(
+                &mut h.arena,
+                hint::celled(&h.spare, tag),
+                flags,
+                tag,
+                aux,
+                kids,
+            );
+            raw::set_link(&mut h.arena, young, t);
+            return t;
+        }
+        if is(first, tag, aux, kids) {
+            return first;
+        }
+    }
+    by_index(h, age, flags, tag, aux, kids)
+}
+
+#[inline(always)]
+fn by_index(h: &mut Heap, age: usize, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    let key = hint::node_key(age, tag, aux, kids);
+    let known = find_node(&h.index, &h.nodes, key, tag, aux, kids);
+    if raw::tag(known) != NONE {
+        return known;
+    }
+    if h.draft && age == 0 {
+        let shared = in_pool(&mut h.pool, none(), tag, aux, kids);
+        if raw::tag(shared) != NONE {
+            return shared;
+        }
+    }
+    let t = build(
+        &mut h.arena,
+        hint::celled(&h.spare, tag),
+        flags,
+        tag,
+        aux,
+        kids,
+    );
+    h.nodes.push(t);
+    hint::add(&mut h.index, key, h.nodes.len());
+    t
+}
+
+/// If two threads make a node at once, both get the one that was added first.
+#[inline(never)]
+fn by_pool(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    let known = in_pool(&mut h.pool, none(), tag, aux, kids);
+    if raw::tag(known) != NONE {
+        return known;
+    }
+    let t = build(&mut h.arena, false, flags, tag, aux, kids);
+    let first = in_pool(&mut h.pool, t, tag, aux, kids);
+    assert!(raw::tag(first) != NONE);
+    first
+}
+
+#[inline(never)]
+fn in_pool(p: &mut pool::Pool, new: T, tag: u8, aux: u64, kids: &[T]) -> T {
+    let t = pool::share(p, new, tag, aux, kids);
+    if is(t, tag, aux, kids) { t } else { none() }
+}
+
+#[inline(always)]
+fn find_node(index: &hint::Index, nodes: &Vec<T>, key: u64, tag: u8, aux: u64, kids: &[T]) -> T {
+    let mut skip = 0;
     loop {
-        if let Entry::Vacant(free) = table.entry(hash) {
-            free.insert(n as u32);
-            // (the caller's vector is about to double, and a failed allocation would abort)
-            if n >= 1 << 16 && n.is_power_of_two() {
-                want_room(128 * n);
-            }
-            return;
+        let n = hint::find(index, key, skip);
+        if n == 0 {
+            return none();
         }
-        hash = hash.wrapping_add(1);
+        let t = nodes[n - 1];
+        if is(t, tag, aux, kids) {
+            return t;
+        }
+        skip += 1;
     }
 }
 
-pub fn clear(x: &mut Index) {
-    x.more.clear();
-    x.first.clear();
-    x.first.shrink_to(ROOM);
+#[inline(always)]
+fn is(t: T, tag: u8, aux: u64, kids: &[T]) -> bool {
+    raw::tag(t) == tag && raw::aux(t) == aux && raw::len(t) == kids.len() && has_kids(t, kids)
 }
 
-pub struct Spare {
-    vectors: Vec<Vec<T>>,
-    celled: [bool; 256],
+#[inline(always)]
+fn has_kids(t: T, kids: &[T]) -> bool {
+    let mut i = 0;
+    while i < kids.len() {
+        if !raw::same(raw::kid(t, i), kids[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
-impl Spare {
-    pub fn new(celled: u128) -> Spare {
-        Spare {
-            vectors: Vec::new(),
-            celled: std::array::from_fn(|t| t < 128 && celled >> t & 1 == 1),
+/// What a node gets from its kids.
+struct Sums {
+    flags: u8,
+    top: u64,
+    weight: u64,
+}
+
+#[inline(always)]
+fn larger(a: u64, b: u64) -> u64 {
+    if a < b { b } else { a }
+}
+
+#[inline(always)]
+fn sum(mut s: Sums, kids: &[T], mut i: usize) -> Sums {
+    while i < kids.len() {
+        let k = kids[i];
+        s = Sums {
+            flags: s.flags | raw::flags(k),
+            top: larger(s.top, raw::top(k)),
+            weight: s.weight.wrapping_add(raw::weight(k) as u64),
+        };
+        i += 1;
+    }
+    s
+}
+
+/// The first kid whose loose variables are the node's, and the sums before it.
+#[inline(always)]
+fn start(flags: u8, tag: u8, aux: u64, kids: &[T]) -> (usize, Sums) {
+    if tag == CLO || tag == WCLO {
+        (
+            1,
+            Sums {
+                flags: flags | raw::flags(kids[0]) & BUT_OPEN,
+                top: raw::top(kids[0]),
+                weight: 0,
+            },
+        )
+    } else if tag == FVAR {
+        (
+            0,
+            Sums {
+                flags,
+                top: aux + 1,
+                weight: 0,
+            },
+        )
+    } else {
+        (
+            0,
+            Sums {
+                flags,
+                top: 0,
+                weight: 0,
+            },
+        )
+    }
+}
+
+#[inline(always)]
+fn build(a: &mut raw::Arena, cells: bool, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
+    let (first, s) = start(flags, tag, aux, kids);
+    let s = sum(s, kids, first);
+    let weight = hint::weight(tag, s.weight);
+    if s.flags & OPEN == 0 {
+        raw::closed_node(a, tag, s.flags, aux, s.top, weight, kids, cells)
+    } else {
+        build_open(a, cells, s.flags, tag, aux, s.top, weight, kids, first)
+    }
+}
+
+/// A set of indices: all are below `bound`, those below 64 are in `mask`, and the others are in `far` unless `many`.
+struct Indices {
+    bound: usize,
+    mask: u64,
+    far: Vec<usize>,
+    many: bool,
+}
+
+#[inline(never)]
+fn build_open(
+    a: &mut raw::Arena,
+    cells: bool,
+    flags: u8,
+    tag: u8,
+    aux: u64,
+    top: u64,
+    weight: u8,
+    kids: &[T],
+    first: usize,
+) -> T {
+    let set = gather(
+        Indices {
+            bound: 0,
+            mask: 0,
+            far: Vec::new(),
+            many: false,
+        },
+        tag,
+        kids,
+        first,
+    );
+    if set.bound == 0 {
+        return raw::closed_node(a, tag, flags & BUT_OPEN, aux, top, weight, kids, cells);
+    }
+    let (mask, bound) = (set.mask, set.bound);
+    raw::open_node(
+        a,
+        tag,
+        flags,
+        aux,
+        top,
+        weight,
+        kids,
+        mask,
+        bound,
+        &list(set),
+    )
+}
+
+#[inline(always)]
+fn binds(tag: u8, i: usize) -> usize {
+    let first = match tag {
+        96 | 98 => 1,
+        99 => 2,
+        _ => 0,
+    };
+    if tag >= BINDERS && i >= first { 1 } else { 0 }
+}
+
+#[inline(always)]
+fn gather(mut set: Indices, tag: u8, kids: &[T], mut i: usize) -> Indices {
+    while i < kids.len() {
+        add_kid(&mut set, kids[i], binds(tag, i));
+        i += 1;
+    }
+    set
+}
+
+/// Adds the loose indices of a kid that stands under b ≤ 1 binders.
+#[inline(always)]
+fn add_kid(set: &mut Indices, k: T, b: usize) {
+    let n = loose(k);
+    set.bound = raise(set.bound, n, b);
+    set.mask |= mask(k) >> b;
+    if n > 64 {
+        let count = listed(k);
+        if count == 0 {
+            set.many = true;
+            set.mask |= 0x8000_0000_0000_0000;
+        } else {
+            add_listed(set, k, b, count);
         }
     }
 }
 
 #[inline(always)]
-pub fn celled(s: &Spare, tag: u8) -> bool {
-    s.celled[tag as usize]
+fn raise(bound: usize, n: usize, b: usize) -> usize {
+    if n > bound { n - b } else { bound }
+}
+
+#[inline(never)]
+fn add_listed(set: &mut Indices, k: T, b: usize, count: usize) {
+    let mut j = 0;
+    while j < count {
+        add_index(set, listed_at(k, j), b);
+        j += 1;
+    }
 }
 
 #[inline(always)]
-pub fn take(s: &mut Spare) -> Vec<T> {
-    let mut v = s.vectors.pop().unwrap_or_else(|| Vec::with_capacity(2));
-    v.clear();
+fn add_index(set: &mut Indices, x: usize, b: usize) {
+    if x < 64 {
+    } else if x - b < 64 {
+        set.mask |= 0x8000_0000_0000_0000;
+    } else if set.far.len() > 64 {
+        set.many = true;
+    } else if !holds(&set.far, x - b) {
+        set.far.push(x - b);
+    }
+}
+
+#[inline(always)]
+fn holds(v: &Vec<usize>, x: usize) -> bool {
+    let mut i = 0;
+    while i < v.len() {
+        if v[i] == x {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The whole set, or nothing.
+#[inline(always)]
+fn list(set: Indices) -> Vec<usize> {
+    if set.many || set.bound <= 64 {
+        return Vec::new();
+    }
+    let all = with_bits(set.far, set.mask);
+    if all.len() > 64 { Vec::new() } else { all }
+}
+
+fn with_bits(mut v: Vec<usize>, mut bits: u64) -> Vec<usize> {
+    let mut i = 0;
+    while bits != 0 {
+        if bits & 1 != 0 {
+            v.push(i);
+        }
+        bits >>= 1;
+        i += 1;
+    }
     v
 }
 
+/// An empty vector from a pool, and its way back.
 #[inline(always)]
-pub fn give(s: &mut Spare, v: Vec<T>) {
-    if s.vectors.len() < 1 << 12 {
-        s.vectors.push(v)
-    }
+pub fn take(h: &mut Heap) -> Vec<T> {
+    let v = hint::take(&mut h.spare);
+    assert!(v.len() == 0);
+    v
+}
+#[inline(always)]
+pub fn give(h: &mut Heap, v: Vec<T>) {
+    hint::give(&mut h.spare, v)
 }
 
-/// A node's weight, from the sum of its kids'.
+pub struct Memo {
+    cells: raw::Cells,
+    /// Cells for which the node has no room.
+    spilt: Rows,
+    table: Rows,
+    /// Rows of the kind `BRIEF`, one to a place. They count only while `live`.
+    near: [Near; NEAR],
+    live: bool,
+}
+
+/// A row of this kind, with b and c `none()`, is found sooner and may be lost at any time.
+pub const BRIEF: u8 = 2;
+const NEAR: usize = 512;
+
+#[derive(Clone, Copy)]
+struct Near {
+    cx: T,
+    a: T,
+    v: T,
+}
+
 #[inline(always)]
-pub fn weight(tag: u8, sum: u64) -> u8 {
-    if matches!(tag, super::FVAR | super::CLO | super::WCLO) {
-        1
+fn blank() -> [Near; NEAR] {
+    [Near {
+        cx: none(),
+        a: none(),
+        v: none(),
+    }; NEAR]
+}
+
+#[inline(always)]
+fn is_brief(kind: u8, b: T, c: T) -> bool {
+    kind == BRIEF && same(b, none()) && same(c, none())
+}
+
+#[inline(always)]
+fn get_near(t: &Memo, cx: T, a: T) -> T {
+    if !t.live {
+        return none();
+    }
+    let e = t.near[hint::near_key(cx, a) % NEAR];
+    if same(e.a, a) && same(e.cx, cx) {
+        e.v
     } else {
-        sum.min(254) as u8 + 1
+        none()
     }
 }
 
-/// What the store unwinds with when the process is out of address space.
-pub struct NoRoom;
-
-#[cold]
-pub fn no_room() -> ! {
-    std::panic::resume_unwind(Box::new(NoRoom))
-}
-
-/// The bytes that `ulimit -v` and `ulimit -d` still allow, if either is set.
-fn room() -> Option<usize> {
-    if cfg!(miri) {
-        return None;
+#[inline(always)]
+fn put_near(t: &mut Memo, cx: T, a: T, v: T) {
+    if !t.live {
+        t.near = blank();
+        t.live = true;
     }
-    let number = |file: &str, name: &str| -> Option<usize> {
-        std::fs::read_to_string(file)
-            .ok()?
-            .lines()
-            .find_map(|l| l.strip_prefix(name))?
-            .split_whitespace()
-            .next()?
-            .parse()
-            .ok()
-    };
-    let left = |(most, taken)| {
-        Some(
-            number("/proc/self/limits", most)?
-                .saturating_sub(number("/proc/self/status", taken)? << 10),
-        )
-    };
-    [
-        ("Max address space", "VmSize:"),
-        ("Max data size", "VmData:"),
-    ]
-    .into_iter()
-    .filter_map(left)
-    .min()
+    t.near[hint::near_key(cx, a) % NEAR] = Near { cx, a, v };
 }
 
-#[cold]
-pub fn want_room(bytes: usize) {
-    if room().is_some_and(|left| left < bytes) {
-        no_room()
+struct Rows {
+    rows: Vec<Entry>,
+    index: hint::Index,
+}
+
+struct Entry {
+    kind: u8,
+    cx: T,
+    a: T,
+    b: T,
+    c: T,
+    v: T,
+}
+
+#[inline(always)]
+fn keyed(e: &Entry, kind: u8, cx: T, a: T, b: T, c: T) -> bool {
+    e.kind == kind && same(e.cx, cx) && same(e.a, a) && same(e.b, b) && same(e.c, c)
+}
+
+/// One more than the row's place, or 0.
+#[inline(always)]
+fn find_row(t: &Rows, key: u64, kind: u8, cx: T, a: T, b: T, c: T) -> usize {
+    let mut skip = 0;
+    loop {
+        let n = hint::find(&t.index, key, skip);
+        if n == 0 {
+            return 0;
+        }
+        if keyed(&t.rows[n - 1], kind, cx, a, b, c) {
+            return n;
+        }
+        skip += 1;
     }
 }
 
-/// Where to map a heap of at most so many bytes (0: anywhere), and how much of it, the best first.
-/// Under `ulimit` it begins small, far from other mappings.
-pub fn places(bytes: usize) -> impl Iterator<Item = (usize, usize)> {
-    const FIRST: usize = 1 << 21;
-    let (left, dice) = (
-        if bytes > FIRST { room() } else { None },
-        RandomState::new(),
-    );
-    // (128 GiB apart, and closer as the tries fail)
-    let far = move |k: usize| {
-        (
-            1 << 45 | dice.hash_one(k) as usize >> 19 & usize::MAX << (37 - k / 16),
-            FIRST,
-        )
+#[inline(always)]
+fn get_row(t: &Rows, kind: u8, cx: T, a: T, b: T, c: T) -> T {
+    let n = find_row(t, hint::row_key(kind, cx, a, b, c), kind, cx, a, b, c);
+    if n == 0 { none() } else { t.rows[n - 1].v }
+}
+
+#[inline(never)]
+fn put_row(t: &mut Rows, kind: u8, cx: T, a: T, b: T, c: T, v: T) {
+    let key = hint::row_key(kind, cx, a, b, c);
+    let n = find_row(t, key, kind, cx, a, b, c);
+    let e = Entry {
+        kind,
+        cx,
+        a,
+        b,
+        c,
+        v,
     };
-    let whole = left.map_or(bytes, |left| bytes.min(left / 16));
-    let sizes = std::iter::successors(Some(whole), |&size| (size >= 1 << 22).then_some(size / 4));
-    (0..left.map_or(0, |_| 128))
-        .map(far)
-        .chain(sizes.map(|size| (0, size)))
+    if n == 0 {
+        t.rows.push(e);
+        hint::add(&mut t.index, key, t.rows.len());
+    } else {
+        t.rows[n - 1] = e;
+    }
+}
+
+fn empty(t: &mut Rows) {
+    if t.rows.len() != 0 {
+        t.rows = Vec::with_capacity(512);
+        hint::clear(&mut t.index);
+    }
+}
+
+/// `none()`, or something that was put under this key.
+#[inline(always)]
+pub fn get(t: &Memo, kind: u8, cx: T, a: T, b: T, c: T) -> T {
+    if is_brief(kind, b, c) {
+        return get_near(t, cx, a);
+    }
+    get_row(&t.table, kind, cx, a, b, c)
+}
+
+/// At 2²⁴ rows all are forgotten.
+#[inline(always)]
+pub fn put(t: &mut Memo, kind: u8, cx: T, a: T, b: T, c: T, v: T) {
+    if is_brief(kind, b, c) {
+        return put_near(t, cx, a, v);
+    }
+    if t.table.rows.len() >= 0x100_0000 {
+        empty(&mut t.table);
+    }
+    put_row(&mut t.table, kind, cx, a, b, c, v)
+}
+
+/// The same at kind 0 or 1, with b and c `none()`. It lies in the node where it can, and is not forgotten.
+#[inline(always)]
+pub fn cell(t: &Memo, kind: u8, cx: T, a: T) -> T {
+    if raw::serves(&t.cells, cx, a) {
+        raw::cell(&t.cells, kind, cx, a)
+    } else {
+        spilt(t, kind, cx, a)
+    }
+}
+
+#[inline(never)]
+fn spilt(t: &Memo, kind: u8, cx: T, a: T) -> T {
+    get_row(&t.spilt, kind, cx, a, none(), none())
+}
+
+#[inline(always)]
+pub fn set_cell(t: &mut Memo, kind: u8, cx: T, a: T, v: T) {
+    if raw::serves(&t.cells, cx, a) {
+        raw::set_cell(&mut t.cells, kind, cx, a, v)
+    } else {
+        put_row(&mut t.spilt, kind, cx, a, none(), none(), v)
+    }
+}
+
+/// Empties the tables and the cells. Every task begins with it.
+pub fn forget(t: &mut Memo) {
+    raw::forget(&mut t.cells);
+    t.live = false;
+    empty(&mut t.spilt);
+    empty(&mut t.table);
 }

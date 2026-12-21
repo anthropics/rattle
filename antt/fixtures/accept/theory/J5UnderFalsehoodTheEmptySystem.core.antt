@@ -1,12 +1,8 @@
 -- expect: accept
--- theory: J5.i, L1
+-- theory: J6.f, J6.i, J6.e, J6.β
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J5 and L1: under ⊥, [] is a form (X1) and the element of it. (Raw text
--- under ⊥ is not typed, and is read as []: R3, "No visit".) The form [⊥] → [] has this element, and there is no * to apply it to.
--- (Empty is not used: it is there for the refused fixture beside this one.)
+-- docs/kernel/theory.md, row J6: out_s(in_s(t)) = t, at a cofibration variable.
 
-data Empty : Type 0 where
-
-row : [⊥] → []
-row = λ [⊥]. []
+row : (φ : 𝔽) (A : Type 0) (a : A) → Path A (out_s (the (Sub A [φ ↦ a]) (in_s a))) a
+row = λ (φ : 𝔽) A a. ⟨_⟩ a

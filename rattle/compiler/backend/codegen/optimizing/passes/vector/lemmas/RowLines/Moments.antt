@@ -1,381 +1,276 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What stays known while the rows are written, and how the body's steps join.
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_theory.specs.Rules use Below
+-- One row more of the turn, and all of them.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.lower_theory.specs.Rules use straight
+from Rattle.machine.types use Width
 from Rattle.mid.specs.Graph use Line
-from Rattle.mid.specs.Meaning use Regs, address, operand
-from Rattle.mid.types use Addr, Operand
-from Rattle.simplify_theory.specs.Uses use All, OfReg
-from Rattle.vector.specs.Groups use
-    Added, AtMost, Fine, Held, Steady, Wrote, group_of, out_of, regs_of
-from Rattle.vector.specs.Lanes.Distance use Turned
-from Rattle.vector.specs.Lemmas.Emitting.Writing use
-    Added-then, Fine-back, Whole-back, Wrote-map, Wrote-then, regs_up
-from Rattle.vector.specs.Lemmas.Planning.Heading use heading_with
-from Rattle.vector.specs.Turns.Bounds use Most, Small
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Addr, Func, Inst, Operand
+from Rattle.vector.specs.Groups use Added, Fine, Steady, out_of, regs_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-none, Added-then, Fine-back, regs_up
+from Rattle.vector.specs.Lemmas.Gathering.Summing use
+    Summed-turn, Summing-on, Summing-start, Tops-on, Tops-start, sums_on
+from Rattle.vector.specs.Lemmas.RowLines.Moments use Knows-on, Stored-floats, Stored-on
+from Rattle.vector.specs.Lemmas.Source.Viewing use row_back
+from Rattle.vector.specs.Sums use Closes, Counts, Handed, SumsOk, Tipped
 from Rattle.vector.specs.Turns.Moment use
-    Awaits, Did, Keeps, Knows, Moment, Pure, Scene, Set, Stays, Stored, files_of, loop, scene_of,
-    turns, value_of, way_of
-from Rattle.vector.specs.Turns.Ranged use Addressed, range_of, stride_of
-from Rattle.vector.specs.View use len_of, row_of
+    Did, Knows, Moment, Scene, Set, Stored, loop, scene_of, turns
+from Rattle.vector.specs.Turns.Rowed use Passed, Reached, Rowed, Unbegun
+from Rattle.vector.specs.View use as_row, len_of, row_at, row_of, writes_after
 from Rattle.vector.types use
-    body-Body as Body, groups-Emitter as Emitter, groups-Group as Group,
-    ranges-parts-Waiting as Waiting
-from Rattle.vector_theory.specs.Carries use Carries
+    body-Body as Body, ranges-parts-Waiting as Waiting, sums-Held as Held, turn-Turn as Turn
+from Rattle.vector_theory.specs.Guards use GivesFrom
 from Rattle.vector_theory.specs.Lemmas.Across use straight-append
-from Rattle.vector_theory.specs.Lemmas.Carrying.Lanewise use Carries-kept
-from Rattle.vector_theory.specs.Turns use Upto, access
-from Rattle.vector_theory.specs.Way use Way, down, turn_of, up
-from Rattle.wide_run.specs.Run use Floats, Mem
-from RattleLemmas.Widths use w64
-from RattleLemmas.Words use truncate
-from std.Bool use false
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, some
+from Rattle.vector_theory.specs.Lemmas.Memory use Painted-past
+from Rattle.vector_theory.specs.Lemmas.Ran.Painting use unpainted
+from Rattle.vector_theory.specs.Turns use IsStore, carries, gives
+from Rattle.wide_run.specs.Run use Mem
+from native.Decide use ℕ_discrete
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌
+from std.Logic use ◌≢◌
+from std.Option use Option
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- the body after a step of its emitter
-abbrev pub with : Body → Emitter → Body
-with b e = record {
-  f = b.f;
-  t = b.t;
-  p = b.p;
-  e = e;
-  trip = b.trip;
-  done = b.done;
-  groups = b.groups;
-  waiting = b.waiting;
-  tips = b.tips;
-  sums = b.sums;
-}
-
-below_more : (s t : ℕ) (a : Operand) → s ≤ t → OfReg (λ r. r < s) a → OfReg (λ r. r < t) a
-below_more s t (Operand.Reg r) l h = omega
-below_more s t (Operand.Imm n) l h = tt
-
-mod _ (b : Body) (e : Emitter) (steady : Steady b.e e)
-    (grown : Whole (out_of e) → Whole (out_of b.e) × (regs_of b.e ≤ regs_of e)) where
-  held_grown : (g : Group) → Held b.e g → Held e g
-  held_grown g h =
-      (h.0, λ whole q l. omega (h.1 (grown whole).0 q (rw steady.1 at l), (grown whole).1))
-
-  Awaits-grown : (x : Option Waiting) → Awaits b x → Awaits (with b e) x
-  Awaits-grown Option.none h = tt
-  Awaits-grown (Option.some x) h =
-      (h.0, h.1, λ i p at. let q = h.2 i p at in (held_grown p.lanes q.0, q.1, q.2))
-
-  pub set_grown : Set b → Set (with b e)
-  set_grown s = record {
-    ready = steady.0;
-    found = s.found;
-    count = steady.1 ∙ s.count;
-    way = s.way;
-    shapely = s.shapely;
-    filled = s.filled;
-    rolled = s.rolled;
-    few = s.few;
-    tabled = s.tabled;
-    ranged = s.ranged;
-    widths = s.widths;
-    rows = s.rows;
-    held = λ row g is. held_grown g (s.held row g is);
-    awaits = Awaits-grown b.waiting s.awaits;
-    source = λ whole.
-        let was = s.source (grown whole).0 in
-        let more = (grown whole).1 in (omega was.0, omega was.1);
-    starts = λ whole row by start l is.
-        below_more _ _ start (grown whole).1 (s.starts (grown whole).0 row by start l is);
-    paced = λ whole row phi start per ahead l is.
-        let was = s.paced (grown whole).0 row phi start per ahead l is in
-        let more = (grown whole).1 in (omega was.0, omega was.1);
-    bases = λ whole row n x l is. omega ((grown whole).1, s.bases (grown whole).0 row n x l is);
-    against = λ whole. s.against (grown whole).0;
-  }
-
-pub set_on : (b : Body) (e : Emitter) (ls : List Line) → Set b → Added b.e e ls → Set (with b e)
-set_on b e ls s a =
-    set_grown b e a.0 (λ whole. (Whole-back b.e e ls a whole, regs_up b.e e ls a whole)) s
-
-pub Keeps-on :
-    (b : Body) (e : Emitter) (ls : List Line) → Set b → Added b.e e ls → Keeps b (with b e)
-Keeps-on b e ls s a = (set_on b e ls s a, refl, refl, refl, refl, refl)
-
-pub Keeps-then : (b b₁ b₂ : Body) → Keeps b b₁ → Keeps b₁ b₂ → Keeps b b₂
-Keeps-then b b₁ b₂ x y = (y.0, y.1 ∙ x.1, y.2 ∙ x.2, y.3 ∙ x.3, y.4 ∙ x.4, y.5 ∙ x.5)
-
--- where a row of a range that goes with the counter lies
-pub placed : (σ : Scene) (μ : Moment σ) (gs : List (Option Group)) (ρ : Regs)
-    → Knows σ μ gs ρ
-    → (row n : ℕ) (a found : Addr) → row < len_of σ.f σ.t
-    → access (row_of σ.f σ.t row) ≡ some (a, n)
-    → (range_of σ.p.ranges row).against ≡ false
-    → Addressed σ.p.ranges (turns σ) σ.trip.way σ.done row a.disp found
-    → (j : ℕ) → j < turns σ
-    → address μ.area (μ.F (suc j)) a
-      ≡ (address μ.area ρ found + turn_of (way_of σ.trip) (turns σ) j * stride_of σ.p.ranges row)
-        % 2 ^ 64
-placed σ μ gs ρ known row n a found l is plain =
-    let same = heading_with (range_of σ.p.ranges row) σ.trip.way plain in
-    rw same at (
-      known.places row n a found σ.done ρ l is
-        (refl, sym (heading_with (range_of σ.p.ranges row) (ρ σ.done.id) plain)))
-
-pub turn_inside : (way : Way) (k j : ℕ) → j < k → turn_of way k j < k
-turn_inside up k j l = l
-turn_inside down k j l = omega
-
--- what holds after every turn holds of every lane
-pub turned : (σ : Scene) (μ : Moment σ) (P : Regs → Type 0)
-    → Turned σ.f σ.t σ.p.bounds P
-    → (j : ℕ) → j < turns σ
-    → P (files_of σ μ j)
-turned σ μ P most j l =
-    let i = turn_of (way_of σ.trip) (turns σ) j in
-    let inside = turn_inside (way_of σ.trip) (turns σ) j l in
-    let upto : Upto (loop σ) μ.area μ.m₀ μ.F (suc i) 0 = record {
-      turns = λ x u y low. μ.ran.upto.turns x u y omega;
-      rows = λ u y none. absurd omega;
-      kept = λ x r low. μ.ran.upto.kept x r omega;
-    } in
-    most μ.area μ.m₀ μ.F i μ.ran.bytes upto μ.small
-
-pub bounded : (σ : Scene) (μ : Moment σ) (a : Operand) (n : ℕ)
-    → Most (loop σ) (Small σ.p.bounds) a n
-    → AtMost (turns σ) (value_of σ μ a) n
-bounded σ μ a n most = turned σ μ (λ ρ. truncate w64 (operand ρ a) ≤ n) most
-
-pub operand_on : (t : ℕ) (ρ ρ' : Regs) (a : Operand)
-    → OfReg (λ r. r < t) a
-    → Below t ρ ρ'
-    → operand ρ' a ≡ operand ρ a
-operand_on t ρ ρ' (Operand.Reg r) l below = below r.id l
-operand_on t ρ ρ' (Operand.Imm n) l below = refl
-
--- ---- lines that leave the older registers leave what is known
-mod _ (b : Body) (s : Set b) (whole : Whole (out_of b.e)) (ρ ρ' : Regs)
-    (below : Below (regs_of b.e) ρ ρ') (μ : Moment (scene_of b)) where
-  Stays-here : (a : Operand) → Stays (scene_of b) μ ρ a → Stays (scene_of b) μ ρ' a
-  Stays-here (Operand.Reg r) h =
-      (h.0, λ free j l. h.1 free j l ∙ sym (below r.id (omega (h.0, (s.source whole).0))))
-  Stays-here (Operand.Imm n) h = tt
-
-  All-stay :
-      (xs : List Operand) → All (Stays (scene_of b) μ ρ) xs → All (Stays (scene_of b) μ ρ') xs
-  All-stay [] h = tt
-  All-stay (x ∷ xs) h = (Stays-here x h.0, All-stay xs h.1)
-
-  carried_here : (g : Group) (f : ℕ → ℕ)
-      → Held b.e g
-      → Carries b.trip.turns ρ (group_of g) f
-      → Carries b.trip.turns ρ' (group_of g) f
-  carried_here g f h =
-      Carries-kept b.trip.turns (regs_of b.e) ρ ρ' (group_of g) f (rw (← s.count) (h.1 whole)) below
-
-  Knows-here : Knows (scene_of b) μ b.groups ρ → Knows (scene_of b) μ b.groups ρ'
-  Knows-here h = record {
-    lanes = λ row g d l is by.
-        carried_here g (value_of (scene_of b) μ (Operand.Reg d)) (s.held row g is)
-          (h.lanes row g d l is by);
-    tied = λ row l. All-stay _ (h.tied row l);
-    steps = λ row by start d l is written j low.
-        rw (operand_on _ ρ ρ' start (s.starts whole row by start l is) below,
-            below _ (s.source whole).1)
-          (h.steps row by start d l is written j low);
-    paces = λ row phi start per d ahead l is written j low.
-        let near = s.paced whole row phi start per ahead l is in
-        rw (below _ near.0, below _ near.1, below _ (s.source whole).1)
-          (h.paces row phi start per d ahead l is written j low);
-    places = λ row n a found c ρ₂ l is counts.
-        h.places row n a found c ρ₂ l is (counts.0 ∙ below _ (s.bases whole row n a l is),
-          rw (below _ (s.source whole).1) at counts.1);
-    scaled = λ by row n a found c ρ₂ l is plain thrice.
-        h.scaled by row n a found c ρ₂ l is plain (thrice.0 ∙ below _ (s.bases whole row n a l is),
-          rw (below _ (s.source whole).1) at thrice.1);
-  }
-
-  Stored-here : (x : Option Waiting) (n : ℕ) (m : Mem)
-      → Awaits b x
-      → Stored (scene_of b) μ x n ρ m
-      → Stored (scene_of b) μ x n ρ' m
-  Stored-here Option.none n m a h = h
-  Stored-here (Option.some x) n m a (painted, before, cover, parts) = (painted, before, cover,
-      λ i p at.
-        let (first, last, same, along, to, v, is, place, lanes) = parts i p at in
-        (first, last, same, along, to, v, is, place,
-          carried_here p.lanes (value_of (scene_of b) μ v) (a.2 i p at).0 lanes))
-
-mod _ (b : Body) (s : Set b) (fine : Fine b.e) (ρ ρ' : Regs)
-    (below : Below (regs_of b.e) ρ ρ') where
-  pub Stays-on :
-      (σ : Scene) → σ ≡ scene_of b → (μ : Moment σ) (a : Operand) → Stays σ μ ρ a → Stays σ μ ρ' a
-  Stays-on σ is =
-      subst (λ (x : Scene). (μ : Moment x) (a : Operand) → Stays x μ ρ a → Stays x μ ρ' a) (sym is)
-        (Stays-here b s fine.0 ρ ρ' below)
-
-  pub Knows-on :
-      (σ : Scene) → σ ≡ scene_of b → (μ : Moment σ) → Knows σ μ b.groups ρ → Knows σ μ b.groups ρ'
-  Knows-on σ is =
-      subst (λ (x : Scene). (μ : Moment x) → Knows x μ b.groups ρ → Knows x μ b.groups ρ') (sym is)
-        (Knows-here b s fine.0 ρ ρ' below)
-
-  pub Stored-on : (σ : Scene)
-      → σ ≡ scene_of b
-      → (μ : Moment σ) (n : ℕ) (m : Mem) → Stored σ μ b.waiting n ρ m
-      → Stored σ μ b.waiting n ρ' m
-  Stored-on σ is =
-      subst
-        (λ (x : Scene).
-          (μ : Moment x) (n : ℕ) (m : Mem)
-          → Stored x μ b.waiting n ρ m
-          → Stored x μ b.waiting n ρ' m)
-        (sym is) λ μ n m. Stored-here b s fine.0 ρ ρ' below μ b.waiting n m s.awaits
-
-  -- a group of older registers, at the scene's count
-  pub lanes_on : (σ : Scene)
-      → σ ≡ scene_of b
-      → (g : Group) (f : ℕ → ℕ) → Held b.e g
-      → Carries (turns σ) ρ (group_of g) f
-      → Carries (turns σ) ρ' (group_of g) f
-  lanes_on σ is g f h =
-      Carries-kept (turns σ) (regs_of b.e) ρ ρ' (group_of g) f (rw (is, ← s.count) (h.1 fine.0))
-        below
-
--- the emitter counts as the scene does
-pub counts : (b : Body) → Set b → (σ : Scene) → σ ≡ scene_of b → b.e.turns ≡ turns σ
-counts b s σ is = s.count ∙ sym (ap turns is)
-
-abbrev Then : Type 1
-Then = (σ : Scene) → Moment σ → Regs → Regs → Type 0
-
--- a step of the emitter alone, or of the body, that needs no moment
-pub Pure-of : (b b' : Body) (P : Floats → Regs → Regs → Type 0) (Q : Then)
-    → Keeps b b'
-    → Wrote b.e b'.e P
-    → (Fine b'.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ ρ' : Regs) → Below (regs_of b.e) ρ ρ'
-        → Knows σ μ b.groups ρ
-        → P μ.m₀.space.floats ρ ρ'
-        → Q σ μ ρ ρ')
-    → Pure b b' Q
-Pure-of b b' P Q keeps x f = (keeps,
-    Wrote-map b.e b'.e P _ x λ fine φ ρ ρ' below p σ is μ same known.
-      f fine σ is μ ρ ρ' below known (subst (λ (y : Floats). P y ρ ρ') same p))
-
-pub Pure-then : (b b₁ b₂ : Body) (P Q R : Then)
-    → Set b
-    → Pure b b₁ P
-    → Pure b₁ b₂ Q
-    → (Fine b.e
-        → Fine b₁.e
-        → Fine b₂.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ ρ₁ ρ₂ : Regs) → Below (regs_of b.e) ρ ρ₁
-        → Below (regs_of b₁.e) ρ₁ ρ₂
-        → Knows σ μ b.groups ρ
-        → P σ μ ρ ρ₁
-        → Q σ μ ρ₁ ρ₂
-        → R σ μ ρ ρ₂)
-    → Pure b b₂ R
-Pure-then b b₁ b₂ P Q R s x y join = (Keeps-then b b₁ b₂ x.0 y.0,
-    Wrote-then b.e b₁.e b₂.e _ _ _ x.1 y.1 λ f₁ f₂ φ ρ ρ₁ ρ₂ b₁' b₂' p q σ is μ same known.
-      let f₀ = Fine-back b.e b₁.e _ x.1.1 f₁ in
-      join f₀ f₁ f₂ σ is μ ρ ρ₁ ρ₂ b₁' b₂' known (p σ is μ same known) (
-        q σ (is ∙ sym x.0.1) μ same
-          (subst (λ gs. Knows σ μ gs ρ₁) (sym x.0.2) (Knows-on b s f₀ ρ ρ₁ b₁' σ is μ known))))
-
--- where the emitter has failed, nothing is owed
-pub Pure-never : (b b' : Body) (P : Then) (ls : List Line)
-    → Keeps b b'
+-- the sums see the scene, the emitter, the tips and their words alone
+sums_kept : (b b' : Body) (h : Held) (ls : List Line)
+    → SumsOk b h
+    → scene_of b' ≡ scene_of b
+    → b'.tips ≡ b.tips
+    → b'.sums ≡ b.sums
     → Added b.e b'.e ls
-    → ¬ Fine b'.e
-    → Pure b b' P
-Pure-never b b' P ls keeps a never = (keeps, (ls, a, λ fine. absurd (never fine)))
+    → SumsOk b' h
+sums_kept b b' h ls ok scene tips sums a = rw (scene, tips, sums) (sums_on b b'.e ls h ok a)
 
--- ---- lines that may touch memory
-abbrev Before : Type 1
-Before = (σ : Scene) → Moment σ → Regs → Mem → Type 0
+only_stores : (later : ℕ → Bool) (x : Inst)
+    → ((w : Width) (a : Addr) (v : Operand) → x ≢ Inst.Store w a v)
+    → ¬ IsStore (as_row later x)
+only_stores later (Inst.Store w a v) other store = other w a v refl
+only_stores later (Inst.Move d (Operand.Reg p)) other store = either (later p.id) store
+  where
+    either : (c : Bool) → ¬ IsStore (cond c (carries d p) (gives d (Inst.Move d (Operand.Reg p))))
+    either true store = store
+    either false store = store
+only_stores later Inst.Nop other store = store
+only_stores later (Inst.Move d (Operand.Imm n)) other store = store
+only_stores later (Inst.Bin op s d a b) other store = store
+only_stores later (Inst.Div op s d a b) other store = store
+only_stores later (Inst.Un op s d a) other store = store
+only_stores later (Inst.Zext w d a) other store = store
+only_stores later (Inst.Sext w s d a) other store = store
+only_stores later (Inst.AssumeFits w d a) other store = store
+only_stores later (Inst.AssumeIs d a w) other store = store
+only_stores later (Inst.Set y d) other store = store
+only_stores later (Inst.Select y d a b) other store = store
+only_stores later (Inst.Lea d a) other store = store
+only_stores later (Inst.Load w d a) other store = store
+only_stores later (Inst.Copy d a n apart) other store = store
+only_stores later (Inst.Bulk d a n most) other store = store
+only_stores later (Inst.Lanes op w d a b) other store = store
+only_stores later (Inst.Address d w) other store = store
+only_stores later (Inst.FloatBin op y d a b) other store = store
+only_stores later (Inst.FloatNeg y d a) other store = store
+only_stores later (Inst.IntToFloat y s d a) other store = store
+only_stores later (Inst.FloatToInt y s d a) other store = store
+only_stores later (Inst.Three y d a s c₃) other store = store
+only_stores later (Inst.Block y hi d a s c₃) other store = store
+only_stores later (Inst.FloatToFloat y d a) other store = store
+only_stores later (Inst.Call g args results) other store = store
+only_stores later (Inst.Havoc d) other store = store
 
-abbrev After : Type 1
-After = (σ : Scene) → Moment σ → Mem → Regs → Mem → Type 0
+pub no_store : (f : Func) (t : Turn) (row : ℕ)
+    → ((w : Width) (a : Addr) (v : Operand) → row_at f t row ≢ Inst.Store w a v)
+    → ¬ IsStore (row_of f t row)
+no_store f t row = only_stores (writes_after f t row) (row_at f t row)
 
-pub Did-never : (b b' : Body) (X : Before) (Y : After) (ls : List Line)
-    → Added b.e b'.e ls
-    → ¬ Fine b'.e
-    → Did b b' X Y
-Did-never b b' X Y ls a never = (ls, a, λ fine. absurd (never fine))
-
-pub Did-map : (b b' : Body) (X X' : Before) (Y Y' : After)
-    → Did b b' X Y
-    → (Fine b'.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ : Regs) (m : Mem) → X' σ μ ρ m
-        → X σ μ ρ m)
-    → (Fine b'.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ ρ' : Regs) (m m' : Mem) → Below (regs_of b.e) ρ ρ'
-        → X' σ μ ρ m
-        → Y σ μ m ρ' m'
-        → Y' σ μ m ρ' m')
-    → Did b b' X' Y'
-Did-map b b' X X' Y Y' x before after = (x.0, x.1,
-    λ fine σ is μ ρ m h.
-      let (ρ', m', ran, below, p) = x.2 fine σ is μ ρ m (before fine σ is μ ρ m h) in
-      (ρ', m', ran, below, after fine σ is μ ρ ρ' m m' below h p))
-
--- memory that the stores have painted keeps its floats
-pub Stored-floats : (σ : Scene) (μ : Moment σ) (x : Option Waiting) (n : ℕ) (ρ : Regs) (m : Mem)
+-- a row that is no store leaves the stores as they stand
+pub Stored-past : (σ : Scene) (μ : Moment σ) (x : Option Waiting) (n : ℕ) (ρ : Regs) (m : Mem)
+    → ¬ IsStore (row_of σ.f σ.t n)
     → Stored σ μ x n ρ m
-    → m.space.floats ≡ μ.m₀.space.floats
-Stored-floats σ μ Option.none n ρ m h = ap (λ (y : Mem). y.space.floats) h.rest
-Stored-floats σ μ (Option.some x) n ρ m h = ap (λ (y : Mem). y.space.floats) h.0.rest
+    → Stored σ μ x (n + 1) ρ m
+Stored-past σ μ Option.none n ρ m other h =
+    Painted-past (loop σ) μ.area μ.m₀ (turns σ) μ.F μ.ran n (n + 1) m omega
+      (λ u y low high is store.
+        let here : u ≡ n = omega in other (rw ((row_back σ.f σ.t u y is).1, here) at store))
+      h
+Stored-past σ μ (Option.some x) n ρ m other (painted, before, cover, parts) = (painted, omega,
+    λ u y low high is store. elim (ℕ_discrete u n) [
+      | yes here ↦ absurd (other (rw ((row_back σ.f σ.t u y is).1, here) at store))
+      | no there ↦ cover u y low omega is store
+    ],
+    λ i p at.
+      let (first, last, same, along, to, v, listed, place, lanes) = parts i p at in
+      (first, omega, same, along, to, v, listed, place, lanes))
 
-pub Did-Pure : (b b' : Body) (P : Then) (X : Before) (Y : After)
-    → Pure b b' P
-    → ((σ : Scene) (μ : Moment σ) (ρ : Regs) (m : Mem)
-        → X σ μ ρ m
-        → Knows σ μ b.groups ρ × (m.space.floats ≡ μ.m₀.space.floats))
-    → (Fine b'.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ ρ' : Regs) (m : Mem) → Below (regs_of b.e) ρ ρ'
-        → X σ μ ρ m
-        → P σ μ ρ ρ'
-        → Y σ μ m ρ' m)
-    → Did b b' X Y
-Did-Pure b b' P X Y x need f = (x.1.0, x.1.1,
-    λ fine σ is μ ρ m h.
-      let (ρ', ran, below, p) = x.1.2 fine μ.area ρ m in
-      (ρ', m, ran, below,
-        f fine σ is μ ρ ρ' m below h (p σ is μ (need σ μ ρ m h).1 (need σ μ ρ m h).0)))
+mod _ (b b' : Body) (h : Held) (row : ℕ) (s : Set b) (ok : SumsOk b h) where
+  abbrev Ready : (σ : Scene) → Moment σ → Regs → Mem → Type 0
+  Ready σ μ ρ m = Knows σ μ b.groups ρ × Stored σ μ b.waiting row ρ m
 
-pub Did-then : (b b₁ b₂ : Body) (X X₁ : Before) (Y Y₁ Z : After)
-    → scene_of b₁ ≡ scene_of b
-    → Did b b₁ X Y
-    → Did b₁ b₂ X₁ Y₁
-    → (Fine b₁.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ ρ₁ : Regs) (m m₁ : Mem) → Below (regs_of b.e) ρ ρ₁
-        → X σ μ ρ m
-        → Y σ μ m ρ₁ m₁
-        → X₁ σ μ ρ₁ m₁)
-    → (Fine b₁.e
-        → Fine b₂.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρ₁ ρ₂ : Regs) (m m₁ m₂ : Mem) → Below (regs_of b₁.e) ρ₁ ρ₂
-        → Y σ μ m ρ₁ m₁
-        → Y₁ σ μ m₁ ρ₂ m₂
-        → Z σ μ m ρ₂ m₂)
-    → Did b b₂ X Z
-Did-then b b₁ b₂ X X₁ Y Y₁ Z same x y next join = (x.0 ++ y.0,
-    Added-then b.e b₁.e b₂.e x.0 y.0 x.1 y.1,
-    λ fine σ is μ ρ m h.
-      let mid = Fine-back b₁.e b₂.e y.0 y.1 fine in
-      let (ρ₁, m₁, ran₁, below₁, p) = x.2 mid σ is μ ρ m h in
-      let (ρ₂, m₂, ran₂, below₂, q) =
-        y.2 fine σ (is ∙ sym same) μ ρ₁ m₁ (next mid σ is μ ρ ρ₁ m m₁ below₁ h p) in
-      let more = regs_up b.e b₁.e x.0 x.1 mid.0 in
-      (ρ₂, m₂, straight-append μ.area x.0 y.0 ρ ρ₁ m m₁ ran₁ ∙ ran₂,
-        λ r l. below₂ r omega ∙ below₁ r l, join mid fine σ is μ ρ₁ ρ₂ m m₁ m₂ below₂ p q))
+  abbrev Other : Type 0
+  Other = ¬ IsStore (row_of b.f.now b.t.now row)
+
+  other_at : (σ : Scene) → σ ≡ scene_of b → Other → ¬ IsStore (row_of σ.f σ.t row)
+  other_at σ is other = subst (λ (y : Scene). ¬ IsStore (row_of y.f y.t row)) (sym is) other
+
+  pub Stored-row :
+      Set b'
+      → scene_of b' ≡ scene_of b
+      → b'.groups ≡ b.groups
+      → b'.tips ≡ b.tips
+      → b'.sums ≡ b.sums
+      → Did b b' Ready (λ σ μ m ρ' m'. Stored σ μ b'.waiting (row + 1) ρ' m')
+      → Passed b b' h row (row + 1)
+  Stored-row s' scene groups tips sums did = (s', scene,
+      sums_kept b b' h did.0 ok scene tips sums did.1, did.0, did.1,
+      λ fine σ is μ ρin ρ m r.
+        let start = Fine-back b.e b'.e _ did.1 fine in
+        let (ρ', m', ran, below, p) = did.2 fine σ is μ ρ m (r.0, r.1) in
+        (ρ', m', ran, below, (rw groups (Knows-on b s start ρ ρ' below σ is μ r.0), p,
+          rw (tips, sums) (Summing-on b h ok start ρ ρ' below σ is μ b.tips ρin r.2),
+          Tops-on b h ok start ρ ρ' below σ is μ r.3)))
+
+  pub lane_row :
+      Other
+      → Set b'
+      → scene_of b' ≡ scene_of b
+      → b'.waiting ≡ b.waiting
+      → b'.tips ≡ b.tips
+      → b'.sums ≡ b.sums
+      → Did b b' Ready (λ σ μ m ρ' m'. (m' ≡ m) × Knows σ μ b'.groups ρ')
+      → Passed b b' h row (row + 1)
+  lane_row other s' scene waiting tips sums did = (s', scene,
+      sums_kept b b' h did.0 ok scene tips sums did.1, did.0, did.1,
+      λ fine σ is μ ρin ρ m r.
+        let start = Fine-back b.e b'.e _ did.1 fine in
+        let (ρ', m', ran, below, p) = did.2 fine σ is μ ρ m (r.0, r.1) in
+        let stored =
+          Stored-past σ μ b.waiting row ρ' m (other_at σ is other)
+            (Stored-on b s start ρ ρ' below σ is μ row m r.1) in
+        (ρ', m', ran, below, (p.1, rw (waiting, p.0) stored,
+          rw (tips, sums) (Summing-on b h ok start ρ ρ' below σ is μ b.tips ρin r.2),
+          Tops-on b h ok start ρ ρ' below σ is μ r.3)))
+
+  pub sum_row : Other → Counts b b' h → Passed b b' h row (row + 1)
+  sum_row other (s', scene, groups, waiting, ok', wrote) = (s', scene, ok', wrote.0, wrote.1,
+      λ fine σ is μ ρin ρ m r.
+        let start = Fine-back b.e b'.e _ wrote.1 fine in
+        let (ρ', ran, below, p) = wrote.2 fine μ.area ρ m in
+        let stored =
+          Stored-past σ μ b.waiting row ρ' m (other_at σ is other)
+            (Stored-on b s start ρ ρ' below σ is μ row m r.1) in
+        (ρ', m, ran, below, (rw groups (Knows-on b s start ρ ρ' below σ is μ r.0),
+          rw waiting stored, p σ is μ (Stored-floats σ μ b.waiting row ρ m r.1) r.0 ρin r.2,
+          Tops-on b h ok start ρ ρ' below σ is μ r.3)))
+
+-- a row's lanes, from those that a row before it left
+pub handed_row :
+    (b b' : Body) (h : Held) (n : ℕ) → Set b → SumsOk b h → Handed b b' h → Passed b b' h n n
+handed_row b b' h n s ok (s', scene, waiting, tips, sums, ok', wrote) = (s', scene, ok', wrote.0,
+    wrote.1,
+    λ fine σ is μ ρin ρ m r.
+      let start = Fine-back b.e b'.e _ wrote.1 fine in
+      let (ρ', ran, below, p) = wrote.2 fine μ.area ρ m in
+      (ρ', m, ran, below, (p σ is μ (Stored-floats σ μ b.waiting n ρ m r.1) r.0 r.3,
+        rw waiting (Stored-on b s start ρ ρ' below σ is μ n m r.1),
+        rw (tips, sums) (Summing-on b h ok start ρ ρ' below σ is μ b.tips ρin r.2),
+        Tops-on b h ok start ρ ρ' below σ is μ r.3)))
+
+-- no lines: the groups stand
+pub Did-kept : (b b' : Body) (row : ℕ)
+    → b'.groups ≡ b.groups
+    → Added b.e b'.e []
+    → Did b b'
+        (λ σ μ ρ m. Knows σ μ b.groups ρ × Stored σ μ b.waiting row ρ m)
+        λ σ μ m ρ' m'. (m' ≡ m) × Knows σ μ b'.groups ρ'
+unfolding straight
+Did-kept b b' row groups added =
+    ([], added, λ fine σ is μ ρ m r. (ρ, m, refl, λ x l. refl, (refl, rw groups r.0)))
+
+pub quiet_row : (b : Body) (h : Held) (row : ℕ)
+    → Set b
+    → SumsOk b h
+    → ¬ IsStore (row_of b.f.now b.t.now row)
+    → Passed b b h row (row + 1)
+unfolding straight
+quiet_row b h row s ok other = (s, refl, ok, [], Added-none b.e s.ready,
+    λ fine σ is μ ρin ρ m r. (ρ, m, refl, λ x l. refl, (r.0,
+      Stored-past σ μ b.waiting row ρ m
+        (subst (λ (y : Scene). ¬ IsStore (row_of y.f y.t row)) (sym is) other) r.1,
+      r.2, r.3)))
+
+pub failed_row : (b b' : Body) (h : Held) (from to : ℕ)
+    → SumsOk b h
+    → Set b'
+    → scene_of b' ≡ scene_of b
+    → b'.tips ≡ b.tips
+    → b'.sums ≡ b.sums
+    → Added b.e b'.e []
+    → ¬ Fine b'.e
+    → Passed b b' h from to
+failed_row b b' h from to ok s' scene tips sums a never =
+    (s', scene, sums_kept b b' h [] ok scene tips sums a, [], a, λ fine. absurd (never fine))
+
+pub Passed-none : (b : Body) (h : Held) (n : ℕ) → Set b → SumsOk b h → Passed b b h n n
+unfolding straight
+Passed-none b h n s ok =
+    (s, refl, ok, [], Added-none b.e s.ready, λ fine σ is μ ρin ρ m r. (ρ, m, refl, λ x l. refl, r))
+
+pub Passed-then : (b b₁ b₂ : Body) (h : Held) (i j n : ℕ)
+    → Passed b b₁ h i j
+    → Passed b₁ b₂ h j n
+    → Passed b b₂ h i n
+Passed-then b b₁ b₂ h i j n (s₁, scene₁, ok₁, xs, a₁, x) (s₂, scene₂, ok₂, ys, a₂, y) = (s₂,
+    scene₂ ∙ scene₁, ok₂, xs ++ ys, Added-then b.e b₁.e b₂.e xs ys a₁ a₂,
+    λ fine σ is μ ρin ρ m r.
+      let mid = Fine-back b₁.e b₂.e ys a₂ fine in
+      let (ρ₁, m₁, ran₁, below₁, p) = x mid σ is μ ρin ρ m r in
+      let (ρ₂, m₂, ran₂, below₂, q) = y fine σ (is ∙ sym scene₁) μ ρin ρ₁ m₁ p in
+      let more = regs_up b.e b₁.e xs a₁ mid.0 in
+      (ρ₂, m₂, straight-append μ.area xs ys ρ ρ₁ m m₁ ran₁ ∙ ran₂,
+        λ x l. below₂ x omega ∙ below₁ x l, q))
+
+-- all the rows, with no store left waiting, and then the sums' words go home
+pub rowed : (b b₁ b₂ : Body) (h : Held)
+    → Unbegun b h
+    → Passed b b₁ h 0 (len_of b.f.now b.t.now)
+    → (b₁.e.ok ≡ true → b₁.waiting ≡ Option.none)
+    → Set b₂
+    → scene_of b₂ ≡ scene_of b₁
+    → b₂.tips ≡ b₁.tips
+    → b₂.sums ≡ b₁.sums
+    → (b₂.e.ok ≡ true → Tipped b₂ h)
+    → Steady b₁.e b₂.e
+    → SumsOk b₂ h
+    → GivesFrom (b₁.trip.all.id + 1) (out_of b₁.e) (out_of b₂.e) (λ area ρ ρ'. Closes b₁ h ρ ρ')
+    → Rowed b b₂ h
+rowed b b₁ b₂ h (s, ok, unwaited, sums, opened, low) (s₁, scene₁, ok₁, xs, a₁, x) done s₂ scene₂
+      tips₂ sums₂ tipped steady ok₂ (ys, lines, y) =
+    let a₂ : Added b₁.e b₂.e ys = (steady, lines) in
+    (s₂, scene₂ ∙ scene₁, ok₂, xs ++ ys, Added-then b.e b₁.e b₂.e xs ys a₁ a₂,
+      λ fine. (tipped fine.1,
+        λ σ is μ ρ₀ ρ i few lap known before.
+          let mid = Fine-back b₁.e b₂.e ys a₂ fine in
+          let start = Fine-back b.e b₁.e xs a₁ mid in
+          let first : Reached b h 0 σ μ ρ ρ μ.m₀ = (known,
+            rw unwaited (unpainted (loop σ) μ.area μ.m₀ (turns σ) μ.F μ.ran.bytes),
+            Summing-start σ μ h b.tips b.sums ρ (rw is (opened start.1)) sums,
+            Tops-start σ μ h ρ₀ ρ i lap before) in
+          let (ρ₁, m₁, ran₁, below₁, p) = x mid σ is μ ρ ρ μ.m₀ first in
+          let (ρ₂, ran₂, below₂, q) = y fine.0 μ.area ρ₁ m₁ in
+          let trip : σ.trip ≡ b₁.trip = ap (λ (z : Scene). z.trip) (is ∙ sym scene₁) in
+          let all : σ.trip.all.id < regs_of b.e =
+            rw (ap (λ (z : Scene). z.trip) is) (low start.0) in
+          let len : len_of σ.f σ.t ≡ len_of b.f.now b.t.now =
+            ap (λ (z : Scene). len_of z.f z.t) is in
+          let told : Tipped b₁ h =
+            rw (← ap (λ (z : Scene). z.f) scene₂, ← ap (λ (z : Scene). z.t) scene₂,
+                ← ap (λ (z : Scene). z.p) scene₂, ← tips₂)
+              (tipped fine.1) in
+          (ρ₂, m₁, straight-append μ.area xs ys ρ ρ₁ μ.m₀ m₁ ran₁ ∙ ran₂,
+            λ r l. below₂ r (rw (← trip) l) ∙ below₁ r omega,
+            subst (λ n. Stored σ μ Option.none n ρ₁ m₁) (sym len)
+              (subst (λ (w : Option Waiting). Stored σ μ w (len_of b.f.now b.t.now) ρ₁ m₁)
+                (done mid.1) p.1),
+            Summed-turn b₁ h σ (is ∙ sym scene₁) μ ρ₀ ρ ρ₁ ρ₂ i few lap ok₁ told before p.2 q)))

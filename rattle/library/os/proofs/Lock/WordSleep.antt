@@ -1,335 +1,493 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the claimer sleeps on a lock's word, and its excuse for trying again.
-mod WordSleep {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.os.crate.proofs.Lock.Promising {𝓁} use with_level
-from Rattle.os.crate.proofs.Lock.StatusOps {𝓁} use status_back, status_said
-from Rattle.os.crate.proofs.Lock.Statuses {𝓁} use carried_objective, carries_numbers
-from Rattle.os.crate.proofs.Lock.WordSteps {𝓁} use marks_are_closed, same_claimer
-from Rattle.os.specs.Lemmas.Lock.Basics {𝓁} use four_bytes, has_ledger, not_both
-from Rattle.os.specs.Lock.Promising use HasLevel, InOrder, MayBlock, fpromised, level_or_zero
+-- What each atomic operation does to a lock's word.
+mod WordSteps {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.os.crate.proofs.Lock.Promising {𝓁} use due_twice, if_leveled, promising
+from Rattle.os.crate.proofs.Lock.StatusOps {𝓁} use exchanged, status_back
+from Rattle.os.crate.proofs.Lock.Statuses {𝓁} use OnFinding
+from Rattle.os.specs.Lemmas.Lock.Basics {𝓁} use not_both, one_or_other
+from Rattle.os.specs.Lock.Promising use fdue, fpromised, fwhen, level_or_zero
 from Rattle.os.specs.Lock.Statuses use
-    Status, Writes, fcarried, is_mark, status_in, status_number, status_of, writes_in
+    Status, Writes, demanded, handed, is_mark, is_open, locked, status_of, status_value, unlocked,
+    wanted
 from Rattle.os.specs.Lock.Word use
-    Claimer, Holder, Terms, UnmarkedSince, Word, fclaimer, fexact_word, fleft_by, fprotocol,
-    fstill_held, fwatching, holder_futex, leaked, live, nobody, turn_debt
-from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Views use ⊆_trans, ◌⊆◌
-from RattleContracts.AtomicSteps {𝓁} use waiter_keeping, waiter_shows
-from RattleDenotation.Operations use Request, on_world
-from RattleLanguage.Options use is_some
-from RattleLanguage.Proofs.Options use All
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Value use Pointer
-from RattleMachine.History use Message, View, join
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Atom {𝓁} use has_promise, is_due, is_never_woken
-from RattleOwnership.Formula {𝓁} use fatom, ◌⋆◌
+    Claimer, Holder, Terms, Turn, Word, claimer_model, fclaimer, fholder, fleft_by, flost,
+    fprotocol, fready, fstanding, fstill_held, futex_of, fwatching, fwon, holder_futex,
+    holder_model, leaked, live, nobody, turn_at, turn_debt
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, seen, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, given, truth
+from RattleIntegers.Integer use eqb_ℤ
+from RattleOwnership.Atom {𝓁} use has_credit, has_promise, is_due, is_never_woken
+from RattleOwnership.Formula {𝓁} use fatom, ftrue, ◌⋆◌
 from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Lifetime use ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, left_of, number_of, right_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use int_type, or_else, type_size
-from RattleSep.Derived {𝓁} use anything
+from RattleOwnership.Values use integer_of
+from RattleSep.Ghost {𝓁} use agree, reset
 from RattleSep.Obtaining use learn
-from RattleSep.Operations.Blocking {𝓁} use WaitAccessor, timed_wait_rule, wait_freely, wait_in_bed
 from RattleSep.Operations.Ledger {𝓁} use
-    may_sleep_on, never_woken_objective, promise_objective, will_wake_objective
-from RattleSep.Operations.Ledger.Settling {𝓁} use forsaken_unheard
-from RattleSep.Operations.Requests {𝓁} use requesting
+    announce_wake, await_promise, never_woken_twice, promise_unheard
 from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.State.Messages {𝓁} use HoldNumbers, Position
-from RattleSep.State.Wait {𝓁} use AreNumbers, number_in
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, along, assoc, assuming, at_join, at_mono, at_split, comm, first, forget, from_view,
-    itself, mono, second, to_view, ⊆_right, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right, or_objective
-from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
+    alone, along, applied, assoc, assuming, first, forget, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use
-    choosing, exists_objective, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
 from RattleSpecs.Proofs.SepScript {𝓁} use
     begin, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Fold use Allows, Fold, may_deadlock
-from RattleTriples.Memory {𝓁} use obligations
-from RattleTriples.Milestones {𝓁} use excused, heard, its_own, paid_for
-from RattleTriples.Obligations use
-    Futex, News, Obligation, Patience, PrecedesAll, Tells, is_kept, no_milestone
-from RattleTriples.Rule {𝓁} use Claim
-from RattleTriples.Triple {𝓁} use Triple
+from RattleTriples.Milestones {𝓁} use credit, heard
+from RattleTriples.Obligations use News, Obligation, Tells, is_kept
 from RattleTypes.Rules.Borrows {𝓁} use ghost
 from RattleTypes.Rules.Loans {𝓁} use on_ledger
 from native.Bool use eqb
-from std.Bool use false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub in_order : (level : Option ℕ) (bound : ℕ) (f : Futex) (O : List Obligation)
-    → HasLevel level
-    → InOrder level bound O
-    → f.level ≡ level_or_zero level
-    → f.place ≤ bound
-    → PrecedesAll f O
-in_order none _ _ _ has _ _ _ = absurd has
-in_order (some _) _ _ [] _ _ _ _ = tt
-in_order (some level) bound f (_ ∷ rest) _ later is_level is_bounded =
-    (elim later.0 [
-      | inl above ↦ inl (omega only (above, is_level))
-      | inr (equal, after) ↦ inr (is_level ∙ equal, omega only (after, is_bounded))
-    ],
-      in_order (some level) bound f rest tt later.1 is_level is_bounded)
+is_false : (b : Bool) → ¬ (true ≡ b) → false ≡ b
+is_false true refuted = absurd (refuted refl)
+is_false false _ = refl
 
-pub leveled_or_free : (level : Option ℕ) (bound : ℕ) (fold : Fold) (O : List Obligation)
-    → MayBlock level fold
-    → InOrder level bound O
-    → HasLevel level ⊎ ((may_deadlock fold ≡ true) × (O ≡ []))
-leveled_or_free none _ _ _ may owes_nothing = inr (may, owes_nothing)
-leveled_or_free (some _) _ _ _ _ _ = inl tt
+pub marks_are_closed : (t : Status) → true ≡ is_mark t → false ≡ is_open t
+marks_are_closed unlocked e = sym e
+marks_are_closed handed e = sym e
+marks_are_closed _ _ = refl
 
-abbrev pub patience_with : Word → Holder → Patience
-patience_with w (live d) = (is_kept (turn_debt w d), 0)
-patience_with _ (leaked credits) = (no_milestone, credits)
-patience_with _ nobody = (no_milestone, 0)
+-- How the code tests what it found.
+abbrev pub is_status : (expected found : Status) → Bool
+is_status expected found =
+    eqb_ℤ (integer_of (status_value found)) (integer_of (status_value expected))
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- To read a mark is to pass over every write since the last one.
-  passes_over :
-      (V : View) (since : ℕ) (passed : List Message) (found : Message) (older : List Message)
-      → true ≡ is_mark (status_in found)
-      → All (λ (m : Message). V m.access ≡ false) passed
-      → UnmarkedSince since (writes_in (passed ++ found ∷ older))
-      → V since ≡ false
-  passes_over _ _ [] _ _ marked _ unmarked = absurd (not_both marked unmarked.0)
-  passes_over V since (_ ∷ rest) found older marked unseen unmarked = elim unmarked.1 [
-    | inl e ↦ ap V (sym e) ∙ unseen.0
-    | inr earlier ↦ passes_over V since rest found older marked unseen.1 earlier
-  ]
+abbrev holder_by : (kind : ℕ) → Model → Holder
+holder_by zero _ = nobody
+holder_by (suc zero) m = live (record {
+  promised = number_of (left_of (left_of m));
+  credit = number_of (right_of (left_of m));
+  place = number_of (left_of (right_of m));
+  ticket = number_of (right_of (right_of m));
+})
+holder_by _ m = leaked (number_of m)
 
-  abbrev pub with_frame : {p : Pointer} {P Q : Assertion} (F : Assertion)
-      → Objective F
-      → WaitAccessor p P Q
-      → WaitAccessor p (P ∗ F) (Q ∗ F)
-  with_frame F is_objective a = record {
-    Rest = λ V x. a.Rest V x ∗ F;
-    opens = λ V. by do
-      begin [ "outer", "mine" ]
-      have [ "mine" ] [ "mine", "frame" ] (at_split _ _ _ ⨾ mono itself (from_view _ is_objective))
-      update [ "outer", "mine" ] [ "word" ] (a.opens V)
-      x ← obtain "word" itself
-      facts ← obtain "word" itself
-      finish [ "word", "frame" ] (choosing _ x (choosing _ facts (assoc _ _ _)));
-    closes = λ V W x grows. by do
-      begin [ "word", "rest", "frame" ]
-      update [ "word", "rest" ] [ "outer", "mine" ] (a.closes V W x grows)
-      finish [ "outer", "mine", "frame" ]
-          (mono itself (mono itself (to_view W is_objective) ⨾ at_join _ _ _));
-  }
+abbrev holder_in : Model → Holder
+holder_in m = holder_by (number_of (left_of m)) (right_of m)
 
-  pub may_sleep_objective : (f : Futex) (woken : View) → Objective (may_sleep_on f woken)
-  may_sleep_objective _ _ =
-      or_objective
-        (exists_objective λ _.
-          or_objective (promise_objective _ _)
-            (exists_objective λ _. exists_objective λ _. will_wake_objective _ _))
-        (never_woken_objective _ _)
+holder_back : (h : Holder) → holder_in (holder_model h) ≡ h
+holder_back nobody = refl
+holder_back (live _) = refl
+holder_back (leaked _) = refl
+
+abbrev claimer_in : Model → Claimer
+claimer_in m = record {
+  bound = number_of (left_of (left_of m));
+  mark = status_of (number_of (right_of (left_of m)));
+  watched = holder_in (right_of m);
+}
+
+claimer_back : (c : Claimer) → claimer_in (claimer_model c) ≡ c
+claimer_back c =
+    λ i. record { bound = c.bound; mark = status_back c.mark i; watched = holder_back c.watched i }
+
+-- A claimer that has just won, and so watches nobody.
+abbrev pub winner : (place : ℕ) → Claimer
+winner place = record { bound = place; mark = locked; watched = nobody }
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (w : Word) (T : Terms {𝓁}) where
-  while_marked : (h : Holder) (c : Claimer) (t : Status) (woken : View)
-      → HasLevel w.level
-      → true ≡ is_mark t
-      → true ≡ is_mark c.mark
-      → mean (fleft_by w T h c t) ⊢ may_sleep_on (holder_futex w h) woken
-  while_marked nobody _ t _ _ marked _ =
-      for_each λ e. absurd (not_both e (marks_are_closed t marked))
-  while_marked (leaked credits) _ _ _ has _ _ = for_each λ _.
-      with_level (fatom (is_never_woken (level_or_zero w.level) credits)) w.level has ⨾ on_right _
-  while_marked (live d) _ _ _ has marked is_watching = for_each λ z.
-      first _
-      ⨾ first _
-      ⨾ along (λ b. mean (fpromised w.level (turn_debt w d) b)) (sym (z.4 marked is_watching))
-      ⨾ with_level (fatom (has_promise (turn_debt w d) true)) w.level has
-      ⨾ choosing _ d.promised (on_left _)
-      ⨾ on_left _
+  abbrev holder : Holder → Assertion
+  holder h = mean (fholder w T h)
 
-  wake_is_coming : (c : Claimer) (t : Status) (access : ℕ) (older : Writes) (woken : View)
-      → HasLevel w.level
-      → true ≡ is_mark c.mark
-      → ((since : ℕ) → UnmarkedSince since ((t, access) ∷ older) → ¬ (eqb since ⊆ woken))
-      → mean (fprotocol w T t access older) ∗ mean (fclaimer w T c)
-        ⊢ may_sleep_on (holder_futex w c.watched) woken
-  wake_is_coming c t access older woken has marked is_unseen = by do
-    from [ "word", "mine" ]
-    z ← obtain "word" itself
-    have [ "word" ] [ "_", "claimer", "rest" ] itself
-    e ← learn [ "claimer", "mine" ] (same_claimer w T z.1 c)
-    have [ "rest" ] [ "left", "watching" ]
-        (along (λ x. mean (fleft_by w T z.0 x t ⋆ fwatching w T z.0 x t access older)) e)
+  abbrev claimer : Claimer → Assertion
+  claimer c = mean (fclaimer w T c)
+
+  same_holder : (a b : Holder) → holder a ∗ holder b ⊢ truth (a ≡ b)
+  same_holder a b =
+      agree _ _ _ _ _ _ ⨾ for_each λ e. give (sym (holder_back a) ∙ ap holder_in e ∙ holder_back b)
+
+  pub same_claimer : (a b : Claimer) → mean (fclaimer w T a) ∗ mean (fclaimer w T b) ⊢ truth (a ≡ b)
+  same_claimer a b =
+      agree _ _ _ _ _ _
+      ⨾ for_each λ e. give (sym (claimer_back a) ∙ ap claimer_in e ∙ claimer_back b)
+
+  open_has_nobody : (h : Holder) (c : Claimer) (t : Status)
+      → true ≡ is_open t
+      → mean (fleft_by w T h c t) ⊢ truth (h ≡ nobody)
+  open_has_nobody nobody _ _ _ = forget ⨾ give refl
+  open_has_nobody (live _) _ _ e = for_each λ z. absurd (not_both e z.1)
+  open_has_nobody (leaked _) _ _ e = for_each λ closed. absurd (not_both e closed)
+
+  pub counting_on : (level : Option ℕ) (o : Obligation) (i : ℕ) (is_awaited : Bool)
+      → i < o.futex.credits
+      → mean (fpromised level o is_awaited) ∗ mean (cond is_awaited ftrue (fatom (has_credit i)))
+        ⇛ mean (fpromised level o true)
+  counting_on none _ _ _ _ = entailed forget
+  counting_on (some _) _ _ true _ = entailed (first _)
+  counting_on (some _) o i false is_counted =
+      ghost _ (on_ledger (await_promise o false i is_counted))
+
+  -- A write by another thread than the claimer. If it replaces a mark, P has the holder's wake.
+  still_watching :
+      (h next : Holder) (c : Claimer) (t u : Status) (old new : ℕ) (older : Writes) (P : Assertion)
+      → false ≡ is_mark u
+      → ¬ (handed ≡ t)
+      → (true ≡ is_mark t
+          → (d : Turn) × (live d ≡ h)
+            × (demanded ≡ t → handed ≡ u)
+            × P ⊢ mean (fdue w.level (turn_debt w d) (eqb new)))
+      → mean (fwatching w T h c t old older) ∗ P
+        ⊢ mean (fwatching w T next c u new ((t, old) ∷ older))
+  still_watching h next c t u old new older P unmarked not_handed if_marked = by do
+    from [ "watching", "wake" ]
     cases "watching" itself do
       stands ← obtain "watching" itself
-      exact [ "left" ] (
-          while_marked z.0 c t woken has (marked ∙ ap is_mark (sym (stands marked).1)) marked
-          ⨾ along (λ h. may_sleep_on (holder_futex w h) woken) (stands marked).0)
-    moved ← obtain "watching" itself
+      elim (one_or_other (is_mark c.mark)) [
+        | inr idle ↦ exact [] (give (λ marked. absurd (not_both marked idle)) ⨾ on_left _)
+        | inl marked ↦
+            let (is_watched, is_marked) = stands marked in
+            let z = if_marked (marked ∙ ap is_mark (sym is_marked)) in
+            exact [ "wake" ] (
+              choosing _
+                (z.0, new, z.1 ∙ is_watched, (unmarked, inl refl), λ e. z.2 (e ∙ sym is_marked)) z.3
+              ⨾ on_right _)
+      ]
+    z ← obtain "watching" itself
     exact [ "watching" ] (
-        with_level (fatom (is_due (turn_debt w moved.0) (eqb moved.1))) w.level has
-        ⨾ choosing _ (moved.0).promised
-            (choosing _ (eqb moved.1) (give (is_unseen moved.1 moved.3)) ⨾ on_right _)
-        ⨾ on_left _
-        ⨾ along (λ h. may_sleep_on (holder_futex w h) woken) moved.2)
+        choosing _ (z.0, z.1, z.2, (unmarked, inr z.3), λ e. absurd (not_handed (z.4 e))) itself
+        ⨾ on_right _)
 
-  if_it_sleeps :
-      (c : Claimer) (V woken : View) (messages : List Message)
-      (position : Position (join V woken) messages)
-      → HasLevel w.level
-      → true ≡ is_mark c.mark
-      → number_in position.found ≡ some (status_number c.mark)
-      → mean (fcarried w.pointer w.start (fprotocol w T) messages) ∗ mean (fclaimer w T c)
-        ⊢ may_sleep_on (holder_futex w c.watched) woken
-  if_it_sleeps _ _ _ [] _ _ _ _ = first _ ⨾ anything
-  if_it_sleeps c V woken (m ∷ older) position has marked is_expected = for_each_beside _ _ λ z.
-      let finds_mark : true ≡ is_mark (status_in position.found) =
-        marked
-        ∙ ap is_mark (sym (ap (λ n. status_of (or_else 0 n)) is_expected ∙ status_back c.mark)) in
-      mono itself (to_view _ (variable_objective _ _ _ _))
-      ⨾ at_join _ _ _
-      ⨾ at_mono _ (
-          wake_is_coming c z.0.0 m.access (writes_in older) woken has marked
-            λ since unmarked is_seen.
-              let unseen =
-                passes_over (join V woken) since position.passed position.found position.older
-                  finds_mark position.unseen
-                  (subst (UnmarkedSince since)
-                    (ap (λ t. (t, m.access) ∷ writes_in older)
-                        (sym (status_said w.pointer z.0.0 m z.0.1))
-                      ∙ ap writes_in position.parts)
-                    unmarked) in
-              not_both (sym ((⊆_trans is_seen (⊆_right V woken)).each since grind)) (sym unseen))
-      ⨾ from_view _ (may_sleep_objective _ _)
+  mod _ (me : ℕ) (O : List Obligation) (place ticket : ℕ) where
+    taking_turn : (i : ℕ) (h : Holder) (c : Claimer) (t : Status)
+        → true ≡ is_open t
+        → holder h ∗ mean (fleft_by w T h c t) ∗ credit i ∗ mean (fready w T me O place ticket)
+          ⇛ exists λ promised.
+            let d = turn_at w T me O place ticket promised i in
+            holder (live d)
+            ∗ mean (fstanding w T d false ⋆ T.pledge place ticket)
+            ∗ mean (fwon w T me O place ticket)
+    taking_turn i h c t is_free = by do
+      begin [ "holder", "left", "credit", "debts", "pledge" ]
+      e ← learn [ "left" ] (open_has_nobody h c t is_free)
+      _ ← obtain "left" (along (λ x. mean (fleft_by w T x c t)) e)
+      have [ "left" ] [ "mine", "guarded" ] itself
+      update [ "debts" ] [ "debts" ] (promising w.level me O λ _. futex_of w (suc i) place)
+      promised ← obtain "debts" itself
+      have [ "debts" ] [ "debts", "promise" ] itself
+      update [ "holder", "mine" ] [ "holder", "mine" ]
+          (reset _ _ _ _ (holder_model (live (turn_at w T me O place ticket promised i))))
+      have [ "promise", "credit" ] [ "promise" ] itself
+      have [ "promise", "pledge" ] [ "left" ] itself
+      finish [ "holder", "left", "debts", "mine", "guarded" ]
+          (choosing _ promised (mono itself (mono itself (choosing _ (promised, i) itself))))
 
-  abbrev pub Sleeps : Claim → Token → Claimer → List Obligation → Type (𝓁 + 2)
-  Sleeps claim τ c O =
-      Triple claim
-        (((mean (fexact_word w T) ∗ alive τ ∗ emp) ∗ mean (fclaimer w T c))
-          ∗ obligations claim.thread O)
-        (requesting (Request.wait w.pointer (status_number c.mark) false))
-        λ _. (alive τ ∗ mean (fclaimer w T c)) ∗ obligations claim.thread O
+    -- ---- The claimer
 
-  pub sleeping_on_word : {claim : Claim} (τ : Token) (c : Claimer) ⦃allowed : Allows claim.fold (on_world (Request.wait w.pointer (status_number c.mark) false))⦄ (O : List Obligation)
-      → τ.lifetime ⊑ w.lifetime
-      → true ≡ is_mark c.mark
-      → (holder_futex w c.watched).place ≤ c.bound
-      → MayBlock w.level claim.fold
-      → InOrder w.level c.bound O
-      → Sleeps claim τ c O
-  sleeping_on_word {claim} τ c O lasts marked is_bounded may later =
-      let J = fcarried w.pointer w.start (fprotocol w T) in
-      let numbers : (messages : List Message) → mean (J messages) ⊢ truth (AreNumbers messages) =
-        λ messages.
-          carries_numbers w.pointer w.start (fprotocol w T) messages
-          ⨾ along (λ size. truth (HoldNumbers size messages)) four_bytes in
-      let kept = type_size (int_type u32) in
-      let waiter =
-        with_frame (mean (fclaimer w T c)) (variable_objective _ _ _ _)
-          (waiter_keeping kept (int_type u32) w.pointer w.start J τ emp lasts four_bytes numbers) in
-      elim (leveled_or_free w.level c.bound claim.fold O may later) [
-        | inr (is_partial, owes_nothing) ↦
-            subst (λ debts. Sleeps claim τ c debts) (sym owes_nothing)
-              (wait_freely waiter (status_number c.mark) has_ledger is_partial)
-        | inl has ↦
-            let f = holder_futex w c.watched in
-            let is_here =
-              elim c.watched
-                as (λ h.
-                  ((holder_futex w h).address ≡ w.pointer.address)
-                  × ((holder_futex w h).level ≡ level_or_zero w.level)) [
-                    | nobody ↦ (refl, refl)
-                    | live _ ↦ (refl, refl)
-                    | leaked _ ↦ (refl, refl)
-                  ] in
-            wait_in_bed waiter (status_number c.mark) claim false has_ledger
-              (record { futex = f; owes = O }) true is_here.0
-              (λ _. (in_order w.level c.bound f O has later is_here.1 is_bounded,
-                λ V woken x position is_expected.
-                  mono
-                    (waiter_shows kept (int_type u32) w.pointer w.start J τ emp lasts four_bytes
-                        numbers V x
-                      ⨾ first _
-                      ⨾ from_view _
-                          (carried_objective w.pointer w.start (fprotocol w T) x.messages))
-                    itself
-                  ⨾ if_it_sleeps c V woken x.messages position has marked is_expected))
-              λ _. forget
+    winning : (i : ℕ) (c : Claimer) (t mark : Status) (old new : ℕ) (older : Writes)
+        → true ≡ is_open t
+        → true ≡ is_mark mark
+        → mean (fprotocol w T t old older)
+            ∗ claimer c
+            ∗ credit i
+            ∗ mean (fready w T me O place ticket)
+          ⇛ mean (fprotocol w T mark new ((t, old) ∷ older))
+            ∗ mean (fwon w T me O place ticket)
+            ∗ claimer (winner place)
+    winning i c t mark old new older is_free is_a_mark = by do
+      begin [ "word", "mine", "ready" ]
+      z ← obtain "word" itself
+      have [ "word" ] [ "holder", "claimer", "left", "_" ] itself
+      update [ "holder", "left", "ready" ] [ "won" ] (taking_turn i z.0 z.1 t is_free)
+      promised ← obtain "won" itself
+      have [ "won" ] [ "holder", "left", "won" ] itself
+      update [ "claimer", "mine" ] [ "claimer", "mine" ]
+          (reset _ _ _ _ (claimer_model (winner place)))
+      have [ "holder", "claimer", "left" ] [ "word" ] (
+          choosing _ (live (turn_at w T me O place ticket promised i), winner place)
+            (mono itself (
+              mono itself (
+                alone
+                ⨾ mono
+                    (choosing _ (false, marks_are_closed mark is_a_mark, omega,
+                        λ e. absurd (not_both e refl), λ _ e. e)
+                      itself)
+                    (give (λ e. absurd (not_both e refl)) ⨾ on_left _))))
+          ⨾ same (mean (fprotocol w T mark new ((t, old) ∷ older))))
+      finish [ "word", "won", "mine" ] itself
+
+    unheard_of : (level : Option ℕ) (o : Obligation) (news : News)
+        → heard news ∗ mean (fpromised level o true)
+          ⇛ mean (fpromised level o true) ∗ mean (fwhen level (ftruth (¬ (Tells news (is_kept o)))))
+    unheard_of none _ _ = entailed (forget ⨾ alone)
+    unheard_of (some _) o news =
+        ghost _ (on_ledger (promise_unheard o true news))
+        ▸ entailed (for_each λ unheard. alone ⨾ mono itself (give unheard))
+
+    relying_on : (news : News) (h : Holder) (c : Claimer) (t mark : Status)
+        → false ≡ is_open t
+        → true ≡ is_mark mark
+        → heard news ∗ mean (fleft_by w T h c t)
+          ⇛ given ((holder_futex w h).place ≤ c.bound) (
+              mean (fleft_by w T h (record { bound = c.bound; mark = mark; watched = h }) mark)
+              ∗ mean (fstill_held w T news h))
+    relying_on _ nobody _ _ _ is_held _ =
+        entailed (second _ ⨾ for_each λ e. absurd (not_both e is_held))
+    relying_on _ (leaked credits) _ _ mark _ is_a_mark = entailed (
+        second _
+        ⨾ for_each λ _.
+          (elim w.level
+            as (λ level.
+              let it =
+                mean (fwhen level (fatom (is_never_woken (level_or_zero w.level) credits))) in
+              it ⊢ it ∗ it) [ none ↦ alone | some _ ↦ never_woken_twice _ _ ])
+          ⨾ choosing _ omega (mono (give (marks_are_closed mark is_a_mark)) itself))
+    relying_on news (live d) _ _ mark _ is_a_mark = by do
+      begin [ "news", "left" ]
+      z ← obtain "left" itself
+      have [ "left" ] [ "promise", "pledge" ] itself
+      update [ "promise" ] [ "promise" ] (counting_on w.level (turn_debt w d) d.credit z.0 omega)
+      update [ "news", "promise" ] [ "promise", "unheard" ]
+          (unheard_of w.level (turn_debt w d) news)
+      have [ "promise", "pledge" ] [ "left" ] (mono alone itself)
+      finish [ "left", "unheard" ] (
+          choosing _ z.2 (
+            mono
+              (choosing _ (true, marks_are_closed mark is_a_mark, z.2, λ _. (is_a_mark, is_a_mark),
+                  λ _ _. refl)
+                itself)
+              itself))
+
+    losing : (news : News) (c : Claimer) (t mark : Status) (old new : ℕ) (older : Writes)
+        → false ≡ is_open t
+        → true ≡ is_mark mark
+        → mean (fprotocol w T t old older)
+            ∗ heard news
+            ∗ claimer c
+            ∗ mean (fready w T me O place ticket)
+          ⇛ mean (fprotocol w T mark new ((t, old) ∷ older))
+            ∗ mean (flost w T me O place ticket news c mark)
+    losing news c t mark old new older is_held is_a_mark = by do
+      begin [ "word", "news", "mine", "ready" ]
+      z ← obtain "word" itself
+      let h = z.0
+      let after : Claimer = record { bound = c.bound; mark = mark; watched = h }
+      have [ "word" ] [ "holder", "claimer", "rest" ] itself
+      e ← learn [ "claimer", "mine" ] (same_claimer z.1 c)
+      have [ "rest" ] [ "left", "watching" ]
+          (along (λ x. mean (fleft_by w T h x t ⋆ fwatching w T h x t old older)) e)
+      is_last ← learn {fact = demanded ≡ c.mark → h ≡ c.watched} [ "watching" ] (
+          either (for_each λ stands. give λ is. (stands (ap is_mark is)).0) (
+            for_each
+              λ moved. forget ⨾ give λ is. absurd (not_both (ap is_open (moved.4 is)) is_held)))
+      update [ "news", "left" ] [ "left" ] (relying_on news h c t mark is_held is_a_mark)
+      is_bounded ← obtain "left" itself
+      have [ "left" ] [ "left", "held" ] itself
+      update [ "claimer", "mine" ] [ "claimer", "mine" ] (reset _ _ _ _ (claimer_model after))
+      have [ "holder", "claimer", "left" ] [ "word" ] (
+          choosing _ (h, after)
+            (mono itself (mono itself (alone ⨾ mono itself (give (λ _. (refl, refl)) ⨾ on_left _))))
+          ⨾ same (mean (fprotocol w T mark new ((t, old) ∷ older))))
+      finish [ "word", "mine", "held", "ready" ]
+          (mono itself (choosing _ (h, is_bounded, is_last) itself))
+
+    abbrev pub after_marking : News → Claimer → (mark : Status) (has_won : Bool) → Assertion
+    after_marking news c mark has_won =
+        cond has_won (mean (fwon w T me O place ticket ⋆ fclaimer w T (winner place)))
+          (mean (flost w T me O place ticket news c mark))
+
+    pub marks : (i : ℕ) (news : News) (c : Claimer) (mark : Status)
+        → true ≡ is_mark mark
+        → (t : Status)
+        → OnFinding w.pointer w.start
+            (fprotocol w T)
+            t
+            (some mark)
+            (credit i ∗ heard news ∗ mean (fclaimer w T c) ∗ mean (fready w T me O place ticket))
+            (after_marking news c mark (is_open t))
+    marks i news c mark is_a_mark t old new older = by do
+      begin [ "word", "mine", "_" ]
+      have [ "mine" ] [ "credit", "news", "claimer", "ready" ] itself
+      elim (one_or_other (is_open t)) [
+        | inl e ↦ do
+          update [ "word", "claimer", "credit", "ready" ] [ "both" ]
+              (winning i c t mark old new older e is_a_mark)
+          finish [ "both" ] (mono itself (along (after_marking news c mark) e))
+        | inr e ↦ do
+          update [ "word", "news", "claimer", "ready" ] [ "both" ]
+              (losing news c t mark old new older e is_a_mark)
+          finish [ "both" ] (mono itself (along (after_marking news c mark) e))
       ]
 
-  -- A timed wait needs no promise.
-  pub yielding_on_word : {claim : Claim} (τ : Token) (expected : ℕ)
-      ⦃allowed : Allows claim.fold (on_world (Request.wait w.pointer expected true))⦄
-      (O : List Obligation)
-      → τ.lifetime ⊑ w.lifetime
-      → Triple claim ((mean (fexact_word w T) ∗ alive τ ∗ emp) ∗ obligations claim.thread O)
-          (requesting (Request.wait w.pointer expected true))
-          λ _. alive τ ∗ obligations claim.thread O
-  yielding_on_word τ expected O lasts =
-      timed_wait_rule
-        (waiter_keeping (type_size (int_type u32)) (int_type u32) w.pointer w.start
-          (fcarried w.pointer w.start (fprotocol w T)) τ emp lasts four_bytes
-          λ messages.
-            carries_numbers w.pointer w.start (fprotocol w T) messages
-            ⨾ along (λ size. truth (HoldNumbers size messages)) four_bytes)
-        expected has_ledger (record { futex = holder_futex w nobody; owes = O }) refl
+    -- The winner takes its own mark away.
+    pub unmarks : (t : Status)
+        → let mine = mean (fwon w T me O place ticket ⋆ fclaimer w T (winner place)) in
+          OnFinding w.pointer w.start (fprotocol w T) t (some locked) mine mine
+    unmarks t old new older = by do
+      begin [ "word", "mine", "_" ]
+      have [ "mine" ] [ "won", "mine" ] itself
+      names ← obtain "won" itself
+      let d = turn_at w T me O place ticket names.0 names.1
+      have [ "won" ] [ "debts", "turn", "guarded" ] itself
+      z ← obtain "word" itself
+      have [ "word" ] [ "holder", "claimer", "left", "_" ] itself
+      is_mine ← learn [ "holder", "turn" ] (same_holder z.0 (live d))
+      has_won ← learn [ "claimer", "mine" ] (same_claimer z.1 (winner place))
+      have [ "holder", "claimer", "left" ] [ "word" ] (
+          along {x = z} {y = (live d, winner place)}
+            (λ x. holder x.0 ∗ claimer x.1 ∗ mean (fleft_by w T x.0 x.1 t))
+            (λ i. (is_mine i, has_won i))
+          ⨾ choosing _ (live d, winner place)
+              (mono itself (
+                mono itself (
+                  alone
+                  ⨾ mono
+                      (for_each λ y.
+                        choosing _ (y.0, refl, y.2, λ e. absurd (not_both (y.3 e).1 refl),
+                            λ e _. absurd (not_both e refl))
+                          itself)
+                      (give (λ e. absurd (not_both e refl)) ⨾ on_left _))))
+          ⨾ same (mean (fprotocol w T locked new ((t, old) ∷ older))))
+      have [ "debts", "turn", "guarded" ] [ "won" ]
+          (choosing _ names itself ⨾ same (mean (fwon w T me O place ticket)))
+      finish [ "word", "won", "mine" ] itself
 
-  pub excused_by :
-      (me : ℕ) (O : List Obligation) (bound : ℕ) (news : News) (h : Holder) (Q : Assertion)
-      → HasLevel w.level
-      → InOrder w.level bound O
-      → (holder_futex w h).place ≤ bound
-      → heard news ∗ mean (fstill_held w T news h) ∗ obligations me O ∗ Q
-        ⇛ excused me (patience_with w h) news (obligations me O ∗ Q)
-  excused_by _ _ _ _ nobody _ _ _ _ = entailed (second _ ⨾ first _ ⨾ anything)
-  excused_by me O bound news (live d) Q has later is_bounded = by do
-    begin [ "_", "held", "debts" ]
-    unheard ←
-        obtain "held" (with_level (ftruth (¬ (Tells news (is_kept (turn_debt w d))))) w.level has)
-    finish [ "debts" ] (
-        choosing _
-          (record {
-            milestone = is_kept (turn_debt w d);
-            source = its_own refl;
-            unheard = unheard;
-            owes = O;
-            allowed = in_order w.level bound (turn_debt w d).futex O has later refl is_bounded;
-          })
-          (mono itself (assuming _ _ _ (comm _ _)) ⨾ add_emp))
-  excused_by me O bound news (leaked credits) Q has later _ = by do
-    begin [ "news", "held", "debts" ]
-    update [ "news", "held" ] [ "receipt" ] (
-        entailed (
-          mono itself
-            (with_level (fatom (is_never_woken (level_or_zero w.level) credits)) w.level has))
-        ▸ ghost _ (on_ledger (forsaken_unheard (level_or_zero w.level) credits news)))
-    z ← obtain "receipt" itself
-    cases "receipt" itself do
-      i ← obtain "receipt" itself
-      finish [ "receipt", "debts" ] (
-          choosing _
-            (record {
-              milestone = is_kept z.0;
-              source = paid_for i.0 (subst (λ n. i.0 < n) (z.2).has_credits i.1);
-              unheard = z.1;
-              owes = O;
-              allowed =
-                  in_order w.level bound (z.0).futex O has later (z.2).has_level
-                    (omega only (z.2).is_first);
-            })
-            (mono itself (mono itself (assuming _ _ _ (comm _ _)))))
-    sole ← obtain "receipt" itself
-    absurd (not_both (ap is_some (sym sole)) (ap is_some (sym (z.2).is_paid)))
+  -- ---- Any other thread
+
+  mod _ (me : ℕ) (O : List Obligation) where
+    pub barges : (i ticket : ℕ) (t : Status)
+        → OnFinding w.pointer w.start
+            (fprotocol w T)
+            t
+            (exchanged unlocked locked t)
+            (credit i ∗ mean (fready w T me O 0 ticket))
+            (mean (cond (is_status unlocked t) (fwon w T me O 0 ticket) (fready w T me O 0 ticket)))
+    barges i ticket unlocked = λ old new older. by do
+      begin [ "word", "ready", "_" ]
+      z ← obtain "word" itself
+      have [ "word" ] [ "holder", "claimer", "left", "watching" ] itself
+      update [ "holder", "left", "ready" ] [ "won" ]
+          (taking_turn me O 0 ticket i z.0 z.1 unlocked refl)
+      promised ← obtain "won" itself
+      let h = live (turn_at w T me O 0 ticket promised i)
+      have [ "won" ] [ "holder", "left", "won" ] itself
+      have [ "watching" ] [ "watching" ] (
+          alone
+          ⨾ still_watching z.0 h z.1 unlocked locked old new older emp refl
+              (λ e. not_both (ap (is_status handed) e) refl) λ e. absurd (not_both e refl))
+      have [ "holder", "claimer", "left", "watching" ] [ "word" ] (
+          choosing _ (h, z.1)
+            (mono itself (
+              mono itself (
+                mono
+                  (choosing _ (false, refl, omega, λ e. absurd (not_both e refl), λ e _. e) itself)
+                  itself)))
+          ⨾ same (mean (fprotocol w T locked new ((unlocked, old) ∷ older))))
+      finish [ "word", "won" ] itself
+    barges _ _ _ = second _
+
+  mod _ (d : Turn) where
+    abbrev pub has_turn : Assertion
+    has_turn = mean (fholder w T (live d)) ∗ mean T.guarded
+
+    abbrev pub owes_wake : Assertion
+    owes_wake =
+        exists
+          λ V. (seen V ∗ mean (fdue w.level (turn_debt w d) V)) ∗ mean (T.pledge d.place d.ticket)
+
+    -- The holder takes back what it left, and the word needs only its claimer's part.
+    ending_turn : (t u : Status) (old new : ℕ) (older : Writes)
+        → true ≡ is_open u
+        → mean (fprotocol w T t old older) ∗ holder (live d) ∗ mean T.guarded
+          ⇛ exists λ c.
+            mean (fleft_by w T (live d) c t)
+            ∗ mean (fwatching w T (live d) c t old older)
+            ∗ (mean (fwatching w T nobody c u new ((t, old) ∷ older))
+                -∗ mean (fprotocol w T u new ((t, old) ∷ older)))
+    ending_turn t u old new older is_free = by do
+      begin [ "word", "turn", "guarded" ]
+      z ← obtain "word" itself
+      have [ "word" ] [ "holder", "claimer", "rest" ] itself
+      is_mine ← learn [ "holder", "turn" ] (same_holder z.0 (live d))
+      have [ "rest" ] [ "left", "watching" ]
+          (along (λ h. mean (fleft_by w T h z.1 t ⋆ fwatching w T h z.1 t old older)) is_mine)
+      update [ "holder", "turn" ] [ "holder", "turn" ] (reset _ _ _ _ (holder_model nobody))
+      have [ "turn", "guarded" ] [ "open" ] (give is_free)
+      finish [ "left", "watching", "holder", "claimer", "open" ] (
+          choosing _ z.1 (
+            mono itself (
+              mono itself (
+                assuming _ _ _
+                  (choosing _ (nobody, z.1) (assoc _ _ _ ⨾ mono itself (assoc _ _ _)))))))
+
+    -- Nobody has asked for it, so the promise can be withdrawn.
+    pub leaves_quietly : (t : Status)
+        → OnFinding w.pointer w.start (fprotocol w T) t (exchanged locked unlocked t) has_turn (
+            cond
+              (is_status locked t)
+              (mean (fpromised w.level (turn_debt w d) false ⋆ T.pledge d.place d.ticket))
+              has_turn)
+    leaves_quietly locked = λ old new older. by do
+      begin [ "word", "mine", "_" ]
+      update [ "word", "mine" ] [ "word" ] (ending_turn locked unlocked old new older refl)
+      c ← obtain "word" itself
+      have [ "word" ] [ "left", "watching", "word" ] itself
+      z ← obtain "left" itself
+      let is_quiet = is_false z.0 λ e. not_both (z.3 e).0 refl
+      have [ "left" ] [ "promise", "pledge" ] (
+          mono (first _ ⨾ along (λ b. mean (fpromised w.level (turn_debt w d) b)) (sym is_quiet))
+            itself)
+      have [ "word", "watching" ] [ "word" ] (
+          mono itself (
+            alone
+            ⨾ still_watching (live d) nobody c locked unlocked old new older emp refl
+                (λ e. not_both (ap is_open e) refl) λ e. absurd (not_both e refl))
+          ⨾ applied _)
+      finish [ "word", "promise", "pledge" ] itself
+    leaves_quietly _ = itself
+
+    leaves_waking : (t u : Status)
+        → true ≡ is_open u
+        → false ≡ is_mark u
+        → (demanded ≡ t → handed ≡ u)
+        → OnFinding w.pointer w.start (fprotocol w T) t (some u) has_turn owes_wake
+    leaves_waking t u is_free unmarked if_demanded old new older = by do
+      begin [ "word", "mine", "seen" ]
+      let o = turn_debt w d
+      update [ "word", "mine" ] [ "word" ] (ending_turn t u old new older is_free)
+      c ← obtain "word" itself
+      have [ "word" ] [ "left", "watching", "word" ] itself
+      z ← obtain "left" itself
+      have [ "left" ] [ "promise", "pledge" ] itself
+      update [ "promise" ] [ "due" ] (
+          counting_on w.level o d.credit z.0 omega
+          ▸ if_leveled w.level (fatom (has_promise o true)) (fatom (is_due o (eqb new)))
+              (ghost _ (on_ledger (announce_wake o (eqb new)))))
+      have [ "due" ] [ "due", "copy" ] (due_twice w.level o (eqb new))
+      have [ "word", "watching", "copy" ] [ "word" ] (
+          mono itself (
+            still_watching (live d) nobody c t u old new older (mean (fdue w.level o (eqb new)))
+              unmarked (λ e. not_both (ap is_open e) z.1) λ _. (d, refl, if_demanded, itself))
+          ⨾ applied _)
+      have [ "seen", "due" ] [ "due" ] itself
+      finish [ "word", "due", "pledge" ] (mono itself (choosing _ (eqb new) itself))
+
+    pub leaves_wanted : (t : Status)
+        → OnFinding w.pointer w.start
+            (fprotocol w T)
+            t
+            (exchanged wanted unlocked t)
+            has_turn
+            (cond (is_status wanted t) owes_wake has_turn)
+    leaves_wanted wanted =
+        leaves_waking wanted unlocked refl refl
+          λ e. absurd (not_both (ap (is_status demanded) e) refl)
+    leaves_wanted _ = itself
+
+    -- This is right whatever the word holds, so an exchange that failed may have been stale.
+    pub hands_over : (t : Status)
+        → OnFinding w.pointer w.start (fprotocol w T) t (some handed) has_turn owes_wake
+    hands_over t = leaves_waking t handed refl refl λ _. refl

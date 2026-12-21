@@ -1,158 +1,126 @@
 // Modified by Anthropic, 2026-12-14
 
-//! In an unconfined crate, these take the place of `core`'s silent traits.
+//! `core`'s slices, and their methods that allocate.
 
-use crate::fmt::Debug;
+pub(crate) mod cached_keys;
+mod copies;
+mod sort;
 
-pub trait Expect {
-    type Value;
+pub use copies::{JoinSlices, Repeat, Separator, ToAsciiCase};
+pub use core::slice::{
+    ChunkBy, ChunkByMut, Chunks, ChunksExact, ChunksExactMut, ChunksMut, GetDisjointMutError, Iter,
+    IterMut, MutSlice, RChunks, RChunksExact, RChunksExactMut, RChunksMut, RSplit, RSplitMut,
+    RSplitN, RSplitNMut, RefSlice, SliceIndex, Split, SplitInclusive, SplitInclusiveMut, SplitMut,
+    SplitN, SplitNMut, Windows, from_mut, from_raw_parts, from_raw_parts_mut, from_ref,
+};
+pub use core::slice::{ArrayWindows, EscapeAscii, PairsMut, pairs_mut};
+pub use sort::Sort;
+pub(crate) use sort::sort_with_buffer;
+use crate::vec::Vec;
+use copies::joined_len;
 
-    ghost holds: { Self → Self-Value → Type 0 };
+/// Only `core` can give a slice methods of its own, so this is in the prelude.
+pub trait ToVec {
+    type Element;
 
-    #[unconfined]
-    #[track_caller]
-    fn expect(self, message: &str) -> Self::Value
-        ensures { holds self result };
+    ghost to_vec_gives: { Self → List Self-Element → Type 0 };
+
+    fn to_vec(self) -> Vec<Self::Element>
+        ensures { to_vec_gives self result };
+
+    final fn to_owned(self) -> Vec<Self::Element>
+        ensures { Self-ToVec.to_vec_gives self result }
+    {
+        self.to_vec()
+    }
+
+    fn clone_into(self, target: &mut Vec<Self::Element>)
+    where
+        Self::Element: Drop,
+        ensures { to_vec_gives self target.new };
 }
 
-impl<T> Expect for Option<T> {
-    type Value = T;
+impl<'a, T: Clone> ToVec for &'a [T] {
+    type Element = T;
 
-    ghost holds = { λ it value. it ≡ Some value };
+    ghost to_vec_gives = { λ slice copy. specs.clone.AreClones T-Clone.is_clone slice.now copy };
 
-    #[inline]
-    #[partial]
-    #[unconfined]
-    #[track_caller]
-    fn expect(self, message: &str) -> T
-        total_if { (value : T) × (self ≡ Some value) }
-        panics_only_if { self ≡ None }
+    fn to_vec(self) -> Vec<T> {
+        let mut copy = Vec::new();
+        copy.extend_from_slice(self);
+        copy
+    }
+
+    fn clone_into(self, target: &mut Vec<T>)
+    where
+        T: Drop,
     {
-        match self {
-            Some(value) => value,
-            None => super::panic_with(message),
-        }
+        target.clear();
+        target.extend_from_slice(self);
     }
 }
 
-impl<T, E: Debug> Expect for Result<T, E> {
-    type Value = T;
+/// Puts the parts in a slice end to end. It is in the prelude too.
+pub trait Concat {
+    type Output;
 
-    ghost holds = { λ it value. it ≡ Ok value };
+    ghost concat_gives: { Self → Self-Output → Type 0 } = { λ _ _. ⊤ };
 
-    #[inline]
-    #[partial]
-    #[unconfined]
-    #[track_caller]
-    fn expect(self, message: &str) -> T
-        total_if { (value : T) × (self ≡ Ok value) }
-        panics_only_if { (error : E) × (self ≡ Err error) }
-    {
-        match self {
-            Ok(value) => value,
-            Err(error) => failed(message, &error),
+    fn concat(self) -> Self::Output
+        ensures { concat_gives self result };
+}
+
+impl<'a, T: Clone> Concat for &'a [Vec<T>] {
+    type Output = Vec<T>;
+
+    ghost concat_gives = {
+        λ parts all. specs.clone.AreClones T-Clone.is_clone (specs.lists.concat (λ part. part) parts.now) all
+    };
+
+    fn concat(self) -> Vec<T> {
+        let mut all = Vec::with_capacity(joined_len(self, 0));
+        let len = self.len();
+        let mut index = 0;
+        while index < len {
+            all.extend_from_slice(self[index].as_slice());
+            index += 1;
         }
+        all
     }
 }
 
-pub trait ExpectErr {
-    type Error;
+impl<'a, 'b, T: Clone> Concat for &'a [&'b [T]] {
+    type Output = Vec<T>;
 
-    ghost holds: { Self → Self-Error → Type 0 };
+    ghost concat_gives = {
+        λ parts all. specs.clone.AreClones T-Clone.is_clone (specs.lists.concat (λ part. part.now) parts.now) all
+    };
 
-    #[unconfined]
-    #[track_caller]
-    fn expect_err(self, message: &str) -> Self::Error
-        ensures { holds self result };
-}
-
-impl<T: Debug, E> ExpectErr for Result<T, E> {
-    type Error = E;
-
-    ghost holds = { λ it error. it ≡ Err error };
-
-    #[inline]
-    #[partial]
-    #[unconfined]
-    #[track_caller]
-    fn expect_err(self, message: &str) -> E
-        total_if { (error : E) × (self ≡ Err error) }
-        panics_only_if { (value : T) × (self ≡ Ok value) }
-    {
-        match self {
-            Ok(value) => failed(message, &value),
-            Err(error) => error,
+    fn concat(self) -> Vec<T> {
+        let mut all = Vec::with_capacity(joined_len(self, 0));
+        let len = self.len();
+        let mut index = 0;
+        while index < len {
+            let part = self[index];
+            all.extend_from_slice(part);
+            index += 1;
         }
+        all
     }
 }
 
-pub trait Unwrap {
-    type Value;
+impl<'a, T: Clone, const N: usize> Concat for &'a [[T; N]] {
+    type Output = Vec<T>;
 
-    ghost holds: { Self → Self-Value → Type 0 };
+    ghost concat_gives = {
+        λ parts all. specs.clone.AreClones T-Clone.is_clone (specs.lists.concat (λ part. part) parts.now) all
+    };
 
-    #[unconfined]
-    #[track_caller]
-    fn unwrap(self) -> Self::Value
-        ensures { holds self result };
-}
-
-impl<T, E: Debug> Unwrap for Result<T, E> {
-    type Value = T;
-
-    ghost holds = { λ it value. it ≡ Ok value };
-
-    #[inline]
-    #[partial]
-    #[unconfined]
-    #[track_caller]
-    fn unwrap(self) -> T
-        total_if { (value : T) × (self ≡ Ok value) }
-        panics_only_if { (error : E) × (self ≡ Err error) }
-    {
-        match self {
-            Ok(value) => value,
-            Err(error) => failed("called `Result::unwrap()` on an `Err` value", &error),
+    fn concat(self) -> Vec<T> {
+        let mut all = Vec::with_capacity(joined_len(self, 0));
+        for part in self {
+            all.extend_from_slice(part);
         }
+        all
     }
-}
-
-pub trait UnwrapErr {
-    type Error;
-
-    ghost holds: { Self → Self-Error → Type 0 };
-
-    #[unconfined]
-    #[track_caller]
-    fn unwrap_err(self) -> Self::Error
-        ensures { holds self result };
-}
-
-impl<T: Debug, E> UnwrapErr for Result<T, E> {
-    type Error = E;
-
-    ghost holds = { λ it error. it ≡ Err error };
-
-    #[inline]
-    #[partial]
-    #[unconfined]
-    #[track_caller]
-    fn unwrap_err(self) -> E
-        total_if { (error : E) × (self ≡ Err error) }
-        panics_only_if { (value : T) × (self ≡ Ok value) }
-    {
-        match self {
-            Ok(value) => failed("called `Result::unwrap_err()` on an `Ok` value", &value),
-            Err(error) => error,
-        }
-    }
-}
-
-#[cold]
-#[inline(never)]
-#[partial]
-#[unconfined]
-#[track_caller]
-fn failed<T: Debug>(message: &str, value: &T) -> ! {
-    crate::panic!("{message}: {value:?}")
 }

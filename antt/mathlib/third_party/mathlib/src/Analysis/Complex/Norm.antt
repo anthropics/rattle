@@ -1,742 +1,649 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2022 Vincent Beffara. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Vincent Beffara
 -- Modified by Anthropic, 2026-12-13
 --
--- # Norm on the complex numbers
+-- # The open mapping theorem for holomorphic functions
+--
+-- This file proves the open mapping theorem for holomorphic functions, namely that an analytic
+-- function on a preconnected set of the complex plane is either constant or open. The main step is
+-- to show a local version of the theorem that states that if `f` is analytic at a point `z₀`, then
+-- either it is constant in a neighborhood of `z₀` or it maps any neighborhood of `z₀` to a
+-- neighborhood of its image `f z₀`. The results extend in higher dimension to `g : E → ℂ`.
+--
+-- The proof of the local version on `ℂ` goes through two main steps: first, assuming that the
+-- function is not constant around `z₀`, use the isolated zero principle to show that `‖ f z ‖` is
+-- bounded below on a small `sphere z₀ r` around `z₀`, and then use the maximum principle applied to
+-- the auxiliary function `(λ z. ‖ f z - v ‖)` to show that any `v` close enough to `f z₀` is in
+-- `f '' ball z₀ r`. That second step is implemented in
+-- `DiffContOnCl.ball-subset-image-closed_ball`.
+--
+-- ## Main results
+--
+-- * `AnalyticAt.Eventually-constant_or-nhds-le-map-nhds` is the local version of the open mapping
+--   theorem around a point;
+-- * `AnalyticOnNhd.is_constant_or-IsOpen` is the open mapping theorem on a connected open set.
+--
+-- As an immediate corollary, we show that a holomorphic function whose real part is constant is
+-- itself constant.
 
-from mathlib.Algebra.Algebra.Rat use
-    DivisionSemiring-to_nn_rat_algebra, RingHomClass-to_linear_map_class_nn_rat
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-zpow₀
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
-from mathlib.Algebra.Order.AbsoluteValue.Basic use
-    IsAbsoluteValue, IsAbsoluteValue-abs_is_absolute_value
-use mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue
-use mathlib.Algebra.Order.AbsoluteValue.Basic.IsAbsoluteValue
-from mathlib.Algebra.Order.CauSeq.Basic use CauSeq, CauSeq-equiv, CauSeq-unwrap-cast, IsCauSeq
-use mathlib.Algebra.Order.CauSeq.Basic.IsCauSeq
-from mathlib.Algebra.Order.Group.Abs use abs-le
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two'
-use mathlib.Algebra.Order.Nonneg.Field.NnRat
-from mathlib.Algebra.Order.Ring.Abs use
-    abs-mul, abs-mul-abs_self, sq-abs, sq-le-one_iff_abs-le-one, sq-le-sq
-use mathlib.Algebra.Order.Ring.Cast.Int
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_le-mul_self_iff, sq_nonneg
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.Normed.Group.Basic use
-    SeminormedAddGroup-to_nnnorm, abs-norm, abs-norm-sub-norm-le, dist-eq-norm, mem-sphere_iff_norm,
-    norm-add-le, norm-neg, norm_nonneg
-from mathlib.Analysis.Normed.Group.Defs use
-    Norm, Norm-norm, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, nnnorm, norm, ‖◌‖, ‖◌‖₊
-from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
-use mathlib.Analysis.Normed.Group.Seminorm.AddGroupSeminorm
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Base.Real.Carry use field
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Complex.Basic use Complex-has_nn_rat_cast, Complex-has_rat_cast, ℂ, ℂ#, 𝟘ℂ, ↑ℂ◌
-from mathlib.Basic.EnnReal.Basic use ℝ≥0∞, ↑ℝ≥0∞◌
+use mathlib.Algebra.Algebra.Hom.Algebra
+use mathlib.Algebra.Arithmetic.IntOrder as Int
+use mathlib.Algebra.CharZero.Defs.Nat
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticAtᵖ, AnalyticOnNhd
+from mathlib.Analysis.Calculus.DiffContOnCl use DiffContOnCl
+from mathlib.Analysis.Complex.Basic use
+    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field,
+    Complex-proper_space, Complex-rc_like, NormedSpace-complex_to_real
+from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
+from mathlib.Analysis.Complex.Polynomial.Basic use Complex-is_alg_closed
+from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+from mathlib.Analysis.Normed.Module.Convex use NormedSpace-path_connected_space
+from mathlib.Analysis.Normed.Module.RcLike.Real use closure-ball
+use mathlib.Analysis.Normed.Module.RcLike.Real.NormedSpace
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Order.Lattice use
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use
-    NnReal, NnReal-coded, NnReal-has_nn_rat_cast, NnReal-has_one, NnReal-semiring
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-comm_semiring, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-has_nn_rat_cast, ℝ, 𝟘ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
 use mathlib.Core.Core.Subtype
-use mathlib.Data.Nat.Cast.Order.Ring.Nat
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0, ℚ≥0↑
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Set.Defs use Set-has_subset_sign
 use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Topology use
-    basics, complex_field, fields, integers, lattices, linear_maps, monoid_homs, naturals,
-    ordered_rings, real_line
-use mathlib.Order.Basic.Le
-from mathlib.Order.Filter.Defs use Filter
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Order.MinMax use le-max_of_le_left
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed-infinite
+use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed
+use mathlib.Order.Filter.Extr.IsMinOn
 use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddZero-to_add, Algebra-to_module, CommRing-to_comm_monoid,
-    CommRing-to_ring, DivisionSemiring-to_semiring, GroupWithZero-to_div_inv_monoid,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulZeroClass-to_mul, Nat-has_max, NegZeroClass-to_zero,
-    Real-is_complete, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubtractionMonoid-to_sub_neg_monoid, abs, abs-div, abs-neg, abs_nonneg, abs_of_nonneg,
-    abs_of_pos, add-le-add, add-mul_self_eq, add-sub_cancel, add-sub_cancel_left, add-zero,
-    add_nonneg, add_right_comm, conj, div-le-one_of_le₀, half-pos, le-add_of_nonneg_left, map-pow,
-    map-prod, map-sub, mul-le-mul_of_nonneg_left, mul-one, mul-pos, mul-zero, mul_assoc, mul_comm,
-    neg-sub', one-le-sq_iff₀, one-lt-sq_iff₀, sq, sub-neg-eq-add, sub-sub_cancel, sub-zero,
-    sub_nonneg, sub_self, two-mul, two-ne-zero, zero-add, zero-lt-one, zero-pow, zero-sub, ℕ↑, ℤ↑,
-    ∏∈, #◌, ∣◌∣, ◌→+*◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-id, CommGroupWithZero-to_division_comm_monoid,
+    CommRing-to_comm_semiring, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivInvMonoid-to_div,
+    DivInvMonoid-to_inv, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid, Int-add_comm_group,
+    Int-char_zero, Int-has_nat_cast, Int-has_neg, Int-ring, InvOneClass-to_inv, IsScalarTower-left,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, Module-to_distrib_mul_action,
+    Module-to_mul_action_with_zero, Monoid-to_npow, MonoidWithZero-to_monoid,
+    MulActionWithZero-to_smul_with_zero, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-mul_zero_class, NegZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, Polynomial-semiring,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Real-conditionally_complete_linear_order, Ring-to_add_group_with_one, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_sub_neg_zero_monoid, ZPow-to_pow, add-sub_cancel, add-zero, half-pos,
+    inv-mul_cancel₀, inv-pow, is_domain_of_semifield, is_reduced_of_no_zero_divisors,
+    mul-inv_cancel₀, mul-one, mul-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
+    neg-ne-zero, one-smul, pow-ne-zero, smul-smul, sub-eq-zero, sub_left_inj, sub_self, zero-add,
+    zero-pow, zero-smul, zpow-nat_cast, zpow-ne-zero, zpow-neg, ℕ↑, 𝐗, #◌, ◌[X], 𝐂◌
+from mathlib.Prelude.Analysis use
+    Complex-add_group_with_one, Complex-coded, Complex-field, Complex-has_mul,
+    Complex-non_unital_comm_ring, Complex-nontrivial,
+    DenselyNormedField-to_nontrivially_normed_field, InnerProductSpace-to_normed_space,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NontriviallyNormedField-to_normed_field, NormMulClass-to_no_zero_divisors, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAddGroup-to_add_group, NormedAddGroup-to_norm, NormedAlgebra-id,
+    NormedAlgebra-to_normed_space, NormedCommRing-to_comm_ring,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_normed_ring,
+    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedSpace,
+    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
+    RcLike-inner_product_space, Real-add_group, Real-densely_normed_field, Real-div_inv_monoid,
+    Real-field, Real-has_le, Real-has_lt, Real-has_min, Real-has_nat_cast, Real-has_one,
+    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order,
+    Real-norm, Real-normed_add_comm_group, Real-normed_field, Real-partial_order, Real-preorder,
+    Real-semilattice_inf, Real-semiring, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space, continuous-norm,
+    dist-eq-norm, dist-zero_right, dist_self_add_left, is_normable_space, mem-ball_iff_norm,
+    norm-eq-zero, norm-inv, norm-norm, norm-sub-pos_iff, norm-sub-sub-norm-sub-le-norm-sub,
+    polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap_left, ap₂, dec, in_eq, in_ex, max, obtain, or_elim, out_ex, recode, refl, subst,
-    suppose_not, sym, via_iff, Ω, ℕ, ℤ, ⇓, ∀ᵖ, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌,
-    ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, Subtype, U-coded, ap, by_em, dec, enc, fun_ext,
+    fun_ext⁻, in_all, in_and, in_eq, in_ex, in_true, obtain, or_elim, or_inl, or_inr, out_eq, refl,
+    subst, suppose_not, sym, via, ×_encodes, ×_mere, Π_encodes, Π_mere, Σ_coded, ℕ, ℚ_coded, ℤ,
+    ℤ_coded, →_encodes, ∃, ∃_encodes, ∥∥₁_congr, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘,
+    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌,
+    ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    AtLeastTwo, EqOn, Finset, HasEquiv-Equivˢ⁰-encodes, LinearOrder-to_partial_order,
-    SemilatticeInf-to_partial_order, Set, has_equiv_of_setoid, le-max_left, le-max_right, le_of_lt,
-    le_refl, le_trans, lt-or-gt_of_ne, lt_irrefl, lt_of_le_of_lt, lt_trans, ne_of_lt, ◌∘◌, ◌≈◌
+    DistribLattice-to_lattice, EqOnᵖ, Lattice-to_semilattice_inf, PartialOrder-to_preorder,
+    Preorder-to_le, SemilatticeInf-to_partial_order, Set, Set-has_compl, Set-has_le,
+    Set-has_membership, distrib_lattice_of_linear_order, eq-or-ne, exists_exists_and-eq-and,
+    inf-le_left, inf-le_right, le_of_lt, le_trans, lt-inf_iff, lt_of_lt_of_le, ne_of_lt, not-and,
+    not_exists, not_forall, or_iff_not_imp_left, set_of, ◌''◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
-    MetricSpace-to_emetric_space, PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_nndist, UniformSpace-to_topological_space,
-    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeakPseudoEMetricSpace-to_edist, dist,
-    dist-nndist, dist_comm, edist, edist-nndist, nndist, nndist_comm, sphere
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
+    Continuous, ContinuousOn, EMetricSpace-metrizable_space, EventuallyEqᵖ, Eventuallyᵖ,
+    Filter-coded, Filter-partial_order, IsOpen, IsOpenMap, IsOpenQuotientMap,
+    IsOpenQuotientMap-encodes, IsOpenQuotientMap-mere, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalRing-to_is_topological_semiring, MetricSpace-to_emetric_space,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-order_topology,
+    Real-pseudo_metric_space, Subtype-topological_space, Tendstoᵖ,
+    UniformSpace-to_topological_space, ball, closed_ball, closed_iic_topology,
+    continuous-Subtype-val, dist_comm, nontrivial_topology_of_t0_space,
+    separately_continuous_add_of_continuous_add, sphere, ∀ᶠ, ∃ᶠ, 𝓝◌
+from mathlib.SolverAdapter.Linarith use linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Positivity.Core.Positivity
-from mathlib.Topology.Defs.Basic use IsOpenᵖ
-from mathlib.Topology.UniformSpace.Defs use uniformity
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
+from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
+from mathlib.Topology.ClusterPt use not-IsOpen-singleton
+from mathlib.Topology.Connected.Basic use IsConnected, IsPreconnected
+use mathlib.Topology.Connected.Basic.IsConnected
+use mathlib.Topology.Connected.Basic.IsPreconnected
+from mathlib.Topology.Connected.PathConnected use PathConnectedSpace-connected_space
+use mathlib.Topology.ContinuousOn.ContinuousOn
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+use mathlib.Topology.Maps.Basic.IsOpenEmbedding
+from mathlib.Topology.NhdsWithin use nhds_within-le-nhds
+from mathlib.Topology.Perfect use PerfectSpace-not_isolated
+use mathlib.Topology.Separation.Basic.IsClosed
+from mathlib.Topology.Separation.GDelta use T6Space-to_t0_space, T6Space-to_t5_space
+from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod AddGroupNorm where
-  pub from mathlib.Analysis.Normed.Group.Defs.AddGroupNorm use to_normed_add_comm_group
-  pub from mathlib.Analysis.Normed.Group.Seminorm.AddGroupNorm use mk
-
-mod CauSeq where
-  pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use cauchy, ext
-  pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq use
-      IsComplete, equiv-lim, lim, lim-eq_of_equiv-const, lim-neg
-  unfoldable pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use LimZeroᵖ, const, of_eq
-
-  pub mod IsComplete where
-    pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq.IsComplete use intro
-
+pub mod AnalyticAt where
+  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use comp
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use add, const
+  pub from mathlib.Analysis.Analytic.IsolatedZeros.AnalyticAt use Eventually-eq-or-Eventually-ne
+pub mod AnalyticOnNhd where
+  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use continuous_on, fold, «unfold»
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticOnNhd use const
+  pub from mathlib.Analysis.Analytic.IsolatedZeros.AnalyticOnNhd use
+      EqOn-of_IsPreconnected_of_Frequently-eq
+  pub from mathlib.Analysis.Analytic.Polynomial.AnalyticOnNhd use eval-Polynomial
+  pub from mathlib.Analysis.Analytic.Uniqueness.AnalyticOnNhd use
+      EqOn-of_IsPreconnected_of_EventuallyEq
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticOnNhd use differentiable_on
 pub mod Complex where
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I-im, I-re, add-im, add-re, add_comm_group, conj-im, conj-re, ext, mk, mul-im, mul-re, neg-re,
-      norm_sq-I, norm_sq-add, norm_sq-add-mul-I, norm_sq-conj, norm_sq-div, norm_sq-eq-zero,
-      norm_sq-mul, norm_sq-neg, norm_sq-of_real, norm_sq_apply, norm_sq_nonneg, of_real-int_cast,
-      of_real-neg, re-add-im, re-sq-le-norm_sq, zero-re
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add, norm_sq, sub
+  pub from mathlib.Analysis.Complex.AbsMax.Complex use Eventually-eq-or-eq-zero_of_IsLocalMin-norm
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Analysis.Complex.ReImTopology.Complex use IsOpenMap-im, IsOpenMap-re
+  pub from mathlib.Basic.Complex.Basic.Complex use ext_iff, mul-im, mul-re
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use const-add
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
+  pub from mathlib.Topology.Continuous.Continuous use const, id', tendsto
+  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Analytic.Linear.ContinuousLinearMap use analytic_at
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      id, smul_right
+mod Convex where
+  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_preconnected
+  pub from mathlib.Analysis.Normed.Module.Convex.Convex use ball
+pub mod DiffContOnCl where
+  pub from mathlib.Analysis.Calculus.DiffContOnCl.DiffContOnCl use
+      ContinuousOn-ball, continuous_on, differentiable_on, mk, mono, sub-const
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use
+      Eventually-DifferentiableAt, mono
+  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_on_nhd
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, and, frequently, of_mem
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
 
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use add, mul, one, zero
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use not-Eventually
+  pub from mathlib.Order.Filter.Defs.Filter use map, mem_of_superset
+  pub from mathlib.Order.Filter.Map.Filter use image-mem-map, map_compose, map_mono
 
-mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use fold
-  pub from mathlib.Algebra.Ring.Parity.Even use neg-pow
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff, le-basis_iff, map
 
-mod NnReal where
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-mul, coe-nat_cast, coe-two, eq
-  unfoldable pub from mathlib.Analysis.Real.Sqrt.NnReal use sqrt
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use is_open_quotient_map
+  unfoldable pub from mathlib.Topology.Algebra.GroupWithZero.Homeomorph use inv₀
 
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
+mod IsCompact where
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use sphere
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMinOn
 
-mod Real where
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.Analysis.Real.Sqrt.Real use
-      abs-le-sqrt, lt-sqrt, mul_self_sqrt, sq-sqrt, sqrt-Monotone, sqrt-div, sqrt-eq-zero, sqrt-mul,
-      sqrt-mul_self_eq-abs, sqrt-one, sqrt-sq, sqrt-sq-eq-abs, sqrt_nonneg
-  pub from mathlib.Basic.NnReal.Defs.Real use coe-nnabs, nnabs
-  pub from mathlib.Basic.Real.Basic.Real use nontrivial
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
-  unfoldable pub from mathlib.Analysis.Real.Sqrt.Real use sqrt
+mod IsOpen where
+  pub from mathlib.Analysis.Analytic.ChangeOrigin.IsOpen use analytic_at
+  pub from mathlib.Topology.Constructions.IsOpen use
+      IsOpenEmbedding-subtype_val, IsOpenMap-Subtype-val
+  pub from mathlib.Topology.Neighborhoods.IsOpen use Eventually-mem, iff_mem-nhds, mem-nhds
+
+mod IsOpenMap where
+  pub from mathlib.Topology.Defs.Basic.IsOpenMap use fold, «unfold»
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use comp
+
+mod IsOpenQuotientMap where
+  pub from mathlib.Topology.Defs.Basic.IsOpenQuotientMap use mk
+  pub from mathlib.Topology.Maps.OpenQuotient.IsOpenQuotientMap use comp
+
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.ProperSpace.Lemmas.Metric use exists_IsLocalMin-mem-ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      IsOpen-ball, IsOpen-iff, ball-mem-nhds, ball-subset-ball, ball-subset-closed_ball,
+      closed_ball-subset-closed_ball, mem-ball, mem-ball_self, mem-closed_ball_self,
+      ne_of_mem-sphere, nhds-basis-ball, nhds-basis-closed_ball, sphere-subset-closed_ball
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree, nat_degree-X-pow
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use nat_degree-eq-zero
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval-C, eval-X, eval-pow
+  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use funext
+  pub from mathlib.Topology.Algebra.Polynomial.Polynomial use Continuous-aeval
+  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval, aeval_equiv, eval₂_alg_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval₂_ring_hom'
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use range-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem, subset-univ
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image_mono
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, singleton, univ
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Root where
-  pub from mathlib.Analysis.Normed.Group.Basic use norm_nonneg
+pub mod DiffContOnCl where
+  -- If the modulus of a holomorphic function `f` is bounded below by `ε` on a circle, then its
+  -- range contains a disk of radius `ε / # 2`.
+  pub ball-subset-image-closed_ball :
+      {f : ℂ → ℂ} {z₀ : ℂ} {ε r : ℝ} (h : DiffContOnCl ℂ f (ball z₀ r)) (hr : 𝟘 < r)
+      (hf : (z : ℂ) → z ∈ sphere z₀ r → ε ≤ ‖ f z - f z₀ ‖) (hz₀ : ∃ᶠ (𝓝 z₀) λ z. f z ≢ᵖ f z₀)
+      → ball (f z₀) (ε / # 2) ⊆ f '' closed_ball z₀ r
+  unfolding Set.Subsetᵖ ball closed_ball ◌≤ᵖ◌
+  ball-subset-image-closed_ball {f} {z₀} {ε} {r} h hr hf hz₀ = Set.Subset.fold λ v hv.
+      let h1 = sub-const h v in
+      let h2 : ContinuousOn (λ z. ‖ f z - v ‖) (closed_ball z₀ r) =
+        rw (← closure-ball z₀ (Ne.symm (ne_of_lt hr)))
+          (Continuous.comp-ContinuousOn continuous-norm (continuous_on h1)) in
+      let h5 : ‖ f z₀ - v ‖ < ε / # 2 =
+        rw (← dist-eq-norm (f z₀) v, dist_comm (f z₀) v) (Metric.mem-ball.0 hv) in
+      let h4 : (z : ℂ) → z ∈ sphere z₀ r → ε / # 2 ≤ ‖ f z - v ‖ = λ z hz.
+        linarith
+          (over_field ℝ
+            ⨾ hf z hz
+            ⨾ mem-ball_iff_norm.0 hv
+            ⨾ norm-sub-sub-norm-sub-le-norm-sub (f z) v (f z₀))
+          (reify terms) found tt in
+      obtain
+        (Metric.exists_IsLocalMin-mem-ball h2 (Metric.mem-closed_ball_self (le_of_lt hr))
+          λ z hz. lt_of_lt_of_le h5 (h4 z hz))
+        λ z (hz1, hz2).
+          let e : f z - v ≡ 𝟘 =
+            Or.resolve_left
+              (Complex.Eventually-eq-or-eq-zero_of_IsLocalMin-norm
+                (DifferentiableOn.Eventually-DifferentiableAt (differentiable_on h1)
+                  (IsOpen.mem-nhds Metric.IsOpen-ball hz1))
+                hz2)
+              λ key.
+                let h9 =
+                  AnalyticOnNhd.EqOn-of_IsPreconnected_of_Frequently-eq
+                    (DifferentiableOn.analytic_on_nhd (differentiable_on h1) Metric.IsOpen-ball)
+                    AnalyticOnNhd.const (Convex.is_preconnected (Convex.ball z₀ r)) hz1
+                    (Eventually.frequently (Eventually.Filter-mono nhds_within-le-nhds key)) in
+                let h10 = EqOn.unfold h9 z₀ (Metric.mem-ball_self hr) in
+                Filter.not-Eventually.1 hz₀
+                  unfold Eventuallyᵖ in
+                    Filter.mem_of_superset (Metric.ball-mem-nhds z₀ hr) (
+                      Set.Subset.fold λ x hx.
+                        unfold Set ◌∈ᵖ◌ in
+                        in_eq (sub_left_inj.0 (EqOn.unfold h9 x hx ∙ sym h10))) in
+          unfold Set Set.image ◌∈ᵖ◌ in
+          in_ex z (
+            in_and (Set.Subset.unfold Metric.ball-subset-closed_ball z hz1)
+              (in_eq (sub-eq-zero.0 e)))
+
+pub mod AnalyticAt where
+  -- A function `f : ℂ → ℂ` which is analytic at a point `z₀` is either constant in a neighborhood
+  -- of `z₀`, or behaves locally like an open function (in the sense that the image of every
+  -- neighborhood of `z₀` is a neighborhood of `f z₀`, as in `IsOpenMap.iff_nhds-le`). For a
+  -- function `f : E → ℂ` the same result holds, see
+  -- `AnalyticAt.Eventually-constant_or-nhds-le-map-nhds`.
+  pub Eventually-constant_or-nhds-le-map-nhds_aux : {f : ℂ → ℂ} {z₀ : ℂ} (hf : AnalyticAt ℂ f z₀)
+      → ∀ᶠ (𝓝 z₀) (λ z. f z ≡ᵖ f z₀) ∨₁ 𝓝 (f z₀) ≤ Filter.map f (𝓝 z₀)
+  Eventually-constant_or-nhds-le-map-nhds_aux {f} {z₀} hf = or_iff_not_imp_left.1 λ h.
+      (Filter.HasBasis.le-basis_iff Metric.nhds-basis-ball
+          (Filter.HasBasis.map f Metric.nhds-basis-closed_ball)).1
+        λ R hR.
+          obtain
+            ((Filter.HasBasis.Eventually-iff Metric.nhds-basis-closed_ball).0 (
+              Eventually.and
+                (IsOpen.Eventually-mem (IsOpen.analytic_at ℂ f)
+                  (rw (Set.mem-of_pred-eq {α = ℂ} {x = z₀}) hf))
+                (Eventually.nhds_within_iff.0
+                  (Or.resolve_left (Eventually-eq-or-Eventually-ne hf const) h))))
+            λ ρ hh.
+              main h ρ hh.0
+                (AnalyticOnNhd.fold
+                  λ z hz. rw (Set.mem-of_pred-eq {α = ℂ} {x = z}) at (hh.1 z hz ⬝₀))
+                (λ z hz hne. dec ((hh.1 z hz ⬝₁) ⬝ Set.mem-compl-singleton_iff.1 hne)) R hR
+    where
+      sub : {s t : Set ℂ} → s ⊆ t → (z : ℂ) → z ∈ s → z ∈ t
+      sub {t} e = Set.Subset.unfold {s₂ = t} unfold ◌≤ᵖ◌ in e
+
+      main :
+          ¬ ∀ᶠ (𝓝 z₀) (λ z. f z ≡ᵖ f z₀)
+          → (ρ : ℝ) → 𝟘 < ρ
+          → AnalyticOnNhd ℂ f (closed_ball z₀ ρ)
+          → ((z : ℂ) → z ∈ closed_ball z₀ ρ → z ≢ z₀ → f z ≢ f z₀)
+          → (R : ℝ) → 𝟘 < R
+          → ∃ λ (ε : ℝ). 𝟘 < ε × ball (f z₀) ε ⊆ f '' closed_ball z₀ R
+      main h ρ hρ h3 h4 R hR =
+          let r = ρ ⊓ R in
+          let hr : 𝟘 < r = lt-inf_iff.1 (hρ, hR) in
+          let h6 : DiffContOnCl ℂ f (ball z₀ r) =
+            DiffContOnCl.mono
+              (DiffContOnCl.mk
+                (DifferentiableOn.mono (AnalyticOnNhd.differentiable_on h3)
+                  Metric.ball-subset-closed_ball)
+                (rw (closure-ball z₀ (Ne.symm (ne_of_lt hρ))) (AnalyticOnNhd.continuous_on h3)))
+              (Metric.ball-subset-ball inf-le_left) in
+          let h9 : ContinuousOn (λ x. ‖ f x - f z₀ ‖) (sphere z₀ r) =
+            Continuous.comp-ContinuousOn continuous-norm (
+              ContinuousOn.mono (DiffContOnCl.ContinuousOn-ball (DiffContOnCl.sub-const h6 (f z₀)))
+                Metric.sphere-subset-closed_ball) in
+          obtain
+            (IsCompact.exists_IsMinOn (IsCompact.sphere z₀ r)
+              (NormedSpace.sphere-Nonempty.1 (le_of_lt hr)) h9)
+            λ x hx.
+              let A : ball (f z₀) (‖ f x - f z₀ ‖ / # 2) ⊆ f '' closed_ball z₀ r =
+                DiffContOnCl.ball-subset-image-closed_ball h6 hr (IsMinOn.iff.0 hx.1)
+                  (Filter.not-Eventually.0 h) in
+              let B : f '' closed_ball z₀ r ⊆ f '' closed_ball z₀ R =
+                Set.image_mono (Metric.closed_ball-subset-closed_ball inf-le_right) in
+              ∣ (‖ f x - f z₀ ‖ / # 2,
+                (half-pos (norm-sub-pos_iff.1 (
+                    h4 x
+                      (sub (Metric.closed_ball-subset-closed_ball inf-le_left) x
+                        (sub Metric.sphere-subset-closed_ball x hx.0))
+                      (Metric.ne_of_mem-sphere hx.0 (Ne.symm (ne_of_lt hr))))),
+                unfold ◌≤ᵖ◌ in Set.Subset.fold λ z hz. sub B z (sub A z hz))) ∣₁
+
+  -- The *open mapping theorem* for holomorphic functions, local version: if a function `g : E → ℂ`
+  -- is analytic at a point `z₀`, then either it is constant in a neighborhood of `z₀`, or it maps
+  -- every neighborhood of `z₀` to a neighborhood of `g z₀`. For the particular case of a
+  -- holomorphic function on `ℂ`, see `Eventually-constant_or-nhds-le-map-nhds_aux`.
+  pub Eventually-constant_or-nhds-le-map-nhds {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {g : E → ℂ}
+      {z₀ : E} (hg : AnalyticAt ℂ g z₀)
+      → ∀ᶠ (𝓝 z₀) (λ z. g z ≡ᵖ g z₀) ∨₁ 𝓝 (g z₀) ≤ Filter.map g (𝓝 z₀)
+  unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right DFunLike.coe
+  Eventually-constant_or-nhds-le-map-nhds {E} {g} {z₀} hg =
+      obtain (Metric.IsOpen-iff.0 (IsOpen.analytic_at ℂ g) z₀ unfold Set ◌∈ᵖ◌ in hg) λ r (hr, q).
+        by_em ((w : E) → ‖ w ‖ ≡ 𝟙 → ∀ᶠ (𝓝 𝟘) λ (t : ℂ). g (z₀ + t • w) ≡ᵖ g (z₀ + (𝟘 {α = ℂ}) • w))
+          (λ h. or_inl (
+            Eventually.of_mem (Metric.ball-mem-nhds z₀ hr) λ z hz.
+              or_elim (eq-or-ne z z₀) (λ e. in_eq (ap g e))
+                λ n.
+                  K r hr q h z hz _ (Complex.norm_real _ ∙ norm-norm (z - z₀))
+                    λ e. n (sub-eq-zero.0 (norm-eq-zero.0 e))))
+          λ h. or_inr (
+            obtain (not_forall.0 h) λ w n.
+              let hw : ‖ w ‖ ≡ 𝟙 = suppose_not λ a. n λ b. absurd (a b) in
+              let c : Continuous (λ (t : ℂ). z₀ + t • w) =
+                Continuous.const-add (Continuous.fun-smul Continuous.id' Continuous.const) z₀ in
+              let k : Filter.map (λ (t : ℂ). z₀ + t • w) (𝓝 𝟘) ≤ 𝓝 (z₀ + (𝟘 {α = ℂ}) • w) =
+                unfold Tendstoᵖ in Continuous.tendsto c 𝟘 in
+              le_trans
+                (subst (λ x. 𝓝 x ≤ Filter.map (λ (t : ℂ). g (z₀ + t • w)) (𝓝 𝟘)) (e0 w)
+                  (Or.resolve_left
+                    (Eventually-constant_or-nhds-le-map-nhds_aux
+                      (AnalyticOnNhd.unfold (h1 r q w hw) 𝟘 (Metric.mem-ball_self hr)))
+                    λ b. n λ _. b))
+                (subst (λ F. F ≤ Filter.map g (𝓝 z₀)) (fun_ext⁻ Filter.map_compose (𝓝 𝟘))
+                  (Monotone.unfold Filter.map_mono _ _
+                    (subst (λ x. Filter.map (λ (t : ℂ). z₀ + t • w) (𝓝 𝟘) ≤ 𝓝 x) (z1 w) k))))
+    where
+      z1 : (w : E) → z₀ + (𝟘 {α = ℂ}) • w ≡ z₀
+      z1 w = ap (λ x. z₀ + x) (zero-smul ℂ w) ∙ add-zero z₀
+
+      e0 : (w : E) → g (z₀ + (𝟘 {α = ℂ}) • w) ≡ g z₀
+      e0 w = ap g (z1 w)
+
+      z0 : (w : E) → z₀ + (𝟘 {α = ℂ}) • w ≡ z₀
+      z0 w = ap (λ x. z₀ + x) (zero-smul ℂ w) ∙ add-zero z₀
+
+      h1 : (r : ℝ)
+          → ball z₀ r ⊆ set_of (λ (x : E). AnalyticAtᵖ ℂ g x)
+          → (w : E) → ‖ w ‖ ≡ 𝟙
+          → AnalyticOnNhd ℂ (λ (t : ℂ). g (z₀ + t • w)) (ball 𝟘 r)
+      h1 r q w hw = AnalyticOnNhd.fold λ t ht.
+          comp {g = g}
+            (let m : z₀ + t • w ∈ set_of (λ (x : E). AnalyticAtᵖ ℂ g x) =
+                Set.mem_of_subset_of_mem q (
+                  Metric.mem-ball.1 (
+                    subst (λ x. x < r)
+                      (sym (
+                        dist_self_add_left (t • w) z₀
+                        ∙ norm-smul t w
+                        ∙ ap (λ x. ‖ t ‖ * x) hw
+                        ∙ mul-one ‖ t ‖
+                        ∙ sym (dist-zero_right t)))
+                      (Metric.mem-ball.0 ht))) in
+              unfold Set ◌∈ᵖ◌ in m)
+            (add const (
+              ContinuousLinearMap.analytic_at
+                (ContinuousLinearMap.smul_right (ContinuousLinearMap.id ℂ ℂ) w) t))
+
+      K : (r : ℝ)
+          → 𝟘 < r
+          → ball z₀ r ⊆ set_of (λ (x : E). AnalyticAtᵖ ℂ g x)
+          → ((w : E) → ‖ w ‖ ≡ 𝟙 → ∀ᶠ (𝓝 𝟘) λ (t : ℂ). g (z₀ + t • w) ≡ᵖ g (z₀ + (𝟘 {α = ℂ}) • w))
+          → (z : E) → z ∈ ball z₀ r
+          → (c : ℂ) → ‖ c ‖ ≡ ‖ z - z₀ ‖
+          → ‖ z - z₀ ‖ ≢ 𝟘
+          → El (g z ≡ᵖ g z₀)
+      K r hr q h z hz c ec d =
+          let hw : ‖ c ⁻¹ • (z - z₀) ‖ ≡ 𝟙 =
+            norm-smul (c ⁻¹) (z - z₀)
+            ∙ ap (λ x. x * ‖ z - z₀ ‖) (norm-inv c ∙ ap (λ x. x ⁻¹) ec)
+            ∙ inv-mul_cancel₀ d in
+          let u =
+            AnalyticOnNhd.EqOn-of_IsPreconnected_of_EventuallyEq (h1 r q (c ⁻¹ • (z - z₀)) hw)
+              AnalyticOnNhd.const (Convex.is_preconnected (Convex.ball 𝟘 r))
+              (Metric.mem-ball_self hr) unfold EventuallyEqᵖ in h (c ⁻¹ • (z - z₀)) hw in
+          let ez : z₀ + c • (c ⁻¹ • (z - z₀)) ≡ z =
+            ap (λ x. z₀ + x)
+              (smul-smul c (c ⁻¹) (z - z₀)
+                ∙ ap {A = ℂ} (λ x. x • (z - z₀))
+                    (mul-inv_cancel₀ λ e. d (sym ec ∙ norm-eq-zero.1 e))
+                ∙ one-smul ℂ (z - z₀))
+            ∙ add-sub_cancel z₀ z in
+          in_eq (
+            sym (ap g ez)
+            ∙ EqOn.unfold u c (
+                Metric.mem-ball.1 (
+                  subst (λ x. x < r) (sym (dist-zero_right c ∙ ec ∙ sym (dist-eq-norm z z₀)))
+                    (Metric.mem-ball.0 hz)))
+            ∙ e0 (c ⁻¹ • (z - z₀)))
+
+pub mod AnalyticOnNhd where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ where
+    -- The *open mapping theorem* for holomorphic functions, global version: if a function
+    -- `g : E → ℂ` is analytic on a connected set `U`, then either it is constant on `U`, or it is
+    -- open on `U` (in the sense that it maps any open set contained in `U` to an open set in `ℂ`).
+    pub is_constant_or-IsOpen :
+        {U : Set E} {g : E → ℂ} (hg : AnalyticOnNhd ℂ g U) (hU : IsPreconnected U)
+        → ∃ (λ (w : ℂ). (z : E) → z ∈ U → g z ≡ w)
+          ∨₁ ((s : Set E) → s ⊆ U → IsOpen s → IsOpen (g '' s))
+    unfolding EqOnᵖ EventuallyEqᵖ Set.image ◌≤ᵖ◌
+    is_constant_or-IsOpen {U} {g} hg hU =
+        by_em (∃ λ (z₀ : E). z₀ ∈ U × ∀ᶠ (𝓝 z₀) λ z. g z ≡ᵖ g z₀)
+          (λ h. obtain h λ z₀ (hz₀, h'').
+            or_inl (∣ (g z₀, dec (EqOn-of_IsPreconnected_of_EventuallyEq hg const hU hz₀ h'')) ∣₁))
+          λ h. or_inr λ s hs1 hs2. IsOpen.iff_mem-nhds.1 λ z a.
+            obtain {P = λ w. w ∈ s × g w ≡ z} (dec unfold Set ◌∈ᵖ◌ in a) λ (w : E) (hw1, right).
+              rw (← right) (
+                Or.resolve_left
+                  (AnalyticAt.Eventually-constant_or-nhds-le-map-nhds
+                    (AnalyticOnNhd.unfold hg w (Set.Subset.unfold hs1 w hw1)))
+                  ((simp (not_exists, not-and) at h) w (Set.Subset.unfold hs1 w hw1))
+                ⬝ (g '' s)
+                ⬝ Filter.image-mem-map (IsOpen.mem-nhds hs2 hw1))
+
+    pub is_constant_or-IsOpenMap : {g : E → ℂ} (hg : AnalyticOnNhd ℂ g Set.univ)
+        → ∃ (λ (w : ℂ). (z : E) → g z ≡ w) ∨₁ IsOpenMap g
+    unfolding Set Set.univ ◌∈ᵖ◌
+    is_constant_or-IsOpenMap hg =
+        or_elim
+          (is_constant_or-IsOpen hg (
+            IsPreconnected.univ
+              ⦃i = mathlib.Topology.Connected.Basic.ConnectedSpace-to_preconnected_space⦄))
+          (λ h. or_inl (∥∥₁_map h λ (w, e). (w, λ z. e z in_true)))
+          λ h. or_inr (IsOpenMap.fold λ U. h U (Set.subset-univ U))
+
+  mod _ {f : ℂ → ℂ} {U : Set ℂ} {c₀ : ℝ} (h₁f : AnalyticOnNhd ℂ f U) where
+    mod _ (h₂f : (x : ℂ) → x ∈ U → (f x).re ≡ c₀) (h₁U : IsOpen U) (h₂U : IsConnected U) where
+      -- ## Holomorphic Functions with Constant Real or Imaginary Part
+
+      -- Corollary to the open mapping theorem: A holomorphic function whose real part is constant
+      -- is itself constant.
+      pub eq-const_of_re-eq-const : ∃ λ (c : ℂ). (x : ℂ) → x ∈ U → f x ≡ c
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      eq-const_of_re-eq-const = obtain (Set.Nonempty.unfold (IsConnected.nonempty h₂U)) λ z h.
+          or_elim (is_constant_or-IsOpen h₁f (IsConnected.is_preconnected h₂U)) (λ c. c)
+            λ o. absurd (
+              not-IsOpen-singleton c₀ (
+                rw
+                  (Set.ext {a = (λ s. s.re) '' (f '' U)} {b = ｛ c₀ ｝ˢ} λ y.
+                    simp (Set.mem-image, exists_exists_and-eq-and, Set.mem-singleton_iff, ∥∥₁_congr)
+                      (λ m. obtain m λ x (q, d). sym d ∙ h₂f x q,
+                        λ m. ∣ (z, (h, h₂f z h ∙ sym m)) ∣₁))
+                  at
+                  (IsOpenMap.unfold Complex.IsOpenMap-re _ (o U (Set.Subset.fold λ _ a. a) h₁U))))
+
+      -- Corollary to the open mapping theorem: A holomorphic function whose real part is constant
+      -- is itself constant.
+      pub eq-re-add-const-mul-I_of_re-eq-const :
+          ∃ λ (c : ℝ). (x : ℂ) → x ∈ U → f x ≡ ↑ℂ c₀ + ↑ℂ c * Complex.I
+      unfolding Complex.I Complex.add
+      eq-re-add-const-mul-I_of_re-eq-const = obtain eq-const_of_re-eq-const λ cc hcc. ∣ (cc.im,
+          λ x a.
+            simp (hcc x a, Complex.ext_iff, Complex.mul-re, Complex.mul-im, mul-zero {M₀ = ℝ} _,
+                mul-one {M = ℝ} _, sub_self {G = ℝ} _, add-zero {M = ℝ} _, zero-add {M = ℝ} _)
+              (rw (hcc x a) at (h₂f x a), refl)) ∣₁
+
+    mod _ (h₂f : (x : ℂ) → x ∈ U → (f x).im ≡ c₀) (h₁U : IsOpen U) (h₂U : IsConnected U) where
+      -- Corollary to the open mapping theorem: A holomorphic function whose imaginary part is
+      -- constant is itself constant.
+      pub eq-const_of_im-eq-const : ∃ λ (c : ℂ). (x : ℂ) → x ∈ U → f x ≡ c
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      eq-const_of_im-eq-const = obtain (Set.Nonempty.unfold (IsConnected.nonempty h₂U)) λ z h.
+          or_elim (is_constant_or-IsOpen h₁f (IsConnected.is_preconnected h₂U)) (λ c. c)
+            λ o. absurd (
+              not-IsOpen-singleton c₀ (
+                rw
+                  (Set.ext {a = (λ s. s.im) '' (f '' U)} {b = ｛ c₀ ｝ˢ} λ y.
+                    simp (Set.mem-image, exists_exists_and-eq-and, Set.mem-singleton_iff, ∥∥₁_congr)
+                      (λ m. obtain m λ x (q, d). sym d ∙ h₂f x q,
+                        λ m. ∣ (z, (h, h₂f z h ∙ sym m)) ∣₁))
+                  at
+                  (IsOpenMap.unfold Complex.IsOpenMap-im _ (o U (Set.Subset.fold λ _ a. a) h₁U))))
+
+      -- Corollary to the open mapping theorem: A holomorphic function whose imaginary part is
+      -- constant is itself constant.
+      pub eq-const-add-im-mul-I_of_re-eq-const :
+          ∃ λ (c : ℝ). (x : ℂ) → x ∈ U → f x ≡ ↑ℂ c + ↑ℂ c₀ * Complex.I
+      unfolding Complex.I Complex.add
+      eq-const-add-im-mul-I_of_re-eq-const = obtain eq-const_of_im-eq-const λ cc hcc. ∣ (cc.re,
+          λ x a.
+            simp (hcc x a, Complex.ext_iff, Complex.mul-re, Complex.mul-im, mul-zero {M₀ = ℝ} _,
+                mul-one {M = ℝ} _, sub_self {G = ℝ} _, add-zero {M = ℝ} _, zero-add {M = ℝ} _)
+              (refl, rw (hcc x a) at (h₂f x a))) ∣₁
+
+-- ## Holomorphic Functions as Open Quotient Maps
+
+pub mod Polynomial where
+  pub C-eq-or-IsOpenQuotientMap-eval :
+      (p : ℂ [X]) → ∃ (λ (x : ℂ). 𝐂 x ≡ p) ∨₁ IsOpenQuotientMap λ (x : ℂ). eval x p
+  unfolding Algebra.of_id DFunLike.coe aeval aeval_equiv eval eval₂_alg_hom eval₂_ring_hom'
+      RingHomClass.to_ring_hom
+  C-eq-or-IsOpenQuotientMap-eval p = by_em (∃ λ (x : ℂ). 𝐂 x ≡ p) or_inl λ h. or_inr (
+      IsOpenQuotientMap.mk (IsAlgClosed.eval-Surjective λ d. h (nat_degree-eq-zero.0 d))
+        (Continuous-aeval p)
+        (or_elim (AnalyticOnNhd.is_constant_or-IsOpenMap (AnalyticOnNhd.eval-Polynomial p))
+          (λ h'. absurd (h (obtain h' λ x eq. ∣ (x, funext λ r. eval-C ∙ sym (eq r)) ∣₁)))
+          λ hp. hp))
+
+  pub IsOpenQuotientMap-eval :
+      (p : ℂ [X]) (hp : nat_degree p ≢ 0) → IsOpenQuotientMap λ (x : ℂ). eval x p
+  IsOpenQuotientMap-eval p hp =
+      or_elim (C-eq-or-IsOpenQuotientMap-eval p) (λ e. absurd (hp (nat_degree-eq-zero.1 e))) λ q. q
 
 pub mod Complex where
-  instance unfoldable pub has_norm : Norm ℂ
-  has_norm = record { norm = λ z. √ (⟦ norm_sq ⟧ z) }
+  pub IsOpenQuotientMap-pow : (n : ℕ) ⦃nzn : NeZero n⦄ → IsOpenQuotientMap λ (x : ℂ). x ^ n
+  IsOpenQuotientMap-pow n =
+      via (Polynomial.IsOpenQuotientMap-eval (𝐗 ^ n) (rw Polynomial.nat_degree-X-pow (NeZero.ne n)))
+        (simp (Polynomial.eval-pow, Polynomial.eval-X))
 
-  pub norm_def : (z : ℂ) → ‖ z ‖ ≡ √ (⟦ norm_sq ⟧ z)
-  unfolding has_norm Real.sqrt norm
-  norm_def z = refl
-
-  pub norm-mul_self_eq-norm_sq : (z : ℂ) → ‖ z ‖ * ‖ z ‖ ≡ ⟦ norm_sq ⟧ z
-  unfolding has_norm norm_sq Cut.add Cut.mul DFunLike.coe field
-      mathlib.Base.Real.Cut.Real.ordered_field reals.Dedekind.RealField.ℝ_field norm
-  norm-mul_self_eq-norm_sq z = search (norm_sq_nonneg, Real.mul_self_sqrt)
-
-  pub norm_nonneg : (z : ℂ) → 𝟘 ≤ ‖ z ‖
-  unfolding has_norm norm
-  norm_nonneg z = Real.sqrt_nonneg _
-
-  pub normed_add_comm_group-norm_nonneg : (z : ℂ) → 𝟘 ≤ Norm-norm z
-  unfolding norm
-  normed_add_comm_group-norm_nonneg = norm_nonneg
-
-  pub abs-re-le-norm : (z : ℂ) → ∣ z.re ∣ ≤ ‖ z ‖
-  abs-re-le-norm z = (mul_self_le-mul_self_iff (abs_nonneg z.re) (norm_nonneg z)).1 (
-      subst (λ x. x ≤ ‖ z ‖ * ‖ z ‖) (sym (abs-mul-abs_self z.re))
-        (subst (λ x. z.re * z.re ≤ x) (sym (norm-mul_self_eq-norm_sq z)) (re-sq-le-norm_sq z)))
-
-  pub re-le-norm : (z : ℂ) → z.re ≤ ‖ z ‖
-  re-le-norm z = (abs-le.0 (abs-re-le-norm z)).1
-
-  pub norm-add-le' : (z w : ℂ) → ‖ z + w ‖ ≤ ‖ z ‖ + ‖ w ‖
-  norm-add-le' z w =
-      let e : ‖ z * ⟦ conj ℂ ⟧ w ‖ ≡ ‖ z ‖ * ‖ w ‖ =
-        norm_def (z * ⟦ conj ℂ ⟧ w)
-        ∙ ap Real.sqrt (norm_sq-mul z (⟦ conj ℂ ⟧ w) ∙ ap (λ y. ⟦ norm_sq ⟧ z * y) (norm_sq-conj w))
-        ∙ Real.sqrt-mul (norm_sq_nonneg z) (⟦ norm_sq ⟧ w)
-        ∙ sym (ap₂ ◌*◌ (norm_def z) (norm_def w)) in
-      let X : (z * ⟦ conj ℂ ⟧ w).re ≤ ‖ z ‖ * ‖ w ‖ =
-        subst (λ r. (z * ⟦ conj ℂ ⟧ w).re ≤ r) e (re-le-norm (z * ⟦ conj ℂ ⟧ w)) in
-      let two : 𝟘 ≤ # 2 =
-        le_of_lt
-          (Positivity.pos_of_IsNat ⦃ntA = Real.nontrivial⦄ (NormNum.IsNat.of_nat ℝ refl) refl) in
-      let H =
-        add-le-add (le_refl (⟦ norm_sq ⟧ z + ⟦ norm_sq ⟧ w)) (mul-le-mul_of_nonneg_left X two) in
-      let eq_l = norm-mul_self_eq-norm_sq _ ∙ norm_sq-add z w in
-      let eq_r : (‖ z ‖ + ‖ w ‖) * (‖ z ‖ + ‖ w ‖)
-          ≡ ⟦ norm_sq ⟧ z + ⟦ norm_sq ⟧ w + # 2 * (‖ z ‖ * ‖ w ‖) =
-        add-mul_self_eq (‖ z ‖) (‖ w ‖)
-        ∙ ap₂ (λ p q. p + # 2 * ‖ z ‖ * ‖ w ‖ + q) (norm-mul_self_eq-norm_sq z)
-            (norm-mul_self_eq-norm_sq w)
-        ∙ add_right_comm (⟦ norm_sq ⟧ z) (# 2 * ‖ z ‖ * ‖ w ‖) (⟦ norm_sq ⟧ w)
-        ∙ ap (λ t. ⟦ norm_sq ⟧ z + ⟦ norm_sq ⟧ w + t) (mul_assoc (# 2) (‖ z ‖) (‖ w ‖)) in
-      (mul_self_le-mul_self_iff (norm_nonneg _) (add_nonneg (norm_nonneg z) (norm_nonneg w))).1 (
-        subst (λ r. r ≤ (‖ z ‖ + ‖ w ‖) * (‖ z ‖ + ‖ w ‖)) (sym eq_l)
-          (subst (λ r. ⟦ norm_sq ⟧ z + ⟦ norm_sq ⟧ w + # 2 * (z * ⟦ conj ℂ ⟧ w).re ≤ r) (sym eq_r)
-            H))
-
-  pub norm-eq-zero_iff : {z : ℂ} → ‖ z ‖ ≡ 𝟘 ↔ z ≡ 𝟘
-  unfolding has_norm Cut.zero norm
-  norm-eq-zero_iff = grind (norm_sq_nonneg, norm_sq-eq-zero, Real.sqrt-eq-zero)
-
-  pub norm-map-zero' : ‖ 𝟘ℂ ‖ ≡ 𝟘
-  norm-map-zero' = simp norm-eq-zero_iff
-
-  pub norm-neg' : (z : ℂ) → ‖ - z ‖ ≡ ‖ z ‖
-  norm-neg' z = rw (norm_def (- z), norm_def z, norm_sq-neg z)
-
-  -- The normed group with all that the norm gives by default.
-  abbrev pub normed_by_defaults : NormedAddCommGroup ℂ
-  normed_by_defaults = AddGroupNorm.to_normed_add_comm_group (
-      AddGroupNorm.mk
-        (AddGroupSeminorm.mk norm (in_eq norm-map-zero') norm-add-le' (recode norm-neg'))
-        λ x. recode (norm-eq-zero_iff {z = x}).0)
-
-  -- The open sets, the uniformity and the filter of cobounded sets (`at_infinity`), under names
-  -- that unfold only where `IsOpenᵖ`, `uniformity` or `Filter.comk` does.
-  unfoldable abbrev pub Openᵖ : Set ℂ → Ω
-  unfolding IsOpenᵖ
-  Openᵖ = normed_by_defaults.IsOpen
-
-  unfoldable abbrev pub entourages : Filter (ℂ × ℂ)
-  unfolding uniformity
-  entourages = normed_by_defaults.uniformity
-
-  unfoldable abbrev pub at_infinity : Filter ℂ
-  unfolding Filter.comk
-  at_infinity = normed_by_defaults.cobounded
-
-  -- The distance and the extended distance, under names that unfold only where `dist` or `edist`
-  -- does.
-  unfoldable abbrev pub norm_dist : ℂ → ℂ → ℝ
-  unfolding dist
-  norm_dist x y = Norm-norm (- x + y)
-
-  unfoldable abbrev pub norm_edist : ℂ → ℂ → ℝ≥0∞
-  unfolding edist
-  norm_edist x y =
-      ↑ℝ≥0∞ (NnReal.mk (Norm-norm (- x + y)) (normed_add_comm_group-norm_nonneg (- x + y)))
-
-  -- Each law is taken from `normed_by_defaults`, so that a goal shows a short term.
-  instance abbrev pub normed_add_comm_group : NormedAddCommGroup ℂ
-  normed_add_comm_group =
-      let m = normed_by_defaults in
+  pub IsOpenQuotientMap-pow-compl-zero : (n : ℕ) ⦃nzn : NeZero n⦄
+      → IsOpenQuotientMap {Y = Subtype λ (z : ℂ). z ≢ᵖ 𝟘}
+          λ (z : Subtype λ (z : ℂ). z ≢ᵖ 𝟘). (z.0 ^ n, enc (pow-ne-zero n (dec {P = z.0 ≢ 𝟘} z.1)))
+  unfolding Set Set.singleton ◌∈ᵖ◌
+  IsOpenQuotientMap-pow-compl-zero n =
+      let q = IsOpenQuotientMap-pow n in
+      let c = IsClosed.singleton.is_open_compl' in
       record {
-        to_norm = has_norm;
-        to_add_comm_group = add_comm_group;
-        to_metric_space = record {
-          to_pseudo_metric_space = record {
-            to_dist = record { dist = λ x y. norm_dist x y };
-            dist_self' = unfold dist norm in m.dist_self';
-            dist_comm' = unfold dist norm in m.dist_comm';
-            dist_triangle' = unfold dist norm in m.dist_triangle';
-            edist = λ x y. norm_edist x y;
-            edist_dist' = unfold dist edist norm in m.edist_dist';
-            to_uniform_space = record {
-              to_topological_space = record {
-                IsOpen = Openᵖ;
-                is_open_univ' = unfold Openᵖ in m.is_open_univ';
-                is_open_inter' = unfold Openᵖ in m.is_open_inter';
-                is_open_s_union' = unfold Openᵖ in m.is_open_s_union';
-              };
-              uniformity = entourages;
-              symm' = unfold entourages in m.symm';
-              comp' = unfold entourages in m.comp';
-              nhds_eq_comap_uniformity' = unfold Openᵖ entourages in m.nhds_eq_comap_uniformity';
-            };
-            uniformity_dist' = unfold dist entourages norm in m.uniformity_dist';
-            to_bornology = record {
-              cobounded = at_infinity;
-              le_cofinite' = unfold at_infinity in m.le_cofinite';
-            };
-            cobounded_sets' = unfold at_infinity dist norm in m.cobounded_sets';
-          };
-          eq_of_dist_eq_zero' = unfold dist norm in m.eq_of_dist_eq_zero';
-        };
-        dist_eq' = unfold dist norm in m.dist_eq';
+        surjective' = Surjective.fold λ z. obtain (Surjective.unfold q.surjective' z.0) λ w h.
+            ∣ ((w,
+                in_all λ a. z.1 ⬝ via (sym (rw (out_eq a) at h)) (simp (zero-pow (NeZero.ne n)))),
+              Subtype.ext h) ∣₁;
+        continuous' =
+            Continuous.Subtype-mk (Continuous.fun-pow continuous-Subtype-val n)
+              λ x. enc (pow-ne-zero {a = x.0} n (dec x.1));
+        is_open_map' =
+            (IsOpenEmbedding.IsOpenMap-iff (IsOpen.IsOpenEmbedding-subtype_val c)).1
+              (IsOpenMap.comp q.is_open_map' (IsOpen.IsOpenMap-Subtype-val c));
       }
 
-  pub norm-mul : (z w : ℂ) → ‖ z * w ‖ ≡ ‖ z ‖ * ‖ w ‖
-  norm-mul z w = rw (norm_def (z * w), norm_def z, norm_def w, norm_sq-mul z w,
-      Real.sqrt-mul (norm_sq_nonneg z) (⟦ norm_sq ⟧ w))
-
-  pub norm-div : (z w : ℂ) → ‖ z / w ‖ ≡ ‖ z ‖ / ‖ w ‖
-  norm-div z w = rw (norm_def (z / w), norm_def z, norm_def w, norm_sq-div z w,
-      Real.sqrt-div (norm_sq_nonneg z) (⟦ norm_sq ⟧ w))
-
-  instance pub is_absolute_value_norm : IsAbsoluteValue λ (x : ℂ). ‖ x ‖
-  is_absolute_value_norm =
-      IsAbsoluteValue.intro norm_nonneg (λ x. norm-eq-zero_iff) norm-add-le norm-mul
-
-  pub norm-pow : (z : ℂ) (n : ℕ) → ‖ z ^ n ‖ ≡ ‖ z ‖ ^ n
-  unfolding AbsoluteValue.to_monoid_with_zero_hom DFunLike.coe IsAbsoluteValue.abv_hom
-      IsAbsoluteValue.to_absolute_value NnReal.to_real Real.sqrt
-  norm-pow z n = map-pow (IsAbsoluteValue.abv_hom (λ x. ‖ x ‖) ⦃h = is_absolute_value_norm⦄) z n
-
-  pub norm-zpow : (z : ℂ) (n : ℤ) → ‖ z ^ n ‖ ≡ ‖ z ‖ ^ n
-  unfolding AbsoluteValue.to_monoid_with_zero_hom DFunLike.coe IsAbsoluteValue.abv_hom
-      IsAbsoluteValue.to_absolute_value NnReal.sqrt NnReal.to_real
-  norm-zpow z n = map-zpow₀ (IsAbsoluteValue.abv_hom λ (x : ℂ). ‖ x ‖) z n
-
-  pub norm-prod {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → ℂ) → ‖ ∏∈ s f ‖ ≡ ∏∈ s λ i. ‖ f i ‖
-  unfolding AbsoluteValue.to_monoid_with_zero_hom DFunLike.coe IsAbsoluteValue.abv_hom
-      IsAbsoluteValue.to_absolute_value NnReal.sqrt NnReal.to_real Real.sqrt
-  norm-prod s f = map-prod (IsAbsoluteValue.abv_hom λ (x : ℂ). ‖ x ‖) f s
-
-  pub norm-conj : (z : ℂ) → ‖ ⟦ conj ℂ ⟧ z ‖ ≡ ‖ z ‖
-  norm-conj z = simp (norm_def, norm_sq-conj)
-
-  pub norm-I : ‖ I ‖ ≡ 𝟙
-  unfolding has_norm Cut.one norm
-  norm-I = simp (norm_sq-I, Real.sqrt-one)
-
-  pub nnnorm-I : ‖ I ‖₊ ≡ 𝟙
-  unfolding has_norm NnReal NnReal.mk Real.sqrt nnnorm
-  nnnorm-I = Subtype.ext (sym (norm_def I) ∙ norm-I)
-
-  pub norm_real : (r : ℝ) → ‖ ↑ℂ r ‖ ≡ ‖ r ‖
-  norm_real r = rw (norm_def, norm_sq-of_real, Real.sqrt-mul_self_eq-abs, Real.norm-eq-abs r) refl
-
-  pub norm_of_nonneg : {r : ℝ} (h : 𝟘 ≤ r) → ‖ ↑ℂ r ‖ ≡ r
-  unfolding norm
-  norm_of_nonneg h = simp (norm_real, abs_of_nonneg)
-
-  pub nnnorm_real : (r : ℝ) → ‖ ↑ℂ r ‖₊ ≡ ‖ r ‖₊
-  unfolding NnReal.mk NnReal.to_real nnnorm norm
-  nnnorm_real r = NnReal.eq (norm_real r)
-
-  pub norm-nat_cast : (n : ℕ) → ‖ ℕ↑ {R = ℂ} n ‖ ≡ ℕ↑ n
-  norm-nat_cast n = search (norm_of_nonneg, Nat.cast_nonneg)
-
-  pub norm-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → ‖ ℕ↑ {R = ℂ} n ‖ ≡ ℕ↑ n
-  norm-of_nat n = norm-nat_cast _
-
-  pub norm-two : ‖ ℂ# 2 ‖ ≡ # 2
-  norm-two = norm-of_nat _
-
-  pub nnnorm-nat_cast : (n : ℕ) → ‖ ℕ↑ {R = ℂ} n ‖₊ ≡ ℕ↑ n
-  unfolding NnReal.mk NnReal.to_real nnnorm norm
-  nnnorm-nat_cast n = Subtype.ext (norm-nat_cast n ∙ sym (NnReal.coe-nat_cast n))
-
-  pub nnnorm-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → ‖ ℕ↑ {R = ℂ} n ‖₊ ≡ ℕ↑ n
-  nnnorm-of_nat n = nnnorm-nat_cast _
-
-  pub norm-int_cast : (n : ℤ) → ‖ ℤ↑ {R = ℂ} n ‖ ≡ ∣ ℤ↑ n ∣
-  norm-int_cast n = rw (← of_real-int_cast n, norm_real, Real.norm-eq-abs) refl
-
-  pub norm-Int_of_nonneg : {n : ℤ} (hn : 𝟘 ≤ n) → ‖ ℤ↑ {R = ℂ} n ‖ ≡ ℤ↑ n
-  norm-Int_of_nonneg {n} hn = rw (norm-int_cast n, ← Int.cast-abs {R = ℝ}, abs_of_nonneg hn)
-
-  pub norm-rat_cast : (q : ℚ) → ‖ ℚ↑ {R = ℂ} q ‖ ≡ ∣ ℚ↑ q ∣
-  unfolding norm
-  norm-rat_cast q = norm_real _
-
-  pub norm-nnrat_cast : (q : ℚ≥0) → ‖ ℚ≥0↑ {R = ℂ} q ‖ ≡ ℚ≥0↑ q
-  norm-nnrat_cast q = search (norm_of_nonneg, NnRat.cast_nonneg)
-
-  pub nnnorm-rat_cast : (q : ℚ) → ‖ ℚ↑ {R = ℂ} q ‖₊ ≡ ‖ ℚ↑ {R = ℝ} q ‖₊
-  nnnorm-rat_cast q = nnnorm_real _
-
-  pub nnnorm-nnrat_cast : (q : ℚ≥0) → ‖ ℚ≥0↑ {R = ℂ} q ‖₊ ≡ ℚ≥0↑ q
-  unfolding NnReal NnReal.mk nnnorm norm
-  nnnorm-nnrat_cast q = Subtype.ext (norm-nnrat_cast q)
-
-  pub norm_sq-eq-norm-sq : (z : ℂ) → ⟦ norm_sq ⟧ z ≡ ‖ z ‖ ^ₙ 2
-  norm_sq-eq-norm-sq z = rw (norm_def z, sq {M = ℝ}, Real.mul_self_sqrt (norm_sq_nonneg z)) refl
-
-  pub sq-norm : (z : ℂ) → ‖ z ‖ ^ₙ 2 ≡ ⟦ norm_sq ⟧ z
-  sq-norm z = grind norm_sq-eq-norm-sq
-
-  pub one-lt-norm_sq_iff : {x : ℂ} → 𝟙 < ⟦ norm_sq ⟧ x ↔ 𝟙 < ‖ x ‖
-  one-lt-norm_sq_iff {x} =
-      subst (λ t. 𝟙 < t ↔ 𝟙 < ‖ x ‖) (sym (norm_sq-eq-norm-sq x))
-        (one-lt-sq_iff₀ (Root.norm_nonneg x))
-
-  pub one-le-norm_sq_iff : {x : ℂ} → 𝟙 ≤ ⟦ norm_sq ⟧ x ↔ 𝟙 ≤ ‖ x ‖
-  one-le-norm_sq_iff {x} =
-      subst (λ t. 𝟙 ≤ t ↔ 𝟙 ≤ ‖ x ‖) (sym (norm_sq-eq-norm-sq x))
-        (one-le-sq_iff₀ (Root.norm_nonneg x))
-
-  pub sq-norm-sub-sq-re : (z : ℂ) → ‖ z ‖ ^ₙ 2 - z.re ^ₙ 2 ≡ z.im ^ₙ 2
-  sq-norm-sub-sq-re z =
-      rw (sq-norm z, norm_sq_apply z, ← sq z.re, ← sq z.im, add-sub_cancel_left) refl
-
-  pub sq-norm-sub-sq-im : (z : ℂ) → ‖ z ‖ ^ₙ 2 - z.im ^ₙ 2 ≡ z.re ^ₙ 2
-  sq-norm-sub-sq-im z = rw (← sq-norm-sub-sq-re z, sub-sub_cancel {G = ℝ}) refl
-
-  pub norm-add-mul-I : (x y : ℝ) → ‖ ↑ℂ x + ↑ℂ y * I ‖ ≡ √ (x ^ₙ 2 + y ^ₙ 2)
-  unfolding has_norm Real.sqrt norm
-  norm-add-mul-I x y = rw (← norm_sq-add-mul-I x y) refl
-
-  pub norm-eq-sqrt-sq-add-sq : (z : ℂ) → ‖ z ‖ ≡ √ (z.re ^ₙ 2 + z.im ^ₙ 2)
-  norm-eq-sqrt-sq-add-sq z = rw (norm_def z, norm_sq_apply z, sq z.re, sq z.im) refl
-
-  pub range-norm : Set.range (λ (x : ℂ). ‖ x ‖) ≡ Set.Ici 𝟘
-  unfolding Set.Ici Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  range-norm =
-      Set.Subset.antisymm (Set.range-subset_iff.1 Root.norm_nonneg)
-        (in_all₂ λ x hx. in_ex (↑ℂ x) (in_eq (norm_of_nonneg hx)))
-
-  pub range-norm_sq : Set.range ⟦ norm_sq ⟧ ≡ Set.Ici 𝟘
-  unfolding Set.Ici Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  range-norm_sq =
-      Set.Subset.antisymm (Set.range-subset_iff.1 norm_sq_nonneg)
-        (in_all₂ λ x hx. in_ex (↑ℂ (√ x)) (in_eq (norm_sq-of_real (√ x) ∙ Real.mul_self_sqrt hx)))
-
-  pub norm-le-abs-re-add-abs-im : (z : ℂ) → ‖ z ‖ ≤ ∣ z.re ∣ + ∣ z.im ∣
-  norm-le-abs-re-add-abs-im z =
-      rw (norm-mul (↑ℂ z.im) I, norm-I, mul-one {M = mathlib.Base.Real.Cut.Real}, norm_real z.re,
-          norm_real z.im, Real.norm-eq-abs z.re, Real.norm-eq-abs z.im, re-add-im z)
-        at (norm-add-le (↑ℂ z.re) (↑ℂ z.im * I))
-
-  pub abs-im-le-norm : (z : ℂ) → ∣ z.im ∣ ≤ ‖ z ‖
-  unfolding has_norm norm
-  abs-im-le-norm z =
-      Real.abs-le-sqrt
-        (rw (norm_sq_apply, ← sq z.re, ← sq z.im) (le-add_of_nonneg_left (sq_nonneg z.re)))
-
-  pub im-le-norm : (z : ℂ) → z.im ≤ ‖ z ‖
-  im-le-norm z = (abs-le.0 (abs-im-le-norm z)).1
-
-  pub abs-re-lt-norm : {z : ℂ} → ∣ z.re ∣ < ‖ z ‖ ↔ z.im ≢ 𝟘
-  abs-re-lt-norm {z} =
-      let e1 : ‖ z ‖ ≡ √ (z.re * z.re + z.im * z.im) = norm_def z ∙ ap √◌ (norm_sq_apply z) in
-      subst (λ x. ∣ z.re ∣ < x ↔ z.im ≢ 𝟘) (sym e1)
-        (Iff.trans (Real.lt-sqrt (abs_nonneg z.re)) (h (sq-abs z.re ∙ sq z.re)))
-    where
-      h : {a b c : ℝ} → a ≡ b * b → a < b * b + c * c ↔ c ≢ 𝟘
-      h {b} {c} e =
-          (λ p q.
-              let p3 : b * b < b * b + 𝟘 * 𝟘 =
-                subst (λ x. b * b < b * b + x * x) q (subst (λ x. x < b * b + c * c) e p) in
-              lt_irrefl (b * b) (rw (mul-zero 𝟘, add-zero (b * b)) at p3),
-            λ n.
-              subst (λ x. x < b * b + c * c) (sym e)
-                (or_elim (lt-or-gt_of_ne n)
-                  (λ l.
-                    let q : 𝟘 < - c = linarith (over_field ℝ ⨾ l) (reify terms) found tt in
-                    linarith (over_field ℝ ⨾ mul-pos q q) (reify terms) found tt)
-                  λ g. linarith (over_field ℝ ⨾ mul-pos g g) (reify terms) found tt))
-
-  pub abs-im-lt-norm : {z : ℂ} → ∣ z.im ∣ < ‖ z ‖ ↔ z.re ≢ 𝟘
-  abs-im-lt-norm {z} = via_iff (abs-re-lt-norm {z = z * I}) (
-      simp (mul-re, I-re, mul-zero {M₀ = ℝ} _, I-im, mul-one {M = ℝ} _, zero-sub {G = ℝ} _, abs-neg,
-        norm-mul, norm-I, mul-im, add-zero {M = ℝ} _))
-
-  pub abs-re-eq-norm : {z : ℂ} → ∣ z.re ∣ ≡ ‖ z ‖ ↔ z.im ≡ 𝟘
-  abs-re-eq-norm {z} =
-      let h : (∣ z.re ∣ ≢ ‖ z ‖) ↔ (z.im ≢ 𝟘) =
-        Iff.trans (Iff.symm (Le.le-lt_iff_ne (abs-re-le-norm z))) abs-re-lt-norm in
-      (λ e. suppose_not λ n. h.1 n e, λ e. suppose_not λ n. h.0 n e)
-
-  pub abs-im-eq-norm : {z : ℂ} → ∣ z.im ∣ ≡ ‖ z ‖ ↔ z.re ≡ 𝟘
-  abs-im-eq-norm {z} =
-      let h = Iff.trans (Iff.symm (Le.le-lt_iff_ne (abs-im-le-norm z))) abs-im-lt-norm in
-      (λ e. suppose_not λ n. h.1 n e, λ r. suppose_not λ n. h.0 n r)
-
-  pub norm-le-sqrt-two-mul-max : (z : ℂ) → ‖ z ‖ ≤ √ (# 2) * max (∣ z.re ∣) (∣ z.im ∣)
-  unfolding norm_sq DFunLike.coe
-  norm-le-sqrt-two-mul-max z =
-      rw (norm_def z, ← sq z.re, ← sq z.im)
-        (h (max (∣ z.re ∣) (∣ z.im ∣)) (le-max_of_le_left (abs_nonneg z.re)) (le-max_left _ _)
-          (le-max_right _ _))
-    where
-      h : {a b : ℝ} (m : ℝ) → 𝟘 ≤ m → ∣ a ∣ ≤ m → ∣ b ∣ ≤ m → √ (a ^ₙ 2 + b ^ₙ 2) ≤ √ (# 2) * m
-      h {a} {b} m h0 ha hb =
-          rw (← Real.sqrt-sq h0, ← Real.sqrt-mul (by_numbers (over_field ℝ) (reify terms) tt) _,
-              two-mul)
-            (Monotone.unfold Real.sqrt-Monotone _ _ (
-              add-le-add (sq-le-sq.1 (subst (λ x. ∣ a ∣ ≤ x) (sym (abs_of_nonneg h0)) ha))
-                (sq-le-sq.1 (subst (λ x. ∣ b ∣ ≤ x) (sym (abs_of_nonneg h0)) hb))))
-
-  pub abs-re-div-norm-le-one : (z : ℂ) → ∣ z.re / ‖ z ‖ ∣ ≤ 𝟙
-  abs-re-div-norm-le-one z =
-      subst (λ x. x ≤ 𝟙) (sym (abs-div z.re (‖ z ‖) ∙ ap (λ y. ∣ z.re ∣ / y) (abs-norm z)))
-        (div-le-one_of_le₀ (abs-re-le-norm z) (Root.norm_nonneg z))
-
-  pub abs-im-div-norm-le-one : (z : ℂ) → ∣ z.im / ‖ z ‖ ∣ ≤ 𝟙
-  abs-im-div-norm-le-one z =
-      subst (λ x. x ≤ 𝟙) (sym (abs-div z.im (‖ z ‖) ∙ ap (λ y. ∣ z.im ∣ / y) (abs-norm z)))
-        (div-le-one_of_le₀ (abs-im-le-norm z) (Root.norm_nonneg z))
-
-  pub dist-eq : (z w : ℂ) → dist z w ≡ ‖ z - w ‖
-  dist-eq z w = simp (dist-eq-norm {E = ℂ})
-
-  pub dist-eq-re-im : (z w : ℂ) → dist z w ≡ √ ((z.re - w.re) ^ₙ 2 + (z.im - w.im) ^ₙ 2)
-  unfolding norm_sq sub DFunLike.coe
-  dist-eq-re-im z w = rw (sq (z.re - w.re), sq (z.im - w.im), dist-eq, norm_def) refl
-
-  pub dist-mk : (x₁ y₁ x₂ y₂ : ℝ) → dist (mk x₁ y₁) (mk x₂ y₂) ≡ √ ((x₁ - x₂) ^ₙ 2 + (y₁ - y₂) ^ₙ 2)
-  dist-mk x₁ y₁ x₂ y₂ = dist-eq-re-im _ _
-
-  pub dist_of_re-eq : {z w : ℂ} (h : z.re ≡ w.re) → dist z w ≡ dist z.im w.im
-  dist_of_re-eq {z} {w} h = rw (dist-eq-re-im z w, h, sub_self {G = ℝ} w.re,
-      zero-pow {M₀ = mathlib.Base.Real.Cut.Real} two-ne-zero, zero-add {M = ℝ} ((z.im - w.im) ^ₙ 2),
-      Real.sqrt-sq-eq-abs (z.im - w.im), Real.dist-eq z.im w.im)
-
-  pub nndist_of_re-eq : {z w : ℂ} (h : z.re ≡ w.re) → nndist z w ≡ nndist z.im w.im
-  unfolding NnReal.to_real dist nndist
-  nndist_of_re-eq h = NnReal.eq (dist_of_re-eq h)
-
-  pub edist_of_re-eq : {z w : ℂ} (h : z.re ≡ w.re) → edist z w ≡ edist z.im w.im
-  edist_of_re-eq {z} {w} h =
-      edist-nndist z w ∙ ap ↑ℝ≥0∞◌ (nndist_of_re-eq h) ∙ sym (edist-nndist z.im w.im)
-
-  pub dist_of_im-eq : {z w : ℂ} (h : z.im ≡ w.im) → dist z w ≡ dist z.re w.re
-  dist_of_im-eq {z} {w} h = rw (dist-eq-re-im z w, h, sub_self {G = ℝ} w.im,
-      zero-pow {M₀ = mathlib.Base.Real.Cut.Real} two-ne-zero, add-zero {M = ℝ} ((z.re - w.re) ^ₙ 2),
-      Real.sqrt-sq-eq-abs (z.re - w.re), Real.dist-eq z.re w.re)
-
-  pub nndist_of_im-eq : {z w : ℂ} (h : z.im ≡ w.im) → nndist z w ≡ nndist z.re w.re
-  unfolding NnReal.to_real dist nndist
-  nndist_of_im-eq h = NnReal.eq (dist_of_im-eq h)
-
-  pub edist_of_im-eq : {z w : ℂ} (h : z.im ≡ w.im) → edist z w ≡ edist z.re w.re
-  edist_of_im-eq {z} {w} h =
-      edist-nndist z w ∙ ap ↑ℝ≥0∞◌ (nndist_of_im-eq h) ∙ sym (edist-nndist z.re w.re)
-
-  pub dist-conj_self : (z : ℂ) → dist (⟦ conj ℂ ⟧ z) z ≡ # 2 * ∣ z.im ∣
-  dist-conj_self z =
-      dist_of_re-eq (conj-re z)
-      ∙ ap_left dist (conj-im z)
-      ∙ dist_comm {α = ℝ} _ _
-      ∙ Real.dist-eq _ _
-      ∙ ap abs (sub-neg-eq-add _ _)
-      ∙ ap abs (sym (two-mul _))
-      ∙ abs-mul (# 2) _
-      ∙ ap_left ◌*◌ (abs_of_pos (zero-lt-two' ℝ ⦃h = NeZero.char_zero_one⦄))
-
-  pub nndist-conj_self : (z : ℂ) → nndist (⟦ conj ℂ ⟧ z) z ≡ # 2 * ⟦ Real.nnabs ⟧ z.im
-  nndist-conj_self z = NnReal.eq (
-      sym (dist-nndist {α = ℂ} _ _)
-      ∙ dist-conj_self z
-      ∙ sym (NnReal.coe-mul _ _ ∙ ap₂ ◌*◌ NnReal.coe-two (Real.coe-nnabs z.im)))
-
-  pub dist_self_conj : (z : ℂ) → dist z (⟦ conj ℂ ⟧ z) ≡ # 2 * ∣ z.im ∣
-  dist_self_conj z = dist_comm z (⟦ conj ℂ ⟧ z) ∙ dist-conj_self z
-
-  pub nndist_self_conj : (z : ℂ) → nndist z (⟦ conj ℂ ⟧ z) ≡ # 2 * ⟦ Real.nnabs ⟧ z.im
-  nndist_self_conj z = rw (nndist_comm, nndist-conj_self z)
-
-  -- ### Cauchy sequences
-
-  pub IsCauSeq-re : (f : CauSeq ℂ λ x. ‖ x ‖) → IsCauSeq abs λ n. ((⇓ f).0 n).re
-  unfolding sub
-  IsCauSeq-re f = IsCauSeq.fold λ ε ε0.
-      ∥∥₁_map (CauSeq.cauchy f ε0) λ (i, H). (i, λ j ij. lt_of_le_of_lt (abs-re-le-norm _) (H j ij))
-
-  pub IsCauSeq-im : (f : CauSeq ℂ λ x. ‖ x ‖) → IsCauSeq abs λ n. ((⇓ f).0 n).im
-  unfolding sub
-  IsCauSeq-im f = IsCauSeq.fold λ ε ε0.
-      ∥∥₁_map (CauSeq.cauchy f ε0) λ (i, H). (i, λ j ij. lt_of_le_of_lt (abs-im-le-norm _) (H j ij))
-
-  -- The real part of a complex Cauchy sequence, as a real Cauchy sequence.
-  unfoldable pub cau_seq_re : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq ℝ abs
-  unfolding CauSeq
-  cau_seq_re f = (λ n. (f.0 n).re, IsCauSeq-re f)
-
-  -- The imaginary part of a complex Cauchy sequence, as a real Cauchy sequence.
-  unfoldable pub cau_seq_im : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq ℝ abs
-  unfolding CauSeq
-  cau_seq_im f = (λ n. (f.0 n).im, IsCauSeq-im f)
-
-  pub IsCauSeq-norm : {f : ℕ → ℂ} (hf : IsCauSeq (λ x. ‖ x ‖) f) → IsCauSeq abs ((λ x. ‖ x ‖) ∘ f)
-  IsCauSeq-norm {f} hf = IsCauSeq.fold λ ε ε0.
-      ∥∥₁_map (IsCauSeq.unfold hf ε ε0)
-        λ (i, hi). (i, λ j hj. lt_of_le_of_lt (abs-norm-sub-norm-le (f j) (f i)) (hi j hj))
-
-  -- The limit of a Cauchy sequence of complex numbers.
-  unfoldable pub lim_aux : (f : CauSeq ℂ λ x. ‖ x ‖) → ℂ
-  lim_aux f = record { re = CauSeq.lim (cau_seq_re f); im = CauSeq.lim (cau_seq_im f) }
-
-  pub equiv-lim_aux : (f : CauSeq ℂ λ x. ‖ x ‖) → f ≈ CauSeq.const (λ x. ‖ x ‖) (lim_aux f)
-  unfolding CauSeq.LimZeroᵖ CauSeq.const CauSeq.of_eq cau_seq_im cau_seq_re lim_aux sub
-  equiv-lim_aux f =
-      let a = CauSeq.equiv-lim (cau_seq_re f) in
-      let b = CauSeq.equiv-lim (cau_seq_im f) in
-      dec (
-        in_all₂ λ ε ε0. obtain (out_ex (a.out ⬝ (ε / # 2) ⬝ half-pos ε0)) λ i hi.
-          obtain (out_ex (b.out ⬝ (ε / # 2) ⬝ half-pos ε0)) λ k hk. in_ex (max i k) (
-            in_all₂ λ j hj. lt_of_le_of_lt (norm-le-abs-re-add-abs-im _) (
-              h (hi ⬝ j ⬝ le_trans (le-max_left i k) hj)
-                (hk ⬝ j ⬝ le_trans (le-max_right i k) hj))))
-    where
-      h : {x y e : ℝ} → x < e / # 2 → y < e / # 2 → x + y < e
-      h p q = linarith (over_field ℝ ⨾ p ⨾ q) (reify terms) found tt
-
-  instance pub is_complete : CauSeq.IsComplete ℂ λ x. ‖ x ‖
-  is_complete = CauSeq.IsComplete.intro λ s. ∣ (lim_aux s, equiv-lim_aux s) ∣₁
-
-  pub lim-eq-lim-im-add-lim-re : (f : CauSeq ℂ λ x. ‖ x ‖)
-      → CauSeq.lim f ≡ ↑ℂ (CauSeq.lim (cau_seq_re f)) + ↑ℂ (CauSeq.lim (cau_seq_im f)) * I
-  unfolding CauSeq.const lim_aux I add
-  lim-eq-lim-im-add-lim-re f =
-      let a = CauSeq.lim (cau_seq_re f) in
-      let b = CauSeq.lim (cau_seq_im f) in
-      let L1 : b * 𝟘 - 𝟘 * 𝟙 ≡ 𝟘 = by_ring (reify terms) tt in
-      let L2 : b * 𝟙 + 𝟘 * 𝟘 ≡ b = by_ring (reify terms) tt in
-      CauSeq.lim-eq_of_equiv-const (
-        subst (λ g. f ≈ g)
-          (CauSeq.ext λ _.
-            ext (sym (ap (a +◌) (mul-re (↑ℂ b) I ∙ L1) ∙ add-zero a))
-              (sym (ap (𝟘 +◌) (mul-im (↑ℂ b) I ∙ L2) ∙ zero-add b)))
-          (equiv-lim_aux f))
-
-  pub lim-re : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq.lim (cau_seq_re f) ≡ (CauSeq.lim f).re
-  unfolding I
-  lim-re f =
-      let a : ℝ = CauSeq.lim (cau_seq_re f) in
-      let b : ℝ = CauSeq.lim (cau_seq_im f) in
-      sym (
-        ap (λ z. z.re) (lim-eq-lim-im-add-lim-re f)
-        ∙ add-re (↑ℂ a) (↑ℂ b * I)
-        ∙ ap₂ ◌+◌ refl (mul-re (↑ℂ b) I)
-        ∙ e a b)
-    where
-      e : (a b : ℝ) → a + (b * 𝟘 - 𝟘 * 𝟙) ≡ a
-      e a b = rw (mul-zero b, mul-one 𝟘, sub_self 𝟘, add-zero a)
-
-  pub lim-im : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq.lim (cau_seq_im f) ≡ (CauSeq.lim f).im
-  unfolding I
-  lim-im f =
-      let a = CauSeq.lim (cau_seq_re f) in
-      let b = CauSeq.lim (cau_seq_im f) in
-      sym (
-        ap (λ z. z.im) (lim-eq-lim-im-add-lim-re f)
-        ∙ add-im (↑ℂ a) (↑ℂ b * I)
-        ∙ ap₂ ◌+◌ refl (mul-im (↑ℂ b) I)
-        ∙ e a b)
-    where
-      e : (a b : ℝ) → 𝟘 + (b * 𝟙 + 𝟘 * 𝟘) ≡ b
-      e a b = rw (mul-one b, mul-zero 𝟘, add-zero b, zero-add b)
-
-  pub IsCauSeq-conj :
-      (f : CauSeq ℂ λ x. ‖ x ‖) → IsCauSeq (λ (x : ℂ). ‖ x ‖) λ n. ⟦ conj ℂ ⟧ ((⇓ f).0 n)
-  IsCauSeq-conj f = IsCauSeq.fold λ ε ε0. obtain (IsCauSeq.unfold (⇓ f).1 ε ε0) λ i hi. ∣ (i,
-      λ j hj.
-        simp
-          (← map-sub
-            ⦃amhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = ℂ} {M₃ = ℂ} (ℂ →+* ℂ)
-              {σ = RingHom.id ℚ≥0}).to_add_monoid_hom_class⦄
-            _)
-          (rw norm-conj (hi j hj))) ∣₁
-
-  -- The complex conjugate of a complex Cauchy sequence, as a complex Cauchy sequence.
-  unfoldable pub cau_seq_conj : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq ℂ λ x. ‖ x ‖
-  unfolding CauSeq
-  cau_seq_conj f = (λ n. ⟦ conj ℂ ⟧ (f.0 n), IsCauSeq-conj f)
-
-  pub lim-conj : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq.lim (cau_seq_conj f) ≡ ⟦ conj ℂ ⟧ (CauSeq.lim f)
-  unfolding cau_seq_conj cau_seq_im cau_seq_re DFunLike.coe
-  lim-conj f = ext (sym (lim-re (λ n. ⟦ conj ℂ ⟧ (f.0 n), IsCauSeq-conj f)) ∙ lim-re f) (
-      sym (lim-im (λ n. ⟦ conj ℂ ⟧ (f.0 n), IsCauSeq-conj f))
-      ∙ sym (ap -◌ (sym (lim-im f)) ∙ sym (CauSeq.lim-neg (λ n. (f.0 n).im, IsCauSeq-im f))))
-
-  -- The norm of a complex Cauchy sequence, as a real Cauchy sequence.
-  unfoldable pub cau_seq_norm : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq ℝ abs
-  unfolding CauSeq
-  cau_seq_norm f = ((λ x. ‖ x ‖) ∘ f.0, IsCauSeq-norm f.1)
-
-  pub lim-norm : (f : CauSeq ℂ λ x. ‖ x ‖) → CauSeq.lim (cau_seq_norm f) ≡ ‖ CauSeq.lim f ‖
-  unfolding CauSeq.LimZeroᵖ CauSeq.const CauSeq.of_eq cau_seq_norm
-  lim-norm f = CauSeq.lim-eq_of_equiv-const (dec (
-        in_all₂ λ ε ε0. obtain (out_ex ((CauSeq.equiv-lim f).out ⬝ ε ⬝ ε0)) λ i hi. in_ex i (
-          in_all₂
-            λ j hj. lt_of_le_of_lt (abs-norm-sub-norm-le (f.0 j) (CauSeq.lim f)) (hi ⬝ j ⬝ hj))))
-
-  pub ne-zero_of_re-pos : {s : ℂ} (hs : 𝟘 < s.re) → s ≢ 𝟘
-  ne-zero_of_re-pos hs h = lt_irrefl 𝟘ℝ (subst (𝟘 <◌) zero-re (subst (λ x. 𝟘 < x.re) h hs))
-
-  pub ne-zero_of_one-lt-re : {s : ℂ} (hs : 𝟙 < s.re) → s ≢ 𝟘
-  ne-zero_of_one-lt-re hs = ne-zero_of_re-pos (lt_trans (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hs)
-
-  pub re-neg-ne-zero_of_re-pos : {s : ℂ} (hs : 𝟘 < s.re) → (- s).re ≢ 𝟘
-  re-neg-ne-zero_of_re-pos hs =
-      ne_of_lt (rw neg-re (linarith (over_field ℝ ⨾ hs) (reify terms) found tt))
-
-  pub re-neg-ne-zero_of_one-lt-re : {s : ℂ} (hs : 𝟙 < s.re) → (- s).re ≢ 𝟘
-  re-neg-ne-zero_of_one-lt-re hs =
-      re-neg-ne-zero_of_re-pos (lt_trans (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hs)
-
-  pub norm-sub-one-sq-eq_of_norm-eq-one :
-      {z : ℂ} (hz : ‖ z ‖ ≡ 𝟙) → ‖ z - 𝟙 ‖ ^ₙ 2 ≡ # 2 * (𝟙 - z.re)
-  unfolding sub
-  norm-sub-one-sq-eq_of_norm-eq-one {z} hz =
-      rw (sq-norm, norm_sq_apply) (ring_using (in_ring ℝ ⨾ h) (reify terms) found tt)
-    where
-      h : z.re * z.re + z.im * z.im ≡ 𝟙
-      h = rw (← norm_sq_apply, ← sq-norm, hz) (by_ring (reify terms) tt)
-
-  pub norm-sub-one-sq-EqOn-sphere :
-      EqOn (λ (x : ℂ). ‖ x - 𝟙 ‖ ^ₙ 2) (λ z. # 2 * (𝟙 - z.re)) (sphere 𝟘 𝟙)
-  norm-sub-one-sq-EqOn-sphere =
-      EqOn.fold
-        λ z hz. norm-sub-one-sq-eq_of_norm-eq-one (rw (sub-zero z) at (mem-sphere_iff_norm.0 hz))
-
-  pub norm_sq-of_real-add-I-mul-sqrt-one-sub :
-      {x : ℝ} (hx : ‖ x ‖ ≤ 𝟙) → ⟦ norm_sq ⟧ (↑ℂ x + I * ↑ℂ √ (𝟙 - x ^ₙ 2)) ≡ 𝟙
-  unfolding norm
-  norm_sq-of_real-add-I-mul-sqrt-one-sub {x} hx =
-      rw (mul_comm I, norm_sq-add-mul-I,
-          Real.sq-sqrt (sub_nonneg.1 ((sq-le-one_iff_abs-le-one x).1 hx)))
-        (add-sub_cancel _ _)
-
-  pub norm_sq-of_real-sub-I-mul-sqrt-one-sub :
-      {x : ℝ} (hx : ‖ x ‖ ≤ 𝟙) → ⟦ norm_sq ⟧ (↑ℂ x - I * ↑ℂ √ (𝟙 - x ^ₙ 2)) ≡ 𝟙
-  norm_sq-of_real-sub-I-mul-sqrt-one-sub {x} hx =
-      rw (← norm_sq-neg, neg-sub' {α = ℂ}, sub-neg-eq-add {α = ℂ})
-        (rw (of_real-neg x, Even.neg-pow (Even.fold ⦃addα = _⦄ (∣ (1, refl) ∣₁)) x) at h)
-    where
-      h : ⟦ norm_sq ⟧ (↑ℂ (- x) + I * ↑ℂ (√ (𝟙 - (- x) ^ₙ 2))) ≡ 𝟙
-      h = norm_sq-of_real-add-I-mul-sqrt-one-sub (rw (norm-neg x) hx)
-
-unfoldable pub from Complex use has_norm as Complex-has_norm
-pub from Complex use
-    normed_add_comm_group as Complex-normed_add_comm_group,
-    is_absolute_value_norm as Complex-is_absolute_value_norm, is_complete as Complex-is_complete
-
--- ── rulesets
-pub ruleset simps = (Complex.norm_real, Complex.norm-nnrat_cast, Complex.norm-int_cast,
-    Complex.norm-mul, Complex.range-norm, Complex.abs-re-lt-norm, Complex.sq-norm-sub-sq-re,
-    Complex.norm-of_nat, Complex.norm-I, Complex.abs-re-eq-norm, Complex.nnnorm-nnrat_cast,
-    Complex.range-norm_sq, Complex.nnnorm_real, Complex.abs-im-lt-norm, Complex.norm-rat_cast,
-    Complex.nnnorm-nat_cast, Complex.nnnorm-I, Complex.sq-norm-sub-sq-im, Complex.nnnorm-of_nat,
-    Complex.abs-im-eq-norm, Complex.norm-div, Complex.nnnorm-rat_cast, Complex.dist-mk)
+  pub IsOpenQuotientMap-zpow-compl-zero : (n : ℤ) ⦃nzn : NeZero n⦄
+      → IsOpenQuotientMap {Y = Subtype λ (z : ℂ). z ≢ᵖ 𝟘}
+          λ (z : Subtype λ (z : ℂ). z ≢ᵖ 𝟘). (z.0 ^ n, enc (zpow-ne-zero n (dec {P = z.0 ≢ 𝟘} z.1)))
+  unfolding DFunLike.coe Homeomorph.inv₀
+  IsOpenQuotientMap-zpow-compl-zero n = obtain (Int.eq-Nat-or-neg n) λ m e.
+      or_elim e
+        (λ e1.
+          subst IsOpenQuotientMap
+            (fun_ext λ z. Subtype.ext (sym (ap (λ k. z.0 ^ k) e1 ∙ zpow-nat_cast z.0 m)))
+            (IsOpenQuotientMap-pow-compl-zero m
+              ⦃nzn = NeZero.mk (Nat.cast-ne-zero.0 (rw e1 at (NeZero.ne n)))⦄))
+        λ e2.
+          subst IsOpenQuotientMap
+            (fun_ext λ z. Subtype.ext (
+              inv-pow z.0 m
+              ∙ sym (ap (λ k. k ⁻¹) (zpow-nat_cast z.0 m))
+              ∙ sym (zpow-neg z.0 (ℕ↑ m))
+              ∙ sym (ap (λ k. z.0 ^ k) e2)))
+            (IsOpenQuotientMap.comp
+              (IsOpenQuotientMap-pow-compl-zero m
+                ⦃nzn = NeZero.mk (Nat.cast-ne-zero.0 (neg-ne-zero.0 (rw e2 at (NeZero.ne n))))⦄)
+              (Homeomorph.is_open_quotient_map (Homeomorph.inv₀ ℂ)))

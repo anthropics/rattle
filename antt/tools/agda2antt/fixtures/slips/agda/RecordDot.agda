@@ -1,49 +1,47 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A variable of a record type that a LATER match in the same clause refines. Agda stores it as
--- the record's constructor pattern, a bound variable and a dot: 'ctx {o = (g , .z)} (step {.g} d)'.
--- antt has no such patterns: the converter writes the one variable o and reads g as o's field.
-module RecordDot where
+{-# OPTIONS --no-projection-like #-}
+-- (the option: without it the converter's summary counted calls of this module whose leading
+-- argument Agda leaves out, which is another fixture's matter: Dropped)
+--
+-- A data family indexed by a RECORD (with η) that has a parameter, whose constructors' indices
+-- are applications of DEFINED functions that build the record. For such a clause Agda 2.8.0
+-- stores the dotted index '.(wS n a)' not as a dot pattern but as the record's constructor
+-- pattern with a dot for each field (for a record without parameters it kept the dot pattern). Such a record pattern binds nothing; it is printed as '_', and antt instantiates the
+-- position with the constructor's own index. (Guards against the
+-- converter giving up the clause: "a clause whose patterns have no antt spelling".)
+module RecordIndexed where
 
 open import Base
 
-record Pair (A : Set) (B : A → Set) : Set where
-  constructor _,_
+record W (n : ℕ) : Set where
+  constructor mkW
   field
-    fst : A
-    snd : B fst
+    val : ℕ
+    ok  : val ≡ val
 
-record Sig : Set₁ where
-  field
-    Con : Set
-    Tm  : Con → Set
-    z   : {g : Con} → Tm g
+w0 : (n : ℕ) → W n
+w0 n = mkW zero refl
 
-data Tag : Set where
-  one two : Tag
+wS : (n : ℕ) → W n → W (suc n)
+wS n w = mkW (suc (W.val w)) refl
 
-module _ (M : Sig) where
-  private module M = Sig M
+data V : ∀ {n} → W n → W n → Set where
+  v-bot : ∀ {n} {x : W n} → V (w0 n) x
+  v-suc : ∀ {n} {a b : W n} → V a b → V (wS n a) (wS n b)
 
-  -- the type of the second index is computed from the first
-  Out : Tag → Set
-  Out one = M.Con
-  Out two = Pair M.Con M.Tm
+fold : ∀ {n} (m a : W n) → V m a → ℕ
+fold .(w0 _) a v-bot = W.val a
+fold .(wS n a) .(wS n b) (v-suc {n} {a} {b} h) = suc (fold a b h)
 
-  data Rel : (r : Tag) → Out r → Set where
-    base : {g : M.Con} → Rel one g
-    step : {g : M.Con} → Rel one g → Rel two (g , M.z)
+fold-is : fold (wS zero (w0 zero)) (wS zero (w0 zero)) (v-suc {zero} {w0 zero} {w0 zero} v-bot) ≡ suc zero
+fold-is = refl
 
-  -- Rel's second index is a VARIABLE o in the types of ctx and con
-  ctx : {o : Pair M.Con M.Tm} → Rel two o → Rel one (Pair.fst o)
-  ctx (step d) = d
+-- the same with nothing written at the index positions
+fold′ : ∀ {n} (m a : W n) → V m a → ℕ
+fold′ _ a v-bot = W.val a
+fold′ _ _ (v-suc h) = suc (fold′ _ _ h)
 
-  con : {o : Pair M.Con M.Tm} → Rel two o → M.Con
-  con {o} (step d) = Pair.fst o
-
-nat : Sig
-nat = record { Con = ℕ ; Tm = λ _ → ℕ ; z = zero }
-
-con-is : con nat (step (base {g = suc zero})) ≡ suc zero
-con-is = refl
+fold′-is : fold′ (wS zero (w0 zero)) (wS zero (w0 zero)) (v-suc {zero} {w0 zero} {w0 zero} v-bot) ≡ suc zero
+fold′-is = refl

@@ -1,20 +1,17 @@
--- expect: reject [BoundaryMismatch] t
+-- expect: reject [IllSorted] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The face of a path constructor is read at the constructor's level arguments.
+-- A constructor's field cannot stand for a dimension in a later field's type, though the same text stood rightly in an earlier face.
 
 data N : Type 0 where
   z : N
   s : N → N
 
-axiom g {a} : N
+axiom P : N → Type 0
 
-data D {a} : Type 0 where
+axiom p : Path N z z
+
+data D : Type 0 where
   c : N → D
-  q : (i : 𝕀) → D [i = 0 ↦ c (g {a})]
-
-f {a} : (i : 𝕀) → D {a}
-f = λ (i : 𝕀). q {a} i
-
-t {a} : Path (D {1}) (f {1} 0) (c (g {a}))
-t = ⟨i⟩ c (g {a})
+  q : (i : 𝕀) → D [i = 0 ↦ c (p @ i)]
+  d : (n : N) → P (p @ n) → D

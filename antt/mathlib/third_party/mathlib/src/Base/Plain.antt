@@ -2,228 +2,388 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Lean's logic over plain statements; the eliminators look up `Mere`.
+-- Lean's logical primitives, at the types that the translator gives them. A name that ends in ⁰ is
+-- the form for where Lean's `Sort u` is `Prop`.
 from Prim.Axiom use lem
-from mathlib.Base.Codes use U, U-set
-from mathlib.Base.Encode use Enc, ↔_encodes, ∥∥₁_congr
-from mathlib.Base.Logic use El-false, El-nonempty, El-true, Nonemptyᵖ, ◌↔ᵖ◌
-from mathlib.Base.Mere use El-mere, Mere, unbox, ×_mere, Π_mere, ∥∥₁_mere, ⊥_mere
-from mathlib.Base.Primitives use HEqᵖ', HEqᵖ-elim, Point
-from mathlib.Base.Prop use El, prf, Ω, ⟪◌⟫
-from mathlib.Base.Quot use Quot
-pub from mathlib.Base.Steps use
-    eq_of_discrete, in_all, in_all₂, in_all₃, in_all₄, in_all₅, in_all₆, in_and, in_eq, in_ex,
-    in_exists, in_false, in_iff, in_left, in_not, in_or, in_refl, in_right, in_true, out_all,
-    out_and, out_eq, out_ex, out_false, out_iff, out_not, out_or, ◌⬝₀, ◌⬝₁, ◌⬝◌
+from mathlib.Base.Choice use eps
+from mathlib.Base.Codes use El-coded, U, U-coded, Σ_coded, ⟨◌⟩
+from mathlib.Base.Logic use HEqᵖ, Nonemptyᵖ, ∀ᵖ, ∃ᵖ, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌
+use mathlib.Base.Prop
+from mathlib.Base.Prop use El, El-prop, Prf, prf, Ω, Ω_set, ⟪◌⟫
+from mathlib.Base.Sets.Iter use Coded
+from mathlib.Base.Steps use
+    in_all, in_and, in_eq, in_exists, in_iff, in_not, in_or, in_refl, in_true, out_all, out_eq,
+    out_ex, out_false, out_iff, ◌⬝₀, ◌⬝₁, ◌⬝◌
+from std.HLevel use Σ_prop_path
 from std.Logic use dite, ⊎_elim, ◌↔◌, ◌∨₁◌
-use std.Logic.Or
-from std.Path use PathP, conn_and, refl, subst, sym, ◌≡◌
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, mk
+use std.Path
+from std.Path use ap, conn_and, ◌∙◌, ◌≡◌
+use std.WellFounded as W
+mod Coded where
+  pub from mathlib.Base.Sets.Iter.Coded use set
+mod Id where
+  pub from mathlib.Base.Sets.Iter.Id use prop, to_path
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use out, rec, trunc
 
-pub mod Mere where
-  -- No instance: it would fit every statement.
-  abbrev pub encodes {ℓ} : {P : Type ℓ} ⦃m : Mere P⦄ → Enc P
-  encodes {P} = record { code = ⟪ P ⟫; enc = prf; dec = unbox }
+pub mod Eq where
+  -- ── Eq
+  pub refl {ℓ} : {α : Type ℓ} (a : α) → a ≡ a
+  refl a = Path.refl
 
-pub enc_iff {ℓ κ} :
-    {P : Type ℓ} {Q : Type κ} ⦃a : Enc P⦄ ⦃b : Enc Q⦄ → (P ↔ Q) → El (a.code ↔ᵖ b.code)
-enc_iff ⦃a⦄ ⦃b⦄ = (↔_encodes ⦃a = a⦄ ⦃b = b⦄).enc
+pub eq_code {ℓ} : (α : Type ℓ) (c : Coded α) (a b : α) → El (a ≡ᵖ b) → Prf (c.code a ≡ c.code b)
+eq_code α c a b t = prf (ap c.code (out_eq ⦃c = c⦄ t))
 
-pub dec_iff {ℓ κ} :
-    {P : Type ℓ} {Q : Type κ} ⦃a : Enc P⦄ ⦃b : Enc Q⦄ → El (a.code ↔ᵖ b.code) → P ↔ Q
-dec_iff ⦃a⦄ ⦃b⦄ = (↔_encodes ⦃a = a⦄ ⦃b = b⦄).dec
+pub eq_of_id {ℓ} : (α : Type ℓ) (a b : α) → Id α a b → El (a ≡ᵖ b)
+eq_of_id α a b e = in_eq (Id.to_path α a b e)
 
--- ── introductions
-pub or_inl {ℓ κ} : {A : Type ℓ} {B : Type κ} → A → A ∨₁ B
-or_inl = Or.inl
+pub mod Eq where
+  -- It computes where the code's `inj` does: at two equal trees of constructors.
+  abbrev pub rec {ℓ κ} :
+      {α : Type κ} ⦃cα : Coded α⦄ {a : α} {motive : (b : α) → El (a ≡ᵖ b) → Type ℓ}
+      (m : motive a in_refl) {b : α} (t : El (a ≡ᵖ b))
+      → motive b t
+  rec {α} ⦃cα⦄ {a} {motive} m {b} t =
+      J α a (λ x e. motive x (eq_of_id α a x e)) m b (cα.inj a b (eq_code α cα a b t))
 
-pub or_inr {ℓ κ} : {A : Type ℓ} {B : Type κ} → B → A ∨₁ B
-or_inr = Or.inr
+  pub rec_refl {ℓ κ} :
+      (α : Type κ) (cα : Coded α) (a : α) (motive : (b : α) → El (a ≡ᵖ b) → Type ℓ)
+      (m : motive a in_refl) (t : El (a ≡ᵖ a))
+      → rec {α = α} ⦃cα = cα⦄ {a = a} {motive = motive} m {b = a} t ≡ m
+  rec_refl α cα a motive m t = λ k.
+      J α a (λ x e. motive x (eq_of_id α a x e)) m a
+        (Id.prop α (Coded.set cα) a a (cα.inj a a (eq_code α cα a a t)) Id.refl k)
 
--- From a point of a path back to its start: `rw (back e i) law` carries a law along a path of
--- records.
-pub back {ℓ} : {A : Type ℓ} {a b : A} (p : a ≡ b) (i : 𝕀) → p i ≡ a
-back p i = sym λ j. conn_and p i j
+  pub rec⁰ {ℓ} :
+      {α : Type ℓ} {a : α} {motive : (b : α) → El (a ≡ᵖ b) → Ω} (m : El (motive a in_refl)) {b : α}
+      (t : a ≡ b)
+      → El (motive b (in_eq t))
+  rec⁰ {α} {a} {motive} m t = coe 0 1 (i. El (motive (t i) (in_eq λ j. conn_and t i j))) m
+
+  abbrev pub ndrec {ℓ κ} :
+      {α : Type κ} ⦃cα : Coded α⦄ {a : α} {motive : α → Type ℓ} (m : motive a) {b : α}
+      (h : El (a ≡ᵖ b))
+      → motive b
+  ndrec {α} ⦃cα⦄ {a} {motive} m {b} h =
+      rec {α = α} ⦃cα = cα⦄ {a = a} {motive = λ x _. motive x} m {b = b} h
+
+  pub ndrec-coe {ℓ κ} :
+      (α : Type κ) (cα : Coded α) (a : α) (motive : α → Type ℓ) (m : motive a) (b : α) (p : a ≡ b)
+      (h : El (a ≡ᵖ b))
+      → coe 0 1 (i. motive (p i)) m ≡ ndrec {α = α} ⦃cα = cα⦄ {a = a} {motive = motive} m {b = b} h
+  ndrec-coe α cα a motive m b p =
+      Path.path_j
+        (λ x q.
+          (h : El (a ≡ᵖ x))
+          → coe 0 1 (i. motive (q i)) m
+            ≡ ndrec {α = α} ⦃cα = cα⦄ {a = a} {motive = motive} m {b = x} h)
+        (λ h. (λ k. coe k 1 (_. motive a) m) ∙ Path.sym (rec_refl α cα a (λ x _. motive x) m h)) p
+
+  pub ndrec⁰ {ℓ} :
+      {α : Type ℓ} {a : α} {motive : α → Ω} (m : El (motive a)) {b : α} (h : a ≡ b) → El (motive b)
+  ndrec⁰ {motive} m h = coe 0 1 (i. El (motive (h i))) m
+
+pub funext {ℓ κ} :
+    {α : Type ℓ} {β : α → Type κ} {f g : (x : α) → β x} (h : (x : α) → f x ≡ g x) → f ≡ g
+funext h = λ i x. h x i
+
+-- ── HEq
+abbrev pub Point {ℓ} : Type (ℓ + 1)
+Point = (X : U {ℓ}) × X.carrier
+
+abbrev pub HEqᵖ' {ℓ} : (A : Type ℓ) (cA : Coded A) (a : A) (B : Type ℓ) (cB : Coded B) (b : B) → Ω
+HEqᵖ' A cA a B cB b = HEqᵖ {α = A} ⦃c = cA⦄ a {β = B} ⦃d = cB⦄ b
+
+pub HEqᵖ-intro {ℓ} : (A : Type ℓ) (cA : Coded A) (a : A) (B : Type ℓ) (cB : Coded B) (b : B)
+    → Path Point (⟨◌⟩ A ⦃c = cA⦄, a) (⟨◌⟩ B ⦃c = cB⦄, b)
+    → El (HEqᵖ' A cA a B cB b)
+unfolding HEqᵖ
+HEqᵖ-intro A cA a B cB b e = prf e
+
+pub mod Point where
+  pub coded {ℓ} : Coded (Point {ℓ})
+  coded = Σ_coded ⦃b = λ X. X.coded⦄
+
+pub HEqᵖ-elim {ℓ} : (A : Type ℓ) (cA : Coded A) (a : A) (B : Type ℓ) (cB : Coded B) (b : B)
+    → El (HEqᵖ' A cA a B cB b)
+    → Path Point (⟨◌⟩ A ⦃c = cA⦄, a) (⟨◌⟩ B ⦃c = cB⦄, b)
+unfolding HEqᵖ
+HEqᵖ-elim A cA a B cB b h =
+    Prf.out (Coded.set Point.coded (⟨◌⟩ A ⦃c = cA⦄, a) (⟨◌⟩ B ⦃c = cB⦄, b)) h
 
 pub mod HEq where
-  -- A heterogeneous equation as a path over any line of types with these ends.
-  pub over {ℓ} : (T : 𝕀 → U {ℓ}) {a : (T 0).carrier} {b : (T 1).carrier}
-      → El (HEqᵖ' (T 0).carrier (T 0).coded a (T 1).carrier (T 1).coded b)
-      → PathP (λ i. (T i).carrier) a b
-  over T {a} {b} h =
-      let p : Path Point (T 0, a) (T 1, b) = HEqᵖ-elim _ _ a _ _ b h in
-      subst {A = T 0 ≡ T 1} (λ q. PathP (λ i. (q i).carrier) a b)
-        (U-set _ _ (λ i. (p i).0) λ i. T i) λ i. (p i).1
+  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (a : α) → El (HEqᵖ' α cα a α cα a)
+  refl {α} ⦃cα⦄ a = HEqᵖ-intro α cα a α cα a Path.refl
 
-pub mod Path where
-  -- A path that does not compute, so that `back` finds its points.
-  pub shut {ℓ} : {A : Type ℓ} {a b : A} → a ≡ b → a ≡ b
-  shut p = p
+  unfoldable pub rec {ℓ κ} :
+      {α : Type κ} ⦃cα : Coded α⦄ {a : α}
+      {motive : (β : U {κ}) (b : β.carrier) → El (HEqᵖ' α cα a β.carrier β.coded b) → Type ℓ}
+      (m : motive (⟨◌⟩ α ⦃c = cα⦄) a (HEq.refl ⦃cα = cα⦄ a)) {β : Type κ} ⦃cβ : Coded β⦄ {b : β}
+      (t : El (HEqᵖ' α cα a β cβ b))
+      → motive (⟨◌⟩ β ⦃c = cβ⦄) b t
+  rec {α} ⦃cα⦄ {a} {motive} m {β} ⦃cβ⦄ {b} t =
+      let p : Path Point (⟨◌⟩ α ⦃c = cα⦄, a) (⟨◌⟩ β ⦃c = cβ⦄, b) = HEqᵖ-elim α cα a β cβ b t in
+      coe 0 1
+        (i.
+          motive (p i).0 (p i).1
+            (HEqᵖ-intro α cα a (p i).0.carrier (p i).0.coded (p i).1 λ j. conn_and p i j))
+        m
 
--- ── cases
-pub obtain {ℓ κ μ} : {α : Type ℓ} {P : α → Type κ} {C : Type μ} ⦃m : Mere C⦄
-    → ∥ ((x : α) × P x) ∥₁
-    → ((x : α) → P x → C)
-    → C
-obtain {α} {P} ⦃m⦄ h f = ∥∥₁_rec m.prop (λ (w : (x : α) × P x). f w.0 w.1) h
+  pub rec_refl {ℓ κ} :
+      (α : Type κ) (cα : Coded α) (a : α)
+      (motive : (β : U {κ}) (b : β.carrier) → El (HEqᵖ' α cα a β.carrier β.coded b) → Type ℓ)
+      (m : motive (⟨◌⟩ α ⦃c = cα⦄) a (HEq.refl ⦃cα = cα⦄ a)) (t : El (HEqᵖ' α cα a α cα a))
+      → rec {α = α} ⦃cα = cα⦄ {a = a} {motive = motive} m {β = α} ⦃cβ = cα⦄ {b = a} t ≡ m
+  unfolding rec
+  rec_refl α cα a motive m t =
+      let s : HEqᵖ-elim α cα a α cα a t ≡ Path.refl = Coded.set Point.coded _ _ _ _ in
+      let one : rec {α = α} ⦃cα = cα⦄ {a = a} {motive = motive} m {β = α} ⦃cβ = cα⦄ {b = a} t
+          ≡ coe 0 1 (_. motive (⟨◌⟩ α ⦃c = cα⦄) a t) m =
+        λ k.
+          coe 0 1
+            (i. motive (s k i).0 (s k i).1 (
+              HEqᵖ-intro α cα a (s k i).0.carrier (s k i).0.coded (s k i).1
+                λ j. conn_and (s k) i j))
+            m in
+      one ∙ λ k. coe k 1 (_. motive (⟨◌⟩ α ⦃c = cα⦄) a t) m
 
-pub obtain₂ {ℓ κ μ ν} :
-    {α : Type ℓ} {β : α → Type κ} {P : (x : α) → β x → Type μ} {C : Type ν} ⦃m : Mere C⦄
-    → ∥ ((x : α) × ∥ ((y : β x) × P x y) ∥₁) ∥₁
-    → ((x : α) (y : β x) → P x y → C)
-    → C
-obtain₂ h f = obtain h λ x k. obtain k (f x)
+-- between proofs
+pub heq_proofs : (p : Ω) (a : El p) (q : Ω)
+    → p ≡ q
+    → (b : El q) → El (HEqᵖ' (El p) (El-coded {p = p}) a (El q) (El-coded {p = q}) b)
+heq_proofs p a q e b =
+    HEqᵖ-intro (El p) (El-coded {p = p}) a (El q) (El-coded {p = q}) b
+      λ j. (⟨ El (e j) ⟩, coe 0 j (k. El (e k)) a)
 
-pub obtain₃ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    {α : Type ℓ₁} {β : α → Type ℓ₂} {γ : (x : α) → β x → Type ℓ₃}
-    {P : (x : α) (y : β x) → γ x y → Type ℓ₄} {C : Type ℓ₅} ⦃m : Mere C⦄
-    → ∥ ((x : α) × ∥ ((y : β x) × ∥ ((z : γ x y) × P x y z) ∥₁) ∥₁) ∥₁
-    → ((x : α) (y : β x) (z : γ x y) → P x y z → C)
-    → C
-obtain₃ h f = obtain h λ x k. obtain₂ k (f x)
+pub both_hold : (p q : Ω) → El p → El q → p ≡ q
+both_hold p q a b = Prop.propext (λ _. b, λ _. a)
 
-pub witness₂ {ℓ κ μ} : {α : Type ℓ} {β : α → Type κ} {P : (x : α) → β x → Type μ} (x : α) (y : β x)
-    → P x y
-    → ∥ ((x : α) × ∥ ((y : β x) × P x y) ∥₁) ∥₁
-witness₂ x y h = ∣ (x, ∣ (y, h) ∣₁) ∣₁
+pub mod HEq where
+  unfoldable pub rec⁰ {ℓ} :
+      {α : Ω} {a : El α}
+      {motive : (β : Ω) (b : El β)
+        → El (HEqᵖ' (El α) (El-coded {p = α}) a (El β) (El-coded {p = β}) b)
+        → Type ℓ}
+      (m : motive α a (HEq.refl ⦃cα = El-coded {p = α}⦄ a)) {β : Ω} {b : El β}
+      (t : El (HEqᵖ' (El α) (El-coded {p = α}) a (El β) (El-coded {p = β}) b))
+      → motive β b t
+  rec⁰ {α} {a} {motive} m {β} {b} t =
+      let e : α ≡ β = both_hold α β a b in
+      coe 0 1
+        (i. motive (e i) (coe 0 i (k. El (e k)) a) (heq_proofs α a (e i) (λ j. conn_and e i j) _)) m
 
-pub witness₃ {ℓ κ μ ν} :
-    {α : Type ℓ} {β : α → Type κ} {γ : (x : α) → β x → Type μ}
-    {P : (x : α) (y : β x) → γ x y → Type ν} (x : α) (y : β x) (z : γ x y)
-    → P x y z
-    → ∥ ((x : α) × ∥ ((y : β x) × ∥ ((z : γ x y) × P x y z) ∥₁) ∥₁) ∥₁
-witness₃ x y z h = ∣ (x, witness₂ y z h) ∣₁
+  pub rec⁰_refl {ℓ} :
+      (α : Ω) (a : El α)
+      (motive : (β : Ω) (b : El β)
+        → El (HEqᵖ' (El α) (El-coded {p = α}) a (El β) (El-coded {p = β}) b)
+        → Type ℓ)
+      (m : motive α a (HEq.refl ⦃cα = El-coded {p = α}⦄ a))
+      (t : El (HEqᵖ' (El α) (El-coded {p = α}) a (El α) (El-coded {p = α}) a))
+      → rec⁰ {α = α} {a = a} {motive = motive} m {β = α} {b = a} t ≡ m
+  unfolding rec⁰
+  rec⁰_refl α a motive m t =
+      let s : both_hold α α a a ≡ Path.refl = Ω_set _ _ _ _ in
+      let one : rec⁰ {α = α} {a = a} {motive = motive} m {β = α} {b = a} t
+          ≡ coe 0 1 (_. motive α a t) m =
+        λ k.
+          coe 0 1
+            (i.
+              motive (s k i) (coe 0 i (m. El (s k m)) a)
+                (heq_proofs α a (s k i) (λ j. conn_and (s k) i j) _))
+            m in
+      one ∙ λ k. coe k 1 (_. motive α a t) m
 
-pub or_elim {ℓ κ μ} :
-    {A : Type ℓ} {B : Type κ} {C : Type μ} ⦃m : Mere C⦄ → A ∨₁ B → (A → C) → (B → C) → C
-or_elim ⦃m⦄ h f g = ∥∥₁_rec m.prop (⊎_elim f g) h
+pub mod And where
+  -- ── And
+  pub intro : {a b : Ω} (left : El a) (right : El b) → El a × El b
+  intro left right = (left, right)
 
-pub by_em {ℓ κ} : (P : Type ℓ) {C : Type κ} ⦃m : Mere P⦄ → (P → C) → (¬ P → C) → C
-by_em P ⦃m⦄ f g = dite (lem P m.prop) f g
+  pub left : {a b : Ω} (self : El a × El b) → El a
+  left self = self.0
 
-pub suppose_not {ℓ} : {P : Type ℓ} ⦃m : Mere P⦄ → (¬ P → ⊥) → P
-suppose_not {P} h = by_em P (λ x. x) λ n. absurd (h n)
+  pub right : {a b : Ω} (self : El a × El b) → El b
+  right self = self.1
 
-pub ∨_em {ℓ} : (P : Type ℓ) ⦃m : Mere P⦄ → P ∨₁ ¬ P
-∨_em P = by_em P Or.inl Or.inr
+  abbrev pub rec {ℓ} :
+      {a b : Ω} {motive : El (a ∧ᵖ b) → Type ℓ}
+      (intro : (left : El a) (right : El b) → motive (in_and left right)) (t : El (a ∧ᵖ b))
+      → motive t
+  rec {a} {b} intro t = intro (t ⬝₀) (t ⬝₁)
 
-pub nonempty_elim {ℓ κ} : {α : Type ℓ} {C : Type κ} ⦃m : Mere C⦄ → El (Nonemptyᵖ α) → (α → C) → C
-nonempty_elim ⦃m⦄ h f = ∥∥₁_rec m.prop f (El-nonempty.0 h)
+pub mod Or where
+  -- ── Or
+  pub inl : {a b : Ω} (h : El a) → El a ∨₁ El b
+  inl h = std.Logic.Or.inl h
 
--- ── Lean's lemmas of logic, at plain statements
-pub ↔_refl {ℓa} : {a : Type ℓa} → a ↔ a
-↔_refl = (λ x. x, λ x. x)
+  pub inr : {a b : Ω} (h : El b) → El a ∨₁ El b
+  inr h = std.Logic.Or.inr h
 
-pub ↔_symm {ℓa ℓb} : {a : Type ℓa} {b : Type ℓb} → (a ↔ b) → b ↔ a
-↔_symm h = (h.1, h.0)
+  pub rec :
+      {a b : Ω} {motive : El (a ∨ᵖ b) → Ω} (inl : (h : El a) → El (motive (in_or (Or.inl h))))
+      (inr : (h : El b) → El (motive (in_or (Or.inr h)))) (t : El a ∨₁ El b)
+      → El (motive (in_or t))
+  rec inl inr t = ∥∥₁_rec (El-prop _) (⊎_elim inl inr) t
 
-pub ↔_trans {ℓa ℓb ℓc} : {a : Type ℓa} {b : Type ℓb} {c : Type ℓc} → (a ↔ b) → (b ↔ c) → a ↔ c
-↔_trans h k = (λ x. k.0 (h.0 x), λ x. h.1 (k.1 x))
+pub mod Iff where
+  -- ── Iff
+  pub intro : {a b : Ω} (mp : El a → El b) (mpr : El b → El a) → El a ↔ El b
+  intro mp mpr = (mp, mpr)
 
-pub ×_self {ℓa} : {a : Type ℓa} → (a × a) ↔ a
-×_self = (λ h. h.0, λ x. (x, x))
+  pub mp : {a b : Ω} (self : El a ↔ El b) (h : El a) → El b
+  mp self h = self.0 h
 
-pub ∨_imp {ℓa ℓc ℓb ℓd} :
-    {a : Type ℓa} {c : Type ℓc} {b : Type ℓb} {d : Type ℓd} → (a → c) → (b → d) → a ∨₁ b → c ∨₁ d
-∨_imp = Or.imp
+  pub mpr : {a b : Ω} (self : El a ↔ El b) (h : El b) → El a
+  mpr self h = self.1 h
 
-pub ∨_congr {ℓa ℓc ℓb ℓd} : {a : Type ℓa} {c : Type ℓc} {b : Type ℓb} {d : Type ℓd}
-    → (a ↔ c)
-    → (b ↔ d)
-    → (a ∨₁ b) ↔ (c ∨₁ d)
-∨_congr h k = (Or.imp h.0 k.0, Or.imp h.1 k.1)
+  abbrev pub rec {ℓ} :
+      {a b : Ω} {motive : El (a ↔ᵖ b) → Type ℓ}
+      (intro : (mp : El (a →ᵖ b)) (mpr : El (b →ᵖ a)) → motive (in_iff (out_all mp) (out_all mpr)))
+      (t : El (a ↔ᵖ b))
+      → motive t
+  rec {a} {b} intro t = intro (in_all (out_iff t).0) (in_all (out_iff t).1)
 
-pub ¬_imp_symm {ℓa ℓb} : {a : Type ℓa} {b : Type ℓb} ⦃ma : Mere a⦄ → (¬ a → b) → ¬ b → a
-¬_imp_symm f n = suppose_not λ k. n (f k)
+pub mod Exists where
+  -- ── Exists
+  pub intro {ℓ} : {α : Type ℓ} {p : α → Ω} (w : α) (h : El (p w)) → ∥ ((x : α) × El (p x)) ∥₁
+  intro w h = ∣ (w, h) ∣₁
 
-pub ¬_imp_comm {ℓa ℓb} :
-    {a : Type ℓa} {b : Type ℓb} ⦃ma : Mere a⦄ ⦃mb : Mere b⦄ → (¬ a → b) ↔ (¬ b → a)
-¬_imp_comm = (¬_imp_symm, ¬_imp_symm)
+  pub rec {ℓ} :
+      {α : Type ℓ} {p : α → Ω} {motive : El (∃ᵖ p) → Ω}
+      (intro : (w : α) (h : El (p w)) → El (motive (in_exists (Exists.intro {p = p} w h))))
+      (t : ∥ ((x : α) × El (p x)) ∥₁)
+      → El (motive (in_exists t))
+  rec {α} {p} intro t = ∥∥₁_rec (El-prop _) (λ (w : (x : α) × El (p x)). intro w.0 w.1) t
 
-pub ∃_imp {ℓ κ μ} : {α : Type ℓ} {p : α → Type κ} {q : α → Type μ}
-    → ((a : α) → p a → q a)
-    → ∥ ((a : α) × p a) ∥₁
-    → ∥ ((a : α) × q a) ∥₁
-∃_imp f h = obtain h λ x k. ∣ (x, f x k) ∣₁
+pub mod True where
+  -- ── True, False
+  pub intro : Unit {0}
+  intro = tt
 
-pub ∃_congr {ℓ κ μ} : {α : Type ℓ} {p : α → Type κ} {q : α → Type μ}
-    → ((a : α) → p a ↔ q a)
-    → ∥ ((a : α) × p a) ∥₁ ↔ ∥ ((a : α) × q a) ∥₁
-∃_congr h = (∃_imp λ a. (h a).0, ∃_imp λ a. (h a).1)
+  abbrev pub rec {ℓ} : {motive : El ⊤ᵖ → Type ℓ} (intro : motive in_true) (t : El ⊤ᵖ) → motive t
+  rec intro t = intro
 
-pub Π_congr {ℓ κ μ} : {α : Type ℓ} {p : α → Type κ} {q : α → Type μ}
-    → ((a : α) → p a ↔ q a)
-    → ((a : α) → p a) ↔ ((a : α) → q a)
-Π_congr h = (λ f a. (h a).0 (f a), λ f a. (h a).1 (f a))
+pub mod False where
+  pub rec {ℓ} : (motive : El ⊥ᵖ → Type ℓ) (t : El ⊥ᵖ) → motive t
+  rec motive t = absurd (out_false t)
 
-pub ↔-true {ℓa} : {a : Type ℓa} → a → a ↔ Unit {0}
-↔-true x = (λ _. tt, λ _. x)
+pub mod Nonempty where
+  -- ── Nonempty, choice
+  pub intro {ℓ} : {α : Type ℓ} (val : α) → El (Nonemptyᵖ α)
+  unfolding Nonemptyᵖ
+  intro val = prf val
 
-pub ↔-false {ℓa} : {a : Type ℓa} → ¬ a → a ↔ ⊥
-↔-false n = (n, absurd)
+  pub rec {ℓ} :
+      {α : Type ℓ} {motive : El (Nonemptyᵖ α) → Ω}
+      (intro : (val : α) → El (motive (Nonempty.intro val))) (t : El (Nonemptyᵖ α))
+      → El (motive t)
+  unfolding Nonemptyᵖ
+  rec intro t = Prf.rec (El-prop _) intro t
 
-pub ∨_iff_left_of_imp {ℓb ℓa} : {b : Type ℓb} {a : Type ℓa} ⦃ma : Mere a⦄ → (b → a) → (a ∨₁ b) ↔ a
-∨_iff_left_of_imp f = (λ h. or_elim h (λ x. x) f, Or.inl)
+pub mod Classical where
+  pub choice {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (h : El (Nonemptyᵖ α)) → α
+  unfolding Nonemptyᵖ
+  choice {α} h = eps.pick α (Prf.trunc h)
 
-pub ∨_self {ℓa} : {a : Type ℓa} ⦃ma : Mere a⦄ → (a ∨₁ a) ↔ a
-∨_self = ∨_iff_left_of_imp λ x. x
+-- ── what needs no choice
+-- A case analysis on a truth value, into any type.
+pub by_lem {ℓ} : {α : Type ℓ} (p : Ω) (t : El p → α) (e : El (¬ᵖ p) → α) → α
+by_lem p t e = dite (lem (El p) (El-prop p)) t λ n. e (in_not n)
 
-pub quot_ind {ℓ κ} :
-    {α : Type ℓ} {r : α → α → Ω} {β : Quot r → Type κ} ⦃mβ : (q : Quot r) → Mere (β q)⦄
-    → ((a : α) → β (Quot.mk r a))
-    → (q : Quot r) → β q
-quot_ind {β} ⦃mβ⦄ f q = unbox ⦃m = mβ q⦄ (Quot.ind {β = λ x. ⟪ β x ⟫} (λ a. prf (f a)) q)
+-- The element of a type that has one and no other.
+pub sole {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (h : El (Nonemptyᵖ α))
+    (one : El (∀ᵖ λ (a : α). ∀ᵖ λ (b : α). a ≡ᵖ b))
+    → α
+unfolding Nonemptyᵖ
+sole h one = Prf.out (λ a b. out_eq (one ⬝ a ⬝ b)) h
 
-pub quot_induction_on {ℓ κ} :
-    {α : Type ℓ} {r : α → α → Ω} {motive : Quot r → Type κ}
-    ⦃mmotive : (q : Quot r) → Mere (motive q)⦄ (q : Quot r)
-    → ((a : α) → motive (Quot.mk r a))
-    → motive q
-quot_induction_on {motive} q f = quot_ind {β = motive} f q
+found {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (h : El (∃ᵖ p))
+    (one : El (∀ᵖ λ (a : α). ∀ᵖ λ (b : α). p a →ᵖ p b →ᵖ a ≡ᵖ b))
+    → (x : α) × El (p x)
+found p h one =
+    ∥∥₁_rec (λ x y. Σ_prop_path (λ a. El-prop (p a)) (out_eq (one ⬝ x.0 ⬝ y.0 ⬝ x.1 ⬝ y.1)))
+      (λ x. x) (out_ex h)
 
--- ── the laws of Unit and ⊥ that Lean's `simp` knows
-pub ×-true {ℓ} : {A : Type ℓ} → (A × Unit {0}) ↔ A
-×-true = (λ h. h.0, λ h. (h, tt))
+-- The `x` with `p x`, where there is one and no other.
+pub the_unique {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (h : El (∃ᵖ p))
+    (one : El (∀ᵖ λ (a : α). ∀ᵖ λ (b : α). p a →ᵖ p b →ᵖ a ≡ᵖ b))
+    → α
+the_unique p h one = (found p h one).0
 
-pub true-× {ℓ} : {A : Type ℓ} → (Unit {0} × A) ↔ A
-true-× = (λ h. h.1, λ h. (tt, h))
+pub the_unique_spec {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (h : El (∃ᵖ p))
+    (one : El (∀ᵖ λ (a : α). ∀ᵖ λ (b : α). p a →ᵖ p b →ᵖ a ≡ᵖ b))
+    → El (p (the_unique p h one))
+unfolding the_unique
+the_unique_spec p h one = (found p h one).1
 
-pub ×-false {ℓ} : {A : Type ℓ} → (A × ⊥) ↔ ⊥
-×-false = (λ h. h.1, absurd)
+-- ── Acc
+abbrev Below {ℓ} : {α : Type ℓ} (r : α → α → Ω) → α → Type ℓ
+Below r = W.Acc λ a b. El (r a b)
 
-pub false-× {ℓ} : {A : Type ℓ} → (⊥ × A) ↔ ⊥
-false-× = (λ h. h.0, absurd)
+unfoldable pub Accᵖ {ℓ} : {α : Type ℓ} (r : α → α → Ω) (x : α) → Ω
+Accᵖ r x = ⟪ W.Acc (λ a b. El (r a b)) x ⟫
 
-pub ∨-true {ℓ} : {A : Type ℓ} → (A ∨₁ Unit {0}) ↔ Unit {0}
-∨-true = (λ _. tt, Or.inr)
+abbrev pub Acc {ℓ} : {α : Type ℓ} (r : α → α → Ω) (x : α) → Type 0
+Acc r x = El (Accᵖ r x)
 
-pub true-∨ {ℓ} : {A : Type ℓ} → (Unit {0} ∨₁ A) ↔ Unit {0}
-true-∨ = (λ _. tt, Or.inl)
+acc_intro {ℓ} : (α : Type ℓ) (r : α → α → Ω) (x : α) → Below r x → El (Accᵖ r x)
+unfolding Accᵖ
+acc_intro α r x d = prf d
 
-pub →-true {ℓ} : {A : Type ℓ} → (A → Unit {0}) ↔ Unit {0}
-→-true = (λ _. tt, λ _ _. tt)
+acc_elim {ℓ} : (α : Type ℓ) (r : α → α → Ω) (x : α) → El (Accᵖ r x) → Below r x
+unfolding Accᵖ
+acc_elim α r x h = Prf.out W.Acc-prop h
 
-pub true-→ {ℓ} : {A : Type ℓ} → (Unit {0} → A) ↔ A
-true-→ = (λ f. f tt, λ h _. h)
+pub mod Acc where
+  pub intro {ℓ} : {α : Type ℓ} {r : α → α → Ω} (x : α) (h : (y : α) → El (r y x) → El (Accᵖ r y))
+      → El (Accᵖ r x)
+  intro {α} {r} x h = acc_intro α r x (W.Acc.intro x λ y p. acc_elim α r y (h y p))
 
-pub false-→ {ℓ} : {A : Type ℓ} → (⊥ → A) ↔ Unit {0}
-false-→ = (λ _. tt, λ _. absurd)
+-- the premise of `Acc.intro` as a code, and its use
+abbrev pub AccStep {ℓ} : (α : Type ℓ) (r : α → α → Ω) (x : α) → Ω
+AccStep α r x = ∀ᵖ λ (y : α). r y x →ᵖ Accᵖ r y
 
-pub ↔_same {ℓ} : {A : Type ℓ} → (A ↔ A) ↔ Unit {0}
-↔_same = (λ _. tt, λ _. (λ x. x, λ x. x))
+pub mod AccStep where
+  abbrev pub «elim» {ℓ} : (α : Type ℓ) (r : α → α → Ω) (x : α)
+      → El (AccStep α r x)
+      → (y : α) → El (r y x)
+      → El (Accᵖ r y)
+  «elim» α r x h y = out_all (h ⬝ y)
 
-pub →_same {ℓ} : {A : Type ℓ} → (A → A) ↔ Unit {0}
-→_same = (λ _. tt, λ _ x. x)
+abbrev pub AccCase {ℓ κ} :
+    (α : Type κ) (r : α → α → Ω) (motive : (a : α) → El (Accᵖ r a) → Type ℓ) → Type (κ ⊔ ℓ)
+AccCase α r motive =
+    (x : α) (h : El (AccStep α r x))
+    → ((y : α) (a : El (r y x)) → motive y (AccStep.elim α r x h y a))
+    → motive x (Acc.intro {r = r} x (AccStep.elim α r x h))
 
-pub ≡_same {ℓ} : {A : Type ℓ} {a : A} → (a ≡ a) ↔ Unit {0}
-≡_same = (λ _. tt, λ _. refl)
+mod _ {ℓ κ} (α : Type κ) (r : α → α → Ω) (motive : (a : α) → El (Accᵖ r a) → Type ℓ)
+    (intro : AccCase α r motive) where
+  descend : (x : α) (d : Below r x) → motive x (acc_intro α r x d)
+  descend _ (W.Acc.intro x k) =
+      intro x (in_all λ y. in_all λ p. acc_intro α r y (k y p)) λ y p. descend y (k y p)
 
-pub ∨-false {ℓ} : {A : Type ℓ} ⦃m : Mere A⦄ → (A ∨₁ ⊥) ↔ A
-∨-false ⦃m⦄ = (∥∥₁_rec m.prop (⊎_elim (λ x. x) absurd), Or.inl)
+  descend_eq : (x : α) (d : Below r x) (h : El (AccStep α r x))
+      → descend x d ≡ intro x h λ y p. descend y (acc_elim α r y (AccStep.elim α r x h y p))
+  unfolding descend
+  descend_eq _ (W.Acc.intro x k) h = λ i.
+      intro x h λ y p. descend y (W.Acc-prop (k y p) (acc_elim α r y (AccStep.elim α r x h y p)) i)
 
-pub false-∨ {ℓ} : {A : Type ℓ} ⦃m : Mere A⦄ → (⊥ ∨₁ A) ↔ A
-false-∨ ⦃m⦄ = (∥∥₁_rec m.prop (⊎_elim absurd λ x. x), Or.inr)
+pub mod Acc where
+  pub rec {ℓ κ} :
+      {α : Type κ} {r : α → α → Ω} {motive : (a : α) → El (Accᵖ r a) → Type ℓ}
+      (intro : AccCase α r motive) {a : α} (t : El (Accᵖ r a))
+      → motive a t
+  rec {α} {r} {motive} intro {a} t = descend α r motive intro a (acc_elim α r a t)
 
-pub ruleset logic = (↔_same, →_same, ×-true, true-×, ×-false, false-×, ×_self, ∨-true, true-∨,
-    →-true, true-→, false-→, ≡_same, El-true, El-false, ∨_congr, ∥∥₁_congr)
+  pub rec_intro {ℓ κ} :
+      (α : Type κ) (r : α → α → Ω) (motive : (a : α) → El (Accᵖ r a) → Type ℓ)
+      (intro : AccCase α r motive) (x : α) (h : El (AccStep α r x)) (t : El (Accᵖ r x))
+      → rec {α = α} {r = r} {motive = motive} intro {a = x} t
+        ≡ intro x h
+            λ y p. rec {α = α} {r = r} {motive = motive} intro {a = y} (AccStep.elim α r x h y p)
+  unfolding rec
+  rec_intro α r motive intro x h t = descend_eq α r motive intro x (acc_elim α r x t) h

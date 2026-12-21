@@ -1,136 +1,236 @@
--- Copyright (c) 2022 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2025 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
+--
+-- # Lemmas about `Array.extract`
+--
+-- This file follows the contents of `mathlib.Core.Data.List.TakeDrop` and
+-- `mathlib.Core.Data.List.Nat.TakeDrop`.
 
-from mathlib.Algebra.Arithmetic.NatLemmas use decidable_ball_lt
+from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Base.Steps use in_all₂
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Base.Codes use ℕ_coded
 from mathlib.Core.Core use dite-eq_left, dite-eq_right
-from mathlib.Core.GetElem use ◌⟬◌⟭ᵃ'◌
-from mathlib.Core.Prelude use
-    Array, BEq, Bool-decidable_eq, Decidable, Nat-decidable_eq, decide, dite
-from mathlib.Core.SimpLemmas use decide-eq-false_iff_not, dite-eq_left_of_eq-true
-use mathlib.Core.SimpLemmas.Bool
-from mathlib.Instances.Parts.Base use basics
+from mathlib.Core.Data.Array.Basic use Array-has_append
+from mathlib.Core.GetElem use Array-has_get_elem, get_elem, ◌⟬◌⟭ᵃ'◌
+from mathlib.Core.Prelude use Array, Nat-dec_lt, Nat-has_min, infer_instance
+use mathlib.Core.Prelude.List
+from mathlib.Core.SimpLemmas use dite_congr
 from mathlib.Prelude.Base use
-    Bool, Coded, El, ap₂, by_em, enc, false, in_eq, in_true, obtain, out_eq, propext, refl, subst,
-    suc, sym, true, zero, Ω, ℕ, ∀₂ᵖ, ∃, ◌<◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El-encodes, El-mere, ap, ap_proof, ap₂, by_em, dec, max, min, or_elim, propext, refl,
+    subst, sym, ℕ, ≡_mere, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌
 from mathlib.Solve.Omega use nat_arith
-from std.Bool use ◌&&◌
+from std.List use []
 pub mod Array where
-  pub from mathlib.Core.Prelude.Array use size
-  unfoldable pub from mathlib.Core.Data.Array.Basic.Array use is_eqv, is_eqv_aux
-mod List where
-  pub from mathlib.Core.Data.List.Basic.List use is_eqv
-  pub from mathlib.Core.Data.List.Nat.BEq.List use is_eqv-eq-decide
+  pub from mathlib.Core.Data.Array.Basic.Array use ext
+  pub from mathlib.Core.Data.Array.Lemmas.Array use
+      eq-empty_of_size-eq-zero, get_elem-append, get_elem-extract, get_elem-extract_aux,
+      size-append, size-extract
+  pub from mathlib.Core.GetElem.Array use has_get_elem
+  pub from mathlib.Core.Prelude.Array use extract, size
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      eq_of_le_of_lt-succ, le-add_right, lt-add_right, not-lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_refl, le_trans, lt-add-one, lt_of_lt_of_le
+  pub from mathlib.Algebra.Arithmetic.Nat use add_assoc
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use min_assoc
+  pub from mathlib.Algebra.Arithmetic.NatMinMax use
+      max-eq_left, max-eq_right, min-eq_left, min-eq_right
 
 pub mod Array where
-  rel_of_is_eqv_aux {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Bool} {xs ys : Array α} (hsz : size xs ≐ size ys)
-      {i : ℕ} (hi : i ≤ size xs) (heqv : is_eqv_aux xs ys hsz r i hi ≡ true) {j : ℕ} (hj : j < i)
-      → r
-          (xs ⟬ j ⟭ᵃ' Nat.lt_of_lt_of_le hj hi)
-          (ys ⟬ j ⟭ᵃ' Nat.lt_of_lt_of_le hj (coe 0 1 (k. i ≤ out_eq hsz k) hi))
-        ≡ true
-  unfolding is_eqv_aux
-  rel_of_is_eqv_aux hsz {i = zero} _ _ hj = absurd (omega nat_arith)
-  rel_of_is_eqv_aux {r} {xs} {ys} hsz {i = suc i} hi heqv {j} hj =
-      by_em (j < i)
-        (rel_of_is_eqv_aux {r = r} hsz (Nat.le_trans (Nat.le-add_right i 1) hi)
-          (out_eq ((simp Bool.and-eq-true at (enc heqv)) ⬝₁)))
-        λ hj'.
-          subst
-            (λ k.
-              (hk : k < suc i)
-              → r (xs ⟬ k ⟭ᵃ' Nat.lt_of_lt_of_le hk hi)
-                  (ys ⟬ k ⟭ᵃ' Nat.lt_of_lt_of_le hk (rw (← (out_eq hsz)) hi))
-                ≡ true)
-            (sym (Nat.eq_of_le_of_lt-succ (Nat.not-lt.0 hj') hj))
-            (λ _. out_eq ((simp Bool.and-eq-true at (enc heqv)) ⬝₀)) hj
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- ### extract
 
-  is_eqv_aux_of_rel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Bool} {xs ys : Array α} (hsz : size xs ≐ size ys)
-      {i : ℕ} (hi : i ≤ size xs)
-      (w : (j : ℕ) (hj : j < i)
-        → r
-            (xs ⟬ j ⟭ᵃ' Nat.lt_of_lt_of_le hj hi)
-            (ys ⟬ j ⟭ᵃ' Nat.lt_of_lt_of_le hj (coe 0 1 (k. i ≤ out_eq hsz k) hi))
-          ≡ true)
-      → is_eqv_aux xs ys hsz r i hi ≡ true
-  unfolding is_eqv_aux
-  is_eqv_aux_of_rel _ {i = zero} _ _ = refl
-  is_eqv_aux_of_rel {r} s {i = suc i} h w =
-      ap₂ (λ a b. a && b) (w i (Nat.lt-add-one i))
-        (is_eqv_aux_of_rel {r = r} s (Nat.le_trans (Nat.le-add_right i 1) h)
-          λ j k. w j (Nat.lt-add_right 1 k))
+    pub extract-append-extract : {as' : Array α} {i j k : ℕ}
+        → extract as' i j ++ extract as' j k ≡ extract as' (min i j) (max j k)
+    extract-append-extract {as'} {i} {j} {k} =
+        let e₁ = size-extract in
+        let e₂ = size-extract in
+        let e₃ = size-extract in
+        ext (size-append ∙ ap₂ ◌+◌ e₁ e₂ ∙ sz1 (size as') i j k ∙ sym e₃) λ l h₁ h₂.
+          let h₃ = rw (size-append, e₁, e₂) at h₁ in
+          rw (get_elem-append h₁, get_elem-extract h₂)
+            (by_em (l < size (extract as' i j))
+              (λ h. rw (dite-eq_left h, get_elem-extract) (g _ _ _ _ (a1 _ _ _ _ (rw e₁ at h))))
+              λ h.
+                rw (dite-eq_right λ x. h (dec x), get_elem-extract)
+                  (g _ _ _ _ (a2 _ _ _ _ _ _ e₁ h₃ h)))
+      where
+        g : (a b : ℕ) (p : a < size as') (q : b < size as') → a ≡ b → as' ⟬ a ⟭ᵃ' p ≡ as' ⟬ b ⟭ᵃ' q
+        g a b p q e =
+            subst (λ c. (r : c < size as') → as' ⟬ a ⟭ᵃ' p ≡ as' ⟬ c ⟭ᵃ' r) e (λ r. refl) q
 
-  pub is_eqv_iff_rel {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {xs ys : Array α} {r : α → α → Bool}
-      → is_eqv xs ys r ≡ true
-        ↔ ∃ λ (h : size xs ≐ size ys). (i : ℕ) (h' : i < size xs)
-            → r (xs ⟬ i ⟭ᵃ' h') (ys ⟬ i ⟭ᵃ' coe 0 1 (j. i < out_eq h j) h') ≡ true
-  unfolding is_eqv
-  is_eqv_iff_rel {xs} {ys} {r} =
-      (λ h.
-          let e : dite (size xs ≡ᵖ size ys) (λ h. is_eqv_aux xs ys h r (size xs) (Nat.le_refl _))
-                (λ _. false)
-              ≡ true =
-            h in
-          by_em (size xs ≡ size ys)
-            (λ h'. ∣ (in_eq h',
-              λ _.
-                rel_of_is_eqv_aux (in_eq h') (Nat.le_refl _)
-                  (rw (dite-eq_left (in_eq h')) at e)) ∣₁)
-            λ h'. cc (rw (dite-eq_right λ x. h' (out_eq x)) at e),
-        λ x. obtain x λ h w.
-          dite-eq_left_of_eq-true {t = λ h. is_eqv_aux xs ys h r _ (Nat.le_refl _)} {e = λ _. false}
-            (propext (λ _. in_true, λ _. h))
-          ∙ is_eqv_aux_of_rel h (Nat.le_refl _) w)
+        t0 : (b c : ℕ) → ¬ (b ≤ c) → c ≤ b
+        t0 b c h = omega nat_arith
 
-  pub is_eqv-eq-decide {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (xs ys : Array α) (r : α → α → Bool)
-      → is_eqv xs ys r
-        ≡ dite
-            (size xs ≡ᵖ size ys)
-            (λ h. decide (
-              ∀₂ᵖ λ (i : ℕ) (h' : i < size xs).
-                r (xs ⟬ i ⟭ᵃ' h') (ys ⟬ i ⟭ᵃ' coe 0 1 (j. i < out_eq h j) h') ≡ᵖ true))
-            λ _. false
-  is_eqv-eq-decide xs ys r =
-      by_em (size xs ≡ size ys)
-        (λ h. rw (dite-eq_left (in_eq h)) (
-          by_em (is_eqv xs ys r ≡ true)
-            (λ ht.
-              obtain (is_eqv_iff_rel.0 ht) λ h2 w. ht ∙ sym (dt (in_all₂ λ i h'. in_eq (w i h'))))
-            λ hf.
-              tf _ hf
-              ∙ sym (df λ p. hf (is_eqv_iff_rel.1 (∣ (in_eq h, λ i h'. out_eq (p ⬝ i ⬝ h')) ∣₁)))))
-        λ h'.
-          rw (dite-eq_right λ x. h' (out_eq x))
-            (tf _ λ ht. obtain (is_eqv_iff_rel.0 ht) λ h2 _. h' (out_eq h2))
-    where
-      nf : (b : Bool) → ¬ (b ≡ false) → b ≡ true
-      nf true _ = refl
-      nf false n = absurd (n refl)
+        tr : (x y z : ℕ) → x ≤ y → y ≤ z → x ≤ z
+        tr x y z p q = omega nat_arith
 
-      tf : (b : Bool) → ¬ (b ≡ true) → b ≡ false
-      tf true n = absurd (n refl)
-      tf false _ = refl
+        l1 : (n a b : ℕ) → n ≤ b → (n - a) + (n - b) ≡ n - min a b
+        l1 n a b h = omega nat_arith
 
-      dt : {p : Ω} ⦃dp : Decidable p⦄ → El p → decide p ≡ true
-      dt ⦃dp⦄ x = nf _ λ e. (decide-eq-false_iff_not {dp = dp}).0 e x
+        l2 : (n a b : ℕ) → ¬ (n ≤ b) → (b - a) + (n - b) ≡ n - min a b
+        l2 n a b h = omega nat_arith
 
-      df : {p : Ω} ⦃dp : Decidable p⦄ → ¬ El p → decide p ≡ false
-      df ⦃dp⦄ n = (decide-eq-false_iff_not {dp = dp}).1 n
+        l3 : (n a b c : ℕ) → b ≤ c → (b - a) + (c - b) ≡ c - min a b
+        l3 n a b c h = omega nat_arith
 
-  pub is_eqv-to_list {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ {r : α → α → Bool} (xs ys : Array α)
-      → List.is_eqv xs.to_list ys.to_list r ≡ is_eqv xs ys r
-  is_eqv-to_list xs ys = rw (List.is_eqv-eq-decide, is_eqv-eq-decide) refl
+        l5 : (n a b c : ℕ) → c ≤ b → n ≤ b → (n - a) + (c - b) ≡ n - min a b
+        l5 n a b c p q = omega nat_arith
+
+        l6 : (a b c : ℕ) → c ≤ b → (b - a) + (c - b) ≡ b - min a b
+        l6 a b c h = omega nat_arith
+
+        sz1 : (n a b c : ℕ) → (min b n - a) + (min c n - b) ≡ min (max b c) n - min a b
+        sz1 n a b c =
+            by_em (b ≤ c)
+              (λ h. rw (Nat.max-eq_right h) (
+                by_em (n ≤ b)
+                  (λ h1. rw (Nat.min-eq_right h1, Nat.min-eq_right (tr n b c h1 h)) (l1 n a b h1))
+                  λ h1.
+                    by_em (n ≤ c)
+                      (λ h2. rw (Nat.min-eq_left (t0 n b h1), Nat.min-eq_right h2) (l2 n a b h1))
+                      λ h2.
+                        rw (Nat.min-eq_left (tr b c n h (t0 n c h2)), Nat.min-eq_left (t0 n c h2))
+                          (l3 n a b c h)))
+              λ h.
+                let hc = t0 b c h in
+                rw (Nat.max-eq_left hc) (
+                  by_em (n ≤ c)
+                    (λ h1.
+                      rw (Nat.min-eq_right (tr n c b h1 hc), Nat.min-eq_right h1)
+                        (l1 n a b (tr n c b h1 hc)))
+                    λ h1.
+                      by_em (n ≤ b)
+                        (λ h2.
+                          rw (Nat.min-eq_right h2, Nat.min-eq_left (t0 n c h1)) (l5 n a b c hc h2))
+                        λ h2.
+                          rw (Nat.min-eq_left (t0 n b h2), Nat.min-eq_left (t0 n c h1))
+                            (l6 a b c hc))
+
+        a1 : (n a b l : ℕ) → l < min b n - a → a + l ≡ min a b + l
+        a1 n a b l p = omega nat_arith
+
+        a2 : (n a b c l s : ℕ)
+            → s ≡ min b n - a
+            → l < (min b n - a) + (min c n - b)
+            → ¬ (l < s)
+            → b + (l - s) ≡ min a b + l
+        a2 n a b c l s p q r = omega nat_arith
+
+    pub extract-eq-empty_iff :
+        {i j : ℕ} {as' : Array α} → extract as' i j ≡ List.to_array [] ↔ min j (size as') ≤ i
+    extract-eq-empty_iff = (λ h. let e = rw size-extract at (ap size h) in omega nat_arith,
+        λ h. eq-empty_of_size-eq-zero (rw size-extract (omega nat_arith)))
+
+    pub extract-eq-empty_of_le :
+        {j i : ℕ} {as' : Array α} (h : min j (size as') ≤ i) → extract as' i j ≡ List.to_array []
+    extract-eq-empty_of_le h = grind (nat_arith, extract-eq-empty_iff)
+
+    pub extract-eq_self_iff :
+        {i j : ℕ} {as' : Array α} → extract as' i j ≡ as' ↔ size as' ≡ 0 ∨₁ i ≡ 0 × size as' ≤ j
+    extract-eq_self_iff {as'} = (λ h. let e = rw size-extract at (ap size h) in grind nat_arith,
+        λ h. ext (rw size-extract (grind nat_arith)) λ l h₁ h₂.
+          rw get_elem-extract
+            (gi _ _ (or_elim h (λ z. omega nat_arith) λ p. let z = p.0 in omega nat_arith) _ _))
+      where
+        gi : (a b : ℕ) (e : a ≡ b) (p : a < size as') (q : b < size as')
+            → as' ⟬ a ⟭ᵃ' p ≡ as' ⟬ b ⟭ᵃ' q
+        gi a b e p q =
+            subst (λ c. (r : c < size as') → as' ⟬ a ⟭ᵃ' p ≡ as' ⟬ c ⟭ᵃ' r) e (λ r. refl) q
+
+    pub extract-size_left : {j : ℕ} {as' : Array α} → extract as' (size as') j ≡ List.to_array []
+    extract-size_left = extract-eq-empty_iff.1 (omega only nat_arith)
+
+    pub extract-extract : {as' : Array α} {i j k l : ℕ}
+        → extract (extract as' i j) k l ≡ extract as' (i + k) (min (i + l) j)
+    extract-extract {as'} {i} {k} =
+        ext (simp (size-extract, Nat.min_assoc) (omega nat_arith)) λ m h₁ h₂.
+          simp (get_elem-extract,
+              ap_proof (get_elem ⦃inst = has_get_elem⦄ as') (Nat.add_assoc i k m)
+                (get_elem-extract_aux h₂))
+            refl
+
+    pub extract-append : {as' bs : Array α} {i j : ℕ}
+        → extract (as' ++ bs) i j ≡ extract as' i j ++ extract bs (i - size as') (j - size as')
+    extract-append {as'} {bs} {i} {j} =
+        ext
+          (size-extract
+            ∙ ap (λ x. min j x - i) size-append
+            ∙ sz (size as') (size bs) i j
+            ∙ sym (size-append ∙ ap₂ ◌+◌ size-extract size-extract))
+          λ l h₁ h₂.
+            let s1 = rw (size-extract, size-append) at h₁ in
+            rw (get_elem-extract h₁, get_elem-append h₂, get_elem-append)
+              (dite_congr {db = infer_instance}
+                (propext (ar1 _ _ _ _ _ _ size-extract s1, ar2 _ _ _ _ _ size-extract))
+                (λ h. sym (get_elem-extract h))
+                λ h.
+                  gi bs _ _
+                    (ar3 (size as') (size bs) l i j (size (extract as' i j)) size-extract s1 h) _ _
+                  ∙ sym (get_elem-extract _))
+      where
+        gi : (xs : Array α) (a b : ℕ) (e : a ≡ b) (ha : a < size xs) (hb : b < size xs)
+            → xs ⟬ a ⟭ᵃ' ha ≡ xs ⟬ b ⟭ᵃ' hb
+        gi xs a b e ha hb =
+            subst (λ c. (hc : c < size xs) → xs ⟬ a ⟭ᵃ' ha ≡ xs ⟬ c ⟭ᵃ' hc) e (λ hc. refl) hb
+
+        u0 : (n b : ℕ) → ¬ (b ≤ n) → n ≤ b
+        u0 n b h = omega nat_arith
+
+        v1 : (n m b : ℕ) → b ≤ n → b ≤ n + m
+        v1 n m b h = omega nat_arith
+
+        v2 : (n m b : ℕ) → b ≤ n → b - n ≤ m
+        v2 n m b h = omega nat_arith
+
+        v3 : (n m b : ℕ) → b ≤ n + m → b - n ≤ m
+        v3 n m b h = omega nat_arith
+
+        v4 : (n m b : ℕ) → ¬ (b ≤ n + m) → n + m ≤ b
+        v4 n m b h = omega nat_arith
+
+        v5 : (n m b : ℕ) → ¬ (b ≤ n + m) → m ≤ b - n
+        v5 n m b h = omega nat_arith
+
+        u1 : (n m a b : ℕ) → b ≤ n → b - a ≡ (b - a) + ((b - n) - (a - n))
+        u1 n m a b h = omega nat_arith
+
+        u2 : (n m a b : ℕ) → ¬ (b ≤ n) → b - a ≡ (n - a) + ((b - n) - (a - n))
+        u2 n m a b h = omega nat_arith
+
+        u3 : (n m a b : ℕ) → ¬ (b ≤ n + m) → n + m - a ≡ (n - a) + (m - (a - n))
+        u3 n m a b h = omega nat_arith
+
+        sz : (n m a b : ℕ) → min b (n + m) - a ≡ (min b n - a) + (min (b - n) m - (a - n))
+        sz n m a b =
+            by_em (b ≤ n)
+              (λ h.
+                rw (Nat.min-eq_left (v1 n m b h), Nat.min-eq_left h, Nat.min-eq_left (v2 n m b h))
+                  (u1 n m a b h))
+              λ h.
+                by_em (b ≤ n + m)
+                  (λ h2.
+                    rw (Nat.min-eq_left h2, Nat.min-eq_right (u0 n b h),
+                        Nat.min-eq_left (v3 n m b h2))
+                      (u2 n m a b h))
+                  λ h2.
+                    rw (Nat.min-eq_right (v4 n m b h2), Nat.min-eq_right (u0 n b h),
+                        Nat.min-eq_right (v5 n m b h2))
+                      (u3 n m a b h2)
+
+        ar1 : (n m k a b e : ℕ) → e ≡ min b n - a → k < min b (n + m) - a → a + k < n → k < e
+        ar1 n m k a b e p q r = omega nat_arith
+
+        ar2 : (n k a b e : ℕ) → e ≡ min b n - a → k < e → a + k < n
+        ar2 n k a b e p q = omega nat_arith
+
+        ar3 : (n m k a b e : ℕ)
+            → e ≡ min b n - a
+            → k < min b (n + m) - a
+            → ¬ (k < e)
+            → a + k - n ≡ (a - n) + (k - e)
+        ar3 n m k a b e p q r = omega nat_arith
 
 -- ── rulesets
-pub ruleset simps = (Array.is_eqv-to_list)
+pub ruleset simps = (Array.extract-eq-empty_iff, Array.extract-append, Array.extract-size_left,
+    Array.extract-eq_self_iff, Array.extract-extract, Array.extract-append-extract)

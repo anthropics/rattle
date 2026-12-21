@@ -1,17 +1,13 @@
--- expect: reject [BoundaryMismatch] offCap
--- message: where `i = 0` this tube starts with `false` (at `j = 0`), but the cap is `true` there
+-- expect: reject [BoundaryMismatch] tt
+-- message: where `k = 0 ∧ i = 0` this tube is `q j`, but the earlier tube on `i = 0` is `p j` there
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An hcom's tubes must agree with its cap at r (docs/kernel/cubical.md): here the i = 0 tube is
--- constantly false over a cap true. (The path's endpoints themselves are right — false at i = 0,
--- where the composite is its tube's far end, true at i = 1 — so the comparison of the λ's faces with
--- the path type passes; the elaborator compares each tube with the cap at j = r
--- itself, s4 §4.8 as built, and names the face.)
-data Bool : Type 0 where
-  true false : Bool
-
+-- Two tubes of an hcom that both hold at i = 0 ∧ k = 0 must agree there: `p j` versus `q j` for
+-- unrelated loops p, q do not. The elaborator compares each tube with every earlier
+-- one where both faces hold (s4 §4.8 as built) and says where. `tt2` (q ≔ p) is fine.
 abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev offCap : Path {0} Bool false true
-offCap = λ i. hcom 0 1 true [ i = 0 ↦ j. false | i = 1 ↦ j. true ]
+abbrev tt2 : (A : Type 0) (a : A) (p : Path A a a) (i k : 𝕀) → A
+tt2 A a p i k = hcom 0 1 a [ i = 0 ↦ j. p j | k = 0 ↦ j. p j ]
+abbrev tt : (A : Type 0) (a : A) (p q : Path A a a) (i k : 𝕀) → A
+tt A a p q i k = hcom 0 1 a [ i = 0 ↦ j. p j | k = 0 ↦ j. q j ]

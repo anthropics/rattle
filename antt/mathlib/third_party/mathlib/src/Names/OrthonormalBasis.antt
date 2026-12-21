@@ -1,92 +1,120 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `OrthonormalBasis`.
+-- What the library has under `OuterMeasure`.
 
-pub from mathlib.Analysis.InnerProductSpace.Dual.OrthonormalBasis use norm-dual
-pub from mathlib.Analysis.InnerProductSpace.ExteriorPower.OrthonormalBasis use
-    to_basis-exterior_power
-unfoldable pub from mathlib.Analysis.InnerProductSpace.ExteriorPower.OrthonormalBasis use
-    exterior_power
-pub from mathlib.Analysis.InnerProductSpace.L2Space.OrthonormalBasis use coe-to_hilbert_basis
-unfoldable pub from mathlib.Analysis.InnerProductSpace.L2Space.OrthonormalBasis use to_hilbert_basis
-pub from mathlib.Analysis.InnerProductSpace.MulOpposite.OrthonormalBasis use to_basis-mul_opposite
-unfoldable pub from mathlib.Analysis.InnerProductSpace.MulOpposite.OrthonormalBasis use mul_opposite
-pub from mathlib.Analysis.InnerProductSpace.Orientation.OrthonormalBasis use
-    Orthonormal-adjust_to_orientation, abs-det-adjust_to_orientation,
-    adjust_to_orientation_apply_eq-or-eq-neg, det-adjust_to_orientation,
-    det-eq-neg-det_of_opposite-orientation, det_to_matrix_OrthonormalBasis_of_opposite-orientation,
-    det_to_matrix_OrthonormalBasis_of_same_orientation, orientation-adjust_to_orientation,
-    same_orientation_iff_det-eq-det, to_basis-adjust_to_orientation
-unfoldable pub from mathlib.Analysis.InnerProductSpace.Orientation.OrthonormalBasis use
-    adjust_to_orientation
-pub from mathlib.Analysis.InnerProductSpace.PiL2 use OrthonormalBasis
-pub from mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis use
-    coded, coe-equiv-EuclideanSpace, coe-map, coe-mk, coe-of_repr, coe-reindex, coe-singleton,
-    coe-to_basis, coe-to_basis-repr, coe-to_basis-repr_apply, coe_of_orthogonal-eq-bot-mk,
-    det_to_matrix_OrthonormalBasis, det_to_matrix_OrthonormalBasis_real, enorm-eq-one, equiv_apply,
-    equiv_apply_EuclideanSpace, equiv_apply_basis, equiv_self_rfl, equiv_symm, fun_like, inhabited,
-    inner-eq-ite, inner-eq-one, inner-eq-zero, map_apply, nnnorm-eq-one, norm-eq-one,
-    norm-le-card-mul-i_sup-norm-inner, of_repr, one-dim, orthogonal_projection_onto-eq-sum-rank_one,
-    orthogonal_projection_onto_apply_eq-sum, orthonormal, reindex-to_basis, reindex_apply,
-    repr-Injective, repr-reindex, repr_apply_apply, repr_self, repr_symm_single, singleton-repr,
-    singleton_apply, span_apply, star_projection-eq-sum-rank_one, sum-inner-mul-inner,
-    sum-rank_one-eq-id, sum-repr, sum-repr', sum-repr_symm, sum-sq-inner_left, sum-sq-inner_right,
-    sum-sq-norm-inner_left, sum-sq-norm-inner_right, to_basis-map, to_basis-singleton,
-    to_matrix-OrthonormalBasis-conj_transpose-mul_self, to_matrix-OrthonormalBasis-mem-orthogonal,
-    to_matrix-OrthonormalBasis-mem-unitary, to_matrix-OrthonormalBasis_self_mul-conj_transpose
-unfoldable pub from mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis use
-    equiv, from_orthogonal_span_singleton, map, mk, mk_of_orthogonal_eq_bot, reindex, singleton,
-    span, to_basis
-pub from mathlib.Analysis.InnerProductSpace.ProdL2.OrthonormalBasis use prod_apply
-unfoldable pub from mathlib.Analysis.InnerProductSpace.ProdL2.OrthonormalBasis use prod
-pub from mathlib.Analysis.InnerProductSpace.TensorProduct.OrthonormalBasis use
-    tensor_product-repr-tmul_apply, tensor_product-repr-tmul_apply', tensor_product_apply,
-    tensor_product_apply', to_basis-tensor_product
-unfoldable pub from mathlib.Analysis.InnerProductSpace.TensorProduct.OrthonormalBasis use
-    tensor_product
-pub from mathlib.MeasureTheory.Measure.Haar.InnerProductSpace.OrthonormalBasis use
-    MeasurePreserving-measurable_equiv, MeasurePreserving-repr, MeasurePreserving-repr_symm,
-    add_haar-eq-volume, volume-parallelepiped
-unfoldable pub from mathlib.MeasureTheory.Measure.Haar.InnerProductSpace.OrthonormalBasis use
-    measurable_equiv
+pub from mathlib.MeasureTheory.Constructions.Pi.OuterMeasure use le-pi, pi-pi-le
+unfoldable pub from mathlib.MeasureTheory.Constructions.Pi.OuterMeasure use pi
+pub from mathlib.MeasureTheory.Measure.CompleteLattice.OuterMeasure use to_measure-top
+pub from mathlib.MeasureTheory.Measure.Hausdorff.OuterMeasure use
+    IsMetric, Isometry-comap-mk_metric, Isometry-map-mk_metric, IsometryEquiv-comap-mk_metric,
+    IsometryEquiv-map-mk_metric, coe-mk_metric, le-mk_metric, mk_metric'-IsMetric,
+    mk_metric'-Tendsto-pre, mk_metric'-Tendsto-pre_nat, mk_metric'-eq-i_sup_nat, mk_metric'-le-pre,
+    mk_metric'-mono_pre, mk_metric'-mono_pre_nat, mk_metric'-pre-le, mk_metric'-trim-pre,
+    mk_metric-NnReal-smul, mk_metric-smul, mk_metric-top, mk_metric_mono, mk_metric_mono_smul,
+    trim-mk_metric
+unfoldable pub from mathlib.MeasureTheory.Measure.Hausdorff.OuterMeasure use
+    IsMetricᵖ, mk_metric, mk_metric', mk_metric'-pre
+pub from mathlib.MeasureTheory.Measure.Module.OuterMeasure use to_measure-eq-zero, to_measure-zero
+unfoldable pub from mathlib.MeasureTheory.Measure.OuterMeasure.OuterMeasure use to_measure
+pub from mathlib.MeasureTheory.OuterMeasure.Basic.OuterMeasure use
+    coe-fn-Injective, ext, ext_Nonempty, ext_iff, i_union-Nat_of_monotone_of_tsum-ne-top,
+    i_union_of_Tendsto-zero
+pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure use
+    IsCaratheodory, bounded_by-caratheodory, caratheodory, dirac-caratheodory, f-i_union,
+    i_union-eq_of_caratheodory, le-add-caratheodory, le-smul-caratheodory, le-sum-caratheodory,
+    measure-inter-union, of_function-caratheodory, top-caratheodory, zero-caratheodory
+unfoldable pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure use
+    IsCaratheodoryᵖ, caratheodory_dynkin
+pub from mathlib.MeasureTheory.OuterMeasure.Defs use OuterMeasure
+pub from mathlib.MeasureTheory.OuterMeasure.Defs.OuterMeasure use
+    coded, coe-mk, empty, fun_like, i_union_nat, measure_of-eq-coe, mk, mono, outer_measure_class
+pub from mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure use
+    exists_measurable_superset-eq-trim, exists_measurable_superset_forall_eq-trim,
+    exists_measurable_superset_of_trim-eq-zero, le-trim, le-trim_iff, null_of_trim_null,
+    restrict-trim, trim-add, trim-eq, trim-eq-i_inf, trim-eq-i_inf', trim-eq-trim_iff, trim-i_sup,
+    trim-le-trim_iff, trim-op, trim-smul, trim-sum-ge, trim-sup, trim-top, trim-trim, trim-zero,
+    trim_anti_MeasurableSpace, trim_binop, trim_congr, trim_mono, trim_mono-gcongr
+unfoldable pub from mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure use trim
+pub from mathlib.MeasureTheory.OuterMeasure.OfFunction.OuterMeasure use
+    IsGreatest-of_function, bi_inf_apply, bi_inf_apply', bounded_by-eq, bounded_by-eq-of_function,
+    bounded_by-eq_self, bounded_by-le, bounded_by-top, bounded_by-union_of_top_of_Nonempty-inter,
+    bounded_by-zero, bounded_by_apply, comap-bounded_by, comap-i_inf, comap-of_function,
+    i_inf_apply, i_inf_apply', i_sup-s_inf_gen-Nonempty, le-bounded_by, le-bounded_by',
+    le-of_function, map-bi_inf-comap, map-i_inf, map-i_inf-comap, map-i_inf-le, map-of_function,
+    map-of_function-le, of_function-eq, of_function-eq-i_inf-mem, of_function-eq-s_sup,
+    of_function-le, of_function-union_of_top_of_Nonempty-inter, of_function_apply, restrict-bi_inf,
+    restrict-i_inf, restrict-i_inf-restrict, restrict-of_function, restrict-s_inf-eq-s_inf-restrict,
+    s_inf-eq-bounded_by-s_inf_gen, s_inf_apply, s_inf_apply', s_inf_gen_def, smul-bounded_by,
+    smul-of_function
+unfoldable pub from mathlib.MeasureTheory.OuterMeasure.OfFunction.OuterMeasure use
+    bounded_by, of_function, s_inf_gen
+pub from mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure use
+    add_comm_monoid, coe-bot, coe-i_sup, comap-i_sup, comap-map, comap-top, comap_apply, comap_mono,
+    comap_mono-gcongr, complete_lattice, dirac_apply, distrib_mul_action, functor, has_add, has_bot,
+    has_module, has_smul, has_zero, i_sup_apply, inhabited, is_add_apply, is_central_scalar,
+    is_ordered_add_monoid, is_scalar_tower, is_smul_apply, is_zero_apply, lawful_functor,
+    le-comap-map, map-comap, map-comap-le, map-comap_of_Surjective, map-i_sup, map-id,
+    map-le-restrict-range, map-map, map-sup, map-top, map-top_of_Surjective, map_apply, map_mono,
+    map_mono-gcongr, mono'', mul_action, order_bot, partial_order, restrict-empty, restrict-i_sup,
+    restrict-le_self, restrict-univ, restrict_apply, restrict_mono, s_sup_apply, smul-dirac_apply,
+    smul-i_sup, smul_comm_class, sum_apply, sup_apply, sup_set, top_apply, top_apply',
+    univ-eq-zero_iff
+unfoldable pub from mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure use
+    comap, dirac, map, restrict, sum
+pub mod IsCaratheodory where
+  pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure.IsCaratheodory use
+      bi_union_of_Finite, compl, compl_iff, disjointed, empty, fold, i_union, i_union-lt,
+      i_union_of_Disjoint, iff, iff_le, iff_le', inter, measure-add-compl, of_measure-eq-zero,
+      partial_sups, sdiff, sum, «unfold», union
+pub mod IsMetric where
+  pub from mathlib.MeasureTheory.Measure.Hausdorff.OuterMeasure.IsMetric use
+      Finset-i_union_of_pairwise_separated, borel-le-caratheodory, fold, le-caratheodory, «unfold»
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.InnerProductSpace.ExteriorPower.OrthonormalBasis.to_basis-exterior_power,
-      mathlib.Analysis.InnerProductSpace.L2Space.OrthonormalBasis.coe-to_hilbert_basis,
-      mathlib.Analysis.InnerProductSpace.MulOpposite.OrthonormalBasis.to_basis-mul_opposite,
-      mathlib.Analysis.InnerProductSpace.Orientation.OrthonormalBasis.orientation-adjust_to_orientation,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-mk,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-of_repr,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-reindex,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-singleton,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-to_basis,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-to_basis-repr,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe-to_basis-repr_apply,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.coe_of_orthogonal-eq-bot-mk,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.det_to_matrix_OrthonormalBasis,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.enorm-eq-one,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.equiv_apply_basis,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.equiv_self_rfl,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.equiv_symm,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.inner-eq-zero,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.map_apply,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.nnnorm-eq-one,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.norm-eq-one,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.orthonormal,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.reindex-to_basis,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.repr-reindex,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.repr_self,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.repr_symm_single,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.singleton-repr,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.singleton_apply,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.span_apply,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.to_basis-map,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.to_basis-singleton,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.to_matrix-OrthonormalBasis-conj_transpose-mul_self,
-      mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis.to_matrix-OrthonormalBasis_self_mul-conj_transpose,
-      mathlib.Analysis.InnerProductSpace.ProdL2.OrthonormalBasis.prod_apply,
-      mathlib.Analysis.InnerProductSpace.TensorProduct.OrthonormalBasis.tensor_product-repr-tmul_apply,
-      mathlib.Analysis.InnerProductSpace.TensorProduct.OrthonormalBasis.tensor_product_apply,
-      mathlib.Analysis.InnerProductSpace.TensorProduct.OrthonormalBasis.to_basis-tensor_product)
+pub ruleset simps = (mathlib.MeasureTheory.Measure.CompleteLattice.OuterMeasure.to_measure-top,
+    mathlib.MeasureTheory.Measure.Hausdorff.OuterMeasure.mk_metric-top,
+    mathlib.MeasureTheory.Measure.Module.OuterMeasure.to_measure-eq-zero,
+    mathlib.MeasureTheory.Measure.Module.OuterMeasure.to_measure-zero,
+    mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure.IsCaratheodory.compl_iff,
+    mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure.IsCaratheodory.empty,
+    mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure.dirac-caratheodory,
+    mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure.zero-caratheodory,
+    mathlib.MeasureTheory.OuterMeasure.Defs.OuterMeasure.coe-mk,
+    mathlib.MeasureTheory.OuterMeasure.Defs.OuterMeasure.measure_of-eq-coe,
+    mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure.trim-eq,
+    mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure.trim-top,
+    mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure.trim-zero,
+    mathlib.MeasureTheory.OuterMeasure.OfFunction.OuterMeasure.bounded_by-eq_self,
+    mathlib.MeasureTheory.OuterMeasure.OfFunction.OuterMeasure.bounded_by-top,
+    mathlib.MeasureTheory.OuterMeasure.OfFunction.OuterMeasure.bounded_by-zero,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.comap-i_sup,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.comap-top,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.comap_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.dirac_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.i_sup_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map-i_sup,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map-id,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map-le-restrict-range,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map-map,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map-sup,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map-top_of_Surjective,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.restrict-empty,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.restrict-i_sup,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.restrict-univ,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.restrict_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.s_sup_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.sum_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.sup_apply,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.top_apply)
+
+pub ruleset gcongr = (mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure.trim_mono-gcongr,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.comap_mono-gcongr,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map_mono-gcongr,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.mono'')
+
+pub ruleset grw_rules = (mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure.trim_mono-gcongr,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.comap_mono-gcongr,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.map_mono-gcongr,
+    mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure.mono'')

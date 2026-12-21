@@ -1,390 +1,205 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules for places: storage, moves in and out, and going through a reference.
-mod Places {𝓁} where
-from Prim.Native.Nat use ℕ
+-- The typing context of a safe function: named rows, each a formula. `Safe.antt` has the rules.
+mod TypingContext {𝓁} where
+from Prim.Native.Nat use suc, ℕ
 from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Resources, emp
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Shares use whole
-from RattleContracts.Safe {𝓁} use Derivation, Opened, Typing, going_on
-from RattleContracts.Safe.Control {𝓁} use Before, Past
-from RattleContracts.Safe.TypingContext {𝓁} use Rows, Supplies, rows_added, supplied, with_rows
-from RattleContracts.Witness {𝓁} use unpinned
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use
-    Body, Operand, Place, Rvalue, Statement, Ty, address_of, assign, u32, variant_at, with_storage
-from RattleLanguage.Types use Concrete, scalar
-from RattleLanguage.Value use Pointer, Value, fits, ptr
-from RattleMemory.Memory use BlockKind
-from RattleOwnership.Atom {𝓁} use has_allocation, has_room, has_variant
-from RattleOwnership.Builtin {𝓁} use
-    DataOf, HasBuiltins, Mut, Ref, Scalar, fshared_parts, fvariant_readable, variant_concretes
-from RattleOwnership.Formula {𝓁} use Definition, Formula, fatom, fown, fpoints, ◌⋆◌
-from RattleOwnership.Formula.Forms {𝓁} use fpinned, fplace
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of, item
-from RattleOwnership.Place {𝓁} use has_tag, points
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Atom {𝓁} use has_remainder
+from RattleOwnership.Builtin {𝓁} use DataOf, HasBuiltins, Mut, Ref, Scalar, freferent, name_at
+from RattleOwnership.Formula {𝓁} use
+    Formula, WithName, fatom, fborrow, fboth, fdead, feither, fown, fshared, fsome_name, fsome₀,
+    ftrue, fwand, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Formula.Forms {𝓁} use fplace
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Model use Model, left_of, model_at, number, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, Subtype, args
 from RattleOwnership.References use mut, scalar_model, variant_number
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Tokens use Token, halved
-from RattleOwnership.Values use HasVariants, IsPlace, int_type, pointer_of, type_size
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use points_tag
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, tag_place
-from RattleSep.Statements.Accesses {𝓁} use
-    LoadsInto, is_leaving, loading, matching, releasing, reserving, storing
-from RattleSep.Statements.Control {𝓁} use
-    Focus, Position, Stack, about, before_body, in_storage, settled
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Symbolic use
-    Assigned, Frame, base_of, field_types, is_pointer, kind_of, local_type, operand_in, place_in,
-    type_in
-use RattleSep.Statements.Symbolic
-from RattleSpecs.Contract {𝓁} use the_logic
+from RattleOwnership.Values use field_pointer, pointer_of
+from RattleSep.Assertion {𝓁} use choosing₀
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, assoc, assoc', assuming, comm, drop_emp, first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use Plain, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Witness {𝓁} use froom
-from RattleTypes.Alive {𝓁} use alive_join, alive_split
-from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_open
-from RattleTypes.Builtin.Owned {𝓁} use data_facts, place_in as whole_place
-from RattleTypes.Builtin.Shared {𝓁} use
-    look_data, look_scalar, read_close, read_open, ref_out, variant_open
-from RattleTypes.Rules.Borrows {𝓁} use fractured_twice
-from std.Bool use Bool, false, true
+    add_emp, alone, along, assoc, assoc', choosing₁, itself, mono, rotate, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌==◌
+from RattleTypes.Builtin.Mutable {𝓁} use field_muts, field_parts, models_by, part_names
+from RattleTypes.Builtin.Owned {𝓁} use field_places, scalar_in
+from RattleTypes.Builtin.Shared {𝓁} use ref_in
+from RattleTypes.Formula {𝓁} use ffollows
+from RattleTypes.Rules.Ownership {𝓁} use subtype
+from std.Bool use cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use sym, ◌≡◌
+from std.Path use refl, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  abbrev pub fstorage : Concrete → Pointer → Formula
-  fstorage c p = fatom (has_room c p) ⋆ fatom (has_allocation BlockKind.stack p (type_size c))
+abbrev pub Rows : Type (𝓁 + 1)
+Rows = List (String × Formula)
 
-  -- The statement reads the variant of a c at p, which has a variant k.
-  abbrev pub ReadsVariant :
-      Frame → Assigned → ℕ → Place → Concrete → Pointer → (k : ℕ) → List Concrete → Type 0
-  ReadsVariant F A x source c p k types =
-      ◌≡◌
-        {A = Option Concrete × Option ((Concrete × Pointer) × Bool) × Option (List Concrete) × Bool}
-        (local_type F x, place_in F A source, field_types F.known c k, fits u32 (pos k))
-        (some (int_type u32), some ((c, p), true), some types, true)
+abbrev pub row_named : String → Rows → Formula
+row_named s [] = ftrue
+row_named s (r ∷ Δ) = cond (s == r.0) r.1 (row_named s Δ)
 
-  mod _ {X : Typing} {τ : Token} {O : List Opened} {Δ Θ : Rows} {g : Assigned × Position} where
-    -- ---- These take no step.
+abbrev pub without : String → Rows → Rows
+without s [] = []
+without s (r ∷ Δ) = cond (s == r.0) Δ (r ∷ without s Δ)
 
-    pub locating : {m : Model} {p : Pointer} (T : Name)
-        → Supplies Δ (fplace T m p) Θ
-        → (IsPlace (concrete_of T) p → Derivation X τ O Δ g)
-        → Derivation X τ O Δ g
-    locating T ins next = record {
-      it = do
-        found ←
-            learn [ "rows" ] (supplied ins ⨾ first _ ⨾ for_each λ v. first _ ⨾ points_place _ _ _ _)
-        going_on (next found) itself;
-    }
+-- How a formula is put together from some rows, and which rows are left. All that it asks of an
+-- author is values and pure facts.
+pub data Supplies : Rows → Formula → Rows → Type (𝓁 + 1) where
+  row : {Δ : Rows} (s : String) → Supplies Δ (row_named s Δ) (without s Δ)
+  no_rows : {Δ : Rows} → Supplies Δ ftrue Δ
+  supplies_both :
+      {Δ Θ Ξ : Rows} {P Q : Formula} → Supplies Δ P Θ → Supplies Θ Q Ξ → Supplies Δ (fboth P Q) Ξ
+  showing₀ : {Δ Θ : Rows} {X : Type 𝓁} {P : X → Formula} (x : X)
+      → Supplies Δ (P x) Θ
+      → Supplies Δ (fsome₀ X P) Θ
+  showing_name : {Δ Θ : Rows} {X : Name → Type 0} {P : WithName X → Formula} (x : WithName X)
+      → Supplies Δ (P x) Θ
+      → Supplies Δ (fsome_name X P) Θ
+  as_first : {Δ Θ : Rows} {P Q : Formula} → Supplies Δ P Θ → Supplies Δ (feither P Q) Θ
+  a_scalar : {Δ : Rows} {ty : Ty} {m : Model} (v : Value)
+      → scalar_model v ≡ m
+      → Supplies Δ (fown (Scalar ty) m v) Δ
+  as_reference : {Δ Θ : Rows} {κ : Lifetime} {T : Name} {m : Model} (v : Value)
+      → Supplies Δ (fshared T κ m (pointer_of v)) Θ
+      → Supplies Δ (fown (Ref κ T) m v) Θ
+  coerced : {Δ Θ : Rows} {T U : Name} {m : Model} {v : Value}
+      → Subtype T U
+      → Supplies Δ (fown T m v) Θ
+      → Supplies Δ (fown U m v) Θ
+  rewritten : {Δ Θ : Rows} {X : Type 0} {x y : X} (P : X → Formula)
+      → x ≡ y
+      → Supplies Δ (P x) Θ
+      → Supplies Δ (P y) Θ
 
-    -- The drop of a value whose bytes nobody reads again.
-    pub vacating : {m : Model} {p : Pointer} (T : Name)
-        → Supplies Δ (fplace T m p) Θ
-        → (outs : List String)
-        → ((v : Value) → Derivation X τ O (with_rows outs (fown T m v ⋆ froom T p) Θ) g)
-        → Derivation X τ O Δ g
-    vacating {m} {p} T ins outs next = record {
-      it = do
-        have [ "rows" ] [ "place", "rows" ] (supplied ins)
-        v ← obtain "place" itself
-        have [ "place", "rows" ] [ "rows" ] (
-            mono (comm _ _ ⨾ mono itself (points_room _ _ _)) itself
-            ⨾ rows_added outs (fown T m v ⋆ froom T p) Θ)
-        going_on (next v) itself;
-    }
+infixr 20 ◌plus◌
+pub ◌plus◌ :
+    {Δ Θ Ξ : Rows} {P Q : Formula} → Supplies Δ P Θ → Supplies Θ Q Ξ → Supplies Δ (fboth P Q) Ξ
+p plus q = supplies_both p q
 
-    -- The first step of the drop of a type with no pinned form. The equations are `λ _. refl`.
-    pub unpinning :
-        {c : Concrete} {id : ℕ} {d : Name → Definition} {a : Name} {m : Model} {p : Pointer}
-        → Defines id d
-        → ((b : Name) → (d b).pinned ≡ none)
-        → Supplies Δ (fpinned (item c id a) m p) Θ
-        → (out : String)
-        → Plain (Derivation X τ O ((out, fplace (item c id a) m p) ∷ Θ) g) (Derivation X τ O Δ g)
-    unpinning {c} {a} {m} {p} defines plain ins out = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "rows" ] (supplied ins ⨾ mono (unpinned c a m p defines plain) itself)
-          going_on next itself;
-      };
-    }
+-- ---- Rows that the rules make
 
-    -- `*r` is a place until it is closed, which takes a valid value.
-    pub opening : {κ : Lifetime} {T : Name} {γ : ℕ} {x : Model} {v : Value}
-        → Supplies Δ (fown (Mut κ T) (mut γ x) v) Θ
-        → τ.lifetime ⊑ κ
-        → (out : String)
-        → Plain
-            (Derivation X
-              (halved τ)
-              (record { lifetime = κ; type = T; name = γ; value = v; before = τ } ∷ O)
-              ((out, fplace T x (pointer_of v)) ∷ Θ)
-              g)
-            (Derivation X τ O Δ g)
-    opening {T} {γ} {x} {v} ins live out = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "reference", "rows" ] (supplied ins)
-          have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
-          update [ "reference", "spare" ] [ "opened", "place" ]
-              (mut_open emp (halved τ) T γ x v live)
-          have [ "opened", "open" ] [ "open" ] itself
-          have [ "place", "rows" ] [ "rows" ] itself
-          going_on next itself;
-      };
-    }
+-- A `&mut` that is lent on until α ends.
+abbrev pub fsuspended : (α κ : Lifetime) → Name → ℕ → Value → Formula
+fsuspended α κ T γ v =
+    fsome ((w : Value) × (w ≡ v)) λ _. fwand (fdead α) (fborrow κ (freferent T γ (pointer_of v)))
 
-    pub closing : {κ : Lifetime} {T : Name} {γ : ℕ} {y : Model} {v : Value}
-        → Supplies Δ (fplace T y (pointer_of v)) Θ
-        → (out : String)
-        → Plain (Derivation X τ O ((out, fown (Mut κ T) (mut γ y) v) ∷ Θ) g) (
-            Derivation X
-              (halved τ)
-              (record { lifetime = κ; type = T; name = γ; value = v; before = τ } ∷ O)
-              Δ g)
-    closing {κ} {T} {γ} {y} {v} ins out = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "place", "rows" ] (supplied ins)
-          have [ "open" ] [ "opened", "open" ] itself
-          update [ "opened", "place" ] [ "reference", "spare" ] (mut_close emp κ (halved τ) T γ y v)
-          have [ "alive", "spare" ] [ "alive" ] (alive_join τ)
-          have [ "reference", "rows" ] [ "rows" ] itself
-          going_on next itself;
-      };
-    }
+abbrev pub ffield_places : (fields : Name) → Model → (address : ℕ → Pointer) → Formula → Formula
+ffield_places (args T rest) m address last =
+    fplace T (left_of m) (address 0) ⋆ ffield_places rest (right_of m) (λ i. address (suc i)) last
+ffield_places _ _ _ last = last
 
-    -- `let Variant(a, b, ..) = r`, for a `&`. The first row is for reading the variant.
-    pub splitting_ref : {κ : Lifetime} {c : Concrete} {variants : Name} {m : Model} {v : Value}
-        → Supplies Δ (fown (Ref κ (DataOf c variants)) m v) Θ
-        → HasVariants c false (variant_concretes variants)
-        → τ.lifetime ⊑ κ
-        → (outs : List String)
-        → (IsPlace c (pointer_of v)
-            → Derivation X τ O (with_rows outs (fshared_parts c variants κ m (pointer_of v)) Θ) g)
-        → Derivation X τ O Δ g
-    splitting_ref {κ} {c} {variants} {m} {v} ins declared live outs next = record {
-      it = do
-        let p = pointer_of v
-        let k = variant_number m
-        have [ "rows" ] [ "reference", "rows" ] (supplied ins ⨾ mono (ref_out _ _ _ _) itself)
-        update [ "reference", "alive" ] [ "view", "alive" ] (look_data variants τ m p declared live)
-        have [ "view" ] [ "copy", "view" ] (mono (fractured_twice _ _) itself ⨾ assoc _ _ _)
-        update [ "copy", "alive" ] [ "tag" ] (variant_open emp τ c p k live)
-        r ← obtain "tag" itself
-        found ← learn [ "tag" ] (second _ ⨾ tag_place _ _ _ _)
-        update [ "tag" ] [ "alive" ] (read_close emp κ τ (fatom (has_variant c r p k)))
-        have [ "view", "rows" ] [ "rows" ] (rows_added outs (fshared_parts c variants κ m p) Θ)
-        going_on (next found) itself;
-    }
+abbrev pub fdata_places :
+    ⦃D : Declarations⦄ → Concrete → (variants : Name) → Model → Pointer → Formula
+fdata_places c variants m p =
+    let k = variant_number m in
+    ffield_places (name_at variants k) (right_of m) (λ i. field_pointer c k i p)
+      (fatom (has_remainder c whole p k))
 
-  mod _ {X : Typing} {τ : Token} {O : List Opened} {Δ : Rows} {A : Assigned} {s : Stack} where
-    -- ---- Storage. The rows are the empty place and the right to free it.
+abbrev pub ffield_muts :
+    Lifetime → (fields : Name) (names : ℕ → ℕ) → Model → (address : ℕ → Pointer) → Formula → Formula
+ffield_muts α (args T rest) names m address last =
+    fown (Mut α T) (mut (names 0) (left_of m)) (ptr (address 0))
+    ⋆ ffield_muts α rest (λ i. names (suc i)) (right_of m) (λ i. address (suc i)) last
+ffield_muts _ _ _ _ _ last = last
 
-    pub storage_live : {x : ℕ} {ty : Ty} {body : Body} {c d : Concrete}
-        → ◌≡◌ {A = Option Concrete × Bool × Option Concrete}
-            (local_type X.frame x, is_pointer (kind_of d), type_in X.frame ty)
-            (some d, true, some c)
-        → (outs : List String)
-        → ((p : Pointer)
-            → Past X τ O
-                (with_rows outs (fstorage c p) Δ)
-                ((x, (d, ptr p)) ∷ A)
-                (before_body body (in_storage ty p s)))
-        → Before X τ O Δ A (with_storage x ty body) s
-    storage_live {c} e outs next = record {
-      it = do
-        p ← reserving "room" "right" e
-        have [ "room", "right", "rows" ] [ "rows" ]
-            (assoc' _ _ _ ⨾ rows_added outs (fstorage c p) Δ)
-        going_on (next p) itself;
-    }
+abbrev pub fsplit : ⦃D : Declarations⦄ (α κ : Lifetime)
+    → Concrete
+    → (variants : Name) → ℕ
+    → Model
+    → Value
+    → (names : ℕ → ℕ) → Formula
+fsplit α κ c variants γ x v names =
+    let k = variant_number x in
+    let fields = name_at variants k in
+    let address = λ (i : ℕ). field_pointer c k i (pointer_of v) in
+    ffield_muts α fields names (right_of x) address (
+      ffollows γ (part_names (field_parts fields names address))
+        (λ xs. pair (number k) (models_by fields (model_at xs)))
+      ⋆ fsuspended α κ (DataOf c variants) γ v)
 
-    pub storage_dead : {Θ : Rows} {focus : Focus} {ty : Ty} {p : Pointer} {c : Concrete}
-        → ◌≡◌ {A = Option Concrete × Bool} (type_in X.frame ty, is_leaving focus) (some c, true)
-        → Supplies Δ (fstorage c p) Θ
-        → Plain
-            (Derivation X τ O Θ (A, settled focus s))
-            (Derivation X τ O Δ (A, about focus (in_storage ty p s)))
-    storage_dead e ins = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "room", "right", "rows" ] (supplied ins ⨾ assoc _ _ _)
-          releasing "room" "right" e itself
-          going_on next itself;
-      };
-    }
+abbrev pub first_part : Formula → Formula
+first_part (fboth P _) = P
+first_part P = P
 
-    pub taking_address : {x : ℕ} {source : Place} {c d outer : Concrete} {p start : Pointer}
-        → ◌≡◌
-            {A = Option Concrete
-              × Bool
-              × Option ((Concrete × Pointer) × Bool)
-              × Option ((Concrete × Pointer) × Bool)}
-            (local_type X.frame x, is_pointer (kind_of d), place_in X.frame A source,
-              place_in X.frame A (base_of source))
-            (some d, true, some ((c, p), true), some ((outer, start), true))
-        → IsPlace outer start
-        → Plain
-            (Past X τ O Δ ((x, (d, ptr p)) ∷ A) s)
-            (Before X τ O Δ A (assign x (address_of source)) s)
-    taking_address e found = record {
-      run = λ next. record { it = (addressing e found).run next.it };
-    }
+abbrev pub other_parts : Formula → Formula
+other_parts (fboth _ Q) = Q
+other_parts _ = ftrue
 
-    -- ---- Moves
+-- The parts of P as new rows. The last name gets all that remain.
+abbrev pub with_rows : List String → Formula → Rows → Rows
+with_rows [] _ Δ = Δ
+with_rows [ s ] P Δ = (s, P) ∷ Δ
+with_rows (s ∷ t ∷ rest) P Δ = (s, first_part P) ∷ with_rows (t ∷ rest) (other_parts P) Δ
 
-    pub moving_out : {Θ : Rows} {x : ℕ} {source : Place} {m : Model} {p : Pointer} (T : Name)
-        → Supplies Δ (fplace T m p) Θ
-        → LoadsInto X.frame A x source (concrete_of T) (concrete_of T) p
-        → (outs : List String)
-        → ((v : Value)
-            → Past X τ O
-                (with_rows outs (fown T m v ⋆ froom T p) Θ)
-                ((x, (concrete_of T, v)) ∷ A)
-                s)
-        → Before X τ O Δ A (assign x (Rvalue.load source)) s
-    moving_out {Θ} {m} {p} T ins e outs next = record {
-      it = do
-        have [ "rows" ] [ "place", "rows" ] (supplied ins)
-        v ← obtain "place" itself
-        have [ "place" ] [ "bytes", "value" ] itself
-        loading _ _ "bytes" e itself
-        have [ "value", "bytes", "rows" ] [ "rows" ] (
-            assoc' _ _ _
-            ⨾ mono (mono itself (points_room _ _ _)) itself
-            ⨾ rows_added outs (fown T m v ⋆ froom T p) Θ)
-        going_on (next v) itself;
-    }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev pub all_rows : Rows → Assertion
+  all_rows [] = emp
+  all_rows (r ∷ Δ) = mean r.1 ∗ all_rows Δ
 
-    -- A load that leaves the bytes, so that `showing` can put the place together again.
-    pub peeking : {Θ : Rows} {x : ℕ} {source : Place} {m : Model} {p : Pointer} (T : Name)
-        → Supplies Δ (fplace T m p) Θ
-        → LoadsInto X.frame A x source (concrete_of T) (concrete_of T) p
-        → (outs : List String)
-        → ((v : Value)
-            → Past X τ O
-                (with_rows outs (fpoints (concrete_of T) whole p v ⋆ fown T m v) Θ)
-                ((x, (concrete_of T, v)) ∷ A)
-                s)
-        → Before X τ O Δ A (assign x (Rvalue.load source)) s
-    peeking {Θ} {m} {p} T ins e outs next = record {
-      it = do
-        have [ "rows" ] [ "place", "rows" ] (supplied ins)
-        v ← obtain "place" itself
-        have [ "place" ] [ "bytes", "value" ] itself
-        loading _ _ "bytes" e itself
-        have [ "bytes", "value", "rows" ] [ "rows" ]
-            (assoc' _ _ _ ⨾ rows_added outs (fpoints (concrete_of T) whole p v ⋆ fown T m v) Θ)
-        going_on (next v) itself;
-    }
+  pub row_found :
+      (s : String) (Δ : Rows) → all_rows Δ ⊢ mean (row_named s Δ) ∗ all_rows (without s Δ)
+  row_found s [] = add_emp
+  row_found s (r ∷ Δ) =
+      elim (s == r.0)
+        as (λ b.
+          all_rows (r ∷ Δ)
+          ⊢ mean (cond b r.1 (row_named s Δ)) ∗ all_rows (cond b Δ (r ∷ without s Δ))) [
+            | true ↦ itself
+            | false ↦ mono itself (row_found s Δ) ⨾ rotate _ _ _
+          ]
 
-    pub moving_in :
-        {Θ : Rows} {target : Place} {source : Operand} {p : Pointer} {v : Value} (T : Name)
-        (m : Model)
-        → ◌≡◌ {A = Option Symbolic.Typed × Option ((Concrete × Pointer) × Bool)}
-            (operand_in A source, place_in X.frame A target)
-            (some (concrete_of T, v), some ((concrete_of T, p), true))
-        → Supplies Δ (fown T m v ⋆ froom T p) Θ
-        → (out : String)
-        → Plain
-            (Past X τ O ((out, fplace T m p) ∷ Θ) A s)
-            (Before X τ O Δ A (Statement.store target source) s)
-    moving_in {p} {v} T m e ins out = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "value", "room", "rows" ] (supplied ins ⨾ assoc _ _ _)
-          storing "room" e itself
-          have [ "room", "value", "rows" ] [ "rows" ]
-              (assoc' _ _ _ ⨾ mono (whole_place m p v T) itself)
-          going_on next itself;
-      };
-    }
+  in_parts : (P : Formula) → mean P ⊢ mean (first_part P) ∗ mean (other_parts P)
+  in_parts (fboth P Q) = itself
+  in_parts _ = alone
 
-    -- ---- Reads
+  pub rows_added : (names : List String) (P : Formula) (Δ : Rows)
+      → mean P ∗ all_rows Δ ⊢ all_rows (with_rows names P Δ)
+  rows_added [] P Δ = second _
+  rows_added [ s ] P Δ = itself
+  rows_added (s ∷ t ∷ rest) P Δ =
+      mono (in_parts P) itself ⨾ assoc _ _ _ ⨾ mono itself (rows_added (t ∷ rest) (other_parts P) Δ)
 
-    pub reading_variant :
-        {Θ : Rows} {x : ℕ} {source : Place} {c : Concrete} {hides : Bool} {variants : Name}
-        {m : Model} {p : Pointer} {types : List Concrete}
-        → Supplies Δ (fplace (DataOf c variants) m p) Θ
-        → HasVariants c hides (variant_concretes variants)
-        → ReadsVariant X.frame A x source c p (variant_number m) types
-        → (out : String)
-        → Plain
-            (Past X τ O
-              ((out, fplace (DataOf c variants) m p) ∷ Θ)
-              ((x, (int_type u32, Value.int u32 (pos (variant_number m)))) ∷ A)
-              s)
-            (Before X τ O Δ A (assign x (variant_at source)) s)
-    reading_variant {c} {variants} {m} {p} ins declared e out = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "place", "rows" ] (supplied ins)
-          v ← obtain "place" itself
-          have [ "place" ] [ "bytes", "value" ] itself
-          is ← learn [ "value" ] (data_facts c variants m v)
-          matching _ _ "bytes" (variant_number m) e
-              (along (points c whole p) (sym is.value_is) ⨾ points_tag _ _ _ _ declared)
-          have [ "bytes", "value" ] [ "place" ] (
-              mono (along (points c whole p) is.value_is) itself
-              ⨾ whole_place m p v (DataOf c variants))
-          have [ "place", "rows" ] [ "rows" ] itself
-          going_on next itself;
-      };
-    }
+  pub field_places_are : (last : Formula) (fields : Name) (m : Model) (address : ℕ → Pointer)
+      → field_places fields m address (mean last) ≡ mean (ffield_places fields m address last)
+  field_places_are last (args T rest) m address = λ i.
+      place T (left_of m) (address 0)
+      ∗ field_places_are last rest (right_of m) (λ j. address (suc j)) i
+  field_places_are _ _ _ _ = refl
 
-    pub reading_shared_variant :
-        {Θ : Rows} {x : ℕ} {source : Place} {c : Concrete} {κ : Lifetime} {p : Pointer} {k : ℕ}
-        {types : List Concrete}
-        → Supplies Δ (fvariant_readable c κ p k) Θ
-        → τ.lifetime ⊑ κ
-        → ReadsVariant X.frame A x source c p k types
-        → Plain
-            (Past X τ O Θ ((x, (int_type u32, Value.int u32 (pos k))) ∷ A) s)
-            (Before X τ O Δ A (assign x (variant_at source)) s)
-    reading_shared_variant {c} {κ} {p} {k} ins live e = record {
-      run = λ next. record {
-        it = do
-          have [ "rows" ] [ "tag", "rows" ] (supplied ins)
-          update [ "tag", "alive" ] [ "tag" ] (variant_open emp τ c p k live)
-          r ← obtain "tag" itself
-          have [ "tag" ] [ "opened", "tag" ] itself
-          matching r (has_tag c r p k) "tag" k e (alone ⨾ mono itself (assuming _ _ _ drop_emp))
-          update [ "opened", "tag" ] [ "alive" ] (read_close emp κ τ (fatom (has_variant c r p k)))
-          going_on next itself;
-      };
-    }
+  pub field_muts_give : ⦃B : HasBuiltins⦄ (α : Lifetime) (A F : Assertion) (last : Formula)
+      → A ⊢ mean last ∗ F
+      → (fields : Name) (names : ℕ → ℕ) (m : Model) (address : ℕ → Pointer)
+      → field_muts α fields names m address A ⊢ mean (ffield_muts α fields names m address last) ∗ F
+  field_muts_give α A F last e (args T rest) names m address =
+      mono itself
+        (field_muts_give α A F last e rest (λ i. names (suc i)) (right_of m) λ i. address (suc i))
+      ⨾ assoc' _ _ _
+  field_muts_give _ _ _ _ e _ _ _ _ = e
 
-    pub reading_scalar :
-        {Θ : Rows} {x : ℕ} {source : Place} {κ : Lifetime} {ty : Ty} {m : Model} {v : Value}
-        → Supplies Δ (fown (Ref κ (Scalar ty)) m v) Θ
-        → τ.lifetime ⊑ κ
-        → LoadsInto X.frame A x source (scalar ty) (scalar ty) (pointer_of v)
-        → ((z : (w : Value) × (scalar_model w ≡ m)) → Past X τ O Θ ((x, (scalar ty, z.0)) ∷ A) s)
-        → Before X τ O Δ A (assign x (Rvalue.load source)) s
-    reading_scalar {κ} {ty} {v} ins live e next = record {
-      it = do
-        have [ "rows" ] [ "reference", "rows" ] (supplied ins ⨾ mono (ref_out _ _ _ _) itself)
-        update [ "reference", "alive" ] [ "bytes", "alive" ] (look_scalar _ _ _ _ live)
-        z ← obtain "bytes" itself
-        update [ "bytes", "alive" ] [ "bytes" ]
-            (read_open emp τ (scalar ty) (pointer_of v) z.0 live)
-        r ← obtain "bytes" itself
-        have [ "bytes" ] [ "opened", "bytes" ] itself
-        loading _ _ "bytes" e itself
-        update [ "opened", "bytes" ] [ "alive" ]
-            (read_close emp κ τ (fpoints (scalar ty) r (pointer_of v) z.0))
-        going_on (next z) itself;
-    }
+  pub showing : {Δ Θ : Rows} {X : Type 0} {P : X → Formula} (x : X)
+      → Supplies Δ (P x) Θ
+      → Supplies Δ (fsome X P) Θ
+  showing x = showing₀ (record { lower = x })
+
+  pub supplied : ⦃B : HasBuiltins⦄ {Δ : Rows} {P : Formula} {Θ : Rows}
+      → Supplies Δ P Θ
+      → all_rows Δ ⊢ mean P ∗ all_rows Θ
+  supplied {Δ} (row s) = row_found s Δ
+  supplied no_rows = add_emp
+  supplied (supplies_both p q) = supplied p ⨾ mono itself (supplied q) ⨾ assoc' _ _ _
+  supplied (showing₀ x p) = supplied p ⨾ mono (choosing₀ _ x itself) itself
+  supplied (showing_name x p) = supplied p ⨾ mono (choosing₁ _ x itself) itself
+  supplied (as_first p) = supplied p ⨾ mono (on_left _) itself
+  supplied (a_scalar {ty} v e) =
+      add_emp ⨾ mono (scalar_in _ v ⨾ along (λ m. own (Scalar ty) m v) e) itself
+  supplied (as_reference v p) = supplied p ⨾ mono (ref_in _ _ _ v) itself
+  supplied (coerced s p) = supplied p ⨾ mono (subtype _ _ s) itself
+  supplied (rewritten P e p) = supplied p ⨾ mono (along (λ x. mean (P x)) e) itself

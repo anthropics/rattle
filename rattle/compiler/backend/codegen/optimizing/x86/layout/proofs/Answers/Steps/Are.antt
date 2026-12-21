@@ -2,33 +2,132 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Are {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod InLine {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.ids.types as ids-types
+from Rattle.wide_run.specs.Steps use adds, compares, loaded, loads, swaps
+from Rattle.x64_asm.specs.Steps use row
 use Rattle.x64_layout.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use common_steps
-from std.Path use refl, sym
+from Rattle.x64_layout.specs.Lemmas.Stepping use wrote, wrote_at
+from Rattle.x64_layout_theory.specs.Running use PushesAll, Room
+from RattleLemmas.Tests use Passes
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym
 
--- The loop invariants of `steps::are`.
+-- `steps::in_line` meets its contract.
 
-pub steps-are-loop-k-preserved : goal.steps-are-loop-k-preserved-goal
-steps-are-loop-k-preserved known = loops.ranged_at (known.loop-k.k + 1) (grind usual) (record {
-  starts = omega;
-  stays = grind_qf;
-  holds =
-      let same_2 = sym (
-        bridge.element_is known.args.sigs.now.ats (known.args.ats.first + known.loop-k.k)
-          known.element-sigs-ats.value (ids-types.Gpr 0) known.element-sigs-ats.is) in
-      let same_3 = sym (
-        bridge.element_is known.args.regs.now known.loop-k.k known.element-regs.value
-          (record { n = 0 }) known.element-regs.is) in
-      bridge.but known.len.result (
-        simp (known.len.ensures.value, known.len-2.ensures.value, same_2, same_3)
-          (grind (usual, common_steps), refl));
-})
-
-pub steps-are-returns : goal.steps-are-returns-goal
-steps-are-returns known = grind (usual, common_steps)
+pub steps-in_line-returns : goal.steps-in_line-returns-goal
+steps-in_line-returns known = elim known.match-step.branch [
+  | inl way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+          (record {
+            params = record { first = 0; len = 0 };
+            results = record { first = 0; len = 0 };
+            in_line = bridge.no;
+            step = ids-types.None;
+          })
+          known.element-sigs-of.is) in
+      let found =
+        ((simp same_0 at (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
+          (subst Passes (sym known.if-not-suits.is) tt) in
+      let last = known.args.out.new in
+      let pushed : PushesAll (row loaded) known.args.out.old last × Room last = ((last,
+          rw (← way.at.ensures.value, ← way.load.ensures.value) way.push_inst.ensures.value.0,
+          refl),
+        way.push_inst.ensures.value.1) in
+      bridge.but known.element-sigs-of.value (
+        simp same_0
+          (wrote known.args.sigs.now known.args.out.old last known.args.callee loaded found
+              ((simp same_0 at (bridge.beside known.element-sigs-of.value way.in-Load.is)).0) refl
+              pushed,
+            refl))
+  | inr (inl way) ↦
+      let same_0 = sym (
+        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+          (record {
+            params = record { first = 0; len = 0 };
+            results = record { first = 0; len = 0 };
+            in_line = bridge.no;
+            step = ids-types.None;
+          })
+          known.element-sigs-of.is) in
+      let found =
+        ((simp same_0 at (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
+          (subst Passes (sym known.if-not-suits.is) tt) in
+      let last = known.args.out.new in
+      bridge.but known.element-sigs-of.value (
+        simp same_0
+          (wrote_at known.args.sigs.now known.args.out.old last known.args.callee way.in-LoadAt.w
+              loads found
+              ((simp same_0 at (bridge.beside known.element-sigs-of.value way.in-LoadAt.is)).0) refl
+              ((last,
+                  rw (← way.at-in-LoadAt.ensures.value, ← way.load-in-LoadAt.ensures.value)
+                    way.push_inst-in-LoadAt.ensures.value.0,
+                  refl),
+                way.push_inst-in-LoadAt.ensures.value.1),
+            refl))
+  | inr (inr (inl way)) ↦
+      let same_0 = sym (
+        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+          (record {
+            params = record { first = 0; len = 0 };
+            results = record { first = 0; len = 0 };
+            in_line = bridge.no;
+            step = ids-types.None;
+          })
+          known.element-sigs-of.is) in
+      let found =
+        ((simp same_0 at (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
+          (subst Passes (sym known.if-not-suits.is) tt) in
+      bridge.but known.element-sigs-of.value (
+        simp same_0
+          (wrote_at known.args.sigs.now known.args.out.old known.args.out.new known.args.callee
+              way.in-AddAt.w adds found
+              ((simp same_0 at (bridge.beside known.element-sigs-of.value way.in-AddAt.is)).0) refl
+              way.through_rax.ensures.value,
+            refl))
+  | inr (inr (inr (inl way))) ↦
+      let same_0 = sym (
+        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+          (record {
+            params = record { first = 0; len = 0 };
+            results = record { first = 0; len = 0 };
+            in_line = bridge.no;
+            step = ids-types.None;
+          })
+          known.element-sigs-of.is) in
+      let found =
+        ((simp same_0 at (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
+          (subst Passes (sym known.if-not-suits.is) tt) in
+      bridge.but known.element-sigs-of.value (
+        simp same_0
+          (wrote_at known.args.sigs.now known.args.out.old known.args.out.new known.args.callee
+              way.in-SwapAt.w swaps found
+              ((simp same_0 at (bridge.beside known.element-sigs-of.value way.in-SwapAt.is)).0) refl
+              way.through_rax-in-SwapAt.ensures.value,
+            refl))
+  | inr (inr (inr (inr way))) ↦
+      let same_0 = sym (
+        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+          (record {
+            params = record { first = 0; len = 0 };
+            results = record { first = 0; len = 0 };
+            in_line = bridge.no;
+            step = ids-types.None;
+          })
+          known.element-sigs-of.is) in
+      let found =
+        ((simp same_0 at (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
+          (subst Passes (sym known.if-not-suits.is) tt) in
+      bridge.but known.element-sigs-of.value (
+        simp same_0
+          (wrote_at known.args.sigs.now known.args.out.old known.args.out.new known.args.callee
+              way.in-CompareSwapAt.w compares found
+              ((simp same_0 at
+                (bridge.beside known.element-sigs-of.value way.in-CompareSwapAt.is)).0)
+              refl way.through_rax-in-CompareSwapAt.ensures.value,
+            refl))
+]

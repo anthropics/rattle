@@ -1,34 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a closure can't pin a variable that it captures, so take the `&pin mut` outside and `move` it in
+  --> pinned_captures.rt:14:14
+   |
+14 |     (|| keep(&pin mut fixed))();
+   |              ^^^^^^^^^^^^^^
 
-//! A closure can't pin what it captures, since nothing would then keep that in place.
+error: a closure can't pin a variable that it captures, so take the `&pin mut` outside and `move` it in
+  --> pinned_captures.rt:19:33
+   |
+19 |     let mut pins = move || keep(&pin mut fixed);
+   |                                 ^^^^^^^^^^^^^^
 
-#[derive(Drop)]
-struct Fixed;
-
-impl !Unpin for Fixed {}
-
-fn keep<T>(_: &pin mut T) {}
-
-fn by_borrow(mut fixed: Fixed) -> Fixed {
-    (|| keep(&pin mut fixed))();
-    fixed
-}
-
-fn by_move(mut fixed: Fixed) {
-    let mut pins = move || keep(&pin mut fixed);
-    pins();
-    let moved = pins;
-}
-
-// These two are accepted.
-
-fn pinned_outside(mut fixed: Fixed) {
-    let pinned = &pin mut fixed;
-    (move || keep(pinned))();
-}
-
-fn may_move(mut number: u8) -> u8 {
-    (|| keep(&pin mut number))();
-    number
-}
+found 2 errors

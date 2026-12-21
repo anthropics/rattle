@@ -1,50 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Why the numbers of an arrangement fit in a word.
+-- What `composite.rt` starts from, and what it gives.
 
-from Prim.Native.Nat use max, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.layout.specs.Internal.Composite use IsAligned
-from Rattle.layout.specs.Internal.Tags use IsNarrow
-from Rattle.layout.specs.Internal.Variants use start_by
-from Rattle.layout.specs.Shape use bytes_of
-from Rattle.layout.specs.Types.PlanTagging use Tagging
-from Rattle.layout.types use third_party-enum_layout-plan-Tagging as Tagging-variants
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Bytes use Range, end_of
-from RattleLanguage.Layout.Rules use Case, Extent, cases_from, fields_end, place_in_order
+from Prim.Native.Nat use ◌≤◌
+from Rattle.layout.specs.Shape use Matches, as_extent
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.layout.types use
+    layout-Layout as Layout, variant-Field as Field, variant-Variant as Variant
+from RattleLanguage.Layout use extent_of
+from RattleLanguage.Layout.Rules use Extent
+use RattleLanguage.Layout.Scalars
+from RattleLanguage.Layout.Scalars use no_niche, restricted
+use RattleLanguage.Layout.Shapes
+from RattleLanguage.Layout.Shapes use aggregate_layout
 use RattleLanguage.Syntax
 from RattleLanguage.Target use max_align, x86_64
-from RattleUsable.Conditions use Each, IsPowerOfTwo, IsProper
-from native.List use length
-from std.List use List
+use RattleLanguage.Types
+from RattleUsable.Conditions use IsProper
+from std.Bool use cond
+from std.List use List, map
 from std.Path use ◌≡◌
 
--- They come from proper fields.
-pub record AreFromFields (cases : List Case) : Type 0 where
-  pub repr : Syntax.Repr
-  pub extents : List (List Extent)
-  pub is : cases ≡ cases_from repr 0 extents
-  pub proper : Each (Each IsProper) extents
-  pub align : IsPowerOfTwo (max 1 repr.align)
-  pub aligned : Each (Each IsAligned) extents
-  pub least : repr.align ≤ max_align x86_64
-  pub few : length cases < 2 ^ 32
+-- As each alignment that the language allows.
+abbrev pub IsAligned : Extent → Type 0
+IsAligned extent = extent.align ≤ max_align x86_64
 
-abbrev pub CanStartAfter : (tag : Range) → Case → Type 0
-CanStartAfter tag case = (0 < case.align) × (end_of tag + case.align ≤ 2 ^ 64)
+abbrev pub field_extents : List Field → List Extent
+field_extents = map λ (field : Field). as_extent field.layout
 
-abbrev pub CanStart : Tagging → Case → Type 0
-CanStart (Tagging-variants.InNiche it) case = CanStartAfter (bytes_of it.tag) case
-CanStart _ _ = ⊤
+abbrev pub extents_in : List Variant → List (List Extent)
+extents_in = map λ (it : Variant). field_extents it.fields
 
-abbrev pub CanNumber : Tagging → Type 0
-CanNumber (Tagging-variants.Absent _) = ⊤
-CanNumber (Tagging-variants.InFront tag) = IsNarrow tag.size
-CanNumber (Tagging-variants.InNiche it) = IsNarrow it.tag.size × (it.first < 2 ^ 65)
+-- The last steps of `layout_within`, for a struct or an enum.
+abbrev pub instance_layout : Syntax.TypeDefinition → Types.Concrete → Shapes.Shape → Scalars.Layout
+instance_layout definition ty shape =
+    let layout = restricted x86_64 definition.repr.valid (aggregate_layout x86_64 ty shape) in
+    record layout { niche = cond definition.hides_niche no_niche layout.niche }
 
-pub record CanFollow (tagging : Tagging) (case : Case) : Type 0 where
-  pub proper : Each IsProper case.extents
-  pub numbers : CanNumber tagging
-  pub start : CanStart tagging case
-  pub fits : fields_end (place_in_order case.order (start_by tagging case) case.extents) < 2 ^ 64
+pub record IsInstanceOfShape (definition : Syntax.TypeDefinition) (own : Layout × Shape)
+    (shape : Shapes.Shape) : Type 0 where
+  pub matches : Matches own.1 shape
+  pub is_proper : IsProper (as_extent own.0)
+  pub extent :
+      (ty : Types.Concrete) → extent_of (instance_layout definition ty shape) ≡ as_extent own.0

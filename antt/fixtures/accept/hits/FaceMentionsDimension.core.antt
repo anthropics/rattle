@@ -1,39 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A path constructor whose FACES mention its own dimension inside an external argument:
--- `seg h i` has faces `pt (h @ i)` at i = 0 and i = 1, i.e. `pt (h @ 0)` and
--- `pt (h @ 1)`, where the field `h` belongs to `Ext (j. A) []`, the extension type with no
--- faces.
--- (docs/kernel/signatures.md R1: "Dimension parameters are in scope in boundary terms —
--- including their external subterms"; docs/kernel/hits.md "Scope": earlier constructors applied
--- to external terms "which may mention the constructor's dimensions"). The eliminator's method
--- for `seg` is then `PathP (i. P (seg A h i)) (mpt (h @ 0)) (mpt (h @ 1))` — the faces read
--- dependently with the dimension replaced by the endpoint (docs/kernel/eliminators.md; hits.md
--- "This stage": ⟦m₀⟧ᴰ, ⟦m₁⟧ᴰ) — so `ind` below, which states that type by hand, checks only if
--- the derivation agrees; `seg A h ε ≡ pt (h @ ε)` by computation, so `⟨i⟩ seg A h i` is a path
--- from `pt (h @ 0)` to `pt (h @ 1)`; and ι on `seg` at a variable dimension holds by refl.
--- Reject twin (the method's endpoints swapped): fixtures/reject/hits/FaceMentionsDimensionWrongMethod.core.antt.
+-- Faces of a declaration with 66 parameters name an earlier path constructor and a composition at the parameters.
 
-data L (A : Type 0) : Type 0 where
-  pt  : A → L A
-  seg : (h : Ext (j. A) []) → (i : 𝕀) → L A [i = 0 ↦ pt (h @ i) | i = 1 ↦ pt (h @ i)]
+data N : Type 0 where
+  z : N
+  s : N → N
 
-line : (A : Type 0) (h : Ext (j. A) []) → Path (L A) (pt (h @ 0)) (pt (h @ 1))
-line = λ A h. ⟨i⟩ seg A h i
-
-ind : (A : Type 0) (P : L A → Type 0) (mpt : (a : A) → P (pt a))
-    → (mseg : (h : Ext (j. A) []) → PathP (i. P (seg A h i)) (mpt (h @ 0)) (mpt (h @ 1)))
-    → (x : L A) → P x
-ind = λ A P mpt mseg x. elim L {0} A P mpt mseg x
-
--- ι on seg at a variable dimension, by refl
-ind-seg : (A : Type 0) (P : L A → Type 0) (mpt : (a : A) → P (pt a))
-        → (mseg : (h : Ext (j. A) []) → PathP (i. P (seg A h i)) (mpt (h @ 0)) (mpt (h @ 1)))
-        → (h : Ext (j. A) []) (i : 𝕀) → Path (P (seg A h i)) (ind A P mpt mseg (seg A h i)) (mseg h @ i)
-ind-seg = λ A P mpt mseg h (i : 𝕀). ⟨_⟩ mseg h @ i
-
--- a path in A gives a path in L A through seg; its endpoints reduce through the face's external
--- term (h @ 0 = p @ 0 = a)
-ofPath : (A : Type 0) (a b : A) (p : Path A a b) → Path (L A) (pt a) (pt b)
-ofPath = λ A a b p. ⟨i⟩ seg A (⟨j⟩ p @ j) i
+data D (p0 : N) (p1 : N) (p2 : N) (p3 : N) (p4 : N) (p5 : N) (p6 : N) (p7 : N) (p8 : N) (p9 : N) (p10 : N) (p11 : N) (p12 : N) (p13 : N) (p14 : N) (p15 : N) (p16 : N) (p17 : N) (p18 : N) (p19 : N) (p20 : N) (p21 : N) (p22 : N) (p23 : N) (p24 : N) (p25 : N) (p26 : N) (p27 : N) (p28 : N) (p29 : N) (p30 : N) (p31 : N) (p32 : N) (p33 : N) (p34 : N) (p35 : N) (p36 : N) (p37 : N) (p38 : N) (p39 : N) (p40 : N) (p41 : N) (p42 : N) (p43 : N) (p44 : N) (p45 : N) (p46 : N) (p47 : N) (p48 : N) (p49 : N) (p50 : N) (p51 : N) (p52 : N) (p53 : N) (p54 : N) (p55 : N) (p56 : N) (p57 : N) (p58 : N) (p59 : N) (p60 : N) (p61 : N) (p62 : N) (p63 : N) (p64 : N) (p65 : N) : Type 0 where
+  c : D p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65
+  q : (i : 𝕀) → D p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65 [i = 0 ↦ c]
+  r : (i : 𝕀) → D p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65 [i = 0 ↦ q p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65 i]
+  h : (x : D p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65) → (i : 𝕀) → D p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65 [i = 0 ↦ hcom 0 1 (D p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 p39 p40 p41 p42 p43 p44 p45 p46 p47 p48 p49 p50 p51 p52 p53 p54 p55 p56 p57 p58 p59 p60 p61 p62 p63 p64 p65) [i = 1 ↦ _. x] x]

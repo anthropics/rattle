@@ -1,372 +1,404 @@
--- Copyright (c) 2022 Markus Himmel. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Preservation of zero objects and zero morphisms
+-- # `sigma_const.obj` preserves colimits
 --
--- We define the class `Functor.PreservesZeroMorphisms` and show basic properties.
---
--- ## Main results
---
--- We provide the following results:
--- * Left adjoints and right adjoints preserve zero morphisms;
--- * full functors preserve zero morphisms;
--- * if both categories involved have a zero object, then a functor preserves zero morphisms if and
---   only if it preserves the zero object;
--- * functors which preserve initial or terminal objects preserve zero morphisms.
+-- Given an object `R` in a category `C` with coproducts of size `μ`,
+-- the functor `sigma_const.obj R : Type μ ⥤ 𝒞` which sends
+-- a type `T` to the coproduct of copies of `R` indexed by `T`
+-- preserves all colimits.
 
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
-from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, cancel_Epi, ◌≫◌, ◌⟶⟨◌⟩◌
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Discrete.Basic use Discrete-coded, discrete_category
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded, Functor-map, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌≅ᶠ◌, ◌⟹◌, ◌⥤ᶜ◌
-from mathlib.CategoryTheory.Iso use ◌≅⟨◌⟩◌
-use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Preserves.Basic use
-    PreservesColimit, PreservesColimitsOfShape, PreservesColimitsOfSize, PreservesLimit,
-    PreservesLimitsOfShape, PreservesLimitsOfSize
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.HasLimits.ColimitCocone
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
 use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape
 use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfSize
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfSize
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal use
-    preserves_initial_of_iso, preserves_terminal_of_iso
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.PreservesInitial
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.PreservesTerminal
-from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms use
-    Functor-has_zero_morphisms, HasZeroMorphisms, HasZeroMorphisms-zero, comp-zero, id-zero,
-    zero-app, zero-comp, zero_of_to_zero
-use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsColimit
-use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsLimit
-use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, HasZeroObject-has_initial, HasZeroObject-has_terminal, IsZero, 𝟘ᶜ
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
+use mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesCoproduct
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use
+    CokernelCofork, HasCokernel, HasCokernel-encodes
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    HasCoproduct, HasCoproduct-encodes, HasCoproducts, sigma_comparison, sigma_const,
+    ι-comp-sigma_comparison, ι-comp-sigma_comparison_assoc, ∐⟨◌⟩
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use strong_mono_of_is_iso
+from mathlib.CategoryTheory.Limits.Types.ColimitType use Functor-CoconeTypes-coded
+use mathlib.CategoryTheory.Limits.Types.Colimits.Types
 use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Products.Basic use evaluation
-from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, Quiver-Hom-unwrap-cast
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Instances.Parts.Base use encodings
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, Enc, ap, by_prf, fun_ext, in_eq, out_eq, recode, refl, sym, Ω, ⇓, 𝟘, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌,
-    ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use Injectiveᵖ, PEmpty-coded
+    Coded, El, U, ap, by_em, dec, enc, fun_ext, in_all₃, in_eq, in_not, obtain, obtain₂, out_not,
+    recode, refl, sym, ⇓, 𝟘, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like-coe, Set, Set-Elem-sort, Set-decidable_compl, Set-has_compl,
+    Set-has_membership, classical, dite, dite-eq_left, dite-eq_right, ◌ᶜ
+from mathlib.Prelude.Category use
+    Category, Category-to_category_struct, Cocone, Cocone-coded, Discrete, Discrete-coded,
+    Functor-coded, HasColimit-encodes, HasColimitsOfShape, HasColimitsOfShape-encodes,
+    HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, PreservesColimitsOfShape,
+    PreservesColimitsOfShape-preserves_colimit, PreservesColimitsOfSize, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category-coe, cancel_Mono, colimit-desc, comp-zero,
+    discrete_category, has_colimit_of_has_colimits_of_shape, types, whisker-eq, zero-comp, ⌜◌⌝ₛ,
+    ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use
-      IsLeftAdjoint, IsRightAdjoint, right_adjoint
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip, flip-map-app
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, FullyFaithful, map-Injective, map-preimage
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.Functor use IsZero-iff, is_zero
-  pub from mathlib.CategoryTheory.PEmpty.Functor use empty
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp_assoc
+  pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor use CoconeTypes
+  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Colimits.Functor use cocone_types_equiv
 
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use map-preimage
-    pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Functor.FullyFaithful use
-        has_zero_morphisms
+  pub mod CoconeTypes where
+    pub mod IsColimit where
+      pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor.CoconeTypes.IsColimit use
+          desc, fac_apply, ι-JointlySurjective
 
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+mod Limits where
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+        desc, hom_ext, map', ι, ι-comp-desc, ι-comp-map', ι-comp-map'_assoc
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod Functor where
-  -- A functor preserves zero morphisms if it sends zero morphisms to zero morphisms.
-  pub record PreservesZeroMorphisms {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      : Type ℓ where
-    -- For any pair of objects X, Y, the image under F of the zero morphism X ⟶ Y is the zero
-    -- morphism F X ⟶ F Y
-    pub map_zero' : (X Y : C) → F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≐ 𝟘
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-range, mem-range_self, range
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use not_mem-compl_iff
 
-  abbrev pub PreservesZeroMorphismsᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      → Ω
-  PreservesZeroMorphismsᵖ F = ⟪ PreservesZeroMorphisms F ⟫
+instance pub preserves_colimits_of_size_sigma_const {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃copC : HasCoproducts {ℓ₁, ℓ₂, ℓ₃} 𝒞⦄
+    (R : C)
+    → PreservesColimitsOfSize {ℓ₃ + 1, ℓ₃, ℓ₁, ℓ₂, ℓ₄, ℓ₅} ((sigma_const 𝒞).obj R)
+unfolding DFunLike.coe Functor.cocone_types_equiv
+preserves_colimits_of_size_sigma_const ⦃𝒞⦄ ⦃copC⦄ R = PreservesColimitsOfSize.mk λ J i.
+    let instance cJ = J.coded in
+    let instance ii = i in
+    PreservesColimitsOfShape.mk λ K. PreservesColimit.mk λ c hc.
+      let instance cp = c.pt.coded in
+      let P : (n : U) → HasCoproduct ⦃cβ = n.coded⦄ 𝒞 (λ _. R) = λ n.
+        let instance cn = n.coded in
+        recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ n)⦄
+            (Discrete.functor 𝒞 λ (_ : n.carrier). R)) in
+      let instance o = P c.pt in
+      let h = (Types.IsColimit-iff_cocone_types_is_colimit c).0 (Nonempty.intro hc) in
+      let S = Cocone (K ⋙ (sigma_const 𝒞).obj R) in
+      let t : S → Functor.CoconeTypes K = λ s. record {
+        pt = ⟨ R ⟶⟨ 𝒞 ⟩ s.pt ⟩;
+        ι = λ j k.
+            let instance e = (K.obj j).coded in
+            Limits.Sigma.ι 𝒞 _ ⦃copf = P (K.obj j)⦄ k ≫ (⇓ s.ι).app j;
+        ι_naturality' = in_all₃ λ j j' f. in_eq (
+            fun_ext λ k.
+              sym (
+                Limits.Sigma.ι-comp-map'_assoc ⦃cβ = _⦄ ⦃cα = _⦄ ⦃copf = _⦄ ⦃copg = _⦄ _ _ k _
+                ∙ Category.id-comp _)
+              ∙ ap (◌≫◌ _) (Cocone.w s f));
+      } in
+      let d = λ (s : S). Limits.Sigma.desc (Functor.CoconeTypes.IsColimit.desc h (t s)) in
+      let a = λ (s : S) (j : J.carrier) (k : (K.obj j).carrier).
+        Limits.Sigma.ι-comp-desc {f = λ _. R} _ _
+        ∙ Functor.CoconeTypes.IsColimit.fac_apply h (t s) j k in
+      Nonempty.intro (
+        IsColimit.mk d
+          (λ s j.
+            let instance e = (K.obj j).coded in
+            let instance q = P (K.obj j) in
+            in_eq (
+              Limits.Sigma.hom_ext _ _
+                λ k. Limits.Sigma.ι-comp-map'_assoc _ _ k _ ∙ Category.id-comp _ ∙ a s j k))
+          λ s m hm. in_eq (
+            Limits.Sigma.hom_ext m (d s) λ x.
+              obtain₂ (Functor.CoconeTypes.IsColimit.ι-JointlySurjective h x) λ j k hk.
+                let instance e = (K.obj j).coded in
+                rw (← hk) (
+                  sym (
+                    Limits.Sigma.ι-comp-map'_assoc ⦃copf = _⦄ ⦃copg = _⦄ _ _ k m
+                    ∙ Category.id-comp _)
+                  ∙ ap (◌≫◌ _) (hm j)
+                  ∙ sym (a s j k))))
 
-  pub mod PreservesZeroMorphisms where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (PreservesZeroMorphisms F)
-      encodes = by_prf λ x _ _. x
+-- A colimit cokernel cofork for the map `(∐⟨ 𝒞 ⟩ λ (_ : α). R) ⟶ ∐⟨ 𝒞 ⟩ λ (_ : β). R` induced by a
+-- map `f : α → β`.
+abbrev pub sigma_const_cokernel_cofork {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (R : C)
+    {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β)
+    ⦃copαR : HasCoproduct 𝒞 λ (_ : α). R⦄ ⦃copβR : HasCoproduct 𝒞 λ (_ : β). R⦄
+    ⦃copfR : HasCoproduct 𝒞 λ (_ : ↥ ((Set.range f) ᶜ)). R⦄
+    → CokernelCofork ⦃𝒞 = 𝒞⦄ (Limits.Sigma.map' ⦃𝒞 = 𝒞⦄ {f = λ _. R} f λ _. 𝟙⟨ 𝒞 ⟩ R)
+sigma_const_cokernel_cofork 𝒞 R {β} f =
+    let instance i𝒞 = 𝒞 in
+    CokernelCofork.of_π
+      (Limits.Sigma.desc {f = λ _. R} λ (b : β).
+        let instance ib = classical {p = b ∈ᵖ Set.range f} in
+        dite (b ∈ᵖ Set.range f ᶜ) (λ hb. Limits.Sigma.ι 𝒞 (λ (_ : ↥ Set.range f ᶜ). R) (b, hb))
+          λ _. 𝟘)
+      (in_eq (
+        Limits.Sigma.hom_ext _ _ λ a. rw (Limits.Sigma.ι-comp-map'_assoc f (λ _. 𝟙⟨ 𝒞 ⟩ R) a,
+          Category.id-comp, Limits.Sigma.ι-comp-desc, comp-zero,
+          dite-eq_right {c = f a ∈ᵖ Set.range f ᶜ}
+            (Set.not_mem-compl_iff.1 (Set.mem-range_self a)))))
 
-      pub mk : (map_zero : (X Y : C) → F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≐ 𝟘) → PreservesZeroMorphisms F
-      mk map_zero = record { map_zero' = map_zero }
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+    (R : C) {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β)
+    ⦃copαR : HasCoproduct 𝒞 λ (_ : α). R⦄ ⦃copβR : HasCoproduct 𝒞 λ (_ : β). R⦄
+    ⦃copfR : HasCoproduct 𝒞 λ (_ : ↥ ((Set.range f) ᶜ)). R⦄ where
+  pub sigma_const_cokernel_cofork-pt :
+      (sigma_const_cokernel_cofork 𝒞 R f).pt ≡ ∐⟨ 𝒞 ⟩ λ (_ : ↥ ((Set.range f) ᶜ)). R
+  sigma_const_cokernel_cofork-pt = refl
 
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      pub intro : (map_zero : (X Y : C) → F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≡ 𝟘) → PreservesZeroMorphisms F
-      intro map_zero = mk (recode map_zero)
+  pub ι-sigma_const_cokernel_cofork-π : (b : β) (hb : El (b ∉ᵖ Set.range f))
+      → Limits.Sigma.ι 𝒞 (λ _. R) b ≫ Cofork.π (sigma_const_cokernel_cofork 𝒞 R f)
+        ≡ Limits.Sigma.ι 𝒞 (λ (_ : ↥ ((Set.range f) ᶜ)). R) (b, unfold Set ◌∈ᵖ◌ in hb)
+  ι-sigma_const_cokernel_cofork-π b hb =
+      unfold Set ◌∈ᵖ◌ in
+      rw Limits.Sigma.ι-comp-desc
+        (dite-eq_left (in_not (dec hb)) {t = λ hb. Limits.Sigma.ι 𝒞 (λ _. R) (b, hb)} {e = λ _. 𝟘})
 
-      pub map-zero : ⦃i : PreservesZeroMorphisms F⦄ (X Y : C) → F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≡ 𝟘
-      map-zero ⦃i⦄ X Y = out_eq (i.map_zero' X Y)
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+    (R : C) {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β)
+    ⦃copαR : HasCoproduct 𝒞 λ (_ : α). R⦄ ⦃copβR : HasCoproduct 𝒞 λ (_ : β). R⦄
+    ⦃copfR : HasCoproduct 𝒞 λ (_ : ↥ ((Set.range f) ᶜ)). R⦄ where
+  pub ι-sigma_const_cokernel_cofork-π_assoc :
+      (b : β) (hb : El (b ∉ᵖ Set.range f)) {Z : C}
+      (h : ∐⟨ 𝒞 ⟩ (λ (_ : ↥ ((Set.range f) ᶜ)). R) ⟶⟨ 𝒞 ⟩ Z)
+      → Limits.Sigma.ι 𝒞 (λ _. R) b ≫ Cofork.π (sigma_const_cokernel_cofork 𝒞 R f) ≫ h
+        ≡ Limits.Sigma.ι 𝒞 (λ (_ : ↥ ((Set.range f) ᶜ)). R) (b, unfold Set ◌∈ᵖ◌ in hb) ≫ h
+  ι-sigma_const_cokernel_cofork-π_assoc b hb h =
+      rw (← Category.assoc) (Reassoc.eq-whisker' (ι-sigma_const_cokernel_cofork-π R f b hb) h)
 
-  from PreservesZeroMorphisms use encodes as PreservesZeroMorphisms-encodes
+  pub ι-sigma_const_cokernel_cofork-π-eq-zero :
+      (a : α) → Limits.Sigma.ι 𝒞 (λ _. R) (f a) ≫ Cofork.π (sigma_const_cokernel_cofork 𝒞 R f) ≡ 𝟘
+  ι-sigma_const_cokernel_cofork-π-eq-zero a = rw Limits.Sigma.ι-comp-desc (
+      dite-eq_right
+        (λ h. (Set.mem-compl_iff (Set.range f) (f a)).0 h (Set.mem-range.1 (∣ (a, refl) ∣₁)))
+        {t = λ hb. Limits.Sigma.ι 𝒞 (λ _. R) (f a, hb)} {e = λ _. 𝟘})
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ where
-    pub map-zero :
-        (F : 𝒞 ⥤ 𝒟) ⦃pzmF : PreservesZeroMorphisms F⦄ (X Y : C) → F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≡ 𝟘
-    map-zero F X Y = PreservesZeroMorphisms.map-zero {F = F} X Y
+  pub ι-sigma_const_cokernel_cofork-π-eq-zero_assoc :
+      (a : α) {Z : C} (h : ∐⟨ 𝒞 ⟩ (λ (_ : ↥ ((Set.range f) ᶜ)). R) ⟶⟨ 𝒞 ⟩ Z)
+      → Limits.Sigma.ι 𝒞 (λ _. R) (f a) ≫ Cofork.π (sigma_const_cokernel_cofork 𝒞 R f) ≫ h ≡ 𝟘 ≫ h
+  ι-sigma_const_cokernel_cofork-π-eq-zero_assoc a h =
+      rw (← Category.assoc) (Reassoc.eq-whisker' (ι-sigma_const_cokernel_cofork-π-eq-zero a) h)
 
-    pub map-IsZero :
-        (F : 𝒞 ⥤ 𝒟) ⦃pzmF : PreservesZeroMorphisms F⦄ {X : C} (hX : IsZero 𝒞 X) → IsZero 𝒟 (F.obj X)
-    map-IsZero F {X} hX =
-        (IsZero.iff_id-eq-zero (F.obj X)).1
-          (rw (← map-id F X, (IsZero.iff_id-eq-zero X).0 hX, map-zero F X X))
+-- The cokernel of the map `(∐⟨ 𝒞 ⟩ λ (_ : α). R) ⟶ ∐⟨ 𝒞 ⟩ λ (_ : β). R` induced by a map
+-- `f : α → β` identifies to the coproduct of copies of `R` indexed by the complement of the range
+-- of `f`.
+unfoldable pub is_colimit_sigma_const_cokernel_cofork {ℓ κ μ ν} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ (R : C)
+    {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β)
+    ⦃copαR : HasCoproduct 𝒞 λ (_ : α). R⦄ ⦃copβR : HasCoproduct 𝒞 λ (_ : β). R⦄
+    ⦃copfR : HasCoproduct 𝒞 λ (_ : ↥ ((Set.range f) ᶜ)). R⦄
+    → let instance i𝒞 = 𝒞 in IsColimit (sigma_const_cokernel_cofork 𝒞 R f)
+unfolding Set ◌∈ᵖ◌
+is_colimit_sigma_const_cokernel_cofork {C} 𝒞 R {α} {β} f =
+    let instance i𝒞 = 𝒞 in
+    Cofork.IsColimit.mk (sigma_const_cokernel_cofork 𝒞 R f)
+      (λ s.
+        Limits.Sigma.desc {f = λ _. R}
+          λ (x : ↥ Set.range f ᶜ). Limits.Sigma.ι 𝒞 (λ _. R) x.0 ≫ Cofork.π s)
+      (λ s. in_eq (
+        Limits.Sigma.hom_ext _ _ λ b.
+          by_em (b ∈ Set.range f)
+            (λ hb. obtain (Set.mem-range.0 hb) λ a h.
+              let e =
+                rw (Limits.Sigma.ι-comp-map'_assoc f (λ _. 𝟙⟨ 𝒞 ⟩ R) a, Category.id-comp, zero-comp,
+                    comp-zero)
+                  at (whisker-eq (Limits.Sigma.ι 𝒞 (λ _. R) a) (Cofork.condition s)) in
+              rw (← h, ι-sigma_const_cokernel_cofork-π-eq-zero_assoc R f a _, zero-comp, e) refl)
+            λ hb.
+              rw (ι-sigma_const_cokernel_cofork-π_assoc R f b (in_not hb), Limits.Sigma.ι-comp-desc)
+                refl))
+      λ s m hm. in_eq (
+        Limits.Sigma.hom_ext m _ λ (b, hb).
+          rw (Limits.Sigma.ι-comp-desc, ← hm,
+              ι-sigma_const_cokernel_cofork-π_assoc R f b (in_not (out_not hb)) m)
+            refl)
 
-    pub zero_of_map-zero :
-        (F : 𝒞 ⥤ 𝒟) ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃faiF : Faithful F⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        (h : F $₁ f ≡ 𝟘)
-        → f ≡ 𝟘
-    unfolding Injectiveᵖ
-    zero_of_map-zero F {X} {Y} f h =
-        out_eq (map-Injective F ⬝ f ⬝ 𝟘 ⬝ in_eq (h ∙ sym (map-zero F X Y)))
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+  instance pub has_cokernel_map'_id {μ ν} :
+      (R : C) {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β)
+      ⦃copαR : HasCoproduct 𝒞 λ (_ : α). R⦄ ⦃copβR : HasCoproduct 𝒞 λ (_ : β). R⦄
+      ⦃copfR : HasCoproduct 𝒞 λ (_ : ↥ ((Set.range f) ᶜ)). R⦄
+      → HasCokernel (Limits.Sigma.map' {f = λ _. R} f λ _. 𝟙⟨ 𝒞 ⟩ R)
+  has_cokernel_map'_id R f = recode (HasColimit.mk' (Nonempty.intro (
+        ColimitCocone.mk (sigma_const_cokernel_cofork 𝒞 R f)
+          (is_colimit_sigma_const_cokernel_cofork 𝒞 R f))))
 
-    pub map-eq-zero_iff :
-        (F : 𝒞 ⥤ 𝒟) ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃faiF : Faithful F⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
-        → F $₁ f ≡ 𝟘 ↔ f ≡ 𝟘
-    map-eq-zero_iff F {X} {Y} {f} = (zero_of_map-zero F f, λ e. rw e (map-zero F X Y))
+  instance pub has_cokernel_map_sigma_const {μ} :
+      (R : C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ {α : Type μ} ⦃cα : Coded α⦄ {β : Type μ}
+      ⦃cβ : Coded β⦄ (f : ⟨ α ⟩ ⟶ ⟨ β ⟩)
+      → HasCokernel ((sigma_const 𝒞).obj R $₁ f)
+  has_cokernel_map_sigma_const R ⦃copC⦄ {α} {β} f =
+      has_cokernel_map'_id R ⟦ f ⟧
+        ⦃copαR = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ α ⟩)⦄
+            (Discrete.functor 𝒞 λ (_ : α). R))⦄
+        ⦃copβR = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ β ⟩)⦄
+            (Discrete.functor 𝒞 λ (_ : β). R))⦄
+        ⦃copfR = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ ↥ Set.range ⟦ f ⟧ ᶜ ⟩)⦄
+            (Discrete.functor 𝒞 λ (_ : ↥ Set.range ⟦ f ⟧ ᶜ). R))⦄
 
-    instance pub preserves_zero_morphisms_of_is_left_adjoint :
-        (F : 𝒞 ⥤ 𝒟) ⦃laF : IsLeftAdjoint F⦄ → PreservesZeroMorphisms F
-    preserves_zero_morphisms_of_is_left_adjoint F = PreservesZeroMorphisms.mk λ X Y. in_eq (go X Y)
-      where
-        go : (X Y : C) → F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≡ 𝟘
-        go X Y =
-            let adj = Adjunction.of_is_left_adjoint F in
-            let R = right_adjoint F in
-            sym (Category.comp-id _)
-            ∙ ap (λ k. F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ Y} ≫ k)
-                (sym (Adjunction.left_triangle_components adj Y))
-            ∙ sym (Category.assoc _ _ _)
-            ∙ ap (λ k. k ≫ (⇓ adj.counit).app (F.obj Y))
-                (sym (map-comp F _ _)
-                  ∙ ap (Functor-map F) (zero-comp ∙ sym zero-comp)
-                  ∙ map-comp F _ _)
-            ∙ Category.assoc _ _ _
-            ∙ ap (λ k. F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ R.obj (F.obj X)} ≫ k)
-                (Adjunction.counit_naturality adj (𝟘 {α = F.obj X ⟶⟨ 𝒟 ⟩ F.obj Y}))
-            ∙ ap (λ k. F $₁ 𝟘 {α = X ⟶⟨ 𝒞 ⟩ R.obj (F.obj X)} ≫ k) comp-zero
-            ∙ comp-zero
+-- The isomophism `sigma_const.obj X ⋙ F ≅ sigma_const.obj (F.obj X)` when `F`
+-- preserves coproducts.
+unfoldable pub sigma_const_obj_comp_iso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃copC : HasCoproducts {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+    ⦃copD : HasCoproducts {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
+    ⦃pcosF : (T : U {ℓ₅})
+      → let instance cT = T.coded in PreservesColimitsOfShape ⌜ Discrete T.carrier ⌝ₛ F⦄
+    (X : C)
+    → (sigma_const 𝒞).obj X ⋙ F ≅ᶠ (sigma_const {ℓ₃, ℓ₄, ℓ₅} 𝒟).obj (F.obj X)
+sigma_const_obj_comp_iso ⦃𝒞⦄ ⦃𝒟⦄ ⦃copC⦄ ⦃copD⦄ F X =
+    let I = λ (x : U).
+      let instance cx = x.coded in
+      PreservesCoproduct.iso F (λ (_ : x.carrier). X)
+        ⦃copf = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ x)⦄
+            (Discrete.functor 𝒞 λ (_ : x.carrier). X))⦄
+        ⦃copJG = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copD.out ⬝ x)⦄
+            (Discrete.functor 𝒟 λ (_ : x.carrier). F.obj X))⦄ in
+    NatIso.of_components I λ T₁ T₂ f.
+      let instance c₁ = T₁.coded in
+      let instance c₂ = T₂.coded in
+      in_eq (
+        (Iso.inv-comp-eq (I T₁)).0 (
+          Limits.Sigma.hom_ext
+            ⦃copf = recode (
+              has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copD.out ⬝ T₁)⦄
+                (Discrete.functor 𝒟 λ (_ : T₁.carrier). F.obj X))⦄
+            _ _
+            λ b.
+              rw (PreservesCoproduct.inv-hom, ι-comp-sigma_comparison_assoc,
+                  ← Functor.map-comp_assoc, Limits.Sigma.ι-comp-map', Limits.Sigma.ι-comp-map',
+                  Category.id-comp, Category.id-comp)
+                ((Iso.inv-comp-eq-comp_hom-eq_iff (I T₂)).1
+                  (rw (PreservesCoproduct.inv-hom, ι-comp-sigma_comparison)))))
 
-    instance pub preserves_zero_morphisms_of_is_right_adjoint :
-        (G : 𝒞 ⥤ 𝒟) ⦃raG : IsRightAdjoint G⦄ → PreservesZeroMorphisms G
-    preserves_zero_morphisms_of_is_right_adjoint G = PreservesZeroMorphisms.intro λ X Y.
-        let adj = Adjunction.of_is_right_adjoint G in
-        sym (Adjunction.right_triangle_components_assoc adj X (G $₁ 𝟘))
-        ∙ ap ((⇓ ⦃d = Quiver.Hom-unwrap-cast⦄ adj.unit).app (G.obj X) ≫◌)
-            (sym (map-comp G _ _) ∙ ap (G $₁◌) (comp-zero ∙ sym comp-zero) ∙ map-comp G _ _)
-        ∙ Adjunction.unit_naturality_assoc adj {Y = G.obj X} 𝟘 (G $₁ 𝟘)
-        ∙ zero-comp
+pub map-ι-sigma_const_obj_comp_iso-hom-app-has_coproduct {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {C : Type ℓ₁} ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+    ⦃copD : HasCoproducts {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ (F : 𝒞 ⥤ 𝒟) (X : C) (T : Type ℓ₅) ⦃cT : Coded T⦄
+    → HasCoproduct 𝒟 λ (_ : T). F.obj X
+map-ι-sigma_const_obj_comp_iso-hom-app-has_coproduct ⦃𝒟⦄ ⦃copD⦄ F X T = recode (
+    has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copD.out ⬝ ⟨ T ⟩)⦄
+      (Discrete.functor 𝒟 λ (_ : T). F.obj X))
 
-    instance pub preserves_zero_morphisms_of_full :
-        (F : 𝒞 ⥤ 𝒟) ⦃fullF : Full F⦄ → PreservesZeroMorphisms F
-    preserves_zero_morphisms_of_full F = PreservesZeroMorphisms.mk λ X Y. in_eq (
-        ap (Functor-map F) (sym zero-comp)
-        ∙ map-comp F _ _
-        ∙ ap (λ k. F $₁ 𝟘 ⦃i = zmC.zero X Y⦄ ≫ k) (map-preimage F _)
-        ∙ comp-zero)
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+    ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃copC : HasCoproducts {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+    ⦃copD : HasCoproducts {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
+    ⦃pcosF : (T : U {ℓ₅})
+      → let instance cT = T.coded in PreservesColimitsOfShape ⌜ Discrete T.carrier ⌝ₛ F⦄
+    (X : C) {T : Type ℓ₅} ⦃cT : Coded T⦄ (t : T) where
+  pub map-ι-sigma_const_obj_comp_iso-hom-app :
+      let instance i = map-ι-sigma_const_obj_comp_iso-hom-app-has_coproduct F X T in
+      let instance j = dec {P = HasColimitsOfShape ⌜ Discrete T ⌝ₛ 𝒞} (copC.out ⬝ ⟨ T ⟩) in
+      let instance k =
+        recode {Q = HasCoproduct 𝒞 λ (_ : T). X}
+          (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 λ (_ : T). X)) in
+      F $₁ Limits.Sigma.ι 𝒞 (λ _. X) t
+        ≫ (⇓ (sigma_const_obj_comp_iso ⦃copC = copC⦄ F X).hom).app ⟨ T ⟩
+      ≡ Limits.Sigma.ι 𝒟 (λ _. F.obj X) t
+  unfolding IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
+      IsColimit.unique_up_to_iso PreservesCoproduct.iso colimit-desc sigma_comparison
+      sigma_const_obj_comp_iso
+  map-ι-sigma_const_obj_comp_iso-hom-app =
+      let has_coprod = enc (
+        has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨◌⟩ T)⦄
+          (Discrete.functor 𝒞 ⦃cI = cT⦄ λ _. X)) in
+      let has_coprod_F = enc (
+        has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copD.out ⬝ ⟨◌⟩ T)⦄
+          (Discrete.functor ⦃cC = cD⦄ 𝒟 ⦃cI = cT⦄ λ _. F.obj X)) in
+      let pres_iso =
+        PreservesCoproduct.iso F ⦃cJ = cT⦄ (λ _. X) ⦃copf = dec has_coprod⦄
+          ⦃copJG = dec has_coprod_F⦄ in
+      let g = F $₁ Limits.Sigma.ι ⦃cβ = cT⦄ 𝒞 (λ _. X) ⦃copf = dec has_coprod⦄ t in
+      (cancel_Mono ⦃cC = cD⦄ pres_iso.inv
+          ⦃monof = (strong_mono_of_is_iso ⦃cC = cD⦄ pres_iso.inv
+            ⦃isof = Iso.is_iso_inv pres_iso⦄).mono⦄).0
+        (Category.assoc g pres_iso.hom pres_iso.inv
+          ∙ ap (◌≫◌ g) (Iso.hom-inv-id pres_iso)
+          ∙ Category.comp-id ⦃c_obj = cD⦄ g
+          ∙ sym (
+              ι-comp-sigma_comparison ⦃cβ = cT⦄ F (λ _. X) ⦃copf = dec has_coprod⦄
+                ⦃copβG = dec has_coprod_F⦄ t))
 
-  pub preserves_zero_morphisms_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ ⦃zmE : HasZeroMorphisms ℰ⦄ (F : 𝒞 ⥤ 𝒟)
-      (G : 𝒟 ⥤ ℰ) ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃pzmG : PreservesZeroMorphisms G⦄
-      → PreservesZeroMorphisms (F ⋙ G)
-  preserves_zero_morphisms_comp F G =
-      PreservesZeroMorphisms.mk λ X Y. in_eq (ap (Functor-map G) (map-zero F X Y) ∙ map-zero G _ _)
+  pub map-ι-sigma_const_obj_comp_iso-hom-app_assoc :
+      {Z : D} (h : ∐⟨ 𝒟 ⟩ (λ _. F.obj X) ⦃copf = _⦄ ⟶⟨ 𝒟 ⟩ Z)
+      → let instance i = map-ι-sigma_const_obj_comp_iso-hom-app-has_coproduct F X T in
+        let instance j = dec {P = HasColimitsOfShape ⌜ Discrete T ⌝ₛ 𝒞} (copC.out ⬝ ⟨ T ⟩) in
+        let instance k =
+          recode {Q = HasCoproduct 𝒞 λ (_ : T). X}
+            (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 λ (_ : T). X)) in
+        F $₁ Limits.Sigma.ι 𝒞 (λ _. X) t
+          ≫ (⇓ (sigma_const_obj_comp_iso ⦃copC = copC⦄ F X).hom).app ⟨ T ⟩
+          ≫ h
+        ≡ Limits.Sigma.ι 𝒟 (λ _. F.obj X) t ≫ h
+  map-ι-sigma_const_obj_comp_iso-hom-app_assoc h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' map-ι-sigma_const_obj_comp_iso-hom-app h
 
-  pub mod PreservesZeroMorphisms where
-    pub of_iso {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄
-        {F₁ F₂ : 𝒞 ⥤ 𝒟} ⦃pzmF₁ : PreservesZeroMorphisms F₁⦄ (e : F₁ ≅ᶠ F₂)
-        → PreservesZeroMorphisms F₂
-    of_iso {F₁} e = mk λ X Y. in_eq (
-        (cancel_Epi ((⇓ e.hom).app X)
-            ⦃epif = IsIso.epi_of_iso ((⇓ e.hom).app X) ⦃isof = NatIso.hom_app_is_iso e X⦄⦄).0
-          (sym (NatTrans.naturality (⇓ e.hom) _)
-            ∙ ap (λ k. k ≫ (⇓ e.hom).app Y) (Functor.map-zero F₁ X Y)
-            ∙ zero-comp
-            ∙ sym comp-zero))
+  pub ι-sigma_const_obj_comp_iso-inv-app :
+      let instance i = map-ι-sigma_const_obj_comp_iso-hom-app-has_coproduct F X T in
+      let instance j = HasColimitsOfShape.dec ⌜ Discrete T ⌝ₛ 𝒞 (copC.out ⬝ ⟨ T ⟩) in
+      Limits.Sigma.ι 𝒟 (λ _. F.obj X) t
+        ≫ (⇓ (sigma_const_obj_comp_iso ⦃copC = copC⦄ F X).inv).app ⟨ T ⟩
+      ≡ F
+        $₁ Limits.Sigma.ι 𝒞
+            (λ _. X)
+            ⦃copf = record {
+              out =
+                  HasColimit.enc
+                    (Discrete.functor 𝒞 λ (_ : T). X)
+                    (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 λ _. X));
+            }⦄
+            t
+  unfolding IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
+      IsColimit.unique_up_to_iso PreservesCoproduct.iso colimit-desc sigma_comparison
+      sigma_const_obj_comp_iso
+  ι-sigma_const_obj_comp_iso-inv-app =
+      ι-comp-sigma_comparison F (λ _. X)
+        ⦃copf = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨◌⟩ T)⦄
+            (Discrete.functor 𝒞 ⦃cI = cT⦄ λ _. X))⦄
+        ⦃copβG = recode (
+          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copD.out ⬝ ⟨◌⟩ T)⦄
+            (Discrete.functor 𝒟 ⦃cI = cT⦄ λ _. F.obj X))⦄
+        t
 
-  pub preserves_zero_morphisms_evaluation_obj {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (j : D)
-      → PreservesZeroMorphisms ((evaluation 𝒟 𝒞).obj j)
-  preserves_zero_morphisms_evaluation_obj j =
-      PreservesZeroMorphisms.mk λ X Y. in_eq (zero-app X Y j)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ where
-    pub preserves_zero_morphisms_flip :
-        ⦃zmD : HasZeroMorphisms 𝒟⦄ ⦃zmE : HasZeroMorphisms ℰ⦄ (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ)
-        ⦃pzmF : (X : C) → PreservesZeroMorphisms (F.obj X)⦄
-        → PreservesZeroMorphisms (flip F)
-    preserves_zero_morphisms_flip F =
-        PreservesZeroMorphisms.intro
-          λ _ _. NatTrans.ext' (fun_ext λ _. simp (zero-app, flip-map-app, map-zero))
-
-    pub preserves_zero_morphisms_obj_flip :
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmE : HasZeroMorphisms ℰ⦄ (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ)
-        ⦃pzmF : PreservesZeroMorphisms F⦄ (Y : D)
-        → PreservesZeroMorphisms ((flip F).obj Y)
-    preserves_zero_morphisms_obj_flip F Y =
-        PreservesZeroMorphisms.mk
-          λ X Z. in_eq (ap (λ t. (⇓ t).app Y) (map-zero F X Z) ∙ zero-app (F.obj X) (F.obj Z) Y)
-
-    pub whisker_right-zero :
-        ⦃zmD : HasZeroMorphisms 𝒟⦄ ⦃zmE : HasZeroMorphisms ℰ⦄ {F G : 𝒞 ⥤ 𝒟} (H : 𝒟 ⥤ ℰ)
-        ⦃pzmH : PreservesZeroMorphisms H⦄
-        → whisker_right (𝟘 {α = F ⟹ G}) H ≡ 𝟘
-    whisker_right-zero H = NatTrans.ext' (fun_ext λ _. simp map-zero)
-
-  pub mod FullyFaithful where
-    pub preserves_zero_morphisms {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞 ⥤ 𝒟) (hF : FullyFaithful F)
-        → PreservesZeroMorphisms ⦃zmC = has_zero_morphisms hF⦄ F
-    preserves_zero_morphisms ⦃zmD⦄ F hF =
-        PreservesZeroMorphisms.mk ⦃zmC = _⦄ ⦃zmD = zmD⦄ λ x x'. in_eq (map-preimage hF {X = x} 𝟘)
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zoD : HasZeroObject 𝒟⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      ⦃pzmF : PreservesZeroMorphisms F⦄ where
-    -- A functor that preserves zero morphisms also preserves the zero object.
-    unfoldable pub map_zero_object : F.obj (𝟘ᶜ 𝒞) ≅⟨ 𝒟 ⟩ 𝟘ᶜ 𝒟
-    map_zero_object = record {
-      hom = 𝟘;
-      inv = 𝟘;
-      hom_inv_id' = rw (← map-id, id-zero, map-zero) (in_eq zero-comp);
-      inv_hom_id' = rw id-zero (in_eq comp-zero);
-    }
-
-    pub map_zero_object-hom : map_zero_object.hom ≡ 𝟘
-    unfolding map_zero_object
-    map_zero_object-hom = refl
-
-    pub map_zero_object-inv : map_zero_object.inv ≡ 𝟘
-    unfolding map_zero_object
-    map_zero_object-inv = refl
-
-  pub mod PreservesZeroMorphisms where
-    pub of_map-zero_object {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zoD : HasZeroObject 𝒟⦄
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
-        (i : F.obj (𝟘ᶜ 𝒞) ≅⟨ 𝒟 ⟩ 𝟘ᶜ 𝒟)
-        → PreservesZeroMorphisms F
-    of_map-zero_object {F} i = mk λ X Y.
-        let a = 𝟘 in
-        let b = 𝟘 in
-        let a' = F $₁ a in
-        let b' = F $₁ b in
-        let p0 : a ≫ b ≡ 𝟘 = comp-zero in
-        let h : F $₁ 𝟘 ≡ 𝟘 =
-          ap (λ t. F $₁ t) (sym p0)
-          ∙ map-comp F a b
-          ∙ ap (λ t. a' ≫ t) (sym (Category.id-comp b'))
-          ∙ ap (λ t. a' ≫ t ≫ b') (sym (Iso.hom-inv-id i))
-          ∙ ap (λ t. a' ≫ t) (Category.assoc i.hom i.inv b')
-          ∙ sym (Category.assoc a' i.hom (i.inv ≫ b'))
-          ∙ ap (λ t. t ≫ (i.inv ≫ b')) (zero_of_to_zero (a' ≫ i.hom))
-          ∙ zero-comp in
-        in_eq h
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zoD : HasZeroObject 𝒟⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ where
-    instance pub preserves_zero_morphisms_of_preserves_initial_object :
-        {F : 𝒞 ⥤ 𝒟} ⦃pcCF : PreservesColimit (empty {ℓ, κ, 0} 𝒞) F⦄ → PreservesZeroMorphisms F
-    preserves_zero_morphisms_of_preserves_initial_object {F} =
-        PreservesZeroMorphisms.of_map-zero_object (
-          Iso.trans (map_iso F (HasZeroObject.zero_iso_initial 𝒞))
-            (Iso.trans (PreservesInitial.iso F) (Iso.symm (HasZeroObject.zero_iso_initial 𝒟))))
-
-    instance pub preserves_zero_morphisms_of_preserves_terminal_object :
-        {F : 𝒞 ⥤ 𝒟} ⦃plCF : PreservesLimit (empty {ℓ, κ, 0} 𝒞) F⦄ → PreservesZeroMorphisms F
-    preserves_zero_morphisms_of_preserves_terminal_object {F} =
-        PreservesZeroMorphisms.of_map-zero_object (
-          Iso.trans (map_iso F (HasZeroObject.zero_iso_terminal 𝒞))
-            (Iso.trans (PreservesTerminal.iso F) (Iso.symm (HasZeroObject.zero_iso_terminal 𝒟))))
-
-    -- Preserving zero morphisms implies preserving terminal objects.
-    pub preserves_terminal_object_of_PreservesZeroMorphisms :
-        (F : 𝒞 ⥤ 𝒟) ⦃pzmF : PreservesZeroMorphisms F⦄ → PreservesLimit (empty {ℓ, κ, 0} 𝒞) F
-    preserves_terminal_object_of_PreservesZeroMorphisms F = preserves_terminal_of_iso F (
-        Iso.trans (map_iso F (Iso.symm (HasZeroObject.zero_iso_terminal 𝒞)))
-          (Iso.trans (map_zero_object F) (HasZeroObject.zero_iso_terminal 𝒟)))
-
-    -- Preserving zero morphisms implies preserving initial objects.
-    pub preserves_initial_object_of_PreservesZeroMorphisms :
-        (F : 𝒞 ⥤ 𝒟) ⦃pzmF : PreservesZeroMorphisms F⦄ → PreservesColimit (empty {ℓ, κ, 0} 𝒞) F
-    preserves_initial_object_of_PreservesZeroMorphisms F = preserves_initial_of_iso F (
-        Iso.trans (Iso.symm (HasZeroObject.zero_iso_initial 𝒟)) (
-          Iso.trans (Iso.symm (map_zero_object F))
-            (Iso.symm (map_iso F (Iso.symm (HasZeroObject.zero_iso_initial 𝒞))))))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃zoD : HasZeroObject 𝒟⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄
-      (G : 𝒞 ⥤ 𝒟) (hG : IsZero (𝒞 ⥤ᶜ 𝒟) G) where
-    -- A zero functor preserves limits.
-    pub PreservesLimitsOfShape-of_IsZero {ℓ₅ ℓ₆} :
-        (J : Type ℓ₅) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ → PreservesLimitsOfShape 𝒥 G
-    PreservesLimitsOfShape-of_IsZero J = PreservesLimitsOfShape.mk λ K. PreservesLimit.mk λ c _.
-        Nonempty.intro (
-          IsLimit.of_is_zero (map_cone G c) (is_zero (comp K G) λ X. (IsZero-iff G).0 hG _)
-            ((IsZero-iff G).0 hG _))
-
-    -- A zero functor preserves colimits.
-    pub PreservesColimitsOfShape-of_IsZero {ℓ₅ ℓ₆} :
-        (J : Type ℓ₅) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ → PreservesColimitsOfShape 𝒥 G
-    PreservesColimitsOfShape-of_IsZero J = PreservesColimitsOfShape.mk λ K.
-        PreservesColimit.mk λ c _. Nonempty.intro (
-          IsColimit.of_is_zero (map_cocone G c) (is_zero (comp K G) λ X. (IsZero-iff G).0 hG _)
-            ((IsZero-iff G).0 hG _))
-
-    -- A zero functor preserves limits.
-    pub PreservesLimitsOfSize-of_IsZero {ℓ₅ ℓ₆} : PreservesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} G
-    PreservesLimitsOfSize-of_IsZero =
-        PreservesLimitsOfSize.mk
-          λ X i. PreservesLimitsOfShape-of_IsZero X.carrier ⦃cJ = X.coded⦄ ⦃𝒥 = _⦄
-
-    -- A zero functor preserves colimits.
-    pub PreservesColimitsOfSize-of_IsZero {ℓ₅ ℓ₆} :
-        PreservesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} G
-    PreservesColimitsOfSize-of_IsZero =
-        PreservesColimitsOfSize.mk
-          λ X i. PreservesColimitsOfShape-of_IsZero X.carrier ⦃cJ = X.coded⦄ ⦃𝒥 = _⦄
-
-pub from Functor.PreservesZeroMorphisms use encodes as Functor-PreservesZeroMorphisms-encodes
-pub from Functor use
-    preserves_zero_morphisms_of_is_left_adjoint as Functor-preserves_zero_morphisms_of_is_left_adjoint,
-    preserves_zero_morphisms_of_is_right_adjoint as Functor-preserves_zero_morphisms_of_is_right_adjoint,
-    preserves_zero_morphisms_of_full as Functor-preserves_zero_morphisms_of_full,
-    preserves_zero_morphisms_of_preserves_initial_object as Functor-preserves_zero_morphisms_of_preserves_initial_object,
-    preserves_zero_morphisms_of_preserves_terminal_object as Functor-preserves_zero_morphisms_of_preserves_terminal_object
+  pub ι-sigma_const_obj_comp_iso-inv-app_assoc :
+      {Z : D} (h : F.obj (((sigma_const 𝒞).obj X).obj ⟨ T ⟩) ⟶⟨ 𝒟 ⟩ Z)
+      → let instance i = map-ι-sigma_const_obj_comp_iso-hom-app-has_coproduct F X T in
+        let instance j = HasColimitsOfShape.dec ⌜ Discrete T ⌝ₛ 𝒞 (copC.out ⬝ ⟨ T ⟩) in
+        Limits.Sigma.ι 𝒟 (λ _. F.obj X) t
+          ≫ (⇓ (sigma_const_obj_comp_iso ⦃copC = copC⦄ F X).inv).app ⟨ T ⟩
+          ≫ h
+        ≡ F
+            $₁ Limits.Sigma.ι 𝒞
+                (λ _. X)
+                ⦃copf = record {
+                  out =
+                      HasColimit.enc
+                        (Discrete.functor 𝒞 λ (_ : T). X)
+                        (has_colimit_of_has_colimits_of_shape (Discrete.functor 𝒞 λ _. X));
+                }⦄
+                t
+          ≫ h
+  ι-sigma_const_obj_comp_iso-inv-app_assoc h =
+      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' ι-sigma_const_obj_comp_iso-inv-app h
 
 -- ── rulesets
-pub ruleset simps = (Functor.map-zero, Functor.whisker_right-zero, Functor.map_zero_object-hom,
-    Functor.map_zero_object-inv)
-
-pub ruleset unmarked = (Functor.preserves_zero_morphisms_comp,
-    Functor.preserves_zero_morphisms_flip, Functor.preserves_zero_morphisms_obj_flip,
-    Functor.preserves_zero_morphisms_evaluation_obj)
+pub ruleset simps = (ι-sigma_const_cokernel_cofork-π-eq-zero,
+    ι-sigma_const_cokernel_cofork-π-eq-zero_assoc, map-ι-sigma_const_obj_comp_iso-hom-app,
+    map-ι-sigma_const_obj_comp_iso-hom-app_assoc, ι-sigma_const_obj_comp_iso-inv-app,
+    ι-sigma_const_obj_comp_iso-inv-app_assoc)

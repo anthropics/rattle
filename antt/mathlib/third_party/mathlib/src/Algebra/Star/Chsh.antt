@@ -1,400 +1,172 @@
--- Copyright (c) 2020 Kim Morrison. All rights reserved.
+-- Copyright (c) 2024 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Clauser-Horne-Shimony-Holt inequality and Tsirelson's inequality.
+-- # Conjugation-negation operator
 --
--- We establish a version of the Clauser-Horne-Shimony-Holt (CHSH) inequality
--- (which is a generalization of Bell's inequality).
--- This is a foundational result which implies that
--- quantum mechanics is not a local hidden variable theory.
+-- This file defines the conjugation-negation operator, useful in Fourier analysis.
 --
--- As usually stated the CHSH inequality requires substantial language from physics and probability,
--- but it is possible to give a statement that is purely about ordered \*-algebras.
--- We do that here, to avoid as many practical and logical dependencies as possible.
--- Since the algebra of observables of any quantum system is an ordered \*-algebra
--- (in particular a von Neumann algebra) this is a strict generalization of the usual statement.
---
--- Let `R` be a \*-ring.
---
--- A CHSH tuple in `R` consists of
--- * four elements `A₀ A₁ B₀ B₁ : R`, such that
--- * each `Aᵢ` and `Bⱼ` is a self-adjoint involution, and
--- * the `Aᵢ` commute with the `Bⱼ`.
---
--- The physical interpretation is that the four elements are observables (hence self-adjoint)
--- that take values ±1 (hence involutions), and that the `Aᵢ` are spacelike separated from the `Bⱼ`
--- (and hence commute).
---
--- The CHSH inequality says that when `R` is an ordered \*-ring
--- (that is, a \*-ring which is ordered, and for every `r : R`, `𝟘 ≤ star r * r`),
--- which is moreover *commutative*, we have
--- `A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁ ≤ # 2`
---
--- On the other hand, Tsirelson's inequality says that for any ordered \*-ring we have
--- A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁ ≤ 2√2
---
--- (A caveat: in the commutative case we need 2⁻¹ in the ring,
--- and in the noncommutative case we need √2 and √2⁻¹.
--- To keep things simple we just assume our rings are ℝ-algebras.)
---
--- The proofs I've seen in the literature either
--- assume a significant framework for quantum mechanics,
--- or assume the ring is a C⋆-algebra.
--- In the C⋆-algebra case,
--- the order structure is completely determined by the \*-algebra structure:
--- `𝟘 ≤ A` iff there exists some `B` so `A ≡ star B * B`.
--- There's a nice proof of both bounds in this setting at
--- https://en.wikipedia.org/wiki/Tsirelson%27s_bound
--- The proof given here is purely algebraic.
---
--- ## References
---
--- * [Clauser, Horne, Shimony, Holt,
---   *Proposed experiment to test local hidden-variable theories*][zbMATH06785026]
--- * [Bell, *On the Einstein Podolsky Rosen Paradox*][MR3790629]
--- * [Tsirelson, *Quantum generalizations of Bell's inequality*][MR577178]
+-- The way this operator enters the picture is that the adjoint of convolution with a function `f`
+-- is convolution with `conjneg f`.
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Order.Module.Defs use IsOrderedModule, smul_nonneg
-use mathlib.Algebra.Order.Module.Field.Positivity
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Star.Basic use StarOrderedRing, star-mul_self_nonneg
-use mathlib.Algebra.Order.Star.Basic.StarOrderedRing
-from mathlib.Analysis.Real.Sqrt use √◌
-use mathlib.Analysis.Real.Sqrt.Real
-from mathlib.Basic.Real.Basic use Real-field, Real-has_nat_cast, ℝ, ℝ#, ◌•ℝ◌
-from mathlib.Basic.Real.Star use Real-star_ring, Real-trivial_star
-use mathlib.Data.Nat.Cast.Order.Ring.Nat
-from mathlib.Instances.Parts.Ring use
-    basics, modules, ordered_modules, ordered_rings, orders, real_field, ring_homs, rings,
-    star_rings
+use mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype
+use mathlib.Algebra.BigOperators.Pi.Finset
+use mathlib.Algebra.Group.Equiv.Basic.Equiv
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-involutive_neg
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+from mathlib.Algebra.Ring.Pi use Pi-comm_semiring
+from mathlib.Algebra.Star.Pi use Pi-star_ring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Data use encodings, functions, ring_homs, rings
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Algebra, Algebra-to_module, Algebra-to_smul,
-    CommGroupWithZero-to_division_comm_monoid, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    GroupWithZero-to_division_monoid, Int-has_nat_cast, InvOneClass-to_inv, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    Nat-ne_zero_succ, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Ring,
-    Ring-to_add_comm_group, Ring-to_non_assoc_ring, SMulZeroClass-to_smul,
-    Semifield-to_comm_group_with_zero, Semifield-to_division_semiring, Semigroup-to_mul,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, StarModule, StarMul, StarRing,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZSMul-to_smul, add-mul, add_nonneg,
-    algebra_map, inv-mul_cancel₀, inv-pos_of_pos, inv_nonneg, le_of_sub_nonneg, map-of_nat, mul-add,
-    mul-inv, mul-smul, mul-sub, mul_assoc, mul_comm, one-div, one-smul, sq, star, star-add,
-    star-mul, star-of_nat, star-smul, star-sub, star_trivial, sub-add, sub-add-eq-sub-sub, sub-mul,
-    #◌
+    AddCommMonoid-to_add_monoid, AddGroup, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_non_unital_comm_semiring, InvolutiveNeg-to_neg,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Pi-add_comm_monoid, Pi-comm_monoid, Pi-has_mul,
+    Pi-has_one, RingHomInvPair-star_ring_end, RingHomInvPair-triples₂, StarRing,
+    StarRing-to_star_add_monoid, SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, conj,
+    map-add, map-mul, map-neg, map-one, map-prod, map-sub, map-sum, map-zero, neg-neg, star-eq-zero,
+    ∏∈, ∑∈, ∑◌, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, ap₂, by_prf, dec, in_eq, logic, refl, subst, Ω, ↔-false, 𝟘, 𝟙, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟪◌⟫
+    Coded, ap, fun_ext, fun_ext⁻, in_eq, logicᵖ, of_true, recode, refl, sym, Π_coded, 𝟘, 𝟙, -◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    LinearOrder-to_partial_order, Nat-at_least_two_hadd, PartialOrder, ne_of_gt
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Module use by_module
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Vectors use vectors
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+    Bijective, Finset, Fintype, Injective, Involutive, Involutiveᵖ, Surjective
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Involutive where
+  pub from mathlib.Logic.Function.Basic.Involutive use bijective, injective, surjective
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Involutive use to_perm
+mod RingHomInvPair where
+  pub from mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair use triples₂
+  pub from mathlib.Algebra.Star.Basic.RingHomInvPair use star_ring_end
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mem-neg
+  pub from mathlib.Data.Set.Defs.Set use ext
 
--- A CHSH tuple in a \*-monoid consists of 4 self-adjoint involutions `A₀ A₁ B₀ B₁` such that
--- the `Aᵢ` commute with the `Bⱼ`.
---
--- The physical interpretation is that `A₀` and `A₁` are a pair of Boolean observables which
--- are spacelike separated from another pair `B₀` and `B₁` of Boolean observables.
-pub record IsChshTuple {ℓ} {R : Type ℓ} ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ (A₀ A₁ B₀ B₁ : R)
-    : Type 0 where
-  pub A₀_inv' : A₀ ^ₙ 2 ≐ 𝟙
-  pub A₁_inv' : A₁ ^ₙ 2 ≐ 𝟙
-  pub B₀_inv' : B₀ ^ₙ 2 ≐ 𝟙
-  pub B₁_inv' : B₁ ^ₙ 2 ≐ 𝟙
-  pub A₀_sa' : star A₀ ≐ A₀
-  pub A₁_sa' : star A₁ ≐ A₁
-  pub B₀_sa' : star B₀ ≐ B₀
-  pub B₁_sa' : star B₁ ≐ B₁
-  pub A₀B₀_commutes' : A₀ * B₀ ≐ B₀ * A₀
-  pub A₀B₁_commutes' : A₀ * B₁ ≐ B₁ * A₀
-  pub A₁B₀_commutes' : A₁ * B₀ ≐ B₀ * A₁
-  pub A₁B₁_commutes' : A₁ * B₁ ≐ B₁ * A₁
+mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃gG : AddGroup G⦄
+    ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ where
+  -- Conjugation-negation. Sends `f` to `λ x. ⟦ conj R ⟧ (f (- x))`.
+  unfoldable pub conjneg : (f : G → R) → G → R
+  conjneg f a = ⟦ conj (G → R) ⟧ (λ x. f (- x)) a
 
-abbrev pub IsChshTupleᵖ {ℓ} : {R : Type ℓ} ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ (A₀ A₁ B₀ B₁ : R) → Ω
-IsChshTupleᵖ A₀ A₁ B₀ B₁ = ⟪ IsChshTuple A₀ A₁ B₀ B₁ ⟫
+  pub conjneg_apply : (f : G → R) (x : G) → conjneg f x ≡ ⟦ conj R ⟧ (f (- x))
+  unfolding DFunLike.coe conjneg
+  conjneg_apply f x = refl
 
-pub mod IsChshTuple where
-  instance abbrev pub encodes {ℓ} : {R : Type ℓ} ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ {A₀ A₁ B₀ B₁ : R}
-      → Enc (IsChshTuple A₀ A₁ B₀ B₁)
-  encodes = by_prf λ x _ _. x
+  pub conjneg-conjneg : (f : G → R) → conjneg (conjneg f) ≡ f
+  unfolding DFunLike.coe conjneg
+  conjneg-conjneg f = fun_ext λ x. simp (neg-neg x,
+      RingHomCompTriple.comp_apply
+        ⦃rhctσ₁₂ = RingHomInvPair.triples₂ ⦃rhipσ₁₂σ₂₁ = RingHomInvPair.star_ring_end {R = R}⦄⦄)
 
-  instance pub mere {ℓ} : {R : Type ℓ} ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ {A₀ A₁ B₀ B₁ : R}
-      → Mere (IsChshTuple A₀ A₁ B₀ B₁)
-  mere = Root.mere λ x _ _. x
+  pub conjneg-Involutive : Involutive conjneg
+  unfolding Involutiveᵖ
+  conjneg-Involutive = of_true (simp (conjneg-conjneg, logicᵖ))
 
-  pub mk {ℓ} :
-      {R : Type ℓ} ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ {A₀ A₁ B₀ B₁ : R} (A₀_inv : A₀ ^ₙ 2 ≐ 𝟙)
-      (A₁_inv : A₁ ^ₙ 2 ≐ 𝟙) (B₀_inv : B₀ ^ₙ 2 ≐ 𝟙) (B₁_inv : B₁ ^ₙ 2 ≐ 𝟙) (A₀_sa : star A₀ ≐ A₀)
-      (A₁_sa : star A₁ ≐ A₁) (B₀_sa : star B₀ ≐ B₀) (B₁_sa : star B₁ ≐ B₁)
-      (A₀B₀_commutes : A₀ * B₀ ≐ B₀ * A₀) (A₀B₁_commutes : A₀ * B₁ ≐ B₁ * A₀)
-      (A₁B₀_commutes : A₁ * B₀ ≐ B₀ * A₁) (A₁B₁_commutes : A₁ * B₁ ≐ B₁ * A₁)
-      → IsChshTuple A₀ A₁ B₀ B₁
-  mk A₀_inv A₁_inv B₀_inv B₁_inv A₀_sa A₁_sa B₀_sa B₁_sa A₀B₀_commutes A₀B₁_commutes A₁B₀_commutes
-        A₁B₁_commutes =
-      record {
-        A₀_inv' = A₀_inv;
-        A₁_inv' = A₁_inv;
-        B₀_inv' = B₀_inv;
-        B₁_inv' = B₁_inv;
-        A₀_sa' = A₀_sa;
-        A₁_sa' = A₁_sa;
-        B₀_sa' = B₀_sa;
-        B₁_sa' = B₁_sa;
-        A₀B₀_commutes' = A₀B₀_commutes;
-        A₀B₁_commutes' = A₀B₁_commutes;
-        A₁B₀_commutes' = A₁B₀_commutes;
-        A₁B₁_commutes' = A₁B₁_commutes;
-      }
+  pub conjneg-Bijective : Bijective conjneg
+  conjneg-Bijective = search (conjneg-Involutive, Involutive.bijective)
 
-  pub intro {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ {A₀ A₁ B₀ B₁ : R}
-      (A₀_inv : A₀ ^ₙ 2 ≡ 𝟙) (A₁_inv : A₁ ^ₙ 2 ≡ 𝟙) (B₀_inv : B₀ ^ₙ 2 ≡ 𝟙) (B₁_inv : B₁ ^ₙ 2 ≡ 𝟙)
-      (A₀_sa : star A₀ ≡ A₀) (A₁_sa : star A₁ ≡ A₁) (B₀_sa : star B₀ ≡ B₀) (B₁_sa : star B₁ ≡ B₁)
-      (A₀B₀_commutes : A₀ * B₀ ≡ B₀ * A₀) (A₀B₁_commutes : A₀ * B₁ ≡ B₁ * A₀)
-      (A₁B₀_commutes : A₁ * B₀ ≡ B₀ * A₁) (A₁B₁_commutes : A₁ * B₁ ≡ B₁ * A₁)
-      → IsChshTuple A₀ A₁ B₀ B₁
-  intro A₀_inv A₁_inv B₀_inv B₁_inv A₀_sa A₁_sa B₀_sa B₁_sa A₀B₀_commutes A₀B₁_commutes
-        A₁B₀_commutes A₁B₁_commutes =
-      record {
-        A₀_inv' = in_eq A₀_inv;
-        A₁_inv' = in_eq A₁_inv;
-        B₀_inv' = in_eq B₀_inv;
-        B₁_inv' = in_eq B₁_inv;
-        A₀_sa' = in_eq A₀_sa;
-        A₁_sa' = in_eq A₁_sa;
-        B₀_sa' = in_eq B₀_sa;
-        B₁_sa' = in_eq B₁_sa;
-        A₀B₀_commutes' = in_eq A₀B₀_commutes;
-        A₀B₁_commutes' = in_eq A₀B₁_commutes;
-        A₁B₀_commutes' = in_eq A₁B₀_commutes;
-        A₁B₁_commutes' = in_eq A₁B₁_commutes;
-      }
+  pub conjneg-Injective : Injective conjneg
+  conjneg-Injective = search (conjneg-Involutive, Involutive.injective)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ {A₀ A₁ B₀ B₁ : R}
-      (h : IsChshTuple A₀ A₁ B₀ B₁) where
-    pub A₀-inv : A₀ ^ₙ 2 ≡ 𝟙
-    A₀-inv = dec h.A₀_inv'
+  pub conjneg-Surjective : Surjective conjneg
+  conjneg-Surjective = search (conjneg-Involutive, Involutive.surjective)
 
-    pub A₁-inv : A₁ ^ₙ 2 ≡ 𝟙
-    A₁-inv = dec h.A₁_inv'
+  pub conjneg_inj : {f g : G → R} → conjneg f ≡ conjneg g ↔ f ≡ g
+  conjneg_inj = Injective.eq_iff conjneg-Injective
 
-    pub B₀-inv : B₀ ^ₙ 2 ≡ 𝟙
-    B₀-inv = dec h.B₀_inv'
+  pub conjneg-ne-conjneg : {f g : G → R} → conjneg f ≢ conjneg g ↔ f ≢ g
+  conjneg-ne-conjneg = Injective.ne_iff conjneg-Injective
 
-    pub B₁-inv : B₁ ^ₙ 2 ≡ 𝟙
-    B₁-inv = dec h.B₁_inv'
+  pub conjneg-conj : (f : G → R) → conjneg (⟦ conj (G → R) ⟧ f) ≡ ⟦ conj (G → R) ⟧ (conjneg f)
+  unfolding DFunLike.coe conjneg
+  conjneg-conj f = refl
 
-    pub A₀-sa : star A₀ ≡ A₀
-    A₀-sa = dec h.A₀_sa'
+  pub conjneg-zero : conjneg 𝟘 ≡ 𝟘
+  unfolding conjneg
+  conjneg-zero = fun_ext (fun_ext⁻ (map-zero (conj (G → R))))
 
-    pub A₁-sa : star A₁ ≡ A₁
-    A₁-sa = dec h.A₁_sa'
+  pub conjneg-one : conjneg 𝟙 ≡ 𝟙
+  unfolding conjneg
+  conjneg-one = fun_ext (fun_ext⁻ (map-one (conj (G → R))))
 
-    pub B₀-sa : star B₀ ≡ B₀
-    B₀-sa = dec h.B₀_sa'
+  pub conjneg-add : (f g : G → R) → conjneg (f + g) ≡ conjneg f + conjneg g
+  unfolding conjneg
+  conjneg-add f g = fun_ext (fun_ext⁻ (map-add (conj (G → R)) (λ x. f (- x)) λ x. g (- x)))
 
-    pub B₁-sa : star B₁ ≡ B₁
-    B₁-sa = dec h.B₁_sa'
+  pub conjneg-mul : (f g : G → R) → conjneg (f * g) ≡ conjneg f * conjneg g
+  unfolding conjneg
+  conjneg-mul f g = fun_ext (fun_ext⁻ (map-mul (conj (G → R)) (λ x. f (- x)) λ x. g (- x)))
 
-    pub A₀B₀_commutes : A₀ * B₀ ≡ B₀ * A₀
-    A₀B₀_commutes = dec h.A₀B₀_commutes'
+mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ {R : Type μ} ⦃cR : Coded R⦄
+    ⦃gG : AddGroup G⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ (s : Finset ι) (f : ι → G → R) where
+  pub conjneg-sum : conjneg (∑∈ s f) ≡ ∑∈ s λ i. conjneg (f i)
+  conjneg-sum = fun_ext λ _. simp (conjneg_apply, Finset.sum_apply _, map-sum)
 
-    pub A₀B₁_commutes : A₀ * B₁ ≡ B₁ * A₀
-    A₀B₁_commutes = dec h.A₀B₁_commutes'
+  pub conjneg-prod : conjneg (∏∈ s f) ≡ ∏∈ s λ i. conjneg (f i)
+  unfolding DFunLike.coe conjneg
+  conjneg-prod = fun_ext λ x. simp (Finset.prod_apply (- x) s f,
+      map-prod {N = R} (conj R) (λ c. f c (- x)) s,
+      Finset.prod_apply {M = λ _. R} x s λ i. conjneg (f i))
 
-    pub A₁B₀_commutes : A₁ * B₀ ≡ B₀ * A₁
-    A₁B₀_commutes = dec h.A₁B₀_commutes'
+mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃gG : AddGroup G⦄ where
+  mod _ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ where
+    pub conjneg-eq-zero : {f : G → R} → conjneg f ≡ 𝟘 ↔ f ≡ 𝟘
+    conjneg-eq-zero {f} =
+        (λ h. sym (conjneg-conjneg f) ∙ ap conjneg h ∙ conjneg-zero, λ h. rw h conjneg-zero)
 
-    pub A₁B₁_commutes : A₁ * B₁ ≡ B₁ * A₁
-    A₁B₁_commutes = dec h.A₁B₁_commutes'
+    pub conjneg-eq-one : {f : G → R} → conjneg f ≡ 𝟙 ↔ f ≡ 𝟙
+    conjneg-eq-one {f} =
+        (λ h. sym (conjneg-conjneg f) ∙ ap conjneg h ∙ conjneg-one, λ h. rw h conjneg-one)
 
-pub from IsChshTuple use encodes as IsChshTuple-encodes, mere as IsChshTuple-mere
+    pub conjneg-ne-zero : {f : G → R} → conjneg f ≢ 𝟘 ↔ f ≢ 𝟘
+    conjneg-ne-zero = simp conjneg-eq-zero Iff.rfl
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-  pub chsh-id :
-      {A₀ A₁ B₀ B₁ : R} (A₀_inv : A₀ ^ₙ 2 ≡ 𝟙) (A₁_inv : A₁ ^ₙ 2 ≡ 𝟙) (B₀_inv : B₀ ^ₙ 2 ≡ 𝟙)
-      (B₁_inv : B₁ ^ₙ 2 ≡ 𝟙)
-      → (# 2 - A₀ * B₀ - A₀ * B₁ - A₁ * B₀ + A₁ * B₁)
-          * (# 2 - A₀ * B₀ - A₀ * B₁ - A₁ * B₀ + A₁ * B₁)
-        ≡ # 4 * (# 2 - A₀ * B₀ - A₀ * B₁ - A₁ * B₀ + A₁ * B₁)
-  chsh-id A₀_inv A₁_inv B₀_inv B₁_inv =
-      ring_using (in_ring R ⨾ A₀_inv ⨾ A₁_inv ⨾ B₀_inv ⨾ B₁_inv) (reify terms) found tt
+    pub conjneg-ne-one : {f : G → R} → conjneg f ≢ 𝟙 ↔ f ≢ 𝟙
+    conjneg-ne-one = simp conjneg-eq-one Iff.rfl
 
-  -- Given a CHSH tuple (A₀, A₁, B₀, B₁) in a *commutative* ordered \*-algebra over ℝ,
-  -- `A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁ ≤ # 2`.
-  --
-  -- (We could work over ℤ[⅟2] if we wanted to!)
-  pub chsh_inequality_of_comm :
-      ⦃oR : PartialOrder R⦄ ⦃rR' : StarRing R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃algR : Algebra ℝ R⦄
-      ⦃omR : IsOrderedModule ℝ R⦄ (A₀ A₁ B₀ B₁ : R) (T : IsChshTuple A₀ A₁ B₀ B₁)
-      → A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁ ≤ # 2
-  chsh_inequality_of_comm ⦃algR⦄ A₀ A₁ B₀ B₁ T =
-      let P = # 2 - A₀ * B₀ - A₀ * B₁ - A₁ * B₀ + A₁ * B₁ in
-      let idem =
-        chsh-id (IsChshTuple.A₀-inv T) (IsChshTuple.A₁-inv T) (IsChshTuple.B₀-inv T)
-          (IsChshTuple.B₁-inv T) in
-      let h : # 4 * P ≡ # 4 •ℝ P =
-        simp (Algebra.smul_def ⦃algRA = algR⦄ _, map-of_nat {R = ℝ} {S = R} (algebra_map ℝ R) 4) in
-      let idem' : P ≡ (𝟙 / # 4) •ℝ (P * P) = rw (idem, h, ← mul-smul {α = ℝ} {β = R} _,
-        one-div (ℝ# 4),
-        inv-mul_cancel₀ {G₀ = ℝ} {a = # 4} (simp (↔-false (OfNat.of_nat-ne-zero 4), logic) tt),
-        one-smul ℝ {α = R} _) in
-      let sa : star P ≡ P = simp (star-add {R = R} _, star-sub {R = R} _, star-of_nat {R = R} 2,
-        star-mul, IsChshTuple.B₀-sa T, IsChshTuple.A₀-sa T, mul_comm {G = R} _, IsChshTuple.B₁-sa T,
-        IsChshTuple.A₁-sa T) in
-      let i₁ : 𝟘 ≤ P =
-        simp (sa, ← idem') at
-          (smul_nonneg {α = ℝ} {a = 𝟙 / # 4}
-            (simp (one-div {G = ℝ} _, inv_nonneg {G₀ = ℝ} {a = _}) (Nat.of_nat_nonneg 4))
-            (star-mul_self_nonneg P)) in
-      le_of_sub_nonneg
-        ⦃armα = IsOrderedAddMonoid.to_add_right_mono
-          ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid {R = R}⦄⦄
-        (simp (← sub-add {α = R} _, sub-add-eq-sub-sub {α = R} _) i₁)
+    pub sum-conjneg :
+        ⦃ftG : Fintype G⦄ (f : G → R) → ∑ (λ (a : G). conjneg f a) ≡ ∑ λ (a : G). ⟦ conj R ⟧ (f a)
+    unfolding DFunLike.coe Equiv.neg Involutive.to_perm conjneg
+    sum-conjneg f = Fintype.sum-equiv (Equiv.neg G) _ _ λ _. refl
 
--- We now prove some rather specialized lemmas in preparation for the Tsirelson inequality.
+    pub support-conjneg : (f : G → R) → Function.support (conjneg f) ≡ - Function.support f
+    unfolding DFunLike.coe conjneg
+    support-conjneg f = Set.ext λ x.
+        Iff.trans Function.mem-support
+          (Iff.trans (Iff.not star-eq-zero) (Iff.symm (Iff.trans Set.mem-neg Function.mem-support)))
 
--- Before proving Tsirelson's bound,
--- we prepare some easy lemmas about √2.
+    -- `conjneg` bundled as a ring homomorphism.
+    unfoldable pub conjneg_ring_hom : (G → R) →+* (G → R)
+    conjneg_ring_hom = record {
+      to_monoid_hom = record {
+        to_one_hom = record { to_fun = conjneg; map_one'' = in_eq conjneg-one };
+        map_mul'' = recode (conjneg-mul {G = G} {R = R});
+      };
+      map_zero'' = in_eq conjneg-zero;
+      map_add'' = recode (conjneg-add {G = G} {R = R});
+    }
 
-pub mod TsirelsonInequality where
-  pub sqrt-two-inv-mul_self : (√ (# 2)) ⁻¹ * (√ (# 2)) ⁻¹ ≡ (# 2) ⁻¹
-  sqrt-two-inv-mul_self = rw (← mul-inv, Real.mul_self_sqrt (Nat.of_nat_nonneg 2))
+    pub conjneg_ring_hom_apply : (f : G → R) (a : G) → ⟦ conjneg_ring_hom ⟧ f a ≡ conjneg f a
+    unfolding DFunLike.coe conjneg conjneg_ring_hom
+    conjneg_ring_hom_apply f a = search
 
--- In a noncommutative ordered \*-algebra over ℝ,
--- Tsirelson's bound for a CHSH tuple (A₀, A₁, B₀, B₁) is
--- `A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁ ≤ # 2 ^ℝ (# 3 / # 2) • 𝟙`.
---
--- We prove this by providing an explicit sum-of-squares decomposition
--- of the difference.
---
--- (We could work over ℤ[2^(1/2), 2^(-1/2)] if we really wanted to!)
-pub tsirelson_inequality {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃rR' : StarRing R⦄
-    ⦃sorR : StarOrderedRing R⦄ ⦃algR : Algebra ℝ R⦄ ⦃omR : IsOrderedModule ℝ R⦄
-    ⦃smR : StarModule ℝ R⦄ (A₀ A₁ B₀ B₁ : R) (T : IsChshTuple A₀ A₁ B₀ B₁)
-    → A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁ ≤ √ (# 2) ^ₙ 3 • 𝟙
-tsirelson_inequality {R} A₀ A₁ B₀ B₁ T = le_of_sub_nonneg (subst (λ (y : R). 𝟘 ≤ y) E pos)
-  where
-    E0 : A₀ ≡ A₀
-    E0 = refl
+  mod _ ⦃rR : CommRing R⦄ ⦃rR' : StarRing R⦄ (f : G → R) where
+    pub conjneg-sub : (g : G → R) → conjneg (f - g) ≡ conjneg f - conjneg g
+    unfolding DFunLike.coe conjneg
+    conjneg-sub g = fun_ext λ x. map-sub (conj R) (f (- x)) (g (- x))
 
-    a0 : A₀ * A₀ ≡ 𝟙
-    a0 = rw (sq A₀) at (IsChshTuple.A₀-inv T)
+    pub conjneg-neg : conjneg (- f) ≡ - conjneg f
+    unfolding DFunLike.coe conjneg
+    conjneg-neg = fun_ext λ x. map-neg (conj R) (f (- x))
 
-    a1 : A₁ * A₁ ≡ 𝟙
-    a1 = rw (sq A₁) at (IsChshTuple.A₁-inv T)
-
-    b0 : B₀ * B₀ ≡ 𝟙
-    b0 = rw (sq B₀) at (IsChshTuple.B₀-inv T)
-
-    b1 : B₁ * B₁ ≡ 𝟙
-    b1 = rw (sq B₁) at (IsChshTuple.B₁-inv T)
-
-    sqm : (c : ℝ) (X Y : R)
-        → (c • X - Y) * (c • X - Y) ≡ (c * c) • (X * X) - c • (X * Y) - c • (Y * X) + Y * Y
-    sqm c X Y =
-        rw (sub-mul (c • X) Y (c • X - Y), mul-sub (c • X) (c • X) Y, mul-sub Y (c • X) Y,
-            Algebra.smul-mul_assoc c X (c • X), Algebra.mul-smul_comm c X X,
-            Algebra.smul-mul_assoc c X Y, Algebra.mul-smul_comm c Y X)
-          (by_module ℝ (reify vectors) tt)
-
-    sqp : (c : ℝ) (X Y : R)
-        → (c • X + Y) * (c • X + Y) ≡ (c * c) • (X * X) + c • (X * Y) + c • (Y * X) + Y * Y
-    sqp c X Y =
-        rw (add-mul (c • X) Y (c • X + Y), mul-add (c • X) (c • X) Y, mul-add Y (c • X) Y,
-            Algebra.smul-mul_assoc c X (c • X), Algebra.mul-smul_comm c X X,
-            Algebra.smul-mul_assoc c X Y, Algebra.mul-smul_comm c Y X)
-          (by_module ℝ (reify vectors) tt)
-
-    xx : (A₁ + A₀) * (A₁ + A₀) ≡ 𝟙 + 𝟙 + (A₁ * A₀ + A₀ * A₁)
-    xx =
-        rw (add-mul A₁ A₀ (A₁ + A₀), mul-add A₁ A₁ A₀, mul-add A₀ A₁ A₀, a0, a1)
-          (by_abel (reify vectors) tt)
-
-    yy : (A₁ - A₀) * (A₁ - A₀) ≡ 𝟙 + 𝟙 - (A₁ * A₀ + A₀ * A₁)
-    yy =
-        rw (sub-mul A₁ A₀ (A₁ - A₀), mul-sub A₁ A₁ A₀, mul-sub A₀ A₁ A₀, a0, a1)
-          (by_abel (reify vectors) tt)
-
-    G : (c : ℝ)
-        → c • ((c • (A₁ + A₀) - B₀) ^ₙ 2 + (c • (A₁ - A₀) + B₁) ^ₙ 2)
-          ≡ (c * (# 4 * c * c + # 2)) • 𝟙 - (# 2 * c * c) • (A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁)
-    G c =
-        rw (sq (c • (A₁ + A₀) - B₀), sq (c • (A₁ - A₀) + B₁), sqm c (A₁ + A₀) B₀,
-            sqp c (A₁ - A₀) B₁, xx, yy, add-mul A₁ A₀ B₀, mul-add B₀ A₁ A₀, sub-mul A₁ A₀ B₁,
-            mul-sub B₁ A₁ A₀, ← IsChshTuple.A₀B₀_commutes T, ← IsChshTuple.A₀B₁_commutes T,
-            ← IsChshTuple.A₁B₀_commutes T, ← IsChshTuple.A₁B₁_commutes T, b0, b1)
-          (by_module ℝ (reify vectors) tt)
-
-    spos : 𝟘 < √ (# 2)
-    spos = Real.sqrt-pos_of_pos (by_numbers (over_field ℝ) (reify terms) tt)
-
-    hss : √ (# 2) * √ (# 2) ≡ # 2
-    hss = Real.mul_self_sqrt (by_numbers (over_field ℝ) (reify terms) tt)
-
-    k1 : # 2 * (√ (# 2)) ⁻¹ * (√ (# 2)) ⁻¹ ≡ 𝟙
-    k1 = rw (mul_assoc, TsirelsonInequality.sqrt-two-inv-mul_self) (by_field (reify terms) tt)
-
-    k2 : (√ (# 2)) ⁻¹ * (# 4 * (√ (# 2)) ⁻¹ * (√ (# 2)) ⁻¹ + # 2) ≡ √ (# 2) ^ₙ 3
-    k2 = field_simp (in_field ℝ ⨾ (ne_of_gt spos) ⨾ hss) (reify terms) found tt
-
-    sqnn : (x : R) → star x ≡ x → 𝟘 ≤ x ^ₙ 2
-    sqnn x h = rw (sq x) (rw h at (star-mul_self_nonneg x))
-
-    Psa : star ((√ (# 2)) ⁻¹ • (A₁ + A₀) - B₀) ≡ (√ (# 2)) ⁻¹ • (A₁ + A₀) - B₀
-    Psa =
-        star-sub ((√ (# 2)) ⁻¹ • (A₁ + A₀)) B₀
-        ∙ ap (λ (y : R). y - star B₀)
-            (star-smul ((√ (# 2)) ⁻¹) (A₁ + A₀)
-              ∙ ap₂ (λ (a : ℝ) (y : R). a • y) (star_trivial ((√ (# 2)) ⁻¹))
-                  (star-add A₁ A₀
-                    ∙ ap₂ (λ (a b : R). a + b) (IsChshTuple.A₁-sa T) (IsChshTuple.A₀-sa T)))
-        ∙ ap (λ (y : R). (√ (# 2)) ⁻¹ • (A₁ + A₀) - y) (IsChshTuple.B₀-sa T)
-
-    Qsa : star ((√ (# 2)) ⁻¹ • (A₁ - A₀) + B₁) ≡ (√ (# 2)) ⁻¹ • (A₁ - A₀) + B₁
-    Qsa =
-        star-add ((√ (# 2)) ⁻¹ • (A₁ - A₀)) B₁
-        ∙ ap (λ (y : R). y + star B₁)
-            (star-smul ((√ (# 2)) ⁻¹) (A₁ - A₀)
-              ∙ ap₂ (λ (a : ℝ) (y : R). a • y) (star_trivial ((√ (# 2)) ⁻¹))
-                  (star-sub A₁ A₀
-                    ∙ ap₂ (λ (a b : R). a - b) (IsChshTuple.A₁-sa T) (IsChshTuple.A₀-sa T)))
-        ∙ ap (λ (y : R). (√ (# 2)) ⁻¹ • (A₁ - A₀) + y) (IsChshTuple.B₁-sa T)
-
-    pos :
-        𝟘 ≤ (√ (# 2)) ⁻¹
-          • (((√ (# 2)) ⁻¹ • (A₁ + A₀) - B₀) ^ₙ 2 + ((√ (# 2)) ⁻¹ • (A₁ - A₀) + B₁) ^ₙ 2)
-    pos =
-        Positivity.smul_nonneg_of_pos_of_nonneg (inv-pos_of_pos spos)
-          (add_nonneg (sqnn _ Psa) (sqnn _ Qsa))
-
-    E :
-        (√ (# 2)) ⁻¹ • (((√ (# 2)) ⁻¹ • (A₁ + A₀) - B₀) ^ₙ 2 + ((√ (# 2)) ⁻¹ • (A₁ - A₀) + B₁) ^ₙ 2)
-        ≡ √ (# 2) ^ₙ 3 • 𝟙 - (A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁)
-    E =
-        G ((√ (# 2)) ⁻¹)
-        ∙ ap₂ (λ (a : ℝ) (b : R). a • 𝟙 - b) k2
-            (ap (λ (a : ℝ). a • (A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁)) k1
-              ∙ one-smul ℝ (A₀ * B₀ + A₀ * B₁ + A₁ * B₀ - A₁ * B₁))
+-- ── rulesets
+pub ruleset simps = (conjneg-add, conjneg-one, conjneg-mul, conjneg-zero, conjneg_ring_hom_apply,
+    conjneg-sub, conjneg-conjneg, conjneg_inj, conjneg-eq-one, support-conjneg, conjneg-eq-zero,
+    conjneg_apply, conjneg-conj, conjneg-prod, conjneg-sum, conjneg-neg)

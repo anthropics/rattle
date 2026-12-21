@@ -1,68 +1,154 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Promises at a level that may be `none`. With no level nothing is promised, and only partial code that
--- owes nothing may wait.
-from Prim.Native.Nat use ℕ, ◌<◌
+-- The ghost state of the queue lock.
+--
+-- Each node has two signals. Its owner releases the lock with the first, and the next thread answers
+-- with the second. Their places rise along the queue, so each thread waits only for what precedes its
+-- own promises. The next thread promises its answer when it swaps the tail, and leaves that promise
+-- in the node's mailbox.
+--
+-- A node has three places: its release, the answer, and one for its owner's own use. What the lock guards
+-- depends on the first place of the node that holds it.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.os.specs.Lock.Signal use
+    Signal, SignalNames, all_of, faddresses, fowner, fpromise, fright, fsetter, fwaiter
+from Rattle.os.specs.Lock.Tail use ftail_word
+from RattleAssertions.Shares use Share, half, whole
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer, Value
 from RattleMachine.History use View
-from RattleOwnership.Atom use has_obligations, has_promise, is_due
-from RattleOwnership.Formula use Formula, fatom, ftrue
-from RattleTriples.Fold use Fold, may_deadlock
-from RattleTriples.Obligations use IsBelow, Obligation
-from std.Bool use Bool, true
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
+from RattleOwnership.Formula use Formula, falive, fat, feither, finvariant, fvariable, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fsome
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning use place
+from RattleOwnership.Model use Model, nil, number, number_of, pair, right_of
+from RattleOwnership.Values use pointer_of
+from RattleOwnership.Word use fseen
+from RattleTriples.Locations use offset_by
+from native.Bool use eqb
+from std.Bool use false
+from std.Option use Option
 from std.Path use ◌≡◌
 
-abbrev pub HasLevel : Option ℕ → Type 0
-HasLevel none = ⊥
-HasLevel (some _) = Unit {0}
+pub record Node : Type 0 where
+  pub place : ℕ
+  pub promised : ℕ
+  pub names : SignalNames
+  -- The ghost name of the right to empty the mailbox.
+  pub owner : ℕ
+  -- The swap that queued it, and its owner's view then.
+  pub access : ℕ
+  pub view : View
+  pub stake : ℕ
 
-abbrev pub level_or_zero : Option ℕ → ℕ
-level_or_zero none = 0
-level_or_zero (some level) = level
+pub record QueueLock : Type 0 where
+  pub tail : Pointer
+  pub level : Option ℕ
+  pub lifetime : Lifetime
+  -- The ghost name that says which node is last.
+  pub last : ℕ
+  -- The ghost name of which each queued thread leaves a share, its stake. All of it is back when the
+  -- lifetime ends, so the queue is empty then.
+  pub stakes : ℕ
 
-abbrev pub owing : (level : Option ℕ) → Obligation → List Obligation → List Obligation
-owing none _ O = O
-owing (some _) o O = o ∷ O
+abbrev pub released : QueueLock → Pointer → Node → Signal
+released l p n = record { flag = p; level = l.level; place = n.place; promised = n.promised }
 
-abbrev pub fwhen {𝓁} : (level : Option ℕ) → Formula {𝓁} → Formula {𝓁}
-fwhen none _ = ftrue
-fwhen (some _) P = P
+abbrev pub answer_to : Signal → (promised : ℕ) → Signal
+answer_to s name = record {
+  flag = offset_by s.flag 4;
+  level = s.level;
+  place = suc s.place;
+  promised = name;
+}
 
-abbrev pub fpromised {𝓁} : (level : Option ℕ) → Obligation → (is_awaited : Bool) → Formula {𝓁}
-fpromised level o is_awaited = fwhen level (fatom (has_promise o is_awaited))
+abbrev pub share_of : (halvings : ℕ) → Share
+share_of zero = whole
+share_of (suc n) = half (share_of n)
 
-abbrev pub fdue {𝓁} : (level : Option ℕ) → Obligation → View → Formula {𝓁}
-fdue level o V = fwhen level (fatom (is_due o V))
+abbrev pub fstake {𝓁} : QueueLock → (halvings : ℕ) → Formula {𝓁}
+fstake l k = fvariable l.stakes (share_of k) nil
 
-abbrev pub fowes {𝓁} : (me : ℕ) → List Obligation → Formula {𝓁}
-fowes me O = fatom (has_obligations me O)
+abbrev pub last_is : (access address link stake : ℕ) → Model
+last_is access address link stake =
+    pair (number access) (pair (number address) (pair (number link) (number stake)))
 
--- ---- Who may wait
+abbrev pub stake_in : Model → ℕ
+stake_in m = number_of (right_of (right_of (right_of m)))
 
-abbrev pub MayBlock : (level : Option ℕ) → Fold → Type 0
-MayBlock none fold = may_deadlock fold ≡ true
-MayBlock (some _) _ = Unit {0}
+abbrev pub quarter : Share
+quarter = half (half whole)
 
--- A thread that owes these may wait for any place at this level.
-abbrev pub MayTake : (level : Option ℕ) → List Obligation → Type 0
-MayTake none O = O ≡ []
-MayTake (some level) O = IsBelow level O
+-- A node's link is whole until someone queues behind it, and then names their promise.
+abbrev pub flink {𝓁} : (link : ℕ) → Share → (promised : ℕ) → Formula {𝓁}
+flink link q name = fvariable link q (number name)
 
-abbrev pub AreLater : (level place : ℕ) → List Obligation → Type 0
-AreLater _ _ [] = Unit {0}
-AreLater level place (o ∷ rest) =
-    ((level < o.futex.level) ⊎ ((level ≡ o.futex.level) × place < o.futex.place))
-    × AreLater level place rest
+abbrev pub IsNode : ⦃D : Declarations⦄ → Pointer → Type 0
+IsNode ⦃D⦄ p = 0 < p.address × p.address + 8 < address_space D.target
 
--- It may wait for this place.
-abbrev pub InOrder : (level : Option ℕ) (place : ℕ) → List Obligation → Type 0
-InOrder none _ O = O ≡ []
-InOrder (some level) place O = AreLater level place O
+mod _ {𝓁} ⦃D : Declarations⦄ (l : QueueLock) (guarded : (place : ℕ) → Formula {𝓁}) where
+  abbrev pub flast : (access address link stake : ℕ) → Formula {𝓁}
+  flast access address link stake =
+      fvariable l.last (half whole) (last_is access address link stake)
 
--- What a call that may block needs.
-abbrev pub MayOwe : (level : Option ℕ) → List Obligation → Type 0
-MayOwe none O = O ≡ []
-MayOwe (some _) _ = Unit {0}
+  -- What each signal hands over.
+  abbrev pub fanswer : (atom : ℕ) → Formula {𝓁}
+  fanswer a = falive (all_of a)
+
+  abbrev pub fgrant : Signal → (link atom : ℕ) → Formula {𝓁}
+  fgrant s link a =
+      guarded (s.place + 3)
+      ⋆ fsome (ℕ × SignalNames)
+          λ z. flink link quarter z.0 ⋆ fsetter (answer_to s z.0) z.1 (fanswer a)
+
+  mod _ (p : Pointer) (link : ℕ) (n : Node) where
+    abbrev pub fnode_grant : Formula {𝓁}
+    fnode_grant = fgrant (released l p n) link n.names.atom
+
+    abbrev pub fnode_addresses : Formula {𝓁}
+    fnode_addresses = faddresses (released l p n)
+
+    abbrev pub fnode_waiter : Formula {𝓁}
+    fnode_waiter = fwaiter (released l p n) n.names fnode_grant
+
+    abbrev pub fstill_last : Formula {𝓁}
+    fstill_last = flast n.access p.address link n.stake ⋆ fnode_addresses ⋆ fat n.view fnode_waiter
+
+    abbrev pub ffollowed : Formula {𝓁}
+    ffollowed = fsome ℕ λ name.
+        flink link quarter name
+        ⋆ fpromise (answer_to (released l p n) name) false
+        ⋆ fnode_addresses
+        ⋆ fstake l n.stake
+
+    abbrev pub fmailbox : Formula {𝓁}
+    fmailbox =
+        feither fstill_last (fsome ℕ (flink link (half whole)) ⋆ feither ffollowed (fright n.owner))
+
+    abbrev pub fnode : Formula {𝓁}
+    fnode = fseen n.view ⋆ finvariant fmailbox
+
+    -- What the node's owner needs to look at the tail, and then to finish.
+    abbrev pub fqueued : Formula {𝓁}
+    fqueued = fnode ⋆ fseen (eqb n.access) ⋆ fright n.owner
+
+    abbrev pub fheld : Formula {𝓁}
+    fheld =
+        fqueued
+        ⋆ fsetter (released l p n) n.names fnode_grant
+        ⋆ fowner (released l p n) n.names fnode_grant
+
+  abbrev pub fline : (access link stake : ℕ) → Pointer → Formula {𝓁}
+  fline access link stake p =
+      feither (fgiven (p.address ≡ 0) (flast access p.address link stake ⋆ fsome ℕ guarded))
+        (fsome (Node × IsNode p) λ z. fstake l stake ⋆ flink link whole 0 ⋆ fnode p link z.0)
+
+  abbrev pub ftail : (access : ℕ) → Value → Formula {𝓁}
+  ftail access v =
+      fsome (ℕ × ℕ)
+        λ z. flast access (pointer_of v).address z.0 z.1 ⋆ fline access z.0 z.1 (pointer_of v)
+
+  abbrev pub fqueue_lock : Formula {𝓁}
+  fqueue_lock = ftail_word l.tail l.lifetime ftail

@@ -3,691 +3,405 @@
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Split a box along one or more hyperplanes
+-- # Induction on subboxes
 --
--- ## Main definitions
+-- In this file we prove (see
+-- `Box.exists_tagged_partition-IsHenstock-IsSubordinate_homothetic`) that for every box `I`
+-- in ℝⁿ and a function r : ℝⁿ → ℝ positive on `I` there exists a tagged partition `π` of `I` such
+-- that
 --
--- A hyperplane `set_of λ (x : ι → ℝ). x i ≡ᵖ a` splits a rectangular box `I : Box ι` into two
--- smaller boxes. If a ∉ (I.lower i, I.upper i), then one of these boxes is empty, so it is not a
--- box in the sense of `Box`.
+-- * `π` is a Henstock partition;
+-- * `π` is subordinate to `r`;
+-- * each box in `π` is homothetic to `I` with coefficient of the form `𝟙 / # 2 ^ n`.
 --
--- We introduce the following definitions.
---
--- * `Box.split_lower I i a` and `Box.split_upper I i a` are these boxes (as
---   `WithBot (Box ι)`);
--- * `Prepartition.split I i a` is the partition of `I` made of these two boxes (or of one
---   box `I` if one of these boxes is empty);
--- * `Prepartition.split_many I s`, where `s : Finset (ι × ℝ)` is a finite set of hyperplanes
---   `set_of λ (x : ι → ℝ). x i ≡ᵖ a` encoded as pairs `(i, a)`, is the partition of `I` made by
---   cutting it along all the hyperplanes in `s`.
---
--- ## Main results
---
--- The main result `Prepartition.exists_i_union-eq-sdiff` says that any prepartition `π` of `I`
--- admits a prepartition `π'` of `I` that covers exactly `I ∖ Prepartition.i_union π`. One of these
--- prepartitions is available as `Prepartition.compl`.
+-- Later we will use this lemma to prove that the Henstock filter is nontrivial, hence the Henstock
+-- integral is well-defined.
 --
 -- ## Tags
 --
--- rectangular box, partition, hyperplane
+-- partition, tagged partition, Henstock integral
 
-from mathlib.Analysis.BoxIntegral.Box.Basic use
-    Box, Box-WithBot-inf, Box-coded, Box-has_le, Box-has_membership, Box-lattice_with_bot
+from mathlib.Analysis.BoxIntegral.Box.Basic use Box, Box-coded, Box-has_le, Box-partial_order
 from mathlib.Analysis.BoxIntegral.Partition.Basic use
-    Prepartition, Prepartition-coded, Prepartition-has_le, Prepartition-has_membership,
-    Prepartition-order_bot, Prepartition-order_top, Prepartition-partial_order,
-    Prepartition-semilattice_inf
+    Prepartition, Prepartition-has_le, Prepartition-has_membership
+from mathlib.Analysis.BoxIntegral.Partition.Tagged use
+    TaggedPrepartition, TaggedPrepartition-coded, TaggedPrepartition-has_membership,
+    TaggedPrepartition-inhabited
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Real.Basic use Real-semilattice_inf, ℝ
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Classical.Classical
 use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.And
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-use mathlib.Data.Fintype.Basic.Nonempty
-from mathlib.Instances.Parts.Ring use
-    add_monoids, basics, complete_lattices, finsets, real_field, sets
+from mathlib.Data.Fintype.Powerset use Set-fintype
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, finsets, groups_with_zero, metric_spaces, nonneg_reals, real_line,
+    sets
 use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Defs.Prop.Pi
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.Order.BooleanAlgebra.Basic.Disjoint
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, ∑∈
+    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield,
+    IsStrictOrderedRing-to_char_zero, Nat-has_add, Ring-to_semiring,
+    Semifield-to_comm_group_with_zero, div-div, pow-succ', pow-zero, #◌
+from mathlib.Prelude.Analysis use Real-div_inv_monoid, Real-field, Real-has_nat_cast, ℝ, 𝟘ℝ
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap_proof, by_em, dec, enc, eqv, fun_ext, iff_by, in_all₃, in_all₅, in_and, in_eq,
-    in_ex, in_exists, in_left, in_not, in_right, in_true, insert, is_false, logic, logicᵖ, max, min,
-    nonempty_elim, obtain, obtain₂, of_true, or_elim, or_inl, or_inr, out_and, out_eq, propext,
-    refl, subst, subst⁻¹, sym, via_iff, ⇓, ∀ᵖ, ∀₂ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ∨_congr, 𝟘, ¬ᵖ◌, ◌+◌, ◌<ᵖ◌,
-    ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀,
-    ◌⬝₁, ◌⬝◌
+    Coded, El, Mere, ap, dec, enc, eq-true, in_all, in_and, in_eq, in_ex, logicᵖ, max, obtain,
+    of_true, out_eq, out_ex, refl, subst, sym, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_map, -◌, ↥◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌,
+    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, DecidableEq, Disjoint, Disjointᵖ, Finite,
-    Finset, Finset-inhabited_finset, LinearOrder-to_max, LinearOrder-to_partial_order,
-    OrderBot-to_bot, OrderTop-to_top, Prod-decidable_eq, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, WithBot, WithBot-coded, WithBot-decidable_eq,
-    WithBot-order_bot, WithBot-unwrap-cast, and_assocᵖ, and_comm, and_forall_neᵖ, classical,
-    classical_eq, dite_congr, exists_falseᵖ, forall_andᵖ, inf-eq_right, inf_assoc, inf_comm,
-    inf_of_le_left, le-inf, le-max_iff, le-min_iffᵖ, le-or-gt, le-top, le-update_iffᵖ, le_antisymm,
-    le_of_lt, le_rfl, le_trans, max-eq_left, max-lt_iffᵖ, min-eq_left, min-le_iffᵖ,
-    nonempty_of_inhabited, not-le_of_gt, not-lt, not-lt_of_ge, set_of, sup-eq_right, symm_disjoint,
-    ⊤, ⊥ₒ, ↑⊥◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.Prelude.Topology use Filter-at_top_ne_bot, at_top, ∀ᶠ
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+    ConditionallyCompletePartialOrderSup-to_partial_order, Embedding-fun_like-coe, Fintype,
+    LinearOrder-to_partial_order, Set, classical_eq, forall_apply_eq_imp_iffᵖ, forall_exists_indexᵖ,
+    le_rfl, nonempty_of_inhabited, ◌⊆◌
+from mathlib.Prelude.Topology use Filter-has_membership, Pi-topological_space, 𝓝⟨◌⟩
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+from mathlib.Topology.MetricSpace.Pseudo.Pi use pseudo_metric_space_pi
+from mathlib.Topology.NhdsWithin use inter-mem-nhds_within
 pub mod Box where
   pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use
-      Disjoint-with_bot_coe, coe-mk', coe-subset-coe, lower-lt-upper, mem-coe, mem-coeᵖ, mk, mk',
-      mk'-eq-bot, mk'-eq-coe, mk'-eq-coeᵖ, not-Disjoint-coe_iff_Nonempty-inter, upper-mem,
-      with_bot_coe-subset_iff, with_bot_coe_inj
-  unfoldable pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use to_set, with_bot_to_set
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec, rec
-  pub from mathlib.Core.SimpLemmas.Eq use mpr_prop
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use exists, mono
+      Icc·, distortion, distortion-eq_of_sub-eq-div, to_set
+  pub from mathlib.Analysis.BoxIntegral.Box.SubboxInduction.Box use
+      Disjoint-split_center_box, exists_mem-split_center_box, split_center_box, split_center_box-le,
+      split_center_box_emb_apply, subbox_induction_on', upper-sub-lower-split_center_box
+  unfoldable pub from mathlib.Analysis.BoxIntegral.Box.SubboxInduction.Box use split_center_box_emb
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-pair
-  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
-  pub from mathlib.Data.Finset.Image.Finset use mem-image
-  pub from mathlib.Data.Finset.Insert.Finset use
-      coe-insert, coe-singleton, induction_on, insert-subset_iff, mem-insert, mem-insertᵖ,
-      mem-singleton, mem-singletonᵖ, singleton-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf-insert, inf-le
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Fold.Finset use fold
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Fold.Multiset use fold
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-mod Option where
-  pub from mathlib.Data.Option.Defs.Option use elim'
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+  pub from mathlib.Data.Finset.Image.Finset use coe-map, mem-map, mem-mapᵖ
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup_congr
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-univ, mem-univᵖ, univ
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use map
 
 pub mod Prepartition where
   pub from mathlib.Analysis.BoxIntegral.Partition.Basic.Prepartition use
-      IsPartition, bi_union, bi_union-le_iff, bi_union-top, bi_union_assoc, bi_union_congr,
-      bi_union_congr_of_le, filter, filter-le, filter_of_true, i_union-eq-empty, i_union-filter-not,
-      i_union-inf, i_union-of_with_bot, is_partition_top, le_of_mem, mem-boxes, mem-filter,
-      mem-of_with_bot, mem-restrict'ᵖ, mem-top, of_with_bot, of_with_bot_mono, subset-i_union,
-      sum-of_with_bot
+      IsPartition, bi_union-le, i_union, i_union-bi_union-IsPartition,
+      is_partition_disj_union_of_eq_diff
+  pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.Prepartition use
+      distortion-bi_union_tagged, mem-bi_union_tagged
   unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Basic.Prepartition use
-      IsPartitionᵖ, i_union, restrict, single
+      disj_union, distortion
+  unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.Prepartition use bi_union_tagged
 
   pub mod IsPartition where
     pub from mathlib.Analysis.BoxIntegral.Partition.Basic.Prepartition.IsPartition use
-        bi_union, eq_of_boxes-subset, fold, i_union-eq, iff_i_union-eq, restrict
+        Nonempty-boxes, fold, i_union-eq
+    pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.Prepartition.IsPartition use
+        bi_union_tagged
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-eq_right, inter-subset_left, inter-union_distrib_left, inter-univ, inter_left_comm,
-      mem-inter_iffᵖ
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      i_union-i_union-eq-or_left, i_union-i_union-eq_left, mem-i_union₂
-  pub from mathlib.Data.Set.Operations.Set use mem-univ-piᵖ
-  pub from mathlib.Data.Set.Pairwise.Basic.Set use pairwise_insert_of_symm
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-inter_self_eq-sdiff, sdiff_self
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iocᵖ, mem-Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter, union, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioo
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-
-  pub mod Finite where
-    pub from mathlib.Order.Filter.Finite.Set.Finite use Eventually_all
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+  pub from mathlib.Data.Set.Basic.Set use subset-inter_iff
+  pub from mathlib.Data.Set.Image.Set use image-univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioi
 
   pub mod Pairwise where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use singleton
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+pub mod TaggedPrepartition where
+  pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.TaggedPrepartition use
+      IsHenstock, IsHenstockᵖ, IsPartition, IsSubordinate, IsSubordinateᵖ, distortion,
+      distortion-disj_union, distortion-single, distortion_of_const, mem-single, single
+  unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.TaggedPrepartition use
+      IsPartitionᵖ, disj_union, i_union
 
-mod WithBot where
-  pub from mathlib.Order.WithBot.WithBot use bot-ne-coe
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+  pub mod IsHenstock where
+    pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.TaggedPrepartition.IsHenstock use
+        bi_union_tagged, single
 
-pub mod Box where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    -- Given a box `I` and x in the open interval (I.lower i, I.upper i), the hyperplane
-    -- `set_of λ (y : ι → ℝ). y i ≡ᵖ x` splits `I` into two boxes. `split_lower I i x` is the box
-    -- `I ∩ set_of λ y. y i ≤ᵖ x` (if it is nonempty). As usual, we represent a box that may be
-    -- empty as `WithBot (Box ι)`.
-    unfoldable pub split_lower : (I : Box ι) (i : ι) (x : ℝ) → WithBot (Box ι)
-    split_lower I i x =
-        mk' I.lower (Function.update ⦃dα = classical_eq⦄ I.upper i (min x (I.upper i)))
+  pub mod IsPartition where
+    pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.TaggedPrepartition.IsPartition use single
 
-    pub coe-split_lower : {I : Box ι} {i : ι} {x : ℝ}
-        → with_bot_to_set (split_lower I i x) ≡ to_set I ∩ set_of λ y. y i ≤ᵖ x
-    unfolding split_lower Set ◌∈ᵖ◌
-    coe-split_lower {I} {i} {x} = rw (coe-mk' I.lower) (
-        Set.ext λ y. iff_by (
-          simp (Set.mem-univ-piᵖ, Set.mem-Iocᵖ, forall_andᵖ, ← Pi.le_defᵖ {x = y}, le-update_iffᵖ,
-              le-min_iffᵖ, and_assocᵖ, and_forall_neᵖ {p = λ j. y j ≤ᵖ I.upper j} i,
-              ← Pi.le_defᵖ {x = y}, Set.mem-inter_iffᵖ, mem-coeᵖ)
-            (propext (rw (And.commᵖ {a = y i ≤ᵖ x}) Iff.rfl))))
-
-    pub split_lower-le : {I : Box ι} {i : ι} {x : ℝ} → split_lower I i x ≤ ↑⊥ I
-    unfolding to_set with_bot_to_set Option.elim WithBot.some
-    split_lower-le = with_bot_coe-subset_iff.0 (rw coe-split_lower Set.inter-subset_left)
-
-    pub split_lower-eq-bot : {I : Box ι} {i : ι} {x : ℝ} → split_lower I i x ≡ ⊥ₒ ↔ x ≤ I.lower i
-    unfolding split_lower
-    split_lower-eq-bot {I} {i} {x} =
-        let instance iι = classical_eq {α = ι} in
-        Iff.trans mk'-eq-bot (
-          Iff.trans
-            {B = El (min x (I.upper i) ≤ᵖ I.lower i)
-              ∨₁ ∃ λ (j : ι). j ≢ i × El (I.upper j ≤ᵖ I.lower j)}
-            (iff_by (eqv (
-                Function.exists_update_iff I.upper {a = i} {b = min x (I.upper i)}
-                  λ j y. El (y ≤ᵖ I.lower j))))
-            (iff_by (
-              simp (min-le_iffᵖ, is_false (not-le_of_gt (lower-lt-upper I i)),
-                λ (j : ι). is_false (not-le_of_gt (I.lower_lt_upper' j)), exists_falseᵖ, logicᵖ))))
-
-    pub split_lower-eq_self : {I : Box ι} {i : ι} {x : ℝ} → split_lower I i x ≡ ↑⊥ I ↔ I.upper i ≤ x
-    unfolding split_lower
-    split_lower-eq_self = simp (mk'-eq-coe, Function.update-eq_self_iff, inf-eq_right, logic) tt
-
-    pub split_lower_def :
-        ⦃dι : DecidableEq ι⦄ {I : Box ι} {i : ι} {x : ℝ} (h : x ∈ Set.Ioo (I.lower i) (I.upper i))
-        (h' : (j : ι) → I.lower j < Function.update I.upper i x j)
-        → split_lower I i x ≡ ↑⊥ (Box.mk I.lower (Function.update I.upper i x) h')
-    unfolding split_lower Function.update Set Set.Ioo ◌∈ᵖ◌
-    split_lower_def ⦃dι⦄ {I} {i} {x} h h' = of_true (
-        simp
-          (λ (a : ι).
-              dite_congr {db = classical}
-                {x = λ h. Eq.ndrec {motive = λ _. ℝ} (min x (I.upper i)) (in_eq (sym (out_eq h)))}
-                {u = λ h. Eq.rec {motive = λ _ _. ℝ} x (in_eq (sym (out_eq (Eq.mpr_prop refl h))))}
-                {y = λ _. I.upper a} {v = λ _. I.upper a} (refl {a = a ≡ᵖ i})
-                (λ _. simp (min-eq_left (le_of_lt (h ⬝₁)))) λ _. refl,
-            ap_proof (mk I.lower)
-              (fun_ext
-                λ a. dite_congr {db = dι a i} {v = λ _. I.upper a} refl (λ _. refl) λ _. refl)
-              h',
-            mk'-eq-coeᵖ, logicᵖ))
-
-    -- Given a box `I` and x in the open interval (I.lower i, I.upper i), the hyperplane
-    -- `set_of λ (y : ι → ℝ). y i ≡ᵖ x` splits `I` into two boxes. `split_upper I i x` is the box
-    -- `I ∩ set_of λ y. x <ᵖ y i` (if it is nonempty). As usual, we represent a box that may be
-    -- empty as `WithBot (Box ι)`.
-    unfoldable pub split_upper : (I : Box ι) (i : ι) (x : ℝ) → WithBot (Box ι)
-    split_upper I i x =
-        mk' (Function.update ⦃dα = classical_eq⦄ I.lower i (max x (I.lower i))) I.upper
-
-    pub coe-split_upper : {I : Box ι} {i : ι} {x : ℝ}
-        → with_bot_to_set (split_upper I i x) ≡ to_set I ∩ set_of λ y. x <ᵖ y i
-    unfolding split_upper Set ◌∈ᵖ◌
-    coe-split_upper {I} {i} {x} =
-        let instance iι = classical_eq {α = ι} in
-        rw (coe-mk' _ I.upper) (
-          Set.ext λ y.
-            let in_box = ((b : ι) → I.lower b < y b) × ((x : ι) → y x ≤ I.upper x) in
-            via_iff {Q = in_box × x < y i} and_comm (
-              simp (Set.mem-univ-piᵖ, Set.mem-Iocᵖ, forall_andᵖ,
-                Function.forall_update_iffᵖ I.lower λ j z. z <ᵖ y j, max-lt_iffᵖ,
-                and_assocᵖ {a = x <ᵖ y i}, and_forall_neᵖ {p = λ j. I.lower j <ᵖ y j} i,
-                and_assocᵖ {a = x <ᵖ y i}, Set.mem-inter_iffᵖ, mem-coeᵖ)))
-
-    pub split_upper-le : {I : Box ι} {i : ι} {x : ℝ} → split_upper I i x ≤ ↑⊥ I
-    unfolding to_set with_bot_to_set Option.elim WithBot.some
-    split_upper-le = with_bot_coe-subset_iff.0 (rw coe-split_upper Set.inter-subset_left)
-
-    pub split_upper-eq-bot : {I : Box ι} {i : ι} {x : ℝ} → split_upper I i x ≡ ⊥ₒ ↔ I.upper i ≤ x
-    unfolding split_upper
-    split_upper-eq-bot {I} {i} =
-        let E =
-          Function.exists_update_iff ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ I.lower
-            λ j y. El (I.upper j ≤ᵖ y) in
-        (λ h.
-            or_elim (E.0 (obtain (mk'-eq-bot.0 h) λ j hj. ∣ (j, hj) ∣₁))
-              (λ a.
-                or_elim (le-max_iff.0 a) (λ b. b) λ b. absurd (not-le_of_gt (lower-lt-upper I i) b))
-              λ c. obtain c λ j hj. absurd (not-le_of_gt (lower-lt-upper I j) hj.1),
-          λ h. mk'-eq-bot.1 (obtain (E.1 (or_inl (le-max_iff.1 (or_inl h)))) λ j hj. ∣ (j, hj) ∣₁))
-
-    pub split_upper-eq_self : {I : Box ι} {i : ι} {x : ℝ} → split_upper I i x ≡ ↑⊥ I ↔ x ≤ I.lower i
-    unfolding split_upper
-    split_upper-eq_self = simp (mk'-eq-coe, Function.update-eq_self_iff, sup-eq_right, logic) tt
-
-    pub split_upper_def :
-        ⦃dι : DecidableEq ι⦄ {I : Box ι} {i : ι} {x : ℝ} (h : x ∈ Set.Ioo (I.lower i) (I.upper i))
-        (h' : (j : ι) → Function.update I.lower i x j < I.upper j)
-        → split_upper I i x ≡ ↑⊥ (Box.mk (Function.update I.lower i x) I.upper h')
-    unfolding split_upper Function.update Set Set.Ioo ◌∈ᵖ◌
-    split_upper_def {I} {i} {x} h h' =
-        let e : Function.update ⦃dα = classical_eq⦄ I.lower i (max x (I.lower i))
-            ≡ Function.update I.lower i x =
-          fun_ext λ a.
-            dite_congr {db = classical}
-              {x = λ h.
-                Eq.ndrec {motive = λ _. ℝ} (max x (I.lower i)) (in_eq (sym {a = a} (dec h)))}
-              {u = λ h.
-                Eq.rec {motive = λ _ _. ℝ} x (in_eq (sym {a = a} (dec (Eq.mpr_prop refl h))))}
-              refl (λ _. simp (max-eq_left (le_of_lt (h ⬝₀)))) λ _. refl in
-        of_true (simp (e, mk'-eq-coeᵖ, logicᵖ))
-
-    pub Disjoint-split_lower-split_upper :
-        (I : Box ι) (i : ι) (x : ℝ) → Disjoint (split_lower I i x) (split_upper I i x)
-    unfolding Set ◌∈ᵖ◌
-    Disjoint-split_lower-split_upper I i x = Disjoint-with_bot_coe.0 (
-        rw (coe-split_lower, coe-split_upper)
-          (Disjoint.inf_right' _ (
-            Disjoint.inf_left' _ (
-              Set.Disjoint.left.1
-                λ y hle hlt. let a : y i ≤ x = hle in let b : x < y i = hlt in not-lt_of_ge a b))))
-
-    pub split_lower-ne-split_upper :
-        (I : Box ι) (i : ι) (x : ℝ) → split_lower I i x ≢ split_upper I i x
-    split_lower-ne-split_upper I i x =
-        or_elim (le-or-gt x (I.lower i))
-          (λ h. rw (split_upper-eq_self.1 h, split_lower-eq-bot.1 h) WithBot.bot-ne-coe)
-          λ h.
-            Disjoint.ne (λ e. not-lt_of_ge (split_lower-eq-bot.0 e) h)
-              (Disjoint-split_lower-split_upper I i x)
+  pub mod IsSubordinate where
+    pub from mathlib.Analysis.BoxIntegral.Partition.Tagged.TaggedPrepartition.IsSubordinate use
+        bi_union_tagged, single
 
 pub mod Prepartition where
-  pub split-le_of_mem {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (I : Box ι) (i : ι) (x : ℝ)
-      → let instance iι = classical_eq {α = Box ι} in
-        (J : WithBot (Box ι)) → J ∈ ｛ Box.split_lower I i x ， Box.split_upper I i x ｝ᶠ → J ≤ ↑⊥ I
-  split-le_of_mem {ι} I i x =
-      simp (Finset.mem-insert, Finset.mem-singleton, ∨_congr)
-        λ _ a. or_elim a (λ h. rw h Box.split_lower-le) λ h. rw h Box.split_upper-le
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
+    -- Split a box in ℝⁿ into 2ⁿ boxes by hyperplanes passing through its center.
+    unfoldable pub split_center : (I : Box ι) → Prepartition I
+    split_center I = record {
+      boxes = Finset.map (Box.split_center_box_emb I) Finset.univ;
+      le_of_mem'' = of_true (
+          simp (Finset.mem-mapᵖ, Finset.mem-univᵖ, Box.split_center_box_emb_apply,
+            forall_exists_indexᵖ, forall_apply_eq_imp_iffᵖ,
+            λ (a : Set ι). eq-true (Box.split_center_box-le I a), logicᵖ));
+      pairwise_disjoint' =
+          unfold Box.split_center_box_emb DFunLike.coe Set Set.range ◌∈ᵖ◌ in
+          rw (Finset.coe-map, Finset.coe-univ, Set.image-univ)
+            (Set.Pairwise.fold λ x a y b n. obtain (out_ex a) λ s h. obtain (out_ex b) λ t k.
+              rw (← out_eq h, ← out_eq k)
+                (Box.Disjoint-split_center_box I
+                  λ e. n (sym (out_eq h) ∙ ap (Box.split_center_box I) e ∙ out_eq k)));
+    }
 
-  -- The partition of `I : Box ι` into the boxes `I ∩ set_of λ y. y ≤ᵖ x i` and
-  -- `I ∩ set_of λ y. x i <ᵖ y`. One of these boxes can be empty, then this partition is just the
-  -- single-box partition `⊤`.
-  unfoldable pub split {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ (I : Box ι) (i : ι) (x : ℝ) → Prepartition I
-  split {ι} I i x =
-      let instance iι = classical_eq {α = Box ι} in
-      Prepartition.of_with_bot ｛ Box.split_lower I i x ， Box.split_upper I i x ｝ᶠ
-        (simp (Finset.mem-insert, Finset.mem-singleton, ∨_congr)
-          λ _ a. or_elim a (λ h. rw h Box.split_lower-le) λ h. rw h Box.split_upper-le)
-        (simp (Finset.coe-insert _, Finset.coe-singleton, Set.pairwise_insert_of_symm,
-            Set.Pairwise.singleton, Set.mem-singleton_iff, logic)
-          λ _ a.
-            subst⁻¹ (λ J. Box.split_lower I i x ≢ J → Disjoint (Box.split_lower I i x) J) a
-              λ _. Box.Disjoint-split_lower-split_upper I i x)
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub mem-split_iff : {I J : Box ι} {i : ι} {x : ℝ}
-        → J ∈ split I i x ↔ ↑⊥ J ≡ Box.split_lower I i x ∨₁ ↑⊥ J ≡ Box.split_upper I i x
-    unfolding split
-    mem-split_iff {I} {i} {x} =
-        Iff.trans (mem-of_with_bot {h₁ = λ J' hm. split-le_of_mem I i x J' hm})
-          (Iff.trans (Finset.mem-insert ⦃dα = _⦄) (Iff.or Iff.rfl Finset.mem-singleton))
-
-    pub mem-split_iff' : {I J : Box ι} {i : ι} {x : ℝ}
-        → J ∈ split I i x
-          ↔ Box.to_set J ≡ Box.to_set I ∩ set_of (λ y. y i ≤ᵖ x)
-            ∨₁ Box.to_set J ≡ Box.to_set I ∩ set_of λ y. x <ᵖ y i
-    unfolding Box.to_set Box.with_bot_to_set Option.elim WithBot.some
-    mem-split_iff' = Iff.trans mem-split_iff (
-        Iff.or (λ e. ap Box.with_bot_to_set e ∙ Box.coe-split_lower,
-            λ e. Box.with_bot_coe_inj.0 (e ∙ sym Box.coe-split_lower))
-          (λ e. ap Box.with_bot_to_set e ∙ Box.coe-split_upper,
-            λ e. Box.with_bot_coe_inj.0 (e ∙ sym Box.coe-split_upper)))
-
-    pub i_union-split : (I : Box ι) (i : ι) (x : ℝ) → i_union (split I i x) ≡ Box.to_set I
-    unfolding split
-    i_union-split I i x =
-        simp (i_union-of_with_bot, Finset.mem-insertᵖ, Finset.mem-singletonᵖ,
-            Set.i_union-i_union-eq-or_left, Set.i_union-i_union-eq_left, Box.coe-split_lower,
-            Box.coe-split_upper, ← Set.inter-union_distrib_left, hu, Set.inter-univ)
-          refl
-      where
-        hu : (set_of (λ (y : ι → ℝ). y i ≤ᵖ x) ∪ set_of λ (y : ι → ℝ). x <ᵖ y i) ≡ Set.univ
-        hu =
-            unfold Set Set.union Set.univ ◌∈ᵖ◌ in
-            fun_ext λ y. propext (λ _. in_true, λ _. enc (le-or-gt (y i) x))
-
-    pub is_partition_split : (I : Box ι) (i : ι) (x : ℝ) → IsPartition (split I i x)
-    is_partition_split I i x = simp (i_union-split, IsPartition.iff_i_union-eq)
-
-    pub sum-split-boxes {κ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (I : Box ι) (i : ι) (x : ℝ)
-        (f : Box ι → M)
-        → ∑∈ (split I i x).boxes f
-          ≡ Option.elim' 𝟘 f (⇓ (Box.split_lower I i x))
-            + Option.elim' 𝟘 f (⇓ (Box.split_upper I i x))
-    unfolding split
-    sum-split-boxes I i x f =
-        rw (sum-of_with_bot, Finset.sum-pair ⦃dι = _⦄ (Box.split_lower-ne-split_upper I i x))
-
-    -- If `x ∉ Set.Ioo (I.lower i) (I.upper i)`, then the hyperplane `set_of λ y. y i ≡ᵖ x` does not
-    -- split `I`.
-    pub split_of_not_mem-Ioo :
-        {I : Box ι} {i : ι} {x : ℝ} (h : x ∉ Set.Ioo (I.lower i) (I.upper i)) → split I i x ≡ ⊤
-    split_of_not_mem-Ioo {I} {i} {x} h = sym (
-        IsPartition.eq_of_boxes-subset (is_partition_top I) (
-          Finset.subset_iff.1
-            λ J hJ. subst (λ K. K ∈ (split I i x).boxes) (sym (mem-top.0 ((mem-boxes _).0 hJ))) g))
-      where
-        g : I ∈ (split I i x).boxes
-        g = (mem-boxes _).1 (
-            mem-split_iff.1 (
-              by_em (I.lower i < x)
-                (λ a.
-                  or_inl (sym (Box.split_lower-eq_self.1 (not-lt.0 λ l. h (Set.mem-Ioo.1 (a, l))))))
-                λ n. or_inr (sym (Box.split_upper-eq_self.1 (not-lt.0 n)))))
-
-    pub coe-eq_of_mem-split_of_mem-le :
-        {I J : Box ι} {i : ι} {x : ℝ} {y : ι → ℝ} (h₁ : J ∈ split I i x) (h₂ : y ∈ J) (h₃ : y i ≤ x)
-        → Box.to_set J ≡ Box.to_set I ∩ set_of λ y. y i ≤ᵖ x
-    unfolding Set Set.inter ◌∈ᵖ◌
-    coe-eq_of_mem-split_of_mem-le h₁ h₂ h₃ =
-        Or.resolve_right (mem-split_iff'.0 h₁)
-          λ H. not-lt_of_ge h₃ ((rw H at (simp (← Box.mem-coe) at h₂)) ⬝₁)
-
-    pub coe-eq_of_mem-split_of_lt-mem :
-        {I J : Box ι} {i : ι} {x : ℝ} {y : ι → ℝ} (h₁ : J ∈ split I i x) (h₂ : y ∈ J) (h₃ : x < y i)
-        → Box.to_set J ≡ Box.to_set I ∩ set_of λ y. x <ᵖ y i
-    unfolding Set Set.inter ◌∈ᵖ◌
-    coe-eq_of_mem-split_of_lt-mem h₁ h₂ h₃ =
-        Or.resolve_left (mem-split_iff'.0 h₁)
-          λ H. not-le_of_gt h₃ ((rw H at (simp (← Box.mem-coe) at h₂)) ⬝₁)
-
-    mem-split_iff'ᵖ : {I J : Box ι} {i : ι} {x : ℝ}
-        → J ∈ᵖ split I i x
-          ≡ Box.to_set J ≡ᵖ Box.to_set I ∩ set_of (λ y. y i ≤ᵖ x)
-            ∨ᵖ Box.to_set J ≡ᵖ Box.to_set I ∩ set_of λ y. x <ᵖ y i
-    mem-split_iff'ᵖ {I} {J} {i} {x} = eqv (mem-split_iff' {I = I} {J = J} {i = i} {x = x})
-
-    pub restrict-split :
-        {I J : Box ι} (h : I ≤ J) (i : ι) (x : ℝ) → restrict (split J i x) I ≡ split I i x
-    unfolding Box.to_set Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    restrict-split {I} {J} h i x =
-        IsPartition.eq_of_boxes-subset (IsPartition.restrict (is_partition_split J i x) h) (
-          dec (
-            simp (mem-restrict'ᵖ, mem-split_iff'ᵖ)
-              let this : (s : Set (ι → ℝ)) → Box.to_set I ∩ s ⊆ Box.to_set J = λ s.
-                  le_trans {α = Set (ι → ℝ)} (Set.inter-subset_left {s = Box.to_set I} {t = s})
-                    (dec h) in
-                in_all₂ λ J₁ a.
-                  obtain
-                    {P = λ J₂.
-                      (Box.to_set J₂ ≡ Box.to_set J ∩ set_of (λ y. y i ≤ᵖ x)
-                        ∨₁ Box.to_set J₂ ≡ Box.to_set J ∩ set_of λ y. x <ᵖ y i)
-                      × Box.to_set J₁ ≡ Box.to_set I ∩ Box.to_set J₂}
-                    (dec a)
-                    λ (_ : Box ι) (left, H₁).
-                      or_elim left
-                        (λ H₂. in_left (in_eq (
-                            simp (H₁, H₂,
-                                Set.inter_left_comm (Box.to_set I) (Box.to_set J)
-                                  (set_of λ y. y i ≤ᵖ x),
-                                Set.inter-eq_right)
-                              (this (set_of λ y. y i ≤ᵖ x)))))
-                        λ H₂. in_right (in_eq (
-                            simp (H₁, H₂,
-                                Set.inter_left_comm (Box.to_set I) (Box.to_set J)
-                                  (set_of λ y. x <ᵖ y i),
-                                Set.inter-eq_right)
-                              (this (set_of λ y. x <ᵖ y i))))))
-
-    pub inf-split : {I : Box ι} (π : Prepartition I) (i : ι) (x : ℝ)
-        → π ⊓ split I i x ≡ bi_union π λ J. split J i x
-    inf-split π i x = search (restrict-split, bi_union_congr_of_le)
-
-    -- Split a box along many hyperplanes `set_of λ y. y i ≡ᵖ x`; each hyperplane is given by the
-    -- pair `(i, x)`.
-    unfoldable pub split_many : (I : Box ι) (s : Finset (ι × ℝ)) → Prepartition I
-    split_many I s = Finset.inf s λ p. split I p.0 p.1
-
-    pub split_many-empty : (I : Box ι) → split_many I ∅ ≡ ⊤
-    unfolding Finset.empty Finset.fold Finset.inf List.foldr Multiset.fold Multiset.foldr
-        Multiset.map Multiset.zero split_many single
-    split_many-empty I = refl
-
-    pub split_many-insert : (I : Box ι) (s : Finset (ι × ℝ)) (p : ι × ℝ)
-        → let instance iι = classical_eq {α = ι} in
-          split_many I (insert p s) ≡ split_many I s ⊓ split I p.0 p.1
-    unfolding split_many
-    split_many-insert I s p = Finset.inf-insert ⦃dβ = _⦄ ∙ inf_comm _ _
-
-    pub split_many-le-split :
-        (I : Box ι) {s : Finset (ι × ℝ)} {p : ι × ℝ} (hp : p ∈ s) → split_many I s ≤ split I p.0 p.1
-    unfolding split split_many
-    split_many-le-split I hp = search Finset.inf-le
+    pub mem-split_center :
+        {I J : Box ι} → J ∈ split_center I ↔ ∃ λ (s : Set ι). Box.split_center_box I s ≡ J
+    unfolding Finset.map split_center ◌∈ᵖ◌
+    mem-split_center {I} =
+        (λ h.
+            ∥∥₁_map (Finset.mem-map.0 h)
+              λ (s, (_, e)). (s, sym (Box.split_center_box_emb_apply I s) ∙ e),
+          λ h.
+            Finset.mem-map.1 (
+              ∥∥₁_map h λ (s, e). (s, (Finset.mem-univ s, Box.split_center_box_emb_apply I s ∙ e))))
 
   pub mod IsPartition where
-    pub split_many {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (I : Box ι) (s : Finset (ι × ℝ))
-        → IsPartition (Prepartition.split_many I s)
-    unfolding IsPartitionᵖ
-    split_many {ι} I s =
-        let instance iι = classical_eq {α = ι} in
-        fold (dec (
-          Finset.induction_on {motive = λ x. IsPartition (Prepartition.split_many I x)} s
-            (simp split_many-empty (is_partition_top I))
-            λ a _ _ hs.
-              rw (split_many-insert, inf-split) (bi_union hs λ J _. is_partition_split J a.0 a.1)))
+    pub split_center {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (I : Box ι)
+        → IsPartition (Prepartition.split_center I)
+    split_center I = fold λ x hx.
+        obtain (Box.exists_mem-split_center_box.1 hx)
+          λ s hs. ∣ (Box.split_center_box I s, (mem-split_center.1 (∣ (s, refl) ∣₁), hs)) ∣₁
 
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub i_union-split_many :
-        (I : Box ι) (s : Finset (ι × ℝ)) → i_union (split_many I s) ≡ Box.to_set I
-    i_union-split_many I s = search (IsPartition.split_many, IsPartition.i_union-eq)
+  pub upper-sub-lower_of_mem-split_center {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {I J : Box ι} (h : J ∈ split_center I) (i : ι)
+      → J.upper i - J.lower i ≡ (I.upper i - I.lower i) / # 2
+  upper-sub-lower_of_mem-split_center {I} h i = obtain (mem-split_center.0 h) λ s hs.
+      subst (λ K. K.upper i - K.lower i ≡ (I.upper i - I.lower i) / # 2) hs
+        (Box.upper-sub-lower-split_center_box I s i)
 
-    pub inf-split_many : {I : Box ι} (π : Prepartition I) (s : Finset (ι × ℝ))
-        → π ⊓ split_many I s ≡ bi_union π λ J. split_many J s
-    unfolding Finset.empty Finset.fold Finset.inf List.foldr Multiset.fold Multiset.foldr
-        Multiset.map Multiset.zero split_many
-    inf-split_many {I} π s =
-        let instance iι = classical_eq {α = ι} in
+pub mod Box where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
+    -- Let `p` be a predicate on `Box ι`, let `I` be a box. Suppose that the following two
+    -- properties hold true.
+    --
+    -- * Consider a smaller box `J ≤ I`. The hyperplanes passing through the center of `J` split it
+    --   into `2 ^ n` boxes. If `p` holds true on each of these boxes, then it true on `J`.
+    -- * For each `z` in the closed box `Box.Icc· I` there exists a neighborhood `U` of `z` within
+    --   `Box.Icc· I` such that for every box `J ≤ I` such that `z ∈ Icc· J` and `Box.Icc· J ⊆ U`,
+    --   if `J` is homothetic to `I` with a coefficient of the form `𝟙 / # 2 ^ m`, then `p` is true
+    --   on `J`.
+    --
+    -- Then `p I` is true. See also `Box.subbox_induction_on'` for a version using
+    -- `Box.split_center_box` instead of `Prepartition.split_center`.
+    pub subbox_induction_on {κ} :
+        {p : Box ι → Type κ} ⦃mp : (a : Box ι) → Mere (p a)⦄ (I : Box ι)
+        (H_ind : (J : Box ι)
+          → J ≤ I
+          → ((J' : Box ι) → J' ∈ Prepartition.split_center J → p J')
+          → p J)
+        (H_nhds : (z : ι → ℝ)
+          → z ∈ Icc· I
+          → ∃ λ (U : Set (ι → ℝ)).
+            U ∈ 𝓝⟨ Icc· I ⟩ z
+            × ((J : Box ι)
+                → J ≤ I
+                → (m : ℕ) → z ∈ Icc· J
+                → Icc· J ⊆ U
+                → ((i : ι) → J.upper i - J.lower i ≡ (I.upper i - I.lower i) / # 2 ^ m)
+                → p J))
+        → p I
+    subbox_induction_on {p} I H_ind H_nhds =
+        subbox_induction_on' I
+          (λ J hle hs.
+            H_ind J hle
+              λ J' h'. obtain (Prepartition.mem-split_center.0 h') λ s e. subst p e (hs s))
+          H_nhds
+
+    -- Given a box `I` in ℝⁿ and a function r : ℝⁿ → (0, ∞), there exists a tagged partition `π` of
+    -- `I` such that
+    --
+    -- * `π` is a Henstock partition;
+    -- * `π` is subordinate to `r`;
+    -- * each box in `π` is homothetic to `I` with coefficient of the form `𝟙 / # 2 ^ m`.
+    --
+    -- This lemma implies that the Henstock filter is nontrivial, hence the Henstock integral is
+    -- well-defined.
+    pub exists_tagged_partition-IsHenstock-IsSubordinate_homothetic :
+        (I : Box ι) (r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ))
+        → ∃ λ (π : TaggedPrepartition I).
+          TaggedPrepartition.IsPartition π
+          × (TaggedPrepartition.IsHenstock π
+              × (TaggedPrepartition.IsSubordinate π r
+                  × (((J : Box ι)
+                        → J ∈ π
+                        → ∃ λ (m : ℕ).
+                          (i : ι) → J.upper i - J.lower i ≡ (I.upper i - I.lower i) / # 2 ^ m)
+                      × TaggedPrepartition.distortion π ≡ distortion I)))
+    unfolding TaggedPrepartition.IsPartitionᵖ
+    exists_tagged_partition-IsHenstock-IsSubordinate_homothetic I r =
+        let Q = λ (J : Box ι) (π : TaggedPrepartition J).
+          TaggedPrepartition.IsPartitionᵖ π
+          ∧ᵖ (TaggedPrepartition.IsHenstockᵖ π
+              ∧ᵖ (TaggedPrepartition.IsSubordinateᵖ π r
+                  ∧ᵖ ((∀ᵖ λ (K : Box ι).
+                        K ∈ᵖ π
+                        →ᵖ ∃ᵖ λ (m : ℕ).
+                          ∀ᵖ λ i. K.upper i - K.lower i ≡ᵖ (J.upper i - J.lower i) / # 2 ^ m)
+                      ∧ᵖ TaggedPrepartition.distortion π ≡ᵖ distortion J))) in
         dec (
-          Finset.induction_on
-            {motive = λ s. El (π ⊓ split_many I s ≡ᵖ bi_union π λ J. split_many J s)} s
-            (in_eq (inf_of_le_left le-top ∙ sym (bi_union-top π)))
-            λ p s _ ihp. in_eq (
-              ap (π ⊓◌) (split_many-insert I s p)
-              ∙ sym (inf_assoc π (split_many I s) (split I p.0 p.1))
-              ∙ ap (◌⊓ split I p.0 p.1) (out_eq ihp)
-              ∙ inf-split _ p.0 p.1
-              ∙ sym (bi_union_assoc π _ λ _ J. split J p.0 p.1)
-              ∙ bi_union_congr refl λ J _. sym (split_many-insert J s p ∙ inf-split _ p.0 p.1)))
+          subbox_induction_on I
+            (λ J _ g.
+              let S = Prepartition.split_center J in
+              let c = λ (K : Box ι) (h : K ∈ S). Classical.choose (g K h) in
+              let s = λ (K : Box ι) (h : K ∈ S).
+                Function.sometimes_spec (λ σ. El (Q K σ)) (c K) h
+                  (Classical.choose_spec {p = Q K} (dec (g K h))) in
+              let π = Prepartition.bi_union_tagged S λ K. Function.sometimes (c K) in
+              let P =
+                Prepartition.IsPartition.bi_union_tagged (Prepartition.IsPartition.split_center _)
+                  λ K h. s K h ⬝₀ in
+              let H : (K : Box ι)
+                  → K ∈ π
+                  → ∃ λ (n : ℕ).
+                    (i : ι) → K.upper i - K.lower i ≡ (J.upper i - J.lower i) / # 2 ^ n =
+                λ K h. obtain ((Prepartition.mem-bi_union_tagged S).0 h) λ L (a, b).
+                  ∥∥₁_map (out_ex (s L a ⬝₁ ⬝₁ ⬝₁ ⬝₀ ⬝ K ⬝ b)) λ (n, e). (n + 1,
+                    λ i.
+                      rw (out_eq (e ⬝ i), Prepartition.upper-sub-lower_of_mem-split_center a,
+                          pow-succ' {M = ℝ}, div-div {α = ℝ})
+                        refl) in
+              in_ex π (
+                in_and P (
+                  in_and (TaggedPrepartition.IsHenstock.bi_union_tagged.1 λ K h. s K h ⬝₁ ⬝₀) (
+                    in_and
+                      (TaggedPrepartition.IsSubordinate.bi_union_tagged.1 λ K h. s K h ⬝₁ ⬝₁ ⬝₀)
+                      (in_and (enc H) (
+                        in_eq (
+                          TaggedPrepartition.distortion_of_const π
+                            (Prepartition.IsPartition.Nonempty-boxes P)
+                            λ K h. obtain (H K h) λ _. distortion-eq_of_sub-eq-div)))))))
+            λ z _. ∣ (_,
+              (inter-mem-nhds_within _
+                (Metric.closed_ball-mem-nhds z unfold Set Set.Ioi ◌∈ᵖ◌ in (r z).1),
+              λ J _ _ m H _. in_ex (TaggedPrepartition.single J J le_rfl z m) (
+                in_and (TaggedPrepartition.IsPartition.single m) (
+                  in_and (TaggedPrepartition.IsHenstock.single m) (
+                    in_and
+                      ((TaggedPrepartition.IsSubordinate.single _ _).1 (Set.subset-inter_iff.0 H).1)
+                      (in_and
+                        (in_all₂ λ K h. in_ex 0 (
+                          in_all λ i. in_eq (
+                            rw ((TaggedPrepartition.mem-single _ _).0 h, pow-zero {M = ℝ})
+                              (by_field (reify terms) tt))))
+                        (in_eq (TaggedPrepartition.distortion-single _ _)))))))) ∣₁)
 
-    -- Let `s : Finset (ι × ℝ)` be a set of hyperplanes `set_of λ (x : ι → ℝ). x i ≡ᵖ r` in `ι → ℝ`
-    -- encoded as pairs `(i, r)`. Suppose that this set contains all faces of a box `J`. The
-    -- hyperplanes of `s` split a box `I` into subboxes. Let `Js` be one of them. If `J` and `Js`
-    -- have nonempty intersection, then `Js` is a subbox of `J`.
-    pub not-Disjoint_imp_le_of_subset_of_mem-split_many :
-        {I J Js : Box ι} {s : Finset (ι × ℝ)}
-        (H : let instance iι = classical_eq {α = ι} in
-          (i : ι) → ｛ (i, J.lower i) ， (i, J.upper i) ｝ᶠ ⊆ s)
-        (HJs : Js ∈ split_many I s) (Hn : ¬ Disjoint (↑⊥ J) (↑⊥ Js))
-        → Js ≤ J
-    unfolding Box.to_set Set Set.Ioc Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    not-Disjoint_imp_le_of_subset_of_mem-split_many {I} {J} {Js} H HJs Hn =
-        obtain (Set.Nonempty.unfold (Box.not-Disjoint-coe_iff_Nonempty-inter.0 Hn)) λ x h.
-          let (hx, hxs) = out_and h in
-          dec (
-            in_all₃ λ y hy i.
-              let ends_mem =
-                simp (Finset.insert-subset_iff, Finset.singleton-subset_iff) at (H i) in
-              in_and
-                (obtain {P = λ Jl. Jl ∈ split I i (J.lower i) × Js ≤ Jl}
-                  (dec (split_many-le-split I ends_mem.0 ⬝ Js ⬝ HJs))
-                  λ Jl (Hmem, Hle).
-                    Set.Subset.unfold
-                      (rw
-                        (coe-eq_of_mem-split_of_lt-mem {y = x} Hmem (dec (Hle ⬝ x ⬝ hxs))
-                          (dec (hx ⬝ i ⬝₀)))
-                        at ((Box.coe-subset-coe {I = Js} {J = Jl}).1 Hle))
-                      y (dec hy) ⬝₁)
-                (obtain {P = λ Jl. Jl ∈ split I i (J.upper i) × Js ≤ Jl}
-                  (dec (split_many-le-split I ends_mem.1 ⬝ Js ⬝ HJs))
-                  λ Jl (Hmem, Hle).
-                    Set.Subset.unfold
-                      (rw
-                        (coe-eq_of_mem-split_of_mem-le {y = x} Hmem (dec (Hle ⬝ x ⬝ hxs))
-                          (dec (hx ⬝ i ⬝₁)))
-                        at ((Box.coe-subset-coe {I = Js} {J = Jl}).1 Hle))
-                      y (dec hy) ⬝₁))
+pub mod Prepartition where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {I : Box ι} where
+    -- Given a box `I` in ℝⁿ, a function r : ℝⁿ → (0, ∞), and a prepartition `π` of `I`, there
+    -- exists a tagged prepartition `π'` of `I` such that
+    --
+    -- * each box of `π'` is included in some box of `π`;
+    -- * `π'` is a Henstock partition;
+    -- * `π'` is subordinate to `r`;
+    -- * `π'` covers exactly the same part of `I` as `π`;
+    -- * the distortion of `π'` is equal to the distortion of `π`.
+    pub exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq :
+        (r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ)) (π : Prepartition I)
+        → ∃ λ (π' : TaggedPrepartition I).
+          π'.to_prepartition ≤ π
+          × (TaggedPrepartition.IsHenstock π'
+              × (TaggedPrepartition.IsSubordinate π' r
+                  × (TaggedPrepartition.distortion π' ≡ distortion π
+                      × TaggedPrepartition.i_union π' ≡ i_union π)))
+    unfolding bi_union_tagged distortion TaggedPrepartition.IsPartitionᵖ TaggedPrepartition.i_union
+    exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π =
+        let e = λ (J : Box ι).
+          enc (Box.exists_tagged_partition-IsHenstock-IsSubordinate_homothetic J r) in
+        let s = λ (J : Box ι). Classical.choose_spec (e J) in
+        ∣ (bi_union_tagged π λ J. Classical.choose (e J), (bi_union-le π _,
+          (TaggedPrepartition.IsHenstock.bi_union_tagged.1 λ J _. s J ⬝₁ ⬝₀,
+          (TaggedPrepartition.IsSubordinate.bi_union_tagged.1 λ J _. s J ⬝₁ ⬝₁ ⬝₀,
+          (rw distortion-bi_union_tagged (Finset.sup_congr refl λ J _. out_eq (s J ⬝₁ ⬝₁ ⬝₁ ⬝₁)),
+          i_union-bi_union-IsPartition π λ J _. s J ⬝₀))))) ∣₁
 
-    -- Let `s` be a finite set of boxes in ℝⁿ = `ι → ℝ`. Then there exists a finite set `t₀` of
-    -- hyperplanes (namely, the set of all hyperfaces of boxes in `s`) such that for any t ⊇ t₀ and
-    -- any box `I` in ℝⁿ the following holds. The hyperplanes from `t` split `I` into subboxes. Let
-    -- `J'` be one of them, and let `J` be one of the boxes in `s`. If these boxes have a nonempty
-    -- intersection, then `J' ≤ J`.
-    pub Eventually-not-Disjoint_imp_le_of_mem-split_many : ⦃finι : Finite ι⦄ (s : Finset (Box ι))
-        → ∀ᶠ at_top λ (t : Finset (ι × ℝ)). ∀₂ᵖ λ (I J : Box ι).
-          J ∈ᵖ s
-          →ᵖ ∀ᵖ λ (J' : Box ι). J' ∈ᵖ split_many I t →ᵖ ¬ᵖ Disjointᵖ (↑⊥ J) (↑⊥ J') →ᵖ J' ≤ᵖ J
-    unfolding ◌≤ᵖ◌
-    Eventually-not-Disjoint_imp_le_of_mem-split_many s =
-        let instance iι = classical_eq {α = ι} in
-        nonempty_elim (Nonempty.fintype ι) λ val.
-          let U : Box ι → Finset (ι × ℝ) = λ J.
-            Finset.bi_union (Finset.univ ⦃ftα = val⦄) λ i. ｛ (i, J.lower i) ， (i, J.upper i) ｝ᶠ in
-          Eventually.at_top.1 (
-            ∣ (Finset.bi_union s U,
-              λ t ht. in_all₅ λ I J hJ J' hJ'. enc (
-                not-Disjoint_imp_le_of_subset_of_mem-split_many {I = I} {J = J} {Js = J'} {s = t}
-                  (λ (i : ι). dec (
-                    in_all₂ λ p hp.
-                      ht
-                      ⬝ p
-                      ⬝ (Finset.mem-bi_union).1 (
-                          ∣ (J, (dec hJ,
-                            Finset.mem-bi_union.1
-                              (∣ (i, (Finset.mem-univ ⦃ftα = val⦄ i, dec hp)) ∣₁))) ∣₁)))
-                  (dec hJ'))) ∣₁)
+    mod _ (π : Prepartition I) (r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ)) where
+      -- Given a prepartition `π` of a box `I` and a function `r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ)`,
+      -- `to_subordinate π r` is a tagged partition `π'` such that
+      --
+      -- * each box of `π'` is included in some box of `π`;
+      -- * `π'` is a Henstock partition;
+      -- * `π'` is subordinate to `r`;
+      -- * `π'` covers exactly the same part of `I` as `π`;
+      -- * the distortion of `π'` is equal to the distortion of `π`.
+      unfoldable pub to_subordinate : TaggedPrepartition I
+      to_subordinate =
+          Exists.choose (enc (exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π))
 
-    pub Eventually-split_many-inf-eq-filter : ⦃finι : Finite ι⦄ {I : Box ι} (π : Prepartition I)
-        → ∀ᶠ at_top λ (t : Finset (ι × ℝ)).
-          π ⊓ split_many I t ≡ᵖ filter (split_many I t) λ J. Box.to_set J ⊆ᵖ i_union π
-    unfolding Box.to_set i_union restrict Set Set.Subsetᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    Eventually-split_many-inf-eq-filter {I} π =
+      pub to_subordinate-to_prepartition-le : to_subordinate.to_prepartition ≤ π
+      unfolding to_subordinate
+      to_subordinate-to_prepartition-le =
+          Exists.choose_spec (enc (exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π)) ⬝₀
+
+      pub IsHenstock-to_subordinate : TaggedPrepartition.IsHenstock to_subordinate
+      unfolding to_subordinate
+      IsHenstock-to_subordinate =
+          Exists.choose_spec (enc (exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π)) ⬝₁ ⬝₀
+
+      pub IsSubordinate-to_subordinate : TaggedPrepartition.IsSubordinate to_subordinate r
+      unfolding to_subordinate
+      IsSubordinate-to_subordinate =
+          Exists.choose_spec
+            (enc (exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π)) ⬝₁ ⬝₁ ⬝₀
+
+      pub distortion-to_subordinate : TaggedPrepartition.distortion to_subordinate ≡ distortion π
+      unfolding to_subordinate
+      distortion-to_subordinate = dec (
+          Exists.choose_spec
+            (enc (exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π)) ⬝₁ ⬝₁ ⬝₁ ⬝₀)
+
+      pub i_union-to_subordinate : TaggedPrepartition.i_union to_subordinate ≡ i_union π
+      unfolding to_subordinate
+      i_union-to_subordinate = dec (
+          Exists.choose_spec
+            (enc (exists_tagged_le-IsHenstock-IsSubordinate-i_union-eq r π)) ⬝₁ ⬝₁ ⬝₁ ⬝₁)
+
+pub mod TaggedPrepartition where
+  -- Given a tagged prepartition `π₁`, a prepartition `π₂` that covers exactly
+  -- `I ∖ i_union π₁`, and a function `r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ)`, returns the
+  -- union of `π₁` and `Prepartition.to_subordinate π₂ r`. This partition `π` has the following
+  -- properties:
+  --
+  -- * `π` is a partition, i.e. it covers the whole `I`;
+  -- * `π₁.boxes ⊆ π.boxes`;
+  -- * `π.tag J ≡ π₁.tag J` whenever `J ∈ π₁`;
+  -- * `π` is Henstock outside of `π₁`: `π.tag J ∈ Box.Icc· J` whenever `J ∈ π`, `J ∉ π₁`;
+  -- * `π` is subordinate to `r` outside of `π₁`;
+  -- * the distortion of `π` is equal to the maximum of the distortions of `π₁` and `π₂`.
+  unfoldable pub union_compl_to_subordinate {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {I : Box ι} (π₁ : TaggedPrepartition I)
+      (π₂ : Prepartition I) (hU : Prepartition.i_union π₂ ≐ Box.to_set I ∖ i_union π₁)
+      (r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ))
+      → TaggedPrepartition I
+  union_compl_to_subordinate π₁ π₂ hU r =
+      disj_union π₁ (Prepartition.to_subordinate π₂ r)
+        (rw (Prepartition.i_union-to_subordinate π₂ r ∙ out_eq hU) Disjoint.sdiff_self_right)
+
+  pub mod IsPartition where
+    pub union_compl_to_subordinate {ℓ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {I : Box ι} (π₁ : TaggedPrepartition I)
+        (π₂ : Prepartition I) (hU : Prepartition.i_union π₂ ≐ Box.to_set I ∖ i_union π₁)
+        (r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ))
+        → IsPartition (TaggedPrepartition.union_compl_to_subordinate π₁ π₂ hU r)
+    unfolding TaggedPrepartition.union_compl_to_subordinate IsPartitionᵖ disj_union i_union
+    union_compl_to_subordinate π₁ π₂ hU r =
+        Prepartition.is_partition_disj_union_of_eq_diff
+          (Prepartition.i_union-to_subordinate π₂ r ∙ out_eq hU)
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {I : Box ι} (π₁ : TaggedPrepartition I)
+      (π₂ : Prepartition I) (hU : Prepartition.i_union π₂ ≐ Box.to_set I ∖ i_union π₁)
+      (r : (ι → ℝ) → ↥ (Set.Ioi 𝟘ℝ)) where
+    pub union_compl_to_subordinate-boxes :
         let instance iι = classical_eq {α = Box ι} in
-        Eventually.mono (Eventually-not-Disjoint_imp_le_of_mem-split_many π.boxes) λ t ht.
-          let S = split_many I t in
-          let P = λ (J : Box ι). ◌⊆ᵖ◌ (Box.to_set J) (i_union π) in
-          let F = filter S P in
-          in_eq (
-            le_antisymm
-              ((bi_union-le_iff _ {π' = F}).1 λ J hJ. of_with_bot_mono λ J' a hne.
-                obtain (Finset.mem-image.0 a) λ J₁ (h₁, e). ∣ (J',
-                  (Finset.mem-image.1 (
-                    ∣ (J₁,
-                      ((mem-boxes F).1 (
-                        (mem-filter _).1 ((mem-boxes S).0 h₁,
-                          Set.Subset.trans
-                            (dec (
-                              ht
-                              ⬝ I
-                              ⬝ J
-                              ⬝ hJ
-                              ⬝ J₁
-                              ⬝ h₁
-                              ⬝ in_not λ d. hne (sym e ∙ Disjoint.iff.0 d)))
-                            (subset-i_union π hJ))),
-                      e)) ∣₁),
-                  le_rfl {α = WithBot (Box ι)})) ∣₁)
-              (le-inf {c = F}
-                (dec (
-                  in_all₂ λ J hJ.
-                    let h = (mem-filter S).0 hJ in
-                    obtain₂
-                      (Set.mem-i_union₂.0 (Set.Subset.unfold h.1 J.upper (dec (Box.upper-mem J))))
-                      λ J' hJ' hmem. in_ex J' (
-                        in_and hJ' (
-                          ht
-                          ⬝ I
-                          ⬝ J'
-                          ⬝ hJ'
-                          ⬝ J
-                          ⬝ h.0
-                          ⬝ in_not (
-                              (Box.not-Disjoint-coe_iff_Nonempty-inter {J = J}).1 (
-                                Set.Nonempty.fold
-                                  (∣ (J.upper, dec (in_and hmem (Box.upper-mem J))) ∣₁)))))))
-                (filter-le _ _)))
+        (union_compl_to_subordinate π₁ π₂ hU r).boxes
+        ≡ π₁.boxes ∪ (Prepartition.to_subordinate π₂ r).boxes
+    unfolding Prepartition.disj_union union_compl_to_subordinate disj_union
+    union_compl_to_subordinate-boxes = refl
 
-    pub exists_split_many-inf-eq-filter_of_Finite :
-        ⦃finι : Finite ι⦄ {I : Box ι} (s : Set (Prepartition I)) (hs : Set.Finite s)
-        → ∃ λ (t : Finset (ι × ℝ)). (π : Prepartition I)
-            → π ∈ s
-            → π ⊓ split_many I t ≡ filter (split_many I t) λ J. Box.to_set J ⊆ᵖ i_union π
-    exists_split_many-inf-eq-filter_of_Finite s hs =
-        ∥∥₁_map
-          (Eventually.exists
-            ((Set.Finite.Eventually_all hs).1 λ π hπ. Eventually-split_many-inf-eq-filter π))
-          λ (t, h). (t, λ π hπ. out_eq (h ⬝ π ⬝ enc hπ))
+    pub i_union-union_compl_to_subordinate-boxes :
+        i_union (union_compl_to_subordinate π₁ π₂ hU r) ≡ Box.to_set I
+    unfolding IsPartitionᵖ i_union
+    i_union-union_compl_to_subordinate-boxes =
+        Prepartition.IsPartition.i_union-eq (IsPartition.union_compl_to_subordinate π₁ π₂ hU r)
 
-  pub mod IsPartition where
-    -- If `π` is a partition of `I`, then there exists a finite set `s` of hyperplanes such that
-    -- `Prepartition.split_many I s ≤ π`.
-    pub exists_split_many-le {ℓ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {I : Box ι} {π : Prepartition I}
-        (h : IsPartition π)
-        → ∃ λ (s : Finset (ι × ℝ)). Prepartition.split_many I s ≤ π
-    exists_split_many-le {I} {π} h =
-        obtain (Eventually.exists (Eventually-split_many-inf-eq-filter π)) λ s hs. ∣ (s,
-          inf-eq_right.0 (
-            rw (i_union-eq h,
-                filter_of_true (Prepartition.split_many I s)
-                  λ J hJ. Box.coe-subset-coe.1 (le_of_mem (Prepartition.split_many I s) hJ))
-              at (out_eq hs))) ∣₁
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {I : Box ι} where
-    -- For every prepartition `π` of `I` there exists a prepartition that covers exactly
-    -- `I ∖ i_union π`.
-    pub exists_i_union-eq-sdiff :
-        (π : Prepartition I) → ∃ λ (π' : Prepartition I). i_union π' ≡ Box.to_set I ∖ i_union π
-    exists_i_union-eq-sdiff π =
-        obtain (Eventually.exists (Eventually-split_many-inf-eq-filter π)) λ s hs.
-          ∣ (filter (split_many I s) λ J. ¬ᵖ (Box.to_set J ⊆ᵖ i_union π),
-            rw (i_union-filter-not, ← out_eq hs, i_union-inf, i_union-split_many,
-              Set.sdiff-inter_self_eq-sdiff)) ∣₁
-
-    -- If `π` is a prepartition of `I`, then `compl π` is a prepartition of `I` such that
-    -- `Prepartition.i_union (compl π) ≡ Box.to_set I ∖ i_union π`.
-    unfoldable pub compl : (π : Prepartition I) → Prepartition I
-    compl π = Exists.choose (enc (exists_i_union-eq-sdiff π))
-
-    pub i_union-compl : (π : Prepartition I) → i_union (compl π) ≡ Box.to_set I ∖ i_union π
-    unfolding compl
-    i_union-compl π = out_eq (Exists.choose_spec (in_exists
-          (∥∥₁_map (exists_i_union-eq-sdiff π) λ (x, e). (x, in_eq e))))
-
-    -- Since the definition of `compl` uses `Exists.choose`,
-    -- the result depends only on `Prepartition.i_union π`.
-    pub compl_congr : {π₁ π₂ : Prepartition I} (h : i_union π₁ ≡ i_union π₂) → compl π₁ ≡ compl π₂
-    unfolding compl
-    compl_congr {π₁} {π₂} h =
-        subst
-          (λ S.
-            (e : El (∃ᵖ λ (π' : Prepartition I). i_union π' ≡ᵖ Box.to_set I ∖ S))
-            → Exists.choose (enc (exists_i_union-eq-sdiff π₁)) ≡ Exists.choose e)
-          h (λ e. refl) (enc (exists_i_union-eq-sdiff π₂))
-
-  pub mod IsPartition where
-    pub compl-eq-bot {ℓ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {I : Box ι} {π : Prepartition I}
-        (h : IsPartition π)
-        → compl π ≡ ⊥ₒ
-    compl-eq-bot {π} h = i_union-eq-empty.0 (rw (i_union-compl π, i_union-eq h, Set.sdiff_self))
-
-  pub compl-top {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {I : Box ι} → compl {I = I} ⊤ ≡ ⊥ₒ
-  compl-top = search (IsPartition.compl-eq-bot, is_partition_top)
+    pub distortion-union_compl_to_subordinate :
+        distortion (union_compl_to_subordinate π₁ π₂ hU r)
+        ≡ max (distortion π₁) (Prepartition.distortion π₂)
+    unfolding union_compl_to_subordinate
+    distortion-union_compl_to_subordinate =
+        distortion-disj_union _
+        ∙ ap (max (distortion π₁)) (Prepartition.distortion-to_subordinate π₂ r)
 
 -- ── rulesets
-pub ruleset simps = (Box.coe-split_upper, Box.coe-split_lower, Prepartition.mem-split_iff,
-    Prepartition.i_union-split, Prepartition.split_many-insert, Prepartition.restrict-split,
-    Prepartition.i_union-split_many, Box.split_lower-eq-bot, Box.split_upper-eq_self,
-    Box.split_lower-eq_self, Prepartition.i_union-compl, Prepartition.compl-top,
-    Box.split_upper-eq-bot, Prepartition.split_many-empty)
+pub ruleset simps = (Prepartition.mem-split_center, Prepartition.i_union-to_subordinate,
+    TaggedPrepartition.i_union-union_compl_to_subordinate-boxes,
+    Prepartition.distortion-to_subordinate,
+    TaggedPrepartition.distortion-union_compl_to_subordinate,
+    TaggedPrepartition.union_compl_to_subordinate-boxes)

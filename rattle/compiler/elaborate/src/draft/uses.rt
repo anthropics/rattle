@@ -1,123 +1,83 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The variables that a statement uses.
+//! Where each of the tree's variables is, for those that one function declares.
 
-ghost { from Rattle.elaborate.specs.Internal.Drafting use Has, HasOperands, HasRvalue, HasValue };
+ghost { from Rattle.elaborate.specs.Internal.Bound use bound };
+ghost { from Rattle.elaborate.specs.Internal.Ends use any_end, place_end };
 
-use crate::draft::Draft;
-use crate::op::{Callee, List, Op, Rvalue, Value};
-use crate::place::{Origin, Place, Step};
+use crate::place::Place;
 
-impl Draft {
-    pub fn variables_at(&self, position: usize) -> Vec<Place> {
-        let mut found = Vec::new();
-        let Some((op, _, _)) = self.op(position) else {
-            return found;
-        };
-        match op {
-            Op::Assign(place, rvalue) => {
-                self.add_root(place, &mut found);
-                self.add_roots_of_rvalue(rvalue, &mut found);
-            }
-            Op::Call(place, callee, values) => {
-                self.add_root(place, &mut found);
-                self.add_roots_of_values(values, &mut found);
-                if let Callee::Pointer(value) = callee {
-                    self.add_root_of_value(value, &mut found);
-                }
-            }
-            Op::Store(place, value) => {
-                self.add_root(place, &mut found);
-                self.add_root_of_value(value, &mut found);
-            }
-            Op::Branch(value) | Op::Return(value) => self.add_root_of_value(value, &mut found),
-            Op::Unpack(place, _)
-            | Op::Release(place)
-            | Op::Switch(place)
-            | Op::Mention(place)
-            | Op::Ascribe(place, ..)
-            | Op::Requires(place, _) => self.add_root(place, &mut found),
-            Op::Freeze(first, second)
-            | Op::Reserve(first, second)
-            | Op::Await {
-                destination: first,
-                future: second,
-                ..
-            } => {
-                self.add_root(first, &mut found);
-                self.add_root(second, &mut found);
-            }
-            Op::Scope(_)
-            | Op::Block
-            | Op::Loop
-            | Op::Arm(_)
-            | Op::Close(_)
-            | Op::Nothing
-            | Op::Leave(_)
-            | Op::DropEarly(_)
-            | Op::Exit(..)
-            | Op::Unreachable
-            | Op::Prove(_) => {}
-        }
-        found
-    }
+/// A closure declares few of the tree's variables, so this spans only those.
+#[derive(Drop)]
+pub(crate) struct Variables {
+    /// The index of the variable that the first entry is for.
+    first: usize,
+    places: Vec<Option<Place>>,
+}
 
-    fn add_roots_of_rvalue(&self, rvalue: Rvalue, found: &mut Vec<Place>)
-        requires { HasRvalue self.now rvalue }
+impl Variables {
+    pub fn new() -> Self
+        ensures { bound result.places any_end ≡ 0 }
     {
-        match rvalue {
-            Rvalue::Value(value)
-            | Rvalue::Unary(_, value)
-            | Rvalue::Cast(value)
-            | Rvalue::Repeat(value, _)
-            | Rvalue::ToSlice(value, _)
-            | Rvalue::Function(Callee::Pointer(value)) => self.add_root_of_value(value, found),
-            Rvalue::Binary(_, left, right) | Rvalue::Checked(_, left, right) => {
-                self.add_root_of_value(left, found);
-                self.add_root_of_value(right, found);
-            }
-            Rvalue::Borrow(_, place)
-            | Rvalue::Address(_, place)
-            | Rvalue::VariantOf(place)
-            | Rvalue::Reborrow(_, place) => self.add_root(place, found),
-            Rvalue::Construct(_, values) => self.add_roots_of_values(values, found),
-            Rvalue::WideConstant(_)
-            | Rvalue::ConstParameter(_)
-            | Rvalue::Static(_)
-            | Rvalue::ThreadLocal(_)
-            | Rvalue::Table(..)
-            | Rvalue::Function(_) => {}
+        Variables {
+            first: 0,
+            places: Vec::new(),
         }
     }
 
-    fn add_roots_of_values(&self, values: List, found: &mut Vec<Place>)
-        requires { HasOperands self.now values }
+    pub fn clear(&mut self)
+        ensures { bound self.new.places any_end ≡ 0 }
     {
-        for &value in self.values(values) {
-            self.add_root_of_value(value, found);
+        self.places.clear();
+    }
+
+    #[inline(always)]
+    pub fn get(&self, index: usize) -> Option<Place>
+        ensures { any_end result ≤ bound self.now.places any_end }
+    {
+        if index >= self.first && index - self.first < self.places.len() {
+            self.places[index - self.first]
+        } else {
+            None
         }
     }
 
-    fn add_root_of_value(&self, value: Value, found: &mut Vec<Place>)
-        requires { HasValue self.now value }
-    {
-        if let Value::Copy(place) | Value::Move(place) = value {
-            self.add_root(place, found);
+    #[inline(always)]
+    pub fn set(&mut self, index: usize, place: Place)
+        ensures {
+            bound self.new.places any_end
+            ≤ max (bound self.old.places any_end) (place_end place)
         }
+    {
+        if self.places.is_empty() {
+            self.first = index;
+        } else if index < self.first {
+            self.start_by(index);
+        }
+        set_growing(&mut self.places, index - self.first, place);
     }
 
-    /// With each index on the way to it.
-    fn add_root(&self, place: Place, found: &mut Vec<Place>)
-        requires { Has self.now place }
+    /// It at least doubles where it can, so that this is rare.
+    #[cold]
+    fn start_by(&mut self, index: usize)
+        requires { index < self.old.first }
+        ensures first { self.new.first ≤ index }
+        ensures places { bound self.new.places any_end ≤ bound self.old.places any_end }
     {
-        let mut current = place;
-        while let Origin::Inside(parent, step) = self.places.origin(current) {
-            if let Step::Element(index) = step {
-                found.push(index);
-            }
-            current = parent;
-        }
-        found.push(current);
+        let first = index.saturating_sub(self.places.len());
+        let mut places = vec![None; self.first - first];
+        places.append(&mut self.places);
+        (self.first, self.places) = (first, places);
     }
+}
+
+#[inline(always)]
+fn set_growing(all: &mut Vec<Option<Place>>, index: usize, place: Place)
+    ensures { bound all.new any_end ≤ max (bound all.old any_end) (place_end place) }
+{
+    while all.len() <= index {
+        all.push(None);
+    }
+    all[index] = Some(place);
 }

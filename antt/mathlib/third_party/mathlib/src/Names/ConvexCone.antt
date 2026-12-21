@@ -1,77 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ConvexCone`.
+-- What the library has under `ConvexOn`.
 
-pub from mathlib.Analysis.Convex.Cone.Closure.ConvexCone use closure-eq, coe-closure, mem-closure
-unfoldable pub from mathlib.Analysis.Convex.Cone.Closure.ConvexCone use closure
-pub from mathlib.Geometry.Convex.Cone.Basic use ConvexCone
-pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
-    Blunt, Disjoint-coe, Disjoint-hull_left_of_Convex, Disjoint-hull_right_of_Convex, Flat,
-    IsReproducing, Pointed, Salient, add-mem, add-mem', add_comm_semigroup, add_mem_class,
-    add_zero_class, coded, coe-add, coe-bot, coe-comap, coe-eq-empty, coe-hull_of_Convex, coe-i_inf,
-    coe-inf, coe-map, coe-mk, coe-positive, coe-s_inf, coe-strictly_positive, coe-top, coe-zero,
-    comap-comap, comap-id, complete_lattice, complete_semilattice_inf, convex, copy-carrier,
-    copy-eq, ext, ext_iff, gc-hull-coe, has_add, has_bot, has_zero, hull-le_iff, hull-min, inf_set,
-    inhabited, map-id, map-map, mem-add, mem-comap, mem-hull_of_Convex, mem-i_inf, mem-inf, mem-map,
-    mem-mk, mem-positive, mem-s_inf, mem-strictly_positive, mem-top, mem-zero, mk, not_mem-bot,
-    partial_order, set_like, smul-mem, smul-mem', smul-mem_iff, span-eq-top_iff_IsReproducing,
-    strictly_positive-le-positive, subset-hull, to_IsOrderedAddMonoid, to_partial_order, to_preorder
-unfoldable pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
-    Bluntᵖ, Flatᵖ, IsReproducingᵖ, Pointedᵖ, Salientᵖ, comap, copy, gi, hull, map, positive,
-    strictly_positive
-pub from mathlib.Geometry.Convex.Cone.Pointed.ConvexCone use
-    coe-to_pointed_cone, mem-to_pointed_cone, to_pointed_cone-top
-unfoldable pub from mathlib.Geometry.Convex.Cone.Pointed.ConvexCone use to_pointed_cone
-pub mod Blunt where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Blunt use
-      anti, fold, iff_not-Pointed, salient, strictly_positive, «unfold»
-pub mod Flat where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Flat use fold, mono, pointed, «unfold»
-pub mod IsReproducing where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.IsReproducing use
-      fold, of_span-eq-top, of_univ-subset, span-eq-top, sub-eq-univ, «unfold»
-pub mod Pointed where
-  pub from mathlib.Analysis.Convex.Cone.Basic.ConvexCone.Pointed use of_Nonempty_of_IsClosed
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Pointed use
-      fold, iff_not-Blunt, mono, positive, «unfold», zero
-pub mod Salient where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Salient use
-      anti, fold, iff_not-Flat, positive, strictly_positive, «unfold»
-
--- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Convex.Cone.Closure.ConvexCone.closure-eq,
-    mathlib.Analysis.Convex.Cone.Closure.ConvexCone.coe-closure,
-    mathlib.Analysis.Convex.Cone.Closure.ConvexCone.mem-closure,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Disjoint-coe,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-add,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-bot,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-comap,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-eq-empty,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-i_inf,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-inf,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-map,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-mk,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-positive,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-s_inf,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-strictly_positive,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-top,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-zero,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.comap-id,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.copy-carrier,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.map-id,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-add,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-comap,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-i_inf,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-inf,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-map,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-mk,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-positive,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-s_inf,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-strictly_positive,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-top,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-zero,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.not_mem-bot,
-    mathlib.Geometry.Convex.Cone.Pointed.ConvexCone.coe-to_pointed_cone,
-    mathlib.Geometry.Convex.Cone.Pointed.ConvexCone.mem-to_pointed_cone,
-    mathlib.Geometry.Convex.Cone.Pointed.ConvexCone.to_pointed_cone-top)
+pub from mathlib.Analysis.Convex.Approximation.ConvexOn use
+    Convex-re_epigraph, Real-s_sup-affine-eq, Real-s_sup_of_Countable-affine-eq,
+    Real-s_sup_of_Nat-affine-eq, Real-univ-s_sup-affine-eq, Real-univ-s_sup_of_Countable-affine-eq,
+    Real-univ-s_sup_of_Nat-affine-eq, exists_affine-le_of_lt, exists_affine-le_of_lt_real,
+    exists_affine-le_real, s_sup-affine-eq, s_sup_of_Countable-affine-eq, s_sup_of_Nat-affine-eq,
+    univ-s_sup-affine-eq, univ-s_sup_of_Countable-affine-eq, univ-s_sup_of_Nat-affine-eq
+pub from mathlib.Analysis.Convex.Continuous.ConvexOn use
+    ContinuousOn-Icc, ContinuousOn-Ici, ContinuousOn-Ico, ContinuousOn-Iic, ContinuousOn-Ioc,
+    ContinuousOn-Tfae, ContinuousOn-interior, ContinuousOn-intrinsic_interior, IsBoundedUnder-abs,
+    LipschitzOnWith-of_abs-le, LocallyLipschitzOn-iff_ContinuousOn, LocallyLipschitzOn-interior,
+    LocallyLipschitzOn-intrinsic_interior, continuous_on, exists_LipschitzOnWith_of_IsBounded,
+    locally_lipschitz, locally_lipschitz_on
+pub from mathlib.Analysis.Convex.Deriv.ConvexOn use
+    DifferentiableWithinAt-Iio_of_mem-interior, DifferentiableWithinAt-Ioi_of_mem-interior,
+    HasDerivWithinAt-left_deriv_of_mem-interior, HasDerivWithinAt-right_deriv_of_mem-interior,
+    HasDerivWithinAt-s_inf-slope_of_mem-interior, HasDerivWithinAt-s_sup-slope_of_mem-interior,
+    IsMinOn-of_left_deriv-eq-zero, IsMinOn-of_left_deriv_nonpos_of_right_deriv_nonneg,
+    IsMinOn-of_right_deriv-eq-zero, MonotoneOn-deriv, MonotoneOn-deriv_within,
+    MonotoneOn-left_deriv, MonotoneOn-right_deriv, MonotoneOn-slope-gt, MonotoneOn-slope-lt,
+    deriv-le-slope, deriv_within-le-slope, le-slope_of_HasDerivAt, le-slope_of_HasDerivWithinAt,
+    le-slope_of_HasDerivWithinAt-Ioi, left_deriv-eq-s_sup-slope_of_mem-interior,
+    left_deriv-le-right_deriv_of_mem-interior, of_deriv2_nonneg, of_deriv2_nonneg',
+    of_has_deriv_within_at2_nonneg, right_deriv-eq-s_inf-slope_of_mem-interior,
+    right_deriv-le-slope, right_deriv-le-slope_of_mem-interior, slope-le-deriv,
+    slope-le-deriv_within, slope-le-left_deriv, slope-le-left_deriv_of_mem-interior,
+    slope-le_of_HasDerivAt, slope-le_of_HasDerivWithinAt, slope-le_of_HasDerivWithinAt-Iio,
+    slope_mono, univ_of_deriv2_nonneg
+pub from mathlib.Analysis.Convex.Function use ConvexOn
+pub from mathlib.Analysis.Convex.Function.ConvexOn use
+    Convex-epigraph, Convex-le, Convex-lt, Convex-strict_epigraph, add, add-StrictConvexOn,
+    add-const, comp, comp-AffineMap, comp-ConcaveOn, comp-LinearMap, comp-StrictConcaveOn,
+    comp-StrictConvexOn, congr, const, dual, fold, id, iff_Convex_epigraph, iff_Pairwise-pos,
+    iff_div, iff_forall_pos, le_left_of_right_le, le_left_of_right_le', le_left_of_right_le'',
+    le_on_segment, le_on_segment', le_right_of_left_le, le_right_of_left_le', le_right_of_left_le'',
+    lt_left_of_right_lt, lt_left_of_right_lt', lt_right_of_left_lt, lt_right_of_left_lt', neg,
+    of_Convex_epigraph, open_segment-subset_strict_epigraph, smul, sub, sub-StrictConcaveOn, subset,
+    sup, translate_left, translate_right, «unfold»
+pub from mathlib.Analysis.Convex.Integral.ConvexOn use
+    Set-average-mem_epigraph, average-mem_epigraph, map-Set-average-le, map-average-le,
+    map-integral-le
+pub from mathlib.Analysis.Convex.Jensen.ConvexOn use
+    BddAbove-convex_hull, exists_ge_of_center_mass, exists_ge_of_mem-convex_hull,
+    inf-le_of_mem-convex_hull, le-max_of_mem-Icc, le-max_of_mem-segment, le-sup_of_mem-convex_hull,
+    map-add-sum-le, map-center_mass-le, map-sum-le
+pub from mathlib.Analysis.Convex.Mul.ConvexOn use
+    mul, mul', mul-ConcaveOn, mul-ConcaveOn', pow, smul', smul'', smul-ConcaveOn, smul-ConcaveOn',
+    zpow
+pub from mathlib.Analysis.Convex.Piecewise.ConvexOn use
+    univ-piecewise-Ici_of_MonotoneOn-Ici-AntitoneOn-Iic,
+    univ-piecewise-Iic_of_AntitoneOn-Iic-MonotoneOn-Ici
+pub from mathlib.Analysis.Convex.Quasiconvex.ConvexOn use quasiconvex_on
+pub from mathlib.Analysis.Convex.Slope.ConvexOn use
+    iff_slope_mono_adjacent, of_slope_mono_adjacent, secant_mono, secant_mono_aux1,
+    secant_mono_aux2, secant_mono_aux3, slope_mono_adjacent, strict_anti_on, strict_mono_on
+pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.ConvexOn use exp, rpow, rpow_left
+pub from mathlib.Analysis.Convex.Strong.ConvexOn use UniformConvexOn-zero
+pub from mathlib.Analysis.Normed.Module.Convex.ConvexOn use dist, norm, univ-dist, univ-norm
+pub from mathlib.Analysis.SpecialFunctions.Pochhammer.ConvexOn use
+    desc_pochhammer-eval, piecewise-Ici-desc_pochhammer-eval-zero
+pub from mathlib.InformationTheory.KullbackLeibler.DataProcessing.ConvexOn use
+    Integrable-comp-cond_exp-rn_deriv, Integrable-comp-rn_deriv-map, Integrable-comp-rn_deriv-trim,
+    comp-rn_deriv-map-le, comp-rn_deriv-trim-le, map-cond_exp-rn_deriv-le
+pub from mathlib.InformationTheory.KullbackLeibler.KlFun.ConvexOn use Ioi-kl_fun, kl_fun
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondJensen.ConvexOn use
+    map-cond_exp-le, map-cond_exp-le-trim, map-cond_exp-le-trim-univ, map-cond_exp-le-univ,
+    map-cond_exp-le_of_FiniteDimensional
+pub from mathlib.MeasureTheory.Measure.Decomposition.IntegralRnDeriv.ConvexOn use
+    Integrable-apply_rn_deriv_of_Integrable-comp_prod, apply_rn_deriv-ae-le-integral

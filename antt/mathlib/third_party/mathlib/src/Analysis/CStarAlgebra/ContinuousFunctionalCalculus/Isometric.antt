@@ -3,1324 +3,2169 @@
 -- Authors: Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # Isometric continuous functional calculus
+-- # The continuous functional calculus for non-unital algebras
 --
--- This file adds a class for an *isometric* continuous functional calculus. This is separate from
--- the usual `ContinuousFunctionalCalculus` class because we prefer not to require a metric (or a
--- norm) on the algebra for reasons discussed in the module documentation for that file.
+-- This file defines a generic API for the *continuous functional calculus* in *non-unital* algebras
+-- which is suitable in a wide range of settings. The design is intended to match as closely as
+-- possible that for unital algebras in
+-- `mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital`. The underlying reasons for
+-- the design decisions in the unital case apply equally in the non-unital case. See the module
+-- documentation in that file for more information.
 --
--- Of course, with a metric on the algebra and an isometric continuous functional calculus, the
--- algebra must *be* a C⋆-algebra already. As such, it may seem like this class is not useful.
--- However, the main purpose is to allow for the continuous functional calculus to be an isometry
--- for the other scalar rings `ℝ` and `ℝ≥0` too.
+-- A continuous functional calculus for an element `a : A` in a non-unital topological `R`-algebra
+-- is a continuous extension of the polynomial functional calculus (i.e., `Polynomial.aeval`) for
+-- polynomials with no constant term to continuous `R`-valued functions on `quasispectrum R a` which
+-- vanish at zero. More precisely, it is a continuous star algebra homomorphism
+-- `(↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A` that sends
+-- `ContinuousMap.restrict (quasispectrum R a) (ContinuousMap.id R)` to `a`. In all cases of
+-- interest (e.g., when `quasispectrum R a` is compact and `R` is `ℝ≥0`, `ℝ`, or `ℂ`), this is
+-- sufficient to uniquely determine the continuous functional calculus which is encoded in the
+-- `ContinuousMapZero.UniqueHom` class.
+--
+-- ## Main declarations
+--
+-- + `NonUnitalContinuousFunctionalCalculus R A p`, for `p : A → Ω`: a class stating that every
+--   `a : A` satisfying `p a` has a non-unital star algebra homomorphism from the continuous
+--   `R`-valued functions on the `R`-quasispectrum of `a` vanishing at zero into the algebra `A`.
+--   This map is a closed embedding, and satisfies the **spectral mapping theorem**.
+-- + `cfcₙhom : El (p a) → (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A`: the underlying non-unital
+--   star algebra homomorphism for an element satisfying property `p`.
+-- + `cfcₙ p : (R → R) → A → A`: an unbundled version of `cfcₙhom` which takes the junk value `𝟘`
+--   when `cfcₙhom` is not defined.
+--
+-- ## Main theorems
+--
+-- + `cfcₙ-comp : cfcₙ p (λ x. g (f x)) a ≡ cfcₙ p g (cfcₙ p f a)`
 
+from mathlib.Algebra.Algebra.NonUnitalHom use
+    NonUnitalAlgHom-fun_like, NonUnitalAlgHom-mul_hom_class, NonUnitalAlgHomClass-linear_map_class
 use mathlib.Algebra.Algebra.NonUnitalHom.MulActionHom
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHom
-from mathlib.Algebra.Algebra.Spectrum.Basic use
-    spectrum, spectrum-algebra_map-mem, spectrum-of_Subsingleton
+use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHomClass
+from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum
 from mathlib.Algebra.Algebra.Spectrum.Quasispectrum use
-    NonnegSpectrumClass, QuasispectrumRestricts, QuasispectrumRestricts-encodes, SpectrumRestricts,
-    quasispectrum, quasispectrum-algebra_map-mem, quasispectrum-eq-spectrum-union-zero,
-    quasispectrum-has_zero, quasispectrum-nonempty, quasispectrum-zero-mem,
-    spectrum-subset-quasispectrum
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.Order.Star.Basic use StarOrderedRing
-use mathlib.Algebra.Order.Star.Basic.IsSelfAdjoint
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjointᵖ
+    NonnegSpectrumClass, quasispectrum, quasispectrum-coe-zero,
+    quasispectrum-eq-spectrum-union-zero, quasispectrum-has_zero, quasispectrum-zero-mem,
+    quasispectrum_nonneg_of_nonneg, spectrum-subset-quasispectrum
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower-encodes
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+from mathlib.Algebra.Order.Star.Basic use StarOrderedRing, StarRingHomClass-order_hom_class
+use mathlib.Algebra.Order.Star.Basic.StarRingHomClass
+use mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHomClass
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Star.NonUnitalSubalgebra use
+    NonUnitalStarSubalgebra-coded, NonUnitalStarSubalgebra-non_unital_subsemiring_class,
+    NonUnitalStarSubalgebra-set_like, NonUnitalStarSubalgebra-set_like-coe
+from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjoint, IsSelfAdjointᵖ, IsStarNormal
 from mathlib.Algebra.Star.StarAlgHom use
-    NonUnitalStarAlgHom-add_monoid_hom_class, NonUnitalStarAlgHom-coded,
-    NonUnitalStarAlgHom-fun_like, NonUnitalStarAlgHom-fun_like-coe,
-    NonUnitalStarAlgHom-non_unital_alg_hom_class, StarAlgHom-coded, StarAlgHom-fun_like,
-    StarAlgHom-fun_like-coe, StarAlgHom-ring_hom_class
-use mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom
+    NonUnitalStarAlgHom-coded, NonUnitalStarAlgHom-fun_like, NonUnitalStarAlgHom-fun_like-coe,
+    NonUnitalStarAlgHom-mul_hom_class, NonUnitalStarAlgHom-non_unital_alg_hom_class,
+    NonUnitalStarAlgHom-non_unital_ring_hom_class, NonUnitalStarAlgHom-star_hom_class,
+    StarAlgHom-fun_like-coe, ◌→⋆ₐ⟨◌⟩◌, ◌→⋆ₙₐ⟨◌⟩◌
+use mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHomClass
 use mathlib.Algebra.Star.StarAlgHom.StarAlgHom
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances use
-    Nonneg-continuous_functional_calculus, Nonneg-non_unital_continuous_functional_calculus,
-    cfc-NnReal-eq-Real, cfcₙ-NnReal-eq-Real, nonneg_iff_IsSelfAdjoint-and-QuasispectrumRestricts
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital use
-    ContinuousFunctionalCalculus-to_non_unital,
-    NonUnitalClosedEmbeddingContinuousFunctionalCalculus, NonUnitalContinuousFunctionalCalculus,
-    NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum, cfcₙ, cfcₙ-id, cfcₙ-id',
-    cfcₙ-mul, cfcₙ_apply, cfcₙ_cases, cfcₙhom, cfcₙhom-eq-cfcₙhom_of_cfc_hom, cfcₙhom_of_cfc_hom
-use mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.NonUnitalClosedEmbeddingContinuousFunctionalCalculus
-use mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.NonUnitalContinuousFunctionalCalculus
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique use
-    NnReal-continuous_map_unique_hom, NnReal-continuous_map_zero_unique_hom,
-    RcLike-unique_non_unital_continuous_functional_calculus
+use mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus as Up
 from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital use
-    ClosedEmbeddingContinuousFunctionalCalculus, ContinuousFunctionalCalculus,
-    ContinuousFunctionalCalculus-compact_space_spectrum, cfc, cfc-id', cfc-pow, cfc_apply,
-    cfc_cases, cfc_hom
-use mathlib.Analysis.Normed.Group.Basic.SeminormedAddGroup
-use mathlib.Analysis.Normed.Group.Defs.SeminormedAddCommGroup
-use mathlib.Analysis.Normed.Group.Uniform.AddMonoidHomClass
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
+    ClosedEmbeddingContinuousFunctionalCalculus,
+    ClosedEmbeddingContinuousFunctionalCalculus-to_continuous_functional_calculus,
+    ContinuousFunctionalCalculus, ContinuousFunctionalCalculus-compact_space_spectrum, cfc,
+    cfc_apply, cfc_apply_of_not_predicate, cfc_hom, cfc_hom-Continuous, cfc_hom-Injective,
+    cfc_hom-IsClosedEmbedding, cfc_hom-id, cfc_hom-map-spectrum, cfc_hom_predicate,
+    cfc_predicate_zero
 from mathlib.Base.Encode use the
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.Real
-from mathlib.Basic.NnReal.Star use NnReal-star_ring, Real-star_module
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+from mathlib.Core.Core use PUnit-inhabited
+use mathlib.Core.Prelude.And
+use mathlib.Core.Prelude.Or
 use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, continuous_maps, domains, extended_real_line, inner_product_spaces, lattices,
-    linear_ordered_monoids, ordered_rings, real_numbers, ring_homs, rings, sets, star_rings
-use mathlib.Order.Bounds.Basic.IsLub
-use mathlib.Order.Bounds.Image.Monotone
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+use mathlib.GroupTheory.GroupAction.Hom.DistribMulActionHom
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Topology use
+    algebras, basics, class_codes, continuous_maps, filters, finsets, functions, ordered_rings,
+    orders, rings, separation, sets, star_rings, topological_spaces
+use mathlib.Order.Hom.Basic.OrderHomClass
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
-    AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommSemiring, Field,
-    Field-to_comm_ring, Field-to_semifield, IsDomain-to_nontrivial, IsScalarTower, Module,
-    Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MulOne-to_mul, NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalRing, NonUnitalRing-to_non_unital_semiring, Ring, Ring-to_non_assoc_ring,
-    Ring-to_non_unital_ring, SMulCommClass, Semifield, Semifield-to_comm_semiring,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, StarModule,
-    StarRing, SubNegMonoid-to_add_monoid, algebra_map, map-zero, pow-le-pow_left₀, sq, zero-le,
-    zero-pow
-from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, NnReal, NnReal-is_scalar_tower, NnReal-semifield,
-    NnReal-smul_comm_class_left, NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing, NonUnitalNormedRing-to_metric_space,
-    NonUnitalNormedRing-to_non_unital_ring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra, NormedAlgebra-to_algebra,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedField-to_norm, NormedRing, NormedRing-to_ring, NormedRing-to_seminormed_ring, NormedSpace,
-    RcLike, RcLike-continuous_star, RcLike-to_star_ring, Real-field, Real-normed_add_comm_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, nnnorm, nnnorm-zero, norm, norm-pow, norm-pow-le',
-    norm-to_nn_real, norm-zero, norm_nonneg, ℝ, ℝ≥0, ‖◌‖, ‖◌‖₊, ‖◌‖₊⟬◌⟭, ‖◌‖⟬◌⟭, ↑ℝ◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidWithOne-to_add_monoid, AddSubmonoidClass-to_zero_mem_class, AddZero-to_add,
+    AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, CommMagma-to_mul, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_non_unital_comm_semiring, Commute, Commuteᵖ, Function-has_smul,
+    IsDomain-to_nontrivial, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsScalarTower,
+    Module, Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidHom-fun_like-coe, MulHom-fun_like-coe, MulOne-to_mul, MulOne-to_one, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NoZeroDivisors, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    NonUnitalRing, NonUnitalRing-to_non_unital_semiring, Pi-add_comm_monoid, Pi-mul_action, Ring,
+    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Ring-to_non_unital_ring, RingHom-fun_like-coe,
+    SMulCommClass, SMulCommClass-encodes, SMulZeroClass, SMulZeroClass-to_smul, SemiconjByᵖ,
+    Semifield, Semifield-to_comm_semiring, SemigroupAction-to_smul,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid, StarRing,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-zero, is_domain_of_semifield, map-add,
+    map-mul, map-neg, map-star, map-sub, map-sum, map-zero, mul-eq-zeroᵖ, mul-zero, mul_comm,
+    neg-eq-zero, neg-neg, neg-zero, neg_nonneg, smul-one-smul, smul-zero, star, star-star,
+    star-zero, sub_nonneg, sub_self, zero-mem, ∑∈, ∑◌
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, ap₂, by_prf, dec, enc, eqv, fun_ext, iff_by, in_all, in_and, in_eq,
-    in_ex, in_refl, le_of_eq_of_le, obtain, or_elim, out_eq, out_ex, refl, subst, subst⁻¹, sym, Ω,
-    ℕ, ∃, ∃ᵖ, 𝟘, ↥◌, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
-    ⟦◌⟧, ⟪◌⟫
+    Coded, El, Enc, Le, Mere, ap, ap₂, by_em, by_prf, dec, enc, eq_self, fun_ext, fun_ext⁻, iff_by,
+    in_all, in_and, in_eq, in_ex, in_left, in_refl, in_right, logic, obtain, or_elim, out_and,
+    out_eq, out_ex, out_or, recode, refl, subst, subst⁻¹, sym, Ω, ∀ᵖ, ∃, ∃ᵖ, ∨_congr, 𝟘, 𝟙, -◌, ↥◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    IsGreatest, IsGreatestᵖ, MonotoneOn, Nontrivial, PartialOrder, SemilatticeInf-to_partial_order,
-    Set, id, le_antisymm, le_rfl, le_trans, lt_of_le_of_lt, upper_bounds, ◌''◌
+    And-decidable, CoheytingAlgebra-to_order_top, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_lattice, EqOn, Fact, Fact-encodes, Finset, Fintype, Injective,
+    Injectiveᵖ, Lattice-to_semilattice_inf, Nontrivial, Nontrivial-encodes,
+    Order-Coframe-to_coheyting_algebra, OrderTop-to_top, PartialOrder, Set, and_self, classical,
+    dite, dite-eq_left, dite-eq_right, eq-or-ne, id, inf-eq_left, le-top, le_rfl,
+    nonempty_of_inhabited, not-and-or, or_self, ◌''◌, ◌∘◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousOn, EMetricSpace-to_pseudo_emetric_space, IsTopologicalRing,
-    IsTopologicalSemiring, NnReal-continuous_smul, PseudoEMetricSpace, Subtype-topological_space,
-    closed_ici_topology, continuous-Subtype-val, dist, dist_nonneg, to_continuous_map, ◌→ᶜ◌
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-from mathlib.Topology.Algebra.Algebra use algebra_map_clm
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-from mathlib.Topology.Algebra.Star use ContinuousStar
-from mathlib.Topology.Algebra.Star.Real use NnReal-continuous_star
+    CompactSpace, CompactSpace-encodes, CompleteSpace, Continuous, ContinuousLinearMap-fun_like-coe,
+    ContinuousOn, ContinuousOnᵖ, Continuousᵖ, EMetric-is_countably_generated_uniformity,
+    EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space, Filter-coded,
+    Filter-complete_lattice, IsClosedEmbedding, IsClosedEmbedding-encodes, IsCompact,
+    IsSemitopologicalRing-to_continuous_neg, IsSemitopologicalRing-to_is_topological_add_group,
+    IsSemitopologicalSemiring-to_continuous_add,
+    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_sub,
+    IsTopologicalRing, IsTopologicalRing-to_is_semitopological_ring,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring,
+    IsTopologicalSemiring-to_continuous_add, IsTopologicalSemiring-to_continuous_mul,
+    IsTopologicalSemiring-to_is_semitopological_semiring, MetricSpace-to_emetric_space,
+    PUnit-indiscrete_topology, PUnit-topological_space, PseudoEMetricSpace-pseudo_metrizable_space,
+    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology,
+    SeparatelyContinuousMul-to_continuous_smul, Subtype-t2_space, Subtype-topological_space,
+    T1Space-t0_space, TopologicalSpace, TopologicalSpace-t2_space_of_metrizable_space,
+    UniformSpace-to_topological_space, map-Continuous, refl_mem-uniformity,
+    separately_continuous_mul_of_continuous_mul, to_continuous_map, uniformity, ◌→L⟨◌⟩◌, ◌→ᶜ◌, 𝓤◌
+use mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom
+from mathlib.RingTheory.NonUnitalSubsemiring.Defs use
+    NonUnitalSubsemiringClass-to_add_submonoid_class
+use mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalSubsemiring
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring, by_semiring
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.Ring.Basic use IsTopologicalSemiring-encodes
+from mathlib.Topology.Algebra.Star use ContinuousStar, ContinuousStar-encodes, star_continuous_map
+from mathlib.Topology.CompactOpen use ContinuousMap-t0_space
+use mathlib.Topology.Compactness.Compact.IsCompact
 from mathlib.Topology.Compactness.CompactlyCoherentSpace use
     CompactlyCoherentSpace-of_sequential_space
-from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-algebra, ContinuousMap-semiring
-from mathlib.Topology.ContinuousMap.Compact use
-    ContinuousMap-has_norm, ContinuousMap-metric_space, ContinuousMap-pseudo_metric_space,
-    ContinuousMap-seminormed_add_comm_group
+from mathlib.Topology.ContinuousMap.Algebra use
+    ContinuousMap-algebra, ContinuousMap-distrib_mul_action, ContinuousMap-has_zero,
+    ContinuousMap-non_unital_non_assoc_semiring, ContinuousMap-semiring
 from mathlib.Topology.ContinuousMap.ContinuousMapZero use
-    ContinuousMapZero-coded, ContinuousMapZero-complete_space,
-    ContinuousMapZero-continuous_map_class, ContinuousMapZero-fun_like,
-    ContinuousMapZero-fun_like-coe, ContinuousMapZero-has_module, ContinuousMapZero-has_norm,
-    ContinuousMapZero-metric_space, ContinuousMapZero-non_unital_comm_semiring,
-    ContinuousMapZero-non_unital_normed_comm_ring, ContinuousMapZero-star_ring, ◌→ᶜ₀◌
+    ContinuousMapZero-add_comm_group, ContinuousMapZero-add_comm_monoid, ContinuousMapZero-coded,
+    ContinuousMapZero-complete_space, ContinuousMapZero-continuous_map_class,
+    ContinuousMapZero-fun_like, ContinuousMapZero-fun_like-coe, ContinuousMapZero-has_add,
+    ContinuousMapZero-has_module, ContinuousMapZero-has_mul, ContinuousMapZero-has_smul,
+    ContinuousMapZero-has_zero, ContinuousMapZero-non_unital_comm_semiring,
+    ContinuousMapZero-partial_order, ContinuousMapZero-star_ring, ContinuousMapZero-t0_space,
+    ContinuousMapZero-topological_space, ContinuousMapZero-uniform_space,
+    ContinuousMapZero-zero_hom_class, Set-zero_of_fact_mem, ◌→ᶜ₀◌
+from mathlib.Topology.ContinuousMap.ContinuousMapZero.ContinuousMapZero use
+    mk as ContinuousMapZero-mk
 from mathlib.Topology.ContinuousMap.Star use ContinuousMap-has_star
+from mathlib.Topology.ContinuousMap.StarOrdered use
+    ContinuousMap-star_ordered_ring, ContinuousMapZero-star_ordered_ring, ContinuousSqrt
+from mathlib.Topology.Defs.Basic use Continuous-encodes
 from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Isometry use Isometry
+from mathlib.Topology.NoetherianSpace use
+    NoetherianSpace-compact_space, TopologicalSpace-noetherian_space
 from mathlib.Topology.Sequences use Subtype-frechet_urysohn_space
-from mathlib.Topology.UniformSpace.CompactConvergence use ContinuousMap-complete_space
-from mathlib.Topology.UniformSpace.Real use NnReal-complete_space
+from mathlib.Topology.UniformSpace.Basic use UniformSpace-has_min, inf-uniformity, uniformity-comap
+from mathlib.Topology.UniformSpace.CompactConvergence use
+    ContinuousMap-compact_convergence_uniform_space, ContinuousMap-complete_space
 from std.Logic use ◌≢◌
-mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use inclusion
-  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn, continuous_on
-  pub from mathlib.Topology.Instances.NnReal.Lemmas.Continuous use Real-to_nn_real
-mod ContinuousFunctionalCalculus where
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.ContinuousFunctionalCalculus use
-      to_non_unital
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital.ContinuousFunctionalCalculus use
-      IsCompact-spectrum, spectrum-Nonempty
+use std.Logic.Iff
+mod Commute where
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all
+  pub from mathlib.Algebra.Group.Commute.Hom.Commute use map
+  pub from mathlib.Algebra.GroupWithZero.Commute.Commute use zero_left, zero_right
+pub mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use zero
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-map, cod_restrict, inclusion
+  pub from mathlib.Topology.Continuous.Continuous use comp, id
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+  pub from mathlib.Topology.Maps.Proper.Basic.Continuous use is_proper_map
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom, induced_rng
 mod ContinuousMap where
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital.ContinuousMap use
-      UniqueHom
-  pub from mathlib.Topology.ContinuousMap.Compact.ContinuousMap use
-      dist-le, dist_apply_le-dist, has_norm, norm-coe-le-norm, norm-le, seminormed_add_comm_group
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
+  pub from mathlib.Topology.CompactOpen.ContinuousMap use Continuous-precomp
+  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use coe-zero
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp, comp_apply
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext, mk
+  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
+      UniformSpace-eq-inf-precomp_of_cover
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id, restrict
   unfoldable pub from mathlib.Topology.ContinuousMap.Star.ContinuousMap use comp_star_alg_hom'
-  unfoldable pub from mathlib.Topology.Instances.NnReal.Lemmas.ContinuousMap use real_to_nn_real
-mod ContinuousMapZero where
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.ContinuousMapZero use
-      UniqueHom
+pub mod ContinuousMapZero where
   pub from mathlib.Topology.ContinuousMap.ContinuousMapZero.ContinuousMapZero use
-      Isometry-to_continuous_map, complete_space, has_norm, map-zero', mk,
-      non_unital_star_alg_hom_postcomp-map-zero', norm_def
+      Continuous-precomp, IsUniformEmbedding-to_continuous_map, coe-sum, complete_space, ext,
+      id-to_fun, le_def, mk_d, mk_d_of_ContinuousOn, mk_d_of_not-ContinuousOn, mk_d_of_not-zero
+  pub from mathlib.Topology.ContinuousMap.StarOrdered.ContinuousMapZero use star_ordered_ring
   unfoldable pub from mathlib.Topology.ContinuousMap.ContinuousMapZero.ContinuousMapZero use
-      comp, to_continuous_map_hom
+      comp, id, non_unital_star_alg_hom_precomp, to_continuous_map_hom
 mod ContinuousOn where
-  pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousOn use norm
-  pub from mathlib.Topology.Algebra.Monoid.ContinuousOn use fun-pow
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use comp, dom_restrict, id'
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use image_of_ContinuousOn
-  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsGreatest
-pub mod IsGreatest where
-  pub from mathlib.Order.Bounds.Basic.IsGreatest use is_lub, lt_iff, unique
-  pub from mathlib.Order.Bounds.Defs.IsGreatest use «unfold»
-pub mod Isometry where
-  pub from mathlib.Analysis.Normed.Group.Uniform.Isometry use norm-map_of_map-zero
-  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use
-      comp, dist-eq, is_closed_embedding, of_dist-eq
-pub mod MonotoneOn where
-  pub from mathlib.Order.Bounds.Image.MonotoneOn use map-IsGreatest
-mod NnReal where
-  pub from mathlib.Analysis.Normed.Ring.Basic.NnReal use nnnorm-eq
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-eq-zero
-  pub from mathlib.Topology.MetricSpace.Isometry.NnReal use Isometry-coe
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real, to_real_hom
-pub mod QuasispectrumRestricts where
-  pub from mathlib.Algebra.Algebra.Spectrum.Quasispectrum.QuasispectrumRestricts use image, left_inv
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Restrict.QuasispectrumRestricts use
-      cfc, cfcₙhom-eq-restrict, non_unital_star_alg_hom-Continuous-to_fun,
-      non_unital_star_alg_hom-map-zero', non_unital_star_alg_hom-subset-preimage,
-      non_unital_star_alg_hom_apply
+  pub from mathlib.Topology.Algebra.ConstMulAction.ContinuousOn use fun-const-smul
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use fun-neg, fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.ContinuousOn use finset_sum
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use const-mul, fun-add, fun-mul
+  pub from mathlib.Topology.Algebra.Star.ContinuousOn use star
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use
+      comp, congr, const, dom_restrict, id', iff_Continuous-dom_restrict, mono
+pub mod EqOn where
+  pub from mathlib.Data.Set.Function.EqOn use symm
+  pub from mathlib.Data.Set.Operations.EqOn use fold, «unfold»
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use comap
+  pub from mathlib.Order.Filter.Map.Filter use comap-comap, comap-const_of_mem, comap-inf
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-coe-sort
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Function where
+  pub from mathlib.Core.Prelude.Function use comp
+  pub from mathlib.Logic.Function.Basic.Function use extend
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, fold, ne_iff, «unfold»
+  pub from mathlib.Data.Set.Image.Injective use image-Injective
+  pub from mathlib.Logic.Function.Basic.Injective use extend_apply
+pub mod IsClosedEmbedding where
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use comp
+pub mod IsStarNormal where
+  pub from mathlib.Algebra.Star.SelfAdjoint.IsStarNormal use mk
+mod IsUniformEmbedding where
+  pub from mathlib.Topology.UniformSpace.CompleteSeparated.IsUniformEmbedding use
+      is_closed_embedding
+  pub from mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding use to_is_uniform_inducing
+mod IsUniformInducing where
+  pub from mathlib.Topology.UniformSpace.Defs.IsUniformInducing use comap-uniformity, mk
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use is_uniform_embedding
+mod NonUnitalAlgHom where
+  unfoldable pub from mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHom use comp
+  unfoldable pub from mathlib.Algebra.Algebra.NonUnitalSubalgebra.NonUnitalAlgHom use range
+pub mod NonUnitalStarAlgHom where
+  pub from mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom use non_unital_alg_hom_class
+  unfoldable pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom use range
+  unfoldable pub from mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom use comp, fun_like-cast
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false
-  pub from mathlib.Data.Set.CoeSort.Set use Elem
-  pub from mathlib.Data.Set.Image.Set use image-id', image-image, image_congr
+  pub from mathlib.Algebra.Group.Pi.Lemmas.Set use range-zero
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Image.Set use image-singleton, image-union, image-univ, range-comp
   pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, union-singleton
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, wrap
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
+  pub from mathlib.Data.Set.Insert.Set use
+      eq-singleton_iff_unique_mem, mem-insert_iffᵖ, mem-singleton_iff, subset-singleton_iff,
+      union-singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Data.Set.Restrict.Set use range-dom_restrict
+  pub from mathlib.Topology.ContinuousMap.ContinuousMapZero.Set use zero_of_fact_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, singleton, union
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict, dom_restrict
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod SpectrumRestricts where
-  pub from mathlib.Algebra.Algebra.Spectrum.Quasispectrum.SpectrumRestricts use
-      image, subset-preimage
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Restrict.SpectrumRestricts use
-      cfc, cfc_hom-eq-restrict, star_alg_hom_apply
-
-mod Subsingleton where
-  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
-  pub from mathlib.Core.Core.Subsingleton use «elim»
+pub mod StarOrderedRing where
+  pub from mathlib.Algebra.Order.Star.Basic.StarOrderedRing use to_is_ordered_add_monoid
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use property
+  pub from mathlib.Data.Set.Image.Subtype use range-coe
+  pub from mathlib.Data.Subtype.Subtype use coe_propᵖ, val-Injective
   unfoldable pub from mathlib.Data.Subtype.Subtype use map
 
 mod Root where
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital use cfc_hom
-  pub from mathlib.Prelude.Analysis use norm-pow
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital use cfcₙhom
   pub from mathlib.Prelude.Base use mere
 
--- ### Isometric continuous functional calculus for unital algebras
+-- A non-unital star `R`-algebra `A` has a *continuous functional calculus* for elements
+-- satisfying the property `p : A → Ω` if
+--
+-- + for every such element `a : A` there is a non-unital star algebra homomorphism
+--   `(↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A` sending the (restriction of) the identity map to
+--   `a`.
+-- + this homomorphism is continuous and injective and the quasispectrum of the image of function
+--   `f` is its range.
+-- + this homomorphism preserves the property `p`.
+--
+-- In practice,
+--
+-- + for `R = ℂ`, we choose `p = IsStarNormalᵖ`,
+-- + for `R = ℝ`, we choose `p = IsSelfAdjointᵖ`,
+-- + for `R = ℝ≥0`, we choose `p = λ a. 𝟘 ≤ᵖ a`.
+--
+-- Instead of directly providing the data, the class only asserts its existence. In all relevant
+-- cases, the continuous functional calculus is uniquely determined.
+pub record NonUnitalContinuousFunctionalCalculus {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ)
+    ⦃cA : Coded A⦄ (p : A → Ω) ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄
+    ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
+    ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃modRA : Module R A⦄
+    ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ : Type κ where
+  pub predicate_zero' : El (p 𝟘)
+  pub compact_space_quasispectrum : (a : A) → CompactSpace (↥ (quasispectrum R a))
+  pub exists_cfc_of_predicate' : (a : A)
+      → El (p a)
+      → El (
+          ∃ᵖ λ (φ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A).
+            Continuousᵖ ⟦ φ ⟧
+            ∧ᵖ Injectiveᵖ ⟦ φ ⟧
+            ∧ᵖ ⟦ φ ⟧ (record {
+              to_continuous_map = ContinuousMap.restrict (quasispectrum R a) (ContinuousMap.id R);
+              map_zero'' = unfold ContinuousMap.id ContinuousMap.restrict DFunLike.coe in in_refl;
+            })
+              ≡ᵖ a
+            ∧ᵖ ∀ᵖ
+                (λ (f : ↥ (quasispectrum R a) →ᶜ₀ R). quasispectrum R (⟦ φ ⟧ f) ≡ᵖ Set.range ⟦ f ⟧)
+            ∧ᵖ ∀ᵖ λ (f : ↥ (quasispectrum R a) →ᶜ₀ R). p (⟦ φ ⟧ f))
 
--- An extension of the `ContinuousFunctionalCalculus` requiring that `cfc_hom` is an isometry.
-pub record IsometricContinuousFunctionalCalculus {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ)
-    ⦃cA : Coded A⦄ (p : A → Ω) ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
-    ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄
-    ⦃metA : MetricSpace A⦄ ⦃algRA : Algebra R A⦄ : Type κ where
-  pub to_continuous_functional_calculus : ContinuousFunctionalCalculus R A p
-  pub open to_continuous_functional_calculus use *
-  pub isometric' : (a : A)
-      → let instance ia =
-          ContinuousFunctionalCalculus-compact_space_spectrum
-            ⦃i = to_continuous_functional_calculus⦄ a in
-        (ha : El (p a)) → Isometry ⟦ cfc_hom ⦃cfcR = to_continuous_functional_calculus⦄ {a = a} ha ⟧
-
-abbrev pub IsometricContinuousFunctionalCalculusᵖ {ℓ κ} :
+abbrev pub NonUnitalContinuousFunctionalCalculusᵖ {ℓ κ} :
     (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ (p : A → Ω) ⦃sR : CommSemiring R⦄
-    ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-    ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
-    ⦃algRA : Algebra R A⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
     → Ω
-IsometricContinuousFunctionalCalculusᵖ R A p = ⟪ IsometricContinuousFunctionalCalculus R A p ⟫
+NonUnitalContinuousFunctionalCalculusᵖ R A p = ⟪ NonUnitalContinuousFunctionalCalculus R A p ⟫
 
-pub mod IsometricContinuousFunctionalCalculus where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
-    instance abbrev pub encodes :
-        {p : A → Ω} ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
-        ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄
-        ⦃metA : MetricSpace A⦄ ⦃algRA : Algebra R A⦄
-        → Enc (IsometricContinuousFunctionalCalculus R A p)
-    encodes = by_prf λ x _ _. x
+pub mod NonUnitalContinuousFunctionalCalculus where
+  instance abbrev pub encodes {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {p : A → Ω} ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      → Enc (NonUnitalContinuousFunctionalCalculus R A p)
+  encodes = by_prf λ x _ _. x
 
-    instance pub mere :
-        {p : A → Ω} ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
-        ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄
-        ⦃metA : MetricSpace A⦄ ⦃algRA : Algebra R A⦄
-        → Mere (IsometricContinuousFunctionalCalculus R A p)
-    mere = Root.mere λ x _ _. x
+pub from NonUnitalContinuousFunctionalCalculus use
+    encodes as NonUnitalContinuousFunctionalCalculus-encodes
+
+pub NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃i : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A)
+    → CompactSpace (↥ (quasispectrum R a))
+NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum ⦃i⦄ =
+    i.compact_space_quasispectrum
+
+pub mod NonUnitalContinuousFunctionalCalculus where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω} where
+    pub exists_cfc_of_predicate : ⦃i : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A)
+        → El (p a)
+        → ∃ λ (φ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A).
+          Continuous ⟦ φ ⟧
+          × (Injective ⟦ φ ⟧
+              × (⟦ φ ⟧ (
+                      ContinuousMapZero-mk
+                        (ContinuousMap.restrict (quasispectrum R a) (ContinuousMap.id R))
+                        unfold ContinuousMap.id ContinuousMap.restrict DFunLike.coe in in_refl)
+                    ≡ a
+                  × (((f : ↥ (quasispectrum R a) →ᶜ₀ R)
+                        → quasispectrum R (⟦ φ ⟧ f) ≡ Set.range ⟦ f ⟧)
+                      × ((f : ↥ (quasispectrum R a) →ᶜ₀ R) → El (p (⟦ φ ⟧ f))))))
+    exists_cfc_of_predicate ⦃i⦄ = recode i.exists_cfc_of_predicate'
 
     pub mk :
-        ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
-        ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄
-        ⦃metA : MetricSpace A⦄ ⦃algRA : Algebra R A⦄ {p : A → Ω}
-        ⦃to_continuous_functional_calculus : ContinuousFunctionalCalculus R A p⦄
-        (isometric : (a : A)
-          → let instance ia =
-              ContinuousFunctionalCalculus-compact_space_spectrum {R = R} {p = p} a in
-            (ha : El (p a)) → Isometry ⟦ cfc_hom {R = R} {p = p} ha ⟧)
-        → IsometricContinuousFunctionalCalculus R A p
-    mk ⦃to_continuous_functional_calculus⦄ isometric = record {
-      to_continuous_functional_calculus = to_continuous_functional_calculus;
-      isometric' = isometric;
+        (predicate_zero : El (p 𝟘))
+        ⦃compact_space_quasispectrum : (a : A) → CompactSpace (↥ (quasispectrum R a))⦄
+        (exists_cfc_of_predicate : (a : A)
+          → El (p a)
+          → El (
+              ∃ᵖ λ (φ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A).
+                Continuousᵖ ⟦ φ ⟧
+                ∧ᵖ Injectiveᵖ ⟦ φ ⟧
+                ∧ᵖ ⟦ φ ⟧ (
+                    ContinuousMapZero-mk
+                      (ContinuousMap.restrict (quasispectrum R a) (ContinuousMap.id R))
+                      unfold ContinuousMap.id ContinuousMap.restrict DFunLike.coe in in_refl)
+                  ≡ᵖ a
+                ∧ᵖ ∀ᵖ (λ (f : ↥ (quasispectrum R a) →ᶜ₀ R).
+                  quasispectrum R (⟦ φ ⟧ f) ≡ᵖ Set.range ⟦ f ⟧)
+                ∧ᵖ ∀ᵖ λ (f : ↥ (quasispectrum R a) →ᶜ₀ R). p (⟦ φ ⟧ f)))
+        → NonUnitalContinuousFunctionalCalculus R A p
+    mk predicate_zero ⦃compact_space_quasispectrum⦄ exists_cfc_of_predicate = record {
+      predicate_zero' = predicate_zero;
+      compact_space_quasispectrum = compact_space_quasispectrum;
+      exists_cfc_of_predicate' = exists_cfc_of_predicate;
     }
 
-pub from IsometricContinuousFunctionalCalculus use
-    encodes as IsometricContinuousFunctionalCalculus-encodes,
-    mere as IsometricContinuousFunctionalCalculus-mere
+  pub intro {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {p : A → Ω} ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      (predicate_zero : El (p 𝟘))
+      ⦃compact_space_quasispectrum : (a : A) → CompactSpace (↥ (quasispectrum R a))⦄
+      (exists_cfc_of_predicate : (a : A)
+        → El (p a)
+        → ∃ λ (φ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A).
+          Continuous ⟦ φ ⟧
+          × (Injective ⟦ φ ⟧
+              × (⟦ φ ⟧ (record {
+                to_continuous_map = ContinuousMap.restrict (quasispectrum R a) (ContinuousMap.id R);
+                map_zero'' = unfold ContinuousMap.id ContinuousMap.restrict DFunLike.coe in in_refl;
+              })
+                    ≡ a
+                  × (((f : ↥ (quasispectrum R a) →ᶜ₀ R)
+                        → quasispectrum R (⟦ φ ⟧ f) ≡ Set.range ⟦ f ⟧)
+                      × ((f : ↥ (quasispectrum R a) →ᶜ₀ R) → El (p (⟦ φ ⟧ f)))))))
+      → NonUnitalContinuousFunctionalCalculus R A p
+  intro predicate_zero ⦃compact_space_quasispectrum⦄ exists_cfc_of_predicate = record {
+    predicate_zero' = predicate_zero;
+    compact_space_quasispectrum = compact_space_quasispectrum;
+    exists_cfc_of_predicate' = λ a h. enc (exists_cfc_of_predicate a h);
+  }
 
-instance pub IsometricContinuousFunctionalCalculus-to_continuous_functional_calculus {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
-    ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
-    ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄ ⦃algRA : Algebra R A⦄ {p : A → Ω}
-    ⦃i : IsometricContinuousFunctionalCalculus R A p⦄
-    → ContinuousFunctionalCalculus R A p
-IsometricContinuousFunctionalCalculus-to_continuous_functional_calculus ⦃i⦄ =
-    i.to_continuous_functional_calculus
+  pub predicate_zero {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃i : NonUnitalContinuousFunctionalCalculus R A p⦄
+      → El (p 𝟘)
+  predicate_zero R ⦃i⦄ = i.predicate_zero'
 
-pub mod IsometricContinuousFunctionalCalculus where
-  pub isometric {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+pub mod ContinuousMapZero where
+  -- A class guaranteeing that the non-unital continuous functional calculus is uniquely determined
+  -- by the properties that it is a continuous non-unital star algebra homomorphism mapping the
+  -- (restriction of) the identity to `a`. This is the necessary tool used to establish
+  -- `cfcₙhom-comp`.
+  --
+  -- This class will have instances in each of the common cases `ℂ`, `ℝ` and `ℝ≥0` as a consequence
+  -- of the Stone-Weierstrass theorem.
+  pub record UniqueHom {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄
+      ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      : Type (ℓ ⊔ κ) where
+    pub eq_of_continuous_of_map_id' : (s : Set R)
+        → CompactSpace (↥ s)
+        → (i : Fact (𝟘 {α = R} ∈ᵖ s))
+        → let instance i' = i in
+          (φ ψ : (↥ s →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A)
+          → Continuous ⟦ φ ⟧
+          → Continuous ⟦ ψ ⟧
+          → ⟦ φ ⟧ (id s) ≡ ⟦ ψ ⟧ (id s)
+          → φ ≐ ψ
+
+  abbrev pub UniqueHomᵖ {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
       ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
-      ⦃algRA : Algebra R A⦄ {p : A → Ω} ⦃i : IsometricContinuousFunctionalCalculus R A p⦄ (a : A)
-      (ha : El (p a))
-      → let instance ia = ContinuousFunctionalCalculus-compact_space_spectrum {R = R} {p = p} a in
-        Isometry ⟦ cfc_hom {R = R} {p = p} ha ⟧
-  isometric ⦃i⦄ a ha = i.isometric' a ha
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      → Ω
+  UniqueHomᵖ R A = ⟪ UniqueHom R A ⟫
 
-pub mod Isometry where
-  pub cfc_hom {ℓ κ} :
+  pub mod UniqueHom where
+    instance abbrev pub encodes {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+        ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+        ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+        ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+        → Enc (UniqueHom R A)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+        ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+        ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+        ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+        → Mere (UniqueHom R A)
+    mere = Root.mere λ x _ _. x
+
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+        ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+        ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+        ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+      pub mk :
+          (eq_of_continuous_of_map_id : (s : Set R)
+            → CompactSpace (↥ s)
+            → (i : Fact (𝟘 {α = R} ∈ᵖ s))
+            → let instance i' = i in
+              (φ ψ : (↥ s →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A)
+              → Continuous ⟦ φ ⟧
+              → Continuous ⟦ ψ ⟧
+              → ⟦ φ ⟧ (id s) ≡ ⟦ ψ ⟧ (id s)
+              → φ ≐ ψ)
+          → UniqueHom R A
+      mk eq_of_continuous_of_map_id = record {
+        eq_of_continuous_of_map_id' = eq_of_continuous_of_map_id;
+      }
+
+      pub eq_of_Continuous_of_map-id :
+          ⦃i : UniqueHom R A⦄ (s : Set R) ⦃cpts : CompactSpace (↥ s)⦄ ⦃hs : Fact (𝟘 {α = R} ∈ᵖ s)⦄
+          (φ ψ : (↥ s →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A) (hφ : Continuous ⟦ φ ⟧) (hψ : Continuous ⟦ ψ ⟧)
+          (h : ⟦ φ ⟧ (id s) ≡ ⟦ ψ ⟧ (id s))
+          → φ ≡ ψ
+      eq_of_Continuous_of_map-id ⦃i⦄ s ⦃cpts⦄ ⦃hs⦄ φ ψ hφ hψ h =
+          out_eq (i.eq_of_continuous_of_map_id' s cpts hs φ ψ hφ hψ h)
+
+      pub intro :
+          (eq_of_continuous_of_map_id : (s : Set R)
+            → CompactSpace (↥ s)
+            → (i : Fact (𝟘 {α = R} ∈ᵖ s))
+            → let instance i' = i in
+              (φ ψ : (↥ s →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A)
+              → Continuous ⟦ φ ⟧
+              → Continuous ⟦ ψ ⟧
+              → ⟦ φ ⟧ (id s) ≡ ⟦ ψ ⟧ (id s)
+              → φ ≡ ψ)
+          → UniqueHom R A
+      intro eq_of_continuous_of_map_id = mk λ s i j. recode (eq_of_continuous_of_map_id s i j)
+
+  from UniqueHom use encodes as UniqueHom-encodes, mere as UniqueHom-mere
+
+pub from ContinuousMapZero.UniqueHom use
+    encodes as ContinuousMapZero-UniqueHom-encodes, mere as ContinuousMapZero-UniqueHom-mere
+
+pub mod Membership where
+  instance pub mem-fact {ℓ κ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
-      ⦃algRA : Algebra R A⦄ {p : A → Ω} ⦃icfcR : IsometricContinuousFunctionalCalculus R A p⦄
-      (a : A) (ha : El (p a))
-      → let instance ia = ContinuousFunctionalCalculus-compact_space_spectrum {R = R} {p = p} a in
-        Isometry ⟦ Root.cfc_hom {R = R} {p = p} ha ⟧
-  cfc_hom a ha = IsometricContinuousFunctionalCalculus.isometric _ _
+      ⦃rA : NonUnitalRing A⦄ ⦃modRA : Module R A⦄ ⦃ntR : Nontrivial R⦄ (a : A)
+      → Fact (𝟘 {α = R} ∈ᵖ quasispectrum R a)
+  mem-fact a = grind quasispectrum-zero-mem
 
-instance pub closed_embedding_continuous_functional_calculus {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
-    ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
-    ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄ ⦃algRA : Algebra R A⦄ ⦃cplR : CompleteSpace R⦄
-    {p : A → Ω} ⦃icfcR : IsometricContinuousFunctionalCalculus R A p⦄
-    → ClosedEmbeddingContinuousFunctionalCalculus R A p
-closed_embedding_continuous_functional_calculus {R} {p} = record {
-  to_continuous_functional_calculus =
-      IsometricContinuousFunctionalCalculus-to_continuous_functional_calculus;
-  is_closed_embedding' = λ a.
-      let instance ia = ContinuousFunctionalCalculus-compact_space_spectrum {R = R} {p = p} a in
-      λ ha. Isometry.is_closed_embedding (Isometry.cfc_hom a ha);
-}
+pub from Membership use mem-fact as Membership-mem-fact
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ {p : A → Ω}
-    ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) (f : ↥ (spectrum 𝕜 a) →ᶜ 𝕜)
-    (ha : El (p a)) where
-  pub norm-cfc_hom :
-      ‖ ⟦ cfc_hom {R = 𝕜} {p = p} ha ⟧ f ‖
-      ≡ ‖ f ‖⟬ ContinuousMap.has_norm
-          ⦃cptα = ContinuousFunctionalCalculus-compact_space_spectrum {p = p} a⦄ ⟭
-  norm-cfc_hom =
-      let instance ia = ContinuousFunctionalCalculus-compact_space_spectrum {R = 𝕜} {p = p} a in
-      Isometry.norm-map_of_map-zero (Isometry.cfc_hom a ha)
-        (map-zero ⦃zhF = (RingHomClass.to_monoid_with_zero_hom_class).to_zero_hom_class⦄
-          (cfc_hom ha))
-        f
+pub mod NonUnitalContinuousFunctionalCalculus where
+  pub IsCompact-quasispectrum {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A)
+      → IsCompact (quasispectrum R a)
+  IsCompact-quasispectrum {p} a =
+      IsCompact.iff_CompactSpace.1
+        (NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {p = p} a)
 
-  pub nnnorm-cfc_hom :
-      ‖ ⟦ cfc_hom {R = 𝕜} {p = p} ha ⟧ f ‖₊
-      ≡ ‖ f ‖₊⟬ SeminormedAddGroup.to_nnnorm
-          ⦃gE = SeminormedAddCommGroup.to_seminormed_add_group
-            ⦃gE = ContinuousMap.seminormed_add_comm_group
-              ⦃cptα = ContinuousFunctionalCalculus-compact_space_spectrum {p = p} a⦄⦄⦄ ⟭
-  unfolding NnReal NnReal.mk nnnorm norm
-  nnnorm-cfc_hom = Subtype.ext norm-cfc_hom
+pub mod NonUnitalStarAlgHom where
+  pub ext_ContinuousMap {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ (a : A)
+      ⦃cptRa : CompactSpace (↥ (quasispectrum R a))⦄
+      (φ ψ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A) (hφ : Continuous ⟦ φ ⟧)
+      (hψ : Continuous ⟦ ψ ⟧)
+      (h : ⟦ φ ⟧ (ContinuousMapZero.id (quasispectrum R a))
+        ≡ ⟦ ψ ⟧ (ContinuousMapZero.id (quasispectrum R a)))
+      → φ ≡ ψ
+  ext_ContinuousMap {R} a φ ψ hφ hψ h =
+      ContinuousMapZero.UniqueHom.eq_of_Continuous_of_map-id (quasispectrum R a) φ ψ hφ hψ h
 
-pub mod IsGreatest where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ ⦃ntA : Nontrivial A⦄
-      {p : A → Ω} ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄ (f : 𝕜 → 𝕜) (a : A)
-      (hf : ContinuousOn f (spectrum 𝕜 a)) (ha : El (p a)) where
-    pub norm-cfc : IsGreatest ((λ x. ‖ f x ‖) '' spectrum 𝕜 a) ‖ cfc p f a ‖
-    unfolding DFunLike.coe Set Set.dom_restrict Set.image upper_bounds ◌∈ᵖ◌
-    norm-cfc =
-        obtain
-          (IsCompact.exists_IsGreatest
-            (IsCompact.image_of_ContinuousOn
-              (ContinuousFunctionalCalculus.IsCompact-spectrum {p = p} a) (ContinuousOn.norm hf))
-            (Set.Nonempty.image _ (ContinuousFunctionalCalculus.spectrum-Nonempty {p = p} a ha)))
-          λ x hx.
-            obtain {P = λ y. y ∈ spectrum 𝕜 a × ‖ f y ‖ ≡ x} (dec (IsGreatest.unfold hx).0)
-              λ y (hy, e).
-                let g = rw (← e) at hx in
-                let s =
-                  ContinuousMap.mk (Set.dom_restrict (spectrum 𝕜 a) f)
-                    (ContinuousOn.dom_restrict hf) in
-                let K = ContinuousFunctionalCalculus-compact_space_spectrum {p = p} a in
-                rw (cfc_apply _ _ ha hf, norm-cfc_hom a s ha,
-                    le_antisymm
-                      ((ContinuousMap.norm-le ⦃cptα = K⦄ s (norm_nonneg (f y))).1 λ (z, hz).
-                        dec ((IsGreatest.unfold g).1 ⬝ ‖ f z ‖ ⬝ in_ex z (in_and hz in_refl)))
-                      (ContinuousMap.norm-coe-le-norm ⦃cptα = K⦄ s (y, hy)))
-                  g
+-- The non-unital star algebra homomorphism underlying an instance of the continuous functional
+-- calculus for non-unital algebras; a version for continuous functions on the quasispectrum.
+--
+-- In this case, the user must supply the fact that `a` satisfies the predicate `p`.
+--
+-- While `NonUnitalContinuousFunctionalCalculus` is stated in terms of these homomorphisms, in
+-- practice the user should instead prefer `cfcₙ` over `cfcₙhom`.
+unfoldable pub cfcₙhom {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+    → (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A
+cfcₙhom ⦃nucfcR⦄ {a} ha = Exists.choose (nucfcR.exists_cfc_of_predicate' a ha)
 
-    pub nnnorm-cfc : IsGreatest ((λ x. ‖ f x ‖₊) '' spectrum 𝕜 a) ‖ cfc p f a ‖₊
-    nnnorm-cfc =
-        subst (λ S. IsGreatest S ‖ cfc p f a ‖₊)
-          (Set.image-image Real.to_nn_real (λ x. ‖ f x ‖) (spectrum 𝕜 a)
-            ∙ ap (λ g. g '' spectrum 𝕜 a) (fun_ext λ x. norm-to_nn_real {E = 𝕜}))
-          (subst (IsGreatest (Real.to_nn_real '' ((λ x. ‖ f x ‖) '' spectrum 𝕜 a)))
-            (norm-to_nn_real {E = A}) (Monotone.map-IsGreatest Real.to_nn_real-Monotone norm-cfc))
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a)) where
+  pub cfcₙhom-Continuous : Continuous ⟦ cfcₙhom {R = R} {p = p} ha ⟧
+  unfolding cfcₙhom
+  cfcₙhom-Continuous = dec (out_and (Exists.choose_spec (nucfcR.exists_cfc_of_predicate' a ha))).0
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ {p : A → Ω}
-    ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄ where
-  pub norm_apply_le-norm-cfc :
-      (f : 𝕜 → 𝕜) (a : A) {x : 𝕜} (hx : x ∈ spectrum 𝕜 a) (hf : ContinuousOn f (spectrum 𝕜 a))
+  pub cfcₙhom-Injective : Injective ⟦ cfcₙhom {R = R} {p = p} ha ⟧
+  unfolding cfcₙhom
+  cfcₙhom-Injective =
+      (out_and (out_and (Exists.choose_spec (nucfcR.exists_cfc_of_predicate' a ha))).1).0
+
+  pub cfcₙhom-id : ⟦ cfcₙhom {R = R} {p = p} ha ⟧ (ContinuousMapZero.id (quasispectrum R a)) ≡ a
+  unfolding ContinuousMapZero.id cfcₙhom
+  cfcₙhom-id =
+      out_eq
+        (out_and
+          (out_and (out_and (Exists.choose_spec (nucfcR.exists_cfc_of_predicate' a ha))).1).1).0
+
+  -- The **spectral mapping theorem** for the non-unital continuous functional calculus.
+  pub cfcₙhom-map-quasispectrum : (f : ↥ (quasispectrum R a) →ᶜ₀ R)
+      → quasispectrum R (⟦ cfcₙhom {R = R} {p = p} ha ⟧ f) ≡ Set.range ⟦ f ⟧
+  unfolding cfcₙhom
+  cfcₙhom-map-quasispectrum f = out_eq (
+      (out_and
+        (out_and
+          (out_and (out_and (Exists.choose_spec (nucfcR.exists_cfc_of_predicate' a ha))).1).1).1).0
+      ⬝ f)
+
+  pub cfcₙhom_predicate :
+      (f : ↥ (quasispectrum R a) →ᶜ₀ R) → El (p (⟦ cfcₙhom {R = R} {p = p} ha ⟧ f))
+  unfolding cfcₙhom
+  cfcₙhom_predicate f =
+      (out_and
+        (out_and
+          (out_and (out_and (Exists.choose_spec (nucfcR.exists_cfc_of_predicate' a ha))).1).1).1).1
+      ⬝ f
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+  mod _ ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
+      ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄
+      ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
+      ⦃scR : SMulCommClass R A A⦄ {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄
+      {a : A} (ha : El (p a)) where
+    pub cfcₙhom-eq_of_Continuous_of_map-id :
+        ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ (φ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A)
+        (hφ₁ : Continuous ⟦ φ ⟧) (hφ₂ : ⟦ φ ⟧ (ContinuousMapZero.id (quasispectrum R a)) ≡ a)
+        → cfcₙhom {p = p} ha ≡ φ
+    cfcₙhom-eq_of_Continuous_of_map-id φ hφ₁ hφ₂ =
+        NonUnitalStarAlgHom.ext_ContinuousMap a
+          ⦃cptRa = NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {p = p} a⦄
+          (cfcₙhom ha) φ (cfcₙhom-Continuous ha) hφ₁ (cfcₙhom-id ha ∙ sym hφ₂)
+
+    pub cfcₙhom-comp :
+        ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ (f : ↥ (quasispectrum R a) →ᶜ₀ R)
+        (f' : ↥ (quasispectrum R a) →ᶜ₀ ↥ (quasispectrum R (⟦ cfcₙhom {R = R} {p = p} ha ⟧ f)))
+        (hff' : (x : ↥ (quasispectrum R a)) → ⟦ f ⟧ x ≡ (⟦ f' ⟧ x).0)
+        (g : ↥ (quasispectrum R (⟦ cfcₙhom {R = R} {p = p} ha ⟧ f)) →ᶜ₀ R)
+        → ⟦ cfcₙhom {R = R} {p = p} ha ⟧ (ContinuousMapZero.comp g f')
+          ≡ ⟦ cfcₙhom {R = R} {p = p} (cfcₙhom_predicate {p = p} ha f) ⟧ g
+    unfolding ContinuousMap.const ContinuousMapZero.comp NonUnitalAlgHom.comp
+        NonUnitalStarAlgHom.comp NonUnitalStarAlgHom.fun_like-cast
+    cfcₙhom-comp f f' hff' g =
+        let c = cfcₙhom ha in
+        let spec_fa = quasispectrum R (⟦ c ⟧ f) in
+        let this =
+          Up.NonUnital.cfcₙhom-eq_of_Continuous_of_map-id (cfcₙhom_predicate {p = p} ha f)
+            (NonUnitalStarAlgHom.comp c (record {
+              to_non_unital_alg_hom = record {
+                to_distrib_mul_action_hom = record {
+                  to_mul_action_hom = record {
+                    to_fun = λ x. ContinuousMapZero.comp x f';
+                    map_smul'' = in_all₂ λ _ _. in_refl;
+                  };
+                  map_zero'' = in_refl;
+                  map_add'' = λ _ _. in_refl;
+                };
+                map_mul'' = λ _ _. in_refl;
+              };
+              map_star'' = λ _. in_refl;
+            }))
+            (Continuous.comp (cfcₙhom-Continuous {p = p} ha) (
+              Continuous.induced_rng.1 (
+                Continuous.comp (ContinuousMap.Continuous-precomp f'.to_continuous_map)
+                  Continuous.induced_dom)))
+            (ap (λ h. ⟦ c ⟧ h)
+              (ContinuousMapZero.ext λ (x : ↥ quasispectrum R a).
+                ContinuousMapZero.id-to_fun spec_fa (⟦ f' ⟧ x) ∙ sym (hff' x))) in
+        λ i. ⟦ sym this i ⟧ g
+
+    -- `cfcₙhom` bundled as a continuous linear map.
+    unfoldable pub cfcₙl : (↥ (quasispectrum R a) →ᶜ₀ R) →L⟨ R ⟩ A
+    unfolding DFunLike.coe
+    cfcₙl = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = ⟦ cfcₙhom ⦃nucfcR = nucfcR⦄ ha ⟧;
+          map_add'' = recode (
+              DistribMulActionHom.map-add'
+                (cfcₙhom ⦃nucfcR = nucfcR⦄ ha).to_distrib_mul_action_hom);
+        };
+        map_smul'' = enc (
+            map-smul {M = R} {X = ↥ quasispectrum R a →ᶜ₀ R} {Y = A}
+              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+              (cfcₙhom ⦃nucfcR = nucfcR⦄ ha));
+      };
+      cont' = cfcₙhom-Continuous ha;
+    }
+
+    pub cfcₙl_apply : (b : ↥ (quasispectrum R a) →ᶜ₀ R)
+        → ⟦ Up.NonUnital.cfcₙl {R = R} {p = p} ha ⟧ b ≡ ⟦ cfcₙhom {R = R} {p = p} ha ⟧ b
+    unfolding DFunLike.coe cfcₙl
+    cfcₙl_apply b = refl
+
+  -- This is the *continuous functional calculus* of an element `a : A` in a non-unital algebra
+  -- applied to bare functions. When either `a` does not satisfy the predicate `p` (i.e., `a` is not
+  -- `IsStarNormal`, `IsSelfAdjoint`, or `𝟘 ≤ a` when `R` is `ℂ`, `ℝ`, or `ℝ≥0`, respectively), or
+  -- when `f : R → R` is not continuous on the quasispectrum of `a` or `f 𝟘 ≢ 𝟘`, then `cfcₙ p f a`
+  -- returns the junk value `𝟘`.
+  --
+  -- This is the primary declaration intended for widespread use of the continuous functional
+  -- calculus for non-unital algebras, and all the API applies to this declaration. For more
+  -- information, see the module documentation for
+  -- `mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital`.
+  unfoldable pub cfcₙ :
+      (p : A → Ω) ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
+      ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃modRA : Module R A⦄
+      ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R)
+      → A
+      → A
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ p ⦃nucfcR⦄ f a =
+      dite (p a ∧ᵖ ContinuousOnᵖ f (quasispectrum R a) ∧ᵖ f 𝟘 ≡ᵖ 𝟘)
+        ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄⦄
+        (λ h. ⟦ cfcₙhom ⦃nucfcR = nucfcR⦄ (h ⬝₀) ⟧ (record {
+          to_continuous_map = record {
+            to_fun = Set.dom_restrict (quasispectrum R a) f;
+            continuous_to_fun' = ContinuousOn.dom_restrict (h ⬝₁ ⬝₀);
+          };
+          map_zero'' = h ⬝₁ ⬝₁;
+        }))
+        λ _. 𝟘
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) (a : A) where
+  pub cfcₙ_def :
+      cfcₙ p f a
+      ≡ dite
+          (p a ∧ᵖ ContinuousOnᵖ f (quasispectrum R a) ∧ᵖ f 𝟘 ≡ᵖ 𝟘)
+          ⦃h = And.decidable ⦃dp = classical⦄
+            ⦃dq = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄⦄
+          (λ h. ⟦ cfcₙhom {R = R} {p = p} (h ⬝₀) ⟧ (
+            ContinuousMapZero-mk
+              (ContinuousMap.mk
+                (Set.dom_restrict (quasispectrum R a) f)
+                (ContinuousOn.dom_restrict (h ⬝₁ ⬝₀)))
+              unfold DFunLike.coe Set.dom_restrict in h ⬝₁ ⬝₁))
+          λ _. 𝟘
+  unfolding cfcₙ
+  cfcₙ_def = refl
+
+  pub cfcₙ_apply : (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≐ 𝟘) (ha : El (p a))
+      → cfcₙ p f a
+        ≡ ⟦ cfcₙhom {R = R} {p = p} {a = a} ha ⟧ (record {
+          to_continuous_map = record {
+            to_fun = Set.dom_restrict (quasispectrum R a) f;
+            continuous_to_fun' = ContinuousOn.dom_restrict hf;
+          };
+          map_zero'' = unfold DFunLike.coe Set.dom_restrict in hf0;
+        })
+  cfcₙ_apply hf hf0 ha =
+      Up.NonUnital.cfcₙ_def f a
+      ∙ dite-eq_left
+          {h = And.decidable ⦃dp = classical⦄
+            ⦃dq = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄}
+          (in_and ha (in_and hf hf0))
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+  pub cfcₙ_apply_pi {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄
+      (f : ι → R → R) (a : A) (ha : El (p a))
+      (hf : (i : ι) → ContinuousOn (f i) (quasispectrum R a)) (hf0 : (i : ι) → f i 𝟘 ≡ 𝟘)
+      → Path
+          (ι → A)
+          (λ i. cfcₙ p (f i) a)
+          λ i. ⟦ cfcₙhom {R = R} {p = p} ha ⟧ (
+            ContinuousMapZero-mk
+              (ContinuousMap.mk
+                (Set.dom_restrict (quasispectrum R a) (f i))
+                (ContinuousOn.dom_restrict (hf i)))
+              unfold DFunLike.coe Set.dom_restrict in in_eq (hf0 i))
+  cfcₙ_apply_pi f a ha hf hf0 = fun_ext λ i. cfcₙ_apply (f i) a (hf i) (in_eq (hf0 i)) ha
+
+  pub cfcₙ_apply_of_not-and-and :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f : R → R} (a : A)
+      (ha : ¬ (El (p a) × (ContinuousOn f (quasispectrum R a) × f 𝟘 ≡ 𝟘)))
+      → cfcₙ p f a ≡ 𝟘
+  cfcₙ_apply_of_not-and-and {f} a ha =
+      cfcₙ_def f a
+      ∙ dite-eq_right
+          {h = And.decidable ⦃dp = Classical.prop_decidable _⦄
+            ⦃dq = And.decidable ⦃dp = Classical.prop_decidable _⦄
+              ⦃dq = Classical.prop_decidable _⦄⦄}
+          λ h. ha (dec h)
+
+  pub cfcₙ_apply_of_not_predicate :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f : R → R} (a : A)
+      (ha : ¬ El (p a))
+      → cfcₙ p f a ≡ 𝟘
+  cfcₙ_apply_of_not_predicate {f} a ha =
+      cfcₙ_def f a
+      ∙ dite-eq_right
+          {h = And.decidable ⦃dp = classical⦄
+            ⦃dq = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄}
+          λ x. ha (x ⬝₀)
+
+  pub cfcₙ_apply_of_not-ContinuousOn :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f : R → R} (a : A)
+      (hf : ¬ ContinuousOn f (quasispectrum R a))
+      → cfcₙ p f a ≡ 𝟘
+  cfcₙ_apply_of_not-ContinuousOn {f} a hf =
+      cfcₙ_def f a
+      ∙ dite-eq_right
+          {h = And.decidable ⦃dp = classical⦄
+            ⦃dq = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄}
+          λ h. hf (h ⬝₁ ⬝₀)
+
+  pub cfcₙ_apply_of_not-map-zero :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f : R → R} (a : A)
+      (hf : f 𝟘 ≢ 𝟘)
+      → cfcₙ p f a ≡ 𝟘
+  cfcₙ_apply_of_not-map-zero {f} a hf =
+      cfcₙ_def f a
+      ∙ dite-eq_right
+          {h = And.decidable ⦃dp = classical⦄
+            ⦃dq = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄}
+          λ h. hf (out_eq (h ⬝₁ ⬝₁))
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+  pub cfcₙhom-eq-cfcₙ-extend : {a : A} (g : R → R) (ha : El (p a)) (f : ↥ (quasispectrum R a) →ᶜ₀ R)
+      → ⟦ cfcₙhom {R = R} {p = p} ha ⟧ f ≡ cfcₙ p (Function.extend (λ a. a.0) ⟦ f ⟧ g) a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙhom-eq-cfcₙ-extend {a} g ha f =
+      let F = Function.extend (λ a. a.0) ⟦ f ⟧ g in
+      let i = Injective.extend_apply Subtype.val-Injective ⟦ f ⟧ g in
+      let e : ⟦ f ⟧ ≡ Set.dom_restrict (quasispectrum R a) F = fun_ext λ x. rw (i x) in
+      let hg : ContinuousOn F (quasispectrum R a) =
+        ContinuousOn.iff_Continuous-dom_restrict.1 (rw (← e) (map-Continuous f)) in
+      let hg0 : F 𝟘 ≡ 𝟘 = rw (i 𝟘) (map-zero {M = ↥ (quasispectrum R a)} f) in
+      rw (cfcₙ_apply _ _ hg (in_eq hg0) ha)
+        (ap ⟦ cfcₙhom {R = R} {p = p} ha ⟧ (ContinuousMapZero.ext (fun_ext⁻ e)))
+
+  pub cfcₙ-eq-cfcₙl :
+      {a : A} {f : R → R} (ha : El (p a)) (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≐ 𝟘)
+      → cfcₙ p f a
+        ≡ ⟦ cfcₙl {R = R} {p = p} ha ⟧ (
+            ContinuousMapZero-mk
+              (ContinuousMap.mk
+                (Set.dom_restrict (quasispectrum R a) f)
+                (ContinuousOn.dom_restrict hf))
+              unfold DFunLike.coe Set.dom_restrict in hf0)
+  cfcₙ-eq-cfcₙl {a} {f} ha hf hf0 = cfcₙ_apply f a hf hf0 ha ∙ sym (cfcₙl_apply ha _)
+
+  -- A version of `cfcₙ_apply` in terms of `ContinuousMapZero.mk_d`
+  pub cfcₙ_apply_mk_d : (f : R → R) (a : A) (ha : El (p a))
+      → cfcₙ p f a
+        ≡ ⟦ cfcₙhom {R = R} {p = p} ha ⟧
+            (ContinuousMapZero.mk_d (Set.dom_restrict (quasispectrum R a) f) 𝟘)
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ_apply_mk_d f a ha =
+      by_em (ContinuousOn f (quasispectrum R a))
+        (λ f_cont.
+          by_em (f 𝟘 ≡ 𝟘)
+            (λ f_zero. rw (cfcₙ_apply {R = R} {A = A} {p = p} _ _ f_cont (in_eq f_zero) ha,
+              ContinuousMapZero.mk_d_of_ContinuousOn f_cont (in_eq f_zero)))
+            λ f_zero. rw (cfcₙ_apply_of_not-map-zero _ f_zero,
+              ContinuousMapZero.mk_d_of_not-zero f_zero,
+              map-zero
+                ⦃zhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class
+                  {A = ↥ (quasispectrum R a) →ᶜ₀ R}).to_zero_hom_class⦄
+                (cfcₙhom ha)))
+        λ f_cont. rw (cfcₙ_apply_of_not-ContinuousOn {R = R} {A = A} {p = p} {f = f} _ f_cont,
+          ContinuousMapZero.mk_d_of_not-ContinuousOn f_cont,
+          map-zero
+            ⦃zhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class
+              {A = ↥ (quasispectrum R a) →ᶜ₀ R}).to_zero_hom_class⦄
+            (cfcₙhom ha))
+
+  -- A version of `cfcₙ-eq-cfcₙl` in terms of `ContinuousMapZero.mk_d`
+  pub cfcₙ-eq-cfcₙl-mk_d : (f : R → R) (a : A) (ha : El (p a))
+      → cfcₙ p f a
+        ≡ ⟦ cfcₙl {R = R} {p = p} ha ⟧
+            (ContinuousMapZero.mk_d (Set.dom_restrict (quasispectrum R a) f) 𝟘)
+  unfolding DFunLike.coe cfcₙl
+  cfcₙ-eq-cfcₙl-mk_d f a ha = Up.NonUnital.cfcₙ_apply_mk_d f a ha
+
+  pub cfcₙ_cases {μ} :
+      (P : A → Type μ) ⦃mP : (a : A) → Mere (P a)⦄ (a : A) (f : R → R) (h₀ : P 𝟘)
+      (haf : (hf : ContinuousOn f (quasispectrum R a))
+          (h0 : ⟦ ContinuousMap.mk
+                (Set.dom_restrict (quasispectrum R a) f)
+                (ContinuousOn.dom_restrict hf) ⟧
+              𝟘
+            ≡ 𝟘)
+          (ha : El (p a))
+        → P (
+            ⟦ cfcₙhom {R = R} {p = p} ha ⟧ (record {
+              to_continuous_map = record {
+                to_fun = Set.dom_restrict (quasispectrum R a) f;
+                continuous_to_fun' = ContinuousOn.dom_restrict hf;
+              };
+              map_zero'' = in_eq h0;
+            })))
+      → P (cfcₙ p f a)
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ_cases P a f h₀ haf =
+      by_em (El (p a))
+        (λ ha.
+          by_em (ContinuousOn f (quasispectrum R a))
+            (λ hf.
+              by_em (f 𝟘 ≡ 𝟘) (λ h0. rw (cfcₙ_apply f a hf (in_eq h0) ha) (haf hf h0 ha))
+                λ n. rw (cfcₙ_apply_of_not-map-zero {f = f} a n) h₀)
+            λ n. rw (cfcₙ_apply_of_not-ContinuousOn {f = f} a n) h₀)
+        λ n. rw (cfcₙ_apply_of_not_predicate {f = f} a n) h₀
+
+pub cfcₙ-Commute-cfcₙ {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f g : R → R) (a : A)
+    → Commute (cfcₙ p f a) (cfcₙ p g a)
+cfcₙ-Commute-cfcₙ {R} {A} {p} f g a =
+    cfcₙ_cases {p = p} (λ x. Commute x (cfcₙ p g a)) a f (Commute.zero_left _)
+      λ hf hf0 ha.
+        cfcₙ_cases {p = p}
+          (Commute (
+            ⟦ cfcₙhom {R = R} {A = A} {p = p} ha ⟧ (record {
+              to_continuous_map = record {
+                to_fun = Set.dom_restrict (quasispectrum R a) f;
+                continuous_to_fun' = ContinuousOn.dom_restrict hf;
+              };
+              map_zero'' = in_eq hf0;
+            })))
+          a g (Commute.zero_right _)
+          λ hg hg0 _. Commute.map (Commute.all _ _) (cfcₙhom {R = R} {A = A} {p = p} ha)
+
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A) (ha : El (p a)) where
+  pub cfcₙ-id : cfcₙ {R = R} p id a ≡ a
+  unfolding ContinuousMap.id ContinuousMap.restrict ContinuousMapZero.id DFunLike.coe
+      Set.dom_restrict
+  cfcₙ-id = rw (cfcₙ_apply id a (ContinuousOn.id' _) in_refl ha) (cfcₙhom-id ha)
+
+  pub cfcₙ-id' : cfcₙ p (λ (x : R). x) a ≡ a
+  cfcₙ-id' = simp Up.NonUnital.cfcₙ-id
+
+-- The **spectral mapping theorem** for the non-unital continuous functional calculus.
+pub cfcₙ-map-quasispectrum {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) (a : A)
+    (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+    → quasispectrum R (cfcₙ p f a) ≡ f '' quasispectrum R a
+unfolding DFunLike.coe Set.dom_restrict
+cfcₙ-map-quasispectrum f a hf hf0 ha =
+    rw (cfcₙ_apply f a hf (in_eq hf0) ha, cfcₙhom-map-quasispectrum ha) (Set.range-dom_restrict f _)
+
+pub cfcₙ_predicate_zero {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄
+    → El (p 𝟘)
+cfcₙ_predicate_zero R = search NonUnitalContinuousFunctionalCalculus.predicate_zero
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+  pub cfcₙ_predicate : (f : R → R) (a : A) → El (p (cfcₙ p f a))
+  cfcₙ_predicate f a =
+      cfcₙ_cases (λ x. El (p x)) a f (cfcₙ_predicate_zero R {p = p})
+        λ _ _ ha. cfcₙhom_predicate {p = p} ha _
+
+  pub cfcₙ_congr :
+      {f g : R → R} {a : A} (hfg : EqOn f g (quasispectrum R a)) → cfcₙ p f a ≡ cfcₙ p g a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ_congr {f} {g} {a} hfg =
+      by_em (El (p a))
+        (λ ha.
+          by_em (ContinuousOn g (quasispectrum R a))
+            (λ hg.
+              by_em (g 𝟘 ≡ 𝟘)
+                (λ hg0.
+                  rw
+                    (cfcₙ_apply f a (ContinuousOn.congr hg hfg)
+                        (in_eq (EqOn.unfold hfg 𝟘 (quasispectrum-zero-mem R a) ∙ hg0)) ha,
+                      cfcₙ_apply g a hg (in_eq hg0) ha)
+                    (ap (λ z. ⟦ cfcₙhom {R = R} {A = A} {p = p} ha ⟧ z)
+                      (ContinuousMapZero.ext λ x. EqOn.unfold hfg x.0 x.1)))
+                λ n.
+                  rw
+                    (cfcₙ_apply_of_not-map-zero {f = f} a
+                        λ h. n (sym (EqOn.unfold hfg 𝟘 (quasispectrum-zero-mem R a)) ∙ h),
+                      cfcₙ_apply_of_not-map-zero {f = g} a n))
+            λ n.
+              rw
+                (cfcₙ_apply_of_not-ContinuousOn {f = f} a
+                    λ hf. n (ContinuousOn.congr hf (EqOn.symm hfg)),
+                  cfcₙ_apply_of_not-ContinuousOn {f = g} a n))
+        λ n. rw (cfcₙ_apply_of_not_predicate {f = f} a n, cfcₙ_apply_of_not_predicate {f = g} a n)
+
+-- A version of `cfcₙ_congr` with an argument `a ≡ b`.
+pub cfcₙ_congr' {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f g : R → R} {a b : A} (hab : a ≡ b)
+    (hfg : (x : R) → x ∈ quasispectrum R b → f x ≡ g x)
+    → cfcₙ p f a ≡ cfcₙ p g b
+cfcₙ_congr' hab hfg = rw hab (cfcₙ_congr (EqOn.fold hfg))
+
+pub mod EqOn where
+  pub of_cfcₙ-eq-cfcₙ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f g : R → R} {a : A}
+      (h : cfcₙ p f a ≡ cfcₙ p g a) (ha : El (p a)) (hf : ContinuousOn f (quasispectrum R a))
+      (hf0 : f 𝟘 ≡ 𝟘) (hg : ContinuousOn g (quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+      → EqOn f g (quasispectrum R a)
+  unfolding DFunLike.coe Set.dom_restrict
+  of_cfcₙ-eq-cfcₙ {f} {g} {a} h ha hf hf0 hg hg0 =
+      let h' = rw (cfcₙ_apply f a hf (in_eq hf0) ha, cfcₙ_apply g a hg (in_eq hg0) ha) at h in
+      fold λ x hx. ap (λ F. ⟦ F ⟧ (x, hx)) (Injective.unfold (cfcₙhom-Injective ha) _ _ h')
+
+pub cfcₙ-eq-cfcₙ_iff_EqOn {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f g : R → R} {a : A} (ha : El (p a))
+    (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘)
+    (hg : ContinuousOn g (quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+    → cfcₙ p f a ≡ cfcₙ p g a ↔ EqOn f g (quasispectrum R a)
+cfcₙ-eq-cfcₙ_iff_EqOn ha hf hf0 hg hg0 = (λ h. EqOn.of_cfcₙ-eq-cfcₙ h ha hf hf0 hg hg0, cfcₙ_congr)
+
+pub cfcₙ-zero {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A)
+    → cfcₙ {R = R} p 𝟘 a ≡ 𝟘
+unfolding ContinuousMap.const Set.dom_restrict
+cfcₙ-zero R {A} {p} a =
+    by_em (El (p a))
+      (λ ha. rw (cfcₙ_apply {R = R} 𝟘 _ (Continuous.continuous_on Continuous.zero) in_refl ha) (
+        map-zero
+          ⦃zhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class {R = R}
+            {A = ↥ (quasispectrum R a) →ᶜ₀ R} {B = A}).to_zero_hom_class⦄
+          (cfcₙhom {p = p} {a = a} ha)))
+      (cfcₙ_apply_of_not_predicate a)
+
+pub cfcₙ-const-zero {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A)
+    → cfcₙ p (λ (_ : R). 𝟘) a ≡ 𝟘
+cfcₙ-const-zero R a = cfcₙ-zero _ _
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+  pub cfcₙ-mul :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f g : R → R) (a : A)
+      (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘)
+      (hg : ContinuousOn g (quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+      → cfcₙ p (λ (x : R). f x * g x) a ≡ cfcₙ p f a * cfcₙ p g a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ-mul {p} f g a hf hf0 hg hg0 =
+      by_em (El (p a))
+        (λ ha.
+          let h0 : f 𝟘 * g 𝟘 ≡ 𝟘 = rw (hf0, hg0, mul-zero (𝟘 {α = R})) in
+          cfcₙ_apply {p = p} (λ x. f x * g x) a (ContinuousOn.fun-mul hf hg) (in_eq h0) ha
+          ∙ map-mul
+              ⦃mhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class {R = R}
+                {A = ↥ (quasispectrum R a) →ᶜ₀ R} {B = A}).to_mul_hom_class⦄
+              (cfcₙhom ha) _ _
+          ∙ sym (
+              ap₂ ◌*◌ (cfcₙ_apply {p = p} f a hf (in_eq hf0) ha)
+                (cfcₙ_apply {p = p} g a hg (in_eq hg0) ha)))
+        λ ha. simp (cfcₙ_apply_of_not_predicate {p = p} _ ha, mul-zero {M₀ = A} _)
+
+  pub cfcₙ-add :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f g : R → R) (a : A)
+      (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘)
+      (hg : ContinuousOn g (quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+      → cfcₙ p (λ (x : R). f x + g x) a ≡ cfcₙ p f a + cfcₙ p g a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ-add {p} f g a hf hf0 hg hg0 =
+      by_em (El (p a))
+        (λ ha.
+          let h0 : f 𝟘 + g 𝟘 ≡ 𝟘 = rw (hf0, hg0, add-zero {M = R} 𝟘) in
+          cfcₙ_apply {p = p} (λ x. f x + g x) a (ContinuousOn.fun-add hf hg) (in_eq h0) ha
+          ∙ map-add
+              ⦃ahF = (NonUnitalAlgHomClass.linear_map_class
+                ⦃nuahF = NonUnitalStarAlgHom.non_unital_alg_hom_class {R = R}
+                  {A = ↥ (quasispectrum R a) →ᶜ₀ R} {B = A}⦄).to_add_hom_class⦄
+              (cfcₙhom ha) _ _
+          ∙ sym (
+              ap₂ ◌+◌ (cfcₙ_apply {p = p} f a hf (in_eq hf0) ha)
+                (cfcₙ_apply {p = p} g a hg (in_eq hg0) ha)))
+        λ ha. simp (cfcₙ_apply_of_not_predicate {p = p} _ ha, add-zero {M = A} _)
+
+  pub cfcₙ-sum {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄
+      (f : ι → R → R) (a : A) (s : Finset ι)
+      (hf : (i : ι) → i ∈ s → ContinuousOn (f i) (quasispectrum R a))
+      (hf0 : (i : ι) → i ∈ s → f i 𝟘 ≡ 𝟘)
+      → cfcₙ p (∑∈ s f) a ≡ ∑∈ s λ i. cfcₙ p (f i) a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ-sum {p} f a s hf hf0 =
+      by_em (El (p a))
+        (λ ha.
+          let hsum : ∑∈ s f ≡ (λ z. ∑∈ s λ i. f i z) = fun_ext λ x. rw (Finset.sum_apply x s f) in
+          let hf' : ContinuousOn (∑ λ (i : ↥ s). f i.0) (quasispectrum R a) =
+            rw (Finset.sum-coe-sort s f, hsum) (ContinuousOn.finset_sum s hf) in
+          rw (← Finset.sum-coe-sort s f, ← Finset.sum-coe-sort s λ i. cfcₙ p (f i) a,
+              cfcₙ_apply_pi {p = p} (λ (i : ↥ s). f i.0) a ha (λ (i, hi). hf i (dec hi))
+                λ i. hf0 i.0 (SetLike.coe-mem i),
+              ← map-sum {ι = ↥ s}
+                ⦃amhG = (NonUnitalStarAlgHom.non_unital_alg_hom_class {R = R}
+                  {A = ↥ (quasispectrum R a) →ᶜ₀ R} {B = A}).to_add_monoid_hom_class⦄,
+              cfcₙ_apply {R = R} {A = A} {p = p} (∑ λ (i : ↥ s). f i.0) _ hf'
+                (in_eq (
+                  simp (Finset.sum_apply {ι = ↥ s} {α = R} {M = λ _. R} _,
+                    λ (x : ↥ s). hf0 x.0 (SetLike.coe-mem x), Finset.sum-const-zero)))
+                ha)
+            (ap ⟦ cfcₙhom {R = R} {p = p} {a = a} ha ⟧ (
+              ContinuousMapZero.ext λ _. simp (Finset.sum_apply {ι = ↥ s} {α = R} {M = λ _. R} _,
+                ContinuousMapZero.coe-sum,
+                Finset.sum_apply {ι = ↥ s} {α = ↥ (quasispectrum R a)} {M = λ _. R} _))))
+        λ ha. simp (cfcₙ_congr' {p = p} (refl {a = a}) λ (x : R) _. Finset.sum_apply x s f,
+          cfcₙ_apply_of_not_predicate {p = p} _ ha, Finset.sum-const-zero)
+
+  pub cfcₙ-sum-univ {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : ι → R → R) (a : A)
+      (hf : (i : ι) → ContinuousOn (f i) (quasispectrum R a)) (hf0 : (i : ι) → f i 𝟘 ≡ 𝟘)
+      → cfcₙ p (∑ f) a ≡ ∑ λ (i : ι). cfcₙ p (f i) a
+  cfcₙ-sum-univ f a hf hf0 = Up.NonUnital.cfcₙ-sum f a Finset.univ (λ i _. hf i) λ i _. hf0 i
+
+  pub cfcₙ-smul {μ} :
+      {S : Type μ} ⦃cS : Coded S⦄ ⦃smzSR : SMulZeroClass S R⦄ ⦃ccsmSR : ContinuousConstSMul S R⦄
+      ⦃smzSA : SMulZeroClass S A⦄ ⦃stS : IsScalarTower S R A⦄ ⦃stS' : IsScalarTower S R (R → R)⦄
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (s : S) (f : R → R) (a : A)
+      (hf : ContinuousOn f (quasispectrum R a)) (h0 : f 𝟘 ≡ 𝟘)
+      → cfcₙ p (λ (x : R). s • f x) a ≡ s • cfcₙ p f a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ-smul {S} {p} s f a hf h0 =
+      by_em (El (p a))
+        (λ ha.
+          rw (← smul-one-smul R s (cfcₙ p f a), cfcₙ_apply f a hf (in_eq h0) ha,
+              ← map-smul
+                ⦃mahF = (NonUnitalAlgHomClass.linear_map_class
+                  ⦃nuahF = NonUnitalStarAlgHom.non_unital_alg_hom_class⦄).to_mul_action_semi_hom_class⦄
+                (cfcₙhom {R = R} {p = p} ha) (s • 𝟙),
+              cfcₙ_apply (λ x. s • f x) a (ContinuousOn.fun-const-smul hf s)
+                (rw h0 (in_eq (smul-zero s))) ha)
+            (ap (λ z. ⟦ cfcₙhom {R = R} {p = p} ha ⟧ z)
+              (ContinuousMapZero.ext λ x. fun_ext⁻ (sym (smul-one-smul R s f)) x.0)))
+        λ ha. rw (cfcₙ_apply_of_not_predicate {p = p} {f = λ x. s • f x} a ha,
+          cfcₙ_apply_of_not_predicate {p = p} a ha, smul-zero {M = S} {A = A})
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+  pub cfcₙ-const-mul :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (r : R) (f : R → R) (a : A)
+      (hf : ContinuousOn f (quasispectrum R a)) (h0 : f 𝟘 ≡ 𝟘)
+      → cfcₙ p (λ (x : R). r * f x) a ≡ r • cfcₙ p f a
+  cfcₙ-const-mul r f a hf h0 = cfcₙ-smul r f a hf h0
+
+  pub cfcₙ-star :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) (a : A)
+      → cfcₙ p (λ (x : R). star (f x)) a ≡ star (cfcₙ p f a)
+  unfolding DFunLike.coe Set.dom_restrict star_continuous_map
+  cfcₙ-star {p} ⦃nucfcR⦄ f a =
+      by_em (El (p a))
+        (λ ha.
+          by_em (ContinuousOn f (quasispectrum R a))
+            (λ hf.
+              by_em (f 𝟘 ≡ 𝟘)
+                (λ h0.
+                  cfcₙ_apply (λ x. star (f x)) a (ContinuousOn.star hf)
+                    (in_eq (simp (h0, the (star-zero R)))) ha
+                  ∙ ap ⟦ cfcₙhom ⦃nucfcR = nucfcR⦄ ha ⟧ (ContinuousMapZero.ext λ _. refl)
+                  ∙ map-star {R = ↥ (quasispectrum R a) →ᶜ₀ R} (cfcₙhom ⦃nucfcR = nucfcR⦄ ha) _
+                  ∙ ap star (sym (cfcₙ_apply f a hf (in_eq h0) ha)))
+                λ n.
+                  cfcₙ_apply_of_not-map-zero a (λ e. n (rw (star-star, star-zero R) at (ap star e)))
+                  ∙ sym (star-zero A)
+                  ∙ ap star (sym (cfcₙ_apply_of_not-map-zero a n)))
+            λ n.
+              cfcₙ_apply_of_not-ContinuousOn a (λ h. n (simp star-star at (ContinuousOn.star h)))
+              ∙ sym (star-zero A)
+              ∙ ap star (sym (cfcₙ_apply_of_not-ContinuousOn a n)))
+        λ ha.
+          cfcₙ_apply_of_not_predicate a ha
+          ∙ sym (star-zero A)
+          ∙ ap star (sym (cfcₙ_apply_of_not_predicate a ha))
+
+  pub cfcₙ-smul-id {μ} :
+      {S : Type μ} ⦃cS : Coded S⦄ ⦃smzSR : SMulZeroClass S R⦄ ⦃ccsmSR : ContinuousConstSMul S R⦄
+      ⦃smzSA : SMulZeroClass S A⦄ ⦃stS : IsScalarTower S R A⦄ ⦃stS' : IsScalarTower S R (R → R)⦄
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (s : S) (a : A)
       (ha : El (p a))
-      → ‖ f x ‖ ≤ ‖ cfc p f a ‖
-  unfolding Set.Unwrapᵖ Set.image upper_bounds ◌∈ᵖ◌
-  norm_apply_le-norm-cfc f a {x} hx hf ha =
-      or_elim (Subsingleton.or-Nontrivial A)
-        (λ h.
-          absurd ((Set.mem-empty_iff_false x).0 (rw (spectrum-of_Subsingleton ⦃ssA = h⦄ a) at hx)))
-        λ h.
-          (IsGreatest.unfold (IsGreatest.norm-cfc ⦃ntA = h⦄ f a hf ha)).1
-          ⬝ ‖ f x ‖
-          ⬝ in_ex x (in_and hx in_refl)
+      → cfcₙ p (λ (x : R). s • x) a ≡ s • a
+  cfcₙ-smul-id s a ha = rw (cfcₙ-smul s (λ x. x) a (ContinuousOn.id' _) refl, cfcₙ-id' R a ha)
 
-  pub nnnorm_apply_le-nnnorm-cfc :
-      (f : 𝕜 → 𝕜) (a : A) {x : 𝕜} (hx : x ∈ spectrum 𝕜 a) (hf : ContinuousOn f (spectrum 𝕜 a))
-      (ha : El (p a))
-      → ‖ f x ‖₊ ≤ ‖ cfc p f a ‖₊
-  unfolding NnReal NnReal.mk ◌≤ᵖ◌ nnnorm norm
-  nnnorm_apply_le-nnnorm-cfc f a hx hf ha = norm_apply_le-norm-cfc f a hx hf ha
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+  pub cfcₙ-const-mul-id : (r : R) (a : A) (ha : El (p a)) → cfcₙ p (λ (x : R). r * x) a ≡ r • a
+  cfcₙ-const-mul-id r a ha = cfcₙ-smul-id r a ha
 
-  pub norm-cfc-le :
-      {f : 𝕜 → 𝕜} {a : A} {c : ℝ} (hc : 𝟘 ≤ c) (h : (x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖ ≤ c)
-      → ‖ cfc p f a ‖ ≤ c
-  unfolding Set.Unwrapᵖ Set.image upper_bounds ◌∈ᵖ◌
-  norm-cfc-le {f} {a} {c} hc h =
-      or_elim (Subsingleton.or-Nontrivial A)
-        (λ s. rw (Subsingleton.elim ⦃h = s⦄ (cfc p f a) 𝟘, norm-zero {E = A}) hc)
-        λ n.
-          cfc_cases {p = p} (λ x. ‖ x ‖ ≤ c) a f (rw (norm-zero {E = A}) hc)
-            λ hf ha.
-              let g : ‖ cfc p f a ‖ ≤ c =
-                (IsLub.le_iff (IsGreatest.is_lub
-                      (IsGreatest.norm-cfc ⦃ntA = n⦄ {p = p} f a hf ha))).1
-                  (in_all₂ λ y m.
-                    obtain {P = λ x. x ∈ spectrum 𝕜 a × ‖ f x ‖ ≡ y} (dec m)
-                      λ x (hx, e). rw (← e) (h x hx)) in
-              rw (cfc_apply {p = p} f a ha hf) at g
+  pub cfcₙ-star-id : (a : A) (ha : El (p a)) → cfcₙ p (λ (x : R). star x) a ≡ star a
+  cfcₙ-star-id a ha = rw (cfcₙ-star (λ x. x) a, cfcₙ-id' R a ha)
 
-  pub norm-cfc-le_iff :
-      (f : 𝕜 → 𝕜) (a : A) {c : ℝ} (hc : 𝟘 ≤ c) (hf : ContinuousOn f (spectrum 𝕜 a)) (ha : El (p a))
-      → ‖ cfc p f a ‖ ≤ c ↔ ((x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖ ≤ c)
-  norm-cfc-le_iff f a hc hf ha =
-      (λ h x hx. le_trans (norm_apply_le-norm-cfc f a hx hf ha) h, norm-cfc-le hc)
+pub range-cfcₙ-eq-range-cfcₙhom {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+    → Set.range (λ (x : R → R). cfcₙ p x a)
+      ≡ ⟦ NonUnitalStarAlgHom.range (cfcₙhom {R = R} {p = p} ha) ⟧
+unfolding DFunLike.coe NonUnitalAlgHom.range NonUnitalAlgHomClass.to_non_unital_alg_hom
+    NonUnitalRingHom.srange NonUnitalRingHomClass.to_non_unital_ring_hom NonUnitalStarAlgHom.range
+    NonUnitalSubsemiring.copy Set Set.range SetLike.coe ◌∈ᵖ◌
+range-cfcₙ-eq-range-cfcₙhom R {A} ⦃nucfcR⦄ {a} ha =
+    let r = NonUnitalStarAlgHom.range (cfcₙhom ⦃nucfcR = nucfcR⦄ ha) in
+    Set.ext λ x.
+      (λ a'. obtain (out_ex a') λ f h.
+          subst (λ (x : A). x ∈ ⟦ r ⟧) (dec h)
+            (cfcₙ_cases (λ (y : A). y ∈ ⟦ r ⟧) a f (zero-mem {M = A} r)
+              λ hf hf₀ _.
+                in_ex
+                  (record {
+                    to_continuous_map = record {
+                      to_fun = Set.dom_restrict (quasispectrum R a) f;
+                      continuous_to_fun' = ContinuousOn.dom_restrict hf;
+                    };
+                    map_zero'' = in_eq hf₀;
+                  })
+                  in_refl),
+        λ a'. obtain (out_ex a') λ f h. rw (← out_eq h) (
+          dec (
+            in_ex (Function.extend (λ a. a.0) ⟦ f ⟧ 𝟘)
+              (in_eq (sym (cfcₙhom-eq-cfcₙ-extend 𝟘 ha f))))))
 
-  pub norm-cfc-lt :
-      {f : 𝕜 → 𝕜} {a : A} {c : ℝ} (hc : 𝟘 < c) (h : (x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖ < c)
-      → ‖ cfc p f a ‖ < c
-  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-  norm-cfc-lt {f} {a} {c} hc h =
-      or_elim (Subsingleton.or-Nontrivial A)
-        (λ s. rw (Subsingleton.elim ⦃h = s⦄ (cfc p f a) 𝟘, norm-zero {E = A}) hc)
-        λ n.
-          cfc_cases {p = p} (λ x. ‖ x ‖ < c) a f (rw (norm-zero {E = A}) hc)
-            λ hf ha.
-              let g : ‖ cfc p f a ‖ < c =
-                (IsGreatest.lt_iff (IsGreatest.norm-cfc ⦃ntA = n⦄ {p = p} f a hf ha)).1 λ y m.
-                  obtain {P = λ x. x ∈ spectrum 𝕜 a × ‖ f x ‖ ≡ y} (dec m)
-                    λ x (hx, e). rw (← e) (h x hx) in
-              rw (cfc_apply {p = p} f a ha hf) at g
+pub cfcₙ-comp {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+    ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (g f : R → R) (a : A)
+    (hg : ContinuousOn g (f '' quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+    (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+    → cfcₙ p (g ∘ f) a ≡ cfcₙ p g (cfcₙ p f a)
+unfolding ContinuousMapZero.comp DFunLike.coe Set Set.cod_restrict Set.dom_restrict Set.image ◌∈ᵖ◌
+cfcₙ-comp {R} {p} ⦃nucfcR⦄ g f a hg hg0 hf hf0 ha =
+    let s = quasispectrum R a in
+    let φ = cfcₙhom ⦃nucfcR = nucfcR⦄ ha in
+    let k : ↥ s →ᶜ₀ R = record {
+      to_continuous_map = record {
+        to_fun = Set.dom_restrict s f;
+        continuous_to_fun' = ContinuousOn.dom_restrict hf;
+      };
+      map_zero'' = in_eq hf0;
+    } in
+    let t = quasispectrum R (⟦ φ ⟧ k) in
+    let e : t ≡ f '' s =
+      rw (cfcₙhom-map-quasispectrum ha) (Set.ext λ _. iff_by (simp (Set.range-dom_restrict f s))) in
+    let m : (x : ↥ s) → f x.0 ∈ t =
+      λ x. rw e (dec (in_ex x.0 (simp (Subtype.coe_propᵖ, eq_self, and_self, logic) tt))) in
+    let k₂ : ↥ s →ᶜ₀ ↥ t = record {
+      to_continuous_map = record {
+        to_fun = Set.cod_restrict (Set.dom_restrict s f) t m;
+        continuous_to_fun' = Continuous.cod_restrict (ContinuousOn.dom_restrict hf) m;
+      };
+      map_zero'' = in_eq (Subtype.ext hf0);
+    } in
+    let g' : ↥ t →ᶜ₀ R = record {
+      to_continuous_map = record {
+        to_fun = Set.dom_restrict t g;
+        continuous_to_fun' = ContinuousOn.dom_restrict (rw e hg);
+      };
+      map_zero'' = in_eq hg0;
+    } in
+    cfcₙ_apply (g ∘ f) a (ContinuousOn.comp hg hf (MapsTo.image f s)) (in_eq (simp (hf0, hg0))) ha
+    ∙ cfcₙhom-comp ha k k₂ (λ _. refl) g'
+    ∙ sym (cfcₙ_apply g (⟦ φ ⟧ k) (rw e hg) (in_eq hg0) (cfcₙhom_predicate ⦃nucfcR = nucfcR⦄ ha k))
+    ∙ ap (cfcₙ p g) (sym (cfcₙ_apply f a hf (in_eq hf0) ha))
 
-  pub norm-cfc-lt_iff :
-      (f : 𝕜 → 𝕜) (a : A) {c : ℝ} (hc : 𝟘 < c) (hf : ContinuousOn f (spectrum 𝕜 a)) (ha : El (p a))
-      → ‖ cfc p f a ‖ < c ↔ ((x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖ < c)
-  norm-cfc-lt_iff f a hc hf ha =
-      (λ h x hx. lt_of_le_of_lt (norm_apply_le-norm-cfc f a hx hf ha) h, norm-cfc-lt hc)
+pub cfcₙ-comp' {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+    ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (g f : R → R) (a : A)
+    (hg : ContinuousOn g (f '' quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+    (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+    → cfcₙ p (λ (x : R). g (f x)) a ≡ cfcₙ p g (cfcₙ p f a)
+cfcₙ-comp' g f a hg hg0 hf hf0 ha = cfcₙ-comp g f a hg hg0 hf hf0 ha
 
-  pub nnnorm-cfc-le : {f : 𝕜 → 𝕜} {a : A} (c : ℝ≥0) (h : (x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖₊ ≤ c)
-      → ‖ cfc p f a ‖₊ ≤ c
-  unfolding NnReal NnReal.mk ◌≤ᵖ◌ nnnorm norm
-  nnnorm-cfc-le c h = norm-cfc-le c.1 h
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+  pub cfcₙ-comp-smul {μ} :
+      ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃smzSR : SMulZeroClass S R⦄ ⦃ccsmSR : ContinuousConstSMul S R⦄ ⦃smzSA : SMulZeroClass S A⦄
+      ⦃stS : IsScalarTower S R A⦄ ⦃stS' : IsScalarTower S R (R → R)⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (s : S) (f : R → R) (a : A)
+      (hf : ContinuousOn f ((s •◌) '' quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+      → cfcₙ p (λ (x : R). f (s • x)) a ≡ cfcₙ p f (s • a)
+  cfcₙ-comp-smul s f a hf hf0 ha =
+      rw
+        (cfcₙ-comp' f (λ x. s • x) a hf hf0 (ContinuousOn.fun-const-smul (ContinuousOn.id' _) s)
+            (smul-zero s) ha,
+          cfcₙ-smul-id s a ha)
 
-  pub nnnorm-cfc-le_iff :
-      (f : 𝕜 → 𝕜) (a : A) (c : ℝ≥0) (hf : ContinuousOn f (spectrum 𝕜 a)) (ha : El (p a))
-      → ‖ cfc p f a ‖₊ ≤ c ↔ ((x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖₊ ≤ c)
-  unfolding NnReal NnReal.mk ◌≤ᵖ◌ nnnorm norm
-  nnnorm-cfc-le_iff f a c hf ha = norm-cfc-le_iff f a (Subtype.property c) hf ha
+  pub cfcₙ-comp-const-mul :
+      ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (r : R) (f : R → R) (a : A)
+      (hf : ContinuousOn f ((r *◌) '' quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+      → cfcₙ p (λ (x : R). f (r * x)) a ≡ cfcₙ p f (r • a)
+  cfcₙ-comp-const-mul r f a hf hf0 ha =
+      rw
+        (cfcₙ-comp' f (r *◌) a hf hf0 (ContinuousOn.const-mul (ContinuousOn.id' _) r) (mul-zero r)
+            ha,
+          cfcₙ-const-mul-id r a ha)
 
-  pub nnnorm-cfc-lt :
-      {f : 𝕜 → 𝕜} {a : A} {c : ℝ≥0} (hc : 𝟘 < c) (h : (x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖₊ < c)
-      → ‖ cfc p f a ‖₊ < c
-  unfolding NnReal NnReal.mk ◌<ᵖ◌ nnnorm norm
-  nnnorm-cfc-lt hc h = norm-cfc-lt hc h
-
-  pub nnnorm-cfc-lt_iff :
-      (f : 𝕜 → 𝕜) (a : A) {c : ℝ≥0} (hc : 𝟘 < c) (hf : ContinuousOn f (spectrum 𝕜 a))
-      (ha : El (p a))
-      → ‖ cfc p f a ‖₊ < c ↔ ((x : 𝕜) → x ∈ spectrum 𝕜 a → ‖ f x ‖₊ < c)
-  unfolding NnReal NnReal.mk ◌<ᵖ◌ nnnorm norm
-  nnnorm-cfc-lt_iff f a hc hf ha = norm-cfc-lt_iff f a hc hf ha
-
-pub mod IsometricContinuousFunctionalCalculus where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ where
-    pub IsGreatest-norm-spectrum :
-        ⦃ntA : Nontrivial A⦄ {p : A → Ω} ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄
-        (a : A) (ha : El (p a))
-        → IsGreatest ((λ x. ‖ x ‖) '' spectrum 𝕜 a) ‖ a ‖
-    IsGreatest-norm-spectrum {p} a ha =
-        rw (cfc-id' 𝕜 a ha) at
-          (IsGreatest.norm-cfc {𝕜 = 𝕜} {p = p} (λ x. x) a (ContinuousOn.id' _) ha)
-
-    pub norm-spectrum-le :
-        {p : A → Ω} ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) {x : 𝕜}
-        (hx : x ∈ spectrum 𝕜 a) (ha : El (p a))
-        → ‖ x ‖ ≤ ‖ a ‖
-    norm-spectrum-le {p} a {x} hx ha =
-        rw (cfc-id' 𝕜 a ha) at
-          (norm_apply_le-norm-cfc {p = p} (λ x. x) a hx (ContinuousOn.id' _) ha)
-
-    pub IsGreatest-nnnorm-spectrum :
-        ⦃ntA : Nontrivial A⦄ {p : A → Ω} ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄
-        (a : A) (ha : El (p a))
-        → IsGreatest ((λ x. ‖ x ‖₊) '' spectrum 𝕜 a) ‖ a ‖₊
-    IsGreatest-nnnorm-spectrum {p} a ha =
-        rw (cfc-id' 𝕜 a ha) at
-          (IsGreatest.nnnorm-cfc {𝕜 = 𝕜} {p = p} (λ x. x) a (ContinuousOn.id' _) ha)
-
-    pub nnnorm-spectrum-le :
-        {p : A → Ω} ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) {x : 𝕜}
-        (hx : x ∈ spectrum 𝕜 a) (ha : El (p a))
-        → ‖ x ‖₊ ≤ ‖ a ‖₊
-    nnnorm-spectrum-le {p} a {x} hx ha =
-        rw (cfc-id' 𝕜 a ha) at
-          (nnnorm_apply_le-nnnorm-cfc {p = p} (λ x. x) a hx (ContinuousOn.id' _) ha)
+  pub cfcₙ-comp-star :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) (a : A)
+      ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ (hf : ContinuousOn f (star '' quasispectrum R a))
+      (hf0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+      → cfcₙ p (λ (x : R). f (star x)) a ≡ cfcₙ p f (star a)
+  cfcₙ-comp-star f a hf hf0 ha =
+      rw (cfcₙ-comp' f star a hf hf0 (ContinuousOn.star (ContinuousOn.id' _)) (star-zero R) ha,
+        cfcₙ-star-id a ha)
 
 pub mod Cfc where
-  pub norm-pow {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃rA : NormedRing A⦄
-      ⦃rA' : StarRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ {p : A → Ω}
-      ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) (n : ℕ) (hn : n ≢ 0)
-      (ha : El (p a))
-      → ‖ a ^ n ‖ ≡ ‖ a ‖ ^ n
-  unfolding Set Set.image ◌∈ᵖ◌
-  norm-pow 𝕜 {A} {p} ⦃icfc𝕜⦄ a n hn ha =
-      or_elim (Subsingleton.or-Nontrivial A)
-        (λ h. simp (Subsingleton.elim ⦃h = h⦄ a 𝟘, zero-pow {M₀ = A} hn, the (norm-zero {E = A}),
-          zero-pow {M₀ = ℝ} hn))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+    pub eq-zero_of_quasispectrum-eq-zero :
+        (a : A) (h_spec : quasispectrum R a ⊆ ｛ 𝟘 ｝ˢ) (ha : El (p a)) → a ≡ 𝟘
+    eq-zero_of_quasispectrum-eq-zero a h_spec ha =
+        sym (cfcₙ-id' R a ha)
+        ∙ cfcₙ_congr (EqOn.fold (Set.subset-singleton_iff.0 h_spec))
+        ∙ cfcₙ-const-zero R {p = p} a
+
+    pub quasispectrum-zero-eq : quasispectrum R {A = A} 𝟘 ≡ ｛ 𝟘 ｝ˢ
+    quasispectrum-zero-eq = Set.eq-singleton_iff_unique_mem.1 (quasispectrum-zero-mem R 𝟘,
+        λ x hx.
+          obtain
+            ((Set.mem-image _ _ x).0 (
+              rw (← cfcₙ-zero R {p = p} 𝟘,
+                  cfcₙ-map-quasispectrum 𝟘 _ (Continuous.continuous_on Continuous.zero) refl
+                    (cfcₙ_predicate_zero R {p = p}))
+                at hx))
+            λ y h. sym h.1)
+
+pub cfcₙ_apply_zero {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f : R → R}
+    → cfcₙ p f 𝟘 ≡ 𝟘
+cfcₙ_apply_zero {R} {A} {p} {f} =
+    by_em (f 𝟘 ≡ 𝟘)
+      (λ hf0.
+        cfcₙ_congr' {p = p} refl (λ x hx.
+          rw
+            (Set.mem-singleton_iff.0 (rw (Cfc.quasispectrum-zero-eq {R = R} {A = A} {p = p}) at hx))
+            hf0)
+        ∙ cfcₙ-zero R 𝟘)
+      (cfcₙ_apply_of_not-map-zero 𝟘)
+
+pub mod IsStarNormal where
+  instance pub cfcₙ_map {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) (a : A)
+      → IsStarNormal (cfcₙ p f a)
+  unfolding Commuteᵖ DFunLike.coe SemiconjByᵖ Set.dom_restrict
+  cfcₙ_map {R} {A} f a = mk (
+      cfcₙ_cases (λ x. El (Commuteᵖ (star x) x)) a f (Commute.zero_right (star 𝟘))
+        λ x x' x''.
+          let h0 : f 𝟘 ≡ 𝟘 = x' in
+          let z : star (f 𝟘) ≡ 𝟘 = ap star h0 ∙ star-zero R in
+          subst (λ y. El (Commuteᵖ (star y) y)) (cfcₙ_apply f a x (in_eq h0) x'')
+            (rw (← cfcₙ-star {R = R} {A = A},
+                ← cfcₙ-mul (λ x. star (f x)) f a (ContinuousOn.star x) z x h0,
+                ← cfcₙ-mul f (λ x. star (f x)) a x h0 (ContinuousOn.star x) z)
+              (in_eq (cfcₙ_congr' refl λ x _. mul_comm (star (f x)) (f x)))))
+
+pub from IsStarNormal use cfcₙ_map as IsStarNormal-cfcₙ_map
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+  pub mod IsSelfAdjoint where
+    pub cfcₙ :
+        ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A IsSelfAdjointᵖ⦄ {f : R → R} {a : A}
+        → IsSelfAdjoint (Up.NonUnital.cfcₙ IsSelfAdjointᵖ f a)
+    cfcₙ = grind cfcₙ_predicate
+
+  pub cfcₙ_nonneg_of_predicate :
+      ⦃leA : Le A⦄ ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A (𝟘 ≤ᵖ◌)⦄ {f : R → R} {a : A}
+      → 𝟘 ≤ cfcₙ (𝟘 ≤ᵖ◌) f a
+  cfcₙ_nonneg_of_predicate {f} {a} = dec (cfcₙ_predicate {p = 𝟘 ≤ᵖ◌} f a)
+
+pub mod Cfc where
+  pub mul_self_eq-zero_iff {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
+      ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃modRA : Module R A⦄
+      ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A) (ha : El (p a))
+      → a * a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding ◌≤ᵖ◌
+  mul_self_eq-zero_iff R {A} {p} ⦃nucfcR⦄ a ha =
+      let c = ContinuousOn.id' (quasispectrum R a) in
+      (λ h.
+          eq-zero_of_quasispectrum-eq-zero ⦃nucfcR = nucfcR⦄ a
+            (dec (
+              Set.Subset.fold λ r hr. Set.mem-singleton_iff.1 (dec (
+                  simp (mul-eq-zeroᵖ {M₀ = R} {a = _}, or_self) at
+                    (enc
+                      let x =
+                          (cfcₙ-eq-cfcₙ_iff_EqOn {g = 𝟘} ha (ContinuousOn.fun-mul c c)
+                              (by_semiring (reify terms) tt)
+                              (Continuous.continuous_on Continuous.zero) refl).0
+                            (rw (← cfcₙ-id' R {p = p} a ha,
+                                ← cfcₙ-mul (λ i. i) (λ i. i) _ c refl c refl,
+                                ← cfcₙ-zero R {p = p} a)
+                              at h) in
+                        EqOn.unfold x r hr)))))
+            ha,
+        λ a. rw (a, mul-zero (𝟘 {α = A})))
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR' : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃trR : IsTopologicalRing R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃tA : TopologicalSpace A⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) where
+  pub cfcₙ-sub :
+      (g : R → R) (a : A) (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘)
+      (hg : ContinuousOn g (quasispectrum R a)) (hg0 : g 𝟘 ≡ 𝟘)
+      → cfcₙ p (λ (x : R). f x - g x) a ≡ cfcₙ p f a - cfcₙ p g a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ-sub g a hf hf0 hg hg0 =
+      by_em (El (p a))
+        (λ ha.
+          cfcₙ_apply (λ x. f x - g x) a (ContinuousOn.fun-sub hf hg)
+            (in_eq (ap₂ ◌-◌ hf0 hg0 ∙ sub_self 𝟘)) ha
+          ∙ map-sub ⦃amhF = NonUnitalStarAlgHom.non_unital_alg_hom_class.to_add_monoid_hom_class⦄
+              (cfcₙhom ha) _ _
+          ∙ ap₂ ◌-◌ (sym (cfcₙ_apply f a hf (in_eq hf0) ha))
+              (sym (cfcₙ_apply g a hg (in_eq hg0) ha)))
+        λ ha.
+          let z : (h : R → R) → cfcₙ p h a ≡ 𝟘 = λ h. cfcₙ_apply_of_not_predicate a ha in
+          z _ ∙ sym (ap₂ ◌-◌ (z f) (z g) ∙ sub_self 𝟘)
+
+  pub cfcₙ-neg : (a : A) → cfcₙ p (λ (x : R). - f x) a ≡ - cfcₙ p f a
+  unfolding DFunLike.coe Set.dom_restrict
+  cfcₙ-neg a =
+      by_em (El (p a) × (ContinuousOn f (quasispectrum R a) × f 𝟘 ≡ 𝟘))
+        (λ (ha, (hf, h0)).
+          cfcₙ_apply {p = p} (λ x. - f x) a (ContinuousOn.fun-neg hf)
+            (in_eq (rw (h0, neg-zero {G = R}))) ha
+          ∙ map-neg
+              ⦃amhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class {R = R}
+                {A = ↥ (quasispectrum R a) →ᶜ₀ R} {B = A}).to_add_monoid_hom_class⦄
+              (cfcₙhom {p = p} {a = a} ha) _
+          ∙ sym (ap (λ z. - z) (cfcₙ_apply {p = p} f a hf (in_eq h0) ha)))
         λ h.
-          le_antisymm (norm-pow-le' a (Nat.zero-lt_of_ne-zero hn))
-            let (left, _) = IsGreatest.unfold (
-                IsometricContinuousFunctionalCalculus.IsGreatest-norm-spectrum ⦃ntA = h⦄
-                  ⦃icfc𝕜 = icfc𝕜⦄ a ha) in
-              obtain {P = λ x. x ∈ spectrum 𝕜 a × ‖ x ‖ ≡ ‖ a ‖} (dec left) λ (x : 𝕜) (hx, hx').
-                rw (← hx', ← Root.norm-pow x n, ← cfc-id' 𝕜 {p = p} a ha,
-                    ← cfc-pow _ _ _ (ContinuousOn.id' (spectrum 𝕜 a)) ha)
-                  (norm_apply_le-norm-cfc {p = p} (◌^ n) a hx
-                    (ContinuousOn.fun-pow (ContinuousOn.id' (spectrum 𝕜 a)) n) ha)
+          or_elim (simp (not-and-or, ∨_congr) at h)
+            (λ ha.
+              cfcₙ_apply_of_not_predicate {p = p} {f = λ x. - f x} a ha
+              ∙ sym (neg-zero {G = A})
+              ∙ ap (λ z. - z) (sym (cfcₙ_apply_of_not_predicate {p = p} {f = f} a ha)))
+            λ h.
+              or_elim h
+                (λ hf.
+                  cfcₙ_apply_of_not-ContinuousOn {p = p} {f = λ x. - f x} a
+                    (λ g. hf (simp (neg-neg {G = R} _) at (ContinuousOn.fun-neg g)))
+                  ∙ sym (neg-zero {G = A})
+                  ∙ ap (λ z. - z) (sym (cfcₙ_apply_of_not-ContinuousOn {p = p} {f = f} a hf)))
+                λ h0.
+                  cfcₙ_apply_of_not-map-zero {p = p} {f = λ x. - f x} a (λ x. h0 (neg-eq-zero.0 x))
+                  ∙ sym (neg-zero {G = A})
+                  ∙ ap (λ z. - z) (sym (cfcₙ_apply_of_not-map-zero {p = p} {f = f} a h0))
 
-pub mod SpectrumRestricts where
-  pub isometric_cfc {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃fS : Semifield S⦄ ⦃rS : StarRing S⦄ ⦃metS : MetricSpace S⦄
-      ⦃tsS : IsTopologicalSemiring S⦄ ⦃csS : ContinuousStar S⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄
-      ⦃algSA : Algebra S A⦄ ⦃algRS : Algebra R S⦄ ⦃algRA : Algebra R A⦄ ⦃stR : IsScalarTower R S A⦄
-      ⦃smRS : StarModule R S⦄ ⦃csmRS : ContinuousSMul R S⦄ ⦃metA : MetricSpace A⦄
-      ⦃cplR : CompleteSpace R⦄ ⦃uhRA : ContinuousMap.UniqueHom R A⦄ {p q : A → Ω}
-      ⦃icfcS : IsometricContinuousFunctionalCalculus S A q⦄ (f : S →ᶜ R)
-      (halg : Isometry ⟦ algebra_map R S ⟧) (h0 : El (p 𝟘))
-      (h : (a : A) → El (p a) ↔ El (q a) × SpectrumRestricts a ⟦ f ⟧)
-      → IsometricContinuousFunctionalCalculus R A p
-  isometric_cfc {R} ⦃cR⦄ {S} {p} {q} f halg h0 h =
-      let instance cR = cfc f (Isometry.is_closed_embedding halg) h0 h in
-      IsometricContinuousFunctionalCalculus.mk λ a ha.
-        let (ha', haf) = (h a).0 ha in
-        let instance ia = ContinuousFunctionalCalculus-compact_space_spectrum {R = R} {p = p} a in
-        let instance ib = ContinuousFunctionalCalculus-compact_space_spectrum {R = S} {p = q} a in
-        let sa = star_alg_hom_apply (cfc_hom {R = S} ha') haf in
-        let k = Isometry.dist-eq halg in
-        let r : ↥ spectrum S a → ↥ spectrum R a = λ x. (⟦ f ⟧ x.0,
-          unfold Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            Set.Subset.unfold (subset-preimage haf) x.0 (dec x.1)) in
-        subst⁻¹ (λ φ. Isometry ⟦ φ ⟧) (cfc_hom-eq-restrict {q = q} f ha ha' haf)
-          (Isometry.of_dist-eq λ g₁ g₂.
-            ap₂ dist (sa g₁) (sa g₂)
-            ∙ Isometry.dist-eq (Isometry.cfc_hom {R = S} {p = q} a ha') _ _
-            ∙ le_antisymm
-                ((ContinuousMap.dist-le {β = S} (dist_nonneg {α = ↥ spectrum R a →ᶜ R})).1 λ x.
-                  le_of_eq_of_le
-                    (unfold DFunLike.coe StarAlgHom.of_id Subtype.map algebra_map_clm in
-                      k (⟦ g₁ ⟧ (r x)) (⟦ g₂ ⟧ (r x)))
-                    (ContinuousMap.dist_apply_le-dist {β = R} (r x)))
-                ((ContinuousMap.dist-le {β = R} (dist_nonneg {α = ↥ spectrum S a →ᶜ S})).1 λ x.
-                  let y : ↥ spectrum S a =
-                    (⟦ algebra_map R S ⟧ x.0, spectrum-algebra_map-mem S x.1) in
-                  let ey : r y ≡ x = Subtype.ext (out_eq
-                      (QuasispectrumRestricts.left_inv {a = a} {f = ⟦ f ⟧} (dec haf) ⬝ x.0)) in
-                  le_of_eq_of_le
-                    (unfold DFunLike.coe StarAlgHom.of_id Subtype.map algebra_map_clm in
-                      sym
-                        (k (⟦ g₁ ⟧ (r y)) (⟦ g₂ ⟧ (r y)) ∙ ap₂ dist (ap ⟦ g₁ ⟧ ey) (ap ⟦ g₂ ⟧ ey)))
-                    (ContinuousMap.dist_apply_le-dist {β = S} y)))
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+  mod _ ⦃rR : CommRing R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR' : StarRing R⦄ ⦃metR : MetricSpace R⦄
+      ⦃trR : IsTopologicalRing R⦄ ⦃csR : ContinuousStar R⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
+      ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+    pub cfcₙ-neg' : (f : R → R) → cfcₙ p (- f) ≡ - cfcₙ p f
+    cfcₙ-neg' f = fun_ext (cfcₙ-neg f)
 
--- ### Isometric continuous functional calculus for non-unital algebras
+    pub cfcₙ-neg-id : (a : A) (ha : El (p a)) → cfcₙ p (λ (x : R). - x) a ≡ - a
+    cfcₙ-neg-id a ha = cfcₙ-neg (λ x. x) a ∙ ap -◌ (cfcₙ-id' R a ha)
 
--- An extension of the `NonUnitalContinuousFunctionalCalculus` requiring that `cfcₙhom` is an
--- isometry.
-pub record NonUnitalIsometricContinuousFunctionalCalculus {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄
+    pub cfcₙ-comp-neg :
+        (f : R → R) (a : A) ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄
+        (hf : ContinuousOn f (-◌ '' quasispectrum R a)) (h0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+        → cfcₙ p (λ (x : R). f (- x)) a ≡ cfcₙ p f (- a)
+    cfcₙ-comp-neg f a hf h0 ha =
+        rw
+          (cfcₙ-comp' f -◌ a hf h0 (ContinuousOn.fun-neg (ContinuousOn.id' (quasispectrum R a)))
+              (by_ring (reify terms) tt) ha,
+            cfcₙ-neg-id a ha)
+
+  pub cfcₙhom_mono :
+      ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
+      ⦃csR' : ContinuousSqrt R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃nzdR : NoZeroDivisors R⦄
+      ⦃tA : TopologicalSpace A⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
+      ⦃scR : SMulCommClass R A A⦄ {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄
+      {a : A} (ha : El (p a)) {f g : ↥ (quasispectrum R a) →ᶜ₀ R} (hfg : f ≤ g)
+      → ⟦ cfcₙhom {R = R} {p = p} ha ⟧ f ≤ ⟦ cfcₙhom {R = R} {p = p} ha ⟧ g
+  cfcₙhom_mono ha hfg =
+      Monotone.unfold
+        (OrderHomClass.mono
+          ⦃ohF = StarRingHomClass.order_hom_class ⦃sorR = ContinuousMapZero.star_ordered_ring⦄
+            ⦃nusrhF = NonUnitalStarAlgHomClass.non_unital_star_ring_hom_class {R = R}⦄⦄
+          (cfcₙhom ha))
+        _ _ hfg
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃oR : PartialOrder R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
+    ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃csR' : ContinuousSqrt R⦄
+    ⦃sorR : StarOrderedRing R⦄ ⦃nzdR : NoZeroDivisors R⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ where
+  pub cfcₙhom_nonneg_iff :
+      ⦃nsRA : NonnegSpectrumClass R A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+      {f : ↥ (quasispectrum R a) →ᶜ₀ R}
+      → 𝟘 ≤ ⟦ cfcₙhom {R = R} {p = p} ha ⟧ f ↔ 𝟘 ≤ f
+  unfolding ContinuousMap.const DFunLike.coe Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+  cfcₙhom_nonneg_iff {p} ha {f} =
+      (λ hf. dec (
+          in_all λ x. quasispectrum_nonneg_of_nonneg _ hf (⟦ f ⟧ x) (
+            subst⁻¹ (λ (s : Set R). ⟦ f ⟧ x ∈ s) (cfcₙhom-map-quasispectrum ha f)
+              (dec (in_ex x in_refl)))),
+        rw
+          (map-zero ⦃zhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class {R = R}).to_zero_hom_class⦄
+            (cfcₙhom {p = p} ha))
+          at (cfcₙhom_mono {p = p} ha {f = 𝟘} {g = f}))
+
+  pub cfcₙ_mono :
+      {p : A → Ω} ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {f g : R → R} {a : A}
+      (h : (x : R) → x ∈ quasispectrum R a → f x ≤ g x) (hf : ContinuousOn f (quasispectrum R a))
+      (hg : ContinuousOn g (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (hg0 : g 𝟘 ≡ 𝟘)
+      → cfcₙ p f a ≤ cfcₙ p g a
+  unfolding DFunLike.coe Set.dom_restrict ◌≤ᵖ◌
+  cfcₙ_mono {p} {f} {g} {a} h hf hg hf0 hg0 =
+      by_em (El (p a))
+        (λ ha.
+          step (cfcₙ_apply f a hf (in_eq hf0) ha) (cfcₙ_apply g a hg (in_eq hg0) ha)
+            (cfcₙhom_mono ha (in_all λ x. h x.0 x.1)))
+        λ n.
+          step (cfcₙ_apply_of_not_predicate a n) (cfcₙ_apply_of_not_predicate a n) (le_rfl {α = A})
+    where
+      step : {x y x' y' : A} → x ≡ x' → y ≡ y' → x' ≤ y' → x ≤ y
+      step e1 e2 l = subst (λ z. z ≤ _) (sym e1) (subst (λ z. _ ≤ z) (sym e2) l)
+
+  pub cfcₙ_nonneg_iff :
+      ⦃nsRA : NonnegSpectrumClass R A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (f : R → R) (a : A)
+      (hf : ContinuousOn f (quasispectrum R a)) (h0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+      → 𝟘 ≤ cfcₙ p f a ↔ ((x : R) → x ∈ quasispectrum R a → 𝟘 ≤ f x)
+  unfolding ContinuousMap.const DFunLike.coe Set.dom_restrict
+  cfcₙ_nonneg_iff f a hf h0 ha = rw (cfcₙ_apply f a hf (in_eq h0) ha) (
+      Iff.trans (Up.NonUnital.cfcₙhom_nonneg_iff ha)
+        (Iff.trans (ContinuousMapZero.le_def _ _) (λ H x hx. H (x, hx), λ H y. H y.0 y.1)))
+
+pub mod StarOrderedRing where
+  pub nonneg_iff_quasispectrum_nonneg {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
+      ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃csR' : ContinuousSqrt R⦄
+      ⦃sorR : StarOrderedRing R⦄ ⦃nzdR : NoZeroDivisors R⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      ⦃nsRA : NonnegSpectrumClass R A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ (a : A) (ha : El (p a))
+      → 𝟘 ≤ a ↔ ((x : R) → x ∈ quasispectrum R a → 𝟘 ≤ x)
+  nonneg_iff_quasispectrum_nonneg {R} {p} a ha =
+      rw (cfcₙ-id' R a ha) at
+        (cfcₙ_nonneg_iff {R = R} {p = p} (λ x. x) a (ContinuousOn.id' _) refl ha)
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
+  mod _ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
+      ⦃csR' : ContinuousSqrt R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃nzdR : NoZeroDivisors R⦄
+      ⦃tA : TopologicalSpace A⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
+      ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+    pub cfcₙ_nonneg :
+        {f : R → R} {a : A} (h : (x : R) → x ∈ quasispectrum R a → 𝟘 ≤ f x) → 𝟘 ≤ cfcₙ p f a
+    cfcₙ_nonneg {f} {a} h =
+        by_em (ContinuousOn f (quasispectrum R a))
+          (λ hc.
+            by_em (f 𝟘 ≡ 𝟘)
+              (λ h0. rw (← cfcₙ-const-zero R {p = p} a) (cfcₙ_mono h ContinuousOn.const hc refl h0))
+              λ n. rw (cfcₙ_apply_of_not-map-zero a n) le_rfl)
+          λ n. rw (cfcₙ_apply_of_not-ContinuousOn a n) le_rfl
+
+    pub cfcₙ_nonpos :
+        (f : R → R) (a : A) (h : (x : R) → x ∈ quasispectrum R a → f x ≤ 𝟘) → cfcₙ p f a ≤ 𝟘
+    cfcₙ_nonpos f a h =
+        by_em (ContinuousOn f (quasispectrum R a))
+          (λ hf.
+            by_em (f 𝟘 ≡ 𝟘)
+              (λ h0.
+                rw (cfcₙ-const-zero R a) at (cfcₙ_mono {p = p} h hf ContinuousOn.const h0 refl))
+              λ n. rw (cfcₙ_apply_of_not-map-zero a n) le_rfl)
+          λ n. rw (cfcₙ_apply_of_not-ContinuousOn a n) le_rfl
+
+  mod _ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR' : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃trR : IsTopologicalRing R⦄ ⦃csR : ContinuousStar R⦄
+      ⦃csR' : ContinuousSqrt R⦄ ⦃sorR : StarOrderedRing R⦄ ⦃nzdR : NoZeroDivisors R⦄
+      ⦃tA : TopologicalSpace A⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
+      ⦃scR : SMulCommClass R A A⦄ ⦃nsRA : NonnegSpectrumClass R A⦄ {p : A → Ω}
+      ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ where
+    pub cfcₙhom-le_iff : {a : A} (ha : El (p a)) {f g : ↥ (quasispectrum R a) →ᶜ₀ R}
+        → ⟦ cfcₙhom {R = R} {p = p} ha ⟧ f ≤ ⟦ cfcₙhom {R = R} {p = p} ha ⟧ g ↔ f ≤ g
+    cfcₙhom-le_iff ha {f} {g} =
+        Iff.trans
+          (Iff.symm (
+            sub_nonneg
+              ⦃armα = IsOrderedAddMonoid.to_add_right_mono
+                ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid⦄⦄))
+          (subst (λ z. 𝟘 ≤ z ↔ f ≤ g)
+            (map-sub ⦃amhF = NonUnitalStarAlgHom.non_unital_alg_hom_class.to_add_monoid_hom_class⦄
+              (cfcₙhom ha) g f)
+            (Iff.trans (cfcₙhom_nonneg_iff ha) (
+              sub_nonneg
+                ⦃armα = IsOrderedAddMonoid.to_add_right_mono
+                  ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid
+                    ⦃sorR = ContinuousMapZero.star_ordered_ring⦄⦄⦄)))
+
+    pub cfcₙ-le_iff :
+        (f g : R → R) (a : A) (hf : ContinuousOn f (quasispectrum R a))
+        (hg : ContinuousOn g (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘) (hg0 : g 𝟘 ≡ 𝟘) (ha : El (p a))
+        → cfcₙ p f a ≤ cfcₙ p g a ↔ ((x : R) → x ∈ quasispectrum R a → f x ≤ g x)
+    unfolding DFunLike.coe Set.dom_restrict
+    cfcₙ-le_iff f g a hf hg hf0 hg0 ha =
+        rw (cfcₙ_apply f a hf (in_eq hf0) ha, cfcₙ_apply g a hg (in_eq hg0) ha)
+          (Iff.trans (Up.NonUnital.cfcₙhom-le_iff ha)
+            (Iff.trans (ContinuousMapZero.le_def _ _) (λ H x hx. H (x, hx), λ H y. H y.0 y.1)))
+
+    pub cfcₙ_nonpos_iff :
+        (f : R → R) (a : A) (hf : ContinuousOn f (quasispectrum R a)) (h0 : f 𝟘 ≡ 𝟘) (ha : El (p a))
+        → cfcₙ p f a ≤ 𝟘 ↔ ((x : R) → x ∈ quasispectrum R a → f x ≤ 𝟘)
+    cfcₙ_nonpos_iff f a hf h0 ha =
+        simp
+          (neg_nonneg {α = A}
+              ⦃almα = IsOrderedAddMonoid.to_add_left_mono
+                ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid⦄⦄,
+            neg_nonneg {α = R}
+              ⦃almα = IsOrderedAddMonoid.to_add_left_mono
+                ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid⦄⦄)
+          at
+          (rw (cfcₙ-neg f a) at (
+            cfcₙ_nonneg_iff {p = p} (λ x. - f x) a (ContinuousOn.fun-neg hf) (ap -◌ h0 ∙ neg-zero)
+              ha))
+
+  mod _ ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ where
+    -- ### `cfcₙhom` on a superset of the quasispectrum
+
+    pub cfcₙhom_superset-Fact-zero-mem :
+        ⦃rA : NonUnitalRing A⦄ ⦃modRA : Module R A⦄ {a : A} {s : Set R} (hs : quasispectrum R a ⊆ s)
+        → Fact (𝟘 {α = R} ∈ᵖ s)
+    unfolding ◌≤ᵖ◌
+    cfcₙhom_superset-Fact-zero-mem {a} hs =
+        Fact.mk (Set.Subset.unfold hs 𝟘 (quasispectrum-zero-mem R a))
+
+    -- The composition of `cfcₙhom` with the natural embedding from `↥ s →ᶜ₀ R` to
+    -- `↥ (quasispectrum R a) →ᶜ₀ R` whenever `quasispectrum R a ⊆ s`.
+    --
+    -- This is sometimes necessary in order to consider the same continuous functions applied to
+    -- multiple distinct elements, with the added constraint that `cfcₙ` does not suffice. This can
+    -- occur, for example, if it is necessary to use uniqueness of this continuous functional
+    -- calculus. A practical example can be found in the proof of `Cfc.pos_part-neg_part_unique`.
+    unfoldable pub cfcₙhom_superset :
+        ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+        ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+        ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+        ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a)) {s : Set R}
+        (hs : quasispectrum R a ⊆ s)
+        → let instance i = cfcₙhom_superset-Fact-zero-mem hs in (↥ s →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A
+    unfolding DFunLike.coe Set.Subsetᵖ Subtype.map ◌≤ᵖ◌
+    cfcₙhom_superset {p} {a} ha {s} hs =
+        let instance ihs =
+          Set.zero_of_fact_mem s
+            ⦃hs = Fact.mk (Set.Subset.unfold hs 𝟘 (quasispectrum-zero-mem R a))⦄ in
+        NonUnitalStarAlgHom.comp (cfcₙhom {R = R} {p = p} ha) (
+          ContinuousMapZero.non_unital_star_alg_hom_precomp R (record {
+            to_continuous_map = record {
+              to_fun = Subtype.map id (dec hs);
+              continuous_to_fun' = Continuous.Subtype-map Continuous.id (dec hs);
+            };
+            map_zero'' = in_refl;
+          }))
+
+pub cfcₙhom_superset_apply {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a)) {s : Set R}
+    (hs : quasispectrum R a ⊆ s)
+    (b : ◌→ᶜ₀◌
+      (↥ s)
+      ⦃zeroX = Set.zero_of_fact_mem s
+        ⦃hs = unfold ◌≤ᵖ◌ in Fact.mk (Set.Subset.unfold hs 𝟘 (quasispectrum-zero-mem R a))⦄⦄
+      R)
+    → let instance i =
+        Set.zero_of_fact_mem s
+          ⦃hs = unfold ◌≤ᵖ◌ in Fact.mk (Set.Subset.unfold hs 𝟘 (quasispectrum-zero-mem R a))⦄ in
+      ⟦ cfcₙhom_superset {p = p} ha hs ⟧ b
+      ≡ ⟦ cfcₙhom {R = R} {p = p} {a = a} ha ⟧ (
+          ContinuousMapZero.comp b (record {
+            to_continuous_map = record {
+              to_fun = Subtype.map id unfold Set.Subsetᵖ ◌≤ᵖ◌ in dec hs;
+              continuous_to_fun' =
+                  unfold Set.Subsetᵖ ◌≤ᵖ◌ in Continuous.Subtype-map Continuous.id (dec hs);
+            };
+            map_zero'' = unfold DFunLike.coe Set.Subsetᵖ Subtype.map ◌≤ᵖ◌ in in_refl;
+          }))
+unfolding ContinuousMapZero.non_unital_star_alg_hom_precomp MulActionHom.cast_monoid_hom
+    NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp cfcₙhom_superset
+cfcₙhom_superset_apply ha hs b = refl
+
+pub cfcₙhom_superset-Continuous {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a)) {s : Set R}
+    (hs : quasispectrum R a ⊆ s)
+    → Continuous ⟦ cfcₙhom_superset {p = p} ha hs ⟧
+unfolding ContinuousMapZero.non_unital_star_alg_hom_precomp MulActionHom.cast_monoid_hom
+    NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp cfcₙhom_superset
+cfcₙhom_superset-Continuous ha hs =
+    Continuous.comp (cfcₙhom-Continuous ha) (ContinuousMapZero.Continuous-precomp ⦃zeroY = _⦄ _)
+
+pub cfcₙhom_superset-id {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucfcR : NonUnitalContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a)) {s : Set R}
+    (hs : quasispectrum R a ⊆ s)
+    → ⟦ cfcₙhom_superset {p = p} ha hs ⟧ (ContinuousMapZero.id s ⦃hs = _⦄) ≡ a
+unfolding ContinuousMap.restrict ContinuousMapZero.comp ContinuousMapZero.id
+    ContinuousMapZero.non_unital_star_alg_hom_precomp MulActionHom.cast_monoid_hom
+    NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp Subtype.map cfcₙhom_superset
+cfcₙhom_superset-id ha hs = cfcₙhom-id ha
+
+-- A class for the non-unital continuous functional calculus which requires the homomorphisms from
+-- `↥ (quasispectrum R a) →ᶜ₀ R` to `A` to be closed embeddings, as opposed to only continuous and
+-- injective. The primary advantage of this is that one can conclude the range of this map is the
+-- non-unital closed star subalgebra generated by `a`. However, unless the topology on `A` is
+-- induced by a C⋆-norm, this is unlikely to occur.
+pub record NonUnitalClosedEmbeddingContinuousFunctionalCalculus {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄
     (A : Type κ) ⦃cA : Coded A⦄ (p : A → Ω) ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄
     ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
     ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ : Type κ where
   pub to_non_unital_continuous_functional_calculus : NonUnitalContinuousFunctionalCalculus R A p
   pub open to_non_unital_continuous_functional_calculus use *
-  pub isometric' : (a : A)
-      → let instance ia =
-          NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum
-            ⦃i = to_non_unital_continuous_functional_calculus⦄ a in
-        (ha : El (p a))
-        → Isometry ⟦ cfcₙhom ⦃nucfcR = to_non_unital_continuous_functional_calculus⦄ {a = a} ha ⟧
+  pub is_closed_embedding' : (a : A) (ha : El (p a))
+      → IsClosedEmbedding
+          ⟦ cfcₙhom ⦃nucfcR = to_non_unital_continuous_functional_calculus⦄ {a = a} ha ⟧
 
-abbrev pub NonUnitalIsometricContinuousFunctionalCalculusᵖ {ℓ κ} :
+abbrev pub NonUnitalClosedEmbeddingContinuousFunctionalCalculusᵖ {ℓ κ} :
     (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ (p : A → Ω) ⦃sR : CommSemiring R⦄
     ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
     ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
     → Ω
-NonUnitalIsometricContinuousFunctionalCalculusᵖ R A p =
-    ⟪ NonUnitalIsometricContinuousFunctionalCalculus R A p ⟫
+NonUnitalClosedEmbeddingContinuousFunctionalCalculusᵖ R A p =
+    ⟪ NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p ⟫
 
-pub mod NonUnitalIsometricContinuousFunctionalCalculus where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
-    instance abbrev pub encodes :
-        {p : A → Ω} ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄
-        ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
-        ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄ ⦃modRA : Module R A⦄
-        ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
-        → Enc (NonUnitalIsometricContinuousFunctionalCalculus R A p)
-    encodes = by_prf λ x _ _. x
+pub mod NonUnitalClosedEmbeddingContinuousFunctionalCalculus where
+  instance abbrev pub encodes {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {p : A → Ω} ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      → Enc (NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p)
+  encodes = by_prf λ x _ _. x
 
-    instance pub mere :
-        {p : A → Ω} ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄
-        ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄
-        ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄ ⦃modRA : Module R A⦄
-        ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
-        → Mere (NonUnitalIsometricContinuousFunctionalCalculus R A p)
-    mere = Root.mere λ x _ _. x
+  instance pub mere {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {p : A → Ω} ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
+      → Mere (NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p)
+  mere = Root.mere λ x _ _. x
 
-    pub mk :
-        ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄
-        ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄
-        ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
-        ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
-        ⦃to_non_unital_continuous_functional_calculus : NonUnitalContinuousFunctionalCalculus R A p⦄
-        (isometric : (a : A)
-          → let instance ia =
-              NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = R} {p = p} a in
-            (ha : El (p a)) → Isometry ⟦ cfcₙhom {R = R} {p = p} ha ⟧)
-        → NonUnitalIsometricContinuousFunctionalCalculus R A p
-    mk ⦃to_non_unital_continuous_functional_calculus⦄ isometric = record {
-      to_non_unital_continuous_functional_calculus = to_non_unital_continuous_functional_calculus;
-      isometric' = isometric;
-    }
+  pub mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+      ⦃to_non_unital_continuous_functional_calculus : NonUnitalContinuousFunctionalCalculus R A p⦄
+      (is_closed_embedding : (a : A) (ha : El (p a))
+        → IsClosedEmbedding ⟦ cfcₙhom {R = R} {p = p} ha ⟧)
+      → NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p
+  mk ⦃to_non_unital_continuous_functional_calculus⦄ is_closed_embedding = record {
+    to_non_unital_continuous_functional_calculus = to_non_unital_continuous_functional_calculus;
+    is_closed_embedding' = is_closed_embedding;
+  }
 
-pub from NonUnitalIsometricContinuousFunctionalCalculus use
-    encodes as NonUnitalIsometricContinuousFunctionalCalculus-encodes,
-    mere as NonUnitalIsometricContinuousFunctionalCalculus-mere
+pub from NonUnitalClosedEmbeddingContinuousFunctionalCalculus use
+    encodes as NonUnitalClosedEmbeddingContinuousFunctionalCalculus-encodes,
+    mere as NonUnitalClosedEmbeddingContinuousFunctionalCalculus-mere
 
-instance pub NonUnitalIsometricContinuousFunctionalCalculus-to_non_unital_continuous_functional_calculus
+instance pub NonUnitalClosedEmbeddingContinuousFunctionalCalculus-to_non_unital_continuous_functional_calculus
       {ℓ κ} :
     {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
     ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
     ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
-    ⦃i : NonUnitalIsometricContinuousFunctionalCalculus R A p⦄
+    ⦃i : NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p⦄
     → NonUnitalContinuousFunctionalCalculus R A p
-NonUnitalIsometricContinuousFunctionalCalculus-to_non_unital_continuous_functional_calculus ⦃i⦄ =
+NonUnitalClosedEmbeddingContinuousFunctionalCalculus-to_non_unital_continuous_functional_calculus
+      ⦃i⦄ =
     i.to_non_unital_continuous_functional_calculus
 
-pub mod NonUnitalIsometricContinuousFunctionalCalculus where
-  pub isometric {ℓ κ} :
+pub mod NonUnitalClosedEmbeddingContinuousFunctionalCalculus where
+  pub is_closed_embedding {ℓ κ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
       ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
       ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
-      ⦃i : NonUnitalIsometricContinuousFunctionalCalculus R A p⦄ (a : A) (ha : El (p a))
-      → let instance ia =
-          NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = R} {p = p} a in
-        Isometry ⟦ cfcₙhom {R = R} {p = p} ha ⟧
-  isometric ⦃i⦄ a ha = i.isometric' a ha
+      ⦃i : NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p⦄ (a : A) (ha : El (p a))
+      → IsClosedEmbedding ⟦ cfcₙhom {R = R} {p = p} ha ⟧
+  is_closed_embedding ⦃i⦄ a ha = i.is_closed_embedding' a ha
 
-pub mod Isometry where
-  pub cfcₙhom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
-      ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
-      ⦃nuicfcR : NonUnitalIsometricContinuousFunctionalCalculus R A p⦄ (a : A) (ha : El (p a))
-      → let instance ia =
-          NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = R} {p = p} a in
-        Isometry ⟦ Root.cfcₙhom {R = R} {p = p} ha ⟧
-  cfcₙhom a ha = NonUnitalIsometricContinuousFunctionalCalculus.isometric _ _
-
-instance pub non_unital_closed_embedding_continuous_functional_calculus {ℓ κ} :
+pub cfcₙhom-IsClosedEmbedding {ℓ κ} :
     {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
     ⦃ntR : Nontrivial R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃metA : MetricSpace A⦄
-    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
-    ⦃cplR : CompleteSpace R⦄ {p : A → Ω}
-    ⦃nuicfcR : NonUnitalIsometricContinuousFunctionalCalculus R A p⦄
-    → NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p
-non_unital_closed_embedding_continuous_functional_calculus {R} {p} =
-    NonUnitalClosedEmbeddingContinuousFunctionalCalculus.mk λ a ha.
-      let instance ia =
-        NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = R} {p = p} a in
-      Isometry.is_closed_embedding ⦃cplα = ContinuousMapZero.complete_space⦄ (Isometry.cfcₙhom a ha)
+    ⦃csR : ContinuousStar R⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄ {p : A → Ω}
+    ⦃nucecfcR : NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+    → IsClosedEmbedding ⟦ cfcₙhom {R = R} {p = p} ha ⟧
+cfcₙhom-IsClosedEmbedding {a} ha =
+    NonUnitalClosedEmbeddingContinuousFunctionalCalculus.is_closed_embedding a ha
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-    ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ {p : A → Ω}
-    ⦃nuicfc𝕜 : NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A)
-    (f : ↥ (quasispectrum 𝕜 a) →ᶜ₀ 𝕜) (ha : El (p a)) where
-  pub norm-cfcₙhom :
-      ‖ ⟦ cfcₙhom {R = 𝕜} {p = p} ha ⟧ f ‖
-      ≡ ‖ f ‖⟬ ContinuousMapZero.has_norm
-          ⦃cptα = NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {p = p} a⦄ ⟭
-  norm-cfcₙhom =
-      let instance ia =
-        NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = 𝕜} {p = p} a in
-      Isometry.norm-map_of_map-zero (Isometry.cfcₙhom {p = p} a ha)
-        (map-zero ⦃zeroM = _⦄
-          ⦃zhF = (NonUnitalStarAlgHom.non_unital_alg_hom_class {R = 𝕜}
-            {A = ↥ (quasispectrum 𝕜 a) →ᶜ₀ 𝕜} {B = A}).to_zero_hom_class⦄
-          (cfcₙhom {p = p} {a = a} ha))
-        f
+-- ### Obtain a non-unital continuous functional calculus from a unital one
 
-  pub nnnorm-cfcₙhom :
-      let instance k =
-        NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = 𝕜} {p = p} a in
-      ‖ ⟦ cfcₙhom ⦃scR = sc𝕜⦄ {p = p} ha ⟧ f ‖₊ ≡ ‖ f ‖₊
-  unfolding NnReal NnReal.mk nnnorm norm
-  nnnorm-cfcₙhom = Subtype.ext norm-cfcₙhom
+-- The non-unital continuous functional calculus obtained by restricting a unital calculus
+-- to functions that map zero to zero. This is an auxiliary definition and is not
+-- intended for use outside this file. The equality between the non-unital and unital
+-- calculi in this case is encoded in the lemma `cfcₙ-eq-cfc`.
+unfoldable pub cfcₙhom_of_cfc_hom {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄
+    ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
+    ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄ {p : A → Ω}
+    ⦃cfcR : ContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+    → (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A
+cfcₙhom_of_cfc_hom R {p} {a} ha =
+    let e : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ ↥ (quasispectrum R a) →ᶜ R =
+      ContinuousMapZero.to_continuous_map_hom in
+    let f : ↥ (spectrum R a) →ᶜ ↥ (quasispectrum R a) = record {
+      to_fun = Set.inclusion (spectrum-subset-quasispectrum R a);
+      continuous_to_fun' = Continuous.inclusion (spectrum-subset-quasispectrum R a);
+    } in
+    let ψ : (↥ (quasispectrum R a) →ᶜ R) →⋆ₐ⟨ R ⟩ ↥ (spectrum R a) →ᶜ R =
+      ContinuousMap.comp_star_alg_hom' R R f in
+    NonUnitalStarAlgHom.comp (StarAlgHom.to_non_unital_star_alg_hom (cfc_hom {p = p} ha))
+      (NonUnitalStarAlgHom.comp (StarAlgHom.to_non_unital_star_alg_hom ψ) e)
 
-pub mod IsGreatest where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ {p : A → Ω}
-      ⦃nuicfc𝕜 : NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p⦄ (f : 𝕜 → 𝕜) (a : A)
-      (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘) (ha : El (p a)) where
-    pub norm-cfcₙ : IsGreatest ((λ x. ‖ f x ‖) '' quasispectrum 𝕜 a) ‖ cfcₙ p f a ‖
-    unfolding DFunLike.coe Set Set.dom_restrict Set.image upper_bounds ◌∈ᵖ◌ norm
-    norm-cfcₙ =
-        obtain
-          (IsCompact.exists_IsGreatest
-            (IsCompact.image_of_ContinuousOn
-              (NonUnitalContinuousFunctionalCalculus.IsCompact-quasispectrum {p = p} a)
-              (ContinuousOn.norm hf))
-            (Set.Nonempty.image _ (quasispectrum-nonempty 𝕜 a)))
-          λ x hx.
-            obtain {P = λ y. y ∈ quasispectrum 𝕜 a × ‖ f y ‖ ≡ x} (dec (IsGreatest.unfold hx).0)
-              λ y (hy, e).
-                let g = rw (← e) at hx in
-                let s =
-                  ContinuousMap.mk (Set.dom_restrict (quasispectrum 𝕜 a) f)
-                    (ContinuousOn.dom_restrict hf) in
-                let K =
-                  NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {p = p} a in
-                let e2 : ‖ cfcₙ p f a ‖ ≡ ‖ f y ‖ =
-                  ap (λ t. ‖ t ‖) (cfcₙ_apply f a hf (in_eq hf₀) ha)
-                  ∙ norm-cfcₙhom a _ ha
-                  ∙ le_antisymm
-                      ((ContinuousMap.norm-le ⦃cptα = K⦄ s (norm_nonneg (f y))).1 λ (z, hz).
-                        dec ((IsGreatest.unfold g).1 ⬝ ‖ f z ‖ ⬝ in_ex z (in_and hz in_refl)))
-                      (ContinuousMap.norm-coe-le-norm ⦃cptα = K⦄ s (y, hy)) in
-                subst⁻¹ (IsGreatest ((λ x. ‖ f x ‖) '' quasispectrum 𝕜 a)) e2 g
-
-    pub nnnorm-cfcₙ : IsGreatest ((λ x. ‖ f x ‖₊) '' quasispectrum 𝕜 a) ‖ cfcₙ p f a ‖₊
-    nnnorm-cfcₙ =
-        let m = Monotone.map-IsGreatest Real.to_nn_real-Monotone norm-cfcₙ in
-        let e1 : Real.to_nn_real '' ((λ x. ‖ f x ‖) '' quasispectrum 𝕜 a)
-            ≡ (λ x. ‖ f x ‖₊) '' quasispectrum 𝕜 a =
-          Set.image-image _ _ _ ∙ Set.image_congr λ b _. norm-to_nn_real {a = f b} in
-        subst (IsGreatest ((λ x. ‖ f x ‖₊) '' quasispectrum 𝕜 a)) (norm-to_nn_real {a = cfcₙ p f a})
-          (subst (λ s. IsGreatest s (Real.to_nn_real ‖ cfcₙ p f a ‖)) e1 m)
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-    ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ {p : A → Ω}
-    ⦃nuicfc𝕜 : NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p⦄ where
-  pub norm_apply_le-norm-cfcₙ :
-      (f : 𝕜 → 𝕜) (a : A) {x : 𝕜} (hx : x ∈ quasispectrum 𝕜 a)
-      (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘) (ha : El (p a))
-      → ‖ f x ‖ ≤ ‖ cfcₙ p f a ‖
-  unfolding Set Set.image upper_bounds ◌∈ᵖ◌
-  norm_apply_le-norm-cfcₙ f a {x} hx hf hf₀ ha = dec (
-      (IsGreatest.unfold (IsGreatest.norm-cfcₙ f a hf hf₀ ha)).1
-      ⬝ ‖ f x ‖
-      ⬝ in_ex x (in_and hx in_refl))
-
-  pub nnnorm_apply_le-nnnorm-cfcₙ :
-      (f : 𝕜 → 𝕜) (a : A) {x : 𝕜} (hx : x ∈ quasispectrum 𝕜 a)
-      (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘) (ha : El (p a))
-      → ‖ f x ‖₊ ≤ ‖ cfcₙ p f a ‖₊
-  unfolding Set Set.image upper_bounds ◌∈ᵖ◌
-  nnnorm_apply_le-nnnorm-cfcₙ f a {x} hx hf hf₀ ha = dec (
-      (IsGreatest.unfold (IsGreatest.nnnorm-cfcₙ f a hf hf₀ ha)).1
-      ⬝ ‖ f x ‖₊
-      ⬝ in_ex x (in_and hx in_refl))
-
-  pub norm-cfcₙ-le : {f : 𝕜 → 𝕜} {a : A} {c : ℝ} (h : (x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖ ≤ c)
-      → ‖ cfcₙ p f a ‖ ≤ c
-  unfolding DFunLike.coe Set.Unwrapᵖ Set.dom_restrict Set.image upper_bounds ◌∈ᵖ◌
-  norm-cfcₙ-le {f} {a} {c} h =
-      cfcₙ_cases {p = p} (λ x. El (‖ x ‖ ≤ᵖ c)) a f
-        (rw (norm-zero {E = A}) (le_trans (norm_nonneg (f 𝟘)) (h 𝟘 (quasispectrum-zero-mem 𝕜 a))))
-        λ hf hf0 ha. rw (← cfcₙ_apply {p = p} f a hf (in_eq hf0) ha) (
-          (IsLub.le_iff (IsGreatest.is_lub (IsGreatest.norm-cfcₙ f a hf hf0 ha))).1 (
-            in_all₂ λ y hy.
-              obtain {P = λ x. x ∈ quasispectrum 𝕜 a × ‖ f x ‖ ≡ y} (dec hy)
-                λ x (hx, e). rw (← e) (h x hx)))
-
-  pub norm-cfcₙ-le_iff :
-      (f : 𝕜 → 𝕜) (a : A) (c : ℝ) (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘)
-      (ha : El (p a))
-      → ‖ cfcₙ p f a ‖ ≤ c ↔ ((x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖ ≤ c)
-  norm-cfcₙ-le_iff f a c hf hf₀ ha =
-      (λ h x hx. le_trans (norm_apply_le-norm-cfcₙ f a hx hf hf₀ ha) h, norm-cfcₙ-le)
-
-  pub norm-cfcₙ-lt : {f : 𝕜 → 𝕜} {a : A} {c : ℝ} (h : (x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖ < c)
-      → ‖ cfcₙ p f a ‖ < c
-  unfolding DFunLike.coe Set.Unwrapᵖ Set.dom_restrict Set.image ◌∈ᵖ◌
-  norm-cfcₙ-lt {f} {a} {c} h =
-      cfcₙ_cases {p = p} (λ x. El (‖ x ‖ <ᵖ c)) a f
-        (rw (norm-zero {E = A})
-          (lt_of_le_of_lt (norm_nonneg (f 𝟘)) (h 𝟘 (quasispectrum-zero-mem 𝕜 a))))
-        λ hf hf0 ha. rw (← cfcₙ_apply {p = p} f a hf (in_eq hf0) ha) (
-          (IsGreatest.lt_iff (IsGreatest.norm-cfcₙ f a hf hf0 ha)).1 λ y hy.
-            obtain {P = λ x. x ∈ quasispectrum 𝕜 a × ‖ f x ‖ ≡ y} (dec hy)
-              λ x (hx, e). rw (← e) (h x hx))
-
-  pub norm-cfcₙ-lt_iff :
-      (f : 𝕜 → 𝕜) (a : A) (c : ℝ) (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘)
-      (ha : El (p a))
-      → ‖ cfcₙ p f a ‖ < c ↔ ((x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖ < c)
-  norm-cfcₙ-lt_iff f a c hf hf₀ ha =
-      (λ h x hx. lt_of_le_of_lt (norm_apply_le-norm-cfcₙ f a hx hf hf₀ ha) h, norm-cfcₙ-lt)
-
-  pub nnnorm-cfcₙ-le :
-      {f : 𝕜 → 𝕜} {a : A} {c : ℝ≥0} (h : (x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖₊ ≤ c)
-      → ‖ cfcₙ p f a ‖₊ ≤ c
-  unfolding NnReal NnReal.mk ◌≤ᵖ◌ nnnorm norm
-  nnnorm-cfcₙ-le h = norm-cfcₙ-le h
-
-  pub nnnorm-cfcₙ-le_iff :
-      (f : 𝕜 → 𝕜) (a : A) (c : ℝ≥0) (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘)
-      (ha : El (p a))
-      → ‖ cfcₙ p f a ‖₊ ≤ c ↔ ((x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖₊ ≤ c)
-  unfolding NnReal NnReal.mk ◌≤ᵖ◌ nnnorm norm
-  nnnorm-cfcₙ-le_iff f a c hf hf₀ ha =
-      ((norm-cfcₙ-le_iff f a c.0 hf hf₀ ha).0, λ h. (norm-cfcₙ-le_iff f a c.0 hf hf₀ ha).1 h)
-
-  pub nnnorm-cfcₙ-lt :
-      {f : 𝕜 → 𝕜} {a : A} {c : ℝ≥0} (h : (x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖₊ < c)
-      → ‖ cfcₙ p f a ‖₊ < c
-  unfolding NnReal NnReal.mk ◌<ᵖ◌ nnnorm norm
-  nnnorm-cfcₙ-lt h = norm-cfcₙ-lt h
-
-  pub nnnorm-cfcₙ-lt_iff :
-      (f : 𝕜 → 𝕜) (a : A) (c : ℝ≥0) (hf : ContinuousOn f (quasispectrum 𝕜 a)) (hf₀ : f 𝟘 ≡ 𝟘)
-      (ha : El (p a))
-      → ‖ cfcₙ p f a ‖₊ < c ↔ ((x : 𝕜) → x ∈ quasispectrum 𝕜 a → ‖ f x ‖₊ < c)
-  unfolding NnReal NnReal.mk ◌<ᵖ◌ nnnorm norm
-  nnnorm-cfcₙ-lt_iff f a c hf hf₀ ha =
-      ((norm-cfcₙ-lt_iff f a c.0 hf hf₀ ha).0, λ h. (norm-cfcₙ-lt_iff f a c.0 hf hf₀ ha).1 h)
-
-pub mod NonUnitalIsometricContinuousFunctionalCalculus where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ {p : A → Ω}
-      ⦃nuicfc𝕜 : NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) where
-    pub IsGreatest-norm-quasispectrum :
-        (ha : El (p a)) → IsGreatest ((λ x. ‖ x ‖) '' quasispectrum 𝕜 a) ‖ a ‖
-    IsGreatest-norm-quasispectrum ha =
-        rw (cfcₙ-id 𝕜 a ha) at
-          (IsGreatest.norm-cfcₙ {𝕜 = 𝕜} {p = p} id a (ContinuousOn.id' _) refl ha)
-
-    pub norm-quasispectrum-le : {x : 𝕜} (hx : x ∈ quasispectrum 𝕜 a) (ha : El (p a)) → ‖ x ‖ ≤ ‖ a ‖
-    norm-quasispectrum-le hx ha =
-        rw (cfcₙ-id 𝕜 a ha) at
-          (norm_apply_le-norm-cfcₙ {p = p} id a hx (ContinuousOn.id' _) refl ha)
-
-    pub IsGreatest-nnnorm-quasispectrum :
-        (ha : El (p a)) → IsGreatest ((λ x. ‖ x ‖₊) '' quasispectrum 𝕜 a) ‖ a ‖₊
-    IsGreatest-nnnorm-quasispectrum ha =
-        rw (cfcₙ-id 𝕜 a ha) at
-          (IsGreatest.nnnorm-cfcₙ {𝕜 = 𝕜} {p = p} id a (ContinuousOn.id' _) refl ha)
-
-    pub nnnorm-quasispectrum-le :
-        {x : 𝕜} (hx : x ∈ quasispectrum 𝕜 a) (ha : El (p a)) → ‖ x ‖₊ ≤ ‖ a ‖₊
-    nnnorm-quasispectrum-le hx ha =
-        rw (cfcₙ-id 𝕜 a ha) at
-          (nnnorm_apply_le-nnnorm-cfcₙ {p = p} id a hx (ContinuousOn.id' _) refl ha)
-
-pub norm-cfcₙ-pow {ℓ κ} :
-    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-    ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ {p : A → Ω}
-    ⦃nuicfc𝕜 : NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) (n : ℕ) (hn : n ≢ 0)
-    (ha : El (p a))
-    → ‖ cfcₙ p (λ (x : 𝕜). x ^ n) a ‖ ≡ ‖ a ‖ ^ n
-unfolding Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌
-norm-cfcₙ-pow 𝕜 {p} a n hn ha =
-    le_antisymm
-      (norm-cfcₙ-le {p = p} λ x hx. rw (norm-pow x n) (
-        pow-le-pow_left₀ (norm_nonneg x)
-          (NonUnitalIsometricContinuousFunctionalCalculus.norm-quasispectrum-le {p = p} a hx ha) n))
-      (obtain
-        (out_ex
-          (IsGreatest.unfold (
-            NonUnitalIsometricContinuousFunctionalCalculus.IsGreatest-norm-quasispectrum {𝕜 = 𝕜}
-              {p = p} a ha)).0)
-        λ x hx.
-          rw (← out_eq (hx ⬝₁), ← norm-pow x n)
-            (norm_apply_le-norm-cfcₙ (λ y. y ^ n) a (hx ⬝₀)
-              (ContinuousOn.fun-pow (ContinuousOn.id' _) n) (zero-pow hn) ha))
-
-pub mod Cfc where
-  pub norm-mul_self {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ {p : A → Ω}
-      ⦃nuicfc𝕜 : NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p⦄ (a : A) (ha : El (p a))
-      → ‖ a * a ‖ ≡ ‖ a ‖ ^ₙ 2
-  norm-mul_self 𝕜 {p} a ha =
-      sym (
-        ap ‖◌‖ (
-          cfcₙ-mul (λ (x : 𝕜). x) (λ x. x) a (ContinuousOn.id' _) refl (ContinuousOn.id' _) refl
-          ∙ ap₂ ◌*◌ (cfcₙ-id' 𝕜 a ha) (cfcₙ-id' 𝕜 a ha)))
-      ∙ ap (λ g. ‖ cfcₙ p g a ‖) (fun_ext λ x. sym (sq x))
-      ∙ norm-cfcₙ-pow 𝕜 a 2 (λ e. omega nat_arith) ha
-
-pub mod QuasispectrumRestricts where
-  pub isometric_cfc {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
-      ⦃csR : ContinuousStar R⦄ ⦃fS : Field S⦄ ⦃rS : StarRing S⦄ ⦃metS : MetricSpace S⦄
-      ⦃trS : IsTopologicalRing S⦄ ⦃csS : ContinuousStar S⦄ ⦃rA : NonUnitalRing A⦄ ⦃rA' : StarRing A⦄
-      ⦃modSA : Module S A⦄ ⦃stS : IsScalarTower S A A⦄ ⦃scS : SMulCommClass S A A⦄
-      ⦃algRS : Algebra R S⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R S A⦄ ⦃smRS : StarModule R S⦄
-      ⦃csmRS : ContinuousSMul R S⦄ ⦃stR' : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
-      ⦃metA : MetricSpace A⦄ ⦃cplR : CompleteSpace R⦄ ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄
-      {p q : A → Ω} ⦃nuicfcS : NonUnitalIsometricContinuousFunctionalCalculus S A q⦄ (f : S →ᶜ R)
-      (halg : Isometry ⟦ algebra_map R S ⟧) (h0 : El (p 𝟘))
-      (h : (a : A) → El (p a) ↔ El (q a) × QuasispectrumRestricts a ⟦ f ⟧)
-      → NonUnitalIsometricContinuousFunctionalCalculus R A p
-  isometric_cfc {R} {S} {p} {q} f halg h0 h =
-      let instance c = cfc f (Isometry.is_closed_embedding halg) h0 h in
-      NonUnitalIsometricContinuousFunctionalCalculus.mk
-        ⦃to_non_unital_continuous_functional_calculus = c⦄
-        λ a ha.
-          let (ha', haf) = (h a).0 ha in
-          let instance ia =
-            NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = R} {p = p} a in
-          let instance ib =
-            NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = S} {p = q} a in
-          let F : Set.Elem (quasispectrum S a) → Set.Elem (quasispectrum R a) =
-            Subtype.map ⟦ f ⟧
-              unfold Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                dec (non_unital_star_alg_hom-subset-preimage haf) in
-          let j : Set.Elem (quasispectrum R a) → Set.Elem (quasispectrum S a) =
-            λ x. (⟦ algebra_map R S ⟧ x.0, quasispectrum-algebra_map-mem S x.1) in
-          let G : (↥ quasispectrum R a →ᶜ₀ R) → ↥ quasispectrum S a →ᶜ₀ S = λ b.
-            ContinuousMapZero.comp
-              (ContinuousMapZero.mk
-                (ContinuousMap.mk ⟦ StarAlgHom.of_id R S ⟧
-                  unfold DFunLike.coe StarAlgHom.of_id algebra_map_clm in
-                    ContinuousLinearMap.continuous (algebra_map_clm R S))
-                unfold DFunLike.coe StarAlgHom.of_id StarAlgHom.to_non_unital_star_alg_hom
-                    algebra_map_clm in
-                  ContinuousMapZero.non_unital_star_alg_hom_postcomp-map-zero'
-                    (StarAlgHom.to_non_unital_star_alg_hom (StarAlgHom.of_id R S))
-                    (ContinuousLinearMap.continuous (algebra_map_clm R S)))
-              (ContinuousMapZero.comp b (record {
-                to_continuous_map = record {
-                  to_fun = F;
-                  continuous_to_fun' = non_unital_star_alg_hom-Continuous-to_fun haf;
-                };
-                map_zero'' = non_unital_star_alg_hom-map-zero' haf;
-              })) in
-          subst (λ k. Isometry ⟦ k ⟧) (sym (cfcₙhom-eq-restrict {p = p} {q = q} f ha ha' haf))
-            (Isometry.of_dist-eq λ g₁ g₂.
-              ap₂ dist (non_unital_star_alg_hom_apply (cfcₙhom ha') haf g₁)
-                (non_unital_star_alg_hom_apply (cfcₙhom ha') haf g₂)
-              ∙ Isometry.dist-eq (Isometry.cfcₙhom {R = S} {p = q} a ha') (G g₁) (G g₂)
-              ∙ sym (Isometry.dist-eq ContinuousMapZero.Isometry-to_continuous_map (G g₁) (G g₂))
-              ∙ le_antisymm
-                  ((ContinuousMap.dist-le {β = S}
-                      (dist_nonneg {α = Set.Elem (quasispectrum R a) →ᶜ R})).1
-                    λ x.
-                      unfold ContinuousMapZero.comp DFunLike.coe NonUnitalStarAlgHom.fun_like-cast
-                        StarAlgHom.of_id StarAlgHom.to_non_unital_star_alg_hom Subtype.map
-                        algebra_map_clm in
-                      le_of_eq_of_le (Isometry.dist-eq halg (⟦ g₁ ⟧ (F x)) (⟦ g₂ ⟧ (F x)))
-                        (ContinuousMap.dist_apply_le-dist {β = R} (F x)))
-                  ((ContinuousMap.dist-le {β = R}
-                      (dist_nonneg {α = Set.Elem (quasispectrum S a) →ᶜ S})).1
-                    λ x.
-                      unfold ContinuousMapZero.comp DFunLike.coe NonUnitalStarAlgHom.fun_like-cast
-                        StarAlgHom.of_id StarAlgHom.to_non_unital_star_alg_hom Subtype.map
-                        algebra_map_clm in
-                      le_of_eq_of_le
-                        (sym (Isometry.dist-eq halg (⟦ g₁ ⟧ x) (⟦ g₂ ⟧ x))
-                          ∙ ap
-                              (λ z.
-                                dist (⟦ algebra_map R S ⟧ (⟦ g₁ ⟧ z))
-                                  (⟦ algebra_map R S ⟧ (⟦ g₂ ⟧ z)))
-                              (sym (Subtype.ext (
-                                  dec {P = (r : R) → ⟦ f ⟧ (⟦ algebra_map R S ⟧ r) ≡ r}
-                                    (left_inv haf) x.0))))
-                        (ContinuousMap.dist_apply_le-dist {β = S} (j x)))
-              ∙ Isometry.dist-eq ContinuousMapZero.Isometry-to_continuous_map g₁ g₂)
-
-pub mod Nonneg {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ where
-  -- ### Instances of isometric continuous functional calculi
-  --
-  -- The continuous functional calculi for `ℝ` and `ℂ` can be found in
-  -- `mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic`, as those require a
-  -- `CStarAlgebra` structure on `A`, whereas the one for `ℝ≥0` is obtained from the one for `ℝ`.
-
-  instance pub isometric_continuous_functional_calculus :
-      ⦃rA : NormedRing A⦄ ⦃oA : PartialOrder A⦄ ⦃rA' : StarRing A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃algA : NormedAlgebra ℝ A⦄ ⦃icfcA : IsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄
-      → IsometricContinuousFunctionalCalculus ℝ≥0 A (𝟘 ≤ᵖ◌)
-  unfolding DFunLike.coe NnReal.to_real_hom
-  isometric_continuous_functional_calculus ⦃icfcA⦄ =
-      SpectrumRestricts.isometric_cfc ⦃icfcS = icfcA⦄ ContinuousMap.real_to_nn_real
-        NnReal.Isometry-coe le_rfl
-        λ x. iff_by (eqv (nonneg_iff_IsSelfAdjoint-and-QuasispectrumRestricts {a = x}))
-
-  instance pub non_unital_isometric_continuous_functional_calculus :
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃oA : PartialOrder A⦄ ⦃rA' : StarRing A⦄
-      ⦃sorA : StarOrderedRing A⦄ ⦃nA : NormedSpace ℝ A⦄ ⦃stA : IsScalarTower ℝ A A⦄
-      ⦃scA : SMulCommClass ℝ A A⦄
-      ⦃nuicfcA : NonUnitalIsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄
-      → NonUnitalIsometricContinuousFunctionalCalculus ℝ≥0 A (𝟘 ≤ᵖ◌)
-  unfolding DFunLike.coe NnReal.to_real_hom
-  non_unital_isometric_continuous_functional_calculus ⦃nuicfcA⦄ =
-      QuasispectrumRestricts.isometric_cfc ⦃nuicfcS = nuicfcA⦄ ContinuousMap.real_to_nn_real
-        NnReal.Isometry-coe le_rfl
-        λ x. iff_by (eqv (nonneg_iff_IsSelfAdjoint-and-QuasispectrumRestricts {a = x}))
-
-pub from Nonneg use
-    isometric_continuous_functional_calculus as Nonneg-isometric_continuous_functional_calculus,
-    non_unital_isometric_continuous_functional_calculus as Nonneg-non_unital_isometric_continuous_functional_calculus
-
--- ### Properties specific to `ℝ≥0`
-
-pub mod IsGreatest where
-  pub nnnorm-cfc_nn_real {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃algA : NormedAlgebra ℝ A⦄
-      ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃icfcA : IsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄ ⦃ntA : Nontrivial A⦄ (f : ℝ≥0 → ℝ≥0) (a : A)
-      (hf : ContinuousOn f (spectrum ℝ≥0 a)) (ha : 𝟘 ≤ a)
-      → IsGreatest (f '' spectrum ℝ≥0 a) ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊
-  unfolding ContinuousMap.real_to_nn_real DFunLike.coe NnReal.to_real Set
-  nnnorm-cfc_nn_real f a hf ha =
-      let e =
-        SpectrumRestricts.image
-          (enc (nonneg_iff_IsSelfAdjoint-and-QuasispectrumRestricts.0 ha).1) in
-      rw (cfc-NnReal-eq-Real _ _ ha) (
-        simp
-          (let a' : f '' spectrum ℝ≥0 a ≡ (λ x. ‖ ↑ℝ f (Real.to_nn_real x) ‖₊) '' spectrum ℝ a =
-              simp (← e, Set.image-image, NnReal.nnnorm-eq) in
-            a')
-          (nnnorm-cfc (λ x. ↑ℝ f (Real.to_nn_real x)) a
-            (Continuous.comp-ContinuousOn continuous-Subtype-val (
-              ContinuousOn.comp hf (Continuous.continuous_on Continuous.Real-to_nn_real)
-                (rw (← e) (MapsTo.image ⟦ ContinuousMap.real_to_nn_real ⟧ (spectrum ℝ a)))))
-            (IsSelfAdjoint.of_nonneg ha)))
-
-mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄
-    ⦃algA : NormedAlgebra ℝ A⦄ ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-    ⦃icfcA : IsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-    ⦃nsA : NonnegSpectrumClass ℝ A⦄ where
-  pub apply_le-nnnorm-cfc_nn_real :
-      (f : ℝ≥0 → ℝ≥0) (a : A) {x : ℝ≥0} (hx : x ∈ spectrum ℝ≥0 a)
-      (hf : ContinuousOn f (spectrum ℝ≥0 a)) (ha : 𝟘 ≤ a)
-      → f x ≤ ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊
-  unfolding Set.Unwrapᵖ Set.image upper_bounds ◌∈ᵖ◌
-  apply_le-nnnorm-cfc_nn_real f a {x} hx hf ha =
-      Nontriviality.Subsingleton-or-Nontrivial_elim
-        (λ s.
-          absurd ((Set.mem-empty_iff_false x).0 (rw (spectrum-of_Subsingleton ⦃ssA = s⦄ a) at hx)))
-        λ n.
-          (IsGreatest.unfold (IsGreatest.nnnorm-cfc_nn_real ⦃ntA = n⦄ f a hf ha)).1
-          ⬝ f x
-          ⬝ in_ex x (in_and hx in_refl)
-
-  pub nnnorm-cfc-NnReal-le :
-      {f : ℝ≥0 → ℝ≥0} {a : A} {c : ℝ≥0} (h : (x : ℝ≥0) → x ∈ spectrum ℝ≥0 a → f x ≤ c)
-      → ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊ ≤ c
-  unfolding Set.Unwrapᵖ Set.image upper_bounds ◌∈ᵖ◌
-  nnnorm-cfc-NnReal-le {f} {a} {c} h =
-      or_elim (Subsingleton.or-Nontrivial A)
-        (λ s. rw (out_eq (s.all_eq' (cfc (𝟘 ≤ᵖ◌) f a) 𝟘), nnnorm-zero) zero-le)
-        λ nt.
-          let instance n = nt in
-          cfc_cases (λ x. ‖ x ‖₊ ≤ c) a f (rw nnnorm-zero zero-le)
-            λ hf ha. rw (← cfc_apply f a ha hf) (
-              (IsLub.le_iff (IsGreatest.is_lub (IsGreatest.nnnorm-cfc_nn_real f a hf ha))).1 (
-                in_all λ y. in_all λ hy.
-                  let p : ∃ λ x. (x ∈ spectrum ℝ≥0 a) × (f x ≡ y) = dec hy in
-                  obtain p λ x q. rw (← q.1) (h x q.0)))
-
-  pub nnnorm-cfc-NnReal-le_iff :
-      (f : ℝ≥0 → ℝ≥0) (a : A) (c : ℝ≥0) (hf : ContinuousOn f (spectrum ℝ≥0 a)) (ha : 𝟘 ≤ a)
-      → ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊ ≤ c ↔ ((x : ℝ≥0) → x ∈ spectrum ℝ≥0 a → f x ≤ c)
-  nnnorm-cfc-NnReal-le_iff f a c hf ha =
-      (λ h x hx. le_trans (apply_le-nnnorm-cfc_nn_real f a hx hf ha) h, nnnorm-cfc-NnReal-le)
-
-  pub nnnorm-cfc-NnReal-lt :
-      {f : ℝ≥0 → ℝ≥0} {a : A} {c : ℝ≥0} (hc : 𝟘 < c) (h : (x : ℝ≥0) → x ∈ spectrum ℝ≥0 a → f x < c)
-      → ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊ < c
-  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-  nnnorm-cfc-NnReal-lt {f} {a} {c} hc h =
-      or_elim (Subsingleton.or-Nontrivial A)
-        (λ s. rw (out_eq (s.all_eq' (cfc (𝟘 ≤ᵖ◌) f a) 𝟘), nnnorm-zero) hc)
-        λ nt.
-          let instance n = nt in
-          cfc_cases (λ x. ‖ x ‖₊ < c) a f (rw nnnorm-zero hc)
-            λ hf ha. rw (← cfc_apply f a ha hf) (
-              (IsGreatest.lt_iff (IsGreatest.nnnorm-cfc_nn_real f a hf ha)).1 λ y hy.
-                let p : ∃ λ x. (x ∈ spectrum ℝ≥0 a) × (f x ≡ y) = dec hy in
-                obtain p λ x q. rw (← q.1) (h x q.0))
-
-  pub nnnorm-cfc-NnReal-lt_iff :
-      (f : ℝ≥0 → ℝ≥0) (a : A) {c : ℝ≥0} (hc : 𝟘 < c) (hf : ContinuousOn f (spectrum ℝ≥0 a))
-      (ha : 𝟘 ≤ a)
-      → ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊ < c ↔ ((x : ℝ≥0) → x ∈ spectrum ℝ≥0 a → f x < c)
-  nnnorm-cfc-NnReal-lt_iff f a hc hf ha =
-      (λ h x hx. lt_of_le_of_lt (apply_le-nnnorm-cfc_nn_real f a hx hf ha) h,
-        nnnorm-cfc-NnReal-lt hc)
-
-pub mod IsometricContinuousFunctionalCalculus where
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄
-      ⦃algA : NormedAlgebra ℝ A⦄ ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃icfcA : IsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄ where
-    pub IsGreatest-spectrum :
-        ⦃ntA : Nontrivial A⦄ (a : A) (ha : 𝟘 ≤ a) → IsGreatest (spectrum ℝ≥0 a) ‖ a ‖₊
-    IsGreatest-spectrum a ha =
-        rw (cfc-id' ℝ≥0 a ha, Set.image-id') at
-          (IsGreatest.nnnorm-cfc_nn_real (λ y. y) a (ContinuousOn.id' _) ha)
-
-    pub spectrum-le : (a : A) {x : ℝ≥0} (hx : x ∈ spectrum ℝ≥0 a) (ha : 𝟘 ≤ a) → x ≤ ‖ a ‖₊
-    spectrum-le a hx ha =
-        rw (cfc-id' ℝ≥0 a ha) at (apply_le-nnnorm-cfc_nn_real (λ y. y) a hx (ContinuousOn.id' _) ha)
-
-pub mod MonotoneOn where
-  pub nnnorm-cfc {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃algA : NormedAlgebra ℝ A⦄
-      ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃icfcA : IsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄ ⦃ntA : Nontrivial A⦄ (f : ℝ≥0 → ℝ≥0) (a : A)
-      (hf : MonotoneOn f (spectrum ℝ≥0 a)) (hf₂ : ContinuousOn f (spectrum ℝ≥0 a)) (ha : 𝟘 ≤ a)
-      → ‖ cfc (𝟘 ≤ᵖ◌) f a ‖₊ ≡ f ‖ a ‖₊
-  nnnorm-cfc f a hf hf₂ ha =
-      IsGreatest.unique (IsGreatest.nnnorm-cfc_nn_real f a hf₂ ha)
-        (map-IsGreatest hf (IsometricContinuousFunctionalCalculus.IsGreatest-spectrum a ha))
-
-pub mod IsGreatest where
-  pub nnnorm-cfcₙ_nn_real {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄
-      ⦃nA : NormedSpace ℝ A⦄ ⦃stA : IsScalarTower ℝ A A⦄ ⦃scA : SMulCommClass ℝ A A⦄
-      ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃nuicfcA : NonUnitalIsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄ (f : ℝ≥0 → ℝ≥0) (a : A)
-      (hf : ContinuousOn f (quasispectrum ℝ≥0 a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : 𝟘 ≤ a)
-      → IsGreatest (f '' quasispectrum ℝ≥0 a) ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊
-  unfolding ContinuousMap.real_to_nn_real DFunLike.coe NnReal.to_real Set
-  nnnorm-cfcₙ_nn_real f a hf hf0 ha =
-      let e : cfcₙ (𝟘 ≤ᵖ◌) f a ≡ _ = cfcₙ-NnReal-eq-Real f a ha in
-      subst (λ z. IsGreatest (f '' quasispectrum ℝ≥0 a) ‖ z ‖₊) (sym e)
-        let (_, ha') = nonneg_iff_IsSelfAdjoint-and-QuasispectrumRestricts.0 ha in
-          let q = QuasispectrumRestricts.image ha' in
-          subst (λ S. IsGreatest S ‖ cfcₙ IsSelfAdjointᵖ (λ x. ↑ℝ (f (Real.to_nn_real x))) a ‖₊)
-            (ap (λ h. h '' quasispectrum ℝ a)
-                (fun_ext λ x. NnReal.nnnorm-eq (f (Real.to_nn_real x)))
-              ∙ sym (Set.image-image f Real.to_nn_real (quasispectrum ℝ a))
-              ∙ ap (λ S. f '' S) q)
-            (nnnorm-cfcₙ (λ x. ↑ℝ (f (Real.to_nn_real x))) a
-              (Continuous.comp-ContinuousOn continuous-Subtype-val (
-                ContinuousOn.comp hf (Continuous.continuous_on Continuous.Real-to_nn_real)
-                  (rw (← q) (MapsTo.image ⟦ ContinuousMap.real_to_nn_real ⟧ _))))
-              (simp (Real.to_nn_real-zero, NnReal.coe-eq-zero) hf0) (IsSelfAdjoint.of_nonneg ha))
-
-mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄
-    ⦃nA : NormedSpace ℝ A⦄ ⦃stA : IsScalarTower ℝ A A⦄ ⦃scA : SMulCommClass ℝ A A⦄
-    ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-    ⦃nuicfcA : NonUnitalIsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-    ⦃nsA : NonnegSpectrumClass ℝ A⦄ where
-  pub apply_le-nnnorm-cfcₙ_nn_real :
-      (f : ℝ≥0 → ℝ≥0) (a : A) {x : ℝ≥0} (hx : x ∈ quasispectrum ℝ≥0 a)
-      (hf : ContinuousOn f (quasispectrum ℝ≥0 a)) (hf0 : f 𝟘 ≡ 𝟘) (ha : 𝟘 ≤ a)
-      → f x ≤ ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊
-  unfolding IsGreatestᵖ Set Set.image upper_bounds ◌∈ᵖ◌
-  apply_le-nnnorm-cfcₙ_nn_real f a {x} hx hf hf0 ha =
-      dec ((IsGreatest.nnnorm-cfcₙ_nn_real f a hf hf0 ha ⬝₁) ⬝ f x ⬝ in_ex x (in_and hx in_refl))
-
-  pub nnnorm-cfcₙ-NnReal-le :
-      {f : ℝ≥0 → ℝ≥0} {a : A} {c : ℝ≥0} (h : (x : ℝ≥0) → x ∈ quasispectrum ℝ≥0 a → f x ≤ c)
-      → ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊ ≤ c
-  unfolding DFunLike.coe Set.Unwrapᵖ Set.dom_restrict Set.image upper_bounds ◌∈ᵖ◌
-  nnnorm-cfcₙ-NnReal-le {f} {a} {c} h =
-      cfcₙ_cases (λ x. ‖ x ‖₊ ≤ c) a f (rw nnnorm-zero zero-le)
-        λ hf hf0 ha.
-          subst (λ x. ‖ x ‖₊ ≤ c) (cfcₙ_apply f a hf (in_eq hf0) ha)
-            ((IsLub.le_iff (IsGreatest.is_lub (IsGreatest.nnnorm-cfcₙ_nn_real f a hf hf0 ha))).1 (
-              in_all₂ λ y hy.
-                let p : ∃ λ x. (x ∈ quasispectrum ℝ≥0 a) × (f x ≡ y) = dec hy in
-                obtain p λ x q. rw (← q.1) (h x q.0)))
-
-  pub nnnorm-cfcₙ-NnReal-le_iff :
-      (f : ℝ≥0 → ℝ≥0) (a : A) (c : ℝ≥0) (hf : ContinuousOn f (quasispectrum ℝ≥0 a)) (hf₀ : f 𝟘 ≡ 𝟘)
-      (ha : 𝟘 ≤ a)
-      → ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊ ≤ c ↔ ((x : ℝ≥0) → x ∈ quasispectrum ℝ≥0 a → f x ≤ c)
-  nnnorm-cfcₙ-NnReal-le_iff f a c hf hf₀ ha =
-      (λ h x hx. le_trans (apply_le-nnnorm-cfcₙ_nn_real f a hx hf hf₀ ha) h, nnnorm-cfcₙ-NnReal-le)
-
-  pub nnnorm-cfcₙ-NnReal-lt :
-      {f : ℝ≥0 → ℝ≥0} {a : A} {c : ℝ≥0} (h : (x : ℝ≥0) → x ∈ quasispectrum ℝ≥0 a → f x < c)
-      → ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊ < c
-  unfolding DFunLike.coe Set.Unwrapᵖ Set.dom_restrict Set.image ◌∈ᵖ◌
-  nnnorm-cfcₙ-NnReal-lt {f} {a} {c} h =
-      cfcₙ_cases (λ x. ‖ x ‖₊ < c) a f
-        (rw nnnorm-zero (lt_of_le_of_lt zero-le (h 𝟘 (quasispectrum-zero-mem ℝ≥0 a))))
-        λ hf hf0 ha.
-          subst (λ x. ‖ x ‖₊ < c) (cfcₙ_apply f a hf (in_eq hf0) ha)
-            ((IsGreatest.lt_iff (IsGreatest.nnnorm-cfcₙ_nn_real f a hf hf0 ha)).1 λ y hy.
-              let p : ∃ λ x. (x ∈ quasispectrum ℝ≥0 a) × (f x ≡ y) = dec hy in
-              obtain p λ x q. rw (← q.1) (h x q.0))
-
-  pub nnnorm-cfcₙ-NnReal-lt_iff :
-      (f : ℝ≥0 → ℝ≥0) (a : A) (c : ℝ≥0) (hf : ContinuousOn f (quasispectrum ℝ≥0 a)) (hf₀ : f 𝟘 ≡ 𝟘)
-      (ha : 𝟘 ≤ a)
-      → ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊ < c ↔ ((x : ℝ≥0) → x ∈ quasispectrum ℝ≥0 a → f x < c)
-  nnnorm-cfcₙ-NnReal-lt_iff f a c hf hf₀ ha =
-      (λ h x hx. lt_of_le_of_lt (apply_le-nnnorm-cfcₙ_nn_real f a hx hf hf₀ ha) h,
-        nnnorm-cfcₙ-NnReal-lt)
-
-pub mod NonUnitalIsometricContinuousFunctionalCalculus where
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄
-      ⦃nA : NormedSpace ℝ A⦄ ⦃stA : IsScalarTower ℝ A A⦄ ⦃scA : SMulCommClass ℝ A A⦄
-      ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃nuicfcA : NonUnitalIsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄ (a : A) where
-    pub IsGreatest-quasispectrum : (ha : 𝟘 ≤ a) → IsGreatest (quasispectrum ℝ≥0 a) ‖ a ‖₊
-    IsGreatest-quasispectrum ha =
-        subst (λ y. IsGreatest (quasispectrum ℝ≥0 a) ‖ y ‖₊) (cfcₙ-id' ℝ≥0 a ha)
-          (subst (λ s. IsGreatest s ‖ cfcₙ (𝟘 ≤ᵖ◌) (λ (y : ℝ≥0). y) a ‖₊) (Set.image-id' _)
-            (IsGreatest.nnnorm-cfcₙ_nn_real (λ y. y) a (ContinuousOn.id' _) refl ha))
-
-    pub quasispectrum-le : {x : ℝ≥0} (hx : x ∈ quasispectrum ℝ≥0 a) (ha : 𝟘 ≤ a) → x ≤ ‖ a ‖₊
-    quasispectrum-le {x} hx ha =
-        subst (λ y. x ≤ ‖ y ‖₊) (cfcₙ-id' ℝ≥0 a ha)
-          (apply_le-nnnorm-cfcₙ_nn_real (λ y. y) a hx (ContinuousOn.id' _) refl ha)
-
-pub mod MonotoneOn where
-  pub nnnorm-cfcₙ {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄
-      ⦃nA : NormedSpace ℝ A⦄ ⦃stA : IsScalarTower ℝ A A⦄ ⦃scA : SMulCommClass ℝ A A⦄
-      ⦃oA : PartialOrder A⦄ ⦃sorA : StarOrderedRing A⦄
-      ⦃nuicfcA : NonUnitalIsometricContinuousFunctionalCalculus ℝ A IsSelfAdjointᵖ⦄
-      ⦃nsA : NonnegSpectrumClass ℝ A⦄ (f : ℝ≥0 → ℝ≥0) (a : A)
-      (hf : MonotoneOn f (quasispectrum ℝ≥0 a)) (hf₂ : ContinuousOn f (quasispectrum ℝ≥0 a))
-      (hf0 : f 𝟘 ≡ 𝟘) (ha : 𝟘 ≤ a)
-      → ‖ cfcₙ (𝟘 ≤ᵖ◌) f a ‖₊ ≡ f ‖ a ‖₊
-  nnnorm-cfcₙ f a hf hf₂ hf0 ha =
-      IsGreatest.unique (IsGreatest.nnnorm-cfcₙ_nn_real f a hf₂ hf0 ha) (
-        map-IsGreatest hf
-          (NonUnitalIsometricContinuousFunctionalCalculus.IsGreatest-quasispectrum a ha))
-
--- ### Non-unital instance for unital algebras
-
-pub mod IsometricContinuousFunctionalCalculus where
-  -- An isometric continuous functional calculus on a unital algebra yields to a non-unital one.
-  instance pub to_non_unital {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃rA : NormedRing A⦄
-      ⦃rA' : StarRing A⦄ ⦃alg𝕜A : NormedAlgebra 𝕜 A⦄ {p : A → Ω}
-      ⦃icfc𝕜 : IsometricContinuousFunctionalCalculus 𝕜 A p⦄
-      → NonUnitalIsometricContinuousFunctionalCalculus 𝕜 A p
-  unfolding ContinuousMap.comp_star_alg_hom' ContinuousMapZero.to_continuous_map_hom DFunLike.coe
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄
+    ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+    ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+    ⦃algRA : Algebra R A⦄ where
+  pub cfcₙhom_of_cfc_hom-Injective :
+      {p : A → Ω} ⦃cfcR : ContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+      → Injective ⟦ cfcₙhom_of_cfc_hom R {p = p} ha ⟧
+  unfolding ContinuousMap.comp_star_alg_hom' ContinuousMapZero.to_continuous_map_hom
       MulActionHom.cast_monoid_hom NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp
       NonUnitalStarAlgHom.fun_like-cast StarAlgHom.to_non_unital_star_alg_hom cfcₙhom_of_cfc_hom
-  to_non_unital {𝕜} {A} {p} = record {
-    to_non_unital_continuous_functional_calculus = ContinuousFunctionalCalculus.to_non_unital;
-    isometric' = λ a ha.
-        let instance ia = ContinuousFunctionalCalculus-compact_space_spectrum {R = 𝕜} {p = p} a in
-        let instance iq =
-          NonUnitalContinuousFunctionalCalculus-compact_space_quasispectrum {R = 𝕜} {p = p} a in
-        let s = spectrum-subset-quasispectrum 𝕜 a in
-        let φ =
-          NonUnitalStarAlgHom.comp
-            (StarAlgHom.to_non_unital_star_alg_hom (
-              ContinuousMap.comp_star_alg_hom' {X = ↥ spectrum 𝕜 a} {Y = ↥ quasispectrum 𝕜 a} 𝕜 𝕜
-                (record { to_fun = Set.inclusion s; continuous_to_fun' = Continuous.inclusion s })))
-            ContinuousMapZero.to_continuous_map_hom in
-        tr ⦃m = _⦄ ⦃m' = _⦄
-          (ap (λ ψ. ⟦ ψ ⟧) (cfcₙhom-eq-cfcₙhom_of_cfc_hom {R = 𝕜} {A = A} {p = p} {a = a} ha))
-          (Isometry.comp ⦃metα = _⦄ (Isometry.cfc_hom {R = 𝕜} {p = p} a ha) (
-            AddMonoidHomClass.Isometry-of_norm φ λ f.
-              let g : ↥ quasispectrum 𝕜 a →ᶜ 𝕜 = to_continuous_map f in
-              let h = ⟦ φ ⟧ f in
-              le_antisymm
-                ((ContinuousMap.norm-le h (norm_nonneg g)).1
-                  λ x. ContinuousMap.norm-coe-le-norm g (Set.inclusion s x))
-                ((ContinuousMap.norm-le g (norm_nonneg h)).1 λ x.
-                  or_elim
-                    (Set.mem-insert_iff.0 (
-                      subst (λ t. x.0 ∈ t)
-                        (quasispectrum-eq-spectrum-union-zero 𝕜 a ∙ Set.union-singleton) x.1))
-                    (λ h0.
-                      subst (λ r. r ≤ ‖ h ‖)
-                        (sym (
-                          ap (λ y. ‖ ⟦ g ⟧ y ‖) (Subtype.ext {a1 = x} {a2 = 𝟘} h0)
-                          ∙ ap (λ y. ‖ y ‖) (ContinuousMapZero.map-zero' f)
-                          ∙ norm-zero {E = 𝕜}))
-                        (norm_nonneg h))
-                    λ hs. ContinuousMap.norm-coe-le-norm h (x.0, hs))
-              ∙ sym (ContinuousMapZero.norm_def f)));
-  }
-    where
-      tr :
-          {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃m : PseudoEMetricSpace X⦄
-          ⦃m' : PseudoEMetricSpace Y⦄ {f g : X → Y}
-          → f ≡ g
-          → Isometry g
-          → Isometry f
-      tr e h = subst Isometry (sym e) h
+  cfcₙhom_of_cfc_hom-Injective {a} ha =
+      let i = spectrum-subset-quasispectrum R a in
+      Injective.comp (cfc_hom-Injective ha) (
+        Injective.fold λ f g h. ContinuousMapZero.ext λ x.
+          or_elim (eq-or-ne x 𝟘)
+            (λ h.
+              rw
+                (h, map-zero {M = ↥ (quasispectrum R a)} f, map-zero {M = ↥ (quasispectrum R a)} g))
+            λ hx.
+              let this =
+                simp
+                  (quasispectrum-eq-spectrum-union-zero _, Set.union-singleton, Set.mem-insert_iffᵖ)
+                  at x.1 in
+              let this' =
+                Or.resolve_left (dec this) ((Injective.ne_iff Subtype.val-Injective).1 hx) in
+              λ i. ⟦ h i ⟧ (x.0, this'))
 
-pub from IsometricContinuousFunctionalCalculus use
-    to_non_unital as IsometricContinuousFunctionalCalculus-to_non_unital
+  pub cfcₙhom_of_cfc_hom-map-quasispectrum :
+      {p : A → Ω} ⦃cfcR : ContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+      (f : ↥ (quasispectrum R a) →ᶜ₀ R)
+      → quasispectrum R (⟦ cfcₙhom_of_cfc_hom R {p = p} ha ⟧ f) ≡ Set.range ⟦ f ⟧
+  unfolding ContinuousMap.comp_star_alg_hom' ContinuousMapZero.to_continuous_map_hom DFunLike.coe
+      NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp Set Set.range Set.singleton Set.union
+      StarAlgHom.to_non_unital_star_alg_hom cfcₙhom_of_cfc_hom ◌∈ᵖ◌ ◌≤ᵖ◌
+  cfcₙhom_of_cfc_hom-map-quasispectrum {p} ⦃cfcR⦄ {a} ha f =
+      let i = spectrum-subset-quasispectrum R a in
+      let z = map-zero {M = ↥ (quasispectrum R a)} {N = R} f in
+      rw (quasispectrum-eq-spectrum-union-zero R, cfc_hom-map-spectrum {p = p} ⦃cfcR = cfcR⦄ ha)
+        (Set.ext λ x.
+          (λ b.
+              or_elim (out_or b)
+                (λ h.
+                  obtain (out_ex h) λ y h. dec (in_ex (y.0, Set.Subset.unfold i y.0 (dec y.1)) h))
+                λ h. dec (in_ex 𝟘 (in_eq (z ∙ sym (out_eq h)))),
+            λ b. obtain (out_ex b) λ y h.
+              let hx : El (y.0 ∈ᵖ quasispectrum R a) = y.1 in
+              or_elim (out_or (simp (quasispectrum-eq-spectrum-union-zero _) at hx))
+                (λ hx. dec (in_left (in_ex (y.0, hx) h)))
+                λ hx. dec (in_right (in_eq (
+                    sym (out_eq h)
+                    ∙ ap (λ (w : ↥ (quasispectrum R a)). ⟦ f ⟧ w)
+                        (Injective.unfold Subtype.val-Injective y 𝟘 (dec hx))
+                    ∙ z)))))
+
+pub mod IsClosedEmbedding where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄
+      ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃algRA : Algebra R A⦄ where
+    pub cfcₙhom_of_cfc_hom :
+        ⦃cplR : CompleteSpace R⦄ {p : A → Ω}
+        ⦃cecfcR : ClosedEmbeddingContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+        → IsClosedEmbedding ⟦ Up.NonUnital.cfcₙhom_of_cfc_hom R {p = p} ha ⟧
+    cfcₙhom_of_cfc_hom {p} {a} ha = subst IsClosedEmbedding (sym E) (
+        IsClosedEmbedding.comp (cfc_hom-IsClosedEmbedding ha) (
+          IsUniformEmbedding.is_closed_embedding ⦃cplα = ContinuousMapZero.complete_space⦄
+            (IsUniformInducing.is_uniform_embedding (IsUniformInducing.mk (in_eq U)))))
+      where
+        f : ↥ spectrum R a →ᶜ ↥ quasispectrum R a
+        f =
+            ContinuousMap.mk (Set.inclusion (spectrum-subset-quasispectrum R a))
+              (Continuous.inclusion (spectrum-subset-quasispectrum R a))
+
+        z : Unit {0} →ᶜ ↥ quasispectrum R a
+        z = 𝟘
+
+        g : (↥ quasispectrum R a →ᶜ₀ R) → ↥ spectrum R a →ᶜ R
+        g x = ContinuousMap.comp (to_continuous_map x) f
+
+        E : ⟦ Up.NonUnital.cfcₙhom_of_cfc_hom R {p = p} ha ⟧ ≡ λ x.
+            ⟦ cfc_hom {R = R} {p = p} ha ⟧ (g x)
+        E =
+            unfold ContinuousMap.comp_star_alg_hom' ContinuousMap.const
+              ContinuousMapZero.to_continuous_map_hom MulActionHom.cast_monoid_hom
+              NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp StarAlgHom.to_non_unital_star_alg_hom
+              Up.NonUnital.cfcₙhom_of_cfc_hom in
+            refl
+
+        e1 : Function.comp (λ (x : ↥ quasispectrum R a). x.0) ⟦ f ⟧ ≡ λ (x : ↥ spectrum R a). x.0
+        e1 = unfold DFunLike.coe in refl
+
+        cov : Set.range ⟦ f ⟧ ∪ Set.range ⟦ z ⟧ ≡ Set.univ
+        cov = (Injective.eq_iff (Injective.image-Injective Subtype.val-Injective)).0 (
+            Set.image-union _ _ _
+            ∙ ap₂ ◌∪◌ (sym (Set.range-comp _ _) ∙ ap Set.range e1 ∙ Subtype.range-coe) (
+                ap (λ s. (λ (x : ↥ quasispectrum R a). x.0) '' s)
+                  (ap Set.range ContinuousMap.coe-zero ∙ Set.range-zero)
+                ∙ Set.image-singleton
+                ∙ ap (λ r. ｛ r ｝ˢ) (quasispectrum-coe-zero a))
+            ∙ sym (quasispectrum-eq-spectrum-union-zero R a)
+            ∙ sym (Set.image-univ ∙ Subtype.range-coe))
+
+        C : (u : ↥ quasispectrum R a →ᶜ₀ R) (x : ↥ quasispectrum R a)
+            → ⟦ to_continuous_map {X = ↥ quasispectrum R a} {Y = R} u ⟧ x ≡ ⟦ u ⟧ x
+        C u x = unfold DFunLike.coe in refl
+
+        Z : (u : ↥ quasispectrum R a →ᶜ₀ R) → ContinuousMap.comp {γ = R} (to_continuous_map u) z ≡ 𝟘
+        Z u = ContinuousMap.ext λ t.
+            ContinuousMap.comp_apply (to_continuous_map {Y = R} u) z t
+            ∙ ap (λ s. ⟦ to_continuous_map {X = ↥ quasispectrum R a} {Y = R} u ⟧ s)
+                (fun_ext⁻ ContinuousMap.coe-zero t)
+            ∙ C u 𝟘
+            ∙ map-zero u
+            ∙ sym (fun_ext⁻ ContinuousMap.coe-zero t)
+
+        U :
+            Filter.comap (λ x. (g x.0, g x.1)) (𝓤 (↥ spectrum R a →ᶜ R))
+            ≡ 𝓤 (↥ quasispectrum R a →ᶜ₀ R)
+        U = sym (
+            sym (IsUniformInducing.comap-uniformity (
+              IsUniformEmbedding.to_is_uniform_inducing
+                ContinuousMapZero.IsUniformEmbedding-to_continuous_map))
+            ∙ ap (Filter.comap _) (
+                ap
+                  (λ u.
+                    mathlib.Topology.UniformSpace.Defs.uniformity (↥ quasispectrum R a →ᶜ R)
+                      ⦃uα = u⦄)
+                  (ContinuousMap.UniformSpace-eq-inf-precomp_of_cover f z
+                    (Continuous.is_proper_map
+                      ⦃cptX = ContinuousFunctionalCalculus-compact_space_spectrum {p = p} a⦄
+                      (map-Continuous f))
+                    (Continuous.is_proper_map (map-Continuous z)) cov)
+                ∙ inf-uniformity
+                ∙ ap₂ ◌⊓◌ (uniformity-comap _) (uniformity-comap _))
+            ∙ Filter.comap-inf
+            ∙ ap₂ ◌⊓◌ Filter.comap-comap (
+                Filter.comap-comap
+                ∙ ap₂ Filter.comap (fun_ext λ x. ap₂ (λ u v. (u, v)) (Z x.0) (Z x.1)) refl
+                ∙ Filter.comap-const_of_mem λ t. refl_mem-uniformity)
+            ∙ inf-eq_left.1 le-top)
+
+pub mod Continuous where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄
+      ⦃rR : StarRing R⦄ ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+      ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄ ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃algRA : Algebra R A⦄ where
+    pub cfcₙhom_of_cfc_hom :
+        {p : A → Ω} ⦃cfcR : ContinuousFunctionalCalculus R A p⦄ {a : A} (ha : El (p a))
+        → Continuous ⟦ Up.NonUnital.cfcₙhom_of_cfc_hom R {p = p} ha ⟧
+    unfolding ContinuousMap.comp_star_alg_hom' ContinuousMapZero.to_continuous_map_hom DFunLike.coe
+        NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp StarAlgHom.to_non_unital_star_alg_hom
+        Up.NonUnital.cfcₙhom_of_cfc_hom
+    cfcₙhom_of_cfc_hom {a} ha =
+        let i = spectrum-subset-quasispectrum R a in
+        Continuous.comp (cfc_hom-Continuous ha) (
+          Continuous.comp
+            (ContinuousMap.Continuous-precomp
+              (ContinuousMap.mk (Set.inclusion i) (Continuous.inclusion i)))
+            Continuous.induced_dom)
+
+pub mod ContinuousFunctionalCalculus where
+  instance pub to_non_unital {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
+      ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄ {p : A → Ω}
+      ⦃cfcR : ContinuousFunctionalCalculus R A p⦄
+      → NonUnitalContinuousFunctionalCalculus R A p
+  unfolding ContinuousMap.comp_star_alg_hom' ContinuousMap.restrict
+      ContinuousMapZero.to_continuous_map_hom DFunLike.coe NonUnitalAlgHom.comp
+      NonUnitalStarAlgHom.comp StarAlgHom.to_non_unital_star_alg_hom cfcₙhom_of_cfc_hom
+  to_non_unital {R} {p} ⦃cfcR⦄ = record {
+    predicate_zero' = cfc_predicate_zero R {p = p};
+    compact_space_quasispectrum = λ a. dec (
+        rw (← IsCompact.iff_CompactSpaceᵖ, quasispectrum-eq-spectrum-union-zero _)
+          (IsCompact.union (simp (← IsCompact.iff_CompactSpace) at (cfcR.compact_space_spectrum a))
+            (IsCompact.singleton {X = R} {x = 𝟘})));
+    exists_cfc_of_predicate' = λ x ha. in_ex (cfcₙhom_of_cfc_hom R {p = p} {a = x} ha) (
+        in_and (enc (Continuous.cfcₙhom_of_cfc_hom {R = R} {p = p} {a = x} ha)) (
+          in_and (cfcₙhom_of_cfc_hom-Injective {R = R} {p = p} {a = x} ha) (
+            in_and (in_eq (cfc_hom-id {R = R} {p = p} {a = x} ha)) (
+              in_and (enc (cfcₙhom_of_cfc_hom-map-quasispectrum {R = R} {p = p} {a = x} ha))
+                (in_all λ x'. cfc_hom_predicate {R = R} {p = p} {a = x} ha _)))));
+  }
+
+pub from ContinuousFunctionalCalculus use
+    to_non_unital as ContinuousFunctionalCalculus-to_non_unital
+
+pub cfcₙhom-eq-cfcₙhom_of_cfc_hom {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄
+    ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
+    ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄
+    ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ {p : A → Ω} ⦃cfcR : ContinuousFunctionalCalculus R A p⦄
+    {a : A} (ha : El (p a))
+    → cfcₙhom {p = p} ha ≡ cfcₙhom_of_cfc_hom R {p = p} ha
+unfolding ContinuousMap.comp_star_alg_hom' ContinuousMap.restrict ContinuousMapZero.id
+    ContinuousMapZero.to_continuous_map_hom DFunLike.coe NonUnitalAlgHom.comp
+    NonUnitalStarAlgHom.comp StarAlgHom.to_non_unital_star_alg_hom cfcₙhom_of_cfc_hom
+cfcₙhom-eq-cfcₙhom_of_cfc_hom ha =
+    cfcₙhom-eq_of_Continuous_of_map-id ha _ (Continuous.cfcₙhom_of_cfc_hom ha) (cfc_hom-id ha)
+
+-- When `cfc` is applied to a function that maps zero to zero, it is equivalent to using
+-- `cfcₙ`.
+pub cfcₙ-eq-cfc {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄
+    ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
+    ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄
+    ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ {p : A → Ω} ⦃cfcR : ContinuousFunctionalCalculus R A p⦄
+    {f : R → R} {a : A} (hf : ContinuousOn f (quasispectrum R a)) (hf0 : f 𝟘 ≡ 𝟘)
+    → cfcₙ p f a ≡ cfc p f a
+unfolding ContinuousMap.comp_star_alg_hom' ContinuousMapZero.to_continuous_map_hom
+    NonUnitalAlgHom.comp NonUnitalStarAlgHom.comp Set.dom_restrict
+    StarAlgHom.to_non_unital_star_alg_hom
+cfcₙ-eq-cfc {R} {A} {p} {f} {a} hf hf0 =
+    by_em (El (p a))
+      (λ ha.
+        let hf' = ContinuousOn.mono hf (spectrum-subset-quasispectrum R a) in
+        cfcₙ_apply f a hf (in_eq hf0) ha
+        ∙ fun_ext⁻ {A = ↥ (quasispectrum R a) →ᶜ₀ R} {B = λ _. A}
+            (ap DFunLike.coe (cfcₙhom-eq-cfcₙhom_of_cfc_hom {R = R} {p = p} {a = a} ha)) _
+        ∙ (unfold DFunLike.coe cfcₙhom_of_cfc_hom in refl)
+        ∙ sym (cfc_apply f a ha hf'))
+      λ ha.
+        cfcₙ_apply_of_not_predicate {p = p} {f = f} a ha
+        ∙ sym (cfc_apply_of_not_predicate {p = p} {f = f} a ha)
+
+pub mod ClosedEmbeddingContinuousFunctionalCalculus where
+  instance pub to_non_unital {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fR : Semifield R⦄ ⦃rR : StarRing R⦄
+      ⦃metR : MetricSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ ⦃csR : ContinuousStar R⦄ ⦃rA : Ring A⦄
+      ⦃rA' : StarRing A⦄ ⦃tA : TopologicalSpace A⦄ ⦃algRA : Algebra R A⦄
+      ⦃uhRA : ContinuousMapZero.UniqueHom R A⦄ ⦃cplR : CompleteSpace R⦄ {p : A → Ω}
+      ⦃cecfcR : ClosedEmbeddingContinuousFunctionalCalculus R A p⦄
+      → NonUnitalClosedEmbeddingContinuousFunctionalCalculus R A p
+  to_non_unital {R} {A} = record {
+    to_non_unital_continuous_functional_calculus = ContinuousFunctionalCalculus.to_non_unital;
+    is_closed_embedding' = λ a ha.
+        subst (λ (φ : (↥ (quasispectrum R a) →ᶜ₀ R) →⋆ₙₐ⟨ R ⟩ A). IsClosedEmbedding ⟦ φ ⟧)
+          (sym (cfcₙhom-eq-cfcₙhom_of_cfc_hom ha)) (IsClosedEmbedding.cfcₙhom_of_cfc_hom ha);
+  }
+
+pub from ClosedEmbeddingContinuousFunctionalCalculus use
+    to_non_unital as ClosedEmbeddingContinuousFunctionalCalculus-to_non_unital
+
+-- ── rulesets
+pub ruleset simps = (IsSelfAdjoint.cfcₙ, cfcₙ-const-zero, IsStarNormal.cfcₙ_map, cfcₙ_apply_zero,
+    cfcₙl_apply, cfcₙ_nonneg_of_predicate, cfcₙhom_superset_apply)
+
+pub ruleset fun_prop = (cfcₙhom-Continuous)

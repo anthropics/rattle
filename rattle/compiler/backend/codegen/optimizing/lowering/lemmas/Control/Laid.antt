@@ -1,418 +1,428 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code for loads and stores through a pointer whose storage has its bytes in a spot.
+-- The code for statements that name a local whose value stays in memory.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.layout.specs.Errors use to_maybe
 from Rattle.layout.specs.Internal.Functions use answers_of
 from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.mid.specs.Meaning use Regs, address
-from Rattle.mid.types use Addr, Base, Operand as Word, Reg-Type as Reg
-from Rattle.mir.specs.Meaning use operand_of, place_of, project, ty_of
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use operand
+from Rattle.mid.types use Addr, Base, Operand as Word
+from Rattle.mir.specs.Meaning use place_of, ty_of
 from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
-from Rattle.mir.types use rvalue-Operand as Operand, rvalue-Projection as Projection
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
-from Rattle.o3_rules.specs.Lemmas.Following use knowing
-from Rattle.o3_rules.specs.Lemmas.Open.Laid use laid_loading_rule, laid_taking_rule, mirror
-from Rattle.o3_rules.specs.Lemmas.Open.Laid.Storing use laid_giving_rule, laid_storing_rule
-from Rattle.o3_rules.specs.Lemmas.Values.Shifting use rooted, shifted
-from Rattle.o3_tracking.specs.Admitting use is_closed, place_is_closed
-from Rattle.o3_tracking.specs.Homes use is_shared, shared
-from Rattle.o3_tracking.specs.Known use Run, Scope, base, lending, size_of, types
-from Rattle.o3_tracking.specs.Operands use operand_size
-from Rattle.o3_tracking.specs.Places use root_pointer
-from Rattle.o3_tracking.specs.Reaching use Aborts
-from Rattle.o3_tracking.specs.Shared.Borrowing use Lends
-from Rattle.o3_tracking.specs.Shared.Laid use IsLaid
-from Rattle.o3_tracking.specs.Shared.Loans use Loan, Loans, buffer
-from Rattle.o3_tracking.specs.Shared.Open use own_loan
-from Rattle.o3_tracking.specs.Statements use Facts, Passes, leaving, run_reserved
-from Rattle.o3_tracking.specs.Within use IsMore
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Control.Laying use
-    FindsInSpot, HasSize, IsRoot, IsWhole, PassesOn, Shares, UsesLaid, without_root
-from Rattle.to_mid.specs.Internal.Control.Overlays use IsSpot, LiesAt, Overlays, start_of
-from Rattle.to_mid.specs.Internal.Existing use greatest, named_by, named_by_place, named_by_step
-from Rattle.to_mid.specs.Internal.Locals use at_base
-from Rattle.to_mid.specs.Internal.Moves use Advances, Nowhere, Stores, nothing
-from Rattle.to_mid.specs.Internal.Operands use Denotes
-from Rattle.to_mid.specs.Internal.Places use HasLocated, HasWord, HasWords, IsFoundAt, is_based
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Builtins.Memory use reads_held
+from Rattle.o3_rules.specs.Lemmas.Open.Accessing use loading_rule, storing_rule
+from Rattle.o3_rules.specs.Lemmas.Open.Assigning use copy_rule, extract_rule, size_of_operand
+from Rattle.o3_rules.specs.Lemmas.Open.Defining use
+    CopiesBytes, FindsSize, defines_by_pointing, delivers_by_copying, source_by_loan
+from Rattle.o3_rules.specs.Lemmas.Open.Lending.Borrowing use forgets_memory
+from Rattle.o3_rules.specs.Lemmas.Open.Offers use
+    offers_less, offers_part, offers_source, settles_assuming, settles_given, takes_by_defining
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use settles_after_finding
+from Rattle.o3_rules.specs.Lemmas.Within use finds_less
+from Rattle.o3_tracking.specs.Admitting use IsFree
+from Rattle.o3_tracking.specs.Known use Known, Run, base, lending, types
+from Rattle.o3_tracking.specs.Operands use operand_type
+use Rattle.o3_tracking.specs.Shared.Borrowing
+from Rattle.o3_tracking.specs.Shared.Loans use Loans, memory
+from Rattle.o3_tracking.specs.Shared.Open use IsAddress
+from Rattle.o3_tracking.specs.Shared.Spots use memory_loan
+from Rattle.o3_tracking.specs.Statements use ground_at
+from Rattle.o3_tracking.specs.Within use Finds, IsMore
+from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, taken_by
+from Rattle.to_mid.specs.Internal.Control.Lending use
+    AreCarried, DeliversLent, FindsLent, IsLending, Lends, TakesPart, TakesThere, UsesLent
+from Rattle.to_mid.specs.Internal.Moves use
+    AddressesIn, Advanced, Advances, Nowhere, Stores, is_earlier_address, is_in_area, nothing,
+    stays_in_area, world_at
+from Rattle.to_mid.specs.Internal.Operands use HasShape
+from Rattle.to_mid.specs.Internal.Places use is_based, offset_of
 from Rattle.to_mid.specs.Internal.Places.Accesses use LoadsAny
-from Rattle.to_mid.specs.Internal.Slots use Fixed, Setting, fixed
-from Rattle.to_mid.specs.Internal.Statements use Fits, Pins, loans_in, scope_of
-from Rattle.to_mid.specs.Internal.Temporaries use
-    GivesIn, address_at, address_in, count, is_earlier_address
-from Rattle.to_mid.specs.Lemmas.Building.Acting use acts_by_moving, acts_by_quitting
-from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_none, same_slots
+from Rattle.to_mid.specs.Internal.Shared.Copies use MovesAddress
+from Rattle.to_mid.specs.Internal.Shared.Lending use loan_of
+from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use FindsAddress
+from Rattle.to_mid.specs.Internal.Slots use Setting, fixed, is_lent_in
+from Rattle.to_mid.specs.Internal.Statements use scope_of
+from Rattle.to_mid.specs.Internal.Temporaries use address_at, count, is_earlier
+from Rattle.to_mid.specs.Lemmas.Building.Acting use acts_by_moving, acts_by_quitting, acts_so
+from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_both, asks_none, same_slots
 from Rattle.to_mid.specs.Lemmas.Building.Finding.Passes use achieves_by_acting
 from Rattle.to_mid.specs.Lemmas.Building.Sequencing use conclude, ◌▸◌
 from Rattle.to_mid.specs.Lemmas.Building.Structures use declines
-from Rattle.to_mid.specs.Lemmas.Building.Temporaries use always, always_in, in_any_area, then_when
+from Rattle.to_mid.specs.Lemmas.Building.Temporaries use always_in
 from Rattle.to_mid.specs.Lemmas.Calls.Handing use conclude_within
-from Rattle.to_mid.specs.Lemmas.Control.Sights use spot_is_shared
-from Rattle.to_mid.specs.Lemmas.Control.Spares.Refilling use fills_spot
 from Rattle.to_mid.specs.Lemmas.Moving.Rules use moves_by_computing
-from Rattle.to_mid.specs.Lemmas.Statements.Locating use has_words, never_aborts, trusts
+from Rattle.to_mid.specs.Lemmas.Moving.Values use address_is_word, kept_address
+from Rattle.to_mid.specs.Lemmas.Open.Frames.Delivering use acts_by_transferring, finds_nothing
+from Rattle.to_mid.specs.Lemmas.Open.Frames.Pointing use finds_address, is_there, points_at
 from Rattle.to_mid.specs.Lemmas.Statements.Taking use takes_from_memory
-from Rattle.to_mid.specs.Lemmas.Values.Denoting use denotes_when
+from Rattle.to_mid.specs.Lemmas.Statements.Transferring use is_allowed
+from Rattle.to_mid.specs.Lemmas.Values.Slots use offset_in_shapes, shapes_are_sound
 from Rattle.to_mid.types use
-    Declined, builder-Builder as Builder, function-Lowering as Lowering, place-pieces-Zone as Zone,
-    shared-spots-Spot as Spot, value-Value as Held
-from Rattle.x64_refinement.specs.Convention use padded
-from RattleDenotation.Context use Context, concrete
-from RattleDenotation.Expressions use Locals, update
-from RattleLanguage.Layout.Rules use Extent
+    Declined, builder-Builder as Builder, function-Lowering as Lowering, loans-Loan as Held,
+    value-Source as Source, value-Value as Value
+from Rattle.x64_refinement.specs.Lemmas.Layouts use shape-ty_of
+from RattleLanguage.Options use is_some
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Pointer, ptr
+from RattleLemmas.Memory use can_read, can_write
+from RattleMachine.Thread use Computation
 from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_elem?
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, length, length-map
 from std.Bool use false, true
-from std.List use List, [], map, ◌∷◌
+from std.List use []
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option as prelude-Option, some, some as Some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some, some as Some, some-injective
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub declines_access :
-    (old : Lowering) (reason : Declined) (lent : Loans) (pointer : ℕ) (spot : Spot)
-    (statement : Mir.Statement)
-    → UsesLaid old (record old { out.declined = Some reason }) lent lent pointer spot statement
-declines_access old reason _ _ _ _ _ _ ready _ _ are_carried =
-    ((are_carried, asks_none), declines old reason _ ready)
+are_outside : (to from : Addr)
+    → is_based to ≡ true
+    → is_based from ≡ true
+    → is_in_area to ≡ stays_in_area from 0
+are_outside record { base = Base.Reg _; .. } record { base = Base.Reg _; .. } _ _ = refl
+are_outside record { base = Base.Area; .. } _ never _ = absurd (cc only never)
+are_outside _ record { base = Base.Area; .. } _ never = absurd (cc only never)
 
-pub loads_laid :
-    (old middle new : Lowering) (lent : Loans) (local pointer : ℕ) (place : Place) (spot : Spot)
-    (from : Addr) (home : Held)
-    → IsIn (own_loan spot.local) lent
-    → (get_elem? old.homes local ≡ some home) × (0 < home.size)
-    → FindsInSpot old middle place spot from
-    → LoadsAny middle new local from
-    → UsesLaid old new lent lent pointer spot (Mir.assign local (Mir.load (place_of place)))
-loads_laid old middle new lent local pointer place spot from home held (is_home, has_bytes) finds
-      loads may_write is_root ready _ _ are_carried =
-    let one = finds.finds ready in
-    let two =
-      takes_from_memory middle new loads.middle local loads.home from loads.from one.keeps.is_ready
-        loads.same loads.is_home (finds.is_based, finds.is_there) loads.is_clear
-        (loads.locates finds.is_based) loads.assigns in
-    ((are_carried, same_slots old new (loads.same ∙ finds.same)),
-      conclude_within _ (one ▸ two)
-        λ it _ _ _ fits _ inside (_, finding, taking) _ laid lies closed free.
-          let scope = lending (scope_of old) lent in
-          let (aborts, found) = finding scope pointer is_root laid lies closed in
-          let size = (fits.has_homes local home free.is_closed is_home).0 in
-          laid_loading_rule laid local (place_of place) from lent held is_root
-            (omega only (has_bytes, size)) (omega only)
-            (record {
-              registers = one.advances.registers;
-              depth = omega only (one.advances.depth, two.advances.depth, inside);
-            })
-            aborts found (taking free scope (buffer spot.local) false (may_write local refl)))
+pub points_to_memory :
+    (old : Lowering) (out : Builder) (before after : Loans) (local : ℕ) (place : Addr)
+    → MovesAddress old.out out (record { id = local }) place
+    → Borrowing.Lends before after (memory_loan local)
+    → is_lent_in (fixed old) local ≡ true
+    → TakesThere old (record old { out = out }) before after local place
+points_to_memory old out before after local place moves lends lent = (refl,
+    λ ready passed are_lent.
+      (λ loan listed. elim (lends loan listed) [
+        | inl same ↦ rw same (inl (refl, lent))
+        | inr (earlier, _) ↦ are_lent loan earlier
+      ],
+        conclude _
+          (achieves_by_acting {new = record old { out = out }} ready refl (points_at _ place moves))
+          λ it _ _ _ _ points has _ scope same is_free.
+            let is_home = has.are_pointed local lent in
+            takes_by_defining is_free (it.is_plan.knows_open local ∙ rw is_home refl)
+              (rw same λ _ listed. listed)
+              (defines_by_pointing local none is_home lends (points local none is_home))))
 
-has_size : {pass : Lowering} {it : Run} {graph : Graph} (source : Operand) (size : ℕ)
-    → Fits it graph pass
-    → map ty_of pass.types ≡ types it
-    → HasSize pass source size
-    → operand_size it (operand_of source) ≡ size
-has_size {it} source size fits has_types (shape, (ty, is_type, has_shape), measures) =
-    let (own, is_own, stands) = fits.is_sound.shape ty shape has_shape in
-    let (layout, has_layout, measured) = fits.is_sound.layout shape own stands in
-    let is_concrete : concrete it.context (ty_of ty) ≡ some own = rw (is_for_x86 it) is_own in
-    rw (← has_types, ← is_type, is_concrete, has_layout)
-      (ap (λ (found : Extent). found.size) measured ∙ measures)
+pub takes_loaded : (old new : Lowering) (lent : Loans) (local : ℕ) (place : Addr)
+    → (is_based place ≡ true) × (is_earlier_address (count old.out) place ≡ true)
+    → is_lent_in (fixed old) local ≡ false
+    → LoadsAny old new local place
+    → TakesThere old new lent lent local place
+takes_loaded old new _ local place (based, early) plain loads = (loads.same,
+    λ ready passed are_lent. (are_lent,
+      conclude _
+        (takes_from_memory old new loads.middle local loads.home place loads.from ready loads.same
+          loads.is_home (based, early) loads.is_clear (loads.locates based) loads.assigns)
+        λ _ _ _ _ _ takes _ free scope same is_free. elim free [
+          | inl never ↦ absurd (cc only (never, plain))
+          | inr closed ↦ rw (← same) (takes closed scope _ false is_free)
+        ]))
 
-pub stores_laid :
-    (old middle read : Lowering) (out : Builder) (before after : Loans) (pointer : ℕ)
-    (place : Place) (source : Operand) (spot : Spot) (to : Addr) (held : Held) (size : ℕ)
-    → IsSpot (fixed old) spot
-    → (0 < size) × HasSize old source size
-    → IsIn (own_loan spot.local) before ⊎ (size ≡ spot.size)
-    → FindsInSpot old middle place spot to
-    → Denotes middle read source held
-    → Stores read.out out to held
-    → Lends before after (own_loan spot.local)
-    → UsesLaid old
-        (record read { out = out })
-        before after pointer spot
-        (Mir.store (place_of place) (operand_of source))
-stores_laid old middle read out before after pointer place source spot to held size is_spot
-      (has_bytes, sized) has_rest finds denotes stores lends _ is_root ready _ passes are_carried =
-    let new = record read { out = out } in
-    let one = finds.finds ready in
-    let same = (denotes_when middle read source held denotes).0 in
-    let two =
-      conclude (λ it graph from to. _)
-        (achieves_by_acting {new = new} one.keeps.is_ready same
-          (fills_spot middle read out to source held finds.is_there denotes stores))
-        λ _ _ _ _ between filling. (between, filling) in
-    ((λ loan listed. elim (lends loan listed) [
-      | inl is_it ↦ rw is_it (inr (refl, spot_is_shared (fixed old) spot is_spot, passes))
-      | inr (earlier, _) ↦ are_carried loan earlier
-    ],
-        same_slots old new (same ∙ finds.same)),
-      conclude_within _ (one ▸ two)
-        λ it _ _ _ fits _ inside (_, finding, (between, filling)) has laid lies closed
-            (may, beside).
-          let scope = lending (scope_of old) before in
-          let (aborts, found) = finding scope pointer is_root laid lies (grind_qf only closed) in
-          let measures = has_size source size fits has.has_types sized in
-          laid_storing_rule laid after (place_of place) (operand_of source) to is_root may
-            (elim has_rest [ inl held_ ↦ inl held_ | inr whole ↦ inr (measures ∙ whole ∙ lies.1) ])
-            (omega only (has_bytes, measures))
-            (λ loan listed. elim (lends loan listed) [
-              | inl is_it ↦ inl is_it
-              | inr (earlier, (_, differs)) ↦
-                  inr (earlier, beside loan earlier λ is_spare. differs (rw is_spare refl))
-            ])
-            (omega only)
-            (record {
-              registers = one.advances.registers;
-              depth = omega only (one.advances.depth, two.advances.depth, inside);
-            })
-            aborts found
-            (filling spot.local one.keeps.is_ready between (grind_qf only closed)
-              (ap is_shared laid.is_at, may.is_clear)))
-
-mod _ (old : Lowering) (pointer : ℕ) (spot : Spot) (root : IsRoot old pointer spot) (place : Place)
-    (whole : IsWhole old place spot) (other : ℕ) (shares : Shares old other spot) where
-  mod _ {it : Run} (over : Overlays it (fixed old)) where
-    laid : IsLaid it (scope_of old) pointer spot.local (start_of it spot)
-    laid = record {
-      is_mirrored = over.is_lending.has_mirrors spot.local ∙ root.is_mirrored;
-      is_open = root.is_open;
-      is_at = (over.are_spots spot root.is_spot).0;
-    }
-
-    beside :
-        (it.plan.home other ≡ shared (start_of it spot))
-        × (size_of it other ≡ size_of it spot.local)
-        × (0 < size_of it spot.local)
-    beside =
-        let (_, (size, large), _) = over.are_spots spot root.is_spot in
-        let (there, (same, _), _) = over.are_spots _ shares.0 in
-        (there, sym same ∙ size, omega only (size, large))
-
-  is_whole :
-      Mir.copy pointer ≡ operand_of place.pointer
-      → place_of place ≡ Mir.deref (Mir.copy pointer) (ty_of place.ty)
-  is_whole same = rw (whole.0, same) refl
-
-  root_is :
-      root_pointer (place_of place) ≡ Mir.copy pointer → Mir.copy pointer ≡ operand_of place.pointer
-  root_is found = sym (rw whole.0 at found)
-
-  pub takes_in_place : (new : Lowering)
-      → IsIn (own_loan spot.local) (loans_in old)
-      → new ≡ record old { loans = new.loans }
-      → Lends (loans_in old) (loans_in new) (own_loan other)
-      → PassesOn old new pointer (Mir.assign other (Mir.load (place_of place)))
-  takes_in_place new held is_new lends = (is_new,
-      λ may_write is_root are_own.
-        (λ loan listed. elim (lends loan listed) [
-          | inl is_it ↦ rw is_it (inl refl)
-          | inr (earlier, _) ↦ are_own loan earlier
-        ],
-          λ it graph code fits over.
-            let plain = is_whole (root_is is_root) in
-            let passes : old.out.depth ≤ it.call.scene.area
-                → Passes it (scope_of old) [] (leaving (loans_in new) [])
-                    (run_reserved it (Mir.assign other (Mir.load (place_of place)))) code code =
-              λ within. rw plain (
-                laid_taking_rule (laid over) other (ty_of place.ty) (loans_in new) held
-                  (beside over) (may_write other refl) within lends
-                  (subst (Aborts it (scope_of old) code) plain
-                    (never_aborts fits (scope_of old) code place whole.1 whole.2))) in
-            record {
-              runs = λ points rest known now settled.
-                  (passes settled.has_depth).runs points rest known now settled;
-            }))
-
-  pub gives_in_place : (new : Lowering)
-      → IsIn (own_loan other) (loans_in old)
-      → new ≡ record old { loans = new.loans }
-      → Lends (loans_in old) (loans_in new) (own_loan spot.local)
-      → PassesOn old new pointer (Mir.store (place_of place) (Mir.copy other))
-  gives_in_place new held is_new lends = (is_new,
-      λ _ is_root are_own.
-        (λ loan listed. elim (lends loan listed) [
-          | inl is_it ↦ rw is_it (inl refl)
-          | inr (earlier, _) ↦ are_own loan earlier
-        ],
-          λ it graph code fits over.
-            let plain = is_whole (root_is is_root) in
-            let passes : old.out.depth ≤ it.call.scene.area
-                → Passes it (scope_of old) [] (leaving (loans_in new) [])
-                    (run_reserved it (Mir.store (place_of place) (Mir.copy other))) code code =
-              λ within. rw plain (
-                laid_giving_rule (laid over) (loans_in new) other (ty_of place.ty) held
-                  (beside over) within
-                  (λ loan listed. elim (lends loan listed) [
-                    | inl is_it ↦ inl is_it
-                    | inr (earlier, (_, differs)) ↦
-                        inr (earlier, λ is_spare. differs (rw is_spare refl))
-                  ])
-                  (subst (Aborts it (scope_of old) code) plain
-                    (never_aborts fits (scope_of old) code place whole.1 whole.2))) in
-            record {
-              runs = λ points rest known now settled.
-                  (passes settled.has_depth).runs points rest known now settled;
-            }))
-
--- ## The address
-
-rooted_steps : (register : ℕ) (from : Mir.Place) (steps : List Projection)
-    → rooted register (project from steps) ≡ project (rooted register from) steps
-rooted_steps _ _ [] = refl
-rooted_steps register from (Projection.Field variant index ∷ rest) =
-    rooted_steps register (Mir.field_of from variant index) rest
-rooted_steps register from (Projection.Element index ∷ rest) =
-    rooted_steps register (Mir.element_of from (operand_of index)) rest
-rooted_steps register from (Projection.Further count_ ∷ rest) =
-    rooted_steps register (Mir.further from (operand_of count_)) rest
-rooted_steps register from (Projection.Unaligned ∷ rest) =
-    rooted_steps register (Mir.unaligned from) rest
-
-mod _ (context : Context) (locals : Locals) (regs : Regs) (register : ℕ) (moved : Pointer)
-    (is_there : regs register ≡ moved.address % 2 ^ 64) where
-  abbrev changed : Locals
-  changed = update locals register (ptr moved)
-
-  same_word : (source : Mir.Operand)
-      → is_closed (λ local. eqb local register) source ≡ true
-      → HasWord context locals regs source
-      → HasWord context changed regs source
-  same_word (Mir.copy local) other has = λ word value is_word found.
-      let differs : eqb local register ≡ false = grind_qf only other in
-      has word value is_word (rw differs at found)
-  same_word (Mir.constant _ _) _ has = has
-
-  moved_words : (place : Mir.Place)
-      → place_is_closed (λ local. eqb local register) place ≡ true
-      → HasWords context locals regs (without_root place)
-      → HasWords context changed regs (rooted register place)
-  moved_words (Mir.deref _ _) _ _ = λ word value is_word found.
-      let is_it : eqb register register ≡ true = grind_qf only in
-      rw (is_word, ← some-injective _ value (rw is_it at found)) is_there
-  moved_words (Mir.field_of place _ _) other has = moved_words place other has
-  moved_words (Mir.element_of place source) other has =
-      (moved_words place (grind_qf only other) has.0, same_word source (grind_qf only other) has.1)
-  moved_words (Mir.further place source) other has =
-      (moved_words place (grind_qf only other) has.0, same_word source (grind_qf only other) has.1)
-  moved_words (Mir.unaligned place) other has = moved_words place other has
-
-mod _ (register : ℕ) where
-  is_other : (source : Operand)
-      → named_by source ≤ register
-      → is_closed (λ local. eqb local register) (operand_of source) ≡ true
-  is_other (Operand.Copy _) below = grind_qf only below
-  is_other (Operand.Constant _ _) _ = refl
-  is_other (Operand.WideConstant _ _) _ = refl
-
-  are_others : (from : Mir.Place) (steps : List Projection)
-      → place_is_closed (λ local. eqb local register) from ≡ true
-      → greatest named_by_step steps ≤ register
-      → place_is_closed (λ local. eqb local register) (project from steps) ≡ true
-  are_others _ [] so_far _ = so_far
-  are_others from (Projection.Field variant index ∷ rest) so_far below =
-      are_others (Mir.field_of from variant index) rest so_far (grind_qf only below)
-  are_others from (Projection.Element index ∷ rest) so_far below =
-      are_others (Mir.element_of from (operand_of index)) rest
-        (rw (so_far, is_other index (grind_qf only below)) refl) (grind_qf only below)
-  are_others from (Projection.Further times ∷ rest) so_far below =
-      are_others (Mir.further from (operand_of times)) rest
-        (rw (so_far, is_other times (grind_qf only below)) refl) (grind_qf only below)
-  are_others from (Projection.Unaligned ∷ rest) so_far below =
-      are_others (Mir.unaligned from) rest so_far (grind_qf only below)
-
-spot_address : (it : Run) (zone : Zone) (spot : Spot) (regs : Regs)
-    → LiesAt it zone spot.base spot.start (padded spot.size)
-    → Pins it regs
-    → address (base it) regs (at_base spot.base spot.start) ≡ start_of it spot % 2 ^ 64
-unfolding address
-spot_address _ _ record { base = Base.Area; .. } _ _ _ = omega only
-spot_address _ _ record { base = Base.Reg register; .. } _ (pinned, _, _) pins =
-    omega only (pins register.id pinned)
-
-pub finds_in_spot :
-    (old : Lowering) (middle out : Builder) (place : Place) (spot : Spot) (root : ShapeId)
-    (register : Reg) (reached : Addr) (shape : prelude-Option ShapeId)
-    → (answers_of old.layouts.now).shape place.ty ≡ Some root
-    → named_by_place place ≤ register.id
-    → GivesIn old.out middle
-        (Word.Reg register)
-        (λ _ _. true)
-        (λ world regs. address_at world regs (at_base spot.base spot.start))
-    → HasLocated middle out old.layouts.now root
-        (record place { pointer = Operand.Copy register.id })
-        reached shape
-    → FindsInSpot old (record old { out = out }) place spot reached
-finds_in_spot old middle out place spot root register reached shape has_root below gives located =
-    let other =
-      are_others register.id (Mir.deref (operand_of place.pointer) (ty_of place.ty))
-        place.projections (is_other register.id place.pointer (grind_qf only below))
-        (grind_qf only below) in
-    let ((based, there), computes) = located has_root in
-    record {
-      same = refl;
-      is_there = there;
-      is_based = based;
-      finds = λ ready.
-          conclude _
-            (achieves_by_acting {new = record old { out = out }} ready refl (
-              acts_by_moving (
-                moves_by_computing
-                  (then_when (λ _ _. Unit) (λ world regs. _ × _) (always_in _ gives)
-                    (always _ computes) (λ _ _ _. (tt, λ _. tt))
-                    λ _ _ first second. (first, second))
-                  nothing Nowhere)))
-            λ it _ from _ fits moved scope pointer is_root laid lies closed.
-              (never_aborts fits scope from place root has_root,
-                λ known now tree found settled locates _ points deep Extra within lasts still given
-                    rest.
-                  let whole = place_of (record place { pointer = Operand.Copy register.id }) in
-                  let start = known.storage pointer in
-                  let first = start_of it spot in
-                  let Gave : Facts = λ regs _.
-                    IsFoundAt old.layouts.now whole (address_in regs reached) shape regs
-                    × (regs register.id ≡ address (base it) regs (at_base spot.base spot.start)) in
-                  let (there_, is_located, (_, distance)) =
-                    shifted it.context known.locals pointer register.id start first (is_for_x86 it)
-                      (mirror laid settled).points (place_of place) found is_root other locates in
-                  let same : rooted register.id (place_of place) ≡ whole =
-                    rooted_steps register.id _ place.projections in
-                  moved known now tree (λ _ _. Unit) Gave (λ _ _ _ _ _ _ _. tt)
-                    (λ _ _ _ _ _ _ _ gave. (gave.2.1, gave.2.0)) points deep Extra within lasts
-                    still given
-                    λ _ later is_later at_end _.
-                      knowing _
-                        (λ regs bytes (shows, (is_at, is_start)).
-                          let words =
-                            moved_words it.context known.locals regs register.id
-                              (record start { address = first })
-                              (is_start ∙ spot_address it old.zone spot regs lies.0 shows.0.1.pins)
-                              (place_of place) other
-                              (has_words fits at_end shows.0 (without_root (place_of place))
-                                closed) in
-                          let word =
-                            in_any_area (base it) regs reached based
-                            ∙ (is_at.out it.context _ there_ (trusts fits) (rw same at words)
-                                (rw same at is_located)).0 in
-                          (shows, (omega only word, omega only (word, distance))))
-                        (rest tt later is_later at_end tt));
-    }
-
-pub finds_nowhere :
-    (old : Lowering) (out : Builder) (reason : Declined) (place : Place) (spot : Spot)
-    (reached : Addr)
+pub gives_up :
+    (old : Lowering) (out : Builder) (reason : Declined) (lent : Loans)
+    (Done : Run → (from to : Code) → Type 1)
     → Advances old.out out × (out.declined ≡ Some reason)
-    → (is_earlier_address (count out) reached ≡ true) × (is_based reached ≡ true)
-    → FindsInSpot old (record old { out = out }) place spot reached
-finds_nowhere old out reason _ _ _ (advances, declined) (there, based) = record {
-  same = refl;
-  is_there = there;
-  is_based = based;
-  finds = λ ready.
+    → Lends old (record old { out = out }) lent lent Done
+gives_up old out reason _ _ (advances, declined) = (refl,
+    λ ready passed are_lent. (are_lent,
       achieves_by_acting {new = record old { out = out }} ready refl
-        (acts_by_quitting reason _ advances declined);
-}
+        (acts_by_quitting reason _ advances declined)))
+
+pub finds_lent :
+    (old : Lowering) (out : Builder) (lent : Loans) (local : ℕ) (loan : Held) (result : Addr)
+    → (loan.local ≡ local) × IsIn (loan_of loan) lent
+    → (loan_of loan ≡ memory_loan loan.local) × (is_lent_in (fixed old) loan.local ≡ true)
+    → is_earlier (count old.out) (Word.Reg (record { id = local })) ≡ true
+    → AddressesIn old.out out result (λ _ regs. operand regs (Word.Reg (record { id = local })))
+    → FindsLent old (record old { out = out }) lent local result
+finds_lent old out lent local loan result (same, listed) (is_it, is_lent) early computes = (refl,
+    λ ready passed are_lent. (are_lent,
+      conclude _
+        (achieves_by_acting {new = record old { out = out }} ready refl
+          (finds_address _ result early computes))
+        λ _ _ _ _ _ found has.
+          source_by_loan lent local none (has.are_pointed local (rw same at is_lent))
+            (rw (is_it, same) at listed) found))
+
+pub finds_further : {old new : Builder} (whole result : Addr) (offset : ℕ)
+    → is_earlier_address (count old) whole ≡ true
+    → AddressesIn old new result (λ world regs. address_at world regs whole + offset)
+    → Acts old new λ it _ from to. (known : Known) (now : MirState) (tree : Computation) (start : ℕ)
+        → start + offset < 2 ^ 64
+        → Finds it
+            (taken_by old)
+            from to known now tree
+            (IsAddress it whole start)
+            (λ (_ : Unit {0}). tree)
+            (λ _ _. Unit)
+            λ _ _. IsAddress it result (start + offset)
+finds_further {old} whole _ _ early computes =
+    acts_so _ (acts_by_moving (moves_by_computing (always_in _ computes) nothing Nowhere))
+      λ it _ _ _ _ moved known now tree _ low.
+        moved known now tree _ _ (λ _ _ _ _ _ _ _. tt)
+          λ regs _ new_regs _ _ is_start spares (_, _, found).
+            let same =
+              kept_address (count old) (base it) regs new_regs whole early
+                λ register below. spares.registers register (inl below) refl in
+            omega only (found, same, is_start, low)
+
+pub takes_part :
+    (a b c : Lowering) (out : Builder) (before after : Loans) (local source offset : ℕ)
+    (whole place : Addr)
+    → is_earlier_address (count b.out) whole ≡ true
+    → FindsLent a b before source whole
+    → Advanced b.out out whole offset place
+    → TakesThere (record b { out = out }) c before after local place
+    → TakesPart a c before after local source offset
+takes_part a b c out before after local source offset whole place early (first, finds) (_, advanced)
+      (second, takes) =
+    let basis : fixed (record b { out = out }) ≡ fixed a = ap (λ (it : Setting). it.fixed) first in
+    (second ∙ first,
+      λ ready passed are_lent.
+        let (_, one) = finds ready passed are_lent in
+        let two =
+          achieves_by_acting {new = record b { out = out }} one.keeps.is_ready refl
+            (finds_further whole place offset early advanced) in
+        let (still, three) =
+          takes two.keeps.is_ready passed
+            (subst⁻¹ (λ own. AreCarried own passed before) basis are_lent) in
+        (subst (λ own. AreCarried own passed after) basis still,
+          conclude_within _ (one ▸ two ▸ three)
+            λ it _ _ _ _ _ inside (placed, (found, finding, further), taking) has free scope same
+                is_free known now tree value ty image settled exists is_typed is_image has_value
+                offers.
+              let source_ = finding has in
+              let start = source_.start known in
+              let (lent, first_) =
+                source_.finds known now tree (rw (settled.has_loans, same) λ listed. listed)
+                  has_value in
+              let more : IsMore it (taken_by a.out) (taken_by b.out) = record {
+                registers = one.advances.registers;
+                depth =
+                    omega only
+                      (one.advances.depth, two.advances.depth, three.advances.depth, inside);
+              } in
+              let most : IsMore it (taken_by b.out) (taken_by out) = record {
+                registers = two.advances.registers;
+                depth = omega only (two.advances.depth, three.advances.depth, inside);
+              } in
+              settles_after_finding (taken_by b.out) found (λ _ _ _. Unit) more
+                (λ _ _ _ _ _ _ _ _. tt) first_ (λ _. refl)
+                λ _ next _ settled_next _. settles_assuming λ bytes valid.
+                  settles_given (IsAddress it whole start) (λ _ _ _ both. both.1)
+                    (settles_after_finding (taken_by out) placed (λ _. IsAddress it whole start)
+                      most (is_there it b.out whole early scope start)
+                      (further known next tree start
+                        (offers start next bytes lent settled_next valid).is_word)
+                      (λ _. refl)
+                      λ _ last _ settled_last _. settles_assuming λ later_bytes later_valid.
+                        settles_given _ (λ _ _ _ both. both.1)
+                          (taking (subst⁻¹ (IsLending it) basis has)
+                            (subst⁻¹ (λ own. (is_lent_in own local ≡ true) ⊎ IsFree it local) basis
+                              free)
+                            scope same is_free known last tree value ty image (start + offset)
+                            settled_last exists is_typed is_image
+                            (offers start last later_bytes lent settled_last later_valid)))))
+
+copies_by_writing : {old new : Builder} (to from : Addr) (size : ℕ)
+    → (is_based to ≡ true) × (is_based from ≡ true)
+    → Stores old new to (record { source = Source.Memory from; start = 0; size = size })
+    → Acts old new
+        λ it _ first last. CopiesBytes it (taken_by old) first last to from (Word.Imm size)
+copies_by_writing {new = new} to from size based (_, stores) =
+    acts_so _ (acts_by_transferring stores) λ it graph _ _ _ transfers. record {
+      copies = λ now start origin total IsRight held.
+          transfers now start total _ _
+            λ regs bytes (are_bytes, (at_to, at_from), is_size, right) may.
+              let all : size ≡ total = is_size in
+              let here : address_at (world_at graph (ground_at it now) new.pieces bytes) regs from
+                    + 0
+                  ≡ origin =
+                omega only at_from in
+              (are_bytes,
+                ((rw (here, all)
+                      (is_allowed can_read it now bytes origin total
+                        (rw (← at_from) (address_is_word (base it) regs from))
+                        λ i inside. (reads_held it now _ (held i inside).0, (held i inside).1)).0,
+                    are_bytes),
+                  rw (at_to, all)
+                    (is_allowed can_write it now bytes start total
+                      (rw (← at_to) (address_is_word (base it) regs to)) may).0,
+                  inl (are_outside to from based.0 based.1)),
+                λ _ inside. rw (at_to, all) at inside,
+                λ _ written i matches small.
+                  let same = matches.each i _ (rw all small) refl in
+                  rw (rw (at_to, here) at same) (right i small));
+    }
+
+pub delivers_lent :
+    (a b : Lowering) (out : Builder) (lent : Loans) (source : ℕ) (home : Value) (place from : Addr)
+    → (is_earlier_address (count a.out) place ≡ true)
+      × (is_earlier_address (count b.out) from ≡ true)
+    → (is_based place ≡ true) × (is_based from ≡ true)
+    → (is_lent_in (fixed a) source ≡ true) × source < length a.types
+    → get_elem? b.homes source ≡ some home
+    → FindsLent a b lent source from
+    → Stores b.out out place (record { source = Source.Memory from; start = 0; size = home.size })
+    → DeliversLent a (record b { out = out }) lent place source
+delivers_lent a b out lent source home place from early based (is_lent, known) is_home
+      (first, finds) stores =
+    let homes : b.homes ≡ a.homes = ap (λ (it : Setting). it.fixed.homes) first in
+    (first,
+      λ ready passed are_lent.
+        let (_, one) = finds ready passed are_lent in
+        let two =
+          achieves_by_acting {new = record b { out = out }} one.keeps.is_ready refl
+            (copies_by_writing place from home.size based stores) in
+        (are_lent,
+          conclude_within _ (one ▸ two) λ it _ _ _ fits _ inside (found, finding, copied) has.
+            let size = has.have_sizes source home is_lent (rw homes at is_home) in
+            let inside_ : source < length (types it) =
+              rw (← has.has_types, length-map a.types ty_of) known in
+            let ty = get_or (types it) source Mir.bool in
+            let exists = get_elem?-eq-get_or (types it) Mir.bool inside_ in
+            let more : IsMore it (taken_by a.out) (taken_by b.out) = record {
+              registers = one.advances.registers;
+              depth = omega only (one.advances.depth, two.advances.depth, inside);
+            } in
+            let same : IsMore it (taken_by b.out) (taken_by b.out) = record {
+              registers = omega only;
+              depth = omega only (two.advances.depth, inside);
+            } in
+            let measures : FindsSize it (taken_by b.out) found found ty (Word.Imm home.size) =
+              record {
+                finds = λ _ _ _ _ _.
+                    finds_less finds_nothing (λ _ _ _ _. tt)
+                      λ _ _ _ _. (tt, refl, tt, λ _ _ _ _. rw exists at size);
+              } in
+            delivers_by_copying ty (more, same)
+              (is_there it a.out place early.0, is_there it b.out from early.1) exists (finding has)
+              measures copied))
+
+-- ## Whole statements
+
+pub declines_use : (old : Lowering) (reason : Declined) (lent : Loans) (statement : Mir.Statement)
+    → UsesLent old (record old { out.declined = Some reason }) lent lent statement
+declines_use old reason _ _ _ ready passed are_lent =
+    ((are_lent, asks_none), declines old reason _ ready)
+
+mod _ (old middle : Lowering) (place : Place) (address : Addr)
+    (finds : FindsAddress old middle place true address) (before : Loans) where
+  pub loads_lent : (new : Lowering) (after : Loans) (local : ℕ)
+      → is_lent_in (fixed old) local ≡ true
+      → (is_lent_in (fixed middle) local ≡ true → TakesThere middle new before after local address)
+      → UsesLent old new before after (Mir.assign local (Mir.load (place_of place)))
+  loads_lent new after local lent points may_write ready passed are_lent =
+      let one = finds.finds.achieves ready in
+      let basis = one.keeps.same_fixed in
+      let (same, takes) = points (subst⁻¹ (λ own. is_lent_in own local ≡ true) basis lent) in
+      let (still, two) =
+        takes one.keeps.is_ready passed
+          (subst⁻¹ (λ own. AreCarried own passed before) basis are_lent) in
+      ((subst (λ own. AreCarried own passed after) basis still,
+          asks_both finds.finds.names (same_slots middle new same)),
+        conclude_within _ (one ▸ two) λ it _ _ _ _ _ inside (_, found, taking) has closed.
+          let reached = found closed in
+          let scope = lending (scope_of old) before in
+          loading_rule (place_of place) address after (omega only)
+            (record {
+              registers = one.advances.registers;
+              depth = omega only (one.advances.depth, two.advances.depth, inside);
+            })
+            (reached.aborts scope (omega only) refl)
+            (λ known now tree at settled locates has_layout.
+              reached.finds scope known now tree at settled locates λ _. has_layout)
+            local
+            (taking (subst⁻¹ (IsLending it) basis has)
+              (inl (subst⁻¹ (λ own. is_lent_in own local ≡ true) basis lent)) scope refl
+              (may_write local refl)))
+
+  pub stores_lent : (new : Lowering) (source : ℕ) (after : Loans)
+      → Borrowing.Forgets before after memory
+      → is_lent_in (fixed old) source ≡ true
+      → (is_lent_in (fixed middle) source ≡ true → DeliversLent middle new before address source)
+      → UsesLent old new before after (Mir.store (place_of place) (Mir.copy source))
+  stores_lent new source after forgets lent delivers _ ready passed are_lent =
+      let one = finds.finds.achieves ready in
+      let basis = one.keeps.same_fixed in
+      let (same, writes) = delivers (subst⁻¹ (λ own. is_lent_in own source ≡ true) basis lent) in
+      let (_, two) =
+        writes one.keeps.is_ready passed
+          (subst⁻¹ (λ own. AreCarried own passed before) basis are_lent) in
+      ((λ loan listed. are_lent loan (forgets.are_among loan listed),
+          asks_both finds.finds.names (same_slots middle new same)),
+        conclude_within _ (one ▸ two) λ it _ _ _ _ _ inside (_, found, delivering) has closed.
+          let reached = found closed in
+          let scope = lending (scope_of old) before in
+          storing_rule (place_of place) address after (omega only)
+            (record {
+              registers = one.advances.registers;
+              depth = omega only (one.advances.depth, two.advances.depth, inside);
+            })
+            (reached.aborts scope (omega only) refl)
+            (λ known now tree at settled locates has_layout.
+              reached.finds scope known now tree at settled locates λ _. has_layout)
+            (Mir.copy source) (forgets.are_among, forgets_memory forgets)
+            (delivering (subst⁻¹ (IsLending it) basis has)))
+
+mod _ (old new : Lowering) (before after : Loans) (local source : ℕ) where
+  pub copies_lent :
+      TakesPart old new before after local source 0
+      → UsesLent old new before after (Mir.assign local (Mir.operand (Mir.copy source)))
+  copies_lent (same, takes) may_write ready passed are_lent =
+      let (still, all) = takes ready passed are_lent in
+      ((still, same_slots old new same),
+        conclude_within _ all λ it _ _ _ _ _ inside taking has free.
+          copy_rule {taken = taken_by old.out} local (Mir.copy source)
+            (omega only, omega only (all.advances.depth, inside))
+            λ known now tree value result ty image settled is_value exists is_typed is_image sizes
+                below.
+              taking has free _ refl (may_write local refl) known now tree result ty image settled
+                exists is_typed is_image (rw is_value refl)
+                λ start later _ lent still_settled valid.
+                  let size = size_of_operand source value settled is_value in
+                  let here : start + 0 ≡ start = omega only in
+                  rw (here, ← sizes)
+                    (offers_less image below (
+                      rw size (
+                        offers_source valid still_settled (memory_loan source) start value is_value
+                          lent))))
+
+  pub extracts_lent : (shape : ShapeId) (variant index offset : ℕ)
+      → HasShape old (Operand.Copy source) shape
+      → offset_of old.layouts.now shape variant index ≡ some offset
+      → TakesPart old new before after local source offset
+      → UsesLent old new before after
+          (Mir.assign local (Mir.extract (Mir.copy source) variant index))
+  extracts_lent shape variant index offset (stated, is_type, has_shape) has_offset (same, takes)
+        may_write ready passed are_lent =
+      let (still, all) = takes ready passed are_lent in
+      ((still, same_slots old new same),
+        conclude_within _ all λ it _ _ _ fits _ inside taking has free.
+          extract_rule (taken_by old.out) local (Mir.copy source) variant index after
+            (omega only, omega only (all.advances.depth, inside))
+            λ known now tree value ty image settled exists is_typed is_image part.
+              let sound = shapes_are_sound fits in
+              let typed : operand_type (types it) (Mir.copy source) ≡ ty_of stated =
+                rw (← has.has_types) (sym is_type) in
+              let (own, is_own, describes) =
+                sound.shape _ shape
+                  (shape-ty_of (answers_of old.layouts.now) stated ∙ ap to_maybe has_shape) in
+              let (_, is_at, _) =
+                sound.field shape own variant index offset describes
+                  (offset_in_shapes old.layouts.now shape variant index ∙ has_offset) in
+              let alike : own ≡ part.ty =
+                some-injective _ _ (sym is_own ∙ rw typed at part.has_type) in
+              let is_offset : offset ≡ part.offset =
+                cc only (sym (rw alike at is_at) ∙ part.is_at) in
+              taking has free _ refl (may_write local refl) known now tree value ty image settled
+                exists is_typed is_image (ap is_some part.is_read)
+                λ start later _ lent still_settled valid. rw is_offset (
+                  offers_part valid still_settled image part.offset _
+                    (rw (← size_of_operand source part.whole settled part.is_read) part.is_inside)
+                    part.is_part
+                    (offers_source valid still_settled (memory_loan source) start part.whole
+                      part.is_read lent)))

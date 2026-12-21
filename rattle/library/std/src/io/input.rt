@@ -1,248 +1,135 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::fmt::{self, Debug, Formatter};
-use crate::io::{
-    self, BAD_DESCRIPTOR, BufRead, BufReader, Errno, Error, IoSliceMut, Lines, Read, Result,
-    STANDARD_INPUT,
-};
-use crate::string::String;
-use crate::sync::{Mutex, MutexGuard};
-use crate::vec::Vec;
+//! Sending and receiving a list of buffers on a socket, with the peer's address.
+//!
+//! There is no control data, so no descriptor can be passed. Linux drops any that the peer sends.
 
-/// It is `None` until the first read.
-static STDIN: Mutex<Option<BufReader<Unbuffered>>> = Mutex::new(None);
+use core::result;
+use crate::intrinsics;
+use crate::io::{Errno, IoSlice, IoSliceMut, decode};
 
-/// Standard input. Every handle shares one buffer, which each call locks.
-#[derive(Drop)]
-pub struct Stdin(());
+/// Linux's `msghdr`: an address and its size, a list and its length, control data and its size, and flags.
+/// Each takes a word, and a number is held as a pointer's address.
+type Header = [*mut u8; 7];
 
-pub fn stdin() -> Stdin {
-    Stdin(())
-}
-
-impl Stdin {
-    #[partial]
-    #[never_panics]
-    pub fn lock(&self) -> StdinLock<'static> {
-        StdinLock(STDIN.lock())
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn read_line(&self, text: &mut String) -> Result<usize> {
-        self.lock().read_line(text)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn lines(self) -> Lines<StdinLock<'static>> {
-        self.lock().lines()
-    }
-}
-
-impl Read for Stdin {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
-
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
-
-    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        self.lock().read(buffer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize> {
-        self.lock().read_to_end(bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> Result<usize> {
-        self.lock().read_to_string(text)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()> {
-        self.lock().read_exact(buffer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        self.lock().read_vectored(buffers)
-    }
-}
-
-#[derive(Drop)]
-pub struct StdinLock<'a>(MutexGuard<'a, Option<BufReader<Unbuffered>>>);
-
-impl StdinLock<'_> {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn reader(&mut self) -> &mut BufReader<Unbuffered> {
-        let reader = &mut *self.0;
-        if reader.is_none() {
-            *reader = Some(BufReader::new(Unbuffered));
-        }
-        reader.as_mut().unwrap()
-    }
-}
-
-impl Read for StdinLock<'_> {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
-
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
-
-    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        self.reader().read(buffer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize> {
-        self.reader().read_to_end(bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> Result<usize> {
-        let mut bytes = Vec::new();
-        let answer = self.read_to_end(&mut bytes);
-        io::append_text(text, bytes.as_slice(), answer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        self.reader().read_vectored(buffers)
-    }
-}
-
-impl BufRead for StdinLock<'_> {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn fill_buf(&mut self) -> Result<&[u8]> {
-        self.reader().fill_buf()
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn consume(&mut self, count: usize) {
-        self.reader().consume(count)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_until(&mut self, delimiter: u8, bytes: &mut Vec<u8>) -> Result<usize> {
-        self.reader().read_until(delimiter, bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_line(&mut self, text: &mut String) -> Result<usize> {
-        self.reader().read_line(text)
-    }
-
-    #[partial]
-    #[unconfined]
-    fn skip_until(&mut self, delimiter: u8) -> Result<usize> {
-        self.reader().skip_until(delimiter)
-    }
-}
-
+/// What `receive_message` got. Its contract covers only `count`.
 #[derive(Clone, Copy)]
-struct Unbuffered;
-
-impl Read for Unbuffered {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
-
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        or_at_end(io::read(STANDARD_INPUT, buffer))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize> {
-        let start = bytes.len();
-        match io::read_to_end(STANDARD_INPUT, bytes) {
-            Err(Errno(BAD_DESCRIPTOR)) => Ok(bytes.len() - start),
-            answer => io::described(answer),
-        }
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        or_at_end(io::read_vectored(STANDARD_INPUT, buffers))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
+pub struct Received {
+    pub count: usize,
+    /// The size of the peer's whole address, which may be more than there was room for. It is 0 if `address`
+    /// is empty.
+    pub address_size: usize,
+    /// Linux's `MSG_` flags, such as `MSG_TRUNC` if the message didn't fit.
+    pub flags: usize,
 }
 
-/// A closed stream is at its end.
-fn or_at_end(answer: core::result::Result<usize, Errno>) -> Result<usize>
-    ensures { (count : ℕ) → result ≡ Ok count → (answer ≡ Ok count) ⊎ (count ≡ 0) }
+/// `write_vectored`, with any of Linux's `MSG_` flags but `MSG_PROBE`, `MSG_ZEROCOPY`, `MSG_FASTOPEN` and the
+/// top bit. An empty address means the peer that the socket is connected to. The contract says only what was
+/// asked: a connected socket may ignore the address.
+#[partial]
+#[unconfined]
+pub fn send_message(
+    socket: u32,
+    buffers: &[IoSlice<'_>],
+    address: &[u8],
+    flags: u32,
+) -> result::Result<usize, Errno>
+    requires { length address.now ≤ 128 × (specs.messages.allows_flags "sendmsg" flags ≡ true) × length buffers.now ≤ 1024 }
+    ensures { (count : ℕ) → result ≡ Ok count → count ≤ length (specs.io.joined buffers.now) }
+    panics_only_if { ⊥ }
+
+    always io { specs.io.Own (specs.messages.Sends socket buffers.now address.now flags io.old) io.log }
+    ensures io {
+        (it : specs.messages.Sends socket buffers.now address.now flags io.old io.new)
+        × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) it.call.result)
+    }
 {
-    match answer {
-        Ok(count) => Ok(count),
-        Err(Errno(BAD_DESCRIPTOR)) => Ok(0),
-        Err(errno) => Err(Error::from(errno)),
-    }
+    let count = buffers.len();
+    let list = buffers.as_ptr() as *mut u8;
+    let size = address.len();
+    let start = address.as_ptr() as *mut u8;
+    let peer = if size == 0 {
+        intrinsics::with_addr(start, 0)
+    } else {
+        start
+    };
+    let zero = intrinsics::with_addr(list, 0);
+    let header: Header = [
+        peer,
+        intrinsics::with_addr(list, size),
+        list,
+        intrinsics::with_addr(list, count),
+        zero,
+        zero,
+        zero,
+    ];
+    decode(unsafe { intrinsics::sendmsg(socket, &raw const header, flags) })
 }
 
-impl Debug for Stdin {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("Stdin { .. }")
+/// `read_vectored`, with any of Linux's `MSG_` flags but `MSG_OOB`, `MSG_TRUNC`, `MSG_SOCK_DEVMEM` and the top
+/// bit. It writes the peer's address, if there is one, to the start of `address`. What doesn't fit of a
+/// datagram is lost, and an empty one gives 0.
+#[partial]
+#[unconfined]
+pub fn receive_message(
+    socket: u32,
+    buffers: &mut [IoSliceMut<'_>],
+    address: &mut [u8],
+    flags: u32,
+) -> result::Result<Received, Errno>
+    requires { length address.old ≤ 128 × (specs.messages.allows_flags "recvmsg" flags ≡ true) × length buffers.old ≤ 1024 }
+    ensures same_rooms { specs.vectored.AreSame buffers.old buffers.new }
+    ensures same_length { length address.new ≡ length address.old }
+    ensures at_most { (count : ℕ) → specs.messages.map_ok result (λ it. it.count) ≡ Ok count → count ≤ length (specs.vectored.contents buffers.old) }
+    panics_only_if { ⊥ }
+
+    always io { specs.io.Own (specs.messages.Receives socket (specs.vectored.sizes buffers.old) (length address.old) flags io.old) io.log }
+    ensures io {
+        (it : specs.messages.Receives socket (specs.vectored.sizes buffers.old) (length address.old) flags io.old io.new)
+        × specs.vectored.StartWith buffers.new it.call
+        × specs.messages.HoldsAddress (length address.old) address.new it.call
+        × (specs.messages.map_ok result (λ it. it.count) ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) it.call.result)
     }
+{
+    let count = buffers.len();
+    let list = buffers.as_mut_ptr() as *mut u8;
+    let size = address.len();
+    let start = address.as_mut_ptr();
+    let peer = if size == 0 {
+        intrinsics::with_addr(start, 0)
+    } else {
+        start
+    };
+    let zero = intrinsics::with_addr(list, 0);
+    let mut header: Header = [
+        peer,
+        intrinsics::with_addr(list, size),
+        list,
+        intrinsics::with_addr(list, count),
+        zero,
+        zero,
+        zero,
+    ];
+    let answer = unsafe { intrinsics::recvmsg(socket, &raw mut header, flags) };
+    let [_, size, _, _, _, _, flags] = header;
+    decode_message(answer, intrinsics::addr(size), intrinsics::addr(flags))
 }
 
-impl Debug for StdinLock<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("StdinLock { .. }")
+fn decode_message(
+    answer: isize,
+    address_size: usize,
+    flags: usize,
+) -> result::Result<Received, Errno>
+    requires { specs.io.IsAnswer answer }
+    ensures { specs.messages.map_ok result (λ it. it.count) ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) answer }
+{
+    match decode(answer) {
+        Ok(count) => Ok(Received {
+            count,
+            address_size,
+            flags,
+        }),
+        Err(error) => Err(error),
     }
 }

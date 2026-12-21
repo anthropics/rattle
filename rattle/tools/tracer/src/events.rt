@@ -1,204 +1,236 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reads each thread's events from a trace.
+//! What a trace holds.
+//!
+//! A header lists the tags. Chunks follow, each of which one thread fills with entries. An entry is
+//! a word, with a tag's number in its top 16 bits, and an event is an entry for each of its fields.
 
 #![dialect(Rust)]
 
-use crate::format::{
-    self, CHUNK_BYTES, CHUNK_ENTRIES, CHUNK_NANOSECONDS, CHUNK_SECONDS, CHUNK_THREAD, CHUNK_TICKS,
-    Field, Kind, read,
-};
-use std::collections::HashMap;
+const MAGIC: &str = "Rattle trace 1\n";
 
-pub const NO_EVENTS: &str = "has no events";
+pub const PAGE_BYTES: usize = 4096;
 
-const VALUE_BITS: u32 = 48;
+pub const CHUNK_BYTES: usize = 65536;
 
-const VALUE_MASK: u64 = (1 << VALUE_BITS) - 1;
+// Offsets into a chunk. The two clocks are read together, which tells how long a tick is.
+pub const CHUNK_THREAD: usize = 0;
 
-/// A place in `Names`.
-pub type Name = usize;
+pub const CHUNK_TICKS: usize = 8;
 
-/// The empty text.
-pub const NO_NAME: Name = 0;
+pub const CHUNK_SECONDS: usize = 16;
 
-pub struct Names {
-    texts: Vec<String>,
-    places: HashMap<String, Name>,
+pub const CHUNK_NANOSECONDS: usize = 24;
+
+pub const CHUNK_ENTRIES: usize = 32;
+
+pub const MAX_TEXT_BYTES: usize = 64;
+
+// The tags that every trace has. An entry whose tag is 0 ends its chunk.
+pub const RETURN_TAG: u16 = 1;
+
+pub const USAGE_TAG: u16 = 2;
+
+/// `README.md` says what a list's kinds mean, and `instrument/always.txt` the others.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Zone,
+    Phase,
+    Task,
+    Thread,
+    Kernel,
+    Lock,
+    Wait,
+    Begin,
+    End,
+    /// A call's zone ends.
+    Return,
+    /// What the thread has used so far.
+    Usage,
+    Label,
+    Offer,
+    Join,
+    Await,
+    Wake,
+    Count,
+    Sum,
+    Counter,
+    Allocate,
+    Free,
 }
 
-impl Names {
-    pub fn new() -> Self {
-        let mut names = Names {
-            texts: Vec::new(),
-            places: HashMap::new(),
-        };
-        names.add(String::new());
-        names
+/// A header names a kind by its place here.
+const KINDS: [(&str, Kind); 21] = [
+    ("zone", Kind::Zone),
+    ("phase", Kind::Phase),
+    ("task", Kind::Task),
+    ("thread", Kind::Thread),
+    ("kernel", Kind::Kernel),
+    ("lock", Kind::Lock),
+    ("wait", Kind::Wait),
+    ("begin", Kind::Begin),
+    ("end", Kind::End),
+    ("return", Kind::Return),
+    ("usage", Kind::Usage),
+    ("label", Kind::Label),
+    ("offer", Kind::Offer),
+    ("join", Kind::Join),
+    ("await", Kind::Await),
+    ("wake", Kind::Wake),
+    ("count", Kind::Count),
+    ("sum", Kind::Sum),
+    ("counter", Kind::Counter),
+    ("allocate", Kind::Allocate),
+    ("free", Kind::Free),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Field {
+    Nothing,
+    Ticks,
+    /// A word of the arguments, or the result.
+    Word,
+    /// A `&str` among the arguments. Its entry has the length, and whole words of bytes follow.
+    Text,
+    /// The thread's page faults so far.
+    Faults,
+    /// The nanoseconds that the thread has had a processor for.
+    Processor,
+}
+
+impl Kind {
+    pub fn named(name: &str) -> Option<Kind> {
+        KINDS.iter().find(|it| it.0 == name).map(|it| it.1)
     }
 
-    fn add(&mut self, text: String) -> Name {
-        if let Some(name) = self.places.get(&text) {
-            return *name;
+    pub fn fields(self) -> (Field, Option<Field>) {
+        match self {
+            Kind::Usage => (Field::Faults, Some(Field::Processor)),
+            Kind::Label => (Field::Text, None),
+            Kind::Offer | Kind::Join | Kind::Await | Kind::Sum | Kind::Allocate | Kind::Free => (
+                Field::Word,
+                None,
+            ),
+            Kind::Wake => (Field::Word, Some(Field::Word)),
+            Kind::Count => (Field::Nothing, None),
+            Kind::Counter => (Field::Text, Some(Field::Word)),
+            Kind::Begin | Kind::End => (Field::Ticks, Some(Field::Text)),
+            Kind::Zone
+            | Kind::Phase
+            | Kind::Task
+            | Kind::Thread
+            | Kind::Kernel
+            | Kind::Lock
+            | Kind::Wait
+            | Kind::Return => (Field::Ticks, None),
         }
-        self.places.insert(text.clone(), self.texts.len());
-        self.texts.push(text);
-        self.texts.len() - 1
     }
 
-    pub fn text(&self, name: Name) -> &str {
-        &self.texts[name]
+    /// Whether it opens a zone that ends when its function returns.
+    pub fn spans_call(self) -> bool {
+        self.is_timed() && !matches!(self, Kind::Begin | Kind::End | Kind::Return)
     }
 
-    pub fn len(&self) -> usize {
-        self.texts.len()
+    /// Whether a `Usage` comes before each end of its zone.
+    pub fn has_usage(self) -> bool {
+        matches!(self, Kind::Phase | Kind::Task | Kind::Thread)
+    }
+
+    pub fn is_timed(self) -> bool {
+        self.fields().0 == Field::Ticks
+    }
+
+    /// How many words of the arguments it reads.
+    pub fn words(self) -> usize {
+        let (first, second) = self.fields();
+        first.words() + second.unwrap_or(Field::Nothing).words()
     }
 }
 
-/// A time is in nanoseconds since the program started, and a text is its `Name`.
-#[derive(Clone, Copy)]
-pub struct Event {
+impl Field {
+    pub fn words(self) -> usize {
+        match self {
+            Field::Word => 1,
+            Field::Text => 2,
+            _ => 0,
+        }
+    }
+}
+
+pub struct Tag {
     pub kind: Kind,
-    pub name: Name,
-    pub first: u64,
-    pub second: u64,
+    pub name: String,
 }
 
-struct Cursor {
-    /// Where the thread's chunks start.
-    chunks: Vec<usize>,
-    /// Which of them has the next entry, and where.
-    chunk: usize,
-    offset: usize,
+/// A tag's number is one more than its place.
+pub fn first_tags() -> Vec<Tag> {
+    vec![Tag { kind: Kind::Return, name: String::new() }, Tag { kind: Kind::Usage, name: String::new() }]
 }
 
-/// Both clocks at one moment.
-#[derive(Clone, Copy)]
-struct Moment {
-    ticks: u64,
-    nanoseconds: u64,
-}
-
-pub struct Events {
-    tags: Vec<(Kind, Name)>,
-    cursors: Vec<Cursor>,
-    first_tick: u64,
-    /// The nanoseconds in 2³² ticks.
-    scale: u128,
-}
-
-impl Events {
-    pub fn open(trace: &[u8], names: &mut Names) -> Result<Events, &'static str> {
-        let (listed, start) = format::read_header(trace).ok_or("isn't a trace")?;
-        let mut tags = Vec::new();
-        for tag in &listed {
-            tags.push((tag.kind, names.add(tag.name.clone())));
-        }
-        Events::find_chunks(trace, start, tags).ok_or(NO_EVENTS)
+pub fn write_header(tags: &[Tag]) -> Vec<u8> {
+    let mut bytes = MAGIC.as_bytes().to_vec();
+    push(&mut bytes, 2, tags.len() as u64);
+    for tag in tags {
+        let kind = tag.kind;
+        push(
+            &mut bytes,
+            1,
+            KINDS.iter().position(|it| it.1 == kind).unwrap_or(0) as u64,
+        );
+        push(&mut bytes, 4, tag.name.len() as u64);
+        bytes.extend_from_slice(tag.name.as_bytes());
     }
+    bytes.resize(round_up(bytes.len(), PAGE_BYTES), 0);
+    bytes
+}
 
-    fn find_chunks(trace: &[u8], start: usize, tags: Vec<(Kind, Name)>) -> Option<Events> {
-        let first = moment(trace, start)?;
-        let (mut cursors, mut last) = (Vec::new(), first);
-        for index in 0..(trace.len() - start) / CHUNK_BYTES {
-            let at = start + index * CHUNK_BYTES;
-            // The first chunk is nobody's, and so is one that wasn't ready when the program ended.
-            let thread = read(trace, at + CHUNK_THREAD, 2)? as usize;
-            if thread == 0 {
-                continue;
-            }
-            while cursors.len() < thread {
-                cursors.push(Cursor {
-                    chunks: Vec::new(),
-                    chunk: 0,
-                    offset: CHUNK_ENTRIES,
-                });
-            }
-            cursors[thread - 1].chunks.push(at);
-            last = moment(trace, at)?;
-        }
-
-        let nanoseconds = last.nanoseconds.checked_sub(first.nanoseconds)? as u128;
-        let scale = (nanoseconds << 32).checked_div(last.ticks.checked_sub(first.ticks)? as u128)?;
-        Some(Events {
-            tags,
-            cursors,
-            first_tick: first.ticks,
-            scale,
-        })
+/// Gives the tags, and where the first chunk starts.
+pub fn read_header(bytes: &[u8]) -> Option<(Vec<Tag>, usize)> {
+    if !bytes.starts_with(MAGIC.as_bytes()) {
+        return None;
     }
-
-    pub fn threads(&self) -> usize {
-        self.cursors.len()
-    }
-
-    pub fn next(&mut self, trace: &[u8], names: &mut Names, thread: usize) -> Option<Event> {
-        let tag = self.next_tag(trace, thread)?;
-        let (kind, name) = *self.tags.get(tag - 1)?;
-        let (field, other) = kind.fields();
-        let first = self.take(trace, names, thread, field)?;
-        let second = match other {
-            Some(field) => self.take(trace, names, thread, field)?,
-            None => 0,
-        };
-        Some(Event {
+    let (mut tags, mut at) = (Vec::new(), MAGIC.len() + 2);
+    for _ in 0..read(bytes, MAGIC.len(), 2)? {
+        let kind = KINDS.get(read(bytes, at, 1)? as usize)?.1;
+        let len = read(bytes, at + 1, 4)? as usize;
+        tags.push(Tag {
             kind,
-            name,
-            first,
-            second,
-        })
+            name: read_text(bytes, at + 5, len)?,
+        });
+        at += 5 + len;
     }
+    Some((tags, round_up(at, PAGE_BYTES)))
+}
 
-    fn next_tag(&mut self, trace: &[u8], thread: usize) -> Option<usize> {
-        loop {
-            let tag = read(trace, self.position(thread)?, 8)? >> VALUE_BITS;
-            if tag != 0 {
-                return Some(tag as usize);
-            }
-            self.cursors[thread].chunk += 1;
-            self.cursors[thread].offset = CHUNK_ENTRIES;
-        }
+pub fn round_up(number: usize, unit: usize) -> usize {
+    number.div_ceil(unit) * unit
+}
+
+/// Reads a little-endian number of `width` bytes.
+pub fn read(bytes: &[u8], at: usize, width: usize) -> Option<u64> {
+    if at > bytes.len() || bytes.len() - at < width {
+        return None;
     }
-
-    fn position(&self, thread: usize) -> Option<usize> {
-        let cursor = &self.cursors[thread];
-        Some(*cursor.chunks.get(cursor.chunk)? + cursor.offset)
+    let mut number = 0u64;
+    for index in 0..width {
+        number |= (bytes[at + index] as u64) << (8 * index);
     }
+    Some(number)
+}
 
-    fn take(
-        &mut self,
-        trace: &[u8],
-        names: &mut Names,
-        thread: usize,
-        field: Field,
-    ) -> Option<u64> {
-        let at = self.position(thread)?;
-        let entry = read(trace, at, 8)?;
-        if entry >> VALUE_BITS == 0 {
-            return None;
-        }
+pub fn read_text(bytes: &[u8], at: usize, len: usize) -> Option<String> {
+    Some(String::from_utf8_lossy(bytes.get(at..at + len)?).into_owned())
+}
 
-        let value = entry & VALUE_MASK;
-        self.cursors[thread].offset += 8;
-        match field {
-            Field::Ticks => {
-                let ticks = value.wrapping_sub(self.first_tick) & VALUE_MASK;
-                Some((ticks as u128 * self.scale >> 32) as u64)
-            }
-            Field::Text => {
-                self.cursors[thread].offset += format::round_up(value as usize, 8);
-                Some(names.add(format::read_text(trace, at + 8, value as usize)?) as u64)
-            }
-            _ => Some(value),
-        }
+pub fn write(bytes: &mut [u8], at: usize, width: usize, number: u64) {
+    for index in 0..width {
+        bytes[at + index] = (number >> (8 * index)) as u8;
     }
 }
 
-fn moment(trace: &[u8], chunk: usize) -> Option<Moment> {
-    let seconds = read(trace, chunk + CHUNK_SECONDS, 4)?;
-    Some(Moment {
-        ticks: read(trace, chunk + CHUNK_TICKS, 8)?,
-        nanoseconds: seconds * 1_000_000_000 + read(trace, chunk + CHUNK_NANOSECONDS, 4)?,
-    })
+pub fn push(bytes: &mut Vec<u8>, width: usize, number: u64) {
+    for index in 0..width {
+        bytes.push((number >> (8 * index)) as u8);
+    }
 }

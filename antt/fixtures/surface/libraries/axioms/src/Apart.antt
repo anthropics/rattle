@@ -1,10 +1,9 @@
--- expect: accept
+-- expect: accept-with-axioms
+-- message: c -> axioms.Given.given
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Apart of the library fixture `axioms`: it reaches no module that declares an axiom, so a check of this file says accepted,
--- in a library whose other modules say accepted:with-axioms.
-data One : Type 0 where
-  it : One
-
-abbrev same : Id One it it
-same = refl
+-- Module ByAPath of the library fixture `axioms`: it has no `use` line, and names module Given's items by whole paths alone.
+-- It reads only `Two` and `given`. If `proved` is refused, nothing that it read changes, but Given has no checked
+-- file, so this module must have none either, over any cache (crates/antt/tests/incremental_oracle.rs).
+abbrev c : axioms.Given.Two
+c = axioms.Given.given

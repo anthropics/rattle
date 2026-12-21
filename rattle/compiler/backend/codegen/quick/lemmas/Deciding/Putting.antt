@@ -1,279 +1,277 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The new operations in their places.
+-- What is available after one more operation.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Deciding use
-    Advances, AreReplaced, Covers, HasPut, IsChecked, IsReady, MayPut, MayReplace, is_kept, is_read,
-    replaced, text_of, unchanged
-from Rattle.flat.specs.Internal.Existing use IsIndexed, NamesWithin, reads_needed_by
-from Rattle.flat.specs.Lemmas.Deciding.Spans use
-    named_in, new_can_run, own_can_run, own_names, own_op
-from Rattle.flat.specs.Lemmas.Existing.Linking use no_links
-from Rattle.flat.specs.Lemmas.Passes.Placing use Out, either_side, out_of_new
-from Rattle.flat.specs.Lemmas.Passes.Shaping use is_shaped
-from Rattle.flat.specs.Lemmas.Passes.Theorem use improves
-from Rattle.flat.specs.Passes.Replacing use
-    IsExit, Replaces, arithmetic, branch, compare, constant, idle, jump, set
-from Rattle.flat.specs.Passes.Tracing use IsIn, IsOut
-from Rattle.flat.specs.View use IsCounted, program_of
-from Rattle.flat.types use builder-Builder as Builder, improve-decide-uses-Uses as Uses
-from Rattle.flat_ir.specs.Lemmas.Positions use
-    is_inside, label_fields, listed_at, loop_fields, op_found
-from Rattle.flat_ir.specs.Meaning use meaning
-from Rattle.flat_ir.specs.Program use IsShaped, Program, is_jump_to, nothing, op_at
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_stages.specs.Lemmas.Passes use one_after_another, refines_itself
-from Rattle.flat_stages.specs.Stages use Improves
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Lemmas.Deciding.Inserting use earlier_item, item_is, last_item
+from Rattle.flat.specs.Passes.Reaching use
+    AreBlocks, AreMet, Dominates, HasEntered, HasPassed, HasWalked, IsBlock, IsNext, JumpsOnlyTo,
+    first_block, met_at, no_jump
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use
+    builder-Builder as Builder, improve-available-Block as Block, improve-available-Ways as Ways
+from Rattle.flat_ir.specs.Program use IsShaped, Program, is_jump_to, is_label, nothing, op_at
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Knowing use
+    AreAvailable, IsAvailable, MayRead, after_end, is_any, is_not_needed, meets, passes
+from Rattle.flat_stages.specs.Building use falls_through
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Proofs.Options use index_in_bounds
-from native.Bool use eqb, leb, ltb
-from native.List use get_or, get_or-eq_default, length
-from std.Bool use cond, false, true, ◌&&◌
-from std.List use List, []
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb, ltb
+from native.List use
+    get_elem?, get_or-eq_default, get_or-set-ne, get_or-set_same, length, length-append,
+    length-replicate, replicate, set
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some as Some
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub then_replaced : {first second third : Program}
-    → AreReplaced first second
-    → AreReplaced second third
-    → AreReplaced first third
-then_replaced earlier unchanged = earlier
-then_replaced earlier (replaced later last) = replaced (then_replaced earlier later) last
+pub place_found :
+    (places : List ℕ) (label it : ℕ) → get_elem? places label ≡ Some it → it ≡ met_at places label
+place_found places label it found = item_is places label it no_jump found
 
-pub is_improved :
-    {first last : Program} → IsShaped first → AreReplaced first last → Improves first last
-is_improved {first} shaped unchanged = record {
-  header = record { objects = refl; symbols = refl; stack_parameters = refl };
-  is_shaped = shaped;
-  mentions_less = λ _ unused. unused;
-  refines = λ placement _ _. refines_itself (meaning first placement);
-}
-is_improved shaped (replaced earlier last) =
-    let so_far = is_improved shaped earlier in
-    one_after_another so_far (improves so_far.is_shaped last)
+mod _ (program : Program) where
+  pub was_aimed : (places : List ℕ) (label it count : ℕ)
+      → AreMet program places count
+      → get_elem? places label ≡ Some it
+      → ¬ (it ≡ no_jump)
+      → it < count
+  was_aimed places label it count met found is_set =
+      let same = place_found places label it found in
+      elim (met.are_earlier label) [
+        | inl unset ↦ absurd (is_set (same ∙ unset))
+        | inr early ↦ rw same early
+      ]
 
-mod _ (b : Builder) (fresh : List Op) (start : ℕ) (uses : Uses)
-    (may : MayReplace b fresh start uses) where
-  abbrev end : ℕ
-  end = start + length fresh
+  pub unreached : (position : ℕ)
+      → ((index : ℕ) → IsAvailable program index position)
+      → IsNext program (first_block, false) position
+  unreached position all =
+      (record {
+        has_started = omega only;
+        is_earlier = omega only;
+        within = λ _ _ _ index _. all index;
+        above = λ index _. all index;
+      },
+        λ _. all)
 
-  fresh_op : (position : ℕ)
-      → start ≤ position
-      → (text_of may.new).op position ≡ get_or fresh (position - start) nothing
-  fresh_op position late =
-      let (_, _, _, (_, same, _, _), _) = may.can_check in
-      let not_early : ltb position may.new.start ≡ false =
-        grind_qf only (late, same, may.place.0) in
-      let at : may.new.offset + (position - may.new.start) ≡ position - start =
-        omega only (may.are_of.2, same, may.place.0) in
-      rw (not_early, at, may.are_of.1)
+  pub ends : (position : ℕ)
+      → falls_through (op_at program position) ≡ false
+      → IsNext program (first_block, false) (position + 1)
+  ends position stops =
+      let next : position + 1 ≡ suc position = omega only in
+      unreached (position + 1) λ _. rw next (is_not_needed (after_end stops))
 
-  checked : (position : ℕ)
-      → (start ≤ position) × (position < end)
-      → IsChecked may.old may.new uses position
-  checked position inside = may.accepts.1 position (omega only (inside, may.place))
-
-  exit_exists : (label : ℕ) → IsExit (text_of may.old) label → label < length b.targets
-  exit_exists label ((from, inside, is_jump), _) =
-      let (fits, _, own, _, _) = may.can_check in
-      let (_, _, _, names) = own_names may.old from (fits, own) inside.1 in
-      let op = (text_of may.old).op from in
-      let fields : ((op.kind ≡ Kind.Jump) ⊎ (op.kind ≡ Kind.Branch)) × (op.c ≡ label) =
-        grind_qf only is_jump in
-      rw (← fields.1, ← may.are_of.0) (names (inr fields.0))
-
-  pair_is_early : (may.old.pair.left < start) × (may.old.pair.right < start)
-  pair_is_early =
-      let (fits, _, own, _, _) = may.can_check in
-      let (a, b', _, _) = own_names may.old may.old.start (fits, own) (omega only may.place) in
-      let (left, right, _) = may.accepts.0.starts.1 in
-      omega only (a, b', left, right, fits, may.place)
-
-  names_within : (position values : ℕ)
-      → (start ≤ position) × (position < end)
-      → position ≤ values
-      → let op = get_or fresh (position - start) nothing in
-        NamesWithin
-          (record {
-            values = values;
-            variables = length b.variables;
-            labels = length b.targets;
-            objects = length b.objects;
-            symbols = length b.symbols;
-          })
-          op
-        × (reads_needed_by b.variables op ≡ 0)
-  names_within position _ inside room =
-      let it = checked position inside in
-      let later : 0 < position = omega only (inside, may.can_check.0, may.place) in
-      rw (← fresh_op position inside.0) (elim it.is_place.is_fresh [
-        | idle kind bare ↦ rw kind (omega only (bare, later, room), refl)
-        | constant kind bare _ ↦ rw kind (omega only (bare, later, room), refl)
-        | jump kind bare exit ↦ rw kind (omega only (bare, later, room, exit_exists _ exit), refl)
-        | branch kind tests exit ↦
-            rw kind (grind_qf only (tests.2, pair_is_early, inside, room, exit_exists _ exit), refl)
-        | compare kind tests _ ↦
-            rw kind (grind_qf only (tests.2, pair_is_early, inside, room), refl)
-        | set kind fields a ↦
-            let exists = rw may.are_of.0 at (it.sets_existing kind) in
-            rw kind (omega only (fields.0, a.1, later, room, exists), refl)
-        | arithmetic (inl kind) _ both ↦ rw kind (omega only (both.0.1, both.1.1, room), refl)
-        | arithmetic (inr kind) _ both ↦ rw kind (omega only (both.0.1, both.1.1, room), refl)
-      ])
-
-  fits : (0 < start) × (0 < length fresh) × (end ≤ length b.ops)
-  fits = rw (← may.are_of.0) (omega only (may.can_check.0, may.place))
-
-  pub may_put : MayPut b fresh start
-  may_put = (fits.2, rw (← may.are_of.0) (omega only may.can_check.0),
-      λ index inside.
-        let same : start + index - start ≡ index = omega only in
-        rw same at
-          (names_within (start + index) (length b.ops) (omega only inside)
-            (omega only (inside, fits))).0)
-
-  mod _ (new : Builder) (put : HasPut b new fresh start (length fresh)) where
-    put_outside : (position : ℕ)
-        → (position < start) ⊎ (end ≤ position)
-        → op_at (program_of new) position ≡ op_at (program_of b) position
-    put_outside position outside =
-        let apart : (leb start position && ltb position end) ≡ false = grind_qf only outside in
-        put.ops position ∙ rw apart
-
-    put_inside : (position : ℕ)
-        → (start ≤ position) × (position < end)
-        → op_at (program_of new) position ≡ get_or fresh (position - start) nothing
-    put_inside position inside =
-        let within : (leb start position && ltb position end) ≡ true = grind_qf only inside in
-        put.ops position ∙ rw within
-
-    replaces : Covers uses b → Replaces (program_of b) (program_of new)
-    replaces (_, noted) =
-        let (_, _, own, (same, same_start, same_len, same_pair), _) = may.can_check in
-        let (old_start, old_len, _) = may.place in
-        let shown : (position : ℕ) → op_at (program_of b) position ≡ (text_of may.old).op position =
-          λ position. sym (
-            own_op may.old position own ∙ ap (λ it. op_at (program_of it) position) may.are_of.0) in
-        record {
-          before = text_of may.old;
-          after = text_of may.new;
-          is_read = is_read may.old may.new uses;
-          is_kept = is_kept may.old may.new uses;
-          same_span = (same_start, same_len, same_pair);
-          shows_old = record {
-            ops = λ position _. shown position;
-            floats = rw may.are_of.0;
-            fits = omega only (fits, old_start, old_len);
-          };
-          shows_new = record {
-            ops = λ position inside.
-                by_test (ltb position start)
-                  (λ early.
-                    let also : ltb position may.new.start ≡ true =
-                      grind_qf only (early, same_start, old_start) in
-                    put_outside position (inl (grind_qf only early))
-                    ∙ rw (also, same, may.are_of.0))
-                  λ late.
-                    put_inside position
-                      (grind_qf only (late, inside, same_start, same_len, old_start, old_len))
-                    ∙ sym (fresh_op position (grind_qf only late));
-            floats = rw (same, may.are_of.0, put.rest);
-            fits = omega only (fits, same_start, same_len, old_start, old_len, put.size);
-          };
-          header = rw put.rest (record { objects = refl; symbols = refl; stack_parameters = refl });
-          same_size = (put.size, rw put.rest);
-          same_outside =
-              λ position outside. put_outside position (omega only (outside, old_start, old_len));
-          is_used = record {
-            reads = λ position index late inside reads.
-                by_test (ltb position (length b.ops))
-                  (λ within. grind_qf only (late,
-                    (noted position (grind_qf only within)).reads index
-                      (omega only (inside, fits, old_start)) reads))
-                  λ past.
-                    let none_there : op_at (program_of b) position ≡ nothing =
-                      get_or-eq_default b.ops nothing (grind_qf only past) in
-                    absurd (grind_qf only (rw none_there at reads, inside, fits, old_start));
-            gets = λ position outside kind.
-                let within = is_inside (program_of b) position λ never. cc only (kind, never) in
-                grind_qf only (outside, (noted position within).gets kind);
-            jumps = λ label from to early inside is_label.
-                let (kind, name) = label_fields label (op_at (program_of b) to) is_label in
-                let unaimed =
-                  rw (← shown to, name) at
-                    ((may.accepts.1 to inside).is_unaimed (rw (← shown to) kind)) in
-                by_test (is_jump_to label (op_at (program_of b) from))
-                  (λ is_jump. absurd (
-                    omega only (early, unaimed,
-                      (noted from (omega only (early, fits, old_start))).jumps label is_jump)))
-                  λ other. other;
-          };
-          is_accepted = may.accepts.0;
-        }
-
-    still_indexed : IsIndexed b → b.links ≡ [] → IsIndexed new
-    still_indexed (indexed, scope, _) unlinked =
-        rw put.rest
-          (record {
-            has_any = rw put.size indexed.has_any;
-            operands = λ position op found.
-                let is_op = op_found (program_of new) position op found in
-                let inside = index_in_bounds new.ops position op found in
-                let places : (start ≤ position) × (position < end)
-                    ⊎ (position < start)
-                    ⊎ (end ≤ position) =
-                  omega only in
-                elim places [
-                  | inl within ↦
-                      let later : eqb position 0 ≡ false = grind_qf only (within, fits) in
-                      let (names, reads) = names_within position position within (omega only) in
-                      rw (← is_op, put_inside position within, later) (names, omega only reads)
-                  | inr outside ↦
-                      rw (← is_op, put_outside position outside)
-                        (indexed.operands position _
-                          (listed_at (program_of b) position (rw (← put.size) inside)))
-                ];
-            known = rw put.size indexed.known;
-            logged = rw put.size indexed.logged;
-            rooms = indexed.rooms;
-            reads_are_few = rw put.size indexed.reads_are_few;
-            jumps_are_few = rw put.size indexed.jumps_are_few;
-            is_short = rw put.size indexed.is_short;
-          },
-            scope, rw unlinked (no_links _))
-
-    still_counted :
-        Replaces (program_of b) (program_of new) → IsIndexed new → IsCounted b → IsCounted new
-    still_counted it indexed (numbered, variables, labels) =
+  pub goes_on : (here : Block × Bool) (position : ℕ)
+      → ¬ ((op_at program position).kind ≡ Kind.Label)
+      → IsNext program here position
+      → IsNext program here (position + 1)
+  goes_on here position plain (block, dead) =
+      let next : position + 1 ≡ suc position = omega only in
+      rw next
         (record {
-          reads_are_few = rw (put.size, put.rest) numbered.reads_are_few;
-          reads_are_numbered = λ position kind.
-              let same = it.same_outside position (out_of_new it position _ kind refl) in
-              rw (same, put.rest) (numbered.reads_are_numbered position (rw same at kind));
-          numbers_fit = rw put.rest numbered.numbers_fit;
-          numbers_differ = rw put.rest numbered.numbers_differ;
-          loops_are_known = λ label position is_it.
-              let kind = (loop_fields label (op_at (program_of new) position) is_it).0 in
-              let same = it.same_outside position (out_of_new it position _ kind refl) in
-              rw put.rest (numbered.loops_are_known label position (rw same at is_it));
-          labels_exist = λ label position names.
-              let op = op_at (program_of new) position in
-              let fields : ((op.kind ≡ Kind.Label)
-                    ⊎ (op.kind ≡ Kind.Jump)
-                    ⊎ (op.kind ≡ Kind.Branch))
-                  × (op.c ≡ label) =
-                grind_qf only names in
-              let inside =
-                is_inside (program_of new) position λ never. grind_qf only (never, fields.0) in
-              rw (← fields.1) ((named_in new position indexed inside).3 fields.0);
+          has_started = omega only block.has_started;
+          is_earlier = omega only block.is_earlier;
+          within = λ passed started inside index was.
+              by_test (eqb passed (suc position))
+                (λ last. let same : passed ≡ suc position = grind_qf only last in rw same at was)
+                λ early.
+                  passes (block.within passed started (grind_qf only (early, inside)) index was)
+                    plain;
+          above = λ index was. passes (block.above index was) plain;
         },
-          rw put.rest variables, rw put.rest labels)
+          λ stops index. passes (dead stops index) plain)
 
-    pub advances : IsReady b → Covers uses b → Advances b new
-    advances (shaped, counted, indexed, unlinked) covers =
-        let it = replaces covers in
-        (replaced unchanged it, (is_shaped shaped it,
-          still_counted it (still_indexed indexed unlinked) counted, still_indexed indexed unlinked,
-          rw put.rest unlinked))
+  pub one_more_block : (blocks : List Block) (it : Block)
+      → AreBlocks program blocks
+      → IsBlock program it (length blocks)
+      → AreBlocks program (blocks ++ [ it ])
+  one_more_block blocks it all last position inside =
+      by_test (eqb position (length blocks))
+        (λ here.
+          let same : position ≡ length blocks = grind_qf only here in
+          rw (same, last_item blocks it first_block) last)
+        λ apart.
+          let size : length (blocks ++ [ it ]) ≡ length blocks + 1 = length-append blocks [ it ] in
+          let early : position < length blocks = grind_qf only (apart, inside, size) in
+          rw (earlier_item blocks [ it ] position first_block early) (all position early)
+
+  pub block_found : (blocks : List Block) (position : ℕ) (it : Block)
+      → AreBlocks program blocks
+      → position < length blocks
+      → get_elem? blocks position ≡ Some it
+      → IsBlock program it position
+  block_found blocks position it all inside found =
+      rw (item_is blocks position it first_block found) (all position inside)
+
+  pub passes_no_jump : (places : List ℕ) (position : ℕ)
+      → ((label : ℕ) → is_jump_to label (op_at program position) ≡ false)
+      → AreMet program places position
+      → AreMet program places (position + 1)
+  passes_no_jump places position none met = record {
+    are_earlier = λ label. elim (met.are_earlier label) [
+      | inl unset ↦ inl unset
+      | inr early ↦ inr (omega only early)
+    ];
+    dominate = λ label from inside jumps.
+        by_test (eqb from position)
+          (λ here.
+            let same : from ≡ position = grind_qf only here in
+            absurd (cc only (none label, rw same at jumps)))
+          λ apart.
+            let (early, above) = met.dominate label from (grind_qf only (apart, inside)) jumps in
+            (omega only early, above);
+  }
+
+  pub aims : (places : List ℕ) (label from place : ℕ)
+      → label < length places
+      → JumpsOnlyTo program from label
+      → AreMet program places from
+      → (place < from + 1) × Dominates program place from
+      → (met_at places label < from → Dominates program place (met_at places label))
+      → AreMet program (set places label place) (from + 1)
+  aims places label from place inside only met (early, here) earlier =
+      let now : met_at (set places label place) label ≡ place =
+        get_or-set_same places label place no_jump inside in
+      let others : (other : ℕ)
+          → eqb other label ≡ false
+          → met_at (set places label place) other ≡ met_at places other =
+        λ other apart. get_or-set-ne places label other place no_jump (grind_qf only apart) in
+      record {
+        are_earlier = λ other.
+            by_test (eqb other label)
+              (λ is. let same : other ≡ label = grind_qf only is in inr (rw (same, now) early))
+              λ apart. elim (met.are_earlier other) [
+                | inl unset ↦ inl (others other apart ∙ unset)
+                | inr before ↦ inr (rw (others other apart) (omega only before))
+              ];
+        dominate = λ other source within jumps.
+            by_test (eqb source from)
+              (λ last.
+                let at : source ≡ from = grind_qf only last in
+                let same : other ≡ label = only other (rw at at jumps) in
+                rw (same, at, now) (early, here))
+              λ before.
+                let (was_set, above) =
+                  met.dominate other source (grind_qf only (before, within)) jumps in
+                by_test (eqb other label)
+                  (λ is.
+                    let same : other ≡ label = grind_qf only is in
+                    rw (same, now) (early,
+                        λ index was.
+                          (rw same at above) index (earlier (rw same at was_set) index was)))
+                  λ apart. rw (others other apart) (omega only was_set, above);
+      }
+
+  mod _ (shaped : IsShaped program) (places : List ℕ) (label position : ℕ)
+      (is_here : is_label label (op_at program position) ≡ true)
+      (met : AreMet program places position) where
+    joins : (index : ℕ)
+        → IsAvailable program index position
+        → (met_at places label < position → IsAvailable program index (met_at places label))
+        → IsAvailable program index (suc position)
+    joins index falling jumping =
+        let fields : ((op_at program position).kind ≡ Kind.Label)
+            × ((op_at program position).c ≡ label) =
+          grind_qf only is_here in
+        meets fields.0 falling λ from jumps.
+          let to_label = rw fields.1 at jumps in
+          let early = shaped.jumps_go_forward label from position to_label is_here in
+          let (was_set, above) = met.dominate label from early to_label in
+          above index (jumping was_set)
+
+    pub lands_unreached :
+        ((index : ℕ) → IsAvailable program index position)
+        → ¬ (met_at places label < position)
+        → IsNext program (first_block, false) (position + 1)
+    lands_unreached all unset =
+        let next : position + 1 ≡ suc position = omega only in
+        unreached (position + 1)
+          λ index. rw next (joins index (all index) λ was_set. absurd (unset was_set))
+
+    pub lands : (above : ℕ)
+        → above ≤ position
+        → Dominates program above position
+        → (met_at places label < position → Dominates program above (met_at places label))
+        → IsNext program (record { start = position + 1; above = above }, true) (position + 1)
+    lands above early falling jumping =
+        let next : position + 1 ≡ suc position = omega only in
+        (record {
+          has_started = omega only;
+          is_earlier = omega only early;
+          within = λ passed started inside index was.
+              let same : passed ≡ position + 1 = omega only (started, inside) in rw same at was;
+          above = λ index was.
+              rw next (joins index (falling index was) λ was_set. jumping was_set index was);
+        },
+          λ never. absurd (cc only never))
+
+none_aimed : (count index : ℕ) → met_at (replicate count no_jump) index ≡ no_jump
+unfolding replicate
+none_aimed zero _ = refl
+none_aimed (suc _) zero = refl
+none_aimed (suc rest) (suc index) = none_aimed rest index
+
+mod _ (b : Builder) where
+  pub starts : (it : Ways)
+      → it.blocks ≡ []
+      → it.meets ≡ replicate (length b.targets) no_jump
+      → HasWalked b it (first_block, true) 0
+  starts it blocks places = record {
+    sizes = rw (blocks, places) (refl, length-replicate _ _);
+    blocks = rw blocks λ _ never. absurd (omega only never);
+    next =
+        (record {
+          has_started = omega only;
+          is_earlier = omega only;
+          within = λ passed _ inside index was.
+              let same : passed ≡ 0 = omega only inside in rw same at was;
+          above = λ _ was. was;
+        },
+          λ never. absurd (cc only never));
+    met = record {
+      are_earlier = λ label. inl (rw places (none_aimed _ label));
+      dominate = λ _ _ never. absurd (omega only never);
+    };
+    reads = λ _ never. absurd (omega only never);
+  }
+
+  pub enters : (old new : Ways) (here : Block × Bool) (position : ℕ)
+      → HasWalked b old here position
+      → (new.blocks ≡ old.blocks ++ [ here.0 ]) × (new.meets ≡ old.meets)
+      → HasEntered b new here position
+  enters old new here position walked (blocks, places) = record {
+    sizes = rw (blocks, places, length-append) (omega only walked.sizes.0, walked.sizes.1);
+    blocks =
+        rw blocks
+          (one_more_block _ old.blocks here.0 walked.blocks (rw walked.sizes.0 walked.next.0));
+    next = walked.next;
+    met = rw places walked.met;
+  }
+
+  pub walks_on : (old middle new : Ways) (here after : Block × Bool) (position : ℕ)
+      → HasWalked b old here position
+      → HasEntered b middle here position
+      → HasPassed b middle new after position
+      → MayRead (program_of b) (op_at (program_of b) position) position
+      → HasWalked b new after (position + 1)
+  walks_on _ _ _ _ _ position walked entered passed may = record {
+    sizes = (rw passed.keeps.0 entered.sizes.0, passed.keeps.1 ∙ entered.sizes.1);
+    blocks = rw passed.keeps.0 entered.blocks;
+    next = passed.next;
+    met = passed.met;
+    reads = λ other inside.
+        by_test (eqb other position)
+          (λ here. let same : other ≡ position = grind_qf only here in rw same may)
+          λ apart. walked.reads other (grind_qf only (apart, inside));
+  }
+
+  pub has_walked_all : (it : Ways) (here : Block × Bool)
+      → HasWalked b it here (length b.ops)
+      → AreAvailable (program_of b)
+  has_walked_all _ _ walked position =
+      by_test (ltb position (length b.ops)) (λ inside. walked.reads position (grind_qf only inside))
+        λ beyond.
+          rw (get_or-eq_default b.ops nothing (grind_qf only beyond))
+            (is_any refl, is_any refl, is_any refl)

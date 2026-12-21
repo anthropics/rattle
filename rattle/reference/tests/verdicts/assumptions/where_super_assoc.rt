@@ -1,15 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a bound doesn't hold
+//= undecided: a move out of an array that has a drop
 
-trait N {}
-trait B {
-    type X;
-}
-trait A: B where
-    Self::X: N,
-{
-}
-fn h<T: A>() {}
-fn main() -> u8 { 0 }
+fn first(all: [Box<u8>; 3]) -> Box<u8> { let [it, _, _] = all; it }

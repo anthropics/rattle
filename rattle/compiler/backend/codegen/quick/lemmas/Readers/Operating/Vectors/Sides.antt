@@ -1,91 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Operations on scalars may follow.
+-- Operations on the bits of all the floats of a vector.
 
-from Prim.Native.Nat use max, min, ℕ, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Adding use ideal
-from Rattle.flat.specs.Internal.Fine use AreFine, IsSide, IsThere, IsWide, IsWidth, Makes
-from Rattle.flat.specs.Internal.Scalars use IsWordType, span
-from Rattle.flat.specs.Internal.Types use IsType, is_float, is_scalar, is_sized
-from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, makes_by, makes_nothing, may_follow
-from Rattle.flat.specs.Lemmas.Folds.Keeping use Keeps
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use
-    builder-Builder as Builder, data-Form as Form, data-Lowerer as Lowerer, data-Type as Data-Type
-from Rattle.flat_ir.specs.Operators use is_wide, is_width
-from Rattle.flat_ir.specs.Program use has_right_sides, is_valid, third
-from Rattle.flat_ir.types use Kind
-from native.List use length
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl
-from std.Path use ◌≡◌
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Operating.Floating use halves, nearly_half, signs
+from Rattle.flat.specs.Internal.Operating.Long use on, spread
+from Rattle.flat.specs.Internal.Scalars use bytes_of
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Lanes use
+    both, either, in_lane, long-lt, spreads
+from Rattle.flat_ir.specs.Operators use lane_of
+from Rattle.lanes_theory.specs.Lane use lane
+from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt
+from Rattle.machine.specs.Sizes use format
+from Rattle.machine.types use Float, Width
+from Rattle.mid.specs.Ops use bin
+from Rattle.o3_tracking.specs.Floats use almost_half, copy_sign, magnitude
+from Rattle.x64_theory.specs.Lemmas.Packed use add_law
+from Rattle.x64_theory.specs.Lemmas.Shuffles use broadcast_law
+from RattleLemmas.Floats use negated
+from RattleLemmas.Lanes use join_lanes, lanes
+from RattleLemmas.Widths use w32, w64
+from RattleLemmas.Words use wrapping_add
+from X86.Syntax.Operand use Length
+from native.Bits use bit_and-le_right, bit_or-lt-two-pow, bit_or_comm
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub scalar_size : (form : Form) (size : ℕ)
-    → is_sized form size ≡ true
-    → is_scalar form ≡ true
-    → (is_width size ≡ true) × (is_float form ≡ true → is_wide size ≡ true)
-scalar_size Form.Words _ _ never = absurd (cc only never)
-scalar_size Form.Memory _ _ never = absurd (cc only never)
-scalar_size Form.Float _ sized _ = (grind_qf only sized, λ _. sized)
-scalar_size _ _ sized _ = (grind_qf only sized, λ never. absurd (cc only never))
+are_doubled :
+    (spread 8 0x8000_0000_8000_0000 ≡ spread 4 0x8000_0000)
+    × (spread 8 0x7FFF_FFFF_7FFF_FFFF ≡ spread 4 0x7FFF_FFFF)
+    × (spread 8 0x3EFF_FFFF_3EFF_FFFF ≡ spread 4 0x3EFF_FFFF)
+unfolding lanes join_lanes
+are_doubled =
+    (rw (broadcast_law Length.v128 w64 0x8000_0000_8000_0000,
+        broadcast_law Length.v128 w32 0x8000_0000),
+      rw (broadcast_law Length.v128 w64 0x7FFF_FFFF_7FFF_FFFF,
+        broadcast_law Length.v128 w32 0x7FFF_FFFF),
+      rw (broadcast_law Length.v128 w64 0x3EFF_FFFF_3EFF_FFFF,
+        broadcast_law Length.v128 w32 0x3EFF_FFFF))
 
-pub float_is_wide : (ty : Data-Type) → IsType ty → is_float ty.form ≡ true → IsWide (min ty.size 8)
-float_is_wide ty sized is_so =
-    grind_qf only ((scalar_size ty.form ty.size sized (grind_qf only is_so)).1 is_so)
+abbrev at : Float → (n index : ℕ) → ℕ
+at f = lane (lane_of (bytes_of f))
 
-pub has_bytes : (ty : Data-Type)
-    → IsType ty
-    → is_scalar ty.form ≡ true
-    → (0 < min ty.size 8) × (min ty.size 8 ≤ 8)
-has_bytes ty sized is_so = grind_qf only (scalar_size ty.form ty.size sized is_so).0
+pub negates : (f : Float) (x index : ℕ)
+    → index < 16 / bytes_of f
+    → at f (on 0 (bytes_of f) x (spread 8 (signs (bytes_of f)))) index
+      ≡ negated (format f) (at f x index)
+unfolding negated
+negates Float.F32 x index inside = rw are_doubled.0 (
+    in_lane 4 refl index inside (wrapping_add w32) x _ _ (add_law Width.W32 x _)
+    ∙ rw (spreads 4 refl index inside 0x8000_0000 omega) (omega only))
+negates Float.F64 x index inside =
+    in_lane 8 refl index inside (wrapping_add w64) x _ _ (add_law Width.W64 x _)
+    ∙ rw (spreads 8 refl index inside 0x8000_0000_0000_0000 omega) (omega only)
 
-pub has_width : (ty : Data-Type) → IsType ty → is_scalar ty.form ≡ true → IsWidth (min ty.size 8)
-has_width ty sized is_so = grind_qf only (scalar_size ty.form ty.size sized is_so).0
+pub clears_signs : (f : Float) (x index : ℕ)
+    → x < 2 ^ 128
+    → index < 16 / bytes_of f
+    → at f (on 13 (bytes_of f) x (spread 8 (2 ^ 64 - 1 - signs (bytes_of f)))) index
+      ≡ magnitude f (at f x index)
+unfolding bin
+clears_signs Float.F32 x index is_long inside =
+    let p = lane Width.W32 x index in
+    let whole : p % 2 ^ 64 ≡ p = omega only (lane-lt Width.W32 x index) in
+    rw (are_doubled.1, both 4 refl index inside x _ is_long (long-lt _),
+        spreads 4 refl index inside 0x7FFF_FFFF omega, whole)
+      (omega only (bit_and-le_right p 0x7FFF_FFFF))
+clears_signs Float.F64 x index is_long inside =
+    let p = lane Width.W64 x index in
+    let whole : p % 2 ^ 64 ≡ p = omega only (lane-lt Width.W64 x index) in
+    rw (both 8 refl index inside x _ is_long (long-lt _),
+        spreads 8 refl index inside 0x7FFF_FFFF_FFFF_FFFF omega, whole)
+      (omega only (bit_and-le_right p 0x7FFF_FFFF_FFFF_FFFF))
 
-pub wide_span : (ty : Data-Type) → IsWide (span ty)
-wide_span _ = grind_qf only
-
-pub wide_test : (ty : Data-Type) → IsWordType ty → IsWide (max (min ty.size 8) 4)
-wide_test ty it = grind_qf only (scalar_size ty.form ty.size it.0 it.1).0
-
-pub declines_finely : (old : Lowerer) {new : Lowerer} {result : ℕ} (side : Bool)
-    → (new ≡ record old { is_supported = false }) × (result ≡ 0)
-    → AreFine old.b
-    → Makes old.b new.b side result
-declines_finely _ side (same, any) fine =
-    rw (same, any) (makes_nothing _ fine (any_side _ fine side))
-
-abbrev on_floats : Kind → Bool
-on_floats Kind.FloatBinary = true
-on_floats Kind.FloatUnary = true
-on_floats Kind.IntToFloat = true
-on_floats Kind.FloatToInt = true
-on_floats _ = false
-
--- One operation that reads or gives a float.
-pub makes_float :
-    {old new : Builder} {result : ℕ} {from : Bool} (kind : Kind) (width code a b : ℕ) (to : Bool)
-    → let op = record (ideal kind width code a b 0) { class = cond to 16 8 } in
-      (result ≡ length old.ops) × (new.ops ≡ old.ops ++ [ op ]) × Keeps old new
-      → AreFine old
-      → IsSide old from a × IsSide old true b
-      → (on_floats kind ≡ true) × (is_valid op ≡ true)
-      → has_right_sides (program_of old) op ≡ true
-      → Makes old new to result
-makes_float {old} kind width code a b to (value, pushes, keeps) fine (first, second) (is_so, valid)
-      sides =
-    makes_by (record { value = value; pushes = pushes; keeps = keeps }) fine
-      (may_follow old _ (first.is_there, second.is_there, third_is_any kind is_so)
-        (valid, sides, grind_qf only is_so) (grind_qf only is_so))
-      to (λ get. cc only (rw get at is_so)) (inl (grind_qf only is_so)) (grind_qf only)
-  where
-    third_is_any : (own : Kind)
-        → on_floats own ≡ true
-        → IsThere old (third (record (ideal own width code a b 0) { class = cond to 16 8 }))
-    third_is_any Kind.FloatBinary _ = (any_side old fine false).is_there
-    third_is_any Kind.FloatUnary _ = (any_side old fine false).is_there
-    third_is_any Kind.IntToFloat _ = (any_side old fine false).is_there
-    third_is_any Kind.FloatToInt _ = (any_side old fine false).is_there
-    third_is_any _ never = absurd (cc only never)
+pub copies_signs : (f : Float) (x index : ℕ)
+    → x < 2 ^ 128
+    → index < 16 / bytes_of f
+    → at f (nearly_half (bytes_of f) x) index ≡ copy_sign f (almost_half f) f (at f x index)
+unfolding bin
+copies_signs Float.F32 x index is_long inside =
+    let p = lane Width.W32 x index in
+    let sign = bit_and p 0x8000_0000 in
+    let few = bit_and-le_right p 0x8000_0000 in
+    let whole : (p % 2 ^ 64 ≡ p) × (sign % 2 ^ 64 ≡ sign) × (sign % 2 ^ 32 ≡ sign) =
+      omega only (lane-lt Width.W32 x index, few) in
+    rw (are_doubled.0, are_doubled.2, either 4 refl index inside _ _ (long-lt _) (long-lt _),
+        both 4 refl index inside x _ is_long (long-lt _),
+        spreads 4 refl index inside 0x8000_0000 omega,
+        spreads 4 refl index inside 0x3EFF_FFFF omega, whole.0, whole.1, whole.2,
+        bit_or_comm 0x3EFF_FFFF sign)
+      (omega only (bit_or-lt-two-pow 32 sign 0x3EFF_FFFF (omega only few) omega))
+copies_signs Float.F64 x index is_long inside =
+    let p = lane Width.W64 x index in
+    let sign = bit_and p 0x8000_0000_0000_0000 in
+    let few = bit_and-le_right p 0x8000_0000_0000_0000 in
+    let whole : (p % 2 ^ 64 ≡ p) × (sign % 2 ^ 64 ≡ sign) =
+      omega only (lane-lt Width.W64 x index, few) in
+    rw (either 8 refl index inside _ _ (long-lt _) (long-lt _),
+        both 8 refl index inside x _ is_long (long-lt _),
+        spreads 8 refl index inside 0x8000_0000_0000_0000 omega,
+        spreads 8 refl index inside 0x3FDF_FFFF_FFFF_FFFF omega, whole.0, whole.1,
+        bit_or_comm 0x3FDF_FFFF_FFFF_FFFF sign)
+      (omega only (bit_or-lt-two-pow 64 sign 0x3FDF_FFFF_FFFF_FFFF (omega only few) omega))

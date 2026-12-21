@@ -1,169 +1,51 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How much a line reads of each register.
+//! The rows of a function, and the registers that they read.
 
-ghost { from Rattle.lanes_theory.specs.Lemmas.Lowest use PassesLow };
-ghost {
-  from Rattle.simplify.specs.Loosening use
-    IsZip, Narrow, Reads, TestReads, both_of, low_alone, reading
-};
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.mid.specs.Graph use end_of, line_of };
+ghost { from Rattle.mid.specs.Grown use Sized, block_row };
+ghost { from Rattle.mid.specs.Shape use Below, InstWords, end_regs, line_reads };
+ghost { from Rattle.mid.specs.TheConstants use REGS };
+ghost { from Rattle.mid_func.specs.Filled use Fills, Room };
+ghost { from Rattle.mid_func.specs.Fits use InstFits };
+ghost { from Rattle.simplify.specs.Bounds.Marks use row_at, with_row };
+ghost { from Rattle.simplify.specs.Kept use Good };
 
-use machine::{Float, Size, Width};
-use mid::{Addr, Base, BinOp, Index, Inst, LaneOp, Operand, Test, ThreeOp, VectorOp};
-use mid_func::operand::reg;
+use mid::{Func, Inst, Term};
+use mid_func::regs::{Regs, reads, term_reads};
 
-#[derive(Clone, Copy)]
-pub struct Two {
-    pub a: Operand,
-    pub b: Operand,
-}
-
-/// A line reads the low half alone of each operand that isn't named here.
-#[derive(Clone, Copy)]
-pub struct Reading {
-    pub whole: Two,
-    /// Their upper halves reach only the upper half of the result.
-    pub passed: Two,
-    /// Whether the line may stay as it is when those halves hold anything.
-    pub stays: bool,
-}
-
-const NONE: Operand = Operand::Imm { bits: 0 };
-
-const NEITHER: Two = Two { a: NONE, b: NONE };
-
-fn is_narrow(w: Width) -> bool
-    ensures { T result → Narrow w }
+pub fn line(f: &Func, row: usize) -> Inst
+    requires { Good f.now × (row < f.now.ninsts) }
+    ensures { (result ≡ row_at f.now row) × InstFits f.now result × InstWords result }
 {
-    match w {
-        Width::W8 => true,
-        Width::W16 => true,
-        Width::W32 => true,
-        Width::W64 => false,
-    }
+    f.insts[row]
 }
 
-/// The operands that the test reads whole.
-pub fn of_test(test: Test) -> Two
-    ensures { TestReads test result }
+pub fn set_line(f: &mut Func, row: usize, line: Inst)
+    requires { Sized f.old × (row < length f.old.insts) }
+    ensures { (f.new ≡ with_row f.old row line) × Sized f.new }
 {
-    match test {
-        Test::Int { w, .. } if is_narrow(w) => NEITHER,
-        Test::Int { lhs, rhs, .. } => Two { a: lhs, b: rhs },
-        Test::Float { f: Float::F32, .. } => NEITHER,
-        Test::Float { lhs, rhs, .. } => Two {
-            a: reg(lhs),
-            b: reg(rhs),
-        },
-    }
+    f.insts[row] = line;
 }
 
-fn of_address(addr: Addr) -> Two
-    ensures { result ≡ both_of addr }
+pub fn end(f: &Func, b: usize) -> Term
+    requires { Good f.now × (b < f.now.nblocks) }
+    ensures { (result ≡ (block_row f.now b).term) × Below REGS (end_regs (end_of f.now result)) }
 {
-    let a = match addr.base {
-        Base::Reg { reg: base } => reg(base),
-        Base::Area => NONE,
-    };
-    let b = match addr.index {
-        Index::Scaled { reg: index, .. } => reg(index),
-        Index::None => NONE,
-    };
-    Two { a, b }
+    f.blocks[b].term
 }
 
-/// Whether the low half of the result comes from the low halves, at no cost from the others.
-fn passes_low(op: LaneOp, w: Width) -> bool
-    ensures { T result → PassesLow op op w }
+pub fn list_line(f: &Func, line: Inst, list: &mut Regs)
+    requires { Sized f.now × InstFits f.now line × Room list.old }
+    ensures { Fills list.new (line_reads (line_of f.now line)) }
 {
-    match op {
-        LaneOp::Each { op: BinOp::And } => true,
-        LaneOp::Each { op: BinOp::Or } => true,
-        LaneOp::Each { op: BinOp::Xor } => true,
-        LaneOp::Vector {
-            op: VectorOp::AndNot,
-        } => true,
-        LaneOp::FloatTest { .. } => w == Width::W32,
-        LaneOp::FloatChoose { .. } => w == Width::W32,
-        LaneOp::Lowest { .. } => true,
-        _ => false,
-    }
+    reads(f, &line, list);
 }
 
-fn reading(whole: Two, a: Operand, b: Operand, stays: bool) -> Option<Reading>
-    ensures { result ≡ Some (reading whole a b stays) }
+pub fn list_end(f: &Func, b: usize, list: &mut Regs)
+    requires { Good f.now × (b < f.now.nblocks) × Room list.old }
+    ensures { Fills list.new (end_regs (end_of f.now (block_row f.now b).term)) }
 {
-    let passed = Two { a, b };
-    Some(Reading {
-        whole,
-        passed,
-        stays,
-    })
-}
-
-fn low_alone() -> Option<Reading>
-    ensures { result ≡ Some low_alone }
-{
-    reading(NEITHER, NONE, NONE, true)
-}
-
-fn is_zip(op: LaneOp, w: Width) -> bool
-    ensures { T result → IsZip op w }
-{
-    match op {
-        LaneOp::Vector {
-            op: VectorOp::ZipLow,
-        } => w == Width::W32,
-        _ => false,
-    }
-}
-
-fn of_floats(inst: Inst) -> Option<Reading>
-    ensures { IfSome result (Reads inst) }
-{
-    match inst {
-        Inst::FloatBin {
-            f: Float::F32,
-            lhs,
-            ..
-        } => reading(NEITHER, reg(lhs), NONE, false),
-        Inst::FloatNeg { src, .. } => reading(NEITHER, reg(src), NONE, false),
-        Inst::FloatToInt { f: Float::F32, .. } => low_alone(),
-        Inst::FloatToFloat { to: Float::F64, .. } => low_alone(),
-        Inst::IntToFloat { s: Size::S32, .. } => low_alone(),
-        Inst::Three {
-            op: ThreeOp::Fma { f: Float::F32 },
-            c,
-            ..
-        } => reading(Two { a: reg(c), b: NONE }, NONE, NONE, true),
-        Inst::Lanes { op, w, .. } if is_zip(op, w) => low_alone(),
-        Inst::Lanes {
-            op,
-            w,
-            lhs,
-            rhs,
-            ..
-        } => reading(NEITHER, lhs, rhs, passes_low(op, w)),
-        _ => None,
-    }
-}
-
-/// With `None`, the line is taken to read all of each register.
-pub fn of_line(inst: Inst) -> Option<Reading>
-    ensures { IfSome result (Reads inst) }
-{
-    match inst {
-        Inst::Move { src, .. } => reading(NEITHER, src, NONE, true),
-        Inst::Zext { from, .. } if is_narrow(from) => low_alone(),
-        Inst::Sext { from, .. } if is_narrow(from) => low_alone(),
-        Inst::Bin { s: Size::S32, .. } => low_alone(),
-        Inst::Un { s: Size::S32, .. } => low_alone(),
-        Inst::Set { test, .. } => reading(of_test(test), NONE, NONE, true),
-        Inst::Select { test, yes, no, .. } => reading(of_test(test), yes, no, true),
-        Inst::Store { w, addr, .. } if is_narrow(w) => reading(of_address(addr), NONE, NONE, true),
-        _ => of_floats(inst),
-    }
+    term_reads(f, &f.blocks[b].term, list);
 }

@@ -1,171 +1,52 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The operators of `Duration`, which panic where its checked methods give `None`.
+//! The nearest `Duration` to a float of seconds.
 
-use super::Duration;
-use crate::iter::Sum;
-use crate::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
+use super::{Duration, NANOS_PER_SECOND};
+use crate::intrinsics::{saturating_cast, truncating_cast};
 
-impl Add for Duration {
-    type Output = Duration;
-
-    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a + specs.duration.nanos b };
-
-    #[inline]
-    fn add(self, other: Duration) -> Duration
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self + specs.duration.nanos other }
-    {
-        self.checked_add(other).expect("overflow in a Duration")
+#[inline]
+pub(super) fn nearest(secs: f64) -> Duration
+    requires { specs.duration.has_seconds secs ≡ true }
+    ensures { specs.duration.IsOfSize secs result }
+{
+    // The value is the 53 digits over 2^(1075 - exponent).
+    let bits = secs.to_bits();
+    let exponent = bits >> 52;
+    if exponent >= 1075 {
+        return Duration::from_secs(saturating_cast(secs));
     }
+    let (digits, scale) = (bits % (1 << 52) + (1 << 52), 1075 - exponent);
+    if scale < 64 {
+        return of_fraction(digits, scale);
+    }
+    if secs < 1e-10 {
+        return Duration::ZERO;
+    }
+    of_small_fraction(digits, scale)
 }
 
-impl AddAssign for Duration {
-    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a + specs.duration.nanos b };
-
-    #[inline]
-    fn add_assign(&mut self, other: Duration)
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self.old + specs.duration.nanos other }
-    {
-        *self = self.add(other);
-    }
+/// The part below a second moves to the top of a word, so that its nanoseconds are the high word of a product.
+#[inline]
+fn of_fraction(digits: u64, scale: u64) -> Duration
+    requires { digits < 2 ^ 53 × 0 < scale × scale < 64 }
+    ensures { specs.duration.IsNearest (specs.duration.nanos result) (digits * 10 ^ 9) (2 ^ scale) }
+{
+    let product = truncating_cast::<u64, u128>(digits << (64 - scale)) * 1_000_000_000;
+    let (below, rest): (u64, u64) = (truncating_cast(product >> 64), truncating_cast(product));
+    let nanos: u32 = truncating_cast(below + (rest > (1 << 63) - below % 2) as u64);
+    let secs = digits >> scale;
+    if nanos < NANOS_PER_SECOND { Duration { secs, nanos } } else { Duration { secs: secs + 1, nanos: 0 } }
 }
 
-impl Sub for Duration {
-    type Output = Duration;
-
-    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a - specs.duration.nanos b };
-
-    #[inline]
-    fn sub(self, other: Duration) -> Duration
-        panics_only_if { specs.duration.nanos self < specs.duration.nanos other }
-    {
-        self.checked_sub(other).expect("overflow in a Duration")
-    }
-}
-
-impl SubAssign for Duration {
-    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a - specs.duration.nanos b };
-
-    #[inline]
-    fn sub_assign(&mut self, other: Duration)
-        panics_only_if { specs.duration.nanos self.old < specs.duration.nanos other }
-    {
-        *self = self.sub(other);
-    }
-}
-
-impl Mul<u32> for Duration {
-    type Output = Duration;
-
-    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a * b };
-
-    #[inline]
-    fn mul(self, other: u32) -> Duration
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self * other }
-    {
-        self.checked_mul(other).expect("overflow in a Duration")
-    }
-}
-
-impl MulAssign<u32> for Duration {
-    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a * b };
-
-    #[inline]
-    fn mul_assign(&mut self, other: u32)
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self.old * other }
-    {
-        *self = self.mul(other);
-    }
-}
-
-impl Div<u32> for Duration {
-    type Output = Duration;
-
-    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a / b };
-
-    #[inline]
-    fn div(self, other: u32) -> Duration
-        panics_only_if { other ≡ 0 }
-    {
-        self.checked_div(other).expect("overflow in a Duration")
-    }
-}
-
-impl DivAssign<u32> for Duration {
-    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a / b };
-
-    #[inline]
-    fn div_assign(&mut self, other: u32)
-        panics_only_if { other ≡ 0 }
-    {
-        *self = self.div(other);
-    }
-}
-
-impl Mul<Duration> for u32 {
-    type Output = Duration;
-
-    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos b * a };
-
-    #[inline]
-    fn mul(self, other: Duration) -> Duration
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos other * self }
-    {
-        other.mul(self)
-    }
-}
-
-impl Sum for Duration {
-    ghost start_gives = { λ it. elim it [ Some start ↦ specs.duration.nanos start ≡ 0 | None ↦ ⊥ ] };
-    ghost step_gives = {
-        λ total term goes_on after.
-            (goes_on ≡ true) × (specs.duration.nanos after ≡ specs.duration.nanos total + specs.duration.nanos term)
-    };
-
-    #[partial]
-    fn sum<I: Iterator<Item = Duration> + Drop>(terms: I) -> Duration {
-        let mut sum = Duration::ZERO;
-        for term in terms {
-            sum = sum.checked_add(term).expect("overflow in a Duration");
-        }
-        sum
-    }
-
-    #[inline]
-    fn start_sum() -> Option<Duration> {
-        Some(Duration::ZERO)
-    }
-
-    #[inline]
-    #[partial]
-    fn sum_one(so_far: &mut Duration, term: Duration) -> bool {
-        *so_far = so_far.add(term);
-        true
-    }
-}
-
-impl<'a> Sum<&'a Duration> for Duration {
-    ghost start_gives = { λ it. elim it [ Some start ↦ specs.duration.nanos start ≡ 0 | None ↦ ⊥ ] };
-    ghost step_gives = {
-        λ total term goes_on after.
-            (goes_on ≡ true) × (specs.duration.nanos after ≡ specs.duration.nanos total + specs.duration.nanos term.now)
-    };
-
-    #[partial]
-    fn sum<I: Iterator<Item = &'a Duration> + Drop>(terms: I) -> Duration {
-        terms.copied().sum()
-    }
-
-    #[inline]
-    fn start_sum() -> Option<Duration> {
-        Some(Duration::ZERO)
-    }
-
-    #[inline]
-    #[partial]
-    fn sum_one(so_far: &mut Duration, term: &'a Duration) -> bool {
-        *so_far = so_far.add(*term);
-        true
-    }
+fn of_small_fraction(digits: u64, scale: u64) -> Duration
+    requires { digits < 2 ^ 53 × 64 ≤ scale × scale < 128 }
+    ensures { specs.duration.IsNearest (specs.duration.nanos result) (digits * 10 ^ 9) (2 ^ scale) }
+{
+    let product = truncating_cast::<u64, u128>(digits) * 1_000_000_000;
+    let below = product >> scale;
+    let rest = product - (below << scale);
+    let nanos = below + (rest + below % 2 > 1 << (scale - 1)) as u128;
+    Duration { secs: 0, nanos: truncating_cast(nanos) }
 }

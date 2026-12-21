@@ -6,7 +6,7 @@
 -- application stands for one" (docs/kernel/core.md).
 -- The quoted "*" is the proof that `λ [⊤].` binds, a variable; bare * is the constant (docs/listing.md, "What a name means in
 -- core text").
--- Twin (with ⊤): `split` in accept/cubical/DimensionsCofibrationsAndProofsInTheirOwnGrammar.core.antt.
+-- Twin (with ⊤): `tube` in accept/cubical/DimensionsCofibrationsAndProofsInTheirOwnGrammar.core.antt.
 
 bad : (A : Type 0) (a : A) → [⊤] → A
-bad = λ A a. λ [⊤]. ["*" ↦ a]
+bad = λ A a. λ [⊤]. hcom 0 1 A ["*" ↦ z. a] a

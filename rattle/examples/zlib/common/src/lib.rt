@@ -1,63 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What both decoders and both writers of blocks share.
+//! Where a writer puts its bytes.
 
-#![total]
+use core::marker::Model;
 
-mod bits;
-mod code;
-mod output;
-mod tables;
-mod target;
-
-pub use bits::Bits;
-pub use code::Code;
-pub use output::{SLACK, copy, copy_exact, copy_short};
-pub use tables::{
-    distance_base, distance_extra, distance_symbol, fixed_distances, fixed_lengths, length_base,
-    length_extra, length_symbol, order, reversed_byte,
-};
-pub use target::Target;
-use bytes::load16;
-
-/// Why a stream wasn't decoded.
-#[derive(Clone, Copy, Debug)]
-pub enum Error {
-    Invalid,
-    /// The data doesn't fit, or the stream is invalid.
-    TooSmall,
+/// Bytes at the start of the caller's slice. Those that don't fit wait in `over`, since a writer may take them back.
+#[derive(Drop)]
+pub struct Target<'a> {
+    room: &'a mut [u8],
+    used: usize,
+    over: Vec<u8>,
+    ghost inside: { used ≤ length room.old },
+    ghost full: { 0 < length over → used ≡ length room.old },
 }
 
-/// Decodes a stored block. The output so far is the window up to `end`.
-pub fn stored(
-    input: &[u8],
-    bits: Bits,
-    window: &mut [u8],
-    end: usize,
-) -> Result<(Bits, usize), Error>
-    requires reads { specs.Reads input.now bits 0 }
-    requires end { end ≤ length window.old }
-    ensures {
-        specs.Gives (specs.block 0 (specs.unread input.now bits) (take end window.old)) input.now window.new result
+impl<'a> Model for Target<'a> {
+    ghost Value = { specs.Filling };
+    ghost Target = { λ room used over. record { last = room.new; bytes = take used room.old ++ over } };
+    ghost any = { record { last = []; bytes = [] } };
+}
+
+impl<'a> Target<'a> {
+    pub fn new(room: &'a mut [u8]) -> Target<'a>
+        ensures { (result.last ≡ room.new) × (result.bytes ≡ []) }
+    {
+        Target {
+            room,
+            used: 0,
+            over: Vec::new(),
+        }
     }
-{
-    let at = bits.byte();
-    if input.len() - at < 4 {
-        return Err(Error::Invalid);
+
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now.bytes }
+    {
+        self.used + self.over.len()
     }
-    let len = load16(input, at) as usize;
-    if len + load16(input, at + 2) as usize != 0xffff || input.len() - at - 4 < len {
-        return Err(Error::Invalid);
+
+    pub fn extend(&mut self, bytes: &[u8])
+        ensures { (self.new.last ≡ self.old.last) × (self.new.bytes ≡ self.old.bytes ++ bytes.now) }
+    {
+        let (fits, more) = bytes.split_at(bytes.len().min(self.room.len() - self.used));
+        bytes::put(self.room, self.used, fits);
+        self.used += fits.len();
+        self.over.extend_from_slice(more);
     }
-    if window.len() - end < len {
-        return Err(Error::TooSmall);
+
+    pub fn truncate(&mut self, len: usize)
+        ensures { (self.new.last ≡ self.old.last) × (self.new.bytes ≡ take len self.old.bytes) }
+    {
+        self.over.truncate(len.saturating_sub(self.used));
+        self.used = self.used.min(len);
     }
-    bytes::put(window, end, input.split_at(at + 4).1.split_at(len).0);
-    let after = Bits {
-        word: 0,
-        count: 0,
-        next: at + 4 + len,
-    };
-    Ok((after, end + len))
+
+    /// Gives the count of bytes, which may be more than fit.
+    pub fn finish(self) -> usize
+        ensures { specs.Holds self.last result self.bytes }
+    {
+        let Target {
+            room: _,
+            used,
+            over,
+        } = self;
+        used + over.len()
+    }
 }

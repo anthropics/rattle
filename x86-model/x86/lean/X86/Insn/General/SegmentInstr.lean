@@ -2,211 +2,102 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.SegmentLoad
-public import X86.Sem.Fault
-public import X86.Syntax.General
-public import X86.Insn.ReadWrite
+public import X86.Insn.General.FlagChange
 
-/-! Loading data and stack segment registers, and inspecting descriptors without loading them.
-SDM 3A 6.6 and 6.10, APM 2 4.10 and 6.4. -/
+/-! Shifts and rotates. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-def LoadableSeg.load (dst : LoadableSeg) (s : Selector) : Sem Unit := do
-  let protectedLoad := if dst.seg == .ss then loadStack s else loadData dst.seg s
-  setSegment dst.seg (← if (← regs).in8086Mode then realSegment dst.seg s else protectedLoad)
-  let r ← regs
-  when (dst.seg == .ss && r.cs.codeSize == .code32) (setStack (r.gpr.get .rsp))
+variable {n : Nat} {size : Size}
 
-/-- Of consecutive delays only the first is sure. SDM 3A 7.8.3. -/
-def delayInterrupts : Sem Unit := do
-  let delay := modifyRegs fun r => { r with interruptShadow := .movSs }
-  match (← startRegs).interruptShadow with
-  | .none => delay
-  | .sti => whenShown .movSsShadowAfterSti delay
-  | .movSs => whenShown .movSsShadowAfterMovSs delay
+/-- CF and OF after a shift or rotate of `a` to `x` by a count other than zero. -/
+def movedFlags (a x : Bits n) (carry : Bool) (f : Flags) : Flags :=
+  { f with cf := carry, of := Bits.msb a != Bits.msb x }
 
-def LoadableSeg.loadAlone (dst : LoadableSeg) (s : Selector) : Sem Unit := do
-  dst.load s
-  when (dst.seg == .ss) delayInterrupts
+def rotateFlags (u : ChipResult) (a x : Bits n) (k : Nat) (carry : Bool) : FlagChange :=
+  if k == 1 then .exact (movedFlags a x carry)
+  else .leaving (movedFlags a x carry) [.of] u [a, x, Bits.ofNat n k]
 
-/-- Start the instruction again, with interrupts no longer delayed. -/
-def endDelay : Sem Unit := do
-  let start ← startRegs
-  modifyRegs fun _ => { start with interruptShadow := .none }
+/-- AF is undefined, and so are CF and OF if said so. OF is defined for a count of one. -/
+def shiftFlags (u : ChipResult) (a x : Bits n) (k : Nat) (carry : Bool)
+    (freeCarry freeOverflow : Bool) : FlagChange :=
+  let cf := if freeCarry then [Flag.cf] else []
+  let of := if freeOverflow && k != 1 then [Flag.of] else []
+  .leaving (fun f => resultFlags x (movedFlags a x carry f)) (.af :: cf ++ of) u
+    [a, x, Bits.ofNat n k]
 
-/-- On AMD a second load of SS may end the delay, or lose a held trap while stepping. -/
-def LoadableSeg.moveFrom (dst : LoadableSeg) (src : Sem Selector) : Sem Unit := do
-  let delayed := dst.seg == .ss && (← startRegs).interruptShadow != .none
-  let doubtful := delayed && (← quirk .stackLoadEndsDelay)
-  let ends ← anyBoolIf doubtful
-  if ends then endDelay else do
-    let r ← regs
-    when (doubtful && r.systemFlags.tf && r.trapDue && !r.in8086Mode)
-      (unlessShown .heldTrapFree (modifyRegs fun s => { s with breakpointDue := .no }))
-    dst.loadAlone (← src)
+/-- Whether the processor leaves one more flag undefined: CF after a long shift, OF after SAR. -/
+def ShiftOp.loose (n k : Nat) : ShiftOp → Sem Bool
+  | .rol | .ror => pure false
+  | .shl | .shr => do return n ≤ᵇ k && (← quirk .longShiftFreesCarry)
+  | .sar => shows .sarFreesOverflow
 
-def RegMem16.write (v : Bits 64) : RegMem16 → Sem Unit
-  | .reg size r => writeGpr size.size r (Bits.zext size.bits v)
-  | .mem a => writeMem .b16 a (Bits.zext 16 v)
+/-- A `direct` shift is of a register by a constant. -/
+def ShiftOp.flags (a x : Bits n) (k : Nat) (carry direct loose : Bool) : ShiftOp → FlagChange
+  | .rol => rotateFlags (if direct then .rolImm else .rol) a x k carry
+  | .ror => rotateFlags (if direct then .rorImm else .ror) a x k carry
+  | .shl => shiftFlags .shl a x k carry loose true
+  | .shr => shiftFlags .shr a x k carry loose true
+  | .sar => shiftFlags .sar a x k carry false loose
 
-def RegMem16.writeSelector (dst : RegMem16) (s : Selector) : Sem Unit :=
-  dst.write (Bits.zext 64 s.toBits)
+def ShiftCount.masked (count : ShiftCount) (size : Size) : Sem Nat := do
+  pure (Bits.field (← count.read) 0 (countBits size))
 
-def BaseSeg.seg : BaseSeg → Seg
-  | .fs => .fs
-  | .gs => .gs
+def ShiftCount.isDirect : ShiftCount → Ndd (RegMem size) (RegMem size) → Bool
+  | .imm _, .inPlace (.reg _) | .imm _, .into _ (.reg _) => true
+  | _, _ => false
 
-def BaseSeg.segment (x : BaseSeg) : Sem Segment := do
-  let r ← regs
-  udIf (!r.cr4.fsgsbase)
-  pure (r.segment x.seg)
+def ShiftCount.isConstant : ShiftCount → Bool
+  | .imm _ => true
+  | .cl => false
 
-structure FarAddress where
-  selector : Selector
-  offset : Bits 64
+/-- Apply `f`, a shift by `k`, and return the old value. -/
+def shiftBy (k : Nat) (f : Bits size.bits → Bits size.bits) :
+    Ndd (RegMem size) (RegMem size) → Sem (Bits size.bits)
+  | .inPlace (.mem a) => do
+    let skips ← showsIf .shiftByZeroSkipsStore (k == 0)
+    if skips then readMem size a else modifyMem .unlocked a f
+  | dst => dst.unlocked.modify f
 
-def readFarAddress (size : Size) (a : Address) : Sem FarAddress := do
-  let width := if size == .b64 && (← quirk .farOffsetAtMost32) then Size.b32 else size
-  let (offset, selector) ←
-    loadInTurn .laterFaultFirst (readMem width a) (readMem .b16 (a.plus width.bytes))
-  pure ⟨.ofBits selector, Bits.zext 64 offset⟩
+/-- Apply `f`, a shift by `k`, and set the flags from the old and new values. -/
+def shiftWithFlags (count : ShiftCount) (k : Nat) (f : Bits size.bits → Bits size.bits)
+    (dst : Ndd (RegMem size) (RegMem size)) (flags : (old new : Bits size.bits) → Sem Unit) :
+    Sem Unit := do
+  when (k != 0 && count.isConstant) (dst.unlocked.flagsFirst fun a => flags a (f a))
+  let a ← shiftBy k f dst
+  when (k != 0) (flags a (f a))
 
-def FarPointer.follow {size : Size} (transfer : Selector → Sem (Bits 64) → Sem Unit) :
-    FarPointer size → Sem Unit
-  | .mem a => do
-    let pointer ← readFarAddress size a
-    transfer pointer.selector do return (← loadLate pointer (readFarAddress size a)).offset
-  | .imm selector offset => do
-    let before := (← regs).cet
-    transfer (.ofBits selector) (pure (Bits.zext 64 offset))
-    let r ← regs
-    whenShownIf .directFarUntracked r.tracking
-      (setTracker { r with cet := before }.cetControl.tracker)
+/-- Leave the result and the flags undefined. -/
+def shiftTooFar (effect : FlagEffect) (direction : Direction) (fill : Bits size.bits)
+    (count : ShiftCount) (k : Nat) (dst : Ndd (RegMem size) (RegMem size)) : Sem Unit := do
+  let f ← undefinedResult (direction.pick .longShld .longShrd) size.bits
+  shiftWithFlags count k (fun a => f [a.toNat, fill.toNat, k]) dst fun a _ =>
+    effect.write (undefinedFlags (direction.pick .shld .shrd) [a, fill, Bits.ofNat size.bits k])
 
-/-- The whole slot may be used even where a selector usually takes 16 bits of it. -/
-def selectorWidth (slot : Size) : Sem Size := do
-  if ← quirk .selectorSlotNarrow then do
-    let user := (← regs).inUserMode && !(← regs).inV86Mode
-    let whole ← shows (if user then .selectorFillsSlot else .kernelSelectorFillsSlot)
-    pure (if whole then slot else .b16)
-  else pure slot
-
-def stackSelector (size : Size) (offset : Nat) : Sem Selector := do
-  pure (.ofBits (Bits.zext 16 (← stackWord (← selectorWidth size) offset)))
-
-def popSelector (size : Size) : Sem Selector := do
-  let s ← stackSelector size 0
-  moveStack (Bits.ofNat 64 size.bytes)
-  pure s
-
-def pushSelector (size : Size) (s : Selector) : Sem Unit := do
-  let width ← if size == .b32 then selectorWidth size else pure size
-  moveStack (-Bits.ofNat 64 (size.bytes - width.bytes))
-  pushValue (Bits.zext width.bits s.toBits)
-
-/-- Tables and gates take two entries, and the second must have type zero. -/
-def wellFormedPair (s : Selector) : Sem Bool := do
-  pure ((← findDescriptor s 1).any fun upper => upper.type == 0#5)
-
-/-- The descriptor, if this privilege level may see it. -/
-def visibleDescriptor (s : Selector) : Sem (Option Descriptor) := do
-  let cpl := (← regs).cpl
-  pure ((← findDescriptor s 0).filter fun d =>
-    if d.isSystem then visibleAt cpl s d.dpl else (d.segment s).usableAt cpl)
-
-/-- Set ZF to whether the descriptor is visible and `accepted`; if so, `report` on it. If
-`paired`, it may have a second entry. -/
-def queryDescriptor (src : RegMem .b16) (paired : Bool)
-    (accepted : Selector → Descriptor → Sem Bool) (report : Descriptor → Sem Unit) : Sem Unit := do
-  udIn8086Mode
-  let s := Selector.ofBits (← src.read)
-  readingAhead (if paired && (← regs).efer.lma then [void (findDescriptor s 1)] else []) do
-    match ← visibleDescriptor s with
-    | none => setFlag .zf false
-    | some d => do
-      let ok ← accepted s d
-      setFlag .zf ok
-      when ok (report d)
-
-def verifySegment (src : RegMem .b16) (allows : Segment → Bool) : Sem Unit :=
-  queryDescriptor src false (fun s d => pure (!d.isSystem && allows (d.segment s))) fun _ => pure ()
-
-/-- On AMD the memory form may run in an 8086 mode, against APM 3 VERW. -/
-def execVerw : RegMem .b16 → Sem Unit
-  | .reg r => verifySegment (.reg r) Segment.writable
-  | .mem a => do
-    if (← regs).in8086Mode && (← quirk .verwWithoutProtection) then do
-      let free ← shows (.free .realVerw)
-      when free (maybe udIn8086Mode)
-      let s := Selector.ofBits (← readMem .b16 a)
-      if free then do
-        maybe (void (findDescriptor s 0))
-        setFlag .zf (← anyBool)
-      else do
-        setFlag .zf ((← visibleDescriptor s).any fun d => !d.isSystem && (d.segment s).writable)
-    else verifySegment (.mem a) Segment.writable
-
-/-- Only 64-bit code checks the type of a table's second entry. APM 3 LSL. -/
-def hasLimit (s : Selector) (d : Descriptor) : Sem Bool := do
-  let r ← regs
-  if d.isTable r && r.in64BitMode then wellFormedPair s
-  else if ← showsIf .larLslSecondEntryInLimit (d.isTable r && r.efer.lma) then do
-    pure (← findDescriptor s 1).isSome
-  else pure (d.isTable r || !d.isSystem)
-
-def hasRights (s : Selector) (d : Descriptor) : Sem Bool := do
-  let r ← regs
-  let gate := d.hasType r Descriptor.callGate || d.isTaskGate r
-  if ← showsIf .larSkipsSecondEntry (r.efer.lma && (gate || d.isTable r)) then pure true
-  else if !gate then hasLimit s d
-  else if r.efer.lma then wellFormedPair s else pure true
-
-def accessRights (d : Descriptor) : Sem (Bits 32) := do
-  let rights := d.bits.slice 32 32 &&& 0xFFFF00#32
-  if ← shows .larFreesLimit then do pure (rights.splice 16 (← anyBits 4))
-  else pure rights
-
-def mayRefuseSegment : RegMem .b16 → Sem Unit
-  | .reg _ => pure ()
-  | .mem a => do
-    whenShownIf .arplNeedsWritable (!((← regs).segment a.seg).writable)
-      (void (linearPart a 0 2 .write))
-
-def SegmentInstr.run : SegmentInstr → Sem Unit
-  | .movToSeg dst src => dst.moveFrom do return .ofBits (← src.read)
-  | .movFromSeg dst src => do dst.writeSelector ((← regs).segment src).selector
-  | .pushSeg size src => do pushSelector size.size ((← regs).segment src).selector
-  | .popSeg size dst => dst.moveFrom (popSelector size.size)
-  | .loadFar size seg dst src => do  -- LDS LES LFS LGS LSS
-    let read := withRegs (← regs) (readFarAddress size.size src)
-    let pointer ← read
-    seg.load pointer.selector
-    writeGpr size.size dst (Bits.zext size.bits (← loadLate pointer read).offset)
-  | .readBase size dst src => do  -- RDFSBASE RDGSBASE
-    writeGpr size.size dst (Bits.zext size.bits (← src.segment).base)
-  | .writeBase size dst src => do  -- WRFSBASE WRGSBASE
-    let old ← dst.segment
-    let base := Bits.zext 64 (← readGpr size.size src)
-    gpIf (!Segmentation.canonical (← regs) base)
-    setSegment dst.seg { old with base := base }
-  | .lar size dst selector =>
-    queryDescriptor selector true hasRights fun d => do
-      writeGpr size.size dst (Bits.zext size.bits (← accessRights d))
-  | .lsl size dst selector =>
-    queryDescriptor selector true hasLimit fun d =>
-      writeGpr size.size dst (Bits.zext size.bits d.limit)
-  | .verr selector => verifySegment selector Segment.readable
-  | .verw selector => execVerw selector
-  | .arpl dst src => do
-    udIn8086Mode
-    let level := (Selector.ofBits (← readGpr .b16 src)).rpl
-    mayRefuseSegment dst
-    let s := Selector.ofBits (← dst.read)
-    let raised := Bits.ult s.rpl level
-    when raised (dst.write { s with rpl := level }.toBits)
-    setFlag .zf raised
+def Shift.run : Shift → Sem Unit
+  | .shift op size dst count effect => do
+    let k ← count.masked size
+    shiftWithFlags count k (fun a => op.apply a k) dst fun a x => do
+      effect.write (op.flags a x k (op.carry a x k) (count.isDirect dst) (← op.loose size.bits k))
+  | .doubleShift direction size dst fill count effect => do  -- SHLD SHRD
+    let k ← count.masked size.size
+    let b ← readGpr size.size fill
+    if size.bits <ᵇ k then shiftTooFar effect direction b count k dst else
+      shiftWithFlags count k (fun a => direction.shiftIn a b k) dst fun a x => effect.write
+        (shiftFlags (direction.pick .shld .shrd) a x k (direction.lastOut a k) false true)
+  | .carryRotate direction size dst count => do  -- RCL RCR
+    let k ← count.masked size
+    let carry := (← regs).flags.cf
+    let a ← shiftBy k (fun a => Bits.zext size.bits (direction.rotateWithCarry carry a k)) dst
+    let x := direction.rotateWithCarry carry a k
+    when (k != 0)
+      (rotateFlags (direction.pick .rcl .rcr) a (Bits.zext size.bits x) k (Bits.msb x)).write
+  | .shiftx plain size dst src count => do  -- SHLX SHRX SARX
+    let k := Bits.field (← gpr count) 0 (countBits size.size)
+    writeGpr size.size dst (plain.op.apply (← src.read) k)
+  | .rorx size dst src count => do
+    writeGpr size.size dst (ShiftOp.ror.apply (← src.read) count.toNat)
 
 end X86.Insn

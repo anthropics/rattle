@@ -2,13 +2,15 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.object.specs.Formats.Contents use format as format_of_Contents
-from Rattle.object.specs.Formats.ItemDeclaration use format as format_of_Declaration
-from Rattle.object.specs.Types.ItemDefinition use Definition as Of-Definition
+from Rattle.encoding.specs.Formats.U32 use format as format_of_u32
+from Rattle.object.specs.Formats.RelocationField use format as format_of_Field
+from Rattle.object.specs.Formats.Symbol use format as format_of_Symbol
+from Rattle.object.types use relocation-Relocation as Of-Relocation, symbol-Symbol as Of-Symbol
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Definition
+abbrev pub format : Format (Of-Relocation Of-Symbol)
 format = do
-  declaration ← format_of_Declaration
-  contents ← format_of_Contents
-  return (record { declaration = declaration; contents = contents })
+  offset ← format_of_u32
+  field ← format_of_Field
+  target ← format_of_Symbol
+  return (record { offset = offset; field = field; target = target })

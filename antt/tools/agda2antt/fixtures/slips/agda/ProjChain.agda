@@ -1,45 +1,49 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function that is a chain of field projections short of the last field's hidden binder:
--- 'Str.pick r' is 'Ops.pick (Str.ops r)', short of n. antt's fields have no hidden binders, so
--- the converter writes n explicit in Ops and must pass it on in Str.pick's clause.
-module ProjChain where
+-- A variable of a record type that a LATER match in the same clause refines. Agda stores it as
+-- the record's constructor pattern, a bound variable and a dot: 'ctx {o = (g , .z)} (step {.g} d)'.
+-- antt has no such patterns: the converter writes the one variable o and reads g as o's field.
+module RecordDot where
 
 open import Base
 
-data Vec (A : Set) : ℕ → Set where
-  nil  : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-record Ops (A : Set) : Set where
+record Pair (A : Set) (B : A → Set) : Set where
+  constructor _,_
   field
-    pick : {n : ℕ} → Vec A (suc n) → A
-    size : ℕ
+    fst : A
+    snd : B fst
 
--- the fields of a field, opened publicly inside the record
-record Str (A : Set) : Set where
+record Sig : Set₁ where
   field
-    ops : Ops A
-  open Ops ops public
+    Con : Set
+    Tm  : Con → Set
+    z   : {g : Con} → Tm g
 
-head : {A : Set} {n : ℕ} → Vec A (suc n) → A
-head (cons x _) = x
+data Tag : Set where
+  one two : Tag
 
-headOps : (A : Set) → Ops A
-headOps A = record { pick = head ; size = zero }
+module _ (M : Sig) where
+  private module M = Sig M
 
-str : Str ℕ
-str = record { ops = headOps ℕ }
+  -- the type of the second index is computed from the first
+  Out : Tag → Set
+  Out one = M.Con
+  Out two = Pair M.Con M.Tm
 
-one : ℕ
-one = Str.pick str (cons (suc zero) nil)
+  data Rel : (r : Tag) → Out r → Set where
+    base : {g : M.Con} → Rel one g
+    step : {g : M.Con} → Rel one g → Rel two (g , M.z)
 
-none : ℕ
-none = Str.size str
+  -- Rel's second index is a VARIABLE o in the types of ctx and con
+  ctx : {o : Pair M.Con M.Tm} → Rel two o → Rel one (Pair.fst o)
+  ctx (step d) = d
 
-one-is : one ≡ suc zero
-one-is = refl
+  con : {o : Pair M.Con M.Tm} → Rel two o → M.Con
+  con {o} (step d) = Pair.fst o
 
-none-is : none ≡ zero
-none-is = refl
+nat : Sig
+nat = record { Con = ℕ ; Tm = λ _ → ℕ ; z = zero }
+
+con-is : con nat (step (base {g = suc zero})) ≡ suc zero
+con-is = refl

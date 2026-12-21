@@ -1,43 +1,43 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:18:1
+   |
+18 | #[thread_local]
+   | ^
 
-// A thread local with no value starts as zeros. Those named `BAD` are refused.
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:21:1
+   |
+21 | #[thread_local]
+   | ^
 
-use core::cell::UnsafeCell;
-use core::ptr::NonNull;
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:24:1
+   |
+24 | #[thread_local]
+   | ^
 
-#[derive(Drop)]
-struct Points<T>(*mut T);
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:27:1
+   |
+27 | #[thread_local]
+   | ^
 
-#[derive(Drop)]
-struct Borrows(&'static u8);
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:31:1
+   |
+31 | #[thread_local]
+   | ^
 
-#[thread_local]
-static PLAIN: (bool, [f64; 2], Points<Option<bool>>);
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:38:1
+   |
+38 | #[thread_local]
+   | ^
 
-#[thread_local]
-static BAD_ENUM: Option<bool>;
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> zeros.rt:42:1
+   |
+42 | #[thread_local]
+   | ^
 
-#[thread_local]
-static BAD_FIELD: Borrows;
-
-#[thread_local]
-static BAD_FUNCTION: fn() -> u8;
-
-#[thread_local]
-static BAD_HIDDEN: UnsafeCell<NonNull<u8>>;
-
-// Its pointer is a private field of another crate's type.
-#[thread_local]
-static BAD_SLICE: &[u8];
-
-// Their `drop`s are written, but have no body.
-#[thread_local]
-static CELLS: (core::sync::atomic::AtomicU64, core::cell::Cell<u8>);
-
-#[thread_local]
-static BAD_CONTENT: core::cell::Cell<&'static u8>;
-
-// Its drop ignores what it holds.
-#[thread_local]
-static BAD_UNDROPPED: core::mem::ManuallyDrop<&'static u8>;
+found 7 errors

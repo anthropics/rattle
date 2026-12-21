@@ -1,93 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The signature of `seven`, and the client's proof for any type behind it.
-mod Client {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Bounds {𝓁} use has_method, the_method
-from RattleContracts.Crate {𝓁} use Crate, Proved, crate, no_exports
-from RattleContracts.Forms.ImplTrait {𝓁} use Hidden, ImplTrait, Provides, hidden_name
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_method, leaving
-from RattleContractsTests.Types.ImplTrait.Code use client_main, reading_trait, seven_id
-from RattleLanguage.Syntax use Term, u8
-from RattleLanguage.Types use instantiate
-from RattleLanguage.Value use Callee, Value
-from RattleMachineTests.Build use over
-from RattleOwnership.Formula {𝓁} use Row, fown, ftrue
-from RattleOwnership.Formula.Binders use fsome, ftruth
-from RattleOwnership.Model use Model, number
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use scalar_model
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use int_type
-from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use total_fold
-from RattleTriples.Measure use above, first_below, no_calls
+-- A function that returns `impl Reading`, with two bodies, and its client.
+--
+--     trait Reading { ghost value: Self → u8;  fn read(self) -> u8 ensures { result ≡ value self }; }
+--     fn seven() -> impl Reading ensures { value result ≡ 7 }
+--     fn main() -> u8 { seven().read() }
+
+from Prim.Native.Nat use ℕ
+from RattleLanguage.Syntax use
+    Function, Impl, Term, add, binary, call, constant, construct, copy, extract, function, generic,
+    int, known, method, named, return, skip, strict, u8, ◌⨾◌
+from RattleMachineTests.Build use fn, generic_fn, over, ◌≔◌
 from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub record Reading : Type (𝓁 + 1) where
-  pub value : Model → Model
+abbrev pub reading_trait : ℕ
+reading_trait = 20
 
-abbrev pub read_contract : Name → Reading → Contract
-read_contract T members =
-    contract [ concrete_of T ] (int_type u8) (Model × Value) (λ g. [ g.1 ])
-      (λ _. any_caller (total_fold no_calls)) (λ _. []) (λ g. fown T g.0 g.1)
-      λ g v. ftruth (scalar_model v ≡ members.value g.0)
+abbrev pub seven_id : ℕ
+seven_id = 1
 
-abbrev pub seven : ImplTrait
-seven = record {
-  function = record { id = seven_id; generic_args = [] };
-  Captures = Unit {0};
-  Members = Reading;
-  bounds =
-      λ _ T witness members. [ has_method (witness 0) reading_trait 0 (read_contract T members) ];
-  contract = λ _ T members.
-      contract [] (concrete_of T) (Unit {0}) (λ _. []) (λ _. any_caller (total_fold no_calls))
-        (λ _. []) (λ _. ftrue)
-        λ _ v. fsome ((m : Model) × (members.value m ≡ number 7)) λ z. fown T z.0 v;
+-- The id of both `read` and its impl.
+abbrev pub read_id : ℕ
+read_id = 2
+
+abbrev pub sum_type : ℕ
+sum_type = 20
+
+abbrev pub reading_for : (self : Term) → Impl
+reading_for self = record {
+  trait = reading_trait;
+  generics = over 0 [ self ];
+  parts = [ 0 ];
+  constants = [];
+  methods = [ (read_id, []) ];
 }
 
-abbrev pub main_contract : Contract
-main_contract =
-    contract [] (int_type u8) (Unit {0}) (λ _. []) (λ _. any_caller (total_fold (above no_calls)))
-      (λ _. []) (λ _. ftrue) λ _ v. ftruth (scalar_model v ≡ number 7)
+-- Its terms are the real type and the real impl.
+abbrev pub client_main : List Term → Function
+client_main terms = generic_fn (over 0 terms) [] (int u8) [ generic 0, int u8 ] λ reading n.
+    call reading (function seven_id []) []
+    ⨾ call n (method (known 1) reading_trait 0 []) [ copy reading ]
+    ⨾ return (copy n)
+    ⨾ skip
 
-pub data ClientDeclares : Callee → Row → Type (𝓁 + 1) where
-  main_declared : ClientDeclares (record { id = 0; generic_args = [] }) (row_of main_contract)
+-- ---- The hidden type is `u8`.
 
-abbrev pub client : List Term → Crate
-client terms =
-    crate (record no_exports { specs = one_triple_each ClientDeclares }) [ (0, client_main terms) ]
+abbrev pub byte_seven : Function
+byte_seven = fn [] (int u8) [] (return (constant (int u8) 7) ⨾ skip)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (h : Hidden seven) (library : Provides seven h)
-    (terms : List Term) where
-  pub client_proved :
-      instantiate S.declarations (over 0 terms) [] ≡ some [ some h.concrete, some (h.witness 0) ]
-      → Proved (client terms)
-  client_proved are_hidden _ _ main_declared =
-      implementing (client_main terms) [] main_contract nothing_known are_hidden refl λ _ τ t _ _.
-        do
-          v ←
-              invoking _ _ (library.declared tt) tt [] "reading" refl ⊑_static (tt, tt)
-                (_, first_below) itself
-          z ← obtain "reading" itself
-          _ ←
-              invoking_method _ _
-                (the_method _ _ _ (read_contract (hidden_name h tt) h.members)
-                  (library.bounds tt).0)
-                (z.0, v) [ "reading" ] "post" refl ⊑_static (tt, tt) (_, first_below) itself
-          returning refl
-          leaving [ "post" ] refl (for_each λ e. give (e ∙ z.1))
+abbrev pub byte_read : Function
+byte_read = fn [ int u8 ] (int u8) [] λ self. return (copy self) ⨾ skip
+
+-- ---- The hidden type is `struct Sum(u8, u8)`.
+
+abbrev pub sum_seven : Function
+sum_seven = fn [] (named sum_type) [ named sum_type ] λ sum.
+    sum ≔ construct (named sum_type) 0 [ constant (int u8) 3, constant (int u8) 4 ]
+    ⨾ return (copy sum)
+    ⨾ skip
+
+abbrev pub sum_read : Function
+sum_read = fn [ named sum_type ] (int u8) [ int u8, int u8 ] λ self a b.
+    a ≔ extract (copy self) 0 0
+    ⨾ b ≔ extract (copy self) 0 1
+    ⨾ a ≔ binary (add strict) (int u8) (copy a) (copy b)
+    ⨾ return (copy a)
+    ⨾ skip

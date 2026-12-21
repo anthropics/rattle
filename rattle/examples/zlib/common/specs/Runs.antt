@@ -1,13 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code length alphabet as numbers: the least length of each symbol's run, and its extra bits.
+-- The symbols of lengths and distances.
 
-from Prim.Native.Nat use ℕ
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.format.specs.Tables use distance_base, distance_extra, length_base
+from Rattle.lemmas.specs.Chained.Bits use pick
+from native.Bool use leb
 
-unfoldable pub run_bases : List ℕ
-run_bases = [ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 11 ]
+-- the last symbol up to k whose base is not above the length
+abbrev pub symbol_to : (k len : ℕ) → ℕ
+symbol_to zero len = zero
+symbol_to (suc k) len = pick (leb (length_base (suc k)) len) (suc k) (symbol_to k len)
 
-unfoldable pub run_extras : List ℕ
-run_extras = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7 ]
+unfoldable pub length_symbol : ℕ → ℕ
+unfolding pick length_base
+length_symbol = symbol_to 28
+
+abbrev pub IsDistance : (symbol distance : ℕ) → Type 0
+IsDistance symbol distance =
+    (distance_base symbol ≤ distance)
+    × (distance < distance_base symbol + 2 ^ distance_extra symbol)

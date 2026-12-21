@@ -1,265 +1,206 @@
--- Copyright (c) 2022 Hanting Zhang. All rights reserved.
+-- Copyright (c) 2022 Paul Reichert. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Hanting Zhang
+-- Authors: Paul Reichert
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pointwise instances on `AffineSubspace`s
+-- # Affine map restrictions
 --
--- This file provides the additive action `AffineSubspace.pointwise_add_action`.
+-- This file defines restrictions of affine maps.
+--
+-- ## Main definitions
+--
+-- * The domain and codomain of an affine map can be restricted using
+--   `AffineMap.restrict`.
+--
+-- ## Main theorems
+--
+-- * The associated linear map of the restriction is the restriction of the
+--   linear map associated to the original affine map.
+-- * The restriction is injective if the original map is injective.
+-- * The restriction is surjective if the codomain is the image of the domain.
 
-from mathlib.Algebra.Group.Action.Basic use vadd-eq_iff_eq-neg-vadd
-use mathlib.Algebra.Group.Action.Defs.Injective
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-use mathlib.Algebra.Group.Units.Defs.Units
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_mul_action
-use mathlib.Algebra.GroupWithZero.Units.Basic.Ne
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
+use mathlib.Algebra.Module.Submodule.LinearMap.LinearMap
 from mathlib.Algebra.Torsor.Defs use AddTorsor
-use mathlib.Algebra.Torsor.Defs.Equiv
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Instances.Parts.Data use
-    add_actions, add_groups, basics, groups_with_zero, lattices, modules, pointwise,
-    set_like as set_like_instances, units
-use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Ring use add_actions, basics, linear_maps, orders, rings, submodules
+from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like, ◌≃ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃᵉ
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use AffineSubspace-to_add_torsor
 from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice, AffineSubspace-set_like,
-    AffineSubspace-set_like-coe, affine_span, vector_span
+    AffineSubspace, AffineSubspace-coded, AffineSubspace-partial_order, AffineSubspace-set_like,
+    AffineSubspace-set_like-sort
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Defs.Bijective
 from mathlib.Prelude.Algebra use
-    AddAction, AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd,
-    AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring-to_semiring,
-    DistribMulAction, DistribSMul, DivInvMonoid-to_monoid, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Group, GroupWithZero, IsUnit,
-    LinearMap-fun_like-coe, LinearMap-has_smul, Module, Monoid, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulAction, MulZeroOneClass-to_mul_zero_class,
-    NegZeroClass-to_neg, Ring, Ring-to_semiring, SMulCommClass, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring-to_monoid, SubNegMonoid-to_add_monoid, Units-group,
-    is_left_cancel_smul, mul_zero_class_of_semiring, smul-inv-smul
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddSemigroupAction-to_vadd, Module, Ring, SubNegMonoid-to_add_monoid, Submodule-add_comm_group
 from mathlib.Prelude.Base use
-    Coded, SMul, VAdd, ap, eqv, iff_by, obtain, recode, refl, subst, sym, 𝟘, -◌, ◌+ᵥ◌, ◌-◌, ◌•◌,
-    ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_lattice, Injective, OrderBot-to_bot, OrderTop-to_top, Set, ⊤, ⊥ₒ
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+    Coded, Nonempty, ap, dec, in_eq, law, obtain, refl, ↔_mpr, ↥◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+from mathlib.Prelude.Basic use Bijective, Injective, Set, Surjective, le_of_eq, le_refl
+pub mod AffineEquiv where
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use
+      apply_symm_apply, injective, symm
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use
+      of_bijective, to_affine_map
+pub mod AffineMap where
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use map-vadd
 pub mod AffineSubspace where
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      map-bot, map-direction, map-map, map-span, mem-map
+      map, map-direction, mem-map, to_add_torsor
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      ext, mem-top, set_like
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use map
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      direction
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, id
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
-mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use smul-mem-smul-Set_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+      direction, direction-le
+mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
+  pub from mathlib.Base.Primitives.Nonempty use intro
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map-id, map-smul
-  unfoldable pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map-le_iff_le-comap
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
 pub mod AffineSubspace where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ where
-    -- The additive action on an affine subspace corresponding to applying the action to every
-    -- element.
-    --
-    -- This is available as an instance.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub pointwise_vadd : VAdd V (AffineSubspace k V P)
-    pointwise_vadd = record {
-      vadd = λ x s. map (AffineEquiv.to_affine_map (AffineEquiv.const_vadd k P x)) s;
-    }
-
-    pub coe_pointwise_vadd : (v : V) (s : AffineSubspace k V P) → ⟦ v +ᵥ s ⟧ ≡ v +ᵥ ⟦ s ⟧
-    unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map map DFunLike.coe Equiv.const_vadd
-        Set.image SetLike.coe
-    coe_pointwise_vadd v s = refl
-
-  pub pointwise_add_action-coe-Injective {ℓ κ μ} :
-      {k : Type ℓ} {V : Type κ} {P : Type μ} ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-      → Injective (⟦◌⟧ {F = AffineSubspace k V P})
-  unfolding SetLike.coe
-  pointwise_add_action-coe-Injective = set_like.coe_injective'
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ where
-    -- The additive action on an affine subspace corresponding to applying the action to every
-    -- element.
-    --
-    -- This is available as an instance.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub pointwise_add_action : AddAction V (AffineSubspace k V P)
-    pointwise_add_action =
-        Injective.add_action {α = Set P} ⟦◌⟧ pointwise_add_action-coe-Injective
-          (recode (coe_pointwise_vadd {k = k} {V = V} {P = P}))
-
-    pub pointwise_vadd-eq-map : (v : V) (s : AffineSubspace k V P)
-        → v +ᵥ s ≡ map (AffineEquiv.to_affine_map (AffineEquiv.const_vadd k P v)) s
-    pointwise_vadd-eq-map v s = refl
-
-    pub vadd-mem_pointwise_vadd_iff :
-        {v : V} {s : AffineSubspace k V P} {p : P} → v +ᵥ p ∈ v +ᵥ s ↔ p ∈ s
-    unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map DFunLike.coe
-    vadd-mem_pointwise_vadd_iff {v} {s} {p} = rw (pointwise_vadd-eq-map v s) (
-        Iff.trans mem-map
-          (λ h. obtain h λ y hy.
-              subst (λ z. z ∈ s)
-                ((vadd-eq_iff_eq-neg-vadd v).0 (sym (AffineEquiv.const_vadd_apply k P v y) ∙ hy.1)
-                  ∙ sym ((vadd-eq_iff_eq-neg-vadd v).0 refl))
-                hy.0,
-            λ h. ∣ (p, (h, AffineEquiv.const_vadd_apply k P v p)) ∣₁))
-
-    pub pointwise_vadd-bot : (v : V) → v +ᵥ ⊥ₒ {α = AffineSubspace k V P} ≡ ⊥ₒ
-    pointwise_vadd-bot v = rw (pointwise_vadd-eq-map v, map-bot)
-
-    pub pointwise_vadd-top : (v : V) → v +ᵥ ⊤ {α = AffineSubspace k V P} ≡ ⊤
-    unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map DFunLike.coe
-    pointwise_vadd-top v = ext λ x. (λ _. mem-top k V x,
-        λ _. rw (pointwise_vadd-eq-map v ⊤) (
-          mem-map.1 (
-            ∣ (- v +ᵥ x, (mem-top k V (- v +ᵥ x),
-              AffineEquiv.const_vadd_apply k P v (- v +ᵥ x)
-                ∙ (vadd-eq_iff_eq-neg-vadd v).1 refl)) ∣₁)))
-
-    pub pointwise_vadd-direction :
-        (v : V) (s : AffineSubspace k V P) → direction (v +ᵥ s) ≡ direction s
-    unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map direction LinearEquiv.refl
-        Submodule.span vector_span
-    pointwise_vadd-direction v s =
-        rw (pointwise_vadd-eq-map v s, map-direction) (Submodule.map-id _)
-
-    pub pointwise_vadd-span :
-        (v : V) (s : Set P) → v +ᵥ affine_span k {V = V} s ≡ affine_span k (v +ᵥ s)
-    unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map DFunLike.coe Equiv.const_vadd
-    pointwise_vadd-span v s = rw (pointwise_vadd-eq-map v) (map-span _ s)
-
-  pub map_pointwise_vadd {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  instance pub nonempty_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
       {k : Type ℓ₁} ⦃ck : Coded k⦄ {V₁ : Type ℓ₂} ⦃cV₁ : Coded V₁⦄ {P₁ : Type ℓ₃} ⦃cP₁ : Coded P₁⦄
       {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
-      ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-      ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄
-      (f : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) (v : V₁) (s : AffineSubspace k V₁ P₁)
-      → map f (v +ᵥ s) ≡ ⟦ f.linear ⟧ v +ᵥ map f s
-  unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map AffineMap.comp DFunLike.coe
-      Equiv.const_vadd
-  map_pointwise_vadd f v s =
-      rw (pointwise_vadd-eq-map v s, pointwise_vadd-eq-map, map-map, map-map)
-        (ap (λ g. map g s) (AffineMap.ext λ p. AffineMap.map-vadd f p v))
+      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
+      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {E : AffineSubspace k V₁ P₁}
+      ⦃neP₁E : Nonempty (↥ E)⦄ {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂}
+      → Nonempty (↥ (map φ E))
+  nonempty_map ⦃neP₁E⦄ {φ} =
+      Nonempty.cases_on neP₁E λ x. Nonempty.intro (⟦ φ ⟧ᵃ x.0, mem-map.1 (∣ (x.0, (x.1, refl)) ∣₁))
 
-  -- The multiplicative action on an affine subspace corresponding to applying the action to every
-  -- element.
-  --
-  -- This is available as an instance.
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub pointwise_smul {ℓ κ μ} :
-      {M : Type ℓ} {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃rk : Ring k⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃dsmMV : DistribSMul M V⦄
-      ⦃scM : SMulCommClass M k V⦄
-      → SMul M (AffineSubspace k V V)
-  pointwise_smul {k} {V} = record {
-    smul = λ a s. map (LinearMap.to_affine_map (DistribSMul.to_linear_map k V a)) s;
-  }
+pub from AffineSubspace use nonempty_map as AffineSubspace-nonempty_map
 
-  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃dsmMV : DistribSMul M V⦄
-      ⦃scM : SMulCommClass M k V⦄ (a : M) (s : AffineSubspace k V V) where
-    pub coe-smul : ⟦ a • s ⟧ ≡ a • ⟦ s ⟧
-    unfolding map DFunLike.coe DistribSMul.to_linear_map LinearMap.to_affine_map Set.image
-        SetLike.coe
-    coe-smul = refl
+pub mod AffineMap where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V₁ : Type ℓ₂} ⦃cV₁ : Coded V₁⦄ {P₁ : Type ℓ₃}
+      ⦃cP₁ : Coded P₁⦄ {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
+      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
+      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
+    pub restrict-direction-le-comap :
+        (φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {E : AffineSubspace k V₁ P₁} {F : AffineSubspace k V₂ P₂}
+        (hEF : AffineSubspace.map φ E ≤ F)
+        → AffineSubspace.direction E ≤ Submodule.comap φ.linear (AffineSubspace.direction F)
+    restrict-direction-le-comap φ hEF =
+        Submodule.map-le_iff_le-comap.0
+          (rw (← AffineSubspace.map-direction) (AffineSubspace.direction-le hEF))
 
-    pub smul-eq-map : a • s ≡ map (LinearMap.to_affine_map (DistribSMul.to_linear_map k V a)) s
-    smul-eq-map = refl
+    -- Restrict domain and codomain of an affine map to the given subspaces.
+    unfoldable pub restrict :
+        (φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {E : AffineSubspace k V₁ P₁} {F : AffineSubspace k V₂ P₂}
+        ⦃neP₁E : Nonempty (↥ E)⦄ ⦃neP₂F : Nonempty (↥ F)⦄ (hEF : AffineSubspace.map φ E ≤ F)
+        → ↥ E →ᵃ⟨ k ， ↥ (AffineSubspace.direction E) ， ↥ (AffineSubspace.direction F) ⟩ ↥ F
+    unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict Set
+        SetLike.coe Submodule.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
+    restrict φ {E} {F} hEF = record {
+      to_fun = λ x.
+          (⟦ φ ⟧ᵃ x.0, hEF ⬝ ⟦ φ ⟧ᵃ x.0 ⬝ ↔_mpr AffineSubspace.mem-map (∣ (x.0, (x.1, refl)) ∣₁));
+      linear =
+          LinearMap.restrict φ.linear {p = AffineSubspace.direction E}
+            {q = AffineSubspace.direction F} (dec (restrict-direction-le-comap φ hEF));
+      map_vadd'' = λ p v. in_eq (↔_mpr Subtype.ext_iff (map-vadd φ p.0 v.0));
+    }
 
-  pub smul-mem-smul_iff {ℓ κ μ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modkV : Module k V⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃actGV : DistribMulAction G V⦄
-      ⦃scG : SMulCommClass G k V⦄ {s : AffineSubspace k V V} {p : V} {a : G}
-      → a • p ∈ a • s ↔ p ∈ s
-  unfolding map DFunLike.coe DistribSMul.to_linear_map LinearMap.to_affine_map SetLike.coe ◌∈ᵖ◌
-  smul-mem-smul_iff {s} {p} {a} =
-      iff_by (eqv (Set.smul-mem-smul-Set_iff {s = ⟦ s ⟧} {a = a} {x = p}))
+    pub restrict-coe_apply :
+        (φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {E : AffineSubspace k V₁ P₁} {F : AffineSubspace k V₂ P₂}
+        ⦃neP₁E : Nonempty (↥ E)⦄ ⦃neP₂F : Nonempty (↥ F)⦄ (hEF : AffineSubspace.map φ E ≤ F)
+        (x : ↥ E)
+        → (⟦ restrict φ hEF ⟧ᵃ x).0 ≡ ⟦ φ ⟧ᵃ x.0
+    unfolding restrict DFunLike.coe
+    restrict-coe_apply φ hEF x = refl
 
-  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃dsmMV : DistribSMul M V⦄
-      ⦃scM : SMulCommClass M k V⦄ (a : M) where
-    pub smul-bot : a • ⊥ₒ {α = AffineSubspace k V V} ≡ ⊥ₒ
-    smul-bot = map-bot _
+    pub restrict-linear_aux :
+        {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} {E : AffineSubspace k V₁ P₁} {F : AffineSubspace k V₂ P₂}
+        (hEF : AffineSubspace.map φ E ≤ F)
+        → AffineSubspace.direction E ≤ Submodule.comap φ.linear (AffineSubspace.direction F)
+    restrict-linear_aux hEF =
+        Submodule.map-le_iff_le-comap.0
+          (rw AffineSubspace.map-direction at (AffineSubspace.direction-le hEF))
 
-    pub smul-span : (s : Set V) → a • affine_span k {V = V} s ≡ affine_span k (a • s)
-    unfolding DFunLike.coe DistribSMul.to_linear_map LinearMap.to_affine_map
-    smul-span s = map-span _ s
+    pub restrict-linear :
+        (φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {E : AffineSubspace k V₁ P₁} {F : AffineSubspace k V₂ P₂}
+        ⦃neP₁E : Nonempty (↥ E)⦄ ⦃neP₂F : Nonempty (↥ F)⦄ (hEF : AffineSubspace.map φ E ≤ F)
+        → (restrict φ hEF).linear
+          ≡ LinearMap.restrict φ.linear
+              unfold Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in dec (restrict-linear_aux hEF)
+    unfolding restrict LinearMap.restrict
+    restrict-linear φ hEF = refl
 
-  pub mul_action-coe-Injective {ℓ κ} :
-      {k : Type ℓ} {V : Type κ} ⦃cV : Coded V⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modkV : Module k V⦄
-      → Injective (⟦◌⟧ {F = AffineSubspace k V V})
-  unfolding SetLike.coe
-  mul_action-coe-Injective = set_like.coe_injective'
+    pub restrict-injective :
+        {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂} (hφ : Injective ⟦ φ ⟧ᵃ) {E : AffineSubspace k V₁ P₁}
+        {F : AffineSubspace k V₂ P₂} ⦃neP₁E : Nonempty (↥ E)⦄ ⦃neP₂F : Nonempty (↥ F)⦄
+        (hEF : AffineSubspace.map φ E ≤ F)
+        → Injective ⟦ restrict φ hEF ⟧ᵃ
+    unfolding restrict DFunLike.coe
+    restrict-injective hφ hEF =
+        Injective.fold
+          λ x y h. Subtype.ext_iff.1 (Injective.unfold hφ x.0 y.0 (Subtype.ext_iff.0 h))
 
-  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃mM : Monoid M⦄
-      ⦃actMV : DistribMulAction M V⦄ ⦃scM : SMulCommClass M k V⦄ where
-    -- The multiplicative action on an affine subspace corresponding to applying the action to every
-    -- element.
-    --
-    -- This is available as an instance.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub mul_action : MulAction M (AffineSubspace k V V)
-    mul_action =
-        Injective.mul_action {α = Set V} ⟦◌⟧ mul_action-coe-Injective
-          (recode (coe-smul ⦃scM = scM⦄))
+    pub restrict-surjective :
+        (φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂) {E : AffineSubspace k V₁ P₁} {F : AffineSubspace k V₂ P₂}
+        ⦃neP₁E : Nonempty (↥ E)⦄ ⦃neP₂F : Nonempty (↥ F)⦄ (h : AffineSubspace.map φ E ≡ F)
+        → Surjective ⟦ restrict φ (le_of_eq h) ⟧ᵃ
+    unfolding restrict DFunLike.coe
+    restrict-surjective φ {E} h = Surjective.fold λ (x, hx).
+        obtain ((AffineSubspace.mem-map {f = φ} {s = E}).0 (dec (rw (← h) at hx)))
+          λ y (hy, e). ∣ ((y, hy), Subtype.ext e) ∣₁
 
-    pub smul-mem-smul_iff_of_IsUnit :
-        {a : M} {s : AffineSubspace k V V} {p : V} (ha : IsUnit a) → a • p ∈ a • s ↔ p ∈ s
-    unfolding DistribSMul.to_linear_map IsUnit.unit Units.copy
-    smul-mem-smul_iff_of_IsUnit ha = smul-mem-smul_iff {a = IsUnit.unit ha}
+    pub restrict-bijective :
+        {E : AffineSubspace k V₁ P₁} ⦃neP₁E : Nonempty (↥ E)⦄ {φ : P₁ →ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂}
+        (hφ : Injective ⟦ φ ⟧ᵃ)
+        → Bijective ⟦ restrict φ (le_refl (AffineSubspace.map φ E)) ⟧ᵃ
+    restrict-bijective {φ} hφ = Bijective.fold (restrict-injective hφ _, restrict-surjective φ refl)
 
-  pub smul-mem-smul_iff₀ {ℓ κ μ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modkV : Module k V⦄ {G₀ : Type μ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
-      ⦃actG₀V : DistribMulAction G₀ V⦄ ⦃scG₀ : SMulCommClass G₀ k V⦄ {s : AffineSubspace k V V}
-      {p : V} {a : G₀} (ha : a ≢ 𝟘)
-      → a • p ∈ a • s ↔ p ∈ s
-  smul-mem-smul_iff₀ ha = search (smul-mem-smul_iff_of_IsUnit, Ne.is_unit)
+pub mod AffineEquiv where
+  pub affine_subspace_map-restrict-Bijective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {k : Type ℓ₁} ⦃ck : Coded k⦄ {V₁ : Type ℓ₂} ⦃cV₁ : Coded V₁⦄ {P₁ : Type ℓ₃} ⦃cP₁ : Coded P₁⦄
+      {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
+      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
+      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂)
+      (s : AffineSubspace k V₁ P₁) ⦃neP₁s : Nonempty (↥ s)⦄
+      → Bijective
+          ⟦ AffineMap.restrict
+            (to_affine_map e)
+            {E = s}
+            {F = AffineSubspace.map (to_affine_map e) s}
+            (unfold law in le_refl _) ⟧ᵃ
+  unfolding to_affine_map DFunLike.coe
+  affine_subspace_map-restrict-Bijective e s = AffineMap.restrict-bijective (injective e)
 
-  pub smul-top {ℓ κ μ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃mM : Monoid M⦄
-      ⦃actMV : DistribMulAction M V⦄ ⦃scM : SMulCommClass M k V⦄ {a : M} (ha : IsUnit a)
-      → a • ⊤ {α = AffineSubspace k V V} ≡ ⊤
-  unfolding DFunLike.coe IsUnit.unit LinearMap.to_affine_map Units.copy
-  smul-top {k} {V} {a} ha = ext λ x. (λ _. mem-top k V x,
-      λ _. mem-map.1 (
-        ∣ ((IsUnit.unit ha) ⁻¹ • x, (mem-top k V _,
-          DistribSMul.to_linear_map_apply k V a _ ∙ smul-inv-smul (IsUnit.unit ha) x)) ∣₁))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V₁ : Type ℓ₂} ⦃cV₁ : Coded V₁⦄ {P₁ : Type ℓ₃}
+      ⦃cP₁ : Coded P₁⦄ {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
+      ⦃gV₁ : AddCommGroup V₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₁ : Module k V₁⦄ ⦃modkV₂ : Module k V₂⦄
+      ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (e : P₁ ≃ᵃ⟨ k ， V₁ ， V₂ ⟩ P₂)
+      (s : AffineSubspace k V₁ P₁) ⦃neP₁s : Nonempty (↥ s)⦄ where
+    -- An affine equivalence restricts to an affine equivalence between an affine subspace and its
+    -- image.
+    unfoldable pub affine_subspace_map :
+        ◌≃ᵃ⟨◌，◌，◌⟩◌
+          (↥ s)
+          k
+          (↥ (AffineSubspace.direction s))
+          (↥ (AffineSubspace.direction (AffineSubspace.map (to_affine_map e) s)))
+          (↥ (AffineSubspace.map (to_affine_map e) s))
+          ⦃atWQ = AffineSubspace.to_add_torsor (AffineSubspace.map (to_affine_map e) s)⦄
+    affine_subspace_map = of_bijective ⦃atV₂P₂ = _⦄ (affine_subspace_map-restrict-Bijective e s)
 
-  pub direction-smul {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃fk : Field k⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modkV : Module k V⦄ {a : k} (ha : a ≢ 𝟘) (s : AffineSubspace k V V)
-      → direction (a • s) ≡ direction s
-  unfolding DFunLike.coe LinearMap.to_affine_map
-  direction-smul {k} {V} {a} ha s =
-      simp
-        (LinearMap.ext {f = DistribSMul.to_linear_map k V a} {g = a • LinearMap.id}
-            (DistribSMul.to_linear_map_apply k V a),
-          map-direction, Submodule.map-smul _ _ a ha, Submodule.map-id)
+    pub affine_subspace_map_apply : (x : ↥ s) → (⟦ affine_subspace_map ⟧ᵃᵉ x).0 ≡ ⟦ e ⟧ᵃᵉ x.0
+    unfolding affine_subspace_map of_bijective to_affine_map AffineMap.restrict DFunLike.coe
+        Equiv.of_bijective
+    affine_subspace_map_apply x = refl
 
-pub from AffineSubspace use
-    pointwise_vadd as AffineSubspace-pointwise_vadd,
-    pointwise_add_action as AffineSubspace-pointwise_add_action,
-    pointwise_smul as AffineSubspace-pointwise_smul, mul_action as AffineSubspace-mul_action
+    pub affine_subspace_map_apply_symm_apply : (x : ↥ (AffineSubspace.map (to_affine_map e) s))
+        → ⟦ e ⟧ᵃᵉ (⟦ symm ⦃atV₂P₂ = _⦄ affine_subspace_map ⟧ᵃᵉ x).0 ≡ x.0
+    unfolding affine_subspace_map of_bijective to_affine_map AffineMap.restrict Equiv.of_bijective
+    affine_subspace_map_apply_symm_apply x =
+        unfold DFunLike.coe in
+        ap (λ a. a.0)
+          (apply_symm_apply ⦃gV₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₁ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
+            affine_subspace_map x)
 
 -- ── rulesets
-pub ruleset simps = (AffineSubspace.pointwise_vadd-top, AffineSubspace.pointwise_vadd-bot,
-    AffineSubspace.coe-smul, AffineSubspace.direction-smul, AffineSubspace.smul-bot,
-    AffineSubspace.smul-top, AffineSubspace.coe_pointwise_vadd)
+pub ruleset simps =
+    (AffineEquiv.affine_subspace_map_apply, AffineEquiv.affine_subspace_map_apply_symm_apply)

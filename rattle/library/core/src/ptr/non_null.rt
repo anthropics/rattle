@@ -1,77 +1,86 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Making and moving a pointer that isn't null.
+//! Casts between raw pointers and references.
 
-use crate::intrinsics::{addr, align_of, retype, size_of, with_addr, wrapping_add, wrapping_mul, wrapping_sub};
+use crate::intrinsics::{addr, retype};
 use crate::ptr::NonNull;
+use crate::sync::atomic::Atomic;
+
+macro_rules! either_pointer {
+    ($($pointer:ty),*) => {$(
+        impl<T> $pointer {
+            #[inline]
+            pub unsafe fn as_ref<'a>(self) -> Option<&'a T>
+                ghost model: { specs.Model }
+                requires* {
+                    specs.references.unless_null self (specs.references.shared_at lifetime-a T-name self model)
+                }
+                ensures* { specs.fact (result-model ≡ specs.references.model_unless_null self model) }
+            {
+                if addr(self) == 0 { None } else { Some(unsafe { retype(self) }) }
+            }
+        }
+    )*};
+}
+
+either_pointer!(*const T, *mut T);
+
+impl<T> *mut T {
+    #[inline]
+    pub unsafe fn as_mut<'a>(self) -> Option<&'a mut T>
+        ghost model: { specs.Model }
+        requires* { specs.references.unless_null self (specs.references.borrowed_at lifetime-a T-name self model) }
+        ensures* { specs.fact (result-model ≡ specs.references.model_unless_null self model) }
+    {
+        if addr(self) == 0 { None } else { Some(unsafe { retype(self) }) }
+    }
+}
 
 impl<T> NonNull<T> {
     #[inline]
-    pub fn new(pointer: *mut T) -> Option<Self>
-        ensures { result ≡ cond (eqb pointer.address 0) None (Some pointer) }
+    pub unsafe fn as_ref<'a>(&self) -> &'a T
+        ghost model: { specs.Model }
+        requires* { specs.fact (specs.references.IsInBlock self.now) }
+        requires* { specs.references.shared_at lifetime-a T-name self.now model }
+        ensures* { specs.fact (result-model ≡ model) }
     {
-        if pointer.is_null() { None } else { Some(Self::of(pointer)) }
+        unsafe { retype(*self) }
     }
 
     #[inline]
-    fn of(pointer: *mut T) -> Self
-        requires { 0 < pointer.address }
-        ensures { result ≡ pointer }
+    pub unsafe fn as_mut<'a>(&mut self) -> &'a mut T
+        ghost model: { specs.Model }
+        requires* { specs.fact (specs.references.IsInBlock (specs.references.pointer_behind self-model)) }
+        requires* {
+            specs.references.borrowed_at lifetime-a T-name (specs.references.pointer_behind self-model) model
+        }
+        ensures { self.new ≡ self.old }
+        ensures* { specs.fact (result-model ≡ model) }
     {
-        unsafe { retype(pointer) }
+        unsafe { retype(*self) }
     }
+}
 
+impl<T> From<&T> for NonNull<T> {
     #[inline]
-    pub fn from_ref(value: &T) -> Self {
-        Self::from(value)
+    fn from(value: &T) -> Self {
+        unsafe { retype(value) }
     }
+}
 
+impl<T> From<&mut T> for NonNull<T> {
     #[inline]
-    pub fn from_mut(value: &mut T) -> Self {
-        Self::from(value)
+    fn from(value: &mut T) -> Self {
+        unsafe { retype(value) }
     }
+}
 
+impl<T> Atomic<T> {
     #[inline]
-    pub const fn dangling() -> Self
-        ensures* { specs.fact (result.address ≡ specs.align_of T-name) }
-    {
-        unsafe { retype(with_addr(0 as *const T, align_of::<T>())) }
-    }
-
-    #[inline]
-    pub(crate) fn address(self) -> usize
-        ensures { result ≡ self.address }
-    {
-        addr::<T>(unsafe { retype(self) })
-    }
-
-    #[inline]
-    pub const fn cast<U>(self) -> NonNull<U>
-        ensures { result ≡ self }
+    pub fn as_ptr(&self) -> *mut T
+        ensures* { specs.fact (specs.references.IsAt self-mir result) }
     {
         unsafe { retype(self) }
-    }
-
-    #[inline]
-    pub const unsafe fn add(self, count: usize) -> Self
-        requires* { specs.fact (0 < (specs.addresses.elements_away T-name self (pos count)).address) }
-        ensures* { specs.fact (result ≡ specs.addresses.elements_away T-name self (pos count)) }
-    {
-        let start: *mut T = unsafe { retype(self) };
-        unsafe { retype(with_addr(start, wrapping_add(addr(start), wrapping_mul(count, size_of::<T>())))) }
-    }
-
-    #[inline]
-    pub const unsafe fn sub(self, count: usize) -> Self
-        requires* {
-            specs.fact (0 < (specs.addresses.elements_away T-name self (specs.int.negated (pos count))).address)
-        }
-        ensures* {
-            specs.fact (result ≡ specs.addresses.elements_away T-name self (specs.int.negated (pos count)))
-        }
-    {
-        let start: *mut T = unsafe { retype(self) };
-        unsafe { retype(with_addr(start, wrapping_sub(addr(start), wrapping_mul(count, size_of::<T>())))) }
     }
 }

@@ -1,74 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What every program has without any crate: arrays, slices, pinning, function pointers and `dyn`.
+-- What a static's MIR says of its first value, wherever the statics are placed.
 
-mod Builtins {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleDescriptions.Crate {𝓁} use Contents, TypeRule, no_contents
-from RattleDescriptions.Linking.Marking {𝓁} use builtin_rules
-from RattleDescriptions.Linking.Refinement {𝓁} use
-    consequence, consequence_id, discharging, discharging_id, has_consequence, has_discharging
-from RattleDescriptions.Pointers {𝓁} use
-    code_id, code_type, dyn_id, has_dyns, has_fn_pointers, named_traits
-from RattleDescriptions.Use {𝓁} use Use, copy_impl, marker_rule, ownership
-from RattleDescriptions.Variance {𝓁} use hole_id
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Name {𝓁} use Name, fixed, item
-from RattleOwnership.Place.Pin {𝓁} use pin_mut_id, pin_mut_type
-from RattleOwnership.References use reference
-from RattleOwnership.Slice {𝓁} use
-    array_id, array_type, mut_slice_id, mut_slice_type, ref_slice_id, ref_slice_type
-from RattleOwnership.Stored.Meaning {𝓁} use no_type
-from RattleSpecs.Crate {𝓁} use Items
-from RattleSpecs.Markers {𝓁} use CopyImpl, builtin_impls, slice_impls, unconditional
-from RattleSpecs.Objects {𝓁} use dyn_type
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use Lift
+mod Constant {𝓁} where
+from Prim.Native.Nat use zero, ℕ, ◌^◌
+from RattleDenotation.Expressions use as_witness
+from RattleDenotation.Intrinsics use as_callee
+from RattleIntegers.Integer use pos
+from RattleLanguage.Operators use constant_value
+from RattleLanguage.Options use bind, repeat, traverse
+from RattleLanguage.Syntax use
+    Constant, Constants, Static, StaticId, Ty, aggregate_constant, function_constant, i64,
+    next_constant, no_constants, repeat_constant, scalar_constant, static_constant, table_constant
+from RattleLanguage.Target use Target, signed_word, unsigned_word
+from RattleLanguage.Types use Concrete, Declarations, concrete_type, instantiate, lookup, scalar
+from RattleLanguage.Value use
+    Pointer, Value, Values, aggregate, from_bits, next_value, no_values, to_values
+from RattleOwnership.Values use first_value, or_else, other_values, pointer_of, values_in
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, []
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub has_arrays : Use
-has_arrays = ownership array_id λ D. array_type ⦃D = D⦄
+abbrev pub type_of_static : Declarations → Static → Option Concrete
+type_of_static D s =
+    bind (instantiate D (record { parameter_count = 0; terms = s.terms }) [])
+      λ e. concrete_type D.target e s.type
 
-abbrev pub has_ref_slices : Use
-has_ref_slices = ownership ref_slice_id λ D. ref_slice_type ⦃D = D⦄
+-- What a static's terms stand for.
+abbrev pub Witnesses : Type 0
+Witnesses = (term : ℕ) → Option Concrete
 
-abbrev pub has_mut_slices : Use
-has_mut_slices = ownership mut_slice_id λ _. mut_slice_type
+abbrev pub witnesses_of : Declarations → Static → Witnesses
+witnesses_of D s term =
+    bind (instantiate D (record { parameter_count = 0; terms = s.terms }) []) λ e. lookup e term
 
-abbrev pub pin_ownership : Use
-pin_ownership = ownership pin_mut_id λ _. pin_mut_type
+-- An `isize` with 32 significant bits is negative on only some targets.
+abbrev pub is_plain_scalar : Ty → (bits : ℕ) → Bool
+is_plain_scalar (Ty.array _ _) _ = false
+is_plain_scalar (Ty.simd _ _) _ = false
+is_plain_scalar (Ty.named _) _ = false
+is_plain_scalar (Ty.maybe_uninit _) _ = false
+is_plain_scalar (Ty.generic _) _ = false
+is_plain_scalar Ty.isize bits = ltb bits (2 ^ 31) || leb (2 ^ 32) bits
+is_plain_scalar _ _ = true
 
-abbrev pub IsCode : Name → Type 𝓁
-IsCode (item c id (fixed _)) = Lift {0, 𝓁} ((reference ≡ c) × (code_id ≡ id))
-IsCode _ = Lift {0, 𝓁} ⊥
+abbrev pub scalar_with : Target → Ty → (bits : ℕ) → Value
+scalar_with target Ty.usize bits = Value.int (unsigned_word target) (pos bits)
+scalar_with target Ty.isize bits =
+    cond (ltb bits (2 ^ 31)) (Value.int (signed_word target) (pos bits))
+      (Value.int i64 (from_bits i64 bits))
+scalar_with _ ty bits = or_else Value.unit (constant_value ty bits)
 
-abbrev pub on_any_target {ℓ} : {X : Type ℓ} → Items X → Items (Declarations → X)
-on_any_target [] = []
-on_any_target (one ∷ rest) = (one.0, λ _. one.1) ∷ on_any_target rest
+abbrev pub aggregate_type : Value → Concrete
+aggregate_type (aggregate c _ _) = c
+aggregate_type _ = scalar Ty.unit
 
--- The last definition only keeps a crate from taking that id.
-abbrev pub builtin_contents : Contents
-builtin_contents = record no_contents {
-  definitions = [
-    (array_id, λ D. array_type ⦃D = D⦄),
-    (ref_slice_id, λ D. ref_slice_type ⦃D = D⦄),
-    (mut_slice_id, λ _. mut_slice_type),
-    (code_id, λ _. code_type),
-    (dyn_id, λ D. dyn_type (named_traits ⦃D = D⦄)),
-    (pin_mut_id, λ _. pin_mut_type),
-    (hole_id, λ _ _. no_type),
-  ];
-  copies =
-      on_any_target (builtin_impls.copy ++ slice_impls.copy ++ [ (code_id, unconditional IsCode) ]);
-  weakenings = [ (consequence_id, λ _. consequence), (discharging_id, λ _. discharging) ];
-  rules = builtin_rules;
-}
+abbrev pub IsOfVariant : ℕ → Value → Type 0
+IsOfVariant n v = aggregate (aggregate_type v) n (values_in v) ≡ v
 
--- Any crate may import these.
-abbrev pub builtin_uses : List Use
-builtin_uses =
-    [ has_arrays, has_ref_slices, has_mut_slices, has_fn_pointers, has_dyns, pin_ownership,
-      has_consequence, has_discharging ]
-    ++ map (λ (one : ℕ × (Declarations → CopyImpl)). copy_impl one.0 one.1) builtin_contents.copies
-    ++ map (λ (it : TypeRule). marker_rule it.id it.rule) builtin_rules
+abbrev pub HasFirst : Values → Type 0
+HasFirst values = next_value (first_value values) (other_values values) ≡ values
+
+abbrev pub Repeats : (count : ℕ) (element v : Value) → Type 0
+Repeats count element v = aggregate (aggregate_type v) 0 (to_values (repeat count element)) ≡ v
+
+abbrev pub PointsToCode : (id : ℕ) (generic_args : Option (List Concrete)) → Value → Type 0
+PointsToCode id (some all) v = as_callee v ≡ some (record { id = id; generic_args = all })
+PointsToCode _ none _ = Unit {0}
+
+abbrev pub PointsToTable : (witness : Option Concrete) → Value → Type 0
+PointsToTable (some w) v = as_witness v ≡ some w
+PointsToTable none _ = Unit {0}
+
+-- It says nothing of a pointer into the middle of a static.
+mod _ (target : Target) (placed : StaticId → Option Pointer) (E : Witnesses) where
+  abbrev mutual
+    pub Denotes : Constant → Value → Type 0
+    Denotes (scalar_constant ty bits) v =
+        is_plain_scalar ty bits ≡ true → scalar_with target ty bits ≡ v
+    Denotes (aggregate_constant _ n ks) v = IsOfVariant n v × AllDenote ks (values_in v)
+    Denotes (repeat_constant _ count k) v = (w : Value) × Repeats count w v × Denotes k w
+    Denotes (static_constant id zero) v = placed id ≡ some (pointer_of v)
+    Denotes (function_constant id indices) v = PointsToCode id (traverse E indices) v
+    Denotes (table_constant term) v = PointsToTable (E term) v
+    Denotes _ _ = Unit {0}
+
+    pub AllDenote : Constants → Values → Type 0
+    AllDenote no_constants values = no_values ≡ values
+    AllDenote (next_constant k ks) values =
+        HasFirst values × Denotes k (first_value values) × AllDenote ks (other_values values)

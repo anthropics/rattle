@@ -1,10 +1,11 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [IllSorted] R
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
--- (docs/kernel/cubical.md, "The judgmental layer").
--- A system of types has the sort its components share: of two lines that is "pretype", so the system is no
--- record field.
--- Accepted with `Ext (j. A) []` instead: accept/cubical/SystemOfLinesIsNoTypeTwin.core.antt.
-bad : (A : Type 0) (i : 𝕀) → [i = 0 ∨ i = 1] → Type 0
-bad = λ A (i : 𝕀). λ [i = 0 ∨ i = 1]. {f : [i = 0 ↦ 𝕀 → A | i = 1 ↦ 𝕀 → A]}
+-- A system of PRETYPES is a pretype, so it cannot be the type of a record field, a data parameter, index or
+-- constructor field, or anything else that must be a Kan type in some universe (docs/kernel/cubical.md "a system of
+-- types"; signatures.md: field types are Kan). The walk refuses it first: a field's type is a
+-- place for a term, so each component of the system is one too, and a subtype stands only at a place for a type or
+-- pretype (docs/kernel/raw-terms.md, section 3). Twin: pre in accept/cubical/SystemOfTypes.core.antt.
+
+record R (A : Type 0) (a : A) : Type 0 where
+  f : [⊤ ↦ Sub A [⊤ ↦ a]]

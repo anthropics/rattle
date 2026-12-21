@@ -1,243 +1,232 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `add` writes at an entry.
+-- A trait that a witness shows is an item of the crate, and was tested.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.body.specs.Structure use is_scalar
-use Rattle.lower.specs.Internal.Erasures.Erasable as erasable
-from Rattle.lower.specs.Internal.Erasures.Erasable use
-    GetsTerm, IsMade, IsOn, IsParameter, IsSound, NamesTerm, OnlyMakes, ReadsAll, StaysOn, Widens,
-    is_scalar_entry, shown_by
-from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, IsVisited
-from Rattle.lower.specs.Internal.Erasures.Interning use KeepsSetup
-from Rattle.lower.specs.Internal.Ready use
-    HasVisited, KnowsTerm, KnowsType, has_term, has_type, world_by
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Forms use
-    ShowsNothing, apply_gets_term, parameter_shown, plain_gets_term
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Keeping use makes_stays, still_visited
-from Rattle.lower.specs.Lemmas.Lookups.Sound use with_lists
-from Rattle.lower.types use
-    context-Context as Context, erasure-Erased as Erased, erasure-Erasure as Erasure
-from Rattle.types.specs.Checks.Settled use is_marker_trait
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.body.specs.Admission use IsInView, IsSeen
+from Rattle.lower.specs.Known use find_item
+from Rattle.types.specs.Checks.Kinds use
+    HasArguments, HasItsParts, IsA, IsKindedItem, IsPart, IsScope, World, bound_trait, family_at,
+    family_in, impl_shows, parameter_shows, part_shows, shows, shows_within, trait_in
+from Rattle.types.specs.Checks.Tested use Follows, NamesSeen, is_seen
+from Rattle.types.specs.Closure.Closed use HasItsTypes, IsClosed, sort_at
+from Rattle.types.specs.Closure.Mentions use id_in, parts_of, sort_of
+from Rattle.types.specs.Known use IsTrait
+from Rattle.types.specs.Layout.Lookup use Items, item_at
 from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.specs.Lemmas.Checks.Kinding use head_outside
+from Rattle.types.specs.Lemmas.Checks.Reals use real_or_added
 from Rattle.types.specs.Lemmas.Closure.Closed use All-found
+from Rattle.types.specs.Lemmas.Options use IsSomeAnd-value
 from Rattle.types.specs.Table use Has, node_at
-from Rattle.types.types use head-Head as Head, table-Ty as Ty
-from RattleLemmas.Proofs.Quantifiers use All-nil, All-set
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Views use has_id, real_count, world_of
+from Rattle.types.types use
+    closed-Sort as Sort, head-Head as Head, head-Lifetime as Lifetime, item-Generics as Generics,
+    item-ItemKind as ItemKind, item-Part as Part, table-Ty as Ty
+from RattleLanguage.Options use find
+from RattleLemmas.Options use IfSome, and_then, or_else
+from RattleLemmas.Proofs.Options use by_bind
+from RattleLemmas.Proofs.Quantifiers use All-Contains, All-nil, Contains-find
+from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use same_some
-from RattleLists.Elements use at_other, at_set
-from native.Bool use eqb
-from native.List use get_elem?, length, length-set, set
-from std.Bool use Bool, false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLists.Cases use below_or_beyond, same_some
+from native.List use drop, get_elem?
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none as None, some as Some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (cx : Context) (table : Table) (it : Erasure) (ty : Ty) where
-  abbrev Suits : Erased → Type 0
-  Suits = erasable.Suits cx table it ty
+-- One step of `shows`, from what the parameters and the first child show.
+abbrev pub shown_from : World → (asked : ℕ → Option ℕ) → Head → (outer : Option ℕ) → Option ℕ
+shown_from world asked head outer = elim head [
+  | Head.Parameter index ↦ asked index
+  | Head.Impl id ↦ impl_shows world id
+  | Head.BuiltIn id ↦ Some id
+  | Head.Part index ↦ and_then (λ trait. part_shows world trait index) outer
+  | Head.Apply index ↦ and_then (λ trait. family_at world trait index) outer
+  | _ ↦ None
+]
 
-  pub made_suits : (erased : Erased)
-      → GetsTerm cx table it ty
-      → IsMade it erased
-      → ReadsAll table it ty
-      → Suits erased
-  made_suits (Erased.Term _ _) gets made reads = (gets, made.1, reads)
-  made_suits _ _ made _ = absurd (cc only made.0)
+pub has_unless_never :
+    (table : Table) (ty : Ty) → ¬ ((node_at table ty).head ≡ Head.Never) → Has table ty
+has_unless_never table ty other = elim (below_or_beyond ty.index _) [
+  | inl has ↦ has
+  | inr past ↦ absurd (other (head_outside table ty (omega only past)))
+]
 
-  mod _ (on : IsOn cx table it) where
-    pub parameter_suits : (index : ℕ) (row : Erased × Option ℕ)
-        → (node_at table ty).head ≡ Head.Parameter index
-        → get_elem? it.parameters index ≡ Some row
-        → Suits row.0
-    parameter_suits index (erased, shown) is at =
-        by erased (All-found (IsParameter cx table it) _ index (erased, shown) on.parameters at)
-          (All-found (λ row. NamesTerm it row.0) _ index (erased, shown) on.sound.parameters at)
-      where
-        shows : shown_by cx table it ty ≡ shown
-        shows = parameter_shown cx table it ty index (erased, shown) is at
+pub each_is_part : (world : World) (outer : Header) (kind : ItemKind)
+    → HasItsParts world outer kind
+    → All (IsPart world outer) (parts_of kind)
+each_is_part _ _ (ItemKind.Trait _) has = let (_, _, _, _, parts, _, _) = has in parts
+each_is_part world outer _ _ = All-nil (IsPart world outer)
 
-        by : (its : Erased) → IsParameter cx table it (its, shown) → NamesTerm it its → Suits its
-        by Erased.Marker (_, marker) _ = rw shows (sym marker)
-        by (Erased.Term _ _) (_, other) named =
-            (rw shows (sym other), named, rw is (All-nil (HasVisited it)))
-        by _ (never, _) _ = never
+mod _ (items : Items) (marks : List Bool) (local : List Header) where
+  abbrev world : World
+  world = world_of items local
 
-    pub other_gets_term :
-        Has table ty
-        → (head : Head) → (node_at table ty).head ≡ head
-        → ((index : ℕ) → head ≡ Head.Parameter index → ⊥)
-        → ((id : ℕ) → head ≡ Head.Impl id → ⊥)
-        → ((id : ℕ) → head ≡ Head.BuiltIn id → ⊥)
-        → ((index : ℕ) → head ≡ Head.Part index → ⊥)
-        → GetsTerm cx table it ty
-    other_gets_term _ (Head.Parameter _) _ other _ _ _ = absurd (other _ refl)
-    other_gets_term _ (Head.Impl _) _ _ other _ _ = absurd (other _ refl)
-    other_gets_term _ (Head.BuiltIn _) _ _ _ other _ = absurd (other _ refl)
-    other_gets_term _ (Head.Part _) _ _ _ _ other = absurd (other _ refl)
-    other_gets_term has (Head.Apply index) is _ _ _ _ =
-        apply_gets_term cx table it on ty has index is
-    other_gets_term _ head is _ _ _ _ = plain_gets_term cx table it ty head is tt
+  pub record IsSeenTrait (id : ℕ) : Type 0 where
+    pub item : Header
+    pub found : world_of items local id ≡ Some item
+    pub sort : sort_of item.kind ≡ Sort.Trait
+    pub seen : IsSeen items marks local id
 
-  suits_visited : (erased : Erased) → Suits erased → IsVisited erased
-  suits_visited Erased.Marker _ = tt
-  suits_visited (Erased.Term _ _) _ = tt
-  suits_visited _ never = never
+  seen_trait : (id : ℕ) (Holds : Header → Type 0)
+      → IsA world Sort.Trait id Holds
+      → IsSeen items marks local id
+      → IsSeenTrait id
+  seen_trait id _ is seen =
+      let (item, found, holds) = IsSomeAnd-value (world id) _ is in
+      record { item = item; found = found; sort = holds.0; seen = seen }
 
-  suits_names : (erased : Erased) → Suits erased → NamesTerm it erased
-  suits_names (Erased.Term _ _) suits = suits.1
-  suits_names _ _ = tt
+  mod _ (table : Table) (generics : Generics) (scope : IsScope world table generics)
+      (names : NamesSeen (is_seen items marks local) table) where
+    named_is_seen : (head : Head) (lifetimes : List Lifetime) (children : List Ty) (trait : ℕ)
+        → HasArguments world table generics head lifetimes children
+        → IfSome (id_in head) (IsSeen items marks local)
+        → bound_trait head ≡ Some trait
+        → IsSeenTrait trait
+    named_is_seen (Head.Bound _ _ id) _ _ trait is seen same =
+        subst IsSeenTrait (same_some {a = id} {b = trait} same) (seen_trait id _ is seen)
+    named_is_seen _ _ _ _ _ _ never = absurd (cc only never)
 
-  suits_term : (erased : Erased)
-      → Suits erased
-      → GetsTerm cx table it ty
-      → IsTrue (has_term erased) × IsTrue (has_type erased)
-  suits_term (Erased.Term _ _) _ _ = (refl, refl)
-  suits_term Erased.Marker marker gets = absurd (cc only (marker, gets))
-  suits_term _ never _ = absurd never
+    pub bound_is_seen :
+        (bound : Ty) (trait : ℕ) → trait_in table bound ≡ Some trait → IsSeenTrait trait
+    unfolding NamesSeen
+    bound_is_seen bound trait same =
+        let has = has_unless_never table bound λ never. cc only (rw never at same) in
+        named_is_seen _ _ _ trait (scope.entries bound has).arguments (names bound has) same
 
-  suits_no_scalar : (erased : Erased) → Suits erased → IsTrue (is_scalar_entry erased) → ⊥
-  suits_no_scalar (Erased.Scalar _) never _ = never
-  suits_no_scalar _ _ never = cc only never
+  mod _ (view : IsInView items marks local) where
+    pub kinded : (id : ℕ) (item : Header)
+        → world id ≡ Some item
+        → IsSeen items marks local id
+        → IsKindedItem world item × Follows (is_seen items marks local) world item
+    kinded = view.seen.kinded
 
-  typed_suits : (erased : Erased)
-      → Suits erased
-      → IsTrue (has_type erased)
-      → GetsTerm cx table it ty × ReadsAll table it ty
-  typed_suits (Erased.Term _ _) suits _ = (suits.0, suits.2)
-  typed_suits Erased.Marker _ never = absurd (cc only never)
-  typed_suits _ never _ = absurd never
+    pub is_trait_item : (id : ℕ) → IsSeenTrait id → IsTrait items id × (world id ≡ item_at items id)
+    unfolding sort_at
+    is_trait_item id it =
+        let listed = view.seen.traits id it.item it.found it.sort in
+        ((view.closed, rw (listed, it.sort)), it.found ∙ sym listed)
 
-  term_is_typed : (erased : Erased) → IsTrue (has_term erased) → IsTrue (has_type erased)
-  term_is_typed (Erased.Term _ _) _ = refl
-  term_is_typed _ never = absurd (cc only never)
+    in_item : (id trait : ℕ) (bound_in : Header → Option Ty)
+        → IsSeen items marks local id
+        → and_then (λ (item : Header). and_then (trait_in item.table) (bound_in item)) (world id)
+          ≡ Some trait
+        → IsSeenTrait trait
+    in_item id trait bound_in seen same = by_bind _ _ {b = trait} same λ item found there.
+        let (is, follows) = kinded id item found seen in
+        by_bind _ _ {b = trait} there
+          λ bound _. bound_is_seen item.table item.generics is.scope follows.table bound trait
 
-  mod _ (on : IsOn cx table it) (has : Has table ty) (erased : Erased) (suits : Suits erased)
-      (new : Erasure) (is : new ≡ record it { entries = new.entries })
-      (written : new.entries ≡ set it.entries ty.index erased) where
-    inside : ty.index < length it.entries
-    inside = rw on.entries has
+    pub family_is_seen : (outer : Header) (part : Part) (id : ℕ)
+        → IsPart world outer part
+        → IfSome (family_in part) (IsSeen items marks local)
+        → family_in part ≡ Some id
+        → IsSeenTrait id
+    family_is_seen _ (Part.Family family) id is seen same =
+        subst IsSeenTrait (same_some {a = family} {b = id} same) (seen_trait family _ is seen)
+    family_is_seen _ _ _ _ _ never = absurd (cc only never)
 
-    here : get_elem? new.entries ty.index ≡ Some erased
-    here = rw written (at_set _ _ erased inside)
+    listed_is_seen : (trait index id : ℕ)
+        → IsSeen items marks local trait
+        → family_at world trait index ≡ Some id
+        → IsSeenTrait id
+    listed_is_seen trait index id seen same = by_bind _ _ {b = id} same λ part listed is.
+        by_bind _ _ {b = part} listed λ outer found there.
+          let (its, follows) = kinded trait outer found seen in
+          family_is_seen outer part id
+            (All-found (IsPart world outer) _ index part (each_is_part world outer _ its.parts)
+              there)
+            (All-found (λ it. IfSome (family_in it) (IsSeen items marks local)) _ index part
+              follows.families there)
+            is
 
-    which : (other : Ty)
-        → (other ≡ ty) ⊎ (get_elem? new.entries other.index ≡ get_elem? it.entries other.index)
-    which other = by (eqb other.index ty.index) refl
-      where
-        by : (test : Bool)
-            → eqb other.index ty.index ≡ test
-            → (other ≡ ty) ⊎ (get_elem? new.entries other.index ≡ get_elem? it.entries other.index)
-        by true same = inl (ap (λ index. record { index = index }) (grind_qf only same))
-        by false differs =
-            inr (rw written (at_other _ ty.index other.index erased (grind_qf only differs)))
+    mod _ (table : Table) (generics : Generics) (scope : IsScope world table generics)
+        (names : NamesSeen (is_seen items marks local) table) where
+      pub asked_is_seen :
+          (index trait : ℕ) → parameter_shows table generics index ≡ Some trait → IsSeenTrait trait
+      asked_is_seen index trait same =
+          by_bind _ _ {b = trait} same
+            λ bound _. bound_is_seen table generics scope names bound trait
 
-    later : (Holds : Erased → Type 0) (other : Ty)
-        → (HasEntry it ty Holds → Holds erased)
-        → HasEntry it other Holds
-        → HasEntry new other Holds
-    later Holds other now (was, found, holds) = elim (which other) [
-      | inl same ↦ rw same (erased, here, now (rw (← same) (was, found, holds)))
-      | inr same ↦ (was, same ∙ found, holds)
-    ]
+      step_is_seen :
+          (head : Head) (lifetimes : List Lifetime) (children : List Ty) (outer : Option ℕ)
+          (trait : ℕ)
+          → HasArguments world table generics head lifetimes children
+          → IfSome (id_in head) (IsSeen items marks local)
+          → ((whole : ℕ) → outer ≡ Some whole → IsSeenTrait whole)
+          → shown_from world (parameter_shows table generics) head outer ≡ Some trait
+          → IsSeenTrait trait
+      step_is_seen (Head.Parameter index) _ _ _ trait _ _ _ same = asked_is_seen index trait same
+      step_is_seen (Head.Impl id) _ _ _ trait _ seen _ same = in_item id trait _ seen same
+      step_is_seen (Head.BuiltIn id) _ _ _ trait is seen _ same =
+          subst IsSeenTrait (same_some {a = id} {b = trait} same) (seen_trait id _ is.0 seen)
+      step_is_seen (Head.Part _) _ _ outer trait _ _ earlier same =
+          by_bind outer _ {b = trait} same
+            λ whole found. in_item whole trait _ (earlier whole found).seen
+      step_is_seen (Head.Apply index) _ _ outer trait _ _ earlier same =
+          by_bind outer _ {b = trait} same
+            λ whole found. listed_is_seen whole index trait (earlier whole found).seen
+      step_is_seen _ _ _ _ _ _ _ _ never = absurd (cc only never)
 
-    earlier : (Holds : Erased → Type 0) (Goal : Ty → Type 0) (other : Ty)
-        → (Holds erased → Goal ty)
-        → (HasEntry it other Holds → Goal other)
-        → HasEntry new other Holds
-        → Goal other
-    earlier Holds Goal other now before (its, found, holds) = elim (which other) [
-      | inl same ↦
-          subst Goal (sym same)
-            (now (subst Holds (same_some (sym (rw same at found) ∙ here)) holds))
-      | inr same ↦ before (its, sym same ∙ found, holds)
-    ]
+      pub within_is_seen : (fuel : ℕ) (ty : Ty) (trait : ℕ)
+          → shows_within world table generics fuel ty ≡ Some trait
+          → IsSeenTrait trait
+      unfolding NamesSeen
+      within_is_seen zero _ _ never = absurd (cc only never)
+      within_is_seen (suc fuel) ty trait same =
+          let has = has_unless_never table ty λ never. cc only (rw never at same) in
+          step_is_seen _ _ _ _ trait (scope.entries ty has).arguments (names ty has)
+            (λ whole found.
+              by_bind _ _ {b = whole} found λ first _. within_is_seen fuel first whole)
+            same
 
-    setup : KeepsSetup it new
-    setup = record {
-      parameter_count = rw is;
-      parameters = rw is;
-      first_sealed = rw is;
-      non_null = rw is;
-      table = rw is;
-    }
+      pub shows_seen :
+          (ty : Ty) (trait : ℕ) → shows world table generics ty ≡ Some trait → IsSeenTrait trait
+      unfolding shows
+      shows_seen ty = within_is_seen (suc ty.index) ty
 
-    widens : Widens it new
-    unfolding HasVisited KnowsTerm KnowsType
-    widens = record {
-      setup = setup;
-      terms = rw is omega;
-      types = λ other.
-          later (λ e. IsTrue (has_type e)) other
-            λ known. (suits_term erased suits (on.terms ty known)).1;
-      named = λ other.
-          later (λ e. IsTrue (has_term e)) other
-            λ (was, found, term).
-              (suits_term erased suits (on.terms ty (was, found, term_is_typed was term))).0;
-      visited = λ other. later IsVisited other λ _. suits_visited erased suits;
-    }
+either_order : (own shared : Option Header)
+    → ((item : Header) → own ≡ Some item → shared ≡ None)
+    → or_else own shared ≡ or_else shared own
+either_order (Some item) _ fresh = rw (fresh item refl)
+either_order None (Some _) _ = refl
+either_order None None _ = refl
 
-    pub entry_is_visited : HasVisited new ty
-    unfolding HasVisited
-    entry_is_visited = (erased, here, suits_visited erased suits)
+after_reals : (real added own shared : Option Header)
+    → own ≡ or_else real added
+    → or_else added shared ≡ or_else shared added
+    → or_else own shared ≡ or_else real (or_else shared own)
+after_reals (Some _) _ _ _ split _ = rw split
+after_reals None _ _ _ split swapped = rw split swapped
 
-    pub entry_stays_on : StaysOn cx table it new
-    unfolding KnowsTerm KnowsType
-    entry_stays_on =
-        let shown : (other : Ty) → shown_by cx table new other ≡ shown_by cx table it other =
-          λ other. rw setup.parameters refl in
-        (record {
-          generics = on.generics;
-          can = on.can;
-          matches = record {
-            count = rw setup.parameters on.matches.count;
-            shown = rw setup.parameters on.matches.shown;
-          };
-          sound =
-              with_lists it new on.sound setup (rw is) (rw is) (rw is on.sound.arguments)
-                (λ index other below. rw is (on.sound.known index other below).inside)
-                (rw written
-                  (All-set (NamesTerm it) _ _ erased (suits_names erased suits) on.sound.entries));
-          parameters = rw setup.parameters on.parameters;
-          entries = ap length written ∙ length-set _ _ erased ∙ on.entries;
-          scalars = λ other its scalar. widens.types other (on.scalars other its scalar);
-          plain = λ other.
-              earlier (λ e. IsTrue (is_scalar_entry e))
-                (λ at. IsTrue (is_scalar (node_at table at).head)) other
-                (λ scalar. absurd (suits_no_scalar erased suits scalar)) (on.plain other);
-          markers = λ other marked. rw (shown other) (
-              earlier (λ e. e ≡ Erased.Marker)
-                (λ at. IsTrue (is_marker_trait (world_by cx) (shown_by cx table it at))) other
-                (λ same. subst Suits same suits) (on.markers other) marked);
-          terms = λ other known. rw (shown other) (
-              earlier (λ e. IsTrue (has_type e)) (GetsTerm cx table it) other
-                (λ typed. (typed_suits erased suits typed).0) (on.terms other) known);
-          reads = λ other its known. still_visited _ widens (
-              earlier (λ e. IsTrue (has_term e)) (ReadsAll table it) other
-                (λ term. (typed_suits erased suits (term_is_typed erased term)).1)
-                (on.reads other its) known);
-        },
-          widens)
+-- A local item that isn't a real type has an id of its own.
+pub found_in_world : (items : Items) (local : List Header)
+    → All (λ (item : Header). item_at items item.path.id ≡ None) (drop (real_count local) local)
+    → (id : ℕ) → find_item (item_at items) local id ≡ world_of items local id
+unfolding world_of
+found_in_world items local fresh id =
+    let added = drop (real_count local) local in
+    let swapped = either_order (find (has_id id) added) (item_at items id) λ item found.
+      let (same, listed) = Contains-find (has_id id) added item found in
+      let its : item.path.id ≡ id = grind only same in
+      rw (← its)
+        (All-Contains (λ (it : Header). item_at items it.path.id ≡ None) added item fresh listed) in
+    after_reals _ _ _ _ (real_or_added local id) swapped
 
-reads_nothing : (table : Table) (it : Erasure) (ty : Ty) (head : Head)
-    → (node_at table ty).head ≡ head
-    → ShowsNothing head
-    → ReadsAll table it ty
-reads_nothing _ _ _ (Head.Impl _) _ never = absurd never
-reads_nothing _ _ _ (Head.BuiltIn _) _ never = absurd never
-reads_nothing _ it _ _ is _ = rw is (All-nil (HasVisited it))
-
-pub by_plain :
-    (cx : Context) (table : Table) (old : Erasure) (ty : Ty) {new : Erasure} (erased : Erased)
-    → IsOn cx table old
-    → (head : Head) → (node_at table ty).head ≡ head
-    → ShowsNothing head
-    → IsSound new × OnlyMakes old new
-    → IsMade new erased
-    → StaysOn cx table old new × erasable.Suits cx table new ty erased
-by_plain cx table old ty {new} erased on head is plain (sound, makes) made =
-    (makes_stays cx table on makes sound,
-      made_suits cx table new ty erased (plain_gets_term cx table new ty head is plain) made
-        (reads_nothing table new ty head is plain))
+pub found_has_types : (items : Items) (marks : List Bool) (local : List Header)
+    → IsInView items marks local
+    → (id : ℕ) (item : Header) → find_item (item_at items) local id ≡ Some item
+    → HasItsTypes item
+unfolding IsClosed
+found_has_types items marks local view id item found = by_local _ refl
+  where
+    by_local : (own : Option Header) → find (has_id id) local ≡ own → HasItsTypes item
+    by_local None none = (view.closed.0 id item (rw none at found)).types
+    by_local (Some _) own =
+        (view.seen.kinded id item (sym (found_in_world items local view.fresh id) ∙ found)
+          (rw own (grind_qf only))).0.types

@@ -1,38 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: computing this constant aborts, as an overflow or a bad index does, in `app::doubled`
+  --> constants.rs:16:1
+   |
+16 | const OVERFLOWS: u8 = doubled(200);
+   | ^
 
-const fn doubled(number: u8) -> u8 {
-    number * 2
-}
+error: computing this constant panics or allocates
+  --> constants.rs:18:1
+   |
+18 | const STOPS: u8 = stop(chosen());
+   | ^
 
-fn stop(_code: u8) -> ! {
-    loop {}
-}
+error: only a `const fn` can be called here, and no thread local can be used
+  --> constants.rs:19:48
+   |
+19 | const LEAVES: u8 = 'early: { stop(break 'early chosen()) };
+   |                                                ^^^^^^^^
 
-fn chosen() -> u8 {
-    1
-}
+error: computing this constant panics or allocates, in `app::small`, called from `app::count_up`
+  --> constants.rs:38:1
+   |
+38 | const FAILS_BELOW: u8 = count_up(0);
+   | ^
 
-const OVERFLOWS: u8 = doubled(200);
-const _: () = assert!(doubled(2) == 5);
-const STOPS: u8 = stop(chosen());
-const LEAVES: u8 = 'early: { stop(break 'early chosen()) };
+error: computing this constant panics or allocates
+  --> constants.rs:17:1
+   |
+17 | const _: () = assert!(doubled(2) == 5);
+   | ^
 
-trait Counted {
-    const COUNT: usize;
-}
+error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
+  --> constants.rs:26:32
+   |
+26 |     const COUNT: usize = [0u8; T::COUNT].len();
+   |                                ^^^^^^^^
 
-impl<T: Counted> Counted for Option<T> {
-    const COUNT: usize = [0u8; T::COUNT].len();
-}
-
-const fn small(number: u8) -> u8 {
-    assert!(number < 3);
-    number
-}
-
-const fn count_up(number: u8) -> u8 {
-    count_up(small(number) + 1)
-}
-
-const FAILS_BELOW: u8 = count_up(0);
+found 6 errors

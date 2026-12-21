@@ -1,235 +1,375 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a block's two columns lie.
+-- Making a `Block`, and freeing it.
 from RattleGenerated.Prelude use ThisTarget
-mod Layout {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use max, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use IsRun
-from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use AreSlots, Slot
-from Rattle.core.specs.Sequences.Slice use AreParts
-from Rattle.core.specs.Unsafe.Memory use IsAddressable, IsSize, align_of, element, size_of
-use Rattle.std.crate.needs {𝓁} as needs
+mod Making {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌
+use Rattle.alloc.contracts {𝓁} as alloc
+from Rattle.alloc.specs.Heap use block
+from Rattle.alloc.specs.Layouts use block_of
+from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use block_span
+use Rattle.core.contracts {𝓁} as core
+from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use asking_no_more
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    and_scalar, calls_down, finding, naming_latest_pointer, naming_size, nth_number, only_starred,
+    plain_result, rewriting_latest, scalar_owned, scalars, starred_part, the_callee, with_plain
+from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use calling_at
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Fallible {𝓁} use asking_fallibly
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
+from Rattle.core.specs.Lemmas.Steps.Pairs {𝓁} use pair_in
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use as_tuple
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use raw_rooms, rooms, rooms_raw
+from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use
+    AreSlots, are_slots, blanks_length, rooms_in, rooms_out
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use id_of
+use Rattle.core.specs.Lemmas.Written
+from Rattle.core.specs.Lemmas.Written use asked_possible, with_clause
+from Rattle.core.specs.Unsafe.Layout use shape
+from Rattle.core.specs.Unsafe.Memory use bytes_at, size_of
+from Rattle.core.specs.Unsafe.References use unless_null
+use Rattle.std.contracts {𝓁} as contracts
+use Rattle.std.crate.contracts {𝓁} as private
+use Rattle.std.crate.goals {𝓁} as goals
+from Rattle.std.crate.proofs.Collections.Rows.Block.Calls {𝓁} use
+    and_size, to_alignment, to_block_size, to_is_possible
+from Rattle.std.crate.proofs.Collections.Rows.Block.Laws {𝓁} use
+    Block, block_in, block_model, block_out, columns_at, from_columns, is_pointing, pointing
+from Rattle.std.crate.proofs.Collections.Rows.Block.Layout {𝓁} use
+    IsAligned, by_size, is_alignment, is_inside, key_run, value_run
+use Rattle.std.crate.src
 from Rattle.std.specs.Collections.Nodes.Rows.Block use
-    IsBase, IsBlock, alignment, base, decode, distance as distance_for, key_slots, nowhere, padding,
-    start_in, usable, value_slots, values_after
-from Rattle.std.specs.Collections.Nodes.Rows use IsSized
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌⊢◌
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model
+    IsBase, alignment, base, first_key, gap, key_slots, nowhere, shortcut, size, start_in,
+    value_slots
+from Rattle.std.specs.Lemmas.FirstValues {𝓁} use is_empty_block
+use Rattle.std.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleContracts.Steps use implementing
+from RattleDescriptions.DataType {𝓁} use fields_use
+from RattleDescriptions.Derived {𝓁} use arguments_of
+from RattleLanguage.Options use repeat
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use to_args
+from RattleLanguage.Value use Pointer, Value, no_provenance, ptr
+from RattleOwnership.Builtin {𝓁} use Scalar
+from RattleOwnership.Formula {𝓁} use ftrue
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, left_of, nil
 from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Place.Alignments use IsAlignment
+from RattleOwnership.Place {𝓁} use raw_bytes
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Places.Alignments use alignment_bounds, either_number, less_aligned, sum_aligned
-from RattleSep.Places.Arrays {𝓁} use element_aligned
-from RattleSep.Places.Typing use align_fits, alignment_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along
-from RattleTriples.Locations use offset_by
-from native.List use drop, length, length-drop, lengths
-from native.Nat use
-    add-mod-mod, add-mul, mod-add-mod, mod-lt, mod_self, mul-le-mul_right, mul-mod-mod, zero-mod
-from reals.Analysis.Pi use π
+from RattleOwnership.Values use a_usize, first_value, pointer_of
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Laws {𝓁} use points_room, raw_join, raw_split
+from RattleSep.Places.Typing use alignment_of, declared_variants
+from RattleSep.Statements.Copies {𝓁} use converting, past_copies
+from RattleSep.Statements.Scalars use as_non_null, as_raw, usize_difference, usize_result
+from RattleSep.Statements.Steps {𝓁} use
+    aligning, assigning, branching, computing, returning, rewriting, sizing, typing
+from RattleSep.Statements.Symbolic use directly
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Pin {𝓁} use never_pinned
+from RattleTypes.Slice.Elements {𝓁} use same_address, unlisted_listed
+from RattleTyping.Givens {𝓁} use use_among
+from native.Bool use eqb
+from native.List use length, lengths
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
-is_padded : (bytes align : ℕ) → 0 < align → (bytes + padding bytes align) % align ≡ 0
-is_padded bytes align positive =
-    let fills : bytes % align + (align - bytes % align) ≡ align = omega only (mod-lt bytes positive) in
-    add-mod-mod bytes _ align ∙ sym (mod-add-mod bytes align _) ∙ ap (λ n. n % align) fills ∙ mod_self align
-
-mod _ {a b : ℕ} (for_keys : IsAlignment a) (for_values : IsAlignment b) where
-  pub is_alignment : IsAlignment (max a b)
-  is_alignment = either_number IsAlignment a b (λ _. for_keys) λ _. for_values
-
-  pub suits_both : (address : ℕ) → address % max a b ≡ 0 → (address % a ≡ 0) × (address % b ≡ 0)
-  suits_both address aligned =
-      (less_aligned address for_keys is_alignment omega aligned,
-        less_aligned address for_values is_alignment omega aligned)
-
-pub collections-btree_map-block-padding-returns-then-key_size-eq0 :
-    needs.collections-btree_map-block-padding-returns-then-key_size-eq0-goal
-collections-btree_map-block-padding-returns-then-key_size-eq0 it =
-    let (capacity, align) : ℕ × ℕ = (it.args.capacity, it.args.value_align) in
-    let none_over : capacity * (it.args.key_size % align) ≡ 0 = grind in
-    let is_aligned =
-      sym (mul-mod-mod capacity it.args.key_size align) ∙ ap (λ n. n % align) none_over ∙ zero-mod align in
-    let all : align - capacity * it.args.key_size % align ≡ align = omega only is_aligned in
-    sym (ap (λ n. n % align) all ∙ mod_self align)
-
--- What a caller says of the start and the capacity.
-pub by_size : {K V : Type 0} {start capacity : ℕ} (key : Ends → Model → K) (value : Ends → Model → V) (π : Ends)
-    (m : Model)
-    → start_in m ≤ length (key_slots m)
-    → IsSized (decode key value π m) start capacity
-    → (start ≡ start_in m) × (capacity ≡ length (key_slots m))
-by_size _ _ _ _ inside (is_start, is_capacity, _) = (sym is_start, grind only (lengths, inside, is_start, is_capacity))
+from std.Option use none
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub IsAligned : (K V : Name) → Pointer → Type 0
-  IsAligned K V p = p.address % alignment (concrete_of K) (concrete_of V) ≡ 0
+  mod _ {K V : Name} (keys : AreSlots K) (values : AreSlots V) (p : Pointer) (capacity : ℕ) where
+    abbrev total : ℕ
+    total = size (concrete_of K) (concrete_of V) capacity
 
-  pub is_inside : {K V : Name} {capacity : ℕ} (p : Pointer) (start : ℕ)
-      → start ≤ capacity
-      → IsBase (concrete_of K) (concrete_of V) (base (concrete_of K) (concrete_of V) start p) capacity
-      → start * size_of K < p.address × IsAddressable p
-  is_inside {K} _ _ inside it =
-      (omega only it.not_null,
-        omega only (it.not_null, it.in_space, mul-le-mul_right (size_of K) inside))
+    abbrev between : ℕ
+    between = gap (concrete_of K) (concrete_of V) capacity
 
-  mod _ {K V : Name} {p : Pointer} {capacity : ℕ} (keys : AreSlots K) (values : AreSlots V)
-      (it : IsBase (concrete_of K) (concrete_of V) p capacity) (is_aligned : IsAligned K V p) where
-    both_aligned : (p.address % align_of K ≡ 0) × (p.address % align_of V ≡ 0)
-    both_aligned =
-        suits_both (alignment_of S.valid_target keys.laid.inner) (alignment_of S.valid_target values.laid.inner)
-          p.address is_aligned
+    abbrev memory : Assertion
+    memory = raw_bytes p total ∗ mean (block p total (alignment (concrete_of K) (concrete_of V)))
 
-    pub key_run : IsRun K p capacity
-    key_run = record {
-      has_layout = keys.laid.inner;
-      aligned = both_aligned.0;
-      not_null = it.not_null;
-      in_space = omega only it.in_space;
-    }
+    in_three : total ≡ capacity * size_of K + (between + capacity * size_of V)
+    in_three = omega only
 
-    pub value_run : IsRun V (values_after (concrete_of K) (concrete_of V) p capacity) capacity
-    value_run =
-        let (bytes, align) : ℕ × ℕ = (capacity * size_of K, align_of V) in
-        let positive = (alignment_bounds (alignment_of S.valid_target values.laid.inner)).0 in
-        let regrouped : p.address + bytes + padding bytes align ≡ p.address + (bytes + padding bytes align) =
-          omega only in
-        record {
-          has_layout = values.laid.inner;
-          aligned =
-              ap (λ n. n % align) regrouped
-              ∙ sum_aligned align p.address _ both_aligned.1 (is_padded bytes align positive);
-          not_null = omega only it.not_null;
-          in_space = omega only it.in_space;
-        }
+    as_columns : IsBase (concrete_of K) (concrete_of V) p capacity
+        → IsAligned K V p
+        → memory ⊢ columns_at K V (repeat capacity nil) (repeat capacity nil) p capacity
+    as_columns facts is_aligned = by do
+      from [ "bytes", "right" ]
+      have [ "bytes" ] [ "keys", "gap", "values" ]
+          (along (raw_bytes p) in_three ⨾ raw_split p _ _ ⨾ mono itself (raw_split _ between _))
+      have [ "keys" ] [ "keys" ]
+          (raw_rooms K p capacity (key_run keys values facts is_aligned) ⨾ rooms_in keys p capacity)
+      have [ "values" ] [ "values" ]
+          (raw_rooms V _ capacity (value_run keys values facts is_aligned) ⨾ rooms_in values _ capacity)
+      exact [ "keys", "values", "gap", "right" ] (mono itself (mono itself (on_right _)))
 
-  -- The slots of a column from its start on, which can be a slice.
-  pub record IsTail (T : Name) (column : Pointer) (ms : List Model) (start : ℕ) (p : Pointer) (count : ℕ) : Type 0 where
-    pub inside : start ≤ length ms
-    pub begins : element (Slot T) column start ≡ p
-    pub counts : length (drop start ms) ≡ count
-    pub parts : AreParts (Slot T) p (length (drop start ms))
+    as_memory : (ks vs : List Model) → length ks ≡ capacity → length vs ≡ capacity → 0 < capacity
+        → columns_at K V ks vs p capacity ⊢ memory
+    as_memory ks vs counts is_even any = by do
+      from [ "keys", "values", "rest" ]
+      have [ "rest" ] [ "gap", "right" ] (either (for_each λ is_zero. absurd (omega only (is_zero, any))) itself)
+      have [ "keys" ] [ "keys" ] (rooms_out keys p ks ⨾ along (rooms K p) counts ⨾ rooms_raw K p capacity)
+      have [ "values" ] [ "values" ] (rooms_out values _ vs ⨾ along (rooms V _) is_even ⨾ rooms_raw V _ capacity)
+      have [ "keys", "gap", "values" ] [ "bytes" ]
+          (mono itself (raw_join _ between _) ⨾ raw_join p _ _ ⨾ along (raw_bytes p) (sym in_three))
+      exact [ "bytes", "right" ] itself
 
-  is_tail : {T : Name} {column : Pointer} {capacity : ℕ} (ms : List Model) (start address : ℕ)
-      → AreSlots T
-      → IsRun T column capacity
-      → (length ms ≡ capacity) × start ≤ capacity × IsSize (capacity * size_of T)
-      → column.address + start * size_of T ≡ address
-      → IsTail T column ms start (record column { address = address }) (capacity - start)
-  is_tail {T} {column} {capacity} ms start address slots run (counts, inside, is_small) is =
-      let count = length (drop start ms) in
-      let total : start + count ≡ capacity = omega only (counts, inside, length-drop start ms) in
-      let bytes : start * size_of T + count * size_of (Slot T) ≡ capacity * size_of T =
-        ap (λ n. start * size_of T + count * n) slots.laid.size
-        ∙ sym (add-mul start count (size_of T))
-        ∙ ap (λ n. n * size_of T) total in
-      let begins = ap (λ n. column.address + start * n) slots.laid.size ∙ is in
-      let aligned =
-        element_aligned S.valid_target (concrete_of (Slot T)) column.address
-          (ap (λ n. column.address % n) slots.laid.align ∙ run.aligned) start in
-      record {
-        inside = omega only (inside, counts);
-        begins = λ i. record column { address = begins i };
-        counts = omega only total;
-        parts =
-            (omega only (is, run.not_null), ap (λ n. n % align_of (Slot T)) (sym begins) ∙ aligned,
-              omega only (is, bytes, run.in_space), omega only (bytes, is_small));
-      }
+  pub collections-btree_map-block-impl-Block-K-V-empty-by_hand : goals.collections-btree_map-block-impl-Block-K-V-empty
+  collections-btree_map-block-impl-Block-K-V-empty-by_hand G B x uses _ _ =
+      let used = goals.collections-btree_map-block-impl-Block-K-V-empty-uses in
+      let it = known_by G B.callees used uses in
+      let blocks = use_among G B.callees used uses contracts.collections-btree_map-block-Block-ownership refl in
+      let K = x.K.name in
+      let V = x.V.name in
+      implementing src.collections-btree_map-block-impl-Block-K-V-empty [ concrete_of K, concrete_of V ]
+        (goal_contract private.collections-btree_map-block-impl-Block-K-V-empty-contract none B x) it refl refl
+        λ _ _ _ _ _. do
+          let p : Pointer = record { address = nowhere; provenance = no_provenance }
+          past_copies refl
+          assigning refl
+          converting refl (as_non_null (omega only)) refl
+          assigning refl
+          returning refl
+          leaving [] refl (
+              choosing _ nil (
+                add_emp
+                ⨾ mono itself (add_emp ⨾ mono itself (give refl ⨾ on_left _))
+                ⨾ give (is_empty_block p refl)
+                ⨾ block_in blocks K V nil (pointing (concrete_of (Block K V)) p)
+                ⨾ with_clause λ _. ((refl, refl, refl), refl)))
 
-  abbrev pub distance : (K V : Name) (start capacity : ℕ) → ℕ
-  distance K V = distance_for (concrete_of K) (concrete_of V)
+  pub collections-btree_map-block-impl-Block-K-V-try_new-by_hand :
+      goals.collections-btree_map-block-impl-Block-K-V-try_new
+  collections-btree_map-block-impl-Block-K-V-try_new-by_hand G B x uses met _ =
+      let used = goals.collections-btree_map-block-impl-Block-K-V-try_new-uses in
+      let it = known_by G B.callees used uses in
+      let blocks = use_among G B.callees used uses contracts.collections-btree_map-block-Block-ownership refl in
+      let slots = λ (T : Name).
+        are_slots T (use_among G B.callees used uses core.slot-Slot-ownership refl)
+          (it.has_types core.slot-Slot-head.id _ refl) refl in
+      let K = x.K.name in
+      let V = x.V.name in
+      let f = private.collections-btree_map-block-impl-Block-K-V-try_new-contract in
+      let empty = private.collections-btree_map-block-impl-Block-K-V-empty-contract in
+      implementing_listed src.collections-btree_map-block-impl-Block-K-V-try_new [ concrete_of K, concrete_of V ]
+        f none B x it refl refl
+        λ allocates (a, _) τ t _ suits. do
+          let instance allocating = allocates
+          let instance calm = entered B t suits
+          let instance builtins = G.runtime.builtins
+          let capacity = nth_number a.models 0
+          let bytes = size (concrete_of K) (concrete_of V) capacity
+          let align = alignment (concrete_of K) (concrete_of V)
+          let Pair = ((f.at_generics S.declarations x).callable.stated a.ghost).result
+          let is_pair = use_among G B.callees used uses (fields_use (as_tuple Pair 2)) refl
+          let with_answer = λ (m : Model) (v : Value) (answer : Bool).
+            alone ⨾ mono itself (scalar_owned G Ty.bool (Value.bool answer))
+            ⨾ pair_in (Block K V) (Scalar Ty.bool) (id_of Pair) is_pair m _ v (Value.bool answer)
+          have [ "pre" ] [ "number" ] (first _)
+          _ ← naming_size _ _ G 0 "number" refl
+          keys ← sizing refl
+          values ← sizing refl
+          key ← sizing refl
+          value ← sizing refl
+          _ ← aligning refl
+          answer ←
+              calling_at directly (to_is_possible G B τ t suits used uses K V capacity value refl refl) [] "fits" refl
+                itself
+          fits ← obtain "fits" itself
+          assigning refl
+          is_possible ← branching refl λ _. do
+            _ ←
+                invoking τ t
+                  (the_callee G B empty (record { K = x.K; V = x.V })
+                    (use_among G B.callees used uses (calls_function empty) refl) (tt, tt))
+                  (scalars []) [] "block" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
+                  (with_plain λ _. asking_no_more B.wanted tt)
+            blank ← obtain "block" itself
+            have [ "block" ] [ "block", "size" ] itself
+            assigning refl
+            returning refl
+            leaving [ "block", "size" ] refl (choosing _ _ (mono (with_answer blank _ false) itself))
+          let (is_small, is_near) = fits (grind only is_possible)
+          _ ← sizing refl
+          _ ← sizing refl
+          _ ← aligning refl
+          _ ←
+              calling_at directly (to_block_size G B τ t suits used uses K V capacity value refl refl is_small) []
+                "size" refl itself
+          (_, is_size, _, is_bytes) ← obtain "size" itself
+          rewriting_latest refl (is_size ∙ ap a_usize is_bytes)
+          _ ← aligning refl
+          _ ← aligning refl
+          _ ← calling_at directly (to_alignment G B τ t suits used uses K V refl) [] "align" refl itself
+          (_, is_number, _, is_align) ← obtain "align" itself
+          rewriting_latest refl (is_number ∙ ap a_usize is_align)
+          let for_keys = alignment_of S.valid_target key
+          let for_values = alignment_of S.valid_target value
+          let g = alloc.alloc-try_allocate_bytes-contract
+          v ←
+              invoking τ t
+                (the_callee G B g (record {}) (use_among G B.callees used uses (calls_function g) refl)
+                  (finding G B met))
+                (scalars [ a_usize bytes, a_usize align ]) [] "memory" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1)
+                (only_starred (and_size G bytes (and_size G align itself))
+                  λ _. Written.asking_fallibly refl B.wanted (is_alignment for_keys for_values))
+          let Memory = λ (q : Pointer). block_of bytes_at q (shape bytes align)
+          have [ "memory" ] [ "memory" ] (starred_part _ _ (λ q. mean (unless_null q (Memory q))) v)
+          naming_latest_pointer refl λ h. h
+          let p = pointer_of v
+          past_copies refl
+          assigning refl
+          assigning refl
+          is_some ← branching refl λ _. do
+            _ ←
+                invoking τ t
+                  (the_callee G B empty (record { K = x.K; V = x.V })
+                    (use_among G B.callees used uses (calls_function empty) refl) (tt, tt))
+                  (scalars []) [] "block" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
+                  (with_plain λ _. asking_no_more B.wanted tt)
+            blank ← obtain "block" itself
+            have [ "block" ] [ "block", "size" ] itself
+            assigning refl
+            returning refl
+            leaving [ "block", "size" ] refl (choosing _ _ (mono (with_answer blank _ false) itself))
+          let not_null : eqb p.address 0 ≡ false = grind only is_some
+          have [ "memory" ] [ "memory" ] (along (λ b. mean (cond b ftrue (Memory p))) not_null)
+          span ← learn [ "memory" ] (second _ ⨾ block_span p bytes align)
+          let facts : IsBase (concrete_of K) (concrete_of V) p capacity = record {
+            is_small = is_small;
+            is_near = is_near;
+            not_null = span.not_null;
+            in_space = span.in_space;
+            aligned = λ _. span.aligned;
+          }
+          let kept = shortcut (concrete_of K) (concrete_of V) 0 capacity
+          let blanks = repeat capacity nil
+          let counts = blanks_length capacity nil
+          converting refl (as_non_null span.not_null) refl
+          assigning refl
+          assigning refl
+          returning refl
+          leaving [ "memory" ] refl (
+              choosing _ _ (
+                as_columns (slots K keys) (slots V values) p capacity facts span.aligned
+                ⨾ from_columns K V 0 kept blanks blanks p p capacity (counts, counts, omega only) facts
+                    (same_address p p.address (p.address - 0 * size_of K) (omega only)) refl
+                ⨾ block_in blocks K V _ (pointing (concrete_of (Block K V)) p)
+                ⨾ with_answer (block_model 0 kept blanks blanks) _ true
+                ⨾ with_clause λ _.
+                    ((refl, grind only (lengths, counts, unlisted_listed blanks),
+                        grind only (lengths, counts, unlisted_listed blanks)),
+                      refl)))
 
-  pub both_tails : {K V : Name} (m : Model) (p : Pointer)
-      → AreSlots K
-      → AreSlots V
-      → IsAligned K V (base (concrete_of K) (concrete_of V) (start_in m) p)
-      → IsBlock (concrete_of K) (concrete_of V) m p
-      → let start = start_in m in
-        let capacity = length (key_slots m) in
-        let q = base (concrete_of K) (concrete_of V) start p in
-        IsTail K q (key_slots m) start p (capacity - start)
-        × IsTail V (values_after (concrete_of K) (concrete_of V) q capacity) (value_slots m) start
-            (offset_by p (distance K V start capacity)) (capacity - start)
-  both_tails {K} {V} m p keys values is_aligned (is_even, inside, it, _) =
-      (is_tail (key_slots m) (start_in m) p.address keys (key_run keys values it is_aligned)
-          (refl, inside, omega only it.is_small) (omega only it.not_null),
-        is_tail (value_slots m) (start_in m) (p.address + distance K V (start_in m) (length (key_slots m))) values
-          (value_run keys values it is_aligned) (is_even, inside, omega only it.is_small)
-          (omega only (it.not_null, mul-le-mul_right (size_of K) inside)))
+  pub collections-btree_map-block-impl-Block-K-V-free-by_hand : goals.collections-btree_map-block-impl-Block-K-V-free
+  collections-btree_map-block-impl-Block-K-V-free-by_hand G B x uses met _ =
+      let used = goals.collections-btree_map-block-impl-Block-K-V-free-uses in
+      let it = known_by G B.callees used uses in
+      let blocks = use_among G B.callees used uses contracts.collections-btree_map-block-Block-ownership refl in
+      let slots = λ (T : Name).
+        are_slots T (use_among G B.callees used uses core.slot-Slot-ownership refl)
+          (it.has_types core.slot-Slot-head.id _ refl) refl in
+      let K = x.K.name in
+      let V = x.V.name in
+      let declared =
+        declared_variants (it.has_types types.collections-btree_map-block-Block-head.id _ refl)
+          (to_args [ concrete_of K, concrete_of V ]) refl in
+      implementing_listed src.collections-btree_map-block-impl-Block-K-V-free [ concrete_of K, concrete_of V ]
+        private.collections-btree_map-block-impl-Block-K-V-free-contract none B x it refl refl
+        λ allocates (a, _) τ t _ suits. do
+          let instance allocating = allocates
+          let instance calm = entered B t suits
+          let m = left_of a.models
+          let v = first_value a.values
+          let p = first_key v
+          let capacity = length (key_slots m)
+          let bytes = size (concrete_of K) (concrete_of V) capacity
+          let align = alignment (concrete_of K) (concrete_of V)
+          asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
+          have [ "pre" ] [ "block", "numbers" ] (first _)
+          (is_even, inside, facts, _) ← obtain "block" (block_out blocks K V m v)
+          let (is_start, is_capacity) = by_size x.K.decode x.V.decode asked.0 m inside asked.1.0
+          typed ← typing 0 refl
+          rewriting 0 refl (is_pointing declared typed)
+          _ ← naming_size _ _ G 1 "numbers" refl
+          rewriting_latest refl (ap a_usize is_start)
+          _ ← naming_size _ _ G 2 "numbers" refl
+          rewriting_latest refl (ap a_usize is_capacity)
+          assigning refl
+          assigning refl
+          any ← branching refl λ _. do
+            returning refl
+            leaving [] refl (plain_result G _ _ Value.unit λ _. tt)
+          keys ← sizing refl
+          values ← sizing refl
+          converting refl as_raw refl
+          assigning refl
+          _ ← sizing refl
+          let (is_after, in_space) = is_inside {K = K} {V = V} p (start_in m) inside facts
+          computing refl (usize_result (start_in m * size_of K) (omega only (is_after, in_space)))
+          computing refl (usize_difference p.address (start_in m * size_of K) (omega only is_after) in_space)
+          assigning refl
+          _ ← sizing refl
+          value ← sizing refl
+          _ ← aligning refl
+          _ ←
+              calling_at directly (to_block_size G B τ t suits used uses K V capacity value refl refl facts.is_small) []
+                "size" refl itself
+          (_, is_size, _, is_bytes) ← obtain "size" itself
+          rewriting_latest refl (is_size ∙ ap a_usize is_bytes)
+          _ ← aligning refl
+          _ ← aligning refl
+          _ ← calling_at directly (to_alignment G B τ t suits used uses K V refl) [] "align" refl itself
+          (_, is_number, _, is_align) ← obtain "align" itself
+          rewriting_latest refl (is_number ∙ ap a_usize is_align)
+          let q = base (concrete_of K) (concrete_of V) (start_in m) p
+          let f = alloc.alloc-deallocate_bytes-contract
+          _ ←
+              invoking τ t
+                (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) refl)
+                  (finding G B met))
+                (scalars [ ptr q, a_usize bytes, a_usize align ]) [ "block" ] "_" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1)
+                (as_memory (slots K keys) (slots V values) q capacity (key_slots m) (value_slots m) refl is_even
+                    (grind only any)
+                  ⨾ only_starred (and_scalar G _ (ptr q) (and_size G bytes (and_size G align itself)))
+                      λ _. asking_fallibly refl B.wanted tt)
+          returning refl
+          leaving [] refl (plain_result G _ _ _ λ _. tt)
 
-  -- ---- An empty block lends its slices from an address that suits them.
-
-  abbrev pub lent_from : (K V : Name) (capacity : ℕ) → Pointer → Pointer
-  lent_from K V capacity p =
-      record p { address = usable p.address capacity (alignment (concrete_of K) (concrete_of V)) }
-
-  abbrev pub IsLendable : (K V : Name) → Model → (p r : Pointer) → Type 0
-  IsLendable K V m p r =
-      IsBlock (concrete_of K) (concrete_of V) m r × IsAligned K V (base (concrete_of K) (concrete_of V) (start_in m) r)
-      × ((r ≡ p) ⊎ (length (key_slots m) ≡ 0))
-
-  pub is_lendable : {K V : Name} (m : Model) (p : Pointer)
-      → AreSlots K
-      → AreSlots V
-      → IsBlock (concrete_of K) (concrete_of V) m p
-      → IsLendable K V m p (lent_from K V (length (key_slots m)) p)
-  is_lendable {K} {V} m p keys values (is_even, inside, it, is_right) =
-      let (capacity, align) : ℕ × ℕ = (length (key_slots m), alignment (concrete_of K) (concrete_of V)) in
-      let address = usable p.address capacity align in
-      let cases : (((nowhere % align ≡ 0) ⊎ (0 < capacity)) × (p.address ≡ address))
-          ⊎ ((capacity ≡ 0) × (align ≡ address)) = grind only in
-      elim cases [
-        | inl (suits, same) ↦
-            subst (λ n. IsLendable K V m p (record p { address = n })) same
-              ((is_even, inside, it, is_right), it.aligned suits, inl refl)
-        | inr (empty, moved) ↦
-            let at_first : start_in m ≡ 0 = omega only (inside, empty) in
-            let skipped : start_in m * size_of K ≡ 0 = ap (λ n. n * size_of K) at_first ∙ omega only in
-            let positive = (alignment_bounds (alignment_of S.valid_target keys.laid.inner)).0 in
-            let key_fits = align_fits S.valid_target keys.laid.inner in
-            let value_fits = align_fits S.valid_target values.laid.inner in
-            let begins : align - start_in m * size_of K ≡ align = omega only skipped in
-            let suits = ap (λ n. n % align) begins ∙ mod_self align in
-            subst (λ n. IsLendable K V m p (record p { address = n })) moved
-              ((is_even, inside, record {
-                  is_small = it.is_small;
-                  is_near = it.is_near;
-                  not_null = omega only (skipped, positive);
-                  in_space = omega only (skipped, key_fits, value_fits, it.is_small);
-                  aligned = λ _. suits;
-                }, is_right),
-                suits, inr empty)
-      ]
-
-  -- No slots are anywhere.
-  pub elsewhere : (At : Pointer → List Model → Assertion)
-      → ((p q : Pointer) → At p [] ⊢ At q [])
-      → (p q : Pointer) (ms : List Model) → (p ≡ q) ⊎ (length ms ≡ 0)
-      → At p ms ⊢ At q ms
-  elsewhere At _ _ _ ms (inl same) = along (λ y. At y ms) same
-  elsewhere _ empty p q [] (inr _) = empty p q
-  elsewhere _ _ _ _ (_ ∷ _) (inr never) = absurd (grind only never)
-
-  abbrev pub AreAlike : (p q : Pointer) (count : ℕ) → Type 0
-  AreAlike p q count = ((p ≡ q) ⊎ (count ≡ 0)) × ((q ≡ p) ⊎ (count ≡ 0))
-
-  pub columns_move : (K V : Name) (m : Model) (p r : Pointer)
-      → length (value_slots m) ≡ length (key_slots m)
-      → (r ≡ p) ⊎ (length (key_slots m) ≡ 0)
-      → let keys = base (concrete_of K) (concrete_of V) (start_in m) in
-        let values = λ (y : Pointer). values_after (concrete_of K) (concrete_of V) (keys y) (length (key_slots m)) in
-        ((count : ℕ) → count ≡ length (key_slots m) → AreAlike (keys p) (keys r) count)
-        × ((count : ℕ) → count ≡ length (value_slots m) → AreAlike (values p) (values r) count)
-  columns_move K V m _ _ _ (inl same) =
-      let keys = base (concrete_of K) (concrete_of V) (start_in m) in
-      let values = λ (y : Pointer). values_after (concrete_of K) (concrete_of V) (keys y) (length (key_slots m)) in
-      (λ _ _. (inl (ap keys (sym same)), inl (ap keys same)), λ _ _. (inl (ap values (sym same)), inl (ap values same)))
-  columns_move _ _ _ _ _ is_even (inr empty) =
-      (λ _ is. (inr (is ∙ empty), inr (is ∙ empty)),
-        λ _ is. (inr (is ∙ is_even ∙ empty), inr (is ∙ is_even ∙ empty)))
+  pub collections-btree_map-block-impl-Drop-for-Block-K-V-drop-by_hand :
+      goals.collections-btree_map-block-impl-Drop-for-Block-K-V-drop
+  collections-btree_map-block-impl-Drop-for-Block-K-V-drop-by_hand G B x uses _ _ =
+      let used = goals.collections-btree_map-block-impl-Drop-for-Block-K-V-drop-uses in
+      let it = known_by G B.callees used uses in
+      let blocks = use_among G B.callees used uses contracts.collections-btree_map-block-Block-ownership refl in
+      let K = x.K.name in
+      let V = x.V.name in
+      implementing src.collections-btree_map-block-impl-Drop-for-Block-K-V-drop [ concrete_of K, concrete_of V ]
+        (goal_contract contracts.collections-btree_map-block-impl-Drop-for-Block-K-V-drop-contract none B x)
+        it refl refl
+        λ (a, _) _ _ _ _. do
+          let instance builtins = G.runtime.builtins
+          let pinned = never_pinned blocks (λ _. refl) (concrete_of (Block K V)) (arguments_of (Block K V))
+          _ ← obtain "pre" (first _ ⨾ first _ ⨾ pinned.unpin (left_of a.models) (pointer_of (first_value a.values)))
+          have [ "pre" ] [ "pre" ] (first _)
+          past_copies refl
+          returning refl
+          leaving [ "pre" ] refl (
+              choosing _ nil
+                (points_room _ _ _ ⨾ alone ⨾ mono itself (scalar_owned G Ty.unit Value.unit) ⨾ with_clause λ _. tt))

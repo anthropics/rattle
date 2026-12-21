@@ -1,21 +1,23 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a generic type may not live long enough
+ --> promised_items.rs:6:1
+  |
+6 | fn unbounded<'a, T>(_: &'a u8) -> impl DoubleEndedIterator<Item = &'a T> + 'a {
+  | ^
 
-//! A lifetime bound on a returned type doesn't excuse what its items borrow.
+error: a generic type may not live long enough
+ --> promised_items.rs:6:1
+  |
+6 | fn unbounded<'a, T>(_: &'a u8) -> impl DoubleEndedIterator<Item = &'a T> + 'a {
+  | ^
 
-fn unbounded<'a, T>(_: &'a u8) -> impl DoubleEndedIterator<Item = &'a T> + 'a {
-    std::iter::empty()
-}
+error: a borrowed value doesn't live long enough
+  --> promised_items.rs:19:5
+   |
+19 |     }
+   |     ^
+note: the borrow is at promised_items.rs:18:23
+   |
+18 |         last = kept(&[&value]).next_back();
+   |                       ^^^^^^
 
-fn kept<'a, 'b, T>(all: &'a [&'b T]) -> impl DoubleEndedIterator<Item = &'b T> + 'a {
-    all.iter().copied()
-}
-
-fn main() {
-    let last;
-    {
-        let value = 3;
-        last = kept(&[&value]).next_back();
-    }
-    println!("{last:?}");
-}
+found 3 errors

@@ -2,17 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rules {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Schemes {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
 
-abbrev pub link-rules-proved : goal.link-rules-proved-given {0}
-link-rules-proved = record {
+abbrev pub link-schemes-define : goal.link-schemes-define-given {0}
+link-schemes-define = record {
   loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+  loop-index = λ now. Unit;
+  loop-it-2 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-2-index. Unit;
+  loop-it-3 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-3-index. Unit;
+  loop-other = λ now. Unit;
 }
 
-abbrev pub link-rules-stated : goal.link-rules-stated-given {0}
-link-rules-stated = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub link-schemes-define_meaning : goal.link-schemes-define_meaning-given {0}
+link-schemes-define_meaning = record {
+  loop-marker =
+      λ now. loops.Counted now.marker-iterator-initial now.marker-iterator λ marker-index. Unit;
+  loop-marker-2 = λ now. Unit;
 }

@@ -1,326 +1,444 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same three, for the pages that a heap keeps.
+-- The same, for `size.rt` and `local.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Lent {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
+mod LocalCalls {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Steps.Fallible {𝓁} use asking_fallibly
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use and_scalar, nth_number, nth_pointer, only_starred
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use and_scalar, only_starred, with_plain
 use Rattle.core.specs.Lemmas.Written
-from Rattle.core.specs.Lemmas.Written use ghost_of
 use Rattle.heap.contracts {𝓁} as contracts
 use Rattle.heap.crate.contracts {𝓁} as private_contracts
-use Rattle.heap.crate.goals {𝓁} as goals
 from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use
-    Body, Call, Here, Lists, Spec, a_bool, a_pointer, a_size, any_in, any_out, arguments_read,
-    by_body, callee, calling, entered, giving, nothing_much, one_down, passing, starting_plain
+    Call, Here, Lists, a_bool, a_pointer, a_size, any_out, before, callee, calling, giving_out,
+    nothing_much, one_down, passing, plain_out, starred_out
 from Rattle.heap.crate.proofs.Calling.Ghosts use passing_ghost
-use Rattle.heap.crate.src
+from Rattle.heap.crate.proofs.Calling.Specs {𝓁} use
+    local_abandon, local_add_page, local_allocate, local_allocate_aligned, local_allocate_block,
+    local_allocate_generic, local_deallocate, local_deallocate_remote, local_empty_bin, local_end,
+    local_fill_segment, local_free_block, local_free_delayed, local_free_empty_pages,
+    local_free_page, local_move_from_full, local_move_to_full, local_new, local_queue_of,
+    local_retire, local_search, local_trim, size_bin_of, size_block_size, size_is_natural
 use Rattle.heap.specs as specs
+from Rattle.heap.specs.State use LocalType
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleDescriptions.Use {𝓁} use Use
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Formula {𝓁} use ftrue, ◌⋆◌
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_notes
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Formula {𝓁} use ◌⋆◌
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Place.Alignments use IsAlignment
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use a_usize, raw_pointer_type
-from RattleSep.Obtaining use learn
-from RattleSep.Statements.Scalars use usize_type
+from RattleOwnership.Values use IsPlace, a_usize
 from RattleSpecs.Accounts use Thread
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use drop_emp, itself, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use for_each_beside
 from RattleStatements.Goal {𝓁} use Budget
 from RattleStatements.Use {𝓁} use calls_function
+from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
-from std.Path use refl
+from std.Logic use Lift, ◌↔◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub lent_keep : (lent : Pointer) (page : Pointer) → Spec
-  lent_keep lent page =
-      giving a_bool
-        [ (raw_pointer_type, ptr lent), (raw_pointer_type, ptr page) ]
-        (specs.lent lent ⋆ specs.some_blank page 32)
-        λ result. specs.lent lent ⋆ specs.blank_unless result page 32
-
-  abbrev pub lent_take : (lent : Pointer) → Spec
-  lent_take lent =
-      giving a_pointer
-        [ (raw_pointer_type, ptr lent) ]
-        (specs.lent lent) λ result. specs.lent lent ⋆ specs.maybe_blank result 32
-
-  abbrev pub lent_borrow : (lent : Pointer) (start : ℕ) → Spec
-  lent_borrow lent start =
-      giving a_pointer
-        [ (raw_pointer_type, ptr lent), (usize_type, a_usize start) ]
-        (specs.lent lent) λ result. specs.lent lent ⋆ specs.maybe_blank result 32
-
-  abbrev pub lent_keep_medium : (lent : Pointer) (page : Pointer) → Spec
-  lent_keep_medium lent page =
-      giving a_bool
-        [ (raw_pointer_type, ptr lent), (raw_pointer_type, ptr page) ]
-        (specs.lent lent ⋆ specs.some_blank page 4)
-        λ result. specs.lent lent ⋆ specs.blank_unless result page 4
-
-  abbrev pub lent_take_medium : (lent : Pointer) → Spec
-  lent_take_medium lent =
-      giving a_pointer
-        [ (raw_pointer_type, ptr lent) ]
-        (specs.lent lent) λ result. specs.lent lent ⋆ specs.maybe_blank result 4
-
-  abbrev pub lent_borrow_medium : (lent : Pointer) (start : ℕ) → Spec
-  lent_borrow_medium lent start =
-      giving a_pointer
-        [ (raw_pointer_type, ptr lent), (usize_type, a_usize start) ]
-        (specs.lent lent) λ result. specs.lent lent ⋆ specs.maybe_blank result 4
-
-  abbrev pub lent_hand_back : (lent : Pointer) (most : ℕ) → Spec
-  lent_hand_back lent most =
-      giving nothing_much
-        [ (raw_pointer_type, ptr lent), (usize_type, a_usize most) ]
-        (specs.lent lent) λ _. specs.lent lent
-
-  abbrev pub lent_give_up : (page_count : ℕ) (page : Pointer) → Spec
-  lent_give_up page_count page =
-      giving nothing_much
-        [ (raw_pointer_type, ptr page) ]
-        (specs.some_blank page page_count) λ _. ftrue
-
   mod _ {uses : List Use} {B : Budget} {τ : Token} {t : Thread} (here : Here uses B t) where
-    pub to_lent_keep :
-        Lists uses (calls_function contracts.lent-keep-contract)
-        → (lent : Pointer) (page : Pointer)
-        → Call B τ t (callee contracts.lent-keep-contract) (lent_keep lent page)
-    to_lent_keep listed lent page =
-        calling here contracts.lent-keep-contract (record {}) listed
-          (passing tt (lent_keep lent page)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) (and_scalar here.basics _
-              (ptr page) itself))
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
-          (any_out here.basics a_bool)
+    pub to_size_bin_of :
+        Lists uses (calls_function contracts.size-bin_of-contract)
+        → (size : ℕ) → size ≤ specs.max_size
+        → Call B τ t (callee contracts.size-bin_of-contract) (size_bin_of size)
+    to_size_bin_of listed size h1 =
+        calling here contracts.size-bin_of-contract (record {}) listed
+          (passing tt (size_bin_of size)) (tt, refl) refl (one_down here)
+          ((and_scalar here.basics _ (a_usize size) itself)
+            ⨾ with_plain λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          λ _ typed.
+            plain_out here.basics a_size
+              (λ result.
+                Lift {0, 𝓁}
+                  (specs.IsBinFor size result × (size ≤ 1024 → specs.IsTightBin size result)))
+              typed λ x is holds. giving_out (size_bin_of size) (x, holds.lower.0, holds.lower.1) is
 
-    pub to_lent_take :
-        Lists uses (calls_function contracts.lent-take-contract)
-        → (lent : Pointer)
-        → Call B τ t (callee contracts.lent-take-contract) (lent_take lent)
-    to_lent_take listed lent =
-        calling here contracts.lent-take-contract (record {}) listed
-          (passing tt (lent_take lent)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) itself)
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+    pub to_size_block_size :
+        Lists uses (calls_function contracts.size-block_size-contract)
+        → (bin : ℕ) → bin < specs.full
+        → Call B τ t (callee contracts.size-block_size-contract) (size_block_size bin)
+    to_size_block_size listed bin h1 =
+        calling here contracts.size-block_size-contract (record {}) listed
+          (passing tt (size_block_size bin)) (tt, refl) refl (one_down here)
+          ((and_scalar here.basics _ (a_usize bin) itself)
+            ⨾ with_plain λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          λ _ typed.
+            plain_out here.basics a_size
+              (λ result.
+                Lift {0, 𝓁} (
+                  (result ≡ specs.bin_size bin)
+                  × specs.IsBlockSize result
+                  × result ≤ specs.max_size))
+              typed λ x is holds. giving_out (size_block_size bin) (x, holds.lower) is
+
+    pub to_size_is_natural :
+        Lists uses (calls_function contracts.size-is_natural-contract)
+        → (align : ℕ) → 0 < align
+        → Call B τ t (callee contracts.size-is_natural-contract) (size_is_natural align)
+    to_size_is_natural listed align h1 =
+        calling here contracts.size-is_natural-contract (record {}) listed
+          (passing tt (size_is_natural align)) (tt, refl) refl (one_down here)
+          ((and_scalar here.basics _ (a_usize align) itself)
+            ⨾ with_plain λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          λ _ typed.
+            plain_out here.basics a_bool
+              (λ result. Lift {0, 𝓁} ((result ≡ true) ↔ specs.IsNatural align)) typed
+              λ x is holds. giving_out (size_is_natural align) (x, holds.lower) is
+
+    pub to_local_new :
+        Lists uses (calls_function contracts.local-new-contract)
+        → Call B τ t (callee contracts.local-new-contract) (local_new)
+    to_local_new listed =
+        calling here contracts.local-new-contract (record {}) listed
+          (passing tt (local_new)) (tt, refl) refl (one_down here)
+          (only_starred itself
+            λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
           (any_out here.basics a_pointer)
 
-    pub to_lent_borrow :
-        Lists uses (calls_function contracts.lent-borrow-contract)
-        → (lent : Pointer) (start : ℕ)
-        → Call B τ t (callee contracts.lent-borrow-contract) (lent_borrow lent start)
-    to_lent_borrow listed lent start =
-        calling here contracts.lent-borrow-contract (record {}) listed
-          (passing tt (lent_borrow lent start)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) (and_scalar here.basics _
-              (a_usize start) itself))
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
-          (any_out here.basics a_pointer)
-
-    pub to_lent_keep_medium :
-        Lists uses (calls_function contracts.lent-keep_medium-contract)
-        → (lent : Pointer) (page : Pointer)
-        → Call B τ t (callee contracts.lent-keep_medium-contract) (lent_keep_medium lent page)
-    to_lent_keep_medium listed lent page =
-        calling here contracts.lent-keep_medium-contract (record {}) listed
-          (passing tt (lent_keep_medium lent page)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) (and_scalar here.basics _
-              (ptr page) itself))
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
-          (any_out here.basics a_bool)
-
-    pub to_lent_take_medium :
-        Lists uses (calls_function contracts.lent-take_medium-contract)
-        → (lent : Pointer)
-        → Call B τ t (callee contracts.lent-take_medium-contract) (lent_take_medium lent)
-    to_lent_take_medium listed lent =
-        calling here contracts.lent-take_medium-contract (record {}) listed
-          (passing tt (lent_take_medium lent)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) itself)
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
-          (any_out here.basics a_pointer)
-
-    pub to_lent_borrow_medium :
-        Lists uses (calls_function contracts.lent-borrow_medium-contract)
-        → (lent : Pointer) (start : ℕ)
-        → Call B τ t (callee contracts.lent-borrow_medium-contract) (lent_borrow_medium lent start)
-    to_lent_borrow_medium listed lent start =
-        calling here contracts.lent-borrow_medium-contract (record {}) listed
-          (passing tt (lent_borrow_medium lent start)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) (and_scalar here.basics _
-              (a_usize start) itself))
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
-          (any_out here.basics a_pointer)
-
-    pub to_lent_hand_back :
-        Lists uses (calls_function contracts.lent-hand_back-contract)
-        → (lent : Pointer) (most : ℕ)
-        → Call B τ t (callee contracts.lent-hand_back-contract) (lent_hand_back lent most)
-    to_lent_hand_back listed lent most =
-        calling here contracts.lent-hand_back-contract (record {}) listed
-          (passing tt (lent_hand_back lent most)) (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr lent) (and_scalar here.basics _
-              (a_usize most) itself))
-                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
-          (any_out here.basics nothing_much)
-
-    pub to_lent_give_up :
-        Lists uses (calls_function private_contracts.lent-give_up-contract)
-        → (page_count : ℕ) (page : Pointer)
-        → Call B τ t (callee private_contracts.lent-give_up-contract) (lent_give_up page_count page)
-    to_lent_give_up listed page_count page =
-        calling here private_contracts.lent-give_up-contract (record {}) listed
-          (passing_ghost (record { page_count = page_count }) (lent_give_up page_count page))
+    pub to_local_allocate :
+        Lists uses (calls_function contracts.local-allocate-contract)
+        → (h : specs.Local) (size align : ℕ) → IsAlignment align
+        → size + align ≤ specs.max_size
+        → Call B τ t
+            (callee contracts.local-allocate-contract)
+            (local_allocate h size align)
+    to_local_allocate listed h size align h1 h2 =
+        calling here contracts.local-allocate-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_allocate h size align))
           (tt, refl) refl (one_down here)
-          (only_starred (and_scalar here.basics _ (ptr page) itself)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) (
+                  and_scalar here.basics _ (a_usize size) (
+                    and_scalar here.basics _ (a_usize align)
+                      itself)))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ (h1, h2))
+          (any_out here.basics a_pointer)
+
+    pub to_local_allocate_aligned :
+        Lists uses (calls_function private_contracts.local-allocate_aligned-contract)
+        → (h : specs.Local) (size align : ℕ) → IsAlignment align
+        → size + align ≤ specs.max_size
+        → ¬ (specs.IsNatural align)
+        → Call B τ t
+            (callee private_contracts.local-allocate_aligned-contract)
+            (local_allocate_aligned h size align)
+    to_local_allocate_aligned listed h size align h1 h2 h3 =
+        calling here private_contracts.local-allocate_aligned-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_allocate_aligned h size align))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) (
+                  and_scalar here.basics _ (a_usize size) (
+                    and_scalar here.basics _ (a_usize align)
+                      itself)))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ (h1, h2, h3))
+          (any_out here.basics a_pointer)
+
+    pub to_local_allocate_block :
+        Lists uses (calls_function private_contracts.local-allocate_block-contract)
+        → (h : specs.Local) (size : ℕ) → size ≤ specs.max_size
+        → Call B τ t
+            (callee private_contracts.local-allocate_block-contract)
+            (local_allocate_block h size)
+    to_local_allocate_block listed h size h1 =
+        calling here private_contracts.local-allocate_block-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_allocate_block h size))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) (
+                  and_scalar here.basics _ (a_usize size)
+                    itself))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics a_pointer)
+
+    pub to_local_allocate_generic :
+        Lists uses (calls_function private_contracts.local-allocate_generic-contract)
+        → (h : specs.Local) (size bin : ℕ) → specs.IsBinFor size bin
+        → Call B τ t
+            (callee private_contracts.local-allocate_generic-contract)
+            (local_allocate_generic h size bin)
+    to_local_allocate_generic listed h size bin h1 =
+        calling here private_contracts.local-allocate_generic-contract (record {}) listed
+          (passing_ghost (record { h = h; size = size }) (local_allocate_generic h size bin))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) (
+                  and_scalar here.basics _ (a_usize bin)
+                    itself))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics a_pointer)
+
+    pub to_local_search :
+        Lists uses (calls_function contracts.local-finding-search-contract)
+        → (h : specs.Local) (size bin : ℕ) → specs.IsBinFor size bin
+        → Call B τ t (callee contracts.local-finding-search-contract) (local_search h size bin)
+    to_local_search listed h size bin h1 =
+        calling here contracts.local-finding-search-contract (record {}) listed
+          (passing_ghost (record { h = h; size = size }) (local_search h size bin))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                  (and_scalar here.basics _ (a_usize bin) itself))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics a_pointer)
+
+    pub to_local_add_page :
+        Lists uses (calls_function private_contracts.local-add_page-contract)
+        → (h : specs.Local) (bin : ℕ) (is_first : Bool) → bin < specs.full
+        → Call B τ t
+            (callee private_contracts.local-add_page-contract)
+            (local_add_page h bin is_first)
+    to_local_add_page listed h bin is_first h1 =
+        calling here private_contracts.local-add_page-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_add_page h bin is_first))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) (
+                  and_scalar here.basics _ (a_usize bin)
+                    (and_scalar here.basics _ (Value.bool is_first) itself)))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics a_pointer)
+
+    pub to_local_fill_segment :
+        Lists uses (calls_function private_contracts.local-fill_segment-contract)
+        → (h : specs.Local) (e : specs.Entry) (block_size : ℕ) (bin : ℕ)
+        → specs.used_pages e < e.segment.page_count
+        → specs.CanHold e.segment block_size
+        → specs.Holds bin block_size
+        → Call B τ t (callee private_contracts.local-fill_segment-contract)
+            (local_fill_segment h e block_size bin)
+    to_local_fill_segment listed h e block_size bin h1 h2 h3 =
+        calling here private_contracts.local-fill_segment-contract (record {}) listed
+          (passing_ghost (record { h = h; e = e }) (local_fill_segment h e block_size bin))
+          (tt, refl) refl (one_down here)
+          (before (refl, refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                (and_scalar here.basics _ (ptr (specs.header_of e.segment))
+                (and_scalar here.basics _ (a_usize block_size) (and_scalar here.basics _
+                (a_usize bin) itself))))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄
+                    (record { unnamed-1 = h1; unnamed-2 = (h2, h3) }))
+          (any_out here.basics a_pointer)
+
+    pub to_local_queue_of :
+        Lists uses (calls_function private_contracts.local-queue_of-contract)
+        → (h : specs.Local) (e : specs.Entry) → IsPlace LocalType (specs.local_at h)
+        → Call B τ t (callee private_contracts.local-queue_of-contract) (local_queue_of h e)
+    to_local_queue_of listed h e h1 =
+        calling here private_contracts.local-queue_of-contract (record {}) listed
+          (passing_ghost (record { h = h; e = e }) (local_queue_of h e))
+          (tt, refl) refl (one_down here)
+          (before ((refl, h1), refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                  (and_scalar here.basics _ (ptr (specs.header_of e.segment)) itself))
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          λ _ typed.
+            starred_out here.basics a_pointer (λ _. Unit {𝓁})
+              (λ result. mean (specs.fact (result ≡ specs.queue_for h e) ⋆ specs.segment e)) typed
+              λ _ is _.
+                for_each_beside _ _
+                  λ known. drop_emp ⨾ giving_out (local_queue_of h e) tt (is ∙ ap ptr known)
+
+    pub to_local_deallocate :
+        Lists uses (calls_function contracts.local-deallocate-contract)
+        → (h : specs.Local) (size : ℕ) (start : Pointer) (align : ℕ)
+        → Call B τ t
+            (callee contracts.local-deallocate-contract)
+            (local_deallocate h size start align)
+    to_local_deallocate listed h size start align =
+        calling here contracts.local-deallocate-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_deallocate h size start align))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) (
+                  and_scalar here.basics _ (ptr start) (
+                    and_scalar here.basics _ (a_usize size)
+                      (and_scalar here.basics _ (a_usize align) itself))))
                 λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
           (any_out here.basics nothing_much)
 
-  pub in_lent_keep :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-keep-uses B t) (τ : Token)
-          (lent : Pointer) (page : Pointer)
-        → Body here τ src.lent-keep (lent_keep lent page))
-      → goals.lent-keep
-  in_lent_keep body G B x uses _ _ =
-      starting_plain src.lent-keep contracts.lent-keep-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          let page = nth_pointer g.0.values 1
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ←
-              learn [ "arguments" ]
-                (arguments_read G [ a_pointer, a_pointer ] g.0.models g.0.values typed)
-          let here = entered goals.lent-keep-uses G uses allocates suits
-          by_body here τ src.lent-keep (lent_keep lent page) refl refl typed
-              are itself (any_in G a_bool)
-              (body B t here τ lent page)
+    pub to_local_deallocate_remote :
+        Lists uses (calls_function contracts.local-deallocate_remote-contract)
+        → (size align : ℕ) (start : Pointer)
+        → Call B τ t
+            (callee contracts.local-deallocate_remote-contract)
+            (local_deallocate_remote size align start)
+    to_local_deallocate_remote listed size align start =
+        calling here contracts.local-deallocate_remote-contract (record {}) listed
+          (passing_ghost (record { size = size; align = align })
+              (local_deallocate_remote size align start))
+          (tt, refl) refl (one_down here)
+          (only_starred (and_scalar here.basics _ (ptr start) itself)
+            λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_take :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-take-uses B t) (τ : Token)
-          (lent : Pointer)
-        → Body here τ src.lent-take (lent_take lent))
-      → goals.lent-take
-  in_lent_take body G B x uses _ _ =
-      starting_plain src.lent-take contracts.lent-take-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ← learn [ "arguments" ] (arguments_read G [ a_pointer ] g.0.models g.0.values typed)
-          let here = entered goals.lent-take-uses G uses allocates suits
-          by_body here τ src.lent-take (lent_take lent) refl refl typed
-              are itself (any_in G a_pointer)
-              (body B t here τ lent)
+    pub to_local_free_block :
+        Lists uses (calls_function private_contracts.local-free_block-contract)
+        → (h : specs.Local) (phase : specs.Phase) (p : specs.Page) (i : ℕ) (draining : ℕ)
+        → ¬ (specs.MayPark phase)
+        → Call B τ t (callee private_contracts.local-free_block-contract)
+            (local_free_block h phase p i draining)
+    to_local_free_block listed h phase p i draining h1 =
+        calling here private_contracts.local-free_block-contract (record {}) listed
+          (passing_ghost (record { h = h; phase = phase; p = p; i = i })
+              (local_free_block h phase p i draining))
+          (tt, refl) refl (one_down here)
+          (before (refl, refl)
+            ⨾ before (refl, refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                (and_scalar here.basics _ (ptr (specs.header_of p.segment))
+                (and_scalar here.basics _ (ptr (specs.page_at p)) (and_scalar here.basics _ (ptr
+                (specs.block_at p i)) (and_scalar here.basics _ (a_usize draining) itself)))))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_borrow :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-borrow-uses B t) (τ : Token)
-          (lent : Pointer) (start : ℕ)
-        → Body here τ src.lent-borrow (lent_borrow lent start))
-      → goals.lent-borrow
-  in_lent_borrow body G B x uses _ _ =
-      starting_plain src.lent-borrow contracts.lent-borrow-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          let start = nth_number g.0.models 1
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ←
-              learn [ "arguments" ]
-                (arguments_read G [ a_pointer, a_size ] g.0.models g.0.values typed)
-          let here = entered goals.lent-borrow-uses G uses allocates suits
-          by_body here τ src.lent-borrow (lent_borrow lent start) refl refl typed
-              are itself (any_in G a_pointer)
-              (body B t here τ lent start)
+    pub to_local_retire :
+        Lists uses (calls_function private_contracts.local-retire-contract)
+        → (h : specs.Local) (phase : specs.Phase) (p : specs.Page) (queue : ℕ)
+        → Call B τ t (callee private_contracts.local-retire-contract) (local_retire h phase p queue)
+    to_local_retire listed h phase p queue =
+        calling here private_contracts.local-retire-contract (record {}) listed
+          (passing_ghost (record { h = h; phase = phase; p = p; queue = queue })
+              (local_retire h phase p queue))
+          (tt, refl) refl (one_down here)
+          (before (refl, refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                  (and_scalar here.basics _ (ptr (specs.page_at p)) itself))
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_keep_medium :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-keep_medium-uses B t) (τ : Token)
-          (lent : Pointer) (page : Pointer)
-        → Body here τ src.lent-keep_medium (lent_keep_medium lent page))
-      → goals.lent-keep_medium
-  in_lent_keep_medium body G B x uses _ _ =
-      starting_plain src.lent-keep_medium contracts.lent-keep_medium-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          let page = nth_pointer g.0.values 1
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ←
-              learn [ "arguments" ]
-                (arguments_read G [ a_pointer, a_pointer ] g.0.models g.0.values typed)
-          let here = entered goals.lent-keep_medium-uses G uses allocates suits
-          by_body here τ src.lent-keep_medium (lent_keep_medium lent page) refl refl typed
-              are itself (any_in G a_bool)
-              (body B t here τ lent page)
+    pub to_local_free_delayed :
+        Lists uses (calls_function private_contracts.local-free_delayed-contract)
+        → (h : specs.Local) (phase : specs.Phase) → ¬ (specs.MayPark phase)
+        → Call B τ t
+            (callee private_contracts.local-free_delayed-contract)
+            (local_free_delayed h phase)
+    to_local_free_delayed listed h phase h1 =
+        calling here private_contracts.local-free_delayed-contract (record {}) listed
+          (passing_ghost (record { h = h; phase = phase }) (local_free_delayed h phase))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) itself)
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_take_medium :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-take_medium-uses B t) (τ : Token)
-          (lent : Pointer)
-        → Body here τ src.lent-take_medium (lent_take_medium lent))
-      → goals.lent-take_medium
-  in_lent_take_medium body G B x uses _ _ =
-      starting_plain src.lent-take_medium contracts.lent-take_medium-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ← learn [ "arguments" ] (arguments_read G [ a_pointer ] g.0.models g.0.values typed)
-          let here = entered goals.lent-take_medium-uses G uses allocates suits
-          by_body here τ src.lent-take_medium (lent_take_medium lent) refl refl typed
-              are itself (any_in G a_pointer)
-              (body B t here τ lent)
+    pub to_local_free_page :
+        Lists uses (calls_function private_contracts.local-free_page-contract)
+        → (h : specs.Local) (phase : specs.Phase) (p : specs.Page) (bin : ℕ) (at : specs.Spot)
+        → Call B τ t (callee private_contracts.local-free_page-contract)
+            (local_free_page h phase p bin at)
+    to_local_free_page listed h phase p bin at =
+        calling here private_contracts.local-free_page-contract (record {}) listed
+          (passing_ghost (record { h = h; phase = phase; p = p; bin = bin; at = at })
+              (local_free_page h phase p bin at))
+          (tt, refl) refl (one_down here)
+          (before (refl, refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                (and_scalar here.basics _ (ptr (specs.page_at p)) itself))
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_borrow_medium :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-borrow_medium-uses B t) (τ : Token)
-          (lent : Pointer) (start : ℕ)
-        → Body here τ src.lent-borrow_medium (lent_borrow_medium lent start))
-      → goals.lent-borrow_medium
-  in_lent_borrow_medium body G B x uses _ _ =
-      starting_plain src.lent-borrow_medium contracts.lent-borrow_medium-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          let start = nth_number g.0.models 1
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ←
-              learn [ "arguments" ]
-                (arguments_read G [ a_pointer, a_size ] g.0.models g.0.values typed)
-          let here = entered goals.lent-borrow_medium-uses G uses allocates suits
-          by_body here τ src.lent-borrow_medium (lent_borrow_medium lent start) refl refl typed
-              are itself (any_in G a_pointer)
-              (body B t here τ lent start)
+    pub to_local_move_to_full :
+        Lists uses (calls_function private_contracts.local-move_to_full-contract)
+        → (h : specs.Local) (p : specs.Page) (bin : ℕ) (at : specs.Spot)
+        → Call B τ t (callee private_contracts.local-move_to_full-contract)
+            (local_move_to_full h p bin at)
+    to_local_move_to_full listed h p bin at =
+        calling here private_contracts.local-move_to_full-contract (record {}) listed
+          (passing_ghost (record { h = h; p = p; bin = bin; at = at })
+              (local_move_to_full h p bin at))
+          (tt, refl) refl (one_down here)
+          (before (refl, refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                (and_scalar here.basics _ (ptr (specs.page_at p)) itself))
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_hand_back :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-hand_back-uses B t) (τ : Token)
-          (lent : Pointer) (most : ℕ)
-        → Body here τ src.lent-hand_back (lent_hand_back lent most))
-      → goals.lent-hand_back
-  in_lent_hand_back body G B x uses _ _ =
-      starting_plain src.lent-hand_back contracts.lent-hand_back-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let lent = nth_pointer g.0.values 0
-          let most = nth_number g.0.models 1
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ←
-              learn [ "arguments" ]
-                (arguments_read G [ a_pointer, a_size ] g.0.models g.0.values typed)
-          let here = entered goals.lent-hand_back-uses G uses allocates suits
-          by_body here τ src.lent-hand_back (lent_hand_back lent most) refl refl typed
-              are itself (any_in G nothing_much)
-              (body B t here τ lent most)
+    pub to_local_move_from_full :
+        Lists uses (calls_function private_contracts.local-move_from_full-contract)
+        → (h : specs.Local) (phase : specs.Phase) (p : specs.Page) (at : specs.Spot)
+        → Call B τ t (callee private_contracts.local-move_from_full-contract)
+            (local_move_from_full h phase p at)
+    to_local_move_from_full listed h phase p at =
+        calling here private_contracts.local-move_from_full-contract (record {}) listed
+          (passing_ghost (record { h = h; phase = phase; p = p; at = at })
+              (local_move_from_full h phase p at))
+          (tt, refl) refl (one_down here)
+          (before (refl, refl)
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                (and_scalar here.basics _ (ptr (specs.page_at p)) itself))
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
 
-  pub in_lent_give_up :
-      ((B : Budget) (t : Thread) (here : Here goals.lent-give_up-uses B t) (τ : Token)
-          (page_count : ℕ) (page : Pointer)
-        → Body here τ src.lent-give_up (lent_give_up page_count page))
-      → goals.lent-give_up
-  in_lent_give_up body G B x uses _ _ =
-      starting_plain src.lent-give_up private_contracts.lent-give_up-contract B x refl
-        λ allocates g τ t _ suits typed. do
-          let page_count = (ghost_of g.0).page_count
-          let page = nth_pointer g.0.values 0
-          have [ "pre" ] [ "arguments", "requires", "pre" ] itself
-          are ← learn [ "arguments" ] (arguments_read G [ a_pointer ] g.0.models g.0.values typed)
-          let here = entered goals.lent-give_up-uses G uses allocates suits
-          by_body here τ src.lent-give_up (lent_give_up page_count page) refl refl typed
-              are itself (any_in G nothing_much)
-              (body B t here τ page_count page)
+    pub to_local_free_empty_pages :
+        Lists uses (calls_function private_contracts.local-free_empty_pages-contract)
+        → (h : specs.Local) (keeps_last : Bool)
+        → Call B τ t
+            (callee private_contracts.local-free_empty_pages-contract)
+            (local_free_empty_pages h keeps_last)
+    to_local_free_empty_pages listed h keeps_last =
+        calling here private_contracts.local-free_empty_pages-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_free_empty_pages h keeps_last))
+          (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                  (and_scalar here.basics _ (Value.bool keeps_last) itself))
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics a_size)
+
+    pub to_local_trim :
+        Lists uses (calls_function contracts.local-trim-contract)
+        → (h : specs.Local) → Call B τ t (callee contracts.local-trim-contract) (local_trim h)
+    to_local_trim listed h =
+        calling here contracts.local-trim-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_trim h)) (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) itself)
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
+
+    pub to_local_end :
+        Lists uses (calls_function contracts.local-ending-end-contract)
+        → (h : specs.Local)
+        → Call B τ t (callee contracts.local-ending-end-contract) (local_end h)
+    to_local_end listed h =
+        calling here contracts.local-ending-end-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_end h)) (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h)) itself)
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)
+
+    pub to_local_empty_bin :
+        Lists uses (calls_function private_contracts.local-ending-empty_bin-contract)
+        → (h : specs.Local) (bin : ℕ)
+        → bin < specs.full
+        → Call B τ t (callee private_contracts.local-ending-empty_bin-contract)
+            (local_empty_bin h bin)
+    to_local_empty_bin listed h bin h1 =
+        calling here private_contracts.local-ending-empty_bin-contract (record {}) listed
+          (passing_ghost (record { h = h }) (local_empty_bin h bin)) (tt, refl) refl (one_down here)
+          (before refl
+            ⨾ only_starred (and_scalar here.basics _ (ptr (specs.local_at h))
+                (and_scalar here.basics _ (a_usize bin) itself))
+                λ _. Written.asking_fallibly refl B.wanted ⦃free = here.allocates⦄ h1)
+          (any_out here.basics nothing_much)
+
+    pub to_local_abandon :
+        Lists uses (calls_function private_contracts.local-ending-abandon-contract)
+        → (members : List specs.Entry) (first : Pointer)
+        → Call B τ t (callee private_contracts.local-ending-abandon-contract)
+            (local_abandon members first)
+    to_local_abandon listed members first =
+        calling here private_contracts.local-ending-abandon-contract (record {}) listed
+          (passing_ghost (record { members = members }) (local_abandon members first))
+          (tt, refl) refl (one_down here)
+          (only_starred (and_scalar here.basics _ (ptr first) itself)
+                λ _. asking_fallibly refl B.wanted ⦃free = here.allocates⦄ tt)
+          (any_out here.basics nothing_much)

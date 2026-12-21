@@ -1,18 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-const UNSIGNED: (u8, u8) = (9u8.strict_add_signed(-4), 9u8.strict_sub_signed(-4));
-const SIGNED: (i8, i8) = ((-9i8).strict_add_unsigned(4), (-9i8).strict_sub_unsigned(4));
-
-macro_rules! show_each {
-    ($($U:ident $I:ident,)*) => {$(
-        println!("{} {}", $U::strict_add_signed($U::MAX - 1, 1), $U::strict_add_signed($U::MAX / 2 + 1, $I::MIN));
-        println!("{} {}", $U::strict_sub_signed($U::MAX / 2, $I::MIN), $U::strict_sub_signed(1, 1));
-        println!("{} {}", $I::MIN.strict_add_unsigned($U::MAX), $I::MAX.strict_sub_unsigned($U::MAX));
-    )*};
-}
-
-fn main() {
-    println!("{UNSIGNED:?} {SIGNED:?}");
-    show_each!(u8 i8, u16 i16, u32 i32, u64 i64, u128 i128, usize isize,);
-}
+(5, 13) (-5, -13)
+255 0
+255 0
+127 -128
+65535 0
+65535 0
+32767 -32768
+4294967295 0
+4294967295 0
+2147483647 -2147483648
+18446744073709551615 0
+18446744073709551615 0
+9223372036854775807 -9223372036854775808
+340282366920938463463374607431768211455 0
+340282366920938463463374607431768211455 0
+170141183460469231731687303715884105727 -170141183460469231731687303715884105728
+18446744073709551615 0
+18446744073709551615 0
+9223372036854775807 -9223372036854775808

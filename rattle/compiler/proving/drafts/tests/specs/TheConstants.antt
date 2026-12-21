@@ -1,11 +1,12 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from std.List use List, [], ◌∷◌
+//! Drafts are written in order, and at any depth. A name goes to one binder or to none.
 
-abbrev pub tests-FAILS : ℕ
-tests-FAILS = 0
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
 
-abbrev pub tests-DEPTH : ℕ
-tests-DEPTH = 1000000
+#[cfg(test)]
+mod naming;
+#[cfg(test)]
+mod tests;

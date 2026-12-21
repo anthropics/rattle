@@ -1,25 +1,41 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A place an operator section leaves open is not text: nothing is written there but the place of a
--- binder. So where the operator expects a partial type whose cofibration can never hold, nothing
--- of the user's is passed over, and no note is given, in whichever order its places come
--- (docs/kernel/cubical.md "Dead positions", "Surface text"; that there is no note:
--- `text_that_some_visit_elaborates_gets_no_note`, crates/antt-elab/src/tests/elab.rs).
+-- A section of an operator whose open place is a dimension or a cofibration, or lies past a face.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 6 ◌⟨◌⟩◌
-abbrev ◌⟨◌⟩◌ : ℕ → ([ 0 = 0 ] → ℕ) → ([ 0 = 1 ] → [ ]) → ℕ
-n ⟨ u ⟩ v = n
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
 
-infixl 6 ◌⟪◌⟫◌
-abbrev ◌⟪◌⟫◌ : ℕ → ([ 0 = 1 ] → [ ]) → ([ 0 = 0 ] → ℕ) → ℕ
-n ⟪ u ⟫ v = n
+abbrev ◌at◌ : ((i : 𝕀) → ℕ [ ]) → 𝕀 → ℕ
+◌at◌ p i = p i
 
-abbrev liveThenDead : ℕ → ℕ → ℕ
-liveThenDead = (zero ⟨◌⟩◌)
+infix 5 ◌at◌
+abbrev ◌on◌ : (𝔽 → ℕ) → 𝔽 → ℕ
+◌on◌ p φ = p φ
 
-abbrev deadThenLive : ℕ → ℕ → ℕ
-deadThenLive = (zero ⟪◌⟫◌)
+infix 5 ◌on◌
+t1 : (p : (i : 𝕀) → ℕ [ ]) → Eq ((p at◌) 1) (p 1)
+t1 p = rf
+
+t2 : (p : 𝔽 → ℕ) (φ : 𝔽) → Eq ((p on◌) φ) (p φ)
+t2 p φ = rf
+
+t3 : (p : (i : 𝕀) → ℕ [ ]) (j : 𝕀) → Eq (let f = (p at◌) in f j) (p j)
+t3 p j = rf
+
+infix 5 ◌⊞◌∣◌
+abbrev ◌⊞◌∣◌ : (h : 𝕀 → 𝔽 → ℕ) → 𝕀 → 𝔽 → ℕ
+◌⊞◌∣◌ h i φ = h i φ
+
+t4 : (h : 𝕀 → 𝔽 → ℕ) (j : 𝕀) (ψ : 𝔽) → Eq (let f = (h ⊞◌∣◌) in f j ψ) (h j ψ)
+t4 h j ψ = rf
+
+infix 5 ◌⊡◌
+abbrev ◌⊡◌ : (i : 𝕀) → [ i = 0 ] → (ℕ → ℕ) → ℕ
+◌⊡◌ i g = g zero
+
+t5 : (g : ℕ → ℕ) → Eq ((0 ⊡◌) g) (g zero)
+t5 g = rf

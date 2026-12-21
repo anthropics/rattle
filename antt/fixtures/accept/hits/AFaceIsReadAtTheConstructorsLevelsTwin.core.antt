@@ -7,14 +7,11 @@ data N : Type 0 where
   z : N
   s : N → N
 
-axiom g {a} : N
+axiom P : N → Type 0
 
-data D {a} : Type 0 where
+axiom p : Path N z z
+
+data D : Type 0 where
   c : N → D
-  q : (i : 𝕀) → D [i = 0 ↦ c (g {a})]
-
-f {a} : (i : 𝕀) → D {a}
-f = λ (i : 𝕀). q {a} i
-
-t : Path (D {1}) (f {1} 0) (c (g {1}))
-t = ⟨i⟩ c (g {1})
+  q : (i : 𝕀) → D [i = 0 ↦ c (p @ i)]
+  d : (n : N) → P n → D

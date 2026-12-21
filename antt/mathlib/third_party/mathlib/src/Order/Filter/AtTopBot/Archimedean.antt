@@ -1,487 +1,982 @@
--- Copyright (c) 2019 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Yury Kudryashov
+-- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov, Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # `at_top` filter and archimedean (semi)rings/fields
+-- # Basic results on `at_top` and `at_bot` filters
 --
--- In this file we prove that for a linear ordered archimedean semiring `R` and a function
--- `f : α → ℕ`, the function `λ a. ℕ↑ (f a)` from `α` to `R` tends to `at_top` along a filter `l` if
--- and only if so does `f`. We also prove that the canonical map from `ℕ` to `R` tends to `at_top`
--- along `at_top`, as well as version of these two results for `ℤ` (and a ring `R`) and `ℚ` (and a
--- field `R`).
+-- In this file we prove many lemmas like “if f → +∞, then f ± c → +∞”.
 
-from mathlib.Algebra.Arithmetic.Rat use has_nat_cast, has_neg, ℚ
-use mathlib.Algebra.Group.Defs.AddGroup
-use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
-use mathlib.Algebra.Group.Semigroup as GroupSemigroup
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.Archimedean.Basic use is_codirected_order
-from mathlib.Algebra.Order.Archimedean.Defs use Archimedean, exists_Int-le, exists_Nat-ge
-use mathlib.Algebra.Order.Archimedean.Defs.Archimedean
-from mathlib.Algebra.Order.Group.Basic use zsmul-le-zsmul_left
-from mathlib.Algebra.Order.Group.OrderIso use neg-le
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.Pow use nsmul-le-nsmul_left
-use mathlib.Algebra.Order.Ring.Defs as OrderRing
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-preorder
-from mathlib.Basic.Countable.Basic use Int-countable, SetCoe-countable
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.PNat.Defs use PNat-linear_order
-from mathlib.Data.PNat.Notation use PNat, PNat-coded, ℕ+
-from mathlib.Instances.Parts.Data use
-    add_groups, basics, cancel_orders, integers, lattices, naturals, ordered_rings
-from mathlib.Order.Directed use IsDirectedOrder
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero,
-    CommSemiring-to_semiring, Distrib-to_mul, DivisionRing-to_rat_cast, DivisionRing-to_ring, Field,
-    Field-to_division_ring, Field-to_semifield, HasDistribNeg-to_involutive_neg, Int-add_comm_group,
-    InvolutiveNeg-to_neg, IsOrderedAddMonoid, IsOrderedCancelAddMonoid,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, MulZeroOneClass-to_mul_one_class, NSMul-to_smul,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocRing-to_add_comm_group_with_one,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, ZSMul-to_smul,
-    Zero-nonempty, add_left_mono, distrib_of_semiring, le-sub_iff_add-le, mul-le-mul_of_nonneg_left,
-    mul-le-mul_of_nonneg_right, mul-neg, mul-one, mul_assoc, mul_zero_one_class_of_semiring,
-    nat_cast-zsmul, neg-mul, neg-nsmul, neg-pos, neg-zsmul, nsmul-eq-mul, nsmul-eq-mul', one-mul,
-    sub-add_cancel, sub-eq-add-neg, zsmul-neg', ℕ↑, ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.Int use has_le as Int-has_le, has_nat_cast as Int-has_nat_cast, ↑ℤ◌
+use mathlib.Algebra.Arithmetic.IntOrder as Int
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
+    has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Basic.Unique use Unique-subsingleton
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Core use gt_iff_lt
+use mathlib.Core.Core.Subsingleton
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Core.Prelude use Nat-inhabited, nonempty_of_inhabited, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Data.Nat.Basic use Nat-partial_order, Nat-preorder
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, set_of, ◌''◌
+from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.Order.Basic use Subtype-preorder
+from mathlib.Order.Bounds.Defs use
+    BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, lower_bounds, upper_bounds
+from mathlib.Order.CompleteBooleanAlgebra use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order
+from mathlib.Order.Defs.Lattice use
+    DistribLattice-to_lattice, Lattice-to_semilattice_sup, SemilatticeInf, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup, SemilatticeSup-to_max,
+    SemilatticeSup-to_partial_order, le-inf_iff, sup-le_iff
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, Preorder, ge_antisymm, ge_of_eq, ge_trans, le_antisymm, le_of_eq, le_of_eqᵖ,
+    le_of_lt, le_refl, le_rfl, le_trans, lt_of_le_of_lt, lt_of_le_of_lt', lt_of_lt_of_le,
+    lt_of_lt_of_le', not-le_of_gt
+from mathlib.Order.Directed use
+    IsCodirectedOrder, IsDirected, IsDirectedOrder, OrderDual-is_directed_le,
+    SemilatticeSup-is_directed_order, exists_ge-ge, exists_le-le
+use mathlib.Order.Directed.IsDirected
+from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
+from mathlib.Order.Filter.Basic use Filter-unique
+from mathlib.Order.Filter.Defs use
+    Eventuallyᵖ, Filter, Filter-coded, Filter-has_inf, Filter-has_membership, Filter-inf_set,
+    Filter-partial_order, NeBot, Tendsto, Tendstoᵖ, ∀ᶠ, ∀ᶠᵖ, ∃ᶠ, 𝓟◌
+from mathlib.Order.Lattice use Int-lattice, Nat-distrib_lattice
+from mathlib.Order.Max use
+    NoMaxOrder, NoMinOrder, exists_gt, exists_lt, no_bot_order_of_no_min_order,
+    no_top_order_of_no_max_order
+from mathlib.Order.Monotone.Defs use Antitone, Antitoneᵖ, Monotone, Monotoneᵖ, StrictMono
+use mathlib.Order.Monotone.Defs.Antitone
+from mathlib.Order.Nat use Nat-no_max_order
+from mathlib.Order.OrderDual use OrderDual, OrderDual-preorder
+from mathlib.Order.SetNotation use ⨅◌
 from mathlib.Prelude.Base use
-    Coded, dec, fun_ext, in_true, logic, obtain, subst, Ω, ℕ, ℤ, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌,
-    ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌
-from mathlib.Prelude.Basic use
-    LinearOrder, Monotoneᵖ, PartialOrder, SemilatticeInf-to_partial_order, le-max_left,
-    le-max_right, le_of_lt, le_trans, nonempty_of_inhabited
-from mathlib.Prelude.Topology use Filter, Tendsto, at_bot, at_top, ∀ᶠ
+    Coded, El, Mere, Nonempty, Nonemptyᵖ, Subtype, dec, enc, eqv, fun_ext, in_all₃, in_and, in_eq,
+    in_ex, in_exists, in_true, nonempty_elim, obtain, of_true, or_elim, out_and, prf, propext, refl,
+    subst, suc, sym, unbox, zero, Π_congr, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∃ᵖ_intro, ∥∥₁_map, ⊤ᵖ, -◌, ↥◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌≥◌, ◌⊓◌, ◌⊔◌, ◌⬝◌
 from mathlib.Solve.Omega use nat_arith
+from mathlib.Tactic.Lift use Int-can_lift
+use mathlib.Tactic.Lift.CanLift
 use std.Logic.Iff
 pub mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-  pub from mathlib.Order.Filter.Map.Eventually use comap
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use
+      ge-at_top, gt-at_top, le-at_bot, lt-at_bot
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists, frequently, mono
 
 pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_bot-basis, map-at_top-eq_of_gc
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Filter use
-      comap-embedding-at_bot, comap-embedding-at_top
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasAntitoneBasis
-  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
-      HasCountableBasis, IsCountablyGenerated
-  pub from mathlib.Order.Filter.Defs.Filter use comap, map
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use
+      HasAntitoneBasis, HasBasis, inf-NeBot_iff_Frequently_left
+  pub from mathlib.Order.Filter.Basic.Filter use
+      Nonempty-of_NeBot, eventually_and, le-principal_iff, unique
+  pub from mathlib.Order.Filter.Defs.Filter use comap, mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.Map.Filter use comap-map, comap-principal, mem-map
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
 
   pub mod HasAntitoneBasis where
-    pub from mathlib.Order.Filter.AtTopBot.Basic.Filter.HasAntitoneBasis use at_top, comp_mono
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasAntitoneBasis use to_has_basis
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasAntitoneBasis use
+        antitone, i_inf-principal, mk, to_has_basis
 
   pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use to_HasBasis
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
+        Frequently-iff, NeBot-iff, eq-i_inf, ge_iff, map, mem_iff, to_HasBasis
 
-  pub mod HasCountableBasis where
-    pub from mathlib.Order.Filter.CountablyGenerated.Filter.HasCountableBasis use
-        is_countably_generated, mk
+pub mod Frequently where
+  pub from mathlib.Order.Filter.Map.Frequently use map
 
-pub mod Int where
-  pub from mathlib.Algebra.Order.Group.Int.Int use is_ordered_add_monoid
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
-
-mod IsOrderedAddMonoid where
-  pub from mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid use to_is_ordered_cancel_add_monoid
-  pub from mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid use
-      to_add_left_mono, to_add_right_mono
-
-mod Monotone where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Monotone use Tendsto-at_top-at_top
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
+pub mod Monotone where
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Monotone use
+      Tendsto-at_bot-at_bot, Tendsto-at_top-at_top
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
 
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, mono_cast
-  unfoldable pub from mathlib.Data.PNat.Defs.Nat use succ_pnat
+  pub from mathlib.Algebra.Arithmetic.Nat use add-le-add_right, sub-add_cancel, sub-le-sub_right
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-eq_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      add-sub_cancel_right, div-le-div_right, div-le_iff_le-mul-add-pred, le-sub_iff_add-le,
+      mul-add-div, sub-le_iff_le-add
+  pub from mathlib.Core.Core.Nat use add-zero
+  pub from mathlib.Order.Monotone.Basic.Nat use exists_StrictMono_subsequence
 
-pub mod PNat where
-  unfoldable pub from mathlib.Data.PNat.Notation.PNat use val
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod Rat where
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-nat_cast, cast-neg
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le
+mod OrderDual where
+  pub from mathlib.Order.Directed.OrderDual use is_directed_le
+  pub from mathlib.Order.OrderDual.OrderDual use preorder
 
 mod Set where
-  pub from mathlib.Data.Set.Countable.Set use to_Countable
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioi
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range, range
+  pub from mathlib.Order.Interval.Set.Basic.Set use
+      Iio-subset-Iic_self, Iio-subset-Iio, Ioi-subset-Ici_self, Ioi-subset-Ioi
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iic, mem-Iio, mem-Ioi
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Iio, Ioi
+
+  pub mod Ici where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use subset-Ici, subset-Ioi
 
   pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
+    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic, subset-Iio
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ici, iic
 
   pub mod Subset where
     pub from mathlib.Data.Set.Basic.Set.Subset use rfl
 
+mod StrictMono where
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.StrictMono use Tendsto-at_top
+  pub from mathlib.Order.Monotone.Basic.StrictMono use Nat_of_lt-succ
+  pub from mathlib.Order.Monotone.Defs.StrictMono use monotone
+
+mod Subtype where
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+  pub from mathlib.Order.Basic.Subtype use coe-le-coe
+  pub from mathlib.Order.Monotone.Defs.Subtype use mono_coe
+
 pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use comp-val-Ioi-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot_iff, neg-at_top_iff
   pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use
-      at_top, at_top-at_top_of_Monotone, at_top-embedding
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comap_iff, eventually, id
+      Eventually-ge-at_top, at_bot, at_top, at_top_mono
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use
+      comap_iff, comp, def, eventually, i_inf, id, iff_comap, map'_iff
 
 mod Root where
-  pub from mathlib.Prelude.Topology use at_top
-
-pub mod Nat where
-  pub comap-cast-at_top {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄
-      → Filter.comap (ℕ↑ {R = R}) at_top ≡ at_top
-  comap-cast-at_top = Filter.comap-embedding-at_top (λ _ _. cast-le) exists_Nat-ge
-
-pub mod Tendsto where
-  pub nat_cast-at_top_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ {f : α → ℕ}
-      {l : Filter α}
-      → Tendsto (λ n. ℕ↑ (f n)) l (Root.at_top {α = R}) ↔ Tendsto f l Root.at_top
-  nat_cast-at_top_iff = at_top-embedding (λ _ _. Nat.cast-le) exists_Nat-ge
-
-pub mod PNat where
-  pub Tendsto-comp-val_iff {ℓ} : {β : Type ℓ} ⦃cβ : Coded β⦄ {f : ℕ → β} {l : Filter β}
-      → Tendsto (λ (x : ℕ+). f (val x)) at_top l ↔ Tendsto f at_top l
-  unfolding PNat val Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tendsto-comp-val_iff = Tendsto.comp-val-Ioi-at_top
-
-pub mod Tendsto where
-  pub nat_cast-at_top-at_top {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
-      ⦃arcR : Archimedean R⦄
-      → Tendsto (ℕ↑ {R = R}) Root.at_top Root.at_top
-  nat_cast-at_top-at_top {R} =
-      let exists_Nat-ge = exists_Nat-ge {R = R} in
-      search (Monotone.Tendsto-at_top-at_top, Nat.mono_cast {α = R}, exists_Nat-ge)
-
-  pub PNat-val-at_top-at_top : Tendsto PNat.val Root.at_top Root.at_top
-  unfolding Monotoneᵖ Nat.succ_pnat PNat.val ◌≤ᵖ◌
-  PNat-val-at_top-at_top =
-      at_top-at_top_of_Monotone (Monotone.fold {β = ℕ+} {f = λ x. (PNat.val x, x.1)} λ a b h. h)
-        λ a. ∣ (Nat.succ_pnat a, Nat.le-succ a) ∣₁
-
-pub mod Eventually where
-  pub nat_cast-at_top {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
-      ⦃arcR : Archimedean R⦄ {p : R → Ω} (h : ∀ᶠ at_top p)
-      → ∀ᶠ at_top λ (n : ℕ). p (ℕ↑ n)
-  nat_cast-at_top h = Tendsto.eventually Tendsto.nat_cast-at_top-at_top h
-
-pub mod Int where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ where
-    pub comap-cast-at_top : Filter.comap (ℤ↑ {R = R}) at_top ≡ at_top
-    comap-cast-at_top =
-        Filter.comap-embedding-at_top
-          (λ _ _.
-            cast-le
-              ⦃almR = IsOrderedAddMonoid.to_add_left_mono
-                ⦃oamα = IsOrderedRing-to_is_ordered_add_monoid⦄⦄
-              ⦃h = NeZero.one⦄)
-          λ r. obtain (exists_Nat-ge r) λ n hn. ∣ (↑ℤ n, rw (cast-nat_cast n) hn) ∣₁
-
-    pub comap-cast-at_bot : Filter.comap (ℤ↑ {R = R}) at_bot ≡ at_bot
-    comap-cast-at_bot =
-        let l = IsOrderedRing-to_is_ordered_add_monoid in
-        let a = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = l⦄ in
-        Filter.comap-embedding-at_bot (λ _ _. cast-le ⦃almR = a⦄ ⦃h = NeZero.one⦄)
-          λ r. obtain (exists_Nat-ge (- r)) λ n hn. ∣ (- ↑ℤ n,
-            rw (cast-neg, cast-nat_cast n)
-              ((neg-le ⦃almα = a⦄ ⦃armα = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = l⦄⦄).1
-                hn)) ∣₁
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ {f : α → ℤ}
-      {l : Filter α} where
-    pub int_cast-at_top_iff :
-        Tendsto (λ n. ℤ↑ (f n)) l (Root.at_top {α = R}) ↔ Tendsto f l Root.at_top
-    int_cast-at_top_iff = rw (← Int.comap-cast-at_top {R = R}) (Iff.symm comap_iff)
-
-    pub int_cast-at_bot_iff : Tendsto (λ n. ℤ↑ (f n)) l (at_bot {α = R}) ↔ Tendsto f l at_bot
-    int_cast-at_bot_iff = rw (← Int.comap-cast-at_bot {R = R}) (Iff.symm comap_iff)
-
-  pub int_cast-at_top-at_top {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
-      ⦃arcR : Archimedean R⦄
-      → Tendsto (ℤ↑ {R = R}) Root.at_top Root.at_top
-  int_cast-at_top-at_top = int_cast-at_top_iff.1 id
-
-pub mod Eventually where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ {p : R → Ω} where
-    pub int_cast-at_top : (h : ∀ᶠ at_top p) → ∀ᶠ at_top λ (n : ℤ). p (ℤ↑ n)
-    int_cast-at_top h = rw (← Int.comap-cast-at_top {R = R}) (comap h ℤ↑)
-
-    pub int_cast-at_bot : (h : ∀ᶠ at_bot p) → ∀ᶠ at_bot λ (n : ℤ). p (ℤ↑ n)
-    int_cast-at_bot h = rw (← Int.comap-cast-at_bot {R = R}) (comap h ℤ↑)
-
-pub mod Rat where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ where
-    pub comap-cast-at_top : Filter.comap (ℚ↑ {R = R}) at_top ≡ at_top
-    comap-cast-at_top =
-        Filter.comap-embedding-at_top (λ _ _. cast-le)
-          λ r. obtain (exists_Nat-ge r) λ n hn. ∣ (ℕ↑ n, rw (cast-nat_cast n) hn) ∣₁
-
-    pub comap-cast-at_bot : Filter.comap (ℚ↑ {R = R}) at_bot ≡ at_bot
-    comap-cast-at_bot =
-        let l = IsOrderedRing-to_is_ordered_add_monoid in
-        Filter.comap-embedding-at_bot (λ _ _. cast-le)
-          λ r. obtain (exists_Nat-ge (- r)) λ n hn. ∣ (- ℕ↑ n,
-            rw (cast-neg, cast-nat_cast n)
-              ((neg-le ⦃almα = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = l⦄⦄
-                  ⦃armα = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = l⦄⦄).1
-                hn)) ∣₁
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄
-      ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ {f : α → ℚ}
-      {l : Filter α} where
-    pub rat_cast-at_top_iff :
-        Tendsto (λ n. ℚ↑ (f n)) l (Root.at_top {α = R}) ↔ Tendsto f l Root.at_top
-    rat_cast-at_top_iff = rw (← Rat.comap-cast-at_top {R = R}) (Iff.symm comap_iff)
-
-    pub rat_cast-at_bot_iff : Tendsto (λ n. ℚ↑ (f n)) l (at_bot {α = R}) ↔ Tendsto f l at_bot
-    rat_cast-at_bot_iff = rw (← Rat.comap-cast-at_bot {R = R}) (Iff.symm comap_iff)
-
-pub mod Eventually where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃arcR : Archimedean R⦄ {p : R → Ω} where
-    pub rat_cast-at_top : (h : ∀ᶠ at_top p) → ∀ᶠ at_top λ (n : ℚ). p (ℚ↑ n)
-    rat_cast-at_top h = rw (← Rat.comap-cast-at_top {R = R}) (comap h ℚ↑)
-
-    pub rat_cast-at_bot : (h : ∀ᶠ at_bot p) → ∀ᶠ at_bot λ (n : ℚ). p (ℚ↑ n)
-    rat_cast-at_bot h = rw (← Rat.comap-cast-at_bot {R = R}) (comap h ℚ↑)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  mod _ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃arcR : Archimedean R⦄ where
-    pub at_top-HasAntitoneBasis_of_Archimedean :
-        Filter.HasAntitoneBasis (at_top {α = R}) λ (n : ℕ). Set.Ici (ℕ↑ n)
-    at_top-HasAntitoneBasis_of_Archimedean =
-        Filter.HasAntitoneBasis.comp_mono Filter.HasAntitoneBasis.at_top Nat.mono_cast
-          Tendsto.nat_cast-at_top-at_top
-
-    pub at_top-HasCountableBasis_of_Archimedean :
-        Filter.HasCountableBasis (at_top {α = R}) (λ (_ : ℕ). ⊤ᵖ) λ n. Set.Ici (ℕ↑ n)
-    at_top-HasCountableBasis_of_Archimedean = grind (nat_arith,
-        at_top-HasAntitoneBasis_of_Archimedean, Filter.HasAntitoneBasis.to_has_basis,
-        Set.to_Countable)
-
-  pub at_bot-HasCountableBasis_of_Archimedean :
-      ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃arcR : Archimedean R⦄
-      → Filter.HasCountableBasis (at_bot {α = R}) (λ (_ : ℤ). ⊤ᵖ) λ m. Set.Iic (ℤ↑ m)
-  at_bot-HasCountableBasis_of_Archimedean =
-      Filter.HasCountableBasis.mk
-        (Filter.HasBasis.to_HasBasis Filter.at_bot-basis
-          (λ x _. obtain (exists_Int-le x) λ m hm. ∣ (m, (in_true, Set.Iic.subset-Iic.1 hm)) ∣₁)
-          λ m _. ∣ (ℤ↑ m, (in_true, Set.Subset.rfl)) ∣₁)
-        (Set.to_Countable _)
-
-  instance pub at_top_is_countably_generated_of_archimedean :
-      ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃arcR : Archimedean R⦄
-      → Filter.IsCountablyGenerated (at_top {α = R})
-  at_top_is_countably_generated_of_archimedean =
-      Filter.HasCountableBasis.is_countably_generated at_top-HasCountableBasis_of_Archimedean
-
-  instance pub at_bot_is_countably_generated_of_archimedean :
-      ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄ ⦃arcR : Archimedean R⦄
-      → Filter.IsCountablyGenerated (at_bot {α = R})
-  at_bot_is_countably_generated_of_archimedean =
-      Filter.HasCountableBasis.is_countably_generated at_bot-HasCountableBasis_of_Archimedean
+  pub from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
 
 pub mod Filter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ ⦃oα : PartialOrder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄ ⦃doα : IsDirectedOrder α⦄ where
-    pub map-add-at_top-eq : (k : α) → map (λ (a : α). a + k) at_top ≡ at_top
-    map-add-at_top-eq k =
-        map-at_top-eq_of_gc (◌- k) 𝟘
-          (add_left_mono ⦃armα = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = oamα⦄⦄)
-          (λ _ _.
-            simp
-              (le-sub_iff_add-le ⦃armα = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = oamα⦄⦄, logic)
-              tt)
-          λ _. simp (sub-add_cancel, Std.le_refl, logic) tt
+  pub mod HasAntitoneBasis where
+    pub at_top {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄
+        → Filter.HasAntitoneBasis Root.at_top (Set.Ici {α = α})
+    unfolding Antitoneᵖ Root.at_top
+    at_top {α} =
+        Filter.HasAntitoneBasis.i_inf-principal
+          (enc {P = (a b : α) → a ≤ b → Set.Ici b ⊆ Set.Ici a} λ a b. Set.Ici.subset-Ici.1)
 
-    pub map-sub-at_top-eq : (k : α) → map (λ (a : α). a - k) at_top ≡ at_top
-    map-sub-at_top-eq k = rw (fun_ext λ a. sub-eq-add-neg a k) (map-add-at_top-eq (- k))
+  pub at_top-basis {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄
+      → HasBasis at_top (λ (_ : α). ⊤ᵖ) Set.Ici
+  at_top-basis {α} = let Filter-HasAntitoneBasis-at_top = HasAntitoneBasis.at_top {α = α} in search
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub at_bot-basis :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ → HasBasis at_bot (λ (_ : α). ⊤ᵖ) Set.Iic
+    unfolding Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
+    at_bot-basis ⦃coα⦄ =
+        unfold OrderDual in
+        at_top-basis ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
+          ⦃doα = OrderDual.is_directed_le ⦃leα = _⦄ ⦃coα = coα⦄⦄
+
+    pub at_top-basis-Ioi : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ ⦃nmoα : NoMaxOrder α⦄
+        → HasBasis at_top (λ (_ : α). ⊤ᵖ) Set.Ioi
+    at_top-basis-Ioi =
+        HasBasis.to_HasBasis at_top-basis (λ a ha. ∣ (a, (ha, Set.Ioi-subset-Ici_self)) ∣₁)
+          λ a ha. ∥∥₁_map (exists_gt a) λ (b, hb). (b, (ha, Set.Ici.subset-Ioi.1 hb))
+
+    pub at_bot-basis-Iio : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ ⦃nmoα : NoMinOrder α⦄
+        → HasBasis at_bot (λ (_ : α). ⊤ᵖ) Set.Iio
+    at_bot-basis-Iio =
+        HasBasis.to_HasBasis at_bot-basis (λ a ha. ∣ (a, (ha, Set.Iio-subset-Iic_self)) ∣₁)
+          λ a ha. ∥∥₁_map (exists_lt a) λ (b, hb). (b, (ha, Set.Iic.subset-Iio.1 hb))
+
+    pub at_top-basis-Ioi' : ⦃doα : IsDirectedOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ (a : α)
+        → HasBasis at_top (λ (x : α). a <ᵖ x) Set.Ioi
+    at_top-basis-Ioi' a =
+        HasBasis.to_HasBasis (at_top-basis-Ioi ⦃neα = Nonempty.intro a⦄)
+          (λ b _. obtain (exists_ge-ge a b) λ c hc. obtain (exists_gt c) λ d hcd.
+            ∣ (d, (lt_of_le_of_lt hc.0 hcd, Set.Ioi-subset-Ioi (le_trans hc.1 (le_of_lt hcd)))) ∣₁)
+          λ b _. ∣ (b, (in_true, Set.Subset.rfl)) ∣₁
+
+    pub at_bot-basis-Iio' : ⦃coα : IsCodirectedOrder α⦄ ⦃nmoα : NoMinOrder α⦄ (a : α)
+        → HasBasis at_bot (λ (x : α). x <ᵖ a) Set.Iio
+    at_bot-basis-Iio' a =
+        HasBasis.to_HasBasis (at_bot-basis-Iio ⦃neα = Nonempty.intro a⦄)
+          (λ b _. obtain (exists_le-le a b) λ c hc. obtain (exists_lt c) λ d hcd.
+            ∣ (d, (lt_of_le_of_lt' hc.0 hcd, Set.Iio-subset-Iio (ge_trans hc.1 (le_of_lt hcd)))) ∣₁)
+          λ b _. ∣ (b, (in_true, Set.Subset.rfl)) ∣₁
+
+    pub at_top-basis' :
+        ⦃doα : IsDirectedOrder α⦄ (a : α) → HasBasis at_top (λ (x : α). a ≤ᵖ x) Set.Ici
+    at_top-basis' a =
+        HasBasis.to_HasBasis (at_top-basis ⦃neα = Nonempty.intro a⦄)
+          (λ b _. obtain (exists_ge-ge a b) λ c hc. ∣ (c, (hc.0, Set.Ici.subset-Ici.1 hc.1)) ∣₁)
+          λ b _. ∣ (b, (in_true, Set.Subset.rfl)) ∣₁
+
+    pub at_bot-basis' :
+        ⦃coα : IsCodirectedOrder α⦄ (a : α) → HasBasis at_bot (λ (x : α). x ≤ᵖ a) Set.Iic
+    at_bot-basis' a =
+        HasBasis.to_HasBasis (at_bot-basis ⦃neα = Nonempty.intro a⦄)
+          (λ b _. obtain (exists_le-le a b) λ c hc. ∣ (c, (hc.0, Set.Iic.subset-Iic.1 hc.1)) ∣₁)
+          λ b _. ∣ (b, (in_true, Set.Subset.rfl)) ∣₁
+
+    instance pub at_top_ne_bot :
+        ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ → NeBot (at_top {α = α})
+    at_top_ne_bot = grind (at_top-basis, HasBasis.NeBot-iff, Set.Nonempty.ici)
+
+    instance pub at_bot_ne_bot :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ → NeBot (at_bot {α = α})
+    at_bot_ne_bot = grind (at_bot-basis, HasBasis.NeBot-iff, Set.Nonempty.iic)
+
+    pub at_top-NeBot_iff : NeBot (at_top {α = α}) ↔ Nonempty α × IsDirectedOrder α
+    at_top-NeBot_iff =
+        (λ h. (Nonempty-of_NeBot at_top ⦃nef = h⦄,
+            IsDirected.mk λ x y. in_exists (
+              Eventually.exists ⦃nef = h⦄
+                (Eventually.and (Eventually.ge-at_top x) (Eventually.ge-at_top y)))),
+          λ (h₁, h₂). at_top_ne_bot ⦃doα = h₂⦄ ⦃neα = h₁⦄)
+
+    pub at_bot-NeBot_iff : NeBot (at_bot {α = α}) ↔ Nonempty α × IsCodirectedOrder α
+    at_bot-NeBot_iff =
+        (λ h. (Nonempty-of_NeBot at_bot ⦃nef = h⦄,
+            IsDirected.mk λ x y. in_exists (
+              Eventually.exists ⦃nef = h⦄
+                (Eventually.and (Eventually.le-at_bot x) (Eventually.le-at_bot y)))),
+          λ (h₁, h₂). at_bot_ne_bot ⦃coα = h₂⦄ ⦃neα = h₁⦄)
+
+    pub mem-at_bot_sets : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {s : Set α}
+        → s ∈ at_bot {α = α} ↔ ∃ λ (a : α). (b : α) → b ≤ a → b ∈ s
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    mem-at_bot_sets {s} =
+        (λ h.
+            ∥∥₁_map ((HasBasis.mem_iff at_bot-basis).0 h) λ (i, (_, hs)).
+              (i, λ b hb. dec (hs ⬝ b ⬝ enc {P = b ∈ Set.Iic i} (Set.mem-Iic.1 hb))),
+          λ h. (HasBasis.mem_iff at_bot-basis).1 (
+            ∥∥₁_map h λ (i, hi). (i, (in_true,
+              enc {P = (x : α) → x ∈ Set.Iic i → x ∈ s} λ x hx. hi x (Set.mem-Iic.0 hx)))))
+
+    pub mem-at_top_sets : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {s : Set α}
+        → s ∈ at_top {α = α} ↔ ∃ λ (a : α). (b : α) → a ≤ b → b ∈ s
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    mem-at_top_sets {s} =
+        (λ h.
+            ∥∥₁_map ((HasBasis.mem_iff at_top-basis).0 h) λ (i, (_, hs)).
+              (i, λ b hb. dec (hs ⬝ b ⬝ enc {P = b ∈ Set.Ici i} (Set.mem-Ici.1 hb))),
+          λ h. (HasBasis.mem_iff at_top-basis).1 (
+            ∥∥₁_map h λ (i, hi). (i, (in_true,
+              enc {P = (x : α) → x ∈ Set.Ici i → x ∈ s} λ x hx. hi x (Set.mem-Ici.0 hx)))))
+
+pub from Filter use at_top_ne_bot as Filter-at_top_ne_bot, at_bot_ne_bot as Filter-at_bot_ne_bot
+
+pub mod Frequently where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub at_bot : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∃ᶠ Root.at_bot p ↔ ((a : α) → ∃ λ (b : α). b ≤ a × El (p b))
+    at_bot =
+        Iff.trans (Filter.HasBasis.Frequently-iff Filter.at_bot-basis)
+          (λ h a. ∥∥₁_map (h a in_true) λ (x, (hx, hp)). (x, (Set.mem-Iic.0 hx, hp)),
+            λ h a _. ∥∥₁_map (h a) λ (x, (hx, hp)). (x, (Set.mem-Iic.1 hx, hp)))
+
+    pub at_top : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∃ᶠ Root.at_top p ↔ ((a : α) → ∃ λ (b : α). a ≤ b × El (p b))
+    at_top =
+        Iff.trans (Filter.HasBasis.Frequently-iff Filter.at_top-basis)
+          (λ h a. ∥∥₁_map (h a in_true) λ (x, (hx, hp)). (x, (Set.mem-Ici.0 hx, hp)),
+            λ h a _. ∥∥₁_map (h a) λ (x, (hx, hp)). (x, (Set.mem-Ici.1 hx, hp)))
+
+pub mod Eventually where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub at_top : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∀ᶠ Root.at_top p ↔ ∃ λ (a : α). (b : α) → a ≤ b → El (p b)
+    unfolding Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    at_top = (λ h. ∥∥₁_map (Filter.mem-at_top_sets.0 h) λ (a, ha). (a, ha),
+        λ h. Filter.mem-at_top_sets.1 (∥∥₁_map h λ (a, ha). (a, ha)))
+
+    pub at_bot : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∀ᶠ Root.at_bot p ↔ ∃ λ (a : α). (b : α) → b ≤ a → El (p b)
+    unfolding Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    at_bot = (λ h. ∥∥₁_map (Filter.mem-at_bot_sets.0 h) λ (a, ha). (a, ha),
+        λ h. Filter.mem-at_bot_sets.1 (∥∥₁_map h λ (a, ha). (a, ha)))
+
+    pub exists_forall_of_at_bot : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∀ᶠ Root.at_bot p
+        → ∃ λ (a : α). (b : α) → b ≤ a → El (p b)
+    exists_forall_of_at_bot h = grind at_bot
+
+    pub exists_forall_of_at_top : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∀ᶠ Root.at_top p
+        → ∃ λ (a : α). (b : α) → a ≤ b → El (p b)
+    exists_forall_of_at_top h = grind at_top
+
+    pub at_topᵖ : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {p : α → Ω}
+        → ∀ᶠᵖ Root.at_top p ≡ ∃ᵖ λ (a : α). ∀ᵖ λ (b : α). a ≤ᵖ b →ᵖ p b
+    at_topᵖ {p} = eqv (at_top {p = p})
+
+pub mod Filter where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {r : α → β → Ω} where
+    pub exists_Eventually-at_top :
+        ∃ (λ (b : β). ∀ᶠ at_top λ (a : α). r a b)
+        ↔ ∀ᶠ at_top λ (a₀ : α). ∃ᵖ λ (b : β). ∀ᵖ λ (a : α). a₀ ≤ᵖ a →ᵖ r a b
+    exists_Eventually-at_top =
+        (λ h. obtain h λ b hb. obtain (Eventually.at_top.0 hb) λ a ha. Eventually.at_top.1 (
+            ∣ (a,
+              λ c hc.
+                let e : ∥ ((b' : β) × ((d : α) → c ≤ d → El (r d b'))) ∥₁ =
+                  ∣ (b, λ d hd. ha d (le_trans hc hd)) ∣₁ in
+                enc e) ∣₁),
+          λ h. obtain (Eventually.at_top.0 h) λ a ha.
+            let e : ∥ ((b : β) × ((d : α) → a ≤ d → El (r d b))) ∥₁ = dec (ha a (le_refl a)) in
+            obtain e λ b hb. ∣ (b, Eventually.at_top.1 (∣ (a, hb) ∣₁)) ∣₁)
+
+    pub exists_Eventually-at_topᵖ :
+        ∃ᵖ (λ (b : β). ∀ᶠᵖ at_top λ (a : α). r a b)
+        ≡ ∀ᶠᵖ at_top λ (a₀ : α). ∃ᵖ λ (b : β). ∀ᵖ λ (a : α). a₀ ≤ᵖ a →ᵖ r a b
+    exists_Eventually-at_topᵖ = eqv exists_Eventually-at_top
+
+  pub exists_Eventually-at_bot {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {r : α → β → Ω}
+      → ∃ (λ (b : β). ∀ᶠ at_bot λ (a : α). r a b)
+        ↔ ∀ᶠ at_bot λ (a₀ : α). ∃ᵖ λ (b : β). ∀ᵖ λ (a : α). a ≤ᵖ a₀ →ᵖ r a b
+  unfolding Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
+  exists_Eventually-at_bot {α} ⦃oα⦄ ⦃coα⦄ =
+      unfold OrderDual in
+      exists_Eventually-at_top ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
+        ⦃doα = OrderDual.is_directed_le ⦃leα = _⦄ ⦃coα = coα⦄⦄
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
+    pub map-at_top-eq : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ {f : α → β}
+        → map f at_top ≡ ⨅ λ (a : α). 𝓟 (f '' set_of (a ≤ᵖ◌))
+    unfolding Set.Ici
+    map-at_top-eq {f} = HasBasis.eq-i_inf (HasBasis.map f at_top-basis)
+
+    pub map-at_bot-eq : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {f : α → β}
+        → map f at_bot ≡ ⨅ λ (a : α). 𝓟 (f '' set_of (◌≤ᵖ a))
+    unfolding Set.Iic
+    map-at_bot-eq {f} = HasBasis.eq-i_inf (HasBasis.map f at_bot-basis)
+
+pub mod Frequently where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub at_top' : ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄ ⦃nmoα : NoMaxOrder α⦄ {p : α → Ω}
+        → ∃ᶠ Root.at_top p ↔ ((a : α) → ∃ λ (b : α). b > a × El (p b))
+    at_top' =
+        Iff.trans (Filter.HasBasis.Frequently-iff Filter.at_top-basis-Ioi)
+          (λ h a. ∥∥₁_map (h a in_true) λ (x, (hx, hp)). (x, (gt_iff_lt.1 (Set.mem-Ioi.0 hx), hp)),
+            λ h a _. ∥∥₁_map (h a) λ (x, (hx, hp)). (x, (Set.mem-Ioi.1 (gt_iff_lt.0 hx), hp)))
+
+    pub at_bot' : ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ ⦃nmoα : NoMinOrder α⦄ {p : α → Ω}
+        → ∃ᶠ Root.at_bot p ↔ ((a : α) → ∃ λ (b : α). a > b × El (p b))
+    at_bot' =
+        Iff.trans (Filter.HasBasis.Frequently-iff Filter.at_bot-basis-Iio)
+          (λ h a. ∥∥₁_map (h a in_true) λ (x, (hx, hp)). (x, (gt_iff_lt.1 (Set.mem-Iio.0 hx), hp)),
+            λ h a _. ∥∥₁_map (h a) λ (x, (hx, hp)). (x, (Set.mem-Iio.1 (gt_iff_lt.0 hx), hp)))
+
+-- ### Sequences
+
+pub mod Filter where
+  pub extraction_of_Frequently-at_top :
+      {P : ℕ → Ω} (h : ∃ᶠ at_top P) → ∃ λ (φ : ℕ → ℕ). StrictMono φ × ((n : ℕ) → El (P (φ n)))
+  extraction_of_Frequently-at_top h = Nat.exists_StrictMono_subsequence (Frequently.at_top'.0 h)
+
+  pub extraction_of_Eventually-at_top :
+      {P : ℕ → Ω} (h : ∀ᶠ at_top P) → ∃ λ (φ : ℕ → ℕ). StrictMono φ × ((n : ℕ) → El (P (φ n)))
+  extraction_of_Eventually-at_top h = extraction_of_Frequently-at_top (Eventually.frequently h)
+
+  pub extraction_forall_of_Frequently : {P : ℕ → ℕ → Ω} (h : (n : ℕ) → ∃ᶠ at_top (P n))
+      → ∃ λ (φ : ℕ → ℕ). StrictMono φ × ((n : ℕ) → El (P n (φ n)))
+  extraction_forall_of_Frequently {P} h =
+      ∣ (φ, (StrictMono.Nat_of_lt-succ λ n. (out_and (spec (suc n) (φ n))).0, hp)) ∣₁
+    where
+      ex : (n a : ℕ) → ∥ ((b : ℕ) × El (a <ᵖ b ∧ᵖ P n b)) ∥₁
+      ex n a = ∥∥₁_map (Frequently.at_top'.0 (h n) a) λ (b, (hb, q)). (b, in_and (gt_iff_lt.0 hb) q)
+
+      u : ℕ → ℕ → ℕ
+      u n a =
+          Classical.choose
+            (∃ᵖ_intro ℕ (λ b. a <ᵖ b ∧ᵖ P n b) (λ b. El (a <ᵖ b ∧ᵖ P n b)) (λ _ x. x) (ex n a))
+
+      spec : (n a : ℕ) → El (a <ᵖ u n a ∧ᵖ P n (u n a))
+      spec n a = Classical.choose_spec (in_exists (ex n a))
+
+      φ : ℕ → ℕ
+      φ zero = u 0 0
+      φ (suc n) = u (suc n) (φ n)
+
+      hp : (n : ℕ) → El (P n (φ n))
+      hp zero = (out_and (spec 0 0)).1
+      hp (suc n) = (out_and (spec (suc n) (φ n))).1
+
+  pub extraction_forall_of_Eventually : {P : ℕ → ℕ → Ω} (h : (n : ℕ) → ∀ᶠ at_top (P n))
+      → ∃ λ (φ : ℕ → ℕ). StrictMono φ × ((n : ℕ) → El (P n (φ n)))
+  extraction_forall_of_Eventually h =
+      extraction_forall_of_Frequently λ n. Eventually.frequently (h n)
+
+  pub extraction_forall_of_eventually' {ℓ} :
+      {P : ℕ → ℕ → Type ℓ} ⦃mP : (a a' : ℕ) → Mere (P a a')⦄
+      (h : (n : ℕ) → ∃ λ (N : ℕ). (k : ℕ) → k ≥ N → P n k)
+      → ∃ λ (φ : ℕ → ℕ). StrictMono φ × ((n : ℕ) → P n (φ n))
+  extraction_forall_of_eventually' h =
+      obtain
+        (extraction_forall_of_Eventually
+          λ n. Eventually.at_top.1 (∥∥₁_map (h n) λ (N, hN). (N, λ b hb. prf (hN b hb))))
+        λ φ (hφ, hp). ∣ (φ, (hφ, λ n. unbox (hp n))) ∣₁
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
+    pub inf-map-at_bot-NeBot_iff :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃neα : Nonempty α⦄ {F : Filter β} {u : α → β}
+        → NeBot (F ⊓ map u at_bot) ↔ ((U : Set β) → U ∈ F → (N : α) → ∃ λ (n : α). n ≤ N × u n ∈ U)
+    unfolding Eventuallyᵖ map Set ◌∈ᵖ◌
+    inf-map-at_bot-NeBot_iff = Iff.trans inf-NeBot_iff_Frequently_left (
+        simp (Frequently.map, Frequently.at_bot)
+          (λ H U hU N. ∥∥₁_map (H (λ x. x ∈ᵖ U) hU N) λ (x, (l, m)). (x, (l, m)),
+            λ H p hp a. ∥∥₁_map (H (set_of p) hp a) λ (x, (l, m)). (x, (l, m))))
+
+    mod _ ⦃doα : IsDirectedOrder α⦄ where
+      pub inf-map-at_top-NeBot_iff : ⦃neα : Nonempty α⦄ {F : Filter β} {u : α → β}
+          → NeBot (F ⊓ map u at_top)
+            ↔ ((U : Set β) → U ∈ F → (N : α) → ∃ λ (n : α). N ≤ n × u n ∈ U)
+      unfolding Eventuallyᵖ map Set ◌∈ᵖ◌
+      inf-map-at_top-NeBot_iff = Iff.trans inf-NeBot_iff_Frequently_left (
+          simp (Frequently.map, Frequently.at_top)
+            (λ H U hU N. ∥∥₁_map (H (λ x. x ∈ᵖ U) hU N) λ (x, (l, m)). (x, (l, m)),
+              λ H p hp a. ∥∥₁_map (H (set_of p) hp a) λ (x, (l, m)). (x, (l, m))))
+
+      pub exists_le_of_Tendsto-at_top :
+          ⦃oβ : Preorder β⦄ {u : α → β} (h : Tendsto u at_top at_top) (a : α) (b : β)
+          → ∃ λ (a' : α). a ≤ a' × b ≤ u a'
+      exists_le_of_Tendsto-at_top h a b =
+          ∥∥₁_map
+            (Eventually.exists ⦃nef = at_top_ne_bot ⦃neα = Nonempty.intro a⦄⦄ (
+              Eventually.and (Eventually.ge-at_top a)
+                (Tendsto.eventually h (Eventually.ge-at_top b))))
+            λ (x, hx). (x, ((out_and hx).0, (out_and hx).1))
+
+      pub exists_le_of_Tendsto-at_bot :
+          ⦃oβ : Preorder β⦄ {u : α → β} (h : Tendsto u at_top at_bot) (a : α) (b : β)
+          → ∃ λ (a' : α). a ≤ a' × u a' ≤ b
+      exists_le_of_Tendsto-at_bot h a b =
+          ∥∥₁_map
+            (Eventually.exists ⦃nef = at_top_ne_bot ⦃neα = Nonempty.intro a⦄⦄ (
+              Eventually.and (Eventually.ge-at_top a)
+                (Tendsto.eventually h (Eventually.le-at_bot b))))
+            λ (x, hx). (x, ((out_and hx).0, (out_and hx).1))
+
+      pub exists_lt_of_Tendsto-at_top :
+          ⦃oβ : Preorder β⦄ ⦃nmoβ : NoMaxOrder β⦄ {u : α → β} (h : Tendsto u at_top at_top) (a : α)
+          (b : β)
+          → ∃ λ (a' : α). a ≤ a' × b < u a'
+      exists_lt_of_Tendsto-at_top h a b = obtain (exists_gt b) λ b' hb'.
+          ∥∥₁_map (exists_le_of_Tendsto-at_top h a b')
+            λ (a', (h1, h2)). (a', (h1, lt_of_lt_of_le hb' h2))
+
+      pub exists_lt_of_Tendsto-at_bot :
+          ⦃oβ : Preorder β⦄ ⦃nmoβ : NoMinOrder β⦄ {u : α → β} (h : Tendsto u at_top at_bot) (a : α)
+          (b : β)
+          → ∃ λ (a' : α). a ≤ a' × u a' < b
+      exists_lt_of_Tendsto-at_bot h a b = obtain (exists_lt b) λ b' hb'.
+          ∥∥₁_map (exists_le_of_Tendsto-at_bot h a b')
+            λ (a', (h1, h2)). (a', (h1, lt_of_lt_of_le' hb' h2))
+
+  pub mem-at_top_setsᵖ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ ⦃neα : Nonempty α⦄
+      {s : Set α}
+      → s ∈ᵖ at_top {α = α} ≡ ∃ᵖ λ (a : α). ∀ᵖ λ (b : α). a ≤ᵖ b →ᵖ b ∈ᵖ s
+  mem-at_top_setsᵖ {s} = eqv (mem-at_top_sets {s = s})
 
 pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    mod _ ⦃sR : Semiring R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
-        ⦃arcR : Archimedean R⦄ {l : Filter α} {f : α → R} {r : R} (hr : 𝟘 < r)
-        (hf : Tendsto f l Root.at_top) where
-      -- If a function tends to infinity along a filter, then this function multiplied by a positive
-      -- constant (on the left) also tends to infinity. The archimedean assumption is convenient to
-      -- get a statement that works on `ℕ`, `ℤ` and `ℝ`, although not necessary (a version in
-      -- ordered fields is given in `Tendsto.const-mul-at_top`).
-      pub const-mul-at_top' : Tendsto (λ x. r * f x) l Root.at_top
-      const-mul-at_top' = at_top.1 λ b. obtain (Archimedean.arch 𝟙 hr) λ n hn.
-          Eventually.mono {f = l} (at_top.0 hf (ℕ↑ n * (b ⊔ 𝟘))) λ x hx.
-            le_trans (le-max_left b 𝟘) (
-              rw one-mul at (
-                le_trans
-                  (rw (mul_assoc r) at
-                    (mul-le-mul_of_nonneg_right (rw nsmul-eq-mul' at hn) (le-max_right b 𝟘)))
-                  (mul-le-mul_of_nonneg_left {c = f x} (dec hx) (le_of_lt hr))))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neα : Nonempty α⦄
+      ⦃oα : Preorder α⦄ where
+    pub at_top' : ⦃doα : IsDirectedOrder α⦄ {f : α → β} {l : Filter β}
+        → Tendsto f Root.at_top l ↔ ((s : Set β) → s ∈ l → ∃ λ (a : α). (b : α) → a ≤ b → f b ∈ s)
+    at_top' =
+        (λ h s hs.
+            ∥∥₁_map (Filter.mem-at_top_sets.0 (def.0 h s hs))
+              λ (a, hb). (a, λ b ab. Set.mem-preimage.0 (hb b ab)),
+          λ h. def.1 λ s hs.
+            Filter.mem-at_top_sets.1
+              (∥∥₁_map (h s hs) λ (a, hb). (a, λ b ab. Set.mem-preimage.1 (hb b ab))))
 
-      -- If a function tends to infinity along a filter, then this function multiplied by a positive
-      -- constant (on the right) also tends to infinity. The archimedean assumption is convenient to
-      -- get a statement that works on `ℕ`, `ℤ` and `ℝ`, although not necessary (a version in
-      -- ordered fields is given in `Tendsto.at_top-mul-const`).
-      pub at_top-mul-const' : Tendsto (λ x. f x * r) l Root.at_top
-      at_top-mul-const' = at_top.1 λ b. obtain (Archimedean.arch 𝟙 hr) λ n hn.
-          Eventually.mono {f = l} (at_top.0 hf ((b ⊔ 𝟘) * ℕ↑ n)) λ x hx.
-            le_trans (le-max_left b 𝟘) (
-              rw mul-one at (
-                le_trans
-                  (rw (← mul_assoc (b ⊔ 𝟘)) at
-                    (mul-le-mul_of_nonneg_left (rw nsmul-eq-mul at hn) (le-max_right b 𝟘)))
-                  (mul-le-mul_of_nonneg_right {c = f x} (dec hx) (le_of_lt hr))))
+    pub at_bot' : ⦃coα : IsCodirectedOrder α⦄ {f : α → β} {l : Filter β}
+        → Tendsto f Root.at_bot l ↔ ((s : Set β) → s ∈ l → ∃ λ (a : α). (b : α) → b ≤ a → f b ∈ s)
+    at_bot' =
+        (λ h s hs.
+            ∥∥₁_map (Filter.mem-at_bot_sets.0 (def.0 h s hs))
+              λ (a, hb). (a, λ b ab. Set.mem-preimage.0 (hb b ab)),
+          λ h. def.1 λ s hs.
+            Filter.mem-at_bot_sets.1
+              (∥∥₁_map (h s hs) λ (a, hb). (a, λ b ab. Set.mem-preimage.1 (hb b ab))))
 
-    mod _ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
-        ⦃arcR : Archimedean R⦄ where
-      -- See also `Tendsto.at_top-mul-const_of_neg` for a version of this lemma for
-      -- linearly ordered fields which does not require the `Archimedean` assumption.
-      pub at_top-mul-const_of_neg' :
-          {l : Filter α} {f : α → R} {r : R} (hr : r < 𝟘) (hf : Tendsto f l Root.at_top)
-          → Tendsto (λ x. f x * r) l at_bot
-      at_top-mul-const_of_neg' {l} {f} {r} hr hf =
-          let instance o =
-            IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-              ⦃i = OrderRing.IsStrictOrderedRing-to_is_ordered_cancel_add_monoid⦄ in
-          (neg-at_top_iff ⦃oamG = o⦄).0 (
-            subst (λ g. Tendsto g l Root.at_top) (fun_ext λ x. mul-neg (f x) r)
-              (at_top-mul-const'
-                ((neg-pos
-                    ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
-                      ⦃lcaN = GroupSemigroup.IsCancelAdd-to_is_left_cancel_add
-                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add
-                          ⦃ocamα = OrderRing.IsStrictOrderedRing-to_is_ordered_cancel_add_monoid⦄⦄⦄
-                      ⦃almN = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = o⦄⦄⦄).1
-                  hr)
-                hf))
+    pub at_bot-principal : ⦃coα : IsCodirectedOrder α⦄ {f : α → β} {s : Set β}
+        → Tendsto f Root.at_bot (𝓟 s) ↔ ∃ λ (N : α). (n : α) → n ≤ N → f n ∈ s
+    at_bot-principal =
+        (λ h.
+            ∥∥₁_map
+              (Filter.mem-at_bot_sets.0 (Filter.le-principal_iff.0
+                  (rw Filter.comap-principal at (iff_comap.0 h))))
+              λ (a, hb). (a, λ b ab. Set.mem-preimage.0 (hb b ab)),
+          λ h. iff_comap.1 (
+            rw Filter.comap-principal (
+              Filter.le-principal_iff.1 (Filter.mem-at_bot_sets.1
+                (∥∥₁_map h λ (a, hb). (a, λ b ab. Set.mem-preimage.1 (hb b ab)))))))
 
-      -- See also `Tendsto.at_bot-mul-const` for a version of this lemma for
-      -- linearly ordered fields which does not require the `Archimedean` assumption.
-      pub at_bot-mul-const' :
-          {l : Filter α} {f : α → R} {r : R} (hr : 𝟘 < r) (hf : Tendsto f l at_bot)
-          → Tendsto (λ x. f x * r) l at_bot
-      at_bot-mul-const' {l} {f} {r} hr hf =
-          let e =
-            neg-at_top_iff ⦃oamG = IsOrderedRing-to_is_ordered_add_monoid⦄ {l = l}
-              {f = λ x. f x * r} in
-          simp (← e, ← neg-mul _)
-            (at_top-mul-const' hr
-              let e' =
-                  neg-at_top_iff ⦃oamG = IsOrderedRing-to_is_ordered_add_monoid⦄ {l = l} {f = f} in
-                simp (← e') at hf)
+    pub at_top-principal : ⦃doα : IsDirectedOrder α⦄ {f : α → β} {s : Set β}
+        → Tendsto f Root.at_top (𝓟 s) ↔ ∃ λ (N : α). (n : α) → N ≤ n → f n ∈ s
+    at_top-principal =
+        (λ h.
+            ∥∥₁_map
+              (Filter.mem-at_top_sets.0 (Filter.le-principal_iff.0
+                  (rw Filter.comap-principal at (iff_comap.0 h))))
+              λ (a, hb). (a, λ b ab. Set.mem-preimage.0 (hb b ab)),
+          λ h. iff_comap.1 (
+            rw Filter.comap-principal (
+              Filter.le-principal_iff.1 (Filter.mem-at_top_sets.1
+                (∥∥₁_map h λ (a, hb). (a, λ b ab. Set.mem-preimage.1 (hb b ab)))))))
 
-      -- See also `Tendsto.at_bot-mul-const_of_neg` for a version of this lemma for
-      -- linearly ordered fields which does not require the `Archimedean` assumption.
-      pub at_bot-mul-const_of_neg' :
-          {l : Filter α} {f : α → R} {r : R} (hr : r < 𝟘) (hf : Tendsto f l at_bot)
-          → Tendsto (λ x. f x * r) l Root.at_top
-      at_bot-mul-const_of_neg' {l} {f} {r} hr hf =
-          let instance o =
-            IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-              ⦃i = OrderRing.IsStrictOrderedRing-to_is_ordered_cancel_add_monoid⦄ in
-          (neg-at_bot_iff ⦃oamG = o⦄).0 (
-            subst (λ g. Tendsto g l at_bot) (fun_ext λ x. mul-neg (f x) r)
-              (at_bot-mul-const'
-                ((neg-pos
-                    ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
-                      ⦃lcaN = GroupSemigroup.IsCancelAdd-to_is_left_cancel_add
-                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add
-                          ⦃ocamα = OrderRing.IsStrictOrderedRing-to_is_ordered_cancel_add_monoid⦄⦄⦄
-                      ⦃almN = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = o⦄⦄⦄).1
-                  hr)
-                hf))
+    pub at_bot-at_bot : ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+        → Tendsto f Root.at_bot Root.at_bot ↔ ((b : β) → ∃ λ (i : α). (a : α) → a ≤ i → f a ≤ b)
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_bot Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌
+    at_bot-at_bot = Iff.trans i_inf (
+        Π_congr λ b.
+          Iff.trans at_bot-principal
+            (λ h. ∥∥₁_map h λ (N, hN). (N, hN), λ h. ∥∥₁_map h λ (N, hN). (N, hN)))
 
-    pub at_top-nsmul-const :
-        ⦃mR : AddCommMonoid R⦄ ⦃oR : LinearOrder R⦄ ⦃ocamR : IsOrderedCancelAddMonoid R⦄
-        ⦃arcR : Archimedean R⦄ {l : Filter α} {r : R} {f : α → ℕ} (hr : 𝟘 < r)
-        (hf : Tendsto f l Root.at_top)
-        → Tendsto (λ x. f x • r) l Root.at_top
-    at_top-nsmul-const hr hf = at_top.1 λ s. obtain (Archimedean.arch s hr) λ n hn.
-        Eventually.mono (at_top.0 hf n) λ a ha. le_trans hn (nsmul-le-nsmul_left (le_of_lt hr) ha)
+    pub at_top-at_top : ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+        → Tendsto f Root.at_top Root.at_top ↔ ((b : β) → ∃ λ (i : α). (a : α) → i ≤ a → b ≤ f a)
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_top Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌
+    at_top-at_top = Iff.trans i_inf (
+        Π_congr λ b.
+          Iff.trans at_top-principal
+            (λ h. ∥∥₁_map h λ (N, hN). (N, hN), λ h. ∥∥₁_map h λ (N, hN). (N, hN)))
 
-    mod _ ⦃gR : AddCommGroup R⦄ ⦃oR : LinearOrder R⦄ ⦃oamR : IsOrderedAddMonoid R⦄
-        ⦃arcR : Archimedean R⦄ where
-      pub at_top-nsmul-neg-const :
-          {l : Filter α} {r : R} {f : α → ℕ} (hr : r < 𝟘) (hf : Tendsto f l Root.at_top)
-          → Tendsto (λ x. f x • r) l at_bot
-      at_top-nsmul-neg-const hr hf =
-          simp (neg-nsmul {α = R} _, neg-at_top_iff) at
-            (at_top-nsmul-const
-              ⦃ocamR = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid ⦃oamα = oamR⦄⦄
-              ((neg-pos
-                  ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
-                    ⦃lcaN = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add⦄
-                    ⦃almN = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = oamR⦄⦄⦄).1
-                hr)
-              hf)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neα : Nonempty α⦄
+      ⦃oα : Preorder α⦄ where
+    pub at_top-at_bot : ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+        → Tendsto f Root.at_top Root.at_bot ↔ ((b : β) → ∃ λ (i : α). (a : α) → i ≤ a → f a ≤ b)
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_bot mathlib.Order.Filter.AtTopBot.Defs.at_top
+        Set.Ici Set.Iic ◌≤ᵖ◌
+    at_top-at_bot ⦃doα⦄ ⦃oβ⦄ =
+        unfold OrderDual in
+        let H = at_top-at_top ⦃oα = oα⦄ ⦃doα = doα⦄ ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ in
+        (λ t b. ∥∥₁_map (H.0 t b) λ (i, hi). (i, hi),
+          λ k. H.1 λ b. ∥∥₁_map (k b) λ (i, hi). (i, hi))
 
-      pub at_top-zsmul-const :
-          {l : Filter α} {r : R} {f : α → ℤ} (hr : 𝟘 < r) (hf : Tendsto f l Root.at_top)
-          → Tendsto (λ x. f x • r) l Root.at_top
-      at_top-zsmul-const {r} hr hf = at_top.1 λ s. obtain (Archimedean.arch s hr) λ n hn.
-          let hn' : s ≤ ◌•◌ {M = ℤ} (ℕ↑ n) r = rw (← nat_cast-zsmul r n) at hn in
-          Eventually.mono (at_top.0 hf (ℕ↑ n))
-            λ a ha. le_trans hn' (zsmul-le-zsmul_left (le_of_lt hr) ha)
+    pub at_bot-at_top : ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+        → Tendsto f Root.at_bot Root.at_top ↔ ((b : β) → ∃ λ (i : α). (a : α) → a ≤ i → b ≤ f a)
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_bot mathlib.Order.Filter.AtTopBot.Defs.at_top
+        OrderDual Set.Ici Set.Iic ◌≤ᵖ◌
+    at_bot-at_top ⦃coα⦄ ⦃oβ⦄ =
+        Iff.trans (at_bot-at_bot ⦃oα = oα⦄ ⦃coα = coα⦄ ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄)
+          (λ h b. ∥∥₁_map (h b) λ (i, hi). (i, hi), λ h b. ∥∥₁_map (h b) λ (i, hi). (i, hi))
 
-      pub at_top-zsmul-neg-const :
-          {l : Filter α} {r : R} {f : α → ℤ} (hr : r < 𝟘) (hf : Tendsto f l Root.at_top)
-          → Tendsto (λ x. f x • r) l at_bot
-      at_top-zsmul-neg-const hr hf =
-          simp (zsmul-neg' {α = R} _, neg-zsmul {α = R} _, neg-at_top_iff) at
-            (at_top-zsmul-const
-              ((neg-pos
-                  ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
-                    ⦃lcaN = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add⦄
-                    ⦃almN = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = oamR⦄⦄⦄).1
-                hr)
-              hf)
+    pub at_bot-at_bot_iff_of_Monotone :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Monotone f)
+        → Tendsto f Root.at_bot Root.at_bot ↔ ((b : β) → ∃ λ (a : α). f a ≤ b)
+    at_bot-at_bot_iff_of_Monotone hf =
+        Iff.trans at_bot-at_bot (λ h b. ∥∥₁_map (h b) λ (i, hi). (i, hi i (le_refl i)),
+          λ h b. ∥∥₁_map (h b) λ (a, ha). (a, λ a' h'. ge_trans ha (Monotone.unfold hf a' a h')))
 
-      pub at_bot-zsmul-const :
-          {l : Filter α} {r : R} {f : α → ℤ} (hr : 𝟘 < r) (hf : Tendsto f l at_bot)
-          → Tendsto (λ x. f x • r) l at_bot
-      at_bot-zsmul-const {l} {r} {f} hr hf = (neg-at_top_iff ⦃oamG = oamR⦄).0 (
-          subst (λ g. Tendsto g l Root.at_top) (fun_ext λ x. neg-zsmul r (f x))
-            (at_top-zsmul-const hr ((neg-at_top_iff ⦃oamG = Int.is_ordered_add_monoid⦄).1 hf)))
+    pub at_top-at_top_iff_of_Monotone :
+        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Monotone f)
+        → Tendsto f Root.at_top Root.at_top ↔ ((b : β) → ∃ λ (a : α). b ≤ f a)
+    at_top-at_top_iff_of_Monotone hf =
+        Iff.trans at_top-at_top (λ h b. ∥∥₁_map (h b) λ (i, hi). (i, hi i (le_refl i)),
+          λ h b. ∥∥₁_map (h b) λ (a, ha). (a, λ a' h'. le_trans ha (Monotone.unfold hf a a' h')))
 
-      pub at_bot-zsmul-neg-const :
-          {l : Filter α} {r : R} {f : α → ℤ} (hr : r < 𝟘) (hf : Tendsto f l at_bot)
-          → Tendsto (λ x. f x • r) l Root.at_top
-      at_bot-zsmul-neg-const {l} {r} {f} hr hf = (neg-at_bot_iff ⦃oamG = oamR⦄).0 (
-          subst (λ g. Tendsto g l at_bot) (fun_ext λ x. zsmul-neg' r (f x) ∙ neg-zsmul r (f x))
-            (at_bot-zsmul-const
-              ((neg-pos
-                  ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
-                    ⦃lcaN = GroupSemigroup.AddLeftCancelSemigroup-to_is_left_cancel_add
-                      ⦃i = AddLeftCancelMonoid.to_add_left_cancel_semigroup
-                        ⦃i = mathlib.Algebra.Group.Monoid.AddCancelMonoid-to_add_left_cancel_monoid
-                          ⦃i = AddGroup.to_add_cancel_monoid⦄⦄⦄⦄
-                    ⦃almN = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = oamR⦄⦄⦄).1
-                hr)
-              hf))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neα : Nonempty α⦄
+      ⦃oα : Preorder α⦄ where
+    pub at_bot-at_top_iff_of_Antitone :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Antitone f)
+        → Tendsto f Root.at_bot Root.at_top ↔ ((b : β) → ∃ λ (a : α). b ≤ f a)
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_bot mathlib.Order.Filter.AtTopBot.Defs.at_top
+        Antitoneᵖ Monotoneᵖ OrderDual Set.Ici Set.Iic ◌≤ᵖ◌
+    at_bot-at_top_iff_of_Antitone ⦃coα⦄ ⦃oβ⦄ hf =
+        Iff.trans
+          (at_bot-at_bot_iff_of_Monotone ⦃oα = oα⦄ ⦃coα = coα⦄ ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄
+            hf)
+          (λ h b. ∥∥₁_map (h b) λ (a, ha). (a, ha), λ h b. ∥∥₁_map (h b) λ (a, ha). (a, ha))
+
+    pub at_top-at_bot_iff_of_Antitone :
+        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Antitone f)
+        → Tendsto f Root.at_top Root.at_bot ↔ ((b : β) → ∃ λ (a : α). f a ≤ b)
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_bot mathlib.Order.Filter.AtTopBot.Defs.at_top
+        Antitoneᵖ Monotoneᵖ OrderDual Set.Ici Set.Iic ◌≤ᵖ◌
+    at_top-at_bot_iff_of_Antitone ⦃doα⦄ ⦃oβ⦄ hf =
+        Iff.trans
+          (at_top-at_top_iff_of_Monotone ⦃oα = oα⦄ ⦃doα = doα⦄ ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄
+            hf)
+          (λ h b. ∥∥₁_map (h b) λ (a, ha). (a, ha), λ h b. ∥∥₁_map (h b) λ (a, ha). (a, ha))
+
+pub mod Monotone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neα : Nonempty α⦄
+      ⦃oα : Preorder α⦄ where
+    pub Tendsto-at_bot-at_bot_iff :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Monotone f)
+        → Tendsto f at_bot at_bot ↔ ((b : β) → ∃ λ (a : α). f a ≤ b)
+    Tendsto-at_bot-at_bot_iff hf = simp Tendsto.at_bot-at_bot_iff_of_Monotone Iff.rfl
+
+    pub Tendsto-at_top-at_top_iff :
+        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Monotone f)
+        → Tendsto f at_top at_top ↔ ((b : β) → ∃ λ (a : α). b ≤ f a)
+    Tendsto-at_top-at_top_iff hf = simp Tendsto.at_top-at_top_iff_of_Monotone Iff.rfl
+
+pub mod Tendsto where
+  pub subseq_mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {F : Filter α} {V : ℕ → Set α} (h : (n : ℕ) → V n ∈ F) {u : ℕ → α}
+      (hu : Tendsto u Root.at_top F)
+      → ∃ λ (φ : ℕ → ℕ). StrictMono φ × ((n : ℕ) → u (φ n) ∈ V n)
+  subseq_mem {V} h hu =
+      ∥∥₁_map
+        (Filter.extraction_forall_of_eventually'
+          λ n. ∥∥₁_map (at_top'.0 hu (V n) (h n)) λ (N, hN). (N, hN))
+        λ (φ, (hφ, hv)). (φ, (hφ, hv))
+
+pub mod Filter where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
+    -- A function `f` maps upward closed sets (`at_top` sets) to upward closed sets when it is a
+    -- Galois insertion. The Galois "insertion" and "connection" is weakened to only require it to
+    -- be an insertion and a connection above `b`.
+    pub map-at_top-eq_of_gc-Preorder :
+        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ ⦃doβ : IsDirectedOrder β⦄ {f : α → β}
+        (hf : Monotone f) (b : β)
+        (hgi : (c : β) → b ≤ c → ∃ λ (x : α). f x ≡ c × ((a : α) → f a ≤ c ↔ a ≤ x))
+        → map f at_top ≡ at_top
+    unfolding Eventuallyᵖ Set.Ici Set.Unwrapᵖ Set.image Tendstoᵖ ◌∈ᵖ◌
+    map-at_top-eq_of_gc-Preorder {f} hf b hgi =
+        le_antisymm
+          (Monotone.Tendsto-at_top-at_top hf λ c.
+            obtain (exists_ge-ge c b)
+              λ d (hcd, hbd). ∥∥₁_map (hgi d hbd) λ (x, (hfx, _)). (x, le_trans hcd (ge_of_eq hfx)))
+          ((HasBasis.ge_iff (HasBasis.map f (at_top-basis ⦃neα = ne⦄))).1 λ a _.
+            mp_mem {f = at_top} (Eventually.ge-at_top (f a)) (
+              mp_mem {f = at_top} (Eventually.ge-at_top b) (
+                univ-mem' {f = at_top} λ c. in_all₂ λ hbc hac.
+                  obtain (hgi c hbc) λ x (hfx, hle). in_ex x (in_and ((hle a).0 hac) (in_eq hfx)))))
+      where
+        ne : El (Nonemptyᵖ α)
+        ne = obtain (hgi b le_rfl) λ x _. Nonempty.intro x
+
+    -- A function `f` maps downward closed sets (`at_bot` sets) to downward closed sets when it is a
+    -- Galois coinsertion. The Galois "coinsertion" and "connection" is weakened to only require it
+    -- to be an insertion and a connection below `b`.
+    pub map-at_bot-eq_of_gc-Preorder :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ ⦃coβ : IsCodirectedOrder β⦄ {f : α → β}
+        (hf : Monotone f) (b : β)
+        (hgi : (c : β) → c ≤ b → ∃ λ (x : α). f x ≡ c × ((a : α) → c ≤ f a ↔ x ≤ a))
+        → map f at_bot ≡ at_bot
+    unfolding Eventuallyᵖ Set.Iic Set.Unwrapᵖ Set.image Tendstoᵖ ◌∈ᵖ◌
+    map-at_bot-eq_of_gc-Preorder {f} hf b hgi =
+        le_antisymm
+          (Monotone.Tendsto-at_bot-at_bot hf λ c.
+            obtain (exists_le-le c b)
+              λ d (hcd, hbd). ∥∥₁_map (hgi d hbd) λ (x, (hfx, _)). (x, ge_trans hcd (le_of_eq hfx)))
+          ((HasBasis.ge_iff (HasBasis.map f (at_bot-basis ⦃neα = ne⦄))).1 λ a _.
+            mp_mem {f = at_bot} (Eventually.le-at_bot (f a)) (
+              mp_mem {f = at_bot} (Eventually.le-at_bot b) (
+                univ-mem' {f = at_bot} λ c. in_all₂ λ hbc hac.
+                  obtain (hgi c hbc) λ x (hfx, hle). in_ex x (in_and ((hle a).0 hac) (in_eq hfx)))))
+      where
+        ne : El (Nonemptyᵖ α)
+        ne = obtain (hgi b le_rfl) λ x _. Nonempty.intro x
+
+    -- A function `f` maps upward closed sets (`at_top` sets) to upward closed sets when it is a
+    -- Galois insertion. The Galois "insertion" and "connection" is weakened to only require it to
+    -- be an insertion and a connection above `b`.
+    pub map-at_top-eq_of_gc :
+        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : PartialOrder β⦄ ⦃doβ : IsDirectedOrder β⦄ {f : α → β}
+        (g : β → α) (b : β) (hf : Monotone f) (gc : (a : α) (c : β) (h : b ≤ c) → f a ≤ c ↔ a ≤ g c)
+        (hgi : (c : β) → b ≤ c → c ≤ f (g c))
+        → map f at_top ≡ at_top
+    map-at_top-eq_of_gc g b hf gc hgi =
+        map-at_top-eq_of_gc-Preorder hf b
+          λ c hc. ∣ (g c, (le_antisymm ((gc (g c) c hc).1 le_rfl) (hgi c hc), λ a. gc a c hc)) ∣₁
+
+    -- A function `f` maps downward closed sets (`at_bot` sets) to downward closed sets when it is a
+    -- Galois coinsertion. The Galois "coinsertion" and "connection" is weakened to only require it
+    -- to be an insertion and a connection below `b`.
+    pub map-at_bot-eq_of_gc :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : PartialOrder β⦄ ⦃coβ : IsCodirectedOrder β⦄ {f : α → β}
+        (g : β → α) (b : β) (hf : Monotone f) (gc : (a : α) (c : β) (h : c ≤ b) → c ≤ f a ↔ g c ≤ a)
+        (hgi : (c : β) → c ≤ b → f (g c) ≤ c)
+        → map f at_bot ≡ at_bot
+    map-at_bot-eq_of_gc g b hf gc hgi =
+        map-at_bot-eq_of_gc-Preorder hf b
+          λ c hc. ∣ (g c, (ge_antisymm ((gc (g c) c hc).1 le_rfl) (hgi c hc), λ a. gc a c hc)) ∣₁
+
+pub mod Nat where
+  pub map-cast-Int-at_top : Filter.map ↑ℤ◌ at_top ≡ at_top
+  map-cast-Int-at_top =
+      Filter.map-at_top-eq_of_gc-Preorder (Monotone.fold λ a b. Int.of_nat-le.1) (# 0) λ c hc.
+        ∥∥₁_map (CanLift.prf {cond = λ x. # 0 ≤ᵖ x} c hc)
+          λ (n, e). (n, (e, λ a. rw (← e) Int.of_nat-le))
+
+pub mod Filter where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub map-val-at_bot_of_Iic-subset :
+        ⦃coα : IsCodirectedOrder α⦄ {a : α} {s : Set α} (h : Set.Iic a ⊆ s)
+        → map (λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0) at_bot ≡ at_bot
+    map-val-at_bot_of_Iic-subset {a} {s} h =
+        map-at_bot-eq_of_gc-Preorder ⦃coα = dir⦄ (Subtype.mono_coe _) a
+          λ c hc. ∣ ((c, hs c hc), (refl, λ _. Subtype.coe-le-coe)) ∣₁
+      where
+        hs : (x : α) → x ≤ a → El (x ∈ᵖ s)
+        hs x hx = Set.mem_of_subset_of_mem h (Set.mem-Iic.1 hx)
+
+        dir : IsDirected (Subtype λ (x : α). x ∈ᵖ s) λ x₁ x₂. x₁ ≥ᵖ x₂
+        dir = IsDirected.intro λ x y. obtain (exists_le-le x.0 y.0) λ z (hxz, hyz).
+            obtain (exists_le-le a z) λ w (haw, hzw). ∣ ((w, hs w haw),
+              (Subtype.coe-le-coe.0 (ge_trans hxz hzw), Subtype.coe-le-coe.0 (ge_trans hyz hzw))) ∣₁
+
+    pub map-val-at_top_of_Ici-subset :
+        ⦃doα : IsDirectedOrder α⦄ {a : α} {s : Set α} (h : Set.Ici a ⊆ s)
+        → map (λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0) at_top ≡ at_top
+    map-val-at_top_of_Ici-subset {a} {s} h =
+        map-at_top-eq_of_gc-Preorder ⦃doα = dir⦄ (Subtype.mono_coe _) a
+          λ c hc. ∣ ((c, hs c hc), (refl, λ _. Subtype.coe-le-coe)) ∣₁
+      where
+        hs : (x : α) → a ≤ x → El (x ∈ᵖ s)
+        hs x hx = Set.mem_of_subset_of_mem h (Set.mem-Ici.1 hx)
+
+        dir : IsDirected (Subtype λ (x : α). x ∈ᵖ s) λ x₁ x₂. x₁ ≤ᵖ x₂
+        dir = IsDirected.intro λ x y. obtain (exists_ge-ge x.0 y.0) λ z (hxz, hyz).
+            obtain (exists_ge-ge a z) λ w (haw, hzw). ∣ ((w, hs w haw),
+              (Subtype.coe-le-coe.0 (le_trans hxz hzw), Subtype.coe-le-coe.0 (le_trans hyz hzw))) ∣₁
+
+    -- The image of the filter `at_top` on `Set.Ici a` under the inclusion equals `at_top`.
+    pub map-val-Ici-at_top : ⦃doα : IsDirectedOrder α⦄ (a : α)
+        → map (λ (a : Subtype λ (x : α). x ∈ᵖ Set.Ici a). a.0) at_top ≡ at_top
+    map-val-Ici-at_top a = map-val-at_top_of_Ici-subset Set.Subset.rfl
+
+    -- The image of the filter `at_bot` on `Set.Iic a` under the inclusion equals `at_bot`.
+    pub map-val-Iic-at_bot : ⦃coα : IsCodirectedOrder α⦄ (a : α)
+        → map (λ (a : Subtype λ (x : α). x ∈ᵖ Set.Iic a). a.0) at_bot ≡ at_bot
+    map-val-Iic-at_bot a = map-val-at_bot_of_Iic-subset Set.Subset.rfl
+
+    -- The image of the filter `at_top` on `Set.Ioi a` under the inclusion equals `at_top`.
+    pub map-val-Ioi-at_top : ⦃doα : IsDirectedOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ (a : α)
+        → map (λ (a : Subtype λ (x : α). x ∈ᵖ Set.Ioi a). a.0) at_top ≡ at_top
+    map-val-Ioi-at_top a =
+        obtain (exists_gt a) λ b hb. map-val-at_top_of_Ici-subset (Set.Ici.subset-Ioi.1 hb)
+
+    -- The image of the filter `at_bot` on `Set.Iio a` under the inclusion equals `at_bot`.
+    pub map-val-Iio-at_bot : ⦃coα : IsCodirectedOrder α⦄ ⦃nmoα : NoMinOrder α⦄ (a : α)
+        → map (λ (a : Subtype λ (x : α). x ∈ᵖ Set.Iio a). a.0) at_bot ≡ at_bot
+    map-val-Iio-at_bot a =
+        obtain (exists_lt a) λ b hb. map-val-at_bot_of_Iic-subset (Set.Iic.subset-Iio.1 hb)
+
+    -- The `at_top` filter for `↥ Set.Ioi a` comes from the `at_top` filter in the ambient order.
+    pub at_top-Ioi-eq : ⦃doα : IsDirectedOrder α⦄ (a : α)
+        → at_top {α = Subtype λ (x : α). x ∈ᵖ Set.Ioi a} ≡ comap (λ a. a.0) at_top
+    unfolding Set Set.Ioi ◌∈ᵖ◌
+    at_top-Ioi-eq a =
+        or_elim (IsEmpty.or-Nonempty (↥ Set.Ioi a))
+          (λ h.
+            let instance ih = unique ⦃empα = h⦄ in
+            Subsingleton.elim at_top (comap (λ a. a.0) at_top))
+          λ h. nonempty_elim h λ (b, hb).
+            rw (← map-val-at_top_of_Ici-subset (Set.Ici.subset-Ioi.1 hb),
+              comap-map Subtype.coe-Injective)
+
+    -- The `at_bot` filter for `↥ Set.Iio a` comes from the `at_bot` filter in the ambient order.
+    pub at_bot-Iio-eq : ⦃coα : IsCodirectedOrder α⦄ (a : α)
+        → at_bot {α = Subtype λ (x : α). x ∈ᵖ Set.Iio a} ≡ comap (λ a. a.0) at_bot
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    at_bot-Iio-eq a =
+        or_elim (IsEmpty.or-Nonempty (↥ Set.Iio a))
+          (λ h. let instance ih = unique ⦃empα = h⦄ in Subsingleton.elim _ _)
+          λ h. nonempty_elim h λ (b, hb).
+            rw (← map-val-at_bot_of_Iic-subset (Set.Iic.subset-Iio.1 hb),
+              comap-map Subtype.coe-Injective)
+
+    -- The `at_top` filter for `↥ Set.Ici a` comes from the `at_top` filter in the ambient order.
+    pub at_top-Ici-eq : ⦃doα : IsDirectedOrder α⦄ (a : α)
+        → at_top {α = Subtype λ (x : α). x ∈ᵖ Set.Ici a} ≡ comap (λ a. a.0) at_top
+    at_top-Ici-eq a = rw (← map-val-Ici-at_top a, comap-map Subtype.coe-Injective)
+
+    -- The `at_bot` filter for `↥ Set.Iic a` comes from the `at_bot` filter in the ambient order.
+    pub at_bot-Iic-eq : ⦃coα : IsCodirectedOrder α⦄ (a : α)
+        → at_bot {α = Subtype λ (x : α). x ∈ᵖ Set.Iic a} ≡ comap (λ a. a.0) at_bot
+    at_bot-Iic-eq a = sym (rw (← map-val-Iic-at_bot a, comap-map Subtype.coe-Injective))
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
+    pub Ioi-at_top : ⦃doα : IsDirectedOrder α⦄ {a : α} {f : β → ↥ (Set.Ioi a)} {l : Filter β}
+        → Tendsto f l Root.at_top ↔ Tendsto (λ x. (f x).0) l Root.at_top
+    Ioi-at_top {a} = rw (Filter.at_top-Ioi-eq a) comap_iff
+
+    pub Iio-at_bot : ⦃coα : IsCodirectedOrder α⦄ {a : α} {f : β → ↥ (Set.Iio a)} {l : Filter β}
+        → Tendsto f l Root.at_bot ↔ Tendsto (λ x. (f x).0) l Root.at_bot
+    Iio-at_bot {a} = rw (Filter.at_bot-Iio-eq a) comap_iff
+
+    pub Ici-at_top : ⦃doα : IsDirectedOrder α⦄ {a : α} {f : β → ↥ (Set.Ici a)} {l : Filter β}
+        → Tendsto f l Root.at_top ↔ Tendsto (λ x. (f x).0) l Root.at_top
+    Ici-at_top {a} = rw (Filter.at_top-Ici-eq a) comap_iff
+
+    pub Iic-at_bot : ⦃coα : IsCodirectedOrder α⦄ {a : α} {f : β → ↥ (Set.Iic a)} {l : Filter β}
+        → Tendsto f l Root.at_bot ↔ Tendsto (λ x. (f x).0) l Root.at_bot
+    Iic-at_bot {a} = rw (Filter.at_bot-Iic-eq a) comap_iff
+
+    pub comp-val-Iio-at_bot :
+        ⦃coα : IsCodirectedOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α} {f : α → β} {l : Filter β}
+        → Tendsto (λ (x : ↥ (Set.Iio a)). f x.0) Root.at_bot l ↔ Tendsto f Root.at_bot l
+    comp-val-Iio-at_bot {a} = rw (← Filter.map-val-Iio-at_bot a) (Iff.symm map'_iff)
+
+    pub comp-val-Ioi-at_top :
+        ⦃doα : IsDirectedOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} {f : α → β} {l : Filter β}
+        → Tendsto (λ (x : ↥ (Set.Ioi a)). f x.0) Root.at_top l ↔ Tendsto f Root.at_top l
+    comp-val-Ioi-at_top {a} = rw (← Filter.map-val-Ioi-at_top a) (Iff.symm map'_iff)
+
+    pub comp-val-Iic-at_bot : ⦃coα : IsCodirectedOrder α⦄ {a : α} {f : α → β} {l : Filter β}
+        → Tendsto (λ (x : ↥ (Set.Iic a)). f x.0) Root.at_bot l ↔ Tendsto f Root.at_bot l
+    comp-val-Iic-at_bot {a} {f} {l} =
+        let e : Tendsto f (Filter.map (λ (x : ↥ (Set.Iic a)). x.0) Root.at_bot) l
+            ↔ Tendsto f Root.at_bot l =
+          rw (Filter.map-val-Iic-at_bot a) Iff.rfl in
+        Iff.trans (Iff.symm map'_iff) e
+
+    pub comp-val-Ici-at_top : ⦃doα : IsDirectedOrder α⦄ {a : α} {f : α → β} {l : Filter β}
+        → Tendsto (λ (x : ↥ (Set.Ici a)). f x.0) Root.at_top l ↔ Tendsto f Root.at_top l
+    comp-val-Ici-at_top {a} {f} {l} =
+        let e : Tendsto f (Filter.map (λ (x : ↥ (Set.Ici a)). x.0) Root.at_top) l
+            ↔ Tendsto f Root.at_top l =
+          rw (Filter.map-val-Ici-at_top a) Iff.rfl in
+        Iff.trans (Iff.symm map'_iff) e
+
+pub mod Filter where
+  pub map-add-at_top-eq_nat : (k : ℕ) → map (λ (a : ℕ). a + k) at_top ≡ at_top
+  map-add-at_top-eq_nat k =
+      map-at_top-eq_of_gc (λ c. c - k) k (Monotone.fold λ a b h. Nat.add-le-add_right h k)
+        (λ a c h. Iff.symm (Nat.le-sub_iff_add-le h)) λ c h. rw (Nat.sub-add_cancel h) (le_refl c)
+
+  pub map-sub-at_top-eq_nat : (k : ℕ) → map (λ (a : ℕ). a - k) at_top ≡ at_top
+  unfolding Monotoneᵖ ∀ᵖ
+  map-sub-at_top-eq_nat k =
+      map-at_top-eq_of_gc (◌+ k) 0 (in_all₃ λ a b hab. Nat.sub-le-sub_right hab k)
+        (λ a c _. Nat.sub-le_iff_le-add) λ c _. rw (Nat.add-sub_cancel_right c k) (le_refl c)
+
+pub mod Tendsto where
+  pub add-at_top_nat : (k : ℕ) → Tendsto (λ (a : ℕ). a + k) Root.at_top Root.at_top
+  unfolding Tendstoᵖ
+  add-at_top_nat k = of_true (simp (Filter.map-add-at_top-eq_nat, le_of_eqᵖ))
+
+  pub sub-at_top_nat : (k : ℕ) → Tendsto (λ (a : ℕ). a - k) Root.at_top Root.at_top
+  unfolding Tendstoᵖ
+  sub-at_top_nat k = of_true (simp (Filter.map-sub-at_top-eq_nat, le_of_eqᵖ))
+
+  pub add-at_top_iff_nat {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : ℕ → α} {l : Filter α} (k : ℕ)
+      → Tendsto (λ (n : ℕ). f (n + k)) Root.at_top l ↔ Tendsto f Root.at_top l
+  add-at_top_iff_nat {f} k =
+      Iff.trans (Iff.symm (map'_iff {f = f})) (rw (Filter.map-add-at_top-eq_nat k) Iff.rfl)
+
+pub mod Filter where
+  pub map-div-at_top-eq_nat : (k : ℕ) (hk : 0 < k) → map (λ (a : ℕ). a / k) at_top ≡ at_top
+  map-div-at_top-eq_nat k hk =
+      map-at_top-eq_of_gc (λ b. k * b + (k - 1)) 1 (Monotone.fold λ a b. Nat.div-le-div_right)
+        (λ a c _. Nat.div-le_iff_le-mul-add-pred hk)
+        λ c _.
+          let lt : k - 1 < k = omega nat_arith in
+          rw (Nat.mul-add-div hk, Nat.div-eq_of_lt lt, Nat.add-zero) (le_refl c)
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub inf-at_top :
+        ⦃lα : SemilatticeInf α⦄ {f g : β → α} (F : Filter β) (hf : Tendsto f F Root.at_top)
+        (hg : Tendsto g F Root.at_top)
+        → Tendsto (λ x. f x ⊓ g x) F Root.at_top
+    inf-at_top F hf hg = at_top.1 λ b.
+        subst (∀ᶠ F)
+          (fun_ext λ a. propext (λ h. let c = out_and h in le-inf_iff.1 (c.0, c.1),
+            λ h. let c = le-inf_iff.0 h in in_and c.0 c.1))
+          (Filter.eventually_and.1 (at_top.0 hf b, at_top.0 hg b))
+
+    pub sup-at_bot :
+        ⦃lα : SemilatticeSup α⦄ {f g : β → α} (F : Filter β) (hf : Tendsto f F Root.at_bot)
+        (hg : Tendsto g F Root.at_bot)
+        → Tendsto (λ x. f x ⊔ g x) F Root.at_bot
+    sup-at_bot F hf hg = at_bot.1 λ b.
+        subst (∀ᶠ F)
+          (fun_ext λ a. propext (λ h. let c = out_and h in sup-le_iff.1 (c.0, c.1),
+            λ h. let c = sup-le_iff.0 h in in_and c.0 c.1))
+          (Filter.eventually_and.1 (at_bot.0 hf b, at_bot.0 hg b))
+
+pub mod Filter where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ where
+    pub not-BddAbove_of_Tendsto-at_top :
+        ⦃nmoβ : NoMaxOrder β⦄ {l : Filter α} ⦃nel : NeBot l⦄ {f : α → β} (h : Tendsto f l at_top)
+        → ¬ BddAbove (Set.range f)
+    unfolding BddAboveᵖ Set upper_bounds ◌∈ᵖ◌
+    not-BddAbove_of_Tendsto-at_top {f} h hb = obtain (Set.Nonempty.unfold hb) λ M hM.
+        obtain (Eventually.exists (Tendsto.eventually h (Eventually.gt-at_top M)))
+          λ x hx. not-le_of_gt hx (hM ⬝ f x ⬝ Set.mem-range.1 (∣ (x, refl) ∣₁))
+
+    pub not-BddBelow_of_Tendsto-at_bot :
+        ⦃nmoβ : NoMinOrder β⦄ {l : Filter α} ⦃nel : NeBot l⦄ {f : α → β} (h : Tendsto f l at_bot)
+        → ¬ BddBelow (Set.range f)
+    unfolding BddBelowᵖ Set lower_bounds ◌∈ᵖ◌
+    not-BddBelow_of_Tendsto-at_bot {f} h hb = obtain (Set.Nonempty.unfold hb) λ M hM.
+        obtain (Eventually.exists (Tendsto.eventually h (Eventually.lt-at_bot M)))
+          λ x hx. not-le_of_gt hx (hM ⬝ f x ⬝ Set.mem-range.1 (∣ (x, refl) ∣₁))
+
+  pub mod HasAntitoneBasis where
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃oι : Preorder ι⦄
+        {l : Filter α} {s : ι → Set α} (hl : HasAntitoneBasis l s) where
+      pub Eventually-subset : {t : Set α} (ht : t ∈ l) → ∀ᶠ Root.at_top λ (i : ι). s i ⊆ᵖ t
+      Eventually-subset ht = obtain ((HasBasis.mem_iff (to_has_basis hl)).0 ht) λ i hi.
+          Eventually.mono (Eventually.ge-at_top i)
+            λ j hj. le_trans (Antitone.unfold (antitone hl) i j hj) hi.1
+
+      pub tendsto : {φ : ι → α} (h : (i : ι) → φ i ∈ s i) → Tendsto φ Root.at_top l
+      unfolding Eventuallyᵖ Set.Subsetᵖ Tendstoᵖ ◌≤ᵖ◌
+      tendsto {φ} h = in_all₂ λ t ht.
+          let e = Eventually.mono (Eventually-subset (dec ht)) λ i hi. hi ⬝ φ i ⬝ h i in mem-map.1 e
+
+    pub comp_mono {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ {α : Type μ} ⦃cα : Coded α⦄
+        ⦃neι : Nonempty ι⦄ ⦃oι : Preorder ι⦄ ⦃doι : IsDirectedOrder ι⦄ ⦃oι' : Preorder ι'⦄
+        {l : Filter α} {s : ι' → Set α} (hs : HasAntitoneBasis l s) {φ : ι → ι'}
+        (φ_mono : Monotone φ) (hφ : Tendsto φ Root.at_top Root.at_top)
+        → HasAntitoneBasis l (s ∘ φ)
+    comp_mono hs {φ} φ_mono hφ =
+        mk
+          (HasBasis.to_HasBasis (to_has_basis hs)
+            (λ n _.
+              ∥∥₁_map (Eventually.exists (Tendsto.Eventually-ge-at_top hφ n))
+                λ (m, hm). (m, (in_true, Antitone.unfold (antitone hs) n (φ m) hm)))
+            λ n _. ∣ (φ n, (in_true, Set.Subset.rfl)) ∣₁)
+          (Antitone.comp-Monotone (antitone hs) φ_mono)
+
+    pub comp-StrictMono {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} {s : ℕ → Set α} (hs : HasAntitoneBasis l s)
+        {φ : ℕ → ℕ} (hφ : StrictMono φ)
+        → HasAntitoneBasis l (s ∘ φ)
+    comp-StrictMono hs hφ = comp_mono hs (StrictMono.monotone hφ) (StrictMono.Tendsto-at_top hφ)
+
+  pub subseq_forall_of_Frequently {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {x : ℕ → ι} {p : ι → Ω} {l : Filter ι}
+      (h_tendsto : Tendsto x at_top l) (h : ∃ᶠ at_top λ (n : ℕ). p (x n))
+      → ∃ λ (ns : ℕ → ℕ). Tendsto (λ (n : ℕ). x (ns n)) at_top l × ((n : ℕ) → El (p (x (ns n))))
+  subseq_forall_of_Frequently {x} {p} h_tendsto h = ∣ (ns,
+      (Tendsto.comp h_tendsto (Tendsto.at_top_mono (λ n. (out_and (hs n)).0) Tendsto.id),
+      λ n. (out_and (hs n)).1)) ∣₁
+    where
+      q : ℕ → ℕ → Ω
+      q a b = a ≤ᵖ b ∧ᵖ p (x b)
+
+      hf : (a : ℕ) → ∥ ((b : ℕ) × El (q a b)) ∥₁
+      hf a = ∥∥₁_map (Frequently.at_top.0 h a) λ (b, (hab, hp)). (b, in_and hab hp)
+
+      ns : ℕ → ℕ
+      ns a = Classical.choose (∃ᵖ_intro ℕ (q a) (λ b. El (q a b)) (λ _ y. y) (hf a))
+
+      hs : (a : ℕ) → El (q a (ns a))
+      hs a = Classical.choose_spec (in_exists (hf a))
 
 -- ── rulesets
-pub ruleset simps = (Int.comap-cast-at_top, Rat.comap-cast-at_bot, Rat.comap-cast-at_top,
-    Int.comap-cast-at_bot, Nat.comap-cast-at_top)
+pub ruleset simps = (Filter.map-val-Iic-at_bot, Tendsto.comp-val-Iic-at_bot, Filter.mem-at_bot_sets,
+    Filter.mem-at_top_sets, Filter.mem-at_top_setsᵖ, Filter.map-val-Iio-at_bot,
+    Tendsto.comp-val-Iio-at_bot, Eventually.at_top, Eventually.at_topᵖ, Eventually.at_bot,
+    Nat.map-cast-Int-at_top, Filter.map-val-Ici-at_top, Tendsto.comp-val-Ici-at_top,
+    Filter.map-val-Ioi-at_top, Tendsto.comp-val-Ioi-at_top)

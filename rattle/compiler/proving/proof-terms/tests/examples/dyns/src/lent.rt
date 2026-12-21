@@ -1,73 +1,92 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reborrowing a `&mut dyn`, wherever it is. Its lender learns the last value.
+//! Making, calling and dropping a `dyn`. `tests/programs/writers` has a `&mut dyn` of a generic type.
 
-use crate::Cell;
+pub mod boxed;
+pub mod generic;
+pub mod hidden;
+pub mod recursive;
+pub mod remade;
+pub mod states;
+pub mod lent;
+pub mod marked;
+pub mod once;
+pub mod opened;
 
-pub fn set_then_get(cell: &mut dyn Cell, to: u8) -> u8
-    ensures same { result ≡ to }
-    ensures kept { dyn-Cell.value cell.new ≡ to }
+pub trait Show {
+    fn show(&self) -> bool;
+}
+
+pub fn discard(shown: Box<dyn Show + Drop + Send>) {}
+
+impl Show for u8 {
+    fn show(&self) -> bool {
+        *self > 0
+    }
+}
+
+pub fn show_any(shown: &(dyn Show + Sync)) -> bool {
+    shown.show()
+}
+
+pub fn show_byte(byte: &u8) -> bool {
+    show_any(byte)
+}
+
+pub trait Cell {
+    ghost value: { Self → ℕ };
+
+    fn get(&self) -> u8
+        ensures { result ≡ value self.now };
+
+    fn set(&mut self, to: u8)
+        ensures { value self.new ≡ to };
+}
+
+impl Cell for u8 {
+    ghost value = { λ it. it };
+
+    fn get(&self) -> u8 {
+        *self
+    }
+
+    fn set(&mut self, to: u8) {
+        *self = to;
+    }
+}
+
+pub fn set_any(cell: &mut (dyn Cell + Send), to: u8)
+    ensures { dyn-Cell.value cell.new ≡ to }
 {
-    cell.set(to);
-    cell.get()
+    cell.set(to)
 }
 
-pub fn leave_alone(cell: &mut dyn Cell)
-    ensures { cell.new ≡ cell.old }
-{}
-
-pub fn leave_both(cells: (&mut dyn Cell, &mut dyn Cell))
-    ensures { cells.1.new ≡ cells.1.old }
-{}
-
-pub trait Sink {
-    fn put(&mut self, byte: u8);
-
-    fn last(&self) -> &u8;
+pub fn seven() -> u8
+    ensures { result ≡ 7 }
+{
+    let mut byte = 0u8;
+    set_any(&mut byte, 7);
+    byte
 }
 
-pub struct Writer<'a> {
-    sink: &'a mut dyn Sink,
-    source: &'a dyn Sink,
+pub fn set_twice(mut cell: &mut (dyn Cell + Send), first: u8, last: u8) {
+    let lent = &mut cell;
+    (*lent).set(first);
+
+    let lent = &mut cell;
+    (*lent).set(last);
 }
 
-impl<'a> Writer<'a> {
-    pub fn last(&self) -> &u8 {
-        self.sink.last()
-    }
+pub trait Numbered {
+    ghost number: { ℕ };
 
-    pub fn catch_up(&mut self) {
-        while *self.sink.last() < *self.source.last() {
-            self.sink.put(*self.source.last());
-        }
-    }
-
-    pub fn redirect(&mut self, other: &'a mut dyn Sink) {
-        let last = self.sink.last();
-        self.sink = other;
-        self.sink.put(*last);
-    }
+    fn get() -> u8
+        ensures { result ≡ number };
 }
 
-pub fn is_steady(sink: &mut dyn Sink) -> bool {
-    let (first, second) = (sink.last(), sink.last());
-    *first == *second
-}
-
-pub fn fail_over<'a>(mut sink: &'a mut dyn Sink, mut spare: Option<&'a mut dyn Sink>) {
-    for byte in 0..9 {
-        if let Some(next) = spare.take() {
-            sink = next;
-        }
-        sink.put(byte);
-    }
-}
-
-async fn pause() {}
-
-async fn put_slowly(sink: &mut dyn Sink) {
-    sink.put(1);
-    pause().await;
-    sink.put(2);
+pub fn number_of<D: core::object::DynDrop + Numbered>() -> u8
+    requires { D-Numbered.number ≡ 1 }
+{
+    D::get()
 }

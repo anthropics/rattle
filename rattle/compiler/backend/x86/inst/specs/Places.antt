@@ -1,100 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Operands as the places of a row.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
-from Rattle.x64.specs.State use isa
-from Rattle.x64.types use Imm, Mem-Type as Mem, Narrow, Rel, Rm, Xm
-from RattleIeee.Float use Format
-from RattleIntegers.Integer use ℤ
-from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Instructions use
-    Destination, MicroOp, Outcome, Source, address_of, gives, gpr, mem, reading2, to_gpr, to_mem,
-    vec, whole
-from RattleLemmas.Widths use Width, bytes, of_ℤ, w16, w32, w64, w8, width_of
-from RattleLemmas.Words use replace_low
-from native.Bool use ltb
-from std.List use [], ◌∷◌
+-- Values of the rows that move lanes about or sum them.
+from Prim.Native.Nat use ℕ, ◌*◌
+from RattleLemmas.Widths use Width, bits
+from X86.Arith.Lanes use blockBits, laneAt, setLaneAt, zipLanes
+from X86.Arith.Packed use PmaddOp-apply, byteDistance, signBits
+from X86.Arith.Shuffle use ShuffleOp-apply, alignRight, replicate, shuffleBytes
+from X86.Base.Bits use Bits, ofNat, toNat
+use X86.Base.Size
+from X86.Insn.Simd.VecOperand use VecFn
+from X86.Syntax.LaneSize use PmaddOp-lane
+from X86.Syntax.Operand use Length
+from X86.Syntax.Simd use PmaddOp, ShuffleOp
+from X86.Syntax.VecShape use Length-bits
 
-abbrev pub Src : Type 0
-Src = Source isa
+-- ---- for `whole_val`
 
-abbrev pub Dst : Type 0
-Dst = Destination isa
+abbrev pub pair_sum_fn : PmaddOp → VecFn
+pair_sum_fn op = λ _ _. zipLanes (Size.bits (PmaddOp-lane op)) λ a b. PmaddOp-apply a b op
 
-abbrev pub Result : Type 0
-Result = Outcome isa
+abbrev pub distance_fn : VecFn
+distance_fn = λ _ _. zipLanes 64 (byteDistance 64)
 
-abbrev pub Micro : Type 0
-Micro = MicroOp isa
+abbrev pub bytes_fn : VecFn
+bytes_fn = λ _ _. shuffleBytes
 
-abbrev pub rax : ℕ
-rax = 0
+abbrev pub align_fn : ℕ → VecFn
+align_fn k = λ n _. zipLanes (blockBits n) (alignRight (8 * k))
 
-abbrev pub rcx : ℕ
-rcx = 1
+-- ---- rows of their own
 
-abbrev pub rdx : ℕ
-rdx = 2
+mod _ (L : Length) where
+  abbrev pub at : ℕ → Bits (Length-bits L)
+  at = ofNat (Length-bits L)
 
-abbrev pub rsi : ℕ
-rsi = 6
+  unfoldable pub shuffle_val : ShuffleOp → ℕ → ℕ → ℕ
+  shuffle_val op order a = toNat (ShuffleOp-apply (ofNat 8 order) (at a) op)
 
-abbrev pub rdi : ℕ
-rdi = 7
+  -- the k-th block of w bits
+  unfoldable pub insert_val : ℕ → ℕ → ℕ → ℕ → ℕ
+  insert_val w k a b = toNat (setLaneAt k (at a) (ofNat w b))
 
-abbrev pub narrow : Narrow → Width
-narrow Narrow.N8 = w8
-narrow Narrow.N16 = w16
+  unfoldable pub extract_val : ℕ → ℕ → ℕ → ℕ
+  extract_val w k a = toNat (laneAt w k (at a))
 
-abbrev pub imm_width : Imm → Width
-imm_width (Imm.I8 _) = w8
-imm_width (Imm.I16 _) = w16
-imm_width (Imm.I32 _) = w32
-imm_width (Imm.I64 _) = w64
+  unfoldable pub broadcast_val : Width → ℕ → ℕ
+  broadcast_val w a = toNat (replicate (Length-bits L) (ofNat (bits w) a))
 
-abbrev pub imm_val : Imm → ℕ
-imm_val (Imm.I8 n) = n
-imm_val (Imm.I16 n) = n
-imm_val (Imm.I32 n) = n
-imm_val (Imm.I64 z) = of_ℤ w64 z % 2 ^ 64
-
-abbrev pub distance : Rel → ℤ
-distance (Rel.Short z) = z
-distance (Rel.Near z) = z
-
--- What a place that held a holds after a write of v: under 32 bits the rest stays.
-abbrev pub put : Width → ℕ → ℕ → ℕ
-put w8 a v = replace_low w8 a v
-put w16 a v = replace_low w16 a v
-put _ a v = v
-
-abbrev pub rm : Width → Rm → Src
-rm w (Rm.Reg r) = gpr r.n
-rm w (Rm.Mem m) = mem m (bytes w)
-
-abbrev pub to_rm : Width → Rm → Dst
-to_rm w (Rm.Reg r) = to_gpr r.n
-to_rm w (Rm.Mem m) = to_mem m (bytes w)
-
-abbrev pub xm_of : Width → Xm → Src
-xm_of w (Xm.Xmm x) = vec x.n
-xm_of w (Xm.Mem m) = mem m (bytes w)
-
-abbrev pub xm : Format → Xm → Src
-xm t = xm_of (width_of t)
-
-abbrev pub ym : Xm → Src
-ym (Xm.Xmm x) = whole x.n 32
-ym (Xm.Mem m) = mem m 32
-
--- Moves of n bytes that do not reach the end of the address space, so that neighbors do not wrap.
-abbrev pub fetched : ℕ → Mem → Dst → Micro
-fetched n m d =
-    reading2 (address_of m) (mem m n) [ d ]
-      λ p a f. only_if (ltb (p + n) (2 ^ 64)) a >>= λ v. gives v f
-
-abbrev pub stored : ℕ → Src → Mem → Micro
-stored n x m =
-    reading2 (address_of m) x [ to_mem m n ]
-      λ p a f. only_if (ltb (p + n) (2 ^ 64)) a >>= λ v. gives v f
+  unfoldable pub signs_val : Width → ℕ → ℕ
+  signs_val w a = toNat (signBits (bits w) (at a))

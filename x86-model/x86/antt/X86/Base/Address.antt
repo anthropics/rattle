@@ -1,85 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Addresses, and values laid out in memory.
-use X86.Base.Bits
-use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Size
-use X86.Base.Size.{Size32Up, Size32Up-size}
-use X86.Base.Table
-use X86.Base.Table.{Table}
+use X86.Base.Prelude.{compareInt, compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
 use X86.Init.{
-  Bool, List, Nat, eqBits, eqNat, mulNat, subNat, if◌then◌else◌, ~~~◌, ◌#◌, ◌*◌, ◌-◌, ◌==◌, ◌>>>◌,
-  ◌||◌,
+  BitVec, Bool, Int, List, Nat, addNat, divNat, eqBits, mulNat, subNat, if◌then◌else◌, ~~~◌, ◌#◌,
+  ◌&&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<<<◌, ◌==◌, ◌>>>◌, ◌^^^◌, ◌^◌,
 }
+use X86.Std.BitVec
 use X86.Std.List
 
-abbrev pub PAddr : Type 0
-PAddr = Nat
+-- An `n`-bit word. The model uses the functions below, negation, literals such as `5 # 64`, and
+-- `+ - * / % &&& ||| ^^^ ~~~ <<< >>> ++ == !=`.
+abbrev pub Bits : (n : Nat) → Type 0
+Bits n = BitVec n
 
-abbrev pub pageBytes : Nat
-pageBytes = 4096
+abbrev pub Byte : Type 0
+Byte = Bits 8
 
--- The size of a cache line.
-abbrev pub lineBytes : Nat
-lineBytes = 64
+abbrev pub toNat : {n : Nat} (x : Bits n) → Nat
+toNat x = BitVec.toNat x
 
--- The address of each byte of an access. Data accesses list the lowest byte first.
-abbrev pub Loc : Type 0
-Loc = List PAddr
+abbrev pub ofNat : (n v : Nat) → Bits n
+ofNat n v = BitVec.ofNat n v
 
--- A value as wide as a location.
-abbrev pub Loc-Value : (loc : Loc) → Type 0
-Loc-Value loc = Bits (8 * List.length loc)
+unfoldable pub ofBool : (n : Nat) (b : Bool) → Bits n
+ofBool n b = ofNat n (if b then 1 else 0)
 
--- Bytes with their addresses.
-abbrev pub Bytes : Type 0
-Bytes = List (PAddr × Byte)
+unfoldable pub allOnes : (n : Nat) → Bits n
+allOnes n = BitVec.allOnes n
 
--- One byte of a read-modify-write.
-pub record ByteUpdate : Type 0 where
-  pub addr : PAddr
-  pub old : Byte
-  pub new : Byte
+unfoldable pub bit : {n : Nat} (x : Bits n) (i : Nat) → Bool
+bit x i = BitVec.getLsbD x i
 
-abbrev pub Contents : Type 0
-Contents = Table PAddr Byte
+unfoldable pub msb : {n : Nat} (x : Bits n) → Bool
+msb {n} x = bit x (n - 1)
 
-unfoldable pub overlap : (l m : Loc) → Bool
-overlap l m = List.any l (List.contains m)
+-- The two's-complement value.
+unfoldable pub toInt : {n : Nat} (x : Bits n) → Int
+toInt x = BitVec.toInt x
 
-unfoldable pub Loc-place : {n : Nat} (loc : Loc) (v : Bits n) → Bytes
-Loc-place loc v = List.map (λ x. (x.0, Bits.lane v 8 x.1)) (List.zipIdx loc)
+unfoldable pub ofInt : (n : Nat) (v : Int) → Bits n
+ofInt n v = BitVec.ofInt n v
 
-unfoldable pub Loc-change : {n : Nat} (loc : Loc) (old new : Bits n) → List ByteUpdate
-Loc-change loc old new =
-    List.map (λ x. record { addr = x.0; old = Bits.lane old 8 x.1; new = Bits.lane new 8 x.1 })
-      (List.zipIdx loc)
+unfoldable pub ult : {n : Nat} (x y : Bits n) → Bool
+ult x y = toNat x <ᵇ toNat y
 
-unfoldable pub Bytes-loc : (bytes : Bytes) → Loc
-Bytes-loc bytes = List.map (λ x. x.0) bytes
+unfoldable pub ule : {n : Nat} (x y : Bits n) → Bool
+ule x y = toNat x ≤ᵇ toNat y
 
-unfoldable pub oldBytes : (changes : List ByteUpdate) → Bytes
-oldBytes changes = List.map (λ c. (c.addr, c.old)) changes
+unfoldable pub slt : {n : Nat} (x y : Bits n) → Bool
+slt x y = toInt x <ᵇ toInt y
 
-unfoldable pub newBytes : (changes : List ByteUpdate) → Bytes
-newBytes changes = List.map (λ c. (c.addr, c.new)) changes
+unfoldable pub sle : {n : Nat} (x y : Bits n) → Bool
+sle x y = toInt x ≤ᵇ toInt y
 
--- The byte at `a` after writing `bytes` over `b`.
-unfoldable pub byteAfter : (a : PAddr) (b : Byte) (bytes : Bytes) → Byte
-byteAfter a b bytes = List.foldl (λ b x. if a == x.0 then x.1 else b) b bytes
+-- Shift right, filling with the sign bit.
+unfoldable pub sshiftRight : {n : Nat} (x : Bits n) (k : Nat) → Bits n
+sshiftRight x k = BitVec.sshiftRight x k
 
-unfoldable pub Contents-holds : (t : Contents) (bytes : Bytes) → Bool
-Contents-holds t bytes = List.all bytes λ x. Table.get t x.0 == x.1
+-- Zero-extend or truncate.
+unfoldable pub zext : {n : Nat} (m : Nat) (x : Bits n) → Bits m
+zext m x = BitVec.setWidth m x
 
-unfoldable pub Contents-write : (t : Contents) (bytes : Bytes) → Contents
-Contents-write t bytes = List.foldl (λ t x. Table.set t x.0 x.1) t bytes
+-- Sign-extend or truncate.
+unfoldable pub sext : {n : Nat} (m : Nat) (x : Bits n) → Bits m
+sext m x = BitVec.signExtend m x
 
-unfoldable pub Contents-read : (t : Contents) (n : Nat) (loc : Loc) → Bits n
-Contents-read t n loc = Bits.ofBytes n (List.map (Table.get t) loc)
+-- The `len` bits of `x` starting at bit `lo`.
+unfoldable pub slice : {n : Nat} (x : Bits n) (lo len : Nat) → Bits len
+slice x lo len = zext len (x >>> lo)
 
--- Bits `width - 1` to 63 are all equal, as in a linear address of `width` bits.
-abbrev pub canonicalAt : (width : Nat) (la : Bits 64) → Bool
-canonicalAt width la = la >>> (width - 1) == 0 # 64 || ~~~ la >>> (width - 1) == 0 # 64
+unfoldable pub field : {n : Nat} (x : Bits n) (lo len : Nat) → Nat
+field x lo len = toNat (slice x lo len)
 
-unfoldable pub Size32Up-wrap : (width : Size32Up) (x : Bits 64) → Bits 64
-Size32Up-wrap width x = Bits.zext 64 (Bits.zext (Size.bits (Size32Up-size width)) x)
+-- `x` with `y` written at bit `lo`.
+unfoldable pub splice : {n m : Nat} (x : Bits n) (lo : Nat) (y : Bits m) → Bits n
+splice {n} {m} x lo y = x ^^^ (zext n (slice x lo m ^^^ y) <<< lo)
+
+unfoldable pub setBit : {n : Nat} (x : Bits n) (i : Nat) (b : Bool) → Bits n
+setBit x i b = splice x i (ofBool 1 b)
+
+-- The word with the listed bits, and zero elsewhere.
+unfoldable pub ofFlags : (n : Nat) (bits : List (Nat × Bool)) → Bits n
+ofFlags n bits = List.foldl (λ x p. setBit x p.0 p.1) (0 # n) bits
+
+-- Element `i` of `x`, seen as a vector of `w`-bit elements.
+unfoldable pub lane : {n : Nat} (x : Bits n) (w i : Nat) → Bits w
+lane x w i = slice x (w * i) w
+
+-- The word whose `w`-bit elements are `xs`, lowest first.
+unfoldable pub ofList : (n : Nat) {w : Nat} (xs : List (Bits w)) → Bits n
+ofList n {w} xs = ofNat n (List.foldr (λ x v. toNat x + 2 ^ w * v) 0 xs)
+
+unfoldable pub ofLanes : (n w : Nat) (f : Nat → Bits w) → Bits n
+ofLanes n w f = ofList n (List.map f (List.range (n / w)))
+
+-- Little-endian bytes.
+unfoldable pub toBytes : {n : Nat} (x : Bits n) → List Byte
+toBytes {n} x = List.map (lane x 8) (List.range (n / 8))
+
+unfoldable pub ofBytes : (n : Nat) (bs : List Byte) → Bits n
+ofBytes n bs = ofList n bs
+
+unfoldable pub subsetOf : (x y : Bits 64) → Bool
+subsetOf x y = x &&& ~~~ y == 0 # 64
+
+unfoldable pub onePositions : {n : Nat} (x : Bits n) → List Nat
+onePositions {n} x = List.filter (bit x) (List.range n)
+
+-- Move the low bits of `x` to the positions set in `mask`.
+unfoldable pub pdep : {n : Nat} (x mask : Bits n) → Bits n
+pdep {n} x mask = ofFlags n (List.map (λ p. (p.0, bit x p.1)) (List.zipIdx (onePositions mask)))
+
+unfoldable pub pext : {n : Nat} (x mask : Bits n) → Bits n
+pext {n} x mask = ofList n (List.map (lane x 1) (onePositions mask))

@@ -1,1138 +1,917 @@
--- Copyright (c) 2024 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Lie algebra of a Lie group
---
--- Given a Lie group, we define `GroupLieAlgebra I G` as its tangent space at the identity, and we
--- endow it with a Lie bracket, as follows. Given two vectors `v` and `w` of `GroupLieAlgebra I G`,
--- consider the associated left-invariant vector fields `mul_invariant_vector_field v` (given at a
--- point `g` by the image of `v` under the derivative of left-multiplication by `g`) and
--- `mul_invariant_vector_field w`. Then take their Lie bracket at the identity: this is by
--- definition the bracket of `v` and `w`.
---
--- Due to general properties of the Lie bracket of vector fields, this gives a Lie algebra structure
--- on `GroupLieAlgebra I G`.
---
--- Note that one can also define a Lie algebra on the space of left-invariant derivations on C^∞
--- functions (see `LeftInvariantDerivation.lie_algebra`). For finite-dimensional C^∞ real manifolds,
--- this space of derivations can be canonically identified with the tangent space, and we recover
--- the same Lie algebra structure. In other smoothness classes or on other fields, this
--- identification is not always true, though, so the derivations point of view does not work in
--- these settings. Therefore, the point of view in this file is more general, and should be favored
--- when possible.
---
--- The standing assumption in this file is that the group is C^n for `n ≡ min_smoothness 𝕜 (# 3)`,
--- i.e., it is C^3 over `ℝ` or `ℂ`, and analytic otherwise.
+-- # Charted spaces with a given structure groupoid
 
-use mathlib.Algebra.Group.Basic.DivisionMonoid
-use mathlib.Algebra.Group.Defs.AddCommGroup
-use mathlib.Algebra.Group.Defs.AddGroup
-use mathlib.Algebra.Group.DivInvMonoid.DivInvOneMonoid
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-from mathlib.Algebra.Lie.Basic use LieAlgebra, LieRing, LieRing-to_bracket
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Notation.Bracket use Bracket, ⁅◌，◌⁆
-from mathlib.Algebra.Order.AddGroupWithTop use LinearOrderedAddCommMonoidWithTop-to_add_comm_monoid
-from mathlib.Algebra.Order.Ring.WithTop use WithTop-is_ordered_ring, WithTop-semiring
-from mathlib.Analysis.Calculus.FDeriv.Symmetric use
-    le-min_smoothness, min_smoothness, min_smoothness-Monotone, min_smoothness-add
-from mathlib.Analysis.Normed.Field.Basic use NontriviallyNormedField-coded
-from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Prelude.Function
-from mathlib.Data.Bundle use Bundle-TotalSpace-coded, T%
-from mathlib.Data.ENat.Basic use ENat-nontrivial
-from mathlib.Data.ENat.Defs use ENat, ENat-inhabited, ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Data.ENat.Monoid use ENat-no_zero_divisors
-use mathlib.Geometry.Manifold as Up
-from mathlib.Geometry.Manifold.Algebra.LieGroup use
-    LieAddGroup, LieAddGroup-to_cont_mdiff_add, LieGroup, LieGroup-to_cont_mdiff_mul
-from mathlib.Geometry.Manifold.Algebra.Monoid use
-    ContMDiffAdd-to_is_manifold, ContMDiffMul-to_is_manifold, cont_mdiff-add, cont_mdiff-mul
+from mathlib.Basic.IsEmpty.Basic use not-Nonempty_iffᵖ
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Setoid
+use mathlib.Data.Set.Function.MapsTo
+use mathlib.Data.Set.Image.Subtype
+use mathlib.Data.Set.Operations.EqOn
 from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ChartedSpace-coded, ModelProd-topological_space, prod_charted_space
-from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiff, ContMDiffAt, ContMDiffᵖ
-from mathlib.Geometry.Manifold.ContMDiffMFDeriv use equiv_tangent_bundle_prod
-from mathlib.Geometry.Manifold.IsManifold.Basic use
-    IsManifold, IsManifold-prod, IsManifold-two_of_three, ModelWithCorners, ModelWithCorners-coded,
-    TangentBundle, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
-    TangentSpace-has_module, TangentSpace-topological_space, TangentSpace-unwrap-cast,
-    TangentSpace-wrap-cast
-use mathlib.Geometry.Manifold.IsManifold.Basic.IsManifold
-use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
-from mathlib.Geometry.Manifold.MFDeriv.Basic use mfderiv-comp
-from mathlib.Geometry.Manifold.MFDeriv.Defs use
-    MDifferentiable, MDifferentiableAt, mfderiv, tangent_map
-from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions use mfderiv-id, mfderiv-prod-eq-add_apply
-from mathlib.Geometry.Manifold.VectorBundle.Basic use FiberBundle-charted_space
-from mathlib.Geometry.Manifold.VectorBundle.Tangent use
-    TangentBundle-topological_space, TangentSpace-fiber_bundle, TangentSpace-vector_bundle
-use mathlib.Geometry.Manifold.VectorBundle.Tangent.TangentBundle
-use mathlib.Geometry.Manifold.VectorField.Pullback
-from mathlib.Geometry.Manifold.VectorField.Pullback use
-    is_manifold_min_smoothness_two, is_manifold_of_min_smoothness, is_manifold_one_of_min_smoothness
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, extended_naturals, normed_products, with_ends
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma, AddGroup,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_zero,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    AddSemigroup-to_add, AddUnits-coded, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CanonicallyOrderedCommMonoid-to_unique_add_units, CommSemiring-to_semiring,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionMonoid-to_involutive_inv, Field-to_comm_ring, Field-to_semifield, Group,
-    Group-to_div_inv_monoid, Group-to_division_monoid, Int-add_group, Int-has_add, Int-has_nat_cast,
-    Int-has_neg, InvOneClass-to_inv, InvOneClass-to_one, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedRing-to_is_ordered_add_monoid, Module-to_distrib_mul_action, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulAction-to_semigroup_action, MulOne-to_mul, MulOneClass-to_mul_one,
-    Nat-has_le, Nat-has_of_nat, Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Pi-has_add, Pi-has_smul, RingHomCompTriple-ids,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemilinearMapClass-distrib_mul_action_semi_hom_class,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZPow-to_pow, add-neg_cancel_left, add-one-zsmul,
-    add-zero, add_assoc, inv-inv, inv-mul_cancel, inv-mul_cancel_left, mul-inv_cancel_left, mul-one,
-    mul_assoc, neg-add_cancel, neg-add_cancel_left, neg-neg, neg-one-zsmul, zero-add, zero-zsmul,
-    #◌, #⟨◌⟩
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-coded, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_field, NormedSpace,
-    NormedSpace-coded, NormedSpace-to_module, SeminormedAddCommGroup-to_pseudo_metric_space
+    ChartedSpace, atlas, chart_at, chart_at_self_eq, chart_mem-atlas, charted_space_self,
+    charted_space_self-atlas, mem_chart_source
+use mathlib.Geometry.Manifold.ChartedSpace.ChartedSpace
+from mathlib.Geometry.Manifold.StructureGroupoid use
+    ClosedUnderRestriction, Pregroupoid, Pregroupoid-property, StructureGroupoid,
+    StructureGroupoid-coded, StructureGroupoid-complete_lattice, StructureGroupoid-has_membership,
+    StructureGroupoid-has_min, StructureGroupoid-partial_order, closed_under_restriction',
+    continuous_groupoid, id_restr_groupoid-mem, mem-groupoid_of_Pregroupoid
+use mathlib.Geometry.Manifold.StructureGroupoid.ClosedUnderRestriction
+use mathlib.Geometry.Manifold.StructureGroupoid.Pregroupoid
+from mathlib.Instances.Parts.Topology use basics, open_sets, orders, sets
+use mathlib.Logic.Equiv.PartialEquiv.BijOn
+use mathlib.Logic.Equiv.PartialEquiv.Equiv
+use mathlib.Logic.Equiv.PartialEquiv.InjOn
+use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Order.Filter.Basic.EventuallyEq
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, dec, fun_ext, in_eq, in_refl, law, refl, subst, sym, Ω, ℕ#, ℤ, ⇑, ⇓, 𝟘, 𝟙,
-    -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, H, Membership, Mere, Nonempty, Nonemptyᵖ, by_prf, codes, dec, enc, in_all,
+    in_all₄, in_and, in_eq, in_refl, in_true, obtain, out_and, out_eq, out_ex, refl, sym, via, Ω,
+    ↔_mp, ↔_mpr, ∀ᵖ, ∀₂ᵖ, ∃, ∥∥₁_congr, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∈⟬◌⟭◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
-    Equiv-equiv_like-coe, LinearOrder-to_decidable_eq, Nat-at_least_two_hadd, Nat-dec_le,
-    PartialOrder-to_preorder, Preorder-to_le, Unique-subsingleton, WithTop, WithTop-nontrivial,
-    WithTop-partial_order, classical_eq, id, le_rfl, lt_of_lt_of_le, ne_of_gt,
-    nonempty_of_inhabited, of_decide-eq-true, ◌*⟨◌⟩◌, ◌+⟨◌⟩◌, ◌∘◌, ⟦◌⟧⟨◌⟩
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    IsEmpty, IsEmpty-encodes, Lattice-to_semilattice_inf, Set, diteᶜ, has_equiv_of_setoid, i_sup,
+    inf-le_left, inf-le_right, set_of, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌≈◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-coded, ContinuousLinearMap-continuous_semilinear_map_class,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
-    ContinuousSemilinearMapClass-to_semilinear_map_class, PseudoMetricSpace-to_uniform_space,
-    TopologicalSpace, TopologicalSpace-coded, UniformSpace-to_topological_space, ◌→L⟨◌⟩◌, ◌∘L◌
-
-mod Bundle where
-  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.Bundle use ContMDiff-zero_section
-  unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle use zero_section
-
-  pub mod TotalSpace where
-    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk'
-
-pub mod ContMDiff where
-  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiff use add_left, mul_left
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use comp, const
-  pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiff use prod_mk
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use congr, cont_mdiff_at
-  pub from mathlib.Geometry.Manifold.ContMDiffMFDeriv.ContMDiff use
-      ContMDiff-tangent_map, equiv_tangent_bundle_prod_symm
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiff use mdifferentiable, mdifferentiable_at
-
-pub mod ContMDiffAt where
-  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffAt use add_left, mul_left
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffAt use mdifferentiable_at
-
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      fun_like, map-add, map-smul, map-zero
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use
-      inverse, inverse-eq
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-
-mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use linear_order
-  pub from mathlib.Data.ENat.Defs.ENat use has_nat_cast
-
-pub mod MDifferentiable where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiable use «unfold»
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add-one, cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat-pos
-  pub from mathlib.Data.Nat.Init.Nat use at_least_two_hadd
-
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use add, of_nat
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use to_eq
-
-mod SubtractionMonoid where
-  pub from mathlib.Algebra.Group.Basic.SubtractionMonoid use to_sub_neg_zero_monoid
-  pub from mathlib.Algebra.Group.DivInvMonoid.SubtractionMonoid use to_involutive_neg
-
-mod TangentSpace where
-  pub from mathlib.Geometry.Manifold.IsManifold.Basic.TangentSpace use
-      add_comm_group, coded, has_module, topological_space
-  pub from mathlib.Geometry.Manifold.VectorBundle.Tangent.TangentSpace use
-      fiber_bundle, vector_bundle
-
-mod VectorField where
-  pub from mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField use
-      leibniz_identity_mlie_bracket_apply, mlie_bracket, mlie_bracket-add_left,
-      mlie_bracket-add_right, mlie_bracket-const-smul_right, mlie_bracket_self,
-      mpullback-mlie_bracket
-  unfoldable pub from mathlib.Geometry.Manifold.VectorField.Pullback.VectorField use mpullback
-
-mod WithTop where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use nat_cast
-  pub from mathlib.Algebra.Order.Ring.WithTop.WithTop use is_ordered_ring, semiring
-
--- The Lie algebra of a Lie group, i.e., its tangent space at the identity. We use the word
--- `GroupLieAlgebra` instead of `LieAlgebra` as the latter is taken as a generic class.
-abbrev pub GroupLieAlgebra {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (G : Type ν) ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄
-    → Type μ
-GroupLieAlgebra I G = TangentSpace I {M = G} 𝟙
-
-pub mod GroupLieAlgebra where
-  abbrev pub coded {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {I : ModelWithCorners 𝕜 E H} {G : Type ν} ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄
-      → Coded (GroupLieAlgebra I G)
-  coded = TangentSpace.coded
-
--- The Lie algebra of an additive Lie group, i.e., its tangent space at zero. We use
--- the word `AddGroupLieAlgebra` instead of `LieAlgebra` as the latter is taken as a generic class.
-abbrev pub AddGroupLieAlgebra {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (G : Type ν) ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄
-    → Type μ
-AddGroupLieAlgebra I G = TangentSpace I {M = G} 𝟘
-
-pub mod AddGroupLieAlgebra where
-  abbrev pub coded {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {I : ModelWithCorners 𝕜 E H} {G : Type ν} ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄
-      → Coded (AddGroupLieAlgebra I G)
-  coded = TangentSpace.coded
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ where
-  -- The invariant vector field associated to a vector `v` in the Lie algebra. At a point `g`, it
-  -- is given by the image of `v` under left-multiplication by `g`.
-  unfoldable pub mul_invariant_vector_field :
-      ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} (v : GroupLieAlgebra I G) (g : G)
-      → TangentSpace I g
-  unfolding TangentSpace
-  mul_invariant_vector_field {I} v g =
-      ⟦ mfderiv ⦃c𝕜 = c𝕜⦄ ⦃cE = _⦄ ⦃cH = cH⦄ I ⦃cM = cG⦄ ⦃cE' = _⦄ ⦃cH' = cH⦄ I ⦃cM' = cG⦄
-          (λ x. g * x) 𝟙 ⟧
-        v
-
-  -- The invariant vector field associated to a vector `v` in the Lie algebra. At a
-  -- point `g`, it is given by the image of `v` under left-addition by `g`.
-  unfoldable pub add_invariant_vector_field :
-      ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} (v : AddGroupLieAlgebra I G) (g : G)
-      → TangentSpace I g
-  unfolding TangentSpace
-  add_invariant_vector_field ⦃gG⦄ {I} v g =
-      ⟦ mfderiv ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ I ⦃cM = cG⦄ ⦃cE' = _⦄ ⦃cH' = cH⦄ I ⦃cM' = cG⦄
-          (λ x. g + x) 𝟘 ⟧
-        v
-
-  pub mul_invariant_vector_field-add :
-      ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} (v w : GroupLieAlgebra I G)
-      → mul_invariant_vector_field (v + w)
-        ≡ mul_invariant_vector_field v + mul_invariant_vector_field w
-  unfolding mul_invariant_vector_field
-  mul_invariant_vector_field-add v w = fun_ext λ g.
-      ContinuousLinearMap.map-add ⦃cR₁ = c𝕜⦄ ⦃cR₂ = c𝕜⦄ ⦃sR₁ = _⦄ ⦃sR₂ = _⦄ ⦃cM₁ = cE⦄ ⦃tM₁ = _⦄
-        ⦃mM₁ = _⦄ ⦃cM₂ = cE⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ _ v w
-
-  pub add_invariant_vector_field-add :
-      ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} (v w : AddGroupLieAlgebra I G)
-      → add_invariant_vector_field (v + w)
-        ≡ add_invariant_vector_field v + add_invariant_vector_field w
-  unfolding TangentSpace add_invariant_vector_field
-  add_invariant_vector_field-add ⦃gG⦄ {I} v w = fun_ext λ g.
-      ContinuousLinearMap.map-add ⦃cR₁ = c𝕜⦄ ⦃cR₂ = c𝕜⦄ ⦃sR₁ = _⦄ ⦃sR₂ = _⦄ ⦃cM₁ = cE⦄ ⦃tM₁ = _⦄
-        ⦃mM₁ = _⦄ ⦃cM₂ = cE⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-        (mfderiv ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃cE' = cE⦄ ⦃cH' = cH⦄
-          ⦃tH' = tH⦄ I ⦃cM' = cG⦄ ⦃tM' = tG⦄ (◌+◌ ⦃i = record { add = λ x. gG.add g }⦄ g)
-          (𝟘 ⦃i = _⦄))
-        v w
-
-  pub add_invariant_vector_field-smul :
-      ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} (c : 𝕜) (v : AddGroupLieAlgebra I G)
-      → add_invariant_vector_field (c • v) ≡ c • add_invariant_vector_field v
-  unfolding add_invariant_vector_field
-  add_invariant_vector_field-smul ⦃gG⦄ {I} c v = fun_ext λ g.
-      let t = λ (x : G). TangentSpace.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ {I = I} {chaHM = chaHG} {x = x} in
-      ContinuousLinearMap.map-smul ⦃cR₁ = c𝕜⦄ ⦃sR₁ = _⦄ ⦃cM₁ = t (𝟘 ⦃i = gG.to_add_monoid.to_zero⦄)⦄
-        ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃cM₂ = t g⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₁M₂ = _⦄ _ c v
-
-  pub mul_invariant_vector_field-smul :
-      ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} (c : 𝕜) (v : GroupLieAlgebra I G)
-      → mul_invariant_vector_field (c • v) ≡ c • mul_invariant_vector_field v
-  unfolding TangentSpace mul_invariant_vector_field
-  mul_invariant_vector_field-smul c v = fun_ext λ g.
-      ContinuousLinearMap.map-smul ⦃cR₁ = c𝕜⦄ ⦃sR₁ = _⦄ ⦃cM₁ = cE⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃cM₂ = cE⦄
-        ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₁M₂ = _⦄ _ c v
-
-pub mod GroupLieAlgebra where
-  -- The Lie bracket of two vectors `v` and `w` in the Lie algebra of a Lie group is obtained by
-  -- taking the Lie bracket of the associated invariant vector fields, at the identity.
-  instance abbrev pub has_bracket {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H}
-      → Bracket (GroupLieAlgebra I G) (GroupLieAlgebra I G)
-  has_bracket {I} = record {
-    bracket = λ v w.
-        VectorField.mlie_bracket I (mul_invariant_vector_field v) (mul_invariant_vector_field w) 𝟙;
-  }
-
-pub from GroupLieAlgebra use has_bracket as GroupLieAlgebra-has_bracket
-
-pub mod AddGroupLieAlgebra where
-  -- The Lie bracket of two vectors `v` and `w` in the Lie algebra of an additive Lie
-  -- group is obtained by taking the Lie bracket of the associated invariant vector fields, at zero.
-  instance abbrev pub has_bracket {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-      → Bracket (AddGroupLieAlgebra I G) (AddGroupLieAlgebra I G)
-  has_bracket {I} = record {
-    bracket = λ v w.
-        VectorField.mlie_bracket I (add_invariant_vector_field v) (add_invariant_vector_field w) 𝟘;
-  }
-
-pub from AddGroupLieAlgebra use has_bracket as AddGroupLieAlgebra-has_bracket
-
-pub mod GroupLieAlgebra where
-  pub bracket_def {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H}
-      (v w : GroupLieAlgebra I G)
-      → ⁅ v ， w ⁆
-        ≡ VectorField.mlie_bracket I (mul_invariant_vector_field v) (mul_invariant_vector_field w) 𝟙
-  bracket_def v w = refl
-
-pub mod AddGroupLieAlgebra where
-  pub bracket_def {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-      (v w : AddGroupLieAlgebra I G)
-      → ⁅ v ， w ⁆
-        ≡ VectorField.mlie_bracket I (add_invariant_vector_field v) (add_invariant_vector_field w) 𝟘
-  bracket_def v w = refl
-
-unfoldable abbrev pub inverse-mfderiv-mul_left-cast {ℓ κ μ ν} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : NontriviallyNormedField α₁⦄ {α₂ : Type κ}
-    ⦃tα₂ : TopologicalSpace α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃gα₃ : NormedAddCommGroup α₃⦄
-    ⦃nα₁α₃ : NormedSpace α₁ α₃⦄ {α₄ : Type ν} ⦃tα₄ : TopologicalSpace α₄⦄
-    ⦃chaα₂α₄ : ChartedSpace α₂ α₄⦄ ⦃gα₄ : Group α₄⦄ {a : ModelWithCorners α₁ α₃ α₂} {b c : α₄}
-    (x : TangentSpace a (b * c) →L⟨ α₁ ⟩ TangentSpace a (b ⁻¹ * (b * c)))
-    → TangentSpace a (b * c) →L⟨ α₁ ⟩ TangentSpace a c
-unfolding TangentSpace
-inverse-mfderiv-mul_left-cast x = x
-
-pub inverse-mfderiv-mul_left {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H}
-    ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄ {g h : G}
-    → ContinuousLinearMap.inverse (mfderiv I I (g *◌) h)
-      ≡ inverse-mfderiv-mul_left-cast (mfderiv I I (g ⁻¹ *◌) (g * h))
-inverse-mfderiv-mul_left {𝕜} ⦃c𝕜⦄ ⦃cE⦄ {G} {I} {g} {h} =
-    let M = ne_of_gt (
-      lt_of_lt_of_le
-        (Nat.of_nat-pos ⦃sα = WithTop.semiring ⦃dα = λ a b. Classical.prop_decidable _⦄⦄
-          ⦃orα = WithTop.is_ordered_ring ⦃dα = λ a b. Classical.prop_decidable _⦄⦄)
-        (le-min_smoothness {𝕜 = 𝕜} {n = # 3})) in
-    let D = λ (k x : G).
-      MDifferentiable.unfold (ContMDiff.mdifferentiable (ContMDiff.mul_left {I = I} {a = k}) M) x in
-    let m = λ (F : G → G) (y : G). mfderiv I I F y in
-    let e1 = mfderiv-comp (g * h) (D g _) (D (g ⁻¹) (g * h)) in
-    let e2 = mfderiv-comp h (D (g ⁻¹) _) (D g h) in
-    let i1 = mfderiv-id {I = I} {x = g * h} in
-    let i2 = mfderiv-id {I = I} {x = h} in
-    let a = g *◌ in
-    let b = g ⁻¹ *◌ in
-    let gh = g * h in
-    let p1 = sym (inv-mul_cancel_left g h) in
-    let f1 = fun_ext (mul-inv_cancel_left g) in
-    let f2 = fun_ext (inv-mul_cancel_left g) in
-    unfold inverse-mfderiv-mul_left-cast in
-    ContinuousLinearMap.inverse-eq ⦃cR = c𝕜⦄ ⦃cM = cE⦄ ⦃cM₂ = cE⦄ ⦃tM = _⦄ ⦃tM₂ = _⦄ ⦃mM = _⦄
-      ⦃modRM = _⦄ ⦃mM₂ = _⦄ ⦃modRM₂ = _⦄
-      (ap (λ (y : G). ◌∘L◌ ⦃cR = c𝕜⦄ (m a y) (m b gh)) p1
-        ∙ sym e1
-        ∙ ap (λ (F : G → G). m F gh) f1
-        ∙ i1)
-      (sym e2 ∙ ap (λ (F : G → G). m F h) f2 ∙ i2)
-
-unfoldable abbrev pub inverse-mfderiv-add_left-cast {ℓ κ μ ν} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : NontriviallyNormedField α₁⦄ {α₂ : Type κ}
-    ⦃tα₂ : TopologicalSpace α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃gα₃ : NormedAddCommGroup α₃⦄
-    ⦃nα₁α₃ : NormedSpace α₁ α₃⦄ {α₄ : Type ν} ⦃tα₄ : TopologicalSpace α₄⦄
-    ⦃chaα₂α₄ : ChartedSpace α₂ α₄⦄ ⦃gα₄ : AddGroup α₄⦄ {a : ModelWithCorners α₁ α₃ α₂} {b c : α₄}
-    (x : TangentSpace a (b + c) →L⟨ α₁ ⟩ TangentSpace a (- b + (b + c)))
-    → TangentSpace a (b + c) →L⟨ α₁ ⟩ TangentSpace a c
-unfolding TangentSpace
-inverse-mfderiv-add_left-cast x = x
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ where
-  pub inverse-mfderiv-add_left :
-      ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ {g h : G}
-      → ContinuousLinearMap.inverse (mfderiv I I (g +◌) h)
-        ≡ inverse-mfderiv-add_left-cast (mfderiv I I (- g +◌) (g + h))
-  inverse-mfderiv-add_left {I} {g} {h} =
-      let M : min_smoothness 𝕜 (# 3) ≢ 𝟘 = ne_of_gt (
-        lt_of_lt_of_le
-          (Nat.of_nat-pos {α = WithTop ℕ∞}
-            ⦃sα = WithTop.semiring ⦃dα = λ a b. Classical.prop_decidable _⦄⦄
-            ⦃orα = WithTop.is_ordered_ring ⦃dα = λ a b. Classical.prop_decidable _⦄⦄)
-          le-min_smoothness) in
-      let D = λ (k x : G).
-        MDifferentiable.unfold (ContMDiff.mdifferentiable (ContMDiff.add_left {I = I} {a = k}) M)
-          x in
-      let m = λ (F : G → G) (y : G). mfderiv I I F y in
-      let s = g + h in
-      let L = g +◌ in
-      let R = - g +◌ in
-      let p = sym (neg-add_cancel_left g h) in
-      let e1 = sym (mfderiv-comp s (D g (- g + s)) (D (- g) s)) in
-      let e2 = sym (mfderiv-comp h (D (- g) (g + h)) (D g h)) in
-      let f1 : Function.comp L R ≡ id = fun_ext (add-neg_cancel_left g) in
-      let f2 : Function.comp R L ≡ id = fun_ext (neg-add_cancel_left g) in
-      let i1 = mfderiv-id {I = I} {x = s} in
-      let i2 = mfderiv-id {I = I} {x = h} in
-      unfold inverse-mfderiv-add_left-cast in
-      ContinuousLinearMap.inverse-eq ⦃cR = c𝕜⦄ ⦃cM = _⦄ ⦃cM₂ = _⦄ ⦃tM = _⦄ ⦃tM₂ = _⦄ ⦃mM = _⦄
-        ⦃modRM = _⦄ ⦃mM₂ = _⦄ ⦃modRM₂ = _⦄
-        (ap (λ y. ◌∘L◌ ⦃cR = c𝕜⦄ (m L y) (m R s)) p ∙ e1 ∙ ap (λ F. m F s) f1 ∙ i1)
-        (e2 ∙ ap (λ F. m F h) f2 ∙ i2)
-
-  -- Invariant vector fields are invariant under pullbacks.
-  pub mpullback-mul_invariant_vector_field :
-      ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      (g : G) (v : GroupLieAlgebra I G)
-      → VectorField.mpullback I I (g *◌) (mul_invariant_vector_field v)
-        ≡ mul_invariant_vector_field v
-  unfolding ENat WithTop
-  mpullback-mul_invariant_vector_field {I} g v = fun_ext step
-    where
-      M : min_smoothness 𝕜 (# 3) ≢ 𝟘
-      M =
-          ne_of_gt
-            (lt_of_lt_of_le (Nat.of_nat-pos ⦃orα = WithTop.is_ordered_ring⦄) le-min_smoothness)
-
-      step : (h : G)
-          → VectorField.mpullback I I (g *◌) (mul_invariant_vector_field v) h
-            ≡ mul_invariant_vector_field v h
-      step h =
-          let D : (h *◌) ≡ (λ (b : G). g ⁻¹ * b) ∘ (λ (x : G). g * h * x) =
-            fun_ext λ x. sym (ap (g ⁻¹ *◌) (mul_assoc g h x) ∙ inv-mul_cancel_left g (h * x)) in
-          let d1 : MDifferentiableAt I I (λ (b : G). g ⁻¹ * b) (g * h * 𝟙) =
-            ContMDiffAt.mdifferentiable_at (ContMDiff.cont_mdiff_at ContMDiff.mul_left) M in
-          let d2 : MDifferentiableAt I I (λ (x : G). g * h * x) 𝟙 =
-            ContMDiffAt.mdifferentiable_at (ContMDiff.cont_mdiff_at ContMDiff.mul_left) M in
-          let C = mfderiv-comp 𝟙 d1 d2 in
-          let R = inverse-mfderiv-mul_left {I = I} {g = g} {h = h} in
-          let U : g * h * 𝟙 ≡ g * h = mul-one (g * h) in
-          unfold ContinuousLinearMap.comp DFunLike.coe VectorField.mpullback
-            inverse-mfderiv-mul_left-cast mul_invariant_vector_field in
-          let instance b = TangentSpace.has_module ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃tH = tH⦄ I ⦃tM = tG⦄ h in
-          rw (R, D, C, U)
-
-  -- Invariant vector fields are invariant under pullbacks.
-  pub mpullback-add_invariant_vector_field :
-      ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (g : G) (v : AddGroupLieAlgebra I G)
-      → VectorField.mpullback I I (g +◌) (add_invariant_vector_field v)
-        ≡ add_invariant_vector_field v
-  unfolding ContinuousLinearMap.comp DFunLike.coe
-  mpullback-add_invariant_vector_field {I} g v =
-      let M = ne_of_gt (
-        lt_of_lt_of_le
-          (Nat.of_nat-pos {α = WithTop ℕ∞}
-            ⦃sα = WithTop.semiring ⦃dα = ENat.linear_order.to_decidable_eq⦄⦄
-            ⦃orα = WithTop.is_ordered_ring ⦃dα = ENat.linear_order.to_decidable_eq⦄⦄
-            ⦃altn = Nat.at_least_two_hadd 2 ⦃nzn = Nat.ne_zero_succ {n = 1}⦄⦄)
-          (le-min_smoothness {𝕜 = 𝕜} {n = # 3})) in
-      fun_ext λ h.
-        let D : (h +◌) ≡ (λ (b : G). - g + b) ∘ (λ (x : G). g + h + x) = fun_ext λ _.
-          simp (← neg-one-zsmul {G = G} _, ← add_assoc {G = G} _, ← add-one-zsmul,
-            neg-add_cancel {G = ℤ} _, zero-zsmul, zero-add {M = G} _) in
-        let c : mfderiv I I ((λ (b : G). - g + b) ∘ λ (x : G). g + h + x) 𝟘
-            ≡ ContinuousLinearMap.comp (mfderiv I I (- g +◌) (g + h + 𝟘))
-                (mfderiv I I (λ (x : G). g + h + x) 𝟘) =
-          mfderiv-comp _
-            (ContMDiffAt.mdifferentiable_at (ContMDiff.cont_mdiff_at (ContMDiff.add_left {a = - g}))
-              M)
-            (ContMDiffAt.mdifferentiable_at
-              (ContMDiff.cont_mdiff_at (ContMDiff.add_left {a = g + h})) M) in
-        let Φ₀ : (f : G → G) → TangentSpace I (f 𝟘) = λ f. ⟦ mfderiv I I f 𝟘 ⟧ v in
-        let Ψ₀ : (z : G) → TangentSpace I z → TangentSpace I (- g + z) =
-          λ z w. ⟦ mfderiv I I (- g +◌) z ⟧ w in
-        let Φ : (G → G) → E = unfold TangentSpace in Φ₀ in
-        let Ψ : G → E → E = unfold TangentSpace in Ψ₀ in
-        let b : E = Φ λ (x : G). g + h + x in
-        let az = sym (add-zero (g + h)) in
-        let q =
-          ap (λ L. ⟦ L ⟧ (add_invariant_vector_field v (g + h)))
-            (inverse-mfderiv-add_left {I = I} {g = g} {h = h}) in
-        let c' = ap (λ L. ⟦ L ⟧ v) c in
-        unfold TangentSpace VectorField.mpullback add_invariant_vector_field
-          inverse-mfderiv-add_left-cast in
-        q ∙ ap (λ (z : G). Ψ z b) az ∙ sym c' ∙ sym (ap Φ D)
-
-  pub mul_invariant_vector_field-eq-mpullback :
-      ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      (g : G) (V : (g : G) → TangentSpace I g)
-      → mul_invariant_vector_field (V 𝟙) g ≡ VectorField.mpullback I I (g ⁻¹ *◌) V g
-  mul_invariant_vector_field-eq-mpullback {I} g V =
-      let p : g ⁻¹ ⁻¹ ≡ g = inv-inv g in
-      let q : g ⁻¹ * g ≡ 𝟙 = inv-mul_cancel g in
-      let e = inverse-mfderiv-mul_left {I = I} {g = g ⁻¹} {h = g} in
-      let F : (a b : G) → TangentSpace I (a * b) = λ a b. ⟦ mfderiv I I (a *◌) b ⟧ (V b) in
-      unfold VectorField.mpullback mul_invariant_vector_field in
-      let F' : G → G → E = F in rw e (ap₂ F' (sym p) (sym q))
-
-pub mod ContMDiff where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
-    pub mul_invariant_vector_field :
-        ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-        (v : GroupLieAlgebra I G)
-        → let instance m : IsManifold I 𝟙 G = Pullback.is_manifold_one_of_min_smoothness_three in
-          ContMDiff I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space ⦃manI = m⦄⦄
-            (min_smoothness 𝕜 (# 2))
-            (T% E (Up.GroupLieAlgebra.mul_invariant_vector_field v))
-    mul_invariant_vector_field {I} v =
-        let instance m =
-          is_manifold_one_of_min_smoothness
-            ⦃manI = Pullback.is_manifold_min_smoothness_one
-              ⦃manI = is_manifold_min_smoothness_two⦄⦄ in
-        let instance t1 = TangentBundle.topological_space ⦃manI = m⦄ in
-        let instance m2 = IsManifold.prod G ⦃manI = m⦄ G ⦃manI' = m⦄ in
-        let instance t2 = TangentBundle.topological_space ⦃manI = m2⦄ in
-        tr (ContMDiffᵖ I (ModelWithCorners.tangent I) ⦃tM' = t1⦄ (min_smoothness 𝕜 (# 2)))
-          (ContMDiff.comp ⦃tM' = _⦄ ⦃tM'' = t1⦄ ⦃chaH'M' = _⦄
-            (ContMDiff.comp ⦃tM = _⦄ ⦃tM' = t2⦄ ⦃tM'' = t1⦄ ⦃chaHM = _⦄ ⦃chaH'M' = _⦄
-              (ContMDiff.ContMDiff-tangent_map ⦃Is = m2⦄ ⦃manI' = m⦄ hmul hB)
-              (ContMDiff.equiv_tangent_bundle_prod_symm ⦃manI = m⦄ ⦃manI' = m⦄))
-            (ContMDiff.prod_mk ⦃tM' = t1⦄ ⦃tN' = t1⦄
-              (Bundle.ContMDiff-zero_section 𝕜 (TangentSpace I) ⦃tFE = t1⦄
-                ⦃mE = λ x. AddCommGroup.to_add_comm_monoid⦄)
-              (ContMDiff.const ⦃tM' = t1⦄ {c = Bundle.TotalSpace.mk' E 𝟙 v})))
-          λ g.
-            let hg = mul-one g in
-            let hc = hE g v in
-            unfold Bundle.zero_section DFunLike.coe equiv_tangent_bundle_prod tangent_map in
-            ap₂ (λ (c : G) (y : E). Bundle.TotalSpace.mk' E c y) hg hc
-      where
-        n23 : Path (WithTop ℕ∞) (# 2 + 𝟙) (# 3)
-        n23 =
-            NormNum.IsNat.to_eq
-              (NormNum.IsNat.add refl (NormNum.IsNat.of_nat _ refl)
-                (NormNum.IsNat.of_nat _ Nat.cast-one) refl)
-              refl
-
-        hB : min_smoothness 𝕜 (# 2) + 𝟙 ≤ min_smoothness 𝕜 (# 3)
-        hB =
-            subst (λ x. min_smoothness 𝕜 (# 2) + 𝟙 ≤ x)
-              (sym min_smoothness-add ∙ ap (min_smoothness 𝕜) n23) le_rfl
-
-        hM : min_smoothness 𝕜 (# 3) ≢ 𝟘
-        hM = ne_of_gt (
-            lt_of_lt_of_le
-              (Nat.of_nat-pos ⦃sα = WithTop.semiring ⦃dα = classical_eq⦄⦄
-                ⦃orα = WithTop.is_ordered_ring ⦃dα = classical_eq⦄⦄)
-              le-min_smoothness)
-
-        hmul :
-            ContMDiff
-              (ModelWithCorners.prod I I)
-              I
-              (min_smoothness 𝕜 (# 3))
-              λ (p : G × G). p.0 * p.1
-        hmul = cont_mdiff-mul I (min_smoothness 𝕜 (# 3))
-
-        hZ : (g : G) → Path (TangentSpace I g) (⇑ 𝟘) 𝟘
-        hZ g = refl
-
-        h0 :
-            (g : G) (u : TangentSpace (ModelWithCorners.prod I I) {M = G × G} (g, 𝟙))
-            (b : TangentSpace I (g * 𝟙))
-            → (⇓ u).0 ≡ 𝟘
-            → ⟦ mfderiv I I (λ (y : G). y * 𝟙) g ⟧ (⇑ (⇓ u).0) + b ≡ b
-        h0 g u b e =
-            ap (λ x. ⟦ mfderiv I I (λ (y : G). y * 𝟙) g ⟧ (⇑ x) + b) e
-            ∙ ap (λ x. ⟦ mfderiv I I (λ (y : G). y * 𝟙) g ⟧ x + b) (hZ g)
-            ∙ ap (◌+ b) (ContinuousLinearMap.map-zero (mfderiv I I (λ (y : G). y * 𝟙) g))
-            ∙ zero-add b
-
-        hP : (g : G) (u : TangentSpace (ModelWithCorners.prod I I) (g, 𝟙))
-            → ⟦ mfderiv (ModelWithCorners.prod I I) I (λ (p : G × G). p.0 * p.1) (g, 𝟙) ⟧ u
-              ≡ ⟦ mfderiv I I (λ (y : G). y * 𝟙) g ⟧ (⇑ (⇓ u).0)
-                + ⟦ mfderiv I I (λ (z : G). g * z) 𝟙 ⟧ (⇑ (⇓ u).1)
-        hP g u = mfderiv-prod-eq-add_apply (ContMDiff.mdifferentiable_at hmul hM)
-
-        hE : (g : G) (w : TangentSpace I 𝟙)
-            → Path E
-                (⇓ (
-                  ⟦ mfderiv (ModelWithCorners.prod I I) I (λ (p : G × G). p.0 * p.1) (g, 𝟙) ⟧
-                    (⇑ (𝟘, ⇓ w))))
-                (⇓ (Up.GroupLieAlgebra.mul_invariant_vector_field w g))
-        hE g w =
-            ap (λ (x : TangentSpace I (g * 𝟙)). ⇓ x)
-              (hP g (⇑ (𝟘, ⇓ w)) ∙ h0 g (⇑ (𝟘, ⇓ w)) _ unfold TangentSpace in refl)
-            ∙ unfold TangentSpace Up.GroupLieAlgebra.mul_invariant_vector_field in refl
-
-        tr : (P : (G → TangentBundle I G) → Ω) {F K : G → TangentBundle I G}
-            → El (P F)
-            → ((g : G) → F g ≡ K g)
-            → El (P K)
-        tr P h e = subst (λ f. El (P f)) (fun_ext e) h
-
-    pub add_invariant_vector_field :
-        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-        ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v : AddGroupLieAlgebra I G)
-        → let instance m : IsManifold I 𝟙 G = Pullback.is_manifold_one_of_min_smoothness_three in
-          ContMDiff I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space ⦃manI = m⦄⦄
-            (min_smoothness 𝕜 (# 2))
-            (T% E (Up.GroupLieAlgebra.add_invariant_vector_field v))
-    add_invariant_vector_field {I} v =
-        let two = #◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 2 in
-        let three = #◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 3 in
-        let instance i3 : IsManifold I (min_smoothness 𝕜 three) G = ContMDiffAdd-to_is_manifold in
-        let instance i2 : IsManifold I (min_smoothness 𝕜 two) G =
-          is_manifold_min_smoothness_two {M = G} {I = I} ⦃manI = i3⦄ in
-        let instance l = Pullback.is_manifold_min_smoothness_one {M = G} {I = I} ⦃manI = i2⦄ in
-        let instance l' = is_manifold_one_of_min_smoothness {M = G} {I = I} ⦃manI = l⦄ in
-        let instance tb = TangentBundle.topological_space {M = G} {I = I} ⦃manI = l'⦄ in
-        let sfg : ContMDiff I (ModelWithCorners.tangent I) ⦃tM' = tb⦄ (min_smoothness 𝕜 two)
-            (Bundle.zero_section E (TangentSpace I {M = G})) =
-          Bundle.ContMDiff-zero_section 𝕜 (TangentSpace I {M = G}) ⦃tFE = tb⦄
-            ⦃mE = λ x. AddCommGroup.to_add_comm_monoid ⦃i = TangentSpace.add_comm_group I x⦄⦄
-            ⦃mod𝕜E = TangentSpace.has_module I⦄ ⦃vb𝕜 = TangentSpace.vector_bundle ⦃manI = l'⦄⦄ in
-        let sfv : ContMDiff I (ModelWithCorners.tangent I) ⦃tM' = tb⦄ (min_smoothness 𝕜 two)
-            (λ (_ : G). Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E 𝟘 v) =
-          ContMDiff.const ⦃tM' = tb⦄ in
-        let S₁ = ContMDiff.prod_mk ⦃tM' = tb⦄ ⦃tN' = tb⦄ sfg sfv in
-        let S =
-          ContMDiff.comp ⦃tM' = _⦄ ⦃tM'' = tb⦄ ⦃chaH'M' = _⦄ ⦃chaH''M'' = _⦄
-            (ContMDiff.comp ⦃tM = _⦄ ⦃tM' = _⦄ ⦃tM'' = tb⦄ ⦃chaHM = _⦄ ⦃chaH'M' = _⦄ ⦃chaH''M'' = _⦄
-              (ContMDiff.ContMDiff-tangent_map ⦃Is = IsManifold.prod G ⦃manI = l'⦄ G ⦃manI' = l'⦄⦄
-                ⦃manI' = l'⦄ ca hmn)
-              (ContMDiff.equiv_tangent_bundle_prod_symm ⦃manI = l'⦄ ⦃manI' = l'⦄))
-            S₁ in
-        ContMDiff.congr ⦃tM' = tb⦄ S λ g. sym (e g)
-      where
-        hmn :
-            min_smoothness 𝕜 ⦃c𝕜 = c𝕜⦄
-                (#◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 2)
-              + 𝟙
-            ≤ min_smoothness 𝕜 (#◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 3)
-        hmn = rw (← min_smoothness-add, ← Nat.cast-add-one {R = WithTop ℕ∞} 2) le_rfl
-
-        M :
-            min_smoothness 𝕜 (#◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 3)
-            ≢ 𝟘
-        M = ne_of_gt (
-            lt_of_lt_of_le
-              (Nat.of_nat-pos {α = WithTop ℕ∞} ⦃sα = WithTop.semiring ⦃dα = classical_eq⦄⦄
-                ⦃orα = WithTop.is_ordered_ring ⦃dα = classical_eq⦄⦄ {n = 3})
-              le-min_smoothness)
-
-        ca :
-            ContMDiff
-              (ModelWithCorners.prod I I)
-              I
-              (min_smoothness 𝕜
-                (#◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 3))
-              λ (p : G × G). p.0 + p.1
-        ca =
-            cont_mdiff-add I (
-              min_smoothness 𝕜 (#◌ ⦃ncR = WithTop.nat_cast {α = ENat} ⦃ncα = ENat.has_nat_cast⦄⦄ 3))
-
-        sn : (g : G)
-            → ⟦ mfderiv (ModelWithCorners.prod I I) I (λ (p : G × G). p.0 + p.1) (g, 𝟘) ⟧
-                (⇑ (⇓ (𝟘 {α = TangentSpace I {M = G} g}), ⇓ v))
-              ≡ ⟦ mfderiv I I (λ (x : G). g + x) 𝟘 ⟧ v
-        sn g =
-            let p =
-              mfderiv-prod-eq-add_apply {p = (g, 𝟘)}
-                {v = ⇑ (⇓ (𝟘 {α = TangentSpace I {M = G} g}), ⇓ v)}
-                (ContMDiff.mdifferentiable_at ca M) in
-            let z =
-              ContinuousLinearMap.map-zero ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-                (mfderiv I I (λ (z : G). z + 𝟘) g) in
-            let za =
-              zero-add {M = TangentSpace I {M = G} (g + 𝟘)}
-                (⟦ mfderiv I I (λ (x : G). g + x) 𝟘 ⟧ v) in
-            unfold TangentSpace in rw (p, z) za
-
-        st : (g : G)
-            → tangent_map
-                (ModelWithCorners.prod I I)
-                I
-                (λ (p : G × G). p.0 + p.1)
-                (⟦ Equiv.symm (equiv_tangent_bundle_prod I G I G) ⟧
-                  (Bundle.zero_section E (TangentSpace I {M = G}) g,
-                    Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E 𝟘 v))
-              ≡ Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E (g + 𝟘) (
-                  ⟦ mfderiv (ModelWithCorners.prod I I) I (λ (p : G × G). p.0 + p.1) (g, 𝟘) ⟧
-                    (⇑ (⇓ (𝟘 {α = TangentSpace I {M = G} g}), ⇓ v)))
-        st g =
-            unfold Bundle.zero_section DFunLike.coe TangentSpace equiv_tangent_bundle_prod
-              tangent_map in
-            refl
-
-        ls : (g : G)
-            → Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E
-                (g + 𝟘)
-                (⟦ mfderiv I I (λ (x : G). g + x) 𝟘 ⟧ v)
-              ≡ Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E g
-                  (Up.GroupLieAlgebra.add_invariant_vector_field {𝕜 = 𝕜} {I = I} v g)
-        ls g =
-            let w = ⇓ (⟦ mfderiv I I (λ (x : G). g + x) 𝟘 ⟧ v) in
-            let q =
-              ap (λ (a : G). Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E a (⇑ w))
-                (add-zero g) in
-            unfold TangentSpace Up.GroupLieAlgebra.add_invariant_vector_field in q
-
-        e : (g : G)
-            → tangent_map
-                (ModelWithCorners.prod I I)
-                I
-                (λ (p : G × G). p.0 + p.1)
-                (⟦ Equiv.symm (equiv_tangent_bundle_prod I G I G) ⟧
-                  (Bundle.zero_section E (TangentSpace I {M = G}) g,
-                    Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E 𝟘 v))
-              ≡ Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E g
-                  (Up.GroupLieAlgebra.add_invariant_vector_field {𝕜 = 𝕜} {I = I} v g)
-        e g = st g ∙ ap (Bundle.TotalSpace.mk' {E = TangentSpace I {M = G}} E _) (sn g) ∙ ls g
-
-pub add_invariant_vector_field-eq-mpullback {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-    ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (g : G) (V : (g : G) → TangentSpace I g)
-    → add_invariant_vector_field (V 𝟘) g ≡ VectorField.mpullback I I (- g +◌) V g
-unfolding DFunLike.coe VectorField.mpullback add_invariant_vector_field
-add_invariant_vector_field-eq-mpullback ⦃cG⦄ ⦃gG⦄ g V =
-    let P =
-      neg-neg ⦃cG = cG⦄
-        ⦃inG = SubtractionMonoid.to_involutive_neg ⦃i = AddGroup.to_subtraction_monoid ⦃gG = gG⦄⦄⦄
-        g in
-    let Q = neg-add_cancel ⦃cG = cG⦄ ⦃gG = gG⦄ g in
-    rw inverse-mfderiv-add_left (first_of (cc (P, Q), grind only (P, Q)))
-
-pub mod ContMDiffAt where
-  pub mul_invariant_vector_field-is_manifold {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (G : Type ν) ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄
-      ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      → IsManifold I 𝟙 G
-  mul_invariant_vector_field-is_manifold I G =
-      is_manifold_one_of_min_smoothness
-        ⦃manI = Pullback.is_manifold_min_smoothness_one ⦃manI = is_manifold_min_smoothness_two⦄⦄
-
-  pub mul_invariant_vector_field {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v : GroupLieAlgebra I G) {g : G}
-      → let instance manI = ContMDiffAt.mul_invariant_vector_field-is_manifold I G in
-        ContMDiffAt I
-          (ModelWithCorners.tangent I)
-          ⦃tM' = TangentBundle.topological_space ⦃manI = manI⦄⦄
-          (min_smoothness 𝕜 (# 2))
-          (T% E (Up.GroupLieAlgebra.mul_invariant_vector_field v))
-          g
-  mul_invariant_vector_field v =
-      ContMDiff.cont_mdiff_at ⦃tM' = _⦄ (ContMDiff.mul_invariant_vector_field v)
-
-  pub add_invariant_vector_field-is_manifold {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (G : Type ν) ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄
-      ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      → IsManifold I 𝟙 G
-  add_invariant_vector_field-is_manifold I G =
-      is_manifold_one_of_min_smoothness
-        ⦃manI = Pullback.is_manifold_min_smoothness_one ⦃manI = is_manifold_min_smoothness_two⦄⦄
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
-    pub add_invariant_vector_field :
-        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-        ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v : AddGroupLieAlgebra I G) {g : G}
-        → let instance manI = ContMDiffAt.add_invariant_vector_field-is_manifold I G in
-          ContMDiffAt I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space ⦃manI = manI⦄⦄
-            (min_smoothness 𝕜 (# 2))
-            (T% E (Up.GroupLieAlgebra.add_invariant_vector_field v))
-            g
-    add_invariant_vector_field v =
-        ContMDiff.cont_mdiff_at ⦃tM' = _⦄ (ContMDiff.add_invariant_vector_field v)
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H G⦄ where
-  pub mod MDifferentiableAt where
-    pub mul_invariant_vector_field :
-        ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-        (v : GroupLieAlgebra I G) {g : G}
-        → MDifferentiableAt I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space
-              ⦃manI = ContMDiffAt.mul_invariant_vector_field-is_manifold I G⦄⦄
-            (T% E (Up.GroupLieAlgebra.mul_invariant_vector_field v))
-            g
-    mul_invariant_vector_field v =
-        ContMDiffAt.mdifferentiable_at ⦃tM' = _⦄ ⦃chaH'M' = _⦄
-          (ContMDiffAt.mul_invariant_vector_field v)
-          (ne_of_gt (
-            lt_of_lt_of_le
-              (Nat.of_nat-pos {α = WithTop ℕ∞}
-                ⦃sα = WithTop.semiring ⦃dα = LinearOrder-to_decidable_eq⦄⦄
-                ⦃orα = WithTop.is_ordered_ring ⦃dα = LinearOrder-to_decidable_eq⦄⦄ {n = 2})
-              le-min_smoothness))
-
-    pub add_invariant_vector_field :
-        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-        ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v : AddGroupLieAlgebra I G) {g : G}
-        → MDifferentiableAt I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space
-              ⦃manI = ContMDiffAt.add_invariant_vector_field-is_manifold I G⦄⦄
-            (T% E (Up.GroupLieAlgebra.add_invariant_vector_field v))
-            g
-    add_invariant_vector_field v =
-        ContMDiffAt.mdifferentiable_at ⦃tM' = _⦄ ⦃chaH'M' = _⦄
-          (ContMDiffAt.add_invariant_vector_field v)
-          (ne_of_gt (
-            lt_of_lt_of_le
-              (Nat.of_nat-pos {α = WithTop ℕ∞}
-                ⦃sα = WithTop.semiring ⦃dα = LinearOrder-to_decidable_eq⦄⦄
-                ⦃orα = WithTop.is_ordered_ring ⦃dα = LinearOrder-to_decidable_eq⦄⦄ {n = 2})
-              le-min_smoothness))
-
-  -- The invariant vector field associated to the value at the identity of the Lie bracket of
-  -- two invariant vector fields, is everywhere the Lie bracket of the invariant vector fields.
-  pub mul_invariant_vector-mlie_bracket :
-      ⦃gG : Group G⦄ ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v w : GroupLieAlgebra I G)
-      → mul_invariant_vector_field (
-          VectorField.mlie_bracket I
-            (mul_invariant_vector_field v)
-            (mul_invariant_vector_field w)
-            𝟙)
-        ≡ VectorField.mlie_bracket I (mul_invariant_vector_field v) (mul_invariant_vector_field w)
-  mul_invariant_vector-mlie_bracket {I} v w =
-      let l = is_manifold_min_smoothness_two ⦃n𝕜E = n𝕜E⦄ ⦃chaHM = chaHG⦄ in
-      fun_ext λ g.
-        rw
-          (mul_invariant_vector_field-eq-mpullback g (
-              VectorField.mlie_bracket I (mul_invariant_vector_field v)
-                (mul_invariant_vector_field w)),
-            VectorField.mpullback-mlie_bracket ⦃manI = l⦄ ⦃manI' = l⦄
-              (MDifferentiableAt.mul_invariant_vector_field v)
-              (MDifferentiableAt.mul_invariant_vector_field w) ContMDiffAt.mul_left
-              (Monotone.unfold min_smoothness-Monotone (#⟨ WithTop ℕ∞ ⟩ 2) (# 3)
-                (Nat.cast-le.1 (of_decide-eq-true {p = ℕ# 2 ≤ᵖ 3} refl))),
-            mpullback-mul_invariant_vector_field (g ⁻¹) v, mpullback-mul_invariant_vector_field)
-
-  -- The invariant vector field associated to the value at zero of the Lie
-  -- bracket of two invariant vector fields, is everywhere the Lie bracket of the invariant vector
-  -- fields.
-  pub add_invariant_vector-mlie_bracket :
-      ⦃gG : AddGroup G⦄ ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v w : AddGroupLieAlgebra I G)
-      → add_invariant_vector_field (
-          VectorField.mlie_bracket I
-            (add_invariant_vector_field v)
-            (add_invariant_vector_field w)
-            𝟘)
-        ≡ VectorField.mlie_bracket I (add_invariant_vector_field v) (add_invariant_vector_field w)
-  add_invariant_vector-mlie_bracket {I} ⦃lagI⦄ v w =
-      let instance i = ContMDiffAdd-to_is_manifold ⦃i = LieAddGroup-to_cont_mdiff_add ⦃i = lagI⦄⦄ in
-      fun_ext λ g.
-        add_invariant_vector_field-eq-mpullback g _
-        ∙ VectorField.mpullback-mlie_bracket ⦃manI = is_manifold_min_smoothness_two ⦃manI = i⦄⦄
-            ⦃manI' = is_manifold_min_smoothness_two ⦃manI = i⦄⦄
-            (MDifferentiableAt.add_invariant_vector_field v)
-            (MDifferentiableAt.add_invariant_vector_field w) ContMDiffAt.add_left
-            (Monotone.unfold min_smoothness-Monotone _ _
-              ((Nat.cast-le {n = 3}).1 (dec (of_decide-eq-true refl))))
-        ∙ ap₂ (λ V W. VectorField.mlie_bracket I V W g) (mpullback-add_invariant_vector_field _ v)
-            (mpullback-add_invariant_vector_field _ w)
-
-pub mod MDifferentiable where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
-    pub add_invariant_vector_field :
-        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-        ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (v : AddGroupLieAlgebra I G)
-        → let instance manI = ContMDiffAt.add_invariant_vector_field-is_manifold I G in
-          MDifferentiable I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space ⦃manI = manI⦄⦄
-            (T% E (Up.GroupLieAlgebra.add_invariant_vector_field v))
-    add_invariant_vector_field v =
-        ContMDiff.mdifferentiable ⦃tM' = TangentBundle.topological_space ⦃manI = _⦄⦄ ⦃chaH'M' = _⦄
-          (ContMDiff.add_invariant_vector_field v)
-          (ne_of_gt (lt_of_lt_of_le Nat.of_nat-pos le-min_smoothness))
-
-    pub mul_invariant_vector_field :
-        ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-        (v : GroupLieAlgebra I G)
-        → let instance manI = ContMDiffAt.mul_invariant_vector_field-is_manifold I G in
-          MDifferentiable I
-            (ModelWithCorners.tangent I)
-            ⦃tM' = TangentBundle.topological_space ⦃manI = manI⦄⦄
-            (T% E (Up.GroupLieAlgebra.mul_invariant_vector_field v))
-    mul_invariant_vector_field v =
-        ContMDiff.mdifferentiable ⦃tM' = _⦄ ⦃chaH'M' = _⦄ (ContMDiff.mul_invariant_vector_field v) (
-          ne_of_gt (
-            lt_of_lt_of_le
-              (Nat.of_nat-pos ⦃sα = WithTop.semiring ⦃dα = λ a b. Classical.prop_decidable _⦄⦄
-                ⦃orα = WithTop.is_ordered_ring ⦃dα = λ a b. Classical.prop_decidable _⦄⦄)
-              le-min_smoothness))
-
-pub mod GroupLieAlgebra where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ ⦃cplE : CompleteSpace E⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄ where
-    pub lie_ring-add-lie : (u v w : GroupLieAlgebra I G) → ⁅ u + v ， w ⁆ ≐ ⁅ u ， w ⁆ + ⁅ v ， w ⁆
-    lie_ring-add-lie = λ u v _. simp (mul_invariant_vector_field-add ⦃c𝕜 = c𝕜⦄ {E = E}) (
-        rw
-          (VectorField.mlie_bracket-add_left ⦃c𝕜 = c𝕜⦄
-            ⦃manI = IsManifold.two_of_three ⦃c𝕜 = c𝕜⦄
-              ⦃manI = is_manifold_of_min_smoothness ⦃c𝕜 = c𝕜⦄ {n = 3}⦄⦄
-            (MDifferentiableAt.mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ u {g = 𝟙})
-            (MDifferentiableAt.mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ v {g = 𝟙}))
-          in_refl)
-
-    pub lie_ring-lie-add : (u v w : GroupLieAlgebra I G) → ⁅ u ， v + w ⁆ ≐ ⁅ u ， v ⁆ + ⁅ u ， w ⁆
-    lie_ring-lie-add = λ _ v w. simp (mul_invariant_vector_field-add ⦃c𝕜 = c𝕜⦄ {E = E}) (
-        rw
-          (VectorField.mlie_bracket-add_right ⦃c𝕜 = c𝕜⦄
-            ⦃manI = IsManifold.two_of_three ⦃c𝕜 = c𝕜⦄
-              ⦃manI = is_manifold_of_min_smoothness ⦃c𝕜 = c𝕜⦄ {n = 3}⦄⦄
-            (MDifferentiableAt.mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ v {g = 𝟙})
-            (MDifferentiableAt.mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ w {g = 𝟙}))
-          in_refl)
-
-  -- The tangent space at the identity of a Lie group is a Lie ring, for the bracket
-  -- given by the Lie bracket of invariant vector fields.
-  instance abbrev pub lie_ring {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ ⦃cplE : CompleteSpace E⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      → LieRing (GroupLieAlgebra I G)
-  lie_ring {𝕜} {H} {E} {G} {I} ⦃lgI⦄ = record {
-    to_add_comm_group = TangentSpace.add_comm_group I 𝟙;
-    to_bracket = has_bracket;
-    add_lie' = lie_ring-add-lie;
-    lie_add' = lie_ring-lie-add;
-    lie_self' = unfold law in λ _. in_eq (simp VectorField.mlie_bracket_self);
-    leibniz_lie' =
-        unfold ContMDiffᵖ in
-        let i = I in
-        λ u v w. simp mul_invariant_vector-mlie_bracket (
-          in_eq (
-            VectorField.leibniz_identity_mlie_bracket_apply
-              (ContMDiff.mul_invariant_vector_field ⦃lgI = lgI⦄ u ⬝ 𝟙)
-              (ContMDiff.mul_invariant_vector_field ⦃lgI = lgI⦄ v ⬝ 𝟙)
-              (ContMDiff.mul_invariant_vector_field ⦃lgI = lgI⦄ w ⬝ 𝟙)));
-  }
-
-pub from GroupLieAlgebra use lie_ring as GroupLieAlgebra-lie_ring
-
-pub mod AddGroupLieAlgebra where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    mod _ {ν} {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
-        ⦃gG : AddGroup G⦄ ⦃cplE : CompleteSpace E⦄ {I : ModelWithCorners 𝕜 E H}
-        ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ where
-      pub lie_ring-add-lie :
-          (u v w : AddGroupLieAlgebra I G) → ⁅ u + v ， w ⁆ ≐ ⁅ u ， w ⁆ + ⁅ v ， w ⁆
-      lie_ring-add-lie =
-          let instance igG = (AddZeroClass.to_add_zero {M = G}).to_add in
-          let instance ilagI = LieAddGroup-to_cont_mdiff_add ⦃c𝕜 = c𝕜⦄ ⦃i = lagI⦄ in
-          λ u v _. simp (add_invariant_vector_field-add ⦃c𝕜 = c𝕜⦄ {E = E}) (
-            rw
-              (VectorField.mlie_bracket-add_left ⦃c𝕜 = c𝕜⦄
-                ⦃manI = IsManifold.two_of_three ⦃c𝕜 = c𝕜⦄
-                  ⦃manI = is_manifold_of_min_smoothness ⦃c𝕜 = c𝕜⦄ {n = 3}⦄⦄
-                (MDifferentiableAt.add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ u {g = 𝟘})
-                (MDifferentiableAt.add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ v {g = 𝟘}))
-              in_refl)
-
-      pub lie_ring-lie-add :
-          (u v w : AddGroupLieAlgebra I G) → ⁅ u ， v + w ⁆ ≐ ⁅ u ， v ⁆ + ⁅ u ， w ⁆
-      lie_ring-lie-add =
-          let instance igG = (AddZeroClass.to_add_zero {M = G}).to_add in
-          let instance ilagI = LieAddGroup-to_cont_mdiff_add ⦃c𝕜 = c𝕜⦄ ⦃i = lagI⦄ in
-          λ _ v w. simp (add_invariant_vector_field-add ⦃c𝕜 = c𝕜⦄ {E = E}) (
-            rw
-              (VectorField.mlie_bracket-add_right ⦃c𝕜 = c𝕜⦄
-                ⦃manI = IsManifold.two_of_three ⦃c𝕜 = c𝕜⦄
-                  ⦃manI = is_manifold_of_min_smoothness ⦃c𝕜 = c𝕜⦄ {n = 3}⦄⦄
-                (MDifferentiableAt.add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ v {g = 𝟘})
-                (MDifferentiableAt.add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ w {g = 𝟘}))
-              in_refl)
-
-      -- The tangent space at the identity of an additive Lie group is a Lie ring, for the
-      -- bracket given by the Lie bracket of invariant vector fields.
-      instance abbrev pub lie_ring : LieRing (AddGroupLieAlgebra I G)
-      lie_ring = record {
-        to_add_comm_group = TangentSpace.add_comm_group I 𝟘;
-        to_bracket = has_bracket;
-        add_lie' = lie_ring-add-lie;
-        lie_add' = lie_ring-lie-add;
-        lie_self' = unfold law in λ _. in_eq (simp VectorField.mlie_bracket_self);
-        leibniz_lie' =
-            unfold ContMDiffᵖ in
-            let i = I in
-            λ u v w. simp add_invariant_vector-mlie_bracket (
-              in_eq (
-                VectorField.leibniz_identity_mlie_bracket_apply
-                  (ContMDiff.add_invariant_vector_field ⦃lagI = lagI⦄ u ⬝ 𝟘)
-                  (ContMDiff.add_invariant_vector_field ⦃lagI = lagI⦄ v ⬝ 𝟘)
-                  (ContMDiff.add_invariant_vector_field ⦃lagI = lagI⦄ w ⬝ 𝟘)));
+    IsOpen, IsOpenEmbedding, Subtype-topological_space, TopologicalSpace, ◌=ᶠ⟨◌⟩◌, 𝓝◌
+use mathlib.Topology.ContinuousOn.ContinuousOn
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-coded, ◌≃ₜ◌
+from mathlib.Topology.OpenPartialHomeomorph.Composition use ◌≫ₕ◌
+from mathlib.Topology.OpenPartialHomeomorph.Defs use
+    OpenPartialHomeomorph, OpenPartialHomeomorph-coded, ⟦◌⟧ʰ
+from mathlib.Topology.OpenPartialHomeomorph.IsImage use OpenPartialHomeomorph-eq_on_source_setoid
+from mathlib.Topology.Sets.Opens use Opens
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use coded, empty, refl, trans
+  pub from mathlib.Topology.OpenPartialHomeomorph.Composition.Homeomorph use
+      trans_to_open_partial_homeomorph
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
+      to_open_partial_homeomorph-source, to_open_partial_homeomorph_apply
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
+      to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
+  unfoldable pub from mathlib.Topology.PartialHomeomorph.Defs.Homeomorph use
+      to_partial_homeomorph_of_image_eq
+mod IsEmpty where
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
+mod IsOpen where
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+pub mod IsOpenEmbedding where
+  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.IsOpenEmbedding use
+      to_open_partial_homeomorph-source
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.IsOpenEmbedding use
+      to_open_partial_homeomorph
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod OpenPartialHomeomorph where
+  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
+      IsOpen-image-source-inter, IsOpen-image_iff_of_subset-source, IsOpen-inter-preimage_symm,
+      image-source-eq-target, image-source-inter-eq', to_homeomorph_source_target,
+      to_homeomorph_source_target_apply_coe
+  pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
+      coe_trans, refl_trans, restr_symm_trans, restr_trans, self_trans_symm, symm_trans_restr,
+      symm_trans_self, trans_assoc, trans_of_Set', trans_refl, trans_source,
+      trans_symm_eq_symm_trans_symm
+  pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
+      map-Subtype-source, subtype_restr-coe, subtype_restr-source, subtype_restr_def,
+      subtype_restr_symm_EqOn, subtype_restr_symm_EqOn_of_le, subtype_restr_symm_trans_subtype_restr
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+      IsOpen-source, IsOpen-target, continuous_on, maps_to, symm_symm
+  pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
+      of_set, restr, restr-inter-source
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
+      of_continuous_open, of_continuous_open_restrict
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
+      trans, trans'
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
+      subtype_restr
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+      symm, to_fun'
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
+      restr_open
+
+  pub mod EqOnSource where
+    pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.EqOnSource use
+        trans'
+    pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.EqOnSource use
+        fold, refl, symm'
+
+  pub mod IsImage where
+    unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
+        restr
+
+pub mod Opens where
+  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.Opens use
+      open_partial_homeomorph_subtype_coe-coe, open_partial_homeomorph_subtype_coe-source
+  pub from mathlib.Topology.Sets.Opens.Opens use inclusion, is_open', mk
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.Opens use
+      open_partial_homeomorph_subtype_coe
+
+mod PartialHomeomorph where
+  unfoldable pub from mathlib.Topology.PartialHomeomorph.Basic.PartialHomeomorph use
+      of_continuous_open_restrict
+  unfoldable pub from mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph use symm
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      IsEmpty-coe-sort, inter-subset_left, inter-univ, inter_self, mem-inter, mem-inter_iff,
+      mem_of_mem-inter_left, nonempty-coe-sort
+  pub from mathlib.Data.Set.Defs.Set use has_membership
+  pub from mathlib.Data.Set.Image.Set use image-eq-empty, preimage-univ
+  pub from mathlib.Data.Set.Inclusion.Set use inclusion
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-univ
+  pub from mathlib.Data.Set.Restrict.Set use dom_restrict_apply
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, singleton, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+pub mod StructureGroupoid where
+  pub from mathlib.Geometry.Manifold.StructureGroupoid.StructureGroupoid use
+      id-mem, le_iff, locality, mem_of_EqOnSource, symm, trans
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere, refl
+
+  pub mod OpenPartialHomeomorph where
+    pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use refl
+
+-- A charted space has an atlas in a groupoid `G` if the change of coordinates belong to the
+-- groupoid.
+pub record HasGroupoid {ℓ κ} {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (M : Type κ)
+    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ (G : StructureGroupoid H)
+    : Type (ℓ ⊔ κ) where
+  pub compatible' : (e e' : OpenPartialHomeomorph M H)
+      → e ∈ atlas H M
+      → e' ∈ atlas H M
+      → OpenPartialHomeomorph.symm e ≫ₕ e' ∈ G
+
+abbrev pub HasGroupoidᵖ {ℓ κ} :
+    {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (M : Type κ) ⦃cM : Coded M⦄
+    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ (G : StructureGroupoid H)
+    → Ω
+HasGroupoidᵖ M G = ⟪ HasGroupoid M G ⟫
+
+pub mod HasGroupoid where
+  mod _ {ℓ κ} {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {G : StructureGroupoid H} where
+    instance abbrev pub encodes : Enc (HasGroupoid M G)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (HasGroupoid M G)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (compatible : (e e' : OpenPartialHomeomorph M H)
+          → e ∈ atlas H M
+          → e' ∈ atlas H M
+          → OpenPartialHomeomorph.symm e ≫ₕ e' ∈ G)
+        → HasGroupoid M G
+    mk compatible = record { compatible' = compatible }
+
+    pub compatible : ⦃i : HasGroupoid M G⦄ {e e' : OpenPartialHomeomorph M H}
+        → e ∈ atlas H M
+        → e' ∈ atlas H M
+        → OpenPartialHomeomorph.symm e ≫ₕ e' ∈ G
+    compatible ⦃i⦄ {e} {e'} h₁ h₂ = i.compatible' e e' h₁ h₂
+
+pub from HasGroupoid use encodes as HasGroupoid-encodes, mere as HasGroupoid-mere
+
+pub mod StructureGroupoid where
+  -- Reformulation of the compatibility condition of charts in a charted space admitting a structure
+  -- groupoid.
+  pub compatible {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (G : StructureGroupoid H) {M : Type κ}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ ⦃groMG : HasGroupoid M G⦄
+      {e e' : OpenPartialHomeomorph M H} (he : e ∈ atlas H M) (he' : e' ∈ atlas H M)
+      → OpenPartialHomeomorph.symm e ≫ₕ e' ∈ G
+  compatible G he he' = search HasGroupoid.compatible
+
+pub mod HasGroupoid where
+  mod _ {ℓ κ} {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ where
+    pub of_le :
+        {G₁ G₂ : StructureGroupoid H} (h : HasGroupoid M G₁) (hle : G₁ ≤ G₂) → HasGroupoid M G₂
+    unfolding Set Set.Subsetᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    of_le h hle = mk (dec (
+          in_all₄ λ e e' a b.
+            hle
+            ⬝ OpenPartialHomeomorph.trans (OpenPartialHomeomorph.symm e) e'
+            ⬝ h.compatible' e e' a b))
+
+    pub inf_iff : {G₁ G₂ : StructureGroupoid H}
+        → HasGroupoid M (G₁ ⊓ G₂) ↔ HasGroupoid M G₁ × HasGroupoid M G₂
+    unfolding Set Set.inter ◌∈ᵖ◌
+    inf_iff = (λ h. (of_le h inf-le_left, of_le h inf-le_right),
+        λ (h1, h2).
+          mk λ e e' he he'. in_and (compatible ⦃i = h1⦄ he he') (compatible ⦃i = h2⦄ he he'))
+
+    pub of_Pregroupoid :
+        (PG : Pregroupoid H)
+        (h : (e e' : OpenPartialHomeomorph M H)
+          → e ∈ atlas H M
+          → e' ∈ atlas H M
+          → Pregroupoid-property PG
+              ⟦ OpenPartialHomeomorph.symm e ≫ₕ e' ⟧ʰ
+              (OpenPartialHomeomorph.symm e ≫ₕ e').source)
+        → HasGroupoid M (Pregroupoid.groupoid PG)
+    unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
+        PartialEquiv.symm PartialHomeomorph.symm
+    of_Pregroupoid PG h =
+        mk λ e e' he he'. mem-groupoid_of_Pregroupoid.1 (h e e' he he', h e' e he' he)
+
+-- The trivial charted space structure on the model space is compatible with any groupoid.
+instance pub has_groupoid_model_space {ℓ} :
+    (H : Type ℓ) ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (G : StructureGroupoid H)
+    → HasGroupoid H G
+unfolding Set Set.Unwrapᵖ ◌∈ᵖ◌
+has_groupoid_model_space H G = HasGroupoid.mk (dec (
+      in_all₄ λ e e' a b.
+        rw (charted_space_self-atlas.0 a, charted_space_self-atlas.0 b,
+            OpenPartialHomeomorph.trans_refl)
+          (enc G.symm'' ⬝ Root.OpenPartialHomeomorph.refl H ⬝ StructureGroupoid.id-mem G)))
+
+-- Any charted space structure is compatible with the groupoid of all open partial
+-- homeomorphisms.
+instance pub has_groupoid_continuous_groupoid {ℓ κ} :
+    {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+    → HasGroupoid M (continuous_groupoid H)
+unfolding continuous_groupoid
+has_groupoid_continuous_groupoid =
+    HasGroupoid.mk λ _ _ _ _. mem-groupoid_of_Pregroupoid.1 (dec in_true, dec in_true)
+
+pub mod StructureGroupoid where
+  mod _ {ℓ} {H : Type ℓ} ⦃cH : Coded H⦄ where
+    -- If `G` is closed under restriction, the transition function between the restriction of two
+    -- charts `e` and `e'` lies in `G`.
+    pub trans_restricted {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {e e' : OpenPartialHomeomorph M H} {G : StructureGroupoid H}
+        (he : e ∈ atlas H M) (he' : e' ∈ atlas H M) ⦃groMG : HasGroupoid M G⦄
+        ⦃curG : ClosedUnderRestriction G⦄ {s : Opens M} (hs : Nonempty (↥ s))
+        → OpenPartialHomeomorph.symm (OpenPartialHomeomorph.subtype_restr e hs)
+            ≫ₕ OpenPartialHomeomorph.subtype_restr e' hs
+          ∈ G
+    unfolding SetLike.coe
+    trans_restricted {e} {e'} {G} he he' {s} hs =
+        mem_of_EqOnSource G
+          (closed_under_restriction' (compatible G he he')
+            (OpenPartialHomeomorph.IsOpen-inter-preimage_symm e (Opens.is_open' s)))
+          (OpenPartialHomeomorph.subtype_restr_symm_trans_subtype_restr hs e e')
+
+    -- Given a charted space admitting a structure groupoid, the maximal atlas associated to this
+    -- structure groupoid is the set of all charts that are compatible with the atlas, i.e., such
+    -- that changing coordinates with an atlas member gives an element of the groupoid.
+    unfoldable pub maximal_atlas {κ} :
+        (M : Type κ) ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ (G : StructureGroupoid H)
+        → Set (OpenPartialHomeomorph M H)
+    maximal_atlas M G = set_of λ e. ∀ᵖ λ (e' : OpenPartialHomeomorph M H).
+        e' ∈ᵖ atlas H M
+        →ᵖ OpenPartialHomeomorph.symm e ≫ₕ e' ∈ᵖ G ∧ᵖ OpenPartialHomeomorph.symm e' ≫ₕ e ∈ᵖ G
+
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ (G : StructureGroupoid H) ⦃groMG : HasGroupoid M G⦄ where
+      -- The elements of the atlas belong to the maximal atlas for any structure groupoid.
+      pub subset-maximal_atlas : atlas H M ⊆ maximal_atlas M G
+      unfolding Set.Subsetᵖ Set.Unwrapᵖ maximal_atlas ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      subset-maximal_atlas =
+          in_all₄ λ e he e' he'. in_and (compatible G he he') (compatible G he' he)
+
+      pub chart_mem-maximal_atlas : (x : M) → chart_at H x ∈ maximal_atlas M G
+      unfolding Set.Subsetᵖ maximal_atlas ∀ᵖ ◌≤ᵖ◌
+      chart_mem-maximal_atlas x = subset-maximal_atlas ⬝ chart_at H x ⬝ chart_mem-atlas H x
+
+pub mem-maximal_atlas_iff {ℓ κ} :
+    {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {G : StructureGroupoid H}
+    {e : OpenPartialHomeomorph M H}
+    → e ∈ StructureGroupoid.maximal_atlas M G ↔ (
+        (e' : OpenPartialHomeomorph M H)
+        → e' ∈ atlas H M
+        → OpenPartialHomeomorph.symm e ≫ₕ e' ∈ G × OpenPartialHomeomorph.symm e' ≫ₕ e ∈ G)
+unfolding Set StructureGroupoid.maximal_atlas ◌∈ᵖ◌
+mem-maximal_atlas_iff = (dec, enc)
+
+pub mod StructureGroupoid where
+  mod _ {ℓ} {H : Type ℓ} ⦃cH : Coded H⦄ where
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {G : StructureGroupoid H} where
+      pub compatible_of_mem-maximal_atlas_right :
+          {e' : OpenPartialHomeomorph M H} {x : M} (he' : e' ∈ maximal_atlas M G)
+          → OpenPartialHomeomorph.symm (chart_at H x) ≫ₕ e' ∈ G
+      unfolding Set.Unwrapᵖ maximal_atlas ∀ᵖ ◌∈ᵖ◌
+      compatible_of_mem-maximal_atlas_right {x} he' =
+          (out_and (he' ⬝ chart_at H x ⬝ chart_mem-atlas H x)).1
+
+      pub compatible_of_mem-maximal_atlas_left :
+          {e' : OpenPartialHomeomorph M H} {x : M} (he' : e' ∈ maximal_atlas M G)
+          → OpenPartialHomeomorph.symm e' ≫ₕ chart_at H x ∈ G
+      compatible_of_mem-maximal_atlas_left {x} he' =
+          (mem-maximal_atlas_iff.0 he' _ (ChartedSpace.chart_mem-atlas x)).0
+
+      -- Changing coordinates between two elements of the maximal atlas gives rise to an element
+      -- of the structure groupoid.
+      pub compatible_of_mem-maximal_atlas :
+          {e e' : OpenPartialHomeomorph M H} (he : e ∈ maximal_atlas M G)
+          (he' : e' ∈ maximal_atlas M G)
+          → OpenPartialHomeomorph.symm e ≫ₕ e' ∈ G
+      unfolding OpenPartialHomeomorph.to_fun'
+      compatible_of_mem-maximal_atlas {e} {e'} he he' = locality G λ x hx.
+          let E = OpenPartialHomeomorph.symm e in
+          let f = chart_at H (⟦ E ⟧ʰ x) in
+          let t : E ≫ₕ OpenPartialHomeomorph.of_set f.source f.open_source' ≫ₕ e'
+              ≈ E ≫ₕ (f ≫ₕ OpenPartialHomeomorph.symm f) ≫ₕ e' =
+            OpenPartialHomeomorph.EqOnSource.trans' (Setoid.refl E) (
+              OpenPartialHomeomorph.EqOnSource.trans'
+                (Setoid.symm (OpenPartialHomeomorph.self_trans_symm f)) (Setoid.refl e')) in
+          ∣ (E.source ∩ ⟦ E ⟧ʰ ⁻¹' f.source,
+            (ContinuousOn.IsOpen-inter-preimage E.continuous_on_to_fun' E.open_source'
+              f.open_source',
+            ((Set.mem-inter_iff _ _ _).1
+              (((Set.mem-inter_iff _ _ _).0 (rw OpenPartialHomeomorph.trans_source at hx)).0,
+                Set.mem-preimage.1 (mem_chart_source H _)),
+            mem_of_EqOnSource G
+              (trans G (mem-maximal_atlas_iff.0 he f (chart_mem-atlas H _)).0
+                (mem-maximal_atlas_iff.0 he' f (chart_mem-atlas H _)).1)
+              (rw (← OpenPartialHomeomorph.restr_trans,
+                  ← OpenPartialHomeomorph.trans_of_Set' E f.open_source')
+                (simp OpenPartialHomeomorph.trans_assoc
+                  (simp OpenPartialHomeomorph.trans_assoc at t)))))) ∣₁
+
+      -- The maximal atlas of a structure groupoid is stable under equivalence.
+      pub mem-maximal_atlas_of_EqOnSource :
+          {e e' : OpenPartialHomeomorph M H} (h : e' ≈ e) (he : e ∈ maximal_atlas M G)
+          → e' ∈ maximal_atlas M G
+      mem-maximal_atlas_of_EqOnSource h he = mem-maximal_atlas_iff.1 λ e'' he''.
+          let lr = mem-maximal_atlas_iff.0 he e'' he'' in
+          (mem_of_EqOnSource G lr.0 (
+              OpenPartialHomeomorph.EqOnSource.trans' (OpenPartialHomeomorph.EqOnSource.symm' h)
+                (OpenPartialHomeomorph.EqOnSource.refl e'')),
+            mem_of_EqOnSource G lr.1 (
+              OpenPartialHomeomorph.EqOnSource.trans'
+                (OpenPartialHomeomorph.EqOnSource.refl (OpenPartialHomeomorph.symm e'')) h))
+
+    mod _ ⦃tH : TopologicalSpace H⦄ (G : StructureGroupoid H) where
+      -- In the model space, the identity is in any maximal atlas.
+      pub id-mem-maximal_atlas : Root.OpenPartialHomeomorph.refl H ∈ maximal_atlas H G
+      unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+      id-mem-maximal_atlas =
+          subset-maximal_atlas G
+          ⬝ mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl H
+          ⬝ charted_space_self-atlas.1 refl
+
+      -- In the model space, any element of the groupoid is in the maximal atlas.
+      pub mem-maximal_atlas_of_mem-groupoid :
+          {f : OpenPartialHomeomorph H H} (hf : f ∈ G) → f ∈ maximal_atlas H G
+      unfolding Set Set.singleton ◌∈ᵖ◌
+      mem-maximal_atlas_of_mem-groupoid hf = mem-maximal_atlas_iff.1 λ e he.
+          let q : e ≡ mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl H =
+            dec he in
+          rw q (trans G (symm G hf) (id-mem G), trans G (symm G (id-mem G)) hf)
+
+    pub maximal_atlas_mono {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {G G' : StructureGroupoid H} (h : G ≤ G')
+        → maximal_atlas M G ⊆ maximal_atlas M G'
+    unfolding ◌≤ᵖ◌
+    maximal_atlas_mono h = dec (
+        Set.Subset.fold λ x hx. mem-maximal_atlas_iff.1 λ e' he'.
+          let p = mem-maximal_atlas_iff.0 hx e' he' in (le_iff.0 h _ p.0, le_iff.0 h _ p.1))
+
+mod _ {ℓ κ} {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ (G : StructureGroupoid H)
+    ⦃curG : ClosedUnderRestriction G⦄ {e : OpenPartialHomeomorph M H} where
+  restr-mem-maximal_atlas_aux1 :
+      {e' : OpenPartialHomeomorph M H} (he : e ∈ StructureGroupoid.maximal_atlas M G)
+      (he' : e' ∈ atlas H M) {s : Set M} (hs : IsOpen s)
+      → OpenPartialHomeomorph.symm (OpenPartialHomeomorph.restr e s) ≫ₕ e' ∈ G
+  restr-mem-maximal_atlas_aux1 {e'} he he' {s} hs =
+      let o = IsOpen.inter (OpenPartialHomeomorph.IsOpen-source e) hs in
+      let hs'' : IsOpen (⟦ e ⟧ʰ '' (e.source ∩ s)) =
+        (OpenPartialHomeomorph.IsOpen-image_iff_of_subset-source e Set.inter-subset_left).1 o in
+      StructureGroupoid.mem_of_EqOnSource G
+        (StructureGroupoid.mem_of_EqOnSource G
+          (closed_under_restriction' (mem-maximal_atlas_iff.0 he e' he').0 hs'')
+          (OpenPartialHomeomorph.restr_symm_trans e o hs'' Set.inter-subset_left))
+        (OpenPartialHomeomorph.EqOnSource.trans'
+          (OpenPartialHomeomorph.EqOnSource.symm' (Setoid.symm
+              (OpenPartialHomeomorph.restr-inter-source e)))
+          (OpenPartialHomeomorph.EqOnSource.refl e'))
+
+  restr-mem-maximal_atlas_aux2 :
+      {e' : OpenPartialHomeomorph M H} (he : e ∈ StructureGroupoid.maximal_atlas M G)
+      (he' : e' ∈ atlas H M) {s : Set M} (hs : IsOpen s)
+      → OpenPartialHomeomorph.symm e' ≫ₕ OpenPartialHomeomorph.restr e s ∈ G
+  restr-mem-maximal_atlas_aux2 {e'} he he' {s} hs =
+      StructureGroupoid.mem_of_EqOnSource G
+        (closed_under_restriction' (mem-maximal_atlas_iff.0 he e' he').1 (
+          rw (← OpenPartialHomeomorph.image-source-inter-eq' e' s)
+            (OpenPartialHomeomorph.IsOpen-image-source-inter e' hs)))
+        (OpenPartialHomeomorph.symm_trans_restr e e' hs)
+
+  -- If a structure groupoid `G` is closed under restriction, for any chart `e` in the maximal
+  -- atlas, the restriction `OpenPartialHomeomorph.restr e s` to an open set `s` is also in the
+  -- maximal atlas.
+  pub restr-mem-maximal_atlas :
+      (he : e ∈ StructureGroupoid.maximal_atlas M G) {s : Set M} (hs : IsOpen s)
+      → OpenPartialHomeomorph.restr e s ∈ StructureGroupoid.maximal_atlas M G
+  restr-mem-maximal_atlas he hs =
+      mem-maximal_atlas_iff.1
+        λ e' he'. (restr-mem-maximal_atlas_aux1 he he' hs, restr-mem-maximal_atlas_aux2 he he' hs)
+
+pub mod OpenPartialHomeomorph where
+  mod _ {ℓ κ} {H : Type ℓ} ⦃tH : TopologicalSpace H⦄ {α : Type κ} where
+    pub singleton_charted_space-mem_chart_source :
+        ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (e : OpenPartialHomeomorph α H)
+        (h : e.source ≐ Set.univ) (x : α)
+        → x ∈ e.source
+    singleton_charted_space-mem_chart_source e h x = rw (out_eq h) (Set.mem-univ x)
+
+    pub singleton_charted_space-chart_mem-atlas :
+        ⦃tα : TopologicalSpace α⦄ (e : OpenPartialHomeomorph α H) → e ∈ ｛ e ｝ˢ
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    singleton_charted_space-chart_mem-atlas e = in_refl
+
+    -- If a single open partial homeomorphism `e` from a space `α` into `H` has source covering the
+    -- whole space `α`, then that open partial homeomorphism induces an `H`-charted space structure
+    -- on `α`. (This condition is equivalent to `e` being an open embedding of `α` into `H`; see
+    -- `IsOpenEmbedding.singleton_charted_space`.)
+    abbrev pub singleton_charted_space :
+        ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (e : OpenPartialHomeomorph α H)
+        (h : e.source ≐ Set.univ)
+        → ChartedSpace H α
+    singleton_charted_space e h = record {
+      atlas = ｛ e ｝ˢ;
+      chart_at = λ _. e;
+      mem_chart_source' = singleton_charted_space-mem_chart_source e h;
+      chart_mem_atlas' = λ _. singleton_charted_space-chart_mem-atlas e;
+    }
+
+  mod _ {ℓ κ} {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃tα : TopologicalSpace α⦄ (e : OpenPartialHomeomorph α H) (h : e.source ≐ Set.univ) where
+    pub singleton_charted_space-chart_at-eq :
+        {x : α} → chart_at H ⦃chaHM = singleton_charted_space e h⦄ x ≡ e
+    singleton_charted_space-chart_at-eq = refl
+
+    pub singleton_charted_space-chart_at-source :
+        {x : α} → (chart_at H ⦃chaHM = singleton_charted_space e h⦄ x).source ≡ Set.univ
+    singleton_charted_space-chart_at-source = dec h
+
+    pub singleton_charted_space-mem-atlas-eq :
+        (e' : OpenPartialHomeomorph α H) (h' : e' ∈ (singleton_charted_space e h).atlas) → e' ≡ e
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    singleton_charted_space-mem-atlas-eq e' h' = dec h'
+
+    -- Given an open partial homeomorphism `e` from a space `α` into `H`, if its source covers the
+    -- whole space `α`, then the induced charted space structure on `α` is `HasGroupoid α G` for any
+    -- structure groupoid `G` which is closed under restrictions.
+    pub singleton-HasGroupoid : (G : StructureGroupoid H) ⦃curG : ClosedUnderRestriction G⦄
+        → HasGroupoid α ⦃chaHM = singleton_charted_space e h⦄ G
+    singleton-HasGroupoid G ⦃curG⦄ = HasGroupoid.mk ⦃chaHM = _⦄ λ e' e'' he' he''.
+        rw (singleton_charted_space-mem-atlas-eq e' he',
+            singleton_charted_space-mem-atlas-eq e'' he'')
+          (StructureGroupoid.mem_of_EqOnSource G
+            (StructureGroupoid.le_iff.0 ((ClosedUnderRestriction.iff_id-le G).0 curG) _
+              (id_restr_groupoid-mem (IsOpen-target e)))
+            (symm_trans_self e))
+
+pub mod IsOpenEmbedding where
+  mod _ {ℓ κ} {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃neα : Nonempty α⦄ {f : α → H} (h : IsOpenEmbedding f) where
+    -- An open embedding of `α` into `H` induces an `H`-charted space structure on `α`.
+    -- See `OpenPartialHomeomorph.singleton_charted_space`.
+    abbrev pub singleton_charted_space : ChartedSpace H α
+    singleton_charted_space =
+        OpenPartialHomeomorph.singleton_charted_space (to_open_partial_homeomorph f h)
+          (in_eq (to_open_partial_homeomorph-source f h))
+
+    pub singleton_charted_space-chart_at-eq :
+        {x : α} → ⟦ chart_at H ⦃chaHM = singleton_charted_space⦄ x ⟧ʰ ≡ f
+    unfolding to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
+        OpenPartialHomeomorph.of_continuous_open_restrict OpenPartialHomeomorph.to_fun'
+    singleton_charted_space-chart_at-eq = refl
+
+    pub singleton-HasGroupoid : (G : StructureGroupoid H) ⦃curG : ClosedUnderRestriction G⦄
+        → HasGroupoid α ⦃chaHM = singleton_charted_space⦄ G
+    singleton-HasGroupoid G =
+        OpenPartialHomeomorph.singleton-HasGroupoid (to_open_partial_homeomorph f h)
+          (in_eq (to_open_partial_homeomorph-source f h)) G
+
+pub mod Opens where
+  mod _ {ℓ} {H : Type ℓ} ⦃cH : Coded H⦄ where
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ where
+      pub charted_space-chart_mem-atlas : (s : Opens M) (x : ↥ s)
+          → OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x)
+            ∈ ⋃ λ (x : ↥ s).
+              ｛ OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x) ｝ˢ
+      charted_space-chart_mem-atlas s x =
+          simp (Set.mem-i_union, Set.mem-singleton_iff, ∥∥₁_congr) (∣ (x, refl) ∣₁)
+
+      -- An open subset of a charted space is naturally a charted space.
+      instance abbrev pub charted_space : (s : Opens M) → ChartedSpace H (↥ s)
+      charted_space s = record {
+        atlas = ⋃ λ (x : ↥ s).
+            ｛ OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x) ｝ˢ;
+        chart_at = λ x. OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x);
+        mem_chart_source' =
+            unfold BijOn.to_partial_equiv InjOn.to_partial_equiv
+              IsOpenEmbedding.to_open_partial_homeomorph OpenPartialHomeomorph.IsImage.restr
+              OpenPartialHomeomorph.of_continuous_open
+              OpenPartialHomeomorph.of_continuous_open_restrict OpenPartialHomeomorph.restr_open
+              OpenPartialHomeomorph.subtype_restr OpenPartialHomeomorph.symm
+              OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
+              open_partial_homeomorph_subtype_coe PartialEquiv.IsImage.restr PartialEquiv.symm
+              PartialEquiv.trans' PartialHomeomorph.of_continuous_open_restrict
+              PartialHomeomorph.symm Set Set.inter Set.univ in
+            λ x. in_and in_true (mem_chart_source H x.0);
+        chart_mem_atlas' = charted_space-chart_mem-atlas s;
       }
 
-    pub lie_algebra-lie-smul {ν} :
-        ⦃cplE : CompleteSpace E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-        ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
-        ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄ (c : 𝕜) (v w : AddGroupLieAlgebra I G)
-        → ⁅ v ， c • w ⁆ ≐ c • ⁅ v ， w ⁆
-    lie_algebra-lie-smul {G} ⦃lagI⦄ =
-        let instance igG = (AddMonoid.to_add_semigroup {M = G}).to_add in
-        let instance ilagI = LieAddGroup-to_cont_mdiff_add ⦃c𝕜 = c𝕜⦄ ⦃i = lagI⦄ in
-        λ c v w. simp (add_invariant_vector_field-smul ⦃c𝕜 = c𝕜⦄ {E = E}) (
-          rw
-            (VectorField.mlie_bracket-const-smul_right ⦃c𝕜 = c𝕜⦄ {x = 𝟘}
-              {V = add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ v}
-              {W = add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ w} {c = c}
-              ⦃manI = IsManifold.two_of_three ⦃c𝕜 = c𝕜⦄
-                ⦃manI = is_manifold_of_min_smoothness ⦃c𝕜 = c𝕜⦄ {n = 3}⦄⦄
-              (MDifferentiableAt.add_invariant_vector_field ⦃c𝕜 = c𝕜⦄ w {g = 𝟘}))
-            in_refl)
+      pub chart_at-eq : {s : Opens M} {x : ↥ s}
+          → chart_at H x ≡ OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x)
+      chart_at-eq = refl
 
-  -- The tangent space at the identity of an additive Lie group is a Lie algebra, for the bracket
-  -- given by the Lie bracket of invariant vector fields.
-  instance abbrev pub lie_algebra {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄ {G : Type ν} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃lagI : LieAddGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      → LieAlgebra 𝕜 (AddGroupLieAlgebra I G)
-  lie_algebra {I} = record {
-    to_module = TangentSpace.has_module I 𝟘;
-    lie_smul' = lie_algebra-lie-smul;
-  }
+      -- If `s` is a non-empty open subset of `M`, every chart of `s` is the restriction
+      -- of some chart on `M`.
+      pub chart_eq :
+          {s : Opens M} (hs : Nonempty (↥ s)) {e : OpenPartialHomeomorph (↥ s) H}
+          (he : e ∈ atlas H (↥ s))
+          → ∃ λ (x : ↥ s). e ≡ OpenPartialHomeomorph.subtype_restr (chart_at H x.0) hs
+      unfolding Set Set.i_union Set.range i_sup ◌∈ᵖ◌
+      chart_eq hs {e} he = obtain (out_ex he) λ _ h. obtain (out_ex (h ⬝₀)) λ x q.
+          let r : e ∈ ｛ OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x) ｝ˢ =
+            rw (out_eq q) (h ⬝₁) in
+          ∣ (x, Set.mem-singleton_iff.0 r) ∣₁
 
-pub from AddGroupLieAlgebra use
-    lie_ring as AddGroupLieAlgebra-lie_ring, lie_algebra as AddGroupLieAlgebra-lie_algebra
+    -- If `t` is a non-empty open subset of `H`,
+    -- every chart of `t` is the restriction of some chart on `H`.
+    pub chart_eq' :
+        ⦃tH : TopologicalSpace H⦄ {t : Opens H} (ht : Nonempty (↥ t))
+        {e' : OpenPartialHomeomorph (↥ t) H} (he' : e' ∈ atlas H (↥ t))
+        → ∃ λ (x : ↥ t). e' ≡ OpenPartialHomeomorph.subtype_restr (chart_at H x.0) ht
+    chart_eq' ht he' = chart_eq ht he'
 
-pub mod GroupLieAlgebra where
-  pub lie_algebra-lie-smul {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ ⦃cplE : CompleteSpace E⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄ (c : 𝕜)
-      (v w : GroupLieAlgebra I G)
-      → ⁅ v ， c • w ⁆ ≐ c • ⁅ v ， w ⁆
-  lie_algebra-lie-smul ⦃c𝕜⦄ {E} = λ c v w.
-      simp (mul_invariant_vector_field-smul ⦃c𝕜 = c𝕜⦄ {E = E}) (
-        rw
-          (VectorField.mlie_bracket-const-smul_right ⦃c𝕜 = c𝕜⦄ {x = 𝟙}
-            {V = mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ v}
-            {W = mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ w} {c = c}
-            ⦃manI = IsManifold.two_of_three ⦃c𝕜 = c𝕜⦄
-              ⦃manI = is_manifold_of_min_smoothness ⦃c𝕜 = c𝕜⦄ {n = 3}⦄⦄
-            (MDifferentiableAt.mul_invariant_vector_field ⦃c𝕜 = c𝕜⦄ w {g = 𝟙}))
-          in_refl)
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ where
+      -- If a groupoid `G` is `ClosedUnderRestriction`, then an open subset `s` of a space `M` with
+      -- `HasGroupoid M G` is naturally `HasGroupoid (↥ s) G`.
+      instance pub has_groupoid :
+          (G : StructureGroupoid H) ⦃groMG : HasGroupoid M G⦄ (s : Opens M)
+          ⦃curG : ClosedUnderRestriction G⦄
+          → HasGroupoid (↥ s) G
+      unfolding Set Set.i_union Set.range SetLike.coe i_sup ◌∈ᵖ◌
+      has_groupoid G s = HasGroupoid.mk ⦃chaHM = _⦄ λ e e' a b. obtain (out_ex a) λ w hw.
+          obtain (out_ex (hw ⬝₀)) λ x hx. obtain (out_ex b) λ w' hw'.
+            obtain (out_ex (hw' ⬝₀)) λ x' hx'.
+              rw (m (hw ⬝₁) hx, m (hw' ⬝₁) hx')
+                (StructureGroupoid.mem_of_EqOnSource G
+                  (closed_under_restriction' {G = G}
+                    (StructureGroupoid.compatible G (chart_mem-atlas H x.0)
+                      (chart_mem-atlas H x'.0))
+                    (OpenPartialHomeomorph.IsOpen-inter-preimage_symm _ s.is_open''))
+                  (OpenPartialHomeomorph.subtype_restr_symm_trans_subtype_restr (Nonempty.intro x) _
+                    _))
+        where
+          m : {e y : OpenPartialHomeomorph (↥ s) H} {w : Set (OpenPartialHomeomorph (↥ s) H)}
+              → El (e ∈ᵖ w)
+              → El (｛ y ｝ˢ ≡ᵖ w)
+              → e ≡ y
+          m h q = Set.mem-singleton_iff.0 (rw (out_eq q) h)
 
-  -- The tangent space at the identity of a Lie group is a Lie algebra, for the bracket
-  -- given by the Lie bracket of invariant vector fields.
-  instance abbrev pub lie_algebra {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄ ⦃cplE : CompleteSpace E⦄
-      {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (min_smoothness 𝕜 (# 3)) G⦄
-      → LieAlgebra 𝕜 (GroupLieAlgebra I G)
-  lie_algebra {I} = record {
-    to_module = TangentSpace.has_module I 𝟙;
-    lie_smul' = lie_algebra-lie-smul;
-  }
+      pub chart_at-Subtype-val_symm_EventuallyEq : (U : Opens M) {x : ↥ U}
+          → ⟦ OpenPartialHomeomorph.symm (chart_at H x.0) ⟧ʰ
+            =ᶠ⟨ 𝓝 (⟦ chart_at H x.0 ⟧ʰ x.0) ⟩
+              (λ a. a.0) ∘ ⟦ OpenPartialHomeomorph.symm (chart_at H x) ⟧ʰ
+      chart_at-Subtype-val_symm_EventuallyEq U {x} =
+          EventuallyEq.of_mem
+            (IsOpen.mem-nhds
+              (OpenPartialHomeomorph.IsOpen-target
+                (OpenPartialHomeomorph.subtype_restr (chart_at H x.0) (Nonempty.intro x)))
+              (OpenPartialHomeomorph.map-Subtype-source (chart_at H x.0) (Nonempty.intro x) {x = x}
+                (mem_chart_source H x.0)))
+            (OpenPartialHomeomorph.subtype_restr_symm_EqOn (chart_at H x.0) (Nonempty.intro x))
 
-pub from GroupLieAlgebra use lie_algebra as GroupLieAlgebra-lie_algebra
+      pub chart_at-inclusion_symm_EventuallyEq : {U V : Opens M} (hUV : U ≤ V) {x : ↥ U}
+          → ⟦ OpenPartialHomeomorph.symm (chart_at H (inclusion hUV x)) ⟧ʰ
+            =ᶠ⟨ 𝓝 (
+                ⟦ chart_at H (inclusion hUV x) ⟧ʰ
+                  ((Set.inclusion {s = ⟦ U ⟧} {t = ⟦ V ⟧}
+                      (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in hUV)
+                      (x.0, unfold ◌∈ᵖ◌ in x.1)).0,
+                    unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion hUV (x.0, x.1)).1)) ⟩
+              inclusion hUV ∘ ⟦ OpenPartialHomeomorph.symm (chart_at H x) ⟧ʰ
+      unfolding IsOpenEmbedding.to_open_partial_homeomorph OpenPartialHomeomorph.IsImage.restr
+          OpenPartialHomeomorph.of_continuous_open OpenPartialHomeomorph.of_continuous_open_restrict
+          OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.subtype_restr
+          OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
+          OpenPartialHomeomorph.trans' open_partial_homeomorph_subtype_coe PartialEquiv.symm
+          PartialHomeomorph.symm Set.Subsetᵖ ◌≤ᵖ◌
+      chart_at-inclusion_symm_EventuallyEq {U} {V} hUV {x} =
+          let e = chart_at H x.0 in
+          let n = Nonempty.intro x in
+          let h = IsOpen.mem-nhds (OpenPartialHomeomorph.subtype_restr e {s = U} n).open_target' (
+            OpenPartialHomeomorph.map-Subtype-source e {s = U} n {x = x}
+              (mem_chart_source H x.0)) in
+          EventuallyEq.of_mem h (
+            OpenPartialHomeomorph.subtype_restr_symm_EqOn_of_le e {U = U} {V = V} n
+              (Nonempty.intro (inclusion {U = U} {V = V} hUV x)) hUV)
 
--- ── rulesets
-pub ruleset simps = (inverse-mfderiv-mul_left, inverse-mfderiv-add_left)
+pub from Opens use charted_space as Opens-charted_space, has_groupoid as Opens-has_groupoid
+
+pub mod StructureGroupoid where
+  -- Restricting a chart of `M` to an open subset `s` yields a chart in the maximal atlas of `s`.
+  --
+  -- NB. We cannot deduce membership in `atlas H s` in general: by definition, this atlas contains
+  -- precisely the restriction of each preferred chart at `x ∈ s` --- whereas `atlas H M`
+  -- can contain more charts than these.
+  pub subtype_restr-mem-maximal_atlas {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {e : OpenPartialHomeomorph M H}
+      (he : e ∈ atlas H M) {s : Opens M} (hs : Nonempty (↥ s)) {G : StructureGroupoid H}
+      ⦃groMG : HasGroupoid M G⦄ ⦃curG : ClosedUnderRestriction G⦄
+      → OpenPartialHomeomorph.subtype_restr e hs ∈ maximal_atlas (↥ s) G
+  unfolding Set maximal_atlas ◌∈ᵖ◌
+  subtype_restr-mem-maximal_atlas {H} he hs {G} = in_all λ e'. in_all λ he'.
+      obtain (Opens.chart_eq hs he') λ x hx. rw hx (
+        in_and (trans_restricted {G = G} he (chart_mem-atlas H x.0) hs)
+          (trans_restricted {G = G} (chart_mem-atlas H x.0) he hs))
+
+-- ### Structomorphisms
+
+-- A `G`-diffeomorphism between two charted spaces is a homeomorphism which, when read in the
+-- charts, belongs to `G`. We avoid the word diffeomorph as it is too related to the smooth
+-- category, and use structomorph instead.
+pub record Structomorph {ℓ κ μ} {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    (G : StructureGroupoid H) (M : Type κ) ⦃cM : Coded M⦄ (M' : Type μ) ⦃cM' : Coded M'⦄
+    ⦃tM : TopologicalSpace M⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM : ChartedSpace H M⦄
+    ⦃chaHM' : ChartedSpace H M'⦄ : Type (κ ⊔ μ) where
+  pub to_homeomorph : M ≃ₜ M'
+  pub open to_homeomorph use *
+  pub mem_groupoid' : El (
+      ∀₂ᵖ λ (c : OpenPartialHomeomorph M H) (c' : OpenPartialHomeomorph M' H).
+        c ∈ᵖ atlas H M
+        →ᵖ c' ∈ᵖ atlas H M'
+        →ᵖ OpenPartialHomeomorph.symm c ≫ₕ Homeomorph.to_open_partial_homeomorph to_homeomorph ≫ₕ c'
+          ∈ᵖ G)
+
+pub mod Structomorph where
+  mod _ {ℓ} {H : Type ℓ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
+    instance pub coded {κ μ} :
+        {G : StructureGroupoid H} {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM : ChartedSpace H M⦄
+        ⦃chaHM' : ChartedSpace H M'⦄
+        → Coded (Structomorph G M M')
+    coded = hlevel (codes, Homeomorph.coded)
+
+    pub mem-groupoid {κ μ} :
+        {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM : ChartedSpace H M⦄ ⦃chaHM' : ChartedSpace H M'⦄
+        {G : StructureGroupoid H} (s : Structomorph G M M') (c : OpenPartialHomeomorph M H)
+        (c' : OpenPartialHomeomorph M' H)
+        → c ∈ atlas H M
+        → c' ∈ atlas H M'
+        → OpenPartialHomeomorph.symm c
+            ≫ₕ Homeomorph.to_open_partial_homeomorph s.to_homeomorph
+            ≫ₕ c'
+          ∈ G
+    mem-groupoid s = dec s.mem_groupoid'
+
+    -- The identity is a diffeomorphism of any charted space, for any groupoid.
+    unfoldable pub refl {κ} :
+        {G : StructureGroupoid H} (M : Type κ) ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ ⦃groMG : HasGroupoid M G⦄
+        → Structomorph G M M
+    refl {G} M =
+        let x : M ≃ₜ M = Homeomorph.refl M in
+        record {
+          to_homeomorph = x;
+          mem_groupoid' =
+              unfold mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl in
+              in_all₄ λ _ _ hc hc'.
+                rw OpenPartialHomeomorph.refl_trans (StructureGroupoid.compatible G hc hc');
+        }
+
+  mod _ {ℓ κ μ} {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ}
+      ⦃cM' : Coded M'⦄ where
+    -- The inverse of a structomorphism is a structomorphism.
+    unfoldable pub symm :
+        ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄ {G : StructureGroupoid H}
+        (e : Structomorph G M M')
+        → Structomorph G M' M
+    symm {G} e =
+        let x : M' ≃ₜ M = Homeomorph.symm e.to_homeomorph in
+        record {
+          to_homeomorph = x;
+          mem_groupoid' =
+              unfold DFunLike.coe Equiv.to_partial_equiv_of_image_eq Homeomorph.symm
+                Homeomorph.to_open_partial_homeomorph
+                Homeomorph.to_open_partial_homeomorph_of_image_eq
+                Homeomorph.to_partial_homeomorph_of_image_eq OpenPartialHomeomorph.symm
+                PartialEquiv.symm PartialHomeomorph.symm in
+              in_all₄ λ c c' hc hc'.
+                let this = StructureGroupoid.symm G (mem-groupoid e c' c hc' hc) in
+                rw
+                  (OpenPartialHomeomorph.trans_symm_eq_symm_trans_symm
+                      (OpenPartialHomeomorph.symm c')
+                      (Homeomorph.to_open_partial_homeomorph e.to_homeomorph ≫ₕ c),
+                    OpenPartialHomeomorph.trans_symm_eq_symm_trans_symm
+                      (Homeomorph.to_open_partial_homeomorph e.to_homeomorph) c,
+                    OpenPartialHomeomorph.symm_symm c', OpenPartialHomeomorph.trans_assoc)
+                  at this;
+        }
+
+    -- The composition of structomorphisms is a structomorphism.
+    unfoldable pub trans {ν} :
+        {M'' : Type ν} ⦃cM'' : Coded M''⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃tM'' : TopologicalSpace M''⦄
+        ⦃chaHM' : ChartedSpace H M'⦄ ⦃chaHM'' : ChartedSpace H M''⦄ {G : StructureGroupoid H}
+        (e : Structomorph G M M') (e' : Structomorph G M' M'')
+        → Structomorph G M M''
+    trans {M''} {G} e e' = record {
+      to_homeomorph = Homeomorph.trans e.to_homeomorph e'.to_homeomorph;
+      mem_groupoid' = enc go;
+    }
+      where
+        go : (c : OpenPartialHomeomorph M H) (c' : OpenPartialHomeomorph M'' H)
+            → c ∈ atlas H M
+            → c' ∈ atlas H M''
+            → OpenPartialHomeomorph.symm c
+                ≫ₕ Homeomorph.to_open_partial_homeomorph
+                    (Homeomorph.trans e.to_homeomorph e'.to_homeomorph)
+                ≫ₕ c'
+              ∈ G
+        go c c' hc hc' = StructureGroupoid.locality G λ x hx.
+            let F =
+              Homeomorph.to_open_partial_homeomorph
+                (Homeomorph.trans e.to_homeomorph e'.to_homeomorph) in
+            let f₁ = Homeomorph.to_open_partial_homeomorph e.to_homeomorph in
+            let f₂ = Homeomorph.to_open_partial_homeomorph e'.to_homeomorph in
+            let cs = OpenPartialHomeomorph.symm c in
+            let A = cs ≫ₕ f₁ in
+            let y = ⟦ A ⟧ʰ x in
+            let g = chart_at H y in
+            let hg₁ = chart_mem-atlas H y in
+            let s = A.source ∩ ⟦ A ⟧ʰ ⁻¹' g.source in
+            let hx1 = Set.mem_of_mem-inter_left (rw OpenPartialHomeomorph.trans_source at hx) in
+            let xs : x ∈ s =
+              Set.mem-inter
+                (rw (OpenPartialHomeomorph.trans_source,
+                    Homeomorph.to_open_partial_homeomorph-source, Set.preimage-univ, Set.inter-univ)
+                  hx1)
+                (Set.mem-preimage.1 (mem_chart_source H y)) in
+            let AA =
+              StructureGroupoid.trans G (e.mem_groupoid' ⬝ c ⬝ g ⬝ hc ⬝ hg₁)
+                (e'.mem_groupoid' ⬝ g ⬝ c' ⬝ hg₁ ⬝ hc') in
+            let k =
+              OpenPartialHomeomorph.EqOnSource.trans' (OpenPartialHomeomorph.EqOnSource.refl cs) (
+                OpenPartialHomeomorph.EqOnSource.trans' (OpenPartialHomeomorph.EqOnSource.refl f₁) (
+                  OpenPartialHomeomorph.EqOnSource.trans' (OpenPartialHomeomorph.self_trans_symm g)
+                    (OpenPartialHomeomorph.EqOnSource.refl (f₂ ≫ₕ c')))) in
+            let h1 : OpenPartialHomeomorph.restr (cs ≫ₕ F ≫ₕ c') s
+                ≡ (A
+                    ≫ₕ OpenPartialHomeomorph.of_set g.source
+                        (OpenPartialHomeomorph.IsOpen-source g))
+                  ≫ₕ f₂
+                  ≫ₕ c' =
+              rw (OpenPartialHomeomorph.trans_of_Set', OpenPartialHomeomorph.restr_trans,
+                  Homeomorph.trans_to_open_partial_homeomorph)
+                (simp OpenPartialHomeomorph.trans_assoc Root.refl) in
+            ∣ (s,
+              (ContinuousOn.IsOpen-inter-preimage (OpenPartialHomeomorph.continuous_on A)
+                (OpenPartialHomeomorph.IsOpen-source A) (OpenPartialHomeomorph.IsOpen-source g),
+              (xs,
+              StructureGroupoid.mem_of_EqOnSource G (simp OpenPartialHomeomorph.trans_assoc at AA) (
+                rw h1 (
+                  simp OpenPartialHomeomorph.trans_assoc
+                    (simp OpenPartialHomeomorph.trans_assoc at (Setoid.symm k))))))) ∣₁
+
+pub from Structomorph use coded as Structomorph-coded
+
+pub mod StructureGroupoid where
+  unfoldable abbrev pub restriction-mem-maximal_atlas-Subtype-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃tα₂ : TopologicalSpace α₂⦄ {a : OpenPartialHomeomorph α₂ α₁}
+      (x : OpenPartialHomeomorph (↥ (Opens.mk a.target a.open_target')) α₁)
+      → OpenPartialHomeomorph (↥ a.target) α₁
+  unfolding SetLike.coe ◌∈ᵖ◌
+  restriction-mem-maximal_atlas-Subtype-cast x = x
+
+pub mod Membership where
+  unfoldable abbrev pub cast_to_opens_subtype {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃tα₂ : TopologicalSpace α₂⦄ {a : OpenPartialHomeomorph α₂ α₁}
+      (x : OpenPartialHomeomorph (↥ a.source) α₁)
+      → OpenPartialHomeomorph (↥ (Opens.mk a.source a.open_source')) α₁
+  unfolding SetLike.coe ◌∈ᵖ◌
+  cast_to_opens_subtype x = x
+
+  abbrev pub via_elem_source {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃tα₂ : TopologicalSpace α₂⦄ {a : OpenPartialHomeomorph α₂ α₁}
+      (x : Membership
+        (OpenPartialHomeomorph (↥ (Opens.mk a.source a.open_source')) α₁)
+        (Set (OpenPartialHomeomorph (↥ (Opens.mk a.source a.open_source')) α₁)))
+      → Membership
+          (OpenPartialHomeomorph (↥ a.source) α₁)
+          (Set (OpenPartialHomeomorph (↥ (Opens.mk a.source a.open_source')) α₁))
+  via_elem_source {a} x = record { mem = λ a' a''. x.mem a' (cast_to_opens_subtype {a = a} a'') }
+
+pub mod StructureGroupoid where
+  -- Restricting a chart to its source `s ⊆ M` yields a chart in the maximal atlas of `s`.
+  pub restriction-mem-maximal_atlas-Subtype {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {G : StructureGroupoid H}
+      {e : OpenPartialHomeomorph M H} (he : e ∈ atlas H M) (hs : Nonempty (↥ e.source))
+      ⦃groMG : HasGroupoid M G⦄ ⦃curG : ClosedUnderRestriction G⦄
+      (c' : OpenPartialHomeomorph (↥ (Opens.mk e.target e.open_target')) H)
+      → c' ∈ atlas H (↥ (Opens.mk e.target e.open_target'))
+      → Homeomorph.to_open_partial_homeomorph (OpenPartialHomeomorph.to_homeomorph_source_target e)
+          ≫ₕ restriction-mem-maximal_atlas-Subtype-cast {a = e} c'
+        ∈⟬ Membership.via_elem_source {a = e} Set.has_membership ⟭
+          maximal_atlas (↥ (Opens.mk e.source e.open_source')) G
+  unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  restriction-mem-maximal_atlas-Subtype ⦃chaHM⦄ {e} he hs c' h =
+      obtain (Opens.chart_eq ht h) λ x hc.
+        rw (hc, chart_at_self_eq, OpenPartialHomeomorph.subtype_restr_def,
+            OpenPartialHomeomorph.trans_refl)
+          (mem-maximal_atlas_of_EqOnSource ⦃chaHM = _⦄ heq (subtype_restr-mem-maximal_atlas he hs))
+    where
+      ht : Nonempty (↥ Opens.mk e.target e.open_target')
+      ht =
+          Set.nonempty-coe-sort.1
+            (MapsTo.nonempty (OpenPartialHomeomorph.maps_to e) (Set.nonempty-coe-sort.0 hs))
+
+      heq :
+          Homeomorph.to_open_partial_homeomorph
+              (OpenPartialHomeomorph.to_homeomorph_source_target e)
+            ≫ₕ Opens.open_partial_homeomorph_subtype_coe (Opens.mk e.target e.open_target') ht
+          ≈ OpenPartialHomeomorph.subtype_restr e {s = Opens.mk e.source e.open_source'} hs
+      heq = record {
+        out =
+            OpenPartialHomeomorph.EqOnSource.fold
+              (rw (OpenPartialHomeomorph.trans_source, Homeomorph.to_open_partial_homeomorph-source,
+                    Opens.open_partial_homeomorph_subtype_coe-source, Set.preimage-univ,
+                    Set.inter_self, OpenPartialHomeomorph.subtype_restr-source,
+                    Subtype.coe-preimage_self e.source)
+                  refl,
+                EqOn.fold λ y hy.
+                  rw (OpenPartialHomeomorph.coe_trans,
+                      Opens.open_partial_homeomorph_subtype_coe-coe,
+                      Homeomorph.to_open_partial_homeomorph_apply,
+                      OpenPartialHomeomorph.subtype_restr-coe e hs)
+                    (OpenPartialHomeomorph.to_homeomorph_source_target_apply_coe e y
+                      ∙ sym (Set.dom_restrict_apply (OpenPartialHomeomorph.to_fun' e) e.source _)));
+      }
+
+pub mod OpenPartialHomeomorph where
+  -- Each chart of a charted space is a structomorphism between its source and target.
+  unfoldable pub to_structomorph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {G : StructureGroupoid H}
+      {e : OpenPartialHomeomorph M H} (he : e ∈ atlas H M) ⦃groMG : HasGroupoid M G⦄
+      ⦃curG : ClosedUnderRestriction G⦄
+      → Structomorph G (↥ (Opens.mk e.source e.open_source')) (↥ (Opens.mk e.target e.open_target'))
+  unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  to_structomorph {H} ⦃chaHM⦄ {G} {e} he ⦃groMG⦄ =
+      let l = Opens.charted_space (Opens.mk e.source e.open_source') in
+      diteᶜ (Nonemptyᵖ (↥ e.source))
+        (λ h. record {
+          to_homeomorph = to_homeomorph_source_target e;
+          mem_groupoid' = in_all₄ λ c c' hc hc'.
+              StructureGroupoid.compatible_of_mem-maximal_atlas ⦃chaHM = l⦄ {e = c}
+                {e' = Homeomorph.to_open_partial_homeomorph (to_homeomorph_source_target e) ≫ₕ c'}
+                (Set.Subset.unfold {s₁ = atlas H (↥ Opens.mk e.source e.open_source') ⦃chaHM = l⦄}
+                  {s₂ = StructureGroupoid.maximal_atlas (↥ Opens.mk e.source e.open_source')
+                    ⦃chaHM = l⦄ G}
+                  (StructureGroupoid.subset-maximal_atlas ⦃chaHM = _⦄ G
+                    ⦃groMG = Opens.has_groupoid G (Opens.mk e.source e.open_source')⦄)
+                  c hc)
+                (StructureGroupoid.restriction-mem-maximal_atlas-Subtype he h c' hc');
+        })
+        λ h.
+          let ex : IsEmpty (↥ Opens.mk e.source e.open_source') = via h (simp not-Nonempty_iffᵖ) in
+          let ey : IsEmpty (↥ Opens.mk e.target e.open_target') =
+            ↔_mpr (Set.IsEmpty-coe-sort {s = ⟦ Opens.mk e.target e.open_target' ⟧}) (
+              rw (← image-source-eq-target)
+                (↔_mpr Set.image-eq-empty (↔_mp Set.IsEmpty-coe-sort ex))) in
+          record {
+            to_homeomorph = Homeomorph.empty ⦃empX = ex⦄ ⦃empY = ey⦄;
+            mem_groupoid' = in_all₄ λ _ c' _ hc'.
+                obtain (Set.mem-i_union.0 hc') λ x _. absurd (IsEmpty.false ⦃i = ey⦄ x);
+          }

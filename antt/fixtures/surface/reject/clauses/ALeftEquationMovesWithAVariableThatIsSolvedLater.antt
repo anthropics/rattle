@@ -1,21 +1,17 @@
--- expect: reject [IndexEquationNotSolved] f
+-- expect: reject [NotYetSupported] f
+-- message: a match cannot take a hypothesis `[φ]` among its arguments yet
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: cannot solve the index equation `g z` = `g z`
--- message: antt does not delete an equation (that would be axiom K)
--- code: match-no-step-solves-the-equation f
--- Once `k` is solved, the second equation is `g z ≗ g z`: two sides that convert, and neither a variable. No step's guard says yes, and the refusal
--- is told as deletion, which is not taken (matches §7.10; a stated limit, under the code match-no-step-solves-the-equation).
--- twin: accept/clauses/AReflexiveIndexEquationIsLeftStandingTwin.antt; its `g`; broken: the family is matched at one index twice
+-- The matches specification, 3.8: a match that would bring a hypothesis `[φ]` in is refused, whatever follows it. Here each face can hold by itself and the two cannot hold
+-- together, so beneath them the signature holds the system with no clause, which may be evaluated only where both are assumed. The compiler looked beneath them with neither assumed, and the
+-- kernel's evaluator panicked. Taken by names alone the arguments are no match: `by-names`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Q : ℕ → Type 0 where
-  q : (n : ℕ) → Q n
+abbrev by-names : (n : ℕ) (j : 𝕀) → [ j = 0 ] → [ j = 1 ] → ℕ
+by-names n j = n
 
-data D : ℕ → ℕ → ℕ → Type 0 where
-  c : (k : ℕ) → D k k zero
-
-abbrev f : (w : ℕ) → (g : Q w → ℕ) → (z : Q w) → D (g z) (g z) w → ℕ
-f w g z (c k) = zero
+abbrev f : (n : ℕ) (j : 𝕀) → [ j = 0 ] → [ j = 1 ] → ℕ
+f zero j = zero
+f (suc n) j = n

@@ -2,25 +2,20 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Family {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod FullName {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.types.crate.given {𝓁} as goal
-from Rattle.types.specs.Families use is_family
-from Rattle.types.types use item-Part as Part
-from native.List use get_elem?
-from std.Bool use false
-from std.Option use some as Some
-from std.Path use ◌≡◌
+from native.List use drop, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
 
-abbrev pub family-position_of : goal.family-position_of-given {0}
-family-position_of = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index : ℕ) (part : Part)
-          → index < index-at
-          → get_elem? now.parts.now index ≡ Some part
-          → is_family now.family part ≡ false;
+abbrev pub full_name-impl-FullName-last : goal.full_name-impl-FullName-last-given {0}
+full_name-impl-FullName-last = record {
+  loop-end = λ now.
+      (now.end ≤ length now.text.now)
+      × ((index : ℕ)
+          → now.end < index + 2
+          → index ≤ length now.text.now
+          → (rest : List ℕ)
+          → drop index now.text.now ≢ [ b':', b':' ] ++ rest);
 }

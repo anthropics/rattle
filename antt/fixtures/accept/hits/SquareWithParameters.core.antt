@@ -1,40 +1,33 @@
 -- expect: accept
+-- nf: viaSouth
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A two-dimensional constructor in a PARAMETERIZED declaration whose faces are an earlier path
--- constructor at the parameters and a field (`seg A a j`) and earlier point constructors at a
--- field: the cylinder on A with a square filling each segment's "degenerate square". In a
--- boundary an earlier path constructor is written as elsewhere — the constant applied to the
--- declaration's own parameters (docs/kernel/signatures.md R3: exactly those, in order), its
--- fields, then dimension terms over this constructor's dimensions and 0/1 (Cavallo–Harper, CHTT
--- Part IV Def. 3.1, Fig. 2). The corners agree because `seg A a 0 ≡ inl a`. The method for `sq`
--- is the extension type over its square whose faces read the constructor's dependently: the
--- `seg` face becomes `mseg a @ j`, the point faces `minl a`, `minr a` (docs/kernel/eliminators.md:
--- an earlier constructor reads as its method at the fields; docs/kernel/extension-types.md §7).
+-- The suspension of a type (docs/kernel/hits.md): a path constructor with an EXTERNAL field,
+-- `merid : (a : A) → [i] Susp A [i=0 ↦ north, i=1 ↦ south]`, whose method is a dependent path
+-- over `merid A a i` for each `a`. Susp Bool is the circle up to equivalence; here the
+-- recursor into S¹ sends both meridians' endpoints to base and the meridians to loop and refl.
 
-data Cyl (A : Type 0) : Type 0 where
-  inl : A → Cyl A
-  inr : A → Cyl A
-  seg : (a : A) → (j : 𝕀) → Cyl A [j = 0 ↦ inl a | j = 1 ↦ inr a]
-  sq  : (a : A) → (i j : 𝕀) → Cyl A [i = 0 ↦ seg A a j | i = 1 ↦ seg A a j | j = 0 ↦ inl a | j = 1 ↦ inr a]
+data Bool : Type 0 where
+  true  : Bool
+  false : Bool
 
-ind : (A : Type 0) (P : Cyl A → Type 0)
-    → (minl : (a : A) → P (inl a)) (minr : (a : A) → P (inr a))
-    → (mseg : (a : A) → PathP (j. P (seg A a j)) (minl a) (minr a))
-    → (msq : (a : A) → Ext (i j. P (sq A a i j)) [i = 0 ↦ mseg a @ j | i = 1 ↦ mseg a @ j | j = 0 ↦ minl a | j = 1 ↦ minr a])
-    → (x : Cyl A) → P x
-ind = λ A P minl minr mseg msq x. elim Cyl {0} A P minl minr mseg msq x
+data Susp (A : Type 0) : Type 0 where
+  north : Susp A
+  south : Susp A
+  merid : (a : A) → (i : 𝕀) → Susp A [i = 0 ↦ north | i = 1 ↦ south]
 
-ind-sq : (A : Type 0) (P : Cyl A → Type 0)
-    → (minl : (a : A) → P (inl a)) (minr : (a : A) → P (inr a))
-    → (mseg : (a : A) → PathP (j. P (seg A a j)) (minl a) (minr a))
-    → (msq : (a : A) → Ext (i j. P (sq A a i j)) [i = 0 ↦ mseg a @ j | i = 1 ↦ mseg a @ j | j = 0 ↦ minl a | j = 1 ↦ minr a])
-    → (a : A) (i j : 𝕀)
-    → Path (P (sq A a i j)) (ind A P minl minr mseg msq (sq A a i j)) (msq a @ i j)
-ind-sq = λ A P minl minr mseg msq a (i j : 𝕀). ⟨_⟩ msq a @ i j
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
 
--- faces through the earlier path constructor, and a corner
-sq-i1 : (A : Type 0) (a : A) (j : 𝕀) → Path (Cyl A) (sq A a 1 j) (seg A a j)
-sq-i1 = λ A a (j : 𝕀). ⟨_⟩ seg A a j
-sq-corner : (A : Type 0) (a : A) → Path (Cyl A) (sq A a 1 1) (inr a)
-sq-corner = λ A a. ⟨_⟩ inr a
+toCircle : Susp Bool → S¹
+toCircle = λ x. elim Susp {0} Bool (λ _. S¹) base base
+  (λ a. elim Bool {0} (λ _. Path S¹ base base) (⟨i⟩ loop i) (⟨_⟩ base) a)
+  x
+
+-- the meridian through `true` is the loop, the one through `false` is constant — by ι twice
+viaSouth : Path S¹ base base
+viaSouth = ⟨i⟩ toCircle (merid Bool true i)
+
+viaFalse : Path (Path S¹ base base) (⟨i⟩ toCircle (merid Bool false i)) (⟨_⟩ base)
+viaFalse = ⟨_⟩ ⟨_⟩ base

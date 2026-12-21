@@ -1,132 +1,125 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddChar`.
+-- What the library has under `AddCircle`.
 
-pub from mathlib.Algebra.DirectSum.AddChar.AddChar use direct_sum-Injective, direct_sum_apply
-unfoldable pub from mathlib.Algebra.DirectSum.AddChar.AddChar use direct_sum
-pub from mathlib.Algebra.Group.AddChar use AddChar
-pub from mathlib.Algebra.Group.AddChar.AddChar use
-    Injective-iff, add_apply, add_comm_group, add_comm_monoid, coded, coe-add,
-    coe-comp_add_monoid_hom, coe-eq-one, coe-mk, coe-mul, coe-ne-zero, coe-nsmul, coe-one, coe-pow,
-    coe-prod, coe-sum, coe-to_add_monoid_hom, coe-to_add_monoid_hom_equiv,
-    coe-to_add_monoid_hom_equiv_symm, coe-to_monoid_hom_equiv, coe-to_monoid_hom_equiv_symm,
-    coe-zero, comm_group, comm_monoid, comp_add_monoid_hom-Injective_left,
-    comp_add_monoid_hom-Injective_right, comp_add_monoid_hom_apply, decidable_eq, div_apply,
-    div_apply', double_dual_emb_apply, eq-one_iff, eq-zero_iff, ext, ext_iff, fun_like, has_one,
-    has_zero, inhabited, inv-mul_shift, inv_apply, inv_apply', map-add-eq-mul, map-add-eq-mul',
-    map-neg-eq-inv, map-nsmul-eq-pow, map-sub-eq-div, map-zero-eq-one, map-zero-eq-one',
-    map-zsmul-eq-zpow, mk, mk-congr_simp, mul-eq-add, mul_apply, mul_shift-IsUnit-eq-one_iff,
-    mul_shift-mul, mul_shift-mul_shift, mul_shift-one, mul_shift-zero, mul_shift_apply,
-    mul_shift_spec', ne-one_iff, ne-zero_iff, neg_apply, neg_apply', nsmul_apply, one-eq-zero,
-    one_apply, pow-eq-nsmul, pow-mul_shift, pow_apply, prod-eq-sum, prod_apply, sub_apply,
-    sub_apply', sum-eq-ite, sum-eq-zero_iff_ne-zero, sum-ne-zero_iff_eq-zero, sum_apply,
-    to_add_monoid_hom_apply, to_add_monoid_hom_equiv-zero, to_add_monoid_hom_equiv_apply,
-    to_add_monoid_hom_equiv_symm_apply, to_add_monoid_hom_equiv_symm_zero, to_monoid_hom_apply,
-    to_monoid_hom_equiv-add, to_monoid_hom_equiv-zero, to_monoid_hom_equiv_apply,
-    to_monoid_hom_equiv_symm_apply, to_monoid_hom_equiv_symm_mul, to_monoid_hom_equiv_symm_one,
-    val-IsUnit, zero_apply, zpow_apply, zsmul_apply
-unfoldable pub from mathlib.Algebra.Group.AddChar.AddChar use
-    comp_add_monoid_hom, double_dual_emb, mul_shift, to_add_monoid_add_equiv, to_add_monoid_hom,
-    to_add_monoid_hom_equiv, to_monoid_hom, to_monoid_hom_equiv, to_monoid_hom_mul_equiv
-pub from mathlib.Analysis.Fourier.FiniteAbelian.Orthogonality.AddChar use
-    card-AddChar-le, expect-eq-ite, expect-eq-zero_iff_ne-zero, expect-ne-zero_iff_eq-zero, fintype,
-    linear_independent, w_inner-c_weight-eq-one_iff_eq, w_inner-c_weight-eq-zero_iff_ne,
-    w_inner-c_weight-eq_boole, w_inner-c_weight_self
-pub from mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar use
-    card-eq, coe-complex_basis, coe-double_dual_equiv, complex_basis_apply,
-    double_dual_emb-Bijective, double_dual_emb-Injective,
-    double_dual_emb-double_dual_equiv_symm_apply, double_dual_emb-eq-zero, double_dual_emb-ne-zero,
-    double_dual_emb_inj, double_dual_equiv_symm_double_dual_emb_apply, exists_apply_ne-zero,
-    expect_apply_eq-ite, expect_apply_eq-zero_iff_ne-zero, expect_apply_ne-zero_iff_eq-zero,
-    forall_apply_eq-zero, sum_apply_eq-ite, sum_apply_eq-zero_iff_ne-zero,
-    sum_apply_ne-zero_iff_eq-zero, zmod-Injective, zmod-add, zmod-int_cast, zmod-zero,
-    zmod_add_equiv_apply, zmod_inj
-unfoldable pub from mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar use
-    circle_equiv_complex, complex_basis, double_dual_equiv, mk_zmod_aux, zmod, zmod_add_equiv,
-    zmod_hom
-pub from mathlib.Analysis.Normed.Ring.Finite.AddChar use norm_apply
-pub from mathlib.Analysis.RcLike.Basic.AddChar use inv_apply_eq-conj, map-neg-eq-conj
-pub from mathlib.Instances.Decidable.Data.AddChar use decidable_eq'
-pub from mathlib.MeasureTheory.Constructions.AddChar.AddChar use
-    discrete_measurable_space, measurable_space
-pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar use
-    IsPrimitive, PrimitiveAddChar, ZMod-char-ne-one_iff, ZMod-char_primitive_of_eq-one-only_at_zero,
-    exists_divisor_of_not-IsPrimitive, not-IsPrimitive-mul_shift, star_comp-eq-inv, star_comp_apply,
-    sum-eq-card_of_eq-one, sum-eq-zero_of_ne-one, sum-mul_shift, to_mul_shift_inj_of_IsPrimitive,
-    val-mem-roots_of_unity, zmod_char_apply, zmod_char_apply', zmod_char_primitive_of_primitive_root
-unfoldable pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar use
-    IsPrimitiveᵖ, primitive_zmod_char, zmod_char
-pub from mathlib.NumberTheory.LegendreSymbol.Complex.AddChar use ring_char-ne
-pub from mathlib.NumberTheory.Padics.AddChar.AddChar use Tendsto-eval-one-sub-pow
-pub mod FiniteField where
-  pub from mathlib.NumberTheory.LegendreSymbol.Complex.AddChar.FiniteField use
-      primitive_char_to_complex-IsPrimitive
-  unfoldable pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar.FiniteField use
-      primitive_char
-  unfoldable pub from mathlib.NumberTheory.LegendreSymbol.Complex.AddChar.FiniteField use
-      primitive_char_to_complex
-pub mod IsPrimitive where
-  pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar.IsPrimitive use
-      ZMod-char-eq-one_iff, comp_mul_hom_of_IsPrimitive, fold, of_ne-one, «unfold»
-pub mod PrimitiveAddChar where
-  pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar.PrimitiveAddChar use coded, prim
+pub from mathlib.Analysis.Fourier.AddCircle.AddCircle use
+    integral-haar_add_circle, is_add_haar_measure_real_haar_add_circle,
+    is_probability_measure_real_haar_add_circle, volume-eq-smul-haar_add_circle
+unfoldable pub from mathlib.Analysis.Fourier.AddCircle.AddCircle use haar_add_circle
+pub from mathlib.Analysis.Normed.Group.AddCircle.AddCircle use
+    closed_ball-eq-univ_of_half-period-le, coe-Real-preimage-closed_ball-eq-i_union,
+    coe-Real-preimage-closed_ball-inter-eq, coe-Real-preimage-closed_ball-period-zero,
+    exists_norm-eq_of_IsOfFinAddOrder, le-add-order-smul-norm_of_IsOfFinAddOrder,
+    norm-coe-eq-abs_iff, norm-coe-mul, norm-div-nat_cast, norm-eq, norm-eq', norm-eq_of_zero,
+    norm-half-period-eq, norm-le-half-period, norm-neg-period, normed_add_comm_group
+pub from mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle use
+    Continuous-to_circle, Injective-to_circle, homeomorph_circle'_apply,
+    homeomorph_circle'_apply_mk, homeomorph_circle'_symm_apply, homeomorph_circle_apply,
+    scaled_exp-map-Periodic, to_circle-add, to_circle-neg, to_circle-nsmul, to_circle-zero,
+    to_circle-zsmul, to_circle_apply_mk
+unfoldable pub from mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle use
+    homeomorph_circle, homeomorph_circle', to_circle
+unfoldable pub from mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar.AddCircle use
+    to_circle_add_char
+pub from mathlib.Dynamics.Ergodic.AddCircle.AddCircle use
+    Ergodic-nsmul, Ergodic-nsmul-add, Ergodic-zsmul, Ergodic-zsmul-add,
+    ae-empty-or-univ_of_forall_vadd-ae-eq_self
+pub from mathlib.Dynamics.Ergodic.AddCircleAdd.AddCircle use Ergodic-add_left, Ergodic-add_right
+pub from mathlib.Instances.SpecialCases.Analysis.AddCircle use t3_space
+pub from mathlib.MeasureTheory.Group.AddCircle.AddCircle use
+    IsAddFundamentalDomain-of_ae-ball, closed_ball-ae-eq-ball, volume_of_add-preimage-eq
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic.AddCircle use
+    Measurable-mk', MeasurePreserving-equiv_ioc, MeasurePreserving-mk,
+    add-projection_respects_measure, add_quotient_measure_eq_measure_preimage,
+    has_add_fundamental_domain_subtype_add, integral-lift_ioc-eq-interval_integral,
+    integral-preimage, interval_integral-preimage, is_add_haar_measure_real_volume,
+    is_finite_measure, is_unif_loc_doubling_measure_real_volume, lintegral-preimage, measure-univ,
+    measure_space, volume-closed_ball
+unfoldable pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic.AddCircle use
+    measurable_equiv_ico, measurable_equiv_ioc
+pub from mathlib.NumberTheory.WellApproximable.AddCircle use
+    add_well_approximable-ae-empty-or-univ, exists_norm-nsmul-le
+pub from mathlib.Topology.Covering.AddCircle.AddCircle use
+    IsAddQuotientCoveringMap-coe, IsAddQuotientCoveringMap-nsmul,
+    IsAddQuotientCoveringMap-nsmul_of_ne-zero, IsAddQuotientCoveringMap-zsmul,
+    IsAddQuotientCoveringMap-zsmul_of_ne-zero, IsCoveringMap-coe, IsLocalHomeomorph-coe
+pub from mathlib.Topology.Covering.FundamentalGroupCircle.AddCircle use
+    winding_number-eq-div, winding_number-zsmul_loop, zsmul_loop_apply
+unfoldable pub from mathlib.Topology.Covering.FundamentalGroupCircle.AddCircle use
+    winding_number, winding_number_iso, zsmul_loop
+pub from mathlib.Topology.Instances.AddCircle.Defs use AddCircle
+pub from mathlib.Topology.Instances.AddCircle.Defs.AddCircle use
+    Continuous-equiv_add_circle, Continuous-equiv_ico_symm, Continuous-equiv_ioc_symm,
+    Continuous-mk', ContinuousAt-equiv_ico, ContinuousAt-equiv_ioc, EndpointIdent,
+    Finite-set_of_pred-add_order_of-eq, Finite-torsion, Finite-torsion_of_IsSMulRegular,
+    Finite-torsion_of_IsSMulRegular_int, Ico_ext, Ioc_ext, IsOfFinAddOrder-iff_exists_Rat-eq-div,
+    add_order_of-coe_rat, add_order_of-div_of_gcd-eq-one, add_order_of-div_of_gcd-eq-one',
+    add_order_of-eq-pos_iff, add_order_of-period-div, card-add_order_of-eq-totient,
+    card-torsion-le_of_IsSMulRegular, card-torsion-le_of_IsSMulRegular_int, coded, coe-add,
+    coe-add-period, coe-eq-coe_iff_of_mem-Ico, coe-eq-coe_iff_of_mem-Ioc, coe-eq-zero_iff,
+    coe-eq-zero_iff_of_mem-Ico, coe-eq-zero_iff_of_mem-Icoᵖ, coe-eq-zero_of_pos_iff, coe-equiv_ico,
+    coe-equiv_ico-mk_apply, coe-equiv_ioc, coe-fract, coe-image-Icc-eq, coe-image-Ico-eq,
+    coe-image-Ioc-eq, coe-neg, coe-nsmul, coe-period, coe-sub, coe-zero, coe-zsmul, divisible_by,
+    eq-coe-Ico, eq-coe-Ioc, equiv_add_circle-eq, equiv_add_circle_apply_mk,
+    equiv_add_circle_symm_apply_mk, equiv_icc_quot-comp-mk-eq-to_ico_mod,
+    equiv_icc_quot-comp-mk-eq-to_ioc_mod, equiv_ico-coe-eq, equiv_ico-coe_of_mem, equiv_ioc-coe-eq,
+    equiv_ioc-coe_of_mem, exists_gcd-eq-one_of_IsOfFinAddOrder, gcd-mul-add_order_of-div-eq,
+    homeomorph_add_circle_apply_mk, homeomorph_add_circle_symm_apply_mk, int_cast-div-mul-eq-zsmul,
+    lift_ico-Continuous, lift_ico-coe_apply, lift_ico-comp_apply, lift_ico-eq-lift-Icc,
+    lift_ico-zero-Continuous, lift_ico-zero-coe_apply, lift_ioc-Continuous, lift_ioc-coe_apply,
+    lift_ioc-comp_apply, lift_ioc-eq-lift-Icc, lift_ioc-eq-lift_ico, lift_ioc-eq-lift_ico_of_ne,
+    lift_ioc-zero-Continuous, lift_ioc-zero-coe_apply, mk, nat_cast-div-mul-eq-nsmul,
+    not-IsOfFinAddOrder_iff_forall_Rat-ne-div, nsmul-eq-zero_iff,
+    open_partial_homeomorph_coe-source, open_partial_homeomorph_coe-target,
+    open_partial_homeomorph_coe_apply, open_partial_homeomorph_coe_symm_apply
+unfoldable pub from mathlib.Topology.Instances.AddCircle.Defs.AddCircle use
+    EndpointIdentᵖ, equiv_add_circle, equiv_icc_quot, equiv_ico, equiv_ioc, homeo_icc_quot,
+    homeomorph_add_circle, lift_ico, lift_ioc, open_partial_homeomorph_coe, set_add_order_of_equiv
+pub from mathlib.Topology.Instances.AddCircle.DenseSubgroup.AddCircle use
+    Dense-AddSubgroup_iff_ne-zmultiples, DenseRange-zsmul-coe_iff, DenseRange-zsmul_iff
+pub from mathlib.Topology.Instances.AddCircle.Real.AddCircle use
+    compact_space, path_connected_space, properly_discontinuous_vadd_subtype_add
+pub mod EndpointIdent where
+  pub from mathlib.Topology.Instances.AddCircle.Defs.AddCircle.EndpointIdent use
+      cases_on⁰, encodes, fold, mere, mk, rec⁰, «unfold»
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.DirectSum.AddChar.AddChar.direct_sum_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.add_apply, mathlib.Algebra.Group.AddChar.AddChar.coe-add,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-comp_add_monoid_hom,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-eq-one, mathlib.Algebra.Group.AddChar.AddChar.coe-mk,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-mul,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-ne-zero,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-nsmul, mathlib.Algebra.Group.AddChar.AddChar.coe-one,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-pow, mathlib.Algebra.Group.AddChar.AddChar.coe-prod,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-sum,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-to_add_monoid_hom,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-to_add_monoid_hom_equiv,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-to_add_monoid_hom_equiv_symm,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-to_monoid_hom_equiv,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-to_monoid_hom_equiv_symm,
-    mathlib.Algebra.Group.AddChar.AddChar.coe-zero,
-    mathlib.Algebra.Group.AddChar.AddChar.comp_add_monoid_hom_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.double_dual_emb_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.inv_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.map-zero-eq-one,
-    mathlib.Algebra.Group.AddChar.AddChar.mul_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.mul_shift-one,
-    mathlib.Algebra.Group.AddChar.AddChar.mul_shift-zero,
-    mathlib.Algebra.Group.AddChar.AddChar.mul_shift_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.neg_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.nsmul_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.one_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.pow_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_add_monoid_hom_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_add_monoid_hom_equiv-zero,
-    mathlib.Algebra.Group.AddChar.AddChar.to_add_monoid_hom_equiv_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_add_monoid_hom_equiv_symm_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_add_monoid_hom_equiv_symm_zero,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_equiv-add,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_equiv-zero,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_equiv_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_equiv_symm_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_equiv_symm_mul,
-    mathlib.Algebra.Group.AddChar.AddChar.to_monoid_hom_equiv_symm_one,
-    mathlib.Algebra.Group.AddChar.AddChar.zero_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.zpow_apply,
-    mathlib.Algebra.Group.AddChar.AddChar.zsmul_apply,
-    mathlib.Analysis.Fourier.FiniteAbelian.Orthogonality.AddChar.card-AddChar-le,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.card-eq,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.coe-complex_basis,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.coe-double_dual_equiv,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.complex_basis_apply,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.double_dual_emb-double_dual_equiv_symm_apply,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.double_dual_emb-eq-zero,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.double_dual_emb_inj,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.double_dual_equiv_symm_double_dual_emb_apply,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.zmod-add,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.zmod-int_cast,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.zmod-zero,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.zmod_add_equiv_apply,
-    mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality.AddChar.zmod_inj,
-    mathlib.Analysis.Normed.Ring.Finite.AddChar.norm_apply)
+pub ruleset simps =
+    (mathlib.Analysis.Normed.Group.AddCircle.AddCircle.coe-Real-preimage-closed_ball-period-zero,
+      mathlib.Analysis.Normed.Group.AddCircle.AddCircle.norm-coe-mul,
+      mathlib.Analysis.Normed.Group.AddCircle.AddCircle.norm-eq_of_zero,
+      mathlib.Analysis.Normed.Group.AddCircle.AddCircle.norm-half-period-eq,
+      mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle.homeomorph_circle'_apply,
+      mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle.homeomorph_circle'_symm_apply,
+      mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle.to_circle-zero,
+      mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic.AddCircle.measure-univ,
+      mathlib.Topology.Covering.FundamentalGroupCircle.AddCircle.zsmul_loop_apply,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.card-add_order_of-eq-totient,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-equiv_ico,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-equiv_ico-mk_apply,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-equiv_ioc,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-fract,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-image-Icc-eq,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-image-Ico-eq,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.coe-image-Ioc-eq,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.equiv_add_circle_apply_mk,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.equiv_add_circle_symm_apply_mk,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.homeomorph_add_circle_apply_mk,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.homeomorph_add_circle_symm_apply_mk,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.open_partial_homeomorph_coe-source,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.open_partial_homeomorph_coe-target,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.open_partial_homeomorph_coe_apply,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.open_partial_homeomorph_coe_symm_apply)
+
+pub ruleset fun_prop =
+    (mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle.Continuous-to_circle,
+      mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic.AddCircle.Measurable-mk',
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.Continuous-equiv_add_circle)
+
+pub ruleset continuity =
+    (mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle.Continuous-to_circle,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.Continuous-equiv_add_circle,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.Continuous-equiv_ico_symm,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.Continuous-equiv_ioc_symm,
+      mathlib.Topology.Instances.AddCircle.Defs.AddCircle.Continuous-mk')

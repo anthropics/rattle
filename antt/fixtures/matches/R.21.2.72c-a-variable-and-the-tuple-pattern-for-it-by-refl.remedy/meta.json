@@ -1,10 +1,7 @@
-{
- "functions": [
-  "s1"
- ],
- "verdict": "admitted",
- "row": "21.2.72c",
- "derivation": "Case c: p ≔ (m , m) by one J; the goal is then Id ℕ (f (m , m) (c m)) (f2 (m , m) (c m)), whose two sides compute to m.",
- "term_by": "none",
- "remedy_of": "R.21.2.72c-a-variable-and-the-tuple-pattern-for-it-by-refl"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, E, c, f, f2
+
+abbrev pub s1 : (p : ℕ × ℕ) (e : E p) → Id ℕ (f p e) (f2 p e)
+s1 p (c m) = refl

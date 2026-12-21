@@ -1,27 +1,39 @@
-Err(Empty) Err(Timeout)
-0 Ok(1)
-[2, 3, 4, 5]
-Sender { .. } Receiver { .. } Iter { rx: Receiver { .. } }
-Ok(6) Err(Disconnected) Err(Disconnected)
-receiving on a closed channel
-SyncSender { .. } [Ok(()), Ok(()), Err(TrySendError::Full(..))]
-Ok(1) [Ok(()), Err(TrySendError::Full(..))]
-true
-Err(Timeout) Err(TrySendError::Full(..))
-Ok(2)
-true
-drop 1
-drop 2
-drop 3
-true
-drop 4
-drop 4
-[500, 500, 500, 500]
-[500, 500, 500, 500]
-[500, 500, 500, 500]
-[500, 500, 500, 500]
-285
-sending on a closed channel SendError { .. }
-sending on a full channel TrySendError::Full(..) sending on a closed channel TrySendError::Disconnected(..)
-receiving on an empty channel receiving on a closed channel
-timed out waiting on channel channel is empty and sending half is closed
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+use std::sync::{RwLock, RwLockWriteGuard};
+use std::thread;
+use std::time::Duration;
+
+fn main() {
+    let lock = RwLock::new(0u32);
+
+    // Readers that are already asleep join it.
+    thread::scope(|scope| {
+        let mut writer = lock.write().unwrap();
+        let readers: Vec<_> = (0..3).map(|_| scope.spawn(|| *lock.read().unwrap())).collect();
+        thread::sleep(Duration::from_millis(20));
+        *writer = 1;
+
+        let reader = RwLockWriteGuard::downgrade(writer);
+        for it in readers {
+            println!("{} {}", it.join().unwrap(), *reader);
+        }
+        println!("{}", lock.try_write().is_ok());
+    });
+
+    // No writer gets in between.
+    thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..5000 {
+                    let mut writer = lock.write().unwrap();
+                    *writer += 1;
+                    let written = *writer;
+                    assert_eq!(*RwLockWriteGuard::downgrade(writer), written);
+                }
+            });
+        }
+    });
+    println!("{}", *lock.read().unwrap());
+}

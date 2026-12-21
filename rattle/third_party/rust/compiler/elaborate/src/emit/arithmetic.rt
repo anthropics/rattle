@@ -1,470 +1,761 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Checked arithmetic, which is written in place.
-//!
-//! An operator is a scope that is named for its method, and whose last statement sets the result. The
-//! proof generator takes it as one step, and relies on these exact statements.
-//!
-//! | Source | On | Aborts if |
-//! |---|---|---|
-//! | `a + b` | Unsigned | `a > !b` |
-//! | `a - b` | Unsigned | `a < b` |
-//! | `a + b` | Signed | `(wrapping_add(a, b) < a) != (b < 0)` |
-//! | `a - b` | Signed | `(wrapping_sub(a, b) > a) != (b < 0)` |
-//! | `a * b` | Integers | `overflowing_mul(a, b).1` |
-//! | `a / b`, `%` | Integers | `b == 0`, or `b` is -1 and `a` is the least value |
-//! | `a << b`, `>>` | Integers | `b` is at least the width of `a` |
-//! | `a + b` and so on | Floats | Never: it works on `MaybeNan`, and then chooses the bits |
-//!
-//! A literal divisor or amount that passes its check gets none.
+//! Whether some patterns match every value, by Maranget's method.
 
-ghost { from Rattle.elaborate.specs.Internal.Bound use bound };
-ghost { from Rattle.elaborate.specs.Internal.Emitting use CanEmit, Continues };
-ghost {
-  from Rattle.elaborate.specs.Internal.Output use
-    WroteOperand, WroteRvalue, WroteVariable, operand_terms, operand_variables
-};
+mod constants;
+mod missing;
+mod overlap;
+
+ghost { from Rattle.elaborate.specs.Internal.Trees use Agree, HasCells, HasSimpleRow, HasSplit };
 ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasTy, HasTys };
+ghost { from Rattle.typeck.specs.Ids use Column, HasExpr, HasPattern, HasRun };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
 
+use crate::Error;
 use crate::context::Context;
-use crate::emit::Emitter;
-use crate::op::{Number, Operator};
-use base::{ItemId, SmallVec};
-use body::{BinaryOp, Callee, Operand, Rvalue, Site, Statement, Step, UnaryOp, Variable};
+use crate::subtrees::Patterns;
+use base::SmallVec;
+pub(crate) use constants::variant_of_value;
+pub(crate) use overlap::{may_both_match, may_overlap};
+use typeck::{ClosedTree, Expr, ExprKind, Pattern, PatternKind, Run};
 use types::{Head, IntTy, LangItem, Scalar, Ty};
 
-/// The left one and the right one.
-type Operands = (Operand, Operand);
+/// A pattern for each value that is still to be matched, with the next one last. `None` is `_`.
+type Row = SmallVec<Option<Pattern>>;
 
-/// A word has this many bits on every target, and may have more.
-const LEAST_WORD_WIDTH: u64 = 32;
+/// A row whose next pattern isn't a binding and has no alternatives.
+#[derive(Drop)]
+struct SimpleRow {
+    rest: Row,
+    next: Option<Pattern>,
+}
 
-/// In the order of `core::panicking::failed_operator`. All but the last two are overflows.
+/// A set of values that each pattern of a column either matches all of, or none of, at the top.
 #[derive(Clone, Copy)]
-enum Reason {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Rem,
-    Shl,
-    Shr,
-    Neg,
-    DivByZero,
-    RemByZero,
+enum Case {
+    Variant(u32),
+    /// A variant inside a struct, whose field may be hidden. Only a constant names it.
+    Wrapped(u32),
+    /// A number's position among those of its type.
+    Number(u128),
+    /// A slice's or an array's length. The greatest of a column stands for all longer ones too.
+    Length(usize),
+    /// An address-sized integer that only a wider target has.
+    Below,
+    Above,
+    /// What only a wildcard matches.
+    Other,
 }
 
-impl Emitter {
-    #[inline(never)]
-    pub(crate) fn assign_checked(
-        &mut self,
-        cx: &mut Context<'_>,
-        site: Site,
-        destination: Variable,
-        ty: Ty,
-        operator: Operator,
-        both: Operands,
-    )
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        requires destination { WroteVariable self.old.builder destination }
-        requires wrote {
-            WroteOperand self.old.builder both.0 × WroteOperand self.old.builder both.1
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        self.borrow_file_for_operation(cx);
-        let (op, start) = (operator.op, self.in_scope.len());
-        let scope = self.builder.named(self.span, operator.lang.name());
-        self.builder.begin_scope(scope);
-        match operator.on {
-            Number::Int(int) => {
-                let value = self.on_integers(cx, ty, int, operator, both);
-                self.builder
-                    .push(site, Statement::Assign(destination, value));
-            }
-            Number::Float(float) => {
-                let loose = cx.types.leaf(Head::Scalar(Scalar::MaybeNan(float)));
-                let value = self.on_floats(cx, ty, loose, op, both);
-                self.call_intrinsic(
-                    cx,
-                    site,
-                    destination,
-                    LangItem::ChooseBits,
-                    &[loose, ty],
-                    &[value],
-                );
-            }
-        }
-        self.end_scope(start);
-    }
-
-    /// Gives the result as a `loose`, which may be a NaN.
-    fn on_floats(
-        &mut self,
-        cx: &mut Context<'_>,
-        ty: Ty,
-        loose: Ty,
-        op: BinaryOp,
-        both: Operands,
-    ) -> Operand
-        requires types { HasTy cx.old.types ty × HasTy cx.old.types loose }
-        requires known { CanEmit self.old cx.old.types }
-        requires wrote {
-            WroteOperand self.old.builder both.0 × WroteOperand self.old.builder both.1
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteOperand self.new.builder result }
-    {
-        let left = self.result_of(cx, loose, LangItem::RoundingCast, &[ty, loose], &[both.0]);
-        let right = self.result_of(cx, loose, LangItem::RoundingCast, &[ty, loose], &[both.1]);
-        self.computed(cx, loose, Rvalue::Binary(op, left, right))
-    }
-
-    /// Writes the check, and gives the result.
-    fn on_integers(
-        &mut self,
-        cx: &mut Context<'_>,
-        ty: Ty,
-        int: IntTy,
-        operator: Operator,
-        both: Operands,
-    ) -> Rvalue
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        requires wrote {
-            WroteOperand self.old.builder both.0 × WroteOperand self.old.builder both.1
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteRvalue self.new.builder result }
-    {
-        let (op, why) = (operator.op, overflow_of(operator.lang));
-        match op {
-            BinaryOp::Add | BinaryOp::Sub if int.is_signed() => {
-                return self.signed_sum(cx, why, ty, op, both);
-            }
-            BinaryOp::Mul => return self.product(cx, why, ty, both),
-            BinaryOp::Add => {
-                let room = self.computed(cx, ty, Rvalue::Unary(UnaryOp::Not, copied(both.1)));
-                self.abort_if(cx, why, BinaryOp::Gt, copied(both.0), room);
-            }
-            BinaryOp::Sub => self.abort_if(cx, why, BinaryOp::Lt, copied(both.0), copied(both.1)),
-            BinaryOp::Div | BinaryOp::Rem => self.check_division(cx, why, ty, int, both),
-            BinaryOp::Shl | BinaryOp::Shr => self.check_amount(cx, why, int, both.1),
-            _ => {}
-        }
-        Rvalue::Binary(op, both.0, both.1)
-    }
-
-    /// Or a difference.
-    fn signed_sum(
-        &mut self,
-        cx: &mut Context<'_>,
-        why: Reason,
-        ty: Ty,
-        op: BinaryOp,
-        both: Operands,
-    ) -> Rvalue
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        requires wrote {
-            WroteOperand self.old.builder both.0 × WroteOperand self.old.builder both.1
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteRvalue self.new.builder result }
-    {
-        let (lang, backward) = match op {
-            BinaryOp::Add => (LangItem::WrappingAdd, BinaryOp::Lt),
-            _ => (LangItem::WrappingSub, BinaryOp::Gt),
-        };
-        let zero = Operand::Constant(self.ty(cx, ty), 0);
-        let wrapped = self.result_of(cx, ty, lang, &[ty], &[copied(both.0), copied(both.1)]);
-        let went_back = self.truth(cx, backward, copied(wrapped), both.0);
-        let is_negative = self.truth(cx, BinaryOp::Lt, both.1, zero);
-        self.abort_if(cx, why, BinaryOp::Ne, went_back, is_negative);
-        Rvalue::Operand(wrapped)
-    }
-
-    fn product(&mut self, cx: &mut Context<'_>, why: Reason, ty: Ty, both: Operands) -> Rvalue
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        requires wrote {
-            WroteOperand self.old.builder both.0 × WroteOperand self.old.builder both.1
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteRvalue self.new.builder result }
-    {
-        let (site, boolean) = (Site::at(self.span), cx.types.boolean());
-        let pair_ty = cx.tuple(&[ty, boolean]);
-        let (variable, lang) = (self.temporary(cx, pair_ty), LangItem::OverflowingMul);
-        self.call_intrinsic(cx, site, variable, lang, &[ty, pair_ty], &[both.0, both.1]);
-
-        let (first, second) = (self.ty(cx, ty), self.ty(cx, boolean));
-        let pair = self.builder.place_of(variable);
-        let wrapped = self.builder.step(pair, Step::Field(0), first);
-        let flag = self.builder.step(pair, Step::Field(1), second);
-        let overflows = self.computed(cx, boolean, Rvalue::Read(flag));
-        self.abort_on(cx, why, overflows);
-        Rvalue::Read(wrapped)
-    }
-
-    fn check_division(
-        &mut self,
-        cx: &mut Context<'_>,
-        why: Reason,
-        ty: Ty,
-        int: IntTy,
-        both: Operands,
-    )
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        requires wrote {
-            WroteOperand self.old.builder both.0 × WroteOperand self.old.builder both.1
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        if let Operand::Constant(_, bits) = both.1
-            && bits != 0
-            && !(int.is_signed() && bits as u128 & int.mask() == int.mask())
-        {
-            return;
-        }
-        let (dividend, divisor) = (copied(both.0), copied(both.1));
-        let zero = Operand::Constant(self.ty(cx, ty), 0);
-        let by_zero = match why {
-            Reason::Div => Reason::DivByZero,
-            _ => Reason::RemByZero,
-        };
-        self.abort_if(cx, by_zero, BinaryOp::Eq, divisor, zero);
-        if !int.is_signed() {
-            return;
-        }
-
-        let flipped = self.computed(cx, ty, Rvalue::Unary(UnaryOp::Not, divisor));
-        let is_minus_one = self.truth(cx, BinaryOp::Eq, flipped, zero);
-        let one = Operand::Constant(self.ty(cx, ty), 1);
-        let before = self.result_of(cx, ty, LangItem::WrappingSub, &[ty], &[dividend, one]);
-        let is_least = self.truth(cx, BinaryOp::Gt, before, dividend);
-        self.abort_if(cx, why, BinaryOp::BitAnd, is_minus_one, is_least);
-    }
-
-    /// The amount is a `u64`.
-    fn check_amount(&mut self, cx: &mut Context<'_>, why: Reason, int: IntTy, amount: Operand)
-        requires known { CanEmit self.old cx.old.types }
-        requires wrote { WroteOperand self.old.builder amount }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        let known = width_of(int);
-        if let Operand::Constant(_, bits) = amount
-            && bits < known.unwrap_or(LEAST_WORD_WIDTH)
-        {
-            return;
-        }
-        let ty = cx.types.leaf(Head::Scalar(Scalar::Int(IntTy::U64)));
-        let width = match known {
-            Some(bits) => Operand::Constant(self.ty(cx, ty), bits),
-            None => self.word_width(cx, ty),
-        };
-        self.abort_if(cx, why, BinaryOp::Ge, copied(amount), width);
-    }
-
-    fn word_width(&mut self, cx: &mut Context<'_>, ty: Ty) -> Operand
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteOperand self.new.builder result }
-    {
-        let word = cx.types.index();
-        let zero = Operand::Constant(self.ty(cx, word), 0);
-        let count = self.result_of(cx, word, LangItem::LeadingZeros, &[word], &[zero]);
-        self.result_of(cx, ty, LangItem::TruncatingCast, &[word, ty], &[count])
-    }
-
-    fn abort_if(
-        &mut self,
-        cx: &mut Context<'_>,
-        why: Reason,
-        op: BinaryOp,
-        left: Operand,
-        right: Operand,
-    )
-        requires known { CanEmit self.old cx.old.types }
-        requires wrote {
-            WroteOperand self.old.builder left × WroteOperand self.old.builder right
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        let condition = self.truth(cx, op, left, right);
-        self.abort_on(cx, why, condition);
-    }
-
-    fn abort_on(&mut self, cx: &mut Context<'_>, why: Reason, condition: Operand)
-        requires known { CanEmit self.old cx.old.types }
-        requires wrote { WroteOperand self.old.builder condition }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        let never = cx.types.leaf(Head::Never);
-        let byte = cx.types.leaf(Head::Scalar(Scalar::Int(IntTy::U8)));
-        let reason = Operand::Constant(self.ty(cx, byte), why as u64);
-        let location = self.parts_of_location(cx);
-        self.builder.begin_branch(Site::at(self.span), condition);
-        match location {
-            Some((file, number)) => {
-                let (site, result) = (Site::at(self.span), self.temporary(cx, never));
-                let failure = cx.memory.located_failure;
-                self.call_function(cx, site, result, failure, &[], &[reason, file, number]);
-            }
-            None => {
-                self.result_of(cx, never, LangItem::FailedOperator, &[], &[reason]);
-            }
-        }
-        self.push(Statement::Unreachable);
-        self.builder.end();
-    }
-
-    fn truth(
-        &mut self,
-        cx: &mut Context<'_>,
-        op: BinaryOp,
-        left: Operand,
-        right: Operand,
-    ) -> Operand
-        requires known { CanEmit self.old cx.old.types }
-        requires wrote {
-            WroteOperand self.old.builder left × WroteOperand self.old.builder right
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteOperand self.new.builder result }
-    {
-        let boolean = cx.types.boolean();
-        self.computed(cx, boolean, Rvalue::Binary(op, left, right))
-    }
-
-    fn computed(&mut self, cx: &mut Context<'_>, ty: Ty, value: Rvalue) -> Operand
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
-        requires wrote { WroteRvalue self.old.builder value }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteOperand self.new.builder result }
-    {
-        let temporary = self.temporary(cx, ty);
-        self.push(Statement::Assign(temporary, value));
-        Operand::Move(temporary)
-    }
-
-    fn result_of(
-        &mut self,
-        cx: &mut Context<'_>,
-        ty: Ty,
-        lang: LangItem,
-        types: &[Ty],
-        operands: &[Operand],
-    ) -> Operand
-        requires types { HasTy cx.old.types ty × HasTys cx.old.types types.now }
-        requires known { CanEmit self.old cx.old.types }
-        requires wrote {
-            (bound operands.now operand_variables ≤ self.old.builder.variables)
-            × (bound operands.now operand_terms ≤ self.old.builder.terms)
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-        ensures wrote { WroteOperand self.new.builder result }
-    {
-        let (site, temporary) = (Site::at(self.span), self.temporary(cx, ty));
-        self.call_intrinsic(cx, site, temporary, lang, types, operands);
-        Operand::Move(temporary)
-    }
-
-    fn call_intrinsic(
-        &mut self,
-        cx: &mut Context<'_>,
-        site: Site,
-        destination: Variable,
-        lang: LangItem,
-        types: &[Ty],
-        operands: &[Operand],
-    )
-        requires known { CanEmit self.old cx.old.types × HasTys cx.old.types types.now }
-        requires destination { WroteVariable self.old.builder destination }
-        requires wrote {
-            (bound operands.now operand_variables ≤ self.old.builder.variables)
-            × (bound operands.now operand_terms ≤ self.old.builder.terms)
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        if let Some(id) = cx.required(self.span, lang) {
-            self.call_function(cx, site, destination, id, types, operands);
-        }
-    }
-
-    fn call_function(
-        &mut self,
-        cx: &mut Context<'_>,
-        site: Site,
-        destination: Variable,
-        id: ItemId,
-        types: &[Ty],
-        operands: &[Operand],
-    )
-        requires known { CanEmit self.old cx.old.types × HasTys cx.old.types types.now }
-        requires destination { WroteVariable self.old.builder destination }
-        requires wrote {
-            (bound operands.now operand_variables ≤ self.old.builder.variables)
-            × (bound operands.now operand_terms ≤ self.old.builder.terms)
-        }
-        ensures continues { Continues self.old self.new }
-        ensures typed { Extends cx.old.types cx.new.types }
-    {
-        let mut terms = SmallVec::new();
-        for &ty in types {
-            terms.push(self.ty(cx, ty));
-        }
-        let arguments = self.builder.arguments(&[], terms.as_slice());
-        let callee = self.builder.callee(Callee::Function(id, arguments));
-        let given = self.builder.operands(operands);
-        self.builder
-            .push(site, Statement::Call(destination, callee, given));
-    }
+/// Rows that have to cover each case of their next value.
+#[derive(Drop)]
+struct Split {
+    rows: Vec<SimpleRow>,
+    ty: Ty,
+    other_types: SmallVec<Ty>,
+    /// How many columns of each case are known to be valid. They come first.
+    valid_columns: usize,
+    /// Those that are left, with the next one last.
+    cases: Vec<Case>,
 }
 
-fn overflow_of(lang: LangItem) -> Reason {
-    match lang {
-        LangItem::Add => Reason::Add,
-        LangItem::Sub => Reason::Sub,
-        LangItem::Mul => Reason::Mul,
-        LangItem::Div => Reason::Div,
-        LangItem::Rem => Reason::Rem,
-        LangItem::Shl => Reason::Shl,
-        LangItem::Shr => Reason::Shr,
-        _ => Reason::Neg,
-    }
+/// Two patterns for one value.
+#[derive(Clone, Copy)]
+struct Pair {
+    left: Pattern,
+    right: Pattern,
+    /// One of the pairs that a `|` makes has to match. Of those that fields make, each one has to.
+    is_alternative: bool,
 }
 
-/// In bits, unless it depends on the target.
-fn width_of(int: IntTy) -> Option<u64> {
-    match int {
-        IntTy::U8 | IntTy::I8 => Some(8),
-        IntTy::U16 | IntTy::I16 => Some(16),
-        IntTy::U32 | IntTy::I32 => Some(32),
-        IntTy::U64 | IntTy::I64 => Some(64),
-        IntTy::U128 | IntTy::I128 => Some(128),
-        IntTy::Usize | IntTy::Isize => None,
+/// A value behind a pointer isn't known to be valid, so there even an empty variant needs a pattern.
+pub(crate) fn covers_everything(
+    cx: &mut Context<'_>,
+    tree: &ClosedTree<'_>,
+    patterns: &[Pattern],
+    ty: Ty,
+    is_valid: bool,
+) -> Result<(), Error>
+    requires known {
+        Agree cx.old.types tree.now × All (HasPattern tree.now) patterns.now × HasTy cx.old.types ty
     }
-}
-
-/// For any use but the last.
-fn copied(operand: Operand) -> Operand
-    ensures variables { operand_variables result ≡ operand_variables operand }
-    ensures terms { operand_terms result ≡ operand_terms operand }
+    ensures typed { Extends cx.old.types cx.new.types }
 {
-    match operand {
-        Operand::Move(variable) => Operand::Copy(variable),
-        other => other,
+    for &pattern in patterns {
+        if needs_no_test(cx, tree, pattern) {
+            return Ok(());
+        }
+    }
+
+    let mut rows = Vec::with_capacity(patterns.len());
+    for &pattern in patterns {
+        rows.push(SmallVec::from_slice(&[Some(pattern)]));
+    }
+    let valid_columns = if is_valid || cx.variant_count(ty) == 0 {
+        1
+    } else {
+        0
+    };
+    covers(cx, tree, &rows, &[ty], valid_columns)
+}
+
+pub(crate) fn needs_no_test(cx: &Context<'_>, tree: &ClosedTree<'_>, pattern: Pattern) -> bool
+    requires known { Agree cx.now.types tree.now × HasPattern tree.now pattern }
+{
+    none_needs_a_test(cx, tree, Patterns::new(tree, pattern))
+}
+
+pub(crate) fn fields_need_no_test(cx: &Context<'_>, tree: &ClosedTree<'_>, fields: Run) -> bool
+    requires known { Agree cx.now.types tree.now × HasRun tree.now Column.subpatterns fields }
+{
+    none_needs_a_test(cx, tree, Patterns::over(tree, fields))
+}
+
+fn none_needs_a_test(cx: &Context<'_>, tree: &ClosedTree<'_>, mut walk: Patterns<'_>) -> bool
+    requires known { Agree cx.now.types tree.now × (walk ≡ tree.now) }
+{
+    while let Some((pattern, kind)) = walk.next() {
+        match kind {
+            PatternKind::Wild | PatternKind::Binding(_, _, None) => {}
+            PatternKind::Deref(inner) => walk.push(inner),
+            PatternKind::Construct(_, fields) if has_one_variant(cx, tree.pattern_ty(pattern)) => {
+                walk.enter(fields)
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn has_one_variant(cx: &Context<'_>, ty: Ty) -> bool
+    requires known { HasTy cx.now.types ty }
+{
+    cx.variant_count(ty) == 1 && !cx.may_gain_variants(ty)
+}
+
+/// A field's subpattern, unless it is left to `..`.
+pub(crate) fn field_pattern(tree: &ClosedTree<'_>, fields: Run, wanted: usize) -> Option<Pattern>
+    requires known { HasRun tree.now Column.subpatterns fields }
+    ensures typed { IfSome result (HasPattern tree.now) }
+{
+    for &(index, field) in tree.subpatterns(fields) {
+        if index as usize == wanted {
+            return Some(field);
+        }
+    }
+    None
+}
+
+fn covers(
+    cx: &mut Context<'_>,
+    tree: &ClosedTree<'_>,
+    rows: &[Row],
+    types: &[Ty],
+    valid_columns: usize,
+) -> Result<(), Error>
+    requires known {
+        Agree cx.old.types tree.now
+        × All (HasCells tree.now) rows.now
+        × HasTys cx.old.types types.now
+    }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    let mut open = Vec::new();
+    let mut may_cover = split(cx, tree, rows, types, valid_columns, &mut open);
+    while may_cover
+        && let Some(mut last) = open.pop()
+    {
+        if let Some(case) = last.cases.pop() {
+            let (remaining, next_types) = in_case(cx, tree, &last, case);
+            let still_valid = last.valid_columns;
+            open.push(last);
+            may_cover = split(
+                cx,
+                tree,
+                &remaining,
+                next_types.as_slice(),
+                still_valid,
+                &mut open,
+            );
+        }
+    }
+    if may_cover {
+        Ok(())
+    } else {
+        Err(missing::error_at(cx, tree, &open))
+    }
+}
+
+/// Adds the cases that are left to check. It is false if no row is left for some value.
+fn split(
+    cx: &mut Context<'_>,
+    tree: &ClosedTree<'_>,
+    rows: &[Row],
+    types: &[Ty],
+    valid_columns: usize,
+    open: &mut Vec<Split>,
+) -> bool
+    requires known {
+        Agree cx.old.types tree.now
+        × All (HasCells tree.now) rows.now
+        × HasTys cx.old.types types.now
+        × All (HasSplit cx.old.types tree.now) open.old
+    }
+    ensures extends { Extends cx.old.types cx.new.types }
+    ensures typed { All (HasSplit cx.new.types tree.now) open.new }
+{
+    let Some((&ty, other_types)) = types.split_last() else {
+        return !rows.is_empty();
+    };
+
+    let mut simple = Vec::with_capacity(rows.len());
+    for row in rows {
+        if let Some((&next, rest)) = row.as_slice().split_last()
+            && !matches_all(cx, tree, row.as_slice())
+        {
+            simplify(tree, rest, next, &mut simple);
+        } else {
+            return true;
+        }
+    }
+
+    let is_valid = other_types.len() < valid_columns;
+    let still_valid = valid_after(cx, ty, other_types.len(), valid_columns);
+    let mut cases = cases(cx, tree, &simple, ty, is_valid);
+    if cases.len() > 1 && has_unnamed_value(cx, tree, &simple, &cases, ty, is_valid) {
+        // Only the wildcards match that value, and if they cover it, they cover the others.
+        cases = vec![Case::Other];
+    }
+    cases.reverse();
+    open.push(Split {
+        rows: simple,
+        ty,
+        other_types: SmallVec::from_slice(other_types),
+        valid_columns: still_valid,
+        cases,
+    });
+    true
+}
+
+/// Whether some case has a value, and no pattern but a wildcard matches it.
+fn has_unnamed_value(
+    cx: &mut Context<'_>,
+    tree: &ClosedTree<'_>,
+    rows: &[SimpleRow],
+    cases: &[Case],
+    ty: Ty,
+    is_valid: bool,
+) -> bool
+    requires known {
+        Agree cx.old.types tree.now × All (HasSimpleRow tree.now) rows.now × HasTy cx.old.types ty
+    }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    for &case in cases {
+        if !is_named(cx, tree, rows, case) && !(is_valid && has_empty_field(cx, ty, case)) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_named(cx: &Context<'_>, tree: &ClosedTree<'_>, rows: &[SimpleRow], case: Case) -> bool
+    requires known { Agree cx.now.types tree.now × All (HasSimpleRow tree.now) rows.now }
+{
+    for row in rows {
+        let is_match = match case {
+            Case::Length(length) => tested_elements(cx, tree, row.next, length).is_some(),
+            _ => matches_case(cx, tree, row.next, case),
+        };
+        if is_match && row.next.is_some() {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_empty_field(cx: &mut Context<'_>, ty: Ty, case: Case) -> bool
+    requires known { HasTy cx.old.types ty }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    let Case::Variant(variant) = case else {
+        return false;
+    };
+    for &field in cx.fields(ty, variant).as_slice() {
+        if cx.variant_count(field) == 0 && !cx.may_gain_variants(field) {
+            return true;
+        }
+    }
+    false
+}
+
+/// How many columns are known to be valid once the last one gives way to its parts.
+fn valid_after(cx: &Context<'_>, ty: Ty, others: usize, valid_columns: usize) -> usize
+    requires known { HasTy cx.now.types ty }
+{
+    if others < valid_columns && !is_reference(cx, ty) {
+        usize::MAX
+    } else {
+        valid_columns.min(others)
+    }
+}
+
+pub(crate) fn is_reference(cx: &Context<'_>, ty: Ty) -> bool
+    requires known { HasTy cx.now.types ty }
+{
+    cx.access(ty).is_some()
+        || matches!(
+            cx.lang_of(ty),
+            Some(LangItem::RefSlice | LangItem::MutSlice)
+        )
+}
+
+/// The rows that match a case, and the types of what they go on to match.
+fn in_case(
+    cx: &mut Context<'_>,
+    tree: &ClosedTree<'_>,
+    split: &Split,
+    case: Case,
+) -> (Vec<Row>, SmallVec<Ty>)
+    requires known { Agree cx.old.types tree.now × HasSplit cx.old.types tree.now split.now }
+    ensures typed {
+        Extends cx.old.types cx.new.types
+        × All (HasCells tree.now) result.0
+        × HasTys cx.new.types result.1
+    }
+{
+    if let Case::Length(length) = case {
+        return of_length(cx, tree, split, length);
+    }
+    let (types, field_count) = with_fields(cx, split.other_types.as_slice(), split.ty, case);
+    (rows_for(cx, tree, &split.rows, case, field_count), types)
+}
+
+/// Some types followed by those of a case's fields, from the last back, and how many those are.
+fn with_fields(cx: &mut Context<'_>, others: &[Ty], ty: Ty, case: Case) -> (SmallVec<Ty>, usize)
+    requires known { HasTys cx.old.types others.now × HasTy cx.old.types ty }
+    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types result.0 }
+{
+    let mut types = SmallVec::from_slice(others);
+    let Case::Variant(variant) = case else {
+        return (types, 0);
+    };
+    let fields = cx.fields(ty, variant);
+    for &field in fields.as_slice().iter().rev() {
+        types.push(field);
+    }
+    (types, fields.len())
+}
+
+fn rows_for(
+    cx: &Context<'_>,
+    tree: &ClosedTree<'_>,
+    rows: &[SimpleRow],
+    case: Case,
+    field_count: usize,
+) -> Vec<Row>
+    requires known { Agree cx.now.types tree.now × All (HasSimpleRow tree.now) rows.now }
+    ensures typed { All (HasCells tree.now) result }
+{
+    let mut remaining = Vec::with_capacity(rows.len());
+    for row in rows {
+        if matches_case(cx, tree, row.next, case) {
+            remaining.push(specialize(tree, row, field_count));
+        }
+    }
+    remaining
+}
+
+/// For a slice or an array. Only the elements that some row tests become columns.
+fn of_length(
+    cx: &Context<'_>,
+    tree: &ClosedTree<'_>,
+    split: &Split,
+    length: usize,
+) -> (Vec<Row>, SmallVec<Ty>)
+    requires known { Agree cx.now.types tree.now × HasSplit cx.now.types tree.now split.now }
+    ensures typed { All (HasCells tree.now) result.0 × HasTys cx.now.types result.1 }
+{
+    let mut indices = Vec::new();
+    for row in &split.rows {
+        if let Some(tested) = tested_elements(cx, tree, row.next, length) {
+            for &(index, _) in &tested {
+                indices.push(index);
+            }
+        }
+    }
+    indices.sort_unstable();
+    indices.dedup();
+    indices.reverse();
+
+    let element = cx.types.child(split.ty, 0);
+    let mut types = SmallVec::from_slice(split.other_types.as_slice());
+    for _ in &indices {
+        types.push(element);
+    }
+    let mut remaining = Vec::with_capacity(split.rows.len());
+    for it in &split.rows {
+        if let Some(cells) = with_elements(cx, tree, it, length, &indices) {
+            remaining.push(cells);
+        }
+    }
+    (remaining, types)
+}
+
+/// Replaces a row's next pattern with those of some elements, unless it is for another length.
+fn with_elements(
+    cx: &Context<'_>,
+    tree: &ClosedTree<'_>,
+    row: &SimpleRow,
+    length: usize,
+    indices: &[usize],
+) -> Option<Row>
+    requires known { Agree cx.now.types tree.now × HasSimpleRow tree.now row.now }
+    ensures typed { IfSome result (HasCells tree.now) }
+{
+    let tested = tested_elements(cx, tree, row.next, length)?;
+    let mut cells = SmallVec::from_slice(row.rest.as_slice());
+    for &index in indices {
+        cells.push(match tested.iter().position(|it| it.0 == index) {
+            Some(found) => Some(tested[found].1),
+            None => None,
+        });
+    }
+    Some(cells)
+}
+
+/// Each with its index, unless the pattern is for another length.
+fn tested_elements(
+    cx: &Context<'_>,
+    tree: &ClosedTree<'_>,
+    cell: Option<Pattern>,
+    length: usize,
+) -> Option<Vec<(usize, Pattern)>>
+    requires known { Agree cx.now.types tree.now × IfSome cell (HasPattern tree.now) }
+    ensures typed { IfSome result (λ all. All (λ it. HasPattern tree.now it.1) all) }
+{
+    let Some(pattern) = cell else {
+        return Some(Vec::new());
+    };
+    let (parts, rest) = match tree.pattern_kind(pattern) {
+        PatternKind::Construct(_, parts)
+            if cx.types.head(tree.pattern_ty(pattern)) == Head::Array => { (parts, u32::MAX) }
+        PatternKind::Slice(parts, None, _) if tree.subpatterns(parts).len() == length => {
+            (parts, u32::MAX)
+        }
+        PatternKind::Slice(parts, Some(rest), _)
+            if cx.difference(tree.subpatterns(parts).len(), 1) <= length => { (parts, rest) }
+        _ => return None,
+    };
+
+    let (all, mut tested) = (tree.subpatterns(parts), Vec::new());
+    for &(position, part) in all {
+        if !needs_no_test(cx, tree, part) {
+            let index = if position < rest {
+                position as usize
+            } else {
+                let from_end = cx.difference(all.len(), position as usize);
+                cx.difference(length, from_end)
+            };
+            tested.push((index, part));
+        }
+    }
+    Some(tested)
+}
+
+fn matches_all(cx: &Context<'_>, tree: &ClosedTree<'_>, row: &[Option<Pattern>]) -> bool
+    requires known { Agree cx.now.types tree.now × HasCells tree.now row.now }
+{
+    for &cell in row {
+        if matches!(cell, Some(pattern) if !needs_no_test(cx, tree, pattern)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Adds a row for each alternative of the next pattern, without its bindings.
+fn simplify(
+    tree: &ClosedTree<'_>,
+    rest: &[Option<Pattern>],
+    next: Option<Pattern>,
+    rows: &mut Vec<SimpleRow>,
+)
+    requires known {
+        HasCells tree.now rest.now
+        × IfSome next (HasPattern tree.now)
+        × All (HasSimpleRow tree.now) rows.old
+    }
+    ensures typed { All (HasSimpleRow tree.now) rows.new }
+{
+    let Some(whole) = next else {
+        return rows.push(simple_row(rest, None));
+    };
+    let mut walk = Patterns::new(tree, whole);
+    while let Some((pattern, kind)) = walk.next() {
+        match kind {
+            PatternKind::Wild | PatternKind::Binding(_, _, None) => {
+                rows.push(simple_row(rest, None))
+            }
+            PatternKind::Binding(_, _, Some(inner)) => walk.push(inner),
+            PatternKind::Or(alternatives) => walk.enter(alternatives),
+            _ => rows.push(simple_row(rest, Some(pattern))),
+        }
+    }
+}
+
+fn simple_row(rest: &[Option<Pattern>], next: Option<Pattern>) -> SimpleRow
+    ensures { (result.rest ≡ rest.now) × (result.next ≡ next) }
+{
+    SimpleRow {
+        rest: SmallVec::from_slice(rest),
+        next,
+    }
+}
+
+fn cases(
+    cx: &Context<'_>,
+    tree: &ClosedTree<'_>,
+    rows: &[SimpleRow],
+    ty: Ty,
+    is_valid: bool,
+) -> Vec<Case>
+    requires known {
+        Agree cx.now.types tree.now × All (HasSimpleRow tree.now) rows.now × HasTy cx.now.types ty
+    }
+{
+    let mut column = SmallVec::new();
+    for row in rows {
+        if let Some(pattern) = row.next {
+            column.push(pattern);
+        }
+    }
+
+    let mut cases = past_the_ends(cx.types.head(ty));
+    let may_exist = cx.variant_count(ty) > 0 || !is_valid;
+    if cx.may_gain_variants(ty) || column.is_empty() && may_exist {
+        cases.push(Case::Other);
+    } else if cx.types.head(ty) == Head::Array {
+        // An array's patterns have their elements' indices, so no length is read.
+        cases.push(Case::Length(0));
+    } else if let Some(enough) = enough_elements(cx, tree, column.as_slice()) {
+        for length in 0..=enough {
+            cases.push(Case::Length(length));
+        }
+    } else if let Some(last) = last_position(cx.types.head(ty)) {
+        for number in starts(cx, tree, column.as_slice(), last) {
+            cases.push(Case::Number(past_surrogates(cx.types.head(ty), number)));
+        }
+    } else {
+        add_variants(cx, tree, column.as_slice(), ty, &mut cases);
+    }
+    cases
+}
+
+fn add_variants(
+    cx: &Context<'_>,
+    tree: &ClosedTree<'_>,
+    column: &[Pattern],
+    ty: Ty,
+    cases: &mut Vec<Case>,
+)
+    requires known {
+        Agree cx.now.types tree.now × All (HasPattern tree.now) column.now × HasTy cx.now.types ty
+    }
+{
+    match constants::variant_count_of(cx, tree, column) {
+        Some(count) if cx.variant_count(ty) == 1 => {
+            for position in 0..count {
+                cases.push(Case::Wrapped(position));
+            }
+        }
+        _ => {
+            for variant in 0..cx.variant_count(ty) {
+                cases.push(Case::Variant(variant));
+            }
+        }
+    }
+}
+
+/// The set of patterns that match a number shrinks only at these, just after one of them ends.
+fn starts(cx: &Context<'_>, tree: &ClosedTree<'_>, column: &[Pattern], last: u128) -> Vec<u128>
+    requires known { Agree cx.now.types tree.now × All (HasPattern tree.now) column.now }
+{
+    let mut starts = vec![0];
+    for &pattern in column {
+        if let Some((_, high)) = range(cx, tree, pattern)
+            && high < last
+        {
+            starts.push(high + 1);
+        }
+    }
+    starts.sort_unstable();
+    starts.dedup();
+    starts
+}
+
+/// A length past which no slice pattern of the column tells slices apart by their length.
+fn enough_elements(cx: &Context<'_>, tree: &ClosedTree<'_>, column: &[Pattern]) -> Option<usize>
+    requires known { All (HasPattern tree.now) column.now }
+{
+    let (mut past_exact, mut front, mut back): (usize, usize, usize) = (0, 0, 0);
+    let mut has_slice = false;
+    for &pattern in column {
+        let PatternKind::Slice(parts, rest, _) = tree.pattern_kind(pattern) else {
+            continue;
+        };
+        has_slice = true;
+        let count = tree.subpatterns(parts).len();
+        match rest {
+            Some(position) => {
+                front = front.max(position as usize);
+                back = back.max(cx.difference(count, position as usize + 1));
+            }
+            None => past_exact = past_exact.max(count + 1),
+        }
+    }
+    if has_slice {
+        Some(past_exact.max(front.saturating_add(back)))
+    } else {
+        None
+    }
+}
+
+fn matches_case(cx: &Context<'_>, tree: &ClosedTree<'_>, next: Option<Pattern>, case: Case) -> bool
+    requires known { Agree cx.now.types tree.now × IfSome next (HasPattern tree.now) }
+{
+    let Some(pattern) = next else {
+        return true;
+    };
+    if let Some((position, _)) = constants::variant_of(cx, tree, pattern) {
+        return match case {
+            Case::Variant(wanted) => position == wanted
+                && cx.variant_count(tree.pattern_ty(pattern)) > 1,
+            Case::Wrapped(wanted) => position == wanted,
+            _ => false,
+        };
+    }
+    match (tree.pattern_kind(pattern), case) {
+        (PatternKind::Deref(_), _) => true,
+        (PatternKind::Construct(variant, _), Case::Variant(wanted)) => variant == wanted,
+        (PatternKind::Between(low, ..), Case::Below) => low.is_none(),
+        (PatternKind::Between(_, high, _), Case::Above) => high.is_none(),
+        (_, Case::Number(number)) => {
+            matches!(range(cx, tree, pattern), Some((low, high)) if low <= number && number <= high)
+        }
+        _ => false,
+    }
+}
+
+/// Replaces a row's next pattern with one for each of its fields.
+fn specialize(tree: &ClosedTree<'_>, row: &SimpleRow, field_count: usize) -> Row
+    requires known { HasSimpleRow tree.now row.now }
+    ensures typed { HasCells tree.now result }
+{
+    let mut cells = SmallVec::from_slice(row.rest.as_slice());
+    for index in (0..field_count).rev() {
+        cells.push(part_of(tree, row.next, index));
+    }
+    cells
+}
+
+fn part_of(tree: &ClosedTree<'_>, cell: Option<Pattern>, index: usize) -> Option<Pattern>
+    requires known { IfSome cell (HasPattern tree.now) }
+    ensures typed { IfSome result (HasPattern tree.now) }
+{
+    match tree.pattern_kind(cell?) {
+        PatternKind::Deref(inner) => Some(inner),
+        PatternKind::Construct(_, fields) => field_pattern(tree, fields, index),
+        _ => None,
+    }
+}
+
+fn range(cx: &Context<'_>, tree: &ClosedTree<'_>, pattern: Pattern) -> Option<(u128, u128)>
+    requires known { Agree cx.now.types tree.now × HasPattern tree.now pattern }
+{
+    match tree.pattern_kind(pattern) {
+        PatternKind::Equal(value) => Some((position(cx, tree, value)?, position(cx, tree, value)?)),
+        PatternKind::Between(low, high, is_inclusive) => {
+            let first = match low {
+                Some(constant) => position(cx, tree, constant)?,
+                None => 0,
+            };
+            let last = match high {
+                Some(constant) if is_inclusive => position(cx, tree, constant)?,
+                Some(constant) => position(cx, tree, constant)?.checked_sub(1)?,
+                None => last_position(cx.types.head(tree.pattern_ty(pattern)))?,
+            };
+            Some((first, last))
+        }
+        _ => None,
+    }
+}
+
+/// Refuses a range whose known ends leave nothing between them.
+pub(crate) fn check_range(cx: &mut Context<'_>, tree: &ClosedTree<'_>, pattern: Pattern)
+    requires known { Agree cx.old.types tree.now × HasPattern tree.now pattern }
+    ensures typed { Extends cx.old.types cx.new.types }
+{
+    if is_empty_range(cx, tree, pattern) == Some(true) {
+        cx.report(tree.pattern_span(pattern), Error::EmptyRange);
+    }
+}
+
+fn is_empty_range(cx: &Context<'_>, tree: &ClosedTree<'_>, pattern: Pattern) -> Option<bool>
+    requires known { Agree cx.now.types tree.now × HasPattern tree.now pattern }
+{
+    let PatternKind::Between(low, high, is_inclusive) = tree.pattern_kind(pattern) else {
+        return None;
+    };
+    let first = match low {
+        Some(constant) => position(cx, tree, constant)?,
+        None => 0,
+    };
+    let end = position(cx, tree, high?)?;
+    Some(first > end || (first == end && !is_inclusive))
+}
+
+/// The value of a computed constant isn't known here, so it covers nothing.
+fn position(cx: &Context<'_>, tree: &ClosedTree<'_>, constant: Expr) -> Option<u128>
+    requires known { Agree cx.now.types tree.now × HasExpr tree.now constant }
+{
+    let bits = match tree.kind(constant) {
+        ExprKind::WideConstant(bits) => bits.get(),
+        _ => cx.bits_of(tree, constant)? as u128,
+    };
+    let head = cx.types.head(tree.ty(constant));
+    let last = last_position(head)?;
+    let is_signed = matches!(head, Head::Scalar(Scalar::Int(int)) if int.is_signed());
+    Some(if is_signed {
+        (bits & last) ^ (last / 2 + 1)
+    } else {
+        bits
+    })
+}
+
+/// Only open ranges cover an address-sized integer, so that a `match` holds on every target.
+fn past_the_ends(head: Head) -> Vec<Case> {
+    match head {
+        Head::Scalar(Scalar::Int(IntTy::Usize)) => vec![Case::Above],
+        Head::Scalar(Scalar::Int(IntTy::Isize)) => vec![Case::Below, Case::Above],
+        _ => Vec::new(),
+    }
+}
+
+/// No `char` is a surrogate.
+fn past_surrogates(head: Head, position: u128) -> u128 {
+    match (head, position) {
+        (Head::Scalar(Scalar::Char), 0xD800..0xE000) => 0xE000,
+        _ => position,
+    }
+}
+
+fn last_position(head: Head) -> Option<u128> {
+    match head {
+        Head::Scalar(Scalar::Bool) => Some(1),
+        Head::Scalar(Scalar::Char) => Some(char::MAX as u128),
+        Head::Scalar(Scalar::Int(int)) => Some(int.mask()),
+        _ => None,
     }
 }

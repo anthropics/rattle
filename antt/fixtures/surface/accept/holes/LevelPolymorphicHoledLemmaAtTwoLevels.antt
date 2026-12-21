@@ -2,22 +2,41 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: u -> idH
--- message: U -> idH
--- A holed definition that is SCHEMATIC in a universe level, used at two different levels after
--- it (docs/elaborator/s5-metavariables.md §5.7 "As built", and why a holed declaration is admitted
--- as a kernel definition rather than carried as a context variable: a variable has one type at
--- fixed levels, a definition is instantiated per use). `idH {ℓ}` is admitted by its signature;
--- `u` uses it at level 0 and `U` at level 2; both are admitted and name it in depends_on_holes.
+-- message: t -> size
+-- message: t -> sizes
+-- A `mutual` function block one member of which has a hole: the members' signatures settle
+-- before any body is touched, so under --allow-holes EVERY member is admitted by its own
+-- signature with no body (one kernel definition each; the holed member and its sibling alike —
+-- the block elaborates as one term, so a hole in one body leaves no body for either) and both
+-- keep status has-holes (docs/elaborator/s5-metavariables.md §5.7 "As built"). `t` applies both
+-- and is admitted; it could not compute with them — nothing unfolds an assumed definition — but it
+-- does not need to.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev idH {ℓ} : (A : Type ℓ) → A → A
-idH A a = ?
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-abbrev u : ℕ
-u = idH ℕ zero
+mutual
+  data Tree : Type 0 where
+    node : Forest → Tree
+  data Forest : Type 0 where
+    nil : Forest
+    cons : Tree → Forest → Forest
 
-abbrev U : Type 1
-U = idH (Type 1) (Type 0)
+abbrev mutual
+  size : Tree → ℕ
+  size (node f) = suc (sizes f)
+
+  sizes : Forest → ℕ
+  sizes nil = ?
+  sizes (cons t f) = size t + sizes f
+
+data Pair : Type 0 where
+  pair : ℕ → ℕ → Pair
+
+abbrev t : Pair
+t = pair (size (node nil)) (sizes nil)

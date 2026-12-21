@@ -1,180 +1,255 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `async fn`'s pick is what its statements hide.
+//! Proves that each statement is what its item's description means. antt checks the proofs, so this isn't
+//! trusted.
 
-use crate::functions::is_its_contract;
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
+
+mod data;
+mod functions;
+mod futures;
+
 use antt::Term;
-use base::Name;
-use descriptions::{bound_name, has_definitions, over_generics, word};
-use statements::{
-    Error, Feature, Library, Named, Selection, Slot, Sort, Summaries, Terms, logic, member_names,
-};
-use types::{ItemRef, OpaqueRef, TraitImplRef, TraitRef};
+use base::ItemId;
+use descriptions::{Choices, Kind};
+pub use futures::{members_of, pick};
+use statements::{Error, Summaries, if_stated};
+use std::collections::{BTreeMap, BTreeSet};
+use types::{ItemRef, KindRef, OwnerRef};
 
-pub fn has_a_pick(
-    function: ItemRef<'_>,
-    returned: OpaqueRef<'_>,
+/// What `compiler/proving/statements` picked for these items, which are all of one crate.
+/// It also gives each item that has a fault, and so lacks its choices.
+pub fn choices_for(
+    items: &[ItemRef<'_>],
     summaries: &Summaries,
-) -> Result<Term, Error> {
-    let mut all = Named::new();
-    if !returned.ty.is_impl_result() {
-        for (name, part) in pick(returned, false, summaries)? {
-            all.push(bound_name(name), part);
-        }
-    }
-
-    let mut contracts = Named::new().with("call", is_its_contract(function, summaries)?);
-    for found in returned.impls() {
-        for method in found.implementation.methods() {
-            contracts.push(
-                method.item().get().path().as_str(),
-                is_its_contract(method.item(), summaries)?,
-            );
-        }
-    }
-    Ok(all.with("contracts", contracts.into_record()).into_record())
-}
-
-/// The type itself, and then each impl's members.
-pub fn pick<'a>(
-    returned: OpaqueRef<'a>,
-    is_shown: bool,
-    summaries: &Summaries,
-) -> Result<Vec<(&'a str, Term)>, Error> {
-    let future = returned.ty.item();
-    let source = |field: &str| -> Result<Term, Error> {
-        let context = word("outside_calls").apply(variable("this-declarations"));
-        let whole = at_slots(future, "own-source", Selection::All, is_shown, summaries)?;
-        Ok(Term::let_in("this-context", context, Term::project(whole, field)))
+) -> (Choices, Vec<(ItemId, Error)>) {
+    let mut choices = Choices {
+        late_lifetimes: BTreeMap::new(),
+        dangling_lifetimes: BTreeMap::new(),
+        idle_bounds: BTreeMap::new(),
+        constructors: BTreeMap::new(),
+        ghosts: BTreeMap::new(),
+        required: BTreeMap::new(),
+        derived: BTreeMap::new(),
+        by_fields: BTreeMap::new(),
+        relied_defaults: BTreeMap::new(),
+        exported: BTreeSet::new(),
+        unseen: BTreeSet::new(),
+        alive: BTreeMap::new(),
+        allowances: BTreeMap::new(),
+        rings: BTreeMap::new(),
+        in_rings: BTreeSet::new(),
     };
 
-    let opaque = Named::new()
-        .with(
-            "Value",
-            at_slots(future, "Value", Selection::Values, is_shown, summaries)?,
-        )
-        .with(
-            "read",
-            Term::lambda(
-                "this-declarations",
-                Named::new()
-                    .with("these-regions", logic("no_regions"))
-                    .into_lets(source("decode")?),
-            ),
-        )
-        .with(
-            "name",
-            Term::lambda(
-                "this-declarations",
-                Term::lambda("these-regions", source("name")?),
-            ),
-        );
-
-    let mut parts = vec![("the-future", generic(future, opaque.into_record())?)];
-    for found in returned.impls() {
-        let name = found.implementation.item().name();
-        parts.push((name, members_of(found, summaries)?));
-    }
-    Ok(parts)
-}
-
-/// As the impl's statement has them.
-pub fn members_of(it: TraitImplRef<'_>, summaries: &Summaries) -> Result<Term, Error> {
-    let (item, mut members) = (it.implementation.item(), Named::new());
-    for name in &member_names(summaries, it.bound.of)? {
-        let all = at_slots(item, "members", Selection::Plain, false, summaries)?;
-        members.push(name, Term::project(all, name));
-    }
-    generic(item, members.with("is-large", logic("large")).into_record())
-}
-
-fn generic(item: ItemRef<'_>, body: Term) -> Result<Term, Error> {
-    over_generics(item, body)
-        .ok()
-        .ok_or(Error::Unsupported(Feature::OtherType))
-}
-
-/// A future that a real type shows finds its variables' lifetimes after its own.
-fn shown_life(future: ItemRef<'_>, path: &Vec<u32>) -> Term {
-    let paths = descriptions::life_paths(future);
-    let position = paths.iter().take_while(|it| **it != *path).count();
-    let index = position.saturating_add(future.generics().lifetimes().len());
-    variable("these-regions").apply(Term::Number(index as u64))
-}
-
-/// One of an item's statements, at the variables that its description has for the selected slots.
-fn at_slots(
-    item: ItemRef<'_>,
-    part: &str,
-    selection: Selection,
-    is_shown: bool,
-    summaries: &Summaries,
-) -> Result<Term, Error> {
-    let (mut terms, other) = (Terms::new(item)?, Terms::new(item)?);
-    let mut term = Library::Contracts.cite(item, part);
-    if selection.has_sources() {
-        term = term.apply(variable("this-declarations"));
-    }
-
-    for Slot {
-        name,
-        sort,
-        path,
-        ..
-    } in other.scope.slots() {
-        if !selection.has(*sort) {
-            continue;
+    let mut described = Vec::new();
+    for item in items {
+        if let KindRef::Impl(it) = &item.kind()
+            && let Some(ty) = statements::described_type(*it)
+        {
+            described.push(ty.id());
         }
+    }
 
-        term = term.apply(match sort {
-            Sort::Lifetime => variable("these-regions").apply(Term::Number(path[0] as u64)),
-            Sort::Type if selection.has_sources() => word("source_in")
-                .apply(variable("this-context"))
-                .apply(variable(&format!("{name}-type"))),
-            Sort::ByLifetimes if selection.has_sources() && has_definitions(item) => word(
-                "at_declarations",
-            ).apply(variable("this-declarations"))
-                .apply(variable(&format!("{name}-by_declarations"))),
-            Sort::ByLifetimes if selection.has_sources() => variable(
-                &format!("{name}-by_lifetimes"),
-            ),
-            Sort::Witness if name.ends_with("-witness") => variable(name).apply(variable(
-                "this-context",
-            )),
-            // A family's table.
-            Sort::Witness => Term::project(variable(name), "witness"),
-            Sort::HiddenLifetime if is_shown => shown_life(item, path),
-            Sort::HiddenLifetime => variable(&format!("{name}-region")).apply(variable(
-                "this-context",
-            )),
-            Sort::Members => {
-                let own = terms.scope.own();
-                let witness = terms.scope.follow(path, &own)?;
-                repacked(summaries, terms.scope.bound_of(&witness)?.0, name)?
+    let mut faults = Vec::new();
+    for &item in items {
+        if let Err(fault) = add_choices(&mut choices, item, &described, summaries) {
+            faults.push((item.id(), fault));
+        }
+    }
+    (choices, faults)
+}
+
+fn add_choices(
+    choices: &mut Choices,
+    item: ItemRef<'_>,
+    described: &[ItemId],
+    summaries: &Summaries,
+) -> Result<(), Error> {
+    let id = item.id();
+    match &item.kind() {
+        KindRef::Type(it) => {
+            if it.get().keeps_invariants() {
+                choices.derived.insert(id, kept_variables(item, summaries)?);
             }
-            Sort::Contract => {
-                let own = terms.scope.own();
-                match terms.subject_at(&other.scope, path, &own)?.as_bound() {
-                    Some((of, _)) => repacked(summaries, of, name)?,
-                    None => variable(name),
+            choices
+                .constructors
+                .insert(id, statements::constructors(*it));
+            if summaries.is_unseen(id) {
+                choices.unseen.insert(id);
+            }
+            if summaries.is_in_a_ring(id) {
+                choices.in_rings.insert(id);
+                if let Some(ring) = data::in_ring(*it, described) {
+                    choices.rings.insert(id, ring);
                 }
             }
-            _ => variable(name),
-        });
+        }
+        KindRef::Function(it) => {
+            let relied = statements::relied_defaults(summaries, *it);
+            if let OwnerRef::Trait(of, _) = &it.owner()
+                && !relied.is_empty()
+            {
+                add_ghosts(choices, of.id(), summaries)?;
+                choices.relied_defaults.insert(id, relied);
+            }
+            choices
+                .alive
+                .insert(item.id(), summaries.asked_by(item.id()).to_vec());
+            choices
+                .late_lifetimes
+                .insert(id, statements::late_lifetimes(item));
+            choices.dangling_lifetimes.insert(
+                id,
+                if_stated(functions::dangling_lifetimes(item, summaries))?.unwrap_or(Vec::new()),
+            );
+            choices.idle_bounds.insert(
+                id,
+                if_stated(functions::idle_bounds(item))?.unwrap_or(Vec::new()),
+            );
+            let summary = summaries.required(id)?;
+            if statements::allowance_of(summary).restricts() {
+                let text = statements::allowance_text(summary);
+                choices.allowances.insert(id, base::Name::new(text));
+            }
+            if let OwnerRef::Impl(owner) = &it.owner()
+                && !summaries.by_fields(owner.id()).counted.is_empty()
+            {
+                choices
+                    .derived
+                    .insert(id, variables_of(owner.item(), summaries)?);
+                choices
+                    .by_fields
+                    .insert(id, summaries.required(id)?.keeps_defaults);
+            }
+            if summaries.required(id)?.is_exported {
+                choices.exported.insert(id);
+            }
+        }
+        KindRef::Trait(_) => {
+            if let Ok(false) = has_family_members(item)
+                && let Ok(mut variables) = variables_of(item, summaries)
+            {
+                // The last is the record itself.
+                variables.pop();
+                choices.derived.insert(id, variables);
+            }
+        }
+        KindRef::Impl(it) => {
+            if let Some(of) = it.trait_of() {
+                let (mut required, mut is_specified) = (Vec::new(), false);
+                for declared in summaries.required(of.id())?.ghosts.as_slice() {
+                    if !declared.has_default {
+                        required.push(declared.name.clone());
+                    } else if summaries.is_specified(item, declared.name.as_str()) {
+                        is_specified = true;
+                    }
+                }
+                let is_derived =
+                    matches!(it.with_trait(), Some(own) if statements::goes_by_fields(own))
+                        || statements::shows_fields(summaries, id)
+                        || !summaries.by_fields(id).shown.is_empty();
+                if (is_derived || is_specified || !required.is_empty())
+                    && let Ok(variables) = variables_of(item, summaries)
+                {
+                    choices.derived.insert(id, variables);
+                }
+                choices.required.insert(of.id(), required);
+                add_ghosts(choices, of.id(), summaries)?;
+            }
+        }
+        _ => {}
     }
-    Ok(term)
+    Ok(())
 }
 
-/// A description's members of a trait, as its statement has them.
-fn repacked(summaries: &Summaries, of: TraitRef<'_>, name: &str) -> Result<Term, Error> {
-    let mut members = Named::new();
-    for member in &member_names(summaries, of)? {
-        members.push(member, Term::project(variable(name), member));
-    }
-    Ok(members.with("is-large", logic("large")).into_record())
+fn add_ghosts(choices: &mut Choices, of: ItemId, summaries: &Summaries) -> Result<(), Error> {
+    let names = summaries
+        .required(of)?
+        .ghosts
+        .iter()
+        .map(|it| it.name.clone())
+        .collect();
+    choices.ghosts.insert(of, names);
+    Ok(())
 }
 
-fn variable(name: &str) -> Term {
-    Term::Variable(Name::new(name))
+/// A proof of one of an item's claims.
+pub fn prove(item: ItemRef<'_>, kind: Kind<'_>, summaries: &Summaries) -> Result<Term, Error> {
+    match &kind {
+        Kind::Contract => functions::is_its_contract(item, summaries),
+        Kind::Spec => functions::is_its_spec(item, summaries),
+        Kind::Rows => functions::has_more_too(item, summaries),
+        Kind::Io => functions::is_its_io_contract(item, summaries),
+        Kind::Async(opaque) => futures::has_a_pick(item, *opaque, summaries),
+        Kind::Main => {
+            let refl = || statements::logic("refl");
+            let proves = statements::Named::new()
+                .with("is_main", refl())
+                .with("claims", refl())
+                .with("lock_limit", statements::lock_limit(item.krate()))
+                .with("asks", refl());
+            let lemmas = base::ItemPath::root("RattleGlue")
+                .child("Proofs")
+                .child("Claims");
+            let claims = Term::global(&lemmas, "is_its_claim").apply(refl());
+            Ok(Term::pair(claims, proves.into_record()))
+        }
+        Kind::Ownership(ty) => Ok(data::is_as_declared(*ty, summaries)),
+    }
+}
+
+/// `λ _ .. _. body`
+fn ignoring(count: usize, mut body: Term) -> Term {
+    for _ in 0..count {
+        body = Term::lambda("_", body);
+    }
+    body
+}
+
+/// A trait's description doesn't take those of a bound on `type Of<T>`, so it can't pass them on.
+fn has_family_members(item: ItemRef<'_>) -> Result<bool, statements::Error> {
+    let scope = statements::Scope::new(item)?;
+    for slot in scope.slots() {
+        if slot.sort == statements::Sort::FamilyMembers {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The fields of a type's `Bounds`.
+fn kept_variables(
+    item: ItemRef<'_>,
+    summaries: &Summaries,
+) -> Result<Vec<(String, Vec<String>)>, statements::Error> {
+    let (slots, mut kept) = (statements::kept_slots(item)?, Vec::new());
+    for variable in variables_of(item, summaries)? {
+        if slots.iter().any(|slot| slot.name == variable.0) {
+            kept.push(variable);
+        }
+    }
+    Ok(kept)
+}
+
+fn variables_of(
+    item: ItemRef<'_>,
+    summaries: &Summaries,
+) -> Result<Vec<(String, Vec<String>)>, statements::Error> {
+    let (mut scope, mut variables) = (statements::Scope::with_bounds(item, false)?, Vec::new());
+    let (own, slots) = (scope.own(), scope.slots().to_vec());
+    for slot in &slots {
+        let mut fields = Vec::new();
+        if slot.sort == statements::Sort::Members {
+            let witness = scope.follow(&slot.path, &own)?;
+            fields = statements::member_names(summaries, scope.bound_of(&witness)?.0)?;
+            fields.push(String::from("is-large"));
+        }
+        if statements::Selection::Plain.has(slot.sort) {
+            variables.push((slot.name.clone(), fields));
+        }
+    }
+    Ok(variables)
 }

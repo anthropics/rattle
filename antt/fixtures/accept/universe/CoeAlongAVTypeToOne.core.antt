@@ -1,7 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Coercion along V z A B e to 1 is coercion along B of the projection at r, whose carried types are those at r.
+-- Coercion along a line of composite types that a coerced path of types gives uses the path's own end at the start of the first coercion.
 
-coe-v-to-one {α} : (r : 𝕀) → (A : (z : 𝕀) → [z = 0] → Type α) → (B : 𝕀 → Type α) → (e : (z : 𝕀) → [z = 0] → Prim.Equiv {α} (A z *) (B z)) → (u : V r (A r *) (B r) (e r *)) → Sub (B 1) [⊤ ↦ coe r 1 (z. V z (A z *) (B z) (e z *)) u]
-coe-v-to-one = λ (r : 𝕀) A B e u. in_s (coe r 1 (x. B x) (vproj r (A r *) (B r) (e r *) u))
+axiom Q : (T : Type 0) → T → Type 0
+
+axiom F : 𝕀 → Type 0
+
+axiom F2 : 𝕀 → Type 0
+
+t : (e : Path (Type 0) (F 0) (F2 0)) → (M : F2 1) → Q (F 1) (coe 1 0 (x. coe 0 1 (z. Path (Type 0) (F z) (F2 z)) e @ x) M) → Q (F 1) (hcom 0 1 (F 1) [] (coe 0 1 (y. F y) (hcom 1 0 (F 0) [] (coe 1 0 (y. e @ y) (coe 1 0 (y. F2 y) M)))))
+t = λ e M x. x

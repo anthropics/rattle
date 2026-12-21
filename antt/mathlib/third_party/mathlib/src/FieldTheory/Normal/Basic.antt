@@ -1,819 +1,959 @@
--- Copyright (c) 2020 Kenny Lau. All rights reserved.
+-- Copyright (c) 2023 Thomas Browning. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Thomas Browning, Patrick Lutz
+-- Authors: Thomas Browning
 -- Modified by Anthropic, 2026-12-13
 --
--- # Normal field extensions
+-- # Normal closures
 --
--- In this file we prove that for a finite extension, being normal
--- is the same as being a splitting field (`Normal.of_IsSplittingField` and
--- `Normal.exists_IsSplittingField`).
+-- ## Main definitions
 --
--- ## Additional Results
+-- Given field extensions K/F and L/F, the predicate `IsNormalClosure F K L` says that the
+-- minimal polynomial of every element of `K` over `F` splits in `L`, and that `L` is generated
+-- by the roots of such minimal polynomials. These conditions uniquely characterize L/F up to
+-- `F`-algebra isomorphisms (`IsNormalClosure.equiv`).
 --
--- * `Algebra.IsQuadraticExtension.normal`: a quadratic extension, given as a class
---   `Algebra.IsQuadraticExtension`, is normal.
+-- The explicit construction `IntermediateField.normal_closure F K L` of a field extension K/F
+-- inside another field extension L/F is the smallest intermediate field of
+-- L/F that contains the image of every `F`-algebra embedding `K →ₐ⟨ F ⟩ L`.
+-- It satisfies the `IsNormalClosure` predicate if L/F satisfies the
+-- abovementioned splitting condition, in particular if L/K/F form a tower and
+-- L/F is normal.
 
 from mathlib.Algebra.Algebra.Defs use
     Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-from mathlib.Algebra.Algebra.Equiv use
-    AlgEquiv-apply_mul_semiring_action, AlgEquiv-aut, AlgEquiv-coded, AlgEquiv-fun_like-coe, ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+from mathlib.Algebra.Algebra.Equiv use AlgEquiv-aut, AlgEquiv-coded, ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
 from mathlib.Algebra.Algebra.Hom use
-    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class, ◌→ₐ⟨◌⟩◌
+    AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-monoid,
+    AlgHom-ring_hom_class, AlgHom-to_ring_hom, ◌→ₐ⟨◌⟩◌
 from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like
+    Subalgebra, Subalgebra-coded, Subalgebra-set_like, Subalgebra-set_like-sort,
+    Subalgebra-smul_mem_class, Subalgebra-subsemiring_class, Subalgebra-to_semiring, algebra_map-mem
 use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
-use mathlib.Algebra.Arithmetic.NatLemmas as Nat
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-prod, ∏◌
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring
 use mathlib.Algebra.Field.Defs.Field
 from mathlib.Algebra.Field.IsField use is_domain_of_semifield
 from mathlib.Algebra.Field.Subfield.Defs use SubfieldClass-to_subring_class
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, IsScalarTower-left
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, Group-to_div_inv_monoid
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, IsScalarTower-left, MulAction-to_semigroup_action, SemigroupAction-to_smul,
+    smul-one-smul
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    Group-to_div_inv_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_monoid, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid,
+    SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Equiv.Defs use MulEquiv-equiv_like-coe
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use MonoidHom-fun_like-coe
+from mathlib.Algebra.Group.Hom.Defs use map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, Monoid-to_mul_one_class, MulOne-to_one, MulOneClass-to_mul_one
-use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
-use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_mul_action, SMulZeroClass-to_smul, smul_zero_class
-from mathlib.Algebra.GroupWithZero.Defs use
-    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_monoid_hom_class
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-coded, Submodule-partial_order
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-order_top
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use ◌[X]
-from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction-to_mul_distrib_mul_action
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
+    MulOne-to_one, MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Units.Equiv use to_units
+use mathlib.Algebra.Group.Units.Equiv.Units
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
+from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_zero_hom_class
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
+use mathlib.Algebra.Module.Submodule.Defs.Submodule
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
-    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_mul,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
-    Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring,
-    mul_zero_class_of_semiring
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring,
+    Distrib-to_mul, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
+    NonAssocSemiring-to_mul_zero_one_class, Ring-to_add_comm_group, Ring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring, mul_zero_class_of_semiring
 use mathlib.Algebra.Ring.Equiv.RingEquiv
 from mathlib.Algebra.Ring.Hom.Defs use
     RingHom-fun_like-coe, RingHomClass-to_monoid_with_zero_hom_class, ◌→+*◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_subsemiring_class
 from mathlib.Algebra.Ring.Subsemiring.Defs use
-    SubsemiringClass-nontrivial, SubsemiringClass-to_comm_semiring
+    Subsemiring-set_like-coe, SubsemiringClass-add_submonoid_with_one_class,
+    SubsemiringClass-to_comm_semiring, SubsemiringClass-to_non_assoc_semiring
 use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Nonempty
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.List.Basic.List
-from mathlib.FieldTheory.Finiteness use IsNoetherian-fintype_elem
 from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use
-    minpoly-alg_equiv, minpoly-alg_equiv_apply, minpoly-eq_of_root
+    AlgHom-finite, IntermediateField-finite_dimensional_i_sup_of_finite
 from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice
 from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-algebra', IntermediateField-algebra_subtype_mem,
-    IntermediateField-coded, IntermediateField-is_scalar_tower_mid',
-    IntermediateField-partial_order, IntermediateField-set_like, IntermediateField-set_like-coe,
-    IntermediateField-set_like-sort, IntermediateField-subfield_class, IntermediateField-to_field
+    IntermediateField, IntermediateField-AlgHom-inhabited, IntermediateField-algebra',
+    IntermediateField-algebra_subtype_mem, IntermediateField-coded,
+    IntermediateField-is_scalar_tower_mid', IntermediateField-partial_order,
+    IntermediateField-set_like, IntermediateField-set_like-coe, IntermediateField-set_like-sort,
+    IntermediateField-subfield_class, IntermediateField-to_field
 from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-AlgEquiv-eq, minpoly-AlgHom-eq, minpoly-aeval, minpoly-ne-zero
-from mathlib.FieldTheory.Minpoly.Finite use minpoly-nat_degree-le
+    minpoly, minpoly-AlgHom-eq, minpoly-aeval, minpoly-eq-zero, minpoly-ne-zero
+from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd
+from mathlib.FieldTheory.Normal.Basic use IntermediateField-normal_i_sup
 from mathlib.FieldTheory.Normal.Defs use Normal, Normal-mere, Normal-to_is_algebraic, normal_self
-from mathlib.FieldTheory.SplittingField.Construction use
-    Polynomial-IsSplittingField-splitting_field, Polynomial-SplittingField-algebra,
-    Polynomial-SplittingField-coded, Polynomial-SplittingField-field
-from mathlib.FieldTheory.SplittingField.IsSplittingField use Polynomial-IsSplittingField-map
-use mathlib.GroupTheory.GroupAction.Defs.MulAction
-use mathlib.GroupTheory.Solvable.Group
-from mathlib.Instances.Parts.Ring use basics, polynomials, sets
-from mathlib.LinearAlgebra.Basis.Defs use ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.Dimension.Free use Algebra-finite
-from mathlib.LinearAlgebra.Dimension.StrongRankCondition use Algebra-IsQuadraticExtension-to_free
+from mathlib.Instances.Parts.Data use basics, sets
+from mathlib.LinearAlgebra.FiniteDimensional.Basic use LinearMap-finite_dimensional_range
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-use mathlib.LinearAlgebra.Span.Defs.Submodule
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.CompleteLattice.Lemmas use i_inf-Bool-eq, i_sup-Bool-eq
-use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.Order.Basic.Le
+from mathlib.Order.Bounds.Basic use i_sup-const, i_sup_of_empty
+from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
+use mathlib.Order.Closure.ClosureOperator
+use mathlib.Order.GaloisConnection.Basic.GaloisConnection
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, Nonempty, ap, dec, false, in_all, in_eq, in_ex, nonempty_elim, obtain, or_elim, out_eq,
-    out_ex, refl, subst, sym, true, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, ↥◌, ◌*◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∨ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, Nonempty, ap, by_em, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all, in_and,
+    in_eq, in_ex, in_refl, le_of_eq_of_le, mere, nonempty_elim, obtain, or_elim, out_eq, out_ex,
+    refl, subst, sym, Ω, ↔_mp, ↔_mpr, ∀ᵖ, 𝟘, 𝟙, ↥◌, ◌*◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Bool-inhabited, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_inf_set, ConditionallyCompleteLattice-to_sup_set,
-    Equiv-equiv_like-coe, Finset-set_like, Injective, Injectiveᵖ, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, Multiset-has_membership, Nat-partial_order, Nat-preorder,
-    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, RelEmbedding-fun_like-coe,
-    SemilatticeInf-to_min, SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set, Surjective,
-    classical_eq, eq-or-ne, eq-top_iff, i_inf, i_inf-le, i_sup, i_sup-le, le-i_sup, le-i_sup_of_le,
-    le_iff_lt-or-eq, le_trans, mt, nonempty_of_inhabited, smul_of_mul, ⨅◌, ⨆◌, ｛◌｝ˢ
-from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
-from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-of_finite
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeSup-to_order_sup_set,
+    CompleteSemilatticeSup-to_sup_set, Equiv-equiv_like-coe, Injective, OrderTop-to_top,
+    PartialOrder-to_preorder, Preorder-to_le, Set, i_sup, i_sup-le, i_sup-le_iff, i_sup_mono,
+    le-i_sup, le-i_sup_of_le, le_antisymm, le_of_eq, le_refl, le_rfl, nonempty_of_inhabited,
+    smul_of_mul, top-le_iff, ⊤, ◌↪◌, ◌∘◌, ⨆◌
+from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-is_integral
 from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
 from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
 from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.Noetherian.Basic use is_noetherian_of_is_noetherian_ring_of_finite
-from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
 from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-pub mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
-      apply_symm_apply, ext, ext_iff, symm, symm_apply_apply
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.AlgEquiv use field_range-eq-top
-  pub from mathlib.FieldTheory.Normal.Defs.AlgEquiv use restrict_normal, restrict_normal_commutes
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
-      of_alg_hom, of_bijective, refl, to_alg_hom, trans
-  unfoldable pub from mathlib.FieldTheory.Normal.Defs.AlgEquiv use restrict_normal_hom
+from mathlib.SolverAdapter.Ring use by_semiring
+from mathlib.SolverAdapter.Syntax use 𝐄
+from std.Equiv use ◌≃◌
+from std.List use [], ◌∷◌
+use std.Logic.Iff
 pub mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use commutes, comp-algebra_map, ext
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use mem-range, range
-  pub from mathlib.Algebra.Algebra.Tower.AlgHom use
-      comp-algebra_map_of_tower, restrict_scalars_apply
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.AlgHom use
-      field_range-eq-map, map-field_range
-  pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
-  pub from mathlib.FieldTheory.Normal.Defs.AlgHom use
-      Normal-Bijective, restrict_normal, restrict_normal_commutes
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
+      coe-to_ring_hom, comp_apply, ext, to_ring_hom-eq-coe
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use val-comp-cod_restrict
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.AlgHom use map-field_range
+  pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use mem-field_range
+  pub from mathlib.FieldTheory.Normal.Basic.AlgHom use
+      field_range_of_Normal, lift_normal, lift_normal_commutes
+  pub from mathlib.FieldTheory.Normal.Defs.AlgHom use restrict_normal_commutes
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, to_linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict, range
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
   unfoldable pub from mathlib.FieldTheory.Normal.Defs.AlgHom use restrict_normal'
 
 pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use id
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      Bijective-algebra_map_iff, adjoin-empty, subset-adjoin, top-to_submodule
-  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Algebra use IsQuadraticExtension
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one, smul_def
   pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
 
   pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use of_Injective
+    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use
+        AlgHom-Bijective₂, of_Injective
+    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic
+    unfoldable pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use
+        alg_equiv_equiv_alg_hom
 
-  pub mod IsQuadraticExtension where
-    pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Algebra.IsQuadraticExtension use
-        finrank-eq-two
+  pub mod IsIntegral where
+    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
 
-mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use span-eq
-  unfoldable pub from mathlib.LinearAlgebra.Basis.VectorSpace.Basis use
-      of_vector_space, of_vector_space_index
-
-mod Bool where
-  pub from mathlib.Base.Data.Bool use rec
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use
-      prod-eq-zero, prod-ne-zero_iff
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, mk, symm
+  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_sup_congr
+  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Equiv use mul_right
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
 pub mod IntermediateField where
   pub from mathlib.FieldTheory.Extension.IntermediateField use
       Nonempty-AlgHom-adjoin_of_Splits, Nonempty-AlgHom_of_adjoin-Splits,
       exists_AlgHom_of_Splits_of_aeval
   pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
-      IsAlgebraic-i_sup, IsSplittingField-i_sup, alg_hom_adjoin_integral_equiv,
-      alg_hom_adjoin_integral_equiv_symm_apply_gen, exists_Finset_of_mem-supr''
+      finite_dimensional_i_sup_of_finite
   pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, adjoin-le_iff, adjoin-univ, mem-s_inf, subset-adjoin
-  pub from mathlib.FieldTheory.IntermediateField.Algebraic.IntermediateField use minpoly-eq
+      adjoin, adjoin-le_iff, bot_equiv, gc, map-i_sup, subset-adjoin, top_equiv
   pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra', algebra_subtype_mem, coe-val, field_range-val, inclusion, inclusion-Injective, map,
-      to_field
+      algebra', algebra_subtype_mem, coe-val, field_range-val, inclusion, is_scalar_tower_mid',
+      map-map, map_mono, mem-map, mk, mul-mem, to_field
+  pub from mathlib.FieldTheory.Normal.Basic.IntermediateField use normal_i_sup
   pub from mathlib.FieldTheory.SplittingField.IsSplittingField.IntermediateField use
-      Splits-iff_mem, Splits-of_Splits, adjoin-root_set-IsSplittingField
+      Splits-of_Splits, adjoin-root_set-IsSplittingField
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_subtype_mem-cast, val
-
-  pub mod AdjoinSimple where
-    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.AdjoinSimple use
-        algebra_map-gen, gen
+      map, restrict_scalars, val
 
 mod IsAlgebraic where
-  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold
-  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use is_integral
-
-mod IsIntegral where
-  pub from mathlib.RingTheory.Adjoin.Field.IsIntegral use minpoly-Splits_tower_top
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use of_Finite
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use tower_top
+  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use of_mem-root_set
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use iff_IsIntegral
 
 mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq, of_alg_hom
+  pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom_apply
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply, of_algebra_map-eq'
   unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
 
-mod MonoidHom where
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker, range
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use mker
+mod LinearMap where
+  pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.LinearMap use finite_dimensional_range
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
 
-mod Multiset where
-  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset
-  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-pub mod Normal where
-  pub from mathlib.FieldTheory.Normal.Defs.Normal use
-      iff, is_integral, mk, of_AlgEquiv, out, splits, splits'
+mod Normal where
+  pub from mathlib.FieldTheory.Normal.Basic.Normal use of_IsSplittingField
+  pub from mathlib.FieldTheory.Normal.Defs.Normal use of_AlgEquiv, splits
 
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval·, eval-map-algebra_map
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map, map-mul, map-prod
-  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use nat_degree-map-le
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use
-      map-eq-zero, map-ne-zero, nat_degree-map
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use aroots, mem-roots, root_set-zero
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits, splits-mul
-  pub from mathlib.FieldTheory.SplittingField.Construction.Polynomial use SplittingField
-  pub from mathlib.FieldTheory.SplittingField.Construction.Polynomial.SplittingField use
-      splits as SplittingField-splits
-  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial use IsSplittingField
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, sum, support
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      Monicᵖ, degree, leading_coeff, nat_degree
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂
-  unfoldable pub from mathlib.Algebra.Polynomial.Roots.Polynomial use root_set, roots
-
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use def
-
-  pub mod IsSplittingField where
-    pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial.IsSplittingField use
-        adjoin-root_set, adjoin-root_set-eq-range, finite_dimensional, intro, lift
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval-AlgHom_apply, aeval·
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use map-dvd-map', map-ne-zero
+  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
+      mem-root_set, mem-root_set_of_ne, root_set, root_set-zero
+  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
 
   pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use
-        image-root_set, map, of_IsScalarTower, of_Splits-map, of_nat_degree-eq-two,
-        of_nat_degree-le-one, prod
+    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use of_dvd
 
 mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
-  pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use mem-range
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use ext
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use cod_restrict
   pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
       cast_of_class_subsemiring
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use range-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, singleton, union, univ
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false
+  pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Subsemiring where
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use closure
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use mk', subtype
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use map
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy, of_class, subtype
 
-pub mod Normal where
-  pub exists_IsSplittingField {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ ⦃h : Normal F K⦄ ⦃fdFK : FiniteDimensional F K⦄
-      → ∃ λ (p : F [X]). Polynomial.IsSplittingField F K p
-  unfolding Algebra.adjoin Basis.of_vector_space Basis.of_vector_space_index DFunLike.coe
-      Multiset.Memᵖ Multiset.dedup Multiset.to_finset Polynomial.root_set Polynomial.roots
-      Set.Subsetᵖ Set.Unwrapᵖ Set.i_inter Set.range Set.union Set.univ SetLike.coe
-      Subsemiring.closure Subsemiring.mk' i_inf minpoly ∀ᵖ ∃ᵖ ⊤ᵖ ◌∈ᵖ◌ ◌∨ᵖ◌ ◌≡ᵖ◌ ◌≤ᵖ◌
-  exists_IsSplittingField F K ⦃algFK⦄ ⦃h⦄ =
-      let instance n = is_noetherian_of_is_noetherian_ring_of_finite F K in
-      let b = Basis.of_vector_space F K in
-      let g = λ (x : ↥ (Basis.of_vector_space_index F K)). minpoly F (⟦ b ⟧ᵇ x) in
-      let r = Polynomial.root_set (∏ g) K in
-      let σ = Subalgebra.to_submodule ⦃algRA = algFK⦄ in
-      ∣ (∏ g,
-        Polynomial.IsSplittingField.intro
-          (rw (Polynomial.map-prod _ g) (Polynomial.Splits.prod λ x _. splits h (⟦ b ⟧ᵇ x)))
-          (Injective.unfold (RelEmbedding.injective σ) _ _ (
-            ↔_mpr eq-top_iff (
-              subst (λ q. q ≤ ⟦ σ ⟧ (Algebra.adjoin F r)) (Basis.span-eq b)
-                (↔_mpr (Submodule.span-le {R = F} {M = K} {p = ⟦ σ ⟧ (Algebra.adjoin F r)}) (
-                  ↔_mpr (Set.range-subset_iff {α = K}) λ x.
-                    Set.Subset.unfold (Algebra.subset-adjoin ⦃algRA = algFK⦄ {s = r}) _ (
-                      ↔_mpr
-                        (Multiset.mem-to_finset {α = K} ⦃dα = classical_eq⦄ {a = ⟦ b ⟧ᵇ x}
-                          {s = Polynomial.roots (Polynomial.map (algebra_map F K) (∏ g))})
-                        (↔_mpr
-                          (Polynomial.mem-roots {a = ⟦ b ⟧ᵇ x} (
-                            mt (Polynomial.map-eq-zero {p = ∏ g} (algebra_map F K)).0 (
-                              (Finset.prod-ne-zero_iff {f = g} {s = Finset.univ}).1 λ y _.
-                                minpoly-ne-zero {B = K} ⦃algAB = algFK⦄
-                                  (is_integral h (⟦ b ⟧ᵇ y)))))
-                          (↔_mpr Polynomial.IsRoot.def (
-                            rw (Polynomial.eval-map-algebra_map ⦃algRB = algFK⦄ _,
-                                map-prod {N = K} (Polynomial.aeval {R = F} (⟦ b ⟧ᵇ x)) g
-                                  Finset.univ)
-                              (Finset.prod-eq-zero (Finset.mem-univ x) (minpoly-aeval F _)))))))))
-            ∙ sym (Algebra.top-to_submodule ⦃algRA = algFK⦄)))) ∣₁
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Set.Image.Subtype use range-val
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
 
-  pub of_IsSplittingField {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ (p : F [X]) ⦃hFEp : Polynomial.IsSplittingField F E p⦄
-      → Normal F E
-  of_IsSplittingField {F} {E} p =
-      or_elim (eq-or-ne p 𝟘)
-        (λ e.
-          let b = (Algebra.Bijective-algebra_map_iff).1 (
-            sym (
-              rw (e, Polynomial.root_set-zero E, Algebra.adjoin-empty F E) at
-                (Polynomial.IsSplittingField.adjoin-root_set E p))) in
-          of_AlgEquiv
-            (AlgEquiv.of_bijective (Algebra.of_id F E) unfold Algebra.of_id DFunLike.coe in b))
-        λ hp. iff.1 λ x. (hx x, gsp x hp (Polynomial.SplittingField-splits (p * minpoly F x)))
-    where
-      hx : (x : E) → IsIntegral F x
-      hx x = IsIntegral.of_Finite F ⦃finRB = Polynomial.IsSplittingField.finite_dimensional E p⦄ x
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
 
-      key :
-          {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra F L⦄
-          (h1 : Polynomial.Splits (Polynomial.map (algebra_map F L) p)) (x : E) (a : L)
-          → a ∈ Polynomial.aroots (minpoly F x) L
-          → a ∈ AlgHom.range (Polynomial.IsSplittingField.lift E p h1)
-      key {L} h1 x a ha =
-          let k = Polynomial.IsSplittingField.lift E p h1 in
-          let φ : ↥ (IntermediateField.adjoin F ｛ x ｝ˢ) →ₐ⟨ F ⟩ L =
-            ⟦ Equiv.symm (IntermediateField.alg_hom_adjoin_integral_equiv F {K = L} (hx x)) ⟧
-              (a, ha) in
-          let instance i = RingHom.to_algebra φ.to_ring_hom in
-          let instance tw = IsScalarTower.of_alg_hom φ in
-          let j' =
-            Polynomial.IsSplittingField.lift {F = L} E
-              (Polynomial.map (algebra_map F (↥ (IntermediateField.adjoin F ｛ x ｝ˢ))) p)
-              (subst Polynomial.Splits
-                (ap (λ (f : F →+* L). Polynomial.map f p)
-                    (IsScalarTower.algebra_map-eq F (↥ (IntermediateField.adjoin F ｛ x ｝ˢ)) L)
-                  ∙ sym (
-                      Polynomial.map-map (algebra_map F (↥ (IntermediateField.adjoin F ｛ x ｝ˢ)))
-                        (algebra_map (↥ (IntermediateField.adjoin F ｛ x ｝ˢ)) L) p))
-                h1) in
-          let g = IntermediateField.AdjoinSimple.gen F x in
-          let rs = AlgHom.restrict_scalars F j' in
-          let q : ⟦ rs ⟧ x ≡ ⟦ φ ⟧ g =
-            AlgHom.restrict_scalars_apply F j' x
-            ∙ ap (λ y. ⟦ j' ⟧ y) (sym (IntermediateField.AdjoinSimple.algebra_map-gen F x))
-            ∙ AlgHom.commutes j' g
-            ∙ ap (λ (f : ↥ (IntermediateField.adjoin F ｛ x ｝ˢ) →+* L). ⟦ f ⟧ g)
-                (RingHom.algebra_map-to_algebra φ.to_ring_hom)
-            ∙ unfold DFunLike.coe in refl in
-          subst (λ (b : L). b ∈ AlgHom.range k)
-            (IntermediateField.alg_hom_adjoin_integral_equiv_symm_apply_gen F (hx x) (a, ha))
-            (rw (← Polynomial.IsSplittingField.adjoin-root_set-eq-range E p k,
-                Polynomial.IsSplittingField.adjoin-root_set-eq-range E p rs)
-              ((AlgHom.mem-range rs).1 (∣ (x, q) ∣₁)))
+  pub mod IsAlgebraic where
+    pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use iff_IsIntegral
+    pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use of_mem-root_set
 
-      gsp :
-          {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃aL : Algebra F L⦄ (x : E) (hp : p ≢ 𝟘)
-          (s : Polynomial.Splits (Polynomial.map (algebra_map F L) (p * minpoly F x)))
-          → Polynomial.Splits (Polynomial.map (algebra_map F E) (minpoly F x))
-      gsp {L} x hp s =
-          let h =
-            (Polynomial.splits-mul (Polynomial.map-ne-zero hp)
-                (Polynomial.map-ne-zero (minpoly-ne-zero (hx x)))).0
-              (rw (Polynomial.map-mul (algebra_map F L)) at s) in
-          let j = Polynomial.IsSplittingField.lift E p h.0 in
-          let f = RingHomClass.to_ring_hom {α = E} {β = L} j in
-          let e =
-            Polynomial.map-map (algebra_map F E) f (minpoly F x)
-            ∙ ap (λ (g : F →+* L). Polynomial.map g (minpoly F x)) (AlgHom.comp-algebra_map j) in
-          Polynomial.Splits.of_Splits-map f (rw e h.1) λ a ha. RingHom.mem-range.1 (
-            ∥∥₁_map ((AlgHom.mem-range j).0 (key h.0 x a (rw e at ha)))
-              λ (y, hy). (y, unfold DFunLike.coe RingHomClass.to_ring_hom in hy))
+-- L/F is a normal closure of K/F if the minimal polynomial of every element of `K` over `F`
+-- splits in `L`, and `L` is generated by roots of such minimal polynomials over `F`.
+-- (Since the minimal polynomial of a transcendental element is 0,
+-- the normal closure of K/F is the same as the normal closure over `F`
+-- of the algebraic closure of `F` in `K`.)
+pub record IsNormalClosure {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄
+    (L : Type μ) ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄
+    ⦃algFL : Algebra F L⦄ : Type κ where
+  pub splits' : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x))
+  pub adjoin_root_set' :
+      ⨆ (λ (x : K). IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)) ≐ ⊤
 
-pub mod Polynomial where
-  pub mod SplittingField where
-    instance pub normal {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (p : F [X]) → Normal F (SplittingField p)
-    normal p = Normal.of_IsSplittingField p
+abbrev pub IsNormalClosureᵖ {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    → Ω
+IsNormalClosureᵖ F K L = ⟪ IsNormalClosure F K L ⟫
 
-  from SplittingField use normal as SplittingField-normal
+pub mod IsNormalClosure where
+  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄ where
+    instance abbrev pub encodes : Enc (IsNormalClosure F K L)
+    encodes = by_prf λ x _ _. x
 
-pub from Polynomial.SplittingField use normal as Polynomial-SplittingField-normal
+    instance pub mere : Mere (IsNormalClosure F K L)
+    mere = Root.mere λ x _ _. x
+
+    pub splits : ⦃i : IsNormalClosure F K L⦄ (x : K)
+        → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x))
+    splits ⦃i⦄ = i.splits'
+
+    pub adjoin-root_set : ⦃i : IsNormalClosure F K L⦄
+        → ⨆ (λ (x : K). IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)) ≡ ⊤
+    adjoin-root_set ⦃i⦄ = out_eq i.adjoin_root_set'
+
+  pub mk {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+      (splits : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
+      (adjoin_root_set : ⨆ (λ (x : K).
+          IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L))
+        ≐ ⊤)
+      → IsNormalClosure F K L
+  mk splits adjoin_root_set = record { splits' = splits; adjoin_root_set' = adjoin_root_set }
+
+  pub intro {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+      (splits : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
+      (adjoin_root_set : ⨆ (λ (x : K).
+          IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L))
+        ≡ ⊤)
+      → IsNormalClosure F K L
+  intro splits adjoin_root_set = record {
+    splits' = splits;
+    adjoin_root_set' = in_eq adjoin_root_set;
+  }
+
+pub from IsNormalClosure use encodes as IsNormalClosure-encodes, mere as IsNormalClosure-mere
 
 pub mod IntermediateField where
-  -- A compositum of normal extensions is normal.
-  instance pub normal_i_sup {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (t : ι → IntermediateField F K)
-      ⦃h : (i : ι) → Normal F (↥ (t i))⦄
-      → Normal F (↥ ⨆ t)
-  normal_i_sup F K t ⦃h⦄ =
-      Normal.mk ⦃to_is_algebraic = IsAlgebraic-i_sup λ i. (h i).to_is_algebraic⦄ λ x.
-        obtain (exists_Finset_of_mem-supr'' (λ i. (h i).to_is_algebraic) x.1) λ s hx.
-          fin _ x hx
-            (Normal.of_IsSplittingField _
-              ⦃hFEp = IsSplittingField-i_sup
-                (Finset.prod-ne-zero_iff.1
-                  λ i _. minpoly-ne-zero (Normal.is_integral (h i.fst) i.snd))
-                λ i _. adjoin-root_set-IsSplittingField (
-                  rw
-                    (Polynomial.map-map {R = F} {S = ↥ (t i.fst)} {T = K}
-                        (algebra_map F (↥ t i.fst)) (RingHomClass.to_ring_hom (val (t i.fst)))
-                        (minpoly F i.snd),
-                      AlgHom.comp-algebra_map (val (t i.fst)))
-                    at
-                    (Polynomial.Splits.map (Normal.splits (h i.fst) i.snd) {S = K}
-                      (RingHomClass.to_ring_hom (val (t i.fst)))))⦄)
-            (i_sup-le λ i. i_sup-le λ _. le-i_sup_of_le i.fst (
-              adjoin-le_iff.1 (
-                rw
-                  (← Polynomial.Splits.image-root_set (Normal.splits (h i.fst) i.snd)
-                    (val (t i.fst)))
-                  unfold Set.Subsetᵖ ◌≤ᵖ◌ in
-                    Set.Subset.fold λ a ha.
-                      obtain ((Set.mem-image _ _ a).0 ha)
-                        λ b hb. rw (← hb.1, coe-val (t i.fst)) (SetLike.mem-coe.1 b.1))))
-    where
-      fin : (E : IntermediateField F K) (x : ↥ ⨆ t)
-          → x.0 ∈ E
-          → Normal F (↥ E)
-          → E ≤ ⨆ t
-          → Polynomial.Splits (Polynomial.map (algebra_map F (↥ ⨆ t)) (minpoly F x))
-      fin E x hx nE l =
-          rw
-            (Polynomial.map-map {R = F} {S = ↥ E} {T = ↥ (⨆ t)} (algebra_map F (↥ E))
-                (RingHomClass.to_ring_hom (inclusion l)) (minpoly F x),
-              AlgHom.comp-algebra_map (inclusion l))
-            at
-            (Polynomial.Splits.map
-              (rw (minpoly-eq (x.0, hx) ∙ sym (minpoly-eq x)) at (Normal.splits nE (x.0, hx)))
-              {S = ↥ ⨆ t} (RingHomClass.to_ring_hom (inclusion l)))
+  -- The normal closure of K/F in L/F.
+  unfoldable pub normal_closure {ℓ κ μ} :
+      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+      ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+      → IntermediateField F L
+  normal_closure F K L = ⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f
 
-  -- If a set of algebraic elements in a field extension K/F have minimal polynomials that
-  -- split in another extension L/F, then all minimal polynomials in the intermediate field
-  -- generated by the set also split in L/F.
-  pub Splits-of_mem-adjoin {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-      {S : Set K}
-      (splits : (x : K)
-        → x ∈ S
-        → IsIntegral F x × Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
-      {x : K} (hx : x ∈ adjoin F S)
-      → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x))
-  Splits-of_mem-adjoin F K {L} {S} splits {x} hx =
-      nonempty_elim
-        (Nonempty-AlgHom-adjoin_of_Splits {K = ↥ E} λ y hy. ((splits y hy).0,
-          Splits-of_Splits (splits y hy).1 λ z hz.
-            unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            le-i_sup f (y, hy)
-            ⬝ z
-            ⬝ (subset-adjoin F (Polynomial.root_set (minpoly F y) L) ⬝ z ⬝ hz)))
-        λ φ.
-          subst (λ p. Polynomial.Splits (Polynomial.map (algebra_map F L) p))
-            (minpoly-AlgHom-eq φ
-                (unfold DFunLike.coe RingHomClass.to_ring_hom in
-                  RingHom.injective (RingHomClass.to_ring_hom φ))
-                x'
-              ∙ sym eqx)
-            (subst (λ r. Polynomial.Splits (Polynomial.map r (minpoly F (⟦ φ ⟧ x'))))
-              (AlgHom.comp-algebra_map_of_tower F (val E))
-              (subst Polynomial.Splits
-                (Polynomial.map-map (algebra_map F (↥ E)) v (minpoly F (⟦ φ ⟧ x')))
-                (Polynomial.Splits.map
-                  (Normal.splits
-                    (normal_i_sup F L f
-                      ⦃h = λ y.
-                        Normal.of_IsSplittingField (minpoly F y.0)
-                          ⦃hFEp = adjoin-root_set-IsSplittingField (splits y.0 y.1).1⦄⦄)
-                    (⟦ φ ⟧ x'))
-                  {S = L} v)))
-    where
-      f : ↥ S → IntermediateField F L
-      f y = adjoin F (Polynomial.root_set (minpoly F y.0) L)
+pub normal_closure_def {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    → IntermediateField.normal_closure F K L ≡ ⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f
+unfolding IntermediateField.normal_closure i_sup
+normal_closure_def F K L = refl
 
-      E : IntermediateField F L
-      E = i_sup f
+pub mod IsNormalClosure where
+  -- A normal closure is always normal.
+  pub normal {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+      ⦃h : IsNormalClosure F K L⦄
+      → Normal F L
+  normal {F} {K} {L} ⦃h⦄ =
+      Normal.of_AlgEquiv ⦃algFE = _⦄
+        ⦃h = subst (λ (S : IntermediateField F L). Normal F (↥ S)) (adjoin-root_set {K = K})
+          (IntermediateField.normal_i_sup F L _
+            ⦃h = λ x.
+              Normal.of_IsSplittingField ⦃algFE = _⦄ _
+                ⦃hFEp = IntermediateField.adjoin-root_set-IsSplittingField (splits x)⦄⦄)⦄
+        IntermediateField.top_equiv
 
-      v : ↥ E →+* L
-      v = RingHomClass.to_ring_hom (val E)
-
-      G : IntermediateField F K
-      G = adjoin F S
-
-      x' : ↥ G
-      x' = (x, hx)
-
-      valx : ⟦ val G ⟧ x' ≡ x
-      valx = unfold DFunLike.coe val Subalgebra.val in refl
-
-      eqx : minpoly F x ≡ minpoly F x'
-      eqx =
-          ap (minpoly F) (sym valx)
-          ∙ minpoly-AlgHom-eq (val G)
-              (unfold DFunLike.coe RingHomClass.to_ring_hom in
-                RingHom.injective (RingHomClass.to_ring_hom (val G)))
-              x'
-
-  instance pub normal_sup {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ (E E' : IntermediateField F K) ⦃norFK : Normal F (↥ E)⦄
-      ⦃norFK' : Normal F (↥ E')⦄
-      → Normal F (↥ (E ⊔ E'))
-  normal_sup F K E E' ⦃norFK⦄ ⦃norFK'⦄ =
-      rw (← i_sup-Bool-eq {f = Bool.rec E' E})
-        (normal_i_sup F K (Bool.rec E' E) ⦃h = elim [ false ↦ norFK' | true ↦ norFK ]⦄)
-
-  -- An intersection of normal extensions is normal.
-  instance pub normal_i_inf {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃hι : Nonempty ι⦄
-      (t : ι → IntermediateField F K) ⦃h : (i : ι) → Normal F (↥ (t i))⦄
-      → Normal F (↥ ⨅ t)
-  unfolding i_inf
-  normal_i_inf F K {ι} ⦃hι⦄ t = Normal.mk ⦃to_is_algebraic = alg⦄ main
-    where
-      i₀ : ι
-      i₀ = Nonempty.some hι
-
-      inj : (i : ι) → Injective ⟦ inclusion (i_inf-le t i) ⟧
-      inj i = inclusion-Injective (i_inf-le t i)
-
-      alg : Algebra.IsAlgebraic F (↥ ⨅ t)
-      alg = Algebra.IsAlgebraic.of_Injective (inclusion (i_inf-le t i₀)) (inj i₀)
-
-      hx : (x : ↥ ⨅ t) (i : ι)
-          → Polynomial.Splits (Polynomial.map (algebra_map F (↥ t i)) (minpoly F x))
-      hx x i =
-          rw (← minpoly-AlgHom-eq (inclusion (i_inf-le t i)) (inj i) x)
-            (Normal.splits' (⟦ inclusion (i_inf-le t i) ⟧ x))
-
-      mem : (y : K) → ((i : ι) → y ∈ t i) → y ∈ ⨅ t
-      mem y hy = mem-s_inf.1 λ p hp. obtain (Set.mem-range.0 hp) λ i e. rw (← e) (hy i)
-
-      main : (x : ↥ ⨅ t) → Polynomial.Splits (Polynomial.map (algebra_map F (↥ ⨅ t)) (minpoly F x))
-      main x = (Splits-iff_mem (Polynomial.Splits.of_IsScalarTower K (hx x i₀))).1 λ y hy.
-          mem y
-            λ i. (Splits-iff_mem (Polynomial.Splits.of_IsScalarTower K (hx x i₀))).0 (hx x i) y hy
-
-  instance pub normal_inf {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ (E E' : IntermediateField F K) ⦃norFK : Normal F (↥ E)⦄
-      ⦃norFK' : Normal F (↥ E')⦄
-      → Normal F (↥ (E ⊓ E'))
-  normal_inf F K E E' ⦃norFK⦄ ⦃norFK'⦄ =
-      rw (← i_inf-Bool-eq {f = Bool.rec E' E})
-        (normal_i_inf F K (Bool.rec E' E) ⦃h = elim [ false ↦ norFK' | true ↦ norFK ]⦄)
-
-pub from IntermediateField use
-    normal_i_sup as IntermediateField-normal_i_sup, normal_sup as IntermediateField-normal_sup,
-    normal_i_inf as IntermediateField-normal_i_inf, normal_inf as IntermediateField-normal_inf
+pub normal_closure-le_iff {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    {K' : IntermediateField F L}
+    → IntermediateField.normal_closure F K L ≤ K' ↔ ((f : K →ₐ⟨ F ⟩ L) → AlgHom.field_range f ≤ K')
+unfolding AlgHom.field_range IntermediateField.normal_closure
+normal_closure-le_iff = simp i_sup-le_iff Iff.rfl
 
 pub mod AlgHom where
-  pub field_range_of_Normal {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ {E : IntermediateField F K} ⦃norFK : Normal F (↥ E)⦄ (f : ↥ E →ₐ⟨ F ⟩ K)
-      → field_range f ≡ E
-  unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom comp restrict_normal' DFunLike.coe
-      Equiv.of_bijective IntermediateField.algebra_subtype_mem-cast IntermediateField.val
-      RingEquiv.of_bijective RingHom.cast_of_class_subsemiring RingHomClass.to_ring_hom
-      Subalgebra.val Subsemiring.subtype
-  field_range_of_Normal {F} ⦃fK⦄ ⦃algFK⦄ {E} f =
-      let instance l = IntermediateField.to_field E in
-      let instance a = IntermediateField.algebra' {R' = F} E in
-      let instance i = Algebra.id (↥ E) ⦃sR = (Field.to_semifield ⦃fK = l⦄).to_comm_semiring⦄ in
-      let instance t =
-        IsScalarTower.right ⦃sA = (SubsemiringClass.to_comm_semiring E).to_semiring⦄ ⦃algRA = a⦄ in
-      let instance b = IntermediateField.algebra_subtype_mem E in
-      let instance s =
-        mathlib.FieldTheory.IntermediateField.Basic.IntermediateField.is_scalar_tower_mid E
-          ⦃algKR = algFK⦄ in
-      let g =
-        restrict_normal' ⦃fK₁ = l⦄ ⦃algFK₁ = a⦄ f (↥ E) ⦃fE = l⦄ ⦃algFE = a⦄ ⦃algEK₁ = i⦄
-          ⦃algEK₂ = b⦄ ⦃stF = t⦄ ⦃stF' = s⦄ in
-      let h = AlgEquiv.to_alg_hom ⦃sA₁ = _⦄ ⦃sA₂ = _⦄ ⦃algRA₁ = a⦄ ⦃algRA₂ = a⦄ g in
-      let v = IntermediateField.val E in
-      let key : comp ⦃sA = _⦄ ⦃sB = _⦄ ⦃algRA = a⦄ ⦃algRB = a⦄ v h ≡ f = DFunLike.ext_iff.1 (
-        restrict_normal_commutes ⦃fK₁ = l⦄ ⦃algFK₁ = a⦄ f (↥ E) ⦃fE = l⦄ ⦃algFE = a⦄ ⦃algEK₁ = i⦄
-          ⦃algEK₂ = b⦄ ⦃stF = t⦄ ⦃stF' = s⦄) in
-      ap (field_range ⦃fL = l⦄ ⦃algKL = a⦄) (sym key)
-      ∙ sym (map-field_range ⦃fE = l⦄ ⦃algFE = a⦄ ⦃fK = l⦄ ⦃algFK = a⦄ h v)
-      ∙ ap (IntermediateField.map ⦃fL = l⦄ ⦃algKL = a⦄ v)
-          (AlgEquiv.field_range-eq-top ⦃fE = l⦄ ⦃algFE = a⦄ ⦃fK = l⦄ ⦃algFK = a⦄ g)
-      ∙ sym (field_range-eq-map ⦃fE = l⦄ ⦃algFE = a⦄ v)
-      ∙ IntermediateField.field_range-val E
-
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type κ} ⦃cK₁ : Coded K₁⦄ where
-    mod _ {μ ν} {K₂ : Type μ} ⦃cK₂ : Coded K₂⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-        ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ (ϕ : K₁ →ₐ⟨ F ⟩ K₂) (E : Type ν)
-        ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃algK₁E : Algebra K₁ E⦄
-        ⦃algK₂E : Algebra K₂ E⦄ ⦃stF : IsScalarTower F K₁ E⦄ ⦃stF' : IsScalarTower F K₂ E⦄ where
-      -- If E/Kᵢ/F are towers of fields with E/F normal then we can lift
-      -- an algebra homomorphism `ϕ : K₁ →ₐ⟨ F ⟩ K₂` to `lift_normal ϕ E : E →ₐ⟨ F ⟩ E`.
-      unfoldable pub lift_normal : ⦃h : Normal F E⦄ → E →ₐ⟨ F ⟩ E
-      lift_normal ⦃h⦄ =
-          let instance istF' =
-            IsScalarTower.of_alg_hom (comp (IsScalarTower.to_alg_hom F K₂ E) ϕ) in
-          restrict_scalars F ⦃algSB = _⦄ (
-            Nonempty.some (
-              IntermediateField.Nonempty-AlgHom_of_adjoin-Splits
-                ⦃algFK = RingHom.to_algebra (comp (IsScalarTower.to_alg_hom F K₂ E) ϕ).to_ring_hom⦄
-                (λ x _. (IsIntegral.tower_top (Normal.out h x).0,
-                  IsIntegral.minpoly-Splits_tower_top
-                    ⦃algKL = RingHom.to_algebra
-                      (comp (IsScalarTower.to_alg_hom F K₂ E) ϕ).to_ring_hom⦄
-                    (Normal.out h x).0 (Normal.out h x).1))
-                (IntermediateField.adjoin-univ K₁ E)))
-
-      pub lift_normal_commutes : ⦃norFE : Normal F E⦄ (x : K₁)
-          → ⟦ lift_normal ⟧ (⟦ algebra_map K₁ E ⟧ x) ≡ ⟦ algebra_map K₂ E ⟧ (⟦ ϕ ⟧ x)
-      unfolding lift_normal comp restrict_scalars DFunLike.coe Finset.sum IsScalarTower.to_alg_hom
-          List.Permᵖ Multiset.map Multiset.of_list Polynomial.Monicᵖ Polynomial.coeff
-          Polynomial.degree Polynomial.eval₂ Polynomial.leading_coeff Polynomial.nat_degree
-          Polynomial.sum Polynomial.support RingHomClass.to_ring_hom ∃ᵖ ◌≡ᵖ◌
-      lift_normal_commutes ⦃norFE⦄ x =
-          let φ = comp (IsScalarTower.to_alg_hom F K₂ E) ϕ in
-          let a = RingHom.to_algebra φ.to_ring_hom in
-          let instance i = IsScalarTower.of_alg_hom φ in
-          commutes ⦃algRB = _⦄
-            (Nonempty.some (
-              IntermediateField.Nonempty-AlgHom_of_adjoin-Splits ⦃algFK = a⦄
-                (λ y _.
-                  let o = Normal.out norFE y in
-                  (IsIntegral.tower_top o.0,
-                    IsIntegral.minpoly-Splits_tower_top ⦃algKL = a⦄ o.0 o.1))
-                (IntermediateField.adjoin-univ _ _)))
-            x
-
-    pub restrict-lift_normal {μ} :
-        ⦃fK₁ : Field K₁⦄ ⦃algFK₁ : Algebra F K₁⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-        ⦃algFE : Algebra F E⦄ ⦃algK₁E : Algebra K₁ E⦄ ⦃stF : IsScalarTower F K₁ E⦄
-        (ϕ : K₁ →ₐ⟨ F ⟩ K₁) ⦃norFK₁ : Normal F K₁⦄ ⦃norFE : Normal F E⦄
-        → restrict_normal (lift_normal ϕ E) K₁ ≡ ϕ
-    unfolding Injectiveᵖ
-    restrict-lift_normal E ϕ = ext λ x. out_eq (
-        RingHom.injective (algebra_map K₁ E)
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (restrict_normal_commutes _ K₁ x ∙ lift_normal_commutes ϕ E x))
-
-pub mod AlgEquiv where
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type κ} ⦃cK₁ : Coded K₁⦄ where
-    mod _ {μ ν} {K₂ : Type μ} ⦃cK₂ : Coded K₂⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-        ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ (χ : K₁ ≃ₐ⟨ F ⟩ K₂) (E : Type ν)
-        ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃algK₁E : Algebra K₁ E⦄
-        ⦃algK₂E : Algebra K₂ E⦄ ⦃stF : IsScalarTower F K₁ E⦄ ⦃stF' : IsScalarTower F K₂ E⦄
-        ⦃norFE : Normal F E⦄ where
-      -- If E/Kᵢ/F are towers of fields with E/F normal then we can lift an algebra isomorphism
-      -- `ϕ : K₁ ≃ₐ⟨ F ⟩ K₂` to `lift_normal ϕ E : E ≃ₐ⟨ F ⟩ E`.
-      unfoldable pub lift_normal : E ≃ₐ⟨ F ⟩ E
-      lift_normal =
-          of_bijective (AlgHom.lift_normal (to_alg_hom χ) E)
-            (AlgHom.Normal-Bijective F E E (AlgHom.lift_normal (to_alg_hom χ) E))
-
-      pub lift_normal_commutes :
-          (x : K₁) → ⟦ lift_normal ⟧ (⟦ algebra_map K₁ E ⟧ x) ≡ ⟦ algebra_map K₂ E ⟧ (⟦ χ ⟧ x)
-      unfolding lift_normal of_bijective to_alg_hom DFunLike.coe RingEquiv.of_bijective
-          RingHomClass.to_ring_hom
-      lift_normal_commutes x = AlgHom.lift_normal_commutes (to_alg_hom χ) E x
-
-    mod _ {μ} ⦃fK₁ : Field K₁⦄ ⦃algFK₁ : Algebra F K₁⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-        ⦃algFE : Algebra F E⦄ ⦃algK₁E : Algebra K₁ E⦄ ⦃stF : IsScalarTower F K₁ E⦄ where
-      pub restrict-lift_normal : (χ : K₁ ≃ₐ⟨ F ⟩ K₁) ⦃norFK₁ : Normal F K₁⦄ ⦃norFE : Normal F E⦄
-          → restrict_normal (lift_normal χ E) K₁ ≡ χ
-      unfolding Injectiveᵖ
-      restrict-lift_normal χ = ext λ x. out_eq (
-          RingHom.injective (algebra_map K₁ E)
-          ⬝ _
-          ⬝ _
-          ⬝ in_eq (restrict_normal_commutes (lift_normal χ E) K₁ x ∙ lift_normal_commutes χ E x))
-
-      -- The group homomorphism given by restricting an algebra isomorphism to a normal subfield
-      -- is surjective.
-      pub restrict_normal_hom-Surjective : ⦃norFK₁ : Normal F K₁⦄ ⦃norFE : Normal F E⦄
-          → Surjective ⟦ restrict_normal_hom {F = F} {K₁ = E} K₁ ⟧
-      unfolding restrict_normal_hom DFunLike.coe MonoidHom.mk'
-      restrict_normal_hom-Surjective =
-          Surjective.fold λ χ. ∣ (lift_normal χ E, restrict-lift_normal χ) ∣₁
-
-pub mod Normal where
-  pub minpoly-eq_iff_mem-orbit {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃h : Normal F E⦄ {x y : E}
-      → minpoly F x ≡ minpoly F y ↔ x ∈ MulAction.orbit (E ≃ₐ⟨ F ⟩ E) y
-  unfolding AlgEquiv.of_bijective DFunLike.coe MulAction.orbit RingEquiv.of_bijective
-      RingHomClass.to_ring_hom Set Set.range ◌∈ᵖ◌
-  minpoly-eq_iff_mem-orbit {F} E ⦃h⦄ {x} {y} =
-      (λ he.
-          obtain
-            (IntermediateField.exists_AlgHom_of_Splits_of_aeval (iff.0 h)
-              (rw (← he) (minpoly-aeval F x)))
-            λ (φ : E →ₐ⟨ F ⟩ E) hφ.
-              in_ex (AlgEquiv.of_bijective φ (AlgHom.Normal-Bijective F E E φ)) (in_eq hφ),
-        λ x. obtain (out_ex x) λ f he. rw (← out_eq he) (minpoly-AlgEquiv-eq f y))
-
-pub mod IsSolvable where
-  pub of_IsScalarTower {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (K₁ : Type κ) ⦃cK₁ : Coded K₁⦄ ⦃fK₁ : Field K₁⦄
-      ⦃algFK₁ : Algebra F K₁⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
-      ⦃algK₁E : Algebra K₁ E⦄ ⦃stF : IsScalarTower F K₁ E⦄ ⦃norFK₁ : Normal F K₁⦄
-      ⦃h1 : Group.IsSolvable (K₁ ≃ₐ⟨ F ⟩ K₁)⦄ ⦃h2 : Group.IsSolvable (E ≃ₐ⟨ K₁ ⟩ E)⦄
-      → Group.IsSolvable (E ≃ₐ⟨ F ⟩ E)
-  unfolding AlgEquiv.of_alg_hom AlgEquiv.refl AlgEquiv.restrict_normal_hom AlgEquiv.to_alg_hom
-      AlgEquiv.trans AlgHom.comp AlgHom.id AlgHom.restrict_scalars DFunLike.coe Equiv.refl
-      Equiv.trans MonoidHom.ker MonoidHom.mk' MonoidHom.mker MonoidHom.range MulEquiv.refl
-      MulEquiv.trans RingEquiv.refl RingEquiv.trans RingHomClass.to_ring_hom Set Set.Unwrapᵖ
-      Set.range Set.singleton SetLike.coe Subgroup.copy Submonoid.comap ◌∈ᵖ◌ ◌≤ᵖ◌
-  of_IsScalarTower F K₁ E =
-      let r = AlgEquiv.restrict_normal_hom K₁ in
-      let t = λ (p : E ≃ₐ⟨ K₁ ⟩ E). AlgHom.restrict_scalars F (AlgEquiv.to_alg_hom p) in
-      Group.IsSolvable.of_ker-le-range
-        (record {
-          to_one_hom = record {
-            to_fun = λ p.
-                AlgEquiv.of_alg_hom (t p) (t (AlgEquiv.symm p))
-                  (in_eq (AlgHom.ext (AlgEquiv.apply_symm_apply p)))
-                  (in_eq (AlgHom.ext (AlgEquiv.symm_apply_apply p)));
-            map_one'' = in_eq (AlgEquiv.ext λ _. refl);
-          };
-          map_mul'' = λ _ _. in_eq (AlgEquiv.ext λ _. refl);
-        })
-        r
-        (dec (
-          in_all₂ λ p h.
-            let e : ⟦ r ⟧ p ≡ 𝟙 = dec h in
-            in_ex
-              (record {
-                to_equiv = p.to_equiv;
-                map_mul'' = p.map_mul'';
-                map_add'' = p.map_add'';
-                commutes'' = in_all λ x. in_eq (
-                    sym (AlgEquiv.restrict_normal_commutes p K₁ x)
-                    ∙ ap ⟦ algebra_map K₁ E ⟧ (AlgEquiv.ext_iff.0 e x));
-              })
-              (in_eq (AlgEquiv.ext λ _. refl))))
-
-mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ ⦃norKL : Normal K L⦄ {x y : L} (hy : IsAlgebraic K y)
-    (h_ev : Polynomial.aeval· x (minpoly K y) ≡ 𝟘) where
-  -- If `x : L` is a root of `minpoly K y`, then we can find `σ : L ≃ₐ⟨ K ⟩ L` with `⟦ σ ⟧ x ≡ y`.
-  -- That is, `x` and `y` are Galois conjugates.
-  pub minpoly-exists_AlgEquiv_of_root : ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ σ ⟧ x ≡ y
-  minpoly-exists_AlgEquiv_of_root =
-      ∣ (AlgEquiv.lift_normal (minpoly-alg_equiv hx (in_eq e)) L, p) ∣₁
-    where
-      hx : IsAlgebraic K x
-      hx =
-          IsAlgebraic.fold
-            (∣ (minpoly K y, (minpoly-ne-zero (IsAlgebraic.is_integral hy), h_ev)) ∣₁)
-
-      e : minpoly K x ≡ minpoly K y
-      e = minpoly-eq_of_root hy h_ev
-
-      p : ⟦ AlgEquiv.lift_normal (minpoly-alg_equiv hx (in_eq e)) L ⟧ x ≡ y
-      p =
-          ap (λ z. ⟦ AlgEquiv.lift_normal (minpoly-alg_equiv hx (in_eq e)) L ⟧ z)
-            (sym (IntermediateField.AdjoinSimple.algebra_map-gen K x))
-          ∙ AlgEquiv.lift_normal_commutes (minpoly-alg_equiv hx (in_eq e)) L
-              (IntermediateField.AdjoinSimple.gen K x)
-          ∙ ap (λ z. ⟦ algebra_map (↥ (IntermediateField.adjoin K ｛ y ｝ˢ)) L ⟧ z)
-              (minpoly-alg_equiv_apply hx (in_eq e))
-          ∙ IntermediateField.AdjoinSimple.algebra_map-gen K y
-
-  -- If `x : L` is a root of `minpoly K y`, then we can find `σ : L ≃ₐ⟨ K ⟩ L` with `⟦ σ ⟧ y ≡ x`.
-  -- That is, `x` and `y` are Galois conjugates.
-  pub minpoly-exists_AlgEquiv_of_root' : ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). ⟦ σ ⟧ y ≡ x
-  minpoly-exists_AlgEquiv_of_root' =
-      obtain minpoly-exists_AlgEquiv_of_root
-        λ σ hσ. ∣ (AlgEquiv.symm σ, rw (← hσ) (AlgEquiv.symm_apply_apply σ x)) ∣₁
+  pub field_range-le-normal_closure {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+      (f : K →ₐ⟨ F ⟩ L)
+      → field_range f ≤ IntermediateField.normal_closure F K L
+  unfolding field_range IntermediateField.normal_closure
+  field_range-le-normal_closure f = search le-i_sup
 
 pub mod Algebra where
-  pub mod IsQuadraticExtension where
-    -- A quadratic extension is normal.
-    instance pub normal {ℓ κ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-        ⦃algFK : Algebra F K⦄ ⦃qeFK : IsQuadraticExtension F K⦄
-        → Normal F K
-    normal F K = Normal.mk λ x.
-        or_elim (le_iff_lt-or-eq.0 (rw (finrank-eq-two F K) at (minpoly-nat_degree-le {A = F} x)))
-          (λ h.
-            Polynomial.Splits.of_nat_degree-le-one
-              (le_trans Polynomial.nat_degree-map-le (Nat.le_iff_lt-add-one.1 h)))
-          λ h.
-            Polynomial.Splits.of_nat_degree-eq-two (Polynomial.nat_degree-map _ ∙ h)
-              (Polynomial.eval-map-algebra_map _ _ ∙ minpoly-aeval F x)
+  pub mod IsAlgebraic where
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ where
+      pub normal_closure-le-i_sup-adjoin {μ} :
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+          ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄ ⦃algFK' : IsAlgebraic F K⦄
+          → IntermediateField.normal_closure F K L
+            ≤ ⨆ λ (x : K). IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)
+      unfolding AlgHom.field_range AlgHom.range IntermediateField.normal_closure RingHom.range_s Set
+          Set.range SetLike.coe Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+      normal_closure-le-i_sup-adjoin {L} =
+          i_sup-le {a = ⨆ λ x. IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)}
+            λ f. dec (
+              in_all₂ λ x x'. obtain (out_ex x') λ y hx.
+                le-i_sup (λ x. IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)) y
+                ⬝ x
+                ⬝ Set.Subset.unfold (IntermediateField.subset-adjoin F _) x (
+                    (Polynomial.mem-root_set_of_ne (minpoly-ne-zero (IsIntegral.is_integral y))).1 (
+                      subst (λ z. Polynomial.aeval· z (minpoly F y) ≡ 𝟘)
+                        (rw (AlgHom.to_ring_hom-eq-coe f, AlgHom.coe-to_ring_hom f) at (out_eq hx))
+                        (Polynomial.aeval-AlgHom_apply f y (minpoly F y)
+                          ∙ ap (λ z. ⟦ f ⟧ z) (minpoly-aeval F y)
+                          ∙ map-zero f))))
 
-  from IsQuadraticExtension use normal as IsQuadraticExtension-normal
+      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+          ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄ ⦃algFK' : IsAlgebraic F K⦄ where
+        pub normal_closure-eq-i_sup-adjoin_of_Splits :
+            (splits : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
+            → IntermediateField.normal_closure F K L
+              ≡ ⨆ λ (x : K). IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)
+        unfolding AlgHom.field_range AlgHom.range DFunLike.coe IntermediateField.normal_closure
+            RingHom.range_s Set Set.range Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+        normal_closure-eq-i_sup-adjoin_of_Splits splits =
+            let N = IntermediateField.normal_closure F K L in
+            le_antisymm normal_closure-le-i_sup-adjoin (
+              i_sup-le {a = N} λ x. (IntermediateField.adjoin-le_iff {T = N}).1 (
+                dec (
+                  Set.Subset.fold λ y hy.
+                    obtain
+                      (IntermediateField.exists_AlgHom_of_Splits_of_aeval
+                        (λ z. (IsIntegral.is_integral z, splits z))
+                        (Polynomial.mem-root_set.0 hy).1)
+                      λ φ hφ. dec (
+                        le-i_sup (AlgHom.field_range ⦃algKL' = algFL⦄) φ
+                        ⬝ y
+                        ⬝ in_ex x (in_eq hφ)))))
 
-pub from Algebra.IsQuadraticExtension use normal as Algebra-IsQuadraticExtension-normal
+        -- If K/F is algebraic, the "generated by roots" condition in IsNormalClosure can be
+        -- replaced by "generated by images of embeddings".
+        pub IsNormalClosure-iff :
+            IsNormalClosure F K L
+            ↔ ((x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
+              × IntermediateField.normal_closure F K L ≡ ⊤
+        IsNormalClosure-iff =
+            (λ h.
+                let s : (x : K)
+                    → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)) =
+                  λ x. (enc h.splits') ⬝ x in
+                (s, normal_closure-eq-i_sup-adjoin_of_Splits s ∙ out_eq h.adjoin_root_set'),
+              λ (s, e). record {
+                splits' = s;
+                adjoin_root_set' = in_eq (sym (normal_closure-eq-i_sup-adjoin_of_Splits s) ∙ e);
+              })
+
+    -- `IntermediateField.normal_closure F K L` is a valid normal closure if K/F is algebraic
+    -- and all minimal polynomials of K/F splits in L/F.
+    pub IsNormalClosure-normal_closure {ℓ κ μ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+        ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+        ⦃algFK' : IsAlgebraic F K⦄
+        (splits : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
+        → IsNormalClosure F K (↥ (IntermediateField.normal_closure F K L))
+    unfolding IntermediateField.normal_closure IntermediateField.val
+    IsNormalClosure-normal_closure {F} {K} {L} ⦃fK⦄ ⦃fL⦄ ⦃algFK⦄ ⦃algFL⦄ splits =
+        let N = IntermediateField.normal_closure F K L in
+        let fN = IntermediateField.to_field N in
+        let aN = IntermediateField.algebra' N in
+        let N' = IntermediateField.normal_closure F K (↥ N) ⦃fL = fN⦄ ⦃algFL = aN⦄ in
+        let v = IntermediateField.val N in
+        let key : N ≤ IntermediateField.map ⦃fL = fN⦄ ⦃algKL = aN⦄ v N' =
+          subst (λ S. N ≤ S) (sym (IntermediateField.map-i_sup ⦃fE = fN⦄ ⦃algFE = aN⦄ v _))
+            (i_sup-le λ f.
+              let hf : (x : K) → ⟦ f ⟧ x ∈ N.to_subalgebra = λ x.
+                sub.0 (AlgHom.field_range-le-normal_closure f) (⟦ f ⟧ x)
+                  (AlgHom.mem-field_range.1 (∣ (x, refl) ∣₁)) in
+              let g = AlgHom.cod_restrict f N.to_subalgebra hf in
+              le-i_sup_of_le g (
+                subst (λ S. AlgHom.field_range f ≤ S)
+                  (sym (
+                    AlgHom.map-field_range ⦃fK = fN⦄ ⦃algFK = aN⦄ g v
+                    ∙ ap AlgHom.field_range (AlgHom.val-comp-cod_restrict f _ hf)))
+                  (le_refl _))) in
+        (IsNormalClosure-iff ⦃fL = fN⦄ ⦃algFL = aN⦄).1
+          (λ x. IntermediateField.Splits-of_Splits {F = N} (splits x) λ y hy.
+              subst (λ S. y ∈ S) (sym (normal_closure-eq-i_sup-adjoin_of_Splits splits))
+                let R = Polynomial.root_set (minpoly F x) L in
+                  let sa : El (Set.Subsetᵖ R ⟦ IntermediateField.adjoin F R ⟧) =
+                    unfold ◌≤ᵖ◌ in IntermediateField.subset-adjoin F R in
+                  sub.0 (le-i_sup _ x) y (
+                    (SetLike.mem-coe {B = L} {p = IntermediateField.adjoin F R}).0
+                      (Set.Subset.unfold sa y hy)),
+            top-le_iff.0 (
+              (sub ⦃fE = fN⦄ ⦃aE = aN⦄).1 λ x _.
+                obtain ((IntermediateField.mem-map ⦃fL = fN⦄ ⦃algKL = aN⦄ N').0 (sub.0 key x.0 x.1))
+                  λ z hz.
+                    subst (λ w. w ∈ N')
+                      (Injective.unfold Subtype.val-Injective z x
+                        (sym (fun_ext⁻ (IntermediateField.coe-val N) z) ∙ hz.1))
+                      hz.0))
+      where
+        sub :
+            {E : Type μ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃aE : Algebra F E⦄
+            {p q : IntermediateField F E}
+            → p ≤ q ↔ ((z : E) → z ∈ p → z ∈ q)
+        sub {E} {p} {q} =
+            let c =
+              SetLike.coe-subset-coe {B = E}
+                ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (IntermediateField F E)⦄ in
+            (λ h z hz.
+                let s : El (Set.Subsetᵖ ⟦ p ⟧ ⟦ q ⟧) = unfold ◌≤ᵖ◌ in c.1 h in
+                (SetLike.mem-coe {B = E} {p = q}).0
+                  (Set.Subset.unfold s z ((SetLike.mem-coe {B = E} {p = p}).1 hz)),
+              λ h.
+                let w : El (Set.Subsetᵖ ⟦ p ⟧ ⟦ q ⟧) = Set.Subset.fold λ z hz.
+                  (SetLike.mem-coe {B = E} {p = q}).1
+                    (h z ((SetLike.mem-coe {B = E} {p = p}).0 hz)) in
+                c.0 unfold ◌≤ᵖ◌ in w)
+
+pub mod IsNormalClosure where
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ where
+    -- A normal closure of K/F embeds into any L/F
+    -- where the minimal polynomials of K/F splits.
+    unfoldable pub lift {κ μ ν} :
+        {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
+        ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄ ⦃h : IsNormalClosure F K L⦄
+        {L' : Type ν} ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄
+        (splits : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L') (minpoly F x)))
+        → L →ₐ⟨ F ⟩ L'
+    unfolding Set.i_union
+    lift {K} {L} ⦃h⦄ splits = Nonempty.some (
+        IntermediateField.Nonempty-AlgHom_of_adjoin-Splits
+          {S = ⨆ λ (x : K). Polynomial.root_set (minpoly F x) L}
+          (λ x hx.
+            (IsAlgebraic.iff_IsIntegral.0
+                (Algebra.IsAlgebraic.is_algebraic ⦃i = (normal ⦃h = h⦄).to_is_algebraic⦄ x),
+              obtain (Set.mem-i_union.0 hx) λ y hx.
+                by_em (IsIntegral F y)
+                  (λ iy.
+                    Polynomial.Splits.of_dvd (splits y)
+                      (Polynomial.map-ne-zero (minpoly-ne-zero iy))
+                      ((Polynomial.map-dvd-map' _).1
+                        (minpoly-dvd F x (Polynomial.mem-root_set.0 hx).1)))
+                  λ iy. absurd (
+                    (Set.mem-empty_iff_false x).0
+                      (rw (minpoly-eq-zero iy, Polynomial.root_set-zero L) at hx))))
+          (GaloisConnection.l-i_sup IntermediateField.gc
+              {f = λ (x : K). Polynomial.root_set (minpoly F x) L}
+            ∙ adjoin-root_set))
+
+    -- Normal closures of K/F are unique up to F-algebra isomorphisms.
+    unfoldable pub equiv {κ μ ν} :
+        (K : Type κ) ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
+        ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄ {L' : Type ν} ⦃cL' : Coded L'⦄
+        ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄ ⦃h : IsNormalClosure F K L⦄
+        ⦃h' : IsNormalClosure F K L'⦄
+        → L ≃ₐ⟨ F ⟩ L'
+    equiv K {L} ⦃h⦄ ⦃h'⦄ =
+        let instance ih = normal ⦃h = h⦄ in
+        AlgEquiv.of_bijective (lift splits)
+          (Algebra.IsAlgebraic.AlgHom-Bijective₂ (lift (splits ⦃i = h'⦄)) (lift (splits ⦃i = h⦄))).0
+
+instance pub is_normal_closure_normal_closure {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃ne : Nonempty (K →ₐ⟨ F ⟩ L)⦄ ⦃h : Normal F L⦄
+    → IsNormalClosure F K (↥ (IntermediateField.normal_closure F K L))
+is_normal_closure_normal_closure F K L ⦃ne⦄ ⦃h⦄ = nonempty_elim ne λ φ.
+    Algebra.IsAlgebraic.IsNormalClosure-normal_closure
+      ⦃algFK' = Algebra.IsAlgebraic.of_Injective φ (inj φ)⦄
+      λ x. rw (← minpoly-AlgHom-eq φ (inj φ) x) (Normal.splits h (⟦ φ ⟧ x))
+  where
+    inj : (φ : K →ₐ⟨ F ⟩ L) → Injective ⟦ φ ⟧
+    inj φ = rw (← AlgHom.coe-to_ring_hom φ) (RingHom.injective (RingHomClass.to_ring_hom φ))
+
+mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄ where
+  pub normal_closure-eq-i_sup-adjoin' : ⦃ne : Nonempty (K →ₐ⟨ F ⟩ L)⦄ ⦃h : Normal F L⦄
+      → IntermediateField.normal_closure F K L
+        ≡ ⨆ λ (x : K). IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)
+  unfolding DFunLike.coe
+  normal_closure-eq-i_sup-adjoin' ⦃ne⦄ ⦃h⦄ = nonempty_elim ne λ φ.
+      Algebra.IsAlgebraic.normal_closure-eq-i_sup-adjoin_of_Splits
+        ⦃algFK' = Algebra.IsAlgebraic.of_Injective φ (RingHom.injective φ.to_ring_hom)⦄
+        λ x.
+          rw (← minpoly-AlgHom-eq φ (RingHom.injective φ.to_ring_hom) x) (Normal.splits h (⟦ φ ⟧ x))
+
+  pub normal_closure-eq-i_sup-adjoin :
+      ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄ ⦃norFL : Normal F L⦄
+      → IntermediateField.normal_closure F K L
+        ≡ ⨆ λ (x : K). IntermediateField.adjoin F (Polynomial.root_set (minpoly F x) L)
+  normal_closure-eq-i_sup-adjoin =
+      normal_closure-eq-i_sup-adjoin' ⦃ne = Nonempty.intro (IsScalarTower.to_alg_hom F K L)⦄
+
+  -- All `F`-`AlgHom`s from `K` to `L` factor through the normal closure of K/F in L/F.
+  unfoldable pub normal_closure-alg_hom_equiv :
+      (K →ₐ⟨ F ⟩ ↥ (IntermediateField.normal_closure F K L)) ≃ (K →ₐ⟨ F ⟩ L)
+  unfolding AlgHom.cod_restrict AlgHom.comp AlgHom.field_range AlgHom.range DFunLike.coe
+      IntermediateField.val RingHom.range_s RingHomClass.to_ring_hom Set Set.range Subalgebra.val
+      Subsemiring.copy ◌≤ᵖ◌
+  normal_closure-alg_hom_equiv =
+      Equiv.mk
+        (AlgHom.comp ⦃sB = _⦄ ⦃algRB = _⦄
+          (IntermediateField.val (IntermediateField.normal_closure F K L)))
+        (λ f.
+          AlgHom.cod_restrict f (IntermediateField.normal_closure F K L).to_subalgebra
+            λ x. AlgHom.field_range-le-normal_closure f ⬝ ⟦ f ⟧ x ⬝ in_ex x in_refl)
+        (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+instance pub normal_closure-normal {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃h : Normal F L⦄
+    → Normal F (↥ (IntermediateField.normal_closure F K L))
+normal_closure-normal F K L ⦃h⦄ =
+    or_elim (IsEmpty.or-Nonempty (K →ₐ⟨ F ⟩ L))
+      (λ e.
+        unfold IntermediateField.normal_closure in
+        subst (λ (S : IntermediateField F L). Normal F (↥ S))
+          (sym (i_sup_of_empty ⦃empι = e⦄ AlgHom.field_range))
+          (Normal.of_AlgEquiv ⦃algFE' = _⦄
+            (AlgEquiv.symm ⦃algRA₁ = _⦄ (IntermediateField.bot_equiv F L))))
+      λ ne.
+        IsNormalClosure.normal ⦃algFL = _⦄ ⦃h = is_normal_closure_normal_closure F K L ⦃ne = ne⦄⦄
+
+instance pub normal_closure-is_finite_dimensional {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃fdFK : FiniteDimensional F K⦄
+    → FiniteDimensional F (↥ (IntermediateField.normal_closure F K L))
+unfolding AlgHom.field_range AlgHom.range AlgHom.to_linear_map DFunLike.coe
+    IntermediateField.normal_closure LinearMap.range RingHom.range_s Submodule.copy Subsemiring.copy
+    ◌∈ᵖ◌
+normal_closure-is_finite_dimensional F K L =
+    IntermediateField.finite_dimensional_i_sup_of_finite
+      ⦃fdKL = λ f. LinearMap.finite_dimensional_range (AlgHom.to_linear_map f)⦄
+
+mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ}
+    ⦃cα₃ : Coded α₃⦄ ⦃fα₁ : Field α₁⦄ ⦃fα₂ : Field α₂⦄ ⦃fα₃ : Field α₃⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄
+    ⦃algα₁α₃ : Algebra α₁ α₃⦄ ⦃algα₂α₃ : Algebra α₂ α₃⦄ ⦃stα₁ : IsScalarTower α₁ α₂ α₃⦄ where
+  pub normal_closure-algebra-cast-algebra_map_mem : El (
+      ∀ᵖ λ (r : α₂).
+        ⟦ algebra_map α₂ α₃ ⟧ r ∈ᵖ (⨆ λ (f : α₂ →ₐ⟨ α₁ ⟩ α₃). AlgHom.field_range f).carrier)
+  unfolding AlgHom.field_range AlgHom.range IntermediateField.normal_closure
+      IsScalarTower.to_alg_hom RingHom.range_s Set Set.range SetLike.coe Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+  normal_closure-algebra-cast-algebra_map_mem = in_all λ r.
+      AlgHom.field_range-le-normal_closure (IsScalarTower.to_alg_hom α₁ α₂ α₃)
+      ⬝ ⟦ algebra_map α₂ α₃ ⟧ r
+      ⬝ in_ex r in_refl
+
+  unfoldable abbrev pub normal_closure-algebra-cast :
+      (x : α₂
+        →+* ↥ (
+            Subalgebra.mk
+              (⨆ λ (f : α₂ →ₐ⟨ α₁ ⟩ α₃). AlgHom.field_range f).to_subsemiring
+              normal_closure-algebra-cast-algebra_map_mem))
+      → α₂ →+* ↥ (IntermediateField.normal_closure α₁ α₂ α₃)
+  unfolding IntermediateField.normal_closure SetLike.coe ◌∈ᵖ◌
+  normal_closure-algebra-cast x = x
+
+mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄ where
+  pub normal_closure-algebra-smul-smul-mem :
+      (a : K) (b : ↥ (IntermediateField.normal_closure F K L))
+      → a • b.0 ∈ IntermediateField.normal_closure F K L
+  normal_closure-algebra-smul-smul-mem a b =
+      rw (Algebra.smul_def a b.0) (IntermediateField.mul-mem _ hm b.1)
+    where
+      hr : ⟦ algebra_map K L ⟧ a ∈ AlgHom.field_range (IsScalarTower.to_alg_hom F K L)
+      hr = AlgHom.mem-field_range.1 (∣ (a, IsScalarTower.to_alg_hom_apply F K L a) ∣₁)
+
+      hm : ⟦ algebra_map K L ⟧ a ∈ IntermediateField.normal_closure F K L
+      hm =
+          (IsConcreteLe.le_iff
+              ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (IntermediateField F L)⦄).0
+            (AlgHom.field_range-le-normal_closure (IsScalarTower.to_alg_hom F K L)) _ hr
+
+  abbrev pub normal_closure-algebra-smul :
+      K → ↥ (IntermediateField.normal_closure F K L) → ↥ (IntermediateField.normal_closure F K L)
+  normal_closure-algebra-smul a b = (a • b.0, normal_closure-algebra-smul-smul-mem a b)
+
+  pub normal_closure-algebra-algebra_map-algebra_map_mem :
+      El (
+        ∀ᵖ
+          λ (r : K). ⟦ algebra_map K L ⟧ r ∈ᵖ (⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f).carrier)
+  unfolding AlgHom.field_range AlgHom.range IntermediateField.normal_closure
+      IsScalarTower.to_alg_hom RingHom.range_s Set Set.range SetLike.coe Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+  normal_closure-algebra-algebra_map-algebra_map_mem = in_all λ r.
+      AlgHom.field_range-le-normal_closure (IsScalarTower.to_alg_hom F K L)
+      ⬝ ⟦ algebra_map K L ⟧ r
+      ⬝ in_ex r in_refl
+
+  pub normal_closure-algebra-algebra_map-mem-sup-field_range : (x : K)
+      → ⟦ algebra_map K L ⟧ x
+        ∈ Subalgebra.mk
+            (⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f).to_subsemiring
+            normal_closure-algebra-algebra_map-algebra_map_mem
+  unfolding AlgHom.field_range AlgHom.range IntermediateField.normal_closure
+      IsScalarTower.to_alg_hom RingHom.range_s Set Set.range Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+  normal_closure-algebra-algebra_map-mem-sup-field_range x =
+      rw (Algebra.algebra_map-eq-smul-one {A = L} x, ← smul-one-smul {α = L} {M = K} K,
+          ← Algebra.algebra_map-eq-smul-one ⦃algRA = algKL⦄ (x • 𝟙))
+        (algebra_map-mem {R = K}
+          ⦃omSA = (SubsemiringClass.add_submonoid_with_one_class (Subalgebra K L)
+            L).to_one_mem_class⦄
+          (IntermediateField.mk {K = K}
+            (record {
+              to_subsemiring = (⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f).to_subsemiring;
+              algebra_map_mem'' = in_all λ r.
+                  AlgHom.field_range-le-normal_closure (IsScalarTower.to_alg_hom F K L)
+                  ⬝ ⟦ algebra_map K L ⟧ r
+                  ⬝ in_ex r in_refl;
+            })
+            (⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f).inv_mem'').to_subalgebra
+          (x • 𝟙))
+
+  abbrev pub normal_closure-algebra-algebra_map : K →+* ↥ (IntermediateField.normal_closure F K L)
+  normal_closure-algebra-algebra_map = normal_closure-algebra-cast (
+      RingHom.cod_restrict (algebra_map K L)
+        (Subalgebra.mk (⨆ λ (f : K →ₐ⟨ F ⟩ L). AlgHom.field_range f).to_subsemiring
+          normal_closure-algebra-algebra_map-algebra_map_mem)
+        normal_closure-algebra-algebra_map-mem-sup-field_range)
+
+  pub normal_closure-algebra-commutes' : (r : K) (x : ↥ (IntermediateField.normal_closure F K L))
+      → ⟦ normal_closure-algebra-algebra_map ⟧ r * x ≐ x * ⟦ normal_closure-algebra-algebra_map ⟧ r
+  normal_closure-algebra-commutes' =
+      let l = SubsemiringClass.to_comm_semiring (IntermediateField.normal_closure F K L) in
+      λ x x'. in_eq (
+        by_semiring ⦃md = mathlib.SolverAdapter.Plain.by_default⦄ ⦃c = l⦄
+          (⟦ normal_closure-algebra-algebra_map ⟧ x ∷ x' ∷ [], [], 𝐄.mul (𝐄.var 0) (𝐄.var 1),
+            𝐄.mul (𝐄.var 1) (𝐄.var 0), refl, refl)
+          tt)
+
+  pub normal_closure-algebra-smul_def' : (r : K) (x : ↥ (IntermediateField.normal_closure F K L))
+      → normal_closure-algebra-smul r x ≐ ⟦ normal_closure-algebra-algebra_map ⟧ r * x
+  unfolding AlgHom.field_range AlgHom.range DFunLike.coe IntermediateField.normal_closure
+      IsScalarTower.to_alg_hom RingHom.range_s Set Set.range SetLike.coe Subsemiring.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+  normal_closure-algebra-smul_def' x x' = in_eq (Subtype.ext (Algebra.smul_def x x'.0))
+
+instance abbrev pub normal_closure-algebra {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄
+    → Algebra K (↥ (IntermediateField.normal_closure F K L))
+normal_closure-algebra F K L = record {
+  to_smul = record { smul = normal_closure-algebra-smul F K L };
+  algebra_map = normal_closure-algebra-algebra_map F K L;
+  laws =
+      AlgebraLaws.of (normal_closure-algebra-commutes' F K L)
+        (normal_closure-algebra-smul_def' F K L);
+}
+
+instance pub normal_closure-is_scalar_tower_left {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄
+    → IsScalarTower F K (↥ (IntermediateField.normal_closure F K L))
+unfolding DFunLike.coe normal_closure-algebra-cast
+normal_closure-is_scalar_tower_left F K L =
+    IsScalarTower.of_algebra_map-eq' ⦃sA = _⦄ ⦃algSA = normal_closure-algebra F K L⦄
+      ⦃algRA = IntermediateField.algebra' (IntermediateField.normal_closure F K L)⦄
+      (RingHom.ext ⦃sβ = _⦄ λ x. Subtype.ext (IsScalarTower.algebra_map_apply F K L x))
+
+instance pub normal_closure-is_scalar_tower_right {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄
+    → IsScalarTower K (↥ (IntermediateField.normal_closure F K L)) L
+unfolding DFunLike.coe IntermediateField.normal_closure SetLike.coe Subsemiring.of_class
+    Subsemiring.subtype ◌∈ᵖ◌
+normal_closure-is_scalar_tower_right F K L =
+    IsScalarTower.of_algebra_map-eq' ⦃sS = _⦄ ⦃algRS = normal_closure-algebra F K L⦄
+      ⦃algSA = IntermediateField.algebra_subtype_mem (IntermediateField.normal_closure F K L)⦄ refl
+
+pub normal_closure-restrict_scalars-eq {ℓ κ μ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
+    ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+    ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄
+    → IntermediateField.restrict_scalars F (
+        AlgHom.field_range
+          (IsScalarTower.to_alg_hom K (↥ (IntermediateField.normal_closure F K L)) L))
+      ≡ IntermediateField.normal_closure F K L
+unfolding AlgHom.field_range AlgHom.range DFunLike.coe IntermediateField.normal_closure
+    IntermediateField.restrict_scalars IsScalarTower.to_alg_hom RingHom.cast_of_class_subsemiring
+    RingHom.range_s Set.range Subsemiring.copy Subsemiring.subtype i_sup ◌∈ᵖ◌
+normal_closure-restrict_scalars-eq F K L = SetLike.ext' {B = L} Subtype.range-val
+
+pub mod Algebra where
+  pub mod IsAlgebraic where
+    -- An extension L/F in which every minimal polynomial of K/F splits is maximal with respect
+    -- to `F`-embeddings of `K`, in the sense that `K →ₐ⟨ F ⟩ L` achieves maximal cardinality.
+    -- We construct an explicit injective function from an arbitrary `K →ₐ⟨ F ⟩ L'` into
+    -- `K →ₐ⟨ F ⟩ L`, using an embedding of `IntermediateField.normal_closure F K L'` into `L`.
+    unfoldable pub alg_hom_embedding_of_splits {ℓ κ μ ν} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ {L : Type μ} ⦃cL : Coded L⦄
+        ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algFK : Algebra F K⦄ ⦃algFL : Algebra F L⦄
+        ⦃algFK' : IsAlgebraic F K⦄
+        (h : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F L) (minpoly F x)))
+        (L' : Type ν) ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄
+        → (K →ₐ⟨ F ⟩ L') ↪ (K →ₐ⟨ F ⟩ L)
+    unfolding AlgHom.comp DFunLike.coe Set.i_union
+    alg_hom_embedding_of_splits {F} {K} {L} h L' =
+        let φ =
+          AlgHom.comp
+            (Nonempty.some (
+              subst (λ (S : IntermediateField F L'). Nonempty (↥ S →ₐ⟨ F ⟩ L))
+                (GaloisConnection.l-i_sup IntermediateField.gc)
+                (IntermediateField.Nonempty-AlgHom-adjoin_of_Splits λ x hx.
+                  obtain (↔_mp Set.mem-i_union hx) λ y hx.
+                    (↔_mp Root.IsAlgebraic.iff_IsIntegral (Root.IsAlgebraic.of_mem-root_set hx),
+                      by_em (Root.IsIntegral F y)
+                        (λ iy.
+                          Polynomial.Splits.of_dvd (h y)
+                            (Polynomial.map-ne-zero (minpoly-ne-zero iy))
+                            (↔_mpr (Polynomial.map-dvd-map' _)
+                              (minpoly-dvd F x (↔_mp Polynomial.mem-root_set hx).1)))
+                        λ iy. absurd (
+                          (Set.mem-empty_iff_false x).0 (
+                            subst (λ s. x ∈ s) (Polynomial.root_set-zero L')
+                              (subst (λ p. x ∈ Polynomial.root_set p L') (minpoly-eq-zero iy)
+                                hx)))))))
+            (IntermediateField.inclusion normal_closure-le-i_sup-adjoin) in
+        let σ = Equiv.symm (normal_closure-alg_hom_equiv F K L') in
+        record {
+          to_fun = AlgHom.comp φ ∘ ⟦ σ ⟧;
+          inj'' = Injective.fold λ a b q. Injective.unfold (Equiv.injective σ) a b (
+              AlgHom.ext λ x. Injective.unfold (RingHom.injective (AlgHom-to_ring_hom φ)) _ _ (
+                rw
+                  (AlgHom.comp_apply {R = F} {A = K}
+                      {B = ↥ (IntermediateField.normal_closure F K L')} {C = L} φ _ x,
+                    AlgHom.comp_apply φ)
+                  at (ap (λ f. ⟦ f ⟧ x) q)));
+        }
+
+pub mod IntermediateField where
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fL : Field L⦄
+      ⦃algFL : Algebra F L⦄ where
+    pub le-normal_closure : (K : IntermediateField F L) → K ≤ normal_closure F (↥ K) L
+    le-normal_closure K =
+        le_of_eq_of_le (sym (field_range-val K)) (AlgHom.field_range-le-normal_closure (val K))
+
+    pub normal_closure_of_Normal :
+        (K : IntermediateField F L) ⦃norFL : Normal F (↥ K)⦄ → normal_closure F (↥ K) L ≡ K
+    unfolding normal_closure
+    normal_closure_of_Normal K = ap i_sup (fun_ext AlgHom.field_range_of_Normal) ∙ i_sup-const
+
+    pub normal_closure_def' : (K : IntermediateField F L) ⦃norFL : Normal F L⦄
+        → normal_closure F (↥ K) L ≡ ⨆ λ (f : L →ₐ⟨ F ⟩ L). map f K
+    unfolding AlgHom.comp AlgHom.field_range AlgHom.range DFunLike.coe map val RingHom.range_s
+        RingHomClass.to_ring_hom Set Set.image Set.range Subalgebra.map Subalgebra.val
+        Subsemiring.copy Subsemiring.map Subsemiring.of_class Subsemiring.subtype ◌≤ᵖ◌
+    normal_closure_def' K =
+        let l = to_field K in
+        let l' = algebra_subtype_mem K in
+        let l'' = is_scalar_tower_mid' K in
+        let l₃ = algebra' K in
+        let l₄ = (Field.to_semifield ⦃fK = l⦄).to_semiring in
+        let T = ◌→ₐ⟨◌⟩◌ (↥ K) ⦃sA = l₄⦄ F ⦃algRA = l₃⦄ L in
+        let g = λ (f : T). AlgHom.field_range ⦃fL = l⦄ ⦃algKL = _⦄ f in
+        let m = λ (f : L →ₐ⟨ F ⟩ L). map f K in
+        normal_closure_def F (↥ K) L ⦃fK = l⦄ ⦃algFK = l₃⦄
+        ∙ le_antisymm
+            (i_sup-le {a = ⨆ m} λ (f : T).
+              let s = AlgHom.lift_normal ⦃fK₁ = l⦄ ⦃algFK₁ = _⦄ f L ⦃algK₁E = l'⦄ ⦃stF = l''⦄ in
+              le-i_sup_of_le {a = g f} s (
+                in_all₂ λ b x. obtain (out_ex x) λ a h. in_ex a.0 (
+                  in_and a.1 (
+                    in_eq (
+                      AlgHom.lift_normal_commutes ⦃fK₁ = l⦄ ⦃algFK₁ = _⦄ f L ⦃algK₁E = l'⦄
+                        ⦃stF = l''⦄ a
+                      ∙ out_eq h)))))
+            (i_sup-le {a = ⨆ g} λ f.
+              le-i_sup_of_le {a = m f} (AlgHom.comp ⦃sA = _⦄ ⦃algRA = _⦄ f (val K))
+                (in_all₂ λ b x. obtain (out_ex x) λ a h. in_ex (a, h ⬝₀) (h ⬝₁)))
+
+    pub normal_closure_def'' : (K : IntermediateField F L) ⦃norFL : Normal F L⦄
+        → normal_closure F (↥ K) L ≡ ⨆ λ (f : L ≃ₐ⟨ F ⟩ L). map (AlgEquiv.to_alg_hom f) K
+    unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom AlgHom.restrict_normal' DFunLike.coe map
+        RingEquiv.of_bijective RingHomClass.to_ring_hom Set Set.image SetLike.coe Subalgebra.map
+        Subsemiring.map ◌∈ᵖ◌
+    normal_closure_def'' K = rw (normal_closure_def' K) (
+        le_antisymm
+          (i_sup-le λ f.
+            le-i_sup_of_le (AlgHom.restrict_normal' f L)
+              unfold ◌≤ᵖ◌ in
+                in_all₂ λ b x. obtain (out_ex x) λ a h.
+                  in_ex a
+                    (in_and (h ⬝₀) (in_eq (AlgHom.restrict_normal_commutes f L a ∙ out_eq (h ⬝₁)))))
+          (i_sup-le λ f. le-i_sup_of_le (AlgEquiv.to_alg_hom f) le_rfl))
+
+    pub normal_closure_mono : (K K' : IntermediateField F L) ⦃norFL : Normal F L⦄ (h : K ≤ K')
+        → normal_closure F (↥ K) L ≤ normal_closure F (↥ K') L
+    normal_closure_mono K K' h =
+        rw (normal_closure_def' K, normal_closure_def' K') (i_sup_mono λ f. map_mono f h)
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fL : Field L⦄
+      ⦃algFL : Algebra F L⦄ ⦃norFL : Normal F L⦄ where
+    -- `normal_closure` as a `ClosureOperator`.
+    unfoldable pub normal_closure_operator : ClosureOperator (IntermediateField F L)
+    normal_closure_operator =
+        ClosureOperator.of_defaults
+          (record {
+            to_fun = λ K. normal_closure F (↥ K) L;
+            monotone'' = Monotone.fold λ K K'. normal_closure_mono K K';
+          })
+          le-normal_closure λ _. in_eq (normal_closure_of_Normal _)
+
+    pub normal_closure_operator-IsClosed : (x : IntermediateField F L)
+        → normal_closure_operator.IsClosed x ≡ normal_closure F (↥ x) L ≡ᵖ x
+    unfolding normal_closure_operator ◌≡ᵖ◌
+    normal_closure_operator-IsClosed x = refl
+
+    pub normal_closure_operator_apply :
+        (K : IntermediateField F L) → ⟦ normal_closure_operator ⟧ K ≡ normal_closure F (↥ K) L
+    unfolding DFunLike.coe normal_closure_operator
+    normal_closure_operator_apply K = refl
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fF : Field F⦄ ⦃fL : Field L⦄
+      ⦃algFL : Algebra F L⦄ ⦃norFL : Normal F L⦄ where
+    mod _ {K : IntermediateField F L} where
+      pub Normal-iff_normal_closure-eq : Normal F (↥ K) ↔ normal_closure F (↥ K) L ≡ K
+      Normal-iff_normal_closure-eq = (λ n. normal_closure_of_Normal K ⦃norFL = n⦄,
+          λ e. subst (λ M. Normal F (↥ M)) e (normal_closure-normal F (↥ K) L))
+
+      pub Normal-iff_normal_closure-le : Normal F (↥ K) ↔ normal_closure F (↥ K) L ≤ K
+      Normal-iff_normal_closure-le =
+          Iff.trans Normal-iff_normal_closure-eq (Iff.symm (Le.le-ge_iff_eq' (le-normal_closure K)))
+
+      pub Normal-iff_forall_field_range-le :
+          Normal F (↥ K) ↔ ((σ : ↥ K →ₐ⟨ F ⟩ L) → AlgHom.field_range σ ≤ K)
+      Normal-iff_forall_field_range-le =
+          simp (Normal-iff_normal_closure-le, normal_closure_def _ _ _, i_sup-le_iff) Iff.rfl
+
+      pub Normal-iff_forall_map-le : Normal F (↥ K) ↔ ((σ : L →ₐ⟨ F ⟩ L) → map σ K ≤ K)
+      Normal-iff_forall_map-le =
+          Iff.trans Normal-iff_normal_closure-le (rw (normal_closure_def' K) i_sup-le_iff)
+
+      pub Normal-iff_forall_map-le' :
+          Normal F (↥ K) ↔ ((σ : L ≃ₐ⟨ F ⟩ L) → map (AlgEquiv.to_alg_hom σ) K ≤ K)
+      Normal-iff_forall_map-le' =
+          Iff.trans Normal-iff_normal_closure-le (rw (normal_closure_def'' K) i_sup-le_iff)
+
+      -- If L/K/F is a field tower where L/F is normal, then `K` is normal over `F` if and only if
+      -- `AlgHom.field_range σ ≡ K` for every `σ : ↥ K →ₐ⟨ F ⟩ L`.
+      pub Normal-iff_forall_field_range-eq :
+          Normal F (↥ K) ↔ ((σ : ↥ K →ₐ⟨ F ⟩ L) → AlgHom.field_range σ ≡ K)
+      Normal-iff_forall_field_range-eq = (λ h. AlgHom.field_range_of_Normal ⦃norFK = h⦄,
+          λ h. Normal-iff_forall_field_range-le.1 λ σ. le_of_eq (h σ))
+
+      pub Normal-iff_forall_map-eq : Normal F (↥ K) ↔ ((σ : L →ₐ⟨ F ⟩ L) → map σ K ≡ K)
+      Normal-iff_forall_map-eq =
+          (λ h σ.
+              sym (ap (map σ) (field_range-val K))
+              ∙ AlgHom.map-field_range (val K) σ
+              ∙ Normal-iff_forall_field_range-eq.0 h _,
+            λ h. Normal-iff_forall_map-le.1 λ σ. le_of_eq (h σ))
+
+      pub Normal-iff_forall_map-eq' :
+          Normal F (↥ K) ↔ ((σ : L ≃ₐ⟨ F ⟩ L) → map (AlgEquiv.to_alg_hom σ) K ≡ K)
+      Normal-iff_forall_map-eq' = (λ h σ. Normal-iff_forall_map-eq.0 h (AlgEquiv.to_alg_hom σ),
+          λ h. Normal-iff_forall_map-le'.1 λ σ. le_of_eq (h σ))
+
+    pub normal_closure-map-eq : (K : IntermediateField F L) (σ : L →ₐ⟨ F ⟩ L)
+        → normal_closure F (↥ (map σ K)) L ≡ normal_closure F (↥ K) L
+    unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom AlgEquiv.trans AlgHom.comp
+        Algebra.IsAlgebraic.alg_equiv_equiv_alg_hom DFunLike.coe Equiv.mul_right Equiv.trans
+        MulEquiv.symm MulEquiv.trans RingEquiv.of_bijective RingEquiv.trans RingHomClass.to_ring_hom
+        Units.mul_right to_units
+    normal_closure-map-eq K σ =
+        t (⟦ MulEquiv.symm (Algebra.IsAlgebraic.alg_equiv_equiv_alg_hom F L) ⟧ σ)
+      where
+        t : (τ : L ≃ₐ⟨ F ⟩ L)
+            → normal_closure F (↥ (map (AlgEquiv.to_alg_hom τ) K)) L ≡ normal_closure F (↥ K) L
+        t τ =
+            rw (normal_closure_def'', normal_closure_def'')
+              (simp map-map (Equiv.i_sup_congr (Equiv.mul_right τ) λ _. refl))
+
+    pub normal_closure-le_iff_of_Normal : {K₁ K₂ : IntermediateField F L} ⦃norFL' : Normal F (↥ K₂)⦄
+        → normal_closure F (↥ K₁) L ≤ K₂ ↔ K₁ ≤ K₂
+    normal_closure-le_iff_of_Normal {K₁} {K₂} =
+        (λ h. rw (field_range-val K₁) at (normal_closure-le_iff.0 h (val K₁)),
+          λ h. rw (← normal_closure_of_Normal K₂) (normal_closure_mono K₁ K₂ h))
 
 -- ── rulesets
-pub ruleset simps = (AlgHom.lift_normal_commutes, AlgEquiv.lift_normal_commutes,
-    AlgHom.restrict-lift_normal, AlgEquiv.restrict-lift_normal)
+pub ruleset simps = (IntermediateField.normal_closure-map-eq,
+    IntermediateField.normal_closure_operator-IsClosed,
+    IntermediateField.normal_closure-le_iff_of_Normal,
+    IntermediateField.normal_closure_operator_apply)

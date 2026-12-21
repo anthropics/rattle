@@ -1,148 +1,184 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Showing the iterators and the errors of text.
+//! Showing `core`'s markers and wrappers, and what shows only its name.
 
-use core::ascii::{self, EscapeAscii};
-use core::char::{CharTryFromError, DecodeUtf16Error, Escape, ParseCharError, TryFromCharError};
-use core::str::{self, CharIndices, Chars, Escapes, ParseBoolError};
+use core::alloc::{Layout, LayoutError};
+use core::cell::UnsafeCell;
+use core::future::{Pending, PollFn, Ready};
+use core::hash::{BuildHasher, DefaultHasher, Hash};
+use core::iter::{Empty, FromFn, RepeatWith};
+use core::iter_parts as parts;
+use core::marker::{PhantomData, PhantomPinned};
+use core::mem::{Discriminant, ManuallyDrop};
+use core::ops::{ControlFlow, RangeBounds};
+use core::task::{Context, Poll, Waker};
+use core::{ascii, char, slice, str};
+use crate::collections::{btree_map, btree_set, halves, hash_map, hash_set, linked_list};
 use crate::fmt::{Debug, Display, Formatter, Result};
-use crate::string::FromUtf16Error;
+use crate::lang::rust::collections as loose;
+use crate::{env, net, vec};
 
-// ---- Escapes, which ignore a width
+impl<T> Debug for PhantomData<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("PhantomData")
+    }
+}
 
-impl Display for Escape {
+impl Debug for PhantomPinned {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("PhantomPinned")
+    }
+}
+
+impl<T> Debug for Discriminant<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_tuple("Discriminant").field(&self.to_bits().cast_signed()).finish()
+    }
+}
+
+impl<T: Debug> Debug for ManuallyDrop<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("ManuallyDrop").field("value", &MaybeDangling(&**self)).finish()
+    }
+}
+
+/// A program of the dialect expects this name around the value.
+#[derive(Debug, Drop)]
+struct MaybeDangling<T>(T);
+
+impl<B: Debug, C: Debug> Debug for ControlFlow<B, C> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        match self {
+            ControlFlow::Continue(value) => f.debug_tuple("Continue").field(value).finish(),
+            ControlFlow::Break(value) => f.debug_tuple("Break").field(value).finish(),
+        }
+    }
+}
+
+impl<T: Debug> Debug for Poll<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        match self {
+            Poll::Pending => f.write_str("Pending"),
+            Poll::Ready(value) => f.debug_tuple("Ready").field(value).finish(),
+        }
+    }
+}
+
+impl Debug for Layout {
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        push_all(f, self.clone())
+        let (size, align) = (self.size(), self.align());
+        crate::write!(f, "Layout {{ size: {size}, align: {align} (1 << {}) }}", align.trailing_zeros())
     }
 }
 
-impl Display for Escapes<'_> {
-    #[partial]
+impl Debug for LayoutError {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        push_all(f, self.clone())
+        f.write_str("LayoutError")
     }
 }
 
-impl Display for ascii::EscapeDefault {
-    #[partial]
+impl Display for LayoutError {
+    ghost shows = { λ _. Some specs.fmt.message };
+
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        push_all(f, self.clone().map(|byte: u8| byte as char))
+        f.write_message("invalid parameters to Layout::from_size_align")
     }
 }
 
-impl Display for EscapeAscii<'_> {
-    #[partial]
+impl<T: Debug> Debug for Ready<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        push_all(f, self.clone().map(|byte: u8| byte as char))
+        f.debug_tuple("Ready").field(parts::ready(self)).finish()
     }
 }
 
-#[partial]
-fn push_all<I: Iterator<Item = char> + Drop>(f: &mut Formatter<'_>, characters: I) -> Result {
-    for character in characters {
-        f.push(character);
-    }
-    Ok(())
-}
-
-// ---- Iterators
-
-impl Debug for Chars<'_> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.write_str("Chars(")?;
-        f.debug_list().entries(self.clone()).finish()?;
-        f.write_str(")")
-    }
-}
-
-impl Debug for CharIndices<'_> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        let (offset, rest) = (self.offset(), self.as_str().chars());
-        f.debug_struct("CharIndices").field("front_offset", &offset).field("iter", &rest).finish()
-    }
-}
-
-macro_rules! shown_as {
-    ($($type:ty $(where $parameter:ident)?: $text:literal,)*) => {$(
-        impl<$($parameter)?> Debug for $type {
+macro_rules! as_word {
+    ($($Type:ident<$parameter:ident>)*) => {$(
+        impl<$parameter> Debug for $Type<$parameter> {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                f.write_str($text)
+                f.write_str(crate::asserted_text!($Type))
             }
         }
     )*};
 }
 
-shown_as! {
-    str::Lines<'_>: "Lines { .. }",
-    str::Split<'_, P> where P: "Split { .. }",
-    str::SplitAsciiWhitespace<'_>: "SplitAsciiWhitespace { .. }",
-    str::SplitWhitespace<'_>: "SplitWhitespace { .. }",
-}
+as_word! { Empty<T> FromFn<F> Pending<T> PollFn<F> }
 
-// ---- Errors
-
-shown_as! {
-    CharTryFromError: "CharTryFromError(())",
-    FromUtf16Error: "FromUtf16Error { kind: LoneSurrogate }",
-    ParseBoolError: "ParseBoolError",
-    TryFromCharError: "TryFromCharError(())",
-}
-
-macro_rules! messages {
-    ($($type:ty: $message:literal,)*) => {$(
-        impl Display for $type {
-            ghost shows = { λ _. Some specs.fmt.message };
-
+/// These show no fields.
+macro_rules! by_name {
+    ($([$($parameters:tt)*] $type:ty: $name:literal,)*) => {$(
+        impl<$($parameters)*> Debug for $type {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                f.pad_message($message)
+                f.debug_struct($name).finish_non_exhaustive()
             }
         }
     )*};
 }
 
-messages! {
-    CharTryFromError: "converted integer out of range for `char`",
-    FromUtf16Error: "invalid utf-16: lone surrogate found",
-    ParseBoolError: "provided string was not `true` or `false`",
-    TryFromCharError: "unicode code point out of range",
-}
+by_name! {
+    [] Context<'_>: "Context",
+    [] DefaultHasher: "DefaultHasher",
+    [] Waker: "Waker",
+    [T] UnsafeCell<T>: "UnsafeCell",
+    [F] RepeatWith<F>: "RepeatWith",
 
-impl Debug for DecodeUtf16Error {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.debug_struct("DecodeUtf16Error").field("code", &self.unpaired_surrogate()).finish()
-    }
-}
+    [T: Debug, P] slice::ChunkByMut<'_, T, P>: "ChunkByMut",
+    [T: Debug] slice::ChunksExactMut<'_, T>: "ChunksExactMut",
+    [T: Debug] slice::ChunksMut<'_, T>: "ChunksMut",
+    [K: Debug, V: Debug] slice::PairsMut<'_, K, V>: "PairsMut",
+    [T: Debug] slice::RChunksExactMut<'_, T>: "RChunksExactMut",
+    [T: Debug] slice::RChunksMut<'_, T>: "RChunksMut",
+    [T: Debug, P] slice::SplitInclusiveMut<'_, T, P>: "SplitInclusiveMut",
+    [T: Debug, P] slice::SplitMut<'_, T, P>: "SplitMut",
+    [T: Debug, P] slice::SplitN<'_, T, P>: "SplitN",
+    [T: Debug, P] slice::SplitNMut<'_, T, P>: "SplitNMut",
 
-impl Display for DecodeUtf16Error {
-    ghost shows = { λ _. Some specs.fmt.message };
+    [] ascii::EscapeAscii<'_>: "EscapeAscii",
+    [] ascii::EscapeDefault: "EscapeDefault",
+    [] char::CaseMapping: "CaseMapping",
+    [] char::Escape: "Escape",
+    [] str::EncodeUtf16<'_>: "EncodeUtf16",
+    [] str::Escapes<'_>: "Escapes",
+    [P] str::MatchIndices<'_, P>: "MatchIndices",
+    [P] str::Matches<'_, P>: "Matches",
+    [P] str::RMatchIndices<'_, P>: "RMatchIndices",
+    [P] str::RMatches<'_, P>: "RMatches",
+    [P] str::RSplit<'_, P>: "RSplit",
+    [P] str::RSplitN<'_, P>: "RSplitN",
+    [P] str::RSplitTerminator<'_, P>: "RSplitTerminator",
+    [P] str::SplitInclusive<'_, P>: "SplitInclusive",
+    [P] str::SplitN<'_, P>: "SplitN",
+    [P] str::SplitTerminator<'_, P>: "SplitTerminator",
+    [] str::Utf8Chunks<'_>: "Utf8Chunks",
 
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        crate::write!(f, "unpaired surrogate found: {:x}", self.unpaired_surrogate())
-    }
-}
+    [T: Debug, F] vec::ExtractIf<'_, T, F>: "ExtractIf",
+    [T: Debug, I: Debug] vec::Splicing<'_, T, I>: "Splice",
+    [K: Debug, V, I: Iterator<Item = (K, V)>] halves::Firsts<I>: "IntoKeys",
+    [K, V: Debug, I: Iterator<Item = (K, V)>] halves::Seconds<I>: "IntoValues",
+    [K: Debug, V: Debug] btree_map::IntoIter<K, V>: "IntoIter",
+    [K: Debug, V: Debug] btree_map::IterMut<'_, K, V>: "IterMut",
+    [K: Debug, V: Debug] btree_map::RangeMut<'_, K, V>: "RangeMut",
+    [K, V: Debug] btree_map::ValuesMut<'_, K, V>: "ValuesMut",
+    [K: Ord + Debug, V: Debug, R: RangeBounds<K>, F] btree_map::ExtractIf<'_, K, V, R, F>: "ExtractIf",
+    [K: Ord + Debug, R: RangeBounds<K>, F] btree_set::ExtractIf<'_, K, R, F>: "ExtractIf",
+    [K: Debug] btree_set::IntoIter<K>: "IntoIter",
+    [K: Hash + Debug, V: Debug, F, S: BuildHasher] hash_map::ExtractIf<'_, K, V, F, S>: "ExtractIf",
+    [K: Hash + Debug, F, S: BuildHasher] hash_set::ExtractIf<'_, K, F, S>: "ExtractIf",
+    [K: Debug, V: Debug, F] loose::ExtractIf<'_, K, V, F>: "ExtractIf",
+    [K: Debug, R, F] loose::OrderedSetExtractIf<'_, K, R, F>: "ExtractIf",
+    [K: Debug, F] loose::SetExtractIf<'_, K, F>: "ExtractIf",
+    [K: Debug, V: Debug, R, F] loose::btree_map::ExtractIf<'_, K, V, R, F>: "ExtractIf",
+    [K: Debug, V: Debug] hash_map::IntoIter<K, V>: "IntoIter",
+    [K: Debug, V: Debug] hash_map::IterMut<'_, K, V>: "IterMut",
+    [K, V: Debug] hash_map::ValuesMut<'_, K, V>: "ValuesMut",
+    [T: Debug, F] linked_list::ExtractIf<'_, T, F>: "ExtractIf",
+    [T: Debug] linked_list::IterMut<'_, T>: "IterMut",
 
-#[derive(Clone, Copy, Debug)]
-enum CharErrorKind {
-    EmptyString,
-    TooManyChars,
-}
-
-impl Debug for ParseCharError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        let kind = if self.was_empty() { CharErrorKind::EmptyString } else { CharErrorKind::TooManyChars };
-        f.debug_struct("ParseCharError").field("kind", &kind).finish()
-    }
-}
-
-impl Display for ParseCharError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        let is_empty = self.was_empty();
-        f.pad_message(if is_empty { "cannot parse char from empty string" } else { "too many characters in string" })
-    }
+    [] env::Args: "Args",
+    [] env::ArgsOs: "ArgsOs",
+    [] env::SplitPaths<'_>: "SplitPaths",
+    [] env::Vars: "Vars",
+    [] env::VarsOs: "VarsOs",
+    [] net::Incoming<'_>: "Incoming",
 }

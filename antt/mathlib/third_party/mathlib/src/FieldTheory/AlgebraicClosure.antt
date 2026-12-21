@@ -1,505 +1,582 @@
--- Copyright (c) 2024 Jiedong Jiang. All rights reserved.
+-- Copyright (c) 2023 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Junyan Xu, Jiedong Jiang
+-- Authors: Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Relative Algebraic Closure
+-- # Ax-Grothendieck
 --
--- In this file we construct the relative algebraic closure of a field extension.
+-- This file proves that if `K` is an algebraically closed field,
+-- then any injective polynomial map `K ^ n → K ^ n` is also surjective.
 --
--- ## Main Definitions
+-- ## Main results
 --
--- - `algebraic_closure F E` is the relative algebraic closure (i.e. the maximal algebraic
---   subextension) of the field extension E / F, which is defined to be the integral closure of `F`
---   in `E`.
+-- * `ax_grothendieck_zero_locus`: If `K` is algebraically closed, `ι` is a finite type, and
+--   `S : Set (ι → K)` is the `MvPolynomial.zero_locus` of some ideal of `MvPolynomial ι K`, then
+--   any injective polynomial map `S → S` is also surjective on `S`.
+-- * `ax_grothendieck_univ`: Any injective polynomial map `K ^ n → K ^ n` is also surjective if `K`
+--   is an algebraically closed field.
+-- * `ax_grothendieck_of_Definable`: Any injective polynomial map `S → S` is also surjective on `S`
+--   if `K` is an algebraically closed field and `S` is a definable subset of K^n.
+-- * `ax_grothendieck_of_locally_Finite`: any injective polynomial map `R ^ n → R ^ n` is also
+--   surjective whenever `R` is an algebraic extension of a finite field.
+--
+-- ## References
+--
+-- The first-order theory of algebraically closed fields, along with the Lefschetz Principle and the
+-- Ax-Grothendieck Theorem were first formalized in Lean 3 by Joseph Hua
+-- [here](https://github.com/Jlh18/ModelTheoryInLean8) with the master's thesis
+-- [here](https://github.com/Jlh18/ModelTheory8Report)
 
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
-from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe, ◌→ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Hom.IsScalarTower
-from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
-use mathlib.Algebra.Field.Defs.DivisionRing
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid
-from mathlib.Algebra.GroupWithZero.Divisibility use ne-zero_of_dvd-ne-zero
-use mathlib.Algebra.Module.Torsion.Field.DivisionSemiring
-from mathlib.Algebra.Polynomial.Basic use ◌[X]
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_ring, NonAssocCommRing-to_non_assoc_ring,
-    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-no_zero_divisors
-use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
+from mathlib.Algebra.CharP.Defs use ring_char, ring_char-char_p
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.Field.ZMod use ZMod-field
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
+from mathlib.Basic.Finite.Prod use Finite-has_prod, Pi-finite
+from mathlib.Basic.Finite.Sigma use Finite-has_sigma
+from mathlib.Basic.Finite.Sum use Finite-has_sum
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Fact
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.FieldTheory as Up
-from mathlib.FieldTheory.IntermediateField.Basic use IntermediateField
-from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed, IsAlgClosure
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosure
-from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly-AlgHom-eq, minpoly-ne-zero_iff, minpoly-ne-zero_iffᵖ
-from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd
-from mathlib.FieldTheory.Normal.Closure use normal_closure-le_iff
-from mathlib.Instances.Parts.CommutativeAlgebra use
-    algebras, basics, commutative_algebra, domains, fields, orders, polynomials, sets, subalgebras
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Fintype.Card.Finite
+from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
+use mathlib.Data.Nat.Prime.Defs.Nat
+from mathlib.Data.Nat.PrimeFin use Nat-Primes-infinite
+use mathlib.Data.Set.Function.SurjOn
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
+    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-char_p, AlgebraicClosure-coded,
+    AlgebraicClosure-field, AlgebraicClosure-inhabited, AlgebraicClosure-is_alg_closed,
+    AlgebraicClosure-is_algebraic
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Parts.Ring use
+    coded_types, domains, fields, finiteness, fins, finsets, finsupps, linear_ordered_monoids,
+    monoid_algebras, naturals, orders, sets, subalgebras, zmods
+from mathlib.ModelTheory.Algebra.Field.IsAlgClosed use FirstOrder-Field-model_acf
+from mathlib.ModelTheory.Algebra.Ring.Basic use FirstOrder-Ring-CompatibleRing-to_structure
+from mathlib.ModelTheory.Syntax use FirstOrder-Language-BoundedFormula-has_min
+from mathlib.ModelTheory.Syntax.FirstOrder.Language use
+    BoundedFormula as FirstOrder-Language-BoundedFormula
+from mathlib.Prelude.Algebra use
+    AddSubmonoidClass-to_add_comm_monoid, Algebra, Algebra-id, Algebra-to_module, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_ring, Field, Field-to_comm_ring,
+    Finsupp-add_monoid, Finsupp-add_zero_class, Ideal, IsDomain-to_no_zero_divisors, NeZero-of_gt',
+    NegZeroClass-to_neg, Ring-to_add_comm_group, RingHom-coded, RingHom-fun_like-coe,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, eqv, iff_by, in_all, in_and, in_eq, in_ex, in_refl, obtain, out_eq, out_ex,
-    refl, subst, ∃ᵖ, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    #', Coded, El, El-mere, Fin, Subtype, ap, fun_ext, fun_ext⁻, in_all, nonempty_elim, obtain,
+    or_elim, or_inl, refl, subst, suc, sym, zero, ℕ, ∀ᵖ, ∃, ∥∥₁_map, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌,
+    ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⊓◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    Nat-preorder, OrderBot-to_bot, OrderTop-to_top, Set, WithBot-coded, WithBot-preorder,
-    bot_unique, ge_of_eq, le_antisymm, ne_of_gt, top_unique, ⊤, ⊥ₒ
-from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
-from mathlib.RingTheory.IntegralClosure.Algebra.Basic use integral_closure
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral, IsIntegralᵖ
+    Empty-coded, Empty-is_empty, Equiv-equiv_like-coe, Finite, Finset, InjOn, Injective, MapsTo,
+    Pi-unique_of_is_empty, Set, Sigma, Subtype-finite, SurjOn, SurjOnᵖ, Surjective, classical_eq,
+    id, set_of, ⊥ₒ, if◌then◌else◌, ◌→₀◌, ◌∘◌, ◌⊆ᵖ◌
+from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-is_integral
+use mathlib.RingTheory.Finiteness.Defs.Ideal
+from mathlib.RingTheory.FreeCommRing use FreeCommRing-coded
 from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic use
-    integral_closure-algebra_is_integral, integral_closure-is_integral_closure
-from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
+    Subtype-finite_mem_subalgebra_adjoin
+use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
+from mathlib.RingTheory.Polynomial.Basic use MvPolynomial-is_noetherian_ring
+from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
 use std.Logic.Iff
-pub mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use apply_symm_apply, symm, trans
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use of_injective_field
-  pub from mathlib.RingTheory.Algebraic.Basic.AlgEquiv use is_algebraic
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use to_alg_hom
-mod AlgHom where
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
-
 mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, subset-adjoin
   pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use forall_congr_left, symm
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_assoc
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image_of_mem
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union_left, mem-union_right
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
 
-  pub mod IsAlgebraic where
-    pub from mathlib.FieldTheory.IntermediateField.Algebraic.Algebra.IsAlgebraic use
-        to_intermediate_field
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic, mk
-    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use is_integral
+mod FirstOrder where
+  pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
+      Formula as Language-Formula, Sentence as Language-Sentence, Term as Language-Term
 
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsIntegral use is_algebraic
+  pub mod Field where
+    pub from mathlib.ModelTheory.Algebra.Field.IsAlgClosed.FirstOrder.Field use
+        acf-IsComplete, acf-zero_realize_iff_Infinite-acf-Prime_realize
 
-mod Field where
-  pub from mathlib.Algebra.Field.Basic.Field use is_domain
-  pub from mathlib.Algebra.Field.Defs.Field use to_division_ring
+  pub mod Language where
+    pub from mathlib.ModelTheory.Algebra.Ring.Basic.FirstOrder.Language use ring
 
-pub mod IntermediateField where
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, adjoin-le_iff, mem-bot, mem-top
-  pub from mathlib.FieldTheory.IntermediateField.Algebraic.IntermediateField use IsAlgebraic-iff
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      aeval-coe, algebra', algebra_subtype_mem, equiv_of_eq, ext, intermediate_field_map,
-      is_scalar_tower_mid', map-le_iff_le-comap, to_field
-  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IntermediateField use
-      eq-bot_of_IsAlgClosed_of_IsAlgebraic
-  pub from mathlib.FieldTheory.Normal.Closure.IntermediateField use
-      le-normal_closure, normal_closure
-  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.IntermediateField use
-      Splits-of_Splits
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_subtype_mem-cast, comap, map, restrict_scalars
+    pub mod BoundedFormula where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use
+          realize-bd_equal, realize-subst
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.BoundedFormula use i_inf, subst
 
-pub mod IsAlgClosed where
-  pub from mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed use
-      exists_aeval-eq-zero, of_exists_root
+      pub mod Realize where
+        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula.Realize use
+            i_alls, i_inf, inf
 
-mod IsAlgebraic where
-  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use of_mem-root_set, tower_top
-  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold, «unfold»
-  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use iff_IsIntegral
+    pub mod Formula where
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Formula use
+          i_alls, i_exs, imp, relabel
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realizeᵖ
 
-mod IsIntegral where
-  pub from mathlib.RingTheory.Algebraic.Integral.IsIntegral use is_algebraic
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use tower_top
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use trans
+      pub mod Realize where
+        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula.Realize use
+            i_alls, i_exs, imp, relabel
 
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use degree-pos_of_Irreducible
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-algebra_map-eq-zero_iff
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval₂_ring_hom'
+    pub mod Sentence where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realize
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realizeᵖ
 
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use ne-zero
+    pub mod Term where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use
+          realize-relabel, realize-var
+      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Term use bd_equal, relabel
 
-mod RingHom where
-  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
-      cast_of_class_subsemiring
-  unfoldable pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom use IsIntegralElemᵖ
+    pub mod Theory where
+      pub from mathlib.ModelTheory.Algebra.Field.IsAlgClosed.FirstOrder.Language.Theory use acf
+      pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use
+          ModelsBoundedFormula
+
+      pub mod IsComplete where
+        pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory.IsComplete use
+            Realize-Sentence_iff
+
+  pub mod Ring where
+    pub from mathlib.ModelTheory.Algebra.Ring.Basic.FirstOrder.Ring use
+        CompatibleRing, compatible_ring_of_ring
+    pub from mathlib.ModelTheory.Algebra.Ring.Definability.FirstOrder.Ring use
+        MvPolynomial-zero_locus-Definable
+    pub from mathlib.ModelTheory.Algebra.Ring.FreeCommRing.FirstOrder.Ring use
+        realize-term_of_free_comm_ring, term_of_free_comm_ring
+    pub from mathlib.RingTheory.MvPolynomial.FreeCommRing.FirstOrder.Ring use
+        generic_poly_map, lift-generic_poly_map, mv_polynomial_support_le_equiv
+
+mod InjOn where
+  pub from mathlib.Data.Set.Function.InjOn use univ
+  pub from mathlib.Data.Set.Operations.InjOn use fold, «unfold»
+
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use univ
+  pub from mathlib.Data.Set.Operations.MapsTo use fold, «unfold»
+
+mod Module where
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Cardinality.Module.Finite use of_Finite
+
+mod MvPolynomial where
+  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use support
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use eval, eval-mem
+  pub from mathlib.RingTheory.Nullstellensatz.MvPolynomial use zero_locus, zero_locus-bot
 
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, wrap
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
+  pub from mathlib.Data.Set.Operations.Set use mem-image, preimage
+  pub from mathlib.ModelTheory.Definability.Set use Definable
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
 
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use to_ring
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use comap, map
+  pub mod Definable where
+    pub from mathlib.ModelTheory.Definability.Set.Definable use
+        iff_exists_formula_sum, iff_finitely_Definable
 
-  pub mod IsAlgebraic where
-    unfoldable pub from mathlib.FieldTheory.IntermediateField.Algebraic.Subalgebra.IsAlgebraic use
-        to_intermediate_field
+  pub mod Infinite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use univ
 
-mod Subsemiring where
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use comap, map
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy, of_class, subtype
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use refl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod Transcendental where
-  pub from mathlib.RingTheory.Algebraic.Integral.Transcendental use extend_scalars
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use has_bot
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
 
--- The *relative algebraic closure* of a field `F` in a field extension `E`,
--- also called the *maximal algebraic subextension* of E / F,
--- is defined to be the subalgebra `integral_closure F E`
--- upgraded to an intermediate field (since `F` and `E` are both fields).
--- This is exactly the intermediate field of E / F consisting of all integral/algebraic elements.
-unfoldable pub algebraic_closure {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄
-    → IntermediateField F E
-algebraic_closure F E =
-    Algebra.IsAlgebraic.to_intermediate_field (integral_closure F E)
-      ⦃algKL' = Algebra.IsIntegral.is_algebraic⦄
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map
 
-mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ where
-  pub algebraic_closure-to_subalgebra : (algebraic_closure F E).to_subalgebra ≡ integral_closure F E
-  unfolding Subalgebra.IsAlgebraic.to_intermediate_field algebraic_closure integral_closure
-  algebraic_closure-to_subalgebra = refl
+-- Any injective polynomial map over an algebraic extension of a finite field is surjective.
+pub ax_grothendieck_of_locally_Finite {ℓ κ μ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {R : Type μ} ⦃cR : Coded R⦄
+    ⦃fK : Field K⦄ ⦃finK : Finite K⦄ ⦃rR : CommRing R⦄ ⦃finι : Finite ι⦄ ⦃algKR : Algebra K R⦄
+    ⦃algKR' : Algebra.IsAlgebraic K R⦄ (ps : ι → MvPolynomial ι R) (S : Set (ι → R))
+    (hm : MapsTo (λ v i. ⟦ MvPolynomial.eval v ⟧ (ps i)) S S)
+    (hinj : InjOn {β = ι → R} (λ v i. ⟦ MvPolynomial.eval v ⟧ (ps i)) S)
+    → SurjOn (λ v i. ⟦ MvPolynomial.eval v ⟧ (ps i)) S S
+unfolding Set SurjOnᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+ax_grothendieck_of_locally_Finite {ι} {K} {R} ps S hm hinj = Set.Subset.fold λ v hvS.
+    nonempty_elim (Nonempty.fintype ι) λ ft.
+      let instance ift = ft in
+      let instance d = classical_eq {α = R} in
+      let sL : Finset R =
+        Finset.bi_union Finset.univ
+          λ i. Finset.image (λ x. ⟦ (ps i).coeff ⟧ x) (MvPolynomial.support (ps i)) in
+      let sR : Finset R = Finset.image v Finset.univ in
+      let sfin : Finset R = sL ∪ sR in
+      let A : Subalgebra K R = Algebra.adjoin K ⟦ sfin ⟧ in
+      let mem_a : (x : R) → x ∈ sfin → x ∈ A = λ x h.
+        (SetLike.mem-coe).0 (Set.Subset.unfold Algebra.subset-adjoin x ((Finset.mem-coe).1 h)) in
+      let hv : (i : ι) → v i ∈ A = λ j.
+        mem_a (v j) (Finset.mem-union_right sL (Finset.mem-image_of_mem v (Finset.mem-univ j))) in
+      let hs₁ : (i : ι) (k : ι →₀ ℕ) → k ∈ MvPolynomial.support (ps i) → ⟦ (ps i).coeff ⟧ k ∈ A =
+        λ i k hk. mem_a _ (
+          Finset.mem-union_left sR (
+            Finset.mem-bi_union.1 (
+              ∣ (i, (Finset.mem-univ i,
+                Finset.mem-image_of_mem (λ x. ⟦ (ps i).coeff ⟧ x) hk)) ∣₁))) in
+      let instance finA = Module.Finite.of_Finite K {M = ↥ A} in
+      let S' : Set (ι → ↥ A) = Set.preimage (λ w i. (w i).0) S in
+      let res : ↥ S' → ↥ S' = λ x.
+        (λ i. (⟦ MvPolynomial.eval (λ j. (x.0 j).0) ⟧ (ps i),
+            MvPolynomial.eval-mem (hs₁ i) λ j. (x.0 j).1),
+          MapsTo.unfold hm _ x.1) in
+      let hsurj : Surjective res = Finite.Injective-iff_Surjective.0 (
+        Injective.fold λ x y hxy. Subtype.ext (
+          fun_ext λ i.
+            Subtype.ext (
+              fun_ext⁻ (InjOn.unfold hinj _ x.1 _ y.1 (fun_ext λ i. ap (λ z. (z.0 i).0) hxy))
+                i))) in
+      obtain (Surjective.unfold hsurj (λ i. (v i, hv i), hvS)) λ w hw.
+        (Set.mem-image _ _ _).1 (∣ (λ i. (w.0 i).0, (w.1, fun_ext λ i. ap (λ z. (z.0 i).0) hw)) ∣₁)
 
-  -- An element is contained in the algebraic closure of `F` in `E` if and only if
-  -- it is an integral element.
-  pub mem-algebraic_closure_iff' : {x : E} → x ∈ algebraic_closure F E ↔ IsIntegral F x
-  unfolding IsIntegralᵖ RingHom.IsIntegralElemᵖ Set.Unwrapᵖ SetLike.coe
-      Subalgebra.IsAlgebraic.to_intermediate_field algebraic_closure integral_closure ∃ᵖ ◌∈ᵖ◌
-  mem-algebraic_closure_iff' = Iff.rfl
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ where
+  -- The collection of first-order formulas corresponding to the Ax-Grothendieck theorem.
+  unfoldable pub generic_poly_map_surj_on_of_inj_on :
+      ⦃finι : Finite ι⦄ (φ : FirstOrder.Language-Formula FirstOrder.Language.ring (α ⊎ ι))
+      (mons : ι → Finset (ι →₀ ℕ))
+      → FirstOrder.Language-Sentence FirstOrder.Language.ring
+  generic_poly_map_surj_on_of_inj_on φ mons =
+      let S = Sigma λ (i : ι). ↥ (mons i) in
+      let Vars = α ⊎ S in
+      let F = FirstOrder.Language-Formula FirstOrder.Language.ring in
+      let formula₁ = F (S ⊎ Fin 2 × ι) in
+      let at₁ = Sum.inl-at {α = S ⊎ Fin 2 × ι} in
+      let p = λ (i : ι).
+        FirstOrder.Ring.term_of_free_comm_ring (FirstOrder.Ring.generic_poly_map mons i) in
+      let t = λ (k : Fin 2) (i : ι).
+        FirstOrder.Language.Term.relabel (at₁ ∘ Sum.map id λ i. (k, i)) (p i) in
+      let v : Fin 2
+          → ι
+          → FirstOrder.Language-Term FirstOrder.Language.ring ((S ⊎ Fin 2 × ι) ⊎ Fin 0) =
+        λ k i. FirstOrder.Language-Term.var (Sum.inl (Sum.inr (k, i))) in
+      let f = λ (l : ι → formula₁). FirstOrder.Language.BoundedFormula.i_inf l in
+      let f1 = f λ i. FirstOrder.Language.Term.bd_equal (t (#' 0) i) (t (#' 1) i) in
+      let f2 = f λ i. FirstOrder.Language.Term.bd_equal (v (#' 0) i) (v (#' 1) i) in
+      let f3 = f λ i. FirstOrder.Language.Term.bd_equal (t (#' 0) i) (v (#' 1) i) in
+      let symm₁ = Equiv.symm (Equiv.sum_assoc α S (Fin 2 × ι)) in
+      let r = λ (x : S ⊎ Fin 2 × ι). ⟦ symm₁ ⟧ (Sum.inr x) in
+      let R = λ (k : Fin 2).
+        FirstOrder.Language.Formula.relabel
+          (Sum.map {β' = Fin 2 × ι} (Sum.inl-at {β = S}) λ i. (k, i)) φ in
+      let Q = FirstOrder.Language.Formula.relabel (Sum.map (Sum.inl-at {β = S}) id) φ in
+      let inj_on = FirstOrder.Language.Formula.i_alls (Fin 2 × ι) (
+        FirstOrder-Language-BoundedFormula.imp (R (#' 0)) (
+          FirstOrder-Language-BoundedFormula.imp (R (#' 1))
+            (FirstOrder.Language.Formula.relabel r (FirstOrder.Language.Formula.imp f1 f2)))) in
+      let surj_on = FirstOrder.Language.Formula.i_alls ι (
+        FirstOrder.Language.Formula.imp Q (
+          FirstOrder.Language.Formula.i_exs ι (
+            FirstOrder.Language.Formula.relabel
+              (λ i.
+                Sum.elim (Sum.inl-at {α = Vars ⊎ ι} ∘ Sum.inl)
+                  (λ i. if i.0 ≡ᵖ #' 0 then Sum.inr i.1 else Sum.inl (Sum.inr i.1)) i)
+              (R (#' 0) ⊓ FirstOrder.Language.Formula.relabel r f3)))) in
+      let maps_to = FirstOrder.Language.Formula.i_alls ι (
+        FirstOrder.Language.Formula.imp Q (
+          FirstOrder.Language.BoundedFormula.subst φ (
+            Sum.elim (λ a. FirstOrder.Language-Term.var (Sum.inl (Sum.inl a)))
+              λ i.
+                FirstOrder.Language.Term.relabel
+                  (λ i. ⟦ Equiv.symm (Equiv.sum_assoc α S ι) ⟧ (Sum.inr i)) (p i)))) in
+      FirstOrder.Language.Formula.i_alls Vars (
+        FirstOrder.Language.Formula.relabel Sum.inr (
+          FirstOrder.Language.Formula.imp maps_to (FirstOrder.Language.Formula.imp inj_on surj_on)))
 
-  -- An element is contained in the algebraic closure of `F` in `E` if and only if
-  -- it is an algebraic element.
-  pub mem-algebraic_closure_iff : {x : E} → x ∈ algebraic_closure F E ↔ IsAlgebraic F x
-  mem-algebraic_closure_iff =
-      Iff.trans mem-algebraic_closure_iff' (Iff.symm IsAlgebraic.iff_IsIntegral)
-
-mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-    (i : E →ₐ⟨ F ⟩ K) where
-  -- If `i` is an `F`-algebra homomorphism from `E` to `K`, then `i x` is contained in
-  -- `algebraic_closure F K` if and only if `x` is contained in `algebraic_closure F E`.
-  pub map-mem-algebraic_closure_iff :
-      {x : E} → ⟦ i ⟧ x ∈ algebraic_closure F K ↔ x ∈ algebraic_closure F E
-  unfolding DFunLike.coe
-  map-mem-algebraic_closure_iff = simp mem-algebraic_closure_iff' (
-      rw (← minpoly-ne-zero_iffᵖ, minpoly-AlgHom-eq i (RingHom.injective i.to_ring_hom) _,
-          minpoly-ne-zero_iffᵖ)
-        Iff.rfl)
-
-  -- If `i` is an `F`-algebra homomorphism from `E` to `K`, then the preimage of
-  -- `algebraic_closure F K` under the map `i` is equal to `algebraic_closure F E`.
-  pub algebraic_closure-comap-eq_of_AlgHom :
-      IntermediateField.comap i (algebraic_closure F K) ≡ algebraic_closure F E
-  unfolding DFunLike.coe IntermediateField.comap RingHomClass.to_ring_hom Set SetLike.coe
-      Subalgebra.comap Subsemiring.comap ◌∈ᵖ◌
-  algebraic_closure-comap-eq_of_AlgHom =
-      IntermediateField.ext λ x. iff_by (eqv (map-mem-algebraic_closure_iff {x = x}))
-
-  -- If `i` is an `F`-algebra homomorphism from `E` to `K`, then the image of
-  -- `algebraic_closure F E` under the map `i` is contained in `algebraic_closure F K`.
-  pub algebraic_closure-map-le_of_AlgHom :
-      IntermediateField.map i (algebraic_closure F E) ≤ algebraic_closure F K
-  algebraic_closure-map-le_of_AlgHom =
-      IntermediateField.map-le_iff_le-comap.1 (ge_of_eq algebraic_closure-comap-eq_of_AlgHom)
-
--- If K / E / F is a field extension tower, such that K / E has no non-trivial algebraic
--- subextensions (this means that it is purely transcendental),
--- then the image of `algebraic_closure F E` in `K` is equal to `algebraic_closure F K`.
-pub algebraic_closure-map-eq_of_algebraic_closure-eq-bot {ℓ κ μ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-    ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄ (h : algebraic_closure E K ≡ ⊥ₒ)
-    → IntermediateField.map (IsScalarTower.to_alg_hom F E K) (algebraic_closure F E)
-      ≡ algebraic_closure F K
-unfolding DFunLike.coe IntermediateField.map IsScalarTower.to_alg_hom RingHomClass.to_ring_hom Set
-    Set.image Set.range SetLike.coe Subalgebra.map Subsemiring.map ◌∈ᵖ◌ ◌≤ᵖ◌
-algebraic_closure-map-eq_of_algebraic_closure-eq-bot F {E} {K} h =
-    le_antisymm (algebraic_closure-map-le_of_AlgHom (IsScalarTower.to_alg_hom F E K)) (
-      in_all₂ λ x hx.
-        obtain
-          (out_ex (
-            (IntermediateField.mem-bot {x = x}).0 (
-              rw (← h) (
-                mem-algebraic_closure_iff'.1 (IsIntegral.tower_top
-                  (mem-algebraic_closure_iff'.0 hx))))))
-          λ y h. rw (← out_eq h) (
-            in_ex y (
-              in_and
-                ((map-mem-algebraic_closure_iff (IsScalarTower.to_alg_hom F E K)).0
-                  (rw (← out_eq h) at hx))
-                in_refl)))
-
-mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-    (i : E ≃ₐ⟨ F ⟩ K) where
-  -- If `i` is an `F`-algebra isomorphism of `E` and `K`, then the image of `algebraic_closure F E`
-  -- under the map `i` is equal to `algebraic_closure F K`.
-  pub algebraic_closure-map-eq_of_AlgEquiv :
-      IntermediateField.map (AlgEquiv.to_alg_hom i) (algebraic_closure F E) ≡ algebraic_closure F K
-  unfolding AlgEquiv.to_alg_hom DFunLike.coe IntermediateField.map RingHomClass.to_ring_hom Set
-      Set.Unwrapᵖ Set.image SetLike.coe Subalgebra.map Subsemiring.map ◌∈ᵖ◌ ◌≤ᵖ◌
-  algebraic_closure-map-eq_of_AlgEquiv =
-      le_antisymm (algebraic_closure-map-le_of_AlgHom (AlgEquiv.to_alg_hom i)) (
-        dec (
-          in_all₂ λ x h. in_ex _ (
-            in_and
-              ((map-mem-algebraic_closure_iff (AlgEquiv.to_alg_hom (AlgEquiv.symm i))).1 (dec h))
-              (in_eq (AlgEquiv.apply_symm_apply i x)))))
-
-  -- If `E` and `K` are isomorphic as `F`-algebras, then `algebraic_closure F E` and
-  -- `algebraic_closure F K` are also isomorphic as `F`-algebras.
-  unfoldable pub algebraic_closure-alg_equiv_of_alg_equiv :
-      ↥ (algebraic_closure F E) ≃ₐ⟨ F ⟩ ↥ (algebraic_closure F K)
-  algebraic_closure-alg_equiv_of_alg_equiv =
-      AlgEquiv.trans (IntermediateField.intermediate_field_map i (algebraic_closure F E))
-        (IntermediateField.equiv_of_eq (in_eq algebraic_closure-map-eq_of_AlgEquiv))
-
-pub mod AlgEquiv where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ (i : E ≃ₐ⟨ F ⟩ K) where
-    unfoldable pub algebraic_closure :
-        ↥ (Up.AlgebraicClosure.algebraic_closure F E)
-        ≃ₐ⟨ F ⟩ ↥ (Up.AlgebraicClosure.algebraic_closure F K)
-    algebraic_closure = algebraic_closure-alg_equiv_of_alg_equiv i
-
--- The algebraic closure of `F` in `E` is algebraic over `F`.
-instance pub algebraic_closure-is_algebraic {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄
-    → Algebra.IsAlgebraic F (↥ (algebraic_closure F E))
-unfolding Set.Unwrapᵖ SetLike.coe Subalgebra.IsAlgebraic.to_intermediate_field algebraic_closure
-    integral_closure ◌∈ᵖ◌
-algebraic_closure-is_algebraic F ⦃cF⦄ E ⦃cE⦄ ⦃fF⦄ ⦃fE⦄ ⦃algFE⦄ = record {
-  is_algebraic' = λ x.
-      (IntermediateField.IsAlgebraic-iff
-          {S = algebraic_closure F ⦃cF = cF⦄ E ⦃cE = cE⦄ ⦃fF = fF⦄ ⦃fE = fE⦄ ⦃algFE = algFE⦄}
-          {x = x}).1
-        (IsIntegral.is_algebraic x.1);
-}
-
--- The algebraic closure of `F` in `E` is the integral closure of `F` in `E`.
-instance pub algebraic_closure-is_integral_closure {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄
-    → IsIntegralClosure (↥ (algebraic_closure F E)) F E
-unfolding SetLike.coe Subalgebra.IsAlgebraic.to_intermediate_field Subsemiring.of_class
-    algebraic_closure ◌∈ᵖ◌
-algebraic_closure-is_integral_closure F E = integral_closure-is_integral_closure F E
-
-pub mod Transcendental where
-  pub algebraic_closure {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {a : E} (ha : Transcendental F a)
-      → Transcendental (↥ (Up.AlgebraicClosure.algebraic_closure F E)) a
-  algebraic_closure {F} {E} ha =
-      Transcendental.extend_scalars _ ⦃algRS = _⦄
-        ⦃nzdS = SubsemiringClass.no_zero_divisors (Up.AlgebraicClosure.algebraic_closure F E)⦄ ha
-        ⦃algRS' = algebraic_closure-is_algebraic F E⦄
-
-mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ where
-  -- An intermediate field of E / F is contained in the algebraic closure of `F` in `E`
-  -- if all of its elements are algebraic over `F`.
-  pub le-algebraic_closure' :
-      {L : IntermediateField F E} (hs : (x : ↥ L) → IsAlgebraic F x) → L ≤ algebraic_closure F E
-  le-algebraic_closure' {L} hs = unfold ◌≤ᵖ◌ in enc go
+  pub Realize-generic_poly_map_surj_on_of_inj_on {μ} :
+      {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃rK : FirstOrder.Ring.CompatibleRing K⦄
+      ⦃finι : Finite ι⦄ (φ : FirstOrder.Language-Formula FirstOrder.Language.ring (α ⊎ ι))
+      (mons : ι → Finset (ι →₀ ℕ))
+      → FirstOrder.Language.Sentence.Realize K (generic_poly_map_surj_on_of_inj_on φ mons) ↔ (
+          (v : α → K)
+          (p : Subtype
+            λ (p : ι → MvPolynomial ι K). ∀ᵖ λ (i : ι). MvPolynomial.support (p i) ⊆ᵖ mons i)
+          → let f : (ι → K) → ι → K = λ v i. ⟦ MvPolynomial.eval v ⟧ (p.0 i) in
+            let S = set_of λ (x : ι → K). FirstOrder.Language.Formula.Realizeᵖ φ (Sum.elim v x) in
+            MapsTo f S S → InjOn f S → SurjOn f S S)
+  unfolding DFunLike.coe Equiv.sum_assoc FirstOrder.Language.Formula.Realizeᵖ
+      FirstOrder.Language.Sentence.Realizeᵖ Sum.elim Sum.map generic_poly_map_surj_on_of_inj_on
+      std.Logic.⊎_map
+  Realize-generic_poly_map_surj_on_of_inj_on {K} φ mons =
+      let instance d1 = classical_eq {α = ι} in
+      let instance d2 = classical_eq {α = K} in
+      Iff.trans FirstOrder.Language.BoundedFormula.Realize.i_alls
+        (λ H v.
+            (Equiv.forall_congr_left
+                (FirstOrder.Ring.mv_polynomial_support_le_equiv {R = K} mons)).1
+              λ b hm hi.
+                let H1 = FirstOrder.Language.Formula.Realize.relabel.0 (H (Sum.elim v b)) in
+                let hS =
+                  FirstOrder.Language.Formula.Realize.imp.0
+                    (FirstOrder.Language.Formula.Realize.imp.0 H1 (
+                      FirstOrder.Language.Formula.Realize.i_alls.1 λ x.
+                        FirstOrder.Language.Formula.Realize.imp.1 λ hx.
+                          FirstOrder.Language.BoundedFormula.realize-subst.1 (
+                            tφ
+                              (Sm (
+                                MapsTo.unfold hm x (
+                                  mS (
+                                    tφ (FirstOrder.Language.Formula.Realize.relabel.0 hx)
+                                      (λ a. refl) λ i. refl))))
+                              (λ a. sym (FirstOrder.Language.Term.realize-var _ _))
+                              λ i. sym (
+                                FirstOrder.Language.Term.realize-relabel
+                                ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                                ∙ FirstOrder.Ring.lift-generic_poly_map mons _ i))))
+                    (FirstOrder.Language.Formula.Realize.i_alls.1 λ xx.
+                      FirstOrder.Language.Formula.Realize.imp.1 λ h0.
+                        FirstOrder.Language.Formula.Realize.imp.1 λ h1.
+                          FirstOrder.Language.Formula.Realize.relabel.1 (
+                            FirstOrder.Language.Formula.Realize.imp.1 λ hf.
+                              FirstOrder.Language.BoundedFormula.Realize.i_inf.1 λ c.
+                                (FirstOrder.Language.BoundedFormula.realize-bd_equal _ _).1 (
+                                  FirstOrder.Language.Term.realize-var _ _
+                                  ∙ fun_ext⁻
+                                      (InjOn.unfold hi (λ j. xx (#' 0, j))
+                                        (mS (
+                                          tφ (FirstOrder.Language.Formula.Realize.relabel.0 h0)
+                                            (λ a. refl) λ i. refl))
+                                        (λ j. xx (#' 1, j))
+                                        (mS (
+                                          tφ (FirstOrder.Language.Formula.Realize.relabel.0 h1)
+                                            (λ a. refl) λ i. refl))
+                                        (fun_ext λ i.
+                                          sym (
+                                            FirstOrder.Language.Term.realize-relabel
+                                            ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                                            ∙ FirstOrder.Ring.lift-generic_poly_map mons _ i)
+                                          ∙ (FirstOrder.Language.BoundedFormula.realize-bd_equal _
+                                                _).0
+                                              (FirstOrder.Language.BoundedFormula.Realize.i_inf.0 hf
+                                                i)
+                                          ∙ FirstOrder.Language.Term.realize-relabel
+                                          ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                                          ∙ FirstOrder.Ring.lift-generic_poly_map mons _ i))
+                                      c
+                                  ∙ sym (FirstOrder.Language.Term.realize-var _ _)))) in
+                surj_i λ y hy.
+                  ∥∥₁_map
+                    (FirstOrder.Language.Formula.Realize.i_exs.0 (
+                      FirstOrder.Language.Formula.Realize.imp.0
+                        (FirstOrder.Language.Formula.Realize.i_alls.0 hS y)
+                        (FirstOrder.Language.Formula.Realize.relabel.1
+                          (tφ (Sm hy) (λ a. refl) λ i. refl))))
+                    λ (z, hz). (z,
+                      let a1 =
+                          FirstOrder.Language.BoundedFormula.Realize.inf.0
+                            (FirstOrder.Language.Formula.Realize.relabel.0 hz) in
+                        (mS (
+                            tφ (FirstOrder.Language.Formula.Realize.relabel.0 a1.0) (λ a. refl)
+                              λ i. refl),
+                          fun_ext λ c.
+                            sym (
+                              FirstOrder.Language.Term.realize-relabel
+                              ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                              ∙ FirstOrder.Ring.lift-generic_poly_map mons _ c)
+                            ∙ (FirstOrder.Language.BoundedFormula.realize-bd_equal _ _).0 (
+                                FirstOrder.Language.BoundedFormula.Realize.i_inf.0
+                                  (FirstOrder.Language.Formula.Realize.relabel.0 a1.1) c)
+                            ∙ FirstOrder.Language.Term.realize-var _ _)),
+          λ h w. FirstOrder.Language.Formula.Realize.relabel.1 (
+            FirstOrder.Language.Formula.Realize.imp.1 λ hM.
+              FirstOrder.Language.Formula.Realize.imp.1 λ hI.
+                let sj =
+                  h (λ a. w (Sum.inl a))
+                    (⟦ Equiv.symm (FirstOrder.Ring.mv_polynomial_support_le_equiv {R = K} mons) ⟧
+                      λ s. w (Sum.inr s))
+                    (MapsTo.fold λ x hx. mS (
+                      tφ
+                        (FirstOrder.Language.BoundedFormula.realize-subst.0 (
+                          FirstOrder.Language.Formula.Realize.imp.0
+                            (FirstOrder.Language.Formula.Realize.i_alls.0 hM x)
+                            (FirstOrder.Language.Formula.Realize.relabel.1
+                              (tφ (Sm hx) (λ a. refl) λ i. refl))))
+                        (λ a. FirstOrder.Language.Term.realize-var _ _)
+                        λ i.
+                          FirstOrder.Language.Term.realize-relabel
+                          ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                          ∙ FirstOrder.Ring.lift-generic_poly_map mons _ i))
+                    (InjOn.fold λ x1 h1 x2 h2 e.
+                      let K1 =
+                        FirstOrder.Language.Formula.Realize.i_alls.0 hI
+                          λ c. pick x1 x2 c.0.val c.1 in
+                      let H2 = FirstOrder.Language.Formula.Realize.relabel.0 (
+                        FirstOrder.Language.Formula.Realize.imp.0
+                          (FirstOrder.Language.Formula.Realize.imp.0 K1 (
+                            FirstOrder.Language.Formula.Realize.relabel.1
+                              (tφ (Sm h1) (λ a. refl) λ i. refl)))
+                          (FirstOrder.Language.Formula.Realize.relabel.1
+                            (tφ (Sm h2) (λ a. refl) λ i. refl))) in
+                      let H3 = FirstOrder.Language.Formula.Realize.imp.0 H2 (
+                        FirstOrder.Language.BoundedFormula.Realize.i_inf.1 λ c.
+                          (FirstOrder.Language.BoundedFormula.realize-bd_equal _ _).1 (
+                            FirstOrder.Language.Term.realize-relabel
+                            ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                            ∙ FirstOrder.Ring.lift-generic_poly_map mons _ c
+                            ∙ fun_ext⁻ e c
+                            ∙ sym (
+                                FirstOrder.Language.Term.realize-relabel
+                                ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                                ∙ FirstOrder.Ring.lift-generic_poly_map mons _ c))) in
+                      fun_ext λ c.
+                        sym (FirstOrder.Language.Term.realize-var _ _)
+                        ∙ (FirstOrder.Language.BoundedFormula.realize-bd_equal _ _).0
+                            (FirstOrder.Language.BoundedFormula.Realize.i_inf.0 H3 c)
+                        ∙ FirstOrder.Language.Term.realize-var _ _) in
+                FirstOrder.Language.Formula.Realize.i_alls.1 λ x.
+                  FirstOrder.Language.Formula.Realize.imp.1 λ hx.
+                    FirstOrder.Language.Formula.Realize.i_exs.1 (
+                      ∥∥₁_map
+                        (surj_e sj x (
+                          mS (
+                            tφ (FirstOrder.Language.Formula.Realize.relabel.0 hx) (λ a. refl)
+                              λ i. refl)))
+                        λ (y, (hy, fy)). (y,
+                          FirstOrder.Language.Formula.Realize.relabel.1 (
+                            FirstOrder.Language.BoundedFormula.Realize.inf.1
+                              (FirstOrder.Language.Formula.Realize.relabel.1
+                                  (tφ (Sm hy) (λ a. refl) λ i. refl),
+                                FirstOrder.Language.Formula.Realize.relabel.1 (
+                                  FirstOrder.Language.BoundedFormula.Realize.i_inf.1 λ c.
+                                    (FirstOrder.Language.BoundedFormula.realize-bd_equal _ _).1 (
+                                      FirstOrder.Language.Term.realize-relabel
+                                      ∙ FirstOrder.Ring.realize-term_of_free_comm_ring _ _
+                                      ∙ FirstOrder.Ring.lift-generic_poly_map mons _ c
+                                      ∙ fun_ext⁻ fy c
+                                      ∙ sym (FirstOrder.Language.Term.realize-var _ _)))))))))
     where
-      go : (x : E) → x ∈ L → x ∈ algebraic_closure F E
-      go x h = mem-algebraic_closure_iff.1 (IsAlgebraic.fold (
-            obtain (IsAlgebraic.unfold (hs (x, h)))
-              λ p (n, e). ∣ (p, (n, IntermediateField.aeval-coe L (x, h) p ∙ ap (λ y. y.0) e)) ∣₁))
+      pick : (ι → K) → (ι → K) → ℕ → ι → K
+      pick a b zero = a
+      pick a b (suc n) = b
 
-  -- An intermediate field of E / F is contained in the algebraic closure of `F` in `E`
-  -- if it is algebraic over `F`.
-  pub le-algebraic_closure :
-      (L : IntermediateField F E) ⦃algFE' : Algebra.IsAlgebraic F (↥ L)⦄ → L ≤ algebraic_closure F E
-  le-algebraic_closure L = le-algebraic_closure' (Algebra.IsAlgebraic.is_algebraic ⦃algRA = _⦄)
+      tφ : {V1 V2 : α ⊎ ι → K}
+          → El (FirstOrder.Language.Formula.Realizeᵖ φ V1)
+          → ((a : α) → V1 (Sum.inl a) ≡ V2 (Sum.inl a))
+          → ((i : ι) → V1 (Sum.inr i) ≡ V2 (Sum.inr i))
+          → El (FirstOrder.Language.Formula.Realizeᵖ φ V2)
+      tφ {V1} {V2} h l r =
+          subst (λ V. El (FirstOrder.Language.Formula.Realizeᵖ φ V))
+            (fun_ext λ z. elim z as (λ z. V1 z ≡ V2 z) [ Sum.inl a ↦ l a | Sum.inr i ↦ r i ]) h
 
-  -- An intermediate field of E / F is contained in the algebraic closure of `F` in `E`
-  -- if and only if it is algebraic over `F`.
-  pub le-algebraic_closure_iff :
-      (L : IntermediateField F E) → L ≤ algebraic_closure F E ↔ Algebra.IsAlgebraic F (↥ L)
-  unfolding DFunLike.coe IntermediateField.algebra_subtype_mem-cast
-      RingHom.cast_of_class_subsemiring Subsemiring.subtype
-  le-algebraic_closure_iff L =
-      (λ h. Algebra.IsAlgebraic.mk ⦃rA = _⦄ ⦃algRA = _⦄ λ x.
-          let m : x.0 ∈ algebraic_closure F E = unfold ◌≤ᵖ◌ in h ⬝ x.0 ⬝ x.1 in
-          obtain (IsAlgebraic.unfold (mem-algebraic_closure_iff.0 m)) λ p (n, e).
-            IsAlgebraic.fold
-              ⦃rA = DivisionRing-to_ring
-                ⦃i = Field.to_division_ring ⦃i = IntermediateField.to_field L⦄⦄⦄
-              ⦃algRA = _⦄
-              (∣ (p, (n,
-                (Polynomial.aeval-algebra_map-eq-zero_iff E ⦃sA = _⦄ ⦃algRA = _⦄
-                    ⦃algAB = IntermediateField.algebra_subtype_mem L⦄
-                    ⦃stR = IntermediateField.is_scalar_tower_mid' L⦄
-                    ⦃domA = Field.is_domain ⦃fK = IntermediateField.to_field L⦄⦄
-                    ⦃tfAB = DivisionSemiring.to_module_is_torsion_free
-                      ⦃s𝕜 = DivisionRing.to_division_semiring
-                        ⦃rK = Field.to_division_ring ⦃i = IntermediateField.to_field L⦄⦄⦄
-                      ⦃mod𝕜M = _⦄⦄
-                    x p).0
-                  e)) ∣₁),
-        λ a. le-algebraic_closure L ⦃algFE' = a⦄)
+      mS : {v : α → K} {x : ι → K}
+          → El (FirstOrder.Language.Formula.Realizeᵖ φ (Sum.elim v x))
+          → x ∈ set_of λ (y : ι → K). FirstOrder.Language.Formula.Realizeᵖ φ (Sum.elim v y)
+      mS h = unfold Set ◌∈ᵖ◌ in h
 
-  -- The algebraic closure in `E` of the algebraic closure of `F` in `E` is equal to itself.
-  pub algebraic_closure-algebraic_closure-eq-bot :
-      algebraic_closure (↥ (algebraic_closure F E)) E ≡ ⊥ₒ
-  unfolding DFunLike.coe IntermediateField.algebra_subtype_mem-cast
-      RingHom.cast_of_class_subsemiring Set.Unwrapᵖ Set.range Set.wrap
-      Subalgebra.IsAlgebraic.to_intermediate_field Subsemiring.subtype algebraic_closure
-      integral_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  algebraic_closure-algebraic_closure-eq-bot =
-      let A = algebraic_closure F E in
-      let K = IntermediateField.to_field A in
-      let l = IntermediateField.algebra_subtype_mem A in
-      bot_unique (
-        in_all₂ λ x h. (IntermediateField.mem-bot ⦃fF = K⦄ ⦃algFE = l⦄ {x = x}).1 (
-          in_ex (x,
-              IsIntegral.trans ⦃rA = _⦄ ⦃algAB = _⦄ ⦃algRA = IntermediateField.algebra' A⦄
-                ⦃stR = IntermediateField.is_scalar_tower_mid' A⦄
-                ⦃intRA = Algebra.IsAlgebraic.is_integral ⦃rA = _⦄ ⦃algKA = _⦄
-                  ⦃algKA' = algebraic_closure-is_algebraic F E⦄⦄
-                x ((mem-algebraic_closure_iff' ⦃fF = K⦄ ⦃algFE = l⦄ {x = x}).0 h))
-            in_refl))
+      Sm : {v : α → K} {x : ι → K}
+          → x ∈ set_of (λ (y : ι → K). FirstOrder.Language.Formula.Realizeᵖ φ (Sum.elim v y))
+          → El (FirstOrder.Language.Formula.Realizeᵖ φ (Sum.elim v x))
+      Sm h = unfold Set ◌∈ᵖ◌ in h
 
-  -- The normal closure in E/F of the algebraic closure of `F` in `E` is equal to itself.
-  pub algebraic_closure-normal_closure-eq_self :
-      IntermediateField.normal_closure F (↥ (algebraic_closure F E)) E ≡ algebraic_closure F E
-  unfolding AlgHom.field_range SetLike.coe ◌∈ᵖ◌
-  algebraic_closure-normal_closure-eq_self =
-      let A = algebraic_closure F E in
-      let l = IntermediateField.to_field A in
-      let l' = IntermediateField.algebra' A in
-      le_antisymm
-        ((normal_closure-le_iff ⦃fK = l⦄ ⦃algFK = l'⦄).1 λ i.
-          le-algebraic_closure (AlgHom.field_range ⦃fL = l⦄ ⦃algKL = _⦄ i)
-            ⦃algFE' = AlgEquiv.is_algebraic ⦃rA = _⦄ ⦃algRA = _⦄
-              ⦃rB = Subalgebra.to_ring (AlgHom.range ⦃sA = _⦄ ⦃algRA = _⦄ i)⦄ ⦃algRB = _⦄
-              (AlgEquiv.of_injective_field ⦃rE = Field.to_division_ring ⦃i = l⦄⦄ ⦃algRE = _⦄ i)
-              ⦃algRA' = algebraic_closure-is_algebraic F E⦄⦄)
-        (IntermediateField.le-normal_closure A)
+      surj_e : {f : (ι → K) → ι → K} {S : Set (ι → K)}
+          → El (SurjOnᵖ f S S)
+          → (x : ι → K) → x ∈ S
+          → ∃ λ (y : ι → K). y ∈ S × f y ≡ x
+      surj_e {f} {S} h x hx =
+          (Set.mem-image f S x).0 unfold SurjOnᵖ ◌≤ᵖ◌ in Set.Subset.unfold h x hx
 
-pub mod IsAlgClosed where
-  -- If E / F is a field extension and `E` is algebraically closed, then the algebraic closure
-  -- of `F` in `E` is equal to `F` if and only if `F` is algebraically closed.
-  pub algebraic_closure-eq-bot_iff {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃acE : IsAlgClosed E⦄
-      → algebraic_closure F E ≡ ⊥ₒ ↔ IsAlgClosed F
-  unfolding AlgHom.range Algebra.of_id DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv
-      Polynomial.eval Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom' RingHom.range_s
-      RingHomClass.to_ring_hom Set Set.range SetLike.coe Subsemiring.copy ◌∈ᵖ◌
-  algebraic_closure-eq-bot_iff F E =
-      (λ h. of_exists_root F λ p m i.
-          obtain (exists_aeval-eq-zero E p (ne_of_gt (Polynomial.degree-pos_of_Irreducible i)))
-            λ x hx.
-              obtain
-                (out_ex (
-                  subst (λ S. x ∈ S) h
-                    (mem-algebraic_closure_iff'.1 (minpoly-ne-zero_iff.0 (
-                        ne-zero_of_dvd-ne-zero (Polynomial.Monic.ne-zero m)
-                          (minpoly-dvd F x hx))))))
-                λ y e. ∣ (y,
-                  simp (Polynomial.aeval-algebra_map-eq-zero_iff E _) at
-                    (rw (← out_eq e) at hx)) ∣₁,
-        λ c.
-          IntermediateField.eq-bot_of_IsAlgClosed_of_IsAlgebraic ⦃ack = c⦄ (algebraic_closure F E))
+      surj_i : {f : (ι → K) → ι → K} {S : Set (ι → K)}
+          → ((x : ι → K) → x ∈ S → ∃ λ (y : ι → K). y ∈ S × f y ≡ x)
+          → El (SurjOnᵖ f S S)
+      surj_i {f} {S} g =
+          unfold SurjOnᵖ ◌≤ᵖ◌ in Set.Subset.fold λ x hx. (Set.mem-image f S x).1 (g x hx)
 
-pub mod IntermediateField where
-  -- F(S) / F is an algebraic extension if and only if all elements of `S` are
-  -- algebraic elements.
-  pub IsAlgebraic-adjoin_iff_IsAlgebraic {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {S : Set E}
-      → Algebra.IsAlgebraic F (↥ (adjoin F S)) ↔ ((x : E) → x ∈ S → IsAlgebraic F x)
+  pub acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime :
+      ⦃finι : Finite ι⦄ {p : ℕ} (hp : Nat.Prime p)
+      (φ : FirstOrder.Language-Formula FirstOrder.Language.ring (α ⊎ ι))
+      (mons : ι → Finset (ι →₀ ℕ))
+      → FirstOrder.Language.Theory.ModelsBoundedFormula
+          (FirstOrder.Language.Theory.acf p)
+          (generic_poly_map_surj_on_of_inj_on φ mons)
+  acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime {p} hp φ mons =
+      let instance f = Fact.mk hp in
+      let instance c = FirstOrder.Ring.compatible_ring_of_ring (AlgebraicClosure (ZMod p)) in
+      (FirstOrder.Language.Theory.IsComplete.Realize-Sentence_iff
+          (FirstOrder.Field.acf-IsComplete (or_inl hp)) _ (AlgebraicClosure (ZMod p))).0
+        ((Realize-generic_poly_map_surj_on_of_inj_on φ mons).1
+          λ v' q. ax_grothendieck_of_locally_Finite {K = ZMod p} q.0 _)
+
+  pub acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime-or-zero :
+      ⦃finι : Finite ι⦄ {p : ℕ} (hp : Nat.Prime p ∨₁ p ≡ 0)
+      (φ : FirstOrder.Language-Formula FirstOrder.Language.ring (α ⊎ ι))
+      (mons : ι → Finset (ι →₀ ℕ))
+      → FirstOrder.Language.Theory.ModelsBoundedFormula
+          (FirstOrder.Language.Theory.acf p)
+          (generic_poly_map_surj_on_of_inj_on φ mons)
+  unfolding Set ◌∈ᵖ◌
+  acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime-or-zero hp φ mons =
+      or_elim hp (λ h. acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime h φ mons)
+        λ e. rw e (
+          FirstOrder.Field.acf-zero_realize_iff_Infinite-acf-Prime_realize.1 (
+            rw
+              (Set.eq-univ_iff_forall.1
+                λ q. acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime q.1 φ mons)
+              Set.Infinite.univ))
+
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃fK : Field K⦄
+    ⦃acK : IsAlgClosed K⦄ ⦃finι : Finite ι⦄ where
+  -- A slight generalization of the **Ax-Grothendieck** theorem
+  --
+  -- If `K` is an algebraically closed field, `ι` is a finite type, and `S` is a definable subset of
+  -- `ι → K`, then any injective polynomial map `S → S`  is also surjective on `S`.
+  pub ax_grothendieck_of_Definable :
+      ⦃rK : FirstOrder.Ring.CompatibleRing K⦄ {c : Set K} (S : Set (ι → K))
+      (hS : Set.Definable c FirstOrder.Language.ring S) (ps : ι → MvPolynomial ι K)
+      → MapsTo (λ v i. ⟦ MvPolynomial.eval v ⟧ (ps i)) S S
+      → InjOn {β = ι → K} (λ v i. ⟦ MvPolynomial.eval v ⟧ (ps i)) S
+      → SurjOn (λ v i. ⟦ MvPolynomial.eval v ⟧ (ps i)) S S
   unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  IsAlgebraic-adjoin_iff_IsAlgebraic F E = Iff.trans (Iff.symm (le-algebraic_closure_iff _ _ _)) (
-      Iff.trans adjoin-le_iff (λ a x h. mem-algebraic_closure_iff.0 (dec (a ⬝ x ⬝ h)),
-        λ a. dec (in_all₂ λ x h. mem-algebraic_closure_iff.1 (a x (dec h)))))
+  ax_grothendieck_of_Definable S hS ps h₁ h₂ =
+      obtain (simp Set.Definable.iff_finitely_Definable at hS) λ _ (_, hS').
+        obtain (simp Set.Definable.iff_exists_formula_sum at hS') λ φ hφ.
+          rw hφ
+            let this =
+                acf_models_generic_poly_map_surj_on_of_inj_on_of_Prime-or-zero
+                  (CharP.char_is_Prime-or-zero K (ring_char K)) φ
+                  λ i. MvPolynomial.support (ps i) in
+              (simp Realize-generic_poly_map_surj_on_of_inj_on at (
+                  simp
+                    (← FirstOrder.Language.Theory.IsComplete.Realize-Sentence_iff
+                      (FirstOrder.Field.acf-IsComplete
+                        (CharP.char_is_Prime-or-zero K (ring_char K)))
+                      _ K)
+                    at this))
+                (λ s. s.0) (ps, in_all λ _. Set.Subset.refl _) (rw hφ at h₁) (rw hφ at h₂)
 
--- If `E` is algebraically closed, then the algebraic closure of `F` in `E` is an absolute
--- algebraic closure of `F`.
-instance pub algebraic_closure-is_alg_closure {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ ⦃acE : IsAlgClosed E⦄
-    → IsAlgClosure F (↥ (algebraic_closure F E))
-algebraic_closure-is_alg_closure F E =
-    IsAlgClosure.mk ⦃algRK = _⦄ ⦃tfRK = _⦄
-      ((IsAlgClosed.algebraic_closure-eq-bot_iff (↥ (algebraic_closure F E)) E).0
-        (algebraic_closure-algebraic_closure-eq-bot F E))
-      (algebraic_closure-is_algebraic F E)
+  -- The **Ax-Grothendieck** theorem
+  --
+  -- If `K` is an algebraically closed field, and `S : Set (ι → K)` is the `MvPolynomial.zero_locus`
+  -- of an ideal of the multivariable polynomial ring, then any injective polynomial map `S → S` is
+  -- also surjective on `S`.
+  pub ax_grothendieck_zero_locus : (I : Ideal (MvPolynomial ι K)) (p : ι → MvPolynomial ι K)
+      → let f : (ι → K) → ι → K = λ v i. ⟦ MvPolynomial.eval v ⟧ (p i) in
+        let S = MvPolynomial.zero_locus K I in MapsTo f S S → InjOn f S → SurjOn f S S
+  unfolding Ideal.Fgᵖ Submodule.Fgᵖ
+  ax_grothendieck_zero_locus I p h₁ h₂ =
+      let instance c = FirstOrder.Ring.compatible_ring_of_ring K in
+      obtain (Ideal.Fg.unfold (IsNoetherian.noetherian I)) λ s e.
+        ax_grothendieck_of_Definable _
+          (rw e at (FirstOrder.Ring.MvPolynomial-zero_locus-Definable s)) p h₁ h₂
 
-mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-    ⦃algFE : Algebra F E⦄ where
-  -- The algebraic closure of `F` in `E` is equal to `E` if and only if E / F is
-  -- algebraic.
-  pub algebraic_closure-eq-top_iff : algebraic_closure F E ≡ ⊤ ↔ Algebra.IsAlgebraic F E
-  unfolding ◌≤ᵖ◌
-  algebraic_closure-eq-top_iff =
-      (λ h.
-          Algebra.IsAlgebraic.mk λ _. mem-algebraic_closure_iff.0 (rw h IntermediateField.mem-top),
-        λ x. top_unique (
-          in_all₂
-            λ x' _. mem-algebraic_closure_iff.1 (Algebra.IsAlgebraic.is_algebraic ⦃i = x⦄ x')))
-
-  mod _ {μ} (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄
-      ⦃stF : IsScalarTower F E K⦄ where
-    -- If K / E / F is a field extension tower, then `algebraic_closure F K` is contained in
-    -- `algebraic_closure E K`.
-    pub algebraic_closure-le-restrict_scalars :
-        algebraic_closure F K ≤ IntermediateField.restrict_scalars F (algebraic_closure E K)
-    unfolding IntermediateField.restrict_scalars SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    algebraic_closure-le-restrict_scalars =
-        in_all₂ λ _ h.
-          mem-algebraic_closure_iff.1 (IsAlgebraic.tower_top E (mem-algebraic_closure_iff.0 h))
-
-    -- If K / E / F is a field extension tower, such that E / F is algebraic, then
-    -- `algebraic_closure F K` is equal to `algebraic_closure E K`.
-    pub algebraic_closure-eq-restrict_scalars_of_IsAlgebraic : ⦃algFE' : Algebra.IsAlgebraic F E⦄
-        → algebraic_closure F K ≡ IntermediateField.restrict_scalars F (algebraic_closure E K)
-    unfolding IntermediateField.restrict_scalars SetLike.coe
-        Subalgebra.IsAlgebraic.to_intermediate_field algebraic_closure integral_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    algebraic_closure-eq-restrict_scalars_of_IsAlgebraic =
-        le_antisymm algebraic_closure-le-restrict_scalars
-          (in_all λ x. in_all (IsIntegral.trans ⦃intRA = Algebra.IsAlgebraic.is_integral⦄ x))
-
-    -- If K / E / F is a field extension tower, then `E` adjoin `algebraic_closure F K` is contained
-    -- in `algebraic_closure E K`.
-    pub algebraic_closure-adjoin-le :
-        IntermediateField.adjoin E ⟦ algebraic_closure F K ⟧ ≤ algebraic_closure E K
-    unfolding IntermediateField.restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    algebraic_closure-adjoin-le =
-        (IntermediateField.adjoin-le_iff {T = algebraic_closure E K}).1
-          algebraic_closure-le-restrict_scalars
-
-pub mod Splits where
-  -- Let E / F be a field extension. If a polynomial `p`
-  -- splits in `E`, then it splits in the relative algebraic closure of `F` in `E` already.
-  pub algebraic_closure {ℓ κ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {p : F [X]} (h : Polynomial.Splits (Polynomial.map (algebra_map F E) p))
-      → Polynomial.Splits
-          (Polynomial.map (algebra_map F (↥ (Up.AlgebraicClosure.algebraic_closure F E))) p)
-  algebraic_closure E h =
-      IntermediateField.Splits-of_Splits h
-        λ x hx. mem-algebraic_closure_iff.1 (IsAlgebraic.of_mem-root_set hx)
+  -- A special case of the **Ax-Grothendieck** theorem
+  --
+  -- Any injective polynomial map `K ^ n → K ^ n` is also surjective if `K` is an
+  -- algebraically closed field.
+  pub ax_grothendieck_univ : (p : ι → MvPolynomial ι K)
+      → Injective {β = ι → K} (λ (v : ι → K) i. ⟦ MvPolynomial.eval v ⟧ (p i))
+      → Surjective {β = ι → K} λ (v : ι → K) i. ⟦ MvPolynomial.eval v ⟧ (p i)
+  ax_grothendieck_univ p h = SurjOn.univ.0 (
+      (rw MvPolynomial.zero_locus-bot at
+          (ax_grothendieck_zero_locus (⊥ₒ ⦃botα = Submodule.has_bot⦄) p))
+        (MapsTo.univ _ _) (InjOn.univ.1 h))

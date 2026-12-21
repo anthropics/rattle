@@ -1,107 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the theorem on wrappers needs of the wrapper and of the body.
+-- The places of a call's words.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.o3_interface.specs.Boundary use IsAtEntry, entry_words
-from Rattle.o3_interface.specs.Frame use CpuOf, IsPlaced, Scene, frame_at, processor_of, top
-from Rattle.o3_interface.specs.Instance use OfNeeds, Suits
-from Rattle.o3_interface.specs.Lowered use IsFrom, MirState
-from Rattle.o3_interface.specs.Names use Place, stack_words
-from Rattle.o3_rules.specs.Lemmas.Machine.Entering use IsTyped, whole_body
-from Rattle.o3_tracking.specs.Activation use Activation, Goes
-from Rattle.o3_tracking.specs.Shared.Wrapper use
-    AreAsked, AreEachAsked, Chain, HasWrapped, IsPassedOn, Wrapper, can_save
-from Rattle.o3_tracking.specs.Tracks use no_points
-from Rattle.wide_run.specs.Run use Bytes, Fun
-from Rattle.x64_refinement.specs.Convention use after_arguments, none_taken
-from Rattle.x64_refinement.specs.Internal.TableRuntime use HasOwnRecipe
-from Rattle.x64_refinement.specs.Lemmas.Activation use StartsCall
-from RattleDenotation.Context use Context
-from RattleDenotation.Denotation use context_of, prologue
-from RattleFunction.Function use CallSite, routine_of
-from RattleFunction.Operations use resumed
-from RattleFunction.Simulation use State
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.assembler.specs.Machine use Core, set_register
+from Rattle.o3_interface.specs.Names use
+    Place, can_return, in_register, in_xmm, is_register, on_stack, stack_words, word_at
+from Rattle.o3_tracking.specs.Shared.Wrapper use can_save
+from Rattle.x64_refinement.specs.Instructions use R10, Rbp, Rsp
 from RattleLanguage.Options use all
-from RattleLanguage.Syntax use Function, TermIndex, generic, local_types
 from RattleTables.Table use IsIn
-from native.Bool use ltb
-from native.List use length
-from std.Bool use false, true
-from std.Option use some
-from std.Path use ◌≡◌
+from std.Bool use false, false≢true, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌≡◌
 
-mod _ (scene : Scene) (f : Function) (mid : Fun) (site : CallSite)
-    (start : State (processor_of scene)) (starts : StartsCall scene.host site start)
-    (it : Wrapper) where
-  -- The wrapper is for this function, and for the names of its body.
-  pub record SuitsWrapper : Type 0 where
-    pub has_id : it.id ≡ site.callee.id
-    pub suits : (context : Context)
-        → context_of scene.host.setting.program.declarations f site.callee.generic_args
-          ≡ some context
-        → Suits scene.host.linking.executable site.callee.id f context
-    pub has_slots :
-        OfNeeds scene.host.linking.executable site.callee.id
-          λ needs. it.has_slots ≡ ltb 0 needs.slot_count
-    pub is_generic : 0 < f.generics.parameter_count
-    pub has_recipe :
-        it.has_slots ≡ true → HasOwnRecipe scene.host.linking scene.linked site.callee.id
-    pub can_save : all can_save it.saved ≡ true
-    pub has_stack_words :
-        (stack_words scene.names.parameters ≡ it.stack_words)
-        × ((after_arguments
-              (scene.host.linking.declared site.callee.id).parameters
-              none_taken).stack
-            ≡ it.stack_words)
-    pub are_passed_on :
-        (place : Place) → IsIn place scene.names.parameters → IsPassedOn it.saved place
-    pub are_locals : (term : TermIndex) → IsIn term it.buffers → IsIn (generic term) (local_types f)
-    pub are_in_scope : (chain : Chain) (term : TermIndex)
-        → IsIn chain it.chains
-        → IsIn term chain
-        → term < f.generics.parameter_count + length f.generics.terms
-    pub asks_buffers :
-        AreAsked scene.host.linking.executable site.callee.id it.buffer_homes it.buffers
-    pub asks_chains :
-        AreEachAsked scene.host.linking.executable site.callee.id it.chain_homes it.chains
+pub is_counted :
+    (places : List Place) (index : ℕ) → IsIn (on_stack index) places → index < stack_words places
+is_counted [] _ never = absurd never
+is_counted (on_stack other ∷ _) index (inl same) =
+    let equal : index ≡ other = cc only same in omega only equal
+is_counted (on_stack _ ∷ rest) index (inr later) = omega only (is_counted rest index later)
+is_counted (in_register _ ∷ _) _ (inl never) = absurd (cc only never)
+is_counted (in_register _ ∷ rest) index (inr later) = is_counted rest index later
+is_counted (in_xmm _ ∷ _) _ (inl never) = absurd (cc only never)
+is_counted (in_xmm _ ∷ rest) index (inr later) = is_counted rest index later
 
-  abbrev pub wrapped_call : (cpu : CpuOf scene) (area : ℕ)
-      → IsAtEntry (frame_at scene cpu area)
-      → IsPlaced (frame_at scene cpu area)
-      → top (frame_at scene cpu area)
-        ≤ (processor_of scene).frame_top scene.host.setting
-            (routine_of site)
-            site.arguments start.cpu
-      → Activation
-  wrapped_call cpu area at_entry placed below = record {
-    scene = scene;
-    function = f;
-    mid = mid;
-    site = site;
-    start = start;
-    starts = starts;
-    frame = frame_at scene cpu area;
-    is_at_entry = at_entry;
-    is_placed = placed;
-    is_below = below;
-  }
+pub is_not_list : (place : Place) → can_save place ≡ true → is_register R10 place ≡ false
+is_not_list (in_register R10) never = absurd (false≢true never)
+is_not_list (in_register _) _ = refl
+is_not_list _ _ = refl
 
-  -- MIR still waits at its reserves.
-  abbrev pub BeginsWrapped : Type 1
-  BeginsWrapped =
-      (cpu : CpuOf scene) (area : ℕ) (at_entry : IsAtEntry (frame_at scene cpu area))
-      (placed : IsPlaced (frame_at scene cpu area))
-      (below : top (frame_at scene cpu area)
-        ≤ (processor_of scene).frame_top scene.host.setting (routine_of site) site.arguments
-            start.cpu)
-      (typed : IsTyped scene.host.setting.program.declarations f site) (now : MirState)
-      (bytes : Bytes)
-      → let call = wrapped_call cpu area at_entry placed below in
-        HasWrapped call it typed.context now bytes
-        → now.thread ≡ resumed
-            (prologue f (whole_body scene.host.setting.program.declarations f site typed.context))
-            site.callers
-        → Goes call (no_points mid) false false now
-            (IsFrom (mid.enter area (entry_words call.frame)) bytes)
+-- Registers that closing the frame leaves alone.
+pub still_returns : (place : Place) (rsp rbp last : ℕ) (s : Core)
+    → can_return place ≡ true
+    → word_at (set_register Rsp last (set_register Rbp rbp (set_register Rsp rsp s))) place
+      ≡ word_at s place
+still_returns (in_register Rsp) _ _ _ _ never = absurd (false≢true never)
+still_returns (in_register Rbp) _ _ _ _ never = absurd (false≢true never)
+still_returns (in_register _) _ _ _ _ _ = refl
+still_returns (in_xmm _) _ _ _ _ _ = refl
+still_returns (on_stack _) _ _ _ _ never = absurd (false≢true never)
+
+pub all_return : (places : List Place) (s t : Core)
+    → all can_return places ≡ true
+    → ((place : Place) → can_return place ≡ true → word_at t place ≡ word_at s place)
+    → map (word_at t) places ≡ map (word_at s) places
+all_return [] _ _ _ _ = refl
+all_return (first ∷ rest) s t can same =
+    λ i. same first (grind_qf only can) i ∷ all_return rest s t (grind_qf only can) same i

@@ -1,353 +1,385 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Exact arithmetic in `rdx:rax`, and bringing its result into a type's range.
+-- The word that each integer operator's instructions compute represents the operator's result.
 
-from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, bit, compared, exchanged, is_known, test_words
+use Prim.Native.Nat
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Machine use bit, negate, test_words, wrap
 from Rattle.x64_refinement.specs.Instructions use
-    Adc, Add, Below, Less, NotEqual, Rax, Rcx, Rdx, Sbb, Sub
+    Above, AboveOrEqual, Below, BelowOrEqual, Equal, Greater, GreaterOrEqual, Less, LessOrEqual,
+    NotEqual
 from Rattle.x64_refinement.specs.Internal.Codegen use has_sign
-from Rattle.x64_refinement.specs.Internal.Frame use Scalar, an_int
-from Rattle.x64_refinement.specs.Internal.Number.Integer use
-    AddExactly, ChooseLimit, ExactProduct, Narrow, Ordering, WrapAndTest, largest, less, smallest
-from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, PublicIn, assuming, at_address, go, go_any
-from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use run_extend, run_load_word
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar, a_bool, a_float, an_int
+from Rattle.x64_refinement.specs.Internal.Number.Scalar use IsCompiled, may_wrap
+from Rattle.x64_refinement.specs.Lemmas.Places.Walks use is_compiled
 from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use
-    FitsWord, extend_int, extend_int-to_word, to_word-lt
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Operators use word_width, wrapped_represents
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use HasWords, run_sign_of
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use
-    WithValue, WithWord, as_word, low_byte-bit
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use
-    EndsAt, both_equal, clamped, fill, filled, is_negative, short_ends, short_fits, word
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Products use low_product, signed_high_product
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Sums use
-    add_nothing, subtract_nothing, word_of_difference, word_of_sum
-from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, Represents, extend
-from RattleIntegers.Integer use negsuc, pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+    CanDivide, FitsWord, add-to_word, and_is_bitwise, at_least-to_word, at_most-to_word,
+    bitwise-to_word, can_divide-to_word, equal-to_word, extend_int, extend_int-to_word, fits_word,
+    greater-to_word, less-to_word, negate-to_word, not-to_word, or_is_bitwise, quotient,
+    quotient-to_word, remainder, remainder-to_word, shift_left-to_word, shift_right,
+    shift_right-to_word, sub-to_word, to_word, xor_is_bitwise
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use
+    fits-bit_and, fits-bit_or, fits-bit_xor, fits-floor_div, fits-not, fits-rem, fits-wrap,
+    to_bits-mul
+from Rattle.x64_refinement.specs.Lemmas.Values use
+    IsWordSized, Represents, extend, scalar_of, scalar_of_int
+from RattleIntegers.Integer use
+    eqb_ℤ, floor_div, neg_ℤ, negsuc, pos, ℤ, ◌%ℤ◌, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌/ℤ◌
 use RattleLanguage.Operators as Mir
-from RattleLanguage.Operators use clamp, int_result
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Proofs.Value use from_bits-to_bits
+from RattleLanguage.Operators use
+    binary_value, comparison, exact, int_binary, is_shift, shift, unary_value
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
 from RattleLanguage.Syntax use
-    IntTy, Mode, any_nan, i128, i64, saturating, strict, u128, u64, u8, wrapping
-from RattleLanguage.Value use Provenance, Value, fits, int, is_signed, max_value, min_value, width
-from RattleLemmas.Bits use count_low_ones
-from RattleMachine.Thread use Computation
-from native.Bits use bit_and-two-pow-sub-one, bit_and_comm, zero-bit_and
-from native.Bool use eqb
-from native.Nat use le_of_lt, mod-eq_of_lt, mul-le-mul
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.Option use some
+    BinaryOp, IntTy, Mode, UnaryOp, add, any_nan, bit_and, bit_or, bit_xor, copy_sign, div, eq, ge,
+    gt, i128, le, lt, mul, ne, neg, rem, rotate_left, rotate_right, shl, shr, strict, sub,
+    three_way, u128, u64, wrapping
+from RattleLanguage.Value use
+    Pointer, Provenance, Value, bool, eqb_IntTy, fits, float, int, is_signed, maybe_nan, ptr, width
+from native.Bool use ltb
+from std.Bool use Bool, beq, cond, false, not, true, xor, ◌||◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## Whether a result fits
+-- ## What the instructions compute
 
-few_ones : (count n : ℕ)
-    → n < 2 ^ count
-    → (count_low_ones count n ≤ count) × (eqb (count_low_ones count n) 0 ≡ eqb n 0)
-unfolding count_low_ones
-few_ones zero n is_small = grind_qf only is_small
-few_ones (suc count) n is_small = grind_qf only (few_ones count (n / 2) (omega only is_small))
+abbrev pub unary_word : UnaryOp → Scalar → (x : ℕ) → ℕ
+unary_word neg _ x = wrap (x * (2 ^ 64 - 1))
+unary_word _ a_bool x = Nat.bit_xor x 1
+unary_word _ kind x = extend kind (Nat.bit_xor x (2 ^ 64 - 1))
 
--- What `ChooseLimit` leaves of the high word. A count of ones never looks like a sign.
-abbrev tested : (read_signed : Bool) (high : ℕ) → ℕ
-tested read_signed high = cond read_signed high (count_low_ones 64 high)
+mod _ (signed : Bool) (x y : ℕ) where
+  abbrev pub operator_word : BinaryOp → ℕ
+  operator_word (add _) = wrap (x + y + 0)
+  operator_word (sub _) = wrap (x + negate (y + 0))
+  operator_word (mul _) = wrap (x * y)
+  operator_word (div _) = quotient signed x y
+  operator_word (rem _) = remainder signed x y
+  operator_word bit_and = Nat.bit_and x y
+  operator_word bit_or = Nat.bit_or x y
+  operator_word bit_xor = Nat.bit_xor x y
+  operator_word (shl _) = wrap (x * 2 ^ (y % 64))
+  operator_word (shr _) = shift_right signed x (y % 64)
+  operator_word eq = bit (test_words Equal x y)
+  operator_word ne = bit (test_words NotEqual x y)
+  operator_word lt = bit (test_words (cond signed Less Below) x y)
+  operator_word le = bit (test_words (cond signed LessOrEqual BelowOrEqual) x y)
+  operator_word gt = bit (test_words (cond signed Greater Above) x y)
+  operator_word ge = bit (test_words (cond signed GreaterOrEqual AboveOrEqual) x y)
+  operator_word _ = 0
 
-counted_fits : (ty : IntTy) (exact : ℤ) (count : ℕ)
-    → width ty ≤ 64
-    → EndsAt false 1 exact
-    → (count ≤ 64) × (eqb count 0 ≡ eqb (word exact 1) 0)
-    → let left = word (Mir.wrap ty exact) 0 in
-      fits ty exact ≡ (eqb (fill (is_signed ty) left) count && eqb (word exact 0) left)
-counted_fits u8 (pos _) _ is_short ends counts = grind_qf only (is_short, ends, counts)
-counted_fits _ (pos _) _ is_short ends counts = grind_qf only (is_short, ends, counts)
-counted_fits _ (negsuc _) _ _ ends _ = absurd (grind_qf only ends)
+  abbrev pub CanApply : BinaryOp → Type 0
+  CanApply (div _) = CanDivide signed x y
+  CanApply (rem _) = CanDivide signed x y
+  CanApply _ = Unit
 
-fits_by_test : (ty : IntTy) (read_signed : Bool) (exact : ℤ)
-    → width ty ≤ 64
-    → EndsAt read_signed 1 exact
-    → let left = word (Mir.wrap ty exact) 0 in
-      fits ty exact ≡ (
-        eqb (fill (is_signed ty) left) (tested read_signed (word exact 1))
-        && eqb (word exact 0) left)
-fits_by_test ty true exact is_short ends =
-    let left = word (Mir.wrap ty exact) 0 in
-    short_fits ty exact is_short ends
-    ∙ swap (eqb (word exact 0) left) (eqb (fill (is_signed ty) left) (word exact 1))
-  where
-    swap : (a b : Bool) → (a && b) ≡ (b && a)
-    swap _ _ = grind_qf
-fits_by_test ty false exact is_short ends =
-    counted_fits ty exact _ is_short ends (few_ones 64 (word exact 1) (to_word-lt _))
+abbrev pub extend_when : Bool → Scalar → (word : ℕ) → ℕ
+extend_when extends kind word = cond extends (extend kind word) word
 
-limits : (ty : IntTy) (negative : Bool)
-    → IsWordSized ty
-    → let limit = cond negative (min_value ty) (max_value ty) in
-      (fits ty limit ≡ true)
-      × (cond negative (smallest (an_int ty)) (largest (an_int ty)) ≡ word limit 0)
-limits u128 _ never = absurd never
-limits i128 _ never = absurd never
-limits _ true _ = (refl, refl)
-limits _ false _ = (refl, refl)
+abbrev pub binary_word : Scalar → (x y : ℕ) → BinaryOp → ℕ
+binary_word kind x y operator =
+    extend_when (may_wrap operator) kind (operator_word (has_sign kind) x y operator)
 
-abbrev pub is_whole : Scalar → (low high : ℕ) → Bool
-is_whole kind low high =
-    let left = extend kind low in
-    eqb (bit_or (bit_xor (fill (has_sign kind) left) high) (bit_xor low left)) 0
+abbrev pub IsWordKind : Scalar → Type 0
+IsWordKind (a_float _) = ⊥
+IsWordKind _ = Unit
 
-abbrev saturated : IntTy → (read_signed : Bool) (low high : ℕ) → ℕ
-saturated ty read_signed low high =
-    cond (not (is_whole (an_int ty) low (tested read_signed high)))
-      (cond (is_negative read_signed high) (smallest (an_int ty)) (largest (an_int ty)))
-      (extend_int ty low)
+abbrev pub IsWordUnary : UnaryOp → Type 0
+IsWordUnary neg = Unit
+IsWordUnary UnaryOp.not = Unit
+IsWordUnary _ = ⊥
 
-mod _ (Public : Provenance → Type 0) (ty : IntTy) (exact : ℤ) (is_sized : IsWordSized ty) where
-  fitting_represents :
-      fits ty exact ≡ true → Represents Public (extend_int ty (word exact 0)) (int ty exact)
-  fitting_represents does_fit =
-      subst (λ n. Represents Public (extend_int ty (word exact 0)) (int ty n))
-        (from_bits-to_bits ty exact does_fit) (wrapped_represents Public ty exact _ is_sized refl)
+-- ## Why that is right
 
-  saturated_represents : (read_signed : Bool)
-      → EndsAt read_signed 1 exact
-      → Represents Public
-          (saturated ty read_signed (word exact 0) (word exact 1))
-          (int ty (clamp ty exact))
-  saturated_represents read_signed ends =
-      let negative = is_negative read_signed (word exact 1) in
-      let high = tested read_signed (word exact 1) in
-      let by_test : fits ty exact ≡ is_whole (an_int ty) (word exact 0) high =
-        fits_by_test ty read_signed exact (word_width ty is_sized) ends
-        ∙ ap (λ left. eqb (fill (is_signed ty) left) high && eqb (word exact 0) left)
-            (sym (extend_int-to_word ty exact is_sized))
-        ∙ sym (both_equal _ _ _ _) in
+never_defined : (P : Option Value → Type 0) (b : Bool) → P none → P (cond b none none)
+never_defined _ true holds = holds
+never_defined _ false holds = holds
+
+pub word_width : (ty : IntTy) → IsWordSized ty → width ty ≤ 64
+word_width u128 never = absurd never
+word_width i128 never = absurd never
+word_width _ _ = omega
+
+mod _ (Public : Provenance → Type 0) where
+  -- Unless the result is undefined, the instructions `Can` run and `word` represents it.
+  abbrev pub Agrees : (Can : Type 0) (word : ℕ) → Option Value → Type 0
+  Agrees Can word none = Unit
+  Agrees Can word (some result) = Can × Represents Public word result
+
+  agrees_if : (Can : Type 0) (word : ℕ) (defined : Bool) (result : Value)
+      → (defined ≡ true → Can × Represents Public word result)
+      → Agrees Can word (only_if defined result)
+  agrees_if Can word true result agrees = agrees refl
+  agrees_if Can word false result agrees = tt
+
+  pub exact_agrees : (ty : IntTy) (n : ℤ) (word : ℕ)
+      → IsWordSized ty
+      → word ≡ to_word n
+      → Agrees Unit word (exact ty n)
+  exact_agrees ty n word is_sized same =
+      agrees_if Unit word (fits ty n) (int ty n) λ does_fit. (tt, (does_fit, same, is_sized))
+
+  pub wrapped_represents : (ty : IntTy) (n : ℤ) (word : ℕ)
+      → IsWordSized ty
+      → word ≡ to_word n
+      → Represents Public (extend_int ty word) (int ty (Mir.wrap ty n))
+  wrapped_represents ty n word is_sized same =
+      (fits-wrap ty n, ap (extend_int ty) same ∙ extend_int-to_word ty n is_sized, is_sized)
+
+  int_unary_agrees : (operator : UnaryOp) (ty : IntTy) (a : ℤ)
+      → IsWordUnary operator
+      → IsWordSized ty
+      → Agrees Unit (unary_word operator (an_int ty) (to_word a)) (unary_value operator (int ty a))
+  int_unary_agrees neg ty a _ is_sized = exact_agrees ty (neg_ℤ a) _ is_sized (negate-to_word a)
+  int_unary_agrees UnaryOp.not ty a _ is_sized =
+      (tt, (fits-not ty a, not-to_word ty a is_sized, is_sized))
+  int_unary_agrees _ _ _ never _ = absurd never
+
+  bool_unary_agrees : (operator : UnaryOp) (a : Bool)
+      → Agrees Unit (unary_word operator a_bool (bit a)) (unary_value operator (bool a))
+  bool_unary_agrees UnaryOp.not true = (tt, refl)
+  bool_unary_agrees UnaryOp.not false = (tt, refl)
+  bool_unary_agrees _ _ = tt
+
+  pub unary_agrees : (a : Value) (operator : UnaryOp) (kind : Scalar) (x : ℕ)
+      → IsWordUnary operator
+      → scalar_of a ≡ some kind
+      → IsWordKind kind
+      → Represents Public x a
+      → Agrees Unit (unary_word operator kind x) (unary_value operator a)
+  unary_agrees (int ty a) operator kind x is_compiled is_kind _ (_, is_a, is_sized) =
+      rw (← (scalar_of_int ty a kind is_kind).1, is_a)
+        (int_unary_agrees operator ty a is_compiled is_sized)
+  unary_agrees (bool a) operator kind x _ is_kind _ is_a =
+      let same : kind ≡ a_bool = cc only is_kind in rw (same, is_a) (bool_unary_agrees operator a)
+  unary_agrees (ptr _) neg _ _ _ _ _ _ = tt
+  unary_agrees (ptr _) _ _ _ _ _ _ _ = tt
+  unary_agrees (float format _) _ kind _ _ is_kind is_word _ =
+      let same : kind ≡ a_float format = cc only is_kind in absurd (subst IsWordKind same is_word)
+  unary_agrees (maybe_nan format _) _ kind _ _ is_kind is_word _ =
+      let same : kind ≡ a_float format = cc only is_kind in absurd (subst IsWordKind same is_word)
+  unary_agrees _ _ _ _ _ _ _ is_a = absurd is_a
+
+  shift_agrees : (ty : IntTy) (b : ℤ) (on_word : ℕ → ℕ) (on_int : ℕ → ℤ)
+      → IsWordSized ty
+      → ((amount : ℕ) → Represents Public (on_word amount) (int ty (on_int amount)))
+      → Agrees Unit (on_word (to_word b % 64)) (shift strict ty b on_int)
+  shift_agrees _ (negsuc _) _ _ _ _ = tt
+  shift_agrees ty (pos amount) on_word on_int is_sized shifts =
+      agrees_if Unit _ (ltb amount (width ty)) (int ty (on_int amount)) λ is_small.
+        let is_less : amount < width ty = grind_qf only is_small in
+        let same : amount % 2 ^ 64 % 64 ≡ amount = omega only (is_less, word_width ty is_sized) in
+        (tt, rw same (shifts amount))
+
+  abbrev pub OperatorAgrees : Scalar → (x y : ℕ) → BinaryOp → Option Value → Type 0
+  OperatorAgrees kind x y operator =
+      Agrees (CanApply (has_sign kind) x y operator) (binary_word kind x y operator)
+
+  mod _ (ty : IntTy) (a b : ℤ) (is_sized : IsWordSized ty) (a_fits : fits ty a ≡ true) where
+    abbrev IntAgrees : BinaryOp → Type 0
+    IntAgrees operator =
+        OperatorAgrees (an_int ty) (to_word a) (to_word b) operator (int_binary operator ty a b)
+
+    shl_agrees : (mode : Mode) → IsCompiled (shl mode) → IntAgrees (shl mode)
+    shl_agrees strict _ =
+        shift_agrees ty b (λ amount. extend_int ty (wrap (to_word a * 2 ^ amount)))
+          (λ amount. Mir.wrap ty (a *ℤ pos (2 ^ amount))) is_sized
+          λ amount.
+            wrapped_represents ty (a *ℤ pos (2 ^ amount)) _ is_sized (shift_left-to_word a amount)
+    shl_agrees wrapping never = absurd never
+    shl_agrees _ _ = tt
+
+    shr_agrees : (mode : Mode) → IsCompiled (shr mode) → IntAgrees (shr mode)
+    shr_agrees strict _ =
+        shift_agrees ty b (shift_right (is_signed ty) (to_word a))
+          (λ amount. floor_div a (2 ^ amount)) is_sized
+          λ amount. (fits-floor_div ty a (2 ^ amount) a_fits,
+            shift_right-to_word (is_signed ty) a amount (fits_word ty a is_sized a_fits), is_sized)
+    shr_agrees wrapping never = absurd never
+    shr_agrees _ _ = tt
+
+    mod _ (b_fits : fits ty b ≡ true) where
+      -- Applies a lemma about two integers that fit in words.
+      at_operands : {P : Bool → ℤ → ℤ → Type 0}
+          → ((signed : Bool) (m n : ℤ) → FitsWord signed m → FitsWord signed n → P signed m n)
+          → P (is_signed ty) a b
+      at_operands lemma =
+          lemma (is_signed ty) a b (fits_word ty a is_sized a_fits) (fits_word ty b is_sized b_fits)
+
+      -- For a result that is defined when the quotient is.
+      by_quotient : (P : Option Value → Type 0) (is_zero does_fit : Bool)
+          → eqb_ℤ b (pos 0) ≡ is_zero
+          → fits ty (a /ℤ b) ≡ does_fit
+          → P none
+          → (CanDivide (is_signed ty) (to_word a) (to_word b)
+              → fits ty (a /ℤ b) ≡ true
+              → P (some (int ty (a /ℤ b))))
+          → P (cond is_zero none (only_if does_fit (int ty (a /ℤ b))))
+      by_quotient _ false true not_zero does_fit _ defined =
+          defined
+            (at_operands can_divide-to_word not_zero (fits_word ty (a /ℤ b) is_sized does_fit))
+            does_fit
+      by_quotient _ _ _ _ _ if_none _ = if_none
+
+      int_binary_agrees : (operator : BinaryOp) → IsCompiled operator → IntAgrees operator
+      int_binary_agrees (add strict) _ = exact_agrees ty (a +ℤ b) _ is_sized (add-to_word a b)
+      int_binary_agrees (sub strict) _ = exact_agrees ty (a -ℤ b) _ is_sized (sub-to_word a b)
+      int_binary_agrees (mul strict) _ =
+          exact_agrees ty (a *ℤ b) _ is_sized (sym (to_bits-mul u64 a b))
+      int_binary_agrees (add wrapping) _ =
+          (tt, wrapped_represents ty (a +ℤ b) _ is_sized (add-to_word a b))
+      int_binary_agrees (sub wrapping) _ =
+          (tt, wrapped_represents ty (a -ℤ b) _ is_sized (sub-to_word a b))
+      int_binary_agrees (mul wrapping) _ =
+          (tt, wrapped_represents ty (a *ℤ b) _ is_sized (sym (to_bits-mul u64 a b)))
+      int_binary_agrees (div strict) _ =
+          by_quotient (OperatorAgrees (an_int ty) (to_word a) (to_word b) (div strict))
+            (eqb_ℤ b (pos 0)) (fits ty (a /ℤ b)) refl refl tt
+            λ can_divide does_fit. (can_divide, (does_fit, at_operands quotient-to_word, is_sized))
+      int_binary_agrees (rem strict) _ =
+          by_quotient
+            (λ found.
+              OperatorAgrees (an_int ty) (to_word a) (to_word b) (rem strict)
+                (bind found λ _. some (int ty (a %ℤ b))))
+            (eqb_ℤ b (pos 0)) (fits ty (a /ℤ b)) refl refl tt
+            λ can_divide _.
+              (can_divide, (fits-rem ty a b a_fits, at_operands remainder-to_word, is_sized))
+      int_binary_agrees bit_and _ = (tt, (fits-bit_and ty a b,
+          bitwise-to_word and_is_bitwise ty a b is_sized a_fits b_fits, is_sized))
+      int_binary_agrees bit_or _ = (tt, (fits-bit_or ty a b,
+          bitwise-to_word or_is_bitwise ty a b is_sized a_fits b_fits, is_sized))
+      int_binary_agrees bit_xor _ = (tt, (fits-bit_xor ty a b,
+          bitwise-to_word xor_is_bitwise ty a b is_sized a_fits b_fits, is_sized))
+      int_binary_agrees (shl mode) is_compiled = shl_agrees mode is_compiled
+      int_binary_agrees (shr mode) is_compiled = shr_agrees mode is_compiled
+      int_binary_agrees eq _ = (tt, ap bit (at_operands equal-to_word))
+      int_binary_agrees ne _ = (tt, ap (λ equal. bit (not equal)) (at_operands equal-to_word))
+      int_binary_agrees lt _ = (tt, ap bit (at_operands less-to_word))
+      int_binary_agrees le _ = (tt, ap bit (at_operands at_most-to_word))
+      int_binary_agrees gt _ = (tt, ap bit (at_operands greater-to_word))
+      int_binary_agrees ge _ = (tt, ap bit (at_operands at_least-to_word))
+      int_binary_agrees (add any_nan) _ = tt
+      int_binary_agrees (sub any_nan) _ = tt
+      int_binary_agrees (mul any_nan) _ = tt
+      int_binary_agrees (div any_nan) _ =
+          never_defined (OperatorAgrees (an_int ty) (to_word a) (to_word b) (div any_nan))
+            (eqb_ℤ b (pos 0)) tt
+      int_binary_agrees (rem any_nan) _ =
+          never_defined
+            (λ found.
+              OperatorAgrees (an_int ty) (to_word a) (to_word b) (rem any_nan)
+                (bind found λ _. some (int ty (a %ℤ b))))
+            (eqb_ℤ b (pos 0)) tt
+      int_binary_agrees copy_sign _ = tt
+      int_binary_agrees _ never = absurd never
+
+  ints_agree : (ty other : IntTy) (a b : ℤ)
+      → IsWordSized ty
+      → fits ty a ≡ true
+      → fits other b ≡ true
+      → (alike : Bool) → eqb_IntTy ty other ≡ alike
+      → (operator : BinaryOp) → IsCompiled operator
+      → OperatorAgrees
+          (an_int ty)
+          (to_word a)
+          (to_word b)
+          operator
+          (cond (is_shift operator || alike) (int_binary operator ty a b) none)
+  ints_agree ty _ a b is_sized a_fits _ true _ (shl mode) is_compiled =
+      shl_agrees ty a b is_sized a_fits mode is_compiled
+  ints_agree ty other a b is_sized a_fits b_fits true same operator is_compiled =
+      int_binary_agrees ty a b is_sized a_fits
+        (subst⁻¹ (λ t. fits t b ≡ true) (eq_of_eqb_IntTy ty other same) b_fits) operator is_compiled
+  ints_agree ty _ a b is_sized a_fits _ false _ (shl mode) is_compiled =
+      shl_agrees ty a b is_sized a_fits mode is_compiled
+  ints_agree ty _ a b is_sized a_fits _ false _ (shr mode) is_compiled =
+      shr_agrees ty a b is_sized a_fits mode is_compiled
+  ints_agree _ _ _ _ _ _ _ false _ rotate_left never = absurd never
+  ints_agree _ _ _ _ _ _ _ false _ rotate_right never = absurd never
+  ints_agree _ _ _ _ _ _ _ false _ _ _ = tt
+
+  bools_agree : (a b : Bool) (operator : BinaryOp)
+      → IsCompiled operator
+      → OperatorAgrees a_bool (bit a) (bit b) operator (binary_value operator (bool a) (bool b))
+  unfolding xor beq
+  bools_agree true true BinaryOp.bit_nand never = absurd never
+  bools_agree true false BinaryOp.bit_nand never = absurd never
+  bools_agree false true BinaryOp.bit_nand never = absurd never
+  bools_agree false false BinaryOp.bit_nand never = absurd never
+  bools_agree _ _ _ _ = omega
+
+  int_agrees : (operator : BinaryOp) (b : Value) (ty : IntTy) (a : ℤ) (y : ℕ)
+      → IsCompiled operator
+      → IsWordSized ty
+      → fits ty a ≡ true
+      → Represents Public y b
+      → OperatorAgrees (an_int ty) (to_word a) y operator (binary_value operator (int ty a) b)
+  int_agrees copy_sign (float _ _) _ _ _ _ _ _ _ = tt
+  int_agrees operator (int other b) ty a y is_compiled is_sized a_fits (b_fits, is_b, _) =
       subst⁻¹
-        (λ n. Represents Public (saturated ty read_signed (word exact 0) (word exact 1)) (int ty n))
-        (clamped ty read_signed 1 exact ends) (choose negative _ _ refl by_test)
-    where
-      choose : (negative does_fit passes : Bool)
-          → fits ty exact ≡ does_fit
-          → does_fit ≡ passes
-          → Represents Public
-              (cond
-                (not passes)
-                (cond negative (smallest (an_int ty)) (largest (an_int ty)))
-                (extend_int ty (word exact 0)))
-              (int ty (cond does_fit exact (cond negative (min_value ty) (max_value ty))))
-      choose _ true true does_fit _ = fitting_represents does_fit
-      choose negative false false _ _ =
-          ((limits ty negative is_sized).0, (limits ty negative is_sized).1, is_sized)
-      choose _ _ _ _ never = absurd (cc only never)
+        (λ word.
+          OperatorAgrees (an_int ty) (to_word a) word operator
+            (binary_value operator (int ty a) (int other b)))
+        is_b (ints_agree ty other a b is_sized a_fits b_fits _ refl operator is_compiled)
+  int_agrees _ _ _ _ _ _ _ _ _ = tt
 
-limit_is_word : (ty : IntTy) (negative : Bool)
-    → IsWordSized ty
-    → cond negative (smallest (an_int ty)) (largest (an_int ty)) < 2 ^ 64
-limit_is_word ty negative is_sized =
-    subst⁻¹ (λ n. n < 2 ^ 64) (limits ty negative is_sized).1 (to_word-lt _)
+  bool_agrees : (operator : BinaryOp) (b : Value) (a : Bool) (y : ℕ)
+      → IsCompiled operator
+      → Represents Public y b
+      → OperatorAgrees a_bool (bit a) y operator (binary_value operator (bool a) b)
+  bool_agrees copy_sign (float _ _) _ _ _ _ = tt
+  bool_agrees operator (bool b) a y is_compiled is_b =
+      subst⁻¹
+        (λ word.
+          OperatorAgrees a_bool (bit a) word operator (binary_value operator (bool a) (bool b)))
+        is_b (bools_agree a b operator is_compiled)
+  bool_agrees _ _ _ _ _ _ = tt
 
--- ## Words of sums and products
+  -- Pointers compare by address.
+  addresses_agree : (operator : BinaryOp) (x y : ℕ)
+      → IsCompiled operator
+      → OperatorAgrees (an_int u64) x y operator (comparison operator (pos x) (pos y))
+  addresses_agree eq _ _ _ = (tt, grind_qf)
+  addresses_agree ne _ _ _ = (tt, grind_qf)
+  addresses_agree lt _ _ _ = (tt, grind_qf)
+  addresses_agree le _ _ _ = (tt, grind_qf)
+  addresses_agree gt _ _ _ = (tt, grind_qf)
+  addresses_agree ge _ _ _ = (tt, grind_qf)
+  addresses_agree three_way _ _ never = absurd never
+  addresses_agree _ _ _ _ = tt
 
-pub high_word : (signed : Bool) (a : ℤ)
-    → fits (cond signed i64 u64) a ≡ true
-    → fill signed (word a 0) ≡ word a 1
-high_word true a does_fit = sym (filled true 0 a (short_ends i64 a omega does_fit) 0)
-high_word false a does_fit = sym (filled false 0 a (short_ends u64 a omega does_fit) 0)
+  pointer_agrees : (operator : BinaryOp) (b : Value) (a : Pointer) (y : ℕ)
+      → IsCompiled operator
+      → Represents Public y b
+      → OperatorAgrees (an_int u64) a.address y operator (binary_value operator (ptr a) b)
+  pointer_agrees copy_sign (float _ _) _ _ _ _ = tt
+  pointer_agrees operator (ptr b) a y is_compiled (_, is_b, _) =
+      subst⁻¹
+        (λ word.
+          OperatorAgrees (an_int u64) a.address word operator
+            (binary_value operator (ptr a) (ptr b)))
+        is_b (addresses_agree operator a.address b.address is_compiled)
+  pointer_agrees _ _ _ _ _ _ = tt
 
-pub masked : (negative : Bool) (n : ℕ)
-    → n < 2 ^ 64
-    → bit_and (cond negative (2 ^ 64 - 1) 0) n ≡ cond negative n 0
-masked true n is_word =
-    bit_and_comm (2 ^ 64 - 1) n ∙ bit_and-two-pow-sub-one 64 n ∙ mod-eq_of_lt is_word
-masked false n _ = zero-bit_and n
-
-natural_high_product : (a b : ℤ)
-    → fits u64 a ≡ true
-    → fits u64 b ≡ true
-    → word a 0 * word b 0 / 2 ^ 64 ≡ word (a *ℤ b) 1
-natural_high_product (pos m) (pos n) p q =
-    let are_words : (m < 2 ^ 64) × (n < 2 ^ 64) = grind_qf only (p, q) in
-    rw (mod-eq_of_lt are_words.0, mod-eq_of_lt are_words.1)
-      (omega only
-        (mul-le-mul {n₁ = m} {n₂ = 2 ^ 64 - 1} (omega only are_words) (le_of_lt are_words.1)))
-natural_high_product _ _ p q = absurd (grind_qf only (p, q))
-
--- The goal is reached from any core that has this number in `rdx:rax`, and keeps what `s` has.
-abbrev pub WithExact : {linked : Linked} {this : Activation linked}
-    → Aim this
-    → Computation
-    → Heap
-    → (to : ℕ) (s : Core) → ℤ
-    → Type 0
-WithExact aim tree h to s n =
-    (t : Core) → kept t ≡ kept s → HasWords (t.register Rax) (t.register Rdx) n → At aim tree h to t
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} where
-  run_choose_limit : (kind : Scalar) (read_signed : Bool)
-      → ChooseLimit kind read_signed at from to
-      → smallest kind < 2 ^ 64
-      → ((t : Core)
-          → kept t ≡ kept s
-          → t.register Rax ≡ s.register Rax
-          → t.register Rcx
-            ≡ cond (is_negative read_signed (s.register Rdx)) (smallest kind) (s.register Rcx)
-          → t.register Rdx ≡ tested read_signed (s.register Rdx)
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_choose_limit kind true code is_word rest = assuming λ _ words.
-      let same : test_words Less (s.register Rdx) 0 ≡ is_negative true (s.register Rdx) =
-        grind_qf only (words.register Rdx) in
-      run_load_word at _ _ (smallest kind) code.first is_word (
-        go code.rest.first tt tt refl (
-          go code.rest.rest refl tt refl
-            (rest _ refl refl (ap (λ it. cond it (smallest kind) (s.register Rcx)) same) refl)))
-  run_choose_limit _ false code _ rest =
-      go_any code tt tt λ count counts. rest _ refl refl refl counts
-
-  pub run_wrap_and_test : (kind : Scalar)
-      → WrapAndTest kind at from to
-      → ((t : Core)
-          → kept t ≡ kept s
-          → t.register Rax ≡ extend kind (s.register Rax)
-          → t.register Rcx ≡ s.register Rcx
-          → t.flags ≡ exchanged (is_whole kind (s.register Rax) (s.register Rdx))
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_wrap_and_test kind code rest =
-      let tail = code.rest.rest.rest in
-      go code.first tt tt refl (
-        run_extend at _ kind code.rest.first (
-          run_sign_of at _ _ _ (has_sign kind) code.rest.rest.first λ _. go tail.first tt tt refl (
-            go tail.rest.first tt tt refl
-              (go tail.rest.rest tt tt refl (rest _ refl refl refl refl)))))
-
-  pub run_exact_sum : (signed : Bool) (a b : ℤ)
-      → AddExactly Add Adc signed at from to
-      → HasWords (s.register Rax) (s.register Rdx) a
-      → HasWords (s.register Rcx) (fill signed (s.register Rcx)) b
-      → WithExact aim tree h to s (a +ℤ b)
-      → At aim tree h from s
-  run_exact_sum signed a b code is_a is_b rest =
-      let whole : (index : ℕ) → word (a +ℤ b +ℤ pos 0) index ≡ word (a +ℤ b) index =
-        λ index. ap (λ n. word n index) (add_nothing (a +ℤ b)) in
-      run_sign_of at _ _ _ signed code.first λ _. go code.rest.first tt tt refl (
-        go code.rest.rest refl tt refl (
-          rest _ refl (rw (is_a.0, is_b.0) (sym (word_of_sum (2 ^ 64) omega a b false 0) ∙ whole 0),
-            rw (is_b.1, is_a.1, is_a.0, is_b.0)
-              (sym (word_of_sum (2 ^ 64) omega a b false 1) ∙ whole 1))))
-
-  pub run_exact_difference : (signed : Bool) (a b : ℤ)
-      → AddExactly Sub Sbb signed at from to
-      → HasWords (s.register Rax) (s.register Rdx) a
-      → HasWords (s.register Rcx) (fill signed (s.register Rcx)) b
-      → WithExact aim tree h to s (a -ℤ b)
-      → At aim tree h from s
-  run_exact_difference signed a b code is_a is_b rest =
-      let whole : (index : ℕ) → word (a -ℤ b -ℤ pos 0) index ≡ word (a -ℤ b) index =
-        λ index. ap (λ n. word n index) (subtract_nothing (a -ℤ b)) in
-      run_sign_of at _ _ _ signed code.first λ _. go code.rest.first tt tt refl (
-        go code.rest.rest refl tt refl (
-          rest _ refl
-            (rw (is_a.0, is_b.0) (sym (word_of_difference (2 ^ 64) omega a b false 0) ∙ whole 0),
-              rw (is_b.1, is_a.1, is_a.0, is_b.0)
-                (sym (word_of_difference (2 ^ 64) omega a b false 1) ∙ whole 1))))
-
-  pub run_exact_product : (signed : Bool) (a b : ℤ)
-      → ExactProduct signed at from to
-      → FitsWord signed a × FitsWord signed b
-      → (s.register Rax ≡ word a 0) × (s.register Rcx ≡ word b 0)
-      → WithExact aim tree h to s (a *ℤ b)
-      → At aim tree h from s
-  run_exact_product false a b code do_fit are_words rest = go code.first tt tt refl (
-      go code.rest.first tt tt refl (
-        at_address code.rest.rest (
-          rest _ refl (
-            rw (are_words.0, are_words.1)
-              (sym (low_product a b), natural_high_product a b do_fit.0 do_fit.1)))))
-  run_exact_product true a b code do_fit are_words rest =
-      let first = code.rest.rest.first in
-      let second = code.rest.rest.rest in
-      go code.first tt tt refl (
-        go code.rest.first tt tt refl (
-          run_sign_of at _ _ _ true first.first λ _. go first.rest.first tt tt refl (
-            go first.rest.rest tt tt refl (
-              run_sign_of at _ _ _ true second.first λ _. go second.rest.first tt tt refl (
-                go second.rest.rest tt tt refl (
-                  rest _ refl (
-                    rw (are_words.0, are_words.1) (sym (low_product a b),
-                        rw (masked _ _ (to_word-lt a), masked _ _ (to_word-lt b))
-                          (sym (signed_high_product a b do_fit.0 do_fit.1))))))))))
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} where
-  run_saturate : (ty : IntTy) (read_signed : Bool)
-      → Narrow saturating (an_int ty) read_signed at from to
-      → IsWordSized ty
-      → WithWord aim tree h to s (saturated ty read_signed (s.register Rax) (s.register Rdx))
-      → At aim tree h from s
-  run_saturate ty read_signed code is_sized rest =
-      let kind = an_int ty in
-      run_load_word at _ Rcx (largest kind) code.first (limit_is_word ty false is_sized) (
-        run_choose_limit at _ kind read_signed code.rest.first (limit_is_word ty true is_sized)
-          λ t keeps has_low has_limit has_high.
-            run_wrap_and_test at _ kind code.rest.rest.first
-              λ u still_keeps is_wrapped still_has_limit has_flags.
-                go code.rest.rest.rest (ap (is_known NotEqual) has_flags) tt refl (
-                  rest _ (still_keeps ∙ keeps)
-                    (rw (has_flags, is_wrapped, still_has_limit, has_low, has_limit, has_high))))
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} where
-  pub run_narrow : (mode : Mode) (ty : IntTy) (read_signed : Bool) (exact : ℤ) (result : Value)
-      → Narrow mode (an_int ty) read_signed at from to
-      → IsWordSized ty
-      → EndsAt read_signed 1 exact
-      → HasWords (s.register Rax) (s.register Rdx) exact
-      → int_result mode ty exact ≡ some result
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_narrow strict ty _ exact result code is_sized _ has_words gives rest =
-      let (does_fit, same) = only_if_found (fits ty exact) (int ty exact) gives in
-      run_extend at to (an_int ty) code (
-        rest _ refl (
-          rw (has_words.0, ← same)
-            (fitting_represents (PublicIn this h.shared) ty exact is_sized does_fit)))
-  run_narrow wrapping ty _ exact result code is_sized _ has_words gives rest =
-      let same : int ty (Mir.wrap ty exact) ≡ result = cc only gives in
-      run_extend at to (an_int ty) code (
-        rest _ refl (
-          subst (Represents (PublicIn this h.shared) (extend_int ty (s.register Rax))) same
-            (wrapped_represents (PublicIn this h.shared) ty exact _ is_sized has_words.0)))
-  run_narrow saturating ty read_signed exact result code is_sized ends has_words gives rest =
-      let same : int ty (clamp ty exact) ≡ result = cc only gives in
-      run_saturate at to ty read_signed code is_sized (
-        as_word s _ result
-          (rw (has_words.0, has_words.1, ← same)
-            (saturated_represents (PublicIn this h.shared) ty exact is_sized read_signed ends))
-          rest)
-  run_narrow any_nan _ _ _ _ _ _ _ _ gives _ = absurd (cc only gives)
-
-  pub run_ordering : (signed : Bool) (x y : ℕ)
-      → Ordering signed at from to
-      → s.flags ≡ compared x y
-      → WithWord aim tree h to s
-          (cond (test_words (less signed) x y) (2 ^ 64 - 1) (bit (not (eqb x y))))
-      → At aim tree h from s
-  run_ordering true x y code has_flags rest =
-      go code.first.first (ap (is_known NotEqual) has_flags) tt refl (
-        go code.first.rest tt tt refl (
-          go code.rest.first tt tt refl (
-            go code.rest.rest (ap (is_known Less) has_flags) tt refl
-              (rest _ refl (rw (low_byte-bit, has_flags))))))
-  run_ordering false x y code has_flags rest =
-      go code.first.first (ap (is_known NotEqual) has_flags) tt refl (
-        go code.first.rest tt tt refl (
-          go code.rest.first tt tt refl (
-            go code.rest.rest (ap (is_known Below) has_flags) tt refl
-              (rest _ refl (rw (low_byte-bit, has_flags))))))
+  pub binary_agrees : (a b : Value) (operator : BinaryOp) (kind : Scalar) (x y : ℕ)
+      → IsCompiled operator
+      → scalar_of a ≡ some kind
+      → IsWordKind kind
+      → Represents Public x a
+      → Represents Public y b
+      → OperatorAgrees kind x y operator (binary_value operator a b)
+  binary_agrees (int ty a) b operator kind x y is_compiled is_kind _ (a_fits, is_a, is_sized) is_b =
+      rw (← (scalar_of_int ty a kind is_kind).1, is_a)
+        (int_agrees operator b ty a y is_compiled is_sized a_fits is_b)
+  binary_agrees (bool a) b operator kind x y is_compiled is_kind _ is_a is_b =
+      let same : kind ≡ a_bool = cc only is_kind in
+      rw (same, is_a) (bool_agrees operator b a y is_compiled is_b)
+  binary_agrees (ptr pointer) b operator kind x y is_compiled is_kind _ (_, is_a, _) is_b =
+      let same : kind ≡ an_int u64 = cc only is_kind in
+      rw (same, is_a) (pointer_agrees operator b pointer y is_compiled is_b)
+  binary_agrees (float format _) _ _ kind _ _ _ is_kind is_word _ _ =
+      let same : kind ≡ a_float format = cc only is_kind in absurd (subst IsWordKind same is_word)
+  binary_agrees (maybe_nan format _) _ _ kind _ _ _ is_kind is_word _ _ =
+      let same : kind ≡ a_float format = cc only is_kind in absurd (subst IsWordKind same is_word)
+  binary_agrees _ _ _ _ _ _ _ _ _ is_a _ = absurd is_a

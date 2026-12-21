@@ -1,478 +1,987 @@
--- Copyright (c) 2025 Chris Birkbeck. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Birkbeck
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sums over symmetric integer intervals
+-- # Topological sums and functorial constructions
 --
--- This file contains some lemmas about sums over symmetric integer intervals Ixx (-N) N used, for
--- example in the definition of the Eisenstein series `E2`. In particular we define
--- `SummationFilter.symmetric_icc`, `SummationFilter.symmetric_ico`, `SummationFilter.symmetric_ioc`
--- and `SummationFilter.symmetric_ioo` as `SummationFilter`s corresponding to the intervals
--- `Icc (- N) N`, `Finset.Ico (- N) N`, `Finset.Ioc (- N) N` respectively. We also prove that these
--- filters are all `SummationFilter.NeBot` and `SummationFilter.LeAtTop`.
+-- Lemmas on the interaction of `tprod`, `tsum`, `HasProd`, `HasSum` etc. with products, Sigma and
+-- Pi types, `MulOpposite`, etc.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.DivInvMonoid.SubNegZeroMonoid
-use mathlib.Algebra.Group.EvenFunction.Function
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.Archimedean.Basic use Int-archimedean
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.NatCast.ZeroLeOneClass
-from mathlib.Algebra.Order.Ring.Abs use abs-two
-from mathlib.Analysis.Normed.Group.Int use Int-normed_add_comm_group
-from mathlib.Analysis.Normed.MulAction use NormSMulClass, norm-smul
-from mathlib.Data.Int.Interval use Int-locally_finite_order
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Analysis use
-    basics, fields, filters, finsets, integers, naturals, normed_rings, ordered_rings, orders,
-    real_line
-use mathlib.Order.Filter.AtTopBot.Basic.Nat
-use mathlib.Order.Filter.Map.NeBot
-from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder
-from mathlib.Order.Max use NoBotOrder, NoTopOrder
-use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Algebra.BigOperators.Pi use prod-mk-prod, prod-mk-sum
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Group.Opposite use MulOpposite-add_zero_class
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Data.Function.Function
+from mathlib.Data.Finset.Basic use Finset-is_directed_subset
+use mathlib.Data.Set.Function.Injective
+from mathlib.Data.Sigma.Basic use sigma-mk-Injective
+from mathlib.Instances.Parts.Ring use
+    add_monoids, basics, class_codes, finsets, groups, monoid_homs, opposites, orders, pairs, sets,
+    star_rings
+from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_top_ne_bot
+use mathlib.Order.Filter.AtTopBot.Basic.Frequently
+from mathlib.Order.Filter.AtTopBot.Defs use at_top
+from mathlib.Order.Filter.Defs use Eventuallyᵖ, Filter-has_membership, Tendsto, Tendstoᵖ, ◌×ᶠ◌
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, CommGroup, CommGroup-to_group,
-    CommMonoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, GroupWithZero-to_div_inv_monoid,
-    Int-add_comm_group, Int-has_add, Int-inhabited, InvOneClass-to_one, IsOrderedAddMonoid,
-    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZSMul-to_smul, abs, add-sub_cancel_left,
-    div-mul_cancel_left, inv-mul_cancel_left₀, mul-zero, sub-add_cancel_left, sub_self, two-ne-zero,
-    two-zsmul, ℕ↑, ∏∈, ∑∈, #◌, ↑ℤ◌
-from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedAddCommGroup-to_norm, Real-field, Real-has_nat_cast,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_norm, ℝ, ‖◌‖
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, CommGroup, CommGroup-to_group, CommMonoid, CommMonoid-to_monoid,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, MulOpposite, Pi-add_comm_monoid,
+    Pi-comm_monoid, Pi-has_star, Prod-comm_monoid, StarAddMonoid, star, star-star, star_add_equiv,
+    star_add_equiv_apply, ∏∈, ∑∈, ◌ᵐᵒᵖ
 from mathlib.Prelude.Base use
-    Coded, Neg, ap, fun_ext, in_eq, obtain, or_elim, refl, subst, sym, via, ℕ, ℤ, ∥∥₁_congr, 𝟘, 𝟙,
-    -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∉◌, ◌∪◌, ◌≡◌, ◌≤◌
+    Coded, ap, dec, eq-true, fun_ext, in_all, in_eq, in_ex, in_true, obtain, out_and, out_eq, refl,
+    subst, sym, ∥∥₁_map, ↥◌, ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Disjoint, Finset, PartialOrder, Preorder, Set, Set-has_membership, i_inf, le_trans,
-    nonempty_of_inhabited, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.Prelude.Topology use
-    ContinuousAdd, ContinuousMul, EventuallyEqᵖ, Filter, Filter-coded, NeBot, T2Space, Tendsto,
-    Tendstoᵖ, TopologicalSpace, at_top, 𝓝◌
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
+    DecidableEq, Equiv-equiv_like-coe, Finset, Finset-inhabited_finset, Injectiveᵖ,
+    OrderIso-fun_like-coe, Set, Sigma, classical_eq, id, nonempty_of_inhabited, true-and, ◌×ˢ◌,
+    ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, （◌，◌）, ｛◌｝ˢ
+from mathlib.Topology.Algebra.Constructions use MulOpposite-t2_space, MulOpposite-topological_space
+from mathlib.Topology.Algebra.Group.Defs use
+    IsTopologicalAddGroup-to_continuous_add, IsTopologicalGroup-to_continuous_mul
+from mathlib.Topology.Algebra.Group.Pointwise use
+    IsTopologicalAddGroup-regular_space, IsTopologicalGroup-regular_space
+from mathlib.Topology.Algebra.InfiniteSum.Basic use
+    tprod-eq-mul_single, tprod-image, tprod_congr_Set-coe, tsum-eq-single, tsum-image,
+    tsum_congr_Set-coe
+use mathlib.Topology.Algebra.InfiniteSum.Basic.IsClosedEmbedding
+use mathlib.Topology.Algebra.InfiniteSum.Basic.LeftInverse
 from mathlib.Topology.Algebra.InfiniteSum.Defs use
-    HasProd, HasProdᵖ, HasSum, HasSumᵖ, Multipliable, Summable, tprod_along, tsum_along
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable
+    HasProd, HasProdᵖ, HasProdᵘ, HasSum, HasSumᵖ, HasSumᵘ, Multipliable, Multipliableᵘ, Summable,
+    Summableᵖ, Summableᵘ, tprod_along, tsum_along, ∏'◌, ∑'◌
 from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter, SummationFilter-le_at_top_conditional
-use std.Logic.Iff
+    SummationFilter, SummationFilter-le_at_top_unconditional, SummationFilter-ne_bot_unconditional
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use
+    IsUniformAddGroup, IsUniformAddGroup-is_topological_add_group, IsUniformGroup,
+    IsUniformGroup-is_topological_group
+from mathlib.Topology.Algebra.Monoid use tendsto-add, tendsto-mul
+from mathlib.Topology.Algebra.Monoid.Defs use ContinuousAdd, ContinuousMul
+from mathlib.Topology.Algebra.Star use ContinuousStar, continuous-star
+use mathlib.Topology.ClusterPt.MapClusterPt
+from mathlib.Topology.Constructions use Pi-topological_space
+from mathlib.Topology.Constructions.SumProd use Prod-topological_space, nhds-prod-eq
+from mathlib.Topology.Defs.Basic use Continuous, IsClosed-encodes, TopologicalSpace
+from mathlib.Topology.Defs.Filter use 𝓝◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.Neighborhoods use mem-nhds_iff
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.Separation.Basic use T0Space
+from mathlib.Topology.Separation.Hausdorff use T2Space
+from mathlib.Topology.Separation.Regular use
+    RegularSpace, T25Space-t2_space, T3Space, T3Space-t25_space, T3Space-to_regular_space,
+    t3_space_of_regular_space
+from mathlib.Topology.UniformSpace.Cauchy use
+    CauchySeq, CauchySeqᵖ, CompleteSpace, le-nhds_of_Cauchy_adhp
+from mathlib.Topology.UniformSpace.Defs use UniformSpace, UniformSpace-to_topological_space
+use mathlib.Topology.UniformSpace.Separation.UniformSpace
+mod Equiv where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use
+      HasProd-iff, HasSum-iff, Multipliable-iff, Summable-iff, tprod-eq, tsum-eq
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use Sigma-Equiv-Prod
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sigma_fiber_equiv
 mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists
+
 mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use mem-at_top_sets
-  pub from mathlib.Order.Filter.Defs.Filter use ext
-  pub from mathlib.Order.Filter.Map.Filter use map-le_iff_le-comap, map-map, map_mono, mem-map
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-basis, mem-at_top_sets
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use Ici-mem-at_top
+  pub from mathlib.Order.Filter.AtTopBot.Prod.Filter use prod-at_top-at_top-eq
+  pub from mathlib.Order.Filter.Map.Filter use map-map
   unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-iff
+
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-insert, sum-singleton, sum-union
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Interval.Finset use
-      prod-Icc-eq-prod-Ico-mul, sum-Icc-eq-sum-Ico-add
-  pub from mathlib.Data.Finset.Defs.Finset use ext_iff
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-iff_ne
-  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, mem-singleton
-  pub from mathlib.Data.Int.Interval.Finset use Icc-succ-succ
-  pub from mathlib.Order.Filter.AtTopBot.Interval.Finset use
-      Tendsto-Ico-neg-at_top-at_top, Tendsto-Ioc-neg-at_top-at_top, Tendsto-Ioo-neg-at_top-at_top
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico, Ioc, Ioo, mem-Icc, mem-Ioo
-  unfoldable pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-disj_sum, sum-disj_sum
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use prod-sigma, sum-sigma
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use prod_apply, sum_apply
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter, mem-filterᵖ
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image_of_mem
+  pub from mathlib.Data.Finset.Preimage.Finset use preimage, sigma-preimage-mk
+  unfoldable pub from mathlib.Data.Finset.Sum.Finset use sum_equiv
+
 pub mod HasProd where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd use multipliable, tprod-eq
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasProd use ite-eq
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd use multipliable, tprod-eq, unique
+
 pub mod HasSum where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use summable, tsum-eq
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat_of_nonneg
-  pub from mathlib.Analysis.Normed.Group.Int.Int use norm-eq-abs
-  pub from mathlib.Base.Int.Int use to_nat
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-two
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use ite-eq, map
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use summable, tsum-eq, unique
+
+mod IsClosed where
+  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
+  pub from mathlib.Topology.Separation.Regular.IsClosed use nhds-basis
+
+mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, op-Injective, unop
+  pub from mathlib.Topology.Algebra.Constructions.MulOpposite use Continuous-op, Continuous-unop
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
+  unfoldable pub from mathlib.Topology.Algebra.Constructions.MulOpposite use op_homeomorph
+
+pub mod Multipliable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable use
+      HasProd-iff, fold, has_prod, «unfold»
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Multipliable use comp-Injective, subtype
+
+mod OrderIso where
+  pub from mathlib.Order.Filter.AtTopBot.Map.OrderIso use map-at_top
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
+
+pub mod Pi where
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use
+      mul_single, mul_single-eq_of_ne, mul_single-eq_same, mul_single_apply, single-eq_of_ne,
+      single-eq_same, single_apply, single₁
+
+mod Prod where
+  pub from mathlib.Core.Core.Prod use map
+  pub from mathlib.Core.Data.Prod.Prod use swap
+  pub from mathlib.Data.Prod.Basic.Prod use mk_left_Injective, mk_right_Injective
+
+mod Set where
+  pub from mathlib.Data.Set.Prod.Set use prod-singleton, singleton-prod
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+
 pub mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum, «unfold»
-
-pub mod SummationFilter where
-  pub from mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter use
-      LeAtTop, NeBot, le-at_top
-  unfoldable pub from mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter use
-      conditional
-
-  pub mod LeAtTop where
-    pub from mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter.LeAtTop use mk
-
-  pub mod NeBot where
-    pub from mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter.NeBot use mk
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use HasSum-iff, has_sum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use comp-Injective, subtype
 
 mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use zero_iff_norm-Tendsto-zero
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use at_top-add-const_right, neg-at_top-at_bot
-  pub from mathlib.Order.Filter.Prod.Tendsto use prod_mk
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr', id, iff_comap, map'_iff
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use
-      const-mul, of_div-Tendsto-one, of_sub-Tendsto-zero
+  pub from mathlib.Order.Filter.AtTopBot.Finset.Tendsto use Finset-preimage-at_top-at_top
+  pub from mathlib.Order.Filter.Prod.Tendsto use prod_map
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use Eventually-mem, comp
+  pub from mathlib.Topology.Algebra.Monoid.Tendsto use finset_prod, finset_sum
+  pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
+  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_mk-nhds
 
 mod Root where
-  pub from mathlib.Prelude.Topology use NeBot
+  pub from mathlib.Prelude.Algebra use star
 
-  pub mod NeBot where
-    pub from mathlib.Order.Filter.Map.NeBot use map
-
-pub mod SummationFilter where
-  -- The `SummationFilter` on a locally finite order `G` corresponding to the symmetric intervals
-  -- `Finset.Icc (- N) N`.
-  unfoldable pub symmetric_icc {ℓ} :
-      (G : Type ℓ) ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄ → SummationFilter G
-  symmetric_icc G = record { filter = Filter.map (λ (g : G). Finset.Icc (- g) g) at_top }
-
-  pub symmetric_icc-filter {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      → (symmetric_icc G).filter ≡ Filter.map (λ (g : G). Finset.Icc (- g) g) at_top
-  unfolding Filter.map symmetric_icc
-  symmetric_icc-filter G = refl
-
-  -- The SummationFilter on a locally finite order `G` corresponding to the symmetric intervals
-  -- `Finset.Ioo (- N) N`· Note that for `G ≡ ℤ` this coincides with `symmetric_icc`
-  -- so one should use that. See `SummationFilter.symmetric_icc-eq-symmetric_ioo_int`.
-  unfoldable pub symmetric_ioo {ℓ} :
-      (G : Type ℓ) ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄ → SummationFilter G
-  symmetric_ioo G = record { filter = Filter.map (λ (g : G). Finset.Ioo (- g) g) at_top }
-
-  pub symmetric_ioo-filter {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      → (symmetric_ioo G).filter ≡ Filter.map (λ (g : G). Finset.Ioo (- g) g) at_top
-  unfolding symmetric_ioo
-  symmetric_ioo-filter G = refl
-
-  -- The SummationFilter on a locally finite order `G` corresponding to the symmetric
-  -- intervals `Finset.Ico (- N) N`·
-  unfoldable pub symmetric_ico {ℓ} :
-      (G : Type ℓ) ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄ → SummationFilter G
-  symmetric_ico G = record { filter = Filter.map (λ (N : G). Finset.Ico (- N) N) at_top }
-
-  pub symmetric_ico-filter {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      → (symmetric_ico G).filter ≡ Filter.map (λ (N : G). Finset.Ico (- N) N) at_top
-  unfolding Filter.map symmetric_ico
-  symmetric_ico-filter G = refl
-
-  -- The SummationFilter on a locally finite order `G` corresponding to the symmetric
-  -- intervals `Finset.Ioc (- N) N`·
-  unfoldable pub symmetric_ioc {ℓ} :
-      (G : Type ℓ) ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄ → SummationFilter G
-  symmetric_ioc G = record { filter = Filter.map (λ (N : G). Finset.Ioc (- N) N) at_top }
-
-  pub symmetric_ioc-filter {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      → (symmetric_ioc G).filter ≡ Filter.map (λ (N : G). Finset.Ioc (- N) N) at_top
-  unfolding symmetric_ioc
-  symmetric_ioc-filter G = refl
-
-  instance pub ne_bot_symmetric_icc {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      ⦃h : Root.NeBot (at_top {α = G})⦄
-      → NeBot (symmetric_icc G)
-  unfolding symmetric_icc
-  ne_bot_symmetric_icc G = search Root.NeBot.map
-
-  instance pub ne_bot_symmetric_ico {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      ⦃h : Root.NeBot (at_top {α = G})⦄
-      → NeBot (symmetric_ico G)
-  unfolding symmetric_ico
-  ne_bot_symmetric_ico G = search Root.NeBot.map
-
-  instance pub ne_bot_symmetric_ioc {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      ⦃h : Root.NeBot (at_top {α = G})⦄
-      → NeBot (symmetric_ioc G)
-  unfolding symmetric_ioc
-  ne_bot_symmetric_ioc G ⦃h⦄ = NeBot.mk (Root.NeBot.map h _)
-
-  instance pub ne_bot_symmetric_ioo {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃negG : Neg G⦄ ⦃oG : Preorder G⦄ ⦃oG' : LocallyFiniteOrder G⦄
-      ⦃h : Root.NeBot (at_top {α = G})⦄
-      → NeBot (symmetric_ioo G)
-  unfolding symmetric_ioo
-  ne_bot_symmetric_ioo G ⦃h⦄ = NeBot.mk (Root.NeBot.map h _)
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃oG : PartialOrder G⦄
-      ⦃oamG : IsOrderedAddMonoid G⦄ ⦃oG' : LocallyFiniteOrder G⦄ where
-    pub symmetric_icc-le-conditional : (symmetric_icc G).filter ≤ (conditional G).filter
-    unfolding Filter.map Finset.Icc Set symmetric_icc conditional Tendstoᵖ at_top i_inf ◌∈ᵖ◌
-    symmetric_icc-le-conditional = Monotone.unfold Filter.map_mono _ _ (
-        Tendsto.prod_mk {f = at_top} {m₁ = SubNegZeroMonoid.to_neg_zero_class.neg} {m₂ = λ x. x}
-          Tendsto.neg-at_top-at_bot Tendsto.id)
-
-    instance pub le_at_top_symmetric_icc : LeAtTop (symmetric_icc G)
-    le_at_top_symmetric_icc = grind (symmetric_icc-le-conditional, le-at_top, le_trans)
-
-    instance pub le_at_top_symmetric_ico : ⦃ntoG : NoTopOrder G⦄ → LeAtTop (symmetric_ico G)
-    unfolding symmetric_ico
-    le_at_top_symmetric_ico = LeAtTop.mk (Filter.map-le_iff_le-comap.1
-          (Tendsto.iff_comap.0 Finset.Tendsto-Ico-neg-at_top-at_top))
-
-    instance pub le_at_top_symmetric_ioc : ⦃nboG : NoBotOrder G⦄ → LeAtTop (symmetric_ioc G)
-    unfolding symmetric_ioc Tendstoᵖ
-    le_at_top_symmetric_ioc = LeAtTop.mk Finset.Tendsto-Ioc-neg-at_top-at_top
-
-    instance pub le_at_top_symmetric_ioo :
-        ⦃ntoG : NoTopOrder G⦄ ⦃nboG : NoBotOrder G⦄ → LeAtTop (symmetric_ioo G)
-    unfolding symmetric_ioo Tendstoᵖ
-    le_at_top_symmetric_ioo = LeAtTop.mk Finset.Tendsto-Ioo-neg-at_top-at_top
-
-  pub symmetric_icc-eq-map-Icc_nat :
-      (symmetric_icc ℤ).filter ≡ Filter.map (λ (N : ℕ). Finset.Icc (- ↑ℤ N) (↑ℤ N)) at_top
-  unfolding symmetric_icc
-  symmetric_icc-eq-map-Icc_nat = rw (← Nat.map-cast-Int-at_top, Filter.map-map) refl
-
-  pub symmetric_icc-eq-symmetric_ioo_int : symmetric_icc ℤ ≡ symmetric_ioo ℤ
-  unfolding symmetric_icc symmetric_ioo
-  symmetric_icc-eq-symmetric_ioo_int =
-      let E : Filter.map (λ (g : ℤ). Finset.Icc (- g) g) at_top
-          ≡ Filter.map (λ (g : ℤ). Finset.Ioo (- g) g) at_top =
-        Filter.ext λ s.
-          simp (← Nat.map-cast-Int-at_top, Filter.mem-map, Filter.mem-at_top_sets, Set.mem-preimage,
-              ∥∥₁_congr)
-            (λ x. obtain x λ a ha. ∣ (a + 1,
-                λ b hb.
-                  let e : Finset.Ioo (- ℕ↑ {R = ℤ} b) (ℕ↑ b)
-                      ≡ Finset.Icc (- ℕ↑ (b - 1)) (ℕ↑ (b - 1)) =
-                    simp (Finset.ext_iff, Finset.mem-Ioo, Finset.mem-Icc)
-                      λ y.
-                        (λ (h1, h2). (omega (nat_arith, int_arith), omega (nat_arith, int_arith)),
-                          λ (h1, h2).
-                            (omega (nat_arith, int_arith), omega (nat_arith, int_arith))) in
-                  via (ha (b - 1) (omega nat_arith)) (simp e)) ∣₁,
-              λ x. obtain x λ a ha. ∣ (a - 1,
-                λ b hb.
-                  let e : Finset.Icc (- ℕ↑ {R = ℤ} b) (ℕ↑ b)
-                      ≡ Finset.Ioo (- ℕ↑ (b + 1)) (ℕ↑ (b + 1)) =
-                    simp (Finset.ext_iff, Finset.mem-Icc, Finset.mem-Ioo)
-                      λ y.
-                        (λ (h1, h2). (omega (nat_arith, int_arith), omega (nat_arith, int_arith)),
-                          λ (h1, h2).
-                            (omega (nat_arith, int_arith), omega (nat_arith, int_arith))) in
-                  via (ha (b + 1) (omega nat_arith)) (simp e)) ∣₁) in
-      ap (λ (F : Filter (Finset ℤ)). record { filter = F }) E
-
-pub from SummationFilter use
-    ne_bot_symmetric_icc as SummationFilter-ne_bot_symmetric_icc,
-    ne_bot_symmetric_ico as SummationFilter-ne_bot_symmetric_ico,
-    ne_bot_symmetric_ioc as SummationFilter-ne_bot_symmetric_ioc,
-    ne_bot_symmetric_ioo as SummationFilter-ne_bot_symmetric_ioo,
-    le_at_top_symmetric_icc as SummationFilter-le_at_top_symmetric_icc,
-    le_at_top_symmetric_ico as SummationFilter-le_at_top_symmetric_ico,
-    le_at_top_symmetric_ioc as SummationFilter-le_at_top_symmetric_ioc,
-    le_at_top_symmetric_ioo as SummationFilter-le_at_top_symmetric_ioo
-
-pub mod HasSum where
-  pub HasSum-symmetric_ico_of_HasSum-symmetric_icc {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃caα : ContinuousAdd α⦄ {f : ℤ → α} {a : α}
-      (hf : HasSum f a (SummationFilter.symmetric_icc ℤ))
-      (hf2 : Tendsto (λ (N : ℕ). - f (↑ℤ N)) at_top (𝓝 𝟘))
-      → HasSum f a (SummationFilter.symmetric_ico ℤ)
-  unfolding HasSumᵖ SummationFilter.symmetric_ico
-  HasSum-symmetric_ico_of_HasSum-symmetric_icc {α} {f} {a} hf hf2 =
-      simp (← Nat.map-cast-Int-at_top, Tendsto.map'_iff)
-        (Tendsto.of_sub-Tendsto-zero a
-          (simp (SummationFilter.symmetric_icc-eq-map-Icc_nat, Tendsto.map'_iff) at hf)
-          (simp
-            (λ (i : ℕ). Finset.sum-Icc-eq-sum-Ico-add f {l = - ℕ↑ i} {u = ℕ↑ i} (omega int_arith),
-              sub-add_cancel_left {G = α})
-            hf2))
+-- ## Product, Sigma and Pi types
 
 pub mod HasProd where
-  pub HasProd-symmetric_ico_of_HasProd-symmetric_icc {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : CommGroup α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃cmα : ContinuousMul α⦄ {f : ℤ → α} {a : α}
-      (hf : HasProd f a (SummationFilter.symmetric_icc ℤ))
-      (hf2 : Tendsto (λ (N : ℕ). (f (↑ℤ N)) ⁻¹) at_top (𝓝 𝟙))
-      → HasProd f a (SummationFilter.symmetric_ico ℤ)
-  unfolding HasProdᵖ SummationFilter.symmetric_ico
-  HasProd-symmetric_ico_of_HasProd-symmetric_icc {f} {a} hf hf2 = rw (← Nat.map-cast-Int-at_top) (
-      Tendsto.map'_iff.1 (Tendsto.map'_iff.1 (
-        Tendsto.of_div-Tendsto-one a
-          (Tendsto.map'_iff.0 (rw SummationFilter.symmetric_icc-eq-map-Icc_nat at hf))
-          (rw (← e) hf2))))
-    where
-      e :
-          ◌≡◌
-            (λ (N : ℕ). f (↑ℤ N) ⁻¹)
-            (◌/◌
-              ⦃i = Pi.has_div
-                ⦃divG = λ (_ : ℕ). mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid-to_div⦄⦄
-              (λ (N : ℕ). ∏∈ (Finset.Ico (- ↑ℤ N) (↑ℤ N)) f)
-              λ (N : ℕ). ∏∈ (Finset.Icc (- ↑ℤ N) (↑ℤ N)) f)
-      e = fun_ext λ N.
-          let h : - ↑ℤ N ≤ ↑ℤ N = omega (nat_arith, int_arith) in
-          sym (rw (Finset.prod-Icc-eq-prod-Ico-mul f h) (div-mul_cancel_left _ _))
+  pub pi-single {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃dβ : DecidableEq β⦄ (b : β) (a : α)
+      → HasProdᵘ (Pi.mul_single b a) a
+  pi-single {β} b a =
+      rw (fun_ext (Pi.mul_single_apply b a)) (ite-eq b a (SummationFilter.unconditional β))
 
-pub mod SummationFilter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub Summable-symmetric_ico_of_Summable-symmetric_icc :
-        ⦃gα : AddCommGroup α⦄ ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ {f : ℤ → α}
-        (hf : Summable f (symmetric_icc ℤ)) (hf2 : Tendsto (λ (N : ℕ). - f (↑ℤ N)) at_top (𝓝 𝟘))
-        → Summable f (symmetric_ico ℤ)
-    Summable-symmetric_ico_of_Summable-symmetric_icc hf hf2 =
-        HasSum.summable
-          (HasSum.HasSum-symmetric_ico_of_HasSum-symmetric_icc (Summable.has_sum hf) hf2)
+pub mod HasSum where
+  pub pi-single {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃dβ : DecidableEq β⦄ (b : β) (a : α)
+      → HasSumᵘ (Pi.single₁ b a) a
+  pi-single {β} b a =
+      rw (fun_ext (Pi.single_apply b a)) (ite-eq b a (SummationFilter.unconditional β))
 
-    pub Multipliable-symmetric_ico_of_Multipliable-symmetric_icc :
-        ⦃gα : CommGroup α⦄ ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ {f : ℤ → α}
-        (hf : Multipliable f (symmetric_icc ℤ))
-        (hf2 : Tendsto (λ (N : ℕ). (f (↑ℤ N)) ⁻¹) at_top (𝓝 𝟙))
-        → Multipliable f (symmetric_ico ℤ)
-    Multipliable-symmetric_ico_of_Multipliable-symmetric_icc hf hf2 =
-        HasProd.multipliable
-          (HasProd.HasProd-symmetric_ico_of_HasProd-symmetric_icc (Multipliable.has_prod hf) hf2)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  pub tprod-pi-single :
+      ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃dβ : DecidableEq β⦄ (b : β) (a : α)
+      → ∏' (λ (b' : β). Pi.mul_single b a b') ≡ a
+  tprod-pi-single b a =
+      tprod-eq-mul_single b (λ b' hb'. Pi.mul_single-eq_of_ne hb' a) ∙ Pi.mul_single-eq_same b a
 
-    pub tprod-symmetric_icc-eq-tprod-symmetric_ico :
-        ⦃gα : CommGroup α⦄ ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃t2α : T2Space α⦄
-        {f : ℤ → α} (hf : Multipliable f (symmetric_icc ℤ))
-        (hf2 : Tendsto (λ (N : ℕ). (f (↑ℤ N)) ⁻¹) at_top (𝓝 𝟙))
-        → tprod_along f (symmetric_ico ℤ) ≡ tprod_along f (symmetric_icc ℤ)
-    tprod-symmetric_icc-eq-tprod-symmetric_ico hf hf2 =
-        HasProd.tprod-eq
-          (HasProd.HasProd-symmetric_ico_of_HasProd-symmetric_icc (Multipliable.has_prod hf) hf2)
+  pub tsum-pi-single :
+      ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃dβ : DecidableEq β⦄ (b : β) (a : α)
+      → ∑' (Pi.single₁ b a) ≡ a
+  tsum-pi-single b a = rw (tsum-eq-single b λ b' h. Pi.single-eq_of_ne h a) (Pi.single-eq_same b a)
 
-    pub tsum-symmetric_icc-eq-tsum-symmetric_ico :
-        ⦃gα : AddCommGroup α⦄ ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃t2α : T2Space α⦄
-        {f : ℤ → α} (hf : Summable f (symmetric_icc ℤ))
-        (hf2 : Tendsto (λ (N : ℕ). - f (↑ℤ N)) at_top (𝓝 𝟘))
-        → tsum_along f (symmetric_ico ℤ) ≡ tsum_along f (symmetric_icc ℤ)
-    tsum-symmetric_icc-eq-tsum-symmetric_ico hf hf2 =
-        HasSum.tsum-eq
-          (HasSum.HasSum-symmetric_ico_of_HasSum-symmetric_icc (Summable.has_sum hf) hf2)
+  pub tprod-set_prod-singleton_left {μ} :
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ (b : β) (t : Set γ)
+      (f : β × γ → α)
+      → ∏' (λ (x : ↥ (｛ b ｝ˢ ×ˢ t)). f x.0) ≡ ∏' λ (c : ↥ t). f (b, c.0)
+  tprod-set_prod-singleton_left b t f =
+      tprod_congr_Set-coe f Set.singleton-prod
+      ∙ tprod-image f (Injective.inj_on (Prod.mk_right_Injective b))
 
-    pub HasProd-symmetric_icc_iff :
-        ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : ℤ → α} {a : α}
-        → HasProd f a (symmetric_icc ℤ)
-          ↔ Tendsto (λ (N : ℕ). ∏∈ (Finset.Icc (- ↑ℤ N) (↑ℤ N)) f) at_top (𝓝 a)
-    unfolding HasProdᵖ symmetric_icc
-    HasProd-symmetric_icc_iff =
-        rw (← Nat.map-cast-Int-at_top) (Iff.trans Tendsto.map'_iff Tendsto.map'_iff)
+  pub tsum-set_prod-singleton_left {μ} :
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ (b : β)
+      (t : Set γ) (f : β × γ → α)
+      → ∑' (λ (x : ↥ (｛ b ｝ˢ ×ˢ t)). f x.0) ≡ ∑' λ (c : ↥ t). f (b, c.0)
+  tsum-set_prod-singleton_left b t f =
+      tsum_congr_Set-coe f Set.singleton-prod
+      ∙ tsum-image f (Injective.inj_on (Prod.mk_right_Injective b))
 
-    pub HasSum-symmetric_icc_iff :
-        ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : ℤ → α} {a : α}
-        → HasSum f a (symmetric_icc ℤ)
-          ↔ Tendsto (λ (N : ℕ). ∑∈ (Finset.Icc (- ↑ℤ N) (↑ℤ N)) f) at_top (𝓝 a)
-    unfolding HasSumᵖ symmetric_icc
-    HasSum-symmetric_icc_iff =
-        rw (← Nat.map-cast-Int-at_top) (Iff.trans Tendsto.map'_iff Tendsto.map'_iff)
+  pub tprod-set_prod-singleton_right {μ} :
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ (s : Set β) (c : γ)
+      (f : β × γ → α)
+      → ∏' (λ (x : ↥ (s ×ˢ ｛ c ｝ˢ)). f x.0) ≡ ∏' λ (b : ↥ s). f (b.0, c)
+  tprod-set_prod-singleton_right s c f =
+      tprod_congr_Set-coe f Set.prod-singleton
+      ∙ tprod-image f (Injective.inj_on (Prod.mk_left_Injective c))
 
-    pub HasProd-symmetric_ico-Int_iff :
-        ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : ℤ → α} {a : α}
-        → HasProd f a (symmetric_ico ℤ)
-          ↔ Tendsto (λ (N : ℕ). ∏∈ (Finset.Ico (- ↑ℤ N) (↑ℤ N)) f) at_top (𝓝 a)
-    unfolding HasProdᵖ symmetric_ico
-    HasProd-symmetric_ico-Int_iff =
-        rw (← Nat.map-cast-Int-at_top) (Iff.trans Tendsto.map'_iff Tendsto.map'_iff)
+  pub tsum-set_prod-singleton_right {μ} :
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ (s : Set β)
+      (c : γ) (f : β × γ → α)
+      → ∑' (λ (x : ↥ (s ×ˢ ｛ c ｝ˢ)). f x.0) ≡ ∑' λ (b : ↥ s). f (b.0, c)
+  tsum-set_prod-singleton_right s c f =
+      tsum_congr_Set-coe f Set.prod-singleton
+      ∙ tsum-image f (Injective.inj_on (Prod.mk_left_Injective c))
 
-    pub HasSum-symmetric_ico-Int_iff :
-        ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : ℤ → α} {a : α}
-        → HasSum f a (symmetric_ico ℤ)
-          ↔ Tendsto (λ (N : ℕ). ∑∈ (Finset.Ico (- ↑ℤ N) (↑ℤ N)) f) at_top (𝓝 a)
-    unfolding HasSumᵖ symmetric_ico
-    HasSum-symmetric_ico-Int_iff {f} {a} =
-        let e : HasSum f a (symmetric_ico ℤ)
-            ↔ Tendsto (λ s. ∑∈ s f) (Filter.map (λ (N : ℤ). Finset.Ico (- N) N) at_top) (𝓝 a) =
-          (λ h. h, λ h. h) in
-        Iff.trans e (Iff.trans Tendsto.map'_iff (rw (← Nat.map-cast-Int-at_top) Tendsto.map'_iff))
-
-    pub HasSum-symmetric_ioc-Int_iff :
-        ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : ℤ → α} {a : α}
-        → HasSum f a (symmetric_ioc ℤ)
-          ↔ Tendsto (λ (N : ℕ). ∑∈ (Finset.Ioc (- ↑ℤ N) (↑ℤ N)) f) at_top (𝓝 a)
-    unfolding HasSumᵖ symmetric_ioc
-    HasSum-symmetric_ioc-Int_iff =
-        rw (← Nat.map-cast-Int-at_top) (Iff.trans Tendsto.map'_iff Tendsto.map'_iff)
-
-    pub HasProd-symmetric_ioc-Int_iff :
-        ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : ℤ → α} {a : α}
-        → HasProd f a (symmetric_ioc ℤ)
-          ↔ Tendsto (λ (N : ℕ). ∏∈ (Finset.Ioc (- ↑ℤ N) (↑ℤ N)) f) at_top (𝓝 a)
-    unfolding HasProdᵖ symmetric_ioc
-    HasProd-symmetric_ioc-Int_iff =
-        rw (← Nat.map-cast-Int-at_top) (Iff.trans Tendsto.map'_iff Tendsto.map'_iff)
+pub mod Multipliable where
+  pub prod_symm {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : β × γ → α} (hf : Multipliableᵘ f)
+      → Multipliableᵘ λ (p : γ × β). f (Prod.swap p)
+  unfolding DFunLike.coe Equiv.prod_comm
+  prod_symm {β} {γ} hf = (Equiv.Multipliable-iff (Equiv.prod_comm γ β)).1 hf
 
 pub mod Summable where
-  pub Tendsto-zero_of_Even-Summable-symmetric_icc {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nsmF : NormSMulClass ℤ F⦄ {f : ℤ → F}
-      (hf : Summable f (SummationFilter.symmetric_icc ℤ)) (hs : Function.Even f)
-      → Tendsto f at_top (𝓝 𝟘)
-  unfolding EventuallyEqᵖ HasSumᵖ SummationFilter.symmetric_icc abs
-  Tendsto-zero_of_Even-Summable-symmetric_icc {F} {f} hf hs = Tendsto.zero_iff_norm-Tendsto-zero.1 (
-      obtain (Summable.unfold hf) λ L hL.
-        Tendsto.congr' (Eventually.mono (Eventually.ge-at_top (# 1)) λ x hx. in_eq (K x hx))
-          (W L hL))
-    where
-      T : (L : F)
-          → HasSum f L (SummationFilter.symmetric_icc ℤ)
-          → Tendsto (λ (g : ℤ). ∑∈ (Finset.Icc (- g) g) f) at_top (𝓝 L)
-      T L hL =
-          let h : Tendsto (λ s. ∑∈ s f) (Filter.map (λ (g : ℤ). Finset.Icc (- g) g) at_top) (𝓝 L) =
-            hL in
-          Tendsto.map'_iff.0 h
+  pub prod_symm {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ {f : β × γ → α} (hf : Summableᵘ f)
+      → Summableᵘ λ (p : γ × β). f (Prod.swap p)
+  unfolding DFunLike.coe Equiv.prod_comm
+  prod_symm {β} {γ} hf = (Equiv.Summable-iff (Equiv.prod_comm γ β)).1 hf
 
-      W : (L : F)
-          → HasSum f L (SummationFilter.symmetric_icc ℤ)
-          → Tendsto
-              (λ (x : ℤ).
-                (# 2) ⁻¹
-                * ‖ ∑∈ (Finset.Icc (- x) x) f - ∑∈ (Finset.Icc (- (x + - # 1)) (x + - # 1)) f ‖)
-              at_top
-              (𝓝 𝟘)
-      W L hL = rw (mul-zero {M₀ = ℝ} ((# 2) ⁻¹)) at (
-          Tendsto.const-mul {M = ℝ} ((# 2) ⁻¹) (
-            Tendsto.zero_iff_norm-Tendsto-zero.0 (
-              rw (sub_self L) at (
-                Tendsto.sub (T L hL)
-                  (Tendsto.comp (T L hL) (Tendsto.at_top-add-const_right _ (- # 1) Tendsto.id))))))
+pub mod HasProd where
+  pub prod_mk {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃mγ : CommMonoid γ⦄ ⦃tγ : TopologicalSpace γ⦄
+      {L : SummationFilter β} {f : β → α} {g : β → γ} {a : α} {b : γ} (hf : HasProd f a L)
+      (hg : HasProd g b L)
+      → HasProd (λ x. (f x, g x)) （ a ， b ） L
+  unfolding HasProdᵖ
+  prod_mk {f} {g} hf hg = rw (fun_ext λ s. prod-mk-prod s f g) at (Tendsto.prod_mk-nhds hf hg)
 
-      e : (x : ℤ) (m : ℕ) → ↑ℤ m ≡ x + - # 1 → x ≡ ↑ℤ m + # 1
-      e x m hm = omega (nat_arith, int_arith)
+pub mod HasSum where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub prod_mk {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃mγ : AddCommMonoid γ⦄ ⦃tγ : TopologicalSpace γ⦄ {L : SummationFilter β} {f : β → α}
+        {g : β → γ} {a : α} {b : γ} (hf : HasSum f a L) (hg : HasSum g b L)
+        → HasSum (λ x. (f x, g x)) （ a ， b ） L
+    unfolding HasSumᵖ
+    prod_mk {f} {g} hf hg = rw (fun_ext λ s. prod-mk-sum s f g) at (Tendsto.prod_mk-nhds hf hg)
 
-      p : (m : ℕ) → ↑ℤ m + # 1 + - # 1 ≡ ↑ℤ m
-      p m = omega (nat_arith, int_arith)
+    pub sum {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃caM : ContinuousAdd M⦄ {f : α ⊎ β → M} {a b : M} (h₁ : HasSumᵘ (f ∘ Sum.inl) a)
+        (h₂ : HasSumᵘ (f ∘ Sum.inr) b)
+        → HasSumᵘ f (a + b)
+    unfolding DFunLike.coe Finset.sum_equiv HasSumᵖ OrderIso.symm RelIso.symm
+        SummationFilter.unconditional Tendstoᵖ
+    sum {M} {f} {a} {b} h₁ h₂ =
+        let e = OrderIso.symm (Finset.sum_equiv {α = α} {β = β}) in
+        let g₁ : Tendsto (λ (s : Finset α). ∑∈ s (f ∘ Sum.inl)) at_top (𝓝 a) = h₁ in
+        let g₂ : Tendsto (λ (s : Finset β). ∑∈ s (f ∘ Sum.inr)) at_top (𝓝 b) = h₂ in
+        let t : Tendsto (λ (p : M × M). p.0 + p.1) (𝓝 a ×ᶠ 𝓝 b) (𝓝 (a + b)) =
+          rw (← nhds-prod-eq) tendsto-add in
+        let c : Tendsto
+            ((λ (p : M × M). p.0 + p.1)
+              ∘ Prod.map (λ (s : Finset α). ∑∈ s (f ∘ Sum.inl))
+                  λ (s : Finset β). ∑∈ s (f ∘ Sum.inr))
+            (at_top ×ᶠ at_top) (𝓝 (a + b)) =
+          Tendsto.comp t (Tendsto.prod_map g₁ g₂) in
+        let k : (λ (s : Finset (α ⊎ β)). ∑∈ s f) ∘ ⟦ e ⟧
+            ≡ (λ (p : M × M). p.0 + p.1)
+              ∘ Prod.map (λ (s : Finset α). ∑∈ s (f ∘ Sum.inl))
+                  (λ (s : Finset β). ∑∈ s (f ∘ Sum.inr)) =
+          fun_ext λ p. Finset.sum-disj_sum p.0 p.1 f in
+        let m : Filter.map (λ (s : Finset (α ⊎ β)). ∑∈ s f) at_top
+            ≡ Filter.map
+                ((λ (p : M × M). p.0 + p.1)
+                  ∘ Prod.map (λ (s : Finset α). ∑∈ s (f ∘ Sum.inl))
+                      λ (s : Finset β). ∑∈ s (f ∘ Sum.inr))
+                (at_top ×ᶠ at_top) =
+          rw (← OrderIso.map-at_top e, Filter.map-map,
+              Filter.prod-at_top-at_top-eq {α = Finset α} {β = Finset β})
+            (ap (λ F. Filter.map F at_top) k) in
+        rw m c
 
-      I : (x : ℤ)
-          → # 1 ≤ x
-          → Finset.Icc (- x) x ≡ Finset.Icc (- (x + - # 1)) (x + - # 1) ∪ ｛ - x ， x ｝ᶠ
-      I x hx =
-          let m = Int.to_nat (x + - # 1) in
-          subst
-            (λ (y : ℤ). Finset.Icc (- y) y ≡ Finset.Icc (- (y + - # 1)) (y + - # 1) ∪ ｛ - y ， y ｝ᶠ)
-            (sym (e x m (Int.to_nat_of_nonneg (omega (nat_arith, int_arith)))))
-            (rw (p m) (Finset.Icc-succ-succ m m))
+pub mod HasProd where
+  pub sum {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : CommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃cmM : ContinuousMul M⦄ {f : α ⊎ β → M}
+      {a b : M} (h₁ : HasProdᵘ (f ∘ Sum.inl) a) (h₂ : HasProdᵘ (f ∘ Sum.inr) b)
+      → HasProdᵘ f (a * b)
+  unfolding DFunLike.coe Finset.sum_equiv HasProdᵖ OrderIso.symm RelIso.symm
+      SummationFilter.unconditional Tendstoᵖ
+  sum {α} {β} {M} {f} {a} {b} h₁ h₂ =
+      let e = OrderIso.symm Finset.sum_equiv in
+      let P : Finset (α ⊎ β) → M = λ s. ∏∈ s f in
+      let Q = (λ p. p.0 * p.1) ∘ Prod.map (λ s. ∏∈ s (f ∘ Sum.inl)) λ s. ∏∈ s (f ∘ Sum.inr) in
+      let g₁ = h₁ in
+      let g₂ = h₂ in
+      let t : Tendsto (λ p. p.0 * p.1) (𝓝 a ×ᶠ 𝓝 b) (𝓝 (a * b)) = rw (← nhds-prod-eq) tendsto-mul in
+      let c = Tendsto.comp t (Tendsto.prod_map g₁ g₂) in
+      let k : P ∘ ⟦ e ⟧ ≡ Q = fun_ext λ p. Finset.prod-disj_sum p.0 p.1 f in
+      let m : Filter.map P at_top ≡ Filter.map Q (at_top ×ᶠ at_top) =
+        ap (Filter.map P) (sym (OrderIso.map-at_top e))
+        ∙ Filter.map-map
+        ∙ ap (λ F. Filter.map F at_top) k
+        ∙ ap (Filter.map Q) (sym Filter.prod-at_top-at_top-eq) in
+      rw m c
 
-      D : (x : ℤ) → # 1 ≤ x → Disjoint (Finset.Icc (- (x + - # 1)) (x + - # 1)) ｛ - x ， x ｝ᶠ
-      D x hx = Finset.Disjoint-iff_ne.1 λ a ha b hb q.
-          let (h1, h2) = Finset.mem-Icc.0 ha in
-          or_elim (Finset.mem-insert.0 hb) (λ h. omega (nat_arith, int_arith))
-            λ h. let h3 : b ≡ x = Finset.mem-singleton.0 h in omega (nat_arith, int_arith)
+pub mod Multipliable where
+  -- For the statement that `tprod` commutes with `Finset.prod`, see
+  -- `Multipliable.tprod-finset_prod`.
+  pub tprod-sum {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : CommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃cmM : ContinuousMul M⦄ ⦃t2M : T2Space M⦄
+      {f : α ⊎ β → M} (h₁ : Multipliableᵘ (f ∘ Sum.inl)) (h₂ : Multipliableᵘ (f ∘ Sum.inr))
+      → ∏' f ≡ ∏' (λ (i : α). f (Sum.inl i)) * ∏' λ (i : β). f (Sum.inr i)
+  tprod-sum h₁ h₂ = search (HasProd.sum, HasProd.tprod-eq, has_prod)
 
-      N : (x : ℤ) → # 1 ≤ x → - x ∉ ｛ x ｝ᶠ
-      N x hx h = let h3 : - x ≡ x = Finset.mem-singleton.0 h in omega (nat_arith, int_arith)
+pub mod Summable where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄ where
+    -- For the statement that `tsum` commutes with `Finset.sum`,
+    -- see `Summable.tsum-finset_sum`.
+    pub tsum-sum :
+        ⦃t2M : T2Space M⦄ {f : α ⊎ β → M} (h₁ : Summableᵘ (f ∘ Sum.inl))
+        (h₂ : Summableᵘ (f ∘ Sum.inr))
+        → ∑' f ≡ ∑' (λ (i : α). f (Sum.inl i)) + ∑' λ (i : β). f (Sum.inr i)
+    tsum-sum h₁ h₂ = HasSum.tsum-eq (HasSum.sum (has_sum h₁) (has_sum h₂))
 
-      K : (x : ℤ)
-          → # 1 ≤ x
-          → (# 2) ⁻¹ * ‖ ∑∈ (Finset.Icc (- x) x) f - ∑∈ (Finset.Icc (- (x + - # 1)) (x + - # 1)) f ‖
-            ≡ ‖ f x ‖
-      K x hx = rw (I x hx, Finset.sum-union (D x hx), Finset.sum-insert (N x hx),
-          Finset.sum-singleton f x, Function.Even.unfold hs x, add-sub_cancel_left,
-          ← two-zsmul (f x), norm-smul {α = ℤ} (# 2) (f x), Int.norm-eq-abs (# 2),
-          Int.cast-two {R = ℝ}, abs-two {α = ℝ},
-          inv-mul_cancel_left₀ (
-            two-ne-zero {α = ℝ} ⦃onα = _⦄
-              ⦃h = ZeroLeOneClass.ne_zero-two ℝ ⦃h = NeZero.char_zero_one⦄
-                ⦃almα = IsOrderedAddMonoid.to_add_left_mono⦄⦄))
+    pub sum :
+        (f : α ⊎ β → M) (h₁ : Summableᵘ (f ∘ Sum.inl)) (h₂ : Summableᵘ (f ∘ Sum.inr)) → Summableᵘ f
+    unfolding Summableᵖ
+    sum f h₁ h₂ = in_ex _ (HasSum.sum (has_sum h₁) (has_sum h₂))
+
+pub mod Multipliable where
+  pub sum {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : CommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃cmM : ContinuousMul M⦄ (f : α ⊎ β → M)
+      (h₁ : Multipliableᵘ (f ∘ Sum.inl)) (h₂ : Multipliableᵘ (f ∘ Sum.inr))
+      → Multipliableᵘ f
+  sum f h₁ h₂ = fold (∣ (_, HasProd.sum (has_prod h₁) (has_prod h₂)) ∣₁)
+
+pub mod HasSum where
+  pub sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃regα : RegularSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} {g : β → α} {a : α} (ha : HasSumᵘ f a)
+      (hf : (b : β) → HasSumᵘ (λ (c : γ b). f (Sigma.mk b c)) (g b))
+      → HasSumᵘ g a
+  unfolding Filter.map HasSumᵖ Set Set.Ici SummationFilter.unconditional Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  sigma {β} {γ} ⦃cγ⦄ {f} {g} {a} ha hf =
+      let instance i = classical_eq {α = β} in
+      (Filter.HasBasis.Tendsto-iff Filter.at_top-basis (IsClosed.nhds-basis a)).1 λ s a.
+        let (hs, hsc) = out_and a in
+        obtain ((Filter.mem-at_top_sets {s = (λ s. ∑∈ s f) ⁻¹' s}).0 (dec (ha ⬝ s ⬝ hs))) λ u' hu.
+          ∣ (Finset.image (λ a. a.fst) u', (in_true,
+            λ bs hbs.
+              let T : Tendsto (λ (t : Finset (Sigma γ)). ∑∈ (Finset.filter (λ p. p.fst ∈ᵖ bs) t) f)
+                  at_top (𝓝 (∑∈ bs g)) =
+                simp (← Finset.sigma-preimage-mk _, Finset.sum-sigma)
+                  (Tendsto.finset_sum {x = at_top} bs λ b _.
+                    Tendsto.comp {x = at_top} {y = at_top} {z = 𝓝 (g b)} (hf b)
+                      (Tendsto.Finset-preimage-at_top-at_top (sigma-mk-Injective {β = γ}))) in
+              IsClosed.mem_of_Tendsto {s = id s} (dec hsc) T (
+                Eventually.at_top.1 (
+                  ∣ (u',
+                    λ t ht. hu _ (
+                      dec (
+                        in_all₂ λ x hx. (Finset.mem-filter).1 (dec (ht ⬝ x ⬝ hx),
+                          hbs
+                            ⬝ x.fst
+                            ⬝ Finset.mem-image_of_mem (λ (a : Sigma γ). a.fst) {a = x}
+                                (dec hx))))) ∣₁)))) ∣₁
+
+pub mod HasProd where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub sigma {μ} :
+        ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄
+        ⦃regα : RegularSpace α⦄ {γ : β → Type μ} ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α}
+        {g : β → α} {a : α} (ha : HasProdᵘ f a)
+        (hf : (b : β) → HasProdᵘ (λ (c : γ b). f (Sigma.mk b c)) (g b))
+        → HasProdᵘ g a
+    unfolding Filter.map HasProdᵖ Set Set.Ici SummationFilter.unconditional Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    sigma {γ} ⦃cγ⦄ {f} {g} {a} ha hf =
+        let instance i = classical_eq {α = β} in
+        (Filter.HasBasis.Tendsto-iff Filter.at_top-basis (IsClosed.nhds-basis a)).1 λ s a.
+          let (hs, hsc) = out_and a in
+          obtain ((Filter.mem-at_top_sets {s = (λ s. ∏∈ s f) ⁻¹' s}).0 (dec (ha ⬝ s ⬝ hs))) λ u' hu.
+            ∣ (Finset.image (λ a. a.fst) u', (in_true,
+              λ bs hbs.
+                let T : Tendsto
+                    (λ (t : Finset (Sigma γ)). ∏∈ (Finset.filter (λ p. p.fst ∈ᵖ bs) t) f) at_top
+                    (𝓝 (∏∈ bs g)) =
+                  simp (← Finset.sigma-preimage-mk _, Finset.prod-sigma)
+                    (Tendsto.finset_prod {x = at_top} bs λ b _.
+                      Tendsto.comp {x = at_top} {y = at_top} {z = 𝓝 (g b)} (hf b)
+                        (Tendsto.Finset-preimage-at_top-at_top (sigma-mk-Injective {β = γ}))) in
+                IsClosed.mem_of_Tendsto {s = id s} (dec hsc) T (
+                  Eventually.at_top.1 (
+                    ∣ (u',
+                      λ t ht. hu _ (
+                        dec (
+                          in_all₂ λ x hx. (Finset.mem-filter).1 (dec (ht ⬝ x ⬝ hx),
+                            hbs
+                              ⬝ x.fst
+                              ⬝ Finset.mem-image_of_mem (λ (a : Sigma γ). a.fst) {a = x}
+                                  (dec hx))))) ∣₁)))) ∣₁
+
+    -- If a function `f` on `β × γ` has product `a` and for each `b` the restriction of `f` to
+    -- `｛ b ｝ × γ` has product `g b`, then the function `g` has product `a`.
+    pub prod_fiberwise {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃cmα : ContinuousMul α⦄ ⦃regα : RegularSpace α⦄ {f : β × γ → α} {g : β → α} {a : α}
+        (ha : HasProdᵘ f a) (hf : (b : β) → HasProdᵘ (λ (c : γ). f (b, c)) (g b))
+        → HasProdᵘ g a
+    unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod
+    prod_fiberwise {γ} ha hf = sigma ((Equiv.HasProd-iff (Equiv.Sigma-Equiv-Prod β γ)).1 ha) hf
+
+pub mod HasSum where
+  -- If a series `f` on `β × γ` has sum `a` and for each `b` the
+  -- restriction of `f` to `｛ b ｝ × γ` has sum `g b`, then the series `g` has sum `a`.
+  pub prod_fiberwise {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄
+      ⦃regα : RegularSpace α⦄ {f : β × γ → α} {g : β → α} {a : α} (ha : HasSumᵘ f a)
+      (hf : (b : β) → HasSumᵘ (λ (c : γ). f (b, c)) (g b))
+      → HasSumᵘ g a
+  unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod
+  prod_fiberwise {β} {γ} ha hf = sigma ((Equiv.HasSum-iff (Equiv.Sigma-Equiv-Prod β γ)).1 ha) hf
+
+pub mod Multipliable where
+  pub sigma' {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃regα : RegularSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Multipliableᵘ f)
+      (hf : (b : β) → Multipliableᵘ λ (c : γ b). f (Sigma.mk b c))
+      → Multipliableᵘ λ (b : β). ∏' λ (c : γ b). f (Sigma.mk b c)
+  sigma' ha hf = HasProd.multipliable (HasProd.sigma (has_prod ha) λ b. has_prod (hf b))
+
+pub mod Summable where
+  pub sigma' {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃regα : RegularSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Summableᵘ f)
+      (hf : (b : β) → Summableᵘ λ (c : γ b). f (Sigma.mk b c))
+      → Summableᵘ λ (b : β). ∑' λ (c : γ b). f (Sigma.mk b c)
+  sigma' ha hf = HasSum.summable (HasSum.sigma (has_sum ha) λ b. has_sum (hf b))
+
+pub mod HasSum where
+  pub sigma_of_HasSum {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃t3α : T3Space α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} {g : β → α} {a : α} (ha : HasSumᵘ g a)
+      (hf : (b : β) → HasSumᵘ (λ (c : γ b). f (Sigma.mk b c)) (g b)) (hf' : Summableᵘ f)
+      → HasSumᵘ f a
+  sigma_of_HasSum {f} ha hf hf' =
+      subst (HasSumᵘ f) (unique (sigma (Summable.has_sum hf') hf) ha) (Summable.has_sum hf')
+
+pub mod HasProd where
+  pub sigma_of_HasProd {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃t3α : T3Space α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} {g : β → α} {a : α} (ha : HasProdᵘ g a)
+      (hf : (b : β) → HasProdᵘ (λ (c : γ b). f (Sigma.mk b c)) (g b)) (hf' : Multipliableᵘ f)
+      → HasProdᵘ f a
+  sigma_of_HasProd ha hf hf' =
+      rw (← unique (sigma (Multipliable.has_prod hf') hf) ha) (Multipliable.has_prod hf')
+
+pub mod Multipliable where
+  pub tprod-sigma' {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃t3α : T3Space α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α}
+      (h₁ : (b : β) → Multipliableᵘ λ (c : γ b). f (Sigma.mk b c)) (h₂ : Multipliableᵘ f)
+      → ∏' f ≡ ∏' λ (b : β). ∏' λ (c : γ b). f (Sigma.mk b c)
+  tprod-sigma' h₁ h₂ = sym (HasProd.tprod-eq (HasProd.sigma (has_prod h₂) λ b. has_prod (h₁ b)))
+
+pub mod Summable where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub tsum-sigma' {μ} :
+        ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃t3α : T3Space α⦄
+        {γ : β → Type μ} ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α}
+        (h₁ : (b : β) → Summableᵘ λ (c : γ b). f (Sigma.mk b c)) (h₂ : Summableᵘ f)
+        → ∑' f ≡ ∑' λ (b : β). ∑' λ (c : γ b). f (Sigma.mk b c)
+    tsum-sigma' h₁ h₂ = sym (HasSum.tsum-eq (HasSum.sigma (has_sum h₂) λ b. has_sum (h₁ b)))
+
+    pub tsum-prod' {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃caα : ContinuousAdd α⦄ ⦃t3α : T3Space α⦄ {f : β × γ → α} (h : Summableᵘ f)
+        (h₁ : (b : β) → Summableᵘ λ (c : γ). f (b, c))
+        → ∑' f ≡ ∑' λ (b : β). ∑' λ (c : γ). f (b, c)
+    tsum-prod' h h₁ = sym (HasSum.tsum-eq (HasSum.prod_fiberwise (has_sum h) λ b. has_sum (h₁ b)))
+
+pub mod Multipliable where
+  pub tprod-prod' {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : CommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃t3α : T3Space α⦄
+      {f : β × γ → α} (h : Multipliableᵘ f) (h₁ : (b : β) → Multipliableᵘ λ (c : γ). f (b, c))
+      → ∏' f ≡ ∏' λ (b : β). ∏' λ (c : γ). f (b, c)
+  tprod-prod' h h₁ =
+      sym (HasProd.tprod-eq (HasProd.prod_fiberwise (has_prod h) λ b. has_prod (h₁ b)))
+
+pub mod Summable where
+  pub tsum-prod-uncurry {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃t3α : T3Space α⦄
+      {f : β → γ → α} (h : Summableᵘ (Function.uncurry f)) (h₁ : (b : β) → Summableᵘ (f b))
+      → ∑' (λ (p : β × γ). Function.uncurry f p) ≡ ∑' λ (b : β). ∑' (f b)
+  unfolding Function.uncurry
+  tsum-prod-uncurry h h₁ =
+      sym (HasSum.tsum-eq (HasSum.prod_fiberwise (has_sum h) λ b. has_sum (h₁ b)))
+
+pub mod Multipliable where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub tprod-prod-uncurry {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : CommMonoid α⦄
+        ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃t3α : T3Space α⦄ {f : β → γ → α}
+        (h : Multipliableᵘ (Function.uncurry f)) (h₁ : (b : β) → Multipliableᵘ (f b))
+        → ∏' (λ (p : β × γ). Function.uncurry f p) ≡ ∏' λ (b : β). ∏' (f b)
+    unfolding Function.uncurry
+    tprod-prod-uncurry h h₁ =
+        sym (HasProd.tprod-eq (HasProd.prod_fiberwise (has_prod h) λ b. has_prod (h₁ b)))
+
+    pub tprod_comm' {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mα : CommMonoid α⦄
+        ⦃tα : TopologicalSpace α⦄ ⦃cmα : ContinuousMul α⦄ ⦃t3α : T3Space α⦄ {f : β → γ → α}
+        (h : Multipliableᵘ (Function.uncurry f)) (h₁ : (b : β) → Multipliableᵘ (f b))
+        (h₂ : (c : γ) → Multipliableᵘ λ (b : β). f b c)
+        → ∏' (λ (c : γ). ∏' λ (b : β). f b c) ≡ ∏' λ (b : β). ∏' (f b)
+    unfolding DFunLike.coe Equiv.prod_comm Function.uncurry
+    tprod_comm' {β} {γ} {f} h h₁ h₂ =
+        sym (tprod-prod-uncurry (prod_symm h) h₂)
+        ∙ sym (Equiv.tprod-eq (Equiv.prod_comm β γ) λ q. f q.1 q.0)
+        ∙ tprod-prod-uncurry h h₁
+
+pub mod Summable where
+  pub tsum_comm' {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃tα : TopologicalSpace α⦄ ⦃caα : ContinuousAdd α⦄ ⦃t3α : T3Space α⦄
+      {f : β → γ → α} (h : Summableᵘ (Function.uncurry f)) (h₁ : (b : β) → Summableᵘ (f b))
+      (h₂ : (c : γ) → Summableᵘ λ (b : β). f b c)
+      → ∑' (λ (c : γ). ∑' λ (b : β). f b c) ≡ ∑' λ (b : β). ∑' (f b)
+  unfolding DFunLike.coe Equiv.prod_comm Function.uncurry
+  tsum_comm' {β} {γ} {f} h h₁ h₂ =
+      sym (tsum-prod-uncurry (prod_symm h) h₂)
+      ∙ Equiv.tsum-eq (Equiv.prod_comm γ β) (Function.uncurry f)
+      ∙ tsum-prod-uncurry h h₁
+
+pub mod HasSum where
+  pub of_sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : AddCommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} {g : β → α} {a : α}
+      (hf : (b : β) → HasSumᵘ (λ (c : γ b). f (Sigma.mk b c)) (g b)) (hg : HasSumᵘ g a)
+      (h : CauchySeq λ (s : Finset (Sigma γ)). ∑∈ s f)
+      → HasSumᵘ f a
+  unfolding CauchySeqᵖ Eventuallyᵖ Filter.map HasSumᵖ Set Set.Ici SummationFilter.unconditional
+      Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  of_sigma {α} {β} ⦃cβ⦄ {γ} ⦃cγ⦄ {f} {g} {a} hf hg h =
+      let instance i = classical_eq {α = β} in
+      le-nhds_of_Cauchy_adhp h (
+        simp (← MapClusterPt.def, MapClusterPt.iff_Frequently, Frequently.at_top)
+          λ _ hu s. obtain (mem-nhds_iff.0 hu) λ v (vu, (vo, hv)).
+            let S = Finset.image (λ a. a.fst) s in
+            obtain
+              (Eventually.exists {f = at_top} (
+                Eventually.and {q = λ t. S ⊆ᵖ t} {f = at_top} (hg ⬝ v ⬝ IsOpen.mem-nhds vo hv)
+                  (Filter.Ici-mem-at_top S)))
+              λ u k.
+                let Q = Finset.filter λ (p : Sigma γ). p.fst ∈ᵖ u in
+                let F = λ (t : Finset (Sigma γ)). ∑∈ (Q t) f in
+                let P = λ (b : β) (t : Finset (Sigma γ)).
+                  Finset.preimage t (Sigma.mk b) (Injective.inj_on sigma-mk-Injective) in
+                let L : Tendsto F at_top (𝓝 (∑∈ u g)) =
+                  simp (← Finset.sigma-preimage-mk ⦃cβ = cγ⦄ _, Finset.sum-sigma)
+                    (Tendsto.finset_sum {x = at_top} u λ b _.
+                      Tendsto.comp {x = at_top} {y = at_top} {z = 𝓝 (g b)} (hf b)
+                        (Tendsto.Finset-preimage-at_top-at_top (sigma-mk-Injective {β = γ}))) in
+                obtain
+                  (Eventually.exists {f = at_top} (
+                    Eventually.and {q = λ t. s ⊆ᵖ t} {f = at_top}
+                      (Tendsto.Eventually-mem {f = F} {l₁ = at_top} {l₂ = 𝓝 (∑∈ u g)} L
+                        (IsOpen.mem-nhds vo (k ⬝₀)))
+                      (Filter.Ici-mem-at_top s)))
+                  λ t h. ∣ (Q t,
+                    (dec (
+                      in_all₂ λ x hx.
+                        simp (Finset.mem-filterᵖ, eq-true (h ⬝₁ ⬝ x ⬝ hx), true-and)
+                          (k ⬝₁
+                            ⬝ x.fst
+                            ⬝ Finset.mem-image_of_mem (λ (a : Sigma γ). a.fst) {a = x} (dec hx))),
+                    Set.Subset.unfold vu _ (dec (h ⬝₀)))) ∣₁)
+
+pub mod HasProd where
+  pub of_sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : CommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ {γ : β → Type μ} ⦃cγ : (a : β) → Coded (γ a)⦄
+      {f : Sigma γ → α} {g : β → α} {a : α}
+      (hf : (b : β) → HasProdᵘ (λ (c : γ b). f (Sigma.mk b c)) (g b)) (hg : HasProdᵘ g a)
+      (h : CauchySeq λ (s : Finset (Sigma γ)). ∏∈ s f)
+      → HasProdᵘ f a
+  unfolding CauchySeqᵖ Eventuallyᵖ Filter.map HasProdᵖ Set Set.Ici SummationFilter.unconditional
+      Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  of_sigma {α} {β} ⦃cβ⦄ {γ} ⦃cγ⦄ {f} {g} {a} hf hg h =
+      let instance i = classical_eq {α = β} in
+      le-nhds_of_Cauchy_adhp {x = a} h (
+        simp (← MapClusterPt.def, MapClusterPt.iff_Frequently, Frequently.at_top)
+          λ _ hu s. obtain (mem-nhds_iff.0 hu) λ v (vu, (vo, hv)).
+            let im = Finset.image (λ p. p.fst) s in
+            obtain
+              (Eventually.exists {f = at_top} (
+                Eventually.and {p = λ t. ∏∈ t g ∈ᵖ v} {f = at_top} (hg ⬝ v ⬝ IsOpen.mem-nhds vo hv)
+                  (Filter.Ici-mem-at_top im)))
+              λ t0 h0.
+                let K = λ (p : Sigma γ). p.fst ∈ᵖ t0 in
+                let P = λ (t : Finset (Sigma γ)). ∏∈ (Finset.filter K t) f in
+                let Q = λ (b : β) (t : Finset (Sigma γ)).
+                  Finset.preimage t (Sigma.mk b) (Injective.inj_on sigma-mk-Injective) in
+                let L : Tendsto P at_top (𝓝 (∏∈ t0 g)) =
+                  simp (← Finset.sigma-preimage-mk ⦃cβ = cγ⦄ _, Finset.prod-sigma)
+                    (Tendsto.finset_prod {f = λ a t. ∏∈ (Q a t) λ s. f (Sigma.mk a s)} {x = at_top}
+                      t0
+                      λ b _.
+                        Tendsto.comp {f = Q b} {x = at_top} {y = at_top} {z = 𝓝 (g b)} (hf b)
+                          (Tendsto.Finset-preimage-at_top-at_top (sigma-mk-Injective {β = γ}))) in
+                obtain
+                  (Eventually.exists {f = at_top} (
+                    Eventually.and {f = at_top}
+                      (Tendsto.Eventually-mem {l₁ = at_top} {l₂ = 𝓝 (∏∈ t0 g)} L
+                        (IsOpen.mem-nhds vo (h0 ⬝₀)))
+                      (Filter.Ici-mem-at_top s)))
+                  λ t h. ∣ (Finset.filter K t,
+                    (dec (
+                      in_all₂ λ x hx.
+                        simp (Finset.mem-filterᵖ, eq-true (h ⬝₁ ⬝ x ⬝ hx), true-and)
+                          (h0 ⬝₁
+                            ⬝ x.fst
+                            ⬝ Finset.mem-image_of_mem (λ (p : Sigma γ). p.fst) {a = x} (dec hx))),
+                    Set.Subset.unfold vu _ (dec (h ⬝₀)))) ∣₁)
+
+pub mod Multipliable where
+  pub sigma_factor {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : CommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Multipliableᵘ f) (b : β)
+      → Multipliableᵘ λ (c : γ b). f (Sigma.mk b c)
+  sigma_factor ha b = comp-Injective ha sigma-mk-Injective
+
+pub mod Summable where
+  pub sigma_factor {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : AddCommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄ ⦃cplα : CompleteSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Summableᵘ f) (b : β)
+      → Summableᵘ λ (c : γ b). f (Sigma.mk b c)
+  sigma_factor ha b = grind (comp-Injective, sigma-mk-Injective)
+
+pub mod Multipliable where
+  pub sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : CommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Multipliableᵘ f)
+      → Multipliableᵘ λ (b : β). ∏' λ (c : γ b). f (Sigma.mk b c)
+  sigma ha = grind (sigma', sigma_factor)
+
+pub mod Summable where
+  pub sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : AddCommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄ ⦃cplα : CompleteSpace α⦄ {γ : β → Type μ}
+      ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Summableᵘ f)
+      → Summableᵘ λ (b : β). ∑' λ (c : γ b). f (Sigma.mk b c)
+  sigma ha = sigma' ha (sigma_factor ha)
+
+pub mod Multipliable where
+  pub prod_factor {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : CommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄
+      {f : β × γ → α} (h : Multipliableᵘ f) (b : β)
+      → Multipliableᵘ λ (c : γ). f (b, c)
+  unfolding Injectiveᵖ
+  prod_factor h b = comp-Injective h (in_all₂ λ x y. in_all λ e. in_eq (ap (λ p. p.1) (out_eq e)))
+
+pub mod Summable where
+  pub prod_factor {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : AddCommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄
+      ⦃cplα : CompleteSpace α⦄ {f : β × γ → α} (h : Summableᵘ f) (b : β)
+      → Summableᵘ λ (c : γ). f (b, c)
+  unfolding Injectiveᵖ
+  prod_factor {γ} h b =
+      comp-Injective h (in_all₂ λ x y. in_all λ e. in_eq (ap (λ p. p.1) (out_eq e)))
+
+pub mod Multipliable where
+  pub prod {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : CommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄
+      {f : β × γ → α} (h : Multipliableᵘ f)
+      → Multipliableᵘ λ (b : β). ∏' λ (c : γ). f (b, c)
+  unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod
+  prod {β} {γ} h = sigma ((Equiv.Multipliable-iff (Equiv.Sigma-Equiv-Prod β γ)).1 h)
+
+pub mod Summable where
+  pub prod {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : AddCommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄
+      ⦃cplα : CompleteSpace α⦄ {f : β × γ → α} (h : Summableᵘ f)
+      → Summableᵘ λ (b : β). ∑' λ (c : γ). f (b, c)
+  unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod
+  prod {β} {γ} h = sigma ((Equiv.Summable-iff (Equiv.Sigma-Equiv-Prod β γ)).1 h)
+
+pub mod HasSum where
+  pub tsum_fiberwise {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : AddCommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄
+      ⦃cplα : CompleteSpace α⦄ ⦃t2α : T2Space α⦄ {f : β → α} {a : α} (hf : HasSumᵘ f a) (g : β → γ)
+      → HasSumᵘ (λ (c : γ). ∑' λ (b : ↥ (g ⁻¹' ｛ c ｝ˢ)). f b.0) a
+  unfolding DFunLike.coe Equiv.sigma_fiber_equiv Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≡ᵖ◌
+  tsum_fiberwise hf g =
+      sigma ((Equiv.HasSum-iff (Equiv.sigma_fiber_equiv g)).1 hf)
+        λ c. (Summable.HasSum-iff (Summable.subtype (summable hf) _)).1 refl
+
+pub mod HasProd where
+  pub tprod_fiberwise {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : CommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄
+      ⦃t2α : T2Space α⦄ {f : β → α} {a : α} (hf : HasProdᵘ f a) (g : β → γ)
+      → HasProdᵘ (λ (c : γ). ∏' λ (b : ↥ (g ⁻¹' ｛ c ｝ˢ)). f b.0) a
+  unfolding DFunLike.coe Equiv.sigma_fiber_equiv Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≡ᵖ◌
+  tprod_fiberwise hf g =
+      sigma ((Equiv.HasProd-iff (Equiv.sigma_fiber_equiv g)).1 hf)
+        λ b. (Multipliable.HasProd-iff (Multipliable.subtype (multipliable hf) _)).1 refl
+
+pub mod Multipliable where
+  pub tprod-sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : CommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄ ⦃t0α : T0Space α⦄
+      {γ : β → Type μ} ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Multipliableᵘ f)
+      → ∏' f ≡ ∏' λ (b : β). ∏' λ (c : γ b). f (Sigma.mk b c)
+  tprod-sigma ha = tprod-sigma' ⦃t3α = t3_space_of_regular_space⦄ (sigma_factor ha) ha
+
+pub mod Summable where
+  pub tsum-sigma {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : AddCommGroup α⦄
+      ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄ ⦃cplα : CompleteSpace α⦄ ⦃t0α : T0Space α⦄
+      {γ : β → Type μ} ⦃cγ : (a : β) → Coded (γ a)⦄ {f : Sigma γ → α} (ha : Summableᵘ f)
+      → ∑' f ≡ ∑' λ (b : β). ∑' λ (c : γ b). f (Sigma.mk b c)
+  tsum-sigma ha = tsum-sigma' ⦃t3α = t3_space_of_regular_space⦄ (sigma_factor ha) ha
+
+pub mod Multipliable where
+  pub tprod-prod {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : CommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄
+      ⦃t0α : T0Space α⦄ {f : β × γ → α} (h : Multipliableᵘ f)
+      → ∏' f ≡ ∏' λ (b : β). ∏' λ (c : γ). f (b, c)
+  tprod-prod h = tprod-prod' ⦃t3α = t3_space_of_regular_space⦄ h (prod_factor h)
+
+pub mod Summable where
+  pub tsum-prod {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : AddCommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄
+      ⦃cplα : CompleteSpace α⦄ ⦃t0α : T0Space α⦄ {f : β × γ → α} (h : Summableᵘ f)
+      → ∑' f ≡ ∑' λ (b : β). ∑' λ (c : γ). f (b, c)
+  tsum-prod {α} h = grind (prod_factor, tsum-prod',
+      t3_space_of_regular_space {X = α} ⦃regX = UniformSpace.to_regular_space⦄)
+
+pub mod Multipliable where
+  pub tprod_comm {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : CommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃ugα : IsUniformGroup α⦄ ⦃cplα : CompleteSpace α⦄
+      ⦃t0α : T0Space α⦄ {f : β → γ → α} (h : Multipliableᵘ (Function.uncurry f))
+      → ∏' (λ (c : γ). ∏' λ (b : β). f b c) ≡ ∏' λ (b : β). ∏' (f b)
+  unfolding Function.uncurry
+  tprod_comm h =
+      tprod_comm' ⦃t3α = t3_space_of_regular_space⦄ h (prod_factor h) (prod_factor (prod_symm h))
+
+pub mod Summable where
+  pub tsum_comm {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃gα : AddCommGroup α⦄ ⦃uα : UniformSpace α⦄ ⦃uagα : IsUniformAddGroup α⦄
+      ⦃cplα : CompleteSpace α⦄ ⦃t0α : T0Space α⦄ {f : β → γ → α}
+      (h : Summableᵘ (Function.uncurry f))
+      → ∑' (λ (c : γ). ∑' λ (b : β). f b c) ≡ ∑' λ (b : β). ∑' (f b)
+  unfolding Function.uncurry
+  tsum_comm h =
+      tsum_comm' ⦃t3α = t3_space_of_regular_space⦄ h (prod_factor h) (prod_factor (prod_symm h))
+
+pub mod Pi where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
+    mod _ {μ} {X : α → Type μ} ⦃cX : (a : α) → Coded (X a)⦄ where
+      -- See also `HasProd.apply` for `FunLike` types.
+      pub has_prod :
+          ⦃mX : (x : α) → CommMonoid (X x)⦄ ⦃tX : (x : α) → TopologicalSpace (X x)⦄
+          {L : SummationFilter ι} {f : ι → (x : α) → X x} {g : (x : α) → X x}
+          → HasProd f g L ↔ ((x : α) → HasProd (λ i. f i x) (g x) L)
+      unfolding HasProdᵖ
+      has_prod {L} {f} {g} =
+          (λ h x.
+              let t : Tendsto (λ s. ∏∈ s f x) L.filter (𝓝 (g x)) = Tendsto.pi-nhds.0 h x in
+              simp Finset.prod_apply at t,
+            λ h. Tendsto.pi-nhds.1 λ x. simp Finset.prod_apply (h x))
+
+      -- See also `HasSum.apply` for `FunLike` types.
+      pub has_sum :
+          ⦃mX : (x : α) → AddCommMonoid (X x)⦄ ⦃tX : (x : α) → TopologicalSpace (X x)⦄
+          {L : SummationFilter ι} {f : ι → (x : α) → X x} {g : (x : α) → X x}
+          → HasSum f g L ↔ ((x : α) → HasSum (λ i. f i x) (g x) L)
+      unfolding HasSumᵖ Tendstoᵖ
+      has_sum = (λ h x. simp Finset.sum_apply at (Tendsto.pi-nhds.0 h x),
+          λ h. Tendsto.pi-nhds.1 λ x. simp Finset.sum_apply (h x))
+
+    mod _ {μ} {X : α → Type μ} ⦃cX : (a : α) → Coded (X a)⦄ where
+      -- See also `Multipliable.apply` for `FunLike` types.
+      pub multipliable :
+          ⦃mX : (x : α) → CommMonoid (X x)⦄ ⦃tX : (x : α) → TopologicalSpace (X x)⦄
+          {L : SummationFilter ι} {f : ι → (x : α) → X x}
+          → Multipliable f L ↔ ((x : α) → Multipliable (λ i. f i x) L)
+      multipliable =
+          (λ h x.
+              obtain (Multipliable.unfold h)
+                λ g hg. Multipliable.fold (∣ (g x, has_prod.0 hg x) ∣₁),
+            λ h.
+              obtain
+                (Classical.skolem.0 λ x. ∥∥₁_map (Multipliable.unfold (h x)) λ (b, hb). (b, hb))
+                λ F hF. Multipliable.fold (∣ (F, has_prod.1 hF) ∣₁))
+
+      -- See also `Summable.apply` for `FunLike` types.
+      pub summable :
+          ⦃mX : (x : α) → AddCommMonoid (X x)⦄ ⦃tX : (x : α) → TopologicalSpace (X x)⦄
+          {L : SummationFilter ι} {f : ι → (x : α) → X x}
+          → Summable f L ↔ ((x : α) → Summable (λ i. f i x) L)
+      summable = (λ h x. HasSum.summable (has_sum.0 (Summable.has_sum h) x),
+          λ h. HasSum.summable (has_sum.1 λ x. Summable.has_sum (h x)))
+
+      -- See also `tprod_apply` for `FunLike` types.
+      pub tprod_apply :
+          ⦃mX : (x : α) → CommMonoid (X x)⦄ ⦃tX : (x : α) → TopologicalSpace (X x)⦄
+          ⦃t2X : (x : α) → T2Space (X x)⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+          {f : ι → (x : α) → X x} {x : α} (hf : Multipliable f L)
+          → tprod_along f L x ≡ tprod_along (λ i. f i x) L
+      tprod_apply {x} hf = sym (HasProd.tprod-eq (has_prod.0 (Multipliable.has_prod hf) x))
+
+      -- See also `tsum_apply` for `FunLike` types.
+      pub tsum_apply :
+          ⦃mX : (x : α) → AddCommMonoid (X x)⦄ ⦃tX : (x : α) → TopologicalSpace (X x)⦄
+          ⦃t2X : (x : α) → T2Space (X x)⦄ {L : SummationFilter ι} ⦃neL : SummationFilter.NeBot L⦄
+          {f : ι → (x : α) → X x} {x : α} (hf : Summable f L)
+          → tsum_along f L x ≡ tsum_along (λ i. f i x) L
+      tsum_apply {x} hf = sym (HasSum.tsum-eq (has_sum.0 (Summable.has_sum hf) x))
+
+-- ## Multiplicative opposite
+
+pub mod HasSum where
+  pub op {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ {L : SummationFilter β} {f : β → α} {a : α} (hf : HasSum f a L)
+      → HasSum (λ a. MulOpposite.op (f a)) (MulOpposite.op a) L
+  unfolding DFunLike.coe MulOpposite.op_add_equiv
+  op {α} hf = map hf (MulOpposite.op_add_equiv {α = α}) MulOpposite.Continuous-op
+
+pub mod Summable where
+  pub op {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ {L : SummationFilter β} {f : β → α} (hf : Summable f L)
+      → Summable (MulOpposite.op ∘ f) L
+  op hf = HasSum.summable (HasSum.op (has_sum hf))
+
+pub mod HasSum where
+  pub unop {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ {L : SummationFilter β} {f : β → α ᵐᵒᵖ} {a : α ᵐᵒᵖ}
+      (hf : HasSum f a L)
+      → HasSum (λ a. MulOpposite.unop (f a)) (MulOpposite.unop a) L
+  unfolding AddEquiv.symm DFunLike.coe MulOpposite.op_add_equiv
+  unop {α} hf = map hf (AddEquiv.symm {M = α} MulOpposite.op_add_equiv) MulOpposite.Continuous-unop
+
+pub mod Summable where
+  pub unop {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ {L : SummationFilter β} {f : β → α ᵐᵒᵖ} (hf : Summable f L)
+      → Summable (MulOpposite.unop ∘ f) L
+  unop hf = HasSum.summable (HasSum.unop (has_sum hf))
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+    ⦃tα : TopologicalSpace α⦄ where
+  pub has_sum-op : {L : SummationFilter β} {f : β → α} {a : α}
+      → HasSum (λ a. MulOpposite.op (f a)) (MulOpposite.op a) L ↔ HasSum f a L
+  unfolding MulOpposite
+  has_sum-op = (HasSum.unop, HasSum.op)
+
+  pub has_sum-unop : {L : SummationFilter β} {f : β → α ᵐᵒᵖ} {a : α ᵐᵒᵖ}
+      → HasSum (λ a. MulOpposite.unop (f a)) (MulOpposite.unop a) L ↔ HasSum f a L
+  unfolding MulOpposite
+  has_sum-unop = (HasSum.op, HasSum.unop)
+
+  pub summable-op :
+      {L : SummationFilter β} {f : β → α} → Summable (λ a. MulOpposite.op (f a)) L ↔ Summable f L
+  unfolding MulOpposite
+  summable-op = (Summable.unop, Summable.op)
+
+  pub summable-unop : {L : SummationFilter β} {f : β → α ᵐᵒᵖ}
+      → Summable (λ a. MulOpposite.unop (f a)) L ↔ Summable f L
+  unfolding MulOpposite
+  summable-unop = (Summable.op, Summable.unop)
+
+  pub tsum-op : ⦃t2α : T2Space α⦄ {L : SummationFilter β} {f : β → α}
+      → tsum_along (λ x. MulOpposite.op (f x)) L ≡ MulOpposite.op (tsum_along f L)
+  unfolding DFunLike.coe MulOpposite.op_add_equiv
+  tsum-op {f} = sym (
+      IsClosedEmbedding.map-tsum f {g = MulOpposite.op_add_equiv {α = α}}
+        unfold MulOpposite.op_homeomorph in
+          Homeomorph.is_closed_embedding MulOpposite.op_homeomorph)
+
+  pub tsum-unop : ⦃t2α : T2Space α⦄ {L : SummationFilter β} {f : β → α ᵐᵒᵖ}
+      → tsum_along (λ x. MulOpposite.unop (f x)) L ≡ MulOpposite.unop (tsum_along f L)
+  unfolding Injectiveᵖ MulOpposite
+  tsum-unop = out_eq (MulOpposite.op-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym tsum-op))
+
+-- ## Interaction with the star
+
+pub mod HasSum where
+  pub star {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃mα' : StarAddMonoid α⦄ ⦃csα : ContinuousStar α⦄
+      {L : SummationFilter β} {f : β → α} {a : α} (h : HasSum f a L)
+      → HasSum (λ b. Root.star (f b)) (Root.star a) L
+  star {α} {L} {f} {a} h =
+      let e = star_add_equiv in
+      let p : (λ (x : α). DFunLike.coe e x) ≡ (λ (x : α). Root.star x) =
+        fun_ext star_add_equiv_apply in
+      subst (λ (F : α → α). HasSum (λ b. F (f b)) (F a) L) p
+        (map h e (subst (λ (F : α → α). Continuous F) (sym p) continuous-star))
+
+pub mod Summable where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃mα' : StarAddMonoid α⦄ ⦃csα : ContinuousStar α⦄ where
+    pub star :
+        {L : SummationFilter β} {f : β → α} (hf : Summable f L) → Summable (λ b. Root.star (f b)) L
+    star hf = HasSum.summable (HasSum.star (has_sum hf))
+
+    pub of_star :
+        {L : SummationFilter β} {f : β → α} (hf : Summable (λ b. Root.star (f b)) L) → Summable f L
+    of_star hf = simp star-star at (star hf)
+
+    pub star_iff :
+        {L : SummationFilter β} {f : β → α} → Summable (λ b. Root.star (f b)) L ↔ Summable f L
+    star_iff = (of_star, star)
+
+    pub star_iff' : {L : SummationFilter β} {f : β → α} → Summable (Root.star f) L ↔ Summable f L
+    star_iff' = star_iff
+
+pub tsum-star {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃mα' : StarAddMonoid α⦄ ⦃csα : ContinuousStar α⦄ ⦃t2α : T2Space α⦄
+    {L : SummationFilter β} {f : β → α}
+    → star (tsum_along f L) ≡ tsum_along (λ b. star (f b)) L
+tsum-star {α} {L} {f} =
+    let e = star_add_equiv in
+    let p : (λ (x : α). DFunLike.coe e x) ≡ (λ (x : α). star x) = fun_ext star_add_equiv_apply in
+    subst (λ (F : α → α). F (tsum_along f L) ≡ tsum_along (λ b. F (f b)) L) p
+      (LeftInverse.map-tsum f (subst (λ (F : α → α). Continuous F) (sym p) continuous-star)
+        continuous-star (in_all λ x. in_eq (ap star (star_add_equiv_apply x) ∙ star-star x)))
 
 -- ── rulesets
-pub ruleset simps = (SummationFilter.symmetric_ioc-filter, SummationFilter.symmetric_icc-filter,
-    SummationFilter.symmetric_ioo-filter, SummationFilter.symmetric_ico-filter)
+pub ruleset simps = (tprod-pi-single, has_sum-op, summable-op, tsum-pi-single, Summable.star_iff,
+    Summable.star_iff', has_sum-unop)

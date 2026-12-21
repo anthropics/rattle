@@ -2,44 +2,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Roles {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Steps
-pub mod Kept
-pub mod Handed
-pub mod Checks
+mod Checks {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.vector.crate.given {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Planning.Filling use FillInv
-from Rattle.vector.specs.Turns.Roles use sum_at
-from Rattle.vector.types use roles-Fold as Fold
+from Rattle.vector.specs.Turns.Roles use RowCloses, RowStands, sum_at
+from Rattle.vector.specs.View use len_of
 from std.Path use ◌≡◌
 
-abbrev pub roles-impl-Roles-fill : goal.roles-impl-Roles-fill-given {0}
-roles-impl-Roles-fill = record {
+abbrev pub roles-checks-impl-Roles-starts_stand :
+    goal.roles-checks-impl-Roles-starts_stand-given {0}
+roles-checks-impl-Roles-starts_stand = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
         λ row-at.
-          FillInv now.f.now now.t.now now.row-end now.out-initial.old now.self.old now.out.old
-            row-at
-          × (now.self.old.held ≡ now.self-initial.old.held);
+          (row-at ≤ now.row-end)
+          × (now.row-end ≡ len_of now.f.now now.t.now)
+          × ((u : ℕ) → u < row-at → RowStands now.f.now now.t.now now.self.now u);
 }
 
-abbrev pub roles-impl-Roles-has_product : goal.roles-impl-Roles-has_product-given {0}
-roles-impl-Roles-has_product = record {
+abbrev pub roles-checks-impl-Roles-steps_close : goal.roles-checks-impl-Roles-steps_close-given {0}
+roles-checks-impl-Roles-steps_close = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at.
+          (row-at ≤ now.row-end)
+          × (now.row-end ≡ len_of now.f.now now.t.now)
+          × ((u : ℕ) → u < row-at → RowCloses now.f.now now.t.now now.self.now u);
+}
+
+abbrev pub roles-checks-impl-Roles-sums_close : goal.roles-checks-impl-Roles-sums_close-given {0}
+roles-checks-impl-Roles-sums_close = record {
   loop-nth = λ now.
       loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
         λ nth-at. Unit;
 }
 
-abbrev pub roles-impl-Roles-latest : goal.roles-impl-Roles-latest-given {0}
-roles-impl-Roles-latest = record {
+abbrev pub roles-checks-impl-Roles-sums_fit : goal.roles-checks-impl-Roles-sums_fit-given {0}
+roles-checks-impl-Roles-sums_fit = record {
   loop-nth = λ now.
       loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
         λ nth-at.
-          (i : ℕ)
-          → i < nth-at
-          → (sum_at now.self.now i).fold ≡ Fold.Latest
-          → (sum_at now.self.now i).phi.id ≡ now.phi.id
-          → ⊥;
+          (nth-at ≤ now.nth-end)
+          × ((k : ℕ) → k < nth-at → (sum_at now.self.now k).phi.id < now.f.now.nregs);
 }

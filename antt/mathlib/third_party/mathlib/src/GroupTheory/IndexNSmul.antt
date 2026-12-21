@@ -1,233 +1,253 @@
--- Copyright (c) 2026 Michael Stoll. All rights reserved.
+-- Copyright (c) 2025 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
+-- Authors: Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about index and multiplication-by-n
+-- # Subgroups of small index are normal
 --
--- In this file we collect some results involving the multiplication-by-`n` map
--- `nsmul_add_monoid_hom n` (for a natural number `n`) on a commutative additive group
--- and the (relative) index of subgroups.
+-- * `Subgroup.Normal.of_index-eq-min_fac-card`: in a finite group `G`, a subgroup of index equal to
+--   the smallest prime factor of the cardinality of `G` is normal.
+--
+-- * `Subgroup.Normal.of_index-eq-two`: in a group `G`, a subgroup of index 2 is normal (This does
+--   not require `G` to be finite.)
+--
+-- * `Subgroup.IsCoatom-of_index-Prime`: a subgroup of prime index is maximal.
 
-from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-from mathlib.Algebra.Group.Hom.Basic use nsmul_add_monoid_hom, nsmul_add_monoid_hom_apply
-use mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Int.Basic use Int-nontrivial
-from mathlib.Data.ZMod.Defs use ZMod-coded
-from mathlib.GroupTheory.Index use AddSubgroup-IsFiniteRelIndex-to_finite_index_add_subgroup_of
-use mathlib.GroupTheory.QuotientGroup.Basic.QuotientAddGroup
-use mathlib.LinearAlgebra.Basis.Defs.Basis
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-use mathlib.Order.Hom.Basic.OrderIso
-use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Algebra.Group.Action.End.AddAction
+use mathlib.Algebra.Group.Action.End.MulAction
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
+from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
+from mathlib.Algebra.Group.Subgroup.Basic use
+    AddSubgroup-normal_top, Subgroup-normal_core_normal, Subgroup-normal_top
+use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
+from mathlib.Algebra.Group.Subgroup.Lattice use
+    AddSubgroup-complete_lattice, Subgroup-complete_lattice
+from mathlib.Algebra.Group.TypeTags.Basic use Additive-add_group, Additive-coded
+use mathlib.Algebra.Group.TypeTags.Basic.Additive
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd_antisymm
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.GroupTheory.Coset.Defs use
+    QuotientAddGroup-has_quotient_add_subgroup, QuotientGroup-has_quotient_subgroup
+from mathlib.GroupTheory.GroupAction.Quotient use
+    AddAction-left_quotient_action, AddAction-quotient, MulAction-left_quotient_action,
+    MulAction-quotient
+from mathlib.GroupTheory.Index use
+    AddSubgroup-FiniteIndex-mere, AddSubgroup-finite_quotient_of_finite_index,
+    Subgroup-FiniteIndex-mere, Subgroup-finite_index_of_finite,
+    Subgroup-finite_quotient_of_finite_index
+from mathlib.Order.Atoms use IsCoatom
+use mathlib.Order.Atoms.IsCoatom
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_int_module, AddCommMagma-to_is_commutative, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddMonoid-nat_smul_comm_class, AddMonoid-to_add_zero_class,
-    AddMonoidHom-fun_like-coe, AddSubgroup, AddSubgroup-add, AddSubgroup-add_subgroup_class,
-    AddSubgroup-coded, AddSubgroup-normal_of_is_add_commutative, AddSubgroup-partial_order,
-    AddSubgroup-set_like, AddSubgroup-set_like-sort, AddSubgroup-to_add_comm_group,
-    AddSubgroup-to_add_group, AddSubgroupClass-to_add_submonoid_class,
-    AddSubmonoidClass-to_add_comm_monoid, AddZero-to_zero, AddZeroClass-to_add_zero,
-    DistribMulAction-to_distrib_smul, HasQuotient-Quotient-coded, Int-add_comm_group, Int-add_group,
-    Int-comm_ring, Int-monoid, Int-ring, Int-semiring, LinearMap-fun_like-coe,
-    Module-to_distrib_mul_action, Monoid-to_npow, NPow-to_pow, Nat-is_cancel_mul_zero, Nat-monoid,
-    Nat-semiring, Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Pi-add_group,
-    Ring-to_semiring, RingHomInvPair-ids, RingHomSurjective-ids, Semiring-to_add_comm_monoid,
-    Semiring-to_module, SubNegMonoid-to_add_monoid, Submodule, Submodule-add_comm_group,
-    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module, Submodule-partial_order,
-    Submodule-set_like, Submodule-set_like-sort
+    AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add_action,
+    AddSubgroup, AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-partial_order,
+    AddSubgroup-set_like, AddSubgroupClass-to_neg_mem_class, DivInvMonoid-to_monoid,
+    DivisionMonoid-to_involutive_inv, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
+    HasQuotient-Quotient-coded, IsCancelMulZero-to_is_right_cancel_mul_zero,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_mul_action,
+    MulZeroClass-to_zero, Nat-comm_monoid_with_zero, Nat-has_dvd, Nat-has_le, Nat-has_mul,
+    Nat-is_cancel_mul_zero, Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, Nat-mul_one_class,
+    Nat-mul_zero_class, Nat-semigroup, SubNegMonoid-to_add_monoid, Subgroup, Subgroup-coded,
+    Subgroup-partial_order, Subgroup-set_like, Subgroup-subgroup_class,
+    SubgroupClass-to_inv_mem_class, SubtractionMonoid-to_involutive_neg, Units-coded, dvd_of_eq,
+    dvd_trans, inv-mem_iff, mul_left_inj', neg-mem_iff, one-mul, zero-le, ∣◌∣, ◌⧸◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, Fin, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, obtain, sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded,
-    Ω_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere,
-    ⊥_encodes, ⊥_mere, ↥◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El-coded, El-mere, by_em, or_elim, subst, sym, Σ_coded, ≡_mere, ◌∣◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Fin-coded, Fin-fintype, Finite-of_fintype, Injective, Nat-partial_order, OrderIso-fun_like-coe,
-    PartialOrder-to_preorder, Preorder-to_le, Subtype-coded, le_antisymm
-from mathlib.RingTheory.Noetherian.Basic use
-    Module-IsNoetherian-finite, is_noetherian_of_is_noetherian_ring_of_finite
-from mathlib.RingTheory.Noetherian.Defs use is_noetherian_submodule'
-from mathlib.RingTheory.PrincipalIdealDomain use
-    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-is_noetherian_ring
-use mathlib.RingTheory.PrincipalIdealDomain.PrincipalIdealRing
-use mathlib.SetTheory.Cardinal.Finite.Nat
-from std.Logic use ◌≢◌
-mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
-  pub from mathlib.Algebra.Group.Subgroup.Ker.AddEquiv use map-range-nsmul_add_monoid_hom
-  pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_int_linear_equiv
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Equiv-coded, Nat-preorder,
+    PartialOrder-to_preorder, Preorder-to_le, SetLike-has_membership, Unique-subsingleton, ge_of_eq,
+    le_antisymm, lt_of_lt_of_le
 
 pub mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use mem-mk
-  pub from mathlib.Algebra.Group.Subgroup.Ker.AddSubgroup use
-      add_subgroup_of-map-nsmul_add_monoid_hom-eq-range
-  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use
-      add_subgroup_of, add_subgroup_of_equiv_of_le, map
-  pub from mathlib.GroupTheory.Index.AddSubgroup use FiniteIndex, IsFiniteRelIndex, index-map-equiv
-  pub from mathlib.GroupTheory.OrderOfElement.AddSubgroup use nsmul-index-mem
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Lattice.AddSubgroup use to_int_submodule
-  unfoldable pub from mathlib.GroupTheory.Index.AddSubgroup use index, rel_index
+  pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use
+      normal_core, normal_core-le, normal_top
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal
+  pub from mathlib.GroupTheory.Coset.Card.AddSubgroup use card-AddSubgroup-dvd-card
+  pub from mathlib.GroupTheory.GroupAction.Quotient.AddSubgroup use normal_core-eq-ker
+  pub from mathlib.GroupTheory.Index.AddSubgroup use
+      FiniteIndex, add-mem_iff_of_index-two, eq_of_index-dvd-index, index-dvd_of_le, index-eq-one,
+      index-ker, not-FiniteIndex_iff
+  unfoldable pub from mathlib.GroupTheory.Index.AddSubgroup use index
 
   pub mod FiniteIndex where
-    pub from mathlib.GroupTheory.Index.AddSubgroup.FiniteIndex use index-ne-zero
+    pub from mathlib.GroupTheory.Index.AddSubgroup.FiniteIndex use mk, of_le
 
-mod Int where
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Lemmas.Int use range-nsmul_add_monoid_hom
-  pub from mathlib.Data.ZMod.QuotientGroup.Int use quotient_zmultiples_nat_equiv_zmod
+  pub mod Normal where
+    pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup.Normal use mk
 
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use to_add_equiv
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv use finrank-eq
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-one-lt
+  pub from mathlib.Algebra.Arithmetic.NatDvd use eq-one_of_dvd-one, le_of_dvd
+  pub from mathlib.Data.Finite.Perm.Nat use card-Perm
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-pos, mul-factorial-pred
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use
+      Prime, min_fac, min_fac-Prime, min_fac-dvd, min_fac-le_of_dvd, min_fac-one, min_fac-zero
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use Finite-of_card-ne-zero, card
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.LinearMap use finrank-range_of_inj
+  pub mod Coprime where
+    pub from mathlib.Data.Nat.Gcd.Basic.Nat.Coprime use dvd-mul_right
+    pub from mathlib.Data.Nat.Prime.Factorial.Nat.Coprime use factorial_iff
 
-mod Module where
-  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use fin_basis
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use
+        eq-one-or_self_of_dvd, ne-one, ne-zero, two-le
 
-  pub mod IsTorsionFree where
-    pub from mathlib.Algebra.Module.Torsion.Free.Module.IsTorsionFree use Int_iff_HasUniqueDiv
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use
+      normal_core, normal_core-le, normal_core_normal, normal_top
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal
+  pub from mathlib.GroupTheory.Coset.Card.Subgroup use card-Subgroup-dvd-card
+  pub from mathlib.GroupTheory.GroupAction.Quotient.Subgroup use normal_core-eq-ker
+  pub from mathlib.GroupTheory.Index.Subgroup use
+      FiniteIndex, eq_of_index-dvd-index, index, index-dvd-card, index-dvd_of_le, index-eq-card,
+      index-eq-one, index-ker, index-ne-zero_of_Finite, mul-mem_iff_of_index-two,
+      not-FiniteIndex_iff, rel_index, rel_index-eq-one, rel_index-mul-index
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use mem-to_add_submonoid, neg-mem
-  pub from mathlib.LinearAlgebra.Dimension.Constructions.Submodule use finrank-le, finrank_mono
+  pub mod FiniteIndex where
+    pub from mathlib.GroupTheory.Index.Subgroup.FiniteIndex use mk, of_le
+
+  pub mod Normal where
+    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use mk
+
+pub mod Subgroup where
+  -- A subgroup of prime index is maximal.
+  pub IsCoatom-of_index-Prime {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} (hH : Nat.Prime (index H))
+      → IsCoatom H
+  IsCoatom-of_index-Prime hH =
+      IsCoatom.iff_ge_of_le.1 (λ hM. Nat.Prime.ne-one hH (index-eq-one.1 hM),
+        λ K hK hHK.
+          or_elim (Nat.Prime.eq-one-or_self_of_dvd hH _ (index-dvd_of_le hHK))
+            (λ e. absurd (hK (index-eq-one.0 e)))
+            λ e. ge_of_eq (
+              eq_of_index-dvd-index
+                ⦃hK = FiniteIndex.of_le ⦃fiH = FiniteIndex.mk (Nat.Prime.ne-zero hH)⦄ hHK⦄ hHK
+                (dvd_of_eq (sym e))))
 
 pub mod AddSubgroup where
-  -- The index of the image of the multiplication-by-`n` map on an additive group `M` that is free
-  -- and finitely generated as a `ℤ`-module is `n ^ finrank ℤ M`.
-  pub index-range-nsmul {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃freeM : Module.Free ℤ M⦄
-      ⦃finM : Module.Finite ℤ M⦄ (n : ℕ)
-      → index (AddMonoidHom.range (nsmul_add_monoid_hom {α = M} n)) ≡ n ^ finrank ℤ M
-  unfolding index
-  index-range-nsmul M ⦃finM⦄ n =
-      (simp (AddEquiv.map-range-nsmul_add_monoid_hom _) at (
-        sym (
-          index-map-equiv (AddMonoidHom.range (nsmul_add_monoid_hom n))
-            (LinearEquiv.to_add_equiv (Basis.equiv_fun (Module.fin_basis ℤ M ⦃finRM = finM⦄))))))
-      ∙ (simp
-          (Nat.card_congr
-              (QuotientAddGroup.add_equiv_pi_mod_range_nsmul_add_monoid_hom
-                (λ (_ : Fin (finrank ℤ M)). ℤ) n).to_equiv,
-            Int.range-nsmul_add_monoid_hom, Nat.card-fun,
-            Nat.card_congr (Int.quotient_zmultiples_nat_equiv_zmod n).to_equiv, Nat.card-ZMod,
-            Nat.card-eq-Fintype-card, Fintype.card-Fin))
+  -- An additive subgroup of prime index is maximal.
+  pub IsCoatom-of_index-Prime {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} (hH : Nat.Prime (index H))
+      → IsCoatom H
+  IsCoatom-of_index-Prime hH =
+      IsCoatom.iff_ge_of_le.1 (λ hM. Nat.Prime.ne-one hH (index-eq-one.1 hM),
+        λ K hK hHK.
+          or_elim (Nat.Prime.eq-one-or_self_of_dvd hH _ (index-dvd_of_le hHK))
+            (λ e. absurd (hK (index-eq-one.0 e)))
+            λ e. ge_of_eq (
+              eq_of_index-dvd-index
+                ⦃hK = FiniteIndex.of_le ⦃fiH = FiniteIndex.mk (Nat.Prime.ne-zero hH)⦄ hHK⦄ hHK
+                (dvd_of_eq (sym e))))
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ where
-    -- The relative index in `S` of the image of the multiplication-by-`n` map
-    -- on an additive subgroup `S` of an additive group such that `S` is free
-    -- and finitely generated as a `ℤ`-module is `n ^ finrank ℤ S`.
-    pub rel_index-map-nsmul :
-        (n : ℕ) (S : AddSubgroup M) ⦃freeMS : Module.Free ℤ (↥ (⟦ to_int_submodule {M = M} ⟧ S))⦄
-        ⦃finMS : Module.Finite ℤ (↥ (⟦ to_int_submodule {M = M} ⟧ S))⦄
-        → rel_index (map (nsmul_add_monoid_hom n) S) S ≡ n ^ finrank ℤ (↥ S)
-    unfolding rel_index to_int_submodule DFunLike.coe ◌∈ᵖ◌
-    rel_index-map-nsmul n S ⦃finMS⦄ =
-        rw (add_subgroup_of-map-nsmul_add_monoid_hom-eq-range S n)
-          (index-range-nsmul (↥ S) ⦃gM = _⦄ ⦃finM = finMS⦄ n)
+pub mod Subgroup where
+  pub mod Normal where
+    -- A subgroup of index 1 is normal (does not require finiteness of G)
+    pub of_index-eq-one {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} (hH : index H ≡ 1) → Normal H
+    of_index-eq-one hH = subst Normal (sym (index-eq-one.0 hH)) normal_top
 
-    -- On an additive group that is torsion-free as a `ℤ`-module, the linear map given by
-    -- multiplication by `n : ℕ` is injective (when `n ≢ 0`).
-    pub distrib_smul_to_linear_map-Injective_of_IsTorsionFree :
-        ⦃tfM : Module.IsTorsionFree ℤ M⦄ {n : ℕ} (hn : n ≢ 0)
-        → Injective ⟦ DistribSMul.to_linear_map ℤ M n ⟧
-    distrib_smul_to_linear_map-Injective_of_IsTorsionFree ⦃tfM⦄ {n} hn = Injective.fold λ a b e.
-        Injective.unfold
-          ((Module.IsTorsionFree.Int_iff_HasUniqueDiv.0 tfM).nsmul_right_injective' n hn) a b
-          (sym (DistribSMul.to_linear_map_apply ℤ M n a)
-            ∙ e
-            ∙ DistribSMul.to_linear_map_apply ℤ M n b)
+pub mod AddSubgroup where
+  pub mod Normal where
+    pub of_index-eq-zero {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} (hH : index H ≡ 1)
+        → Normal H
+    of_index-eq-zero hH = subst Normal (sym (index-eq-one.0 hH)) normal_top
 
-    -- On an additive group that is torsion-free as a `ℤ`-module, the multiplication-by-`n` map
-    -- is injective (when `n ≢ 0`).
-    pub nsmul_add_monoid_hom-Injective_of_IsTorsionFree :
-        ⦃tfM : Module.IsTorsionFree ℤ M⦄ {n : ℕ} (hn : n ≢ 0)
-        → Injective ⟦ nsmul_add_monoid_hom {α = M} n ⟧
-    nsmul_add_monoid_hom-Injective_of_IsTorsionFree ⦃tfM⦄ {n} hn = Injective.fold λ a b e.
-        Injective.unfold
-          ((Module.IsTorsionFree.Int_iff_HasUniqueDiv.0 tfM).nsmul_right_injective' n hn) a b
-          (sym (nsmul_add_monoid_hom_apply n a) ∙ e ∙ nsmul_add_monoid_hom_apply n b)
+pub mod Subgroup where
+  pub mod Normal where
+    -- A subgroup of index 2 is normal (does not require finiteness of G)
+    pub of_index-eq-two {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} (hH : index H ≡ 2) → Normal H
+    of_index-eq-two hH = mk λ x hx g.
+        (mul-mem_iff_of_index-two hH).1
+          (λ h. inv-mem_iff.1 (((mul-mem_iff_of_index-two hH).0 h).1 hx),
+            λ h. (mul-mem_iff_of_index-two hH).1 (λ _. hx, λ _. inv-mem_iff.0 h))
 
-    -- If `A` is a subgroup of finite index of an additive group `M` that is finitely generated
-    -- and torsion-free as a `ℤ`-module, then `A` and `M` have the same rank.
-    pub finrank-eq_of_FiniteIndex :
-        ⦃finM : Module.Finite ℤ M⦄ ⦃tfM : Module.IsTorsionFree ℤ M⦄ (A : AddSubgroup M)
-        ⦃fiA : FiniteIndex A⦄
-        → finrank ℤ (↥ A) ≡ finrank ℤ M
-    finrank-eq_of_FiniteIndex ⦃finM⦄ A = le_antisymm h₁ h₂
-      where
-        R : Submodule ℤ M
-        R = LinearMap.range (DistribSMul.to_linear_map ℤ M (index A))
+pub mod AddSubgroup where
+  pub mod Normal where
+    -- An additive subgroup of index 2 is normal (does not require finiteness of G)
+    pub of_index-eq-two {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} (hH : index H ≡ 2)
+        → Normal H
+    of_index-eq-two hH = mk λ x hx g.
+        (add-mem_iff_of_index-two hH).1
+          (λ h. neg-mem_iff.1 (((add-mem_iff_of_index-two hH).0 h).1 hx),
+            λ h. (add-mem_iff_of_index-two hH).1 (λ _. hx, λ _. neg-mem_iff.0 h))
 
-        e : finrank ℤ (↥ R) ≡ finrank ℤ M
-        e =
-            LinearMap.finrank-range_of_inj
-              (distrib_smul_to_linear_map-Injective_of_IsTorsionFree FiniteIndex.index-ne-zero)
+pub mod Subgroup where
+  pub mod Normal where
+    -- A subgroup of a finite group whose index is the smallest prime factor is normal.
+    --
+    -- Note : if `G` is infinite, then `Nat.card G ≡ 0` and `Nat.min_fac (Nat.card G) ≡ 2`
+    pub of_index-eq-min_fac-card {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G}
+        (hHp : index H ≡ Nat.min_fac (Nat.card G))
+        → Normal H
+    of_index-eq-min_fac-card {G} {H} hHp =
+        by_em (Nat.card G ≡ 0) (λ h0. of_index-eq-two (rw (h0, Nat.min_fac-zero) at hHp))
+          λ h0.
+            by_em (Nat.card G ≡ 1) (λ h1. of_index-eq-one (rw (h1, Nat.min_fac-one) at hHp))
+              λ h1.
+                let instance fG = Nat.Finite-of_card-ne-zero h0 in
+                let hp : Nat.Prime (index H) = rw hHp (Nat.min_fac-Prime h1) in
+                let le : normal_core H ≤ H = normal_core-le H in
+                let hr1 : index (normal_core H) ≢ 1 =
+                  λ e. Nat.Prime.ne-one hp (Nat.eq-one_of_dvd-one (rw e at (index-dvd_of_le le))) in
+                let h : index (normal_core H) ∣ index H ! =
+                  rw (normal_core-eq-ker, index-ker (MulAction.to_perm_hom G (G ⧸ H)),
+                      index-eq-card H, ← Nat.card-Perm)
+                    (card-Subgroup-dvd-card (MonoidHom.range (MulAction.to_perm_hom G (G ⧸ H)))) in
+                let r1 : rel_index (normal_core H) H ≡ 1 =
+                  (mul_left_inj' (index-ne-zero_of_Finite {H = H})).0 (
+                    rw (one-mul, rel_index-mul-index le)
+                      (dvd_antisymm
+                        ((Nat.Coprime.dvd-mul_right (
+                            (Nat.Coprime.factorial_iff hr1).1 (
+                              lt_of_lt_of_le (Nat.sub-one-lt (Nat.Prime.ne-zero hp)) (
+                                rw (← hHp) at (
+                                  Nat.min_fac-le_of_dvd (Nat.Prime.two-le (Nat.min_fac-Prime hr1)) (
+                                    dvd_trans (Nat.min_fac-dvd (index (normal_core H)))
+                                      (index-dvd-card (normal_core H)))))))).0
+                          (rw (← Nat.mul-factorial-pred (Nat.Prime.ne-zero hp)) at h))
+                        (index-dvd_of_le le))) in
+                subst Normal (le_antisymm le (rel_index-eq-one.0 r1)) (normal_core_normal H)
 
-        le' : ⟦ OrderIso.symm (to_int_submodule {M = M}) ⟧ R ≤ A
-        le' =
-            unfold ◌≤ᵖ◌ in
-            in_all₂ λ m hm.
-              let h : ◌∈◌ ⦃i = SetLike.has_membership⦄ m R =
-                (Submodule.mem-to_add_submonoid R m).0
-                  unfold to_int_submodule DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe in
-                    (mem-mk {s = R.to_add_submonoid} λ x. Submodule.neg-mem R).0 hm in
-              obtain (LinearMap.mem-range.0 h) λ x hx.
-                rw (← hx, DistribSMul.to_linear_map_apply ℤ M (index A) x) (nsmul-index-mem A x)
+pub mod AddSubgroup where
+  pub index-normal_core-dvd-factorial-index {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G) ⦃fiH : FiniteIndex H⦄
+      → index (normal_core H) ∣ (index H) !
+  unfolding index Additive.coded
+  index-normal_core-dvd-factorial-index {G} H =
+      rw (normal_core-eq-ker H, index-ker (AddAction.to_perm_hom G (G ⧸ H)), ← Nat.card-Perm)
+        (card-AddSubgroup-dvd-card _)
 
-        le : R ≤ ⟦ to_int_submodule {M = M} ⟧ A
-        le = (OrderIso.symm_apply_le to_int_submodule).0 le'
+pub mod Subgroup where
+  pub index-normal_core-dvd-factorial-index {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃fiH : FiniteIndex H⦄
+      → index (normal_core H) ∣ (index H) !
+  index-normal_core-dvd-factorial-index {G} H =
+      rw (normal_core-eq-ker H, index-ker (MulAction.to_perm_hom G (G ⧸ H)), index-eq-card H,
+          ← Nat.card-Perm)
+        (card-Subgroup-dvd-card _)
 
-        h₁ : finrank ℤ (↥ A) ≤ finrank ℤ M
-        h₁ =
-            unfold to_int_submodule DFunLike.coe SetLike.coe ◌∈ᵖ◌ in
-            Submodule.finrank-le (⟦ to_int_submodule {M = M} ⟧ A)
+  pub index-normal_core-le-factorial-index {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G)
+      → index (normal_core H) ≤ (index H) !
+  index-normal_core-le-factorial-index H =
+      by_em (FiniteIndex (normal_core H))
+        (λ h. Nat.le_of_dvd (Nat.factorial-pos _) (
+          index-normal_core-dvd-factorial-index H
+            ⦃fiH = FiniteIndex.of_le ⦃fiH = h⦄ (normal_core-le H)⦄))
+        λ n. rw (not-FiniteIndex_iff.0 n) zero-le
 
-        h₂ : finrank ℤ M ≤ finrank ℤ (↥ A)
-        h₂ =
-            rw (← e)
-              unfold to_int_submodule DFunLike.coe SetLike.coe ◌∈ᵖ◌ in
-                Submodule.finrank_mono
-                  ⦃finRM = Module.IsNoetherian-finite ℤ _ ⦃mM = _⦄ ⦃modRM = _⦄
-                    ⦃noeRM = is_noetherian_submodule'
-                      ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite ℤ M
-                        ⦃nrR = PrincipalIdealRing.is_noetherian_ring⦄ ⦃finRM = finM⦄⦄
-                      _⦄⦄
-                  le
-
-  -- If `A ≤ B` are subgroups of an additive group `M` such that `A` has finite relative index
-  -- in `B`, where `B` is finitely generated and torsion-free as a `ℤ`-module, then `A` and `B`
-  -- have the same rank.
-  pub finrank-eq_of_IsFiniteRelIndex {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ {A B : AddSubgroup M}
-      ⦃finMB : Module.Finite ℤ (↥ B)⦄ ⦃tfMB : Module.IsTorsionFree ℤ (↥ B)⦄ (h : A ≤ B)
-      ⦃friAB : IsFiniteRelIndex A B⦄
-      → finrank ℤ (↥ A) ≡ finrank ℤ (↥ B)
-  finrank-eq_of_IsFiniteRelIndex {A} {B} ⦃finMB⦄ h =
-      rw (← finrank-eq_of_FiniteIndex ⦃finM = finMB⦄ (add_subgroup_of A B)) (
-        LinearEquiv.finrank-eq (AddEquiv.to_int_linear_equiv (AddEquiv.symm
-          (add_subgroup_of_equiv_of_le h))))
+pub mod AddSubgroup where
+  pub index-normal_core-le-factorial-index {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G)
+      → index (normal_core H) ≤ (index H) !
+  index-normal_core-le-factorial-index H =
+      by_em (FiniteIndex (normal_core H))
+        (λ h. Nat.le_of_dvd (Nat.factorial-pos _) (
+          index-normal_core-dvd-factorial-index H
+            ⦃fiH = FiniteIndex.of_le ⦃fiH = h⦄ (normal_core-le H)⦄))
+        λ n. rw (not-FiniteIndex_iff.0 n) zero-le

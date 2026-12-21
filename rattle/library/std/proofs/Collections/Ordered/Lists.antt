@@ -1,125 +1,108 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A list around one index, and a property of all of its elements.
-mod Lists {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.std.specs.Collections.BTree use Each
-from Rattle.std.specs.Collections.Nodes use PopsLast
-from native.List use drop, get_elem?, get_elem?-eq-none, length, set, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
+-- The methods of a `RawMap` that compare keys by `Ord`. Each passes a closure that has the laws.
+from RattleGenerated.Prelude use ThisTarget
+mod Map {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use less_of_at_most
+from Rattle.core.specs.Traits.Cmp use IsTotalOrder, Ordering
+use Rattle.std.crate.needs {𝓁} as needs
+from Rattle.std.crate.proofs.Collections.Ordered.Entries {𝓁} use
+    Fits, Guides, altered_length, count, gained, no_key, still_ascends
+from Rattle.std.specs.Collections.BTree use Ascends, altered, lookup, lookup_key
+from Rattle.std.specs.Collections.Nodes.Raw use IsValid, RawMap
+from Rattle.std.specs.Collections.Query use against
+from Rattle.std.specs.Collections.RawTree use Alters, IsLookup, Searches
+from Rattle.std.specs.Lemmas.Query use stays_below
+from RattleOwnership.References use MutValue, RefValue
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, ◌≡◌
+from std.Path use subst, sym, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub drop_at : (list : List A) (i : ℕ) (x : A) → HasAt list i x → drop i list ≡ x ∷ drop (suc i) list
-  drop_at [] _ x at = absurd (grind only at)
-  drop_at (first ∷ _) zero x at = grind only at
-  drop_at (_ ∷ rest) (suc i) x at = drop_at rest i x at
+mod _ {K V : Type 0} (cmp : K → K → Ordering) where
+  pub root_ascends : {map fields : RawMap K V} → IsValid cmp map → map ≡ fields → Ascends cmp fields.entries
+  root_ascends valid is = subst (λ (it : RawMap K V). Ascends cmp it.entries) is valid.ascends
 
-  pub take_at : (list : List A) (i : ℕ) (x : A) → HasAt list i x → take (suc i) list ≡ take i list ++ [ x ]
-  take_at [] _ x at = absurd (grind only at)
-  take_at (first ∷ _) zero x at = grind only at
-  take_at (first ∷ rest) (suc i) x at = ap (λ it. first ∷ it) (take_at rest i x at)
+  pub alters : (query : K → Ordering) (added : Option (K × V)) (value : Option V) (map : MutValue (RawMap K V))
+      → IsValid cmp map.old
+      → Fits cmp query added
+      → map.new.entries ≡ altered query added value map.old.entries
+      → map.new.len + count (lookup query map.old.entries)
+        ≡ map.old.len + gained (lookup query map.old.entries) added value
+      → Alters cmp map.old map.new query added value
+  alters query added value map valid fits is counted =
+      let old = map.old.entries in
+      ((valid, record {
+          ascends = subst (Ascends cmp) (sym is) (still_ascends cmp query added value old fits valid.ascends);
+          counts = grind only (is, counted, valid.counts, altered_length query added value old);
+        }),
+        is)
 
-  pub split_at : (list : List A) (i : ℕ) (x : A)
-      → HasAt list i x
-      → list ≡ take i list ++ x ∷ drop (suc i) list
-  split_at [] _ x at = absurd (grind only at)
-  split_at (first ∷ _) zero x at = grind only at
-  split_at (first ∷ rest) (suc i) x at = ap (λ it. first ∷ it) (split_at rest i x at)
+pub lawful : {K : Type 0} {gives : RefValue K → Ordering → Type 𝓁} {cmp : K → K → Ordering}
+    → IsTotalOrder cmp
+    → (query : K → Ordering)
+    → Guides cmp query
+    → ((key : RefValue K) (answer : Ordering) → gives key answer → answer ≡ query key.now)
+    → Searches gives cmp query
+lawful total _ guides answers = record { answers = answers; total = total; guides = guides }
 
-  pub set_then_remove : (list : List A) (i : ℕ) (x y : A)
-      → HasAt list i x
-      → take i (set list i y) ++ drop (suc i) (set list i y) ≡ take i list ++ drop (suc i) list
-  set_then_remove [] _ x _ at = absurd (grind only at)
-  set_then_remove (_ ∷ _) zero _ _ _ = refl
-  set_then_remove (first ∷ rest) (suc i) x y at = ap (λ it. first ∷ it) (set_then_remove rest i x y at)
+looked_up : {K V : Type 0} (query : K → Ordering) (list : List (K × V)) (result : Option (RefValue K × RefValue V))
+    → IsLookup query list result
+    → (elim result [ some it ↦ some it.0.now | none ↦ none ] ≡ lookup_key query list)
+      × (elim result [ some it ↦ some it.1.now | none ↦ none ] ≡ lookup query list)
+looked_up query list none absent = (sym (no_key query list absent), sym absent)
+looked_up _ _ (some _) (key, value) = (sym key, sym value)
 
-  pub set_then_insert : (list : List A) (i : ℕ) (old new next : A)
-      → HasAt list i old
-      → take (suc i) (set list i new) ++ next ∷ drop (suc i) (set list i new)
-        ≡ take i list ++ new ∷ next ∷ drop (suc i) list
-  set_then_insert [] _ _ _ _ at = absurd (grind only at)
-  set_then_insert (_ ∷ _) zero _ _ _ _ = refl
-  set_then_insert (first ∷ rest) (suc i) old new next at =
-      ap (λ it. first ∷ it) (set_then_insert rest i old new next at)
+pub collections-btree_map-methods-impl-RawMap-K-V-2-get_key_value-returns-clause-key :
+    needs.collections-btree_map-methods-impl-RawMap-K-V-2-get_key_value-returns-clause-key-goal
+collections-btree_map-methods-impl-RawMap-K-V-2-get_key_value-returns-clause-key g it valid =
+    let query = against g.Q-Ord.cmp g.K-Borrow.borrowed it.args.key in
+    let guides = stays_below g.K-Borrow.borrowed g.Q-Ord.total g.K-Ord.cmp g.K-OrdKey.keeps_cmp it.args.key in
+    (looked_up query it.args.self.now.entries it.get_by.result
+      (it.get_by.ensures.value _ query (lawful g.K-Ord.total query guides λ _ _ call. grind call) valid)).0
 
-  pub set_after_remove : (list : List A) (i : ℕ) (old new : A)
-      → HasAt list i old
-      → set (take (suc i) list ++ drop (suc (suc i)) list) i new ≡ take i list ++ new ∷ drop (suc (suc i)) list
-  set_after_remove [] _ _ _ at = absurd (grind only at)
-  set_after_remove (_ ∷ _) zero _ _ _ = refl
-  set_after_remove (first ∷ rest) (suc i) old new at = ap (λ it. first ∷ it) (set_after_remove rest i old new at)
+pub collections-btree_map-methods-impl-RawMap-K-V-2-get_key_value-returns :
+    needs.collections-btree_map-methods-impl-RawMap-K-V-2-get_key_value-returns-goal
+collections-btree_map-methods-impl-RawMap-K-V-2-get_key_value-returns g it valid =
+    let query = against g.Q-Ord.cmp g.K-Borrow.borrowed it.args.key in
+    let guides = stays_below g.K-Borrow.borrowed g.Q-Ord.total g.K-Ord.cmp g.K-OrdKey.keeps_cmp it.args.key in
+    (looked_up query it.args.self.now.entries it.get_by.result
+      (it.get_by.ensures.value _ query (lawful g.K-Ord.total query guides λ _ _ call. grind call) valid)).1
 
-  pub still_there : (list : List A) (i : ℕ) (x : A)
-      → suc i < length list → HasAt (take (suc i) list ++ drop (suc (suc i)) list) i x → HasAt list i x
-  still_there [] _ _ inside _ = absurd (grind only inside)
-  still_there (_ ∷ _) zero _ _ at = at
-  still_there (_ ∷ rest) (suc i) x inside at = still_there rest i x (grind only inside) at
+pub collections-btree_map-raw-impl-RawMap-K-V-2-get_mut-returns :
+    needs.collections-btree_map-raw-impl-RawMap-K-V-2-get_mut-returns-goal
+collections-btree_map-raw-impl-RawMap-K-V-2-get_mut-returns g it =
+    let query = against g.Q-Ord.cmp g.K-Borrow.borrowed it.args.key in
+    let guides = stays_below g.K-Borrow.borrowed g.Q-Ord.total g.K-Ord.cmp g.K-OrdKey.keeps_cmp it.args.key in
+    it.get_mut_by.ensures.value _ query (lawful g.K-Ord.total query guides λ _ _ call. grind call)
 
-  pub also_at : (list : List A) (i j : ℕ) (x : A) → i ≡ j → HasAt list i x → HasAt list j x
-  also_at list _ _ x = subst λ (n : ℕ). HasAt list n x
+pub collections-btree_map-raw-impl-RawMap-K-V-3-insert-returns :
+    needs.collections-btree_map-raw-impl-RawMap-K-V-3-insert-returns-goal
+collections-btree_map-raw-impl-RawMap-K-V-3-insert-returns g it =
+    let key = it.args.key in
+    it.insert_by.ensures.value g.K-Ord.cmp
+      (lawful g.K-Ord.total (g.K-Ord.cmp key) (less_of_at_most g.K-Ord.total key) λ _ _ call. grind call)
 
-  pub is_nil : (list : List A) → length list ≡ 0 → list ≡ []
-  is_nil [] _ = refl
-  is_nil (_ ∷ _) empty = absurd (grind only empty)
+pub collections-btree_map-methods-impl-RawMap-K-V-3-remove_entry-returns-clause-key :
+    needs.collections-btree_map-methods-impl-RawMap-K-V-3-remove_entry-returns-clause-key-goal
+collections-btree_map-methods-impl-RawMap-K-V-3-remove_entry-returns-clause-key g it valid =
+    let query = against g.Q-Ord.cmp g.K-Borrow.borrowed it.args.key in
+    let guides = stays_below g.K-Borrow.borrowed g.Q-Ord.total g.K-Ord.cmp g.K-OrdKey.keeps_cmp it.args.key in
+    (it.remove_by.ensures.value _ query (lawful g.K-Ord.total query guides λ _ _ call. grind call) valid).0
 
-  pub is_set : (list : List A) (i : ℕ) (x y : A) → HasAt list i x → HasAt (set list i y) i y
-  is_set [] _ x _ at = absurd (grind only at)
-  is_set (_ ∷ _) zero _ _ _ = refl
-  is_set (_ ∷ rest) (suc i) x y at = is_set rest i x y at
+pub collections-btree_map-methods-impl-RawMap-K-V-3-remove_entry-returns-clause-removes :
+    needs.collections-btree_map-methods-impl-RawMap-K-V-3-remove_entry-returns-clause-removes-goal
+collections-btree_map-methods-impl-RawMap-K-V-3-remove_entry-returns-clause-removes g it valid =
+    let query = against g.Q-Ord.cmp g.K-Borrow.borrowed it.args.key in
+    let guides = stays_below g.K-Borrow.borrowed g.Q-Ord.total g.K-Ord.cmp g.K-OrdKey.keeps_cmp it.args.key in
+    let (_, value, removes) =
+      it.remove_by.ensures.value _ query (lawful g.K-Ord.total query guides λ _ _ call. grind call) valid in
+    (removes, value)
 
-  pub both_parts : (list : List A) (i : ℕ) → take i list ++ drop i list ≡ list
-  both_parts _ zero = refl
-  both_parts [] (suc _) = refl
-  both_parts (first ∷ rest) (suc i) = ap (λ it. first ∷ it) (both_parts rest i)
-
-  further : (first : A) (old new : List A) (last : Option A)
-      → old ≢ []
-      → PopsLast old new last
-      → PopsLast (first ∷ old) (first ∷ new) last
-  further _ _ _ none any empty = absurd (any empty.0)
-  further first _ _ (some _) _ parts = ap (λ it. first ∷ it) parts
-
-  popped : (first : A) (rest : List A)
-      → PopsLast (first ∷ rest) (take (length rest) (first ∷ rest)) (get_elem? (first ∷ rest) (length rest))
-  popped _ [] = refl
-  popped first (second ∷ rest) = further first _ _ _ (λ empty. cc only empty) (popped second rest)
-
-  pub each_of_both : (P : A → Type 0) (front back : List A) → Each P front → Each P back → Each P (front ++ back)
-  each_of_both _ [] _ _ later = later
-  each_of_both P (_ ∷ rest) back each later = (each.0, each_of_both P rest back each.1 later)
-
-  pub each_of_parts : (P : A → Type 0) (front back : List A)
-      → Each P (front ++ back)
-      → Each P front × Each P back
-  each_of_parts _ [] _ each = (tt, each)
-  each_of_parts P (_ ∷ rest) back each =
-      let parts = each_of_parts P rest back each.1 in ((each.0, parts.0), parts.1)
-
-  pub each_so : (P Q : A → Type 0) (list : List A) → ((x : A) → P x → Q x) → Each P list → Each Q list
-  each_so _ _ [] _ _ = tt
-  each_so P Q (x ∷ rest) so each = (so x each.0, each_so P Q rest so each.1)
-
-  pub not_past : (list : List A) (i : ℕ) (x : A) → HasAt list i x → ¬ (length list ≤ i)
-  not_past list _ _ at past = cc only (at, get_elem?-eq-none list past)
-
-pub takes_all : {A : Type 0} (list : List A) (count : ℕ) → length list ≤ count → take count list ≡ list
-takes_all [] zero _ = refl
-takes_all [] (suc _) _ = refl
-takes_all (_ ∷ _) zero enough = absurd (omega only enough)
-takes_all (first ∷ rest) (suc count) enough =
-    ap (λ it. first ∷ it) (takes_all rest count (omega only enough))
-
-pub set_twice : {A : Type 0} (list : List A) (i : ℕ) (x y : A) → set (set list i x) i y ≡ set list i y
-set_twice [] _ _ _ = refl
-set_twice (_ ∷ _) zero _ _ = refl
-set_twice (first ∷ rest) (suc i) x y = ap (λ it. first ∷ it) (set_twice rest i x y)
-
-pub set_same : {A : Type 0} (list : List A) (index : ℕ) (item : A) → HasAt list index item → set list index item ≡ list
-set_same [] _ _ at = absurd (grind only at)
-set_same (_ ∷ _) zero _ at = grind only at
-set_same (first ∷ rest) (suc index) item at = ap (λ it. first ∷ it) (set_same rest index item at)
+pub collections-btree_map-raw-impl-RawMap-K-V-2-hold-returns :
+    needs.collections-btree_map-raw-impl-RawMap-K-V-2-hold-returns-goal
+collections-btree_map-raw-impl-RawMap-K-V-2-hold-returns g it =
+    let key = it.args.key.now in
+    it.hold_by.ensures.value _ _
+      (lawful g.K-Ord.total (g.K-Ord.cmp key) (less_of_at_most g.K-Ord.total key) λ _ _ call. grind call)

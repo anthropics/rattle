@@ -1,8 +1,9 @@
 -- expect: accept
+-- nf: three
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14, "What a name on the line must be": a definition that unfolds everywhere already is idle on an `unfolding` line, and no
--- error: to make a definition more transparent breaks no line that names it. A note on `one` says that the name can go.
+-- docs/elaborator/s4 §4.14, "What is shown": `antt nf` says what a definition computes to, with everything unfolded. `three` mentions `double`,
+-- which no declaration here unfolds, and its normal form goes through `double`'s clauses all the same.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -14,9 +15,9 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
-abbrev plain : ℕ
-plain = zero
+double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
 
-abbrev one : ℕ
-unfolding plain
-one = suc plain
+abbrev three : ℕ
+three = suc (double (suc zero))

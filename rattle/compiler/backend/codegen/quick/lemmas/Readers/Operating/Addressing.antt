@@ -1,406 +1,598 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code for intrinsics on addresses, and for hints.
+-- From facts about numbers to code that runs.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.flat.specs.Adding
-from Rattle.flat.specs.Adding use Has, ideal, selecting
-from Rattle.flat.specs.Internal.Data use
-    IsEndOf, IsFit, IsWord, KeepsLists, NoVariable, Runs, made_of
-from Rattle.flat.specs.Internal.Fine use AreFine, AreWords, IsAlu, IsSide, Makes, Refines
-from Rattle.flat.specs.Internal.Operating use Exposes
-from Rattle.flat.specs.Internal.Operating.Actions use AreOperands, WritesAction
-from Rattle.flat.specs.Lemmas.Fine.Adding use
-    any_side, has_value, marker_may_follow, refines_by, side_stays
-use Rattle.flat.specs.Lemmas.Folds.Keeping as Folding
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use is_value, points_on, reads_value
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_word
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
-    in_run, runs_as, runs_folding, runs_nowhere, runs_pushing, same_lists
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use start_is_shorter
-from Rattle.flat.specs.Lemmas.Readers.Operating.Acting use
-    has_no_type, in_taken, is_itself, is_select
-from Rattle.flat.specs.Open use count, marker
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Adding use Appends, Has, ideal, the_float
+from Rattle.flat.specs.Internal.Data use Holds, IsThere, IsWhole, Lowers
+use Rattle.flat.specs.Internal.Fine
+from Rattle.flat.specs.Internal.Fine use AreFine, IsSide, Makes
+from Rattle.flat.specs.Internal.Operating use
+    Answers, AreContents, AreHeld, Content, HoldsNumber, IsContent, TakesWord, WritesBinary,
+    WritesBitCast, WritesCast, WritesConversion, WritesFromWord, WritesLiteral, WritesMulAdd,
+    WritesSaturation, WritesTruncation, WritesUnary, datum
+from Rattle.flat.specs.Internal.Operating.Numbers use Gives
+from Rattle.flat.specs.Internal.Scalars use
+    Calculates, Converts, Fact, Grows, IsBinaryAs, IsGiven, IsLiteral, IsNew, IsOperand, IsReady,
+    IsTypeOf, IsUnary, IsWordOf, MayBeOperand, Reinterprets, Saturates, Truncates, Widens,
+    answer_type, fact_for, is_comparison, is_test, ordering_type, provided, widened
+from Rattle.flat.specs.Internal.Types use IsType, is_float, is_scalar, is_signed
+from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value, makes_of_three
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use
+    SpellsAs, finds_value, folds_extract, folds_to_float, read_is
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_less, moves_here
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
+    extension, kept_alone, of_scalar, scalar_is_there, scalar_side
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use in_run, runs_as, same_lists
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Spelling use AreIn, in_more
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use writes_less
+use Rattle.flat.specs.Lemmas.Readers.Operating.Facts
+from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use AllHold, is_fact
+from Rattle.flat.specs.Lemmas.Readers.Operating.Floats use as_fused
+from Rattle.flat.specs.Lemmas.Readers.Operating.Holding use
+    held_number, is_kept, nothing_above, number_held, spells_low, word_of_number
+from Rattle.flat.specs.Lemmas.Readers.Operating.Sizes use is_extension
+from Rattle.flat.specs.Lemmas.Readers.Operating.Steps use at_most_eight, fuses
+from Rattle.flat.specs.Lemmas.Readers.Operating.Targets use
+    constant_stands, reinterpreted_stands, saturated_stands, stands_for
+from Rattle.flat.specs.Lemmas.Readers.Operating.Values use floats_are_fused
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Sides use scalar_size
+from Rattle.flat.specs.Open use count
 from Rattle.flat.types use
-    builder-Builder as Builder, data-Lowerer as Lowerer, data-Type as Data-Type
-from Rattle.flat_ir.specs.Lemmas.Equations use select_result
-from Rattle.flat_ir.specs.Meaning use State, computed, mark_of, number, word
-from Rattle.flat_ir.specs.Program use Program
-from Rattle.flat_ir.specs.Words use pointing, target_of
+    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
+    data-Type as Data-Type
+from Rattle.flat_ir.specs.Lemmas.Numbers use width_is_few
+from Rattle.flat_ir.specs.Operators use is_wide
+from Rattle.flat_ir.specs.Words use Word
 from Rattle.flat_ir.types use Kind
-from Rattle.flat_rules.specs.Lemmas.Acting.Addresses use
-    Combines, Does, addr_acts, distance_acts, expose_acts, offset_acts, prefetch_acts,
-    spin_loop_acts, with_addr_acts, with_exposed_acts
-from Rattle.flat_rules.specs.Lemmas.Acting.Choices use Chooses, select_acts
-from Rattle.flat_rules.specs.Lemmas.Acting.Inputs use AreBefore
-from Rattle.flat_rules.specs.Lemmas.Acting.Rules use acts_faulting, acts_learning, acts_less
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, moves_less
-from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.flat_rules.specs.Reading.Moving use Made, nothing
-from Rattle.flat_stages.specs.Building use IsMore, result_of
-from Rattle.mid.specs.Ops use bin
-from Rattle.mir.specs.Meaning use intrinsic_of
-from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
-from Rattle.mir.types use operator-Intrinsic as Intrinsic-variants, ty-Ty as Ty
+from Rattle.flat_rules.specs.Lemmas.Giving use Scene
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, symbol
+from Rattle.flat_rules.specs.Lemmas.Reading.Scalars use in_one_word, of_one_word
+from Rattle.flat_rules.specs.Reading.Data use IsExtended, Regs
+from Rattle.flat_rules.specs.Reading.Known use IsHere, Run, this
+from Rattle.flat_rules.specs.Reading.Moving use Facts as Needed, nothing
+from Rattle.flat_stages.specs.Building use the_value_as
+from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-UnaryOp as UnaryOp
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Addresses use added, subtracted
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Assigning use IsOneStep
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.o3_tracking.specs.Reading.Builtins.Assigning use TakeWords
-from RattleDenotation.Intrinsics use intrinsic_action
-from RattleFunction.Proofs.Blocks use by_test
-use RattleLanguage.Syntax
-from RattleLanguage.Value use Value, ptr
-from RattleLists.Elements use at_below, or_is
-from RattleLists.Members use in_at
-from RattleSpecializer.Leaves use intrinsic_parts
-from native.Bool use eqb
-from native.List use get_or, length, take
-from std.Bool use cond, false, false≢true, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from Rattle.o3_rules.specs.Lemmas.Values.Evaluating use IsValid
+from Rattle.wide_run.specs.Run use Bytes
+use RattleLanguage.Bytes as Image
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use Value
+from RattleLists.Cases use by_test
+from native.Nat use mod-eq_of_lt, zero-add
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use none, some
-from std.Path use refl, subst, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## How many operands there are
+abbrev facts_of : List (Datum × Content) → List Fact
+facts_of [] = []
+facts_of ((held, content) ∷ rest) =
+    fact_for content.value held.at (widened held.ty content.number) ∷ facts_of rest
 
-mod _ (it : Run) {made : Made} {known : Known} {now : MirState} {to result : ℕ}
-    (name : Syntax.Intrinsic) (needs_one : intrinsic_action it.context name [] ≡ none) where
-  on_one : (how_many : ℕ) (words : List ℕ) (values : List Value)
-      → ((rest : List ℕ)
-          → take how_many words ≡ get_or words 0 0 ∷ rest
-          → Does it made known now to name values (get_or words 0 0 ∷ rest) result)
-      → Does it made known now to name values (take how_many words) result
-  on_one (suc fewer) (_ ∷ words) _ acts = acts (take fewer words) refl
-  on_one _ _ [] _ = rw needs_one (acts_faulting it)
-  on_one _ _ (_ ∷ _) _ =
-      acts_learning it false (λ _ _ never. absurd never) λ never. absurd (false≢true never)
+abbrev AreBelow : (bound : ℕ) → List (Datum × Content) → Type 0
+AreBelow _ [] = Unit
+AreBelow bound ((held, _) ∷ rest) = (held.at < bound) × AreBelow bound rest
 
-  on_two : (how_many : ℕ) (words : List ℕ) (values : List Value)
-      → ((value : Value) → intrinsic_action it.context name [ value ] ≡ none)
-      → ((rest : List ℕ)
-          → take how_many words ≡ get_or words 0 0 ∷ get_or words 1 0 ∷ rest
-          → Does it made known now to name values
-              (get_or words 0 0 ∷ get_or words 1 0 ∷ rest)
-              result)
-      → Does it made known now to name values (take how_many words) result
-  on_two (suc (suc fewer)) (_ ∷ _ ∷ words) _ _ acts = acts (take fewer words) refl
-  on_two _ _ [] _ _ = rw needs_one (acts_faulting it)
-  on_two _ _ [ value ] needs_two _ = rw (needs_two value) (acts_faulting it)
-  on_two (suc _) (_ ∷ _) (_ ∷ _ ∷ _) _ _ =
-      acts_learning it false (λ _ _ never. absurd never.1) λ never. absurd (false≢true never)
-  on_two _ _ (_ ∷ _ ∷ _) _ _ =
-      acts_learning it false (λ _ _ never. absurd never) λ never. absurd (false≢true never)
+fact_side : (ty : Data-Type) (value : Value) (at n : ℕ)
+    → IsTypeOf ty value
+    → ((fact_for value at n).is_float ≡ is_float ty.form) × ((fact_for value at n).value ≡ at)
+fact_side ty value _ _ typed =
+    rw (is_kept ty value typed).fact
+      (by_test (is_float ty.form) (λ is_so. rw is_so (refl, refl)) λ is_not. rw is_not (refl, refl))
 
--- ## Sums and differences
+pub is_word : {ty : Data-Type} {content : Content}
+    → IsContent ty content
+    → IsWordOf (widened ty content.number) content.value
+is_word {ty} {content} it =
+    word_of_number ty content.value content.number (it.is_type, it.is_valid)
+      (it.spells.is_number, it.spells.is_small)
 
-combines : (l : Lowerer) (b : Builder) (x left right result : ℕ) (operator : ℕ → ℕ → ℕ)
-    → ((x ≡ 0) × (operator ≡ added)) ⊎ ((x ≡ 5) × (operator ≡ subtracted))
-    → Adding.Does l.b b result Kind.Alu 8 x left right 0
-    → Makes l.b b false result
-    → Runs l
-        (record l { b = b })
-        NoVariable
-        λ it known now. Combines it (made_of l) known now (count b) left right result operator
-unfolding computed bin
-combines l b x left right result operator which (finds, _) (refines, side) =
-    runs_as
-      (runs_folding l b _ _ finds (λ _. refines)
-        λ it _. reads_value it (count b) result false side.is_there.0)
-      λ it _ _ _ moving a c.
-        let wanted =
-          λ (now : State). pointing (mark_of it.program it.placement now left) (operator a c) in
-        let is_wanted : (now : State)
-            → (number it.program it.placement now 8 left ≡ some a)
-              × (number it.program it.placement now 8 right ≡ some c)
-            → in_run (result_of (ideal Kind.Alu 8 x left right 0)) it now ≡ some (wanted now) =
-          λ _ (one, other). elim which [
-            | inl (is, same) ↦ rw (is, same, one, other)
-            | inr (is, same) ↦ rw (is, same, one, other)
-          ] in
-        let small : operator a c < 2 ^ 64 = elim which [
-          | inl (_, same) ↦ rw same (omega only)
-          | inr (_, same) ↦ rw same (omega only)
-        ] in
-        moves_less it (covers_itself it _ nothing)
-          (λ regs _ _ has. (wanted regs.state, is_wanted regs.state has))
-          (λ regs _ _ _ (_, has) _ (_, gets) mark (own, is_word, _, marks).
-            let (found, given, more) = gets (wanted regs.state) (is_wanted regs.state has) in
-            let target : mark_of it.program it.placement regs.state left ≡ target_of own =
-              rw (is_value it regs.state false left own is_word).1 in
-            let (at, marked) =
-              points_on mark (operator a c) own found small marks
-                (subst (λ other. IsMore (pointing other (operator a c)) found) target more) in
-            (found, given, at, marked))
-          moving
-
-chooses : (l : Lowerer) (b : Builder) (test first second result : ℕ)
-    → Adding.Computes l.b b result (result_of (selecting test first second))
-    → Makes l.b b false result
-    → Runs l
-        (record l { b = b })
-        NoVariable
-        λ it known now. Chooses it (made_of l) known now (count b) result test first second
-chooses l b test first second result computes (refines, side) =
-    let op = selecting test first second in
-    runs_as
-      (runs_folding l b _ _ computes.0 (λ _. refines)
-        λ it _. reads_value it (count b) result false side.is_there.0)
-      λ it _ _ _ moving n.
-        let is_chosen : (now : State)
-            → number it.program it.placement now 1 test ≡ some n
-            → in_run (result_of op) it now
-              ≡ word it.program it.placement now (cond (eqb n 0) second first) =
-          λ now known.
-            select_result it.program it.placement now _ op refl refl
-            ∙ rw known (by_test (eqb n 0) (λ zero. rw zero) λ other. rw other) in
-        moves_less it (covers_itself it _ nothing)
-          (λ regs _ _ (known, own, is_word). (own, is_chosen regs.state known ∙ is_word))
-          (λ regs _ _ _ (_, (known, _, _)) _ (_, gets) own is_word.
-            gets own (is_chosen regs.state known ∙ is_word))
-          moving
-
--- ## Each intrinsic
-
-mod _ (old : Lowerer) (words : List ℕ) (how_many : ℕ) (accessed : Data-Type) where
-  abbrev first : ℕ
-  first = get_or words 0 0
-
-  abbrev second : ℕ
-  second = get_or words 1 0
-
-  performs_plain : (new : Lowerer) (name : Intrinsic) (result : ℕ)
-      → (has_no_type (intrinsic_of name) ≡ true) × IsOneStep (intrinsic_of name)
-      → (intrinsic_parts (intrinsic_of name)).left ≡ intrinsic_of name
-      → new.is_supported ≡ old.is_supported
-      → (IsFit old.b
-          → AreOperands old words how_many
-          → KeepsLists old new
-            × IsWord new result
-            × Runs old new NoVariable λ it known now. (values : List Value)
-                → TakeWords values
-                → Does it
-                    (made_of old)
-                    known now
-                    (count new.b)
-                    (intrinsic_of name)
-                    values
-                    (take how_many words)
-                    result)
-      → WritesAction old new words how_many name accessed result
-  performs_plain _ name _ (plain, once) whole same does = record {
-    was_supported = λ is. rw same at is;
-    claim = λ _ fit (operands, _).
-        let (lists, is_word, runs) = does fit operands in
-        let own = λ (performed : Syntax.Intrinsic). is_itself performed (intrinsic_of name) plain in
-        record {
-          lists = lists;
-          is_word = is_word;
-          is_one_step = λ performed like. rw (own performed (rw whole at like)) once;
-          runs = runs_as runs λ it _ _ _ acts performed values _ (like, _) (take, _) _.
-              rw (own performed (rw whole at like))
-                (acts_less it (λ _ _ _ both. both.0) (acts values take));
-        };
+mod _ (it : Run) (now : MirState) (l : Lowerer) (regs : Regs) (bytes : Bytes) where
+  abbrev pub scene : Scene
+  scene = record {
+    whole = it.program;
+    placement = it.placement;
+    symbol = symbol it;
+    is_shaped = it.is_shaped;
   }
 
-  mod _ (operands : AreOperands old words how_many) where
-    is_operand : (index : ℕ) → index < 6 → IsWord old (get_or words index 0)
-    is_operand index inside =
-        let (at, found) = at_below words index (omega only (inside, operands.are_six)) in
-        rw (or_is words index 0 found) (operands.are_words at (in_at words index found))
+  pub one_holds : (held : Datum) (content : Content)
+      → held.at < regs.state.position
+      → IsContent held.ty content
+      → Holds it now l held content.address content.image regs bytes
+      → Facts.Holds scene regs.state
+          (fact_for content.value held.at (widened held.ty content.number))
+  one_holds held content early right holds =
+      let form = (is_kept held.ty content.value right.is_type).is_scalar in
+      let (own, has, scalar) = rw (kept_alone l held form) at holds in
+      let (side, place) =
+        fact_side held.ty content.value held.at (widened held.ty content.number) right.is_type in
+      let found =
+        rw (of_scalar held.ty.form held.ty.size form).side at
+          (sym (read_is it now regs bytes _ held.at) ∙ has) in
+      is_fact scene regs.state _ (rw place early) (
+        rw (side, place, found)
+          (number_held (this it) regs.hiding now held.ty held.at content own right scalar))
 
-    are_early : (new : Lowerer) {whole : Program} (taken : List ℕ)
-        → IsEndOf new whole
-        → take how_many words ≡ taken
-        → (length new.b.objects ≤ length whole.objects) × AreBefore (count old.b) taken
-    are_early new {whole} _ ends same =
-        (start_is_shorter new.b.objects whole.objects ends.is_end.objects,
-          λ at listed.
-            (operands.are_words at (in_taken how_many words at (rw same listed))).is_there.0)
+  all_hold : (operands : List (Datum × Content))
+      → AreBelow regs.state.position operands
+      → AreContents operands
+      → AreHeld it now l operands regs bytes
+      → AllHold scene regs.state (facts_of operands)
+  all_hold [] _ _ _ = refl
+  all_hold ((held, content) ∷ rest) early right holds =
+      rw (one_holds held content early.0 right.0 holds.0, all_hold rest early.1 right.1 holds.1)
 
-  pub performs_prefetch : WritesAction old old words how_many Intrinsic-variants.Prefetch accessed 0
-  performs_prefetch =
-      performs_plain old Intrinsic-variants.Prefetch 0 (refl, tt) refl refl
-        λ fit _. (same_lists old old.b old.words, any_side old.b fit.1 false,
-          runs_nowhere old λ it known now _ values _. prefetch_acts it _ known now values _)
+pub valid_of_word : (word : ℕ) (value : Value) → IsWordOf word value → IsValid value
+valid_of_word _ (Value.int _ _) is = is.0
+valid_of_word _ (Value.ptr _) is = omega only (is.0, is.1)
+valid_of_word _ _ _ = tt
 
-  pub performs_addr : WritesAction old old words how_many Intrinsic-variants.Addr accessed first
-  performs_addr =
-      performs_plain old Intrinsic-variants.Addr first (refl, tt) refl refl
-        λ _ operands. (same_lists old old.b old.words, is_operand operands 0 (omega only),
-          runs_nowhere old λ it known now _ values _.
-            on_one it Syntax.addr refl how_many words values
-              λ rest _. addr_acts it _ known now values first rest)
+pub gives_scalar :
+    (old : Lowerer) (b : Builder) (result : Datum) {Asked : Type 0}
+    (Needs : (it : Run) → MirState → Asked → Needed) (Means : Asked → Value → Type 0)
+    (IsExact : ℕ → Type 0)
+    → Grows old.b b result.at × Makes old.b b (is_float result.ty.form) result.at
+    → is_scalar result.ty.form ≡ true
+    → ((asked : Asked) (value : Value)
+        → Means asked value
+        → IsNew result.ty value
+          × (facts : List Fact) × (given : IsGiven old.b b result.at facts value) × IsExact
+              (given.word % 256 ^ result.ty.size)
+          × ((it : Run) (now : MirState) (regs : Regs) (bytes : Bytes)
+              → IsHere it (count old.b) regs.state × Needs it now asked regs bytes
+              → AllHold (scene it now old regs bytes) regs.state facts))
+    → Gives old (record old { b = b }) result Asked Needs Means IsExact
+gives_scalar old b result Needs _ _ (grown, makes) form each =
+    let new = record old { b = b } in
+    let side = is_float result.ty.form in
+    let plainly =
+      finds_value old b {Asked = ⊥} (λ _ _ _ _ _. Unit) (λ _ _ _ _ _. Unit) side result.at
+        (λ _ _ _ _. none) (grown.keeps,
+          record {
+            extends = grown.extends;
+            gives = λ _ _ _ _ _ _ _ _ never. absurd (cc only never);
+          })
+        makes λ _ _ never. absurd never in
+    record {
+      lists = same_lists old b old.words;
+      is_there = scalar_is_there new result form makes.1;
+      is_number = inl form;
+      runs = record {
+        writes =
+            writes_less plainly.writes (λ _ may. may)
+              λ it ends was _ known now asked value means.
+                let ((typed, plain), facts, given, exact, hold) = each asked value means in
+                let n = given.word % 256 ^ result.ty.size in
+                let fact = fact_for value result.at given.word in
+                let (is_side, place) = fact_side result.ty value result.at given.word typed in
+                let going =
+                  finds_value old b
+                    (λ run state (_ : Unit {0}) regs bytes.
+                      IsHere run (count old.b) regs.state × Needs run state asked regs bytes)
+                    (λ run state _. HoldsNumber run state new result n) side result.at
+                    (provided facts fact) (grown.keeps, rw (is_side, place) at given.reaches.yields)
+                    makes
+                    λ run state _ regs bytes needs. (_, rw (hold run state regs bytes needs),
+                      λ next later found _ has more _. rw (kept_alone new result form) (found,
+                        read_is run state next later _ result.at
+                          ∙ rw (of_scalar result.ty.form result.ty.size form).side has,
+                        held_number (this run) next.hiding state result.ty result.at given.word
+                          value found typed given.is_word more)) in
+                (n, exact, spells_low result.ty value given.word (typed, plain) given.is_word,
+                  moves_here it (going.writes.does it ends was known now tt));
+        same_reach = plainly.same_reach;
+      };
+    }
 
-  mod _ (b : Builder) (x result : ℕ)
-      (meaning : Has old.b first
-        → Has old.b second
-        → Adding.Does old.b b result Kind.Alu 8 x first second 0)
-      (fine : AreFine old.b
-        → AreWords old.b first second × IsAlu x 8
-        → Makes old.b b false result) where
-    combining : (operator : ℕ → ℕ → ℕ)
-        → ((x ≡ 0) × (operator ≡ added)) ⊎ ((x ≡ 5) × (operator ≡ subtracted))
-        → IsFit old.b × AreOperands old words how_many
-        → IsWord (record old { b = b }) result
-          × Runs old
-              (record old { b = b })
-              NoVariable
-              λ it known now.
-                Combines it (made_of old) known now (count b) first second result operator
-    combining operator which (fit, operands) =
-        let one = is_operand operands 0 (omega only) in
-        let other = is_operand operands 1 (omega only) in
-        let is_alu : IsAlu x 8 = elim which [
-          | inl (is, _) ↦ rw is (refl, refl)
-          | inr (is, _) ↦ rw is (refl, refl)
-        ] in
-        let makes = fine fit.1 ((one, other), is_alu) in
-        (makes.1,
-          combines old b x first second result operator which
-            (meaning (has_value old.b _ one.is_there) (has_value old.b _ other.is_there)) makes)
+answers_by :
+    (old : Lowerer) (b : Builder) (result : Datum) {Asked : Type 0}
+    (operands : Asked → List (Datum × Content)) (Means : Asked → Value → Type 0)
+    (IsExact : ℕ → Type 0)
+    → Grows old.b b result.at × Makes old.b b (is_float result.ty.form) result.at
+    → IsType result.ty × (is_scalar result.ty.form ≡ true)
+    → ((asked : Asked) → AreBelow (count old.b) (operands asked))
+    → ((asked : Asked) (value : Value)
+        → AreContents (operands asked)
+        → Means asked value
+        → IsNew result.ty value
+          × (given : IsGiven old.b b result.at (facts_of (operands asked)) value) × IsExact
+              (given.word % 256 ^ result.ty.size))
+    → Answers old (record old { b = b }) result Asked operands Means IsExact
+answers_by old b result operands Means IsExact (grown, makes) (sized, form) early each =
+    let gives =
+      gives_scalar old b result (λ it now asked. AreHeld it now old (operands asked))
+        (λ asked value. AreContents (operands asked) × Means asked value) IsExact (grown, makes)
+        form
+        λ asked value (right, means).
+          let (fresh, given, exact) = each asked value right means in
+          (fresh, _, given, exact,
+            λ it now regs bytes (here, held).
+              all_hold it now old regs bytes (operands asked) (rw here.position (early asked)) right
+                held) in
+    record {
+      keeps = rw grown.keeps;
+      is_operand = record { is_type = sized; is_scalar = form; side = makes.1 };
+      is_valid = λ asked value right means.
+          let (_, given, _) = each asked value right means in
+          valid_of_word given.word value given.is_word;
+      runs = runs_as gives.runs λ _ _ _ _ did asked value right means.
+          let (n, exact, spells, going) = did asked value (right, means) in
+          (n, exact, (each asked value right means).0.0, spells, going);
+    }
 
-    pub performs_offset :
-        x ≡ 0
-        → WritesAction old
-            (record old { b = b })
-            words how_many Intrinsic-variants.Offset accessed result
-    performs_offset is =
-        performs_plain _ Intrinsic-variants.Offset result (refl, tt) refl refl
-          λ fit operands.
-            let (is_word, runs) = combining added (inl (is, refl)) (fit, operands) in
-            (same_lists old b old.words, is_word,
-              runs_as runs λ it known now _ adds values _.
-                on_two it Syntax.offset refl how_many words values
-                  (elim [ ptr _ ↦ refl | _ ↦ refl ])
-                  λ rest _. offset_acts it _ known now _ first second result rest values adds)
+answers :
+    {old new : Lowerer} {result : Datum} {Asked : Type 0}
+    {operands : Asked → List (Datum × Content)} {Means : Asked → Value → Type 0}
+    {IsExact : ℕ → Type 0}
+    → new ≡ record old { b = new.b }
+    → Grows old.b new.b result.at × Makes old.b new.b (is_float result.ty.form) result.at
+    → IsType result.ty × (is_scalar result.ty.form ≡ true)
+    → ((asked : Asked) → AreBelow (count old.b) (operands asked))
+    → ((asked : Asked) (value : Value)
+        → AreContents (operands asked)
+        → Means asked value
+        → IsNew result.ty value
+          × (given : IsGiven old.b new.b result.at (facts_of (operands asked)) value) × IsExact
+              (given.word % 256 ^ result.ty.size))
+    → Answers old new result Asked operands Means IsExact
+answers {old} {new} {result} {Asked} {operands} {Means} {IsExact} same made sized early each =
+    subst (λ l. Answers old l result Asked operands Means IsExact) (sym same)
+      (answers_by old new.b result operands Means IsExact made sized early each)
 
-    pub performs_distance :
-        x ≡ 5
-        → WritesAction old
-            (record old { b = b })
-            words how_many Intrinsic-variants.Distance accessed result
-    performs_distance is =
-        performs_plain _ Intrinsic-variants.Distance result (refl, tt) refl refl
-          λ fit operands.
-            let (is_word, runs) = combining subtracted (inr (is, refl)) (fit, operands) in
-            (same_lists old b old.words, is_word,
-              runs_as runs λ it known now _ subtracts values _.
-                on_two it Syntax.distance refl how_many words values
-                  (elim [ ptr _ ↦ refl | _ ↦ refl ])
-                  λ rest _.
-                    distance_acts it _ known now _ first second result rest values subtracts)
+-- What was calculated once nothing has been declined.
+pub lowers : {old new : Lowerer} {result : ℕ} {Known Needs : Type 0} {Claim : Type 1}
+    → (new.is_supported ≡ true → old.is_supported ≡ true)
+    → (AreFine old.b → Needs → Calculates old new result Known)
+    → (new.is_supported ≡ true
+        → AreFine old.b
+        → Needs
+        → (new ≡ record old { b = new.b }) × Grows old.b new.b result
+        → Known
+        → Claim)
+    → Lowers old new (Needs → Claim)
+lowers {old} {new} was calculated claimed = record {
+  was_supported = was;
+  claim = λ supported (_, fine) needs.
+      let it = calculated fine needs in
+      let same : new ≡ record old { b = new.b } =
+        it.keeps
+        ∙ ap (λ flag. record old { b = new.b; is_supported = flag })
+            (supported ∙ sym (was supported)) in
+      claimed supported fine needs (same, it.grows) (it.claim supported);
+}
 
-  pub performs_select : (b : Builder) (ty : Ty) (result : ℕ)
-      → let op = selecting first second (get_or words 2 0) in
-        (Has old.b first → Adding.Computes old.b b result (result_of op))
-        → (AreFine old.b
-            → IsSide old.b false first × AreWords old.b second (get_or words 2 0)
-            → Makes old.b b false result)
-        → WritesAction old
-            (record old { b = b })
-            words how_many
-            (Intrinsic-variants.Select ty)
-            accessed result
-  performs_select b _ result computes fine = record {
-    was_supported = λ is. is;
-    claim = λ _ fit (operands, _).
-        let test = is_operand operands 0 (omega only) in
-        let makes =
-          fine fit.1
-            (test, (is_operand operands 1 (omega only), is_operand operands 2 (omega only))) in
-        record {
-          lists = same_lists old b old.words;
-          is_word = makes.1;
-          is_one_step = λ performed like. let (_, same) = is_select performed _ like in rw same tt;
-          runs =
+has_operand : {b : Builder} {ty : Data-Type} {at : ℕ} → IsOperand b ty at → Has b at
+has_operand {b} it = has_value b _ it.side.is_there
+
+answer_side : (is_test : Bool) (ty : Data-Type)
+    → IsType ty × (is_scalar ty.form ≡ true)
+    → (is_float (answer_type is_test ty).form ≡ (is_float ty.form && not is_test))
+      × IsType (answer_type is_test ty)
+      × (is_scalar (answer_type is_test ty).form ≡ true)
+answer_side true _ _ = (grind_qf only, refl, refl)
+answer_side false _ (sized, form) = (grind_qf only, sized, form)
+
+pub may_be_operand : (l : Lowerer) (it : Datum) → IsThere l it × IsType it.ty → MayBeOperand l.b it
+may_be_operand l it (there, sized) form = record {
+  is_type = sized;
+  is_scalar = form;
+  side = scalar_side l it form there;
+}
+
+mod _ (old new : Lowerer) (first second : Datum) (result : ℕ) where
+  abbrev AreScalars : Type 0
+  AreScalars =
+      new.is_supported ≡ true
+      → (old.is_supported ≡ true)
+        × (is_scalar first.ty.form ≡ true)
+        × (is_scalar second.ty.form ≡ true)
+
+  abbrev Computes : Data-Type → BinaryOp → Type 0
+  Computes ty operator =
+      Has old.b 0
+      → IsReady old first × IsReady old second
+      → Calculates old new result (IsBinaryAs old.b new.b result ty operator first second)
+
+  abbrev IsFine : (side : Bool) → Type 0
+  IsFine side =
+      AreFine old.b
+      → MayBeOperand old.b first × MayBeOperand old.b second
+      → Makes old.b new.b side result
+
+  lowers_as : (ty : Data-Type) (operator : BinaryOp) (side : Bool)
+      → (IsType first.ty × (is_scalar first.ty.form ≡ true)
+          → (is_float ty.form ≡ side) × IsType ty × (is_scalar ty.form ≡ true))
+      → AreScalars
+      → Computes ty operator
+      → IsFine side
+      → WritesBinary old new operator first second (datum ty result)
+  lowers_as _ _ _ kind scalars meaning fine =
+      lowers (λ supported. (scalars supported).0)
+        (λ is_fine (left, right).
+          meaning (has_value old.b 0 (any_side old.b is_fine false).is_there)
+            (λ form. has_operand (may_be_operand old first left form),
+              λ form. has_operand (may_be_operand old second right form)))
+        λ supported is_fine (left, right) (same, grown) computes.
+          let (_, form, other) = scalars supported in
+          let operands : MayBeOperand old.b first × MayBeOperand old.b second =
+            (may_be_operand old first left, may_be_operand old second right) in
+          let (side, sized, scalar) = kind (left.1, form) in
+          ((form, other),
+            answers same (grown, rw side (fine is_fine operands)) (sized, scalar)
+              (λ _. ((operands.0 form).side.is_there.0, ((operands.1 other).side.is_there.0, tt)))
+              λ (a, b) value (is_a, (is_b, _)) found.
+                let (fresh, given) =
+                  computes a.value b.value _ _ is_a.is_type (is_word is_a, is_word is_b) value
+                    found in
+                (fresh, given, tt))
+
+  pub lowers_binary : (operator : BinaryOp)
+      → let ty = answer_type (is_comparison operator) first.ty in
+        AreScalars
+        → Computes ty operator
+        → IsFine (is_float first.ty.form && not (is_comparison operator))
+        → WritesBinary old new operator first second (datum ty result)
+  lowers_binary operator = lowers_as _ operator _ (answer_side (is_comparison operator) first.ty)
+
+  pub lowers_order :
+      AreScalars
+      → Computes ordering_type BinaryOp.ThreeWay
+      → IsFine false
+      → WritesBinary old new BinaryOp.ThreeWay first second (datum ordering_type result)
+  lowers_order = lowers_as ordering_type BinaryOp.ThreeWay false λ _. (refl, refl, refl)
+
+pub lowers_mul_add : (old : Lowerer) (b : Builder) (ty : Data-Type) (left right addend result : ℕ)
+    → is_float ty.form ≡ true
+    → let width = min ty.size 8 in
+      Appends old.b b
+        (record (ideal Kind.FloatMulAdd width 0 left right 0) { class = 16; c = addend })
+        result
+      → addend < 2 ^ 32
+      → WritesMulAdd old (record old { b = b }) ty left right addend result
+lowers_mul_add old b ty left right addend result is_so appends small = record {
+  was_supported = λ is. is;
+  claim = λ _ (_, fine) (first, second, third).
+      let starts = has_value old.b 0 (any_side old.b fine false).is_there in
+      let it = Facts.pushed appends in
+      let one = rw is_so at first.side in
+      let other = rw is_so at second.side in
+      let last = rw is_so at third.side in
+      let wide : is_wide (min ty.size 8) ≡ true = grind_qf only (is_so, first.is_type) in
+      let makes =
+        makes_of_three it fine true (one.is_there, other.is_there, last.is_there)
+          (grind_qf only (wide, small), grind_qf only (one.side, other.side, last.side, wide), refl)
+          (refl, refl, refl) in
+      answers refl (Facts.grows_by_one it starts (refl, refl), rw is_so makes)
+        (first.is_type, first.is_scalar)
+        (λ _. (one.is_there.0, (other.is_there.0, (last.is_there.0, tt))))
+        λ (mode, x, y, z) value (is_x, (is_y, (is_z, _))) found.
+          let (fresh, given) =
+            floats_are_fused ty left right addend mode x.value y.value z.value _ _ _ is_so
+              ((is_x.is_type, is_word is_x), (is_y.is_type, is_word is_y), (is_z.is_type,
+                is_word is_z))
+              (λ f width. Facts.so (as_fused f _ _ _) (
+                fuses starts (Facts.first, Facts.second, Facts.third) (rw (← width) wide)
+                  (rw (← width) appends)))
+              value found in
+          (fresh, given, tt);
+}
+
+from_start : (image : Image.Bytes) → Image.from_offset 0 image ≡ image
+from_start image = λ i index. image (zero-add index i)
+
+takes_word : (old : Lowerer) (b : Builder) (ty : Data-Type) (word result : ℕ)
+    → IsType ty
+    → b ≡ record old.b { ops = b.ops }
+    → Widens old.b b result ty word
+    → Makes old.b b (is_float ty.form) result
+    → TakesWord old (record old { b = b }) ty word result
+takes_word old b ty word result sized keeps (form, extends, converts) makes =
+    let new = record old { b = b } in
+    let kept = of_scalar ty.form ty.size form in
+    let is_so = kept.width sized in
+    let few = width_is_few ty.size is_so in
+    let range = at_most_eight ty.size is_so in
+    let held : (it : Run) (now : MirState) (address : ℕ) (image : Image.Bytes) (regs : Regs)
+          (bytes : Bytes) (own : Word)
+        → in_run (the_value_as (is_float ty.form) result) it regs.state ≡ some own
+        → AreIn (this it) regs.hiding now ty.size image own
+        → IsExtended (extension ty.form) ty.size own
+        → Holds it now new (datum ty result) address image regs bytes =
+      λ it now _ image regs bytes own has each extended.
+        rw (kept_alone new (datum ty result) form) (own,
+          read_is it now regs bytes _ result ∙ rw kept.side has,
+          (in_one_word (this it) regs.hiding now ty.size image own range.1
+            λ i early. each i (early, omega only (early, range)),
+          extended, range.1)) in
+    record {
+      keeps = rw keeps;
+      is_operand = record { is_type = sized; is_scalar = form; side = makes.1 };
+      runs =
+          by_test (is_float ty.form)
+            (λ side.
+              let floats = rw side at makes in
+              let (moves, stays) = rw few at (converts side) in
+              let wide = (scalar_size ty.form ty.size sized form).1 side in
+              let from_word = folds_to_float old b word ty.size result (keeps, moves) floats wide in
+              let from_float =
+                finds_value old b (SpellsAs old b true word ty.size)
+                  (SpellsAs old b true result ty.size) true result (the_float word) (keeps, stays)
+                  floats
+                  λ it now image regs _ (own, has, each). (own, has,
+                    λ _ _ found same given more. (found, given,
+                      rw same (in_more (this it) regs.hiding now ty.size image more each))) in
+              let gives : (it : Run) (now : MirState) (address : ℕ) (image : Image.Bytes)
+                    (regs : Regs) (bytes : Bytes)
+                  → SpellsAs old b true result ty.size it now image regs bytes
+                  → Holds it now new (datum ty result) address image regs bytes =
+                λ it now address image regs bytes (own, has, each).
+                  held it now address image regs bytes own (rw side has) each
+                    (nothing_above ty.form ty.size own side) in
+              record {
+                writes =
+                    writes_less from_word.writes (λ _ may. may)
+                      λ it ends was did known now address image _.
+                        (goes_less it (covers_itself it _ nothing) (λ _ _ _ spells. spells)
+                            (did known now image)
+                            λ regs bytes _. gives it now address image regs bytes,
+                          λ _.
+                            goes_less it (covers_itself it _ nothing)
+                              (λ regs bytes _ holds.
+                                let (own, has, (inside, _, _)) =
+                                  rw (kept_alone old (datum ty word) form, kept.side, side) at
+                                    holds in
+                                (own, sym (read_is it now regs bytes true word) ∙ has,
+                                  λ i early.
+                                    of_one_word (this it) regs.hiding now ty.size image own range.1
+                                      inside i early.0))
+                              (from_float.writes.does it ends was known now image)
+                              λ regs bytes _. gives it now address image regs bytes);
+                same_reach = from_word.same_reach;
+              })
+            λ side.
               runs_as
-                (chooses old b first second (get_or words 2 0) result
-                  (computes (has_value old.b _ test.is_there)) makes)
-                λ it known now _ chosen performed values images (like, _) (_, are_images) _.
-                  let (ty, same) = is_select performed _ like in
-                  rw same (
-                    acts_less it (λ _ _ _ both. both.1)
-                      (select_acts it (made_of old) known now (count b) result words images ty
-                        values are_images chosen));
-        };
-  }
+                (folds_extract old b word 0 ty.size result (is_signed ty.form)
+                  (keeps, rw few at (extends side)) (rw side at makes) (omega only range))
+                λ it known now _ did address image whole.
+                  (goes_less it (covers_itself it _ nothing)
+                      (λ _ _ _ spells. rw (zero-add ty.size) spells) (did image)
+                      λ regs bytes _ (own, has, each, extended).
+                        let same = from_start image in
+                        held it now address image regs bytes own (rw side has)
+                          (subst (λ part. AreIn (this it) regs.hiding now ty.size part own) same
+                            each)
+                          (rw (kept.extended side) (
+                            extended is_so (
+                              subst (IsWhole Form.Unsigned ty.size) (sym same)
+                                (kept.whole image whole)))),
+                    λ never. absurd (cc only (never, side)));
+    }
 
-  mod _ (b : Builder) (c : ℕ) (small : c < 2 ^ 32) (keeps : b ≡ record old.b { ops = b.ops })
-      (pushes : b.ops ≡ old.b.ops ++ [ marker Kind.Barrier c ]) where
-    refines : AreFine old.b → Refines old.b b
-    refines fine =
-        let pushed : Folding.Pushed old.b b (marker Kind.Barrier c) (count old.b) = record {
-          value = refl;
-          pushes = pushes;
-          keeps = keeps;
-        } in
-        refines_by pushed fine (marker_may_follow old.b c fine Kind.Barrier (refl, refl) small) refl
+mod _ {old new : Lowerer} (was : new.is_supported ≡ true → old.is_supported ≡ true) where
+  pub lowers_unary : (operator : UnaryOp) (ty : Data-Type) (value result : ℕ)
+      → (Has old.b value → Calculates old new result (IsUnary old.b new.b result operator ty value))
+      → (AreFine old.b
+          → IsOperand old.b ty value
+          → Makes old.b new.b (is_float ty.form && not (is_test operator)) result)
+      → WritesUnary old new operator ty value (datum (answer_type (is_test operator) ty) result)
+  lowers_unary operator ty _ _ meaning fine =
+      lowers was (λ _ operand. meaning (has_operand operand))
+        λ _ is_fine operand (same, grown) computes.
+          let (side, sized, scalar) =
+            answer_side (is_test operator) ty (operand.is_type, operand.is_scalar) in
+          (refl,
+            answers same (grown, rw side (fine is_fine operand)) (sized, scalar)
+              (λ _. (operand.side.is_there.0, tt))
+              λ a found (is_a, _) is_found.
+                let (fresh, given) =
+                  computes a.value _ is_a.is_type (is_word is_a) found is_found in
+                (fresh, given, tt))
 
-    pub performs_with_exposed :
-        WritesAction old
-          (record old { b = b })
-          words how_many Intrinsic-variants.WithExposedProvenance accessed first
-    performs_with_exposed =
-        performs_plain _ Intrinsic-variants.WithExposedProvenance first (refl, tt) refl refl
-          λ fit operands. (record { fields = refl; arguments = refl; outgoing = refl },
-            side_stays (refines fit.1) (is_operand operands 0 (omega only)),
-            runs_pushing old b (marker Kind.Barrier c) (keeps ∙ rw pushes)
-              (refl, (λ kind. cc only kind, λ kind. cc only kind)) refines
-              λ it known now ends (found, next) values take.
-                let (objects, _) = are_early operands _ _ ends refl in
-                rw next (
-                  on_one it Syntax.with_exposed_provenance refl how_many words values λ rest same.
-                    with_exposed_acts it (made_of old) known now first rest _ values (found, refl)
-                      (rw keeps at objects, (are_early operands _ _ ends same).1) take))
+  mod _ (from to : Data-Type) (value result : ℕ)
+      (fine : AreFine old.b
+        → IsOperand old.b from value × IsType to
+        → Makes old.b new.b (is_float to.form) result) where
+    lowers_cast : {Known : Type 0} (Casts : Mir.Ty → (a found : Value) → Type 0)
+        → (Has old.b value → Calculates old new result Known)
+        → (Known
+            → (own : Mir.Ty) (a found : Value) (x : ℕ) → IsTypeOf from a × IsWordOf x a
+            → IsTypeOf to found × Casts own a found
+            → IsNew to found × IsGiven old.b new.b result [ fact_for a value x ] found)
+        → WritesCast old new from to value result Casts
+    lowers_cast _ meaning gives =
+        lowers was (λ _ needs. meaning (has_operand needs.0))
+          λ _ is_fine (operand, sized, scalar) (same, grown) known.
+            answers same (grown, fine is_fine (operand, sized)) (sized, scalar)
+              (λ _. (operand.side.is_there.0, tt))
+              λ (own, a) found (is_a, _) casts.
+                let (fresh, given) =
+                  gives known own a.value found _ (is_a.is_type, is_word is_a) casts in
+                (fresh, given, tt)
 
-    pub performs_spin_loop :
-        WritesAction old
-          (record old { b = b })
-          words how_many Intrinsic-variants.SpinLoop accessed 0
-    performs_spin_loop =
-        performs_plain _ Intrinsic-variants.SpinLoop 0 (refl, tt) refl refl
-          λ fit operands. (record { fields = refl; arguments = refl; outgoing = refl },
-            side_stays (refines fit.1) (any_side old.b fit.1 false),
-            runs_pushing old b (marker Kind.Barrier c) (keeps ∙ rw pushes)
-              (refl, (λ kind. cc only kind, λ kind. cc only kind)) refines
-              λ it known now ends (found, next) values _.
-                let (objects, _) = are_early operands _ _ ends refl in
-                rw next (
-                  spin_loop_acts it (made_of old) known now _ values _ (found, refl)
-                    (rw keeps at objects)))
+    pub lowers_conversion :
+        (Has old.b value → Calculates old new result (Converts old.b new.b result from to value))
+        → WritesConversion old new from to value result
+    lowers_conversion meaning =
+        lowers_cast _ meaning λ converts own a found x (typed, is_a) (target, casts). elim casts [
+          | inl exact ↦
+              let (stands, plain) = stands_for to own a found target (inl exact) in
+              ((target, plain), converts.exactly own stands a x typed is_a found exact)
+          | inr (mode, rounded) ↦
+              let (stands, plain) = stands_for to own a found target (inr (inl (mode, rounded))) in
+              ((target, plain), converts.rounding mode own stands a x typed is_a found rounded)
+        ]
 
-  mod _ (new : Lowerer) (exposes : Exposes old new first) where
-    pub performs_expose :
-        WritesAction old new words how_many Intrinsic-variants.ExposeProvenance accessed first
-    performs_expose =
-        performs_plain new Intrinsic-variants.ExposeProvenance first (refl, tt) refl
-          (rw exposes.keeps)
-          λ fit operands.
-            let one = is_operand operands 0 (omega only) in
-            let runs = exposes.runs one in
-            (rw exposes.keeps (record { fields = refl; arguments = refl; outgoing = refl }),
-              still_word runs.writes.extends fit.1 one,
-              runs_as runs λ it known now ends moves values take.
-                on_one it Syntax.expose_provenance refl how_many words values λ rest same.
-                  expose_acts it (made_of old) known now first rest (made_of new)
-                    (is_further it runs.writes.extends) moves (are_early operands new _ ends same)
-                    values take)
+    pub lowers_truncation :
+        (Has old.b value → Calculates old new result (Truncates old.b new.b result from to value))
+        → WritesTruncation old new from to value result
+    lowers_truncation meaning =
+        lowers_cast _ meaning λ truncates own a found x (typed, is_a) (target, casts).
+          let (stands, plain) = stands_for to own a found target (inr (inr casts)) in
+          ((target, plain), truncates own stands a x typed is_a found casts)
 
-    pub performs_with_addr :
-        WritesAction old new words how_many Intrinsic-variants.WithAddr accessed second
-    performs_with_addr =
-        performs_plain new Intrinsic-variants.WithAddr second (refl, tt) refl (rw exposes.keeps)
-          λ fit operands.
-            let runs = exposes.runs (is_operand operands 0 (omega only)) in
-            (rw exposes.keeps (record { fields = refl; arguments = refl; outgoing = refl }),
-              still_word runs.writes.extends fit.1 (is_operand operands 1 (omega only)),
-              runs_as runs λ it known now ends moves values take.
-                on_two it Syntax.with_addr refl how_many words values
-                  (elim [ ptr _ ↦ refl | _ ↦ refl ])
-                  λ rest same.
-                    with_addr_acts it (made_of old) (made_of new) known now first second rest values
-                      (is_further it runs.writes.extends, moves)
-                      (are_early operands new _ ends same) take)
+    pub lowers_saturation :
+        (Has old.b value → Calculates old new result (Saturates old.b new.b result from to value))
+        → WritesSaturation old new from to value result
+    lowers_saturation meaning =
+        lowers_cast _ meaning λ saturates own a found x (typed, is_a) (target, casts).
+          let (stands, plain) = saturated_stands to own a found target casts in
+          ((target, plain), saturates own stands a x typed is_a found casts)
+
+    pub lowers_bit_cast :
+        (Has old.b value
+          → Calculates old new result (Reinterprets old.b new.b result from to value))
+        → WritesBitCast old new from to value result
+    lowers_bit_cast meaning =
+        lowers_cast _ meaning λ reinterprets own a found x (typed, is_a) (target, casts).
+          let (stands, plain) = reinterpreted_stands to own a found target casts in
+          ((target, plain), reinterprets own stands a x typed is_a found casts)
+
+  pub lowers_literal : (ty : Data-Type) (bits result : ℕ)
+      → bits < 2 ^ 64
+      → (Has old.b 0
+          → is_scalar ty.form ≡ true
+          → Calculates old new result (IsLiteral old.b new.b result ty bits))
+      → (AreFine old.b
+          → IsType ty × (is_scalar ty.form ≡ true)
+          → Makes old.b new.b (is_float ty.form) result)
+      → WritesLiteral old new ty bits (datum ty result)
+  lowers_literal ty bits result short meaning fine =
+      lowers was
+        (λ is_fine needs.
+          meaning (has_value old.b 0 (any_side old.b is_fine false).is_there) needs.1)
+        λ _ is_fine needs (same, grown) computes.
+          answers same (grown, fine is_fine needs) needs (λ _. tt)
+            λ own found _ (target, is_found).
+              let (stands, plain, small) =
+                constant_stands ty own bits found short target is_found in
+              let (is_it, reaches) = computes own found stands is_found in
+              ((target, plain), record { word = _; is_word = is_it; reaches = reaches },
+                (is_extension ty bits (is_kept ty found target).is_width).low_bytes
+                  ∙ mod-eq_of_lt small)
+
+  pub lowers_from_word : (ty : Data-Type) (word result : ℕ)
+      → (Has old.b word → Calculates old new result (Widens old.b new.b result ty word))
+      → (AreFine old.b
+          → IsType ty
+            × Fine.IsThere old.b word
+            × (is_float ty.form ≡ false → IsSide old.b false word)
+          → Makes old.b new.b (is_float ty.form) result)
+      → WritesFromWord old new ty word result
+  lowers_from_word ty word result meaning fine =
+      let there : IsSide old.b false word ⊎ ((is_float ty.form ≡ true) × IsSide old.b true word)
+          → Fine.IsThere old.b word =
+        elim [ inl side ↦ side.is_there | inr (_, side) ↦ side.is_there ] in
+      lowers was (λ _ needs. meaning (has_value old.b word (there needs.1)))
+        λ _ is_fine (sized, either) (same, grown) widens.
+          subst (λ l. TakesWord old l ty word result) (sym same)
+            (takes_word old new.b ty word result sized grown.keeps widens (
+              fine is_fine (sized, there either,
+                λ is_not. elim either [
+                  | inl side ↦ side
+                  | inr (never, _) ↦ absurd (cc only (never, is_not))
+                ])))

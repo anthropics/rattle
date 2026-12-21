@@ -1,684 +1,450 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Paths. A congruence is its term over the paths of its parts at one dimension. A step is added to a path by a coercion, at
-//! either end.
+//! From a loose term to a term of the call's context. The kernel reads a term as a tree, so a part that is repeated is bound by a
+//! `let`, right under the innermost binder whose variable it names.
 
-use super::cases::binders;
-use super::{Slot, Typed, Writer, untold};
-use crate::grind::proof::{Of, P, Pf};
-use crate::grind::terms::{Code, Head, N};
-use crate::grind::{Search, Try};
-use crate::omega::kit::K;
-use antt_values::data::ConInfo;
-use antt_values::{Kind, Map, Node, Ren, Set, Tm, Val, View};
-use std::collections::BTreeMap;
+use super::{AS, HERE, PATH, Slot, Typed, UNDER, Writer};
+use crate::grind::proof::Pf;
+use crate::grind::told::Count;
+use crate::grind::{Stop, Try};
+use antt_values::{Binder, Map, Node, Set, Tm};
+use std::rc::Rc;
 
-/// At which end of the interval a path, as it is written most cheaply, begins.
-#[derive(Clone, Copy, PartialEq)]
-enum Way {
-    /// its ends convert
-    Stays,
-    Forth,
-    Back,
+/// The most nodes that a proof by `grind` may have.
+const LARGEST: u64 = 2_000_000;
+/// What a `let` costs beside its type, in nodes.
+const A_LET: u64 = 6;
+/// From so many nodes on, a composite path is not written under a dimension.
+const LONG: u64 = 24;
+const HEAVY: u64 = super::HEAVY as u64;
+
+/// The slots that a part names, ascending, by the part and the binders of a text over it. An inner binder has the greater slot.
+#[derive(Default)]
+pub struct Free(Map<(Tm, u32), Rc<[u32]>>);
+
+/// The parts that are bound, each with its type; and for each body under which proofs are bound, its type and their number.
+#[derive(Default)]
+struct Bound {
+    parts: Map<Tm, Tm>,
+    bodies: Map<Tm, (Tm, usize)>,
 }
 
-/// A path, and whether it is taken backward.
-type Step = (P, bool);
-
-/// The variables that stand in a value for parts that are written by themselves, each with that term; and for each part that moves,
-/// its start, its variable and its end.
+/// The parts of a term, each by the place at which it was met.
 #[derive(Default)]
-struct Holes {
-    all: Vec<(Val, Tm)>,
-    moved: Vec<(N, Val, N)>,
-    /// the whole is taken backward
-    back: bool,
+struct Graph {
+    /// each with the places among the edges where its types begin, its own parts begin, and they end
+    met: Vec<((Tm, u32), Option<[usize; 3]>)>,
+    places: Map<(Tm, u32), usize>,
+    edges: Vec<usize>,
+    /// each after those that it names
+    order: Vec<usize>,
+}
+
+impl Graph {
+    fn place(&mut self, it: (Tm, u32)) -> usize {
+        *self.places.entry(it).or_insert_with(|| {
+            self.met.push((it, None));
+            self.met.len() - 1
+        })
+    }
+
+    /// The parts of a part, with the types (0) or without (1).
+    fn edges(&self, at: usize, from: usize) -> &[usize] {
+        self.met[at]
+            .1
+            .map_or(&[], |it| &self.edges[it[from]..it[2]])
+    }
+}
+
+#[derive(Default)]
+struct Placing {
+    bound: Bound,
+    /// by the body under which they are bound: the parts, each after those that it names
+    lets: Map<Tm, Vec<Tm>>,
+    /// the level of each slot, and of each part that is bound
+    slots: Map<u32, u32>,
+    parts: Map<Tm, u32>,
+    /// the slots that have been bound
+    once: Set<u32>,
+    done: Map<(Tm, u32, u32), Tm>,
 }
 
 impl Writer<'_, '_, '_, '_> {
-    pub(super) fn is(&self, p: P) -> Pf {
-        (self.parted.get(&p)).map_or_else(|| self.s.proofs.row(p).is.clone(), Pf::clone)
+    /// The slot that it is, under `k` binders of a text.
+    fn as_slot(&self, t: Tm, k: u32) -> Option<u32> {
+        self.slot(self.s.tc.m.terms.var(t)?.checked_sub(k)?)
     }
 
-    /// Part `k` makes one call with the term, and is written with it so that the two are read back as the call.
-    fn goes_with(&self, of: N, k: usize) -> bool {
-        match (self.s.head(of), self.s.head(self.s.kid(of, k))) {
-            (Head::App, Head::App | Head::Elim(_)) => k == 0,
-            (_, head) => matches!(head, Head::Code(Code::Cases, _)),
+    fn as_under(&self, t: Tm) -> Option<(u32, Tm)> {
+        match self.node(t) {
+            Node::Prim(UNDER, &[x, body]) => Some((self.as_slot(x, 0)?, body)),
+            _ => None,
         }
     }
 
-    /// Notes the congruence anew, so that the path of a part that `goes_with` it is written out with it: as one congruence, or else
-    /// step by step.
-    pub(super) fn part_out(&mut self, p: P) {
-        self.s.probe();
-        let Pf::Along(n, all, to) = self.is(p) else {
-            return;
-        };
-        let mut all = all.to_vec();
-        // (a path between parts of no known type cannot stand by itself)
-        for (k, path) in &mut all {
-            let part = self.s.kid(n, *k as usize);
-            if !self.goes_with(n, *k as usize) && self.s.type_of(part) == Val::NONE {
-                let steps = self.laid_out(*path);
-                *path = self.as_one_congruence(&steps, *path).unwrap_or(*path);
+    /// No slot stands in it.
+    fn is_plain(&self, t: Tm, k: u32) -> bool {
+        self.s.tc.m.terms.loose(t) <= self.base + k
+    }
+
+    /// Its parts, each with the binders of a text over it. What a slot stands for is its part.
+    fn parts(&self, t: Tm, k: u32) -> Vec<(Tm, u32)> {
+        if let Some(Slot::For(it)) = self.as_slot(t, k).map(|x| self.slots[x as usize].0) {
+            return vec![(it, 0)];
+        } else if let Node::Prim(AS, &[_, it, _]) | Node::Prim(HERE, &[it, ..]) = self.node(t) {
+            return vec![(it, 0)];
+        } else if self.s.tc.m.terms.loose(t) == 0 {
+            // (the kernel judges a closed part once)
+            return Vec::new();
+        }
+        let over = |(c, n)| (c, if self.as_under(c).is_some() { 0 } else { k + n });
+        self.s.tc.m.terms.kids(t).map(over).collect()
+    }
+
+    fn free_in(&mut self, first: (Tm, u32)) -> Rc<[u32]> {
+        let mut todo = vec![(first, false)];
+        while let Some(((t, k), ready)) = todo.pop() {
+            if self.is_plain(t, k) || self.free.0.contains_key(&(t, k)) {
+                continue;
             }
-        }
-        let Some(at) = all.iter().position(|it| self.goes_with(n, it.0 as usize)) else {
-            self.parted.insert(p, Pf::Along(n, all.into(), to));
-            return;
-        };
-        let (k, path) = all[at];
-        let steps = self.laid_out(path);
-        let steps = (self.as_one_congruence(&steps, path)).map_or(steps, |it| self.laid_out(it));
-        let Some((&last, front)) = steps.split_last() else {
-            all.remove(at);
-            self.parted.insert(p, Pf::Along(n, all.into(), to));
-            return;
-        };
-        let (mut each, mut from, ty) = (Vec::new(), n, self.s.type_of(n));
-        for &step in front {
-            let mut parts = Vec::from_iter(self.s.kids(n).iter().map(|&it| self.s.shown(it)));
-            parts[k as usize] = self.s.shown(self.s.ends_of(step).1);
-            let next = self.s.rebuilt(n, &parts);
-            let next = self.s.read(next, ty);
-            let line = Pf::Along(n, [(k, step)].into(), next);
-            each.push(self.s.pf(line, Of::Path(from, next)));
-            from = next;
-        }
-        all[at].1 = last;
-        let mut whole = Pf::Along(n, all.into(), to);
-        if !each.is_empty() {
-            each.push(self.s.pf(whole, Of::Path(from, to)));
-            (each.iter()).for_each(|&it| _ = self.parted.insert(it, self.is(it)));
-            whole = Pf::Trans(each.into());
-        }
-        self.parted.insert(p, whole);
-    }
-
-    /// The steps of the path that move. Its congruences are written out wherever they stand.
-    fn laid_out(&mut self, path: P) -> Vec<P> {
-        let (mut todo, mut steps) = (vec![(path, false)], Vec::new());
-        while let Some((p, back)) = todo.pop() {
-            self.s.toil(1);
-            if !self.parted.contains_key(&p) {
-                self.part_out(p);
+            let parts = self.parts(t, k);
+            if !ready {
+                todo.push(((t, k), true));
+                todo.extend(parts.into_iter().map(|it| (it, false)));
+                continue;
             }
-            match self.is(p) {
-                Pf::Trans(all) if back => todo.extend(all.iter().map(|&q| (q, back))),
-                Pf::Trans(all) => todo.extend(all.iter().rev().map(|&q| (q, back))),
-                Pf::Sym(q) => todo.push((q, !back)),
-                Pf::At(q, ..) if matches!(self.is(q), Pf::Trans(_) | Pf::Sym(_) | Pf::At(..)) => {
-                    todo.push((q, back))
+            let own = (self.as_slot(t, k))
+                .filter(|&x| x > 0 && matches!(self.slots[x as usize].0, Slot::Bound));
+            let sets = Vec::from_iter(
+                (parts.iter().filter_map(|it| self.free.0.get(it))).filter(|it| !it.is_empty()),
+            );
+            let bound = self.as_under(t).map(|it| it.0);
+            let set = match (&sets[..], own, bound) {
+                ([one], None, None) => Rc::clone(one),
+                _ => {
+                    let mut all =
+                        Vec::from_iter(sets.iter().flat_map(|it| it.iter().copied()).chain(own));
+                    all.retain(|&x| Some(x) != bound);
+                    all.sort_unstable();
+                    all.dedup();
+                    all.into()
                 }
-                Pf::Refl(_) => {}
-                Pf::Along(_, all, _) if all.is_empty() => {}
-                is => {
-                    let line = if let Pf::At(q, ..) = is { q } else { p };
-                    (self.always).extend(matches!(self.is(line), Pf::Along(..)).then_some(line));
-                    steps.push(if back { self.s.sym(p) } else { p });
-                }
-            }
-        }
-        steps
-    }
-
-    fn as_one_congruence(&mut self, steps: &[P], path: P) -> Option<P> {
-        let (mut first, mut at, mut parts) = (None, None, BTreeMap::<_, Vec<_>>::new());
-        for &step in steps {
-            let (p, back) = if let Pf::Sym(q) = self.is(step) {
-                (q, true)
-            } else {
-                (step, false)
             };
-            let Pf::Along(a, all, b) = self.is(p) else {
-                return None;
+            self.s.toil(1 + set.len() as u64 / 4);
+            self.free.0.insert((t, k), set);
+        }
+        self.free.0.get(&first).cloned().unwrap_or_default()
+    }
+
+    pub(super) fn names(&mut self, t: Tm, slot: Tm) -> bool {
+        let x = self.as_slot(slot, 0).expect("a slot");
+        self.free_in((t, 0)).binary_search(&x).is_ok()
+    }
+
+    /// Its parts, and the types that are written with it.
+    fn with_types(&self, t: Tm, k: u32, bound: &Bound) -> Vec<(Tm, u32)> {
+        let own = bound.parts.get(&t).filter(|_| k == 0).map(|&ty| (ty, 0));
+        let (goal, n) = bound.bodies.get(&t).copied().unwrap_or((t, 0));
+        (own.into_iter()
+            .chain(vec![(goal, 0); n])
+            .chain(self.parts(t, k)))
+        .collect()
+    }
+
+    fn in_order(&mut self, first: Tm, bound: &Bound) -> Graph {
+        let mut g = Graph::default();
+        let mut todo = vec![(g.place((first, 0)), false)];
+        while let Some((at, ready)) = todo.pop() {
+            let ((t, k), from) = (g.met[at].0, g.edges.len());
+            if ready {
+                g.order.push(at);
+            } else if g.met[at].1.is_none() && (k == 0 || !self.is_plain(t, k)) {
+                let all = self.with_types(t, k, bound);
+                let types = bound.bodies.get(&t).map_or(0, |it| it.1);
+                let types = types + usize::from(k == 0 && bound.parts.contains_key(&t));
+                for it in all {
+                    let it = g.place(it);
+                    g.edges.push(it);
+                }
+                g.met[at].1 = Some([from, from + types, g.edges.len()]);
+                todo.push((at, true));
+                todo.extend(g.edges[from..].iter().rev().map(|&it| (it, false)));
+            }
+        }
+        self.s.toil((2 * g.order.len() + g.edges.len()) as u64);
+        g
+    }
+
+    /// A proof of which nothing but its type is of use, so that the kernel need not look into it again.
+    fn is_a_proof(&self, t: Tm) -> bool {
+        !self.in_values.contains(&t)
+            && matches!(self.typed.get(&t), Some(&Typed::Proof(p)) if !matches!(
+                self.is(p), Pf::Term(_) | Pf::Val(..) | Pf::Tm(_) | Pf::App(..) | Pf::Proj(..) | Pf::At(..)
+            ))
+    }
+
+    /// Adds the proofs, or else the other parts, that are worth binding. Gives the size of the term once they are bound.
+    fn bind_repeated(&mut self, whole: Tm, bound: &mut Bound, proofs: bool) -> u64 {
+        let g = self.in_order(whole, bound);
+        let (terms, mut size) = (self.s.tc.m.terms, 0u64);
+        let mut weights = Vec::from_iter(g.met.iter().map(|it| u64::from(terms.weight(it.0.0))));
+        let (mut times, mut users) = (vec![0u64; g.met.len()], vec![0u32; g.met.len()]);
+        g.edges.iter().for_each(|&it| users[it] += 1);
+        for &at in &g.order {
+            // (what is bound, or will be, counts as a variable)
+            let typed = |t| self.typed.contains_key(&t) || self.bare(t) != t;
+            let each = |&it: &usize| match (weights[it], g.met[it].0) {
+                (_, (t, 0)) if bound.parts.contains_key(&t) => 1,
+                (HEAVY.., (t, 0)) if users[it] > 1 && typed(t) => 1,
+                (own, _) => own,
             };
-            let (start, end) = if back { (b, a) } else { (a, b) };
-            // (a conversion may have stood between two steps)
-            (at.replace(end).is_none_or(|it| it == start)).then_some(())?;
-            let first = *first.get_or_insert(start);
-            let form = |n| (self.s.head(n), self.s.kids(n).len());
-            let lands = |&(k, q): &(u32, P)| self.s.ends_of(q).1 == self.s.kid(b, k as usize);
-            (form(a) == form(first) && form(b) == form(a) && all.iter().all(lands)).then_some(())?;
-            for &(k, q) in all.iter() {
-                (parts.entry(k).or_default()).push(if back { self.s.sym(q) } else { q });
+            if terms.loose(g.met[at].0.0) > 0 {
+                weights[at] = (g.edges(at, 1).iter().map(each)).fold(1, u64::saturating_add);
             }
         }
-        let (first, last) = (first?, self.s.ends_of(path).1);
-        let all = Vec::from_iter(parts.into_iter().map(|(k, all)| (k, self.s.trans(&all))));
-        let it = (self.s).pf(Pf::Along(first, all.into(), last), Of::Path(first, last));
-        self.always.insert(it);
-        Some(it)
-    }
-
-    /// The row is written out in place. One that something else names too is written once, and applied.
-    fn opens(&self, p: P, own: P) -> bool {
-        p == own || self.uses.get(&p).is_none_or(|&n| n == 1) || self.always.contains(&p)
-    }
-
-    fn way(&mut self, (p, back): Step, own: P) -> Way {
-        self.s.probe();
-        self.s.toil(1);
-        match self.is(p) {
-            Pf::Refl(_) => Way::Stays,
-            Pf::At(q, ..) => self.way((q, back), own),
-            Pf::Sym(q) => self.way((q, !back), own),
-            Pf::Along(_, all, _) if all.is_empty() => Way::Stays,
-            Pf::Along(_, all, _) if self.opens(p, own) => {
-                let all = Vec::from_iter(all.iter().map(|it| self.way((it.1, back), own)));
-                let first = match back {
-                    true => [Way::Back, Way::Forth],
-                    false => [Way::Forth, Way::Back],
+        let weight =
+            |ty| (g.places.get(&(ty, 0))).map_or(terms.weight(ty).into(), |&it| weights[it]);
+        times[0] = 1;
+        for &at in g.order.iter().rev() {
+            let ((t, k), mut n, own) = (g.met[at].0, times[at], weights[at]);
+            // (a call that computes is computed once under its name)
+            let computes = matches!(self.typed.get(&t).copied(), Some(Typed::Term(it)) if self.s.shown(it) != self.s.node(it).val && self.s.is_a_number(it));
+            let saved =
+                (n.saturating_sub(1)).saturating_mul(if computes { own + A_LET } else { own - 1 });
+            // (a composite under a dimension would be computed at both ends)
+            let long =
+                own >= LONG && self.applied.contains(&t) && matches!(self.node(t), Node::Coe(_));
+            if k == 0 && bound.parts.contains_key(&t) {
+                n = 1;
+            } else if k == 0 && (saved > A_LET || long) && self.is_a_proof(t) == proofs {
+                let ty = match self.node(t) {
+                    Node::Prim(AS, &[ty, ..]) => Some(ty),
+                    _ => (self.typed.get(&t).copied()).and_then(|it| self.type_of(it).ok()),
                 };
-                (first.into_iter().find(|it| all.contains(it))).unwrap_or(Way::Stays)
-            }
-            Pf::Field(q, _) if self.opens(p, own) => self.way((q, back), own),
-            _ if back => Way::Back,
-            _ => Way::Forth,
-        }
-    }
-
-    /// The path at the dimension `j`, so that its start is at 0; with `back`, its end.
-    fn at(&mut self, (p, back): Step, j: Tm, own: P) -> Try<Tm> {
-        self.s.probe();
-        match self.is(p) {
-            Pf::Refl(n) => self.term(n),
-            Pf::At(q, ..) if matches!(self.s.proofs.row(q).of, Of::Path(..)) => {
-                self.at((q, back), j, own)
-            }
-            Pf::Sym(q) => self.at((q, !back), j, own),
-            Pf::Along(n, all, _) if all.is_empty() => self.term(n),
-            Pf::Along(..) if self.opens(p, own) => {
-                let mut holes = Holes {
-                    back,
-                    ..Default::default()
-                };
-                let v = self.line((p, back), j, own, &mut holes)?;
-                self.with_holes(v, &holes)
-            }
-            Pf::Field(q, k) if self.opens(p, own) => {
-                let whole = self.at((q, back), j, own)?;
-                self.field(self.s.ends_of(q), whole, k as usize)
-            }
-            Pf::Line(body, depth, named, paths) if self.opens(p, own) && !back => {
-                let mut with = vec![j; (depth - self.base) as usize];
-                for &x in named.iter() {
-                    with[(self.s.proofs.var(x).level - self.base) as usize] = self.variable(x)?;
+                // (another row may have told the type, in terms that are not in scope wherever the part is)
+                if let Some(ty) = ty.filter(|&ty| long || saved > A_LET + weight(ty))
+                    && self.is_in_scope_with(ty, t)
+                {
+                    bound.parts.insert(t, ty);
+                    n = 1;
                 }
-                let mut holes = Holes::default();
-                for &q in paths.iter() {
-                    let t = self.stated_row(q)?;
-                    with.push(self.a_slot(Slot::For(t), Default::default()));
-                    if let Of::Path(a, b) = self.s.proofs.row(q).of {
-                        let at = self.applied_at((q, false), j)?;
-                        let x = self.hole(a, at, &mut holes);
-                        holes.moved.push((a, x, b));
-                    }
-                }
-                with.push(j);
-                let t = self.loosened(body, &with);
-                let call =
-                    (self.shows_cases(t)).then(|| self.as_a_call(self.s.ends_of(p), &holes.moved));
-                (call.flatten()).map_or(Ok(t), |v| self.with_holes(v, &holes))
             }
-            _ => self.applied_at((p, back), j),
-        }
-    }
-
-    fn applied_at(&mut self, (p, back): Step, j: Tm) -> Try<Tm> {
-        let p = if back { self.s.sym(p) } else { p };
-        let (row, t) = (self.row(p)?, self.stated_row(p)?);
-        self.applied.insert(row);
-        Ok(self.mk(Node::ExtApp(t, &[j])))
-    }
-
-    /// [`Writer::at`] as a value, with a variable in place of each part that is written by itself.
-    fn line(&mut self, (p, back): Step, j: Tm, own: P, holes: &mut Holes) -> Try<Val> {
-        self.s.probe();
-        match self.is(p) {
-            Pf::At(q, ..) if matches!(self.is(q), Pf::Along(..)) => {
-                self.line((q, back), j, own, holes)
-            }
-            Pf::Along(n, all, to) if !all.is_empty() && self.opens(p, own) => {
-                let (mut parts, before) = (Vec::new(), holes.moved.len());
-                for k in 0..self.s.kids(n).len() {
-                    parts.push(match all.iter().find(|it| it.0 as usize == k) {
-                        Some(it) => self.line((it.1, back), j, own, holes)?,
-                        None => self.part(n, k, holes)?,
-                    });
-                }
-                let v = self.s.rebuilt(n, &parts);
-                let moved =
-                    Vec::from_iter(holes.moved[before..].iter().map(|&(a, x, b)| {
-                        match back == holes.back {
-                            true => (a, x, b),
-                            false => (b, x, a),
-                        }
-                    }));
-                // (a part that stays has a variable too, so the value does not tell which parts move)
-                let key = (v, to, moved);
-                if let Some(&known) = self.lines.get(&key) {
-                    return Ok(known);
-                }
-                // (a record with a private field is written by the call that made it, if one is known)
-                let shut = matches!(self.s.head(n), Head::Rec(_)) && {
-                    let ty = self.s.type_head(n);
-                    self.s.has_a_private_field(ty)
-                };
-                let long = (shut || self.waits_on_long_cases(n)) && self.s.ends_of(p).0 == n;
-                let call = long.then(|| self.as_a_call((n, to), &key.2)).flatten();
-                Ok(*self.lines.entry(key).or_insert(call.unwrap_or(v)))
-            }
-            Pf::Sym(q) => self.line((q, !back), j, own, holes),
-            _ => {
-                let ((a, b), t) = (self.s.ends_of(p), self.at((p, back), j, own)?);
-                let (n, end) = if back == holes.back { (a, b) } else { (b, a) };
-                if let Head::Code(Code::Cases, _) = self.s.head(n) {
-                    return Err(untold());
-                }
-                let t = self.stated(t, Typed::Term(n))?;
-                let x = self.hole(n, t, holes);
-                holes.moved.push((n, x, end));
-                Ok(x)
+            size = size.saturating_add(n);
+            for &it in g.edges(at, 0) {
+                times[it] = times[it].saturating_add(n);
             }
         }
+        size
     }
 
-    /// It is a long match, written out.
-    pub(super) fn shows_cases(&self, mut t: Tm) -> bool {
+    /// Whatever the type names is bound wherever the part stands.
+    fn is_in_scope_with(&mut self, ty: Tm, t: Tm) -> bool {
+        let (own, its, proofs) = (self.free_in((t, 0)), self.free_in((ty, 0)), &self.s.proofs);
+        self.s.owes((own.len() * its.len()) as u64 / 64);
+        let places = |x: u32| {
+            proofs
+                .vars
+                .get(x as usize - 1)
+                .map(|it| proofs.places(it.needs))
+        };
+        let with = |z| (own.iter().filter_map(|&x| places(x))).any(|mut it| it.any(|it| it == z));
+        let place = |z| places(z)?.max();
+        (its.iter()).all(|&z| own.binary_search(&z).is_ok() || place(z).is_some_and(with))
+    }
+
+    /// The body of the run of binders that begins with this one, if it is marked; else that of this one.
+    fn body_under(&self, first: Tm) -> Tm {
+        let mut t = first;
+        while let Some((_, body)) = self.as_under(t) {
+            t = match self.node(body) {
+                Node::Lam(_, inner) => inner,
+                Node::Prim(HERE, _) => return body,
+                _ => break,
+            };
+        }
+        first
+    }
+
+    /// The parts that are bound under each body.
+    fn homes(&mut self, whole: Tm, bound: &Bound) -> Map<Tm, Vec<Tm>> {
+        if bound.parts.is_empty() {
+            return Map::default();
+        }
+        let (mut lets, mut seen, mut bodies) =
+            (Map::<_, Vec<_>>::default(), Set::default(), Map::default());
+        let mut todo = vec![((whole, 0), false)];
+        // (a slot may be bound again under its binder: what it was is put back)
+        let mut outer = Vec::new();
+        while let Some(((t, k), ready)) = todo.pop() {
+            if let (true, Some((x, _))) = (ready, self.as_under(t)) {
+                bodies.extend(outer.pop().flatten().map(|it| (x, it)));
+                continue;
+            }
+            let ty = bound.parts.get(&t).filter(|_| k == 0).copied();
+            let free = self.free_in((t, k));
+            let inmost = free.iter().filter_map(|x| bodies.get(x)).max();
+            let home = inmost.map_or(whole, |it: &(usize, Tm)| it.1);
+            if ready {
+                lets.entry(home).or_default().push(t);
+            } else if (k == 0 || !self.is_plain(t, k)) && seen.insert((t, k, home)) {
+                if let Some((x, _)) = self.as_under(t) {
+                    outer.push(bodies.insert(x, (seen.len(), self.body_under(t))));
+                    todo.push(((t, k), true));
+                }
+                todo.extend(ty.map(|_| ((t, k), true)));
+                todo.extend((self.with_types(t, k, bound).into_iter().rev()).map(|it| (it, false)));
+            }
+            self.s.toil(1 + free.len() as u64 / 8);
+        }
+        lets
+    }
+
+    pub(super) fn placed(&mut self, whole: Tm) -> Try<Tm> {
+        let mut bound = Bound::default();
+        self.bind_repeated(whole, &mut bound, true);
+        let homes = self.homes(whole, &bound);
+        let marked = |(&body, all)| Some((*self.goals.get(&body)?, body, all));
+        let mut homes = Vec::from_iter(homes.sorted().into_iter().filter_map(marked));
+        homes.sort_by_key(|it| it.0.0);
+        for ((_, of), body, all) in homes {
+            if let Ok(goal) = self.type_of(of) {
+                if let Some(it) = self.as_a_type(of) {
+                    self.typed.entry(goal).or_insert(it);
+                }
+                bound.bodies.insert(body, (goal, all.len()));
+            }
+        }
+        let had = Set::from_iter(bound.parts.sorted().into_iter().map(|it| *it.0));
+        let mut size = self.bind_repeated(whole, &mut bound, false);
+        // (the types that have come in may repeat what stands elsewhere)
         let terms = self.s.tc.m.terms;
-        let long = terms.weight(t) >= 24;
-        while let Some(inner) = terms.eliminated(t) {
-            t = inner;
+        if (bound.parts).any(|t, &ty| !had.contains(t) && terms.weight(ty) >= super::HEAVY) {
+            size = self.bind_repeated(whole, &mut bound, false);
         }
-        long && matches!(terms.node(t), Node::Elim(..))
+        if size > LARGEST && !self.s.ground {
+            return Err(Stop::Count(Count::Size));
+        }
+        let lets = self.homes(whole, &bound);
+        let mut at = Placing {
+            bound,
+            lets,
+            ..Default::default()
+        };
+        self.put(&mut at, whole, 0, self.base)
     }
 
-    /// The calls that have computed to the term, and the next few to which they unfold, as far as they name no more than the term does.
-    pub(super) fn calls_of(&mut self, n: N) -> Vec<Val> {
-        let (mut all, own) = (Vec::new(), self.s.shown(n));
-        for mut call in self.s.terms.calls.get(&n).cloned().unwrap_or_default() {
-            for _ in 0..4 {
-                if self.s.tc.m.kind_of(call) != Some(Kind::Call) || all.contains(&call) {
-                    break;
-                } else if self.s.names_no_more_than(call, own) {
-                    all.push(call);
-                }
-                call = self.s.tc.unfolding(call);
-            }
+    /// Binds the parts that belong here. Where the type of the body is known, a proof is the argument of a λ, which hides its term.
+    fn under_its_lets(&mut self, at: &mut Placing, home: Tm, body: Tm, depth: u32) -> Try<Tm> {
+        self.s.probe();
+        let (all, mut written) = (at.lets.get(&home).cloned().unwrap_or_default(), Vec::new());
+        let outer = Vec::from_iter(all.iter().filter_map(|&t| Some((t, at.parts.remove(&t)?))));
+        for (&t, depth) in all.iter().zip(depth..) {
+            let ty = self.put(at, at.bound.parts[&t], 0, depth)?;
+            let it = self.put(at, t, 0, depth)?;
+            let goal = (at.bound.bodies.get(&home).filter(|_| self.is_a_proof(t))).map(|it| it.0);
+            at.parts.insert(t, depth);
+            written.push((
+                ty,
+                it,
+                goal.map(|it| self.put(at, it, 0, depth + 1)).transpose()?,
+            ));
         }
+        let body = self.put(at, body, 0, depth + all.len() as u32)?;
+        all.iter().for_each(|it| _ = at.parts.remove(it));
+        at.parts.extend(outer);
+        Ok((written.iter().rev()).fold(body, |body, &(ty, it, goal)| {
+            let Some(goal) = goal else {
+                return self.mk(Node::Let(ty, it, body));
+            };
+            let ty = self.mk(Node::Pi(ty, goal));
+            let f = self.mk(Node::Lam(Binder::Term, body));
+            let f = self.mk(Node::The(ty, f));
+            self.app(f, &[it])
+        }))
+    }
+
+    /// The part, which stands under `k` binders of a text, in a context of `depth` variables that counts these.
+    fn put(&mut self, at: &mut Placing, t: Tm, k: u32, depth: u32) -> Try<Tm> {
+        self.s.probe();
+        let bound = |t| at.parts.get(&t).filter(|_| k == 0).copied();
+        let level = match (self.as_slot(t, k), self.node(t)) {
+            (Some(x), _) => match self.slots[x as usize].0 {
+                Slot::For(it) => return self.put(at, it, 0, depth),
+                Slot::Bound => Some(*at.slots.get(&x).ok_or_else(super::untold)?),
+            },
+            (_, Node::The(_, it)) => bound(t).or(bound(it)),
+            _ => bound(t),
+        };
+        let terms = self.s.tc.m.terms;
+        if let Some(level) = level {
+            let x = (depth.checked_sub(level + 1)).ok_or_else(super::untold)?;
+            return Ok(self.s.tc.m.out().var(x));
+        } else if terms.loose(t) <= k {
+            return Ok(t);
+        } else if let Some(&known) = at.done.get(&(t, k, depth)) {
+            return Ok(known);
+        } else if self.is_plain(t, k)
+            && (k > 0 || at.lets.is_empty() || terms.hole(t) || terms.weight(t) < 4)
+        {
+            let it = self.s.tc.m.shifted(t, depth - k - self.base, k);
+            at.done.insert((t, k, depth), it);
+            return Ok(it);
+        }
+        self.s.tc.m.meter.enters();
+        let done = self.put_parts(at, t, k, depth);
+        self.s.tc.m.meter.leaves();
+        (at.done).insert((t, k, depth), *done.as_ref().map_err(|_| super::untold())?);
+        done
+    }
+
+    /// Takes out the bound parts that name the slot, with their levels.
+    fn hide(&mut self, at: &mut Placing, x: u32) -> Vec<(Tm, u32)> {
+        let mut all = Vec::from_iter(at.parts.sorted().into_iter().map(|it| (*it.0, *it.1)));
+        self.s.toil(all.len() as u64);
+        all.retain(|it| self.free_in((it.0, 0)).binary_search(&x).is_ok());
+        all.iter().for_each(|it| _ = at.parts.remove(&it.0));
         all
     }
 
-    fn waits_on_long_cases(&self, mut n: N) -> bool {
-        while let Head::App | Head::Proj(_) = self.s.head(n) {
-            n = self.s.kid(n, 0);
+    fn put_parts(&mut self, at: &mut Placing, t: Tm, k: u32, depth: u32) -> Try<Tm> {
+        if let Node::Prim(PATH, &[of, from, to, _]) = self.node(t) {
+            let [of, from, to] = [of, from, to].map(|it| self.put(at, it, 0, depth + 1));
+            let faces = [[self.often[2], from?], [self.often[3], to?]];
+            return Ok(self.mk(Node::Ext(1, of?, &faces)));
         }
-        let long =
-            |n| matches!(self.s.head(n), Head::Code(_, t) if self.s.tc.m.terms.weight(t) >= 24);
-        matches!(self.s.head(n), Head::Elim(_)) && long(self.s.kid(n, 1))
-    }
-
-    /// The line as a call that has computed to the term at which it begins, if the parts that move stand in the call's arguments.
-    /// Not under `Means::careful`.
-    fn as_a_call(&mut self, (from, to): (N, N), moved: &[(N, Val, N)]) -> Option<Val> {
-        (!self.s.how.means.careful).then_some(())?;
-        self.calls_of(from).into_iter().find_map(|call| {
-            let [line, end] = self.moved_in(call, Err(Val::NONE), moved, &mut Map::default())?;
-            let ty = self.s.type_of(from);
-            let depth = self.depth() as usize;
-            let there = self.s.shown(to);
-            let lands = self.s.read(end, ty) == to
-                || (self.s.tc).a_look(2_000, |tc| tc.m.conv(depth, ty, end, there)) == Some(true);
-            lands.then_some(line)
-        })
-    }
-
-    /// The value as it is spelled, with the variables of the parts that move, and with their ends. None if no part moves, or if a type
-    /// depends on one. `is`: its term, or else its type.
-    fn moved_in(
-        &mut self,
-        v: Val,
-        is: Result<N, Val>,
-        moved: &[(N, Val, N)],
-        done: &mut Map<Val, Option<[Val; 2]>>,
-    ) -> Option<[Val; 2]> {
-        self.s.probe();
-        let found = |s: &Search, n| {
-            moved
-                .iter()
-                .find(|it| it.0 == n)
-                .map(|it| [it.1, s.shown(it.2)])
-        };
-        let known = (is.ok().or(self.s.terms.read.get(&v).copied())).and_then(|n| found(self.s, n));
-        if let Some(known) = known.map(Some).or(done.get(&v).copied()) {
-            return known;
+        match self.node(t) {
+            Node::Prim(AS, &[_, it, _]) => return self.put(at, it, 0, depth),
+            Node::Prim(HERE, &[body, ..]) => return self.under_its_lets(at, t, body, depth),
+            _ => {}
         }
-        // (a term may be shown as a call that names it)
-        done.insert(v, None);
+        let (mut kids, mut name) = (Vec::new(), None);
+        for (c, n) in self.s.tc.m.terms.kids(t) {
+            kids.push(match self.as_under(c) {
+                None => self.put(at, c, k + n, depth + n)?,
+                Some((x, body)) => {
+                    // (what was put under another binder of the same slot does not hold here)
+                    let outer = at.slots.insert(x, depth).filter(|_| x > 0);
+                    let again = x > 0 && !at.once.insert(x);
+                    let done = again.then(|| std::mem::take(&mut at.done));
+                    let hidden = outer.map_or(Vec::new(), |_| self.hide(at, x));
+                    name = Some(self.slots[x as usize].1);
+                    let it = self.under_its_lets(at, c, body, depth + n)?;
+                    match outer {
+                        Some(level) => at.slots.insert(x, level),
+                        None => at.slots.remove(&x),
+                    };
+                    at.parts.extend(hidden);
+                    at.done = done.unwrap_or(std::mem::take(&mut at.done));
+                    it
+                }
+            });
+        }
         self.s.toil(1);
-        if is.is_ok_and(|n| matches!(self.s.head(n), Head::Unread(_))) {
-            return None;
-        }
-        let open = self.s.tc.m.open(v);
-        let it = match self.s.view(open) {
-            View::Call(d, lv, args) => {
-                let (mut text, (f, _), mut new) = (
-                    self.s.tc.m.type_text(d),
-                    self.s.tc.m.function(open),
-                    Vec::new(),
-                );
-                for (k, x) in args.iter().enumerate() {
-                    let Node::Pi(_, cod) = self.node(text) else {
-                        return None;
-                    };
-                    text = cod;
-                    let of = self.s.tc.m.along(f, args.to(k), true);
-                    let free = !self.s.tc.m.terms.mentions(cod, 0, 1);
-                    new.push(
-                        free.then(|| self.moved_in(x, Err(of), moved, done))
-                            .flatten(),
-                    );
-                }
-                let each = |end: usize| {
-                    Vec::from_iter(
-                        (new.iter().zip(args.iter())).map(|(it, x)| it.map_or(x, |it| it[end])),
-                    )
-                };
-                (new.iter().any(Option::is_some))
-                    .then(|| [0, 1].map(|end| self.s.tc.m.call_value(d, lv, &each(end))))
-            }
-            View::Proj(r, label) if open.waits() && self.s.tc.m.type_of(open).flags() == 0 => {
-                (self.moved_in(r, Err(Val::NONE), moved, done))
-                    .map(|it| it.map(|r| self.s.tc.m.proj(r, label)))
-            }
-            _ => {
-                let n = is.unwrap_or_else(|ty| self.s.read(v, ty));
-                let kids = self.s.kids(n).to_vec();
-                let each = |&it| self.moved_in(self.s.shown(it), Ok(it), moved, done);
-                let new = Vec::from_iter(kids.iter().map(each));
-                let plain = (new.iter().enumerate())
-                    .all(|(k, it)| it.is_none() || !self.s.is_leaned_on(n, k));
-                found(self.s, n).or((plain && new.iter().any(Option::is_some)).then(|| {
-                    [0, 1].map(|end| {
-                        let each = |(it, &old): (&Option<[Val; 2]>, _)| {
-                            it.map_or(self.s.shown(old), |it| it[end])
-                        };
-                        let parts = Vec::from_iter(new.iter().zip(&kids).map(each));
-                        self.s.rebuilt(n, &parts)
-                    })
-                }))
-            }
-        };
-        done.insert(v, it);
-        it
-    }
-
-    fn hole(&mut self, like: N, t: Tm, holes: &mut Holes) -> Val {
-        let (s, place) = (&mut *self.s, (like, holes.all.len()));
-        let x = *self.holes.entry(place).or_insert_with(|| {
-            let ty = s.type_of(like);
-            s.tc.rigid(ty).1
-        });
-        holes.all.push((x, t));
-        x
-    }
-
-    /// A part that stays.
-    fn part(&mut self, of: N, k: usize, holes: &mut Holes) -> Try<Val> {
-        self.s.probe();
-        let n = self.s.kid(of, k);
-        let a_type = k >= self.s.fields(of).len();
-        // (a code keeps its own text only if the parts that it writes out stay as they are)
-        let light = matches!(self.s.head(of), Head::Code(..))
-            && ((self.s.fields(n).iter()).all(|&it| self.s.node(it).height < 3)
-                || self.s.type_of(n) == Val::NONE);
-        if self.s.kids(n).is_empty() || a_type || light && !self.goes_with(of, k) {
-            return Ok(self.shortest(n));
-        } else if self.goes_with(of, k) {
-            let parts = (0..self.s.kids(n).len()).map(|k| self.part(n, k, holes));
-            let parts = parts.collect::<Try<Vec<_>>>()?;
-            return Ok(self.s.rebuilt(n, &parts));
-        } else if self.s.type_of(n) == Val::NONE {
-            return Ok(self.s.shown(n));
-        }
-        let t = self.term(n)?;
-        let t = match (self.s.head(of), k) {
-            (Head::App | Head::Proj(_), 0) | (Head::Code(..), _) => self.stated(t, Typed::Term(n)),
-            _ => Ok(t),
-        };
-        Ok(t.map_or(self.s.shown(n), |t| self.hole(n, t, holes)))
-    }
-
-    fn binds_over_a_variable(&mut self, t: Tm) -> bool {
-        let (mut todo, mut seen, terms) = (vec![t], Set::default(), self.s.tc.m.terms);
-        while let Some(t) = todo.pop() {
-            self.s.toil(1);
-            if terms.kids(t).any(|(c, n)| n > 0 && terms.loose(c) > n) {
-                return true;
-            }
-            todo.extend(
-                terms
-                    .children(t)
-                    .iter()
-                    .filter(|&&c| terms.loose(c) > 0 && seen.insert(c)),
-            );
-        }
-        false
-    }
-
-    fn with_holes(&mut self, v: Val, holes: &Holes) -> Try<Tm> {
-        let (mut all, mut src) = (holes.all.clone(), self.base);
-        for x in self.s.bound_in(v) {
-            src = src.max(self.s.proofs.var(x).level + 1);
-            all.push((self.s.proofs.var(x).val, self.variable(x)?));
-        }
-        let (call, m, key) = (self.s.call.cx, &mut *self.s.tc.m, (v, all.len()));
-        if !self.texts_of_lines.contains_key(&key) {
-            let (dst, stamp) = (call.depth + all.len() as u32, m.stamp());
-            let mut by = Ren {
-                src,
-                dst,
-                stamp,
-                ..Ren::own(call)
-            };
-            (all.iter().zip(call.depth..)).for_each(|(it, to)| _ = m.send(&mut by, it.0, to));
-            let t = m.read_back(&by, v, src).map_err(|_| untold())?;
-            let t = self.unrooted(t);
-            let binds = self.binds_over_a_variable(t);
-            let slots = Vec::from_iter(all.iter().skip(holes.all.len()).map(|it| it.1));
-            let alone = self.loosened(t, &[vec![self.often[4]; holes.all.len()], slots].concat());
-            self.stands_in_a_value(alone);
-            self.texts_of_lines.insert(key, (t, binds));
-        }
-        let (t, binds) = self.texts_of_lines[&key];
-        // (a slot stands for a term that does not tell its type, or that would move under a binder of the text, as no loose term can)
-        let one = |(k, it): (usize, &(Val, Tm))| match (binds || !self.infers(it.1))
-            && k < holes.all.len()
-        {
-            true => self.a_slot(Slot::For(it.1), Default::default()),
-            false => it.1,
-        };
-        let with = Vec::from_iter(all.iter().enumerate().map(one));
-        let t = self.loosened(t, &with);
-        Ok(t)
-    }
-
-    /// Field `k` of `whole`, which is of the form and type of these two.
-    fn field(&mut self, (a, b): (N, N), whole: Tm, k: usize) -> Try<Tm> {
-        if let Node::Rec(_, all) | Node::Con(_, all) = self.node(self.bare(whole)) {
-            return all.get(k).copied().ok_or_else(untold);
-        }
-        let shows = |n| matches!(self.s.head(n), Head::Rec(_) | Head::Con(_) | Head::Suc);
-        let like = if shows(a) { a } else { b };
-        match self.s.head(like) {
-            Head::Rec(labels) => {
-                let label = self.s.tc.m.terms.labels(labels)[k];
-                let whole = self.stated(whole, Typed::Term(like))?;
-                Ok(self.mk(Node::Proj(whole, label)))
-            }
-            Head::Con(c) => {
-                let (own, ty) = (self.s.fields(like)[k], self.s.type_head(like));
-                if !self.s.tc.builds(c, ty) {
-                    return Err(untold());
-                }
-                let at = self.s.tc.m.con_ref(c).at;
-                let of = self.s.tc.m.entry_type(ty, at, k, |_, _| Val::STAR);
-                let level = self.level_of(of)?;
-                let of = self.value(of, Val::NONE)?;
-                let other = self.term(own)?;
-                // (a function of what the other constructors give)
-                let case = |w: &mut Writer, d, info: &ConInfo| {
-                    let all = binders(&info.recs);
-                    let x = if d == at {
-                        all - binders(&info.recs[..k])
-                    } else {
-                        0
-                    };
-                    let x = w.s.tc.m.out().var(x);
-                    Some(w.s.tc.m.out().lams(all + 1, x))
-                };
-                let into = self.arrow(of, of);
-                let field = self.by_cases((ty, whole), (into, level), (at, k + 1), &case)?;
-                Ok(self.app(field, &[other]))
-            }
-            Head::Suc => Ok(self.s.kit.call(self.s.tc, K::Pred, &[whole])),
-            _ => Err(untold()),
-        }
-    }
-
-    /// The steps that move, in order. `own` is written out though others name it.
-    fn steps(&mut self, all: &[P], own: P) -> Vec<(Step, Way)> {
-        let mut todo = Vec::from_iter(all.iter().rev().map(|&p| (p, false)));
-        let mut steps = Vec::new();
-        while let Some((p, back)) = todo.pop() {
-            match self.is(p) {
-                Pf::Trans(all) if self.opens(p, own) && back => {
-                    todo.extend(all.iter().map(|&q| (q, back)))
-                }
-                Pf::Trans(all) if self.opens(p, own) => {
-                    todo.extend(all.iter().rev().map(|&q| (q, back)))
-                }
-                Pf::Sym(q) => todo.push((q, !back)),
-                Pf::At(q, ..) if matches!(self.is(q), Pf::Trans(_) | Pf::Sym(_) | Pf::At(..)) => {
-                    todo.push((q, back))
-                }
-                _ => steps.push(((p, back), self.way((p, back), own))),
-            }
-        }
-        steps.retain(|it| it.1 != Way::Stays);
-        steps
-    }
-
-    /// `it` moved along a step, or `against` it, in the family that `family` makes of the path at a dimension.
-    fn across(
-        &mut self,
-        (step, way): (Step, Way),
-        against: bool,
-        own: P,
-        it: Tm,
-        family: &Family,
-    ) -> Try<Tm> {
-        let j = self.a_dimension();
-        let at = self.at((step.0, step.1 != (way == Way::Back)), j, own)?;
-        let family = family(self, at)?;
-        let (line, [zero, one, ..]) = (self.under(Some(j), family), self.often);
-        let [r, s] = match (way == Way::Back) != against {
-            true => [one, zero],
-            false => [zero, one],
-        };
-        Ok(self.mk(Node::Coe([r, s, line, it])))
-    }
-
-    /// `it` moved along the whole path.
-    pub(super) fn moved(&mut self, path: P, it: Tm, family: &Family) -> Try<Tm> {
-        let none = P(u32::MAX);
-        (self.steps(&[path], none).into_iter())
-            .try_fold(it, |it, step| self.across(step, false, none, it, family))
-    }
-
-    /// The path that goes through these in turn. It grows from the first step that need not be turned around.
-    pub(super) fn chain(&mut self, all: &[P]) -> Try<Tm> {
-        let (start, mut own) = (
-            self.s.ends_of(all[0]).0,
-            if let [p] = *all { p } else { P(u32::MAX) },
-        );
-        while all.len() == 1
-            && let Pf::At(q, ..) | Pf::Sym(q) = self.is(own)
-            && self.uses.get(&q) == self.uses.get(&own)
-        {
-            own = q;
-        }
-        let steps = self.steps(all, own);
-        let first = steps.iter().position(|it| it.1 == Way::Forth);
-        let seed = first.map(|k| steps[k].0);
-        let whole = |w: &Self, (p, back): Step| {
-            !back && !matches!(w.is(p), Pf::Along(..) | Pf::Field(..) | Pf::Line(..))
-        };
-        let mut path = match seed {
-            Some(step) if whole(self, step) || !step.1 && !self.opens(step.0, own) => {
-                self.row(step.0)?
-            }
-            _ => {
-                let i = self.a_dimension();
-                let body = seed.map_or_else(|| None, |step| Some(self.at(step, i, own)));
-                let body = body.unwrap_or_else(|| self.term(start))?;
-                // (a value that may have several types is not shared with another row's)
-                let own = seed.is_some() || !self.infers(body);
-                let body = self.under(own.then_some(i), body);
-                self.mk(Node::ExtLam(body))
-            }
-        };
-        if steps.len() == first.map_or(0, |_| 1) {
-            return Ok(path);
-        }
-        let ty = self.type_of_ends(start, self.s.ends_of(all[all.len() - 1]).1)?;
-        if let Some((p, back)) = seed.filter(|_| first > Some(0)) {
-            let ends = self.s.ends_of(p);
-            let end = self.term(if back { ends.0 } else { ends.1 })?;
-            for &step in steps[..first.unwrap_or(0)].iter().rev() {
-                path = self.across(step, true, own, path, &|w, at| Ok(w.path_type(ty, at, end)))?;
-            }
-        }
-        let start = self.term(start)?;
-        for &step in &steps[first.map_or(0, |k| k + 1)..] {
-            path = self.across(step, false, own, path, &|w, at| {
-                Ok(w.path_type(ty, start, at))
-            })?;
-        }
-        Ok(path)
-    }
-
-    /// ⊥, by moving 0 along a family of types that is ℕ where the path begins and ⊥ where it ends.
-    pub(super) fn apart(&mut self, path: P) -> Try<Tm> {
-        let (a, b) = self.s.ends_of(path);
-        let (ty, zero) = (self.s.type_head(a), self.s.tc.m.level_nat(0));
-        let less = (self.s.numeral(a).cloned()).zip(self.s.numeral(b).cloned());
-        let less = less.map(|(m, n)| {
-            (
-                m <= n,
-                crate::omega::kit::Numerals::numeral(self.s.tc, &m.min(n)),
-            )
-        });
-        let own = match (self.s.head(a), less) {
-            (Head::Con(c), _) => self.s.tc.m.con_ref(c).at,
-            (_, Some((zero, _))) => u32::from(!zero),
-            _ => u32::from(self.s.numeral(a).is_none_or(|it| !it.is_zero())),
-        };
-        let (small, one) = (self.mk(Node::Type(zero)), self.s.tc.m.level_succ(zero));
-        let yes = self.s.kit.nat.1;
-        let no = self.s.kit.bottom.1;
-        let it = self.s.tc.m.nat_node(0);
-        self.moved(path, it, &|w, at| {
-            let on = less.map_or(at, |it| w.s.kit.call(w.s.tc, K::Sub, &[at, it.1]));
-            w.by_cases((ty, on), (small, one), (own, 0), &|w, d, info| {
-                let it = if d == own { yes } else { no };
-                Some(w.s.tc.m.out().lams(binders(&info.recs), it))
-            })
+        let (node, mut out) = (self.s.tc.m.terms.node(t), self.s.tc.m.out());
+        Ok(match (node, name) {
+            (Node::Lam(binder, _), Some(x)) => out.lam(x, binder, kids[0]),
+            _ => out.remake(t, &kids),
         })
     }
 }
-
-type Family<'f> = dyn Fn(&mut Writer, Tm) -> Try<Tm> + 'f;

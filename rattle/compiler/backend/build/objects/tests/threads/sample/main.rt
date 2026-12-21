@@ -1,98 +1,95 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each level calls the next at four types, so `main` reaches over a thousand instances. Some are in
-//! cycles, and some are behind a `dyn`.
+//! A search for what fuel buys stops sooner after an earlier one. Only the longer one meets `Secret`.
 
-#[derive(Clone, Copy)]
-struct Pair<T, U>(T, U);
+use crate::{bodies_of, object_of, unloaded};
+use codegen::Unit;
+use driver::Session;
+use files::Memory;
+use mir_library::{Bodies, Visible};
+use pool::Pool;
+use resolve::Interface;
+use std::sync::Arc;
 
-trait Measured {
-    fn size(&self) -> u64;
+const ONE: &str = "#[inline(never)] fn one(on: bool) -> u64 { lib::inner::<u8>(on) }";
+
+const TWO: &str = "#[inline(never)] fn two(on: bool) -> u64 { lib::outer::<u8>(on) }";
+
+const MAIN: &str = "fn main() -> u8 { let on = core::hint::black_box(false); (one(on) ^ two(on)) as u8 }";
+
+pub fn report(
+    core: &mut Session,
+    layouts: &Arc<Unit>,
+    whole: &Bodies,
+    alone: &Pool,
+    pools: &[Pool],
+) {
+    let below = vec![interface_of(core, alone)];
+    let mut lib = open("lib", &library(), below, &[layouts.clone()], alone);
+    let lib_layouts = lib.codegen_interface(alone).ok().expect("lib compiles");
+    let all_layouts = [layouts.clone(), lib_layouts];
+    let mut app = |first: &str, second: &str| {
+        let below = vec![interface_of(core, alone), interface_of(&mut lib, alone)];
+        let text = format!("{first} {second} {MAIN}");
+        bodies_of(&mut open("app", &text, below, &all_layouts, alone), alone)
+    };
+    let (own, reversed) = (app(ONE, TWO), app(TWO, ONE));
+    let below = [
+        whole.export(Visible::Generic),
+        bodies_of(&mut lib, alone).export(Visible::Generic),
+    ];
+
+    let first = object_of(&own, &below, 2, alone).1;
+    println!(
+        "a search cut short: as long in another order {}, the same on any number of threads {}",
+        object_of(&reversed, &below, 2, alone).1.len() == first.len(),
+        pools.iter().all(|pool| object_of(&own, &below, 2, pool).1 == first)
+    );
 }
 
-impl<T: Copy, U: Copy> Measured for Pair<T, U> {
-    fn size(&self) -> u64 {
-        leaf(*self, 3)
-    }
+fn interface_of(session: &mut Session, pool: &Pool) -> Interface {
+    session.interface(pool).ok().expect("the crate compiles")
 }
 
-#[inline(never)]
-fn through(it: &dyn Measured) -> u64 {
-    it.size()
+fn open(
+    name: &str,
+    text: &str,
+    interfaces: Vec<Interface>,
+    layouts: &[Arc<Unit>],
+    pool: &Pool,
+) -> Session {
+    let (mut session, mut files) = (unloaded(name, interfaces, layouts), Memory::new());
+    files.insert("src/main.rt", text.as_bytes().to_vec());
+    session.load(&files, "src/main.rt", pool).ok().expect("a source file");
+    session
 }
 
-#[inline(never)]
-fn leaf<T: Copy>(it: T, turns: u64) -> u64 {
-    if turns == 0 {
-        return core::mem::size_of::<T>() as u64;
-    }
-    again(it, turns - 1).wrapping_mul(3)
-}
-
-#[inline(never)]
-fn again<T: Copy>(it: T, turns: u64) -> u64 {
-    leaf(it, turns).wrapping_add(1)
-}
-
-macro_rules! level {
-    ($name:ident calls $next:ident) => {
-        #[inline(never)]
-        fn $name<T: Copy>(it: T, turns: u64) -> u64 {
-            $next(Pair(it, 1u8), turns)
-                ^ $next(Pair(it, 2u16), turns)
-                ^ $next(Pair(it, 3u32), turns)
-                ^ $next(Pair(it, 4u64), turns)
+/// `large` costs more than the fuel buys, and less than a search may meet.
+fn library() -> String {
+    let mut text = String::from("use core::hint::black_box; pub struct Secret<T>(T, u8);");
+    for chain in ["a", "b"] {
+        for index in 0..500 {
+            let next = match index {
+                499 => String::from("1"),
+                _ => format!("{chain}{}::<T>(on)", index + 1),
+            };
+            text.push_str(&format!(
+                "#[inline(never)] pub fn {chain}{index}<T>(on: bool) -> u64 {{ if on {{ {next} }} else {{ black_box({index}) }} }}"
+            ));
         }
-    };
-}
-
-level!(fourth calls leaf);
-level!(third calls fourth);
-level!(second calls third);
-
-#[inline(never)]
-fn first<T: Copy>(it: T, turns: u64) -> u64 {
-    second(Pair(it, 1u8), turns) ^ second(Pair(it, 2u64), turns) ^ through(&Pair(it, it))
-}
-
-#[inline(never)]
-fn start<T: Copy>(it: T) -> u64 {
-    first(Pair(it, 1u8), 2) ^ first(Pair(it, 2u16), 2) ^ first(Pair(it, 3u32), 2)
-}
-
-macro_rules! ring {
-    ($($name:ident calls $next:ident and $below:ident;)*) => {
-        $(
-            #[inline(never)]
-            fn $name<T: Copy>(it: T, turns: u64) -> u64 {
-                if turns == 0 {
-                    return $below(it, 1);
-                }
-                $next(it, turns - 1) ^ $below(Pair(it, 5u8), turns)
-            }
-        )*
-    };
-}
-
-ring! {
-    north calls east and third;
-    east calls south and fourth;
-    south calls west and second;
-    west calls north and leaf;
-}
-
-/// These enter one cycle at different places, and have different amounts of fuel.
-#[inline(never)]
-fn short(turns: u64) -> u64 {
-    east(1u8, turns)
-}
-
-#[inline(never)]
-fn long(turns: u64) -> u64 {
-    north(1u8, turns) ^ south(2u16, turns) ^ west(3u32, turns) ^ east(4u64, turns) ^ start(5u16)
-}
-
-fn main() -> u8 {
-    (start(7u8) ^ west(1u8, 4) ^ short(2) ^ long(3)) as u8
+    }
+    text.push_str("#[inline(never)] pub fn large<T>(mut x: u64) -> u64 {");
+    for factor in 3..153 {
+        text.push_str(&format!("x = black_box(x).wrapping_mul({factor});"));
+    }
+    text.push_str(
+        "x.wrapping_add(hidden::<T>()) }
+        #[inline(never)] pub fn hidden<T>() -> u64 { core::mem::size_of::<Secret<T>>() as u64 }
+        #[inline(never)] pub fn inner<T>(on: bool) -> u64 {
+            let x = a0::<T>(on); let y = large::<T>(x); b0::<T>(on) ^ y
+        }
+        #[inline(never)] pub fn outer<T>(on: bool) -> u64 { let x = b0::<T>(on); inner::<T>(on) ^ x }",
+    );
+    text
 }

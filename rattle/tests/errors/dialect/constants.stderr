@@ -1,37 +1,29 @@
-error: computing this constant aborts, as an overflow or a bad index does, in `app::doubled`
-  --> constants.rs:16:1
-   |
-16 | const OVERFLOWS: u8 = doubled(200);
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: computing this constant panics or allocates
-  --> constants.rs:18:1
-   |
-18 | const STOPS: u8 = stop(chosen());
-   | ^
+mod unknown {
+    #![dialect(Swift)]
+}
 
-error: only a `const fn` can be called here, and no thread local can be used
-  --> constants.rs:19:48
-   |
-19 | const LEAVES: u8 = 'early: { stop(break 'early chosen()) };
-   |                                                ^^^^^^^^
+mod twice {
+    #![dialect(Rust)]
+    #![dialect(Rattle)]
+}
 
-error: computing this constant panics or allocates, in `app::small`, called from `app::count_up`
-  --> constants.rs:38:1
-   |
-38 | const FAILS_BELOW: u8 = count_up(0);
-   | ^
+#[dialect(Rust)]
+fn not_a_module() {}
 
-error: computing this constant panics or allocates
-  --> constants.rs:17:1
-   |
-17 | const _: () = assert!(doubled(2) == 5);
-   | ^
+// Nothing would read any of these.
+#![tactic(auto)]
+#![lang = "prelude"]
 
-error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
-  --> constants.rs:26:32
-   |
-26 |     const COUNT: usize = [0u8; T::COUNT].len();
-   |                                ^^^^^^^^
+mod unread {
+    #![macro_export]
+    #![no_such_thing]
 
-found 6 errors
+    #[tactic(auto)]
+    fn with_a_tactic() {}
+
+    #[macro_export]
+    fn not_a_macro() {}
+}

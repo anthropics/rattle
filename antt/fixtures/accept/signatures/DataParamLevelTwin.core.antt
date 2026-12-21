@@ -1,18 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Twin of reject/signatures/DataParamLevel.core.antt (docs/kernel/signatures.md R6: only field types,
--- infinitary domains and index types must fit the sort's universe): a large parameter that no field
--- uses is fine, and so is one used by a field when the sort's universe is large enough for it.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+-- Twin of reject/signatures/DataPhantomLevel.core.antt: each instantiation P {ℓ} of a data type with an
+-- unused level parameter is a type of its own, inhabited by `mk`; and P {0 ⊔ 0} IS P {0}, because
+-- level arguments are compared as normalized level expressions (docs/kernel/core.md, levels).
+data P {α} : Type 0 where
+  mk : P
 
-data Phantom (X : Type 1) : Type 0 where
-  ph : Phantom X
+x : P {0}
+x = mk
 
-data Box (X : Type 1) : Type 1 where
-  mk : X → Box X
+y : P {1}
+y = mk
 
-b : Box (Type 0)
-b = mk ℕ
+same : P {0 ⊔ 0}
+same = x

@@ -1,11 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module HeaderOps: a record with a field that is an OPERATOR, whose fixity the record's body declares. HeaderPasses passes the field on, so the
--- fixity stands in that module's table, and HeaderPassedTo reads its own text by it.
-from incr.Base use ℕ
+-- Module HeaderPassedTo: brings in the rows that HeaderPasses passes on. It uses `py` nowhere: with the field gone from Base's `Point`,
+-- HeaderPasses stops, and so does this module. It writes `◌⊛◌` infix, by the fixity in HeaderPasses's table: when HeaderOps changes that,
+-- HeaderPasses must be read again, though it has no declaration that read anything of the field.
+from incr.HeaderPasses use ℕ, one, ◌+◌, py, Acts, ◌⊛◌
 
-pub record Acts : Type 0 where
-  infixl 7 ◌⊛◌
-  pub ◌⊛◌ : ℕ → ℕ
-  pub rest : ℕ
+abbrev takesIt : ℕ
+takesIt = one
+
+abbrev infixed : Acts → ℕ
+infixed a = a ⊛ one + one

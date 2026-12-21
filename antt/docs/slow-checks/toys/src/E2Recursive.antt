@@ -1,38 +1,76 @@
--- expect: reject [NotStructural] sum_refused
+-- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/2-clauses.md: a costly term in the recursive clause of a function. sum_hoisted hoists the term, sum_elim a flat elim; sum_refused is meant to be refused.
+-- Toy of docs/slow-checks/4-long-run.md, the cure: E4Whole's statement from four segments by refl and one splitting law.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-idf {ℓ} : {X : Type ℓ} → X → X
-idf x = x
+infixl 6 ◌+◌
+◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-data L : Type 0 where
-  nil : L
-  cons : ℕ → L → L
+pow2 : ℕ → ℕ
+pow2 zero = suc zero
+pow2 (suc n) = pow2 n + pow2 n
 
-add : ℕ → ℕ → ℕ
-add zero n = n
-add (suc m) n = suc (add m n)
+-- a machine with three states
+data St : Type 0 where
+  s0 : St
+  s1 : St
+  s2 : St
 
-sum_slow : L → ℕ
-sum_slow nil = zero
-sum_slow (cons x r) = add (idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf x) (sum_slow r)
+step : St → St
+step s0 = s1
+step s1 = s2
+step s2 = s0
 
--- only the costly term is hoisted, with the clause's variable as a parameter
-seen : ℕ → ℕ
-seen x = idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf x
+-- n steps of it
+run : ℕ → St → St
+run zero s = s
+run (suc n) s = run n (step s)
 
-sum_hoisted : L → ℕ
-sum_hoisted nil = zero
-sum_hoisted (cons x r) = add (seen x) (sum_hoisted r)
+trans : {A : Type 0} {a b c : A} → Id A a b → Id A b c → Id A a c
+trans {A} {a} {b} {c} p r = J A b (λ y e. Id A a y) p c r
 
--- an elim expression that names the hypothesis
-sum_elim : L → ℕ
-sum_elim l = elim l [ nil ↦ zero | cons x (r → ih) ↦ add (idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf x) ih ]
+cong : {A B : Type 0} (g : A → B) {a b : A} → Id A a b → Id B (g a) (g b)
+cong {A} {B} g {a} {b} p = J A a (λ y e. Id B (g a) (g y)) refl b p
 
--- the function cannot be called by its name on a variable that the elim binds
-sum_refused : L → ℕ
-sum_refused l = elim l [ nil ↦ zero | cons x r ↦ add x (sum_refused r) ]
+-- the splitting law, over VARIABLES, proved once
+split : (m n : ℕ) (s : St) → Id St (run (m + n) s) (run n (run m s))
+unfolding run ◌+◌
+split zero n s = refl
+split (suc m) n s = split m n (step s)
+
+q : ℕ
+q = pow2 18
+
+-- the segments: each is one evaluation of 2^18 machine steps from a state that is written down
+seg0 : Id St (run q s0) s1
+unfolding q run step pow2 ◌+◌
+seg0 = refl
+
+seg1 : Id St (run q s1) s2
+unfolding q run step pow2 ◌+◌
+seg1 = refl
+
+seg2 : Id St (run q s2) s0
+unfolding q run step pow2 ◌+◌
+seg2 = refl
+
+seg3 : Id St (run q s0) s1
+unfolding q run step pow2 ◌+◌
+seg3 = refl
+
+-- the joins: q stays folded, so nothing long is evaluated here
+half0 : Id St (run (q + q) s0) s2
+half0 = trans (split q q s0) (trans (cong (run q) seg0) seg1)
+
+half1 : Id St (run (q + q) s2) s1
+half1 = trans (split q q s2) (trans (cong (run q) seg2) seg3)
+
+-- pow2 20 unfolds to (q + q) + (q + q) in two layers, which conversion sees without running anything
+whole : Id St (run (pow2 20) s0) s1
+unfolding q pow2
+whole = trans (split (q + q) (q + q) s0) (trans (cong (run (q + q)) half0) half1)

@@ -1,793 +1,703 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What has to be checked of a crate's statements. Every item is described, skipped or said to need nothing.
+//! A function's clauses, and its plain ones as terms.
 
 ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
 
-use crate::clauses::misread::{sees_an_isize_parameter, sees_a_single_tuple};
-use crate::clauses::special::with_io;
-use crate::clauses::triples::claim_of_main;
-use crate::clauses::beside::{BESIDE, marks_of, with_reading_checked};
-use crate::clauses::{Clauses, LIMIT};
-use crate::code::groups::describe_signatures;
-use crate::code::hides_family_members;
-use crate::data::{describe_type, has_ghost_fields, kept};
-use crate::functions::describe_function;
-use crate::futures::{
-    async_function_of, defined_futures, describe_async, for_any_hidden, for_any_results,
-    is_of_future, parts_of_pick, pick_name, shown_name, type_of_members,
-};
-use crate::generics::picked::{describe_generic_method, describe_picked_method, is_generic_method};
-use crate::named::built_in;
-use crate::namesakes::check_dyn_names;
-use crate::outlives::is_relied_on;
-use crate::positions::{check_positions, constructors_in};
-use crate::terms::{
-    boolean, call, generated, is_main, is_of_closure, lambdas, name_of, signature_of, variable,
-    word,
-};
-use crate::traits::plain::add_plain_traits;
-use crate::traits::members::{WRITTEN_MEMBERS, describe_members};
-use crate::traits::picking::{
-    can_be_picked, describe_at_ghosts, describe_only_ghosts, has_picked_ghosts,
-};
-use crate::traits::{
-    describe_default, describe_defaults, describe_defaults_below, describe_impl, describe_kept,
-    describe_kept_in, describe_trait, ghost_members,
-};
-use crate::witnesses::DEFAULTS_BELOW;
+pub(crate) mod beside;
+pub(crate) mod misread;
+pub(crate) mod special;
+pub(crate) mod triples;
+
+use crate::clauses::beside::{BESIDE, packed};
+use crate::clauses::misread::refuse_last_value;
+use crate::clauses::triples::is_one_rule;
+use crate::contents::{by_contents, by_fields};
+use crate::futures::is_of_future;
+use crate::generics::Generics;
+use crate::terms::{fields, is_of_closure, lambdas, list, opening, record, variable, word};
 use crate::{Error, Written};
-use antt::{Location, Signature, Term};
-use base::{ItemId, Name};
-use pool::Pool;
-use std::collections::{BTreeMap, BTreeSet};
-use types::{
-    DataRef, FunctionRef, Group, Head, ImplRef, IntTy, ItemRef, KindRef, LangItem, OpaqueRef,
-    Owner, OwnerRef, Scalar, TraitImplRef, TraitRef,
-};
+use antt::Term;
+use syntax::{Clause, Parameter, PatternKind};
+use types::location::takes_location;
+use types::{FunctionRef, LangItem, OwnerRef, Signature, TypeRef};
+
+/// A function may have several of each of these kinds.
+const REPEATED: [&str; 6] = [
+    "ghost",
+    "requires",
+    "ensures",
+    "canceled",
+    "requires*",
+    "ensures*",
+];
+
+/// It has at most one of each of these. `spec defaults` is a lemma, and so claims nothing.
+const SINGLE: [&str; 11] = [
+    "total_if",
+    "panics_only_if",
+    "requires io",
+    "always io",
+    "ensures io",
+    "spec",
+    "spec rows",
+    "spec defaults",
+    "for",
+    LIMIT,
+    BESIDE,
+];
+
+/// The kind of `spec { λ run. limited_to allows this-clauses run }`, which stands beside the other clauses.
+pub const LIMIT: &str = "spec of a limit";
+
+/// The prelude's words for a limit.
+const EFFECT_WORDS: [&str; 16] = [
+    "all_but",
+    "any_effects",
+    "at_some",
+    "call_named",
+    "call_on",
+    "futexes",
+    "maps_pages",
+    "no_effects",
+    "only_if",
+    "panic",
+    "panics",
+    "panics_only_if",
+    "runs_out_of_heap",
+    "spawns",
+    "system_calls",
+    "unmaps_pages",
+];
 
 #[derive(Drop)]
-pub struct Described<'a> {
-    /// Of its traits and impls. Other crates' descriptions cite these.
-    pub definitions: Vec<Definition>,
-    pub claims: Vec<Claim<'a>>,
-    pub picks: Vec<Pick<'a>>,
-    /// The members of each impl of a returned closure. Any body of its type will do.
-    pub closures: Vec<(TraitImplRef<'a>, Definition)>,
-    /// Nothing checks these items' statements.
-    pub skipped: Vec<(ItemId, Location, Error)>,
+pub struct Clauses<'a> {
+    pub written: Written<'a>,
+    pub function: FunctionRef<'a>,
+    pub signature: &'a Signature,
+    pub result_type: TypeRef<'a>,
+    pub parameter_types: Vec<TypeRef<'a>>,
+    pub parameters: Vec<&'a str>,
+    /// Each with its kind.
+    all: Vec<(String, Clause<'a>)>,
 }
 
-#[derive(Drop)]
-pub struct Definition {
-    pub id: ItemId,
-    pub location: Location,
-    pub name: String,
-    pub ty: Term,
-    pub body: Term,
-    pub signature: Signature,
-}
-
-/// The definitions for a future that other items mention. Any bodies of their types will do.
-#[derive(Drop)]
-pub struct Pick<'a> {
-    pub opaque: OpaqueRef<'a>,
-    pub parts: Vec<Definition>,
-    /// Whether a real type shows it. The other parts' bodies then bind `the-future` to the first.
-    pub is_shown: bool,
-}
-
-/// That one of an item's statements is what its description means.
-#[derive(Drop)]
-pub struct Claim<'a> {
-    pub item: ItemRef<'a>,
-    pub location: Location,
-    pub kind: Kind<'a>,
-    pub statement: Term,
-}
-
-/// The crate's theorem has to prove each statement of a function that there is a claim of.
-#[derive(Clone, Copy)]
-pub enum Kind<'a> {
-    Contract,
-    Spec,
-    Rows,
-    Io,
-    /// The contracts of the function and of its future's methods.
-    Async(OpaqueRef<'a>),
-    Main,
-    Ownership(DataRef<'a>),
-}
-
-impl<'a> Kind<'a> {
-    pub fn name(&self) -> &'static str {
-        match self {
-            Kind::Contract => "Contract",
-            Kind::Spec => "Spec",
-            Kind::Rows => "Rows",
-            Kind::Io => "Io",
-            Kind::Async(_) => "Async",
-            Kind::Main => "Main",
-            Kind::Ownership(_) => "Ownership",
-        }
-    }
-}
-
-/// `all` has each of the crate's items, but not the closures whose contracts only its own proofs see.
-/// `plain_traits` has those of every crate below, since an interface has no clauses. This adds the crate's own.
-pub fn describe_crate<'a>(
-    all: &BTreeMap<ItemId, Written<'a>>,
-    plain_traits: &mut BTreeSet<ItemId>,
-    of_specs: BTreeSet<Name>,
-    imports: &[antt::Import],
-    pool: &Pool,
-) -> Described<'a>
-    panics_only_if { AnttMayPanic }
-{
-    let mut described = Described::new();
-
-    let mut models = BTreeMap::new();
-    for written in all.values() {
-        // Only one of a type's `impl Model` and `impl Owns` would be read.
-        if let KindRef::Impl(it) = written.item.kind()
-            && let Some(ty) = modeled_type(it)
-            && models.insert(ty, (*written, it)).is_some()
-        {
-            described
-                .skipped
-                .push((written.item.id(), written.location(), Error::NoPlace));
-        }
-    }
-
-    // A derived item has its type's syntax, and a future's has its function's.
-    let (constructors, mut reported) = (constructors_in(all, of_specs), BTreeSet::new());
-    for written in all.values().copied() {
-        let model = models.get(&written.item.id()).map(|it| it.0);
-        let checked = match check_dyn_names(written) {
-            Ok(()) => check_positions(written, model, &constructors, imports),
-            Err(error) => Err(error),
-        };
-        if let Err(error) = checked
-            && reported.insert((written.file, written.syntax.span().start()))
-        {
-            described
-                .skipped
-                .push((written.item.id(), written.location(), error));
-        }
-    }
-
-    add_plain_traits(all, plain_traits);
-    let parts = Task::run_each(&*all, &models, &*plain_traits, pool);
-    for (written, (part, outcome)) in all.values().copied().zip(parts) {
-        described.append(part);
-        if let Err(error) = outcome.and(described.add_shown(written)) {
-            described
-                .skipped
-                .push((written.item.id(), written.location(), error));
-        }
-    }
-    described
-}
-
-/// One item, and what its description reads.
-#[derive(Drop)]
-struct Task<'t, 'a> {
-    written: Written<'a>,
-    all: &'t BTreeMap<ItemId, Written<'a>>,
-    models: &'t BTreeMap<ItemId, (Written<'a>, ImplRef<'a>)>,
-    plain_traits: &'t BTreeSet<ItemId>,
-}
-
-impl<'t, 'a> Task<'t, 'a> {
-    fn run_each(
-        all: &'t BTreeMap<ItemId, Written<'a>>,
-        models: &'t BTreeMap<ItemId, (Written<'a>, ImplRef<'a>)>,
-        plain_traits: &'t BTreeSet<ItemId>,
-        pool: &Pool,
-    ) -> Vec<(Described<'a>, Result<(), Error>)>
+impl<'a> Clauses<'a> {
+    pub fn new(written: Written<'a>, function: FunctionRef<'a>) -> Result<Self, Error>
         panics_only_if { AnttMayPanic }
     {
-        let mut tasks = Vec::new();
-        for written in all.values().copied() {
-            tasks.push(Task {
-                written,
-                all,
-                models,
-                plain_traits,
+        let signature = function.get();
+        let result_type = function.signature().output;
+        let parameter_types: Vec<TypeRef<'a>> = function.signature().parameters().collect();
+        let count = parameter_types.len();
+        let mut clauses = Clauses {
+            written,
+            function,
+            signature,
+            result_type,
+            parameter_types,
+            parameters: vec!["_"; count],
+            all: Vec::new(),
+        };
+
+        // A derived function's syntax is its type's, and a future's or a closure's method's is its function's.
+        let syntax::ItemKind::Function(function) = written.syntax.kind() else {
+            return Ok(clauses);
+        };
+        if is_of_future(written.item) || is_of_closure(written.item) {
+            return Ok(clauses);
+        }
+
+        // Only a caller's location makes the type longer than the syntax, and no clause can name that.
+        let (parameters, mut names) = (function.parameters(), Vec::with_capacity(count));
+        let has_location = takes_location(written.item.get());
+        if parameters.len() < count.saturating_sub(has_location as usize) {
+            return Err(Error::NoPlace);
+        }
+        for index in 0..count {
+            names.push(match parameters.get(index) {
+                Some(parameter) => name_of(function, parameter),
+                None => "_",
             });
         }
-        pool.map_aside(
-            &tasks,
-            |task|
-                panics_only_if { AnttMayPanic }
-            { task.describe() },
+        clauses.parameters = names;
+
+        let listed = function.clauses();
+        for index in 0..listed.len() {
+            let clause = listed.element(index);
+            let kind = kind_of(&clause);
+            if !REPEATED.contains(&kind.as_str())
+                && (!SINGLE.contains(&kind.as_str()) || clauses.has(&[kind.as_str()]))
+            {
+                return Err(Error::NoPlace);
+            }
+            if (kind.as_str() == "spec" || kind.as_str() == LIMIT || kind.as_str() == BESIDE)
+                && misplaces_a_name(clause.text().as_str(), &clauses.parameters)
+            {
+                return Err(Error::AmbiguousName);
+            }
+            if kind.as_str() == LIMIT && !is_just_a_limit(clause.text().as_str()) {
+                return Err(Error::NoPlace);
+            }
+            if kind.as_str() == BESIDE {
+                let limit = beside::limit_in(clause.text().as_str()).ok_or(Error::MoreThanTriple)?;
+                if written.choices.allowances.contains_key(&written.item.id())
+                    && !beside::limits_only_panics(limit.as_str())
+                {
+                    return Err(Error::NoPlace);
+                }
+            }
+
+            clauses.all.push((kind, clause));
+        }
+
+        for index in 0..parameters.len() {
+            if !clauses.all.is_empty() && is_taken_apart(function, parameters.element(index)) {
+                return Err(Error::AmbiguousName);
+            }
+        }
+
+        clauses.unbind_unused_result();
+        clauses.refuse_last_values()?;
+
+        let is_said_twice = written.has_mark("total")
+            && clauses.has(&["total_if", "panics_only_if"])
+            || written.has_mark("never_panics") && clauses.has(&["panics_only_if"])
+            || clauses.has(&[LIMIT]) && !clauses.may_have_limit()
+            || clauses.has(&[BESIDE]) && !beside::may_stand_beside(&clauses)
+            || written.never_panics()
+                && clauses.has(&["spec"])
+                && (signature.has_body() || written.item.get().is_linked())
+                && (!clauses.is_of_drop() || clauses.method_rule().is_some());
+        if is_said_twice
+            || clauses.has(&["canceled"]) && !clauses.is_async()
+            || clauses.has(&["for"]) && !signature.is_asm()
+        {
+            Err(Error::NoPlace)
+        } else {
+            Ok(clauses)
+        }
+    }
+
+    /// A parameter may be called `result` if no clause has that name.
+    fn unbind_unused_result(&mut self)
+        panics_only_if { AnttMayPanic }
+    {
+        if !self.parameters.contains(&"result") {
+            return;
+        }
+        for (_, clause) in &self.all {
+            if !antt::arguments(clause.text().as_str(), "result.", 0).is_empty() {
+                return;
+            }
+        }
+
+        let mut names = Vec::new();
+        for name in &self.parameters {
+            names.push(if *name == "result" { "_" } else { *name });
+        }
+        self.parameters = names;
+    }
+
+    pub fn ensures_mention(&self, name: &str) -> bool {
+        self.all.iter().any(|it| it.0.as_str() == "ensures" && it.1.text().as_str().contains(name))
+    }
+
+    fn may_have_limit(&self) -> bool {
+        !self.written.has_mark("total")
+            && !self.written.has_mark("never_panics")
+            && !self.has(&["spec", "spec rows"])
+            && !self.is_async()
+    }
+
+    fn refuse_last_values(&self) -> Result<(), Error> {
+        let early = [
+            "requires",
+            "requires io",
+            "always io",
+            "requires*",
+            "ensures*",
+            "total_if",
+            "panics_only_if",
+            BESIDE,
+        ];
+        for (kind, clause) in &self.all {
+            if early.contains(&kind.as_str()) {
+                for (name, ty) in self.parameters.iter().zip(self.parameter_types.iter()) {
+                    refuse_last_value(clause.text().as_str(), *name, *ty)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// If so, all but `requires` are about its future. The call runs none of the body, so it is total.
+    pub fn is_async(&self) -> bool {
+        self.signature.is_async()
+    }
+
+    /// Whether it has a clause of any of these kinds.
+    pub fn has(&self, kinds: &[&str]) -> bool {
+        self.all
+            .iter()
+            .any(|(kind, _)| kinds.contains(&kind.as_str()))
+    }
+
+    /// A crate's mark doesn't reach a function with clauses about IO. A method that the library supplies does nothing.
+    pub fn is_unconfined(&self) -> bool {
+        !self.is_supplied()
+            && (self.written.has_mark("unconfined")
+                || self.written.crate_is_unconfined && !self.has_io())
+    }
+
+    fn is_supplied(&self) -> bool {
+        let item = self.function.item();
+        match self.function.owner() {
+            OwnerRef::Impl(owner) => matches!(owner.trait_of(),
+                Some(of) if item.items().get().is_supplied(of.id().child(item.name()))),
+            _ => false,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.all.is_empty()
+    }
+
+    pub fn has_io(&self) -> bool {
+        self.has(&["requires io", "always io", "ensures io"])
+    }
+
+    pub fn allow_only(&self, kinds: &[&str]) -> Result<(), Error> {
+        if self
+            .all
+            .iter()
+            .all(|(kind, _)| kinds.contains(&kind.as_str()))
+        {
+            Ok(())
+        } else {
+            Err(Error::NoPlace)
+        }
+    }
+
+    /// A trait's method has its clauses as part of the bound.
+    pub fn is_of_trait(&self) -> bool {
+        matches!(self.signature.owner(), types::Owner::Trait(..))
+    }
+
+    /// A `Drop` impl's method has its plain contract even if it has a `spec`.
+    pub fn is_of_drop(&self) -> bool {
+        match self.function.owner() {
+            OwnerRef::Impl(owner) =>
+                matches!(owner.trait_of(), Some(of) if of.item().lang() == Some(LangItem::Drop)),
+            _ => false,
+        }
+    }
+
+    /// The spec of an impl's method, if it only says when that ends and what it does.
+    pub fn method_rule(&self) -> Option<syntax::Term<'a>>
+        panics_only_if { AnttMayPanic }
+    {
+        let spec = self.spec()?;
+        let is_method =
+            matches!(self.function.owner(), OwnerRef::Impl(owner) if owner.trait_of().is_some());
+        if is_method && is_one_rule(spec) {
+            Some(spec)
+        } else {
+            None
+        }
+    }
+
+    pub fn spec(&self) -> Option<syntax::Term<'a>> {
+        for (kind, clause) in &self.all {
+            if kind.as_str() == "spec" {
+                return Some(clause.text());
+            }
+        }
+        None
+    }
+
+    /// The text of each clause of a kind, with its name.
+    pub fn texts(&self, wanted: &str) -> Vec<(&'a str, Term)> {
+        let mut texts = Vec::new();
+        for (kind, clause) in &self.all {
+            if kind.as_str() == wanted {
+                texts.push((
+                    if SINGLE.contains(&wanted) {
+                        ""
+                    } else {
+                        label(clause)
+                    },
+                    self.written.snippet(clause.text()),
+                ));
+            }
+        }
+        texts
+    }
+
+    /// What a `for` clause names, with its quotes.
+    pub fn processor(&self) -> &'a str {
+        for (kind, clause) in &self.all {
+            if kind.as_str() == "for" {
+                return label(clause);
+            }
+        }
+        ""
+    }
+
+    /// Each clause is a field, unless there is just one with no name. A first `ensures` with none is `value`.
+    pub fn all_of(&self, kind: &str) -> Term {
+        let mut texts = self.texts(kind);
+        if texts.len() > 1 || texts.iter().any(|(name, _)| !name.is_empty()) {
+            if let Some((name, _)) = texts.first_mut()
+                && name.is_empty()
+                && kind == "ensures"
+            {
+                *name = "value";
+            }
+            return Term::RecordType(fields(texts));
+        }
+        texts.pop().map_or(word("⊤"), |(_, text)| text)
+    }
+
+    /// The same, at the logic's level.
+    pub fn raised(&self, kind: &str) -> Term {
+        if self.has(&[kind]) {
+            word("Raised").apply(self.all_of(kind))
+        } else {
+            word("Trivial")
+        }
+    }
+
+    /// `members` are those of its trait. A function with no clause may use any names.
+    pub fn check_names(&self, generics: &Generics<'_>, members: &[&'a str]) -> Result<(), Error> {
+        if self.all.is_empty() {
+            return Ok(());
+        }
+
+        let mut names = self.ghost_names();
+        names.extend_from_slice(&self.parameters);
+        names.extend_from_slice(members);
+        if self.has_io() {
+            names.push("io");
+        }
+        if self.has(&["spec", LIMIT, BESIDE]) {
+            names.extend_from_slice(&EFFECT_WORDS);
+        }
+        if self.has(&[LIMIT]) {
+            names.push("limited_to");
+        }
+        if self.has(&[BESIDE]) {
+            names.push("requires");
+            names.push("ensures");
+        }
+        generics.check_names(&names, &self.parameters)
+    }
+
+    pub fn triple(&self) -> Term {
+        let ensured = if self.is_async() {
+            word("Trivial")
+        } else {
+            self.raised("ensures")
+        };
+        record(vec![
+            (
+                "Ghosts",
+                if self.has(&["ghost"]) {
+                    word("Raised").apply(Term::Telescope(fields(self.texts("ghost"))))
+                } else {
+                    word("Trivial")
+                }
+            ),
+            (
+                "requires",
+                self.of_ghosts(self.of_arguments(self.raised("requires")))
+            ),
+            (
+                "ensures",
+                self.of_ghosts(self.of_arguments(Term::lambda("result", ensured)))
+            ),
+        ])
+    }
+
+    /// What `main`'s claim says that the program may do, if it has a limit.
+    pub fn limit_of_main(&self) -> Term {
+        let Some((_, text)) = self.texts(LIMIT).pop() else {
+            return word("none");
+        };
+        let text = lambdas(&["_", "_", "_", "limited_to", "this-clauses"], text);
+        word("some").apply(word("limit_of_main").apply(text).apply(word("refl")))
+    }
+
+    /// `limits` is the type of a limit on its arguments, and `values` lists their types.
+    pub fn guarantee(
+        &self,
+        generics: &mut Generics<'a>,
+        kind: &str,
+        limits: Term,
+        values: Term,
+    ) -> Result<Term, Error> {
+        if let Some((_, text)) = self.texts(BESIDE).pop() {
+            let spec = self.of_ghosts(beside::of_words(text));
+            return Ok(self.within_allowance(kind, beside::read_spec(kind, values, spec)));
+        }
+
+        let guarantee = self.with_limit(kind, limits, values);
+        if !self.names_bounds(kind) {
+            return Ok(guarantee);
+        }
+        let bounds = generics.methods_of_bounds()?;
+        Ok(Term::let_in("these-bounds", bounds, guarantee))
+    }
+
+    fn with_limit(&self, kind: &str, limits: Term, values: Term) -> Term {
+        if kind == "allows"
+            && let Some((_, text)) = self.texts(LIMIT).pop()
+        {
+            let text = lambdas(&["_", "_", "_", "limited_to", "this-clauses"], text);
+            let limit = word("limit_in")
+                .apply(limits)
+                .apply(text)
+                .apply(word("refl"));
+            let others = self.within_allowance(kind, self.without_limit(kind, values));
+            return word("narrowed").apply(self.of_ghosts(limit)).apply(others);
+        }
+        self.without_limit(kind, values)
+    }
+
+    fn without_limit(&self, kind: &str, values: Term) -> Term {
+        if self.is_of_drop()
+            && self.written.is_total()
+            && let Some(claim) = by_contents(self.function, kind)
+        {
+            return self.within_allowance(kind, word("written").apply(self.of_ghosts(claim)));
+        }
+        if self.is_of_drop()
+            && let Some(with_marks) = by_fields(self.written, self.function, kind)
+        {
+            let marks = self.by_marks(kind, &self.parameters, values);
+            return self.within_allowance(kind, with_marks.apply(marks));
+        }
+
+        let claim = if !self.is_async() {
+            self.written_guarantee(kind)
+        } else if kind == "total_if" {
+            Some(word("Trivial"))
+        } else {
+            Some(word("panics_only_if").apply(word("Never")))
+        };
+
+        let guarantee = match claim {
+            Some(claim) => {
+                let claim = self.of_arguments(self.with_bounds(kind, claim));
+                word("written").apply(self.of_ghosts(claim))
+            }
+            None => self.by_marks(kind, &self.parameters, values),
+        };
+        self.within_allowance(kind, guarantee)
+    }
+
+    /// Whether its `total_if` has `bounds-end`, or its `panics_only_if` has `bounds-panic`. Then that guarantee
+    /// needs `these-bounds` in scope.
+    pub fn names_bounds(&self, kind: &str) -> bool {
+        let (keyword, name, _) = bounds_word(kind);
+        for (other, clause) in &self.all {
+            if other.as_str() == keyword
+                && syntax::antt_mentions(clause.text().as_str().as_bytes(), name.as_bytes())
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn with_bounds(&self, kind: &str, claim: Term) -> Term {
+        if !self.names_bounds(kind) {
+            return claim;
+        }
+        let (_, name, meaning) = bounds_word(kind);
+        let of_bounds = word(meaning).apply(variable("these-bounds"));
+        Term::let_in(name, of_bounds.apply(variable("this-call")), claim)
+    }
+
+    fn within_allowance(&self, kind: &str, guarantee: Term) -> Term {
+        match self.written.choices.allowances.get(&self.written.item.id()) {
+            Some(allowance) if kind == "allows" && self.written.inherits() => word("with_allowance")
+                .apply(describe_allowance(allowance.as_str()))
+                .apply(guarantee),
+            _ => guarantee,
+        }
+    }
+
+    /// The clause `panics_only_if` gives `allows`.
+    pub fn written_guarantee(&self, kind: &str) -> Option<Term> {
+        if kind == "total_if" && self.has(&[kind]) {
+            Some(self.raised(kind))
+        } else if kind == "allows" && self.has(&["panics_only_if"]) {
+            Some(word("panics_only_if").apply(self.raised("panics_only_if")))
+        } else {
+            None
+        }
+    }
+
+    /// Its marks desugar to a spec, which is read as a written one is. `values` has a type for each parameter.
+    pub fn by_marks(&self, kind: &str, parameters: &[&str], values: Term) -> Term {
+        let (is_total, never_panics) = (self.written.is_total(), self.written.never_panics());
+        let spec = beside::of_words(beside::spec_of_marks(is_total, never_panics, parameters));
+        beside::read_spec(kind, values, Term::lambda("_", spec))
+    }
+
+    pub fn of_ghosts(&self, body: Term) -> Term {
+        Term::lambda("these-ghosts", self.with_ghosts(body))
+    }
+
+    /// `these-ghosts` is in scope.
+    pub fn with_ghosts(&self, body: Term) -> Term {
+        let names = self.ghost_names();
+        if names.is_empty() {
+            return body;
+        }
+        let written = Term::project(variable("these-ghosts"), "lower");
+        Term::let_in(
+            "these-ghosts",
+            written,
+            opening("these-ghosts", &names, body),
         )
     }
 
-    fn describe(&self) -> (Described<'a>, Result<(), Error>)
-        panics_only_if { AnttMayPanic }
-    {
-        let mut part = Described::new();
-        let outcome = part.add(self.written, self.all, self.models, self.plain_traits);
-        (part, outcome)
+    pub fn of_arguments(&self, claim: Term) -> Term {
+        Term::lambda("this-call", lambdas(&self.parameters, claim))
+    }
+
+    fn ghost_names(&self) -> Vec<&'a str> {
+        self.texts("ghost").iter().map(|(name, _)| *name).collect()
     }
 }
 
-impl<'a> Described<'a> {
-    fn new() -> Self {
-        Described {
-            definitions: Vec::new(),
-            claims: Vec::new(),
-            picks: Vec::new(),
-            closures: Vec::new(),
-            skipped: Vec::new(),
-        }
-    }
-
-    fn append(&mut self, mut other: Self) {
-        self.definitions.append(&mut other.definitions);
-        self.claims.append(&mut other.claims);
-        self.picks.append(&mut other.picks);
-        self.closures.append(&mut other.closures);
-        self.skipped.append(&mut other.skipped);
-    }
-
-    fn add(
-        &mut self,
-        written: Written<'a>,
-        all: &BTreeMap<ItemId, Written<'a>>,
-        models: &BTreeMap<ItemId, (Written<'a>, ImplRef<'a>)>,
-        plain_traits: &BTreeSet<ItemId>,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        match written.item.kind() {
-            _ if sees_a_single_tuple(written) => Err(Error::SingleTuple),
-            _ if sees_an_isize_parameter(written) => Err(Error::SignedParameter),
-            _ if hides_family_members(written.item, plain_traits) => Err(
-                Error::FamilyMembersInDyn,
-            ),
-            // Its `async fn`'s claim covers it.
-            _ if is_of_future(written.item) => Ok(()),
-            // The trait or the impl that it is written in does.
-            _ if is_of_family(written.item) => Ok(()),
-            // Nothing outside a closure reads its fields.
-            KindRef::Type(_) if is_of_closure(written.item) => Ok(()),
-            KindRef::Type(it) => self.add_type(
-                written,
-                it,
-                models.get(&written.item.id()).copied(),
-            ),
-            KindRef::Trait(it) => self.add_trait(written, it, all),
-            KindRef::Impl(it) if is_of_closure(written.item) => self.add_closure(written, it),
-            KindRef::Function(_) if is_of_closure(written.item) => Ok(()),
-            KindRef::Impl(it) => self.add_impl(written, it, all),
-            KindRef::Function(it) => match it.owner() {
-                OwnerRef::Trait(of, index) if is_generic_method(written.item) =>
-                    self.add_generic_method(written, it, (of, index), all.get(&of.id()).copied()),
-                _ => self.add_function(written, it),
-            },
-            KindRef::Alias(_) | KindRef::Const(_) | KindRef::Static(_) | KindRef::ThreadLocal(_) =>
-                Ok(()),
-        }
-    }
-
-    fn add_type(
-        &mut self,
-        written: Written<'a>,
-        declared: DataRef<'a>,
-        model: Option<(Written<'a>, ImplRef<'a>)>,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        // The logic or another crate has these, so their source may say nothing of them.
-        if built_in(written.item).is_some()
-            || written.item.get().is_linked()
-            || matches!(
-                written.item.lang(),
-                Some(LangItem::MaybeNan | LangItem::MaybeUninit)
-            )
-        {
-            return if model.is_none() && !has_ghost_fields(written) {
-                Ok(())
-            } else {
-                Err(Error::NoPlace)
-            };
-        }
-
-        if declared.get().keeps_invariants() {
-            let (ty, body) = kept::describe_bounds(written, declared)?;
-            self.define(written, kept::BOUNDS, ty, body);
-        }
-        if declared.get().takes_given() {
-            let (member_of, implementation) = model.ok_or(Error::NoPlace)?;
-            crate::data::given::check_bounds(implementation)?;
-            let (ty, body) = crate::data::given::describe_given(written, member_of)?;
-            self.define(written, crate::data::given::GIVEN, ty, body);
-        }
-        self.claim(
-            written,
-            Kind::Ownership(declared),
-            describe_type(written, declared, model)?,
-        );
-        Ok(())
-    }
-
-    fn add_trait(
-        &mut self,
-        written: Written<'a>,
-        declared: TraitRef<'a>,
-        all: &BTreeMap<ItemId, Written<'a>>,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        refuse_marks(written)?;
-
-        // The ghost members of `Owns` are read with each type.
-        if declared.get().is_marker() {
-            let is_read = written.item.lang() == Some(LangItem::Owns)
-                || ghost_members(written.syntax).is_empty();
-            return if is_read { Ok(()) } else { Err(Error::NoPlace) };
-        }
-
-        let mut methods = Vec::new();
-        for method in declared.methods() {
-            let source = all.get(&method.item().id()).ok_or(Error::NoPlace)?;
-
-            // A clause of an `async fn` is about its output, and this method's result is the future.
-            if source.syntax.is_async() {
-                Clauses::new(*source, method)?.allow_only(&[])?;
-            }
-            methods.push((*source, method));
-        }
-        let (ty, body, ghosts) = describe_trait(written, declared, &methods)?;
-        self.define(written, "", ty, body);
-
-        let (ty, body) = describe_members(written, declared, &ghosts, &methods)?;
-        self.define(written, WRITTEN_MEMBERS, ty, body);
-
-        let (ty, body) = describe_defaults(written, declared)?;
-        self.define(written, "-defaults", ty, body);
-        if declared.has_defaults_below() {
-            let (ty, body) = describe_defaults_below(declared)?;
-            self.define(written, DEFAULTS_BELOW, ty, body);
-        }
-
-        if Group::of(declared).is_some() {
-            let (ty, body) = describe_signatures(declared, &methods)?;
-            self.define(written, "-dyn-signatures", ty, body);
-        }
-
-        if has_picked_ghosts(declared) {
-            let (ty, body) = describe_only_ghosts(written, declared, &ghosts)?;
-            self.define(written, "-only-ghosts", ty, body);
-        }
-        if can_be_picked(declared, &ghosts) {
-            let (ty, body) = describe_at_ghosts(written, declared, &ghosts)?;
-            self.define(written, "-at-ghosts", ty, body);
-        }
-
-        if is_relied_on(declared) {
-            let (ty, body) = describe_kept(written, declared)?;
-            self.define(written, "-kept", ty, body);
-            let (ty, body) = describe_kept_in(written, declared)?;
-            self.define(written, "-kept_in", ty, body);
-        }
-
-        for (index, member) in ghosts.iter().enumerate() {
-            if let Some((ty, body)) = describe_default(written, &ghosts, index)? {
-                self.define(written, &format!("-default-{}", member.name), ty, body);
-            }
-        }
-        Ok(())
-    }
-
-    fn add_impl(
-        &mut self,
-        written: Written<'a>,
-        implementation: ImplRef<'a>,
-        all: &BTreeMap<ItemId, Written<'a>>,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        refuse_marks(written)?;
-        let Some(it) = implementation.with_trait() else {
-            return Ok(());
-        };
-        let of = it.bound.of;
-
-        // Of the markers, only `Owns` and `Model` have members. The link checks a `Sync` or a `Copy`.
-        if of.get().is_marker() {
-            let is_read = modeled_type(implementation).is_some()
-                || ghost_members(written.syntax).is_empty();
-            return if is_read { Ok(()) } else { Err(Error::NoPlace) };
-        }
-
-        let declared: Vec<&str> = written
-            .choices
-            .ghosts
-            .get(&of.item().id())
-            .ok_or(Error::NoPlace)?
-            .iter()
-            .map(|name| name.as_str())
-            .collect();
-        let (ty, body) = describe_impl(written, it, &declared, all)?;
-        self.define(written, "", ty, body);
-        Ok(())
-    }
-
-    fn add_closure(
-        &mut self,
-        written: Written<'a>,
-        implementation: ImplRef<'a>,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let it = implementation.with_trait().ok_or(Error::NoPlace)?;
-        if !it.bound.of.get().is_marker() {
-            let definition = Definition {
-                id: written.item.id(),
-                location: written.location(),
-                name: name_of(written.item.get()),
-                ty: for_any_results(written.item, type_of_members(it)?),
-                body: word("large"),
-                signature: signature_of(written.item),
-            };
-            self.closures.push((it, definition));
-        }
-        Ok(())
-    }
-
-    fn add_generic_method(
-        &mut self,
-        written: Written<'a>,
-        function: FunctionRef<'a>,
-        place: (TraitRef<'a>, u32),
-        owner: Option<Written<'a>>,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let owner = owner.ok_or(Error::NoPlace)?;
-        let (ty, body) = describe_generic_method(written, function, place, owner)?;
-        self.define(written, "-as-declared", ty, body);
-
-        let (ty, body) = describe_picked_method(written, owner.item)?;
-        self.define(written, "-picked", ty, body);
-        self.add_function(written, function)
-    }
-
-    fn add_function(&mut self, written: Written<'a>, function: FunctionRef<'a>) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let (item, signature) = (written.item, function.get());
-
-        // Its trait describes it.
-        if matches!(signature.owner(), Owner::Trait(..)) && !signature.has_body() {
-            return Ok(());
-        }
-
-        let clauses = Clauses::new(written, function)?;
-        if is_main(item) {
-            return self.add_main(&clauses);
-        }
-        if let Some(opaque) = function.opaque() {
-            self.claim(
-                written,
-                Kind::Async(opaque),
-                describe_async(&clauses, opaque)?,
-            );
-            if opaque.ty.is_impl_result() {
-                self.add_pick(written, opaque)?;
-            }
-            return Ok(());
-        }
-
-        if clauses.has(&["requires*", "ensures*"]) && clauses.has_io() {
-            return Err(Error::NoPlace);
-        }
-
-        // A confined function doesn't exit, and does only the IO that its clauses say.
-        let is_confined = !clauses.is_unconfined();
-        let claim = |what: &str, parts: &[&str]| -> Result<Term, Error>
-            panics_only_if { AnttMayPanic }
-        {
-            let header = call(
-                word(what),
-                vec![
-                    id_of(written),
-                    boolean(is_confined),
-                    describe_function(written, function)?,
-                ],
-            );
-            Ok(call(
-                header,
-                parts
-                    .iter()
-                    .map(|part| statement_of(written, part))
-                    .collect(),
-            ))
-        };
-
-        if clauses.has(&["spec"]) && !clauses.is_of_trait() && clauses.method_rule().is_none() {
-            clauses.allow_only(&["spec"])?;
-            if clauses.is_of_drop() {
-                self.claim(written, Kind::Contract, has_contract(written, function)?);
-            } else if written.has_mark("total") || written.has_mark("never_panics") {
-                return Err(Error::NoPlace);
-            }
-            self.claim(written, Kind::Spec, claim("IsSpecOf", &["specified"])?);
-            return Ok(());
-        }
-
-        if clauses.has(&["spec rows"]) {
-            self.claim(
-                written,
-                Kind::Rows,
-                claim("AreRowsOf", &["contract", "rows"])?,
-            );
-        }
-        if clauses.has_io() {
-            self.claim(
-                written,
-                Kind::Io,
-                call(
-                    word("IsIoContractOf"),
-                    vec![
-                        id_of(written),
-                        describe_function(written, function)?,
-                        statement_of(written, "io-contract"),
-                    ],
-                ),
-            );
-        }
-
-        let has_only_rows = written.syntax.is_unsafe()
-            && !written.has_mark("total")
-            && !written.has_mark("never_panics")
-            && clauses.has(&["spec rows"])
-            && clauses.allow_only(&["spec rows"]).is_ok();
-        if !has_only_rows && !(clauses.has_io() && is_confined) {
-            self.claim(written, Kind::Contract, has_contract(written, function)?);
-        }
-        Ok(())
-    }
-
-    /// Nothing calls `main`, so it has a claim, and a contract that proves just that.
-    fn add_main(&mut self, clauses: &Clauses<'a>) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let (written, item) = (clauses.written, clauses.written.item);
-        let allowed: &[&str] = if written.has_mark("unconfined") {
-            &[LIMIT]
-        } else if clauses.is_unconfined() {
-            &[]
-        } else if clauses.has(&["spec"]) {
-            &["spec"]
-        } else {
-            &["ensures", "always io", "ensures io", LIMIT, BESIDE]
-        };
-        clauses.allow_only(allowed)?;
-        if clauses.has_io() && !clauses.has(&["always io"]) {
-            return Err(Error::NoPlace);
-        }
-
-        let generics = item.generics();
-        if clauses.result_type.head() != Head::Scalar(Scalar::Int(IntTy::U8))
-            || !clauses.parameter_types.is_empty()
-            || !generics.parameters().is_empty()
-            || !generics.lifetimes().is_empty()
-        {
-            return Err(Error::NoPlace);
-        }
-
-        let kept = || {
-            let so_far = vec![word("nil"), variable("io-later")];
-            let clause = with_io("io_during", so_far, clauses.all_of("always io"));
-            Term::lambda("io-later", clause)
-        };
-        let (always, at_exit) = if clauses.has_io() {
-            let log = vec![variable("io-later")];
-            let of_log = with_io("io_at_exit", log, clauses.all_of("ensures io"));
-            (
-                word("AfterEachCall").apply(word("AlwaysInSessions").apply(kept())),
-                call(word("Both"), vec![clauses.all_of("ensures"), of_log]),
-            )
-        } else {
-            (
-                word(if clauses.is_unconfined() {
-                    "AnyIo"
-                } else {
-                    "NoIo"
-                })
-                .at_levels(vec![antt::Level::number(0)]),
-                clauses.all_of("ensures"),
-            )
-        };
-
-        let mut at_the_end = lambdas(&["result", "io-later"], at_exit);
-        if clauses.has_io() {
-            at_the_end = call(word("EndsInSessions"), vec![kept(), at_the_end]);
-            at_the_end = word("OfCalls").apply(at_the_end);
-        }
-
-        let (is_total, never_panics) = marks_of(clauses)?;
-        if written.crate_never_panics && !never_panics {
-            return Err(Error::NoPlace);
-        }
-
-        let mut parts = match clauses.spec() {
-            Some(spec) => claim_of_main(written, spec)?,
-            None => vec![
-                with_reading_checked(clauses, is_total, never_panics, boolean(is_total)),
-                boolean(never_panics),
-                Term::lambda("this-call", always),
-                Term::lambda("this-call", at_the_end),
-            ],
-        };
-        parts.push(clauses.limit_of_main());
-        parts.push(generated(item, &["contracts"], "guarantee"));
-
-        let own = |part: &str| generated(item, &["contracts"], part);
-        let proved = vec![
-            Term::Number(item.id().to_bits()),
-            own("guarantee"),
-            own("claim"),
-            statement_of(written, "contract"),
-        ];
-
-        let both = vec![
-            call(word("IsClaimOf"), parts),
-            call(word("ProvesClaim"), proved),
-        ];
-        self.claim(written, Kind::Main, call(word("BothOfMain"), both));
-        Ok(())
-    }
-
-    fn add_pick(&mut self, written: Written<'a>, opaque: OpaqueRef<'a>) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let (item, mut parts) = (opaque.ty.item(), Vec::new());
-        for (name, ty) in parts_of_pick(opaque)? {
-            parts.push(Definition {
-                id: item.id(),
-                location: written.location(),
-                name: pick_name(item, name),
-                ty: for_any_hidden(item, ty),
-                body: word("large"),
-                signature: signature_of(item),
-            });
-        }
-        self.picks.push(Pick {
-            opaque,
-            parts,
-            is_shown: false,
-        });
-        Ok(())
-    }
-
-    /// For each future that an item has from a real type, unless an earlier item had it.
-    fn add_shown(&mut self, written: Written<'a>) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        for future in defined_futures(written.item) {
-            if !future.is_impl_result()
-                && !self.picks.iter().any(|it| it.opaque.ty.id() == future.id())
-            {
-                let function = async_function_of(future.item()).ok_or(Error::NoPlace)?;
-                let pick = shown_pick(written, function.opaque().ok_or(Error::NoPlace)?)?;
-                self.picks.push(pick);
-            }
-        }
-        Ok(())
-    }
-
-    fn define(&mut self, written: Written<'_>, suffix: &str, ty: Term, body: Term) {
-        let name = format!("{}{suffix}", name_of(written.item.get()));
-        self.definitions.push(Definition {
-            id: written.item.id(),
-            location: written.location(),
-            name,
-            ty: for_any_results(written.item, ty),
-            body,
-            signature: signature_of(written.item),
-        });
-    }
-
-    fn claim(&mut self, written: Written<'a>, kind: Kind<'a>, statement: Term) {
-        self.claims.push(Claim {
-            item: written.item,
-            location: written.location(),
-            kind,
-            statement: for_any_results(written.item, statement),
-        });
+/// A guarantee's clause, its name for what a mark would say, and that name's meaning.
+fn bounds_word(kind: &str) -> (&'static str, &'static str, &'static str) {
+    if kind == "total_if" {
+        ("total_if", "bounds-end", "BoundsEnd")
+    } else {
+        ("panics_only_if", "bounds-panic", "BoundsPanic")
     }
 }
 
-fn shown_pick<'a>(written: Written<'a>, opaque: OpaqueRef<'a>) -> Result<Pick<'a>, Error>
+/// Whether the text is `λ run. limited_to (..) this-clauses run` and no more. Anything around that could change the limit.
+fn is_just_a_limit(text: &str) -> bool
     panics_only_if { AnttMayPanic }
 {
-    let (item, mut parts) = (opaque.ty.item(), Vec::new());
-    let own = crate::library(written.item.krate());
-    let first = || Term::global(&own, &shown_name(item, "the-future"));
-    let function = async_function_of(item).ok_or(Error::NoPlace)?;
+    let found = antt::arguments(text, "limited_to", 0);
+    let [limit] = found.as_slice() else {
+        return false;
+    };
 
-    for (name, mut ty) in parts_of_pick(opaque)? {
-        if !parts.is_empty() {
-            ty = Term::let_in("the-future", first(), ty);
-        }
-        parts.push(Definition {
-            id: written.item.id(),
-            location: written.location(),
-            name: shown_name(item, name),
-            ty: for_any_results(function.item(), for_any_hidden(item, ty)),
-            body: word("large"),
-            signature: signature_of(item),
-        });
-    }
-    Ok(Pick {
-        opaque,
-        parts,
-        is_shown: true,
-    })
+    let (whole, limit) = (packed(text), packed(limit.as_str()));
+    whole == format!("λrun.limited_to{limit}this-clausesrun")
+        || whole == format!("λrun.limited_to({limit})this-clausesrun")
 }
 
-pub fn has_contract<'a>(written: Written<'a>, function: FunctionRef<'a>) -> Result<Term, Error>
+/// A spec's conditions bind `this-call`, the parameters and the result by position. In some
+/// triples the thread's account comes first, so a spec that mentions both sorts is refused.
+fn misplaces_a_name(text: &str, parameters: &[&str]) -> bool
     panics_only_if { AnttMayPanic }
 {
-    let is_confined = boolean(!Clauses::new(written, function)?.is_unconfined());
-    Ok(call(
-        word("IsContractOf"),
-        vec![
-            id_of(written),
-            is_confined,
-            describe_function(written, function)?,
-            statement_of(written, "contract"),
-        ],
-    ))
-}
-
-/// The struct or enum that this is the `impl Owns` or the `impl Model` of.
-fn modeled_type(implementation: ImplRef<'_>) -> Option<ItemId> {
-    let lang = implementation.trait_of()?.item().lang();
-    match (lang, implementation.self_ty().head()) {
-        (Some(LangItem::Owns | LangItem::Model), Head::Named(ty)) => Some(ty),
-        _ => None,
+    let has = |name: &str| syntax::antt_mentions(text.as_bytes(), name.as_bytes());
+    let binds_account = has("partial_triple") || has("total_triple");
+    let is_plain = has("partial") || has("total") || has("total_if") || has("performs_only");
+    if binds_account && (is_plain || has("acquiring") || has("releasing")) {
+        return true;
     }
-}
 
-/// Whether it is a family, or a hidden impl of one.
-fn is_of_family(item: ItemRef<'_>) -> bool {
-    match item.kind() {
-        KindRef::Trait(it) => it.as_family().is_some(),
-        KindRef::Impl(it) => it.trait_of().is_some_and(|of| of.as_family().is_some()),
-        _ => false,
+    let mut position: usize = if binds_account { 2 } else { 1 };
+    for name in parameters {
+        if *name != "_" && antt::binds_elsewhere(text, *name, position) {
+            return true;
+        }
+        position = position.saturating_add(1);
     }
+    antt::binds_elsewhere(text, "result", position)
 }
 
-/// A mark on a trait or an impl wouldn't reach its methods.
-fn refuse_marks(written: Written<'_>) -> Result<(), Error> {
-    let is_own_syntax = matches!(
-        written.syntax.kind(),
-        syntax::ItemKind::Trait(_) | syntax::ItemKind::Impl(_)
+/// Like `requires`, `requires*` or `requires io`.
+pub fn kind_of(clause: &Clause<'_>) -> String {
+    let (keyword, with_name) = (
+        clause.keyword().as_str(),
+        format!("{} {}", clause.keyword().as_str(), label(clause)),
     );
-    if is_own_syntax && (written.has_mark("total") || written.has_mark("never_panics")) {
-        Err(Error::NoPlace)
+    if clause.has_star() {
+        return format!("{keyword}*");
+    }
+    if keyword == "spec"
+        && clause.name().is_none()
+        && beside::names_clauses(clause.text().as_str())
+    {
+        return String::from(BESIDE);
+    }
+    if keyword == "spec"
+        && clause.name().is_none()
+        && syntax::antt_mentions(clause.text().as_str().as_bytes(), "this-clauses".as_bytes())
+    {
+        return String::from(LIMIT);
+    }
+    if SINGLE.contains(&with_name.as_str()) || keyword == "spec" && clause.name().is_some() {
+        with_name
     } else {
-        Ok(())
+        String::from(keyword)
     }
 }
 
-fn statement_of(function: Written<'_>, part: &str) -> Term {
-    if function.choices.exported.contains(&function.item.id()) {
-        generated(function.item, &["contracts"], part)
-    } else {
-        generated(function.item, &["crate", "contracts"], part)
+fn label<'a>(clause: &Clause<'a>) -> &'a str {
+    clause.name().map_or("", |name| name.as_str())
+}
+
+/// A clause has none of the names in such a pattern, so each would mean something else there.
+fn is_taken_apart(function: syntax::Function<'_>, parameter: Parameter<'_>) -> bool {
+    match parameter {
+        Parameter::Receiver { .. } => false,
+        Parameter::Pattern { pattern, .. } => name_of(function, parameter) == "_"
+            && !matches!(pattern.kind(), PatternKind::Wildcard),
     }
 }
 
-/// A method with no code of its own has a contract about its trait's default body.
-fn id_of(written: Written<'_>) -> Term {
-    let (items, id) = (written.item.items().get(), written.item.id());
-    Term::Number(items.shared_default(id).unwrap_or(id).to_bits())
+/// A parameter that is a pattern has no name, and nor does one that the clauses' author didn't name.
+pub(crate) fn name_of<'a>(function: syntax::Function<'_>, parameter: Parameter<'a>) -> &'a str {
+    match parameter {
+        Parameter::Receiver { name, .. } => name.as_str(),
+        Parameter::Pattern { pattern, .. } => match pattern.kind() {
+            PatternKind::Binding { name, .. } => if_same_author(function, name),
+            PatternKind::Path(path) => path
+                .as_ident()
+                .map_or("_", |name| if_same_author(function, name)),
+            _ => "_",
+        },
+    }
+}
+
+/// An author is the source, or one use of a macro. All of a function's clauses have the same one.
+fn if_same_author<'a>(function: syntax::Function<'_>, name: syntax::Ident<'a>) -> &'a str {
+    let first = function.clauses().get(0);
+    if name.origin() == first.map_or(syntax::Origin::Source, |it| it.keyword().origin()) {
+        name.as_str()
+    } else {
+        "_"
+    }
+}
+
+/// From a word, or `calling ` and the names of calls, each followed by a space.
+pub fn describe_allowance(text: &str) -> Term {
+    let Some(listed) = text.strip_prefix("calling ") else {
+        return word(text);
+    };
+
+    let (mut names, mut codes) = (Vec::new(), Vec::new());
+    for byte in listed.as_bytes() {
+        if *byte == b' ' {
+            names.push(list(codes));
+            codes = Vec::new();
+        } else {
+            codes.push(Term::Number(*byte as u64));
+        }
+    }
+    word("calling_rows").apply(list(names))
 }

@@ -1,48 +1,107 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Contexts share what they know of how goals are shown (`antt_elab::elab::Display`: which binders are hidden, which are
-//! hypotheses that no pattern names). A nest of matches adds to that at each match and every context keeps its own. It lives
-//! outside the value store, so no limit sees it. Copied whole at every match it costs the square of the nest's depth: 32,768
-//! matches with eight recursive fields each, admitted, took 7.3 GB. So this test reads the process's own peak memory.
-//!
-//! Its own test binary with ONE test, so that nothing else moves that peak.
+//! Two FOLDED applications with different heads — a definition and an alias of it, the shape a
+//! library's private abbreviation makes against its caller's spelling of the same thing — compared
+//! at a function type into a RECORD of functions must cost one unfolding of the alias and one walk
+//! of the spines per node of the formula, not a field-by-field comparison whose every leaf
+//! reconciles the two heads again, each leaf's argument comparison fanning out in turn
+//! (the seplogic port: one lemma application over assertions — functions into
+//! `HProp` records — cost 27 M kernel steps fieldwise, 16 k with the unfolding regime first). The
+//! shape below is library-free: values of `P3 A = A → R3 A`, `R3` a record of three functions nested as a pair whose second
+//! component is a pair (so one field is itself record-valued), a
+//! binary "connective" `C` on them and an alias `C' = C`, and a `refl` between a formula nested
+//! six deep written with `C'` and the same formula written with `C`; against the same over a
+//! ONE-leaf codomain (`P1 A = A → (A → A)`, connective `K`/`K'`), where nothing fans out. On
+//! this change's parent the three-leaf formula cost 939,325 elaboration + 940,144 kernel steps
+//! against the one-leaf formula's 7,916 + 8,808 (at depth four: 27,613 + 27,664 against 2,108 +
+//! 2,184 — a factor of about 34 for every two levels); with it, 7,789 + 8,619 against 7,916 + 8,808.
 
-/// The most memory the process has held so far, in bytes (`VmHWM` in `/proc/self/status`); `None`
-/// where there is no such file.
-fn peak_memory() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kib * 1024)
+fn source(depth: usize) -> String {
+    // `c (… (c p q) …)` nested `depth` deep, the two arguments swapped at each level
+    let formula = |c: &str| {
+        let (mut s, mut t) = ("p".to_string(), "q".to_string());
+        for _ in 0..depth {
+            let s2 = format!("{c} {{ℓ}} A ({s}) ({t})");
+            t = format!("{c} {{ℓ}} A ({t}) ({s})");
+            s = s2;
+        }
+        s
+    };
+    [
+        "from std.Path use ◌≡◌, refl".to_string(),
+        "abbrev R3 {ℓ} : (A : Type ℓ) → Type ℓ".to_string(),
+        "R3 A = (f : A → A) × ((g : A → A) × (A → A))".to_string(),
+        "abbrev P3 {ℓ} : (A : Type ℓ) → Type ℓ".to_string(),
+        "P3 A = A → R3 {ℓ} A".to_string(),
+        "abbrev C {ℓ} : (A : Type ℓ) → P3 {ℓ} A → P3 {ℓ} A → P3 {ℓ} A".to_string(),
+        "C A p q = λ y. (λ x. (p y).0 ((q y).0 x) , (λ x. (p y).1.0 ((q y).1.0 x) , λ x. (p y).1.1 ((q y).1.1 x)))".to_string(),
+        "abbrev C' {ℓ} : (A : Type ℓ) → P3 {ℓ} A → P3 {ℓ} A → P3 {ℓ} A".to_string(),
+        "C' A p q = C {ℓ} A p q".to_string(),
+        "abbrev P1 {ℓ} : (A : Type ℓ) → Type ℓ".to_string(),
+        "P1 A = A → (A → A)".to_string(),
+        "abbrev K {ℓ} : (A : Type ℓ) → P1 {ℓ} A → P1 {ℓ} A → P1 {ℓ} A".to_string(),
+        "K A p q = λ y. λ x. p y (q y x)".to_string(),
+        "abbrev K' {ℓ} : (A : Type ℓ) → P1 {ℓ} A → P1 {ℓ} A → P1 {ℓ} A".to_string(),
+        "K' A p q = K {ℓ} A p q".to_string(),
+        format!(
+            "abbrev t3 {{ℓ}} : (A : Type ℓ) → (p q : P3 {{ℓ}} A) → {} ≡ {}",
+            formula("C'"),
+            formula("C")
+        ),
+        "t3 A p q = refl".to_string(),
+        format!(
+            "abbrev t1 {{ℓ}} : (A : Type ℓ) → (p q : P1 {{ℓ}} A) → {} ≡ {}",
+            formula("K'"),
+            formula("K")
+        ),
+        "t1 A p q = refl".to_string(),
+    ]
+    .join("\n")
+        + "\n"
 }
 
-/// 8,192 such matches. The process peaks at 688 MB, and in proportion at other depths: 366 MB at half, 1,320 MB at twice. Where the peak
-/// cannot be read the test says so and checks nothing.
 #[test]
-fn a_deep_nest_of_matches_with_many_hypotheses_takes_memory_in_proportion() {
-    antt_process_sys::no_huge_pages(); // as antt does when it starts: where a machine hands them out, they raise the peak
-    const DEPTH: usize = 8_192;
-    let src = format!(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata T8 : Type 0 where\n  leaf : T8\n  node : T8 → T8 → T8 → T8 → T8 → T8 → T8 → T8 → T8\n\nabbrev f : T8 → ℕ\nf t = {}zero{}\n",
-        "elim (node t t t t t t t t) [ leaf ↦ zero | node a b c d e g h i ↦ ".repeat(DEPTH),
-        " ]".repeat(DEPTH)
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_file_with(&src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let admitted =
-            |d: &antt_elab::session::DeclReport| d.status == antt_elab::session::Status::Admitted;
-        assert!(checked.decls.iter().all(admitted), "the nest is well typed");
+fn an_alias_against_its_definition_into_a_record_of_functions_costs_one_unfolding_not_a_walk_per_field()
+ {
+    let src = source(6);
+    let (t1, t3) = antt_terms::with_large_stack(move |stack| {
+        // a module of lib/ that exists only in memory: its import resolves against lib's project
+        let project =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/antt-project.json");
+        let project = antt_elab::project::Project::read(&project)
+            .unwrap_or_else(|e| panic!("lib's project file: {e}"));
+        let checked = antt_elab::session::check_with(
+            &src,
+            "std.AliasIntoRecord",
+            &mut antt_elab::session::ProjectModules::new(project, 0),
+            antt_elab::session::CheckOptions::on(stack),
+        );
+        let steps = |n: &str| {
+            let d = checked
+                .decls
+                .iter()
+                .find(|d| d.name == n)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{n} is not in the report (stopped: {:?}; declarations: {:?})",
+                        checked.stopped,
+                        checked.decls.iter().map(|d| &d.name).collect::<Vec<_>>()
+                    )
+                });
+            assert_eq!(
+                d.status,
+                antt_elab::session::Status::Admitted,
+                "{n}: {:?}",
+                d.errors
+            );
+            (d.steps.elaboration, d.steps.kernel)
+        };
+        (steps("t1"), steps("t3"))
     });
-    let Some(peak) = peak_memory() else {
-        println!("no /proc/self/status here: nothing measured");
-        return;
-    };
-    println!("{DEPTH} matches with eight recursive fields: the process peaked at {peak} bytes");
+    eprintln!("t1 {t1:?} (elaboration, kernel), t3 {t3:?}");
     assert!(
-        peak < 900 << 20,
-        "checking {DEPTH} nested matches with eight recursive fields each took the process to {peak} bytes, over the ceiling of 900 MiB: something is copied whole at every match again. Look at `Cx::displaying` and the collections of `Display` (crates/antt-elab/src/elab/mod.rs)."
+        t3.0 <= 2 * t1.0 && t3.1 <= 2 * t1.1 && t3.0 + t3.1 < 40_000,
+        "an alias against its definition into a record of three functions costs far more than into a function: t3 {t3:?}, t1 {t1:?} (elaboration, kernel) steps"
     );
 }

@@ -2,5 +2,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, the, E9, c9
-abbrev pub e9 : (n : ℕ) → E9 n n → ℕ
-e9 n (c9 _ (_ , b)) = b
+from fx.src use e9
+abbrev cl-1 : (n b : ℕ) → Id ℕ (e9 n (c9 n (n , b))) b
+cl-1 n b = refl

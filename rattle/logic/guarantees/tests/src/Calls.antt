@@ -1,150 +1,120 @@
--- What a claim sees of a run's system calls.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Clauses that the whole programs don't reach, each with something that it refuses.
 
 from Prim.Native.Nat use ℕ
-from RattleDenotation.Platform use
-    Event, Exchange, SystemCall, SystemRequest, map_refused, replied, requested
+from Prim.Native.String use String
+use RattleDenotation.Operations as operations
+from RattleDenotation.Operations use Builtin
+from RattleDenotation.Platform use Event, SystemCall, requested
 from RattleDenotation.Program use Program
-from RattleGuarantees.Calls use calls_of, count, is_named
-from RattleGuarantees.Guarantee use AfterEachCall, IsCorrect, MayEndAs, OfCalls, main_call
-from RattleGuarantees.Proofs.Endings use bad_ending, bad_trace
-from RattleGuaranteesTests.Endings use on_linux, only_safe, request
-from RattleIntegers.Integer use negsuc, pos
-from RattleLanguage.Syntax use
-    bool, constant, copy, function, function_pointer, int, intrinsic, isize, map_pages, non_null,
-    raw_pointer, return, skip, spawn, store, system_call, u16, u32, u64, u8, unit, with_storage, ◌⨾◌
-from RattleLanguage.Value use Value
-from RattleLinux.Proofs use call_table
-from RattleLinux.SystemCalls use exit_group
-from RattleMachine.Machine use MayEnd, Outcome, returned, stopped
-from RattleMachineTests.Build use at, fn, word, ◌≔◌
-from RattleMachineTests.Run use by_running
-from RattleMachineTests.Script use no_scripts
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleGuarantees.Crates use CrateCode, all_code
+from RattleGuarantees.Guarantee use
+    Claim, IsCorrect, NoIo, apart_from_reports, main_call, usual_assumptions
+from RattleGuarantees.Limit use IsRequestable, RequestsOnly
+from RattleGuarantees.Typed use has_distinct_ids, header_index, passes_checker
+from RattleGuaranteesTests.Endings use only_safe, request
+from RattleLanguage.Syntax use Static, bool, default_repr, named, scalar_constant, user_abort
+from RattleLanguage.Target use x86_64
+from RattleMachine.Machine use MayEnd, aborted
+from RattleMachineTests.Build use over, usual_limits
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ∥∥₁_elim
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
 
-abbrev wrote : Exchange
-wrote = record { request = request "write" [ 1, 1 ] [ [ 0 ] ]; received = []; result = pos 1 }
+-- ---- Reports
 
-abbrev failed : Exchange
-failed = record { request = request "read" [ 0, 2 ] []; received = []; result = negsuc 3 }
+abbrev silent : (may_panic : Bool) → Claim {0, 0}
+silent may_panic = apart_from_reports (record only_safe {
+  always = NoIo;
+  may_panic = may_panic;
+  total = some usual_assumptions;
+})
 
--- ---- Completed calls
+one_that_never_panics_sees_them :
+    ¬ ((silent false).always [ requested 0 (request "report" [] []) ])
+one_that_never_panics_sees_them never =
+    let none_made : ◌≡◌ {A = List Event} [] [ requested 0 (request "report" [] []) ] =
+      never.lower in
+    cc only none_made
 
--- Two calls overlap, and a third has no reply.
-abbrev overlapping : List Event
-overlapping = [ requested 0 failed.request, requested 1 wrote.request, replied 1 wrote,
-    map_refused 4096, replied 0 failed, requested 1 wrote.request ]
+abbrev assumes_return : String → Bool
+assumes_return name = elim (silent true).total [ some it ↦ it.returns name [] | none ↦ true ]
 
-in_order_of_reply : calls_of overlapping ≡ [ wrote, failed ]
-in_order_of_reply = refl
+only_they_are_assumed_to_return :
+    (assumes_return "report" ≡ true) × (assumes_return "read" ≡ false)
+only_they_are_assumed_to_return = (refl, refl)
 
-one_is_a_read : count (λ call. is_named "read" call.request.name) [ wrote, failed ] ≡ 1
-one_is_a_read = refl
+-- ---- Limits
 
-always_sees_both : AfterEachCall (λ calls. calls ≡ [ wrote, failed ]) overlapping
-always_sees_both = inr refl
+abbrev NeverPanics : Builtin → Type 0
+NeverPanics (operations.abort user_abort) = ⊥
+NeverPanics _ = Unit {0}
 
-abbrev SawBoth : (status : ℕ) → List Event → Type 0
-SawBoth = OfCalls λ status calls. (status ≡ 7) × (calls ≡ [ wrote, failed ])
+mod _ (table : String → Option SystemCall) where
+  a_report_counts_as_a_panic : ¬ (IsRequestable table NeverPanics (request "report" [] []))
+  a_report_counts_as_a_panic it = it.allowed
 
-abbrev exit_with_seven : SystemRequest
-exit_with_seven = request "exit_group" [ 7 ] []
+  so_does_a_later_one :
+      ¬ (RequestsOnly table NeverPanics
+          [ requested 0 (request "read" [] []), requested 0 (request "report" [] []) ])
+  so_does_a_later_one both = both.1.0.allowed
 
-an_exit_sees_both :
-    MayEndAs
-      (record only_safe { ensures = SawBoth })
-      stopped
-      (overlapping ++ [ requested 0 exit_with_seven ])
-an_exit_sees_both = (overlapping, requested 0 exit_with_seven, 7, refl,
-    record { thread = 0; request = exit_with_seven; is_it = refl; arguments = refl; sent = refl },
-    (refl, refl))
+  operands_give_the_numbers : {Allowed : Builtin → Type 0} (numbers : List ℕ)
+      (it : IsRequestable table Allowed (request "read" numbers []))
+      → it.footprint.arguments ≡ numbers
+  operands_give_the_numbers _ it = it.arguments
 
--- ---- A write that `main`'s return may cut short. It is caught on the run where its reply comes first.
+abbrev spares_panics : Builtin → Bool
+spares_panics (operations.abort user_abort) = false
+spares_panics _ = true
 
-abbrev cut_short : Program
-cut_short = on_linux [
-  (0,
-      fn [] (int u8) [ raw_pointer, non_null, bool ] λ page entry started.
-        page ≔ intrinsic map_pages [ word 4096 ]
-        ⨾ entry ≔ function_pointer (function 1 [])
-        ⨾ started ≔ intrinsic spawn [ copy entry, copy page, constant (int u64) 0 ]
-        ⨾ return (constant (int u8) 0)
-        ⨾ skip),
-  (1,
-      fn [ raw_pointer ] unit [ isize ] λ page written.
-        written ≔ intrinsic (system_call "write") [ constant (int u32) 1, copy page, word 1 ]
-        ⨾ return (constant unit 0)
-        ⨾ skip),
-]
+a_banned_panic : (program : Program)
+    → MayEnd program (main_call 0) (aborted user_abort) []
+    → ¬ (IsCorrect program 0 (record only_safe { limit = some λ it. spares_panics it ≡ true }))
+a_banned_panic _ panics correct =
+    ∥∥₁_elim ((correct.keeps_limit spares_panics λ _ passes. passes).panics [] panics)
+      (λ never. absurd never) λ (may : false ≡ true). cc only may
 
-abbrev success : Outcome
-success = returned (Value.int u8 (pos 0))
+-- ---- Each kind of item is checked
 
-abbrev answered : List Event
-answered = [ requested 1 wrote.request, replied 1 wrote ]
+abbrev passes : CrateCode → Bool
+passes code = passes_checker x86_64 usual_limits (header_index []) code []
 
-is_answered : MayEnd cut_short (main_call 0) success answered
-unfolding call_table
-is_answered =
-    by_running cut_short (no_scripts cut_short) (main_call 0) [ (0, 0), (1, 0), (1, 0) ]
-      (success, answered) refl
+a_type_of_an_undeclared_one : passes (record (all_code []) {
+      types = [
+        (0,
+            record {
+              generics = over 0 [];
+              variants = [ [ named 9 ] ];
+              repr = default_repr;
+              hides_niche = false;
+            }),
+      ];
+    })
+    ≡ false
+a_type_of_an_undeclared_one = refl
 
-held_by_always : ¬ (IsCorrect cut_short 0 (record only_safe { always = AfterEachCall λ _. ⊥ }))
-held_by_always correct = bad_trace correct success answered is_answered λ kept. elim kept [
-  | inl silent ↦ let clash : ◌≡◌ {A = List Exchange} [] [ wrote ] = silent in cc only clash
-  | inr never ↦ never
-]
+an_impl_of_no_trait : passes (record (all_code []) {
+      impls = [
+        (0, record { trait = 9; generics = over 0 []; parts = []; constants = []; methods = [] }),
+      ];
+    })
+    ≡ false
+an_impl_of_no_trait = refl
 
-held_by_ensures :
-    ¬ (IsCorrect cut_short 0 (record only_safe { ensures = OfCalls λ _ calls. [] ≡ calls }))
-held_by_ensures correct =
-    bad_ending correct success answered is_answered
-      λ it. let clash : ◌≡◌ {A = List Exchange} [] [ wrote ] = it.3 in cc only clash
-
--- ---- A call that stops the program but sends bytes isn't an exit, though it has one number.
-
-abbrev exec_row : SystemCall
-exec_row = record exit_group {
-  footprint = λ _ _. elim [
-    | [ Value.int _ (pos n), Value.ptr p ] ↦
-        some (record { arguments = [ n ]; sent = [ record { start = p; size = 2 } ]; filled = [] })
-    | _ ↦ none
-  ];
+abbrev a_flag : Static
+a_flag = record {
+  id = 1;
+  terms = [];
+  type = bool;
+  initial = scalar_constant bool 0;
+  writable = false;
 }
 
--- fn main() -> u8 { execveat(0, b"sh"); 7 }
-abbrev runs_a_shell : Program
-runs_a_shell =
-    record (on_linux [
-      (0,
-          fn [] (int u8) [ non_null, isize ] λ path code.
-            with_storage path (int u16) (
-              store (at path (int u16)) (constant (int u16) 0x6873)
-              ⨾ code ≔ intrinsic (system_call "execveat") [ constant (int u32) 0, copy path ]
-              ⨾ skip)
-            ⨾ return (constant (int u8) 7)
-            ⨾ skip),
-    ]) { system_calls = λ _. some exec_row }
-
-abbrev exec : List Event
-exec = [ requested 0 (request "execveat" [ 0 ] [ [ 115, 104 ] ]) ]
-
-abbrev first_sent : List Event → List (List ℕ)
-first_sent (requested _ it ∷ _) = it.sent
-first_sent _ = []
-
-no_exit : ¬ (MayEndAs only_safe stopped exec)
-no_exit ([], _, _, is_trace, exit, _) =
-    let clash : ◌≡◌ {A = List (List ℕ)} [ [ 115, 104 ] ] [] =
-      ap first_sent (sym is_trace) ∙ ap (λ it. first_sent [ it ]) (sym exit.is_it) ∙ exit.sent in
-    cc only clash
-no_exit ([ _ ], _, _, is_trace, _, _) = cc only is_trace
-no_exit (_ ∷ _ ∷ _, _, _, is_trace, _, _) = cc only is_trace
-
-running_a_shell : ¬ (IsCorrect runs_a_shell 0 only_safe)
-running_a_shell correct =
-    bad_ending correct stopped exec
-      (by_running runs_a_shell (no_scripts runs_a_shell) (main_call 0) [] (stopped, exec) refl)
-      no_exit
+two_statics_with_one_id :
+    has_distinct_ids (record (all_code []) { statics = [ a_flag, a_flag ] }) ≡ false
+two_statics_with_one_id = refl

@@ -1,14 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same in a local `elim` in a clause that has a pattern: a check that states the clause reads the form again.
--- FAULTS: m1t m1 m1p
+-- A recursion on the second of two fields: the calls are compared with the label's columns.
+-- FAULTS: mL
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : Bool → P → ℕ
-f true p = elim p [ mk a b ↦ a ]
-f false p = zero
+abbrev f : L → ℕ
+f nl = zero
+f (cn a l) = suc (f l)
 
-ok : Id ℕ (f true (mk zero n1)) zero
+ok : Id ℕ (f (cn zero (cn zero nl))) n2
 ok = refl

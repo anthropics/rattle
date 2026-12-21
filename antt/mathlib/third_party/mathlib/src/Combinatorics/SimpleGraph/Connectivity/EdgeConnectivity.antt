@@ -1,474 +1,411 @@
--- Copyright (c) 2025 Youheng Luo. All rights reserved.
+-- Copyright (c) 2021 Kyle Miller. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Youheng Luo
+-- Authors: Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Edge Connectivity
---
--- This file defines k-edge-connectivity for simple graphs.
+-- # Counting walks of a given length
 --
 -- ## Main definitions
---
--- * `SimpleGraph.IsEdgeReachable`: Two vertices are `k`-edge-reachable if they remain reachable
---   after removing strictly fewer than `k` edges.
--- * `SimpleGraph.IsEdgeConnected`: A graph is `k`-edge-connected if any two vertices are
---   `k`-edge-reachable.
+-- - `SimpleGraph.walk_length_two_equiv_common_neighbors` (in
+--   `mathlib.Combinatorics.SimpleGraph.Walk.Counting`): bijective correspondence between walks of
+--   length two from `u` to `v` and common neighbors of `u` and `v`. Note that `u` and `v` may be
+--   the same.
+-- - `SimpleGraph.finset_walk_length` (in `mathlib.Combinatorics.SimpleGraph.Walk.Counting`): the
+--   `Finset` of length-`n` walks from `u` to `v`. This is used to give the set of walks from `u` to
+--   `v` of length `n` a `Fintype` instance, and it can also be useful as a recursive description of
+--   this set when `V` is finite.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.Parity use Nat-decidable_pred_odd, Odd, Oddᵖ
+from mathlib.Base.Codes use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj, SimpleGraph-has_le
-from mathlib.Combinatorics.SimpleGraph.Finite use SimpleGraph-incidence_set_fintype
-use mathlib.Core.Data.Function.Function
-from mathlib.Data.ENat.Defs use ENat, ℕ∞
-use mathlib.Data.Nat.Cast.Order.Basic.Nat
-use mathlib.Data.Option.NAry.Option
-from mathlib.Data.Sym.Sym2 use Sym2, s⟨◌，◌⟩
-use mathlib.Data.Sym.Sym2.Sym2
-from mathlib.Instances.Parts.Data use
-    basics, extended_naturals, lattices, naturals, ordered_monoids, semirings, sets
-from mathlib.Order.SuccPred.ENat use ENat-succ_order
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Combinatorics.SimpleGraph.Basic use
+    SimpleGraph, SimpleGraph-has_le, SimpleGraph-neighbor_set-mem_decidable
+from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected use
+    SimpleGraph-Connected-encodes, SimpleGraph-ConnectedComponent-coded,
+    SimpleGraph-ConnectedComponent-finite
+from mathlib.Combinatorics.SimpleGraph.Walk.Basic use SimpleGraph-Walk-coded
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Prelude.Fin
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Data.Set.Finite.Lattice use Set-fintypei_union
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
+use mathlib.Logic.Pairwise.Pairwise
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    IsOrderedRing-to_is_ordered_add_monoid, Semiring-to_add_comm_monoid, not-lt-zero,
-    one-add-one-eq-two, one-ne-zero, ℕ↑, #◌
+    Nat-add_comm_monoid, Nat-decidable_exists_fin, Nat-has_le, Nat-semiring, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Nonempty, Nonemptyᵖ, by_em, code_of, dec, enc, in_all, in_false,
-    lt_of_eq_of_lt, nonempty_elim, obtain, or_elim, out_not, refl, suppose_not, sym, via, Π_congr,
-    Π_reads, Ω, ℕ, ↔-false, ∃, ∅, 𝟘, 𝟙, ↥◌, ◌+◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤◌
+    Coded, El-coded, El-encodes, El-mere, Fin, ap, enc_iff, eqv, fun_ext, iff_by, in_all, in_and,
+    in_eq, in_ex, nonempty_elim, obtain, out_ex, out_iff, propext, refl, subst, sym, ×_encodes,
+    ×_mere, Π_coded, Π_mere, Σ_coded, Ω_coded, ↔_refl, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_mere, ↥◌, ◌→ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fintype, List-has_membership, Nontrivial, SemilatticeInf-to_partial_order, Set, Subsingleton,
-    classical_eq, eq-or-ne, exists_ne, le-top, le_refl, lt_imp_lt_of_le_of_le, lt_of_le_of_ne, mt,
-    not-le, not-not, ⊤, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
-from std.Logic use ◌≢◌
+    And-decidable, Decidable, Decidable-coded, Decidable-subsingleton, DecidableEq, DecidablePred,
+    DecidableRel, Finite, Finset, Finset-coded, Finset-decidable_dforall_finset,
+    Finset-decidable_nonempty, Finset-order_bot, Finset-partial_order, Finset-set_like,
+    Finset-set_like-coe, Fintype, Fintype-decidable_forall_fintype, PLift-fintype, Quotient,
+    Quotient-coded, Quotient-decidable_eq, Set, Set-Elem-sort, Set-coded, Set-has_le,
+    Set-has_membership, SetLike-has_membership, Subtype-finite, Subtype-fintype, classical_eq,
+    classical_rel, decidable_of_decidable_of_iff-reflects_decide, decidable_of_iff,
+    decidable_of_iff', decide, set_of, ◌⊆ᵖ◌, ♯◌
+use mathlib.SetTheory.Cardinal.ToNat.Cardinal
 use std.Logic.Iff
 mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use add-lt-add_iff_right, one-ne-top
-  pub from mathlib.Order.SuccPred.ENat.ENat use lt-nat_cast-add-one_iff
-
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-reverse
-
-  pub mod Disjoint where
-    pub from mathlib.Batteries.Data.List.Basic.List.Disjoint use «unfold»
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Order where
-  pub from mathlib.Algebra.Order.SuccPred.Basic.Order use lt-one_iff, one-le_iff_ne-zero
-  pub from mathlib.Order.SuccPred.Basic.Order use le_of_lt-succ
-  unfoldable pub from mathlib.Order.SuccPred.Basic.Order use succ
+  unfoldable pub from mathlib.Data.ENat.Monoid.ENat use to_nat_hom
+  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.ENat use card
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      card-bi_union, card-disji_union, sum_congr
+  pub from mathlib.Algebra.BigOperators.Ring.Nat.Finset use Odd-sum_iff_Odd-card-Odd
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use coe-filter-univ, univ-Nonempty_iff
+  pub from mathlib.Data.Finset.Card.Finset use card
+  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Filter.Finset use coe-filter, filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image_of_mem
+  pub from mathlib.Data.Finset.Union.Finset use coe-bi_union, disji_union, disji_union-eq-bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+mod Nat where
+  pub from mathlib.Algebra.Ring.Parity.Nat use decidable_pred_odd, not-Odd-zero
+  pub from mathlib.Data.Set.Card.Nat use card-coe-Set-eq
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use
+      card-eq-Fintype-card, card-eq-card-to_finset, card-le-card_of_Injective,
+      card-le-card_of_Surjective
+  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Data.Fintype.Basic.Nonempty use fintype
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use coded
+  pub from mathlib.Data.Quot.Quotient use mk'', mk''-Surjective
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use empty-subset, eq-empty-or-Nonempty, union_comm
-  pub from mathlib.Data.Set.Card.Set use
-      coe-fintype_card, encard, encard-eq-one, encard-eq-zero, encard-le-one_iff_Subsingleton,
-      encard-lt-top_iff, encard-sdiff-singleton-add-one, encard-singleton, encard-union-le, ncard
-  pub from mathlib.Data.Set.Insert.Set use insert-eq, singleton-subset_iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use insert-sdiff_self_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  pub from mathlib.Data.Fintype.Card.Set use Fintype-card-eq-univ_iff, to_finset-card
+  pub from mathlib.Data.Fintype.Sets.Set use coe-to_finset, to_finset
+  pub from mathlib.Data.Set.Card.Set use ncard-coe-Finset, ncard-eq-to_finset-card'
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Finite.Lattice.Set use fintypei_union, to_finset-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union_congr_Prop
+  pub from mathlib.Order.SetNotation.Set use i_union
+  unfoldable pub from mathlib.Data.Set.Card.Set use encard, ncard
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Card.Set.Finite use cast-ncard-eq
+  pub mod Disjoint where
+    pub from mathlib.Data.Fintype.Sets.Set.Disjoint use to_finset
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use some, some-mem
+    pub from mathlib.Data.Set.Card.Set.Nonempty use of_ncard-ne-zero
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use iff_singleton
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use mem-incidence_set, neighbor_set
   pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      Adj-reachable, Connected, IsBridge, Preconnected, Reachable
-  pub from mathlib.Combinatorics.SimpleGraph.DeleteEdges.SimpleGraph use
-      delete_edges, delete_edges-Adj, delete_edges-delete_edges, delete_edges_mono,
-      delete_edges_of_subset-diag_set
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
-      card-incidence_set-eq-degree, degree
-  pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk use IsTrail as Walk-IsTrail
-  pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph use Walk
+      Connected, Connectedᵖ, Pairwise-Disjoint-supp-ConnectedComponent, Preconnected, Reachable,
+      i_union-connected_component_supp, reachable_setoid
+  pub from mathlib.Combinatorics.SimpleGraph.Walk.Counting.SimpleGraph use
+      finset_walk_length, mem-finset_walk_length_iff
   unfoldable pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      IsBridgeᵖ, Reachableᵖ
+      ConnectedComponent, Preconnectedᵖ, Reachableᵖ
 
   pub mod Connected where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Connected use mk
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Connected use iff
 
-  pub mod Preconnected where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Preconnected use
-        fold, «unfold»
+  pub mod ConnectedComponent where
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.ConnectedComponent use
+        Nonempty-supp, Surjective-map-of_le, bi_union-supp-eq-supp, eq, eq_of_common_vertex,
+        mem-supp_iff, rec_on, supp
+
+  pub mod Path where
+    pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Path use is_path
 
   pub mod Reachable where
     pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Reachable use
-        exists_IsPath, mono, of_Subsingleton, rfl, symm, trans
+        elim_Path
 
   pub mod Walk where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Walk use
-        mem-edges_of_not-Reachable-delete_edges, reachable
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use
-        not-Nil_of_ne, support
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Decomp.SimpleGraph.Walk use
-        drop_until, take_until
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Maps.SimpleGraph.Walk use to_delete_edge
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Operations.SimpleGraph.Walk use
-        edges-reverse, get_vert-tail, reverse, tail
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Traversal.SimpleGraph.Walk use Adj-snd, snd
+    pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use length
 
     pub mod IsPath where
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsPath use
-          eq-snd_of_mem-edges, get_vert-eq_start_iff_of_not-Nil, tail
+      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsPath use length-lt
 
-    pub mod IsTrail where
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsTrail use
-          Disjoint-edges-take_until-drop_until
-
-    pub mod Nil where
-      pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk.Nil use eq
-
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
-
-mod Root where
-  pub from mathlib.Prelude.Base use refl
+mod Subtype where
+  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
 
 pub mod SimpleGraph where
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) (k : ℕ∞) where
-    unfoldable pub IsEdgeReachableᵖ : (u v : V) → Ω
-    IsEdgeReachableᵖ u v =
-        code_of ((s : Set (Sym2 V)) → Set.encard s < k → Reachable (delete_edges G s) u v)
+  pub mod ConnectedComponent where
+    pub card-le-card_of_le {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃finV : Finite V⦄ {G G' : SimpleGraph V} (h : G ≤ G')
+        → Nat.card (ConnectedComponent G') ≤ Nat.card (ConnectedComponent G)
+    card-le-card_of_le h = Nat.card-le-card_of_Surjective _ (Surjective-map-of_le h)
 
-    -- Two vertices are `k`-edge-reachable if they remain reachable after removing strictly fewer
-    -- than `k` edges.
-    abbrev pub IsEdgeReachable : (u v : V) → Type 0
-    IsEdgeReachable u v = El (IsEdgeReachableᵖ u v)
-
-    unfoldable pub IsEdgeConnectedᵖ : Ω
-    IsEdgeConnectedᵖ = code_of ((u v : V) → IsEdgeReachable u v)
-
-    -- A graph is `k`-edge-connected if any two vertices are `k`-edge-reachable.
-    abbrev pub IsEdgeConnected : Type 0
-    IsEdgeConnected = El IsEdgeConnectedᵖ
-
-  pub mod IsEdgeReachable where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {k : ℕ∞} {u v : V} where
-      pub fold : (h : (s : Set (Sym2 V)) → Set.encard s < k → Reachable (delete_edges G s) u v)
-          → IsEdgeReachable G k u v
-      unfolding IsEdgeReachableᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : IsEdgeReachable G k u v) (s : Set (Sym2 V))
-          → Set.encard s < k
-          → Reachable (delete_edges G s) u v
-      unfolding IsEdgeReachableᵖ
-      «unfold» h = dec h
-
-  pub mod IsEdgeConnected where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {k : ℕ∞} where
-      pub fold : (h : (u v : V) → IsEdgeReachable G k u v) → IsEdgeConnected G k
-      unfolding IsEdgeConnectedᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : IsEdgeConnected G k) (u v : V) → IsEdgeReachable G k u v
-      unfolding IsEdgeConnectedᵖ
-      «unfold» h = dec h
-
-      pub iff :
-          IsEdgeConnected G k
-          ↔ ((s : Set (Sym2 V)) → Set.encard s < k → Preconnected (delete_edges G s))
-      iff = (λ h s hs. Preconnected.fold λ u' v. IsEdgeReachable.unfold («unfold» h u' v) s hs,
-          λ h. fold λ u' v. IsEdgeReachable.fold λ s hs. Preconnected.unfold (h s hs) u' v)
-
-  pub mod IsEdgeReachable where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-      pub rfl : {k : ℕ∞} {u : V} → IsEdgeReachable G k u u
-      rfl = fold λ s hs. Reachable.rfl
-
-      pub refl : {k : ℕ∞} (u : V) → IsEdgeReachable G k u u
-      refl u = rfl
-
-      pub symm : {k : ℕ∞} {u v : V} (h : IsEdgeReachable G k u v) → IsEdgeReachable G k v u
-      symm h = fold λ s hs. Reachable.symm («unfold» h s hs)
-
-      pub comm : {k : ℕ∞} {u v : V} → IsEdgeReachable G k u v ↔ IsEdgeReachable G k v u
-      comm = (symm, symm)
-
-      pub trans : {k : ℕ∞} {u v w : V} (h1 : IsEdgeReachable G k u v) (h2 : IsEdgeReachable G k v w)
-          → IsEdgeReachable G k u w
-      trans h1 h2 = fold λ s hs. Reachable.trans («unfold» h1 s hs) («unfold» h2 s hs)
-
-      pub mono : {H : SimpleGraph V} {k : ℕ∞} {u v : V} (hGH : G ≤ H) (h : IsEdgeReachable G k u v)
-          → IsEdgeReachable H k u v
-      mono hGH h = fold λ s hs. Reachable.mono (delete_edges_mono hGH) («unfold» h s hs)
-
-      pub anti :
-          {k l : ℕ∞} {u v : V} (hkl : k ≤ l) (h : IsEdgeReachable G l u v) → IsEdgeReachable G k u v
-      anti hkl h = fold λ s hs. «unfold» h s (lt_imp_lt_of_le_of_le (le_refl _) hkl hs)
-
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-      pub zero : {u v : V} → IsEdgeReachable G 𝟘 u v
-      zero = IsEdgeReachable.fold λ s hs. absurd (not-lt-zero hs)
-
-  pub mod IsEdgeConnected where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-      pub zero : IsEdgeConnected G 𝟘
-      zero = IsEdgeConnected.fold λ u' v. IsEdgeReachable.zero
-
-  pub mod IsEdgeReachable where
-    pub one {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V}
-        → IsEdgeReachable G 𝟙 u v ↔ Reachable G u v
-    one {G} =
-        (λ h. rw (delete_edges_of_subset-diag_set G (Set.empty-subset _)) at (
-            «unfold» h ∅
-              ((Order.lt-one_iff ⦃h = NeZero.char_zero_one⦄).1 (Set.encard-eq-zero.1 Root.refl))),
-          λ r. fold λ s hs.
-            rw
-              (delete_edges_of_subset-diag_set G (
-                rw (Set.encard-eq-zero.0 ((Order.lt-one_iff ⦃h = NeZero.char_zero_one⦄).0 hs))
-                  (Set.empty-subset _)))
-              r)
-
-  pub mod IsEdgeConnected where
-    pub one {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} → IsEdgeConnected G 𝟙 ↔ Preconnected G
-    one = (λ h. Preconnected.fold λ u' v. IsEdgeReachable.one.0 («unfold» h u' v),
-        λ h. fold λ u' v. IsEdgeReachable.one.1 (Preconnected.unfold h u' v))
-
-  pub mod IsEdgeReachable where
+  pub mod Reachable where
     mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-      pub reachable :
-          {G : SimpleGraph V} {k : ℕ∞} {u v : V} (hk : k ≢ 𝟘) (huv : IsEdgeReachable G k u v)
+      pub iff_exists_finset_walk_length-Nonempty :
+          (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄ ⦃dG : DecidableRel G.Adj⦄
+          (u v : V)
           → Reachable G u v
-      reachable hk huv =
-          one.0 (anti ((Order.one-le_iff_ne-zero ⦃h = NeZero.char_zero_one⦄).1 hk) huv)
+            ↔ ∃ λ (n : Fin (Fintype.card V)). Finset.Nonempty (finset_walk_length G n.val u v)
+      unfolding Finset.Nonemptyᵖ Reachableᵖ
+      iff_exists_finset_walk_length-Nonempty G u v =
+          (λ r. elim_Path r λ p.
+              ∣ (Fin.mk (Walk.length p.0) (Walk.IsPath.length-lt (Path.is_path p)),
+                in_ex p.0 (simp mem-finset_walk_length_iff)) ∣₁,
+            λ a. obtain a λ _ h. obtain (out_ex h) λ p _. Nonempty.intro p)
 
-      pub of_Subsingleton :
-          ⦃ssV : Subsingleton V⦄ {G : SimpleGraph V} {k : ℕ∞} {u v : V} → IsEdgeReachable G k u v
-      of_Subsingleton = fold λ _ _. Reachable.of_Subsingleton
+      instance abbrev pub decidable_rel :
+          (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄ ⦃dG : DecidableRel G.Adj⦄
+          → DecidableRel (Reachableᵖ G)
+      decidable_rel G u v =
+          decidable_of_iff'
+            (∃ᵖ λ (n : Fin (Fintype.card V)). Finset.Nonemptyᵖ (finset_walk_length G n.val u v))
+            (iff_by (eqv (iff_exists_finset_walk_length-Nonempty G u v)))
 
-  pub mod IsEdgeConnected where
+  from Reachable use decidable_rel as Reachable-decidable_rel
+
+  pub mod ConnectedComponent where
+    unfoldable abbrev pub fintype-cast {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {a : SimpleGraph α} (x : Finset (Quotient (reachable_setoid a)))
+        → Finset (ConnectedComponent a)
+    unfolding Quotient ConnectedComponent
+    fintype-cast x = x
+
+    instance abbrev pub fintype {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄
+        ⦃dG : DecidableRel G.Adj⦄
+        → Fintype (ConnectedComponent G)
+    fintype {V} G =
+        let instance iG = reachable_setoid G in
+        let l = Quotient.coded {s = reachable_setoid G} in
+        record {
+          elems = fintype-cast (Finset.image ⦃cβ = l⦄ Quotient.mk'' Finset.univ);
+          complete' =
+              unfold Quotient ConnectedComponent in
+              let instance iG' = reachable_setoid G in
+              let l' = Quotient.coded {s = reachable_setoid G} in
+              λ b.
+                obtain
+                  (Surjective.unfold ⦃cβ = l'⦄ (Quotient.mk''-Surjective {s₁ = reachable_setoid G})
+                    b)
+                  λ (w : V) e. rw (← e) (
+                    Finset.mem-image_of_mem ⦃cβ = Quotient.coded {s = reachable_setoid G}⦄
+                      Quotient.mk'' (Finset.mem-univ w));
+        }
+
+  from ConnectedComponent use fintype as ConnectedComponent-fintype
+
+  pub mod Preconnected where
+    instance abbrev pub decidable {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄
+        ⦃dG : DecidableRel G.Adj⦄
+        → Decidable (Preconnectedᵖ G)
+    decidable {V} G = record {
+      decide = decide (∀ᵖ λ (a : V). a ∈ᵖ Finset.univ {α = V} →ᵖ ∀ᵖ λ (v : V). Reachableᵖ G a v);
+      reflects_decide' =
+          unfold Preconnectedᵖ in
+          decidable_of_decidable_of_iff-reflects_decide
+            {p = ∀ᵖ λ (a : V). a ∈ᵖ Finset.univ →ᵖ ∀ᵖ (Reachableᵖ G a)}
+            (λ x. in_all λ a. in_all λ b. x ⬝ a ⬝ Finset.mem-univ a ⬝ b,
+              λ x. in_all λ a. in_all λ _. in_all λ b. x ⬝ a ⬝ b);
+    }
+
+  from Preconnected use decidable as Preconnected-decidable
+
+  pub mod Connected where
     mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-      pub of_Subsingleton :
-          ⦃ssV : Subsingleton V⦄ {G : SimpleGraph V} {k : ℕ∞} → IsEdgeConnected G k
-      of_Subsingleton = fold λ _ _. IsEdgeReachable.of_Subsingleton
+      pub decidable-Connected-iff : (G : SimpleGraph V) ⦃ftV : Fintype V⦄
+          → Preconnected G × Finset.Nonempty (Finset.univ {α = V}) ↔ Connected G
+      decidable-Connected-iff G = simp (iff, ← Finset.univ-Nonempty_iff) Iff.rfl
 
-      pub preconnected :
-          {G : SimpleGraph V} {k : ℕ∞} (hk : k ≢ 𝟘) (h : IsEdgeConnected G k) → Preconnected G
-      preconnected hk h = Preconnected.fold λ u' v. IsEdgeReachable.reachable hk («unfold» h u' v)
+      instance abbrev pub decidable :
+          (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄ ⦃dG : DecidableRel G.Adj⦄
+          → Decidable (Connectedᵖ G)
+      decidable G =
+          decidable_of_iff (Preconnectedᵖ G ∧ᵖ Finset.Nonemptyᵖ Finset.univ)
+            (out_iff (enc_iff (decidable-Connected-iff G)))
 
-      pub connected :
-          ⦃neV : Nonempty V⦄ {G : SimpleGraph V} {k : ℕ∞} (hk : k ≢ 𝟘) (h : IsEdgeConnected G k)
-          → Connected G
-      connected hk h = Connected.mk (preconnected hk h)
+  from Connected use decidable as Connected-decidable
 
-  pub mod IsEdgeReachable where
-    pub le-degree {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {k : ℕ∞} {u v : V}
-        ⦃ftGu : Fintype (↥ (neighbor_set G u))⦄ (h : IsEdgeReachable G k u v) (huv : u ≢ v)
-        → k ≤ ℕ↑ (degree G u)
-    unfolding Nonemptyᵖ Reachableᵖ
-    le-degree {G} {u} h huv = suppose_not λ n.
-        nonempty_elim
-          («unfold» h _
-            (rw (← card-incidence_set-eq-degree G u, Set.coe-fintype_card) at (not-le.0 n)))
-          λ w.
-            let d = delete_edges-Adj.0 (Walk.Adj-snd {p = w} (mt Walk.Nil.eq huv)) in
-            d.1 ((mem-incidence_set G u _).1 d.0)
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
+    instance abbrev pub decidable_mem_supp :
+        (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄ ⦃dG : DecidableRel G.Adj⦄
+        (c : ConnectedComponent G) (v : V)
+        → Decidable (v ∈ᵖ ConnectedComponent.supp c)
+    decidable_mem_supp G c v =
+        ConnectedComponent.rec_on {motive = λ x. Decidable (v ∈ᵖ ConnectedComponent.supp x)} c
+          (λ w.
+            decidable_of_iff (Reachableᵖ G v w)
+              (simp (ConnectedComponent.mem-supp_iff, ConnectedComponent.eq) ↔_refl))
+          λ _ _ _ _. in_eq (Subsingleton.elim _ _)
 
-  pub mod IsEdgeConnected where
-    pub le-degree {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃ntV : Nontrivial V⦄ {G : SimpleGraph V} {k : ℕ∞} {u : V}
-        ⦃ftGu : Fintype (↥ (neighbor_set G u))⦄ (h : IsEdgeConnected G k)
-        → k ≤ ℕ↑ (degree G u)
-    le-degree {u} h =
-        obtain (exists_ne u) λ v hv. IsEdgeReachable.le-degree («unfold» h u v) (Ne.symm hv)
+    mod _ ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄ {G : SimpleGraph V} ⦃dG : DecidableRel G.Adj⦄
+        {G' : SimpleGraph V} where
+      pub disji_union-supp-to_finset-eq-supp-to_finset-Pairwise-Disjoint :
+          (c' : ConnectedComponent G')
+          ⦃dGc' : DecidablePred
+            λ (c : ConnectedComponent G). ConnectedComponent.supp c ⊆ᵖ ConnectedComponent.supp c'⦄
+          → PairwiseDisjoint
+              ⟦ Finset.filter
+                (λ (c : ConnectedComponent G).
+                  ConnectedComponent.supp c ⊆ᵖ ConnectedComponent.supp c')
+                Finset.univ ⟧
+              λ c. Set.to_finset (ConnectedComponent.supp c)
+      unfolding PairwiseDisjointᵖ
+      disji_union-supp-to_finset-eq-supp-to_finset-Pairwise-Disjoint c' =
+          Set.Pairwise.fold λ x _ y _ hxy.
+            Set.Disjoint.to_finset.1
+              (Pairwise.unfold (Pairwise-Disjoint-supp-ConnectedComponent G) x y hxy)
 
-  pub mod IsEdgeReachable where
-    pub add-one {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {k : ℕ∞} {u v : V} (hk : k ≢ 𝟘)
-        → IsEdgeReachable G (k + 𝟙) u v
-          ↔ ((e : Sym2 V) → IsEdgeReachable (delete_edges G ｛ e ｝ˢ) k u v)
-    add-one {G} {u} hk =
-        let D = delete_edges-delete_edges {G = G} in
-        (λ h e. fold λ s t.
-            rw (D, Set.union_comm)
-              («unfold» h _ (
-                lt_imp_lt_of_le_of_le (Set.encard-union-le s ｛ e ｝ˢ) (le_refl _)
-                  (rw Set.encard-singleton ((ENat.add-lt-add_iff_right ENat.one-ne-top).1 t)))),
-          λ h. fold λ s t.
-            or_elim (Set.eq-empty-or-Nonempty s)
-              (λ z. rw z (
-                via (reachable hk (h s⟨ u ， u ⟩)) (
-                  simp (delete_edges_of_subset-diag_set G (Set.empty-subset _),
-                    delete_edges_of_subset-diag_set {s = ｛ (s⟨ u ， u ⟩) ｝ˢ} G
-                      (simp (Set.singleton-subset_iff, Sym2.mem-diag_set, Sym2.mk-IsDiag_iff))))))
-              λ n. obtain (Set.Nonempty.unfold n) λ e r.
-                rw (← Set.insert-sdiff_self_of_mem r, Set.insert-eq, ← D)
-                  («unfold» (h e) _ (
-                    (ENat.add-lt-add_iff_right ENat.one-ne-top).0
-                      (rw (Set.encard-sdiff-singleton-add-one r) t))))
+      pub disji_union-supp-to_finset-eq-supp-to_finset :
+          (h : G ≤ G') (c' : ConnectedComponent G')
+          ⦃ftc' : Fintype (↥ (ConnectedComponent.supp c'))⦄
+          ⦃dGc' : DecidablePred
+            λ (c : ConnectedComponent G). ConnectedComponent.supp c ⊆ᵖ ConnectedComponent.supp c'⦄
+          → Finset.disji_union
+              (Finset.filter
+                (λ c. ConnectedComponent.supp c ⊆ᵖ ConnectedComponent.supp c')
+                Finset.univ)
+              (λ (c : ConnectedComponent G). Set.to_finset (ConnectedComponent.supp c))
+              (disji_union-supp-to_finset-eq-supp-to_finset-Pairwise-Disjoint c')
+            ≡ Set.to_finset (ConnectedComponent.supp c')
+      unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+      disji_union-supp-to_finset-eq-supp-to_finset h c' =
+          Injective.unfold Finset.coe-Injective _ _ (
+            ap SetLike.coe (Finset.disji_union-eq-bi_union ⦃dβ = dV⦄ _ _ _)
+            ∙ Finset.coe-bi_union ⦃dβ = dV⦄
+            ∙ ap Set.i_union (
+                fun_ext λ c.
+                  Set.i_union_congr_Prop (λ k. (rw Finset.coe-filter at k) ⬝₁,
+                      λ s. rw Finset.coe-filter (in_and (Finset.mem-univ ⦃ftα = _⦄ c) s))
+                    λ _. Set.coe-to_finset _ ⦃fts = _⦄)
+            ∙ ConnectedComponent.bi_union-supp-eq-supp h c'
+            ∙ sym (Set.coe-to_finset _ ⦃fts = _⦄))
 
-  pub mod IsEdgeConnected where
-    pub add-one {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {k : ℕ∞} (hk : k ≢ 𝟘)
-        → IsEdgeConnected G (k + 𝟙) ↔ ((e : Sym2 V) → IsEdgeConnected (delete_edges G ｛ e ｝ˢ) k)
-    add-one hk = (λ h e. fold λ u' v. (IsEdgeReachable.add-one hk).0 («unfold» h u' v) e,
-        λ h. fold λ u' v. (IsEdgeReachable.add-one hk).1 λ e. «unfold» (h e) u' v)
+    -- The odd components are the connected components of odd cardinality. This definition excludes
+    -- infinite components.
+    abbrev pub odd_components : (G : SimpleGraph V) → Set (ConnectedComponent G)
+    odd_components G = set_of λ c. Oddᵖ (Set.ncard (ConnectedComponent.supp c))
 
-  pub mod IsBridge where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
-      pub not-IsEdgeReachable-two : (huv : IsBridge G s⟨ u ， v ⟩) → ¬ IsEdgeReachable G (# 2) u v
-      unfolding DFunLike.coe Function.uncurry IsBridgeᵖ Sym2.lift
-      not-IsEdgeReachable-two huv hc =
-          out_not huv (
-            IsEdgeReachable.unfold hc _ (lt_of_eq_of_lt (Set.encard-singleton _) Nat.one-lt-of_nat))
+  pub mod ConnectedComponent where
+    pub Odd-odd_components-ncard-subset-supp {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃finV : Finite V⦄ {G' : SimpleGraph V}
+        (h : G ≤ G') (c' : ConnectedComponent G')
+        → Odd (Set.ncard
+            (set_of λ (c : ConnectedComponent G). c ∈ᵖ odd_components G ∧ᵖ supp c ⊆ᵖ supp c'))
+          ↔ Odd (Set.ncard (supp c'))
+    Odd-odd_components-ncard-subset-supp {V} G h c' = nonempty_elim (Nonempty.fintype V) λ ft.
+        let instance ftV = ft in
+        let instance dec = Classical.prop_decidable in
+        let S = supp in
+        let T = supp c' in
+        let P = Finset.filter (λ c. S c ⊆ᵖ T) Finset.univ in
+        let f = Subtype.fintype (λ x. x ∈ᵖ T) ⦃dp = λ x. dec _⦄ in
+        let e1 : Set.ncard T ≡ ∑∈ P (λ c. Set.ncard (S c)) =
+          sym (Nat.card-coe-Set-eq T)
+          ∙ Nat.card-eq-card-to_finset T ⦃fts = f⦄
+          ∙ ap (λ s. ♯ s) (sym (disji_union-supp-to_finset-eq-supp-to_finset h c' ⦃ftc' = f⦄))
+          ∙ Finset.card-disji_union _ _ _
+          ∙ Finset.sum_congr refl λ c _.
+            sym (sym (Nat.card-coe-Set-eq (S c)) ∙ Nat.card-eq-card-to_finset (S c) ⦃fts = _⦄) in
+        let e3 : Set.ncard (set_of λ c. c ∈ᵖ odd_components G ∧ᵖ S c ⊆ᵖ T)
+            ≡ ♯ Finset.filter (λ c. Oddᵖ (Set.ncard (S c)))
+                ⦃dp = λ c. Nat.decidable_pred_odd (Set.ncard (S c))⦄ P =
+          ap Set.ncard (
+            ap set_of (
+              fun_ext λ a.
+                propext
+                  (λ m.
+                      in_and ((Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ a, m ⬝₁))
+                        unfold Set ◌∈ᵖ◌ in m ⬝₀,
+                    λ m.
+                      in_and (unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in m ⬝₁)
+                        ((Finset.mem-filter ⦃dp = _⦄).0 (m ⬝₀)).1))
+            ∙ sym (Finset.coe-filter _ ⦃dp = _⦄ _))
+          ∙ Set.ncard-coe-Finset _ in
+        rw (e3, e1) (Iff.symm (Finset.Odd-sum_iff_Odd-card-Odd λ c. Set.ncard (S c)))
 
-      -- An edge is a bridge iff its endpoints are not 2-edge-reachable.
-      --
-      -- The forward direction of this is true without assuming `u` and `v` are adjacent.
-      -- See `not-IsEdgeReachable-two`.
-      pub iff_not-IsEdgeReachable-two :
-          (huv : SimpleGraph-Adj G u v) → IsBridge G s⟨ u ， v ⟩ ↔ ¬ IsEdgeReachable G (# 2) u v
-      unfolding DFunLike.coe ENat Function.uncurry Option.map₂ Set Set.singleton IsBridgeᵖ Sym2.lift
-          WithTop.map₂ WithTop.some ◌∈ᵖ◌
-      iff_not-IsEdgeReachable-two huv = (not-IsEdgeReachable-two,
-          λ hc. in_all λ hr. in_false (hc (
-              IsEdgeReachable.fold λ s hs₂.
-                by_em (Set.encard s ≢ ℕ↑ 1)
-                  (λ hs₁.
-                    IsEdgeReachable.unfold (IsEdgeReachable.one.1 (Adj-reachable huv)) s
-                      (lt_of_le_of_ne (ENat.lt-nat_cast-add-one_iff.0 hs₂) hs₁))
-                  λ hs₁. obtain (Set.encard-eq-one.0 (simp not-not at hs₁)) λ x h. rw h (
-                    or_elim (eq-or-ne s⟨ u ， v ⟩ x) (λ h. rw (← h) hr)
-                      λ hx. Adj-reachable (delete_edges-Adj.1 (huv, λ a. hx (dec a)))))))
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃finV : Finite V⦄ where
+    pub Odd-ncard-odd_components : Odd (Set.ncard (odd_components G)) ↔ Odd (Nat.card V)
+    unfolding PairwiseDisjointᵖ
+    Odd-ncard-odd_components =
+        let instance iV = classical_eq {α = V} in
+        let instance iG = classical_rel {r = G.Adj} in
+        nonempty_elim (Nonempty.fintype V) λ val.
+          let instance fv = val in
+          let instance ic = ConnectedComponent.fintype G in
+          let S = ConnectedComponent.supp {G = G} in
+          let F =
+            λ (i : ConnectedComponent G). Subtype.fintype (Membership.memᵖ (S i)) ⦃ftα = val⦄ in
+          let l = Set.fintypei_union S ⦃ftf = F⦄ in
+          let E2 : Nat.card V ≡ ∑∈ Finset.univ (λ x. Set.ncard (S x)) =
+            Nat.card-eq-Fintype-card ⦃ftα = val⦄
+            ∙ sym
+                ((Set.Fintype-card-eq-univ_iff _ ⦃fts = l⦄).1 (i_union-connected_component_supp G))
+            ∙ sym (Set.to_finset-card _ ⦃fts = l⦄)
+            ∙ ap Finset.card (Set.to_finset-i_union S ⦃ftf = F⦄)
+            ∙ Finset.card-bi_union {M = V} (
+                Set.Pairwise.fold λ x _ y _ hxy.
+                  (Set.Disjoint.to_finset ⦃fts = F x⦄ ⦃ftt = F y⦄).1
+                    (Pairwise.unfold (Pairwise-Disjoint-supp-ConnectedComponent G) x y hxy))
+            ∙ Finset.sum_congr refl λ x _. sym (Set.ncard-eq-to_finset-card' (S x) ⦃fts = F x⦄) in
+          let P = Iff.symm (Finset.Odd-sum_iff_Odd-card-Odd λ x. Set.ncard (S x)) in
+          let E1 =
+            sym (ap Set.ncard (Finset.coe-filter-univ λ x. Oddᵖ (Set.ncard (S x))))
+            ∙ Set.ncard-coe-Finset _ in
+          subst (λ m. Odd m ↔ Odd (Nat.card V)) (sym E1)
+            (subst (λ m. Odd (♯ Finset.filter (λ x. Oddᵖ (Set.ncard (S x))) Finset.univ) ↔ Odd m)
+              (sym E2) P)
 
-  pub mod IsEdgeReachable where
-    pub two {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V}
-        → IsEdgeReachable G (# 2) u v ↔ ((e : Sym2 V) → Reachable (delete_edges G ｛ e ｝ˢ) u v)
-    two =
-        rw (← one-add-one-eq-two)
-          (Iff.trans (add-one (one-ne-zero ⦃h = NeZero.char_zero_one⦄)) (Π_congr λ e. one))
-
-  pub mod IsEdgeConnected where
-    -- A graph is 2-edge-connected iff it has no bridge.
-    pub two {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V}
-        → IsEdgeConnected G (# 2) ↔ ((e : Sym2 V) → Preconnected (delete_edges G ｛ e ｝ˢ))
-    two =
-        rw (← one-add-one-eq-two)
-          (Iff.trans (add-one (one-ne-zero ⦃h = NeZero.char_zero_one⦄)) (Π_congr λ e. one))
-
-  pub exists_Adj-IsEdgeReachable-two {ℓ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (hne : u ≢ v)
-      (h : IsEdgeReachable G (# 2) u v)
-      → ∃ λ (w : V). SimpleGraph-Adj G u w × IsEdgeReachable G (# 2) u w
-  unfolding ENat Order.succ WithTop.some
-  exists_Adj-IsEdgeReachable-two {u} hne h =
-      obtain (Reachable.exists_IsPath (IsEdgeReachable.reachable (OfNat.of_nat-ne-zero 2) h))
-        λ w hw.
-          let t = Walk.Adj-snd {p = w} (Walk.not-Nil_of_ne hne) in
-          let f = s⟨ u ， Walk.snd w ⟩ in
-          ∣ (Walk.snd w, (t,
-            IsEdgeReachable.fold λ s hs.
-              by_em (s ≡ ｛ f ｝ˢ)
-                (λ e. rw e (
-                  Reachable.trans (IsEdgeReachable.unfold h ｛ f ｝ˢ (rw e at hs)) (
-                    Reachable.symm (Walk.reachable (
-                      Walk.to_delete_edge f (Walk.tail w) λ hh.
-                        simp (↔-false (OfNat.of_nat-ne-zero 2)) at (
-                          (Walk.IsPath.get_vert-eq_start_iff_of_not-Nil hw
-                              (Walk.not-Nil_of_ne hne)).0
-                            (sym (
-                              rw (Walk.get_vert-tail w) at (
-                                Walk.IsPath.eq-snd_of_mem-edges {w = u} (Walk.IsPath.tail hw)
-                                  (rw (← Sym2.eq-swap) hh))))))))))
-                λ n. Walk.reachable (
-                  Walk.cons
-                    (delete_edges-Adj.1 (t,
-                      Contrapose.contrapose₄
-                        (λ m.
-                          (Set.Subsingleton.iff_singleton m).0
-                            (Set.encard-le-one_iff_Subsingleton.0 (Order.le_of_lt-succ hs)))
-                        n))
-                    Walk.nil))) ∣₁
-
-  pub mod IsEdgeReachable where
-    pub top_iff_forall_Finite {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V}
-        → IsEdgeReachable G ⊤ u v
-          ↔ ((s : Set (Sym2 V)) → Set.Finite s → Reachable (delete_edges G s) u v)
-    top_iff_forall_Finite = (λ h s hf. «unfold» h s (Set.encard-lt-top_iff.1 hf),
-        λ h. fold λ s hl. h s (Set.encard-lt-top_iff.0 hl))
-
-  pub mod IsEdgeConnected where
-    pub top_iff_forall_Finite {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V}
-        → IsEdgeConnected G ⊤
-          ↔ ((s : Set (Sym2 V)) → Set.Finite s → Preconnected (delete_edges G s))
-    top_iff_forall_Finite = (λ h s hf. iff.0 h s (Set.encard-lt-top_iff.1 hf),
-        λ h. iff.1 λ s hl. h s (Set.encard-lt-top_iff.0 hl))
-
-  pub mod IsEdgeReachable where
-    pub top_iff_forall_nat {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V}
-        → IsEdgeReachable G ⊤ u v ↔ ((n : ℕ) → IsEdgeReachable G (ℕ↑ n) u v)
-    top_iff_forall_nat = (λ h _. anti le-top h,
-        λ h. fold λ s hlt. «unfold» (h (Set.ncard s + 1)) s (
-          rw (← Set.Finite.cast-ncard-eq (Set.encard-lt-top_iff.0 hlt))
-            (Nat.cast-lt.1 (g (Set.ncard s)))))
+    pub ncard-odd_components_mono : {G' : SimpleGraph V} (h : G ≤ G')
+        → Set.ncard (odd_components G') ≤ Set.ncard (odd_components G)
+    unfolding Cardinal.to_nat DFunLike.coe ENat.card ENat.to_nat_hom MonoidWithZeroHom.comp Nat.card
+        RingHomClass.to_ring_hom Set Set.Nonemptyᵖ Set.encard Set.ncard ◌∈ᵖ◌ ◌≤ᵖ◌
+    ncard-odd_components_mono {G'} h =
+        Nat.card-le-card_of_Injective (λ c. (ch c, Exists.choose_spec (aux c.0 c.1) ⬝₀))
+          (Injective.fold λ c d e. Injective.unfold Subtype.val-Injective c d (
+            ConnectedComponent.eq_of_common_vertex
+              (mem c d (ap (λ (k : ↥ (odd_components G)). k.0) e)) (mem d d refl)))
       where
-        g : (n : ℕ) → n < n + 1
-        g n = omega nat_arith
+        aux : (c : ConnectedComponent G')
+            → Odd (Set.ncard (ConnectedComponent.supp c))
+            → Set.Nonempty (
+                set_of λ (d : ConnectedComponent G).
+                  Oddᵖ (Set.ncard (ConnectedComponent.supp d))
+                  ∧ᵖ ConnectedComponent.supp d ⊆ᵖ ConnectedComponent.supp c)
+        aux c hc = Set.Nonempty.of_ncard-ne-zero λ h'.
+            Nat.not-Odd-zero
+              (rw (← h') ((ConnectedComponent.Odd-odd_components-ncard-subset-supp _ h c).1 hc))
 
-  pub mod IsEdgeConnected where
-    pub top_iff_forall_nat {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V}
-        → IsEdgeConnected G ⊤ ↔ ((n : ℕ) → IsEdgeConnected G (ℕ↑ n))
-    top_iff_forall_nat =
-        (λ h n. fold λ u' v. IsEdgeReachable.top_iff_forall_nat.0 («unfold» h u' v) n,
-          λ h. fold λ u' v. IsEdgeReachable.top_iff_forall_nat.1 λ n. «unfold» (h n) u' v)
+        ch : ↥ (odd_components G') → ConnectedComponent G
+        ch c = Exists.choose (aux c.0 c.1)
 
-  pub mod Walk where
-    pub mod IsTrail where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u : V} where
-        -- ### 2-reachability
-        --
-        -- In this section, we prove results about 2-connected components of a graph, but without
-        -- naming them.
+        mem : (c d : ↥ (odd_components G'))
+            → ch c ≡ ch d
+            → Set.Nonempty.some (ConnectedComponent.Nonempty-supp (ch d))
+              ∈ ConnectedComponent.supp c.0
+        mem c d e = Set.Subset.unfold (Exists.choose_spec (aux c.0 c.1) ⬝₁) _ (
+            subst
+              (λ k.
+                Set.Nonempty.some (ConnectedComponent.Nonempty-supp (ch d))
+                ∈ ConnectedComponent.supp k)
+              (sym e) (Set.Nonempty.some-mem (ConnectedComponent.Nonempty-supp (ch d))))
 
-        IsEdgeReachable-two_of_IsEdgeReachable-two_aux :
-            {v x : V} {w : Walk G u v} (hw : Walk-IsTrail w) (huv : IsEdgeReachable G (# 2) u v)
-            (huy : x ∈ support w)
-            → IsEdgeReachable G (# 2) u x
-        IsEdgeReachable-two_of_IsEdgeReachable-two_aux {x} {w} hw huv huy =
-            let instance d = classical_eq {α = V} in
-            IsEdgeReachable.two.1 λ e. suppose_not λ n.
-              List.Disjoint.unfold (Disjoint-edges-take_until-drop_until hw huy) e
-                (mem-edges_of_not-Reachable-delete_edges (take_until w x huy) n)
-                (List.mem-reverse.0 (
-                  rw edges-reverse at (
-                    mem-edges_of_not-Reachable-delete_edges (reverse (drop_until w x huy))
-                      λ r. n (Reachable.trans (IsEdgeReachable.two.0 huv e) r))))
-
-        -- Vertices of a trail with 2-edge reachable endpoints are 2-edge reachable.
-        pub IsEdgeReachable-two_of_IsEdgeReachable-two :
-            {v x y : V} {w : Walk G u v} (hw : Walk-IsTrail w) (huv : IsEdgeReachable G (# 2) u v)
-            (hx : x ∈ support w) (hy : y ∈ support w)
-            → IsEdgeReachable G (# 2) x y
-        IsEdgeReachable-two_of_IsEdgeReachable-two hw huv hx hy =
-            IsEdgeReachable.trans
-              (IsEdgeReachable.symm (IsEdgeReachable-two_of_IsEdgeReachable-two_aux hw huv hx))
-              (IsEdgeReachable-two_of_IsEdgeReachable-two_aux hw huv hy)
-
-        -- Vertices of a closed trail are 2-edge reachable.
-        pub IsEdgeReachable-two :
-            {x y : V} {w : Walk G u u} (hw : Walk-IsTrail w) (hx : x ∈ support w)
-            (hy : y ∈ support w)
-            → IsEdgeReachable G (# 2) x y
-        IsEdgeReachable-two hw hx hy =
-            IsEdgeReachable-two_of_IsEdgeReachable-two hw IsEdgeReachable.rfl hx hy
-
--- ── rulesets
-pub ruleset simps = (SimpleGraph.IsEdgeReachable.one, SimpleGraph.IsEdgeReachable.rfl,
-    SimpleGraph.IsEdgeConnected.one, SimpleGraph.IsEdgeReachable.zero,
-    SimpleGraph.IsEdgeConnected.zero)
-
-pub ruleset gcongr = (SimpleGraph.IsEdgeReachable.anti, SimpleGraph.IsEdgeReachable.mono)
+pub from SimpleGraph.Reachable use decidable_rel as SimpleGraph-Reachable-decidable_rel
+pub from SimpleGraph.ConnectedComponent use fintype as SimpleGraph-ConnectedComponent-fintype
+pub from SimpleGraph.Preconnected use decidable as SimpleGraph-Preconnected-decidable
+pub from SimpleGraph.Connected use decidable as SimpleGraph-Connected-decidable
+pub from SimpleGraph use decidable_mem_supp as SimpleGraph-decidable_mem_supp

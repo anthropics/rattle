@@ -1,140 +1,82 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! antt-core as a program, on core texts and on checked files that are written here from core text. These tests use no elaborator; tests/with_elab holds the program to it.
+//! The shape that four faults of the cache share: sound files of two states of one project, over which a false statement passed.
 
-#[path = "../../src/built_in.rs"]
-#[expect(dead_code)]
-mod built_in;
-#[path = "../common/mod.rs"]
-mod common;
-mod forged;
-mod honest;
-mod literals;
-mod mixed;
-mod shown;
+use super::*;
 
-use antt_terms::globals::ItemRef;
-use antt_terms::native::NativeRegistry;
-use antt_terms::trust::TrustedAdmission;
-use antt_terms::{Globals, StackBudget};
-use antt_text::binary::{NodeLists, Source, encode_with};
-use antt_text::door::client::Client;
-use antt_text::{Item, Pool, Session};
-use common::*;
+const BASE: &str = r#"data "l.Base.N" : Type 0 where
+  "l.Base.z" : "l.Base.N"
+  "l.Base.s" : "l.Base.N" → "l.Base.N"
 
-/// What a body holds after its items. The program reads none of it, and the digest leaves out what the module shows.
-const DIRECTORY: &[u8] = b"dd";
-const SHOWS: &[u8] = b"sss";
-const READS: &[u8] = b"rrrr";
+"l.Base.IsZ" : "l.Base.N" → Type 0
+"l.Base.IsZ" = elim "l.Base.N" {1} (λ n. Type 0) {} (λ n h. "Prim.⊥")
 
-#[derive(Clone, Copy, PartialEq)]
-enum Written {
-    Alone,
-    OverTheBuiltIn,
-    /// as in a part
-    WithNoBodies,
-}
+"l.Base.NotZ" : "l.Base.N" → Type 0
+"l.Base.NotZ" = elim "l.Base.N" {1} (λ n. Type 0) "Prim.⊥" (λ n h. {})
 
-fn session(how: Written, stack: StackBudget) -> Globals {
-    let natives = NativeRegistry::new(antt_native::ALL).select("nat,char,string");
-    let g = Globals::on(stack).with_natives(natives.expect("they are there"));
-    let judge = Client::of(Box::new(antt_core::Far(antt_judge::Kernel::open())));
-    let g = g.before(TrustedAdmission::granted_by_the_user(), judge);
-    let mut g = Session::with_globals(g).into_globals();
-    if how == Written::OverTheBuiltIn {
-        built_in::load(&mut g, &Pool::new(0)).expect("it is checked");
-    }
-    g
-}
+"l.Base.apart" : (n : "l.Base.N") → "l.Base.IsZ" n → "l.Base.NotZ" n → "Prim.⊥"
+"l.Base.apart" = elim "l.Base.N" {0} (λ n. "l.Base.IsZ" n → "l.Base.NotZ" n → "Prim.⊥") (λ p q. q) (λ n h p q. p)
+"#;
 
-/// A checked file for each module: its name, a core text over those before it, whose items are taken on trust, and more lines for its head.
-fn written(modules: &[[&str; 3]], how: Written) -> Vec<Vec<u8>> {
-    let modules = Vec::from_iter(modules.iter().map(|it| it.map(String::from)));
-    antt_terms::with_large_stack(move |stack| {
-        let mut g = session(how, stack);
-        Vec::from_iter(modules.iter().map(|[module, text, lines]| {
-            let mut s = Session::on_globals(&mut g);
-            let grant = TrustedAdmission::granted_by_the_user();
-            s.load_trusted(text, grant).expect("it is read");
-            let items = Vec::from_iter(s.items().iter().map(|it| match *it {
-                Item::Def(d) => ItemRef::Def(d),
-                Item::Data(d) => ItemRef::Data(d),
-                Item::Record(r) => ItemRef::Record(r),
-            }));
-            let left_out = items.iter().filter_map(|it| match *it {
-                ItemRef::Def(d) if how == Written::WithNoBodies => Some((d, Vec::new())),
-                _ => None,
-            });
-            let lists = NodeLists::leaving_out(std::sync::Arc::new(left_out.collect()));
-            let from = Source::of(s.globals());
-            let body = encode_with(&lists, from, &items, &|x| s.data_sig(x).cloned());
-            sealed(module, items.len(), &body.expect("it is written"), lines)
-        }))
-    })
-}
+const MID: &str = r#""l.Mid.again" : "l.Base.IsZ" "l.Low.x"
+"l.Mid.again" = "l.Lemma.it"
+"#;
 
-/// The file of `module` with these items. `lines` may say `holes`, `part` or `reads incomplete`.
-fn sealed(module: &str, count: usize, items: &[u8], lines: &str) -> Vec<u8> {
-    let unless = |word, line: &'static str| if lines.contains(word) { "" } else { line };
-    let (holes, directory) = (
-        unless("holes", "--@ holes []\n"),
-        unless("part", "--@ directory 2\n"),
+const BAD: &str = r#""l.Top.bad" : "Prim.⊥"
+"l.Top.bad" = "l.Base.apart" "l.Low.x" "l.Lemma.it" record {}
+
+"l.Top.worse" : "Prim.⊥"
+"l.Top.worse" = "l.Base.apart" "l.Low.x" "l.Mid.again" record {}
+"#;
+
+/// The files of the state in which `x` is `z` and the lemma is proved, and of that in which `x` is `s z`, the lemma is an axiom and `bad` follows.
+fn two_states(dir: &Scratch) -> [String; 2] {
+    let state = |tag: &str, x: &str, lemma: &str, top: &str| {
+        let low = format!("\"l.Low.x\" : \"l.Base.N\"\n\"l.Low.x\" = {x}\n");
+        let all = [
+            ["l.Base", BASE, ""],
+            ["l.Low", &low, ""],
+            ["l.Lemma", lemma, ""],
+            ["l.Mid", MID, ""],
+            ["l.Top", top, ""],
+        ];
+        dir.checked(tag, &all)
+    };
+    let stated = "\"l.Lemma.it\" : \"l.Base.IsZ\" \"l.Low.x\"\n";
+    let (proved, assumed) = (
+        format!("{stated}\"l.Lemma.it\" = record {{}}\n"),
+        format!("axiom {stated}"),
     );
-    let reads = unless("reads", "--@ reads complete 1 4\n");
-    let if_stated = |line: &str, bytes| if line.is_empty() { &[][..] } else { bytes };
-    let sections = [
-        if_stated(directory, DIRECTORY),
-        SHOWS,
-        if_stated(reads, READS),
-    ];
-    let body = [items, &sections.concat()].concat();
-    let head = format!(
-        "--@ antt-checked {}\n--@ module {module}\n{lines}{holes}--@ shows 3\n{reads}--@ items {count}\n{directory}--@ digest -\n--@ body {}\n",
-        built_in::FORMAT,
-        body.len()
-    );
-    resealed(&[head.as_bytes(), &body].concat())
+    [
+        state("old", "\"l.Base.z\"", &proved, ""),
+        state("new", "\"l.Base.s\" \"l.Base.z\"", &assumed, BAD),
+    ]
 }
 
-fn place(of: &str, bytes: &[u8]) -> Option<usize> {
-    bytes.windows(of.len()).rposition(|it| it == of.as_bytes())
-}
-
-/// A file of [`sealed`] with its digest made anew.
-fn resealed(bytes: &[u8]) -> Vec<u8> {
-    let (head, rest) = bytes.split_at(place("--@ digest ", bytes).expect("it has one"));
-    let rest = &rest[place("\n--@ body ", rest).expect("it has one") + 1..];
-    let reads = place("--@ reads complete", head).map_or(0, |_| READS.len());
-    let (before, reads) = rest.split_at(rest.len() - reads);
-    let mut sum = antt_text::checksum::Xxh64::new();
-    for it in [head, &before[..before.len() - SHOWS.len()], reads] {
-        sum.update(it);
-    }
-    let digest = format!("--@ digest xxh64:{:016x}\n", sum.finish());
-    [head, digest.as_bytes(), rest].concat()
-}
-
-impl Scratch {
-    /// The folder `into`, with a file `M.oantt` for each module `M` ([`written`]).
-    fn checked(&self, into: &str, modules: &[[&str; 3]]) -> String {
-        for (it, bytes) in modules
-            .iter()
-            .zip(written(modules, Written::OverTheBuiltIn))
-        {
-            self.put(&format!("{into}/{}.oantt", it[0]), bytes);
+#[test]
+fn files_of_two_states_do_not_prove_false() {
+    let dir = Scratch::new("mixed");
+    let [old, new] = two_states(&dir);
+    ends(&[&old], 0, &[]);
+    ends(&[&new], 1, &["does not name them: \"l.Lemma.it\""]);
+    let lay = |folder: &str, files: &[(&str, &String)]| {
+        for (m, state) in files {
+            let bytes = std::fs::read(format!("{state}/l.{m}.oantt")).expect("it is there");
+            dir.put(&format!("{folder}/l.{m}.oantt"), bytes);
         }
-        self.at(into)
+        dir.at(folder)
+    };
+    let refused = |inputs: &[&str]| {
+        let args = [&["--show", "l.Top.bad"], inputs].concat();
+        ends(&args, 1, &["l.Lemma.oantt", "of `l.Lemma.it"]);
+        assert!(!core(&args).1.contains("l.Top.bad\" :"));
+    };
+    let (base, low, top) = (("Base", &new), ("Low", &new), ("Top", &new));
+    for (folder, mid) in [("one-step", &new), ("two-steps", &old)] {
+        let files = [base, low, ("Lemma", &old), ("Mid", mid), top];
+        refused(&[&lay(folder, &files)]);
     }
-}
-
-/// An `ar` archive of these members.
-fn archive(members: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut all = b"!<arch>\n".to_vec();
-    for (name, bytes) in members {
-        all.extend(format!("{name:<48}{:<10}`\n", bytes.len()).bytes());
-        all.extend(*bytes);
-        all.extend(b"\n".iter().take(bytes.len() % 2));
-    }
-    all
+    let above = [("Lemma", &old), ("Mid", &old), top];
+    refused(&[&lay("below", &[base, low]), &lay("above", &above)]);
 }

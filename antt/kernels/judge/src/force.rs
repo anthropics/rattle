@@ -1,626 +1,418 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Head forms: forcing what waits, one step of unfolding, and the eliminator's rule at constructors.
+//! The table of items, which all doors share. An item's id here is its place in the table; `outer` is the wire's.
 
-use crate::data::ConInfo;
-use crate::eval::{Args, Mode, Next, done, go};
-use crate::globals::{ConId, DataId};
-use crate::limit::Limit;
-use crate::machine::Machine;
-use crate::shape::APPLIES;
-use crate::term::{Name, Node, Tm};
-use crate::value::*;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use crate::hash::Map;
+use crate::raw::Apart;
+use crate::term::{Level, SYM, Terms, Tm, ids};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicUsize};
+use std::sync::{Mutex, OnceLock};
 
-/// An eliminator's parameters, motives and methods: a text in its environment, or values.
-#[derive(Clone, Copy)]
-enum Shared<'h> {
-    Text(Env, &'h [Tm]),
-    Values(Run<'h>),
+ids!(
+    ItemId,
+    DefId,
+    DataId,
+    RecId,
+    SymId,
+    /// Below 2²⁴.
+    ConId
+);
+
+const MAX_CONS: usize = 1 << 24;
+pub(crate) const MAX_ROWS: usize = 1 << 26;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Body {
+    Defined(Tm),
+    Axiom,
+    /// the declared type is to be `Sub A φ u`
+    Sealed,
+    /// it may come later: [`Globals::given`]
+    Late,
 }
 
-/// How many hypotheses are carried out one inside the other, before it is known that they are needed.
-const UNROLLED: u32 = 1 << 17;
-/// And how much work that may take at first.
-const TRIAL: u64 = 1 << 13;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Given {
+    Not,
+    /// an axiom from now on
+    Never,
+    Body(Tm),
+}
 
-impl<'h> Machine<'h> {
-    /// The head form. A literal stays as it is: `peel` takes a constructor off it.
-    #[inline(always)]
-    pub fn force(&mut self, v: Val) -> Val {
-        if !v.waits() {
-            return v;
-        }
-        let known = self.cell(v);
-        if known != Val::NONE && !known.waits() {
-            return known;
-        }
-        let form = self.execute(v);
-        assert!(!form.waits());
-        form
-    }
+pub struct Def {
+    pub levels: u32,
+    pub ty: Tm,
+    pub body: Body,
+    /// the higher unfolds first; the high half, then the low
+    pub rank: [u64; 2],
+    /// of a late body
+    pub gift: Option<Box<Gift>>,
+    /// 0, or one more than the number of the native operation that is bound to it (native.rs)
+    pub native: AtomicU8,
+    /// of a sealed constant: [`Def::face`]
+    pub face: AtomicU32,
+    /// what shape.rs has found of the body; 0 until then
+    pub shape: std::sync::atomic::AtomicU64,
+}
 
-    /// The head form of a term's value.
-    pub(crate) fn head(&mut self, env: Env, t: Tm) -> Val {
-        self.meter.probe();
-        let mark = self.sp;
-        let v = self.run(env, t, Mode::Eager);
-        self.sp = mark;
-        self.force(v)
-    }
+#[derive(Default)]
+pub struct Gift {
+    /// 0, 1 for never, or the term
+    pub body: AtomicU32,
+    /// `Globals::epoch` as it stood when that was given
+    pub at: AtomicU32,
+    /// the items that the term mentions
+    pub mentions: OnceLock<Mentions>,
+    /// it is of kind 5, and its type was checked
+    pub checked: bool,
+    /// of a type `A` or `[φ] → … → A`: A was found to be a type where nothing is assumed, under these limits, at this cost and
+    /// with these reads
+    pub stated: Option<([u64; 2], (u64, u64), crate::reads::Noted)>,
+}
 
-    /// What waits, taken further: by one unfolding if `mode` is `Folded`.
-    #[inline(always)]
-    pub(crate) fn compute(&mut self, v: Val, mode: Mode) -> Next {
-        match self.kind(v) {
-            Kind::Call => self.unfold(v, mode),
-            Kind::Op => self.operate(v, mode),
-            Kind::Thunk => {
-                let (env, t) = self.enter(v);
-                go(env, t)
-            }
-            Kind::Moved | Kind::Coe | Kind::HCom | Kind::TCoe => done(self.force_cube(v)),
-            Kind::Put => {
-                self.meter.probe();
-                self.tick();
-                let (on, parts) = (self.part(v, 0), self.parts(v));
-                let on = if mode == Mode::Folded {
-                    self.open(on)
-                } else {
-                    self.force(on)
-                };
-                match self.aux(v).checked_sub(1) {
-                    Some(label) => done(self.proj(on, Name(label))),
-                    None => self.apply_now(on, Args::Values(parts.from(1)), mode),
-                }
-            }
-            _ => {
-                self.meter.probe();
-                self.tick();
-                let on = self.part(v, 0);
-                let on = match mode {
-                    Mode::Folded if on.waits() => self.step(on),
-                    _ => self.force(on),
-                };
-                self.replay_next(v, on, mode)
-            }
-        }
-    }
+pub struct Symbol {
+    pub bound: Tm,
+    pub rank: [u64; 2],
+    pub derived: OnceLock<Box<crate::held::SymbolInfo>>,
+}
 
-    /// The value that a thunk stands for, folded; any other value as it is.
-    #[inline(always)]
-    pub fn open(&mut self, v: Val) -> Val {
-        if v.tag() == Tag::Cell {
-            self.open_cell(v)
-        } else {
-            v
-        }
-    }
+pub type Tele = Box<[Tm]>;
 
-    fn open_cell(&mut self, mut v: Val) -> Val {
-        self.meter.probe();
-        let (mark, first) = (self.sp, self.pending.len());
-        while v.tag() == Tag::Cell && matches!(self.kind(v), Kind::Thunk | Kind::Moved | Kind::Put)
-        {
-            let known = self.cell(v);
-            if known != Val::NONE && known.tag() != Tag::Cell {
-                v = known;
-                break;
-            }
-            self.pending.push(v);
-            v = if known == Val::NONE {
-                let next = self.compute(v, Mode::Folded);
-                self.finish(next, Mode::Folded)
-            } else {
-                self.meter.tick(u64::from(self.pending.len() > first + 16));
-                known
-            };
-            self.sp = mark;
-        }
-        (first..self.pending.len()).for_each(|k| self.set_cell(self.pending[k], v));
-        self.pending.truncate(first);
-        v
-    }
+pub struct Record {
+    pub levels: u32,
+    pub universe: Level,
+    pub params: Tele,
+    pub labels: crate::term::Labels,
+    /// under the parameters and the earlier fields
+    pub fields: Tele,
+    pub derived: OnceLock<crate::data::RecordInfo>,
+}
 
-    /// What an evaluation gives, if it takes no more than so much work. What was finished on the way stays in its cells.
-    pub(crate) fn trial<T>(&mut self, work: u64, what: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let before = (self.sp, self.unrolling, self.r, self.conv.grounding);
-        let (cells, trial) = (self.pending.len(), self.meter.set_aside(work));
-        let forms = catch_unwind(AssertUnwindSafe(|| what(self)));
-        let cut = self.meter.take_back(trial);
-        let ends_it = |limit: &Limit| cut && *limit == Limit::Steps;
-        match forms {
-            Err(payload) if !payload.downcast_ref().is_some_and(ends_it) => resume_unwind(payload),
-            Err(_) => {
-                (self.sp, self.unrolling, self.r, self.conv.grounding) = before;
-                self.pending.truncate(cells);
-                None
-            }
-            Ok(value) => Some(value),
-        }
-    }
-
-    /// A cell that stands for a value which no one has asked for yet.
-    pub(crate) fn is_put_off(&self, cell: Val) -> bool {
-        matches!(self.kind(cell), Kind::Thunk | Kind::Put) && self.cell(cell) == Val::NONE
-    }
-
-    /// What a thunk's text gives, which may be put off in its turn; any other value opened.
-    pub(crate) fn uncover(&mut self, v: Val) -> Val {
-        if v.tag() != Tag::Cell || self.kind(v) != Kind::Thunk {
-            return self.open(v);
-        }
-        if self.cell(v) == Val::NONE {
-            let mark = self.sp;
-            let (env, t) = self.enter(v);
-            let value = self.eval(env, t);
-            self.sp = mark;
-            self.set_cell(v, value);
-        }
-        self.cell(v)
-    }
-
-    /// One step toward the head form of a value that waits.
-    pub fn step(&mut self, v: Val) -> Val {
-        self.meter.probe();
-        match self.kind(v) {
-            Kind::Thunk | Kind::Moved | Kind::Put => return self.open(v),
-            Kind::Coe | Kind::HCom | Kind::TCoe => {
-                if self.cell(v) == Val::NONE {
-                    let mark = self.sp;
-                    let next = self.force_cube(v);
-                    self.sp = mark;
-                    self.set_cell(v, next);
-                }
-                return self.cell(v);
-            }
-            _ => {}
-        }
-        if self.stepped(v).get() != Val::NONE.0 {
-            return Val(self.stepped(v).get());
-        }
-        let mark = self.sp;
-        let next = self.compute(v, Mode::Folded);
-        let next = self.finish(next, Mode::Folded);
-        self.sp = mark;
-        kept(v.flags(), next);
-        #[cfg(antt_lower_at_once)]
-        self.audit(v, crate::held::Held::NONE, next);
-        self.stepped(v).set(next.0);
-        next
-    }
-
-    /// The elimination `frame`, made on `on` in place of its part 0.
-    pub fn replay(&mut self, frame: Val, on: Val) -> Val {
-        let mark = self.sp;
-        let next = self.replay_next(frame, on, Mode::Folded);
-        let v = self.finish(next, Mode::Folded);
-        self.sp = mark;
-        v
-    }
-
-    #[inline(always)]
-    fn replay_next(&mut self, frame: Val, on: Val, mode: Mode) -> Next {
-        let (header, parts) = (self.header(frame), self.parts(frame));
-        match header.kind() {
-            Kind::App => self.apply(on, Args::Values(parts.from(1)), mode),
-            Kind::Proj => done(self.proj(on, Name(header.aux()))),
-            Kind::Elim => self.elim_on(
-                header.aux(),
-                parts.get(1),
-                parts.from(2),
-                on,
-                Args::NONE,
-                mode,
-            ),
-            _ => done(self.replay_cube(frame, on)),
-        }
-    }
-
-    pub fn con(&mut self, c: ConId, fields: Run<'h>) -> Val {
-        if let Some(numeral) = self.fold(c, fields) {
-            return numeral;
-        }
-        match fields.is_empty() {
-            true => Val::con0(c.0),
-            false => self.mk(Kind::Con, c.0, fields.iter()),
-        }
-    }
-
-    /// The constructor and the fields of a head form, a literal too.
-    #[inline(always)]
-    pub fn as_con(&mut self, v: Val) -> Option<(ConId, Run<'h>)> {
-        match v.tag() {
-            Tag::Con0 => Some((ConId(v.payload() as u32), Run::EMPTY)),
-            Tag::Con => Some((ConId(self.aux(v)), self.parts(v))),
-            Tag::Nat | Tag::Lit | Tag::Imm => Some(self.peel(v)),
-            _ => None,
-        }
-    }
-
-    /// The declaration and levels of a `Cases` or an `ElimPart`, and its arguments as an `ElimPart` of this sort.
-    pub fn elim_part(&mut self, cases: Val, sort: Option<u32>) -> Val {
-        let mark = self.sp;
-        let part = if self.kind(cases) == Kind::Cases {
-            let (env, t) = self.enter(cases);
-            let Node::App(e, shared) = self.terms.node(t) else {
-                unreachable!()
-            };
-            let e = self.eval(env, e);
-            let next = self.apply(e, Args::Terms(env, shared), Mode::Folded);
-            self.finish(next, Mode::Folded)
-        } else {
-            cases
-        };
-        self.sp = mark;
-        let (parts, Some(sort)) = (self.parts(part), sort) else {
-            return part;
-        };
-        let front = [parts.get(0), Val::nat(sort.into())];
-        let all = front.into_iter().chain(parts.from(2).iter());
-        self.make(
-            Kind::ElimPart,
-            Tag::Lam,
-            self.aux(part),
-            part.flags() & SYM,
-            all,
-        )
-    }
-
-    /// The eliminator of this sort at all its arguments.
-    pub fn elim(&mut self, sort: u32, cases: Val, indices: Run<'h>, on: Val) -> Val {
-        let mark = self.sp;
-        let next = self.elim_on(sort, cases, indices, on, Args::NONE, Mode::Folded);
-        let v = self.finish(next, Mode::Folded);
-        self.sp = mark;
-        v
-    }
-
-    pub(crate) fn elim_on(
-        &mut self,
+pub enum Field {
+    /// its type, under the parameters and the earlier external fields
+    Ext(Tm),
+    /// under those, and the earlier domains
+    Rec {
+        doms: Tele,
         sort: u32,
-        cases: Val,
-        indices: Run<'h>,
-        on: Val,
-        rest: Args<'h>,
-        mode: Mode,
-    ) -> Next {
-        let on = self.open(on);
-        let Some((c, fields)) = self.as_con(on) else {
-            let v = match on.neutral() {
-                true => self.mk_frame(
-                    Kind::Elim,
-                    sort,
-                    on,
-                    [cases].into_iter().chain(indices.iter()),
-                ),
-                false => self.elim_cube(sort, cases, indices, on),
-            };
-            return self.apply(v, rest, mode);
-        };
-        if self.kind(cases) == Kind::Cases {
-            let (env, t) = self.enter(cases);
-            let (_, shared) = self.terms.app(t).expect("cases");
-            return self.iota(Shared::Text(env, shared), t, cases, c, fields, rest, mode);
-        }
-        self.iota(
-            Shared::Values(self.parts(cases).from(2)),
-            Tm(0),
-            cases,
-            c,
-            fields,
-            rest,
-            mode,
-        )
+        indices: Tele,
+    },
+}
+
+pub struct Con {
+    pub fields: Box<[Field]>,
+    pub sort: u32,
+    /// under the parameters and the external fields
+    pub indices: Tele,
+    pub dims: u32,
+    /// [face, term], under the parameters, all fields and the dimensions
+    pub boundary: Box<[[Tm; 2]]>,
+}
+
+pub struct Sort {
+    pub indices: Tele,
+}
+
+pub struct Data {
+    pub levels: u32,
+    pub universe: Level,
+    pub params: Tele,
+    pub sorts: Box<[Sort]>,
+    pub cons: Box<[Con]>,
+    /// constructor k is `ConId(first_con.0 + k)`
+    pub first_con: ConId,
+    pub derived: OnceLock<crate::data::DataInfo>,
+}
+
+impl Data {
+    pub fn info(&self) -> &crate::data::DataInfo {
+        self.derived.get().expect("an installed declaration")
+    }
+}
+
+pub enum Decl {
+    Def(Def),
+    Symbol(Symbol),
+    Record(Box<Record>),
+    Data(Box<Data>),
+}
+
+/// How many the type has, then those, then the others, each in order; nothing at all if there are none. Of a
+/// definition they leave out the definitions, which can be read off its terms, unless the count has the mark `WHOLE`.
+pub struct Mentions(Box<[u32]>);
+
+impl Mentions {
+    const WHOLE: u32 = 1 << 31;
+
+    pub fn new(own: &[u32], all: &[u32], whole: bool) -> Mentions {
+        let more = all.iter().filter(|it| own.binary_search(it).is_err());
+        let count = (whole || own.len() + all.len() > 0).then_some(own.len() as u32);
+        let count = count.map(|n| n | (u32::from(whole) * Self::WHOLE));
+        Mentions(count.iter().chain(own).chain(more).copied().collect())
     }
 
-    /// Is it a numeral, or a short run of constructors of one field that is seen to end?
-    pub(crate) fn ends(&self, on: Val) -> bool {
-        let below =
-            |&v: &Val| (v.tag() == Tag::Con && self.header(v).len() == 1).then(|| self.part(v, 0));
-        let last = std::iter::successors(Some(on), below).take(64).last();
-        last.is_some_and(|v| matches!(v.tag(), Tag::Nat | Tag::Con0))
-    }
-
-    /// If `x` is a hypothesis whose field's constructor recurs: the application, with its arguments as code makes them.
-    pub(crate) fn next_step(&mut self, env: Env, x: u32, args: &'h [Tm]) -> Option<Val> {
-        let (cases, sort) = self.get(env, x).as_unmade()?;
-        let on = self.force(self.get(env, x + 1));
-        if !self.recurs_at(on) {
-            return None;
-        }
-        let (t, lv) = (Tm(self.aux(cases)), Lenv::of(self.part(cases, 0)));
-        let strict = match self
-            .ends(on)
-            .then(|| self.strict_in_cases(t, lv, args.len()).0)
-        {
-            Some(APPLIES) => self.forced_by_held(cases, args.len()),
-            found => found.unwrap_or(0),
-        };
-        let from = self.sp;
-        for (k, &arg) in (0..).zip(args) {
-            let v = match strict.unbounded_shr(k) & 1 {
-                1 => self.head(env, arg),
-                _ => self.tried(env, arg),
-            };
-            self.push(v);
-        }
-        let hypothesis = self.mk_frame(Kind::Elim, sort, on, [cases]);
-        Some(self.mk_frame(Kind::App, 0, hypothesis, self.pushed(from).iter()))
-    }
-
-    fn tried(&mut self, env: Env, t: Tm) -> Val {
-        self.meter.probe();
-        let head = |m: &Self| Some((m.terms.var(m.terms.app(t)?.0)?, m.terms.app(t)?.1));
-        let Some((x, args, (cases, sort))) =
-            head(self).and_then(|(x, args)| Some((x, args, self.get(env, x).as_unmade()?)))
-        else {
-            return self.later(env, t);
-        };
-        let mark = self.sp;
-        self.frame(Lenv::NONE, [cases, self.get(env, x + 1)]);
-        for &arg in args {
-            let v = self.tried(env, arg);
-            self.push(v);
-        }
-        let v = self.try_unroll(sort, mark, true);
-        self.sp = mark;
-        v
-    }
-
-    /// Arguments of a recursion. One that applies a hypothesis would, as a thunk, be a new key at each call.
-    fn push_unrolled(&mut self, env: Env, ts: &'h [Tm]) {
-        for &t in ts {
-            let v = self.unrolled(env, t).unwrap_or_else(|| self.later(env, t));
-            self.push(v);
-        }
-    }
-
-    /// If `t` applies a hypothesis, and a trial is due and ends: its value, with calls folded.
-    pub(crate) fn unrolled(&mut self, env: Env, t: Tm) -> Option<Val> {
-        self.meter.probe();
-        let (f, args) = self.terms.app(t)?;
-        let x = self.terms.var(f)?;
-        let (cases, sort) = self.get(env, x).as_unmade()?;
-        if self.unrolling == UNROLLED {
-            return None;
-        }
-        self.meter.probe();
-        let mark = self.sp;
-        self.frame(Lenv::NONE, [cases, self.get(env, x + 1)]);
-        self.unrolling += 1;
-        self.push_unrolled(env, args);
-        self.unrolling -= 1;
-        Some(self.unroll(sort, mark))
-    }
-
-    /// The same of cases, field and arguments, which have been pushed from `mark` on, or else their application.
-    pub(crate) fn try_unroll(&mut self, sort: u32, mark: usize, due: bool) -> Val {
-        // trials take no more than four times the other work, and one that fails doubles the next
-        let (began, (spent, failed)) = (self.meter.spent(), self.unrolled);
-        let (work, all) = (TRIAL << failed.min(40), self.pushed(mark));
-        for (at, v) in (mark..).zip(all.iter()) {
-            let known = self.at_hand(v);
-            self.slot(at).set(known.unwrap_or(v).0);
-        }
-        let mut value = None;
-        if due && spent + work <= 4 * (began - spent + TRIAL) {
-            let outer = std::mem::take(&mut self.unrolling);
-            value = self.trial(work, |m| m.unroll(sort, mark));
-            self.unrolling = outer;
-            self.unrolled = (
-                spent + self.meter.spent() - began,
-                failed + u32::from(value.is_none()),
-            );
-        }
-        value.unwrap_or_else(|| {
-            let hypothesis = self.mk_frame(Kind::Elim, sort, all.get(1), [all.get(0)]);
-            self.mk_frame(Kind::App, 0, hypothesis, all.from(2).iter())
+    fn parts(&self) -> (&[u32], &[u32]) {
+        (self.0.split_first()).map_or((&[], &[]), |(&n, rest)| {
+            rest.split_at((n % Self::WHOLE) as usize)
         })
     }
 
-    fn unroll(&mut self, sort: u32, mark: usize) -> Val {
-        self.meter.probe();
-        self.unrolling += 1;
-        let (cases, rest) = (self.pushed(mark).get(0), self.pushed(mark + 2));
-        let on = self.force(self.pushed(mark).get(1));
-        self.slot(mark + 1).set(on.0);
-        let key = self.mk(Kind::Unrolled, 0, self.pushed(mark).iter());
-        if self.cell(key) == Val::NONE {
-            let rest = Args::Values(rest);
-            let next = self.elim_on(sort, cases, Run::EMPTY, on, rest, Mode::Unrolled);
-            let v = self.finish(next, Mode::Unrolled);
-            self.set_cell(key, v);
-        }
-        self.sp = mark;
-        self.unrolling -= 1;
-        self.cell(key)
+    pub fn whole(&self) -> bool {
+        self.0.first().is_some_and(|&n| n >= Self::WHOLE)
     }
 
-    /// `head` is an eliminator at its shared arguments.
-    pub(crate) fn elim_text(&mut self, env: Env, head: Tm, args: Args<'h>, mode: Mode) -> Next {
-        let (sort, indices, shared) = self.terms.cases(head).expect("cases");
-        let (inner, texts) = match args {
-            Args::Terms(inner, texts) if texts.len() > indices => (inner, texts),
-            _ => {
-                let cases = self.close(Kind::Cases, env, head);
-                return self.apply(cases, args, mode);
-            }
-        };
-        let on = match mode {
-            Mode::Folded | Mode::Unrolled => self.principal(inner, texts[indices]),
-            _ => self.head(inner, texts[indices]),
-        };
-        let (on, rest) = (self.open(on), args.split(indices + 1).1);
-        if matches!(on.tag(), Tag::Con0 | Tag::Con | Tag::Nat) {
-            let (c, fields) = self.as_con(on).expect("a constructor");
-            let here = self.on_top(env, head);
-            return self.iota(
-                Shared::Text(here, shared),
-                head,
-                Val::NONE,
-                c,
-                fields,
-                rest,
-                mode,
-            );
-        }
-        let cases = self.close(Kind::Cases, env, head);
-        let indices = self.values(args.split(indices).0);
-        self.elim_on(sort, cases, indices, on, rest, mode)
+    pub fn own(&self) -> &[u32] {
+        self.parts().0
     }
 
-    /// The method of constructor `c` at its fields and hypotheses. `cases` is `NONE` until it is made from `text`.
-    #[allow(clippy::too_many_arguments)]
-    fn iota(
-        &mut self,
-        shared: Shared<'h>,
-        text: Tm,
-        mut cases: Val,
-        c: ConId,
-        fields: Run<'h>,
-        rest: Args<'h>,
-        mode: Mode,
-    ) -> Next {
-        let row = self.con_row(c);
-        let owner = match shared {
-            Shared::Text(..) => self.owner(text),
-            Shared::Values(_) => DataId(self.aux(cases)),
-        };
-        assert!(row.data == owner, "a constructor of the declaration");
-        let takes = row.takes as usize;
-        self.meter.words(fields.len());
-        self.meter.many(takes - fields.len());
-        let info = || &self.g.data(row.data).info().cons[row.at as usize];
-        let text_of = match shared {
-            Shared::Text(env, shared) => Ok((env, shared[row.method as usize])),
-            Shared::Values(shared) => Err(shared.get(row.method as usize)),
-        };
-        let (env, f, lams, inner) = match text_of.map(|(env, f)| (env, f, self.terms.lams(f))) {
-            Ok((env, f, (lams, inner))) if lams as usize >= takes => (env, f, lams, inner),
-            other => {
-                let info = info();
-                let f = other.map_or_else(
-                    |f| f,
-                    |(env, f, _)| {
-                        if cases == Val::NONE && takes > fields.len() {
-                            cases = self.close(Kind::Cases, env, text);
-                        }
-                        self.eval(env, f)
-                    },
-                );
-                let from = self.sp;
-                self.push_fields(cases, row.data, info, fields);
-                let all = Args::Values(self.pushed(from));
-                if rest.len() == 0 {
-                    return self.apply(f, all, mode);
-                }
-                let next = self.apply(f, all, mode);
-                let f = self.finish(next, mode);
-                return self.apply(f, rest, mode);
-            }
-        };
-        // The method's λs take the fields in this frame. A hypothesis is made when it is used.
-        let mut left = lams - row.takes;
-        if takes == fields.len() {
-            fields.iter().for_each(|v| self.push(v));
-        } else {
-            let (mask, info) = (self.terms.mask(inner), row.plain.ok_or_else(info));
-            left = lams;
-            for (k, field) in fields.iter().enumerate() {
-                self.push(field);
-                left -= 1;
-                if info.map_or_else(
-                    |info| info.recs[k].is_some(),
-                    |recs| recs >> k.min(31) & 1 == 1 && k < 32,
-                ) {
-                    left -= 1;
-                    let mut hypothesis = Val::NONE;
-                    if mask >> left.min(63) & 1 == 1 {
-                        if cases == Val::NONE {
-                            cases = self.close(Kind::Cases, env, text);
-                        }
-                        hypothesis = match info {
-                            Ok(_) if row.sort < 4 && !cfg!(antt_plain_way) => {
-                                Val::unmade(cases, row.sort)
-                            }
-                            _ => self.hypothesis(
-                                cases,
-                                row.data,
-                                &self.g.data(row.data).info().cons[row.at as usize],
-                                fields,
-                                k,
-                            ),
-                        };
-                    }
-                    self.push(hypothesis);
-                }
-            }
-        }
-        let env = Env {
-            top: self.sp,
-            ..env
-        };
-        if left == 0 && rest.len() == 0 {
-            return go(env, inner);
-        }
-        let mut f = f;
-        for _ in 0..takes {
-            let Node::Lam(_, body) = self.terms.node(f) else {
-                unreachable!()
-            };
-            f = body;
-        }
-        self.beta(env, f, rest, mode)
+    pub fn more(&self) -> &[u32] {
+        self.parts().1
     }
+}
 
-    /// Pushes the fields, each recursive one followed by its hypothesis.
-    pub fn push_fields(&mut self, cases: Val, d: DataId, info: &'h ConInfo, fields: Run<'h>) {
-        for (k, field) in fields.iter().enumerate() {
-            self.push(field);
-            if info.recs[k].is_some() {
-                let hypothesis = self.hypothesis(cases, d, info, fields, k);
-                self.push(hypothesis);
-            }
+const _: () = assert!(size_of::<OnceLock<Item>>() <= 88);
+
+pub struct Item {
+    /// its id on the wire
+    pub outer: AtomicU32,
+    /// the items that its type (of a declaration: any of its terms) and its body mention
+    pub mentions: Mentions,
+    /// of all its terms
+    pub flags: u8,
+    pub decl: Decl,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Extension {
+    Nat,
+    Char,
+    String,
+}
+
+#[derive(Clone, Copy)]
+pub struct ConRef {
+    pub data: DataId,
+    /// its place in the declaration
+    pub at: u32,
+    pub fields: u32,
+}
+
+/// A table that grows by parts, so that no row moves: each twice the one before, up to 2¹⁴ rows.
+struct Rows<T> {
+    parts: Box<[Part<OnceLock<T>>]>,
+    next: Apart<AtomicU32>,
+}
+
+impl<T> Rows<T> {
+    fn new(most: usize) -> Self {
+        Rows {
+            parts: (0..(most >> 14) + 6).map(|_| OnceLock::new()).collect(),
+            next: Apart::default(),
         }
     }
 
-    /// The eliminator at the recursive field `k`, put off.
-    #[inline(never)]
-    pub(crate) fn hypothesis(
-        &mut self,
-        cases: Val,
-        d: DataId,
-        info: &'h ConInfo,
-        fields: Run<'h>,
-        k: usize,
-    ) -> Val {
-        let rec = info.recs[k].as_ref().expect("a recursive field");
-        if rec.doms == 0 && rec.indices.is_empty() {
-            return self.mk_frame(Kind::Elim, rec.sort, fields.get(k), [cases]);
+    #[inline]
+    fn place(id: u32) -> (usize, usize) {
+        let id = id as usize + 256;
+        let bits = id.ilog2().min(14);
+        (bits as usize + (id >> bits) - 9, id % (1 << bits))
+    }
+
+    /// The first of so many new ids, all below `most`.
+    fn ids(&self, count: usize, most: usize) -> u32 {
+        let more = |next: u32| (next as usize + count <= most).then(|| next + count as u32);
+        self.next
+            .0
+            .try_update(Relaxed, Relaxed, more)
+            .unwrap_or_else(|_| crate::limit::limit(crate::limit::Limit::Ids))
+    }
+
+    fn put(&self, id: u32, it: T) {
+        let (part, at) = Self::place(id);
+        let rows = self.parts[part].get_or_init(|| {
+            (0..256usize << part.min(6))
+                .map(|_| OnceLock::new())
+                .collect()
+        });
+        assert!(rows[at].set(it).is_ok(), "one row an id");
+    }
+
+    #[inline]
+    fn get(&self, id: u32) -> &T {
+        let (part, at) = Self::place(id);
+        self.parts[part]
+            .get()
+            .and_then(|rows| rows[at].get())
+            .expect("a row")
+    }
+}
+
+/// Rows that are made once one of them is written.
+type Part<T> = OnceLock<Box<[T]>>;
+
+pub struct Globals {
+    pub terms: Terms,
+    items: Rows<Item>,
+    cons: Rows<ConRef>,
+    /// the items that stand, each as its id plus one, by table and id on the wire, in a tree of three levels
+    standing: Box<[Part<Part<AtomicU32>>]>,
+    pub next_symbol: Apart<AtomicU32>,
+    /// the sort of each extension, once it is bound
+    pub bound: [OnceLock<DataId>; 3],
+    /// moves at each gift and binding
+    pub epoch: AtomicU32,
+    /// the words of all machines' heaps
+    pub rooms: AtomicUsize,
+    /// moves at each binding
+    pub bindings: AtomicU32,
+    /// held while a gift is looked at for a circle and given; the levels that gifts have lowered (reads.rs)
+    pub gifts: Mutex<Map<u32, u32>>,
+    /// bit k: the operation number k has its definition
+    pub operations: AtomicU32,
+    pub rules: OnceLock<crate::kan::Rules>,
+}
+
+impl Globals {
+    /// With room for so many words of terms.
+    pub fn new(words: usize) -> Globals {
+        Globals {
+            terms: Terms::new(words),
+            items: Rows::new(MAX_ROWS),
+            cons: Rows::new(MAX_CONS),
+            standing: (0..3 << 9).map(|_| OnceLock::new()).collect(),
+            next_symbol: Apart::default(),
+            bound: Default::default(),
+            epoch: AtomicU32::new(0),
+            rooms: AtomicUsize::new(0),
+            bindings: AtomicU32::new(1),
+            gifts: Mutex::default(),
+            operations: AtomicU32::new(0),
+            rules: OnceLock::new(),
         }
-        let (data, mark) = (self.data_decl(d), self.sp);
-        let part = self.elim_part(cases, None);
-        let lv = Lenv::of(self.part(part, 0));
-        self.frame(lv, self.parts(part).from(2).to(data.params.len()).iter());
-        for sort in 0..data.sorts.len() * usize::from(rec.doms > 0) {
-            let other = self.elim_part(part, Some(sort as u32));
-            self.push(other);
+    }
+
+    pub fn new_id(&self) -> ItemId {
+        ItemId(self.items.ids(1, MAX_ROWS))
+    }
+
+    pub fn put(&self, id: ItemId, item: Item) {
+        self.items.put(id.0, item);
+    }
+
+    #[inline]
+    pub fn item(&self, id: u32) -> &Item {
+        self.items.get(id)
+    }
+
+    #[inline]
+    pub fn standing(&self, table: u8, outer: u32) -> Option<ItemId> {
+        let top = self
+            .standing
+            .get(usize::from(table) << 9 | (outer >> 22) as usize);
+        let part = top.filter(|_| outer < 1 << 31)?.get()?[(outer >> 11) as usize % 2048].get()?;
+        part[outer as usize % 2048]
+            .load(Acquire)
+            .checked_sub(1)
+            .map(ItemId)
+    }
+
+    /// From now on the item stands, unless another has its id on the wire.
+    pub fn stand(&self, id: ItemId) -> bool {
+        fn open<T: Default>(part: &Part<T>, at: u32) -> &T {
+            &part.get_or_init(|| (0..2048).map(|_| T::default()).collect())[at as usize % 2048]
         }
-        let env = self.frame(lv, fields.iter());
-        let v = if rec.doms > 0 {
-            self.eval(env, rec.hypothesis)
-        } else {
-            let indices = self.values(Args::Terms(env, &rec.indices));
-            self.mk_frame(
-                Kind::Elim,
-                rec.sort,
-                fields.get(k),
-                [cases].into_iter().chain(indices.iter()),
-            )
+        let (table, outer) = self.outer(id);
+        let top = &self.standing[usize::from(table) << 9 | (outer >> 22) as usize];
+        let row = open(open(top, outer >> 11), outer);
+        row.compare_exchange(0, id.0 + 1, Release, Relaxed).is_ok()
+    }
+
+    /// The flag that a reference to this item takes.
+    pub fn sym(&self, id: u32) -> u8 {
+        self.item(id).flags & SYM
+    }
+
+    #[inline]
+    pub fn def(&self, d: DefId) -> &Def {
+        let Decl::Def(it) = &self.item(d.0).decl else {
+            unreachable!()
         };
-        self.sp = mark;
-        v
+        it
+    }
+
+    #[inline]
+    pub fn symbol(&self, p: SymId) -> &Symbol {
+        let Decl::Symbol(it) = &self.item(p.0).decl else {
+            unreachable!()
+        };
+        it
+    }
+
+    #[inline]
+    pub fn record(&self, r: RecId) -> &Record {
+        let Decl::Record(it) = &self.item(r.0).decl else {
+            unreachable!()
+        };
+        it
+    }
+
+    #[inline]
+    pub fn data(&self, d: DataId) -> &Data {
+        let Decl::Data(it) = &self.item(d.0).decl else {
+            unreachable!()
+        };
+        it
+    }
+
+    #[inline]
+    pub fn con(&self, c: ConId) -> ConRef {
+        *self.cons.get(c.0)
+    }
+
+    /// Ids for the constructors of `data`, which have these numbers of fields (and dimensions or none); the first is returned.
+    pub fn new_cons(&self, data: DataId, fields: &[(u32, bool)]) -> ConId {
+        let first = self.cons.ids(fields.len(), MAX_CONS);
+        for (at, &(fields, _)) in (0..).zip(fields) {
+            self.cons.put(first + at, ConRef { data, at, fields });
+        }
+        ConId(first)
+    }
+
+    pub fn gift(&self, d: DefId) -> &Gift {
+        self.def(d).gift.as_ref().expect("a late body")
+    }
+
+    pub fn given(&self, d: DefId) -> Given {
+        match (self.def(d).gift.as_ref()).map_or(0, |it| it.body.load(Acquire)) {
+            0 => Given::Not,
+            1 => Given::Never,
+            t => Given::Body(Tm(t)),
+        }
+    }
+
+    /// Its rank, and the id that it has on the wire.
+    pub fn rank(&self, d: DefId) -> ([u64; 2], u32) {
+        let item = self.item(d.0);
+        let Decl::Def(it) = &item.decl else {
+            unreachable!()
+        };
+        (it.rank, item.outer.load(Relaxed))
+    }
+
+    /// The table and the id that the item has on the wire.
+    pub fn outer(&self, id: ItemId) -> (u8, u32) {
+        let item = self.item(id.0);
+        let table = match item.decl {
+            Decl::Def(_) | Decl::Symbol(_) => 0,
+            Decl::Data(_) => 1,
+            Decl::Record(_) => 2,
+        };
+        (table, item.outer.load(Relaxed))
+    }
+
+    pub fn sort_of(&self, x: Extension) -> Option<DataId> {
+        self.bound[x as usize].get().copied()
     }
 }

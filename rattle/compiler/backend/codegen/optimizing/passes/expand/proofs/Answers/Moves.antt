@@ -2,307 +2,306 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Moves {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+mod Parted {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.expand.crate.needs {𝓁} as goal
-from Rattle.expand.specs.Lemmas.Words use new_label
-from Rattle.expand.specs.View use ends_of, move_of
-from Rattle.expand_theory.specs.Lemmas.Moves.Ends use holding, putting
-from Rattle.expand_theory.specs.Lemmas.Moves.Middle use between, falling, rising, starting
-from Rattle.expand_theory.specs.Lemmas.Moves.Ways use
-    any_way, long, narrowed, nothing, parted, spelled, two
-from Rattle.expand_theory.specs.Lemmas.Running use Begun-opened, Emits-line, Into-fresh, Lines-then
+from Rattle.expand.specs.Lemmas.Runs use not-true
+from Rattle.expand_theory.specs.Lemmas.Blocks use
+    Doing-end, Doing-step, Filled-in, found_get, graph_block
+from Rattle.expand_theory.specs.Lemmas.Blocks.Filling use Filling-line
+from Rattle.expand_theory.specs.Lemmas.Bulk.Parted use
+    count_below, load_more, parts_apart, parts_kept, parts_lined, parts_more, parts_none, parts_of,
+    piece_fits, store_more
+from Rattle.expand_theory.specs.Lemmas.Running use Emits-line
+from Rattle.expand_theory.specs.Parted use moved_by, offset, piece_width
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.mid.types use Work
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.lower_build.specs.Written use block_code, lines_of
+from Rattle.mid.specs.Graph use Code, end_of, graph
+from Rattle.mid.specs.Grown use no_block
+use Rattle.mid.types as mid-types
+from Rattle.mid.types use Inst
 from RattleLemmas.Proofs.Rules use bounds
+from RattleLemmas.Widths use FitsSigned, w32
+from native.List use get_elem?, get_or, length
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl
+from std.Option use some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub moves-any-branch-requires : goal.moves-any-branch-requires-goal
-moves-any-branch-requires known = search bounds
+pub parted-block-loop-row-preserved : goal.parted-block-loop-row-preserved-goal
+parted-block-loop-row-preserved known =
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let row-starts = row-loop.starts in
+    loops.ranged_at (known.loop-row.row + 1) (grind usual) (record {
+      starts = omega;
+      stays = grind usual;
+      holds =
+          let same_0 = sym (
+            bridge.element_is known.args.f.now.blocks known.args.label.id
+              known.element-f-blocks.value
+              (record {
+                insts = record { first = 0; len = 0 };
+                term = mid-types.Jump (record { id = 0 });
+              })
+              known.element-f-blocks.is) in
+          let same_1 = sym (
+            bridge.element_is known.args.f.now.insts known.loop-row.row known.element-f-insts.value
+              mid-types.Nop known.element-f-insts.is) in
+          let same_2 = sym (
+            bridge.element_is known.args.wanted.now known.loop-row.row known.element-wanted.value 0
+              known.element-wanted.is) in
+          let p = known.requires in
+          let f = known.args.f.now in
+          let fs = p.0 in
+          let shape = p.1 in
+          let l = known.args.label.id in
+          let near = p.3 in
+          let b = get_or f.blocks l no_block in
+          let room : l < length f.blocks = omega (fs.blocks, fs.nblocks) in
+          let runs = shape.block_runs l b near (found_get f.blocks l no_block room) in
+          let code_is = graph_block f l shape.whole near (omega (fs.nblocks, fs.blocks)) in
+          let inv =
+            (simp (same_0, same_1, same_2) at
+              (bridge.beside known.element-f-blocks.value row-holds)).0 in
+          let first = b.insts.first in
+          let len = b.insts.len in
+          let row = known.loop-row.row in
+          let low : first ≤ row = let said = row-starts in grind usual in
+          let test =
+            (simp (same_0, same_1, same_2) at
+              (bridge.beside known.element-f-blocks.value known.loop-row-test.is)).0 in
+          let k = row - first in
+          let at : first + k ≡ row = omega in
+          let next : row + 1 - first ≡ suc k = omega in
+          let each = shape.lines l (block_code f l) code_is in
+          let room_i : first + len ≤ length f.insts = omega (runs.0, fs.insts, fs.ninsts) in
+          let line_is =
+            ((simp (same_0, same_1, same_2) at
+                (bridge.beside known.element-f-blocks.value known.line.ensures.value.1)).0)
+              l in
+          let step =
+            Filling-line f known.borrow-start.new known.loop-row.out known.borrow-line.new l
+              (end_of f b.term) l l first k len Inst.Nop inv.1 (line_is.0 inv.1.0) (rw at line_is.1)
+              (rw at (shape.rows row (omega (runs.0, test))).0) inv.0.insts each omega room_i in
+          bridge.but known.element-f-blocks.value (
+            simp (same_0, same_1, same_2)
+              (((simp (same_0, same_1, same_2) at
+                    (bridge.beside known.element-f-blocks.value known.line.ensures.value.0)).0,
+                  rw next step),
+                refl));
+    })
 
-pub moves-any-returns : goal.moves-any-returns-goal
-moves-any-returns known =
-    let v = move_of known.args.m in
-    let least = known.args.least in
-    let most = known.if-least-lt4.most in
-    let next = known.args.next.id in
-    let few = known.label-few.result in
-    let (low, high) : (15 ≤ most) × (most ≤ 16) = elim known.if-least-lt4.branch [
-      | inl w ↦ (omega w.most-is, omega w.most-is)
-      | inr w ↦ (omega w.most-is, omega w.most-is)
+pub parted-block-returns : goal.parted-block-returns-goal
+parted-block-returns known =
+    let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
+    let same_0 = sym (
+      bridge.element_is known.args.f.now.blocks known.args.label.id known.element-f-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = mid-types.Jump (record { id = 0 });
+        })
+        known.element-f-blocks.is) in
+    let p = known.requires in
+    let f = known.args.f.now in
+    let fs = p.0 in
+    let shape = p.1 in
+    let l = known.args.label.id in
+    let near = p.3 in
+    let b = get_or f.blocks l no_block in
+    let code_is = graph_block f l shape.whole near (omega (fs.nblocks, fs.blocks)) in
+    let first = b.insts.first in
+    let len = b.insts.len in
+    let all : known.loop-row.row - first ≡ len = grind usual in
+    let filling =
+      rw all at ((simp same_0 at (bridge.beside known.element-f-blocks.value row-holds)).0).1 in
+    bridge.but known.element-f-blocks.value (
+      simp same_0
+        (let graphed : (c₀ : Code)
+                → get_elem? (graph f).blocks l ≡ some c₀
+                → c₀ ≡ (lines_of f first len, end_of f b.term) =
+              λ c₀ found. some-injective _ _ (sym found ∙ code_is) in
+            (known.same_end.ensures.value.0,
+              Filled-in f known.args.out.old known.borrow-start.new known.loop-row.out
+                known.args.out.new l (end_of f b.term) l (lines_of f first len)
+                known.start.ensures.value.1 filling.1 filling.2 known.same_end.ensures.value.1
+                graphed),
+          refl))
+
+pub parted-batch-returns-then-is_wanted : goal.parted-batch-returns-then-is_wanted-goal
+parted-batch-returns-then-is_wanted known =
+    (known.by_words.ensures.value.0, known.by_words.ensures.value.1 std.Bool.true)
+
+pub parted-batch-returns : goal.parted-batch-returns-goal
+parted-batch-returns known =
+    let copy = Inst.Copy known.args.dst known.args.src known.args.len std.Bool.true in
+    (known.push.ensures.value.0,
+      parts_kept known.args.out.old known.args.out.new known.args.dst known.args.src known.args.len
+        (Emits-line known.args.out.old known.args.out.new copy known.requires.0.insts
+          known.push.ensures.value.1 tt refl))
+
+pub parted-line-returns-then-lie_apart : goal.parted-line-returns-then-lie_apart-goal
+parted-line-returns-then-lie_apart known =
+    let e = known.in_batches-then-lie_apart.ensures.value in
+    let d = known.in-Copy.dst in
+    let a = known.in-Copy.src in
+    let fit_d : FitsSigned w32 d.disp = grind usual in
+    let fit_a : FitsSigned w32 a.disp = grind usual in
+    (e.0,
+      λ h.
+        parts_lined known.args.out.old known.args.out.new h known.args.inst d a known.in-Copy.len
+          known.in-Copy.apart known.in-Copy.is
+          (parts_apart known.args.out.old known.args.out.new d a known.in-Copy.len
+            known.in-Copy.apart (known.lie_apart.ensures.value known.if-lie_apart.is) fit_d fit_a
+            omega e.1))
+
+pub parted-by_words-returns : goal.parted-by_words-returns-goal
+parted-by_words-returns known =
+    let (j, ends_j, loaded, grown) = known.load_pieces.ensures.value.1 in
+    let (k, ends_k, stored) = known.store_pieces.ensures.value.2 in
+    let d = known.args.dst in
+    let a = known.args.src in
+    let fit_d : FitsSigned w32 d.disp = grind usual in
+    let fit_a : FitsSigned w32 a.disp = grind usual in
+    (known.store_pieces.ensures.value.0,
+      λ apart.
+        parts_of known.args.out.old known.borrow-load_pieces.new known.args.out.new d a
+          known.args.len apart j k loaded stored ends_j ends_k fit_d fit_a known.requires.1)
+
+pub parted-in_batches-loop-done-init : goal.parted-in_batches-loop-done-init-goal
+parted-in_batches-loop-done-init known =
+    (known.requires.0, omega, parts_none known.args.out.old known.args.dst known.args.src)
+
+pub parted-in_batches-loop-done-preserved : goal.parted-in_batches-loop-done-preserved-goal
+parted-in_batches-loop-done-preserved known =
+    let inv = known.loop-done.invariant in
+    let n = known.args.len in
+    let done = known.loop-done.done in
+    let bytes = known.if-left-lt32.bytes in
+    let fit_d : FitsSigned w32 known.args.dst.disp = grind usual in
+    let fit_a : FitsSigned w32 known.args.src.disp = grind usual in
+    let most : bytes ≤ n - done = elim (known).if-left-lt32.branch [
+      | inl v11 ↦ rw v11.bytes-is (omega v11.if-left-lt32.is)
+      | inr v11 ↦ rw v11.bytes-is (omega v11.if-left-lt32.is)
     ] in
-    (known.wide.ensures.value.0,
-      parted known.args.g.work _ _ _ _ _ _ _ _ known.args.block.id v few known.label-more.result
-        least most known.args.g.most next omega
-        (new_label _ _ known.label-more.result known.requires.0 known.label-more.ensures.value.1
-          known.label-more.ensures.value.2)
-        (new_label _ _ known.label-few.result known.label-more.ensures.value.0
-          known.label-few.ensures.value.1 known.label-few.ensures.value.2)
-        (rw (known.test.ensures.value, known.imm.ensures.value) at known.branch.ensures.value.1)
-        known.start.ensures.value.1
-        (any_way known.args.g.work _ _ _ v _ least most next (
-          narrowed Work.Move _ _ _ v _ least least most 16 next omega high
-            known.in_vector-2.ensures.value.1))
-        known.start-2.ensures.value.1
-        (narrowed known.args.g.work _ _ _ v _ (most + 1) 16 known.args.g.most known.args.g.most next
-          omega omega known.wide.ensures.value.1))
+    let batch =
+      rw (known.past.ensures.value, known.past-2.ensures.value) at known.batch.ensures.value.1 in
+    bridge.but known.left.result (
+      simp (known.left.is, known.done.is) ((known.batch.ensures.value.0, omega,
+            parts_more known.args.out.old known.loop-done.out known.borrow-batch.new known.args.dst
+              known.args.src done bytes inv.2 batch fit_d fit_a (omega known.requires.1)),
+          refl))
 
-pub moves-between-end-requires : goal.moves-between-end-requires-goal
-moves-between-end-requires known = search bounds
+pub parted-line-returns-then-apart : goal.parted-line-returns-then-apart-goal
+parted-line-returns-then-apart known =
+    let e = known.in_batches.ensures.value in
+    (e.0,
+      λ h.
+        parts_lined known.args.out.old known.args.out.new h known.args.inst known.in-Copy.dst
+          known.in-Copy.src known.in-Copy.len _ (rw known.if-apart.is at known.in-Copy.is) e.1)
 
-pub moves-between-returns : goal.moves-between-returns-goal
-moves-between-returns known =
-    let copy =
-      rw (known.past.ensures.value, known.past-2.ensures.value) at
-        (Emits-line _ _ _ known.start.ensures.value.0.insts known.push.ensures.value.1 tt refl) in
-    (known.branch.ensures.value.0,
-      between known.args.g.work _ _ _ _ _ _ _ known.args.block.id (move_of known.args.m)
-        known.args.last known.start_of-done.result.done known.start_of-done.result.step
-        known.args.g.piece known.label-top.result known.args.after (omega known.requires.3.0)
-        known.start_of-done.ensures.value.1
-        (new_label _ _ known.label-top.result known.start_of-done.ensures.value.0
-          known.label-top.ensures.value.1 known.label-top.ensures.value.2)
-        known.end.ensures.value.1 known.start.ensures.value.1
-        (Lines-then _ _ _ _ _ copy known.bin_to.ensures.value.1)
-        (rw (known.test.ensures.value, known.reg.ensures.value) at known.branch.ensures.value.1))
+pub parted-line-returns-then-len-le160 : goal.parted-line-returns-then-len-le160-goal
+parted-line-returns-then-len-le160 known =
+    let e = known.by_words.ensures.value in
+    (e.0,
+      λ h.
+        parts_lined known.args.out.old known.args.out.new h known.args.inst known.in-Copy.dst
+          known.in-Copy.src known.in-Copy.len known.in-Copy.apart known.in-Copy.is
+          (e.1 known.in-Copy.apart))
 
-pub moves-hold-returns : goal.moves-hold-returns-goal
-moves-hold-returns known = (known.load_pieces-2.ensures.value.0,
-    omega (known.next_reg-head.ensures.value, known.bin-last.ensures.value.0.nregs),
-    omega (known.next_reg-tail.ensures.value, known.load_pieces.ensures.value.0.nregs),
-    holding _ _ _ _ (move_of known.args.m)
-      (record {
-        last = known.bin-last.result;
-        head = known.next_reg-head.result;
-        tail = known.next_reg-tail.result;
-      })
-      known.args.bytes known.requires.1
-      (rw known.imm.ensures.value at known.bin-last.ensures.value.1)
-      known.next_reg-head.ensures.value
-      (rw known.at.ensures.value at known.load_pieces.ensures.value.1)
-      known.next_reg-tail.ensures.value
-      (rw known.past.ensures.value at known.load_pieces-2.ensures.value.1))
+pub parted-load_pieces-loop-done-init : goal.parted-load_pieces-loop-done-init-goal
+parted-load_pieces-loop-done-init known = search bounds
 
-pub moves-less-returns : goal.moves-less-returns-goal
-moves-less-returns known = (known.push.ensures.value.0,
-    rw (← known.reg.ensures.value) (
-      Into-fresh _ _ _ _ _ _ known.fresh-dst.ensures.value.1 (
-        Emits-line _ _ _ known.fresh-dst.ensures.value.0.0.insts known.push.ensures.value.1 tt
-          refl)))
+pub parted-load_pieces-loop-done-preserved : goal.parted-load_pieces-loop-done-preserved-goal
+parted-load_pieces-loop-done-preserved known =
+    let inv = known.loop-done.invariant in
+    let (k, is_done, lines, regs) = inv.2 in
+    let n = known.args.len in
+    let done = known.loop-done.done in
+    let W = known.width_for-w.result in
+    let g = known.borrow-fresh.new in
+    let o' = known.borrow-push.new in
+    let is_w : W ≡ piece_width n k = rw (← is_done) known.width_for-w.ensures.value in
+    let is_x : known.past-addr.result ≡ moved_by known.args.src (offset n k) =
+      rw (← is_done) known.past-addr.ensures.value in
+    let fits = piece_fits (n - done) in
+    let bytes_is = known.bytes.ensures.value in
+    let little : known.bytes.result ≤ n - done =
+      rw (bytes_is, known.width_for-w.ensures.value) (fits.1 omega) in
+    let next : done + known.bytes.result ≡ offset n (suc k) = rw (bytes_is, is_w, is_done) refl in
+    let size = known.fresh-dst.ensures.value.0.0.insts in
+    let pushed =
+      Emits-line g o' (Inst.Load W known.fresh-dst.result known.past-addr.result) size
+        known.push.ensures.value.1 tt refl in
+    let more =
+      load_more known.args.out.old known.loop-done.out g o' known.args.src known.past-addr.result n
+        known.args.out.old.nregs k known.fresh-dst.result W _ lines regs
+        known.fresh-dst.ensures.value.1 pushed known.push.ensures.value.2 is_w is_x in
+    bridge.but known.done.result (
+      simp known.done.is ((known.push.ensures.value.0, omega, (suc k, next, more.0, more.1)), refl))
 
-pub moves-long-branch-requires : goal.moves-long-branch-requires-goal
-moves-long-branch-requires known = search bounds
+pub parted-part-loop-b-preserved : goal.parted-part-loop-b-preserved-goal
+parted-part-loop-b-preserved known =
+    let b-loop = known.loop-b.invariant in
+    let b-holds = b-loop.holds in
+    loops.ranged_at (known.loop-b.b + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let e : known.loop-b.b + 1 ≡ suc known.loop-b.b = omega in
+          (known.block.ensures.value.0, omega known.loop-b-test.is,
+            rw e (
+              Doing-step known.args.f.now known.loop-b.out known.borrow-block.new known.loop-b.b
+                b-holds.2 known.loop-b-test.is known.block.ensures.value.1));
+    })
 
-pub moves-long-returns : goal.moves-long-returns-goal
-moves-long-returns known = (known.put.ensures.value.0,
-    long known.args.g.work _ _ _ _ _ _ _ _ _ known.args.block.id (move_of known.args.m)
-      (ends_of known.hold-e.result) known.args.g.piece known.args.next.id known.label-rest.result
-      known.label-after.result known.requires.3.1 known.hold-e.ensures.value.3
-      (new_label _ _ known.label-after.result known.hold-e.ensures.value.0
-        known.label-after.ensures.value.1 known.label-after.ensures.value.2)
-      (new_label _ _ known.label-rest.result known.label-after.ensures.value.0
-        known.label-rest.ensures.value.1 known.label-rest.ensures.value.2)
-      (rw (known.test-gapped.ensures.value, known.imm.ensures.value) at
-        known.branch.ensures.value.1)
-      known.start.ensures.value.1 known.between.ensures.value.1 known.start-2.ensures.value.1
-      known.put.ensures.value.1)
+pub parted-part-returns : goal.parted-part-returns-goal
+parted-part-returns known =
+    let b-loop = known.loop-b.invariant in
+    let b-holds = b-loop.holds in
+    let all : known.loop-b.b ≡ known.args.f.now.nblocks = omega (b-holds.1, known.loop-b-test.is) in
+    rw known.end-out (
+      (b-holds.0,
+        λ e. Doing-end _ _ (rw all at b-holds.2) (not-true _ e) known.requires.1.param_run))
 
-pub moves-narrow-branch-requires : goal.moves-narrow-branch-requires-goal
-moves-narrow-branch-requires known = search bounds
+pub parted-store_pieces-loop-done-init : goal.parted-store_pieces-loop-done-init-goal
+parted-store_pieces-loop-done-init known = search bounds
 
-pub moves-narrow-returns : goal.moves-narrow-returns-goal
-moves-narrow-returns known =
-    let v = move_of known.args.m in
-    let next = known.args.next.id in
-    (known.two-2.ensures.value.0,
-      parted Work.Move _ _ _ _ _ _ _ _ known.args.block.id v known.label-four.result
-        known.label-eight.result 4 7 16 next omega
-        (new_label _ _ known.label-eight.result known.requires.0 known.label-eight.ensures.value.1
-          known.label-eight.ensures.value.2)
-        (new_label _ _ known.label-four.result known.label-eight.ensures.value.0
-          known.label-four.ensures.value.1 known.label-four.ensures.value.2)
-        (rw (known.test.ensures.value, known.imm.ensures.value) at known.branch.ensures.value.1)
-        known.start.ensures.value.1
-        (narrowed Work.Move _ _ _ v _ 4 4 7 (2 * 4) next omega omega known.two.ensures.value.1)
-        known.start-2.ensures.value.1
-        (narrowed Work.Move _ _ _ v _ (7 + 1) (2 * 4) 16 (2 * (2 * 4)) next omega omega
-          known.two-2.ensures.value.1))
+pub parted-store_pieces-overflow_add-id : goal.parted-store_pieces-overflow_add-id-goal
+parted-store_pieces-overflow_add-id known =
+    let inv = known.loop-done.invariant in
+    let (k, is_done, is_held, lines) = inv.3 in
+    let few = count_below known.args.len k in
+    let small = known.requires.1 in let first = known.requires.3 in omega
 
-pub moves-pick-returns : goal.moves-pick-returns-goal
-moves-pick-returns known = (known.push.ensures.value.0,
-    Into-fresh _ _ _ _ _ _ known.fresh-dst.ensures.value.1
-      (Emits-line _ _ _ known.fresh-dst.ensures.value.0.0.insts known.push.ensures.value.1 tt refl))
-
-pub moves-put-returns : goal.moves-put-returns-goal
-moves-put-returns known = (known.end.ensures.value.0,
-    putting _ _ _ _ known.args.block.id (move_of known.args.m) (ends_of known.args.e)
-      known.args.bytes known.args.next known.requires.2
-      (rw known.at.ensures.value at known.store_pieces.ensures.value.2)
-      (rw known.past.ensures.value at known.store_pieces-2.ensures.value.2)
-      known.end.ensures.value.1)
-
-pub moves-short-branch-requires : goal.moves-short-branch-requires-goal
-moves-short-branch-requires known = search bounds
-
-pub moves-short-returns : goal.moves-short-returns-goal
-moves-short-returns known =
-    let v = move_of known.args.m in
-    let next = known.args.next.id in
-    (known.narrow.ensures.value.0,
-      parted Work.Move _ _ _ _ _ _ _ _ known.args.block.id v known.label-few.result
-        known.label-more.result 0 3 16 next omega
-        (new_label _ _ known.label-more.result known.requires.0 known.label-more.ensures.value.1
-          known.label-more.ensures.value.2)
-        (new_label _ _ known.label-few.result known.label-more.ensures.value.0
-          known.label-few.ensures.value.1 known.label-few.ensures.value.2)
-        (rw (known.test.ensures.value, known.imm.ensures.value) at known.branch.ensures.value.1)
-        known.start.ensures.value.1 known.tiny.ensures.value.1 known.start-2.ensures.value.1
-        known.narrow.ensures.value.1)
-
-pub moves-spell-from_least-requires : goal.moves-spell-from_least-requires-goal
-moves-spell-from_least-requires known = search bounds
-
-pub moves-spell-returns-clause-expands : goal.moves-spell-returns-clause-expands-goal
-moves-spell-returns-clause-expands known =
-    spelled _ _ _ _ known.args.block.id (move_of known.args.m) known.args.within
-      known.label-next.result
-      (new_label _ _ known.label-next.result known.requires.0 known.label-next.ensures.value.1
-        known.label-next.ensures.value.2)
-      known.from_least.ensures.value.1 known.start.ensures.value.1
-
-pub moves-start_down-returns : goal.moves-start_down-returns-goal
-moves-start_down-returns known =
-    let g = known.args.g in
-    let (p₁, p₂, p₃, p₄, p₅, p₆, _) = known.requires.1 in
-    (known.bin-done.ensures.value.0,
-      rw (known.imm-step.ensures.value, known.neg.ensures.value)
-        (falling _ _ _ _ _ (move_of known.args.m) known.args.last known.bin-to_last.result
-          known.bin-past_down.result known.bin-aligned.result known.bin-done.result g.piece g.down
-          p₂ p₅ p₆ (rw known.reg.ensures.value at known.bin-to_last.ensures.value.1)
-          (rw known.imm.ensures.value at known.bin-past_down.ensures.value.1)
-          (rw known.reg-2.ensures.value at known.bin-aligned.ensures.value.1)
-          (rw known.imm-2.ensures.value at known.bin-done.ensures.value.1)))
-
-pub moves-start_either-returns : goal.moves-start_either-returns-goal
-moves-start_either-returns known =
-    let g = known.args.g in
-    let (p₁, p₂, p₃, p₄, p₅, p₆, _) = known.requires.1 in
-    (known.pick-step.ensures.value.0,
-      rw known.reg-7.ensures.value (
-        starting _ _ _ _ _ _ _ _ _ _ (move_of known.args.m) known.args.last known.args.m.to
-          known.bin-past_up.result known.less-up.result known.bin-to_last.result
-          known.bin-past_down.result known.bin-aligned.result known.bin-down.result
-          known.bin-gap.result known.pick-done.result known.pick-step.result g.piece g.up g.down p₂
-          p₃ p₄ p₅ p₆ (rw known.imm.ensures.value at known.bin-past_up.ensures.value.1)
-          (rw known.imm-piece.ensures.value at known.less-up.ensures.value.1)
-          (rw known.reg.ensures.value at known.bin-to_last.ensures.value.1)
-          (rw known.imm-2.ensures.value at known.bin-past_down.ensures.value.1)
-          (rw known.reg-2.ensures.value at known.bin-aligned.ensures.value.1)
-          (rw known.imm-3.ensures.value at known.bin-down.ensures.value.1)
-          (rw known.reg-3.ensures.value at known.bin-gap.ensures.value.1)
-          (rw (known.test-rises.ensures.value, known.reg-4.ensures.value, known.reg-5.ensures.value,
-              known.reg-6.ensures.value)
-            at known.pick-done.ensures.value.1)
-          (rw (known.test-rises.ensures.value, known.reg-4.ensures.value,
-              known.imm-piece.ensures.value, known.imm-4.ensures.value, known.neg.ensures.value)
-            at known.pick-step.ensures.value.1)))
-
-pub moves-start_up-returns : goal.moves-start_up-returns-goal
-moves-start_up-returns known =
-    let g = known.args.g in
-    let (p₁, p₂, p₃, p₄, p₅, p₆, _) = known.requires.1 in
-    (known.less-done.ensures.value.0,
-      rw known.imm-step.ensures.value (
-        rising _ _ _ (move_of known.args.m) known.args.last known.args.m.to known.bin-past_up.result
-          known.less-done.result g.piece g.up p₂ p₃ p₄
-          (rw known.imm.ensures.value at known.bin-past_up.ensures.value.1)
-          (rw known.imm-step.ensures.value at known.less-done.ensures.value.1)))
-
-pub moves-tiny-branch-requires : goal.moves-tiny-branch-requires-goal
-moves-tiny-branch-requires known = search bounds
-
-pub moves-tiny-branch-2-requires : goal.moves-tiny-branch-2-requires-goal
-moves-tiny-branch-2-requires known = search bounds
-
-pub moves-tiny-returns : goal.moves-tiny-returns-goal
-moves-tiny-returns known =
-    let v = move_of known.args.m in
-    let next = known.args.next in
-    (known.two-2.ensures.value.0,
-      parted Work.Move _ _ _ _ _ _ _ _ known.args.block.id v known.label-none.result
-        known.label-some.result 0 0 3 next.id omega
-        (new_label _ _ known.label-some.result known.requires.0 known.label-some.ensures.value.1
-          known.label-some.ensures.value.2)
-        (new_label _ _ known.label-none.result known.label-some.ensures.value.0
-          known.label-none.ensures.value.1 known.label-none.ensures.value.2)
-        (rw (known.test.ensures.value, known.imm.ensures.value) at known.branch.ensures.value.1)
-        known.start.ensures.value.1
-        (nothing _ _ known.label-none.result.id v next known.end.ensures.value.1)
-        known.start-2.ensures.value.1
-        (parted Work.Move _ _ _ _ _ _ _ _ known.label-some.result.id v known.label-one.result
-          known.label-pairs.result 1 1 3 next.id omega
-          (new_label _ _ known.label-pairs.result known.start-2.ensures.value.0
-            known.label-pairs.ensures.value.1 known.label-pairs.ensures.value.2)
-          (new_label _ _ known.label-one.result known.label-pairs.ensures.value.0
-            known.label-one.ensures.value.1 known.label-one.ensures.value.2)
-          (rw (known.test-2.ensures.value, known.imm-2.ensures.value) at
-            known.branch-2.ensures.value.1)
-          known.start-3.ensures.value.1
-          (narrowed Work.Move _ _ _ v _ 1 1 1 (2 * 1) next.id omega omega known.two.ensures.value.1)
-          known.start-4.ensures.value.1
-          (narrowed Work.Move _ _ _ v _ (1 + 1) 2 3 (2 * 2) next.id omega omega
-            known.two-2.ensures.value.1)))
-
-pub moves-two-returns : goal.moves-two-returns-goal
-moves-two-returns known = (known.put.ensures.value.0,
-    two _ _ _ known.args.block.id (move_of known.args.m) (ends_of known.hold-e.result)
-      known.args.bytes known.args.next.id known.hold-e.ensures.value.3 known.put.ensures.value.1)
-
-pub moves-wide-returns-then-most-bytes : goal.moves-wide-returns-then-most-bytes-goal
-moves-wide-returns-then-most-bytes known = (known.two.ensures.value.0,
-    known.sizes.invariant.4 _ (
-      narrowed known.args.g.work _ _ _ (move_of known.args.m) _ known.sizes.bytes known.sizes.bytes
-        known.args.g.most (2 * known.sizes.bytes) known.args.next.id omega
-        (omega known.if-most-bytes.is)
-        (any_way known.args.g.work _ _ _ (move_of known.args.m) _ known.sizes.bytes
-          (2 * known.sizes.bytes) known.args.next.id known.two.ensures.value.1)))
-
-pub moves-wide-branch-requires : goal.moves-wide-branch-requires-goal
-moves-wide-branch-requires known = search bounds
-
-pub moves-wide-sizes-preserved : goal.moves-wide-sizes-preserved-goal
-moves-wide-sizes-preserved known =
-    let v = move_of known.args.m in
-    let n = known.sizes.bytes in
-    let next = known.args.next.id in
-    let q = known.sizes.invariant in
-    bridge.but known.bytes.result (
-      simp known.bytes.is ((known.start-2.ensures.value.0, known.label-more.ensures.value.1,
-          rw known.start-2.ensures.value.1 (
-            Begun-opened known.borrow-two-2.new known.label-more.result.id
-              (omega (known.label-more.ensures.value.1, known.two-2.ensures.value.0.blocks))),
-          omega q.3,
-          λ new rest. q.4 new (
-            parted known.args.g.work _ _ _ _ _ _ _ _ known.sizes.block.id v known.label-few.result
-              known.label-more.result n (2 * n) known.args.g.most next omega
-              (new_label _ _ known.label-more.result q.0 known.label-more.ensures.value.1
-                known.label-more.ensures.value.2)
-              (new_label _ _ known.label-few.result known.label-more.ensures.value.0
-                known.label-few.ensures.value.1 known.label-few.ensures.value.2)
-              (rw (known.test-covered.ensures.value, known.imm.ensures.value) at
-                known.branch.ensures.value.1)
-              known.start.ensures.value.1
-              (any_way known.args.g.work _ _ _ v _ n (2 * n) next known.two-2.ensures.value.1)
-              known.start-2.ensures.value.1
-              (narrowed known.args.g.work _ _ _ v _ (2 * n + 1) (n * 2) known.args.g.most
-                known.args.g.most next omega omega rest))),
+pub parted-store_pieces-loop-done-preserved : goal.parted-store_pieces-loop-done-preserved-goal
+parted-store_pieces-loop-done-preserved known =
+    let inv = known.loop-done.invariant in
+    let (k, is_done, is_held, lines) = inv.3 in
+    let n = known.args.len in
+    let done = known.loop-done.done in
+    let W = known.width_for-w.result in
+    let o = known.loop-done.out in
+    let o' = known.borrow-push.new in
+    let is_w : W ≡ piece_width n k = rw (← is_done) known.width_for-w.ensures.value in
+    let is_x : known.past-addr.result ≡ moved_by known.args.dst (offset n k) =
+      rw (← is_done) known.past-addr.ensures.value in
+    let fits = piece_fits (n - done) in
+    let bytes_is = known.bytes.ensures.value in
+    let little : known.bytes.result ≤ n - done =
+      rw (bytes_is, known.width_for-w.ensures.value) (fits.1 omega) in
+    let next : done + known.bytes.result ≡ offset n (suc k) = rw (bytes_is, is_w, is_done) refl in
+    let pushed =
+      Emits-line o o' (Inst.Store W known.past-addr.result known.reg-src.result) inv.0.insts
+        known.push.ensures.value.1 tt refl in
+    let more =
+      store_more known.args.out.old o o' known.args.dst known.past-addr.result n known.args.first.id
+        k (record { id = known.loop-done.held-id }) W lines
+        (rw known.reg-src.ensures.value at pushed) is_held is_w is_x in
+    bridge.but known.done.result (
+      simp known.done.is ((known.push.ensures.value.0, omega, known.push.ensures.value.2 ∙ inv.2,
+          (suc k, next, omega, more)),
         refl))
-
-pub moves-wide-returns : goal.moves-wide-returns-goal
-moves-wide-returns known = (known.long_within.ensures.value.0,
-    known.sizes.invariant.4 _ (
-      narrowed known.args.g.work _ _ _ (move_of known.args.m) _ known.sizes.bytes known.args.g.piece
-        known.args.g.most known.args.g.most known.args.next.id (omega known.sizes-test.is) omega
-        known.long_within.ensures.value.1))

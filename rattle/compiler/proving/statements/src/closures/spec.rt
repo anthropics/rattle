@@ -1,167 +1,109 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A closure's `spec`, which is one triple. Its conditions bind a first name that stands for nothing, then
-//! the closure's parameters, and in the last one the result.
+//! A closure has all of its function's bounds, but its contracts assume only the methods of those it uses.
 
-ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
-
-use crate::Error;
-use crate::clauses::name_of_pattern;
-use crate::closures::account::part_of_triple;
-use crate::closures::{Closure, field_of_tuple};
-use crate::functions::specs::only_triple;
-use crate::names::{Named, logic};
-use crate::scope::Value;
-use crate::stating::Written;
+use crate::callable::Constraint;
+use crate::scope::lifetimes::declared_in;
+use crate::scope::{Region, Slot, Sort, Value};
 use crate::terms::Terms;
-use antt::{Product, Term};
-use limits::TUPLE_WIDTH;
-use syntax::Parameter;
+use crate::{Error, Summaries};
+use types::{FunctionRef, KindRef, OwnerRef};
 
-impl<'a> Closure<'a> {
-    pub(crate) fn spec(&self) -> Option<syntax::Term<'a>> {
-        for clause in self.clauses() {
-            if clause.keyword().as_str() == "spec" && clause.name().is_none() {
-                return Some(clause.text());
-            }
-        }
-        None
-    }
-
-    pub(crate) fn has_total_spec(&self) -> bool
-        panics_only_if { AnttMayPanic }
-    {
-        let Some(text) = self.spec() else {
-            return false;
-        };
-        let product = Product::new(text.as_str());
-        matches!(only_triple(&product), Some(triple) if triple.head.as_str() == "total")
-    }
-}
-
-/// The part `keyword` of the triple, at the tuple of arguments in the variable `arguments`. `ensures` still
-/// takes the result.
-pub(super) fn part_of_spec<'a>(
-    written: &Written<'_>,
-    terms: &mut Terms<'a>,
-    closure: Closure<'_>,
-    keyword: &str,
-    types: (&Value<'a>, &Value<'a>),
-    arguments: usize,
-) -> Result<Term, Error>
-    panics_only_if { AnttMayPanic }
-{
-    let text = closure.spec().ok_or(Error::MisplacedSpec)?;
-    if closure.clauses().len() > 1 {
-        return Err(Error::SpecNotAlone);
-    }
-    if closure.binds_account() {
-        // Its plain contract can't be called, and keeps only the limit.
-        if keyword != "allows" {
-            return Ok(logic("⊥"));
-        }
-        let skipped = Named::new().into_record();
-        return part_of_triple(written, terms, closure, keyword, types, skipped, arguments);
-    }
-    check_binders(closure, text, 1)?;
-
-    let product = Product::new(text.as_str());
-    let triple = only_triple(&product).ok_or(Error::MisplacedSpec)?;
-    if keyword == "total_if" {
-        return Ok(logic(if triple.head.as_str() == "total" {
-            "⊤"
-        } else {
-            "⊥"
-        }));
-    }
-
-    let (tuple, result) = types;
-    let condition = binders(terms, tuple)?.into_pis(Term::UniverseOfBody);
-    let result = terms.value_type(result)?;
-    let promise = binders(terms, tuple)?
-        .with("_", result)
-        .into_pis(Term::UniverseOfBody);
-    let limit = binders(terms, tuple)?.into_pis(logic("SmallEffects"));
-    let as_triple = logic("as_one_triple")
-        .apply(condition)
-        .apply(limit)
-        .apply(promise);
-
-    let text = Term::let_in(
-        &product.variable,
-        logic("no_call"),
-        written.part_of(text, triple)?,
-    );
-    let part = Term::project(Term::let_in(&triple.head, as_triple, text), keyword);
-    Ok(applied(part, tuple, arguments))
-}
-
-/// A condition, at the name that stands for nothing and at each field of the tuple in this variable.
-pub(super) fn applied(condition: Term, tuple: &Value<'_>, arguments: usize) -> Term {
-    let mut part = condition.apply(logic("no_call"));
-
-    let count = fields_of(tuple).len();
-    for index in 0..count {
-        part = part.apply(field_of_tuple(Term::Local(arguments), index, count));
-    }
-    part
-}
-
-pub(super) fn binders<'a>(terms: &mut Terms<'a>, tuple: &Value<'a>) -> Result<Named, Error> {
-    let mut binders = Named::new().with("_", logic("⊤"));
-    for ty in &fields_of(tuple) {
-        binders.push("_", terms.value_type(ty)?);
-    }
-    Ok(binders)
-}
-
-/// A tuple's fields as the source lists them.
-fn fields_of<'a>(tuple: &Value<'a>) -> Vec<Value<'a>> {
-    let (mut fields, mut row) = (Vec::new(), tuple.arguments().values);
-    while row.len() > TUPLE_WIDTH
-        && let Some(rest) = row.pop()
-    {
-        fields.append(&mut row);
-        row = rest.arguments().values;
-    }
-    fields.append(&mut row);
-    fields
-}
-
-/// A condition binds by position, so a parameter's name anywhere else would mislead. So would an
-/// operator around the triple.
-pub(super) fn check_binders(
-    closure: Closure<'_>,
-    text: syntax::Term<'_>,
-    first: usize,
-) -> Result<(), Error>
-    panics_only_if { AnttMayPanic }
-{
-    if !antt::is_just_triples(text.as_str()) {
-        return Err(Error::MoreThanTriple);
-    }
-
-    let parameters = closure.syntax.ok_or(Error::MisplacedSpec)?.parameters();
-    for index in 0..parameters.len() {
-        if let Parameter::Pattern { pattern, .. } = parameters.element(index)
-            && name_of_pattern(pattern) != "_"
-            && antt::binds_elsewhere(
-                text.as_str(),
-                name_of_pattern(pattern),
-                index.saturating_add(first),
-            )
+impl<'a> Terms<'a> {
+    /// See `Summaries::unused_bounds`. A closure may outlive a type that it never uses, though an
+    /// `async` block's future may not.
+    pub fn leave_out_unused(&mut self, summaries: &Summaries) {
+        if let Some(unused) = summaries.unused_by_closure(self.item.id())
+            && crate::block_of(self.item.path()).is_none()
         {
-            return Err(Error::MisplacedBinder);
+            self.scope.forget_lives(unused, summaries);
         }
+        self.unused_bounds = summaries.unused_bounds(self.item.id());
     }
 
-    if antt::binds_elsewhere(
-        text.as_str(),
-        "result",
-        parameters.len().saturating_add(first),
-    ) {
-        return Err(Error::MisplacedBinder);
+    pub(crate) fn asks_token(&self, variable: usize) -> bool {
+        self.scope.has_token(variable)
+            && !self
+                .scope
+                .slots()
+                .get(variable)
+                .is_some_and(|slot| self.leaves_out(slot))
     }
-    Ok(())
+
+    fn leaves_out(&self, slot: &Slot) -> bool {
+        slot.path
+            .first()
+            .is_some_and(|root| self.unused_bounds.contains(root))
+    }
+
+    /// What has to last the call for a lifetime's slot. It is `'static` for one that a closure ignores.
+    /// Those after the closure's own are a generic method's, which its caller picks.
+    pub fn lasting_region(&self, slot: &Slot) -> Region {
+        if let (Sort::Lifetime, [index]) = (slot.sort, slot.path.as_slice())
+            && let KindRef::Function(method) = self.item.kind()
+            && *index < self.item.generics().lifetime_count()
+            && ignores(method, *index)
+        {
+            return Region::Static;
+        }
+        Region::Slot(slot.index)
+    }
+}
+
+/// Calling a pointer to a `dyn` uses no bound, so that needs only the lifetimes in its signature.
+fn ignores(method: FunctionRef<'_>, lifetime: u32) -> bool {
+    if calls_a_dyn(method) {
+        !declared_in(method.ty()).contains(&(lifetime as usize))
+    } else {
+        method.ignores_lifetime(lifetime)
+    }
+}
+
+pub(crate) fn calls_a_dyn(method: FunctionRef<'_>) -> bool {
+    matches!(method.owner(), OwnerRef::Impl(owner) if owner.item().get().is_dyn_call())
+}
+
+pub(crate) fn without_unused<'a>(
+    terms: &mut Terms<'a>,
+    all: Vec<Constraint<'a>>,
+) -> Result<Vec<Constraint<'a>>, Error> {
+    if terms.unused_bounds.is_empty() {
+        return Ok(all);
+    }
+
+    let (unused, mut kept) = (unused_witnesses(terms)?, Vec::new());
+    for constraint in all {
+        let is_unused_type = match &constraint {
+            Constraint::TypeLives(it, _) => terms.leaves_out(&it.slot),
+            Constraint::LastsTheCall(slot) => terms.scope.is_forgotten(slot.index),
+            _ => false,
+        };
+        if !is_method_of(&constraint, &unused) && !is_unused_type {
+            kept.push(constraint);
+        }
+    }
+    Ok(kept)
+}
+
+/// With the witnesses among their parts.
+pub(crate) fn unused_witnesses<'a>(terms: &mut Terms<'a>) -> Result<Vec<Value<'a>>, Error> {
+    let (own, mut witnesses) = (terms.scope.own(), Vec::new());
+    for slot in &terms.scope.slots().to_vec() {
+        if let (Sort::Witness, [root, ..]) = (slot.sort, slot.path.as_slice())
+            && terms.unused_bounds.contains(root)
+        {
+            witnesses.push(terms.scope.follow(&slot.path, &own)?);
+        }
+    }
+    Ok(witnesses)
+}
+
+fn is_method_of<'a>(constraint: &Constraint<'a>, witnesses: &[Value<'a>]) -> bool {
+    match constraint {
+        Constraint::Method(witness, ..)
+        | Constraint::GenericMethod(witness, ..)
+        | Constraint::FamilyMethod(witness, ..) => witnesses.iter().any(|it| it.is(witness)),
+        _ => false,
+    }
 }

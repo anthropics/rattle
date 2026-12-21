@@ -3,57 +3,117 @@
 -- Authors: Jeremy Avigad
 -- Modified by Anthropic, 2026-12-13
 --
--- # Further lemmas about the integers
+-- # Lemmas about units in `ℤ`, which interact with the order structure.
 
+from mathlib.Algebra.Arithmetic.Int use
+    has_add as Int-has_add, has_le as Int-has_le, has_lt as Int-has_lt, has_mul as Int-has_mul,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ#
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
+use mathlib.Algebra.Arithmetic.NatDiv as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_div as Nat-has_div, has_mul as Nat-has_mul
+from mathlib.Algebra.Group.Basic use inv-eq_iff_mul-eq-one, neg-eq-zeroᵖ
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, div-eq-mul-inv
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-add_group, Int-monoid
+from mathlib.Algebra.Group.Monoid use
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, mul-one, one-pow, pow-add, pow-mul, sq
+from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-group, Units-has_div, Units-monoid, ◌ˣ
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.GroupWithZero.Basic use pow-eq-zero_iff'ᵖ
+from mathlib.Algebra.NeZero use one-ne-zeroᵖ
+from mathlib.Algebra.Order.Group.Abs use abs-eq
 from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.Ring.Abs use
-    abs-eq_iff_mul_self_eq, abs-le_iff_mul_self_le, abs-lt_iff_mul_self_lt, abs-mul-abs_self
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-pos, ∣◌∣
+from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use Int-add_left_mono
+from mathlib.Algebra.Order.Ring.Abs use abs-lt_of_sq-lt-sq
 from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
+from mathlib.Algebra.Order.ZeroLeOne use Int-zero_le_one_class, zero-le-one'
+from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
+from mathlib.Algebra.Ring.Commute use sq-eq-one_iff
+from mathlib.Algebra.Ring.Defs use Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Int.Defs use Int-is_domain, Int-ring
+from mathlib.Data.Int.Basic use Int-nontrivial
 from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Order.Lattice use Int-lattice
-from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, Int-add_comm_monoid, Int-add_group, Int-add_left_mono,
-    Int-char_zero, Int-has_le, Int-has_lt, Int-has_mul, Int-has_nat_cast, Int-monoid, Int-ring,
-    Int-zero_le_one_class, IsOrderedAddMonoid-to_add_right_mono, Monoid-to_npow, NPow-to_pow,
-    Nat-has_le, Nat-has_lt, Ring-to_add_group_with_one, abs_nonneg, pow-two, #◌, ∣◌∣
-from mathlib.Prelude.Base use ℤ, ℤ_coded, ◌*◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌≡◌, ◌≤◌
+from mathlib.Instances.Parts.Algebra use encodings, orders, rings, units
+from mathlib.Prelude.Base use
+    ap, of_true, refl, sym, ℕ, ℤ, ℤ_coded, 𝟘, 𝟙, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡◌,
+    ◌≤◌
+from mathlib.Prelude.Basic use Int-lattice, Nat-has_mod, false-and, le_antisymm, not-false-eq-true
+from mathlib.Solve.Int use int_arith
+from std.Logic use ◌≢◌
 use std.Logic.Iff
+
 pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use nat_cast-mul
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use eq-nat_cast-to_nat, nat_cast_inj
-  pub from mathlib.Algebra.Arithmetic.IntOrder use of_nat-le, of_nat-lt
+  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use nat_cast_inj
+  pub from mathlib.Algebra.Arithmetic.IntOrder use lt-add-one_iff, sub-one-lt_iff
   pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-eq-nat_abs
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Data.Int.Sqrt.Int use sqrt, sqrt-nat_cast
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-  pub from mathlib.Data.Nat.Sqrt.Nat use le-sqrt
+  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
--- ### nat abs
+  pub mod IsUnit where
+    pub from mathlib.Algebra.Group.Int.Units.Int.IsUnit use iff_nat_abs-eq, mul_self
+
+mod Root where
+  pub from mathlib.Algebra.Group.Units.Defs use IsUnit
+  pub from mathlib.Algebra.Group.Monoid use sq
 
 pub mod Int where
-  pub nat_abs-eq_iff_mul_self_eq : {a b : ℤ} → nat_abs a ≡ nat_abs b ↔ a * a ≡ b * b
-  nat_abs-eq_iff_mul_self_eq {a} {b} =
-      Iff.trans (Iff.symm nat_cast_inj)
-        (rw (abs-eq-nat_abs a, abs-eq-nat_abs b) at (abs-eq_iff_mul_self_eq {a = a} {b = b}))
+  pub mod IsUnit where
+    pub iff_abs-eq : {x : ℤ} → Root.IsUnit x ↔ ∣ x ∣ ≡ 𝟙
+    iff_abs-eq {x} = Iff.trans iff_nat_abs-eq (rw (abs-eq-nat_abs x) (Iff.symm nat_cast_inj))
 
-  pub nat_abs-lt_iff_mul_self_lt : {a b : ℤ} → nat_abs a < nat_abs b ↔ a * a < b * b
-  nat_abs-lt_iff_mul_self_lt {a} {b} =
-      Iff.trans (Iff.symm of_nat-lt)
-        (rw (abs-eq-nat_abs a, abs-eq-nat_abs b) at (abs-lt_iff_mul_self_lt {a = a} {b = b}))
+    pub sq : {a : ℤ} (ha : Root.IsUnit a) → a ^ₙ 2 ≡ 𝟙
+    sq ha = simp (mul_self, Root.sq)
 
-  pub nat_abs-le_iff_mul_self_le : {a b : ℤ} → nat_abs a ≤ nat_abs b ↔ a * a ≤ b * b
-  nat_abs-le_iff_mul_self_le {a} {b} =
-      Iff.trans (Iff.symm of_nat-le)
-        (rw (abs-eq-nat_abs a, abs-eq-nat_abs b) at (abs-le_iff_mul_self_le {a = a} {b = b}))
+  pub Units-sq : (u : ℤ ˣ) → u ^ₙ 2 ≡ 𝟙
+  Units-sq u =
+      Units.ext_iff.1
+        (rw (Units.val-pow-eq-pow-val u 2, IsUnit.sq (Units.is_unit u), Units.val-one) refl)
 
-  -- ### Integer sqrt
+  pub Units-pow-two : (u : ℤ ˣ) → u ^ₙ 2 ≡ 𝟙
+  Units-pow-two u = Units-sq _
 
-  pub abs-le-sqrt : {a b : ℤ} (hn : # 0 ≤ b) → ∣ a ∣ ≤ sqrt b ↔ a * a ≤ b
-  abs-le-sqrt {a} hn =
-      rw (← abs-mul-abs_self a, eq-nat_cast-to_nat.1 hn, eq-nat_cast-to_nat.1 (abs_nonneg a),
-          sqrt-nat_cast, ← nat_cast-mul)
-        (simp (Nat.cast-le, Nat.le-sqrt) Iff.rfl)
+  pub Units-mul_self : (u : ℤ ˣ) → u * u ≡ 𝟙
+  Units-mul_self u = sym (sq u) ∙ Units-sq u
 
-  pub abs-le-sqrt_iff_sq-le : {a b : ℤ} (hn : # 0 ≤ b) → ∣ a ∣ ≤ sqrt b ↔ a ^ₙ 2 ≤ b
-  abs-le-sqrt_iff_sq-le {a} hn = rw (pow-two a) (abs-le-sqrt hn)
+  pub Units-inv-eq_self : (u : ℤ ˣ) → u ⁻¹ ≡ u
+  Units-inv-eq_self u = simp (Units-mul_self, inv-eq_iff_mul-eq-one)
+
+  pub Units-div-eq-mul : (u₁ u₂ : ℤ ˣ) → u₁ / u₂ ≡ u₁ * u₂
+  Units-div-eq-mul u₁ u₂ =
+      div-eq-mul-inv ⦃mG = Units.div_inv_monoid⦄ u₁ u₂ ∙ ap (u₁ *◌) (Units-inv-eq_self u₂)
+
+  pub Units-coe-mul_self : (u : ℤ ˣ) → u.val * u.val ≡ 𝟙
+  Units-coe-mul_self u =
+      sym (Units.val-mul u u) ∙ ap (λ v. v.val) (Units-mul_self u) ∙ Units.val-one
+
+  pub neg-one-pow-ne-zero : {n : ℕ} → (-# 1) ^ n ≢ ℤ# 0
+  neg-one-pow-ne-zero =
+      of_true (simp (not-false-eq-true, false-and, pow-eq-zero_iff'ᵖ, one-ne-zeroᵖ, neg-eq-zeroᵖ))
+
+  pub sq-eq-one_of_sq-lt-four : {x : ℤ} (h1 : x ^ₙ 2 < # 4) (h2 : x ≢ 𝟘) → x ^ₙ 2 ≡ 𝟙
+  unfolding computes sub
+  sq-eq-one_of_sq-lt-four h1 h2 = sq-eq-one_iff.1 (
+      (abs-eq (zero-le-one' ℤ)).0 (
+        le_antisymm (lt-add-one_iff.0 (abs-lt_of_sq-lt-sq h1 zero-le-two))
+          (sub-one-lt_iff.0 (abs-pos.1 h2))))
+
+  pub sq-eq-one_of_sq-le-three : {x : ℤ} (h1 : x ^ₙ 2 ≤ # 3) (h2 : x ≢ 𝟘) → x ^ₙ 2 ≡ 𝟙
+  sq-eq-one_of_sq-le-three h1 h2 = grind (int_arith, sq-eq-one_of_sq-lt-four)
+
+  pub Units-pow-eq-pow-mod-two : (u : ℤ ˣ) (n : ℕ) → u ^ n ≡ u ^ (n % 2)
+  Units-pow-eq-pow-mod-two u n =
+      ap (λ (k : ℕ). u ^ k) (sym (Nat.mod-add-div n 2))
+      ∙ pow-add u _ _
+      ∙ ap (λ (y : ℤ ˣ). u ^ (n % 2) * y) (h _)
+      ∙ mul-one _
+    where
+      h : (k : ℕ) → u ^ (2 * k) ≡ 𝟙
+      h k = pow-mul u 2 k ∙ ap (λ (y : ℤ ˣ). y ^ k) (Units-sq u) ∙ one-pow k
+
+-- ── rulesets
+pub ruleset simps =
+    (Int.Units-sq, Int.Units-mul_self, Int.Units-inv-eq_self, Int.Units-coe-mul_self)

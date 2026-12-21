@@ -2,43 +2,63 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Buckets {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.base.crate.needs {𝓁} as goal
-from Rattle.base.specs.Buckets use bucket_of, start_of
+from Rattle.base.specs.Item use child_id, mix
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from Rattle.std.specs.Derive use then
+from Rattle.std.specs.Fmt use message
+from Rattle.std.specs.Lemmas.Debug use shows_less
+from Rattle.std.specs.Lemmas.Fmt use HasShown, also_written, nothing_yet
+from RattleLemmas.Proofs.Rules use common_steps
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub buckets-bucket_of-returns : goal.buckets-bucket_of-returns-goal
-unfolding bucket_of
-buckets-bucket_of-returns known = grind_qf
+pub item-impl-Clone-for-ItemPath-clone-invariant_of-result :
+    goal.item-impl-Clone-for-ItemPath-clone-invariant_of-result-goal
+item-impl-Clone-for-ItemPath-clone-invariant_of-result known =
+    let restated-0 = bridge.copied known.clone.ensures.value in grind_qf
 
-pub buckets-impl-Buckets-add-loop-_bucket-preserved :
-    goal.buckets-impl-Buckets-add-loop-_bucket-preserved-goal
-buckets-impl-Buckets-add-loop-_bucket-preserved known =
-    loops.ranged_at (known.loop-_bucket._bucket + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+pub item-hash_with-returns : goal.item-hash_with-returns-goal
+unfolding child_id
+item-hash_with-returns known =
+    let folds =
+      bridge.folded mix known.fold-hash.ensures.value
+        λ _ _ _ _ _ it. let said = it.lower in grind usual in
+    grind usual
 
-pub buckets-impl-Buckets-of-loop-later-init : goal.buckets-impl-Buckets-of-loop-later-init-goal
-buckets-impl-Buckets-of-loop-later-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = grind (usual, elements);
-}
+pub item-impl-ItemPath-child-invariant_of-path :
+    goal.item-impl-ItemPath-child-invariant_of-path-goal
+item-impl-ItemPath-child-invariant_of-path known = grind (usual, common_steps)
 
-pub buckets-impl-Buckets-of-loop-later-preserved :
-    goal.buckets-impl-Buckets-of-loop-later-preserved-goal
-buckets-impl-Buckets-of-loop-later-preserved known =
-    loops.ranged_at (known.loop-later.later + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
+pub item-impl-ItemPath-new-invariant_of-result :
+    goal.item-impl-ItemPath-new-invariant_of-result-goal
+item-impl-ItemPath-new-invariant_of-result known =
+    let folds =
+      bridge.folded child_id known.fold-id.ensures.value
+        λ _ _ _ _ _ it. let said = it.lower in grind usual in
+    grind usual
 
-pub buckets-impl-Buckets-of-loop-earlier-preserved :
-    goal.buckets-impl-Buckets-of-loop-earlier-preserved-goal
-buckets-impl-Buckets-of-loop-earlier-preserved known =
-    loops.ranged_at (known.loop-earlier.earlier + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
+pub item-impl-crate-fmt-Debug-for-ItemId-fmt-returns :
+    goal.item-impl-crate-fmt-Debug-for-ItemId-fmt-returns-goal
+item-impl-crate-fmt-Debug-for-ItemId-fmt-returns known =
+    let f = known.args.__formatter in
+    shows_less _ (λ _. Unit {0}) f.old f.new known.last.result
+      ((then known.first.ensures.value known.last.ensures.value).adds refl) λ _ _. tt
 
-pub buckets-impl-Buckets-start_of-returns : goal.buckets-impl-Buckets-start_of-returns-goal
-unfolding start_of
-buckets-impl-Buckets-start_of-returns known = grind (usual, common_steps)
+pub item-impl-fmt-Display-for-ItemPath-fmt-loop-i-init :
+    goal.item-impl-fmt-Display-for-ItemPath-fmt-loop-i-init-goal
+item-impl-fmt-Display-for-ItemPath-fmt-loop-i-init known = nothing_yet tt
+
+pub item-impl-fmt-Display-for-ItemPath-fmt-loop-i-preserved :
+    goal.item-impl-fmt-Display-for-ItemPath-fmt-loop-i-preserved-goal
+item-impl-fmt-Display-for-ItemPath-fmt-loop-i-preserved known =
+    let so_far = known.loop-i.invariant in
+    let before : HasShown message known.args.f.old known.if-i-gt0.f = elim known.if-i-gt0.branch [
+      | inl w ↦ rw w.f-is (also_written so_far w.write_str.ensures.value)
+      | inr w ↦ rw w.f-is so_far
+    ] in
+    also_written before known.write_str-2.ensures.value

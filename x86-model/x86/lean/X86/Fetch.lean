@@ -2,127 +2,214 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Decode.Extent
-public import X86.Sem.ControlFlow
+public import X86.Insn.Simd.MmxOperand
+public import X86.Insn.Simd.SimdMove
 public import X86.Syntax.Instr
 
-/-! Feeding the decoder from memory, and how invalid bytes fault. -/
+/-! The registers that each instruction uses beyond the general ones. The operating system must
+have enabled them. -/
 
 @[expose] public section
-namespace X86.Decode
+namespace X86
+namespace Insn
 open Sem
 
-/-- Move RIP past the next byte. The answer has it, and the bytes fetched so far from its aligned 8
-bytes, latest first. They are read at once, and the answer is `none` if those in `held` have
-changed. APM 2 7.6.1. -/
-def nextByte (held : Bytes) : Sem (Option (Byte × Bytes)) := do
-  let a ← locateCode (← regs).rip
-  let block : Bytes := if Physical.aligned a 8 then [] else held
-  let bytes ← fetchCode (a :: block.loc)
-  modifyRegs fun r => { r with rip := r.rip + 1#64 }
-  let b := bytes.headD 0#8
-  pure (if bytes.drop 1 == block.map (·.2) then some (b, (a, b) :: block) else none)
+inductive ExecUnit
+  | general
+  | x87
+  | fwait
+  | mmx
+  | simd (encoding : Encoding)
+  /-- Naming a register twice gives #UD, before or after the other faults. -/
+  | simdDistinct (encoding : Encoding) (repeated : Bool)
+  | sseAndMmx
+  /-- MMX counts as used under `choice`. -/
+  | sseAndMmxIf (choice : Choice)
+  /-- MMX, and on some processors SSE. -/
+  | maskmovq
+  /-- VLDMXCSR and VSTMXCSR, which some processors run without AVX state. -/
+  | vexMxcsr
+  | amx
+  | xsave
+  /-- XGETBV and XSETBV ignore CR0.TS. -/
+  | xcr
 
-/-! ## Bytes that are not an instruction -/
+def requireXsave : Sem Unit := do udIf (!(← regs).cr4.osxsave)
 
-/-- #UD, after the fault for a missing ENDBR. #NM has the same priority. SDM 3A 7.9, Intel erratum
-GNR83. -/
-def rejectOpcode {α : Type} : Sem α := do
-  checkEndbranch
-  when ((← regs).cr0.ts || (← regs).cr0.em) (maybe (raise .deviceNotAvailable))
-  ud
+/-- Fault if the registers are disabled. MMX then takes over the x87 registers. SDM 3A 2.5. -/
+def ExecUnit.enter : ExecUnit → Sem Unit
+  | .general => pure ()
+  | .x87 => do
+    let r ← regs
+    nmIf (r.cr0.em || r.cr0.ts)
+  | .fwait => do
+    let r ← regs
+    nmIf (r.cr0.mp && r.cr0.ts)
+  | .mmx => beginMmx
+  | .simd encoding | .simdDistinct encoding false => requireSimd encoding
+  | .simdDistinct encoding true => do
+    whenShown .repeatCheckedLast (requireSimd encoding)
+    ud
+  | .sseAndMmx => do
+    requireSimd .legacy
+    beginMmx
+  | .sseAndMmxIf choice => do
+    requireSimd .legacy
+    whenShown choice beginMmx
+  | .maskmovq => do
+    whenShownIf .maskmovqNeedsSse (!(← regs).cr4.osfxsr) (requireSimd .legacy)
+    beginMmx
+  | .vexMxcsr => do
+    let r ← regs
+    -- Where VEX may need SSE, CR0.EM usually bars these forms.
+    udIf (← usuallyIf .vexMxcsrIgnoresEm true (r.cr0.em && (← quirk .avxMayNeedSse)))
+    if r.cr4.osxsave && !r.xcr0.avx && (← quirk .mxcsrIgnoresXcr0) then do
+      udIf (← shows .vexMxcsrNeedsAvx)
+      nmIf r.cr0.ts
+    else requireSimd .vex
+  | .amx => do
+    let r ← regs
+    udIf (!(r.cr4.osxsave && r.xcr0.tilecfg && r.xcr0.tiledata))
+  | .xsave => do
+    requireXsave
+    nmIf (← regs).cr0.ts
+  | .xcr => requireXsave
 
-/-- As `rejectOpcode` without #NM, for UD0, UD1 and reserved fields. -/
-def undefinedOpcode : Sem Unit := do
-  checkEndbranch
-  ud
+/-! ## The unit of each instruction -/
 
-def fetchAhead : (left : Nat) → Sem Unit
-  | .zero => pure ()
-  | .succ left => maybe do
-    void (nextByte [])
-    fetchAhead left
+def OrMmx.unit {α : Type} (encoding : α → Encoding) : OrMmx α → ExecUnit
+  | .mmx _ _ => .mmx
+  | .vec v => .simd (encoding v)
 
-/-- Up to 32 bytes in all may be fetched, and fault first. SDM 3A 7.9; Intel erratum SPR60. -/
-def tooLong {α : Type} : Sem α := do
-  if ← shows .overlongFetchesOn then fetchAhead (32 - maxLength)
-  else whenShown .overlongFetchesNext (void (nextByte []))
-  whenShown .endbranchBeforeLength checkEndbranch
-  gp
+def Operands.sharesDst (v : Operands) : Bool := v.left == v.dst || v.right.names v.dst
 
-def mayBePrefix (b : Byte) : Bool :=
-  b.field 4 4 == 4
-    || [0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0, 0xF2, 0xF3].contains b.toNat
+def MmxMove.unit : MmxMove → ExecUnit
+  | .movq2dq _ _ | .movdq2q _ _ => .sseAndMmx
+  | .maskmovq _ _ _ _ => .maskmovq
+  | _ => .mmx
 
-/-- No instruction that starts this way is longer: prefixes, 3 bytes of escape and opcode (5 with
-VEX, EVEX or XOP), ModRM, SIB and two 4-byte constants. SDM 2A 2.1, APM 3 1.1, APX 3.1.2. -/
-def longestLength (seen : List Byte) : Nat :=
-  let prefixes := (seen.takeWhile mayBePrefix).length
-  let vector := [0x62, 0x8F, 0xC4].contains (seen.getD prefixes 0#8).toNat
-  prefixes + (if vector then 5 else 3) + 10
+def SimdMove.unit : SimdMove → ExecUnit
+  | .vgatherVex _ _ _ dst src mask =>
+    .simdDistinct .vex (dst == src.index || mask == dst || mask == src.index)
+  | .vgather _ _ _ dst src _ => .simdDistinct .evex (dst == src.index)
+  | i => .simd i.shape.encoding
 
-def rejectWithin {α : Type} (mayOverrun : Bool) : (left : Nat) → Sem α
-  | .zero => do
-    when mayOverrun (maybe tooLong)
-    rejectOpcode
-  | .succ left => do
-    match ← anyBool with
-    | false => rejectOpcode
-    | true => do
-      void (nextByte [])
-      rejectWithin mayOverrun left
+def SimdInt.unit : SimdInt → ExecUnit
+  | .binary _ _ v => v.unit Packed.encoding
+  | .unary _ _ v => v.unit Unary.encoding
+  | .horizontal _ v => v.unit Packed.encoding
+  | .shift _ _ v | .pmadd _ v => v.unit Packed.encoding
+  | .shiftImm _ _ v _ => v.embed.unit Unary.encoding
+  | .psadbw v => v.unit Unmasked.encoding
+  | .floatLogic _ _ v => .simd v.encoding
+  | .doubleShift _ _ v | .doubleShiftImm _ _ v _ | .vpdp _ _ _ _ v | .vpmadd52 _ v
+  | .vpternlog _ v _ => .simd v.encoding
+  | .slidingSum _ v _ => .simd v.encoding
+  | .vbmac _ v => .simd v.encoding
+  | .phminposuw encoding _ _ => .simd encoding
 
-/-- The length of invalid bytes is not defined, so fetching may go on and fault first. -/
-def rejectAny {α : Type} (seen : List Byte) : Sem α :=
-  let longest := longestLength seen
-  rejectWithin (maxLength <ᵇ longest) (min longest maxLength - seen.length)
+def SimdCompare.unit : SimdCompare → ExecUnit
+  | .pcmpeq _ v | .pcmpgt _ v => v.unit Packed.encoding
+  | .ptest form _ _ => .simd form.encoding
+  | .vpconflict _ v => .simd v.encoding
+  | .pcmpstr encoding _ _ _ => .simd encoding
+  | .vtest _ _ _ _ => .simd .vex
+  | .vpcmp _ _ _ | .vp2intersect _ _ _ _ _ => .simd .evex
 
-/-- Fetch what the parser wants, where it knows the length. -/
-def rejectAfter {α : Type} (seen : List Byte) : Parser Unit → Sem α
-  | .ret _ => rejectOpcode
-  | .tooLong => tooLong
-  | .next k => do
-    match ← nextByte [] with
-    | none => rejectOpcode
-    | some x => rejectAfter (seen ++ [x.1]) (k x.1)
-  | .invalid | .unmodelled | .mayReject _ _ | .reserved _ _ => rejectAny seen
+def SimdShuffle.unit : SimdShuffle → ExecUnit
+  | .pack _ _ v | .unpck _ _ v => v.unit Packed.encoding
+  | .pshufb v | .palignr v _ => v.unit Packed.encoding
+  | .shuffle _ v _ => v.unit Unary.encoding
+  | .shiftBytes _ v _ => v.embed.unit Unary.encoding
+  | .shufp _ v _ | .vshuf _ v _ | .vpermil _ v | .vperm _ _ v | .vpmultishiftqb v | .valign _ v _
+  | .vblendm _ v => .simd v.encoding
+  | .blend _ v _ => .simd v.encoding
+  | .blendv _ v => .simd v.sources.encoding
+  | .vbroadcast _ v => .simd v.encoding
+  | .vbroadcastBlock _ _ form _ _ => .simd form.encoding
+  | .vcompress _ v => .simd v.encoding
+  | .vperm2 _ _ _ _ _ => .simd .vex
+  | .vpshufbitqmb _ | .vpbroadcastGpr _ _ _ _ _
+  | .vbroadcast32x2 _ _ _ _ _ | .vexpand _ _ _ _ _ => .simd .evex
 
-def reject {α : Type} (seen : List Byte) : Sem α := do
-  let d : Dialect :=
-    { cpu := ← cpu, mode := (← regs).mode, apxEnabled := false, allSegments := false }
-  if ← shows .invalidLengthFree then rejectAny seen else do
-    let asBound ← showsIf .evexReadAsBound (!d.cpu.has .avx512f)
-    rejectAfter seen (seen.foldl Parser.step (invalidLength d asBound))
+def SimdFloat.unit : SimdFloat → ExecUnit
+  | .scalar _ _ v | .sqrtScalar _ v | .fmaScalar _ _ _ v => .simd v.encoding
+  | .packed _ _ v | .fmaPacked _ _ _ v | .fmaAlternating _ _ _ v => .simd v.encoding
+  | .sqrtPacked _ v => .simd v.encoding
+  -- The destination may not be a source. SDM 2 VFMULCPH.
+  | .complexScalar _ v => .simdDistinct v.encoding (v.operands FloatScalar.source .b32).sharesDst
+  | .complexPacked _ v => .simdDistinct v.encoding (v.operands FloatSource.source .b32).sharesDst
+  | .addsub _ v | .horizontal _ _ v | .dpp _ v _ _ | .cmpPacked _ _ v => .simd v.encoding
+  | .dotPairs _ v => .simd v.encoding
+  | .cmpScalar _ _ v => .simd v.encoding
+  | .comis _ _ _ right => .simd right.encoding
+  | .cmpScalarToMask _ _ _ _ _ _ | .cmpPackedToMask _ _ _ | .vcomx _ _ _ _ => .simd .evex
 
-/-! ## Fetching an instruction -/
+def SimdMath.unit : SimdMath → ExecUnit
+  | .unaryScalar _ _ v | .binaryScalar _ _ v => .simd v.encoding
+  | .unaryPacked _ _ v => .simd v.encoding
+  | .binaryPacked _ _ v => .simd v.encoding
+  | .estimateScalar _ v => .simd v.encoding
+  | .estimatePacked _ v => .simd v.encoding
+  | .fineEstimateScalar _ _ v => .simd v.encoding
+  | .fineEstimatePacked _ _ v => .simd v.encoding
+  | .fpclassScalar _ _ _ _ _ | .fpclassPacked _ _ _ _ _ _ => .simd .evex
 
-/-- With AMD's address tags on, more segment prefixes may count. APM 2 2.5.2, AMD erratum 1453. -/
-def dialectOf (r : Regs) : Sem Dialect := do
-  let allSegments ←
-    if r.efer.uaie && r.in64BitMode then shows .taggedPrefixesCount else pure false
-  pure { cpu := ← cpu, mode := r.mode, apxEnabled := r.cr4.osxsave && r.xcr0.apx
-         allSegments := allSegments }
+def SimdConvert.unit : SimdConvert → ExecUnit
+  | .packed _ v => .simd v.encoding
+  | .scalar _ _ v => .simd v.encoding
+  | .fromGpr _ _ _ v => .simd v.encoding
+  | .toGpr _ _ _ _ _ src => .simd src.encoding
+  | .fromMmx _ _ (.reg _) | .toMmx _ _ _ _ => .sseAndMmx
+  | .fromMmx .single _ (.mem _) => .sseAndMmxIf .cvtpi2psEntersMmx
+  | .fromMmx .double _ (.mem _) => .sseAndMmxIf .cvtpi2pdEntersMmx
+  | .vcvtph2ps v => .simd v.encoding
+  | .vcvtps2ph v _ => .simd v.encoding
+  | .vcvtneps2bf16 v | .halfToFp8 _ _ v => .simd v.encoding
+  | .vcvtne2ps2bf16 v | .halfPairToFp8 _ _ v | .biasedToFp8 _ _ v => .simd v.encoding
+  | .vcvt2ps2phx v => .simd v.encoding
+  | .vcvthf82ph v => .simd v.encoding
+  | .loadSingles _ _ _ _ _ => .simd .vex
+  | .fromGprStatic _ _ _ _ _ _ _ | .toGprSaturated _ _ _ _ _ | .vcvtps2phSae _ _ _ _ => .simd .evex
 
-def within {α : Type} (allowed : Bool) (m : Sem α) : Sem α :=
-  if allowed then m else stuck .instruction
+def Crypto.unit : Crypto → ExecUnit
+  | .aes _ v | .sm4 _ v | .pclmulqdq v _ _ => .simd v.encoding
+  | .gf2p8mulb v => .simd v.encoding
+  | .gf2p8affine _ v _ => .simd v.encoding
+  | .aesimc encoding _ _ | .aeskeygenassist encoding _ _ _ => .simd encoding
+  | .sha _ _ _ => .simd .legacy
+  | .sha512msg _ _ _ | .sha512rnds2 _ _ _ | .sm3 _ _ _ _ => .simd .vex
 
-/-- Feed the parser bytes, advancing the instruction pointer past each. `none` if the code
-changed meanwhile. -/
-def fetch (allowed : List Byte → Option Instr → Bool) (seen : List Byte) (held : Bytes) :
-    Parser Instr → Sem (Option Instr)
-  | .ret i => within (allowed seen (some i)) (pure (some i))
-  | .unmodelled => stuck .instruction
-  | .tooLong => within (allowed seen none) tooLong
-  | .invalid => within (allowed seen none) (reject seen)
-  | .mayReject d rest => do
-    unlessShown d (within (allowed seen none) (reject seen))
-    fetch allowed seen held rest
-  | .reserved d rest => do
-    whenShown d (within (allowed seen none) undefinedOpcode)
-    fetch allowed seen held rest
-  | .next k => do
-    match ← nextByte held with
-    | none => pure none
-    | some x => fetch allowed (seen ++ [x.1]) x.2 (k x.1)
+def StateInstr.unit : StateInstr → ExecUnit
+  | .ldmxcsr _ | .stmxcsr _ => .simd .legacy
+  | .vldmxcsr _ | .vstmxcsr _ => .vexMxcsr
+  | .vzeroupper | .vzeroall => .simd .vex
+  | .emms => .mmx
+  | .fxsave _ _ | .fxrstor _ _ => .x87
+  | .xsave _ _ _ | .xrstor _ _ _ => .xsave
+  | .xgetbv | .xsetbv => .xcr
 
-end X86.Decode
+end Insn
+open Insn
+
+def Instr.unit : Instr → ExecUnit
+  | .x87 .fwait => .fwait
+  | .x87 _ => .x87
+  | .mmxMove i => i.unit
+  | .simdMove i => i.unit
+  | .simdInt i => i.unit
+  | .simdCompare i => i.unit
+  | .simdShuffle i => i.unit
+  -- Mask registers are part of the AVX-512 state, whatever the encoding.
+  | .opmask _ => .simd .evex
+  | .simdFloat i => i.unit
+  | .simdMath i => i.unit
+  | .simdConvert i => i.unit
+  | .crypto i => i.unit
+  | .amx _ => .amx
+  | .state i => i.unit
+  | .move _ | .exchange _ | .stack _ | .arithmetic _ | .shift _ | .bitOps _ | .branch _ | .far _
+  | .string _ | .port _ | .flag _ | .segment _ | .cache _ | .system _ | .privileged _ | .wait _
+  | .tsx _ | .cet _ | .uintr _ | .vmx _ | .svm _ | .confidential _ => .general
+
+end X86

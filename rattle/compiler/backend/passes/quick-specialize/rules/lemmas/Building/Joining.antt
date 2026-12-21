@@ -1,573 +1,365 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An arm begins, and a switch ends.
+-- What lasts from one state of the builder to a later one.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.specializer_rules.specs.Building use
-    After, Foresees, GoesOn, Has, Held, IsAtHand, IsClosed, IsUnderWay, IsWorld, Keeps, Lasts,
-    Scene, State, Variable, no_index, side_of
-from Rattle.specializer_rules.specs.Following use Side, run
-from Rattle.specializer_rules.specs.Lemmas.Building.Acting use hand_grows
-from Rattle.specializer_rules.specs.Lemmas.Building.Closing use keeps_outer
-from Rattle.specializer_rules.specs.Lemmas.Building.Ending use still_known
-use Rattle.specializer_rules.specs.Lemmas.Building.Exiting
-from Rattle.specializer_rules.specs.Lemmas.Building.Extending use
-    extended, no_operands_of, no_tail, ready_after_row, says_nothing, settled_by, still_exits,
-    trails_nothing
-from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use
-    expected, foreseen, it_lasts, like_then, what_lasts
+    AreLinked, Condition, Expects, Foresees, GoesOn, IsBuilt, IsChain, IsExit, IsLinked, IsRow,
+    IsUntouched, IsWritten, KeepsTypes, Lasts, RowsLast, Scene, State, StoreBegins, Variable, World,
+    is_target, no_index
 from Rattle.specializer_rules.specs.Lemmas.Building.Listing use
-    like_front, row_end, row_front, row_in_world, row_is, same_op
-from Rattle.specializer_rules.specs.Lemmas.Building.Opening use
-    a_body_opens, lasting_at_hand, lasting_is_true, outer_targets
-from Rattle.specializer_rules.specs.Lemmas.Building.Reading use reads_what_it_has
-from Rattle.specializer_rules.specs.Lemmas.Building.Switching use redrafted_arms
-from Rattle.specializer_rules.specs.Lemmas.Open.Opening use then_statement
-from Rattle.specializer_rules.specs.Moves use
-    AfterArm, AreDrafted, AreWritten, CanFork, Fork, HasArms, IsSwitching, Takes, arm_of, in_arm,
-    key_of, lasting, marker, no_arm, one_more, since_mark
-from Rattle.specializer_rules.specs.Open use
-    AreLike, Drafts, DraftsArms, DraftsOne, IsSettled, Starts, last_arm, next_arm, row, switches,
-    tests
-from Rattle.specializer_rules.specs.Shifting use ArmsStop, Stops, StopsAt
-from RattleDenotation.Context use as_bits, as_bool
-from RattleDenotation.Denotation use Flow, exiting, normally, or_fault, returning, run_arms
-from RattleDenotation.Expressions use Locals
-from RattleLanguage.Options use bind, find, is_some
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Arms, Body, Statement, otherwise, skip, store, switch, ◌⨾◌
+    exit_is_inside, is_last_or_earlier, op_is_inside, row_beyond, row_end, row_found, row_front,
+    row_is, same_op
+from Rattle.specializer_rules.specs.Lemmas.Open.Drafting use within
+from Rattle.specializer_rules.specs.Moves use lasting, linked, with_row
+from Rattle.specializer_rules.specs.Open use AreLike, after_exit, row
+from RattleLanguage.Options use any, is_some
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use exit, store
 use RattleLanguage.Value
-from RattleLanguage.Value use Value
-from RattleLists.Elements use is_below
+from RattleLists.Elements use is_below, still_at
 from RattleLists.Ends use length_next
-from RattleMirOptimizer.Proofs.Bodies use append_assoc
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at
-from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
-from RattleMirOptimizer.Proofs.Locals.Simulation use run_single
-from RattleMirOptimizer.Proofs.Promote.Fields use some_found
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code
-from RattleSpecializer.Code use Instruction, Listing, Op, Span, Store, slice
+from RattleLists.Tests use is_among
+from RattleSpecializer.Code use Instruction, Listing, Op, Store
 use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use AreAmong, Closes, Frame, Ready, at
+from RattleSpecializer.Meaning use Ready, at
 from RattleTables.Table use IsIn
-from RattleTrees.Proofs.Tree use pure-bind
-from RattleTrees.Tree use ◌>>=◌
-from native.Bool use eqb
-from native.List use drop-length, get_elem?, length, length-take_of_le
-from std.Bool use Bool, cond, false, false≢true, true
-use std.List
+from native.Bool use eqb, leb
+from native.List use drop, get_elem?, length
+from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev keys_at : Store → (first : ℕ) → List ℕ
-keys_at all first = elim (get_elem? all.arms first) [
-  | some keys ↦ slice all.keys keys.start keys.len
-  | none ↦ []
-]
+pub begins_itself : (all : Store) → StoreBegins all all
+begins_itself _ = record {
+  lists = λ _ _ p. p;
+  constants = λ _ _ p. p;
+  arms = λ _ _ p. p;
+  keys = λ _ _ p. p;
+  others = λ _ _ p. p;
+}
 
-abbrev arms_from : Store → (first : ℕ) → Body → List Body → Arms
-arms_from _ _ body [] = otherwise body
-arms_from all first body (next ∷ rest) =
-    Syntax.arm (keys_at all first) body (arms_from all (suc first) next rest)
+pub begins_then : {a b c : Store} → StoreBegins a b → StoreBegins b c → StoreBegins a c
+begins_then one two = record {
+  lists = λ i it p. two.lists i it (one.lists i it p);
+  constants = λ i it p. two.constants i it (one.constants i it p);
+  arms = λ i it p. two.arms i it (one.arms i it p);
+  keys = λ i it p. two.keys i it (one.keys i it p);
+  others = λ i it p. two.others i it (one.others i it p);
+}
 
-runs_its_arm : (side : Side) (all : Store) (first : ℕ) (body : Body) (rest : List Body) (key : ℕ)
-    → ((index : ℕ) → index < length rest → is_some (get_elem? all.arms (first + index)) ≡ true)
-    → (taken : Body) × (get_elem? (body ∷ rest) (arm_of all first (suc (length rest)) key)
-        ≡ some taken)
-      × ((l : Locals)
-          → run_arms side.context side.types (arms_from all first body rest) key l
-            ≡ run side taken l)
-runs_its_arm _ _ _ body [] _ _ = (body, refl, λ _. refl)
-runs_its_arm side all first body (next ∷ rest) key listed =
-    let here : first + 0 ≡ first = omega only in
-    let (keys, found) =
-      some_found (get_elem? all.arms first) (rw here at (listed 0 (omega only))) in
-    by_test keys found _ refl (
-      runs_its_arm side all (suc first) next rest key λ index p.
-        let later : first + suc index ≡ suc first + index = omega only in
-        rw later at (listed (suc index) (omega only p)))
-  where
-    by_test : (keys : Span)
-        → get_elem? all.arms first ≡ some keys
-        → (test : Bool) → is_some (find (eqb key) (slice all.keys keys.start keys.len)) ≡ test
-        → ((taken : Body) × (get_elem?
-                (next ∷ rest)
-                (arm_of all (suc first) (suc (length rest)) key)
-              ≡ some taken)
-            × ((l : Locals)
-                → run_arms side.context side.types (arms_from all (suc first) next rest) key l
-                  ≡ run side taken l))
-        → (taken : Body) × (get_elem?
-              (body ∷ next ∷ rest)
-              (arm_of all first (suc (suc (length rest))) key)
-            ≡ some taken)
-          × ((l : Locals)
-              → run_arms side.context side.types (arms_from all first body (next ∷ rest)) key l
-                ≡ run side taken l)
-    by_test _ found true is _ = (body, rw (found, is) refl, λ _. rw (found, is) refl)
-    by_test _ found false is (taken, p, runs) =
-        (taken, rw (found, is) p, λ l. rw (found, is) (runs l))
+pub row_then : {a b c : Instruction} → IsRow a b → IsRow b c → IsRow a c
+row_then {c = c} (inl same) second = subst (λ it. IsRow it c) same second
+row_then {a} first (inl same) = subst (IsRow a) (sym same) first
+row_then {c = c} (inr (is, first)) (inr (_, second)) =
+    inr (is, second ∙ ap (λ (it : Instruction). record it { b = c.b }) first)
 
-is_none : (found : Option Held) → is_some found ≡ false → found ≡ none
-is_none none _ = refl
-is_none (some _) never = absurd (false≢true (sym never))
+pub rows_then : (a b c : Listing) → RowsLast a b → RowsLast b c → RowsLast a c
+rows_then _ _ _ one two position now found lasts =
+    let (next, p, first) = one position now found lasts in
+    let (later, q, second) = two position next p (rw (same_op first) lasts) in
+    (later, q, row_then first second)
 
-cond_arm : (all : Store)
-    → (get_elem? all.arms 0 ≡ some (record { start = 0; len = 1 }))
-      × (get_elem? all.keys 0 ≡ some 1)
-    → (arm_of all 0 2 1 ≡ 0) × (arm_of all 0 2 0 ≡ 1)
-cond_arm all (span, key) = rw span (by_keys all.keys key)
-  where
-    by_keys : (keys : List ℕ)
-        → get_elem? keys 0 ≡ some 1
-        → (cond {A = ℕ} (is_some (find (eqb 1) (slice keys 0 1))) 0 1 ≡ 0)
-          × (cond {A = ℕ} (is_some (find (eqb 0) (slice keys 0 1))) 0 1 ≡ 1)
-    by_keys [] never = absurd (none-ne-some 1 never)
-    by_keys (first ∷ _) is = rw (some-injective first 1 is) (refl, refl)
+pub same_chain : (old new : Listing) (exits : List ℕ) (first : ℕ)
+    → ((position : ℕ) → IsIn position exits → (row new position).b ≡ (row old position).b)
+    → IsChain old first exits
+    → IsChain new first exits
+same_chain _ _ [] _ _ it = it
+same_chain old new (head ∷ rest) _ same (is, small, once, later) = (is, small, once,
+    rw (same head (inl refl))
+      (same_chain old new rest _ (λ position p. same position (inr p)) later))
 
-mod _ (scene : Scene) (is_world : IsWorld scene.world) (fork : Fork scene) where
-  abbrev it : Frame
-  it = scene.world.frame
+is_not_found :
+    (number : ℕ) (items : List ℕ) → ¬ (IsIn number items) → any (eqb number) items ≡ false
+is_not_found _ [] _ = refl
+is_not_found number (first ∷ rest) missing =
+    let differs : ¬ (number ≡ first) = λ p. missing (inl p) in
+    grind_qf only (differs, is_not_found number rest λ p. missing (inr p))
 
-  abbrev position : ℕ
-  position = length fork.start.out
+mod _ (scene : Scene) (last : State) (mark number : ℕ) (entry : Variable) where
+  pub what_lasts :
+      lasting scene last mark number ≡ some entry
+      → IsUntouched last mark number entry
+        × ((last.floor ≤ entry.since) ⊎ (is_some (scene.kept number) ≡ true))
+  what_lasts kept =
+      let (own, found, passes) = bind_found (get_elem? last.variables number) _ kept in
+      let (test, same) = only_if_found _ own passes in
+      ((found ∙ ap some same, λ p. grind_qf only (test, same, p),
+          λ p. grind_qf only (test, is_among number _ p)),
+        by_floor (leb last.floor entry.since) refl (grind_qf only (test, same)))
+    where
+      by_floor : (test : Bool)
+          → leb last.floor entry.since ≡ test
+          → test || is_some (scene.kept number) ≡ true
+          → (last.floor ≤ entry.since) ⊎ (is_some (scene.kept number) ≡ true)
+      by_floor true p _ = inl (grind_qf only p)
+      by_floor false _ q = inr q
 
-  pub arm_opens : (done : ℕ) (after : Option Held) (old new : State)
-      → IsSwitching scene fork done after old
-      → (new.out ≡ old.out ++ [ marker Op.case position ])
-        × (new.is_reachable ≡ true)
-        × (new.held ≡ fork.start.held)
-        × (new.floor ≡ old.floor)
-      → (new.variables ≡ (since_mark old (length fork.start.trail)).variables)
-        × (new.trail ≡ (since_mark old (length fork.start.trail)).trail)
-      → Foresees scene fork.start × Foresees (in_arm scene fork (length old.out) done) new
-      → IsUnderWay (in_arm scene fork (length old.out) done) new fork.ready (Takes scene fork done)
-  arm_opens done _ old new so_far (is, alive, held, floor) forgets (foresees, ahead) =
-      let mark = length fork.start.trail in
-      let way = so_far.can_fork.under_way in
-      let was_known : (number : ℕ) (entry : Variable)
-          → get_elem? new.variables number ≡ some entry
-          → ¬ (entry.value ≡ no_index)
-          → get_elem? fork.start.variables number ≡ some entry =
-        λ number entry found known.
-          (so_far.lasts.untouched mark number entry (omega only, so_far.marked)
-            (still_known old new mark forgets number entry found known)).0 in
-      let was_there =
-        λ (number : ℕ) (entry : Variable)
-            (kept : lasting scene fork.closed mark number ≡ some entry).
-          let (found, known, _) = ahead.untouched number entry kept in
-          was_known number entry found known in
-      let hand = way.are_ready.at_hand so_far.can_fork.is_reachable in
-      let row_of_case = marker Op.case position in
-      let is_case : (at it (length old.out)).op ≡ Op.case =
-        same_op
-          (row_in_world ahead.expects (length old.out)
-            (omega only (ap length is, length_next old.out row_of_case))
-            (rw (is, row_end old.out row_of_case) refl)).1
-        ∙ rw (is, row_end old.out row_of_case) refl in
-      a_body_opens (in_arm scene fork (length old.out) done) old.out row_of_case new _
-        (is, refl, alive) (λ p. cc only p, λ p. cc only p)
-        (λ _ _ _ _ h.
-          (record {
-            known = λ number entry found known counts.
-                h.0.known number entry (was_known number entry found known) known
-                  (omega only (counts, floor, so_far.floor));
-            defined = h.0.defined;
-            held = rw held h.0.held;
-          },
-            lasting_is_true scene fork.start fork.closed mark foresees was_there
-              (omega only so_far.can_fork.floor) h.0 h.1,
-            h.2))
-        (ready_after_row (record old { is_reachable = false }) row_of_case new fork.ready fork.ready
-            is so_far.are_ready (so_far.are_ready.closed, λ _ p. inl p)
-            (λ _ value p. absurd (no_operands_of it _ value Op.case is_case refl p))
-            (λ _. says_nothing it _ _ is_case (refl, refl))
-            λ _. record {
-              known = λ number entry found known counts.
-                  hand.known number entry (was_known number entry found known) known
-                    (omega only (counts, floor, so_far.floor));
-              held = rw held hand.held;
-            },
-          rw (forgets.1, length-take_of_le mark old.trail so_far.marked) (omega only))
-        (lasting_at_hand scene fork.start fork.closed mark foresees was_there
-          (omega only so_far.can_fork.floor) way so_far.can_fork.is_reachable)
-        λ depth target there found.
-          let (below, is_one) = outer_targets old.out way so_far.earlier depth target there found in
-          let inside = is_below old.out position so_far.has_row in
-          (omega only (below, inside),
-            rw (is, row_front old.out row_of_case target (omega only (below, inside))) is_one)
-
-  mod _ (out : Listing) (lands : Ready) (has_arms : HasArms it.store fork.first fork.count) where
-    abbrev Drafted : (done next end : ℕ) → Body → List Body → Type 0
-    Drafted done next end body rest =
-        DraftsArms it out position scene.around fork.ready (fork.first + done) (suc (length rest))
-          next end (arms_from it.store (fork.first + done) body rest) lands
-
-    all_arms : {next : ℕ} {bodies : List Body} (end : ℕ) (body : Body) (rest : List Body)
-        → AreDrafted scene fork out lands next bodies
-        → length bodies + suc (length rest) ≡ fork.count
-        → Drafted (length bodies) next end body rest
-        → (first : Body) × (others : List Body) × (bodies ++ body ∷ rest ≡ first ∷ others)
-          × Drafted 0 (suc position) end first others
-    all_arms _ body rest no_arm _ later = (body, rest, refl, later)
-    all_arms end body rest (one_more bodies own earlier closes draft) counted later =
-        let longer = length_next bodies own in
-        let (keys, found, inside, _) =
-          has_arms.listed (length bodies) (omega only (counted, longer)) in
-        let fits : keys.start + keys.len ≤ length it.store.keys = elim inside [
-          | inl p ↦ p
-          | inr p ↦ absurd (omega only (p, counted, longer))
+  pub it_lasts :
+      IsUntouched last mark number entry
+      → (last.floor ≤ entry.since) ⊎ (is_some (scene.kept number) ≡ true)
+      → lasting scene last mark number ≡ some entry
+  it_lasts (found, known, fresh) counts =
+      let test : not (eqb entry.value no_index)
+            && not (any (eqb number) (drop mark last.trail))
+            && (leb last.floor entry.since || is_some (scene.kept number))
+          ≡ true =
+        elim counts [
+          | inl p ↦ grind_qf only (known, is_not_found number _ fresh, p)
+          | inr p ↦ grind_qf only (known, is_not_found number _ fresh, p)
         ] in
-        let next : fork.first + length (bodies ++ [ own ]) ≡ suc (fork.first + length bodies) =
-          omega only longer in
-        let (first, others, same, whole) =
-          all_arms end own (body ∷ rest) earlier (omega only (counted, longer))
-            (rw found (next_arm closes (found, fits) draft (rw next at later))) in
-        (first, others, List.append_assoc bodies [ own ] (body ∷ rest) ∙ same, whole)
+      rw (found, test) refl
 
-    whole_switch : {end : ℕ} {bodies : List Body}
-        → AreDrafted scene fork out lands end bodies
-        → length bodies ≡ fork.count
-        → Closes it Op.end_switch position end
-        → (first : Body) × (others : List Body) × (bodies ≡ first ∷ others)
-          × Drafted 0 (suc position) end first others
-    whole_switch no_arm counted _ = absurd (omega only (counted, has_arms.counted.0))
-    whole_switch {end} (one_more bodies own earlier closes draft) counted is_end =
-        let longer = length_next bodies own in
-        let (keys, found, _, empty) =
-          has_arms.listed (length bodies) (omega only (counted, longer)) in
-        all_arms end own [] earlier (omega only (counted, longer))
-          (last_arm closes (keys, found, empty (omega only (counted, longer))) draft is_end)
+pub lasts_itself : (state : State) → Lasts state state
+lasts_itself state = record {
+  rows = λ _ now found _. (now, found, inl refl);
+  blocks = λ position is. (op_is_inside state.out position λ p. cc only (p, is), inl (is, refl));
+  variables = λ _ entry found. (entry, found, refl);
+  store = begins_itself state.store;
+  untouched = λ _ _ _ _ it. it;
+}
 
-  -- The statement that the arms make, and which of them it runs.
-  record Chooses (out : Listing) (lands : Ready) (end : ℕ) (bodies : List Body) : Type 0 where
-    statement : Statement
-    draft : DraftsOne it out scene.around fork.ready position (suc end) statement lands
-    stops : ((body : Body) → IsIn body bodies → Stops body) → StopsAt statement
-    runs : (l : Locals) (x : Value) (key : ℕ)
-        → Has scene.world l fork.test x
-        → key_of fork.first x ≡ some key
-        → (taken : Body) × (get_elem? bodies (arm_of it.store fork.first fork.count key)
-            ≡ some taken)
-          × (run (side_of it) (statement ⨾ skip) l ≡ run (side_of it) taken l)
+pub lasts_then : {first middle last : State}
+    → (length first.trail ≤ length middle.trail) ⊎ (length last.trail ≤ length middle.trail)
+    → Lasts first middle
+    → Lasts middle last
+    → Lasts first last
+lasts_then {first} {middle} {last} long one two = record {
+  rows = rows_then first.out middle.out last.out one.rows two.rows;
+  blocks = λ position is.
+      let (inside, became) = one.blocks position is in
+      elim became [
+        | inl (still, same) ↦
+            let (within, later) = two.blocks position still in
+            (within, elim later [ inl (p, q) ↦ inl (p, q ∙ same) | inr gone ↦ inr gone ])
+        | inr gone ↦
+            let (it, found, kept) =
+              two.rows position _ (row_found middle.out position inside) (rw gone) in
+            (is_below last.out position found,
+              inr (rw (row_is last.out position it found) (same_op kept ∙ gone)))
+      ];
+  variables = λ number entry found.
+      let (next, p, same) = one.variables number entry found in
+      let (later, q, also_same) = two.variables number next p in (later, q, also_same ∙ same);
+  store = begins_then one.store two.store;
+  untouched = λ mark number entry (early, late) it.
+      let between : mark ≤ length middle.trail = elim long [
+        | inl p ↦ omega only (p, early)
+        | inr p ↦ omega only (p, late)
+      ] in
+      one.untouched mark number entry (early, between)
+        (two.untouched mark number entry (between, late) it);
+}
 
-  all_stop : (first : ℕ) (body : Body) (rest : List Body)
-      → ((other : Body) → IsIn other (body ∷ rest) → Stops other)
-      → ArmsStop (arms_from it.store first body rest)
-  all_stop _ body [] stop = stop body (inl refl)
-  all_stop first body (next ∷ rest) stop =
-      (stop body (inl refl), all_stop (suc first) next rest λ other p. stop other (inr p))
+pub expected :
+    {world : World} {old new : State} → Lasts old new → Expects world new → Expects world old
+expected {world} {old} {new} lasts expects = record {
+  rows = rows_then old.out new.out world.frame.listing lasts.rows expects.rows;
+  variables = λ number entry found.
+      let (later, p, same) = lasts.variables number entry found in
+      expects.variables number later p ∙ ap some same;
+  store = begins_then lasts.store expects.store;
+}
 
-  mod _ (out : Listing) (lands : Ready) (end : ℕ) (can : CanFork scene fork)
-      (starts : Starts it fork.ready position × ((at it position).op ≡ Op.switch))
-      (stands : ((at it position).a ≡ fork.test)
-        × ((at it position).b ≡ fork.count)
-        × ((at it position).c ≡ fork.first)) where
-    by_bool : (on_true on_false : Body) (l : Locals) (x : Value) (key : ℕ) (found : Option Bool)
-        → as_bool x ≡ found
-        → bind found (λ holds. some (cond holds 1 0)) ≡ some key
-        → (taken : Body) × (get_elem? [ on_true, on_false ] (arm_of it.store 0 2 key) ≡ some taken)
-          × ((or_fault found >>= λ holds.
-                cond holds (run (side_of it) on_true l) (run (side_of it) on_false l))
-              ≡ run (side_of it) taken l)
-    by_bool _ _ _ _ key none _ never = absurd (none-ne-some key never)
-    by_bool on_true _ _ _ key (some true) _ is = (on_true,
-        rw (← some-injective 1 key is, (cond_arm it.store is_world.cond_keys).0) refl,
-        pure-bind true _)
-    by_bool _ on_false _ _ key (some false) _ is = (on_false,
-        rw (← some-injective 0 key is, (cond_arm it.store is_world.cond_keys).1) refl,
-        pure-bind false _)
+pub foreseen : {scene : Scene} {old new : State}
+    → scene.mark ≤ length old.trail × scene.mark ≤ length new.trail
+    → Lasts old new
+    → Foresees scene new
+    → Foresees scene old
+foreseen {scene} marks lasts it = record {
+  expects = expected lasts it.expects;
+  untouched = λ number entry kept.
+      lasts.untouched scene.mark number entry marks (it.untouched number entry kept);
+}
 
-    two_arms : (on_true on_false : Body)
-        → (fork.first ≡ 0) × (fork.count ≡ 2)
-        → DraftsArms it out position scene.around fork.ready 0 2
-            (suc position)
-            end
-            (arms_from it.store 0 on_true [ on_false ])
-            lands
-        → Chooses out lands end [ on_true, on_false ]
-    two_arms on_true on_false (is_cond, two) arms =
-        let (middle, first, second, is_end) = both_arms arms refl in
-        record {
-          statement = Statement.cond can.has_test.operand on_true on_false;
-          draft =
-              tests (starts.0, starts.1, stands.2 ∙ is_cond, stands.1 ∙ two)
-                (rw stands.0 can.has_test.is_operand) (first.0, second.0) first.1 second.1 is_end;
-          stops = λ stop. (stop on_true (inl refl), stop on_false (inr (inl refl)));
-          runs = λ l x key has is_key.
-              let reads = reads_what_it_has can.has_test.operand can.has_test.is_operand has in
-              let (taken, found, same) =
-                by_bool on_true on_false l x key _ refl (rw is_cond at is_key) in
-              (taken, rw (is_cond, two) found,
-                run_single it.context it.types
-                    (Statement.cond can.has_test.operand on_true on_false) l
-                  ∙ rw reads same);
-        }
-      where
-        last_one : {first count here : ℕ} {arms : Arms}
-            → DraftsArms it out position scene.around fork.ready first count here end arms lands
-            → arms ≡ otherwise on_false
-            → (Closes it Op.case position here
-                × Drafts it out scene.around fork.ready (suc here) end on_false lands)
-              × Closes it Op.end_switch position end
-        last_one (last_arm {body = body} closes _ draft is_end) same =
-            let is : body ≡ on_false = cc only same in ((closes, rw (← is) draft), is_end)
-        last_one (next_arm _ _ _ _) never = absurd (cc only never)
+pub like_then : (first middle last : Listing) (to : ℕ)
+    → AreLike (λ target. target) first middle 0 to
+    → AreLike (λ target. target) middle last 0 to
+    → AreLike (λ target. target) first last 0 to
+like_then _ _ _ _ one two position p q =
+    let a = (one position p q).0 in
+    let b = (two position p q).0 in
+    (record {
+      op = b.op ∙ a.op;
+      folds = b.folds ∙ a.folds;
+      target = λ is. b.target (a.op ∙ is) ∙ a.target is;
+      start = λ is.
+          let later = b.start (a.op ∙ is) in (later.0 ∙ (a.start is).0, later.1 ∙ (a.start is).1);
+    },
+      refl)
 
-        both_arms : {count : ℕ} {arms : Arms}
-            → DraftsArms it out position scene.around fork.ready 0 count
-                (suc position)
-                end arms lands
-            → arms ≡ arms_from it.store 0 on_true [ on_false ]
-            → (middle : ℕ) × (Closes it Op.case position (suc position)
-                × Drafts it out scene.around fork.ready (suc (suc position)) middle on_true lands)
-              × (Closes it Op.case position middle
-                  × Drafts it out scene.around fork.ready (suc middle) end on_false lands)
-              × Closes it Op.end_switch position end
-        both_arms (last_arm _ _ _ _) never = absurd (cc only never)
-        both_arms (next_arm {next = middle} {body = body} closes _ draft rest) same =
-            let is : body ≡ on_true = cc only same in
-            let (second, is_end) = last_one rest (cc only same) in
-            (middle, (closes, rw (← is) draft), second, is_end)
+pub goes_on_then :
+    {scene : Scene} {first middle last : State} {ready : Ready}
+    {Middle Last : Condition scene.Index} (one : GoesOn scene first middle ready Middle)
+    → GoesOn scene middle last one.more Last
+    → GoesOn scene first last ready Last
+goes_on_then {scene} {first} {middle} {last} one two = record {
+  more = two.more;
+  among = λ value p. two.among value (one.among value p);
+  under_way = two.under_way;
+  earlier = like_then first.out middle.out last.out scene.from one.earlier two.earlier;
+}
 
-    keyed_arms : (earlier : ℕ) (first : Body) (others : List Body)
-        → (fork.first ≡ suc earlier) × (suc (length others) ≡ fork.count)
-        → DraftsArms it out position scene.around fork.ready fork.first
-            (suc (length others))
-            (suc position)
-            end
-            (arms_from it.store fork.first first others)
-            lands
-        → Chooses out lands end (first ∷ others)
-    keyed_arms _ first others (is_keyed, counted) arms = record {
-      statement = switch can.has_test.operand (arms_from it.store fork.first first others);
-      draft =
-          switches (starts.0, starts.1, omega only (stands.2, is_keyed))
-            (rw stands.0 can.has_test.is_operand) (rw (stands.2, stands.1, ← counted) arms);
-      stops = all_stop fork.first first others;
-      runs = λ l x key has is_key.
-          let reads = reads_what_it_has can.has_test.operand can.has_test.is_operand has in
-          let bits : as_bits x ≡ some key = rw is_keyed at is_key in
-          let (taken, found, same) =
-            runs_its_arm (side_of it) it.store fork.first first others key
-              λ index p. ap is_some (can.has_arms.listed index (omega only (p, counted))).1 in
-          (taken, rw (← counted) found,
-            run_single it.context it.types
-                (switch can.has_test.operand (arms_from it.store fork.first first others)) l
-              ∙ rw (reads, bits) (pure-bind key _ ∙ same l));
+pub types_then : {first middle last : State}
+    → Lasts first middle
+    → Lasts middle last
+    → KeepsTypes first middle
+    → KeepsTypes middle last
+    → KeepsTypes first last
+types_then {middle = middle} {last} one two a b position is still =
+    let (inside, became) = one.blocks position is in
+    elim became [
+      | inl (p, _) ↦ b position p still ∙ a position is p
+      | inr gone ↦
+          let (it, found, kept) =
+            two.rows position _ (row_found middle.out position inside) (rw gone) in
+          let now : (row last.out position).op ≡ Op.nothing =
+            rw (row_is last.out position it found) (same_op kept ∙ gone) in
+          absurd (cc only (now, still))
+    ]
+
+-- A row that is no exit and no end of a block.
+row_is_linked : (state : State) (it : Instruction)
+    → ¬ (it.op ≡ Op.exit) × ¬ (it.op ≡ Op.end_block)
+    → (is_target it.op ≡ true → it.b ≡ no_index)
+    → AreLinked state.out
+    → AreLinked (state.out ++ [ it ])
+row_is_linked state it (no_exit, no_end) unlinked built = record {
+  linked = λ target is. elim (is_last_or_earlier state.out it target) [
+    | inl same ↦ still_linked target same (built.linked target (rw (← same) is))
+    | inr last ↦ record {
+      exits = [];
+      chain = rw (last, row_end state.out it) (unlinked (rw (last, row_end state.out it) at is));
+      are_exits = λ _ never. absurd never;
+      has_all = λ position leaves_it.
+          let (_, is_one) = built.targets position target (was_exit position target leaves_it) in
+          absurd (false≢true (rw (last, row_beyond state.out _ (omega only)) at is_one));
+    }
+  ];
+  targets = λ position target leaves_it.
+      let (below, is_one) = built.targets position target (was_exit position target leaves_it) in
+      (below, rw (kept target (omega only (below, inside position target leaves_it))) is_one);
+  plain = λ position is. elim (is_last_or_earlier state.out it position) [
+    | inl same ↦ rw same (built.plain position (rw (← same) is))
+    | inr last ↦ absurd (no_exit (rw (last, row_end state.out it) at is))
+  ];
+  ends_once = λ first second (p, q) same.
+      built.ends_once first second (rw (← ended first p) p, rw (← ended second q) q)
+        (rw (ended first p, ended second q) at same);
+  needed = λ end is. elim (is_last_or_earlier state.out it end) [
+    | inl same ↦
+        let ((position, p, q), is_block, below) = built.needed end (rw (← same) is) in
+        rw same ((position, (is_exit position _ (p, q)).0, (is_exit position _ (p, q)).1),
+          rw (kept _ (op_is_inside state.out _ λ p. cc only (p, is_block))) is_block, below)
+    | inr last ↦ absurd (no_end (rw (last, row_end state.out it) at is))
+  ];
+}
+  where
+    kept : (position : ℕ)
+        → position < length state.out
+        → row (state.out ++ [ it ]) position ≡ row state.out position
+    kept = row_front state.out it
+
+    ended : (position : ℕ)
+        → (row (state.out ++ [ it ]) position).op ≡ Op.end_block
+        → row (state.out ++ [ it ]) position ≡ row state.out position
+    ended position is = elim (is_last_or_earlier state.out it position) [
+      | inl same ↦ same
+      | inr last ↦ absurd (no_end (rw (last, row_end state.out it) at is))
+    ]
+
+    was_exit : (position target : ℕ)
+        → IsExit (state.out ++ [ it ]) position target
+        → IsExit state.out position target
+    was_exit position _ leaves_it = elim (is_last_or_earlier state.out it position) [
+      | inl same ↦ rw same at leaves_it
+      | inr last ↦ absurd (no_exit (rw (last, row_end state.out it) at leaves_it.0))
+    ]
+
+    inside : (position target : ℕ)
+        → IsExit (state.out ++ [ it ]) position target
+        → position < length state.out
+    inside position target leaves_it =
+        exit_is_inside state.out position (was_exit position target leaves_it).0
+
+    is_exit : (position target : ℕ)
+        → IsExit state.out position target
+        → IsExit (state.out ++ [ it ]) position target
+    is_exit position _ leaves_it =
+        rw (kept position (exit_is_inside state.out position leaves_it.0)) leaves_it
+
+    still_linked : (target : ℕ)
+        → row (state.out ++ [ it ]) target ≡ row state.out target
+        → IsLinked state.out target
+        → IsLinked (state.out ++ [ it ]) target
+    still_linked target same old = record {
+      exits = old.exits;
+      chain = rw same (
+          same_chain state.out (state.out ++ [ it ]) old.exits _
+            (λ position p.
+              ap (λ (own : Instruction). own.b)
+                (kept position (exit_is_inside state.out position (old.are_exits position p).0)))
+            old.chain);
+      are_exits = λ position p. is_exit position target (old.are_exits position p);
+      has_all = λ position p. old.has_all position (was_exit position target p);
     }
 
-    chosen : (bodies : List Body)
-        → AreDrafted scene fork out lands end bodies
-        → length bodies ≡ fork.count
-        → Closes it Op.end_switch position end
-        → Chooses out lands end bodies
-    chosen _ drafted counted is_end =
-        let (first, others, same, arms) =
-          whole_switch out lands can.has_arms drafted counted is_end in
-        let plain : fork.first + 0 ≡ fork.first = omega only in
-        rw same (by_first first others fork.first refl (rw same at counted) (rw plain at arms))
-      where
-        by_first : (first : Body) (others : List Body) (start : ℕ)
-            → fork.first ≡ start
-            → suc (length others) ≡ fork.count
-            → DraftsArms it out position scene.around fork.ready fork.first
-                (suc (length others))
-                (suc position)
-                end
-                (arms_from it.store fork.first first others)
-                lands
-            → Chooses out lands end (first ∷ others)
-        by_first first others (suc earlier) is p arms = keyed_arms earlier first others (is, p) arms
-        by_first _ [] zero is p _ = absurd (omega only (p, can.has_arms.counted.1 is))
-        by_first first [ second ] zero is _ arms =
-            two_arms first second (is, can.has_arms.counted.1 is) (rw is at arms)
-        by_first _ (_ ∷ _ ∷ _) zero is p _ = absurd (omega only (p, can.has_arms.counted.1 is))
+pub row_is_written : (state : State) (it : Instruction) (is_reachable : Bool)
+    → ¬ (it.op ≡ Op.exit) × ¬ (it.op ≡ Op.end_block)
+    → (is_target it.op ≡ true → it.b ≡ no_index)
+    → IsBuilt state
+    → IsWritten (state.out ++ [ it ]) is_reachable
+row_is_written state it _ plain unlinked built = record {
+  links = λ small.
+      row_is_linked state it plain unlinked
+        (built.links (omega only (small, length_next state.out it)));
+  after_exit = λ position is. elim (is_last_or_earlier state.out it position) [
+    | inr last ↦ absurd (plain.0 (rw (last, row_end state.out it) at is))
+    | inl same ↦
+        let was : (row state.out position).op ≡ Op.exit = rw (← same) is in
+        let inside = exit_is_inside state.out position was in
+        let longer = length_next state.out it in
+        elim (is_last_or_earlier state.out it (suc position)) [
+          | inl next ↦
+              rw next
+                let (first, second, _) = built.after_exit position was in
+                  (first, second, λ p. absurd (omega only (p, inside, longer)))
+          | inr last ↦
+              rw (last, row_end state.out it)
+                ((plain.0, λ p. absurd (plain.1 p), λ p. absurd (omega only (p, longer))))
+        ]
+  ];
+}
 
-  mod _ (after : Option Held) (old new : State)
-      (so_far : IsSwitching scene fork fork.count after old)
-      (is_ended : (new.out ≡ old.out ++ [ marker Op.end_switch position ])
-        × (new.is_reachable ≡ is_some after)
-        × (new.floor ≡ old.floor))
-      (held : (own : Held) → after ≡ some own → new.held ≡ own)
-      (forgets : (new.variables ≡ (since_mark old (length fork.start.trail)).variables)
-        × (new.trail ≡ (since_mark old (length fork.start.trail)).trail))
-      (is_closed : fork.closed ≡ new) (lasts : Lasts old new) (foresees : Foresees scene new) where
-    abbrev way : IsUnderWay scene fork.start fork.ready fork.Here
-    way = so_far.can_fork.under_way
+pub row_is_built : (state : State) (it : Instruction)
+    → ¬ (it.op ≡ Op.exit) × ¬ (it.op ≡ Op.end_block)
+    → (is_target it.op ≡ true → it.b ≡ no_index)
+    → IsBuilt state
+    → IsBuilt (with_row state it)
+row_is_built state it = row_is_written state it state.is_reachable
 
-    abbrev mark : ℕ
-    mark = length fork.start.trail
+pub row_lasts : (state : State) (it : Instruction) → Lasts state (with_row state it)
+row_lasts state it = record {
+  rows = λ position now found _. (now, still_at state.out [ it ] position found, inl refl);
+  blocks = λ position is.
+      let inside = op_is_inside state.out position λ p. cc only (p, is) in
+      (omega only (inside, length_next state.out it),
+        rw (row_front state.out it position inside) (inl (is, refl)));
+  variables = λ _ entry found. (entry, found, refl);
+  store = begins_itself state.store;
+  untouched = λ _ _ _ _ own. own;
+}
 
-    abbrev end : Instruction
-    end = marker Op.end_switch position
-
-    as_marked : length new.trail ≡ mark
-    as_marked = rw forgets.1 (length-take_of_le mark old.trail so_far.marked)
-
-    longer : length new.out ≡ suc (length old.out)
-    longer = ap length is_ended.0 ∙ length_next old.out end
-
-    like : AreLike (λ other. other) old.out new.out 0 (length old.out)
-    like = rw is_ended.0 (like_front old.out end (length old.out) (omega only))
-
-    is_settled : IsSettled it new.out 0 (length new.out)
-    is_settled = rw (longer, is_ended.0) (settled_by it old.out end 0 refl)
-
-    inside : position < length old.out
-    inside = is_below old.out position so_far.has_row
-
-    is_kept : (number : ℕ) (entry : Variable)
-        → get_elem? new.variables number ≡ some entry
-        → ¬ (entry.value ≡ no_index)
-        → new.floor ≤ entry.since
-        → lasting scene fork.closed mark number ≡ some entry
-    is_kept number entry found known counts = rw is_closed (
-        it_lasts scene new mark number entry
-          (found, known, rw (← as_marked, drop-length new.trail) λ never. never) (inl counts))
-
-    at_start : Foresees scene fork.start
-    at_start =
-        foreseen (way.marked, omega only (way.marked, so_far.marked)) so_far.lasts
-          (foreseen (omega only (way.marked, so_far.marked), omega only (way.marked, as_marked))
-            lasts foresees)
-
-    kept_at_hand : (number : ℕ) (entry : Variable)
-        → lasting scene fork.closed mark number ≡ some entry
-        → IsAtHand it fork.ready entry.value
-    kept_at_hand =
-        lasting_at_hand scene fork.start fork.closed mark at_start
-          (λ number entry kept.
-            (so_far.lasts.untouched mark number entry (omega only, so_far.marked)
-              (lasts.untouched mark number entry (so_far.marked, omega only as_marked)
-                (rw is_closed at (what_lasts scene fork.closed mark number entry kept).0))).0)
-          (omega only so_far.can_fork.floor) way so_far.can_fork.is_reachable
-
-    outer : (l : Locals) → Keeps (in_arm scene fork 0 0) l → Keeps scene l
-    outer l = keeps_outer scene fork.closed mark l (rw is_closed foresees, way.marked)
-
-    after_switch : (more : Ready)
-        → (¬ (after ≡ none) → more ≡ so_far.lands)
-        → (i : scene.Index) (now : Secrets) (flow : Flow) (left : Code Flow)
-        → AfterArm scene fork old.out after so_far.lands i now flow left
-        → After scene new more fork.Joins more i now flow left
-    after_switch _ is_lands _ _ (normally l) _ (own, is, is_held, defined, keeps, joins) =
-        (is_ended.1 ∙ ap is_some is,
-          (record {
-            known = λ number entry found known counts.
-                keeps number entry (is_kept number entry found known counts);
-            defined = rw (is_lands λ p. none-ne-some own (sym p ∙ is)) defined;
-            held = rw (held own is) is_held;
-          },
-          outer l keeps, joins))
-    after_switch _ _ _ _ (returning _) _ h = h
-    after_switch _ _ _ _ (exiting _ l) _
-          (target, there, found, (at, p, q), defined, keeps, arrives) =
-        let (r, s) = still_exits old.out new.out like at target (p, q) in
-        (target, there, found, (at, r, s), defined, outer l keeps,
-          λ only. absurd (trails_nothing it new.out is_settled at r (only at (r, s))), arrives)
-
-    closes_at : (more : Ready)
-        → (¬ (after ≡ none) → more ≡ so_far.lands)
-        → (after ≡ none) ⊎ AreAmong more so_far.lands
-        → AreAmong fork.ready more × IsClosed it more × AreWritten old.out more
-        → (step : GoesOn scene fork.start new fork.ready fork.Joins) × (step.more ≡ more)
-    closes_at more is_lands how (among, closed, written) =
-        let before = expected lasts foresees.expects in
-        let is_row = row_is old.out position _ so_far.has_row in
-        let (_, stands) = row_in_world before position inside (rw is_row refl) in
-        let is_switch : at it position ≡ row old.out position = elim stands [
-          | inl same ↦ same
-          | inr (never, _) ↦ absurd (cc only (rw is_row at never))
-        ] in
-        let (_, ends_it) =
-          row_in_world foresees.expects (length old.out) (omega only longer)
-            (rw (is_ended.0, row_end old.out end) refl) in
-        let is_end : at it (length old.out) ≡ end = elim ends_it [
-          | inl same ↦ same ∙ rw (is_ended.0, row_end old.out end) refl
-          | inr (never, _) ↦ absurd (cc only (rw (is_ended.0, row_end old.out end) at never))
-        ] in
-        let choice =
-          chosen new.out more (length old.out) so_far.can_fork
-            (record {
-              is_kept = rw (is_switch, is_row) refl;
-              can_run =
-                  rw (is_switch, is_row)
-                    λ _. elim [
-                      | inl same ↦
-                          λ small. rw same (so_far.can_fork.has_test.is_ready (rw same at small)).0
-                      | inr never ↦ absurd never
-                    ];
-            },
-              rw (is_switch, is_row) refl)
-            (rw (is_switch, is_row) (refl, refl, refl)) so_far.bodies
-            (redrafted_arms scene is_world fork old.out new.out more like (omega only) how
-              so_far.stop so_far.drafted)
-            so_far.counted (rw is_end (refl, refl)) in
-        extended way new
-          (like_then fork.start.out old.out new.out position so_far.earlier
-            λ at p q. like at p (omega only (q, inside)))
-          more more fork.Joins (choice.statement ⨾ skip) (omega only (longer, inside),
-            λ p. cc only (rw ((like position (omega only) inside).0.op, is_row) at p))
-          (λ opened.
-            rw longer (
-              then_statement opened choice.draft λ at p _. is_settled at (longer ∙ p) (omega only)))
-          (λ over. choice.stops (so_far.stop (is_none after (sym is_ended.1 ∙ over))))
-          (λ i. record {
-            runs = λ next handles now l left h.
-                let (x, key, has, is_key) = so_far.can_fork.has_key i now l left h in
-                let (taken, found, same) = choice.runs l x key has is_key in
-                hides_at (ap (λ t. t >>= next) same) refl (
-                  (so_far.brings _ taken i found).runs next
-                    (λ later flow rest p.
-                      handles later flow rest (after_switch more is_lands i later flow rest p))
-                    now l left (h.0, h.1, (h.2, x, key, has, is_key, refl)));
-          })
-          (ready_after_row (record old { is_reachable = false }) end new more more is_ended.0
-              (record {
-                closed = closed;
-                earlier = so_far.are_ready.earlier;
-                written = written;
-                at_hand = λ never. absurd (false≢true never);
-              })
-              (closed, λ _ p. inl p)
-              (λ _ value p.
-                absurd (no_operands_of it _ value Op.end_switch (rw is_end refl) refl p))
-              (λ _. says_nothing it _ Op.end_switch (rw is_end refl) (refl, refl))
-              λ alive.
-                let (own, is) = some_found after (sym is_ended.1 ∙ alive) in
-                record {
-                  known = λ number entry found known counts.
-                      hand_grows more among
-                        (kept_at_hand number entry (is_kept number entry found known counts));
-                  held =
-                      rw (held own is, is_lands λ p. none-ne-some own (sym p ∙ is))
-                        (so_far.held own is);
-                },
-            among, omega only (way.marked, as_marked))
-          (no_tail it new scene.before more is_settled
-            (λ value p. among value (way.still_ready value p), closed))
-
-    pub switch_closes :
-        (step : GoesOn scene fork.start new fork.ready fork.Joins) × (new.is_reachable ≡ true
-          → AreAmong fork.after step.more)
-    switch_closes = by_after after refl
-      where
-        by_after : (found : Option Held)
-            → after ≡ found
-            → (step : GoesOn scene fork.start new fork.ready fork.Joins) × (new.is_reachable ≡ true
-                → AreAmong fork.after step.more)
-        by_after none is =
-            let (step, _) =
-              closes_at fork.ready (λ never. absurd (never is)) (inl is)
-                (λ _ p. p, so_far.are_ready.closed, so_far.are_ready.written) in
-            (step, λ alive. absurd (false≢true (sym (is_ended.1 ∙ ap is_some is) ∙ alive)))
-        by_after (some own) is =
-            let (among, closed, written) = so_far.landing λ p. none-ne-some own (sym p ∙ is) in
-            let (step, more) =
-              closes_at so_far.lands (λ _. refl) (inr λ _ p. p)
-                (λ value p. among value (so_far.can_fork.after value p), closed, written) in
-            (step, λ _. rw more among)
+-- What a block or an arm leaves untouched is foreseen where it ends.
+pub foresees_lasting : (scene inner : Scene) (last : State)
+    → (inner.world ≡ scene.world) × (inner.kept ≡ lasting scene last inner.mark)
+    → Expects scene.world last
+    → Foresees inner last
+foresees_lasting scene inner last (same_world, same_kept) expects = record {
+  expects = subst (λ world. Expects world last) (sym same_world) expects;
+  untouched = λ number entry kept.
+      (what_lasts scene last inner.mark number entry (sym (λ i. same_kept i number) ∙ kept)).0;
+}

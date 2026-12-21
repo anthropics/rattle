@@ -1,14 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this needs an `unsafe` block
+ --> descriptors.rt:7:5
+  |
+7 |     linux::close(1);
+  |     ^^^^^^^^^^^^^^^
 
-use std::os::linux;
+error: this needs an `unsafe` block
+ --> descriptors.rt:8:5
+  |
+8 |     linux::dup2(2, 1);
+  |     ^^^^^^^^^^^^^^^^^
 
-fn closes_or_replaces() {
-    linux::close(1);
-    linux::dup2(2, 1);
-    linux::dup3(2, 1, 0);
-}
+error: this needs an `unsafe` block
+ --> descriptors.rt:9:5
+  |
+9 |     linux::dup3(2, 1, 0);
+  |     ^^^^^^^^^^^^^^^^^^^^
 
-fn only_adds() {
-    linux::dup(1);
-}
+found 3 errors

@@ -1,12 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! A program that libc starts can read its arguments.
 
-program_test(
-    name = "arguments",
-    cc_deps = [],
-    interpret = False,
-    proved = False,
-    deps = ["//library/std"],
-)
+fn main() -> u8 {
+    match std::env::args().next() {
+        Some(path) if path.contains("arguments") => 0,
+        _ => 1,
+    }
+}

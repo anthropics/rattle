@@ -1,265 +1,214 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Mid to the part of Mid that selection takes: every switch left is a jump table, a copy is short
-//! (one of 2 GiB or more stays, for selection to refuse), and no `Reciprocal` stays. Each block
-//! keeps its label, and new blocks come after. A division of whole words gets a short way, and a
-//! jump into a loop that only copies or fills may do that work in pieces. A copy whose length is in
-//! a register is spelled in pieces. The modules `ends`, `known`, `parted` and `small` are steps of
-//! `simplify`, and `composed` comes before it.
+//! A step of `simplify`: a short copy becomes a load of each word and then a store of each, so that
+//! value numbering can hand on what registers hold of them. The caller says which copies, and
+//! which of their batches.
 
-#![targets("x86_64-linux")]
-#![total]
-
-pub mod bulk;
-pub mod composed;
-pub mod copy;
-pub mod cuts;
-pub mod divide;
-pub mod emit;
-pub mod ends;
-pub mod fills;
-pub mod known;
-pub mod lanes;
-pub mod moves;
-pub mod parted;
-pub mod picks;
-pub mod sites;
-pub mod small;
-pub mod switch;
-pub mod turns;
-
-ghost { from Rattle.expand.specs.View use Refuses };
 ghost { from Rattle.expand_theory.specs.Expanded use Expanded };
 ghost { from Rattle.expand_theory.specs.Lemmas.Blocks use Lined };
-ghost { from Rattle.expand_theory.specs.Running use Begun, Doing, Filled, LeavesIn, Tabled };
-ghost { from Rattle.mid.specs.Graph use graph, jump };
+ghost {
+  from Rattle.expand_theory.specs.Parted use
+    AllLoaded, AllStored, LieApart, Parts, Reaches, moved_by, width_for
+};
+ghost { from Rattle.expand_theory.specs.Running use Begun, Filled, Tabled };
+ghost { from Rattle.mid.specs.Graph use graph };
 ghost { from Rattle.mid.specs.Grown use Sized };
 ghost { from Rattle.mid.specs.Shape use Shaped };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
-ghost { from Rattle.refusal.types use Outcome };
+ghost { from Rattle.mid.specs.TheConstants use REGS };
 
-use ids::Label;
-use machine::Size;
-use mid::{DivOp, Func, Inst, LaneSet, Operand, Term, UnOp};
-use mid_func::{build, shape};
-use refusal::{Outcome, Refusal};
+use crate::copy_tables;
+use crate::emit::has_room;
+use crate::known::same_end;
+use ids::{Class, Label};
+use machine::Width;
+use mid::{Addr, Func, INSTS, Inst, Reg};
+use mid_func::build;
+use mid_func::operand::{reg, same_start};
+use support::word;
 
-fn refused(why: Refusal) -> Outcome
-    ensures { Refuses result }
+/// The longest copy that goes by words. Its pieces fit the registers that `has_room` leaves.
+pub const MAX_PARTED: u32 = 160;
+
+/// A copy of ranges that do not overlap goes by this many bytes at most, so that fewer registers
+/// are live at once.
+pub const MAX_BATCH: u32 = 32;
+
+/// The longest copy of which some batches go by words.
+pub const MAX_BATCHED: u32 = 256;
+
+/// A bit for each batch that goes by words.
+pub type Batches = u8;
+
+pub const ALL_BATCHES: Batches = u8::MAX;
+
+/// The widest load that takes no more than `left` bytes.
+fn width_for(left: u32) -> Width
+    ensures { result ≡ width_for left }
 {
-    Outcome::Refused { why, detail: 0 }
-}
-
-pub fn expand(f: &Func, out: &mut Func, set: &LaneSet) -> Outcome
-    requires { Sized out.old }
-    ensures sized { Sized out.new }
-    ensures expanded { result ≡ Outcome.Ok → Expanded (graph f.now) (graph out.new) }
-{
-    write(f, out, set, None)
-}
-
-/// For a function that is expanded. A block that ends in a table tests first for the block that
-/// `hot` gives it, and all else stays.
-pub fn test_first(f: &Func, out: &mut Func, set: &LaneSet, hot: &[Option<Label>]) -> Outcome
-    requires { Sized out.old }
-    ensures sized { Sized out.new }
-    ensures expanded { result ≡ Outcome.Ok → Expanded (graph f.now) (graph out.new) }
-{
-    write(f, out, set, Some(hot))
-}
-
-fn write(f: &Func, out: &mut Func, set: &LaneSet, hot: Option<&[Option<Label>]>) -> Outcome
-    requires { Sized out.old }
-    ensures sized { Sized out.new }
-    ensures expanded { result ≡ Outcome.Ok → Expanded (graph f.now) (graph out.new) }
-{
-    if f.full {
-        return refused(Refusal::TooLarge);
-    }
-    if !shape::fits(f) {
-        return refused(Refusal::Internal);
-    }
-    copy_tables(f, out);
-    let mut to_come = all_cases(f);
-    for b in 0..f.nblocks {
-        to_come = to_come.saturating_sub(cases_of(f.blocks[b].term));
-        let first = hot.and_then(|it| it.get(b).copied().flatten());
-        let way = Way {
-            set,
-            is_again: hot.is_some(),
-            first,
-        };
-        block(f, Label { id: b as u32 }, out, &way, to_come);
-    }
-    if out.full {
-        refused(Refusal::TooLarge)
+    if left >= 8 {
+        Width::W64
+    } else if left >= 4 {
+        Width::W32
+    } else if left >= 2 {
+        Width::W16
     } else {
-        Outcome::Ok
+        Width::W8
     }
 }
 
-/// How a block is written.
-#[derive(Clone, Copy)]
-struct Way<'a> {
-    set: &'a LaneSet,
-    is_again: bool,
-    first: Option<Label>,
-}
-
-/// Everything but the code: the registers, the labels and the lists that calls and returns name.
-pub fn copy_tables(f: &Func, out: &mut Func)
-    requires { Sized f.now × Shaped f.now × Sized out.old }
-    ensures { Sized out.new × Doing f.now out.new 0 }
+/// Whether a displacement reaches each byte of a short copy.
+fn has_reach(addr: Addr) -> bool
+    ensures { result ≡ true → Reaches addr 256 }
 {
-    build::clear(out);
-    for counter in 0..f.nblocks {
-        build::label(out);
-    }
-    for i in 0..f.nregs {
-        build::fresh(out, f.classes[i]);
-    }
-    for i in 0..f.noperands {
-        build::push_operand(out, f.operands[i]);
-    }
-    for i in 0..f.nresults {
-        build::push_result(out, f.results[i]);
-    }
-    out.params = f.params;
-    out.area = f.area;
+    addr.disp <= i32::MAX - MAX_BATCHED as i32
 }
 
-/// Returns the open block in which the code after the instruction continues.
-fn line(out: &mut Func, here: Label, inst: Inst, way: &Way<'_>) -> Label
-    requires { Sized out.old × (here.id < BLOCKS) × Begun out.old here.id }
+fn past(addr: Addr, bytes: u32) -> Addr
+    requires { (bytes ≤ 256) × Reaches addr bytes }
+    ensures { result ≡ moved_by addr bytes }
+{
+    Addr {
+        base: addr.base,
+        index: addr.index,
+        disp: addr.disp + bytes as i32,
+    }
+}
+
+/// The class of the register for the piece at `done`.
+fn class_at(paired: bool, done: u32) -> Class {
+    if !paired {
+        Class::Int
+    } else if done % 16 == 0 {
+        Class::Low
+    } else {
+        Class::High
+    }
+}
+
+/// Loads the pieces into new registers, which follow one another. With `paired`, each two words
+/// are the halves of a vector register.
+pub fn load_pieces(out: &mut Func, src: Addr, len: u32, paired: bool)
+    requires { Sized out.old × (len ≤ 160) × Reaches src len }
+    ensures { Sized out.new × AllLoaded out.old out.new src len }
+{
+    let mut done = 0;
+    while done < len {
+        let w = width_for(len - done);
+        let dst = build::fresh(out, class_at(paired, done));
+        let addr = past(src, done);
+        build::push(out, Inst::Load { w, dst, addr });
+        done += word::bytes(w);
+    }
+}
+
+/// Stores the pieces from the registers that begin at `first`.
+pub fn store_pieces(out: &mut Func, dst: Addr, len: u32, first: Reg)
+    requires { Sized out.old × (len ≤ 160) × Reaches dst len × (first.id ≤ REGS) }
+    ensures {
+        Sized out.new × (out.new.nregs ≡ out.old.nregs) × AllStored out.old out.new dst len first.id
+    }
+{
+    let mut done = 0;
+    let mut held = first;
+    while done < len {
+        let w = width_for(len - done);
+        let addr = past(dst, done);
+        let src = reg(held);
+        build::push(out, Inst::Store { w, addr, src });
+        held.id += 1;
+        done += word::bytes(w);
+    }
+}
+
+fn by_words(out: &mut Func, dst: Addr, src: Addr, len: u32)
+    requires { Sized out.old × (len ≤ 160) × Reaches src len × Reaches dst len }
+    ensures { Sized out.new × ((apart : Bool) → Parts out.old out.new dst src len apart) }
+{
+    let first = Reg {
+        id: out.nregs as u32,
+    };
+    load_pieces(out, src, len, false);
+    store_pieces(out, dst, len, first);
+}
+
+fn batch(out: &mut Func, dst: Addr, src: Addr, len: u32, is_wanted: bool)
+    requires { Sized out.old × (len ≤ 160) × Reaches src len × Reaches dst len }
+    ensures { Sized out.new × Parts out.old out.new dst src len true }
+{
+    if is_wanted {
+        return by_words(out, dst, src, len);
+    }
+    let apart = true;
+    build::push(
+        out,
+        Inst::Copy {
+            dst,
+            src,
+            len,
+            apart,
+        },
+    );
+}
+
+fn lie_apart(dst: Addr, src: Addr, len: u32) -> bool
+    ensures { result ≡ true → LieApart dst src len }
+{
+    let (to, from) = (dst.disp as i64, src.disp as i64);
+    same_start(dst, src) && (to + len as i64 <= from || from + len as i64 <= to)
+}
+
+/// Goes in batches. The ranges must not overlap.
+fn in_batches(out: &mut Func, dst: Addr, src: Addr, len: u32, mut wanted: Batches)
+    requires { Sized out.old × (len ≤ 256) × Reaches src len × Reaches dst len }
+    ensures { Sized out.new × Parts out.old out.new dst src len true }
+{
+    let mut done = 0;
+    while done < len {
+        let left = len - done;
+        let bytes = if left < MAX_BATCH { left } else { MAX_BATCH };
+        batch(
+            out,
+            past(dst, done),
+            past(src, done),
+            bytes,
+            wanted & 1 == 1,
+        );
+        wanted >>= 1;
+        done += bytes;
+    }
+}
+
+fn line(out: &mut Func, inst: Inst, wanted: Batches)
+    requires { Sized out.old }
     ensures {
         Sized out.new
-        × (result.id < BLOCKS)
-        × Begun out.new result.id
-        × Lined out.old out.new here.id result.id inst
+        × ((h : ℕ) → (Begun out.old h → Begun out.new h) × Lined out.old out.new h h inst)
     }
 {
-    if way.is_again {
-        build::push(out, inst);
-        return here;
-    }
-    let Inst::Copy {
+    if let Inst::Copy {
         dst,
         src,
         len,
         apart,
     } = inst
-    else {
-        return other_line(out, here, inst, way.set);
-    };
-    copy::expand(out, here, dst, src, len, apart)
-}
-
-/// A line that is no copy.
-fn other_line(out: &mut Func, here: Label, inst: Inst, set: &LaneSet) -> Label
-    requires { Sized out.old × (here.id < BLOCKS) × Begun out.old here.id }
-    ensures {
-        Sized out.new
-        × (result.id < BLOCKS)
-        × Begun out.new result.id
-        × Lined out.old out.new here.id result.id inst
-    }
-{
-    match inst {
-        Inst::Nop => here,
-        Inst::Bulk {
-            dst: to,
-            src: from,
-            len,
-            within,
-        } => moves::spell(out, here, moves::Move { to, from, len }, within),
-        Inst::Un {
-            op: UnOp::Reciprocal,
-            s,
-            dst,
-            src,
-        } => {
-            divide::reciprocal(out, s, dst, src);
-            here
-        }
-        Inst::Div {
-            op: DivOp::Rem,
-            s,
-            dst,
-            lhs,
-            rhs: Operand::Reg { reg },
-        } => divide::remainder(out, here, s, dst, lhs, reg),
-        Inst::Div {
-            op: DivOp::Div,
-            s: Size::S64,
-            dst,
-            lhs,
-            rhs: Operand::Reg { reg },
-        } => divide::unsigned(out, here, DivOp::Div, dst, lhs, reg),
-        Inst::Lanes {
-            op,
-            w,
-            dst,
-            lhs,
-            rhs,
-        } => {
-            if let Some(shift) = lanes::missing_shift(set, op, w) {
-                lanes::shift(out, shift, w, dst, lhs, rhs);
-            } else if lanes::is_quotient(op) {
-                lanes::divide(out, w, dst, lhs, rhs);
-            } else {
-                build::push(out, inst);
+    {
+        if wanted != 0 && len <= MAX_BATCHED && has_reach(dst) && has_reach(src) && has_room(out) {
+            if apart {
+                return in_batches(out, dst, src, len, wanted);
             }
-            here
+            if wanted == ALL_BATCHES && len <= MAX_PARTED {
+                return by_words(out, dst, src, len);
+            }
+            if lie_apart(dst, src, len) {
+                return in_batches(out, dst, src, len, wanted);
+            }
         }
-        _ => {
-            build::push(out, inst);
-            here
-        }
     }
+    build::push(out, inst);
 }
 
-fn jump(f: &Func, out: &mut Func, source: Label, block: Label, to: Label, way: &Way<'_>)
-    requires {
-        Sized f.now
-        × Shaped f.now
-        × (to.id < f.now.nblocks)
-        × Sized out.old
-        × (block.id < BLOCKS)
-        × Begun out.old block.id
-    }
-    ensures { Sized out.new × LeavesIn f.now out.old out.new block.id (jump to.id) }
-{
-    if way.is_again {
-        build::end(out, block, Term::Jump { to });
-        return;
-    }
-    let means = bulk::Means {
-        set: way.set,
-        expected: 0,
-    };
-    bulk::jump(f, out, source, block, to, &means)
-}
-
-fn cases_of(term: Term) -> usize {
-    match term {
-        Term::Switch { cases, .. } => cases.len as usize,
-        _ => 0,
-    }
-}
-
-fn all_cases(f: &Func) -> usize
-    requires { Sized f.now }
-{
-    let mut count = 0usize;
-    for b in 0..f.nblocks {
-        count = count.saturating_add(cases_of(f.blocks[b].term));
-    }
-    count
-}
-
-/// `to_come` counts the cases of the later blocks.
-fn block(f: &Func, label: Label, out: &mut Func, way: &Way<'_>, to_come: usize)
+fn block(f: &Func, label: Label, out: &mut Func, wanted: &[Batches; INSTS])
     requires {
         Sized f.now
         × Shaped f.now
@@ -269,32 +218,23 @@ fn block(f: &Func, label: Label, out: &mut Func, way: &Way<'_>, to_come: usize)
     }
     ensures { Sized out.new × Filled f.now out.old out.new label.id }
 {
-    let b = &f.blocks[label.id as usize];
+    let insts = f.blocks[label.id as usize].insts;
     build::start(out, label);
-    let mut here = label;
-    let mut k = 0;
-    while k < b.insts.len {
-        let row = b.insts.first + k;
-        here = line(out, here, f.insts[row as usize], way);
-        k += 1;
+    for row in insts.first..insts.first + insts.len {
+        line(out, f.insts[row as usize], wanted[row as usize]);
     }
-    match b.term {
-        Term::Switch {
-            on,
-            cases,
-            otherwise,
-        } => switch::choose_keeping(
-            f,
-            out,
-            here,
-            on,
-            cases,
-            otherwise,
-            way.first,
-            way.is_again,
-            to_come,
-        ),
-        Term::Jump { to } => jump(f, out, label, here, to, way),
-        term => build::end(out, here, term),
+    same_end(f, label, out);
+}
+
+/// Writes `f` to `out`, with the copies in the wanted rows parted. Returns whether `out` is whole.
+/// A copy that finds no registers stays as it is.
+pub fn part(f: &Func, out: &mut Func, wanted: &[Batches; INSTS]) -> bool
+    requires { Sized f.now × Shaped f.now × Sized out.old }
+    ensures { Sized out.new × (result ≡ true → Expanded (graph f.now) (graph out.new)) }
+{
+    copy_tables(f, out);
+    for b in 0..f.nblocks {
+        block(f, Label { id: b as u32 }, out, wanted);
     }
+    !out.full
 }

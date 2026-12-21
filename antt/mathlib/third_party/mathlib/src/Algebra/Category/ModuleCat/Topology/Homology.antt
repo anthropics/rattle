@@ -1,780 +1,391 @@
--- Copyright (c) 2025 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Nailin Guan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Richard Hill, Andrew Yang
+-- Authors: Nailin Guan
 -- Modified by Anthropic, 2026-12-13
 --
--- # `TopModuleCat` is a `CategoryWithHomology`
+-- # Ulift functor for ModuleCat
 --
--- `TopModuleCat R`, the category of topological `R`-modules, is not an abelian category. But since
--- the topology on subquotients is well-defined, we can still talk about homology in this category.
--- See the proof of `CategoryWithHomology (TopModuleCat R)` in this file.
+-- In this file, we define the obvious functor `ModuleCat {_, κ} R ⥤ ModuleCat {_, κ ⊔ κ'} R` and
+-- prove it is exact, fully faithful and preserves projective and injective objects.
 
+from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
-    ModuleCat-reflects_isomorphisms_forget, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
-from mathlib.Algebra.Category.ModuleCat.Topology.Basic use
-    TopModuleCat, TopModuleCat-category, TopModuleCat-coded, TopModuleCat-concrete_category,
-    TopModuleCat-concrete_category-coe, TopModuleCat-continuous_smul,
-    TopModuleCat-has_forget₂_module_cat, TopModuleCat-has_forget₂_top_cat,
-    TopModuleCat-is_left_adjoint_module_cat, TopModuleCat-is_right_adjoint_module_cat,
-    TopModuleCat-preadditive, TopModuleCat-reflects_isomorphisms_top_cat,
-    TopModuleCat-topological_space
-use mathlib.Algebra.Category.ModuleCat.Topology.Basic.Quiver
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, eq-sub_iff_add-eq
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class
-from mathlib.Algebra.Group.Hom.Defs use map-add
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, zero-add
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommMagma-to_is_commutative, AddCommSemigroup-to_add_comm_magma
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup-normal_of_is_add_commutative
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group,
+    ModuleCat-is_module, ModuleCat-linear, ↟◌, ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.LinearMap
+use mathlib.Algebra.Category.ModuleCat.Basic.Quiver
+from mathlib.Algebra.Category.ModuleCat.Limits use ModuleCat-forget_preserves_limits
+from mathlib.Algebra.Category.ModuleCat.Projective use
+    ModuleCat-projective_of_category_theory_projective, ModuleCat-projective_of_module_projective
+use mathlib.Algebra.Exact.Basic.Function
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.ULift use ULift-add_comm_group, ULift-add_comm_monoid, ULift-zero
 from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
-from mathlib.Algebra.Homology.ShortComplex.Homology use CategoryWithHomology
-use mathlib.Algebra.Homology.ShortComplex.Homology.CategoryWithHomology
-from mathlib.Algebra.Homology.ShortComplex.PreservesHomology use
-    Functor-PreservesHomology-preserves_left_homology_of,
-    Functor-PreservesHomology-preserves_right_homology_of, Functor-preserves_homology_of_exact,
-    ShortComplex-LeftHomologyData-is_preserved_by_of_preserves,
-    ShortComplex-RightHomologyData-is_preserved_by_of_preserves
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
+from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_zero
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-add_comm_group, Submodule-has_module, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-sort, Submodule-smul_mem_class
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomSurjective-ids
-from mathlib.Algebra.Ring.Defs use
-    Ring, Ring-to_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+    LinearMap-fun_like, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.Projective use Module-projective_ulift
+from mathlib.Algebra.Module.ULift use ULift-module'
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
+from mathlib.Algebra.Ring.Defs use CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Ring
+from mathlib.Base.Std.Lifts use ULift
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.CategoryTheory.Adjunction.Limits use
-    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
-use mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimits
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesColimits-preserves_finite_colimits, PreservesLimits-preserves_finite_limits
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero use
-    Functor-preserves_zero_morphisms_of_is_right_adjoint
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    WalkingParallelPair-coded, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    CokernelCofork, KernelFork, is_colimit_aux, is_limit_aux
-use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
-use mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork
-use mathlib.Core.Core.Quotient
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Subtype.Subtype
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
-from mathlib.Instances.Parts.Limits use module_categories
-from mathlib.Instances.Parts.Topology use basics, product_spaces, sets
-from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
-use mathlib.Logic.Function.Defs.Bijective
+    PreservesFiniteColimits, PreservesFiniteColimits-encodes, PreservesFiniteLimits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesLimitsOfSize
+from mathlib.CategoryTheory.Limits.Preserves.Ulift use Types-preserves_limits_of_size_ulift_functor
+use mathlib.Data.Set.Operations.Set
+from mathlib.Instances.Parts.Limits use
+    additive_categories, categories, module_categories, rings, type_categories
+from mathlib.Logic.Small.Defs use Small
 from mathlib.Prelude.Base use
-    Coded, ap, dec, fun_ext⁻, in_eq, in_refl, obtain, refl, subst, sym, ⇑, ⇓, ≡_encodes, 𝟘, ↥◌, ◌+◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijective, Injective, PartialOrder-to_preorder, Preorder-to_le, Set, Surjective,
-    has_equiv_of_setoid, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌≈◌
+    Coded, El-encodes, El-mere, U-coded, Zero, ap, dec, enc, in_all, in_refl, obtain, out_and, refl,
+    sym, Π_encodes, ⇓, ∥∥₁_map, 𝟘, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Set-has_membership, ULift-coded
 from mathlib.Prelude.Category use
-    Category-to_category_struct, CategoryStruct-comp, Epi, HasZeroMorphisms-zero, IsColimit, IsIso,
-    IsLimit, Mono, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-unwrap-cast, cancel_Mono,
-    ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌
-from mathlib.Topology.Algebra.Group.Defs use IsTopologicalAddGroup-to_continuous_add
-from mathlib.Topology.Algebra.Module.Basic use
-    QuotientModule-Quotient-topological_space, Submodule-continuous_smul_quotient,
-    Submodule-is_topological_add_group, Submodule-is_topological_add_group_quotient
-from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic use
-    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe
-from mathlib.Topology.Algebra.Monoid.Defs use ContinuousAdd
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, SMulMemClass-continuous_smul
-use mathlib.Topology.Algebra.MulAction.SMulMemClass
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-category, TopCat-coded, TopCat-str
-use mathlib.Topology.Category.TopCat.Basic.ContinuousMap
-use mathlib.Topology.Category.TopCat.Basic.TopCat
-from mathlib.Topology.Constructions use continuous-Subtype-val
-use mathlib.Topology.Constructions.Continuous
-use mathlib.Topology.Constructions.IsInducing
-from mathlib.Topology.Defs.Basic use Continuous, IsOpenQuotientMap, TopologicalSpace
-from mathlib.Topology.Defs.Induced use IsEmbedding, IsInducing
-from mathlib.Topology.Homeomorph.Defs use IsHomeomorph
-use mathlib.Topology.Homeomorph.Lemmas.IsHomeomorph
-use mathlib.Topology.Maps.OpenQuotient.IsOpenQuotientMap
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use ker, lift
-mod ConcreteCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use comp_apply, ext
-  pub from mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory use
-      Epi-of_Surjective, IsIso-iff_Bijective, Mono-of_Injective
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use mk
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe-coe, coe-comp, cont, ext, to_linear_map-zero
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.ContinuousLinearMap use
-      cast_of
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
-      cod_restrict
-mod IsEmbedding where
-  pub from mathlib.Topology.Maps.Basic.IsEmbedding use of_comp
-  pub from mathlib.Topology.Maps.OpenQuotient.IsEmbedding use of_IsOpenQuotientMap_of_IsInducing
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use mem-ker, sub-mem-ker_iff
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range, range-le-ker_iff
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+    CategoryStruct-comp, CategoryStruct-id, NatTrans, PreservesLimitsOfSize, comp_preserves_limits,
+    types, ulift_functor, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.Solve.Omega use nat_arith
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Subset
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage, mem-range, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+mod Functor where
+  pub from mathlib.Algebra.Homology.ShortComplex.ExactFunctor.Functor use Exact-Tfae
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, FullyFaithful
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Preserves.Functor use
+      PreservesInjectiveObjects
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor use
+      PreservesProjectiveObjects
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
 
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use zero
-  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use
-      is_iso_left_right_homology_comparison', left_right_homology_comparison',
-      π-left_right_homology_comparison'-ι
-  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use LeftHomologyData
-  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.ShortComplex use
-      map-left_right_homology_comparison'
-  pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use RightHomologyData
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use faithful, full
 
-  pub mod HasHomology where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HasHomology use mk
+  pub mod Linear where
+    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use mk
 
-  pub mod HomologyData where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HomologyData use
-        of_is_iso_left_right_homology_comparison'
+  pub mod PreservesInjectiveObjects where
+    pub from mathlib.CategoryTheory.Preadditive.Injective.Preserves.Functor.PreservesInjectiveObjects use
+        mk
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use to_add_subgroup
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use
-      mk_q-Surjective, mk_q_apply, quotient_rel_def
-  pub from mathlib.Topology.Algebra.Module.Basic.Submodule use
-      Continuous-mk_q, IsOpenQuotientMap-mk_q, continuous_smul_quotient
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
+  pub mod PreservesProjectiveObjects where
+    pub from mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor.PreservesProjectiveObjects use
+        mk
 
-  pub mod Quotient where
-    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use eq, mk-eq-zero
-    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
+mod List where
+  pub mod Tfae where
+    pub from mathlib.Data.List.Tfae.List.Tfae use out
 
-pub mod TopModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat use
-      carrier_coded, category, coded, concrete_category, has_forget₂_module_cat,
-      has_forget₂_top_cat, hom-comp, hom-zero, hom-zero_apply, hom_coded,
-      is_topological_add_group_carrier, of, of_hom, topological_space_carrier
+mod Module where
+  pub from mathlib.Algebra.Module.Injective.Module use ULift-Injective_of_Injective
+  pub from mathlib.Algebra.Module.Projective.Module use projective_ulift
+
+  pub mod Injective where
+    pub from mathlib.Algebra.Category.ModuleCat.Injective.Module.Injective use iff_Injective_object
+
+pub mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Abelian.ModuleCat use forget_reflects_limits_of_size
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use forget, module_category, of
+  pub from mathlib.Algebra.Category.ModuleCat.Limits.ModuleCat use forget_preserves_limits
+  pub from mathlib.Algebra.Category.ModuleCat.Projective.ModuleCat use
+      projective_of_category_theory_projective, projective_of_module_projective
 
   pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.Hom use hom
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
 
-pub mod TopModuleCat where
-  -- Kernel in `TopModuleCat R` is the kernel of the linear map with the subspace topology.
-  abbrev pub ker {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} (φ : M ⟶⟨ category R ⟩ N)
-      → TopModuleCat {ℓ, κ} R
-  ker {R} {M} φ =
-      let instance iM = topological_space_carrier R M in
-      let instance iM' = is_topological_add_group_carrier R M in
-      let instance iM'' = M.continuous_smul in
-      of R (↥ (LinearMap.ker (Hom.hom (⇓ φ)).to_linear_map))
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃tα : TopologicalSpace α⦄
-      {a b : TopModuleCat {ℓ, κ} α} where
-    pub ker_ι-cast-continuous_smul : (c : a ⟶⟨ category α ⟩ b)
-        → let instance ia = topological_space_carrier α a in
-          ContinuousSMul α (↥ (LinearMap.ker (Hom.hom (⇓ c)).to_linear_map))
-    ker_ι-cast-continuous_smul c =
-        SMulMemClass.continuous_smul ⦃tX = _⦄ ⦃csmMX = a.continuous_smul⦄
-          (LinearMap.ker (Hom.hom (⇓ c)).to_linear_map)
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
+  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
 
-    pub ker_ι-cast-continuous_add : (c : a ⟶⟨ category α ⟩ b)
-        → let instance ia = topological_space_carrier α a in
-          ContinuousAdd (↥ (LinearMap.ker (Hom.hom (⇓ c)).to_linear_map))
-    ker_ι-cast-continuous_add c =
-        let instance ia = topological_space_carrier α a in
-        let instance ia' = is_topological_add_group_carrier α a in
-        IsTopologicalAddGroup-to_continuous_add
+  pub mod ShortExact where
+    pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.ShortComplex.ShortExact use
+        ModuleCat-Exact_iff_function_Exact
 
-    unfoldable abbrev pub ker_ι-cast :
-        {c : a ⟶⟨ category α ⟩ b}
-        (x : let instance ia = a.topological_space in
-          of α
-            (↥ (LinearMap.ker (Hom.hom (⇓ c)).to_linear_map))
-            ⦃caM = ker_ι-cast-continuous_add c⦄
-            ⦃csmRM = ker_ι-cast-continuous_smul c⦄
-          ⟶⟨ category α ⟩
-            of α
-              (↥ᴹ a.to_module_cat)
-              ⦃caM = IsTopologicalAddGroup-to_continuous_add
-                ⦃i = is_topological_add_group_carrier α a⦄⦄
-              ⦃csmRM = a.continuous_smul⦄)
-        → ker c ⟶⟨ category α ⟩ a
-    unfolding ModuleCat-carrier Set
-    ker_ι-cast x = x
+mod ULift where
+  pub from mathlib.Core.Prelude.ULift use up
+  unfoldable pub from mathlib.Algebra.Module.ULift.ULift use module_equiv
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} where
-    -- The inclusion map from the kernel in `TopModuleCat R`.
-    unfoldable pub ker_ι : (φ : M ⟶⟨ category R ⟩ N) → ker φ ⟶⟨ category R ⟩ M
-    unfolding Submodule.subtype
-    ker_ι φ =
-        let instance iM = topological_space_carrier R M in
-        let instance iM' = is_topological_add_group_carrier R M in
-        let instance iM'' = M.continuous_smul in
-        let instance iM₃ = M.topological_space in
-        ker_ι-cast {c = φ} (
-          of_hom (record {
-            to_linear_map = Submodule.subtype (LinearMap.ker (Hom.hom (⇓ φ)).to_linear_map);
-            cont' = continuous-Subtype-val;
-          }))
+mod Root where
+  pub from mathlib.Prelude.Category use ulift_functor
 
-    instance pub mono_ker_ι : (φ : M ⟶⟨ category R ⟩ N) → Mono (ker_ι φ)
-    unfolding ker_ι
-    mono_ker_ι φ =
-        ConcreteCategory.Mono-of_Injective ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄ (ker_ι φ)
-          unfold DFunLike.coe ModuleCat-carrier Set in
-            Subtype.val-Injective ⦃cα = ModuleCat.carrier-coded {s = M.to_module_cat}⦄
+pub mod ModuleCat where
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+    pub ulift_functor-map-id {κ μ} : (X : ModuleCat {ℓ, κ} R)
+        → ↟ (
+            (LinearEquiv.symm (ULift.module_equiv {ℓ, κ, μ})).to_linear_map
+            ∘ₗ Hom.hom (⇓ (𝟙⟨ module_category R ⟩ X))
+            ∘ₗ (ULift.module_equiv {ℓ, κ, μ}).to_linear_map)
+          ≐ 𝟙⟨ module_category R ⟩ (of R (ULift {μ, κ} (↥ᴹ X)))
+    unfolding CategoryStruct-id DFunLike.coe ModuleCat-carrier ULift.module_equiv
+    ulift_functor-map-id _ = in_refl
 
-    pub ker_ι-comp : (φ : M ⟶⟨ category R ⟩ N) → ker_ι φ ≫ φ ≡ 𝟘
-    unfolding CategoryStruct-comp ContinuousLinearMap.comp DFunLike.coe LinearMap.ker Set.singleton
-        SetLike.coe ker_ι ◌∈ᵖ◌
-    ker_ι-comp φ =
-        ConcreteCategory.ext ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄ ⦃flFC = _⦄
-          ⦃conCFC = concrete_category R⦄
-          (ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃tM₂ = _⦄ λ x.
-            unfold ModuleCat-carrier Set in
-            dec ⦃d = ≡_encodes ⦃c = ModuleCat.carrier-coded {s = N.to_module_cat}⦄⦄ x.1)
+    pub ulift_functor-map-comp {κ μ} :
+        (X Y Z : ModuleCat {ℓ, κ} R) (f : X ⟶⟨ module_category R ⟩ Y)
+        (g : Y ⟶⟨ module_category R ⟩ Z)
+        → ↟ (
+            (LinearEquiv.symm (ULift.module_equiv {ℓ, κ, μ})).to_linear_map
+            ∘ₗ Hom.hom (⇓ (f ≫ g))
+            ∘ₗ (ULift.module_equiv {ℓ, κ, μ}).to_linear_map)
+          ≐ ↟ (
+              (LinearEquiv.symm (ULift.module_equiv {ℓ, κ, μ})).to_linear_map
+              ∘ₗ Hom.hom (⇓ f)
+              ∘ₗ (ULift.module_equiv {ℓ, κ, μ}).to_linear_map)
+            ≫ ↟ (
+                (LinearEquiv.symm (ULift.module_equiv {ℓ, κ, μ})).to_linear_map
+                ∘ₗ Hom.hom (⇓ g)
+                ∘ₗ (ULift.module_equiv {ℓ, κ, μ}).to_linear_map)
+    unfolding CategoryStruct-comp DFunLike.coe ModuleCat-carrier ULift.module_equiv
+    ulift_functor-map-comp _ _ _ _ _ = in_refl
 
-    pub ker_ι_apply :
-        (φ : M ⟶⟨ category R ⟩ N) (x : ↥ᴹ (ker φ).to_module_cat) → ⟦ ker_ι φ ⟧ x ≡ (⇓ x).0
-    unfolding DFunLike.coe ker_ι ker_ι-cast
-    ker_ι_apply φ x = refl
+    -- Universe lift functor for `R`-module.
+    abbrev pub ulift_functor {κ μ} : module_category {ℓ, κ} R ⥤ module_category {ℓ, κ ⊔ μ} R
+    ulift_functor = record {
+      obj = λ X. of R (ULift {μ, κ} (↥ᴹ X));
+      map = λ X Y f. ↟ (
+          (LinearEquiv.symm (ULift.module_equiv {ℓ, κ, μ} {R = R} {M = ↥ᴹ Y})).to_linear_map
+          ∘ₗ Hom.hom (⇓ f)
+          ∘ₗ (ULift.module_equiv {ℓ, κ, μ} {R = R} {M = ↥ᴹ X}).to_linear_map);
+      map_id' = ulift_functor-map-id {κ, μ};
+      map_comp' = ulift_functor-map-comp {κ, μ};
+    }
 
-    pub is_limit_ker-fork-ι-mem-ker :
-        (φ : M ⟶⟨ category R ⟩ N) (s : KernelFork φ) (m : ↥ᴹ s.pt.to_module_cat)
-        → ⟦ Hom.hom (⇓ (Fork.ι s)) ⟧ m ∈ LinearMap.ker (Hom.hom (⇓ φ)).to_linear_map
-    is_limit_ker-fork-ι-mem-ker φ s m = LinearMap.mem-ker.1 (
-        rw (ContinuousLinearMap.coe-coe ⦃tM₁ = _⦄ ⦃tM₂ = _⦄ (Hom.hom (⇓ φ)),
-          ← ConcreteCategory.comp_apply ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄
-            ⦃i = concrete_category R ⦃cR = cR⦄⦄ (Fork.ι s) φ m,
-          KernelFork.condition s, hom-zero_apply R m))
+    pub ulift_functor-map {κ μ} : {X Y : ModuleCat {ℓ, κ} R} (f : X ⟶⟨ module_category R ⟩ Y)
+        → ulift_functor {κ, μ} $₁ f
+          ≡ ↟ (
+              (LinearEquiv.symm ULift.module_equiv).to_linear_map
+              ∘ₗ Hom.hom (⇓ f)
+              ∘ₗ ULift.module_equiv.to_linear_map)
+    ulift_functor-map f = refl
 
-  unfoldable abbrev pub is_limit_ker-cast_hom_to_fork_pt {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃tα : TopologicalSpace α⦄
-      {a b : TopModuleCat {ℓ, κ} α} {c : a ⟶⟨ category α ⟩ b} {d : KernelFork c}
-      (x : let instance id = d.pt.topological_space in
-        of α
-          (↥ᴹ d.pt.to_module_cat)
-          ⦃caM = IsTopologicalAddGroup-to_continuous_add
-            ⦃i = is_topological_add_group_carrier α d.pt⦄⦄
-          ⦃csmRM = d.pt.continuous_smul⦄
-        ⟶⟨ category α ⟩
-          of α
-            (↥ (LinearMap.ker (Hom.hom (⇓ c)).to_linear_map))
-            ⦃tM = _⦄
-            ⦃caM = ker_ι-cast-continuous_add c⦄
-            ⦃csmRM = ker_ι-cast-continuous_smul c⦄)
-      → d.pt ⟶⟨ category α ⟩ (KernelFork.of_ι (ker_ι c) (in_eq (ker_ι-comp c))).pt
-  unfolding ModuleCat-carrier Set
-  is_limit_ker-cast_hom_to_fork_pt x = x
+    pub ulift_functor-obj {κ μ} :
+        (X : ModuleCat {ℓ, κ} R) → (ulift_functor {κ, μ}).obj X ≡ of R (ULift {μ, κ} (↥ᴹ X))
+    ulift_functor-obj X = refl
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} (φ : M ⟶⟨ category R ⟩ N) where
-    pub is_limit_ker-fac :
-        let instance i = is_topological_add_group_carrier R M in
-        let instance iM'' = M.continuous_smul in
-        let instance iM₃ = M.topological_space in
-        (s : KernelFork φ)
-        → let instance is = s.pt.topological_space in
-          let instance j = is_topological_add_group_carrier R s.pt in
-          let instance is'' = s.pt.continuous_smul in
-          is_limit_ker-cast_hom_to_fork_pt {c = φ} {d = s} (
-              of_hom (
-                ContinuousLinearMap.cod_restrict
-                  (Hom.hom (⇓ (Fork.ι s)))
-                  (LinearMap.ker (Hom.hom (⇓ φ)).to_linear_map)
-                  (is_limit_ker-fork-ι-mem-ker φ s)))
-            ≫ Fork.ι (KernelFork.of_ι (ker_ι φ) (in_eq (ker_ι-comp φ)))
-          ≐ Fork.ι s
-    unfolding ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp LinearMap.cod_restrict
-        ModuleCat-carrier ker_ι
-    is_limit_ker-fac _ = unfold CategoryStruct-comp DFunLike.coe Set in in_refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : ModuleCat {ℓ, κ} α} where
+    unfoldable abbrev pub fully_faithful_ulift_functor-cast {μ} :
+        (x : ↥ᴹ a →ₗ⟨ α ⟩ ULift {μ, κ} (↥ᴹ a)) → ↥ᴹ a →ₗ⟨ α ⟩ ↥ᴹ ((ulift_functor {ℓ, κ, μ} α).obj a)
+    unfolding ModuleCat-carrier
+    fully_faithful_ulift_functor-cast x = x
 
-    pub is_limit_ker-uniq :
-        let instance i = is_topological_add_group_carrier R M in
-        let instance iM'' = M.continuous_smul in
-        let instance iM₃ = M.topological_space in
-        (s : KernelFork φ)
-        → let instance is = s.pt.topological_space in
-          let instance j = is_topological_add_group_carrier R s.pt in
-          let instance is'' = s.pt.continuous_smul in
-          (m : s.pt ⟶⟨ category R ⟩ (KernelFork.of_ι (ker_ι φ) (in_eq (ker_ι-comp φ))).pt)
-          → m ≫ Fork.ι (KernelFork.of_ι (ker_ι φ) (in_eq (ker_ι-comp φ))) ≡ Fork.ι s
-          → m ≐ is_limit_ker-cast_hom_to_fork_pt {c = φ} {d = s} (
-              of_hom (
-                ContinuousLinearMap.cod_restrict
-                  (Hom.hom (⇓ (Fork.ι s)))
-                  (LinearMap.ker (Hom.hom (⇓ φ)).to_linear_map)
-                  (is_limit_ker-fork-ι-mem-ker φ s)))
-    is_limit_ker-uniq s m h = in_eq (
-        (cancel_Mono (ker_ι φ)).0 (
-          h
-          ∙ unfold CategoryStruct-comp ContinuousLinearMap.cod_restrict ContinuousLinearMap.comp
-              DFunLike.coe LinearMap.cod_restrict Submodule.subtype is_limit_ker-cast_hom_to_fork_pt
-              ker_ι ker_ι-cast in
-            refl))
+    unfoldable abbrev pub fully_faithful_ulift_functor-cast_to_ulift {μ} :
+        {b : ModuleCat {ℓ, κ} α} (x : ↥ᴹ a →ₗ⟨ α ⟩ ↥ᴹ ((ulift_functor {ℓ, κ, μ} α).obj b))
+        → ↥ᴹ a →ₗ⟨ α ⟩ ULift {μ, κ} (↥ᴹ b)
+    unfolding ModuleCat-carrier
+    fully_faithful_ulift_functor-cast_to_ulift x = x
 
-  -- `ker` is indeed the kernel in `TopModuleCat R`.
-  unfoldable pub is_limit_ker {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} (φ : M ⟶⟨ category R ⟩ N)
-      → IsLimit (KernelFork.of_ι (ker_ι φ) (in_eq (ker_ι-comp φ)))
-  is_limit_ker {R} {M} φ =
-      let instance iM = topological_space_carrier R M in
-      let instance iM' = is_topological_add_group_carrier R M in
-      let instance iM'' = M.continuous_smul in
-      let instance iM₃ = M.topological_space in
-      is_limit_aux {f = φ} (KernelFork.of_ι (ker_ι φ) (in_eq (ker_ι-comp φ)))
-        (λ s.
-          let instance is = s.pt.topological_space in
-          let instance is' = is_topological_add_group_carrier R s.pt in
-          let instance is'' = s.pt.continuous_smul in
-          is_limit_ker-cast_hom_to_fork_pt {c = φ} {d = s} (
-            of_hom (
-              ContinuousLinearMap.cod_restrict (Hom.hom (⇓ (Fork.ι {f = φ} {g = 𝟘} s)))
-                (LinearMap.ker (Hom.hom (⇓ φ)).to_linear_map) (is_limit_ker-fork-ι-mem-ker φ s))))
-        (is_limit_ker-fac φ) (is_limit_ker-uniq φ)
+  -- The universe lift functor for `R`-module is fully faithful.
+  unfoldable pub fully_faithful_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Functor.FullyFaithful (ulift_functor {ℓ, κ, μ} R)
+  fully_faithful_ulift_functor R = record {
+    preimage = λ X Y f. Quiver.Hom-cast_module_cat_of (
+        ↟ (
+          (ULift.module_equiv {ℓ, κ, μ} {R = R} {M = ↥ᴹ Y}).to_linear_map
+          ∘ₗ fully_faithful_ulift_functor-cast_to_ulift {b = Y} (
+              Hom.hom (⇓ f)
+              ∘ₗ fully_faithful_ulift_functor-cast {ℓ, κ, μ}
+                  (LinearEquiv.symm
+                    (ULift.module_equiv {ℓ, κ, μ} {R = R} {M = ↥ᴹ X})).to_linear_map)));
+    map_preimage' = unfold DFunLike.coe ModuleCat-carrier ULift.module_equiv in λ _ _ _. in_refl;
+    preimage_map' = unfold DFunLike.coe ModuleCat-carrier ULift.module_equiv in λ _ _ _. in_refl;
+  }
 
-  -- Cokernel in `TopModuleCat R` is the cokernel of the linear map with the quotient topology.
-  abbrev pub coker {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} (φ : M ⟶⟨ category R ⟩ N)
-      → TopModuleCat {ℓ, κ} R
-  coker {R} {N} φ =
-      let instance iN = topological_space_carrier R N in
-      let instance iN' = is_topological_add_group_carrier R N in
-      let instance iN'' = N.continuous_smul in
-      let instance iN₃ = N.is_topological_add_group in
-      of R (↥ᴹ N.to_module_cat ⧸ LinearMap.range (Hom.hom (⇓ φ)).to_linear_map)
+  unfoldable abbrev pub ulift_functor_forget_iso-cast {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      (x : ulift_functor {ℓ, μ, κ} α ⋙ forget {ℓ, κ ⊔ μ} α ≅ᶠ ulift_functor {ℓ, μ, κ} α ⋙ forget α)
+      → ulift_functor {ℓ, μ, κ} α ⋙ forget {ℓ, κ ⊔ μ} α
+        ≅ᶠ forget {ℓ, μ} α ⋙ Root.ulift_functor {μ, κ}
+  unfolding DFunLike.coe ModuleCat-carrier ULift.module_equiv
+  ulift_functor_forget_iso-cast x = x
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃tα : TopologicalSpace α⦄
-      {a b : TopModuleCat {ℓ, κ} α} where
-    pub coker_π-cast-continuous_smul : (c : a ⟶⟨ category α ⟩ b)
-        → let instance ib = topological_space_carrier α b in
-          ContinuousSMul α (↥ᴹ b.to_module_cat ⧸ LinearMap.range (Hom.hom (⇓ c)).to_linear_map)
-    coker_π-cast-continuous_smul c =
-        Submodule.continuous_smul_quotient ⦃tM = _⦄ (LinearMap.range (Hom.hom (⇓ c)).to_linear_map)
-          ⦃tagM = is_topological_add_group_carrier α b⦄ ⦃csmRM = b.continuous_smul⦄
+  -- The `ULift` functor on `ModuleCat` is compatible with the one defined on categories of types.
+  unfoldable pub ulift_functor_forget_iso {ℓ κ μ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      → ulift_functor {ℓ, μ, κ} R ⋙ forget R ≅ᶠ forget R ⋙ Root.ulift_functor {μ, κ}
+  ulift_functor_forget_iso R =
+      ulift_functor_forget_iso-cast {ℓ, κ, μ} (
+        Iso.refl (module_category {ℓ, μ} R ⥤ᶜ types {μ ⊔ κ}) (ulift_functor {ℓ, μ, κ} R ⋙ forget R))
 
-    pub coker_π-cast-continuous_add : (c : a ⟶⟨ category α ⟩ b)
-        → let instance ib = topological_space_carrier α b in
-          ContinuousAdd (↥ᴹ b.to_module_cat ⧸ LinearMap.range (Hom.hom (⇓ c)).to_linear_map)
-    coker_π-cast-continuous_add c =
-        let instance ib = is_topological_add_group_carrier α b in
-        let instance ib' = topological_space_carrier α b in IsTopologicalAddGroup-to_continuous_add
+pub mod NatTrans {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ where
+  unfoldable abbrev pub cast_module_ulift_forget_inv {κ μ} :
+      {a : ModuleCat {ℓ, κ} α}
+      (x : (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, κ ⊔ μ} α).obj a
+        ⟶⟨ types ⟩ (ModuleCat.forget {ℓ, κ} α ⋙ ulift_functor {κ, μ}).obj a)
+      → (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, κ ⊔ μ} α).obj a
+        ⟶⟨ types ⟩ (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, κ ⊔ μ} α).obj a
+  unfolding ModuleCat-carrier
+  cast_module_ulift_forget_inv x = x
 
-    unfoldable abbrev pub coker_π-cast :
-        {c : a ⟶⟨ category α ⟩ b}
-        (x : let instance ib = b.topological_space in
-          of α
-            (↥ᴹ b.to_module_cat)
-            ⦃caM = IsTopologicalAddGroup-to_continuous_add
-              ⦃i = is_topological_add_group_carrier α b⦄⦄
-            ⦃csmRM = b.continuous_smul⦄
-          ⟶⟨ category α ⟩
-            of α
-              (↥ᴹ b.to_module_cat ⧸ LinearMap.range (Hom.hom (⇓ c)).to_linear_map)
-              ⦃caM = coker_π-cast-continuous_add c⦄
-              ⦃csmRM = coker_π-cast-continuous_smul c⦄)
-        → b ⟶⟨ category α ⟩ coker c
-    unfolding ModuleCat-carrier Set
-    coker_π-cast x = x
+  abbrev pub via_ulift_forget_hom {κ μ} :
+      (x : ((ModuleCat.module_category {ℓ, κ} α ⥤ᶜ types {μ ⊔ κ}).Hom
+        (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget α)
+        (ModuleCat.forget {ℓ, κ} α ⋙ ulift_functor {κ, μ})).carrier)
+      → NatTrans
+          (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, μ ⊔ κ} α)
+          (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget α)
+  via_ulift_forget_hom x = record {
+    app = λ X. cast_module_ulift_forget_inv {κ, μ} {a = X} (x.app X);
+    naturality' = unfold DFunLike.coe ModuleCat-carrier ULift.module_equiv in x.naturality';
+  }
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} where
-    -- The projection map to the cokernel in `TopModuleCat R`.
-    unfoldable pub coker_π : (φ : M ⟶⟨ category R ⟩ N) → N ⟶⟨ category R ⟩ coker φ
-    unfolding DFunLike.coe
-    coker_π φ =
-        let instance iN = is_topological_add_group_carrier R N in
-        let instance iN' = topological_space_carrier R N in
-        let instance iN'' = TopModuleCat-topological_space N in
-        let instance iN₃ = TopModuleCat-continuous_smul N in
-        coker_π-cast {c = φ} (
-          of_hom (record {
-            to_linear_map = Submodule.mk_q (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map);
-            cont' = Submodule.Continuous-mk_q _;
-          }))
+  unfoldable abbrev pub cast_module_ulift_forget_hom {κ μ} :
+      {a : ModuleCat {ℓ, κ} α}
+      (x : (ModuleCat.forget {ℓ, κ} α ⋙ ulift_functor {κ, μ}).obj a
+        ⟶⟨ types ⟩ (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, κ ⊔ μ} α).obj a)
+      → (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, κ ⊔ μ} α).obj a
+        ⟶⟨ types ⟩ (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, κ ⊔ μ} α).obj a
+  unfolding ModuleCat-carrier
+  cast_module_ulift_forget_hom x = x
 
-    pub hom-coker_π : (φ : M ⟶⟨ category R ⟩ N) (x : ↥ᴹ N.to_module_cat)
-        → ⟦ Hom.hom (⇓ (coker_π φ)) ⟧ x
-          ≡ ⇑ (⟦ Submodule.mk_q (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map) ⟧ x)
-    unfolding DFunLike.coe Submodule.mk_q coker_π coker_π-cast
-    hom-coker_π φ x = refl
+  abbrev pub via_ulift_forget_inv {κ μ} :
+      (x : ((ModuleCat.module_category {ℓ, κ} α ⥤ᶜ types {μ ⊔ κ}).Hom
+        (ModuleCat.forget {ℓ, κ} α ⋙ ulift_functor {κ, μ})
+        (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget α)).carrier)
+      → NatTrans
+          (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget {ℓ, μ ⊔ κ} α)
+          (ModuleCat.ulift_functor {ℓ, κ, μ} α ⋙ ModuleCat.forget α)
+  via_ulift_forget_inv x = record {
+    app = λ X. cast_module_ulift_forget_hom {κ, μ} {a = X} (x.app X);
+    naturality' = unfold DFunLike.coe ModuleCat-carrier ULift.module_equiv in x.naturality';
+  }
 
-    pub coker_π-Surjective : (φ : M ⟶⟨ category R ⟩ N) → Surjective ⟦ Hom.hom (⇓ (coker_π φ)) ⟧
-    unfolding coker_π
-    coker_π-Surjective φ =
-        unfold DFunLike.coe ModuleCat-carrier Set in
-        Submodule.mk_q-Surjective ⦃cR = cR⦄ ⦃cM = ModuleCat.carrier-coded {s = N.to_module_cat}⦄
-          ⦃gM = ModuleCat-is_add_comm_group N.to_module_cat⦄ ⦃modRM = _⦄ _
+pub mod ModuleCat where
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (X : ModuleCat {ℓ, κ} R)
+      (a : ((ulift_functor {ℓ, κ, μ} R ⋙ forget R).obj X).carrier) where
+    pub ulift_functor_forget_iso-hom-app-hom_apply :
+        ⟦ (NatTrans.via_ulift_forget_hom (⇓ (ulift_functor_forget_iso {ℓ, μ, κ} R).hom)).app X ⟧ a
+        ≡ a
+    unfolding CategoryStruct-id ulift_functor_forget_iso ulift_functor_forget_iso-cast
+    ulift_functor_forget_iso-hom-app-hom_apply = refl
 
-    instance pub epi_coker_π : (φ : M ⟶⟨ category R ⟩ N) → Epi (coker_π φ)
-    epi_coker_π φ =
-        ConcreteCategory.Epi-of_Surjective ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄ (coker_π φ)
-          (coker_π-Surjective φ)
+    pub ulift_functor_forget_iso-inv-app-hom_apply :
+        ⟦ (NatTrans.via_ulift_forget_inv (⇓ (ulift_functor_forget_iso {ℓ, μ, κ} R).inv)).app X ⟧ a
+        ≡ a
+    unfolding CategoryStruct-id ulift_functor_forget_iso ulift_functor_forget_iso-cast
+    ulift_functor_forget_iso-inv-app-hom_apply = refl
 
-    pub comp-coker_π : (φ : M ⟶⟨ category R ⟩ N) → φ ≫ coker_π φ ≡ 𝟘
-    unfolding ContinuousLinearMap.comp Submodule.mk_q coker_π
-    comp-coker_π φ = ConcreteCategory.ext ⦃conCFC = concrete_category R⦄ (
-        ContinuousLinearMap.ext ⦃tM₁ = TopModuleCat-topological_space M⦄ ⦃tM₂ = _⦄ λ m.
-          unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier Set in
-          simp (Submodule.Quotient.mk-eq-zero, LinearMap.mem-range) (∣ (m, refl) ∣₁))
+  instance pub full_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Functor.Full (ulift_functor {ℓ, κ, μ} R)
+  full_ulift_functor R = Functor.FullyFaithful.full (fully_faithful_ulift_functor R)
 
-    pub is_colimit_coker-range-le-ker : (φ : M ⟶⟨ category R ⟩ N) (s : CokernelCofork φ)
-        → LinearMap.range (Hom.hom (⇓ φ)).to_linear_map
-          ≤ LinearMap.ker (Hom.hom (⇓ (Cofork.π s))).to_linear_map
-    is_colimit_coker-range-le-ker φ s =
-        (LinearMap.range-le-ker_iff {τ₁₃ = RingHom.id R}).1
-          unfold CategoryStruct-comp ContinuousLinearMap.comp in
-            ap (λ u. (Hom.hom (⇓ u)).to_linear_map) (CokernelCofork.condition s)
-            ∙ rw (hom-zero R) (
-                ContinuousLinearMap.to_linear_map-zero ⦃tM₁ = M.topological_space⦄
-                  ⦃tM₂ = s.pt.topological_space⦄)
+  instance pub faithful_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Functor.Faithful (ulift_functor {ℓ, κ, μ} R)
+  faithful_ulift_functor R = Functor.FullyFaithful.faithful (fully_faithful_ulift_functor R)
 
-    pub is_colimit_coker-cont-wd :
-        (φ : M ⟶⟨ category R ⟩ N) (s : CokernelCofork φ) (a b : ↥ᴹ N.to_module_cat)
-        → ◌≈◌
-            ⦃equivα = has_equiv_of_setoid
-              ⦃setα = (QuotientAddGroup.con (Submodule.to_add_subgroup
-                  (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map))).to_setoid⦄⦄
-            a b
-        → (Hom.hom (⇓ (Cofork.π s))).to_fun a ≐ (Hom.hom (⇓ (Cofork.π s))).to_fun b
-    unfolding AddCon.ker DFunLike.coe LinearMap.to_add_monoid_hom QuotientAddGroup.con
-    is_colimit_coker-cont-wd φ s a b hab = in_eq (
-        (LinearMap.sub-mem-ker_iff {f = (Hom.hom (⇓ (Cofork.π s))).to_linear_map} {x = a} {y = b}).0
-          unfold ◌≤ᵖ◌ in
-            is_colimit_coker-range-le-ker φ s
-            ⬝ _
-            ⬝ ((Submodule.quotient_rel_def (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map) {x = a}
-                  {y = b}).0
-                hab.out))
+  instance pub additive_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Functor.Additive (ulift_functor {ℓ, κ, μ} R)
+  unfolding ULift.module_equiv
+  additive_ulift_functor R =
+      Functor.Additive.mk λ _ _ _ _. unfold DFunLike.coe ModuleCat-carrier in in_refl
 
-    pub is_colimit_coker-cont : (φ : M ⟶⟨ category R ⟩ N) (s : CokernelCofork φ)
-        → let instance iN = N.topological_space in
-          let instance is = s.pt.topological_space in
-          Continuous (
-            Quotient.lift
-              ⦃s = (QuotientAddGroup.con (Submodule.to_add_subgroup
-                  (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map))).to_setoid⦄
-              (Hom.hom (⇓ (Cofork.π s))).to_fun
-              (is_colimit_coker-cont-wd φ s))
-    is_colimit_coker-cont φ s =
-        Continuous.quotient-lift ⦃tX = TopModuleCat-topological_space N⦄
-          ⦃tY = TopModuleCat-topological_space s.pt⦄ ⦃s = _⦄
-          (ContinuousLinearMap.cont ⦃tM = TopModuleCat-topological_space N⦄
-            ⦃tM₂ = TopModuleCat-topological_space s.pt⦄ (Hom.hom (⇓ (Cofork.π s))))
-          λ a b h. is_colimit_coker-cont-wd φ s a b h
+  instance pub preserves_limits_of_size_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      → PreservesLimitsOfSize {ℓ ⊔ (κ + 1), κ, ℓ ⊔ (κ + 1) ⊔ (μ + 1), κ ⊔ μ, κ, κ}
+          (ulift_functor {ℓ, κ, μ} R)
+  unfolding ULift.module_equiv
+  preserves_limits_of_size_ulift_functor R ⦃cR⦄ ⦃rR⦄ =
+      let this : PreservesLimitsOfSize {ℓ ⊔ (κ + 1), κ, (κ + 1) ⊔ (μ + 1), κ ⊔ μ, κ, κ}
+          (ulift_functor {ℓ, κ, μ} R ⋙ forget {ℓ, κ ⊔ μ} R) =
+        unfold DFunLike.coe ModuleCat-carrier in
+        comp_preserves_limits ⦃cC = _⦄ ⦃𝒞 = _⦄ ⦃cD = U-coded {κ}⦄ ⦃cE = U-coded {κ ⊔ μ}⦄
+          (forget R ⦃cR = cR⦄ ⦃rR = rR⦄) (Root.ulift_functor {κ, μ})
+          ⦃plosF = forget_preserves_limits {ℓ, κ} ⦃cR = cR⦄ ⦃rR = rR⦄⦄ in
+      PreservesLimits.of_reflects_of_preserves (ulift_functor {ℓ, κ, μ} R) (forget R)
+        ⦃plosFG = this⦄ ⦃rlosG = forget_reflects_limits_of_size {ℓ, κ, μ}⦄
 
-  unfoldable abbrev pub is_colimit_coker-cast_desc {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃tα : TopologicalSpace α⦄
-      {a b : TopModuleCat {ℓ, κ} α} {c : a ⟶⟨ category α ⟩ b} {d : CokernelCofork c}
-      (x : let instance id = d.pt.topological_space in
-        of α
-          (↥ᴹ b.to_module_cat ⧸ LinearMap.range (Hom.hom (⇓ c)).to_linear_map)
-          ⦃tM = _⦄
-          ⦃caM = coker_π-cast-continuous_add c⦄
-          ⦃csmRM = coker_π-cast-continuous_smul c⦄
-        ⟶⟨ category α ⟩
-          of α
-            (↥ᴹ d.pt.to_module_cat)
-            ⦃caM = IsTopologicalAddGroup-to_continuous_add
-              ⦃i = is_topological_add_group_carrier α d.pt⦄⦄
-            ⦃csmRM = d.pt.continuous_smul⦄)
-      → (CokernelCofork.of_π (coker_π c) (in_eq (comp-coker_π c))).pt ⟶⟨ category α ⟩ d.pt
-  unfolding ModuleCat-carrier Set
-  is_colimit_coker-cast_desc x = x
+  instance pub preserves_finite_limits_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → PreservesFiniteLimits (ulift_functor {ℓ, κ, μ} R)
+  preserves_finite_limits_ulift_functor R =
+      PreservesLimitsOfSize.preserves_finite_limits {_, _, _, _, κ, κ} (ulift_functor R)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      {M N : TopModuleCat {ℓ, κ} R} (φ : M ⟶⟨ category R ⟩ N) where
-    pub is_colimit_coker-cont' : (s : CokernelCofork φ)
-        → let instance iN = topological_space_carrier R N in
-          let instance is = s.pt.topological_space in
-          Continuous
-            (Submodule.lift_q
-              (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map)
-              (Hom.hom (⇓ (Cofork.π s))).to_linear_map
-              (is_colimit_coker-range-le-ker φ s)).to_fun
-    unfolding Set Submodule.lift_q
-    is_colimit_coker-cont' s = is_colimit_coker-cont ⦃cR = cR⦄ φ s
-
-    pub is_colimit_coker-fac :
-        let instance iN = topological_space_carrier R N in
-        let instance i = is_topological_add_group_carrier R N in
-        let instance iN'' = N.continuous_smul in
-        (s : CokernelCofork φ)
-        → let instance is = s.pt.topological_space in
-          let instance j = is_topological_add_group_carrier R s.pt in
-          let instance is'' = s.pt.continuous_smul in
-          Cofork.π (CokernelCofork.of_π (coker_π φ) (in_eq (comp-coker_π φ)))
-            ≫ is_colimit_coker-cast_desc {d = s} (
-                of_hom (
-                  ContinuousLinearMap.mk
-                    (Submodule.lift_q
-                      (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map)
-                      (Hom.hom (⇓ (Cofork.π s))).to_linear_map
-                      (is_colimit_coker-range-le-ker φ s))
-                    unfold Set Submodule.lift_q in
-                      is_colimit_coker-cont ⦃cR = cR⦄ ⦃rR = rR⦄ ⦃tR = tR⦄ φ s))
-          ≐ Cofork.π s
-    unfolding ContinuousLinearMap.comp ModuleCat-carrier Quotient.mk Submodule.Quotient.mk
-        Submodule.lift_q Submodule.mk_q coker_π
-    is_colimit_coker-fac _ = unfold CategoryStruct-comp Set in in_refl
-
-    pub is_colimit_coker-uniq :
-        let instance iN = topological_space_carrier R N in
-        let instance i = is_topological_add_group_carrier R N in
-        let instance iN'' = N.continuous_smul in
-        (s : CokernelCofork φ)
-        → let instance is = s.pt.topological_space in
-          let instance j = is_topological_add_group_carrier R s.pt in
-          let instance is'' = s.pt.continuous_smul in
-          (m : (CokernelCofork.of_π (coker_π φ) (in_eq (comp-coker_π φ))).pt ⟶⟨ category R ⟩ s.pt)
-          → Cofork.π {f = φ} {g = 𝟘} (CokernelCofork.of_π (coker_π φ) (in_eq (comp-coker_π φ))) ≫ m
-            ≡ Cofork.π {f = φ} {g = 𝟘} s
-          → m ≐ is_colimit_coker-cast_desc {c = φ} {d = s} (
-              of_hom (
-                ContinuousLinearMap.mk
-                  (Submodule.lift_q
-                    (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map)
-                    (Hom.hom (⇓ (Cofork.π {f = φ} {g = 𝟘} s))).to_linear_map
-                    (is_colimit_coker-range-le-ker φ s))
-                  unfold Set Submodule.lift_q in
-                    is_colimit_coker-cont ⦃cR = cR⦄ ⦃rR = rR⦄ ⦃tR = tR⦄ φ s))
-    is_colimit_coker-uniq s m h = (epi_coker_π φ).left_cancellation' _ m _ (
-        h
-        ∙ unfold AddCon.lift AddCon.lift_on CategoryStruct-comp ContinuousLinearMap.cast_of
-            ContinuousLinearMap.comp DFunLike.coe Quotient.mk Submodule.Quotient.mk Submodule.lift_q
-            Submodule.mk_q coker_π in
-          refl)
-
-    -- `coker` is indeed the cokernel in `TopModuleCat R`.
-    unfoldable pub is_colimit_coker :
-        IsColimit (CokernelCofork.of_π (coker_π φ) (in_eq (comp-coker_π φ)))
-    is_colimit_coker =
-        let instance iN = topological_space_carrier R N in
-        let instance iN' = is_topological_add_group_carrier R N in
-        let instance iN'' = N.continuous_smul in
-        is_colimit_aux {f = φ} (CokernelCofork.of_π (coker_π φ) (in_eq (comp-coker_π φ)))
-          (λ s.
-            let instance is = s.pt.topological_space in
-            let instance is' = is_topological_add_group_carrier R s.pt in
-            let instance is'' = s.pt.continuous_smul in
-            is_colimit_coker-cast_desc {c = φ} {d = s} (
-              of_hom (record {
-                to_linear_map =
-                    Submodule.lift_q (LinearMap.range (Hom.hom (⇓ φ)).to_linear_map)
-                      (Hom.hom (⇓ (Cofork.π {f = φ} {g = 𝟘} s))).to_linear_map
-                      (is_colimit_coker-range-le-ker φ s);
-                cont' = is_colimit_coker-cont' s;
-              })))
-          is_colimit_coker-fac is_colimit_coker-uniq
-
-  instance pub category_with_homology {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      → CategoryWithHomology (category {ℓ, κ} R)
-  category_with_homology {R} = CategoryWithHomology.mk λ S. ShortComplex.HasHomology.mk (
-      Nonempty.intro (
-        ShortComplex.HomologyData.of_is_iso_left_right_homology_comparison' (D₁ S) (D₂ S)
-          ⦃isoh₁h₂ = iso S⦄))
+  pub ulift_functor-map-Exact {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (S : ShortComplex (module_category {ℓ, κ} R))
+      (h : ShortComplex.Exact S)
+      → ShortComplex.Exact (ShortComplex.map S (ulift_functor {ℓ, κ, μ} R))
+  unfolding DFunLike.coe ULift.module_equiv
+  ulift_functor-map-Exact R S h =
+      (ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact
+          (ShortComplex.map S (ulift_functor R))).1
+        let r =
+            H {A = ↥ᴹ S.X₁} {B = ↥ᴹ S.X₂} {C = ↥ᴹ S.X₃} ⦃zC = _⦄ ⟦ S.f ⟧ ⟦ S.g ⟧
+              ((ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact S).0 h) in
+          unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier in r
     where
-      D₁ : (S : ShortComplex (category {ℓ, κ} R)) → ShortComplex.LeftHomologyData S
-      D₁ S =
-          let φ = (is_limit_ker S.g).lift (KernelFork.of_ι S.f (in_eq (ShortComplex.zero S))) in
-          record {
-            K = ker S.g;
-            H = coker φ;
-            i = ker_ι S.g;
-            π = coker_π φ;
-            wi' = in_eq (ker_ι-comp S.g);
-            hi = is_limit_ker S.g;
-            wπ' = in_eq (comp-coker_π φ);
-            hπ = is_colimit_coker φ;
-          }
+      z0 : {C : Type κ} ⦃cC : Coded C⦄ ⦃zC : Zero C⦄ → ULift.up {μ, κ} {α = C} 𝟘 ≡ 𝟘
+      z0 = refl
 
-      D₂ : (S : ShortComplex (category {ℓ, κ} R)) → ShortComplex.RightHomologyData S
-      D₂ S =
-          let ψ =
-            (is_colimit_coker S.f).desc (CokernelCofork.of_π S.g (in_eq (ShortComplex.zero S))) in
-          record {
-            Q = coker S.f;
-            H = ker ψ;
-            p = coker_π S.f;
-            ι = ker_ι ψ;
-            wp' = in_eq (comp-coker_π S.f);
-            hp = is_colimit_coker S.f;
-            wι' = in_eq (ker_ι-comp ψ);
-            hι = is_limit_ker ψ;
-          }
+      H :
+          {A : Type κ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {C : Type κ} ⦃cC : Coded C⦄
+          ⦃zC : Zero C⦄ (f : A → B) (g : B → C) (e : Function.Exact f g)
+          → Function.Exact {M = ULift {μ, κ} A}
+              (λ x. ULift.up {μ, κ} (f x.lower))
+              λ y. ULift.up {μ, κ} (g y.lower)
+      H {B} {C} f g e = Function.Exact.fold λ y.
+          (λ p.
+              obtain
+                (Set.mem-range.0 (
+                  (Function.Exact.unfold e y.lower).0
+                    (ap (λ (z : ULift {μ, κ} C). z.lower) (p ∙ sym z0))))
+                λ x hx. Set.mem-range.1 (∣ (ULift.up {μ, κ} x, ap (ULift.up {μ, κ}) hx) ∣₁),
+            λ q.
+              ap (ULift.up {μ, κ}) (
+                (Function.Exact.unfold e y.lower).1 (
+                  Set.mem-range.1 (
+                    ∥∥₁_map (Set.mem-range.0 q)
+                      λ (x, hx). (x.lower, ap (λ (z : ULift {μ, κ} B). z.lower) hx))))
+              ∙ z0)
 
-      c : {X Y : TopModuleCat {ℓ, κ} R}
-          → X ⟶⟨ category R ⟩ Y
-          → ↥ᴹ X.to_module_cat
-          → ↥ᴹ Y.to_module_cat
-      c f = ⟦ Hom.hom (⇓ f) ⟧
+  instance pub preserves_finite_colimits_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      → PreservesFiniteColimits (ulift_functor {ℓ, κ, μ} R)
+  unfolding Nat.sub
+  preserves_finite_colimits_ulift_functor R =
+      dec
+        (out_and (
+          (List.Tfae.out (Functor.Exact-Tfae (ulift_functor {ℓ, κ, μ} R)) 2 4 refl refl
+              (λ e. omega nat_arith) λ e. omega nat_arith).0
+            (in_all λ S. in_all λ h. enc (ulift_functor-map-Exact {ℓ, κ, μ} R S (dec h))))).1
 
-      T : (Z : TopModuleCat {ℓ, κ} R) → TopologicalSpace (↥ᴹ Z.to_module_cat)
-      T Z = TopModuleCat-topological_space Z
+  instance pub preserves_projective_objects_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃smallR : Small {ℓ, κ} R⦄
+      → Functor.PreservesProjectiveObjects (ulift_functor {ℓ, κ, μ} R)
+  preserves_projective_objects_ulift_functor R = Functor.PreservesProjectiveObjects.mk λ M proj.
+      projective_of_category_theory_projective ((ulift_functor R).obj M)
+        ⦃proRP = unfold ModuleCat-carrier in
+          Module.projective_ulift ⦃cR = _⦄ ⦃cM = M.carrier.coded⦄ ⦃mM = _⦄ ⦃modRM = M.is_module⦄
+            ⦃proRM = projective_of_module_projective ⦃cR = _⦄ M ⦃proP = proj⦄⦄⦄
 
-      F : (S : ShortComplex (category {ℓ, κ} R)) → (D₁ S).H ⟶⟨ category R ⟩ (D₂ S).H
-      F S = ShortComplex.left_right_homology_comparison' (D₁ S) (D₂ S)
+  instance pub preserves_injective_objects_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃smallR : Small {ℓ, κ} R⦄
+      → Functor.PreservesInjectiveObjects (ulift_functor {ℓ, κ, μ} R)
+  preserves_injective_objects_ulift_functor R = Functor.PreservesInjectiveObjects.mk λ M inj.
+      (Module.Injective.iff_Injective_object R _).0 (
+        Module.ULift-Injective_of_Injective R
+          ((Module.Injective.iff_Injective_object R _).1 unfold ModuleCat-carrier in inj))
 
-      bij : (S : ShortComplex (category {ℓ, κ} R)) → Bijective (c (F S))
-      bij S =
-          let G = forget₂⟨ has_forget₂_module_cat R ⟩ in
-          let hb =
-            (ConcreteCategory.IsIso-iff_Bijective {CC = ↥ᴹ◌} ⦃flFC = λ X Y. LinearMap-fun_like⦄
-                ⦃conCFC = ModuleCat.concrete_category R⦄ (G $₁ F S)).0
-              (subst IsIso (sym (ShortComplex.map-left_right_homology_comparison' G (D₁ S) (D₂ S)))
-                (ShortComplex.is_iso_left_right_homology_comparison'
-                  ⦃homS = mathlib.Algebra.Homology.ShortComplex.Homology.CategoryWithHomology-has_homology
-                    _⦄
-                  _ _)) in
-          unfold ContinuousLinearMap.cast_of DFunLike.coe LinearMap.cast_to_module_cat_of
-            ModuleCat-carrier Quiver.Hom-cast_top_module_cat in
-          hb
+  instance pub linear_ulift_functor {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Functor.Linear R (ulift_functor {ℓ, κ, μ} R)
+  unfolding ULift.module_equiv
+  linear_ulift_functor R =
+      Functor.Linear.mk λ _ _ _ _. unfold DFunLike.coe ModuleCat-carrier in in_refl
 
-      hc : {X Y : TopModuleCat {ℓ, κ} R} (f : X ⟶⟨ category R ⟩ Y)
-          → Continuous ⦃tX = T X⦄ ⦃tY = T Y⦄ (c f)
-      hc {X} {Y} f =
-          let h = ContinuousLinearMap.cont ⦃tM = T X⦄ ⦃tM₂ = T Y⦄ (Hom.hom (⇓ f)) in
-          unfold ContinuousLinearMap.cast_of DFunLike.coe in h
-
-      q : {X Y : TopModuleCat {ℓ, κ} R} (f : X ⟶⟨ category R ⟩ Y)
-          → IsOpenQuotientMap ⦃tX = T Y⦄ ⦃tY = T (coker f)⦄ (c (coker_π f))
-      q {Y} f =
-          let instance γ = is_topological_add_group_carrier R Y in
-          let instance τ = T Y in
-          let h =
-            Submodule.IsOpenQuotientMap-mk_q (LinearMap.range (Hom.hom (⇓ f)).to_linear_map) in
-          unfold ContinuousLinearMap.cast_of DFunLike.coe ModuleCat-carrier coker_π coker_π-cast in
-          h
-
-      ki : {X Y : TopModuleCat {ℓ, κ} R} (f : X ⟶⟨ category R ⟩ Y)
-          → IsInducing ⦃tX = T (ker f)⦄ ⦃tY = T X⦄ (c (ker_ι f)) × Injective (c (ker_ι f))
-      ki {X} f =
-          let instance τ = T X in
-          let K = LinearMap.ker (Hom.hom (⇓ f)).to_linear_map in
-          let h = IsInducing.subtype_val {Y = ↥ᴹ X.to_module_cat} {t = SetLike.coe K} in
-          let h' = Subtype.val-Injective {α = ↥ᴹ X.to_module_cat} {p = λ x. x ∈ᵖ K} in
-          unfold ContinuousLinearMap.cast_of DFunLike.coe ModuleCat-carrier ModuleCat.carrier-unwrap
-            Set SetLike.coe Submodule.subtype ker_ι ker_ι-cast ◌∈ᵖ◌ in
-          (h, h')
-
-      cc : {X Y Z : TopModuleCat {ℓ, κ} R} (f : X ⟶⟨ category R ⟩ Y) (g : Y ⟶⟨ category R ⟩ Z)
-          → c (f ≫ g) ≡ c g ∘ c f
-      cc {X} {Y} {Z} f g = rw (hom-comp R f g) (
-          ContinuousLinearMap.coe-comp ⦃tM₁ = T X⦄ ⦃tM₂ = T Y⦄ ⦃tM₃ = T Z⦄ (Hom.hom (⇓ g))
-            (Hom.hom (⇓ f)))
-
-      kc : {X Y : TopModuleCat {ℓ, κ} R} (φ : X ⟶⟨ category R ⟩ Y) (k : ↥ᴹ (ker φ).to_module_cat)
-          → c (ker_ι φ) k ≡ (⇓ k).0
-      kc φ k =
-          unfold ContinuousLinearMap.cast_of DFunLike.coe ModuleCat.carrier-unwrap Submodule.subtype
-            ker_ι ker_ι-cast in
-          refl
-
-      emb : (S : ShortComplex (category {ℓ, κ} R))
-          → IsEmbedding ⦃tX = T (D₁ S).H⦄ ⦃tY = T (D₂ S).H⦄ (c (F S))
-      emb S = IsEmbedding.of_comp ⦃tX = _⦄ ⦃tY = _⦄ ⦃tZ = _⦄ (hc (F S)) (hc (D₂ S).ι) (
-          IsEmbedding.of_IsOpenQuotientMap_of_IsInducing ⦃tA = _⦄ ⦃tB = _⦄ ⦃tC = _⦄ ⦃tD = _⦄
-            (c (D₁ S).i) (c (D₂ S).ι ∘ c (F S)) (c (D₁ S).π) (c (D₂ S).p)
-            (sym (cc (D₁ S).π (F S ≫ (D₂ S).ι) ∙ ap (◌∘ c (D₁ S).π) (cc (F S) (D₂ S).ι))
-              ∙ ap c (ShortComplex.π-left_right_homology_comparison'-ι (D₁ S) (D₂ S))
-              ∙ cc (D₁ S).i (D₂ S).p)
-            (ki S.g).0 (IsOpenQuotientMap.is_quotient_map ⦃tX = _⦄ ⦃tY = _⦄ (q _)) (q S.f)
-            (Injective.comp (ki _).1 (Bijective.unfold (bij S)).0)
-            let p = c (D₂ S).p in
-              let i = c (D₁ S).i in
-              let hs : Set.Subset (p ⁻¹' (p '' Set.range i)) (Set.range i) = Set.Subset.fold λ x hx.
-                obtain ((Set.mem-image p (Set.range i) (p x)).0 (Set.mem-preimage.0 hx))
-                  λ y (hy, e). obtain (Set.mem-range.0 hy) λ k' hk.
-                    let P = LinearMap.range (Hom.hom (⇓ S.f)).to_linear_map in
-                    let e₁ : ⟦ Submodule.mk_q P ⟧ x ≡ ⟦ Submodule.mk_q P ⟧ y =
-                      unfold ContinuousLinearMap.cast_of DFunLike.coe ModuleCat-carrier coker_π
-                        coker_π-cast in
-                      sym e in
-                    let hk' : ⟦ (Hom.hom (⇓ S.g)).to_linear_map ⟧ (⇓ k').0 ≡ 𝟘 =
-                      LinearMap.mem-ker.0 (⇓ k').1 in
-                    let hy0 : c S.g y ≡ 𝟘 =
-                      unfold ContinuousLinearMap.cast_of DFunLike.coe in
-                      sym (ap (c S.g) hk) ∙ ap (c S.g) (kc S.g k') ∙ hk' in
-                    obtain
-                      (LinearMap.mem-range.0 (
-                        (Submodule.Quotient.eq P).0
-                          (rw (Submodule.mk_q_apply P x, Submodule.mk_q_apply P y) at e₁)))
-                      λ z hz.
-                        let h1 = eq-sub_iff_add-eq.0 hz in
-                        let h2 : c S.f z + y ≡ x =
-                          unfold ContinuousLinearMap.cast_of DFunLike.coe in h1 in
-                        let gfz =
-                          fun_ext⁻ (sym (cc S.f S.g) ∙ ap c (ShortComplex.zero S)) z
-                          ∙ hom-zero_apply R {M₁ = S.X₁} {M₂ = S.X₃} z in
-                        let hgx : c S.g x ≡ 𝟘 =
-                          rw (← h2, map-add (Hom.hom (⇓ S.g)), gfz, hy0, zero-add) in
-                        let hx : ⟦ (Hom.hom (⇓ S.g)).to_linear_map ⟧ x ≡ 𝟘 =
-                          unfold ContinuousLinearMap.cast_of DFunLike.coe in hgx in
-                        let k : ↥ᴹ (ker S.g).to_module_cat =
-                          ModuleCat.carrier-wrap (x, LinearMap.mem-ker.1 hx) in
-                        Set.mem-range.1 (
-                          ∣ (k,
-                            unfold ModuleCat-carrier ModuleCat.carrier-unwrap
-                                ModuleCat.carrier-wrap in
-                              kc S.g k) ∣₁) in
-              unfold ◌≤ᵖ◌ in hs)
-
-      iso : (S : ShortComplex (category {ℓ, κ} R)) → IsIso (F S)
-      iso S =
-          let hh : IsHomeomorph ⦃tX = T (D₁ S).H⦄ ⦃tY = T (D₂ S).H⦄ (c (F S)) =
-            (IsHomeomorph.iff_IsEmbedding-Surjective ⦃tX = _⦄ ⦃tY = _⦄).1
-              (emb S, (Bijective.unfold (bij S)).1) in
-          (IsIso.iff_of_reflects_iso (F S) forget₂⟨ has_forget₂_top_cat R ⟩).0 (
-            (TopCat.IsIso-iff_IsHomeomorph _).1
-              unfold ContinuousLinearMap.cast_of ContinuousMap.cast_to_top_cat_of DFunLike.coe
-                  Quiver.Hom-cast_top_module_cat TopCat-carrier in
-                hh)
-
-pub from TopModuleCat use
-    mono_ker_ι as TopModuleCat-mono_ker_ι, epi_coker_π as TopModuleCat-epi_coker_π,
-    category_with_homology as TopModuleCat-category_with_homology
+pub from ModuleCat use
+    full_ulift_functor as ModuleCat-full_ulift_functor,
+    faithful_ulift_functor as ModuleCat-faithful_ulift_functor,
+    additive_ulift_functor as ModuleCat-additive_ulift_functor,
+    preserves_limits_of_size_ulift_functor as ModuleCat-preserves_limits_of_size_ulift_functor,
+    preserves_finite_limits_ulift_functor as ModuleCat-preserves_finite_limits_ulift_functor,
+    preserves_finite_colimits_ulift_functor as ModuleCat-preserves_finite_colimits_ulift_functor,
+    preserves_projective_objects_ulift_functor as ModuleCat-preserves_projective_objects_ulift_functor,
+    preserves_injective_objects_ulift_functor as ModuleCat-preserves_injective_objects_ulift_functor,
+    linear_ulift_functor as ModuleCat-linear_ulift_functor
 
 -- ── rulesets
-pub ruleset simps = (TopModuleCat.ker_ι-comp, TopModuleCat.comp-coker_π, TopModuleCat.hom-coker_π,
-    TopModuleCat.ker_ι_apply)
+pub ruleset simps = (ModuleCat.ulift_functor_forget_iso-hom-app-hom_apply,
+    ModuleCat.ulift_functor_forget_iso-inv-app-hom_apply)

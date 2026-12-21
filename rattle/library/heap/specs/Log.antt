@@ -1,44 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each heap id has a log of the segments and pages that it has had, to which entries are only added.
-mod Log {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.heap.specs.Basics use cells_from
-from Rattle.heap.specs.Label {𝓁} use labeled
-use Rattle.heap.types as types
-from RattleAssertions.Shares use Piece, Share, half, whole
-from RattleLanguage.Syntax use StaticId
-from RattleOwnership.Atom {𝓁} use has_cells
-from RattleOwnership.Formula {𝓁} use Formula, fatom, ◌⋆◌
+-- A whole mapping, and a word that may keep one.
+mod Mapping {𝓁} where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌
+from Rattle.heap.specs.Basics use if_null, unused_bytes
+from Rattle.heap.specs.Stack use passing
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer
+from RattleMemory.Memory use pages, pointer_into
+from RattleOwnership.Atom {𝓁} use has_allocation
+from RattleOwnership.Formula {𝓁} use Formula, fatom, ftrue, ◌⋆◌
 from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Model use Model, nil
-from native.Bool use eqb
-from std.Bool use cond, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Option use none, some
+from RattleOwnership.Values use raw_pointer_type
+from RattleOwnership.Word {𝓁} use fword_for
+from std.Bool use Bool, false, true
+from std.List use []
+from std.Path use ◌≡◌
 
-abbrev pub shared_static : StaticId
-shared_static = types.shared-SHARED-id
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub mapping_if : (is_new : Bool) → Pointer → (size : ℕ) → Formula
+  mapping_if is_new p size =
+      fsome
+        ((block : ℕ) × (p ≡ pointer_into block p.address)
+          × (p.address % D.target.page_size ≡ 0)
+          × p.address + size < address_space D.target)
+        λ _. fatom (has_allocation pages p size) ⋆ unused_bytes is_new p size
 
--- The logs' ghost name is kept under the static.
-abbrev pub names_logs : ℕ → Formula
-names_logs = labeled shared_static
+  abbrev pub mapping : Pointer → (size : ℕ) → Formula
+  mapping = mapping_if false
 
-abbrev pub log_cell : List Model → ℕ → Piece Model
-log_cell [] _ = some (whole, nil)
-log_cell (x ∷ rest) zero = some (half whole, x)
-log_cell (x ∷ rest) (suc k) = log_cell rest k
+  abbrev pub new_mapping : Pointer → (size : ℕ) → Formula
+  new_mapping = mapping_if true
 
--- The oldest entry is first.
-unfoldable pub log : (id : ℕ) → List Model → Formula
-log id entries =
-    fsome ℕ λ ρ. names_logs ρ ⋆ fatom (has_cells ρ λ j k. cond (eqb j id) (log_cell entries k) none)
+  abbrev pub maybe_mapping : (size : ℕ) → Pointer → Formula
+  maybe_mapping size p = if_null p ftrue (mapping p size)
 
--- This can be copied.
-unfoldable pub logged : (id : ℕ) → Model → Formula
-logged id x = fsome (ℕ × ℕ × Share) λ z.
-    names_logs z.0 ⋆ fatom (has_cells z.0 λ j k. cond (eqb j id && eqb k z.1) (some (z.2, x)) none)
-
-unfoldable pub unused_ids : (first : ℕ) → Formula
-unused_ids first = fsome ℕ λ ρ. names_logs ρ ⋆ cells_from ρ first
+  abbrev pub spare : Pointer → (size : ℕ) → Formula
+  spare word size = fword_for [] raw_pointer_type word (passing (maybe_mapping size))

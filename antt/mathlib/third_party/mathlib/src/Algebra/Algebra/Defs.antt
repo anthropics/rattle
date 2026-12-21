@@ -1,788 +1,436 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2026 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Yury Kudryashov
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Algebras over commutative semirings
---
--- In this file we define associative unital `Algebra`s over commutative (semi)rings.
---
--- * algebra homomorphisms `AlgHom` are defined in `mathlib.Algebra.Algebra.Hom`;
---
--- * algebra equivalences `AlgEquiv` are defined in `mathlib.Algebra.Algebra.Equiv`;
---
--- * `Subalgebra`s are defined in `mathlib.Algebra.Algebra.Subalgebra.Basic`;
---
--- * The category `AlgCat R` of `R`-algebras is defined in the file
---   `mathlib.Algebra.Category.AlgCat.Basic`.
---
--- See the implementation notes for remarks about non-associative and non-unital algebras.
---
--- ## Main definitions:
---
--- * `Algebra R A`: the algebra class.
--- * `algebra_map R A : R →+* A`: the canonical map from `R` to `A`, as a `RingHom`. This is the
---   preferred spelling of this map, it is also available as:
---   * `Algebra.linear_map R A : R →ₗ⟨ R ⟩ A`, a `LinearMap`.
---   * `Algebra.of_id R A : R →ₐ⟨ R ⟩ A`, an `AlgHom` (defined in
---     a later file).
---
--- ## Implementation notes
---
--- Given a commutative (semi)ring `R`, there are two ways to define an `R`-algebra structure on a
--- (possibly noncommutative) (semi)ring `A`:
--- * By endowing `A` with a morphism of rings `R →+* A` denoted `algebra_map R A` which lands in the
---   center of `A`.
--- * By requiring `A` be an `R`-module such that the action associates and commutes with
---   multiplication as r • (a₁ * a₂) = (r • a₁) * a₂ = a₁ * (r • a₂).
---
--- We define `Algebra R A` in a way that subsumes both definitions, by extending `SMul R A` and
--- requiring that this scalar action `r • x` must agree with left multiplication by the image of the
--- structure morphism `algebra_map R A r * x`.
---
--- As a result, there are two ways to talk about an `R`-algebra `A` when `A` is a semiring: first,
--- by an `Algebra R A` structure; second, by an `R`-module structure on `A` whose action associates
--- and commutes with multiplication as above.
---
--- The first approach implies the second; so any lemma stated with the second set of arguments
--- applies to the first set.
---
--- The advantage of the first approach is that `algebra_map R A` is available, and `AlgHom R A B`
--- and `Subalgebra R A` can be used.
---
--- The advantage of the second approach is that `CommSemiring R`, `Semiring A`, and `Module R A` can
--- all be relaxed independently; for instance, this allows us to:
--- * Replace `Semiring A` with `NonUnitalNonAssocSemiring A` in order to describe non-unital and/or
---   non-associative algebras.
--- * Replace `CommSemiring R` and `Module R A` with `CommGroup R'` and `DistribMulAction R' A`,
---   which when `R' ≡ R ˣ` lets us talk about the "algebra-like" action of `R ˣ` on an
---   `R`-algebra `A`.
---
--- While `AlgHom R A B` cannot be used in the second approach, `NonUnitalAlgHom R A B` still can.
---
--- You should always use the first approach when working with associative unital algebras, and mimic
--- the second approach only when you need to weaken a condition on either `R` or `A`.
+-- # Algebras which are commutative ring epimorphisms
 
-use mathlib.Algebra.Algebra as Up
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, MulAction-to_semigroup_action, MulDistribMulAction,
-    MulDistribMulAction-to_mul_action, SMulCommClass, SMulDistribClass, SemigroupAction-to_smul,
-    mul-smul_comm, one-smul, smul-mul_assoc, smul-one, smul_assoc, smul_comm, smul_comm_class_self,
-    smul_distrib_smul
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegMonoid-to_sub
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, ZeroHom-fun_like-coe, map-add, map-mul, map-neg, map-one,
-    map-pow, map-sub, map-zero
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
+    Semifield-to_comm_semiring
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, one-smul, smul-div_assoc, smul_comm
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.Hom.Defs use map-one
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, IsUnital, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, mul-one, one-mul
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, CommMagma-to_mul, Commute, Commuteᵖ, SemiconjByᵖ,
-    Semigroup-to_mul, mul_assoc, mul_comm
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, zero-smul
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_mul_zero_one_class, MulZeroOneClass-to_mul_zero_class,
-    SemigroupWithZero-to_semigroup
-from mathlib.Algebra.Module.Defs use Module, Semiring-to_module, add-smul
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Module.RingHom.Module
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid,
+    MulOne-to_one, mul-one, one-mul, zero-add
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_iff_ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use mul-div_cancel₀
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.Defs use ◌∘ₗ◌
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
 from mathlib.Algebra.Ring.Defs use
     CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_comm_monoid, IsDomain, IsDomain-to_nontrivial,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring, Ring, Ring-to_add_comm_group, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, ◌→+*◌
-from mathlib.Base.Exact.Aliases use ap_law, sym_law, trans_law
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring, Ring-to_add_comm_group, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Core use Subsingleton
-from mathlib.Core.Prelude use smul_of_mul, ◌•⟨◌⟩◌
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Nat.Cast.Basic use map-nat_cast
-from mathlib.Instances.Parts.Algebra use basics, hom_classes, modules, rings
+from mathlib.Basic.Nontrivial.Defs use false_of_Nontrivial_of_Subsingleton
+from mathlib.Core.Core use Quotient, Subsingleton
+from mathlib.Core.Data.Function use HasLeftInverseᵖ, Injective, Surjective
+use mathlib.Core.Data.Function.HasLeftInverse
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Prelude use smul_of_mul
+use mathlib.Core.Prelude.List
+from mathlib.Instances.Parts.Ring use algebras, encodings, fields, linear_maps, tensor_products
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
+from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Function.Defs use Bijectiveᵖ
 from mathlib.Prelude.Base use
-    Coded, SMul, SMul-coded, ap, back, codes, enc, fun_ext, in_eq, in_refl, out_eq, recode, refl,
-    subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use Iso
-mod SMul where
-  pub from mathlib.Base.Notation.SMul use coded
-pub mod IsScalarTower where
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use intro, left
-pub mod IsUnital where
-  pub from mathlib.Algebra.Ring.Defs.IsUnital use to_semiring
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use
-      coded, codomain_trivial, comp, ext, id, id_apply, map-add', mk, to_monoid_hom-eq-coe,
-      to_monoid_with_zero_hom
-  unfoldable pub from mathlib.Algebra.Module.RingHom.RingHom use smul_one_hom
+    Coded, El, El-mere, Enc, Mere, ap, ap₂, by_prf, in_all, in_and, in_eq, in_ex, obtain, or_elim,
+    out_eq, out_ex, refl, sym, Ω, ∃ᵖ, ≡_mere, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧,
+    ⟪◌⟫
+from mathlib.RingTheory.Finiteness.Basic use Module-Finite-quotient
+use mathlib.RingTheory.Finiteness.Defs.Module
+from mathlib.RingTheory.Localization.FractionRing use
+    IsFractionRing, IsFractionRing-faithful_smul_fraction_ring
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.TensorProduct.Basic use Algebra-TensorProduct-has_mul
+from mathlib.RingTheory.TensorProduct.Finite use TensorProduct-nontrivial
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+
+pub mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one, smul_def
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+
+  pub mod TensorProduct where
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use tmul-mul-tmul
+
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use apply_symm_apply, injective, symm
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_left_inverse, of_top
+
+mod LinearMap where
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul, mul_apply_apply
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      id, id_apply, map-add, restrict_scalars_apply
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range, range-eq-top
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      lsmul_apply, restrict_scalars₁₂_apply_apply
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton, to_span_singleton_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      restrict_scalars, restrict_scalarsₗ, to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      lsmul, mk₂, mk₂', mk₂'ₛₗ, restrict_scalars₁₂
+
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q-Surjective
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
+
+  pub mod Quotient where
+    pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule.Quotient use Subsingleton-iff
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk-eq-zero
+
+mod Subsingleton where
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
+  pub from mathlib.Batteries.Logic.Subsingleton use of_forall_eq
+
+pub mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use lift-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
+      add-tmul, induction_on, smul-tmul, tmul-add, tmul-eq-smul-one-tmul, zero-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map, map-tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
+
+  pub mod AlgebraTensorModule where
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+        lift
+
+  pub mod CompatibleSMul where
+    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.CompatibleSMul use
+        is_scalar_tower
+
 mod Root where
-  pub from mathlib.Algebra.Group.Action.Defs use smul-mul_assoc
+  pub from mathlib.Prelude.Base use mere
 
--- The laws of an algebra with the action `s` and the map `f`: Lean's two, and eight that follow
--- from them. These are stored so that an algebra can hold the very proofs of its module, since
--- tactics tell two instances apart by their proofs.
-pub record AlgebraLaws {ℓ κ} {R : Type ℓ} {A : Type κ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-    (s : SMul R A) (f : R →+* A) : Type (ℓ ⊔ κ) where
-  pub commutes'' : (r : R) (x : A) → ⟦ f ⟧ r * x ≐ x * ⟦ f ⟧ r
-  pub smul_def'' : let instance i = s in (r : R) (x : A) → r • x ≐ ⟦ f ⟧ r * x
-  pub mul_smul' : let instance i = s in (x y : R) (b : A) → (x * y) • b ≐ x • y • b
-  pub one_smul' : let instance i = s in (b : A) → 𝟙 {α = R} • b ≐ b
-  pub smul_zero' : let instance i = s in (a : R) → a • 𝟘 {α = A} ≐ 𝟘
-  pub smul_add' : let instance i = s in (a : R) (x y : A) → a • (x + y) ≐ a • x + a • y
-  pub add_smul' : let instance i = s in (r t : R) (x : A) → (r + t) • x ≐ r • x + t • x
-  pub zero_smul' : let instance i = s in (x : A) → 𝟘 {α = R} • x ≐ 𝟘
-  pub is_scalar_tower : let instance i = s in IsScalarTower R A A
-  pub smul_comm_class : let instance i = s in SMulCommClass R A A
+  pub mod TensorProduct where
+    pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use lift, lift-tmul
+    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
+        induction_on, add-tmul, smul-tmul, zero-tmul, tmul, tmul-eq-smul-one-tmul, tmul-add
+    pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map-tmul, map
 
-pub mod AlgebraLaws {ℓ κ} {R : Type ℓ} {A : Type κ} where
-  mod _ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃s : SMul R A⦄ {f : R →+* A} where
-    pub coded : Coded (AlgebraLaws s f)
-    coded = hlevel codes
-
-    mod _ (h : (r : R) (x : A) → r • x ≐ ⟦ f ⟧ r * x) where
-      pub mul-smul : (x y : R) (b : A) → (x * y) • b ≐ x • y • b
-      unfolding DFunLike.coe
-      mul-smul x y b = trans_law (h _ b) (
-          trans_law (ap_law (◌* b) (f.map_mul'' x y)) (
-            trans_law (sA.mul_assoc' _ _ b)
-              (sym_law (trans_law (h x _) (ap_law (⟦ f ⟧ x *◌) (h y b))))))
-
-      pub one-smul : (b : A) → 𝟙 {α = R} • b ≐ b
-      unfolding DFunLike.coe
-      one-smul b = trans_law (h _ b) (trans_law (ap_law (◌* b) f.map_one'') (sA.one_mul' b))
-
-      pub smul-zero : (a : R) → a • 𝟘 {α = A} ≐ 𝟘
-      smul-zero a = trans_law (h a _) (sA.mul_zero' _)
-
-      pub smul-add : (a : R) (x y : A) → a • (x + y) ≐ a • x + a • y
-      smul-add a x y = trans_law (h a _) (
-          trans_law (sA.left_distrib' _ x y)
-            (sym_law (trans_law (ap_law (◌+ a • y) (h a x)) (ap_law (⟦ f ⟧ a * x +◌) (h a y)))))
-
-      pub add-smul : (r t : R) (x : A) → (r + t) • x ≐ r • x + t • x
-      unfolding DFunLike.coe
-      add-smul r t x = trans_law (h _ x) (
-          trans_law (ap_law (◌* x) (f.map_add'' r t)) (
-            trans_law (sA.right_distrib' _ _ x)
-              (sym_law (trans_law (ap_law (◌+ t • x) (h r x)) (ap_law (⟦ f ⟧ r * x +◌) (h t x))))))
-
-      pub zero-smul : (x : A) → 𝟘 {α = R} • x ≐ 𝟘
-      unfolding DFunLike.coe
-      zero-smul x = trans_law (h _ x) (trans_law (ap_law (◌* x) f.map_zero'') (sA.zero_mul' x))
-
-      pub smul-mul_assoc : IsScalarTower R A A
-      smul-mul_assoc = record {
-        smul_assoc' = λ r x y.
-            trans_law (ap_law (◌* y) (h r x)) (trans_law (sA.mul_assoc' _ x y) (sym_law (h r _)));
-      }
-
-      pub smul-mul_comm : ((r : R) (x : A) → ⟦ f ⟧ r * x ≐ x * ⟦ f ⟧ r) → SMulCommClass R A A
-      smul-mul_comm c = record {
-        smul_comm' = λ r x y. trans_law (h r _) (
-            trans_law (sym_law (sA.mul_assoc' _ x y)) (
-              trans_law (ap_law (◌* y) (c r x))
-                (trans_law (sA.mul_assoc' x _ y) (sym_law (ap_law (x *◌) (h r y))))));
-      }
-
-  mod _ {sR : CommSemiring R} {sA : Semiring A} where
-    -- All the laws from Lean's two.
-    abbrev pub of :
-        {s : SMul R A} {f : let instance i = sR in let instance j = sA in R →+* A}
-        (c : let instance i = sR in
-          let instance j = sA in (r : R) (x : A) → ⟦ f ⟧ r * x ≐ x * ⟦ f ⟧ r)
-        (h : let instance i = sR in
-          let instance j = sA in (r : R) (x : A) → r •⟨ s ⟩ x ≐ ⟦ f ⟧ r * x)
-        → AlgebraLaws ⦃sR = sR⦄ ⦃sA = sA⦄ s f
-    of {s} c h =
-        let instance i = sR in
-        let instance j = sA in
-        let instance k = s in
-        record {
-          commutes'' = c;
-          smul_def'' = h;
-          mul_smul' = mul-smul h;
-          one_smul' = one-smul h;
-          smul_zero' = smul-zero h;
-          smul_add' = smul-add h;
-          add_smul' = add-smul h;
-          zero_smul' = zero-smul h;
-          is_scalar_tower = smul-mul_assoc h;
-          smul_comm_class = smul-mul_comm h c;
-        }
-
-    -- The same laws with the proofs that the module `m` holds: `Algebra.to_module` then computes
-    -- to `m`.
-    abbrev pub over :
-        (m : let instance i = sR in let instance j = sA in Module R A)
-        {f : let instance i = sR in let instance j = sA in R →+* A}
-        → AlgebraLaws ⦃sR = sR⦄ ⦃sA = sA⦄ m.to_smul f
-        → AlgebraLaws ⦃sR = sR⦄ ⦃sA = sA⦄ m.to_smul f
-    over m l = record l {
-      mul_smul' = m.mul_smul';
-      one_smul' = m.one_smul';
-      smul_zero' = m.smul_zero';
-      smul_add' = m.smul_add';
-      add_smul' = m.add_smul';
-      zero_smul' = m.zero_smul';
-    }
-
-    abbrev pub of_module :
-        (m : let instance i = sR in let instance j = sA in Module R A)
-        {f : let instance i = sR in let instance j = sA in R →+* A}
-        (c : let instance i = sR in
-          let instance j = sA in (r : R) (x : A) → ⟦ f ⟧ r * x ≐ x * ⟦ f ⟧ r)
-        (h : let instance i = sR in
-          let instance j = sA in (r : R) (x : A) → r •⟨ m.to_smul ⟩ x ≐ ⟦ f ⟧ r * x)
-        → AlgebraLaws ⦃sR = sR⦄ ⦃sA = sA⦄ m.to_smul f
-    of_module m c h = over m (of c h)
-
--- An associative unital `R`-algebra is a semiring `A` equipped with a map into its center `R → A`.
---
--- See the implementation notes in this file for discussion of the details of this definition.
-pub record Algebra {ℓ κ} (R : Type ℓ) (A : Type κ) ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-    : Type (ℓ ⊔ κ) where
-  pub to_smul : SMul R A
-  pub open to_smul use *
-  -- Embedding `R →+* A` given by `Algebra` structure.
-  pub algebra_map : R →+* A
-  -- Write `AlgebraLaws.of c h`, or `of_module m c h` where the action is that of a module `m`.
-  pub laws : AlgebraLaws to_smul algebra_map
-  pub open laws use commutes'', smul_def''
+    pub mod CompatibleSMul where
+      pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.CompatibleSMul use
+          is_scalar_tower
 
 pub mod Algebra where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄
-      → Coded (Algebra R A)
-  coded = hlevel (codes, SMul.coded, RingHom.coded, AlgebraLaws.coded)
+  -- A commutative `R`-algebra `A` is epi, if the multiplication map `A ⊗⟨ R ⟩ A → A` is injective.
+  pub record IsEpi {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ : Type 0 where
+    pub injective_lift_mul' : Injective ⟦ Root.TensorProduct.lift (LinearMap.mul R A) ⟧
 
-  abbrev pub mk {ℓ κ} :
-      {R : Type ℓ} {A : Type κ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃to_smul : SMul R A⦄
-      (algebra_map : R →+* A)
-      (commutes' : (r : R) (x : A) → ⟦ algebra_map ⟧ r * x ≐ x * ⟦ algebra_map ⟧ r)
-      (smul_def' : (r : R) (x : A) → r • x ≐ ⟦ algebra_map ⟧ r * x)
-      → Algebra R A
-  mk ⦃to_smul⦄ algebra_map commutes' smul_def' = record {
-    to_smul = to_smul;
-    algebra_map = algebra_map;
-    laws = AlgebraLaws.of commutes' smul_def';
-  }
-
-pub mod Algebra where
-  -- An algebra is the action, the map and the two laws, and no more: both ways round hold by
-  -- `refl`.
-  pub iso_fields {ℓ κ} : {R : Type ℓ} {A : Type κ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      → Iso (Algebra R A) (
-          (s : SMul R A) × (f : R →+* A) × ((r : R) (x : A) → ⟦ f ⟧ r * x ≐ x * ⟦ f ⟧ r)
-          × ((r : R) (x : A) → r •⟨ s ⟩ x ≐ ⟦ f ⟧ r * x))
-  iso_fields = record {
-    fun = λ a. (a.to_smul, a.algebra_map, a.commutes'', a.smul_def'');
-    inv = λ t. mk ⦃to_smul = t.0⦄ t.1 t.2 t.3;
-    rinv = λ _. refl;
-    linv = λ _. refl;
-  }
-
-pub from Algebra use coded as Algebra-coded
-
-instance abbrev pub Algebra-to_smul {ℓ κ} :
-    {R : Type ℓ} {A : Type κ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃i : Algebra R A⦄ → SMul R A
-Algebra-to_smul ⦃i⦄ = i.to_smul
-
-abbrev pub algebra_map {ℓ κ} :
-    (R : Type ℓ) (A : Type κ) ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃i : Algebra R A⦄ → R →+* A
-algebra_map R A ⦃i⦄ = i.algebra_map
-
-pub mod Algebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃i : Algebra R A⦄ where
-    pub commutes' : (r : R) (x : A) → ⟦ algebra_map R A ⟧ r * x ≡ x * ⟦ algebra_map R A ⟧ r
-    commutes' = recode i.commutes''
-
-    pub smul_def' : (r : R) (x : A) → r • x ≡ ⟦ algebra_map R A ⟧ r * x
-    smul_def' = recode i.smul_def''
-
-  pub subsingleton {ℓ κ} :
+  abbrev pub IsEpiᵖ {ℓ κ} :
       (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃ssR : Subsingleton R⦄
-      → Subsingleton A
-  subsingleton R A = search RingHom.codomain_trivial
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
+      → Ω
+  IsEpiᵖ R A = ⟪ IsEpi R A ⟫
 
-  -- The canonical map from a commutative semiring to an algebra over this semiring.
-  abbrev pub cast {ℓ κ} :
-      {R : Type ℓ} {A : Type κ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-      → R
-      → A
-  cast {R} {A} a = ⟦ algebra_map R A ⟧ a
+  pub mod IsEpi where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+        ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
+      instance abbrev pub encodes : Enc (IsEpi R A)
+      encodes = by_prf λ x _ _. x
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
-  mod _ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
-    pub algebra_map-coe-zero : Algebra.cast {R = R} {A = A} 𝟘 ≡ 𝟘
-    algebra_map-coe-zero = map-zero _
+      instance pub mere : Mere (IsEpi R A)
+      mere = Root.mere λ x _ _. x
 
-    pub algebra_map-coe-one : Algebra.cast {R = R} {A = A} 𝟙 ≡ 𝟙
-    algebra_map-coe-one = map-one _
+      pub mk : (injective_lift_mul : Injective ⟦ Root.TensorProduct.lift (LinearMap.mul R A) ⟧)
+          → IsEpi R A
+      mk injective_lift_mul = record { injective_lift_mul' = injective_lift_mul }
 
-    pub algebra_map-coe-nat_cast : (a : ℕ) → Algebra.cast {A = A} (ℕ↑ {R = R} a) ≡ ℕ↑ a
-    algebra_map-coe-nat_cast a = map-nat_cast _ _
+      pub Injective-lift-mul :
+          ⦃i : IsEpi R A⦄ → Injective ⟦ Root.TensorProduct.lift (LinearMap.mul R A) ⟧
+      Injective-lift-mul ⦃i⦄ = i.injective_lift_mul'
 
-    pub algebra_map-coe-add :
-        (a b : R) → Algebra.cast {A = A} (a + b) ≡ Algebra.cast a + Algebra.cast b
-    algebra_map-coe-add a b = map-add _ _ _
+    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+        ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
+      -- See also `CommRingCat.Epi-iff_Epi`.
+      pub iff_forall_one-tmul-eq : IsEpi R A ↔ ((a : A) → 𝟙 ⊗ₜ⟨ R ⟩ a ≡ a ⊗ₜ⟨ R ⟩ 𝟙)
+      iff_forall_one-tmul-eq =
+          (λ h a. Injective.unfold (Injective-lift-mul ⦃i = h⦄) (𝟙 ⊗ₜ⟨ R ⟩ a) (a ⊗ₜ⟨ R ⟩ 𝟙) (
+              Root.TensorProduct.lift-tmul 𝟙 a
+              ∙ LinearMap.mul_apply_apply R A 𝟙 a
+              ∙ one-mul a
+              ∙ sym (mul-one a)
+              ∙ sym (LinearMap.mul_apply_apply R A a 𝟙)
+              ∙ sym (Root.TensorProduct.lift-tmul a 𝟙)),
+            λ h. mk (
+              Injective.fold λ x y e. obtain (out_ex (hp h x)) λ a ea.
+                obtain (out_ex (hp h y)) λ c ec.
+                  out_eq ea
+                  ∙ ap (λ t. t ⊗ₜ⟨ R ⟩ 𝟙)
+                      (sym (mul-one a)
+                        ∙ sym (LinearMap.mul_apply_apply R A a 𝟙)
+                        ∙ sym (Root.TensorProduct.lift-tmul a 𝟙)
+                        ∙ ap (λ t. ⟦ Root.TensorProduct.lift (LinearMap.mul R A) ⟧ t)
+                            (sym (out_eq ea))
+                        ∙ e
+                        ∙ ap (λ t. ⟦ Root.TensorProduct.lift (LinearMap.mul R A) ⟧ t) (out_eq ec)
+                        ∙ Root.TensorProduct.lift-tmul c 𝟙
+                        ∙ LinearMap.mul_apply_apply R A c 𝟙
+                        ∙ mul-one c)
+                  ∙ sym (out_eq ec)))
+        where
+          hp :
+              ((a : A) → 𝟙 ⊗ₜ⟨ R ⟩ a ≡ a ⊗ₜ⟨ R ⟩ 𝟙)
+              → (x : A ⊗⟨ R ⟩ A) → El (∃ᵖ λ (a : A). x ≡ᵖ a ⊗ₜ⟨ R ⟩ 𝟙)
+          hp h x =
+              Root.TensorProduct.induction_on {motive = λ z. El (∃ᵖ λ (a : A). z ≡ᵖ a ⊗ₜ⟨ R ⟩ 𝟙)} x
+                (λ c d. in_ex (c * d) (
+                  in_eq (
+                    sym (
+                      Algebra.TensorProduct.tmul-mul-tmul c 𝟙 𝟙 d
+                      ∙ ap₂ (λ p q. p ⊗ₜ⟨ R ⟩ q) (mul-one c) (one-mul d))
+                    ∙ ap (λ t. (c ⊗ₜ⟨ R ⟩ 𝟙) * t) (h d)
+                    ∙ Algebra.TensorProduct.tmul-mul-tmul c d 𝟙 𝟙
+                    ∙ ap (λ t. (c * d) ⊗ₜ⟨ R ⟩ t) (mul-one 𝟙))))
+                λ x y hx hy. obtain (out_ex hx) λ a ea. obtain (out_ex hy) λ c ec. in_ex (a + c) (
+                  in_eq (ap₂ ◌+◌ (out_eq ea) (out_eq ec) ∙ sym (Root.TensorProduct.add-tmul a c 𝟙)))
 
-    pub algebra_map-coe-mul :
-        (a b : R) → Algebra.cast {A = A} (a * b) ≡ Algebra.cast a * Algebra.cast b
-    algebra_map-coe-mul a b = map-mul _ _ _
+      -- See also `Algebra.IsEpi.iff_Surjective-algebra_map_of_Finite`.
+      pub of_Surjective-algebra_map : (h : Surjective ⟦ algebra_map R A ⟧) → IsEpi R A
+      of_Surjective-algebra_map h = (iff_forall_one-tmul-eq).1 λ a.
+          obtain (Surjective.unfold h a) λ r e. rw (← e, algebra_map-eq-smul-one r,
+            Root.TensorProduct.smul-tmul {R = R} {M = A} {N = A}
+              ⦃csmR = Root.TensorProduct.CompatibleSMul.is_scalar_tower ⦃smulR'R = smul_of_mul⦄⦄ r 𝟙
+              𝟙)
 
-    pub algebra_map-coe-pow : (a : R) (n : ℕ) → Algebra.cast {A = A} (a ^ n) ≡ Algebra.cast a ^ n
-    algebra_map-coe-pow a n = map-pow _ _ _
+  from IsEpi use encodes as IsEpi-encodes, mere as IsEpi-mere
 
-  mod _ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ where
-    pub algebra_map-coe-neg : (x : R) → Algebra.cast {A = A} (- x) ≡ - Algebra.cast x
-    algebra_map-coe-neg x = map-neg _ _
+  instance pub is_epi {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
+      ⦃fA : Field A⦄ ⦃algRA : Algebra R A⦄ ⦃frRA : IsFractionRing R A⦄
+      → IsEpi R A
+  is_epi R A = (IsEpi.iff_forall_one-tmul-eq R A).1 λ x.
+      obtain (IsFractionRing.div_surjective R x) λ a p. obtain p λ b q.
+        let hb : ⟦ algebra_map R A ⟧ b ≢ 𝟘 = λ z.
+          mem-non_zero_divisors_iff_ne-zero.0 q.0
+            ((FaithfulSMul.algebra_map-eq-zero_iff R A).0 z) in
+        let s1 : 𝟙 ⊗ₜ⟨ R ⟩ (⟦ algebra_map R A ⟧ a / ⟦ algebra_map R A ⟧ b)
+            ≡ 𝟙 ⊗ₜ⟨ R ⟩ (a • (𝟙 / ⟦ algebra_map R A ⟧ b)) =
+          rw (algebra_map-eq-smul-one a, smul-div_assoc a 𝟙 (⟦ algebra_map R A ⟧ b)) in
+        let s2 : 𝟙 ⊗ₜ⟨ R ⟩ (a • (𝟙 / ⟦ algebra_map R A ⟧ b))
+            ≡ ⟦ algebra_map R A ⟧ a ⊗ₜ⟨ R ⟩ (𝟙 / ⟦ algebra_map R A ⟧ b) =
+          rw (algebra_map-eq-smul-one a)
+            (sym (Root.TensorProduct.smul-tmul a 𝟙 (𝟙 / ⟦ algebra_map R A ⟧ b))) in
+        rw (← q.1) (
+          s1
+          ∙ s2
+          ∙ ap (λ z. z ⊗ₜ⟨ R ⟩ (𝟙 / ⟦ algebra_map R A ⟧ b))
+              (sym (
+                smul_def b (⟦ algebra_map R A ⟧ a / ⟦ algebra_map R A ⟧ b)
+                ∙ mul-div_cancel₀ (⟦ algebra_map R A ⟧ a) hb))
+          ∙ Root.TensorProduct.smul-tmul b (⟦ algebra_map R A ⟧ a / ⟦ algebra_map R A ⟧ b)
+              (𝟙 / ⟦ algebra_map R A ⟧ b)
+          ∙ ap (λ z. (⟦ algebra_map R A ⟧ a / ⟦ algebra_map R A ⟧ b) ⊗ₜ⟨ R ⟩ z)
+              (smul_def b (𝟙 / ⟦ algebra_map R A ⟧ b) ∙ mul-div_cancel₀ 𝟙 hb))
 
-    pub algebra_map-coe-sub :
-        (a b : R) → Algebra.cast {A = A} (a - b) ≡ Algebra.cast a - Algebra.cast b
-    algebra_map-coe-sub a b = map-sub _ _ _
-
-pub mod RingHom where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ (i : R →+* S) where
-    pub to_algebra'-smul_def' : (x : R) (x' : S) → ⟦ i ⟧ x * x' ≐ ⟦ i ⟧ x * x'
-    to_algebra'-smul_def' _ _ = in_refl
-
-    -- Creating an algebra from a morphism to the center of a semiring.
-    --
-    -- *Warning:* In general this should not be used if `S` already has a `SMul R S` structure,
-    -- since this creates another `SMul R S` structure from the supplied `RingHom`.
-    abbrev pub to_algebra' : (h : (c : R) (x : S) → ⟦ i ⟧ c * x ≐ x * ⟦ i ⟧ c) → Algebra R S
-    to_algebra' h = record {
-      to_smul = record { smul = λ c x. ⟦ i ⟧ c * x };
-      algebra_map = i;
-      laws = AlgebraLaws.of h to_algebra'-smul_def';
-    }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : Semiring S⦄ (i : R →+* S) (h : (c : R) (x : S) → ⟦ i ⟧ c * x ≐ x * ⟦ i ⟧ c) where
-    pub smul-to_algebra' : (r : R) (s : S) → r •⟨ (to_algebra' i h).to_smul ⟩ s ≡ ⟦ i ⟧ r * s
-    smul-to_algebra' r s = refl
-
-    pub algebra_map-to_algebra' : algebra_map R S ⦃i = to_algebra' i h⦄ ≡ i
-    algebra_map-to_algebra' = refl
-
-  -- Creating an algebra from a morphism to a commutative semiring.
-  --
-  -- *Warning:* In general this should not be used if `S` already has a `SMul R S` structure, since
-  -- this creates another `SMul R S` structure from the supplied `RingHom`.
-  abbrev pub to_algebra {ℓ κ} :
-      {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄
-      (i : R →+* S)
-      → Algebra R S
-  to_algebra i = to_algebra' i λ x. recode (mul_comm (⟦ i ⟧ x))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-      ⦃sS : CommSemiring S⦄ (i : R →+* S) where
-    pub smul-to_algebra : (r : R) (s : S) → r •⟨ (to_algebra i).to_smul ⟩ s ≡ ⟦ i ⟧ r * s
-    smul-to_algebra r s = refl
-
-    pub algebra_map-to_algebra : algebra_map R S ⦃i = to_algebra i⦄ ≡ i
-    algebra_map-to_algebra = refl
-
-pub mod Algebra where
-  pub of_module'-map-mul' {ℓ κ} :
-      {R : Type ℓ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃modRA : Module R A⦄ (h₁ : (r : R) (x : A) → r • 𝟙 * x ≐ r • x) (r₁ r₂ : R)
-      → (r₁ * r₂) • 𝟙 {α = A} ≐ r₁ • 𝟙 * r₂ • 𝟙
-  of_module'-map-mul' {R} {A} h₁ r₁ r₂ = in_eq (
-      simp (out_eq ((MulAction-to_semigroup_action {α = R} {β = A}).mul_smul' r₁ r₂ 𝟙),
-        out_eq (h₁ r₁ (r₂ • 𝟙))))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃modRA : Module R A⦄ where
-    pub of_module'-map-zero' : 𝟘 {α = R} • 𝟙 {α = A} ≐ 𝟘
-    of_module'-map-zero' = in_eq (zero-smul R 𝟙)
-
-    pub of_module'-map-add' : (r₁ r₂ : R) → (r₁ + r₂) • 𝟙 {α = A} ≐ r₁ • 𝟙 + r₂ • 𝟙
-    of_module'-map-add' r₁ r₂ = in_eq (add-smul r₁ r₂ 𝟙)
-
-    pub of_module'-commutes' :
-        (h₁ : (r : R) (x : A) → r • 𝟙 * x ≐ r • x) (h₂ : (r : R) (x : A) → x * r • 𝟙 ≐ r • x)
-        (r : R) (x : A)
-        → ⟦ RingHom.mk
-                (record {
-                  to_one_hom = record { to_fun = ◌• 𝟙; map_one'' = in_eq (one-smul R 𝟙) };
-                  map_mul'' = of_module'-map-mul' h₁;
-                })
-                (in_eq (zero-smul R 𝟙))
-                (λ (r₁ r₂ : R). in_eq (add-smul r₁ r₂ 𝟙)) ⟧
-              r
-            * x
-          ≐ x
-            * ⟦ RingHom.mk
-                  (record {
-                    to_one_hom = record { to_fun = ◌• 𝟙; map_one'' = in_eq (one-smul R 𝟙) };
-                    map_mul'' = of_module'-map-mul' h₁;
-                  })
-                  (in_eq (zero-smul R 𝟙))
-                  (λ (r₁ r₂ : R). in_eq (add-smul r₁ r₂ 𝟙)) ⟧
-                r
-    unfolding DFunLike.coe
-    of_module'-commutes' h₁ h₂ r x = in_eq (out_eq (h₁ r x) ∙ sym (out_eq (h₂ r x)))
-
-    pub of_module'-smul_def' : (h₁ : (r : R) (x : A) → r • 𝟙 * x ≐ r • x) (r : R) (x : A)
-        → r • x
-          ≐ ⟦ RingHom.mk
-                (MonoidHom.mk
-                  (record { to_fun = ◌• 𝟙; map_one'' = in_eq (one-smul R 𝟙) })
-                  (of_module'-map-mul' h₁))
-                (in_eq (zero-smul R 𝟙))
-                (λ (r₁ r₂ : R). in_eq (add-smul r₁ r₂ 𝟙)) ⟧
-              r
-            * x
-    unfolding DFunLike.coe
-    of_module'-smul_def' h₁ r x = in_eq (sym (out_eq (h₁ r x)))
-
-    -- Let `R` be a commutative semiring, let `A` be a semiring with a `Module R` structure.
-    -- If (r • 1) * x = x * (r • 1) = r • x for all `r : R` and `x : A`, then `A` is an `Algebra`
-    -- over `R`.
-    abbrev pub of_module' :
-        (h₁ : (r : R) (x : A) → r • 𝟙 * x ≐ r • x) (h₂ : (r : R) (x : A) → x * r • 𝟙 ≐ r • x)
-        → Algebra R A
-    of_module' h₁ h₂ = record {
-      to_smul = SMulZeroClass-to_smul;
-      algebra_map = record {
-        to_monoid_hom = record {
-          to_one_hom = record { to_fun = ◌• 𝟙; map_one'' = in_eq (one-smul R 𝟙) };
-          map_mul'' = of_module'-map-mul' h₁;
-        };
-        map_zero'' = of_module'-map-zero';
-        map_add'' = of_module'-map-add';
-      };
-      laws = AlgebraLaws.of_module modRA (of_module'-commutes' h₁ h₂) (of_module'-smul_def' h₁);
-    }
-
-  mod _ {ℓ κ} {R : Type ℓ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃modRA : Module R A⦄ where
-    pub of_module-smul-one-mul :
-        (h₁ : (r : R) (x y : A) → r • x * y ≐ r • (x * y)) (r : R) (x : A) → r • 𝟙 * x ≐ r • x
-    of_module-smul-one-mul h₁ r x = rw (out_eq (h₁ r 𝟙 x), one-mul x) in_refl
-
-    pub of_module-mul-smul-one :
-        (h₂ : (r : R) (x y : A) → x * r • y ≐ r • (x * y)) (r : R) (x : A) → x * r • 𝟙 ≐ r • x
-    of_module-mul-smul-one h₂ r x = rw (out_eq (h₂ r x 𝟙), mul-one x) in_refl
-
-  -- Let `R` be a commutative semiring, let `A` be a semiring with a `Module R` structure.
-  -- If (r • x) * y = x * (r • y) = r • (x * y) for all `r : R` and `x y : A`, then `A`
-  -- is an `Algebra` over `R`.
-  abbrev pub of_module {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃modRA : Module R A⦄ (h₁ : (r : R) (x y : A) → r • x * y ≐ r • (x * y))
-      (h₂ : (r : R) (x y : A) → x * r • y ≐ r • (x * y))
-      → Algebra R A
-  of_module h₁ h₂ = of_module' (of_module-smul-one-mul h₁) (of_module-mul-smul-one h₂)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃sA : Semiring A⦄ where
-    -- To prove two algebra structures on a fixed `⦃_ : CommSemiring R⦄ ⦃_ : Semiring A⦄` agree,
-    -- it suffices to check the `algebra_map`s agree.
-    pub Algebra-ext :
-        (P Q : Algebra R A)
-        (h : (r : R) → ⟦ algebra_map R A ⦃i = P⦄ ⟧ r ≡ ⟦ algebra_map R A ⦃i = Q⦄ ⟧ r)
-        → P ≡ Q
-    Algebra-ext P Q h i = record {
-      to_smul = hs i;
-      algebra_map = hm i;
-      laws = AlgebraLaws.of (rw (back hm i) P.commutes'') (
-          subst (λ s. (r : R) (x : A) → ◌•◌ ⦃i = s⦄ r x ≐ ⟦ hm i ⟧ r * x) (sym (back hs i))
-            (rw (back hm i) P.smul_def''));
-    }
+  pub mod IsEpi where
+    pub iff_Surjective-algebra_map_of_Finite {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
+        ⦃algRA : Algebra R A⦄ ⦃finRA : Module.Finite R A⦄
+        → IsEpi R A ↔ Surjective ⟦ algebra_map R A ⟧
+    iff_Surjective-algebra_map_of_Finite {R} {A} =
+        (λ h.
+            or_elim (Subsingleton.or-Nontrivial (A ⧸ LinearMap.range (linear_map R A)))
+              (λ s.
+                unfold linear_map DFunLike.coe in
+                LinearMap.range-eq-top.0 (Submodule.Quotient.Subsingleton-iff.0 s))
+              λ nt.
+                let instance int = nt in
+                absurd (false_of_Nontrivial_of_Subsingleton _ ⦃ssα = ss h⦄),
+          of_Surjective-algebra_map R A)
       where
-        hm : P.algebra_map ≡ Q.algebra_map
-        hm = DFunLike.ext _ _ h
+        hs : IsEpi R A → (a b : A) → 𝟙 ⊗ₜ⟨ R ⟩ (a * b) ≡ a ⊗ₜ⟨ R ⟩ b
+        hs h a b =
+            let E = (iff_forall_one-tmul-eq R A).0 h in
+            E (a * b)
+            ∙ ap (λ (c : A). (a * b) ⊗ₜ⟨ R ⟩ c) (sym (mul-one 𝟙))
+            ∙ sym (Algebra.TensorProduct.tmul-mul-tmul a b 𝟙 𝟙)
+            ∙ ap (λ t. (a ⊗ₜ⟨ R ⟩ 𝟙) * t) (sym (E b))
+            ∙ Algebra.TensorProduct.tmul-mul-tmul a 𝟙 𝟙 b
+            ∙ ap₂ (λ (c d : A). c ⊗ₜ⟨ R ⟩ d) (mul-one a) (one-mul b)
 
-        hs : P.to_smul ≡ Q.to_smul
-        hs =
-            ap (λ g. record { smul = g })
-              (fun_ext λ r.
-                fun_ext λ x.
-                  smul_def' ⦃i = P⦄ r x ∙ ap (λ g. ⟦ g ⟧ r * x) hm ∙ sym (smul_def' ⦃i = Q⦄ r x))
+        e1 : ⟦ linear_map R A ⟧ 𝟙 ≡ 𝟙
+        e1 =
+            unfold linear_map DFunLike.coe in
+            map-one {M = R} {N = A} {F = R →+* A} (algebra_map R A)
 
-    pub Algebra-ext_iff : {P Q : Algebra R A}
-        → P ≡ Q ↔ ((r : R) → ⟦ algebra_map R A ⦃i = P⦄ ⟧ r ≡ ⟦ algebra_map R A ⦃i = Q⦄ ⟧ r)
-    Algebra-ext_iff {P} {Q} = (λ e r. rw e refl, Algebra-ext P Q)
+        ss :
+            IsEpi R A
+            → Subsingleton (
+                (A ⧸ LinearMap.range (linear_map R A))
+                ⊗⟨ R ⟩ (A ⧸ LinearMap.range (linear_map R A)))
+        ss h =
+            let P = LinearMap.range (linear_map R A) in
+            let q = Submodule.mk_q P in
+            let sq = Surjective.unfold (Submodule.mk_q-Surjective P) in
+            let h1 : ⟦ q ⟧ 𝟙 ≡ 𝟘 =
+              unfold DFunLike.coe Submodule.mk_q in
+              (Submodule.Quotient.mk-eq-zero P).1 (LinearMap.mem-range.1 (∣ (𝟙, e1) ∣₁)) in
+            Subsingleton.of_forall_eq 𝟘 λ y.
+              Root.TensorProduct.induction_on {motive = λ z. z ≡ 𝟘} y
+                (λ u v. obtain (sq u) λ a ha. obtain (sq v) λ b hb.
+                  ap₂ (λ (x y : A ⧸ P). x ⊗ₜ⟨ R ⟩ y) (sym ha) (sym hb)
+                  ∙ sym (Root.TensorProduct.map-tmul q q a b)
+                  ∙ ap (λ t. ⟦ Root.TensorProduct.map q q ⟧ t) (sym (hs h a b))
+                  ∙ Root.TensorProduct.map-tmul q q 𝟙 (a * b)
+                  ∙ ap (λ (x : A ⧸ P). x ⊗ₜ⟨ R ⟩ ⟦ q ⟧ (a * b)) h1
+                  ∙ Root.TensorProduct.zero-tmul (A ⧸ P) _)
+                λ a b e₁ e₂. ap₂ ◌+◌ e₁ e₂ ∙ zero-add _
 
--- An auxiliary lemma used to prove theorems of the form
--- `RingHom.X (algebra_map R S) ↔ Algebra.X R S`.
-pub to_algebra-algebra_map {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
-    ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄
-    → RingHom.to_algebra (algebra_map R S) ≡ algRS
-to_algebra-algebra_map = search Algebra.Algebra-ext
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
+    pub tmul_comm {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄
+        ⦃algRA : Algebra R A⦄ ⦃epiRA : IsEpi R A⦄ (a b : A)
+        → a ⊗ₜ⟨ R ⟩ b ≡ b ⊗ₜ⟨ R ⟩ a
+    tmul_comm {A} ⦃epiRA⦄ a b =
+        hh a b ∙ smul_comm a b (Root.TensorProduct.tmul R 𝟙 𝟙) ∙ sym (hh b a)
+      where
+        hh : (c d : A) → Root.TensorProduct.tmul R c d ≡ c • (d • Root.TensorProduct.tmul R 𝟙 𝟙)
+        hh c d =
+            Root.TensorProduct.tmul-eq-smul-one-tmul c d
+            ∙ ap (c •◌) (
+                (IsEpi.iff_forall_one-tmul-eq R A).0 epiRA d
+                ∙ Root.TensorProduct.tmul-eq-smul-one-tmul d 𝟙)
 
-pub mod Algebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
-    pub to_module-mul-smul : (x y : R) (b : A) → (x * y) • b ≐ x • y • b
-    to_module-mul-smul = algRA.laws.mul_smul'
+    -- If an `R`-algebra `A` is epi, then the scalar multiplication `A ⊗⟨ R ⟩ M → M` is injective,
+    -- for any `A`-module `M`.
+    pub Injective-lift-lsmul {κ μ} :
+        (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄
+        ⦃algRA : Algebra R A⦄ ⦃epiRA : IsEpi R A⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃modRM : Module R M⦄ ⦃modAM : Module A M⦄ ⦃stR : IsScalarTower R A M⦄
+        → Injective
+            ⟦ Root.TensorProduct.lift (LinearMap.restrict_scalars₁₂ R R (LinearMap.lsmul A M)) ⟧
+    unfolding HasLeftInverseᵖ
+    Injective-lift-lsmul A M =
+        HasLeftInverse.injective (in_ex (λ m. 𝟙 ⊗ₜ⟨ R ⟩ m) (in_all λ x. in_eq (inv x)))
+      where
+        key : (a : A) (m : M) → 𝟙 ⊗ₜ⟨ R ⟩ (a • m) ≡ a ⊗ₜ⟨ R ⟩ m
+        key a m =
+            let h =
+              rw (mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map-tmul,
+                  mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map-tmul)
+                at
+                (ap
+                  (λ t.
+                    ⟦ mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map
+                        (LinearMap.id {M = A})
+                        (LinearMap.restrict_scalars R (LinearMap.to_span_singleton A M m)) ⟧
+                      t)
+                  (tmul_comm 𝟙 a)) in
+            simp (LinearMap.id_apply, LinearMap.restrict_scalars_apply R,
+                LinearMap.to_span_singleton_apply A M m, one-smul A)
+              at h
 
-    pub to_module-one-smul : (x : A) → 𝟙 {α = R} • x ≐ x
-    to_module-one-smul = algRA.laws.one_smul'
+        inv : (x : A ⊗⟨ R ⟩ M)
+            → 𝟙
+                ⊗ₜ⟨ R ⟩
+                  ⟦ mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
+                      (LinearMap.restrict_scalars₁₂ R R (LinearMap.lsmul A M)) ⟧
+                    x
+              ≡ x
+        inv x =
+            mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.induction_on
+              {motive = λ x.
+                𝟙
+                  ⊗ₜ⟨ R ⟩
+                    ⟦ mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
+                        (LinearMap.restrict_scalars₁₂ R R (LinearMap.lsmul A M)) ⟧
+                      x
+                ≡ x}
+              x
+              (λ a m.
+                ap (λ t. 𝟙 ⊗ₜ⟨ R ⟩ t)
+                  (mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift-tmul a m
+                    ∙ LinearMap.restrict_scalars₁₂_apply_apply R R (LinearMap.lsmul A M) a m
+                    ∙ LinearMap.lsmul_apply a m)
+                ∙ key a m)
+              λ y z hy hz.
+                ap (λ t. 𝟙 ⊗ₜ⟨ R ⟩ t)
+                  (LinearMap.map-add
+                    (Root.TensorProduct.lift
+                      (LinearMap.restrict_scalars₁₂ R R (LinearMap.lsmul A M)))
+                    y z)
+                ∙ Root.TensorProduct.tmul-add 𝟙 _ _
+                ∙ ap₂ ◌+◌ hy hz
 
-    pub to_module-smul-zero : (a : R) → a • 𝟘 {α = A} ≐ 𝟘
-    to_module-smul-zero = algRA.laws.smul_zero'
+pub from Algebra.IsEpi use encodes as Algebra-IsEpi-encodes, mere as Algebra-IsEpi-mere
+pub from Algebra use is_epi as Algebra-is_epi
 
-    pub to_module-smul-add : (a : R) (x y : A) → a • (x + y) ≐ a • x + a • y
-    to_module-smul-add = algRA.laws.smul_add'
+pub mod TensorProduct where
+  -- A heterogeneous variant of `TensorProduct.lid` when `R → A` is epi.
+  unfoldable pub lid' {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃epiRA : Algebra.IsEpi R A⦄ (M : Type μ)
+      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃modAM : Module A M⦄
+      ⦃stR : IsScalarTower R A M⦄
+      → A ⊗⟨ R ⟩ M ≃ₗ⟨ A ⟩ M
+  unfolding AddCon.lift AddCon.lift_on AddCon.mk' Bijectiveᵖ DFunLike.coe Equiv.refl
+      FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+      FreeAddMonoid.to_list LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+      LinearMap.restrict_scalars LinearMap.restrict_scalars₁₂ LinearMap.restrict_scalarsₗ
+      LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+      Quotient.mk AlgebraTensorModule.lift lift lift_add_hom lift_aux tmul
+  lid' R A M =
+      LinearEquiv.of_bijective
+        (AlgebraTensorModule.lift (LinearMap.restrict_scalarsₗ R A M M A ∘ₗ LinearMap.lsmul A M))
+        (in_and (Algebra.Injective-lift-lsmul R A M)
+          (Surjective.fold λ m. ∣ (𝟙 {α = A} ⊗ₜ⟨ R ⟩ m, simp (one-smul _)) ∣₁))
 
-    pub to_module-add-smul : (r s : R) (x : A) → (r + s) • x ≐ r • x + s • x
-    to_module-add-smul = algRA.laws.add_smul'
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃epiRA : Algebra.IsEpi R A⦄ (M : Type μ)
+      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃modAM : Module A M⦄
+      ⦃stR : IsScalarTower R A M⦄ where
+    pub lid'_apply_tmul : (a : A) (m : M) → ⟦ lid' R A M ⟧ (a ⊗ₜ⟨ R ⟩ m) ≡ a • m
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearEquiv.of_bijective
+        LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+        LinearMap.cod_restrict LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.restrict_scalars LinearMap.restrict_scalarsₗ LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
+        Submodule.subtype lid' AlgebraTensorModule.lift lift lift_add_hom lift_aux tmul
+    lid'_apply_tmul a m = refl
 
-    pub to_module-zero-smul : (x : A) → 𝟘 {α = R} • x ≐ 𝟘
-    to_module-zero-smul = algRA.laws.zero_smul'
-
-    instance abbrev pub to_module : Module R A
-    to_module = record {
-      to_distrib_mul_action = record {
-        to_mul_action = record {
-          to_semigroup_action = record {
-            to_smul = Algebra-to_smul;
-            mul_smul' = algRA.laws.mul_smul';
-          };
-          one_smul' = algRA.laws.one_smul';
-        };
-        smul_zero' = algRA.laws.smul_zero';
-        smul_add' = algRA.laws.smul_add';
-      };
-      add_smul' = algRA.laws.add_smul';
-      zero_smul' = algRA.laws.zero_smul';
-    }
-
-    pub smul_def : (r : R) (x : A) → r • x ≡ ⟦ algebra_map R A ⟧ r * x
-    smul_def r x = smul_def' _ _
-
-    pub algebra_map-eq-smul-one : (r : R) → ⟦ algebra_map R A ⟧ r ≡ r • 𝟙
-    algebra_map-eq-smul-one r = sym (mul-one (⟦ algebra_map R A ⟧ r)) ∙ sym (smul_def r 𝟙)
-
-    pub algebra_map-eq-smul-one' : ⟦ algebra_map R A ⟧ ≡ (◌• 𝟙)
-    unfolding DFunLike.coe
-    algebra_map-eq-smul-one' = simp algebra_map-eq-smul-one
-
-    -- `mul_comm` for `Algebra`s when one element is from the base ring.
-    pub commutes : (r : R) (x : A) → ⟦ algebra_map R A ⟧ r * x ≡ x * ⟦ algebra_map R A ⟧ r
-    commutes r x = commutes' _ _
-
-    pub Commute-algebra_map_left : (r : R) (x : A) → Commute (⟦ algebra_map R A ⟧ r) x
-    unfolding Commuteᵖ SemiconjByᵖ
-    Commute-algebra_map_left r x = in_eq (commutes r x)
-
-    pub Commute-algebra_map_right : (r : R) (x : A) → Commute x (⟦ algebra_map R A ⟧ r)
-    unfolding Commuteᵖ SemiconjByᵖ
-    Commute-algebra_map_right r x = in_eq (sym (commutes r x))
-
-    -- `mul_left_comm` for `Algebra`s when one element is from the base ring.
-    pub left_comm :
-        (x : A) (r : R) (y : A) → x * (⟦ algebra_map R A ⟧ r * y) ≡ ⟦ algebra_map R A ⟧ r * (x * y)
-    left_comm x r y = rw (← mul_assoc x, ← commutes r x, mul_assoc (⟦ algebra_map R A ⟧ r)) refl
-
-    -- `mul_right_comm` for `Algebra`s when one element is from the base ring.
-    pub right_comm :
-        (x : A) (r : R) (y : A) → x * ⟦ algebra_map R A ⟧ r * y ≡ x * y * ⟦ algebra_map R A ⟧ r
-    right_comm x r y = rw (mul_assoc x, commutes r y, ← mul_assoc x) refl
-
-pub from Algebra use to_module as Algebra-to_module
-
-pub mod IsScalarTower where
-  instance abbrev pub right {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-      → IsScalarTower R A A
-  right ⦃algRA⦄ = algRA.laws.is_scalar_tower
-
-pub from IsScalarTower use right as IsScalarTower-right
-
-pub mod RingHom where
-  pub smul_one_hom-eq-algebra_map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-      → smul_one_hom ≡ algebra_map R A
-  unfolding DFunLike.coe smul_one_hom
-  smul_one_hom-eq-algebra_map = ext λ r. sym (Algebra.algebra_map-eq-smul-one r)
-
-pub mod Algebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
-    -- This is just a special case of the global `mul-smul_comm` lemma.
-    pub mul-smul_comm : (s : R) (x y : A) → x * s • y ≡ s • (x * y)
-    mul-smul_comm s x y = rw (smul_def s y, smul_def s (x * y), left_comm x s y) refl
-
-    -- This is just a special case of the global `smul-mul_assoc` lemma.
-    pub smul-mul_assoc : (r : R) (x y : A) → r • x * y ≡ r • (x * y)
-    smul-mul_assoc r x y = simp (Root.smul-mul_assoc {α = R} {β = A})
-
-pub smul-algebra_map {ℓ κ μ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-    ⦃algRA : Algebra R A⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄
-    ⦃actαA : MulDistribMulAction α A⦄ ⦃scα : SMulCommClass α R A⦄ (a : α) (r : R)
-    → a • ⟦ algebra_map R A ⟧ r ≡ ⟦ algebra_map R A ⟧ r
-smul-algebra_map {A} a r =
-    let one : A = 𝟙 in
-    rw (Algebra.algebra_map-eq-smul-one {A = A} r,
-        smul_comm ⦃smulMα = SemigroupAction-to_smul ⦃i = _⦄⦄ ⦃smulNα = _⦄ a r one,
-        smul-one {N = A} a)
-      refl
-
-pub mod Algebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} where
-    pub comp_hom-commutes {μ} :
-        (A : Type μ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄
-        ⦃algRA : Algebra R A⦄ (f : S →+* R) (r : S) (x : A)
-        → ⟦ RingHom.comp (algebra_map R A) f ⟧ r * x ≐ x * ⟦ RingHom.comp (algebra_map R A) f ⟧ r
-    unfolding DFunLike.coe
-    comp_hom-commutes A f = λ x x'. in_eq (commutes (⟦ f ⟧ x) x')
-
-    mod _ {μ} ⦃cS : Coded S⦄ (A : Type μ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄
-        ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (f : S →+* R) where
-      pub comp_hom-smul_def' :
-          let instance i = Module.comp_hom A f in
-          (r : S) (x : A) → r • x ≐ ⟦ RingHom.comp (algebra_map R A) f ⟧ r * x
-      unfolding DFunLike.coe
-      comp_hom-smul_def' =
-          λ x x'. in_eq (smul_def (⟦ (RingHom.to_monoid_with_zero_hom f).to_zero_hom ⟧ x) x')
-
-      -- Compose an `Algebra` with a `RingHom`, with action `f s • m`.
-      --
-      -- This is the algebra version of `Module.comp_hom`.
-      abbrev pub comp_hom : Algebra S A
-      comp_hom =
-          let instance if' = Module.comp_hom A f in
-          record {
-            to_smul = SemigroupAction-to_smul;
-            algebra_map = RingHom.comp (algebra_map R A) f;
-            laws = AlgebraLaws.of_module if' (comp_hom-commutes A f) comp_hom-smul_def';
-          }
-
-      pub comp_hom-smul_def : (s : S) (x : A) → s •⟨ comp_hom.to_smul ⟩ x ≡ ⟦ f ⟧ s • x
-      unfolding DFunLike.coe
-      comp_hom-smul_def s x = refl
-
-      pub comp_hom-algebra_map-eq :
-          algebra_map S A ⦃i = comp_hom⦄ ≡ RingHom.comp (algebra_map R A) f
-      comp_hom-algebra_map-eq = refl
-
-      pub comp_hom-algebra_map_apply :
-          (s : S) → ⟦ algebra_map S A ⦃i = comp_hom⦄ ⟧ s ≡ ⟦ algebra_map R A ⟧ (⟦ f ⟧ s)
-      unfolding DFunLike.coe
-      comp_hom-algebra_map_apply s = refl
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
-    -- The canonical ring homomorphism `algebra_map R A : R →+* A` for any `R`-algebra `A`,
-    -- packaged as an `R`-linear map.
-    unfoldable pub linear_map : R →ₗ⟨ R ⟩ A
-    linear_map =
-        let x : R →+* A = algebra_map R A in
-        record {
-          to_add_hom = record {
-            to_fun = x.to_fun;
-            map_add'' = recode (RingHom.map-add' (algebra_map R A));
-          };
-          map_smul'' =
-              enc
-                {P = (x y : R)
-                  → (algebra_map R A).to_fun (x • y)
-                    ≐ ⟦ RingHom.id R ⟧ x • (algebra_map R A).to_fun y}
-                λ _ _. in_eq (
-                  simp (RingHom.to_monoid_hom-eq-coe {α = R} {β = A} _, map-mul, RingHom.id_apply,
-                    smul_def {R = R} {A = A}));
-        }
-
-    pub linear_map_apply : (r : R) → ⟦ linear_map ⟧ r ≡ ⟦ algebra_map R A ⟧ r
-    unfolding linear_map DFunLike.coe
-    linear_map_apply r = refl
-
-    pub coe-linear_map : ⟦ linear_map ⟧ ≡ ⟦ algebra_map R A ⟧
-    unfolding linear_map DFunLike.coe
-    coe-linear_map = refl
-
-  pub id-smul_def' {ℓ} :
-      (R : Type ℓ) ⦃sR : CommSemiring R⦄ (r x : R) → r • x ≐ ⟦ RingHom.id R ⟧ r * x
-  unfolding DFunLike.coe
-  id-smul_def' R r x = in_refl
-
-  -- The identity map inducing an `Algebra` structure.
-  instance abbrev pub id {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → Algebra R R
-  id R = record {
-    to_smul = smul_of_mul;
-    algebra_map = algebra_map R R ⦃i = RingHom.to_algebra (RingHom.id R)⦄;
-    laws =
-        record (AlgebraLaws.of_module Semiring-to_module
-          (RingHom.to_algebra (RingHom.id R)).commutes'' (id-smul_def' R)) {
-            is_scalar_tower = IsScalarTower.left R;
-            smul_comm_class = smul_comm_class_self R R ⦃mM = CommSemiring-to_comm_monoid⦄;
-          };
-  }
-
-  pub linear_map_self {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → linear_map R R ≡ LinearMap.id
-  unfolding linear_map
-  linear_map_self R = refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub algebra_map_self : algebra_map R R ≡ RingHom.id R
-    algebra_map_self = refl
-
-    pub algebra_map_self_apply : (x : R) → ⟦ algebra_map R R ⟧ x ≡ x
-    unfolding DFunLike.coe
-    algebra_map_self_apply x = refl
-
-pub from Algebra use id as Algebra-id
-
-mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ (a : A) (b : B) (C : Type μ)
-    ⦃cC : Coded C⦄ ⦃smulAB : SMul A B⦄ ⦃sB : CommSemiring B⦄ ⦃sC : Semiring C⦄
-    ⦃algBC : Algebra B C⦄ where
-  pub algebra_map-coe-smul : ⦃smulAC : SMul A C⦄ ⦃stA : IsScalarTower A B C⦄
-      → Algebra.cast {A = C} (a • b) ≡ a • Algebra.cast b
-  algebra_map-coe-smul =
-      rw (Algebra.algebra_map-eq-smul-one, Algebra.algebra_map-eq-smul-one) (smul_assoc a b 𝟙)
-
-  pub algebra_map-coe-smul' :
-      ⦃mA : Monoid A⦄ ⦃actAC : MulDistribMulAction A C⦄ ⦃smdA : SMulDistribClass A B C⦄
-      → Algebra.cast {A = C} (a • b) ≡ a • Algebra.cast b
-  algebra_map-coe-smul' ⦃smdA⦄ =
-      rw (Algebra.algebra_map-eq-smul-one, Algebra.algebra_map-eq-smul-one)
-        (sym (
-          rw (smul-one {N = C} a) at (
-            smul_distrib_smul ⦃smulGR = smulAB⦄ ⦃smulGS = _⦄ ⦃smulRS = _⦄ ⦃i = smdA⦄ a b
-              (𝟙 {α = C}))))
-
-  pub algebra_map-smul : ⦃smulAC : SMul A C⦄ ⦃stA : IsScalarTower A B C⦄
-      → ⟦ algebra_map B C ⟧ (a • b) ≡ a • ⟦ algebra_map B C ⟧ b
-  algebra_map-smul = search Up.Defs.algebra_map-coe-smul
-
-  pub algebra_map-smul' :
-      ⦃mA : Monoid A⦄ ⦃actAC : MulDistribMulAction A C⦄ ⦃smdA : SMulDistribClass A B C⦄
-      → ⟦ algebra_map B C ⟧ (a • b) ≡ a • ⟦ algebra_map B C ⟧ b
-  algebra_map-smul' = simp Up.Defs.algebra_map-coe-smul'
-
-pub mod IsUnital where
-  -- A unital non-unital algebra is an algebra.
-  --
-  -- This constructor is primarily intended to be used within proofs.
-  abbrev pub to_algebra {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : NonUnitalSemiring A⦄ ⦃modRA : Module R A⦄ ⦃stR : IsScalarTower R A A⦄
-      ⦃scR : SMulCommClass R A A⦄ ⦃uniA : IsUnital A⦄
-      → Algebra R A ⦃sA = to_semiring⦄
-  to_algebra {R} {A} =
-      let instance iuniA = to_semiring {A = A} in
-      Algebra.of_module (recode (smul-mul_assoc {α = R} {β = A}))
-        (recode (mul-smul_comm {α = R} {β = A}))
+    pub lid'_symm_apply : (m : M) → ⟦ LinearEquiv.symm (lid' R A M) ⟧ m ≡ 𝟙 ⊗ₜ⟨ R ⟩ m
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans
+        LinearMap.cod_restrict LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+        LinearMap.restrict_scalars LinearMap.restrict_scalarsₗ LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk Submodule.subtype lid'
+        AlgebraTensorModule.lift lift lift_add_hom lift_aux tmul
+    lid'_symm_apply m =
+        Injective.unfold (LinearEquiv.injective (lid' R A M)) _ _
+          (LinearEquiv.apply_symm_apply (lid' R A M) m ∙ sym (one-smul A m))
 
 -- ── rulesets
-pub ruleset simps = (Algebra.mul-smul_comm, Algebra.smul-mul_assoc, smul-algebra_map,
-    Algebra.linear_map_apply, Algebra.linear_map_self, RingHom.smul_one_hom-eq-algebra_map)
+pub ruleset simps = (TensorProduct.lid'_apply_tmul, TensorProduct.lid'_symm_apply)

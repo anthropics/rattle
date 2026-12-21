@@ -1,456 +1,286 @@
--- Copyright (c) 2024 Oliver Nash. All rights reserved.
+-- Copyright (c) 2025 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro, Andrew Yang,
---   Johannes Hölzl, Kevin Buzzard, Yury Kudryashov
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Restriction of scalars for submodules
+-- # Unions of `Submodule`s
 --
--- If semiring `S` acts on a semiring `R` and `M` is a module over both (compatibly with this
--- action) then we can turn an `R`-submodule into an `S`-submodule by forgetting the action of `R`.
--- We call this restriction of scalars for submodules.
+-- This file is a home for results about unions of submodules.
 --
--- ## Main definitions:
--- * `Submodule.restrict_scalars`: regard an `R`-submodule as an `S`-submodule if `S` acts on `R`
+-- ## Main results:
+-- * `Submodule.i_union-ssubset_of_forall_ne-top_of_card-lt`: a finite union of proper submodules is
+--   a proper subset, provided the coefficients are a sufficiently large field.
 
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, mul-smul, one-smul, smul_assoc
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower-left, Monoid-to_mul_action, smul_comm_class_of_is_scalar_tower
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, sub-ne-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use ZSMul-to_smul
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid, add-sub_cancel_right
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup-coded, AddSubgroup-partial_order
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoid-coded
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
+from mathlib.Algebra.Group.Subgroup.Defs use sub-mem
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
-from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Module.NatInt use AddCommGroup-int_is_scalar_tower, AddCommGroup-to_int_module
-use mathlib.Algebra.Module.Submodule as Up
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_group, LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe,
+    LinearMap-has_module
+from mathlib.Algebra.Module.Projective use Module-Projective-of_free
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
-    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use
-    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_min, Submodule-has_top,
-    Submodule-inf_set, Submodule-order_bot, Submodule-order_top
-use mathlib.Algebra.Module.Submodule.Lattice.AddSubgroup
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
-from mathlib.Algebra.Ring.Defs use Ring, Semiring, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Int.Defs use Int-semiring
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
+    Submodule, Submodule-add_comm_group, Submodule-add_subgroup_class,
+    Submodule-add_submonoid_class, Submodule-coded, Submodule-has_module, Submodule-set_like,
+    Submodule-set_like-coe, Submodule-set_like-sort
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_top
+from mathlib.Algebra.Order.AddGroupWithTop use LinearOrderedAddCommMonoidWithTop-to_add_comm_monoid
+from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_right_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use lt_of_add-lt-add_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddRightMono-to_add_right_reflect_lt
+from mathlib.Algebra.Order.Ring.Defs use IsOrderedRing-to_is_ordered_add_monoid
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul, Ring-to_add_comm_group,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, distrib_of_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Core use imp_congr
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Set.Defs use Set, Set-has_membership, ◌''◌, ｛◌｝ˢ
-from mathlib.Instances.Parts.Algebra use basics, lattices, modules, rings
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderTop-to_top
-from mathlib.Order.Bounds.Basic use s_sup-singleton
-from mathlib.Order.Bounds.Defs use s_inf, s_sup
-from mathlib.Order.CompleteLattice.Basic use s_sup-insert
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_sup,
-    CompleteSemilatticeSup-to_order_sup_set
-from mathlib.Order.ConditionallyCompleteLattice.Basic use
-    CompleteLattice-to_conditionally_complete_lattice
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
-    ConditionallyCompletePartialOrderSup-to_sup_set
-from mathlib.Order.Disjoint use Codisjoint, Disjoint, IsCompl, IsCompl-encodes, IsComplᵖ
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Disjoint.IsCompl
-from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌↪o◌
-use mathlib.Order.Hom.Basic.OrderEmbedding
-from mathlib.Order.Hom.CompleteLattice use
-    CompleteLatticeHom, CompleteLatticeHom-coded, CompleteLatticeHom-complete_lattice_hom_class,
-    CompleteLatticeHom-fun_like, CompleteLatticeHomClass-tos_sup_hom_class, map-i_sup
-from mathlib.Order.Monotone.Defs use Monotone
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.RelIso.Basic use RelEmbedding-fun_like-coe
-from mathlib.Order.SetNotation use ⨅◌, ⨆◌
+use mathlib.Core.Classical.Classical
+from mathlib.Data.ENat.Basic use ENat-has_lt, ENat-has_one, ENat-linear_order, ENat-preorder
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+from mathlib.Data.ENat.Monoid use
+    ENat-add_monoid_with_one, ENat-comm_semiring, ENat-is_ordered_ring,
+    ENat-linear_ordered_add_comm_monoid_with_top
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Data.Set.Defs use Set-has_ssubset_sign
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
 from mathlib.Prelude.Base use
-    Coded, SMul, eqv, in_all, in_eq, insert, obtain, recode, refl, subst, sym, Π_congr, ℤ, ↥◌, ◌<ᵖ◌,
-    ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧
-use std.Logic.Iff
+    Coded, El, El-coded, El-encodes, El-mere, U-coded, code_of, dec, enc, in_exists, obtain,
+    or_elim, or_inl, or_inr, subst, suppose_not, sym, ×_encodes, Π_encodes, Π_mere, Σ_coded, Ω,
+    →_encodes, ∃, ∥∥₁_congr, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌,
+    ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompletelyDistribLattice-to_complete_lattice, Finite, Finset, Finset-has_empty_collection,
+    Finset-has_insert, Finset-set_like, Finset-set_like-coe, Infinite, MapsTo,
+    PartialOrder-to_preorder, Preorder-to_lt, Set, Set-coded, Set-complete_atomic_boolean_algebra,
+    Set-has_membership, SetLike-has_membership, classical_eq, eq-or-ne, lt_trans, not_exists,
+    not_forall, set_of, smul_of_mul, ⊤, ⋃∈, ◌⊂◌, ♯◌
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+from std.Logic use ◌≢◌
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-lt-top
+  pub from mathlib.Data.ENat.Monoid.ENat use nat_cast-lt-succ
+  pub from mathlib.SetTheory.Cardinal.Finite.ENat use card, card-eq-top_of_Infinite
+
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-insert_of_not_mem
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Empty.Finset use eq-empty-or-Nonempty, not_mem-empty
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insert
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univᵖ, univ
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+
+mod Fintype where
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use zero_apply
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-top, mem-ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use dom_restrict
+
+pub mod Module where
+  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual
+  pub from mathlib.LinearAlgebra.Dual.Lemmas.Module use forall_Dual_apply_eq-zero_iff
+
+  pub mod Dual where
+    pub from mathlib.LinearAlgebra.Dual.Defs.Module.Dual use eval, eval_apply
+
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use has_insert
-  pub from mathlib.Data.Set.Image.Set use image-comp, image-insert-eq, image-singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton, univ
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add-mem, ext, smul_of_tower_mem, to_add_subgroup, to_add_submonoid_inj, zero-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
-      Disjoint-def, mem-bot, mem-i_inf, mem-inf, mem-s_inf, mem-top, to_add_submonoid-s_sup
-
-mod Root where
-  pub from mathlib.Order.Disjoint use IsCompl
-
-  pub mod IsCompl where
-    pub from mathlib.Order.Disjoint.IsCompl use iff
+  pub from mathlib.Data.Set.Basic.Set use ssubset-univ_iff
+  pub from mathlib.Data.Set.Card.Set use
+      encard, encard-coe-eq-coe-finset_card, encard-ne-add-one,
+      exists_ne-map-eq_of_encard-lt_of_MapsTo
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union-eq-univ_iff
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-true
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
 
 pub mod Submodule where
-  mod _ {ℓ κ μ} (S : Type ℓ) ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ (V : Submodule R M) where
-    -- `restrict_scalars S V` is the `S`-submodule of the `S`-module given by restriction of
-    -- scalars, corresponding to `V`, an `R`-submodule of the original `R`-module.
-    unfoldable pub restrict_scalars : Submodule S M
-    unfolding ◌∈ᵖ◌
-    restrict_scalars = record {
-      to_add_submonoid = record {
-        to_add_subsemigroup = record {
-          carrier = ⟦ V ⟧;
-          add_mem'' = λ a b. add-mem V {x = a} {y = b};
-        };
-        zero_mem'' = zero-mem V;
-      };
-      smul_mem'' = in_all₂ λ c x. in_all (smul_of_tower_mem V {x = x} c);
-    }
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use smul-mem_iff
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem_iff_right, ext, smul-mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
 
-    pub coe-restrict_scalars : ⟦ restrict_scalars ⟧ ≡ ⟦ V ⟧
-    unfolding SetLike.coe restrict_scalars
-    coe-restrict_scalars = refl
+pub mod Submodule where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃fK : Field K⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄ where
+    -- Following https://mathoverflow.net/a/14241
+    pub i_union-ssubset_of_forall_ne-top_of_card-lt :
+        (s : Finset ι) (p : ι → Submodule K M) (h₁ : (i : ι) → p i ≢ ⊤)
+        (h₂ : ℕ↑ (♯ s) < ENat.card K)
+        → ⋃∈ s (λ (i : ι). ⟦ p i ⟧) ⊂ Set.univ
+    i_union-ssubset_of_forall_ne-top_of_card-lt s p h₁ h₂ =
+        let instance d = classical_eq {α = ι} in
+        Finset.induction_on
+          {motive = λ t. ℕ↑ (♯ t) < ENat.card K → ⋃∈ t (λ (i : ι). ⟦ p i ⟧) ⊂ Set.univ} s
+          (λ _. Set.ssubset-univ_iff.1 λ e.
+            obtain (mem_u (subst (λ (S : Set M). ◌∈◌ {α = M} 𝟘 S) (sym e) (Set.mem-univ 𝟘)))
+              λ i hi. Finset.not_mem-empty i hi.0)
+          (λ j t hj ih h. Set.ssubset-univ_iff.1 λ e.
+            let cv : (z : M) → z ∈ p j ∨₁ ∃ λ (k : ι). k ∈ t × z ∈ p k = λ z.
+              obtain (mem_u (subst (λ (S : Set M). ◌∈◌ {α = M} z S) (sym e) (Set.mem-univ z)))
+                λ i hi.
+                  or_elim (Finset.mem-insert.0 hi.0) (λ ei. or_inl (subst (λ a. z ∈ p a) ei hi.1))
+                    λ it. or_inr (∣ (i, (it, hi.1)) ∣₁) in
+            or_elim (Finset.eq-empty-or-Nonempty t)
+              (λ et. h₁ j (
+                ext λ z. (λ _. mem-top,
+                  λ _.
+                    or_elim (cv z) (λ hz. hz)
+                      λ hz.
+                        absurd
+                          (obtain hz λ k hk. Finset.not_mem-empty k (subst (λ u. k ∈ u) et hk.0)))))
+              λ ht.
+                let h' : ℕ↑ (♯ t) + 𝟙 < ENat.card K =
+                  rw (Finset.card-insert_of_not_mem hj, Nat.cast-add, Nat.cast-one) at h in
+                Set.ssubset-univ_iff.0 (ih (lt_trans ENat.nat_cast-lt-succ h')) (
+                  Set.ext λ z. (λ _. Set.mem-univ z,
+                    λ _.
+                      or_elim (cv z)
+                        (λ hz. obtain (Finset.Nonempty.unfold ht) λ k0 h0. obtain (exy j) λ y hy.
+                          let Q : K → ι → Ω =
+                            λ c k. code_of (c ≢ 𝟘 → k ∈ t × (z + c • y) ∈ p k) ⦃r = _⦄ in
+                          let ex : (c : K) → ∃ λ (k : ι). El (Q c k) = λ c.
+                            or_elim (eq-or-ne c 𝟘)
+                              (λ e.
+                                let q : c ≢ 𝟘 → k0 ∈ t × (z + c • y) ∈ p k0 = λ hc. absurd (hc e) in
+                                ∣ (k0, enc q) ∣₁)
+                              λ hc.
+                                let o : ∃ λ (k : ι). k ∈ t × (z + c • y) ∈ p k =
+                                  or_elim (cv (z + c • y))
+                                    (λ m. absurd (hy (
+                                        (smul-mem_iff (p j) hc).0
+                                          ((add-mem_iff_right (p j) hz).0 m))))
+                                    λ hh. hh in
+                                ∥∥₁_map o λ (k, hk). (k,
+                                  let q : c ≢ 𝟘 → k ∈ t × (z + c • y) ∈ p k = λ _. hk in enc q) in
+                          let f : K → ι = λ c. Classical.choose (in_exists (ex c)) in
+                          let fs : (c : K)
+                              → c ∈ set_of (λ (c : K). c ≢ᵖ 𝟘)
+                              → f c ∈ t × (z + c • y) ∈ p (f c) =
+                            λ c hc.
+                              dec {P = c ≢ 𝟘 → f c ∈ t × (z + c • y) ∈ p (f c)}
+                                (Classical.choose_spec (in_exists (ex c)))
+                                (dec unfold Set ◌∈ᵖ◌ in hc) in
+                          let hf : MapsTo f (set_of λ (c : K). c ≢ᵖ 𝟘) ⟦ t ⟧ =
+                            MapsTo.fold λ c hc. Finset.mem-coe.1 (fs c hc).0 in
+                          let card : Set.encard ⟦ t ⟧ < Set.encard (set_of λ (c : K). c ≢ᵖ 𝟘) =
+                            rw (Set.encard-coe-eq-coe-finset_card t)
+                              (lt_of_add-lt-add_right {a = 𝟙} (rw (Set.encard-ne-add-one 𝟘) h')) in
+                          obtain (Set.exists_ne-map-eq_of_encard-lt_of_MapsTo card hf) λ c₁ r1.
+                            obtain r1.1 λ c₂ r2.
+                              let a1 = fs c₁ r1.0 in
+                              let yk = (smul-mem_iff (p (f c₁)) (sub-ne-zero.1 r2.1.0)).0 (
+                                subst (λ w. w ∈ p (f c₁)) (sym (modeq c₁ c₂ z y))
+                                  (sub-mem a1.1 (
+                                    subst (λ k. (z + c₂ • y) ∈ p k) (sym r2.1.1)
+                                      (fs c₂ r2.0).1))) in
+                              mem_u' a1.0 (
+                                subst (λ w. w ∈ p (f c₁)) (add-sub_cancel_right z (c₁ • y))
+                                  (sub-mem a1.1 (smul-mem (p (f c₁)) c₁ yk))))
+                        λ hz. obtain hz λ k hk. mem_u' hk.0 hk.1)))
+          h₂
+      where
+        mem_u :
+            {t : Finset ι} {z : M} → z ∈ ⋃∈ t (λ (i : ι). ⟦ p i ⟧) → ∃ λ (i : ι). i ∈ t × z ∈ p i
+        mem_u h =
+            obtain (Set.mem-i_union.0 h) λ i hi.
+              obtain (Set.mem-i_union.0 hi) λ hit hz. ∣ (i, (hit, (SetLike.mem-coe).0 hz)) ∣₁
 
-    pub to_add_submonoid-restrict_scalars : restrict_scalars.to_add_submonoid ≡ V.to_add_submonoid
-    unfolding SetLike.coe restrict_scalars
-    to_add_submonoid-restrict_scalars = refl
+        mem_u' :
+            {t : Finset ι} {z : M} {i : ι} (hi : i ∈ t) (hz : z ∈ p i) → z ∈ ⋃∈ t λ (i : ι). ⟦ p i ⟧
+        mem_u' {i} hi hz =
+            Set.mem-i_union.1 (∣ (i, Set.mem-i_union.1 (∣ (hi, (SetLike.mem-coe).1 hz) ∣₁)) ∣₁)
 
-    pub restrict_scalars-mem : (m : M) → m ∈ restrict_scalars ↔ m ∈ V
-    unfolding SetLike.coe restrict_scalars
-    restrict_scalars-mem m = Iff.rfl
+        exy : (j : ι) → ∃ λ (y : M). y ∉ p j
+        exy j =
+            suppose_not λ n. h₁ j (ext λ z. (λ _. mem-top, λ _. suppose_not λ m. n (∣ (z, m) ∣₁)))
 
-  pub restrict_scalars_self {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (V : Submodule R M)
-      → restrict_scalars R V ≡ V
-  unfolding SetLike.coe restrict_scalars
-  restrict_scalars_self V = refl
+        modeq : (a b : K) (x y : M) → (a - b) • y ≡ (x + a • y) - (x + b • y)
+        modeq a b x y = by_module K (reify vectors) tt
 
-  pub restrict_scalars-restrict_scalars {ℓ κ μ ν} :
-      (S : Type ℓ) ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ (T : Type ν)
-      ⦃cT : Coded T⦄ ⦃sT : Semiring T⦄ ⦃smulTR : SMul T R⦄ ⦃smulST : SMul S T⦄ ⦃modTM : Module T M⦄
-      ⦃stS' : IsScalarTower S T M⦄ ⦃stT : IsScalarTower T R M⦄ (V : Submodule R M)
-      → restrict_scalars S (restrict_scalars T V) ≡ restrict_scalars S V
-  unfolding SetLike.coe restrict_scalars
-  restrict_scalars-restrict_scalars S T V = refl
+    pub exists_forall_not_mem_of_forall_ne-top :
+        ⦃finι : Finite ι⦄ ⦃infK : Infinite K⦄ (p : ι → Submodule K M) (h : (i : ι) → p i ≢ ⊤)
+        → ∃ λ (x : M). (i : ι) → x ∉ p i
+    unfolding Fintype.card
+    exists_forall_not_mem_of_forall_ne-top p h =
+        let instance ihι = Fintype.of_finite ι in
+        let this =
+          simp (Finset.mem-univᵖ, Set.i_union-true) at
+            (i_union-ssubset_of_forall_ne-top_of_card-lt Finset.univ p h
+              (rw ENat.card-eq-top_of_Infinite (ENat.nat_cast-lt-top (Fintype.card ι)))) in
+        simp (Set.ssubset-univ_iff, Set.i_union-eq-univ_iff, SetLike.mem-coe, not_forall,
+            not_exists, ∥∥₁_congr)
+          at this
 
-  mod _ {ℓ κ μ} (S : Type ℓ) ⦃cS : Coded S⦄ (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ where
-    pub restrict_scalars-Injective : Injective (restrict_scalars S {R = R} {M = M})
-    restrict_scalars-Injective = Injective.fold λ a b h. ext λ x.
-        Iff.trans (Iff.symm (restrict_scalars-mem S a x))
-          (Iff.trans (SetLike.ext_iff.0 h x) (restrict_scalars-mem S b x))
+pub mod Module where
+  pub mod Dual where
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ where
+      pub exists_forall_ne-zero_of_forall_exists {μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ ⦃fK : Field K⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄
+          ⦃finι : Finite ι⦄ ⦃infK : Infinite K⦄ (f : ι → Dual K M)
+          (h : (i : ι) → ∃ λ (x : M). ⟦ f i ⟧ x ≢ 𝟘)
+          → ∃ λ (x : M). (i : ι) → ⟦ f i ⟧ x ≢ 𝟘
+      exists_forall_ne-zero_of_forall_exists f h =
+          obtain
+            (Submodule.exists_forall_not_mem_of_forall_ne-top (λ i. LinearMap.ker (f i))
+              λ i e.
+                obtain (h i) λ x hx. hx (rw (LinearMap.ker-eq-top.0 e) (LinearMap.zero_apply x)))
+            λ x hx. ∣ (x, λ i e. hx i (LinearMap.mem-ker.1 e)) ∣₁
 
-    pub restrict_scalars_inj :
-        {V₁ V₂ : Submodule R M} → restrict_scalars S V₁ ≡ restrict_scalars S V₂ ↔ V₁ ≡ V₂
-    restrict_scalars_inj = Injective.eq_iff restrict_scalars-Injective
+      -- A convenience variation of `exists_forall_ne-zero_of_forall_exists` where we are
+      -- concerned only about behavior on a fixed submodule.
+      pub exists_forall_mem-ne-zero_of_forall_exists {μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ ⦃fK : Field K⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄
+          ⦃finι : Finite ι⦄ ⦃infK : Infinite K⦄ (p : Submodule K M) (f : ι → Dual K M)
+          (h : (i : ι) → ∃ λ (x : M). x ∈ p × ⟦ f i ⟧ x ≢ 𝟘)
+          → ∃ λ (x : M). x ∈ p × ((i : ι) → ⟦ f i ⟧ x ≢ 𝟘)
+      unfolding DFunLike.coe LinearMap.dom_restrict Submodule.subtype
+      exists_forall_mem-ne-zero_of_forall_exists p f h =
+          let h' : (i : ι) → ∃ λ (x : ↥ p). ⟦ LinearMap.dom_restrict (f i) p ⟧ x ≢ 𝟘 =
+            λ i. obtain (h i) λ x (hxp, hx₀). ∣ ((x, hxp), hx₀) ∣₁ in
+          obtain (exists_forall_ne-zero_of_forall_exists (λ i. LinearMap.dom_restrict (f i) p) h')
+            λ (x, hxp) hx₀. ∣ (x, (hxp, hx₀)) ∣₁
 
-  -- Even though `restrict_scalars S p` has type `Submodule S M`, it is still an `R`-module.
-  instance abbrev pub restrict_scalars-orig_module {ℓ κ μ} :
-      (S : Type ℓ) ⦃cS : Coded S⦄ (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ (p : Submodule R M)
-      → Module R (↥ (restrict_scalars S p))
-  restrict_scalars-orig_module S R M p = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ c x. (c • x.0,
-                unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in smul_of_tower_mem p {x = x.0} c x.1);
-          };
-          mul_smul' =
-              unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in
-              λ a b x. in_eq (Subtype.ext (mul-smul a b x.0));
-        };
-        one_smul' =
-            unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in λ x. in_eq (Subtype.ext (one-smul R x.0));
-      };
-      smul_zero' =
-          unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in
-          λ _. in_eq (Subtype.ext (simp (smul-zero {M = R} {A = M} _)));
-      smul_add' =
-          unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in
-          λ _ _ _. in_eq (Subtype.ext (simp (smul-add {M = R} {A = M} _)));
-    };
-    add_smul' =
-        unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in λ _ _ _. in_eq (Subtype.ext (simp add-smul));
-    zero_smul' =
-        unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in
-        λ _. in_eq (Subtype.ext (simp (zero-smul R {A = M} _)));
-  }
-
-  instance pub restrict_scalars-is_scalar_tower {ℓ κ μ} :
-      (S : Type ℓ) ⦃cS : Coded S⦄ (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ (p : Submodule R M)
-      → IsScalarTower S R (↥ (restrict_scalars S p))
-  restrict_scalars-is_scalar_tower S R M p =
-      IsScalarTower.mk λ r s x. in_eq (Subtype.ext (smul_assoc r s x.0))
-
-  mod _ {ℓ} (S : Type ℓ) ⦃cS : Coded S⦄ where
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ {s t : Submodule R M} where
-      pub restrict_scalars-le : restrict_scalars S s ≤ restrict_scalars S t ↔ s ≤ t
-      unfolding SetLike.coe restrict_scalars ◌≤ᵖ◌
-      restrict_scalars-le = Iff.rfl
-
-      pub restrict_scalars-le-gcongr : (a : s ≤ t) → restrict_scalars S s ≤ restrict_scalars S t
-      restrict_scalars-le-gcongr a = (Up.RestrictScalars.Submodule.restrict_scalars-le _).1 a
-
-      pub restrict_scalars-lt : restrict_scalars S s < restrict_scalars S t ↔ s < t
-      unfolding SetLike.coe restrict_scalars ◌<ᵖ◌ ◌≤ᵖ◌
-      restrict_scalars-lt = Iff.rfl
-
-      pub restrict_scalars-lt-gcongr : (a : s < t) → restrict_scalars S s < restrict_scalars S t
-      restrict_scalars-lt-gcongr a = (Up.RestrictScalars.Submodule.restrict_scalars-lt _).1 a
-
-    mod _ {κ μ} (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ where
-      -- `restrict_scalars S` is an embedding of the lattice of `R`-submodules into
-      -- the lattice of `S`-submodules.
-      unfoldable pub restrict_scalars_embedding : Submodule R M ↪o Submodule S M
-      restrict_scalars_embedding = record {
-        to_embedding = record {
-          to_fun = restrict_scalars S;
-          inj'' = restrict_scalars-Injective S R M;
-        };
-        map_rel_iff'' = unfold DFunLike.coe in λ _ _. restrict_scalars-le;
-      }
-
-      pub restrict_scalars_embedding_apply :
-          (V : Submodule R M) → ⟦ restrict_scalars_embedding ⟧ V ≡ restrict_scalars S V
-      unfolding DFunLike.coe restrict_scalars restrict_scalars_embedding
-      restrict_scalars_embedding_apply V = refl
-
-      pub restrict_scalars-Monotone : Monotone (restrict_scalars S {R = R} {M = M})
-      unfolding DFunLike.coe restrict_scalars_embedding
-      restrict_scalars-Monotone = OrderEmbedding.monotone restrict_scalars_embedding
-
-    pub restrict_scalars_mono {κ μ} :
-        {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ {s t : Submodule R M} (hst : s ≤ t)
-        → restrict_scalars S s ≤ restrict_scalars S t
-    restrict_scalars_mono {R} {M} {s} {t} hst =
-        Monotone.unfold (restrict_scalars-Monotone R M) s t hst
-
-    mod _ {κ μ} (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ where
-      -- Turning `p : Submodule R M` into an `S`-submodule gives the same module structure
-      -- as turning it into a type and adding a module structure.
-      unfoldable pub restrict_scalars_equiv :
-          (p : Submodule R M) → ↥ (restrict_scalars S p) ≃ₗ⟨ R ⟩ ↥ p
-      unfolding AddEquiv.refl DFunLike.coe Equiv.refl SetLike.coe restrict_scalars ◌∈ᵖ◌
-      restrict_scalars_equiv p =
-          let e = AddEquiv.refl (↥ p) ⦃addM = _⦄ in
-          record {
-            to_linear_map = record {
-              to_add_hom = record { to_fun = e.to_equiv.0; map_add'' = e.map_add'' };
-              map_smul'' = in_all₂ λ x y. in_eq refl;
-            };
-            inv_fun = Equiv.inv_fun e.to_equiv;
-            left_inv' = equiv_left e.to_equiv;
-            right_inv' = equiv_right e.to_equiv;
-          }
-
-      pub restrict_scalars_equiv_symm_apply : (p : Submodule R M) (a : ↥ p)
-          → ((⟦ LinearEquiv.symm (restrict_scalars_equiv p) ⟧ a).0,
-              unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in
-                (⟦ LinearEquiv.symm ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄
-                    (restrict_scalars_equiv p) ⟧
-                  a).1)
-            ≡ a
-      unfolding restrict_scalars_equiv
-      restrict_scalars_equiv_symm_apply p a = refl
-
-      pub restrict_scalars_equiv_apply : (p : Submodule R M) (a : ↥ p)
-          → ⟦ restrict_scalars_equiv p ⟧ (a.0, unfold SetLike.coe restrict_scalars ◌∈ᵖ◌ in a.1) ≡ a
-      unfolding DFunLike.coe restrict_scalars_equiv
-      restrict_scalars_equiv_apply p a = refl
-
-      pub restrict_scalars-bot : restrict_scalars S {R = R} {M = M} ⊥ₒ ≡ ⊥ₒ
-      unfolding Set.singleton SetLike.coe restrict_scalars
-      restrict_scalars-bot = refl
-
-      pub restrict_scalars-eq-bot_iff : {p : Submodule R M} → restrict_scalars S p ≡ ⊥ₒ ↔ p ≡ ⊥ₒ
-      restrict_scalars-eq-bot_iff {p} = Iff.trans SetLike.ext_iff (
-          Iff.trans
-            (Π_congr λ x.
-              let m1 = restrict_scalars-mem S p x in
-              let m2 = Iff.trans (mem-bot S) (Iff.symm (mem-bot R)) in
-              (λ h. Iff.trans (Iff.symm m1) (Iff.trans h m2),
-                λ h. Iff.trans m1 (Iff.trans h (Iff.symm m2))))
-            (Iff.symm SetLike.ext_iff))
-
-      pub restrict_scalars-top : restrict_scalars S {R = R} {M = M} ⊤ ≡ ⊤
-      unfolding Set.univ SetLike.coe restrict_scalars
-      restrict_scalars-top = refl
-
-      pub restrict_scalars-eq-top_iff : {p : Submodule R M} → restrict_scalars S p ≡ ⊤ ↔ p ≡ ⊤
-      restrict_scalars-eq-top_iff {p} =
-          (λ h. ext λ x. (λ _. mem-top,
-              λ _. (restrict_scalars-mem S p x).0 (subst (λ q. x ∈ q) (sym h) mem-top)),
-            λ h. ext λ x. (λ _. mem-top,
-              λ _. (restrict_scalars-mem S p x).1 (subst (λ q. x ∈ q) (sym h) mem-top)))
-
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ (s : Set (Submodule R M)) where
-      pub restrict_scalars-s_inf : restrict_scalars S (s_inf s) ≡ s_inf (restrict_scalars S '' s)
-      restrict_scalars-s_inf = ext λ x. Iff.trans (restrict_scalars-mem S (s_inf s) x) (
-          Iff.trans mem-s_inf (
-            Iff.trans
-              (λ h q hq.
-                  obtain ((Set.mem-image (restrict_scalars S) s q).0 hq)
-                    λ p pr. subst (λ q. x ∈ q) pr.1 ((restrict_scalars-mem S p x).1 (h p pr.0)),
-                λ h p hp. (restrict_scalars-mem S p x).0 (
-                  h (restrict_scalars S p) (
-                    (Set.mem-image (restrict_scalars S) s (restrict_scalars S p)).1
-                      (∣ (p, (hp, refl)) ∣₁))))
-              (Iff.symm mem-s_inf)))
-
-      pub restrict_scalars-s_sup : restrict_scalars S (s_sup s) ≡ s_sup (restrict_scalars S '' s)
-      unfolding SetLike.coe restrict_scalars
-      restrict_scalars-s_sup = to_add_submonoid_inj.0 (
-          to_add_submonoid-s_sup s
-          ∙ rw (← Set.image-comp) at (sym (to_add_submonoid-s_sup (restrict_scalars S '' s))))
-
-    -- If ring `S` acts on a ring `R` and `M` is a module over both (compatibly with this action)
-    -- then we can turn an `R`-submodule into an `S`-submodule by forgetting the action of `R`.
-    unfoldable pub restrict_scalars_lattice_hom {κ μ} :
-        (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄
-        → CompleteLatticeHom (Submodule R M) (Submodule S M)
-    restrict_scalars_lattice_hom R M = record {
-      tos_inf_hom = record {
-        to_fun = restrict_scalars S;
-        map_s_inf'' = recode (restrict_scalars-s_inf {R = R} {M = M});
-      };
-      map_s_sup'' = recode (restrict_scalars-s_sup {R = R} {M = M});
-    }
-
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄ where
-      pub restrict_scalars-i_inf {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ (s : ι → Submodule R M)
-          → restrict_scalars S (⨅ s) ≡ ⨅ λ (i : ι). restrict_scalars S (s i)
-      restrict_scalars-i_inf s = ext λ x. Iff.trans (restrict_scalars-mem S (⨅ s) x) (
-          Iff.trans (mem-i_inf s) (
-            Iff.trans (Π_congr λ i. Iff.symm (restrict_scalars-mem S (s i) x))
-              (Iff.symm (mem-i_inf λ i. restrict_scalars S (s i)))))
-
-      pub restrict_scalars-i_sup {ν} : {ι : Type ν} ⦃cι : Coded ι⦄ (s : ι → Submodule R M)
-          → restrict_scalars S (⨆ s) ≡ ⨆ λ (i : ι). restrict_scalars S (s i)
-      unfolding DFunLike.coe restrict_scalars restrict_scalars_lattice_hom
-      restrict_scalars-i_sup s = map-i_sup (restrict_scalars_lattice_hom R M) s
-
-      pub restrict_scalars-inf : (s t : Submodule R M)
-          → restrict_scalars S (s ⊓ t) ≡ restrict_scalars S s ⊓ restrict_scalars S t
-      restrict_scalars-inf s t = ext λ x. Iff.trans (restrict_scalars-mem S (s ⊓ t) x) (
-          Iff.trans mem-inf (
-            Iff.trans
-              (Iff.and (Iff.symm (restrict_scalars-mem S s x))
-                (Iff.symm (restrict_scalars-mem S t x)))
-              (Iff.symm mem-inf)))
-
-      pub restrict_scalars-sup : (s t : Submodule R M)
-          → restrict_scalars S (s ⊔ t) ≡ restrict_scalars S s ⊔ restrict_scalars S t
-      restrict_scalars-sup s t =
-          rw (s_sup-insert {a = s} {s = ｛ t ｝ˢ}, s_sup-singleton {a = t}, Set.image-insert-eq,
-              Set.image-singleton,
-              s_sup-insert {a = restrict_scalars S s} {s = ｛ restrict_scalars S t ｝ˢ},
-              s_sup-singleton {a = restrict_scalars S t})
-            at
-            (restrict_scalars-s_sup {R = R} {M = M} ⦃smulSR = smulSR⦄
-              (insert ⦃i = Set.has_insert⦄ s ｛ t ｝ˢ))
-
-  pub to_int_submodule-to_add_subgroup {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ (N : Submodule R M)
-      → ⟦ AddSubgroup.to_int_submodule {M = M} ⟧ (to_add_subgroup N) ≡ restrict_scalars ℤ N
-  unfolding AddSubgroup.to_int_submodule DFunLike.coe restrict_scalars
-  to_int_submodule-to_add_subgroup N = refl
-
-  mod _ {ℓ κ μ} (S : Type ℓ) ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄
-      {s t : Submodule R M} where
-    pub Codisjoint-restrict_scalars_iff :
-        Codisjoint (restrict_scalars S s) (restrict_scalars S t) ↔ Codisjoint s t
-    Codisjoint-restrict_scalars_iff = Iff.trans Codisjoint.iff (
-        Iff.trans (rw (← restrict_scalars-sup S s t) (restrict_scalars-eq-top_iff S R M))
-          (Iff.symm Codisjoint.iff))
-
-    pub Disjoint-restrict_scalars_iff :
-        Disjoint (restrict_scalars S s) (restrict_scalars S t) ↔ Disjoint s t
-    Disjoint-restrict_scalars_iff = Iff.trans Disjoint-def (
-        Iff.trans
-          (Π_congr λ x.
-            imp_congr (restrict_scalars-mem S s x) (imp_congr (restrict_scalars-mem S t x) Iff.rfl))
-          (Iff.symm Disjoint-def))
-
-  pub mod IsCompl where
-    mod _ {ℓ κ μ} (S : Type ℓ) ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃sS : Semiring S⦄
-        ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄ ⦃smulSR : SMul S R⦄ ⦃stS : IsScalarTower S R M⦄
-        {s t : Submodule R M} where
-      pub restrict_scalars_iff :
-          Root.IsCompl (restrict_scalars S s) (restrict_scalars S t) ↔ Root.IsCompl s t
-      restrict_scalars_iff = Iff.trans Root.IsCompl.iff (
-          Iff.trans (Iff.and (Disjoint-restrict_scalars_iff S) (Codisjoint-restrict_scalars_iff S))
-            (Iff.symm Root.IsCompl.iff))
-
-      pub restrict_scalars_iffᵖ :
-          IsComplᵖ (restrict_scalars S s) (restrict_scalars S t) ≡ IsComplᵖ s t
-      restrict_scalars_iffᵖ = eqv restrict_scalars_iff
-
-pub from Submodule use
-    restrict_scalars-orig_module as Submodule-restrict_scalars-orig_module,
-    restrict_scalars-is_scalar_tower as Submodule-restrict_scalars-is_scalar_tower
-
--- ── rulesets
-pub ruleset simps = (Submodule.restrict_scalars-s_sup, Submodule.coe-restrict_scalars,
-    Submodule.restrict_scalars-mem, Submodule.restrict_scalars-eq-bot_iff,
-    Submodule.restrict_scalars-sup, Submodule.restrict_scalars-eq-top_iff,
-    Submodule.Codisjoint-restrict_scalars_iff, Submodule.restrict_scalars-top,
-    Submodule.restrict_scalars-s_inf, Submodule.to_int_submodule-to_add_subgroup,
-    Submodule.restrict_scalars_inj, Submodule.restrict_scalars-le,
-    Submodule.restrict_scalars_equiv_symm_apply, Submodule.restrict_scalars-inf,
-    Submodule.restrict_scalars-i_inf, Submodule.restrict_scalars-restrict_scalars,
-    Submodule.Disjoint-restrict_scalars_iff, Submodule.IsCompl.restrict_scalars_iff,
-    Submodule.IsCompl.restrict_scalars_iffᵖ, Submodule.restrict_scalars-lt,
-    Submodule.restrict_scalars_equiv_apply, Submodule.restrict_scalars-bot,
-    Submodule.to_add_submonoid-restrict_scalars, Submodule.restrict_scalars-i_sup,
-    Submodule.restrict_scalars_self, Submodule.restrict_scalars_embedding_apply)
-
-pub ruleset gcongr = (Submodule.restrict_scalars-le-gcongr, Submodule.restrict_scalars-lt-gcongr)
-
-pub ruleset grw_rules = (Submodule.restrict_scalars-le-gcongr)
+  pub exists_Dual_forall_apply_ne-zero {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃fK : Field K⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄ ⦃finι : Finite ι⦄
+      ⦃infK : Infinite K⦄ (v : ι → M) (hv : (i : ι) → v i ≢ 𝟘)
+      → ∃ λ (f : Dual K M). (i : ι) → ⟦ f ⟧ (v i) ≢ 𝟘
+  unfolding DFunLike.coe
+  exists_Dual_forall_apply_ne-zero {K} {M} v hv =
+      ∥∥₁_map
+        (Dual.exists_forall_ne-zero_of_forall_exists (λ i. ⟦ Dual.eval K M ⟧ (v i))
+          λ i. suppose_not λ c. hv i (
+            (forall_Dual_apply_eq-zero_iff K (v i)).0
+              λ φ. suppose_not λ n. c (∣ (φ, rw (Dual.eval_apply K M (v i) φ) n) ∣₁)))
+        λ (x, hx). (x, λ i. rw (Dual.eval_apply K M (v i) x) at (hx i))

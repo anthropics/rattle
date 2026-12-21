@@ -1,12 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What contracts cite about the crate's own data.
-pub mod Arguments
-pub mod Cursors
-pub mod Nodes
-pub mod Steps
-pub mod Allows
-pub mod Formats
-pub mod Lemmas
-pub mod TheConstants
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.expansion.types use bindings-Node as Node
+from native.List use get_or, length
+from std.List use List
+
+-- No node names an index past its own.
+abbrev pub PointsBack : List Node → Type 0
+PointsBack nodes =
+    (index : ℕ) (default : Node)
+    → index < length nodes
+    → (get_or nodes index default).first_inside ≤ index

@@ -1,392 +1,482 @@
--- Copyright (c) 2022 Damiano Testa. All rights reserved.
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about the support of a finitely supported function
+-- # Conversion between `AddMonoidAlgebra` and homogeneous `DirectSum`
+--
+-- This module provides conversions between `AddMonoidAlgebra` and `DirectSum`.
+-- The latter is essentially a dependent version of the former.
+--
+-- Note that since `DirectSum.has_mul` combines indices additively, there is no equivalent to
+-- `MonoidAlgebra`.
+--
+-- ## Main definitions
+--
+-- * `AddMonoidAlgebra.to_direct_sum : AddMonoidAlgebra M ι → (⨁ λ (i : ι). M)`
+-- * `DirectSum.to_add_monoid_algebra : (⨁ λ (i : ι). M) → AddMonoidAlgebra M ι`
+-- * Bundled equiv versions of the above:
+--   * `AddMonoidAlgebra.Equiv-DirectSum : AddMonoidAlgebra M ι ≃ (⨁ λ (i : ι). M)`
+--   * `AddMonoidAlgebra.AddEquiv-DirectSum : AddMonoidAlgebra M ι ≃+ (⨁ λ (i : ι). M)`
+--   * `AddMonoidAlgebra.RingEquiv-DirectSum R : AddMonoidAlgebra M ι ≃+* (⨁ λ (i : ι). M)`
+--   * `AddMonoidAlgebra.AlgEquiv-DirectSum R : AddMonoidAlgebra A ι ≃ₐ⟨ R ⟩ (⨁ λ (i : ι). A)`
+--
+-- ## Theorems
+--
+-- The defining feature of these operations is that they map `AddMonoidAlgebra.single` to
+-- `DirectSum.of` and vice versa:
+--
+-- * `AddMonoidAlgebra.to_direct_sum-single`
+-- * `DirectSum.to_add_monoid_algebra_of`
+--
+-- as well as preserving arithmetic operations.
+--
+-- For the bundled equivalences, we provide lemmas that they reduce to
+-- `AddMonoidAlgebra.to_direct_sum`:
+--
+-- * `AddMonoidAlgebra.AddEquiv-DirectSum_apply_to_fun`
+--
+-- ## Implementation notes
+--
+-- This file largely just copies the API of `mathlib.Data.Finsupp.ToDFinsupp`, and reuses the
+-- proofs.
 
-from mathlib.Algebra.Group.Embedding use
-    add_left_embedding, add_left_embedding_apply, add_right_embedding, add_right_embedding_apply,
-    mul_left_embedding, mul_left_embedding_apply, mul_right_embedding, mul_right_embedding_apply
-from mathlib.Algebra.Group.Hom.Defs use MonoidHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, MulOne-to_mul, MulOneClass
-from mathlib.Algebra.Group.Pointwise.Finset.Basic use
-    Finset-add, Finset-add_left_mono, Finset-add_right_mono, Finset-mul, Finset-mul_left_mono,
-    Finset-mul_right_mono, Finset-one, Finset-zero
-from mathlib.Algebra.Group.Semigroup use
-    IsLeftCancelAdd, IsLeftCancelMul, IsRightCancelAdd, IsRightCancelMul
-use mathlib.Algebra.Group.Semigroup.IsAddLeftRegular
-use mathlib.Algebra.Group.Semigroup.IsAddRightRegular
-use mathlib.Algebra.Group.Semigroup.IsLeftRegular
-use mathlib.Algebra.Group.Semigroup.IsRightRegular
-from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
-from mathlib.Algebra.Module.Defs use Semiring-to_module
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-set_like
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra, AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded,
-    AddMonoidAlgebra-has_mul, AddMonoidAlgebra-zero, MonoidAlgebra, MonoidAlgebra-add_comm_monoid,
-    MonoidAlgebra-coded, MonoidAlgebra-has_mul, MonoidAlgebra-non_assoc_semiring, MonoidAlgebra-one
-from mathlib.Algebra.MonoidAlgebra.Module use AddMonoidAlgebra-has_module, MonoidAlgebra-has_module
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add, mul-le-mul'
-from mathlib.Algebra.Regular.Defs use
-    IsAddLeftRegular, IsAddRightRegular, IsLeftRegular, IsRightRegular
-from mathlib.Algebra.Ring.Defs use
-    NonAssocSemiring-to_mul_zero_one_class, Semiring, Semiring-to_add_comm_monoid
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.DirectSum.Algebra use Algebra-direct_sum_g_algebra, DirectSum-algebra
+from mathlib.Algebra.DirectSum.Basic use ⨁◌
+from mathlib.Algebra.DirectSum.Ring use
+    DirectSum-has_mul, DirectSum-has_nat_cast, DirectSum-has_one,
+    DirectSum-non_unital_non_assoc_semiring, DirectSum-ring, DirectSum-semiring,
+    NonUnitalNonAssocSemiring-direct_sum_g_non_unital_non_assoc_semiring, Ring-direct_sum_g_ring,
+    Semiring-direct_sum_g_semiring
+from mathlib.Algebra.GradedMonoid use One-g_one
+use mathlib.Algebra.GradedMonoid.GradedMonoid
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Data.Zero.Zero
-from mathlib.Core.Prelude use DecidableEq, if◌then◌else◌, ◌⊆◌
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite_congr, ite_self
-from mathlib.Data.Set.Defs use ◌''◌
-use mathlib.Data.Set.Image.Set
-from mathlib.Instances.Parts.Data use basics, complete_lattices, finsets, finsupps, semirings, sets
-use mathlib.LinearAlgebra.Span.Defs.Submodule
-from mathlib.Order.BourbakiWitt use ChainCompletePartialOrder-to_partial_order
-from mathlib.Order.Defs.PartialOrder use le_refl, le_trans
-from mathlib.Order.RelClasses use subset_antisymm
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.LeftInverse
+use mathlib.Core.Prelude.Not
+use mathlib.Data.Quot.Trunc
+from mathlib.Instances.Parts.Ring use
+    direct_sums, encodings, monoid_algebras, monoid_homs, ring_homs, rings
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid, AddMonoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, AlgEquiv-fun_like-coe, Algebra, Algebra-to_module,
+    CommSemiring, NegZeroClass-to_neg, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Semiring,
+    SubNegMonoid-to_sub, algebra_map, map-pow, ℕ↑, ℤ↑, ◌→+◌, ◌≃+*◌, ◌≃+◌, ◌≃ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Add, Coded, Mul, One, Zero, ap, enc, fun_ext, in_eq, in_true, obtain, out_eq, propext, refl,
-    sym, ∀ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-use std.Logic.Iff
+    Coded, Subtype, Zero, ap, ap₂, enc, in_all, in_eq, out_eq, recode, refl, sym, ℕ, ℤ, ∀ᵖ, ∨_em,
+    ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌∈ᵖ◌, ◌∙◌, ◌∨ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    AtLeastTwo, Decidable, DecidableEq, Equiv-equiv_like-coe, Finsupp-fun_like-coe, Injectiveᵖ,
+    LeftInverse, Multiset, Multiset-has_membership, Not-decidable, RightInverse, Set, Trunc,
+    classical
+from std.Equiv use ◌≃◌
 pub mod AddMonoidAlgebra where
   pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff-finsupp_sum, coeff-mul, coeff-single, mul_def
-  pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
-      mem-supported, supported-eq-span-single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use of', single
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Image.Finset use image, image-subset_iff, map, mem-image, mem-map
-  pub from mathlib.Data.Finset.Insert.Finset use singleton-subset_iff
-  pub from mathlib.Data.Finset.NAry.Finset use
-      image₂-singleton_left, image₂-singleton_right, mem-image₂_of_mem
-  pub from mathlib.Data.Finset.Union.Finset use bi_union-subset
+      add_hom_ext', ext, of_coeff, single-mul-single, single_add_hom_apply
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
+      coeff_equiv, single, single_add_hom, single_zero_ring_hom
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext
+  pub from mathlib.Algebra.Ring.Basic.AddMonoidHom use map-mul_iff
+  unfoldable pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use
+      comp_hom, comp_hom', compl₂, compr₂, eval, flip
+  unfoldable pub from mathlib.Algebra.Ring.Basic.AddMonoidHom use mul, mul_left
+mod DFinsupp where
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom_apply
+  pub from mathlib.Data.Finsupp.ToDFinsupp.DFinsupp use
+      to_finsupp-neg, to_finsupp-single, to_finsupp-sub, to_finsupp-to_dfinsupp, to_finsupp-zero
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
+      single, single_add_hom, support, zip_with
+  unfoldable pub from mathlib.Data.Finsupp.ToDFinsupp.DFinsupp use to_finsupp
+pub mod DirectSum where
+  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use ext
+  pub from mathlib.Algebra.DirectSum.Ring.DirectSum use of_mul_of
+  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of
 mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      sum, sum-fun-zero, sum-ite-eq', sum-single_index, support-sum
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
-  pub from mathlib.Data.Finsupp.Single.Finsupp use support-single, support-single-subset
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
-pub mod MonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use
-      coeff-finsupp_sum, coeff-mul, coeff-single, mul_def, of_magma_apply
-  pub from mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra use
-      mem-supported, supported-eq-span-single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use of, single
-
-pub mod MonoidAlgebra where
-  pub support-coeff-mul-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mulG : Mul G⦄
-      ⦃dG : DecidableEq G⦄ (x y : MonoidAlgebra k G)
-      → (x * y).coeff.support ⊆ x.coeff.support * y.coeff.support
-  support-coeff-mul-subset x y =
-      rw (mul_def x y, coeff-finsupp_sum)
-        (le_trans Finsupp.support-sum (
-          Finset.bi_union-subset.1 λ a ha. rw coeff-finsupp_sum (
-            le_trans Finsupp.support-sum (
-              Finset.bi_union-subset.1 λ b hb. rw coeff-single (
-                le_trans Finsupp.support-single-subset
-                  (Finset.singleton-subset_iff.1 (Finset.mem-image₂_of_mem ha hb)))))))
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
+  pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use
+      to_dfinsupp-add, to_dfinsupp-neg, to_dfinsupp-single, to_dfinsupp-sub, to_dfinsupp-to_finsupp,
+      to_dfinsupp-zero
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
+  unfoldable pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use to_dfinsupp
+mod Or where
+  pub from mathlib.Core.Core.Or use symm
+  pub from mathlib.Core.SimpLemmas.Or use imp_left
 
 pub mod AddMonoidAlgebra where
-  pub support-coeff-mul-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃addG : Add G⦄
-      ⦃dG : DecidableEq G⦄ (x y : AddMonoidAlgebra k G)
-      → (x * y).coeff.support ⊆ x.coeff.support + y.coeff.support
-  support-coeff-mul-subset x y =
-      simp (mul_def x y, coeff-finsupp_sum, coeff-single)
-        (le_trans Finsupp.support-sum (
-          Finset.bi_union-subset.1 λ a ha. le_trans Finsupp.support-sum (
-            Finset.bi_union-subset.1 λ b hb.
-              le_trans Finsupp.support-single-subset
-                (Finset.singleton-subset_iff.1 (Finset.mem-image₂_of_mem ha hb)))))
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    -- ### Basic definitions and lemmas
 
-pub mod MonoidAlgebra where
-  pub support-coeff-single-mul-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mulG : Mul G⦄
-      ⦃dG : DecidableEq G⦄ (x : MonoidAlgebra k G) (r : k) (a : G)
-      → (single a r * x).coeff.support ⊆ Finset.image (a *◌) x.coeff.support
-  support-coeff-single-mul-subset x r a = le_trans (support-coeff-mul-subset _ x) (
-      rw coeff-single (
-        le_trans (mul-le-mul' Finsupp.support-single-subset (le_refl _))
-          (rw Finset.image₂-singleton_left (le_refl _))))
+    -- Interpret an `AddMonoidAlgebra` as a homogeneous `DirectSum`.
+    unfoldable pub to_direct_sum : ⦃sM : Semiring M⦄ (f : AddMonoidAlgebra M ι) → ⨁ λ (_ : ι). M
+    to_direct_sum f = Finsupp.to_dfinsupp f.coeff
 
-pub mod AddMonoidAlgebra where
-  pub support-coeff-single-mul-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃addG : Add G⦄
-      ⦃dG : DecidableEq G⦄ (x : AddMonoidAlgebra k G) (r : k) (a : G)
-      → (single a r * x).coeff.support ⊆ Finset.image (a +◌) x.coeff.support
-  support-coeff-single-mul-subset x r a = le_trans (support-coeff-mul-subset _ x) (
-      rw coeff-single (
-        le_trans (add-le-add Finsupp.support-single-subset (le_refl _))
-          (rw Finset.image₂-singleton_left (le_refl _))))
+    pub to_direct_sum-single : ⦃dι : DecidableEq ι⦄ ⦃sM : Semiring M⦄ (i : ι) (m : M)
+        → to_direct_sum (single i m) ≡ ⟦ DirectSum.of (λ _. M) i ⟧ m
+    unfolding to_direct_sum single DFinsupp.single_add_hom DFunLike.coe DirectSum.of
+    to_direct_sum-single i m = Finsupp.to_dfinsupp-single i m
 
-pub mod MonoidAlgebra where
-  pub support-coeff-mul-single-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mulG : Mul G⦄
-      ⦃dG : DecidableEq G⦄ (x : MonoidAlgebra k G) (r : k) (a : G)
-      → (x * single a r).coeff.support ⊆ Finset.image (◌* a) x.coeff.support
-  support-coeff-mul-single-subset x r a = le_trans (support-coeff-mul-subset x _) (
-      rw coeff-single (
-        le_trans (mul-le-mul' (le_refl _) Finsupp.support-single-subset)
-          (rw Finset.image₂-singleton_right (le_refl _))))
+pub mod DirectSum where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄
+      ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ where
+    -- Interpret a homogeneous `DirectSum` as an `AddMonoidAlgebra`.
+    unfoldable pub to_add_monoid_algebra : (f : ⨁ λ (_ : ι). M) → AddMonoidAlgebra M ι
+    to_add_monoid_algebra f = record { coeff = DFinsupp.to_finsupp f }
+
+    pub to_add_monoid_algebra_of :
+        (i : ι) (m : M) → to_add_monoid_algebra (⟦ of (λ _. M) i ⟧ m) ≡ AddMonoidAlgebra.single i m
+    unfolding AddMonoidAlgebra.single DFinsupp.single_add_hom DFunLike.coe to_add_monoid_algebra of
+    to_add_monoid_algebra_of i m = AddMonoidAlgebra.ext (DFinsupp.to_finsupp-single i m)
 
 pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄
-      ⦃addG : Add G⦄ ⦃dG : DecidableEq G⦄ where
-    pub support-coeff-mul-single-subset : (x : AddMonoidAlgebra k G) (r : k) (a : G)
-        → (x * single a r).coeff.support ⊆ Finset.image (◌+ a) x.coeff.support
-    unfolding single
-    support-coeff-mul-single-subset x r a = le_trans (support-coeff-mul-subset x (single a r)) (
-        rw (← Finset.image₂-singleton_right {f = ◌+◌})
-          (add-le-add (le_refl _) Finsupp.support-single-subset))
+  pub to_direct_sum-to_add_monoid_algebra {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃sM : Semiring M⦄
+      ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f : AddMonoidAlgebra M ι)
+      → DirectSum.to_add_monoid_algebra (to_direct_sum f) ≡ f
+  unfolding to_direct_sum DirectSum.to_add_monoid_algebra
+  to_direct_sum-to_add_monoid_algebra f = search (Finsupp.to_dfinsupp-to_finsupp, ext)
 
-    pub support-coeff-single-mul-eq-image :
-        (f : AddMonoidAlgebra k G) {r : k} (hr : (y : k) → r * y ≡ 𝟘 ↔ y ≡ 𝟘) {x : G}
-        (lx : IsAddLeftRegular x)
-        → (single x r * f).coeff.support ≡ Finset.image (x +◌) f.coeff.support
-    unfolding single ◌≤ᵖ◌
-    support-coeff-single-mul-eq-image f {r} hr {x} lx =
-        subset_antisymm (support-coeff-single-mul-subset f r x) (enc sub)
+pub mod DirectSum where
+  pub to_add_monoid_algebra-to_direct_sum {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃sM : Semiring M⦄
+      ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f : ⨁ λ (_ : ι). M)
+      → AddMonoidAlgebra.to_direct_sum (to_add_monoid_algebra f) ≡ f
+  unfolding AddMonoidAlgebra.to_direct_sum to_add_monoid_algebra
+  to_add_monoid_algebra-to_direct_sum f = simp DFinsupp.to_finsupp-to_dfinsupp
+
+pub mod AddMonoidAlgebra where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    -- ### Lemmas about arithmetic operations
+
+    pub to_direct_sum-zero : ⦃sM : Semiring M⦄ → to_direct_sum {ι = ι} {M = M} 𝟘 ≡ 𝟘
+    unfolding to_direct_sum coeff_equiv
+    to_direct_sum-zero = Finsupp.to_dfinsupp-zero
+
+    pub to_direct_sum-add : ⦃sM : Semiring M⦄ (f g : AddMonoidAlgebra M ι)
+        → to_direct_sum (f + g) ≡ to_direct_sum f + to_direct_sum g
+    unfolding to_direct_sum coeff_equiv
+    to_direct_sum-add f g = simp Finsupp.to_dfinsupp-add
+
+    pub to_direct_sum-nat_cast : ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ (n : ℕ)
+        → to_direct_sum {ι = ι} {M = M} (ℕ↑ n) ≡ ℕ↑ n
+    unfolding to_direct_sum single DFinsupp.single_add_hom DFunLike.coe DirectSum.of
+    to_direct_sum-nat_cast n = Finsupp.to_dfinsupp-single 𝟘 (ℕ↑ n)
+
+    pub to_direct_sum-of_nat :
+        ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ (n : ℕ) ⦃altn : AtLeastTwo n⦄
+        → to_direct_sum (ℕ↑ n) ≡ ℕ↑ {R = ⨁ λ (_ : ι). M} n
+    unfolding to_direct_sum single DFinsupp.single_add_hom DFunLike.coe DirectSum.of
+    to_direct_sum-of_nat n = Finsupp.to_dfinsupp-single 𝟘 (ℕ↑ n)
+
+    pub to_direct_sum-sub : ⦃rM : Ring M⦄ (f g : AddMonoidAlgebra M ι)
+        → to_direct_sum (f - g) ≡ to_direct_sum f - to_direct_sum g
+    unfolding to_direct_sum coeff_equiv
+    to_direct_sum-sub f g = simp Finsupp.to_dfinsupp-sub
+
+    pub to_direct_sum-neg :
+        ⦃rM : Ring M⦄ (f : AddMonoidAlgebra M ι) → to_direct_sum (- f) ≡ - to_direct_sum f
+    unfolding to_direct_sum coeff_equiv
+    to_direct_sum-neg f = simp Finsupp.to_dfinsupp-neg
+
+    pub to_direct_sum-int_cast : ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃rM : Ring M⦄ (z : ℤ)
+        → to_direct_sum {ι = ι} {M = M} (ℤ↑ z) ≡ ℤ↑ z
+    unfolding to_direct_sum single DirectSum.of
+    to_direct_sum-int_cast z = rw DFinsupp.single_add_hom_apply (Finsupp.to_dfinsupp-single _ _)
+
+    pub to_direct_sum-one : ⦃dι : DecidableEq ι⦄ ⦃zeroι : Zero ι⦄ ⦃sM : Semiring M⦄
+        → to_direct_sum {ι = ι} {M = M} 𝟙 ≡ 𝟙
+    unfolding to_direct_sum single DFinsupp.single_add_hom DFunLike.coe DirectSum.of
+    to_direct_sum-one = Finsupp.to_dfinsupp-single 𝟘 𝟙
+
+    pub to_direct_sum-mul :
+        ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ (f g : AddMonoidAlgebra M ι)
+        → to_direct_sum (f * g) ≡ to_direct_sum f * to_direct_sum g
+    to_direct_sum-mul f g = unfold DFunLike.coe in hm f g
       where
-        I : Injective λ (z : G). x + z
-        I = lx
+        to_hom : AddMonoidAlgebra M ι →+ ⨁ λ (_ : ι). M
+        to_hom = record {
+          to_zero_hom = record { to_fun = to_direct_sum; map_zero'' = in_eq to_direct_sum-zero };
+          map_add'' = recode to_direct_sum-add;
+        }
 
-        cnd : (a m : G) → (x + m ≡ᵖ x + a) ≡ (m ≡ᵖ a)
-        cnd a m = propext (λ h. in_eq ((Injective.eq_iff I).0 (out_eq h)),
-            λ h. in_eq ((Injective.eq_iff I).1 (out_eq h)))
+        th : (x : AddMonoidAlgebra M ι) → ⟦ to_hom ⟧ x ≡ to_direct_sum x
+        th x = unfold DFunLike.coe in refl
 
-        hz : (a : G) → Finsupp.sum f.coeff (λ m₂ r₂. if x + m₂ ≡ᵖ a then 𝟘 * r₂ else 𝟘) ≡ 𝟘
-        hz a = simp (zero-mul {M₀ = k}, ite_self, Finsupp.sum-fun-zero) refl
+        one : (i : ι) (v : M)
+            → ⟦ to_hom ⟧ (⟦ single_add_hom {R = M} i ⟧ v) ≡ ⟦ DirectSum.of (λ _. M) i ⟧ v
+        one i v =
+            ap (λ z. ⟦ to_hom ⟧ z) (single_add_hom_apply i v) ∙ th _ ∙ to_direct_sum-single i v
 
-        cf : (a : G) → a ∈ f.coeff.support → ⟦ (single x r * f).coeff ⟧ (x + a) ≡ r * ⟦ f.coeff ⟧ a
-        cf a ha =
-            let e : Finsupp.sum (Finsupp.single x r)
-                  (λ m₁ r₁. Finsupp.sum f.coeff λ m₂ r₂. if m₁ + m₂ ≡ᵖ x + a then r₁ * r₂ else 𝟘)
-                ≡ Finsupp.sum f.coeff (λ m₂ r₂. if x + m₂ ≡ᵖ x + a then r * r₂ else 𝟘) =
-              Finsupp.sum-single_index (hz (x + a)) in
-            let e2 : Finsupp.sum f.coeff (λ m₂ r₂. if x + m₂ ≡ᵖ x + a then r * r₂ else 𝟘)
-                ≡ Finsupp.sum f.coeff (λ m₂ r₂. if m₂ ≡ᵖ a then r * r₂ else 𝟘) =
-              ap (Finsupp.sum f.coeff)
-                (fun_ext λ m. fun_ext λ v. ite_congr (cnd a m) (λ _. refl) λ _. refl) in
-            rw coeff-mul (
-              e
-              ∙ e2
-              ∙ Finsupp.sum-ite-eq' f.coeff a (λ _ v. r * v)
-              ∙ ite-eq_left_of_eq-true _ Zero.to_of_nat0.of_nat (propext (λ _. in_true, λ _. ha)))
+        key : (xi : ι) (xv : M) (yi : ι) (yv : M)
+            → ⟦ to_hom ⟧ (⟦ single_add_hom {R = M} xi ⟧ xv * ⟦ single_add_hom {R = M} yi ⟧ yv)
+              ≡ ⟦ to_hom ⟧ (⟦ single_add_hom {R = M} xi ⟧ xv)
+                * ⟦ to_hom ⟧ (⟦ single_add_hom {R = M} yi ⟧ yv)
+        key xi xv yi yv =
+            ap (λ z. ⟦ to_hom ⟧ z)
+              (ap₂ ◌*◌ (single_add_hom_apply xi xv) (single_add_hom_apply yi yv)
+                ∙ single-mul-single xi yi xv yv)
+            ∙ th _
+            ∙ to_direct_sum-single (xi + yi) (xv * yv)
+            ∙ sym (DirectSum.of_mul_of xv yv)
+            ∙ sym (ap₂ ◌*◌ (one xi xv) (one yi yv))
 
-        sub : (y : G)
-            → y ∈ Finset.image (λ x'. x + x') f.coeff.support
-            → y ∈ (single x r * f).coeff.support
-        sub y hy = obtain (Finset.mem-image.0 hy) λ a p. rw (← p.1) (
-            Finsupp.mem-support_iff.1
-              λ e. Finsupp.mem-support_iff.0 p.0 ((hr _).0 (sym (cf a p.0) ∙ e)))
+        hm : (x y : AddMonoidAlgebra M ι) → ⟦ to_hom ⟧ (x * y) ≡ ⟦ to_hom ⟧ x * ⟦ to_hom ⟧ y
+        hm = (AddMonoidHom.map-mul_iff to_hom).1 (
+            add_hom_ext' λ xi. AddMonoidHom.ext λ xv. add_hom_ext' λ yi. AddMonoidHom.ext λ yv.
+              unfold AddMonoidHom.comp_hom AddMonoidHom.comp_hom' AddMonoidHom.compl₂
+                AddMonoidHom.compr₂ AddMonoidHom.eval AddMonoidHom.flip AddMonoidHom.mul
+                AddMonoidHom.mul_left DFunLike.coe in
+              key xi xv yi yv)
 
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄
-      ⦃mulG : Mul G⦄ ⦃dG : DecidableEq G⦄ (f : MonoidAlgebra k G) {r : k} where
-    pub support-coeff-single-mul-eq-image :
-        (hr : (y : k) → r * y ≡ 𝟘 ↔ y ≡ 𝟘) {x : G} (lx : IsLeftRegular x)
-        → (single x r * f).coeff.support ≡ Finset.image (x *◌) f.coeff.support
-    unfolding single
-    support-coeff-single-mul-eq-image hr {x} lx =
-        subset_antisymm (support-coeff-single-mul-subset f r x) (
-          Finset.image-subset_iff.1 λ a ha.
-            Finsupp.mem-support_iff.1
-              λ e. Finsupp.mem-support_iff.0 ha ((hr _).0 (sym (step a ha) ∙ e)))
-      where
-        eqc : (a m : G) → (x * m ≡ᵖ x * a) ≡ (m ≡ᵖ a)
-        eqc a m =
-            propext
-              (λ h. in_eq (Injective.unfold lx _ _ (out_eq h)), λ h. in_eq (ap (x *◌) (out_eq h)))
+pub mod DirectSum where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ where
+    pub to_add_monoid_algebra-zero : ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄
+        → to_add_monoid_algebra {ι = ι} {M = M} 𝟘 ≡ 𝟘
+    unfolding AddMonoidAlgebra.coeff_equiv to_add_monoid_algebra
+    to_add_monoid_algebra-zero = ap AddMonoidAlgebra.of_coeff DFinsupp.to_finsupp-zero
 
-        inner : (a m : G) (s : k)
-            → (if x * m ≡ᵖ x * a then r * s else 𝟘) ≡ (if m ≡ᵖ a then r * s else 𝟘)
-        inner a m s = ite_congr (eqc a m) (λ _. refl) λ _. refl
+    pub to_add_monoid_algebra-add :
+        ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f g : ⨁ λ (_ : ι). M)
+        → to_add_monoid_algebra (f + g) ≡ to_add_monoid_algebra f + to_add_monoid_algebra g
+    unfolding AddMonoidAlgebra.coeff_equiv DFinsupp.to_finsupp DFinsupp.zip_with DFunLike.coe
+        to_add_monoid_algebra Finsupp.on_finset Finsupp.zip_with
+    to_add_monoid_algebra-add f g = AddMonoidAlgebra.ext (Finsupp.ext λ a. refl)
 
-        step :
-            (a : G) → a ∈ f.coeff.support → ⟦ (single x r * f).coeff ⟧ (x * a) ≡ r * ⟦ f.coeff ⟧ a
-        step a ha =
-            rw (coeff-mul {R = k} {M = G},
-                Finsupp.sum-single_index
-                  (simp (zero-mul {M₀ = k}, ite_self, Finsupp.sum-fun-zero) refl))
-              (ap (Finsupp.sum f.coeff) (fun_ext λ m. fun_ext (inner a m))
-                ∙ Finsupp.sum-ite-eq' f.coeff a (λ _ s. r * s)
-                ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. ha)))
+    pub to_add_monoid_algebra-nat_cast :
+        ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (n : ℕ)
+        → to_add_monoid_algebra {ι = ι} {M = M} (ℕ↑ n) ≡ ℕ↑ n
+    unfolding AddMonoidAlgebra.single DFinsupp.single_add_hom DFunLike.coe to_add_monoid_algebra of
+    to_add_monoid_algebra-nat_cast n = AddMonoidAlgebra.ext (DFinsupp.to_finsupp-single 𝟘 _)
 
-    pub support-coeff-mul-single-eq-image :
-        (hr : (y : k) → y * r ≡ 𝟘 ↔ y ≡ 𝟘) {x : G} (rx : IsRightRegular x)
-        → (f * single x r).coeff.support ≡ Finset.image (◌* x) f.coeff.support
-    unfolding single
-    support-coeff-mul-single-eq-image hr {x} rx =
-        subset_antisymm (support-coeff-mul-single-subset f r x) (
-          Finset.image-subset_iff.1 λ a ha.
-            Finsupp.mem-support_iff.1
-              λ e. Finsupp.mem-support_iff.0 ha ((hr _).0 (sym (step a ha) ∙ e)))
-      where
-        eqc : (a m : G) → (m * x ≡ᵖ a * x) ≡ (m ≡ᵖ a)
-        eqc a m =
-            propext
-              (λ h. in_eq (Injective.unfold rx _ _ (out_eq h)), λ h. in_eq (ap (◌* x) (out_eq h)))
+    pub to_add_monoid_algebra-of_nat :
+        ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (n : ℕ)
+        ⦃altn : AtLeastTwo n⦄
+        → to_add_monoid_algebra (ℕ↑ n) ≡ ℕ↑ {R = AddMonoidAlgebra M ι} n
+    to_add_monoid_algebra-of_nat n = to_add_monoid_algebra-nat_cast _
 
-        inner : (a m : G) (s : k)
-            → Finsupp.sum (Finsupp.single x r) (λ m₂ r₂. if m * m₂ ≡ᵖ a * x then s * r₂ else 𝟘)
-              ≡ (if m ≡ᵖ a then s * r else 𝟘)
-        inner a m s =
-            Finsupp.sum-single_index (rw (mul-zero s) (ite_self 𝟘))
-            ∙ ite_congr (eqc a m) (λ _. refl) λ _. refl
+    pub to_add_monoid_algebra-sub :
+        ⦃rM : Ring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f g : ⨁ λ (_ : ι). M)
+        → to_add_monoid_algebra (f - g) ≡ to_add_monoid_algebra f - to_add_monoid_algebra g
+    unfolding AddMonoidAlgebra.coeff_equiv to_add_monoid_algebra
+    to_add_monoid_algebra-sub f g = AddMonoidAlgebra.ext (DFinsupp.to_finsupp-sub f g)
 
-        step :
-            (a : G) → a ∈ f.coeff.support → ⟦ (f * single x r).coeff ⟧ (a * x) ≡ ⟦ f.coeff ⟧ a * r
-        step a ha = rw coeff-mul (
-            ap (Finsupp.sum f.coeff) (fun_ext λ m. fun_ext (inner a m))
-            ∙ Finsupp.sum-ite-eq' f.coeff a (λ _ s. s * r)
-            ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. ha)))
+    pub to_add_monoid_algebra-neg :
+        ⦃rM : Ring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f : ⨁ λ (_ : ι). M)
+        → to_add_monoid_algebra (- f) ≡ - to_add_monoid_algebra f
+    unfolding AddMonoidAlgebra.coeff_equiv to_add_monoid_algebra
+    to_add_monoid_algebra-neg f = AddMonoidAlgebra.ext (DFinsupp.to_finsupp-neg f)
 
-pub mod AddMonoidAlgebra where
-  pub support-coeff-mul-single-eq-image {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃addG : Add G⦄
-      ⦃dG : DecidableEq G⦄ (f : AddMonoidAlgebra k G) {r : k} (hr : (y : k) → y * r ≡ 𝟘 ↔ y ≡ 𝟘)
-      {x : G} (rx : IsAddRightRegular x)
-      → (f * single x r).coeff.support ≡ Finset.image (◌+ x) f.coeff.support
-  unfolding single ∀ᵖ ◌≤ᵖ◌
-  support-coeff-mul-single-eq-image {k} {G} f {r} hr {x} rx =
-      subset_antisymm (support-coeff-mul-single-subset f r x) (enc sub)
-    where
-      I : Injective λ z. z + x
-      I = rx
+    pub to_add_monoid_algebra-int_cast :
+        ⦃mι : AddMonoid ι⦄ ⦃rM : Ring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (z : ℤ)
+        → to_add_monoid_algebra {ι = ι} {M = M} (ℤ↑ z) ≡ ℤ↑ z
+    unfolding AddMonoidAlgebra.single DFinsupp.single DFinsupp.single_add_hom DFunLike.coe
+        to_add_monoid_algebra of
+    to_add_monoid_algebra-int_cast z = AddMonoidAlgebra.ext (DFinsupp.to_finsupp-single 𝟘 (ℤ↑ z))
 
-      cnd : (a m : G) → (m + x ≡ᵖ a + x) ≡ (m ≡ᵖ a)
-      cnd a m =
-          propext (λ h. in_eq ((Injective.eq_iff I).0 (out_eq h)),
-            λ h. in_eq (ap (λ z. z + x) (out_eq h)))
+    pub to_add_monoid_algebra-one :
+        ⦃zeroι : Zero ι⦄ ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄
+        → to_add_monoid_algebra {ι = ι} {M = M} 𝟙 ≡ 𝟙
+    unfolding AddMonoidAlgebra.single DFinsupp.single_add_hom DFunLike.coe to_add_monoid_algebra of
+    to_add_monoid_algebra-one =
+        AddMonoidAlgebra.ext (DFinsupp.to_finsupp-single 𝟘 (GradedMonoid.GOne-one {ι = ι}))
 
-      e1 : (a m₁ : G) (r₁ : k)
-          → Finsupp.sum (Finsupp.single x r) (λ m₂ r₂. if m₁ + m₂ ≡ᵖ a + x then r₁ * r₂ else 𝟘)
-            ≡ (if m₁ ≡ᵖ a then r₁ * r else 𝟘)
-      e1 a m₁ r₁ =
-          Finsupp.sum-single_index (rw (mul-zero r₁) (ite_self 𝟘))
-          ∙ ite_congr (cnd a m₁) (λ _. refl) λ _. refl
-
-      coef : (a : G) → a ∈ f.coeff.support → ⟦ (f * single x r).coeff ⟧ (a + x) ≡ ⟦ f.coeff ⟧ a * r
-      coef a ha =
-          coeff-mul f (single x r) (a + x)
-          ∙ ap (Finsupp.sum f.coeff) (fun_ext λ m₁. fun_ext (e1 a m₁))
-          ∙ Finsupp.sum-ite-eq' f.coeff a (λ _ v. v * r)
-          ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. ha))
-
-      sub : (y : G)
-          → y ∈ Finset.image (λ x'. x' + x) f.coeff.support
-          → y ∈ (f * single x r).coeff.support
-      sub y hy = obtain (Finset.mem-image.0 hy) λ a p. rw (← p.1) (
-          Finsupp.mem-support_iff.1
-            λ h0. Finsupp.mem-support_iff.0 p.0 ((hr (⟦ f.coeff ⟧ a)).0 (sym (coef a p.0) ∙ h0)))
-
-pub mod MonoidAlgebra where
-  pub support-coeff-mul-single {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mulG : Mul G⦄
-      ⦃rcmG : IsRightCancelMul G⦄ (f : MonoidAlgebra k G) (r : k) (hr : (y : k) → y * r ≡ 𝟘 ↔ y ≡ 𝟘)
-      (x : G)
-      → (f * single x r).coeff.support ≡ Finset.map (mul_right_embedding x) f.coeff.support
-  support-coeff-mul-single f r hr x =
-      rw
-        (support-coeff-mul-single-eq-image ⦃dG = λ a b. Classical.prop_decidable _⦄ f hr
-          (IsRightRegular.all x))
-        (Finset.ext λ a. simp (Finset.mem-image, Finset.mem-map, mul_right_embedding_apply) Iff.rfl)
+    pub to_add_monoid_algebra-mul :
+        ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄
+        (f g : ⨁ λ (_ : ι). M)
+        → to_add_monoid_algebra (f * g) ≡ to_add_monoid_algebra f * to_add_monoid_algebra g
+    unfolding Injectiveᵖ
+    to_add_monoid_algebra-mul f g = out_eq (
+        LeftInverse.injective {g = to_add_monoid_algebra}
+          (in_all λ x. in_eq (AddMonoidAlgebra.to_direct_sum-to_add_monoid_algebra x))
+        ⬝ _
+        ⬝ _
+        ⬝ in_eq (
+            rw (to_add_monoid_algebra-to_direct_sum,
+              AddMonoidAlgebra.to_direct_sum-mul (to_add_monoid_algebra f)
+                (to_add_monoid_algebra g),
+              to_add_monoid_algebra-to_direct_sum, to_add_monoid_algebra-to_direct_sum)))
 
 pub mod AddMonoidAlgebra where
-  pub support-coeff-mul-single {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃addG : Add G⦄
-      ⦃rcaG : IsRightCancelAdd G⦄ (f : AddMonoidAlgebra k G) (r : k)
-      (hr : (y : k) → y * r ≡ 𝟘 ↔ y ≡ 𝟘) (x : G)
-      → (f * single x r).coeff.support ≡ Finset.map (add_right_embedding x) f.coeff.support
-  support-coeff-mul-single f r hr x =
-      rw
-        (support-coeff-mul-single-eq-image ⦃dG = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ f hr
-          (IsAddRightRegular.all x))
-        (Finset.ext λ a. simp (Finset.mem-image, Finset.mem-map, add_right_embedding_apply) Iff.rfl)
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄
+      ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ where
+    -- ### Bundled `Equiv`s
 
-pub mod MonoidAlgebra where
-  pub support-coeff-single-mul {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mulG : Mul G⦄
-      ⦃lcmG : IsLeftCancelMul G⦄ (f : MonoidAlgebra k G) (r : k) (hr : (y : k) → r * y ≡ 𝟘 ↔ y ≡ 𝟘)
-      (x : G)
-      → (single x r * f).coeff.support ≡ Finset.map (mul_left_embedding x) f.coeff.support
-  support-coeff-single-mul f r hr x =
-      rw
-        (support-coeff-single-mul-eq-image ⦃dG = λ a b. Classical.prop_decidable _⦄ f hr
-          (IsLeftRegular.all x))
-        (Finset.ext λ a. simp (Finset.mem-image, Finset.mem-map, mul_left_embedding_apply) Iff.rfl)
+    pub Equiv-DirectSum-left_inv :
+        LeftInverse (DirectSum.to_add_monoid_algebra {ι = ι} {M = M}) to_direct_sum
+    unfolding to_direct_sum DFinsupp.to_finsupp DFunLike.coe DirectSum.to_add_monoid_algebra
+        Finsupp.to_dfinsupp
+    Equiv-DirectSum-left_inv = in_all λ _. in_eq (ext (Finsupp.ext λ _. refl))
 
-pub mod AddMonoidAlgebra where
-  pub support-coeff-single-mul {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃addG : Add G⦄
-      ⦃lcaG : IsLeftCancelAdd G⦄ (f : AddMonoidAlgebra k G) (r : k)
-      (hr : (y : k) → r * y ≡ 𝟘 ↔ y ≡ 𝟘) (x : G)
-      → (single x r * f).coeff.support ≡ Finset.map (add_left_embedding x) f.coeff.support
-  support-coeff-single-mul f r hr x =
-      rw
-        (support-coeff-single-mul-eq-image ⦃dG = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ f hr
-          (IsAddLeftRegular.all x))
-        (Finset.ext λ a. simp (Finset.mem-image, Finset.mem-map, add_left_embedding_apply) Iff.rfl)
+    pub Equiv-DirectSum-right_inv :
+        RightInverse (DirectSum.to_add_monoid_algebra {ι = ι} {M = M}) to_direct_sum
+    unfolding to_direct_sum DFinsupp.to_finsupp DFunLike.coe DirectSum.to_add_monoid_algebra
+        Finsupp.to_dfinsupp
+    Equiv-DirectSum-right_inv = in_all λ _. in_eq (DirectSum.ext λ _. refl)
 
-pub mod MonoidAlgebra where
-  pub support-coeff-one-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃oneG : One G⦄
-      → (𝟙 {α = MonoidAlgebra k G}).coeff.support ⊆ 𝟙
-  unfolding Finsupp.single single
-  support-coeff-one-subset = Finsupp.support-single-subset
+    -- `to_direct_sum` and `DirectSum.to_add_monoid_algebra` together form an
+    -- equiv.
+    unfoldable pub Equiv-DirectSum : AddMonoidAlgebra M ι ≃ ⨁ λ (_ : ι). M
+    Equiv-DirectSum =
+        Equiv.mk to_direct_sum DirectSum.to_add_monoid_algebra Equiv-DirectSum-left_inv
+          Equiv-DirectSum-right_inv
 
-pub mod AddMonoidAlgebra where
-  pub support-coeff-one-subset {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃zeroG : Zero G⦄
-      → (𝟙 {α = AddMonoidAlgebra k G}).coeff.support ⊆ 𝟘
-  unfolding single Finsupp.single
-  support-coeff-one-subset = Finsupp.support-single-subset
+    pub Equiv-DirectSum_symm_apply :
+        ⟦ Equiv.symm Equiv-DirectSum ⟧ ≡ DirectSum.to_add_monoid_algebra
+    unfolding Equiv-DirectSum DFunLike.coe DirectSum.to_add_monoid_algebra
+    Equiv-DirectSum_symm_apply = refl
 
-pub mod MonoidAlgebra where
-  pub support-coeff-one {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃oneG : One G⦄
-      ⦃h : NeZero {R = k} 𝟙⦄
-      → (𝟙 {α = MonoidAlgebra k G}).coeff.support ≡ 𝟙
-  unfolding Finsupp.single single
-  support-coeff-one = Finsupp.support-single 𝟙 one-ne-zero
+    pub Equiv-DirectSum_apply : ⟦ Equiv-DirectSum ⟧ ≡ to_direct_sum
+    unfolding Equiv-DirectSum to_direct_sum DFunLike.coe Finsupp.to_dfinsupp
+    Equiv-DirectSum_apply = refl
+
+    -- The additive version of `Equiv-DirectSum`.
+    unfoldable pub AddEquiv-DirectSum : AddMonoidAlgebra M ι ≃+ ⨁ λ (_ : ι). M
+    unfolding Equiv-DirectSum
+    AddEquiv-DirectSum = record {
+      to_equiv = Equiv-DirectSum;
+      map_add'' = recode (to_direct_sum-add {ι = ι} {M = M});
+    }
+
+    pub AddEquiv-DirectSum_apply_to_fun :
+        (f : AddMonoidAlgebra M ι) → ⟦ ⟦ AddEquiv-DirectSum ⟧ f ⟧ ≡ ⟦ f.coeff ⟧
+    unfolding AddEquiv-DirectSum to_direct_sum DFunLike.coe Finsupp.to_dfinsupp
+    AddEquiv-DirectSum_apply_to_fun f = refl
+
+pub coeff-AddMonoidAlgebra-AddEquiv-DirectSum_symm_apply_apply {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃sM : Semiring M⦄
+    ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f : ⨁ λ (_ : ι). M)
+    → ⟦ (⟦ AddEquiv.symm (AddMonoidAlgebra.AddEquiv-DirectSum {ι = ι} {M = M}) ⟧ f).coeff ⟧ ≡ ⟦ f ⟧
+unfolding AddEquiv.symm AddMonoidAlgebra.AddEquiv-DirectSum DFinsupp.to_finsupp DFunLike.coe
+    DirectSum.to_add_monoid_algebra
+coeff-AddMonoidAlgebra-AddEquiv-DirectSum_symm_apply_apply f = refl
 
 pub mod AddMonoidAlgebra where
-  pub support-coeff-one {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃zeroG : Zero G⦄
-      ⦃h : NeZero {R = k} 𝟙⦄
-      → (𝟙 {α = AddMonoidAlgebra k G}).coeff.support ≡ 𝟘
-  unfolding single Finsupp.single
-  support-coeff-one = Finsupp.support-single 𝟘 one-ne-zero
+  unfoldable abbrev pub AddEquiv-DirectSum_apply_support'-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {a : DecidableEq α₁}
+      ⦃sα₂ : Semiring α₂⦄ {inst : (m : α₂) → Decidable (m ≢ᵖ 𝟘)} {b : AddMonoidAlgebra α₂ α₁}
+      (x : Trunc (
+        Subtype λ (s : Multiset α₁).
+          ∀ᵖ λ (i : α₁). i ∈ᵖ s ∨ᵖ (⟦ AddEquiv-DirectSum ⦃dι = a⦄ ⦃inst = inst⦄ ⟧ b).to_fun i ≡ᵖ 𝟘))
+      → Trunc (Subtype λ (s : Multiset α₁). ∀ᵖ λ (i : α₁). i ∈ᵖ s ∨ᵖ ⟦ b.coeff ⟧ i ≡ᵖ 𝟘)
+  unfolding AddEquiv-DirectSum Equiv-DirectSum to_direct_sum DFunLike.coe Finsupp.to_dfinsupp
+  AddEquiv-DirectSum_apply_support'-cast x = x
 
-pub mod MonoidAlgebra where
-  -- An element of k[G] is in the subalgebra generated by its support.
-  pub mem-span-support-coeff {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄
-      ⦃moG : MulOneClass G⦄ (f : MonoidAlgebra k G)
-      → f ∈ Submodule.span k (⟦ of k G ⟧ '' ⟦ f.coeff.support ⟧)
-  unfolding DFunLike.coe of
-  mem-span-support-coeff {k} {G} f =
-      let e : ⟦ of k G ⟧ '' ⟦ f.coeff.support ⟧ ≡ (λ m. single m 𝟙) '' ⟦ f.coeff.support ⟧ =
-        Set.image_congr λ a _. of_magma_apply k G a in
-      rw (e, ← supported-eq-span-single k) (mem-supported.1 (Std.le_refl ⟦ f.coeff.support ⟧))
+  pub AddEquiv-DirectSum_apply_support' {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃sM : Semiring M⦄
+      ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f : AddMonoidAlgebra M ι)
+      → AddEquiv-DirectSum_apply_support'-cast {a = dι} {b = f}
+          (⟦ AddEquiv-DirectSum {ι = ι} {M = M} ⟧ f).support'
+        ≡ Trunc.mk (f.coeff.support.val,
+            unfold Set SetLike.coe ◌∈ᵖ◌ in
+              in_all λ i. enc (
+                Or.imp_left
+                  (Finsupp.mem-support_iff {f = f.coeff} {a = i}).1
+                  (Or.symm (∨_em (⟦ f.coeff ⟧ i ≡ 𝟘)))))
+  unfolding AddEquiv-DirectSum_apply_support'-cast Trunc.mk
+  AddEquiv-DirectSum_apply_support' f = refl
+
+pub coeff-AddMonoidAlgebra-AddEquiv-DirectSum_symm_apply_support {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃sM : Semiring M⦄
+    ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ (f : ⨁ λ (_ : ι). M)
+    → (⟦ AddEquiv.symm (AddMonoidAlgebra.AddEquiv-DirectSum {ι = ι} {M = M}) ⟧ f).coeff.support
+      ≡ DFinsupp.support f
+unfolding AddEquiv.symm AddMonoidAlgebra.AddEquiv-DirectSum DFinsupp.support DFinsupp.to_finsupp
+    DFunLike.coe DirectSum.to_add_monoid_algebra Trunc.lift
+coeff-AddMonoidAlgebra-AddEquiv-DirectSum_symm_apply_support f = refl
 
 pub mod AddMonoidAlgebra where
-  -- An element of k[G] is in the submodule generated by its support.
-  pub mem-span-support-coeff {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄
-      (f : AddMonoidAlgebra k G)
-      → f ∈ Submodule.span k (of' k G '' ⟦ f.coeff.support ⟧)
-  unfolding of'
-  mem-span-support-coeff {k} f =
-      rw (← supported-eq-span-single k ⟦ f.coeff.support ⟧) (mem-supported.1 (Std.le_refl _))
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄
+        ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄ where
+      -- The ring version of `Equiv-DirectSum`.
+      unfoldable pub RingEquiv-DirectSum : AddMonoidAlgebra M ι ≃+* ⨁ λ (_ : ι). M
+      unfolding AddEquiv-DirectSum Equiv-DirectSum
+      RingEquiv-DirectSum = record {
+        to_equiv =
+            Equiv.mk to_direct_sum DirectSum.to_add_monoid_algebra
+              (equiv_left AddEquiv-DirectSum.to_equiv) (equiv_right AddEquiv-DirectSum.to_equiv);
+        map_mul'' = λ x y. in_eq (to_direct_sum-mul x y);
+        map_add'' = AddEquiv-DirectSum.map_add'';
+      }
+
+      pub RingEquiv-DirectSum_symm_apply :
+          ⟦ RingEquiv.symm RingEquiv-DirectSum ⟧ ≡ DirectSum.to_add_monoid_algebra
+      unfolding RingEquiv-DirectSum DFunLike.coe MulEquiv.symm RingEquiv.symm
+      RingEquiv-DirectSum_symm_apply = refl
+
+      pub RingEquiv-DirectSum_apply : ⟦ RingEquiv-DirectSum ⟧ ≡ to_direct_sum
+      unfolding RingEquiv-DirectSum to_direct_sum DFunLike.coe Finsupp.to_dfinsupp
+      RingEquiv-DirectSum_apply = refl
+
+    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃dι : DecidableEq ι⦄
+        ⦃mι : AddMonoid ι⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
+        ⦃inst : (m : A) → Decidable (m ≢ᵖ 𝟘)⦄ where
+      -- The algebra version of `Equiv-DirectSum`.
+      unfoldable pub AlgEquiv-DirectSum : AddMonoidAlgebra A ι ≃ₐ⟨ R ⟩ ⨁ λ (_ : ι). A
+      unfolding RingEquiv-DirectSum single_add_hom single_zero_ring_hom DFunLike.coe
+      AlgEquiv-DirectSum =
+          let e = RingEquiv-DirectSum in
+          record {
+            to_equiv = e.to_equiv;
+            map_mul'' = e.map_mul'';
+            map_add'' = e.map_add'';
+            commutes'' = in_all λ x. in_eq (to_direct_sum-single 𝟘 (⟦ algebra_map R A ⟧ x));
+          }
+
+      pub AlgEquiv-DirectSum_apply : ⟦ AlgEquiv-DirectSum ⟧ ≡ to_direct_sum
+      unfolding AlgEquiv-DirectSum to_direct_sum DFunLike.coe Finsupp.to_dfinsupp
+      AlgEquiv-DirectSum_apply = refl
+
+      pub AlgEquiv-DirectSum_symm_apply :
+          ⟦ AlgEquiv.symm AlgEquiv-DirectSum ⟧ ≡ DirectSum.to_add_monoid_algebra
+      unfolding AlgEquiv-DirectSum AlgEquiv.symm DFunLike.coe MulEquiv.symm RingEquiv.symm
+      AlgEquiv-DirectSum_symm_apply = refl
+
+    pub to_direct_sum-pow {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄
+        (f : AddMonoidAlgebra M ι) (n : ℕ)
+        → to_direct_sum (f ^ n) ≡ to_direct_sum f ^ n
+    unfolding RingEquiv-DirectSum DFunLike.coe
+    to_direct_sum-pow {M} f n =
+        map-pow (RingEquiv-DirectSum {M = M} ⦃inst = λ m. Not.decidable ⦃dp = classical⦄⦄) f n
+
+pub mod DirectSum where
+  pub to_add_monoid_algebra-pow {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄
+      ⦃mι : AddMonoid ι⦄ ⦃sM : Semiring M⦄ ⦃inst : (m : M) → Decidable (m ≢ᵖ 𝟘)⦄
+      (f : ⨁ λ (_ : ι). M) (n : ℕ)
+      → to_add_monoid_algebra (f ^ n) ≡ to_add_monoid_algebra f ^ n
+  unfolding AddMonoidAlgebra.RingEquiv-DirectSum DFunLike.coe MulEquiv.symm RingEquiv.symm
+  to_add_monoid_algebra-pow {ι} {M} f n =
+      map-pow (RingEquiv.symm (AddMonoidAlgebra.RingEquiv-DirectSum {ι = ι} {M = M})) f n
 
 -- ── rulesets
-pub ruleset simps = (MonoidAlgebra.support-coeff-one, AddMonoidAlgebra.support-coeff-one)
+pub ruleset simps = (AddMonoidAlgebra.to_direct_sum-add,
+    AddMonoidAlgebra.AddEquiv-DirectSum_apply_to_fun, AddMonoidAlgebra.to_direct_sum-zero,
+    AddMonoidAlgebra.to_direct_sum-single, AddMonoidAlgebra.to_direct_sum-mul,
+    AddMonoidAlgebra.to_direct_sum-of_nat, DirectSum.to_add_monoid_algebra-pow,
+    AddMonoidAlgebra.to_direct_sum-neg, AddMonoidAlgebra.Equiv-DirectSum_symm_apply,
+    AddMonoidAlgebra.to_direct_sum-sub, DirectSum.to_add_monoid_algebra-sub,
+    AddMonoidAlgebra.AlgEquiv-DirectSum_apply, AddMonoidAlgebra.Equiv-DirectSum_apply,
+    coeff-AddMonoidAlgebra-AddEquiv-DirectSum_symm_apply_apply,
+    AddMonoidAlgebra.AlgEquiv-DirectSum_symm_apply, AddMonoidAlgebra.RingEquiv-DirectSum_symm_apply,
+    DirectSum.to_add_monoid_algebra_of, AddMonoidAlgebra.to_direct_sum-int_cast,
+    AddMonoidAlgebra.to_direct_sum-to_add_monoid_algebra,
+    DirectSum.to_add_monoid_algebra-to_direct_sum, DirectSum.to_add_monoid_algebra-mul,
+    DirectSum.to_add_monoid_algebra-add, DirectSum.to_add_monoid_algebra-nat_cast,
+    DirectSum.to_add_monoid_algebra-of_nat, AddMonoidAlgebra.RingEquiv-DirectSum_apply,
+    AddMonoidAlgebra.to_direct_sum-pow, AddMonoidAlgebra.AddEquiv-DirectSum_apply_support',
+    DirectSum.to_add_monoid_algebra-int_cast,
+    coeff-AddMonoidAlgebra-AddEquiv-DirectSum_symm_apply_support,
+    DirectSum.to_add_monoid_algebra-zero, DirectSum.to_add_monoid_algebra-neg,
+    AddMonoidAlgebra.to_direct_sum-one, AddMonoidAlgebra.to_direct_sum-nat_cast,
+    DirectSum.to_add_monoid_algebra-one)

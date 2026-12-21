@@ -1,14 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A recursion on the second of two fields: the calls are compared with the label's columns.
--- FAULTS: mL
+-- N1 with a cofibration among the arguments.
+-- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : L → ℕ
-f nl = zero
-f (cn a l) = suc (f l)
+abbrev f : (φ : 𝔽) → P → ℕ
+f φ (mk a b) = a
 
-ok : Id ℕ (f (cn zero (cn zero nl))) n2
+ok : Id ℕ (f (0 = 0) (mk zero n1)) zero
 ok = refl

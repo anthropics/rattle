@@ -1,14 +1,15 @@
--- expect: reject [ExtBoundaryScope] bad
+-- expect: reject [BoundaryMismatch] f
+-- message: where `j = 0 ∧ i = 0` this face is `ℕ`, but the earlier face on `i = 0` is `ℕ → ℕ` there — an extension type's faces must agree where they overlap
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A face whose formula can never hold — here i = 0 ∧ i = 1, likewise the constant 0 = 1 — is dead
--- by construction (faces mention only the bound dimensions, so no context revives it): its body
--- would never be checked, and the type would be a second spelling of the cube with that face
--- dropped (docs/kernel/extension-types.md §4 item 8 on why those must not differ). The kernel
--- refuses it at formation (core fixture reject/cubical/ExtDeadFace); the elaborator says so at
--- the formula. A cube with no faces is written `[ ]` (`fine`).
-abbrev fine : (A : Type 0) → Type 0
-fine A = (i : 𝕀) → A [ ]
+-- An extension type into a universe whose faces disagree makes any `T` of that type a cast, with no element ever built:
+-- the body is elaborated under `T` before the kernel has seen the signature.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-abbrev bad : (A : Type 0) (a : A) → Type 0
-bad A a = (i : 𝕀) → A [ i = 0 ∧ i = 1 ↦ a ]
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev f : ((i j : 𝕀) → (Type 0) [ i = 0 ↦ (ℕ → ℕ) | j = 0 ↦ ℕ ]) → ℕ
+f T = let z : (i : 𝕀) → T i 0 = (λ i. suc zero) in let b : ℕ → ℕ = z 0 in let p : Path ℕ (b zero) zero = (λ k. zero) in zero

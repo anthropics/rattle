@@ -1,316 +1,230 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A function *exposes* a callee by taking a pointer to it, by making a `dyn` that has it as a method,
-//! or by naming a static that holds either.
-//!
-//! It may buy a copy of that callee, which changes no other code. The copy is *declared*, and goes
-//! behind the callee's descriptor before `main`.
+//! The terms that may lead to exposed callees.
 
-ghost { from Rattle.specializer.specs.Internal.Core use core_of };
-ghost { from Rattle.specializer.specs.Internal.Graph use Goes };
-ghost {
-  from Rattle.specializer.specs.Internal.Ids use
-    AreBelow, IsAtHome, IsNeed, IsQuestion, Knows, WantsExplored
-};
-ghost { from Rattle.specializer.specs.Internal.Ready use AreBought, ServesOpen };
-ghost { from Rattle.specializer.specs.Internal.Results use Adjusts, Becomes };
-ghost { from Rattle.specializer.specs.Lending use LendsMore };
-ghost { from Rattle.specializer.specs.Valid.Lender use IsValidLender };
+ghost { from Rattle.specializer.specs.Inside use IsSmall };
+ghost { from Rattle.specializer.specs.Internal.Homes use HasSmallLeaf, IsLegible, IsListed };
+ghost { from Rattle.specializer.specs.Internal.Ids use AreBelow, AreQuestions, IsHead, IsQuestion };
+ghost { from Rattle.specializer.specs.Internal.Results use CanAsk, IsInstance, MentionsTerms };
+ghost { from Rattle.specializer.specs.Internal.Tables use instruction_of };
+ghost { from Rattle.specializer.types use code-Op as Kind };
 ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleSpecializer.Code use slice };
 
-mod questions;
-mod shopper;
-mod statics;
-
-use crate::finish::guards;
-use crate::graph::reads::Use;
-use crate::graph::{Graph, RecordId};
+use crate::code::{Code, Instruction, Op, Store};
 use crate::lender::Lender;
-use crate::terms::{closed, own};
-use crate::{Specializer, graph};
+use crate::pack::homes::{leaf_of, show_sizes};
+use crate::policy::exposed::statics::Statics;
+use crate::terms::{Node, TermId, Terms};
 use base::ItemId;
-use mir::Generics;
-use questions::Origin;
-pub(crate) use questions::{Head, Members, Question};
-use shopper::Need;
-pub(crate) use shopper::Shopper;
+use mir::{Function, FunctionRef, Rvalue, Statement, Ty};
 
-/// A copy that is to be declared.
-#[derive(Clone, Copy)]
-pub struct Exposed {
-    pub id: ItemId,
-    pub(crate) record: RecordId,
-}
-
-/// A shopper between trips.
+/// A term whose value is a callee or a witness. Its arguments may be open.
 #[derive(Drop)]
-pub(crate) struct Home {
-    shopper: Shopper,
-    ghost is_idle: { IsAtHome shopper },
+pub(crate) struct Question {
+    pub(crate) head: Head,
+    pub(crate) arguments: Vec<TermId>,
+    pub(crate) origin: Origin,
 }
 
-impl Home {
-    #[never_panics]
-    pub(crate) fn new() -> Self {
-        Home {
-            shopper: Shopper::new(),
-        }
-    }
-
-    #[never_panics]
-    pub(crate) fn add_wanted(&self, out: &mut Vec<Use>, by_statics: &mut Vec<Use>) {
-        out.extend_from_slice(&self.shopper.wanted.by_code);
-        by_statics.extend_from_slice(&self.shopper.wanted.by_statics);
-    }
+#[derive(Clone, Copy)]
+pub(crate) enum Head {
+    Witness(TermId),
+    Function(ItemId),
+    Method(u32),
+    Part(u32),
+    /// What it points to raises the questions.
+    Static(ItemId),
 }
 
-/// For each function that has spent its fuel since the last time.
-#[never_panics]
-pub(crate) fn buy<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    home: &mut Home,
-    bought: &mut Vec<Exposed>,
-)
-where
-    l >= 1,
-    logic l
-    requires serves { ServesOpen lender.old (core_of s.old) }
-    requires bought { AreBought (core_of s.old) bought.old }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-    ensures bought { AreBought (core_of s.new) bought.new }
-{
-    if !s.graph.policy.buys_exposed {
-        return;
-    }
-    while let Some(buyer) = take_buyer(&mut s.graph) {
-        try_reached(s, lender, buyer);
-        home.shopper.start_trip(&s.b, &s.graph, lender, buyer);
-        finish_trip(s, lender, &mut home.shopper, bought);
-    }
+#[derive(Clone, Copy)]
+pub(crate) struct Origin {
+    /// The instance whose code raises the question.
+    pub(crate) instance: TermId,
+    /// How many exposed callees lie between the buyer and that instance.
+    pub(crate) generation: u32,
+    /// For a member of a witness, how deep the arguments of the witnesses that it leads to may nest.
+    pub(crate) deepest: Option<u16>,
+    pub(crate) is_last_try: bool,
 }
 
-/// Tries the guards of the copies that it calls, so that it buys nothing for code that is dropped.
-#[never_panics]
-fn try_reached<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    buyer: RecordId,
-)
-where
-    l >= 1,
-    logic l
-    requires { (buyer < length s.old.graph.records) × ServesOpen lender.old (core_of s.old) }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures more { length s.old.graph.records ≤ length s.new.graph.records }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-{
-    let mut pending = vec![buyer];
-    while let Some(id) = pending.pop() {
-        guards::try_alone(s, lender, id);
-        add_uncombed(&mut s.graph, id, &mut pending);
-    }
+/// What a witness has, and how deep its arguments nest.
+#[derive(Clone, Copy)]
+pub(crate) struct Members {
+    pub(crate) parts: u32,
+    pub(crate) methods: u32,
+    pub(crate) depth: u16,
 }
 
 #[never_panics]
-fn add_uncombed<level l>(g: &mut Graph<'_>, id: RecordId, pending: &mut Vec<RecordId>)
-where
-    l >= 1,
-    logic l
-    requires is_record { id < length g.old.records }
-    requires pending { AreBelow pending.old (length g.old.records) }
-    ensures adjusts { Adjusts g.old g.new }
-    ensures records { g.new.records ≡ g.old.records }
-    ensures pending { AreBelow pending.new (length g.new.records) }
-{
-    let plan = g.plan(id);
-    for index in plan.edges.start..g.edges.end_of(plan.edges) {
-        let target = g.edge(index).target;
-        if !plan.drops(index) && guards::comb(g, target) {
-            pending.push(target);
-        }
-    }
-}
-
-#[never_panics]
-fn explore<'s, level l>(s: &mut Specializer<'s>, lender: &mut Lender<'_, 's, '_>, id: RecordId)
-where
-    l >= 1,
-    logic l
-    requires { (id < length s.old.graph.records) × ServesOpen lender.old (core_of s.old) }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures more { length s.old.graph.records ≤ length s.new.graph.records }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-{
-    graph::explore(s, lender, id);
-    guards::try_alone(s, lender, id);
-}
-
-#[never_panics]
-pub(crate) fn add_buyer(g: &mut Graph<'_>, id: RecordId)
-    requires { id < length g.old.records }
-    ensures same { Becomes g.old g.new λ it. it }
-    ensures records { g.new.records ≡ g.old.records }
-{
-    g.buyers.push(id);
-}
-
-#[never_panics]
-fn take_buyer(g: &mut Graph<'_>) -> Option<RecordId>
-    ensures same { Becomes g.old g.new λ it. it }
-    ensures is_record { IfSome result λ it. it < length g.new.records }
-{
-    g.buyers.pop()
-}
-
-#[never_panics]
-fn finish_trip<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    shopper: &mut Shopper,
-    bought: &mut Vec<Exposed>,
-)
-where
-    l >= 1,
-    logic l
-    requires serves { ServesOpen lender.old (core_of s.old) }
-    requires knows { Knows shopper.old (length s.old.graph.records) (length s.old.b.terms.nodes) }
-    requires wants { WantsExplored shopper.old.basket s.old.graph.records }
-    requires bought { AreBought (core_of s.old) bought.old }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-    ensures bought { AreBought (core_of s.new) bought.new }
-    ensures home { IsAtHome shopper.new }
-{
-    while let Some(need) = shopper.next_need(&s.b, &s.graph, lender, bought) {
-        meet(s, lender, shopper, &need);
-    }
-}
-
-#[never_panics]
-fn meet<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    shopper: &mut Shopper,
-    need: &Need,
-)
-where
-    l >= 1,
-    logic l
-    requires serves { ServesOpen lender.old (core_of s.old) }
-    requires knows { Knows shopper.old (length s.old.graph.records) (length s.old.b.terms.nodes) }
-    requires wants { WantsExplored shopper.old.basket s.old.graph.records }
-    requires need { IsNeed (length s.old.graph.records) (length s.old.b.terms.nodes) need.now }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-    ensures knows { Knows shopper.new (length s.new.graph.records) (length s.new.b.terms.nodes) }
-    ensures wants { WantsExplored shopper.new.basket s.new.graph.records }
-{
-    match need {
-        Need::Callees(id) => explore(s, lender, *id),
-        Need::Answer(question) => match question.head {
-            Head::Static(id) => open(s, lender, shopper, id, question.origin),
-            _ => ask(s, lender, shopper, question),
-        },
-    }
-}
-
-/// Asks about what the static points to, with an allowance of the static's own.
-#[never_panics]
-fn open<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    shopper: &mut Shopper,
-    id: ItemId,
+pub(super) fn raised_by(
+    store: &Store<'_>,
+    code: &Code,
     origin: Origin,
-)
-where
-    l >= 1,
-    logic l
-    requires serves { ServesOpen lender.old (core_of s.old) }
-    requires knows { Knows shopper.old (length s.old.graph.records) (length s.old.b.terms.nodes) }
-    requires wants { WantsExplored shopper.old.basket s.old.graph.records }
-    requires origin { origin.instance < length s.old.b.terms.nodes }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-    ensures knows { Knows shopper.new (length s.new.graph.records) (length s.new.b.terms.nodes) }
-    ensures wants { WantsExplored shopper.new.basket s.new.graph.records }
+    statics: &mut Statics,
+    lender: &Lender<'_, '_, '_>,
+) -> Vec<Question>
+    requires { IsSmall store.now → IsLegible store.now code.now }
+    ensures {
+        (terms : ℕ)
+        → CanAsk store.now code.now terms × (origin.instance < terms)
+        → AreQuestions result terms
+    }
 {
-    let Some(it) = statics::static_of(lender, id) else {
-        return;
+    show_sizes(store);
+    let mut questions = Vec::new();
+    for position in 0..code.instructions.len {
+        if let Some(question) = question_at(store, code, position, origin)
+            && statics.is_worth_asking(lender, question.head)
+        {
+            questions.push(question);
+        }
+    }
+    questions
+}
+
+#[inline]
+#[never_panics]
+fn question_at(store: &Store<'_>, code: &Code, position: u32, origin: Origin) -> Option<Question>
+    requires { IsLegible store.now code.now × (position < code.now.instructions.len) }
+    ensures {
+        (terms : ℕ)
+        → CanAsk store.now code.now terms × (origin.instance < terms)
+        → IfSome result (IsQuestion terms)
+    }
+{
+    let row = store.instructions.later(code.instructions.start, position);
+    if matches!(row.op, Op::Other) & (row.b == 0) {
+        question_of(store, row, origin)
+    } else {
+        None
+    }
+}
+
+/// The row has no operands, so its list is all terms.
+#[never_panics]
+fn question_of(store: &Store<'_>, row: Instruction, origin: Origin) -> Option<Question>
+    requires { HasSmallLeaf store.now row × (row.op ≡ Kind.Other) × (row.b ≡ 0) }
+    ensures {
+        (terms : ℕ)
+        → MentionsTerms store.now terms (instruction_of row) × (origin.instance < terms)
+        → IfSome result (IsQuestion terms)
+    }
+{
+    let other = leaf_of(store, row);
+    let arguments = terms_from(store, row.a, other.term_count);
+    let Some(statement) = other.statement.clone().next() else {
+        unreachable!()
     };
-    let generics = Generics {
-        parameter_count: 0,
-        terms: it.terms,
-    };
-    let first_item = s.b.terms.items.len();
-    own::read(&mut s.b.terms, &generics);
-    lender.lend_items(&mut s.b.terms, first_item);
-    let questions = statics::raised_by(&s.b.terms, &it.initial, origin);
-    shopper.add_funds(s.graph.policy.allowance(statics::price_of(&questions)));
-    shopper.ask_all(lender, questions);
+    let head = head_of(&statement, &arguments)?;
+    Some(Question {
+        head,
+        arguments,
+        origin,
+    })
 }
 
 #[never_panics]
-fn ask<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    shopper: &mut Shopper,
+fn head_of(statement: &Statement<'_>, arguments: &[TermId]) -> Option<Head>
+    ensures { (terms : ℕ) → AreBelow arguments.now terms → IfSome result (IsHead terms) }
+{
+    let Statement::Assign(_, rvalue) = statement else {
+        return None;
+    };
+    if let Rvalue::StaticPointer(id) = rvalue {
+        return Some(Head::Static(*id));
+    }
+    let first = *arguments.first()?;
+    match rvalue {
+        Rvalue::TablePointer(_) => Some(Head::Witness(first)),
+        Rvalue::FunctionPointer(FunctionRef::Function(id, _)) => Some(Head::Function(*id)),
+        Rvalue::FunctionPointer(FunctionRef::Method(_, _, index, _)) => Some(Head::Method(*index)),
+        _ => None,
+    }
+}
+
+#[never_panics]
+fn terms_from(store: &Store<'_>, start: u32, count: u32) -> Vec<TermId>
+    requires { IsListed store.now start count }
+    ensures {
+        (terms : ℕ)
+        → AreBelow (slice store.now.lists start count) terms
+        → AreBelow result terms
+    }
+{
+    let mut terms = Vec::new();
+    for index in 0..count {
+        terms.push(store.lists.later(start, index));
+    }
+    terms
+}
+
+/// It has to be generic, and not a method that lacks arguments of its own.
+#[never_panics]
+pub(super) fn is_worth_a_copy(
+    terms: &Terms<'_>,
+    lender: &Lender<'_, '_, '_>,
     question: &Question,
-)
-where
-    l >= 1,
-    logic l
-    requires serves { ServesOpen lender.old (core_of s.old) }
-    requires knows { Knows shopper.old (length s.old.graph.records) (length s.old.b.terms.nodes) }
-    requires wants { WantsExplored shopper.old.basket s.old.graph.records }
-    requires question { IsQuestion (length s.old.b.terms.nodes) question.now }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-    ensures knows { Knows shopper.new (length s.new.graph.records) (length s.new.b.terms.nodes) }
-    ensures wants { WantsExplored shopper.new.basket s.new.graph.records }
+    callee: TermId,
+) -> bool
+    requires { IsInstance terms.now callee }
 {
-    let Some(callee) = closed::answer(&mut s.b.terms, question, shopper) else {
-        return;
+    let node = terms.known(callee);
+    let Some(function) = function_of(terms, lender, node) else {
+        return false;
     };
-    if !questions::is_worth_a_copy(&s.b.terms, lender, question, callee) {
-        return;
-    }
-    let id = graph::record_of(s, lender, callee);
-    want(s, lender, shopper, id, question.origin);
+    (node.arguments.len > 0)
+        & (function.generics.parameter_count == node.arguments.len)
+        & is_shallow(lender, node)
+        & !is_adapter(terms, question, callee, &function)
+}
+
+/// Making a descriptor that nests too deeply would stop the program before `main`.
+#[never_panics]
+fn is_shallow(lender: &Lender<'_, '_, '_>, callee: Node) -> bool {
+    callee.depth as u32 <= layout::Items::limits(lender).max_type_depth()
 }
 
 #[never_panics]
-fn want<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    shopper: &mut Shopper,
-    id: RecordId,
-    origin: Origin,
-)
-where
-    l >= 1,
-    logic l
-    requires serves { (id < length s.old.graph.records) × ServesOpen lender.old (core_of s.old) }
-    requires knows { Knows shopper.old (length s.old.graph.records) (length s.old.b.terms.nodes) }
-    requires wants { WantsExplored shopper.old.basket s.old.graph.records }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-    ensures knows { Knows shopper.new (length s.new.graph.records) (length s.new.b.terms.nodes) }
-    ensures wants { WantsExplored shopper.new.basket s.new.graph.records }
+fn function_of<'a>(
+    terms: &Terms<'_>,
+    lender: &Lender<'_, '_, 'a>,
+    node: Node,
+) -> Option<Function<'a>>
+    requires { node.payload < length terms.now.items }
 {
-    if !shopper.want(&s.b.terms, &s.graph, id, origin) {
-        return;
+    let body = lender.function(terms.items.item(node.payload))?.body?;
+    Some(body.get())
+}
+
+/// A trait's own method that takes `self` by value, such as an iterator's `rev`, is rarely called on a `dyn`.
+#[never_panics]
+fn is_adapter(
+    terms: &Terms<'_>,
+    question: &Question,
+    callee: TermId,
+    function: &Function<'_>,
+) -> bool
+    requires { callee < length terms.now.nodes }
+{
+    let Some(witness) = question.arguments.first() else {
+        return false;
+    };
+    let count = function.generics.parameter_count;
+    question.origin.deepest.is_some()
+        & has_argument(terms, callee, *witness)
+        & matches!(function.parameters.clone().next(), Some(Ty::Term(it)) if it < count)
+}
+
+#[never_panics]
+fn has_argument(terms: &Terms<'_>, term: TermId, argument: TermId) -> bool
+    requires { term < length terms.now.nodes }
+{
+    for index in 0..terms.known(term).arguments.len {
+        if terms.known_argument(term, index) == argument {
+            return true;
+        }
     }
-    graph::explore(s, lender, id);
+    false
 }

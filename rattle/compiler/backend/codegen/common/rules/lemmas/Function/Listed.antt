@@ -1,326 +1,224 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A body with a wrapper reads its table from the list before it looks at its arguments.
+-- A call in which some locals share memory, and none of them has a value there yet.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mid.specs.Graph use Code, plain
-from Rattle.mid.specs.Meaning use Regs, meaning
-from Rattle.mid.types use Inst, Operand
-from Rattle.o3_interface.specs.Instance use IsInstance
-from Rattle.o3_interface.specs.Lowered use MirState, Points
-from Rattle.o3_rules.specs.Lemmas.Following use knowing
-from Rattle.o3_rules.specs.Lemmas.Function.Beginning use
-    same_address, same_homes, same_pin, settled_with_table, with_table
-from Rattle.o3_rules.specs.Lemmas.Function.Placing use placed_aside, start_of
-from Rattle.o3_rules.specs.Lemmas.Function.Running use pins_table_with
-from Rattle.o3_rules.specs.Lemmas.Function.Sharing use
-    first_scope, held, holding, is_holding, same_words
-from Rattle.o3_rules.specs.Lemmas.Function.Waiting use
-    AllWait, AreLent, HasStarted, HaveArrived, awaiting, lie_where_lent, settled_waiting,
-    shows_waiting, size_arrived, still_arrived, still_lie
-from Rattle.o3_rules.specs.Lemmas.Runtime.Starting use still_instance
-from Rattle.o3_rules.specs.Lemmas.Within use AllOf, all_imply
-from Rattle.o3_tracking.specs.Activation use Agrees
-from Rattle.o3_tracking.specs.Arriving use Arrival
-from Rattle.o3_tracking.specs.Builtins.Finding use FindsWord
-from Rattle.o3_tracking.specs.Homes use IsPlan, Plan, address_of, at_register, in_area, is_overlaid
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.o3_interface.specs.Frame use top
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Machine.Spares use spare_in
+from Rattle.o3_rules.specs.Lemmas.Writing use has_no_spot, unslotted
+from Rattle.o3_tracking.specs.Activation use Stands, setting, the_start
+from Rattle.o3_tracking.specs.Homes use
+    Home, IsAtHome, IsHome, IsPlan, address_of, is_for_open, shared, spot_of, unread, uses
 from Rattle.o3_tracking.specs.Known use
-    HasKept, IsPlaced, IsSettled, IsUnshared, Run, Scope, Shows, base, room_of, size_of, this
-from Rattle.o3_tracking.specs.Parameters use waiting
-from Rattle.o3_tracking.specs.Shared.Frames use HasFrame, IsListed
-from Rattle.o3_tracking.specs.Shared.Wrapper use Chain
-from Rattle.o3_tracking.specs.Statements use At, reader_of
-from Rattle.o3_tracking.specs.Within use IsTemporary, Taken
+    IsInCallers, IsSettled, IsUnshared, Known, Run, Scope, Shows, base, covers, is_home_of, room_of,
+    size_of, this
+from Rattle.o3_tracking.specs.Shared.Spots use housing
 from Rattle.wide_run.specs.Run use Bytes
-from Rattle.x64_refinement.specs.Convention use Passing, by_address
-from RattleFunction.Proofs.Blocks use by_test
+from RattleFunction.Agreement use IsWellFormed, is_private
+from RattleFunction.Proofs.Frame use no_slots
+from RattleLanguage.Bytes use in_range, range
 from RattleLanguage.Syntax use Local
-from RattleLemmas.Memory use update
-from RattleLemmas.Proofs.Memory use update_other
-from RattleMachine.Thread use Computation
-from native.Bool use eqb, ltb
-from std.Bool use Bool, false, false≢true, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use none
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Bool use false≢true, true
+from std.List use []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub is_by_address : Passing → Bool
-is_by_address by_address = true
-is_by_address _ = false
+abbrev pub overlaid : Option ℕ → Home → Home
+overlaid (some address) _ = shared address
+overlaid none old = old
 
-comes_by_address : (passing : Passing) → is_by_address passing ≡ true → passing ≡ by_address
-comes_by_address by_address _ = refl
-comes_by_address _ never = absurd (false≢true never)
+mod _ (it : Run) (spot : Local → Option ℕ)
+    (had_none : (local address : ℕ) → spot local ≡ some address → it.plan.home local ≡ unread) where
+  abbrev pub home : Local → Home
+  home local = overlaid (spot local) (it.plan.home local)
 
-mod _ (it : Run) (total : ℕ) (arrival : ℕ → Arrival) (pointer : ℕ) (is_late : total ≤ pointer) where
-  abbrev pub is_lent : Local → Bool
-  is_lent local = ltb local total && is_by_address (arrival local).passing
+  -- What holds of each spot and of the old home holds of the new one.
+  pub either_place : (Holds : Home → Type 0) (local : Local)
+      → ((address : ℕ) → spot local ≡ some address → Holds (shared address))
+      → (spot local ≡ none → Holds (it.plan.home local))
+      → Holds (home local)
+  either_place Holds local moved kept = by_spot _ refl
+    where
+      by_spot : (found : Option ℕ) → spot local ≡ found → Holds (home local)
+      by_spot (some address) found =
+          subst⁻¹ (λ own. Holds (overlaid own (it.plan.home local))) found (moved address found)
+      by_spot none found =
+          subst⁻¹ (λ own. Holds (overlaid own (it.plan.home local))) found (kept found)
 
-  abbrev pub plan : Plan
-  plan = record (holding is_lent) { is_pinned = λ register. eqb register pointer }
+  pub was_used : (local register : ℕ)
+      → uses (home local) register ≡ true
+      → uses (it.plan.home local) register ≡ true
+  was_used local register =
+      either_place (λ own. uses own register ≡ true → uses (it.plan.home local) register ≡ true)
+        local (λ _ _ never. absurd (false≢true never)) λ _ used. used
 
-  pub is_plan : IsPlan plan
+  pub is_plan : IsPlan (housing it home)
   is_plan = record {
     homes = λ local.
-        by_test (is_lent local) (λ lent. rw lent (grind_qf only (lent, is_late)))
-          λ other. rw other tt;
-    knows_open = (is_holding is_lent).knows_open;
-    registers_differ = (is_holding is_lent).registers_differ;
-    pins_table = λ _ never. absurd (cc only never);
-    pins_result = λ _ never. absurd (cc only never);
+        either_place (IsHome it.plan.is_pinned) local (λ _ _. tt) λ _. it.is_plan.homes local;
+    knows_open = λ _. refl;
+    registers_differ = λ a b register in_a in_b.
+        it.is_plan.registers_differ a b register (was_used a register in_a)
+          (was_used b register in_b);
+    pins_table = it.is_plan.pins_table;
+    pins_result = it.is_plan.pins_result;
   }
 
-  -- Only the list and the arguments in memory matter.
-  abbrev pub reading_run : Run
-  reading_run = record it {
-    plan = plan;
-    is_plan = is_plan;
-    has_result = λ _ never. absurd (cc only never);
-  }
+  abbrev pub overlaying : Run
+  overlaying = record it { plan = housing it home; is_plan = is_plan }
 
-  pub still_listed :
-      {depth word : ℕ} → IsListed it pointer depth word → IsListed reading_run pointer depth word
-  still_listed listed = record {
-    is_pinned = grind_qf only;
-    is_inside = listed.is_inside;
-    is_kept = listed.is_kept;
-    has_word = listed.has_word;
-  }
+  pub same_home : (local : Local) (own : Home)
+      → spot_of own ≡ none
+      → home local ≡ own
+      → it.plan.home local ≡ own
+  same_home local own plain =
+      either_place (λ new. new ≡ own → it.plan.home local ≡ own) local
+        (λ _ _ same. absurd (cc only (ap spot_of same ∙ plain))) λ _ same. same
 
-  pub is_temporary : (register : ℕ) → pointer < register → IsTemporary reading_run register
-  is_temporary register late = (grind_qf only late,
-      λ local.
-        by_test (is_lent local) (λ lent. rw lent (grind_qf only (lent, late, is_late)))
-          λ other. rw other refl)
+  same_start : (local : Local)
+      → address_of (base it) it.pin (home local) ≡ address_of (base it) it.pin (it.plan.home local)
+  same_start local =
+      either_place
+        (λ own. address_of (base it) it.pin own ≡ address_of (base it) it.pin (it.plan.home local))
+        local (λ address found. rw (had_none local address found) refl) λ _. refl
 
-  has_no_start : (local : Local) → start_of reading_run local ≡ none
-  has_no_start local =
-      elim (is_lent local) as (λ b. address_of (base it) it.pin (held b local) ≡ none) [
-        | true ↦ refl
-        | false ↦ refl
-      ]
+  pub was_home : (local address : ℕ)
+      → is_home_of overlaying local address ≡ true
+      → is_home_of it local address ≡ true
+  was_home local address =
+      subst (λ found. covers found (room_of it local) address ≡ true) (same_start local)
 
-  is_not_in_area : (local offset : ℕ) → ¬ (plan.home local ≡ in_area offset)
-  is_not_in_area local offset = elim (is_lent local) as (λ b. ¬ (held b local ≡ in_area offset)) [
-    | true ↦ λ never. cc only never
-    | false ↦ λ never. cc only never
-  ]
+  pub record AreSpots (depth : ℕ) (now : MirState) : Type 0 where
+    pub lie : (local start : ℕ)
+        → spot local ≡ some start
+        → ((0 < it.call.scene.area)
+            × (base it ≤ start)
+            × (start + room_of it local ≤ base it + depth))
+          ⊎ IsInCallers it start (room_of it local)
+    pub are_apart : (local start address other : ℕ)
+        → spot local ≡ some start
+        → in_range (range start (room_of it local)) address ≡ true
+        → ¬ (is_home_of it other address ≡ true)
+    pub are_hidden : (local start address : ℕ)
+        → spot local ≡ some start
+        → in_range (range start (room_of it local)) address ≡ true
+        → (the_start it.call).top ≤ address
+        → is_private (setting it.call) now.memory address ≡ true
 
-  reads_unshared : IsUnshared reading_run
-  reads_unshared local = elim (is_lent local) as (λ b. is_overlaid (held b local) ≡ false) [
-    | true ↦ refl
-    | false ↦ refl
-  ]
+  mod _ (unshared : IsUnshared it) where
+    is_new : (local start : ℕ) → spot_of (home local) ≡ some start → spot local ≡ some start
+    is_new local start =
+        either_place (λ own. spot_of own ≡ some start → spot local ≡ some start) local
+          (λ _ found same. found ∙ same)
+          λ _ never. absurd (cc only (never, has_no_spot it unshared local))
 
-  placed_reading : IsPlaced it → IsPlaced reading_run
-  placed_reading placed =
-      placed_aside reading_run {depth = 0} {end = 0}
-        (record {
-          has_depth = omega only;
-          are_direct = λ local register offset.
-              elim (is_lent local) as (λ b. ¬ (held b local ≡ at_register register offset)) [
-                | true ↦ λ never. cc only never
-                | false ↦ λ never. cc only never
-              ];
-          is_unshared = reads_unshared;
-          fit = λ local offset is_there. absurd (is_not_in_area local offset is_there);
-          are_apart = λ a _ first _ is_there _. absurd (is_not_in_area a first is_there);
-        })
-        (record {
-          buffers = λ local _ _ found. absurd (cc only (found, has_no_start local));
-          buffers_differ = λ a _ _ _ _ found _. absurd (cc only (found, has_no_start a));
-          is_below = omega only;
-          kept = λ address n found. omega only (placed.kept_is_above address n found);
-          result = placed.result_is_inside;
-        })
+    in_new : (local address : ℕ) (found : Option ℕ)
+        → spot_of (home local) ≡ found
+        → covers found (room_of it local) address ≡ true
+        → (start : ℕ) × (spot local ≡ some start)
+          × (in_range (range start (room_of it local)) address ≡ true)
+    in_new _ _ none _ never = absurd (false≢true never)
+    in_new local _ (some start) found inside = (start, is_new local start found, inside)
 
-  abbrev pub HasWords : Regs → Type 0
-  HasWords regs =
-      ((local : Local) → local < total → map regs (arrival local).registers ≡ (arrival local).words)
-      × ((register : ℕ)
-          → it.plan.is_pinned register ≡ true
-          → (regs register ≡ it.pin register) × (it.pin register < 2 ^ 64))
+    mod _ {scope : Scope} {known : Known} {now : MirState} {any_bytes : Bytes}
+        (valid : IsWellFormed (setting it.call) now.memory any_bytes)
+        (settled : IsSettled it scope known now)
+        (is_first : (known.loans ≡ []) × (known.slots ≡ no_slots)) where
+      pub settled_overlaying : AreSpots scope.depth now → IsSettled overlaying scope known now
+      settled_overlaying spots =
+          let placed = settled.is_placed in
+          record {
+            is_placed = record {
+              homes_differ = λ a b address first second.
+                  placed.homes_differ a b address (was_home a address first)
+                    (was_home b address second);
+              homes_are_ours = λ local address is_home.
+                  elim (placed.homes_are_ours local address (was_home local address is_home)) [
+                    | inl ours ↦ inl ours
+                    | inr (_, is_it) ↦ absurd (false≢true (sym (rw is_it at (unshared local))))
+                  ];
+              homes_are_inside = λ local start found.
+                  placed.homes_are_inside local start (sym (same_start local) ∙ found);
+              shared_are_apart = λ a b address _ is_spot is_home.
+                  let (start, found, inside) = in_new a address _ refl is_spot in
+                  spots.are_apart a start address b found inside (was_home b address is_home);
+              results_are_lent = λ local start address is_it is_home.
+                  placed.results_are_lent local start address (same_home local _ refl is_it)
+                    (was_home local address is_home);
+              given_is_above = λ local register offset address is_it is_home.
+                  placed.given_is_above local register offset address (same_home local _ refl is_it)
+                    (was_home local address is_home);
+              buffers_are_above = λ local address is_open is_home.
+                  either_place
+                    (λ own.
+                      is_for_open own ≡ true
+                      → covers (address_of (base it) it.pin own) (room_of it local) address ≡ true
+                      → top it.call.frame ≤ address)
+                    local (λ _ _ _ never. absurd (false≢true never))
+                    (λ _ was_open.
+                      placed.buffers_are_above local address
+                        (it.is_plan.knows_open local ∙ was_open))
+                    is_open is_home;
+              result_is_above = placed.result_is_above;
+              result_is_inside = placed.result_is_inside;
+              kept_is_above = placed.kept_is_above;
+            };
+            is_laid_out = settled.is_laid_out;
+            are_in_frame = settled.are_in_frame;
+            has_frames = settled.has_frames;
+            has_call = settled.has_call;
+            has_depth = settled.has_depth;
+            homes_are_taken = λ local offset is_it.
+                settled.homes_are_taken local offset (same_home local _ refl is_it);
+            spots_are_taken = λ local start found. spots.lie local start (is_new local start found);
+            spots_are_hidden = λ local address is_spot _.
+                let (start, found, inside) = in_new local address _ refl is_spot in
+                elim (spots.lie local start found) [
+                  | inl (_, low, high) ↦
+                      unslotted it scope valid settled address
+                        (grind_qf only (low, high, inside, settled.has_depth,
+                          it.call.is_placed.is_inside, it.call.is_below))
+                        λ _ _ never _. cc only (rw is_first.1 at never)
+                  | inr (above, _) ↦
+                      spots.are_hidden local start address found inside
+                        (grind_qf only (above, inside))
+                ];
+            slots_are_taken = settled.slots_are_taken;
+            slots_are_apart = λ _ _ _ never _. absurd (cc only (rw is_first.1 at never));
+            result_is_own = settled.result_is_own;
+            values = λ local value found.
+                let old = settled.values local value found in
+                record {
+                  ty = old.ty;
+                  exists = old.exists;
+                  is_typed = old.is_typed;
+                  has_image = old.has_image;
+                };
+            spares =
+                λ local pointer is_it. spare_in (settled.spares local pointer is_it) _ refl refl;
+            has_table = settled.has_table;
+            given_is_laid_out = settled.given_is_laid_out;
+            has_loans = settled.has_loans;
+            lent = λ _ listed. absurd (rw is_first.0 at listed);
+          }
 
-  pub record IsEntered (scope : Scope) (taken : Taken) (table : ℕ) (now : MirState) (bytes : Bytes)
-      : Type 0 where
-    pub started : HasStarted it now
-    pub agrees : Agrees (this it) now bytes
-    pub keeps : HasKept it.kept bytes
-    pub is_pinned : it.plan.is_pinned pointer ≡ true
-    pub has_size :
-        (local : Local) → local < total → size_of it local ≡ size_arrived it total arrival local
-    pub lends_open : AreLent it total arrival
-    pub arrived : HaveArrived it total arrival now bytes
-    pub are_early : (local : Local)
-        → local < total
-        → AllOf
-            (λ register. register < taken.registers × ¬ (register ≡ table))
-            (arrival local).registers
-    pub pins_are_early :
-        (register : ℕ) → it.plan.is_pinned register ≡ true → register < taken.registers
-    pub has_area : taken.depth ≤ it.call.scene.area
-    pub is_placed : IsPlaced it
-    pub is_plain :
-        ((local : Local) → scope.owned local ≡ none)
-        × (scope.loans ≡ waiting it 0 total)
-        × (scope.given ≡ [])
-        × ((local : Local) → it.plan.mirrors local ≡ none)
-    pub has_depth : scope.depth ≤ it.call.scene.area
-    pub homes_are_taken : (local offset : ℕ)
-        → it.plan.home local ≡ in_area offset
-        → offset + room_of it local ≤ scope.depth
-    pub is_unshared : IsUnshared it
-    pub has_no_table : it.plan.table ≡ none
-
-  pub reads_table_first :
-      (scope : Scope) (taken : Taken) (table n : ℕ) (is_free : IsTemporary it table)
-      (points : Points (meaning it.graph)) (tree : Computation) (now : MirState) (bytes : Bytes)
-      (from next : Code) (found : Operand)
-      → IsEntered scope taken table now bytes
-      → IsInstance it.call.scene.host.linking.executable now.tables.view n it.call.site.callee.id
-          it.call.function it.context
-      → FindsWord reading_run taken from
-          (plain (Inst.Move (record { id = table }) found) ∷ next.0, next.1)
-          (awaiting reading_run total arrival)
-          now tree
-          (λ _ _. Unit)
-          found
-          (λ word _. word ≡ n)
-      → ((later : MirState)
-          → let pinned = with_table it table n is_free in
-            IsSettled pinned scope (awaiting it total arrival) later
-            → At pinned points tree later next λ regs last.
-              Shows pinned (awaiting it total arrival) later regs last
-              × AllWait it total arrival later regs last)
-      → At it points tree now from λ regs last. (last ≡ bytes) × HasWords regs
-  reads_table_first scope taken table n is_free points tree now bytes _ next found entered
-        is_instance finds rest =
-      let loans = waiting reading_run 0 total in
-      let are_lent : AreLent reading_run total arrival = λ local inside lent.
-        (comes_by_address _ (grind_qf only lent), entered.has_size local inside) in
-      let lends_all : (local : Local)
-          → local < total
-          → (arrival local).passing ≡ by_address
-          → is_lent local ≡ true =
-        λ _ inside passing. rw passing (grind_qf only inside) in
-      let kept_words : (regs last : Regs)
-          → ((register : ℕ)
-              → register < taken.registers
-              → ¬ (register ≡ table)
-              → last register ≡ regs register)
-          → (local : Local) → local < total
-          → map regs (arrival local).registers ≡ (arrival local).words
-          → map last (arrival local).registers ≡ (arrival local).words =
-        λ regs last same local inside has.
-          same_words regs last _ (
-            all_imply _ (entered.are_early local inside)
-              λ register early. same register early.0 early.1)
-          ∙ has in
+  pub shows_overlaying : {known : Known} {now : MirState} (regs : Regs) (bytes : Bytes)
+      → known.loans ≡ []
+      → Shows it known now regs bytes
+      → Shows overlaying known now regs bytes
+  shows_overlaying {known} {now} regs bytes has_none shows = (shows.0,
       record {
-        goes =
-            (knowing {it = reader_of reading_run} _
-              (λ regs last (same, has).
-                (shows_waiting reading_run total arrival are_lent now regs last
-                    (rw same entered.agrees) (rw same entered.keeps)
-                    (λ register pinned.
-                      let is_pointer : register ≡ pointer = grind_qf only pinned in
-                      rw is_pointer (has.1 pointer entered.is_pinned))
-                    (rw same entered.arrived),
-                  has))
-              (finds.finds points (first_scope loans) (λ _ regs _. HasWords regs)
-                (omega only entered.has_area)
-                (λ _ regs _ _ last _ leaves has.
-                  (λ local inside.
-                      kept_words regs last (λ r early _. leaves.registers r early) local inside
-                        (has.0 local inside),
-                    λ r pinned.
-                      (leaves.registers r (entered.pins_are_early r pinned) ∙ (has.1 r pinned).0,
-                        (has.1 r pinned).1)))
-                (settled_waiting reading_run total arrival are_lent now (first_scope loans)
-                  (placed_reading entered.is_placed, reads_unshared)
-                  (record {
-                    is_laid_out = entered.started.is_laid_out;
-                    has_frames = entered.started.has_frames;
-                    result_is_own = entered.started.result_is_own;
-                  })
-                  (λ _. refl, refl, refl, λ _. refl) (omega only)
-                  (λ local offset never. absurd (is_not_in_area local offset never)) refl
-                  λ local inside lent.
-                    lie_where_lent reading_run total arrival now bytes entered.arrived local inside
-                      (are_lent local inside lent).0)
-                (λ _ _ _. tt)
-                λ _ later is_later still _.
-                  let settled =
-                    settled_waiting it total arrival entered.lends_open later scope
-                      (entered.is_placed, entered.is_unshared)
-                      (record {
-                        is_laid_out = still.is_laid_out;
-                        has_frames = still.has_frames;
-                        result_is_own = still.result_is_own;
-                      })
-                      entered.is_plain entered.has_depth entered.homes_are_taken
-                      entered.has_no_table
-                      λ local inside is_open.
-                        still_lie reading_run total arrival are_lent still local inside
-                          (lends_all local inside (entered.lends_open local inside is_open).0) in
-                  record {
-                    goes =
-                        (knowing {it = reader_of it} _
-                          (λ regs last ((shows, has), (is_found, is_word, is_table)).
-                            let arrived =
-                              still_arrived reading_run total arrival are_lent lends_all
-                                is_later.memory is_later.tables still shows entered.arrived in
-                            ((shows_waiting it total arrival entered.lends_open later regs last
-                                  shows.0 shows.1.keeps has.1 arrived,
-                                λ local inside. (has.0 local inside, arrived local inside)),
-                              is_found ∙ is_table, omega only (is_word, is_table)))
-                          (pins_table_with it table n is_free scope (awaiting it total arrival)
-                            later points tree found next (AllWait it total arrival later) settled
-                            (λ regs _ word wait local inside.
-                              (kept_words regs (update regs table word)
-                                  (λ r _ differs. update_other regs table word r differs) local
-                                  inside (wait local inside).0,
-                                (wait local inside).1))
-                            (rest later (
-                              settled_with_table it table n is_free _ later
-                                (still_instance is_later.tables is_instance) settled)))).goes;
-                  })).goes;
-      }
-
-mod _ (it : Run) (table n : ℕ) (is_free : IsTemporary it table) {pointer : ℕ} where
-  listed_with_table : {depth word : ℕ}
-      → IsListed it pointer depth word
-      → IsListed (with_table it table n is_free) pointer depth word
-  listed_with_table listed =
-      let same = same_pin it table n is_free pointer listed.is_pinned in
-      record {
-        is_pinned = rw listed.is_pinned (grind_qf only);
-        is_inside = rw same listed.is_inside;
-        is_kept = rw same listed.is_kept;
-        has_word = rw same listed.has_word;
-      }
-
-  pub frame_with_table : {owners : List Local} {chains : List Chain}
-      → HasFrame it pointer owners chains
-      → HasFrame (with_table it table n is_free) pointer owners chains
-  frame_with_table frame = record {
-    buffers = λ position local is_owner.
-        let (start, found, is_open, listed) = frame.buffers position local is_owner in
-        (start, same_address it table n is_free _ (it.is_plan.homes local) ∙ found, is_open,
-          listed_with_table listed);
-    stack = λ has_chains.
-        let old = frame.stack has_chains in
-        record {
-          end = old.end;
-          is_listed = listed_with_table old.is_listed;
-          is_given = old.is_given;
-          is_inside = old.is_inside;
-          has_room = old.has_room;
-          is_free = λ address low high.
-              let (no_home, not_kept, not_result) = old.is_free address low high in
-              (λ local.
-                  ap (λ test. test address) (same_homes it table n is_free local) ∙ no_home local,
-                not_kept, not_result);
-        };
-  }
+        values = λ local value found.
+            either_place
+              (λ own.
+                IsAtHome (Stands (this it) now) (base it) it.pin regs bytes own (size_of it local)
+                  (known.images local))
+              local (λ _ _. tt) λ _. shows.1.values local value found;
+        pins = shows.1.pins;
+        keeps = shows.1.keeps;
+        lent = λ _ listed. absurd (rw has_none at listed);
+      })

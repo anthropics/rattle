@@ -1,456 +1,344 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Readers of prefixes and opcode bits.
+-- Ends of lines that read in their own way.
 use X86.Base.Bits
-use X86.Base.Size.{Size, Size16To32, Size16Up, Size32Up, eqSize, eqSize16To32, eqSize16Up}
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
+use X86.Base.Bits.{Bits}
+use X86.Base.Size.{Size, Size32Up, bits as Size-bits}
+use X86.Config.Choice.{Choice}
 use X86.Decode.DecodeM
-use X86.Decode.DecodeM.{DecodeM, PrefixField}
+use X86.Decode.DecodeM.{DecodeM}
 use X86.Decode.Field as DecField
-use X86.Decode.GeneralField as DecGeneralField
-use X86.Decode.Head.{Dialect-is64Bit}
 use X86.Decode.SimdField as DecSimdField
-use X86.Decode.SystemField as DecSystemField
 use X86.Encode.Field as EncField
 use X86.Encode.Form
 use X86.Encode.Form.{Form}
-use X86.Encode.GeneralField as EncGeneralField
 use X86.Encode.Operands.{
-  Need, Operands, RmField-isMemory, RmField-isRegister, blank as Operands-blank,
+  Need, Operands, RegField, RegField-number as Operands-RegField-number, RmField,
+  RmField-register as Operands-RmField-register, blank as Operands-blank, join as Operands-join,
+  merge as Operands-merge,
 }
-use X86.Encode.Prefixes.{byte, flag, headValid}
+use X86.Encode.Prefixes
 use X86.Encode.SimdField as EncSimdField
-use X86.Encode.SystemField as EncSystemField
 use X86.Init.{
-  Bool, List, Option, [], addNat, eqBool, false, id, modNat, none, refl, some, true, !◌,
-  if◌then◌else◌, ◌!=◌, ◌%◌, ◌++◌, ◌+◌, ◌<◌, ◌==◌, ◌||◌, ◌∈◌, ◌∷◌, ◌≡◌,
+  Option, [], addNat, eqBits, eqNat, id, mulNat, none, refl, some, true, !◌, ◌#◌, ◌*◌, ◌++◌, ◌+◌,
+  ◌==◌, ◌∷◌, ◌≡◌,
 }
-use X86.Proofs.Basics.{by_cases}
-use X86.Proofs.Encode.Address.{monad}
-use X86.Proofs.Encode.Feed.{bits, field_byte}
-use X86.Proofs.Encode.Head.{bit_byte}
+use X86.Proofs.Encode.Address.{monad, run_bind}
+use X86.Proofs.Encode.Feed.{bits}
+use X86.Proofs.Encode.PutsConstant.{Puts-floatPredicate, Puts-imm8}
+use X86.Proofs.Encode.PutsGeneral.{Puts-narrowed}
+use X86.Proofs.Encode.PutsOperand.{Puts-skipOperand_register, Puts-vecReg, Puts-vvvvVec}
+use X86.Proofs.Encode.PutsPrefix.{
+  Carries-sized, Finds-length, Puts-mergeMask, Puts-noRounding, Puts-opSize32or64, Puts-sae,
+  Twin-sae,
+}
 use X86.Proofs.Encode.PutsRule.{
-  Ctx-facts, Finds-of, Puts-of, Reads-isRegister, afterModrm, rules, seg_is, setsOnly, sides,
+  Puts-next, Puts-of, Puts-still, Reads-isRegister, Steps-done, Steps-to, Twin-next, Twins-done,
+  Twins-to, rules, sides,
 }
+use X86.Proofs.Encode.PutsVector.{Puts-floatScalar, Puts-maskReg, Twin-floatScalar, scalarSlots}
 use X86.Proofs.Encode.Reads.{
-  Carries, Carries-at, Ctx, Ctx-h, Ctx-stateWith, Finds, Phase, Pos, Pos-sawModrm, Pos-use, Puts,
-  Puts-impossible, Puts-map, Puts-pure, Puts-to, Puts-widen, Reads, Reads-bind, Reads-consume,
-  Reads-dialect, Reads-head, Reads-map, Reads-no, Reads-pure, Reads-require, Reads-to, Reads-yes,
-  Twin, Twin-other, longOnly, plainSize, relax,
+  Carries, Ctx, Ctx-stateWith, Finds, Finds-bind, Finds-mono, Pos, Pos-sawModrm, Puts, Puts-bind,
+  Puts-last, Puts-map, Puts-skip, Puts-to, Puts-widen, Reads, Reads-bind, Reads-head, Reads-modrm,
+  Reads-pure, Reads-require, Reads-to, Twin, relax,
 }
-use X86.Proofs.Encode.Slots
 use X86.Proofs.Encode.Slots.{
-  Only, Only-blank, RmField-bare, Slot, Slots, align, eqSlot, maskSlots, sizeSlots,
+  Only-blank, Only-both, Slot, Slots, apart, apart_out, blank_merge, immSlots, inRmSlots,
+  merge_join, regSlots, rmSlots, seq, sizeSlots,
 }
-use X86.State.Mode
-use X86.State.Mxcsr.{RoundMode, RoundMode-ofBits, RoundMode-toBits}
-use X86.State.Regs.{Seg}
-use X86.Std.List
-use X86.Std.Option
-use X86.Syntax.General.{Times, Tracking}
+use X86.State.Regs.{Gpr, KReg, VReg}
+use X86.Std.BitVec
+use X86.Syntax.Instr.{Instr}
 use X86.Syntax.Operand.{
-  Cond, Encoding, Length, Length-code, Lock, Masking, Rep, Rounding, VexLength, Writemask,
+  FloatScalar, Half, Length, Merged, Packed, RegImm, Unmasked, VecMem, Writemask,
 }
-use X86.Syntax.System.{StateInstr}
-use X86.Syntax.VecShape.{VexLength-length, Writemask-reg}
-use std.Path.{ap}
+use X86.Syntax.Simd.{
+  Crypto, FloatPredicate, IeeePrecision, SimdFloat, SimdMove, Sm3Op, SsePrecision,
+}
+use X86.Syntax.System.{SystemInstr}
+use X86.Syntax.VecShape.{Half-index}
+use std.Path.{ap, ap₂, subst, sym}
 
--- What the readers of sizes compute with.
-sizes : Unit {0}
-unfolding sides monad Ctx-stateWith Form.grants Form.meets Form.wAllows Dialect-is64Bit Mode.is64Bit
-    Mode.codeSize DecodeM.amd DecodeM.operand64 DecodeM.opSize DecodeM.stackOpSize
-    EncField.opSize16or32 EncField.opSize EncField.stackOpSize
-sizes = tt
-
--- What the readers of single fields compute with.
-shown : Unit {0}
-unfolding sides Ctx-stateWith Pos-use Form.head Form.grants Form.meets
-shown = tt
-
-pub Carries-sized :
-    {f : Form} {c : Ctx f} {T : Slots} {o : Operands} (k : Carries c T o)
-    (s : List.contains T Slot.size ≡ true) (w : List.contains T Slot.w ≡ true)
-    → ((Ctx-h c).w ≡ o.w)
-      × ((Ctx-h c).prefix66
-          ≡ Option.any
-              (λ x. (x == Size16To32.b16) != (Mode.codeSize c.d.mode == Size16Up.b16))
-              o.size)
-unfolding Form.head plainSize Slots.fields Slots.keep
-Carries-sized k s w =
-    rw (← ap (λ x. x.size) (Carries-at k Slot.size s), ← ap (λ x. x.w) (Carries-at k Slot.w w))
-      (grind_qf (k.size s))
-
-pub Carries-opcode :
-    {f : Form} {c : Ctx f} {T : Slots} {o : Operands} (k : Carries c T o)
-    (e : List.contains T Slot.low ≡ true)
-    → (Ctx-h c).opcode ≡ byte (f.opcode + o.low)
-unfolding Form.head Form.opcodeKey Slots.fields Slots.keep
-Carries-opcode {f} k e = ap (λ x. byte (f.opcode + x.low)) (Carries-at k Slot.low e)
-
-Carries-all : {f : Form} {c : Ctx f} {T : Slots} {o : Operands} (k : Carries c T o)
-    → List.all o.needs (Form.grants c.d f) ≡ true
-Carries-all {f} {c} {o} k = go o.needs k.needs
-  where
-    go : (l : List Need)
-        → ((n : Need) → n ∈ l → Form.grants c.d f n ≡ true)
-        → List.all l (Form.grants c.d f) ≡ true
-    go [] h = refl
-    go (n ∷ l) h = rw (h n ◌∈◌.head) (go l λ x m. h x (◌∈◌.tail m))
-
-Carries-byte :
-    {f : Form} {c : Ctx f} {p : Pos} {T : Slots} (sz : Size)
-    (k : Carries c T (EncField.opSizeOrByte sz))
-    → align T ≡ 2
-    → List.all [ Slot.size, Slot.w, Slot.low ] (List.contains T) ≡ true
-    → Reads c DecodeM.opSizeOrByte p sz p
-unfolding sizes DecodeM.opSizeOrByte EncField.opSizeOrByte flag
-Carries-byte {f} {c} sz k a e =
-    let even : f.opcode % 2 ≡ 0 = rw a at k.low in
-    let bit : Bits.bit (Ctx-h c).opcode 0 ≡ sz != Size.b8 =
-      rw (Carries-opcode k grind_qf) (bit_byte _ 0 _ grind_qf) in
-    record { out = grind_qf (Carries-sized k grind_qf grind_qf, Carries-all k) }
-
-unfoldable pub afterLength : (f : Form) (ph : Phase) → Phase
-afterLength f ph =
-    if f.operands.broadcast || Option.isSome f.operands.rounding then afterModrm ph else ph
-
-pub Reads-hasRounding : {f : Form} {c : Ctx f} {p : Pos}
-    → Reads c DecodeM.hasEmbeddedRounding p
-        (Option.isSome f.operands.rounding)
-        (record p { phase = afterLength f p.phase })
-unfolding DecodeM.hasEmbeddedRounding afterLength afterModrm Pos-sawModrm Ctx-stateWith Form.head
-    RmField-bare RmField-isRegister RmField-isMemory
-Reads-hasRounding {f} {c} =
-    let v = Ctx-facts c in
-    Reads-bind _ Reads-head (
-      by_cases (f.operands.broadcast || Option.isSome f.operands.rounding)
-        (λ e. rw e (
-          Reads-to (Reads-isRegister (grind_qf (v.rounding, v.broadcast)))
-            (grind_qf (v.rounding, v.broadcast))))
-        λ e. rw e (Reads-to Reads-pure grind_qf))
-
-pub Reads-lengthCode : {f : Form} {c : Ctx f} {p : Pos}
-    → Reads c DecodeM.lengthCode p
-        (if Option.isSome f.operands.rounding then 2 else Length-code (Form.length f))
-        (record p { phase = afterLength f p.phase })
-unfolding shown monad bits DecodeM.lengthCode Form.lengthBits
-Reads-lengthCode = Reads-bind _ Reads-hasRounding (record { out = grind_qf })
-
-pub Reads-maskField :
-    {f : Form} {c : Ctx f} {p : Pos} {k : Option Writemask}
-    (e : f.operands.mask ≡ Option.map (λ x. (Writemask-reg x).number) k)
-    → Reads c DecField.maskField p k (Pos-use p PrefixField.aaa)
-unfolding shown bits DecField.maskField Writemask-reg
-Reads-maskField e =
-    Reads-bind _ (Reads-consume _) (Reads-to (Reads-map _ Reads-head) (rw e grind_qf))
-
-pub Finds-length : Finds [] DecodeM.length (λ _. Unit) Operands-blank
-unfolding sides DecodeM.length afterLength
-Finds-length =
-    Finds-of _ [] refl λ f c p k. (_, (_, (tt, (Reads-map _ Reads-lengthCode, grind_qf))))
-
--- A reader that may look at ModRM to learn what EVEX.b means.
-pub Puts-rounding :
-    {α : Type 0} {T : Slots} {o : Operands} {m : DecodeM α} {a : α} (gs : List PrefixField)
-    (l : Only T o) (k : setsOnly o gs ≡ true) (n : List.contains T Slot.operand ≡ false)
-    (h : (f : Form) (c : Ctx f) (p : Pos)
-      → Carries c T o
-      → Reads c m p a (record { phase = afterLength f p.phase; used = gs ++ p.used; imm = p.imm }))
-    → Puts T m a o
-unfolding afterLength afterModrm
-Puts-rounding {a} gs l k n h = record {
-  only = l;
-  finds = Finds-of _ gs k λ f c p x. (a, (afterLength f p.phase, (refl, (h f c p x, grind_qf))));
+-- `x` acts as `m` where the form holds `o`.
+like : {α : Type 0} {U : Slots} {o : Operands} {m x : DecodeM α} {a : α}
+    → Puts U m a o
+    → ((f : Form) (c : Ctx f) (p q : Pos) (b : α)
+        → Carries c U o
+        → Reads c m p b q
+        → Reads c x p b q)
+    → Puts U x a o
+like h k = record {
+  only = h.only;
+  finds = λ f c p r x e i.
+      let (b, (q, (y, (z, s)))) = h.finds f c p r x e i in (b, (q, (y, (k f c p q b x z, s))));
 }
 
-pub Puts-require : (b : Bool) → Puts [] (DecodeM.require b) tt (EncField.require b)
-unfolding sides DecodeM.require EncField.require
-Puts-require true = Puts-pure refl
-Puts-require false = Puts-impossible refl
+module _ {f : Form} (c : Ctx f) (e : f.operands.rm ≡ some (RmField.reg (RegField.plain 0))) where
+  zero_rm : (Bits.field c.m 6 2 ≡ 3) × (Bits.field c.m 0 3 ≡ 0)
+  unfolding sides Form.rm Operands-RmField-register Operands-RegField-number
+  zero_rm = let n = c.notMem (simp e) in (n.0, simp e at n.1.0)
 
-pub Puts-consume : (g : PrefixField) → Puts [] (DecodeM.consume g) tt Operands-blank
-unfolding sides Pos-use
-Puts-consume g = Puts-of id [ g ] Only-blank grind_qf λ f c p k. Reads-consume g
+  skips : (p : Pos) → Reads c DecodeM.skipOperand p tt (Pos-sawModrm p)
+  unfolding sides Form.rm DecodeM.skipOperand DecodeM.regOrMem
+  skips p = Reads-bind _ (Reads-to {b = true} (Reads-isRegister (simp e)) (simp e)) Reads-pure
 
-pub Puts-opSize : {s : Size16Up} → Puts sizeSlots DecodeM.opSize s (EncField.opSize s)
-unfolding sizes
-Puts-opSize =
-    Puts-of id [] grind_qf grind_qf
-      λ f c p k. record { out = grind_qf (Carries-sized k refl refl, Carries-all k) }
+  skipped : {α : Type 0} {p q : Pos} (m : DecodeM α) {a : α}
+      → Reads c (DecodeM.◌>>=◌ DecodeM.skipOperand λ _. m) p a q
+      → Reads c m (Pos-sawModrm p) a q
+  skipped {p} m x = record { out = rw (run_bind, (skips p).out) at x.out }
 
-pub Puts-opSizeOrByte_byte :
-    Puts
-      [ Slot.size, Slot.w, Slot.low, Slot.even ]
-      DecodeM.opSizeOrByte Size.b8
-      (EncField.opSizeOrByte Size.b8)
-unfolding sizes EncField.opSizeOrByte
-Puts-opSizeOrByte_byte = Puts-of id [] search refl λ f c p k. Carries-byte _ k refl refl
+pub Puts-Row-bfloat16 :
+    {α : Type 0} {U : Slots} {o : Operands} {m : DecodeM α} {a : α} (h : Puts U m a o)
+    → Puts U
+        (DecodeM.◌>>=◌ DecodeM.hasEmbeddedRounding
+          λ x. DecodeM.◌>>=◌ (DecodeM.require (! x)) λ _. m)
+        a
+        (Operands-merge (EncField.needing Need.noRounding) o)
+unfolding rules
+Puts-Row-bfloat16 h = Puts-bind _ Puts-noRounding (unfold monad in h) refl
 
-pub Puts-opSizeOrByte_wide : {sz : Size} (k : sz != Size.b8 ≡ true)
+pub Twin-Row-bfloat16 : {α : Type 0} {U : Slots} {o : Operands} {m : DecodeM α} (h : Twin U m o)
+    → Twin U
+        (DecodeM.◌>>=◌ DecodeM.hasEmbeddedRounding
+          λ x. DecodeM.◌>>=◌ (DecodeM.require (! x)) λ _. m)
+        (Operands-merge (EncField.needing Need.noRounding) o)
+unfolding rules sides relax Operands-merge
+Twin-Row-bfloat16 h = record {
+  only = Only-both Puts-noRounding.only h.only refl;
+  finds =
+      Finds-bind _ _ _ Puts-noRounding.finds (λ b e. rw e unfold monad in h.finds)
+        Puts-noRounding.only h.only refl;
+}
+
+pub Puts-Row-jmpabs :
+    {α : Type 0} {U : Slots} {o : Operands} {m : DecodeM α} {a : α} (h : Puts U m a o)
+    (k : apart [ Slot.addr ] U ≡ true)
     → Puts
-        [ Slot.size, Slot.w, Slot.low, Slot.odd ]
-        DecodeM.opSizeOrByte sz
-        (EncField.opSizeOrByte sz)
-unfolding sizes EncField.opSizeOrByte
-Puts-opSizeOrByte_wide k = Puts-of id [] grind_qf grind_qf λ f c p x. Carries-byte _ x refl refl
+        (seq [ Slot.addr ] U)
+        (DecodeM.◌>>=◌ DecodeM.head λ x. DecodeM.◌>>=◌ (DecodeM.require (! x.prefix67)) λ _. m)
+        a o
+unfolding sides monad Ctx-stateWith Form.head
+Puts-Row-jmpabs {m} h =
+    let test : Puts [ Slot.addr ] (DecodeM.◌>>=◌ DecodeM.head λ x. DecodeM.require (! x.prefix67))
+        tt Operands-blank =
+      Puts-of id [] search refl λ f c p k. record { out = grind_qf k.same } in
+    Puts-skip (λ _. m) test h
 
-pub Puts-opSizeOrByte : {sz : Size}
+pub Puts-Row-ptwrite :
+    {α : Type 0} {U : Slots} {o : Operands} {a : α} (k : Size32Up → DecodeM α) (s : Size32Up)
+    (h : Puts U (k s) a o) (e : apart sizeSlots U ≡ true)
     → Puts
-        [ Slot.size, Slot.w, Slot.low, Slot.low2 ]
-        DecodeM.opSizeOrByte sz
-        (EncField.opSizeOrByte sz)
-unfolding sizes EncField.opSizeOrByte
-Puts-opSizeOrByte = Puts-of id [] grind_qf grind_qf λ f c p x. Carries-byte _ x refl refl
+        (seq sizeSlots U)
+        (DecodeM.◌>>=◌ DecodeM.head λ x.
+          DecodeM.◌>>=◌ (DecodeM.require (! x.prefix66)) λ _. DecodeM.◌>>=◌ DecodeM.opSize32or64 k)
+        a
+        (Operands-merge (EncField.opSize32or64 s) o)
+unfolding rules sides Ctx-stateWith Operands-merge EncField.opSize32or64 EncField.opSize
+Puts-Row-ptwrite {o} k s h e =
+    let b = Puts-widen {U = sizeSlots} (Puts-opSize32or64 {s = s}) refl in
+    let n : o.size ≡ none = λ i. ((apart_out b.only h.only e Slot.size).0 refl i).size in
+    like (Puts-bind k b h e) λ f c p q a x r.
+      Reads-bind _ Reads-head
+        (Reads-bind _ (Reads-require (grind_qf ((Carries-sized x refl refl).1))) r)
 
-pub Puts-opSize32or64 :
-    {s : Size32Up} → Puts [ Slot.w ] DecodeM.opSize32or64 s (EncField.opSize32or64 s)
-unfolding sizes shown DecodeM.opSize32or64 EncField.opSize32or64
-Puts-opSize32or64 =
-    Puts-of id [] grind_qf grind_qf λ f c p k. record { out = grind_qf (k.same, Carries-all k) }
+pub Puts-Row-tilezero :
+    {α : Type 0} {U : Slots} {o : Operands} {m : DecodeM α} {a : α} (h : Puts U m a o)
+    (k : apart inRmSlots U ≡ true)
+    → Puts
+        (seq inRmSlots U)
+        (DecodeM.◌>>=◌ DecodeM.modrm
+          λ x. DecodeM.◌>>=◌ (DecodeM.require (Bits.field x 0 3 == 0)) λ _. m)
+        a
+        (Operands-merge EncField.anyRegister o)
+unfolding rules sides Operands-merge EncField.anyRegister
+Puts-Row-tilezero {m} h k = like (Puts-bind (λ _. m) Puts-skipOperand_register h k) λ f c p q a x r.
+    let e = ap (λ o. o.rm) x.same in
+    Reads-bind _ (Reads-modrm (x.modrm refl))
+      (Reads-bind _ (Reads-require (rw (zero_rm c e).1)) (skipped c e m r))
 
-pub Puts-stackOpSize :
-    {s : Size16Up} → Puts sizeSlots DecodeM.stackOpSize s (EncField.stackOpSize s)
-unfolding sizes
-Puts-stackOpSize =
-    Puts-of id [] grind_qf grind_qf
-      λ f c p k. record { out = grind_qf (Carries-sized k refl refl, Carries-all k) }
+pub Puts-Row-hreset :
+    {α : Type 0} {U : Slots} {o : Operands} {m : DecodeM α} {a : α} (h : Puts U m a o)
+    (k : apart (Slot.reg ∷ inRmSlots) U ≡ true)
+    → Puts
+        (seq (Slot.reg ∷ inRmSlots) U)
+        (DecodeM.◌>>=◌ DecodeM.modrm λ x.
+          DecodeM.◌>>=◌
+            (DecodeM.mayRejectUnless Choice.hresetOperand (x == 0xC0 # 8))
+            λ _. DecodeM.◌>>=◌ DecodeM.skipOperand λ _. m)
+        a
+        (Operands-merge (EncField.inReg (RegField.plain 0)) (Operands-merge EncField.anyRegister o))
+unfolding rules sides bits Operands-merge EncField.inReg EncField.anyRegister Form.reg
+    Operands-RegField-number DecodeM.mayRejectUnless
+Puts-Row-hreset {o} {m} h k =
+    let reg : Puts [ Slot.reg ] (DecodeM.pure tt) tt (EncField.inReg (RegField.plain 0)) =
+      Puts-of id [] search refl λ _ _ _ _. Reads-pure in
+    let low : 0 + (0 + o.low) ≡ 0 + o.low = omega in
+    rw low (
+      like
+        (Puts-bind (λ _. m)
+          (Puts-bind (λ _. DecodeM.skipOperand) reg Puts-skipOperand_register refl) h k)
+        λ f c p q a x r.
+          let e = ap (λ o. o.rm) x.same in
+          let same : c.m == 0xC0 # 8 ≡ true =
+            grind_qf (zero_rm c e, c.digit, ap (λ o. o.reg) x.same, BitVec.toNat_lt c.m) in
+          let twice : Pos-sawModrm p ≡ Pos-sawModrm (Pos-sawModrm p) = grind_qf in
+          Reads-bind _ (Reads-modrm (x.modrm refl)) (
+            Reads-bind _ (rw same Reads-pure) (
+              Reads-bind _ (skips c e _) (
+                subst (λ t. Reads c m t a q) twice
+                  (skipped c e {p = p} {q = q} m {a = a} unfold monad in r)))))
 
-pub Puts-branchOpSize :
-    {s : Size16Up} → Puts sizeSlots DecodeM.branchOpSize s (EncField.branchOpSize s)
-unfolding sizes DecodeM.branchOpSize EncField.branchOpSize
-Puts-branchOpSize =
-    Puts-of id [] grind_qf grind_qf
-      λ f c p k. record { out = grind_qf (Carries-sized k refl refl, Carries-all k) }
+pub Puts-Row-uwrmsr : {v : Bits (Size-bits Size.b64)} {src : Gpr}
+    → Puts immSlots
+        (DecodeM.◌>>=◌
+          (DecField.unsigned 32)
+          λ x. DecodeM.pure (Instr.system (SystemInstr.uwrmsr (RegImm.imm (Bits.zext 0x40 x)) src)))
+        (Instr.system (SystemInstr.uwrmsr (RegImm.imm v) src))
+        (Operands-join [ EncField.narrowed 32 v ])
+unfolding rules
+Puts-Row-uwrmsr {v} {src} =
+    Puts-last (Puts-narrowed 32 v (λ x. Instr.system (SystemInstr.uwrmsr (RegImm.imm x) src)) refl)
 
-pub Puts-tableOpSize :
-    {s : Size16Up} → Puts sizeSlots DecodeM.tableOpSize s (EncField.tableOpSize s)
-unfolding sizes DecodeM.tableOpSize EncField.tableOpSize
-Puts-tableOpSize =
-    Puts-of id [] grind_qf grind_qf
-      λ f c p k. record { out = grind_qf (Carries-sized k refl refl, Carries-all k) }
+pub Puts-Row-urdmsr : {v : Bits (Size-bits Size.b64)} {dst : Gpr}
+    → Puts immSlots
+        (DecodeM.◌>>=◌
+          (DecField.unsigned 32)
+          λ x. DecodeM.pure (Instr.system (SystemInstr.urdmsr dst (RegImm.imm (Bits.zext 0x40 x)))))
+        (Instr.system (SystemInstr.urdmsr dst (RegImm.imm v)))
+        (Operands-join [ EncField.narrowed 32 v ])
+unfolding rules
+Puts-Row-urdmsr {v} {dst} =
+    Puts-last (Puts-narrowed 32 v (λ x. Instr.system (SystemInstr.urdmsr dst (RegImm.imm x))) refl)
 
-pub Puts-modeSize : {s : Size32Up} → Puts [] DecSystemField.modeSize s (EncSystemField.modeSize s)
-unfolding sizes DecSystemField.modeSize EncSystemField.modeSize
-Puts-modeSize = Puts-of id [] grind_qf grind_qf λ f c p k. record { out = grind_qf (Carries-all k) }
+pub Puts-Row-insertps : {x : Merged Unit VecMem} {src dst : Bits 2} {zeroed : Bits 4}
+    → Puts immSlots
+        (DecodeM.◌>>=◌ DecField.imm8 λ c. DecodeM.pure (Instr.simdMove
+            (SimdMove.insertps x (Bits.slice c 6 2) (Bits.slice c 4 2) (Bits.slice c 0 4))))
+        (Instr.simdMove (SimdMove.insertps x src dst zeroed))
+        (Operands-join [ EncField.imm8 (BitVec.append (BitVec.append src dst) zeroed) ])
+unfolding rules bits BitVec.append
+Puts-Row-insertps {x} {src} {dst} {zeroed} =
+    let c = BitVec.append (BitVec.append src dst) zeroed in
+    let high = BitVec.toNat_lt src in
+    let mid = BitVec.toNat_lt dst in
+    let low = BitVec.toNat_lt zeroed in
+    Puts-last (
+      Puts-to (Puts-map _ Puts-imm8) λ i. Instr.simdMove (
+        SimdMove.insertps x (BitVec.ext (Bits.slice c 6 2) src omega i)
+          (BitVec.ext (Bits.slice c 4 2) dst omega i)
+          (BitVec.ext (Bits.slice c 0 4) zeroed omega i)))
 
-pub Puts-addressSize :
-    {s : Size16Up} → Puts [ Slot.addr ] DecodeM.addressSize s (EncField.addressSize s)
-unfolding sizes shown DecodeM.addressSize EncField.addressSize
-Puts-addressSize =
-    Puts-of id [] grind_qf grind_qf λ f c p k. record { out = grind_qf (k.same, Carries-all k) }
+pub Puts-Row-dpp : {p : SsePrecision} {x : Packed ⊥} {a b : Bits 4}
+    → Puts immSlots
+        (DecodeM.◌>>=◌ DecField.imm8 λ c.
+          DecodeM.pure (Instr.simdFloat (SimdFloat.dpp p x (Bits.slice c 4 4) (Bits.slice c 0 4))))
+        (Instr.simdFloat (SimdFloat.dpp p x a b))
+        (Operands-join [ EncField.imm8 (BitVec.append a b) ])
+unfolding rules bits BitVec.append
+Puts-Row-dpp {p} {x} {a} {b} =
+    let high = BitVec.toNat_lt a in
+    let low = BitVec.toNat_lt b in
+    Puts-last (
+      Puts-to (Puts-map _ Puts-imm8) (
+        ap₂ (λ s t. Instr.simdFloat (SimdFloat.dpp p x s t)) (BitVec.ext _ _ omega)
+          (BitVec.ext _ _ omega)))
 
-pub Puts-dataSeg : {s : Seg} → Puts [ Slot.seg ] DecodeM.dataSeg s (EncField.dataSeg s)
-unfolding sides Ctx-stateWith DecodeM.dataSeg DecodeM.segFor EncField.dataSeg
-Puts-dataSeg {s} = Puts-of id [] search refl λ f c p k.
-    Reads-to (Reads-map _ Reads-head) (seg_is c s none (ap (λ x. x.seg) k.same) (k.seg refl))
+pub Puts-Row-pclmulqdq : {x : Unmasked} {l r : Half}
+    → Puts immSlots
+        (DecodeM.◌>>=◌ DecField.imm8 λ c. DecodeM.pure (Instr.crypto
+            (Crypto.pclmulqdq x (DecSimdField.halfAt c 0) (DecSimdField.halfAt c 4))))
+        (Instr.crypto (Crypto.pclmulqdq x l r))
+        (Operands-join [ EncField.imm8 (Prefixes.byte (Half-index l + 16 * Half-index r)) ])
+unfolding rules bits DecSimdField.halfAt Half-index
+Puts-Row-pclmulqdq = Puts-last (Puts-to (Puts-map _ Puts-imm8) grind_qf)
 
-pub Puts-lengthCode :
-    (l : Length) → Puts [ Slot.length ] DecodeM.lengthCode (Length-code l) (EncField.length l)
-unfolding sides EncField.length Form.length
-Puts-lengthCode l =
-    Puts-rounding [] search refl refl
-      λ f c p k. Reads-to Reads-lengthCode (grind_qf (k.same, (Ctx-facts c).rounding))
+pub Puts-Row-sm3 : {n : Bits 5} {dst left : VReg} {src : VecMem}
+    → Puts
+        ((Slot.vvvv ∷ regSlots) ++ immSlots)
+        (DecodeM.◌>>=◌ DecField.imm8 λ x. DecodeM.◌>>=◌ DecField.vecReg λ x1.
+          DecodeM.◌>>=◌ DecField.vvvvVec λ x2.
+            DecodeM.pure (Instr.crypto (Crypto.sm3 (Sm3Op.rnds2 (Bits.slice x 1 5)) x1 x2 src)))
+        (Instr.crypto (Crypto.sm3 (Sm3Op.rnds2 n) dst left src))
+        (Operands-join [ EncField.imm8 (Prefixes.byte (2 * Bits.toNat n)), EncField.vecReg dst,
+          EncField.vvvvVec left ])
+unfolding rules bits
+Puts-Row-sm3 {n} {dst} {left} {src} =
+    Puts-to
+      (Steps-to
+        (Puts-next _ Puts-imm8 (Puts-next _ Puts-vecReg (Puts-next _ Puts-vvvvVec Steps-done)))
+        refl)
+      (ap (λ x. Instr.crypto (Crypto.sm3 (Sm3Op.rnds2 x) dst left src))
+        (BitVec.ext _ _ (omega (BitVec.toNat_lt n))))
 
-pub Puts-length : {l : Length} → Puts [ Slot.length ] DecodeM.length l (EncField.length l)
-unfolding DecodeM.length
-Puts-length = Puts-to (Puts-map _ (Puts-lengthCode _)) grind_qf
+-- The length is read and dropped.
+any_length :
+    {α β : Type 0} {T U : Slots} {o o' : Operands} {b : β} (m : Length → DecodeM α)
+    (k : α → DecodeM β) (a : Length → α)
+    → ((l : Length) → Puts T (m l) (a l) o)
+    → ((l : Length) → Puts U (k (a l)) b o')
+    → apart T U ≡ true
+    → Puts (seq T U) (DecodeM.◌>>=◌ (DecodeM.◌>>=◌ DecodeM.length m) k) b (Operands-merge o o')
+unfolding rules
+any_length {T} {U} {o} {o'} {b} m k a x y ok =
+    let first : Finds T (DecodeM.◌>>=◌ DecodeM.length m) (λ v. (l : Length) × (v ≡ a l)) o =
+      rw (← blank_merge o) (
+        Finds-bind m _ _ Finds-length (λ l _. Finds-mono _ _ (x l).finds λ v e. (l, e)) Only-blank
+          (x Length.v128).only refl) in
+    record {
+      only = Only-both (x Length.v128).only (y Length.v128).only ok;
+      finds =
+          Finds-bind k _ _ first
+            (λ v e. subst (λ z. Finds U (k z) (◌≡ b) o') (sym e.1) (y e.0).finds)
+            (x Length.v128).only (y Length.v128).only ok;
+    }
 
-pub Puts-vexLength :
-    {l : VexLength} → Puts [ Slot.length ] DecodeM.vexLength l (EncField.vexLength l)
-unfolding DecodeM.vexLength EncField.vexLength VexLength-length
-Puts-vexLength = Puts-to (Puts-map _ (Puts-lengthCode _)) grind_qf
+pub Puts-Row-cmpScalarToMask :
+    {q : FloatPredicate} {p : IeeePrecision} {k : Option Writemask} {dst : KReg} {left : VReg}
+    {right : FloatScalar}
+    → Puts
+        (Slot.imm ∷ scalarSlots (Slot.rounding ∷ rmSlots))
+        (DecodeM.◌>>=◌ (DecField.maskOperands (DecField.floatScalar DecField.sae)) λ v.
+          DecodeM.◌>>=◌ DecSimdField.floatPredicate λ x. DecodeM.pure (Instr.simdFloat
+              (SimdFloat.cmpScalarToMask x p v.mask v.dst v.left v.right)))
+        (Instr.simdFloat (SimdFloat.cmpScalarToMask q p k dst left right))
+        (Operands-join [ EncField.mergeMask k, EncField.maskReg dst, EncField.vvvvVec left,
+          EncField.floatScalar EncField.sae right, EncSimdField.floatPredicate q ])
+unfolding rules DecField.maskOperands
+Puts-Row-cmpScalarToMask = subst (Puts _ _ _) (sym (merge_join [ _, _, _, _ ] _)) (
+    Puts-widen
+      (any_length _ _ _
+        (λ l.
+          (Puts-next _ Puts-mergeMask (
+              Puts-next _ Puts-maskReg (
+                Puts-next _ Puts-vvvvVec
+                  (Puts-next _ (Puts-floatScalar _ (λ _. Puts-sae) refl refl) Steps-done)))).out
+            refl)
+        (λ l. Puts-last (Puts-map _ Puts-floatPredicate)) refl)
+      refl)
 
-pub Puts-lock : {l : Lock} → Puts [ Slot.lock ] DecField.lock l (EncField.lock l)
-unfolding shown monad DecField.lock EncField.lock
-Puts-lock =
-    Puts-of id [ PrefixField.lock ] search refl
-      λ f c p k. Reads-bind _ (Reads-consume _) (record { out = grind_qf k.same })
-
-pub Puts-cond : {x : Cond} → Puts [ Slot.low, Slot.low16 ] DecField.cond x (EncField.cond x)
-unfolding sides Ctx-stateWith DecField.cond DecField.condOf EncField.cond EncField.condCode
-Puts-cond {x} = Puts-of id [] grind_qf refl λ f c p k.
-    let lt : EncField.condCode x < 16 = grind_qf in
-    let code : Bits.field (Ctx-h c).opcode 0 4 ≡ EncField.condCode x =
-      rw (Carries-opcode k refl, field_byte) (omega k.low) in
-    Reads-to (Reads-map _ Reads-head) (rw code grind_qf)
-
-Reads-apxBit : {f : Form} {c : Ctx f} {p : Pos} (g : PrefixField) {on : Bool}
-    → on ≡ true
-    → CpuModel-has c.d.cpu Feature.apxNciNddNf ≡ true
-    → Reads c (DecField.apxBit g on) p true (Pos-use p g)
-unfolding DecField.apxBit DecodeM.has
-Reads-apxBit g e h = Reads-yes _ e (
-    Reads-bind _ (Reads-map _ Reads-dialect)
-      (Reads-bind _ (Reads-require h) (Reads-map _ (Reads-consume g))))
-
-pub Puts-nd_on : Puts [ Slot.nd ] DecField.nd true EncField.nd
-unfolding shown DecField.nd EncField.nd
-Puts-nd_on =
-    Puts-of id [ PrefixField.nd ] search refl
-      λ f c p k. Reads-bind _ Reads-head (Reads-apxBit _ (grind_qf k.same) (k.needs _ ◌∈◌.head))
-
-pub Puts-nd_off : Puts [ Slot.nd ] DecField.nd false Operands-blank
-unfolding shown monad DecField.nd DecField.apxBit
-Puts-nd_off = Puts-of id [] search refl λ f c p k. record { out = grind_qf k.same }
-
-pub Puts-nf_on : Puts [ Slot.mask ] DecField.nf true EncField.nf
-unfolding shown bits DecField.nf EncField.nf
-Puts-nf_on =
-    Puts-of id [ PrefixField.aaa ] search refl
-      λ f c p k. Reads-bind _ Reads-head (Reads-apxBit _ (grind_qf k.same) (k.needs _ ◌∈◌.head))
-
-pub Puts-nf_off : Puts [ Slot.mask ] DecField.nf false Operands-blank
-unfolding shown monad bits DecField.nf DecField.apxBit
-Puts-nf_off = Puts-of id [] search refl λ f c p k. record { out = grind_qf k.same }
-
-pub Puts-mergeMask :
-    {k : Option Writemask} → Puts maskSlots DecField.mergeMask k (EncField.mergeMask k)
-unfolding shown DecField.mergeMask EncField.mergeMask
-Puts-mergeMask = Puts-of id [ PrefixField.aaa ] search refl λ f c p x. Reads-bind _ Reads-head (
-    Reads-bind _ (Reads-require (ap (λ o. ! o.zeroing) x.same))
-      (Reads-maskField (ap (λ o. o.mask) x.same)))
-
-pub Puts-masking : {k : Masking} → Puts maskSlots DecField.masking k (EncField.masking k)
-unfolding shown DecField.masking EncField.masking EncField.mergeMask DecodeM.orInvalid
-Puts-masking {k = Masking.none} = Puts-of id [ PrefixField.aaa ] search refl λ f c p x.
-    Reads-bind _ Reads-head (
-      Reads-no _ (ap (λ o. o.zeroing) x.same)
-        (Reads-map _ (Reads-maskField {k = none} (ap (λ o. o.mask) x.same))))
-Puts-masking {k = Masking.merge w} = Puts-of id [ PrefixField.aaa ] search refl λ f c p x.
-    Reads-bind _ Reads-head (
-      Reads-no _ (ap (λ o. o.zeroing) x.same)
-        (Reads-map _ (Reads-maskField {k = some w} (ap (λ o. o.mask) x.same))))
-Puts-masking {k = Masking.zero w} =
-    Puts-of id [ PrefixField.aaa, PrefixField.z ] search refl λ f c p x. Reads-bind _ Reads-head (
-      Reads-yes _ (ap (λ o. o.zeroing) x.same) (
-        Reads-bind _ (Reads-consume _) (
-          Reads-bind _ (Reads-maskField {k = some w} (ap (λ o. o.mask) x.same))
-            (Reads-map _ Reads-pure))))
-
-pub Puts-embedded : (g : RoundMode → Rounding)
-    → Puts [ Slot.rounding ] (DecField.embedded g) Rounding.mxcsr Operands-blank
-unfolding sides DecField.embedded
-Puts-embedded g = Puts-rounding [] search refl refl λ f c p k.
-    Reads-bind _ (Reads-to Reads-hasRounding (ap (λ o. Option.isSome o.rounding) k.same)) Reads-pure
-
-pub Puts-er : {r : Rounding} → Puts [ Slot.rounding, Slot.static ] DecField.er r (EncField.er r)
-unfolding rules shown bits Form.lengthBits DecField.er DecField.embedded EncField.er EncField.noEr
-    RoundMode-ofBits RoundMode-toBits
-Puts-er {r = Rounding.mxcsr} = Puts-widen (Puts-embedded Rounding.static) refl
-Puts-er {r = Rounding.static m} = Puts-rounding [ PrefixField.evexB ] search refl refl λ f c p k.
-    let e = ap (λ o. o.rounding) k.same in
-    Reads-bind _ (Reads-to Reads-hasRounding (ap Option.isSome e))
-      (Reads-bind _ (Reads-consume _) (Reads-to (Reads-map _ Reads-head) (rw e grind_qf)))
-Puts-er {r = _} = Puts-impossible refl
-
-pub Puts-sae : {r : Rounding} → Puts [ Slot.rounding ] DecField.sae r (EncField.sae r)
-unfolding sides DecField.sae DecField.embedded EncField.sae EncField.noEr Pos-use
-Puts-sae {r = Rounding.mxcsr} = Puts-embedded λ _. Rounding.sae
-Puts-sae {r = Rounding.sae} = Puts-rounding [ PrefixField.evexB ] search refl refl λ f c p k.
-    Reads-bind _ (Reads-to Reads-hasRounding (ap (λ o. Option.isSome o.rounding) k.same))
-      (Reads-bind _ (Reads-consume _) (Reads-map _ Reads-head))
-Puts-sae {r = _} = Puts-impossible refl
-
-pub Puts-ignoredEr :
-    {r : Rounding} → Puts [ Slot.rounding ] DecField.ignoredEr r (EncField.ignoredEr r)
-unfolding sides DecField.ignoredEr EncField.ignoredEr EncField.noEr
-Puts-ignoredEr {r = Rounding.mxcsr} = Puts-embedded _
-Puts-ignoredEr {r = _} = Puts-impossible refl
-
-pub Puts-bf16Sae :
-    {r : Rounding} → Puts [ Slot.rounding ] DecSimdField.bf16Sae r (EncSimdField.bf16Sae r)
-unfolding sides DecSimdField.bf16Sae EncSimdField.bf16Sae EncField.noEr DecField.sae
-    DecField.embedded DecodeM.mayRejectUnless afterLength
-Puts-bf16Sae {r = Rounding.mxcsr} = record {
-  only = search;
-  finds = Finds-of _ [] refl λ f c p k.
-      let e = λ (q : Pos).
-        Reads-to (Reads-hasRounding {c = c} {p = q}) (ap (λ o. Option.isSome o.rounding) k.same) in
-      let r : Reads c DecSimdField.bf16Sae p Rounding.mxcsr _ =
-        Reads-bind _ (e p) (Reads-bind _ Reads-pure (Reads-bind _ (e _) Reads-pure)) in
-      (_, (_, (refl, (r, grind_qf))));
-}
-Puts-bf16Sae {r = _} = Puts-impossible refl
-
-pub Puts-noRounding : Puts [] DecodeM.hasEmbeddedRounding false (EncField.needing Need.noRounding)
-unfolding sides Form.grants
-Puts-noRounding =
-    Puts-rounding [] search refl refl
-      λ f c p k. Reads-to Reads-hasRounding (grind_qf (Carries-all k))
-
-pub Puts-encoding : {e : Encoding} → Puts [] DecField.encoding e (EncField.encoding e)
-unfolding shown monad DecField.encoding EncField.encoding
-Puts-encoding = Puts-of id [] search refl λ f c p k. record { out = grind_qf (Carries-all k) }
-
-pub Puts-tracking :
-    {t : Tracking} → Puts [ Slot.noTrack ] DecGeneralField.tracking t (EncGeneralField.tracking t)
-unfolding shown monad DecGeneralField.tracking EncGeneralField.tracking DecodeM.dataSeg
-    DecodeM.segFor
-Puts-tracking = Puts-of id [] grind_qf grind_qf λ f c p k.
-    let usual : f.operands.seg ≡ none → Form.segOverride f ≡ none =
-      unfold Form.segOverride in λ e. rw e in
-    record { out = grind_qf (k.same, Carries-all k, (Ctx-facts c).noTrack) }
-
-pub Puts-rep : {r : Rep} → Puts [ Slot.rep ] DecGeneralField.rep r (EncGeneralField.rep r)
-unfolding shown monad DecGeneralField.rep EncGeneralField.rep
-Puts-rep = Puts-of id [] search refl λ f c p k. record { out = grind_qf (k.same, k.rep refl) }
-
-pub Puts-times : {n : Times} → Puts [ Slot.rep ] DecGeneralField.times n (EncGeneralField.times n)
-unfolding DecGeneralField.times EncGeneralField.times
-Puts-times {n = Times.once} = Puts-map _ (Puts-rep {r = Rep.none})
-Puts-times {n = Times.counted} = Puts-map _ (Puts-rep {r = Rep.rep})
-
-pub Puts-checkComxLength : Puts [ Slot.noLength ] DecSimdField.checkComxLength tt Operands-blank
-unfolding shown monad bits DecSimdField.checkComxLength DecodeM.mayRejectUnless
-Puts-checkComxLength =
-    Puts-of id [] search refl λ f c p k. record { out = grind_qf (k.noLength refl) }
-
-pub Puts-checkMsrImmW : Puts [ Slot.w, Slot.long ] DecSystemField.checkMsrImmW tt Operands-blank
-unfolding shown monad longOnly DecSystemField.checkMsrImmW DecodeM.mayRejectUnless
-Puts-checkMsrImmW =
-    Puts-of id [] search refl λ f c p k. record { out = grind_qf (k.same, k.long refl) }
-
-pub Puts-zeroUpper : Puts [] DecSystemField.zeroUpper StateInstr.vzeroupper Operands-blank
-unfolding sides monad Ctx-stateWith headValid DecSystemField.zeroUpper
-Puts-zeroUpper = Puts-of id [] search refl λ f c p k. record { out = grind_qf ((Ctx-facts c).head) }
-
-pub Puts-no66 :
-    Puts sizeSlots
-      (DecodeM.◌>>=◌ DecodeM.head λ x. DecodeM.require (! x.prefix66))
-      tt Operands-blank
-unfolding sizes
-Puts-no66 =
-    Puts-of id [] search refl λ f c p k. record { out = grind_qf (Carries-sized k refl refl) }
-
-pub Twin-opSize : (s : Size16Up) → Twin sizeSlots DecodeM.opSize (EncField.opSize s)
-unfolding sizes relax
-Twin-opSize s = record {
-  only = grind_qf;
-  finds = Finds-of _ [] grind_qf λ f c p k. (_, (p.phase, (tt, (record { out = refl }, grind_qf))));
-}
-
-pub Twin-tableOpSize : (s : Size16Up) → Twin sizeSlots DecodeM.tableOpSize (EncField.tableOpSize s)
-unfolding sizes relax DecodeM.tableOpSize EncField.tableOpSize
-Twin-tableOpSize s = record {
-  only = grind_qf;
-  finds = Finds-of _ [] grind_qf λ f c p k.
-      let r : Reads c DecodeM.tableOpSize p (Mode.codeSize c.d.mode) p = record {
-        out = grind_qf (Carries-sized k refl refl, Carries-all k);
-      } in
-      (_, (p.phase, (tt, (r, grind_qf))));
-}
-
-pub Twin-length : (l : Length) → Twin [ Slot.length ] DecodeM.length (EncField.length l)
-unfolding relax EncField.length Operands-blank
-Twin-length l = Twin-other (Puts-length {l = Length.v128})
-
-pub Twin-vexLength : (l : VexLength) → Twin [ Slot.length ] DecodeM.vexLength (EncField.vexLength l)
-unfolding relax EncField.vexLength EncField.length Operands-blank VexLength-length
-Twin-vexLength l = Twin-other (Puts-vexLength {l = VexLength.v128})
-
-pub Twin-sae : (r : Rounding) → Twin [ Slot.rounding ] DecField.sae (EncField.sae r)
-unfolding sides relax DecField.sae EncField.sae EncField.noEr EncField.impossible
-Twin-sae Rounding.mxcsr = Twin-other (Puts-embedded _)
-Twin-sae Rounding.sae = Twin-other (Puts-embedded _)
-Twin-sae r = Twin-other (Puts-impossible {a = r} refl)
+pub Twin-Row-cmpScalarToMask :
+    (q : FloatPredicate) (p : IeeePrecision) (k : Option Writemask) (dst : KReg) (left : VReg)
+    (right : FloatScalar)
+    → Twin
+        (Slot.imm ∷ scalarSlots (Slot.rounding ∷ rmSlots))
+        (DecodeM.◌>>=◌ (DecField.maskOperands (DecField.floatScalar DecField.sae)) λ v.
+          DecodeM.◌>>=◌ DecSimdField.floatPredicate λ x. DecodeM.pure (Instr.simdFloat
+              (SimdFloat.cmpScalarToMask x p v.mask v.dst v.left v.right)))
+        (Operands-join [ EncField.mergeMask k, EncField.maskReg dst, EncField.vvvvVec left,
+          EncField.floatScalar EncField.sae right, EncSimdField.floatPredicate q ])
+unfolding rules DecField.maskOperands
+Twin-Row-cmpScalarToMask q p k dst left right =
+    let length : Twin [] DecodeM.length Operands-blank =
+      unfold relax Operands-blank in record { only = Only-blank; finds = Finds-length } in
+    subst (Twin _ _) (sym (merge_join [ _, _, _, _ ] _)) (
+      Twins-to
+        (Twin-next _
+          (subst (Twin (scalarSlots (Slot.rounding ∷ rmSlots)) _) (blank_merge _) (
+            Twins-to
+              (Twin-next _ length Length.v128 λ _. Puts-still _ Puts-mergeMask refl λ _.
+                Puts-still _ Puts-maskReg refl λ _. Puts-still _ Puts-vvvvVec refl λ _.
+                  Twin-next _ (Twin-floatScalar _ Twin-sae refl refl right) right λ _. Twins-done _)
+              refl))
+          (record { length = Length.v128; mask = k; dst = dst; left = left; right = right })
+          λ _. Puts-still _ Puts-floatPredicate refl λ _. Twins-done _)
+        refl)

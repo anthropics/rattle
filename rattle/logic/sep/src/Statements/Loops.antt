@@ -1,73 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What follows a loop can be moved into its last iteration.
-from RattleTrees.Proofs.Tree use
-    Follows, again, bind-pure, bind_assoc, follows_unique, iterate_unfold, pure-bind, root-bind,
-    root-node, step-bind
-from RattleTrees.Tree use
-    Node, Signature, Tree, choose, fin, graft, grow_iterate, iterate, pure, ret, root, step, ◌>>=◌
-from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- The arithmetic of pointers. An address wraps, so a proof shows that it stays in range.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌
+from RattleDenotation.Expressions use offset_by
+from RattleDenotation.Intrinsics use in_one_block
+from RattleIntegers.Integer use difference, modulo, pos, ℤ, ◌*ℤ◌, ◌+ℤ◌
+from RattleLanguage.Operators use wrap
+from RattleLanguage.Proofs.Value use from_bits-to_bits
+from RattleLanguage.Syntax use IntTy
+from RattleLanguage.Target use
+    PointerSize, address_space, bits32, bits64, signed_word, unsigned_word
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, eqb_IntTy, fits, to_block, unsigned_of
+from RattleOwnership.Values use type_size
+from RattleSep.Statements.Scalars use no_borrow, of_size
+from native.Bool use eqb
+from std.Bool use Bool, true, ◌||◌
+from std.Option use Option, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ {E : Signature} {A B C : Type 0} where
-  abbrev pub absorb : (B → Tree E C) → A ⊎ B → Tree E (A ⊎ C)
-  absorb rest (inl a) = pure (inl a)
-  absorb rest (inr b) = rest b >>= λ c. pure (inr c)
+words_of_size : (size : PointerSize)
+    → let word = unsigned_word (of_size size) in
+      (eqb_IntTy (unsigned_of word) word ≡ true)
+      × (eqb_IntTy (unsigned_of (signed_word (of_size size))) word ≡ true)
+words_of_size bits32 = (refl, refl)
+words_of_size bits64 = (refl, refl)
 
-  abbrev onward : (A → Tree E C) → (B → Tree E C) → A ⊎ B → Tree E C
-  onward whole rest (inl a) = step (whole a)
-  onward whole rest (inr b) = rest b
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub is_word : IntTy → Bool
+  is_word t = eqb_IntTy (unsigned_of t) (unsigned_word D.target)
 
-  abbrev Solves : (A → Tree E (A ⊎ B)) → (B → Tree E C) → (A → Tree E C) → Type 0
-  Solves body rest whole = (a : A) → whole a ≡ (body a >>= onward whole rest)
+  pub usize_is_word : is_word (unsigned_word D.target) ≡ true
+  usize_is_word = (words_of_size D.target.pointer_size).0
 
-  follows : (body : A → Tree E (A ⊎ B)) (rest : B → Tree E C) (whole : A → Tree E C)
-      → Solves body rest whole
-      → Follows (grow_iterate body) rest λ t. t >>= onward whole rest
-  follows body rest whole solves t = root-bind t (onward whole rest) ∙ at_root (root t)
-    where
-      at_root : (n : Node E (A ⊎ B) (Tree E (A ⊎ B)))
-          → graft (λ r. root (onward whole rest r)) (λ u. u >>= onward whole rest) n
-            ≡ graft
-                (λ b. root (rest b))
-                (λ (u : Tree E (A ⊎ B)). u >>= onward whole rest)
-                (graft (⊎_elim (λ a. choose (fin 0) λ _. body a) ret) (λ u. u) n)
-      at_root (ret (inl a)) = root-node _ ∙ λ i. choose (fin 0) λ _. solves a i
-      at_root (ret (inr b)) = refl
-      at_root _ = refl
+  pub isize_is_word : is_word (signed_word D.target) ≡ true
+  isize_is_word = (words_of_size D.target.pointer_size).1
 
-  one_solution : (body : A → Tree E (A ⊎ B)) (rest : B → Tree E C) (f g : A → Tree E C)
-      → Solves body rest f
-      → Solves body rest g
-      → (a : A) → f a ≡ g a
-  one_solution body rest f g p q a =
-      p a
-      ∙ follows_unique (grow_iterate body) rest (λ t. t >>= onward f rest)
-          (λ t. t >>= onward g rest) (follows body rest f p) (follows body rest g q) (body a)
-      ∙ sym (q a)
+  -- ---- `offset`
 
-  pub iterate-bind : (body : A → Tree E (A ⊎ B)) (rest : B → Tree E C) (a : A)
-      → (iterate body a >>= rest) ≡ iterate (λ x. body x >>= absorb rest) a
-  iterate-bind body rest =
-      one_solution body rest (λ a. iterate body a >>= rest) (iterate longer)
-        (λ a.
-          ap (λ t. t >>= rest) (iterate_unfold body a)
-          ∙ bind_assoc (body a) (again body) rest
-          ∙ λ i. body a >>= λ r. outside r i)
-        λ a. iterate_unfold longer a ∙ bind_assoc (body a) (absorb rest) (again longer) ∙ λ i.
-          body a >>= λ r. inside r i
-    where
-      longer : A → Tree E (A ⊎ C)
-      longer x = body x >>= absorb rest
+  abbrev pub moved : Pointer → (bytes : ℤ) → Pointer
+  moved p bytes = record p { address = modulo (pos p.address +ℤ bytes) (address_space D.target) }
 
-      outside : (r : A ⊎ B) → (again body r >>= rest) ≡ onward (λ a. iterate body a >>= rest) rest r
-      outside (inl a) = step-bind (iterate body a) rest
-      outside (inr b) = pure-bind b rest
+  moved_to : (p : Pointer) (bytes : ℤ) (address : ℕ)
+      → pos p.address +ℤ bytes ≡ pos address
+      → address < address_space D.target
+      → moved p bytes ≡ record p { address = address }
+  moved_to p bytes address sum inside =
+      let small : address % address_space D.target ≡ address = grind only inside in
+      ap (λ (a : ℕ). record p { address = a })
+        (ap (λ n. modulo n (address_space D.target)) sum ∙ small)
 
-      inside : (r : A ⊎ B) → (absorb rest r >>= again longer) ≡ onward (iterate longer) rest r
-      inside (inl a) = pure-bind (inl a) (again longer)
-      inside (inr b) =
-          bind_assoc (rest b) (λ c. pure (inr c)) (again longer)
-          ∙ (λ i. rest b >>= λ c. pure-bind (inr c) (again longer) i)
-          ∙ bind-pure (rest b)
+  pub moved_forward : (p : Pointer) (n : ℕ)
+      → p.address + n < address_space D.target
+      → moved p (pos n) ≡ offset_by p n
+  moved_forward p n = moved_to p (pos n) (p.address + n) refl
+
+  -- ---- `further`
+
+  abbrev pub further_pointer : Concrete → (count : ℤ) → Pointer → Pointer
+  further_pointer c count p = moved p (count *ℤ pos (type_size c))
+
+  -- In place of `refl`, for a place that ends in `further`. The last argument may be `moved_forward`.
+  pub further_is : {c : Concrete} {p q : Pointer} {test : Bool}
+      → test ≡ true
+      → p ≡ q
+      → ◌≡◌ {A = Option ((Concrete × Pointer) × Bool)} (some ((c, p), test)) (some ((c, q), true))
+  further_is {c} word e = λ i. some ((c, e i), word i)
+
+  -- ---- `distance`
+
+  abbrev pub AreComparable : (to from : Pointer) → Type 0
+  AreComparable to from =
+      (in_one_block to.provenance from.provenance || eqb to.address from.address) ≡ true
+
+  pub in_its_block : (p : Pointer) (n id : ℕ)
+      → p.provenance ≡ to_block id
+      → AreComparable (offset_by p n) p × AreComparable p (offset_by p n)
+  in_its_block p n id e =
+      let same : eqb id id ≡ true = grind_qf in
+      let one : in_one_block p.provenance p.provenance ≡ true =
+        ap (λ it. in_one_block it it) e ∙ same in
+      (λ i. one i || eqb (p.address + n) p.address, λ i. one i || eqb p.address (p.address + n))
+
+  abbrev pub distance_between : (to from : Pointer) → ℤ
+  distance_between to from = wrap (signed_word D.target) (difference to.address from.address)
+
+  pub distance_forward : (p : Pointer) (n : ℕ)
+      → fits (signed_word D.target) (pos n) ≡ true
+      → distance_between (offset_by p n) p ≡ pos n
+  distance_forward p n small =
+      let left : p.address + n - p.address ≡ n = omega in
+      ap (wrap (signed_word D.target)) (no_borrow (p.address + n) p.address omega ∙ ap pos left)
+      ∙ from_bits-to_bits (signed_word D.target) (pos n) small

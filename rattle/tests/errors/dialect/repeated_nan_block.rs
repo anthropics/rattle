@@ -1,25 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: computing this constant makes a NaN, whose bits could differ at each use; make the NaN in a constant of its own
+  --> repeated_nan_block.rs:23:1
+   |
+23 | fn varies() -> (String, usize) {
+   | ^
 
-//! Each use of a `const` block whose value isn't `Copy` runs it, with the processor's NaNs. Only a call
-//! that gives a number is computed once.
-
-const fn nan_sign(zero: f64) -> usize {
-    ((zero / zero).to_bits() >> 63) as usize
-}
-
-const fn named_sign(zero: f64) -> (String, usize) {
-    (String::new(), nan_sign(zero))
-}
-
-fn fixed() -> usize {
-    const { nan_sign(0.0) }
-}
-
-fn fixed_part() -> (String, usize) {
-    const { (String::new(), nan_sign(0.0)) }
-}
-
-fn varies() -> (String, usize) {
-    const { named_sign(0.0) }
-}
+found 1 error

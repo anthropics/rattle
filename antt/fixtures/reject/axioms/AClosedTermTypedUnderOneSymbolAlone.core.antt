@@ -1,28 +1,12 @@
--- expect: reject [TypeMismatch] t2
+-- expect: reject [ExpectedType] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A closed term that is typed under one symbol is not typed under another.
+-- docs/kernel/interface.md, `add_assumed_definition`: the door checks that the type is a type or a pretype. `n` is an element of ℕ, and neither.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-symbol υa
+axiom n : ℕ
 
-symbol υb
-
-axiom A : Type 0
-
-axiom a : A
-
-axiom P : A → Type 0
-
-axiom pa : P a
-
-sealed c : Sub A [Υ υa ↦ a]
-
-idP : (x : A) → P x → P x
-idP = λ x y. y
-
-t2 : B
-t2 = let x : [Υ υa] → P a = λ [Υ υa]. idP c (idP c (idP c pa)) in let y : [Υ υb] → P a = λ [Υ υb]. idP c (idP c (idP c pa)) in tt
+axiom bad : n

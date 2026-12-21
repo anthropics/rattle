@@ -1,197 +1,125 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a line does whose length is in a register: from its effect to its parts, and back.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mid.specs.Meaning use Effect, Regs, address, effect, suits, write
-from Rattle.mid.types use Addr, Inst, Lengths, Reg-Type as Reg, Work
-from Rattle.wide_run.specs.Run use Mem, load, store
+-- A write of Mid is a store, which keeps the space.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
+from Rattle.machine.specs.Sizes use format, size, width
+from Rattle.mid.specs.Meaning use
+    Effect, Regs, address, effect, havoc, lies_in, nothing, operand, set, suits, to, write
+from Rattle.mid.specs.Ops use div
+from Rattle.mid.types use Inst, ThreeOp
+from Rattle.wide_run.specs.Run use Mem, load, perm_of, refill, store
 from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Proofs.Tests use
-    Passes-leb, Passes-ltb, le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
-from RattleLemmas.Tests use Passes
-from native.Bool use leb, ltb
-from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use refl, sym, ◌≡◌
+from RattleLemmas.Memory use allowed, can_write, store_bytes
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Widths use bits, bytes, w64, width_of
+from RattleLemmas.Words use truncate
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, ◌≡◌
 
--- n bytes were read as v, and written
-pub record Worked (m : Mem) (n from to : ℕ) (within : Lengths) (e : Effect) : Type 0 where
-  pub enough : within.least ≤ n
-  pub few : n ≤ within.most
-  pub source : Passes (suits within.work from to n)
-  pub target : to + n < 2 ^ 64
-  pub v : ℕ
-  pub w : Mem
-  pub read : load m n from ≡ some v
-  pub wrote : store m n to v ≡ some w
-  pub is : e ≡ write w
+pub store-space : (m m' : Mem) (n a v : ℕ) → store m n a v ≡ some m' → m'.space ≡ m.space
+unfolding store
+store-space m m' n a v e =
+    subst (λ o'. IfSome o' λ (x : Mem). x.space ≡ m.space) e
+      (by (allowed can_write (perm_of m) n a))
+  where
+    by : (t : Bool)
+        → IfSome
+            (only_if t (refill m (store_bytes m.at n a v) m.world))
+            λ (x : Mem). x.space ≡ m.space
+    by true = refl
+    by false = tt
 
--- the same, with no word on where the ranges lie
-pub record CopiedShort (m : Mem) (n from to : ℕ) (within : Lengths) (e : Effect) : Type 0 where
-  pub enough : within.least ≤ n
-  pub few : n ≤ within.most
-  pub source : from + n < 2 ^ 64
-  pub target : to + n < 2 ^ 64
-  pub v : ℕ
-  pub w : Mem
-  pub read : load m n from ≡ some v
-  pub wrote : store m n to v ≡ some w
-  pub is : e ≡ write w
+mod _ (m : Mem) where
+  abbrev Keeps : Effect → Type 0
+  Keeps nothing = Unit {0}
+  Keeps (set d v) = Unit {0}
+  Keeps (havoc d) = Unit {0}
+  Keeps (write m') = (n a v : ℕ) × (store m n a v ≡ some m')
 
--- what the work shows of where the ranges lie
-abbrev pub Heads : Work → ℕ → ℕ → ℕ → Type 0
-Heads Work.Move to from n = Unit {0}
-Heads Work.Up to from n = (to ≤ from) ⊎ (from + n ≤ to)
-Heads Work.Down to from n = (from ≤ to) ⊎ (to + n ≤ from)
+  after : {A : Type 0} (o : Option A) (f : A → Option Effect)
+      → ((a : A) → o ≡ some a → IfSome (f a) Keeps)
+      → IfSome (o >>= f) Keeps
+  after none f h = tt
+  after (some a) f h = h a refl
 
-both_hold : (a b c : Bool) → Passes (a && (b || c)) → Passes a × (Passes b ⊎ Passes c)
-both_hold true true c h = (tt, inl tt)
-both_hold true false true h = (tt, inr tt)
-both_hold true false false h = absurd h
-both_hold false b c h = absurd h
+  if_so : (t : Bool) (d v : ℕ) → IfSome (only_if t (set d v)) Keeps
+  if_so true d v = tt
+  if_so false d v = tt
 
-hold_both : (a b c : Bool) → Passes a → Passes b ⊎ Passes c → Passes (a && (b || c))
-hold_both true true c h k = tt
-hold_both true false c h (inl k) = absurd k
-hold_both true false c h (inr k) = k
-hold_both false b c h k = absurd h
+  stored : (n a v : ℕ) → IfSome (store m n a v >>= λ m'. some (write m')) Keeps
+  stored n a v = after (store m n a v) (λ m'. some (write m')) λ m' e. (n, a, v, e)
 
-suits_view : (k : Work) (from to n : ℕ)
-    → Passes (suits k from to n)
-    → (from + n < 2 ^ 64) × Heads k to from n
-suits_view Work.Move from to n h = (lt_of_Passes-ltb _ _ h, tt)
-suits_view Work.Up from to n h =
-    let (p, q) = both_hold _ _ _ h in
-    (lt_of_Passes-ltb _ _ p,
-      elim q [ inl l ↦ inl (le_of_Passes-leb _ _ l) | inr r ↦ inr (le_of_Passes-leb _ _ r) ])
-suits_view Work.Down from to n h =
-    let (p, q) = both_hold _ _ _ h in
-    (lt_of_Passes-ltb _ _ p,
-      elim q [ inl l ↦ inl (le_of_Passes-leb _ _ l) | inr r ↦ inr (le_of_Passes-leb _ _ r) ])
-
-suits_so :
-    (k : Work) (from to n : ℕ) → from + n < 2 ^ 64 → Heads k to from n → Passes (suits k from to n)
-suits_so Work.Move from to n h q = Passes-ltb _ _ h
-suits_so Work.Up from to n h q =
-    hold_both _ _ _ (Passes-ltb _ _ h)
-      (elim q [ inl l ↦ inl (Passes-leb _ _ l) | inr r ↦ inr (Passes-leb _ _ r) ])
-suits_so Work.Down from to n h q =
-    hold_both _ _ _ (Passes-ltb _ _ h)
-      (elim q [ inl l ↦ inl (Passes-leb _ _ l) | inr r ↦ inr (Passes-leb _ _ r) ])
-
-mod _ (area : ℕ) (ρ : Regs) (m : Mem) (d a x : Reg) (within : Lengths) where
-  abbrev n : ℕ
-  n = ρ x.id
-
-  abbrev from : ℕ
-  from = ρ a.id
-
-  abbrev to : ℕ
-  to = ρ d.id
-
-  pub work_view :
-      (e : Effect) → effect area ρ m (Inst.Bulk d a x within) ≡ some e → Worked m n from to within e
+  keeps : (area : ℕ) (ρ : Regs) (i : Inst) → IfSome (effect area ρ m i) Keeps
   unfolding effect
-  work_view e =
-      by (leb within.least n) (leb n within.most) (suits within.work from to n)
-        (ltb (to + n) (2 ^ 64)) (le_of_Passes-leb _ _) (le_of_Passes-leb _ _) (λ u. u)
-        (lt_of_Passes-ltb _ _) (load m n from) refl
-    where
-      stored :
-          within.least ≤ n
-          → n ≤ within.most
-          → Passes (suits within.work from to n)
-          → to + n < 2 ^ 64
-          → (v : ℕ) → load m n from ≡ some v
-          → (o : Option Mem) → store m n to v ≡ o
-          → (o >>= λ m'. some (write m')) ≡ some e
-          → Worked m n from to within e
-      stored l p q r v read none wrote is = absurd (none-ne-some e is)
-      stored l p q r v read (some w) wrote is = record {
-        enough = l;
-        few = p;
-        source = q;
-        target = r;
-        v = v;
-        w = w;
-        read = read;
-        wrote = wrote;
-        is = sym (some-injective _ _ is);
-      }
+  keeps area ρ Inst.Nop = tt
+  keeps area ρ (Inst.Move d a) = tt
+  keeps area ρ (Inst.Bin op s d a b) = tt
+  keeps area ρ (Inst.Div op s d a b) =
+      after (div op (size s) (truncate (size s) (operand ρ a)) (truncate (size s) (operand ρ b)))
+        (to area ρ d) λ v e. tt
+  keeps area ρ (Inst.Un op s d a) = tt
+  keeps area ρ (Inst.Zext w d a) = tt
+  keeps area ρ (Inst.Sext w s d a) = if_so (leb (bits (width w)) (bits (size s))) _ _
+  keeps area ρ (Inst.AssumeFits w d a) = if_so (ltb (ρ a.id) (2 ^ bits (width w))) _ _
+  keeps area ρ (Inst.AssumeIs d a w) = if_so (eqb (ρ a.id) w) _ _
+  keeps area ρ (Inst.Set t d) = tt
+  keeps area ρ (Inst.Select t d a b) = tt
+  keeps area ρ (Inst.Lea d a) = tt
+  keeps area ρ (Inst.Load w d a) =
+      after (only_if (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) (address area ρ a))
+        (λ p. load m (bytes (width w)) p >>= to area ρ d)
+        λ p _. after (load m (bytes (width w)) p) (to area ρ d) λ v e. tt
+  keeps area ρ (Inst.Store w a v) =
+      after (only_if (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) (address area ρ a))
+        (λ p. store m (bytes (width w)) p (operand ρ v) >>= λ m'. some (write m'))
+        λ p _. stored (bytes (width w)) p (operand ρ v)
+  keeps area ρ (Inst.Copy d a n apart) =
+      let from = address area ρ a in
+      let into = address area ρ d in
+      let put : ℕ → Option Effect = λ v. store m n into v >>= λ m'. some (write m') in
+      after
+        (only_if
+          (ltb (from + n) (2 ^ 64)
+            && ltb (into + n) (2 ^ 64)
+            && (not apart || leb (into + n) from || leb (from + n) into))
+          n)
+        (λ k. load m n from >>= put) λ k _. after (load m n from) put λ v e. stored n into v
+  keeps area ρ (Inst.Bulk d a x most) =
+      let n = ρ x.id in
+      let from = ρ a.id in
+      let into = ρ d.id in
+      let put : ℕ → Option Effect = λ v. store m n into v >>= λ m'. some (write m') in
+      after (only_if (lies_in most n && suits most.work from into n && ltb (into + n) (2 ^ 64)) n)
+        (λ k. load m n from >>= put) λ k _. after (load m n from) put λ v e. stored n into v
+  keeps area ρ (Inst.FloatBin op f d a b) =
+      if_so (ltb (ρ a.id) (2 ^ bits (width_of (format f)))) _ _
+  keeps area ρ (Inst.Three (ThreeOp.Fma f) d a b c) =
+      if_so (ltb (ρ c.id) (2 ^ bits (width_of (format f)))) _ _
+  keeps area ρ (Inst.Three (ThreeOp.Sum l) d a b c) = tt
+  keeps area ρ (Inst.Three (ThreeOp.Carry l) d a b c) = tt
+  keeps area ρ (Inst.Three (ThreeOp.Divide l) d a b c) =
+      if_so (ltb (truncate w64 (ρ a.id)) (truncate w64 (ρ c.id))) _ _
+  keeps area ρ (Inst.Block op hi d a b c) = tt
+  keeps area ρ (Inst.Lanes op s d a b) = tt
+  keeps area ρ (Inst.Address d s) = tt
+  keeps area ρ (Inst.FloatNeg f d a) = if_so (ltb (ρ a.id) (2 ^ bits (width_of (format f)))) _ _
+  keeps area ρ (Inst.IntToFloat f s d a) = tt
+  keeps area ρ (Inst.FloatToInt f s d a) = tt
+  keeps area ρ (Inst.FloatToFloat f d a) = tt
+  keeps area ρ (Inst.Call g args results) = tt
+  keeps area ρ (Inst.Havoc d) = tt
 
-      by : (k s t u : Bool)
-          → (Passes k → within.least ≤ n)
-          → (Passes s → n ≤ within.most)
-          → (Passes t → Passes (suits within.work from to n))
-          → (Passes u → to + n < 2 ^ 64)
-          → (o : Option ℕ) → load m n from ≡ o
-          → (only_if ((k && s) && t && u) n >>= λ _.
-              o >>= λ v. store m n to v >>= λ m'. some (write m'))
-            ≡ some e
-          → Worked m n from to within e
-      by true true true true l p q r (some v) read is =
-          stored (l tt) (p tt) (q tt) (r tt) v read (store m n to v) refl is
-      by true true true true l p q r none read is = absurd (none-ne-some e is)
-      by true true true false l p q r o read is = absurd (none-ne-some e is)
-      by true true false u l p q r o read is = absurd (none-ne-some e is)
-      by true false t u l p q r o read is = absurd (none-ne-some e is)
-      by false s t u l p q r o read is = absurd (none-ne-some e is)
+  -- a write is a store
+  pub write-store : (area : ℕ) (ρ : Regs) (m' : Mem) (i : Inst)
+      → effect area ρ m i ≡ some (write m')
+      → (n a v : ℕ) × (store m n a v ≡ some m')
+  write-store area ρ m' i e = subst (λ o'. IfSome o' Keeps) e (keeps area ρ i)
 
-  pub work_effect :
-      (e : Effect) → Worked m n from to within e → effect area ρ m (Inst.Bulk d a x within) ≡ some e
-  unfolding effect
-  work_effect e c =
-      rw (true_of_Passes (leb within.least n) (Passes-leb _ _ c.enough),
-          true_of_Passes (leb n within.most) (Passes-leb _ _ c.few),
-          true_of_Passes (suits within.work from to n) c.source,
-          true_of_Passes (ltb (to + n) (2 ^ 64)) (Passes-ltb _ _ c.target), c.read, c.wrote, c.is)
-        refl
-
-  pub moved_view : (e : Effect)
-      → effect area ρ m (Inst.Bulk d a x within) ≡ some e
-      → CopiedShort m n from to within e × Heads within.work to from n
-  moved_view e p =
-      let c = work_view e p in
-      let (source, way) = suits_view within.work from to n c.source in
-      (record {
-        enough = c.enough;
-        few = c.few;
-        source = source;
-        target = c.target;
-        v = c.v;
-        w = c.w;
-        read = c.read;
-        wrote = c.wrote;
-        is = c.is;
-      },
-        way)
-
-  pub moved_effect : (e : Effect)
-      → CopiedShort m n from to within e
-      → Heads within.work to from n
-      → effect area ρ m (Inst.Bulk d a x within) ≡ some e
-  moved_effect e c way = work_effect e record {
-    enough = c.enough;
-    few = c.few;
-    source = suits_so within.work from to n c.source way;
-    target = c.target;
-    v = c.v;
-    w = c.w;
-    read = c.read;
-    wrote = c.wrote;
-    is = c.is;
-  }
-
--- the copy of as many bytes between the same places does the same
-pub short_copy :
-    (area : ℕ) (ρ : Regs) (m : Mem) (d a : Addr) (n from to : ℕ) (within : Lengths) (e : Effect)
-    → CopiedShort m n from to within e
-    → address area ρ a ≡ from
-    → address area ρ d ≡ to
-    → effect area ρ m (Inst.Copy d a n false) ≡ some e
-unfolding effect
-short_copy area ρ m d a n from to within e c ea ed = rw (ea, ed,
-    true_of_Passes (ltb (from + n) (2 ^ 64)) (Passes-ltb _ _ c.source),
-    true_of_Passes (ltb (to + n) (2 ^ 64)) (Passes-ltb _ _ c.target), c.read, c.wrote, c.is)
+  pub write-space : (area : ℕ) (ρ : Regs) (m' : Mem) (i : Inst)
+      → effect area ρ m i ≡ some (write m')
+      → m'.space ≡ m.space
+  write-space area ρ m' i e =
+      let (n, a, v, s) = write-store area ρ m' i e in store-space m m' n a v s

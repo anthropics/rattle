@@ -3,597 +3,421 @@
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Liouville numbers with a given exponent
+-- # Volume of the set of Liouville numbers
 --
--- We say that a real number `x` is a Liouville number with exponent `p : ℝ` if there exists a real
--- number `C` such that for infinitely many denominators `n` there exists a numerator `m` such that
--- `x ≢ m / n` and `∣ x - m / n ∣ < C / n ^ p`. A number is a Liouville number in the sense of
--- `Liouville` if it is `LiouvilleWith` any real exponent, see `forall_LiouvilleWith_iff`.
+-- In this file we prove that the set of Liouville numbers with exponent (irrationality measure)
+-- strictly greater than two is a set of Lebesgue measure zero, see
+-- `volume-i_union-set_of_pred-LiouvilleWith`.
 --
--- * If `p ≤ 𝟙`, then this condition is trivial.
---
--- * If `𝟙 < p ≤ # 2`, then this condition is equivalent to `Irrational x`. The forward implication
---   does not require `p ≤ # 2` and is formalized as `LiouvilleWith.irrational`; the other
---   implication follows from approximations by continued fractions and is not formalized in this
---   library.
---
--- * If `p > # 2`, then this is a non-trivial condition on irrational numbers. In particular,
---   [Thue–Siegel–Roth theorem](https://en.wikipedia.org/wiki/Roth's_theorem) states that such
---   numbers must be transcendental.
---
--- In this file we define the predicate `LiouvilleWith` and prove some basic facts about this
--- predicate.
+-- Since this set is a residual set, we show that the filters `residual` and `ae volume` are
+-- disjoint. These filters correspond to two common notions of genericity on `ℝ`: residual sets and
+-- sets of full measure. The fact that the filters are disjoint means that two mutually exclusive
+-- properties can be “generic” at the same time (in the sense of different “genericity” filters).
 --
 -- ## Tags
 --
--- Liouville number, irrational, irrationality exponent
+-- Liouville number, Lebesgue measure, residual, generic property
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Basic use add-div-eq-mul-add-div, sub-div'
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Algebra.Field.Basic use sub-div'
+from mathlib.Algebra.Order.Archimedean.Basic use exists_Nat-one-div-lt
+from mathlib.Algebra.Order.Group.Abs use abs-sub-lt_iff
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
+from mathlib.Analysis.SpecialFunctions.Pow.NnReal use NnReal-has_pow
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-div_inv_monoid, Real-field, Real-has_nat_cast, ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Instances.Parts.Analysis use
-    basics, cancel_orders, class_codes, fields, lattices, metric_spaces, naturals, ordered_rings,
-    rationals, real_numbers
-from mathlib.NumberTheory.Real.Irrational use Irrational
-from mathlib.NumberTheory.Transcendental.Liouville.Basic use Liouville
-from mathlib.Order.Max use no_top_order_of_no_max_order
+from mathlib.Basic.Countable.Basic use Int-countable
+from mathlib.Data.Int.Interval use Int-locally_finite_order
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Instances.Parts.Measure use
+    basics, boolean_algebras, extended_real_line, fields, measures, metric_spaces, ordered_rings,
+    real_numbers, sets, topological_rings
+from mathlib.MeasureTheory.Group.Measure use
+    IsAddLeftInvariant-is_add_right_invariant, measure-preimage-add_right
+from mathlib.MeasureTheory.OuterMeasure.Basic use
+    measure-bi_union-Finset-le, measure-i_union_null_iff, measure_mono, measure_mono_null
+from mathlib.MeasureTheory.OuterMeasure.BorelCantelli use measure-set_of_pred-Frequently-eq-zero
+from mathlib.NumberTheory.Transcendental.Liouville.Basic use Liouvilleᵖ
+from mathlib.NumberTheory.Transcendental.Liouville.LiouvilleWith use LiouvilleWith, LiouvilleWithᵖ
+use mathlib.NumberTheory.Transcendental.Liouville.LiouvilleWith.Liouville
+use mathlib.NumberTheory.Transcendental.Liouville.LiouvilleWith.LiouvilleWith
+use mathlib.Order.Filter.Basic.Filter
+use mathlib.Order.Filter.Basic.Frequently
+use mathlib.Order.Heyting.Basic.Disjoint
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_rat_cast, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Int-add_group, Int-add_left_mono, Int-add_monoid, Int-char_zero,
-    Int-comm_ring, Int-has_add, Int-has_le, Int-has_lt, Int-has_mul, Int-has_nat_cast, Int-has_neg,
-    Int-ring, Int-semiring, Int-zero_le_one_class, InvOneClass-to_inv,
-    IsCancelMulZero-to_is_right_cancel_mul_zero, IsStrictOrderedRing-to_zero_le_one_class,
-    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-comm_semiring,
-    NonAssocCommRing-to_non_assoc_ring, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_distrib,
-    Semifield-to_comm_semiring, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, abs, abs-div, abs-pos, abs-sub_comm, abs_of_pos, add-neg_cancel_right,
-    add-sub-add_right_eq-sub, add_comm, add_left_inj, div-le-div_of_nonneg_right, div-le-div₀,
-    div-lt-div_of_pos_right, div-lt_iff₀, eq-div_iff, inv-ne-zero,
-    is_right_cancel_add_of_add_right_reflect_le, lt-div_iff₀, mul-div-mul_left, mul-div_assoc,
-    mul-eq-mul_right_iff, mul-inv_cancel₀, mul-lt-mul_of_pos_right, mul-one, mul_assoc, mul_comm,
-    neg-div, neg-neg, neg_inj, one-div, pow-le-pow_right₀, pow-pos, smul-eq-mul, sub-eq-add-neg,
-    sub-mul, sub-ne-zero, zero-add, zero-le-one, zero-lt-one, ℕ↑, ℤ#, ℤ↑, #◌, ∣◌∣, ⌈◌⌉₊, ⌊◌⌋
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CommSemiring-to_non_unital_comm_semiring,
+    GroupWithZero-to_div_inv_monoid, Int-add_comm_group, Int-has_nat_cast, Int-has_neg,
+    MulZeroClass-to_mul, Nat-has_add, Nat-has_lt, NegZeroClass-to_neg,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semifield-to_comm_semiring,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs-div,
+    abs_of_pos, add-mul, div-eq-mul-inv, div-lt-div_iff_of_pos_right, inv-pos, inv_nonneg, mul-add,
+    mul-le_of_le-one_left, mul-one-div, mul_left_comm, mul_nonneg, nsmul-eq-mul, one-div,
+    one-div-le-one-div_of_le, one-mul, sub-zero, zero-lt-one, ℕ↑, ℤ#, ℤ↑, ∑∈, #◌, ↑ℤ◌, ∣◌∣, ⌊◌⌋
+from mathlib.Prelude.Analysis use
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, NnReal-comm_semiring, NnReal-semifield,
+    NormedAddCommGroup-to_seminormed_add_comm_group, Real-add_comm_group, Real-field,
+    Real-has_nat_cast, Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ,
+    ℝ#, ℝ≥0, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    El, El-reads, ap, code_of, dec, enc, in_and, in_eq, in_ex, in_exists, in_not, max, obtain,
-    obtain₂, or_elim, out_and, out_eq, out_ex, out_not, subst, sym, via, witness₂, Ω, ℕ, ℕ#, ℤ, ∀ᵖ,
-    ∃, ∃_reads, ∃ᵖ, ∃₂, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    El, ap, ap₂, dec, enc, fun_ext, in_and, in_ex, in_not, obtain, out_and, out_ex, out_not,
+    propext, refl, subst, suc, suppose_not, sym, ℕ, ℤ, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌>◌, ◌^◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    SemilatticeInf-to_partial_order, Set, eq-or-ne, le-max_left, le-max_right, le-or-gt, le_of_lt,
-    le_refl, le_trans, lt_of_lt_of_le, lt_trans, ne_of_gt, ne_of_lt, nonempty_of_inhabited,
-    not-le_of_gt, not-lt_of_ge, smul_of_mul
-from mathlib.Prelude.Topology use at_top, dist, ∀ᶠ, ∃ᶠ
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
+    BoundedOrder-to_order_bot, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteDistribLattice-to_frame,
+    CompleteLattice-to_bounded_order, Disjoint, Finset-set_like, Nat-countable, Nat-preorder,
+    Order-Frame-to_heyting_algebra, OrderTop-to_top, SemilatticeInf-to_partial_order, Set, le_of_lt,
+    le_trans, lt_of_lt_of_le, ne-top_of_le-ne-top, ne_of_gt, not-not, set_of, ⊤, ⋃∈, ⋃◌, ◌⁻¹'◌, ◌⊆◌,
+    ♯◌
+from mathlib.Prelude.Measure use ae, ae_iff, volume, ∀ᵐ
+from mathlib.Prelude.Topology use
+    Eventuallyᵖ, Filter-complete_lattice, Filter-partial_order, at_top, ball, ∃ᶠᵖ
 from mathlib.SolverAdapter.Linarith use by_numbers, linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Tactic.Lift use Int-can_lift
-use mathlib.Tactic.Lift.CanLift
-use mathlib.Tactic.Positivity.Basic.Positivity
-use std.Logic.Iff
+use mathlib.Tactic.Linarith.Lemmas.Linarith
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+from mathlib.Topology.GDelta.Basic use residual
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-mul, coe-nat_cast, of_real, of_real-coe_nn_real
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use
+      tsum-coe-ne-top_iff_Summable, tsum-le-tsum
 mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top, gt-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use
-      and, and-Frequently, exists, frequently, imp_distrib_left, mono
-mod Frequently where
-  pub from mathlib.Order.Filter.Basic.Frequently use exists, mono
-  pub from mathlib.Order.Filter.Defs.Frequently use fold
+  pub from mathlib.NumberTheory.Transcendental.Liouville.Residual.Eventually use residual-Liouville
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Order.CompleteLattice.Finset.Finset use Set-bi_union-coe
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, mem-Icc
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use add-one-le_iff
+  pub from mathlib.Algebra.Arithmetic.Int use has_nat_cast
+  pub from mathlib.Algebra.Arithmetic.IntOrder use lt-add-one_iff, to_nat-nat_cast-add-one
   pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le
   pub from mathlib.Algebra.Order.Floor.Ring.Int use lt-floor-add-one
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-le
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
-  pub from mathlib.Data.Int.Cast.Basic.Int use
-      cast-add, cast-nat_cast, cast-neg, cast-one, cast-sub, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-ne-zero
-  pub from mathlib.Order.Lattice.Int use lattice
-mod Irrational where
-  pub from mathlib.NumberTheory.Real.Irrational.Irrational use fold
-  pub from mathlib.Topology.Instances.Irrational.Irrational use Eventually-forall_le-dist-cast-div
-pub mod Liouville where
-  pub from mathlib.NumberTheory.Transcendental.Liouville.Basic.Liouville use
-      fold, irrational, «unfold»
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-neg, cast-one
+  pub from mathlib.Data.Int.Interval.Int use card-Icc, locally_finite_order
+  pub from mathlib.Data.Int.Order.Basic.Int use preorder
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use zero-lt_of_lt
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use
-      cast-le, cast-lt, cast-ltᵖ, cast-pos', one-lt-cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-cast, cast-pos, cast_nonneg
-mod Rat where
-  pub from mathlib.Algebra.Field.Defs.Rat use cast_def
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-inv, cast-mul, cast-ne-zero
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use
-      cast-int_cast, cast-nat_cast, cast-neg, cast-one, cast-zero
-  pub from mathlib.Data.Rat.Defs.Rat use pos
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
-mod Real where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_lt, succ-pos
+  pub from mathlib.Data.Nat.Basic.Nat use preorder
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-cast
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+mod NnReal where
+  pub from mathlib.Analysis.PSeries.NnReal use Summable-rpow
+  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.NnReal use
+      coe-rpow, rpow-neg, rpow-one, rpow-sub'
+  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-div, coe-nat_cast, coe-two
+pub mod Real where
   pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      mul-rpow, rpow-add, rpow-le-rpow_of_exponent-le, rpow-nat_cast, rpow-neg, rpow-neg-one,
-      rpow-one, rpow-pos_of_pos
+      has_pow, rpow-le-rpow_of_exponent-le, rpow-neg, rpow-one
+  pub from mathlib.Basic.Real.Basic.Real use has_int_cast, has_lt, has_one, lattice
+  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use volume-ball
   pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
 
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Defs.Set use Subset
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_exists
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  pub from mathlib.Order.SetNotation.Set use i_union, mem-i_union
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use lt_nat
-    pub from mathlib.Order.Filter.Finite.Set.Finite use Eventually_all
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Tendsto where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Asymptotics.Tendsto use rpow-at_top
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-at_top_of_one-lt
-  pub from mathlib.Order.Filter.AtTopBot.Archimedean.Tendsto use nat_cast-at_top-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Monoid.Tendsto use nsmul-at_top
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually, frequently, id
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-at_top-zero
+mod Subsingleton where
+  pub from mathlib.Basic.Countable.Defs.Subsingleton use to_countable
+  pub from mathlib.Core.Core.Subsingleton use intro'
 
-unfoldable pub LiouvilleWithᵖ : (p x : ℝ) → Ω
-LiouvilleWithᵖ p x = code_of (
-    ∃ λ (C : ℝ).
-      ∃ᶠ at_top λ (n : ℕ). ∃ᵖ λ (m : ℤ). x ≢ᵖ ℤ↑ m / ℕ↑ n ∧ᵖ ∣ x - ℤ↑ m / ℕ↑ n ∣ <ᵖ C / ℕ↑ n ^ p)
+mod Summable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_left
 
--- We say that a real number `x` is a Liouville number with exponent `p : ℝ` if there exists a real
--- number `C` such that for infinitely many denominators `n` there exists a numerator `m` such that
--- `x ≢ m / n` and `∣ x - m / n ∣ < C / n ^ p`.
---
--- A number is a Liouville number in the sense of `Liouville` if it is `LiouvilleWith` any real
--- exponent.
-abbrev pub LiouvilleWith : (p x : ℝ) → Type 0
-LiouvilleWith p x = El (LiouvilleWithᵖ p x)
+pub set_of_pred-LiouvilleWith-subset_aux :
+    set_of (λ (x : ℝ). ∃ᵖ λ (p : ℝ). p >ᵖ # 2 ∧ᵖ LiouvilleWithᵖ p x)
+    ⊆ ⋃ λ (m : ℤ).
+      (◌+ ℤ↑ m)
+      ⁻¹' ⋃ λ (n : ℕ). ⋃ λ (_ : n > 0). set_of λ x. ∃ᶠᵖ at_top λ (b : ℕ).
+        ∃ᵖ
+          λ (a : ℤ). a ∈ᵖ Finset.Icc 𝟘 (↑ℤ b) ∧ᵖ ∣ x - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ n)
+unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+set_of_pred-LiouvilleWith-subset_aux = dec (
+    Set.Subset.fold λ x hx. obtain (out_ex hx) λ p hpx.
+      let hε : 𝟘 < p - ℝ# 2 = linarith (over_field ℝ ⨾ hpx ⬝₀) (reify terms) found tt in
+      obtain (exists_Nat-one-div-lt hε) λ n hn. Set.mem-i_union.1 (
+        ∣ (- ⌊ x ⌋,
+          (Set.mem-preimage {α = ℝ} {β = ℝ} {f = ◌+ ℤ↑ (- ⌊ x ⌋)}
+              {s = ⋃ λ (m : ℕ). ⋃ λ (_ : m > 0). set_of λ y. ∃ᶠᵖ at_top λ (b : ℕ). ∃ᵖ λ (a : ℤ).
+                a ∈ᵖ Finset.Icc 𝟘 (↑ℤ b) ∧ᵖ ∣ y - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ m)}).1
+            ((Set.mem-i_union {α = ℝ}).1 (
+              ∣ (suc n,
+                (Set.mem-i_union {α = ℝ}).1 (
+                  ∣ (Nat.succ-pos n,
+                    core n p _
+                      (rw (Nat.cast-succ {R = ℝ} n)
+                        (linarith (over_field ℝ ⨾ hn) (reify terms) found tt))
+                      (LiouvilleWith.add_int (hpx ⬝₁) (- ⌊ x ⌋))
+                      (rw (Int.cast-neg {R = ℝ} ⌊ x ⌋)
+                        (linarith (over_field ℝ ⨾ Int.floor-le x) (reify terms) found tt))
+                      (rw (Int.cast-neg {R = ℝ} ⌊ x ⌋) (
+                        linarith (over_field ℝ ⨾ Int.lt-floor-add-one x) (reify terms) found
+                          tt))) ∣₁)) ∣₁))) ∣₁))
+  where
+    step : (n b : ℕ) (y : ℝ) (a : ℤ)
+        → 𝟘 ≤ y
+        → y < 𝟙
+        → 𝟙 ≤ ℕ↑ {R = ℝ} b
+        → ∣ y - ℤ↑ a / ℕ↑ b ∣ < ℕ↑ b ^ (- (ℝ# 2 + 𝟙 / ℕ↑ (suc n)))
+        → El (
+            ∃ᵖ λ (a' : ℤ).
+              a' ∈ᵖ Finset.Icc (ℤ# 0) (ℕ↑ b)
+              ∧ᵖ ∣ y - ℤ↑ a' / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ (suc n)))
+    step n b y a hy0 hy1 hB1 ha =
+        let hB0 : 𝟘 < ℕ↑ {R = ℝ} b =
+          lt_of_lt_of_le {α = ℝ} (zero-lt-one {α = ℝ} ⦃h = NeZero.char_zero_one⦄) hB1 in
+        let hnn : 𝟘 ≤ 𝟙 / ℕ↑ {R = ℝ} (suc n) =
+          rw (one-div (ℕ↑ {R = ℝ} (suc n)))
+            ((inv_nonneg {G₀ = ℝ}).1 (Nat.cast_nonneg {α = ℝ} (suc n))) in
+        let h1q : 𝟙 ≤ ℝ# 2 + 𝟙 / ℕ↑ {R = ℝ} (suc n) =
+          linarith (over_field ℝ ⨾ hnn) (reify terms) found tt in
+        let hle : ℕ↑ {R = ℝ} b ≤ ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ (suc n)) =
+          subst (λ z. z ≤ ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ (suc n))) (Real.rpow-one (ℕ↑ b))
+            (Real.rpow-le-rpow_of_exponent-le hB1 h1q) in
+        let hlt0 : ∣ y - ℤ↑ a / ℕ↑ b ∣ < 𝟙 / ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ (suc n)) =
+          rw (one-div (ℕ↑ {R = ℝ} b ^ (ℝ# 2 + 𝟙 / ℕ↑ (suc n))),
+              ← Real.rpow-neg (Nat.cast_nonneg {α = ℝ} b) (ℝ# 2 + 𝟙 / ℕ↑ (suc n)))
+            ha in
+        let hlt2 : ∣ y * ℕ↑ b - ℤ↑ a ∣ / ℕ↑ b < 𝟙 / ℕ↑ b =
+          subst (λ z. z < 𝟙 / ℕ↑ {R = ℝ} b)
+            (ap (λ z. ∣ z ∣) (sub-div' (ne_of_gt hB0))
+              ∙ abs-div (y * ℕ↑ b - ℤ↑ a) (ℕ↑ b)
+              ∙ ap (λ z. ∣ y * ℕ↑ b - ℤ↑ a ∣ / z) (abs_of_pos hB0))
+            (lt_of_lt_of_le hlt0 (one-div-le-one-div_of_le hB0 hle)) in
+        let hl = abs-sub-lt_iff.0 ((div-lt-div_iff_of_pos_right hB0).0 hlt2) in
+        let i1 : ℤ↑ {R = ℝ} a < ℤ↑ (ℕ↑ b + # 1) =
+          rw (Int.cast-add {R = ℝ} (ℕ↑ b) (# 1), Int.cast-nat_cast {R = ℝ} b, Int.cast-one {R = ℝ})
+            (linarith
+              (over_field ℝ ⨾ hl.1 ⨾ mul-le_of_le-one_left {α = ℝ} (le_of_lt hB0) (le_of_lt hy1))
+              (reify terms) found tt) in
+        let i2 : ℤ↑ {R = ℝ} (ℤ# 0) < ℤ↑ (a + # 1) =
+          rw (Int.cast-add {R = ℝ} a (# 1), Int.cast-one {R = ℝ}, Int.cast-nat_cast {R = ℝ} 0,
+              Nat.cast-zero {R = ℝ})
+            (linarith (over_field ℝ ⨾ hl.0 ⨾ mul_nonneg {α = ℝ} hy0 (le_of_lt hB0)) (reify terms)
+              found tt) in
+        in_ex a (
+          in_and
+            (Finset.mem-Icc.1 (Int.lt-add-one_iff.0 ((Int.cast-lt ⦃h = NeZero.char_zero_one⦄).0 i2),
+              Int.lt-add-one_iff.0 ((Int.cast-lt ⦃h = NeZero.char_zero_one⦄).0 i1)))
+            hlt0)
 
-pub mod LiouvilleWith where
-  pub fold :
-      {p x : ℝ}
-      (h : ∃ λ (C : ℝ).
-        ∃ᶠ at_top λ (n : ℕ). ∃ᵖ λ (m : ℤ). x ≢ᵖ ℤ↑ m / ℕ↑ n ∧ᵖ ∣ x - ℤ↑ m / ℕ↑ n ∣ <ᵖ C / ℕ↑ n ^ p)
-      → LiouvilleWith p x
-  unfolding LiouvilleWithᵖ
-  fold h = in_exists h
-
-  pub «unfold» : {p x : ℝ} (h : LiouvilleWith p x)
-      → ∃ λ (C : ℝ).
-        ∃ᶠ at_top λ (n : ℕ). ∃ᵖ λ (m : ℤ). x ≢ᵖ ℤ↑ m / ℕ↑ n ∧ᵖ ∣ x - ℤ↑ m / ℕ↑ n ∣ <ᵖ C / ℕ↑ n ^ p
-  unfolding LiouvilleWithᵖ
-  «unfold» h = out_ex h
-
-  -- For `p ≡ 𝟙` (hence, for any `p ≤ 𝟙`), the condition `LiouvilleWith p x` is trivial.
-  pub one : (x : ℝ) → LiouvilleWith 𝟙 x
-  one x = fold (
-      ∣ (# 2,
-        Eventually.frequently (
-          Eventually.mono (Eventually.gt-at_top {α = ℕ} 0) λ n hn.
-            let hn' : 𝟘 < ℕ↑ n = Nat.cast-pos.1 hn in
-            let e : ℤ↑ (⌊ x * ℕ↑ n ⌋ + # 1) ≡ ℤ↑ ⌊ x * ℕ↑ n ⌋ + 𝟙 {α = ℝ} =
-              Int.cast-add ⌊ x * ℕ↑ n ⌋ (# 1) ∙ ap (ℤ↑ ⌊ x * ℕ↑ n ⌋ +◌) Int.cast-one in
-            let t : x < ℤ↑ (⌊ x * ℕ↑ n ⌋ + # 1) / ℕ↑ n =
-              (lt-div_iff₀ hn').1
-                (subst (λ y. x * ℕ↑ n < y) (sym e) (Int.lt-floor-add-one (x * ℕ↑ n))) in
-            let h : ℤ↑ ⌊ x * ℕ↑ n ⌋ + 𝟙 < x * ℕ↑ n + # 2 =
-              linarith (over_field ℝ ⨾ Int.floor-le (x * ℕ↑ n)) (reify terms) found tt in
-            let p : 𝟘 < ℤ↑ (⌊ x * ℕ↑ n ⌋ + # 1) / ℕ↑ n - x =
-              linarith (over_field ℝ ⨾ t) (reify terms) found tt in
-            let k : ℤ↑ (⌊ x * ℕ↑ n ⌋ + # 1) / ℕ↑ n < x + # 2 / ℕ↑ n =
-              rw (add-div-eq-mul-add-div x (# 2) (ne_of_gt hn'))
-                (div-lt-div_of_pos_right (subst (λ y. y < x * ℕ↑ n + # 2) (sym e) h) hn') in
-            let l : ∣ x - ℤ↑ (⌊ x * ℕ↑ n ⌋ + # 1) / ℕ↑ n ∣ < # 2 / ℕ↑ n ^ 𝟙 {α = ℝ} =
-              rw (abs-sub_comm, abs_of_pos p, Real.rpow-one)
-                (linarith (over_field ℝ ⨾ k) (reify terms) found tt) in
-            in_ex (⌊ x * ℕ↑ n ⌋ + # 1) (in_and (enc (ne_of_lt t)) l))) ∣₁)
-
-  -- The constant `C` provided by the definition of `LiouvilleWith` can be made positive.
-  -- We also add `1 ≤ n` to the list of assumptions about the denominator. While it is equivalent to
-  -- the original statement, the case `n ≡ 0` breaks many arguments.
-  pub exists_pos : {p x : ℝ} (h : LiouvilleWith p x)
-      → ∃₂ λ (C : ℝ) (_ : 𝟘 < C).
-        ∃ᶠ at_top
-          λ (n : ℕ). 1 ≤ᵖ n ∧ᵖ ∃ᵖ λ (m : ℤ). x ≢ᵖ ℤ↑ m / ℕ↑ n ∧ᵖ ∣ x - ℤ↑ m / ℕ↑ n ∣ <ᵖ C / ℕ↑ n ^ p
-  exists_pos {p} h = obtain («unfold» h) λ C hC.
-      witness₂ (max C 𝟙)
-        (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (le-max_right C 𝟙))
-        (Frequently.mono (Eventually.and-Frequently (Eventually.ge-at_top 1) hC) λ n hn.
-          in_and (hn ⬝₀) (
-            obtain (out_ex (hn ⬝₁)) λ m hm.
-              let h1 : 1 ≤ n = hn ⬝₀ in
-              let k : 0 < n = omega nat_arith in
-              in_ex m (
-                in_and (hm ⬝₀) (
-                  lt_of_lt_of_le (hm ⬝₁) (
-                    div-le-div_of_nonneg_right (le-max_left C 𝟙)
-                      (le_of_lt (Real.rpow-pos_of_pos (Nat.cast-pos.1 k) p)))))))
-
-  mod _ {p q x : ℝ} (h : LiouvilleWith p x) where
-    -- If a number is Liouville with exponent `p`, then it is Liouville with any smaller exponent.
-    pub mono : (hle : q ≤ p) → LiouvilleWith q x
-    mono hle = obtain₂ (exists_pos h) λ C hC0 hC. fold (
-        ∣ (C,
-          Frequently.mono hC λ n hn. obtain (out_ex (hn ⬝₁)) λ m hm.
-            let h1 : 1 ≤ n = hn ⬝₀ in
-            let k : 0 < n = omega nat_arith in
-            in_ex m (
-              in_and (hm ⬝₀) (
-                lt_of_lt_of_le (hm ⬝₁) (
-                  div-le-div₀ (le_of_lt hC0) (le_refl C) (Real.rpow-pos_of_pos (Nat.cast-pos.1 k) q)
-                    (Real.rpow-le-rpow_of_exponent-le
-                      (rw Nat.cast-one at ((Nat.cast-le {α = ℝ}).1 h1)) hle))))) ∣₁)
-
-    -- If `x` satisfies Liouville condition with exponent `p` and `q < p`, then `x`
-    -- satisfies Liouville condition with exponent `q` and constant `1`.
-    pub Frequently-lt-rpow-neg : (hlt : q < p)
-        → ∃ᶠ at_top λ (n : ℕ). ∃ᵖ λ (m : ℤ). x ≢ᵖ ℤ↑ m / ℕ↑ n ∧ᵖ ∣ x - ℤ↑ m / ℕ↑ n ∣ <ᵖ ℕ↑ n ^ (- q)
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    Frequently-lt-rpow-neg hlt = obtain₂ (exists_pos h) λ C _ hC.
+    core : (n : ℕ) (p y : ℝ)
+        → ℝ# 2 + 𝟙 / ℕ↑ (suc n) < p
+        → LiouvilleWith p y
+        → 𝟘 ≤ y
+        → y < 𝟙
+        → El (
+            ∃ᶠᵖ at_top λ (b : ℕ). ∃ᵖ λ (a : ℤ).
+              a ∈ᵖ Finset.Icc (ℤ# 0) (ℕ↑ b)
+              ∧ᵖ ∣ y - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ (ℝ# 2 + 𝟙 / ℕ↑ (suc n)))
+    core n p y hq hy hy0 hy1 =
         Frequently.mono
-          (Eventually.and-Frequently
-            (Tendsto.eventually
-              (Tendsto.comp
-                (Tendsto.rpow-at_top (linarith (over_field ℝ ⨾ hlt) (reify terms) found tt))
-                Tendsto.nat_cast-at_top-at_top)
-              (Eventually.gt-at_top C))
-            hC)
-          λ n a.
-            let (hnC, r) = out_and a in
-            let (hn, r) = out_and r in
-            let k : 𝟘 {α = ℝ} < ℕ↑ n = (Nat.cast-pos {α = ℝ}).1 (dec hn) in
-            obtain (out_ex r) λ m hm. in_ex m (
-              in_and (hm ⬝₀) (
-                lt_trans {α = Real} (hm ⬝₁) (
-                  (div-lt_iff₀ {G₀ = Real} (Real.rpow-pos_of_pos k p)).1
-                    (rw (mul_comm _, ← Real.rpow-add k) (dec hnC)))))
+          (Frequently.and-Eventually (LiouvilleWith.Frequently-lt-rpow-neg hy hq)
+            (Eventually.ge-at_top {α = ℕ} 1))
+          λ b h.
+            obtain (out_ex (h ⬝₀))
+              λ a ha. step n b y a hy0 hy1 ((Nat.one-le-cast {α = ℝ}).1 (h ⬝₁)) (ha ⬝₁)
 
-  -- The product of a Liouville number and a nonzero rational number is again a Liouville number.
-  pub mul_rat : {p x : ℝ} {r : ℚ} (h : LiouvilleWith p x) (hr : r ≢ 𝟘) → LiouvilleWith p (x * ℚ↑ r)
-  mul_rat {p} {x} {r} h hr = obtain₂ (exists_pos h) λ C _ c. fold (
-      ∣ (ℕ↑ (Rat.den r) ^ p * (abs (ℚ↑ r) * C),
-        Tendsto.frequently (Tendsto.nsmul-at_top Tendsto.id (Rat.pos r)) (
-          Frequently.mono c λ n u. obtain (out_ex (u ⬝₁)) λ m v.
-            let P : (k : ℕ) → 0 < k → 𝟘 < ℕ↑ k =
-              λ k. (Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 in
-            let o : 1 ≤ n = u ⬝₀ in
-            let d = P _ (Rat.pos r) in
-            let e = P n (omega nat_arith) in
-            let s : ¬ (◌≡◌ {A = ℝ} (ℚ↑ r) 𝟘) = Rat.cast-ne-zero.1 hr in
-            let l : ∣ x - ℤ↑ m / ℕ↑ n ∣ < C / ℕ↑ n ^ p = dec (v ⬝₁) in
-            let a : x * ℚ↑ r ≢ ℤ↑ m / ℕ↑ n * ℚ↑ r =
-              λ q. or_elim (mul-eq-mul_right_iff.0 q) (dec (v ⬝₀)) s in
-            let A : ◌≡◌ {A = ℝ} (ℤ↑ (Rat.num r * m) / ℕ↑ (Rat.den r • n)) (ℤ↑ m / ℕ↑ n * ℚ↑ r) =
-              rw (Int.cast-mul {α = ℝ}, smul-eq-mul {α = ℕ}, Nat.cast-mul {α = ℝ},
-                  Rat.cast_def {K = ℝ} r)
-                (field_simp (in_field ℝ ⨾ (ne_of_gt d) ⨾ (ne_of_gt e)) (reify terms) found tt) in
-            let z : ∣ (x - ℤ↑ m / ℕ↑ n) * ℚ↑ r ∣ ≡ ∣ x - ℤ↑ m / ℕ↑ n ∣ * ∣ ℚ↑ r ∣ = abs-mul _ _ in
-            let b : El (
-                ∣ x * ℚ↑ r - ℤ↑ m / ℕ↑ n * ℚ↑ r ∣
-                <ᵖ ℕ↑ (Rat.den r) ^ p * (∣ ℚ↑ r ∣ * C) / ℕ↑ (Rat.den r • n) ^ p) =
-              rw (← sub-mul {α = ℝ} x (ℤ↑ m / ℕ↑ n) (ℚ↑ r), z, smul-eq-mul {α = ℕ} (Rat.den r) n,
-                  Nat.cast-mul {α = ℝ} (Rat.den r) n,
-                  Real.mul-rpow {x = ℕ↑ (Rat.den r)} {y = ℕ↑ n} {z = p} (le_of_lt d) (le_of_lt e),
-                  mul-div-mul_left (∣ ℚ↑ r ∣ * C) (ℕ↑ n ^ p) (ne_of_gt (Real.rpow-pos_of_pos d p)),
-                  mul-div_assoc {G = ℝ} (∣ ℚ↑ r ∣) C (ℕ↑ n ^ p),
-                  mul_comm {G = ℝ} (∣ ℚ↑ r ∣) (C / ℕ↑ n ^ p))
-                (mul-lt-mul_of_pos_right l (Positivity.abs-pos_of_ne-zero s)) in
-            in_ex (Rat.num r * m) (rw (← A) at (in_and (enc a) b)))) ∣₁)
+-- The set of numbers satisfying the Liouville condition with some exponent `p > # 2` has Lebesgue
+-- measure zero.
+pub volume-i_union-set_of_pred-LiouvilleWith :
+    ⟦ volume {α = ℝ} ⟧ (⋃ λ (p : ℝ). ⋃ λ (_ : # 2 < p). set_of λ x. LiouvilleWithᵖ p x) ≡ 𝟘
+volume-i_union-set_of_pred-LiouvilleWith =
+    subst (λ s. ⟦ volume {α = ℝ} ⟧ s ≡ 𝟘) (sym E)
+      (measure_mono_null set_of_pred-LiouvilleWith-subset_aux (
+        measure-i_union_null_iff.1 λ m.
+          measure-preimage-add_right volume (ℤ↑ m) _
+          ∙ measure-i_union_null_iff.1 λ n.
+            (measure-i_union_null_iff
+                ⦃cntι = Subsingleton.to_countable ⦃ssα = Subsingleton.intro' λ a b. refl⦄⦄).1
+              λ hn. measure-set_of_pred-Frequently-eq-zero (S (ℝ# 2 + 𝟙 / ℕ↑ n) (H n hn))))
+  where
+    E :
+        ⋃ (λ (p : ℝ). ⋃ λ (_ : # 2 < p). set_of (LiouvilleWithᵖ p))
+        ≡ set_of λ (x : ℝ). ∃ᵖ λ (p : ℝ). p >ᵖ # 2 ∧ᵖ LiouvilleWithᵖ p x
+    E =
+        ap Set.i_union (fun_ext λ p. sym (Set.of_pred_exists λ (_ : # 2 < p). LiouvilleWithᵖ p))
+        ∙ sym (Set.of_pred_exists λ p x. ∃ᵖ λ (_ : # 2 < p). LiouvilleWithᵖ p x)
+        ∙ ap set_of (
+            fun_ext λ x.
+              propext (λ h. obtain (out_ex h) λ p hp. in_ex p (obtain (out_ex hp) in_and),
+                λ h. obtain (out_ex h) λ p hp. in_ex p (in_ex (out_and hp).0 (out_and hp).1)))
 
-  mod _ {p x : ℝ} {r : ℚ} (hr : r ≢ 𝟘) where
-    -- The product `x * r`, `r : ℚ`, `r ≢ 𝟘`, is a Liouville number with exponent `p` if and only if
-    -- `x` satisfies the same condition.
-    pub mul-Rat_iff : LiouvilleWith p (x * ℚ↑ r) ↔ LiouvilleWith p x
-    mul-Rat_iff =
-        (λ h.
-            rw (mul_assoc, ← Rat.cast-mul, mul-inv_cancel₀ hr, Rat.cast-one, mul-one) at
-              (mul_rat h (inv-ne-zero hr)),
-          λ h. mul_rat h hr)
+    H : (n : ℕ) → n > 0 → # 2 < ℝ# 2 + 𝟙 / ℕ↑ n
+    H n hn =
+        let P : 𝟘 < 𝟙 / ℕ↑ {R = ℝ} n = rw (one-div {G = ℝ}) (inv-pos.1 (Nat.cast-pos.1 hn)) in
+        linarith (over_field ℝ ⨾ P) (reify terms) found tt
 
-    -- The product `r * x`, `r : ℚ`, `r ≢ 𝟘`, is a Liouville number with exponent `p` if and only if
-    -- `x` satisfies the same condition.
-    pub Rat-mul_iff : LiouvilleWith p (ℚ↑ r * x) ↔ LiouvilleWith p x
-    Rat-mul_iff = rw (mul_comm (ℚ↑ r) x) mul-Rat_iff
+    L0 : (r : ℝ) → # 2 < r → 𝟙 - r < 𝟘
+    L0 r hr = linarith (over_field ℝ ⨾ hr) (reify terms) found tt
 
-  pub Rat-mul : {p x : ℝ} {r : ℚ} (h : LiouvilleWith p x) (hr : r ≢ 𝟘) → LiouvilleWith p (ℚ↑ r * x)
-  Rat-mul h hr = (Rat-mul_iff hr).1 h
+    L1 : (r : ℝ) → # 2 < r → 𝟙 - r < - 𝟙
+    L1 r hr = linarith (over_field ℝ ⨾ hr) (reify terms) found tt
 
-  mod _ {p x : ℝ} {m : ℤ} where
-    pub mul-Int_iff : (hm : m ≢ 𝟘) → LiouvilleWith p (x * ℤ↑ m) ↔ LiouvilleWith p x
-    mul-Int_iff hm = rw (← Rat.cast-int_cast m) (mul-Rat_iff (Int.cast-ne-zero.1 hm))
+    L2 : (r : ℝ) → # 2 < r → - r < - 𝟙
+    L2 r hr = linarith (over_field ℝ ⨾ hr) (reify terms) found tt
 
-    pub mul_int : (h : LiouvilleWith p x) (hm : m ≢ 𝟘) → LiouvilleWith p (x * ℤ↑ m)
-    mul_int h hm = (mul-Int_iff hm).1 h
+    hne : (r : ℝ) → # 2 < r → 𝟙 - r ≢ 𝟘
+    hne r hr e = Linarith.lt_irrefl (rw e at (L0 r hr))
 
-    pub Int-mul_iff : (hm : m ≢ 𝟘) → LiouvilleWith p (ℤ↑ m * x) ↔ LiouvilleWith p x
-    Int-mul_iff hm = rw (mul_comm (ℤ↑ m) x) (mul-Int_iff hm)
+    M : (r : ℝ) (b : ℕ) (x : ℝ) (a : ℤ)
+        → ∣ x - ℤ↑ a / ℕ↑ b ∣ < 𝟙 / ℕ↑ b ^ r
+        → x ∈ ball {α = ℝ} (ℤ↑ a / ℕ↑ b) (𝟙 / ℕ↑ b ^ r)
+    M r b x a h = Metric.mem-ball.1 (rw Real.dist-eq h)
 
-    pub Int-mul : (h : LiouvilleWith p x) (hm : m ≢ 𝟘) → LiouvilleWith p (ℤ↑ m * x)
-    Int-mul h hm = (Int-mul_iff hm).1 h
+    Sub' : (r : ℝ) (b : ℕ)
+        → Set.Subset
+            (set_of λ (x : ℝ).
+              ∃ᵖ λ (a : ℤ). a ∈ᵖ Finset.Icc (# 0) (↑ℤ b) ∧ᵖ ∣ x - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ r)
+            (⋃∈ (Finset.Icc (# 0) (↑ℤ b)) λ a. ball {α = ℝ} (ℤ↑ a / ℕ↑ b) (𝟙 / ℕ↑ b ^ r))
+    Sub' r b = Set.Subset.fold λ x hx. obtain (out_ex unfold Set ◌∈ᵖ◌ in hx) λ a ha.
+        rw (← Finset.Set-bi_union-coe (Finset.Icc (# 0) (↑ℤ b)))
+          (Set.mem-bi_union (Finset.mem-coe.1 (out_and ha).0) (M r b x a (out_and ha).1))
 
-  mod _ {p x : ℝ} {n : ℕ} where
-    pub mul-Nat_iff : (hn : n ≢ 0) → LiouvilleWith p (x * ℕ↑ n) ↔ LiouvilleWith p x
-    mul-Nat_iff hn = rw (← Rat.cast-nat_cast n) (mul-Rat_iff (Nat.cast-ne-zero.1 hn))
+    Sub : (r : ℝ) (b : ℕ)
+        → set_of (λ (x : ℝ).
+          ∃ᵖ λ (a : ℤ). a ∈ᵖ Finset.Icc (# 0) (↑ℤ b) ∧ᵖ ∣ x - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ r)
+          ⊆ ⋃∈ (Finset.Icc (# 0) (↑ℤ b)) λ a. ball {α = ℝ} (ℤ↑ a / ℕ↑ b) (𝟙 / ℕ↑ b ^ r)
+    Sub r b = unfold ◌≤ᵖ◌ in Sub' r b
 
-    pub mul_nat : (h : LiouvilleWith p x) (hn : n ≢ 0) → LiouvilleWith p (x * ℕ↑ n)
-    mul_nat h hn = (mul-Nat_iff hn).1 h
+    hB : (r : ℝ) (b : ℕ) (a : ℤ)
+        → ⟦ volume {α = ℝ} ⟧ (ball {α = ℝ} (ℤ↑ a / ℕ↑ b) (𝟙 / ℕ↑ b ^ r)) ≡ ↑ℝ≥0∞ (# 2 / ℕ↑ b ^ r)
+    hB r b a =
+        Real.volume-ball _ _
+        ∙ ap EnnReal.of_real (
+            mul-one-div (# 2) (ℕ↑ b ^ r)
+            ∙ sym (
+                NnReal.coe-div (# 2) (ℕ↑ b ^ r)
+                ∙ ap₂ ◌/◌ NnReal.coe-two
+                    (NnReal.coe-rpow (ℕ↑ b) r ∙ ap (λ v. v ^ r) (NnReal.coe-nat_cast b))))
+        ∙ EnnReal.of_real-coe_nn_real
 
-    pub Nat-mul_iff : (hn : n ≢ 0) → LiouvilleWith p (ℕ↑ n * x) ↔ LiouvilleWith p x
-    Nat-mul_iff hn = rw (mul_comm (ℕ↑ n) x) (mul-Nat_iff hn)
+    F : (x y : ℝ≥0) → (x + 𝟙) * (# 2 / y) ≡ # 2 * (x / y + 𝟙 / y)
+    F x y =
+        add-mul x 𝟙 (# 2 / y)
+        ∙ ap₂ ◌+◌
+            (ap (λ v. x * v) (div-eq-mul-inv (# 2) y)
+              ∙ mul_left_comm x (# 2) (y ⁻¹)
+              ∙ ap (λ v. # 2 * v) (sym (div-eq-mul-inv x y)))
+            (one-mul (# 2 / y) ∙ sym (mul-one-div (# 2) y))
+        ∙ sym (mul-add (# 2) (x / y) (𝟙 / y))
 
-    pub Nat-mul : (h : LiouvilleWith p x) (hn : n ≢ 0) → LiouvilleWith p (ℕ↑ n * x)
-    Nat-mul h hn = rw (mul_comm (ℕ↑ n) x) (mul_nat h hn)
+    C : (r : ℝ)
+        → # 2 < r
+        → (b : ℕ)
+        → ∑∈
+            (Finset.Icc (# 0) (↑ℤ b))
+            (λ a. ⟦ volume {α = ℝ} ⟧ (ball {α = ℝ} (ℤ↑ a / ℕ↑ b) (𝟙 / ℕ↑ b ^ r)))
+          ≡ ↑ℝ≥0∞ (# 2 * (ℕ↑ b ^ (𝟙 - r) + ℕ↑ b ^ (- r)))
+    C r hr b =
+        let k : ♯ (Finset.Icc (# 0) (↑ℤ b)) ≡ suc b =
+          rw (Int.card-Icc, sub-zero, Int.to_nat-nat_cast-add-one) refl in
+        let e2 : ℕ↑ (suc b) * ↑ℝ≥0∞ (# 2 / ℕ↑ b ^ r) ≡ ↑ℝ≥0∞ (ℕ↑ (suc b) * (# 2 / ℕ↑ b ^ r)) =
+          rw (← EnnReal.coe-nat_cast, ← EnnReal.coe-mul) refl in
+        let e3 : ℕ↑ (suc b) * (# 2 / ℕ↑ b ^ r) ≡ # 2 * (ℕ↑ b ^ (𝟙 - r) + ℕ↑ b ^ (- r)) =
+          ap (λ z. z * (# 2 / ℕ↑ b ^ r)) (Nat.cast-succ b)
+          ∙ F (ℕ↑ b) (ℕ↑ b ^ r)
+          ∙ ap (λ w. # 2 * w)
+              (ap₂ ◌+◌
+                (sym (
+                  NnReal.rpow-sub' (hne r hr) (ℕ↑ b)
+                  ∙ ap (λ v. v / ℕ↑ b ^ r) (NnReal.rpow-one (ℕ↑ b))))
+                (one-div (ℕ↑ b ^ r) ∙ sym (NnReal.rpow-neg (ℕ↑ b) r))) in
+        ap (Finset.sum (Finset.Icc (# 0) (↑ℤ b))) (fun_ext (hB r b))
+        ∙ Finset.sum-const _
+        ∙ nsmul-eq-mul _ _
+        ∙ ap (λ n. ℕ↑ n * ↑ℝ≥0∞ (# 2 / ℕ↑ b ^ r)) k
+        ∙ e2
+        ∙ ap (λ z. ↑ℝ≥0∞ z) e3
 
-  pub add_rat : {p x : ℝ} (h : LiouvilleWith p x) (r : ℚ) → LiouvilleWith p (x + ℚ↑ r)
-  add_rat {p} {x} h r = obtain₂ (exists_pos h) λ C _ c. fold (
-      ∣ (ℕ↑ (Rat.den r) ^ p * C,
-        Tendsto.frequently (Tendsto.nsmul-at_top Tendsto.id (Rat.pos r)) (
-          Frequently.mono c λ n u. obtain (out_ex (u ⬝₁)) λ m v.
-            let P : (k : ℕ) → 0 < k → 𝟘 < ℕ↑ k =
-              λ k. (Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 in
-            let o : 1 ≤ n = u ⬝₀ in
-            let d = P _ (Rat.pos r) in
-            let e = P n (omega nat_arith) in
-            let ne : x ≢ ℤ↑ m / ℕ↑ n = dec (v ⬝₀) in
-            let a : x + ℚ↑ r ≢ ℤ↑ m / ℕ↑ n + ℚ↑ r = λ q. ne (
-              (add_left_inj
-                  ⦃rcaG = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
-                    ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄
-                  _).0
-                q) in
-            let E : ◌≡◌ {A = ℝ} (ℤ↑ (ℕ↑ (Rat.den r) * m + Rat.num r * ℕ↑ n) / ℕ↑ (Rat.den r • n))
-                (ℤ↑ m / ℕ↑ n + ℚ↑ r) =
-              rw (Int.cast-add {R = ℝ} ((ℕ↑ (Rat.den r)) * m) ((Rat.num r) * (ℕ↑ n)),
-                  Int.cast-mul {α = ℝ}, Int.cast-mul {α = ℝ}, Int.cast-nat_cast {R = ℝ},
-                  Int.cast-nat_cast {R = ℝ}, smul-eq-mul {α = ℕ} (Rat.den r) n,
-                  Nat.cast-mul {α = ℝ} (Rat.den r) n, Rat.cast_def {K = ℝ} r)
-                (field_simp (in_field ℝ ⨾ (ne_of_gt d) ⨾ (ne_of_gt e)) (reify terms) found tt) in
-            let b : El (
-                abs (x + ℚ↑ r - (ℤ↑ m / ℕ↑ n + ℚ↑ r))
-                <ᵖ ℕ↑ (Rat.den r) ^ p * C / ℕ↑ (Rat.den r • n) ^ p) =
-              rw (add-sub-add_right_eq-sub {G = ℝ} x ((ℤ↑ m) / (ℕ↑ n)) (ℚ↑ r),
-                  smul-eq-mul {α = ℕ} (Rat.den r) n, Nat.cast-mul {α = ℝ} (Rat.den r) n,
-                  Real.mul-rpow {x = ℕ↑ (Rat.den r)} {y = ℕ↑ n} {z = p} (le_of_lt d) (le_of_lt e),
-                  mul-div-mul_left C (ℕ↑ n ^ p) (ne_of_gt (Real.rpow-pos_of_pos d p)))
-                (v ⬝₁) in
-            in_ex (ℕ↑ (Rat.den r) * m + Rat.num r * ℕ↑ n) (rw (← E) at (in_and (enc a) b)))) ∣₁)
+    B : (r : ℝ)
+        → # 2 < r
+        → (b : ℕ)
+        → ⟦ volume {α = ℝ} ⟧ (
+            set_of λ (x : ℝ).
+              ∃ᵖ λ (a : ℤ). a ∈ᵖ Finset.Icc (# 0) (↑ℤ b) ∧ᵖ ∣ x - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ r)
+          ≤ ↑ℝ≥0∞ (# 2 * (ℕ↑ b ^ (𝟙 - r) + ℕ↑ b ^ (- r)))
+    B r hr b = le_trans (measure_mono (Sub r b)) (
+        rw (← C r hr b) (
+          measure-bi_union-Finset-le (Finset.Icc (# 0) (↑ℤ b))
+            λ a. ball {α = ℝ} (ℤ↑ a / ℕ↑ b) (𝟙 / ℕ↑ b ^ r)))
 
-  mod _ {p x : ℝ} where
-    pub add-Rat_iff : {r : ℚ} → LiouvilleWith p (x + ℚ↑ r) ↔ LiouvilleWith p x
-    add-Rat_iff {r} =
-        (λ h. rw (Rat.cast-neg, add-neg_cancel_right) at (add_rat h (- r)), λ h. add_rat h r)
+    S : (r : ℝ)
+        → # 2 < r
+        → ∑' (λ (b : ℕ). ⟦ volume {α = ℝ} ⟧ (
+            set_of λ (x : ℝ).
+              ∃ᵖ λ (a : ℤ). a ∈ᵖ Finset.Icc (# 0) (↑ℤ b) ∧ᵖ ∣ x - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ r))
+          ≢ ⊤
+    S r hr =
+        ne-top_of_le-ne-top
+          (EnnReal.tsum-coe-ne-top_iff_Summable.1 (
+            Summable.mul_left (# 2)
+              (Summable.add (NnReal.Summable-rpow.1 (L1 r hr)) (NnReal.Summable-rpow.1 (L2 r hr)))))
+          (EnnReal.tsum-le-tsum (B r hr))
 
-    pub Rat-add_iff : {r : ℚ} → LiouvilleWith p (ℚ↑ r + x) ↔ LiouvilleWith p x
-    Rat-add_iff {r} = rw (add_comm (ℚ↑ r) x) add-Rat_iff
+pub ae-not-LiouvilleWith :
+    ∀ᵐ (volume {α = ℝ}) λ (x : ℝ). ∀ᵖ λ (p : ℝ). p >ᵖ # 2 →ᵖ ¬ᵖ LiouvilleWithᵖ p x
+ae-not-LiouvilleWith = ae_iff.1 (rw e volume-i_union-set_of_pred-LiouvilleWith)
+  where
+    e :
+        set_of (λ x. ¬ᵖ ∀ᵖ λ p. p >ᵖ # 2 →ᵖ ¬ᵖ LiouvilleWithᵖ p x)
+        ≡ ⋃ λ p. ⋃ λ (_ : El (# 2 <ᵖ p)). set_of λ x. LiouvilleWithᵖ p x
+    e =
+        ap set_of (
+          fun_ext λ x.
+            propext
+              (λ n.
+                  let n' : ¬ ((p : ℝ) → El (p >ᵖ # 2) → ¬ LiouvilleWith p x) = dec n in
+                  suppose_not λ m. n' λ p h l.
+                    let g : ∃ λ (q : ℝ). ∃ λ (_ : El (# 2 <ᵖ q)). LiouvilleWith q x =
+                      ∣ (p, ∣ (h, l) ∣₁) ∣₁ in
+                    m (enc g),
+                λ e0.
+                  let e' : ∃ λ (q : ℝ). ∃ λ (_ : El (# 2 <ᵖ q)). LiouvilleWith q x = dec e0 in
+                  obtain e' λ p hp. obtain hp λ h l.
+                    let r : ¬ ((q : ℝ) → El (q >ᵖ # 2) → ¬ LiouvilleWith q x) = λ f. f p h l in
+                    enc r))
+        ∙ Set.of_pred_exists (λ (p : ℝ) (x : ℝ). ∃ᵖ λ (_ : El (# 2 <ᵖ p)). LiouvilleWithᵖ p x)
+        ∙ ap ⋃◌ (fun_ext λ p. Set.of_pred_exists λ (_ : El (# 2 <ᵖ p)) (x : ℝ). LiouvilleWithᵖ p x)
 
-    pub Rat-add : (h : LiouvilleWith p x) (r : ℚ) → LiouvilleWith p (ℚ↑ r + x)
-    Rat-add h r = rw (add_comm (ℚ↑ r) x) (add_rat h r)
+pub ae-not-Liouville : ∀ᵐ (volume {α = ℝ}) λ (x : ℝ). ¬ᵖ Liouvilleᵖ x
+ae-not-Liouville = Eventually.mono ae-not-LiouvilleWith λ x h₁. in_not λ h₂.
+    out_not (h₁ ⬝ # 3 ⬝ by_numbers (over_field ℝ) (reify terms) tt)
+      (Liouville.liouville_with (dec h₂) (# 3))
 
-    pub add-Int_iff : {m : ℤ} → LiouvilleWith p (x + ℤ↑ m) ↔ LiouvilleWith p x
-    add-Int_iff {m} = rw (← Rat.cast-int_cast m) add-Rat_iff
+-- The set of Liouville numbers has Lebesgue measure zero.
+pub volume-set_of_pred-Liouville : ⟦ volume {α = ℝ} ⟧ (set_of λ x. Liouvilleᵖ x) ≡ 𝟘
+volume-set_of_pred-Liouville =
+    rw (fun_ext λ a. propext {q = Liouvilleᵖ a} (λ h. not-not.0 (dec h), λ h. enc (not-not.1 h))) at
+      (ae_iff.0 ae-not-Liouville)
 
-    pub Int-add_iff : {m : ℤ} → LiouvilleWith p (ℤ↑ m + x) ↔ LiouvilleWith p x
-    Int-add_iff {m} = rw (add_comm (ℤ↑ m) x) add-Int_iff
-
-    pub add-Nat_iff : {n : ℕ} → LiouvilleWith p (x + ℕ↑ n) ↔ LiouvilleWith p x
-    add-Nat_iff {n} = rw (← Rat.cast-nat_cast n) add-Rat_iff
-
-    pub Nat-add_iff : {n : ℕ} → LiouvilleWith p (ℕ↑ n + x) ↔ LiouvilleWith p x
-    Nat-add_iff {n} = rw (add_comm (ℕ↑ n) x) add-Nat_iff
-
-  mod _ {p x : ℝ} (h : LiouvilleWith p x) where
-    pub add_int : (m : ℤ) → LiouvilleWith p (x + ℤ↑ m)
-    add_int m = add-Int_iff.1 h
-
-    pub Int-add : (m : ℤ) → LiouvilleWith p (ℤ↑ m + x)
-    Int-add m = Int-add_iff.1 h
-
-    pub add_nat : (n : ℕ) → LiouvilleWith p (x + ℕ↑ n)
-    add_nat n = add-Nat_iff.1 h
-
-    pub Nat-add : (n : ℕ) → LiouvilleWith p (ℕ↑ n + x)
-    Nat-add n = Nat-add_iff.1 h
-
-    pub neg : LiouvilleWith p (- x)
-    neg = obtain («unfold» h) λ C hC. fold (
-        ∣ (C,
-          Frequently.mono hC λ n hn. obtain (out_ex hn) λ m hm. in_ex (- m) (
-            subst (λ y. El (- x ≢ᵖ y ∧ᵖ ∣ - x - y ∣ <ᵖ C / ℕ↑ n ^ p))
-              (sym (ap (λ y. y / ℕ↑ n) (Int.cast-neg {R = ℝ} m) ∙ neg-div (ℕ↑ n) (ℤ↑ m)))
-              (in_and (in_not λ e. out_not (hm ⬝₀) (in_eq (neg_inj.0 (out_eq e)))) (
-                subst (λ y. El (y <ᵖ C / ℕ↑ n ^ p))
-                  (sym (abs-sub_comm {α = ℝ} (- x) (- (ℤ↑ m / ℕ↑ n)) ∙ ap (λ y. ∣ y ∣) (e n m)))
-                  (hm ⬝₁))))) ∣₁)
-      where
-        e : (n : ℕ) (m : ℤ) → - (ℤ↑ m / ℕ↑ n) - - x ≡ x - ℤ↑ m / ℕ↑ n
-        e n m = by_ring (reify terms) tt
-
-  mod _ {p x : ℝ} where
-    pub neg_iff : LiouvilleWith p (- x) ↔ LiouvilleWith p x
-    neg_iff = (λ h. rw (← neg-neg x) (neg h), neg)
-
-    pub sub-Rat_iff : {r : ℚ} → LiouvilleWith p (x - ℚ↑ r) ↔ LiouvilleWith p x
-    sub-Rat_iff {r} = rw (sub-eq-add-neg x, ← Rat.cast-neg r) add-Rat_iff
-
-    pub sub_rat : (h : LiouvilleWith p x) (r : ℚ) → LiouvilleWith p (x - ℚ↑ r)
-    sub_rat h r = sub-Rat_iff.1 h
-
-    pub sub-Int_iff : {m : ℤ} → LiouvilleWith p (x - ℤ↑ m) ↔ LiouvilleWith p x
-    sub-Int_iff {m} = rw (← Rat.cast-int_cast m) sub-Rat_iff
-
-    pub sub_int : (h : LiouvilleWith p x) (m : ℤ) → LiouvilleWith p (x - ℤ↑ m)
-    sub_int h m = sub-Int_iff.1 h
-
-    pub sub-Nat_iff : {n : ℕ} → LiouvilleWith p (x - ℕ↑ n) ↔ LiouvilleWith p x
-    sub-Nat_iff {n} = rw (← Rat.cast-nat_cast n) sub-Rat_iff
-
-    pub sub_nat : (h : LiouvilleWith p x) (n : ℕ) → LiouvilleWith p (x - ℕ↑ n)
-    sub_nat h n = sub-Nat_iff.1 h
-
-    pub Rat-sub_iff : {r : ℚ} → LiouvilleWith p (ℚ↑ r - x) ↔ LiouvilleWith p x
-    Rat-sub_iff {r} = rw (sub-eq-add-neg (ℚ↑ r) x) (Iff.trans Rat-add_iff neg_iff)
-
-    pub Rat-sub : (h : LiouvilleWith p x) (r : ℚ) → LiouvilleWith p (ℚ↑ r - x)
-    Rat-sub h r = Rat-sub_iff.1 h
-
-    pub Int-sub_iff : {m : ℤ} → LiouvilleWith p (ℤ↑ m - x) ↔ LiouvilleWith p x
-    Int-sub_iff {m} = rw (sub-eq-add-neg (ℤ↑ m) x) (Iff.trans Int-add_iff neg_iff)
-
-    pub Int-sub : (h : LiouvilleWith p x) (m : ℤ) → LiouvilleWith p (ℤ↑ m - x)
-    Int-sub h m = Int-sub_iff.1 h
-
-    pub Nat-sub_iff : {n : ℕ} → LiouvilleWith p (ℕ↑ n - x) ↔ LiouvilleWith p x
-    Nat-sub_iff {n} = rw (sub-eq-add-neg (ℕ↑ n) x) (Iff.trans Nat-add_iff neg_iff)
-
-    pub Nat-sub : (h : LiouvilleWith p x) (n : ℕ) → LiouvilleWith p (ℕ↑ n - x)
-    Nat-sub h n = Nat-sub_iff.1 h
-
-    pub ne-cast_int : (h : LiouvilleWith p x) (hp : 𝟙 < p) (m : ℤ) → x ≢ ℤ↑ m
-    ne-cast_int h hp m =
-        let instance i = Int.lattice in
-        let instance j = NeZero.char_zero_one {M = ℝ} in
-        λ a.
-          obtain
-            (Frequently.exists (
-              Eventually.and-Frequently (Eventually.gt-at_top (ℕ# 0))
-                (Frequently-lt-rpow-neg (rw a at h) hp)))
-            λ n hh.
-              let (hn, r) = out_and hh in
-              obtain (out_ex r) λ m' hm.
-                let k : 𝟘 {α = ℝ} < ℕ↑ n = (Nat.cast-pos {n = n}).1 (dec hn) in
-                let hne : ℤ↑ {R = ℝ} m ≢ ℤ↑ m' / ℕ↑ n = dec (hm ⬝₀) in
-                let nk : m * ℕ↑ n - m' ≢ 𝟘 = sub-ne-zero.1 λ e. hne (
-                  (eq-div_iff (ne_of_gt k)).1
-                    (rw (Int.cast-mul, Int.cast-nat_cast) at (ap (ℤ↑ {R = ℝ}) e))) in
-                let o : # 1 ≤ ∣ m * ℕ↑ n - m' ∣ = rw (← zero-add (ℤ# 1)) (
-                  (Int.add-one-le_iff {a = 𝟘 ⦃i = (AddZeroClass.to_add_zero {M = ℤ}).to_zero⦄}).1
-                    (abs-pos.1 nk)) in
-                let e : ∣ (ℤ↑ m * ℕ↑ n - ℤ↑ m') / ℕ↑ {R = ℝ} n ∣
-                    ≡ ∣ ℤ↑ m * ℕ↑ n - ℤ↑ m' ∣ / ∣ ℕ↑ {R = ℝ} n ∣ =
-                  abs-div _ _ in
-                let f : ∣ ℕ↑ {R = ℝ} n ∣ ≡ ℕ↑ n = Nat.abs-cast n in
-                not-le_of_gt (hm ⬝₁) (
-                  rw (Real.rpow-neg-one (ℕ↑ n), ← one-div (ℕ↑ {R = ℝ} n), sub-div' (ne_of_gt k), e,
-                      f)
-                    (div-le-div_of_nonneg_right
-                      (rw (Int.cast-one {R = ℝ}, Int.cast-abs {R = ℝ},
-                          Int.cast-sub {R = ℝ} (m * (ℕ↑ n)) m', Int.cast-mul {α = Real} m (ℕ↑ n),
-                          Int.cast-nat_cast {R = Real} n)
-                        at ((Int.cast-le {R = ℝ}).1 o))
-                      (le_of_lt k)))
-
-  -- A number satisfying the Liouville condition with exponent `p > 𝟙` is an irrational number.
-  pub irrational : {p x : ℝ} (h : LiouvilleWith p x) (hp : 𝟙 < p) → Irrational x
-  unfolding Set Set.range ◌∈ᵖ◌
-  irrational {x} h hp = Irrational.fold λ hr.
-      let hr' : ∃ (λ (r : ℚ). ℚ↑ r ≡ x) = dec hr in
-      obtain hr' λ r e.
-        or_elim (eq-or-ne r (# 0))
-          (λ h0. ne-cast_int h hp (# 0) (rw (← e, h0, Rat.cast-zero, Int.cast-zero)))
-          λ h0. ne-cast_int (mul_rat h (inv-ne-zero h0)) hp (# 1) (
-            rw (← e, Rat.cast-inv, mul-inv_cancel₀ ((Rat.cast-ne-zero {α = ℝ}).1 h0), Int.cast-one))
-
-pub mod Liouville where
-  -- If `x` is a Liouville number, then for any `n`, for infinitely many denominators `b` there
-  -- exists a numerator `a` such that `x ≢ a / b` and `∣ x - a / b ∣ < 𝟙 / b ^ n`.
-  pub Frequently-exists_num : {x : ℝ} (hx : Liouville x) (n : ℕ)
-      → ∃ᶠ at_top λ (b : ℕ). ∃ᵖ λ (a : ℤ). x ≢ᵖ ℤ↑ a / ℕ↑ b ∧ᵖ ∣ x - ℤ↑ a / ℕ↑ b ∣ <ᵖ 𝟙 / ℕ↑ b ^ n
-  Frequently-exists_num {x} hx n = Frequently.fold λ H. obtain (Eventually.at_top.0 H) λ N hN.
-      obtain
-        (Eventually.exists (
-          Eventually.and
-            ((Set.Finite.Eventually_all (Set.Finite.lt_nat N)
-                {p = λ b m.
-                  1 <ᵖ b
-                  →ᵖ ∀ᵖ λ a.
-                    (ℕ↑ b ^ m) ⁻¹
-                    ≤ᵖ dist ⦃i = mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace-to_dist⦄
-                        x (ℤ↑ a / ℕ↑ b)}).1
-              λ b _. Eventually.imp_distrib_left.1 (t b))
-            (Eventually.ge-at_top n)))
-        λ m hm. obtain₂ (Liouville.unfold hx m) λ a b h.
-          obtain
-            (CanLift.prf {coe' = ℕ↑ {R = ℤ}} {cond = λ z. 𝟘 ≤ᵖ z} b
-              (le_trans zero-le-one (le_of_lt h.0)))
-            λ k hk.
-              let h' = rw (← hk, Int.cast-nat_cast {R = ℝ} k) at h in
-              let hb : 1 < k = (Nat.cast-lt {α = ℤ}).0 h'.0 in
-              let hb1 : 𝟙 {α = ℝ} < ℕ↑ k = (Nat.one-lt-cast {α = ℝ}).1 hb in
-              let hnm : ℕ↑ {R = ℝ} k ^ n ≤ ℕ↑ k ^ m = pow-le-pow_right₀ (le_of_lt hb1) (hm ⬝₁) in
-              or_elim (le-or-gt N k)
-                (λ hNk.
-                  let hl : ∣ x - ℤ↑ a / ℕ↑ k ∣ < 𝟙 / ℕ↑ k ^ n = lt_of_lt_of_le h'.1.1 (
-                    div-le-div₀ zero-le-one (le_refl 𝟙)
-                      (pow-pos
-                        ((Nat.cast-pos' {α = ℝ} ⦃h = NeZero.char_zero_one⦄).1
-                          (Nat.zero-lt_of_lt hb))
-                        n)
-                      hnm) in
-                  out_not (hN k hNk) (in_ex a (in_and (enc h'.1.0) hl)))
-                λ hkN.
-                  let hl = hm ⬝₀ ⬝ k ⬝ (unfold Set.Unwrapᵖ ◌∈ᵖ◌ in hkN) ⬝ hb ⬝ a in
-                  not-lt_of_ge hl (rw (Real.dist-eq, ← one-div (ℕ↑ {R = ℝ} k ^ m)) h'.1.1)
-    where
-      t : (b : ℕ)
-          → El (1 <ᵖ b)
-          → ∀ᶠ at_top λ (m : ℕ). ∀ᵖ λ (a : ℤ).
-            (ℕ↑ b ^ m) ⁻¹
-            ≤ᵖ dist ⦃i = mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace-to_dist⦄ x
-                (ℤ↑ a / ℕ↑ b)
-      t b hb =
-          Tendsto.eventually
-            (Tendsto.comp Tendsto.inv-at_top-zero
-              (Tendsto.pow-at_top-at_top_of_one-lt ((Nat.one-lt-cast {α = ℝ}).1 hb)))
-            (Irrational.Eventually-forall_le-dist-cast-div (irrational hx) b)
-
-  -- A Liouville number is a Liouville number with any real exponent.
-  pub liouville_with : {x : ℝ} (hx : Liouville x) (p : ℝ) → LiouvilleWith p x
-  liouville_with hx p =
-      LiouvilleWith.mono
-        (LiouvilleWith.fold (
-          ∣ (𝟙,
-            Frequently.mono
-              (Eventually.and-Frequently (Eventually.gt-at_top 1) (Frequently-exists_num hx ⌈ p ⌉₊))
-              λ b hb. rw (Real.rpow-nat_cast (ℕ↑ b) ⌈ p ⌉₊) (hb ⬝₁)) ∣₁))
-        (Nat.le-ceil p)
-
--- A number satisfies the Liouville condition with any exponent if and only if it is a Liouville
--- number.
-pub forall_LiouvilleWith_iff : {x : ℝ} → ((p : ℝ) → LiouvilleWith p x) ↔ Liouville x
-unfolding Rat.computes
-forall_LiouvilleWith_iff =
-    (λ H. Liouville.fold λ n.
-        let hl : ℕ↑ {R = ℝ} n < ℕ↑ n + 𝟙 = by_numbers (over_field ℝ) (reify terms) tt in
-        obtain
-          (Frequently.exists (
-            Eventually.and-Frequently (Eventually.gt-at_top (ℕ# 1))
-              (LiouvilleWith.Frequently-lt-rpow-neg (H (ℕ↑ n + 𝟙)) hl)))
-          λ b h. obtain (out_ex (h ⬝₁)) λ a g.
-            witness₂ a (ℕ↑ b) (via (h ⬝₀) (simp (← Nat.cast-ltᵖ {α = ℤ})), (dec (g ⬝₀),
-              via (g ⬝₁)
-                (simp (one-div {G = ℝ} _, Real.rpow-neg (Nat.cast_nonneg b), Real.rpow-nat_cast)))),
-      Liouville.liouville_with)
+pub mod Real where
+  -- The filters `residual ℝ` and `ae volume` are disjoint. This means that there exists a residual
+  -- set of Lebesgue measure zero (e.g., the set of Liouville numbers).
+  pub Disjoint-residual-ae : Disjoint (residual ℝ) (ae (volume {α = ℝ}))
+  unfolding Eventuallyᵖ Set ◌∈ᵖ◌
+  Disjoint-residual-ae =
+      Filter.Disjoint-of_Disjoint_of_mem Disjoint.compl_right Eventually.residual-Liouville
+        ae-not-Liouville
 
 -- ── rulesets
-pub ruleset simps = (LiouvilleWith.add-Rat_iff, LiouvilleWith.Rat-add_iff,
-    LiouvilleWith.add-Int_iff, LiouvilleWith.Int-add_iff, LiouvilleWith.neg_iff,
-    LiouvilleWith.Int-sub_iff, LiouvilleWith.add-Nat_iff, LiouvilleWith.sub-Rat_iff,
-    LiouvilleWith.sub-Nat_iff, LiouvilleWith.Nat-add_iff, LiouvilleWith.Nat-sub_iff,
-    LiouvilleWith.sub-Int_iff, LiouvilleWith.Rat-sub_iff)
+pub ruleset simps = (volume-i_union-set_of_pred-LiouvilleWith, volume-set_of_pred-Liouville)

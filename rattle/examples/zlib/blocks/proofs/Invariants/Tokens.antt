@@ -2,59 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tokens {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.blocks.crate.given {𝓁} use
-    impl-Blocks-a-literals-given, impl-Blocks-a-see_all-given, tokens-move_down-given,
-    tokens-short_span-given, tokens-span-given, write_parts-given
-from Rattle.blocks.specs use All, Decodes, IsToken, Keeps, Walks, at, span
-from Rattle.lemmas.specs.Base use drop, false, length, take, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+mod Wide {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.blocks.crate.given {𝓁} use wide-put_wide-given
+from Rattle.blocks.specs use at
+from Rattle.blocks.specs.Wide use IsCursor, Output, are_short, padded, pair, put_wide, puts, turns
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use
+    List, length, suc, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≡◌, ◌≤◌
 
-abbrev pub tokens-span : tokens-span-given
-tokens-span = record {
-  parts = λ now. All IsToken now.rest.now × (now.sum + span now.rest.now ≡ span now.tokens.now);
-  parts-measure = λ now. length now.rest;
-}
+-- The output is the first `whole` bytes, and then the bits of `word`.
+abbrev pub Gives : Output → (bytes : List ℕ) (whole word count : ℕ) → Type 0
+Gives out bytes whole word count =
+    (done : List ℕ) × (bytes ≡ padded done)
+    × (whole ≡ length done)
+    × (out.bytes ≡ done ++ little_endian (count / 8) word)
+    × (out.word ≡ word / 2 ^ (count / 8 * 8))
+    × (out.count ≡ count % 8)
 
-abbrev pub tokens-short_span : tokens-short_span-given
-tokens-short_span = record {
-  tokens = λ now. (now.sum ≡ span (take now.i now.tokens.now)) × (now.sum ≤ now.i * 258);
-  tokens-measure = λ now. length now.tokens - now.i;
-}
-
-abbrev pub tokens-move_down : tokens-move_down-given
-tokens-move_down = record {
-  tokens = λ now.
-      ((k : ℕ) → k < now.i → at now.tokens.old k ≡ at now.args.tokens.old (now.from + k))
-      × ((k : ℕ) → now.i ≤ k → at now.tokens.old k ≡ at now.args.tokens.old k);
-  tokens-measure = λ now. now.to - now.i;
-}
-
-abbrev pub impl-Blocks-a-literals : impl-Blocks-a-literals-given
-impl-Blocks-a-literals = record {
+abbrev pub wide-put_wide : wide-put_wide-given
+wide-put_wide = record {
+  turns = λ now.
+      (most : ℕ) × ((now.i ≤ length now.tokens.now) × (length now.tokens.now ≤ most + now.i))
+      × IsCursor now.buffer.old now.cursor.old
+      × (turns now.tokens.now now.codes.now now.symbols.now most now.i now.buffer.old now.cursor.old
+          ≡ put_wide now.tokens.now now.codes.now now.symbols.now now.args.buffer.old
+              now.args.cursor.old);
+  turns-measure = λ now. length now.tokens - now.i;
   pairs = λ now.
-      Keeps now.args.self.old now.self.old
-      × (now.self.old.input ≡ now.input.now)
-      × (now.self.old.at ≡ now.at)
-      × (now.at < now.to)
-      × (now.args.self.old.room + now.args.from ≤ now.self.old.room + now.at);
-  pairs-measure = λ now. now.to - now.at;
-}
-
-abbrev pub impl-Blocks-a-see_all : impl-Blocks-a-see_all-given
-impl-Blocks-a-see_all = record {
-  literals = λ now. now.self.old ≡ now.args.self.old;
-  literals-measure = λ now. length now.literals - now.i;
-}
-
-abbrev pub write_parts : write_parts-given
-write_parts = record {
-  blocks = λ now.
-      let rest = drop now.done now.tokens.now in
-      Walks now.input.now now.from.old rest
-      × Decodes false now.sink.old.bits (take now.from.old now.input.now)
-      × (now.sink.old.last ≡ now.args.sink.old.last)
-      × (now.from.old + span rest ≡ now.args.from.old + span now.tokens.now)
-      × (now.done ≤ length now.tokens.now)
-      × (now.mark < length now.marks.old.rows);
-  blocks-measure = λ now. length now.marks.rows - now.mark;
+      let pieces = pair now.tokens.now now.codes.now now.symbols.now now.i in
+      let out = puts (at now.cursor.old 1) (at now.cursor.old 2) pieces now.k in
+      ((now.k ≤ 8) × (now.whole ≤ 7 * now.k))
+      × (are_short now.tokens.now now.codes.now now.symbols.now now.i now.k ≡ true)
+      × (now.bytes ≡ padded out.bytes)
+      × ((now.whole ≡ length out.bytes) × (now.word ≡ out.word) × (now.count ≡ out.count));
+  pairs-measure = λ now. 8 - now.k;
+  bytes = λ now.
+      let pieces = pair now.tokens.now now.codes.now now.symbols.now now.i in
+      (now.whole + now.count / 8 ≤ 7 * now.k + 7)
+      × Gives (puts (at now.cursor.old 1) (at now.cursor.old 2) pieces (suc now.k)) now.bytes
+          now.whole now.word now.count;
+  bytes-measure = λ now. now.count;
 }

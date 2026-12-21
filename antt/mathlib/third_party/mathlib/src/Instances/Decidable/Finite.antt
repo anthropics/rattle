@@ -2,271 +2,245 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Decisions on cycles, cosets, monotone maps and graphs, for `all_rings`; `Decidable.antt` says
--- why.
-from mathlib.Algebra.Group.Defs use AddGroup, Group
-from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoid-to_zero
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup, Subgroup
-from mathlib.Algebra.Quotient use ◌⧸◌
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph
-from mathlib.Core.Core use False-decidable, Pi-decidable
-from mathlib.Core.Prelude use
-    Decidable, DecidableEq, DecidableLe, DecidableLt, DecidablePred, DecidableRel, Nat-decidable_eq
+-- Decisions over a finite type, for the `all_` sets. Through `Fintype` they would close a cycle of
+-- instances.
+from mathlib.Algebra.Group.Even use IsSquareᵖ
+from mathlib.Algebra.Group.Monoid use Monoid
+from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
+from mathlib.Algebra.Group.Units.Defs use ◌ˣ
+from mathlib.Core.Core use Sigma
+from mathlib.Core.Data.Function use Injectiveᵖ, Surjectiveᵖ
+from mathlib.Core.Prelude use Decidable, DecidableEq, DecidableLe, DecidablePred
 from mathlib.Data.Finset.Defs use Finset, Finset-coded
-from mathlib.Data.Finsupp.Defs use ◌→₀◌
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.GroupTheory.SpecificGroups.Quaternion use QuaternionGroup, QuaternionGroup-fintype
-from mathlib.Instances.Decidable.Listed use
-    Finset-listed, Fintype-decidable_forall_fintype', Listed, listed_of_fintype
-from mathlib.Instances.Parts.Data use complete_lattices, naturals, subgroups
-from mathlib.Instances.Parts.Ring use graphs, matrices, zmods
-from mathlib.Logic.Embedding.Basic use ◌↪◌
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use Preorder
-from mathlib.Order.Lattice.Nat use Nat-conditionally_complete_linear_order_bot
-from mathlib.Order.Monotone.Defs use Antitoneᵖ, Monotoneᵖ, StrictAntiᵖ, StrictMonoᵖ
-from mathlib.Order.Preorder.Finsupp use Finsupp-semilattice_inf
-from mathlib.Prelude.Base use Coded, ℕ, ∀ᵖ, ¬ᵖ◌, ◌+◌, ◌∈ᵖ◌, ◌≡ᵖ◌
-pub mod Antitone where
-  pub from mathlib.Order.Monotone.Defs.Antitone use decidable
-
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm
-
-  pub mod Perm where
-    pub from mathlib.GroupTheory.Perm.Cycle.Basic.Equiv.Perm use SameCycleᵖ
-
-    pub mod SameCycle where
-      pub from mathlib.GroupTheory.Perm.Cycle.Factors.Equiv.Perm.SameCycle use decidable_rel
-
-pub mod Finsupp where
-  pub from mathlib.Data.Finsupp.Order.Finsupp use decidable_le, decidable_lt
-
+from mathlib.Data.Fintype.Basic use Fin-fintype, PUnit-fintype
+from mathlib.Data.Fintype.Defs use Bool-fintype, Fintype
+from mathlib.Data.Fintype.Perm use Equiv-fintype
+from mathlib.Data.Fintype.Powerset use Finset-fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Fintype.Sets use Subtype-fintype
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Data.Set.Defs use Set-has_membership
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Logic.Equiv.Defs use Equiv-coded
+from mathlib.Logic.Function.Defs use Bijectiveᵖ
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Order.TypeTags use WithBot, WithTop
+from mathlib.Prelude.Base use
+    Bool, Coded, Fin, Le, Mul, Option, PUnit, Subtype, Ω, ℕ, ∀ᵖ, ∃ᵖ, ◌∈ᵖ◌, ◌⊎◌
+from std.Equiv use ◌≃◌
+pub mod Additive where
+  pub from mathlib.Algebra.Group.TypeTags.Finite.Additive use fintype
 pub mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use decidable_eq_embedding_fintype
-  pub from mathlib.Instances.Decidable.Listed.Fintype use decidable_forall_fintype'
+  pub from mathlib.Data.Fintype.Defs.Fintype use
+      decidable_bijective_fintype, decidable_eq_equiv_fintype, decidable_exists_fintype,
+      decidable_forall_fintype, decidable_injective_fintype, decidable_le_forall,
+      decidable_mem_range_fintype, decidable_pi_fintype, decidable_surjective_fintype
+  pub from mathlib.Data.Fintype.Parity.Fintype use IsSquare-decidable_pred
+pub mod Multiplicative where
+  pub from mathlib.Algebra.Group.TypeTags.Finite.Multiplicative use fintype
+pub mod Option where
+  pub from mathlib.Data.Fintype.Option.Option use fintype
+pub mod Pi where
+  pub from mathlib.Data.Fintype.Pi.Pi use fintype
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use range
+pub mod Sigma where
+  pub from mathlib.Data.Fintype.Sigma.Sigma use fintype
+pub mod Units where
+  pub from mathlib.Algebra.GroupWithZero.Units.Fintype.Units use fintype
+pub mod WithBot where
+  pub from mathlib.Data.Fintype.WithTopBot.WithBot use fintype
+pub mod WithTop where
+  pub from mathlib.Data.Fintype.WithTopBot.WithTop use fintype
 
-pub mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use decidable
+-- A finite type over which a look-up decides `∀`, `∃` and equality of functions.
+pub record Listed {ℓ} (α : Type ℓ) : Type ℓ where
+  pub fintype : Fintype α
 
-pub mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Card.QuotientAddGroup use fintype
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use left_rel_decidable
+-- For a type of your own, or a variable: `let instance l = listed_of_fintype {α = ι} in`.
+abbrev pub listed_of_fintype {ℓ} : {α : Type ℓ} ⦃ftα : Fintype α⦄ → Listed α
+listed_of_fintype ⦃ftα⦄ = record { fintype = ftα }
 
-pub mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Card.QuotientGroup use fintype
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use
-      decidable_eq_quotient_subgroup, left_rel_decidable
+pub mod Fin where
+  instance abbrev pub listed : {n : ℕ} → Listed (Fin n)
+  listed = listed_of_fintype
 
-pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use IsNCliqueᵖ
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use CliqueFreeᵖ
-  pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      Connectedᵖ, Preconnectedᵖ, Reachableᵖ
-  pub from mathlib.Combinatorics.SimpleGraph.CycleGraph.SimpleGraph use
-      Adj-decidable_rel_fin_cycle_graph, cycle_graph
-  pub from mathlib.Combinatorics.SimpleGraph.Extremal.Turan.SimpleGraph use
-      Adj-decidable_rel_fin_turan_graph, turan_graph
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use LocallyFinite, degree
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use IsRegularOfDegreeᵖ
+pub from Fin use listed as Fin-listed
 
-  pub mod Connected where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Finite.SimpleGraph.Connected use
-        decidable
+pub mod Bool where
+  instance abbrev pub listed : Listed Bool
+  listed = listed_of_fintype
 
-  pub mod IsNClique where
-    pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph.IsNClique use decidable
+pub from Bool use listed as Bool-listed
 
-  pub mod Preconnected where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Finite.SimpleGraph.Preconnected use
-        decidable
+pub mod PUnit where
+  instance abbrev pub listed {ℓ} : Listed (PUnit {ℓ})
+  listed = listed_of_fintype
 
-  pub mod Reachable where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Finite.SimpleGraph.Reachable use
-        decidable_rel
+pub from PUnit use listed as PUnit-listed
 
-pub mod StrictAnti where
-  pub from mathlib.Order.Monotone.Defs.StrictAnti use decidable
+pub mod Option where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : Listed (Option α)
+    listed = listed_of_fintype ⦃ftα = Option.fintype ⦃ftα = lα.fintype⦄⦄
 
-pub mod StrictMono where
-  pub from mathlib.Order.Monotone.Defs.StrictMono use decidable
+pub from Option use listed as Option-listed
+
+pub mod Finset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : Listed (Finset α)
+    listed = let instance a = lα.fintype in listed_of_fintype
+
+pub from Finset use listed as Finset-listed
+
+pub mod Subtype where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : {p : α → Ω} ⦃dp : DecidablePred p⦄ → Listed (Subtype p)
+    listed = let instance a = lα.fintype in listed_of_fintype
+
+pub from Subtype use listed as Subtype-listed
+
+pub mod Multiplicative where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : Listed (Multiplicative α)
+    listed = listed_of_fintype ⦃ftα = Multiplicative.fintype ⦃ftα = lα.fintype⦄⦄
+
+pub from Multiplicative use listed as Multiplicative-listed
+
+pub mod Additive where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : Listed (Additive α)
+    listed = listed_of_fintype ⦃ftα = Additive.fintype ⦃ftα = lα.fintype⦄⦄
+
+pub from Additive use listed as Additive-listed
+
+pub mod WithBot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : Listed (WithBot α)
+    listed = listed_of_fintype ⦃ftα = WithBot.fintype ⦃ftα = lα.fintype⦄⦄
+
+pub from WithBot use listed as WithBot-listed
+
+pub mod WithTop where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    instance abbrev pub listed : Listed (WithTop α)
+    listed = listed_of_fintype ⦃ftα = WithTop.fintype ⦃ftα = lα.fintype⦄⦄
+
+pub from WithTop use listed as WithTop-listed
+
+pub mod Units where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ ⦃dα : DecidableEq α⦄ where
+      instance abbrev pub listed : {m : Monoid α} → let instance i = m in Listed (α ˣ)
+      listed {m} = listed_of_fintype ⦃ftα = Units.fintype ⦃mα = m⦄ ⦃ftα = lα.fintype⦄⦄
+
+pub from Units use listed as Units-listed
+
+pub mod IsSquare where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ ⦃dα : DecidableEq α⦄ where
+      instance abbrev pub decidable' : {m : Mul α} → DecidablePred (IsSquareᵖ ⦃mulα = m⦄)
+      decidable' {m} = Fintype.IsSquare-decidable_pred ⦃mulα = m⦄ ⦃ftα = lα.fintype⦄
+
+pub from IsSquare use decidable' as IsSquare-decidable'
+
+pub mod Prod where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ where
+      instance abbrev pub listed : Listed (α × β)
+      listed = let instance a = lα.fintype in let instance b = lβ.fintype in listed_of_fintype
+
+pub from Prod use listed as Prod-listed
+
+pub mod Sum where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ where
+      instance abbrev pub listed : Listed (α ⊎ β)
+      listed = let instance a = lα.fintype in let instance b = lβ.fintype in listed_of_fintype
+
+pub from Sum use listed as Sum-listed
 
 pub mod Equiv where
-  pub mod Perm where
-    pub mod SameCycle where
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-        instance abbrev pub decidable_rel' :
-            ⦃dα : DecidableEq α⦄ (f : Equiv.Perm α) → DecidableRel (Equiv.Perm.SameCycleᵖ f)
-        decidable_rel' = Equiv.Perm.SameCycle.decidable_rel ⦃ftα = lα.fintype⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ where
+      instance abbrev pub listed : ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ → Listed (α ≃ β)
+      listed = let instance a = lα.fintype in let instance b = lβ.fintype in listed_of_fintype
 
-pub from Equiv.Perm.SameCycle use decidable_rel' as Equiv-Perm-SameCycle-decidable_rel'
+pub from Equiv use listed as Equiv-listed
+
+pub mod Pi where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
+      instance abbrev pub listed :
+          ⦃dα : DecidableEq α⦄ ⦃lβ : (a : α) → Listed (β a)⦄ → Listed ((a : α) → β a)
+      listed ⦃lβ⦄ =
+          listed_of_fintype ⦃ftα = Pi.fintype ⦃ftα = lα.fintype⦄ ⦃ftβ = λ a. (lβ a).fintype⦄⦄
+
+pub from Pi use listed as Pi-listed
+
+pub mod Sigma where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
+      instance abbrev pub listed : ⦃lβ : (a : α) → Listed (β a)⦄ → Listed (Sigma β)
+      listed ⦃lβ⦄ =
+          listed_of_fintype ⦃ftα = Sigma.fintype ⦃ftκ = λ a. (lβ a).fintype⦄ ⦃ftι = lα.fintype⦄⦄
+
+pub from Sigma use listed as Sigma-listed
+
+pub mod Pi where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
+      instance abbrev pub decidable_le' :
+          {i : (a : α) → Le (β a)} ⦃d : (a : α) → DecidableLe (β a) ⦃leα = i a⦄⦄
+          → let instance j = i in DecidableLe ((a : α) → β a)
+      decidable_le' {i} = Fintype.decidable_le_forall ⦃leβ = i⦄ ⦃ftα = lα.fintype⦄
+
+pub from Pi use decidable_le' as Pi-decidable_le'
 
 pub mod Fintype where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
+      instance abbrev pub decidable_pi_fintype' :
+          ⦃dβ : (a : α) → DecidableEq (β a)⦄ → DecidableEq ((a : α) → β a)
+      decidable_pi_fintype' = Fintype.decidable_pi_fintype ⦃ftα = lα.fintype⦄
+
+    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ where
+      instance abbrev pub decidable_forall_fintype' : Decidable (∀ᵖ λ (a : α). p a)
+      decidable_forall_fintype' = Fintype.decidable_forall_fintype ⦃ftα = lα.fintype⦄
+
+      instance abbrev pub decidable_exists_fintype' : Decidable (∃ᵖ λ (a : α). p a)
+      decidable_exists_fintype' = Fintype.decidable_exists_fintype ⦃ftα = lα.fintype⦄
+
     mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ where
-      instance abbrev pub decidable_eq_embedding_fintype' : DecidableEq (α ↪ β)
-      decidable_eq_embedding_fintype' = Fintype.decidable_eq_embedding_fintype ⦃ftα = lα.fintype⦄
+      instance abbrev pub decidable_eq_equiv_fintype' : DecidableEq (α ≃ β)
+      decidable_eq_equiv_fintype' = Fintype.decidable_eq_equiv_fintype ⦃ftα = lα.fintype⦄
 
-pub from Fintype use decidable_eq_embedding_fintype' as Fintype-decidable_eq_embedding_fintype'
+      instance abbrev pub decidable_injective_fintype' : DecidablePred {α = α → β} Injectiveᵖ
+      decidable_injective_fintype' = Fintype.decidable_injective_fintype ⦃ftα = lα.fintype⦄
 
-pub mod SimpleGraph where
-  pub mod Reachable where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-      mod _ ⦃dα : DecidableEq α⦄ where
-        instance abbrev pub decidable_rel' :
-            (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ → DecidableRel (SimpleGraph.Reachableᵖ G)
-        decidable_rel' G = SimpleGraph.Reachable.decidable_rel G ⦃ftV = lα.fintype⦄
+      instance abbrev pub decidable_mem_range_fintype' :
+          (f : α → β) → DecidablePred λ (x : β). x ∈ᵖ Set.range f
+      decidable_mem_range_fintype' = Fintype.decidable_mem_range_fintype ⦃ftα = lα.fintype⦄
 
-  pub mod Preconnected where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-      mod _ ⦃dα : DecidableEq α⦄ where
-        instance abbrev pub decidable' :
-            (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ → Decidable (SimpleGraph.Preconnectedᵖ G)
-        decidable' G = SimpleGraph.Preconnected.decidable G ⦃ftV = lα.fintype⦄
+pub from Fintype use decidable_pi_fintype' as Fintype-decidable_pi_fintype'
+pub from Fintype use decidable_forall_fintype' as Fintype-decidable_forall_fintype'
+pub from Fintype use decidable_exists_fintype' as Fintype-decidable_exists_fintype'
+pub from Fintype use decidable_eq_equiv_fintype' as Fintype-decidable_eq_equiv_fintype'
+pub from Fintype use decidable_injective_fintype' as Fintype-decidable_injective_fintype'
+pub from Fintype use decidable_mem_range_fintype' as Fintype-decidable_mem_range_fintype'
 
-  pub mod Connected where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-      mod _ ⦃dα : DecidableEq α⦄ where
-        instance abbrev pub decidable' :
-            (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ → Decidable (SimpleGraph.Connectedᵖ G)
-        decidable' G = SimpleGraph.Connected.decidable G ⦃ftV = lα.fintype⦄
+pub mod Surjective where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ ⦃dβ : DecidableEq β⦄ where
+      instance abbrev pub decidable' : DecidablePred {α = α → β} Surjectiveᵖ
+      decidable' = Fintype.decidable_surjective_fintype ⦃ftα = lα.fintype⦄ ⦃ftβ = lβ.fintype⦄
 
-  pub mod CliqueFree where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-      mod _ ⦃dα : DecidableEq α⦄ where
-        instance abbrev pub decidable : (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ (n : ℕ)
-            → Decidable (SimpleGraph.CliqueFreeᵖ G n)
-        decidable G n =
-            let instance c = λ (t : Finset α). SimpleGraph.IsNClique.decidable G {n = n} {s = t} in
-            let d : Decidable (∀ᵖ λ (t : Finset α). ¬ᵖ SimpleGraph.IsNCliqueᵖ G n t) =
-              Fintype.decidable_forall_fintype' in
-            record {
-              decide = d.decide;
-              reflects_decide' = unfold SimpleGraph.CliqueFreeᵖ in d.reflects_decide';
-            }
+pub from Surjective use decidable' as Surjective-decidable'
 
-  pub mod IsRegularOfDegree where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-      instance abbrev pub decidable : (G : SimpleGraph α) {f : SimpleGraph.LocallyFinite G} (k : ℕ)
-          → Decidable (SimpleGraph.IsRegularOfDegreeᵖ G ⦃lfG = f⦄ k)
-      decidable G {f} k =
-          let d : Decidable (∀ᵖ λ (v : α). SimpleGraph.degree G v ⦃ftGv = f v⦄ ≡ᵖ k) =
-            Fintype.decidable_forall_fintype' in
-          record {
-            decide = d.decide;
-            reflects_decide' = unfold SimpleGraph.IsRegularOfDegreeᵖ in d.reflects_decide';
-          }
+pub mod Bijective where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ ⦃dβ : DecidableEq β⦄ where
+      instance abbrev pub decidable' : DecidablePred {α = α → β} Bijectiveᵖ
+      decidable' = Fintype.decidable_bijective_fintype ⦃ftα = lα.fintype⦄ ⦃ftβ = lβ.fintype⦄
 
-pub from SimpleGraph.Reachable use decidable_rel' as SimpleGraph-Reachable-decidable_rel'
-pub from SimpleGraph.Preconnected use decidable' as SimpleGraph-Preconnected-decidable'
-pub from SimpleGraph.Connected use decidable' as SimpleGraph-Connected-decidable'
-pub from SimpleGraph.CliqueFree use decidable as SimpleGraph-CliqueFree-decidable
-pub from SimpleGraph.IsRegularOfDegree use decidable as SimpleGraph-IsRegularOfDegree-decidable
-
-pub mod QuaternionGroup where
-  instance abbrev pub listed : {n : ℕ} → Listed (QuaternionGroup (n + 1))
-  listed = listed_of_fintype
-
-pub from QuaternionGroup use listed as QuaternionGroup-listed
-
-pub mod QuotientGroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    instance abbrev pub decidable_eq_quotient_subgroup' :
-        {gG : Group G} (s : let instance igG = gG in Subgroup G)
-        ⦃dG : let instance igG = gG in DecidablePred λ (x : G). x ∈ᵖ s⦄
-        → let instance igG = gG in DecidableEq (G ⧸ s)
-    decidable_eq_quotient_subgroup' {gG} s =
-        QuotientGroup.decidable_eq_quotient_subgroup ⦃gα = gG⦄ s
-
-    mod _ ⦃ftG : Fintype G⦄ where
-      instance abbrev pub fintype' :
-          {gG : Group G} (s : let instance igG = gG in Subgroup G)
-          ⦃dG : let instance igG = gG in DecidablePred λ (x : G). x ∈ᵖ s⦄
-          → let instance igG = gG in Fintype (G ⧸ s)
-      fintype' {gG} s =
-          QuotientGroup.fintype ⦃gα = gG⦄ s ⦃inst = QuotientGroup.left_rel_decidable ⦃gα = gG⦄ s⦄
-
-pub from QuotientGroup use
-    decidable_eq_quotient_subgroup' as QuotientGroup-decidable_eq_quotient_subgroup'
-pub from QuotientGroup use fintype' as QuotientGroup-fintype'
-
-pub mod QuotientAddGroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    mod _ ⦃ftG : Fintype G⦄ where
-      instance abbrev pub fintype' :
-          {gG : AddGroup G} (s : let instance igG = gG in AddSubgroup G)
-          ⦃dG : let instance igG = gG in DecidablePred λ (x : G). x ∈ᵖ s⦄
-          → let instance igG = gG in Fintype (G ⧸ s)
-      fintype' {gG} s =
-          QuotientAddGroup.fintype ⦃gα = gG⦄ s
-            ⦃inst = QuotientAddGroup.left_rel_decidable ⦃gα = gG⦄ s⦄
-
-pub from QuotientAddGroup use fintype' as QuotientAddGroup-fintype'
-
-pub mod Monotone where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ {β : Type κ} {oα : Preorder α}
-      {oβ : Preorder β} {f : α → β} where
-    mod _ ⦃dα : let instance i = oα in DecidableLe α⦄
-        ⦃dβ : let instance i = oβ in DecidableLe β⦄ where
-      instance abbrev pub decidable' : Decidable (Monotoneᵖ ⦃oα = oα⦄ ⦃oβ = oβ⦄ f)
-      decidable' = Monotone.decidable ⦃oα = oα⦄ ⦃oβ = oβ⦄
-
-pub from Monotone use decidable' as Monotone-decidable'
-
-pub mod Antitone where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ {β : Type κ} {oα : Preorder α}
-      {oβ : Preorder β} {f : α → β} where
-    mod _ ⦃dα : let instance i = oα in DecidableLe α⦄
-        ⦃dβ : let instance i = oβ in DecidableLe β⦄ where
-      instance abbrev pub decidable' : Decidable (Antitoneᵖ ⦃oα = oα⦄ ⦃oβ = oβ⦄ f)
-      decidable' = Antitone.decidable ⦃oα = oα⦄ ⦃oβ = oβ⦄
-
-pub from Antitone use decidable' as Antitone-decidable'
-
-pub mod StrictMono where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ {β : Type κ} {oα : Preorder α}
-      {oβ : Preorder β} {f : α → β} where
-    mod _ ⦃dα : let instance i = oα in DecidableLt α⦄
-        ⦃dβ : let instance i = oβ in DecidableLt β⦄ where
-      instance abbrev pub decidable' : Decidable (StrictMonoᵖ ⦃oα = oα⦄ ⦃oβ = oβ⦄ f)
-      decidable' = StrictMono.decidable ⦃oα = oα⦄ ⦃oβ = oβ⦄
-
-pub from StrictMono use decidable' as StrictMono-decidable'
-
-pub mod StrictAnti where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ {β : Type κ} {oα : Preorder α}
-      {oβ : Preorder β} {f : α → β} where
-    mod _ ⦃dα : let instance i = oα in DecidableLt α⦄
-        ⦃dβ : let instance i = oβ in DecidableLt β⦄ where
-      instance abbrev pub decidable' : Decidable (StrictAntiᵖ ⦃oα = oα⦄ ⦃oβ = oβ⦄ f)
-      decidable' = StrictAnti.decidable ⦃oα = oα⦄ ⦃oβ = oβ⦄
-
-pub from StrictAnti use decidable' as StrictAnti-decidable'
-
-pub mod Finsupp where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    instance abbrev pub decidable_le_ℕ : DecidableLe (ι →₀ ℕ)
-    decidable_le_ℕ = Finsupp.decidable_le
-
-    instance abbrev pub decidable_lt_ℕ : DecidableLt (ι →₀ ℕ)
-    decidable_lt_ℕ = Finsupp.decidable_lt
-
-pub from Finsupp use decidable_le_ℕ as Finsupp-decidable_le_ℕ
-pub from Finsupp use decidable_lt_ℕ as Finsupp-decidable_lt_ℕ
-
-pub mod SimpleGraph where
-  instance abbrev pub Adj-decidable_rel_fin_cycle_graph' :
-      (n : ℕ) → DecidableRel (SimpleGraph.cycle_graph n).Adj
-  Adj-decidable_rel_fin_cycle_graph' = SimpleGraph.Adj-decidable_rel_fin_cycle_graph
-
-  instance abbrev pub Adj-decidable_rel_fin_turan_graph' :
-      {n r : ℕ} → DecidableRel (SimpleGraph.turan_graph n r).Adj
-  Adj-decidable_rel_fin_turan_graph' = SimpleGraph.Adj-decidable_rel_fin_turan_graph
-
-pub from SimpleGraph use
-    Adj-decidable_rel_fin_cycle_graph' as SimpleGraph-Adj-decidable_rel_fin_cycle_graph'
-pub from SimpleGraph use
-    Adj-decidable_rel_fin_turan_graph' as SimpleGraph-Adj-decidable_rel_fin_turan_graph'
+pub from Bijective use decidable' as Bijective-decidable'

@@ -1,239 +1,400 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds a statement that lends a place on one of its ways out, to code that follows at once. With
-//! that code on each way, propagation reads the place itself, and its storage may be promoted.
+//! The places in the source that control can go to.
 
+ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
+ghost { from Rattle.mir_optimizer.specs.Control.Cursors use Follows };
+ghost {
+  from Rattle.mir_optimizer.specs.Control.Leaving use
+    ArmsObey, any_exit, leads_to_test, starts_copied
+};
+ghost {
+  from Rattle.mir_optimizer.specs.Control.Points use
+    Adds, AddsArms, AddsNext, ArmsFrom, HasTest, IsAssignment, IsBefore, IsCode, IsEarlier,
+    IsInside, IsNode, IsOrdered, IsPlain, IsRouted, IsSatisfiable, IsScope, IsShortcut, IsStart,
+    IsTarget, IsTested, IsTop, Knows, Routes, StartsNowhere, count_of
+};
+ghost {
+  from Rattle.mir_optimizer.specs.Control.Scoped use
+    AreScoped, BodyBelow, Count, KeepsPoints, anything, code_at, in_bodies, in_body
+};
+ghost {
+  from Rattle.mir_optimizer.specs.Control.Ways use
+    CanThread, FirstHasTarget, HasTarget, IsStored, OnlyLeadsTo, PlacesArms, Targets, Threads,
+    is_written, route_at
+};
+ghost { from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies };
+ghost {
+  from Rattle.mir_optimizer.types use
+    passes-control-points-Code as Code, passes-control-points-Node as Node,
+    passes-control-points-Route as Route
+};
+ghost { from RattleLanguage.Syntax use skip };
+ghost { from RattleLemmas.Options use IfSome, MatchOption };
+ghost { from native.List use get_elem? as slice_get };
+
+use super::cursor::Cursor;
 use super::shapes::Shape;
-use crate::reads::add_reads;
-use crate::table::Table;
-use crate::uses::target_of;
-use mir::{Body, Local, Operand, Place, Preorder, Rvalue, Statement, Ty};
-use std::mem::replace;
+use crate::table::at;
+use crate::walk::Branch;
+use base::checked;
+use mir::{Body, Statement};
 
-/// The most ways out.
-const MAX_EDGES: u32 = 4;
+pub type PointId = u32;
 
-/// The most statements in the one that lends, and in what follows it.
-const MAX_STATEMENTS: u32 = 40;
+/// It stands for the source's blocks and loops around a statement.
+pub type ScopeId = u32;
 
-/// The most bodies and arms in the one that lends.
-const MAX_SHAPES: u32 = 16;
+/// The end of the function, and the scope around its body.
+pub const NOWHERE: u32 = 0;
 
-/// A function with more is not worth more rounds.
-pub const MAX_SHAPES_FOR_ROUNDS: u32 = 200;
-
-/// The most addresses that the function takes in a variable that may yet leave memory.
-const MAX_LOANS: u32 = 2;
-
-/// How many ways out may get a copy in one run of the pass, since a copy may lend again.
-const MAX_COPIES: u32 = 32;
-
-/// A larger function has one more for this many locals.
-const LOCALS_PER_COPY: u32 = 16;
-
-/// `pointer` holds the address of a place behind `owner`.
+/// Where a body's end and its exits lead in the source, and how many `WithStorage`s it is in.
 #[derive(Clone, Copy)]
-struct Loan {
-    owner: Operand,
-    pointer: Local,
+pub struct Around {
+    pub next: PointId,
+    pub scope: ScopeId,
+    pub storages: u32,
 }
 
-/// The local that last took the address of a place inside the statement, or a copy of it.
-fn lent_in(compound: &Statement<'_>) -> Option<Loan> {
-    let (mut owner, mut found, mut count) = (Operand::Constant(Ty::Unit, 0), None, 0);
-    let mut walk = Preorder::new(Body::empty(), ());
-    walk.enter(compound, ());
-    while let Some(statement) = &walk.next_untagged() {
-        if count >= MAX_STATEMENTS {
+/// A branch whose arms have points of their own, with consecutive ids.
+#[derive(Clone, Copy)]
+pub struct Test {
+    pub join: PointId,
+    pub first_arm: PointId,
+    pub arm_count: u32,
+}
+
+/// How the output goes to a point.
+#[derive(Clone, Copy)]
+pub enum Route {
+    Jump,
+    /// Likewise, but the statements there may gain from facts.
+    Join,
+    /// It writes all of the point's code.
+    Move,
+    /// It writes the code up to this branch, which then jumps to its arms.
+    Test(Test),
+}
+
+#[derive(Drop)]
+pub struct Code<'b> {
+    pub at: Cursor<'b>,
+    pub around: Around,
+    pub route: Route,
+}
+
+#[derive(Drop)]
+enum Node<'b> {
+    Nowhere,
+    Start(Code<'b>),
+    /// Of a loop with this body.
+    Top(Body<'b>, Around),
+    /// Where the innermost block or loop leads, and the scope around it.
+    Scope(PointId, ScopeId),
+}
+
+/// Points and scopes share their ids. Each refers only to earlier ones, and never changes.
+#[derive(Drop)]
+pub struct Points<'b> {
+    nodes: Vec<Node<'b>>,
+}
+
+impl<'b> Points<'b> {
+    pub fn new() -> Self
+        ensures reading { IsSatisfiable result × Knows result StartsNowhere }
+        ensures ids { IsOrdered result × (0 < count_of result) }
+        ensures scoped { (count : Count) → AreScoped count result }
+        ensures route { route_at result.nodes 0 ≡ Route.Jump }
+    {
+        let mut points = Points { nodes: Vec::new() };
+        points.add(Node::Nowhere);
+        points
+    }
+
+    pub fn add_code(&mut self, at: Cursor<'b>, around: Around, route: Route) -> PointId
+        requires plain { IsPlain route }
+        requires inside { IsBefore (count_of self.old) around }
+        ensures adds {
+            AddsNext self.old self.new result (IsStart result around (body_of at.body))
+        }
+        ensures scoped { KeepsPoints self.old self.new (in_body (body_of at.body)) anything }
+        ensures stored {
+            IsStored self.new.nodes result
+              (record { at = at; around = around; route = route })
+        }
+    {
+        self.add(Node::Start(Code { at, around, route }))
+    }
+
+    /// A new point for the end of a body, which has no code to write.
+    pub fn add_end(&mut self, around: Around, route: Route) -> PointId
+        requires plain { IsPlain route }
+        requires inside { IsBefore (count_of self.old) around }
+        ensures adds { AddsNext self.old self.new result (IsStart result around skip) }
+        ensures scoped { KeepsPoints self.old self.new anything anything }
+        ensures route { route_at self.new.nodes result ≡ route }
+    {
+        self.add_code(Cursor::empty(), around, route)
+    }
+
+    pub fn add_test(&mut self, at: Cursor<'b>, around: Around, test: Test) -> PointId
+        requires knows { Knows self.old (HasTest around test (body_of at.body)) }
+        requires inside { IsBefore (count_of self.old) around }
+        requires test {
+            (test.join < count_of self.old) × IsTested test.first_arm (body_of at.body)
+        }
+        ensures adds {
+            AddsNext self.old self.new result (IsStart result around (body_of at.body))
+        }
+        ensures scoped { KeepsPoints self.old self.new (in_body (body_of at.body)) anything }
+        ensures stored {
+            IsStored self.new.nodes result
+              (record { at = at; around = around; route = Route.Test test })
+        }
+    {
+        self.add(Node::Start(Code {
+            at,
+            around,
+            route: Route::Test(test),
+        }))
+    }
+
+    pub fn add_top(&mut self, body: Body<'b>, around: Around) -> PointId
+        requires { IsBefore (count_of self.old) around }
+        ensures adds {
+            AddsNext self.old self.new result (IsTop result around (body_of body))
+        }
+        ensures scoped { KeepsPoints self.old self.new anything anything }
+        ensures route { route_at self.new.nodes result ≡ Route.Jump }
+    {
+        self.add(Node::Top(body, around))
+    }
+
+    pub fn add_scope(&mut self, target: PointId, outer: ScopeId) -> ScopeId
+        requires { (target < count_of self.old) × (outer < count_of self.old) }
+        ensures adds { AddsNext self.old self.new result (IsScope result target outer) }
+        ensures scoped { KeepsPoints self.old self.new anything anything }
+        ensures stored { slice_get self.new.nodes result ≡ Some (Node.Scope target outer) }
+    {
+        self.add(Node::Scope(target, outer))
+    }
+
+    /// Gives points to the arms of the branch that is to be threaded, and finds what follows it.
+    pub fn thread(&mut self, rest: &Cursor<'b>, around: Around) -> Option<(Test, Cursor<'b>)>
+        requires inside { IsBefore (count_of self.old) around }
+        requires test { CanThread rest.now }
+        ensures adds {
+            MatchOption result (self.new ≡ self.old) λ it.
+              AddsArms self.old self.new around (body_of rest.now.body) (body_of it.1.body) it.0
+        }
+        ensures scoped {
+            KeepsPoints self.old self.new
+              (in_body (body_of rest.now.body))
+              λ count. IfSome result λ it. BodyBelow count (body_of it.1.body)
+        }
+        ensures ways { IfSome result λ it. Threads self.new around rest.now it.1 it.0 }
+    {
+        if !rest.starts_copied() {
             return None;
         }
-        count += 1;
-        walk.enter(statement, ());
-        match statement {
-            Statement::Assign(target, Rvalue::AddressOf(place)) => {
-                owner = place.pointer;
-                found = Some(*target);
-            }
-            Statement::Assign(target, Rvalue::Operand(Operand::Copy(source)))
-                if found == Some(*source) => {
-                found = Some(*target);
-            }
-            _ => {}
-        }
-    }
-    let pointer = found?;
-    Some(Loan { owner, pointer })
-}
-
-/// The local is the address of a variable.
-const VARIABLE: u32 = 1;
-
-/// Something other than a load, a store or a loan reads the local.
-const HANDED: u32 = 2;
-
-/// One loan, in the count above those marks.
-const LOAN: u32 = 4;
-
-/// What the whole function does with each local, found in one walk when it is first asked.
-#[derive(Drop)]
-pub struct Survey<'b> {
-    /// What is left to read.
-    unread: Body<'b>,
-    local_count: u32,
-    marks: Table<u32>,
-    copies_left: u32,
-}
-
-impl<'b> Survey<'b> {
-    pub fn new(whole: Body<'b>, local_count: u32) -> Self {
-        Survey {
-            unread: whole,
-            local_count,
-            marks: Table::new(),
-            copies_left: MAX_COPIES.saturating_add(local_count / LOCALS_PER_COPY),
-        }
+        let mut after = rest.copy();
+        let test = self.add_arms(&mut after, around);
+        Some((test, after))
     }
 
-    fn marks_of(&mut self, local: Local) -> u32
-        ensures { local < length self.new.marks }
+    /// Moves `at` past the branch.
+    fn add_arms(&mut self, at: &mut Cursor<'b>, around: Around) -> Test
+        requires inside { IsBefore (count_of self.old) around }
+        requires test { leads_to_test (body_of at.old.body) ≡ true }
+        requires shapes { Follows any_exit at.old × (starts_copied at.old.shapes.now ≡ true) }
+        ensures adds {
+            AddsArms self.old self.new around (body_of at.old.body) (body_of at.new.body) result
+        }
+        ensures scoped {
+            KeepsPoints self.old self.new
+              (in_body (body_of at.old.body))
+              (in_body (body_of at.new.body))
+        }
+        ensures ways { Threads self.new around at.old at.new result }
     {
-        self.marks.reach(local);
-        self.marks.item(local)
-    }
-
-    fn mark(&mut self, local: Local, mark: u32) {
-        let marks = self.marks_of(local);
-        self.marks.put(local, marks | mark);
-    }
-
-    fn lend(&mut self, owner: Operand) {
-        if let Operand::Copy(local) = owner {
-            let marks = self.marks_of(local);
-            self.marks.put(local, marks.saturating_add(LOAN));
-        }
-    }
-
-    /// Marks what the statement reads, but for the pointer that it goes through.
-    fn hand_on(
-        &mut self,
-        statement: &Statement<'_>,
-        through: Option<Operand>,
-        all: &mut Table<Local>,
-    ) {
-        add_reads(statement, all);
-        while let Some(read) = all.pop() {
-            if !matches!(through, Some(Operand::Copy(pointer)) if pointer == read) {
-                self.mark(read, HANDED);
+        let (statement, shapes) = 'assignments: loop {
+            let next = at.take();
+            if !is_assignment(&next.0) {
+                break next;
             }
-        }
-    }
-
-    fn read(&mut self) {
-        self.marks.reach(self.local_count);
-        let mut all = Table::new();
-        let mut walk = Preorder::new(replace(&mut self.unread, Body::empty()), ());
-        while let Some(statement) = &walk.next_untagged() {
-            walk.enter(statement, ());
-            match statement {
-                Statement::WithStorage(pointer, ..) => self.mark(*pointer, VARIABLE),
-                Statement::Assign(_, Rvalue::Load(_) | Rvalue::VariantAt(_)) => {}
-                Statement::Store(place, _) => {
-                    self.hand_on(statement, Some(place.pointer), &mut all);
-                }
-                Statement::Assign(_, Rvalue::AddressOf(place)) => {
-                    self.lend(place.pointer);
-                    self.hand_on(statement, Some(place.pointer), &mut all);
-                }
-                _ => self.hand_on(statement, None, &mut all),
-            }
-        }
-    }
-
-    fn pay_for(&mut self, copies: u32) -> bool {
-        let Some(left) = self.copies_left.checked_sub(copies) else {
-            return false;
         };
-        self.copies_left = left;
-        true
+
+        let join = self.add_code(at.copy(), around, Route::Join);
+        let first_arm = self.len();
+        self.add_each(
+            Branch::of(&statement),
+            shapes.inside,
+            Around {
+                next: join,
+                ..around
+            },
+        );
+        Test {
+            join,
+            first_arm,
+            arm_count: self.len() - first_arm,
+        }
     }
 
-    /// Whether `owner` is a variable that the function lends in few places, and hands to nothing.
-    fn may_be_freed(&mut self, owner: Operand) -> bool {
-        let Operand::Copy(owner) = owner else {
-            return false;
+    fn add_each(&mut self, mut branch: Branch<'b>, shapes: &'b [Shape], around: Around)
+        requires inside { IsBefore (count_of self.old) around }
+        requires shapes { ArmsObey any_exit (arm_bodies branch) shapes.now }
+        ensures adds {
+            Adds self.old self.new (ArmsFrom (count_of self.old) around (arm_bodies branch))
+        }
+        ensures count { count_of self.new ≡ count_of self.old + length (arm_bodies branch) }
+        ensures scoped {
+            KeepsPoints self.old self.new (in_bodies (arm_bodies branch)) anything
+        }
+        ensures ways { PlacesArms self.old self.new around (arm_bodies branch) shapes.now }
+    {
+        let mut left = shapes;
+        while let Some(arm) = branch.next_arm() {
+            let (at, others) = Cursor::of_arm(arm.body.clone(), left);
+            self.add(Node::Start(Code {
+                at,
+                around,
+                route: Route::Jump,
+            }));
+            left = others;
+        }
+    }
+
+    fn add(&mut self, node: Node<'b>) -> u32
+        requires earlier { IsEarlier (count_of self.old) node }
+        requires routes { Knows self.old (Routes node) }
+        ensures id { result ≡ count_of self.old }
+        ensures count { count_of self.new ≡ result + 1 }
+        ensures adds { Adds self.old self.new (IsNode result node) }
+        ensures scoped { KeepsPoints self.old self.new (in_body (code_at node)) anything }
+        ensures stored { slice_get self.new.nodes result ≡ Some node }
+    {
+        let id = self.len();
+        self.nodes.push(node);
+        id
+    }
+
+    fn len(&self) -> u32
+        ensures { result ≡ count_of self.now }
+    {
+        checked::to_u32(self.nodes.len())
+    }
+
+    /// Where an exit goes.
+    pub fn target(&self, scope: ScopeId, depth: u32) -> PointId
+        requires ordered { IsOrdered self.now }
+        requires target { HasTarget self.now scope depth }
+        ensures knows {
+            (result < count_of self.now) × Knows self.now (IsTarget result scope depth)
+        }
+        ensures found { Targets self.now.nodes scope depth result }
+    {
+        let (mut inner, mut left) = (scope, depth);
+        'scopes: loop {
+            let Node::Scope(innermost, outer) = self.node(inner) else {
+                unreachable!()
+            };
+            if left == 0 {
+                return *innermost;
+            }
+            inner = *outer;
+            left -= 1;
+        }
+    }
+
+    /// Where a body leads, if it does nothing else.
+    pub fn shortcut(&self, mut body: Body<'b>, around: Around) -> Option<PointId>
+        requires inside { IsInside self.now around }
+        requires target { FirstHasTarget self.now around (body_of body) }
+        ensures knows {
+            IfSome result λ id.
+              (id < count_of self.now) × Knows self.now (IsShortcut id around (body_of body))
+        }
+        ensures found {
+            MatchOption result
+              (body_of body ≢ skip)
+              (OnlyLeadsTo self.now around (body_of body))
+        }
+    {
+        let Some(statement) = body.next() else {
+            return Some(around.next);
         };
-        self.read();
-        let marks = self.marks_of(owner);
-        marks % LOAN == VARIABLE && marks / LOAN <= MAX_LOANS
-    }
-}
+        let Statement::Exit(depth) = &statement else {
+            return None;
+        };
 
-/// Whether one way alone sets the local. Where two do, the choice needs no branch.
-fn is_set_once(compound: &Statement<'_>, pointer: Local) -> bool {
-    let mut is_set = false;
-    let mut walk = Preorder::new(Body::empty(), ());
-    walk.enter(compound, ());
-    while let Some(statement) = &walk.next_untagged() {
-        walk.enter(statement, ());
-        if target_of(statement) == Some(pointer) {
-            if is_set {
-                return false;
-            }
-            is_set = true;
+        // Code that has moved to its one exit must stay in one copy.
+        let target = self.target(around.scope, *depth);
+        if let Route::Move = self.route(target) {
+            return None;
+        }
+        Some(target)
+    }
+
+    /// The code at a point.
+    pub fn code(&self, id: PointId) -> Code<'b>
+        requires ordered { IsOrdered self.now }
+        requires stored { (code : Code) × IsStored self.now.nodes id code }
+        ensures code {
+            Knows self.now (IsCode id result)
+            × IsInside self.now result.around
+            × IsRouted (count_of self.now) result.route (body_of result.at.body)
+        }
+        ensures scoped {
+            (count : Count) → AreScoped count self.now → BodyBelow count (body_of result.at.body)
+        }
+        ensures copies {
+            (code : Code)
+            → IsStored self.now.nodes id code
+            → (result.around ≡ code.around)
+              × (result.route ≡ code.route)
+              × (result.at.body ≡ code.at.body)
+              × (result.at.shapes.now ≡ code.at.shapes.now)
+        }
+    {
+        let Node::Start(code) = self.node(id) else {
+            unreachable!()
+        };
+        Code {
+            at: code.at.copy(),
+            around: code.around,
+            route: code.route,
         }
     }
-    true
-}
 
-fn is_behind(place: &Place<'_>, pointer: Local) -> bool {
-    matches!(place.pointer, Operand::Copy(own) if own == pointer)
-}
+    pub fn is_written_out(&self, id: PointId) -> bool
+        requires { id < count_of self.now }
+        ensures { result ≡ is_written (route_at self.now.nodes id) }
+    {
+        matches!(self.route(id), Route::Move | Route::Test(_))
+    }
 
-/// Whether the code is short, and reads or writes there before any loop or call.
-fn goes_through(body: Body<'_>, pointer: Local) -> bool {
-    let (mut found, mut count) = (false, 0);
-    let mut walk = Preorder::new(body, ());
-    while let Some(statement) = &walk.next_untagged() {
-        if count >= MAX_STATEMENTS {
-            return false;
-        }
-        count += 1;
-        walk.enter(statement, ());
-        match statement {
-            Statement::Assign(_, Rvalue::Load(place) | Rvalue::VariantAt(place))
-            | Statement::Store(place, _)
-                if is_behind(place, pointer) => {
-                found = true;
-            }
-            Statement::Loop(_) | Statement::Call(..) if !found => return false,
-            // What follows a block with one exit is written out there, so each copy would repeat it.
-            Statement::Exit(_) => return false,
-            _ => {}
+    fn route(&self, id: PointId) -> Route
+        requires { id < count_of self.now }
+        ensures { result ≡ route_at self.now.nodes id }
+    {
+        match self.node(id) {
+            Node::Start(code) => code.route,
+            _ => Route::Jump,
         }
     }
-    found
+
+    fn node(&self, id: u32) -> &Node<'b>
+        requires { id < count_of self.now }
+        ensures { slice_get self.now.nodes id ≡ Some result.now }
+    {
+        at(self.nodes.as_slice(), id as usize)
+    }
 }
 
-/// Whether `rest` should follow each way out of the first statement of `from`.
-pub fn is_read_after(
-    survey: &mut Survey<'_>,
-    from: &Body<'_>,
-    own: Shape,
-    rest: &Body<'_>,
-) -> bool {
-    if own.edges < 2 || own.edges > MAX_EDGES || own.is_pinned || own.inside > MAX_SHAPES {
-        return false;
-    }
-    let mut first = from.clone();
-    let Some(compound) = &first.next() else {
-        return false;
-    };
-    let Some(loan) = lent_in(compound) else {
-        return false;
-    };
-    goes_through(rest.clone(), loan.pointer)
-        && is_set_once(compound, loan.pointer)
-        && survey.may_be_freed(loan.owner)
-        && survey.pay_for(own.edges)
+pub fn is_assignment(statement: &Statement<'_>) -> bool
+    ensures { IsAssignment result (statement_of statement.now) }
+{
+    matches!(statement, Statement::Assign(..))
 }

@@ -1,55 +1,135 @@
-error: a borrowed value doesn't live long enough
-  --> lifetime_arguments.rt:10:64
-   |
-10 | fn bad_local<'a>(x: &'a u8) { let k = 1; take::<'a, u8>(&k, x) }
-   |                                                                ^
-note: the borrow is at lifetime_arguments.rt:10:57
-   |
-10 | fn bad_local<'a>(x: &'a u8) { let k = 1; take::<'a, u8>(&k, x) }
-   |                                                         ^^
+error: this is read while it is mutably borrowed
+ --> loans.rt:8:68
+  |
+8 | fn bad_field_and_whole(p: &mut Pair) { let a = &mut p.a; let _q = *p; *a = 2; }
+  |                                                                    ^
+note: the borrow is at loans.rt:8:48
+  |
+8 | fn bad_field_and_whole(p: &mut Pair) { let a = &mut p.a; let _q = *p; *a = 2; }
+  |                                                ^^^^^^^^
 
-error: a lifetime may not live long enough
-  --> lifetime_arguments.rt:11:41
+error: this is assigned while it is borrowed
+  --> loans.rt:11:76
    |
-11 | fn bad_pointer<'a>() -> fn(&'a u8, &u8) { take::<'static, u8> }
-   |                                         ^^^^^^^^^^^^^^^^^^^^^^^
-
-error: a borrowed value doesn't live long enough
-  --> lifetime_arguments.rt:19:68
+11 | fn bad_two_elements(s: &mut [u8], i: usize, j: usize) { let a = &mut s[i]; s[j] = 1; *a = 2; }
+   |                                                                            ^^^^^^^^
+note: the borrow is at loans.rt:11:65
    |
-19 | fn bad_method<'a>(x: &'a u8) { let k = 1; Holder(x).take::<'a>(&k) }
-   |                                                                    ^
-note: the borrow is at lifetime_arguments.rt:19:64
-   |
-19 | fn bad_method<'a>(x: &'a u8) { let k = 1; Holder(x).take::<'a>(&k) }
-   |                                                                ^^
+11 | fn bad_two_elements(s: &mut [u8], i: usize, j: usize) { let a = &mut s[i]; s[j] = 1; *a = 2; }
+   |                                                                 ^^^^^^^^^
 
 error: a borrowed value doesn't live long enough
-  --> lifetime_arguments.rt:20:81
+  --> loans.rt:14:60
    |
-20 | fn bad_type<'a>(x: &'a u8) { let k = 1; Holder::<'a>::take::<'_>(Holder(&k), x) }
-   |                                                                                 ^
-note: the borrow is at lifetime_arguments.rt:20:73
+14 | fn bad_stored_local(out: &mut &u8) { let x = 1; *out = &x; }
+   |                                                            ^
+note: the borrow is at loans.rt:14:56
    |
-20 | fn bad_type<'a>(x: &'a u8) { let k = 1; Holder::<'a>::take::<'_>(Holder(&k), x) }
-   |                                                                         ^^
+14 | fn bad_stored_local(out: &mut &u8) { let x = 1; *out = &x; }
+   |                                                        ^^
 
-error: a lifetime may not live long enough
-  --> lifetime_arguments.rt:25:58
+error: a borrowed value doesn't live long enough
+  --> loans.rt:15:48
    |
-25 | fn bad_traits<'a, 't, T: Takes<'t>>(it: &T, t: &'t u8) { it.take::<'a>(t, t) }
-   |                                                          ^^^^^^^^^^^^^^^^^^^
-
-error: these generic arguments don't fit
-  --> lifetime_arguments.rt:29:34
+15 | fn bad_dangles() { let r; { let x = 1; r = &x; } read(r); }
+   |                                                ^
+note: the borrow is at loans.rt:15:44
    |
-29 | fn bad_too_many<'a>(x: &'a u8) { take::<'a, 'a, u8>(x, x) }
-   |                                  ^^^^
+15 | fn bad_dangles() { let r; { let x = 1; r = &x; } read(r); }
+   |                                            ^^
 
-error: these generic arguments don't fit
-  --> lifetime_arguments.rt:30:31
+error: a borrowed value doesn't live long enough
+  --> loans.rt:16:90
    |
-30 | fn bad_constant<'a>() -> u8 { ONE::<'a> }
-   |                               ^^^
+16 | fn bad_next_turn(c: bool, k: &u8) { let mut r = k; while c { let x = 1; read(r); r = &x; } }
+   |                                                                                          ^
+note: the borrow is at loans.rt:16:86
+   |
+16 | fn bad_next_turn(c: bool, k: &u8) { let mut r = k; while c { let x = 1; read(r); r = &x; } }
+   |                                                                                      ^^
 
-found 7 errors
+error: this is mutably borrowed while it is already borrowed
+  --> loans.rt:25:34
+   |
+25 | fn bad_activation(mut p: Pair) { p.copy_from(&p.b); }
+   |                                  ^^^^^^^^^^^^^^^^^
+
+error: this is assigned while it is borrowed
+  --> loans.rt:26:52
+   |
+26 | fn bad_write_while_reserved(mut p: Pair) { p.set({ p.b = 1; 2 }); }
+   |                                                    ^^^^^^^
+note: the borrow is at loans.rt:26:44
+   |
+26 | fn bad_write_while_reserved(mut p: Pair) { p.set({ p.b = 1; 2 }); }
+   |                                            ^
+
+error: this place can't be borrowed as mutable
+  --> loans.rt:28:29
+   |
+28 | fn bad_immutable(p: Pair) { p.set(1); }
+   |                             ^
+
+error: this place isn't mutable
+  --> loans.rt:29:39
+   |
+29 | fn bad_behind_shared(p: &&mut Pair) { p.a = 1; }
+   |                                       ^^^^^^^
+
+error: a guard or an index can't change what it applies to
+  --> loans.rt:30:63
+   |
+30 | fn bad_guard(mut o: Option<u8>) { match o { None => {} _ if { o = None; false } => {} _ => {} } }
+   |                                                               ^^^^^^^^
+
+error: this is assigned while it is borrowed
+  --> loans.rt:43:12
+   |
+43 |     if c { p.a = 1; }
+   |            ^^^^^^^
+note: the borrow is at loans.rt:42:13
+   |
+42 |     let a = &mut p.a;
+   |             ^^^^^^^^
+
+error: this is assigned while it is borrowed
+  --> loans.rt:48:91
+   |
+48 | fn bad_through_alias(k: &u8) { let mut x = 1; let mut s = k; let p = &mut s; *p = &x; x = 2; read(s); }
+   |                                                                                           ^
+note: the borrow is at loans.rt:48:83
+   |
+48 | fn bad_through_alias(k: &u8) { let mut x = 1; let mut s = k; let p = &mut s; *p = &x; x = 2; read(s); }
+   |                                                                                   ^^
+
+error: a guard or an index can't change what it applies to
+  --> loans.rt:55:76
+   |
+55 | fn bad_guard_on_a_temporary() { match truth() { false => {} mut x if { x = false; false } => {} true => {} } }
+   |                                                                            ^^^^^
+
+error: a guard or an index can't change what it applies to
+  --> loans.rt:57:77
+   |
+57 | fn bad_guard_that_leaves(mut o: Option<&u8>) -> u8 { match o { Some(r) if { o = None; return *r } => 1, _ => 2 } }
+   |                                                                             ^^^^^^^^
+
+error: a guard or an index can't change what it applies to
+  --> loans.rt:57:77
+   |
+57 | fn bad_guard_that_leaves(mut o: Option<&u8>) -> u8 { match o { Some(r) if { o = None; return *r } => 1, _ => 2 } }
+   |                                                                             ^^^^^^^^
+
+error: a guard or an index can't change what it applies to
+  --> loans.rt:58:84
+   |
+58 | fn bad_guard_that_only_fails(mut c: bool) -> u8 { match c { false => 1, _ if { c = false; false } && return 0 => 2, true => 3 } }
+   |                                                                                    ^^^^^
+
+error: a guard or an index can't change what it applies to
+  --> loans.rt:60:88
+   |
+60 | fn bad_guard_moves_pointer<'a>(mut p: &'a u8, q: &'a u8) -> u8 { match *p { ref r if { p = q; true } => *r, _ => 2 } }
+   |                                                                                        ^^^^^
+
+found 17 errors

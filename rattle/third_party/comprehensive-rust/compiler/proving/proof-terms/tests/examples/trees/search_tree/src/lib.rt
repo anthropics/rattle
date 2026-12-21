@@ -2,63 +2,88 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modified by Anthropic, 2026-12-14
 
-//! Types that recur through an `Option` and through each other. They have no model, and need no proofs.
+#![dialect(Rust)]
 
-#[derive(Drop)]
-struct Node<V> {
-    key: u8,
-    value: V,
-    left: Tree<V>,
-    right: Tree<V>,
+use std::cmp::Ordering;
+
+struct Node<T> {
+    value: T,
+    left: Tree<T>,
+    right: Tree<T>,
 }
 
-#[derive(Drop)]
-struct Tree<V>(Option<Box<Node<V>>>);
+struct Tree<T> {
+    root: Option<Box<Node<T>>>,
+}
 
-impl<V: Drop> Tree<V> {
-    fn insert(&mut self, key: u8, value: V) {
-        match &mut self.0 {
+impl<T: Ord + Clone> Tree<T> {
+    fn new() -> Self {
+        Tree { root: None }
+    }
+
+    fn insert(&mut self, value: T) -> bool {
+        match &mut self.root {
+            Some(node) => match value.cmp(&node.value) {
+                Ordering::Less => node.left.insert(value),
+                Ordering::Greater => node.right.insert(value),
+                Ordering::Equal => false,
+            },
             None => {
-                self.0 = Some(Box::new(Node { key, value, left: Tree(None), right: Tree(None) }))
-            }
-            Some(node) => {
-                if key < node.key {
-                    node.left.insert(key, value)
-                } else if key > node.key {
-                    node.right.insert(key, value)
-                } else {
-                    node.value = value
-                }
+                self.root = Some(Box::new(Node {
+                    value,
+                    left: Tree::new(),
+                    right: Tree::new(),
+                }));
+                true
             }
         }
     }
 
-    fn get(&self, key: u8) -> Option<&V> {
-        let Some(node) = &self.0 else {
-            return None;
-        };
-        if key == node.key {
-            Some(&node.value)
-        } else if key < node.key {
-            node.left.get(key)
-        } else {
-            node.right.get(key)
+    fn contains(&self, value: &T) -> bool {
+        let mut current = self;
+        while let Some(node) = &current.root {
+            if *value == node.value {
+                return true;
+            }
+            current = if *value < node.value { &node.left } else { &node.right };
         }
+        false
+    }
+
+    fn height(&self) -> usize {
+        match &self.root {
+            Some(node) => 1 + node.left.height().max(node.right.height()),
+            None => 0,
+        }
+    }
+
+    fn in_order(&self) -> Vec<T> {
+        let mut values = Vec::new();
+        if let Some(node) = &self.root {
+            values.extend(node.left.in_order());
+            values.push(node.value.clone());
+            values.extend(node.right.in_order());
+        }
+        values
     }
 }
 
-#[derive(Drop)]
-struct Link {
-    next: Option<Box<Link>>,
-}
+fn main() {
+    let mut numbers = Tree::new();
+    for n in [50, 30, 70, 20, 40, 30, 60, 80, 45] {
+        if !numbers.insert(n) {
+            println!("{n} is already in the tree");
+        }
+    }
+    println!("Sorted: {:?}", numbers.in_order());
+    println!("Height: {}", numbers.height());
+    for n in [45, 55] {
+        println!("Contains {n}? {}", numbers.contains(&n));
+    }
 
-fn grow(rest: Link) -> Link {
-    Link { next: Some(Box::new(rest)) }
-}
-
-pub fn finds(key: u8) -> bool {
-    let mut tree = Tree(None);
-    tree.insert(1, true);
-    tree.insert(2, false);
-    tree.get(key).is_some()
+    let mut words = Tree::new();
+    for word in "pear fig apple plum fig cherry".split_whitespace() {
+        words.insert(word.to_string());
+    }
+    println!("Words: {}", words.in_order().join(", "));
 }

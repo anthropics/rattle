@@ -1,336 +1,447 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Fills holes. antt never solves a hole, so each query checks the text with `_` or a call of `search` in the hole's place, and mostly reads the term off a `let`.
+//! The case split at a hole. antt is asked about the text with `elim x [ ]` for the hole, and its refusal lists the cases that are to be written.
 
-use super::split::{fresh, left_open, refused_at, with_edits};
-use super::{
-    Edit, Surface, SurfaceAnalysis, in_the_hole, recovery, refine::outside_quotes, refine::parts,
-};
-use crate::report::{ConstraintRef, Goal, abridged};
+use super::{SidesOf, Surface, SurfaceAnalysis, recovery};
+use crate::elab::error::ElabError;
+use crate::matter::matches::{Missing, Skeleton, SkeletonHolds};
+use crate::matter::overlapping_clauses::Finding::MatchOverlap;
+use crate::matter::{Matter, NamedItem, missing_cases::Finding};
+use crate::report::{Goal, Obligation};
 use crate::session::Checked;
-use crate::span::Span;
+use std::collections::BTreeSet;
 use std::ops::Range;
 
-/// What antt finds with `_` in the place of holes ([`Surface::constraints`]). A hole is shown by its number, as in a goal.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Constraints {
-    /// each hole whose `_` is solved, whole or in part, with the term, which may not check if written there
-    pub solved: Vec<(antt_ide::Span, String)>,
-    /// the comparisons that wait, in the text's order ([`crate::report::constraint_text`] words one)
-    pub waiting: Vec<ConstraintRef>,
-    /// each written `_`, omitted argument or level that stays open, with the number by which this answer shows it in its declaration
-    pub blanks: Vec<(antt_ide::Span, String)>,
+/// `text` is to stand in the place of `span`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Edit {
+    pub span: antt_ide::Span,
+    pub text: String,
 }
 
-/// How often one edit of each refused declaration is given up, before all of its edits are.
-const ROUNDS: usize = 5;
+impl Edit {
+    /// Where `text` stands once the edit is made.
+    pub(super) fn written(&self) -> Range<u32> {
+        self.span.start..self.span.start + self.text.len() as u32
+    }
+
+    /// The first error that `checked`, a check with the edit made, has in what it wrote or in the declaration around that.
+    pub(super) fn refused<'c>(&self, checked: &'c Checked) -> Option<&'c ElabError> {
+        refused_at(&self.written(), checked)
+    }
+}
+
+/// In words, the first blank that `checked` reports as unsolved in the text `new` that fills a hole, or among those that waited for its `goals`.
+pub(super) fn left_open(new: &Range<u32>, goals: &[Goal], checked: &Checked) -> Option<String> {
+    let its = checked.decls.iter().rfind(|d| d.span.start <= new.start);
+    let waited = |open: &&Obligation| {
+        (goals.iter().flat_map(|g| &g.decides)).any(|it| it.origin.describe == open.origin.describe)
+    };
+    let mut all = checked.decls.iter().flat_map(|d| &d.obligations);
+    let open = (all.find(|it| new.contains(&it.span.start)))
+        .or_else(|| its?.obligations.iter().find(waited))?;
+    let write = (open.decided_by.first())
+        .map_or("it out, or state the type first".to_owned(), |it| {
+            format!("`{}`, where ▢ has type `{}`", it.edit, it.slot_type.glued)
+        });
+    let what = &open.origin.describe;
+    Some(format!(
+        "this edit leaves {what} undetermined. Write {write}"
+    ))
+}
+
+/// [`Edit::refused`], of an edit that wrote `new`.
+pub(super) fn refused_at<'c>(new: &Range<u32>, checked: &'c Checked) -> Option<&'c ElabError> {
+    let its = checked.decls.iter().rfind(|d| d.span.start <= new.start);
+    let all = checked.decls.iter().flat_map(|d| &d.errors);
+    (checked.stopped.iter())
+        .chain(its.into_iter().flat_map(|d| &d.errors))
+        .chain(all.filter(|e| new.contains(&e.span.start)))
+        .next()
+}
+
+/// `text` with `edits` made, which are sorted and disjoint, and where each then stands.
+pub(super) fn with_edits(text: &str, edits: &[Edit]) -> (String, Vec<Range<u32>>) {
+    let (mut all, mut written, mut end) = (String::new(), Vec::new(), 0);
+    for edit in edits {
+        all += &text[end..edit.span.start as usize];
+        written.push(all.len() as u32..(all.len() + edit.text.len()) as u32);
+        all += &edit.text;
+        end = edit.span.end as usize;
+    }
+    (all + &text[end..], written)
+}
+
+/// How often antt is asked for the cases that are still missing.
+const ROUNDS: usize = 16;
+
+/// What the cases replace.
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    /// the clause whose right side the hole is
+    Clauses,
+    /// the case of an `elim` whose value the hole is
+    Cases,
+    /// the hole, as an `elim`
+    Elim,
+}
 
 impl Surface {
-    /// What antt finds for the holes of the declaration whose hole touches `offset`, or of all declarations if no hole does. `seen` is this front end's analysis of `text`. A hole where the text that shows `_` is refused stays a hole; the one at `offset` is then asked about by itself.
-    /// It costs one check, or about seven if some are refused.
-    pub fn constraints(
+    /// The edit that matches on `variable` at the hole that touches `offset`. Where the hole is the whole right side of a clause, or of a case of an `elim`, that
+    /// binds `variable`, that is replaced by one for each case; else the hole is replaced by an `elim`. `seen` is this front end's analysis of `text`. It
+    /// mostly costs two checks, the last of the edited text, and one more for each case that a clause above takes. `Err`: why there is none, in words.
+    pub fn split(
         &self,
         (path, text): (&str, &str),
         seen: &SurfaceAnalysis,
         offset: u32,
-    ) -> Result<Constraints, String> {
-        let declaration = |goals: &[Goal]| Some(goals.first()?.id.rsplit_once("/?")?.0.to_owned());
-        let here = seen.hole_at(offset);
-        if here.is_none() && seen.touches_a_hole(text, offset) {
-            return Err(super::NO_HOLE.to_owned());
-        }
-        let is_asked = |(at, goals): &&(Span, Vec<Goal>)| {
-            here.is_none_or(|here| declaration(&here.1) == declaration(goals))
-                && !(seen.aside.contains(at) || seen.is_in_a_probe(*at))
-        };
-        let plain = recovery::without_comments(text);
-        let (name, beside) = (free_name(seen, "it"), free_name(seen, "to_show_it"));
-        let blank = |(hole, goals): &(Span, Vec<Goal>)| Edit {
-            span: (*hole).into(),
-            text: shown((&name, &beside), &plain, (*hole, goals), "_"),
-        };
-        let mut edits = Vec::from_iter(seen.goals.iter().filter(is_asked).map(blank));
-        let (checked, written) = self.as_many((path, text), &mut edits)?;
-        if let Some(stop) = &checked.stopped {
-            return Err(abridged(&stop.words()));
-        }
-        let back = |place: Span| {
-            let one = |at: u32, within: fn(antt_ide::Span) -> u32| {
-                let Some(last) = written.partition_point(|it| it.start <= at).checked_sub(1) else {
-                    return at;
-                };
-                let (now, was) = (&written[last], edits[last].span);
-                match at.checked_sub(now.end) {
-                    Some(past) => was.end + past,
-                    None if at == now.start => was.start,
-                    None => within(was),
-                }
-            };
-            let (start, end) = (one(place.start, |it| it.start), one(place.end, |it| it.end));
-            Span { start, end }
-        };
-        let declared = |at: u32| checked.decls.iter().rposition(|d| back(d.span).start <= at);
-        let mut found = Constraints::default();
-        for d in &checked.decls {
-            let its = declared(back(d.span).start);
-            if here.is_some_and(|here| declared(here.0.start) != its) {
-                continue;
-            }
-            if let (Some(error), Some(_)) = (d.errors.first(), here) {
-                return Err(abridged(&error.words()));
-            }
-            let open = || (d.goals.iter().flat_map(|g| &g.decides)).chain(&d.obligations);
-            // (the number of the hole in whose place the blank `mark` stands)
-            let of_a_hole = |mark: &str| {
-                let at = open().find(|it| it.id == mark)?.span;
-                let k = (edits.iter().zip(&written)).position(|(edit, now)| {
-                    edit.text.find(" = _ ").map(|it| now.start + it as u32 + 3) == Some(at.start)
-                })?;
-                let id = &seen.hole_at(edits[k].span.start)?.1.first()?.id;
-                Some(id.rsplit('/').next()?.split('.').next()?.to_owned())
-            };
-            for it in open() {
-                if !written.iter().any(|now| now.contains(&it.span.start)) {
-                    found.blanks.push((back(it.span).into(), it.id.clone()));
-                }
-                found
-                    .waiting
-                    .extend(it.constraints.iter().map(|it| ConstraintRef {
-                        lhs: with_marks_as(&it.lhs, &of_a_hole),
-                        rhs: with_marks_as(&it.rhs, &of_a_hole),
-                        site: back(it.site),
-                        ..it.clone()
-                    }));
-            }
-            for (edit, now) in edits.iter().zip(&written) {
-                let Some(value) = value(&d.goals, &name, (edit, now)) else {
-                    continue;
-                };
-                let own = |head: &str| {
-                    (open().find(|it| it.id == head)).is_some_and(|it| now.contains(&it.span.start))
-                };
-                if !value.split(' ').next().is_some_and(own) {
-                    found
-                        .solved
-                        .push((edit.span, with_marks_as(&value, &of_a_hole)));
-                }
-            }
-        }
-        // (a `let` is refused as the argument of a recursive call)
-        if let Some((hole, _)) = here.filter(is_asked)
-            && edits.iter().all(|it| it.span != (*hole).into())
-        {
-            let term = self.of_a_blank_for((path, text), *hole);
-            (found.solved).extend(
-                term.filter(|it| is_whole(it))
-                    .map(|it| ((*hole).into(), it)),
-            );
-        }
-        found.solved.sort();
-        found.waiting.sort_by_key(|it| it.site);
-        found.waiting.dedup();
-        found.blanks.sort();
-        found.blanks.dedup();
-        Ok(found)
-    }
-
-    /// The edits that fill the empty hole that touches `offset`, or each empty hole if none does, with what antt puts for a `_` in its place. They were accepted in one check. It costs the checks of
-    /// [`Self::constraints`], and as many again at most. `Err`: why there is none, in words.
-    pub fn solve(
-        &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
-        offset: u32,
-    ) -> Result<Vec<Edit>, String> {
-        let here = seen
-            .hole_at(offset)
-            .map(|_| seen.hole_to_fill(text, offset));
-        let here = here.transpose()?;
-        if here.as_ref().is_some_and(|it| !it.2.is_empty()) {
-            return Err("the text in this hole would be lost. Empty the hole first".to_owned());
-        }
-        let plain = recovery::without_comments(text);
-        let fills = |(span, term): (antt_ide::Span, String)| {
-            let hole = Span::new(span.start as usize, span.end as usize);
-            let wanted = here.as_ref().is_none_or(|it| it.0 == hole);
-            let text = (wanted && in_the_hole(text, hole).is_empty() && is_whole(&term))
-                .then(|| seen.written_for(&plain, hole, &term, true))?;
-            Some(Edit { span, text })
-        };
-        let solved = self.constraints((path, text), seen, offset)?.solved;
-        let mut edits = Vec::from_iter(solved.into_iter().filter_map(fills));
-        match (&here, &edits[..]) {
-            (Some(_), []) => return Err("antt can't determine this hole's term yet".to_owned()),
-            (Some(here), [one, ..]) => drop(self.accepted((path, text), (one, here.1))?),
-            (None, []) => {}
-            (None, _) => {
-                let (checked, written) = self.as_many((path, text), &mut edits)?;
-                let mut open = written.iter().map(|it| left_open(it, &[], &checked));
-                edits.retain(|_| open.next() == Some(None));
-            }
-        }
-        let some = Some(edits).filter(|it| !it.is_empty());
-        some.ok_or("antt can't fill any empty hole here".to_owned())
-    }
-
-    /// The edit that fills the hole that touches `offset` with what `search` finds, over the terms in the hole: `{! a b !}` asks `search (a, b)`. If the term that it finds cannot be written there, the call itself
-    /// fills the hole. If `search` fails at an empty hole, the edit of [`Self::solve`] is tried. It mostly costs two or three checks. `Err`: why there is none, in words.
-    pub fn auto(
-        &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
-        offset: u32,
+        variable: &str,
     ) -> Result<Edit, String> {
-        let (hole, goals, inside) = seen.hole_to_fill(text, offset)?;
-        let tactic = ("search".to_owned(), antt_ide::TokenKind::Keyword);
-        let is_hidden = ([hole.start, text.len() as u32].iter())
-            .any(|at| !seen.names_at(*at).contains(&tactic));
-        let search = if is_hidden { "Prim.search" } else { "search" };
-        let call = match parts(&inside, " ").join(", ") {
-            list if list.is_empty() => search.to_owned(),
-            list => format!("{search} ({list})"),
-        };
-        let (plain, span) = (recovery::without_comments(text), hole.into());
-        let given = |term: &str| {
-            let new = seen.written_for(&plain, hole, term, true);
-            let edit = Edit { span, text: new };
-            self.accepted((path, text), (&edit, goals)).map(|_| edit)
-        };
-        let (name, beside) = (free_name(seen, "it"), free_name(seen, "to_show_it"));
-        let new = shown((&name, &beside), &plain, (hole, goals), &call);
-        let edit = Edit { span, text: new };
-        let solved = |why| {
-            let edits = self.solve((path, text), seen, offset).ok();
-            edits.and_then(|mut it| it.pop()).ok_or(why)
-        };
-        let found = match self.accepted((path, text), (&edit, &[])) {
-            Ok(checked) => (checked.decls.iter())
-                .find_map(|d| value(&d.goals, &name, (&edit, &edit.written()))),
-            // (a refusal that quotes the `let` is about text that nobody wrote)
-            Err(why) if !why.contains(&beside) => return solved(why),
-            Err(_) => None,
-        };
-        let found = found.filter(|it| is_whole(it));
-        (found.and_then(|it| given(&it).ok())).map_or_else(|| given(&call).or_else(solved), Ok)
-    }
-
-    /// Checks `text` with `edits`, and removes refused ones until the rest are accepted; returns that check and where each edit stands. In a refused declaration the edit nearest to the error goes first.
-    fn as_many(
-        &self,
-        text: (&str, &str),
-        edits: &mut Vec<Edit>,
-    ) -> Result<(Checked, Vec<Range<u32>>), String> {
-        let mut round = 0;
-        loop {
-            let checked = match self.check_with(text, edits, self.options.allow_holes) {
-                Err(_) if edits.is_empty() => {
-                    self.check_with(text, edits, self.options.allow_holes)?
-                }
-                checked => checked?,
-            };
-            let written = with_edits(text.1, edits).1;
-            let refused = Vec::from_iter(
-                written
-                    .iter()
-                    .map(|it| Some(refused_at(it, &checked)?.span)),
-            );
-            if refused.iter().all(Option::is_none) {
-                return Ok((checked, written));
+        let cannot = |why: &str| format!("can't split `{variable}`: {why}");
+        let hole = seen.written_hole_at(offset).map_err(|why| cannot(&why))?.0;
+        if seen.is_in_a_probe(hole) {
+            return Err(cannot(super::IN_A_PROBE));
+        }
+        let plain = recovery::without_comments(text);
+        let written = &text[hole.start as usize..hole.end as usize];
+        let around = seen.sides_of(&plain, hole);
+        let right = around.map_or(hole, |it| it.right);
+        let (from, to) = (right.start as usize, right.end as usize);
+        let left = around.map_or(from, |it| it.left as usize)..from;
+        let binds = (seen
+            .bound
+            .iter()
+            .filter(|it| it.is_a_variable && it.name == variable))
+        .map(|it| it.at as usize)
+        .find(|at| left.contains(at));
+        let form = match around.map(|it| it.of).filter(|_| binds.is_some()) {
+            Some(SidesOf::Clause) => Form::Clauses,
+            Some(SidesOf::Case) => Form::Cases,
+            Some(SidesOf::ClauseWithWhere) => {
+                return Err(cannot(
+                    "this clause has a `where` block. Write the cases by hand",
+                ));
             }
-            let gives_up = round >= ROUNDS || checked.stopped.is_some();
-            let goes = |k: usize| {
-                let far = |j: &usize| {
-                    let (now, error) = (&written[*j], refused[*j].unwrap_or_default());
-                    (now.start.saturating_sub(error.end)).max(error.start.saturating_sub(now.end))
-                };
-                let nearest = || {
-                    (0..written.len())
-                        .filter(|j| refused[*j] == refused[k])
-                        .min_by_key(far)
-                };
-                refused[k].is_some() && (gives_up || nearest() == Some(k))
+            None => Form::Elim,
+        };
+        let elim = |cases: &str| match around {
+            Some(_) => format!("elim {variable} [{cases} ]"),
+            None => format!("(elim {variable} [{cases} ])"),
+        };
+        let begins = if form == Form::Elim { from } else { left.start };
+        if text[begins..to] != plain[begins..to] {
+            return Err(cannot(
+                "a comment in this clause would be lost. Move it first",
+            ));
+        }
+        // (what the left side writes before and after the variable)
+        let beside = binds.map_or(("", ""), |at| {
+            let after = plain[at + variable.len()..from].trim_end();
+            let after = after.trim_end_matches(['=', '↦']).trim_end();
+            (&plain[left.start..at], after)
+        });
+        if form == Form::Cases && beside.1.trim_start().starts_with('→') {
+            return Err(cannot(
+                "its induction hypothesis is named. Remove the `→` and that name first, or write the cases by hand",
+            ));
+        }
+        let names = seen.names_at(hole.start);
+        if names.contains(&(variable.to_owned(), antt_ide::TokenKind::Constructor)) {
+            return Err(cannot("it's a constructor. Split a variable instead"));
+        }
+        let mut taken = BTreeSet::from_iter(names.into_iter().map(|it| it.0));
+        taken.remove(variable);
+        // (`?a` is copied as `?`, without its name)
+        let again = if written.starts_with('?') {
+            "?"
+        } else {
+            written
+        };
+        let mut edit = Edit {
+            span: antt_ide::Span::new(from, to),
+            text: elim(""),
+        };
+        let before = &plain[plain[..begins].rfind('\n').map_or(0, |it| it + 1)..begins];
+        let (sign, next) = match form {
+            Form::Clauses => ("=", format!("\n{before}")),
+            // (on lines of their own, if this case has one)
+            Form::Cases if before.trim() == "|" => ("↦", format!("\n{before}")),
+            Form::Cases | Form::Elim => ("↦", " | ".to_owned()),
+        };
+        let (mut lefts, mut sides) = (BTreeSet::new(), Vec::<String>::new());
+        let (mut split, mut above) = (Vec::<(Skeleton, usize)>::new(), false);
+        // (the case of a path constructor is listed once those before it are there)
+        for round in 0..ROUNDS {
+            let checked = self
+                .check((path, text), &edit)
+                .map_err(|why| cannot(&why))?;
+            let Some(error) = edit.refused(&checked) else {
+                return Ok(edit);
             };
-            let mut stays = (0..written.len()).map(|k| !goes(k));
-            edits.retain(|_| stays.next() == Some(true));
-            round += 1;
+            let had = sides.len();
+            let (cases, of_the_probe) = match error.message.matter() {
+                Some(Matter::MissingCases(finding)) => match &**finding {
+                    Finding::MatchElimWithNoCasesIsMissingACase { cases, .. } => {
+                        (&cases[..], round == 0)
+                    }
+                    Finding::MatchMissingCase { cases, .. } => (&cases[..], false),
+                    _ => (&[][..], false),
+                },
+                // (a clause above takes one of the cases)
+                Some(Matter::OverlappingClauses(finding)) if form != Form::Elim => {
+                    let MatchOverlap { clauses, .. } = &**finding;
+                    let mut at = begins;
+                    sides.retain(|side| {
+                        let its = at as u32;
+                        at += side.len() + next.len();
+                        !(clauses[0].at.start < begins as u32 && clauses[1].at.start == its)
+                    });
+                    (&[][..], false)
+                }
+                _ => (&[][..], false),
+            };
+            let here = edit.written().contains(&error.span.start);
+            // (If a clause above matches on `x`, antt checks `elim x [ ]` as a term in each case that this clause covers, and lists the constructors for the first.)
+            let alone = of_the_probe && here && cases.iter().all(|it| it.split.is_none());
+            above |= alone && form != Form::Elim;
+            let taken_above = matches!(
+                error.message.matter(),
+                Some(Matter::OverlappingClauses(_) | Matter::UnreachableClause(_))
+            );
+            if above
+                && (alone && !are_all(cases, &checked.globals) || taken_above && sides.len() == had)
+            {
+                return Err(cannot(
+                    "a clause above or an index already fixes part of its value. Write the cases by hand",
+                ));
+            }
+            let of_clauses = form == Form::Clauses && !alone;
+            if form == Form::Elim && !here
+                || cases.iter().any(|it| it.case.head.is_some() != of_clauses)
+            {
+                return Err(cannot(&crate::report::abridged(&error.words())));
+            }
+            for one in cases {
+                let told = one.split.filter(|_| round == 0);
+                split.extend(told.map(|at| (one.case.clone(), at as usize)));
+                let at = match form == Form::Elim || alone {
+                    true => Some(0),
+                    false => place_in(&one.case, &split),
+                };
+                let Some((new, empty)) = named(one, at, (variable, &taken), &checked.globals)
+                else {
+                    return Err(cannot(
+                        "one of its constructors can't be written in this file",
+                    ));
+                };
+                let (left, right) = match (form, at) {
+                    (Form::Elim, _) => (new, again),
+                    (_, Some(at)) => {
+                        let bare = is_an_operand(&one.case, at) && !beside.0.contains('◌');
+                        (between(beside, variable, (&new, bare)), again)
+                    }
+                    // (a case that was missing before the split)
+                    (_, None) => (new, "?"),
+                };
+                let right = empty.map_or_else(|| right.to_owned(), |y| format!("elim {y} [ ]"));
+                // (a variable on the left can cover several cases, so one left side can come twice)
+                if lefts.insert(left.clone()) {
+                    sides.push(format!("{left} {sign} {right}"));
+                }
+            }
+            if sides.len() == had || sides.is_empty() {
+                return Err(cannot(&crate::report::abridged(&error.words())));
+            }
+            let all = sides.join(&next);
+            edit.span = antt_ide::Span::new(begins, to);
+            edit.text = match form {
+                Form::Elim => elim(&format!(" {all}")),
+                _ => all,
+            };
+        }
+        Err(cannot("it has too many cases. Write them by hand"))
+    }
+}
+
+/// The place of the split variable in `case`, if `case` differs from one of `split` only there.
+fn place_in(case: &Skeleton, split: &[(Skeleton, usize)]) -> Option<usize> {
+    fn around(of: &Skeleton, at: usize) -> Option<Vec<(u32, Option<&str>)>> {
+        let is_con = matches!(of.places.get(at)?.holds, SkeletonHolds::Con { .. });
+        let others = of.places[..at].iter().chain(&of.places[of.after(at)..]);
+        let shapes = others.map(|it| match &it.holds {
+            SkeletonHolds::Con { constructor, .. } => {
+                (it.holds.parts(), Some(constructor.spelled()))
+            }
+            other => (other.parts(), None),
+        });
+        is_con.then(|| shapes.collect())
+    }
+    let mut split = split.iter().rev();
+    split.find_map(|(its, at)| (around(case, *at)? == around(its, *at)?).then_some(*at))
+}
+
+/// Whether the place `at` holds no operator and is an argument of one, as `suc m` in `suc m + n`.
+fn is_an_operand(case: &Skeleton, at: usize) -> bool {
+    let is_operator = |at: usize| {
+        matches!(
+            case.places[at].holds,
+            SkeletonHolds::Con { operator: true, .. }
+        )
+    };
+    let above = (0..at).rfind(|it| at < case.after(*it));
+    !is_operator(at) && above.map_or(case.operator, is_operator)
+}
+
+/// A left side with the pattern `new` where it writes `variable`. `bare`: an application needs no parentheses there.
+fn between((before, after): (&str, &str), variable: &str, (new, bare): (&str, bool)) -> String {
+    let is_mark = |c: char| "(){}⦃⦄,;".contains(c);
+    let ends = |c: char| is_mark(c) || c.is_whitespace();
+    let (left, right) = (before.trim_end(), after.trim_start());
+    let left = (left.rmatches(is_mark).next()).filter(|_| left.ends_with(is_mark));
+    let right = (right.matches(is_mark).next()).filter(|_| right.starts_with(is_mark));
+    let left = left.or(before.trim_end().rsplit(ends).next());
+    let right = right.or(after.trim_start().split(ends).next());
+    match (left.unwrap_or(""), right.unwrap_or("")) {
+        ("{" | "⦃", _) => format!("{before}{variable} = {new}{after}"),
+        ("=", "}" | ";" | "⦄") | ("(" | "," | "[", ")" | "," | "]") | ("", "") => {
+            format!("{before}{new}{after}")
+        }
+        _ if new.contains(' ') && !bare => format!("{before}({new}){after}"),
+        _ => format!("{before}{new}{after}"),
+    }
+}
+
+/// The first of `stem`, `stem₁`, … that is a name and is `free`; `x` replaces a stem that can't take a number.
+pub(super) fn fresh(stem: &str, free: &dyn Fn(&str) -> bool) -> String {
+    let low = |digit: char| char::from_u32('₀' as u32 + digit as u32 - '0' as u32);
+    let numbered = |stem: &str, n: u32| {
+        let digits = n.to_string();
+        let below = digits.chars().filter(|_| n > 0).filter_map(low);
+        stem.chars().chain(below).collect::<String>()
+    };
+    let is_a_name = |it: &str| {
+        let one = |it: &crate::token::Token| it.kind == crate::token::TokKind::Name;
+        crate::token::lex(it).is_ok_and(|it| matches!(&it.toks[..], [name, _] if one(name)))
+    };
+    let stem = if is_a_name(&numbered(stem, 1)) {
+        stem
+    } else {
+        "x"
+    };
+    let all = (0..).map(|n| numbered(stem, n));
+    (all.filter(|it| is_a_name(it)).find(|it| free(it))).expect("the numbers do not end")
+}
+
+/// The pattern at place `at` of `one`, or all of `one`, and the variable in it whose type is empty, if any. Implicit arguments are left out. An explicit field with no name gets one that is not
+/// `taken`: the field's own, else one made from `variable`, or `x`, or `i` for a dimension. `None`: this file can't write it.
+fn named(
+    one: &Missing,
+    at: Option<usize>,
+    (variable, taken): (&str, &BTreeSet<String>),
+    globals: &antt_terms::Globals,
+) -> Option<(String, Option<String>)> {
+    let mut case = one.case.clone();
+    if let Some(at) = at {
+        (case.head, case.arguments) = (None, 1);
+        case.places = case.places[at..case.after(at)].to_vec();
+        case.places[0].implicit = None;
+    }
+    (!case.holds_what_cannot_be_written()).then_some(())?;
+    let (empty, mut has_none) = (one.empty.as_ref().map(NamedItem::spelled), None);
+    let is_taken = |it: &NamedItem| at.is_some() && taken.contains(it.spelled());
+    for (at, place) in case.places.iter_mut().enumerate() {
+        if let SkeletonHolds::Variable { name } | SkeletonHolds::Dimension { name } =
+            &mut place.holds
+        {
+            let is_empty = empty.is_some() && name.as_ref().map(NamedItem::spelled) == empty;
+            has_none = has_none.or(is_empty.then_some(at));
+            name.take_if(|it| is_taken(it) || place.implicit.is_some() && !is_empty);
         }
     }
-}
-
-/// A name that nothing in the text or its header has.
-fn free_name(seen: &SurfaceAnalysis, stem: &str) -> String {
-    let bound = seen.bound.iter().map(|it| &it.name);
-    let taken = || (bound.clone()).chain(seen.names_of_the_header.iter().map(|it| &it.0));
-    fresh(stem, &|name| taken().all(|it| it != name))
-}
-
-/// Text for the place of `hole` that means `term`. The goal of the hole in it shows what `term` comes to, as the value of `name`.
-fn shown(
-    (name, beside): (&str, &str),
-    plain: &str,
-    (hole, goals): (Span, &[Goal]),
-    term: &str,
-) -> String {
-    let goal = goals.first().and_then(|it| it.goal.as_ref());
-    let is_a_type = goal.is_some_and(|it| matches!(parts(&it.glued, " ")[..], ["Type", _]));
-    let ty = if is_a_type { "Type _" } else { "_" };
-    let mut text = format!("(let {name} : {ty} = {term} in let {beside} : Type 0 = ? in {name})");
-    // (a `do` block further on in the line is read by columns)
-    let (before, after) = plain.split_at(hole.end as usize);
-    let rest = after.lines().next().unwrap_or_default();
-    if rest.split([' ', '(']).any(|it| it == "do") {
-        let column = before
-            .rsplit('\n')
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .count();
-        text = text + "\n" + &" ".repeat(column);
-    }
-    text
-}
-
-/// The value of `name` at the hole in the text of `edit`, which stands at `now`. `None` also if it is cut, or differs between branches.
-fn value(goals: &[Goal], name: &str, (edit, now): (&Edit, &Range<u32>)) -> Option<String> {
-    let hole = now.start + edit.text.rfind('?')? as u32;
-    let value = |g: &Goal| {
-        let entry = g.context.iter().rfind(|it| it.name == name)?;
-        (entry.value.as_ref().filter(|it| !it.cut)).map(|it| it.glued.clone())
-    };
-    let mut all = Vec::from_iter(goals.iter().filter(|g| g.span.start == hole).map(value));
-    all.dedup();
-    all.pop().filter(|_| all.is_empty())?
-}
-
-/// Where the printed `term` has a `?` that begins a word, which no name does.
-fn marks(term: &str) -> impl Iterator<Item = usize> {
-    let begins = |at: &usize| {
-        term[..*at]
-            .chars()
-            .last()
-            .is_none_or(|c| " ([{⦃".contains(c))
-    };
-    (outside_quotes(term).filter(|it| it.1 == '?').map(|it| it.0)).filter(begins)
-}
-
-/// Whether the printed `term` shows no hole, nothing undetermined and nothing left out.
-pub(crate) fn is_whole(term: &str) -> bool {
-    marks(term).next().is_none() && !outside_quotes(term).any(|it| "…‹".contains(it.1))
-}
-
-/// The printed `term`, with what `new` gives for each `?N`.
-fn with_marks_as(term: &str, new: &dyn Fn(&str) -> Option<String>) -> String {
-    let (mut all, mut end) = (String::new(), 0);
-    for at in marks(term) {
-        let digits = term[at + 1..]
-            .bytes()
-            .take_while(u8::is_ascii_digit)
-            .count();
-        if let Some(new) = new(&term[at..=at + digits]) {
-            all = all + &term[end..at] + &new;
-            end = at + 1 + digits;
+    let places = &case.places;
+    let mut names = vec![None; places.len()];
+    let mut given = BTreeSet::from_iter(places.iter().filter_map(|it| match &it.holds {
+        SkeletonHolds::Variable { name } | SkeletonHolds::Dimension { name } => {
+            Some(name.as_ref()?.spelled().to_owned())
+        }
+        _ => None,
+    }));
+    for (at, place) in places.iter().enumerate() {
+        let SkeletonHolds::Con {
+            constructor, parts, ..
+        } = &place.holds
+        else {
+            continue;
+        };
+        let fields = fields_of(constructor, globals);
+        let mut part = at + 1;
+        for k in 0..*parts as usize {
+            if let Some(it) = places.get(part).filter(|it| it.implicit.is_none())
+                && let SkeletonHolds::Variable { name: None }
+                | SkeletonHolds::Dimension { name: None } = it.holds
+            {
+                let one_of = variable.strip_suffix('s').filter(|it| !it.is_empty());
+                let stem = match fields.get(k) {
+                    Some((Some(declared), _)) => declared,
+                    Some((None, true)) => variable,
+                    Some((None, false)) => one_of.unwrap_or("x"),
+                    None => "i",
+                };
+                let name = fresh(stem, &|it| !taken.contains(it) && !given.contains(it));
+                given.insert(name.clone());
+                names[part] = Some(name);
+            }
+            part = case.after(part);
         }
     }
-    all + &term[end..]
+    let renamed = has_none.and_then(|at| names[at].as_deref());
+    let empty = renamed.or(empty.filter(|_| has_none.is_some() || at.is_none()));
+    let empty = empty.map(str::to_owned);
+    Some((case.written_naming(&|at| names[at].as_deref()), empty))
+}
+
+/// Whether `cases` are one for each constructor of a type.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "read after the check, for an edit that is offered: nothing that is saved goes by it"
+)]
+fn are_all(cases: &[Missing], globals: &antt_terms::Globals) -> bool {
+    let listed = Vec::from_iter(cases.iter().map(|one| match &one.case.places[0].holds {
+        SkeletonHolds::Con { constructor, .. } => constructor.whole(),
+        _ => None,
+    }));
+    let datas = globals.datas();
+    (0..datas.len()).filter_map(|d| datas.get(d)).any(|d| {
+        let first = d
+            .cons
+            .iter()
+            .find(|con| listed.first() == Some(&Some(&*con.name)));
+        let mut its = (d.cons.iter()).filter(|con| Some(con.sort) == first.map(|it| it.sort));
+        first.is_some() && its.all(|con| listed.contains(&Some(&*con.name)))
+    })
+}
+
+/// Of each field of `constructor`: the name that it is declared under, if any, and whether it is recursive.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "read after the check, only to suggest names: nothing that is saved goes by it"
+)]
+fn fields_of(
+    constructor: &NamedItem,
+    globals: &antt_terms::Globals,
+) -> Vec<(Option<String>, bool)> {
+    let datas = globals.datas();
+    let mut all = (0..datas.len()).flat_map(|d| datas.get(d).map_or(&[][..], |d| &d.cons));
+    let Some(con) = all.find(|con| Some(&*con.name) == constructor.whole()) else {
+        return Vec::new();
+    };
+    let field = |(k, kind): (usize, &antt_terms::data::FieldKind)| {
+        let name = globals
+            .terms()
+            .name_str(globals.terms().field(con.fields, k).0);
+        let name = (&*name != "_").then(|| crate::names::shown(&name).into_owned());
+        (name, !matches!(kind, antt_terms::data::FieldKind::Ext))
+    };
+    con.kinds.iter().enumerate().map(field).collect()
 }

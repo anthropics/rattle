@@ -1,176 +1,182 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a call and a return read and write, which is the same before and after allocation.
+//! Checks that a function after allocation does what it did before.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod arrival;
+mod calls;
+mod walk;
 
 ghost { from Rattle.abi_theory.specs.Signed use places_at };
-ghost { from Rattle.alloc_theory.specs.Names use both };
-ghost {
-  from Rattle.check_alloc.specs.Walked use
-    Answered, Clobbered, Did, Ending, Pairs_up, Plain, PlainParam, PlainResult, ReadsAll,
-    Ready as Ready_, loc_of
-};
-ghost { from Rattle.equation_func.types use equations-Entries as Entries };
-ghost { from Rattle.ids.specs.TheConstants use ATS };
-ghost { from Rattle.wide_low.specs.Graph use ret };
-ghost { from Rattle.wide_low.specs.Meaning use keeps };
-ghost { from Rattle.wide_low.types use Inst };
+ghost { from Rattle.alloc_theory.specs.Allocated use Allocated };
+ghost { from Rattle.check_alloc.specs.Walked use Holds, Plain, Ready as Ready_, SameFrame };
+ghost { from Rattle.equation_func.specs.Searching use Searching };
+ghost { from Rattle.equation_func.specs.Views use EntriesOk, StateOk };
+ghost { from Rattle.wide_low.specs.Graph use graph };
+ghost { from Rattle.wide_low.specs.Grown use Sized };
+ghost { from Rattle.wide_low.specs.TheConstants use BLOCKS };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use equation::Pair;
+use equation_func::equations::Entries;
+use equation_func::locs::Limits;
+use equation_func::search::{Next, Search};
 use equation_func::state::State;
-use ids::{ATS, At, FNS, FnId, Run, Signatures};
-use low_func::regs;
-use low_func::regs::InLineResult;
-use low_func::target::Machine;
-use machine::{Reg, Vreg};
+use equation_func::{Tables, locs};
+use ids::{Label, Signatures};
+use low_func::regs::{edge, edges};
+use low_func::rows;
+use low_func::target::FuncOf;
+use low_pairs::Paired;
+use machine::Reg;
 use support::run;
-use wide_low::Loc;
+use wide_low::{BLOCKS, CASES, Func, Term};
 
-fn both(loc: Loc) -> Pair
-    ensures { result ≡ both loc }
+fn same_frame<O, C>(before: &Func<O, C>, after: &Func<O, C>) -> bool
+    ensures { result ≡ true → SameFrame before.now after.now }
 {
-    Pair {
-        before: loc,
-        after: loc,
+    before.id.id == after.id.id
+        && before.nblocks == after.nblocks
+        && 0 < before.nblocks
+        && before.nblocks <= BLOCKS
+        && before.outgoing == after.outgoing
+        && before.area == after.area
+        && !before.full
+        && !after.full
+}
+
+fn limits_of<O, C>(f: &Func<O, C>) -> Limits
+    ensures { result.outs ≡ f.now.outgoing }
+{
+    Limits {
+        gprs: f.nregs,
+        xmms: f.nxmms,
+        ins: locs::MAX_WORDS,
+        outs: f.outgoing,
     }
 }
 
-/// Where a caller has the word.
-fn loc(at: At) -> Loc
-    ensures { result ≡ loc_of at }
+/// Gives the search the function's graph, where its tables of cases are in range.
+fn survey<O, C>(search: &mut Search, entries: &mut Entries, f: &Func<O, C>) -> bool
+    requires { (0 < f.now.nblocks) × (f.now.nblocks ≤ BLOCKS) }
+    ensures { result ≡ true → Searching search.new entries.new f.now.nblocks }
 {
-    match at {
-        At::Gpr { n } => Loc::Gpr {
-            reg: Reg { n: n as u32 },
-        },
-        At::Xmm { n } => Loc::Xmm {
-            xmm: Vreg { n: n as u32 },
-        },
-        At::Stack { nth } => Loc::Out { nth },
-    }
-}
-
-fn is_clobbered<M: Machine>(n: u32) -> bool
-    ensures { result ≡ not (keeps M-Machine.target n) }
-{
-    n < M::first_virtual() && n != M::stack_pointer().n && !M::is_kept(n)
-}
-
-fn is_plain_param<M: Machine>(at: At) -> bool
-    ensures { result ≡ true → PlainParam M-Machine.target at }
-{
-    match at {
-        At::Gpr { n } | At::Xmm { n } => (n as u32) < M::first_virtual(),
-        At::Stack { .. } => true,
-    }
-}
-
-fn is_plain_result<M: Machine>(at: At) -> bool
-    ensures { result ≡ true → PlainResult M-Machine.target at }
-{
-    match at {
-        At::Gpr { n } => is_clobbered::<M>(n as u32),
-        At::Xmm { n } => (n as u32) < M::first_virtual(),
-        At::Stack { .. } => false,
-    }
-}
-
-/// Whether parameters travel in the processor's registers or on the stack, and results in
-/// registers that a callee need not keep.
-pub fn is_plain<M: Machine>(sigs: &Signatures, id: FnId) -> bool
-    ensures { result ≡ true → Plain M-Machine.target sigs.now id.id }
-{
-    if id.id as usize >= FNS {
-        return false;
-    }
-    let sig = sigs.of[id.id as usize];
-    if !run::within(sig.params, ATS) || !run::within(sig.results, ATS) {
-        return false;
-    }
-    let mut plain = true;
-    for k in 0..sig.params.len {
-        plain &= is_plain_param::<M>(sigs.ats[(sig.params.first + k) as usize]);
-    }
-    for k in 0..sig.results.len {
-        plain &= is_plain_result::<M>(sigs.ats[(sig.results.first + k) as usize]);
-    }
-    plain
-}
-
-fn read_all(st: &mut State, sigs: &Signatures, run: Run)
-    requires { Ready_ st.old × (run.first + run.len ≤ ATS) }
-    ensures { Did st.old st.new (ReadsAll st.old st.new sigs.now run run.len) }
-{
-    for k in 0..run.len {
-        st.read(both(loc(sigs.ats[(run.first + k) as usize])));
-    }
-}
-
-/// The results are among what is written here.
-fn clobber<M: Machine>(st: &mut State)
-    requires { Ready_ st.old }
-    ensures { Did st.old st.new (Clobbered M-Machine.target st.old st.new) }
-{
-    for n in 0..M::first_virtual() {
-        if is_clobbered::<M>(n) {
-            st.write(both(Loc::Gpr { reg: Reg { n } }));
+    search.clear();
+    for b in 0..f.nblocks {
+        let term = &rows::block(f, b).term;
+        if let Term::Table { cases, .. } = *term {
+            if !run::within(cases, CASES) {
+                return false;
+            }
         }
-        st.write(both(Loc::Xmm { xmm: Vreg { n } }));
+        search.add_block();
+        for k in 0..edges(term) {
+            search.add_edge(edge(f, term, k));
+        }
     }
-    for nth in 0..st.after.limits.outs {
-        st.write(both(Loc::Out { nth }));
-    }
+    search.begin(entries)
 }
 
-/// A call that is written in line answers in one general register, or not at all.
-fn write_result(st: &mut State, sigs: &Signatures, results: Run)
-    requires { Ready_ st.old × (results.first + results.len ≤ ATS) }
-    ensures { Did st.old st.new (Answered st.old st.new sigs.now results) }
+/// Finds equations for each block. False where a block is refused already.
+fn find<M: Paired>(
+    st: &mut State,
+    search: &mut Search,
+    entries: &mut Entries,
+    sigs: &Signatures,
+    before: &FuncOf<M>,
+    after: &FuncOf<M>,
+    base: Option<Reg>,
+) -> bool
+    requires {
+        Ready_ st.old
+        × Searching search.old entries.old before.now.nblocks
+        × Plain M-Machine.target sigs.now before.now.id.id
+        × Sized before.now
+        × Sized after.now
+    }
+    ensures { Ready_ st.new }
 {
-    match regs::in_line_result(sigs, results) {
-        InLineResult::Nothing => {}
-        InLineResult::General { reg } => st.write(both(Loc::Gpr { reg })),
-        InLineResult::Other => st.differ = true,
+    while let Next::Walk { block } = search.next_block() {
+        st.needs.load(0, entries, block);
+        st.needs.load_also(entries, block);
+        if !walk::walk::<M>(st, sigs, entries, before, after, block, base)
+            || !search.keep(entries, block, &st.needs)
+        {
+            return false;
+        }
     }
+    true
 }
 
-pub fn call<M: Machine>(st: &mut State, sigs: &Signatures, callee: FnId)
-    requires { Ready_ st.old }
+/// Whether each block needs no more than its own equations.
+fn blocks_hold<M: Paired>(
+    st: &mut State,
+    entries: &Entries,
+    sigs: &Signatures,
+    before: &FuncOf<M>,
+    after: &FuncOf<M>,
+    base: Option<Reg>,
+) -> bool
+    requires {
+        Ready_ st.old
+        × EntriesOk entries.now before.now.nblocks
+        × Plain M-Machine.target sigs.now before.now.id.id
+        × Sized before.now
+        × Sized after.now
+    }
     ensures {
-        Did st.old st.new (
-          Pairs_up M-Machine.target
-            (places_at sigs.now)
-            st.old st.new
-            (Inst.Call callee)
-            (Inst.Call callee))
+        Ready_ st.new
+        × (result ≡ true
+            → Holds M-Machine.target sigs.now entries.now before.now after.now before.now.nblocks)
     }
 {
-    if !is_plain::<M>(sigs, callee) {
-        st.differ = true;
-        return;
+    for b in 0..before.nblocks {
+        let block = Label { id: b as u32 };
+        st.needs.load(0, entries, block);
+        st.needs.load_also(entries, block);
+        let had = st.needs.len;
+        if !walk::walk::<M>(st, sigs, entries, before, after, block, base) || st.needs.len != had {
+            return false;
+        }
     }
-    let sig = sigs.of[callee.id as usize];
-    read_all(st, sigs, sig.params);
-    if sig.in_line {
-        write_result(st, sigs, sig.results);
-    } else {
-        clobber::<M>(st);
-    }
+    true
 }
 
-/// The return of a plain function.
-pub fn ret<M: Machine>(st: &mut State, sigs: &Signatures, id: FnId)
-    requires { Ready_ st.old × Plain M-Machine.target sigs.now id.id }
-    ensures {
-        Did st.old st.new
-          (λ here. (t : Entries) → Ending M-Machine.target sigs.now t id.id st.old ret ret here)
+/// `base` is a register that holds no value of `before`, which `after` may point into its frame.
+pub fn holds<M: Paired>(
+    before: &FuncOf<M>,
+    after: &FuncOf<M>,
+    sigs: &Signatures,
+    base: Option<Reg>,
+    t: &mut Tables,
+) -> bool
+    requires { StateOk t.old.state × Sized before.now × Sized after.now }
+    ensures state_ok { StateOk t.new.state }
+    ensures allocated {
+        T result
+        → Allocated (places_at sigs.now) (graph M-Machine.target before.now) (graph M-Machine.target after.now)
     }
 {
-    read_all(st, sigs, sigs.of[id.id as usize].results);
-    let kept = M::kept();
-    for k in 0..kept.len() {
-        st.read(both(Loc::Gpr {
-            reg: Reg { n: kept[k] },
-        }));
-    }
+    t.state.release();
+    t.state.before.limits = limits_of(before);
+    t.state.after.limits = limits_of(after);
+    same_frame(before, after)
+        && calls::is_plain::<M>(sigs, before.id)
+        && t.state.before.limits.fit()
+        && t.state.after.limits.fit()
+        && survey(&mut t.search, &mut t.entries, before)
+        && find::<M>(
+            &mut t.state,
+            &mut t.search,
+            &mut t.entries,
+            sigs,
+            before,
+            after,
+            base,
+        )
+        && t.entries.fit(before.nblocks)
+        && blocks_hold::<M>(&mut t.state, &t.entries, sigs, before, after, base)
+        && arrival::holds::<M>(&mut t.state, &t.entries)
 }

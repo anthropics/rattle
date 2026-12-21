@@ -1,331 +1,292 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An enum whose author says what each variant owns and shares.
---
---     enum Slot { Empty(NonNull<u8>), Full(NonNull<u8>) }   // Only a full one's byte is initialized.
---
---     fn get_or_zero(slot: &Slot) -> u8 { match slot { Empty(_) => 0, Full(p) => unsafe { *p } } }
---     fn main() -> u8 { let mut x = 7; get_or_zero(&Full(NonNull::from(&mut x))) }
-
-mod OwnedEnum {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleContracts.Crate {𝓁} use Crate, Proved, Sees, crate, declares, known_from, no_exports
-from RattleContracts.Main {𝓁} use Executable, ExecutableProof, InExecutable, IsAdequate
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
+-- Types with a `repr`, 128-bit integers and bit counts.
+mod Reprs {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Crate {𝓁} use
+    Crate, Implements, Proved, Sees, crate, declares, known_from, no_exports
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, IsAdequate, main_call, program_for
+from RattleContracts.Steps {0, 𝓁} use implementing, leaving
 from RattleContracts.Theorem {𝓁} use apart, no_more, ◌&◌
-from RattleContracts.Witness {𝓁} use partial_covers
-from RattleContractsTests.Support.Harness {𝓁} use HasARun, passes, plain_main, plain_proof
-from RattleContractsTests.Support.Small {𝓁} use HasNumber, by_a_fault, gives_only
-from RattleContractsTests.Support.Targets use Chip, ValidTarget, as_target
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use callee
-from RattleContractsTests.Types.Traits.Library {𝓁} use simple
+from RattleContractsTests.Basics.App {𝓁} use main_contract
+from RattleContractsTests.Support.Harness {𝓁} use
+    HasARun, executable, passes, plain_main, plain_proof
+from RattleContractsTests.Support.Targets use Chip
+from RattleContractsTests.Support.Twins use EndsWith
 from RattleIntegers.Integer use pos
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind
 from RattleLanguage.Syntax use
-    Function, Rvalue, Ty, arm, call, constant, construct, copy, extract, function, non_null,
-    otherwise, return, skip, store, switch, u32, u8, variant_of, with_storage, ◌⨾◌ as ◌⨟◌
+    Function, Rvalue, Ty, TypeDefinition, add, address_of, binary, cast, constant, construct, copy,
+    count_ones, default_repr, extract, field_of, leading_zeros, non_null, return, skip, store,
+    strict, trailing_zeros, u128, u16, u32, u8, unary, variant_at, with_storage, ◌⨾◌ as ◌⨟◌
 from RattleLanguage.Types use Concrete, instance_of, no_args
-from RattleLanguage.Value use Callee, Pointer, Value, aggregate, int, ptr, to_values
-from RattleLanguageTests.Layouts use enum
+from RattleLanguage.Value use Callee, Value, int
+from RattleLanguageTests.Layouts use enum, struct
+from RattleMachine.Machine use Outcome
 from RattleMachineTests.Build use at, fn, ◌≔◌
-from RattleOwnership.Atom {𝓁} use has_room
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar, freadable
-from RattleOwnership.Formula {𝓁} use
-    Definition, Formula, Row, fatom, feither, fown, fshared, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Formula.Forms {𝓁} use flent_place, fplace
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean, own, place
-from RattleOwnership.Model use Model, left_of, nil, number, pair
-from RattleOwnership.Name {𝓁} use Name, Subtype, a_value, datum, item, sub_datum
-from RattleOwnership.References use reference, scalar_model
+from RattleOwnership.Formula {𝓁} use Row
+from RattleOwnership.Formula.Binders use ftruth
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Values use int_type, pointer_of
-from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Script {𝓁} use both_twice, ◌▸◌
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Steps {𝓁} use assigning, returning, switching
+from RattleOwnership.Values use int_type, integer_of
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Fields {𝓁} use points_field, points_tag
+from RattleSep.Places.Laws {𝓁} use points_place, points_room
+from RattleSep.Places.Restricted {𝓁} use
+    IsRestricted, ValidRange, declared_range, has_number, number_points, only_valid, points_number,
+    wrapped
+from RattleSep.Statements.Accesses {𝓁} use loading_from, matching, releasing, reserving, storing
+from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
+from RattleSep.Statements.Restricted {𝓁} use addressing_number, restricting, unwrapping
+from RattleSep.Statements.Steps {𝓁} use assigning, returning
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
 from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in
-from RattleTypes.Builtin.Shared {𝓁} use
-    both_included, freeze_bytes, lend_shared, lent_place, look_scalar, place_lent, read_close,
-    read_open, readable, shared_back, some_twice
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use
-    begin_lifetime, borrow_close, borrow_open, end_lifetime, fractured_included, fractured_twice,
-    lend_one
-from RattleTypes.Rules.Ownership {𝓁} use
-    Shares, look, pack, share, shared_included, shared_twice, unpack
-from std.Bool use Bool, cond, false, true
+from RattleSpecs.Proofs.SepAssertion {𝓁} use applied, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use give, picking
+from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from std.Bool use true
 from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some
+from std.Path use refl, subst, ◌≡◌
 
-abbrev slot_type : Concrete
-slot_type = instance_of 450 no_args
+abbrev word : Ty
+word = Ty.int u32
 
-abbrev Content : Name
-Content = Scalar (Ty.int u8)
+abbrev wide : Ty
+wide = Ty.int u128
 
-abbrev slot_value : (which : ℕ) → Pointer → Value
-slot_value which p = aggregate slot_type which (to_values [ ptr p ])
+abbrev a_u32 : ℕ → Value
+a_u32 n = int u32 (pos n)
 
--- Its model is `nil`, or a list of the one byte.
-abbrev Slot : Pointer → Name
-Slot p = item slot_type 450 (datum (a_value (ptr p)))
+abbrev non_zero : ValidRange
+non_zero = record { type = u32; first = 1; last = 0xffffffff }
 
-abbrev fowned : Pointer → Model → Value → Formula
-fowned p m v =
-    feither (fgiven ((nil ≡ m) × (slot_value 0 p ≡ v)) (fatom (has_room (int_type u8) p)))
-      (fsome ((x : Model) × (pair x nil ≡ m) × (slot_value 1 p ≡ v)) λ z. fplace Content z.0 p)
+--     struct NonZeroU32(u32);
+abbrev NonZero : Concrete
+NonZero = instance_of 0 no_args
 
-abbrev fview : Pointer → Lifetime → Model → (slot : Pointer) → Formula
-fview p κ m slot = feither (fgiven (nil ≡ m) (freadable slot_type κ slot (slot_value 0 p))) (
-    fsome ((x : Model) × (pair x nil ≡ m))
-      λ z. freadable slot_type κ slot (slot_value 1 p) ⋆ fshared Content κ z.0 p)
+--     #[repr(u16, align(32))]
+--     enum Reading { Missing = 7, Taken(u8, u128) = 300 }     // with the u128 first in memory
+abbrev reading : TypeDefinition
+reading = record (enum [ [], [ Ty.int u8, wide ] ]) {
+  repr = record default_repr {
+    orders = [ [], [ 1, 0 ] ];
+    discriminants = [ pos 7, pos 300 ];
+    tag = some u16;
+    align = 32;
+  };
+}
 
-abbrev slot_definition : Name → Definition
-slot_definition a =
-    let p = pointer_of (elim a as (λ _. Value) [ datum (a_value v) ↦ v | _ ↦ Value.unit ]) in
-    record { owned = fowned p; lent = fview p; pinned = none }
-
--- ---- The library
-
-abbrev get_contract : Contract
-get_contract =
-    record (simple [ reference ] (int_type u8) (Lifetime × Pointer × Model × Pointer)
-      (λ g. [ ptr g.3 ]) [] (λ g. fshared (Slot g.1) g.0 g.2 g.3)
-      λ g v. ftruth (scalar_model v ≡ left_of g.2)) { during = λ g. g.0 }
-
-pub data SlotDeclares : Callee → Row → Type (𝓁 + 1) where
-  get_declared : SlotDeclares (callee 450 []) (row_of get_contract)
-
-abbrev get_code : Function
-get_code =
-    fn [ non_null ] (Ty.int u8) [ Ty.named 450, Ty.int u32, non_null, Ty.int u8 ]
-      λ slot it which p n.
-        it ≔ Rvalue.load (at slot (Ty.named 450))
-        ⨟ which ≔ variant_of (copy it)
-        ⨟ switch (copy which) (arm [ 0 ] (return (constant (Ty.int u8) 0) ⨟ skip) (otherwise skip))
-        ⨟ p ≔ extract (copy it) 1 0
-        ⨟ n ≔ Rvalue.load (at p (Ty.int u8))
-        ⨟ return (copy n)
+-- The option's tag lies in the number, which is overwritten in place.
+--
+--     fn main() -> u32 {
+--         let mut option = Some(NonZeroU32(first));
+--         option.Some.0.0 = second;
+--         option.is_some() as u32 + 100
+--     }
+abbrev overwrites : (first second : ℕ) → Function
+overwrites first second =
+    fn [] word [ Ty.named 0, Ty.named 1, non_null, non_null, non_null, word ]
+      λ value option cell inner number tag.
+        value ≔ construct (Ty.named 0) 0 [ constant word first ]
+        ⨟ option ≔ construct (Ty.named 1) 1 [ copy value ]
+        ⨟ with_storage cell (Ty.named 1) (
+            store (at cell (Ty.named 1)) (copy option)
+            ⨟ inner ≔ address_of (field_of (at cell (Ty.named 1)) 1 0)
+            ⨟ number ≔ address_of (field_of (at inner (Ty.named 0)) 0 0)
+            ⨟ store (at number word) (constant word second)
+            ⨟ tag ≔ variant_at (at cell (Ty.named 1))
+            ⨟ skip)
+        ⨟ tag ≔ binary (add strict) word (copy tag) (constant word 100)
+        ⨟ return (copy tag)
         ⨟ skip
 
-abbrev library : Crate
-library =
+--     fn main() -> u32 {
+--         let reading = Reading::Taken(3, n);
+--         let twice = reading.Taken.1 + reading.Taken.1;
+--         (twice.leading_zeros() + twice.trailing_zeros() + twice.count_ones()) as u32 + variant(&reading)
+--     }
+abbrev counts : (n : ℕ) → Function
+counts n =
+    fn [] word [ Ty.named 2, non_null, word, wide, wide, wide, word ]
+      λ value cell tag twice sum count result.
+        value ≔ construct (Ty.named 2) 1 [ constant (Ty.int u8) 3, constant wide n ]
+        ⨟ with_storage cell (Ty.named 2) (
+            store (at cell (Ty.named 2)) (copy value)
+            ⨟ tag ≔ variant_at (at cell (Ty.named 2))
+            ⨟ twice ≔ Rvalue.load (field_of (at cell (Ty.named 2)) 1 1)
+            ⨟ skip)
+        ⨟ twice ≔ binary (add strict) wide (copy twice) (copy twice)
+        ⨟ sum ≔ unary leading_zeros wide (copy twice)
+        ⨟ count ≔ unary trailing_zeros wide (copy twice)
+        ⨟ sum ≔ binary (add strict) wide (copy sum) (copy count)
+        ⨟ count ≔ unary count_ones wide (copy twice)
+        ⨟ sum ≔ binary (add strict) wide (copy sum) (copy count)
+        ⨟ result ≔ cast wide word (copy sum)
+        ⨟ result ≔ binary (add strict) word (copy result) (copy tag)
+        ⨟ return (copy result)
+        ⨟ skip
+
+-- Twice this has 26 leading zeros, 72 trailing zeros and 2 bits set.
+abbrev two_bits : ℕ
+two_bits = 2 ^ 100 + 2 ^ 71
+
+--     fn get(self: NonZeroU32) -> u32 ensures { result ≠ 0 } { self.0 }
+abbrev get : Function
+get =
+    fn [ Ty.named 0 ] word [ word ]
+      λ self number. number ≔ extract (copy self) 0 0 ⨟ return (copy number) ⨟ skip
+
+abbrev get_contract : Contract
+get_contract = record {
+  parameters = [ NonZero ];
+  result = int_type u32;
+  Ghost = Value;
+  arguments = λ v. [ v ];
+  fold = λ _. main_contract.fold tt;
+  during = λ _. [];
+  Suits = λ _ _. Unit {0};
+  pre = λ _. main_contract.pre tt;
+  post = λ _ result. ftruth (¬ (integer_of result ≡ pos 0));
+}
+
+abbrev gives_101 : Contract
+gives_101 = record main_contract {
+  result = int_type u32;
+  post = λ _ result. ftruth (a_u32 101 ≡ result);
+}
+
+pub data MainDeclares : Callee → Row → Type (𝓁 + 1) where
+  main_declared : MainDeclares (record { id = 0; generic_args = [] }) (row_of gives_101)
+
+abbrev app : Function → Crate
+app main =
     crate
       (record no_exports {
-        types = [ (450, enum [ [ non_null ], [ non_null ] ]) ];
-        definitions = [ (450, slot_definition) ];
-        specs = one_triple_each SlotDeclares;
+        specs = one_triple_each MainDeclares;
+        types = [
+          (0, record (struct [ word ]) { repr = only_valid non_zero }),
+          (1, enum [ [], [ Ty.named 0 ] ]),
+          (2, reading),
+        ];
       })
-      [ (450, get_code) ]
+      [ (0, main) ]
 
--- ---- A later crate
+abbrev linked : Function → Chip → Executable
+linked main chip =
+    executable chip [ app main ] 0 (int_type u32) (gives_101.fold tt) λ v. a_u32 101 ≡ v
 
-abbrev main_contract : Contract
-main_contract =
-    simple [] (int_type u8) (Unit {0}) (λ _. []) [] (λ _. ftrue) λ _ v. ftruth (HasNumber 7 v)
+zero_is_invalid : ¬ (has_number non_zero (pos 0) ≡ true)
+zero_is_invalid inside = cc only inside
 
-pub data ReaderDeclares : Callee → Row → Type (𝓁 + 1) where
-  main_declared : ReaderDeclares (callee 0 []) (row_of main_contract)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (self : Sees (app get).exports) where
+  is_non_zero : IsRestricted NonZero non_zero
+  is_non_zero = declared_range (self.has_types 0 _ refl) no_args non_zero refl
 
-abbrev main_code : (initializes : Bool) → Function
-main_code initializes =
-    fn [] (Ty.int u8) [ non_null, Ty.named 450, non_null, Ty.int u8 ] λ x it slot n.
-      let lending =
-        it ≔ construct (Ty.named 450) 1 [ copy x ]
-        ⨟ with_storage slot (Ty.named 450) (
-            store (at slot (Ty.named 450)) (copy it)
-            ⨟ call n (function 450 []) [ copy slot ]
-            ⨟ skip)
-        ⨟ skip in
-      with_storage x (Ty.int u8)
-        (cond initializes (store (at x (Ty.int u8)) (constant (Ty.int u8) 7) ⨟ lending) lending)
-      ⨟ return (copy n)
-      ⨟ skip
+  pub get_meets : Implements get [] (row_of get_contract)
+  get_meets = implementing get [] get_contract (known_from self) refl refl λ v τ t _ _. do
+    inside ← unwrapping is_non_zero refl
+    returning refl
+    leaving [] refl
+        (give λ is_zero. zero_is_invalid (subst (λ n. has_number non_zero n ≡ true) is_zero inside))
 
-abbrev app : (initializes : Bool) → Crate
-app initializes =
-    crate (record no_exports { specs = one_triple_each ReaderDeclares })
-      [ (0, main_code initializes) ]
-
--- ---- Proofs
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (below : Sees library.exports) where
-  has_slots : Defines 450 slot_definition
-  has_slots = below.defines refl
-
-  slot_in : (p : Pointer) (m : Model) (v : Value) → mean (fowned p m v) ⊢ own (Slot p) m v
-  slot_in p m v = pack m v has_slots slot_type (datum (a_value (ptr p)))
-
-  invariance : (p : Pointer) (m : Model) (v : Value) (b : Name)
-      → Subtype b (datum (a_value (ptr p)))
-      → mean ((slot_definition b).owned m v) ⊢ mean (fowned p m v)
-  invariance p m v _ sub_datum = itself
-
-  slot_out : (p : Pointer) (m : Model) (v : Value) → own (Slot p) m v ⊢ mean (fowned p m v)
-  slot_out p m v = unpack _ _ _ has_slots _ (invariance p m v)
-
-  slot_shares :
-      (p : Pointer) (ϝ κ : Lifetime) (m : Model) (slot : Pointer) (b : Name) (β : Lifetime)
-      → Subtype b (datum (a_value (ptr p)))
-      → Shares (item slot_type 450 b) (slot_definition b) ϝ κ β m slot (mean (fview p κ m slot))
-  slot_shares p ϝ κ m slot _ β sub_datum = record {
-    begins = λ r G σ lasts _. by do
-      begin [ "both" ]
-      update [ "both" ] [ "all" ] (freeze_bytes G σ (Slot p) r m slot lasts)
-      v ← obtain "all" itself
-      _ ← obtain "all" itself
-      have [ "all" ] [ "bytes", "both" ] itself
-      update [ "both" ] [ "opened", "value" ] (borrow_open G σ (fown (Slot p) m v) lasts)
-      cases "value" (slot_out p m v) do
-        is ← obtain "value" itself
-        update [ "opened", "value" ] [ "_", "alive" ] (
-            entailed (mono itself (choosing _ is itself ⨾ on_left _ ⨾ slot_in p m v))
-            ▸ borrow_close G β σ (fown (Slot p) m v))
-        finish [ "bytes", "alive" ] (
-            mono (choosing _ is.0 (along (readable slot_type β slot) (sym is.1)) ⨾ on_left _)
-              itself)
-      z ← obtain "value" itself
-      have [ "value" ] [ "value" ] (place_lent z.0 p Content ⨾ alone)
-      update [ "opened", "value" ] [ "byte", "_", "alive" ] (
-          lend_one G emp σ (fown (Slot p) m v) (flent_place Content whole z.0 p) (⊑_refl {α = β})
-            (first _ ⨾ choosing _ z (lent_place z.0 p Content) ⨾ on_right _ ⨾ slot_in p m v))
-      update [ "byte" ] [ "byte" ] (share G β Content whole z.0 p)
-      have [ "bytes", "byte" ] [ "view" ]
-          (mono (along (readable slot_type β slot) (sym z.2)) itself)
-      finish [ "view", "alive" ] (mono (choosing _ (z.0, z.1) itself ⨾ on_right _) itself);
-    begins_pinned = tt;
-    twice = either (some_twice (λ _. fractured_twice _ _) ⨾ mono (on_left _) (on_left _)) (
-        some_twice (λ _. both_twice (fractured_twice _ _) (shared_twice _ _ _ _))
-        ⨾ mono (on_right _) (on_right _));
-    shortens = by do
-      from [ "included", "view" ]
-      cases "view" itself do
-        is ← obtain "view" itself
-        exact [ "included", "view" ] (choosing _ is (fractured_included _ _ _) ⨾ on_left _)
-      z ← obtain "view" itself
-      exact [ "included", "view" ] (
-          choosing _ z
-            (both_included _ _ _ _ (fractured_included _ _ _) (shared_included _ _ _ _ _))
-          ⨾ on_right _);
-  }
-
-  library_proved : Proved library
-  library_proved _ _ get_declared =
-      implementing get_code [] get_contract (known_from below) refl refl λ g τ _ lasts _. do
-        update [ "pre", "alive" ] [ "view", "alive" ]
-            (look _ _ _ _ _ has_slots _ lasts (slot_shares g.1 τ.lifetime g.0 g.2 g.3))
-        cases "view" itself do
-          is_empty ← obtain "view" itself
-          update [ "view", "alive" ] [ "view" ] (read_open _ _ _ _ _ lasts)
-          _ ← obtain "view" itself
-          have [ "view" ] [ "opened", "bytes" ] itself
-          loading _ _ "bytes" refl itself
-          update [ "opened", "bytes" ] [ "alive" ] (read_close _ _ _ _)
-          assigning refl
-          switching refl
-          returning refl
-          leaving [] refl (give (ap left_of is_empty))
-        z ← obtain "view" itself
-        have [ "view" ] [ "view", "byte" ] itself
-        update [ "view", "alive" ] [ "view" ] (read_open _ _ _ _ _ lasts)
-        _ ← obtain "view" itself
-        have [ "view" ] [ "opened", "bytes" ] itself
-        loading _ _ "bytes" refl itself
-        update [ "opened", "bytes" ] [ "alive" ] (read_close _ _ _ _)
+  overwrites_proved : Proved (app (overwrites 5 9))
+  overwrites_proved _ _ main_declared =
+      implementing (overwrites 5 9) [] gives_101 (known_from self) refl refl λ _ τ t _ _. do
+        let variant = known_variant (known_from self) (instance_of 1 no_args) 1 refl
+        let holding = λ (n : ℕ). wrapped NonZero non_zero (pos n)
+        restricting is_non_zero refl refl
         assigning refl
-        switching refl
+        p ← reserving "option" "block" refl
+        storing "option" refl itself
+        place ← learn [ "option" ] (points_place _ _ _ _)
+        addressing refl place
+        have [ "option" ] [ "inner", "option" ]
+            (points_field _ _ variant (holding 5, tt) 0 refl ⨾ mono itself (picking _ (holding 9)))
+        inner ← learn [ "inner" ] (points_place _ _ _ _)
+        addressing_number is_non_zero refl inner.has_layout
+        storing "inner" refl (points_number is_non_zero _ _ (pos 5) ⨾ points_room _ _ _)
+        have [ "option", "inner" ] [ "option" ]
+            (mono itself (number_points is_non_zero _ _ (pos 9) inner refl) ⨾ applied _)
+        matching _ _ "option" 1 refl (points_tag _ _ _ _ variant.has_variants)
+        releasing "option" "block" refl (mono (points_room _ _ _) itself)
         assigning refl
-        update [ "byte", "alive" ] [ "byte", "alive" ] (look_scalar _ _ _ _ lasts)
-        n ← obtain "byte" itself
-        update [ "byte", "alive" ] [ "byte" ] (read_open _ _ _ _ _ lasts)
-        _ ← obtain "byte" itself
-        have [ "byte" ] [ "opened", "bytes" ] itself
-        loading _ _ "bytes" refl itself
-        update [ "opened", "bytes" ] [ "alive" ] (read_close _ _ _ _)
         returning refl
-        leaving [] refl (give (n.1 ∙ ap left_of z.1))
+        leaving [] refl (give refl)
 
-  app_proved : Proved (app true)
-  app_proved _ _ main_declared =
-      implementing (main_code true) [] main_contract (known_from below) refl refl λ _ τ t _ offers.
-        do
-          let instance calm : t.owes ≡ [] = offers.0
-          let seven = int u8 (pos 7)
-          let m = pair (number 7) nil
-          x ← reserving "x" "x's block" refl
-          storing "x" refl itself
-          assigning refl
-          slot ← reserving "slot" "block" refl
-          storing "slot" refl itself
-          have [ "x" ] [ "x" ] (
-              choosing _ seven (alone ⨾ mono itself (scalar_in (Ty.int u8) seven))
-              ⨾ same (place Content (number 7) x))
-          have [ "x" ] [ "value" ]
-              (choosing _ (number 7, refl, refl) itself ⨾ on_right _ ⨾ slot_in x m (slot_value 1 x))
-          update [ "alive" ] [ "alive" ] (begin_lifetime _ τ)
-          a ← obtain "alive" itself
-          let κ : Lifetime = a ∷ τ.lifetime
-          have [ "slot", "value" ] [ "slot" ]
-              (choosing _ (slot_value 1 x) itself ⨾ same (place (Slot x) m slot))
-          update [ "slot" ] [ "shared", "lender" ] (lend_shared _ m slot κ (Slot x))
-          _ ←
-              invoking _ _ (declares below get_declared) (κ, x, m, slot) [ "shared" ] "seven" refl
-                ⊑_refl offers partial_covers.fold itself
-          update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
-          update [ "lender", "dead" ] [ "slot", "_" ] (shared_back _ κ (Slot x) m slot)
-          v ← obtain "slot" itself
-          have [ "slot" ] [ "slot", "value" ] itself
-          releasing "slot" "block" refl (mono (points_room _ _ _) itself)
-          releasing "value" "x's block" refl (
-              mono
-                (slot_out x m v
-                  ⨾ either (for_each λ _. itself)
-                      (for_each λ _. for_each λ _. first _ ⨾ points_room _ _ _))
-                itself)
-          returning refl
-          leaving [ "seven" ] refl itself
+  counts_proved : Proved (app (counts two_bits))
+  counts_proved _ _ main_declared =
+      implementing (counts two_bits) [] gives_101 (known_from self) refl refl λ _ τ t _ _. do
+        let variant = known_variant (known_from self) (instance_of 2 no_args) 1 refl
+        let n = int u128 (pos two_bits)
+        assigning refl
+        p ← reserving "reading" "block" refl
+        storing "reading" refl itself
+        matching _ _ "reading" 1 refl (points_tag _ _ _ _ variant.has_variants)
+        loading_from _ _ _ "reading" refl
+            (points_field _ _ variant (int u8 (pos 3), (n, tt)) 1 refl ⨾ mono itself (picking _ n))
+        releasing "reading" "block" refl (mono (points_room _ _ _) itself)
+        assigning refl
+        assigning refl
+        assigning refl
+        assigning refl
+        assigning refl
+        assigning refl
+        assigning refl
+        assigning refl
+        returning refl
+        leaving [] refl (give refl)
 
--- ---- Linked
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (main : Function) (chip : Chip)
+    → ((R : Resources) (S : Setting ⦃R = R⦄)
+        → Sees ⦃R = R⦄ ⦃S = S⦄ (app main).exports
+        → Proved ⦃R = R⦄ ⦃S = S⦄ (app main))
+    → InExecutable (linked main chip)
+    → ExecutableProof (linked main chip)
+proof _ _ proved inside =
+    plain_proof inside refl (apart (inside.sees.0 & no_more) λ R S _ self. proved R S self, tt)
+      (plain_main (declares inside.sees.0 main_declared) (λ _. tt) (λ _. refl) (λ _. (tt, itself))
+        λ _ _. itself)
 
-abbrev linked : ValidTarget → Executable
-linked target = gives_only target [ library, app true ] 7
+pub stays_some : (chip : Chip) → IsAdequate (linked (overwrites 5 9) chip)
+stays_some chip = passes (linked (overwrites 5 9) chip) (record {
+  checks = refl;
+  proof = λ ⦃R⦄ ⦃S⦄. proof (overwrites 5 9) chip λ R S. overwrites_proved ⦃R = R⦄ ⦃S = S⦄;
+})
 
-proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (target : ValidTarget)
-    → InExecutable (linked target)
-    → ExecutableProof (linked target)
-proof target inside =
-    plain_proof inside refl
-      (apart (inside.sees.0 & no_more)
-          λ R S runtime below. library_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ below,
-        (apart (inside.sees.0 & inside.sees.1.0 & no_more)
-          λ R S runtime below this. app_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ below,
-        tt))
-      (plain_main (declares inside.sees.1.0 main_declared) (λ _. tt) (λ _. refl)
-        (λ _. ((refl, tt), itself)) λ _ _. itself)
+pub counts_the_bits : (chip : Chip) → IsAdequate (linked (counts two_bits) chip)
+counts_the_bits chip = passes (linked (counts two_bits) chip) (record {
+  checks = refl;
+  proof = λ ⦃R⦄ ⦃S⦄. proof (counts two_bits) chip λ R S. counts_proved ⦃R = R⦄ ⦃S = S⦄;
+})
 
-pub reads_a_full_slot : (target : ValidTarget) → IsAdequate (linked target)
-reads_a_full_slot target = passes (linked target) (record { checks = refl; proof = proof target })
+both_run : HasARun (linked (overwrites 5 9)) × HasARun (linked (counts two_bits))
+both_run = (refl, refl)
 
-it_runs : HasARun λ chip. linked (as_target chip)
-it_runs = refl
+abbrev extent_of : (id : ℕ) → Option (ℕ × ℕ)
+extent_of id =
+    bind (layout_of (program_for (linked get Chip.little64)).declarations (instance_of id no_args))
+      λ layout. some (layout.size, layout.align)
 
--- The twin makes a `Full` of what only an `Empty` may own.
-pub an_empty_byte_faults :
-    ¬ (IsAdequate (gives_only (as_target Chip.little64) [ library, app false ] 7))
-an_empty_byte_faults = by_a_fault _ refl
+the_reprs_count : (extent_of 1 ≡ some (4, 4)) × (extent_of 2 ≡ some (64, 32))
+the_reprs_count = (refl, refl)
+
+-- ---- Twins
+
+abbrev Ends : Function → Outcome → Type 0
+Ends main outcome =
+    let e = linked main Chip.little64 in EndsWith (program_for e) (main_call e) [] outcome []
+
+making_a_zero_faults : Ends (overwrites 0 9) Outcome.faulted
+making_a_zero_faults = refl
+
+writing_a_zero_makes_none : Ends (overwrites 5 0) (Outcome.returned (a_u32 100))
+writing_a_zero_makes_none = refl
+
+a_wide_sum_overflows : Ends (counts (2 ^ 127)) Outcome.faulted
+a_wide_sum_overflows = refl

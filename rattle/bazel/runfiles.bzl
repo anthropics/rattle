@@ -1,9 +1,11 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""Paths for a test's arguments."""
+"""The flags for all the foreign crates that this workspace builds."""
 
-def runfile(path):
-    """Returns where a test finds `path` of this workspace, which need not be the root one."""
-    repository = native.repo_name()
-    return "../%s/%s" % (repository, path) if repository else path
+RUSTC_FLAGS = [
+    # Two passes that antt is built without.
+    "-Cllvm-args=-opt-disable=ipsccp,argpromotion",
+    # Otherwise there is a line of output for every pass.
+    "-Cllvm-args=-opt-bisect-verbose=false",
+]

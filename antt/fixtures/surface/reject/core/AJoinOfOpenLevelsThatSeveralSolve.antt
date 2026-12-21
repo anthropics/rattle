@@ -1,13 +1,11 @@
--- expect: reject [Unsolved] either
+-- expect: reject [CannotInfer] f
+-- message: a λ needs a type here
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `?a ⊔ ?b ≡ 1` is solved by 1 and 0, by 0 and 1, and by 1 and 1.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- It could be a line or a path, and nothing here says which.
+data N : Type 0 where
+  z : N
+  s : N → N
 
-large : {A : Type 1} → A → ℕ
-large a = zero
-
-either : ℕ
-either = let p : Unit × Unit = (tt, tt) in large p
+abbrev f : N → 𝕀 → N
+f n = let l = λ (i : 𝕀). n in l

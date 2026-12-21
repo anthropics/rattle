@@ -2,19 +2,23 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call's one explicit argument after `m` is a hole, so nothing that is written decides the `{n}` that the call leaves out: the reading of the clause as written leaves it open, and nothing is
--- carried to the compiler (matches §11.2, §11.8). The hypothesis keeps `{n}`, so it is the hypothesis's own `suc n`, and the goal is `Px (suc n)`.
+-- A right sketch. The call `g (suc (suc a)) b` is structural only where the second argument is matched first, so antt's first attempt refuses it as `NotStructural` and the second serves it
+-- (matches §4.10). In the second attempt the call's type is compared with `Dep ?h`, which waits for the hole: the call is "accepted for now". That says nothing against
+-- the second attempt: a `NotStructural` is said of one order of matching, not of the text. The `id zero` gives antt something to fill in. Guards against letting a later attempt
+-- count for nothing where it had put off a check at the place of the first refusal, which would refuse this sketch. Filled in (`zero` for the hole) it is admitted.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Px : ℕ → Type 0 where
-  px : (n : ℕ) → Px n
+abbrev Dep : ℕ → Type 0
+Dep zero = ℕ
+Dep (suc n) = ℕ
 
-abbrev down : (n : ℕ) → Px (suc n) → Px n
-down n p = px n
+abbrev id : {A : Type 0} → A → A
+id x = x
 
-abbrev f : {n : ℕ} → ℕ → Px n → ℕ
-f {n = zero} m p = zero
-f {n = suc n} zero p = zero
-f {n = suc n} (suc m) p = suc (f m ?)
+abbrev g : ℕ → ℕ → ℕ
+g zero zero = zero
+g zero (suc b) = zero
+g (suc a) zero = zero
+g (suc a) (suc b) = let z : ℕ = id zero in let r : Dep ?h = g (suc (suc a)) b in z

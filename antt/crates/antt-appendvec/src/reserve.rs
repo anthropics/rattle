@@ -1,238 +1,456 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The reservation under an [`AppendVec`](crate::AppendVec): `cap` bytes of address space
-//! mapped `PROT_NONE` — committed nowhere, charged against no overcommit limit in any Linux
-//! mode or on macOS — and made readable-writable in chunks, by the writer, as the written
-//! prefix approaches the writable frontier. A too-small
-//! address-space limit (`ulimit -v`) shows HERE, at reservation, as an error the caller reports
-//! and exits on; nothing faults later on that account.
+use super::*;
 
-use std::ptr::NonNull;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-/// How much of the reservation is made writable at a time: large enough that the system call
-/// is rare (one per 64 MiB written), small enough that commit charge tracks use.
-const CHUNK: usize = 64 << 20;
-
-/// True only under Miri (`cargo miri` alone sets `cfg(miri)`), which checks the crate's `unsafe`
-/// against Rust's aliasing and memory models (docs/parallelism.md, "Tested how"). Miri models an
-/// anonymous mapping only as readable and writable, and has no `mprotect`; so under it a
-/// reservation is mapped accessible at once and [`Region::ensure_writable`] only moves the
-/// frontier. `false` in every other build, where its two uses fold away — and harmless were it
-/// ever true of one.
-const MIRI: bool = cfg!(miri);
-
-/// Why a reservation failed.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ReserveError {
-    /// `mmap` refused: usually the process's address-space limit (`RLIMIT_AS`, `ulimit -v`) is
-    /// below what was asked; `errno` says.
-    Refused { bytes: usize, errno: i32 },
-    /// `mprotect` refused to make an interner index's reservation writable (the index is
-    /// committed whole when made): usually the system's commit limit under strict overcommit
-    /// accounting, or a memory limit on the process; `errno` says.
-    CommitRefused { bytes: usize, errno: i32 },
-    /// the sizes asked for overflow the address computations
-    TooLarge,
-    /// the owner could not put in what it puts into every new reservation: a table was sized too
-    /// small, the operating system would not commit the memory, or the owner met another limit of
-    /// its own on the way. No function of this crate returns it: the owner does.
-    NoRoom,
+#[test]
+fn push_publish_get_truncate() {
+    let (v, mut w) = AppendVec::<u32>::with_capacity(1000).unwrap();
+    assert_eq!((v.len(), v.capacity(), w.used()), (0, 1000, 0));
+    for i in 0..10u32 {
+        assert_eq!(w.push(i * 3).unwrap(), i as usize);
+    }
+    // written but not published: the writer sees them, readers do not
+    assert_eq!(w.get(9), 27);
+    assert_eq!(v.len(), 0);
+    let r0 = v.reader();
+    assert!(r0.is_empty());
+    w.publish();
+    assert_eq!(v.len(), 10);
+    assert_eq!(v.get(4), 12);
+    // a snapshot taken before the publication still sees nothing until refreshed
+    assert_eq!(r0.len(), 0);
+    let mut r1 = v.reader();
+    assert_eq!((r1.len(), r1.get(9)), (10, 27));
+    // the unpublished tail can be truncated and rewritten; the published prefix cannot
+    w.push(100).unwrap();
+    w.push(101).unwrap();
+    assert_eq!(w.used(), 12);
+    w.truncate(10);
+    assert_eq!(w.push(200).unwrap(), 10);
+    w.publish();
+    r1.refresh();
+    assert_eq!((r1.len(), r1.get(10)), (11, 200));
+    assert_eq!(w.extend_from_slice(&[7, 8, 9]).unwrap(), 11);
+    assert_eq!(w.slice(11, 14), &[7, 8, 9]); // the writer reads its unpublished tail in place
+    w.publish();
+    assert_eq!((v.len(), v.get(13)), (14, 9));
+    r1.refresh();
+    assert_eq!(r1.slice(10, 14), &[200, 7, 8, 9]);
+    assert!(r1.slice(5, 5).is_empty());
 }
 
-impl std::fmt::Display for ReserveError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match *self {
-            ReserveError::Refused { bytes, errno } => {
-                if bytes >= 1 << 30 {
-                    write!(
-                        f,
-                        "cannot reserve {:.1} GiB",
-                        bytes as f64 / (1u64 << 30) as f64
-                    )?;
-                } else {
-                    write!(f, "cannot reserve {} MiB", bytes.div_ceil(1 << 20))?;
-                }
-                write!(
-                    f,
-                    " of address space: {}{}",
-                    std::io::Error::from_raw_os_error(errno),
-                    if errno == libc::ENOMEM {
-                        " — an address-space limit such as ulimit -v is the usual cause"
-                    } else {
-                        ""
+#[test]
+#[should_panic(expected = "published 3")]
+fn truncating_below_the_published_length_panics() {
+    let (_v, mut w) = AppendVec::<u8>::with_capacity(16).unwrap();
+    w.extend_from_slice(&[1, 2, 3]).unwrap();
+    w.publish();
+    w.truncate(2);
+}
+
+#[test]
+#[should_panic(expected = "with 2 readable")]
+fn reading_past_the_published_length_panics() {
+    let (v, mut w) = AppendVec::<u8>::with_capacity(16).unwrap();
+    w.extend_from_slice(&[1, 2, 3]).unwrap(); // three written…
+    w.truncate(2);
+    w.publish(); // …two published
+    w.push(9).unwrap(); // a third written again, unpublished
+    assert_eq!(v.get(1), 2);
+    let _ = v.get(2);
+}
+
+#[test]
+fn capacity_is_a_refusal_not_growth() {
+    let (v, mut w) = AppendVec::<u64>::with_capacity(3).unwrap();
+    w.extend_from_slice(&[1, 2, 3]).unwrap();
+    assert_eq!(w.push(4), Err(Full::Capacity { cap: 3 }));
+    assert_eq!(w.extend_from_slice(&[4]), Err(Full::Capacity { cap: 3 }));
+    w.publish();
+    assert_eq!((v.len(), v.get(2)), (3, 3));
+}
+
+/// The reservation is address space, not memory: gigabytes reserve instantly on a machine that
+/// would refuse to commit them, and only what is written is ever made writable.
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "to Miri a mapping is memory: it would allocate the 8 GiB"
+)]
+fn a_large_reservation_costs_nothing_until_written() {
+    let (v, mut w) = AppendVec::<u64>::with_capacity(1 << 30).unwrap(); // 8 GiB of address space
+    assert_eq!(v.capacity(), 1 << 30);
+    for i in 0..100_000u64 {
+        w.push(i).unwrap();
+    }
+    w.publish();
+    assert_eq!(v.get(99_999), 99_999);
+}
+
+/// A live reader follows a writer on another thread with no refresh, and still refuses what is not published.
+#[test]
+fn a_live_reader_reads_what_has_been_published_since() {
+    const N: usize = 64;
+    let (v, mut w) = AppendVec::<u64>::with_capacity(N + 1).unwrap();
+    let (live, still) = (v.reader().live(true), v.reader());
+    let (send, published) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for i in published {
+            assert_eq!(live.get(i), i as u64);
+            assert_eq!(live.slice(i, i + 1), [i as u64]);
+        }
+        assert!(live.covers(N) && !live.covers(N + 1));
+        let past = std::panic::AssertUnwindSafe(|| live.get(usize::MAX));
+        assert!(std::panic::catch_unwind(past).is_err());
+    });
+    for i in 0..N {
+        w.push(i as u64).unwrap();
+        w.publish();
+        send.send(i).unwrap();
+    }
+    w.push(0).unwrap();
+    drop(send);
+    reader.join().unwrap();
+    assert!(still.now() == 0 && !still.covers(1));
+}
+
+/// One writer publishing in batches while several readers chase the published length: every
+/// value a reader can read is the value that was written (slot i holds f(i)), lengths never go
+/// backward, and at the end everyone sees everything.
+#[test]
+fn readers_chasing_a_publishing_writer_see_only_written_values() {
+    // (under Miri, which interprets every access: sixteen publications, not minutes of them)
+    const N: usize = if cfg!(miri) { 3_000 } else { 200_000 };
+    let f = |i: usize| (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xABCD;
+    let (v, mut w) = AppendVec::<u64>::with_capacity(N).unwrap();
+    let readers: Vec<_> = (0..4)
+        .map(|k| {
+            let v = Arc::clone(&v);
+            std::thread::spawn(move || {
+                let mut r = v.reader();
+                let mut seen = 0usize;
+                let mut checked = 0u64;
+                while seen < N {
+                    r.refresh();
+                    assert!(r.len() >= seen, "published length went backward");
+                    // check the newly visible slots: all of them for reader 0, a stride for the
+                    // others
+                    let step = if k == 0 { 1 } else { 7 + k };
+                    let mut i = seen;
+                    while i < r.len() {
+                        assert_eq!(r.get(i), f(i), "slot {i}");
+                        checked += 1;
+                        i += step;
                     }
-                )
-            }
-            ReserveError::CommitRefused { bytes, errno } => write!(
-                f,
-                "cannot commit {} MiB for an interner index: {} — the system's commit limit under \
-                 strict overcommit accounting, or a memory limit on the process, is the usual cause",
-                bytes.div_ceil(1 << 20),
-                std::io::Error::from_raw_os_error(errno)
-            ),
-            ReserveError::TooLarge => write!(
-                f,
-                "a table size does not fit: more than 2147483647 entries (term ids and offsets \
-                 are 32-bit), or a byte size that overflows"
-            ),
-            ReserveError::NoRoom => write!(
-                f,
-                "there is no room for the kernel's built-in definitions: a table is sized too small, \
-                 the operating system would not commit its memory, or the thread's stack budget is \
-                 all but spent"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for ReserveError {}
-
-/// The process's address-space limit (`RLIMIT_AS`, what `ulimit -v` sets), in bytes, if it
-/// has a finite one: what every reservation here counts against. For a caller sizing its
-/// reservations to fit (antt's default arena under a limit).
-pub fn address_space_limit() -> Option<usize> {
-    let mut rl = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    // SAFETY: getrlimit only writes the rlimit struct passed to it; RLIMIT_AS exists on every
-    // unix this builds for.
-    let rc = unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut rl) };
-    if rc != 0 || rl.rlim_cur == libc::RLIM_INFINITY {
-        return None;
-    }
-    usize::try_from(rl.rlim_cur).ok()
-}
-
-/// One anonymous private mapping: `len` bytes (whole pages) from `start`, of which the first
-/// `writable` (a multiple of `CHUNK`, or `len`) are `PROT_READ | PROT_WRITE` and the rest
-/// `PROT_NONE` (under Miri all of it is accessible: see `MIRI`). Unmapped on drop.
-pub(crate) struct Region {
-    start: NonNull<u8>,
-    len: usize,
-    /// bytes from `start` that are readable and writable; only grows; advanced by the one
-    /// writer (ensure_writable takes &self because the Region sits in the shared AppendVec, but
-    /// only the Writer calls it — a relaxed atomic is enough for its own later reads, and
-    /// readers never consult it: they stay below the published length, which is below it)
-    writable: AtomicUsize,
-}
-
-impl Region {
-    /// Reserve `bytes` (rounded up to whole pages) aligned to at least `align`.
-    pub(crate) fn reserve(bytes: usize, align: usize) -> Result<Region, ReserveError> {
-        let page = page_size();
-        assert!(
-            align <= page,
-            "alignment {align} above the page size {page}: mmap cannot guarantee it"
-        );
-        // ensure_writable advances the frontier by whole CHUNKs and mprotect wants page-aligned
-        // addresses (it returns EINVAL otherwise — every later push would be refused, no UB)
-        assert_eq!(CHUNK % page, 0, "CHUNK is not a whole number of pages");
-        // at least one page, a whole number of pages
-        let len = bytes
-            .max(1)
-            .checked_add(page - 1)
-            .ok_or(ReserveError::TooLarge)?
-            / page
-            * page;
-        // offsets into one allocation must fit an isize (`ptr::add`, `slice::from_raw_parts`); a
-        // 64-bit mmap refuses such a size anyway, a 32-bit one might not
-        if len > isize::MAX as usize {
-            return Err(ReserveError::TooLarge);
-        }
-        let access = if MIRI {
-            libc::PROT_READ | libc::PROT_WRITE
-        } else {
-            libc::PROT_NONE
-        };
-        // SAFETY: an anonymous private mapping at an address of the kernel's choosing, with no
-        // access rights, so touching it before ensure_writable faults (which is the point) —
-        // except under Miri, where it is accessible at once (see MIRI). It aliases nothing. The
-        // arguments are valid for mmap(2).
-        let p = unsafe {
-            libc::mmap(
-                std::ptr::null_mut(),
-                len,
-                access,
-                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
-                -1,
-                0,
-            )
-        };
-        if p == libc::MAP_FAILED {
-            return Err(ReserveError::Refused {
-                bytes: len,
-                errno: errno(),
-            });
-        }
-        let start = NonNull::new(p.cast::<u8>()).expect("mmap returned null without MAP_FAILED");
-        Ok(Region {
-            start,
-            len,
-            writable: AtomicUsize::new(0),
+                    seen = r.len();
+                    std::hint::spin_loop();
+                }
+                checked
+            })
         })
-    }
-
-    pub(crate) fn start(&self) -> NonNull<u8> {
-        self.start
-    }
-
-    /// Make at least the first `upto` bytes writable (no-op if they already are). Called by the
-    /// one writer before it writes below `upto`. `Err(errno)` if the system will not commit
-    /// more (strict overcommit accounting, or a resident-memory limit).
-    #[inline]
-    pub(crate) fn ensure_writable(&self, upto: usize) -> Result<(), i32> {
-        let have = self.writable.load(Ordering::Relaxed);
-        if upto <= have {
-            return Ok(());
+        .collect();
+    let mut i = 0;
+    while i < N {
+        let batch = (i % 977) + 1;
+        for j in i..(i + batch).min(N) {
+            w.push(f(j)).unwrap();
         }
-        // (checked only past the early return, which most calls take; that return needs no check, since
-        // `have` never exceeds `len`)
-        assert!(
-            upto <= self.len,
-            "asked to make bytes writable past the reservation's end"
+        i = w.used();
+        w.publish();
+    }
+    let checked: Vec<u64> = readers.into_iter().map(|r| r.join().unwrap()).collect();
+    assert_eq!(
+        checked[0], N as u64,
+        "reader 0 read every slot exactly once"
+    );
+    assert_eq!(v.len(), N);
+}
+
+#[test]
+fn the_writer_moves_between_threads_and_stays_the_only_one() {
+    let (v, mut w) = AppendVec::<u16>::with_capacity(64).unwrap();
+    w.push(1).unwrap();
+    w.publish();
+    let w = std::thread::spawn(move || {
+        let mut w = w;
+        w.push(2).unwrap();
+        w.publish();
+        w
+    })
+    .join()
+    .unwrap();
+    assert_eq!((v.len(), v.get(1), w.used()), (2, 2, 2));
+}
+
+/// The interner index: ids recorded under their keys' hashes are found again by a probe that
+/// confirms candidates against the table; absent keys are misses; a colliding hash is told
+/// apart by the confirmation; and "full" comes at half capacity, not at the last slot.
+#[test]
+fn the_index_finds_what_was_inserted_and_confirms_candidates() {
+    let (table, mut tw) = AppendVec::<u64>::with_capacity(1000).unwrap();
+    let (ix, mut iw) = AtomicIndex::with_capacity(64).unwrap();
+    assert_eq!(ix.capacity(), 64);
+    let h = |k: u64| k.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    // intern 20 keys: write the entry (published here; a writer may also publish later), index it
+    for k in 0..20u64 {
+        let key = k * 1000 + 7;
+        let id = tw.push(key).unwrap() as u32;
+        tw.publish();
+        iw.insert(h(key), id).unwrap();
+    }
+    let r = table.reader();
+    for k in 0..20u64 {
+        let key = k * 1000 + 7;
+        let found = ix.find(h(key), u32::MAX, |id| r.get(id as usize) == key);
+        assert_eq!(found, Some(k as u32));
+    }
+    assert_eq!(
+        ix.find(h(999), u32::MAX, |id| r.get(id as usize) == 999),
+        None
+    );
+    // a forced collision (same hash, different key) is resolved by the confirmation
+    let id = tw.push(424242).unwrap() as u32;
+    tw.publish();
+    iw.insert(h(7), id).unwrap(); // same hash as key 7
+    let mut r = table.reader();
+    r.refresh();
+    assert_eq!(
+        ix.find(h(7), u32::MAX, |id| r.get(id as usize) == 424242),
+        Some(id)
+    );
+    assert_eq!(
+        ix.find(h(7), u32::MAX, |id| r.get(id as usize) == 7),
+        Some(0)
+    );
+    // half full is full
+    let mut n = iw.len();
+    let mut k = 100u64;
+    let err = loop {
+        match iw.insert(h(k), 0) {
+            Ok(()) => {
+                n += 1;
+                k += 1;
+            }
+            Err(e) => break e,
+        }
+    };
+    assert_eq!(err, IndexFull { cap: 64 });
+    assert_eq!(n, 32);
+}
+
+/// A reader probing while the writer inserts slots for entries it has NOT yet published (it
+/// publishes in batches, as antt's driver does at each settle): the reader is offered only ids
+/// below the table length it acquired — published, final — so every hit confirms against the
+/// table and no read ever reaches an unpublished slot; at the end everything is found.
+#[test]
+fn an_index_probed_while_written_never_yields_an_unpublished_id() {
+    const N: u64 = if cfg!(miri) { 1_000 } else { 20_000 };
+    let h = |k: u64| (k ^ 0x5555).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let (table, mut tw) = AppendVec::<u64>::with_capacity(N as usize).unwrap();
+    let (ix, mut iw) = AtomicIndex::with_capacity(4 * N as usize).unwrap();
+    let reader = {
+        let (table, ix) = (Arc::clone(&table), Arc::clone(&ix));
+        std::thread::spawn(move || {
+            let mut r = table.reader();
+            let mut hits = 0u64;
+            for round in 0..200u64 {
+                r.refresh();
+                for k in (round * 97 % N..N).step_by(61) {
+                    // only ids below the snapshot are offered; those are published and final
+                    if let Some(id) = ix.find(h(k), r.len() as u32, |id| r.get(id as usize) == k) {
+                        assert_eq!(table.get(id as usize), k);
+                        hits += 1;
+                    }
+                }
+            }
+            hits
+        })
+    };
+    // the order antt's driver uses: write the entry, index it at once, publish in batches later
+    // (the prober's `visible` is what keeps it off the unpublished ones meanwhile)
+    for k in 0..N {
+        let id = tw.push(k).unwrap() as u32;
+        iw.insert(h(k), id).unwrap();
+        if k % 64 == 63 {
+            tw.publish();
+        }
+    }
+    tw.publish();
+    let _ = reader.join().unwrap();
+    let r = table.reader();
+    for k in (0..N).step_by(7) {
+        assert_eq!(
+            ix.find(h(k), u32::MAX, |id| r.get(id as usize) == k),
+            Some(k as u32)
         );
-        // advance by whole chunks, never past the reservation
-        let want = upto.div_ceil(CHUNK).saturating_mul(CHUNK).min(self.len);
-        if !MIRI {
-            // SAFETY: [start + have, start + want) lies inside this mapping (want <= len), is
-            // page-aligned at both ends (have and want are multiples of CHUNK or equal len, all
-            // multiples of the page size), and making our own anonymous pages accessible affects
-            // no other memory.
-            let r = unsafe {
-                libc::mprotect(
-                    self.start.as_ptr().add(have).cast(),
-                    want - have,
-                    libc::PROT_READ | libc::PROT_WRITE,
-                )
-            };
-            if r != 0 {
-                return Err(errno());
+    }
+}
+
+/// The writer may index an entry BEFORE publishing it (antt's driver does: it interns into its
+/// unpublished tail). A prober that passes the table length it acquired as `visible` is never
+/// offered that id — its confirmation closure is not even called with it — and mints nothing
+/// wrong; once the entry is published and the prober refreshes, it is found.
+#[test]
+fn a_slot_written_before_its_entry_is_published_is_invisible_until_it_is() {
+    let (table, mut tw) = AppendVec::<u64>::with_capacity(100).unwrap();
+    let (ix, mut iw) = AtomicIndex::with_capacity(64).unwrap();
+    let h = |k: u64| k.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let id = tw.push(77).unwrap() as u32; // written, NOT published
+    iw.insert(h(77), id).unwrap(); // indexed already
+    let mut r = table.reader();
+    let mut offered = Vec::new();
+    let found = ix.find(h(77), r.len() as u32, |cand| {
+        offered.push(cand);
+        r.get(cand as usize) == 77
+    });
+    assert_eq!((found, offered.is_empty()), (None, true));
+    tw.publish();
+    r.refresh();
+    assert_eq!(
+        ix.find(h(77), r.len() as u32, |cand| r.get(cand as usize) == 77),
+        Some(id)
+    );
+}
+
+/// The chain antt's arena builds across SEVERAL vectors (docs/parallelism.md, "ordering"): a node
+/// names an interned entry, which names a span of a payload table. The writer publishes what is named
+/// before what names it — payload, then interned entries, then nodes — and a reader takes its
+/// lengths in the reverse order, nodes FIRST; Release on each publication and Acquire on each
+/// snapshot make that enough for whatever a visible node names, and the span of a visible entry
+/// reached without a node (as a prober of the interner's index reaches one), to be readable.
+#[test]
+fn a_reader_that_takes_the_node_length_first_can_read_whatever_a_visible_node_names() {
+    const SETTLES: usize = if cfg!(miri) { 80 } else { 20_000 };
+    const READERS: usize = 3;
+    fn word(k: usize) -> u64 {
+        (k as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1
+    }
+    // entry `e`'s span is below the payload length taken after the entry's, and holds its words
+    fn check_entry(i: &Reader<(u32, u32)>, p: &Reader<u64>, e: usize) {
+        let (start, end) = i.get(e);
+        let span = p.slice(start as usize, end as usize);
+        assert!(!span.is_empty());
+        for (k, w) in span.iter().enumerate() {
+            assert_eq!(*w, word(start as usize + k), "entry {e}");
+        }
+    }
+    let (payload, mut pw) = AppendVec::<u64>::with_capacity(4 * SETTLES).unwrap();
+    let (interned, mut iw) = AppendVec::<(u32, u32)>::with_capacity(SETTLES).unwrap();
+    let (nodes, mut nw) = AppendVec::<u32>::with_capacity(2 * SETTLES).unwrap();
+    // How many readers have read the tables HALF-BUILT: the writer waits for all of them at its
+    // midpoint, so no run passes with the readers arriving after the writing is over. Relaxed on
+    // purpose: the test is about what orders the threads, so its own scaffolding orders nothing.
+    let half_built = Arc::new(AtomicUsize::new(0));
+    let readers: Vec<_> = (0..READERS)
+        .map(|_| {
+            let (mut n, mut i, mut p) = (nodes.reader(), interned.reader(), payload.reader());
+            let half_built = Arc::clone(&half_built);
+            std::thread::spawn(move || {
+                let (mut seen, mut entries, mut told) = (0usize, 0usize, false);
+                while seen < 2 * SETTLES {
+                    n.refresh(); // first
+                    i.refresh();
+                    p.refresh();
+                    for at in seen..n.len() {
+                        check_entry(&i, &p, n.get(at) as usize); // through a node
+                    }
+                    for e in entries..i.len() {
+                        check_entry(&i, &p, e); // on its own
+                    }
+                    (seen, entries) = (n.len(), i.len());
+                    if !told && 0 < seen && seen < 2 * SETTLES {
+                        told = true;
+                        half_built.fetch_add(1, Ordering::Relaxed);
+                    }
+                    std::hint::spin_loop();
+                }
+                (seen, entries)
+            })
+        })
+        .collect();
+    for s in 0..SETTLES {
+        if s == SETTLES / 2 {
+            // (a reader that has died cannot report: it is met at the join below instead)
+            while half_built.load(Ordering::Relaxed) < READERS
+                && !readers.iter().any(|r| r.is_finished())
+            {
+                std::thread::yield_now();
             }
         }
-        self.writable.store(want, Ordering::Relaxed);
-        Ok(())
+        // one interned entry over a fresh span of one to four payload words, written as antt
+        // writes a payload — by slice; two nodes name it
+        let start = pw.used();
+        let span: Vec<u64> = (0..=s % 4).map(|k| word(start + k)).collect();
+        pw.extend_from_slice(&span).unwrap();
+        let id = iw.push((start as u32, pw.used() as u32)).unwrap() as u32;
+        nw.push(id).unwrap();
+        nw.push(id).unwrap();
+        // settle as antt does: tables whole, nodes only below the open segment — here the
+        // second node, which the next settle publishes
+        pw.publish();
+        iw.publish();
+        nw.publish_to(nw.used() - 1);
+    }
+    nw.publish();
+    for r in readers {
+        // the lengths a reader ends on: every node and, taken after it, every entry
+        assert_eq!(r.join().unwrap(), (2 * SETTLES, SETTLES));
     }
 }
 
-impl Drop for Region {
-    fn drop(&mut self) {
-        // SAFETY: start/len are exactly the mapping reserve made; it is unmapped once, here,
-        // when the last owner (the AppendVec, dropped after every Reader and the Writer, which
-        // hold Arcs to it) goes.
-        let r = unsafe { libc::munmap(self.start.as_ptr().cast(), self.len) };
-        debug_assert_eq!(r, 0, "munmap failed: errno {}", errno());
+/// The reservation is made writable a chunk (64 MiB) at a time: writing across a chunk's end
+/// commits the next one, from the frontier on, while readers read what is published below it.
+/// (The only test here that writes more than one chunk; not under Miri, which has no page
+/// protections to advance and would interpret nine million pushes.)
+#[test]
+#[cfg_attr(miri, ignore = "Miri has no page protections, and this writes 72 MiB")]
+fn writing_across_a_chunk_boundary_commits_the_next_chunk() {
+    const N: usize = 9 << 20; // 72 MiB of u64: one boundary crossed
+    let f = |i: usize| (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5A5A;
+    let (v, mut w) = AppendVec::<u64>::with_capacity(2 * N).unwrap();
+    let reader = {
+        let v = Arc::clone(&v);
+        std::thread::spawn(move || {
+            let mut r = v.reader();
+            let mut seen = 0;
+            while seen < N {
+                r.refresh();
+                for i in (seen..r.len()).step_by(4099) {
+                    assert_eq!(r.get(i), f(i), "slot {i}");
+                }
+                seen = r.len();
+                std::hint::spin_loop();
+            }
+        })
+    };
+    for i in 0..N {
+        w.push(f(i)).unwrap();
+        if i % 65_521 == 0 {
+            w.publish();
+        }
+    }
+    w.publish();
+    reader.join().unwrap();
+    // the slots on either side of the boundary, and the last
+    let boundary = (64 << 20) / 8;
+    let r = v.reader();
+    for i in [boundary - 1, boundary, boundary + 1, N - 1] {
+        assert_eq!(r.get(i), f(i));
     }
 }
 
-fn page_size() -> usize {
-    // SAFETY: sysconf has no preconditions.
-    let p = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    usize::try_from(p).ok().filter(|&p| p > 0).unwrap_or(4096)
-}
-
-fn errno() -> i32 {
-    std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+/// A size whose byte count exceeds `isize::MAX` is refused before anything is mapped: offsets
+/// within one allocation must fit an `isize`.
+#[test]
+fn a_reservation_above_isize_max_bytes_is_refused() {
+    let too_large = isize::MAX as usize + 1;
+    assert_eq!(
+        AppendVec::<u8>::with_capacity(too_large).err(),
+        Some(ReserveError::TooLarge)
+    );
+    assert_eq!(
+        AppendVec::<u64>::with_capacity(too_large / 8).err(),
+        Some(ReserveError::TooLarge)
+    );
 }

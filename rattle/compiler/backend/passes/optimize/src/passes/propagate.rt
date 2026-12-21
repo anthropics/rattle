@@ -1,686 +1,479 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Propagates copies, constants and addresses, and drops the code that can't run.
-//!
-//! A fact lasts until the end of its body. After a block or a branch, what holds is what held before it,
-//! less whatever mentions a local that it may have assigned, and the key of a branch's one open arm.
-//! So there are no joins and no fixed points.
-
-mod bodies;
-mod elements;
-mod facts;
-mod guesses;
-mod kept;
-mod lanes;
-mod lending;
-mod places;
-mod rebuilding;
-mod rvalues;
-mod turns;
-mod unnamed;
+//! The statements that hold bodies. Each keeps a `Frame` while one of its bodies is propagated.
 
 ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
-ghost { from Rattle.mir.specs.Meaning use operand_of, place_of, rvalue_of, ty_of };
-ghost { from Rattle.mir.types use rvalue-Operand as Operand };
+ghost { from Rattle.mir.specs.Meaning use ty_of };
+ghost { from Rattle.mir_optimizer.specs.Propagating.Knowledge use room };
+ghost { from Rattle.mir_optimizer.specs.Propagating.Propagation use IsReady, arms_left, is_cond };
 ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use
-    FactIn, FactsIn, Holding, IfFactsIn, IsClosed, PropagatorIn
+  from Rattle.mir_optimizer.specs.Steps.Propagating use
+    AddsTo, AfterArms, CanGoOn, CanOpen, CanResume, Ends, IsOutside, Opens, Ready as Ready_,
+    Resumes, at, names_of, run_of, steps, with_rest
 };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-    AreTyped, HasTypes, IsTyped, IsTypedDraft, RvalueIn, StatementIn, StaysTyped, WholeIn
-};
-ghost { from Rattle.mir_optimizer.specs.Propagating.Facts use HasNames };
-ghost { from Rattle.mir_optimizer.specs.Propagating.Knowledge use IsSized, room, seen };
-ghost {
-  from Rattle.mir_optimizer.specs.Propagating.Propagation use
-    AreAmong, AreCounters, Assumes, Foresees, Forgets, HasEffect, IsPlain, IsReady, KeepsScope,
-    NotesOf, Propagates, Recalls, Records, Selects, StaysReady, Steps, arms_left, state, taken_by
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use
-    IsScoped, Lists, NamesOnly, StaysScoped, WholeNames, below
-};
-ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame, StaysTame };
-ghost { from Rattle.mir_optimizer.specs.Terms use KeepsItems, Learns, count_of };
-ghost { from Rattle.mir_optimizer.specs.Traversal.Walking use IsLeaf, Wrote };
-ghost { from RattleLanguage.Options use find, is_some };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Scoping use WholeNames, below };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Walking use IsBranch };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies };
+ghost { from Rattle.mir_optimizer.types use passes-propagate-bodies-Closing as Closing_variants_ };
+ghost { from Rattle.stack.specs.Machine use Goes, borrowed, lifted };
+ghost { from Rattle.stack.types use step-Step as Step };
+ghost { from RattleLanguage.Proofs.Options use All };
 ghost { use RattleLanguage.Syntax };
 ghost { from RattleLanguage.Syntax use skip, ◌⨾◌ };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleMirOptimizer.Propagate use can_branch_on };
-ghost { from native.List use get_or };
-ghost { from std.List use List as Items };
+ghost { from RattleMirOptimizer.Propagate use IsOrFaults };
 
-use super::common::extend;
-use crate::draft::Draft;
-use crate::mapping::map_leaf;
+use super::facts::Fact;
+use super::turns::next_turn;
+use super::{Join, Propagator, Spare, assume_key, bits_of, forget, recall, taken, targets_in};
+use crate::passes::common::{extend, since};
 use crate::table::Table;
 use crate::terms::Terms;
-use crate::uses::target_of;
-use crate::walk::{Branch, Visitor, visit};
+use crate::walk::Branch;
 use crate::writer::Writer;
-use bodies::Propagation;
-pub use facts::PlaceBuf;
-use facts::{Fact, Facts};
-use kept::Kept;
-use lending::{Lending, Storages};
-use mir::{Body, IntTy, List, Local, Operand, Place, Rvalue, Statement, Ty, VectorOp};
-pub use places::type_after;
-use rebuilding::only_stored;
-use rvalues::{Knowledge, Scratch};
-use stack::run;
-use turns::Turn;
+use mir::{Body, BodyBuf, Local, Operand, Rvalue, Statement, Ty};
+use stack::{Machine, Step};
 
-/// Says whether it has written out a loop's turns.
-pub fn propagate(body: Body<'_>, draft: &mut Draft<'_>, out: &mut Writer) -> bool
-    requires names { IsScoped (length draft.old.locals) (body_of body) }
-    requires tame { IsTame 0 (body_of body) }
-    requires typed { IsTypedDraft draft.old (body_of body) }
-    ensures rest { draft.new ≡ record draft.old { terms = draft.new.terms } }
-    ensures body {
-        Wrote out.old out.new λ new.
-          Learns draft.old.terms draft.new.terms
-            λ c. Propagates c draft.old.locals draft.old.locals (body_of body) new
+/// What is left of a statement once one of its bodies has ended.
+#[derive(Drop)]
+pub enum Closing<'b> {
+    /// A branch has become the arm that it takes.
+    Nothing,
+    /// With the output body around it.
+    Storage(BodyBuf, Local, Ty),
+    Block(Outside),
+    /// With the locals that it assigns.
+    Loop(Outside, Table<Local>),
+    /// With what the tested local holds there.
+    Arm(Outside, Option<Operand>, Box<Arms<'b>>),
+}
+
+/// The output body, the facts' mark and the count of assignments from before a body was entered.
+#[derive(Drop)]
+pub struct Outside {
+    body: BodyBuf,
+    mark: usize,
+    assignments: u32,
+}
+
+/// A branch that is partly written.
+#[derive(Drop)]
+pub struct Arms<'b> {
+    /// The local that is tested, and whether the branch is a `Cond`.
+    test: (Local, bool),
+    original: Branch<'b>,
+    left: Branch<'b>,
+    join: Join,
+    written: Vec<BodyBuf>,
+}
+
+#[derive(Drop)]
+pub struct Propagation<'x, 't> {
+    pub propagator: &'x mut Propagator,
+    pub terms: &'x mut Terms<'t>,
+    pub out: &'x mut Writer,
+}
+
+/// What a statement does next.
+type Next<'b> = Step<Body<'b>, Closing<'b>, bool>;
+
+/// A statement whose body is being propagated, and the statements after it.
+type Frame<'b> = (Closing<'b>, Body<'b>);
+
+/// A body's value says whether control can go on to what follows.
+impl<'x, 't, 'b> Machine<Body<'b>> for Propagation<'x, 't> {
+    type Frame = Frame<'b>;
+
+    type Value = bool;
+
+    ghost contract = { borrowed run_of names_of (lifted steps) };
+
+    #[inline(always)]
+    fn start(&mut self, body: Body<'b>) -> Step<Body<'b>, Frame<'b>, bool> {
+        self.propagator.statements(body, self.terms, self.out)
     }
-    ensures items { KeepsItems draft.old.terms draft.new.terms }
-    ensures scope { StaysScoped out.old out.new (length draft.new.locals) }
-    ensures tame { StaysTame out.old out.new 0 }
-    ensures grows { length draft.old.locals ≤ length draft.new.locals }
-    ensures types { HasTypes draft.new }
-    ensures typed { StaysTyped out.old out.new (count_of draft.new.terms) }
+
+    #[inline(always)]
+    fn resume(&mut self, frame: Frame<'b>, goes_on: bool) -> Step<Body<'b>, Frame<'b>, bool> {
+        let (closing, rest) = frame;
+        followed_by(self.propagator.close(closing, goes_on, self.out), rest)
+    }
+}
+
+fn note_tag(spare: &mut Spare, statement: &Statement<'_>)
+    ensures { spare.new.counters ≡ spare.old.counters }
 {
-    let count = draft.locals.len();
-    let mut lending = Lending::new(count);
-    let only_stored = only_stored(body.clone(), count, &mut lending);
-    let mut propagator = Propagator::new(&draft.locals, only_stored);
-    propagator.storages = lending.into_found();
-    propagator.body(body, &mut draft.terms, out);
-    propagator.spare.statements < MAX_ADDED || propagator.spare.has_dropped
-}
-
-/// How many statements one run may add to a function, by writing out the turns of loops.
-const MAX_ADDED: u64 = 8192;
-
-/// What the turns of loops may still add, and where they are being written out.
-#[derive(Clone, Copy)]
-struct Spare {
-    /// The local that last took a tag from memory.
-    tag: Option<Local>,
-    /// A switch on such a local has gone, which may leave the arm around it empty.
-    has_dropped: bool,
-    statements: u64,
-    /// The level of the outermost turn that is open.
-    turn: Option<u32>,
-    /// The counters to follow through its early ends.
-    counters: Option<(Local, Local)>,
-    /// The level of the outermost loop that should have ended in the turn before.
-    ending: Option<u32>,
-}
-
-impl Spare {
-    /// For a turn that opens at this level.
-    fn take(&mut self, turn: Turn, level: u32) -> Option<()>
-        ensures {
-            (count : ℕ)
-            → AreCounters count turn.counters
-            → AreCounters count self.old.counters
-            → AreCounters count self.new.counters
+    match statement {
+        Statement::Assign(target, Rvalue::VariantAt(_)) => spare.tag = Some(*target),
+        Statement::Switch(..) => {
+            spare.has_dropped |= common_arm(&Branch::of(statement), spare.tag).is_some();
         }
-    {
-        if turn.is_last && matches!(self.ending, Some(it) if it == level) {
-            return None;
-        }
-        self.statements = self.statements.checked_sub(turn.size)?;
-        if turn.is_last && self.ending.is_none() {
-            self.ending = Some(level);
-        }
-        if self.turn.is_none() {
-            (self.turn, self.counters) = (Some(level), turn.counters);
-        }
-        Some(())
-    }
-
-    fn counters_at(&self, level: u32) -> Option<(Local, Local)>
-        ensures { (count : ℕ) → AreCounters count self.now.counters → AreCounters count result }
-    {
-        if matches!(self.turn, Some(it) if it == level) {
-            self.counters
-        } else {
-            None
-        }
-    }
-
-    /// For a statement that is no loop.
-    #[inline]
-    fn pass(&mut self, depth: u32)
-        ensures { self.new.counters ≡ self.old.counters }
-    {
-        if matches!(self.ending, Some(level) if level >= depth) {
-            self.ending = None;
-        }
-    }
-
-    /// For a statement inside this many blocks and loops.
-    #[inline]
-    fn leave(&mut self, depth: u32)
-        ensures { self.new.counters ≡ self.old.counters }
-    {
-        if matches!(self.turn, Some(level) if level >= depth) {
-            self.turn = None;
-        }
+        _ => {}
     }
 }
 
-#[derive(Drop)]
-pub struct Propagator {
-    knowledge: Knowledge,
-    /// The target of each assignment so far.
-    assigned: Table<Local>,
-    /// For each block and loop around the statement.
-    is_exited: Table<bool>,
-    scratch: Scratch,
-    spare: Spare,
-    storages: Storages,
-    /// Where control has just stopped: the block or loop that it left, if by its first exit.
-    fresh: Option<u32>,
-    kept: Kept,
+fn only_faults(mut body: Body<'_>) -> bool
+    ensures { IsTrue result → body_of body ≡ (Syntax.unreachable ⨾ skip) }
+{
+    match body.next() {
+        Some(Statement::Unreachable) => body.is_empty(),
+        _ => false,
+    }
 }
 
-/// The end of a branch.
-#[derive(Drop)]
-pub struct Join {
-    is_reached: bool,
-    /// What the arms that reach it assign.
-    assigned: Table<Local>,
-    /// What the tested local holds, if one arm alone reaches it.
-    only: Option<Operand>,
+/// Whether both are empty, or the same jump.
+fn end_alike(mut a: Body<'_>, mut b: Body<'_>) -> bool
+    ensures { IsTrue result → body_of a ≡ body_of b }
+{
+    let is_same = match (a.next(), b.next()) {
+        (None, None) => return true,
+        (Some(Statement::Return(x)), Some(Statement::Return(y))) => x == y,
+        (Some(Statement::Exit(x)), Some(Statement::Exit(y))) => x == y,
+        _ => false,
+    };
+    is_same && a.is_empty() && b.is_empty()
+}
+
+/// Whether some arm ends as `first` does, and the others too or can't be reached.
+fn end_like(first: &Body<'_>, mut others: Branch<'_>) -> bool
+    ensures { IsTrue result → All (IsOrFaults (body_of first.now)) (arm_bodies others) }
+{
+    let mut found = false;
+    'arms: while let Some(arm) = others.next_arm() {
+        if end_alike(arm.body.clone(), first.clone()) {
+            found = true;
+        } else if !only_faults(arm.body.clone()) {
+            return false;
+        }
+    }
+    found
+}
+
+/// The first arm, if it serves for all. A switch on a computed value stays, since later passes part
+/// the code after it by its arms. So does one with a single arm, which tells what it tests.
+fn common_arm<'b>(branch: &Branch<'b>, tag: Option<Local>) -> Option<Body<'b>>
+    ensures {
+        IfSome result λ it.
+          (is_cond branch.now ≡ false)
+          × ((rest : _) × (arm_bodies branch.now ≡ body_of it ∷ rest)
+              × All (IsOrFaults (body_of it)) rest)
+    }
+{
+    let is_tag = matches!(branch.test(), Operand::Copy(tested) if Some(tested) == tag);
+    if !is_tag || branch.is_cond() {
+        return None;
+    }
+    let mut others = branch.copy();
+    let first = others.next_arm()?;
+    if end_like(&first.body, others) {
+        Some(first.body.clone())
+    } else {
+        None
+    }
+}
+
+#[inline(always)]
+fn followed_by<'b>(step: Next<'b>, rest: Body<'b>) -> Step<Body<'b>, Frame<'b>, bool>
+    ensures { result ≡ with_rest step rest }
+{
+    match step {
+        Step::Done(true) => Step::Tail(rest),
+        Step::Done(false) => Step::Done(false),
+        Step::Tail(inner) => Step::Call(inner, (Closing::Nothing, rest)),
+        Step::Call(inner, closing) => Step::Call(inner, (closing, rest)),
+    }
 }
 
 impl Propagator {
-    fn new(locals: &Table<Ty>, only_stored: Table<bool>) -> Self
-        requires { length locals.now ≤ length only_stored }
-        ensures knowledge { seen result.knowledge ≡ record { facts = []; types = locals.now } }
-        ensures ready { IsReady result }
-        ensures outermost { length result.is_exited ≡ 0 }
-        ensures typed { (count : ℕ) → AreTyped count locals.now → PropagatorIn count result }
-    {
-        let mut types = Table::with_room(locals.len());
-        extend(&mut types, locals, 0);
-        Propagator {
-            knowledge: Knowledge {
-                facts: Facts::new(locals.len(), only_stored),
-                types,
-            },
-            assigned: Table::new(),
-            is_exited: Table::new(),
-            scratch: Scratch {
-                place: PlaceBuf::new(),
-                last_computed: None,
-                last_sized: (Ty::Int(IntTy::U8), 1),
-            },
-            spare: Spare {
-                tag: None,
-                has_dropped: false,
-                statements: MAX_ADDED,
-                turn: None,
-                counters: None,
-                ending: None,
-            },
-            storages: Storages::none(),
-            fresh: None,
-            kept: Kept::nothing(0),
-        }
-    }
-
-    /// This and the functions below say whether control can go on to what follows.
-    fn body(&mut self, body: Body<'_>, terms: &mut Terms<'_>, out: &mut Writer) -> bool
-        requires ready { IsReady self.old }
-        requires names { IsScoped (room self.old.knowledge) (body_of body) }
-        requires tame { IsTame (length self.old.is_exited) (body_of body) }
-        requires typed { Holding terms.old self.old λ count. IsTyped count (body_of body) }
-        ensures learns {
-            Wrote out.old out.new (
-              Steps
-                (state self.old terms.old)
-                (state self.new terms.new)
-                result
-                (body_of body))
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures scope { KeepsScope self.old self.new out.old out.new }
-        ensures tame { StaysTame out.old out.new (length self.old.is_exited) }
-        ensures notes { NotesOf self.old self.new (body_of body) }
-        ensures typed { Holding terms.new self.new (StaysTyped out.old out.new) }
-    {
-        let mut walk = Propagation {
-            propagator: self,
-            terms,
-            out,
-        };
-        run(&mut walk, body)
-    }
-
-    /// For a statement that holds no body.
+    /// Goes as far as the first body inside this one.
     #[inline(always)]
-    fn simple(&mut self, statement: Statement<'_>, terms: &mut Terms<'_>, out: &mut Writer) -> bool
+    fn statements<'b>(
+        &mut self,
+        mut body: Body<'b>,
+        terms: &mut Terms<'_>,
+        out: &mut Writer,
+    ) -> Step<Body<'b>, Frame<'b>, bool>
+        requires { Ready_ self.old terms.old (body_of body) }
+        ensures {
+            Goes steps
+              (at self.old terms.old out.old)
+              body
+              (at self.new terms.new out.new)
+              result
+        }
+    {
+        'statements: loop {
+            let from = body.clone();
+            let Some(statement) = body.next() else {
+                return Step::Done(true);
+            };
+            if let Some(turn) = self.turn_of(&statement) {
+                return followed_by(self.block(turn, out), from);
+            }
+            match followed_by(self.statement(statement, terms, out), body) {
+                Step::Tail(rest) => body = rest,
+                step => return step,
+            }
+        }
+    }
+
+    /// The body of a loop whose next turn is to be written out before it.
+    #[inline(always)]
+    fn turn_of<'b>(&mut self, statement: &Statement<'b>) -> Option<Body<'b>>
         requires ready { IsReady self.old }
-        requires names { WholeNames (below (room self.old.knowledge)) (statement_of statement) }
-        requires tame { IsLeaf (length self.old.is_exited) (statement_of statement) }
-        requires typed {
-            Holding terms.old self.old λ count. WholeIn count (statement_of statement)
+        requires names { WholeNames (below (room self.old.knowledge)) (statement_of statement.now) }
+        ensures ready { IsReady self.new }
+        ensures same { self.new ≡ record self.old { spare = self.new.spare } }
+        ensures turn { IfSome result λ it. statement_of statement.now ≡ Syntax.loop (body_of it) }
+    {
+        self.spare.leave(self.is_exited.len());
+        note_tag(&mut self.spare, statement);
+        let Statement::Loop(inner) = statement else {
+            self.spare.pass(self.is_exited.len());
+            return None;
+        };
+        let is_outermost = self.spare.turn.is_none();
+        let turn = next_turn(inner.clone(), &self.knowledge, &self.storages, is_outermost)?;
+        self.spare.take(turn, self.is_exited.len())?;
+        Some(inner.clone())
+    }
+
+    #[inline(always)]
+    fn statement<'b>(
+        &mut self,
+        statement: Statement<'b>,
+        terms: &mut Terms<'_>,
+        out: &mut Writer,
+    ) -> Next<'b>
+        requires { Ready_ self.old terms.old (statement_of statement ⨾ skip) }
+        ensures {
+            Ends
+              (at self.old terms.old out.old)
+              (statement_of statement ⨾ skip)
+              (at self.new terms.new out.new)
+              result
         }
-        ensures learns {
-            Wrote out.old out.new (
-              Steps
-                (state self.old terms.old)
-                (state self.new terms.new)
-                result
-                (statement_of statement ⨾ skip))
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures scope { KeepsScope self.old self.new out.old out.new }
-        ensures tame { StaysTame out.old out.new (length self.old.is_exited) }
-        ensures notes { NotesOf self.old self.new (statement_of statement ⨾ skip) }
-        ensures typed { Holding terms.new self.new (StaysTyped out.old out.new) }
     {
         match statement {
-            Statement::Assign(target, rvalue) => self.assign(target, rvalue, terms, out),
-            Statement::Store(place, value) => self.store(&place, value, terms, out),
-            Statement::Exit(depth) => self.exit(depth, out),
-            Statement::Vector(target, VectorOp::FromArray(array)) => {
-                self.from_array(target, array, out)
+            Statement::Block(inner) => self.block(inner, out),
+            Statement::Loop(inner) => self.repeat(inner, out),
+            Statement::WithStorage(pointer, ty, inner) => self.storage(pointer, ty, inner, out),
+            Statement::Cond(..) => self.branch(&statement, out),
+            Statement::Switch(..) => self.branch(&statement, out),
+            _ => Step::Done(self.simple(statement, terms, out)),
+        }
+    }
+
+    #[inline(always)]
+    fn close<'b>(&mut self, closing: Closing<'b>, goes_on: bool, out: &mut Writer) -> Next<'b>
+        requires { CanResume self.old out.old closing goes_on }
+        ensures { Resumes self.old out.old closing goes_on self.new out.new result }
+    {
+        match closing {
+            Closing::Nothing => Step::Done(goes_on),
+            Closing::Storage(outer, pointer, ty) => {
+                out.close_storage(outer, pointer, ty);
+                Step::Done(goes_on)
             }
-            Statement::Vector(target, VectorOp::ShuffleBy(first, second, indices)) => {
-                self.shuffle_by(target, first, second, indices, out)
+            Closing::Block(outside) => Step::Done(self.end_block(outside, goes_on, out)),
+            Closing::Loop(outside, targets) => Step::Done(self.end_loop(outside, &targets, out)),
+            Closing::Arm(outside, value, mut arms) => {
+                self.end_arm(outside, value, &mut arms, goes_on, out);
+                self.next_arm(arms, out)
             }
-            Statement::Vector(target, operation) => self.lanewise(target, operation, terms, out),
-            _ => self.leaf(statement, out),
         }
     }
 
-    fn assign(
-        &mut self,
-        target: Local,
-        rvalue: Rvalue<'_>,
-        terms: &mut Terms<'_>,
-        out: &mut Writer,
-    ) -> bool
-        requires ready { IsReady self.old }
-        requires names {
-            NamesOnly (below (room self.old.knowledge)) (Syntax.assign target (rvalue_of rvalue))
-        }
-        requires typed { Holding terms.old self.old λ count. RvalueIn count (rvalue_of rvalue) }
-        ensures learns {
-            Wrote out.old out.new (
-              Steps
-                (state self.old terms.old)
-                (state self.new terms.new)
-                result
-                (Syntax.assign target (rvalue_of rvalue) ⨾ skip))
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures scope { KeepsScope self.old self.new out.old out.new }
-        ensures tame { StaysTame out.old out.new (length self.old.is_exited) }
-        ensures notes {
-            NotesOf self.old self.new (Syntax.assign target (rvalue_of rvalue) ⨾ skip)
-        }
-        ensures typed { Holding terms.new self.new (StaysTyped out.old out.new) }
+    #[inline(always)]
+    fn open(&self, out: &mut Writer) -> Outside
+        ensures { IsOutside self.now out.old out.new result }
     {
-        let Some(value) = self
-            .knowledge
-            .known_value(&rvalue, &mut self.scratch, terms)
-        else {
-            let fact = self
-                .knowledge
-                .compute(target, rvalue, &mut self.scratch, terms, out);
-            self.scratch.last_computed = Some(target);
-            self.record(target, fact);
+        Outside {
+            mark: self.knowledge.facts.mark(),
+            assignments: self.assigned.len(),
+            body: out.open(),
+        }
+    }
+
+    #[inline(always)]
+    fn storage<'b>(&mut self, pointer: Local, ty: Ty, inner: Body<'b>, out: &mut Writer) -> Next<'b>
+        requires { CanOpen self.old (Syntax.with_storage pointer (ty_of ty) (body_of inner)) }
+        ensures {
+            Opens self.old out.old
+              (Syntax.with_storage pointer (ty_of ty) (body_of inner))
+              self.new out.new result
+        }
+    {
+        self.record(pointer, Fact::Storage(ty));
+        let outer = out.open();
+        Step::Call(inner, Closing::Storage(outer, pointer, ty))
+    }
+
+    #[inline(always)]
+    fn block<'b>(&mut self, inner: Body<'b>, out: &mut Writer) -> Next<'b>
+        ensures {
+            Opens self.old out.old (Syntax.block (body_of inner)) self.new out.new result
+        }
+    {
+        let outside = self.open(out);
+        self.is_exited.push(false);
+        Step::Call(inner, Closing::Block(outside))
+    }
+
+    fn end_block(&mut self, outside: Outside, goes_on: bool, out: &mut Writer) -> bool
+        requires { CanResume self.old out.old (Closing_variants_.Block outside) goes_on }
+        ensures {
+            Resumes self.old out.old
+              (Closing_variants_.Block outside)
+              goes_on self.new out.new
+              (Step.Done result)
+        }
+    {
+        let is_exited = self.leave_target();
+        out.close_block(outside.body);
+        if !is_exited {
+            return goes_on;
+        }
+        // The only way out is the last statement, so what was known there stays.
+        if !goes_on && self.is_fresh(self.is_exited.len()) {
             return true;
-        };
-        if is_local(value, target) {
-            return true;
         }
-        out.copy(target, value);
-        self.record(target, Fact::Value(value));
-        true
-    }
 
-    fn store(
-        &mut self,
-        place: &Place<'_>,
-        value: Operand,
-        terms: &mut Terms<'_>,
-        out: &mut Writer,
-    ) -> bool
-        requires ready { IsReady self.old }
-        requires names {
-            NamesOnly
-              (below (room self.old.knowledge))
-              (Syntax.store (place_of place.now) (operand_of value))
-        }
-        requires typed {
-            Holding terms.old self.old
-              λ count. StatementIn count (Syntax.store (place_of place.now) (operand_of value))
-        }
-        ensures learns {
-            Wrote out.old out.new (
-              Steps
-                (state self.old terms.old)
-                (state self.new terms.new)
-                result
-                (Syntax.store (place_of place.now) (operand_of value) ⨾ skip))
-        }
-        ensures items { KeepsItems terms.old terms.new }
-        ensures scope { KeepsScope self.old self.new out.old out.new }
-        ensures tame { StaysTame out.old out.new (length self.old.is_exited) }
-        ensures notes { NotesOf self.old self.new skip }
-        ensures typed { Holding terms.new self.new (StaysTyped out.old out.new) }
-    {
-        let (stored, last) = (self.knowledge.stored(value), self.scratch.last_computed);
-        let wanted = self.knowledge.type_to_rebuild(place, stored, last, terms);
-        self.knowledge.place(place, &mut self.scratch, terms);
-        self.knowledge.rebuild(stored, wanted, out);
-        out.push(&Statement::Store(self.scratch.place.as_place(), stored));
-        self.scratch.last_computed = None;
-        true
-    }
-
-    fn exit(&mut self, depth: u32, out: &mut Writer) -> bool
-        requires ready { IsReady self.old }
-        requires tame { depth < length self.old.is_exited }
-        ensures learns {
-            (terms : _)
-            → Wrote out.old out.new (
-                Steps
-                  (state self.old terms)
-                  (state self.new terms)
-                  result
-                  (Syntax.exit depth ⨾ skip))
-        }
-        ensures scope { KeepsScope self.old self.new out.old out.new }
-        ensures tame { StaysTame out.old out.new (length self.old.is_exited) }
-        ensures notes { NotesOf self.old self.new skip }
-        ensures typed {
-            (count : ℕ)
-            → PropagatorIn count self.old
-            → PropagatorIn count self.new × StaysTyped out.old out.new count
-        }
-    {
-        let level = self.is_exited.from_end(depth);
-        self.fresh = first_exit(&self.is_exited, level);
-        let (was_exited, asked) = (self.is_exited.item(level), self.spare.counters_at(level));
-        self.kept = self
+        let kept = self
             .kept
-            .after_exit(&self.knowledge, level, was_exited, asked);
-        self.is_exited.put(level, true);
-        out.push(&Statement::Exit(depth));
+            .at_end(&self.knowledge, self.is_exited.len(), goes_on);
+        self.knowledge.facts.restore(outside.mark);
+        forget(
+            &mut self.knowledge.facts,
+            since(&self.assigned, outside.assignments),
+        );
+        kept.regain(&mut self.knowledge.facts);
+        true
+    }
+
+    fn is_fresh(&self, level: u32) -> bool
+        ensures { IsTrue result → self.now.fresh ≡ Some level }
+    {
+        matches!(self.fresh, Some(it) if it == level)
+    }
+
+    /// Says whether there is an exit to the innermost block or loop.
+    fn leave_target(&mut self) -> bool
+        requires { 0 < length self.old.is_exited }
+        ensures { self.old ≡ record self.new { is_exited = self.new.is_exited ++ [ result ] } }
+    {
+        self.is_exited.pop().unwrap()
+    }
+
+    #[inline(always)]
+    fn repeat<'b>(&mut self, inner: Body<'b>, out: &mut Writer) -> Next<'b>
+        requires { CanOpen self.old (Syntax.loop (body_of inner)) }
+        ensures {
+            Opens self.old out.old (Syntax.loop (body_of inner)) self.new out.new result
+        }
+    {
+        let targets = targets_in(inner.clone(), self.knowledge.types.len());
+        forget(&mut self.knowledge.facts, since(&targets, 0));
+        self.scratch.last_computed = None;
+
+        let outside = self.open(out);
+        self.is_exited.push(false);
+        Step::Call(inner, Closing::Loop(outside, targets))
+    }
+
+    /// A loop is only left through a block around it, which restores the facts.
+    fn end_loop(&mut self, outside: Outside, targets: &Table<Local>, out: &mut Writer) -> bool
+        requires { 0 < length self.old.is_exited }
+        ensures {
+            (goes_on : _)
+            → Resumes self.old out.old
+                (Closing_variants_.Loop outside targets.now)
+                goes_on self.new out.new
+                (Step.Done result)
+        }
+    {
+        self.leave_target();
+        self.fresh = None;
+        out.close_loop(outside.body);
+        self.knowledge.facts.restore(outside.mark);
+
+        // Code that can't run assigns nothing, but its targets have been forgotten too.
+        self.assigned.truncate(outside.assignments);
+        extend(&mut self.assigned, targets, 0);
         false
     }
 
-    fn leaf(&mut self, leaf: Statement<'_>, out: &mut Writer) -> bool
-        requires ready { IsReady self.old }
-        requires names { NamesOnly (below (room self.old.knowledge)) (statement_of leaf) }
-        requires tame { IsPlain (statement_of leaf) }
-        ensures learns {
-            (terms : _)
-            → Wrote out.old out.new (
-                Steps
-                  (state self.old terms)
-                  (state self.new terms)
-                  result
-                  (statement_of leaf ⨾ skip))
-        }
-        ensures scope { KeepsScope self.old self.new out.old out.new }
-        ensures tame { StaysTame out.old out.new (length self.old.is_exited) }
-        ensures notes { NotesOf self.old self.new (statement_of leaf ⨾ skip) }
-        ensures typed {
-            (count : ℕ)
-            → PropagatorIn count self.old × StatementIn count (statement_of leaf)
-            → PropagatorIn count self.new × StaysTyped out.old out.new count
-        }
+    #[inline(always)]
+    fn branch<'b>(&mut self, statement: &Statement<'b>, out: &mut Writer) -> Next<'b>
+        requires branch { IsBranch (statement_of statement.now) }
+        requires ready { CanOpen self.old (statement_of statement.now) }
+        ensures { Opens self.old out.old (statement_of statement.now) self.new out.new result }
     {
-        let effect = effect_of(&leaf);
-        map_leaf(leaf, &mut self.knowledge, out);
-        let Some(target) = effect.0 else {
-            self.fresh = None;
-            return effect.1;
+        let branch = Branch::of(statement);
+        if let Some(common) = common_arm(&branch, self.spare.tag) {
+            return Step::Tail(common);
+        }
+        let test = self.knowledge.value(branch.test());
+        let Operand::Copy(tested) = test else {
+            return Step::Tail(taken(branch, bits_of(test)));
         };
-        self.record(target, Fact::Unknown);
-        true
+
+        let arms = Arms {
+            test: (tested, branch.is_cond()),
+            left: branch.copy(),
+            original: branch,
+            join: Join {
+                is_reached: false,
+                assigned: Table::new(),
+                only: None,
+            },
+            written: out.no_arms(),
+        };
+        self.next_arm(Box::new(arms), out)
     }
 
-    /// The local has just been assigned.
-    #[inline]
-    fn record(&mut self, local: Local, fact: Fact)
-        requires ready { IsReady self.old }
-        requires names {
-            (local < room self.old.knowledge) × HasNames (room self.old.knowledge) fact
-        }
-        ensures learns {
-            (terms : _) → Records local fact (state self.old terms) (state self.new terms)
-        }
-        ensures ready { StaysReady self.old self.new }
-        ensures assigned { self.new.assigned ≡ self.old.assigned ++ [ local ] }
-        ensures depth { self.new.is_exited ≡ self.old.is_exited }
-        ensures typed {
-            (count : ℕ)
-            → PropagatorIn count self.old
-            → FactIn count fact
-            → PropagatorIn count self.new
-        }
+    #[inline(always)]
+    fn next_arm<'b>(&mut self, mut arms: Box<Arms<'b>>, out: &mut Writer) -> Next<'b>
+        requires { CanGoOn self.old out.old arms }
+        ensures { AfterArms self.old out.old arms self.new out.new result }
     {
-        self.assigned.push(local);
-        self.knowledge.facts.push(local, true, fact);
-    }
-}
+        let Some(arm) = arms.left.next_arm() else {
+            return Step::Done(self.end_branch(&mut arms, out));
+        };
 
-impl Join {
-    fn add(&mut self, is_reached: bool, value: Option<Operand>, assigned: &Table<Local>, start: u32)
-        ensures {
-            self.new ≡ cond is_reached
-              (record {
-                is_reached = true;
-                assigned = self.old.assigned ++ drop start assigned.now;
-                only = cond self.old.is_reached None value;
-              })
-              self.old
-        }
+        let outside = self.open(out);
+        let value = assume_key(&mut self.knowledge, arms.test, arm.keys);
+        Step::Call(arm.body, Closing::Arm(outside, value, arms))
+    }
+
+    fn end_arm(
+        &mut self,
+        outside: Outside,
+        value: Option<Operand>,
+        arms: &mut Arms<'_>,
+        goes_on: bool,
+        out: &mut Writer,
+    )
+        ensures { AddsTo self.old out.old outside value arms.old goes_on self.new out.new arms.new }
     {
-        if is_reached {
-            self.only = if self.is_reached { None } else { value };
-            self.is_reached = true;
-            extend(&mut self.assigned, assigned, start);
-        }
+        arms.join
+            .add(goes_on, value, &self.assigned, outside.assignments);
+        self.knowledge.facts.restore(outside.mark);
+        out.close_arm(outside.body, &mut arms.written);
     }
-}
 
-/// Gives the value that it has assumed.
-fn assume_key(
-    knowledge: &mut Knowledge,
-    test: (Local, bool),
-    keys: List<'_, u128>,
-) -> Option<Operand>
-    requires { IsSized knowledge.old × (test.0 < room knowledge.old) }
-    ensures learns { Assumes (seen knowledge.old) (seen knowledge.new) test keys result }
-    ensures sized { IsSized knowledge.new × (room knowledge.new ≡ room knowledge.old) }
-    ensures typed { IfFactsIn knowledge.old.facts λ count. FactsIn count knowledge.new.facts }
-    ensures closed { IfSome result IsClosed }
-    ensures locals { knowledge.new.types ≡ knowledge.old.types }
-{
-    let ty = knowledge.types.item(test.0);
-    let Some(key) = only_key(keys, test.1) else {
-        return None;
-    };
-    if !is_key(key, ty) {
-        return None;
+    fn end_branch(&mut self, arms: &mut Arms<'_>, out: &mut Writer) -> bool
+        requires arms { CanGoOn self.old out.old arms.old }
+        requires last { arms_left arms.old.left ≡ [] }
+        ensures { AfterArms self.old out.old arms.old self.new out.new (Step.Done result) }
+    {
+        let written = std::mem::take(&mut arms.written);
+        out.write_branch(Operand::Copy(arms.test.0), &arms.original, written);
+        recall(&mut self.knowledge.facts, arms.test.0, arms.join.only);
+        forget(&mut self.knowledge.facts, since(&arms.join.assigned, 0));
+        self.fresh = None;
+        arms.join.is_reached
     }
-    let value = Operand::constant(ty, key);
-    knowledge.facts.push(test.0, false, Fact::Value(value));
-    Some(value)
-}
-
-fn recall(facts: &mut Facts, tested: Local, value: Option<Operand>)
-    requires { (tested < facts.old.count) × IfSome value IsClosed }
-    ensures learns { Recalls facts.old.events facts.new.events tested value }
-    ensures count { facts.new.count ≡ facts.old.count }
-    ensures typed { IfFactsIn facts.old λ count. FactsIn count facts.new }
-{
-    if let Some(value) = value {
-        facts.push(tested, false, Fact::Value(value));
-    }
-}
-
-fn only_key(mut keys: List<'_, u128>, is_cond: bool) -> Option<u128>
-    ensures { IfSome result λ key. (bits : ℕ) → Selects is_cond keys bits → key ≡ bits }
-{
-    let Some(key) = keys.next() else {
-        return if is_cond { Some(0) } else { None };
-    };
-    match keys.next() {
-        Some(_) => None,
-        None => Some(key),
-    }
-}
-
-fn is_key(key: u128, ty: Ty) -> bool
-    ensures { IsTrue result → can_branch_on (ty_of ty) ≡ true }
-{
-    let width = match ty {
-        Ty::Bool => 1,
-        Ty::Usize | Ty::Isize => 64,
-        Ty::Int(int) => int.width(),
-        _ => return false,
-    };
-    width <= 64 && key >> width == 0
-}
-
-fn forget(facts: &mut Facts, mut locals: List<'_, Local>)
-    requires { Lists (below facts.old.count) locals }
-    ensures learns { Forgets facts.old.events facts.new.events locals }
-    ensures count { facts.new.count ≡ facts.old.count }
-    ensures typed { IfFactsIn facts.old λ count. FactsIn count facts.new }
-{
-    'locals: while let Some(local) = locals.next() {
-        if !facts.is_unnamed(local) {
-            facts.push(local, true, Fact::Unknown);
-        }
-    }
-}
-
-/// The local that a leaf assigns, and whether control goes on from it.
-fn effect_of(leaf: &Statement<'_>) -> (Option<Local>, bool)
-    requires { IsPlain (statement_of leaf.now) }
-    ensures { HasEffect (statement_of leaf.now) result }
-{
-    match leaf {
-        Statement::Call(target, _, _) => (Some(*target), true),
-        Statement::Vector(target, _) => (Some(*target), true),
-        Statement::Bulk(target, _, _) => (Some(*target), true),
-        Statement::Label(_) => (None, true),
-        Statement::Return(_) | Statement::Abort(_) | Statement::Unreachable => (None, false),
-        _ => unreachable!(),
-    }
-}
-
-/// The level, if no exit has gone there yet.
-fn first_exit(is_exited: &Table<bool>, level: u32) -> Option<u32>
-    requires { level < length is_exited.now }
-    ensures {
-        (it : ℕ) → result ≡ Some it → (it ≡ level) × (get_or is_exited.now level false ≡ false)
-    }
-{
-    if is_exited.item(level) {
-        None
-    } else {
-        Some(level)
-    }
-}
-
-/// The arm that a branch takes on a constant.
-fn taken<'b>(mut branch: Branch<'b>, bits: u128) -> Body<'b>
-    ensures { body_of result ≡ taken_by (arms_left branch) bits }
-{
-    let Some(mut arm) = branch.next_arm() else {
-        return Body::empty();
-    };
-    'arms: while let Some(next) = branch.next_arm() {
-        if has_key(arm.keys.clone(), bits) {
-            return arm.body.clone();
-        }
-        arm = next;
-    }
-    arm.body.clone()
-}
-
-pub fn has_key(mut keys: List<'_, u128>, bits: u128) -> bool
-    ensures { result ≡ is_some (find (eqb bits) keys) }
-{
-    'keys: while let Some(key) = keys.next() {
-        if key == bits {
-            return true;
-        }
-    }
-    false
-}
-
-fn bits_of(constant: Operand) -> u128
-    requires { (local : ℕ) → ¬ (constant ≡ Operand.Copy local) }
-    ensures { (ty : Syntax.Ty) × (operand_of constant ≡ Syntax.constant ty result) }
-{
-    match constant {
-        Operand::Constant(_, bits) => bits as u128,
-        Operand::WideConstant(_, bits) => bits,
-        Operand::Copy(_) => unreachable!(),
-    }
-}
-
-fn is_local(operand: Operand, local: Local) -> bool
-    ensures { IsTrue result → operand_of operand ≡ Syntax.copy local }
-{
-    matches!(operand, Operand::Copy(own) if own == local)
-}
-
-#[derive(Drop)]
-struct Targets {
-    locals: Table<Local>,
-    /// How many locals the function has.
-    count: u32,
-}
-
-impl Visitor for Targets {
-    ghost {
-      from Rattle.mir_optimizer.specs.Propagating.Propagation use
-        targets_carry, targets_need, targets_seen
-    };
-
-    ghost visits = { targets_seen };
-
-    ghost needs = { targets_need };
-
-    ghost carries = { targets_carry };
-
-    fn statement(&mut self, statement: &Statement<'_>) {
-        if let Some(target) = target_of(statement) {
-            self.locals.push(target);
-        }
-    }
-}
-
-fn targets_in(body: Body<'_>, count: u32) -> Table<Local>
-    requires { IsScoped count (body_of body) }
-    ensures names { Lists (below count) result }
-    ensures all { Foresees result (body_of body) }
-    ensures only {
-        (others : Items ℕ) → Foresees others (body_of body) → AreAmong others result
-    }
-{
-    let mut targets = Targets {
-        locals: Table::new(),
-        count,
-    };
-    visit(body, &mut targets);
-    std::mem::replace(&mut targets.locals, Table::new())
 }

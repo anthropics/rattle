@@ -2,71 +2,76 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Known {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Shapes {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ImplContextADropOrder
+from Prim.Native.Nat use ◌-◌
 from Rattle.elaborate.crate.needs {𝓁} use
-    context-known-impl-Known-a-add_closure-invariant_of-self-goal,
-    context-known-impl-Known-a-captures-returns-goal,
-    context-known-impl-Known-a-new-invariant_of-result-goal,
-    context-known-impl-Known-a-take_drafted-invariant_of-self-goal,
-    context-known-impl-Known-a-take_drafted-returns-goal,
-    context-known-impl-Known-a-want-invariant_of-self-goal,
-    context-known-impl-Known-a-wanted-returns-goal, context-known-undrafted-loop-closures-init-goal,
-    context-known-undrafted-loop-closures-preserved-goal
-from Rattle.elaborate.specs.Internal.Typing use shared_terms
-from Rattle.elaborate.specs.Lemmas.Bounds use bound-element, bounds
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+    context-shapes-impl-Context-a-copy_exactly-make_with_levels-copy-requires-goal,
+    context-shapes-impl-Context-a-declared_fields-returns-then-variant-len-clause-typed-goal,
+    context-shapes-impl-Context-a-list_types-returns-clause-typed-goal,
+    context-shapes-impl-Context-a-named_fields-instantiate-requires-goal,
+    context-shapes-impl-Context-a-named_fields-loop-field-preserved-goal,
+    context-shapes-impl-Context-a-split_signature-returns-clause-typed-goal
+from Rattle.elaborate.specs.Internal.Ends use ty_end
+from Rattle.elaborate.specs.Lemmas.Sorting use bound_from_All
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from std.Path use refl
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-pub context-known-impl-Known-a-add_closure-invariant_of-self :
-    context-known-impl-Known-a-add_closure-invariant_of-self-goal
-context-known-impl-Known-a-add_closure-invariant_of-self known = grind bounds
+pub context-shapes-impl-Context-a-copy_exactly-make_with_levels-copy-requires :
+    context-shapes-impl-Context-a-copy_exactly-make_with_levels-copy-requires-goal
+context-shapes-impl-Context-a-copy_exactly-make_with_levels-copy-requires known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub context-known-impl-Known-a-captures-returns : context-known-impl-Known-a-captures-returns-goal
-context-known-impl-Known-a-captures-returns known =
-    bridge.but known.len.result (simp known.len.ensures.value (grind bounds, refl))
+pub context-shapes-impl-Context-a-declared_fields-returns-then-variant-len-clause-typed :
+    context-shapes-impl-Context-a-declared_fields-returns-then-variant-len-clause-typed-goal
+context-shapes-impl-Context-a-declared_fields-returns-then-variant-len-clause-typed known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub context-known-impl-Known-a-new-invariant_of-result :
-    context-known-impl-Known-a-new-invariant_of-result-goal
-context-known-impl-Known-a-new-invariant_of-result known = grind bounds
+pub context-shapes-impl-Context-a-list_types-returns-clause-typed :
+    context-shapes-impl-Context-a-list_types-returns-clause-typed-goal
+context-shapes-impl-Context-a-list_types-returns-clause-typed known =
+    omega (bound_from_All known.args.types.now ty_end known.args.self.now.types.terms grind)
 
-pub context-known-impl-Known-a-take_drafted-invariant_of-self :
-    context-known-impl-Known-a-take_drafted-invariant_of-self-goal
-context-known-impl-Known-a-take_drafted-invariant_of-self known = grind bounds
+pub context-shapes-impl-Context-a-named_fields-instantiate-requires :
+    context-shapes-impl-Context-a-named_fields-instantiate-requires-goal
+context-shapes-impl-Context-a-named_fields-instantiate-requires known =
+    let field-same : known.into_iter.result ≡ known.declared_fields.result.now = grind_qf in
+    let field-loop = known.loop-field.invariant in
+    let field-holds = field-loop.holds in
+    let field-fits = loops.counted_fits field-loop field-same in
+    let field-steps : known.loop-field.field-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let field-test = loops.counted_inside field-loop field-same field-steps in
+    let field-item =
+      loops.counted_item field-loop field-same field-steps known.in-Some.field-0.now in
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub context-known-impl-Known-a-take_drafted-returns :
-    context-known-impl-Known-a-take_drafted-returns-goal
-context-known-impl-Known-a-take_drafted-returns known =
-    bridge.but known.args.self.new (simp known.end-self (grind bounds, refl))
+pub context-shapes-impl-Context-a-named_fields-loop-field-preserved :
+    context-shapes-impl-Context-a-named_fields-loop-field-preserved-goal
+context-shapes-impl-Context-a-named_fields-loop-field-preserved known =
+    let field-same : known.into_iter.result ≡ known.declared_fields.result.now = grind_qf in
+    let field-loop = known.loop-field.invariant in
+    let field-holds = field-loop.holds in
+    let field-fits = loops.counted_fits field-loop field-same in
+    let field-steps : known.loop-field.field-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let field-test = loops.counted_inside field-loop field-same field-steps in
+    let field-item =
+      loops.counted_item field-loop field-same field-steps known.in-Some.field-0.now in
+    loops.counted_step field-loop field-steps (
+      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+        grind (usual, elements)))
 
-pub context-known-impl-Known-a-want-invariant_of-self :
-    context-known-impl-Known-a-want-invariant_of-self-goal
-context-known-impl-Known-a-want-invariant_of-self known = grind bounds
-
-pub context-known-impl-Known-a-wanted-returns : context-known-impl-Known-a-wanted-returns-goal
-context-known-impl-Known-a-wanted-returns known =
-    let (inside, is) = rw known.in_ok-it.is at known.get-it.ensures.value in
-    let held =
-      bound-element known.deref.result.now known.args.position known.in_ok-it.field-0.now
-        (λ x. shared_terms x.0) is in
-    (rw known.clone.ensures.value (grind (usual, rw known.deref.ensures.value at held)),
-      grind (usual, inside))
-
-pub context-known-undrafted-loop-closures-init : context-known-undrafted-loop-closures-init-goal
-context-known-undrafted-loop-closures-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = grind bounds;
-}
-
-pub context-known-undrafted-loop-closures-preserved :
-    context-known-undrafted-loop-closures-preserved-goal
-context-known-undrafted-loop-closures-preserved known =
-    let closures-loop = known.loop-closures.invariant in
-    let closures-holds = closures-loop.holds in
-    let closures-starts = closures-loop.starts in
-    let closures-stays = closures-loop.stays in
-    loops.ranged_at (known.loop-closures.for-counter + 1) (first_of (grind_qf, grind usual))
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, bounds) })
+pub context-shapes-impl-Context-a-split_signature-returns-clause-typed :
+    context-shapes-impl-Context-a-split_signature-returns-clause-typed-goal
+context-shapes-impl-Context-a-split_signature-returns-clause-typed known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))

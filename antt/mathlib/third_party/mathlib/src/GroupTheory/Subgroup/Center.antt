@@ -3,122 +3,142 @@
 -- Authors: Kexing Ying
 -- Modified by Anthropic, 2026-12-13
 --
--- # Centers of subgroups
+-- # Centralizers of subgroups
 
-from mathlib.Algebra.Group.Basic use mul-inv-eq_iff_eq-mul
-from mathlib.Algebra.Group.Center use IsMulCentral-encodes
-use mathlib.Algebra.Group.Center.AddSemigroup
-use mathlib.Algebra.Group.Center.IsMulCentral
-use mathlib.Algebra.Group.Center.Semigroup
-use mathlib.Algebra.Group.Commute.Defs.Commute
-from mathlib.Algebra.Group.Conj use ConjClasses, IsConj
+from mathlib.Algebra.Group.Action.Defs use
+    MulDistribMulAction, MulDistribMulAction-to_mul_action, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Basic use
+    add-eq_of_eq-add-neg, add-neg-eq_iff_eq-add, eq-add-neg_of_add-eq, eq-mul-inv_iff_mul-eq,
+    eq-mul-inv_of_mul-eq, mul-eq_of_eq-mul-inv, mul-inv-eq_iff_eq-mul
+from mathlib.Algebra.Group.Commutator use add_commutator_element, commutator_element
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
-    AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_group, Group, Group-to_division_monoid,
-    add-neg_cancel_right, mul-inv_cancel_right
+    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_cancel_monoid,
+    Group-to_division_monoid, add-neg_cancel, add-neg_cancel_left, add-neg_cancel_right,
+    inv-mul_cancel_left, inv-mul_cancel_right, mul-inv_cancel, mul-inv_cancel_left,
+    mul-inv_cancel_right, neg-add_cancel_right
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, InvOneClass-to_inv, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass, MulEquivClass, ◌≃*◌, ◌≃+◌
+    DivInvMonoid-to_monoid, InvOneClass-to_inv, InvOneClass-to_one, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubtractionMonoid-to_involutive_neg, inv-inv,
+    inv-one, mul-inv_rev, neg-neg
+from mathlib.Algebra.Group.End use MulAut, MulAut-group
 use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass, AddMonoidHomClass-to_add_hom_class, MonoidHomClass,
-    MonoidHomClass-to_mul_hom_class, map-add, map-mul
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+    AddMonoidHomClass-to_add_hom_class, MonoidHomClass-to_mul_hom_class, map-add, map-mul, ◌→*◌,
+    ◌→+◌
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add, AddZero-to_add, CommMonoid-to_comm_semigroup, Monoid, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul
-from mathlib.Algebra.Group.Opposite use AddOpposite-add_group, MulOpposite-group
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_group, Pi-group
-from mathlib.Algebra.Group.Prod use Prod-add_group, Prod-group
+    AddCancelMonoid-to_add_left_cancel_monoid, AddZero-to_add, CancelMonoid-to_left_cancel_monoid,
+    LeftCancelMonoid-to_left_cancel_semigroup, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MulOne-to_mul, MulOne-to_one, add-zero, mul-one, one-mul, zero-add
 from mathlib.Algebra.Group.Semigroup use
-    CommSemigroup-to_comm_magma, Commuteᵖ, IsAddCommutative, IsMulCommutative, SemiconjByᵖ,
-    add_comm, mul_comm
-use mathlib.Algebra.Group.Semigroup.IsAddCommutative
-use mathlib.Algebra.Group.Semigroup.IsMulCommutative
+    AddCommuteᵖ, AddSemiconjByᵖ, AddSemigroup-to_add, Commuteᵖ, IsAddCommutative, IsMulCommutative,
+    LeftCancelSemigroup-to_is_left_cancel_mul, SemiconjByᵖ, Semigroup-to_mul, add_assoc, add_comm',
+    add_right_inj, mul_assoc, mul_comm', mul_right_inj
 from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup, AddSubgroup-add, AddSubgroup-coded, AddSubgroup-partial_order,
-    AddSubgroup-set_like, AddSubgroup-set_like-coe, AddSubgroup-set_like-sort, Subgroup,
-    Subgroup-coded, Subgroup-mul, Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe,
-    Subgroup-set_like-sort
-from mathlib.Algebra.Group.Subgroup.Lattice use AddSubgroup-has_top, Subgroup-has_top
+    AddSubgroup, AddSubgroup-add, AddSubgroup-add_subgroup_class, AddSubgroup-coded,
+    AddSubgroup-partial_order, AddSubgroup-set_like, AddSubgroup-set_like-coe,
+    AddSubgroup-set_like-sort, AddSubgroup-to_add_group, AddSubgroupClass-to_add_submonoid_class,
+    Subgroup, Subgroup-coded, Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe,
+    Subgroup-set_like-sort, Subgroup-subgroup_class, Subgroup-to_group,
+    SubgroupClass-to_submonoid_class
+use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
+from mathlib.Algebra.Group.Subgroup.Lattice use
+    AddSubgroup-complete_lattice, AddSubgroup-has_top, AddSubgroup-inf_set,
+    Subgroup-complete_lattice, Subgroup-has_top, Subgroup-inf_set
+from mathlib.Algebra.Group.Submonoid.Defs use
+    AddSubmonoidClass-to_add_mem_class, SubmonoidClass-to_mul_mem_class
 from mathlib.Algebra.Group.Subsemigroup.Defs use
-    AddSubsemigroup-set_like-sort, Subsemigroup-set_like-sort
-use mathlib.Algebra.Group.Units.Basic.Units
-from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite-coded, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.AddOpposite
-use mathlib.Algebra.Opposites.MulOpposite
+    AddMemClass, AddMemClass-to_add_semigroup, MulMemClass, MulMemClass-to_semigroup
+from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Quotient
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
+from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership, ⟦◌⟧ˢ⟨◌⟩
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use Decidable
-from mathlib.Core.PropLemmas use decidable_of_iff'
-from mathlib.Data.Set.Defs use Set, Set-has_membership
-from mathlib.Data.Set.Operations use BijOn, BijOnᵖ, InjOnᵖ, MapsToᵖ, Set-has_compl, SurjOnᵖ
-from mathlib.Instances.Parts.Algebra use basics, fields, monoid_homs, orders
-from mathlib.Order.Defs.PartialOrder use le_rfl
-from mathlib.Order.Notation use ⊤, ◌ᶜ
+from mathlib.Core.Prelude use ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Core.PropLemmas use forall_eq
+from mathlib.Core.SimpLemmas use implies_congr
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, ◌''◌, ｛◌｝ˢ
+use mathlib.GroupTheory.Subgroup as Up
+from mathlib.Instances.Parts.Algebra use actions, basics, fields, monoid_homs, orders
+from mathlib.Order.CompleteBooleanAlgebra use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice
+from mathlib.Order.CompleteLattice.Basic use i_inf-subtype'', le-i_inf₂
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_rfl, le_rflᵖ
+from mathlib.Order.Notation use ⊤
+from mathlib.Order.SetNotation use ⨅∈, ⨅◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, enc, eq_comm, eqv, iff_by, in_all, in_all₅, in_and, in_eq, in_ex, in_iff,
-    in_refl, law, obtain, out_eq, refl, subst, sym, ∀ᵖ, -◌, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, H, Subtype, ap, dec, enc, eq_comm, eqv, in_all₃, in_all₄, in_all₅, in_eq, in_iff, law,
+    obtain, of_true, out_eq, out_iff, refl, sym, ∀ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 use std.Logic.Iff
 
 pub mod AddSubgroup where
   pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use Characteristic
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use eq-top_iff'
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use pi, prod
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use
+      Normal, add, ext, mem-Set-normalizer_iff, mem-Set-normalizer_iff''
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use
+      closure, closure-le, coe-top, mem-i_inf, subset-closure
+  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use add_subgroup_of, map, mem-map
   unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use normalizer
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use comap, map
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use comap
+  unfoldable pub from mathlib.GroupTheory.Subgroup.Center.AddSubgroup use center
 
   pub mod Characteristic where
-    pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup.Characteristic use iff_comap-le
+    pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup.Characteristic use
+        iff_comap-le, iff_le-comap
 
   pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup.Normal use mk
+    pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup.Normal use add_subgroup_of_iff
+    pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup.Normal use conj-mem, mk
 
 mod AddSubmonoid where
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use pi, prod
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.AddSubmonoid use
-      center, center_congr, center_to_add_opposite
+  pub from mathlib.GroupTheory.Submonoid.Centralizer.AddSubmonoid use centralizer-le
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.AddSubmonoid use center
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Centralizer.AddSubmonoid use centralizer
 
-mod AddSubsemigroup where
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup use
-      center_congr, center_to_add_opposite
-  unfoldable pub from mathlib.GroupTheory.Subsemigroup.Center.AddSubsemigroup use center
+mod IsAddCommutative where
+  pub from mathlib.Algebra.Group.Semigroup.IsAddCommutative use mk
+  pub from mathlib.Algebra.Group.Subsemigroup.Defs.IsAddCommutative use of_SetLike-add_comm
 
-pub mod ConjClasses where
-  pub from mathlib.Algebra.Group.Conj.ConjClasses use
-      carrier, mem-carrier-mk, mem-carrier_iff_mk-eq, mk-eq-mk_iff_IsConj
-  pub from mathlib.Algebra.Group.Subgroup.Basic.ConjClasses use mem-noncenterᵖ, noncenter
-  unfoldable pub from mathlib.Algebra.Group.Conj.ConjClasses use mk
+mod IsMulCommutative where
+  pub from mathlib.Algebra.Group.Semigroup.IsMulCommutative use mk
+  pub from mathlib.Algebra.Group.Subsemigroup.Defs.IsMulCommutative use of_SetLike-mul_comm
 
-pub mod IsConj where
-  pub from mathlib.Algebra.Group.Conj.IsConj use comm, iff, symm, «unfold»
+mod MulAction where
+  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm
+  unfoldable pub from mathlib.Algebra.Group.Action.End.MulAction use to_perm_hom
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind
+mod MulDistribMulAction where
+  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulDistribMulAction use to_monoid_hom
+  unfoldable pub from mathlib.Algebra.Group.Action.End.MulDistribMulAction use
+      to_mul_aut, to_mul_equiv
 
 mod Set where
   pub from mathlib.Algebra.Group.Center.Set use
-      add_center-pi, add_center-prod, center-pi, center-prod, image-add_center-eq,
-      image-add_center-subset, image-center-eq, image-center-subset, inv-mem-center,
-      neg-mem-add_center, preimage-add_center-subset, preimage-center-subset
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingletonᵖ, not-Nontrivial_iffᵖ
-  unfoldable pub from mathlib.Algebra.Group.Center.Set use add_center, center
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, univ, wrap
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
+      add_center-subset-add_centralizer, add_centralizer-add_centralizer_comm_of_comm,
+      add_centralizer-eq-top_iff_subset, add_centralizer-univ, center-subset-centralizer,
+      centralizer-centralizer_comm_of_comm, centralizer-eq-top_iff_subset, centralizer-univ,
+      inv-mem-centralizer, neg-mem-add_centralizer, subset-add_centralizer-add_centralizer,
+      subset-centralizer-centralizer
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  unfoldable pub from mathlib.Algebra.Group.Center.Set use
+      add_center, add_centralizer, center, centralizer
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, univ
+  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use fold, «unfold»
+mod SetLike where
+  pub from mathlib.Algebra.Group.Subsemigroup.Defs.SetLike use add_comm, mul_comm
+  pub from mathlib.Basic.SetLike.Basic.SetLike use ext', ext'_iff
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
 
 mod Std where
   pub mod Commutative where
@@ -126,473 +146,565 @@ mod Std where
 
 pub mod Subgroup where
   pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use Characteristic
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use eq-top_iff'
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use pi, prod
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use
+      Normal, coe-inv, coe-mul, coe-one, ext, ext_iff, mem-Set-normalizer_iff,
+      mem-Set-normalizer_iff''
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use
+      closure, closure-le, coe-top, mem-i_inf, subset-closure
+  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use
+      map, mem-map, mem-subgroup_of, subgroup_of
   unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use normalizer
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap, map
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap
+  unfoldable pub from mathlib.GroupTheory.Subgroup.Center.Subgroup use center
 
   pub mod Characteristic where
-    pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup.Characteristic use iff_comap-le
+    pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup.Characteristic use
+        iff_comap-le, iff_le-comap
 
   pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use mk
+    pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup.Normal use subgroup_of_iff
+    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use conj-mem, mk
 
 mod Submonoid where
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use pi, prod
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use
-      center, center_congr, center_to_mul_opposite
-
-mod Subsemigroup where
-  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Subsemigroup use
-      center_congr, center_to_mul_opposite
-  unfoldable pub from mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup use center
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use center
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Centralizer.Submonoid use centralizer
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use property
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
 pub mod Subgroup where
-  -- The center of a group `G` is the set of elements that commute with everything in `G`
-  unfoldable pub center {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Subgroup G
-  center G = record {
-    to_submonoid = Submonoid.center G;
-    inv_mem'' = unfold Submonoid.center in λ _. Set.inv-mem-center;
+  -- The `centralizer` of `s` is the subgroup of `g : G` commuting with every `h : s`.
+  unfoldable pub centralizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set G) → Subgroup G
+  centralizer s = record {
+    to_submonoid = Submonoid.centralizer s;
+    inv_mem'' = unfold Submonoid.centralizer in λ _. Set.inv-mem-centralizer;
   }
 
 pub mod AddSubgroup where
-  -- The center of an additive group `G` is the set of elements that commute with
-  -- everything in `G`
-  unfoldable pub center {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → AddSubgroup G
-  center G = record {
-    to_add_submonoid = AddSubmonoid.center G;
-    neg_mem'' = unfold AddSubmonoid.center in λ _. Set.neg-mem-add_center;
+  -- The `centralizer` of `s` is the additive subgroup of `g : G` commuting with every
+  -- `h : s`.
+  unfoldable pub centralizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (s : Set G) → AddSubgroup G
+  centralizer s = record {
+    to_add_submonoid = AddSubmonoid.centralizer s;
+    neg_mem'' = unfold AddSubmonoid.centralizer in λ _. Set.neg-mem-add_centralizer;
   }
 
 pub mod Subgroup where
-  pub coe-center {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → ⟦ center G ⟧ ≡ Set.center G
-  unfolding Set.center SetLike.coe center Submonoid.center
-  coe-center G = refl
+  pub mem-centralizer_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {g : G} {s : Set G}
+      → g ∈ centralizer s ↔ ((h : G) → h ∈ s → h * g ≡ g * h)
+  unfolding Set.Unwrapᵖ Set.centralizer SetLike.coe centralizer Submonoid.centralizer ∀ᵖ ◌∈ᵖ◌
+  mem-centralizer_iff = (dec, enc)
 
 pub mod AddSubgroup where
-  pub coe-center {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → ⟦ center G ⟧ ≡ Set.add_center G
-  unfolding center AddSubmonoid.center Set.add_center SetLike.coe
-  coe-center G = refl
+  pub mem-centralizer_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {g : G} {s : Set G}
+      → g ∈ centralizer s ↔ ((h : G) → h ∈ s → h + g ≡ g + h)
+  unfolding centralizer AddSubmonoid.centralizer Set.Unwrapᵖ Set.add_centralizer SetLike.coe ∀ᵖ ◌∈ᵖ◌
+  mem-centralizer_iff = (dec, enc)
 
 pub mod Subgroup where
-  pub center-to_submonoid {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → (center G).to_submonoid ≡ Submonoid.center G
-  unfolding center Submonoid.center
-  center-to_submonoid G = refl
+  pub mem-centralizer_iff_commutator-eq-one {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {g : G} {s : Set G}
+      → g ∈ centralizer s ↔ ((h : G) → h ∈ s → ⁅ h ， g ⁆ ≡ 𝟙)
+  mem-centralizer_iff_commutator-eq-one {g} =
+      let e = mem-centralizer_iff in
+      (λ m h hs. mul-inv-eq_iff_eq-mul.1 (mul-inv-eq_iff_eq-mul.1 (e.0 m h hs) ∙ sym (one-mul g)),
+        λ k. e.1 λ h hs. mul-inv-eq_iff_eq-mul.0 (mul-inv-eq_iff_eq-mul.0 (k h hs) ∙ one-mul g))
 
 pub mod AddSubgroup where
-  pub center-to_add_submonoid {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
-      → (center G).to_add_submonoid ≡ AddSubmonoid.center G
-  unfolding center AddSubmonoid.center
-  center-to_add_submonoid G = refl
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {g : G} {s : Set G} where
+    pub mem-centralizer_iff_add_commutator-eq-zero :
+        g ∈ centralizer s ↔ ((h : G) → h ∈ s → ⁅ h ， g ⁆ ≡ 𝟘)
+    mem-centralizer_iff_add_commutator-eq-zero =
+        let e = mem-centralizer_iff in
+        (λ m h hs.
+            add-neg-eq_iff_eq-add.1 (add-neg-eq_iff_eq-add.1 (e.0 m h hs) ∙ sym (zero-add g)),
+          λ k. e.1 λ h hs. add-neg-eq_iff_eq-add.0 (add-neg-eq_iff_eq-add.0 (k h hs) ∙ zero-add g))
+
+    pub mem-centralizer_iff_add_commutator-eq-zero' :
+        g ∈ centralizer s ↔ ((h : G) → h ∈ s → ⁅ g ， h ⁆ ≡ 𝟘)
+    mem-centralizer_iff_add_commutator-eq-zero' =
+        let e = mem-centralizer_iff in
+        (λ m h hs.
+            add-neg-eq_iff_eq-add.1 (add-neg-eq_iff_eq-add.1 (sym (e.0 m h hs)) ∙ sym (zero-add h)),
+          λ k.
+            e.1
+              λ h hs. sym (add-neg-eq_iff_eq-add.0 (add-neg-eq_iff_eq-add.0 (k h hs) ∙ zero-add h)))
 
 pub mod Subgroup where
-  instance pub center-is_mul_commutative {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → IsMulCommutative (↥ (center G))
-  unfolding Commuteᵖ SemiconjByᵖ Set.Unwrapᵖ Set.center SetLike.coe center Submonoid.center ◌∈ᵖ◌
-  center-is_mul_commutative G = IsMulCommutative.mk ⦃mulM = _⦄ (
-      Std.Commutative.mk λ a b. in_eq (Subtype.ext (out_eq (Commute.symm
-          (IsMulCentral.comm (dec (Subtype.property b)) a.0)))))
-
-  -- The center of isomorphic groups are isomorphic.
-  unfoldable pub center_congr {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      (e : G ≃* H)
-      → ↥ (center G) ≃* ↥ (center H)
-  unfolding SetLike.coe center ◌∈ᵖ◌
-  center_congr e = Submonoid.center_congr e
-
-pub from Subgroup use center-is_mul_commutative as Subgroup-center-is_mul_commutative
+  pub mem-centralizer_iff_commutator-eq-one' {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {g : G} {s : Set G}
+      → g ∈ centralizer s ↔ ((h : G) → h ∈ s → ⁅ g ， h ⁆ ≡ 𝟙)
+  mem-centralizer_iff_commutator-eq-one' =
+      let e = mem-centralizer_iff in
+      (λ m h hs.
+          mul-inv-eq_iff_eq-mul.1 (mul-inv-eq_iff_eq-mul.1 (sym (e.0 m h hs)) ∙ sym (one-mul h)),
+        λ k.
+          e.1 λ h hs. sym (mul-inv-eq_iff_eq-mul.0 (mul-inv-eq_iff_eq-mul.0 (k h hs) ∙ one-mul h)))
 
 pub mod AddSubgroup where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄
-      ⦃gH : AddGroup H⦄ (e : G ≃+ H) where
-    -- The center of isomorphic additive groups are isomorphic.
-    unfoldable pub center_congr : ↥ (center G) ≃+ ↥ (center H)
-    unfolding center SetLike.coe ◌∈ᵖ◌
-    center_congr = AddSubmonoid.center_congr e
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    pub mem-centralizer-singleton_iff : {g k : G} → k ∈ centralizer ｛ g ｝ˢ ↔ k + g ≡ g + k
+    mem-centralizer-singleton_iff {g} =
+        (λ m. sym (mem-centralizer_iff.0 m g (Set.mem-singleton_iff.1 refl)),
+          λ e. mem-centralizer_iff.1 λ h hm. rw (Set.mem-singleton_iff.0 hm) (sym e))
 
-    pub center_congr_symm_apply_coe : (s : ↥ (AddSubsemigroup.center H))
-        → (⟦ AddEquiv.symm center_congr ⟧ (s.0,
-            unfold center AddSubmonoid.center AddSubsemigroup.center SetLike.coe ◌∈ᵖ◌ in s.1)).0
-          ≡ ⟦ AddEquiv.symm e ⟧ s.0
-    unfolding AddEquiv.symm center_congr AddSubmonoid.center_congr AddSubsemigroup.center_congr
-        DFunLike.coe
-    center_congr_symm_apply_coe s = refl
+    pub centralizer-univ : centralizer Set.univ ≡ center G
+    unfolding centralizer center AddSubmonoid.center AddSubmonoid.centralizer SetLike.coe
+    centralizer-univ = SetLike.ext' (Set.add_centralizer-univ G)
 
-pub mod Subgroup where
-  pub center_congr_apply_coe {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      (e : G ≃* H) (r : ↥ (Subsemigroup.center G))
-      → (⟦ center_congr e ⟧
-          (r.0, unfold SetLike.coe center Submonoid.center Subsemigroup.center ◌∈ᵖ◌ in r.1)).0
-        ≡ ⟦ e ⟧ r.0
-  unfolding DFunLike.coe center_congr Submonoid.center_congr Subsemigroup.center_congr
-  center_congr_apply_coe e r = refl
-
-pub mod AddSubgroup where
-  pub center_congr_apply_coe {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      (e : G ≃+ H) (r : ↥ (AddSubsemigroup.center G))
-      → (⟦ center_congr e ⟧
-          (r.0, unfold center AddSubmonoid.center AddSubsemigroup.center SetLike.coe ◌∈ᵖ◌ in r.1)).0
-        ≡ ⟦ e ⟧ r.0
-  unfolding center_congr AddSubmonoid.center_congr AddSubsemigroup.center_congr DFunLike.coe
-  center_congr_apply_coe e r = refl
-
-pub mod Subgroup where
-  pub center_congr_symm_apply_coe {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      (e : G ≃* H) (s : ↥ (Subsemigroup.center H))
-      → (⟦ MulEquiv.symm (center_congr e) ⟧
-          (s.0, unfold SetLike.coe center Submonoid.center Subsemigroup.center ◌∈ᵖ◌ in s.1)).0
-        ≡ ⟦ MulEquiv.symm e ⟧ s.0
-  unfolding DFunLike.coe MulEquiv.symm center_congr Submonoid.center_congr Subsemigroup.center_congr
-  center_congr_symm_apply_coe e s = refl
-
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    -- The center of a group is isomorphic to the center of its opposite.
-    unfoldable pub center_to_mul_opposite : ↥ (center G) ≃* ↥ (center (G ᵐᵒᵖ))
-    unfolding SetLike.coe center ◌∈ᵖ◌
-    center_to_mul_opposite = Submonoid.center_to_mul_opposite
-
-    pub center_to_mul_opposite_apply_coe : (r : ↥ (Subsemigroup.center G))
-        → (⟦ center_to_mul_opposite ⟧
-            (r.0, unfold SetLike.coe center Submonoid.center Subsemigroup.center ◌∈ᵖ◌ in r.1)).0
-          ≡ MulOpposite.op r.0
-    unfolding DFunLike.coe center_to_mul_opposite Submonoid.center_to_mul_opposite
-        Subsemigroup.center_to_mul_opposite
-    center_to_mul_opposite_apply_coe r = refl
-
-pub mod AddSubgroup where
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
-    -- The center of an additive group is isomorphic to the center of its opposite.
-    unfoldable pub center_to_add_opposite : ↥ (center G) ≃+ ↥ (center (G ᵃᵒᵖ))
-    unfolding center SetLike.coe ◌∈ᵖ◌
-    center_to_add_opposite = AddSubmonoid.center_to_add_opposite
-
-    pub center_to_add_opposite_apply_coe : (r : ↥ (AddSubsemigroup.center G))
-        → (⟦ center_to_add_opposite ⟧ (r.0,
-            unfold center AddSubmonoid.center AddSubsemigroup.center SetLike.coe ◌∈ᵖ◌ in r.1)).0
-          ≡ AddOpposite.op r.0
-    unfolding center_to_add_opposite AddSubmonoid.center_to_add_opposite
-        AddSubsemigroup.center_to_add_opposite DFunLike.coe
-    center_to_add_opposite_apply_coe r = refl
-
-    pub center_to_add_opposite_symm_apply_coe : (r : ↥ (AddSubsemigroup.center (G ᵃᵒᵖ)))
-        → (⟦ AddEquiv.symm center_to_add_opposite ⟧ (r.0,
-            unfold center AddSubmonoid.center AddSubsemigroup.center SetLike.coe ◌∈ᵖ◌ in r.1)).0
-          ≡ AddOpposite.unop r.0
-    unfolding AddEquiv.symm center_to_add_opposite AddSubmonoid.center_to_add_opposite
-        AddSubsemigroup.center_to_add_opposite DFunLike.coe
-    center_to_add_opposite_symm_apply_coe r = refl
-
-pub mod Subgroup where
-  pub center_to_mul_opposite_symm_apply_coe {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (r : ↥ (Subsemigroup.center (G ᵐᵒᵖ)))
-      → (⟦ MulEquiv.symm (center_to_mul_opposite G) ⟧
-          (r.0, unfold SetLike.coe center Submonoid.center Subsemigroup.center ◌∈ᵖ◌ in r.1)).0
-        ≡ MulOpposite.unop r.0
-  unfolding DFunLike.coe MulEquiv.symm center_to_mul_opposite Submonoid.center_to_mul_opposite
-      Subsemigroup.center_to_mul_opposite
-  center_to_mul_opposite_symm_apply_coe G r = refl
-
-pub mod AddSubgroup where
-  pub mem-center_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {z : G}
-      → z ∈ center G ↔ ((g : G) → g + z ≡ z + g)
-  unfolding center AddSubmonoid.center SetLike.coe ◌∈ᵖ◌
-  mem-center_iff = AddSemigroup.mem-center_iff
+    pub le-centralizer_iff : {H K : AddSubgroup G} → H ≤ centralizer ⟦ K ⟧ ↔ K ≤ centralizer ⟦ H ⟧
+    unfolding centralizer AddSubmonoid.centralizer Set Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    le-centralizer_iff = (λ h. in_all₄ λ x hx x' hy. in_eq (sym (dec (h ⬝ x' ⬝ hy ⬝ x ⬝ hx))),
+        λ h. in_all₄ λ x hx x' hy. in_eq (sym (dec (h ⬝ x' ⬝ hy ⬝ x ⬝ hx))))
 
 pub mod Subgroup where
   mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    pub mem-center_iff : {z : G} → z ∈ center G ↔ ((g : G) → g * z ≡ z * g)
-    unfolding SetLike.coe center Submonoid.center ◌∈ᵖ◌
-    mem-center_iff = Semigroup.mem-center_iff
+    pub mem-centralizer-singleton_iff : {g k : G} → k ∈ centralizer ｛ g ｝ˢ ↔ k * g ≡ g * k
+    mem-centralizer-singleton_iff =
+        grind (Set.mem-singleton_iff, forall_eq, mem-centralizer_iff, implies_congr, eq_comm)
 
-    instance abbrev pub decidable_mem_center :
-        (z : G) ⦃dGz : Decidable (∀ᵖ λ (g : G). g * z ≡ᵖ z * g)⦄ → Decidable (z ∈ᵖ center G)
-    decidable_mem_center z =
-        decidable_of_iff' (∀ᵖ λ (g : G). g * z ≡ᵖ z * g) (iff_by (eqv (mem-center_iff {z = z})))
+    pub centralizer-univ : centralizer Set.univ ≡ center G
+    unfolding SetLike.coe centralizer center Submonoid.center Submonoid.centralizer
+    centralizer-univ = SetLike.ext' (Set.centralizer-univ G)
 
-pub from Subgroup use decidable_mem_center as Subgroup-decidable_mem_center
+    pub le-centralizer_iff : {H K : Subgroup G} → H ≤ centralizer ⟦ K ⟧ ↔ K ≤ centralizer ⟦ H ⟧
+    unfolding Set Set.centralizer SetLike.coe centralizer Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+    le-centralizer_iff = (λ h. in_all₄ λ x hx x' hy. in_eq (sym (dec (h ⬝ x' ⬝ hy ⬝ x ⬝ hx))),
+        λ h. in_all₄ λ x hx x' hy. in_eq (sym (dec (h ⬝ x' ⬝ hy ⬝ x ⬝ hx))))
 
-pub mod AddSubgroup where
-  pub map-center-le-center {ℓ κ μ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F G H⦄ ⦃amhF : AddMonoidHomClass F G H⦄ {f : F}
-      (hf : Surjective ⟦ f ⟧⟨ flF ⟩)
-      → map (AddMonoidHom.of_class f) (center G) ≤ center H
-  unfolding center map AddSubmonoid.center DFunLike.coe Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  map-center-le-center {F} hf = Set.image-add_center-subset {F = F} hf
-
-pub mod Subgroup where
-  pub map-center-le-center {ℓ κ μ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F G H⦄ ⦃mhF : MonoidHomClass F G H⦄ {f : F}
-      (hf : Surjective ⟦ f ⟧⟨ flF ⟩)
-      → map (MonoidHom.of_class f) (center G) ≤ center H
-  unfolding DFunLike.coe Set.Subsetᵖ SetLike.coe center map Submonoid.center ◌∈ᵖ◌ ◌≤ᵖ◌
-  map-center-le-center {F} hf = Set.image-center-subset {F = F} hf
+    pub center-le-centralizer : (s : Set G) → center G ≤ centralizer s
+    unfolding Set.Subsetᵖ Set.center Set.centralizer SetLike.coe centralizer center Submonoid.center
+        Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+    center-le-centralizer s = in_all₂ λ x hx. Set.center-subset-centralizer s ⬝ x ⬝ hx
 
 pub mod AddSubgroup where
-  pub comap-center-le-center {ℓ κ μ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F G H⦄ ⦃amhF : AddMonoidHomClass F G H⦄ {f : F}
-      (hf : Injective ⟦ f ⟧⟨ flF ⟩)
-      → comap (AddMonoidHom.of_class f) (center H) ≤ center G
-  unfolding center comap AddSubmonoid.center DFunLike.coe Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  comap-center-le-center {F} hf = Set.preimage-add_center-subset {F = F} hf
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    pub center-le-centralizer : (s : Set G) → center G ≤ centralizer s
+    unfolding centralizer center AddSubmonoid.center AddSubmonoid.centralizer Set.Subsetᵖ
+        Set.add_center Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    center-le-centralizer s = in_all₂ λ x hx. Set.add_center-subset-add_centralizer s ⬝ x ⬝ hx
+
+    pub centralizer-le : {s t : Set G} (h : s ⊆ t) → centralizer t ≤ centralizer s
+    unfolding centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    centralizer-le h = AddSubmonoid.centralizer-le h
 
 pub mod Subgroup where
-  pub comap-center-le-center {ℓ κ μ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F G H⦄ ⦃mhF : MonoidHomClass F G H⦄ {f : F}
-      (hf : Injective ⟦ f ⟧⟨ flF ⟩)
-      → comap (MonoidHom.of_class f) (center H) ≤ center G
-  unfolding DFunLike.coe Set.Subsetᵖ SetLike.coe center comap Submonoid.center ◌∈ᵖ◌ ◌≤ᵖ◌
-  comap-center-le-center {F} hf = Set.preimage-center-subset {F = F} hf
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {s : Set G} where
+    pub centralizer-le : {t : Set G} (h : s ⊆ t) → centralizer t ≤ centralizer s
+    centralizer-le h =
+        (IsConcreteLe.le_iff ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (Subgroup G)⦄).1
+          λ x hx.
+            mem-centralizer_iff.1 λ y hy. mem-centralizer_iff.0 hx y (Set.mem_of_subset_of_mem h hy)
+
+    pub centralizer-eq-top_iff_subset : centralizer s ≡ ⊤ ↔ s ⊆ ⟦ center G ⟧
+    unfolding Set Set.center Set.univ SetLike.coe centralizer center Submonoid.center
+        Submonoid.centralizer
+    centralizer-eq-top_iff_subset = Iff.trans SetLike.ext'_iff Set.centralizer-eq-top_iff_subset
 
 pub mod AddSubgroup where
-  pub map-center-eq {ℓ κ μ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃elF : EquivLike F G H⦄ ⦃aeF : AddEquivClass F G H⦄ (f : F)
-      → map (AddMonoidHom.of_class f) (center G) ≡ center H
-  unfolding center map AddSubmonoid.center DFunLike.coe Injectiveᵖ SetLike.coe
-  map-center-eq {H} f =
-      out_eq (SetLike.coe-Injective {B = H} ⬝ _ ⬝ _ ⬝ in_eq (Set.image-add_center-eq f))
+  pub centralizer-eq-top_iff_subset {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {s : Set G}
+      → centralizer s ≡ ⊤ ↔ s ⊆ ⟦ center G ⟧
+  unfolding centralizer center AddSubmonoid.center AddSubmonoid.centralizer Set Set.add_center
+      Set.univ SetLike.coe
+  centralizer-eq-top_iff_subset = Iff.trans SetLike.ext'_iff Set.add_centralizer-eq-top_iff_subset
 
 pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub map-center-eq {κ μ} :
-        {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃elF : EquivLike F G H⦄ ⦃meF : MulEquivClass F G H⦄ (f : F)
-        → map (MonoidHom.of_class f) (center G) ≡ center H
-    unfolding DFunLike.coe Injectiveᵖ SetLike.coe center map Submonoid.center
-    map-center-eq {H} f =
-        out_eq (SetLike.coe-Injective {B = H} ⬝ _ ⬝ _ ⬝ in_eq (Set.image-center-eq f))
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    centralizer-eq-top_iff_subsetᵖ : {s : Set G} → centralizer s ≡ᵖ ⊤ ≡ s ⊆ᵖ ⟦ center G ⟧
+    centralizer-eq-top_iff_subsetᵖ {s} = eqv (centralizer-eq-top_iff_subset {s = s})
 
-    instance pub center_characteristic : ⦃gG : Group G⦄ → Characteristic (center G)
-    unfolding DFunLike.coe MulEquiv.to_monoid_hom Set SetLike.coe comap ◌∈ᵖ◌ ◌≤ᵖ◌
-    center_characteristic = Characteristic.iff_comap-le.1 λ ϕ.
-        let f : (g : G) → g ∈ comap (MulEquiv.to_monoid_hom ϕ) (center G) → g ∈ center G = λ g hg.
-          mem-center_iff.1 λ h.
-            (Injective.eq_iff (MulEquiv.injective ϕ)).0
-              let m : ⟦ ϕ ⟧ g ∈ center G = hg in
-                map-mul ϕ h g ∙ mem-center_iff.0 m (⟦ ϕ ⟧ h) ∙ sym (map-mul ϕ g h) in
-        enc f
-
-pub from Subgroup use center_characteristic as Subgroup-center_characteristic
+    pub centralizer-center : centralizer ⟦ center G ⟧ ≡ ⊤
+    centralizer-center = of_true (simp (centralizer-eq-top_iff_subsetᵖ, le_rflᵖ))
 
 pub mod AddSubgroup where
-  instance pub center_characteristic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Characteristic (center G)
-  unfolding AddEquiv.to_add_monoid_hom comap DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  center_characteristic {G} = Characteristic.iff_comap-le.1 λ ϕ.
-      let f : (g : G) → g ∈ comap (AddEquiv.to_add_monoid_hom ϕ) (center G) → g ∈ center G = λ g hg.
-        mem-center_iff.1 λ h.
-          (Injective.eq_iff (AddEquiv.injective ϕ)).0
-            let m : ⟦ ϕ ⟧ g ∈ center G = hg in
-              map-add ϕ h g ∙ mem-center_iff.0 m (⟦ ϕ ⟧ h) ∙ sym (map-add ϕ g h) in
-      enc f
-
-pub from AddSubgroup use center_characteristic as AddSubgroup-center_characteristic
-
-pub mod CommGroup where
-  pub center-eq-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ → Subgroup.center G ≡ ⊤
-  center-eq-top {G} =
-      (Subgroup.eq-top_iff' (Subgroup.center G)).1 λ x. Subgroup.mem-center_iff.1 λ y. mul_comm y x
-
-pub mod AddCommGroup where
-  pub center-eq-top {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ → AddSubgroup.center G ≡ ⊤
-  center-eq-top {G} =
-      (AddSubgroup.eq-top_iff' (AddSubgroup.center G)).1
-        λ x. AddSubgroup.mem-center_iff.1 λ y. add_comm y x
+  pub centralizer-center {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → centralizer ⟦ center G ⟧ ≡ ⊤
+  centralizer-center = centralizer-eq-top_iff_subset.1 le_rfl
 
 pub mod Subgroup where
-  pub center-eq-top_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → center G ≡ ⊤ ↔ IsMulCommutative G
-  center-eq-top_iff = simp (eq_comm, IsMulCommutative.iff, mem-center_iff, eq-top_iff') Iff.rfl
-
-pub mod AddSubgroup where
-  pub center-eq-top_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → center G ≡ ⊤ ↔ IsAddCommutative G
-  center-eq-top_iff = simp (mem-center_iff, eq-top_iff', IsAddCommutative.iff, eq_comm) Iff.rfl
-
-pub mod Subgroup where
-  pub center-eq-top {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃hG : IsMulCommutative G⦄ → center G ≡ ⊤
-  center-eq-top = grind center-eq-top_iff
-
-pub mod AddSubgroup where
-  pub center-eq-top {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃hG : IsAddCommutative G⦄ → center G ≡ ⊤
-  center-eq-top = grind center-eq-top_iff
-
-pub mod Group where
-  -- A group is commutative if the center is the whole group.
-  abbrev pub comm_group_of_center_eq_top {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (h : Subgroup.center G ≐ ⊤) → CommGroup G
-  comm_group_of_center_eq_top {G} ⦃gG⦄ h = record {
-    to_group = gG;
-    mul_comm' =
-        unfold law in
-        λ x y.
-          in_eq
-            (Subgroup.mem-center_iff.0 ((Subgroup.eq-top_iff' (Subgroup.center G)).0 (dec h) y) x);
-  }
-
-pub mod AddGroup where
-  -- An additive group is commutative if the center is the whole group.
-  abbrev pub add_comm_group_of_center_eq_top {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (h : AddSubgroup.center G ≐ ⊤) → AddCommGroup G
-  add_comm_group_of_center_eq_top {G} ⦃gG⦄ h = record {
-    to_add_group = gG;
-    add_comm' =
-        unfold law in
-        λ x y. in_eq (
-          AddSubgroup.mem-center_iff.0
-            ((AddSubgroup.eq-top_iff' (AddSubgroup.center G)).0 (dec h) y) x);
-  }
-
-pub mod Subgroup where
-  pub center-prod {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      → center (G × H) ≡ prod (center G) (center H)
-  unfolding Injectiveᵖ SetLike.coe center prod Submonoid.center Submonoid.prod
-  center-prod {G} {H} = out_eq (SetLike.coe-Injective {B = G × H} ⬝ _ ⬝ _ ⬝ in_eq Set.center-prod)
-
-pub mod AddSubgroup where
-  pub center-sum {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      → center (G × H) ≡ prod (center G) (center H)
-  unfolding center prod AddSubmonoid.center AddSubmonoid.prod Injectiveᵖ SetLike.coe
-  center-sum {G} {H} =
-      out_eq (SetLike.coe-Injective {B = G × H} ⬝ _ ⬝ _ ⬝ in_eq Set.add_center-prod)
-
-pub mod Subgroup where
-  pub center-pi {ℓ κ} :
-      {η : Type ℓ} ⦃cη : Coded η⦄ {G : η → Type κ} ⦃cG : (a : η) → Coded (G a)⦄
-      ⦃gG : (i : η) → Group (G i)⦄
-      → center ((i : η) → G i) ≡ pi Set.univ λ i. center (G i)
-  unfolding Injectiveᵖ Set.center Set.pi Set.univ Set.wrap SetLike.coe center pi Submonoid.center
-      Submonoid.pi
-  center-pi {η} {G} =
-      out_eq (SetLike.coe-Injective {B = (i : η) → G i} ⬝ _ ⬝ _ ⬝ in_eq Set.center-pi)
-
-pub mod AddSubgroup where
-  pub center-pi {ℓ κ} :
-      {η : Type ℓ} ⦃cη : Coded η⦄ {G : η → Type κ} ⦃cG : (a : η) → Coded (G a)⦄
-      ⦃gG : (i : η) → AddGroup (G i)⦄
-      → center ((i : η) → G i) ≡ pi Set.univ λ i. center (G i)
-  unfolding center pi AddSubmonoid.center AddSubmonoid.pi Injectiveᵖ Set.add_center Set.pi Set.univ
-      Set.wrap SetLike.coe
-  center-pi {η} {G} =
-      out_eq (SetLike.coe-Injective {B = (i : η) → G i} ⬝ _ ⬝ _ ⬝ in_eq Set.add_center-pi)
-
-  pub mod Normal where
-    pub of_le-center {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} (hH : H ≤ center G)
-        → Normal H
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    of_le-center {G} {H} hH = mk helper
-      where
-        helper : (n : G) → n ∈ H → (g : G) → g + n + - g ∈ H
-        helper n hn g =
-            let hc : n ∈ center G = hH ⬝ n ⬝ hn in
-            let comm : g + n ≡ n + g = mem-center_iff.0 hc g in
-            rw (comm, add-neg_cancel_right n g) hn
-
-pub mod Subgroup where
-  pub mod Normal where
-    pub of_le-center {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} (hH : H ≤ center G) → Normal H
-    unfolding ◌≤ᵖ◌
-    of_le-center hH = mk λ n hn g.
-        let c : g * n ≡ n * g = mem-center_iff.0 (hH ⬝ n ⬝ hn) g in
-        rw (c, mul-inv_cancel_right n g) hn
-
-pub mod AddSubgroup where
-  instance pub normal_center {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Normal (center G)
-  normal_center = search (Normal.of_le-center, le_rfl)
-
-pub from AddSubgroup use normal_center as AddSubgroup-normal_center
-
-pub mod Subgroup where
-  instance pub normal_center {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Normal (center G)
-  normal_center = search (Normal.of_le-center, le_rfl)
-
-pub from Subgroup use normal_center as Subgroup-normal_center
-
-pub mod AddSubgroup where
-  pub center-le-normalizer {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (s : Set G) → center G ≤ normalizer s
-  unfolding normalizer Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  center-le-normalizer {G} s =
-      let f : (x : G) → x ∈ center G → x ∈ normalizer s = λ x hx.
-        in_all λ n.
-          rw (sym (mem-center_iff.0 hx n), add-neg_cancel_right n x) (in_iff (λ a. a) λ a. a) in
-      enc f
-
-pub mod Subgroup where
-  pub center-le-normalizer {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set G) → center G ≤ normalizer s
-  unfolding Set.Unwrapᵖ SetLike.coe normalizer ◌∈ᵖ◌ ◌≤ᵖ◌
-  center-le-normalizer {G} s =
-      let f : (x : G) → x ∈ center G → x ∈ normalizer s = λ x hx.
-        in_all λ n.
-          rw (sym (mem-center_iff.0 hx n), mul-inv_cancel_right n x) (in_iff (λ a. a) λ a. a) in
-      enc f
-
-pub mod IsConj where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub eq_of_left_mem-center : {g h : M} (H : IsConj g h) (Hg : g ∈ Set.center M) → g ≡ h
-    unfolding Commuteᵖ SemiconjByᵖ Set.Unwrapᵖ Set.center ◌∈ᵖ◌
-    eq_of_left_mem-center H Hg =
-        obtain (IsConj.unfold H) λ u' hu.
-          (Units.mul_left_inj u').0 (out_eq (IsMulCentral.comm (dec Hg) u'.val) ∙ out_eq hu)
-
-    pub eq_of_right_mem-center : {g h : M} (H : IsConj g h) (Hh : h ∈ Set.center M) → g ≡ h
-    eq_of_right_mem-center H Hh = sym (eq_of_left_mem-center (symm H) Hh)
-
-pub mod ConjClasses where
-  pub mk-BijOn {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → BijOn mk ⟦ Subgroup.center G ⟧ ((noncenter G) ᶜ)
-  unfolding BijOnᵖ mk InjOnᵖ MapsToᵖ Quotient.mk Set Set.Subsetᵖ Set.image SetLike.coe
-      Subgroup.center Submonoid.center SurjOnᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  mk-BijOn G =
-      in_and
-        (in_all₂ λ g hg.
-          let e : (x : G) → x ∈ carrier (mk g) → x ≡ g = λ x hx.
-            IsConj.eq_of_right_mem-center (mk-eq-mk_iff_IsConj.0 (mem-carrier_iff_mk-eq.0 hx))
-              (dec hg) in
-          subst El (sym (K (mk g))) (Set.Subsingleton.fold λ x hx y hy. e x hx ∙ sym (e y hy)))
-        (in_and
-          (in_all₅ λ x hx y _ H.
-            in_eq (IsConj.eq_of_left_mem-center (mk-eq-mk_iff_IsConj.0 (out_eq H)) (dec hx)))
-          (in_all (
-            Quot.ind λ g. in_all λ hg. in_ex g (
-              in_and
-                (Subgroup.mem-center_iff.1 λ h. mul-inv-eq_iff_eq-mul.0 (
-                  Set.Subsingleton.unfold (subst El (K (mk g)) hg) (h * g * h ⁻¹)
-                    (mem-carrier_iff_mk-eq.1 (mk-eq-mk_iff_IsConj.1 (IsConj.comm.1 (IsConj.iff.1
-                        (∣ (h, refl) ∣₁)))))
-                    g mem-carrier-mk))
-                in_refl))))
+  pub map-centralizer-le-centralizer-image {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
+      (s : Set G) (f : G →* G')
+      → map f (centralizer s) ≤ centralizer (⟦ f ⟧ '' s)
+  unfolding ◌≤ᵖ◌
+  map-centralizer-le-centralizer-image {G} {G'} s f = in_all₂ key
     where
-      K : (q : ConjClasses G) → ¬ᵖ (q ∈ᵖ noncenter G) ≡ Set.Subsingletonᵖ (carrier q)
-      K q = ap (λ b. ¬ᵖ b) (mem-noncenterᵖ q) ∙ Set.not-Nontrivial_iffᵖ
+      key : (y : G') → y ∈ map f (centralizer s) → y ∈ centralizer (⟦ f ⟧ '' s)
+      key y hy = obtain (mem-map.0 hy) λ g (hg, e). rw (← e) (
+          mem-centralizer_iff.1 λ h hh. obtain ((Set.mem-image ⟦ f ⟧ s h).0 hh) λ x (hx, e2).
+            rw (← e2, ← map-mul {M = G} {N = G'} {F = G →* G'} f x g,
+                ← map-mul {M = G} {N = G'} {F = G →* G'} f g x, mem-centralizer_iff.0 hg x hx)
+              refl)
+
+pub mod AddSubgroup where
+  pub map-centralizer-le-centralizer-image {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : AddGroup G⦄
+      ⦃gG' : AddGroup G'⦄ (s : Set G) (f : G →+ G')
+      → map f (centralizer s) ≤ centralizer (⟦ f ⟧ '' s)
+  unfolding ◌≤ᵖ◌
+  map-centralizer-le-centralizer-image {G} {G'} s f = in_all₂ key
+    where
+      key : (y : G') → y ∈ map f (centralizer s) → y ∈ centralizer (⟦ f ⟧ '' s)
+      key y hy = obtain (mem-map.0 hy) λ g (hg, e). rw (← e) (
+          mem-centralizer_iff.1 λ h hh. obtain ((Set.mem-image ⟦ f ⟧ s h).0 hh) λ x (hx, e2).
+            rw (← e2, ← map-add {M = G} {N = G'} {F = G →+ G'} f x g,
+                ← map-add {M = G} {N = G'} {F = G →+ G'} f g x, mem-centralizer_iff.0 hg x hx)
+              refl)
+
+pub mod Subgroup where
+  instance pub normal_centralizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃norH : Normal H⦄
+      → Normal (centralizer ⟦ H ⟧)
+  unfolding Set Set.centralizer SetLike.coe centralizer Submonoid.centralizer ◌∈ᵖ◌
+  normal_centralizer {G} ⦃norH⦄ = Normal.mk λ n hn g. in_all₂ λ h hh. in_eq (
+      simp (mul_assoc {G = G}) (
+        simp (mul_assoc {G = G}, mul-inv_cancel_left {G = G}, mul-inv_cancel {G = G},
+            mul-one {M = G}, inv-inv {G = G})
+          at (ap (λ x. g * x * g ⁻¹) (out_eq (hn ⬝ _ ⬝ Normal.conj-mem norH h hh (g ⁻¹))))))
+
+pub from Subgroup use normal_centralizer as Subgroup-normal_centralizer
+
+pub mod AddSubgroup where
+  instance pub normal_centralizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} ⦃norH : Normal H⦄
+      → Normal (centralizer ⟦ H ⟧)
+  unfolding centralizer AddSubmonoid.centralizer Set Set.add_centralizer SetLike.coe ◌∈ᵖ◌
+  normal_centralizer {G} ⦃norH⦄ = Normal.mk λ n hn g. in_all₂ λ h hh. in_eq (
+      simp (add_assoc {G = G}) (
+        simp (add_assoc {G = G}, add-neg_cancel_left {G = G}, add-neg_cancel {G = G},
+            add-zero {M = G}, neg-neg {G = G})
+          at (ap (λ x. g + x + - g) (out_eq (hn ⬝ _ ⬝ Normal.conj-mem norH h hh (- g))))))
+
+pub from AddSubgroup use normal_centralizer as AddSubgroup-normal_centralizer
+
+pub mod Subgroup where
+  instance pub characteristic_centralizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃hH : Characteristic H⦄
+      → Characteristic (centralizer ⟦ H ⟧)
+  unfolding DFunLike.coe MulEquiv.to_monoid_hom Set Set.centralizer SetLike.coe centralizer comap
+      Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+  characteristic_centralizer ⦃hH⦄ = Characteristic.iff_comap-le.1 λ ϕ. in_all₄ λ g hg h hh. in_eq (
+      Injective.unfold (MulEquiv.injective ϕ) _ _ (
+        rw (map-mul ϕ h g, map-mul ϕ g h)
+          (out_eq (hg ⬝ _ ⬝ (Characteristic.iff_le-comap.0 hH ϕ ⬝ h ⬝ hh)))))
+
+pub from Subgroup use characteristic_centralizer as Subgroup-characteristic_centralizer
+
+pub mod AddSubgroup where
+  instance pub characteristic_centralizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} ⦃hH : Characteristic H⦄
+      → Characteristic (centralizer ⟦ H ⟧)
+  unfolding AddEquiv.to_add_monoid_hom centralizer comap AddSubmonoid.centralizer DFunLike.coe Set
+      Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  characteristic_centralizer ⦃hH⦄ = Characteristic.iff_comap-le.1 λ ϕ. in_all₄ λ g hg h hh. in_eq (
+      Injective.unfold (AddEquiv.injective ϕ) _ _ (
+        rw (map-add ϕ h g, map-add ϕ g h)
+          (out_eq (hg ⬝ _ ⬝ (Characteristic.iff_le-comap.0 hH ϕ ⬝ h ⬝ hh)))))
+
+pub from AddSubgroup use characteristic_centralizer as AddSubgroup-characteristic_centralizer
+
+pub mod Subgroup where
+  pub le-centralizer_iff_IsMulCommutative {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {K : Subgroup G}
+      → K ≤ centralizer ⟦ K ⟧ ↔ IsMulCommutative (↥ K)
+  unfolding Set Set.centralizer SetLike.coe centralizer Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+  le-centralizer_iff_IsMulCommutative =
+      (λ h.
+          IsMulCommutative.mk ⦃mulM = _⦄
+            (Std.Commutative.mk λ x y. in_eq (Subtype.ext (out_eq (h ⬝ y.0 ⬝ y.1 ⬝ x.0 ⬝ x.1)))),
+        λ c.
+          in_all₄
+            λ x hx y hy. in_eq (ap (λ z. z.0) (mul_comm' ⦃mulM = _⦄ ⦃mcM = c⦄ (y, hy) (x, hx))))
+
+pub mod AddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    pub le-centralizer_iff_IsAddCommutative :
+        {K : AddSubgroup G} → K ≤ centralizer ⟦ K ⟧ ↔ IsAddCommutative (↥ K)
+    unfolding centralizer AddSubmonoid.centralizer Set Set.add_centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    le-centralizer_iff_IsAddCommutative {K} =
+        (λ h.
+            IsAddCommutative.mk ⦃addM = add K⦄
+              (Std.Commutative.mk λ x y. in_eq (Subtype.ext (dec (h ⬝ y.0 ⬝ y.1 ⬝ x.0 ⬝ x.1)))),
+          λ x.
+            in_all₄
+              λ x' hx y hy. in_eq (ap (λ s. s.0) (add_comm' ⦃addM = _⦄ ⦃acM = x⦄ (y, hy) (x', hx))))
+
+    pub le-centralizer : (H : AddSubgroup G) ⦃h : IsAddCommutative (↥ H)⦄ → H ≤ centralizer ⟦ H ⟧
+    le-centralizer H ⦃h⦄ = le-centralizer_iff_IsAddCommutative.1 h
+
+pub mod Subgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub le-centralizer : (H : Subgroup G) ⦃h : IsMulCommutative (↥ H)⦄ → H ≤ centralizer ⟦ H ⟧
+    le-centralizer H ⦃h⦄ = le-centralizer_iff_IsMulCommutative.1 h
+
+    pub closure-le-centralizer-centralizer : (s : Set G) → closure s ≤ centralizer ⟦ centralizer s ⟧
+    unfolding SetLike.coe centralizer Submonoid.centralizer
+    closure-le-centralizer-centralizer s =
+        (closure-le (centralizer ⟦ centralizer s ⟧)).1 Set.subset-centralizer-centralizer
+
+pub mod AddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (s : Set G) where
+    pub closure-le-centralizer-centralizer : closure s ≤ centralizer ⟦ centralizer s ⟧
+    unfolding centralizer AddSubmonoid.centralizer SetLike.coe
+    closure-le-centralizer-centralizer =
+        (closure-le (centralizer ⟦ centralizer s ⟧)).1 Set.subset-add_centralizer-add_centralizer
+
+    pub centralizer-closure : centralizer ⟦ closure s ⟧ ≡ centralizer s
+    centralizer-closure =
+        le_antisymm (centralizer-le subset-closure)
+          (le-centralizer_iff.0 closure-le-centralizer-centralizer)
+
+pub mod Subgroup where
+  pub centralizer-closure {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set G)
+      → centralizer ⟦ closure s ⟧ ≡ centralizer s
+  centralizer-closure s =
+      le_antisymm (centralizer-le subset-closure)
+        (le-centralizer_iff.0 (closure-le-centralizer-centralizer s))
+
+pub mod AddSubgroup where
+  pub centralizer-eq-i_inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (s : Set G)
+      → centralizer s ≡ ⨅∈ s λ (g : G). centralizer ｛ g ｝ˢ
+  centralizer-eq-i_inf {G} s =
+      le_antisymm (le-i_inf₂ λ g hg. centralizer-le (Set.singleton-subset_iff.1 hg)) (
+        (IsConcreteLe.le_iff ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (AddSubgroup G)⦄).1
+          λ x hx.
+            mem-centralizer_iff.1
+              λ h hh. sym (mem-centralizer-singleton_iff.0 (mem-i_inf.0 (mem-i_inf.0 hx h) hh)))
+
+pub mod Subgroup where
+  pub centralizer-eq-i_inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set G)
+      → centralizer s ≡ ⨅∈ s λ (g : G). centralizer ｛ g ｝ˢ
+  centralizer-eq-i_inf {G} s =
+      le_antisymm (le-i_inf₂ λ g hg. centralizer-le (Set.singleton-subset_iff.1 hg)) (
+        (IsConcreteLe.le_iff ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (Subgroup G)⦄).1
+          λ x hx.
+            mem-centralizer_iff.1
+              λ h hh. sym (mem-centralizer-singleton_iff.0 (mem-i_inf.0 (mem-i_inf.0 hx h) hh)))
+
+pub mod AddSubgroup where
+  pub center-eq-i_inf {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {s : Set G} (hs : closure s ≡ ⊤)
+      → center G ≡ ⨅∈ s λ (g : G). centralizer ｛ g ｝ˢ
+  center-eq-i_inf {s} hs =
+      rw (← centralizer-univ, ← coe-top, ← hs, centralizer-closure, centralizer-eq-i_inf s)
+
+pub mod Subgroup where
+  pub center-eq-i_inf {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {s : Set G} (hs : closure s ≡ ⊤)
+      → center G ≡ ⨅∈ s λ (g : G). centralizer ｛ g ｝ˢ
+  center-eq-i_inf hs = grind (centralizer-eq-i_inf, centralizer-closure, centralizer-univ, coe-top)
+
+pub mod AddSubgroup where
+  pub center-eq-infi' {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {s : Set G} (hs : closure s ≡ ⊤)
+      → center G ≡ ⨅ λ (g : ↥ s). centralizer ｛ g.0 ｝ˢ
+  center-eq-infi' {s} hs = center-eq-i_inf hs ∙ sym (i_inf-subtype'' s λ g. centralizer ｛ g ｝ˢ)
+
+pub mod Subgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub center-eq-infi' :
+        {s : Set G} (hs : closure s ≡ ⊤) → center G ≡ ⨅ λ (g : ↥ s). centralizer ｛ g.0 ｝ˢ
+    center-eq-infi' {s} hs = center-eq-i_inf hs ∙ sym (i_inf-subtype'' s λ g. centralizer ｛ g ｝ˢ)
+
+    -- If all the elements of a set `s` commute, then `closure s` is a commutative group.
+    pub IsMulCommutative-closure :
+        {k : Set G} (hcomm : Set.Pairwise k Commuteᵖ) → IsMulCommutative (↥ (closure k))
+    unfolding SetLike.coe centralizer Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+    IsMulCommutative-closure {k} hcomm =
+        IsMulCommutative.of_SetLike-mul_comm {S = Subgroup G} λ a ha b hb.
+          Set.centralizer-centralizer_comm_of_comm hcomm a
+            (closure-le-centralizer-centralizer k ⬝ a ⬝ ha) b
+            (closure-le-centralizer-centralizer k ⬝ b ⬝ hb)
+
+pub mod AddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    -- If all the elements of a set `s` commute, then `closure s` is an additive commutative group.
+    pub IsAddCommutative-closure :
+        {k : Set G} (hcomm : Set.Pairwise k AddCommuteᵖ) → IsAddCommutative (↥ (closure k))
+    unfolding centralizer AddSubmonoid.centralizer SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    IsAddCommutative-closure {k} hcomm =
+        IsAddCommutative.of_SetLike-add_comm {S = AddSubgroup G} λ a ha b hb.
+          Set.add_centralizer-add_centralizer_comm_of_comm hcomm a
+            (closure-le-centralizer-centralizer k ⬝ a ⬝ ha) b
+            (closure-le-centralizer-centralizer k ⬝ b ⬝ hb)
+
+    instance pub is_add_commutative_closure {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃slSG : SetLike S G⦄ ⦃amSG : AddMemClass S G⦄ (s : S)
+        ⦃acGs : IsAddCommutative (Subtype λ (x : G). x ∈ᵖ s)⦄
+        → IsAddCommutative (↥ (closure ⟦ s ⟧ˢ⟨ slSG ⟩))
+    unfolding AddCommuteᵖ AddSemiconjByᵖ Set Set.Pairwiseᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    is_add_commutative_closure s =
+        IsAddCommutative-closure (in_all₅ λ _ h₁ _ h₂ _. in_eq (SetLike.add_comm {s = s} h₁ h₂))
+
+pub from AddSubgroup use is_add_commutative_closure as AddSubgroup-is_add_commutative_closure
+
+pub mod Subgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    instance pub is_mul_commutative_closure {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃slSG : SetLike S G⦄ ⦃mmSG : MulMemClass S G⦄ (s : S)
+        ⦃mcGs : IsMulCommutative (Subtype λ (x : G). x ∈ᵖ s)⦄
+        → IsMulCommutative (↥ (closure ⟦ s ⟧ˢ⟨ slSG ⟩))
+    unfolding Commuteᵖ SemiconjByᵖ Set Set.Pairwiseᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    is_mul_commutative_closure s =
+        IsMulCommutative-closure (in_all₅ λ _ h₁ _ h₂ _. in_eq (SetLike.mul_comm {s = s} h₁ h₂))
+
+    pub centralizer-le-normalizer : (s : Set G) → centralizer s ≤ normalizer s
+    unfolding Set Set.centralizer SetLike.coe centralizer normalizer Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+    centralizer-le-normalizer s = in_all₃ λ g hg h.
+        in_iff (λ hh. rw (← out_eq (hg ⬝ h ⬝ hh), mul-inv_cancel_right) hh)
+          λ hh. rw ((mul_right_inj g).0 (rw inv-mul_cancel_right at (out_eq (hg ⬝ _ ⬝ hh)))) hh
+
+pub from Subgroup use is_mul_commutative_closure as Subgroup-is_mul_commutative_closure
+
+pub mod AddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    pub centralizer-le-normalizer : (s : Set G) → centralizer s ≤ normalizer s
+    unfolding centralizer normalizer AddSubmonoid.centralizer Set Set.add_centralizer SetLike.coe
+        ◌∈ᵖ◌ ◌≤ᵖ◌
+    centralizer-le-normalizer s = in_all₃ λ g hg h.
+        in_iff (λ hh. rw (← out_eq (hg ⬝ h ⬝ hh), add-neg_cancel_right) hh)
+          λ hh. rw ((add_right_inj g).0 (rw neg-add_cancel_right at (out_eq (hg ⬝ _ ⬝ hh)))) hh
+
+    instance pub normal_add_subgroup_of_centralizer_normalizer :
+        (s : Set G) → Normal (add_subgroup_of (centralizer s) (normalizer s))
+    normal_add_subgroup_of_centralizer_normalizer s =
+        (Normal.add_subgroup_of_iff (centralizer-le-normalizer s)).1 λ c n hc hn.
+          mem-centralizer_iff.1 λ g hg. simp (add_assoc {G = G}) (
+            simp (add_assoc {G = G}, add-neg_cancel_left {G = G}, add-neg_cancel {G = G},
+                add-zero {M = G})
+              at
+              (ap (λ x. n + x + - n)
+                (mem-centralizer_iff.0 hc (- n + g + n) ((mem-Set-normalizer_iff''.0 hn g).0 hg))))
+
+pub from AddSubgroup use
+    normal_add_subgroup_of_centralizer_normalizer as AddSubgroup-normal_add_subgroup_of_centralizer_normalizer
+
+pub mod Subgroup where
+  instance pub normal_subgroup_of_centralizer_normalizer {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set G)
+      → Normal (subgroup_of (centralizer s) (normalizer s))
+  normal_subgroup_of_centralizer_normalizer {G} s =
+      (Normal.subgroup_of_iff (centralizer-le-normalizer s)).1 λ c n hc hn.
+        mem-centralizer_iff.1 λ g hg. simp (mul_assoc {G = G}) (
+          simp (mul_assoc {G = G}, mul-inv_cancel_left {G = G}, mul-inv_cancel {G = G},
+              mul-one {M = G})
+            at
+            (ap (λ x. n * x * n ⁻¹)
+              (mem-centralizer_iff.0 hc (n ⁻¹ * g * n) ((mem-Set-normalizer_iff''.0 hn g).0 hg))))
+
+pub from Subgroup use
+    normal_subgroup_of_centralizer_normalizer as Subgroup-normal_subgroup_of_centralizer_normalizer
+
+pub mod AddSubgroup where
+  pub normalizer-singleton {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (g : G) → normalizer ｛ g ｝ˢ ≡ centralizer ｛ g ｝ˢ
+  normalizer-singleton g = ext λ h.
+      (λ m. mem-centralizer_iff.1 λ k hk. add-eq_of_eq-add-neg (
+          Set.mem-singleton_iff.0 hk
+          ∙ sym (Set.mem-singleton_iff.0 ((mem-Set-normalizer_iff.0 m k).0 hk))),
+        λ m.
+          let c = mem-centralizer_iff.0 m in
+          mem-Set-normalizer_iff.1 λ n.
+            (λ hn.
+                Set.mem-singleton_iff.1
+                  (sym (eq-add-neg_of_add-eq (c n hn)) ∙ Set.mem-singleton_iff.0 hn),
+              λ hn. Set.mem-singleton_iff.1 (
+                (add_right_inj h).0 (
+                  sym (neg-add_cancel_right (h + n) h)
+                  ∙ ap (◌+ h) (Set.mem-singleton_iff.0 hn)
+                  ∙ c g (Set.mem-singleton_iff.1 refl)))))
+
+pub mod Subgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub normalizer-singleton : (g : G) → normalizer ｛ g ｝ˢ ≡ centralizer ｛ g ｝ˢ
+    normalizer-singleton g = ext λ h.
+        (λ m. mem-centralizer_iff.1 λ k hk. mul-eq_of_eq-mul-inv (
+            Set.mem-singleton_iff.0 hk
+            ∙ sym (Set.mem-singleton_iff.0 ((mem-Set-normalizer_iff.0 m k).0 hk))),
+          λ m.
+            let c = mem-centralizer_iff.0 m in
+            mem-Set-normalizer_iff.1 λ n.
+              (λ hn.
+                  Set.mem-singleton_iff.1
+                    (sym (eq-mul-inv_of_mul-eq (c n hn)) ∙ Set.mem-singleton_iff.0 hn),
+                λ hn. Set.mem-singleton_iff.1 (
+                  (mul_right_inj h).0 (
+                    sym (inv-mul_cancel_right (h * n) h)
+                    ∙ ap (◌* h) (Set.mem-singleton_iff.0 hn)
+                    ∙ c g (Set.mem-singleton_iff.1 refl)))))
+
+    -- The conjugation action of N(H) on `H`.
+    instance abbrev pub mul_distrib_mul_action_normalizer :
+        (H : Subgroup G) → MulDistribMulAction (↥ (normalizer ⟦ H ⟧)) (↥ H)
+    mul_distrib_mul_action_normalizer H = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = record {
+            smul = λ g h. (g.0 * h.0 * (g ⁻¹).0,
+                unfold Set SetLike.coe normalizer ◌∈ᵖ◌ in (out_iff (g.1 ⬝ h.0)).0 h.1);
+          };
+          mul_smul' =
+              unfold law in
+              λ x y b. in_eq (Subtype.ext (
+                  simp (coe-mul {G = G}, coe-inv {G = G}, mul-inv_rev {G = G}, mul_assoc {G = G})));
+        };
+        one_smul' =
+            unfold law in
+            λ g. in_eq (Subtype.ext
+                (simp (coe-one {G = G}, inv-one {G = G}, one-mul {M = G}, mul-one {M = G})));
+      };
+      smul_one' =
+          unfold law in
+          λ r. in_eq (Subtype.ext
+              (simp (coe-one {G = G}, coe-inv {G = G}, mul-one {M = G}, mul-inv_cancel {G = G})));
+      smul_mul' =
+          unfold law in
+          λ r x y. in_eq (Subtype.ext (
+              simp (coe-mul {G = G}, coe-inv {G = G}, mul_assoc {G = G},
+                inv-mul_cancel_left {G = G})));
+    }
+
+    mod _ (H : Subgroup G) where
+      pub smul-coe : (g : ↥ (normalizer ⟦ H ⟧)) (h : ↥ H) → (g • h).0 ≡ g.0 * h.0 * (g ⁻¹).0
+      smul-coe g h = refl
+
+      -- The homomorphism N(H) → Aut(H) with kernel C(H).
+      unfoldable pub normalizer_monoid_hom : ↥ (normalizer ⟦ H ⟧) →* MulAut (↥ H)
+      normalizer_monoid_hom = MulDistribMulAction.to_mul_aut (↥ (normalizer ⟦ H ⟧)) (↥ H)
+
+      pub normalizer_monoid_hom_apply_apply_coe : (x : ↥ (normalizer ⟦ H ⟧)) (a : ↥ H)
+          → (⟦ ⟦ normalizer_monoid_hom ⟧ x ⟧ a).0 ≡ x.0 * a.0 * x.0 ⁻¹
+      unfolding DFunLike.coe MulDistribMulAction.to_monoid_hom MulDistribMulAction.to_mul_aut
+          MulDistribMulAction.to_mul_equiv normalizer_monoid_hom
+      normalizer_monoid_hom_apply_apply_coe x a = refl
+
+      pub normalizer_monoid_hom_apply_symm_apply_coe : (x : ↥ (normalizer ⟦ H ⟧)) (a : ↥ H)
+          → (⟦ MulEquiv.symm (⟦ normalizer_monoid_hom ⟧ x) ⟧ a).0 ≡ x.0 ⁻¹ * a.0 * x.0
+      unfolding DFunLike.coe MulAction.to_perm MulAction.to_perm_hom MulDistribMulAction.to_mul_aut
+          MulDistribMulAction.to_mul_equiv MulEquiv.symm normalizer_monoid_hom
+      normalizer_monoid_hom_apply_symm_apply_coe x a = rw (inv-inv x.0) refl
+
+      pub normalizer_monoid_hom-ker :
+          MonoidHom.ker normalizer_monoid_hom ≡ subgroup_of (centralizer ⟦ H ⟧) (normalizer ⟦ H ⟧)
+      unfolding DFunLike.coe MulEquiv.refl SetLike.coe ◌∈ᵖ◌
+      normalizer_monoid_hom-ker = (ext_iff ⦃gG = _⦄).1 λ x. Iff.trans (MonoidHom.mem-ker ⦃gG = _⦄) (
+          Iff.trans (DFunLike.ext_iff {α = ↥ H} {β = λ _. ↥ H}) (
+            Iff.trans
+              (λ k h hh. eq-mul-inv_iff_mul-eq.0 (sym (
+                    rw Up.Centralizer.Subgroup.normalizer_monoid_hom_apply_apply_coe at
+                      (Subtype.ext_iff.0 (k (h, hh))))),
+                λ k a. Subtype.ext_iff.1 (
+                  rw Up.Centralizer.Subgroup.normalizer_monoid_hom_apply_apply_coe
+                    (sym (eq-mul-inv_iff_mul-eq.1 (k a.0 a.1)))))
+              (Iff.symm (Iff.trans mem-subgroup_of mem-centralizer_iff))))
+
+pub from Subgroup use
+    mul_distrib_mul_action_normalizer as Subgroup-mul_distrib_mul_action_normalizer
 
 -- ── rulesets
-pub ruleset simps = (AddSubgroup.map-center-eq, Subgroup.center_to_mul_opposite_apply_coe,
-    Subgroup.center-to_submonoid, AddSubgroup.center_congr_symm_apply_coe,
-    Subgroup.center_congr_apply_coe, AddSubgroup.center_to_add_opposite_apply_coe,
-    AddSubgroup.center_to_add_opposite_symm_apply_coe, AddSubgroup.center_congr_apply_coe,
-    Subgroup.center_to_mul_opposite_symm_apply_coe, AddSubgroup.center-to_add_submonoid,
-    Subgroup.center_congr_symm_apply_coe, Subgroup.map-center-eq)
+pub ruleset simps = (Subgroup.centralizer-eq-top_iff_subset, Subgroup.centralizer-center,
+    AddSubgroup.centralizer-eq-top_iff_subset, Subgroup.normalizer_monoid_hom_apply_apply_coe,
+    Subgroup.normalizer_monoid_hom_apply_symm_apply_coe, AddSubgroup.centralizer-center)

@@ -1,56 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- If the queries are pure, then an incremental build agrees with every clean one.
--- `lemmas/Purity.antt` proves both claims below.
+-- What a contract sees of a `Reader`.
 --
--- The queries of `tests/spreadsheet` are pure. Nothing like this is proved of the compiler's yet.
-from Rattle.engine.specs.Build use Build, MatchesCleanBuild
-from Rattle.engine.specs.Cycle use ReachesCycle
-from Rattle.engine.specs.Table use Has, HasKey, Table
-from std.List use List
-from std.Logic use ◌↔◌
+-- `Slots` is the engine's private store, and `build_of` gives the `Build` that it stands for.
+from Rattle.engine.specs.Build use Build
+from Rattle.engine.specs.Internal.Store use Slots, build_of
+from Rattle.engine.specs.Table use Table, ◌⊆◌
+from std.Path use ◌≡◌
 
--- `Same` compares values. It can be `≡`, or it can ignore such things as a `Vec`'s capacity.
-mod _ {K V : Type 0} (Same : V → V → Type 0) where
-  -- Each key that is in both tables has the same value in both.
-  abbrev pub Agree : Table K V → Table K V → Type 0
-  Agree a b = (key : K) (x y : V) → Has a key x → Has b key y → Same x y
+pub record Reading (K V : Type 0) : Type 0 where
+  -- What the reader reads from. A query only has to keep it, and sees it as `available`.
+  pub store : Slots K V
+  -- What the query's result may depend on. If reads aren't recorded, that is everything available.
+  pub reads : Table K V
 
-  abbrev pub SameInputs : Build K V → Build K V → Type 0
-  SameInputs a b = Agree a.inputs b.inputs × ((key : K) → HasKey a.inputs key ↔ HasKey b.inputs key)
+mod _ {K V : Type 0} where
+  -- The build so far.
+  abbrev pub available : Reading K V → Build K V
+  available reader = build_of reader.store
 
-  -- What a query has read decides what it returns, and what it reads next.
-  pub record IsPure (computes : Table K V → K → V → Type 0) (needs : Table K V → K → K → Type 0)
-      : Type 0 where
-    pub value : (a b : Table K V) (key : K) (x y : V)
-        → Agree a b
-        → computes a key x
-        → computes b key y
-        → Same x y
-    pub next : (a b : Table K V) (key next : K) (y : V)
-        → Agree a b
-        → needs a key next
-        → computes b key y
-        → HasKey b next
-
-  mod _ (can_set : K → V → Type 0) (computes : Table K V → K → V → Type 0)
-      (needs : Table K V → K → K → Type 0) where
-    -- Two engines with the same inputs agree on their results.
-    abbrev pub ResultsAgree : Type 0
-    ResultsAgree =
-        (a b : Build K V)
-        → MatchesCleanBuild can_set computes a
-        → MatchesCleanBuild can_set computes b
-        → SameInputs a b
-        → Agree a.results b.results
-
-    -- If one of them reports a cycle for a goal, the other can't build that goal.
-    abbrev pub CyclesAgree : Type 0
-    CyclesAgree =
-        (a b : Build K V) (goal : K) (cycle : List K)
-        → MatchesCleanBuild can_set computes a
-        → MatchesCleanBuild can_set computes b
-        → SameInputs a b
-        → ReachesCycle needs a.results goal cycle
-        → ¬ HasKey b.results goal
+  -- `new` is `old` after some more reads.
+  pub record Extends (old new : Reading K V) : Type 0 where
+    pub store : new.store ≡ old.store
+    pub reads : old.reads ⊆ new.reads

@@ -1,26 +1,23 @@
--- expect: reject [Scope] wrong
--- message: `r` is not in scope
+-- expect: reject [Scope] bad
+-- message: `then` is a name part of an operator in scope and cannot be bound here; rename it
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `;` ends the statement that it follows, of the innermost open `do` block
--- (docs/elaborator/s2-lexing-layout-mixfix.md §2.2 rule (6)). A λ reaches as far as its statement does, so in `wrong`
--- the last statement is the outer block's, where `r` is not bound. In `right` the λ's body is a block of its own,
--- which takes the rest of the line.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- A name part of an operator in scope cannot be bound (s2 §2.4, R1), escaped or not: `«then»` and `then`
+-- are one atom. In parentheses the
+-- word is the identifier: see `fine`.
+data B : Type 0 where
+  tt ff : B
 
-abbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ
-◌>>=◌ m f = f m
+abbrev then : B
+then = tt
 
-abbrev ◌>>◌ : ℕ → ℕ → ℕ
-◌>>◌ m n = n
+infix 0 if◌then◌else◌
+abbrev if◌then◌else◌ : B → B → B → B
+if tt then a else b = a
+if ff then a else b = b
 
-abbrev after : (ℕ → ℕ) → ℕ
-after f = f zero
+abbrev fine : B
+fine = if tt «then» (then) else (then)
 
-abbrev right : ℕ
-right = do a ← zero ; after λ r. do suc a ; suc r
-
-abbrev wrong : ℕ
-wrong = do a ← zero ; after λ r. suc a ; suc r
+abbrev bad : B → B
+bad = λ «then». «then»

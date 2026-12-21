@@ -1,12 +1,9 @@
--- expect: reject [InvalidRecordType] Bad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The fields of a record type have distinct names (docs/kernel/core.md: n ≥ 0, fᵢ distinct). With
--- two fields x, r.x would name two components of different types.
+-- Structural record types are equal when they have the same field NAMES in the same order at
+-- equal types (docs/kernel/core.md, records). Projection is by name, so r.y on an r : {x : A} has
+-- no meaning.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-Bad : Type 1
-Bad = {x : Bool; x : Type 0}
+bad : (A : Type 0) → {x : A} → {y : A}
+bad = λ A r. r

@@ -2,566 +2,633 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Proofs.GuestPaging
-public import X86.Proofs.Ex86
+public import X86.Proofs.Encode.Head
 
-/-! Going back through a run, the events of a processor up to its last use of bytes that it already
-holds are set aside. The reference makes them when the bytes are read. -/
+/-! Constants and addresses, written and read. -/
 
 @[expose] public section
-namespace X86
-open Ex86
-variable {n : Nat} {p : Profile} {shared : PAddr → Bool}
+namespace X86.Encode
+open Insn Decode DecodeM
+variable {α β : Type} {s : DecodeState} {bs : List Byte}
 
-namespace Reordered
-variable {α : Type} {ok : α → α → Bool} {xs ys a b : List α} {x : α}
+def run (m : DecodeM α) (s : DecodeState) (bs : List Byte) :
+    Option ((α × DecodeState) × List Byte) :=
+  (m s).feed bs
 
-theorem cons (h : Reordered ok xs ys) : Reordered ok (x :: xs) (x :: ys) := by
-  induction h with
-  | same => exact .same
-  | swap _ _ _ _ _ k ih => exact .swap (_ :: _) _ _ _ ih k
+theorem run_bind (m : DecodeM α) (f : α → DecodeM β) :
+    run (m >>= f) s bs = (run m s bs).bind fun x => run (f x.1.1) x.1.2 x.2 := Parser.feed_bind ..
+theorem run_pure (a : α) : run (pure a) s bs = some ((a, s), bs) := Parser.feed_ret ..
+theorem run_state : run state s bs = some ((s, s), bs) := Parser.feed_ret ..
+theorem run_change (f) : run (change f) s bs = some (((), f s), bs) := Parser.feed_ret ..
+theorem run_parse (p : Parser α) :
+    run (parse p) s bs = (p.feed bs).map fun x => ((x.1, s), x.2) := by
+  simp only [run, parse, Parser.feed_bind, Parser.feed_ret]; cases p.feed bs <;> rfl
+theorem run_invalid : run (DecodeM.invalid : DecodeM α) s bs = none := by cases bs <;> rfl
+theorem run_mayReject (c) : run (mayReject c) s bs = none := by cases bs <;> rfl
+theorem run_ite (c : Prop) [Decidable c] (p q : DecodeM α) :
+    run (if c then p else q) s bs = if c then run p s bs else run q s bs := by split <;> rfl
+theorem run_require (b) :
+    run (DecodeM.require b) s bs = if b then some (((), s), bs) else none := by
+  cases b <;> cases bs <;> rfl
+theorem run_head : run head s bs = some ((s.head, s), bs) := Parser.feed_ret ..
+theorem run_dialect : run dialect s bs = some ((s.dialect, s), bs) := Parser.feed_ret ..
+theorem run_long : run in64BitMode s bs = some ((s.dialect.is64Bit, s), bs) := Parser.feed_ret ..
+theorem run_modrm {m} (e : s.head.modrm = some m) : run modrm s bs = some ((m, s), bs) := by
+  simp [modrm, run_bind, run_head, e, run_pure]
 
-theorem move (h : Reordered ok xs (a ++ x :: (ys ++ b))) (k : ∀ y ∈ ys, ok y x = true) :
-    Reordered ok xs (a ++ (ys ++ x :: b)) := by
-  induction ys generalizing a with
-  | nil => exact h
-  | cons y ys ih =>
-    have := ih (a := a ++ [y]) (by simpa using h.swap _ _ _ _ (k y (.head _)))
-      fun z m => k z (.tail _ m)
-    simpa using this
+def addressSizeOf (d : Dialect) (p67 : Bool) : Size16Up :=
+  if p67 then (if d.mode.codeSize == .b32 then .b16 else .b32) else d.mode.codeSize
 
-theorem sort {β : Type} {f : β → α} {c : β → Bool} {P : List β}
-    (k : ∀ y ∈ P, ∀ z, c y = false → c z = true → ok (f y) (f z) = true)
-    (h : Reordered ok xs (a ++ (P.map f ++ b))) :
-    Reordered ok xs (a ++ ((P.filter (!c ·)).map f ++ ((P.filter c).map f ++ b))) := by
-  induction P generalizing a with
-  | nil => exact h
-  | cons z P ih =>
-    have := ih (a := a ++ [f z]) (fun y m => k y (.tail _ m)) (by simpa using h)
-    rw [List.append_assoc, List.singleton_append] at this
-    cases e : c z
-    · simpa [e] using this
-    · simpa [e] using this.move (List.forall_mem_map.2 fun y m =>
-        k y (.tail _ (List.mem_filter.1 m).1) z (by simpa using (List.mem_filter.1 m).2) e)
+theorem run_addressSize :
+    run DecodeM.addressSize s bs = some ((addressSizeOf s.dialect s.head.prefix67, s), bs) := by
+  simp only [DecodeM.addressSize, run_bind, run_head, run_dialect, Option.bind_some, addressSizeOf]
+  cases s.head.prefix67 <;> cases s.dialect.mode.codeSize <;> exact run_pure ..
 
-end Reordered
+def Width (n : Nat) : Prop := n = 8 ∨ n = 16 ∨ n = 32 ∨ n = 64
 
-namespace EarlyRead
+def valueOf (xs : List Byte) : Nat := xs.foldr (fun x v => x.toNat + 2 ^ 8 * v) 0
 
-def entries : MemEvent → List BufferEntry
-  | .store kind bytes => [.write kind bytes]
-  | .fence (.buffered m) => [.fence m]
-  | _ => []
+theorem valueOf_lt (xs) : valueOf xs < 2 ^ (8 * xs.length) := by
+  induction xs with
+  | nil => decide
+  | cons x xs ih =>
+    have : x.toNat < 256 := x.isLt
+    show x.toNat + 256 * valueOf xs < 2 ^ (8 * xs.length + 8)
+    rw [Nat.pow_add]; omega
 
-def passed : MemEvent → Bool
-  | .fence .drain | .fence (.buffered .mfence) => false
-  | .store _ _ | .fence _ => true
-  | _ => false
+theorem valueOf_lanes {n} (x : Bits n) (k j) :
+    valueOf ((List.range' j k).map (x.lane 8)) = x.toNat / 2 ^ (8 * j) % 2 ^ (8 * k) := by
+  induction k generalizing j with
+  | zero => exact (Nat.mod_one _).symm
+  | succ k ih =>
+    have : (x.lane 8 j).toNat = x.toNat / 2 ^ (8 * j) % 2 ^ 8 := by
+      simp [Bits.lane, Bits.slice, Bits.zext, Nat.shiftRight_eq_div_pow]
+    show (x.lane 8 j).toNat + 2 ^ 8 * valueOf ((List.range' (j + 1) k).map _) = _
+    rw [ih, this, Nat.mul_succ 8 k, Nat.add_comm (8 * k), Nat.pow_add, Nat.mod_mul,
+      Nat.div_div_eq_div_mul, Nat.mul_succ 8 j, Nat.pow_add]
 
-def after (e : MemEvent) (bytes : Bytes) : Bytes :=
-  bytes.map fun y => (y.1, ((entries e).map BufferEntry.bytes).foldl (byteAfter y.1) y.2)
+theorem valueOf_toBytes {n} (w : n % 8 = 0) (x : Bits n) : valueOf x.toBytes = x.toNat := by
+  rw [Bits.toBytes, List.range_eq_range', valueOf_lanes, show 8 * (n / 8) = n by omega]
+  simp
 
-inductive Takes (bytes : Bytes) : MemEvent → Prop
-  | load : Takes bytes (.load bytes)
-  | fetch {loc v} : Takes bytes (.fetch loc v)
+theorem ofBytes_toBytes {n} (w : n % 8 = 0) (m) (x : Bits n) :
+    Bits.ofBytes m x.toBytes = x.zext m := by
+  show Bits.ofNat m (valueOf _) = _
+  rw [valueOf_toBytes w]; exact BitVec.ofNat_toNat ..
 
-/-- Events to come, while some of these bytes are held. -/
-inductive Uses : List Bytes → List MemEvent → Prop
-  | nil {rs} : Uses rs []
-  | take {r rs e es} (takes : Takes r e) (rest : Uses rs es) : Uses (r :: rs) (e :: es)
-  | pass {r rs e es} (ok : passed e = true) (rest : Uses ((r :: rs).map (after e)) es) :
-      Uses (r :: rs) (e :: es)
-  | skip {r rs loc v es} (rest : Uses (r :: rs) es) : Uses (r :: rs) (.fetch loc v :: es)
+theorem length_toBytes {n} (x : Bits n) : x.toBytes.length = n / 8 := by simp [Bits.toBytes]
+theorem zext_self {n} (x : Bits n) : x.zext n = x := BitVec.setWidth_eq x
 
-/-! What one step of a processor does to the bytes it holds. -/
+theorem signed_sound {n bits} {v : Bits n} {xs} (w : Width bits)
+    (e : signedBytes bits v = some xs) :
+    ∃ y, (Parser.signed bits).feed (xs ++ bs) = some (y, bs) ∧ y.zext n = v := by
+  simp [signedBytes] at e
+  refine ⟨_, ?_, e.1⟩
+  have : bits / 8 = xs.length := by simp [← e.2, Bits.toBytes]
+  simp only [Parser.signed, Parser.feed_bind', this, Parser.feed_bytes, Option.bind_some,
+    Parser.feed_pure]
+  rw [← e.2, ofBytes_toBytes (by unfold Width at w; omega), zext_self]
 
-def loaded (rs : List EarlyRead) : List Bytes := (rs.filter (!·.code)).map (·.bytes)
+theorem signed_complete {n bits x} (le : bits ≤ n) (le' : n ≤ 64)
+    (e : (Parser.signed bits).feed bs = some x) :
+    ∃ xs, signedBytes bits (x.1.zext n) = some xs ∧ bs.length = xs.length + x.2.length := by
+  simp [Parser.signed, Parser.feed_bind', Parser.feed_pure, Option.bind_eq_some_iff] at e
+  obtain ⟨a, b, e, rfl⟩ := e
+  have : ((Bits.sext 64 (Bits.ofBytes bits a)).zext n).zext bits = Bits.ofBytes bits a := by
+    ext i hi
+    simp [Bits.zext, Bits.sext, BitVec.getElem_signExtend, hi, show i < n by omega,
+      show i < 64 by omega]
+  simp [signedBytes, this, Bits.toBytes, Parser.feed_bytes_eq e]
 
-def reads (x : Option ReadAhead) : List Bytes := (x.map (loaded ·.reads)).getD []
+theorem unsigned_sound {n} (w : n % 8 = 0) (v : Bits n) :
+    (Parser.unsigned n).feed (v.toBytes ++ bs) = some (v.zext 64, bs) := by
+  simp only [Parser.unsigned, Parser.feed_bind', ← length_toBytes v, Parser.feed_bytes,
+    Option.bind_some, Parser.feed_pure, ofBytes_toBytes w]
 
-def Clean (shared : PAddr → Bool) (x : Option ReadAhead) : Prop :=
-  ∀ y ∈ x, ∀ a ∈ y.marked, shared a.addr = false
+theorem zext_zext {n} (le : n ≤ 64) (v : Bits n) : (v.zext 64).zext n = v := by
+  ext i hi
+  simp [Bits.zext, show i < 64 by omega, hi]
 
-/-- The step asks nothing and leaves the buffers alone. -/
-def quiet : ProcessorEvent → Bool
-  | .speculative (.load _) | .speculative (.rmw .implicit _) => true
-  | .memory e | .speculative e | .early e => !e.isData
-  | _ => true
+theorem unsigned_complete {n x} (e : (Parser.unsigned n).feed bs = some x) :
+    (x.1.zext n).zext 64 = x.1 ∧ bs.length = (x.1.zext n).toBytes.length + x.2.length := by
+  simp [Parser.unsigned, Parser.feed_bind', Parser.feed_pure, Option.bind_eq_some_iff] at e
+  obtain ⟨a, b, e, rfl⟩ := e
+  refine ⟨BitVec.eq_of_toNat_eq ?_, by rw [length_toBytes]; exact Parser.feed_bytes_eq e⟩
+  have lt : valueOf a < 2 ^ n := Nat.lt_of_lt_of_le (valueOf_lt a) (Nat.pow_le_pow_right (by decide)
+    (by have := Parser.feed_bytes_length e; simp only at this; omega))
+  have : BitVec.toNat (Bits.ofBytes 64 a) = valueOf a % 2 ^ 64 := BitVec.toNat_ofNat ..
+  simp only [Bits.zext, BitVec.toNat_setWidth, this]
+  rw [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le ..) lt), Nat.mod_mod]
 
-inductive Effect (shared : PAddr → Bool) : List Bytes → ProcessorEvent → List Bytes → Prop
-  | drop {rs e} (ok : quiet e = true) : Effect shared rs e []
-  | keep {rs e} (ok : quiet e = true) (free : e.blocks = false) : Effect shared rs e rs
-  | ask {rs e} : Effect shared rs (.memory e) []
-  | pass {r rs e} (ok : passed e = true) :
-      Effect shared (r :: rs) (.memory e) ((r :: rs).map (after e))
-  | take {r rs e} (takes : Takes r e) : Effect shared (r :: rs) (.early e) rs
-  | skip {r rs loc v} : Effect shared (r :: rs) (.early (.fetch loc v)) (r :: rs)
-  | read {rs b y} (same : ∀ z ∈ y, shared z.1 = true → z ∈ b) :
-      Effect shared rs (.speculative (.load b)) (rs ++ [y])
+theorem ofBytes_one (b : Byte) : Bits.ofBytes 8 [b] = b := by simp [Bits.ofBytes, Bits.ofList]
+theorem signed8 (b) : (Parser.signed 8).feed (b :: bs) = some (Bits.sext 64 b, bs) := by
+  simp [Parser.signed, Parser.bytes, Parser.feed_bind', Parser.feed_pure, Parser.feed_byte,
+    ofBytes_one]
+theorem signed0 : (Parser.signed 0).feed bs = some (0#64, bs) := by
+  simp [Parser.signed, Parser.bytes, Parser.feed_bind', Parser.feed_pure]; rfl
 
-variable {c : Contents} {q : List BufferEntry} {y : Bytes} {e : MemEvent} {rs : List Bytes}
-  {es : List MemEvent}
-
-theorem sees (h : Sees shared c q y) (ok : passed e = true) :
-    Sees shared c (q ++ entries e) (after e y) := by
-  refine ⟨?_, List.forall_mem_map.2 fun z m s => ?_⟩
-  · rw [List.any_append, h.1]
-    rcases e with _ | _ | _ | ⟨(_ | _ | _) | _ | _ | _⟩ | _ | _ | _ | _ <;> first | rfl | cases ok
-  · rw [List.map_append, List.foldl_append, ← h.2 z m s]
-    exact (List.foldl_hom (fun t : Contents => t.get z.1) fun t b => (t.get_write b _).symm).symm
-
-theorem Uses.split (h : Uses (rs ++ [y]) es) (k : Sees shared c q y) : ∃ a b z, es = a ++ b ∧
-    Uses rs a ∧ Uses [z] b ∧ Sees shared c (q ++ a.flatMap entries) z := by
-  induction es generalizing rs q y with
-  | nil => exact ⟨[], [], y, rfl, .nil, .nil, by simpa using k⟩
-  | cons e es ih =>
-    cases rs with
-    | nil => exact ⟨[], _, y, rfl, .nil, h, by simpa using k⟩
-    | cons r rs =>
-      cases h with
-      | take t h =>
-        obtain ⟨a, b, z, rfl, u, v, w⟩ := ih h k
-        exact ⟨e :: a, b, z, rfl, .take t u, v, by cases t <;> exact w⟩
-      | pass ok h =>
-        obtain ⟨a, b, z, rfl, u, v, w⟩ :=
-          ih (rs := (r :: rs).map (after e)) (by simpa using h) (sees k ok)
-        exact ⟨e :: a, b, z, rfl, .pass ok u, v, by simpa using w⟩
-      | skip h =>
-        obtain ⟨a, b, z, rfl, u, v, w⟩ := ih (rs := r :: rs) h k
-        exact ⟨_ :: a, b, z, rfl, .skip u, v, w⟩
-
-def event : MemEvent → ProcessorEvent
-  | .store kind bytes => .memory (.store kind bytes)
-  | .fence f => .memory (.fence f)
-  | e => .early e
-
-def label (x : Fin n × MemEvent) : Label n := .processor x.1 (event x.2)
-
-def seen (shared : PAddr → Bool) (ks : List (Label n)) : History (Fin n) :=
-  cut shared (ks.filterMap Label.dataAccess)
-
-theorem seen_cons (l) (ks : List (Label n)) :
-    seen shared (l :: ks) = cut shared l.dataAccess.toList ++ seen shared ks := by
-  rw [seen, List.filterMap_cons]
-  cases l.dataAccess
+theorem run_displacement {m} (e : s.head.modrm = some m) (noBase bits) :
+    run (displacement noBase bits) s bs =
+      if m.field 6 2 = 1 then ((Parser.signed 8).feed bs).map fun x =>
+        ((x.1 * Bits.ofNat 64 (dispScale s.head s.tuple), s), x.2)
+      else ((Parser.signed (if noBase || m.field 6 2 == 2 then bits else 0)).feed bs).map fun x =>
+        ((x.1, s), x.2) := by
+  simp [displacement, run_bind, run_state, run_modrm e, run_ite, run_parse, run_pure, dispScale]
+  split
+  · cases (Parser.signed 8).feed bs <;> rfl
   · rfl
-  · exact List.filterMap_append (l := [_])
 
-theorem Uses.serve {final : Memory (Fin n)} {i Q ks} (h : Uses [y] es)
-    (k : Sees shared c (Q.get (.processor i)) y) (rest : Rest p shared final c
-      (Q.set (.processor i) (Q.get (.processor i) ++ es.flatMap entries)) (seen shared ks)) :
-    Rest p shared final c Q (seen shared ((es.map (i, ·)).map label ++ ks)) := by
-  induction es generalizing y Q with
-  | nil => simpa [Table.set_get] using rest
-  | cons e es ih =>
-    rw [List.map_cons, List.map_cons, List.cons_append, seen_cons]
-    cases h with
-    | take t h =>
-      cases h
-      cases t <;>
-        simp only [List.flatMap_singleton, entries, List.append_nil, Table.set_get] at rest
-      · exact rest.load k
-      · exact rest
-    | pass ok h =>
-      have := ih (Q := Q.set (.processor i) (Q.get (.processor i) ++ entries e)) h
-        (by simpa only [Table.get_set_self] using sees k ok)
-        (by simpa [Table.get_set_self, Table.set_set] using rest)
-      rcases e with _ | _ | _ | ⟨_ | _ | _ | _ | _⟩ | _ | _ | _ | _ <;> try cases ok
-      · exact this.enqueue
-      · exact this.enqueue
-      all_goals simp only [entries, List.append_nil, Table.set_get] at this
-      · exact this.lfence k.1
-      all_goals exact this
-    | skip h => exact ih h k rest
+/-- What a written displacement reads as. -/
+def Displaces (scale bits : Nat) (noBase : Bool) (rb : RmBytes) (rm : Nat) (sib : List Byte)
+    (disp : Bits 64) : Prop :=
+  rb.rm = rm ∧ rb.modBits < 3 ∧ ∃ tail, rb.rest = sib ++ tail ∧ ∀ s m bs, s.head.modrm = some m →
+    m.field 6 2 = rb.modBits → dispScale s.head s.tuple = scale →
+    run (displacement noBase bits) s (tail ++ bs) = some ((disp, s), bs)
 
-theorem Uses.moves (h : Uses rs es) : ∀ e ∈ es, (event e).moves = true := by
-  induction h with
-  | nil => exact nofun
-  | take t _ ih => exact List.forall_mem_cons.2 ⟨by cases t <;> rfl, ih⟩
-  | skip _ ih => exact List.forall_mem_cons.2 ⟨rfl, ih⟩
-  | @pass _ _ e _ ok _ ih =>
-    refine List.forall_mem_cons.2 ⟨?_, ih⟩
-    rcases e with _ | _ | _ | ⟨_ | _ | _ | _⟩ | _ | _ | _ | _ <;> first | rfl | cases ok
+theorem displaced_sound {rm sib form scale bits disp rb} (w : Width bits)
+    (e : displaced rm sib form scale bits disp = some rb) :
+    (form ≠ 0 → rb.modBits ≠ 0) ∧ Displaces scale bits false rb rm sib disp := by
+  simp only [displaced] at e
+  split at e
+  · cases e
+    refine ⟨by simp_all, rfl, by simp, [], by simp, fun s m bs e f _ => ?_⟩
+    simp_all [run_displacement e, signed0]
+  split at e
+  · cases e
+    refine ⟨by simp, rfl, by simp, _, rfl, fun s m bs e f _ => ?_⟩
+    simp_all [run_displacement e, signed8]
+  · obtain ⟨xs, e', rfl⟩ := Option.map_eq_some_iff.1 e
+    refine ⟨by simp, rfl, by simp, _, rfl, fun s m bs e f _ => ?_⟩
+    obtain ⟨y, a, b⟩ := signed_sound (bs := bs) w e'
+    simp_all [run_displacement e, zext_self]
 
-theorem Effect.passes (ok : passed e = true) :
-    Effect shared rs (.memory e) (rs.map (after e)) := by
-  cases rs
-  · exact .ask
-  · exact .pass ok
+theorem baseless_sound {rm sib scale bits disp rb} (w : Width bits)
+    (e : baseless rm sib bits disp = some rb) :
+    rb.modBits = 0 ∧ Displaces scale bits true rb rm sib disp := by
+  obtain ⟨xs, e', rfl⟩ := Option.map_eq_some_iff.1 e
+  refine ⟨rfl, rfl, by simp, _, rfl, fun s m bs e f _ => ?_⟩
+  obtain ⟨y, a, b⟩ := signed_sound (bs := bs) w e'
+  simp_all [run_displacement e, zext_self]
 
-theorem Effect.skips {loc v} : Effect shared rs (.early (.fetch loc v)) rs := by
-  cases rs
-  · exact .drop rfl
-  · exact .skip
+theorem gpr_lt (r) : Gpr.number r < 32 := by cases r <;> decide
+theorem ofNumber_number (r) : Gpr.ofNumber (Gpr.number r) = r := by cases r <;> rfl
+theorem number_ofNumber : ∀ n < 32, Gpr.number (Gpr.ofNumber n) = n := by decide
+theorem scale_lt (c) : Scale.shift c < 4 := by cases c <;> decide
+theorem scale_code (c) : [Scale.x1, .x2, .x4][Scale.shift c]?.getD .x8 = c := by cases c <;> rfl
 
-theorem Effect.fence {f} (ok : passed (.fence f) = true) :
-    Effect shared rs (.memory (.fence f)) rs := by
-  have : after (.fence f) = id :=
-    funext fun _ => by cases f <;> simp [after, entries, BufferEntry.bytes, byteAfter]
-  simpa [this] using passes (rs := rs) ok
+def originOf (x4 : Nat) (m : ModrmAddress) : AddrOrigin :=
+  if m.ripRelative then .rip else .regs m.base (m.index.bind fun n =>
+    if Gpr.ofNumber (n + x4) == .rsp then none else some (Index.mk (Gpr.ofNumber (n + x4)) m.scale))
 
-theorem place_values (b : Bytes) :
-    b.loc.place (Bits.ofBytes (8 * b.loc.length) (b.map (·.2))) = b := by
-  have := (Contents.holds_place (t := .ofFn fun k => (b.getD k (0, 0)).2)
-    (loc := List.range b.length) rfl).2 rfl
-  rw [Contents.read,
-    show List.map _ _ = b.map (·.2) from List.ext_getElem (by simp) (by simp +contextual),
-    Contents.holds_iff, Loc.place, List.forall_mem_map] at this
-  rw [show b.loc.length = b.length from List.length_map _]
-  refine List.ext_getElem (by simp [Loc.place, Bytes.loc]) fun k _ h => ?_
-  have := this (k, k) (by simp [List.mem_zipIdx_iff_getElem?, h])
-  rw [List.length_range] at this
-  dsimp only at this
-  simp [Loc.place, Bytes.loc, ← this, h]
+def addressParser (sz : Size16Up) : DecodeM ModrmAddress :=
+  if sz == .b16 then modrmAddress16 else modrmAddress32
 
-theorem quiet_paging (h : e.paging = true) : quiet (.speculative e) = true := by
-  cases e <;> cases h <;> rfl
+theorem width16 : Width 16 := by simp [Width]
+theorem width32 : Width 32 := by simp [Width]
 
-theorem effect {isa cpu ram e} {c d : Processor} (step : Processor.Step isa p cpu ram c e d)
-    (clean : Clean shared c.readAhead) (out : ∀ x ∈ e.access, x.foreign.outside shared = true) :
-    Effect shared (reads c.readAhead) e (reads d.readAhead) ∧ Clean shared d.readAhead := by
-  cases step with
-  | answer _ a =>
-    show Effect _ _ _ (reads (c.readAhead.bind _)) ∧ Clean _ (c.readAhead.bind _)
-    rcases h : c.readAhead with _ | x <;> rw [h] at clean
-    · refine ⟨?_, clean⟩
-      cases a with
-      | @translate _ _ e | @translatePhysical _ _ e => cases e <;> first | exact .ask | exact .drop rfl
-      | _ => first | exact .ask | exact .drop rfl
-    have kept {rs} : Clean shared (some { x with reads := rs }) := by
-      rintro _ ⟨⟩
-      exact clean x rfl
-    have unread : Clean shared (some x.unread) := by
-      rintro _ ⟨⟩
-      exact clean x rfl
-    cases a with
-    | @load loc => cases loc <;> first | exact ⟨.ask, unread⟩ | exact ⟨.ask, nofun⟩
-    | @virt q =>
-      cases q <;> first
-        | exact ⟨.keep rfl rfl, clean⟩
-        | exact ⟨by simpa [reads, loaded, List.filter_map, ReadAhead.after, EarlyRead.claimControl,
-            Function.comp_def] using .keep rfl rfl, kept⟩
-    | @translatePhysical _ _ e => cases e <;> first | exact ⟨.ask, nofun⟩ | exact ⟨.drop rfl, nofun⟩
-    | @translate _ _ e _ _ a =>
-      rcases e with _ | e <;> (try (have := a.paging; cases e <;> cases this)) <;> first
-        | exact ⟨.drop rfl, nofun⟩
-        | exact ⟨by simpa [reads, loaded, List.filter_map, ReadAhead.after,
-            ProcessorEvent.isWalkUpdate, ProcessorEvent.ofTranslation, Tlb.read, EarlyRead.claim,
-            Function.comp_def] using .keep rfl rfl, kept⟩
-    | @store k b =>
-      have := Effect.passes (shared := shared) (rs := loaded x.reads) (e := .store k b) rfl
-      rw [loaded, List.map_map] at this
-      simp only [reads, loaded, List.filter_map, ReadAhead.after, Option.bind_some, Option.map_some,
-        List.map_map]
-      exact ⟨this, by rintro _ ⟨⟩ a m; exact clean x rfl a (List.mem_filter.1 m).1⟩
-    | @rmw k =>
-      cases k
-      · exact ⟨.ask, by rintro _ ⟨⟩ a m; exact clean x rfl a (List.mem_filter.1 m).1⟩
-      · exact ⟨.ask, nofun⟩
-    | @fence f =>
-      rcases f with (_ | _ | _) | _ | _ | _ <;>
-        first | exact ⟨.ask, nofun⟩ | exact ⟨.fence rfl, clean⟩
-    | @platform q => cases q <;> first | exact ⟨.drop rfl, nofun⟩ | exact ⟨.keep rfl rfl, clean⟩
-    | _ => first | exact ⟨.ask, nofun⟩ | exact ⟨.drop rfl, nofun⟩ | exact ⟨.keep rfl rfl, clean⟩
-  | @answerEarly _ q _ _ _ x _ held a =>
-    rw [held] at clean ⊢
-    refine ⟨?_, by rintro _ ⟨⟩; exact clean x rfl⟩
-    obtain ⟨_, _, _, _, rs⟩ := x
-    cases q <;> try cases a
-    · obtain ⟨_, -, ⟨⟩⟩ := Option.map_eq_some_iff.1 a
-      rcases rs with _ | ⟨⟨_, _, _, _, _ | _, _⟩, _⟩
-      · exact .drop rfl
-      · exact .take .fetch
-      · exact .skips
-    · obtain ⟨_, b, ⟨⟩⟩ := Option.map_eq_some_iff.1 a
-      obtain ⟨⟨_, _, _, _, _, _⟩, u, rfl⟩ := Option.map_eq_some_iff.1 b
-      obtain ⟨v, w⟩ := Option.filter_eq_some_iff.1 u
-      cases rs <;> cases v
-      simp only [Bool.and_eq_true, beq_iff_eq] at w
-      obtain ⟨⟨-, rfl⟩, rfl⟩ := w
-      rw [place_values]
-      exact .take .load
-  | raise | interrupt | resume => exact ⟨.drop rfl, nofun⟩
-  | walk f => exact ⟨.keep (quiet_paging f.paging) rfl, clean⟩
-  | setDirty _ f =>
-    dsimp only
+/-- These bytes read as the address. -/
+def Spells (d : Dialect) (h : Head) (scale : Nat) (p : DecodeM ModrmAddress) (xs : List Byte)
+    (A : ModrmAddress) : Prop :=
+  ∀ t o u bs, dispScale h t = scale →
+    run p ⟨d, h, t, o, u⟩ (xs ++ bs) = some ((A, ⟨d, h, t, o, u⟩), bs)
+
+/-- The ModRM byte holds the fields, if they fit. -/
+def Holds (m : Byte) (rb : RmBytes) : Prop :=
+  rb.modBits < 4 → rb.rm < 8 → m.field 6 2 = rb.modBits ∧ m.field 0 3 = rb.rm
+
+theorem has_base {form low k f : Nat} (n : max form (flag (low == k)) ≠ 0 → f ≠ 0) :
+    (f == 0 && low == k) = false := by
+  cases e : low == k <;> simp_all [flag]
+
+theorem ofNumber_low (r) : Gpr.ofNumber (Gpr.number r % 8 + upper (Gpr.number r)) = r := by
+  cases r <;> rfl
+
+theorem sib_fields (c) (index) {low} (_ : low < 8) :
+    let b := byte (64 * Scale.shift c + 8 * (index % 8) + low)
+    b.field 0 3 = low ∧ b.field 3 3 = index % 8 ∧ b.field 6 2 = Scale.shift c := by
+  have := scale_lt c
+  simp only [field_byte]; omega
+
+section
+variable {d : Dialect} {h : Head} {m : Byte} {how : Writing} {disp : Bits 64} {rb : RmBytes}
+  (hm : h.modrm = some m) (mod : Holds m rb)
+include hm mod
+
+theorem withSib_sound {scale index base} (e : withSib how scale index disp base = some rb)
+    (b : h.b = upper ((base.map Gpr.number).getD 0)) :
+    rb.rm = 4 ∧ rb.modBits < 3 ∧
+      Spells d h how.dispUnit modrmAddress32 rb.rest
+        ⟨false, base, some (index % 8 + h.x), scale, disp⟩ := by
+  cases base with
+  | none =>
+    obtain ⟨m0, rm, lt, tail, rest, run⟩ := baseless_sound (scale := how.dispUnit) width32 e
+    have := mod (by omega) (by omega)
+    refine ⟨rm, lt, fun t o u bs sc => ?_⟩
+    simp [modrmAddress32, run_bind, run_modrm, run_pure, run_head, run_long, run _ m, run_parse,
+      Parser.feed_byte, sib_fields scale index (low := 5), scale_code, hm, this, rm, m0, rest, sc]
+  | some base =>
+    obtain ⟨m0, rm, lt, tail, rest, run⟩ := displaced_sound width32 e
+    have := mod (by omega) (by omega)
+    have nb := has_base m0
+    refine ⟨rm, lt, fun t o u bs sc => ?_⟩
+    simp [modrmAddress32, run_bind, run_modrm, run_pure, run_head, run_long, run _ m, run_parse,
+      Parser.feed_byte, sib_fields scale index (Nat.mod_lt (Gpr.number base) (by decide)),
+      scale_code, hm, this, rm, nb, b, ofNumber_low, rest, sc]
+    simpa using nb
+
+theorem absolute_sound (e : baseless 5 [] 32 disp = some rb) :
+    rb.rm = 5 ∧ rb.modBits < 3 ∧
+      Spells d h how.dispUnit modrmAddress32 rb.rest ⟨d.is64Bit, none, none, .x1, disp⟩ := by
+  obtain ⟨m0, rm, lt, tail, rest, run⟩ := baseless_sound (scale := how.dispUnit) width32 e
+  have := mod (by omega) (by omega)
+  refine ⟨rm, lt, fun t o u bs sc => ?_⟩
+  simp [modrmAddress32, run_bind, run_modrm, run_pure, run_head, run_long, run _ m, *]
+
+theorem based_sound {base low} (l : low = Gpr.number base % 8) (n : low ≠ 4)
+    (e : displaced low [] (max how.least (flag (low == 5))) how.dispUnit 32 disp = some rb)
+    (b : h.b = upper (Gpr.number base)) :
+    rb.rm = low ∧ rb.modBits < 3 ∧ Spells d h how.dispUnit modrmAddress32 rb.rest
+      ⟨false, some base, none, byTwoBits m 6 .x1 .x2 .x4 .x8, disp⟩ := by
+  obtain ⟨m0, rm, lt, tail, rest, run⟩ := displaced_sound width32 e
+  have := mod (by omega) (by omega)
+  have nb := has_base m0
+  have hb : Gpr.ofNumber (low + h.b) = base := by rw [l, b, ofNumber_low]
+  refine ⟨rm, lt, fun t o u bs sc => ?_⟩
+  simp [modrmAddress32, run_bind, run_modrm, run_pure, run_head, run_long, run _ m, hm, this, rm,
+    nb, hb, rest, sc, n]
+  simpa using nb
+
+omit hm mod in
+theorem rm16_sound {base n} {index : Option Index}
+    (one : ¬index.any fun i => Scale.shift i.scale != 0)
+    (e : rm16 base (index.map (·.reg)) = some n) :
+    n < 8 ∧ bit4 (((index.map (·.reg)).map Gpr.number).getD 0) = 0 ∧
+      originOf 0 ⟨false, some base, [6, 7, 6, 7][n]?, .x1, disp⟩ = .regs (some base) index ∧
+      [Gpr.rbx, .rbx, .rbp, .rbp, .rsi, .rdi, .rbp, .rbx][n]? = some base := by
+  unfold rm16 at e
+  rcases index with _ | ⟨i, _ | _ | _ | _⟩ <;> simp [Scale.shift] at one <;>
+    split at e <;> cases e <;> cases ‹Option.map _ _ = _› <;> exact ⟨by decide, rfl, rfl, rfl⟩
+
+theorem address16_sound {origin} (e : address16 how disp origin = some rb)
+    (x4 : h.x4 = 16 * bit4 (((indexOf origin).map Gpr.number).getD 0)) :
+    rb.rm < 8 ∧ rb.modBits < 3 ∧ ∃ A, originOf h.x4 A = origin ∧ A.base = baseOf origin ∧
+      A.disp = disp ∧ Spells d h how.dispUnit modrmAddress16 rb.rest A := by
+  simp only [address16] at e
+  split at e
+  · obtain ⟨m0, rm, lt, tail, rest, run⟩ := baseless_sound (scale := how.dispUnit) width16 e
+    have := mod (by omega) (by omega)
+    refine ⟨by omega, lt, ⟨false, none, none, .x1, disp⟩, rfl, rfl, rfl, fun t o u bs sc => ?_⟩
+    simp [modrmAddress16, run_bind, run_modrm, run_pure, run _ m, *]
+  · split at e; · cases e
+    obtain ⟨n, hn, e⟩ := Option.bind_eq_some_iff.1 e
+    obtain ⟨m0, rm, lt, tail, rest, run⟩ := displaced_sound width16 e
+    obtain ⟨n8, low, origin, base⟩ := rm16_sound (disp := disp) ‹_› hn
+    have := mod (by omega) (by omega)
+    have nb := has_base m0
+    rw [x4, indexOf, low]
+    refine ⟨by omega, lt, _, origin, rfl, rfl, fun t o u bs sc => ?_⟩
+    simp only [modrmAddress16, run_bind, run_modrm (s := ⟨d, h, t, o, u⟩) hm, Option.bind_some,
+      this, rm, nb, base, rest]
+    simp [run_pure, run _ m, hm, this, sc]
+  · cases e
+
+theorem address32_sound {origin} (e : address32 d.is64Bit how disp origin = some rb)
+    (b : h.b = upper (((baseOf origin).map Gpr.number).getD 0))
+    (x : h.x + h.x4 = upper (((indexOf origin).map Gpr.number).getD 0)) :
+    rb.rm < 8 ∧ rb.modBits < 3 ∧ (how.sib → rb.rm = 4) ∧ ∃ A, originOf h.x4 A = origin ∧
+      A.base = baseOf origin ∧ A.disp = disp ∧
+      Spells d h how.dispUnit modrmAddress32 rb.rest A := by
+  have rsp : Gpr.ofNumber (4 + upper 0) = .rsp := rfl
+  simp only [address32] at e
+  split at e <;> split at e <;> rename_i c <;> simp at c
+  · obtain ⟨rm, lt, r⟩ := absolute_sound (d := d) (how := how) hm mod e
+    exact ⟨by omega, lt, by simp [c], _, by simp [originOf, c], rfl, rfl, r⟩
+  · cases e
+  · cases e
+  · obtain ⟨rm, lt, r⟩ := withSib_sound (d := d) hm mod e b
+    exact ⟨by omega, lt, fun _ => rm, _,
+      by simp [originOf, Nat.add_assoc, x, indexOf, ofNumber_low, c], rfl, rfl, r⟩
+  · obtain ⟨rm, lt, r⟩ := withSib_sound (d := d) hm mod e b
+    exact ⟨by omega, lt, fun _ => rm, _,
+      by simp [originOf, Nat.add_assoc, x, indexOf, rsp], rfl, rfl, r⟩
+  · obtain ⟨rm, lt, r⟩ := absolute_sound (d := d) (how := how) hm mod e
+    exact ⟨by omega, lt, by simp [c], _, by simp [originOf, c], rfl, rfl, r⟩
+  · obtain ⟨rm, lt, r⟩ := withSib_sound (d := d) hm mod e b
+    exact ⟨by omega, lt, fun _ => rm, _,
+      by simp [originOf, Nat.add_assoc, x, indexOf, rsp], rfl, rfl, r⟩
+  · obtain ⟨rm, lt, r⟩ := based_sound (d := d) hm mod rfl c.1 e b
+    exact ⟨by omega, lt, by simp [c], _, rfl, rfl, rfl, r⟩
+
+theorem address_sound {size origin sib}
+    (e : addressBytes d.is64Bit size how disp origin = some rb)
+    (b : h.b = upper (RmField.mem origin disp sib).baseNumber)
+    (x : h.x = 8 * bit3 (RmField.mem origin disp sib).indexNumber)
+    (x4 : h.x4 = 16 * bit4 (RmField.mem origin disp sib).indexNumber) :
+    rb.rm < 8 ∧ rb.modBits < 3 ∧ (size ≠ .b16 → how.sib → rb.rm = 4) ∧
+      ∃ A, originOf h.x4 A = origin ∧ A.base = baseOf origin ∧ A.disp = disp ∧
+        Spells d h how.dispUnit (addressParser size) rb.rest A := by
+  simp only [addressBytes, addressParser] at e ⊢
+  split at e <;> rename_i c
+  · obtain ⟨rm, lt, r⟩ := address16_sound (d := d) hm mod e x4
+    exact ⟨rm, lt, by simp_all, by rwa [if_pos c]⟩
+  · obtain ⟨rm, lt, sib, r⟩ := address32_sound hm mod e b (by rw [x, x4]; rfl)
+    exact ⟨rm, lt, fun _ => sib, by rwa [if_neg c]⟩
+
+theorem vsib_sound {size scale index base} (wide : size ≠ .b16)
+    (e : withSib how scale index disp base = some rb)
+    (b : h.b = upper (RmField.vsib base index scale disp).baseNumber) (x : h.x = 8 * bit3 index) :
+    rb.rm = 4 ∧ rb.modBits < 3 ∧ Spells d h how.dispUnit (addressParser size) rb.rest
+      ⟨false, base, some (index % 16), scale, disp⟩ := by
+  have : index % 16 = index % 8 + h.x := by simp only [x, bit3]; omega
+  rw [this, addressParser, if_neg (by simpa using wide)]
+  exact withSib_sound hm mod e b
+
+end
+
+def scales : List Nat := [1, 2, 4, 8, 16, 32, 64, 128]
+
+theorem short_back : scales.all fun c => (List.range 256).all fun n =>
+    byte (Bits.toNat (Bits.sext 64 (byte n) * Bits.ofNat 64 c) / c) == byte n := by
+  decide +kernel
+
+theorem short_fits {c} (hc : c ∈ scales) (b : Byte) :
+    byte (Bits.toNat (Bits.sext 64 b * Bits.ofNat 64 c) / c) = b := by
+  simpa [byte] using
+    List.all_eq_true.1 (List.all_eq_true.1 short_back c hc) b.toNat (List.mem_range.2 b.isLt)
+
+theorem displacement_state {m noBase bits x} (hm : s.head.modrm = some m)
+    (e : run (displacement noBase bits) s bs = some x) : x.1.2 = s := by
+  rw [run_displacement hm] at e
+  split at e <;> obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 e <;> rfl
+
+/-- Writing takes no more bytes than reading took from `bs`, and gives these fields if `exact`. -/
+def Written (o : Option RmBytes) (bs rest : List Byte) (exact : Prop) (form rm : Nat) : Prop :=
+  ∃ rb, o = some rb ∧ rb.rest.length + rest.length ≤ bs.length ∧
+    (exact → rb.modBits = form ∧ rb.rm = rm)
+
+theorem Written.weaken {o bs' rest form rm rm'} {p q : Prop} (w : Written o bs rest p form rm)
+    (le : bs.length ≤ bs'.length) (pq : q → p ∧ rm = rm') : Written o bs' rest q form rm' :=
+  let ⟨rb, e, l, x⟩ := w
+  ⟨rb, e, Nat.le_trans l le, fun k => (pq k).2 ▸ x (pq k).1⟩
+
+/-- The upper bits of register number `n` are among those of `m`. -/
+def Within (n m : Nat) : Prop := n < 32 ∧ bit3 n ≤ bit3 m ∧ bit4 n ≤ bit4 m
+
+theorem within_low {n} (_ : n < 8) (k) : Within n k := by simp only [Within, bit3, bit4]; omega
+
+theorem gpr_parts {low up} (_ : low < 8) (_ : up % 8 = 0 ∧ up < 32) :
+    Gpr.number (Gpr.ofNumber (low + up)) % 8 = low ∧
+      Within (Gpr.number (Gpr.ofNumber (low + up))) up := by
+  rw [number_ofNumber _ (by omega)]
+  simp only [Within, bit3, bit4]; omega
+
+theorem field_lt (b : Byte) (i) : b.field i 3 < 8 := by rw [field_eq]; omega
+
+def baseFrom (noBase : Bool) (n : Nat) : Option Gpr :=
+  if noBase then none else some (Gpr.ofNumber n)
+
+theorem base_within (noBase) {low up} (l : low < 8) (u : up % 8 = 0 ∧ up < 32) :
+    Within (((baseFrom noBase (low + up)).map Gpr.number).getD 0) up := by
+  cases noBase
+  · exact (gpr_parts l u).2
+  · exact within_low (Nat.succ_pos 7) _
+
+/-- A way to write that needs no more than the ModRM byte `m` gave. -/
+structure Modest (s : DecodeState) (m : Byte) (how : Writing) : Prop where
+  scale : how.dispUnit = dispScale s.head s.tuple
+  form : how.least ≤ m.field 6 2
+  sib : how.sib → m.field 0 3 = 4
+
+def Exact (m : Byte) (how : Writing) : Prop :=
+  how.least = m.field 6 2 ∧ how.sib = (m.field 0 3 == 4)
+
+section
+variable {m : Byte} {disp : Bits 64} {s' : DecodeState} {rest : List Byte} {A : ModrmAddress}
+  {how : Writing} (hm : s.head.modrm = some m)
+include hm
+
+theorem baseless_complete {bits} (w : bits ≤ 64) (f : m.field 6 2 = 0)
+    (e : run (displacement true bits) s bs = some ((disp, s'), rest)) (rm sib) :
+    Written (baseless rm sib bits disp) (sib ++ bs) rest True (m.field 6 2) rm := by
+  simp [run_displacement hm, f] at e
+  obtain ⟨_, e, rfl, -⟩ := e
+  obtain ⟨xs, a, l⟩ := signed_complete (n := 64) w (by decide) e
+  simp only [zext_self] at a l
+  simp [Written, baseless, a, f]; omega
+
+theorem read16 (e : run modrmAddress16 s bs = some ((A, s'), rest)) :
+    let noBase := m.field 6 2 == 0 && m.field 0 3 == 6
+    run (displacement noBase 16) s bs = some ((A.disp, s'), rest) ∧
+      A = ⟨false, if noBase then none
+        else [Gpr.rbx, .rbx, .rbp, .rbp, .rsi, .rdi, .rbp, .rbx][m.field 0 3]?,
+        [6, 7, 6, 7][m.field 0 3]?, .x1, A.disp⟩ := by
+  simp only [modrmAddress16, run_bind, run_modrm hm, Option.bind_some, run_pure,
+    Option.bind_eq_some_iff] at e
+  obtain ⟨x, e, q⟩ := e
+  cases q
+  exact ⟨e, rfl⟩
+
+theorem read32 (n : m.field 0 3 ≠ 4) (e : run modrmAddress32 s bs = some ((A, s'), rest)) :
+    let noBase := m.field 6 2 == 0 && m.field 0 3 == 5
+    run (displacement noBase 32) s bs = some ((A.disp, s'), rest) ∧
+      A = ⟨noBase && s.dialect.is64Bit, baseFrom noBase (m.field 0 3 + s.head.b), none, A.scale,
+        A.disp⟩ := by
+  have n : (m.field 0 3 == 4) = false := by simpa using n
+  simp only [modrmAddress32, run_bind, run_modrm hm, run_head, Option.bind_some, n, run_long,
+    run_pure, Bool.false_eq_true, if_false, Option.bind_eq_some_iff, Bool.not_false,
+    Bool.and_true] at e
+  obtain ⟨x, e, q⟩ := e
+  cases q
+  exact ⟨e, rfl⟩
+
+theorem readSib (n : m.field 0 3 = 4) (e : run modrmAddress32 s bs = some ((A, s'), rest)) :
+    ∃ b tail, bs = b :: tail ∧
+      let noBase := m.field 6 2 == 0 && b.field 0 3 == 5
+      run (displacement noBase 32) s tail = some ((A.disp, s'), rest) ∧
+        A = ⟨false, baseFrom noBase (b.field 0 3 + s.head.b), some (b.field 3 3 + s.head.x),
+          A.scale, A.disp⟩ := by
+  have n : (m.field 0 3 == 4) = true := by simpa using n
+  simp only [modrmAddress32, run_bind, run_modrm hm, run_head, Option.bind_some, n, if_true] at e
+  rcases bs with _ | ⟨b, bs⟩; · cases e
+  simp only [run_parse, Parser.feed_byte, Option.map_some, Option.bind_some, run_modrm hm,
+    run_long, run_pure, Option.bind_eq_some_iff, Bool.not_true, Bool.and_false] at e
+  obtain ⟨x, e, q⟩ := e
+  cases q
+  exact ⟨_, _, rfl, e, rfl⟩
+
+variable (r : m.field 6 2 ≠ 3) (sc : dispScale s.head s.tuple ∈ scales)
+include r sc
+
+theorem displaced_complete {bits form} (w : Width bits) (le : form ≤ m.field 6 2)
+    (e : run (displacement false bits) s bs = some ((disp, s'), rest)) (rm sib) :
+    Written (displaced rm sib form (dispScale s.head s.tuple) bits disp) (sib ++ bs) rest
+      (form = m.field 6 2) (m.field 6 2) rm := by
+  have : m.field 6 2 = 0 ∨ m.field 6 2 = 1 ∨ m.field 6 2 = 2 := by
+    simp only [field_eq] at r ⊢; omega
+  rw [run_displacement hm] at e
+  rcases this with f | f | f <;> rw [f] at le e ⊢ <;>
+    replace e := Option.map_eq_some_iff.1 e <;> obtain ⟨x, e, q⟩ := e <;> cases q
+  · cases signed0.symm.trans e
+    simp [Written, displaced, Nat.le_zero.1 le]
+  · cases bs; · cases e
+    cases (signed8 _).symm.trans e
+    have : form <ᵇ 2 := by simp; omega
+    simp only [Written, displaced, short_fits sc, this]
+    split <;> simp_all <;> omega
+  · obtain ⟨xs, a, l⟩ := signed_complete (n := 64) (bits := bits) (by unfold Width at w; omega)
+      (by decide) e
+    have : 0 < xs.length := by
+      simp [signedBytes] at a; rcases w with rfl | rfl | rfl | rfl <;> simp [← a.2, Bits.toBytes]
+    simp [zext_self] at a l
+    simp only [Written, displaced, a]
+    split; · simp_all
+    split <;> simp_all <;> omega
+
+theorem based_complete {bits low k : Nat} (w : Width bits) (ok : Modest s m how)
+    (nb : (m.field 6 2 == 0 && low == k) = false)
+    (e : run (displacement false bits) s bs = some ((disp, s'), rest)) (rm sib) :
+    Written (displaced rm sib (max how.least (flag (low == k))) how.dispUnit bits disp) (sib ++ bs)
+      rest (how.least = m.field 6 2) (m.field 6 2) rm := by
+  have : flag (low == k) ≤ m.field 6 2 := by cases c : low == k <;> simp_all [flag]; omega
+  have := ok.form
+  rw [ok.scale]
+  exact (displaced_complete hm r sc w (by omega) e rm sib).weaken (Nat.le_refl _)
+    fun _ => ⟨by omega, rfl⟩
+
+theorem withSib_complete {b : Byte} {noBase} (t : Tidy s.head) (ok : Modest s m how)
+    (nb : (m.field 6 2 == 0 && b.field 0 3 == 5) = noBase)
+    (e : run (displacement noBase 32) s bs = some ((disp, s'), rest)) (scale index) :
+    Written (withSib how scale index disp (baseFrom noBase (b.field 0 3 + s.head.b))) (b :: bs) rest
+      (how.least = m.field 6 2) (m.field 6 2) 4 := by
+  cases noBase
+  · simp only [baseFrom, withSib, Bool.false_eq_true, if_false, (gpr_parts (field_lt b 0) t.b).1]
+    exact based_complete hm r sc width32 ok nb e 4 [_]
+  · exact (baseless_complete hm (by decide) (by simp_all) e 4 [_]).weaken (Nat.le_refl _)
+      fun _ => ⟨trivial, rfl⟩
+
+theorem address16_complete (e : run modrmAddress16 s bs = some ((A, s'), rest)) :
+    baseOf (originOf 0 A) = A.base ∧ (A.base.map Gpr.number).getD 0 < 8 ∧
+      ((indexOf (originOf 0 A)).map Gpr.number).getD 0 < 8 ∧ ∀ how, Modest s m how →
+      Written (address16 how A.disp (originOf 0 A)) bs rest (how.least = m.field 6 2)
+        (m.field 6 2) (m.field 0 3) := by
+  obtain ⟨e, q⟩ := read16 hm e
+  rw [q]
+  cases nb : (m.field 6 2 == 0 && m.field 0 3 == 6) <;> rw [nb] at e
+  · have k := fun how ok => based_complete (how := how) hm r sc width16 ok nb e (m.field 0 3) []
+    have lt := field_lt m 0
+    generalize m.field 0 3 = n at *
+    match n with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => exact ⟨rfl, of_decide_eq_true rfl, of_decide_eq_true rfl, k⟩
+  · simp at nb
+    rw [nb.2]
+    exact ⟨rfl, Nat.succ_pos 7, Nat.succ_pos 7, fun _ _ =>
+      (baseless_complete hm (by decide) nb.1 e 6 []).weaken (Nat.le_refl _) fun _ => ⟨trivial, rfl⟩⟩
+
+theorem noSib_complete (t : Tidy s.head) (n : m.field 0 3 ≠ 4) (ok : Modest s m how)
+    (e : run modrmAddress32 s bs = some ((A, s'), rest)) :
+    Written (address32 s.dialect.is64Bit how A.disp (originOf s.head.x4 A)) bs rest
+      (how.least = m.field 6 2) (m.field 6 2) (m.field 0 3) := by
+  obtain ⟨e, q⟩ := read32 hm n e
+  have sib : how.sib = false := by simpa [n] using ok.sib
+  rw [q]
+  cases nb : (m.field 6 2 == 0 && m.field 0 3 == 5) <;> rw [nb] at e
+  · simpa [originOf, baseFrom, address32, (gpr_parts (field_lt m 0) t.b).1, n, sib] using
+      based_complete hm r sc width32 ok nb e (m.field 0 3) []
+  · simp at nb
+    have := (baseless_complete hm (by decide) nb.1 e 5 []).weaken (q := how.least = m.field 6 2)
+      (Nat.le_refl _) fun _ => ⟨trivial, nb.2.symm⟩
+    cases s.dialect.is64Bit <;> simpa [originOf, baseFrom, address32, sib] using this
+
+theorem noIndex_complete {b : Byte} {noBase long} (t : Tidy s.head) (ok : Modest s m how)
+    (nb : (m.field 6 2 == 0 && b.field 0 3 == 5) = noBase)
+    (e : run (displacement noBase 32) s bs = some ((disp, s'), rest)) :
+    Written (address32 long how disp (.regs (baseFrom noBase (b.field 0 3 + s.head.b)) none))
+      (b :: bs) rest (how.least = m.field 6 2 ∧ how.sib) (m.field 6 2) 4 := by
+  have k := (withSib_complete hm r sc t ok nb e .x1 4).weaken
+    (q := how.least = m.field 6 2 ∧ how.sib) (Nat.le_refl _) fun k => ⟨k.1, rfl⟩
+  cases noBase <;> simp only [baseFrom, address32, Bool.false_eq_true, if_false, if_true] <;>
+    split <;> rename_i c
+  · exact k
+  · rw [(gpr_parts (field_lt b 0) t.b).1]
+    exact (based_complete hm r sc width32 ok nb e _ []).weaken (Nat.le_succ _) (by simp_all)
+  · exact k
+  · exact (baseless_complete hm (by decide) (by simp_all) e 5 []).weaken (Nat.le_succ _)
+      (by simp_all)
+
+theorem sib_complete (t : Tidy s.head) (n : m.field 0 3 = 4) (ok : Modest s m how)
+    (e : run modrmAddress32 s bs = some ((A, s'), rest)) :
+    Written (address32 s.dialect.is64Bit how A.disp (originOf s.head.x4 A)) bs rest
+      (how.least = m.field 6 2 ∧ how.sib) (m.field 6 2) 4 := by
+  obtain ⟨b, tail, rfl, e, q⟩ := readSib hm n e
+  rw [q]
+  simp only [originOf, Bool.false_eq_true, if_false, Option.bind_some]
+  split <;> rename_i c
+  · exact noIndex_complete hm r sc t ok rfl e
+  · simp only [address32, c, Bool.false_eq_true, if_false]
+    exact (withSib_complete hm r sc t ok rfl e ..).weaken (Nat.le_refl _) fun k => ⟨k.1, rfl⟩
+
+omit r sc in
+theorem address32_within (t : Tidy s.head) (e : run modrmAddress32 s bs = some ((A, s'), rest)) :
+    s' = s ∧ baseOf (originOf s.head.x4 A) = A.base ∧
+      Within ((A.base.map Gpr.number).getD 0) s.head.b ∧
+      Within (((indexOf (originOf s.head.x4 A)).map Gpr.number).getD 0) (s.head.x + s.head.x4) := by
+  by_cases n : m.field 0 3 = 4
+  · obtain ⟨b, tail, rfl, e, q⟩ := readSib hm n e
+    rw [q]
+    refine ⟨displacement_state hm e, rfl, base_within _ (field_lt ..) t.b, ?_⟩
+    simp only [originOf, Bool.false_eq_true, if_false, Option.bind_some, Nat.add_assoc]
     split
-    · exact ⟨.keep (quiet_paging f.paging) rfl, clean⟩
-    · exact ⟨.drop (quiet_paging f.paging), nofun⟩
-  | lease u =>
-    unfold Processor.useLease at u
-    split at u <;> try simp only [Option.ite_none_right_eq_some, Option.some.injEq] at u
-    · exact u.2 ▸ ⟨.keep rfl rfl, clean⟩
-    · exact u.2 ▸ ⟨.keep rfl rfl, clean⟩
-    · cases u
-  | readAhead _ _ f =>
-    cases f with
-    | watch =>
-      unfold ReadAhead.see
-      split
-      · next x h =>
-        rw [(Option.filter_eq_some_iff.1 h).1] at clean ⊢
-        exact ⟨.keep rfl rfl, by rintro _ ⟨⟩; exact clean x rfl⟩
-      · exact ⟨.drop rfl, by rintro _ ⟨⟩; exact nofun⟩
-    | fill x _ _ h f | dirty x _ _ h f =>
-      rw [h] at clean ⊢
-      have := f.paging
-      cases ‹MemEvent› <;> cases this <;> refine ⟨.keep rfl rfl, ?_⟩ <;>
-        rintro _ ⟨⟩ <;> try exact clean x rfl
-      refine List.forall_mem_append.2 ⟨fun z m => ?_, clean x rfl⟩
-      have := out _ rfl
-      simp only [MemEvent.foreign, Bytes.outside, newBytes_loc, Bool.not_eq_true',
-        List.any_eq_false] at this
-      exact Bool.eq_false_iff.2 (this _ (List.mem_map_of_mem (List.mem_filter.1 m).1))
-    | read x _ _ _ _ _ code h =>
-      rw [h] at clean ⊢
-      refine ⟨?_, by rintro _ ⟨⟩; exact clean x rfl⟩
-      simp only [reads, loaded, ReadAhead.push, Option.map_some, Option.getD_some,
-        List.filter_append, List.map_append]
-      cases code
-      case true => exact (List.append_nil _).symm ▸ .keep rfl rfl
-      refine .read (List.forall_mem_map.2 fun z m s => ?_)
-      rwa [(List.filter_eq_nil_iff (p := (·.addr == z.1))).2 fun y k e => Bool.eq_false_iff.1
-        (clean x rfl _ (List.mem_of_mem_take k)) (eq_of_beq e ▸ s)]
-  | _ => exact ⟨.keep rfl rfl, clean⟩
+    · exact within_low (Nat.succ_pos 7) _
+    · exact (gpr_parts (field_lt ..) (by have := t.x; have := t.x4; omega)).2
+  · obtain ⟨e, q⟩ := read32 hm n e
+    rw [q]
+    refine ⟨displacement_state hm e, ?_, base_within _ (field_lt ..) t.b, within_low ?_ _⟩ <;>
+      cases (m.field 6 2 == 0 && m.field 0 3 == 5) <;> cases s.dialect.is64Bit <;>
+      first | rfl | exact Nat.succ_pos 7
 
-/-! The whole run. -/
+theorem address_complete {size} (t : Tidy s.head) (x4 : size = .b16 → s.head.x4 = 0)
+    (e : run (addressParser size) s bs = some ((A, s'), rest)) (sib) :
+    let origin := originOf s.head.x4 A
+    s' = s ∧ baseOf origin = A.base ∧
+      Within (RmField.mem origin A.disp sib).baseNumber s.head.b ∧
+      Within (RmField.mem origin A.disp sib).indexNumber (s.head.x + s.head.x4) ∧
+      ∀ how, Modest s m how → Written (addressBytes s.dialect.is64Bit size how A.disp origin)
+        bs rest (Exact m how) (m.field 6 2) (m.field 0 3) := by
+  simp only [addressBytes, addressParser, RmField.baseNumber, RmField.base,
+    RmField.indexNumber] at e ⊢
+  split at e <;> rename_i c
+  · obtain ⟨base, b, x, w⟩ := address16_complete hm r sc e
+    simp only [x4 (by simpa using c), base, if_pos c]
+    exact ⟨displacement_state hm (read16 hm e).1, trivial, within_low b _, within_low x _,
+      fun how ok => (w how ok).weaken (Nat.le_refl _) fun k => ⟨k.1, rfl⟩⟩
+  · obtain ⟨q, base, b, x⟩ := address32_within hm t e
+    refine ⟨q, base, base ▸ b, x, fun how ok => ?_⟩
+    rw [if_neg c]
+    by_cases n : m.field 0 3 = 4
+    · exact (sib_complete hm r sc t n ok e).weaken (Nat.le_refl _)
+        fun k => ⟨⟨k.1, by simp [k.2, n]⟩, n.symm⟩
+    · exact (noSib_complete hm r sc t n ok e).weaken (Nat.le_refl _) fun k => ⟨k.1, rfl⟩
 
-abbrev Aside (n : Nat) := List (Fin n × MemEvent)
+theorem vsib_complete {size} (t : Tidy s.head) (wide : size ≠ .b16) (n : m.field 0 3 = 4)
+    (e : run (addressParser size) s bs = some ((A, s'), rest)) (scale index) :
+    s' = s ∧ Within (RmField.vsib A.base index scale A.disp).baseNumber s.head.b ∧
+      A.index.getD 0 < 16 ∧ Within (A.index.getD 0) s.head.x ∧
+      ∀ how, Modest s m how → Written (withSib how scale index A.disp A.base) bs rest
+        (how.least = m.field 6 2) (m.field 6 2) (m.field 0 3) := by
+  rw [addressParser, if_neg (by simpa using wide)] at e
+  obtain ⟨b, tail, rfl, e, q⟩ := readSib hm n e
+  have := t.x; have := field_lt b 3
+  rw [q, n]
+  refine ⟨displacement_state hm e, base_within _ (field_lt ..) t.b, ?_, ?_,
+    fun how ok => withSib_complete hm r sc t ok rfl e ..⟩ <;>
+    simp only [Within, bit3, bit4, Option.getD_some] <;> omega
 
-def mine (P : Aside n) (i : Fin n) : List MemEvent := (P.filter (·.1 == i)).map (·.2)
+end
 
-def future (P : Aside n) : Agent (Fin n) → List BufferEntry
-  | .processor i => (mine P i).flatMap entries
-  | .device _ => []
+theorem short_of_b16 {d p} (e : addressSizeOf d p = .b16) : d.is64Bit = false := by
+  revert e; simp only [addressSizeOf, Dialect.is64Bit]; cases d.mode <;> cases p <;> decide
 
-/-- `Rest`, with the stores and fences of `P` already buffered. -/
-def Ext (p : Profile) (shared : PAddr → Bool) (final : Memory (Fin n)) (P : Aside n)
-    (m : Memory (Fin n)) (h : History (Fin n)) : Prop :=
-  ∀ Q : Queues (Fin n), (∀ a, Q.get a = m.buffer.get a ++ future P a) →
-    Rest p shared final m.contents Q h
+theorem long_of_b64 {d p} (e : addressSizeOf d p = .b64) : d.is64Bit = true := by
+  revert e; simp only [addressSizeOf, Dialect.is64Bit]; cases d.mode <;> cases p <;> decide
 
-variable {final m t : Memory (Fin n)} {P : Aside n} {h : History (Fin n)}
-  {a : Agent (Fin n)} {i j : Fin n}
-
-theorem queue_serve {π : Type} [DecidableEq π] {m t : Memory π} {a} (step : m.Serve p a e t) (b) :
-    t.buffer.get b = if b = a then m.buffer.get a ++ entries e else m.buffer.get b := by
-  cases step <;> first | exact Table.get_set' .. | (split <;> (try simp [*, entries]) <;> rfl)
-
-theorem Ext.serve (step : m.Serve p a e t) (out : e.foreign.outside shared = true)
-    (none : future P a = []) (rest : Ext p shared final P t h) :
-    Ext p shared final P m (cut shared [(a, e)] ++ h) := fun Q k =>
-  .serve step out (by simp [k, none]) (rest _ fun b => by
-    rw [Table.get_set', queue_serve step b]
-    split <;> simp [*, queue_serve step])
-
-theorem Ext.quiet (step : m.Serve p a e t) (out : e.foreign.outside shared = true)
-    (ok : EarlyRead.quiet (.speculative e) = true ∨ e = .fence .discardPrefetch)
-      (rest : Ext p shared final P t h) :
-    Ext p shared final P m h := by
-  cases step <;> (try cases ‹RmwKind›) <;> first
-    | exact rest | exact fun Q k => (rest Q k).skip out | (rcases ok with ⟨⟨⟩⟩ | ⟨⟨⟩⟩)
-
-theorem Ext.internal (step : m.Internal p a t) (rest : Ext p shared final P t h) :
-    Ext p shared final P m h := fun Q k =>
-  .internal step (k a) (rest _ fun b => by
-    rw [Table.get_set']
-    split
-    · simp [*]
-    · cases step <;> simp [*, Memory.setBuffer, Memory.land, Memory.overwrite, Table.get_set'])
-
-theorem mine_cons : mine ((j, e) :: P) i = if i = j then e :: mine P i else mine P i := by
-  by_cases c : i = j <;> simp [mine, c, Ne.symm]
-
-theorem mem_mine {x} (k : x ∈ P) : x.2 ∈ mine P x.1 :=
-  List.mem_map_of_mem (List.mem_filter.2 ⟨k, beq_self_eq_true _⟩)
-
-/-- The events set aside, and the others in their new order. -/
-structure Plan (p : Profile) (shared : PAddr → Bool) (final : Memory (Fin n)) (s : X86Machine n)
-    (ls : List (Label n)) (P : Aside n) (ks : List (Label n)) : Prop where
-  order : Reordered Label.passes ls (P.map label ++ ks)
-  uses : ∀ i, Uses (reads (s.processors.get i).readAhead) (mine P i)
-  rest : Ext p shared final P s.mem (seen shared ks)
-
-variable {isa : Isa} {cfg : Config n} {s u : X86Machine n} {l : Label n}
-  {ls ks : List (Label n)}
-
-theorem behind {held : Fin n → List Bytes} (order : Reordered Label.passes ls (P.map label ++ ks))
-    (uses : ∀ i, Uses (held i) (mine P i))
-    (ok : ∀ i e, mine P i ≠ [] → e.moves = true → Label.passes (.processor i e) l = true) :
-    Reordered Label.passes (l :: ls) (P.map label ++ l :: ks) :=
-  order.cons.move (a := []) (List.forall_mem_map.2 fun _ k =>
-    ok _ _ (List.ne_nil_of_mem (mem_mine k)) ((uses _).moves _ (mem_mine k)))
-
-theorem Plan.core {e c} (served : Machine.Serve cfg (x86Memory p) s j e u)
-    (out : ∀ x ∈ e.access, x.foreign.outside shared = true)
-    (effect : Effect shared (reads (s.processors.get j).readAhead) e (reads c.readAhead))
-    (x : Plan p shared final { u with processors := s.processors.set j c } ls P ks) :
-    ∃ P ks, Plan p shared final s (.processor j e :: ls) P ks := by
-  have own := x.uses j
-  have uses {P'} (k : Uses (reads (s.processors.get j).readAhead) (mine P' j))
-      (same : ∀ i, i ≠ j → mine P' i = mine P i) (i) :
-      Uses (reads (s.processors.get i).readAhead) (mine P' i) := by
-    by_cases c : i = j
-    · exact c ▸ k
-    · simpa [Table.get_set', c, same] using x.uses i
-  have silent (ok : quiet e = true) :
-      Ext p shared final P s.mem (seen shared (.processor j e :: ks)) := by
-    have : Label.dataAccess (.processor j e) = none := by
-      cases e <;> first | rfl | exact if_neg (by simpa [quiet] using ok)
-    rw [seen_cons, this]
-    cases served with
-    | @memory _ y _ is served =>
-      refine x.rest.quiet served (out _ is) (.inl ?_)
-      cases e <;> cases is
-      · cases y <;> first | rfl | exact ok | cases ok
-      · exact ok
-    | _ => exact x.rest
-  have aside {y} (is : e = event y)
-    (k : Uses (reads (s.processors.get j).readAhead) (y :: mine P j))
-      (mem : u.mem.contents = s.mem.contents) (queue : ∀ b, u.mem.buffer.get b =
-        if b = .processor j then s.mem.buffer.get (.processor j) ++ entries y
-        else s.mem.buffer.get b) :
-      Plan p shared final s (.processor j e :: ls) ((j, y) :: P) ks := by
-    refine ⟨is ▸ x.order.cons, uses (by simpa [mine_cons]) (by simp +contextual [mine_cons]),
-      fun Q k => mem ▸ x.rest Q fun b => ?_⟩
-    rw [k, queue]
-    rcases b with i | _
-    · by_cases c : i = j <;> simp [future, mine_cons, c]
-    · simp [future]
-  rw [Table.get_set_self] at own
-  have none (k : Uses [] (mine P j)) : mine P j = [] := by
-    generalize mine P j = z at k
-    cases k
-    rfl
-  have apart (k : mine P j = []) i f (z : mine P i ≠ []) (w : f.moves = true) :
-      Label.passes (.processor i f) (.processor j e) = true := by
-    have : i ≠ j := fun c => z (c ▸ k)
-    simp [Label.passes, w, this]
-  generalize reads (s.processors.get j).readAhead =
-      rs, reads c.readAhead = rs' at effect own uses aside
-  cases effect with
-  | drop ok =>
-    exact ⟨P, _, behind x.order x.uses (apart (none own)),
-      uses (none own ▸ .nil) fun _ _ => rfl, silent ok⟩
-  | keep ok free =>
-    exact ⟨P, _, behind x.order x.uses (by simp +contextual [Label.passes, free]),
-      uses own fun _ _ => rfl, silent ok⟩
-  | @ask _ y =>
-    refine ⟨P, _, behind x.order x.uses (apart (none own)),
-      uses (none own ▸ .nil) fun _ _ => rfl, ?_⟩
-    cases data : y.isData
-    · exact silent (by simp [quiet, data])
-    rcases served with ⟨⟨⟩⟩ | ⟨⟨⟩, served⟩
-    rw [seen_cons, Label.dataAccess, if_pos data]
-    exact x.rest.serve served (out _ rfl) (by simp [future, none own])
-  | @pass _ _ y ok =>
-    rcases served with ⟨⟨⟩⟩ | ⟨⟨⟩, served⟩
-    refine ⟨_, _, aside ?_ (.pass ok own) ?_ (queue_serve served)⟩ <;>
-      cases served <;> first | rfl | cases ok
-  | take takes =>
-    rcases served with _ | ⟨⟨⟩⟩
-    refine ⟨_, _, aside ?_ (.take takes own) rfl fun b => ?_⟩ <;> cases takes <;>
-      first | rfl | (split <;> simp [*, entries])
-  | skip =>
-    rcases served with _ | ⟨⟨⟩⟩
-    exact ⟨_, _, aside rfl (.skip own) rfl fun b => by split <;> simp [*, entries]⟩
-  | read same =>
-    rcases served with ⟨⟨⟩⟩ | ⟨⟨⟩, served⟩
-    have k := Sees.served (shared := shared) served
-    obtain ⟨a, b, z, split, first, last, sees⟩ := own.split ⟨k.1, fun z m s => k.2 z (same z m s) s⟩
-    have parts (i) : mine (P.filter (!·.1 == j) ++ a.map (j, ·)) i =
-        if i = j then a else mine P i := by
-      by_cases c : i = j <;>
-        simp [mine, c, Ne.symm, List.filter_map, Function.comp_def, List.filter_eq_nil_iff.2]
-      exact congrArg _ (List.filter_congr (by simp +contextual [c]))
-    have now := uses ((parts j).trans (if_pos rfl) ▸ first) (by simp +contextual [parts])
-    refine ⟨_, _, behind (ks := (b.map (j, ·)).map label ++ ks) ?_ now
-      (by simp +contextual [Label.passes, ProcessorEvent.blocks]), now, fun Q k => ?_⟩
-    · have := x.order.sort (a := []) (c := (·.1 == j)) fun y m z v w => by
-        simp_all [label, Label.passes, (x.uses _).moves _ (mem_mine m)]
-      rw [show P.filter (·.1 == j) = (mine P j).map (j, ·) by
-        rw [mine, List.map_map, List.map_congr_left (g := id) (by simp +contextual), List.map_id],
-        split] at this
-      simpa using this
-    · cases served
-      refine last.serve (by simpa [k, future, parts]) (x.rest _ fun d => ?_)
-      rw [Table.get_set', k, k]
-      rcases d with i | _
-      · by_cases c : i = j <;> simp [future, parts, c, split]
-      · simp [future]
-
-theorem plan {t} (run : (machine isa cfg).Steps s ls t)
-    (clean : ∀ i, Clean shared (s.processors.get i).readAhead)
-    (out : (ls.filterMap Label.access).all (·.2.foreign.outside shared) = true) :
-    ∃ P ks, Plan cfg.profile shared t.mem s ls P ks := by
-  induction run with
-  | nil => exact ⟨[], [], .same, fun _ => .nil, fun Q k =>
-      Table.ext Q _ (fun a => (k a).trans (by cases a <;> exact List.append_nil _)) ▸ .nil⟩
-  | @cons s _ _ l ls step _ ih =>
-    replace out : (∀ x ∈ l.access, x.2.foreign.outside shared = true) ∧
-        (ls.filterMap Label.access).all (·.2.foreign.outside shared) = true := by
-      rw [List.filterMap_cons] at out
-      cases e : l.access <;> simpa [e] using out
-    obtain ⟨first, out⟩ := out
-    cases step with
-    | processor step served =>
-      have out' x (k : x ∈ _) := first (_, x) (Option.mem_map_of_mem _ k)
-      have ⟨effect, now⟩ := effect step (clean _) out'
-      obtain ⟨P, ks, x⟩ := ih (fun i => by rw [Table.get_set']; split; exact now; exact clean i) out
-      exact x.core served out' effect
-    | memory step =>
-      obtain ⟨P, ks, x⟩ := ih clean out
-      exact ⟨P, _, behind x.order x.uses fun _ _ _ => id, x.uses, x.rest.internal step⟩
-    | device served =>
-      obtain ⟨P, ks, x⟩ := ih clean out
-      exact ⟨P, _, behind x.order x.uses fun _ _ _ => id, x.uses,
-        seen_cons .. ▸ x.rest.serve served (first _ rfl) rfl⟩
-    | deviceInterrupt | tick | skipShootdown =>
-      obtain ⟨P, ks, x⟩ := ih clean out
-      exact ⟨P, _, behind x.order x.uses fun _ _ _ => id, x.uses, x.rest⟩
-    | @timer j w =>
-      have same i : ((s.timerStep j w).processors.get i).readAhead =
-          (s.processors.get i).readAhead := by
-        simp only [Machine.timerStep, Table.get_set']
-        split <;> simp [*]
-      obtain ⟨P, ks, x⟩ := ih (fun i => same i ▸ clean i) out
-      exact ⟨P, _, behind x.order x.uses fun _ _ _ => id, fun i => same i ▸ x.uses i, x.rest⟩
-    | @splitShootdown before after y =>
-      have same i : ((s.splitShootdown y (before ++ after)).processors.get i).readAhead =
-          (s.processors.get i).readAhead := by
-        simp only [Machine.splitShootdown, Table.get_set']
-        split <;> simp [*]
-      obtain ⟨P, ks, x⟩ := ih (fun i => same i ▸ clean i) out
-      exact ⟨P, _, behind x.order x.uses fun _ _ _ => id, fun i => same i ▸ x.uses i, x.rest⟩
-    | shootdown _ _ _ _ _ _ code =>
-      obtain ⟨P, ks, x⟩ := ih (fun i => by
-        simp only [Machine.shootdown, Table.get_set']; split; exact nofun; exact clean i) out
-      refine ⟨P, _, behind x.order x.uses fun _ _ _ => id, fun i => ?_, ?_⟩
-      · have := x.uses i
-        simp only [Machine.shootdown, Table.get_set'] at this
-        generalize mine P i = z at this
-        split at this
-        · cases this
-          exact .nil
-        · exact this
-      · cases code with
-        | dropped served => exact x.rest.quiet served rfl (.inr rfl)
-        | kept => exact x.rest
-
-end EarlyRead
-
-theorem runsAreEx86 : Theorems.RunsAreEx86 := by
-  intro n _ _ s _ _ shared start run out
-  replace start i : EarlyRead.reads (s.processors.get i).readAhead = [] ∧
-      EarlyRead.Clean shared (s.processors.get i).readAhead := by
-    have := start i
-    cases e : (s.processors.get i).readAhead <;> simp_all
-      [EarlyRead.reads, EarlyRead.loaded, EarlyRead.Clean, ReadAhead.unused]
-  obtain ⟨_ | ⟨y, P⟩, ks, x⟩ := EarlyRead.plan run (fun i => (start i).2) out
-  · exact ⟨ks, x.order, (x.rest _ fun a => by cases a <;> exact (List.append_nil _).symm).follows⟩
-  · have := (start y.1).1 ▸ x.uses y.1
-    rw [EarlyRead.mine_cons, if_pos rfl] at this
-    cases this
-
-end X86
+end X86.Encode

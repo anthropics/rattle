@@ -1,377 +1,929 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Rémy Degenne, Nick Kuhn, Yongxi Lin, Rohit Manokaran, Etienne Marion, Kexing Ying
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bornology of order-bounded sets
+-- # Càdlàg functions
 --
--- This file relates the notion of bornology-boundedness (sets that lie in a bornology) to the
--- notion of order-boundedness (sets that are bounded above and below).
+-- This file defines *càdlàg functions*, i.e. right-continuous functions with left limits. These
+-- are for instance a common hypothesis made on stochastic processes.
 --
--- ## Main declarations
---
--- * `order_bornology`: The bornology of order-bounded sets of a nonempty lattice.
--- * `IsOrderBornology`: Class predicate for a preorder to be equipped with its order-bornology.
+-- We also define *càglàd functions* (left-continuous with right limits).
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Core.Classical.Classical
-use mathlib.Core.PropLemmas.Exists
-use mathlib.Data.Set.Operations.Membership
-from mathlib.Instances.Parts.Order use basics, orders
-from mathlib.Order.Bounds.Basic use not-BddBelow-univ
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
-use mathlib.Order.Directed.SemilatticeInf
-use mathlib.Order.Directed.SemilatticeSup
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Basic use Filter-complete_lattice
-from mathlib.Order.Filter.Defs use Filter-coded, Filter-has_membership, Filter-has_sup, NeBot
-use mathlib.Order.Filter.Defs.NeBot
-from mathlib.Order.Max use
-    NoBotOrder, NoMaxOrder, NoMinOrder, NoTopOrder, OrderDual-no_bot_order, OrderDual-no_max_order,
-    exists_gt
+from mathlib.Instances.Parts.Topology use
+    basics, function_rings, groups_with_zero, lattices, metric_spaces, sets
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Prelude.Algebra use
+    Function-has_smul, Function-has_vadd, GroupWithZero, GroupWithZero-to_div_inv_monoid,
+    InvOneClass-to_inv, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, Nonempty, by_prf, dec, dec_iff, enc_iff, eqv, iff_by, in_all, in_and, in_ex,
-    obtain, out_and, out_ex, out_false, propext, suppose_not, Π_congr, Ω, ◌↔◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Add, Coded, Div, El, El-reads, Enc, Inv, Mere, Mul, Neg, SMul, Sub, VAdd, Zero, ap, by_prf,
+    code_of, dec, enc, in_all, in_and, in_ex, in_refl, obtain, or_elim, or_inl, or_inr, out_all,
+    out_and, Π_reads, Ω, ∃, ∃ᵖ, 𝟘, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderSup-to_partial_order,
-    ConditionallyCompletePartialOrderSup-to_sup_set, DistribLattice-to_lattice, Lattice,
-    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder,
-    LinearOrder-to_partial_order, OrderBot, OrderBot-to_bot, OrderDual, OrderDual-coded,
-    OrderDual-linear_order, OrderDual-order_bot, OrderDual-preorder, OrderTop, Pi-preorder,
-    Preorder, Prod-preorder, SemilatticeInf-to_partial_order, Set, Set-boolean_algebra,
-    Set-has_compl, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership,
-    Set-has_union, and_comm, bot-le, bot_nonempty, compl-compl, distrib_lattice_of_linear_order,
-    ge_antisymm, le_antisymm, le_of_lt, le_trans, lower_bounds, not-le, not-le_of_gt, s_inf, s_sup,
-    set_of, subset-Icc-cs_inf-cs_sup, sup-le, upper_bounds, ⊥ₒ, ◌ᵒᵈ, ◌ᶜ, ◌⊆◌
-from mathlib.Topology.Bornology.Basic use Bornology, cobounded
-from mathlib.Topology.Bornology.Constructions use Pi-bornology, Prod-bornology, bornology_order_dual
-use mathlib.Topology.Order as Up
-use std.Logic.Iff
-pub mod BddAbove where
-  pub from mathlib.Order.Bounds.Basic.BddAbove use empty, mono, preimage-to_dual, singleton, union
-  pub from mathlib.Order.Bounds.Image.BddAbove use pi, prod
-pub mod BddBelow where
-  pub from mathlib.Order.Bounds.Basic.BddBelow use empty, mono, preimage-to_dual, singleton, union
-  pub from mathlib.Order.Bounds.Image.BddBelow use pi, prod
+    LinearOrder, LinearOrder-to_partial_order, Preorder, SemilatticeInf-to_partial_order, Set,
+    gt_trichotomy, lt_trichotomy, ◌''◌, ◌∘◌
+from mathlib.Prelude.Topology use
+    Continuous, ContinuousAdd, ContinuousDiv, ContinuousInv, ContinuousMul, ContinuousNeg,
+    ContinuousSub, ContinuousWithinAt, ContinuousWithinAtᵖ, Filter-has_membership, IsCompact,
+    OrderTopology, Prod-topological_space, PseudoMetricSpace, Tendsto, Tendstoᵖ, TopologicalSpace,
+    continuous-add, continuous-div', continuous-inv, continuous-mul, continuous-neg, continuous-sub,
+    nhds_within, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓟◌
+from mathlib.Topology.Algebra.ConstMulAction use
+    ContinuousConstSMul, ContinuousConstVAdd, continuous-const-smul, continuous-const-vadd
+from mathlib.Topology.Algebra.GroupWithZero use ContinuousInv₀
+use mathlib.Topology.ContinuousOn.ContinuousAt
+use mathlib.Topology.MetricSpace.Bounded.Metric
+from std.Logic use ◌≢◌
 
-pub mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use
-      IsBounded, IsBoundedᵖ, cobounded-eq-bot_iff, ext, of_bounded
-  pub from mathlib.Topology.Bornology.Constructions.Bornology use forall_IsBounded-image-eval_iff
-  unfoldable pub from mathlib.Topology.Bornology.Basic.Bornology use IsCoboundedᵖ
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
 
   pub mod IsBounded where
-    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use
-        compl_iff, def, defᵖ, empty, univ
-    pub from mathlib.Topology.Bornology.Constructions.Bornology.IsBounded use image-fst-and-snd
+    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use singleton, subset, union
+    pub from mathlib.Topology.Compactness.Compact.Bornology.IsBounded use
+        image_of_is_locally_bounded_of_IsCompact
 
-mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_bot-basis, at_top-basis
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use mem-at_top
-  pub from mathlib.Order.Filter.Basic.Filter use mem-supᵖ
-  pub from mathlib.Order.Filter.Defs.Filter use ext, mem-comk, mem_of_superset
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comk
+pub mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, tendsto
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_within_at
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iffᵖ
+mod ContinuousWithinAt where
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousWithinAt use div, inv₀
+  pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use tendsto
 
-pub mod OrderDual where
-  pub from mathlib.Order.Max.OrderDual use no_bot_order, no_max_order
-  pub from mathlib.Topology.Bornology.Basic.OrderDual use IsBounded-preimage-to_dual
+mod Function where
+  pub from mathlib.Topology.Order.LeftRightLim.Function use left_lim, right_lim
+  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
+  pub from mathlib.Data.Set.Basic.Set use mem-union
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image, inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioi
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_mk-nhds
+  pub from mathlib.Topology.Order.LeftRightLim.Tendsto use left_lim_of_Tendsto, right_lim_of_Tendsto
+
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃neα : Nonempty α⦄ where
-  -- Order-bornology on a nonempty lattice. The bounded sets are the sets that are bounded both
-  -- above and below.
-  abbrev pub order_bornology : Bornology α
-  order_bornology =
-      Bornology.of_bounded (set_of λ s. BddBelowᵖ s ∧ᵖ BddAboveᵖ s)
-        (Set.mem-of_pred.1 (in_and BddBelow.empty BddAbove.empty))
-        (λ _ hs _ hst. Set.mem-of_pred.1 (
-          in_and (BddBelow.mono hst (Membership.mem-out hs ⬝₀))
-            (BddAbove.mono hst (Membership.mem-out hs ⬝₁))))
-        (λ _ hs _ ht. Set.mem-of_pred.1 (
-          in_and (BddBelow.union (Membership.mem-out hs ⬝₀) (Membership.mem-out ht ⬝₀))
-            (BddAbove.union (Membership.mem-out hs ⬝₁) (Membership.mem-out ht ⬝₁))))
-        λ _. Set.mem-of_pred.1 (in_and BddBelow.singleton BddAbove.singleton)
+mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) where
+  unfoldable pub IsRightContinuousᵖ : Ω
+  IsRightContinuousᵖ = code_of ((a : X) → ContinuousWithinAt f (Set.Ioi a) a)
 
-  pub order_bornology-IsBounded :
-      {s : Set α} → Bornology.IsBounded ⦃borα = order_bornology⦄ s ↔ BddBelow s × BddAbove s
-  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-  order_bornology-IsBounded {s} =
-      Iff.trans (Bornology.IsBounded.def ⦃borα = order_bornology⦄)
-        (Iff.trans Filter.mem-comk (rw (compl-compl s) (out_and, λ (a, b). in_and a b)))
+  -- A function `f` is *right-continuous* if for any `a`, f x → f a when x → a and `x > a`.
+  abbrev pub IsRightContinuous : Type 0
+  IsRightContinuous = El IsRightContinuousᵖ
 
--- Predicate for a preorder to be equipped with its order-bornology, namely for its bounded sets
--- to be the ones that are bounded both above and below.
-pub record IsOrderBornology {ℓ} (α : Type ℓ) ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ : Type ℓ where
-  pub is_bounded_iff_bdd_below_bdd_above' :
-      (s : Set α) → Bornology.IsBounded s ↔ BddBelow s × BddAbove s
+  unfoldable pub IsLeftContinuousᵖ : Ω
+  IsLeftContinuousᵖ = code_of ((a : X) → ContinuousWithinAt f (Set.Iio a) a)
 
-abbrev pub IsOrderBornologyᵖ {ℓ} : (α : Type ℓ) ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ → Ω
-IsOrderBornologyᵖ α = ⟪ IsOrderBornology α ⟫
+  -- A function `f` is *left-continuous* if for any `a`, f x → f a when x → a and `x < a`.
+  abbrev pub IsLeftContinuous : Type 0
+  IsLeftContinuous = El IsLeftContinuousᵖ
 
-pub mod IsOrderBornology where
-  mod _ {ℓ} {α : Type ℓ} ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ where
-    instance abbrev pub encodes : Enc (IsOrderBornology α)
+pub mod IsRightContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
+    pub fold : (h : (a : X) → ContinuousWithinAt f (Set.Ioi a) a) → IsRightContinuous f
+    unfolding IsRightContinuousᵖ
+    fold h = in_all h
+
+    pub «unfold» : (h : IsRightContinuous f) (a : X) → ContinuousWithinAt f (Set.Ioi a) a
+    unfolding IsRightContinuousᵖ
+    «unfold» h = out_all h
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
+    pub fold : (h : (a : X) → ContinuousWithinAt f (Set.Iio a) a) → IsLeftContinuous f
+    unfolding IsLeftContinuousᵖ
+    fold h = in_all h
+
+    pub «unfold» : (h : IsLeftContinuous f) (a : X) → ContinuousWithinAt f (Set.Iio a) a
+    unfolding IsLeftContinuousᵖ
+    «unfold» h = out_all h
+
+pub mod Continuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : Continuous f) where
+    pub is_right_continuous : IsRightContinuous f
+    is_right_continuous = IsRightContinuous.fold λ a. continuous_within_at hf
+
+    pub is_left_continuous : IsLeftContinuous f
+    is_left_continuous = IsLeftContinuous.fold λ a. continuous_within_at hf
+
+pub mod IsLeftContinuous where
+  pub Continuous-comp {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (hf : IsLeftContinuous f)
+      (hg : Continuous g)
+      → IsLeftContinuous (g ∘ f)
+  unfolding ContinuousWithinAtᵖ IsLeftContinuousᵖ
+  Continuous-comp {f} hf hg = in_all λ x. Tendsto.comp (Continuous.tendsto hg (f x)) (hf ⬝ x)
+
+pub mod IsRightContinuous where
+  pub Continuous-comp {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (hf : IsRightContinuous f)
+      (hg : Continuous g)
+      → IsRightContinuous (g ∘ f)
+  unfolding ContinuousWithinAtᵖ IsRightContinuousᵖ
+  Continuous-comp {f} hf hg = in_all λ x. Tendsto.comp (Continuous.tendsto hg (f x)) (hf ⬝ x)
+
+pub mod IsLeftContinuous where
+  pub fun-Continuous-comp {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (hf : IsLeftContinuous f)
+      (hg : Continuous g)
+      → IsLeftContinuous λ (x : X). g (f x)
+  fun-Continuous-comp hf hg = Continuous-comp hf hg
+
+pub mod IsRightContinuous where
+  pub fun-Continuous-comp {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (hf : IsRightContinuous f)
+      (hg : Continuous g)
+      → IsRightContinuous λ (x : X). g (f x)
+  fun-Continuous-comp hf hg = Continuous-comp hf hg
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub Continuous-comp₂ {μ ν} :
+        {Z : Type μ} ⦃cZ : Coded Z⦄ {T : Type ν} ⦃cT : Coded T⦄ ⦃tZ : TopologicalSpace Z⦄
+        ⦃tT : TopologicalSpace T⦄ {f : X → Y} {g : X → Z} {φ : Y → Z → T} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g) (hφ : Continuous (Function.uncurry φ))
+        → IsLeftContinuous λ (x : X). φ (f x) (g x)
+    unfolding ContinuousWithinAtᵖ Function.uncurry IsLeftContinuousᵖ
+    Continuous-comp₂ {f} {g} hf hg hφ = in_all λ x.
+        Tendsto.comp (Continuous.tendsto hφ (f x, g x)) (Tendsto.prod_mk-nhds (hf ⬝ x) (hg ⬝ x))
+
+    pub const : {c : Y} → IsLeftContinuous λ (_ : X). c
+    const = Continuous.is_left_continuous Continuous.const
+
+pub mod IsRightContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub Continuous-comp₂ {μ ν} :
+        {Z : Type μ} ⦃cZ : Coded Z⦄ {T : Type ν} ⦃cT : Coded T⦄ ⦃tZ : TopologicalSpace Z⦄
+        ⦃tT : TopologicalSpace T⦄ {f : X → Y} {g : X → Z} {φ : Y → Z → T} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g) (hφ : Continuous (Function.uncurry φ))
+        → IsRightContinuous λ (x : X). φ (f x) (g x)
+    unfolding ContinuousWithinAtᵖ Function.uncurry IsRightContinuousᵖ
+    Continuous-comp₂ {f} {g} hf hg hφ = in_all λ x.
+        Tendsto.comp (Continuous.tendsto hφ (f x, g x)) (Tendsto.prod_mk-nhds (hf ⬝ x) (hg ⬝ x))
+
+    pub const : {c : Y} → IsRightContinuous λ (_ : X). c
+    const = Continuous.is_right_continuous Continuous.const
+
+    pub mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous (f * g)
+    unfolding Function.uncurry
+    mul hf hg = Continuous-comp₂ hf hg continuous-mul
+
+    pub fun-mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous λ (i : X). f i * g i
+    fun-mul hf hg = mul hf hg
+
+    pub add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous (f + g)
+    unfolding Function.uncurry
+    add hf hg = Continuous-comp₂ hf hg continuous-add
+
+    pub fun-add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous λ (i : X). f i + g i
+    fun-add hf hg = add hf hg
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous (f * g)
+    unfolding Function.uncurry
+    mul hf hg = Continuous-comp₂ hf hg continuous-mul
+
+    pub fun-mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous λ (i : X). f i * g i
+    fun-mul hf hg = mul hf hg
+
+    pub add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous (f + g)
+    unfolding Function.uncurry
+    add hf hg = Continuous-comp₂ hf hg continuous-add
+
+    pub fun-add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous λ (i : X). f i + g i
+    fun-add hf hg = add hf hg
+
+    pub sub :
+        ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous (f - g)
+    unfolding Function.uncurry
+    sub hf hg = Continuous-comp₂ hf hg continuous-sub
+
+    pub fun-sub :
+        ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous λ (i : X). f i - g i
+    fun-sub hf hg = sub hf hg
+
+    pub div' :
+        ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄ {f g : X → Y} (hf : IsLeftContinuous f)
+        (hg : IsLeftContinuous g)
+        → IsLeftContinuous (f / g)
+    unfolding Function.uncurry
+    div' hf hg = Continuous-comp₂ hf hg continuous-div'
+
+pub mod IsRightContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub sub :
+        ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous (f - g)
+    unfolding Function.uncurry
+    sub hf hg = Continuous-comp₂ hf hg continuous-sub
+
+    pub fun-sub :
+        ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous λ (i : X). f i - g i
+    fun-sub hf hg = sub hf hg
+
+    pub div' :
+        ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄ {f g : X → Y} (hf : IsRightContinuous f)
+        (hg : IsRightContinuous g)
+        → IsRightContinuous (f / g)
+    unfolding Function.uncurry
+    div' hf hg = Continuous-comp₂ hf hg continuous-div'
+
+pub mod IsLeftContinuous where
+  pub fun-div' {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄
+      {f g : X → Y} (hf : IsLeftContinuous f) (hg : IsLeftContinuous g)
+      → IsLeftContinuous λ (i : X). f i / g i
+  fun-div' hf hg = div' hf hg
+
+pub mod IsRightContinuous where
+  pub fun-div' {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄
+      {f g : X → Y} (hf : IsRightContinuous f) (hg : IsRightContinuous g)
+      → IsRightContinuous λ (i : X). f i / g i
+  fun-div' hf hg = div' hf hg
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃gY : GroupWithZero Y⦄ ⦃ciY : ContinuousInv₀ Y⦄
+      ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsLeftContinuous f) (hg : IsLeftContinuous g)
+      (h : (x : X) → g x ≢ 𝟘) where
+    pub div : IsLeftContinuous (f / g)
+    unfolding IsLeftContinuousᵖ
+    div = in_all λ x. ContinuousWithinAt.div (hf ⬝ x) (hg ⬝ x) (h x)
+
+    pub fun-div : IsLeftContinuous λ (i : X). f i / g i
+    fun-div = div
+
+pub mod IsRightContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃gY : GroupWithZero Y⦄ ⦃ciY : ContinuousInv₀ Y⦄
+      ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsRightContinuous f) (hg : IsRightContinuous g)
+      (h : (x : X) → g x ≢ 𝟘) where
+    pub div : IsRightContinuous (f / g)
+    unfolding IsRightContinuousᵖ
+    div = in_all λ x. ContinuousWithinAt.div (hf ⬝ x) (hg ⬝ x) (h x)
+
+    pub fun-div : IsRightContinuous λ (i : X). f i / g i
+    fun-div = div
+
+pub mod IsLeftContinuous where
+  pub neg {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃negY : Neg Y⦄ ⦃cnY : ContinuousNeg Y⦄ {f : X → Y}
+      (hf : IsLeftContinuous f)
+      → IsLeftContinuous (- f)
+  neg hf = Continuous-comp hf continuous-neg
+
+pub mod IsRightContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub inv : ⦃invY : Inv Y⦄ ⦃ciY : ContinuousInv Y⦄ {f : X → Y} (hf : IsRightContinuous f)
+        → IsRightContinuous (f ⁻¹)
+    inv hf = Continuous-comp hf continuous-inv
+
+    pub fun-inv : ⦃invY : Inv Y⦄ ⦃ciY : ContinuousInv Y⦄ {f : X → Y} (hf : IsRightContinuous f)
+        → IsRightContinuous λ (i : X). (f i) ⁻¹
+    fun-inv hf = inv hf
+
+    pub neg : ⦃negY : Neg Y⦄ ⦃cnY : ContinuousNeg Y⦄ {f : X → Y} (hf : IsRightContinuous f)
+        → IsRightContinuous (- f)
+    neg hf = Continuous-comp hf continuous-neg
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub inv : ⦃invY : Inv Y⦄ ⦃ciY : ContinuousInv Y⦄ {f : X → Y} (hf : IsLeftContinuous f)
+        → IsLeftContinuous (f ⁻¹)
+    inv hf = Continuous-comp hf continuous-inv
+
+    pub fun-inv : ⦃invY : Inv Y⦄ ⦃ciY : ContinuousInv Y⦄ {f : X → Y} (hf : IsLeftContinuous f)
+        → IsLeftContinuous λ (i : X). (f i) ⁻¹
+    fun-inv hf = inv hf
+
+    pub fun-neg : ⦃negY : Neg Y⦄ ⦃cnY : ContinuousNeg Y⦄ {f : X → Y} (hf : IsLeftContinuous f)
+        → IsLeftContinuous λ (i : X). - f i
+    fun-neg hf = neg hf
+
+pub mod IsRightContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub fun-neg : ⦃negY : Neg Y⦄ ⦃cnY : ContinuousNeg Y⦄ {f : X → Y} (hf : IsRightContinuous f)
+        → IsRightContinuous λ (i : X). - f i
+    fun-neg hf = neg hf
+
+    mod _ ⦃zeroY : Zero Y⦄ ⦃invY : Inv Y⦄ ⦃ciY : ContinuousInv₀ Y⦄ {f : X → Y}
+        (hf : IsRightContinuous f) (h : (x : X) → f x ≢ 𝟘) where
+      pub inv₀ : IsRightContinuous (f ⁻¹)
+      unfolding IsRightContinuousᵖ
+      inv₀ = in_all λ x. ContinuousWithinAt.inv₀ (hf ⬝ x) (h x)
+
+      pub fun-inv₀ : IsRightContinuous λ (i : X). (f i) ⁻¹
+      fun-inv₀ = inv₀
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    mod _ ⦃zeroY : Zero Y⦄ ⦃invY : Inv Y⦄ ⦃ciY : ContinuousInv₀ Y⦄ {f : X → Y}
+        (hf : IsLeftContinuous f) (h : (x : X) → f x ≢ 𝟘) where
+      pub inv₀ : IsLeftContinuous (f ⁻¹)
+      unfolding IsLeftContinuousᵖ
+      inv₀ = in_all λ x. ContinuousWithinAt.inv₀ (hf ⬝ x) (h x)
+
+      pub fun-inv₀ : IsLeftContinuous λ (i : X). (f i) ⁻¹
+      fun-inv₀ = inv₀
+
+    pub const-vadd {μ} :
+        {R : Type μ} ⦃cR : Coded R⦄ ⦃vaddRY : VAdd R Y⦄ ⦃ccvaRY : ContinuousConstVAdd R Y⦄
+        {f : X → Y} (c : R) (hf : IsLeftContinuous f)
+        → IsLeftContinuous (c +ᵥ f)
+    const-vadd c hf = Continuous-comp hf (continuous-const-vadd c)
+
+pub mod IsRightContinuous where
+  pub const-smul {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smulRY : SMul R Y⦄
+      ⦃ccsmRY : ContinuousConstSMul R Y⦄ {f : X → Y} (c : R) (hf : IsRightContinuous f)
+      → IsRightContinuous (c • f)
+  const-smul c hf = Continuous-comp hf (continuous-const-smul c)
+
+pub mod IsLeftContinuous where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smulRY : SMul R Y⦄
+      ⦃ccsmRY : ContinuousConstSMul R Y⦄ {f : X → Y} (c : R) (hf : IsLeftContinuous f) where
+    pub const-smul : IsLeftContinuous (c • f)
+    const-smul = Continuous-comp hf (continuous-const-smul c)
+
+    pub fun-const-smul : IsLeftContinuous λ (i : X). c • f i
+    fun-const-smul = const-smul
+
+pub mod IsRightContinuous where
+  pub const-vadd {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃vaddRY : VAdd R Y⦄
+      ⦃ccvaRY : ContinuousConstVAdd R Y⦄ {f : X → Y} (c : R) (hf : IsRightContinuous f)
+      → IsRightContinuous (c +ᵥ f)
+  const-vadd c hf = Continuous-comp hf (continuous-const-vadd c)
+
+pub mod IsLeftContinuous where
+  pub fun-const-vadd {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃vaddRY : VAdd R Y⦄
+      ⦃ccvaRY : ContinuousConstVAdd R Y⦄ {f : X → Y} (c : R) (hf : IsLeftContinuous f)
+      → IsLeftContinuous λ (i : X). c +ᵥ f i
+  fun-const-vadd c hf = const-vadd c hf
+
+pub mod IsRightContinuous where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ where
+    pub fun-const-vadd :
+        ⦃vaddRY : VAdd R Y⦄ ⦃ccvaRY : ContinuousConstVAdd R Y⦄ {f : X → Y} (c : R)
+        (hf : IsRightContinuous f)
+        → IsRightContinuous λ (i : X). c +ᵥ f i
+    fun-const-vadd c hf = const-vadd c hf
+
+    pub fun-const-smul :
+        ⦃smulRY : SMul R Y⦄ ⦃ccsmRY : ContinuousConstSMul R Y⦄ {f : X → Y} (c : R)
+        (hf : IsRightContinuous f)
+        → IsRightContinuous λ (i : X). c • f i
+    fun-const-smul c hf = const-smul c hf
+
+-- A function is *càglàd* if it is left-continuous and has right limits.
+pub record IsCaglad {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type ℓ where
+  pub is_left_continuous' : IsLeftContinuous f
+  pub tendsto_nhds_gt' : (x : X) → El (∃ᵖ λ (l : Y). Tendstoᵖ f (𝓝> x) (𝓝 l))
+
+abbrev pub IsCagladᵖ {ℓ κ} :
+    {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄
+    (f : X → Y)
+    → Ω
+IsCagladᵖ f = ⟪ IsCaglad f ⟫
+
+pub mod IsCaglad where
+  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
+    instance abbrev pub encodes : Enc (IsCaglad f)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (IsOrderBornology α)
+    instance pub mere : Mere (IsCaglad f)
     mere = Root.mere λ x _ _. x
 
     pub mk :
-        (is_bounded_iff_bdd_below_bdd_above : (s : Set α)
-          → Bornology.IsBounded s ↔ BddBelow s × BddAbove s)
-        → IsOrderBornology α
-    mk is_bounded_iff_bdd_below_bdd_above = record {
-      is_bounded_iff_bdd_below_bdd_above' = is_bounded_iff_bdd_below_bdd_above;
+        (is_left_continuous : IsLeftContinuous f)
+        (tendsto_nhds_gt : (x : X) → El (∃ᵖ λ (l : Y). Tendstoᵖ f (𝓝> x) (𝓝 l)))
+        → IsCaglad f
+    mk is_left_continuous tendsto_nhds_gt = record {
+      is_left_continuous' = is_left_continuous;
+      tendsto_nhds_gt' = tendsto_nhds_gt;
     }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-    pub IsBounded-iff_BddBelow-BddAbove : ⦃oα : Preorder α⦄ ⦃i : IsOrderBornology α⦄ (s : Set α)
-        → Bornology.IsBounded s ↔ BddBelow s × BddAbove s
-    IsBounded-iff_BddBelow-BddAbove ⦃i⦄ s = i.is_bounded_iff_bdd_below_bdd_above' s
+  pub intro {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
+      (is_left_continuous : IsLeftContinuous f)
+      (tendsto_nhds_gt : (x : X) → ∃ λ (l : Y). Tendsto f (𝓝> x) (𝓝 l))
+      → IsCaglad f
+  intro is_left_continuous tendsto_nhds_gt = record {
+    is_left_continuous' = is_left_continuous;
+    tendsto_nhds_gt' = λ x. enc (tendsto_nhds_gt x);
+  }
 
-    pub iff_eq-order_bornology :
-        ⦃lα : Lattice α⦄ ⦃neα : Nonempty α⦄ → IsOrderBornology α ↔ borα ≡ order_bornology
-    unfolding Bornology.IsCoboundedᵖ Filter.comk Set ◌∈ᵖ◌
-    iff_eq-order_bornology =
-        (λ h. Bornology.ext _ _ (
-            Filter.ext λ s.
-              Iff.trans {B = Bornology.IsBounded (s ᶜ)}
-                (Iff.symm (iff_by (propext Bornology.IsBounded.compl_iff)))
-                (dec_iff (enc_iff (IsBounded-iff_BddBelow-BddAbove ⦃i = h⦄ (s ᶜ))))),
-          λ h. mk λ _. rw h order_bornology-IsBounded)
+  pub is_left_continuous {ℓ κ} :
+      {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (h : IsCaglad f)
+      → IsLeftContinuous f
+  is_left_continuous h = h.is_left_continuous'
 
-pub from IsOrderBornology use encodes as IsOrderBornology-encodes, mere as IsOrderBornology-mere
+  pub Tendsto-nhds_gt {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (h : IsCaglad f) (x : X)
+      → ∃ λ (l : Y). Tendsto f (𝓝> x) (𝓝 l)
+  Tendsto-nhds_gt h x = dec (h.tendsto_nhds_gt' x)
 
-pub IsBounded-iff_BddBelow-BddAbove {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-    {s : Set α}
-    → Bornology.IsBounded s ↔ BddBelow s × BddAbove s
-IsBounded-iff_BddBelow-BddAbove = IsOrderBornology.IsBounded-iff_BddBelow-BddAbove _
+pub from IsCaglad use encodes as IsCaglad-encodes, mere as IsCaglad-mere
 
-pub mod Bornology where
-  pub mod IsBounded where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄
-        ⦃obα : IsOrderBornology α⦄ {s : Set α} (hs : IsBounded s) where
-      pub bdd_below : BddBelow s
-      bdd_below = grind IsBounded-iff_BddBelow-BddAbove
+-- A function is *càdlàg* if it is right-continuous and has left limits.
+pub record IsCadlag {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type ℓ where
+  pub is_right_continuous' : IsRightContinuous f
+  pub tendsto_nhds_lt' : (x : X) → El (∃ᵖ λ (l : Y). Tendstoᵖ f (𝓝< x) (𝓝 l))
 
-      pub bdd_above : BddAbove s
-      bdd_above = grind IsBounded-iff_BddBelow-BddAbove
+abbrev pub IsCadlagᵖ {ℓ κ} :
+    {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄
+    (f : X → Y)
+    → Ω
+IsCadlagᵖ f = ⟪ IsCadlag f ⟫
 
-pub mod BddBelow where
-  pub is_bounded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      {s : Set α} (hs₀ : BddBelow s) (hs₁ : BddAbove s)
-      → Bornology.IsBounded s
-  is_bounded hs₀ hs₁ = grind IsBounded-iff_BddBelow-BddAbove
+pub mod IsCadlag where
+  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
+    instance abbrev pub encodes : Enc (IsCadlag f)
+    encodes = by_prf λ x _ _. x
 
-pub mod BddAbove where
-  pub is_bounded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      {s : Set α} (hs₀ : BddAbove s) (hs₁ : BddBelow s)
-      → Bornology.IsBounded s
-  is_bounded hs₀ hs₁ = IsBounded-iff_BddBelow-BddAbove.1 (hs₁, hs₀)
+    instance pub mere : Mere (IsCadlag f)
+    mere = Root.mere λ x _ _. x
 
-pub mod BddBelow where
-  pub IsBounded-inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      {s t : Set α} (hs : BddBelow s) (ht : BddAbove t)
-      → Bornology.IsBounded (s ∩ t)
-  IsBounded-inter hs ht =
-      search (is_bounded, mono, BddAbove.mono, Set.inter-subset_right, Set.inter-subset_left)
+    pub mk :
+        (is_right_continuous : IsRightContinuous f)
+        (tendsto_nhds_lt : (x : X) → El (∃ᵖ λ (l : Y). Tendstoᵖ f (𝓝< x) (𝓝 l)))
+        → IsCadlag f
+    mk is_right_continuous tendsto_nhds_lt = record {
+      is_right_continuous' = is_right_continuous;
+      tendsto_nhds_lt' = tendsto_nhds_lt;
+    }
 
-pub mod BddAbove where
-  pub IsBounded-inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      {s t : Set α} (hs : BddAbove s) (ht : BddBelow t)
-      → Bornology.IsBounded (s ∩ t)
-  IsBounded-inter hs ht =
-      search (is_bounded, BddBelow.mono, mono, Set.inter-subset_right, Set.inter-subset_left)
+  pub intro {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
+      (is_right_continuous : IsRightContinuous f)
+      (tendsto_nhds_lt : (x : X) → ∃ λ (l : Y). Tendsto f (𝓝< x) (𝓝 l))
+      → IsCadlag f
+  intro is_right_continuous tendsto_nhds_lt = record {
+    is_right_continuous' = is_right_continuous;
+    tendsto_nhds_lt' = λ x. enc (tendsto_nhds_lt x);
+  }
 
-pub mod OrderDual where
-  instance pub is_order_bornology {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      → IsOrderBornology (α ᵒᵈ)
-  is_order_bornology = IsOrderBornology.mk λ s. Iff.trans (Iff.symm IsBounded-preimage-to_dual) (
-      Iff.trans IsBounded-iff_BddBelow-BddAbove
-        (Iff.trans (Iff.and BddBelow.preimage-to_dual BddAbove.preimage-to_dual) and_comm))
+  pub is_right_continuous {ℓ κ} :
+      {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃oX : Preorder X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (h : IsCadlag f)
+      → IsRightContinuous f
+  is_right_continuous h = h.is_right_continuous'
 
-pub from OrderDual use is_order_bornology as OrderDual-is_order_bornology
+  pub Tendsto-nhds_lt {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (h : IsCadlag f) (x : X)
+      → ∃ λ (l : Y). Tendsto f (𝓝< x) (𝓝 l)
+  Tendsto-nhds_lt h x = dec (h.tendsto_nhds_lt' x)
 
-pub mod Prod where
-  instance pub is_order_bornology {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ ⦃borβ : Bornology β⦄ ⦃obβ : IsOrderBornology β⦄
-      → IsOrderBornology (α × β)
-  is_order_bornology = IsOrderBornology.mk λ s.
-      Iff.trans (Iff.symm Bornology.IsBounded.image-fst-and-snd) (
-        Iff.trans (Iff.and IsBounded-iff_BddBelow-BddAbove IsBounded-iff_BddBelow-BddAbove) (
-          Iff.trans (λ p. ((p.0.0, p.1.0), (p.0.1, p.1.1)), λ p. ((p.0.0, p.1.0), (p.0.1, p.1.1)))
-            (Iff.symm (Iff.and BddBelow.prod BddAbove.prod))))
+pub from IsCadlag use encodes as IsCadlag-encodes, mere as IsCadlag-mere
 
-pub from Prod use is_order_bornology as Prod-is_order_bornology
+pub mod Continuous where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : Continuous f) where
+    pub is_cadlag : IsCadlag f
+    is_cadlag = IsCadlag.mk (is_right_continuous hf) λ x.
+        in_ex _ (ContinuousWithinAt.tendsto (ContinuousAt.continuous_within_at (continuous_at hf)))
 
-pub mod IsOrderBornology where
-  IsBounded-iff_BddBelow-BddAboveᵖ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      {s : Set α}
-      → Bornology.IsBoundedᵖ s ≡ BddBelowᵖ s ∧ᵖ BddAboveᵖ s
-  IsBounded-iff_BddBelow-BddAboveᵖ {s} = eqv (Up.Bornology.IsBounded-iff_BddBelow-BddAbove {s = s})
+    pub is_caglad : IsCaglad f
+    is_caglad = IsCaglad.mk (is_left_continuous hf) λ x.
+        in_ex _ (ContinuousWithinAt.tendsto (ContinuousAt.continuous_within_at (continuous_at hf)))
 
-pub mod Pi where
-  instance pub is_order_bornology {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃borα : (i : ι) → Bornology (α i)⦄
-      ⦃obα : (i : ι) → IsOrderBornology (α i)⦄
-      → IsOrderBornology ((i : ι) → α i)
-  is_order_bornology = IsOrderBornology.mk λ s.
-      Iff.trans (Iff.symm Bornology.forall_IsBounded-image-eval_iff) (
-        Iff.trans (Π_congr λ i. IsBounded-iff_BddBelow-BddAbove) (
-          Iff.trans (λ h. (λ i. (h i).0, λ i. (h i).1), λ h i. (h.0 i, h.1 i))
-            (Iff.symm (Iff.and BddBelow.pi BddAbove.pi))))
+pub mod IsCadlag where
+  pub const {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {c : Y}
+      → IsCadlag λ (_ : X). c
+  const = Continuous.is_cadlag Continuous.const
 
-pub from Pi use is_order_bornology as Pi-is_order_bornology
+pub mod IsCaglad where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub const : {c : Y} → IsCaglad λ (_ : X). c
+    const = Continuous.is_caglad Continuous.const
 
-pub mod Nonempty where
-  pub of_IsOrderBornology {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      → Nonempty α
-  unfolding BddBelowᵖ Set.Nonemptyᵖ
-  of_IsOrderBornology α =
-      Exists.nonempty (out_ex (Bornology.IsBounded.bdd_below Bornology.IsBounded.empty))
+    pub Continuous-comp {μ} :
+        {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z}
+        (hf : IsCaglad f) (hg : Continuous g)
+        → IsCaglad (g ∘ f)
+    Continuous-comp {g} hf hg = record {
+      is_left_continuous' = IsLeftContinuous.Continuous-comp hf.is_left_continuous' hg;
+      tendsto_nhds_gt' = λ x.
+          obtain (dec (hf.tendsto_nhds_gt' x))
+            λ l hl. in_ex (g l) (Tendsto.comp (Continuous.tendsto hg l) hl);
+    }
 
-pub mod IsOrderBornology where
-  instance pub ne_bot_cobounded_of_no_bot_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄
-      ⦃nboα : NoBotOrder α⦄
-      → NeBot (cobounded α)
-  ne_bot_cobounded_of_no_bot_order = NeBot.mk λ e.
-      not-BddBelow-univ
-        (Up.Bornology.IsBounded-iff_BddBelow-BddAbove.0 (Bornology.IsBounded.univ.1
-            (Bornology.cobounded-eq-bot_iff.0 e))).0
+pub mod IsCadlag where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (hf : IsCadlag f) (hg : Continuous g) where
+    pub Continuous-comp : IsCadlag (g ∘ f)
+    Continuous-comp = record {
+      is_right_continuous' = IsRightContinuous.Continuous-comp hf.is_right_continuous' hg;
+      tendsto_nhds_lt' = λ x.
+          obtain (dec (hf.tendsto_nhds_lt' x))
+            λ l hl. in_ex (g l) (Tendsto.comp (Continuous.tendsto hg l) hl);
+    }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : Preorder α⦄
-      ⦃obα : IsOrderBornology α⦄ where
-    pub ne_bot_cobounded_of_no_top_order : ⦃ntoα : NoTopOrder α⦄ → NeBot (cobounded α)
-    unfolding OrderDual
-    ne_bot_cobounded_of_no_top_order =
-        ne_bot_cobounded_of_no_bot_order ⦃oα = _⦄ ⦃obα = OrderDual.is_order_bornology ⦃oα = oα⦄⦄
-          ⦃nboα = OrderDual.no_bot_order ⦃leα = oα.to_le⦄⦄
+    pub fun-Continuous-comp : IsCadlag λ (x : X). g (f x)
+    fun-Continuous-comp = Continuous-comp
 
-    pub at_top-le-cobounded : ⦃nmoα : NoMaxOrder α⦄ → at_top ≤ cobounded α
-    unfolding BddAboveᵖ Set Set.Nonemptyᵖ upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    at_top-le-cobounded = in_all₂ λ s hs.
-        obtain
-          (out_ex
-            (simp Up.Bornology.IsBounded-iff_BddBelow-BddAbove at
-              (simp (← Bornology.IsBounded.def) at (rw (← compl-compl s) at hs))).1)
-          λ b hb. obtain (exists_gt b) λ c hbc.
-            Filter.mem_of_superset {f = at_top} (Filter.mem-at_top c) (
-              Set.Subset.fold λ x hx.
-                Classical.by_contradiction λ hx'.
-                  not-le_of_gt hbc (le_trans {c = b} hx (hb ⬝ x ⬝ Set.mem-compl {s = s} hx')))
+pub mod IsCaglad where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ where
+    pub fun-Continuous-comp :
+        ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (hf : IsCaglad f) (hg : Continuous g)
+        → IsCaglad λ (x : X). g (f x)
+    fun-Continuous-comp hf hg = Continuous-comp hf hg
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-    pub at_bot-le-cobounded :
-        ⦃oα : Preorder α⦄ ⦃obα : IsOrderBornology α⦄ ⦃nmoα : NoMinOrder α⦄ → at_bot ≤ cobounded α
-    unfolding OrderDual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-    at_bot-le-cobounded ⦃oα⦄ ⦃nmoα⦄ =
-        at_top-le-cobounded ⦃oα = _⦄ ⦃obα = OrderDual.is_order_bornology ⦃oα = oα⦄⦄
-          ⦃nmoα = OrderDual.no_max_order ⦃ltα = oα.to_lt⦄⦄
+    pub Continuous-comp₂ {ν} :
+        {T : Type ν} ⦃cT : Coded T⦄ ⦃tZ : TopologicalSpace Z⦄ ⦃tT : TopologicalSpace T⦄ {f : X → Y}
+        {g : X → Z} {φ : Y → Z → T} (hf : IsCaglad f) (hg : IsCaglad g)
+        (hφ : Continuous (Function.uncurry φ))
+        → IsCaglad λ (x : X). φ (f x) (g x)
+    unfolding Function.uncurry
+    Continuous-comp₂ {φ} hf hg hφ = record {
+      is_left_continuous' =
+          IsLeftContinuous.Continuous-comp₂ hf.is_left_continuous' hg.is_left_continuous' hφ;
+      tendsto_nhds_gt' = λ x. obtain (Tendsto-nhds_gt hf x) λ l1 hl1.
+          obtain (Tendsto-nhds_gt hg x) λ l2 hl2.
+            in_ex (φ l1 l2)
+              (Tendsto.comp (Continuous.tendsto hφ (l1, l2)) (Tendsto.prod_mk-nhds hl1 hl2));
+    }
 
-    mod _ ⦃oα : LinearOrder α⦄ ⦃obα : IsOrderBornology α⦄ where
-      pub cobounded-le-at_bot-sup-at_top : cobounded α ≤ at_bot ⊔ at_top
-      unfolding BddAboveᵖ BddBelowᵖ Set Set.Ici Set.Iic Set.Nonemptyᵖ lower_bounds upper_bounds ◌∈ᵖ◌
-          ◌≤ᵖ◌
-      cobounded-le-at_bot-sup-at_top =
-          let instance i = distrib_lattice_of_linear_order ⦃oα = oα⦄ in
-          let instance t = Nonempty.of_IsOrderBornology α in
-          in_all λ s.
-            rw (Filter.mem-supᵖ,
-                Filter.HasBasis.mem_iffᵖ {t = s}
-                  (Filter.at_top-basis ⦃doα = SemilatticeSup.is_directed_order⦄),
-                Filter.HasBasis.mem_iffᵖ {t = s}
-                  (Filter.at_bot-basis ⦃coα = SemilatticeInf.is_codirected_order⦄),
-                ← compl-compl s, ← Bornology.IsBounded.defᵖ,
-                IsOrderBornology.IsBounded-iff_BddBelow-BddAboveᵖ, compl-compl s)
-              (in_all λ h.
-                let (l, r) = out_and h in
-                obtain {P = λ b. Unit {0} × Set.Iic b ⊆ s} (dec l) λ b (_, hb).
-                  obtain {P = λ a. Unit {0} × Set.Ici a ⊆ s} (dec r) λ a (_, ha).
-                    in_and
-                      (in_ex b (
-                        in_all₂ λ x hx. suppose_not λ h.
-                          out_false (hx ⬝ Set.Subset.unfold hb x (le_of_lt (simp not-le at h)))))
-                      (in_ex a (
-                        in_all₂ λ x hx. suppose_not λ h.
-                          out_false (hx ⬝ Set.Subset.unfold ha x (le_of_lt (simp not-le at h))))))
+pub mod IsCadlag where
+  pub Continuous-comp₂ {ℓ κ μ ν} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ {T : Type ν}
+      ⦃cT : Coded T⦄ ⦃tZ : TopologicalSpace Z⦄ ⦃tT : TopologicalSpace T⦄ {f : X → Y} {g : X → Z}
+      {φ : Y → Z → T} (hf : IsCadlag f) (hg : IsCadlag g) (hφ : Continuous (Function.uncurry φ))
+      → IsCadlag λ (x : X). φ (f x) (g x)
+  unfolding Function.uncurry
+  Continuous-comp₂ {φ} hf hg hφ = record {
+    is_right_continuous' =
+        IsRightContinuous.Continuous-comp₂ hf.is_right_continuous' hg.is_right_continuous' hφ;
+    tendsto_nhds_lt' = λ x. obtain (Tendsto-nhds_lt hf x) λ l1 hl1.
+        obtain (Tendsto-nhds_lt hg x) λ l2 hl2.
+          in_ex (φ l1 l2)
+            (Tendsto.comp (Continuous.tendsto hφ (l1, l2)) (Tendsto.prod_mk-nhds hl1 hl2));
+  }
 
-      pub cobounded-eq :
-          ⦃nmoα : NoMaxOrder α⦄ ⦃nmoα' : NoMinOrder α⦄ → cobounded α ≡ at_bot ⊔ at_top
-      cobounded-eq =
-          le_antisymm cobounded-le-at_bot-sup-at_top
-            (sup-le at_bot-le-cobounded at_top-le-cobounded)
+pub mod IsCaglad where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad (f * g)
+    unfolding Function.uncurry
+    mul hf hg = Continuous-comp₂ hf hg continuous-mul
 
-      pub cobounded-eq-at_top : ⦃nmoα : NoMaxOrder α⦄ ⦃oα' : OrderBot α⦄ → cobounded α ≡ at_top
-      unfolding BddAboveᵖ BddBelowᵖ Set Set.Ici Set.Nonemptyᵖ lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-      cobounded-eq-at_top = ge_antisymm (at_top-le-cobounded {α = α}) (
-          in_all λ s.
-            rw
-              (Filter.HasBasis.mem_iffᵖ {t = s}
-                  (Filter.at_top-basis {α = α} ⦃doα = SemilatticeSup.is_directed_order⦄),
-                ← compl-compl s, ← Bornology.IsBounded.defᵖ,
-                IsOrderBornology.IsBounded-iff_BddBelow-BddAboveᵖ, compl-compl s)
-              (in_all λ x. obtain {P = λ b. Unit {0} × Set.Ici b ⊆ s} (dec x) λ (b : α) (_, hb).
-                in_and (in_ex ⊥ₒ (in_all₂ λ x _. bot-le {a = x})) (
-                  in_ex b (
-                    in_all₂ λ x hx.
-                      suppose_not λ h.
-                        out_false (hx ⬝ Set.Subset.unfold hb x (le_of_lt (simp not-le at h)))))))
+    pub fun-mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad λ (i : X). f i * g i
+    fun-mul hf hg = mul hf hg
 
-  pub cobounded-eq-at_bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃oα : LinearOrder α⦄
-      ⦃obα : IsOrderBornology α⦄ ⦃nmoα : NoMinOrder α⦄ ⦃oα' : OrderTop α⦄
-      → cobounded α ≡ at_bot
-  cobounded-eq-at_bot {α} =
-      let h = cobounded-eq-at_top {α = OrderDual α} in
-      unfold OrderDual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌ in h
+    pub add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad (f + g)
+    unfolding Function.uncurry
+    add hf hg = Continuous-comp₂ hf hg continuous-add
 
-pub from IsOrderBornology use
-    ne_bot_cobounded_of_no_bot_order as IsOrderBornology-ne_bot_cobounded_of_no_bot_order
+pub mod IsCadlag where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsCadlag f) (hg : IsCadlag g)
+        → IsCadlag (f + g)
+    unfolding Function.uncurry
+    add hf hg = Continuous-comp₂ hf hg continuous-add
 
-pub mod Bornology where
-  pub mod IsBounded where
-    pub subset-Icc-s_inf-s_sup {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃lα : ConditionallyCompleteLattice α⦄
-        ⦃obα : IsOrderBornology α⦄ {s : Set α} (hs : IsBounded s)
-        → s ⊆ Set.Icc (s_inf s) (s_sup s)
-    subset-Icc-s_inf-s_sup hs = search (bdd_above, bdd_below, subset-Icc-cs_inf-cs_sup)
+    pub fun-add :
+        ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄ {f g : X → Y} (hf : IsCadlag f) (hg : IsCadlag g)
+        → IsCadlag λ (i : X). f i + g i
+    fun-add hf hg = add hf hg
+
+    pub mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsCadlag f) (hg : IsCadlag g)
+        → IsCadlag (f * g)
+    unfolding Function.uncurry
+    mul hf hg = Continuous-comp₂ hf hg continuous-mul
+
+    pub fun-mul :
+        ⦃mulY : Mul Y⦄ ⦃cmY : ContinuousMul Y⦄ {f g : X → Y} (hf : IsCadlag f) (hg : IsCadlag g)
+        → IsCadlag λ (i : X). f i * g i
+    fun-mul hf hg = mul hf hg
+
+pub mod IsCaglad where
+  pub fun-add {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃addY : Add Y⦄ ⦃caY : ContinuousAdd Y⦄
+      {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+      → IsCaglad λ (i : X). f i + g i
+  fun-add hf hg = add hf hg
+
+pub mod IsCadlag where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄
+      {f g : X → Y} (hf : IsCadlag f) (hg : IsCadlag g) where
+    pub div' : IsCadlag (f / g)
+    unfolding Function.uncurry
+    div' = Continuous-comp₂ hf hg continuous-div'
+
+    pub fun-div' : IsCadlag λ (i : X). f i / g i
+    fun-div' = div'
+
+pub mod IsCaglad where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    pub div' :
+        ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad (f / g)
+    unfolding Function.uncurry
+    div' hf hg = Continuous-comp₂ hf hg continuous-div'
+
+    pub sub :
+        ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad (f - g)
+    unfolding Function.uncurry
+    sub hf hg = Continuous-comp₂ hf hg continuous-sub
+
+    pub fun-sub :
+        ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad λ (i : X). f i - g i
+    fun-sub hf hg = sub hf hg
+
+    pub fun-div' :
+        ⦃divY : Div Y⦄ ⦃cdY : ContinuousDiv Y⦄ {f g : X → Y} (hf : IsCaglad f) (hg : IsCaglad g)
+        → IsCaglad λ (i : X). f i / g i
+    fun-div' hf hg = div' hf hg
+
+pub mod IsCadlag where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃subY : Sub Y⦄ ⦃csY : ContinuousSub Y⦄
+      {f g : X → Y} (hf : IsCadlag f) (hg : IsCadlag g) where
+    pub sub : IsCadlag (f - g)
+    unfolding Function.uncurry
+    sub = Continuous-comp₂ hf hg continuous-sub
+
+    pub fun-sub : IsCadlag λ (i : X). f i - g i
+    fun-sub = sub
+
+pub mod IsCaglad where
+  pub const-smul {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smulRY : SMul R Y⦄
+      ⦃ccsmRY : ContinuousConstSMul R Y⦄ {f : X → Y} (c : R) (hf : IsCaglad f)
+      → IsCaglad (c • f)
+  const-smul c hf = Continuous-comp hf (continuous-const-smul c)
+
+pub mod IsCadlag where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃vaddRY : VAdd R Y⦄
+      ⦃ccvaRY : ContinuousConstVAdd R Y⦄ {f : X → Y} (c : R) (hf : IsCadlag f) where
+    pub const-vadd : IsCadlag (c +ᵥ f)
+    const-vadd = Continuous-comp hf (continuous-const-vadd c)
+
+    pub fun-const-vadd : IsCadlag λ (i : X). c +ᵥ f i
+    fun-const-vadd = const-vadd
+
+pub mod IsCaglad where
+  pub const-vadd {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃vaddRY : VAdd R Y⦄
+      ⦃ccvaRY : ContinuousConstVAdd R Y⦄ {f : X → Y} (c : R) (hf : IsCaglad f)
+      → IsCaglad (c +ᵥ f)
+  const-vadd c hf = Continuous-comp hf (continuous-const-vadd c)
+
+pub mod IsCadlag where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃smulRY : SMul R Y⦄
+      ⦃ccsmRY : ContinuousConstSMul R Y⦄ {f : X → Y} (c : R) (hf : IsCadlag f) where
+    pub const-smul : IsCadlag (c • f)
+    const-smul = Continuous-comp hf (continuous-const-smul c)
+
+    pub fun-const-smul : IsCadlag λ (i : X). c • f i
+    fun-const-smul = const-smul
+
+pub mod IsCaglad where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄
+      ⦃tX : TopologicalSpace X⦄ where
+    mod _ {μ} ⦃oX : Preorder X⦄ ⦃tY : TopologicalSpace Y⦄ {R : Type μ} ⦃cR : Coded R⦄ where
+      pub fun-const-vadd :
+          ⦃vaddRY : VAdd R Y⦄ ⦃ccvaRY : ContinuousConstVAdd R Y⦄ {f : X → Y} (c : R)
+          (hf : IsCaglad f)
+          → IsCaglad λ (i : X). c +ᵥ f i
+      fun-const-vadd c hf = const-vadd c hf
+
+      pub fun-const-smul :
+          ⦃smulRY : SMul R Y⦄ ⦃ccsmRY : ContinuousConstSMul R Y⦄ {f : X → Y} (c : R)
+          (hf : IsCaglad f)
+          → IsCaglad λ (i : X). c • f i
+      fun-const-smul c hf = const-smul c hf
+
+    pub Tendsto-nhds_gt-right_lim :
+        ⦃oX : LinearOrder X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃otX : OrderTopology X⦄ {f : X → Y}
+        (hf : IsCaglad f) (x : X)
+        → Tendsto f (𝓝> x) (𝓝 (Function.right_lim f x))
+    Tendsto-nhds_gt-right_lim hf x = Tendsto.right_lim_of_Tendsto (dec (hf.tendsto_nhds_gt' x))
+
+pub mod IsCadlag where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : LinearOrder X⦄ where
+    pub Tendsto-nhds_lt-left_lim :
+        ⦃tY : TopologicalSpace Y⦄ ⦃otX : OrderTopology X⦄ {f : X → Y} (hf : IsCadlag f) (x : X)
+        → Tendsto f (𝓝< x) (𝓝 (Function.left_lim f x))
+    Tendsto-nhds_lt-left_lim hf x = Tendsto.left_lim_of_Tendsto (dec (hf.tendsto_nhds_lt' x))
+
+    -- A càdlàg function is locally bounded.
+    pub is_locally_bounded : ⦃metY : PseudoMetricSpace Y⦄ {f : X → Y} (hf : IsCadlag f) (x : X)
+        → ∃ λ (t : Set X). t ∈ 𝓝 x × Bornology.IsBounded (f '' t)
+    unfolding Filter.principal IsRightContinuousᵖ Set Set.Iio Set.Ioi Set.image Set.inter
+        nhds_within ◌∈ᵖ◌ ◌≤ᵖ◌
+    is_locally_bounded {f} hf x = obtain (Tendsto-nhds_lt hf x) λ _ hl.
+        obtain (Metric.exists_IsBounded-image_of_Tendsto hl) λ w (a, hAW).
+          obtain {P = λ A. A ∈ 𝓝 x × ∃ λ (b : Set X). b ∈ 𝓟 (Set.Iio x) × w ≡ A ∩ b} (dec a)
+            λ (A : Set X) (hA, e). obtain e λ W (hW, e).
+              obtain
+                (Metric.exists_IsBounded-image_of_Tendsto (ContinuousWithinAt.tendsto
+                    (hf.is_right_continuous' ⬝ x)))
+                λ v' (b, hBR).
+                  obtain {P = λ B. B ∈ 𝓝 x × ∃ λ (b : Set X). b ∈ 𝓟 (Set.Ioi x) × v' ≡ B ∩ b}
+                    (dec b)
+                    λ (B : Set X) (hB, e'). obtain e' λ R (hR, e'). ∣ (A ∩ B,
+                      (Filter.inter-mem {f = 𝓝◌ x} hA hB,
+                      Bornology.IsBounded.subset
+                        (Bornology.IsBounded.union
+                          (Bornology.IsBounded.union (rw e at hAW) (rw e' at hBR))
+                          (Bornology.IsBounded.singleton {x = f x}))
+                        (Set.Subset.fold λ z hz.
+                          obtain {P = λ y. y ∈ A ∩ B × f y ≡ z} (dec hz) λ (y : X) (hy, q).
+                            let (hyL, hyR) = out_and hy in
+                            rw (← q) (
+                              or_elim (lt_trichotomy y x)
+                                (λ h. (Set.mem-union _ _ _).1 (
+                                  or_inl (
+                                    (Set.mem-union _ _ _).1 (
+                                      or_inl (dec (
+                                        in_ex y (
+                                          in_and (in_and hyL (Set.Subset.unfold hW y h))
+                                            in_refl)))))))
+                                λ h.
+                                  or_elim h
+                                    (λ h.
+                                      (Set.mem-union _ _ _).1
+                                        (or_inr (Set.mem-singleton_iff.1 (ap f h))))
+                                    λ h. (Set.mem-union _ _ _).1 (
+                                      or_inl (
+                                        (Set.mem-union _ _ _).1 (
+                                          or_inr (dec (
+                                            in_ex y (
+                                              in_and (in_and hyR (Set.Subset.unfold hR y h))
+                                                in_refl)))))))))) ∣₁
+
+pub mod IsCaglad where
+  -- A càglàd function is locally bounded.
+  pub is_locally_bounded {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : LinearOrder X⦄ ⦃metY : PseudoMetricSpace Y⦄ {f : X → Y} (hf : IsCaglad f) (x : X)
+      → ∃ λ (t : Set X). t ∈ 𝓝 x × Bornology.IsBounded (f '' t)
+  unfolding Filter.principal IsLeftContinuousᵖ Set Set.Iio Set.Ioi Set.image Set.inter nhds_within
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+  is_locally_bounded {X} {f} hf x = obtain (Tendsto-nhds_gt hf x) λ _ hl.
+      obtain (Metric.exists_IsBounded-image_of_Tendsto hl) λ w (a, hAW).
+        obtain {P = λ A. A ∈ 𝓝 x × ∃ λ (b : Set X). b ∈ 𝓟 (Set.Ioi x) × w ≡ A ∩ b} (dec a)
+          λ (A : Set X) (hA, e). obtain e λ W (hW, e).
+            obtain
+              (Metric.exists_IsBounded-image_of_Tendsto (ContinuousWithinAt.tendsto
+                  (hf.is_left_continuous' ⬝ x)))
+              λ v' (b, hBR).
+                obtain {P = λ B. B ∈ 𝓝 x × ∃ λ (b : Set X). b ∈ 𝓟 (Set.Iio x) × v' ≡ B ∩ b} (dec b)
+                  λ (B : Set X) (hB, e'). obtain e' λ R (hR, e'). ∣ (A ∩ B,
+                    (Filter.inter-mem {f = 𝓝◌ x} hA hB,
+                    Bornology.IsBounded.subset
+                      (Bornology.IsBounded.union
+                        (Bornology.IsBounded.union (rw e at hAW) (rw e' at hBR))
+                        (Bornology.IsBounded.singleton {x = f x}))
+                      (Set.Subset.fold λ z hz.
+                        obtain {P = λ y. y ∈ A ∩ B × f y ≡ z} (dec hz) λ (y : X) (hy, q).
+                          let (hyL, hyR) = out_and hy in
+                          rw (← q) (
+                            or_elim (gt_trichotomy y x)
+                              (λ h. (Set.mem-union _ _ _).1 (
+                                or_inl (
+                                  (Set.mem-union _ _ _).1 (
+                                    or_inl (
+                                      in_ex y (
+                                        in_and (in_and hyL (Set.Subset.unfold hW y h)) in_refl))))))
+                              λ h.
+                                or_elim h
+                                  (λ h.
+                                    (Set.mem-union _ _ _).1
+                                      (or_inr (Set.mem-singleton_iff.1 (ap f h))))
+                                  λ h. (Set.mem-union _ _ _).1 (
+                                    or_inl (
+                                      (Set.mem-union _ _ _).1 (
+                                        or_inr (
+                                          in_ex y (
+                                            in_and (in_and hyR (Set.Subset.unfold hR y h))
+                                              in_refl))))))))) ∣₁
+
+mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+    ⦃oX : LinearOrder X⦄ ⦃metY : PseudoMetricSpace Y⦄ {f : X → Y} where
+  -- A càdlàg function maps compact sets to bounded sets.
+  pub IsBounded-image_of_IsCadlag_of_IsCompact :
+      (hf : IsCadlag f) {s : Set X} (hs : IsCompact s) → Bornology.IsBounded (f '' s)
+  IsBounded-image_of_IsCadlag_of_IsCompact hf hs =
+      Bornology.IsBounded.image_of_is_locally_bounded_of_IsCompact hs
+        (IsCadlag.is_locally_bounded hf)
+
+  -- A càglàd function maps compact sets to bounded sets.
+  pub IsBounded-image_of_IsCaglad_of_IsCompact :
+      (hf : IsCaglad f) {s : Set X} (hs : IsCompact s) → Bornology.IsBounded (f '' s)
+  IsBounded-image_of_IsCaglad_of_IsCompact hf hs =
+      Bornology.IsBounded.image_of_is_locally_bounded_of_IsCompact hs
+        (IsCaglad.is_locally_bounded hf)
 
 -- ── rulesets
-pub ruleset simps = (IsOrderBornology.cobounded-eq, order_bornology-IsBounded)
-
-pub ruleset unmarked = (IsOrderBornology.ne_bot_cobounded_of_no_top_order)
+pub ruleset simps =
+    (IsRightContinuous.const, IsCadlag.const, IsLeftContinuous.const, IsCaglad.const)

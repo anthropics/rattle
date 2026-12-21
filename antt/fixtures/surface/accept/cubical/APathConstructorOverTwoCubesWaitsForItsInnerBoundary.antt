@@ -1,35 +1,34 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `sq (sel n x)` stands bare where a square is wanted, so antt η-expands it over two cubes: `λ i. λ j. sq (sel n x) i j`. The inner cube's boundary asks for `pt (sel n x) ≡ pt x`, which
--- waits until `q` decides `n`. The outer cube's boundary evaluates the inner cube at `i = 0` and `i = 1`. So a metavariable stands for the inner cube until its own boundary has held, as
--- for a written `λ i j.` (docs/elaborator/s5 §5.3, "A rule fits a term in hand"). The wrong twin: reject/cubical/APathConstructorOverTwoCubesWaitsForItsInnerBoundaryTwin.antt.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- docs/elaborator/s4 §4.5 "A check waits for its type". A path constructor short of its dimension can only be checked, and here it
+-- meets `?a ≡ ?b` over `sym`'s {A}, which is not yet determined. Its check waits. In `short` the expected type decides {A} at the
+-- application's end; in `first` the next argument does. `named` is how this had to be written earlier.
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+abbrev sym {ℓ} : {A : Type ℓ} {a b : A} → a ≡ b → b ≡ a
+sym {a = a} p = λ i. hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ _. a ]
 
-data Tg (A : Type 0) : A → Type 0 where
-  tg : (a : A) → Tg A a
+infixr 30 ◌∙◌
+abbrev ◌∙◌ {ℓ} : {A : Type ℓ} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
+◌∙◌ {a = a} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ _. a | i = 1 ↦ j. q j ]
 
-abbrev keep : (A : Type 0) {a : A} → Tg A a → ℕ
-keep A t = zero
+infix 20 ◌/◌
+data ◌/◌ {ℓ ℓ'} (A : Type ℓ) (R : A → A → Type ℓ') : Type (ℓ ⊔ ℓ') where
+  cls : A → A / R
+  eq/ : (a b : A) → R a b → cls a ≡ cls b
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero x = x
-sel (suc n) x = suc x
+-- (`cls a` does not say which R: the type of paths in `A / R`, with both written)
+abbrev In {ℓ ℓ'} : (A : Type ℓ) (R : A → A → Type ℓ') → A / R → A / R → Type (ℓ ⊔ ℓ')
+In A R x y = x ≡ y
 
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev short {ℓ ℓ'} : (A : Type ℓ) (R : A → A → Type ℓ') (a b : A) → R a b → In A R (cls b) (cls a)
+short A R a b r = sym (eq/ a b r)
 
-data T2 : Type 0 where
-  pt : ℕ → T2
-  sq : (k : ℕ) (i j : 𝕀) → T2 [ i = 0 ↦ pt k | i = 1 ↦ pt k | j = 0 ↦ pt k | j = 1 ↦ pt k ]
+abbrev named {ℓ ℓ'} : (A : Type ℓ) (R : A → A → Type ℓ') (a b : A) → R a b → In A R (cls b) (cls a)
+named A R a b r = sym {A = A / R} (eq/ a b r)
 
-abbrev SqT : ℕ → Type 0
-SqT x = (i : 𝕀) → Path T2 (pt x) (pt x) [ i = 0 ↦ λ j. pt x | i = 1 ↦ λ j. pt x ]
-
-abbrev f : ℕ → ℕ
-f x = let n : ℕ = _ in let r : ℕ = keep (SqT x) (tg (sq (sel n x))) in let q : Eq ℕ n zero = rfl in r
+abbrev first {ℓ ℓ'} : (A : Type ℓ) (R : A → A → Type ℓ') (a b c : A) → R a b → In A R (cls b) (cls c) → In A R (cls a) (cls c)
+first A R a b c r q = eq/ a b r ∙ q

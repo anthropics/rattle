@@ -1,41 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: a constructor's field, an eliminator's method and a record's field have the types that the declaration's text gives
--- them. That text mentions the sealed type T, so under Υ υT they are ℕ. In `carried` the type Crate came into the context before the hypothesis.
--- Twins: reject/sealed/AConstructorsFieldAtASealedTypeWithoutItsSymbol, AnEliminatorsMethodAtASealedTypeWithoutItsSymbol.
+-- docs/kernel/sealed.md, "The three laws", stability: g is an ordinary definition whose body mentions f. Its body is closed, and still it has
+-- one value where f unfolds and another where it does not. Here it is unfolded outside the hypothesis first, and then under it.
+-- Twin of reject/sealed/ADefinitionUnfoldedUnderASymbolStaysSealedOutside.core.antt.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υT
+symbol υf
 
-δT : Type 0
-δT = ℕ
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-data Crate : Type 0 where
-  pack : T → Crate
+g : ℕ
+g = f zero
 
-record Cell : Type 0 where
-  held : T
-
-inside : [Υ υT] → Crate
-inside = λ [Υ υT]. pack zero
-
-carried : (P : Crate → Type 0) → ((c : Crate) → P c) → [Υ υT] → P (pack zero)
-carried = λ P p. λ [Υ υT]. p (pack zero)
-
-unpack : [Υ υT] → Crate → ℕ
-unpack = λ [Υ υT]. λ c. elim Crate {0} (λ _. ℕ) (λ x. x) c
-
-computes : [Υ υT] → Path ℕ (unpack * (pack zero)) zero
-computes = λ [Υ υT]. ⟨_⟩ zero
-
-cell : [Υ υT] → Cell
-cell = λ [Υ υT]. record {held = zero}
-
-read : [Υ υT] → Cell → ℕ
-read = λ [Υ υT]. λ c. c.held
+outsideFirst : (k : Path ℕ g (f zero) → ([Υ υf] → Path ℕ g (suc (suc zero))) → ℕ) → ℕ
+outsideFirst = λ k. k (⟨_⟩ g) (λ [Υ υf]. ⟨_⟩ suc (suc zero))

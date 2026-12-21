@@ -1,106 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What calls, returns and indirect jumps do when control-flow enforcement is on.
-use X86.Base.Address.{Loc, Size32Up-wrap}
-use X86.Base.Bits
+-- Mirrors the Lean file of the same name.
+-- Common faults and checks. Privilege level 0 is the kernel and 3 is user code.
 use X86.Base.Bits.{Bits}
-use X86.Base.Size
-use X86.Base.Size.{Size32Up-size}
-use X86.Config.Choice.Choice.{endBeforeAlignment, legacyMapIgnoresAc, shadowAlignmentChecked}
+use X86.Config.Config.{CpuModel-canonical, CpuModel-has}
+use X86.Config.Feature.{hypervisor}
 use X86.Init.{
-  Bool, Nat, [], addBits, addNat, divNat, eqBits, eqNat, false, modNat, subBits, subNat, !◌,
-  if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌+++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌||◌, ◌∷◌,
+  Bool, Option, eqBits, false, none, some, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&&◌, ◌&&◌, ◌==◌,
 }
-use X86.Sem.Access.{checkFetch, checksAlignment, load, locateLinear, store}
-use X86.Sem.Fault.{alignmentFault, gp}
-use X86.Sem.Segmentation
-use X86.Sem.Sem
-use X86.Sem.Sem.{
-  Sem, anyBoolIf, anyOf, maybe, modifyRegs, persist, pure, raiseIf, regs, shows, startRegs, when,
-  whenShownIf, ◌>>=◌, ◌>>◌,
+use X86.Machine.Prog.Unmodelled.{system}
+use X86.Sem.Sem.{Sem, cpu, maybe, pure, raise, raiseIf, regs, stuck, when, ◌>>=◌, ◌>>◌}
+use X86.State.Interrupt.{ErrorCode-zero}
+use X86.State.Interrupt.Exception.{
+  alignmentCheck, deviceNotAvailable, generalProtection, invalidOpcode, xfd,
 }
-use X86.State.Cet.{Tracker, eqTracker}
-use X86.State.Cet.Tracker.{idle, suppressed, waiting}
-use X86.State.Control.{Cr4-linearBits}
-use X86.State.Interrupt.{ControlFault}
-use X86.State.Interrupt.Exception.{controlProtection}
-use X86.State.Mode.{
-  Regs-addressWidth, Regs-awaitsEndbranch, Regs-cetControl, Regs-inUserMode, Regs-shadowActive,
-  Regs-systemWidth, Regs-tracking, Regs-withTracker,
-}
-use X86.State.Translation.{AccessKind}
-use X86.State.Translation.AccessKind.{read, shadowRead, shadowWrite}
-use X86.State.Translation.Privilege.{implicit, supervisor, user}
+use X86.State.Mode.{Regs-in8086Mode}
+use X86.State.Segment.{ring0}
 
-unfoldable pub setTracker : (t : Tracker) → Sem Unit
-setTracker t = do when (Regs-tracking (← regs)) (modifyRegs λ x. Regs-withTracker x t)
+abbrev pub ud : {α : Type 0} → Sem α
+ud = raise invalidOpcode
 
-unfoldable pub waitUnlessSuppressed : Sem Unit
-waitUnlessSuppressed = do
-  when ((Regs-cetControl (← regs)).tracker != suppressed) (setTracker waiting)
+abbrev pub udIf : (b : Bool) → Sem Unit
+udIf b = raiseIf b invalidOpcode
 
--- Whether the legacy map marks the page of this instruction. SDM 1 18.3.6.
-unfoldable pub onLegacyPage : Sem Bool
-onLegacyPage = do
-  r ← startRegs
-  let page = Bits.field (Segmentation.instructionStart r) 12 (Cr4-linearBits r.cr4 - 12)
-  let width = Regs-systemWidth r
-  let la =
-      Size32Up-wrap width (((Regs-cetControl r).legacyMap +++ 0 # 12) + Bits.ofNat 64 (page / 8))
-  let explicit = supervisor r.systemFlags.ac
-  let kernel = if (← shows legacyMapIgnoresAc) then implicit else explicit
-  let privilege = if Regs-inUserMode r then user else kernel
-  loc ← locateLinear r la 1 (record { kind = read; privilege = privilege; width = width }) gp
-  pure (Bits.bit (← load 8 loc) (page % 8))
+abbrev pub nmIf : (disabled : Bool) → Sem Unit
+nmIf disabled = raiseIf disabled deviceNotAvailable
 
--- For an instruction that is not ENDBR. On a legacy page the wait ends and the instruction
--- restarts, so its first and last byte may be fetched again.
-unfoldable pub checkEndbranch : Sem Unit
-checkEndbranch = do
-  r ← startRegs
-  when (Regs-awaitsEndbranch r) do
-    admitted ← if (Regs-cetControl r).legIwEn then onLegacyPage else pure false
-    raiseIf (! admitted) (controlProtection ControlFault.endbranch)
-    persist λ x. Regs-withTracker x (if (Regs-cetControl r).suppressDis then idle else suppressed)
-    Sem.forM (λ rip. maybe (checkFetch rip))
-        [ r.rip, Size32Up-wrap (Regs-addressWidth r) ((← regs).rip - 1 # 64) ]
+abbrev pub alignmentFault : {α : Type 0} → Sem α
+alignmentFault = raise (alignmentCheck false)
 
--- CR4.LASS reads the AC flag, which a transfer may change before or after this access.
-unfoldable pub locateShadow : (la : Bits 64) (size : Nat) (kind : AccessKind) → Sem Loc
-locateShadow la size kind = do
+abbrev pub gp : {α : Type 0} → Sem α
+gp = raise (generalProtection ErrorCode-zero)
+
+unfoldable pub gpIf : (violated : Bool) → Sem Unit
+gpIf violated = raiseIf violated (generalProtection ErrorCode-zero)
+
+-- For values the manuals neither clearly allow nor clearly refuse.
+unfoldable pub mayGpIf : (doubtful : Bool) → Sem Unit
+mayGpIf doubtful = when doubtful (maybe gp)
+
+unfoldable pub requireCpl0 : Sem Unit
+requireCpl0 = do gpIf ((← regs).cpl != ring0)
+
+unfoldable pub requireTsc : Sem Unit
+requireTsc = do when (← regs).cr4.tsd requireCpl0
+
+abbrev pub stuckIf : (b : Bool) → Sem Unit
+stuckIf b = when b (stuck system)
+
+unfoldable pub stuckUnless : (b : Bool) → Sem Unit
+stuckUnless b = stuckIf (! b)
+
+unfoldable pub udIn8086Mode : Sem Unit
+udIn8086Mode = do udIf (Regs-in8086Mode (← regs))
+
+-- Under a hypervisor outside the model, user code may fault on privilege before #UD.
+unfoldable pub mayRequireCpl0 : Sem Unit
+mayRequireCpl0 = do when (CpuModel-has (← cpu) hypervisor) (maybe requireCpl0)
+
+unfoldable pub udWithoutVm : Sem Unit
+udWithoutVm = do mayRequireCpl0; ud
+
+-- A hypervisor may pass on the exit of an instruction that it hides.
+unfoldable pub udUnlessHidden : Sem Unit
+udUnlessHidden = do if CpuModel-has (← cpu) hypervisor then maybe udWithoutVm else ud
+
+-- Under a hypervisor the real EFER.SVME is set, so a kernel need not fault where SVM is off.
+-- What it does instead is not modelled.
+unfoldable pub checkHiddenSvm : Sem Unit
+checkHiddenSvm = do
   r ← regs
-  let everSet = r.systemFlags.ac || (← startRegs).systemFlags.ac
-  ac ← anyBoolIf (r.cr4.lass && everSet)
-  let privilege = if Regs-inUserMode r then user else supervisor ac
-  whenShownIf shadowAlignmentChecked (checksAlignment r && Bits.toNat la % size != 0) do
-    whenShownIf endBeforeAlignment (! Segmentation.canonicalRange r la size) (maybe gp)
-    alignmentFault
-  locateLinear r (Size32Up-wrap (Regs-addressWidth r) la) size
-      (record { kind = kind; privilege = privilege; width = Regs-addressWidth r }) gp
+  when (CpuModel-has (← cpu) hypervisor && r.cpl == ring0 && ! r.efer.svme) (maybe (stuck system))
 
-unfoldable pub loadShadow : (n : Nat) (la : Bits 64) → Sem (Bits n)
-loadShadow n la = do load n (← locateShadow la (n / 8) shadowRead)
+unfoldable pub orStuck : {α : Type 0} → Option α → Sem α
+orStuck (some a) = pure a
+orStuck none = stuck system
 
-unfoldable pub storeShadow : {n : Nat} (la : Bits 64) (v : Bits n) → Sem Unit
-storeShadow {n} la v = do store (← locateShadow la (n / 8) shadowWrite) v
+unfoldable pub requireCanonical : (v : Bits 64) → Sem (Bits 64)
+requireCanonical v = do gpIf (! CpuModel-canonical (← cpu) v); pure v
 
-unfoldable pub setSsp : (ssp : Bits 64) → Sem Unit
-setSsp ssp = modifyRegs λ r. record r { ssp = ssp }
-
--- Where no check catches a pointer that is too high, its upper half stays or is cleared.
-unfoldable pub mayNarrow : (ssp : Bits 64) → Sem (Bits 64)
-mayNarrow ssp = do
-  let low = Size32Up-wrap (Regs-addressWidth (← regs)) ssp
-  if low == ssp then pure ssp else anyOf ssp [ low ]
-
-unfoldable pub narrowSsp : Sem Unit
-narrowSsp = do r ← regs; when (Regs-shadowActive r) do setSsp (← mayNarrow r.ssp)
-
-unfoldable pub addSsp : (delta : Bits 64) → Sem Unit
-addSsp delta = do
-  modifyRegs λ r. record r {
-    ssp =
-        Bits.splice r.ssp 0
-          (Bits.zext (Size.bits (Size32Up-size (Regs-addressWidth r))) (r.ssp + delta));
-  }
-  narrowSsp
+-- Fault if XFD disables one of the state components `needed`. SDM 1 13.14.
+unfoldable pub checkXfd : (needed : Bits 64) → Sem Unit
+checkXfd needed = do
+  let disabled = needed &&& (← regs).xfd
+  raiseIf (disabled != 0 # 64) (xfd disabled)

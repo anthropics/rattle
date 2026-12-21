@@ -1,159 +1,142 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A table that MIR's terms can be made from. A marker's witness has no term.
+-- What the prover asks of an item beyond its kinds: exact counts where those allow fewer or more.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌≤◌
-from Rattle.base.specs.Item use child_id, item_id
-from Rattle.limits.specs.TheConstants use MAX_BUILT_IN_PARTS, TUPLE_WIDTH
-from Rattle.types.specs.Checks.Kinds use IsA, World, asked_at, family_at, impl_shows, shows
-from Rattle.types.specs.Closure.Mentions use methods_of
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.base.specs.Item use child_id
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.std_lemmas.specs.Comparisons use bytes_eq
+from Rattle.types.specs.Checks.Kinds use
+    Extends, World, family_at, family_in, impl_shows, lifetime_count, parameter_count, shows,
+    trait_in
+from Rattle.types.specs.Closure.Mentions use
+    header_of, id_of_owner, members_of, methods_of, owner_of, parts_of, sort_of
+from Rattle.types.specs.Closure.Shapes use future_id, is_async
+from Rattle.types.specs.Items use name_of
 from Rattle.types.specs.Layout.Storage use Table
 from Rattle.types.specs.Props use props
 from Rattle.types.specs.Table use Has, node_at
 from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.types use
-    closed-Sort as Sort, head-Head as Head, item-Generics as Generics, item-ItemKind as ItemKind,
-    lang-LangItem as LangItem, table-Ty as Ty
+    closed-Sort as Sort, head-Head as Head, item-Generics as Generics, item-Part as Part,
+    item-signature-Owner as Owner, table-Ty as Ty
 from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use all
-from RattleLemmas.Lists use filter_map
-from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd, and_then
-from RattleLemmas.Quantifiers use All
+from RattleLemmas.Options use IfSome, IsSome, and_then
+from RattleLemmas.Quantifiers use All, AllPairs
 from RattleLemmas.Tests use IsTrue
 from RattleLemmas.Text use codes
-from native.Bool use eqb
-from native.List use drop, get_elem?, length, take
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from native.List use get_elem?, length
+from std.Bool use cond
+from std.List use List, ◌++◌
+from std.Logic use ◌≢◌
 from std.Option use Option, none as None, some as Some
-from std.Path use refl, ◌≡◌
+from std.Path use ◌≡◌
 
-abbrev pub is_apply : Head → Bool
-is_apply (Head.Apply _) = true
-is_apply _ = false
+abbrev pub HasCountsOf : (other item : Header) → Type 0
+HasCountsOf other item =
+    (lifetime_count item ≡ lifetime_count other) × (parameter_count item ≡ parameter_count other)
 
-abbrev pub is_parameter : Head → Bool
-is_parameter (Head.Parameter _) = true
-is_parameter _ = false
+abbrev pub IsOtherThan : (family : ℕ) → Part → Type 0
+IsOtherThan family part = family_in part ≢ Some family
 
-abbrev pub is_function : Head → Bool
-is_function (Head.Function _ _) = true
-is_function _ = false
+abbrev pub AreListedOnce : List Part → Type 0
+AreListedOnce = AllPairs λ first second. IfSome (family_in first) λ id. IsOtherThan id second
 
-abbrev pub may_be_rest : Head → Bool
-may_be_rest Head.Tuple = true
-may_be_rest (Head.Parameter _) = true
-may_be_rest _ = false
+-- It may add lifetimes.
+abbrev pub KeepsGenerics : (other item : Header) → Type 0
+KeepsGenerics other item =
+    (lifetime_count other ≤ lifetime_count item) × (parameter_count item ≡ parameter_count other)
 
-abbrev pub in_core_ops : (name : List ℕ) → ℕ
-in_core_ops = child_id (child_id (item_id [ codes "core" ]) (codes "ops"))
+abbrev pub returned_id : (function : Header) → ℕ
+returned_id function = child_id function.path.id (codes "returned-type")
 
--- `core`'s `Drop` for a tuple type with this many parts. An impl is named by the words of its header.
-abbrev pub tuple_drop : (parts : ℕ) → ℕ
-tuple_drop parts = in_core_ops (
-    take (length (codes "impl-Drop-for") + 2 * parts)
-      (codes "impl-Drop-for-A-B-C-D-E-F-G-H-I-J-K-L-M-N-O-P-Q"))
+abbrev pub Names : Table → (id : ℕ) → Type 0
+Names table id = (ty : Ty) × Has table ty × ((node_at table ty).head ≡ Head.Named id)
 
-abbrev pub tuple_drops : (most_parts : ℕ) → List ℕ
-tuple_drops zero = []
-tuple_drops (suc fewer) = tuple_drops fewer ++ [ tuple_drop (suc fewer) ]
-
--- Where lowering looks for the library's impls of `Drop`.
-abbrev pub drop_impls : (lang : LangItem → Option ℕ) → List ℕ
-drop_impls lang =
-    filter_map lang [ LangItem.DropForMut, LangItem.DropForCopy ]
-    ++ [ in_core_ops (codes "impl-Drop-for-T-N") ]
-    ++ [ in_core_ops (codes "impl-Drop-for-a-pin-mut-T") ]
-    ++ tuple_drops MAX_BUILT_IN_PARTS
+unfoldable pub returned_impl_name : (index : ℕ) → List ℕ
+returned_impl_name index = codes "impl-" ++ of_natural (index + 1)
 
 mod _ (world : World) where
-  abbrev pub is_marker_trait : Option ℕ → Bool
-  is_marker_trait None = false
-  is_marker_trait (Some trait) = elim (world trait) [
-    | Some item ↦ elim item.kind [ ItemKind.Trait it ↦ it.is_marker | _ ↦ false ]
-    | None ↦ false
-  ]
+  -- Where an item has nothing with this name, another item may have the id.
+  unfoldable pub child_at : (parent : ℕ) (name : List ℕ) → Option Header
+  child_at parent name =
+      and_then (λ (it : Header). cond (bytes_eq (name_of it) name) (Some it) None)
+        (world (child_id parent name))
+
+  -- This many lifetimes, after the trait's, are those of the family that is its part.
+  abbrev pub CompletesFamily : (index lifetimes trait : ℕ) → Type 0
+  CompletesFamily index lifetimes trait = IfSome (world trait) λ outer.
+      IfSome (and_then world (family_at world trait index))
+        λ family. lifetime_count outer + lifetimes ≡ lifetime_count family
 
   mod _ (table : Table) (generics : Generics) where
-    abbrev pub is_marker : Ty → Bool
-    is_marker ty = is_marker_trait (shows world table generics ty)
+    abbrev pub HasExactCounts : Head → (lifetimes : ℕ) (children : List Ty) → Type 0
+    HasExactCounts (Head.Impl id) lifetimes _ =
+        IfSome (world id) λ item. lifetimes ≡ lifetime_count item
+    HasExactCounts (Head.Apply index) lifetimes children =
+        IfSome (and_then (shows world table generics) (get_elem? children 0))
+          (CompletesFamily index lifetimes)
+    HasExactCounts (Head.Reference _) _ children = length children ≡ 1
+    HasExactCounts (Head.Pointer _) lifetimes children = (lifetimes ≡ 0) × (length children ≡ 1)
+    HasExactCounts Head.MaybeUninit lifetimes children = (lifetimes ≡ 0) × (length children ≡ 1)
+    HasExactCounts Head.Array lifetimes children = (lifetimes ≡ 0) × (length children ≡ 2)
+    HasExactCounts Head.Tuple lifetimes _ = lifetimes ≡ 0
+    HasExactCounts (Head.Function _ _) lifetimes _ = lifetimes ≡ 0
+    HasExactCounts _ _ _ = ⊤
 
-    abbrev pub HasTerm : Ty → Type 0
-    HasTerm ty = is_marker ty ≡ false
-
-    abbrev pub IsNoFamily : (index : ℕ) (whole : Ty) → Type 0
-    IsNoFamily index whole =
-        IfSome (shows world table generics whole) λ trait. family_at world trait index ≡ None
-
-    -- `drop` is the trait of that name, if there is one.
-    abbrev pub HasForm : (drop : Option ℕ) → Head → (children : List Ty) → Type 0
-    HasForm _ (Head.Number _) children = length children ≡ 0
-    HasForm _ Head.MaybeUninit children = (length children ≡ 1) × All HasTerm children
-    HasForm _ Head.Array children = (length children ≡ 2) × All HasTerm children
-    -- A long tuple's last part is the tuple of its later fields.
-    HasForm _ Head.Tuple children =
-        (length children ≤ MAX_BUILT_IN_PARTS)
-        × IfSome (get_elem? children TUPLE_WIDTH)
-            λ rest. IsTrue (may_be_rest (node_at table rest).head)
-    HasForm _ (Head.Part index) children =
-        (length children ≡ 1) × All (λ whole. HasTerm whole × IsNoFamily index whole) children
-    HasForm _ (Head.Apply _) children = IsSomeAnd (get_elem? children 0) HasTerm
-    HasForm _ Head.DynTable children = all is_marker children ≡ false
-    HasForm drop (Head.BuiltIn trait) children = IfSome drop λ id.
-        eqb id trait ≡ false
-        → IsSomeAnd (get_elem? children 0) λ self. IsTrue (is_function (node_at table self).head)
-    HasForm _ (Head.Closure _) _ = ⊥
-    HasForm _ (Head.ImplName _) _ = ⊥
-    HasForm _ (Head.AsyncBlock _) _ = ⊥
-    HasForm _ (Head.Unknown _) _ = ⊥
-    HasForm _ Head.Error _ = ⊥
-    HasForm _ _ _ = ⊤
-
-    unfoldable pub IsSettled : (drop : Option ℕ) → Type 0
-    IsSettled drop =
-        (ty : Ty)
-        → Has table ty
-        → (IsTrue (is_apply (node_at table ty).head) → HasTerm ty)
-          × (HasTerm ty → HasForm drop (node_at table ty).head (node_at table ty).children)
-
-    -- A marker's witness stands only where the item asks for a witness.
-    abbrev pub GivesTerms : (item : Header) (first : ℕ) → List Ty → Type 0
-    GivesTerms item first terms =
-        (index : ℕ) (term : Ty)
-        → get_elem? terms index ≡ Some term
-        → asked_at item (first + index) ≡ None
-        → HasTerm term
-
-    abbrev pub IsNoOwnFamily : (whole : Ty) → Type 0
-    IsNoOwnFamily whole =
-        IsTrue (is_parameter (node_at table whole).head)
-        → IfSome (and_then world (shows world table generics whole))
-            λ trait. trait.generics.inherited ≡ 0
-
-    -- MIR puts a family's arguments before the parts that it declares. So they can be counted from
-    -- the declaration, and only the family's own table names a part of its witness.
-    abbrev pub FitsFamily : (is_family : Bool) → Ty → Type 0
-    FitsFamily is_family ty =
+    abbrev pub IsExact : Ty → Type 0
+    IsExact ty =
         let node = node_at table ty in
-        elim node.head [
-          | Head.Apply _ ↦
-              IfSome (and_then world (shows world table generics ty))
-                λ family. GivesTerms family family.generics.inherited (drop 1 node.children)
-          | Head.Bound _ _ trait ↦ IfSome (world trait) λ item. GivesTerms item 0 node.children
-          | Head.Part _ ↦ is_family ≡ false → HasTerm ty → All IsNoOwnFamily node.children
-          | _ ↦ ⊤
-        ]
+        HasExactCounts node.head (length node.lifetimes) node.children
 
-    unfoldable pub FitsFamilies : (is_family : Bool) → Type 0
-    FitsFamilies is_family = (ty : Ty) → Has table ty → FitsFamily is_family ty
+  -- What an impl has under a family's name is an impl of that family.
+  abbrev pub HidesFamily : (impl : Header) → Part → Type 0
+  HidesFamily impl part = IfSome (family_in part) λ id. IfSome (world id) λ family.
+      IfSome (impl_shows world (child_id impl.path.id (name_of family))) λ shown. shown ≡ id
 
-  -- ## The library
+  abbrev pub IsMethodOf : (trait index id : ℕ) → Type 0
+  IsMethodOf trait index id = IfSome (world id) λ it. owner_of it.kind ≡ Owner.Trait trait index
 
-  abbrev pub HasMethods : (count trait : ℕ) → Type 0
-  HasMethods count trait = IsA world Sort.Trait trait λ item. count ≤ length (methods_of item.kind)
+  -- A future and its impls have the generics of their function.
+  abbrev pub IsLikeItsFuture : (function : Header) → Type 0
+  IsLikeItsFuture function =
+      let future = future_id function.path.id in
+      IfSome (world future) (HasCountsOf function)
+      × IfSome (world (child_id future (codes "impl-Future"))) (HasCountsOf function)
+      × IfSome (child_at future (codes "impl-Drop")) (HasCountsOf function)
 
-  abbrev pub HasDropImpls : (lang : LangItem → Option ℕ) (drop : ℕ) → Type 0
-  HasDropImpls lang drop =
-      HasMethods 1 drop
-      × All (λ id. IsSome (world id) → impl_shows world id ≡ Some drop) (drop_impls lang)
+  -- A returned type's impls are numbered, up to the first that is missing.
+  abbrev pub ImplsKeepGenerics : (ty : Header) → Type 0
+  ImplsKeepGenerics ty =
+      (index : ℕ)
+      → ((earlier : ℕ)
+          → earlier < index
+          → IsSome (child_at ty.path.id (returned_impl_name earlier)))
+      → IfSome (child_at ty.path.id (returned_impl_name index)) (KeepsGenerics ty)
+
+  pub record IsStrict (item : Header) : Type 0 where
+    pub entries : (ty : Ty) → Has item.table ty → IsExact item.table item.generics ty
+    -- A function's generics start with those of its trait or impl.
+    pub owner :
+        IfSome (and_then world (id_of_owner (owner_of item.kind))) λ outer. Extends world outer item
+    pub members : All (λ id. IfSome (world id) (Extends world item)) (members_of item.kind)
+    -- A trait's method names it as the owner, at its position.
+    pub methods : (index id : ℕ)
+        → get_elem? (methods_of item.kind) index ≡ Some id
+        → IsMethodOf item.path.id index id
+    pub hidden :
+        IfSome
+          (and_then world (and_then (trait_in item.table) (header_of item.kind)))
+          λ trait. All (HidesFamily item) (parts_of trait.kind)
+    pub families : AreListedOnce (parts_of item.kind)
+    pub future : IsTrue (is_async item.kind) → IsLikeItsFuture item
+    pub returned :
+        sort_of item.kind ≡ Sort.Function
+        → Names item.table (returned_id item)
+        → IfSome
+            (child_at item.path.id (codes "returned-type"))
+            λ ty. HasCountsOf item ty × ImplsKeepGenerics ty
+
+  unfoldable pub AreStrict : Type 0
+  AreStrict = (id : ℕ) (item : Header) → world id ≡ Some item → IsStrict item

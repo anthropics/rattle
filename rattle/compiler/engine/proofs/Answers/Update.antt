@@ -2,203 +2,282 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Update {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌
+mod Wave {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
 from Rattle.base.contracts {𝓁} use id-IdVec-read-Hidden
 use Rattle.engine.crate.needs {𝓁} as goal
-from Rattle.engine.specs.Internal.Invariant use IsUnchangedSince
-from Rattle.engine.specs.Internal.Store use is_logged
-from Rattle.engine.specs.Lemmas.Counts use below_end
-from Rattle.engine.specs.Lemmas.Provided use stale_is_unset
+from Rattle.engine.specs.Internal.Invariant use Grows
+from Rattle.engine.specs.Internal.Store use Slots
+from Rattle.engine.specs.Internal.Update use AllJustified, FindsInputs, IsJustified, slots_of
+from Rattle.engine.specs.Lemmas.Counts use count-append, count-cons, count-push
+from Rattle.engine.specs.Lemmas.Memos use Grows-computed, Grows-green, Grows-no_value, Grows-trans
+from Rattle.engine.specs.Lemmas.Provided use Grows-finds
+from Rattle.engine.specs.Lemmas.Schedules use all_stale, first_taken, rest_taken, taken_stale
+from Rattle.engine.specs.Table use Table
+from Rattle.engine.specs.Types.UpdateOutcome use Outcome
+from Rattle.engine.types use Blocked, Changed, Reuse, Unchanged
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.pool.specs.Lemmas.Map use Maps-all
 from Rattle.std.contracts {𝓁} use
     collections-hash_map-map-HashMap-kept_invariants-Hidden,
     collections-hash_map-map-HashMap-read-Hidden
-from RattleLemmas.Proofs.Lists.Elements use get_or_of_read
-from RattleLemmas.Proofs.Numbers use below_next
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLemmas.Proofs.Tests use not-eqb_of_ne
-from RattleLemmas.Tests use IsTrue
-from native.Decide use ℕ_discrete
-from native.List use get_or, length
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Quantifiers use All-head, All-tail_of_eq
+from RattleLemmas.Proofs.Rules use bounds, bounds as rules
+from RattleLemmas.Quantifiers use All, AllZip
+from RattleOwnership.References use RefValue
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub update-attempt-run-requires-clause-unset :
+all_justified :
+    {K V : Type 0} (computes : Table K V → K → V → Type 0) (store : Slots K V) (slots : List ℕ)
+    (outcomes : List (ℕ × Outcome K V))
+    → AllZip
+        (λ slot outcome. (outcome.0 ≡ slot) × IsJustified computes store outcome.0 outcome.1)
+        slots outcomes
+    → AllJustified computes store outcomes × (slots_of outcomes ≡ slots)
+all_justified computes store [] [] _ = (tt, refl)
+all_justified computes store (_ ∷ _) [] each = absurd each
+all_justified computes store [] (_ ∷ _) each = absurd each
+all_justified computes store (_ ∷ slots) (_ ∷ outcomes) each =
+    let (justified, in_order) = all_justified computes store slots outcomes each.1 in
+    ((each.0.1, justified), rw (each.0.0, in_order))
+
+found_in : {T U : Type 0} {Q : T → U → Type 0} (P : U → Type 0) (inputs : List T) (outputs : List U)
+    → AllZip Q inputs outputs
+    → ((input : T) (output : U) → Q input output → P output)
+    → All P outputs
+found_in {T} {Q} P inputs outputs zipped each =
+    Maps-all (record { pre = λ (_ : ℕ) _. ℕ; post = λ _ (input : RefValue T). Q input.now }) 0 P
+      (λ input. each input.now) inputs outputs zipped
+
+pub wave-attempt_all-returns-clause-justified :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-attempt-run-requires-clause-unset-goal
-update-attempt-run-requires-clause-unset generics known = rw known.new-reader.ensures.value (
-    stale_is_unset known.args.slot known.key-in-Red.result known.entries-entries.ensures.sound
-      (rw known.entries-entries.ensures.same at known.key-in-Red.ensures.value)
-      known.requires.stale.1)
+    → goal.wave-attempt_all-returns-clause-justified-goal
+wave-attempt_all-returns-clause-justified generics known =
+    let (justified, in_order) =
+      all_justified generics.R-Rules.computes known.args.store.now known.args.slots.now
+        known.map.result
+        (bridge.maps_each _ (λ slot outcome post. search rules) _ _ known.map.ensures.value) in
+    justified
 
-pub update-attempt-run-requires-clause-presumed :
+pub wave-attempt_all-returns-clause-finds :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-attempt-run-requires-clause-presumed-goal
-update-attempt-run-requires-clause-presumed generics known = rw known.new-reader.ensures.value (
-    known.entries-entries.ensures.provided.keys known.args.slot known.key-in-Red.result
-      (rw known.entries-entries.ensures.same at known.key-in-Red.ensures.value)
-      (stale_is_unset known.args.slot known.key-in-Red.result known.entries-entries.ensures.sound
-        (rw known.entries-entries.ensures.same at known.key-in-Red.ensures.value)
-        known.requires.stale.1))
+    → goal.wave-attempt_all-returns-clause-finds-goal
+wave-attempt_all-returns-clause-finds generics known =
+    found_in (FindsInputs generics.R-Rules.presumes generics.R-Rules.names known.args.store.now)
+      known.args.slots.now known.map.result known.map.ensures.value λ _ _ post. post.lower.finds
 
-pub update-attempt-run-allowed :
+pub wave-attempt_all-returns-clause-in_order :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-attempt-run-allowed-goal
-update-attempt-run-allowed generics known = λ does. inl (_, _, _, _, does)
+    → goal.wave-attempt_all-returns-clause-in_order-goal
+wave-attempt_all-returns-clause-in_order generics known =
+    let (justified, in_order) =
+      all_justified generics.R-Rules.computes known.args.store.now known.args.slots.now
+        known.map.result
+        (bridge.maps_each _ (λ slot outcome post. search rules) _ _ known.map.ensures.value) in
+    in_order
 
-pub update-attempt-returns-clause-finds :
+pub wave-commit-keep_value-requires-clause-can_keep :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-attempt-returns-clause-finds-goal
-update-attempt-returns-clause-finds generics known = elim known.match-check_reads.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦
-      let stale =
-        (rw (way.in-Unknown.is, known.entries-entries.ensures.same) at
-            known.check_reads.ensures).unknown
-          way.in-Unknown.field-0 refl in
-      let has_key = rw known.entries-entries.ensures.same at way.key.ensures.value in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          ((known.entries-entries.ensures.provided.keys way.in-Unknown.field-0 way.key.result
-                has_key
-                (stale_is_unset way.in-Unknown.field-0 way.key.result
-                  known.entries-entries.ensures.sound has_key stale.1),
-              rw way.new.ensures.value λ _ _ inside. absurd omega),
-            refl))
-  | inr (inr way) ↦ elim way.match-run.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-]
+    → goal.wave-commit-keep_value-requires-clause-can_keep-goal
+wave-commit-keep_value-requires-clause-can_keep generics known =
+    (rw known.in-Unchanged.is at known.requires.justified)
+      (taken_stale known.args.store.old known.args.schedule.old known.args.slot known.requires.stale
+        known.requires.ours).1
 
-each_logged : (P : ℕ → Type 0) (slots : List ℕ)
-    → ((i : ℕ) → i < length slots → P (get_or slots i 0))
-    → (slot : ℕ) → IsTrue (is_logged (Some slots) slot)
-    → P slot
-each_logged P [] all slot logged = absurd cc
-each_logged P (head ∷ rest) all slot logged = elim (ℕ_discrete slot head) [
-  | yes same ↦ rw same (all 0 omega)
-  | no other ↦
-      each_logged P rest (λ i below. all (suc i) omega) slot
-        (grind_qf (not-eqb_of_ne slot head other))
-]
-
-pub update-check_reads-current-current-requires :
+pub wave-request_all-request-requires-clause-presumed :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-check_reads-current-current-requires-goal
-update-check_reads-current-current-requires generics known =
-    let read-same : known.into_iter.result ≡ known.in-Some-slots.field-0.now = grind_qf in
-    let read-loop = known.loop-read.invariant in
-    let read-steps : known.loop-read.read-iterator ≡ known.in-Some-next.field-0.now
+    → goal.wave-request_all-request-requires-clause-presumed-goal
+wave-request_all-request-requires-clause-presumed generics known =
+    let key-same : known.into_iter.result ≡ known.args.keys.now = grind_qf in
+    let key-loop = known.loop-key.invariant in
+    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let read-test = loops.counted_inside read-loop read-same read-steps in
-    let read-item =
-      loops.counted_item read-loop read-same read-steps known.in-Some-next.field-0.now in
-    grind_qf (known.requires.reads known.args.slot known.in-Some.field-0,
-      below_end known.in-Some-slots.field-0.now read-loop.index,
-      get_or_of_read known.in-Some-slots.field-0.now read-loop.index known.in-Some-next.field-0.now
-        read-test read-item 0)
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
+    grind usual
 
-pub update-check_reads-returns-else-current-clause-unknown :
+pub wave-request_all-loop-key-preserved :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-check_reads-returns-else-current-clause-unknown-goal
-update-check_reads-returns-else-current-clause-unknown generics known =
-    let read-same : known.into_iter.result ≡ known.in-Some-slots.field-0.now = grind_qf in
-    let read-loop = known.loop-read.invariant in
-    let read-steps : known.loop-read.read-iterator ≡ known.in-Some-next.field-0.now
+    → goal.wave-request_all-loop-key-preserved-goal
+wave-request_all-loop-key-preserved generics known =
+    let key-loop = known.loop-key.invariant in
+    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let read-test = loops.counted_inside read-loop read-same read-steps in
-    let read-item =
-      loops.counted_item read-loop read-same read-steps known.in-Some-next.field-0.now in
-    λ read same. grind_qf (known.requires.reads known.args.slot known.in-Some.field-0,
-      below_end known.in-Some-slots.field-0.now read-loop.index,
-      get_or_of_read known.in-Some-slots.field-0.now read-loop.index known.in-Some-next.field-0.now
-        read-test read-item 0)
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step key-loop key-steps grind_qf
 
-pub update-check_reads-loop-read-preserved :
+stays_justified :
+    {K V : Type 0} {old new : Slots K V} (computes : Table K V → K → V → Type 0) (slot : ℕ)
+    (outcome : Outcome K V)
+    → Grows old new
+    → IsJustified computes old slot outcome
+    → IsJustified computes new slot outcome
+stays_justified computes slot Reuse grows green =
+    λ stale. Grows-green grows slot stale (green (Grows-no_value grows slot stale))
+stays_justified computes slot (Unchanged _) grows can_keep = λ stale.
+    let (old, has_memo, computed) = can_keep (Grows-no_value grows slot stale) in
+    (old, grows.stale slot stale ∙ has_memo, Grows-computed grows computed)
+stays_justified computes slot (Changed _ _) grows computed = Grows-computed grows computed
+stays_justified computes slot (Blocked _ _) grows _ = tt
+
+pub wave-settle_in_parallel-attempt_all-outcomes-requires-clause-stale :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-check_reads-loop-read-preserved-goal
-update-check_reads-loop-read-preserved generics known =
-    let read-loop = known.loop-read.invariant in
-    let read-holds = read-loop.holds in
-    let read-steps : known.loop-read.read-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step read-loop read-steps
-      let reads = known.in-Some-slots.field-0.now in
-        let read : get_or reads read-loop.index 0 ≡ known.in-Some-next.field-0.now =
-          grind common_steps in
-        below_next
-          (λ i. IsUnchangedSince known.args.store.now known.in-Query.verified_at (get_or reads i 0))
-          read-loop.index read-holds
-          (rw read (known.in-Some-current.field-0.now,
-            (rw known.in-Some-current.is at known.current-current.ensures.value).0,
-            (rw known.in-Some-current.is at known.current-current.ensures.value).1,
-            known.if-changed_at-verified_at.is))
+    → goal.wave-settle_in_parallel-attempt_all-outcomes-requires-clause-stale-goal
+wave-settle_in_parallel-attempt_all-outcomes-requires-clause-stale generics known =
+    all_stale known.args.store.old known.args.schedule.old known.args.slots.now known.requires.stale
+      known.requires.ours
 
-pub update-check_reads-returns-clause-green :
+pub wave-settle_in_parallel-commit-requires-clause-ours :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-check_reads-returns-clause-green-goal
-update-check_reads-returns-clause-green generics known =
-    let read-same : known.into_iter.result ≡ known.in-Some-slots.field-0.now = grind_qf in
-    let read-loop = known.loop-read.invariant in
-    let read-holds = read-loop.holds in
-    let read-steps : known.loop-read.read-iterator ≡ [] =
-      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
-    let read-test = loops.counted_ended read-loop read-same read-steps in
-    λ _. record {
-      memo = known.in-Some.field-0;
-      verified_at = known.in-Query.verified_at;
-      log = known.in-Query.log;
-      has_memo = sym known.memo-memo.ensures.value ∙ known.in-Some.is;
-      has_origin = known.in-Query.is;
-      unchanged = rw (← (rw known.in-Some-slots.is at known.slots-reads.ensures.value)) (
-          each_logged (IsUnchangedSince known.args.store.now known.in-Query.verified_at)
-            known.in-Some-slots.field-0.now λ i below. read-holds i omega);
+    → goal.wave-settle_in_parallel-commit-requires-clause-ours-goal
+wave-settle_in_parallel-commit-requires-clause-ours generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    first_taken known.loop-slot.schedule known.in-Some.field-0.0 _
+      (rw slot-steps at known.loop-slot.invariant.ours)
+
+pub wave-settle_in_parallel-commit-requires-clause-justified :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_in_parallel-commit-requires-clause-justified-goal
+wave-settle_in_parallel-commit-requires-clause-justified generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let justified = rw slot-steps at known.loop-slot.invariant.justified in
+    stays_justified generics.R-Rules.computes known.in-Some.field-0.0 known.in-Some.field-0.1
+      known.loop-slot.invariant.grows justified.0
+
+pub wave-settle_in_parallel-commit-requires-clause-finds :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_in_parallel-commit-requires-clause-finds-goal
+wave-settle_in_parallel-commit-requires-clause-finds generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let rest = slot-steps in
+    Grows-finds _ _ generics.R-Rules.computes known.in-Some.field-0.0 known.in-Some.field-0.1
+      known.loop-slot.invariant.grows (rw rest at known.loop-slot.invariant.justified).0
+      (All-head (FindsInputs _ _ known.args.store.old) _ _
+        (rw rest at known.loop-slot.invariant.finds))
+
+pub wave-settle_in_parallel-loop-slot-preserved :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_in_parallel-loop-slot-preserved-goal
+wave-settle_in_parallel-loop-slot-preserved generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    record {
+      stale = known.commit.ensures.stale;
+      grows = Grows-trans known.loop-slot.invariant.grows known.commit.ensures.grows;
+      ours =
+          rest_taken known.loop-slot.schedule known.borrow-commit-3.new known.in-Some.field-0.0 _
+            (rw slot-steps at known.loop-slot.invariant.ours) known.commit.ensures.kept;
+      justified = (rw slot-steps at known.loop-slot.invariant.justified).1;
+      finds =
+          All-tail_of_eq
+            (FindsInputs generics.R-Rules.presumes generics.R-Rules.names known.args.store.old) _ _
+            _ slot-steps known.loop-slot.invariant.finds;
     }
 
-pub update-compare-is_unchanged-allowed :
+pub wave-settle_unless_red-loop-slot-init :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-compare-is_unchanged-allowed-goal
-update-compare-is_unchanged-allowed generics known = λ does. inl (_, _, _, _, does)
+    → goal.wave-settle_unless_red-loop-slot-init-goal
+wave-settle_unless_red-loop-slot-init generics known = search bounds
 
-pub update-compare-returns-then-is_unchanged-clause-justified :
+pub wave-settle_unless_red-is_red-requires :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.update-compare-returns-then-is_unchanged-clause-justified-goal
-update-compare-returns-then-is_unchanged-clause-justified generics known = λ _.
-    let new = known.requires.computed in
-    let same_key : known.key-key.result ≡ new.key = cc (new.has_key, known.key-key.ensures.value) in
-    (known.in-Some.field-0, sym known.memo.ensures.value ∙ known.in-Some.is,
-      record {
-        key = known.key-key.result;
-        has_key = known.key-key.ensures.value;
-        reads = new.reads;
-        logged = new.logged;
-        has_slots = new.has_slots;
-        computed = rw known.contents.ensures.value at (
-            known.is_unchanged.ensures.value known.if-is_unchanged.is new.reads
-              (rw same_key new.computed));
-      })
+    → goal.wave-settle_unless_red-is_red-requires-goal
+wave-settle_unless_red-is_red-requires generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    (taken_stale known.loop-slot.store known.loop-slot.schedule known.in-Some.field-0
+      known.loop-slot.invariant.stale
+      (first_taken known.loop-slot.schedule known.in-Some.field-0 _
+        (rw slot-steps at known.loop-slot.invariant.ours))).0
+
+pub wave-settle_unless_red-loop-slot-preserved :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_unless_red-loop-slot-preserved-goal
+wave-settle_unless_red-loop-slot-preserved generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let rest = known.borrow-next.new in
+    let red = known.loop-slot.red in
+    record {
+      stale = known.loop-slot.invariant.stale;
+      grows = known.loop-slot.invariant.grows;
+      ours = rw known.push.ensures.value λ slot.
+          omega ((rw slot-steps at known.loop-slot.invariant.ours) slot,
+            count-cons slot known.in-Some.field-0 (rest ++ red), count-append slot rest red,
+            count-append slot rest (red ++ [ known.in-Some.field-0 ]),
+            count-push slot red known.in-Some.field-0);
+    }
+
+pub wave-settle_unless_red-attempt-outcome-requires-clause-stale :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_unless_red-attempt-outcome-requires-clause-stale-goal
+wave-settle_unless_red-attempt-outcome-requires-clause-stale generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    taken_stale known.loop-slot.store known.loop-slot.schedule known.in-Some.field-0
+      known.loop-slot.invariant.stale
+      (first_taken known.loop-slot.schedule known.in-Some.field-0 _
+        (rw slot-steps at known.loop-slot.invariant.ours))
+
+pub wave-settle_unless_red-commit-requires-clause-ours :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_unless_red-commit-requires-clause-ours-goal
+wave-settle_unless_red-commit-requires-clause-ours generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    first_taken known.loop-slot.schedule known.in-Some.field-0 _
+      (rw slot-steps at known.loop-slot.invariant.ours)
+
+pub wave-settle_unless_red-loop-slot-preserved-2 :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄
+    → goal.wave-settle_unless_red-loop-slot-preserved-2-goal
+wave-settle_unless_red-loop-slot-preserved-2 generics known =
+    let slot-steps : known.loop-slot.slot-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    record {
+      stale = known.commit.ensures.stale;
+      grows = Grows-trans known.loop-slot.invariant.grows known.commit.ensures.grows;
+      ours =
+          rest_taken known.loop-slot.schedule known.borrow-commit-3.new known.in-Some.field-0 _
+            (rw slot-steps at known.loop-slot.invariant.ours) known.commit.ensures.kept;
+    }

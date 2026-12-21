@@ -2,154 +2,225 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Syntax.General
+public import X86.Syntax.Simd
 
-/-! Saved state and system instructions. -/
+/-! The common form of vector operands. A vector is a row of lanes; an EVEX mask register selects
+the active lanes. -/
 
 @[expose] public section
 namespace X86.Insn
 
-/-! ## Managing x87 and vector state -/
+abbrev Length.bits : Length → Nat
+  | .v128 => 128
+  | .v256 => 256
+  | .v512 => 512
 
-/-- All but `xsave` may skip state that is initial. `xsaveopt` may skip state unchanged since it
-was restored, `xsavec` packs the area, and `xsaves`, for the kernel, does both. -/
-inductive SaveOp | xsave | xsaveopt | xsavec | xsaves
-  deriving DecidableEq
+def VexLength.length : VexLength → Length
+  | .v128 => .v128
+  | .v256 => .v256
 
-inductive RestoreOp | xrstor | xrstors
-  deriving DecidableEq
+def Half.index : Half → Nat
+  | .low => 0
+  | .high => 1
 
-/-- `pointers` is the width of the two x87 pointers in memory. EDX:EAX selects the groups of
-registers that `xsave` and `xrstor` act on. -/
-inductive StateInstr
-  | ldmxcsr (src : Address)
-  | vldmxcsr (src : Address)
-  | stmxcsr (dst : Address)
-  | vstmxcsr (dst : Address)
-  | vzeroupper | vzeroall | emms
-  | fxsave (pointers : Size32Up) (dst : Address)
-  | fxrstor (pointers : Size32Up) (src : Address)
-  | xsave (op : SaveOp) (pointers : Size32Up) (dst : Address)
-  | xrstor (op : RestoreOp) (pointers : Size32Up) (src : Address)
-  | xgetbv | xsetbv
+def xmm0 : VReg := 0#5
 
-/-! ## System instructions that user code may be allowed to run, and RSM -/
+def Writemask.reg : Writemask → KReg
+  | .k1 => ⟨1#3⟩
+  | .k2 => ⟨2#3⟩
+  | .k3 => ⟨3#3⟩
+  | .k4 => ⟨4#3⟩
+  | .k5 => ⟨5#3⟩
+  | .k6 => ⟨6#3⟩
+  | .k7 => ⟨7#3⟩
 
-inductive RandomOp | rdrand | rdseed
+/-- What every vector operation needs to know about its operands. -/
+structure Shape where
+  encoding : Encoding
+  length : Length
+  lane : Size
+  masking : Masking
 
-inductive SystemInstr
-  | cpuid | rdtsc | rdtscp | rdpmc | rdpru | rdpkru | wrpkru
-  | rdpid (dst : Gpr)
-  | random (op : RandomOp) (size : Size16Up) (dst : Gpr)
-  | smsw (dst : RegMem16)
-  | sgdt (size : Size16Up) (dst : Address)
-  | sidt (size : Size16Up) (dst : Address)
-  | sldt (dst : RegMem16)
-  | str (dst : RegMem16)
-  | urdmsr (dst : Gpr) (index : RegImm .b64)
-  | uwrmsr (index : RegImm .b64) (src : Gpr)
-  | ptwrite (size : Size32Up) (src : RegMem size.size)
-  | rsm
+abbrev Shape.bits (s : Shape) : Nat := s.length.bits
 
-/-! ## Instructions that run only at privilege level 0 -/
+def Shape.bytes (s : Shape) : Nat := s.bits / 8
 
-inductive Privileged
-  | sysret (size : Size32Up)
-  | sysexit (size : Size32Up)
-  | erets | eretu | swapgs | clac | stac | hlt
-  | movToCr (cr : ControlReg) (src : Gpr)
-  | movFromCr (dst : Gpr) (cr : ControlReg)
-  | movToDr (dr : Bits 3) (src : Gpr)
-  | movFromDr (dst : Gpr) (dr : Bits 3)
-  | lmsw (src : RegMem .b16)
-  | clts | rdmsr | wrmsr | wrmsrns | rdmsrlist | wrmsrlist
-  | rdmsrImm (dst : Gpr) (index : Bits 32)
-  | wrmsrnsImm (index : Bits 32) (src : Gpr)
-  | lgdt (size : Size16Up) (src : Address)
-  | lidt (size : Size16Up) (src : Address)
-  | lldt (selector : RegMem .b16)
-  | ltr (selector : RegMem .b16)
-  | lkgs (selector : RegMem .b16)
-  | invlpg (target : Address)
-  | invlpga (addressSize : Size16Up)
-  | invlpgb (addressSize : Size16Up)
-  | tlbsync
-  | invpcid (kind : Gpr) (descriptor : Address)
-  | invd | wbinvd | wbnoinvd | repneWbinvd | hreset
+def Shape.lanes (s : Shape) : List Nat := List.range (s.bits / s.lane.bits)
 
-/-! ## Waiting -/
+/-- A shape without a mask. -/
+abbrev Shape.whole (encoding : Encoding) (length : Length) (lane : Size) : Shape :=
+  ⟨encoding, length, lane, .none⟩
 
-inductive WaitInstr
-  | monitor (seg : Seg) (addressSize : Size16Up)
-  | monitorx (seg : Seg) (addressSize : Size16Up)
-  | umonitor (seg : Seg) (addressSize : Size16Up) (address : Gpr)
-  | mwait | mwaitx
-  | tpause (control : Gpr)
-  | umwait (control : Gpr)
+def VecForm.shape {Mask : Type} (masking : Mask → Masking) (lane : Size) : VecForm Mask → Shape
+  | .legacy => .whole .legacy .v128 lane
+  | .vex length => .whole .vex length.length lane
+  | .evex length mask => ⟨.evex, length, lane, masking mask⟩
 
-/-! ## Transactions -/
+def merging (k : Option Writemask) : Masking := (k.map .merge).getD .none
 
-inductive TsxInstr
-  | xbegin (offset : Bits 64)
-  | xabort (reason : Bits 8)
-  | xend | xtest | xsusldtrk | xresldtrk
+def VecMem.source : VecMem → VecSource
+  | .reg v => .reg v
+  | .mem a => .mem a
 
-/-! ## Control-flow enforcement -/
+def FloatSource.source : FloatSource → VecSource
+  | .reg _ v => .reg v
+  | .mem a => .mem a
+  | .broadcast a => .broadcast a
 
-inductive CetInstr
-  | endbr32 | endbr64
-  | rdssp (size : Size32Up) (dst : Gpr)
-  | incssp (size : Size32Up) (count : Gpr)
-  | rstorssp (token : Address)
-  | saveprevssp
-  | wrss (size : Size32Up) (dst : Address) (src : Gpr)
-  | wruss (size : Size32Up) (dst : Address) (src : Gpr)
-  | setssbsy
-  | clrssbsy (token : Address)
+def FloatScalar.source : FloatScalar → VecSource
+  | .reg _ v => .reg v
+  | .mem a => .mem a
 
-/-! ## User interrupts -/
+def VecSource.names (v : VReg) : VecSource → Bool
+  | .reg u => u == v
+  | _ => false
 
-inductive UintrInstr
-  | clui | stui | testui | uiret
-  | senduipi (index : Gpr)
+/-- The common form of `Unary`, `Packed`, `Unmasked` and `Scalar`. -/
+structure Operands where
+  shape : Shape
+  (dst left : VReg)
+  right : VecSource
 
-/-! ## Virtual machines -/
+variable {Last Mask Source : Type}
 
-/-- A `pointer` holds the physical address of a page. -/
-inductive VmxOp
-  | vmxon (pointer : Address)
-  | vmclear (pointer : Address)
-  | vmptrld (pointer : Address)
-  | vmptrst (dst : Address)
-  | vmread (size : Size32Up) (dst : RegMem size.size) (field : Gpr)
-  | vmwrite (size : Size32Up) (field : Gpr) (src : RegMem size.size)
-  | invept (kind : Gpr) (descriptor : Address)
-  | invvpid (kind : Gpr) (descriptor : Address)
-  | vmxoff | vmlaunch | vmresume | vmcall | vmfunc | enclv | seamcall | seamops | seamret
+def Unary.operands (source : Last → VecSource) (lane : Size) : Unary Last → Operands
+  | .legacy dst src => ⟨.whole .legacy .v128 lane, dst, dst, src.source⟩
+  | .vex length dst src => ⟨.whole .vex length.length lane, dst, dst, src.source⟩
+  | .evex length masking dst src => ⟨⟨.evex, length, lane, masking⟩, dst, dst, source src⟩
 
-/-- VMRUN, VMLOAD and VMSAVE find the VMCB's physical address in RAX. -/
-inductive SvmOp
-  | vmrun (addressSize : Size16Up)
-  | vmload (addressSize : Size16Up)
-  | vmsave (addressSize : Size16Up)
-  | vmmcall | stgi | clgi | skinit
+def Packed.operands (source : Last → VecSource) (lane : Size) : Packed Last → Operands
+  | .legacy dst right => ⟨.whole .legacy .v128 lane, dst, dst, right.source⟩
+  | .vex length dst left right => ⟨.whole .vex length.length lane, dst, left, right.source⟩
+  | .evex length masking dst left right => ⟨⟨.evex, length, lane, masking⟩, dst, left, source right⟩
 
-/-! ## Enclaves, trusted launch, memory encryption and wrapped keys -/
+def Unmasked.operands : Unmasked → Operands
+  | .legacy dst right => ⟨.whole .legacy .v128 .b64, dst, dst, right.source⟩
+  | .vex length dst left right => ⟨.whole .vex length.length .b64, dst, left, right.source⟩
+  | .evex length dst left right => ⟨.whole .evex length .b64, dst, left, right.source⟩
 
-/-- Instructions on the table of page owners. -/
-inductive SnpOp | rmpadjust | rmpquery | rmpread | rmpupdate | psmash
+def Scalar.operands (source : Last → VecSource) (lane : Size) : Scalar Last → Operands
+  | .legacy dst right => ⟨.whole .legacy .v128 lane, dst, dst, right.source⟩
+  | .vex dst left right => ⟨.whole .vex .v128 lane, dst, left, right.source⟩
+  | .evex masking dst left right => ⟨⟨.evex, .v128, lane, masking⟩, dst, left, source right⟩
 
-inductive KeyLockerOp
-  | loadiwkey (first second : VReg)
-  | encodekey128 | encodekey256
-  | aesenc128kl | aesdec128kl | aesenc256kl | aesdec256kl
-  | aesencwide128kl | aesdecwide128kl | aesencwide256kl | aesdecwide256kl
+def ScalarSource.shape (lane : Size) : ScalarSource → Shape
+  | .legacy _ => .whole .legacy .v128 lane
+  | .vex _ => .whole .vex .v128 lane
+  | .evex _ => .whole .evex .v128 lane
 
-/-- `snp` and `keyLocker` omit the operands that are never used. -/
-inductive Confidential
-  | encls | enclu | getsec | pconfig | pbndkb | tdcall
-  | snp (op : SnpOp)
-  | pvalidate (seg : Seg) (addressSize : Size16Up)
-  | keyLocker (op : KeyLockerOp)
+def ScalarSource.source : ScalarSource → VecSource
+  | .legacy src | .vex src => src.source
+  | .evex src => src.source
+
+def ScalarForm.shape (masking : Mask → Masking) (lane : Size) : ScalarForm Mask → Shape
+  | .legacy => .whole .legacy .v128 lane
+  | .vex => .whole .vex .v128 lane
+  | .evex mask => ⟨.evex, .v128, lane, masking mask⟩
+
+def Merged.form : Merged Mask Source → ScalarForm Mask
+  | .legacy _ _ => .legacy
+  | .vex _ _ _ => .vex
+  | .evex mask _ _ _ => .evex mask
+
+def Merged.dst : Merged Mask Source → VReg
+  | .legacy dst _ | .vex dst _ _ | .evex _ dst _ _ => dst
+
+/-- The register whose other lanes are kept: in the legacy form, the destination. -/
+def Merged.left : Merged Mask Source → VReg
+  | .legacy left _ | .vex _ left _ | .evex _ _ left _ => left
+
+def Merged.src : Merged Mask Source → Source
+  | .legacy _ src | .vex _ _ src | .evex _ _ _ src => src
+
+def VecDest.shape (lane : Size) : VecDest → Shape
+  | .reg form _ _ => form.shape id lane
+  | .mem form _ _ => form.shape merging lane
+
+def VecDest.src : VecDest → VReg
+  | .reg _ _ src | .mem _ _ src => src
+
+def MaskOperands.shape (lane : Size) (t : MaskOperands Last) : Shape :=
+  ⟨.evex, t.length, lane, merging t.mask⟩
+
+def Shifted.embed : Shifted → OrMmx (Unary VecSource)
+  | .mmx dst => .mmx dst (.reg dst)
+  | .legacy dst => .vec (.legacy dst (.reg dst))
+  | .vex length dst src => .vec (.vex length dst (.reg src))
+  | .evex length masking dst src => .vec (.evex length masking dst src)
+
+def SignBlend.sources : SignBlend → Unmasked
+  | .legacy dst right => .legacy dst right
+  | .vex length dst left right _ => .vex length dst left right
+
+def SignBlend.selector : SignBlend → VReg
+  | .legacy _ _ => xmm0
+  | .vex _ _ _ _ selector => selector
+
+/-! ## Encodings -/
+
+def VecForm.encoding : VecForm Mask → Encoding
+  | .legacy => .legacy
+  | .vex _ => .vex
+  | .evex _ _ => .evex
+
+def Unary.encoding : Unary Last → Encoding
+  | .legacy _ _ => .legacy
+  | .vex _ _ _ => .vex
+  | .evex _ _ _ _ => .evex
+
+def Packed.encoding : Packed Last → Encoding
+  | .legacy _ _ => .legacy
+  | .vex _ _ _ _ => .vex
+  | .evex _ _ _ _ _ => .evex
+
+def Unmasked.encoding : Unmasked → Encoding
+  | .legacy _ _ => .legacy
+  | .vex _ _ _ _ => .vex
+  | .evex _ _ _ _ => .evex
+
+def Scalar.encoding : Scalar Last → Encoding
+  | .legacy _ _ => .legacy
+  | .vex _ _ _ => .vex
+  | .evex _ _ _ _ => .evex
+
+def ScalarSource.encoding : ScalarSource → Encoding
+  | .legacy _ => .legacy
+  | .vex _ => .vex
+  | .evex _ => .evex
+
+def Merged.encoding : Merged Mask Last → Encoding
+  | .legacy _ _ => .legacy
+  | .vex _ _ _ => .vex
+  | .evex _ _ _ _ => .evex
+
+def VecDest.encoding : VecDest → Encoding
+  | .reg form _ _ => form.encoding
+  | .mem form _ _ => form.encoding
+
+/-! Only the last source of an EVEX form sets rounding. -/
+
+def FloatSource.rounding : FloatSource → Rounding
+  | .reg rounding _ => rounding
+  | _ => .mxcsr
+
+def FloatScalar.rounding : FloatScalar → Rounding
+  | .reg rounding _ => rounding
+  | .mem _ => .mxcsr
+
+def Unary.rounding (rounding : Last → Rounding) : Unary Last → Rounding
+  | .evex _ _ _ src => rounding src
+  | _ => .mxcsr
+
+def Packed.rounding : Packed FloatSource → Rounding
+  | .evex _ _ _ _ right => right.rounding
+  | _ => .mxcsr
+
+def Scalar.rounding : Scalar FloatScalar → Rounding
+  | .evex _ _ _ right => right.rounding
+  | _ => .mxcsr
+
+def ScalarSource.rounding : ScalarSource → Rounding
+  | .evex src => src.rounding
+  | _ => .mxcsr
 
 end X86.Insn

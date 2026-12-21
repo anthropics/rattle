@@ -1,127 +1,158 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Locals, operands, places and callees, in a function whose generic arguments are known.
+-- The executable, in pieces.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
-from Rattle.assembler.specs.Instructions use Bits64
-from RattleDenotation.Context use Context, concrete
-from RattleDenotation.Expressions use read_callee
-from RattleIeee.Bits use nan_bits
-from RattleIntegers.Integer use modulo
-from RattleLanguage.Options use any, bind, only_if, ◌>>=◌
-from RattleLanguage.Syntax use
-    FunctionRef, GenericArg, Local, Operand, Place, Ty, constant, copy, deref, element_of, field_of,
-    from_table, function, further, indirect, known, method, table_part, unaligned
-from RattleLanguage.Types use Concrete, lookup, scalar
-from RattleLanguage.Value use Callee, from_bits
-from RattleMini.Frames use Plan
-from RattleMini.Item use Item, Places, descriptor_item, function_item, table_item
-from RattleMini.Numbers use Number, literal
-from RattleMini.Objects use
-    Object, advance, as_integer, element, field, get, move, object, plus, set
-from RattleMini.Words use Command, Word, address_of, below, binary, load, number, skip, subtract
-from native.Bool use eqb
-from std.Bool use Bool, false, not
-from std.List use List, []
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌
+from Rattle.object.specs.Object use Definition
+from Rattle.object.specs.Types.Contents use Contents
+from Rattle.object.types use contents-Contents as Kinds, symbol-Symbol as Symbol
+from RattleBehavior.Budget use RuntimeConfig
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use all, bind, is_some, only_if
+from RattleLanguage.Syntax use Function, Static, StaticId, Ty, u8
+from RattleLanguage.Types use Declarations, same_type, scalar
+from RattleLanguage.Value use Callee
+from RattleMini.Chunks use contents_of
+from RattleMini.Code use Code, bytes_of, is_valid
+from RattleMini.Control use compiled, or_stub
+from RattleMini.Data use descriptor_datum, local_contents, static_datum, table_datum
+from RattleMini.Item use
+    Item, Places, descriptor_item, function_item, local_item, static_item, table_item
+use RattleMini.Linker
+from RattleMini.Linker.Directory use Hints, places
+from RattleMini.Runtime use reserve, runtime_definitions, table_space
+from RattleMini.Source use Source, program_with
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 
-abbrev pub is_local : Local → Operand → Bool
-is_local it (copy other) = eqb other it
-is_local _ _ = false
+abbrev pub usual_config : RuntimeConfig
+usual_config = record {
+  stack_size = 8 * 1024 * 1024;
+  thread_overhead = reserve + 16;
+  uses_avx512 = false;
+  table_space = table_space;
+  inputs = none;
+}
 
--- For a value that is written in several steps, which may not change what they read.
-unfoldable pub unless_among : {A : Type 0} → Local → List Operand → Option A → Option A
-unless_among it operands result = bind (only_if (not (any (is_local it) operands)) tt) λ _. result
+abbrev pub as_contents : Code → Contents
+as_contents code = Kinds.Code (record { bytes = bytes_of code; relocations = [] })
 
--- A NaN with no bits is no number.
-abbrev pub constant_number : Concrete → (bits : ℕ) → Option Number
-constant_number (scalar (Ty.int ty)) bits = some (literal (modulo (from_bits ty bits) (2 ^ 128)))
-constant_number (scalar (Ty.maybe_nan format)) bits =
-    only_if (not (nan_bits format bits)) (literal bits)
-constant_number ty bits = bind (as_integer ty) λ _. some (literal bits)
+abbrev pub anywhere : Places
+anywhere _ = some 0
 
--- How scalar operands are found.
-pub record Reader : Type 0 where
-  pub type : Operand → Option Concrete
-  pub number : Operand → Option Number
+-- A function overflows as it starts only if it has MIR that no hints would let us compile.
+unfoldable pub may_keep :
+    Declarations → (found : Option Function) → Callee → (body : Code) → Option (Unit {0})
+may_keep declarations found callee body = elim (is_valid body) [
+  | true ↦ some tt
+  | false ↦
+      only_if (is_some found && not (is_valid (compiled declarations anywhere found callee 0))) tt
+]
 
-abbrev pub word_at : (table : Word) (offset : ℕ) → Word
-word_at table offset = load Bits64 (plus table offset)
+pub data Ids : Type 0 where
+  no_ids : Ids
+  ids_around : (smaller : Ids) → StaticId → (others : Ids) → Ids
 
-abbrev pub code_behind : (pointer : Word) → Word
-code_behind pointer = load Bits64 (binary subtract pointer (number 8))
+abbrev pub has_id : StaticId → Ids → Bool
+has_id _ no_ids = false
+has_id id (ids_around smaller own others) = elim (ltb id own) [
+  | true ↦ has_id id smaller
+  | false ↦ eqb id own || has_id id others
+]
 
-mod _ (context : Context) (plan : Plan) (places : Places) where
-  unfoldable pub local : Local → Option Object
-  local index = bind (plan.home index) λ it. some (object (below it.depth) it.type)
+abbrev pub with_id : StaticId → Ids → Ids
+with_id id no_ids = ids_around no_ids id no_ids
+with_id id (ids_around smaller own others) = elim (ltb id own) [
+  | true ↦ ids_around (with_id id smaller) own others
+  | false ↦ ids_around smaller own (with_id id others)
+]
 
-  unfoldable pub source : Operand → Option Object
-  source (copy index) = local index
-  source _ = none
+abbrev pub tree_of : List StaticId → Ids
+tree_of [] = no_ids
+tree_of (first ∷ rest) = with_id first (tree_of rest)
 
-  unfoldable pub type_of : Operand → Option Concrete
-  type_of (copy index) = bind (local index) λ it. some it.type
-  type_of (constant ty _) = concrete context ty
+abbrev pub is_among : List StaticId → StaticId → Bool
+is_among ids id = has_id id (tree_of ids)
 
-  unfoldable pub read : Operand → Option Number
-  read (copy index) = local index >>= get
-  read (constant ty bits) = bind (concrete context ty) λ own. constant_number own bits
+abbrev pub if_distinct : List StaticId → Option Ids
+if_distinct [] = some no_ids
+if_distinct (first ∷ rest) =
+    bind (if_distinct rest) λ tree. only_if (not (has_id first tree)) (with_id first tree)
 
-  abbrev pub reader : Reader
-  reader = record { type = type_of; number = read }
+abbrev pub are_distinct : List StaticId → Bool
+are_distinct ids = is_some (if_distinct ids)
 
-  unfoldable pub read_word : Operand → Option Word
-  read_word it = bind (read it) λ found. some found.low
+abbrev pub is_like_main : Function → Bool
+is_like_main f =
+    eqb f.generics.parameter_count 0
+    && (eqb (length f.parameters) 0 && same_type (scalar f.result) (scalar (Ty.int u8)))
 
-  -- A constant that is no number has no bytes to write.
-  unfoldable pub write : Operand → Object → Option Command
-  write (copy index) to = local index >>= move context.declarations to
-  write (constant ty bits) to = elim (as_integer to.type) [
-    | some _ ↦ read (constant ty bits) >>= set to
-    | none ↦ some skip
+mod _ (source : Source) where
+  abbrev pub statics_with : List StaticId → List Static
+  statics_with [] = []
+  statics_with (first ∷ rest) = elim (source.statics first) [
+    | some it ↦ it ∷ statics_with rest
+    | none ↦ statics_with rest
   ]
 
-  unfoldable pub place : Place → Option Object
-  place (deref pointer ty) =
-      bind (read_word pointer)
-        λ address. bind (concrete context ty) λ own. some (object address own)
-  place (field_of whole variant index) =
-      bind (place whole) λ it. field context.declarations it variant index
-  place (element_of whole index) =
-      bind (place whole) λ it. read_word index >>= element context.declarations it
-  place (further first count) =
-      bind (place first) λ it. read_word count >>= advance context.declarations it
-  place (unaligned inner) = place inner
+  abbrev pub main_callee : Callee
+  main_callee = record { id = source.main; generic_args = [] }
 
-  unfoldable pub item_address : Item → Option Word
-  item_address item = bind (places item) λ _. some (address_of item)
+-- `ids` lists the program's statics.
+mod _ (source : Source) (ids : List StaticId) where
+  abbrev pub program_of : Program
+  program_of = program_with source (statics_with source ids)
 
-  unfoldable pub table : GenericArg → Option Word
-  table (known index) = bind (lookup context.environment index) λ it. item_address (table_item it)
-  table (from_table pointer) = read_word pointer
-  table (table_part pointer index) =
-      bind (read_word pointer) λ whole. some (word_at whole (16 * index + 8))
+  mod _ (known : Places) where
+    unfoldable pub code_for : Item → (offset : ℕ) → Option Code
+    code_for (function_item callee) offset =
+        let found = source.functions callee.id in
+        let body = compiled source.declarations known found callee offset in
+        bind (may_keep source.declarations found callee body) λ _.
+          let code = or_stub source.declarations known body offset in only_if (is_valid code) code
+    code_for _ _ = none
 
-  abbrev pub known_callee : FunctionRef → Option Callee
-  known_callee = read_callee context λ _. none
+    unfoldable pub define : Item → (offset : ℕ) → Option Contents
+    define (function_item callee) offset =
+        bind (code_for (function_item callee) offset) λ code. some (as_contents code)
+    define (descriptor_item callee) _ = contents_of known (descriptor_datum callee)
+    define (table_item it) _ = bind (table_datum source.declarations it) (contents_of known)
+    define (static_item id) _ = bind (only_if (is_among ids id) tt) λ _.
+        bind (source.statics id)
+          λ it. bind (static_datum source.declarations (is_among ids) known it) (contents_of known)
+    define (local_item id) _ = local_contents source.declarations id
+    define _ _ = none
 
-  abbrev pub pointer_to : Callee → Option Word
-  pointer_to callee = bind (item_address (descriptor_item callee)) λ it. some (plus it 8)
+    abbrev pub has_static : StaticId → Bool
+    has_static id = elim (source.statics id) [
+      | some it ↦ eqb it.id id && (not (eqb id 2001) && is_some (known (static_item id)))
+      | none ↦ false
+    ]
 
-  unfoldable pub callee_pointer : FunctionRef → Option Word
-  callee_pointer (function id arguments) = known_callee (function id arguments) >>= pointer_to
-  callee_pointer (method (known witness) trait index more) =
-      known_callee (method (known witness) trait index more) >>= pointer_to
-  callee_pointer (method witness _ index []) =
-      bind (table witness) λ it. some (word_at it (16 * index))
-  callee_pointer (indirect pointer) = read_word pointer
-  callee_pointer _ = none
+    abbrev pub runtime : Option (List Definition)
+    runtime =
+        bind (known (function_item (main_callee source)))
+          λ offset. runtime_definitions (λ _. true) (Symbol.Function offset) usual_config.stack_size
 
-  unfoldable pub callee_code : FunctionRef → Option Word
-  callee_code (function id arguments) =
-      bind (known_callee (function id arguments)) λ it. item_address (function_item it)
-  callee_code (method (known witness) trait index more) =
-      bind (known_callee (method (known witness) trait index more))
-        λ it. item_address (function_item it)
-  callee_code name = bind (callee_pointer name) λ it. some (code_behind it)
+    abbrev pub runtime_or_nothing : Unit {0} → List Definition
+    runtime_or_nothing _ = elim runtime [ some it ↦ it | none ↦ [] ]
+
+    unfoldable pub is_complete : Bool
+    is_complete =
+        elim (source.functions source.main) [ some f ↦ is_like_main f | none ↦ false ]
+        && (is_some runtime && (all has_static ids && are_distinct ids))
+
+  mod _ (hints : Hints) where
+    abbrev pub linked_piece : (index : ℕ) → Option (List ℕ)
+    linked_piece =
+        Linker.piece hints (runtime_or_nothing (places hints)) (define (places hints))
+          (code_for (places hints))
+
+    -- The executable is the pieces below `Linker.piece_count`, if all of them have a value.
+    unfoldable pub piece : (index : ℕ) → Option (List ℕ)
+    piece zero = elim (is_complete (places hints)) [ true ↦ linked_piece 0 | false ↦ none ]
+    piece (suc index) = linked_piece (suc index)

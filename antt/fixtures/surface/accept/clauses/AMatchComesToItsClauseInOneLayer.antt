@@ -1,85 +1,49 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function that matches through index equations comes to its clause's right side in one layer of unfolding, as a plain match does. So a clause's own equation, and a
--- lemma that is proved by the same cases, hold by `refl` without running `big`. crates/antt/tests/a_match_comes_to_its_clause_in_one_layer_cost.rs holds the steps.
+-- Injectivity at an index of seventy constructors (matches §7.3), and nine functions of one declaration whose recursive calls leave an argument out (§11.2a).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Fin : ℕ → Type 0 where
-  fz : (n : ℕ) → Fin (suc n)
-  fs : (n : ℕ) → Fin n → Fin (suc n)
+data F : ℕ → Type 0 where
+  c : ℕ → F 70
+  d : F zero
 
-data Vec : ℕ → Type 0 where
-  vnil : Vec zero
-  vcons : (n : ℕ) → ℕ → Vec n → Vec (suc n)
+inj : (a b : ℕ) → Id (F 70) (c a) (c b) → Id ℕ a b
+inj a b refl = refl
 
-data Three : Type 0 where
-  three : ℕ → ℕ → ℕ → Three
+data Le : ℕ → ℕ → Type 0 where
+  lz : {n : ℕ} → Le zero n
+  ls : {m n : ℕ} → Le m n → Le (suc m) (suc n)
 
-data AtThree : Three → Type 0 where
-  at : (a b c : ℕ) → AtThree (three a b c)
-
-data Below : Type 0 where
-  below : (n : ℕ) → Fin n → Below
-
-data AtBelow : Below → Type 0 where
-  at-below : (n : ℕ) → (i : Fin n) → AtBelow (below n i)
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev count : ℕ → ℕ → ℕ
-count zero acc = acc
-count (suc n) acc = count n (suc acc)
-
-abbrev big : ℕ
-big = count (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))) zero
-
-abbrev on-refl : (x : ℕ) → Id ℕ zero x → ℕ
-on-refl _ refl = big
-
-abbrev on-fin : Fin (suc (suc zero)) → ℕ
-on-fin (fz _) = big
-on-fin (fs _ (fz _)) = big
-on-fin (fs _ (fs _ x)) = elim x [ ]
-
-abbrev on-vec : (n : ℕ) → Vec (suc n) → ℕ
-on-vec n (vcons _ x xs) = big
-
-abbrev on-three : AtThree (three zero zero zero) → ℕ
-on-three (at _ _ _) = big
-
-abbrev on-below : AtBelow (below (suc zero) (fz zero)) → ℕ
-on-below (at-below _ _) = big
-
-clause-refl : Id ℕ (on-refl zero refl) big
-clause-refl = refl
-
-clause-fin : Id ℕ (on-fin (fs (suc zero) (fz zero))) big
-clause-fin = refl
-
-clause-three : Id ℕ (on-three (at zero zero zero)) big
-clause-three = refl
-
-clause-below : Id ℕ (on-below (at-below (suc zero) (fz zero))) big
-clause-below = refl
-
-cases-refl : (x : ℕ) → (e : Id ℕ zero x) → Id ℕ (on-refl x e) big
-cases-refl _ refl = refl
-
-cases-fin : (i : Fin (suc (suc zero))) → Id ℕ (on-fin i) big
-cases-fin (fz _) = refl
-cases-fin (fs _ (fz _)) = refl
-cases-fin (fs _ (fs _ x)) = elim x [ ]
-
-cases-vec : (n : ℕ) → (v : Vec (suc n)) → Id ℕ (on-vec n v) big
-cases-vec n (vcons _ x xs) = refl
-
-cases-three : (i : AtThree (three zero zero zero)) → Id ℕ (on-three i) big
-cases-three (at _ _ _) = refl
-
-cases-below : (i : AtBelow (below (suc zero) (fz zero))) → Id ℕ (on-below i) big
-cases-below (at-below _ _) = refl
+nine : Le 1 1
+nine = r9
+  where
+    r1 : {n : ℕ} → Le n n
+    r1 {n = zero} = lz
+    r1 {n = suc n} = ls r1
+    r2 : {n : ℕ} → Le n n
+    r2 {n = zero} = lz
+    r2 {n = suc n} = ls r2
+    r3 : {n : ℕ} → Le n n
+    r3 {n = zero} = lz
+    r3 {n = suc n} = ls r3
+    r4 : {n : ℕ} → Le n n
+    r4 {n = zero} = lz
+    r4 {n = suc n} = ls r4
+    r5 : {n : ℕ} → Le n n
+    r5 {n = zero} = lz
+    r5 {n = suc n} = ls r5
+    r6 : {n : ℕ} → Le n n
+    r6 {n = zero} = lz
+    r6 {n = suc n} = ls r6
+    r7 : {n : ℕ} → Le n n
+    r7 {n = zero} = lz
+    r7 {n = suc n} = ls r7
+    r8 : {n : ℕ} → Le n n
+    r8 {n = zero} = lz
+    r8 {n = suc n} = ls r8
+    r9 : {n : ℕ} → Le n n
+    r9 {n = zero} = lz
+    r9 {n = suc n} = ls r9

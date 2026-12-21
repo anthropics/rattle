@@ -1,54 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `BialgHom`.
+-- What the library has under `Bialgebra`.
 
-pub from mathlib.RingTheory.Bialgebra.Convolution.BialgHom use
-    comm_monoid_with_conv, conv_mul_def, conv_one_apply, conv_one_def,
-    conv_precomp-eq-conv_postcomp, has_mul_with_conv, has_one_with_conv, has_pow_with_conv_nat,
-    to_alg_hom-conv_mul, to_alg_hom-conv_one, to_alg_hom-conv_pow, to_linear_map-conv_mul,
-    to_linear_map-conv_one, to_linear_map-conv_pow
-pub from mathlib.RingTheory.Bialgebra.Hom use BialgHom
-pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use
-    End-to_mul-mul, End-to_one-one, bialg_hom_class, coded, coe-CoalgHom-Injective, coe-CoalgHom-mk,
-    coe-LinearMap-Injective, coe-coe, coe-comp, coe-copy, coe-fn-Injective, coe-fn_inj, coe-id,
-    coe-mk, coe-mks, coe-to_alg_hom, coe-to_alg_hom-Injective, coe-to_coalg_hom, coe-to_linear_map,
-    comp-id, comp-to_alg_hom, comp-to_coalg_hom, comp_apply, comp_assoc, congr_arg, congr_fun,
-    copy-eq, counit_alg_hom-comp, ext, ext_iff, ext_of_ring, ext_of_ring_iff, fun_like, id-comp,
-    id-to_alg_hom, id-to_coalg_hom, id_apply, map-comp-comul_alg_hom, map-mul', map-one',
-    map-smul_of_tower, mk, mk-coe, monoid, monoid-mul-one, monoid-mul_assoc, monoid-one-mul,
-    mul_apply, of_alg_hom_apply, one_apply, to_alg_hom-to_linear_map, to_coalg_hom_apply,
-    to_monoid_hom
-unfoldable pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use
-    comp, copy, id, of_alg_hom, to_alg_hom
-pub from mathlib.RingTheory.Bialgebra.TensorProduct.BialgHom use l_tensor, r_tensor
+pub from mathlib.RingTheory.Bialgebra.Basic use Bialgebra
+pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use
+    algebra_map-Injective, coded, comul-algebra_map, comul-mul, comul-nat_cast, comul-one,
+    comul-pow, comul_alg_hom_apply, counit-Surjective, counit-algebra_map, counit-mul,
+    counit-nat_cast, counit-one, counit-pow, counit_alg_hom_apply, counit_alg_hom_self, mk',
+    mul-compr₂-comul, mul-compr₂-counit, nontrivial, of_alg_hom, to_linear_map-comul_alg_hom,
+    to_linear_map-counit_alg_hom
+unfoldable pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use comul_alg_hom, counit_alg_hom
+pub from mathlib.RingTheory.Bialgebra.Hom.Bialgebra use
+    counit_bialg_hom-to_coalg_hom, counit_bialg_hom_apply, counit_bialg_hom_self, ext_to_ring,
+    ext_to_ring_iff, subsingleton_to_ring
+unfoldable pub from mathlib.RingTheory.Bialgebra.Hom.Bialgebra use counit_bialg_hom, unit_bialg_hom
+pub from mathlib.RingTheory.Bialgebra.Primitive.Bialgebra use
+    IsPrimitiveElem, IsPrimitiveElemᵖ, counit-eq-zero_of_comul-eq-tmul-add-tmul
+pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra use
+    coe-mul_bialg_hom, coe-mul_coalg_hom, comm_comp-comul_bialg_hom, comul-include_right,
+    counit_alg_hom-comp-include_right, mul_bialg_hom-to_alg_hom, to_coalg_hom-mul_bialg_hom,
+    to_linear_map-mul_coalg_hom
+unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra use
+    comul_bialg_hom, mul_bialg_hom, mul_coalg_hom
+pub from mathlib.RingTheory.Coalgebra.IsFrobenius.Bialgebra use
+    algebra_map-Bijective_of_IsFrobenius, algebra_map-counit_of_IsFrobenius,
+    algebra_of_id-Bijective_of_IsFrobenius, comul-eq_of_IsFrobenius, comul_apply_eq_of_IsFrobenius,
+    counit-Bijective_of_IsFrobenius
+pub mod IsPrimitiveElem where
+  pub from mathlib.RingTheory.Bialgebra.Primitive.Bialgebra.IsPrimitiveElem use
+      commutator, fold, iff_comul-eq-tmul-add-tmul, ne-one, «unfold»
+  pub from mathlib.RingTheory.HopfAlgebra.Primitive.Bialgebra.IsPrimitiveElem use
+      antipode, antipode-antipode, antipode-eq-neg
+pub mod Quotient where
+  pub from mathlib.RingTheory.Bialgebra.Quotient.Bialgebra.Quotient use
+      comul-comp-mkₐ, comul-mk, counit-comp-mkₐ, counit-mk, mk_bialg_hom_apply, quotient_ideal
+  unfoldable pub from mathlib.RingTheory.Bialgebra.Quotient.Bialgebra.Quotient use
+      comul_alg_hom, counit_alg_hom, mk_bialg_hom
+pub mod TensorProduct where
+  pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct use
+      assoc_symm_tmul, assoc_tmul, assoc_to_alg_equiv, assoc_to_coalg_equiv,
+      coalgebra-rid-eq-Algebra-rid_apply, comul-eq-AlgHom-to_linear_map, comul_alg_hom_def,
+      counit-eq-AlgHom-to_linear_map, counit_alg_hom_def, lid-tmul, lid-to_alg_equiv,
+      lid-to_coalg_equiv, lid_symm_apply, map-tmul, map-to_alg_hom, map-to_coalg_hom, rid-tmul,
+      rid-to_alg_equiv, rid-to_coalg_equiv, rid_symm_apply
+  unfoldable pub from mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct use
+      assoc, comm, lid, map, rid
 
 -- ── rulesets
-pub ruleset simps = (mathlib.RingTheory.Bialgebra.Convolution.BialgHom.conv_one_apply,
-    mathlib.RingTheory.Bialgebra.Convolution.BialgHom.to_alg_hom-conv_mul,
-    mathlib.RingTheory.Bialgebra.Convolution.BialgHom.to_alg_hom-conv_one,
-    mathlib.RingTheory.Bialgebra.Convolution.BialgHom.to_alg_hom-conv_pow,
-    mathlib.RingTheory.Bialgebra.Convolution.BialgHom.to_linear_map-conv_one,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-CoalgHom-mk,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-coe,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-comp,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-copy,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-id,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-mk,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-to_alg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-to_coalg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.coe-to_linear_map,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.comp-id,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.comp-to_alg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.comp-to_coalg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.comp_apply,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.counit_alg_hom-comp,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.id-comp,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.id-to_alg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.id-to_coalg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.id_apply,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.map-comp-comul_alg_hom,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.mk-coe,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.mul_apply,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.of_alg_hom_apply,
-    mathlib.RingTheory.Bialgebra.Hom.BialgHom.one_apply)
+pub ruleset simps = (mathlib.RingTheory.Bialgebra.Basic.Bialgebra.comul-algebra_map,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.comul-mul,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.comul-nat_cast,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.comul-one,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.comul-pow,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.comul_alg_hom_apply,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit-algebra_map,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit-mul,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit-nat_cast,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit-one,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit-pow,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit_alg_hom_apply,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.counit_alg_hom_self,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.to_linear_map-comul_alg_hom,
+    mathlib.RingTheory.Bialgebra.Basic.Bialgebra.to_linear_map-counit_alg_hom,
+    mathlib.RingTheory.Bialgebra.Hom.Bialgebra.counit_bialg_hom-to_coalg_hom,
+    mathlib.RingTheory.Bialgebra.Hom.Bialgebra.counit_bialg_hom_apply,
+    mathlib.RingTheory.Bialgebra.Hom.Bialgebra.counit_bialg_hom_self,
+    mathlib.RingTheory.Bialgebra.Quotient.Bialgebra.Quotient.comul-mk,
+    mathlib.RingTheory.Bialgebra.Quotient.Bialgebra.Quotient.counit-mk,
+    mathlib.RingTheory.Bialgebra.Quotient.Bialgebra.Quotient.mk_bialg_hom_apply,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.assoc_symm_tmul,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.assoc_tmul,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.assoc_to_alg_equiv,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.assoc_to_coalg_equiv,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.lid-tmul,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.lid-to_alg_equiv,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.lid-to_coalg_equiv,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.lid_symm_apply,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.map-tmul,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.map-to_alg_hom,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.map-to_coalg_hom,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.rid-tmul,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.rid-to_alg_equiv,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.rid-to_coalg_equiv,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.TensorProduct.rid_symm_apply,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.coe-mul_bialg_hom,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.coe-mul_coalg_hom,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.counit_alg_hom-comp-include_right,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.mul_bialg_hom-to_alg_hom,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.to_coalg_hom-mul_bialg_hom,
+    mathlib.RingTheory.Bialgebra.TensorProduct.Bialgebra.to_linear_map-mul_coalg_hom,
+    mathlib.RingTheory.Coalgebra.IsFrobenius.Bialgebra.algebra_map-counit_of_IsFrobenius,
+    mathlib.RingTheory.Coalgebra.IsFrobenius.Bialgebra.comul_apply_eq_of_IsFrobenius,
+    mathlib.RingTheory.HopfAlgebra.Primitive.Bialgebra.IsPrimitiveElem.antipode-eq-neg)

@@ -1,8 +1,9 @@
--- expect: reject [Scope] P
--- message: this `mutual` block holds only data types, which have no body to unfold: remove `unfoldable`
+-- expect: reject [TypeMismatch] stuck
+-- message: which belongs to the `mutual` block of `aE` and `aO`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14: a data declaration has no body to unfold.
+-- docs/elaborator/s4 §4.14: a member of an abstract block equals its clauses only where the block is unfolded, and the refusal names the whole block.
+-- twin: accept/opaque/AMutualBlockUnfoldsAsAWhole.antt; its `sized`; broken: the `unfolding` line is gone
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -25,9 +26,12 @@ double : ℕ → ℕ
 double zero = zero
 double (suc n) = suc (suc (double n))
 
-unfoldable mutual
-  data P : Type 0 where
-    pz : P
-    ps : Q → P
-  data Q : Type 0 where
-    qs : P → Q
+mutual
+  aE : E → ℕ
+  aE ez = zero
+  aE (es o) = suc (aO o)
+  aO : O → ℕ
+  aO (os e) = suc (aE e)
+
+stuck : aE ez ≡ zero
+stuck = refl

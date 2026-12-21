@@ -2,164 +2,158 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Results {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Scope {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Updating
+pub mod Reals
+from Prim.Native.Nat use ℕ, ◌-◌
 use Rattle.driver.crate.needs {𝓁} as goal
-from Rattle.driver.specs.Inputs use MayAsk
-from Rattle.driver.specs.Keys use HasKind, kind_in
+from Rattle.driver.crate.proofs.Distinct use All-dedup_onto
+from Rattle.driver.specs.Inputs use HasBatch
+from Rattle.driver.specs.Lemmas.Inputs use HasInputs-kept, batches_are_inputs, only_input
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Quantifiers use All-push
-from native.List use length-append
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from Rattle.parallel.specs.Shards use IsListed
+from Rattle.pool.specs.Lemmas.Map use Maps-all
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Quantifiers use All-Contains, All-append, All-nil, All-push
+from RattleLemmas.Proofs.Rules use bounds as rules, elements
+from RattleLemmas.Proofs.Sorting use All-permutation
+from RattleLemmas.Quantifiers use All, AllZip
+from RattleOwnership.References use RefValue
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, some as Some
+from std.Path use refl, subst, ◌≡◌
 
-pub results-code-get-requires : goal.results-code-get-requires-goal
-results-code-get-requires known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
+pub scope-complete_impls-loop-location-preserved :
+    goal.scope-complete_impls-loop-location-preserved-goal
+scope-complete_impls-loop-location-preserved known =
+    let location-loop = known.loop-location.invariant in
+    let location-steps : known.loop-location.location-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let key-test = loops.counted_inside key-loop key-same key-steps in
-    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
-    let built = rw (known.in_ok-build.is, known.deref.ensures.value) at known.build.ensures.built in
-    rw key-item (built key-loop.index _ key-test)
+    loops.counted_step location-loop location-steps grind_qf
 
-pub results-code-code-requires : goal.results-code-code-requires-goal
-results-code-code-requires known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
+pub scope-complete_impls-loop-location-preserved-2 :
+    goal.scope-complete_impls-loop-location-preserved-2-goal
+scope-complete_impls-loop-location-preserved-2 known =
+    let location-loop = known.loop-location.invariant in
+    let location-steps : known.loop-location.location-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let key-test = loops.counted_inside key-loop key-same key-steps in
-    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
-    grind usual
+    loops.counted_step location-loop location-steps grind_qf
 
-pub results-code-loop-key-preserved : goal.results-code-loop-key-preserved-goal
-results-code-loop-key-preserved known =
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
+pub scope-computable_batches-loop-id-preserved :
+    goal.scope-computable_batches-loop-id-preserved-goal
+scope-computable_batches-loop-id-preserved known =
+    let id-loop = known.loop-id.invariant in
+    let id-holds = id-loop.holds in
+    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step id-loop id-steps (elim (known).after-match-batch_with.branch [
+      | inl v11 ↦
+          rw (v11.batches-is, v11.push.ensures.value)
+            (All-push (HasBatch known.args.session.now.engine.inputs) _ _ id-holds (
+              known.ranges.session-invariant.has_inputs.owners _
+                (rw v11.in-Some-batch_with.is at known.batch_with.ensures.value)))
+      | inr v11 ↦ rw v11.batches-is id-holds
+    ])
+
+pub scope-computable_batches-returns : goal.scope-computable_batches-returns-goal
+scope-computable_batches-returns known =
+    let id-loop = known.loop-id.invariant in
+    let id-holds = id-loop.holds in
+    let holds = HasBatch known.args.session.now.engine.inputs in
+    rw (known.dedup.ensures.value, ← known.deref_mut.ensures.after)
+      (All-dedup_onto _ holds _ [] (All-nil holds) (
+        All-permutation holds _ _ known.sort_unstable.ensures.moves
+          (rw known.deref_mut.ensures.before id-holds)))
+
+all_outputs :
+    {T U : Type 0} {Q : T → U → Type 0} (P : U → Type 0) (inputs : List T) (outputs : List U)
+    → AllZip Q inputs outputs
+    → ((input : T) (output : U) → Q input output → P output)
+    → All P outputs
+all_outputs {T} {Q} P inputs outputs zipped each =
+    Maps-all (record { pre = λ (_ : ℕ) _. ℕ; post = λ _ (input : RefValue T). Q input.now }) 0 P
+      (λ input. each input.now) inputs outputs zipped
+
+holds_of_listed : (P : ℕ → Type 0) (lists : List (List (ℕ × ℕ))) (item id : ℕ) (found : Option ℕ)
+    → All (λ list. All (λ (pair : ℕ × ℕ). P pair.1) list) lists
+    → IfSome found (IsListed lists item)
+    → found ≡ Some id
+    → P id
+holds_of_listed P lists item id found all listed is =
+    let (index, list, inside, at_index, has) =
+      subst (λ it. IfSome it (IsListed lists item)) is listed in
+    All-Contains (λ (pair : ℕ × ℕ). P pair.1) list (item, id)
+      (subst (All λ (pair : ℕ × ℕ). P pair.1) at_index (all index list inside)) has
+
+pub scope-fill_batch_of-invariant_of-session : goal.scope-fill_batch_of-invariant_of-session-goal
+scope-fill_batch_of-invariant_of-session known =
+    let has = known.ranges.session-invariant.has_inputs in
+    let inputs = known.args.session.old.engine.inputs in
+    let all =
+      all_outputs (λ list. All (λ (pair : ℕ × ℕ). HasBatch inputs pair.1) list)
+        known.args.members.now known.map-owners.result known.map-owners.ensures.value
+        λ _ _ post. search rules in
+    record {
+      has_inputs = record {
+        shared = has.shared;
+        files = has.files;
+        built_ins = has.built_ins;
+        owners = λ input (item, id, found, is).
+            only_input inputs _
+              (holds_of_listed (HasBatch inputs) known.map-owners.result item id _ all
+                (rw (← known.deref.ensures.value) (known.filled-batch_of.ensures.value item)) found)
+              input is;
+      };
+    }
+
+pub scope-ill_kinded-loop-location-preserved : goal.scope-ill_kinded-loop-location-preserved-goal
+scope-ill_kinded-loop-location-preserved known =
+    let location-loop = known.loop-location.invariant in
+    let location-steps : known.loop-location.location-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step key-loop key-steps
-      (rw (known.push.ensures.value, length-append) (omega only key-loop.holds))
+    loops.counted_step location-loop location-steps grind_qf
 
-pub results-code-returns : goal.results-code-returns-goal
-results-code-returns known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let key-test = loops.counted_ended key-loop key-same key-steps in
-    let key-fits = loops.counted_fits key-loop key-same in
-    omega only (key-test, key-fits, key-loop.holds, known.keys_of-keys.ensures.each)
+pub scope-impl-Session-resolve-set-requires-clause-named :
+    goal.scope-impl-Session-resolve-set-requires-clause-named-goal
+scope-impl-Session-resolve-set-requires-clause-named known =
+    let inputs = known.after-if-may_move.self.engine.inputs in
+    bridge.but known.may_move.result (
+      simp known.may_move.is
+        (rw known.forget_outputs.ensures.value (
+            batches_are_inputs inputs _ (
+              rw known.append.ensures.elements (
+                All-append (HasBatch inputs) _ _ known.add_built_ins.ensures.value
+                  known.computable_batches.ensures.value))),
+          refl))
 
-pub results-foreign_callees-try_build_callers-requires :
-    goal.results-foreign_callees-try_build_callers-requires-goal
-results-foreign_callees-try_build_callers-requires known = rw known.deref-2.ensures.value (
-    known.keys_of-2.ensures.inputs _
-      known.ranges-returned-session.session-invariant.has_inputs.shared
-      (rw known.build.ensures.inputs known.requires))
+pub scope-impl-Session-resolve-invariant_of-self-3 :
+    goal.scope-impl-Session-resolve-invariant_of-self-3-goal
+scope-impl-Session-resolve-invariant_of-self-3 known = elim known.if-not-matches.branch [
+  | inl way ↦ rw way.self-is (record {
+    has_inputs =
+        HasInputs-kept way.set.ensures.kept way.ranges-returned-self-3.self-invariant.has_inputs;
+  })
+  | inr way ↦ grind_qf
+]
 
-pub results-keys_of-loop-batch-preserved : goal.results-keys_of-loop-batch-preserved-goal
-results-keys_of-loop-batch-preserved known =
-    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
-    let batch-loop = known.loop-batch.invariant in
-    let batch-holds = batch-loop.holds in
-    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
+pub scope-resolve_round-loop-module-preserved : goal.scope-resolve_round-loop-module-preserved-goal
+scope-resolve_round-loop-module-preserved known =
+    let module-loop = known.loop-module.invariant in
+    let module-steps : known.loop-module.module-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
-    let batch-item =
-      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
-    let (kinds, asked, count) = batch-holds in
-    loops.counted_step batch-loop batch-steps (
-      rw known.push.ensures.value
-        (All-push (HasKind (kind_in known.args.layer)) _ _ kinds known.key.ensures.kind,
-          λ inputs shared batches. All-push (MayAsk inputs) _ _ (asked inputs shared batches) (
-            known.key.ensures.inputs inputs shared
-              (rw batch-item (batches batch-loop.index _ batch-test))),
-          rw length-append (omega only count)))
+    loops.counted_step module-loop module-steps grind_qf
 
-pub results-mentions-get-requires : goal.results-mentions-get-requires-goal
-results-mentions-get-requires known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let key-test = loops.counted_inside key-loop key-same key-steps in
-    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
-    let built = rw (known.in_ok-build.is, known.deref.ensures.value) at known.build.ensures.built in
-    rw key-item (built key-loop.index _ key-test)
-
-pub results-mentions-ids-requires : goal.results-mentions-ids-requires-goal
-results-mentions-ids-requires known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let key-test = loops.counted_inside key-loop key-same key-steps in
-    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
-    grind usual
-
-pub results-mentions-loop-key-preserved : goal.results-mentions-loop-key-preserved-goal
-results-mentions-loop-key-preserved known =
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step key-loop key-steps grind_qf
-
-pub results-mir-build-2-requires : goal.results-mir-build-2-requires-goal
-results-mir-build-2-requires known = rw known.deref-2.ensures.value (
-    known.keys_of-keys.ensures.inputs _
-      known.ranges-returned-session.session-invariant.has_inputs.shared
-      (rw known.build.ensures.inputs known.requires))
-
-pub results-mir-get-requires : goal.results-mir-get-requires-goal
-results-mir-get-requires known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let key-test = loops.counted_inside key-loop key-same key-steps in
-    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
-    let built =
-      rw (known.in_ok-build-2.is, known.deref-2.ensures.value) at known.build-2.ensures.built in
-    rw key-item (built key-loop.index _ key-test)
-
-pub results-mir-mir-requires : goal.results-mir-mir-requires-goal
-results-mir-mir-requires known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let key-test = loops.counted_inside key-loop key-same key-steps in
-    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
-    grind usual
-
-pub results-mir-loop-key-preserved : goal.results-mir-loop-key-preserved-goal
-results-mir-loop-key-preserved known =
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step key-loop key-steps
-      (rw (known.push.ensures.value, length-append) (omega only key-loop.holds))
-
-pub results-mir-returns-clause-each : goal.results-mir-returns-clause-each-goal
-results-mir-returns-clause-each known =
-    let key-same : known.into_iter.result ≡ known.keys_of-keys.result = grind_qf in
-    let key-loop = known.loop-key.invariant in
-    let key-steps : known.loop-key.key-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let key-test = loops.counted_ended key-loop key-same key-steps in
-    let key-fits = loops.counted_fits key-loop key-same in
-    omega only (key-test, key-fits, key-loop.holds, known.keys_of-keys.ensures.each)
+pub scope-resolve_round-loop-expansion-preserved :
+    goal.scope-resolve_round-loop-expansion-preserved-goal
+scope-resolve_round-loop-expansion-preserved known =
+    let expansion-loop = known.loop-expansion.invariant in
+    let expansion-steps : known.loop-expansion.expansion-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next-2.new =
+      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
+    loops.counted_step expansion-loop expansion-steps grind_qf

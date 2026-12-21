@@ -1,256 +1,174 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Thread locals that can be borrowed.
+//! Detaching a thread.
+//!
+//! A handle and its thread each have a claim on one cell. A handle that is dropped leaves its right to join
+//! there. Whichever gives up its claim last then joins the thread, and drops the result.
 
-use core::cell::{Cell, RefCell};
-use core::marker::{PhantomData, Unconditional};
-use core::process::abort;
-use crate::error::Error;
-use crate::fmt::{self, Debug, Display, Formatter};
+use super::Joiner;
+use crate::intrinsics;
+use crate::sync::Arc;
+use core::mem;
+use core::sync::SetOnce;
 
-// For the macro.
-pub use access::{Lending, Lent, lent_local as slot};
+pub(super) struct Claim<T> {
+    cell: Option<Arc<SetOnce<Joiner<T>>>>,
 
-/// Declares `LocalKey`s. Each thread runs the initializer when it first uses one. A `const { .. }` one is a
-/// `const` block like any other, so the compiler computes it.
-///
-/// A key whose value's `drop` uses another thread local names it in `#[uses(..)]`, before any comment or other
-/// attribute, by a path that doesn't start with `super`. Another thread local's `uses` can name a key.
-///
-/// For a verdict, the value's `drop` has to be total and can't panic. A key's methods are partial, so such a `drop`
-/// can use only a thread local that `access::thread_local!` declares.
-#[macro_export]
-macro_rules! thread_local {
-    () => {};
-    (@path super $($rest:tt)*) => {
-        $crate::compile_error!("a path in `uses` can't start with `super`");
-    };
-    (@path $($path:tt)*) => {};
-    (#[uses($($($used:ident)::+),+ $(,)?)] $(#[$note:meta])* $visibility:vis static $name:ident $($rest:tt)*) => {
-        // The key's module reads these paths, and can't see into a function. So this refuses a key that is in one.
-        $(#[$note])*
-        use self::$name::__LocalKey as _;
+    /// A scoped thread with such a claim can be joined before it has dropped its thread locals.
+    is_early: bool,
+}
 
-        $($crate::thread_local!(@path $($used)::+);)+
-        $crate::thread_local!(@uses [$(, $($used)::+)+] $(#[$note])* $visibility static $name $($rest)*);
-    };
-    ($(@uses [$($uses:tt)*])? $(#[$note:meta])* $visibility:vis static $name:ident: $type:ty = const $initial:block $(; $($rest:tt)*)?) => {
-        $crate::thread_local!(@key true [$($($uses)*)?] $(#[$note])* $visibility static $name: $type = const $initial);
-        $crate::thread_local!($($($rest)*)?);
-    };
-    ($(@uses [$($uses:tt)*])? $(#[$note:meta])* $visibility:vis static $name:ident: $type:ty = $initial:expr $(; $($rest:tt)*)?) => {
-        $crate::thread_local!(@key false [$($($uses)*)?] $(#[$note])* $visibility static $name: $type = $initial);
-        $crate::thread_local!($($($rest)*)?);
-    };
-    (@key $is_const:literal [$($uses:tt)*] $(#[$note:meta])* $visibility:vis static $name:ident: $type:ty = $initial:expr) => {
-        $(#[$note])*
-        $visibility const $name: $crate::thread::LocalKey<$type, $name::__LocalKey> =
-            $crate::thread::LocalKey::new();
+impl<T> Drop for Claim<T> {
+    fn drop(&mut self);
+}
 
-        $crate::thread::local_key::slot!(
-            $(#[$note])* $visibility mod $name: $type, uses [$crate::alloc::Global] $($uses)*
-        );
+pub(super) struct Claims<T> {
+    pub(super) mine: Claim<T>,
+    pub(super) theirs: Claim<T>,
+}
 
-        $(#[$note])*
-        impl $crate::thread::local_key::Declaration<$type> for $name::__LocalKey {
-            fn store(new: $crate::option::Option<$type>) -> $crate::option::Option<$type> {
-                Self::access(new)
-            }
+pub(super) fn claims<T>() -> Claims<T> {
+    scoped_claims(false)
+}
 
-            #[inline]
-            unsafe fn lent() -> $crate::thread::local_key::Lending<$type> {
-                unsafe { Self::lend() }
-            }
+pub(super) fn scoped_claims<T>(is_early: bool) -> Claims<T> {
+    let cell = Arc::new(SetOnce::new());
+    Claims { mine: Claim { cell: Some(cell.clone()), is_early }, theirs: Claim { cell: Some(cell), is_early } }
+}
 
-            fn initial() -> $type {
-                $initial
-            }
+impl Claim<()> {
+    /// For a thread that has no handle.
+    pub(super) fn none() -> Claim<()> {
+        Claim::empty()
+    }
+}
 
-            #[inline]
-            fn is_const() -> $crate::thread::local_key::Flag {
-                $is_const
-            }
+impl<T> Claim<T> {
+    fn empty() -> Claim<T> {
+        Claim { cell: None, is_early: false }
+    }
+
+    pub(super) fn give_up(self) -> Left<T> {
+        if let Claim { cell: Some(shared), is_early: _ } = self
+            && let Some(cell) = Arc::into_inner(shared)
+            && let Some(joiner) = cell.into_inner()
+        {
+            return Left::Orphan(joiner);
         }
-    };
-}
-
-/// The macro names this, as a caller's item could hide `bool`.
-pub type Flag = bool;
-
-/// What the macro writes for each key.
-pub trait Declaration<T> {
-    /// It aborts from the start of the slot's destructor on.
-    fn store(new: Option<T>) -> Option<T>;
-
-    /// The result mustn't be used once the slot's destructor has started. An error says whether it has.
-    unsafe fn lent() -> Lending<T>;
-
-    fn initial() -> T;
-
-    /// Such a key acts as if it had its first value from the start.
-    fn is_const() -> bool;
-}
-
-/// A key's value is being dropped, or has been.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct AccessError(());
-
-impl Debug for AccessError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("AccessError")
-    }
-}
-
-impl Display for AccessError {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad("already destroyed")
-    }
-}
-
-impl Error for AccessError {}
-
-/// A `T` for each thread.
-pub struct LocalKey<T, D>(pub PhantomData<(T, D)>);
-
-impl<T, D> Copy for LocalKey<T, D> {}
-
-impl<T, D> Clone for LocalKey<T, D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T: Drop, D: Declaration<T>> LocalKey<T, D> {
-    pub const fn new() -> Self {
-        LocalKey(PhantomData)
+        Left::Nothing
     }
 
-    /// Aborts once this thread has started to drop the value.
-    #[inline]
-    #[partial]
-    pub fn with<F: FnOnce(&T) -> R + Unconditional, R>(&self, borrower: F) -> R {
-        let value = match unsafe { D::lent() } {
-            Ok(value) => value,
-            Err(_) => self.initialize(),
-        };
-        unsafe { value.with(borrower) }
-    }
-
-    /// It fails once this thread has started to drop the value, which proved code rules out.
-    #[inline]
-    #[partial]
-    #[never_panics]
-    pub fn try_with<F: FnOnce(&T) -> R + Unconditional + Drop, R>(
-        &self,
-        borrower: F,
-    ) -> Result<R, AccessError> {
-        let value = match unsafe { D::lent() } {
-            Ok(value) => value,
-            Err(true) => return Err(AccessError(())),
-            Err(false) => self.try_initialize()?,
-        };
-        Ok(unsafe { value.with(borrower) })
-    }
-
-    #[inline(never)]
-    #[partial]
-    fn initialize(&self) -> Lent<T> {
-        match self.try_initialize() {
-            Ok(value) => value,
-            Err(_) => abort(),
+    /// Whether the other claim has been given up.
+    pub(super) fn is_last(&self) -> bool {
+        match &self.cell {
+            Some(shared) => Arc::strong_count(shared) == 1,
+            None => true,
         }
     }
 
-    /// If the initializer itself borrows this key, the value that it borrowed stays.
-    #[inline(never)]
-    #[partial]
-    #[never_panics]
-    fn try_initialize(&self) -> Result<Lent<T>, AccessError> {
-        D::store(Some(D::initial()));
-        match unsafe { D::lent() } {
-            Ok(value) => Ok(value),
-            Err(_) => Err(AccessError(())),
+    pub(super) fn next(self) -> Next<T> {
+        if self.is_early {
+            return Next::Signal(Owed::Claim(self));
+        }
+        match self.give_up() {
+            Left::Nothing => Next::End,
+            Left::Orphan(joiner) => Next::Signal(Owed::Join(joiner)),
         }
     }
 }
 
-impl<T: Drop, D: Declaration<Cell<T>>> LocalKey<Cell<T>, D> {
-    #[inline]
-    #[partial]
-    pub fn get(&self) -> T
-    where
-        T: Copy,
-    {
-        self.with(|cell| cell.get())
-    }
+/// What a scoped thread does first when its closure has returned.
+pub(super) enum Next<T> {
+    /// It drops its thread locals.
+    End,
 
-    /// This runs only a `const` initializer, whose value it drops.
-    #[inline]
-    #[partial]
-    pub fn set(&self, value: T) {
-        let cell = match unsafe { D::lent() } {
-            Ok(cell) => cell,
-            Err(_) if D::is_const() => self.initialize(),
-            Err(_) => return drop(D::store(Some(Cell::new(value)))),
-        };
-        unsafe { cell.with(|cell| cell.set(value)) }
-    }
+    /// It sets its flag, and settles this while its thread locals are alive.
+    Signal(Owed<T>),
+}
 
-    #[inline]
-    #[partial]
-    pub fn replace(&self, value: T) -> T {
-        self.with(|cell| cell.replace(value))
-    }
+pub(super) enum Owed<T> {
+    Claim(Claim<T>),
+    Join(Joiner<T>),
+}
 
-    #[inline]
-    #[partial]
-    pub fn take(&self) -> T
-    where
-        T: Default,
-    {
-        self.with(|cell| cell.take())
+#[partial]
+pub(super) fn settle<T: Drop>(owed: Owed<T>)
+    panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
+{
+    match owed {
+        Owed::Claim(claim) => leave(claim),
+        Owed::Join(joiner) => {
+            let _result = joiner.join();
+        }
     }
 }
 
-impl<T: Drop, D: Declaration<RefCell<T>>> LocalKey<RefCell<T>, D> {
-    #[inline]
-    #[partial]
-    pub fn with_borrow<F: FnOnce(&T) -> R + Unconditional, R>(&self, borrower: F) -> R {
-        self.with(|cell| borrower(&*cell.borrow()))
+/// Gives up a claim, and joins the thread if the handle left that to whoever was last.
+#[partial]
+fn leave<T: Drop>(claim: Claim<T>)
+    panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
+{
+    if let Left::Orphan(joiner) = claim.give_up() {
+        let _result = joiner.join();
     }
+}
 
-    #[inline]
-    #[partial]
-    pub fn with_borrow_mut<F: FnOnce(&mut T) -> R + Unconditional, R>(&self, borrower: F) -> R {
-        self.with(|cell| borrower(&mut *cell.borrow_mut()))
-    }
+/// It is linear, so that no caller loses the thread.
+pub(super) enum Left<T> {
+    Nothing,
+    Orphan(Joiner<T>),
+}
 
-    /// This runs only a `const` initializer, whose value it drops.
-    #[inline]
-    #[partial]
-    pub fn set(&self, value: T) {
-        let cell = match unsafe { D::lent() } {
-            Ok(cell) => cell,
-            Err(_) if D::is_const() => self.initialize(),
-            Err(_) => return drop(D::store(Some(RefCell::new(value)))),
-        };
-        unsafe { cell.with(|cell| *cell.borrow_mut() = value) }
-    }
+/// For a thread whose flag is set.
+pub(super) fn reap<T: Drop + 'static>(joiner: Joiner<T>)
+    total_if { (value : T) → T-Drop.drop-total_if this-call value }
+    panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
+{
+    if let Ok(_result) = joiner.try_join() {}
+}
 
-    #[inline]
-    #[partial]
-    pub fn replace(&self, value: T) -> T {
-        self.with(|cell| cell.replace(value))
-    }
+pub(super) struct Held<T> {
+    /// It is `None` once the thread is being joined.
+    pub(super) joiner: Option<Joiner<T>>,
+    pub(super) claim: Claim<T>,
+}
 
-    #[inline]
-    #[partial]
-    pub fn take(&self) -> T
-    where
-        T: Default,
+impl<T> Held<T> {
+    pub(super) fn into_joiner(mut self) -> Joiner<T>
+        requires { self.joiner ≢ None }
+        ensures { self.joiner ≡ Some result }
     {
-        self.with(|cell| cell.take())
+        let joiner = self.joiner.take();
+        self.claim = Claim::empty();
+        forget(self);
+        joiner.unwrap()
+    }
+
+    /// Leaves the right to join in the cell, and returns the claim to give up.
+    pub(super) fn release(&mut self) -> Claim<T> {
+        let claim = mem::replace(&mut self.claim, Claim::empty());
+        if let Some(cell) = &claim.cell
+            && let Some(joiner) = self.joiner.take()
+        {
+            // Only this sets the cell.
+            let _ = cell.set(joiner);
+        }
+        claim
+    }
+}
+
+/// For one that is empty, so that joining is total and needs no `T: Drop`.
+fn forget<T>(held: Held<T>) {
+    intrinsics::forget(held)
+}
+
+impl<T: Drop> Drop for Held<T> {
+    #[partial]
+    fn drop(&mut self)
+        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
+    {
+        // If this is the last claim, the closure has returned, so it waits at most for the destructors.
+        leave(self.release());
     }
 }

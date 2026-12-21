@@ -1,36 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- As Dropped, with a HIDDEN module parameter before the visible one: Agda drops both from every
--- call of the projection-like function, and the converter writes both back.
-module DroppedHidden where
-
+-- A declared record with NO fields: a declaration like any other for antt (its element is
+-- 'record {  }', its pattern binds and splits nothing, and it has η)
+module EmptyRecord where
 open import Base
 
-module Param {Name : Set} (tag : Name) where
+record One : Set where
+  constructor one
 
-  record Ops : Set where
-    field
-      pick : Name → Name
+-- the element, by its constructor
+el : One
+el = one
 
-  module DeclOps (ops : Ops) where
+-- a pattern on the constructor binds nothing
+pick : One → ℕ → ℕ
+pick one n = suc n
 
-    recName : Name → Name
-    recName n = Ops.pick ops n
+pick-it : pick el (suc zero) ≡ suc (suc zero)
+pick-it = refl
 
-    twice : Name → Name
-    twice n = recName (recName n)
+-- η: every element is the constructor
+eta : (x : One) → x ≡ one
+eta x = refl
 
-  module Use (ops : Ops) where
-    open DeclOps ops
+-- with a parameter. No equation 'untag tag ≡ zero' here: nothing in 'tag' fixes A, and the
+-- converter drops the hidden argument A at a call, expecting the visible argument's type to fix it
+record Tag (A : Set) : Set where
+  constructor tag
 
-    thrice : Name → Name
-    thrice n = twice (recName n)
-
-open Param {Name = ℕ} zero
-
-sucOps : Ops
-sucOps = record { pick = suc }
-
-thrice-it : Use.thrice sucOps zero ≡ suc (suc (suc zero))
-thrice-it = refl
+untag : {A : Set} → Tag A → ℕ
+untag tag = zero

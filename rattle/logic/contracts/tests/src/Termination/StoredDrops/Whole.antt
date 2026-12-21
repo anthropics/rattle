@@ -1,80 +1,79 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The errors' program, linked. Every fair run ends, and none panics.
-mod Whole {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Crate {𝓁} use declares
-from RattleContracts.Main {𝓁} use Executable, ExecutableProof, InExecutable, IsAdequate
-from RattleContracts.Theorem {𝓁} use apart, apart_where, no_more, ◌&◌
-from RattleContractsTests.Memory.Heap.Box {𝓁} use box_crate, box_defined, box_proved, public_boxes
-from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use
-    allocator_seen, an_allocator, box_inside_seen
-from RattleContractsTests.Support.Harness {𝓁} use
-    HasARun, has_depth, passes, plain_main, plain_proof, portable
-from RattleContractsTests.Support.Hosted {𝓁} use hosted, is_hosted
-from RattleContractsTests.Support.Status use IsStatus
-from RattleContractsTests.Support.Targets use HasDepth, ValidTarget, as_target, with_an_os
-from RattleContractsTests.Termination.SimpleHeap {𝓁} use
-    allocator_proved, has_allocator, simple_allocator
-from RattleContractsTests.Termination.StoredDrops.Code {𝓁} use errors_main_id
-from RattleContractsTests.Termination.StoredDrops.Errors {𝓁} use
-    error_crate, error_heap, errors_main_contract, errors_main_declared, errors_proved
-from RattleContractsTests.Types.Objects.DynBox {𝓁} use dyn_boxes, dyn_boxes_proved
-from RattleContractsTests.Types.Objects.Glue {𝓁} use glue, glue_proved
+-- A generic function keeps each guarantee that its callees keep. This is the library's interface,
+-- and a client is proved for every `cost`.
+--
+--     pub fn twice<F: Fn() -> u8 + Drop>(f: F) -> u8 { f(); f() }
+mod Twice {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleContracts.Crate {𝓁} use Exports, no_exports
+from RattleContracts.Opaque {𝓁} use Supports
+from RattleContracts.Witness {𝓁} use drops, is_fn
 from RattleLanguage.Syntax use u8
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Callee, Value
+from RattleOwnership.Formula {𝓁} use Bound, Row, fown, ftrue
+from RattleOwnership.Formula.Binders use ftruth
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Needs use Dropping, Needs
+from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use int_type
+from RattleSpecs.Bounds {𝓁} use provided
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from std.List use [], ◌∷◌
-from std.Path use refl
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleTriples.Measure use Cost
+from std.List use List, [], ◌∷◌
 
-abbrev pub with_errors : ValidTarget → Executable
-with_errors target =
-    portable (with_an_os target)
-      [ simple_allocator error_heap, glue, box_crate error_heap, dyn_boxes error_heap, error_crate ]
-      errors_main_id (int_type u8) (errors_main_contract.fold tt) (IsStatus 0)
+abbrev pub twice_id : ℕ
+twice_id = 730
 
-proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (target : ValidTarget)
-    → InExecutable (with_errors target)
-    → ExecutableProof (with_errors target)
-proof target inside =
-    let (heap, (glues, (boxes, (objects, (errors, _))))) = inside.sees in
-    let allocator = has_allocator error_heap heap in
-    let of_glue = apart (glues & no_more) λ R S runtime glues.
-      glue_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ runtime.fn_pointers glues in
-    let of_box =
-      hosted (is_hosted inside refl) (boxes & allocator_seen allocator & no_more)
-        λ R S os runtime boxes allocator.
-          let instance mapping = os.mapping in
-          box_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ boxes (an_allocator allocator) in
-    let of_errors =
-      apart_where (HasDepth 1) (has_depth inside 1 refl)
-        (glues & public_boxes error_heap boxes & objects & errors & no_more)
-        λ R S runtime met glues boxes objects errors.
-          errors_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ glues boxes objects errors met.0 in
-    plain_proof inside refl
-      (hosted (is_hosted inside refl) no_more λ R S os _.
-          let instance mapping = os.mapping in allocator_proved ⦃R = R⦄ ⦃S = S⦄ error_heap,
-        (of_glue, (of_box,
-        (apart
-          (allocator_seen allocator
-            & public_boxes error_heap boxes
-            & box_inside_seen (box_defined error_heap boxes)
-            & objects
-            & no_more)
-          λ R S _ allocator boxes box_inside objects.
-            dyn_boxes_proved ⦃R = R⦄ ⦃S = S⦄ (an_allocator allocator) boxes
-              (box_inside.defines refl) objects,
-        (of_errors, tt)))))
-      (plain_main (declares errors errors_main_declared) (λ _. tt) (λ _. refl)
-        (λ _. ((tt, tt), itself)) λ _ _. itself)
+-- A call with no arguments, whose result is one that `Gives` allows.
+abbrev pub call_contract : Needs → Lifetime → (Gives : Value → Type 0) → Contract
+call_contract needs β Gives =
+    contract [] (int_type u8) (Unit {0}) (λ _. []) (λ _. needs) (λ _. β) (λ _. ftrue)
+      λ _ v. ftruth (Gives v)
 
-pub errors_are_dropped : (target : ValidTarget) → IsAdequate (with_errors target)
-errors_are_dropped target =
-    passes (with_errors target) (record { checks = refl; proof = proof target })
+abbrev pub twice_contract : Name → Model → Needs → Lifetime → (Gives : Value → Type 0) → Contract
+twice_contract F m needs β Gives =
+    contract [ concrete_of F ] (int_type u8) Value (λ f. [ f ]) (λ _. needs) (λ _. β) (fown F m)
+      λ _ v. ftruth (Gives v)
 
-it_runs : HasARun λ chip. with_errors (as_target chip)
-it_runs = refl
+abbrev pub dropped_by : Needs → Dropping
+dropped_by needs = record { needs = λ _. needs; ends = λ _. [] }
+
+-- A closure's type, witnesses and ghost members.
+pub record Closure : Type (𝓁 + 1) where
+  pub type : Name
+  pub model : Model
+  pub outlives : Lifetime
+  pub glue : Concrete
+  pub witness : Concrete
+  pub to_drop : Needs
+  pub to_call : Needs
+  pub Gives : Value → Type 0
+
+abbrev pub twice_callee : Closure → Callee
+twice_callee f = record { id = twice_id; generic_args = [ concrete_of f.type, f.glue, f.witness ] }
+
+abbrev pub twice_for : Closure → Needs → Contract
+twice_for f needs = twice_contract f.type f.model needs f.outlives f.Gives
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub closure_bounds : Closure → List Bound
+  closure_bounds f = [ drops f.glue f.type f.outlives (dropped_by f.to_drop),
+      is_fn f.witness f.type f.model (call_contract f.to_call f.outlives f.Gives) ]
+
+  pub data TwiceDeclares (cost : Cost) : Callee → Row → Type (𝓁 + 1) where
+    twice_declared : (f : Closure) (needs : Needs)
+        → Supports cost needs f.to_drop
+        → Supports cost needs f.to_call
+        → TwiceDeclares cost
+            (twice_callee f)
+            (provided (closure_bounds f) (row_of (twice_for f needs)))
+
+abbrev pub twice_exports : Cost → Exports
+twice_exports cost = record no_exports { specs = one_triple_each (TwiceDeclares cost) }

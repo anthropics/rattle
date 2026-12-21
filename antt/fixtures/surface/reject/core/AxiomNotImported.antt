@@ -1,9 +1,15 @@
--- expect: reject [Scope] em
--- message: `Lem` is not in scope: the built-in module `Prim.Axiom` has it but is not open — add `from Prim.Axiom use Lem` at the top of the file
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `Lem`, `Ac` and `PropResizing` are the built-in module `Prim.Axiom`'s (docs/elaborator/s1 §1.4),
--- present in every session but — unlike `Prim` — not open: a file names the principle it uses in a
--- `use` line, or by its path. Using one bare is a scope error that says which line to add.
-abbrev em : Lem {0} → Lem {0}
-em lem = lem
+-- Nothing is assumed of `a`, so no term outside its scope is `K (c ∨ a)` (the twin of accept/core/BlankBesideACofibrationThatDoesNotMatter).
+data ℕ : Type 0 where
+  zero : ℕ
+
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
+
+by : (c : 𝔽) (K : 𝔽 → ℕ) (f : ℕ) → ((a : 𝔽) → Eq f (K (c ∨ a))) → ℕ
+by c K f e = zero
+
+t : (c : 𝔽) (K : 𝔽 → ℕ) → ℕ
+t c K = by c K _ (λ a. rf)

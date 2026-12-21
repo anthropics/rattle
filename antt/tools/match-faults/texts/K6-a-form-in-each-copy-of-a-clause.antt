@@ -1,22 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same in the copies of a clause.
--- FAULTS: m1 g1c g1d
--- WATCH: f
--- TRUE: ok ok'
+-- The copies stand at different types, so a fault that is on in each shows in the last alone, here in a form that is the clause's whole body.
+-- FAULTS: g1b
+-- WATCH: g
+-- TRUE: ok
 
-abbrev pick : C3 → ℕ → ℕ
-pick ca n = n
-pick cb n = n
-pick cc n = suc n
+abbrev F : C3 → Type 0
+F ca = Bool
+F cb = Bool
+F cc = ℕ
 
-abbrev f : C3 → W → ℕ
-f ca x = zero
-f y x = suc (elim x [ w (mk a b) ↦ pick y a ])
+data W2 (A B : Type 0) : Type 0 where
+  w1 : A → B → W2 A B
+  w2 w3 : W2 A B
 
-ok : Id ℕ (f cb (w (mk zero n2))) n1
+abbrev g : (c : C3) → W2 ℕ (F c) → ℕ
+g ca = λ x. zero
+g _ = elim [ w1 a b ↦ a | _ ↦ n2 ]
+
+ok : Id ℕ (g cc (w1 zero n2)) zero
 ok = refl
-
-ok' : Id ℕ (f cc (w (mk zero n2))) n2
-ok' = refl

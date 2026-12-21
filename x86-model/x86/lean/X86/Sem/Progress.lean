@@ -2,59 +2,66 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Registers
-public import X86.State.Mode
+public import X86.Machine.ApicRules
+public import X86.Sem.Sem
 
-/-! Instructions that stop, or finish in several rounds. -/
+/-! Reading and writing registers, flags and the interrupt controller. -/
 
 @[expose] public section
 namespace X86.Sem
 
-/-- The delay after STI or a load of SS may last until the next instruction is finished. -/
-def unfinishedShadow : Sem InterruptShadow := do
-  let start := (← startRegs).interruptShadow
-  if start == .none then pure .none else anyOf .none [start]
+def gpr (g : Gpr) : Sem (Bits 64) := do return (← regs).gpr.get g
 
-/-- Save all but RIP and RF, so a later fault restarts with the progress made. -/
-def commitProgress : Sem Unit := do
-  let r ← regs
-  let shadow ← unfinishedShadow
-  ask (.persist fun saved =>
-    { r with rip := saved.rip, interruptShadow := shadow, systemFlags.rf := saved.systemFlags.rf })
+def setGpr (g : Gpr) (v : Bits 64) : Sem Unit := modifyRegs fun r => { r with gpr := r.gpr.set g v }
 
-/-- Point the working registers at the same instruction again. -/
-def restart : Sem Unit := do
-  let start ← startRegs
-  let shadow ← unfinishedShadow
-  modifyRegs fun r => { r with rip := start.rip, interruptShadow := shadow }
+def setFlags (f : Flags → Flags) : Sem Unit := modifyRegs fun r => { r with flags := f r.flags }
 
-def halt : Sem Unit := do
-  commit
-  stop .halted
+def setFlag (flag : Flag) (b : Bool) : Sem Unit := setFlags fun f => f.set b flag
 
-def wait (masked : Bool) : Sem Unit := do
-  commit
-  stop (.waiting masked)
+/-- Give `flags` any values, or the processor's own function of the old flags, the width and the
+operands. -/
+def undefine (u : ChipResult) {n : Nat} (operands : List (Bits n)) (flags : List Flag) :
+    Sem Unit := do
+  if ← shows (.free u) then Sem.forM (fun flag => do setFlag flag (← anyBool)) flags else do
+    let inputs := (← startRegs).flags.toBits.toNat :: n :: operands.map Bits.toNat
+    let own := Flags.ofBits ((← cpu).result u 64 inputs)
+    Sem.forM (fun flag => setFlag flag (own.get flag)) flags
 
-/-- `m` is skipped if a debug trap is due, and may be skipped if one is perhaps due. When
-stepping, `stopsStepped` decides. -/
-def unlessTrapped (stopsStepped : Sem Bool) (m : Sem Unit) : Sem Unit := do
-  let r ← regs
-  let untouched := if r.stepsInstructions then stopsStepped else pure true
-  when (!r.trapDue) do when (← if r.trapPending then anyBool else untouched) m
+def setOnlyFlag (flag : Flag) (b : Bool) : Sem Unit := setFlags (Flags.only flag b)
 
-def setResumeFlag : Sem Unit := setSystemFlags fun f => { f with rf := true }
+def forgetUpperHalf (g : Gpr) : Sem Unit := do setGpr g ((← gpr g).splice 32 (← anyBits 32))
 
-abbrev clearResumeFlag : Sem Unit := setSystemFlags fun f => { f with rf := false }
+def usuallyKeepUpperHalves (d : Choice) : Sem Unit := do
+  whenShown d (Sem.forM forgetUpperHalf [.rax, .rcx, .rdx, .rbx, .rsp, .rbp, .rsi, .rdi])
 
-/-- Set RF, also for a fault or exit that follows. -/
-abbrev persistResumeFlag : Sem Unit :=
-  persist fun r => { r with systemFlags.rf := true }
+def setSystemFlags (f : SystemFlags → SystemFlags) : Sem Unit :=
+  modifyRegs fun r => { r with systemFlags := f r.systemFlags }
 
-/-- Stop an instruction that is partly done, to run it again. RF is set (SDM 3B 20.3.1.1, APM 2
-3.1.6), or on AMD may stay clear. -/
-def suspendInstruction : Sem Unit := do
-  when ((← startRegs).systemFlags.rf || !(← shows .suspendKeepsRf)) setResumeFlag
-  restart
+def setRflags (v : Bits 64) : Sem Unit :=
+  modifyRegs fun r => { r with flags := .ofBits v, systemFlags := .ofBits v }
+
+def setUintr (f : Uintr → Uintr) : Sem Unit := modifyRegs fun r => { r with uintr := f r.uintr }
+
+def writeApic (f : Apic → Apic) : Sem Unit := ask (.writeApic f)
+
+def writeEoi : Sem Unit := do
+  let a ← ask .readApic
+  writeApic Apic.eoi
+  let level := a.isr.highest.filter fun vector => a.tmr.bit vector.toNat
+  when (!a.suppressEoiBroadcast) (Sem.forM (fun vector => askPlatform (.eoi vector)) level.toList)
+
+def setMonitored (line : Loc) : Sem Unit := modifyRegs fun r => { r with monitored := line }
+
+/-- Write the task priority. The write races with an offered interrupt that it newly masks. -/
+def setTpr (v : Bits 8) : Sem Unit := do
+  let old := (← regs).cr8
+  modifyRegs fun r => { r with cr8 := priorityClass v }
+  writeApic fun a =>
+    let offered := a.deliverable.map priorityClass
+    let raced := (a.raced || offered.any (Bits.ult old)) &&
+      offered.all fun x => Bits.ule x (priorityClass v)
+    { a with
+      subPriority := v.slice 0 4, priorityRaced := raced, priorityReset := false
+      priorityMoved := false }
 
 end X86.Sem

@@ -1,102 +1,65 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AlgebraicGeometry`.
+-- What the library has under `AlgebraicIndependent`.
 
-pub from mathlib.AlgebraicGeometry.Group.Affine.AlgebraicGeometry use one_def
-pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.AlgebraicGeometry use
-    Surjective, Surjectiveᵖ
-pub from mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry use
-    IsNoetherian, IsNoetherian-to_compact_space, IsNoetherian-to_is_locally_noetherian,
-    IsNoetherianᵖ
-pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry use
-    IsIntegral, IsIntegral-component_integral, IsIntegral-nonempty, IsIntegralᵖ, IsReduced,
-    IsReduced-component_reduced, IsReducedᵖ
-pub from mathlib.AlgebraicGeometry.Stalk.AlgebraicGeometry use over_def
-pub mod IsIntegral where
-  pub from mathlib.AlgebraicGeometry.Morphisms.Proper.AlgebraicGeometry.IsIntegral use
-      app_top_of_UniversallyClosed
-  pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsIntegral use
-      encodes, iff_IrreducibleSpace-and-IsReduced, iff_IrreducibleSpace-and-IsReducedᵖ, mere, mk,
-      of_IrreducibleSpace_of_IsReduced, of_IsAffine_of_IsDomain, of_IsIso, of_IsOpenImmersion
-pub mod IsNoetherian where
-  pub from mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry.IsNoetherian use
-      encodes, iff, iff_of_Finite-IsAffine-OpenCover, iff_of_Finite-i_sup-eq-top, mere, mk,
-      noetherian_space, spec
-pub mod IsOpenImmersion where
-  pub from mathlib.AlgebraicGeometry.Limits.AlgebraicGeometry.IsOpenImmersion use sigma_desc_aux
-  pub from mathlib.AlgebraicGeometry.OpenImmersion.AlgebraicGeometry.IsOpenImmersion use
-      preserves_limit_cospan_forget_to_locally_ringed_space, preserves_limit_cospan_forget_to_top
-pub mod IsReduced where
-  pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsReduced use
-      encodes, iff_of_OpenCover, is_closed_under_isomorphisms, mere, mk, of_IsAffine-IsReduced,
-      of_IsOpenImmersion, of_IsReduced-stalk, of_OpenCover
-pub mod Polynomial where
-  pub from mathlib.RingTheory.Spectrum.Prime.IsOpenComapC.AlgebraicGeometry.Polynomial use
-      IsOpen-image_of_df, IsOpenMap-comap-C, comap-C-mem-image_of_df,
-      image_of_df-eq-comap-C-compl-zero_locus
-  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.IsOpenComapC.AlgebraicGeometry.Polynomial use
-      image_of_df
-
-pub mod ProjectiveSpectrum where
-  pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Functor.AlgebraicGeometry.ProjectiveSpectrum use
-      comap_fun-as_homogeneous_ideal
-  unfoldable pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Functor.AlgebraicGeometry.ProjectiveSpectrum use
-      comap, comap_fun
-
-  pub mod Proj where
-    pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Scheme.AlgebraicGeometry.ProjectiveSpectrum.Proj use
-        IsIso-to_spec, IsLocalization-AtPrime, away_to_section-germ, away_to_section_apply,
-        away_to_Γ-Γ_to_stalk, mk-mem-to_spec-base_apply, stalk_map-to_spec,
-        to_open-to_spec-val-c-app, to_open-to_spec-val-c-app_assoc, to_spec-base-IsIso,
-        to_spec-base_apply_eq, to_spec-base_apply_eq-comap, to_spec-preimage-basic_open,
-        to_stalk-spec_stalk_equiv, to_stalk-stalk_map-to_spec, to_stalk-stalk_map-to_spec_assoc
-    pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.Proj use
-        structure_sheaf
-    unfoldable pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.Scheme.AlgebraicGeometry.ProjectiveSpectrum.Proj use
-        away_to_section, away_to_Γ, spec_stalk_equiv, to_spec
-
-  pub mod StructureSheaf where
-    pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf use
-        IsFraction, comm_ring_structure_sheaf_in_type_obj, structure_presheaf_in_comm_ring,
-        structure_presheaf_in_comm_ring-obj-carrier, structure_sheaf_in_type
-    unfoldable pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf use
-        IsFractionᵖ, is_fraction_prelocal, is_locally_fraction, sections_subring,
-        structure_presheaf_comp_forget
-
-    pub mod IsFraction where
-      pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.IsFraction use
-          prime𝔭
-
-    pub mod SectionSubring where
-      pub from mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.SectionSubring use
-          add-mem', mul-mem', neg-mem', one-mem', zero-mem'
-
-pub mod Surjective where
-  pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.AlgebraicGeometry.Surjective use
-      comp_iff, encodes, eq-topologically, has_of_precomp_property, iff, is_multiplicative, mere,
-      mk, of_IsDominant_of_IsClosed-range, of_comp, respects_iso, sigma_desc_of_union-range-eq-univ,
-      surj
-  pub from mathlib.AlgebraicGeometry.Morphisms.UniversallyClosed.AlgebraicGeometry.Surjective use
-      of_universally_closed_of_is_dominant
-  pub from mathlib.AlgebraicGeometry.PullbackCarrier.AlgebraicGeometry.Surjective use
-      fst_scheme, is_stable_under_base_change, snd_scheme
+pub from mathlib.RingTheory.AlgebraicIndependent.Adjoin.AlgebraicIndependent use
+    aeval_equiv_field-algebra_map_apply_coe, aeval_equiv_field_apply_coe, lift-repr_field,
+    lift_alg_hom-comp-repr_field
+unfoldable pub from mathlib.RingTheory.AlgebraicIndependent.Adjoin.AlgebraicIndependent use
+    aeval_equiv_field, repr_field
+pub from mathlib.RingTheory.AlgebraicIndependent.AlgebraicClosure.AlgebraicIndependent use
+    algebraic_closure, extend_scalars, extend_scalars_of_IsIntegral, integral_closure,
+    subalgebra_algebraic_closure
+pub from mathlib.RingTheory.AlgebraicIndependent.Basic.AlgebraicIndependent use
+    Finset-map-embedding-subtype, RingHom-of_comp-eq, RingHom_iff_of_comp-eq, adjoin,
+    aeval-comp-mv_polynomial_option_equiv_polynomial_adjoin, aeval_of_AlgebraicIndependent,
+    algebra_map-Injective, bounded_of_Finset-AlgebraicIndependent_bounded, cardinal_mk-le-trdeg,
+    comp-subtype, empty, empty-type, empty-type_iff, empty_iff, i_union_of_Directed, iff_ker-eq-bot,
+    image, image_of_comp, injective, lift-cardinal_mk-le-trdeg, linear_independent, map, map',
+    mv_polynomial_option_equiv_polynomial_adjoin-C, mv_polynomial_option_equiv_polynomial_adjoin-C',
+    mv_polynomial_option_equiv_polynomial_adjoin-X-none,
+    mv_polynomial_option_equiv_polynomial_adjoin-X-some,
+    mv_polynomial_option_equiv_polynomial_adjoin_apply, ne-zero, of_Finite, of_Finite-type,
+    of_RingHom_of_comp-eq, of_Subsingleton, of_Subsingletonᵖ, of_aeval, repr-ker,
+    restrict_of_comp-subtype, restrict_scalars, s_union_of_directed, subtype, to_Subtype-range,
+    to_Subtype-range'
+unfoldable pub from mathlib.RingTheory.AlgebraicIndependent.Basic.AlgebraicIndependent use
+    mv_polynomial_option_equiv_polynomial_adjoin
+pub from mathlib.RingTheory.AlgebraicIndependent.Defs use AlgebraicIndependent
+pub from mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndependent use
+    Subtype-range, aeval-comp-repr, aeval-repr, aeval_equiv_apply_coe, algebra_map-aeval_equiv,
+    coe-range, comp, eq-zero_of_aeval-eq-zero, eq_1, equiv, equiv', fold, iff, iff_Injective-aeval,
+    mono, of_Subtype-range, of_comp, «unfold»
+unfoldable pub from mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndependent use
+    aeval_equiv, repr
+pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.AlgebraicIndependent use
+    IsAlgebraic-adjoin_iff_of_matroid-IsBasis, IsTranscendenceBasis-iff,
+    IsTranscendenceBasis-iff_IsAlgebraic, IsTranscendenceBasis-of_lift-trdeg-le,
+    IsTranscendenceBasis-of_lift-trdeg-le_of_Finite, IsTranscendenceBasis-of_trdeg-le,
+    IsTranscendenceBasis-of_trdeg-le_of_Finite, finitary_matroid, matroid-Indep_iff,
+    matroid-IsBase_iff, matroid-IsBasis_iff, matroid-IsBasis_iff_of_Subsingleton,
+    matroid-IsFlat_iff, matroid-IsFlat_of_Subsingleton, matroid-Spanning_iff,
+    matroid-Spanning_iff_of_Subsingleton, matroid-c_rank-eq, matroid-closure-eq,
+    matroid-closure_of_Subsingleton, matroid-e
+unfoldable pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.AlgebraicIndependent use
+    indep_matroid, matroid
+pub from mathlib.RingTheory.AlgebraicIndependent.Transcendental.AlgebraicIndependent use
+    IsEmpty-of_IsAlgebraic, Option-iff, Option-iff_Transcendental,
+    Polynomial-aeval_of_Transcendental, Transcendental-adjoin, Transcendental-adjoin_iff,
+    Unique-type_iff, adjoin_iff_Disjoint, adjoin_of_Disjoint, iff_Transcendental,
+    iff_Transcendental-adjoin-image, iff_adjoin-image, iff_adjoin-image-compl, of_Finite',
+    of_Finite-type', of_Set_of_Finite, singleton_iff, sum_elim, sum_elim-comp, sum_elim_iff,
+    sum_elim_of_tower, transcendental
 
 -- ── rulesets
-pub ruleset simps = (mathlib.AlgebraicGeometry.Group.Affine.AlgebraicGeometry.one_def,
-    mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry.IsNoetherian.spec,
-    mathlib.AlgebraicGeometry.ProjectiveSpectrum.Functor.AlgebraicGeometry.ProjectiveSpectrum.comap_fun-as_homogeneous_ideal,
-    mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.structure_presheaf_in_comm_ring-obj-carrier,
-    mathlib.AlgebraicGeometry.Stalk.AlgebraicGeometry.over_def)
-
-pub ruleset unmarked =
-    (mathlib.AlgebraicGeometry.Morphisms.UniversallyClosed.AlgebraicGeometry.Surjective.of_universally_closed_of_is_dominant,
-      mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry.IsNoetherian.noetherian_space,
-      mathlib.AlgebraicGeometry.Noetherian.AlgebraicGeometry.IsNoetherian-to_compact_space,
-      mathlib.AlgebraicGeometry.OpenImmersion.AlgebraicGeometry.IsOpenImmersion.preserves_limit_cospan_forget_to_locally_ringed_space,
-      mathlib.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.AlgebraicGeometry.ProjectiveSpectrum.StructureSheaf.comm_ring_structure_sheaf_in_type_obj,
-      mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsIntegral-component_integral,
-      mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsIntegral-nonempty,
-      mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry.IsReduced-component_reduced,
-      mathlib.AlgebraicGeometry.PullbackCarrier.AlgebraicGeometry.Surjective.fst_scheme,
-      mathlib.AlgebraicGeometry.PullbackCarrier.AlgebraicGeometry.Surjective.snd_scheme)
+pub ruleset simps =
+    (mathlib.RingTheory.AlgebraicIndependent.Adjoin.AlgebraicIndependent.aeval_equiv_field_apply_coe,
+      mathlib.RingTheory.AlgebraicIndependent.Adjoin.AlgebraicIndependent.lift-repr_field,
+      mathlib.RingTheory.AlgebraicIndependent.Basic.AlgebraicIndependent.empty-type_iff,
+      mathlib.RingTheory.AlgebraicIndependent.Basic.AlgebraicIndependent.mv_polynomial_option_equiv_polynomial_adjoin-C',
+      mathlib.RingTheory.AlgebraicIndependent.Basic.AlgebraicIndependent.mv_polynomial_option_equiv_polynomial_adjoin_apply,
+      mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndependent.aeval-repr,
+      mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndependent.aeval_equiv_apply_coe,
+      mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.AlgebraicIndependent.matroid-e,
+      mathlib.RingTheory.AlgebraicIndependent.Transcendental.AlgebraicIndependent.Unique-type_iff)

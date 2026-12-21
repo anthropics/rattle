@@ -1,22 +1,25 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An associated type outlives its trait's lifetime already, so a call picks no shorter life for the `u8`.
+//! Impls whose `Self` has an associated type of one of the function's bounds.
 
-pub trait Store<'t, Key> {
-    type Entry;
+pub trait Source {
+    type Item: Drop;
 
-    fn entry(&self) -> &Self::Entry;
+    fn front(&self) -> Option<Self::Item>;
+}
 
-    fn either<'x>(&'x self, key: &'x Key) -> &'x u8;
+/// A closure's type has those of its captures.
+pub fn front_or<S: Source>(source: &S, other: S::Item) -> S::Item {
+    source.front().unwrap_or_else(|| other)
+}
 
-    fn count(&self) -> u8;
-
-    final fn counted(&self) -> u8 {
-        self.count()
+pub trait Weighed {
+    fn weight(&self) -> u8 {
+        0
     }
 }
 
-pub fn case<'t, S: Store<'t, u8>>(store: &S) -> u8 {
-    store.counted()
-}
+pub struct Peeked<S, T>(S, Option<T>);
+
+impl<S: Source> Weighed for Peeked<S, S::Item> {}

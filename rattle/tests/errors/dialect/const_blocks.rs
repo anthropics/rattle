@@ -1,19 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a `const` block can't use a variable from outside it
+ --> const_blocks.rs:5:13
+  |
+5 |     const { number }
+  |             ^^^^^^
 
-fn uses_a_variable(number: u8) -> u8 {
-    const { number }
-}
+error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
+ --> const_blocks.rs:9:21
+  |
+9 |     const { assert!(N > 0) }
+  |                     ^
 
-fn is_generic<const N: usize>() {
-    const { assert!(N > 0) }
-}
+error: computing this constant panics or allocates
+  --> const_blocks.rs:12:1
+   |
+12 | fn never_runs() -> Option<String> {
+   | ^
 
-fn never_runs() -> Option<String> {
-    const { if 1 < 2 { panic!("no") } else { None } }
-}
+error: closures, and pointers to functions with a `pin` parameter or over 16 parameters, in a length, a const argument, a discriminant or a generic function's `const` block aren't supported yet
+  --> const_blocks.rs:17:27
+   |
+17 |     let closure = const { || 1 };
+   |                           ^^^^
 
-fn has_a_generic_closure<T>() -> u8 {
-    let closure = const { || 1 };
-    closure()
-}
+found 4 errors

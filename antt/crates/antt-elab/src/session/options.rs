@@ -1,1083 +1,937 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The options of a check, its cache directory, its listeners and its places for threads.
+//! The prelude and the modules of native extensions.
 
 use super::*;
+use crate::artifact::BuiltIn;
 
-/// A row of [`CheckOptions::parts_of_the_goal`]: an argument of an item or a constructor.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WantedArgument {
-    /// the whole name of the item or constructor
-    pub of: String,
-    pub place: ArgumentPlace,
+/// A native extension's module by name: its exports if the session enables the extension, else
+/// why an `import` of it is refused.
+pub(crate) type NativeModuleEntry = (String, crate::scope::Loaded);
+
+/// The built-in modules' export sets a session's files may import from: `Prim` (also open in
+/// every file), `Prim.Axiom` (imported explicitly) and the native extensions' modules.
+pub(crate) struct Builtins {
+    pub(crate) prim: std::sync::Arc<crate::scope::ModuleExports>,
+    pub(crate) axiom: std::sync::Arc<crate::scope::ModuleExports>,
+    /// `Prim.Derive`, `Prim.Cof`, and one entry per extension of the registry that ships a module, enabled or not
+    pub(crate) natives: Vec<NativeModuleEntry>,
 }
 
-/// Where an argument stands among those that are given, counted from 0. Implicit ones count; of a constructor, its fields alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArgumentPlace {
-    FromTheStart(usize),
-    FromTheEnd(usize),
-}
-
-/// [`CheckOptions::normal_form_of`]. The term is the largest in `chosen` that holds `tokens`, or else the smallest that holds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TermAsked {
-    pub chosen: Span,
-    /// `chosen` without the blanks and parentheses at its ends
-    pub tokens: Span,
-    pub how: Computing,
-}
-
-impl TermAsked {
-    /// How well the term at `at` fits: the less, the better. `None`: not at all.
-    pub(crate) fn rank(&self, at: Span) -> Option<i64> {
-        let long = i64::from(at.end) - i64::from(at.start);
-        let rank = if self.chosen.covers(at) { -long } else { long };
-        at.covers(self.tokens).then_some(rank)
-    }
-}
-
-/// How far a normal form is computed. The default: as far as a check computes at the term's place, but for the proofs inside the term.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Computing {
-    /// abstract definitions unfold too, as in `antt nf`
-    pub abstract_definitions: bool,
-    /// the proofs inside the term are computed too, as under `antt nf --proofs`
-    pub proofs: bool,
-}
-
-/// What a caller of [`check_file_with`] wants beyond the verdicts.
-#[derive(Clone, Debug)]
-pub struct CheckOptions {
-    /// gather what the editor reads and a batch check does not: the elaborated type at every name
-    /// occurrence ([`Checked::info`], a read-back and a print per identifier), the written
-    /// signatures of the file, the prelude and the imports that its names lead into ([`Checked::signatures`]), the
-    /// resolution table, and the retained tokens and syntax tree — on for the language server
-    /// and `antt info`; off (the default) for `antt check`, whose `Checked` then has them empty
-    pub record_info: bool,
-    /// gather what `antt report FILE` alone shows of the file's declarations: which parameters of its `module _` blocks each definition uses ([`DeclReport::block_use`]), and the types
-    /// and bodies of the auxiliary definitions ([`AuxReport`]). Off by default. It costs time and no step, and nothing of it goes into the cache
-    pub for_a_report: bool,
-    /// For a host whose generated items take many parameters. Says of an item, by its whole name, whether what is passed on to it is shown as one mark, `f ‹g..› x`, in goals,
-    /// refusals and notes ([`antt_text::copy::Copier::folding_what_is_passed_on`]). Asked of a variable's name, which has no dot, it says whether `g.a.b` counts as `g.a` does. Such a print does not read back: that is the host's choice, and it owes its
-    /// users a way to the long form. A refusal's term holds the whole call as data. `None`, the default, and in antt's own front end: nothing is folded.
-    pub folds: Option<fn(&str) -> bool>,
-    /// The terms that are shown of the one file that a file check is of, or of a module that is printed, write their implicit and instance arguments, their levels and the types of their
-    /// paths. Off by default.
-    pub implicits_shown: bool,
-    /// The refusals, probes and open blanks of the one file that a file check is of get no words that cost further work: no trial runs, no computed sides, nor what a host asks
-    /// of a refusal's terms. Verdicts, kinds and places are the same. The file's records are neither read nor written. Off by default.
-    pub no_advice: bool,
-    /// For a host that chooses a hint by what heads a type. Says of a definition, by its whole name, whether the host knows it. The terms that a refusal shows are unfolded at their heads until such a
-    /// definition, a data type, a record type or a universe stands there, within [`crate::elab::HEAD_STEPS`] ([`ElabError::head_of`]). So two terms that convert without unfolding such a definition do not
-    /// have two heads. The keys of records do not hold the function, so it must not change while one build runs on one cache. `None`, the default, and in antt's own front end: nothing is told.
-    pub heads: Option<fn(&str) -> bool>,
-    /// For a host whose proofs go step by step through a type of its own: the arguments that it wants. Of the terms around a refusal that were checked against a type with a wanted argument, the
-    /// innermost counts: the refusal holds those arguments of its type, or, where one is headed by an item or a constructor of which arguments are wanted too, those
-    /// ([`crate::elab::error::Related::PartOfTheGoal`]). Under `record_info` a hole's goal holds them too. Empty, the default, and in antt's own front end: nothing is told.
-    pub parts_of_the_goal: Vec<WantedArgument>,
-    /// with `record_info`: print each of those types whole, and not up to the display's cap, within
-    /// [`crate::report::DATA_CAP`] bytes a type and these bounds — for `antt tokens`, whose reader is a program
-    pub whole_types: Option<crate::report::WholeTypes>,
-    /// With `record_info`: types are recorded only for what lies inside this stretch of the text, each with its computed form. A group that does not touch it goes as in a
-    /// check, installed from its record or elaborated and recorded. `None`, the default, and in a print: all types, and no records.
-    pub types_within: Option<Span>,
-    /// With `record_info`, in a print: the types at names also in their computed forms ([`crate::print::Typed::here_computed`]). Each costs a small task.
-    pub computed_types: bool,
-    /// With `record_info`: a term of the text whose normal form is put among [`Checked::info`] ([`crate::ide::Surface::normal_form`]).
-    pub normal_form_of: Option<TermAsked>,
-    /// the limits every kernel task of the check opens with (antt-terms `store::Limits`;
-    /// the value store's budget) — elaborating a declaration is one task, the
-    /// kernel's check of it another: the stack budget of the thread the check runs on
-    /// (`antt_terms::with_large_stack` hands it over; under `StackBudget::UNLIMITED` no stack is
-    /// probed), so a declaration that recurses deeper is refused with `ResourceLimit` instead of
-    /// overflowing; the step limit, so one that would not come back is refused within seconds; the
-    /// memory budget
-    pub limits: antt_terms::store::Limits,
-    /// `antt check --allow-holes` (`docs/elaborator/s5-metavariables.md`
-    /// §5.7): a definition whose SIGNATURE elaborated hole-free and meta-free but whose
-    /// body ended with holes (and no undetermined implicit) is admitted by that signature alone,
-    /// as a kernel definition with no body (`Globals::add_assumed_definition`: a rigid head that
-    /// never unfolds), so that everything after it is elaborated and checked against it instead
-    /// of being skipped. Its own status stays `has-holes`; the file's verdict is at best
-    /// "accepted with holes". Off: a declaration with a hole is not given to the kernel and its
-    /// users are skipped (`DependsOnUnadmitted`).
-    ///
-    /// A text's definition that was refused for its body stands in the same way, and stays refused.
-    ///
-    /// In a run that meets no hole and no refusal, in its own groups or in a module it imports, the option
-    /// changes at most the key of each group's record (`key_prefix`). Below a hole, a later group
-    /// that looks at the holed definition or a user of it, or shares a name with one, can fare
-    /// otherwise.
-    pub allow_holes: bool,
-    /// whether the project's interfaces are taken, and the outputs of steps in `cache_below` as interfaces
-    pub interfaces: crate::interface::Taken,
-    /// `--allow-native-ext …`:
-    /// the native extensions enabled for this check, selected by the host from its registry. The
-    /// session carries the set from the start (`Globals::with_natives`) as part of its identity, and
-    /// elaborates and binds each enabled extension's module ([`NATIVE_MODULE_PREFIX`]).
-    /// A session over a project enables beside these what the project's file names, out of this set's registry
-    /// ([`natives_of`]). The default is the empty set of the empty registry: no flag, and no
-    /// extension to be had, so that a project whose file names one is refused.
-    pub natives: antt_terms::native::NativeSet,
-    /// The axioms that the check accepts. What it was asked for is refused where it declares or rests on another
-    /// ([`ModuleReport::not_accepted`]). Nothing is elaborated, checked or saved otherwise for it.
-    pub axioms: AcceptedAxioms,
-    /// Where checked-module artifacts live (`crate::artifact`; docs/packaging.md §4 "first
-    /// form"): when `Some`, a module of the graph — a file check's import, a library check's own
-    /// module or dependency — is loaded from its artifact there (its elaboration skipped, its
-    /// kernel items admitted on trust: `crate::artifact`, TRUST) whenever one is valid for its current source and imports, and every
-    /// module elaborated from source with all declarations admitted has its artifact (re)written;
-    /// the one file a file check is OF is always elaborated. `None`: no
-    /// reading or writing (the default).
-    pub cache: Option<Cache>,
-    /// Directories of checked files that this check READS WHERE THEY LIE AND NEVER WRITES, beneath `cache`.
-    /// A module's checked file is looked for at its place in the cache's own directory, and then
-    /// in each of these that may hold the module ([`Below::may_hold`]), in order. The first file that is met is the
-    /// module's; but in a check that holds a part, a module for which a lower step states a hash is read from these alone, if one of
-    /// them has a file. It is judged, and then trusted, as a file of the cache's own directory is, by the same code, but for
-    /// what parts bring ([`crate::carried`]): in a check that holds a part it is held to a hash of all that its
-    /// items rest on, if its step stated one, in place of its reads of a part's rows and items; and one that was written over a part is
-    /// forgiven what goes by the whole of that module, if it lies in a step's output: an archive, or a directory with the folder `carried`. All that the check writes goes to the cache's own directory: a module's
-    /// checked file, the refreshed copy of one whose `--@ reaches` line is out of date (of a lower step's file: none in a check that holds
-    /// a part, and none of one that was written over parts), the marker that takes a bad one's place (and from then on hides the
-    /// file below), and every record pack. A pack is looked for here only under `allow_holes`, where the cache's own directory has no
-    /// usable one of the module. Except under `record_info`, the built-in modules are loaded from the first of
-    /// these that may hold `Prim`, is no archive, and has `records/built-in`, which a check with nothing below writes. For a step of a build, which is
-    /// handed the outputs of earlier steps to read and has one place to write. Without `cache` nothing is read
-    /// from these. Empty: as before there were any.
-    pub cache_below: Vec<Below>,
-    /// What the libraries that plug-ins make pass on ([`crate::passes`]). They are searched only for an item that no module which the text reaches passes on.
-    pub passes: Vec<crate::passes::Table>,
-    /// For a step of a build: which modules are the step's OWN. With a `cache`, the check writes, into the
-    /// folder `carried` of the cache's own directory, a PART of each other module under a plug-in's root that they mention ([`crate::carried`]),
-    /// or hands it back ([`Own::hands_back`]), and [`LibraryChecked::carried`] says of which modules. Such a check opens its own modules, and of
-    /// the others what it needs. A step that hands on statements alone calls no module its own, and shows what it checks. `None`: nothing is written.
-    pub carry: Option<Own>,
-    /// how kernel items are encoded for the cache (`crate::artifact::ItemEncoder`): antt-text's
-    /// encoder, unless a test substitutes a wrong one
-    pub item_encoder: crate::artifact::ItemEncoder,
-    /// Whether the caller of [`check_modules`], [`check_library`], [`check_path`] or their kin will read [`LibraryChecked::globals`] or
-    /// its `table` afterward. If not, a module whose cached file holds when it is judged apart from the session is left UNOPENED unless
-    /// the run elaborates or asks something after it. Under `record_info` all is opened (over parts, what a module that is checked reaches), except in an editor's analysis of one text over a cache and in a print; under `allow_holes`, every module whose file states a hole or that reaches one. Of a module that such a run opens after all, the
-    /// definitions are loaded that are asked for (`crate::by_need`): so the session holds a part of it.
-    /// If the caller will read them, every module that can be loaded is. Over parts that is what was carried, and [`Self::by_statement`] still leaves bodies in their files.
-    pub session_wanted: bool,
-    /// Whether, of an abstract definition that is loaded so, the body is left in its file until a group can unfold it. On by default.
-    pub by_statement: bool,
-    /// Of a module, by its whole name and by whether the check met a file for it, here or below, valid or not (a source-only mark too): whether the check keeps records for incremental reuse, and reads those that it finds (`crate::records`). By them a later check over `cache` installs
-    /// the unchanged groups of an edited module. Yes for all by default. A host can say no where it throws the directory away, or where an edit leaves few groups as they were. Verdicts, steps, checked files and parts stay the same;
-    /// [`DeclReport::record`] says that no record was asked for. A host that says no of every module, even of one with a file, is taken to throw the directory away: the check begins no record of what was judged there, so a later check visits every module.
-    /// Of the one file that a file check is of, no checked file is looked for: there the second argument is `true`.
-    pub keeps_records: fn(&str, bool) -> bool,
-    /// Whether the module of that name gets a checked file and records. Say no only of one at which no file below looks: such a file could not be held to it, and would be refused.
-    /// An own module ([`CheckOptions::carry`]) gets a file all the same, and so does one that may lie in a directory below; what is written of those that look at it may serve no later check.
-    pub keeps_files: fn(&str) -> bool,
-    /// Given a module's whole name and whether the check was asked for it: whether the caller shows the goals of its holes. Yes for all by default, and always for the one file that a file check is of. Where not, goals
-    /// may be only counted ([`crate::report::Goal::counted`]), which spares most of what a hole costs. A check that shows them elaborates such declarations again, but takes a file from below as it is.
-    pub shows_goals: fn(&str, bool) -> bool,
-    /// Of a module, by its whole name: whether its report is to list the calls of tactics ([`ModuleReport::tactic_calls`]). No for all by default. A checked file without the list is made
-    /// again. One that lies below is taken without it, but is visited in every run.
-    pub lists_tactics: fn(&str) -> bool,
-    /// Whom the check tells, while it runs, what has become of each module that it has come to ([`Progress`], [`Event`]).
-    /// It is told, and gives nothing back: the check says, counts and writes the same with it and without.
-    /// `None` (the default): nobody.
-    pub progress: Option<Progress>,
-    /// With two or more, modules and bodies are checked side by side on threads (docs/parallelism.md). What is said and written is what one thread says and writes, but for the
-    /// exceptions listed there. `None` (the default): on the thread that calls.
-    pub places: Option<std::sync::Arc<dyn Places>>,
-    /// The kernel that decides. `None` (the default): the judge, whose word alone [`kernel::is_clean`] takes. The cache serves a check with what was made under the same name, but
-    /// for parts and interfaces, which are taken whoever checked them.
-    pub kernel: Option<kernel::Given>,
-}
-
-/// Which axioms a check accepts, by their whole names ([`RestedOn::whole_name`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AcceptedAxioms {
-    /// Those that the project file names ([`crate::project::Project::axioms`]), and these. The default, with none of these.
-    TheProjectsAnd(Vec<String>),
-    /// these alone, whatever the project file names
-    Only(Vec<String>),
-}
-
-impl Default for AcceptedAxioms {
-    fn default() -> AcceptedAxioms {
-        AcceptedAxioms::TheProjectsAnd(Vec::new())
-    }
-}
-
-impl AcceptedAxioms {
-    /// What a session over `project` accepts.
-    fn over(&self, project: Option<&crate::project::Project>) -> AcceptedAxioms {
-        match (self, project) {
-            (AcceptedAxioms::TheProjectsAnd(names), Some(project)) => {
-                AcceptedAxioms::Only([&names[..], &project.axioms[..]].concat())
-            }
-            _ => self.clone(),
-        }
-    }
-
-    /// The accepted axioms, but for those of a built-in module that don't lie under `entry`, each with the libraries that its statement can reach. Of adjacent axioms of one library, only the first stays, unless just one of them lies under `entry`.
-    /// `entry`: as for [`prelude::prelude_over`].
-    pub(super) fn with_their_reach(
-        &self,
-        (project, entry): (
-            Option<(&crate::project::Project, Option<usize>)>,
-            Option<&str>,
-        ),
-        plugins: &crate::plugin::Plugins,
-    ) -> Vec<(String, crate::interface::Reached)> {
-        use antt_text::show::first_name;
-        let (AcceptedAxioms::TheProjectsAnd(mut names) | AcceptedAxioms::Only(mut names)) =
-            self.over(project.map(|it| it.0));
-        let below = crate::scope::ModuleExports::seen_whole_from;
-        let in_hand = |name: &str| entry.is_some_and(|it| below(it, name));
-        let is_built_in = |it: (&str, &str)| is_builtin_module(it.0);
-        names.retain(|it| in_hand(it) || !it.rsplit_once('.').is_some_and(is_built_in));
-        names.dedup_by(|a, b| (first_name(a), in_hand(a)) == (first_name(b), in_hand(b)));
-        let reached = |name: &str| {
-            // (a host can give an entry any name, so the name doesn't show what it can reach)
-            let (project, own) = project.filter(|_| entry != Some(""))?;
-            let its = project.library(first_name(name));
-            let own = own.filter(|_| in_hand(name) || its.is_none());
-            let mut todo = Vec::from_iter(its.into_iter().chain(own));
-            let mut met = std::collections::BTreeSet::new();
-            while let Some(it) = todo.pop().map(|it| &project.libraries[it]) {
-                // (a plug-in states its imports by module name, so `deps` may not bound what its library reaches)
-                (it.src().is_some() || plugins.lack(&it.name)).then_some(())?;
-                if met.insert(it.name.clone()) {
-                    todo.extend(&it.deps);
-                }
-            }
-            Some(met)
-        };
-        Vec::from_iter(names.iter().map(|it| (it.clone(), reached(it))))
-    }
-
-    /// Those of `axioms` that are not named. (Asked of what [`AcceptedAxioms::over`] gave.)
-    pub(super) fn lacks(&self, mut axioms: Vec<RestedOn>) -> Vec<RestedOn> {
-        let (AcceptedAxioms::TheProjectsAnd(names) | AcceptedAxioms::Only(names)) = self;
-        axioms.retain(|axiom| !names.contains(&axiom.whole_name()));
-        axioms
-    }
-}
-
-/// The native extensions of a check of `project`: those that the host enabled (`host`: for `antt`, the flag
-/// `--allow-native-ext`) and those that the project file names ([`crate::project::Project::native_extensions`]).
-/// The file's list is held to the flag's rules by itself: every name is an extension of the
-/// host's registry and is named once, and what a named extension requires is named too. `Err` says in words what
-/// is wrong with it. So a host that has no extensions built in refuses a project that names one, and does not ignore the key.
-///
-/// Every function of this crate that opens a session asks this itself of the project that its resolver gives
-/// ([`Modules::project`]), so that no host can forget to. A host asks it too where it wants the refusal before
-/// anything is checked, or the set to print.
-pub fn natives_of(
-    host: antt_terms::native::NativeSet,
-    project: Option<&crate::project::Project>,
-) -> Result<antt_terms::native::NativeSet, String> {
-    use antt_terms::native::NativeSelectError as E;
-    let Some(project) = project.filter(|p| !p.native_extensions.is_empty()) else {
-        return Ok(host);
-    };
-    let (registry, key) = (host.registry(), crate::project::NATIVE_EXTENSIONS);
-    let bad = |what: String| format!("{}: \"{key}\" {what}", project.file.display());
-    let unknown = |name: &str| match registry.names() {
-        known if known.is_empty() => bad(format!(
-            "names {name:?}, and this program has no native extension built in, so it cannot check this project"
-        )),
-        known => bad(format!(
-            "names {name:?}, and there is no native extension of that name; the available ones are {}",
-            known.join(", ")
-        )),
-    };
-    // (each name by itself first: the registry's own reader takes a comma inside one for two names)
-    if let Some(name) = (project.native_extensions.iter()).find(|n| registry.get(n).is_none()) {
-        return Err(unknown(name));
-    }
-    let in_words = |e: E| match e {
-        // (not met: each name was found just above)
-        E::EmptyName { spec: name } | E::Unknown { name, .. } => unknown(&name),
-        E::NamedTwice { name } => bad(format!("names {name:?} twice")),
-        E::MissingRequirement { name, requires } => bad(format!(
-            "names {name:?}, which requires {requires:?}; name it too"
-        )),
-    };
-    let named = (registry.select(&project.native_extensions.join(","))).map_err(in_words)?;
-    // (each of the two sets has what its extensions require, so their union has)
-    let mut all = host.names();
-    all.extend(named.names().into_iter().filter(|n| !host.contains(n)));
-    registry.select(&all.join(",")).map_err(in_words)
-}
-
-/// In what words a reader is told who enabled a native extension ([`enabled_by`]). The command `antt` has a flag for it and reads the
-/// project from a file. A program that embeds antt may have neither: it gives words of its own, or takes those that name neither.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Enablers {
-    /// what is said after the names of the extensions that the project names
-    pub project: String,
-    /// what is said after the names of the extensions of the host's own set
-    pub host: String,
-}
-
-impl Enablers {
-    /// The words of the command `antt`: `"native-extensions" in the project file`, `--allow-native-ext`.
-    pub fn of_antt() -> Enablers {
-        Enablers {
-            project: format!(
-                "\"{}\" in the project file",
-                crate::project::NATIVE_EXTENSIONS
-            ),
-            host: "--allow-native-ext".to_string(),
-        }
-    }
-
-    /// Words that name no flag and no file: `by the project's "native-extensions"`, `by the program that runs antt`.
-    pub fn of_a_host() -> Enablers {
-        Enablers {
-            project: format!("by the project's \"{}\"", crate::project::NATIVE_EXTENSIONS),
-            host: "by the program that runs antt".to_string(),
-        }
-    }
-}
-
-/// Which of the enabled extensions `names` the project enabled, and which the host did (`host`: its own set), in `by`'s words. In
-/// those of [`Enablers::of_antt`]: `list: "native-extensions" in the project file; nat: --allow-native-ext`.
-pub fn enabled_by(
-    names: &[&'static str],
-    host: antt_terms::native::NativeSet,
-    by: &Enablers,
-) -> String {
-    let (by_host, by_project): (Vec<&str>, Vec<&str>) =
-        names.iter().partition(|n| host.contains(n));
-    [(by_project, &by.project), (by_host, &by.host)]
+/// Of `available`, the built-in modules that antt's prints name, so that any term may name them.
+pub(super) fn named_with_no_line(
+    available: &crate::scope::LoadedModules,
+) -> Vec<NativeModuleEntry> {
+    let entry = |name: &str| Some((name.to_string(), available.get(name)?.clone()));
+    [DERIVE_MODULE_NAME, COF_MODULE_NAME]
         .into_iter()
-        .filter(|(names, _)| !names.is_empty())
-        .map(|(names, by)| format!("{}: {by}", names.join(", ")))
-        .collect::<Vec<_>>()
-        .join("; ")
+        .filter_map(entry)
+        .collect()
 }
 
-impl CheckOptions {
-    /// Whether groups may be installed from records, and leave records.
-    pub(super) fn has_records(&self) -> bool {
-        !self.record_info || self.types_within.is_some()
-    }
+/// The tactics that `Prim` exports, each under its name there, and the forms that are read as a tactic's call is.
+pub fn prim_tactics()
+-> impl Iterator<Item = (&'static str, std::sync::Arc<dyn crate::tactic::Tactic>)> {
+    let form = |(name, form)| (name, std::sync::Arc::new(form) as std::sync::Arc<_>);
+    (crate::elab::forms::prim().into_iter()).chain(crate::tactic::Former::ALL.map(form))
+}
 
-    pub(super) fn writes_an_interface(&self) -> bool {
-        self.carry.as_ref().is_some_and(|own| own.interface)
+/// [`prelude`] for a session whose modules `resolve` finds, under `opts` with the native extensions of `resolve`'s
+/// project enabled beside its own ([`natives_of`]). It gives those options back: the session goes by them from here on.
+/// Every road into a session comes through here, so here the directories below the cache are seen to lie apart from it, and the
+/// parts that an earlier check left in the cache's own directory are removed.
+/// `entry`: the module whose text the session has in hand, or `""` for a host's entry. `None`: neither, and the caller asks [`crate::interface::Met::have_stayed`] at its end.
+pub(super) fn prelude_over(
+    scope: &mut GlobalTable,
+    (opts, entry): (&CheckOptions, Option<&str>),
+    resolve: &mut Resolve<'_>,
+) -> Result<(CheckOptions, Prelude), PreludeError> {
+    let (mut opts, plugins, looks_again) = (opts.clone(), resolve.plugins(), entry.is_none());
+    if opts.cache.is_some() && !resolve.names_are_fixed() {
+        let why = "this check has a cache, and a name may mean another module than when the cache was filled: give each library a name of its own, have a resolver of your own say `names_are_fixed`, or run without the cache";
+        return Err(SessionRefused::NotApart(why.into()).into());
     }
+    use crate::interface::{Taken, is_reached};
+    let steps = Vec::from_iter(
+        (opts.cache_below.iter())
+            .filter(|it| it.is_a_steps())
+            .cloned(),
+    );
+    let (writes, how) = (opts.writes_an_interface(), &opts.interfaces);
+    // (only the caller that looks again writes parts, and none are written where holes are allowed)
+    let hands_on = writes && looks_again && !opts.allow_holes;
+    let takes_steps = how.is_linked() || hands_on && matches!(how, Taken::Unlinked);
+    // (a folder may become a step's output while the check runs)
+    let over_interfaces =
+        writes || !plugins.interfaces().is_empty() || takes_steps && !opts.cache_below.is_empty();
+    let asks = over_interfaces || matches!(how, Taken::Unlinked);
+    if let Some(step) = steps.first().filter(|_| asks && !takes_steps) {
+        return Err(SessionRefused::NotApart(format!(
+            "{} is the output of a build step: a check takes that as an interface only if it is given the records of all steps, or writes an interface itself and is told to take them on trust",
+            step.dir.display()
+        ))
+        .into());
+    }
+    let folder = (steps.iter()).find(|it| takes_steps && !looks_again && it.archive.is_none());
+    if let Some(folder) = folder {
+        return Err(SessionRefused::NotApart(format!(
+            "{} is a folder: this kind of check takes a build step's output as an interface only from an archive",
+            folder.dir.display()
+        ))
+        .into());
+    }
+    if over_interfaces && !writes && opts.carry.is_some() {
+        let why = "a check that takes interfaces can hand on nothing but an interface: have it write one, or nothing";
+        return Err(SessionRefused::NotApart(why.into()).into());
+    }
+    opts.cache_below.extend_from_slice(plugins.interfaces());
+    if let Some(words) = below::overlap(opts.cache.as_ref(), &opts.cache_below) {
+        return Err(SessionRefused::NotApart(words).into());
+    }
+    if let Some(it) = (plugins.interfaces().first()).filter(|_| opts.cache.is_none()) {
+        return Err(SessionRefused::NotApart(format!(
+            "{} is an interface, which is taken on trust as a cached file is, and this run is without the cache: run it with the cache",
+            it.dir.display()
+        ))
+        .into());
+    }
+    let steps = steps.iter().filter(|_| takes_steps);
+    let reach = || (opts.axioms).with_their_reach((resolve.project(), entry), &plugins);
+    let mut axioms = how.is_linked().then(reach).unwrap_or_default();
+    // (only the steps that a host lists have checked files)
+    let lent = steps.clone().next().is_some();
+    let by_texts = Vec::from_iter(axioms.iter().filter(|_| lent).map(|it| it.1.clone()));
+    let absent = plugins.absent();
+    axioms.retain(|it| absent.iter().any(|module| is_reached(module, &it.1)));
+    // (what a plug-in makes of a text can depend on more than was read)
+    let files_alone = resolve.project().filter(|_| plugins.is_empty() && !lent);
+    if let (Some((axiom, _)), None) = (axioms.first(), files_alone) {
+        return Err(SessionRefused::NotApart(format!(
+            "the axiom {axiom} is allowed by name, but nothing here can confirm its text. With plug-ins or a host's steps, it must lie in a folder of files that is at hand with all that it depends on, and the check must have no entry. If nothing uses the axiom, take it off the list of allowed axioms"
+        ))
+        .into());
+    }
+    let lists_texts = matches!(files_alone, Some((_, None)));
+    let reader = std::cell::RefCell::new((tree::Tree::new(opts.limits.stack), &mut *resolve));
+    let differs = &mut |child: &str, line: &_, is_read: bool| {
+        let (tree, resolve) = &mut *reader.borrow_mut();
+        let differs = tree.has_another_line(child, line, *resolve);
+        differs.map(|it| it && (is_read || plugins.lack(child)))
+    };
+    let here = &mut |module: &str| {
+        let (tree, resolve) = &mut *reader.borrow_mut();
+        (!plugins.lack(module) && resolve.named_whole(module).is_ok()).then_some(())?;
+        // (no `mod` line leads to it now, and an empty entry matches no record)
+        if !tree.is_named(module, *resolve) {
+            return Some(String::new());
+        }
+        let text = resolve.read(module);
+        // (nor is a record asked in place of a text that lies here and can't be read)
+        let looked = (resolve.kept()).map_or_else(Default::default, |it| it.looked.clone());
+        let lies_here = |(project, _)| looked.a_file_of(module, project) == Some(true);
+        if text.is_err() && resolve.project().is_some_and(lies_here) {
+            return Some(String::new());
+        }
+        let hash = text.ok().map(|it| it.source_hash());
+        tree::as_listed(module, hash, *resolve)
+    };
+    let witness = crate::interface::Witness { axioms, here };
+    let below = steps.chain(plugins.interfaces());
+    let met = crate::interface::taken(how, below, (differs, witness));
+    let mut met = met.map_err(SessionRefused::NotApart)?;
+    (met.by_texts, met.lists_texts) = (by_texts, lists_texts);
+    // (Whatever this check writes into its cache directory, the parts that an earlier check left there were made from what lay there
+    // before. So they go first, and a check that carries writes them anew at its end: no new file ever lies beside an old part.)
+    if let Some(cache) = &opts.cache {
+        let _ = below::remove_the_parts(&cache.dir);
+    }
+    if let Some(why) = tree::Tree::new(opts.limits.stack).a_mount_is_refused(resolve) {
+        let why = found::said_by_the_loader(&why);
+        let finding = crate::matter::scope::Finding::MountOfTheProjectRefused { why };
+        let refused = ElabError::of(Span::default(), finding);
+        return Err(PreludeError::Project(refused));
+    }
+    let project = resolve.project().map(|(project, _)| project);
+    let opts = opts.over(project).map_err(PreludeError::Project)?;
+    let file = project.map(|project| project.file.as_path());
+    // (the files of a cache hold the prelude's hashes)
+    #[cfg(antt_second_reading)]
+    let _as_ever = crate::second_reading::off();
+    // (The editor wants the signatures as they are written, so it elaborates.)
+    let cache = (opts.cache.as_ref())
+        .filter(|_| !opts.record_info && crate::artifact::build_is_identified());
+    let alone = opts.cache_below.is_empty();
+    let lends = |it: &&Below| {
+        it.archive.is_none() && it.may_hold("Prim") && it.dir.join(BuiltIn::FILE).is_file()
+    };
+    let dir = cache.and_then(|cache| match alone {
+        true => Some(&cache.dir),
+        false => opts.cache_below.iter().find(lends).map(|it| &it.dir),
+    });
+    let mut open = |reads: bool| {
+        let writes = alone && (opts.keeps_records)("Prim", true);
+        let added = files::added_natives(opts.natives);
+        let mut kept = dir.map(|dir| BuiltIn::open(dir, &added, reads, writes));
+        *scope = GlobalTable::default();
+        let how = (opts.record_info, kept.as_mut());
+        (prelude(scope, &opts, file, how), kept)
+    };
+    let (prelude, kept) = match open(true) {
+        (Err(_), Some(BuiltIn { was_used: true, .. })) => open(false),
+        opened => opened,
+    };
+    let mut prelude = prelude?;
+    kept.into_iter().for_each(BuiltIn::write);
+    prelude.table.folds = opts.folds;
+    prelude.table.heads = opts.heads;
+    prelude.table.parts_of_the_goal = opts.parts_of_the_goal.clone();
+    prelude.table.is_asked_under(&opts);
+    if over_interfaces {
+        prelude.table.rests().will_be_over(met);
+    }
+    Ok((opts, prelude))
+}
 
-    /// These options for a session over `project`: its native extensions enabled beside these ([`natives_of`]), and its axioms accepted.
-    pub(super) fn over(
-        &self,
-        project: Option<&crate::project::Project>,
-    ) -> Result<CheckOptions, ElabError> {
-        match natives_of(self.natives, project) {
-            Ok(natives) => Ok(CheckOptions {
-                natives,
-                axioms: self.axioms.over(project),
-                ..self.clone()
-            }),
-            Err(why) => Err(ElabError::of(
-                Span { start: 0, end: 0 },
-                crate::matter::scope::Finding::NativeExtensionsOfTheProjectRefused {
-                    why: found::said_of_the_native_extensions(&why),
+/// Elaborate the built-in prelude into fresh kernel and elaborator tables whose scope entries
+/// go in `scope`; hand back the tables, the prelude's ids, and its names as imports for the
+/// file's scoper (so a file declaration of the same spelling shadows one). Its declarations are
+/// not reported as the user's. A failure to elaborate it is the elaborator's bug, reported as
+/// such; a session that cannot be opened is the environment's refusal ([`PreludeError`]). `project_file`: the checked
+/// project's, for the words with which the module of an extension that is not enabled is refused.
+fn prelude(
+    scope: &mut GlobalTable,
+    opts: &CheckOptions,
+    project_file: Option<&std::path::Path>,
+    (editor, mut kept): (bool, Option<&mut BuiltIn>),
+) -> Result<Prelude, PreludeError> {
+    let (limits, natives) = (opts.limits, opts.natives);
+    let judge = super::kernel::Chosen::of(opts.kernel, limits, natives).map_err(|said| {
+        let refused = ElabError::new(ElabErrorKind::Unsupported, Span::default(), said);
+        PreludeError::Project(refused)
+    })?;
+    let internal = |m: String| {
+        PreludeError::Bug(ElabError::of(
+            Span { start: 0, end: 0 },
+            crate::matter::internal::Finding::PreludeFailedToElaborate {
+                why: found::said_of_the_prelude(&m),
+            },
+        ))
+    };
+    let toks = token::lex(PRIM_SRC)
+        .and_then(|raw| layout::layout(PRIM_SRC, raw))
+        .map_err(|e| internal(ElabError::from(e).message.finding()))?;
+    let cst = parse::parse(PRIM_SRC, &toks, limits.stack)
+        .map_err(|e| internal(ElabError::from(e).message.finding()))?;
+    let bytes = (limits.max_bytes).max(antt_terms::store::Limits::DEFAULT_MAX_BYTES);
+    let mut admit = Elaborating::over(
+        PRIM_FILE,
+        // the file's own session: the user's declarations open their tasks under the caller's
+        // limits; the prelude, the elaborator's own fixed text, is elaborated first with no step
+        // limit and no less than the usual byte budget (`set_limits` restores the caller's after it); the enabled native
+        // extensions are the session's from the start. The one step here that can fail for the
+        // environment's reasons. Opened here, after the prelude's text is parsed and not before:
+        // under an address-space cap, where this reservation falls among the parser's heap
+        // allocations changes the point at which a later growing table is refused
+        Globals::try_with_limits(limits.with_no_step_limit().with_max_bytes(bytes))
+            .map(|session| judge.behind(session))
+            .map_err(|why| {
+                SessionRefused::Arena(ArenaRefused {
+                    arena: limits.arena_capacity(),
+                    why,
+                    placeholder: false,
+                })
+            })?
+            // (what is printed over this session is read as surface text)
+            .writing_names(crate::names::written)
+            .carrying(Box::new(crate::elab::shown_calls::calls_told())),
+        Table::default(),
+    );
+    let mut scoper = Scoper::new(PRIM_SRC, &toks, &cst, PRIM_FILE, scope, limits.stack);
+    let filed = scoper.file(&cst.file, &mut admit);
+    admit.nothing_kept();
+    if let Err(e) = filed {
+        return Err(internal(ElabError::from(e).message.finding()));
+    }
+    if let Some(e) = scoper.errors.first() {
+        return Err(internal(e.message.finding()));
+    }
+    if let Some(d) = admit.decls.iter().find(|d| d.status != Status::Admitted) {
+        let no_room = |e: &ElabError| e.limit == Some(crate::elab::error::Limit::Memory);
+        if d.errors.iter().any(no_room) {
+            return Err(SessionRefused::Arena(ArenaRefused {
+                arena: limits.arena_capacity(),
+                why: antt_terms::ReserveError::NoRoom,
+                placeholder: false,
+            })
+            .into());
+        }
+        let why = d
+            .errors
+            .first()
+            .map_or(String::new(), |e| e.message.finding());
+        return Err(internal(format!(
+            "`{}`: {why}",
+            crate::names::shown(&d.name)
+        )));
+    }
+    // (what only the editor reads: the prelude's signatures as written, like any file's)
+    if editor {
+        (admit.signatures).absorb(declared_signatures(PRIM_SRC, &toks, &cst, PRIM_FILE, false));
+    }
+    // its names, importable by spelling
+    // (every file sees the prelude from outside)
+    let mut exports = scoper.module_exports("Prim".to_string()).outside();
+    // The KERNEL's builtins — `Prim.Fiber`, `Prim.IsContr`, `Prim.Equiv`, admitted by the kernel
+    // itself into every table (docs/kernel/universe.md) — are Prim's exports like the rest: open
+    // in every file, shadowed by a file's own declaration of the spelling, always reachable as
+    // `Prim.Fiber` (docs/packaging.md §1.1). They have no text in Prim.antt; their sites are
+    // distinct empty spans past its end, and hover shows their printed kernel type.
+    let mut past_the_text = PRIM_SRC.len() as u32;
+    {
+        let kp = admit.globals.prelude().clone();
+        for (spelling, id) in [
+            ("Fiber", kp.fiber),
+            ("IsContr", kp.is_contr),
+            ("Equiv", kp.equiv),
+        ] {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the build's own: the prelude's fixed text, elaborated before any module with the recorder off; a checked file states the build"
+            )]
+            let def = admit.globals.def(id).ok_or_else(|| {
+                internal(format!(
+                    "the kernel's `Prim.{spelling}` is missing",
+                    spelling = crate::names::shown(&spelling)
+                ))
+            })?;
+            past_the_text += 1;
+            let at = past_the_text;
+            let site = Site {
+                file: PRIM_FILE,
+                span: Span { start: at, end: at },
+            };
+            let level_names: Vec<String> = def.level_names.iter().map(|l| l.to_string()).collect();
+            // (what only the editor reads, like every written signature)
+            if editor {
+                let ty = printed(
+                    &admit.globals,
+                    limits.stack,
+                    Reader::At(&Home::default()),
+                    def.level_names.to_vec(),
+                    def.ty,
+                )
+                .map_err(|limit| internal(antt_text::words::in_words(&limit).to_string()))?;
+                let levels = if level_names.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", crate::names::braces(level_names.join(" ")))
+                };
+                admit
+                    .signatures
+                    .insert(site, format!("{spelling}{levels} : {ty}"));
+            }
+            let g = admit.table.enter_row(
+                scope,
+                Global {
+                    name: spelling.to_string(),
+                    kind: GlobalKind::Def,
+                    site,
+                    kernel: KernelRef::Def(id),
+                    level_names,
+                    level_bounds: Default::default(),
+                    // explicit parameters only: no implicit skeleton
+                    telescope: Default::default(),
+                    determined: Vec::new(),
+                    module: crate::elab::ModulePrefix::default(),
+                    home: None,
+                    set: Default::default(),
+                    unfoldable: false,
+                    private: false,
+                    axiom: false,
+                    pattern: false,
+                    instance: false,
+                    lends: Vec::new(),
                 },
-            )),
-        }
-    }
-
-    /// A batch check under `limits`: nothing recorded for an editor, no holes allowed, no native
-    /// extension and no axiom but the project file's, no cache.
-    pub fn under(limits: antt_terms::store::Limits) -> CheckOptions {
-        CheckOptions {
-            record_info: false,
-            implicits_shown: false,
-            no_advice: false,
-            for_a_report: false,
-            folds: None,
-            heads: None,
-            parts_of_the_goal: Vec::new(),
-            whole_types: None,
-            types_within: None,
-            computed_types: false,
-            normal_form_of: None,
-            limits,
-            allow_holes: false,
-            interfaces: Default::default(),
-            natives: Default::default(),
-            axioms: Default::default(),
-            cache: None,
-            cache_below: Vec::new(),
-            passes: Vec::new(),
-            carry: None,
-            item_encoder: Default::default(),
-            session_wanted: true,
-            by_statement: true,
-            keeps_records: |_, _| true,
-            keeps_files: |_| true,
-            shows_goals: |_, _| true,
-            lists_tactics: |_| false,
-            progress: None,
-            places: None,
-            kernel: None,
-        }
-    }
-
-    /// [`CheckOptions::under`] the default limits on the thread whose budget `stack` is.
-    pub fn on(stack: antt_terms::StackBudget) -> CheckOptions {
-        let limits = antt_terms::store::Limits::on(stack);
-        CheckOptions::under(limits)
-    }
-
-    /// Tells whoever listens ([`CheckOptions::progress`]).
-    pub(super) fn tell(&self, event: Event<'_>) {
-        if let Some(Progress(hears)) = &self.progress {
-            hears(event);
-        }
-    }
-
-    /// Tells whoever listens that the turns of these modules are over, in their order ([`Event::Done`]). `more`: how many are expected after them.
-    pub(super) fn tell_of(&self, reports: &[ModuleReport], more: usize) {
-        let to_come = (more..more + reports.len()).rev();
-        // (with nobody to tell, no verdict is worked out)
-        for (m, to_come) in (reports.iter().zip(to_come)).filter(|_| self.progress.is_some()) {
-            self.tell(Event::Done {
-                module: &m.name,
-                library: m.library.as_deref(),
-                origin: &m.origin,
-                verdict: m.verdict(),
-                to_come,
+            );
+            #[expect(
+                clippy::disallowed_fields,
+                reason = "the prelude's own table, in the making"
+            )]
+            exports.names.insert(crate::scope::Import {
+                own: Default::default(),
+                passes: Default::default(),
+                spelling: spelling.to_string(),
+                global: g,
+                fixity: None,
+                public: true,
+                unfold: true,
             });
         }
     }
-
-    /// These options, with a listener from which `module`'s events are hidden, and `module` left out of `to_come`.
-    pub(super) fn telling_nothing_of(&self, module: &str) -> CheckOptions {
-        let module = module.to_string();
-        let progress = self.progress.clone().map(|Progress(hears)| {
-            Progress::to(move |mut event| {
-                match &mut event {
-                    Event::Begun { module: it } | Event::Done { module: it, .. }
-                        if *it == module =>
-                    {
-                        return;
-                    }
-                    Event::Done { to_come, .. } => *to_come = to_come.saturating_sub(1),
-                    Event::Begun { .. } | Event::StartsOver => {}
-                }
-                hears(event);
-            })
-        });
-        CheckOptions {
-            progress,
-            ..self.clone()
+    // The TACTICS ([`prim_tactics`]) are Prim's exports too, on the same terms: rows with no text in Prim.antt
+    // and nothing in the kernel. Their sites follow the builtins'; hover shows how a call is written and what it does.
+    let mut cof_exports = crate::scope::ModuleExports::of_no_text(COF_MODULE_NAME, PRIM_FILE);
+    for (name, tactic) in prim_tactics() {
+        let shapes = tactic.shapes();
+        let ill_made = crate::tactic::ill_shaped(shapes)
+            .or_else(|| crate::tactic::ill_optioned(shapes, tactic.options()));
+        if let Some(why) = ill_made {
+            return Err(internal(format!("the tactic `{name}`: {why}")));
         }
-    }
-}
-
-/// Whom a check tells of its progress ([`CheckOptions::progress`]): a function of the caller's, which is handed each [`Event`] as it
-/// happens. Every function of this crate that takes [`CheckOptions`] and comes to modules tells: [`check_modules`], [`check_library`],
-/// [`check_project`] and their kin, [`print_modules`], and, of the modules that are imported, a check of one file and
-/// [`entry::Entry::open`]. Of the file that a check of one file is of, nothing is told: the
-/// call's answer is its report.
-///
-/// WHERE IT IS CALLED. On the thread that called the check, and so never twice at once, with however many jobs the check runs.
-/// That thread waits until it returns. Modules that are being walked on other threads ([`CheckOptions::places`]) go on meanwhile.
-///
-/// WHAT IT CANNOT DO. It is handed shared references and gives nothing back. It is called while its thread checks no declaration, so
-/// no step and no declaration's time is counted while it runs. It is in no key of the cache. So verdicts, reports, steps and
-/// the cache's files are the same with it and without.
-///
-/// WHAT IS THE CALLER'S OWN AFFAIR. A panic in it is not caught: it unwinds out of the check, to the caller. The files that the
-/// check had written to the cache by then are whole. What other threads have begun is waited for.
-/// Nothing is promised of a call from inside it that opens a session of this crate's. It must be `Send` and `Sync` so that the
-/// options stay so, and not because another thread calls it.
-///
-/// A CHECK THAT GIVES NO ANSWER. A check can end with no reports after it has told of modules: it unwinds (a limit that is met while no
-/// declaration is being checked, a bug, the listener's own panic), or its second attempt is refused its session ([`SessionRefused`]). What was told
-/// then stands for nothing.
-#[derive(Clone)]
-pub struct Progress(std::sync::Arc<dyn Fn(Event<'_>) + Send + Sync>);
-
-impl Progress {
-    /// `hears` is told.
-    pub fn to(hears: impl Fn(Event<'_>) + Send + Sync + 'static) -> Progress {
-        Progress(std::sync::Arc::new(hears))
-    }
-}
-
-impl std::fmt::Debug for Progress {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Progress")
-    }
-}
-
-/// What a check tells while it runs ([`Progress`]). After the last [`Event::StartsOver`], all but `to_come` is final: it is what the check's answer says too.
-///
-/// A check takes the modules one after another, each after those that it imports: that is a module's TURN. In it the module is loaded
-/// from its checked file, left unopened over that file, checked from source, or stopped, and at its end the module's report is made.
-#[derive(Clone, Copy, Debug)]
-pub enum Event<'r> {
-    /// The declarations of `module` begin to be checked from source: each group is elaborated, or installed from the cache's records.
-    /// [`Event::Done`] follows when the module's turn is over, which can be minutes later.
-    ///
-    /// It comes at most once for a module in an attempt, also where the module's turn begins again because its text names, by a path, a
-    /// module that has not had its turn: it is told when that is settled. For a module that a plug-in fills it comes before the plug-in is
-    /// asked to. It is told only of a module that is checked from source: not of one that is
-    /// loaded from its checked file or left unopened, nor of one that is stopped before its names are read (its text does not parse,
-    /// say). One that is visited and stops at a `use` line has begun.
-    ///
-    /// Where modules are walked side by side ([`CheckOptions::places`]), several can have begun at one time, ahead of their turns.
-    Begun { module: &'r str },
-    /// The turn of `module` is over. It comes once for each module in an attempt, a module after those that it imports: for the modules that the attempt visits as their turns
-    /// end, which is the order of the reports in a check on one thread that does not go by the record of what was judged; and then, in the order of their reports, for the roots that stand as judged
-    /// ([`crate::artifact::Validity::StandsAsJudged`]) or stopped, and that nothing visited reaches, which have no turn. The modules that are told (after [`Event::StartsOver`], if that comes) are those of [`LibraryChecked::modules`] and
-    /// [`LibraryChecked::opened_for_nothing`] together; of [`Checked::modules`] and [`Checked::opened_for_nothing`]; or of
-    /// [`entry::Finished::imported`] and [`entry::Finished::opened_for_nothing`]. So that a module was told is no sign that it bears on any verdict. A root that could not be loaded is told after all the others that were visited; and where no
-    /// session can be had for the roots (the project's file names a native extension that the host has not), each root is told, as stopped.
-    ///
-    /// `module`, `library` and `origin` are the fields [`ModuleReport::name`], [`ModuleReport::library`] and [`ModuleReport::origin`] of its
-    /// report, and `verdict` is [`ModuleReport::verdict`]: the module's on its own, whatever became of what it imports. (One exception: of a
-    /// root that was not loaded, [`check_project`] fills the library in afterward, and here it is `None`.) If `origin` says that the
-    /// module's checked file was written, the file is in the cache by now.
-    Done {
-        module: &'r str,
-        library: Option<&'r str>,
-        origin: &'r ModuleOrigin,
-        verdict: Verdict,
-        /// How many more modules the attempt expects to tell of. It is an estimate, which can rise or fall: a path in a text can lead to more, and a root that needs no look is counted only at the end.
-        to_come: usize,
-    },
-    /// The check starts over ([`LibraryChecked::first_attempt`]): every module is told again. What was told before is
-    /// of [`FirstAttempt::modules`]; a check of one file does not hand that back. It can come more than once in a call.
-    StartsOver,
-}
-
-/// For this crate's tests of what the session does when antt's own invariant breaks: the named
-/// declaration's elaboration panics at the named place. `check_with_fault` and
-/// `check_file_with_fault` take one, and [`with_planted_fault`] gives one to the roads that take none; they and this
-/// struct exist only in the crate's own test build: no flag, no environment variable.
-#[cfg(test)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Fault {
-    pub(crate) declaration: String,
-    pub(crate) at: FaultAt,
-}
-
-/// What carries a test's `Fault` to the session: nothing at all outside the crate's test build.
-#[derive(Clone)]
-pub(crate) struct TestFault(#[cfg(test)] pub(super) Option<Fault>);
-
-impl Default for TestFault {
-    #[cfg(not(test))]
-    fn default() -> TestFault {
-        TestFault()
-    }
-
-    /// The fault that the test has planted on this thread, if it has ([`with_planted_fault`]).
-    #[cfg(test)]
-    fn default() -> TestFault {
-        TestFault(PLANTED.with_borrow(Clone::clone))
-    }
-}
-
-/// `run`, with `fault` given to every session that is begun on this thread meanwhile and is handed no fault of its own: so
-/// also to those of the roads that take none, which are the editor's, the fillings', a host's entry and the built-ins.
-#[cfg(test)]
-pub(crate) fn with_planted_fault<R>(fault: Fault, run: impl FnOnce() -> R) -> R {
-    struct Restore(Option<Fault>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            PLANTED.set(self.0.take());
+        past_the_text += 1;
+        let at = past_the_text;
+        let site = Site {
+            file: PRIM_FILE,
+            span: Span { start: at, end: at },
+        };
+        if editor {
+            let written = crate::tactic::shapes_shown(shapes, name);
+            let options = crate::tactic::options_shown(tactic.options());
+            admit
+                .signatures
+                .insert(site, format!("{written}{options}: {}", tactic.summary()));
         }
-    }
-    let _restore = Restore(PLANTED.replace(Some(fault)));
-    FIRED.set(false);
-    run()
-}
-
-/// The places in a declaration's elaboration where a test's `Fault` can be put.
-#[cfg_attr(not(test), allow(dead_code))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FaultAt {
-    /// at the group's first look at a row
-    Signature,
-    /// where the group first puts an item
-    Body,
-    /// before the group's tree is made for the core
-    Lowering,
-    /// where a part of that name is read from its bytes
-    Decoding,
-    /// where what the run found is put into words
-    Wording,
-    /// after that, outside its task
-    Worded,
-    /// inside the core
-    At(antt_tree::looks::Door),
-    /// not a panic: a limit is met there
-    ALimitAt(antt_tree::looks::Door, antt_values::Limit),
-    /// where what the run found is told, and only if types are recorded for the editor
-    Recording,
-    /// where the row of a name `breaks` is looked at
-    ALook,
-    /// not a panic: the core says that its check of the terms that it filled in has broken
-    Holding,
-    /// as [`FaultAt::Body`], of a data declaration
-    Data,
-    /// as [`FaultAt::Body`], of a record declaration
-    Record,
-    /// in the small task that computes the normal form shown for one of the declaration's holes
-    NormalForm,
-    /// in the small task before it, which computes the hole's computed form
-    ComputedForm,
-    /// not a panic, and of the whole file, whatever declaration is named: no eliminator is shown as a call
-    NoCallShown,
-    /// not a panic by itself, and of every module, whatever declaration is named: the scope check that elaborates nothing forgets the last
-    /// module that its names asked for, and the names that spell that module's whole path, so that it disagrees with the real one
-    NamesAloneForget,
-    /// not a panic, and of every module, whatever declaration is named: wherever a module has been fetched for a path of the text, the scope check that elaborates nothing forgets
-    /// the last name that it read as a path, so that an edge comes and goes and the module's readings do not settle
-    NamesAloneWavers,
-    /// not a panic by itself, and of every module, whatever declaration is named: the scope check that elaborates nothing calls unused the
-    /// very leaves of the header's `use` lines that it has used, so that it disagrees with the real one
-    NamesAloneMiscall,
-    /// not a panic by itself: the audit of the calls that are shown is handed each call of the declaration's normal forms with its first two
-    /// arguments exchanged
-    AWrongCallShown,
-    /// not a panic by itself: the core stopped before it had told anything of its run
-    Telling,
-    /// the same, at a limit, and the core says so
-    TellingAtALimit,
-    /// as [`FaultAt::Signature`], of an `open` (named as the group is: its first opened name)
-    Open,
-    /// as [`FaultAt::Body`], and only in a trial run of the unfolding help
-    Trial,
-    /// as [`FaultAt::ALook`], and only the first time that it is come to under one [`with_planted_fault`]: so a run that follows goes through
-    Once,
-    /// not a panic: the kernel's verdict on this function's own definition, its auxiliaries
-    /// admitted, is replaced by a refusal (of a `mutual` block: on the member named)
-    Door,
-    /// while the items of the group's record are loaded in place of elaborating it
-    Install,
-    /// not a panic: the install of the group's record, its items loaded, ends as if one of them
-    /// had met a limit when it was checked again
-    InstallLimit,
-    /// not a panic: this group of the checked file, named by its first declared name, reaches the
-    /// session's entry with a mention of a global moved past the session's rows, as a bug in the
-    /// scope checker might leave it; the entry's own checks then refuse it
-    SpoiledGroup,
-    /// not a panic: the incremental key's walk over this group, named by its first declared name,
-    /// answers that it ran out of stack
-    KeyOutOfStack,
-    /// not a panic: while this group is elaborated, the table row of the name `unread` is looked at
-    /// and no read of it is recorded, as a bug in the elaborator might
-    UnrecordedRead,
-    /// not a panic: the lines that the report shows of this auxiliary definition are
-    /// printed on a budget that leaves them 1 MiB of stack (the definition by its kernel name)
-    AuxiliaryLines,
-    /// not a panic: the record that is made of this group counts as not read back, as if the cache's writer and reader disagreed
-    RecordNotReadBack,
-    /// likewise the checked file that is made of a module, which is named in the declaration's place
-    FileNotReadBack,
-    /// likewise the file of records that is saved for a module, or for the file that is checked, which is named in the declaration's place
-    PackNotReadBack,
-    /// while a host's group is printed, after its admission ([`crate::print`])
-    Printing,
-}
-
-/// The artifact cache a check reads and writes ([`CheckOptions::cache`]).
-///
-/// WHAT IT HOLDS IS TRUSTED (`crate::artifact`, TRUST; docs/packaging.md
-/// §4.3a). The kernel items of a module loaded from a VALID artifact are admitted on the verdicts
-/// that the artifact records, with no kernel check. Valid is docs/packaging.md §4.3a "Loading"'s
-/// rule: digest intact, this build's kernel id, the current source's hash, and lines naming the content
-/// hashes that this session holds for the modules looked at, or else export sets as recorded and every recorded
-/// read of other modules unchanged. So are the items of a declaration group installed from the
-/// record pack of a module ELABORATED this run: the checked file, or an import or project module
-/// whose artifact was not valid. What a module elaborated from source ELABORATES is checked. The
-/// session says what it took so: `Globals::trust_report`, [`ModuleOrigin::Artifact`],
-/// [`DeclReport::reused`]. One session over a directory that is new and empty finds nothing there
-/// to take.
-#[derive(Clone, Debug)]
-pub struct Cache {
-    /// the directory (created on first write)
-    pub dir: std::path::PathBuf,
-    /// extra threads (0: none): when not 0, a module's record pack is saved on a thread of its own
-    /// while the next module is checked ([`PackSaver`]), and texts are read ahead on this thread and up to seven more
-    pub threads: usize,
-}
-
-impl Cache {
-    /// The longest module name, in bytes, that is written out in a cached file's name. The file
-    /// systems that we run on allow file names of at most 255 bytes, and the longest name made here
-    /// is a record pack's temporary (`crate::atomic_write`): this many bytes, the 12 of
-    /// `.decls.oantt`, and at most 48 more (`.tmp.`, a process id of at most 10 digits, a dot, a
-    /// number of at most 32 hex digits).
-    pub const LONGEST_NAME_SPELLED: usize = 128;
-
-    /// Where the checked file of the module `name` lies: `<dir>/<library>.<module>.oantt`, or
-    /// `<dir>/long/<digest>.oantt` ([`Cache::file_in`]). It goes by the module's name alone
-    /// (crate::artifact, NAMES), so a check finds what another wrote wherever
-    /// the two found the module's source.
-    pub fn path_of(&self, name: &str) -> std::path::PathBuf {
-        Self::file_in(self.dir.clone(), name, ".oantt")
-    }
-
-    /// Where a run without `--allow-holes` keeps its file of the module `name` while the file at [`Cache::path_of`] is one that only runs under the flag can take.
-    pub(crate) fn second_place_of(&self, name: &str) -> std::path::PathBuf {
-        Self::file_in(self.dir.join(WITHOUT_HOLES), name, ".oantt")
-    }
-
-    /// Where the record of what was judged lies (docs/packaging.md §4.3a): `<dir>/judged`. A host that gives each run a directory of its own carries this file in and
-    /// out with the checked files. With the file gone, a check visits every module that it is asked for.
-    pub fn judged_path(&self) -> std::path::PathBuf {
-        self.dir.join(crate::judged::FILE)
-    }
-
-    /// Where the record of what runs under `--allow-holes` have judged lies: `<dir>/judged-with-holes`. It is to such runs what [`Cache::judged_path`] is to the
-    /// others, and a host carries it in and out likewise. (Such a run also READS the other record, here and in each directory of [`CheckOptions::cache_below`]; and a run without the flag reads this one.)
-    pub fn judged_with_holes_path(&self) -> std::path::PathBuf {
-        self.dir.join(crate::judged::Of::WithHoles.file())
-    }
-
-    /// Where the record pack of the module `name` lies (`crate::records`):
-    /// `<dir>/records/<library>.<module>.decls.oantt`, or `<dir>/records/long/<digest>.decls.oantt`.
-    /// (In a folder of their own: beside the checked files, the pack of a module `X` would be the
-    /// checked file of a module `X.decls`.)
-    pub fn records_path_of(&self, name: &str) -> std::path::PathBuf {
-        Self::file_in(self.dir.join("records"), name, ".decls.oantt")
-    }
-
-    /// `<folder>/<name><ending>`; for a name of over [`Cache::LONGEST_NAME_SPELLED`] bytes,
-    /// `<folder>/long/<the name's sha256, 64 hex digits><ending>`, so that no length of name makes a
-    /// file name that the file system refuses. The two forms lie in two
-    /// folders, and a module's name holds no `/`, so neither can be taken for the other. Whose file
-    /// a found file is goes by the module and the library that it names inside, never by where it
-    /// lies: a checked file and a pack that name another module are declined.
-    pub(super) fn file_in(
-        folder: std::path::PathBuf,
-        name: &str,
-        ending: &str,
-    ) -> std::path::PathBuf {
-        if name.len() <= Self::LONGEST_NAME_SPELLED {
-            return folder.join(format!("{name}{ending}"));
-        }
-        let digest = crate::artifact::sha256(name.as_bytes());
-        let digest = digest.strip_prefix("sha256:").unwrap_or(&digest);
-        folder.join("long").join(format!("{digest}{ending}"))
-    }
-
-    /// Every folder in which a cached file can lie, and so a temporary that an interrupted write left.
-    pub fn folders(&self) -> [std::path::PathBuf; 8] {
-        let (records, carried) = (self.dir.join("records"), self.dir.join(below::CARRIED));
-        let second = self.dir.join(WITHOUT_HOLES);
-        [
-            self.dir.clone(),
-            self.dir.join("long"),
-            records.join("long"),
-            records,
-            carried.join("long"),
-            carried,
-            second.join("long"),
-            second,
-        ]
-    }
-}
-
-/// The folder of [`Cache::second_place_of`].
-const WITHOUT_HOLES: &str = "without-holes";
-
-/// The module name that [`check_file`] and [`check_file_with`] give the text that they check.
-pub const TEXT_MODULE: &str = "scratch.T";
-
-/// A module's two hashes ([`SoFar::table_hash`]): of its `pub` rows, and of its whole table.
-pub(super) type ViewHashes = [std::cell::OnceCell<String>; 2];
-
-/// The name of the session's own library, if it has one.
-pub(super) fn own_library<'r>(resolve: &'r Resolve<'_>) -> Option<&'r str> {
-    let (project, root) = resolve.project()?;
-    Some(&project.libraries[root?].name)
-}
-
-/// How many threads may work at once, and whether one is free ([`CheckOptions::places`]). [`Threads`] are those of the `antt` binary.
-pub trait Places: Send + Sync {
-    /// How many there are.
-    fn jobs(&self) -> usize;
-
-    /// For tests: the modules' jobs are done on the thread that checks, one by one, in an order that this number draws. And a walk's functions share no nodes.
-    fn draws(&self) -> Option<u64> {
-        None
-    }
-
-    /// Whether one has been free for a while, and memory is not short.
-    fn one_is_idle(&self) -> bool;
-
-    /// Whether [`Places::take`] has lately found none free, or memory is short.
-    fn one_is_wanted(&self) -> bool;
-
-    /// Whether there is memory for one more walk through a module beside `_walks` others.
-    fn have_room_beside(&self, _walks: usize) -> bool {
-        true
-    }
-
-    /// For how many of `most` more threads there is memory.
-    fn room_for(&self, most: usize) -> usize {
-        let room = |n: &usize| self.have_room_beside(*n);
-        (1..=most).rev().find(room).unwrap_or(0)
-    }
-
-    /// Whether the bodies of a module for which all wait may go before other modules' jobs, though no place is idle.
-    fn lend_to_bodies(&self) -> bool {
-        false
-    }
-
-    /// Whether there is memory to read files before they are needed.
-    fn have_room_to_fetch(&self) -> bool {
-        true
-    }
-
-    /// The number of a place that was free and is now taken.
-    fn take(&self) -> Option<usize>;
-
-    fn give_back(&self, place: usize);
-
-    /// How long a module's walk runs before it asks for help.
-    fn alone_for(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(30)
-    }
-}
-
-impl std::fmt::Debug for dyn Places {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} place(s)", self.jobs())
-    }
-}
-
-/// [`Places`] that go by the clock and by the memory that is left.
-pub struct Threads {
-    /// of each place: since when it is free, or [`Threads::TAKEN`]
-    free_since: Vec<AtomicU64>,
-    /// when one was last wanted in vain
-    wanted: AtomicU64,
-    began: std::time::Instant,
-    left: Box<dyn Fn() -> Option<u64> + Send + Sync>,
-    /// when that was last asked, and what it said
-    last_left: [AtomicU64; 2],
-    /// when a job last stood idle for want of memory, and about how long jobs have done so in all
-    held_back: [AtomicU64; 2],
-    lend: bool,
-}
-
-impl Threads {
-    const TAKEN: u64 = u64::MAX / 2;
-    /// After this many milliseconds a free place counts as idle, a failed `take` is forgotten, and memory is looked at again.
-    const A_WHILE: u64 = 20;
-    /// How much memory one more walk, and one more helper, may come to hold in a long proof.
-    const A_WALK: u64 = 256 << 20;
-    const A_BODY: u64 = 1 << 30;
-
-    /// Under a limit on address space or data there are no more `jobs` than have room for their stacks ([`antt_text::Pool::new`]). `left`: how many bytes the process may still take, if that is known (`antt_meter::left`).
-    pub fn new(jobs: usize, left: impl Fn() -> Option<u64> + Send + Sync + 'static) -> Threads {
-        let jobs = antt_text::Pool::new(jobs).helpers().max(1);
-        Threads {
-            free_since: (0..jobs).map(|_| AtomicU64::new(0)).collect(),
-            wanted: AtomicU64::new(0),
-            began: std::time::Instant::now(),
-            left: Box::new(left),
-            last_left: Default::default(),
-            held_back: Default::default(),
-            lend: false,
-        }
-    }
-
-    /// [`Places::lend_to_bodies`], while memory is left for it. A check then ends sooner, and may hold more at its peak.
-    pub fn lending(self) -> Threads {
-        Threads { lend: true, ..self }
-    }
-
-    /// Milliseconds since they were made, and a while more.
-    fn now(&self) -> u64 {
-        self.began.elapsed().as_millis() as u64 + Threads::A_WHILE
-    }
-
-    fn left(&self) -> u64 {
-        let ([when, left], now) = (&self.last_left, self.now());
-        let then = when.load(SeqCst);
-        // (one thread asks, and the others go by the last answer; until there is a first answer, every thread asks)
-        if then + Threads::A_WHILE <= now
-            && (then == 0 || when.compare_exchange(then, now, SeqCst, SeqCst).is_ok())
+        let joins = crate::tactic::Former::of(shapes).is_some_and(|it| it.is_a_connective());
+        let home = if joins { "Prim.Cof." } else { PRIM_PREFIX };
+        let g = (admit.table).enter_tactic(scope, name, tactic, String::new(), site, home);
+        let row = crate::scope::Import {
+            own: Default::default(),
+            passes: Default::default(),
+            spelling: name.to_string(),
+            global: g,
+            fixity: None,
+            public: true,
+            unfold: true,
+        };
+        #[expect(
+            clippy::disallowed_fields,
+            reason = "the prelude's own tables, in the making"
+        )]
         {
-            left.store((self.left)().unwrap_or(u64::MAX), SeqCst);
-            when.fetch_max(now, SeqCst);
-        }
-        left.load(SeqCst)
-    }
-
-    /// A job stands idle for want of memory. After some five seconds of that it is said, once.
-    fn a_job_is_held_back(&self) {
-        let ([last, in_all], now) = (&self.held_back, self.now());
-        let more = now.saturating_sub(last.swap(now, SeqCst)).min(1000);
-        let before = in_all.fetch_add(more, SeqCst);
-        if before < 5000 && before + more >= 5000 {
-            crate::report::say(format_args!(
-                "antt: memory is short, so some of the {} jobs wait at times: {} MiB are left to take. Under `ulimit -v` or `ulimit -d` each job's stack counts as 1 GiB",
-                self.jobs(),
-                self.left() >> 20
-            ));
+            if joins {
+                cof_exports.names.insert(row.clone());
+            }
+            exports.names.insert(row);
         }
     }
-}
-
-impl Places for Threads {
-    fn jobs(&self) -> usize {
-        self.free_since.len()
-    }
-
-    fn one_is_idle(&self) -> bool {
-        let now = self.now();
-        let idle = |it: &AtomicU64| it.load(SeqCst) + Threads::A_WHILE <= now;
-        self.free_since.iter().any(idle) && !self.one_is_wanted()
-    }
-
-    fn one_is_wanted(&self) -> bool {
-        let short = self.left() < Threads::A_BODY;
-        if short {
-            self.a_job_is_held_back();
-        }
-        short || self.now() < self.wanted.load(SeqCst) + Threads::A_WHILE
-    }
-
-    /// (Those that run are counted as if they had not grown yet.)
-    fn have_room_beside(&self, walks: usize) -> bool {
-        let room = self.left() / (walks as u64 + 1) >= Threads::A_WALK;
-        if !room && walks < self.jobs() {
-            self.a_job_is_held_back();
-        }
-        room
-    }
-
-    fn room_for(&self, most: usize) -> usize {
-        let walks = (self.left() / Threads::A_WALK).saturating_sub(1);
-        walks.min(most as u64) as usize
-    }
-
-    fn lend_to_bodies(&self) -> bool {
-        // (each thread may have a body in hand)
-        self.lend && self.jobs() >= 4 && self.left() / (self.jobs() as u64 + 1) >= Threads::A_BODY
-    }
-
-    fn have_room_to_fetch(&self) -> bool {
-        self.left() >= Threads::A_WALK
-    }
-
-    fn take(&self) -> Option<usize> {
-        let if_free = |now: u64| (now < Threads::TAKEN).then_some(Threads::TAKEN);
-        let free = |it: &AtomicU64| it.try_update(SeqCst, SeqCst, if_free).is_ok();
-        let place = self.free_since.iter().position(free);
-        if place.is_none() {
-            self.wanted.store(self.now(), SeqCst);
-        }
-        place
-    }
-
-    fn give_back(&self, place: usize) {
-        self.free_since[place].store(self.now(), SeqCst);
-    }
-}
-
-/// What elaborating the module `k` weighs in [`to_come::ToCome`], if it is `stale`: a constant, its text's length, and what its plug-in says
-/// ([`crate::plugin::BuiltModule::work`]), cut down so that no chain's sum overflows.
-pub(super) fn work_of(graph: &DepGraph, stale: &[bool], k: usize) -> Option<usize> {
-    let text = &graph.mods[k].text;
-    let built = (text.plugin.as_ref()).and_then(|it| it.built.as_deref());
-    let said = built.map_or(0, |it| it.work.min(u32::MAX as usize));
-    stale[k].then(|| 2000 + text.src.len() + said)
-}
-
-impl<'c> Road<'c> {
-    pub(super) fn named(self) -> Option<&'c str> {
-        match self {
-            Road::Named(module, _) => Some(module),
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the build's own: the prelude's fixed text, elaborated before any module with the recorder off; a checked file states the build"
+    )]
+    let by_name = |n: &str| {
+        admit
+            .table
+            .rows()
+            .map(|(_, g)| g)
+            .find(|g| g.name == n)
+            .map(|g| g.kernel)
+    };
+    let want = |n: &str| {
+        internal(format!(
+            "no `{n}` of the expected kind",
+            n = crate::names::shown(&n)
+        ))
+    };
+    let prim = Prim {
+        id: match by_name("Id") {
+            Some(KernelRef::Sort(s)) => s,
+            _ => return Err(want("Id")),
+        },
+        refl: match by_name("refl") {
+            Some(KernelRef::Con(c)) => c,
+            _ => return Err(want("refl")),
+        },
+        j: match by_name("J") {
+            Some(KernelRef::Def(d)) => d,
+            _ => return Err(want("J")),
+        },
+        j_sym: match by_name("J'") {
+            Some(KernelRef::Def(d)) => d,
+            _ => return Err(want("J'")),
+        },
+        tr: match by_name("tr") {
+            Some(KernelRef::Def(d)) => d,
+            _ => return Err(want("tr")),
+        },
+        coerced: match by_name("coerced") {
+            Some(KernelRef::Def(d)) => d,
+            _ => return Err(want("coerced")),
+        },
+        dec: match by_name("Dec") {
+            Some(KernelRef::Sort(s)) => s,
+            _ => return Err(want("Dec")),
+        },
+        unit: match by_name("Unit") {
+            Some(KernelRef::Record(r)) => r,
+            _ => return Err(want("Unit")),
+        },
+    };
+    // the DERIVATION LIBRARY (prelude/Derive.antt), elaborated right after the prelude in every session, so that its globals precede every
+    // module's (an artifact lists a module's own globals only) and a loaded module's items may mention it
+    let derive_exports = {
+        let before = admit.decls.len();
+        let found = builtin_module(
+            scope,
+            &mut admit,
+            &std::sync::Arc::new(exports.clone()),
+            ("", DERIVE_SRC),
+            DERIVE_LIB_FILE,
+            DERIVE_PREFIX,
+            DERIVE_MODULE_NAME,
+            &[],
+            limits.stack,
+            (editor, kept.as_deref_mut()),
+        )
+        .map_err(|m| internal(format!("`{DERIVE_MODULE_NAME}`: {m}")))?;
+        admit.decls.truncate(before);
+        std::sync::Arc::new(found.outside())
+    };
+    // the data types of these two texts get their derived definitions too, now that what those name
+    // is known (`Id`, indexed, gets the `Below` trio only; `⊥`, `Dec`, `∥◌∥₁` as any file's)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the build's own: the prelude's fixed text, elaborated before any module with the recorder off; a checked file states the build"
+    )]
+    let sorts: Vec<antt_terms::syntax::SortRef> = admit
+        .table
+        .rows()
+        .map(|(_, g)| g)
+        .filter_map(|g| match g.kernel {
+            KernelRef::Sort(s) => Some(s),
             _ => None,
+        })
+        .collect();
+    let mut seen = crate::hash::Set::new();
+    admit.prim = Some(prim);
+    for s in sorts {
+        if !seen.insert(s.data.0) {
+            continue; // (a mutual signature's sorts share one declaration, derived once)
         }
+        derive(scope, &mut admit, s.data).map_err(internal)?;
     }
-
-    /// Whether the check loads all that it can.
-    pub(super) fn opens_all(self, opts: &CheckOptions) -> bool {
-        let by_need = matches!(self, Road::Named(..) | Road::Printing { .. });
-        opts.session_wanted || opts.record_info && !by_need
-    }
-
-    /// (An editor's session, and one that gathers or prints, goes on one thread.)
-    pub(super) fn places(self, opts: &CheckOptions) -> Option<std::sync::Arc<dyn Places>> {
-        let side_by_side = matches!(self, Road::Alone | Road::Named(..)) && !opts.record_info;
-        #[cfg(test)]
-        if let Some(drawn) = walks::drawn_for_all_tests().filter(|_| side_by_side) {
-            return Some(drawn);
-        }
-        (opts.places.clone()).filter(|it| side_by_side && it.jobs() > 1)
-    }
-
-    /// The same for work that only reads files ahead. An editor's session over a cache has that one's threads for it, and so has one that prints for a name.
-    pub(super) fn places_to_read(self, opts: &CheckOptions) -> Option<std::sync::Arc<dyn Places>> {
-        let alone = matches!(self, Road::Named(_, it) if opts.record_info || it.wanted.is_some());
-        let editors = (opts.cache.as_ref()).filter(|_| alone);
-        let jobs = editors.map(|it| it.threads + 1).filter(|&jobs| jobs > 1);
-        (self.places(opts)).or_else(|| Some(std::sync::Arc::new(Threads::new(jobs?, || None)) as _))
-    }
-
-    /// How many threads the check may use beside its own.
-    pub(super) fn helpers(self, opts: &CheckOptions) -> usize {
-        self.places_to_read(opts).map_or(0, |it| it.jobs() - 1)
-    }
-}
-
-/// Threads that are joined when this is dropped, which raises a helper's panic unless this thread unwinds. A handle that is dropped detaches its thread, which is avoided here.
-#[derive(Default)]
-pub(crate) struct Helpers<'s>(pub Vec<std::thread::ScopedJoinHandle<'s, ()>>);
-
-impl Drop for Helpers<'_> {
-    fn drop(&mut self) {
-        let ended = Vec::from_iter(self.0.drain(..).map(|it| it.join()));
-        if let Some(Err(panic)) = ended.into_iter().find(Result::is_err)
-            && !std::thread::panicking()
+    // `Prim.Axiom` (AXIOM_SRC): elaborated into the same tables under its own kernel prefix, with
+    // the prelude's names in scope as in any file; its declarations are importable by spelling
+    // from the module of that name and are NOT open. A failure is the elaborator's bug as above.
+    // (`Prim.Axiom.x` reads through the qualifier `Prim` — a member of a record or sort `Axiom` —
+    // while the module is not imported, and through the module once it is: were the prelude ever
+    // to export a record or data type `Axiom`, one spelling would change meaning with an import
+    // line — the library rule that refuses such pairs does not run between the built-ins)
+    #[expect(
+        clippy::disallowed_fields,
+        reason = "the prelude's own table, in the making"
+    )]
+    let no_axiom = exports.names.iter().all(|i| i.spelling != "Axiom");
+    debug_assert!(no_axiom);
+    let exports = std::sync::Arc::new(exports);
+    let axiom_exports = builtin_module(
+        scope,
+        &mut admit,
+        &exports,
+        ("", AXIOM_SRC),
+        AXIOM_FILE,
+        AXIOM_PREFIX,
+        AXIOM_MODULE_NAME,
+        &[],
+        limits.stack,
+        (editor, None),
+    )
+    .map_err(|m| internal(format!("`{AXIOM_MODULE_NAME}`: {m}")))?
+    .outside();
+    // the native extensions' modules: an enabled one's is elaborated like `Prim.Axiom`, then its children are, and what
+    // it declared is then bound to the extension
+    let mut native_exports = vec![
+        (DERIVE_MODULE_NAME.to_string(), Ok(derive_exports)),
+        (COF_MODULE_NAME.to_string(), Ok(cof_exports.into())),
+    ];
+    for name in natives.registry().names() {
+        let (ix, ext) = natives.registry().get(name).expect("a registered name");
+        let Some(module) = ext.module() else {
+            match ext.children().first() {
+                Some(child) => {
+                    let why = "the extension lists it as a child module, and ships no module";
+                    return Err(internal(format!("`{}`: {why}", child.name)));
+                }
+                None => continue,
+            }
+        };
+        if !(module.name.starts_with(NATIVE_MODULE_PREFIX) && is_handed_to_every_file(module.name))
         {
-            std::panic::resume_unwind(panic);
+            return Err(PreludeError::Bug(ElabError::of(
+                Span { start: 0, end: 0 },
+                crate::matter::internal::Finding::ModuleOfANativeExtensionIsMisnamed {
+                    extension: found::as_it_calls_itself(name),
+                    module: found::module(module.name),
+                },
+            )));
         }
+        if !natives.contains_ix(ix) {
+            let why = not_enabled((name, ext.requires()), project_file);
+            native_exports.push((module.name.to_string(), Err(WhyNot::whole(why))));
+            continue;
+        }
+        let mut check = |k, module: antt_terms::native::NativeModule, earlier: &[_]| {
+            let (file, prefix) = (native_file(ix, k), format!("{}.", module.name));
+            let core = (ext.children().iter()).find(|it| core_text_of(it) == Some(module.name));
+            builtin_module(
+                scope,
+                &mut admit,
+                &exports,
+                (core.map_or("", |it| it.source), module.source),
+                file,
+                &prefix,
+                module.name,
+                earlier,
+                limits.stack,
+                (editor, kept.as_deref_mut()),
+            )
+        };
+        let of = |module: &'static str| move |m| internal(format!("`{module}`: {m}"));
+        let mut whole = check(0, module, &native_exports).map_err(of(module.name))?;
+        // (A child sees all of the module, and so may unfold the operations: it is checked before they are bound, as the module is.)
+        let children =
+            || (ext.children().iter().enumerate()).filter(|it| core_text_of(it.1).is_none());
+        let mut cores: Vec<_> = ext.children().iter().filter_map(core_text_of).collect();
+        cores.retain(|of| children().all(|(_, child)| child.name != *of));
+        if let Some(orphan) = cores.first() {
+            return Err(of(orphan)("it has a core text, and is no child".into()));
+        }
+        for (k, child) in children() {
+            let spelling = child_spelled(&whole, child.name).map_err(of(child.name))?;
+            let parent = (
+                module.name.to_string(),
+                Ok(std::sync::Arc::new(whole.clone())),
+            );
+            let earlier = [&native_exports[..], &[parent]].concat();
+            let table = check(k + 1, *child, &earlier).map_err(of(child.name))?;
+            whole.has_the_child(spelling, table.outside());
+        }
+        bind_native(&mut admit.globals, ix, ext).map_err(of(module.name))?;
+        let found = whole.outside();
+        (admit.table.native_children).extend(children().map(|(_, child)| child.name));
+        let walks = native_walk::may_get_stuck(&admit.globals, ext);
+        let stuck = walks.into_iter().flat_map(|walk| walk.warnings);
+        let opened = native_walk::opened_outside(&admit.globals, &admit.table, &found, ext);
+        admit.table.warn_of_an_extension(stuck.chain(opened));
+        native_exports.push((module.name.to_string(), Ok(std::sync::Arc::new(found))));
     }
-}
-
-/// `work` of each of `all`, in their order, on this thread and on some of `helpers` more, which have ended when it returns. (At most 8 threads, with 8 things each at least: the work is short.)
-pub(super) fn side_by_side<A: Send, B: Send>(
-    helpers: usize,
-    all: Vec<A>,
-    work: impl Fn(A) -> B + Sync,
-) -> Vec<B> {
-    let each = all.len().div_ceil(helpers.min(7) + 1).max(8);
-    let mut all = all.into_iter().peekable();
-    let mut shares = Vec::new();
-    while all.peek().is_some() {
-        shares.push(std::sync::Mutex::new(Vec::from_iter(
-            all.by_ref().take(each),
+    // (The built-ins have no report that could hand a list out, so what was caught there is said aloud.
+    // All of them are admitted, or this would have ended above)
+    if let Some(c) = admit.caught.borrow().first() {
+        return Err(internal(format!(
+            "while `{}` was elaborated an internal check failed, though in the end it was admitted: {}",
+            crate::names::shown(&c.declaration),
+            c.what
         )));
     }
-    let work = |share: &std::sync::Mutex<Vec<A>>| -> Vec<B> {
-        let share = std::mem::take(&mut *share.lock().expect("held only here"));
-        share.into_iter().map(&work).collect()
-    };
-    std::thread::scope(|s| {
-        let thread = || std::thread::Builder::new().stack_size(antt_terms::STACK_BYTES);
-        let begun: Vec<_> = (shares.iter().enumerate())
-            .map(|(n, share)| (n > 0).then(|| thread().spawn_scoped(s, || work(share)).ok()))
-            .collect();
-        // (the first share is this thread's, and so is one for which no thread can be had)
-        (shares.iter().zip(begun))
-            .flat_map(|(share, begun)| match begun.flatten() {
-                Some(thread) => (thread.join()).unwrap_or_else(|it| std::panic::resume_unwind(it)),
-                None => work(share),
-            })
-            .collect()
+    // from here on every task is the user's
+    admit.globals.set_limits(limits);
+    Ok(Prelude {
+        globals: admit.globals,
+        table: admit.table,
+        prim,
+        exports,
+        axiom_exports: std::sync::Arc::new(axiom_exports),
+        native_exports,
+        signatures: admit.signatures,
     })
+}
+
+/// Why an import of the module of extension `name` is refused where the extension is not enabled, and the two ways to
+/// enable it together with those that it `requires`. `project_file`: the checked project's, where the session is over a project.
+fn not_enabled(
+    (name, requires): (&str, &[&str]),
+    project_file: Option<&std::path::Path>,
+) -> String {
+    let all = [requires, &[name]].concat();
+    let key = crate::project::NATIVE_EXTENSIONS;
+    let key = format!("\"{key}\": [\"{}\"]", all.join("\", \""));
+    // The flag is said to be `antt`'s because not every reader of these words has it: `antt lsp` takes no flag, and
+    // neither need another program that opens a session.
+    let flag = format!(
+        "pass `--allow-native-ext {}` to an `antt` command",
+        all.join(",")
+    );
+    let remedies = match project_file {
+        Some(file) => format!(
+            "add {key} at the top level of {}, or {flag}",
+            file.display()
+        ),
+        None => format!(
+            "{flag}, or check this file inside a project whose {} has {key} at its top level",
+            crate::project::PROJECT_FILE
+        ),
+    };
+    format!(
+        "it belongs to the native extension `{name}`, which this run has not enabled; to enable it, {remedies}"
+    )
+}
+
+/// The last segment of `child`, if that can be the whole name of a further child of the native extension's module whose table is `parent`. It may be spelled like a
+/// definition of the module's, and not like what has members: the kernel's names for those begin as the names of the child's items would.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the build's own table, in the making"
+)]
+fn child_spelled<'c>(
+    parent: &crate::scope::ModuleExports,
+    child: &'c str,
+) -> Result<Unmarked<'c>, String> {
+    let last = (child.strip_prefix(&parent.module)).and_then(|rest| rest.strip_prefix('.'));
+    let Some(last) = last.filter(|last| crate::project::check_module_segment(last).is_ok()) else {
+        return Err(format!(
+            "a child module's name must be `{}.<name>`, with no further dot",
+            parent.module
+        ));
+    };
+    let plain = Unmarked::of(last);
+    if parent.module_named(&plain).is_some() {
+        return Err(format!("`{}` has a module so named already", parent.module));
+    }
+    match parent.named(last).iter().any(|i| parent.is_namespace(i)) {
+        true => Err(format!(
+            "`{}` has a record or a data type so named",
+            parent.module
+        )),
+        false => Ok(plain),
+    }
+}
+
+/// Bind extension `ix`'s literals and operations to what its module, just admitted, declared under
+/// the names the extension gives. An error is the extension's and its module's disagreement.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the build's own: a native extension's built-in text, elaborated before any module with the recorder off; a checked file states the build and the extensions"
+)]
+fn bind_native(
+    globals: &mut Globals,
+    ix: antt_terms::native::ExtIx,
+    ext: antt_terms::native::ExtensionRef,
+) -> Result<(), String> {
+    let Some(scalar) = ext.scalar() else {
+        return Ok(());
+    };
+    let Some(antt_terms::globals::DataName::Sort(sort)) = globals.lookup_data(scalar.sort()) else {
+        return Err(format!(
+            "it declares no data type `{}`",
+            crate::names::shown(&scalar.sort())
+        ));
+    };
+    globals
+        .bind_native_literals(ix, sort)
+        .map_err(|e| Refusal::of_words(e).message)?;
+    for (k, op) in scalar.ops().iter().enumerate() {
+        let def = globals.lookup(op).ok_or_else(|| {
+            format!(
+                "it declares no definition `{op}`",
+                op = crate::names::shown(&op)
+            )
+        })?;
+        globals
+            .bind_native_op(ix, k, def)
+            .map_err(|e| Refusal::of_words(e).message)?;
+    }
+    Ok(())
+}
+
+/// Elaborate one built-in module's source (`Prim.Axiom`'s) after the prelude, into the prelude's
+/// tables: kernel names under `prefix`, sites in `file` (no file on disk), the prelude's names in
+/// scope unqualified and as `Prim.…`; its `use` lines may name the modules of `earlier` (a native
+/// extension's module: those of the extensions before it); its whole table under `module`. Under `editor` its
+/// signatures as written are added to `admit.signatures`. Any error is returned as text (the
+/// caller reports it as the elaborator's own bug: the text is fixed). What `core` declares ([`core_rows`]) comes first, and is the module's too.
+/// If `kept` has the module, it is loaded instead.
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "the build's own: fixed text, read before any module with the recorder off"
+)]
+fn builtin_module(
+    scope: &mut GlobalTable,
+    admit: &mut Elaborating,
+    prim: &std::sync::Arc<crate::scope::ModuleExports>,
+    (core, src): (&str, &'static str),
+    file: FileId,
+    prefix: &str,
+    module: &str,
+    earlier: &[NativeModuleEntry],
+    stack: antt_terms::StackBudget,
+    (editor, mut kept): (bool, Option<&mut BuiltIn>),
+) -> Result<crate::scope::ModuleExports, String> {
+    let table_of = |name: &str| {
+        let tables = || earlier.iter().filter_map(|it| it.1.as_ref().ok());
+        let children = tables().flat_map(|it| it.modules.iter().map(|row| &row.table));
+        let table = (tables().chain(children).chain([prim])).find(|it| it.module == name)?;
+        Some(std::sync::Arc::new(table.outside()))
+    };
+    let tables = (&mut admit.globals, &mut admit.table, &mut *scope);
+    let loaded = |it: &mut &mut BuiltIn| it.load((module, [core, src], file), tables, &table_of);
+    if let Some(loaded) = kept.as_mut().and_then(loaded) {
+        return loaded;
+    }
+    let g = &admit.globals;
+    let first = [g.defs().len(), g.datas().len(), g.records().len()].map(|n| n as u32);
+    let first_row = admit.table.mark();
+    let toks = token::lex(src)
+        .and_then(|raw| layout::layout(src, raw))
+        .map_err(|e| ElabError::from(e).message.finding())?;
+    let cst = parse::parse(src, &toks, stack).map_err(|e| ElabError::from(e).message.finding())?;
+    let saved = (
+        admit.file,
+        std::mem::replace(&mut admit.kernel_prefix, prefix.to_string()),
+    );
+    admit.file = file;
+    let first_decl = admit.decls.len();
+    admit.globals.set_home(prefix.len());
+    let given = core_rows(scope, admit, core, (src.len() as u32, prefix))?;
+    let mut available = crate::scope::LoadedModules::default();
+    available.extend(earlier.iter().cloned());
+    let mut scoper = Scoper::new(src, &toks, &cst, file, scope, stack)
+        .named(module)
+        .with_loaded(std::sync::Arc::new(available));
+    import_prelude(&mut scoper, prim);
+    for g in &given {
+        let open = matches!(admit.table.get(*g).kernel, KernelRef::Def(_));
+        scoper.declare_given(*g, open)?;
+    }
+    let filed = scoper.file(&cst.file, admit);
+    admit.nothing_kept();
+    admit.file = saved.0;
+    admit.kernel_prefix = saved.1;
+    if let Err(e) = filed {
+        return Err(ElabError::from(e).message.finding());
+    }
+    if let Some(e) = scoper.errors.first() {
+        return Err(e.message.finding());
+    }
+    let built_in = |d: &DeclReport| {
+        d.status == Status::Axiom && BUILT_IN_AXIOMS.contains(&&*format!("{prefix}{}", d.name))
+    };
+    if let Some(d) = admit.decls[first_decl..]
+        .iter()
+        .find(|d| d.status != Status::Admitted && !built_in(d))
+    {
+        let why = d
+            .errors
+            .first()
+            .map_or(String::new(), |e| e.message.finding());
+        return Err(format!("`{}`: {why}", crate::names::shown(&d.name)));
+    }
+    // (what only the editor reads: the module's signatures as written, like any file's)
+    if editor {
+        (admit.signatures).absorb(declared_signatures(src, &toks, &cst, file, false));
+        for g in given {
+            let declared = declared_as_admitted(&admit.globals, &admit.table, g, stack, None);
+            let site = admit.table.get(g).site;
+            declared.map(|(declared, _)| admit.signatures.insert(site, declared));
+        }
+    }
+    let exports = scoper.module_exports(module.to_string());
+    admit.table.table_made(&exports);
+    if let Some(kept) = kept {
+        let own = crate::artifact::Own::from_up(&admit.globals, first);
+        let made = (admit.table.entered_since(first_row), &own, &exports);
+        kept.keep(module, (&admit.globals, &admit.table, scope), made);
+    }
+    Ok(exports)
+}
+
+/// Derives what spec §6.7 gives the built-in data declaration `data`.
+fn derive(
+    scope: &mut GlobalTable,
+    admit: &mut Elaborating,
+    data: antt_terms::syntax::DataId,
+) -> Result<(), String> {
+    for d in admit.derived_by_the_core(data)? {
+        let derived_for = d.sort;
+        #[expect(
+            clippy::disallowed_fields,
+            reason = "the build's own: fixed text, read before any module with the recorder off; a checked file states the build"
+        )]
+        admit.table.derived.insert((data.0, d.sort.sort), d);
+        admit.table.tell_what_is_derived(scope, derived_for);
+    }
+    Ok(())
+}
+
+/// Has the kernel check the core text `core`, and enters a row for each data type, constructor and definition that it names directly under
+/// `prefix`, with explicit arguments alone. The sites are empty, and lie past `end`, the end of the module's text.
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "the build's own: fixed text, read before any module with the recorder off"
+)]
+fn core_rows(
+    scope: &mut GlobalTable,
+    admit: &mut Elaborating,
+    core: &str,
+    (end, prefix): (u32, &str),
+) -> Result<Vec<GlobalId>, String> {
+    use antt_terms::globals::DefBody;
+    use antt_terms::syntax::{ConRef, SortRef, Tm};
+    let mut session = antt_text::session::Session::on_globals(&mut admit.globals);
+    let read = session.load(core).map_err(|e| e.to_string())?;
+    let sigs = (read.datas.iter()).filter_map(|x| Some((*x, session.data_sig(*x)?.clone())));
+    admit.table.data_sigs.extend(sigs);
+    let globals = &admit.globals;
+    let defs = || read.admitted.iter().filter_map(|d| globals.def(*d));
+    let datas = || read.datas.iter().filter_map(|data| globals.data(*data));
+    if !read.records.is_empty()
+        || defs().any(|it| it.level_params > 0 || matches!(it.body, DefBody::Assumed))
+        || datas().any(|it| it.level_params > 0)
+        || !(defs().map(|it| &it.name))
+            .chain(datas().flat_map(|it| &it.sorts).map(|it| &it.name))
+            .chain(datas().flat_map(|it| &it.cons).map(|it| &it.name))
+            .all(|it| it.starts_with(prefix))
+    {
+        return Err(
+            "its core text has an axiom, a record, a level parameter or a name of another module"
+                .into(),
+        );
+    }
+    let binders = |ty| {
+        let under = |ty: &_| match globals.terms().get(*ty) {
+            Tm::Pi(_, _, rest) => Some(rest),
+            _ => None,
+        };
+        std::iter::successors(under(&ty), under).count()
+    };
+    let (mut rows, file) = (Vec::new(), admit.file);
+    let mut enter = |whole: &str, row, arguments| {
+        let name = whole.strip_prefix(prefix)?;
+        let at = end + 1 + rows.len() as u32;
+        let span = Span { start: at, end: at };
+        let row = Global::bare(name, row, Site { file, span }, arguments);
+        (!name.contains(['.', '@'])).then(|| rows.push(admit.table.enter_row(scope, row)))?;
+        rows.last().copied()
+    };
+    for decl in datas() {
+        let data = decl.id;
+        let sorts: Vec<_> = (decl.sorts.iter().zip(0..))
+            .map(|(it, sort)| {
+                let row = (GlobalKind::Sort, KernelRef::Sort(SortRef { data, sort }));
+                enter(&it.name, row, binders(it.formation_ty))
+            })
+            .collect();
+        for (it, con) in decl.cons.iter().zip(0..) {
+            if let Some(sort) = sorts[it.sort as usize] {
+                let row = (
+                    GlobalKind::Con { sort },
+                    KernelRef::Con(ConRef { data, con }),
+                );
+                enter(&it.name, row, it.kinds.len());
+            }
+        }
+    }
+    for (def, d) in defs().zip(read.admitted.iter().copied()) {
+        let (kernel, ty) = match (&def.body, globals.terms().get(def.ty)) {
+            (DefBody::Sealed, Tm::SubTy(ty, ..)) => (KernelRef::Sealed(d), ty),
+            _ => (KernelRef::Def(d), def.ty),
+        };
+        enter(&def.name, (GlobalKind::Def, kernel), binders(ty));
+    }
+    if admit.prim.is_some() {
+        (read.datas.iter()).try_for_each(|data| derive(scope, admit, *data))?;
+    }
+    Ok(rows)
 }

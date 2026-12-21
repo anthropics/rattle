@@ -1,28 +1,20 @@
--- expect: reject [BoundaryMismatch] sameFst
+-- expect: reject [NotYetSupported] odd
 -- flags: --allow-holes
+-- code: match-mutual-function-has-no-argument-to-recurse-on odd
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Whole-declaration opacity, the case a user of the flag must know
--- (docs/elaborator/s5 §5.7 "As built"):
--- `pt`'s body is a record literal with a hole in ONE field, but it is the whole declaration that is
--- admitted without a body — so `pt.fst` does not compute to `zero` either, and `sameFst`, which
--- needs that, is rejected. `usesPt`, which only mentions `pt`, is admitted.
-pub data ℕ : Type 0 where
+-- However the hole is split, `even n` is a call on no part of a pattern (matches §16.6 (d)).
+data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+both : ℕ → ℕ → ℕ
+both a b = a
 
-pub record Pt : Type 0 where
-  pub fst : ℕ
-  pub snd : ℕ
+mutual
+  even : ℕ → ℕ
+  even zero = zero
+  even (suc n) = odd n
 
-abbrev pt : Pt
-pt = record { fst = zero; snd = ? }
-
-abbrev usesPt : ℕ
-usesPt = suc pt.fst
-
-abbrev sameFst : Path ℕ pt.fst zero
-sameFst i = zero
+  odd : ℕ → ℕ
+  odd n = both (even n) ?

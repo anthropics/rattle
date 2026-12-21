@@ -1,218 +1,133 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The two impls of `Label`, and the witnesses that `round` passes.
-mod Labels {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Bounds {𝓁} use Found, impl_method, satisfying, the_method
-from RattleContracts.Crate {𝓁} use Implements, Sees, declares, known_from, ◌and◌
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_method, leaving
-from RattleContracts.Witness {𝓁} use clone_contract, clones, partial_covers
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use
-    Box, box_clone_declared, box_exports, box_get_declared, box_new_declared, plain_heap,
-    plainly_boxes, plainly_supports
+-- What `parse` and `round` leave, by cases on the result, and that `xor` is a `Step`.
+mod Results {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use ◌or◌
+from RattleAssertions.Quantifiers use exists, given
+from RattleContracts.Forms.Instead {0, 𝓁} use Instead, by_framing, by_ghost_steps
+from RattleContractsTests.Queue.Answer use HasNoDot, Round, TreeOf, answer, question, then_tree
 from RattleContractsTests.Queue.AppInterface {𝓁} use
-    AppMethods, Label, app_exports, box_from_declared, box_to_declared, byte_from_declared,
-    byte_to_declared, from_byte_contract, is_label, label_witnesses, to_byte_contract
-from RattleContractsTests.Queue.CoreInterface {𝓁} use a_byte, safety
-from RattleContractsTests.Queue.Mir.App use box_from_byte, box_to_byte, byte_from_byte, byte_to_byte
-from RattleContractsTests.Queue.Mir.Ids use
-    clone_for_box_id, clone_for_u8_id, drop_for_box_id, drop_for_u8_id, label_for_box_id,
-    label_for_u8_id, label_trait
-from RattleContractsTests.Queue.Proofs.Common {𝓁} use box_drops, byte_with_model, glue_of, safe
-from RattleContractsTests.Queue.TreesInterface {𝓁} use Labels, label_arguments, label_bounds
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use
-    Byte, byte_clone_declared, glue_exports, scalar_drop_declared
-from RattleLanguage.Syntax use u8
-from RattleLanguage.Types use no_args, to_args, witness_of
-from RattleLanguage.Value use Callee
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use fpoints
-from RattleOwnership.Model use number
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+    CutShort, Label, fafter_parse, ffinished, fmaybe_tree, fon_course, labeled, round_header,
+    xor_header, xor_models
+from RattleContractsTests.Queue.CoreInterface {𝓁} use absent, present, safety
+from RattleContractsTests.Queue.TreesInterface {𝓁} use Tree, step_contract, tree_model
+from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Value, unit
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Observations.Tracking {𝓁} use tracks
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Values use int_type, pointer_of
-from RattleSep.Statements.Accesses {𝓁} use loading
-from RattleSep.Statements.Known use Known
-from RattleSep.Statements.Scalars use as_raw, typed_raw
-from RattleSep.Statements.Steps {𝓁} use returning, rewriting, typing
-from RattleSpecs.Bounds {𝓁} use AllSatisfied, provided
+from RattleOwnership.Values use unit_type
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, itself
+from RattleSpecs.Forms.Header {0, 𝓁} use contract_at
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, comm, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Measure use Cost
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in
-from RattleTypes.Builtin.Shared {𝓁} use look_scalar, read_close, read_open
-from RattleTypes.Lifetime use meet_left
-from std.List use [], ◌∷◌
-from std.Logic use inr
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use by, entailed, exact, from, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepWeaken {𝓁} use claims_as_much
+from RattleSpecs.Weakening {𝓁} use IsSound, Weakening
+from RattleTriples.Fold use partial_fold
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Option use none, some
 from std.Path use refl, ◌≡◌
 
-abbrev pub plain_labels : Label
-plain_labels = record {
-  type = Byte;
-  glue = witness_of drop_for_u8_id no_args;
-  witness = witness_of label_for_u8_id no_args;
-  outlived = [];
-  of_byte = number;
+abbrev pub xor_as_step : ⦃D : Declarations⦄ → Weakening
+xor_as_step = record {
+  Case = Unit {𝓁 + 1};
+  Index = λ _. Unit {0};
+  stronger = λ _ _. row_of (contract_at xor_header 0);
+  weaker = λ _. row_of (step_contract Byte xor_models safety);
 }
 
-abbrev pub boxed_labels : Label
-boxed_labels = record {
-  type = Box Byte;
-  glue = glue_of drop_for_box_id Byte plain_labels.glue;
-  witness = witness_of label_for_box_id (to_args (label_witnesses plain_labels));
-  outlived = [];
-  of_byte = number;
-}
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub xor_is_a_step : IsSound xor_as_step
+  xor_is_a_step = record {
+    implies = λ _.
+        let step = step_contract Byte xor_models safety in
+        by_ghost_steps (Unit {0}) (λ _. contract_at xor_header 0) step
+          λ g τ t live suits.
+            let call : Instead (contract_at xor_header 0) step g t = record {
+              picked = (g, tt);
+              token = τ;
+              same_call = refl;
+              lasts = live;
+              suits = suits;
+              claims_less = claims_as_much partial_fold;
+            } in
+            entailed (
+              choosing _ tt (
+                by_framing call emp (alone ⨾ alone) λ v.
+                  first _
+                  ⨾ for_each λ o.
+                    comm _ _
+                    ⨾ for_each_beside _ _ λ e.
+                      second _
+                      ⨾ along (λ (x : Model × Model). tracks g.name x.0 ∗ own Byte x.1 v) e));
+  }
 
-abbrev pub plain_clones : Labels
-plain_clones = record {
-  type = Byte;
-  glue = plain_labels.glue;
-  clone = witness_of clone_for_u8_id no_args;
-  outlived = [];
-}
+  mod _ (L : Label) (consumed produced : List ℕ) (v : Value) where
+    abbrev pub parsed : Assertion
+    parsed =
+        let c = concrete_of (Tree L.type) in
+        (exists λ (z : (text : List ℕ) × (absent c ≡ v) × CutShort consumed text).
+          mean (fon_course z.0 produced true))
+        or exists λ (z : (tree : TreeOf ℕ) × (w : Value) × (present c w ≡ v) × HasNoDot tree).
+          own (Tree L.type) (tree_model (labeled L.of_byte z.0)) z.1
+          ∗ mean (fon_course (then_tree consumed z.0) produced false)
 
-abbrev pub boxed_clones : Labels
-boxed_clones = record {
-  type = Box Byte;
-  glue = boxed_labels.glue;
-  clone = witness_of clone_for_box_id (to_args (label_arguments plain_clones));
-  outlived = [];
-}
+    abbrev pub parse_leaves : Assertion
+    parse_leaves =
+        exists
+          λ o. mean (fmaybe_tree L.type v o) ∗ mean (fafter_parse L.of_byte consumed produced o)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (options : Sees glue_exports)
-    {box_cost : Cost} (boxes : Sees (box_exports plain_heap box_cost))
-    (app : Sees app_exports) where
-  abbrev K : Known
-  K = known_from app and known_from options and known_from boxes
+    pub parsed_in : parsed ⊢ parse_leaves
+    parsed_in =
+        either
+          (for_each λ z. choosing _ none (add_emp ⨾ mono (give z.1) (choosing _ (z.0, z.2) itself)))
+          (for_each λ z.
+            choosing _ (some (tree_model (labeled L.of_byte z.0)))
+              (mono (choosing _ (z.1, z.2) itself) (choosing _ (z.0, refl, z.3) itself)))
 
-  pub byte_from_meets : Implements byte_from_byte [] (row_of (from_byte_contract Byte [] number))
-  byte_from_meets =
-      implementing byte_from_byte [] (from_byte_contract Byte [] number) K refl refl
-        λ n τ t _ _. do returning refl; leaving [] refl (scalar_in _ (a_byte n))
+    pub parsed_out : parse_leaves ⊢ parsed
+    parsed_out = for_each (elim [
+      | none ↦
+          for_each_beside _ _
+            λ e. second _ ⨾ for_each λ z. choosing _ (z.0, e, z.1) itself ⨾ on_left _
+      | some m ↦ by do
+        from [ "tree", "streams" ]
+        w ← obtain "tree" itself
+        z ← obtain "streams" itself
+        exact [ "tree", "streams" ] (
+            choosing _ (z.0, w.0, w.1, z.2) (mono (along (λ n. own (Tree L.type) n w.0) z.1) itself)
+            ⨾ on_right _)
+    ])
 
-  pub byte_to_meets : Implements byte_to_byte [] (row_of (to_byte_contract Byte [] number))
-  byte_to_meets =
-      implementing byte_to_byte [] (to_byte_contract Byte [] number) K refl refl λ g τ t live _. do
-        let lasts = ⊑_trans live (meet_left g.1 [])
-        have [ "pre" ] [ "label" ] (first _)
-        update [ "label", "alive" ] [ "label", "alive" ] (look_scalar _ _ _ _ lasts)
-        found ← obtain "label" itself
-        update [ "label", "alive" ] [ "label" ] (read_open _ _ _ _ _ lasts)
-        r ← obtain "label" itself
-        have [ "label" ] [ "opened", "label" ] itself
-        loading _ _ "label" refl itself
-        typed ← typing 1 refl
-        update [ "opened", "label" ] [ "alive" ]
-            (read_close _ _ τ (fpoints (int_type u8) r g.2 found.0))
-        returning refl
-        leaving [] refl (give (byte_with_model g.0 typed found.1))
+  mod _ (rounds : List Round) (v : Value) where
+    abbrev pub played : Assertion
+    played =
+        given (absent unit_type ≡ v) (mean ffinished)
+        or exists λ (z : Round × (present unit_type unit ≡ v)).
+          mean (fon_course (question (z.0 ∷ rounds)) (answer (z.0 ∷ rounds)) false)
 
-  pub from_bytes : (L : Label)
-      → AllSatisfied (is_label L)
-      → Found
-          (RattleDenotation.Expressions.method_of S.declarations L.witness label_trait 0 [])
-          (row_of (from_byte_contract L.type L.outlived L.of_byte))
-  from_bytes L bounds =
-      the_method L.witness label_trait 0 (from_byte_contract L.type L.outlived L.of_byte) bounds.1.0
+    pub played_in : played ⊢ mean ((contract_at round_header 0).post (tt, rounds) v)
+    played_in =
+        either (for_each λ e. choosing _ false (add_emp ⨾ mono (give e) itself))
+          (for_each λ z. choosing _ true (add_emp ⨾ mono (give z.1) (choosing _ z.0 itself)))
 
-  pub to_bytes : (L : Label)
-      → AllSatisfied (is_label L)
-      → Found
-          (RattleDenotation.Expressions.method_of S.declarations L.witness label_trait 1 [])
-          (row_of (to_byte_contract L.type L.outlived L.of_byte))
-  to_bytes L bounds =
-      the_method L.witness label_trait 1 (to_byte_contract L.type L.outlived L.of_byte) bounds.1.1.0
-
-  pub box_from_meets : (L : Label)
-      → AllSatisfied (is_label L)
-      → Implements box_from_byte
-          (label_witnesses L)
-          (row_of (from_byte_contract (Box L.type) L.outlived L.of_byte))
-  box_from_meets L bounds =
-      implementing box_from_byte (label_witnesses L)
-        (from_byte_contract (Box L.type) L.outlived L.of_byte) K refl refl
-        λ n τ t live suits. do
-          let instance clear : t.owes ≡ [] = suits.0
-          label ← invoking_method _ _ (from_bytes L bounds) n [] "label" refl live suits safe itself
-          _ ←
-              invoking _ _ (declares boxes (box_new_declared L.type L.glue safety plainly_boxes))
-                (L.of_byte n, label) [ "label" ] "box" refl ⊑_static suits safe itself
-          returning refl
-          leaving [ "box" ] refl itself
-
-  pub box_to_meets : (L : Label)
-      → AllSatisfied (is_label L)
-      → Implements box_to_byte
-          (label_witnesses L)
-          (row_of (to_byte_contract (Box L.type) L.outlived L.of_byte))
-  box_to_meets L bounds =
-      implementing box_to_byte (label_witnesses L)
-        (to_byte_contract (Box L.type) L.outlived L.of_byte) K refl refl
-        λ g τ t live suits. do
-          let instance clear : t.owes ≡ [] = suits.0
-          label ←
-              invoking _ _
-                (declares boxes (box_get_declared L.type L.glue g.1 safety plainly_boxes))
-                (L.of_byte g.0, g.2) [ "pre" ] "label" refl
-                (⊑_trans live (meet_left g.1 L.outlived)) suits safe (first _)
-          typed ← typing 1 refl
-          rewriting 1 refl (typed_raw (as_raw typed)).0
-          _ ←
-              invoking_method _ _ (to_bytes L bounds) (g.0, g.1, pointer_of label) [ "label" ]
-                "byte" refl live suits safe alone
-          returning refl
-          leaving [ "byte" ] refl itself
-
-  pub plain_is_label : AllSatisfied (is_label plain_labels)
-  plain_is_label =
-      (impl_method plain_labels.glue 0 0 K
-          (declares options (scalar_drop_declared (RattleLanguage.Syntax.Ty.int u8) [] λ _. safety))
-          refl,
-        (impl_method plain_labels.witness label_trait 0 K (declares app (inr byte_from_declared))
-          refl,
-        (impl_method plain_labels.witness label_trait 1 K (declares app (inr byte_to_declared))
-          refl,
-        tt)))
-
-  pub for_label : {f : Callee} (L : Label) (c : Contract)
-      → AllSatisfied (is_label L)
-      → AppMethods f (provided (is_label L) (row_of c))
-      → Declared f (row_of c)
-  for_label L c bounds declared =
-      satisfying (is_label L) (row_of c) (declares app (inr declared)) bounds
-
-  pub boxed_is_label : AllSatisfied (is_label boxed_labels)
-  boxed_is_label = (box_drops boxes Byte plain_labels.glue [] plain_is_label.0,
-      (impl_method boxed_labels.witness label_trait 0 K
-        (for_label plain_labels (from_byte_contract (Box Byte) [] number) plain_is_label
-          (box_from_declared plain_labels))
-        refl,
-      (impl_method boxed_labels.witness label_trait 1 K
-        (for_label plain_labels (to_byte_contract (Box Byte) [] number) plain_is_label
-          (box_to_declared plain_labels))
-        refl,
-      tt)))
-
-  pub plain_is_clone : AllSatisfied (label_bounds plain_clones)
-  plain_is_clone = (plain_is_label.0,
-      (impl_method plain_clones.clone 1 0 K (declares options (byte_clone_declared [] λ _. safety))
-        refl,
-      tt))
-
-  pub boxed_is_clone : AllSatisfied (label_bounds boxed_clones)
-  boxed_is_clone =
-      let declared = declares boxes (
-        box_clone_declared Byte plain_clones.glue plain_clones.clone [] (λ _. safety) (λ _. safety)
-          λ _. (plainly_supports, partial_covers)) in
-      let cloned =
-        satisfying [ clones plain_clones.clone Byte [] λ _. safety ]
-          (row_of (clone_contract (Box Byte) [] λ _. safety)) declared plain_is_clone.1 in
-      (boxed_is_label.0, (impl_method boxed_clones.clone 1 0 K cloned refl, tt))
+    pub played_out : mean ((contract_at round_header 0).post (tt, rounds) v) ⊢ played
+    played_out = for_each (elim [
+      | false ↦ for_each_beside _ _ λ e. second _ ⨾ give e ⨾ on_left _
+      | true ↦
+          for_each_beside _ _
+            λ e. second _ ⨾ for_each λ last. choosing _ (last, e) itself ⨾ on_right _
+    ])

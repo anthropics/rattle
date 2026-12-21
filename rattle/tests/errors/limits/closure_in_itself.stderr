@@ -1,13 +1,16 @@
-error: a closure captures this, whose type contains that closure
- --> closure_in_itself.rt:5:13
-  |
-5 |     let mut slot = None;
-  |             ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a closure captures this, whose type contains that closure
-  --> closure_in_itself.rt:13:9
-   |
-13 |     let second = move || {
-   |         ^^^^^^
+// In the crate `app`, the unknown member would have the id of the hidden method.
+trait Tr {}
 
-found 2 errors
+mod hidden {
+    mod inner {
+        pub trait Secret { fn Saklijnimpgfipmgn(&self) {} }
+        impl<T> Secret for T {}
+    }
+}
+
+fn by_call<T: Tr>(t: &T) { t.Seebhcikjkmmjegne() }
+
+fn by_path<T: Tr>(t: &T) { Tr::Seebhcikjkmmjegne(t) }

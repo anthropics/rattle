@@ -1,199 +1,250 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Opens`.
+-- What the library has under `Oplax`.
 
-pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.Opens use
-    IsDominant-hom_of_le, IsDominant-ι
-pub from mathlib.CategoryTheory.Sites.Spaces.Opens use
-    CoversTop-iff, mem-grothendieck_topology, pretopology-to_grothendieck,
-    to_pretopology-grothendieck_topology
-unfoldable pub from mathlib.CategoryTheory.Sites.Spaces.Opens use grothendieck_topology, pretopology
-pub from mathlib.Geometry.Manifold.HasGroupoid.Opens use
-    chart_at-Subtype-val_symm_EventuallyEq, chart_at-eq, chart_at-inclusion_symm_EventuallyEq,
-    chart_eq, chart_eq', charted_space, has_groupoid
-pub from mathlib.Geometry.Manifold.IsManifold.Basic.Opens use is_manifold_subtype_mem
-pub from mathlib.Topology.Category.TopCat.Opens.Opens use
-    Set-range-inclusion', adjunction-counit-app_self, adjunction-counit-map-functor, apply_def,
-    apply_mk, coe-id, coe-inclusion', comp_apply, functor-map-eq-inf, functor-obj-map-obj, id_apply,
-    inclusion', inclusion'-hom_apply, inclusion'-map-eq-top, inclusion'-top-functor,
-    inf_le_left_apply, inf_le_left_apply_mk, is_open_embedding, is_open_embedding-obj-top,
-    le_supr_apply_mk, map, map-coe, map-comp-eq, map-comp-map, map-comp-obj, map-comp-obj',
-    map-comp-obj-unop, map-eq, map-functor-eq, map-functor-eq', map-hom_of_le, map-i_sup, map-id-eq,
-    map-id-obj, map-id-obj', map-id-obj-unop, map-obj, map-top, map_comp-hom-app, map_comp-inv-app,
-    map_def, map_id-hom-app, map_id-inv-app, map_iso-hom-app, map_iso-inv-app, map_iso_refl,
-    map_map_iso-counit_iso, map_map_iso-functor, map_map_iso-inverse, map_map_iso-unit_iso, mem-map,
-    op-map-comp-obj, op-map-id-obj, opens_hom-fun_like, preserves_colimit_carrier_map,
-    preserves_colimits_carrier_map, preserves_colimits_of_shape_carrier_map,
-    preserves_colimits_of_size_carrier_map, preserves_finite_limits_carrier_map,
-    preserves_limit_carrier_map, preserves_limits_of_shape_carrier_map,
-    preserves_limits_of_shape_functor, to_top_cat, to_top_cat-map, val_apply
-unfoldable pub from mathlib.Topology.Category.TopCat.Opens.Opens use
-    bot_le, inclusion_top_iso, inf_le_left, inf_le_right, le_map_top, le_supr, le_top, map_comp,
-    map_id, map_iso, map_map_iso
-unfoldable pub from mathlib.Topology.MetricSpace.Polish.Opens use CompleteCopy
-pub from mathlib.Topology.OpenPartialHomeomorph.Basic.Opens use
-    open_partial_homeomorph_subtype_coe-coe, open_partial_homeomorph_subtype_coe-source,
-    open_partial_homeomorph_subtype_coe-target
-unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.Opens use
-    open_partial_homeomorph_subtype_coe
-pub from mathlib.Topology.Sets.BaseChangeNhds.Opens use
-    base_change_compacts_inside-comp, base_change_compacts_inside_mono, base_change_open_nhds-id
-unfoldable pub from mathlib.Topology.Sets.BaseChangeNhds.Opens use base_change_compacts_inside
-pub from mathlib.Topology.Sets.Closeds.Opens use
-    IsCoatom-iff, coe-compl, compl-Bijective, compl-compl, compl_order_iso_apply,
-    compl_order_iso_symm_apply
-unfoldable pub from mathlib.Topology.Sets.Closeds.Opens use compl, compl_order_iso
-unfoldable pub from mathlib.Topology.Sets.Compacts.Opens use
-    compacts_inside, open_nhds_of_compacts_inside
-pub from mathlib.Topology.Sets.Opens use Opens
-pub from mathlib.Topology.Sets.Opens.Opens use
-    IsBasis, IsCompactElement-iff, IsOpenEmbedding-of_le, Nonempty-coe, Nonempty-coe_sort,
-    can_lift_set_coe_is_open, carrier-eq-coe, coded, coe-Disjoint, coe-Finset-inf, coe-Finset-sup,
-    coe-bot, coe-comap, coe-compl-eq-interior-compl, coe-eq-empty, coe-eq-univ, coe-himp, coe-i_inf,
-    coe-i_sup, coe-inf, coe-interior, coe-mk, coe-s_sup, coe-sup, coe-top, coe_inj, comap-Injective,
-    comap-comap, comap-comp, comap-id, comap_mono, complete_lattice, eq-bot-or-top, ext, ext_iff,
-    finite, forall, frame, frame_hom-to_fun, gc, himp_def, i_sup-mk, i_sup_def, inclusion,
-    inhabited, interior-compl, is_open, is_open', is_open_embedding', is_simple_order, mem-bot,
-    mem-comap, mem-compl, mem-himp, mem-i_sup, mem-inf, mem-interior, mem-mk, mem-mkᵖ, mem-s_sup,
-    mem-s_supᵖ, mem-sup, mem-top, mk, mk-coe, mk-empty, mk-inf-mk, mk-univ, ne-bot_iff_Nonempty,
-    nontrivial, not-Nonempty_iff_eq-bot, not-Nonempty_iff_eq-botᵖ, partial_order,
-    second_countable_opens, set_like, unique
-unfoldable pub from mathlib.Topology.Sets.Opens.Opens use IsBasisᵖ, comap, frame_hom, gi, interior
-pub from mathlib.Topology.Sheaves.MayerVietoris.Opens use
-    coe-mayer_vietoris_square-X₁, coe-mayer_vietoris_square-X₄, mayer_vietoris_square'-to_square,
-    mayer_vietoris_square-X₂, mayer_vietoris_square-X₃
-unfoldable pub from mathlib.Topology.Sheaves.MayerVietoris.Opens use
-    mayer_vietoris_square, mayer_vietoris_square'
-unfoldable pub from mathlib.Topology.Sheaves.Module.Opens use
-    sheaf_of_modules_equiv_over, sheaf_of_modules_equiv_over_inverse_unit,
-    sheaf_of_modules_equiv_over_unit
-pub from mathlib.Topology.Sheaves.Over.Opens use
-    coe-over_equivalence-functor-obj, coe-over_equivalence-inverse-obj_left,
-    is_dense_subsite_over_equivalence, is_dense_subsite_over_subtype, is_dense_subsite_subtype_mem,
-    is_right_adjoint_sheaf_subtype, mem-over_equivalence-functor-obj, over_equivalence,
-    over_equivalence-counit_iso-hom-app, over_equivalence-counit_iso-inv-app,
-    over_equivalence-inverse-obj_right_as, over_equivalence-unit_iso-hom-app_left,
-    over_equivalence-unit_iso-inv-app_left, sheaf_equiv_over,
-    sheaf_equiv_over-counit_iso-hom-app-hom-app, sheaf_equiv_over-counit_iso-inv-app-hom-app,
-    sheaf_equiv_over-functor-map-hom-app, sheaf_equiv_over-functor-obj-obj-map,
-    sheaf_equiv_over-functor-obj-obj-obj, sheaf_equiv_over-inverse-map-hom-app,
-    sheaf_equiv_over-inverse-obj-obj-map, sheaf_equiv_over-inverse-obj-obj-obj,
-    sheaf_equiv_over-unit_iso-hom-app-hom-app, sheaf_equiv_over-unit_iso-inv-app-hom-app
-unfoldable pub from mathlib.Topology.Sheaves.Over.Opens use
-    over_pullback_sheaf_equiv_over, sheaf_restrict_sheaf_equiv_over
-pub from mathlib.Topology.Sheaves.Points.Opens use
-    IsConservativeFamilyOfPoints-points_grothendieck_topology,
-    has_enough_points_grothendieck_topology, is_thin_point_opens, point_grothendieck_topology,
-    small_point_opens, subsingleton_obj_opens_fiber
-unfoldable pub from mathlib.Topology.Sheaves.Points.Opens use
-    point_grothendieck_topology_hom_equiv, points_grothendieck_topology
-pub from mathlib.Topology.Sheaves.SheafCondition.Sites.Opens use
-    is_continuous_comp_grothendieck_topology, sheaf_restrict, sheaf_restrict-map-hom-app,
-    sheaf_restrict-obj-obj-map, sheaf_restrict-obj-obj-obj
-pub mod CompleteCopy where
-  pub from mathlib.Topology.MetricSpace.Polish.Opens.CompleteCopy use
-      complete_space, dist-eq, dist-val-le-dist, has_dist, metric_space, second_countable_topology,
-      t0_space, topological_space
-  unfoldable pub from mathlib.Topology.MetricSpace.Polish.Opens.CompleteCopy use coded, unwrap, wrap
-pub mod IsBasis where
-  pub from mathlib.Topology.Sets.OpenCover.Opens.IsBasis use IsOpenCover-mem-and-le, is_open_cover
-  pub from mathlib.Topology.Sets.Opens.Opens.IsBasis use
-      IsCompact-IsOpen_iff_eq-Finite-i_union, exists_Finite_of_IsCompact, exists_i_sup-eq,
-      exists_i_sup-eq_of_IsCompact, fold, iff_cover, iff_nbhd, le_iff, of_IsInducing, sigma,
-      «unfold»
+pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax use
+    LaxTrans, LaxTrans-naturality, OplaxTrans, OplaxTrans-naturality, StrongTrans,
+    StrongTrans-naturality
+
+pub mod LaxTrans where
+  pub from mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans use
+      associator-hom_as_app, associator-inv_as_app, left_unitor-hom_as_app, left_unitor-inv_as_app,
+      right_unitor-hom_as_app, right_unitor-inv_as_app, whisker_left_as_app, whisker_right_as_app
+  pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans use
+      Hom, Modification, hom_category, hom_category-comp_as_app, hom_category-ext,
+      hom_category-ext_iff, hom_category-id_as_app, inhabited_hom_oplax_functor, iso_mk-hom_as_app,
+      iso_mk-inv_as_app
+  pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans use
+      category_struct_oplax_functor, coded, comp-app, comp_naturality, id-app, id_naturality,
+      inhabited, naturality_comp, naturality_comp_assoc, naturality_id, naturality_id_assoc,
+      naturality_naturality, naturality_naturality_assoc, v_comp_app, v_comp_naturality,
+      v_comp_naturality_comp, v_comp_naturality_id, v_comp_naturality_naturality
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans use
+      associator, left_unitor, right_unitor, whisker_left, whisker_right
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans use iso_mk
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans use
+      id, v_comp
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Hom use
+        coded, ext, ext_iff, of
+
+  pub mod Modification where
+    pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification use
+        coded, ext, ext_iff, id-app, inhabited, naturality, naturality_assoc, vcomp-app,
+        whisker_left_naturality, whisker_left_naturality_assoc, whisker_right_naturality,
+        whisker_right_naturality_assoc
+    unfoldable pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification use
+        id, vcomp
+
+  pub mod OplaxFunctor where
+    pub from mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor use
+        Bicategory-associator-hom_as_app, Bicategory-associator-inv_as_app,
+        Bicategory-left_unitor-hom_as_app, Bicategory-left_unitor-inv_as_app,
+        Bicategory-right_unitor-hom_as_app, Bicategory-right_unitor-inv_as_app,
+        Bicategory-whisker_left_as_app, Bicategory-whisker_right_as_app, bicategory
+
+pub mod OplaxTrans where
+  pub from mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans use
+      associator-hom_as_app, associator-inv_as_app, left_unitor-hom_as_app, left_unitor-inv_as_app,
+      right_unitor-hom_as_app, right_unitor-inv_as_app, whisker_left_as_app, whisker_right_as_app
+  pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans use
+      Hom, Modification, hom_category, hom_category-comp_as_app, hom_category-ext,
+      hom_category-ext_iff, hom_category-id_as_app, inhabited_hom_oplax_functor, iso_mk-hom_as_app,
+      iso_mk-inv_as_app
+  pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans use
+      StrongCore, StrongCore-naturality, category_struct, category_struct-comp-app,
+      category_struct-comp_naturality, category_struct-id-app, category_struct-id_naturality, coded,
+      id, inhabited, naturality_comp, naturality_comp_assoc, naturality_id, naturality_id_assoc,
+      naturality_naturality, naturality_naturality_assoc, vcomp, whisker_left_naturality_comp,
+      whisker_left_naturality_comp_assoc, whisker_left_naturality_id,
+      whisker_left_naturality_id_assoc, whisker_left_naturality_naturality,
+      whisker_left_naturality_naturality_assoc, whisker_right_naturality_comp,
+      whisker_right_naturality_comp_assoc, whisker_right_naturality_id,
+      whisker_right_naturality_id_assoc, whisker_right_naturality_naturality,
+      whisker_right_naturality_naturality_assoc
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans use
+      associator, left_unitor, right_unitor, whisker_left, whisker_right
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans use
+      iso_mk
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Hom use
+        coded, ext, ext_iff, of
+
+  pub mod Modification where
+    pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification use
+        coded, ext, ext_iff, id-app, inhabited, naturality, naturality_assoc, vcomp-app,
+        whisker_left_naturality, whisker_left_naturality_assoc, whisker_right_naturality,
+        whisker_right_naturality_assoc
+    unfoldable pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification use
+        id, vcomp
+
+  pub mod OplaxFunctor where
+    pub from mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor use
+        Bicategory-associator-hom_as_app, Bicategory-associator-inv_as_app,
+        Bicategory-left_unitor-hom_as_app, Bicategory-left_unitor-inv_as_app,
+        Bicategory-right_unitor-hom_as_app, Bicategory-right_unitor-inv_as_app,
+        Bicategory-whisker_left_as_app, Bicategory-whisker_right_as_app, bicategory
+
+  pub mod StrongCore where
+    pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.StrongCore use
+        coded, naturality_hom
+
+pub mod StrongTrans where
+  pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans use
+      Hom, Modification, hom_category, hom_category-comp_as_app, hom_category-ext,
+      hom_category-ext_iff, hom_category-id_as_app, inhabited_hom_oplax_functor, iso_mk-hom_as_app,
+      iso_mk-inv_as_app
+  pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans use
+      category_struct, category_struct-comp-app, category_struct-comp_naturality,
+      category_struct-id-app, category_struct-id_naturality, coded, id, id-app, id-to_oplax,
+      id_naturality_hom, id_naturality_inv, inhabited, mk_of_oplax, naturality_comp,
+      naturality_comp_assoc, naturality_id, naturality_id_assoc, naturality_naturality,
+      naturality_naturality_assoc, to_oplax, to_oplax-app, to_oplax_naturality, vcomp, vcomp-app,
+      vcomp_naturality_hom, vcomp_naturality_inv, whisker_left_naturality_comp,
+      whisker_left_naturality_comp-app, whisker_left_naturality_comp_assoc,
+      whisker_left_naturality_id, whisker_left_naturality_id-app, whisker_left_naturality_id_assoc,
+      whisker_left_naturality_naturality, whisker_left_naturality_naturality_app,
+      whisker_left_naturality_naturality_assoc, whisker_right_naturality_comp,
+      whisker_right_naturality_comp-app, whisker_right_naturality_comp_assoc,
+      whisker_right_naturality_id, whisker_right_naturality_id-app,
+      whisker_right_naturality_id_assoc, whisker_right_naturality_naturality,
+      whisker_right_naturality_naturality_app, whisker_right_naturality_naturality_assoc
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans use
+      iso_mk
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans use
+      mk_of_oplax'
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Hom use
+        coded, ext, ext_iff, of
+
+  pub mod Modification where
+    pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification use
+        coded, equiv_oplax_apply, equiv_oplax_symm_apply, ext, ext_iff, id-app, inhabited,
+        mk_of_oplax-app, naturality, naturality_assoc, to_oplax-app, vcomp-app,
+        whisker_left_naturality, whisker_left_naturality_assoc, whisker_right_naturality,
+        whisker_right_naturality_assoc
+    unfoldable pub from mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification use
+        equiv_oplax, id, mk_of_oplax, to_oplax, vcomp
 
 -- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Sites.Spaces.Opens.pretopology-to_grothendieck,
-    mathlib.CategoryTheory.Sites.Spaces.Opens.to_pretopology-grothendieck_topology,
-    mathlib.Topology.Category.TopCat.Opens.Opens.adjunction-counit-app_self,
-    mathlib.Topology.Category.TopCat.Opens.Opens.adjunction-counit-map-functor,
-    mathlib.Topology.Category.TopCat.Opens.Opens.apply_mk,
-    mathlib.Topology.Category.TopCat.Opens.Opens.coe-id,
-    mathlib.Topology.Category.TopCat.Opens.Opens.coe-inclusion',
-    mathlib.Topology.Category.TopCat.Opens.Opens.comp_apply,
-    mathlib.Topology.Category.TopCat.Opens.Opens.functor-map-eq-inf,
-    mathlib.Topology.Category.TopCat.Opens.Opens.inclusion'-hom_apply,
-    mathlib.Topology.Category.TopCat.Opens.Opens.inclusion'-map-eq-top,
-    mathlib.Topology.Category.TopCat.Opens.Opens.inf_le_left_apply_mk,
-    mathlib.Topology.Category.TopCat.Opens.Opens.is_open_embedding-obj-top,
-    mathlib.Topology.Category.TopCat.Opens.Opens.le_supr_apply_mk,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-coe,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-map,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-obj,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-obj',
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-obj-unop,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-functor-eq,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-id-obj,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-id-obj',
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-obj,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map-top,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_comp-hom-app,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_comp-inv-app,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_id-hom-app,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_id-inv-app,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_iso-hom-app,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_iso-inv-app,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_iso_refl,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-counit_iso,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-functor,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-inverse,
-    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-unit_iso,
-    mathlib.Topology.Category.TopCat.Opens.Opens.mem-map,
-    mathlib.Topology.Category.TopCat.Opens.Opens.op-map-comp-obj,
-    mathlib.Topology.Category.TopCat.Opens.Opens.to_top_cat-map,
-    mathlib.Topology.Category.TopCat.Opens.Opens.val_apply,
-    mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-coe,
-    mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-source,
-    mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-target,
-    mathlib.Topology.Sets.BaseChangeNhds.Opens.base_change_compacts_inside-comp,
-    mathlib.Topology.Sets.BaseChangeNhds.Opens.base_change_open_nhds-id,
-    mathlib.Topology.Sets.Closeds.Opens.coe-compl,
-    mathlib.Topology.Sets.Closeds.Opens.compl_order_iso_apply,
-    mathlib.Topology.Sets.Closeds.Opens.compl_order_iso_symm_apply,
-    mathlib.Topology.Sets.Opens.Opens.IsCompactElement-iff,
-    mathlib.Topology.Sets.Opens.Opens.carrier-eq-coe,
-    mathlib.Topology.Sets.Opens.Opens.coe-Disjoint,
-    mathlib.Topology.Sets.Opens.Opens.coe-Finset-inf,
-    mathlib.Topology.Sets.Opens.Opens.coe-Finset-sup, mathlib.Topology.Sets.Opens.Opens.coe-bot,
-    mathlib.Topology.Sets.Opens.Opens.coe-comap, mathlib.Topology.Sets.Opens.Opens.coe-eq-empty,
-    mathlib.Topology.Sets.Opens.Opens.coe-eq-univ, mathlib.Topology.Sets.Opens.Opens.coe-i_sup,
-    mathlib.Topology.Sets.Opens.Opens.coe-inf, mathlib.Topology.Sets.Opens.Opens.coe-interior,
-    mathlib.Topology.Sets.Opens.Opens.coe-mk, mathlib.Topology.Sets.Opens.Opens.coe-s_sup,
-    mathlib.Topology.Sets.Opens.Opens.coe-sup, mathlib.Topology.Sets.Opens.Opens.coe-top,
-    mathlib.Topology.Sets.Opens.Opens.comap-id, mathlib.Topology.Sets.Opens.Opens.frame_hom-to_fun,
-    mathlib.Topology.Sets.Opens.Opens.i_sup-mk, mathlib.Topology.Sets.Opens.Opens.mem-bot,
-    mathlib.Topology.Sets.Opens.Opens.mem-comap, mathlib.Topology.Sets.Opens.Opens.mem-i_sup,
-    mathlib.Topology.Sets.Opens.Opens.mem-inf, mathlib.Topology.Sets.Opens.Opens.mem-interior,
-    mathlib.Topology.Sets.Opens.Opens.mem-mk, mathlib.Topology.Sets.Opens.Opens.mem-mkᵖ,
-    mathlib.Topology.Sets.Opens.Opens.mem-s_sup, mathlib.Topology.Sets.Opens.Opens.mem-s_supᵖ,
-    mathlib.Topology.Sets.Opens.Opens.mem-sup, mathlib.Topology.Sets.Opens.Opens.mem-top,
-    mathlib.Topology.Sets.Opens.Opens.mk-coe, mathlib.Topology.Sets.Opens.Opens.mk-inf-mk,
-    mathlib.Topology.Sheaves.MayerVietoris.Opens.coe-mayer_vietoris_square-X₁,
-    mathlib.Topology.Sheaves.MayerVietoris.Opens.coe-mayer_vietoris_square-X₄,
-    mathlib.Topology.Sheaves.Over.Opens.coe-over_equivalence-functor-obj,
-    mathlib.Topology.Sheaves.Over.Opens.coe-over_equivalence-inverse-obj_left,
-    mathlib.Topology.Sheaves.Over.Opens.mem-over_equivalence-functor-obj,
-    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-counit_iso-hom-app,
-    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-counit_iso-inv-app,
-    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-unit_iso-hom-app_left,
-    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-unit_iso-inv-app_left,
-    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-counit_iso-hom-app-hom-app,
-    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-counit_iso-inv-app-hom-app,
-    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-unit_iso-hom-app-hom-app,
-    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-unit_iso-inv-app-hom-app,
-    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.sheaf_restrict-map-hom-app,
-    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.sheaf_restrict-obj-obj-map,
-    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.sheaf_restrict-obj-obj-obj)
-
-pub ruleset mfld_simps =
-    (mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-coe,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-source,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-target)
-
-pub ruleset gcongr = (mathlib.Topology.Sets.Opens.Opens.comap_mono)
-
-pub ruleset grw_rules = (mathlib.Topology.Sets.Opens.Opens.comap_mono)
-
-pub ruleset unmarked = (mathlib.Topology.Sheaves.Points.Opens.subsingleton_obj_opens_fiber,
-    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.is_continuous_comp_grothendieck_topology)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-associator-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-associator-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-left_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-left_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-right_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-right_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-whisker_left_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.OplaxFunctor.Bicategory-whisker_right_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.associator-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.associator-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.left_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.left_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.right_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.right_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.whisker_left_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.LaxTrans.whisker_right_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-associator-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-associator-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-left_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-left_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-right_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-right_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-whisker_left_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.OplaxFunctor.Bicategory-whisker_right_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.associator-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.associator-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.left_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.left_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.right_unitor-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.right_unitor-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.whisker_left_as_app,
+      mathlib.CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax.OplaxTrans.whisker_right_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.id-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.vcomp-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.whisker_left_naturality,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.whisker_left_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.whisker_right_naturality,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.Modification.whisker_right_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.hom_category-comp_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.hom_category-id_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.iso_mk-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.LaxTrans.iso_mk-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.id-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.vcomp-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.whisker_left_naturality,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.whisker_left_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.whisker_right_naturality,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.Modification.whisker_right_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.hom_category-comp_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.hom_category-id_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.iso_mk-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.OplaxTrans.iso_mk-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.equiv_oplax_apply,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.equiv_oplax_symm_apply,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.id-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.mk_of_oplax-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.to_oplax-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.vcomp-app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.whisker_left_naturality,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.whisker_left_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.whisker_right_naturality,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.Modification.whisker_right_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.hom_category-comp_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.hom_category-id_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.iso_mk-hom_as_app,
+      mathlib.CategoryTheory.Bicategory.Modification.Oplax.Oplax.StrongTrans.iso_mk-inv_as_app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.comp-app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.comp_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.id-app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.id_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.LaxTrans.naturality_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.category_struct-comp-app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.category_struct-comp_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.category_struct-id-app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.category_struct-id_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.naturality_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_left_naturality_comp,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_left_naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_left_naturality_id,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_left_naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_left_naturality_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_left_naturality_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_right_naturality_comp,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_right_naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_right_naturality_id,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_right_naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_right_naturality_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.OplaxTrans.whisker_right_naturality_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.category_struct-comp-app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.category_struct-comp_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.category_struct-id-app,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.category_struct-id_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.naturality_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.vcomp_naturality_hom,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.vcomp_naturality_inv,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_left_naturality_comp,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_left_naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_left_naturality_id,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_left_naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_left_naturality_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_left_naturality_naturality_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_right_naturality_comp,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_right_naturality_comp_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_right_naturality_id,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_right_naturality_id_assoc,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_right_naturality_naturality,
+      mathlib.CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax.StrongTrans.whisker_right_naturality_naturality_assoc)

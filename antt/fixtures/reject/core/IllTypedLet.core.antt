@@ -1,8 +1,16 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An ill-typed let: the bound term must check against the stated type.
--- Here `Type 0` is bound at type `Type 0`, but Type 0 : Type 1. Twin: IllTypedLetTwin.
+-- `p` at a composition, projected at `fst` in the body and at `snd` on the face k = 1. The two arguments of `p` are
+-- equal: compositions at a type variable whose tube on j = 0 and whose cap are `g` at seventy arguments, `f` against
+-- `λ y. f y` (η). But `p` is a variable, and the first field of its value is not the second.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-bad : Type 1
-bad = let T : Type 0 = Type 0 in T
+record R : Type 0 where
+  fst : ℕ
+  snd : ℕ
+
+bad : (A : Type 0) → (g : (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → A) → (f : A → A) → (p : A → R) → Ext (j k. ℕ) [k = 1 ↦ (p (hcom 0 1 A [j = 0 ↦ l. g (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y)] (g (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y) (λ y. f y)))).snd]
+bad = λ A g f p. ⟨j⟩ ⟨k⟩ (p (hcom 0 1 A [j = 0 ↦ l. g f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f] (g f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f))).fst

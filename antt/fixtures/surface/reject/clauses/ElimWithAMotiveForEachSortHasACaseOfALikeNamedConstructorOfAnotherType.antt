@@ -1,7 +1,9 @@
 -- expect: reject [ConstructorOfWrongType] a
+-- message: this pattern's constructor `zero` is no constructor of `Tree`
+-- code: match-wrong-constructor a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `L.nil` is written behind its type, and `L` is no type of the scrutinee's block.
+-- A case for a constructor of a data type outside the `mutual` block (matches §12.1, §18.7).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -11,9 +13,22 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
-data L : Type 0 where
-  nil : L
-  lc : ℕ → L → L
+infixl 7 ◌*◌
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+zero * n = zero
+suc m * n = n + m * n
+
+abbrev n1 : ℕ
+n1 = suc zero
+
+abbrev n2 : ℕ
+n2 = suc n1
+
+abbrev n3 : ℕ
+n3 = suc n2
+
+abbrev n10 : ℕ
+n10 = (n2 + n3) + (n2 + n3)
 
 mutual
   data Tree : Type 0 where
@@ -25,4 +40,4 @@ mutual
     cons : Tree → Forest → Forest
 
 a : Tree → ℕ
-a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ suc h | L.nil ↦ zero | cons (u → h) (f → k) ↦ k ]
+a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero | zero ↦ zero ]

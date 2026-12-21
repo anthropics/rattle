@@ -1,270 +1,333 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Listing a directory. No contract describes these calls, so a program with a claim uses `Logged::read_entries`.
+//! Each file owns its part of the program's log of system calls, so threads use theirs independently.
+//!
+//! `File-ghosts.allows` is what the program claims of that log, and each call has to keep it true.
 
-use crate::ffi::{OsStr, OsString};
+pub(crate) mod access;
+mod calls;
+pub(crate) mod offsets;
+mod other_calls;
+pub(crate) mod permits;
+mod shared;
+
+use core::marker::Owns;
 use crate::fmt::{self, Debug, Formatter};
-use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};
-use crate::fs::file::{self, READING};
+use crate::fs::AsPath;
+use crate::fs::extended::{self, AT_EMPTY_PATH};
+use crate::fs::file::other_calls::{SEEK_CUR, SEEK_END, SEEK_SET, to_count, to_position, to_unit};
+use crate::fs::logged::Logged;
 use crate::fs::path::Terminated;
-use crate::fs::status::STATUS_BYTES;
-use crate::fs::system::{start_of, to_string, to_unit};
-use crate::fs::{AsPath, FileType, Metadata};
-use crate::io::{self, Errno, Error, message};
-use crate::os::fd::checked;
+use crate::fs::status::{Metadata, STATUS_BYTES};
+use crate::fs::system::read_rest;
+use crate::intrinsics;
+use crate::io::{self, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
 use crate::os::linux;
-use crate::path::{PathBuf, RefPath};
+use crate::string::String;
 use crate::vec::Vec;
-use crate::sync::Arc;
-use crate::{intrinsics, mem};
 
-pub(super) const O_DIRECTORY: u32 = 0o200000;
+pub(super) const AT_FDCWD: u32 = 0xffff_ff9c;
 
-const BUFFER_BYTES: u32 = 4096;
+pub(super) const O_WRONLY: u32 = 0o1;
+pub(super) const O_RDWR: u32 = 0o2;
+pub(super) const O_CREAT: u32 = 0o100;
+pub(super) const O_TRUNC: u32 = 0o1000;
 
-// Where a `struct linux_dirent64` has its own size, its file's kind and its name.
-const SIZE_OFFSET: usize = 16;
-const KIND_OFFSET: usize = 18;
-const NAME_OFFSET: usize = 19;
+/// `O_RDONLY | O_NOCTTY | O_CLOEXEC`
+pub(super) const READING: u32 = 0x8_0100;
 
-/// Some file systems don't say.
-const UNKNOWN_KIND: u8 = 0;
+/// That, and `O_WRONLY | O_CREAT | O_TRUNC`.
+const CREATING: u32 = 0x8_0341;
 
-/// Linux's error for a directory that is gone, and so has no more entries.
-const REMOVED: i32 = 2;
-
-/// The entries other than `.` and `..`, in no particular order.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn read_dir<P: AsPath + Drop>(path: P) -> io::Result<ReadDir> {
-    let file = file::open(Terminated::of(path.as_ref().bytes()), READING + O_DIRECTORY, 0)?;
-    let directory = file.descriptor();
-    mem::forget(file);
-    Ok(ReadDir::new(directory, path.as_ref()))
-}
-
-/// An open directory, which its listing shares with each entry.
-struct Directory {
+/// An open file, which closes when it is dropped. Under a claim, a contract sees every call on it.
+pub struct File {
     descriptor: u32,
-    path: PathBuf,
 }
 
-impl Drop for Directory {
+unsafe impl<level l> Owns for File logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
+
+    ghost Value = { specs.fs.OpenFile };
+    ghost decode = { specs.owning_files.decode_file };
+    ghost definition = { specs.owning_files.file_definition Self-mir File-ghosts.allows };
+}
+
+impl File {
     #[partial]
     #[unconfined]
-    fn drop(&mut self)
-        panics_only_if { ⊥ }
-    {
-        let _ = close(self.descriptor);
-    }
-}
-
-pub struct ReadDir {
-    directory: Arc<Directory>,
-    /// The entries that haven't been given yet are from `next` up to `end`.
-    buffer: Vec<u8>,
-    next: usize,
-    end: usize,
-    /// This is set after the last entry or an error.
-    is_over: bool,
-
-    ghost sized: { length buffer ≡ 4096 },
-}
-
-impl ReadDir {
-    /// It will close the descriptor.
-    pub(super) fn new(descriptor: u32, path: RefPath<'_>) -> ReadDir {
-        let directory = Arc::new(Directory { descriptor, path: path.to_path_buf() });
-        ReadDir { directory, buffer: Vec::zeroed(BUFFER_BYTES as usize), next: 0, end: 0, is_over: false }
-    }
-
-    #[partial]
-    #[unconfined]
-    fn next_entry(&mut self) -> io::Result<Option<DirEntry>>
-        panics_only_if { ⊥ }
-    {
-        loop {
-            if self.next >= self.end {
-                let answer = linux::getdents64(self.directory.descriptor, self.buffer.as_mut_slice(), BUFFER_BYTES);
-                self.end = match checked(answer) {
-                    Err(error) if matches!(error.raw_os_error(), Some(REMOVED)) => return Ok(None),
-                    outcome => outcome?,
-                };
-                self.next = 0;
-            }
-
-            // There are none at the end of the directory.
-            let entries = start_of(self.buffer.as_slice(), self.end);
-            if self.next >= entries.len() {
-                return Ok(None);
-            }
-            let rest = entries.split_at(self.next).1;
-            let (Some((name, kind, size)), Some(inode)) = (first_entry(rest), rest.first_chunk()) else {
-                return Err(Error::with_message(message!(InvalidData, "a directory's entry is malformed")));
-            };
-            self.next = self.next.saturating_add(size);
-
-            if !is_dots(name) {
-                let (name, inode) = (OsStr::from_bytes(name).to_os_string(), u64::from_le_bytes(*inode));
-                return Ok(Some(DirEntry { directory: self.directory.clone(), name, kind, inode }));
-            }
+    pub fn open<P: AsPath + Drop>(path: P) -> io::Result<File>
+        panics_only_if {
+            P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
         }
-    }
-}
-
-impl Iterator for ReadDir {
-    type Item = io::Result<DirEntry>;
-
-    #[partial]
-    #[unconfined]
-    fn next(&mut self) -> Option<io::Result<DirEntry>>
-        panics_only_if { ⊥ }
-    {
-        if self.is_over {
-            return None;
+        requires io {
+            specs.fs.IsPath (P-AsPath.text path)
+            × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.fs.IsOpen (P-AsPath.text path ++ [ 0 ]))
         }
-        let last = match self.next_entry() {
-            Ok(Some(entry)) => return Some(Ok(entry)),
-            Ok(None) => None,
-            Err(error) => Some(Err(error)),
-        };
-        self.is_over = true;
-        last
+        always io { specs.fs.Follows File-ghosts.allows io.log }
+        ensures io {
+            specs.fs.Opens (λ error. error) this-call.ends io.old io.new
+              (specs.fs.IsOpen (P-AsPath.text path ++ [ 0 ])) result
+        }
+    {
+        open(Terminated::new(path), READING, 0)
     }
-}
 
-impl Drop for ReadDir {
     #[partial]
     #[unconfined]
-    fn drop(&mut self)
-        panics_only_if { ⊥ };
-}
-
-impl Debug for ReadDir {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("ReadDir").field(&self.directory.path).finish()
-    }
-}
-
-/// It keeps its directory open.
-pub struct DirEntry {
-    directory: Arc<Directory>,
-    name: OsString,
-    kind: u8,
-    inode: u64,
-}
-
-impl DirEntry {
-    pub fn file_name(&self) -> OsString {
-        self.name.clone()
+    pub fn create<P: AsPath + Drop>(path: P) -> io::Result<File>
+        panics_only_if {
+            P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
+        }
+        requires io {
+            specs.fs.IsPath (P-AsPath.text path)
+            × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.fs.IsCreate (P-AsPath.text path ++ [ 0 ]))
+        }
+        always io { specs.fs.Follows File-ghosts.allows io.log }
+        ensures io {
+            specs.fs.Opens (λ error. error) this-call.ends io.old io.new
+              (specs.fs.IsCreate (P-AsPath.text path ++ [ 0 ])) result
+        }
+    {
+        open(Terminated::new(path), CREATING, 0o666)
     }
 
-    /// The path that was listed, with this name after it.
-    pub fn path(&self) -> PathBuf {
-        self.directory.path.as_path().join(&self.name)
-    }
-
-    /// It looks in the directory that was listed, even if that has moved, and doesn't follow a symbolic link.
+    /// The file's size, kind and so on.
     #[partial]
     #[never_panics]
     #[unconfined]
     pub fn metadata(&self) -> io::Result<Metadata> {
-        let name = to_string(&self.name)?;
-        if let Some(answer) = extended::status(self.directory.descriptor, name.as_slice(), AT_SYMLINK_NOFOLLOW) {
+        if let Some(answer) = extended::status(self.descriptor(), &[0], AT_EMPTY_PATH) {
             return extended::described(answer);
         }
         let mut status = [0; STATUS_BYTES];
-        to_unit(linux::newfstatat(self.directory.descriptor, name.as_slice(), &mut status, AT_SYMLINK_NOFOLLOW))?;
+        io::described(io::decode(linux::fstat(self.descriptor(), &mut status)))?;
         Ok(Metadata::of(&status))
+    }
+
+    /// Unlike a drop, this reports a failure. The file is closed either way.
+    #[partial]
+    pub fn close(self) -> io::Result<usize>
+        ensures {
+            (call : specs.io.Exchange)
+            × specs.fs.IsClose self.descriptor call
+            × specs.fs.IsOver (specs.fs.after self.session call)
+            × (result ≡ specs.io.decode Ok Err call.result)
+        }
+        panics_only_if { ⊥ }
+    {
+        io::described(self.call_close())
+    }
+}
+
+impl Logged for File {
+    ghost allows = { File-ghosts.allows };
+    ghost file = { λ it. it };
+
+    #[partial]
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        io::described(self.call_read(buffer))
+    }
+
+    #[partial]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        io::described(self.call_write(bytes))
+    }
+
+    #[partial]
+    fn metadata(&mut self) -> io::Result<Metadata>
+        panics_only_if { ⊥ }
+    {
+        let mut status = [0; STATUS_BYTES];
+        match self.call_status(&mut status) {
+            Ok(_) => return Ok(Metadata::of(&status)),
+            Err(errno) => return Err(io::Error::from_errno(errno)),
+        }
+    }
+
+    #[partial]
+    fn sync_all(&mut self) -> io::Result<()>
+        panics_only_if { ⊥ }
+    {
+        to_unit(self.call_sync())
+    }
+
+    #[partial]
+    fn sync_data(&mut self) -> io::Result<()>
+        panics_only_if { ⊥ }
+    {
+        to_unit(self.call_data_sync())
+    }
+
+    #[partial]
+    fn set_len(&mut self, size: usize) -> io::Result<()>
+        panics_only_if { ⊥ }
+    {
+        to_unit(self.call_resize(size))
+    }
+
+    #[partial]
+    fn seek_to(&mut self, offset: usize) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        to_position(self.call_seek(offset, SEEK_SET))
+    }
+
+    #[partial]
+    fn seek_to_end(&mut self) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        to_position(self.call_seek(0, SEEK_END))
+    }
+
+    #[partial]
+    fn position(&mut self) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        to_position(self.call_seek(0, SEEK_CUR))
+    }
+
+    #[partial]
+    fn read_at(&mut self, buffer: &mut [u8], offset: usize) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        to_count(self.call_read_at(buffer, offset))
+    }
+
+    #[partial]
+    fn write_at(&mut self, bytes: &[u8], offset: usize) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        to_count(self.call_write_at(bytes, offset))
+    }
+
+    #[partial]
+    fn read_entries(&mut self, buffer: &mut [u8]) -> io::Result<usize>
+        panics_only_if { ⊥ }
+    {
+        let size = buffer.len() as u32;
+        to_count(self.call_read_entries(buffer, size))
+    }
+}
+
+impl Read for File {
+    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
+    ghost read_to_end_gives = { specs.streams.AppendsRest };
+    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        io::described(io::read(self.descriptor(), buffer))
     }
 
     #[partial]
     #[never_panics]
     #[unconfined]
-    pub fn file_type(&self) -> io::Result<FileType> {
-        if self.kind == UNKNOWN_KIND {
-            return Ok(self.metadata()?.file_type());
-        }
-        Ok(FileType(self.kind as u32))
+    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
+        read_rest(self.descriptor(), bytes)
     }
-}
 
-pub trait DirEntryExt {
-    fn ino(&self) -> u64;
-}
-
-impl DirEntryExt for DirEntry {
-    fn ino(&self) -> u64 {
-        self.inode
-    }
-}
-
-impl Drop for DirEntry {
     #[partial]
+    #[never_panics]
     #[unconfined]
-    fn drop(&mut self)
-        panics_only_if { ⊥ };
+    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
+        let mut bytes = Vec::new();
+        let answer = self.read_to_end(&mut bytes);
+        io::append_text(text, bytes.as_slice(), answer)
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
+        io::fill_by_reading(self, buffer)
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+        io::described(io::read_vectored(self.descriptor(), buffers))
+    }
 }
 
-impl Debug for DirEntry {
+impl Debug for File {
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("DirEntry").field(&self.path()).finish()
+        f.debug_struct("File")
+            .field("fd", &self.descriptor())
+            .finish_non_exhaustive()
     }
 }
 
-/// The names in what `Logged::read_entries` gave, which include `.` and `..`. It ends at a malformed entry.
-#[derive(Drop)]
-pub struct Names<'a> {
-    entries: &'a [u8],
-}
+impl Write for File {
+    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
 
-impl<'a> Names<'a> {
-    pub fn new(entries: &'a [u8]) -> Names<'a> {
-        Names { entries }
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        io::described(io::write(self.descriptor(), bytes))
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        io::write_all(self.descriptor(), bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
+        io::described(io::write_vectored(self.descriptor(), buffers))
     }
 }
 
-impl<'a> Iterator for Names<'a> {
-    type Item = &'a [u8];
-
-    fn next(&mut self) -> Option<&'a [u8]> {
-        let (name, _, size) = first_entry(self.entries)?;
-        self.entries = self.entries.get(size..)?;
-        Some(name)
+impl Seek for File {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+        io::seek_descriptor(self.descriptor(), position)
     }
 }
 
-/// Its name, its kind and its size. Nothing is assumed of what Linux gave.
-fn first_entry(entries: &[u8]) -> Option<(&[u8], u8, usize)> {
-    if entries.len() <= NAME_OFFSET {
-        return None;
-    }
-    let size = entries[SIZE_OFFSET] as usize + 256 * entries[SIZE_OFFSET + 1] as usize;
-    let kind = entries[KIND_OFFSET];
+impl<level l> Drop<l> for File logic l {
+    ghost dropped = { λ it. Lift {0, l} (specs.fs.WasClosed it) };
 
-    let mut index = NAME_OFFSET;
-    while index < size && size <= entries.len() {
-        if entries[index] == 0 {
-            return Some((entries.split_at(index).0.get(NAME_OFFSET..)?, kind, size));
-        }
-        index += 1;
+    #[partial]
+    fn drop(&mut self)
+        panics_only_if { ⊥ }
+    {
+        unsafe { intrinsics::close(self.descriptor) };
     }
-    None
 }
 
-/// Whether it is `.` or `..`.
-fn is_dots(name: &[u8]) -> bool {
-    matches!(name, [b'.'] | [b'.', b'.'])
-}
-
-/// It is proved by hand.
 #[partial]
 #[unconfined]
-fn close(directory: u32) -> Result<usize, Errno>
+pub(super) fn open(path: Terminated, flags: u32, mode: u32) -> io::Result<File>
+    requires { specs.fs.IsString path.string × (specs.fs.may_open flags mode ≡ true) }
     panics_only_if { ⊥ }
+    requires io {
+        (path.refusal ≡ None)
+        × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.fs.IsOpenWith flags mode path.string)
+    }
+    always io { specs.fs.Follows File-ghosts.allows io.log }
+    ensures io {
+        specs.fs.Opens (λ error. error) this-call.ends io.old io.new (specs.fs.IsOpenWith flags mode path.string) result
+    }
 {
-    io::decode(unsafe { intrinsics::close(directory) })
+    let opened = calls::open_with(path.string(), flags, mode);
+    path.outcome(opened)
 }

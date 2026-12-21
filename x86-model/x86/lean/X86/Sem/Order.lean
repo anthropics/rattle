@@ -2,98 +2,58 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Sem
+public import X86.Sem.Access
+public import X86.Machine.Guest.GuestTlb
 
-/-! Accesses of one instruction that may come in any order, while their faults come in turn. -/
+/-! Loading CR3 under PAE paging reads the four top entries. SDM 3A 5.4.1, APM 2 5.5.3. -/
 
 @[expose] public section
-namespace X86
-variable {α β : Type}
+namespace X86.Sem
 
-/-- Bytes loaded early, newest first: `none` until memory that is not plain user memory is met. -/
-abbrev Early := Option (List Bytes)
+/-- The low bits of CR3 that count without context identifiers: two cache controls, and under PAE
+paging part of the address. -/
+def usedRootBits (r : Paging) : Bits 12 := if Walk.topLevel r == .paePdpt then 0xFF8#12 else 0x18#12
 
-def Early.after (x : Early) : (q : Req) → q.Ans → Early
-  | .translate _ acc, .ok _ => if acc.isUser && !acc.isShadow then x else some (x.getD [])
-  | .load loc, v => x.map (loc.place v :: ·)
-  | _, _ => x
+/-- The physical address of a guest-physical one. Without nested paging they are equal. -/
+def hostAddress (a : PAddr) (kind : AccessKind) : Sem PAddr := do
+  if (← regs).paging.nested.isSome then lift (Physical.translatePhysical a kind) else pure a
 
-/-- Make any number of a tree's requests, noting the loads, and resume with the rest. -/
-def Prog.advance (x : Early) : Prog β → (Early → Prog β → Prog α) → Prog α
-  | .ask q k, resume => anyBool.bind fun
-    | false => resume x (.ask q k)
-    | true => .ask q fun a => advance (x.after q a) (k a) resume
-  | t, resume => resume x t
+/-- The top entries, if `r` loads them. APM 2 15.25.10, SDM 3C 32.4.6.2. -/
+def pdptes (r : Paging) : Sem (List PageEntry) :=
+  if !r.usesPae || r.usesNpt then pure [] else do
+    let table ← hostAddress (Walk.topTable r) .read
+    when (!r.usesEpt && r.onApicAccessPage table) (stuck .controlBlock)
+    when (!(← ask (.virt (.isRam table)))) (stuck .memory)
+    parAll ((List.range 4).map fun i => load 64 (List.range' (table + 8 * i) 8))
 
-/-- `ahead` may advance before each load, which takes the newest early bytes at its place if they
-cover it. A store, lock or drain ends this. -/
-def Prog.reusing (x : Early) (ahead : Prog β) : Prog α → Prog α
-  | .ask (.load loc) k => ahead.advance x fun y rest =>
-    match (y.bind (·.find? (overlap loc ·.loc))).filter (loc.all ·.loc.contains) with
-    | some b => reusing y rest (k (Bits.ofBytes _ (loc.map (byteAfter · 0#8 b))))
-    | none => .ask (.load loc) fun v => reusing (y.map (·.filter (!overlap loc ·.loc))) rest (k v)
-  | .ask (.rmw .implicit loc f) k => .ask (.rmw .implicit loc f) fun v =>
-    reusing (x.map (·.filter (!overlap loc ·.loc))) ahead (k v)
-  | .ask (.rmw .lock loc f) k => .ask (.rmw .lock loc f) k
-  | .ask (.store kind bytes) k => .ask (.store kind bytes) k
-  | .ask (.fence .drain) k => .ask (.fence .drain) k
-  | .ask q k => .ask q fun a => reusing x ahead (k a)
-  | t => t
+/-- 32-bit paging with the upper half of CR3 set is not modelled where that half may count. -/
+def checkShortRoot (r : Paging) : Sem Unit := do
+  let wide := r.cr0.pg && !r.cr4.pae && r.cr3.frame >>> 20 != 0#40
+  stuckIf (wide && (← quirk .shortPagingWideRoot))
 
-namespace Sem
+/-- The top entries with reserved bits. -/
+def badPdptes (r : Paging) (top : List PageEntry) : Sem (List PageEntry) := do
+  let c ← cpu
+  pure (top.filter fun e => PageEntry.hasReservedBit e c r .paePdpt)
 
-def reusing (ahead m : Sem Unit) : Sem Unit := fun c r => Prog.reusing none (ahead c r) (m c r)
+def keepPdptes (top : List PageEntry) : Sem Unit := do
+  when ((← regs).paging.usesEpt && !top.isEmpty)
+    (persist fun r => { r with virt.space.pdptes := top })
 
-/-- Each of `reads`, whose addresses are known already, may be begun once before any load of `m`,
-also if `m` never needs it. In a VMX guest such a read could exit, so none is made. -/
-def readingAhead (reads : List (Sem Unit)) (m : Sem Unit) : Sem Unit := do
-  if ← showsIf .loadsReorder (reads.length != 0 && !(← regs).virt.inVmxGuest) then
-    reusing (void (parAllUnder .loadsReorder (reads.map toOption))) m
-  else m
+def dropPdptes : Sem Unit := do when (← regs).paging.usesPae (ask (.changeTlb .dropPdptes))
 
-/-- As `parUnder`, but a fault of `y` waits for `x` except under `d`. -/
-def inTurnUnder (order d : Choice) (x : Sem α) (y : Sem β) : Sem (α × β) := do
-  if ← shows d then parUnder order x y else do
-    let (a, later) ← parUnder order x (attempt y)
-    match later with
-    | .inl e => raise e
-    | .inr b => pure (a, b)
+/-- Run when an exception is raised (`Tlb.afterFault`). Faults in the second table are left to
+`TlbOp.settle`. -/
+def dropFaulted : Exception → Sem Unit
+  | .pageFault _ _ (.nested _) => pure ()
+  | .pageFault la acc _ => ask (.changeTlb (.faulted la acc))
+  | _ => pure ()
 
-/-- As `par`, but a fault of `y` waits for `x` except under `d`. -/
-def inTurn (d : Choice) (x : Sem α) (y : Sem β) : Sem (α × β) :=
-  inTurnUnder .accessesReorder d x y
+/-- Change the registers, then the cached translations. Older stores reach memory first. -/
+def changeTlbAfter (change : Regs → Regs) (v : TlbOp) : Sem Unit := do
+  fence .drain
+  persist change
+  ask (.changeTlb v)
+  serialize
 
-/-- As `inTurn`, for the loads of two parts of one operand. -/
-def loadInTurn (d : Choice) (x : Sem α) (y : Sem β) : Sem (α × β) :=
-  inTurnUnder .loadsReorder d x y
-
-/-- As `inTurn`, for a list. -/
-def allInTurn (d : Choice) : List (Sem α) → Sem (List α)
-  | [] => pure []
-  | m :: rest => do
-    let x ← inTurn d m (allInTurn d rest)
-    pure (x.1 :: x.2)
-
-/-- The loads may come as in `loose`, but a fault is found as in `ordered`. Accessed flags that
-`loose` set before its fault stay set. -/
-def faultsInOrder (loose ordered : Sem α) : Sem α := do
-  if ← shows .loadsReorder then onFault loose fun _ => ordered else ordered
-
-/-- Under `d`, loads may be made before their turn. One that faults is made again in its turn. -/
-def loadAhead (d : Choice) (f : Nat → Sem α) (ks : List Nat) :
-    Sem (List (Nat × Option α)) := do
-  if !(← showsIf d (!ks.isEmpty)) then pure (ks.map fun k => (k, none)) else
-    parAllUnder .loadsReorder (ks.map fun k => do pure (k, (← attempt (f k)).getRight?))
-
-/-- A load on which no address depends may come after its turn. `m` repeats it. -/
-def loadLate (early : α) (m : Sem α) : Sem α := do
-  if ← shows .loadsReorder then pure ((← attempt m).getRight?.getD early) else pure early
-
-/-- The value loaded ahead, or else a load now. -/
-def orLoad (f : Nat → Sem α) (early : Nat × Option α) : Sem α :=
-  match early.2 with
-  | none => f early.1
-  | some x => pure x
-
-end Sem
-end X86
+end X86.Sem

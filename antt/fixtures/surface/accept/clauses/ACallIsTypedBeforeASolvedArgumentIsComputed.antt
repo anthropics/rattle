@@ -1,72 +1,72 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The match on `rf` makes the first argument `app k v`, which computes only at a `v` of the type `El k`. A call changes `k` and leaves it out
--- (docs/elaborator/matches/s11.md, 11.8 and 11.2a).
+-- One call descends at an argument, and another writes the argument's constructor again over a smaller field that is not recursive
+-- (docs/elaborator/matches/s11.md, 11.3).
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
 
-data F : ℕ → Type 0 where
-  f : (n : ℕ) → F n
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vn : Vec A zero
+  vc : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
--- `A` is declared beside a type with a path constructor, so a recursion on it begins where it is matched: after the other arguments.
-mutual
-  data A : Type 0 where
-    a0 : A
-    a1 : A → A
-  data S : Type 0 where
-    base : S
-    loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
+data Tree : Type 0 where
+  leaf : Tree
+  node : Tree → ℕ → Tree → Tree
 
-abbrev El : ℕ → Type 0
-El zero = ℕ × ℕ
-El (suc k) = ℕ → ℕ
+abbrev concat : {A : Type 0} → List (List A) → List A
+concat nil = nil
+concat (cons nil t) = concat t
+concat (cons (cons a x) t) = cons a (concat (cons x t))
 
-abbrev app : (k : ℕ) → El k → ℕ
-app zero x = x.0
-app (suc k) x = x zero
+concat-computes : Id (List ℕ) (concat (cons (cons zero nil) (cons nil (cons (cons (suc zero) nil) nil)))) (cons zero (cons (suc zero) nil))
+concat-computes = refl
 
-abbrev flip : {n : ℕ} {k : ℕ} (v : El k) → F k → Eq (app k v) n → A → ℕ
-flip {k = k} v x rf a0 = k
-flip {k = zero} v x rf (a1 j) = flip (λ z. z) (f (suc zero)) rf j
-flip {k = suc k} v x rf (a1 j) = flip (zero , zero) (f zero) rf j
+abbrev sum : {n : ℕ} → Vec ℕ n → ℕ
+sum vn = zero
+sum (vc zero t) = sum t
+sum (vc (suc a) t) = suc (sum (vc a t))
 
-flips : Eq (flip (zero , zero) (f zero) rf (a1 a0)) (suc zero)
-flips = rf
+abbrev total : Tree → ℕ → ℕ
+total leaf k = k
+total (node l zero r) k = total l (total r k)
+total (node l (suc a) r) k = total (node l a r) (suc k)
 
-abbrev flip_written : (n : ℕ) {k : ℕ} (v : El k) → F k → Eq (app k v) n → A → ℕ
-flip_written n {k} v x rf a0 = k
-flip_written n {k} v x rf (a1 j) = flip_written zero (λ z. z) (f (suc k)) rf j
+abbrev two-down : List ℕ → ℕ
+two-down nil = zero
+two-down (cons zero nil) = zero
+two-down (cons zero (cons b t)) = two-down t
+two-down (cons (suc a) t) = suc (two-down (cons a t))
 
-flips_written : Eq (flip_written zero (zero , zero) (f zero) rf (a1 a0)) (suc zero)
-flips_written = rf
+data Fm : ℕ → Type 0 where
+  f0 : {n : ℕ} → Fm n
+  f1 : {n : ℕ} → ℕ → Fm zero → Fm n
 
--- The recursion keeps the value `c`, and not its type.
-data E (n : ℕ) : Type 0 where
-  c : E n
+-- (its last call descends beneath the argument too, so no recursion stands on the argument itself)
+abbrev beneath : Fm (suc zero) → ℕ
+beneath f0 = zero
+beneath (f1 zero f0) = zero
+beneath (f1 (suc a) t) = beneath (f1 a t)
+beneath (f1 zero (f1 b u)) = beneath (f1 b u)
 
-abbrev grows : (n m : ℕ) → Eq n m → (e : E n) → Eq e c → A → ℕ
-grows n m rf c s a0 = n
-grows n m rf c s (a1 j) = grows (suc n) (suc n) rf _ rf j
+abbrev on-a-blank : {n : ℕ} → Vec ℕ n → ℕ
+on-a-blank {n = zero} vn = zero
+on-a-blank {n = suc m} (vc zero t) = on-a-blank t
+on-a-blank {n = suc m} (vc (suc a) t) = suc (on-a-blank (vc a t))
 
-grown : Eq (grows zero zero rf c rf (a1 a0)) (suc zero)
-grown = rf
+data Bag : Type 0 where
+  none : Bag
+  add : ℕ → Bag → Bag
+  same : (b : Bag) (i : 𝕀) → Bag [ i = 0 ↦ add zero b | i = 1 ↦ b ]
 
--- The call leaves out the field `m` and the argument `n`, which is `suc m`. The argument is read, and gets smaller.
-data P : ℕ → Type 0 where
-  pz : P zero
-  ps : {m : ℕ} → F m → P (suc m)
-
-abbrev down : {n : ℕ} → P n → F n → A → ℕ
-down pz x y = zero
-down {n = suc zero} (ps t) x y = zero
-down {n = suc (suc k)} (ps t) x a0 = zero
-down {n = suc (suc k)} (ps t) x (a1 j) = suc (down (ps (f k)) (f (suc k)) j)
-
-downs : Eq (down (ps (f (suc zero))) (f (suc (suc zero))) (a1 a0)) (suc zero)
-downs = rf
+abbrev weight : Bag → ℕ
+weight none = zero
+weight (add zero b) = weight b
+weight (add (suc a) b) = suc (weight (add a b))
+weight (same b i) = weight b

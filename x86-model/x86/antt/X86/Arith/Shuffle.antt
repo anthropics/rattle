@@ -1,126 +1,85 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
--- Results of shuffles, blends and packs.
-use X86.Arith.Lanes.{blockBits, mapLanes, setLanes, zipLanes}
-use X86.Arith.Packed.{Sign-saturate}
+-- Addresses, and values laid out in memory.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
 use X86.Base.Size
-use X86.Base.Size.{Size32Up}
+use X86.Base.Size.{Size32Up, Size32Up-size}
+use X86.Base.Table
+use X86.Base.Table.{Table}
 use X86.Init.{
-  Bool, List, Nat, [], addNat, divNat, eqNat, modNat, mulNat, if◌then◌else◌, ◌#◌, ◌%◌, ◌*◌, ◌+++◌,
-  ◌+◌, ◌/◌, ◌<<<◌, ◌==◌, ◌>>>◌, ◌∷◌,
+  Bool, List, Nat, eqBits, eqNat, mulNat, subNat, if◌then◌else◌, ~~~◌, ◌#◌, ◌*◌, ◌-◌, ◌==◌, ◌>>>◌,
+  ◌||◌,
 }
 use X86.Std.List
-use X86.Syntax.General.{Direction, Sign}
-use X86.Syntax.LaneSize.{PackSize-narrow, PackSize-wide}
-use X86.Syntax.Operand.{Half}
-use X86.Syntax.Simd.{PackSize, ShuffleOp, VpermOp}
-use X86.Syntax.Simd.ShuffleOp.{pshufd, pshufhw, pshuflw, vpermilpd, vpermilps, vpermpd, vpermq}
-use X86.Syntax.Simd.VpermOp.{vperm, vpermi2, vpermt2}
-use X86.Syntax.VecShape.{Half-index}
 
-unfoldable pub packBlock : {n : Nat} (sign : Sign) (size : PackSize) (a b : Bits n) → Bits n
-packBlock {n} sign size a b = Bits.ofLanes n (Size.bits (PackSize-narrow size)) λ i.
-    Sign-saturate (Size.bits (PackSize-narrow size))
-      (Bits.toInt (Bits.lane (b +++ a) (Size.bits (PackSize-wide size)) i)) sign
+abbrev pub PAddr : Type 0
+PAddr = Nat
 
-unfoldable pub unpackBlock : {n : Nat} (half : Half) (w : Nat) (a b : Bits n) → Bits n
-unpackBlock {n} half w a b =
-    Bits.ofLanes n w
-      λ i. Bits.lane (if i % 2 == 0 then a else b) w ((Half-index half * (n / w) + i) / 2)
+abbrev pub pageBytes : Nat
+pageBytes = 4096
 
--- In each group of two or four lanes, the low half comes from `a` and the high half from `b`.
--- Successive fields of `control` number the lanes taken.
-unfoldable pub shuffleGroups : {n : Nat} (w group : Nat) (control : Byte) (a b : Bits n) → Bits n
-shuffleGroups {n} w group control a b =
-    let half = group / 2 in
-    Bits.ofLanes n w λ i.
-      Bits.lane (if i % group <ᵇ half then a else b) w
-        (i / group * group + Bits.field control (half * i % 8) half)
+-- The size of a cache line.
+abbrev pub lineBytes : Nat
+lineBytes = 64
 
-unfoldable pub shuffleWords : {n : Nat} (half : Half) (control : Byte) (x : Bits n) → Bits n
-shuffleWords half control x =
-    let words = Bits.lane x 64 (Half-index half) in
-    setLanes x [ (Half-index half, shuffleGroups 16 4 control words words) ]
+-- The address of each byte of an access. Data accesses list the lowest byte first.
+abbrev pub Loc : Type 0
+Loc = List PAddr
 
-unfoldable pub ShuffleOp-apply : {n : Nat} (control : Byte) (x : Bits n) → ShuffleOp → Bits n
-ShuffleOp-apply {n} control x pshuflw = mapLanes (blockBits n) (shuffleWords Half.low control) x
-ShuffleOp-apply {n} control x pshufhw = mapLanes (blockBits n) (shuffleWords Half.high control) x
-ShuffleOp-apply control x pshufd = shuffleGroups 32 4 control x x
-ShuffleOp-apply control x vpermilps = shuffleGroups 32 4 control x x
-ShuffleOp-apply control x vpermilpd = shuffleGroups 64 2 control x x
-ShuffleOp-apply control x vpermq = shuffleGroups 64 4 control x x
-ShuffleOp-apply control x vpermpd = shuffleGroups 64 4 control x x
+-- A value as wide as a location.
+abbrev pub Loc-Value : (loc : Loc) → Type 0
+Loc-Value loc = Bits (8 * List.length loc)
 
--- Four bits of `control` per block: a block of either source, or zero.
-unfoldable pub chooseBlocks : (control : Byte) (a b : Bits 256) → Bits 256
-chooseBlocks control a b = Bits.ofLanes 256 128 λ i.
-    if Bits.bit control (4 * i + 3)
-    then 0 # 128
-    else Bits.lane (b +++ a) 128 (Bits.field control (4 * i) 2)
+-- Bytes with their addresses.
+abbrev pub Bytes : Type 0
+Bytes = List (PAddr × Byte)
 
-unfoldable pub blendLanes : {n : Nat} (w : Nat) (takeRight : Nat → Bool) (a b : Bits n) → Bits n
-blendLanes {n} w takeRight a b = Bits.ofLanes n w λ i. Bits.lane (if takeRight i then b else a) w i
+-- One byte of a read-modify-write.
+pub record ByteUpdate : Type 0 where
+  pub addr : PAddr
+  pub old : Byte
+  pub new : Byte
 
-unfoldable pub laneSign : {n : Nat} (w : Nat) (x : Bits n) (i : Nat) → Bool
-laneSign w x i = Bits.msb (Bits.lane x w i)
+abbrev pub Contents : Type 0
+Contents = Table PAddr Byte
 
--- Indices wrap at the size of the table.
-unfoldable pub pickLanes : {n m : Nat} (w : Nat) (table : Bits m) (indices : Bits n) → Bits n
-pickLanes {m} w table indices = mapLanes w (λ k. Bits.lane table w (Bits.toNat k % (m / w))) indices
+unfoldable pub overlap : (l m : Loc) → Bool
+overlap l m = List.any l (List.contains m)
 
-unfoldable pub VpermOp-apply : {n : Nat} (w : Nat) (old a b : Bits n) → VpermOp → Bits n
-VpermOp-apply w old a b vperm = pickLanes w b a
-VpermOp-apply w old a b vpermi2 = pickLanes w (b +++ a) old
-VpermOp-apply w old a b vpermt2 = pickLanes w (b +++ old) a
+unfoldable pub Loc-place : {n : Nat} (loc : Loc) (v : Bits n) → Bytes
+Loc-place loc v = List.map (λ x. (x.0, Bits.lane v 8 x.1)) (List.zipIdx loc)
 
--- A negative index gives zero.
-unfoldable pub shuffleBytes : {n : Nat} (table indices : Bits n) → Bits n
-shuffleBytes {n} table indices =
-    blendLanes 8 (laneSign 8 indices) (zipLanes (blockBits n) (pickLanes 8) table indices) (0 # n)
+unfoldable pub Loc-change : {n : Nat} (loc : Loc) (old new : Bits n) → List ByteUpdate
+Loc-change loc old new =
+    List.map (λ x. record { addr = x.0; old = Bits.lane old 8 x.1; new = Bits.lane new 8 x.1 })
+      (List.zipIdx loc)
 
--- A 64-bit index starts at bit 1.
-unfoldable pub pickInBlocks : {n : Nat} (table indices : Bits n) → Size32Up → Bits n
-pickInBlocks table indices Size32Up.b32 = zipLanes 128 (pickLanes 32) table indices
-pickInBlocks table indices Size32Up.b64 = zipLanes 128 (pickLanes 64) table (indices >>> 1)
+unfoldable pub Bytes-loc : (bytes : Bytes) → Loc
+Bytes-loc bytes = List.map (λ x. x.0) bytes
 
--- The bytes of `x` that start at the given bit positions, wrapping at the top.
-unfoldable pub bytesAt : (positions x : Bits 64) → Bits 64
-bytesAt positions x = mapLanes 8 (λ k. Bits.slice (x +++ x) (Bits.toNat k % 64) 8) positions
+unfoldable pub oldBytes : (changes : List ByteUpdate) → Bytes
+oldBytes changes = List.map (λ c. (c.addr, c.old)) changes
 
-unfoldable pub alignRight : {n : Nat} (start : Nat) (high low : Bits n) → Bits n
-alignRight {n} start high low = Bits.slice (high +++ low) start n
+unfoldable pub newBytes : (changes : List ByteUpdate) → Bytes
+newBytes changes = List.map (λ c. (c.addr, c.new)) changes
 
-unfoldable pub Direction-shift : {n : Nat} (x : Bits n) (k : Nat) → Direction → Bits n
-Direction-shift x k Direction.left = x <<< k
-Direction-shift x k Direction.right = x >>> k
+-- The byte at `a` after writing `bytes` over `b`.
+unfoldable pub byteAfter : (a : PAddr) (b : Byte) (bytes : Bytes) → Byte
+byteAfter a b bytes = List.foldl (λ b x. if a == x.0 then x.1 else b) b bytes
 
-unfoldable pub replicate : {m : Nat} (n : Nat) (x : Bits m) → Bits n
-replicate {m} n x = Bits.ofLanes n m λ _. x
+unfoldable pub Contents-holds : (t : Contents) (bytes : Bytes) → Bool
+Contents-holds t bytes = List.all bytes λ x. Table.get t x.0 == x.1
 
--- The given lanes of `x`, written over the lowest lanes of `rest`.
-unfoldable pub compressLanes : {n : Nat} (w : Nat) (lanes : List Nat) (rest x : Bits n) → Bits n
-compressLanes w lanes rest x =
-    setLanes rest (List.map (λ l. (l.1, Bits.lane x w l.0)) (List.zipIdx lanes))
+unfoldable pub Contents-write : (t : Contents) (bytes : Bytes) → Contents
+Contents-write t bytes = List.foldl (λ t x. Table.set t x.0 x.1) t bytes
 
--- The lowest lanes of `x`, moved to the given lanes.
-unfoldable pub expandLanes : {n : Nat} (w : Nat) (lanes : List Nat) (x : Bits n) → Bits n
-expandLanes {n} w lanes x =
-    setLanes (0 # n) (List.map (λ l. (l.0, Bits.lane x w l.1)) (List.zipIdx lanes))
+unfoldable pub Contents-read : (t : Contents) (n : Nat) (loc : Loc) → Bits n
+Contents-read t n loc = Bits.ofBytes n (List.map (Table.get t) loc)
 
--- One lane of each pair, copied to both.
-unfoldable pub duplicate : {n : Nat} (w : Nat) (half : Half) (x : Bits n) → Bits n
-duplicate {n} w half x = Bits.ofLanes n w λ i. Bits.lane x w (i / 2 * 2 + Half-index half)
+-- Bits `width - 1` to 63 are all equal, as in a linear address of `width` bits.
+abbrev pub canonicalAt : (width : Nat) (la : Bits 64) → Bool
+canonicalAt width la = la >>> (width - 1) == 0 # 64 || ~~~ la >>> (width - 1) == 0 # 64
 
--- In each 128 bits, the even or odd lanes of `x` followed by those of `y`.
-unfoldable pub alternateLanes : {n : Nat} (w parity : Nat) (x y : Bits n) → Bits n
-alternateLanes {n} w parity x y = Bits.ofLanes n 128 λ b.
-    Bits.ofLanes 128 w λ i. Bits.lane (Bits.lane y 128 b +++ Bits.lane x 128 b) w (2 * i + parity)
-
--- Zero the lanes of each 128 bits that are not selected.
-unfoldable pub keepLanes : {n : Nat} (w : Nat) (selected : Bits 4) (x : Bits n) → Bits n
-keepLanes {n} w selected x =
-    Bits.ofLanes n w λ i. if Bits.bit selected (i % (128 / w)) then Bits.lane x w i else 0 # w
+unfoldable pub Size32Up-wrap : (width : Size32Up) (x : Bits 64) → Bits 64
+Size32Up-wrap width x = Bits.zext 64 (Bits.zext (Size.bits (Size32Up-size width)) x)

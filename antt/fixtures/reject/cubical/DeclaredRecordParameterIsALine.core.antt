@@ -1,9 +1,8 @@
--- expect: reject [IllSorted] R
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
--- (docs/kernel/cubical.md, "The judgmental layer").
--- A declared record's parameters are types. Here the line `𝕀 → A` stands in that place.
--- Accepted with `Ext (i. A) []` instead: accept/cubical/DeclaredRecordParameterIsALineTwin.core.antt.
-record R (A : Type 0) (f : 𝕀 → A) : Type 0 where
-  a : A
+-- 𝕀, 𝔽 and [φ] are binder sorts, not types (docs/kernel/core.md): a definition's type is a type or a pretype.
+-- Twin: accept/cubical/ProofVariableLetBoundTwin.core.antt.
+
+bad : 𝕀
+bad = 0

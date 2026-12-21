@@ -1,67 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Mathlib's inverse, supremum and whole part on ℝ are those of `reals_classical`.
-from mathlib.Algebra.Order.Archimedean.Real.Basic.Real use
-    floor_ring as Real-floor_ring, sup_set as Real-sup_set
-from mathlib.Algebra.Order.Floor.Defs.FloorRing use to_floor_semiring as FloorRing-to_floor_semiring
-from mathlib.Algebra.Order.Floor.Defs.Nat use floor as Nat-floor
-from mathlib.Base.Notation use ◌⁻¹ as ◌⁻¹ᴹ, ◌∈◌
-from mathlib.Base.Real.Cut use
-    El-le, El-lt, Real, Real-coded, Real-is_archimedean, Real-ordered_field, down, down-up, up,
-    up-down, up-le, up-mul, up-rat, up_inj
-from mathlib.Basic.Real.Basic.Real use
-    has_inv as Real-has_inv, has_le as Real-has_le, linear_order as Real-linear_order,
-    partial_order as Real-partial_order, ring as Real-ring, semiring as Real-semiring
-from mathlib.Data.Set.Defs use Set
-from mathlib.Data.Set.Defs.Set use has_membership as Set-has_membership
-from mathlib.Link.Real use nat-eq, ops, sup-eq
-from mathlib.Order.Bounds.Defs use IsLub, s_sup
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_field
-from reals.Field.CompleteField use 𝟘, ◌*◌, ◌≤◌
-from reals_classical.Classical use mul-⁻¹, whole_part, ⁻¹-zero, ◌⁻¹
-from reals_classical.LeastUpperBound use IsLeastUpperBound, sup
+-- What LinkLaws.Real asks beyond the facts that `reals` states.
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, zero, ℕ
+from native.Nat use le_dest
+from reals.Analysis.Exp use Converges-exp
+from reals.Analysis.InfiniteSum use comparison_test
+from reals.Analysis.Series use
+    Unitary, divided, divided-suc, divided-zero, partial, partial-suc, partial-zero, series,
+    ≤±-divided
+from reals.Analysis.Trig use sin, sin_remainder, wave, wave-one, wave-zero
+from reals.Field.CompleteField use
+    Archimedean, Complete, Converges, OrderedField, abs, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌,
+    ◌<◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use mul-one, one-mul, rat-pos, rat_mono, zero-add, zero-mul, ≤_trans
+from reals.Field.Sequence use Cauchy-of_Converges, Converges-lim, Converges-within, lim
+from reals.Field.Size use abs-≤, ≤±-abs, ≤±-mul, ≤±_nonneg, ≤±_of_abs-≤
+from reals.Field.Solve use algebra, alike, decide, fold-rat, follows, lin, over, reify, ring, ◌&◌
+from reals.Field.Sum use sum
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ
 from std.Logic use ∥∥₁_map, ◌↔◌
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
-mod RealLink where
-  pub from mathlib.LinkLaws.Real.RealLink use IsLub-iff, floor-eq, inv-eq
+from std.Path use ap, fun_ext, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-pub inv-eq : (x : Real) → x ⁻¹ᴹ ≡ x ⁻¹
-inv-eq = RealLink.inv-eq ops ◌⁻¹ mul-⁻¹ (⁻¹-zero Real)
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  pub halves : (x : R) → ½ * x + ½ * x ≡ x
+  halves = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt)
 
-pub up-inv : (x : Real) → up (x ⁻¹ᴹ) ≡ up x ⁻¹
-up-inv x =
-    ap up (
-      RealLink.inv-eq ops (λ y. down (up y ⁻¹))
-        (λ y n. up_inj _ _ (
-          up-mul _ _
-          ∙ ap (λ w. up y * w) (up-down _)
-          ∙ mul-⁻¹ (up y) (λ e. n (up_inj _ _ (e ∙ sym (up-rat _))))
-          ∙ sym (up-rat _)))
-        (up_inj _ _ (up-down _ ∙ ap ◌⁻¹ (up-rat _) ∙ ⁻¹-zero ℝ ∙ sym (up-rat _))) x)
-    ∙ up-down _
+  divided-one : (x : R) → divided 1 x ≡ x
+  divided-one x = sym (one-mul _) ∙ divided-suc 0 x ∙ ap (λ w. x * w) (divided-zero x) ∙ mul-one x
 
-pub mod IsLub where
-  pub iff : (S : Set Real) (m : Real) → IsLub S m ↔ IsLeastUpperBound (λ x. x ∈ S) m
-  iff S m =
-      let e = RealLink.IsLub-iff ops S m in
-      (λ h. (λ x s. El-le.0 ((e.0 h).0 x s), λ c k. El-le.0 ((e.0 h).1 c λ x s. El-le.1 (k x s))),
-        λ h. e.1 (λ x s. El-le.1 (h.0 x s), λ c k. El-le.1 (h.1 c λ x s. El-le.0 (k x s))))
+  two_terms : (x : R) → partial wave 2 x ≡ x
+  two_terms x = rw (partial-suc wave 1 x, partial-suc wave 0 x, partial-zero wave x, wave-zero,
+      wave-one, divided-one x, zero-mul, one-mul, zero-add, zero-add)
 
-pub up-sup :
-    (S : Set Real) (some : ∥ ((y : ℝ) × (down y ∈ S)) ∥₁)
-    (bound : ∥ ((b : ℝ) × ((y : ℝ) → down y ∈ S → y ≤ b)) ∥₁)
-    → up (s_sup S) ≡ (sup (λ y. down y ∈ S) some bound).0
-up-sup S some bound =
-    let (m, (above, least)) = sup (λ y. down y ∈ S) some bound in
-    ap up (
-      sup-eq S (down m) (∥∥₁_map some λ (y, s). (down y, s))
-        (λ x s. (up-le x _).1 (rw up-down (above (up x) (subst (λ z. z ∈ S) (sym (down-up x)) s))))
-        λ c h.
-          (up-le _ c).1 (rw up-down (least (up c) λ y s. rw up-down at ((up-le _ c).0 (h _ s)))))
-    ∙ up-down m
+  past : (m : R) → m + m ≤ 𝟙 → whole 2 * m ≤ whole 3
+  past = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
 
-pub floor-eq : (x : Real) (h : 𝟘 ≤ x) → Nat-floor x ≡ (whole_part x h).0
-floor-eq x h =
-    let (n, p, q) = whole_part x h in RealLink.floor-eq ops _ nat-eq x n (El-le.1 p) (El-lt.1 q)
+  pub ≤±_iff : (u v : R) → (u ≤± v) ↔ (abs u ≤ v)
+  ≤±_iff u v = (abs-≤ u v, ≤±_of_abs-≤ u v)
+
+  partial-sum : (c : ℕ → ℚ) (x : R) (n : ℕ) → partial c n x ≡ sum (λ k. rat (c k) * divided k x) n
+  unfolding sum
+  partial-sum c x zero = partial-zero c x
+  partial-sum c x (suc n) =
+      partial-suc c n x ∙ ap (λ w. w + rat (c n) * divided n x) (partial-sum c x n)
+
+  size : (u v : R) → u ≤± v → abs u ≤± v
+  size u v h = (turn _ _ (≤±_nonneg _ _ h) (≤±_nonneg _ _ (≤±-abs u)), abs-≤ u v h)
+    where
+      turn : (a v : R) → 𝟘 ≤ v → 𝟘 ≤ a → neg v ≤ a
+      turn =
+          over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h k. lin (h & k) unfold follows in tt
+
+  unit : (q : ℚ) → Q.◌≤◌ (Q.neg Q.𝟙) q × Q.◌≤◌ q Q.𝟙 → rat {R = R} q ≤± 𝟙
+  unit q h = (≤_trans _ _ _ (minus 𝟘) (rat_mono R _ _ h.0), rat_mono R _ _ h.1)
+    where
+      minus : (x : R) → neg (𝟙 {R = R}) ≤ rat (Q.neg Q.𝟙)
+      minus = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ where
+  -- convergence, with a real ε
+  pub Converges-iff : (s : ℕ → R) (y : R)
+      → Converges s y ↔ ((ε : R) → 𝟘 < ε → ∥ ((M : ℕ) × ((n : ℕ) → s (Nat.◌+◌ M n) - y ≤± ε)) ∥₁)
+  Converges-iff s y =
+      (λ c ε p. ∥∥₁_map (Converges-within s y c ε p) λ (M, h). (M, λ n. h (Nat.◌+◌ M n) omega),
+        λ c ε p.
+          ∥∥₁_map (c _ (rat-pos R ε p))
+            λ (M, h). (M, λ n l. let (d, e) = le_dest l in subst (λ k. s k - y ≤± _) e (h d)))
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ ⦃𝓒 : Complete R⦄ where
+  -- from the remainder after two terms of the series
+  pub sin_near : (x m : R) → x ≤± m → m + m ≤ 𝟙 → sin x - x ≤± m * m
+  sin_near x m h l =
+      subst₂ (λ u v. sin x - u ≤± v) (two_terms x)
+        (divided-suc 1 m ∙ ap (λ w. m * w) (divided-one m)) (sin_remainder 2 x m h (past m l))
+
+  pub series_sum : (c : ℕ → ℚ) (u : Unitary c) (x : R)
+      → Converges (sum λ k. rat (c k) * divided k x) (series c u x)
+  unfolding series
+  series_sum c u x =
+      subst (λ s. Converges s (series c u x)) (fun_ext (partial-sum c x)) (Converges-lim _ _)
+
+  pub series_absolute : (c : ℕ → ℚ) (u : Unitary c) (x : R)
+      → (z : R) × Converges (sum λ k. abs (rat (c k) * divided k x)) z
+  series_absolute c u x =
+      let cauchy =
+        comparison_test (λ k. abs (rat (c k) * divided k x)) (λ k. divided k (abs x)) 0
+          (λ k _. size _ _ (
+            subst (λ w. rat (c k) * divided k x ≤± w) (one-mul _)
+              (≤±-mul _ _ _ _ (unit _ (u k)) (≤±-divided k x _ (≤±-abs x)))))
+          (Cauchy-of_Converges _ _ (Converges-exp (abs x))) in
+      (lim _ cauchy, Converges-lim _ cauchy)

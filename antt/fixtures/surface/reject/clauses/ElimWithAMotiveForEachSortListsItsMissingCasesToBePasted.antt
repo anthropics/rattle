@@ -1,13 +1,10 @@
--- expect: reject [MissingCases] a
+-- expect: reject [TypeMismatch] a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: none is written for `ab`, `b0`, `np`
--- message:   ab _ n _ _ ↦ …
--- message:   b0 ↦ …
--- message:   np c _ ↦ …
--- code: match-no-case-for-a-constructor-under-a-written-motive a
--- A missing case is listed to be pasted (matches §12.1). So a field goes by its declared name only if a pattern binds that name, and binds it once: `zero` would be read as
--- the constructor, and the second `n` would bind a name twice. A field with no name, and a path constructor's dimension, are `_`.
+-- message: it is a dimension, which a pattern binds and does not match
+-- message: write a variable or `_` for the dimension `i`
+-- code: match-pattern-at-a-dimension a
+-- A path constructor's dimension is bound, not matched: refused at the pattern, as under one motive (matches §15.3).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -35,14 +32,14 @@ abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
 mutual
-  data A : Type 0 where
-    a0 : A
-    ab : (zero : ℕ) → (n : ℕ) → (n : ℕ) → B → A
+  data K : Type 0 where
+    k0 : K
+    kn : N → K
 
-  data B : Type 0 where
-    b0 : B
-    ba : A → B
-    np : (c : A) (i : 𝕀) → B [ i = 0 ↦ ba c | i = 1 ↦ ba c ]
+  data N : Type 0 where
+    lf : N
+    wr : K → N
+    np : (c : K) (i : 𝕀) → N [ i = 0 ↦ wr c | i = 1 ↦ wr c ]
 
-a : A → ℕ
-a x = elim x as (λ _. ℕ) (λ _. ℕ) [ a0 ↦ zero | ba (y → h) ↦ h ]
+a : K → ℕ
+a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c (i , j) ↦ zero ]

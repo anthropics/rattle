@@ -1,163 +1,230 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `RefCell` of a `dyn`.
+//! ASCII's classes and cases, for bytes and for characters.
+//!
+//! Text mixes the classes in no order, so a test of several ranges makes all of them and doesn't stop at the first.
 
-use crate::intrinsics;
-use crate::marker::Owns;
-use crate::object::tail::{FromSizedCell, LendCell, RefTail};
-use crate::object::{DynDrop, FromSized, MutDyn, RefDyn, Table};
-use crate::ops::{DerefUnsized, DerefUnsizedMut};
-use super::{BorrowError, BorrowMutError, MAX_READERS, RefCell, UNUSED, WRITING};
-
-/// `&'a RefCell<dyn Trait>`
-pub struct RefRefCell<'a, D>(RefTail<'a, D, RefCell<D>>);
-
-impl<D> Copy for RefRefCell<'_, D> {}
-
-impl<'a, 'b: 'a, D> DerefUnsized<'a> for RefRefCell<'b, D> {
-    type Ref = Self;
-
+impl u8 {
     #[inline]
-    fn deref(&'a self) -> Self {
-        *self
-    }
-}
-
-impl<'a, D> LendCell<'a, D> for RefCell<D> {
-    type Ref = RefRefCell<'a, D>;
-
-    #[inline]
-    fn lend(cell: RefTail<'a, D, Self>) -> RefRefCell<'a, D> {
-        RefRefCell(cell)
-    }
-}
-
-impl<'a, T, D: DynDrop> FromSized<&'a RefCell<T>> for RefRefCell<'a, D> {
-    type Value = T;
-    type Bounds = D;
-
-    ghost coerces = { λ _ _ _. ⊤ };
-
-    #[inline]
-    fn from_sized(source: &'a RefCell<T>, table: Table<T, D>) -> RefRefCell<'a, D> {
-        RefRefCell(RefTail::new(source, table, <RefCell<D> as FromSizedCell<RefCell<T>>>::tail()))
-    }
-}
-
-impl<'a, D> RefRefCell<'a, D> {
-    #[inline]
-    pub fn try_borrow(self) -> Result<CellRefDyn<'a, D>, BorrowError> {
-        try_read(self.0)
-    }
-
-    #[inline]
-    pub fn try_borrow_mut(self) -> Result<CellRefMutDyn<'a, D>, BorrowMutError> {
-        try_write(self.0)
-    }
-
-    /// It panics while there is a writer.
-    pub fn borrow(self) -> CellRefDyn<'a, D>
-        panics_only_if { ⊤ }
+    pub const fn is_ascii(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii self.now }
     {
-        try_read(self.0).expect("RefCell already mutably borrowed")
+        *self < 0x80
     }
 
-    /// It panics while there is any other borrow.
-    pub fn borrow_mut(self) -> CellRefMutDyn<'a, D>
-        panics_only_if { ⊤ }
+    #[inline]
+    pub const fn is_ascii_digit(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_digit self.now }
     {
-        try_write(self.0).expect("RefCell already borrowed")
+        is_within(b'0', b'9', *self)
+    }
+
+    #[inline]
+    pub const fn is_ascii_lowercase(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_lowercase self.now }
+    {
+        is_within(b'a', b'z', *self)
+    }
+
+    #[inline]
+    pub const fn is_ascii_uppercase(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_uppercase self.now }
+    {
+        is_within(b'A', b'Z', *self)
+    }
+
+    #[inline]
+    pub const fn is_ascii_alphabetic(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_alphabetic self.now }
+    {
+        is_within(b'a', b'z', *self | CASE_STEP)
+    }
+
+    #[inline]
+    pub const fn is_ascii_alphanumeric(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_alphanumeric self.now }
+    {
+        self.is_ascii_alphabetic() | self.is_ascii_digit()
+    }
+
+    #[inline]
+    pub const fn is_ascii_hexdigit(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_hexdigit self.now }
+    {
+        self.is_ascii_digit() | is_within(b'a', b'f', *self | CASE_STEP)
+    }
+
+    #[inline]
+    pub const fn is_ascii_graphic(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_graphic self.now }
+    {
+        is_within(b'!', b'~', *self)
+    }
+
+    #[inline]
+    pub const fn is_ascii_punctuation(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_punctuation self.now }
+    {
+        self.is_ascii_graphic() & !self.is_ascii_alphanumeric()
+    }
+
+    #[inline]
+    pub const fn is_ascii_control(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_control self.now }
+    {
+        self.is_ascii() & !is_within(b' ', b'~', *self)
+    }
+
+    #[inline]
+    pub const fn is_ascii_whitespace(&self) -> bool
+        ensures { result ≡ specs.char.is_ascii_whitespace self.now }
+    {
+        match *self {
+            b'\t' | b'\n' | 0x0c | b'\r' | b' ' => true,
+            _ => false,
+        }
+    }
+
+    #[inline]
+    pub const fn to_ascii_lowercase(&self) -> u8
+        ensures { result ≡ specs.char.to_ascii_lowercase self.now }
+    {
+        if self.is_ascii_uppercase() { *self + CASE_STEP } else { *self }
+    }
+
+    #[inline]
+    pub const fn to_ascii_uppercase(&self) -> u8
+        ensures { result ≡ specs.char.to_ascii_uppercase self.now }
+    {
+        if self.is_ascii_lowercase() { *self - CASE_STEP } else { *self }
+    }
+
+    #[inline]
+    pub const fn eq_ignore_ascii_case(&self, other: &u8) -> bool
+        ensures { result ≡ specs.char.eq_ignore_ascii_case self.now other.now }
+    {
+        self.to_ascii_lowercase() == other.to_ascii_lowercase()
+    }
+
+    #[inline]
+    pub fn make_ascii_lowercase(&mut self)
+        ensures { self.new ≡ specs.char.to_ascii_lowercase self.old }
+    {
+        *self = self.to_ascii_lowercase();
+    }
+
+    #[inline]
+    pub fn make_ascii_uppercase(&mut self)
+        ensures { self.new ≡ specs.char.to_ascii_uppercase self.old }
+    {
+        *self = self.to_ascii_uppercase();
     }
 }
+
+/// The bit that a lowercase letter has, and its uppercase one lacks.
+const CASE_STEP: u8 = 0x20;
 
 #[inline]
-fn try_read<D>(cell: RefTail<'_, D, RefCell<D>>) -> Result<CellRefDyn<'_, D>, BorrowError> {
-    let borrow: *mut u32 = unsafe { intrinsics::retype(cell.data) };
-    let readers = unsafe { *borrow };
-    if readers >= MAX_READERS {
-        return Err(BorrowError);
-    }
-    unsafe { *borrow = readers + 1 };
-    Ok(CellRefDyn { borrow, value: unsafe { cell.value_after::<u32>() } })
+const fn is_within(first: u8, last: u8, byte: u8) -> bool
+    ensures { result ≡ specs.char.is_within first last byte }
+{
+    first <= byte && byte <= last
 }
+
+/// What each byte is worth as a digit. It is 36 for one that is no digit.
+const DIGIT_VALUES: &[u8; 256] = &[
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 36, 36, 36, 36, 36, 36, 36, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+    19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 36, 36, 36, 36, 36, 10,
+    11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
+    35, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+    36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+];
 
 #[inline]
-fn try_write<D>(cell: RefTail<'_, D, RefCell<D>>) -> Result<CellRefMutDyn<'_, D>, BorrowMutError> {
-    let borrow: *mut u32 = unsafe { intrinsics::retype(cell.data) };
-    if unsafe { *borrow } != UNUSED {
-        return Err(BorrowMutError);
+pub(crate) const fn digit_value(byte: u8) -> u8
+    ensures { result ≡ specs.char.digit_value byte }
+{
+    DIGIT_VALUES[byte as usize]
+}
+
+macro_rules! classes {
+    ($($name:ident: $test:path,)*) => {
+        impl char {$(
+            #[inline]
+            pub const fn $name(&self) -> bool
+                ensures { result ≡ $test self.now }
+            {
+                self.clamped().$name()
+            }
+        )*}
+    };
+}
+
+classes! {
+    is_ascii: specs::Text::Char::is_ascii,
+    is_ascii_digit: specs::Text::Char::is_ascii_digit,
+    is_ascii_lowercase: specs::Text::Char::is_ascii_lowercase,
+    is_ascii_uppercase: specs::Text::Char::is_ascii_uppercase,
+    is_ascii_alphabetic: specs::Text::Char::is_ascii_alphabetic,
+    is_ascii_alphanumeric: specs::Text::Char::is_ascii_alphanumeric,
+    is_ascii_hexdigit: specs::Text::Char::is_ascii_hexdigit,
+    is_ascii_graphic: specs::Text::Char::is_ascii_graphic,
+    is_ascii_punctuation: specs::Text::Char::is_ascii_punctuation,
+    is_ascii_control: specs::Text::Char::is_ascii_control,
+    is_ascii_whitespace: specs::Text::Char::is_ascii_whitespace,
+}
+
+impl char {
+    #[inline]
+    pub const fn to_ascii_lowercase(&self) -> char
+        ensures { result ≡ specs.char.to_ascii_lowercase self.now }
+    {
+        let code = *self as u32 + self.is_ascii_uppercase() as u32 * CASE_STEP as u32;
+        unsafe { char::from_u32_unchecked(code) }
     }
-    unsafe { *borrow = WRITING };
-    Ok(CellRefMutDyn { borrow, value: unsafe { cell.value_after::<u32>() } })
-}
-
-// ---- The guards
-
-/// `Ref<'b, dyn Trait>`
-pub struct CellRefDyn<'b, D> {
-    borrow: *mut u32,
-    value: RefDyn<'b, D>,
-}
-
-unsafe impl<'b, D> Owns for CellRefDyn<'b, D> {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.ref_cell.dyn_reader_definition Self-mir D-name lifetime-b };
-}
-
-impl<'a, 'b: 'a, D> DerefUnsized<'a> for CellRefDyn<'b, D> {
-    type Ref = RefDyn<'a, D>;
 
     #[inline]
-    fn deref(&'a self) -> RefDyn<'a, D> {
-        self.value
+    pub const fn to_ascii_uppercase(&self) -> char
+        ensures { result ≡ specs.char.to_ascii_uppercase self.now }
+    {
+        let code = *self as u32 - self.is_ascii_lowercase() as u32 * CASE_STEP as u32;
+        unsafe { char::from_u32_unchecked(code) }
     }
-}
-
-impl<D> Drop for CellRefDyn<'_, D> {
-    #[inline]
-    fn drop(&mut self) {
-        let borrow = self.borrow;
-        unsafe { *borrow = *borrow - 1 };
-    }
-}
-
-/// `RefMut<'b, dyn Trait>`
-pub struct CellRefMutDyn<'b, D> {
-    borrow: *mut u32,
-    /// It is unique, but it has no destructor.
-    value: RefDyn<'b, D>,
-}
-
-unsafe impl<'b, D> Owns for CellRefMutDyn<'b, D> {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost definition = { specs.ref_cell.dyn_writer_definition Self-mir D-name lifetime-b };
-}
-
-impl<'a, 'b: 'a, D> DerefUnsized<'a> for CellRefMutDyn<'b, D> {
-    type Ref = RefDyn<'a, D>;
 
     #[inline]
-    fn deref(&'a self) -> RefDyn<'a, D> {
-        self.value
+    pub const fn eq_ignore_ascii_case(&self, other: &char) -> bool
+        ensures { result ≡ specs.char.eq_ignore_ascii_case self.now other.now }
+    {
+        self.to_ascii_lowercase() == other.to_ascii_lowercase()
     }
-}
-
-impl<'a, 'b: 'a, D> DerefUnsizedMut<'a> for CellRefMutDyn<'b, D> {
-    type Mut = MutDyn<'a, D>;
 
     #[inline]
-    fn deref_mut(&'a mut self) -> MutDyn<'a, D> {
-        unsafe { MutDyn::from_ref(self.value) }
+    pub fn make_ascii_lowercase(&mut self)
+        ensures { self.new ≡ specs.char.to_ascii_lowercase self.old }
+    {
+        *self = self.to_ascii_lowercase();
     }
-}
 
-impl<D> Drop for CellRefMutDyn<'_, D> {
     #[inline]
-    fn drop(&mut self) {
-        let borrow = self.borrow;
-        unsafe { *borrow = intrinsics::wrapping_add(*borrow, 1) };
+    pub fn make_ascii_uppercase(&mut self)
+        ensures { self.new ≡ specs.char.to_ascii_uppercase self.old }
+    {
+        *self = self.to_ascii_uppercase();
+    }
+
+    /// Its byte if it is ASCII, and otherwise one that isn't.
+    #[inline]
+    pub(super) const fn clamped(&self) -> u8
+        ensures { result ≡ min self.now 0x80 }
+    {
+        let code = *self as u32;
+        if code < 0x80 { code as u8 } else { 0x80 }
     }
 }

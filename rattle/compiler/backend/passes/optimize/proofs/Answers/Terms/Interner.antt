@@ -2,86 +2,67 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Interner {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
-use Rattle.core.specs.Traits.Cmp as order
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Kinds {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Items use type_definition_of
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Lemmas.Lists use after_push
-from Rattle.mir_optimizer.specs.Lemmas.TermTables.Terms use all_below
-from Rattle.mir_optimizer.specs.Terms use HasArguments, IsHead
-from RattleLanguage.Proofs.Options use All
-from RattleLemmas.Proofs.Rules use common_steps, elements
-from native.List use length
-from std.Bool use true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.mir_optimizer.specs.Lemmas.TermTables.Terms use first_is, if_some
+from Rattle.mir_optimizer.specs.Terms use made
+from RattleLanguage.Types use maybe_uninit_of
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌
 
-pub terms-interner-impl-Interner-add-invariant_of-self :
-    goal.terms-interner-impl-Interner-add-invariant_of-self-goal
-terms-interner-impl-Interner-add-invariant_of-self known =
-    let restated-0 =
-      bridge.assigned known.fields_of-self.by_hash known.borrow-insert.new known.free_key-key.result
-        (known.insert.ensures.value bridge.default_hasher).1 in
-    let found = known.invariant_of-self.invariant in record { invariant = grind common_steps }
+pub terms-kinds-array_length-returns : goal.terms-kinds-array_length-returns-goal
+terms-kinds-array_length-returns known = elim known.match-head.branch [
+  | inl way ↦ rw way.value-is (
+      rw (rw known.in_ok-term.is at known.named_term-term.ensures.value).0 λ w h.
+        if_some way.try_u32.result
+          (λ _ same. rw same (_, (rw way.in-Array.is at (known.head.ensures.means w h)).1.is_made))
+          way.try_u32.ensures.value)
+  | inr way ↦ grind_qf
+]
 
-pub terms-interner-impl-Interner-add-returns-clause-in_order :
-    goal.terms-interner-impl-Interner-add-returns-clause-in_order-goal
-terms-interner-impl-Interner-add-returns-clause-in_order known = λ in_order.
-    let pushed : known.args.self.new ≡ known.args.self.old ++ [ known.args.node ] = grind usual in
-    after_push known.args.self.old known.args.node
-      (λ term it.
-        IsHead it.head
-        × All (λ argument. argument < term) it.arguments
-        × HasArguments it.head (length it.arguments))
-      pushed in_order (known.requires.head,
-        all_below known.args.node.arguments _ known.requires.arguments, known.requires.count)
+pub terms-kinds-inside_uninit-returns-clause-inside :
+    goal.terms-kinds-inside_uninit-returns-clause-inside-goal
+terms-kinds-inside_uninit-returns-clause-inside known = elim known.match-head.branch [
+  | inl way ↦ rw way.value-is (
+      rw (rw known.in_ok-term.is at known.named_term-term.ensures.value).0 λ w h own found.
+        let means = known.unpack-head.ensures.means w h in
+        let first =
+          way.to_ty.ensures.value w h
+          ∙ first_is w known.unpack-head.result.1 means.has_values way.first_of.ensures.finds in
+        means.is_made
+        ∙ (λ k. made w (way.in-MaybeUninit.is k) means.values)
+        ∙ ap (λ it. some (maybe_uninit_of it)) (some-injective _ own (sym first ∙ found)))
+  | inr way ↦ grind_qf
+]
 
-pub terms-interner-impl-Interner-find-returns : goal.terms-interner-impl-Interner-find-returns-goal
-terms-interner-impl-Interner-find-returns known =
-    let restated-0 =
-      bridge.got known.fields_of-self.by_hash known.args.hash known.get-term.result
-        (known.get-term.ensures.value bridge.default_hasher) in
-    grind usual
+pub terms-kinds-is_maybe_uninit-returns : goal.terms-kinds-is_maybe_uninit-returns-goal
+terms-kinds-is_maybe_uninit-returns known = elim known.match-head.branch [
+  | inl way ↦ rw way.value-is (
+      rw (rw known.in-Some.is at known.named_term-term.ensures.value).0
+        λ w h _. (_, (rw way.in-MaybeUninit.is at (known.head.ensures.means w h)).1.is_made))
+  | inr way ↦ grind_qf
+]
 
-pub terms-interner-impl-Interner-intern-returns-clause-means :
-    goal.terms-interner-impl-Interner-intern-returns-clause-means-goal
-terms-interner-impl-Interner-intern-returns-clause-means known = grind (usual, elements)
+pub terms-kinds-is_restricted-returns-in-Some : goal.terms-kinds-is_restricted-returns-in-Some-goal
+terms-kinds-is_restricted-returns-in-Some known =
+    λ w h _. (_, inr (_, (rw known.in-Some.is at known.array_length.ensures.value) w h, refl), refl)
 
-pub terms-interner-impl-Interner-measure-get-node-requires :
-    goal.terms-interner-impl-Interner-measure-get-node-requires-goal
-terms-interner-impl-Interner-measure-get-node-requires known =
-    let argument-same : known.into_iter.result ≡ known.args.arguments.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = argument-loop.holds in
-    let argument-fits = loops.counted_fits argument-loop argument-same in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
-    let argument-number = loops.counted_item argument-loop argument-same argument-steps 0 in
-    grind usual
+pub terms-kinds-is_restricted-returns : goal.terms-kinds-is_restricted-returns-goal
+terms-kinds-is_restricted-returns known = elim known.match-definition.branch [
+  | inl way ↦ rw way.value-2-is λ w h p. (type_definition_of way.in-Some-definition.field-0,
+      inl ((rw way.in-Some-definition.is at known.definition.ensures.value) w h),
+      grind_qf only (p, way.is_some.ensures.value))
+  | inr way ↦ grind_qf
+]
 
-pub terms-interner-impl-Interner-measure-loop-argument-preserved :
-    goal.terms-interner-impl-Interner-measure-loop-argument-preserved-goal
-terms-interner-impl-Interner-measure-loop-argument-preserved known =
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step argument-loop argument-steps grind_qf
-
-equal_lists :
-    (xs ys : List ℕ) → order.list_eq (λ x y. order.is_eq (order.nat_cmp x y)) xs ys ≡ true → xs ≡ ys
-equal_lists [] [] _ = λ _. []
-equal_lists [] (_ ∷ _) same = grind_qf only same
-equal_lists (_ ∷ _) [] same = grind_qf only same
-equal_lists (x ∷ xs) (y ∷ ys) same = grind_qf only (same, equal_lists xs ys, bridge.same_test x y)
-
-pub terms-interner-is_same-returns : goal.terms-interner-is_same-returns-goal
-terms-interner-is_same-returns known =
-    grind (usual, equal_lists known.as_slice.result.now known.args.arguments.now)
+pub terms-kinds-is_vector-returns : goal.terms-kinds-is_vector-returns-goal
+terms-kinds-is_vector-returns known = elim known.match-head.branch [
+  | inl way ↦ rw way.value-is (
+      rw (rw known.in-Some.is at known.named_term-term.ensures.value).0
+        λ w h _. (_, _, (rw way.in-Simd.is at (known.head.ensures.means w h)).1.is_made))
+  | inr way ↦ grind_qf
+]

@@ -1,33 +1,447 @@
--- report: a hole's boundary beneath a match with index equations names the faces' values
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- The `loop j`/`df n` case of `w3` must be `w3 base (df n) k` at `j = 0` and at `j = 1`
--- (docs/kernel/hits.md), and that point case is `add (suc zero) k`: the goal's `boundary` field
--- must say `j = 0 ↦ add 1 k | j = 1 ↦ add 1 k` (a closed number is shown in digits). The match on `D false` — an
--- indexed family at a constructor index — is compiled with index equations
--- (matches §5.1, §7), so the face VALUE is that compiled
--- eliminator at `refl` proofs; it is shown with the equations' transports and `J`s at `refl`
--- computed away (s7 §7.2 "As built"), which leaves the point case's body as written.
--- `add (suc zero) k` itself, a redex of the USER's definition, stays folded: display unfolds the
--- index unifier's toolkit and no other definition. `k` is the clause's own: the argument the
--- equations re-bound is the one in scope, the original left out (§7.2).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Bool : Type 0 where
-  true false : Bool
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data D : Bool → Type 0 where
-  dt : D true
-  df : ℕ → D false
-  dl : (n : ℕ) (i : 𝕀) → D false [ i = 0 ↦ df n | i = 1 ↦ df n ]
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-abbrev w3 : S¹ → D false → ℕ → ℕ
-w3 base (df n) k = add (suc zero) k
-w3 base (dl n i) k = add (suc zero) k
-w3 (loop j) (df n) k = {! !}
-w3 (loop j) (dl n i) k = add (suc zero) k
+{
+  "antt": {
+    "version": "0.0.0"
+  },
+  "caught": [],
+  "counters": {
+    "elab_micros": 0,
+    "elab_peak_bytes": 0,
+    "elab_peak_charged_bytes": 0,
+    "elab_steps": 0,
+    "generated_steps": 0,
+    "kernel_micros": 0,
+    "kernel_peak_bytes": 0,
+    "kernel_peak_charged_bytes": 0,
+    "kernel_steps": 0,
+    "metas_created": 0,
+    "metas_solved": 0
+  },
+  "declarations": [
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "ℕ",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1057,
+          1060
+        ],
+        "end": [
+          14,
+          7
+        ],
+        "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+        "start": [
+          14,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "Bool",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1114,
+          1118
+        ],
+        "end": [
+          17,
+          10
+        ],
+        "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+        "start": [
+          17,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "S¹",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1159,
+          1162
+        ],
+        "end": [
+          19,
+          8
+        ],
+        "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+        "start": [
+          19,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "D",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1260,
+          1261
+        ],
+        "end": [
+          22,
+          7
+        ],
+        "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+        "start": [
+          22,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "add",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1406,
+          1409
+        ],
+        "end": [
+          26,
+          11
+        ],
+        "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+        "start": [
+          26,
+          8
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "j = 0",
+              "term": {
+                "glued": "add 1 k"
+              }
+            },
+            {
+              "face": "j = 1",
+              "term": {
+                "glued": "add 1 k"
+              }
+            }
+          ],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "j",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "n",
+              "note": null,
+              "type": {
+                "glued": "ℕ"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "k",
+              "note": null,
+              "type": {
+                "glued": "ℕ"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "ℕ"
+          },
+          "id": "w3/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1618,
+              1623
+            ],
+            "end": [
+              32,
+              29
+            ],
+            "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+            "start": [
+              32,
+              24
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1595,
+                  1623
+                ],
+                "end": [
+                  32,
+                  29
+                ],
+                "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+                "start": [
+                  32,
+                  1
+                ]
+              },
+              "text": "w3 (loop j) (df n) k = {! !}"
+            },
+            {
+              "site": {
+                "bytes": [
+                  1624,
+                  1665
+                ],
+                "end": [
+                  33,
+                  42
+                ],
+                "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+                "start": [
+                  33,
+                  1
+                ]
+              },
+              "text": "w3 (loop j) (dl n i) k = add (suc zero) k"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "w3",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1484,
+          1486
+        ],
+        "end": [
+          29,
+          10
+        ],
+        "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+        "start": [
+          29,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    }
+  ],
+  "elaborated_this_run": true,
+  "file": "fixtures/surface/report/IndexEquationSplitFace.antt",
+  "holes": {
+    "declarations": 1,
+    "goals": 1
+  },
+  "module": "report.IndexEquationSplitFace",
+  "modules": [],
+  "origin": "elaborated this run",
+  "reused_declarations": 0,
+  "stopped": null,
+  "trust": {
+    "assumed": [],
+    "clean": true,
+    "native_extensions": [],
+    "on_trust": [],
+    "on_trust_elsewhere": 0
+  },
+  "unused_use": [],
+  "verdict": "rejected:user"
+}

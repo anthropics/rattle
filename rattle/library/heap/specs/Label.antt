@@ -1,204 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A number that every proof can look up under a static. The logic gives a static no ghost name, so the
--- static's address is lent for good, by a loan that mentions the number. Only one loan can own the address.
-mod Label {𝓁} where
-from Prim.Native.Nat use ℕ
-from Rattle.heap.specs.Basics use no_token
-from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use Share, whole
-from RattleLanguage.Syntax use StaticId
+-- Where segments, pages and blocks are.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+use Rattle.heap.mir
+from Rattle.heap.specs.Sizes use Holds, IsBlockSize, extent, header, segment_size, tail
+use Rattle.heap.types as types
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use Concrete, Declarations, array_of, instance_of, no_args
 from RattleLanguage.Value use Pointer
-from RattleMachine.History use View, join
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Atom {𝓁} use has_addresses, has_credit, is_static_at
-from RattleOwnership.Formula {𝓁} use Formula, fat, fatom, fboth, feither, ffractured, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Marking {𝓁} use Known, Rules, Threadless
-from RattleOwnership.Meaning {𝓁} use defining, mean
-from RattleOwnership.Setting {𝓁} use
-    Setting, fractured, fractured_loan, the_base, the_declarations, the_lifetimes, the_machine,
-    the_notes
-from RattleOwnership.Stored.World {𝓁} use borrow_world, fraction_slot, world
-from RattleOwnership.Tokens use Token
-from RattleSep.Derived {𝓁} use acquire
-from RattleSep.Ghost {𝓁} use slots_close, slots_trade
-from RattleSep.Script {𝓁} use learn₁, refute, update_at, using_layer
-from RattleSep.State.Addresses {𝓁} use address_exclusive
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, at_join, at_later, at_mono, at_objective, at_split, both_objective,
-    emp_objective, first, from_view, itself, mono, second, ⊆_left, ⊆_right, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, release
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use
-    choosing, exists_objective, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use borrow_world_objective
-from RattleSpecs.Proofs.Updates {𝓁} use ◌▸◌
-from RattleTriples.Memory {𝓁} use static_at
-from RattleTriples.State.Blocks {𝓁} use addresses_at
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use fracture, fractured_twice, lend
-from RattleTypes.Rules.Inclusion {𝓁} use extend
-from RattleTypes.Rules.Loans {𝓁} use loan_open
-from RattleTypes.Rules.Threadless {𝓁} use by_shape
-from RattleTypes.World {𝓁} use on_borrows
+from RattleMemory.Memory use pointer_into
+from RattleOwnership.Model use Model, listed, number, pair
+from RattleOwnership.Values use IsPlace, field_pointer, type_size, usize_type
 from native.Bool use eqb
-from native.Decide use ℕ_discrete
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Bool use cond
+from std.List use [], map, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use some
+from std.Path use ◌≡◌
 
-abbrev lent_under : (address n : ℕ) → Share → Formula
-lent_under address n _ =
-    fatom (has_addresses whole address 1) ⋆ feither ftrue (fatom (has_credit n))
+abbrev pub PageType : Concrete
+PageType = instance_of types.page-Page-head.id no_args
 
-abbrev number_in : Formula → ℕ
-number_in (fboth _ (feither _ (fatom (has_credit n)))) = n
-number_in _ = 0
+abbrev pub SegmentType : Concrete
+SegmentType = instance_of types.segment-Segment-head.id no_args
 
-pub labeled : StaticId → ℕ → Formula
-labeled s n =
-    fsome (Pointer × View)
-      λ z. fatom (is_static_at s z.0) ⋆ fat z.1 (ffractured [] (lent_under z.0.address n))
+pub record Segment : Type 0 where
+  -- The machine's number for its mapping, where that starts, and its size.
+  pub block : ℕ
+  pub mapping : ℕ
+  pub mapped : ℕ
+  pub address : ℕ
+  pub page_shift : ℕ
+  pub page_size : ℕ
+  pub page_count : ℕ
+  -- Its atomic words are shared until this ends.
+  pub atom : ℕ
 
-pub in_labeled :
-    {relied_on : Rules} {K : Known relied_on} (s : StaticId) (n : ℕ) → Threadless K (labeled s n)
-unfolding labeled
-in_labeled _ _ = hlevel by_shape
+abbrev pub segment_model : Segment → Model
+segment_model s = listed (
+    map number
+      [ s.block, s.mapping, s.address, s.page_shift, s.page_size, s.page_count, s.atom,
+        s.mapped ])
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  one_loan : (a m n : ℕ) (α β : Lifetime) (σ τ : Token)
-      → σ.lifetime ⊑ α
-      → τ.lifetime ⊑ β
-      → Update borrow_world
-          (fractured_loan α (lent_under a m)
-            ∗ fractured_loan β (lent_under a n)
-            ∗ alive σ
-            ∗ alive τ)
-          (truth (m ≡ n))
-  unfolding borrow_world RattleOwnership.Stored.Setting.fractured_loan RattleOwnership.Shift.as_read
-  one_loan a m n α β σ τ in_α in_β = using_layer _ (
-      by do
-        begin [ "slots", "a", "b", "σ", "τ" ]
-        y ← obtain "a" itself
-        z ← obtain "b" itself
-        have [ "a" ] [ "a", "seen_a" ] itself
-        have [ "b" ] [ "b", "seen_b" ] itself
-        elim (ℕ_discrete z.0 y.0) [
-          | yes same ↦ do
-            e ← learn₁ [ "a", "b" ] (
-                mono itself (along (λ i. S.fractions.entry i (β, lent_under a n, z.1)) same)
-                ⨾ S.fractions.agree _ _ _)
-            finish [ "slots" ] (
-                alone
-                ⨾ mono itself (
-                    give
-                      (ap (λ (x : Lifetime × (Share → Formula) × View). number_in (x.1 whole)) e)))
-          | no differ ↦ do
-            count ← obtain "slots" itself
-            let rest = λ (i : ℕ) (x : Lifetime × (Share → Formula) × View).
-                cond {A = Assertion} (eqb i y.0) emp (fraction_slot i x)
-            let by_test = λ (i : ℕ) (x : Lifetime × (Share → Formula) × View) (b : Bool).
-                cond {A = Assertion} b emp (fraction_slot i x)
-            have [ "slots", "a" ] [ "slots", "_", "a" ] (
-                slots_trade fraction_slot rest count S.fractions y.0 _
-                  λ j x other. along {x = false} (by_test j x) (grind only other))
-            have [ "slots" ] [ "slots" ] (
-                alone
-                ⨾ mono itself (along {x = true} (by_test y.0 (α, lent_under a m, y.1)) grind)
-                ⨾ slots_close _ _ _ _)
-            have [ "slots", "b" ] [ "_", "_", "b" ]
-                (slots_trade rest rest count S.fractions z.0 _ λ _ _ _. itself)
-            have [ "b" ] [ "b" ]
-                (along {y = false} (by_test z.0 (β, lent_under a n, z.1)) (grind only differ))
-            have [ "a", "seen_a" ] [ "a" ] (acquire _ ⨾ for_each λ _. itself)
-            have [ "b", "seen_b" ] [ "b" ] (acquire _ ⨾ for_each λ _. itself)
-            update [ "a", "σ" ] [ "_", "a" ] (RattleTypes.Stored.Loans.loan_open σ _ in_α)
-            update [ "b", "τ" ] [ "_", "b" ] (RattleTypes.Stored.Loans.loan_open τ _ in_β)
-            refute [ "a", "b" ]
-                (mono (first _ ⨾ first _) (first _ ⨾ first _) ⨾ address_exclusive _ _)
-        ])
+abbrev pub inside : Segment → (offset : ℕ) → Pointer
+inside s offset = pointer_into s.block (s.address + offset)
 
-  one_borrow : (a m n : ℕ)
-      → Update borrow_world
-          (fractured [] (lent_under a m) ∗ fractured [] (lent_under a n))
-          (truth (m ≡ n))
-  unfolding RattleOwnership.Stored.Setting.fractured alive
-  one_borrow a m n = by do
-    begin [ "a", "b" ]
-    α ← obtain "a" itself
-    β ← obtain "b" itself
-    have [ "a" ] [ "σ", "a" ] itself
-    have [ "b" ] [ "τ", "b" ] itself
-    update [ "σ" ] [ "σ" ] (entailed alone ▸ extend α no_token ⊑_refl)
-    update [ "τ" ] [ "τ" ] (entailed alone ▸ extend β no_token ⊑_refl)
-    σ ← obtain "σ" itself
-    τ ← obtain "τ" itself
-    have [ "σ" ] [ "σ", "_" ] itself
-    have [ "τ" ] [ "τ", "_" ] itself
-    update [ "a", "b", "σ", "τ" ] [ "same" ] (one_loan a m n α β σ.0 τ.0 σ.1 τ.1)
-    finish [ "same" ] itself
+abbrev pub header_of : Segment → Pointer
+header_of s = pointer_into s.block s.address
 
-  mod _ (s : StaticId) where
-    pub label : (G : Assertion) (p : Pointer) (n : ℕ)
-        → Update (world G) (static_at s p ∗ addresses_at whole p.address 1) (mean (labeled s n))
-    unfolding labeled
-    label G p n = by do
-      begin [ "at", "address" ]
-      let Φ = lent_under p.address n
-      update [ "address" ] [ "address" ] (
-          entailed (alone ⨾ mono itself (on_left _))
-          ▸ lend G [] (Φ whole)
-          ▸ entailed (first _)
-          ▸ fracture G [] Φ whole)
-      V ← obtain "address" release
-      finish [ "at", "address" ] (choosing _ (p, V) (mono itself (first _)))
+abbrev pub IsShape : (page_shift page_size page_count : ℕ) → Type 0
+IsShape shift size count =
+    ((shift ≡ 16) × (size ≡ 65536) × (count ≡ 32))
+    ⊎ ((shift ≡ 19) × (size ≡ 524288) × (count ≡ 4))
+    ⊎ ((shift ≡ 21) × (size ≡ segment_size) × (count ≡ 1))
 
-    pub labels_agree : (G : Assertion) (m n : ℕ)
-        → Update (world G) (mean (labeled s m) ∗ mean (labeled s n)) (truth (m ≡ n))
-    unfolding labeled
-    labels_agree G m n = by do
-      begin [ "a", "b" ]
-      y ← obtain "a" itself
-      z ← obtain "b" itself
-      have [ "a" ] [ "at", "a" ] itself
-      have [ "b" ] [ "bt", "b" ] itself
-      d ← obtain "at" itself
-      e ← obtain "bt" itself
-      let place : y.0.address ≡ z.0.address =
-          ap (λ (o : Option Pointer). elim o [ some p ↦ p.address | none ↦ 0 ]) (sym d ∙ e)
-      have [ "a", "b" ] [ "both" ] (
-          mono
-            (at_mono _ (along (λ x. fractured [] (lent_under x m)) place)
-              ⨾ at_later _ (⊆_left y.1 z.1))
-            (at_later _ (⊆_right y.1 z.1))
-          ⨾ at_join _ _ _)
-      update [ "both" ] [ "same" ] (
-          on_borrows G
-            (update_at (join y.1 z.1) borrow_world_objective (one_borrow z.0.address m n)))
-      finish [ "same" ] (from_view _ (exists_objective λ _. emp_objective))
+-- Offsets in the segment.
+abbrev pub page_start : Segment → ℕ → ℕ
+page_start s j = cond (eqb j 0) header (j * s.page_size)
 
-    pub labeled_twice : (n : ℕ) → mean (labeled s n) ⊢ mean (labeled s n) ∗ mean (labeled s n)
-    unfolding labeled
-    labeled_twice n = for_each λ z. for_each_beside _ _ λ e.
-        second _
-        ⨾ at_mono _ (fractured_twice _ _)
-        ⨾ at_split _ _ _
-        ⨾ mono (choosing _ z (add_emp ⨾ mono (give e) itself))
-            (choosing _ z (add_emp ⨾ mono (give e) itself))
+abbrev pub page_end : Segment → ℕ → ℕ
+page_end s j = let next = (j + 1) * s.page_size in next - next / segment_size * tail
 
-    pub labeled_objective : (n : ℕ) → Objective (mean (labeled s n))
-    unfolding labeled
-    labeled_objective n =
-        exists_objective
-          λ z. both_objective (exists_objective λ _. emp_objective) (at_objective _ _)
+pub record Page : Type 0 where
+  pub segment : Segment
+  pub index : ℕ
+  pub block_size : ℕ
+  pub bin : ℕ
+  -- Its atomic words are shared until this ends.
+  pub life : ℕ
+  -- A ghost name, whose first cell says how its remote frees are taken.
+  pub mode : ℕ
 
-    pub labeled_defining : (n : ℕ) → mean (labeled s n) ⊢ defining (labeled s n)
-    unfolding labeled
-    labeled_defining n = itself
+abbrev pub page_model : Page → Model
+page_model P = pair (segment_model P.segment) (
+    listed (map number [ P.index, P.block_size, P.bin, P.life, P.mode ]))
+
+abbrev pub room_in : Segment → ℕ → ℕ
+room_in s j = page_end s j - page_start s j
+
+abbrev pub block_offset : Page → ℕ → ℕ
+block_offset P i = page_start P.segment P.index + i * P.block_size
+
+abbrev pub block_at : Page → ℕ → Pointer
+block_at P i = inside P.segment (block_offset P i)
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub Padding : Concrete
+  Padding = array_of usize_type 7
+
+  abbrev pub segment_field : Segment → ℕ → Pointer
+  segment_field s k = field_pointer SegmentType 0 k (header_of s)
+
+  abbrev pub page_header : Segment → ℕ → Pointer
+  page_header s j = field_pointer (array_of PageType 32) 0 j (segment_field s 9)
+
+  -- A function's proof is told only of the types that its body names.
+  abbrev pub HasLink : Type 0
+  HasLink = D.types types.queue-Link-head.id ≡ some mir.queue-Link
+
+  pub record HasTypes : Type 0 where
+    pub segment : D.types types.segment-Segment-head.id ≡ some mir.segment-Segment
+    pub page : D.types types.page-Page-head.id ≡ some mir.page-Page
+    pub link : HasLink
+    pub block : D.types types.stack-Block-head.id ≡ some mir.stack-Block
+
+  pub record IsSegment (s : Segment) : Type 0 where
+    pub types : HasTypes
+    pub shape : IsShape s.page_shift s.page_size s.page_count
+    pub aligned : s.address % segment_size ≡ 0
+    pub on_a_page : s.mapping % D.target.page_size ≡ 0
+    pub after_start : s.mapping ≤ s.address
+    pub before_end : s.address + extent ≤ s.mapping + s.mapped
+    pub in_space : s.mapping + s.mapped < address_space D.target
+    pub is_place : IsPlace SegmentType (header_of s)
+    pub header_fits : type_size SegmentType ≤ header
+
+  pub record IsPage (P : Page) : Type 0 where
+    pub segment : IsSegment P.segment
+    pub index : P.index < P.segment.page_count
+    pub block_size : IsBlockSize P.block_size
+    pub has_a_block : P.block_size ≤ room_in P.segment P.index
+    pub bin : Holds P.bin P.block_size
+    pub few : room_in P.segment P.index ≤ 8191 * P.block_size
+
+  abbrev pub IsBlock : Page → ℕ → Type 0
+  IsBlock P i = IsPage P × block_offset P (i + 1) ≤ page_end P.segment P.index
+
+  -- The pointer is this far into the block.
+  abbrev pub IsInside : Page → (i offset : ℕ) → Pointer → Type 0
+  IsInside P i offset p = (p ≡ inside P.segment (block_offset P i + offset)) × offset < P.block_size
+
+  abbrev pub page_field : Segment → (j k : ℕ) → Pointer
+  page_field s j k = field_pointer PageType 0 k (page_header s j)
+
+  abbrev pub page_at : Page → Pointer
+  page_at P = page_header P.segment P.index
+
+  abbrev pub field : Page → ℕ → Pointer
+  field P = page_field P.segment P.index

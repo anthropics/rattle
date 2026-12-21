@@ -1,18 +1,76 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+//! Impls that inherit another crate's default bodies.
 
-from Rattle.inheriting.crate.needs use
-    impl-Exact-for-Told-len-needs, impl-Weigh-T-for-Plain-weigh-needs, seven-needs
-from std.Path use refl
+use provided::{Exact, Weigh};
 
-pub impl-Exact-for-Told-len {𝓁} : impl-Exact-for-Told-len-needs {𝓁}
-impl-Exact-for-Told-len = record { returns = λ _. refl }
+#[derive(Clone, Copy)]
+pub struct Plain;
 
-pub impl-Weigh-T-for-Plain-weigh {𝓁} : (g : _) → impl-Weigh-T-for-Plain-weigh-needs {𝓁} g
-impl-Weigh-T-for-Plain-weigh _ = record { returns = λ _. refl }
+impl Exact for Plain {
+    fn hint(&self) -> usize {
+        1
+    }
+}
 
-pub seven {𝓁} : seven-needs {𝓁}
-seven = record { returns = λ known. known.show.ensures.is_shown }
+#[derive(Clone, Copy)]
+pub struct Told;
+
+impl Exact for Told {
+    ghost len_gives = { λ _ len. len ≡ 2 };
+
+    fn hint(&self) -> usize {
+        1
+    }
+
+    fn len(&self) -> usize {
+        2
+    }
+}
+
+impl<T> Weigh<T> for Plain {
+    ghost weight = { λ _. 7 };
+
+    fn weigh(&self) -> u8 {
+        7
+    }
+}
+
+pub fn seven() -> u8
+    ensures { result ≡ 7 }
+{
+    Plain.show(&true)
+}
+
+pub fn any_len<T: Exact>(it: &T) -> usize {
+    it.len()
+}
+
+pub fn both() -> (usize, usize) {
+    (any_len(&Plain), any_len(&Told))
+}
+
+pub trait Reads<'a> {
+    fn read(&self, from: &'a u8) -> u8;
+
+    fn fixed(self) -> u8
+    where
+        Self: Drop + 'static,
+    {
+        self.read(&1)
+    }
+}
+
+impl<'a> Reads<'a> for u8 {
+    fn read(&self, from: &'a u8) -> u8 {
+        *from
+    }
+}
+
+/// Its type has that lifetime, so the default is called at it.
+impl<'a> Reads<'a> for &'a u8 {
+    fn read(&self, from: &'a u8) -> u8 {
+        *from
+    }
+}

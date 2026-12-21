@@ -1,21 +1,20 @@
--- expect: reject [IndexEquationNotSolved] k
--- message: cannot solve the index equation `0` = `n + 0`
--- code: match-no-step-solves-the-equation k
+-- expect: reject [UnreachableClause] isNil
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ClauseUnderStuckIndexEquation as an `elim` expression: `zero ≗ n + zero` has no step (matches §7.0, §7.8). What to write:
--- accept/clauses/StuckIndexEquation.
+-- A case of an `elim` expression written for a constructor its index equations refute (`nil`
+-- at `Vec A (suc n)`: `zero` against `suc n`) is an impossible case, exactly as a clause would
+-- be (matches §7.4; ImpossibleCaseGiven.antt is the clause form): no case is wanted
+-- there, and `elim v [ cons _ _ ↦ false ]` alone is complete.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc k + m = suc (k + m)
+data Bool : Type 0 where
+  true false : Bool
 
-data IsZ : ℕ → Type 0 where
-  isz : IsZ zero
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil  : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev k : (n : ℕ) → IsZ (n + zero) → ℕ
-k n z = elim z [ isz ↦ λ e₁ e₂. suc n ]
+abbrev isNil : {A : Type 0} {n : ℕ} → Vec A (suc n) → Bool
+isNil v = elim v [ nil ↦ true | cons _ _ ↦ false ]

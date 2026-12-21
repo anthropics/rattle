@@ -1,22 +1,53 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The nearby text that is well typed.
+-- An abstraction over a proof of a cofibration in every place where a data declaration states a term: a parameter's type, an index type,
+-- an external field's type after a recursive field, an infinitary domain, an instance's index, a
+-- target's index and a face (docs/kernel/signatures.md R1; docs/kernel/eliminators.md, the installed
+-- declaration is compared with the signature). The kernel keeps its own copies of these terms with
+-- their free variables renumbered, so each mentions variables from both sides of a recursive field
+-- UNDER the form's own binder. The two definitions use the constructors at four different numerals:
+-- a copy that mentions another variable than the one written does not type them.
 
-data N : Type 0 where
-  z : N
-  s : N → N
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+  node : ℕ → ℕ → ℕ
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data Fam : (n : ℕ) → Type 0 where
+  fam : (n : ℕ) → Fam n
 
-F : N → Type 0
-F = λ n. elim N {1} (λ _. Type 0) N (λ _ _. B) n
+data Vec (A : Type 0) : (n : ℕ) → Type 0 where
+  vnil : Vec A zero
 
-data D : Type 0 where
-  c0 : D
-  c : D → (f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 : N) → (F f0 → D) → (let g : (i : 𝕀) → [i = 0] → N = λ (i : 𝕀). λ [i = 0]. f0 in F (g 0 *)) → D
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
 
-t : D
-t = c c0 z (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (s z) (λ _. c0) z
+record Pair (A : Type 0) (B : Type 0) : Type 0 where
+  fst : A
+  snd : B
+
+plev {α} : (A : Type α) → A → A
+plev = λ A x. x
+
+W {α} : (A : Type α) → A → ℕ → ℕ
+W = λ A x n. n
+
+data Dlamp (p : ℕ) (q : Fam (the ([⊤] → ℕ) (λ [⊤]. node p p) *)) : (x : ℕ) → (y : Fam (the ([⊤] → ℕ) (λ [⊤]. node p x) *)) → Type 0 where
+  c0lamp : (a : ℕ) → (w : Fam (the ([⊤] → ℕ) (λ [⊤]. node p a) *)) → Dlamp p q a w
+  c1lamp : (a : ℕ) → (w : Fam (the ([⊤] → ℕ) (λ [⊤]. node p a) *)) → (r : Dlamp p q a w) → (b : ℕ) → (v : Fam (the ([⊤] → ℕ) (λ [⊤]. node a b) *))
+    → (s : (u : ℕ) → (Fam (the ([⊤] → ℕ) (λ [⊤]. node u b) *)) → Dlamp p q a w)
+    → (t : (u : ℕ) → (z : Fam (the ([⊤] → ℕ) (λ [⊤]. node p (the ([⊤] → ℕ) (λ [⊤]. node u b) *)) *)) → Dlamp p q (the ([⊤] → ℕ) (λ [⊤]. node u b) *) z)
+    → (c : ℕ) → (w2 : Fam (the ([⊤] → ℕ) (λ [⊤]. node p (the ([⊤] → ℕ) (λ [⊤]. node b c) *)) *)) → Dlamp p q (the ([⊤] → ℕ) (λ [⊤]. node b c) *) w2
+
+data Hlamp (p : ℕ) : Type 0 where
+  ptlamp : ℕ → Hlamp p
+  rclamp : Hlamp p → ℕ → Hlamp p
+  lnlamp : (a : ℕ) → (r : Hlamp p) → (b : ℕ) → (i : 𝕀) → Hlamp p [i = 0 ↦ ptlamp (the ([⊤] → ℕ) (λ [⊤]. node a b) *) | i = 1 ↦ rclamp r (the ([⊤] → ℕ) (λ [⊤]. node p b) *)]
+
+uselamp : Dlamp (suc (zero)) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (suc (zero))) *)) (the ([⊤] → ℕ) (λ [⊤]. node (suc (suc (suc (zero)))) (suc (suc (suc (suc (zero)))))) *) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (the ([⊤] → ℕ) (λ [⊤]. node (suc (suc (suc (zero)))) (suc (suc (suc (suc (zero)))))) *)) *))
+uselamp = c1lamp (suc (suc (zero))) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (suc (suc (zero)))) *)) (c0lamp (suc (suc (zero))) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (suc (suc (zero)))) *))) (suc (suc (suc (zero)))) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (suc (zero))) (suc (suc (suc (zero))))) *)) (λ u x. c0lamp (suc (suc (zero))) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (suc (suc (zero)))) *))) (λ u z. c0lamp (the ([⊤] → ℕ) (λ [⊤]. node u (suc (suc (suc (zero))))) *) z) (suc (suc (suc (suc (zero))))) (fam (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (the ([⊤] → ℕ) (λ [⊤]. node (suc (suc (suc (zero)))) (suc (suc (suc (suc (zero)))))) *)) *))
+
+endslamp : (r : Hlamp (suc (zero))) → Path (Hlamp (suc (zero))) (ptlamp (the ([⊤] → ℕ) (λ [⊤]. node (suc (suc (zero))) (suc (suc (suc (zero))))) *)) (rclamp r (the ([⊤] → ℕ) (λ [⊤]. node (suc (zero)) (suc (suc (suc (zero))))) *))
+endslamp = λ r. ⟨i⟩ lnlamp (suc (zero)) (suc (suc (zero))) r (suc (suc (suc (zero)))) i

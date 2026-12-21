@@ -2,102 +2,184 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Virt.Vmx.Report
+public import X86.Virt.Vmx.CheckControls
+public import X86.Virt.Vmx.CheckGuest
+public import X86.Virt.Vmx.Apic
 
-/-! Control registers in a guest. The host owns some bits of CR0 and CR4, and CR8 may live in
-memory. SDM 3C 28.1.3, 28.3, 32.1.2, 32.3 and 32.7. -/
+/-! A VM entry loads the guest. SDM 3C 29.3.2 to 29.8. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt Vmcs
-
-/-- SDM 3C 26.8. -/
-def checkFixed (cr0Bits v : Bits 64) : ControlReg → Sem Unit
-  | .cr0 => do gpIf (!(← cpu).vmx.cr0.admits cr0Bits v)
-  | .cr4 => do gpIf (!(← cpu).vmx.cr4.admits everyBit v)
-  | .cr2 | .cr3 | .cr8 => pure ()
+open Insn Sem Virt Vmcs PendingDebug
 
 namespace VmxGuest
 variable (g : VmxGuest)
 
-def guestHostMask : ControlReg → Bits 64
-  | .cr0 => g.vmcs.get cr0Mask
-  | .cr4 => g.vmcs.get cr4Mask
-  | .cr2 | .cr3 | .cr8 => 0#64
+def guestSegment (v : Vmcs) (k : Slot) : Segment :=
+  let s := v.segmentFields k
+  segment s.selector s.base s.limit (Bits.zext 16 s.rights) s.usable
 
-/-- What the guest reads in the bits that the host owns. -/
-def readShadow : ControlReg → Bits 64
-  | .cr0 => g.vmcs.get cr0Shadow
-  | .cr4 => g.vmcs.get cr4Shadow
-  | .cr2 | .cr3 | .cr8 => 0#64
+def guestRegs (v : Vmcs) (r : Regs) : Regs :=
+  let long := v.has .guest64
+  let ldtr := system (guestSegment v .ldtr)
+  { resetDue false r with
+    cr0 := { v.cr0 with cd := r.cr0.cd, nw := r.cr0.nw }
+    cr3 := .ofBits (v.get guestCr3), cr4 := v.cr4
+    efer := { r.efer with lma := long, lme := if v.cr0.pg then long else r.efer.lme }
+    sysenter := v.sysenter guestSysenterCs guestSysenterEsp guestSysenterEip
+    cs := guestSegment v .cs, cpl := (guestSegment v .ss).dpl
+    ldtr := if (v.segmentFields .ldtr).usable then ldtr else .empty ldtr.selector
+    tr := ⟨system (guestSegment v .tr), (v.segmentFields .tr).taskSize⟩
+    gdtr := ⟨v.get guestGdtrBase, Bits.zext 16 (v.get guestGdtrLimit)⟩
+    idtr := ⟨v.get guestIdtrBase, Bits.zext 16 (v.get guestIdtrLimit)⟩
+    gpr := r.gpr.set .rsp (v.get guestRsp), rip := v.get guestRip
+    flags := .ofBits (v.get guestRflags), systemFlags := v.flags
+    interruptShadow := if v.blockedBySti then .sti else if v.blockedByMovSs then .movSs else .none
+    nmiBlocked := v.blockedByNmi, monitored := [] }
 
-def seen (cr : ControlReg) (real : Bits 64) : Bits 64 :=
-  selectBits (g.guestHostMask cr) (g.readShadow cr) real
+def unusableBase (base : Bits 64) : Seg → Sem (Bits 64)
+  | .fs | .gs | .cs => pure base
+  | .ss => anyWithin 0xFFFFFFF0#64
+  | .ds | .es => anyWithin (bitsBelow 32)
 
-def cr3TargetValues : List (Bits 64) :=
-  (List.range (g.vmcs.get cr3TargetCount).toNat).map fun k => g.vmcs.get (cr3Targets + 2 * k)
+def loadGuestData (v : Vmcs) (seg : Seg) : Sem Unit := do
+  let s := guestSegment v (.ofSeg seg)
+  if (v.segmentFields (.ofSeg seg)).usable then setSegment seg s else do
+    let x ← anyUnusable s.selector (← unusableBase s.base seg)
+    setSegment seg (if seg == .ss then { x with dpl := s.dpl } else x)
 
-def writeExits (v : Bits 64) : ControlReg → Bool
-  | .cr3 => g.vmcs.has .cr3LoadExiting && !g.cr3TargetValues.contains v
-  | .cr8 => g.vmcs.has .cr8LoadExiting
-  | cr => g.seen cr v != v
+def activity : ActivityState :=
+  if g.injecting then .active else (ActivityState.all.find? g.vmcs.inState).getD .active
 
-def readExits : ControlReg → Bool
-  | .cr3 => g.vmcs.has .cr3StoreExiting
-  | .cr8 => g.vmcs.has .cr8StoreExiting
-  | .cr0 | .cr2 | .cr4 => false
+/-- Traps outlast an injection only as they would an INT n after MOV SS. -/
+def keepsTraps : Sem Bool := do
+  let r ← regs
+  let event := g.vmcs.injected
+  let software := event.isOneOf [.softwareInterrupt, .softwareException]
+  if !g.injecting then pure (g.activity == .active || g.activity == .halted)
+  else if r.cr4.fred || r.interruptShadow != .movSs || !software then pure false
+  else if event.kind == .softwareInterrupt || event.namesTrap then pure true
+  else anyBool
 
-def shadowsTpr (cr : ControlReg) : Bool := cr.number == 8 && g.vmcs.has .tprShadow
+/-- After MOV SS the next instruction makes its own single-step trap. A step held over one that
+is not stepped is not modelled. -/
+def loadTraps : Sem VmxGuest := do
+  let r ← regs
+  let pending := if ← g.keepsTraps then g.vmcs.get pendingDebug else 0#64
+  let stepped ← if g.injecting then showsIf .injectedIntSteps (pending.bit singleStep)
+    else pure (r.interruptShadow != .movSs)
+  stuckIf (g.vmcs.pends transaction)
+  stuckUnless (!pending.bit singleStep || r.interruptShadow != .movSs || r.stepsInstructions)
+  pure { g with
+    noted := pending &&& (hits ||| bitsAt [busLock])
+    stepTrap := pending.bit singleStep && stepped, breakTrap := pending.bit enabled }
 
-def updateApic (m : Sem VmxGuest) : Sem Unit := do setGuest (← g.changingApic m)
+def failEntry (code info : Nat) : Sem Unit := do
+  let blocked := (← startRegs).nmiBlocked
+  modifyRegs fun r => { r with nmiBlocked := blocked }
+  g.loadHost (g.vmcs.setAll
+    [(exitReason, (Bits.ofNat 64 code).setBit ExitReason.entryFailed true),
+     (exitQualification, Bits.ofNat 64 info)])
 
-def writeTpr (v : Bits 64) : Sem Unit := do
-  gpIf (v >>> 4 != 0#64)
-  let bits := if ← shows .virtualTprNarrow then 32 else 64
-  g.updateApic do
-    storePhysical g.vmcs.virtualTpr (Bits.zext bits (v <<< 4))
-    g.virtualizeTpr
-  unlessShown .cr8WriteKeepsBuffer serialize
+/-- Valid parts of the state may be loaded before a check fails. -/
+def failGuestState (info : Nat) : Sem Unit := do
+  let v := g.vmcs
+  let loadValid := fun row => do
+    when (← v.loadable (← cpu) none [row]) (Sem.forM v.loadPlace (v.select [row]))
+  let apart := VmcsRegister.outlastingEntry.flatMap fun row => row.2.map fun x => (row.1, [x])
+  Sem.forM (fun row => whenShown .failedEntryLoads (loadValid row)) apart
+  g.failEntry VmxExit.invalidGuest info
 
-/-- The notification of SENDUIPI goes through the virtual APIC. SDM 3C 32.7. -/
-def notifyVirtually (d : Upid) : Sem Unit :=
-  let low := Bits.zext 32 d.notificationVector
-  g.updateApic do
-    if g.vmcs.has .apicAccesses then do
-      g.apic.write VirtualApic.icrHigh (d.slice 40 8 ++ 0#24)
-      g.apic.write VirtualApic.icrLow low
-      g.sendToOther false low (d.field 40 8)
-    else do
-      storePhysical (g.apic + VirtualApic.icrLow) (d.slice 32 32 ++ low)
-      g.sendToOther false low (d.field 32 32)
+/-- The pages and lists that the guest's run depends on. SDM 3C 27.11.4 and 32.1. -/
+def leaseStructures : Sem Unit := do
+  let v := g.vmcs
+  Sem.forM (fun f => lease (v.get f).toNat pageBytes) (v.select
+    [(.ioBitmaps, [ioBitmapA, ioBitmapB]), (.useMsrBitmaps, [msrBitmaps]),
+     (.eptpSwitching, [eptpList]), (.shadowing, [vmreadBitmap, vmwriteBitmap])])
+  when (v.has .pml) (openLog (v.get pmlAddress) (v.get pmlIndex))
+  let entries ← Sem.mapM (fun x => v.msrEntries x.1 x.2) msrLists
+  Sem.forM (lease · 16) (← anyOf [] (entries.flatten.map ([·])))
 
-def readCr (x : ExitReport) (cr : ControlReg) : Sem (Bits 64) := do
-  when (g.readExits cr) (exitWith VmxExit.controlReg x)
-  if g.shadowsTpr cr then do pure (Bits.zext 64 (← loadPhysical 8 g.vmcs.virtualTpr) >>> 4)
-  else do pure (g.seen cr (cr.read (← regs)))
+/-- Each structure in use, with its size. -/
+def structures : List (PAddr × Nat) :=
+  let v := g.vmcs
+  let sized := fun field size => ((v.get field).toNat, size)
+  (g.root.region :: v.shadowVmcs.toList ++ g.root.active.map (·.1)).map (·, pageBytes) ++
+    (v.select pages).map (sized · pageBytes) ++
+    msrLists.map (fun x => sized x.1 (16 * (v.get x.2).toNat)) ++
+    v.select [(.postedInterrupts, [sized postedDescriptor 64]),
+      (.ipiVirtualization, [sized pidPointerTable (8 * (v.get lastPidPointer).toNat + 8)])]
 
-/-- The value with the host's bits kept. -/
-def allowedValue (cr : ControlReg) (v : Bits 64) : Sem (Bits 64) := do
-  let merged := selectBits (g.guestHostMask cr) (cr.read (← regs)) v
-  checkFixed g.vmcs.checkedInCr0 merged cr
-  pure merged
+/-- What changes as the guest runs, and the APIC-access page, overlap another structure.
+SDM 3C 27.11 and 32.4.6.2. -/
+def aliased : Bool :=
+  let alone : List (Nat × Nat) := g.vmcs.select
+    [(.tprShadow, [(virtualApic, pageBytes)]), (.apicAccesses, [(apicAccess, pageBytes)]),
+     (.pml, [(pmlAddress, pageBytes)]), (.eptViolationVe, [(veInformation, pageBytes)]),
+     (.postedInterrupts, [(postedDescriptor, 64)])]
+  alone.any fun x =>
+    let start := (g.vmcs.get x.1).toNat
+    1 <ᵇ (g.structures.filter fun y => max start y.1 <ᵇ min (start + x.2) (y.1 + y.2)).length
 
-def writeCr (x : ExitReport) (cr : ControlReg) (v : Bits 64) : Sem Unit := do
-  when (g.writeExits v cr) (exitWith VmxExit.controlReg x)
-  if g.shadowsTpr cr then g.writeTpr v else do cr.write (← g.allowedValue cr v)
+/-- An exit for the TPR threshold that waits for the end of a shutdown is not modelled.
+SDM 3C 29.3.2.5 and 29.7.7. -/
+def loadApic : Sem VmxGuest := do
+  let acts := g.delivers || (g.vmcs.has .apicAccesses && g.activity != .waitForSipi)
+  let next ← g.changingApic (if acts then g.virtualizeTpr else pure g)
+  stuckUnless (next.trapExit.isNone || g.activity != .shutdown)
+  pure next
 
-/-- CLTS and LMSW exit if they would change what the host shows. -/
-def changeCr0 (x : Sem ExitReport) (f : Cr0 → Cr0) : Sem Unit := do
-  let shown := Cr0.ofBits (g.readShadow .cr0)
-  when (((f shown).toBits ^^^ shown.toBits) &&& g.guestHostMask .cr0 != 0#64) do
-    exitWith VmxExit.controlReg (← x)
-  let v ← g.allowedValue .cr0 (f (← regs).cr0).toBits
-  modifyRegs fun r => { r with cr0 := .ofBits v }
+/-- The entry makes a shadow VMCS active. SDM 3C 27.1. -/
+def withShadowVmcs : Sem VmxRoot :=
+  match g.vmcs.shadowVmcs with
+  | some a => do return g.root.hold a (← g.root.activated a)
+  | none => pure g.root
 
-def lmswReport (v : Bits 16) : RegMem .b16 → Sem ExitReport
-  | .reg _ => pure (.value (Bits.zext 64 (v ++ 0x30#16)))
-  | .mem a => do
-    pure ⟨Bits.zext 64 (v ++ 0x70#16), some (← linearPart a 0 2 .read), [], []⟩
+def ofRoot (x : VmxRoot) (a : PAddr) (v : Vmcs) : VmxGuest :=
+  { root := x, address := a, vmcs := v, delaysExits := true, exitsEarly := false, noted := 0#64
+    injecting := v.injected.valid && !v.injectsMonitorTrap
+    trapExit := none, lockExit := false, mtfExit := v.injectsMonitorTrap, stepTrap := false
+    breakTrap := false, recognized := false, priority := 0#8, apicWrite := none
+    oneElement := false, pauses := none, deepWait := none, timeout := none }
+
+def narrowStack : Sem Unit := do
+  maybe clearUpperRsp
+  whenShown .exitLosesUpperHalves (forgetUpperHalf .rsp)
+
+/-- Not modelled: controls or EFER that went unchecked, a CS that is unusable or 64-bit data, and
+events or waits after an enclave was interrupted. -/
+def enter : Sem Unit := do
+  let v := g.vmcs
+  whenShownIf .failedEntryLoads g.delivers do (← g.virtualizePpr).savePpr
+  Sem.forM g.failGuestState (← g.guestFailure).toList
+  stuckUnless (v.settingsAllowed (← cpu) && v.eferRules.hold)
+  let quiet := !v.injected.valid && v.get pendingDebug == 0#64 && v.inState .active
+  stuckUnless (v.cs.usable && !(v.cs.isWritableData && v.cs.long && v.has .guest64))
+  stuckUnless (quiet || !v.leftEnclave)
+  let idle := [VmxControl.enableInvpcid, .enableVpid].any fun c => (v.get c.field).bit c.bit
+  stuckIf (← showsIf .inactiveControlsAct (idle && !v.has .secondary))
+  misusedIf g.aliased
+  leaveLongModeUnless (v.has .guest64)
+  modifyRegs (guestRegs v)
+  checkShortRoot (← regs).paging
+  Sem.forM (loadGuestData v) [.es, .ss, .ds, .fs, .gs]
+  Sem.forM v.loadPlace (v.select VmcsRegister.loadedAtEntry)
+  when (!(← regs).in64BitMode) narrowStack
+  g.setGuest
+  enterSpace { v.space (← startRegs) (← cpu).vmx.eptVpid with
+    sharesMisses := ← showsIf .apicPageMissed (v.has .apicAccesses) }
+  Sem.forM (fun x => onFault (v.loadGuestMsr x.1) fun _ => g.failEntry VmxExit.msrLoading (x.2 + 1))
+    (← v.msrEntries entryMsrLoad entryMsrLoadCount).zipIdx
+  let next ← if v.has .tprShadow then g.loadApic else pure g
+  g.leaseStructures
+  let timer ← g.startTimer
+  writeApic fun a => { a with sipiVector := none, preemptionTimer := timer }
+  let prompt ← showsBare .exitsIgnoreInterruptShadow
+  setGuest
+    { (← next.loadTraps) with
+      root := ← g.withShadowVmcs, vmcs := { v with launched := true }, delaysExits := !prompt
+      exitsEarly := prompt && (← cpu).has .hypervisor }
+  resume g.activity
 
 end VmxGuest
 end X86

@@ -2,36 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Guarded {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+mod Masks {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.expand.crate.needs {𝓁} as goal
-from Rattle.expand.specs.Lemmas.Words use room_at
-from Rattle.expand_theory.specs.Choosing use cases_of
-from Rattle.expand_theory.specs.Guarding use has_key
-from Rattle.expand_theory.specs.Lemmas.Switches.Guarded use
-    Chooses-direct, Masked-guarded, Moved-of, Moving-push, Wrapped-direct, Wrapped-guarded,
-    has_key-Lacks, has_key-found
-from Rattle.expand_theory.specs.Lemmas.Switches.Masks use Learns-plain, Marks-set
-from Rattle.expand_theory.specs.Lemmas.Switches.Tables use Leaves-Sorted
+from Rattle.expand_theory.specs.Choosing use cases_of, hits, key_at, to_at
+from Rattle.expand_theory.specs.Lemmas.Switches.Masks use
+    Marks-set, SetOf-of, hits-Lacks, hits_found
+from Rattle.expand_theory.specs.Lemmas.Switches.Spans use Rising-le
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use bounds
 from native.Bits use two-pow-le-two-pow
+from native.List use length
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub switch-guarded-choose-returns : goal.switch-guarded-choose-returns-goal
-switch-guarded-choose-returns known = (known.guard_sorted.ensures.value.0,
-    Leaves-Sorted known.args.f.now known.args.cases known.args.out.old known.borrow-sorted.new
-      known.args.out.new known.args.block.id known.args.on known.args.otherwise
-      known.sorted-sorted.result known.sorted-sorted.ensures.value.2
-      known.guard_sorted.ensures.value.1)
-
-pub switch-guarded-is_key-returns-then-key-key :
-    goal.switch-guarded-is_key-returns-then-key-key-goal
-switch-guarded-is_key-returns-then-key-key known =
+pub switch-masks-leads-returns-then-key-key : goal.switch-masks-leads-returns-then-key-key-goal
+switch-masks-leads-returns-then-key-key known =
     let row-loop = known.loop-row.invariant in
+    let row-holds = row-loop.holds in
     let row-starts = row-loop.starts in
     let same_0 = sym (
       bridge.element_is known.args.f.now.cases known.loop-row.row known.element-f-cases.value
@@ -40,25 +30,25 @@ switch-guarded-is_key-returns-then-key-key known =
     bridge.but known.element-f-cases.value (
       simp same_0
         (sym (
-            has_key-found known.args.f.now known.args.cases.first known.args.cases.len
+            hits_found known.args.f.now known.args.cases.first known.args.cases.len known.args.to.id
               known.args.key known.loop-row.row (omega (p.1, p.0.ncases, p.0.cases)) row-starts
               known.loop-row-test.is
-              ((simp same_0 at (bridge.beside known.element-f-cases.value known.if-key-key.is)).0)),
+              ((simp same_0 at (bridge.beside known.element-f-cases.value known.if-key-key.is)).0)
+              ((simp same_0 at (bridge.beside known.element-f-cases.value row-holds)).0)),
           refl))
 
-pub switch-guarded-is_key-returns : goal.switch-guarded-is_key-returns-goal
-switch-guarded-is_key-returns known =
+pub switch-masks-leads-returns : goal.switch-masks-leads-returns-goal
+switch-masks-leads-returns known =
     let row-loop = known.loop-row.invariant in
     let row-holds = row-loop.holds in
     let p = known.requires in
     sym (
-      has_key-Lacks known.args.f.now known.args.cases.first known.args.cases.len known.args.key
-        (omega (p.1, p.0.ncases, p.0.cases))
+      hits-Lacks known.args.f.now known.args.cases.first known.args.cases.len known.args.to.id
+        known.args.key (omega (p.1, p.0.ncases, p.0.cases))
         λ i far near. row-holds i far (omega known.loop-row-test.is))
 
-pub switch-guarded-mask_of_keys-loop-k-preserved :
-    goal.switch-guarded-mask_of_keys-loop-k-preserved-goal
-switch-guarded-mask_of_keys-loop-k-preserved known = elim known.if-is_key.branch [
+pub switch-masks-mask_for-loop-k-preserved : goal.switch-masks-mask_for-loop-k-preserved-goal
+switch-masks-mask_for-loop-k-preserved known = elim known.if-leads.branch [
   | inl way ↦
       let k-loop = known.loop-k.invariant in
       let k-holds = k-loop.holds in
@@ -77,8 +67,8 @@ switch-guarded-mask_of_keys-loop-k-preserved known = elim known.if-is_key.branch
               simp (way.mask.is, same_1) ((omega,
                     rw one (
                       Marks-set known.loop-k.mask k
-                        (λ (j : ℕ). has_key (cases_of a.f.now a.cases) (a.least + j))
-                        (sym known.is_key.ensures.value ∙ way.if-is_key.is)
+                        (λ (j : ℕ). hits (cases_of a.f.now a.cases) a.to.id (a.least + j))
+                        (sym known.leads.ensures.value ∙ way.if-leads.is)
                         ((simp (way.mask.is, same_1) at (bridge.beside way.mask.result k-holds)).0
                           ).1)),
                   refl));
@@ -92,120 +82,38 @@ switch-guarded-mask_of_keys-loop-k-preserved known = elim known.if-is_key.branch
         (record { starts = omega; stays = grind_qf; holds = grind_qf })
 ]
 
-pub switch-guarded-moved-loop-k-init : goal.switch-guarded-moved-loop-k-init-goal
-switch-guarded-moved-loop-k-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = search bounds;
-}
-
-pub switch-guarded-moved-loop-k-preserved : goal.switch-guarded-moved-loop-k-preserved-goal
-switch-guarded-moved-loop-k-preserved known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    loops.ranged_at (known.loop-k.k + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let same_0 = sym (
-            bridge.element_is known.loop-k.out.cases (known.args.cases.first + known.loop-k.k)
-              known.element-out-cases.value (record { key = 0; to = record { id = 0 } })
-              known.element-out-cases.is) in
-          let e =
-            (simp same_0 at
-              (bridge.beside known.element-out-cases.value known.push_case.ensures.value)).0 in
-          bridge.but known.element-out-cases.value (
-            simp same_0
-              (Moving-push known.args.out.old known.loop-k.out known.borrow-push_case.new
-                  known.args.cases known.args.w known.args.by known.loop-k.k
-                  (omega (known.requires.1, known.loop-k-test.is))
-                  ((simp same_0 at (bridge.beside known.element-out-cases.value k-holds)).0) e.0 e.2
-                  (rw (known.low-key.ensures.value,
-                      (simp same_0 at
-                        (bridge.beside known.element-out-cases.value known.add.ensures.value)).0)
-                    at e.1),
-                refl));
-    })
-
-pub switch-guarded-moved-returns : goal.switch-guarded-moved-returns-goal
-switch-guarded-moved-returns known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let k-stays = k-loop.stays in
-    let all : known.loop-k.k ≡ known.args.cases.len = omega (k-stays, known.loop-k-test.is) in
-    rw known.end-out (
-      (k-holds.0,
-        Moved-of known.args.out.old known.loop-k.out known.args.cases known.from.result known.args.w
-          known.args.by known.requires.0 known.requires.1 (rw all at k-holds)
-          known.from.ensures.value.0 known.from.ensures.value.1))
-
-pub switch-guarded-plain-returns : goal.switch-guarded-plain-returns-goal
-switch-guarded-plain-returns known =
-    let o = known.args.out.old in
-    (known.end.ensures.value.0,
-      Chooses-direct o o known.args.on known.args.on known.args.otherwise known.args.otherwise
-        known.args.cases known.args.cases 0 (2 ^ 64 - 1) (λ ρ. Unit {0})
-        (Learns-plain o known.args.on 0 (2 ^ 64 - 1) _ λ ρ k. tt) (λ w. known.requires.3.0)
-        known.args.out.new known.args.block.id known.end.ensures.value.1 λ ρ w k l picked. picked)
-
-pub switch-guarded-sift-branch-requires : goal.switch-guarded-sift-branch-requires-goal
-switch-guarded-sift-branch-requires known = search bounds
-
-pub switch-guarded-sift-returns : goal.switch-guarded-sift-returns-goal
-switch-guarded-sift-returns known =
+pub switch-masks-set_of-returns : goal.switch-masks-set_of-returns-goal
+switch-masks-set_of-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.f.now.cases ((known.args.cases.first + known.args.cases.len) - 1)
+        known.element-f-cases.value (record { key = 0; to = record { id = 0 } })
+        known.element-f-cases.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.f.now.cases known.args.row known.element-f-cases-2.value
+        (record { key = 0; to = record { id = 0 } }) known.element-f-cases-2.is) in
     let p = known.requires in
-    let g = known.borrow-in_set.new in
-    (known.end.ensures.value.0,
-      Masked-guarded known.args.out.old g known.args.on known.args.cases
-        known.mask_of_keys-mask.result known.in_set-is_in.result known.args.to p.0 p.4 p.5 p.6
-        (rw known.key-least.ensures.value at known.mask_of_keys-mask.ensures.value)
-        (rw (known.between.ensures.value.0, known.between.ensures.value.1,
-            known.key-least.ensures.value)
-          at known.in_set-is_in.ensures.value.1)
-        known.borrow-label.new known.borrow-branch.new known.borrow-start.new known.args.out.new
-        known.args.block.id known.label-inside.result
-        (λ x. ((known.label-inside.ensures.value.2 x).0, (known.label-inside.ensures.value.2 x).1,
-          room_at g known.in_set-is_in.ensures.value.0 known.label-inside.ensures.value.1
-            (known.label-inside.ensures.value.2 x).1))
-        known.branch.ensures.value.1 known.start.ensures.value.1 known.end.ensures.value.1)
-
-pub switch-guarded-wrap-returns-else-otherwise :
-    goal.switch-guarded-wrap-returns-else-otherwise-goal
-switch-guarded-wrap-returns-else-otherwise known =
-    let p = known.requires in
-    let o = known.args.out.old in
+    let o = known.args.f.now in
     let r = known.args.cases in
-    let h = known.args.block.id in
-    let g = known.borrow-low.new in
-    let summed = rw known.imm.ensures.value at known.bin-sum.ensures.value.1 in
-    (known.end.ensures.value.0,
-      rw known.in-Stuck.is (
-        Wrapped-direct o known.borrow-moved.new known.borrow-bin.new g known.args.on
-          known.bin-sum.result known.low-index.result r known.moved-rows.result known.args.w
-          known.args.by p.0 p.4 p.5 p.6 known.moved-rows.ensures.value.1 summed
-          known.low-index.ensures.value.1 known.args.out.new h
-          (rw known.in-Stuck.is at known.end.ensures.value.1)))
-
-pub switch-guarded-wrap-branch-requires : goal.switch-guarded-wrap-branch-requires-goal
-switch-guarded-wrap-branch-requires known = search bounds
-
-pub switch-guarded-wrap-returns : goal.switch-guarded-wrap-returns-goal
-switch-guarded-wrap-returns known =
-    let p = known.requires in
-    let o = known.args.out.old in
-    let r = known.args.cases in
-    let h = known.args.block.id in
-    let g = known.borrow-low.new in
-    let summed = rw known.imm.ensures.value at known.bin-sum.ensures.value.1 in
-    (known.end-2.ensures.value.0,
-      rw known.in-Goto.is (
-        Wrapped-guarded o known.borrow-moved.new known.borrow-bin.new g known.args.on
-          known.bin-sum.result known.low-index.result r known.moved-rows.result known.args.w
-          known.args.by p.0 p.4 p.5 p.6 known.moved-rows.ensures.value.1 summed
-          known.low-index.ensures.value.1 known.borrow-label.new known.borrow-branch.new
-          known.borrow-start.new known.args.out.new h known.label-inside.result known.in-Goto.to
-          (λ x. ((known.label-inside.ensures.value.2 x).0, (known.label-inside.ensures.value.2 x).1,
-            room_at g known.low-index.ensures.value.0 known.label-inside.ensures.value.1
-              (known.label-inside.ensures.value.2 x).1))
-          (rw (known.test.ensures.value, known.mask.ensures.value) at known.branch.ensures.value.1)
-          known.start.ensures.value.1 (rw known.in-Goto.is at known.end-2.ensures.value.1)))
+    let row = known.args.row in
+    let least = known.if-most-lt63.least in
+    let lowest = key_at o r.first in
+    let most = key_at o (r.first + r.len - 1) in
+    let near = p.2 in
+    let from = Rising-le o r.first r.len r.first row p.1 omega p.3 p.4 in
+    let upto =
+      Rising-le o r.first r.len row (r.first + r.len - 1) p.1 p.3 (omega p.4) (omega p.4) in
+    let starts : (least ≤ lowest) × (most < least + 63) = elim known.if-most-lt63.branch [
+      | inl w ↦
+          let small : most < 63 = let said = w.if-most-lt63.is in grind_qf in
+          rw w.least-is (omega, omega)
+      | inr w ↦ rw w.least-is (grind usual, grind (usual, near.0))
+    ] in
+    let room : r.first + r.len ≤ length o.cases = omega (p.1.0, p.0.ncases, p.0.cases) in
+    let marks =
+      (simp (same_0, same_1) at
+        (bridge.beside known.element-f-cases.value known.mask_for-mask.ensures.value)).0 in
+    bridge.but known.element-f-cases.value (
+      simp (same_0, same_1) (((omega (starts.0, near.1), (omega starts.0, omega starts.1),
+              marks 63 ∙ refl),
+            SetOf-of o r (to_at o row) least _ room p.1 (omega (p.3, p.4)) starts.0 starts.1 marks),
+          refl))

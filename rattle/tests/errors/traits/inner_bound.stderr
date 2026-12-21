@@ -1,13 +1,12 @@
-error: a supertrait, or the bound of an associated type, needs an impl of `Clone`
-  --> inner_bound.rt:22:1
-   |
-22 | impl Cloning for u8 {}
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a supertrait, or the bound of an associated type, needs an impl of `Clone`
-  --> inner_bound.rt:24:1
-   |
-24 | impl Holder for u8 {
-   | ^
+trait Marker {}
 
-found 2 errors
+#[long_tuples]
+impl<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q> Marker for (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q) {}
+
+struct Mine;
+
+#[derived]
+impl Clone for (Mine,) {}

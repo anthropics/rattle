@@ -1,51 +1,89 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A small language of integers: parsed, simplified, compiled for a stack machine and run.
-
-mod machine;
-mod parse;
-mod simplify;
-
-pub use collections::{List, Map, Output, mix, read_all};
-pub use machine::{Code, Fault, compile, run};
-pub use parse::{Names, Parser};
-pub use simplify::{Counter, Visitor, simplify, walk};
+use crate::{Expression, Operator, apply};
+use collections::List;
 
 #[derive(Clone, Copy)]
-pub enum Operator {
-    Add,
-    Subtract,
-    Multiply,
-    Divide,
-    Remainder,
-    Less,
+pub enum Code {
+    Push(i64),
+    Load(u32),
+    Apply(Operator),
+    JumpIfZero(usize),
+    Jump(usize),
 }
 
-#[derive(Drop)]
-pub enum Expression {
-    Number(i64),
-    Variable(u32),
-    Negate(Box<Expression>),
-    Binary(Operator, Box<Expression>, Box<Expression>),
-    Choose(Box<Expression>, Box<Expression>, Box<Expression>),
+#[derive(Clone, Copy)]
+pub enum Fault {
+    Division,
+    Unset(u32),
+    Empty,
 }
 
-#[derive(Drop)]
-pub enum Line {
-    Assign(u32, Expression),
-    Print(Expression),
-}
-
-/// Numbers wrap around.
-pub fn apply(operator: Operator, left: i64, right: i64) -> Option<i64> {
-    let (a, b) = (left as u64, right as u64);
-    match operator {
-        Operator::Add => Some(a.wrapping_add(b) as i64),
-        Operator::Subtract => Some(a.wrapping_sub(b) as i64),
-        Operator::Multiply => Some(a.wrapping_mul(b) as i64),
-        Operator::Divide => if right > 0 { Some(left / right) } else { None },
-        Operator::Remainder => if right > 0 { Some(left % right) } else { None },
-        Operator::Less => Some(if left < right { 1 } else { 0 }),
+pub fn compile(expression: &Expression, code: &mut List<Code>) {
+    match expression {
+        Expression::Number(value) => code.push(Code::Push(*value)),
+        Expression::Variable(number) => code.push(Code::Load(*number)),
+        Expression::Negate(inner) => {
+            code.push(Code::Push(0));
+            compile(inner, code);
+            code.push(Code::Apply(Operator::Subtract));
+        }
+        Expression::Binary(operator, left, right) => {
+            compile(left, code);
+            compile(right, code);
+            code.push(Code::Apply(*operator));
+        }
+        Expression::Choose(test, first, second) => {
+            compile(test, code);
+            let to_second = code.len();
+            code.push(Code::JumpIfZero(0));
+            compile(first, code);
+            let to_end = code.len();
+            code.push(Code::Jump(0));
+            let second_start = code.len();
+            code.set(to_second, Code::JumpIfZero(second_start));
+            compile(second, code);
+            let end = code.len();
+            code.set(to_end, Code::Jump(end));
+        }
     }
+}
+
+fn pop(stack: &mut List<i64>) -> Result<i64, Fault> {
+    match stack.pop() {
+        Some(value) => Ok(value),
+        None => Err(Fault::Empty),
+    }
+}
+
+pub fn run(code: &List<Code>, variables: &List<Option<i64>>) -> Result<i64, Fault> {
+    let mut stack = List::new();
+    let mut next = 0;
+    while next < code.len() {
+        let step = code.get(next);
+        next += 1;
+        match step {
+            Code::Push(value) => stack.push(value),
+            Code::Load(number) => match variables.get(number as usize) {
+                Some(value) => stack.push(value),
+                None => return Err(Fault::Unset(number)),
+            },
+            Code::Apply(operator) => {
+                let right = pop(&mut stack)?;
+                let left = pop(&mut stack)?;
+                let Some(value) = apply(operator, left, right) else {
+                    return Err(Fault::Division);
+                };
+                stack.push(value);
+            }
+            Code::JumpIfZero(target) => {
+                if pop(&mut stack)? == 0 {
+                    next = target;
+                }
+            }
+            Code::Jump(target) => next = target,
+        }
+    }
+    pop(&mut stack)
 }

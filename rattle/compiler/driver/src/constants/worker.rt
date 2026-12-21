@@ -1,225 +1,398 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Computes constants and numbers, one after another, while the scope stays as it is.
+//! What can be wrong with a crate.
 
-use super::uncomputed;
-use crate::error::{Error, Failure, Stop};
-use crate::evaluate::{Loaded, last_bits, last_has_address, last_has_cell};
-use crate::known::{self, Known};
-use crate::passes::locations::has_operations;
-use crate::passes::{self, Claim, Computed, Number};
-use crate::scope::Scope;
-use crate::scratch::Scratch;
-use base::{ItemId, Span};
-use elaborate::Elaborated;
-use lower::Lowered;
-use types::{Head, Initializer, ItemKind, Items, LangItem, Tested};
+use crate::checked::name_of;
+use crate::macros::ExpandedBody;
+use base::{ItemId, Name, Span};
+use limits::Limit;
+use std::sync::Arc;
+use types::Items;
 
-#[derive(Drop)]
-pub(super) struct Worker<'a, 'i> {
-    scope: &'a Scope,
-    pub(super) scratch: &'a mut Scratch,
-    tested: &'a mut Tested<'i>,
-    loaded: Loaded,
-    /// Those that the last check made, if checking again once the crate has resolved gives the same.
-    lasting_claims: Option<Vec<Claim>>,
+#[derive(Clone, Debug, Drop)]
+pub enum Error {
+    Syntax(syntax::Error),
+    Resolve(resolve::Error),
+    LangItem(lang_items::Mismatch),
+    FamilyInLangItem,
+    /// With the name of the other item that the error is about, if there is one.
+    Traits(traits::Error, Option<Name>),
+    /// It is worded at once, since it names types that don't outlive the check.
+    Types(String),
+    Elaborate(elaborate::Error, Option<Name>),
+    /// Elaboration's error of this name, with the variants in words.
+    MissingVariants { names: String, is_nested: bool },
+    /// Elaboration found that a type lacks a trait. It may be that of what a closure captures.
+    Unimplemented {
+        reason: String,
+        captured: Option<Name>,
+    },
+    /// A future or a returned `impl Trait` lacks a marker, because of what this function gives it.
+    Holds {
+        function: Name,
+        reason: String,
+    },
+    /// The same, where a type that it holds may have the marker at only some lifetimes.
+    HoldsAtSomeLifetimes {
+        function: Name,
+        ty: String,
+        marker: Name,
+    },
+    UndecidedMarker,
+    FieldLacksTrait(LackingField),
+    Borrows(borrowck::Error),
+    Lower(lower::Error),
+    /// A bug in the compiler, which no proof rules out.
+    LostTest,
+    /// Ghost code counts as one.
+    ContractInRsFile,
+    DialectInRsFile,
+    /// A constant's body stopped inside these functions, of which the innermost is first.
+    Computing(Stop, Vec<String>),
+    /// Computing a constant reached this limit.
+    Reached(Limit),
+    /// Computing a constant needed a type that has no layout.
+    ConstantTooDeep,
+
+    /// It needs the real type of one of the crate's returned `impl Trait`s, before those are known.
+    RealTypeUnknown,
+    RealTypeNotAny,
+
+    /// The body calls macros, so it has to be expanded first. This is never reported.
+    Unexpanded,
+
+    /// A type or a future holds itself by value.
+    InfiniteType,
+    TypeTooLarge,
+    /// The backend gives no code for the item.
+    Refused(codegen::Refusal),
+    /// The crate doesn't list the target that code is being made for.
+    UnsupportedTarget(resolve::BuildTarget),
+    /// The codegen interfaces lack this item, or one that it holds.
+    Undeclared(Name),
+    /// This item's MIR is different when the crate is built with its tests.
+    ChangedByTests(Name),
+    /// An earlier pass broke this rule, which no contract states yet.
+    Internal(Rule),
 }
 
-/// What checking a constant gave, for the step that lowers it.
-pub(crate) type Kept = (Box<Elaborated>, Vec<Claim>);
-
-/// What a constant turned out to be.
-#[derive(Drop)]
-pub(super) struct Settled {
-    pub(super) initializer: Initializer,
-    pub(super) variant: Option<(u32, u32)>,
-    /// Its MIR, if it was computed and isn't a scalar.
-    pub(super) value: Option<Lowered>,
-    pub(super) kept: Option<Kept>,
-    pub(super) is_put_off: bool,
+/// Why running a constant's body gave no value.
+#[derive(Clone, Debug, Drop)]
+pub enum Stop {
+    Ended(interpreter::Outcome),
+    Aborts,
+    /// It reached a function that isn't a `const fn`.
+    NotComputable,
+    RunsDestructor(Name),
+    /// It made a NaN, and each use runs the body again, where the processor may make another.
+    Unrepeatable,
 }
 
-type Typed = Result<Option<Elaborated>, Failure>;
+/// A field whose type lacks a trait that the whole type has.
+#[derive(Clone, Debug, Drop)]
+pub struct LackingField {
+    /// The struct or the variant.
+    pub owner: Name,
+    pub name: Name,
+    pub trait_name: Name,
+    pub variant: u32,
+    /// Among the fields as they are written.
+    pub position: u32,
+}
 
-impl<'a, 'i> Worker<'a, 'i> {
-    pub(super) fn new(
-        scope: &'a Scope,
-        scratch: &'a mut Scratch,
-        tested: &'a mut Tested<'i>,
-    ) -> Self {
-        Worker {
-            scope,
-            scratch,
-            tested,
-            loaded: Loaded::new(scope),
-            lasting_claims: None,
+#[derive(Clone, Copy, Debug)]
+pub enum Rule {
+    /// Each id that name resolution gives is an item's.
+    IdsAreItems,
+    /// Each file that it names is among the sources.
+    FilesAreSources,
+    /// Inference is given only types that fit.
+    TypesFit,
+    /// A body that has no error says what each of its hidden types holds.
+    HiddenTypesHaveHoldings,
+    /// What a hidden type holds names only items that exist.
+    HeldTypesAreKnown,
+}
+
+impl Error {
+    pub(crate) fn of_traits(items: &Items, error: traits::Error) -> Self {
+        use traits::Error::{MissingMethod, Overlap, SignatureMismatch, SkippedSupertrait};
+
+        match error {
+            Overlap(id) | MissingMethod(id) | SignatureMismatch(id) | SkippedSupertrait(id) =>
+                Error::Traits(error, Some(name_of(items, &[], id))),
+            traits::Error::UnmetTypeBound(id, Some(needed)) => Error::Types(format!(
+                "`{}` has a bound of `{}`, which doesn't hold here",
+                name_of(items, &[], id).as_str(),
+                name_of(items, &[], needed).as_str()
+            )),
+            traits::Error::UnmetTypeBound(id, None) => Error::Traits(
+                error,
+                Some(name_of(items, &[], id)),
+            ),
+            traits::Error::Mixed(mixing) => Error::Types(typeck::mixed(items, mixing)),
+            _ => Error::Traits(error, None),
         }
     }
 
-    pub(super) fn check(&mut self, id: ItemId) -> Typed {
-        let Some(site) = self.scope.computing.sites.get(&id) else {
-            return Ok(None);
-        };
-        let (mut reads, first_claim) = (Some(Vec::new()), self.scratch.claims.len());
-        let typed = passes::typed_counting(
-            Known::find(self.scope, id)?,
-            self.scratch,
-            self.tested,
-            &mut self.loaded,
-            &site.member,
-            &mut reads,
-        );
-        if let Some(reads) = &reads {
-            self.scratch.evaluation_reads.extend_from_slice(reads);
+    /// For one that came as a constant was inside these functions.
+    pub(crate) fn inside(self, calls: &[String]) -> Self {
+        match self {
+            Error::Computing(stop, _) => Error::Computing(stop, calls.to_vec()),
+            other => other,
         }
+    }
 
-        let (bodies, has_number) = typed?;
-        let tree = self.scratch.typeck.tree();
-        self.lasting_claims = match &bodies {
-            Some(it)
-                if !has_number
-                    && !it.hides(self.scope.definitions.items())
-                    && !has_operations(self.scope, &site.member, tree) => self
-                .scratch
-                .claims
-                .get(first_claim..)
-                .map(|it| it.to_vec()),
+    /// For when its item starts at `to`, and not at `from`.
+    pub(crate) fn moved(&self, from: u32, to: u32) -> Self {
+        self.with_span(moved(self.span(), from, to))
+    }
+
+    /// Whether an earlier pass is at fault, unless the program has another error that explains it.
+    pub(crate) fn is_internal(&self) -> bool {
+        matches!(
+            self,
+            Error::Borrows(borrowck::Error::IllFormed)
+                | Error::Resolve(resolve::Error::Internal)
+                | Error::Traits(traits::Error::Internal, _)
+                | Error::Elaborate(elaborate::Error::Internal(_), _)
+                | Error::Internal(_)
+        )
+    }
+
+    /// Whether a larger limit may avoid it.
+    fn is_at_limit(&self) -> bool {
+        match self {
+            Error::Elaborate(error, _) => error.is_at_limit(),
+            _ => matches!(self, Error::Borrows(borrowck::Error::EndlessType)),
+        }
+    }
+
+    /// Where the borrow is that this conflicts with.
+    pub fn borrow(&self) -> Option<Span> {
+        match self {
+            Error::Borrows(borrowck::Error::Conflict { borrow, .. }) => Some(*borrow),
             _ => None,
-        };
-        Ok(bodies)
-    }
-
-    /// `typed` is what the last call of [`Worker::check`] gave.
-    pub(super) fn finish(
-        &mut self,
-        id: ItemId,
-        typed: Typed,
-        runs: bool,
-    ) -> Result<Settled, Failure> {
-        let Some(elaborated) = typed? else {
-            return Ok(without_value(Initializer::Written));
-        };
-        match self.scratch.typeck.tree().forwarded() {
-            Some(forwarded) => Ok(without_value(forwarded)),
-            None if runs => self.run(id, elaborated),
-            None => Ok(without_value(Initializer::Written)),
         }
     }
 
-    fn run(&mut self, id: ItemId, elaborated: Elaborated) -> Result<Settled, Failure> {
-        let (scope, variant) = (self.scope, elaborated.variant());
-        let is_built = passes::is_built(scope.definitions.items(), &elaborated);
-        let is_simple = passes::is_simple(scope.definitions.items(), &elaborated);
-        let has_closure = !self.scratch.typeck.tree().closures().is_empty();
-        let computed = passes::compute_constant(
-            scope,
-            self.scratch,
-            self.tested,
-            &mut self.loaded,
-            id,
-            elaborated,
-        );
-        let Computed {
-            value,
-            bodies,
-            is_put_off,
-        } = computed?;
-        let may_run_again = is_simple && !is_built && self.loaded.is_repeatable(id);
-        let mut settled = settled_by(scope, id, value, may_run_again);
-        let runs_again = match settled.initializer {
-            Initializer::Written => is_built,
-            Initializer::Computed(_) => scalar_runs_again(scope, id, has_closure),
-            other => matches!(other, Initializer::AtEachUse),
-        };
-        if runs_again && !self.loaded.is_repeatable(id) {
-            let error = Error::Computing(Stop::Unrepeatable, Vec::new());
-            return Err(Failure::at_item(id, error));
+    /// Where the value is declared or made that this loses.
+    pub fn lost(&self) -> Option<Span> {
+        match self {
+            Error::Borrows(borrowck::Error::NotConsumed { variable }) => Some(*variable),
+            _ => None,
         }
-
-        settled.variant = variant;
-        settled.kept = bodies.zip(self.lasting_claims.take());
-        settled.is_put_off = is_put_off;
-        Ok(settled)
     }
 
-    /// Gives `None` unless it is a stand-in.
-    pub(super) fn number(&mut self, stand_in: Head) -> Option<Result<u64, Failure>> {
-        let Head::Uncomputed(_, _, start, id) = stand_in else {
-            return None;
-        };
-        Some(self.value_of(stand_in, id, start))
+    /// Where the move is that this use comes after.
+    pub fn earlier_move(&self) -> Option<Span> {
+        match self {
+            Error::Borrows(borrowck::Error::UseOfMoved { site }) => Some(*site),
+            _ => None,
+        }
     }
 
-    fn value_of(&mut self, stand_in: Head, id: ItemId, start: u32) -> Result<u64, Failure> {
-        let scope = self.scope;
-        if let Some(site) = scope.computing.sites.get(&id)
-            && let Some(number) = Number::of(stand_in, site.member.file(), None)?
-        {
-            return passes::compute_number(
-                scope,
-                self.scratch,
-                self.tested,
-                &mut self.loaded,
-                site.member.file(),
-                number,
-            );
+    /// Only a borrow error has a span of its own. Any other's is empty.
+    pub(crate) fn span(&self) -> Span {
+        use borrowck::Error::*;
+
+        let Error::Borrows(error) = self else {
+            return Span::new(0, 0);
+        };
+        match *error {
+            UseOfUnassigned { variable }
+            | AssignedTwice { variable }
+            | NotConsumed { variable }
+            | MovesPinned { variable }
+            | WritesImmutable { variable }
+            | BorrowsImmutable { variable } => variable,
+            UseOfMoved { site } => site,
+            Conflict { borrow, .. } => borrow,
+            MustOutlive { .. }
+            | NotGeneralEnough
+            | MissingClause
+            | StricterClause
+            | EndlessType
+            | NestedBinder
+            | IllFormed => Span::new(0, 0),
         }
-        self.scratch.evaluation_reads.push(id);
-        literal(scope.definitions.items(), id, Span::new(start, 0))
+    }
+
+    pub(crate) fn with_span(&self, span: Span) -> Self {
+        use borrowck::Error::*;
+
+        let Error::Borrows(error) = self else {
+            return self.clone();
+        };
+        Error::Borrows(match *error {
+            UseOfUnassigned { variable } => UseOfUnassigned { variable: span },
+            UseOfMoved { site } => UseOfMoved { site: span },
+            AssignedTwice { variable } => AssignedTwice { variable: span },
+            NotConsumed { variable } => NotConsumed { variable: span },
+            MovesPinned { variable } => MovesPinned { variable: span },
+            WritesImmutable { variable } => WritesImmutable { variable: span },
+            BorrowsImmutable { variable } => BorrowsImmutable { variable: span },
+            Conflict {
+                attempt,
+                kind,
+                borrow,
+            } => Conflict {
+                attempt,
+                kind,
+                borrow: span,
+            },
+            MustOutlive { .. }
+            | NotGeneralEnough
+            | MissingClause
+            | StricterClause
+            | EndlessType
+            | NestedBinder
+            | IllFormed => *error,
+        })
+    }
+
+    pub(crate) fn of_elaborate(items: &Items, error: elaborate::Error) -> Self {
+        match error {
+            elaborate::Error::Unimplemented(id, _)
+            | elaborate::Error::UnfitCapture { trait_id: id, .. }
+            | elaborate::Error::MissingMethod(id) => Error::Elaborate(
+                error,
+                Some(name_of(items, &[], id)),
+            ),
+            elaborate::Error::MissingLangItem(lang) => Error::Elaborate(
+                error,
+                Some(Name::new(lang.name())),
+            ),
+            elaborate::Error::Mixed(mixing) => Error::Types(typeck::mixed(items, mixing)),
+            elaborate::Error::MissingVariants { missing, is_nested } => Error::MissingVariants {
+                names: missing.words(items),
+                is_nested,
+            },
+            _ => Error::Elaborate(error, None),
+        }
     }
 }
 
-fn settled_by(scope: &Scope, id: ItemId, value: Option<Lowered>, may_run_again: bool) -> Settled {
-    let Some(lowered) = value else {
-        return without_value(Initializer::Written);
-    };
-    if scope.computing.scalars.contains(&id)
-        && let Some(bits) = last_bits(&lowered)
+pub fn moved(span: Span, from: u32, to: u32) -> Span {
+    Span::new(
+        span.start().saturating_sub(from).saturating_add(to),
+        span.len(),
+    )
+}
+
+#[derive(Clone, Debug, Drop)]
+pub struct Diagnostic {
+    pub(crate) module: ItemId,
+    pub(crate) span: Span,
+    pub(crate) error: Error,
+    pub(crate) name: Option<Name>,
+    pub(crate) imports: Vec<String>,
+    pub(crate) in_macros: Vec<(ItemId, Span)>,
+}
+
+impl Diagnostic {
+    pub(crate) fn new(module: ItemId, span: Span, error: Error) -> Self {
+        Diagnostic {
+            module,
+            span,
+            error,
+            name: None,
+            imports: Vec::new(),
+            in_macros: Vec::new(),
+        }
+    }
+
+    pub fn module(&self) -> ItemId {
+        self.module
+    }
+
+    /// In the module's file.
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    pub fn error(&self) -> &Error {
+        &self.error
+    }
+
+    /// The name that the error is at, if it is at just one.
+    pub fn name(&self) -> Option<&str> {
+        Some(self.name.as_ref()?.as_str())
+    }
+
+    /// If that name isn't in scope, the paths of some items that have it.
+    pub fn imports(&self) -> &[String] {
+        &self.imports
+    }
+
+    /// If the crate's macros wrote what is wrong: where, and each call on the way from there to `span`.
+    /// Each comes with its module.
+    pub fn in_macros(&self) -> &[(ItemId, Span)] {
+        &self.in_macros
+    }
+}
+
+/// The errors of one item. Their spans count from its start, so moving it doesn't change them.
+#[derive(Clone, Drop)]
+pub struct Failure {
+    pub(crate) item: ItemId,
+    pub(crate) errors: Vec<(Span, Error)>,
+    /// If there are any, the spans are in the first, and each is an expansion of the next.
+    pub(crate) bodies: Vec<Arc<ExpandedBody>>,
+}
+
+impl Failure {
+    pub fn new(item: ItemId, span: Span, error: Error) -> Self {
+        Failure::of_all(item, vec![(span, error)])
+    }
+
+    pub fn needs_real_type(&self) -> bool {
+        self.errors
+            .iter()
+            .any(|it| matches!(it.1, Error::RealTypeUnknown))
+    }
+
+    pub fn is_unexpanded(&self) -> bool {
+        self.errors.len() == 1 && matches!(self.errors[0].1, Error::Unexpanded)
+    }
+
+    pub(crate) fn is_internal(&self) -> bool {
+        self.errors.iter().any(|(_, error)| error.is_internal())
+    }
+
+    pub(crate) fn is_at_limit(&self) -> bool {
+        self.errors.iter().any(|(_, error)| error.is_at_limit())
+    }
+
+    pub(crate) fn is_undeclared(&self) -> bool {
+        matches!(self.errors.first(), Some((_, Error::Undeclared(_))))
+    }
+
+    pub fn at_item(item: ItemId, error: Error) -> Self {
+        Failure::new(item, Span::new(0, 0), error)
+    }
+
+    /// The passes count from the start of the file, where the item starts at `origin`.
+    pub fn counted_from(&self, origin: u32) -> Self {
+        let mut errors = Vec::new();
+        for (span, error) in &self.errors {
+            errors.push((moved(*span, origin, 0), error.moved(origin, 0)));
+        }
+        Failure {
+            item: self.item,
+            errors,
+            bodies: self.bodies.clone(),
+        }
+    }
+
+    pub fn of_all(item: ItemId, errors: Vec<(Span, Error)>) -> Self
+        ensures { result.errors ≡ errors }
     {
-        return without_value(Initializer::Computed(bits));
+        Failure {
+            item,
+            errors,
+            bodies: Vec::new(),
+        }
     }
-    let items = scope.definitions.items();
-    let has_cell =
-        matches!(items.lang(LangItem::UnsafeCell), Some(cell) if last_has_cell(&lowered, cell));
-    if (has_cell && may_run_again || last_has_address(&lowered)) && !is_in_table(items, id) {
-        return without_value(Initializer::AtEachUse);
-    }
-    Settled {
-        initializer: Initializer::Written,
-        variant: None,
-        value: Some(lowered),
-        kept: None,
-        is_put_off: false,
-    }
-}
-
-/// Generic code calls a constant that is a method, which has no static if its body has a closure. And
-/// no use gets the bits of a constant that was put off.
-fn scalar_runs_again(scope: &Scope, id: ItemId, has_closure: bool) -> bool {
-    has_closure && is_method(scope.definitions.items(), id) || scope.computing.put_off.contains(&id)
-}
-
-fn without_value(initializer: Initializer) -> Settled {
-    Settled {
-        initializer,
-        variant: None,
-        value: None,
-        kept: None,
-        is_put_off: false,
-    }
-}
-
-fn literal(items: &Items, id: ItemId, span: Span) -> Result<u64, Failure> {
-    known::found(items, id)?
-        .literal()
-        .ok_or(uncomputed(id, span))
-}
-
-fn is_method(items: &Items, id: ItemId) -> bool {
-    matches!(items.find(id), Some(item) if matches!(item.kind(), ItemKind::Function(_)))
-}
-
-fn is_in_table(items: &Items, id: ItemId) -> bool {
-    matches!(items.find(id), Some(item) if passes::is_in_table(items, item))
 }

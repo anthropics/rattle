@@ -1,39 +1,39 @@
-#!/bin/bash
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Takes a program and a file, and checks that the program succeeds and prints exactly that.
-# The third argument is "here" or "in-source", and the rest are the program's. With "in-source", the program
-# runs in that file's source folder, and is first given a folder to write to. Each NAME.stdout in runs/ is
-# then what the executable NAME that it wrote has to print. NAME.stdin is its input, and NAME.status its exit
-# status, or minus the signal that ends it.
-set -eo pipefail
-shopt -s nullglob
+"""Tests of the compiler's crates."""
 
-program=$(realpath "$1") expected=$(realpath "$2") place=$3
-shift 3
-runs=()
-if [ "$place" = in-source ]; then
-  cd "$(dirname "$expected")"
-  set -- "$TEST_TMPDIR" "$@"
-  runs=(runs/*.stdout)
-fi
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//bazel:rules.bzl", "rattle_binary", "rattle_library")
 
-# Writing over a copy keeps it executable, even where chmod does nothing.
-for printed in "${runs[@]}"; do
-  cp /usr/bin/true "$TEST_TMPDIR/$(basename "$printed" .stdout)"
-done
-"$program" "$@" | diff -u "$expected" -
+def unit_tests(name, deps, cc_deps = None, **kwargs):
+    """Builds the library NAME, whose tests src/main.rt lists. NAME_test runs them."""
+    rattle_library(name = name, deps = deps, **kwargs)
+    rattle_binary(
+        name = name + "_main",
+        cc_deps = cc_deps,
+        deps = deps + [name, "//compiler/test-harness:test_harness"],
+        **kwargs
+    )
+    sh_test(
+        name = name + "_test",
+        srcs = ["//compiler/test-harness:run.sh"],
+        args = ["$(rootpath %s_main)" % name],
+        data = [name + "_main"],
+        tags = ["runs_program"],
+    )
 
-for printed in "${runs[@]}"; do
-  run=${printed%.stdout} input=/dev/null wanted=0 status=0
-  written=$TEST_TMPDIR/${run#runs/}
-  [ ! -f "$run.stdin" ] || input=$run.stdin
-  [ ! -f "$run.status" ] || wanted=$(< "$run.status")
-  ((wanted >= 0)) || wanted=$((128 - wanted))
+def printing_test(name, arguments = [], in_source = False, **kwargs):
+    """Builds the program NAME. NAME_test checks that, given `arguments`, it prints the package's file stdout.
 
-  ! cmp -s /usr/bin/true "$written" || { echo "nothing wrote $run"; exit 1; }
-  timeout 120 "$written" < <(cat "$input") > "$written.printed" || status=$?
-  diff -u "$printed" "$written.printed"
-  [ "$status" = "$wanted" ] || { echo "$run ended with status $status"; exit 1; }
-done
+    With in_source it runs in the package's folder, and may read any source. So its result isn't cached.
+    """
+    rattle_binary(name = name, **kwargs)
+    sh_test(
+        name = name + "_test",
+        size = "large",
+        srcs = ["//compiler/test-harness:compare.sh"],
+        args = ["$(rootpath %s)" % name, "$(rootpath stdout)", "in-source" if in_source else "here"] + arguments,
+        data = [name, "stdout"],
+        tags = ["runs_program"] + (["external"] if in_source else []),
+    )

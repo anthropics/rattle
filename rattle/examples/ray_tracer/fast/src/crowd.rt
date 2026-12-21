@@ -1,186 +1,254 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rays that have scattered in a big scene go down the tree in turns, through the kernel.
-//!
-//! Any order of turns keeps each walker right, so no contract mentions the queues. A packet whose
-//! walkers don't all get to the end is cast the usual way.
+//! Where to cut a group of things in two. Any cut gives a right picture, so it has no contract.
 
-use crate::PACKETS;
-use crate::rays::{FAR, Rays, Wanted};
-use crate::tree::BALL;
-use crate::walker::Guide;
-use kernel::{Queue, WORDS, Walker};
-use lanes::{Indices, Set};
-use machine::advance;
+#![dialect(Rust)]
 
-ghost { from Rattle.fast.specs.Casts use IsCastIn };
-ghost { from Rattle.fast.specs.Crowds use AllFollow, AllKeep, Enters, IsGuide, Leaves };
-ghost { from Rattle.fast.specs.Trees use IsTree };
+use crate::boxes::Boxes;
+use crate::plan::Item;
+use lanes::{Flags, Floats, Vectors};
+use optics::{Point, Shape};
 
-/// A smaller tree stays in the cache, and a larger one's links may not fit in a walker.
-pub const FEWEST: usize = 300_000;
-const MOST: usize = 1 << 27;
-/// So many walk at once, since a queue counts in one byte.
-const ROOM: usize = 240;
-const ROUNDS: usize = 100_000;
+/// A giant, such as a wall, has this many times the area of an average thing.
+const GIANT: f64 = 1024.0;
 
-pub type Bundle = [Rays; PACKETS];
+/// About where some shapes are, in few bytes, and whether they are all balls.
+#[derive(Clone, Copy)]
+pub struct Hint {
+    faces: [i16; 6],
+    size: u16,
+    pub is_round: bool,
+}
 
 #[derive(Clone, Copy)]
-#[repr(C, align(64))]
-pub struct Crowd {
-    pub walkers: [Walker; 256],
+pub enum Cut {
+    /// On the left, this face of each box is below `place`.
+    Face { face: usize, place: i16 },
+    /// On the left, each box has more than this area.
+    Size { area: f32 },
 }
 
-/// Who steps next, and who has yet to begin.
-#[derive(Clone, Copy)]
-struct Turns {
-    order: [u8; 512],
-    queues: [Queue; 8],
-    fresh: [u8; 256],
-    waiting: usize,
-}
-
-impl<level l> Crowd
-where
-    l >= 1,
-    logic l
-{
-    pub fn new() -> Crowd {
-        Crowd {
-            walkers: [[0; WORDS]; 256],
-        }
-    }
-
-    #[inline(never)]
-    pub fn cast(&mut self, guide: Guide, bounce: usize, rays: &mut Bundle, packets: Set)
-        requires { IsTree guide.things.now guide.tree.now }
-        ensures { IsCastIn guide.things.now guide.wanted packets rays.old rays.new }
-    {
-        let Guide {
-            tree,
-            things,
-            wanted,
-        } = guide;
-        let size = things.len().max(tree.boxes.len()).max(tree.balls.len());
-        if (bounce == 0) | (size < FEWEST) | (MOST <= size) {
-            return tree.cast(rays, packets, wanted);
-        }
-        let mut turns = Turns {
-            order: [0; 512],
-            queues: [[0; 256]; 8],
-            fresh: [0; 256],
-            waiting: 0,
-        };
-        for k in packets {
-            self.enter(guide, k, &rays[k], &mut turns);
-        }
-        self.walk(guide, &mut turns);
-        let mut stuck = Set::none();
-        for j in packets {
-            let is_done = self.leave(guide, j, &mut rays[j]);
-            stuck.insert_if(!is_done, j);
-        }
-        tree.cast(rays, stuck, wanted);
-    }
-
-    #[inline(never)]
-    fn enter(&mut self, guide: Guide, k: usize, rays: &Rays, turns: &mut Turns)
-        requires { IsGuide guide × k < 32 }
-        ensures { Enters guide k rays.now (λ _. false) self.old self.new }
-    {
-        for lane in rays.escaped().lanes() {
-            guide.start(&mut self.walkers[8 * k + lane], rays, lane);
-            turns.admit((8 * k + lane) as u8);
-        }
-    }
-
-    #[inline(never)]
-    fn walk(&mut self, guide: Guide, turns: &mut Turns)
-        requires { IsGuide guide }
-        ensures { AllKeep guide self.old self.new }
-    {
-        let tree = guide.tree;
-        let (boxes, links, balls) = (
-            tree.boxes.as_slice(),
-            tree.links.as_slice(),
-            tree.balls.as_slice(),
-        );
-        let enough = if let Wanted::Any = guide.wanted {
-            FAR.to_bits() as usize
-        } else {
-            0
-        };
-        for round in 0..ROUNDS {
-            for i in 0..turns.queues[BALL][255] as usize {
-                guide.meet_ball(&mut self.walkers[turns.queues[BALL][i] as usize]);
+impl Hint {
+    pub fn of(shape: Shape) -> Hint {
+        let (low, high, is_round) = match shape {
+            Shape::Ball { center, radius } => {
+                (
+                    moved(center, 0i16.saturating_sub(radius)),
+                    moved(center, radius),
+                    true,
+                )
             }
-            let count = turns.line_up();
-            if count == 0 {
-                return;
-            }
-            let Turns { order, queues, .. } = turns;
-            advance(
-                order,
-                count,
-                &mut self.walkers,
-                queues,
-                boxes,
-                links,
-                balls,
-                enough,
-            );
+            Shape::Block { low, high } => (low, high, false),
+        };
+        let size = low
+            .x
+            .abs_diff(high.x)
+            .max(low.y.abs_diff(high.y))
+            .max(low.z.abs_diff(high.z));
+        Hint {
+            faces: [low.x, low.y, low.z, high.x, high.y, high.z],
+            size,
+            is_round,
         }
     }
 
-    #[inline(never)]
-    fn leave(&self, guide: Guide, k: usize, rays: &mut Rays) -> bool
-        requires { IsGuide guide × k < 32 × AllFollow guide self.now k rays.old (λ _. false) }
-        ensures { Leaves guide result rays.old rays.new }
-    {
-        let (mut t, mut things, mut is_done) = (rays.t, [0; 8], true);
-        for lane in rays.escaped().lanes() {
-            let report = guide.report(&self.walkers[8 * k + lane]);
-            t.set(lane, report.t);
-            things[lane] = report.thing;
-            is_done &= report.is_done;
+    pub fn around(items: &[Item]) -> Hint {
+        let (low, high) = (i16::MAX, i16::MIN);
+        let mut all = Hint {
+            faces: [low, low, low, high, high, high],
+            size: 0,
+            is_round: true,
+        };
+        for item in items {
+            all = all.join(item.hint);
         }
-        if is_done {
-            rays.t = t;
-            rays.thing = Indices::from_array(things);
-        }
-        is_done
+        all
     }
-}
 
-impl Turns {
     #[inline(always)]
-    fn admit(&mut self, walker: u8) {
-        self.fresh[self.waiting % 256] = walker;
-        self.waiting = self.waiting % 256 + 1;
+    pub fn join(self, other: Hint) -> Hint {
+        let (a, b) = (self.faces, other.faces);
+        let faces = [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].min(b[2]),
+            a[3].max(b[3]),
+            a[4].max(b[4]),
+            a[5].max(b[5]),
+        ];
+        Hint {
+            faces,
+            size: self.size.max(other.size),
+            is_round: self.is_round & other.is_round,
+        }
     }
 
-    /// The first few get no prefetch. So the last kinds come first, since they need none.
-    #[inline(never)]
-    fn line_up(&mut self) -> usize
-        ensures { result ≤ 256 }
-    {
-        let mut count = 0;
-        for back in 0..8 {
-            let queue = &mut self.queues[7 - back];
-            self.order[count..count + 64].copy_from_slice(&queue[..64]);
-            if 64 < queue[255] {
-                self.order[count..count + 256].copy_from_slice(queue);
+    /// Rays meet a box about as often as this says.
+    pub fn area(self) -> f32 {
+        area(self.boxes()).get(0)
+    }
+
+    #[inline(always)]
+    fn boxes(self) -> Boxes {
+        let [x, y, z, far_x, far_y, far_z] = self.faces;
+        Boxes {
+            low: corner(x, y, z),
+            high: corner(far_x, far_y, far_z),
+        }
+    }
+}
+
+impl Cut {
+    /// Each lane tries its own place.
+    pub fn best(items: &[Item], is_first: bool) -> Cut {
+        if let Some(cut) = if is_first { Cut::giants(items) } else { None } {
+            return cut;
+        }
+        let (sample, in_rows) = (
+            sample(items),
+            items.len() < 256 && Hint::around(items).is_round,
+        );
+        let tries = Floats::from_array([0.01, 0.15, 0.29, 0.43, 0.57, 0.71, 0.85, 0.99]);
+        let (mut best, mut lowest) = (Cut::Face { face: 0, place: 0 }, f32::MAX);
+        for face in 0..6 {
+            let (mut low, mut high) = (Floats::all(f32::MAX), Floats::all(f32::MIN));
+            for it in &sample {
+                low = low.min(place_of(it, face));
+                high = high.max(place_of(it, face));
             }
-            count = (count + queue[255] as usize).min(256);
-            queue[255] = 0;
+            let place = low + (high - low) * tries;
+            let cost = cost(&sample, face, place, in_rows);
+            for lane in 0..8 {
+                if low.get(0) < high.get(0) && cost.get(lane) < lowest {
+                    best = Cut::Face {
+                        face,
+                        place: place.get(lane).ceil() as i16,
+                    };
+                    lowest = cost.get(lane);
+                }
+            }
         }
-        let joining = self.waiting.min(ROOM.saturating_sub(count));
-        self.waiting -= joining;
-        for i in 0..joining {
-            self.order[count + i] = self.fresh[self.waiting.wrapping_add(i) % 256];
+        best
+    }
+
+    fn giants(items: &[Item]) -> Option<Cut> {
+        let (mut sum, mut most) = (0.0f64, 0.0f32);
+        for item in items {
+            let area = item.hint.area();
+            sum += area as f64;
+            most = most.max(area);
         }
-        count + joining
+        let area = (GIANT * sum / items.len() as f64) as f32;
+        if area < most {
+            Some(Cut::Size { area })
+        } else {
+            None
+        }
+    }
+
+    pub fn is_by_size(self) -> bool {
+        matches!(self, Cut::Size { .. })
+    }
+
+    #[inline(always)]
+    pub fn is_left(self, item: &Item) -> bool {
+        match self {
+            Cut::Face { face, place } => item.hint.faces[face % 6] < place,
+            Cut::Size { area } => area < item.hint.area(),
+        }
+    }
+}
+
+/// The largest of each run stands for it, since one large box can spoil a branch.
+fn sample(items: &[Item]) -> Vec<Boxes> {
+    let mut sample = Vec::with_capacity(items.len().min(256));
+    for run in items.chunks(items.len().isqrt() / 16 + 1) {
+        let mut largest = run[0].hint;
+        for item in run {
+            if largest.size < item.hint.size {
+                largest = item.hint;
+            }
+        }
+        sample.push(largest.boxes());
+    }
+    sample
+}
+
+#[inline(never)]
+fn cost(sample: &[Boxes], face: usize, place: Floats, in_rows: bool) -> Floats {
+    let bounds = Boxes {
+        low: Vectors::all(32768.0),
+        high: Vectors::all(-32768.0),
+    };
+    let mut left = Side {
+        bounds,
+        count: Floats::all(0.0),
+    };
+    let mut right = left;
+    for it in sample {
+        left.add_if(place_of(it, face).below(place), it);
+        right.add_if(!place_of(it, face).below(place), it);
+    }
+    left.cost(in_rows) + right.cost(in_rows)
+}
+
+#[derive(Clone, Copy)]
+struct Side {
+    bounds: Boxes,
+    count: Floats,
+}
+
+impl Side {
+    #[inline(always)]
+    fn add_if(&mut self, wanted: Flags, it: &Boxes) {
+        self.bounds = Boxes::select(wanted, self.bounds.join(*it), self.bounds);
+        self.count = self.count + Floats::all(1.0).only(wanted);
+    }
+
+    /// A ray that meets a box pays for a part of what is in it, and for a row as if it were full.
+    #[inline(always)]
+    fn cost(self, in_rows: bool) -> Floats {
+        // Floats this large are multiples of 8.
+        let (count, large) = (self.count, Floats::all(1e8));
+        let count = if in_rows {
+            count + Floats::all(3.5) + large - large
+        } else {
+            count
+        };
+        area(self.bounds) * (count * count.sqrt()).sqrt()
+    }
+}
+
+#[inline(always)]
+fn area(boxes: Boxes) -> Floats {
+    let size = boxes.high - boxes.low + Vectors::all(1.0);
+    size.x * size.y + size.y * size.z + size.z * size.x
+}
+
+#[inline(always)]
+fn place_of(it: &Boxes, face: usize) -> Floats {
+    let corner = if face < 3 { &it.low } else { &it.high };
+    match face % 3 {
+        0 => corner.x,
+        1 => corner.y,
+        _ => corner.z
+    }
+}
+
+#[inline(always)]
+fn corner(x: i16, y: i16, z: i16) -> Vectors {
+    Vectors {
+        x: Floats::all(x as f32),
+        y: Floats::all(y as f32),
+        z: Floats::all(z as f32),
+    }
+}
+
+fn moved(p: Point, by: i16) -> Point {
+    Point {
+        x: p.x.saturating_add(by),
+        y: p.y.saturating_add(by),
+        z: p.z.saturating_add(by),
     }
 }

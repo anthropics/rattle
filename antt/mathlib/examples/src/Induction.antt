@@ -1,105 +1,119 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Induction: by clauses, by a principle, and strong induction.
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
-from mathlib.Base.Mere use Mere-prop
-from mathlib.Core.Core use dite-eq_left, dite-eq_right
-from mathlib.Core.Prelude use DecidableEq, dite
-from mathlib.Data.Finset.Card use ♯◌
+-- Where a look-up needs help.
+
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Defs use AddCommGroup
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
+from mathlib.Algebra.Ring.Defs use CommRing
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace
+from mathlib.Analysis.Matrix.Normed.Matrix use normed_add_comm_group as Matrix-normed_add_comm_group
+from mathlib.Analysis.Normed.Group.Basic use norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.CategoryTheory.Category.Basic use Category, cancel_Epi, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+from mathlib.CategoryTheory.Functor.Basic use ◌$₁◌, ◌⥤◌
+use mathlib.CategoryTheory.Iso as Iso
+from mathlib.CategoryTheory.Iso use IsIso
+from mathlib.Core.Prelude use infer_instance
 from mathlib.Data.Finset.Defs use Finset
-from mathlib.Instances.Data use all_data
-from mathlib.Prelude.Base use
-    #', Coded, Fin, by_em, of_prop, or_inl, or_inr, refl, suc, zero, ℕ, ℤ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
-    ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∣◌, ◌∨₁◌, ◌≡◌, ◌≤◌
-from mathlib.SolverAdapter.Calls use nat_arith
-from mathlib.SolverAdapter.Steps.Cases use
-    cases_below, cases_up_to, fin_cases, interval_cases, mod_cases, wlog_le
-from mathlib.SolverAdapter.Steps.Decide use by_decide
-from mathlib.SolverAdapter.Steps.Induction use by_induction₃
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use last
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use is_lt', last_cases
+from mathlib.Data.Fintype.Defs use Fintype
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.Instances.Analysis use all_analysis
+from mathlib.Instances.Category use all_categories
+from mathlib.Instances.Decidable.Listed use listed_of_fintype
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix
+from mathlib.Order.BoundedOrder.Basic use bot-le
+from mathlib.Order.Defs.Lattice use inf-le_left
+from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Notation use ⊥ₒ
+from mathlib.Prelude.Base use Bool, Coded, Fin, U, in_refl, out_eq, ℕ, 𝟘, 𝟙, ◌<◌, ◌∉◌, ◌≡◌, ◌≤◌, ◌⊓◌
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Noetherian.Basic use is_noetherian_of_is_noetherian_ring_of_finite
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, IsNoetherianRing
+from mathlib.Rules.CatInstances use cat_instances
+from mathlib.Topology.Compactness.Lindelof use LindelofSpace
+from mathlib.Topology.MetricSpace.Polish use PolishSpace
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert, sum-range-succ
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty, sum-range-zero
-  pub from mathlib.Data.Finset.Card.Finset use card-empty, card-insert_of_not_mem
-  pub from mathlib.Data.Finset.Insert.Finset use induction, mem-insert_of_mem, mem-insert_self
-  pub from mathlib.Data.Finset.Range.Finset use range
-mod Int where
-  pub from mathlib.Data.Int.Init.Int use induction_on
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul-le-mul_right
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-lt_self
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-mod
-  pub from mathlib.Batteries.Data.Nat.Lemmas.Nat use strong_rec_on-eq
-  pub from mathlib.Core.Wf.Nat use strong_rec_on
-  pub from mathlib.Data.Nat.Init.Nat use strong_induction_on
+  pub from mathlib.Data.Finset.Erase.Finset use erase, not_mem-erase
+mod Functor where
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
+mod IsIso where
+  pub from mathlib.CategoryTheory.Iso.IsIso use hom-inv-id
+mod Module where
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+mod NeZero where
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
 
-pub sum_odd : (n : ℕ) → ∑∈ (Finset.range n) (λ i. 2 * i + 1) ≡ n * n
-sum_odd zero = Finset.sum-range-zero _
-sum_odd (suc n) = rw (Finset.sum-range-succ, sum_odd n) (omega nat_arith)
+-- Classes have no output parameters: write a type that only an instance would tell.
+pub pull_back {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+    (f : R →+* S) (I : Ideal S)
+    → ⊥ₒ ≤ Ideal.comap {R = R} f I
+pull_back f I = bot-le
 
--- Leave the variable bound in the goal, and the principle reads its motive there.
-pub sum_bound {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (f : α → ℕ) (n : ℕ) (s : Finset α)
-    → ((a : α) → a ∈ s → f a ≤ n)
-    → ∑∈ s f ≤ ♯ s * n
-sum_bound f n =
-    Finset.induction (λ _. rw (Finset.sum-empty, Finset.card-empty) (omega nat_arith))
-      λ a s ha ih h.
-        rw (Finset.sum-insert ha, Finset.card-insert_of_not_mem ha)
-          (omega (nat_arith, h a (Finset.mem-insert_self a s),
-            ih λ b hb. h b (Finset.mem-insert_of_mem hb)))
+-- Some of Lean's instances can't be marked here. Pass them by hand, by `let instance`, or by a
+-- search.
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃i : IsIso f⦄ where
+  pub by_hand : F $₁ f ≫ CategoryTheory.inv (F $₁ f) ⦃I = Functor.map_is_iso F f⦄ ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+  by_hand = IsIso.hom-inv-id (F $₁ f) ⦃I = _⦄
 
--- A principle that takes the variable first goes through `by_induction`, with the number of cases.
-pub constant : (f : ℤ → ℤ)
-    → ((x : ℤ) → f (x + # 1) ≡ f x)
-    → ((x : ℤ) → f (x - # 1) ≡ f x)
-    → (x : ℤ) → f x ≡ f (# 0)
-constant f h k = by_induction₃ Int.induction_on refl (λ i ih. rw h ih) λ i ih. rw k ih
+  pub by_let : (g h : F.obj Y ⟶⟨ 𝒟 ⟩ F.obj X) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
+  by_let g h e = let instance j = Functor.map_is_iso F f in (cancel_Epi (F $₁ f)).0 e
 
--- Finitely many cases, as nested pairs or by one call.
-pub each_point :
-    (f : Fin 3 → ℕ) → f (#' 0) ≡ 1 → f (#' 1) ≡ 1 → f (#' 2) ≡ 1 → (i : Fin 3) → f i ≡ 1
-each_point f a b c = fin_cases (a, (b, c))
+  pub by_search : (g h : F.obj Y ⟶⟨ 𝒟 ⟩ F.obj X) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
+  by_search g h e = (cancel_Epi (F $₁ f) ⦃epif = search cat_instances⦄).0 e
 
-pub small_factor : (y x : ℕ) → 2 ≤ x → x ≤ 4 → x * y ≡ 6 → y ≤ 3
-small_factor y = interval_cases (omega nat_arith)
+  pub by_file : IsIso (F $₁ f)
+  by_file = search Iso.unmarked
 
-pub three_divides : (n : ℕ) → 3 ∣ n ^ₙ 3 + 2 * n
-three_divides n = mod_cases n 3 (grind (nat_arith, Nat.pow-mod n 3 3))
+-- `NeZero 𝟙` is such an instance.
+pub unit_positive {ℓ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄ ⦃sK : IsStrictOrderedRing K⦄
+    → 𝟘 {α = K} < 𝟙
+unit_positive = zero-lt-one ⦃h = NeZero.one⦄
 
-pub below_a_square : (a b : ℕ) → a * b ≤ a * a ∨₁ a * b ≤ b * b
-below_a_square = wlog_le (λ a b h. grind nat_arith) λ a b h. or_inr (Nat.mul-le-mul_right b h)
+-- An instance that Lean scopes is in no set. This header names the norm by the largest entry.
+pub matrix_norm_nonneg : (A : Matrix (Fin 2) (Fin 2) ℝ) → 𝟘 ≤ ‖ A ‖
+matrix_norm_nonneg A = norm_nonneg A
 
-pub digit_sum : ℕ → ℕ
-digit_sum n =
-    Nat.strong_rec_on n
-      λ n ih. dite (0 <ᵖ n) (λ h. n % 10 + ih (n / 10) (Nat.div-lt_self h (omega nat_arith))) λ _. 0
+-- Equality of functions on a finite type that is a variable.
+pub erase_self {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃fι : Fintype ι⦄ (s : Finset (ι → ℕ)) (f : ι → ℕ)
+    → let instance l = listed_of_fintype {α = ι} in f ∉ Finset.erase s f
+erase_self {ι} s f = let instance l = listed_of_fintype {α = ι} in Finset.not_mem-erase f s
 
-pub digit_sum-eq : (n : ℕ) → digit_sum n ≡ dite (0 <ᵖ n) (λ h. n % 10 + digit_sum (n / 10)) λ _. 0
-unfolding digit_sum
-digit_sum-eq n = Nat.strong_rec_on-eq _ n
+pub meet_le : (s t : Finset (ℕ × ℕ)) → s ⊓ t ≤ s
+meet_le s t = inf-le_left {b = t}
 
--- Or write the motive.
-pub digit_sum-mod : (n : ℕ) → digit_sum n % 9 ≡ n % 9
-digit_sum-mod n = Nat.strong_induction_on {p = λ n. digit_sum n % 9 ≡ n % 9} n λ n ih.
-    by_em (0 < n)
-      (λ h.
-        rw (digit_sum-eq n, dite-eq_left h)
-          (omega (nat_arith, ih (n / 10) (Nat.div-lt_self h (omega nat_arith)))))
-      λ h. rw (digit_sum-eq n, dite-eq_right h) (omega nat_arith)
+-- The code of a bundled type.
+pub refl_code {ℓ} : (A : U {ℓ}) (a : A.carrier) → a ≡ a
+refl_code A a = let instance c = A.coded in out_eq in_refl
 
--- A principle that also builds data wants a code for its motive. A statement has one by `of_prop`.
-pub last_or_below : (n : ℕ) (i : Fin (n + 1)) → i ≡ Fin.last n ∨₁ i.val < n
-last_or_below n =
-    Fin.last_cases {motive = λ i. i ≡ Fin.last n ∨₁ i.val < n} ⦃c_motive = λ _. of_prop Mere-prop⦄
-      (or_inl refl) λ j. or_inr (Fin.is_lt' j)
+-- Where Lean derives each of two classes from the other, the sets have one way for the usual types
+-- alone.
+pub plane_polish : PolishSpace (ℂ × (ℕ → Bool))
+plane_polish = infer_instance
 
-pub small_squares : (n : ℕ) → n < 3 → n * n ≤ 4
-small_squares = cases_below (by_decide refl, (by_decide refl, by_decide refl))
+pub plane_lindelof : LindelofSpace (EuclideanSpace ℝ (Fin 2))
+plane_lindelof = infer_instance
 
-pub small_doubles : (n : ℕ) → n ≤ 1 → n * n ≡ n
-small_doubles = cases_up_to (refl, refl)
+pub polynomials_dedekind : IsDedekindDomain (ZMod 5 [X])
+polynomials_dedekind = infer_instance
+
+pub noetherian_of_finite {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nR : IsNoetherianRing R⦄ {M : Type κ}
+    ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modM : Module R M⦄ ⦃f : Module.Finite R M⦄
+    → IsNoetherian R M
+noetherian_of_finite {R} {M} = is_noetherian_of_is_noetherian_ring_of_finite R M

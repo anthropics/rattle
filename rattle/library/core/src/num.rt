@@ -1,276 +1,194 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Methods of numbers and `bool`.
+//! An integer as bits and bytes.
 
-mod bits;
-mod bytes;
-pub mod casts;
-pub(crate) mod constants;
-mod counting;
-mod direct;
-pub(crate) mod elementary;
-mod endian;
-mod float_parts;
-mod float_values;
-mod floats;
-pub(crate) mod limits;
-mod long;
-mod maybe_nan;
-mod nonzero;
-pub(crate) mod overflow;
-mod partial;
-pub mod primitive;
-pub(crate) mod remainder;
-mod signed;
-mod unsigned;
-mod wide;
-mod wrappers;
-
-pub use float_parts::FpCategory;
-pub use crate::str::parse::{IntErrorKind, ParseIntError};
-pub use crate::str::parse_float::{FloatErrorKind, ParseFloatError};
-pub use nonzero::{
-    NonZero, NonZeroI8, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI128, NonZeroIsize, NonZeroU8,
-    NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize,
-};
-pub(crate) use unsigned::logarithms::ten_to;
-pub use wrappers::{Saturating, Wrapping};
 use crate::intrinsics;
+use crate::intrinsics::truncating_cast;
+use crate::slice::loading::{join_u16, join_u32, join_u64, store_u16, store_u32, store_u64};
 
-/// The number doesn't fit the other type.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct TryFromIntError(pub(crate) IntErrorKind);
+macro_rules! bits {
+    ($T:ident, $bits:literal bits, $bytes:literal bytes) => {
+        impl $T {
+            pub const BITS: u32 = $bits;
 
-impl TryFromIntError {
-    pub const fn kind(&self) -> &IntErrorKind
-        ensures value { result.now ≡ self.now.field-0 }
-    {
-        &self.0
-    }
-}
-
-impl f64 {
-    /// The nearest float. Outside the dialect, `as` takes only an integer that needs no rounding.
-    #[inline]
-    pub fn rounded_from(number: i64) -> f64
-        ensures { result ≡ specs.f64.rounded number }
-    {
-        intrinsics::rounding_cast(number)
-    }
-
-    #[inline]
-    pub fn sqrt(self) -> f64
-        requires { specs.f64.NotNan (specs.f64.sqrt self) }
-        ensures { result ≡ specs.f64.sqrt self }
-    {
-        intrinsics::sqrt(self)
-    }
-
-    #[inline]
-    pub const fn abs(self) -> f64
-        ensures { result ≡ specs.f64.abs self }
-    {
-        intrinsics::abs(self)
-    }
-
-    #[inline]
-    pub const fn is_nan(self) -> bool
-        ensures { result ≡ specs.f64.is_nan self }
-    {
-        self != self
-    }
-
-    #[inline]
-    pub const fn to_bits(self) -> u64
-        ensures { result ≡ specs.f64.to_bits self }
-    {
-        intrinsics::bit_cast(self)
-    }
-
-    #[inline]
-    pub const fn from_bits(bits: u64) -> f64
-        ensures { result ≡ specs.f64.from_bits bits }
-    {
-        intrinsics::bit_cast(bits)
-    }
-}
-
-/// A float, or a NaN that has no bits. Its arithmetic is deterministic and has no precondition.
-#[lang = "maybe_nan"]
-pub struct MaybeNan<T>;
-
-macro_rules! maybe_nan {
-    ($($T:ident $format:path),*) => {$(
-        impl MaybeNan<$T> {
             #[inline]
-            pub const fn is_nan(self) -> bool
-                ensures { result ≡ specs.f64.is_nan self }
+            pub const fn count_ones(self) -> u32
+                ensures { (result ≡ specs.bits.count_ones $bits self) × result ≤ $bits }
             {
-                self != self
+                truncating_cast(intrinsics::count_ones(self))
             }
 
             #[inline]
-            pub const fn abs(self) -> Self
-                ensures { result ≡ specs.f64.abs self }
+            pub const fn leading_zeros(self) -> u32
+                ensures { specs.bits.LeadingZeros $bits self result }
             {
-                intrinsics::abs(self)
+                truncating_cast(intrinsics::leading_zeros(self))
             }
 
-            /// The sign comes from a plain float, since the NaN has none to give. It takes none either.
             #[inline]
-            pub const fn copysign(self, sign: $T) -> Self
+            pub const fn trailing_zeros(self) -> u32
+                ensures { specs.bits.TrailingZeros $bits self result }
+            {
+                truncating_cast(intrinsics::trailing_zeros(self))
+            }
+
+            #[inline]
+            pub const fn rotate_left(self, amount: u32) -> $T
+                ensures { result ≡ specs.bits.rotate_left $bits self amount }
+            {
+                intrinsics::rotate_left(self, amount)
+            }
+
+            #[inline]
+            pub const fn rotate_right(self, amount: u32) -> $T
+                ensures { result ≡ specs.bits.rotate_right $bits self amount }
+            {
+                intrinsics::rotate_right(self, amount)
+            }
+
+            #[inline]
+            pub const fn swap_bytes(self) -> $T
                 ensures {
-                    result
-                      ≡ specs.f64.forget_nan_bits (
-                        specs.plain_floats.with_sign (specs.plain_floats.is_sign_negative sign) self)
+                    (specs.bits.little_endian $bytes result ≡ specs.bits.big_endian $bytes self)
+                    × (specs.bits.big_endian $bytes result ≡ specs.bits.little_endian $bytes self)
                 }
             {
-                let float: $T = intrinsics::choose_bits(self);
-                float.copysign(sign).or_nan()
+                intrinsics::swap_bytes(self)
             }
+        }
+    };
+}
 
-            /// It ignores the NaN, unless both are.
-            #[inline]
-            pub const fn min(self, other: Self) -> Self
-                ensures { result ≡ specs.plain_floats.least self other }
-            {
-                if (self < other) | (other != other) { self } else { other }
-            }
+bits!(u8, 8 bits, 1 bytes);
+bits!(u16, 16 bits, 2 bytes);
+bits!(u32, 32 bits, 4 bytes);
+bits!(u64, 64 bits, 8 bytes);
 
+/// It takes a name for each byte, with the position of its lowest bit.
+macro_rules! in_one_step {
+    ($($T:ident $bytes:literal $join:ident $store:ident: $($byte:ident $position:literal),*;)*) => {$(
+        impl $T {
             #[inline]
-            pub const fn max(self, other: Self) -> Self
-                ensures { result ≡ specs.plain_floats.greatest self other }
+            pub const fn from_le_bytes(bytes: [u8; $bytes]) -> $T
+                ensures {
+                    (result ≡ specs.bits.of_little_endian bytes)
+                    × (specs.bits.little_endian $bytes result ≡ bytes)
+                }
             {
-                if (self > other) | (other != other) { self } else { other }
-            }
-
-            #[inline]
-            pub const fn floor(self) -> Self
-                ensures { result ≡ specs.plain_floats.to_whole specs.plain_floats.toward_negative ( $format ) self }
-            {
-                intrinsics::floor(self)
-            }
-
-            #[inline]
-            pub const fn ceil(self) -> Self
-                ensures { result ≡ specs.plain_floats.to_whole specs.plain_floats.toward_positive ( $format ) self }
-            {
-                intrinsics::ceil(self)
+                let (number, order) = $join(bytes);
+                if order == 1 {
+                    return number;
+                }
+                $T::gather(bytes)
             }
 
             #[inline]
-            pub const fn round(self) -> Self
-                ensures { result ≡ specs.plain_floats.to_whole specs.plain_floats.ties_away ( $format ) self }
+            pub const fn to_le_bytes(self) -> [u8; $bytes]
+                ensures { result ≡ specs.bits.little_endian $bytes self }
             {
-                intrinsics::round(self)
+                let mut bytes = [0; $bytes];
+                if $store(&mut bytes, self) == 1 { bytes } else { self.scatter() }
             }
 
-            #[inline]
-            pub const fn trunc(self) -> Self
-                ensures { result ≡ specs.plain_floats.to_whole specs.plain_floats.toward_zero ( $format ) self }
+            /// For a machine that has the highest byte first.
+            #[cold]
+            #[inline(never)]
+            const fn gather(bytes: [u8; $bytes]) -> $T
+                ensures {
+                    (result ≡ specs.bits.of_little_endian bytes)
+                    × (specs.bits.little_endian $bytes result ≡ bytes)
+                }
             {
-                intrinsics::trunc(self)
+                let [$($byte),*] = bytes;
+                truncating_cast($((truncating_cast::<u8, u64>($byte) << $position))|*)
             }
         }
     )*};
 }
 
-maybe_nan!(f32 specs::Numbers::F64::Methods::binary32, f64 specs::Numbers::F64::Methods::binary64);
+in_one_step! {
+    u16 2 join_u16 store_u16: a 0, b 8;
+    u32 4 join_u32 store_u32: a 0, b 8, c 16, d 24;
+    u64 8 join_u64 store_u64: a 0, b 8, c 16, d 24, e 32, f 40, g 48, h 56;
+}
 
-impl MaybeNan<f32> {
+impl u8 {
     #[inline]
-    pub const fn new(value: f32) -> MaybeNan<f32>
-        ensures { result ≡ specs.f64.forget_nan_bits value }
+    pub const fn from_le_bytes(bytes: [u8; 1]) -> u8
+        ensures { (result ≡ specs.bits.of_little_endian bytes) × (specs.bits.little_endian 1 result ≡ bytes) }
     {
-        intrinsics::rounding_cast(value)
+        let [byte] = bytes;
+        byte
     }
 
     #[inline]
-    pub fn sqrt(self) -> MaybeNan<f32>
-        ensures { result ≡ specs.plain_floats.sqrt specs.floats.binary32 self }
+    pub const fn to_le_bytes(self) -> [u8; 1]
+        ensures { result ≡ [ self ] }
     {
-        intrinsics::sqrt(self)
-    }
-
-    /// The NaN gets any NaN's bits, which may differ from call to call.
-    #[inline]
-    pub fn to_bits(self) -> u32
-        ensures { specs.f64.forget_nan_bits (specs.bits.to_f32 result) ≡ self }
-    {
-        let float: f32 = intrinsics::choose_bits(self);
-        intrinsics::bit_cast(float)
-    }
-
-    #[inline]
-    pub const fn mul_add(self, factor: Self, term: Self) -> Self
-        ensures { result ≡ specs.plain_floats.mul_add specs.floats.binary32 self factor term }
-    {
-        intrinsics::mul_add(self, factor, term)
+        [self]
     }
 }
 
-impl MaybeNan<f64> {
-    #[inline]
-    pub const fn new(value: f64) -> MaybeNan<f64>
-        ensures { result ≡ specs.f64.forget_nan_bits value }
+impl u16 {
+    #[cold]
+    #[inline(never)]
+    const fn scatter(self) -> [u8; 2]
+        ensures { result ≡ specs.bits.little_endian 2 self }
     {
-        intrinsics::rounding_cast(value)
-    }
-
-    #[inline]
-    pub fn sqrt(self) -> MaybeNan<f64>
-        ensures { result ≡ specs.f64.sqrt self }
-    {
-        intrinsics::sqrt(self)
-    }
-
-    #[inline]
-    pub const fn mul_add(self, factor: Self, term: Self) -> Self
-        ensures { result ≡ specs.f64.mul_add self factor term }
-    {
-        intrinsics::mul_add(self, factor, term)
-    }
-
-    /// The NaN gets any NaN's bits, which may differ from call to call.
-    #[inline]
-    pub fn to_bits(self) -> u64
-        ensures { specs.f64.forget_nan_bits (specs.f64.from_bits result) ≡ self }
-    {
-        let float: f64 = intrinsics::choose_bits(self);
-        intrinsics::bit_cast(float)
+        [truncating_cast(self), truncating_cast(self >> 8)]
     }
 }
 
-impl bool {
-    #[inline]
-    pub fn then_some<T: Drop>(self, value: T) -> Option<T>
-        ensures { result ≡ elim self [ true ↦ Some value | false ↦ None ] }
+impl u32 {
+    #[cold]
+    #[inline(never)]
+    const fn scatter(self) -> [u8; 4]
+        ensures { result ≡ specs.bits.little_endian 4 self }
     {
-        if self { Some(value) } else { None }
-    }
-
-    #[inline]
-    pub fn then<T, F: FnOnce() -> T + Drop>(self, f: F) -> Option<T>
-        requires { (_ : self ≡ true) → F-FnOnce.pre f tt }
-        ensures {
-            elim self [
-                | true ↦ (value : T) × (result ≡ Some value) × F-FnOnce.post f tt value
-                | false ↦ (result ≡ None) × F-Drop.dropped f
-            ]
-        }
-    {
-        if self { Some(f()) } else { None }
+        [
+            truncating_cast(self),
+            truncating_cast(self >> 8),
+            truncating_cast(self >> 16),
+            truncating_cast(self >> 24),
+        ]
     }
 }
 
-/// The Rust dialect sees these in place of the methods that have a precondition.
-#[lang = "rust_f64"]
-impl f64 {
-    #[inline]
-    pub fn sqrt(self) -> f64
-        ensures { specs.f64.forget_nan_bits result ≡ specs.f64.sqrt self }
+impl u64 {
+    #[cold]
+    #[inline(never)]
+    const fn scatter(self) -> [u8; 8]
+        ensures { result ≡ specs.bits.little_endian 8 self }
     {
-        intrinsics::choose_bits(MaybeNan::new(self).sqrt())
+        [
+            truncating_cast(self),
+            truncating_cast(self >> 8),
+            truncating_cast(self >> 16),
+            truncating_cast(self >> 24),
+            truncating_cast(self >> 32),
+            truncating_cast(self >> 40),
+            truncating_cast(self >> 48),
+            truncating_cast(self >> 56),
+        ]
+    }
+}
+
+/// Every target that has a backend has words of 64 bits. A contract can't rest on that.
+impl usize {
+    pub const BITS: u32 = 64;
+
+    #[inline]
+    pub const fn from_le_bytes(bytes: [u8; 8]) -> usize
+        ensures { result ≡ specs.bits.of_little_endian bytes % 2 ^ usize_bits }
+    {
+        truncating_cast(u64::from_le_bytes(bytes))
+    }
+
+    #[inline]
+    pub const fn to_le_bytes(self) -> [u8; 8]
+        ensures { result ≡ specs.bits.little_endian 8 self }
+    {
+        (self as u64).to_le_bytes()
     }
 }

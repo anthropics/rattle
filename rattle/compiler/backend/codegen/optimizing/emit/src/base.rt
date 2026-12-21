@@ -1,398 +1,309 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where `rbp` points into the frame, so that far words take short offsets. It is a search, whose
-//! marks are checked.
+//! Checks that the passes were told the truth about each call.
 
-ghost { from Rattle.o3_emission.specs.Rewritten use SetsBase, SparesBase };
-ghost { from Rattle.o3_emission.specs.Stances use WritesOther, sets_base as spec_sets_base };
+ghost { from Rattle.abi_theory.specs.Signed use places_at, places_by, where_of };
+ghost { from Rattle.ids.specs.Rows use rows as rows_of };
+ghost { from Rattle.ids.specs.TheConstants use FNS };
+ghost { from Rattle.ids.types use At as Location };
+ghost { from Rattle.o3_emission.specs.Rewritten use Receives, where_of as where_of_place };
 ghost {
-  from Rattle.o3_emit.specs.Based use
-    AreBases, IsSparing, MayRebase, PassesHere, Reaches, Stays, based_at, based_label,
-    is_far as spec_is_far, rebase_of, rebased as spec_rebased
+  from Rattle.o3_emit.specs.Internal use
+    AreSeen, CallsMatch, HasOwnRow, HasPlaces, HasRows, IsInside, IsKnown, IsMatched, IsNamed,
+    IsRow, IsSameStep, LinesMatch, is_gpr, signature_at
 };
-ghost { from Rattle.x64.specs.Exec use meaning };
-ghost { from Rattle.x64.types use Inst };
-ghost { from Rattle.x64_asm.types use Item };
+ghost { from Rattle.o3_graph.specs.Meaning use action_of, callee_in, names_of, place_of };
+ghost { from Rattle.o3_interface.specs.Names use gives_up, is_jump };
+ghost { from Rattle.std.specs.Collections.Hashed use referent as option_copied };
+ghost { from Rattle.wide_low.specs.Grown use Sized };
+ghost { from Rattle.wide_x64_low.specs.Low use graph as low };
 ghost { from Rattle.x64_layout_theory.specs.Laid use Each };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsFalse, IsTrue };
+ghost { from std.List use map };
+ghost { from std.Option use some };
 
-use crate::Refused;
-use crate::plan::{Need, need};
-use crate::shift::{operand, with_operand};
-use ids::{FnId, Label};
-use low_func::regs::Locs;
-use low_func::target::Machine;
-use machine::{Reg, Size};
-use o3_graph::Graph;
-use wide_low::Loc;
-use x64::{Coding, Inst, Mem, Op, RSP};
+use crate::first;
+use ids::{At, Atomic, FNS, FnId, Run, Signature, Signatures};
+use o3_graph::{Callee, Graph, Target};
+use object::Symbol;
+use wide_x64_low::{Func, Inst};
 use x64_asm::Item;
-use x64_machine::X64;
 
-const RBP: Reg = Reg { n: 5 };
+/// The row that says where the function's own words travel.
+const OWN: FnId = FnId { id: 0 };
 
-/// An offset of one byte reaches this far to each side.
-const REACH: i32 = 128;
+const SCRATCH: u8 = 0;
 
-/// The search gives up after this many sweeps.
-const SWEEPS: u32 = 16;
+const STACK_POINTER: u8 = 4;
 
-#[derive(Drop)]
-pub struct Bases {
-    /// How far `rbp` is above the stack pointer.
-    pub base: u32,
-    /// By item and by label: `rbp` is that far up, or the item makes it so.
-    pub items: Vec<bool>,
-    pub labels: Vec<bool>,
-}
-
-impl Bases {
-    pub fn at(&self, item: usize) -> bool
-        ensures { result ≡ based_at self.now item }
-    {
-        item < self.items.len() && self.items[item]
-    }
-
-    fn label(&self, label: Label) -> bool
-        ensures { result ≡ based_label self.now label.id }
-    {
-        (label.id as usize) < self.labels.len() && self.labels[label.id as usize]
-    }
-}
-
-fn is_far(mem: Mem, base: u32) -> bool
-    requires { base < 2 ^ 31 }
-    ensures { result ≡ spec_is_far base mem }
+pub fn row(graph: &Graph, id: FnId) -> Option<&Callee>
+    ensures { IsRow graph.now id.id (option_copied result) }
 {
-    match mem {
-        Mem::Base { base: from, disp } => from.n == RSP.n && disp >= REACH,
-        Mem::Indexed {
-            base: from,
-            disp,
-            ..
-        } => {
-            from.n == RSP.n
-                && disp >= REACH
-                && base <= disp as u32 + REACH as u32
-                && (disp as u32) < base + REACH as u32
-        }
-        Mem::Scaled { .. } => false,
+    graph.callees.get(id.id as usize)
+}
+
+fn signature(signatures: &Signatures, id: FnId) -> Signature
+    requires { id.id < FNS }
+    ensures value { result ≡ signature_at signatures.now id.id }
+    ensures places {
+        record (places_at signatures.now id.id) { leaves = false } ≡ places_by signatures.now result
+    }
+{
+    signatures.of[id.id as usize]
+}
+
+fn is_inside(run: Run, table: &[At]) -> bool
+    ensures { IsTrue result → IsInside run table.now }
+{
+    run.first as usize + run.len as usize <= table.len()
+}
+
+fn rows(table: &[At], run: Run) -> &[At]
+    requires { IsInside run table.now }
+    ensures { result.now ≡ rows_of table.now run }
+{
+    let start = run.first as usize;
+    &table[start..start + run.len as usize]
+}
+
+/// The callee's row, if both tables have the callee and its places.
+fn listed<'a>(graph: &'a Graph, signatures: &Signatures, id: FnId) -> Option<&'a Callee>
+    ensures { IfSome result λ it. HasRows graph.now signatures.now id.id it.now }
+{
+    if id.id as usize >= FNS {
+        return None;
+    }
+    let callee = row(graph, id)?;
+    let signature = signature(signatures, id);
+
+    let is_listed = is_inside(callee.parameters, &graph.locations)
+        && is_inside(callee.results, &graph.locations)
+        && is_inside(signature.params, &signatures.ats)
+        && is_inside(signature.results, &signatures.ats);
+    if is_listed { Some(callee) } else { None }
+}
+
+fn is_register(location: At, number: u8) -> bool
+    ensures { result ≡ is_gpr number location }
+{
+    match location {
+        At::Gpr { n } => n == number,
+        At::Xmm { .. } | At::Stack { .. } => false,
     }
 }
 
-fn rebased(mem: Mem, base: u32) -> Mem
-    requires { base < 2 ^ 31 }
-    ensures { result ≡ spec_rebased base mem }
+fn has_register(locations: &[At], number: u8) -> bool
+    ensures { IsFalse result → Each (λ it. is_gpr number it ≡ false) locations.now }
 {
-    match mem {
-        Mem::Base { disp, .. } if disp >= 0 => Mem::Base {
-            base: RBP,
-            disp: disp - base as i32,
-        },
-        Mem::Indexed {
-            index,
-            scale,
-            disp,
-            ..
-        } if disp >= 0 => Mem::Indexed {
-            base: RBP,
-            index,
-            scale,
-            disp: disp - base as i32,
-        },
-        _ => mem,
-    }
-}
-
-pub fn rebase(op: Op, base: u32) -> Op
-    requires { base < 2 ^ 31 }
-    ensures { result ≡ rebase_of base op }
-{
-    match operand(op) {
-        Some(mem) if is_far(mem, base) => with_operand(op, rebased(mem, base)),
-        _ => op,
-    }
-}
-
-pub fn sets_base(op: Op, base: u32) -> bool
-    ensures { result ≡ spec_sets_base base op }
-{
-    match op {
-        Op::Lea {
-            s: Size::S64,
-            dst,
-            src: Mem::Base { base: from, disp },
-        } => dst.n == RBP.n && from.n == RSP.n && disp >= 0 && disp as u32 == base,
-        _ => false,
-    }
-}
-
-fn writes(op: Op, register: Reg, written: &mut Locs) -> bool
-    ensures { IsFalse result → Each (WritesOther register.n) (meaning op).writes }
-{
-    written.len = 0;
-    X64::writes(op, written);
-    for index in 0..written.len {
-        if let Loc::Gpr { reg } = written.locs[index] {
-            if reg.n == register.n {
-                return true;
-            }
+    for &location in locations {
+        if is_register(location, number) {
+            return true;
         }
     }
     false
 }
 
-fn spares(item: &Item, written: &mut Locs) -> bool
-    ensures { IsTrue result → SparesBase item.now }
+fn is_same(first: At, second: At) -> bool
+    ensures { IsTrue result → where_of second ≡ where_of_place (place_of first) }
 {
-    match *item {
-        Item::Inst {
-            inst: Inst::Op { op, .. },
-        } => !writes(op, RBP, written) && !writes(op, RSP, written),
-        Item::AddrOf { dst, .. } | Item::Address { dst, .. } => dst.n != RBP.n,
-        _ => true,
-    }
-}
-
-fn item_sets(items: &[Item], index: usize, base: u32) -> bool
-    ensures { IsTrue result → SetsBase items.now base index }
-{
-    if index >= items.len() {
-        return false;
-    }
-    match items[index] {
-        Item::Inst {
-            inst: Inst::Op { op, .. },
-        } => sets_base(op, base),
+    match (first, second) {
+        (At::Gpr { n }, At::Gpr { n: other }) => n == other && n < 16,
+        (At::Xmm { n }, At::Xmm { n: other }) => n == other && n < 8,
+        (At::Stack { nth }, At::Stack { nth: other }) => nth == other,
         _ => false,
     }
 }
 
-fn may_rebase(op: Op, base: u32, written: &mut Locs) -> bool
-    requires { base < 2 ^ 31 }
-    ensures { IsTrue result → MayRebase base op }
+fn are_seen(real: &[At], seen: &[At]) -> bool
+    ensures { IsTrue result → AreSeen real.now seen.now }
 {
-    match operand(op) {
-        Some(mem) if is_far(mem, base) => !writes(op, RSP, written),
-        _ => true,
-    }
-}
-
-fn keeps_if(is_wanted: bool, coding: Coding, op: Op, base: u32, written: &mut Locs) -> bool
-    ensures {
-        IsTrue result
-        → is_wanted ≡ true
-        → (spec_sets_base base op ≡ true) ⊎ SparesBase (Item.Inst (Inst.Op coding op))
-    }
-{
-    let item = Item::Inst {
-        inst: Inst::Op { coding, op },
-    };
-    !is_wanted || sets_base(op, base) || spares(&item, written)
-}
-
-fn rebases_if(is_based: bool, op: Op, base: u32, written: &mut Locs) -> bool
-    requires { base < 2 ^ 31 }
-    ensures { IsTrue result → is_based ≡ true → MayRebase base op }
-{
-    !is_based || may_rebase(op, base, written)
-}
-
-fn traps(graph: &Graph, callee: FnId) -> bool {
-    matches!(need(graph, callee), Need::Trap)
-}
-
-fn stays(graph: &Graph, items: &[Item], bases: &Bases, index: usize) -> bool
-    requires { index < 2 ^ 62 }
-    ensures { IsTrue result → Stays graph.now items.now bases.now index (index + 1) }
-{
-    !bases.at(index + 1) || bases.at(index) || item_sets(items, index + 1, bases.base)
-}
-
-fn is_sparing(
-    graph: &Graph,
-    items: &[Item],
-    bases: &Bases,
-    index: usize,
-    written: &mut Locs,
-) -> bool
-    ensures { IsTrue result → IsSparing graph.now items.now bases.now index }
-{
-    index >= items.len() || spares(&items[index], written)
-}
-
-fn reaches(graph: &Graph, items: &[Item], bases: &Bases, index: usize, to: Label) -> bool
-    ensures { IsTrue result → Reaches graph.now items.now bases.now index to.id }
-{
-    !bases.label(to) || bases.at(index)
-}
-
-fn passes(
-    graph: &Graph,
-    items: &[Item],
-    bases: &Bases,
-    index: usize,
-    item: &Item,
-    written: &mut Locs,
-) -> bool
-    requires { index < 2 ^ 62 × bases.now.base < 2 ^ 31 }
-    ensures { IsTrue result → PassesHere graph.now items.now bases.now index item.now }
-{
-    let (here, next) = (bases.at(index), bases.at(index + 1));
-    let goes_on = stays(graph, items, bases, index);
-    match *item {
-        Item::Here { label } => bases.label(label) == here && goes_on,
-        Item::Jmp { to } => reaches(graph, items, bases, index, to),
-        Item::Jcc { to, .. } => reaches(graph, items, bases, index, to) && goes_on,
-        Item::AddrOf { dst, label } => {
-            reaches(graph, items, bases, index, label)
-                && goes_on
-                && (!here
-                    || (dst.n != RBP.n
-                        && is_sparing(graph, items, bases, index + 1, written)
-                        && is_sparing(graph, items, bases, index + 2, written)))
-        }
-        Item::Entry { table, to } => !bases.label(to) || bases.label(table),
-        Item::Call { callee } | Item::CallVia { callee } => {
-            matches!(need(graph, callee), Need::Trap) || goes_on
-        }
-        Item::Tail { .. } => true,
-        Item::Address { dst, .. } => goes_on && (!next || dst.n != RBP.n),
-        Item::Inst { inst } => match inst {
-            Inst::Op { coding, op } => {
-                let keeps = keeps_if(next, coding, op, bases.base, written);
-                goes_on && keeps && rebases_if(here, op, bases.base, written)
-            }
-            Inst::Ret | Inst::JmpTo { .. } | Inst::Ud2 => true,
-            _ => goes_on,
-        },
-    }
-}
-
-fn are_right(graph: &Graph, items: &[Item], bases: &Bases) -> bool
-    requires { length items.now < 2 ^ 30 × bases.now.base < 2 ^ 31 }
-    ensures { IsTrue result → AreBases graph.now items.now bases.now }
-{
-    if bases.at(0) {
+    if real.len() != seen.len() {
         return false;
     }
-    let mut written = Locs::new();
-    for index in 0..items.len() {
-        if !passes(graph, items, bases, index, &items[index], &mut written) {
+    for index in 0..real.len() {
+        if !is_same(real[index], seen[index]) {
             return false;
         }
     }
     true
 }
 
-/// The distance of the first address in the frame that `rbp` is given.
-fn find_base(items: &[Item]) -> Option<u32>
-    ensures { IfSome result λ it. it < 2 ^ 31 }
+fn has_places(graph: &Graph, signatures: &Signatures, id: FnId, callee: &Callee) -> bool
+    requires { HasRows graph.now signatures.now id.id callee.now }
+    ensures { IsTrue result → HasPlaces graph.now signatures.now id.id callee.now }
+{
+    let signature = signature(signatures, id);
+    let parameters = rows(&graph.locations, callee.parameters);
+    let seen_parameters = rows(&signatures.ats, signature.params);
+    let results = rows(&graph.locations, callee.results);
+    let seen_results = rows(&signatures.ats, signature.results);
+
+    are_seen(parameters, seen_parameters) && are_seen(results, seen_results)
+}
+
+fn are_registers(graph: &Graph, run: Run, numbers: &[u8]) -> bool
+    requires { IsInside run graph.now.locations }
+    ensures { IsTrue result → rows_of graph.now.locations run ≡ map Location.Gpr numbers.now }
+{
+    let locations = rows(&graph.locations, run);
+    if locations.len() != numbers.len() {
+        return false;
+    }
+    for index in 0..numbers.len() {
+        if !is_register(locations[index], numbers[index]) {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_same_step(step: Atomic, other: Atomic) -> bool
+    ensures { IsTrue result → IsSameStep step other }
+{
+    match (step, other) {
+        (Atomic::Load, Atomic::Load) => true,
+        (Atomic::LoadAt { w }, Atomic::LoadAt { w: other })
+        | (Atomic::AddAt { w }, Atomic::AddAt { w: other })
+        | (Atomic::SwapAt { w }, Atomic::SwapAt { w: other })
+        | (Atomic::CompareSwapAt { w }, Atomic::CompareSwapAt { w: other }) => {
+            support::word::bytes(w) == support::word::bytes(other)
+        }
+        _ => false,
+    }
+}
+
+fn matches(graph: &Graph, signatures: &Signatures, id: FnId) -> bool
+    ensures { IsTrue result → IsMatched graph.now signatures.now id.id }
+{
+    let Some(callee) = listed(graph, signatures, id) else {
+        return false;
+    };
+    let step = signature(signatures, id).step;
+    if let Target::Atomic(own) = callee.target {
+        return is_same_step(own, step);
+    }
+    if !has_places(graph, signatures, id, callee) {
+        return false;
+    }
+
+    let is_plain = matches!(step, Atomic::None);
+    match callee.target {
+        Target::Symbol(_) | Target::Descriptor | Target::Code => is_plain,
+        Target::Atomic(_) => false,
+        Target::ReleaseStore(_) => {
+            is_plain
+                && are_registers(graph, callee.parameters, &[7, 6])
+                && are_registers(graph, callee.results, &[])
+        }
+        Target::ThreadOffset => is_plain && are_registers(graph, callee.results, &[0]),
+        Target::Opaque | Target::Pause => is_plain && are_registers(graph, callee.results, &[]),
+    }
+}
+
+fn leaves_the_function(target: Target) -> bool
+    ensures { result ≡ is_jump (action_of target) }
+{
+    matches!(
+        target,
+        Target::Symbol(_) | Target::Descriptor | Target::Code
+    )
+}
+
+fn gives_up(callee: &Callee) -> bool
+    ensures { (graph : _) → result ≡ gives_up (callee_in graph (some callee.now)) }
+{
+    callee.leaves && matches!(callee.target, Target::Symbol(Symbol::Function(_)))
+}
+
+/// Whether the passes were told that the call gives up the area.
+fn leaves(signatures: &Signatures, id: FnId) -> bool
+    requires { id.id < FNS }
+    ensures { result ≡ (places_at signatures.now id.id).leaves }
+{
+    signatures.leaves[id.id as usize]
+}
+
+/// Whether the passes also knew which registers the call keeps.
+fn is_known(graph: &Graph, signatures: &Signatures, id: FnId) -> bool
+    ensures { IsTrue result → IsKnown graph.now signatures.now id.id }
+{
+    let Some(callee) = listed(graph, signatures, id) else {
+        return false;
+    };
+    signature(signatures, id).in_line != leaves_the_function(callee.target)
+        && (gives_up(callee) || !leaves(signatures, id))
+        && matches(graph, signatures, id)
+}
+
+fn lines_match(graph: &Graph, signatures: &Signatures, lines: &[Inst]) -> bool
+    ensures { IsTrue result → LinesMatch graph.now signatures.now lines.now }
+{
+    for line in lines {
+        if let Inst::Call { callee } = line {
+            if !is_known(graph, signatures, *callee) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub fn calls_match(graph: &Graph, signatures: &Signatures, function: &Func) -> bool
+    requires { Sized function.now }
+    ensures { IsTrue result → CallsMatch graph.now signatures.now (low function.now) }
+{
+    let table: &[Inst] = &function.insts;
+    for block in first(&function.blocks, function.nblocks) {
+        let start = block.insts.first as usize;
+        let Some(lines) = table.get(start..start + block.insts.len as usize) else {
+            return false;
+        };
+        if !lines_match(graph, signatures, lines) {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_named(graph: &Graph, item: &Item) -> bool
+    ensures { IsTrue result → IsNamed graph.now item.now }
+{
+    match item {
+        Item::Address { at, .. } => *at as usize <= graph.symbols.len(),
+        _ => true,
+    }
+}
+
+/// Whether the table has each symbol that layout's items name.
+pub fn are_named(graph: &Graph, items: &[Item]) -> bool
+    ensures { IsTrue result → Each (IsNamed graph.now) items.now }
 {
     for item in items {
-        if let Item::Inst {
-            inst: Inst::Op {
-                op: Op::Lea {
-                    dst,
-                    src: Mem::Base { base, disp },
-                    ..
-                },
-                ..
-            },
-        } = *item
-        {
-            if dst.n == RBP.n && base.n == RSP.n && disp >= 2 * REACH {
-                return Some(disp as u32);
-            }
+        if !is_named(graph, item) {
+            return false;
         }
     }
-    None
+    true
 }
 
-/// Returns whether the label had its mark until now.
-fn unmark(labels: &mut [bool], label: Label) -> bool {
-    match labels.get_mut(label.id as usize) {
-        Some(mark) => std::mem::replace(mark, false),
-        None => false,
+pub fn receives(graph: &Graph, signatures: &Signatures, id: FnId) -> bool
+    ensures has_row { IsTrue result → HasOwnRow graph.now }
+    ensures receives {
+        IsTrue result → Receives (names_of graph.now) (places_at signatures.now id.id)
     }
-}
-
-/// Marks the items by the labels' marks, and returns whether a label lost its own.
-fn sweep(graph: &Graph, items: &[Item], bases: &mut Bases) -> bool
-    ensures { bases.new.base ≡ bases.old.base }
 {
-    let mut written = Locs::new();
-    let mut has_changed = false;
-    let mut is_based = false;
-    let mut falls = true;
-    bases.items.clear();
-    for index in 0..items.len() {
-        let item = &items[index];
-        match *item {
-            Item::Here { label } => {
-                if falls && !is_based {
-                    has_changed |= unmark(&mut bases.labels, label);
-                }
-                is_based = bases.label(label);
-            }
-            Item::Jmp { to } | Item::Jcc { to, .. } | Item::AddrOf { label: to, .. } => {
-                if !is_based {
-                    has_changed |= unmark(&mut bases.labels, to);
-                }
-            }
-            Item::Entry { table, to } => {
-                if !bases.label(table) {
-                    has_changed |= unmark(&mut bases.labels, to);
-                }
-            }
-            _ => {}
-        }
-
-        let sets = item_sets(items, index, bases.base);
-        let keeps = spares(item, &mut written);
-        bases.items.push(is_based || sets);
-        is_based = sets || (is_based && keeps);
-        falls = match *item {
-            Item::Call { callee } | Item::CallVia { callee } => !traps(graph, callee),
-            Item::Jmp { .. } | Item::Entry { .. } | Item::Tail { .. } => false,
-            Item::Inst { inst } => !matches!(inst, Inst::Ret | Inst::JmpTo { .. } | Inst::Ud2),
-            _ => true,
-        };
+    if id.id != OWN.id {
+        return false;
     }
-    has_changed
-}
-
-fn search(graph: &Graph, items: &[Item], labels: usize) -> Option<Bases>
-    ensures { IfSome result λ it. it.base < 2 ^ 31 }
-{
-    let mut bases = Bases {
-        base: find_base(items)?,
-        items: Vec::with_capacity(items.len()),
-        labels: vec![true; labels],
+    let Some(own) = listed(graph, signatures, id) else {
+        return false;
     };
-    for _ in 0..SWEEPS {
-        if !sweep(graph, items, &mut bases) {
-            return Some(bases);
-        }
-    }
-    None
-}
+    let parameters = rows(&graph.locations, own.parameters);
 
-pub fn choose(graph: &Graph, items: &[Item], labels: usize, refused: &mut Refused) -> Bases
-    requires { length items.now < 2 ^ 30 }
-    ensures { AreBases graph.now items.now result }
-{
-    if let Some(bases) = search(graph, items, labels) {
-        if are_right(graph, items, &bases) {
-            return bases;
-        }
-        refused.base = true;
+    if !has_places(graph, signatures, id, own) || has_register(parameters, STACK_POINTER) {
+        return false;
     }
-    Bases {
-        base: 0,
-        items: Vec::new(),
-        labels: Vec::new(),
-    }
+    !has_register(parameters, SCRATCH)
 }

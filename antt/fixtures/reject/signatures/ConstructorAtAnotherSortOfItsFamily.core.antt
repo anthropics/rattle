@@ -1,16 +1,19 @@
--- expect: reject [ExpectedDataType] bad
+-- expect: reject [ExpectedDataType] b
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- c t̄ ⇐ X ps ē requires X to be the sort c targets (docs/kernel/signatures.md "What the kernel
--- accepts", R3; the constructor rule in docs/kernel/core.md). The sorts of one mutual declaration
--- are different types: ezero builds an Even. Accepting it at Odd because both belong to one
--- declaration would make every sort of a family inhabited as soon as one is.
--- Twin: accept/signatures/ConstructorAtAnotherSortOfItsFamilyTwin.core.antt.
+-- A shared name does not make constructors interchangeable: `ℕ.zero` is ℕ's constructor #0 and
+-- the kernel checks a constructor term against ITS sort (check.rs `check_con`: the expected type
+-- must be the constructor's own sort at its parameters and indices — CH's introduction rule),
+-- whatever the constructor is called. `Bin.zero` here would be accepted
+-- (accept/signatures/SharedConstructorNames.core.antt).
 
-data Even | Odd : Type 0 where
-  ezero : Even
-  esuc : Odd → Even
-  osuc : Even → Odd
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-bad : Odd
-bad = ezero
+data Bin : Type 0 where
+  zero  : Bin
+  twice : Bin → Bin
+
+b : Bin
+b = twice ℕ.zero

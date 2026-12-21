@@ -1,18 +1,17 @@
 -- expect: accept
+-- nf: readAtTheEnd
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The honest twin of reject/universe/SubstitutionReachesAVTypesEquivalence.core.antt. As
--- SubstitutionReachesAStuckVprojsEquivalence, for the type: a dimension substitution acts on every part of
--- V r A B e (docs/soundness-ledger.md, stability under substitution). The V type is handed to a variable F, at a
--- variable r, and of its parts only the equivalence E k mentions k. Under j = 0 the composite is its tube at k := 1
--- (docs/kernel/theory.md, row H5), so the equivalence is E 1. underALaterDimension is the reject text with 1 where
--- that has m.
+-- A box carries the parts of its type, the cap's type among them (docs/kernel/theory.md, row P7), and a dimension
+-- substitution acts on them as on every other part of a value (docs/soundness-ledger.md, stability under
+-- substitution). In the tube the cap's type T k 0, the tube z. T k z and both elements mention k. Under j = 0 the
+-- composite is its tube at k := 1 (row H5), so the normal form is G 1 of the box with T 1 throughout. The type
+-- directs the comparison of two elements of a composite type, so only the normal form shows whether the carried
+-- types were moved.
 
-reaches : (A B : Type 0) (C : Type 1) (E : 𝕀 → Equiv {0} A B) (F : Type 0 → C) (r j : 𝕀)
-  → Sub C [j = 0 ↦ F (V r A B (E 1))]
-reaches = λ A B C E F (r j : 𝕀). let c : C = hcom 0 1 C [j = 0 ↦ k. F (V r A B (E k))] (F (V r A B (E 0))) in in_s c
-
-underALaterDimension : (A B : Type 0) (C : Type 1) (E : 𝕀 → Equiv {0} A B) (F : Type 0 → C) (Q : C → Type 0)
-  (r j : 𝕀) → Q (hcom 0 1 C [j = 0 ↦ k. F (V r A B (E k))] (F (V r A B (E 0)))) → (m : 𝕀) → [j = 0]
-  → Q (F (V r A B (E 1)))
-underALaterDimension = λ A B C E F Q (r j : 𝕀) y (m : 𝕀). λ [j = 0]. y
+readAtTheEnd : (C : Type 0) (T : 𝕀 → 𝕀 → Type 0) (i : 𝕀) (u : (k : 𝕀) → T k 1)
+  (G : (k : 𝕀) → hcom 0 1 (Type 0) [i = 0 ↦ z. T k z] (T k 0) → C) (j : 𝕀) → [j = 0] → C
+readAtTheEnd = λ C T (i : 𝕀) u G (j : 𝕀).
+  let h : C = hcom 0 1 C [j = 0 ↦ k. G k (box 0 1 (T k 0) [i = 0 ↦ (z. T k z) (u k)] (coe 1 0 (z. T k z) (u k)))]
+    (G 0 (box 0 1 (T 0 0) [i = 0 ↦ (z. T 0 z) (u 0)] (coe 1 0 (z. T 0 z) (u 0))))
+  in λ [j = 0]. h

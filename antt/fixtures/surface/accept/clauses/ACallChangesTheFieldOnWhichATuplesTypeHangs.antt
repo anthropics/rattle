@@ -1,10 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The type of `mk`'s second field hangs on the first. The pattern `mk (suc a) (x , y)` has a pair there; the call changes the first field to `sel 1
--- a`, which computes to `zero`, so its second field is a number. The recursion is on `k`, the second argument: its node stands above the split of
--- `p`, and `p`, which the call varies, is bound again in the node's reach (matches §11.3, §11.5). So nothing of the call's first argument is held
--- against the pattern. Guards against a refusal as `NotStructural` and against internal errors from projections of what is no tuple.
+-- Beside ACallChangesTheFieldOnWhichATuplesTypeHangs: the same calls where every clause has a constructor pattern at `k`. The recursion is on `k`,
+-- with `p` in its reach (matches §11.3, §11.5). `f` writes the changed fields by definitions that compute, `g` writes them out. In `w` both types are
+-- tuples, of different widths: the pattern has three components where the call has two. What is compiled computes as the clauses say.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -28,6 +27,50 @@ data P : Type 0 where
   mk : (n : ℕ) → G n → P
 
 abbrev f : (p : P) → ℕ → ℕ
-f (mk zero z) k = zero
+f (mk zero z) zero = zero
+f (mk zero z) (suc k) = zero
 f (mk (suc a) (x, y)) zero = x
 f (mk (suc a) (x, y)) (suc k) = f (mk (sel (suc zero) a) (pgs (suc zero) a x y)) k
+
+abbrev g : (p : P) → ℕ → ℕ
+g (mk zero z) zero = z
+g (mk zero z) (suc k) = suc z
+g (mk (suc a) (x, y)) zero = x
+g (mk (suc a) (x, y)) (suc k) = g (mk zero (suc y)) k
+
+abbrev f-at-two : Eq ℕ (f (mk (suc zero) (suc (suc zero), zero)) (suc (suc zero))) zero
+f-at-two = rfl
+
+abbrev f-at-zero : Eq ℕ (f (mk (suc zero) (suc (suc zero), zero)) zero) (suc (suc zero))
+f-at-zero = rfl
+
+abbrev g-at-one : Eq ℕ (g (mk (suc zero) (zero, suc zero)) (suc zero)) (suc (suc zero))
+g-at-one = rfl
+
+abbrev g-at-two : Eq ℕ (g (mk (suc zero) (zero, suc zero)) (suc (suc zero))) (suc (suc (suc zero)))
+g-at-two = rfl
+
+abbrev g-steps : (a x y k : ℕ) → Eq ℕ (g (mk (suc a) (x, y)) (suc k)) (g (mk zero (suc y)) k)
+g-steps a x y k = rfl
+
+abbrev G₃ : ℕ → Type 0
+G₃ zero = ℕ × ℕ
+G₃ (suc n) = ℕ × ℕ × ℕ
+
+data P₃ : Type 0 where
+  mk₃ : (n : ℕ) → G₃ n → P₃
+
+abbrev w : (p : P₃) → ℕ → ℕ
+w (mk₃ zero (u, v)) zero = u
+w (mk₃ zero (u, v)) (suc k) = v
+w (mk₃ (suc a) (x, y, z)) zero = x
+w (mk₃ (suc a) (x, y, z)) (suc k) = w (mk₃ zero (x, z)) k
+
+abbrev w-at-one : Eq ℕ (w (mk₃ (suc zero) (suc (suc zero), zero, suc zero)) (suc zero)) (suc (suc zero))
+w-at-one = rfl
+
+abbrev w-at-two : Eq ℕ (w (mk₃ (suc zero) (suc (suc zero), zero, suc zero)) (suc (suc zero))) (suc zero)
+w-at-two = rfl
+
+abbrev w-steps : (a x y z k : ℕ) → Eq ℕ (w (mk₃ (suc a) (x, y, z)) (suc k)) (w (mk₃ zero (x, z)) k)
+w-steps a x y z k = rfl

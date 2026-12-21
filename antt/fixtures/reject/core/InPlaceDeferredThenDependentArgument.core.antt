@@ -1,12 +1,8 @@
 -- expect: reject [TypeMismatch] test
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The conversion machine deciding in place: a spine whose
--- first argument pair (K tt, K ff) is two glued nodes with one head — their optimistic
--- comparison refused, their unfoldings compared in place or, past the budget, from the stack —
--- followed by an argument typed BY the first (G (K tt) = ℕ → ℕ against a record). The second
--- pair must not be compared before the first is decided: it would η-expand a record as a
--- function. A type error, never a kernel panic.
+-- As InPlaceDeferredThenDependentArgument with the sides swapped (a function η-expanded as a
+-- record if the order were lost). A type error, never a kernel panic.
 data Bool : Type 0 where
   tt : Bool
   ff : Bool
@@ -25,5 +21,5 @@ G = λ b. elim Bool {1} (λ _. Type 0) (ℕ → ℕ) R b
 K : Bool → Bool
 K = λ b. b
 
-test : (h : (b : Bool) → G b → Type 0) → h (K tt) (λ n. n) → h (K ff) (record {fst = zero; snd = zero})
+test : (h : (b : Bool) → G b → Type 0) → h (K ff) (record {fst = zero; snd = zero}) → h (K tt) (λ n. n)
 test = λ h a. a

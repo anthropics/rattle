@@ -1,1367 +1,1127 @@
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Floris van Doorn
+-- Authors: Sébastien Gouëzel, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Real numbers
+-- # Real conjugate exponents
 --
--- `ℝ` is the Dedekind reals of the library `reals`, copied into `Type 0`. This file gives them this
--- library's classes of ordered fields, and shows that they are the Cauchy completion of `ℚ`.
+-- This file defines Hölder triple and Hölder conjugate exponents in `ℝ` and `ℝ≥0`. Real numbers
+-- `p`, `q` and `r` form a *Hölder triple* if `𝟘 < p` and `𝟘 < q` and `p ⁻¹ + q ⁻¹ ≡ r ⁻¹` (which of
+-- course implies `𝟘 < r`). We say `p` and `q` are *Hölder conjugate* if `p`, `q` and `𝟙` are a
+-- Hölder triple. In this case, `𝟙 < p` and `𝟙 < q`. This property shows up often in analysis,
+-- especially when dealing with L^p spaces.
+--
+-- These notions mimic the same notions for extended nonnegative reals where `p q r : ℝ≥0∞` are
+-- allowed to take the values `𝟘` and `∞`.
+--
+-- ## Main declarations
+--
+-- * `Real.HolderTriple`: Predicate for two real numbers to be a Hölder triple.
+-- * `Real.HolderConjugate`: Predicate for two real numbers to be Hölder conjugate.
+-- * `Real.conj_exponent`: Conjugate exponent of a real number.
+-- * `NnReal.HolderTriple`: Predicate for two nonnegative real numbers to be a Hölder triple.
+-- * `NnReal.HolderConjugate`: Predicate for two nonnegative real numbers to be Hölder conjugate.
+-- * `NnReal.conj_exponent`: Conjugate exponent of a nonnegative real number.
+-- * `EnnReal.conj_exponent`: Conjugate exponent of an extended nonnegative real number.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, has_sub as Int-has_sub, ℤ↑
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_le as Nat-has_le
-from mathlib.Algebra.Arithmetic.Rat use
-    has_add as Rat-has_add, has_div, has_int_cast as Rat-has_int_cast, has_inv as Rat-has_inv,
-    has_lt as Rat-has_lt, has_nat_cast as Rat-has_nat_cast, has_sub as Rat-has_sub, ℚ
-from mathlib.Algebra.Field.Basic use add-div
-from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-to_division_semiring, DivisionRing-to_rat_cast, DivisionRing-to_ring,
-    Field, Semifield-to_comm_semiring
-use mathlib.Algebra.Field.Defs.Field
-from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
-from mathlib.Algebra.Group.Basic use add_left_comm, sub-add-sub_cancel, sub-zero
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_group, AddGroup, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid, InvOneClass-to_inv, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, div-eq-mul-inv, eq-inv_of_mul-eq-one_left,
-    one-div, sub-eq-add-neg, zpow_rec, zsmul_rec
+from mathlib.Algebra.Field.Basic use add-div, add_halves
 use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_is_right_cancel_add, AddCommMonoid,
-    AddLeftCancelMonoid-to_is_left_cancel_add, AddMonoid, AddZero-to_add, CommMonoid, Monoid,
-    Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, mul-one, one-mul, one-pow, pow-succ, pow-zero, zero-add
-use mathlib.Algebra.Group.Monoid.AddCancelMonoid
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
 use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
 use mathlib.Algebra.Group.Monoid.Monoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup, AddLeftCancelSemigroup, AddRightCancelSemigroup,
-    AddSemigroup, AddSemigroup-to_add, CommSemigroup, Semigroup, add_assoc, add_comm, mul_assoc
-from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero, GroupWithZero-to_div_inv_monoid,
-    IsCancelMulZero-to_is_right_cancel_mul_zero, MonoidWithZero,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    eq-zero-or-one_of_sq-eq_self, inv-zero, mul-zero
-from mathlib.Algebra.Order.AbsoluteValue.Basic use
-    IsAbsoluteValue, IsAbsoluteValue-abs_is_absolute_value
-from mathlib.Algebra.Order.CauSeq.Basic use
-    CauSeq, CauSeq-coded, CauSeq-equiv, CauSeq-has_add, CauSeq-has_le, CauSeq-has_lt,
-    CauSeq-has_max, CauSeq-has_min, CauSeq-has_sub, CauSeq-ring, CauSeq-unwrap-cast, IsCauSeqᵖ
-use mathlib.Algebra.Order.CauSeq.Basic.IsCauSeq
-from mathlib.Algebra.Order.CauSeq.Completion use
-    CauSeq-Completion-Cauchy-coded, CauSeq-Completion-Cauchy-div_inv_monoid,
-    CauSeq-Completion-Cauchy-has_add, CauSeq-Completion-Cauchy-has_int_cast,
-    CauSeq-Completion-Cauchy-has_inv, CauSeq-Completion-Cauchy-has_mul,
-    CauSeq-Completion-Cauchy-has_nat_cast, CauSeq-Completion-Cauchy-has_neg,
-    CauSeq-Completion-Cauchy-has_nn_rat_cast, CauSeq-Completion-Cauchy-has_rat_cast,
-    CauSeq-Completion-Cauchy-ring, CauSeq-Completion-Cauchy-wrap-cast
-from mathlib.Algebra.Order.Field.Basic use half-lt_self, half-pos, sub_self_div-two
-from mathlib.Algebra.Order.Group.Abs use abs-sub-le_iff, abs-sub-lt_iff
-from mathlib.Algebra.Order.Group.Nat use Nat-is_ordered_add_monoid
-from mathlib.Algebra.Order.Group.Unbundled.Abs use abs, abs-lt, abs-sub_comm, abs_of_nonneg, ∣◌∣
-from mathlib.Algebra.Order.Group.Unbundled.Basic use
-    neg-le-neg_iff, sub-le_comm, sub-le_iff_le-add', sub_nonneg
-from mathlib.Algebra.Order.GroupWithZero.Basic use
-    MulPosReflectLe-to_mul_pos_reflect_lt, PosMulReflectLe-to_pos_mul_reflect_lt, div-le_iff₀,
-    inv-lt_of_inv-lt₀, inv-pos, lt-div_iff₀, pow-le-pow_left₀
-from mathlib.Algebra.Order.GroupWithZero.Defs use
-    MulPosStrictMono-to_mul_pos_reflect_le, PosMulStrictMono-to_pos_mul_reflect_le,
-    mul-le-mul_of_nonneg_right
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing, IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing, IsStrictOrderedRing-is_domain, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono
-use mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing
-from mathlib.Algebra.Order.Ring.Rat use Rat-is_ordered_add_monoid, Rat-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use
-    Rat-lattice, Rat-linear_order, Rat-partial_order, Rat-preorder
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class, ZeroLeOneClass, zero-le-one
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_add_comm_group_with_one, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, IsDomain, Ring,
-    Ring-to_add_comm_group, Semiring, Semiring-to_monoid_with_zero, mul-add
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Defs.NonUnitalCommRing
-use mathlib.Algebra.Ring.Defs.Ring
-from mathlib.Algebra.Ring.Equiv use RingEquiv-equiv_like-coe, ◌≃+*◌
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-from mathlib.Base.Real use Real
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Batteries.Classes.RatCast use RatCast, ℚ↑
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Setoid
-from mathlib.Core.Data.Zero use npow_rec, nsmul_rec
-use mathlib.Core.Prelude.Subtype
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-use mathlib.Data.Quot.Quot
-from mathlib.Data.Rat.Defs use Rat-add_comm_monoid, Rat-nontrivial
-from mathlib.Data.Rat.Init use NnRat-coded, NnRatCast, Rat-has_nn_rat_cast, ℚ≥0, ℚ≥0↑
-from mathlib.Instances.Parts.Algebra use basics, fields, orders, readings
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Lattice.Lattice
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
+from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
+use mathlib.Algebra.Order.Monoid.NatCast.ZeroLeOneClass
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+from mathlib.Algebra.Order.Sub.Basic use tsub-pos_of_lt, tsub_self
+from mathlib.Algebra.Order.Sub.Defs use tsub-eq_of_eq-add, tsub-zero
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le, tsub-add_cancel_of_le
+use mathlib.Algebra.Order.Sub.Unbundled.Basic.AddLeCancellable
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-div_inv_monoid,
+    EnnReal-linear_ordered_add_comm_monoid_with_top, ℝ≥0∞, ∞, ↑ℝ≥0∞◌
+from mathlib.Basic.EnnReal.Holder use EnnReal-HolderTriple-encodes, EnnReal-HolderTriple-has_zero
+from mathlib.Basic.EnnReal.Inv use EnnReal-div_inv_one_monoid, EnnReal-involutive_inv
+use mathlib.Basic.Logic.Basic.Fact
+from mathlib.Basic.NnReal.Defs use
+    NnReal, NnReal-add_cancel_comm_monoid, NnReal-comm_semiring, NnReal-semifield, ℝ≥0, ↑ℝ◌
+use mathlib.Basic.Real as Up
+from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, Real-has_nat_cast, ℝ
+use mathlib.Data.Option.NAry.Option
+from mathlib.Instances.Parts.Ring use
+    basics, cancel_orders, extended_reals, fields, nonneg_reals, ordered_rings, orders, real_field
+use mathlib.Order.BoundedOrder.Basic.Ne
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddMonoidWithOne-to_add_monoid, AddZero-to_add,
+    CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, GroupWithZero-to_div_inv_monoid,
+    GroupWithZero-to_nontrivial, Int-has_nat_cast, InvOneClass-to_one,
+    IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing-to_zero_le_one_class,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-lt-add_right,
+    add-mul, add-pos, add-sub_cancel, add-zero, add_comm, div-eq-mul-inv, div-pos, div_self,
+    eq-div_iff, eq-sub_of_add-eq', inv-StrictAnti₀, inv-div, inv-inv, inv-lt-one₀,
+    inv-mul_cancel_right₀, inv-one, inv-pos, inv_nonneg, mul-add, mul-div_assoc, mul-inv_cancel₀,
+    mul-inv_rev, mul-one, mul_assoc, mul_comm, neg-sub, one-div, one-div-pos, one-lt-inv₀, one-mul,
+    one-ne-zero, sub-eq_iff_eq-add, sub-eq_of_eq-add, sub-mul, zero-add, zero-lt-one, #◌
 from mathlib.Prelude.Base use
-    Add, Coded, El, IntCast, Inv, Le, Lt, Max, Mere, Min, Mul, NatCast, Neg, One, Pow, SMul, Sub,
-    Zero, ap, ap₂, by_em, code_of, dec, enc, in_all, in_and, in_eq, in_ex, in_exists, in_iff,
-    in_refl, law, lt_of_eq_of_lt, max, min, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, recode,
-    refl, subst, suc, suppose_not, sym, witness₂, zero, Ω, ℕ, ℤ, ↔_encodes, ⇑, ⇓, ∀ᵖ, ∃, ∃_imp, ∃ᵖ,
-    ∃₂, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∎,
-    ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤≡⟨◌⟩◌, ◌≤◌, ◌≥ᵖ◌, ◌≥◌, ◌⊓◌, ◌⊔◌, ◌⬝₀,
-    ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    El, Enc, Mere, ap, ap₂, by_prf, dec, enc, eqv, iff_by, in_eq, mere, or_elim, or_inl, out_eq,
+    recode, refl, subst, suppose_not, sym, via_iff, Ω, ↔_mp, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
+    ◌<◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Decidable, DistribLattice, DistribLattice-to_lattice, HPow-hpow, HSMul-hsmul,
-    HasEquiv-Equivˢ⁰-encodes, Inhabited, Lattice, Lattice-inf, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, LinearOrder, LinearOrder-to_decidable_eq,
-    LinearOrder-to_decidable_le, LinearOrder-to_decidable_lt, LinearOrder-to_max, Nat-linear_order,
-    Nat-preorder, Nontrivial, PartialOrder, Preorder, Quotient, SemilatticeInf, SemilatticeInf-inf,
-    SemilatticeInf-to_partial_order, SemilatticeSup, SemilatticeSup-sup, classical_eq,
-    classical_rel, distrib_lattice_of_linear_order, eq-or-lt_of_le, has_equiv_of_setoid, has_hpow,
-    has_hsmul, le-max_left, le-max_right, le_of_eq, le_of_lt, le_of_not-gt, le_refl, le_rfl,
-    le_trans, lt-or-ge, lt_asymm, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, ne_of_lt, not-lt_of_ge,
-    ◌∘◌, ◌≈◌
-from mathlib.Solve.Omega use nat_arith
+    Fact, LinearOrder-to_partial_order, and_congr, eq-or-lt_of_le, eq-or-ne, le_of_lt,
+    lt_of_lt_of_le, lt_trans, ne_of_gt, ne_of_lt, not-lt, sup_of_le_left, ⊤
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
 from mathlib.SolverAdapter.Linarith use linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from std.Equiv use ◌≃◌
 use std.Logic.Iff
-use std.Logic.Or
 
-pub mod CauSeq where
-  pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use
-      Pos, add-equiv-add, bounded, cauchy₃, coded, const-add, const-equiv, const-lt, const-mul,
-      const-neg, const-zero, equiv, ext, has_sub, inf-equiv-inf, lt_of_eq_of_lt, lt_of_lt_of_eq,
-      mul-equiv-mul, neg-equiv-neg, of_near, sub_apply, sup-equiv-sup
-  pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq.Completion use
-      inv-zero as Completion-inv-zero
-  unfoldable pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use LimZeroᵖ, Posᵖ, const, of_eq
+pub mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-add, coe-zero, coe_inj, of_real, of_real-one, of_real-to_real, one-ne-top, to_nn_real,
+      to_real-one
+  pub from mathlib.Basic.EnnReal.Holder.EnnReal use HolderConjugate, HolderTriple
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use
+      add-div, coe-inv, div_self, inv-eq-top, inv-le-one, inv-mul_cancel, inv-mul_cancel_right,
+      inv-top, inv-zero, mul-inv, mul-inv_cancel, of_real-inv_of_pos, to_real-inv
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use
+      AddLeCancellable-iff_ne-top, eq-sub_of_add-eq, mul-sub, mul-top, sub-ne-top, top-mul, top-sub
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use
+      of_real-add, to_real-add, to_real-lt-to_real, to_real-pos_iff, to_real_mono
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_real
 
-  pub mod Completion where
-    pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq.Completion use
-        inv-mul_cancel, mk-add, mk-mul, mk-neg
-    unfoldable pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq.Completion use
-        Cauchy, mk, of_rat
+  pub mod HolderConjugate where
+    pub from mathlib.Basic.EnnReal.Holder.EnnReal.HolderConjugate use
+        eq-top_iff_eq-one, inv-add-inv-eq-one, lt-top_iff_one-lt, ne-zero, one-le, pos, symm, unique
 
-mod Cut where
-  pub from mathlib.Base.Real.Cut.Cut use
-      add, add-lt-add, add-neg, add-zero, add_assoc, add_comm, below_whole, inv, inv-zero, le,
-      le-min, le-sup, le_iff, lt, lt_irrefl, lt_total, lt_trans, max, max-le, min, mul, mul-add,
-      mul-inv, mul-one, mul-pos, mul_assoc, mul_comm, neg, rat-add, rat-mul, rat-neg, rat-one,
-      rat-zero, sup, sup-le, zero-lt-one
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, rat, zero
+  pub mod HolderTriple where
+    pub from mathlib.Basic.EnnReal.Holder.EnnReal.HolderTriple use
+        has_zero, intro, inv-add-inv-eq-inv, mk, symm, unique
 
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec
+pub mod NnReal where
+  pub from mathlib.Basic.NnReal.Defs.NnReal use
+      coe-add, coe-inv, coe-lt-coe, coe-one, coe-pos, coe-sub, coe_inj, one-lt-coe
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
 
-mod Exists where
-  pub from mathlib.Base.Exact.Aliases.Exists use imp
+pub mod Real where
+  pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real-one
+  unfoldable pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real
 
-mod Int where
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ, cast-sub
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, succ-pos
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-succ
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
-
-mod NnRat where
-  pub from mathlib.Data.NnRat.Defs.NnRat use den-coe, num-coe
-  pub from mathlib.Data.Rat.Init.NnRat use den, num
-
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use induction_on, induction_on₂, lift, sound
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map, map₂
-
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat use den-nz
-  pub from mathlib.Algebra.Ring.Rat.Rat use mul-den-eq-num
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-add, cast-div, cast-inv, cast-mul, cast-sub
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-neg
-  pub from mathlib.Data.Rat.Cast.Order.Rat use
-      cast-abs, cast-le, cast-lt, cast-max, cast-min, cast-pos
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
-
-mod Std where
-  pub from mathlib.Core.Core.Std use Total
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
-
-  pub mod Total where
-    pub from mathlib.Core.Core.Std.Total use intro, mk
+mod WithTop where
+  unfoldable pub from mathlib.Algebra.Order.Sub.WithTop.WithTop use sub
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
 
 mod Root where
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_right, «elim»
-
-abbrev pub ℝ : Type 0
-ℝ = Real
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Algebra use inv-pos, one-div-pos, inv-inv, one-div, div_self, inv_nonneg
+  pub from mathlib.Algebra.Field.Basic use add-div
 
 pub mod Real where
-  instance abbrev pub has_rat_cast : RatCast ℝ
-  has_rat_cast = record { rat_cast = Cut.rat }
+  -- Real numbers `p q r : ℝ` are said to be a **Hölder triple** if `p` and `q` are positive
+  -- and `p ⁻¹ + q ⁻¹ ≡ r ⁻¹`.
+  pub record HolderTriple (p q r : ℝ) : Type 0 where
+    pub inv_add_inv_eq_inv' : p ⁻¹ + q ⁻¹ ≐ r ⁻¹
+    pub left_pos' : 𝟘 < p
+    pub right_pos' : 𝟘 < q
 
-  instance abbrev pub has_le : Le ℝ
-  has_le = record { le = Cut.le }
+  abbrev pub HolderTripleᵖ : (p q r : ℝ) → Ω
+  HolderTripleᵖ p q r = ⟪ HolderTriple p q r ⟫
 
-  instance abbrev pub has_lt : Lt ℝ
-  has_lt = record { lt = Cut.lt }
+  pub mod HolderTriple where
+    mod _ {p q r : ℝ} where
+      instance abbrev pub encodes : Enc (HolderTriple p q r)
+      encodes = by_prf λ x _ _. x
 
-  pub cut-le_iff_lt-or-eq : {x y : ℝ} → x ≤ y ↔ x < y ∨₁ x ≡ y
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  cut-le_iff_lt-or-eq {x} {y} =
-      (λ h. Or.imp dec (λ k. Root.Or.resolve_right k ((Cut.le_iff x y).0 h)) (Cut.lt_total x y),
-        λ h. dec (
-          (Cut.le_iff x y).1 λ k.
-            or_elim h (λ l. Cut.lt_irrefl x (Cut.lt_trans x y x l k))
-              λ e. Cut.lt_irrefl y (rw e at k)))
+      instance pub mere : Mere (HolderTriple p q r)
+      mere = Root.mere λ x _ _. x
 
-  pub cut-lt_iff_le-not-ge : (a b : ℝ) → a < b ↔ a ≤ b × ¬ b ≤ a
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  cut-lt_iff_le-not-ge a b =
-      let C = Cut.le_iff b a in
-      (λ h. (cut-le_iff_lt-or-eq.1 (or_inl h), λ k. C.0 k h), λ h. suppose_not (h.1 ∘ C.1))
-
-  pub cut-le_refl : (a : ℝ) → a ≤ a
-  cut-le_refl a = cut-le_iff_lt-or-eq.1 (or_inr refl)
-
-  pub cut-le_trans : (a b c : ℝ) (h : a ≤ b) (k : b ≤ c) → a ≤ c
-  unfolding ◌<ᵖ◌
-  cut-le_trans a b c h k =
-      or_elim (cut-le_iff_lt-or-eq.0 h)
-        (λ l.
-          or_elim (cut-le_iff_lt-or-eq.0 k)
-            (λ m. cut-le_iff_lt-or-eq.1 (or_inl (Cut.lt_trans a b c l m)))
-            λ e. cut-le_iff_lt-or-eq.1 (or_inl (rw (← e) l)))
-        λ e. rw e k
-
-  pub cut-le_antisymm : (a b : ℝ) (h : a ≤ b) (k : b ≤ a) → a ≡ b
-  unfolding ◌<ᵖ◌
-  cut-le_antisymm a b h k =
-      or_elim (cut-le_iff_lt-or-eq.0 h)
-        (λ l.
-          or_elim (cut-le_iff_lt-or-eq.0 k) (λ m. absurd (Cut.lt_irrefl a (Cut.lt_trans a b a l m)))
-            sym)
-        λ e. e
-
-  instance abbrev pub partial_order : PartialOrder ℝ
-  partial_order = record {
-    to_preorder = record {
-      to_le = has_le;
-      to_lt = has_lt;
-      le_refl' = cut-le_refl;
-      le_trans' = cut-le_trans;
-      lt_iff_le_not_ge' = cut-lt_iff_le-not-ge;
-    };
-    le_antisymm' = unfold law in recode cut-le_antisymm;
-  }
-
-  instance abbrev pub preorder : Preorder ℝ
-  preorder = record (partial_order.to_preorder) { to_le = has_le; to_lt = has_lt }
-
-  pub cut-le_total : (a b : ℝ) → a ≤ b ∨₁ b ≤ a
-  unfolding ◌<ᵖ◌
-  cut-le_total a b =
-      Root.Or.elim (Cut.lt_total a b) (λ h. or_inl (le_of_lt h))
-        λ h. Root.Or.elim h (λ e. or_inl (le_of_eq e)) λ h. or_inr (le_of_lt h)
-
-  instance abbrev pub has_max : Max ℝ
-  has_max = record { max = Cut.max }
-
-  pub cut-le-sup_left : (a b : ℝ) → a ≤ max a b
-  unfolding ◌≤ᵖ◌
-  cut-le-sup_left a b = ((Cut.max-le a b (max a b)).0 (cut-le_refl (max a b))).0
-
-  pub cut-le-sup_right : (a b : ℝ) → b ≤ max a b
-  unfolding ◌≤ᵖ◌
-  cut-le-sup_right a b = ((Cut.max-le a b (max a b)).0 (cut-le_refl (max a b))).1
-
-  pub cut-sup-le : (a b c : ℝ) (h : a ≤ c) (k : b ≤ c) → max a b ≤ c
-  unfolding ◌≤ᵖ◌
-  cut-sup-le a b c h k = (Cut.max-le a b c).1 (h, k)
-
-  instance abbrev pub has_min : Min ℝ
-  has_min = record { min = Cut.min }
-
-  pub cut-inf-le_left : (a b : ℝ) → min a b ≤ a
-  unfolding ◌≤ᵖ◌
-  cut-inf-le_left a b = ((Cut.le-min a b (Cut.min a b)).0 (cut-le_refl (Cut.min a b))).0
-
-  pub cut-inf-le_right : (a b : ℝ) → min a b ≤ b
-  unfolding ◌≤ᵖ◌
-  cut-inf-le_right a b = ((Cut.le-min a b (Cut.min a b)).0 (cut-le_refl (Cut.min a b))).1
-
-  pub cut-le-inf : (a b c : ℝ) (h : a ≤ b) (k : a ≤ c) → a ≤ min b c
-  unfolding ◌≤ᵖ◌
-  cut-le-inf a b c h k = (Cut.le-min b c a).1 (h, k)
-
-  abbrev pub cut-linear_order : LinearOrder ℝ
-  cut-linear_order =
-      let o =
-        Lattice.to_linear_order ℝ
-          ⦃lα = record {
-            to_semilattice_sup = record {
-              to_partial_order = partial_order;
-              sup = λ x₁ x₂. max x₁ x₂;
-              le_sup_left' = cut-le-sup_left;
-              le_sup_right' = cut-le-sup_right;
-              sup_le' = cut-sup-le;
-            };
-            inf = λ x₁ x₂. min x₁ x₂;
-            inf_le_left' = cut-inf-le_left;
-            inf_le_right' = cut-inf-le_right;
-            le_inf' = cut-le-inf;
-          }⦄
-          ⦃dα = classical_eq⦄ ⦃dα' = classical_rel⦄ ⦃dα'' = classical_rel⦄
-          ⦃totalα = Std.Total.mk (recode cut-le_total)⦄ in
-      record {
-        to_partial_order = partial_order;
-        to_min = has_min;
-        to_max = has_max;
-        to_ord = o.to_ord;
-        le_total' = unfold law in o.le_total';
-        to_decidable_le = o.to_decidable_le;
-        to_decidable_eq = o.to_decidable_eq;
-        to_decidable_lt = o.to_decidable_lt;
-        min_def' = unfold law in o.min_def';
-        max_def' = unfold law in o.max_def';
-        compare_eq_compare_of_less_and_eq' = unfold law in o.compare_eq_compare_of_less_and_eq';
+      pub mk : (inv_add_inv_eq_inv : p ⁻¹ + q ⁻¹ ≐ r ⁻¹) (left_pos : 𝟘 < p) (right_pos : 𝟘 < q)
+          → HolderTriple p q r
+      mk inv_add_inv_eq_inv left_pos right_pos = record {
+        inv_add_inv_eq_inv' = inv_add_inv_eq_inv;
+        left_pos' = left_pos;
+        right_pos' = right_pos;
       }
 
-  instance abbrev pub has_neg : Neg ℝ
-  has_neg = record { neg = Cut.neg }
+      pub inv-add-inv-eq-inv : (h : HolderTriple p q r) → p ⁻¹ + q ⁻¹ ≡ r ⁻¹
+      inv-add-inv-eq-inv h = dec h.inv_add_inv_eq_inv'
 
-  instance abbrev pub has_add : Add ℝ
-  has_add = record { add = Cut.add }
+    pub iff : (p q r : ℝ) → HolderTriple p q r ↔ p ⁻¹ + q ⁻¹ ≡ r ⁻¹ × (𝟘 < p × 𝟘 < q)
+    iff p q r =
+        (λ h. (inv-add-inv-eq-inv h, (h.left_pos', h.right_pos')), λ (e, (a, b)). mk (in_eq e) a b)
 
-  instance abbrev pub has_sub : Sub ℝ
-  has_sub = record { sub = λ a b. a + - b }
+    pub intro :
+        {p q r : ℝ} (inv_add_inv_eq_inv : p ⁻¹ + q ⁻¹ ≡ r ⁻¹) (left_pos : 𝟘 < p) (right_pos : 𝟘 < q)
+        → HolderTriple p q r
+    intro inv_add_inv_eq_inv left_pos right_pos = record {
+      inv_add_inv_eq_inv' = in_eq inv_add_inv_eq_inv;
+      left_pos' = left_pos;
+      right_pos' = right_pos;
+    }
 
-  instance abbrev pub has_zero : Zero ℝ
-  has_zero = record { zero = Cut.zero }
+    mod _ {p q r : ℝ} (h : HolderTriple p q r) where
+      pub pos : 𝟘 < p
+      pos = h.left_pos'
 
-  pub cut-zero-add : (a : ℝ) → 𝟘 + a ≡ a
-  cut-zero-add a = Cut.add_comm 𝟘 a ∙ Cut.add-zero a
+      pub right_pos : 𝟘 < q
+      right_pos = h.right_pos'
 
-  pub cut-neg-add_cancel : (a : ℝ) → - a + a ≡ 𝟘
-  cut-neg-add_cancel a = Cut.add_comm (- a) a ∙ Cut.add-neg a
+  from HolderTriple use encodes as HolderTriple-encodes, mere as HolderTriple-mere
 
-  instance abbrev pub has_one : One ℝ
-  has_one = record { one = Cut.one }
+  abbrev pub HolderConjugateᵖ : (p q : ℝ) → Ω
+  HolderConjugateᵖ p q = HolderTripleᵖ p q 𝟙
 
-  instance abbrev pub has_mul : Mul ℝ
-  has_mul = record { mul = Cut.mul }
+  -- Real numbers `p q : ℝ` are **Hölder conjugate** if they are positive and satisfy the equality
+  -- `p ⁻¹ + q ⁻¹ ≡ 𝟙`. This condition shows up in many theorems in analysis, notably related to L^p
+  -- norms.
+  --
+  -- It is equivalent that `𝟙 < p` and `p ⁻¹ + q ⁻¹ ≡ 𝟙`. See `Real.HolderConjugate.iff`.
+  abbrev pub HolderConjugate : (p q : ℝ) → Type 0
+  HolderConjugate p q = El (HolderConjugateᵖ p q)
 
-  pub cut-one-mul : (a : ℝ) → 𝟙 * a ≡ a
-  cut-one-mul a = Cut.mul_comm 𝟙 a ∙ Cut.mul-one a
+  -- The conjugate exponent of `p` is `q ≡ p / (p - 𝟙)`, so that `p ⁻¹ + q ⁻¹ ≡ 𝟙`.
+  unfoldable pub conj_exponent : (p : ℝ) → ℝ
+  conj_exponent p = p / (p - 𝟙)
 
-  pub cut-add-mul : (a b c : ℝ) → (a + b) * c ≡ a * c + b * c
-  cut-add-mul a b c =
-      Cut.mul_comm (a + b) c ∙ Cut.mul-add c a b ∙ ap₂ ◌+◌ (Cut.mul_comm c a) (Cut.mul_comm c b)
+  pub mod HolderTriple where
+    pub of_pos : {p q : ℝ} (hp : 𝟘 < p) (hq : 𝟘 < q) → HolderTriple p q ((p ⁻¹ + q ⁻¹) ⁻¹)
+    of_pos hp hq = intro (sym (inv-inv _)) hp hq
 
-  pub cut-mul-zero : (a : ℝ) → a * 𝟘 ≡ 𝟘
-  cut-mul-zero a =
-      sym (ap (a * 𝟘 +◌) (Cut.add-neg (a * 𝟘)) ∙ Cut.add-zero (a * 𝟘))
-      ∙ sym (Cut.add_assoc (a * 𝟘) (a * 𝟘) (- (a * 𝟘)))
-      ∙ ap (◌+ - (a * 𝟘)) (sym (Cut.mul-add a 𝟘 𝟘) ∙ ap (a *◌) (Cut.add-zero 𝟘))
-      ∙ Cut.add-neg (a * 𝟘)
+    mod _ {p q r : ℝ} (h : HolderTriple p q r) where
+      pub symm : HolderTriple q p r
+      symm = intro (add_comm (q ⁻¹) (p ⁻¹) ∙ inv-add-inv-eq-inv h) h.right_pos' h.left_pos'
 
-  pub cut-zero-mul : (a : ℝ) → 𝟘 * a ≡ 𝟘
-  cut-zero-mul a = Cut.mul_comm 𝟘 a ∙ cut-mul-zero a
+      pub nonneg : 𝟘 ≤ p
+      nonneg = search (pos, le_of_lt)
 
-pub from Real use
-    has_rat_cast as Real-has_rat_cast, has_le as Real-has_le, has_lt as Real-has_lt,
-    partial_order as Real-partial_order, preorder as Real-preorder, has_max as Real-has_max,
-    has_min as Real-has_min, has_neg as Real-has_neg, has_add as Real-has_add,
-    has_sub as Real-has_sub, has_zero as Real-has_zero, has_one as Real-has_one,
-    has_mul as Real-has_mul
+      pub ne-zero : p ≢ 𝟘
+      ne-zero = grind (pos, ne_of_gt)
 
-abbrev pub 𝟘ℝ : ℝ
-𝟘ℝ = 𝟘
+      pub inv-pos : 𝟘 < p ⁻¹
+      inv-pos = grind (pos, Root.inv-pos)
 
-abbrev pub 𝟙ℝ : ℝ
-𝟙ℝ = 𝟙
+      pub inv_nonneg : 𝟘 ≤ p ⁻¹
+      inv_nonneg = search (Up.ConjExponents.Real.HolderTriple.inv-pos, le_of_lt)
 
-pub mod Real where
-  instance abbrev pub comm_ring : CommRing ℝ
-  comm_ring = record {
-    to_ring = record {
-      to_semiring = record {
-        to_add_comm_monoid = record {
-          to_add_monoid = record {
-            to_zero = has_zero;
-            to_add = has_add;
-            add_assoc' = unfold law in recode Cut.add_assoc;
-            zero_add' = unfold law in recode cut-zero-add;
-            add_zero' = unfold law in recode Cut.add-zero;
-            to_nsmul = record { nsmul = nsmul_rec };
-            nsmul_zero' = unfold nsmul_rec in λ _. in_refl;
-            nsmul_succ' = unfold nsmul_rec in λ _ _. in_refl;
-          };
-          add_comm' = unfold law in recode Cut.add_comm;
-        };
-        to_monoid = record {
-          to_one = has_one;
-          to_mul = has_mul;
-          mul_assoc' = unfold law in recode Cut.mul_assoc;
-          one_mul' = unfold law in recode cut-one-mul;
-          mul_one' = unfold law in recode Cut.mul-one;
-          to_npow = record { npow = npow_rec };
-          npow_zero' = unfold npow_rec in λ _. in_refl;
-          npow_succ' = unfold npow_rec in λ _ _. in_refl;
-        };
-        zero_mul' = unfold law in recode cut-zero-mul;
-        mul_zero' = unfold law in recode cut-mul-zero;
-        left_distrib' = unfold law in recode Cut.mul-add;
-        right_distrib' = unfold law in recode cut-add-mul;
-        to_nat_cast = record { nat_cast = λ n. Cut.rat (ℕ↑ n) };
-        nat_cast_zero' = unfold law in in_eq Cut.rat-zero;
-        nat_cast_succ' =
-            unfold law in
-            λ n. in_eq (
-              ap Cut.rat (Nat.cast-succ {R = ℚ} n)
-              ∙ Cut.rat-add (ℕ↑ n) (# 1)
-              ∙ ap (Cut.add (Cut.rat (ℕ↑ n))) Cut.rat-one);
-      };
-      to_neg = has_neg;
-      to_sub = has_sub;
-      to_zsmul = record { zsmul = zsmul_rec nsmul_rec };
-      sub_eq_add_neg' = unfold law in λ _ _. in_refl;
-      zsmul_zero'' = unfold Int.computes nsmul_rec zsmul_rec in λ _. in_refl;
-      zsmul_succ'' = unfold Int.computes nsmul_rec zsmul_rec in λ _ _. in_refl;
-      zsmul_neg'' = unfold Int.computes zsmul_rec in λ _ _. in_refl;
-      neg_add_cancel' = unfold law in recode cut-neg-add_cancel;
-      to_int_cast = record { int_cast = λ z. Cut.rat (ℤ↑ z) };
-      int_cast_of_nat' = unfold Rat.computes in λ _. in_refl;
-      int_cast_neg_succ' =
-          unfold law in
-          λ n. in_eq (ap Cut.rat (Int.cast-neg_succ {R = ℚ} n) ∙ Cut.rat-neg (ℕ↑ (n + 1)));
-    };
-    mul_comm' = unfold law in λ a b. in_eq (Cut.mul_comm a b);
-  }
+      pub inv-ne-zero : p ⁻¹ ≢ 𝟘
+      inv-ne-zero = grind (Up.ConjExponents.Real.HolderTriple.inv-pos, ne_of_gt)
 
-  instance abbrev pub ring : Ring ℝ
-  ring = record (comm_ring.to_ring) {
-    to_neg = has_neg;
-    to_sub = has_sub;
-    to_zsmul = comm_ring.to_zsmul;
-    to_int_cast = comm_ring.to_int_cast;
-  }
+      pub one-div-pos : 𝟘 < 𝟙 / p
+      one-div-pos = grind (pos, Root.one-div-pos)
 
-  instance abbrev pub add_group : AddGroup ℝ
-  add_group = record {
-    to_sub_neg_monoid = (CommRing.to_add_comm_group_with_one {α = ℝ}).to_sub_neg_monoid;
-    neg_add_cancel' = comm_ring.neg_add_cancel';
-  }
+      pub one-div_nonneg : 𝟘 ≤ 𝟙 / p
+      one-div_nonneg = search (Up.ConjExponents.Real.HolderTriple.one-div-pos, le_of_lt)
 
-  instance abbrev pub has_inv : Inv ℝ
-  has_inv = record { inv = Cut.inv }
+      pub one-div-ne-zero : 𝟙 / p ≢ 𝟘
+      one-div-ne-zero = grind (Up.ConjExponents.Real.HolderTriple.one-div-pos, ne_of_gt)
 
-  instance abbrev pub has_nat_cast : NatCast ℝ
-  has_nat_cast = record { nat_cast = λ n. Cut.rat (ℕ↑ n) }
+    mod _ {p q r : ℝ} (h : HolderTriple p q r) where
+      -- For `r`, instead of `p`
+      pub pos' : 𝟘 < r
+      pos' = Root.inv-pos.0 (rw (inv-add-inv-eq-inv h) at (add-pos (inv-pos h) (inv-pos (symm h))))
 
-  instance abbrev pub comm_semiring : CommSemiring ℝ
-  comm_semiring = record { to_semiring = comm_ring.to_semiring; mul_comm' = comm_ring.mul_comm' }
+      -- For `r`, instead of `p`
+      pub nonneg' : 𝟘 ≤ r
+      nonneg' = search (Up.ConjExponents.Real.HolderTriple.pos', le_of_lt)
 
-  instance abbrev pub semiring : Semiring ℝ
-  semiring = record (comm_ring.to_semiring) { to_nat_cast = comm_semiring.to_nat_cast }
+      -- For `r`, instead of `p`
+      pub ne-zero' : r ≢ 𝟘
+      ne-zero' = grind (Up.ConjExponents.Real.HolderTriple.pos', ne_of_gt)
 
-  pub zero-lt-one : 𝟘ℝ < 𝟙
-  unfolding ◌<ᵖ◌
-  zero-lt-one = Cut.zero-lt-one
+      -- For `r`, instead of `p`
+      pub inv-pos' : 𝟘 < r ⁻¹
+      inv-pos' = grind (Up.ConjExponents.Real.HolderTriple.pos', Root.inv-pos)
 
-  instance pub nontrivial : Nontrivial ℝ
-  nontrivial = Nontrivial.intro (∣ (𝟘, ∣ (𝟙, ne_of_lt zero-lt-one) ∣₁) ∣₁)
+      -- For `r`, instead of `p`
+      pub inv_nonneg' : 𝟘 ≤ r ⁻¹
+      inv_nonneg' = search (Up.ConjExponents.Real.HolderTriple.inv-pos', le_of_lt)
 
-  instance pub zero_le_one_class : ZeroLeOneClass ℝ
-  zero_le_one_class = search (zero-lt-one, le_of_lt)
+      -- For `r`, instead of `p`
+      pub inv-ne-zero' : r ⁻¹ ≢ 𝟘
+      inv-ne-zero' = grind (Up.ConjExponents.Real.HolderTriple.inv-pos', ne_of_gt)
 
-  instance abbrev pub add_comm_monoid : AddCommMonoid ℝ
-  add_comm_monoid = record {
-    to_add_monoid = comm_ring.to_add_monoid;
-    add_comm' = comm_ring.add_comm';
-  }
+      -- For `r`, instead of `p`
+      pub one-div-pos' : 𝟘 < 𝟙 / r
+      one-div-pos' = Root.one-div-pos.1 pos'
 
-  instance pub is_ordered_add_monoid : IsOrderedAddMonoid ℝ
-  unfolding ◌<ᵖ◌
-  is_ordered_add_monoid =
-      IsOrderedAddMonoid.mk L λ a b h c. rw (add_comm c a, add_comm c b) (L a b h c)
-    where
-      L : (a b : ℝ) → a ≤ b → (c : ℝ) → a + c ≤ b + c
-      L a b h c =
-          or_elim (eq-or-lt_of_le h) (λ e. rw e le_rfl) λ l. le_of_lt (Cut.add-lt-add a b c l)
+      -- For `r`, instead of `p`
+      pub one-div_nonneg' : 𝟘 ≤ 𝟙 / r
+      one-div_nonneg' = search (Up.ConjExponents.Real.HolderTriple.one-div-pos', le_of_lt)
 
-  instance pub is_strict_ordered_ring : IsStrictOrderedRing ℝ
-  unfolding ◌<ᵖ◌
-  is_strict_ordered_ring = IsStrictOrderedRing.of_mul-pos Cut.mul-pos
+      -- For `r`, instead of `p`
+      pub one-div-ne-zero' : 𝟙 / r ≢ 𝟘
+      one-div-ne-zero' = grind (Up.ConjExponents.Real.HolderTriple.one-div-pos', ne_of_gt)
 
-  instance pub is_ordered_ring : IsOrderedRing ℝ
-  is_ordered_ring = IsStrictOrderedRing.to_is_ordered_ring
+      -- useful for introducing all three facts simultaneously within a proof.
+      pub all_pos : 𝟘 < p × (𝟘 < q × 𝟘 < r)
+      all_pos = search Up.ConjExponents.Real.HolderTriple.pos'
 
-  instance abbrev pub linear_order : LinearOrder ℝ
-  linear_order = record (cut-linear_order) { to_partial_order = partial_order }
+      pub inv-eq : r ⁻¹ ≡ p ⁻¹ + q ⁻¹
+      inv-eq = grind inv-add-inv-eq-inv
 
-  instance abbrev pub has_int_cast : IntCast ℝ
-  has_int_cast = record { int_cast = λ z. Cut.rat (ℤ↑ z) }
+      pub one-div-add-one-div : 𝟙 / p + 𝟙 / q ≡ 𝟙 / r
+      one-div-add-one-div = search (inv-add-inv-eq-inv, one-div {G = ℝ})
 
-  instance abbrev pub has_nn_rat_cast : NnRatCast ℝ
-  has_nn_rat_cast = record { nnrat_cast = λ q. Cut.rat (ℚ≥0↑ q) }
+      pub one-div-eq : 𝟙 / r ≡ 𝟙 / p + 𝟙 / q
+      one-div-eq = sym one-div-add-one-div
 
-  instance abbrev pub semigroup : Semigroup ℝ
-  semigroup = record {
-    to_mul = NonUnitalCommRing.to_non_unital_comm_semiring.to_mul;
-    mul_assoc' = comm_ring.mul_assoc';
-  }
+      pub inv-inv-add-inv : (p ⁻¹ + q ⁻¹) ⁻¹ ≡ r
+      inv-inv-add-inv = rw (inv-add-inv-eq-inv h, inv-inv r)
 
-  instance abbrev pub monoid : Monoid ℝ
-  monoid = record (comm_ring.to_monoid) {
-    to_one = has_one;
-    to_mul = has_mul;
-    to_npow = semiring.to_npow;
-  }
+      pub inv-lt-inv : p ⁻¹ < r ⁻¹
+      inv-lt-inv =
+          let h1 : p ⁻¹ + 𝟘 < p ⁻¹ + q ⁻¹ = add-lt-add_right (inv-pos (symm h)) (p ⁻¹) in
+          rw (add-zero (p ⁻¹), inv-add-inv-eq-inv h) at h1
 
-  instance abbrev pub div_inv_monoid : DivInvMonoid ℝ
-  div_inv_monoid = record {
-    to_monoid = monoid;
-    to_inv = has_inv;
-    to_div = record { div = DivInvMonoid.div' };
-    to_zpow = record { zpow = zpow_rec npow_rec };
-    div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
-    zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
-    zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
-    zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
-  }
+      pub lt : r < p
+      lt =
+          let h1 : (r ⁻¹) ⁻¹ < (p ⁻¹) ⁻¹ = inv-StrictAnti₀ (inv-pos h) inv-lt-inv in
+          rw (inv-inv r, inv-inv p) at h1
 
-  pub cut-rat_cast_def : (q : ℚ) → ℚ↑ {R = ℝ} q ≡ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)
-  cut-rat_cast_def q =
-      let e : ℚ↑ {R = ℝ} q * ℕ↑ (Rat.den q) ≡ ℤ↑ (Rat.num q) =
-        simp (← Cut.rat-mul, Rat.mul-den-eq-num) in
-      rw (div-eq-mul-inv {G = ℝ} _, ← e, mul_assoc {G = ℝ} _,
-        Cut.mul-inv _ ((Nat.cast-ne-zero {R = ℝ}).1 (Rat.den-nz q)), mul-one {M = ℝ} _)
+      pub inv-sub-inv-eq-inv : r ⁻¹ - q ⁻¹ ≡ p ⁻¹
+      inv-sub-inv-eq-inv = search (Up.ConjExponents.Real.HolderTriple.inv-eq, sub-eq_of_eq-add)
 
-  pub cut-nnrat_cast_def : (q : ℚ≥0) → ℚ≥0↑ {R = ℝ} q ≡ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
-  cut-nnrat_cast_def q =
-      rw (cut-rat_cast_def, NnRat.num-coe, NnRat.den-coe, Int.cast-nat_cast {R = ℝ} (NnRat.num q))
+      pub HolderConjugate-div-div : HolderConjugate (p / r) (q / r)
+      HolderConjugate-div-div = enc (intro e (div-pos (pos h) pos') (div-pos (right_pos h) pos'))
+        where
+          e : (p / r) ⁻¹ + (q / r) ⁻¹ ≡ 𝟙 ⁻¹
+          e =
+              rw (div-eq-mul-inv p r, div-eq-mul-inv q r, mul-inv_rev p (r ⁻¹),
+                  mul-inv_rev q (r ⁻¹), inv-inv r)
+                (sym (mul-add r (p ⁻¹) (q ⁻¹))
+                  ∙ ap (r *◌) (inv-add-inv-eq-inv h)
+                  ∙ mul-inv_cancel₀ ne-zero'
+                  ∙ sym (inv-one {G = ℝ}))
 
-  instance abbrev pub field : Field ℝ
-  field = record {
-    to_comm_ring = comm_ring;
-    to_inv = div_inv_monoid.to_inv;
-    to_div = div_inv_monoid.to_div;
-    to_zpow = div_inv_monoid.to_zpow;
-    div_eq_mul_inv' = div_inv_monoid.div_eq_mul_inv';
-    zpow_zero'' = div_inv_monoid.zpow_zero'';
-    zpow_succ'' = div_inv_monoid.zpow_succ'';
-    zpow_neg'' = div_inv_monoid.zpow_neg'';
-    to_nontrivial' = nontrivial;
-    to_nn_rat_cast = has_nn_rat_cast;
-    to_rat_cast = has_rat_cast;
-    mul_inv_cancel' = unfold law in recode Cut.mul-inv;
-    inv_zero' = unfold law in in_eq Cut.inv-zero;
-    nnrat_cast_def' = unfold law in recode cut-nnrat_cast_def;
-    nnqsmul = λ x. ℚ≥0↑ x *◌;
-    nnqsmul_def' = unfold law in λ _ _. in_refl;
-    rat_cast_def' = unfold law in recode cut-rat_cast_def;
-    qsmul = λ x. ℚ↑ x *◌;
-    qsmul_def' = unfold law in λ _ _. in_refl;
-  }
+  pub mod HolderConjugate where
+    pub two-two : HolderConjugate (# 2) (# 2)
+    two-two =
+        let instance i = NeZero.one {M₀ = ℝ} in
+        dec (
+          enc {P = HolderTriple (# 2) (# 2) 𝟙}
+            (HolderTriple.intro (by_field (reify terms) tt) zero-lt-two zero-lt-two))
 
-  instance abbrev pub division_ring : DivisionRing ℝ
-  division_ring = record (Field.to_division_ring {K = ℝ}) {
-    to_ring = comm_ring.to_ring;
-    div_eq_mul_inv' = div_inv_monoid.div_eq_mul_inv';
-    zpow_zero'' = div_inv_monoid.zpow_zero'';
-    zpow_succ'' = div_inv_monoid.zpow_succ'';
-    zpow_neg'' = div_inv_monoid.zpow_neg'';
-    to_nontrivial = nontrivial;
-    mul_inv_cancel' = field.mul_inv_cancel';
-    inv_zero' = field.inv_zero';
-    nnrat_cast_def' = field.nnrat_cast_def';
-    nnqsmul_def' = field.nnqsmul_def';
-    rat_cast_def' = field.rat_cast_def';
-    qsmul_def' = field.qsmul_def';
-  }
+    mod _ {p q : ℝ} (h : HolderConjugate p q) where
+      pub symm : HolderConjugate q p
+      symm = let t : HolderTriple p q 𝟙 = dec h in enc (HolderTriple.symm t)
 
-  pub cut-exists_rat_pos-lt : {ε : ℝ} (h : 𝟘 < ε) → ∃ λ (δ : ℚ). 𝟘 < δ × ℚ↑ δ < ε
-  unfolding ◌<ᵖ◌
-  cut-exists_rat_pos-lt {ε} h = obtain (Cut.below_whole (ε ⁻¹)) λ n hn. ∣ (ℕ↑ n ⁻¹,
-      ((inv-pos {G₀ = ℚ}).1 (
-        (Nat.cast-pos {α = ℚ}).1
-          ((Nat.cast-pos {α = ℝ}).0 (lt_trans {α = ℝ} ((inv-pos {G₀ = ℝ}).1 h) (dec hn)))),
-      rw Rat.cast-inv (inv-lt_of_inv-lt₀ {G₀ = ℝ} h (dec hn)))) ∣₁
+      pub inv-add-inv-eq-one : p ⁻¹ + q ⁻¹ ≡ 𝟙
+      inv-add-inv-eq-one =
+          let t : HolderTriple p q 𝟙 = dec h in HolderTriple.inv-add-inv-eq-inv t ∙ inv-one
 
-  instance abbrev pub distrib_lattice : DistribLattice ℝ
-  distrib_lattice = distrib_lattice_of_linear_order ⦃oα = cut-linear_order⦄
+    mod _ {p q : ℝ} (h : HolderConjugate p q) where
+      pub sub-one-pos : 𝟘 < p - 𝟙
+      sub-one-pos =
+          linarith (over_field ℝ ⨾ HolderTriple.lt {p = p} {q = q} {r = 𝟙} (dec h)) (reify terms)
+            found tt
 
-  instance abbrev pub lattice : Lattice ℝ
-  lattice = record (distrib_lattice.to_lattice) { inf = Lattice-inf }
+      pub sub-one-ne-zero : p - 𝟙 ≢ 𝟘
+      sub-one-ne-zero = grind (Up.ConjExponents.Real.HolderConjugate.sub-one-pos, ne_of_gt)
 
-  pub cut-lift-cases_exists :
-      (x : ℝ) (motive : El (∃ᵖ λ (δ : ℚ). # 0 <ᵖ δ ∧ᵖ ℚ↑ δ <ᵖ x) → Ω)
-      (y : ∃ λ (δ : ℚ). # 0 < δ × ℚ↑ δ < x)
-      (h₁ : (δ : ℚ) (δ0 : # 0 < δ) (δε : ℚ↑ δ < x) → El (motive (in_ex δ (in_and δ0 δε))))
-      → El (motive (enc y))
-  cut-lift-cases_exists x motive y h₁ = obtain y λ w (left, right). h₁ w left right
+      pub conjugate-eq : q ≡ p / (p - 𝟙)
+      conjugate-eq =
+          let t0 : HolderTriple p q 𝟙 = recode h in
+          let t : HolderTriple q p 𝟙 = recode (symm h) in
+          let e : 𝟙 ⁻¹ - p ⁻¹ ≡ (p - 𝟙) / p =
+            field_simp (in_field ℝ ⨾ (HolderTriple.ne-zero t0)) (reify terms) found tt in
+          sym (Root.inv-inv q)
+          ∙ ap (λ x. x ⁻¹) (sym (HolderTriple.inv-sub-inv-eq-inv t) ∙ e)
+          ∙ inv-div (p - 𝟙) p
 
-  unfoldable pub cut-lift : (f : CauSeq ℚ abs) → CauSeq ℝ abs
-  unfolding CauSeq IsCauSeqᵖ
-  cut-lift f = (λ i. ℚ↑ (f.0 i),
-      in_all₂ λ x ε0.
-        cut-lift-cases_exists x
-          (λ _. ∃ᵖ λ (i : ℕ). ∀ᵖ λ (j : ℕ). j ≥ᵖ i →ᵖ ∣ ℚ↑ (f.0 j) - ℚ↑ (f.0 i) ∣ <ᵖ x)
-          (cut-exists_rat_pos-lt ε0)
-          λ δ δ0 δε. in_exists (
-            Exists.imp
-              (λ i hi. in_all₂ λ j ij.
-                lt_trans
-                  (coe 0 1 (k. ∣ Rat.cast-sub {α = ℝ} (f.0 j) (f.0 i) k ∣ < ℚ↑ δ) (
-                    coe 0 1 (k. Rat.cast-abs ⦃oK = cut-linear_order⦄ (f.0 j - f.0 i) k < ℚ↑ δ)
-                      ((Rat.cast-lt {p = ∣ f.0 j - f.0 i ∣}).1 (hi ⬝ j ⬝ ij))))
-                  δε)
-              (out_ex (Subtype.property f ⬝ δ ⬝ δ0))))
+      pub conj_exponent-eq : Real.conj_exponent p ≡ q
+      unfolding DivInvMonoid.div' Real.conj_exponent
+      conj_exponent-eq = sym conjugate-eq
 
-  pub cut-some_below : (f : CauSeq ℝ abs) → ∃₂ λ (x : ℝ) (i : ℕ). (j : ℕ) → j ≥ i → x ≤ (⇓ f).0 j
-  cut-some_below f =
-      obtain (CauSeq.bounded f) λ r h. witness₂ (- r) 0 λ j _. le_of_lt (abs-lt.0 (h j)).0
+      pub one-sub-inv : 𝟙 - p ⁻¹ ≡ q ⁻¹
+      one-sub-inv = search (inv-add-inv-eq-one, symm, sub-eq_of_eq-add)
 
-  pub cut-some_above : (f : CauSeq ℝ abs)
-      → ∃ λ (c : ℝ). (x : ℝ) → ∃ (λ (i : ℕ). (j : ℕ) → j ≥ i → x ≤ (⇓ f).0 j) → x ≤ c
-  cut-some_above f = obtain (CauSeq.bounded f) λ r hr.
-      ∣ (r, λ x h. obtain h λ i hi. le_trans (hi i le_rfl) (le_of_lt (abs-lt.0 (hr i)).1)) ∣₁
+      pub inv-sub-one : p ⁻¹ - 𝟙 ≡ - q ⁻¹
+      inv-sub-one = sym (neg-sub 𝟙 (p ⁻¹)) ∙ ap -◌ one-sub-inv
 
-  unfoldable pub cut-lim : (f : CauSeq ℝ abs) → ℝ
-  unfolding CauSeq ◌≤ᵖ◌
-  cut-lim f =
-      Cut.sup (λ x. ∃ᵖ λ (i : ℕ). ∀ᵖ λ (j : ℕ). j ≥ᵖ i →ᵖ x ≤ᵖ f.0 j) (enc (cut-some_below f))
-        (enc (cut-some_above f))
+      pub sub-one-mul-conj : (p - 𝟙) * q ≡ p
+      sub-one-mul-conj = mul_comm (p - 𝟙) q ∙ (eq-div_iff sub-one-ne-zero).0 conjugate-eq
 
-  pub cut-lift-sub : (f g : CauSeq ℚ abs) → cut-lift (f - g) ≡ cut-lift f - cut-lift g
-  unfolding cut-lift
-  cut-lift-sub f g = CauSeq.ext {abv = abs} λ i.
-      rw
-        (CauSeq.sub_apply f g i, CauSeq.sub_apply (cut-lift f) (cut-lift g) i, Rat.cast-sub {α = ℝ})
+      pub mul-eq-add : p * q ≡ p + q
+      mul-eq-add = sub-eq_iff_eq-add.0 (rw (sub-mul, one-mul) at sub-one-mul-conj)
 
-  pub cut-lift-equiv : {f g : CauSeq ℚ abs} → cut-lift f ≈ cut-lift g ↔ f ≈ g
-  unfolding CauSeq.LimZeroᵖ cut-lift
-  cut-lift-equiv {f} {g} =
-      let l = CauSeq.has_sub in
-      let l' = CauSeq.has_sub in
-      let d = (◌-◌ ⦃i = l'⦄ f g).0 in
-      let s = (◌-◌ ⦃i = l⦄ (cut-lift f) (cut-lift g)).0 in
-      let c : (j : ℕ) → ∣ s j ∣ ≡ ℚ↑ (∣ d j ∣) =
-        λ j. subst (λ x. ∣ x.0 j ∣ ≡ ℚ↑ (∣ d j ∣)) (cut-lift-sub f g) (sym (Rat.cast-abs (d j))) in
-      (λ h. dec (
-          in_all₂ λ ε ε0. enc {P = ∃ λ i. (j : ℕ) → j ≥ i → ∣ d j ∣ < ε} (
-            ∃_imp {p = λ i. (j : ℕ) → j ≥ i → ∣ s j ∣ < ℚ↑ ε}
-              (λ _ hi j ij. Rat.cast-lt.0 (lt_of_eq_of_lt (sym (c j)) (hi j ij)))
-              (dec (h.out ⬝ ℚ↑ ε ⬝ Rat.cast-pos.1 (dec ε0))))),
-        λ h. dec (
-          in_all₂ λ ε ε0. obtain (cut-exists_rat_pos-lt (dec ε0)) λ δ (δ0, δε).
-            enc {P = ∃ λ i. (j : ℕ) → j ≥ i → ∣ s j ∣ < ε} (
-              ∃_imp {p = λ i. (j : ℕ) → j ≥ i → ∣ d j ∣ < δ}
-                (λ _ hi j ij. lt_trans (lt_of_eq_of_lt (c j) (Rat.cast-lt.1 (hi j ij))) δε)
-                (dec (h.out ⬝ δ ⬝ δ0)))))
+      pub div-conj-eq-sub-one : p / q ≡ p - 𝟙
+      div-conj-eq-sub-one =
+          sym (ap (◌/ q) sub-one-mul-conj)
+          ∙ rw (div-eq-mul-inv ((p - 𝟙) * q) q,
+                mul_assoc ⦃sgG = Monoid.to_semigroup⦄ (p - 𝟙) q (q ⁻¹),
+                mul-inv_cancel₀ (HolderTriple.ne-zero (dec {P = HolderTriple q p 𝟙} (symm h))),
+                mul-one (p - 𝟙))
+              refl
 
-  instance abbrev pub add_comm_group : AddCommGroup ℝ
-  add_comm_group = record {
-    to_add_group = (CommRing.to_add_comm_group_with_one {α = ℝ}).to_add_group;
-    add_comm' = comm_ring.add_comm';
-  }
+      pub inv-add-inv_enn_real : (EnnReal.of_real p) ⁻¹ + (EnnReal.of_real q) ⁻¹ ≡ 𝟙
+      inv-add-inv_enn_real =
+          let t : HolderTriple p q 𝟙 = dec h in
+          let s : HolderTriple q p 𝟙 = dec (symm h) in
+          sym (
+            ap₂ ◌+◌ (EnnReal.of_real-inv_of_pos (HolderTriple.pos t))
+              (EnnReal.of_real-inv_of_pos (HolderTriple.pos s)))
+          ∙ sym (EnnReal.of_real-add (HolderTriple.inv_nonneg t) (HolderTriple.inv_nonneg s))
+          ∙ ap EnnReal.of_real (inv-add-inv-eq-one h)
+          ∙ EnnReal.of_real-one
 
-  pub cut-equiv-lim : (f : CauSeq ℝ abs) → f ≈ CauSeq.const abs (cut-lim f)
-  unfolding CauSeq.LimZeroᵖ CauSeq.const CauSeq.of_eq cut-lim
-  cut-equiv-lim f = dec (
-      in_all₂ λ ε ε0. obtain (CauSeq.cauchy₃ f (half-pos (dec ε0))) λ (i : ℕ) h. in_ex i (
-        in_all₂ λ j ij.
-          let lo : El (f.0 j - ε / # 2 ≤ᵖ cut-lim f) =
-            Cut.le-sup _ (out_ex (enc (cut-some_below f))) (recode (cut-some_above f)) _ (
-              in_ex j (
-                in_all₂ λ k jk.
-                  (sub-le_comm {α = ℝ}).0
-                    (le_of_lt (abs-sub-lt_iff.0 (h j (dec ij) k (dec jk))).1))) in
-          let hi : El (cut-lim f ≤ᵖ f.0 j + ε / # 2) =
-            Cut.sup-le _ (out_ex (enc (cut-some_below f))) (recode (cut-some_above f)) _ λ x x'.
-              obtain (out_ex x') λ k hk. le_trans {a = x} (dec (hk ⬝ max k j ⬝ le-max_left k j)) (
-                (sub-le_iff_le-add' {α = ℝ}).0
-                  (le_of_lt (abs-sub-lt_iff.0 (h j (dec ij) (max k j) (le-max_right k j))).0)) in
-          lt_of_le_of_lt
-            ((abs-sub-le_iff {G = ℝ}).1
-              ((sub-le_comm {α = ℝ}).0 (dec lo), (sub-le_iff_le-add' {α = ℝ}).1 (dec hi)))
-            (half-lt_self (dec ε0))))
+    pub iff : {p q : ℝ} → HolderConjugate p q ↔ 𝟙 < p × p ⁻¹ + q ⁻¹ ≡ 𝟙
+    iff {p} {q} = (λ h. (HolderTriple.lt {q = q} (dec h), inv-add-inv-eq-one h),
+        λ (hp, e).
+          let hp' = lt_trans (zero-lt-one {α = ℝ} ⦃h = NeZero.one⦄) hp in
+          let hd : 𝟘 < 𝟙 - p ⁻¹ =
+            linarith (over_field ℝ ⨾ (inv-lt-one₀ hp').1 hp) (reify terms) found tt in
+          dec (
+            enc {P = HolderTriple p q 𝟙} (
+              HolderTriple.intro (rw (inv-one {G = ℝ}) e) hp'
+                (↔_mp inv-pos (rw (eq-sub_of_add-eq' e) hd)))))
 
-  pub cut-lim-eq : {f : CauSeq ℝ abs} {x : ℝ} (h : f ≈ CauSeq.const abs x) → cut-lim f ≡ x
-  cut-lim-eq {f} h = CauSeq.const-equiv.0 (Setoid.trans (Setoid.symm (cut-equiv-lim f)) h)
+    pub inv-inv :
+        {a b : ℝ} (ha : 𝟘 < a) (hb : 𝟘 < b) (hab : a + b ≡ 𝟙) → HolderConjugate (a ⁻¹) (b ⁻¹)
+    inv-inv {a} {b} ha hb hab =
+        let e : a ⁻¹ ⁻¹ + b ⁻¹ ⁻¹ ≡ 𝟙 ⁻¹ = rw (Root.inv-inv a, Root.inv-inv b, inv-one) hab in
+        let t : HolderTriple (a ⁻¹) (b ⁻¹) 𝟙 =
+          HolderTriple.mk (in_eq e) (inv-pos.1 ha) (inv-pos.1 hb) in
+        enc t
 
-  pub cut-lim-lift-eq : {f g : CauSeq ℚ abs} → cut-lim (cut-lift f) ≡ cut-lim (cut-lift g) ↔ f ≈ g
-  cut-lim-lift-eq {f} {g} =
-      (λ h. cut-lift-equiv.0 (
-          Setoid.trans (rw (← h) (cut-equiv-lim (cut-lift f)))
-            (Setoid.symm (cut-equiv-lim (cut-lift g)))),
-        λ e. cut-lim-eq (Setoid.trans (cut-lift-equiv.1 e) (cut-equiv-lim (cut-lift g))))
+    mod _ {a : ℝ} (ha₀ : 𝟘 < a) (ha₁ : a < 𝟙) where
+      pub inv-one-sub-inv : HolderConjugate (a ⁻¹) ((𝟙 - a) ⁻¹)
+      inv-one-sub-inv =
+          iff.1 ((one-lt-inv₀ ha₀).1 ha₁, rw (Root.inv-inv, Root.inv-inv, add-sub_cancel))
 
-  unfoldable pub of_cauchy : (cauchy : CauSeq.Completion.Cauchy (abs {α = ℚ})) → ℝ
-  unfolding CauSeq.Completion.Cauchy
-  of_cauchy cauchy =
-      Quotient.lift (λ f. cut-lim (cut-lift f))
-        (λ x x'. recode (cut-lim-lift-eq {f = x} {g = x'}).1) cauchy
+      pub one-sub-inv-inv : HolderConjugate ((𝟙 - a) ⁻¹) (a ⁻¹)
+      one-sub-inv-inv = search (Up.ConjExponents.Real.HolderConjugate.inv-one-sub-inv, symm)
 
-  instance abbrev pub add_left_cancel_semigroup : AddLeftCancelSemigroup ℝ
-  add_left_cancel_semigroup = record {
-    to_add_semigroup = AddCommMonoid.to_add_comm_semigroup.to_add_semigroup;
-    to_is_left_cancel_add = AddLeftCancelMonoid.to_is_left_cancel_add;
-  }
+    pub comm : {p q : ℝ} → HolderConjugate p q ↔ HolderConjugate q p
+    comm = search symm
 
-  instance abbrev pub add_comm_semigroup : AddCommSemigroup ℝ
-  add_comm_semigroup = record {
-    to_add_semigroup = add_left_cancel_semigroup.to_add_semigroup;
-    add_comm' = comm_ring.add_comm';
-  }
+    pub iff_eq-conj_exponent : {p q : ℝ} (hp : 𝟙 < p) → HolderConjugate p q ↔ q ≡ p / (p - 𝟙)
+    iff_eq-conj_exponent {p} hp = (conjugate-eq,
+        λ e.
+          let hp0 : 𝟘 < p = linarith (over_field ℝ ⨾ hp) (reify terms) found tt in
+          iff.1 (hp,
+            rw (e, inv-div p (p - 𝟙))
+              (field_simp (in_field ℝ ⨾ (ne_of_gt hp0)) (reify terms) found tt)))
 
-  pub cut-exists_floor : (x : ℝ) → ∃ λ (z : ℤ). ℤ↑ z ≤ x × x < ℤ↑ z + 𝟙
-  unfolding ◌<ᵖ◌
-  cut-exists_floor x =
-      let S = Int.cast-sub {R = ℝ} in
-      let C = Int.cast-nat_cast {R = ℝ} in
-      obtain (Cut.below_whole (- x)) λ m hm. obtain (Cut.below_whole (x + ℕ↑ m)) λ n hn.
-        (elim n as (λ n. x + ℕ↑ m < ℕ↑ n → ∃ λ z. ℤ↑ z ≤ x × x < ℤ↑ z + 𝟙) [
-          | zero ↦ λ hn.
-              let hm' : - x < ℕ↑ m = dec hm in
-              let p : ℕ↑ 0 < x + ℕ↑ m = linarith (over_field ℝ ⨾ hm') (reify terms) found tt in
-              absurd (lt_asymm {α = ℝ} p hn)
-          | suc (n → ih) ↦ λ hn. or_elim (lt-or-ge {α = ℝ} _ _) ih λ h. ∣ (ℕ↑ n - ℕ↑ m,
-              (rw (S, C, C) (linarith (over_field ℝ ⨾ h) (reify terms) found tt),
-              rw (S, C, C)
-                (linarith (over_field ℝ ⨾ rw (Nat.cast-succ n) at hn) (reify terms) found tt))) ∣₁
-        ])
-          (dec hn)
+    pub conj_exponent : {p : ℝ} (h : 𝟙 < p) → HolderConjugate p (Real.conj_exponent p)
+    unfolding Real.conj_exponent
+    conj_exponent h = simp iff_eq-conj_exponent
 
-  pub cut-exists_rat_near : (x : ℝ) (n : ℕ) → ∃ λ (q : ℚ). ∣ ℚ↑ q - x ∣ < (ℕ↑ (n + 1)) ⁻¹
-  cut-exists_rat_near x n =
-      let n0 : 𝟘 {α = ℝ} < ℕ↑ (n + 1) = Nat.cast-pos.1 (Nat.succ-pos n) in
-      obtain (cut-exists_floor (x * ℕ↑ (n + 1))) λ z (lo, hi). ∣ (ℤ↑ z / ℕ↑ (n + 1),
-        rw (Rat.cast-div {α = ℝ} _, abs-sub_comm,
-            abs_of_nonneg (sub_nonneg.1 ((div-le_iff₀ n0).1 lo)))
-          let h : x < ℤ↑ z / ℕ↑ (n + 1) + ℕ↑ (n + 1) ⁻¹ =
-              rw (← one-div {G = ℝ} _, ← add-div {K = ℝ} _) ((lt-div_iff₀ n0).1 hi) in
-            linarith (over_field ℝ ⨾ h) (reify terms) found tt) ∣₁
+    pub one-div :
+        {a b : ℝ} (ha : 𝟘 < a) (hb : 𝟘 < b) (hab : a + b ≡ 𝟙) → HolderConjugate (𝟙 / a) (𝟙 / b)
+    one-div ha hb hab = search (inv-inv, Root.one-div {G = ℝ})
 
-  pub cut-of_cauchy_surjective : (x : ℝ) → ∃ λ (c : CauSeq.Completion.Cauchy abs). of_cauchy c ≡ x
-  unfolding CauSeq.Completion.mk CauSeq.LimZeroᵖ CauSeq.const CauSeq.of_eq Quotient.mk cut-lift
-      of_cauchy ◌<ᵖ◌
-  cut-of_cauchy_surjective x =
-      let s : ℕ → ℚ = λ n. Classical.choose (enc (cut-exists_rat_near x n)) in
-      let near : (ε : ℝ) → ε > 𝟘 → ∃ λ (i : ℕ). (j : ℕ) → j ≥ i → ∣ ℚ↑ (s j) - x ∣ < ε = λ ε ε0.
-        obtain (Cut.below_whole (ε ⁻¹)) λ n hn. ∣ (n,
-          λ j nj.
-            lt_trans {α = ℝ} {b = ℕ↑ (j + 1) ⁻¹}
-              (dec (Classical.choose_spec (enc (cut-exists_rat_near x j))))
-              (inv-lt_of_inv-lt₀ {G₀ = ℝ} ε0 (
-                lt_of_lt_of_le {α = ℝ} {b = ℕ↑ n} (dec hn)
-                  (Nat.cast-le.1 (le_trans nj (Nat.le-succ j)))))) ∣₁ in
-      ∣ (CauSeq.Completion.mk {α = ℚ} {β = ℚ} {abv = abs} (s,
-          IsCauSeq.fold {β = ℚ} {abv = abs} {f = s} λ (ε : ℚ) ε0.
-            ∃_imp
-              (λ i hi j ij. (Rat.cast-lt {K = ℝ}).0 (
-                rw (← Rat.cast-sub {α = ℝ} (s j) (s i), ← Rat.cast-abs {K = ℝ} (s j - s i)) at
-                  (hi j ij)))
-              (IsCauSeq.unfold {α = ℝ} {β = ℝ} {abv = abs}
-                (CauSeq.of_near {abv = abs} (λ j. ℚ↑ (s j)) (CauSeq.const abs x) near) (ℚ↑ ε)
-                ((Rat.cast-pos {K = ℝ} {q = ε}).1 ε0))),
-        cut-lim-eq (recode near)) ∣₁
-
-  unfoldable pub cauchy : (r : ℝ) → CauSeq.Completion.Cauchy (abs {α = ℚ})
-  cauchy r = Classical.choose (enc (cut-of_cauchy_surjective r))
-
-pub from Real use
-    comm_ring as Real-comm_ring, ring as Real-ring, add_group as Real-add_group,
-    has_inv as Real-has_inv, has_nat_cast as Real-has_nat_cast, comm_semiring as Real-comm_semiring,
-    semiring as Real-semiring, nontrivial as Real-nontrivial,
-    zero_le_one_class as Real-zero_le_one_class, add_comm_monoid as Real-add_comm_monoid,
-    is_ordered_add_monoid as Real-is_ordered_add_monoid,
-    is_strict_ordered_ring as Real-is_strict_ordered_ring, is_ordered_ring as Real-is_ordered_ring,
-    linear_order as Real-linear_order, has_int_cast as Real-has_int_cast,
-    has_nn_rat_cast as Real-has_nn_rat_cast, semigroup as Real-semigroup, monoid as Real-monoid,
-    div_inv_monoid as Real-div_inv_monoid, field as Real-field, division_ring as Real-division_ring,
-    distrib_lattice as Real-distrib_lattice, lattice as Real-lattice,
-    add_comm_group as Real-add_comm_group,
-    add_left_cancel_semigroup as Real-add_left_cancel_semigroup,
-    add_comm_semigroup as Real-add_comm_semigroup
-
-pub mod CauSeq where
-  pub mod Completion where
-    pub of_rat_rat : {abv : ℚ → ℚ} ⦃h : IsAbsoluteValue abv⦄ (q : ℚ) → of_rat {abv = abv} q ≡ ℚ↑ q
-    of_rat_rat q = refl
+pub from Real.HolderTriple use encodes as Real-HolderTriple-encodes, mere as Real-HolderTriple-mere
 
 pub mod Real where
-  pub of_cauchy-cauchy : (x : ℝ) → of_cauchy (cauchy x) ≡ x
-  unfolding cauchy
-  of_cauchy-cauchy x = out_eq (Classical.choose_spec (in_exists
-        (∥∥₁_map (cut-of_cauchy_surjective x) λ (c, e). (c, in_eq e))))
-
-  pub ext_cauchy_iff : {x y : ℝ} → x ≡ y ↔ cauchy x ≡ cauchy y
-  ext_cauchy_iff {x} {y} =
-      (ap cauchy, λ q. sym (of_cauchy-cauchy x) ∙ ap of_cauchy q ∙ of_cauchy-cauchy y)
-
-  pub ext_cauchy : {x y : ℝ} → cauchy x ≡ cauchy y → x ≡ y
-  ext_cauchy h = grind ext_cauchy_iff
-
-  pub cauchy-of_cauchy : (c : CauSeq.Completion.Cauchy abs) → cauchy (of_cauchy c) ≡ c
-  unfolding CauSeq.Completion.Cauchy Quotient.mk of_cauchy
-  cauchy-of_cauchy c =
-      Quotient.induction_on₂ {s₁ = CauSeq.equiv} {s₂ = CauSeq.equiv}
-        {motive = λ a b. of_cauchy a ≡ of_cauchy b → a ≡ b} (cauchy (of_cauchy c)) c
-        (λ a b e. Quotient.sound (cut-lim-lift-eq.0 e)) (of_cauchy-cauchy (of_cauchy c))
-
-  -- The real numbers are isomorphic to the quotient of Cauchy sequences on the rationals.
-  unfoldable pub equiv_cauchy : ℝ ≃ CauSeq.Completion.Cauchy (abs {α = ℚ})
-  equiv_cauchy = Equiv.mk cauchy of_cauchy (enc of_cauchy-cauchy) (enc cauchy-of_cauchy)
-
-  pub of_cauchy-rat_cast : (q : ℚ) → of_cauchy (ℚ↑ q) ≡ ℚ↑ q
-  unfolding CauSeq.Completion.mk CauSeq.Completion.of_rat CauSeq.const Quotient.mk cut-lift
-      of_cauchy
-  of_cauchy-rat_cast q = cut-lim-eq (
-      Setoid.refl
-        ⦃cα = CauSeq.coded {fα = field} {oα = linear_order} {sorα = is_strict_ordered_ring}
-          {rβ = ring} {abv = abs}⦄
-        ⦃setα = CauSeq.equiv {abv = abs}⦄ _)
-
-  pub of_cauchy-zero : of_cauchy 𝟘 ≡ 𝟘
-  unfolding Cut.rat Cut.zero
-  of_cauchy-zero = of_cauchy-rat_cast _
-
-  pub of_cauchy-one : of_cauchy 𝟙 ≡ 𝟙
-  unfolding Cut.one Cut.rat
-  of_cauchy-one = of_cauchy-rat_cast _
-
-  pub cut-lift-add : (f g : CauSeq ℚ abs) → cut-lift (f + g) ≡ cut-lift f + cut-lift g
-  unfolding CauSeq cut-lift
-  cut-lift-add f g = search (CauSeq.ext, Rat.cast-add)
-
-  pub of_cauchy-add :
-      (a b : CauSeq.Completion.Cauchy abs) → of_cauchy (a + b) ≡ of_cauchy a + of_cauchy b
-  unfolding Quotient.map₂ of_cauchy
-  of_cauchy-add a b = dec (
-      Quotient.induction_on₂ {s₁ = CauSeq.equiv} {s₂ = CauSeq.equiv}
-        {motive = λ x y. El (of_cauchy (x + y) ≡ᵖ of_cauchy x + of_cauchy y)} a b
-        λ f g. in_eq (cut-lim-eq (
-            rw (cut-lift-add f g, CauSeq.const-add)
-              (CauSeq.add-equiv-add (cut-equiv-lim _) (cut-equiv-lim _)))))
-
-  pub cut-lift-neg : (f : CauSeq ℚ abs) → cut-lift (- f) ≡ - cut-lift f
-  unfolding CauSeq cut-lift
-  cut-lift-neg f = CauSeq.ext {abv = abs} λ i. Rat.cast-neg (f.0 i)
-
-  pub of_cauchy-neg : (a : CauSeq.Completion.Cauchy abs) → of_cauchy (- a) ≡ - of_cauchy a
-  unfolding Quot.map Quotient.map Quotient.mk of_cauchy
-  of_cauchy-neg a = dec (
-      Quotient.induction_on {s = CauSeq.equiv} {motive = λ x. El (of_cauchy (- x) ≡ᵖ - of_cauchy x)}
-        a
-        λ f. in_eq (cut-lim-eq
-            (rw (cut-lift-neg, CauSeq.const-neg) (CauSeq.neg-equiv-neg (cut-equiv-lim _)))))
-
-  pub of_cauchy-sub :
-      (a b : CauSeq.Completion.Cauchy abs) → of_cauchy (a - b) ≡ of_cauchy a - of_cauchy b
-  of_cauchy-sub a b =
-      ap of_cauchy (sub-eq-add-neg a b)
-      ∙ of_cauchy-add a (- b)
-      ∙ ap (of_cauchy a +◌) (of_cauchy-neg b)
-
-  pub cut-lift-mul : (f g : CauSeq ℚ abs) → cut-lift (f * g) ≡ cut-lift f * cut-lift g
-  unfolding CauSeq cut-lift
-  cut-lift-mul f g = search (CauSeq.ext, Rat.cast-mul)
-
-  pub of_cauchy-mul :
-      (a b : CauSeq.Completion.Cauchy abs) → of_cauchy (a * b) ≡ of_cauchy a * of_cauchy b
-  unfolding Quotient.map₂ of_cauchy
-  of_cauchy-mul a b = dec (
-      Quotient.induction_on₂ {s₁ = CauSeq.equiv} {s₂ = CauSeq.equiv}
-        {motive = λ x y. El (of_cauchy (x * y) ≡ᵖ of_cauchy x * of_cauchy y)} a b
-        λ f g. in_eq (cut-lim-eq (
-            rw (cut-lift-mul f g, CauSeq.const-mul)
-              (CauSeq.mul-equiv-mul (cut-equiv-lim _) (cut-equiv-lim _)))))
-
-  pub of_cauchy-inv : {f : CauSeq.Completion.Cauchy abs} → of_cauchy (f ⁻¹) ≡ (of_cauchy f) ⁻¹
-  of_cauchy-inv {f} =
-      by_em (f ≡ 𝟘) (λ e. rw (e, CauSeq.Completion-inv-zero, of_cauchy-zero, inv-zero))
-        λ n.
-          eq-inv_of_mul-eq-one_left
-            (rw (← of_cauchy-mul, CauSeq.Completion.inv-mul_cancel n, of_cauchy-one))
-
-  pub cauchy-zero : cauchy 𝟘 ≡ 𝟘
-  cauchy-zero = rw (← of_cauchy-zero, cauchy-of_cauchy)
-
-  pub cauchy-one : cauchy 𝟙 ≡ 𝟙
-  cauchy-one = rw (← of_cauchy-one, cauchy-of_cauchy)
-
-  pub cauchy-add : (a b : ℝ) → cauchy (a + b) ≡ cauchy a + cauchy b
-  cauchy-add a b =
-      rw (← cauchy-of_cauchy (cauchy a + cauchy b), of_cauchy-add, of_cauchy-cauchy,
-        of_cauchy-cauchy)
-
-  pub cauchy-neg : (a : ℝ) → cauchy (- a) ≡ - cauchy a
-  cauchy-neg a =
-      ap cauchy (ap (λ z. - z) (sym (of_cauchy-cauchy a)) ∙ sym (of_cauchy-neg _))
-      ∙ cauchy-of_cauchy _
-
-  pub cauchy-mul : (a b : ℝ) → cauchy (a * b) ≡ cauchy a * cauchy b
-  cauchy-mul a b =
-      rw (← cauchy-of_cauchy (cauchy a * cauchy b), of_cauchy-mul, of_cauchy-cauchy,
-        of_cauchy-cauchy)
-
-  pub cauchy-sub : (a b : ℝ) → cauchy (a - b) ≡ cauchy a - cauchy b
-  cauchy-sub a b =
-      rw (cauchy-add, cauchy-neg, sub-eq-add-neg {G = CauSeq.Completion.Cauchy (abs {α = ℚ})} _)
-
-  pub cauchy-inv : (f : ℝ) → cauchy (f ⁻¹) ≡ (cauchy f) ⁻¹
-  cauchy-inv f =
-      ap cauchy (ap (λ z. z ⁻¹) (sym (of_cauchy-cauchy f)) ∙ sym of_cauchy-inv) ∙ cauchy-of_cauchy _
-
-  pub of_cauchy-nat_cast : (n : ℕ) → of_cauchy (ℕ↑ n) ≡ ℕ↑ n
-  unfolding CauSeq.Completion.of_rat
-  of_cauchy-nat_cast n = of_cauchy-rat_cast (ℕ↑ n)
-
-  pub of_cauchy-int_cast : (z : ℤ) → of_cauchy (ℤ↑ z) ≡ ℤ↑ z
-  unfolding CauSeq.Completion.of_rat
-  of_cauchy-int_cast z = of_cauchy-rat_cast (ℤ↑ z)
-
-  pub of_cauchy-nnrat_cast : (q : ℚ≥0) → of_cauchy (ℚ≥0↑ q) ≡ ℚ≥0↑ q
-  of_cauchy-nnrat_cast q = of_cauchy-rat_cast (ℚ≥0↑ q)
-
-  pub cauchy-nat_cast : (n : ℕ) → cauchy (ℕ↑ n) ≡ ℕ↑ n
-  cauchy-nat_cast n = rw (← of_cauchy-nat_cast n, cauchy-of_cauchy)
-
-  pub cauchy-int_cast : (z : ℤ) → cauchy (ℤ↑ z) ≡ ℤ↑ z
-  cauchy-int_cast z = rw (← of_cauchy-int_cast z, cauchy-of_cauchy)
-
-  pub cauchy-nnrat_cast : (q : ℚ≥0) → cauchy (ℚ≥0↑ q) ≡ ℚ≥0↑ q
-  cauchy-nnrat_cast q = rw (← of_cauchy-nnrat_cast q, cauchy-of_cauchy)
-
-  pub cauchy-rat_cast : (q : ℚ) → cauchy (ℚ↑ q) ≡ ℚ↑ q
-  cauchy-rat_cast q = rw (← of_cauchy-rat_cast q, cauchy-of_cauchy)
-
-  -- `equiv_cauchy` as a ring equivalence.
-  unfoldable pub ring_equiv_cauchy : ℝ ≃+* CauSeq.Completion.Cauchy (abs {α = ℚ})
-  unfolding equiv_cauchy
-  ring_equiv_cauchy = record {
-    to_equiv = Equiv.mk cauchy of_cauchy (equiv_left equiv_cauchy) (equiv_right equiv_cauchy);
-    map_mul'' = λ x y. in_eq (cauchy-mul x y);
-    map_add'' = λ x y. in_eq (cauchy-add x y);
-  }
-
-  pub ring_equiv_cauchy_apply : (r : ℝ) → ⟦ ring_equiv_cauchy ⟧ r ≡ cauchy r
-  unfolding DFunLike.coe ring_equiv_cauchy
-  ring_equiv_cauchy_apply r = refl
-
-  pub ring_equiv_cauchy_symm_apply_cauchy : (cauchy : CauSeq.Completion.Cauchy abs)
-      → Real.cauchy (⟦ RingEquiv.symm ring_equiv_cauchy ⟧ cauchy) ≡ cauchy
-  unfolding DFunLike.coe MulEquiv.symm ring_equiv_cauchy RingEquiv.symm
-  ring_equiv_cauchy_symm_apply_cauchy cauchy = cauchy-of_cauchy cauchy
-
-  instance abbrev pub comm_monoid_with_zero : CommMonoidWithZero ℝ
-  comm_monoid_with_zero = record {
-    to_comm_monoid = CommRing.to_comm_monoid;
-    to_zero = comm_semiring.to_zero;
-    zero_mul' = comm_ring.zero_mul';
-    mul_zero' = comm_ring.mul_zero';
-  }
-
-  instance abbrev pub monoid_with_zero : MonoidWithZero ℝ
-  monoid_with_zero = record {
-    to_monoid = comm_ring.to_monoid;
-    to_zero = semiring.to_zero;
-    zero_mul' = comm_ring.zero_mul';
-    mul_zero' = comm_ring.mul_zero';
-  }
-
-  instance abbrev pub add_monoid : AddMonoid ℝ
-  add_monoid = record (comm_ring.to_add_monoid) {
-    to_zero = has_zero;
-    to_add = has_add;
-    to_nsmul = (Ring.to_add_group_with_one {R = ℝ}).to_nsmul;
-  }
-
-  instance abbrev pub add_right_cancel_semigroup : AddRightCancelSemigroup ℝ
-  add_right_cancel_semigroup = record {
-    to_add_semigroup = add_left_cancel_semigroup.to_add_semigroup;
-    to_is_right_cancel_add = AddCancelMonoid.to_is_right_cancel_add;
-  }
-
-  instance abbrev pub add_semigroup : AddSemigroup ℝ
-  add_semigroup = record { to_add = add_monoid.to_add; add_assoc' = comm_ring.add_assoc' }
-
-  instance abbrev pub comm_monoid : CommMonoid ℝ
-  comm_monoid = record { to_monoid = comm_ring.to_monoid; mul_comm' = comm_ring.mul_comm' }
-
-  instance abbrev pub comm_semigroup : CommSemigroup ℝ
-  comm_semigroup = record { to_semigroup = Monoid.to_semigroup; mul_comm' = comm_ring.mul_comm' }
-
-  instance abbrev pub inhabited : Inhabited ℝ
-  inhabited = record { default = 𝟘 }
-
-  -- Make a real number from a Cauchy sequence of rationals (by taking the equivalence class).
-  unfoldable pub mk : (x : CauSeq ℚ abs) → ℝ
-  mk x = of_cauchy (CauSeq.Completion.mk x)
-
-  mod _ {f g : CauSeq ℚ abs} where
-    pub mk-eq : mk f ≡ mk g ↔ f ≈ g
-    unfolding CauSeq.Completion.mk Quotient.mk mk of_cauchy
-    mk-eq = cut-lim-lift-eq
-
-    pub cut-lift-lt : cut-lift f < cut-lift g ↔ f < g
-    unfolding CauSeq.Posᵖ cut-lift ◌<ᵖ◌
-    cut-lift-lt =
-        let l = CauSeq.has_sub {abv = abs} in
-        let d = (◌-◌ ⦃i = l⦄ g f).0 in
-        dec ⦃d = ↔_encodes⦄ (
-          subst (λ x. El (CauSeq.Posᵖ x ↔ᵖ CauSeq.Posᵖ (◌-◌ ⦃i = l⦄ g f))) (cut-lift-sub g f)
-            (in_iff
-              (λ x.
-                obtain {P = λ K. K > 𝟘 × ∃ λ i. (j : ℕ) → j ≥ i → K ≤ ℚ↑ (d j)} (dec x)
-                  λ _ (K0, h'). obtain (cut-exists_rat_pos-lt K0) λ δ (δ0, δK). in_ex δ (
-                    in_and δ0 (
-                      enc {P = ∃ λ i. (j : ℕ) → j ≥ i → δ ≤ d j} (
-                        ∃_imp
-                          (λ _ hi j ij. (Rat.cast-le {K = ℝ}).0 (le_trans (le_of_lt δK) (hi j ij)))
-                          h'))))
-              λ x. obtain {P = λ K. K > 𝟘 × ∃ λ i. (j : ℕ) → j ≥ i → K ≤ d j} (dec x) λ K (K0, h').
-                in_ex (ℚ↑ K) (
-                  in_and ((Rat.cast-pos {K = ℝ}).1 K0) (
-                    enc {P = ∃ λ i. (j : ℕ) → j ≥ i → ℚ↑ K ≤ ℚ↑ (d j)}
-                      (∃_imp (λ _ hi j ij. (Rat.cast-le {K = ℝ}).1 (hi j ij)) h')))))
-
-    pub lt-cauchy :
-        of_cauchy (⇑ (Quotient.mk CauSeq.equiv f)) < of_cauchy (⇑ (Quotient.mk CauSeq.equiv g))
-        ↔ f < g
-    unfolding Quotient.mk of_cauchy
-    lt-cauchy =
-        (λ h. cut-lift-lt.0 (
-            CauSeq.lt_of_eq_of_lt (cut-equiv-lim (cut-lift f)) (
-              CauSeq.lt_of_lt_of_eq (CauSeq.const-lt.1 h)
-                (Setoid.symm (cut-equiv-lim (cut-lift g))))),
-          λ h. CauSeq.const-lt.0 (
-            CauSeq.lt_of_eq_of_lt (Setoid.symm (cut-equiv-lim (cut-lift f)))
-              (CauSeq.lt_of_lt_of_eq (cut-lift-lt.1 h) (cut-equiv-lim (cut-lift g)))))
-
-    pub mk-lt : mk f < mk g ↔ f < g
-    unfolding CauSeq.Completion.mk mk
-    mk-lt = lt-cauchy
-
-  pub mk-zero : mk 𝟘 ≡ 𝟘
-  unfolding CauSeq.Completion.of_rat mk
-  mk-zero = rw (← of_cauchy-zero) refl
-
-  pub mk-one : mk 𝟙 ≡ 𝟙
-  unfolding CauSeq.Completion.of_rat mk
-  mk-one = rw (← of_cauchy-one) refl
-
-  pub mk-add : {f g : CauSeq ℚ abs} → mk (f + g) ≡ mk f + mk g
-  unfolding mk
-  mk-add {f} {g} = ap of_cauchy (sym (CauSeq.Completion.mk-add f g)) ∙ of_cauchy-add _ _
-
-  pub mk-mul : {f g : CauSeq ℚ abs} → mk (f * g) ≡ mk f * mk g
-  unfolding mk
-  mk-mul {f} {g} = ap of_cauchy (sym (CauSeq.Completion.mk-mul f g)) ∙ of_cauchy-mul _ _
-
-  pub mk-neg : {f : CauSeq ℚ abs} → mk (- f) ≡ - mk f
-  unfolding mk
-  mk-neg {f} = ap of_cauchy (sym (CauSeq.Completion.mk-neg f)) ∙ of_cauchy-neg _
-
-  pub mk-pos : {f : CauSeq ℚ abs} → 𝟘 < mk f ↔ CauSeq.Pos f
-  unfolding ◌<ᵖ◌
-  mk-pos {f} = rw (← mk-zero) (
-      Iff.trans mk-lt
-        (λ h. rw (CauSeq.const-zero, sub-zero f) at h, λ h. rw (CauSeq.const-zero, sub-zero f) h))
-
-  pub mk-const : {x : ℚ} → mk (CauSeq.const abs x) ≡ ℚ↑ x
-  unfolding CauSeq.Completion.of_rat mk
-  mk-const {x} = of_cauchy-rat_cast x
-
-  pub cut-lift-sup : (f g : CauSeq ℚ abs) → cut-lift (f ⊔ g) ≡ cut-lift f ⊔ cut-lift g
-  unfolding CauSeq cut-lift
-  cut-lift-sup f g = CauSeq.ext {abv = abs} λ i. Rat.cast-max (f.0 i) (g.0 i)
-
-  pub cut-lift-inf : (f g : CauSeq ℚ abs) → cut-lift (f ⊓ g) ≡ cut-lift f ⊓ cut-lift g
-  unfolding CauSeq cut-lift
-  cut-lift-inf f g = CauSeq.ext {abv = abs} λ i. Rat.cast-min (f.0 i) (g.0 i)
-
-  le_def' : {x y : ℝ} → x ≤ y ↔ x < y ∨₁ x ≡ y
-  le_def' = cut-le_iff_lt-or-eq
-
-  pub mk-le : {f g : CauSeq ℚ abs} → mk f ≤ mk g ↔ f ≤ g
-  unfolding ◌≤ᵖ◌
-  mk-le = Iff.trans le_def' (Iff.trans (Iff.or mk-lt mk-eq) (enc, dec))
-
-pub from Real use
-    comm_monoid_with_zero as Real-comm_monoid_with_zero, monoid_with_zero as Real-monoid_with_zero,
-    add_monoid as Real-add_monoid, add_right_cancel_semigroup as Real-add_right_cancel_semigroup,
-    add_semigroup as Real-add_semigroup, comm_monoid as Real-comm_monoid,
-    comm_semigroup as Real-comm_semigroup, inhabited as Real-inhabited
-
-pub mod Real where
-  unfoldable pub rec {ℓ} :
-      {motive : ℝ → Type ℓ}
-      (of_cauchy : (cauchy : CauSeq.Completion.Cauchy abs) → motive (Real.of_cauchy cauchy)) (t : ℝ)
-      → motive t
-  rec {motive} of_cauchy t =
-      Eq.rec {motive = λ x _. motive x} (of_cauchy (Real.cauchy t))
-        (in_eq (Real.of_cauchy-cauchy t))
-
-  unfoldable pub cases_on {ℓ} :
-      {motive : ℝ → Type ℓ} (t : ℝ)
-      (of_cauchy : (cauchy : CauSeq.Completion.Cauchy abs) → motive (Real.of_cauchy cauchy))
-      → motive t
-  cases_on {motive} t of_cauchy = rec {motive = motive} of_cauchy t
-
-  pub ind_mk {ℓ} :
-      {C : ℝ → Type ℓ} ⦃mC : (a : ℝ) → Mere (C a)⦄ (x : ℝ) (h : (y : CauSeq ℚ abs) → C (mk y)) → C x
-  unfolding CauSeq.Completion.Cauchy CauSeq.Completion.mk Quotient Quotient.mk mk of_cauchy
-  ind_mk {C} x h =
-      obtain (cut-of_cauchy_surjective x)
-        λ c hc. subst C hc (Quot.induction_on' {β = λ q. C (of_cauchy q)} c h)
-
-  pub rat_cast-lt : {x y : ℚ} → ℚ↑ {R = ℝ} x < ℚ↑ y ↔ x < y
-  rat_cast-lt {x} {y} =
-      subst (λ a. a < ℚ↑ y ↔ x < y) mk-const
-        (subst (λ b. mk (CauSeq.const abs x) < b ↔ x < y) mk-const
-          (Iff.trans mk-lt CauSeq.const-lt))
-
-  instance pub is_ordered_cancel_add_monoid : IsOrderedCancelAddMonoid ℝ
-  is_ordered_cancel_add_monoid =
-      mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing-to_is_ordered_cancel_add_monoid
-
-  mod _ (a b : CauSeq ℚ abs) where
-    pub of_cauchy-sup :
-        of_cauchy (⇑ (Quotient.mk CauSeq.equiv (a ⊔ b)))
-        ≡ max
-            (of_cauchy (⇑ (Quotient.mk CauSeq.equiv a)))
-            (of_cauchy (⇑ (Quotient.mk CauSeq.equiv b)))
-    unfolding CauSeq.const Quotient.mk of_cauchy
-    of_cauchy-sup = cut-lim-eq (
-        rw (cut-lift-sup a b)
-          (CauSeq.sup-equiv-sup (cut-equiv-lim (cut-lift a)) (cut-equiv-lim (cut-lift b))))
-
-    pub mk-sup : mk (a ⊔ b) ≡ max (mk a) (mk b)
-    unfolding CauSeq.Completion.mk mk
-    mk-sup = of_cauchy-sup
-
-    pub of_cauchy-inf :
-        of_cauchy (⇑ (Quotient.mk CauSeq.equiv (a ⊓ b)))
-        ≡ min
-            (of_cauchy (⇑ (Quotient.mk CauSeq.equiv a)))
-            (of_cauchy (⇑ (Quotient.mk CauSeq.equiv b)))
-    unfolding CauSeq.const Quotient.mk of_cauchy
-    of_cauchy-inf = cut-lim-eq (
-        rw (cut-lift-inf a b)
-          (CauSeq.inf-equiv-inf (cut-equiv-lim (cut-lift a)) (cut-equiv-lim (cut-lift b))))
-
-    pub mk-inf : mk (a ⊓ b) ≡ min (mk a) (mk b)
-    unfolding CauSeq.Completion.mk mk
-    mk-inf = of_cauchy-inf
-
-  instance abbrev pub semilattice_inf : SemilatticeInf ℝ
-  semilattice_inf = record {
-    to_partial_order = partial_order;
-    inf = SemilatticeInf-inf;
-    inf_le_left' = distrib_lattice.inf_le_left';
-    inf_le_right' = distrib_lattice.inf_le_right';
-    le_inf' = distrib_lattice.le_inf';
-  }
-
-  instance abbrev pub semilattice_sup : SemilatticeSup ℝ
-  semilattice_sup = record (distrib_lattice.to_semilattice_sup) {
-    to_partial_order = partial_order;
-    sup = SemilatticeSup-sup;
-  }
-
-  instance pub le_total_r : Std.Total λ (x₁ x₂ : ℝ). x₁ ≤ᵖ x₂
-  le_total_r = Std.Total.intro λ a b. Or.imp (λ h. h) (λ h. h) (cut-le_total a b)
-
-  instance pub is_domain : IsDomain ℝ
-  is_domain = IsStrictOrderedRing.is_domain
-
-  pub of_cauchy-div :
-      (f g : CauSeq.Completion.Cauchy abs) → of_cauchy (f / g) ≡ of_cauchy f / of_cauchy g
-  of_cauchy-div f g = rw (div-eq-mul-inv f g, div-eq-mul-inv (of_cauchy f) (of_cauchy g),
-      of_cauchy-mul f (g ⁻¹), of_cauchy-inv)
-
-  instance abbrev pub decidable_lt : (a b : ℝ) → Decidable (a <ᵖ b)
-  decidable_lt a b = LinearOrder-to_decidable_lt a b
-
-  instance abbrev pub decidable_le : (a b : ℝ) → Decidable (a ≤ᵖ b)
-  decidable_le a b = LinearOrder-to_decidable_le a b
-
-  instance abbrev pub decidable_eq : (a b : ℝ) → Decidable (a ≡ᵖ b)
-  decidable_eq a b = LinearOrder-to_decidable_eq {α = ℝ} a b
-
-  pub le-mk_of_forall_le :
-      {x : ℝ} {f : CauSeq ℚ abs} → ∃ (λ (i : ℕ). (j : ℕ) → j ≥ i → x ≤ ℚ↑ ((⇓ f).0 j)) → x ≤ mk f
-  unfolding CauSeq.Posᵖ CauSeq.const CauSeq.of_eq ◌<ᵖ◌
-  le-mk_of_forall_le {x} {f} h = dec (
-      ind_mk {C = λ x. El ((∃ᵖ λ i. ∀ᵖ λ j. j ≥ᵖ i →ᵖ x ≤ᵖ ℚ↑ (f.0 j)) →ᵖ x ≤ᵖ mk f)} x
-        (λ y. in_all λ e. g y (dec e))
-      ⬝ enc h)
-    where
-      g : (y : CauSeq ℚ (abs {α = ℚ})) → ∃ (λ i. (j : ℕ) → j ≥ i → mk y ≤ ℚ↑ (f.0 j)) → mk y ≤ mk f
-      g y h =
-          let l = IsOrderedAddMonoid.to_add_right_mono {α = ℚ} in
-          le_of_not-gt λ a. obtain h λ i₁ H₁. obtain (out_ex (mk-lt.0 a)) λ K hK.
-            obtain (out_ex (hK ⬝₁)) λ i₂ H₂.
-              let k = half-pos {a = K} (hK ⬝₀) in
-              obtain (CauSeq.cauchy₃ f k) λ i₃ H₃.
-                not-lt_of_ge (H₁ (i₁ + i₂ + i₃) (omega nat_arith)) (
-                  rw (← mk-const) (
-                    mk-lt.1 (
-                      in_ex (K / # 2) (
-                        in_and k (
-                          in_ex (i₁ + i₂ + i₃) (
-                            in_all₂ λ j ij.
-                              let r : j ≥ i₁ + i₂ + i₃ = ij in
-                              let o : j ≥ i₂ = omega nat_arith in
-                              let t = add-le-add {a = K} (H₂ ⬝ j ⬝ o) (
-                                le_of_lt
-                                  ((abs-lt ⦃armα = l⦄).0
-                                    (H₃ (i₁ + i₂ + i₃) (omega nat_arith) j r)).0) in
-                              rw (← sub-eq-add-neg {G = ℚ} _, sub_self_div-two K,
-                                  sub-add-sub_cancel {G = ℚ} _)
-                                at t))))))
-
-  pub mk-le_of_forall_le :
-      {f : CauSeq ℚ abs} {x : ℝ} (h : ∃ λ (i : ℕ). (j : ℕ) → j ≥ i → ℚ↑ ((⇓ f).0 j) ≤ x) → mk f ≤ x
-  unfolding CauSeq
-  mk-le_of_forall_le h = neg-le-neg_iff.0 (
-      rw (← mk-neg) (
-        le-mk_of_forall_le
-          (∥∥₁_map h λ (i, H). (i, λ j ij. rw (Rat.cast-neg {α = ℝ}) (neg-le-neg_iff.1 (H j ij))))))
-
-  pub mk_near_of_forall_near :
-      {f : CauSeq ℚ abs} {x ε : ℝ} (H : ∃ λ (i : ℕ). (j : ℕ) → j ≥ i → ∣ ℚ↑ ((⇓ f).0 j) - x ∣ ≤ ε)
-      → ∣ mk f - x ∣ ≤ ε
-  mk_near_of_forall_near H =
-      abs-sub-le_iff.1
-        (sub-le_iff_le-add'.1 (mk-le_of_forall_le (
-              ∥∥₁_map H λ (i, h). (i, λ j ij. sub-le_iff_le-add'.0 (abs-sub-le_iff.0 (h j ij)).0))),
-          sub-le_comm.1 (le-mk_of_forall_le
-              (∥∥₁_map H λ (i, h). (i, λ j ij. sub-le_comm.0 (abs-sub-le_iff.0 (h j ij)).1))))
-
-  pub mul-add-one-le-add-one-pow : {a : ℝ} (ha : 𝟘 ≤ a) (b : ℕ) → a * ℕ↑ b + 𝟙 ≤ (a + 𝟙) ^ b
-  unfolding Cut.one Cut.zero
-  mul-add-one-le-add-one-pow {a} ha b = g b
-    where
-      g : (n : ℕ) → a * ℕ↑ n + 𝟙 ≤ (a + 𝟙) ^ n
-      g zero = simp (mul-zero {M₀ = ℝ} _, zero-add {M = ℝ} _, pow-zero {M = ℝ} _) (Std.le_refl 𝟙)
-      g (suc n) =
-          _
-          ≡≤⟨ simp (Nat.cast-add {R = ℝ} n 1, mul-add {R = ℝ} _, mul-one {M = ℝ} _,
-              add_assoc {G = ℝ} _, add_left_comm (a * ℕ↑ n) a 𝟙, zero-add {M = ℝ} _,
-              one-pow {M = ℝ} _, one-mul {M = ℝ} _) ⟩
-            (𝟘 + 𝟙) ^ n * a + (a * ℕ↑ n + 𝟙)
-          ≤≡⟨ add-le-add
-              (mul-le-mul_of_nonneg_right
-                (pow-le-pow_left₀ (rw (zero-add {M = ℝ} 𝟙) zero-le-one)
-                  (add-le-add ha (le_refl (𝟙 {α = ℝ}))) n)
-                ha)
-              (g n) ⟩
-            (a + 𝟙) ^ n * a + (a + 𝟙) ^ n
-          ≡⟨ simp (pow-succ {M = ℝ} _, mul-add {R = ℝ} _, mul-one {M = ℝ} _) ⟩ (a + 𝟙) ^ (n + 1) ∎
-
-pub from Real use
-    is_ordered_cancel_add_monoid as Real-is_ordered_cancel_add_monoid,
-    semilattice_inf as Real-semilattice_inf, semilattice_sup as Real-semilattice_sup,
-    le_total_r as Real-le_total_r, is_domain as Real-is_domain, decidable_lt as Real-decidable_lt,
-    decidable_le as Real-decidable_le, decidable_eq as Real-decidable_eq
-
-mod _ {ℓ} {R : Type ℓ} ⦃powR : Pow R ℕ⦄ (f : R → ℝ) where
-  unfoldable pub IsPowMulᵖ : Ω
-  IsPowMulᵖ = code_of ((a : R) (n : ℕ) → 1 ≤ n → f (a ^ n) ≡ f a ^ n)
-
-  -- A function `f : R → ℝ` is power-multiplicative if for all `r ∈ R` and all positive `n ∈ ℕ`,
-  -- `f (r ^ n) ≡ (f r) ^ n`.
-  abbrev pub IsPowMul : Type 0
-  IsPowMul = El IsPowMulᵖ
-
-pub mod IsPowMul where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃powR : Pow R ℕ⦄ {f : R → ℝ} where
-    pub fold : (h : (a : R) (n : ℕ) → 1 ≤ n → f (a ^ n) ≡ f a ^ n) → IsPowMul f
-    unfolding IsPowMulᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : IsPowMul f) (a : R) (n : ℕ) → 1 ≤ n → f (a ^ n) ≡ f a ^ n
-    unfolding IsPowMulᵖ
-    «unfold» h = dec h
-
-  pub map-one-le-one {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ {f : R → ℝ} (hf : IsPowMul f) → f 𝟙 ≤ 𝟙
-  map-one-le-one {f} hf =
-      let hf1 : f 𝟙 ^ₙ 2 ≡ f 𝟙 = sym (ap f (sym (one-pow 2)) ∙ «unfold» hf 𝟙 2 one-le-two) in
-      or_elim (eq-zero-or-one_of_sq-eq_self hf1) (λ h. rw h zero-le-one) λ h. rw h (le_refl 𝟙)
-
-pub mod RingHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃rα : Ring α⦄ {β : Type κ} ⦃rβ : Ring β⦄ (nα : α → ℝ) (nβ : β → ℝ)
-      (f : α →+* β) where
-    unfoldable pub IsBoundedWrtᵖ : Ω
-    IsBoundedWrtᵖ = code_of (∃ λ (C : ℝ). 𝟘 < C × ((x : α) → nβ (⟦ f ⟧ x) ≤ C * nα x))
-
-    -- A ring homomorphism `f : α →+* β` is bounded with respect to the functions `nα : α → ℝ` and
-    -- `nβ : β → ℝ` if there exists a positive constant `C` such that for all `x` in `α`,
-    -- `nβ (f x) ≤ C * nα x`.
-    abbrev pub IsBoundedWrt : Type 0
-    IsBoundedWrt = El IsBoundedWrtᵖ
-
-  pub mod IsBoundedWrt where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃rβ : Ring β⦄
-        {nα : α → ℝ} {nβ : β → ℝ} {f : α →+* β} where
-      pub fold :
-          (h : ∃ λ (C : ℝ). 𝟘 < C × ((x : α) → nβ (⟦ f ⟧ x) ≤ C * nα x)) → IsBoundedWrt nα nβ f
-      unfolding IsBoundedWrtᵖ
+  pub mod HolderConjugate where
+    mod _ {p q : ℝ} where
+      pub fold : (h : HolderTriple p q 𝟙) → HolderConjugate p q
       fold h = enc h
 
-      pub «unfold» :
-          (h : IsBoundedWrt nα nβ f) → ∃ λ (C : ℝ). 𝟘 < C × ((x : α) → nβ (⟦ f ⟧ x) ≤ C * nα x)
-      unfolding IsBoundedWrtᵖ
+      pub «unfold» : (h : HolderConjugate p q) → HolderTriple p q 𝟙
       «unfold» h = dec h
 
-infixr 73 ◌•ℝ◌
-abbrev pub ◌•ℝ◌ {ℓ} : {α : Type ℓ} ⦃smulα : SMul ℝ α⦄ (n : ℝ) (x : α) → α
-◌•ℝ◌ n x = HSMul-hsmul n x
+pub mod NnReal where
+  -- Nonnegative real numbers `p q r : ℝ≥0` are said to be a **Hölder triple** if `p` and `q` are
+  -- positive and `p ⁻¹ + q ⁻¹ ≡ r ⁻¹`.
+  pub record HolderTriple (p q r : ℝ≥0) : Type 0 where
+    pub inv_add_inv_eq_inv' : p ⁻¹ + q ⁻¹ ≐ r ⁻¹
+    pub left_pos' : 𝟘 < p
+    pub right_pos' : 𝟘 < q
 
-infixr 80 ◌^ℝ◌
-abbrev pub ◌^ℝ◌ {ℓ} : {α : Type ℓ} ⦃powα : Pow α ℝ⦄ (x : α) (n : ℝ) → α
-◌^ℝ◌ x n = HPow-hpow x n
+  abbrev pub HolderTripleᵖ : (p q r : ℝ≥0) → Ω
+  HolderTripleᵖ p q r = ⟪ HolderTriple p q r ⟫
 
-abbrev pub ℝ# : (n : ℕ) → ℝ
-ℝ# n = Nat.cast n
+  pub mod HolderTriple where
+    instance abbrev pub encodes : {p q r : ℝ≥0} → Enc (HolderTriple p q r)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : {p q r : ℝ≥0} → Mere (HolderTriple p q r)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        {p q r : ℝ≥0} (inv_add_inv_eq_inv : p ⁻¹ + q ⁻¹ ≐ r ⁻¹) (left_pos : 𝟘 < p)
+        (right_pos : 𝟘 < q)
+        → HolderTriple p q r
+    mk inv_add_inv_eq_inv left_pos right_pos = record {
+      inv_add_inv_eq_inv' = inv_add_inv_eq_inv;
+      left_pos' = left_pos;
+      right_pos' = right_pos;
+    }
+
+    pub inv-add-inv-eq-inv : {p q r : ℝ≥0} (h : HolderTriple p q r) → p ⁻¹ + q ⁻¹ ≡ r ⁻¹
+    inv-add-inv-eq-inv h = dec h.inv_add_inv_eq_inv'
+
+    pub iff : (p q r : ℝ≥0) → HolderTriple p q r ↔ p ⁻¹ + q ⁻¹ ≡ r ⁻¹ × (𝟘 < p × 𝟘 < q)
+    iff p q r = (λ h. (out_eq h.inv_add_inv_eq_inv', (h.left_pos', h.right_pos')),
+        λ (e, (a, b)). mk (in_eq e) a b)
+
+    pub intro :
+        {p q r : ℝ≥0} (inv_add_inv_eq_inv : p ⁻¹ + q ⁻¹ ≡ r ⁻¹) (left_pos : 𝟘 < p)
+        (right_pos : 𝟘 < q)
+        → HolderTriple p q r
+    intro inv_add_inv_eq_inv left_pos right_pos = record {
+      inv_add_inv_eq_inv' = in_eq inv_add_inv_eq_inv;
+      left_pos' = left_pos;
+      right_pos' = right_pos;
+    }
+
+    mod _ {p q r : ℝ≥0} (h : HolderTriple p q r) where
+      pub pos : 𝟘 < p
+      pos = h.left_pos'
+
+      pub right_pos : 𝟘 < q
+      right_pos = h.right_pos'
+
+  from HolderTriple use encodes as HolderTriple-encodes, mere as HolderTriple-mere
+
+  abbrev pub HolderConjugateᵖ : (p q : ℝ≥0) → Ω
+  HolderConjugateᵖ p q = HolderTripleᵖ p q 𝟙
+
+  -- Nonnegative real numbers `p q : ℝ≥0` are **Hölder conjugate** if they are positive and satisfy
+  -- the equality `p ⁻¹ + q ⁻¹ ≡ 𝟙`. This condition shows up in many theorems in analysis, notably
+  -- related to L^p norms.
+  --
+  -- It is equivalent that `𝟙 < p` and `p ⁻¹ + q ⁻¹ ≡ 𝟙`. See `NnReal.HolderConjugate.iff`.
+  abbrev pub HolderConjugate : (p q : ℝ≥0) → Type 0
+  HolderConjugate p q = El (HolderConjugateᵖ p q)
+
+  -- The conjugate exponent of `p` is `q ≡ p / (p - 𝟙)`, so that `p ⁻¹ + q ⁻¹ ≡ 𝟙`.
+  unfoldable pub conj_exponent : (p : ℝ≥0) → ℝ≥0
+  conj_exponent p = p / (p - 𝟙)
+
+  pub mod HolderTriple where
+    pub coe_iff : {p q r : ℝ≥0} → Real.HolderTriple (↑ℝ p) (↑ℝ q) (↑ℝ r) ↔ HolderTriple p q r
+    unfolding NnReal.mk to_real
+    coe_iff {p} {q} {r} =
+        (λ t.
+            intro
+              (coe_inj.0
+                (rw (coe-add, coe-inv p, coe-inv q, coe-inv r) (out_eq t.inv_add_inv_eq_inv')))
+              (coe-lt-coe.0 t.left_pos') (coe-lt-coe.0 t.right_pos'),
+          λ t.
+            Real.HolderTriple.intro
+              (rw (← coe-inv p, ← coe-inv q, ← coe-inv r, ← coe-add)
+                (ap to_real (out_eq t.inv_add_inv_eq_inv')))
+              (coe-lt-coe.1 t.left_pos') (coe-lt-coe.1 t.right_pos'))
+
+    pub «coe» : {p q r : ℝ≥0} → HolderTriple p q r → Real.HolderTriple (↑ℝ p) (↑ℝ q) (↑ℝ r)
+    «coe» h = grind coe_iff
+
+  pub mod HolderConjugate where
+    pub coe_iff : {p q : ℝ≥0} → Real.HolderConjugate (↑ℝ p) (↑ℝ q) ↔ HolderConjugate p q
+    unfolding mk to_real
+    coe_iff {p} {q} = iff_by (eqv (HolderTriple.coe_iff {p = p} {q = q} {r = 𝟙}))
+
+    pub «coe» : {p q : ℝ≥0} → HolderConjugate p q → Real.HolderConjugate (↑ℝ p) (↑ℝ q)
+    «coe» h = grind coe_iff
+
+  pub mod HolderTriple where
+    pub of_pos : {p q : ℝ≥0} (hp : 𝟘 < p) (hq : 𝟘 < q) → HolderTriple p q ((p ⁻¹ + q ⁻¹) ⁻¹)
+    of_pos {p} {q} hp hq = mk (in_eq (sym (inv-inv (p ⁻¹ + q ⁻¹)))) hp hq
+
+    mod _ {p q r : ℝ≥0} (h : HolderTriple p q r) where
+      pub symm : HolderTriple q p r
+      symm = intro (add_comm (q ⁻¹) (p ⁻¹) ∙ inv-add-inv-eq-inv h) h.right_pos' h.left_pos'
+
+      pub nonneg : 𝟘 ≤ p
+      nonneg = search (pos, le_of_lt)
+
+      pub ne-zero : p ≢ 𝟘
+      ne-zero = grind (pos, ne_of_gt)
+
+      pub inv-pos : 𝟘 < p ⁻¹
+      inv-pos = Root.inv-pos.1 (pos h)
+
+      pub inv_nonneg : 𝟘 ≤ p ⁻¹
+      inv_nonneg = search (Up.ConjExponents.NnReal.HolderTriple.inv-pos, le_of_lt)
+
+      pub inv-ne-zero : p ⁻¹ ≢ 𝟘
+      inv-ne-zero = grind (Up.ConjExponents.NnReal.HolderTriple.inv-pos, ne_of_gt)
+
+      pub one-div-pos : 𝟘 < 𝟙 / p
+      one-div-pos = Root.one-div-pos.1 (pos h)
+
+      pub one-div_nonneg : 𝟘 ≤ 𝟙 / p
+      one-div_nonneg = search (Up.ConjExponents.NnReal.HolderTriple.one-div-pos, le_of_lt)
+
+      pub one-div-ne-zero : 𝟙 / p ≢ 𝟘
+      one-div-ne-zero = grind (Up.ConjExponents.NnReal.HolderTriple.one-div-pos, ne_of_gt)
+
+    mod _ {p q r : ℝ≥0} (h : HolderTriple p q r) where
+      -- For `r`, instead of `p`
+      pub pos' : 𝟘 < r
+      pos' = Root.inv-pos.0 (rw (inv-add-inv-eq-inv h) at (add-pos (inv-pos h) (inv-pos (symm h))))
+
+      -- For `r`, instead of `p`
+      pub nonneg' : 𝟘 ≤ r
+      nonneg' = search (Up.ConjExponents.NnReal.HolderTriple.pos', le_of_lt)
+
+      -- For `r`, instead of `p`
+      pub ne-zero' : r ≢ 𝟘
+      ne-zero' = grind (Up.ConjExponents.NnReal.HolderTriple.pos', ne_of_gt)
+
+      -- For `r`, instead of `p`
+      pub inv-pos' : 𝟘 < r ⁻¹
+      inv-pos' = Root.inv-pos.1 pos'
+
+      -- For `r`, instead of `p`
+      pub inv_nonneg' : 𝟘 ≤ r ⁻¹
+      inv_nonneg' = search (Up.ConjExponents.NnReal.HolderTriple.inv-pos', le_of_lt)
+
+      -- For `r`, instead of `p`
+      pub inv-ne-zero' : r ⁻¹ ≢ 𝟘
+      inv-ne-zero' = grind (Up.ConjExponents.NnReal.HolderTriple.inv-pos', ne_of_gt)
+
+      -- For `r`, instead of `p`
+      pub one-div-pos' : 𝟘 < 𝟙 / r
+      one-div-pos' = Root.one-div-pos.1 pos'
+
+      -- For `r`, instead of `p`
+      pub one-div_nonneg' : 𝟘 ≤ 𝟙 / r
+      one-div_nonneg' = search (Up.ConjExponents.NnReal.HolderTriple.one-div-pos', le_of_lt)
+
+      -- For `r`, instead of `p`
+      pub one-div-ne-zero' : 𝟙 / r ≢ 𝟘
+      one-div-ne-zero' = grind (Up.ConjExponents.NnReal.HolderTriple.one-div-pos', ne_of_gt)
+
+      -- useful for introducing all three facts simultaneously within a proof.
+      pub all_pos : 𝟘 < p × (𝟘 < q × 𝟘 < r)
+      all_pos = search (pos, Up.ConjExponents.NnReal.HolderTriple.pos')
+
+      pub inv-eq : r ⁻¹ ≡ p ⁻¹ + q ⁻¹
+      inv-eq = sym (inv-add-inv-eq-inv h)
+
+      pub one-div-add-one-div : 𝟙 / p + 𝟙 / q ≡ 𝟙 / r
+      one-div-add-one-div =
+          ap₂ ◌+◌ (one-div p) (one-div q) ∙ out_eq h.inv_add_inv_eq_inv' ∙ sym (one-div r)
+
+      pub one-div-eq : 𝟙 / r ≡ 𝟙 / p + 𝟙 / q
+      one-div-eq = sym one-div-add-one-div
+
+      pub inv-inv-add-inv : (p ⁻¹ + q ⁻¹) ⁻¹ ≡ r
+      inv-inv-add-inv =
+          coe_inj.0
+            (rw (coe-inv, coe-add, coe-inv, coe-inv) (Real.HolderTriple.inv-inv-add-inv («coe» h)))
+
+      pub inv-lt-inv : p ⁻¹ < r ⁻¹
+      unfolding NnReal NnReal.mk ◌<ᵖ◌
+      inv-lt-inv = Real.HolderTriple.inv-lt-inv («coe» h)
+
+      pub lt : r < p
+      unfolding NnReal to_real ◌<ᵖ◌
+      lt = Real.HolderTriple.lt («coe» h)
+
+    mod _ {p q r : ℝ≥0} (h : HolderTriple p q r) where
+      pub inv-sub-inv-eq-inv : r ⁻¹ - q ⁻¹ ≡ p ⁻¹
+      unfolding NnReal.mk to_real
+      inv-sub-inv-eq-inv = coe_inj.0 (
+          rw (coe-sub (le_of_lt (inv-lt-inv (symm h))))
+            (Real.HolderTriple.inv-sub-inv-eq-inv («coe» h)))
+
+      pub HolderConjugate-div-div : HolderConjugate (p / r) (q / r)
+      HolderConjugate-div-div =
+          enc (intro e (div-pos (pos h) (pos' h)) (div-pos (right_pos h) (pos' h)))
+        where
+          e : (p / r) ⁻¹ + (q / r) ⁻¹ ≡ 𝟙 ⁻¹
+          e =
+              rw (div-eq-mul-inv p r, div-eq-mul-inv q r, mul-inv_rev p (r ⁻¹),
+                  mul-inv_rev q (r ⁻¹), inv-inv r)
+                (sym (mul-add r (p ⁻¹) (q ⁻¹))
+                  ∙ ap (r *◌) (inv-add-inv-eq-inv h)
+                  ∙ mul-inv_cancel₀ (ne-zero' h)
+                  ∙ sym (inv-one {G = ℝ≥0}))
+
+  pub mod HolderConjugate where
+    pub two-two : HolderConjugate (# 2) (# 2)
+    two-two =
+        let t : HolderTriple (# 2) (# 2) 𝟙 =
+          HolderTriple.intro
+            (ap₂ ◌+◌ (sym (Root.one-div (# 2))) (sym (Root.one-div (# 2)))
+              ∙ add_halves ⦃h = ZeroLeOneClass.ne_zero-two _ ⦃h = NeZero.one⦄⦄ 𝟙
+              ∙ sym inv-one)
+            (zero-lt-two ⦃h = NeZero.one⦄) (zero-lt-two ⦃h = NeZero.one⦄) in
+        enc t
+
+    mod _ {p q : ℝ≥0} (h : HolderConjugate p q) where
+      pub symm : HolderConjugate q p
+      symm =
+          let t : HolderTriple p q 𝟙 = dec h in
+          let s : HolderTriple q p 𝟙 = HolderTriple.symm t in enc s
+
+      pub inv-add-inv-eq-one : p ⁻¹ + q ⁻¹ ≡ 𝟙
+      inv-add-inv-eq-one =
+          let t : HolderTriple p q 𝟙 = dec h in HolderTriple.inv-add-inv-eq-inv t ∙ inv-one
+
+    mod _ {p q : ℝ≥0} (h : HolderConjugate p q) where
+      pub sub-one-pos : 𝟘 < p - 𝟙
+      sub-one-pos = tsub-pos_of_lt (HolderTriple.lt {q = q} (dec h))
+
+      pub sub-one-ne-zero : p - 𝟙 ≢ 𝟘
+      sub-one-ne-zero = ne_of_gt sub-one-pos
+
+      pub conjugate-eq : q ≡ p / (p - 𝟙)
+      unfolding mk to_real ◌≤ᵖ◌
+      conjugate-eq =
+          let c : Real.HolderTriple (↑ℝ p) (↑ℝ q) 𝟙 = dec («coe» h) in
+          coe_inj.0 (
+            rw (coe-sub (le_of_lt (Real.HolderTriple.lt c)), coe-one)
+              (Real.HolderConjugate.conjugate-eq («coe» h)))
+
+      pub conj_exponent-eq : NnReal.conj_exponent p ≡ q
+      unfolding NnReal.conj_exponent
+      conj_exponent-eq = sym conjugate-eq
+
+      pub one-sub-inv : 𝟙 - p ⁻¹ ≡ q ⁻¹
+      one-sub-inv =
+          tsub-eq_of_eq-add
+            ⦃alrlα = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℝ≥0
+              ⦃lcaN = AddLeftCancelMonoid.to_add_left_cancel_semigroup.to_is_left_cancel_add⦄⦄
+            (sym (inv-add-inv-eq-one (symm h)))
+
+      pub sub-one-mul-conj : (p - 𝟙) * q ≡ p
+      sub-one-mul-conj = rw (mul_comm (p - 𝟙) q) ((eq-div_iff sub-one-ne-zero).0 conjugate-eq)
+
+      pub mul-eq-add : p * q ≡ p + q
+      mul-eq-add =
+          rw (inv-one, mul-one p, mul-add p, mul-inv_cancel₀ (z h), add-mul {R = ℝ≥0} _, one-mul q,
+              inv-mul_cancel_right₀ (z (symm h)) p, add_comm q p)
+            at (ap (λ x. p * x * q) (HolderTriple.inv-eq (t h)))
+        where
+          t : {a b : ℝ≥0} → HolderConjugate a b → HolderTriple a b 𝟙
+          t k = dec k
+
+          z : {a b : ℝ≥0} → HolderConjugate a b → a ≢ 𝟘
+          z k = HolderTriple.ne-zero (t k)
+
+      pub div-conj-eq-sub-one : p / q ≡ p - 𝟙
+      div-conj-eq-sub-one =
+          sym
+            ((eq-div_iff (HolderTriple.ne-zero {q = p} {r = 𝟙} (dec (symm h)))).1 sub-one-mul-conj)
+
+      pub inv-add-inv_enn_real : ↑ℝ≥0∞ (p ⁻¹) + ↑ℝ≥0∞ (q ⁻¹) ≡ 𝟙
+      inv-add-inv_enn_real = rw (← EnnReal.coe-add, inv-add-inv-eq-one h) refl
+
+    pub iff : {p q : ℝ≥0} → HolderConjugate p q ↔ 𝟙 < p × p ⁻¹ + q ⁻¹ ≡ 𝟙
+    unfolding mk to_real
+    iff =
+        Iff.trans (Iff.symm coe_iff)
+          (Iff.trans Real.HolderConjugate.iff (and_congr coe-lt-coe coe_inj))
+
+    pub inv-inv :
+        {a b : ℝ≥0} (ha : 𝟘 < a) (hb : 𝟘 < b) (hab : a + b ≡ 𝟙) → HolderConjugate (a ⁻¹) (b ⁻¹)
+    inv-inv {a} {b} ha hb hab =
+        let ea : a ⁻¹ ⁻¹ ≡ a = Root.inv-inv a in
+        let eb : b ⁻¹ ⁻¹ ≡ b = Root.inv-inv b in
+        let e1 : 𝟙 ⁻¹ ≡ 𝟙 = inv-one in
+        enc (
+          HolderTriple.mk (in_eq (ap₂ (λ x y. x + y) ea eb ∙ hab ∙ sym e1)) (inv-pos.1 ha)
+            (inv-pos.1 hb))
+
+    mod _ {a : ℝ≥0} (ha₀ : 𝟘 < a) (ha₁ : a < 𝟙) where
+      pub inv-one-sub-inv : HolderConjugate (a ⁻¹) ((𝟙 - a) ⁻¹)
+      inv-one-sub-inv =
+          let ea : a ⁻¹ ⁻¹ ≡ a = Root.inv-inv a in
+          let eb : (𝟙 - a) ⁻¹ ⁻¹ ≡ 𝟙 - a = Root.inv-inv (𝟙 - a) in
+          iff.1 ((one-lt-inv₀ ha₀).1 ha₁,
+            ap₂ (λ x y. x + y) ea eb ∙ add-tsub_cancel_of_le (le_of_lt ha₁))
+
+      pub one-sub-inv-inv : HolderConjugate ((𝟙 - a) ⁻¹) (a ⁻¹)
+      one-sub-inv-inv = search (Up.ConjExponents.NnReal.HolderConjugate.inv-one-sub-inv, symm)
+
+    pub comm : {p q : ℝ≥0} → HolderConjugate p q ↔ HolderConjugate q p
+    comm = search symm
+
+    pub iff_eq-conj_exponent : {p q : ℝ≥0} (hp : 𝟙 < p) → HolderConjugate p q ↔ q ≡ p / (p - 𝟙)
+    unfolding mk to_real
+    iff_eq-conj_exponent {p} {q} hp = Iff.trans (Iff.symm coe_iff) (
+        Iff.trans (Real.HolderConjugate.iff_eq-conj_exponent (coe-lt-coe.1 hp)) (
+          subst (λ x. ↑ℝ q ≡ ↑ℝ p / x ↔ q ≡ p / (p - 𝟙))
+            (coe-sub (le_of_lt hp) ∙ ap (λ x. ↑ℝ p - x) coe-one) coe_inj))
+
+    pub conj_exponent : {p : ℝ≥0} (h : 𝟙 < p) → HolderConjugate p (NnReal.conj_exponent p)
+    unfolding NnReal.conj_exponent
+    conj_exponent h = simp iff_eq-conj_exponent
+
+    pub one-div :
+        {a b : ℝ≥0} (ha : 𝟘 < a) (hb : 𝟘 < b) (hab : a + b ≡ 𝟙) → HolderConjugate (𝟙 / a) (𝟙 / b)
+    one-div {a} {b} ha hb hab =
+        subst (λ x. HolderConjugate x (𝟙 / b)) (sym (Root.one-div a))
+          (subst (HolderConjugate (a ⁻¹)) (sym (Root.one-div b)) (inv-inv ha hb hab))
+
+  pub mod HolderTriple where
+    pub coe_iffᵖ : {p q r : ℝ≥0} → Real.HolderTripleᵖ (↑ℝ p) (↑ℝ q) (↑ℝ r) ≡ HolderTripleᵖ p q r
+    coe_iffᵖ {p} {q} {r} = eqv (coe_iff {p = p} {q = q} {r = r})
+
+pub from NnReal.HolderTriple use
+    encodes as NnReal-HolderTriple-encodes, mere as NnReal-HolderTriple-mere
+
+pub mod NnReal where
+  pub mod HolderConjugate where
+    mod _ {p q : ℝ≥0} where
+      pub fold : (h : HolderTriple p q 𝟙) → HolderConjugate p q
+      fold h = enc h
+
+      pub «unfold» : (h : HolderConjugate p q) → HolderTriple p q 𝟙
+      «unfold» h = dec h
 
 pub mod Real where
-  unfoldable pub rec_on {ℓ} :
-      {motive : ℝ → Type ℓ} (t : ℝ)
-      (of_cauchy : (cauchy : CauSeq.Completion.Cauchy abs) → motive (Real.of_cauchy cauchy))
-      → motive t
-  rec_on {motive} t of_cauchy = rec {motive = motive} of_cauchy t
+  pub mod HolderTriple where
+    pub to_nn_real : {p q r : ℝ} (h : HolderTriple p q r)
+        → NnReal.HolderTriple (Real.to_nn_real p) (Real.to_nn_real q) (Real.to_nn_real r)
+    unfolding NnReal.mk NnReal.to_real Real.to_nn_real
+    to_nn_real {p} {q} {r} h =
+        NnReal.HolderTriple.coe_iff.0
+          (rw (e p (nonneg h), e q (nonneg (symm h)), e r (nonneg' h)) h)
+      where
+        e : (x : ℝ) → 𝟘 ≤ x → ↑ℝ (Real.to_nn_real x) ≡ x
+        e x hx = sup_of_le_left hx
+
+  pub mod HolderConjugate where
+    pub to_nn_real : {p q : ℝ} (h : HolderConjugate p q)
+        → NnReal.HolderConjugate (Real.to_nn_real p) (Real.to_nn_real q)
+    to_nn_real {p} {q} h =
+        let t : HolderTriple p q 𝟙 = dec h in
+        let s : NnReal.HolderTriple (Real.to_nn_real p) (Real.to_nn_real q) 𝟙 =
+          rw to_nn_real-one at (HolderTriple.to_nn_real t) in
+        enc s
+
+pub mod EnnReal where
+  -- The conjugate exponent of `p` is `q ≡ 𝟙 + (p - 𝟙) ⁻¹`, so that `p ⁻¹ + q ⁻¹ ≡ 𝟙`.
+  unfoldable pub conj_exponent : (p : ℝ≥0∞) → ℝ≥0∞
+  conj_exponent p = 𝟙 + (p - 𝟙) ⁻¹
+
+  pub coe-conj_exponent :
+      {p : ℝ≥0} (hp : 𝟙 < p) → ↑ℝ≥0∞ (NnReal.conj_exponent p) ≡ conj_exponent (↑ℝ≥0∞ p)
+  unfolding conj_exponent of_nn_real NnReal.conj_exponent Option.map₂ WithTop.map₂ WithTop.some
+      WithTop.sub
+  coe-conj_exponent {p} hp =
+      let hne : p - 𝟙 ≢ 𝟘 = ne_of_gt (tsub-pos_of_lt hp) in
+      let e : p / (p - 𝟙) ≡ 𝟙 + (p - 𝟙) ⁻¹ =
+        subst (λ x. x / (p - 𝟙) ≡ 𝟙 + (p - 𝟙) ⁻¹) (tsub-add_cancel_of_le (le_of_lt hp))
+          (Root.add-div (p - 𝟙) 𝟙 (p - 𝟙) ∙ ap₂ ◌+◌ (Root.div_self hne) (one-div (p - 𝟙))) in
+      rw (← coe-inv hne) (ap of_nn_real e)
+
+  pub mod HolderTriple where
+    pub coe_iff : {p q r : ℝ≥0} (hr : r ≢ 𝟘)
+        → HolderTriple (↑ℝ≥0∞ p) (↑ℝ≥0∞ q) (↑ℝ≥0∞ r) ↔ NnReal.HolderTriple p q r
+    unfolding of_nn_real Option.map₂ WithTop.map₂ WithTop.some
+    coe_iff {p} {q} {r} hr =
+        (λ h.
+            let hp : p ≢ 𝟘 = λ a. hr (coe_inj.0 (
+                unique 𝟘 (↑ℝ≥0∞ q) (↑ℝ≥0∞ r) ⦃htp = rw (a, coe-zero) at h⦄ 𝟘
+                  ⦃hr' = symm ⦃hpqr = has_zero (↑ℝ≥0∞ q)⦄⦄
+                ∙ sym coe-zero)) in
+            let hq : q ≢ 𝟘 = λ a. hr (coe_inj.0
+                (unique (↑ℝ≥0∞ p) 𝟘 (↑ℝ≥0∞ r) ⦃htp = rw (a, coe-zero) at h⦄ 𝟘 ∙ sym coe-zero)) in
+            NnReal.HolderTriple.intro
+              (simp (← coe-inv hp, ← coe-inv hq, ← coe-inv hr, coe_inj) at
+                (inv-add-inv-eq-inv (↑ℝ≥0∞ p) (↑ℝ≥0∞ q) (↑ℝ≥0∞ r) ⦃i = h⦄))
+              (Ne.bot-lt hp) (Ne.bot-lt hq),
+          λ h. intro (
+            rw (← coe-inv (NnReal.HolderTriple.ne-zero h),
+                ← coe-inv (NnReal.HolderTriple.ne-zero (NnReal.HolderTriple.symm h)), ← coe-inv hr)
+              (ap of_nn_real (NnReal.HolderTriple.inv-add-inv-eq-inv h))))
+
+pub mod NnReal where
+  pub mod HolderTriple where
+    pub coe_ennreal : {p q r : ℝ≥0} (hr : r ≢ 𝟘)
+        → HolderTriple p q r
+        → EnnReal.HolderTriple (↑ℝ≥0∞ p) (↑ℝ≥0∞ q) (↑ℝ≥0∞ r)
+    coe_ennreal hr h = (EnnReal.HolderTriple.coe_iff hr).1 h
+
+pub mod EnnReal where
+  pub mod HolderConjugate where
+    pub coe_iff : {p q : ℝ≥0} → HolderConjugate (↑ℝ≥0∞ p) (↑ℝ≥0∞ q) ↔ NnReal.HolderConjugate p q
+    coe_iff =
+        let e = HolderTriple.coe_iff (one-ne-zero ⦃h = NeZero.one⦄) in
+        (λ h. enc (e.0 h), λ h. e.1 (dec h))
+
+pub mod NnReal where
+  pub mod HolderConjugate where
+    pub coe_ennreal :
+        {p q : ℝ≥0} → HolderConjugate p q → EnnReal.HolderConjugate (↑ℝ≥0∞ p) (↑ℝ≥0∞ q)
+    coe_ennreal h = EnnReal.HolderConjugate.coe_iff.1 h
+
+pub mod Real where
+  pub mod HolderTriple where
+    pub ennreal_of_real : {p q r : ℝ} (h : HolderTriple p q r)
+        → EnnReal.HolderTriple (EnnReal.of_real p) (EnnReal.of_real q) (EnnReal.of_real r)
+    ennreal_of_real h = EnnReal.HolderTriple.intro (
+        sym
+          (ap₂ ◌+◌ (EnnReal.of_real-inv_of_pos (pos h)) (EnnReal.of_real-inv_of_pos (pos (symm h))))
+        ∙ sym (
+            EnnReal.of_real-add (Root.inv_nonneg.1 (le_of_lt (pos h)))
+              (Root.inv_nonneg.1 (le_of_lt (pos (symm h)))))
+        ∙ ap EnnReal.of_real (inv-add-inv-eq-inv h)
+        ∙ EnnReal.of_real-inv_of_pos (pos' h))
+
+  pub mod HolderConjugate where
+    pub ennreal_of_real : {p q : ℝ} (h : HolderConjugate p q)
+        → EnnReal.HolderConjugate (EnnReal.of_real p) (EnnReal.of_real q)
+    ennreal_of_real {p} {q} h =
+        let t : HolderTriple p q 𝟙 = dec h in
+        subst (EnnReal.HolderTriple (EnnReal.of_real p) (EnnReal.of_real q)) EnnReal.of_real-one
+          (HolderTriple.ennreal_of_real t)
+
+pub mod EnnReal where
+  pub mod HolderTriple where
+    pub of_to_real :
+        {p q r : ℝ≥0∞}
+        (h : Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q) (EnnReal.to_real r))
+        → HolderTriple p q r
+    of_to_real h =
+        rw (of_real-to_real (ne_of_lt (to_real-pos_iff.0 (Real.HolderTriple.pos h)).1),
+            of_real-to_real
+              (ne_of_lt (to_real-pos_iff.0 (Real.HolderTriple.pos (Real.HolderTriple.symm h))).1),
+            of_real-to_real (ne_of_lt (to_real-pos_iff.0 (Real.HolderTriple.pos' h)).1))
+          at (Real.HolderTriple.ennreal_of_real h)
+
+    mod _ {p q : ℝ≥0∞} (r : ℝ≥0∞) (hp : 𝟘 < EnnReal.to_real p) (hq : 𝟘 < EnnReal.to_real q) where
+      pub to_real_iff :
+          Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q) (EnnReal.to_real r)
+          ↔ HolderTriple p q r
+      to_real_iff = (of_to_real,
+          λ h.
+            Real.HolderTriple.intro
+              (sym (
+                  to_real-add (λ e. ne_of_gt (to_real-pos_iff.0 hp).0 (inv-eq-top.0 e))
+                    (λ e. ne_of_gt (to_real-pos_iff.0 hq).0 (inv-eq-top.0 e))
+                  ∙ ap₂ ◌+◌ (to_real-inv p) (to_real-inv q))
+                ∙ ap EnnReal.to_real (inv-add-inv-eq-inv p q r ⦃i = h⦄)
+                ∙ to_real-inv r)
+              hp hq)
+
+      pub to_real : ⦃htp : HolderTriple p q r⦄
+          → Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q) (EnnReal.to_real r)
+      to_real = grind Up.ConjExponents.EnnReal.HolderTriple.to_real_iff
+
+    pub of_to_nn_real :
+        {p q r : ℝ≥0∞}
+        (h : NnReal.HolderTriple
+          (EnnReal.to_nn_real p)
+          (EnnReal.to_nn_real q)
+          (EnnReal.to_nn_real r))
+        → HolderTriple p q r
+    unfolding EnnReal.to_real
+    of_to_nn_real h = of_to_real (NnReal.HolderTriple.coe h)
+
+    mod _ {p q : ℝ≥0∞} (r : ℝ≥0∞) (hp : 𝟘 < EnnReal.to_nn_real p)
+        (hq : 𝟘 < EnnReal.to_nn_real q) where
+      pub to_nn_real_iff :
+          NnReal.HolderTriple (EnnReal.to_nn_real p) (EnnReal.to_nn_real q) (EnnReal.to_nn_real r)
+          ↔ HolderTriple p q r
+      unfolding EnnReal.to_real
+      to_nn_real_iff =
+          Iff.trans (Iff.symm NnReal.HolderTriple.coe_iff)
+            (to_real_iff r (NnReal.coe-pos.1 hp) (NnReal.coe-pos.1 hq))
+
+      pub to_nn_real : ⦃htp : HolderTriple p q r⦄
+          → NnReal.HolderTriple (EnnReal.to_nn_real p) (EnnReal.to_nn_real q) (EnnReal.to_nn_real r)
+      to_nn_real ⦃htp⦄ = (to_nn_real_iff).1 htp
+
+  pub mod HolderConjugate where
+    mod _ {p q : ℝ≥0∞} where
+      pub of_to_real :
+          (h : Real.HolderConjugate (EnnReal.to_real p) (EnnReal.to_real q)) → HolderConjugate p q
+      of_to_real h =
+          let t : Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q) 𝟙 = dec h in
+          HolderTriple.of_to_real
+            (subst (Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q)) (sym to_real-one) t)
+
+      mod _ (hp : 𝟙 < EnnReal.to_real p) where
+        pub to_real_iff :
+            Real.HolderConjugate (EnnReal.to_real p) (EnnReal.to_real q) ↔ HolderConjugate p q
+        to_real_iff = (of_to_real,
+            λ h.
+              let hs : HolderConjugate q p = symm ⦃hpq = h⦄ in
+              let h1 : 𝟙 < p = suppose_not λ n.
+                absurd (not-lt.1 (rw to_real-one at (to_real_mono one-ne-top (not-lt.0 n))) hp) in
+              let hq : 𝟘 < EnnReal.to_real q =
+                to_real-pos_iff.1 (pos q p ⦃hcpq = hs⦄, (lt-top_iff_one-lt q p ⦃hcpq = hs⦄).1 h1) in
+              let t : Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q)
+                  (EnnReal.to_real 𝟙) =
+                HolderTriple.to_real 𝟙 (lt_trans (zero-lt-one ⦃h = NeZero.one⦄) hp) hq ⦃htp = h⦄ in
+              enc (subst (Real.HolderTriple (EnnReal.to_real p) (EnnReal.to_real q)) to_real-one t))
+
+        pub to_real : ⦃hcpq : HolderConjugate p q⦄
+            → Real.HolderConjugate (EnnReal.to_real p) (EnnReal.to_real q)
+        to_real ⦃hcpq⦄ = (to_real_iff).1 hcpq
+
+      pub to_real_of_ne-top : (hp : p ≢ ∞) (hq : q ≢ ∞) ⦃hcpq : HolderConjugate p q⦄
+          → Real.HolderConjugate (EnnReal.to_real p) (EnnReal.to_real q)
+      to_real_of_ne-top hp hq = to_real (
+          rw to_real-one at (
+            (to_real-lt-to_real one-ne-top hp).1
+              ((lt-top_iff_one-lt q p ⦃hcpq = symm⦄).0 (Ne.lt-top hq))))
+
+      pub of_to_nn_real : (h : NnReal.HolderConjugate (EnnReal.to_nn_real p) (EnnReal.to_nn_real q))
+          → HolderConjugate p q
+      unfolding EnnReal.to_real
+      of_to_nn_real h = of_to_real (NnReal.HolderConjugate.coe h)
+
+      mod _ (hp : 𝟙 < EnnReal.to_nn_real p) where
+        pub to_nn_real_iff :
+            NnReal.HolderConjugate (EnnReal.to_nn_real p) (EnnReal.to_nn_real q)
+            ↔ HolderConjugate p q
+        unfolding EnnReal.to_real NnReal.mk NnReal.to_real
+        to_nn_real_iff =
+            via_iff (to_real_iff (NnReal.one-lt-coe.1 hp)) (simp (← NnReal.HolderTriple.coe_iffᵖ))
+
+        pub to_nn_real : ⦃hcpq : HolderConjugate p q⦄
+            → NnReal.HolderConjugate (EnnReal.to_nn_real p) (EnnReal.to_nn_real q)
+        to_nn_real ⦃hcpq⦄ = (to_nn_real_iff).1 hcpq
+
+    pub conj_exponent : {p : ℝ≥0∞} (hp : 𝟙 ≤ p) → HolderConjugate p (EnnReal.conj_exponent p)
+    unfolding EnnReal.conj_exponent
+    conj_exponent {p} hp = HolderTriple.intro {p = p} {q = 𝟙 + (p - 𝟙) ⁻¹} {r = 𝟙} (
+        add_comm (p ⁻¹) ((𝟙 + (p - 𝟙) ⁻¹) ⁻¹)
+        ∙ (AddLeCancellable.eq-tsub_iff_add-eq_of_le (AddLeCancellable-iff_ne-top.1 pinv)
+              (inv-le-one.1 hp)).0
+            F
+        ∙ sym inv-one)
+      where
+        hp0 : p ≢ 𝟘
+        hp0 = ne_of_gt (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.one⦄) hp)
+
+        pinv : p ⁻¹ ≢ ⊤
+        pinv a = hp0 (inv-eq-top.0 a)
+
+        F : (𝟙 + (p - 𝟙) ⁻¹) ⁻¹ ≡ 𝟙 - p ⁻¹
+        F =
+            or_elim (eq-or-lt_of_le hp)
+              (λ e.
+                let h1 : p - 𝟙 ≡ 𝟘 = ap (λ x. x - 𝟙) (sym e) ∙ tsub_self 𝟙 in
+                let hi : p ⁻¹ ≡ 𝟙 = ap (λ x. x ⁻¹) (sym e) ∙ inv-one in
+                let L : (𝟙 + (p - 𝟙) ⁻¹) ⁻¹ ≡ 𝟘 =
+                  ap (λ x. (𝟙 + x ⁻¹) ⁻¹) h1
+                  ∙ ap (λ x. (𝟙 + x) ⁻¹) inv-zero
+                  ∙ ap (λ x. x ⁻¹) (add-top 𝟙)
+                  ∙ inv-top in
+                let R : 𝟙 - p ⁻¹ ≡ 𝟘 = ap (λ x. 𝟙 - x) hi ∙ tsub_self 𝟙 in L ∙ sym R)
+              λ hp1.
+                or_elim (eq-or-ne p ⊤)
+                  (λ e.
+                    let L : (𝟙 + (p - 𝟙) ⁻¹) ⁻¹ ≡ 𝟙 =
+                      ap (λ x. (𝟙 + (x - 𝟙) ⁻¹) ⁻¹) e
+                      ∙ ap (λ x. (𝟙 + x ⁻¹) ⁻¹) (top-sub one-ne-top)
+                      ∙ ap (λ x. (𝟙 + x) ⁻¹) inv-top
+                      ∙ ap (λ x. x ⁻¹) (add-zero 𝟙)
+                      ∙ inv-one in
+                    let R : 𝟙 - p ⁻¹ ≡ 𝟙 =
+                      ap (λ x. 𝟙 - x ⁻¹) e ∙ ap (λ x. 𝟙 - x) inv-top ∙ tsub-zero 𝟙 in
+                    L ∙ sym R)
+                  λ hpt.
+                    let s1 : 𝟙 + (p - 𝟙) ⁻¹ ≡ (p - 𝟙 + 𝟙) / (p - 𝟙) = sym (
+                      add-div
+                      ∙ ap₂ (λ x y. x + y)
+                          (div_self (ne_of_gt (tsub-pos_of_lt hp1)) (sub-ne-top hpt))
+                          (one-div (p - 𝟙))) in
+                    ap (λ x. x ⁻¹)
+                      (s1
+                        ∙ ap (λ x. x / (p - 𝟙)) (tsub-add_cancel_of_le hp)
+                        ∙ div-eq-mul-inv p (p - 𝟙))
+                    ∙ mul-inv {a = p} {b = (p - 𝟙) ⁻¹} (or_inl hp0) (or_inl hpt)
+                    ∙ ap (λ x. p ⁻¹ * x) (Root.inv-inv (p - 𝟙))
+                    ∙ mul-sub {a = p ⁻¹} {b = p} {c = 𝟙} (λ _ _. pinv)
+                    ∙ ap₂ (λ x y. x - y) (inv-mul_cancel hp0 hpt) (mul-one (p ⁻¹))
+
+    instance pub conj_exponent_of_fact_le_of_nat :
+        {p : ℝ≥0∞} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ → HolderConjugate p (EnnReal.conj_exponent p)
+    conj_exponent_of_fact_le_of_nat = search (conj_exponent, Fact.out)
+
+    mod _ {p q : ℝ≥0∞} ⦃h : HolderConjugate p q⦄ where
+      pub conj_exponent-eq : EnnReal.conj_exponent p ≡ q
+      conj_exponent-eq = sym (
+          unique p q (EnnReal.conj_exponent p)
+            ⦃hq' = conj_exponent_of_fact_le_of_nat ⦃hp = Fact.mk (one-le p q)⦄⦄)
+
+      pub conj-eq : q ≡ 𝟙 + (p - 𝟙) ⁻¹
+      unfolding EnnReal.conj_exponent
+      conj-eq = sym conj_exponent-eq
+
+      pub mul-eq-add : p * q ≡ p + q
+      mul-eq-add =
+          let hq0 = ne-zero q p ⦃hcpq = symm⦄ in
+          let hp0 = ne-zero p q in
+          or_elim (eq-or-ne p ⊤) (λ e. rw (e, top-mul hq0, top-add {α = ℝ≥0∞} _))
+            λ hp.
+              or_elim (eq-or-ne q ⊤) (λ e. rw (e, mul-top hp0, add-top {α = ℝ≥0∞} _))
+                λ hq.
+                  let e = ap (λ x. p * x * q) (inv-add-inv-eq-one p q) in
+                  sym (
+                    rw (mul-add {R = ℝ≥0∞} p, mul-inv_cancel hp0 hp, add-mul {R = ℝ≥0∞} _,
+                        one-mul q, inv-mul_cancel_right hq0 hq, mul-one p)
+                      at e)
+                  ∙ add_comm q p
+
+      pub div-conj-eq-sub-one : p / q ≡ p - 𝟙
+      div-conj-eq-sub-one =
+          or_elim (eq-or-ne q ⊤)
+            (λ e.
+              let pe = (eq-top_iff_eq-one q p ⦃hcpq = symm⦄).0 e in
+              ap₂ (λ a b. a / b) pe e
+              ∙ one-div _
+              ∙ inv-top
+              ∙ sym (tsub_self 𝟙)
+              ∙ ap (λ a. a - 𝟙) (sym pe))
+            λ n.
+              let z = ne-zero q p ⦃hcpq = symm⦄ in
+              let d = div_self z n in
+              eq-sub_of_add-eq one-ne-top (
+                ap (λ x. p / q + x) (sym d)
+                ∙ sym add-div
+                ∙ ap (λ x. x / q) (sym mul-eq-add)
+                ∙ mul-div_assoc p q q
+                ∙ ap (p *◌) d
+                ∙ mul-one p)
+
+    pub inv-inv : {a b : ℝ≥0∞} (hab : a + b ≡ 𝟙) → HolderConjugate (a ⁻¹) (b ⁻¹)
+    inv-inv {a} {b} hab =
+        HolderTriple.mk (in_eq (rw (Root.inv-inv a, Root.inv-inv b, inv-one {G = ℝ≥0∞}) hab))
+
+    pub inv-one-sub-inv : {a : ℝ≥0∞} (ha : a ≤ 𝟙) → HolderConjugate (a ⁻¹) ((𝟙 - a) ⁻¹)
+    inv-one-sub-inv ha = inv-inv (add-tsub_cancel_of_le ha)
+
+    pub inv-one-sub-inv' : {a : ℝ≥0∞} (ha : 𝟙 ≤ a) → HolderConjugate a ((𝟙 - a ⁻¹) ⁻¹)
+    inv-one-sub-inv' {a} ha = rw (Root.inv-inv a) at (inv-one-sub-inv (inv-le-one.1 ha))
+
+    pub one-sub-inv-inv : {a : ℝ≥0∞} (ha : a ≤ 𝟙) → HolderConjugate ((𝟙 - a) ⁻¹) (a ⁻¹)
+    one-sub-inv-inv ha = search (inv-one-sub-inv, symm)
+
+    pub top-one : HolderConjugate ∞ 𝟙
+    top-one =
+        HolderTriple.mk (in_eq (simp (inv-top, the (inv-one {G = ℝ≥0∞}), zero-add {M = ℝ≥0∞} _)))
+
+    pub one-top : HolderConjugate 𝟙 ∞
+    one-top =
+        HolderTriple.mk (in_eq (simp (the (inv-one {G = ℝ≥0∞}), inv-top, add-zero {M = ℝ≥0∞} _)))
+
+  from HolderConjugate use
+      conj_exponent_of_fact_le_of_nat as HolderConjugate-conj_exponent_of_fact_le_of_nat
+
+  pub is_conj_exponent_comm : {p q : ℝ≥0∞} → HolderConjugate p q ↔ HolderConjugate q p
+  is_conj_exponent_comm = (λ h. HolderConjugate.symm ⦃hpq = h⦄, λ h. HolderConjugate.symm ⦃hpq = h⦄)
+
+  pub is_conj_exponent_iff_eq-conj_exponent :
+      {p q : ℝ≥0∞} (hp : 𝟙 ≤ p) → HolderConjugate p q ↔ q ≡ 𝟙 + (p - 𝟙) ⁻¹
+  unfolding conj_exponent
+  is_conj_exponent_iff_eq-conj_exponent {p} hp = (λ h. HolderConjugate.conj-eq ⦃h = h⦄,
+      λ e. subst (HolderConjugate p) (sym e) (HolderConjugate.conj_exponent hp))
+
+pub from EnnReal.HolderConjugate use
+    conj_exponent_of_fact_le_of_nat as EnnReal-HolderConjugate-conj_exponent_of_fact_le_of_nat
 
 -- ── rulesets
-pub ruleset simps = (Real.mk-lt, Real.mk-le, Real.mk-sup, Real.mk-inf, Real.mk-pos,
-    CauSeq.Completion.of_rat_rat, Real.ring_equiv_cauchy_apply,
-    Real.ring_equiv_cauchy_symm_apply_cauchy)
+pub ruleset simps = (NnReal.HolderTriple.coe_iff, NnReal.HolderTriple.coe_iffᵖ,
+    NnReal.HolderConjugate.coe_iff, EnnReal.HolderTriple.coe_iff, EnnReal.HolderConjugate.coe_iff)

@@ -1,1647 +1,1410 @@
--- Copyright (c) 2024 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Rational maps between schemes
+-- # Colimits in `MorphismProperty.Over P ⊤ S`
 --
--- ## Main definitions
+-- Let `P` be a morphism property in the category of schemes and `S` be a scheme. Let
+-- `D : 𝒥 ⥤ MorphismProperty.Over P ⊤ S` be a diagram and `𝒰` a locally directed open cover of `S`
+-- (e.g., the cover of all affine opens of `S`). Suppose the restrictions of `D` to
+-- `Dᵢ : 𝒥 ⥤ MorphismProperty.Over P ⊤ (𝒰.X i)` have a colimit for every `i`, then we show that also
+-- `D` has a colimit under the following assumptions:
 --
--- * `Scheme.PartialMap`: A partial map from `X` to `Y` (`Scheme.PartialMap X Y`) is
---   a morphism into `Y` defined on a dense open subscheme of `X`.
--- * `Scheme.PartialMap.Equiv`:
---   Two partial maps are equivalent if they are equal on a dense open subscheme.
--- * `Scheme.RationalMap`:
---   A rational map from `X` to `Y` (`X ⤏ Y`) is an equivalence class of partial maps.
--- * `Scheme.RationalMap.equiv_function_field_over`:
---   Given `S`-schemes `X` and `Y` such that `Y` is locally of finite type and `X` is integral,
---   `S`-morphisms Spec K(X) ⟶ Y correspond bijectively to `S`-rational maps from `X` to `Y`.
--- * `Scheme.RationalMap.to_partial_map`: If `X` is reduced and `Y` is separated, then any
---   `f : X ⤏ Y` can be realized as a partial map on the domain of definition of `f`.
+-- - `P` is local on the source.
+-- - For `i ⟶ j`, the transition map `𝒰.X i ⟶ 𝒰.X j` satisfies `P`.
+-- - For `i ⟶ j`, the base change functor
+--   `MorphismProperty.Over P ⊤ (𝒰.X j) ⥤ MorphismProperty.Over P ⊤ (𝒰.X i)` preserves colimits of
+--   shape `J`.
+--
+-- This can be used to reduce existence of certain colimits in `MorphismProperty.Over P ⊤ S` to the
+-- case where `S` is affine.
 
-from mathlib.Algebra.Category.Ring.Basic use CommRingCat
-use mathlib.Algebra.Category.Ring.Basic.CommRingCat
-from mathlib.AlgebraicGeometry.Limits use
-    Scheme-has_terminal, is_over_terminal_scheme, over_terminal_scheme
-from mathlib.AlgebraicGeometry.Morphisms.FiniteType use LocallyOfFiniteType
-from mathlib.AlgebraicGeometry.Morphisms.Separated use
-    IsSeparated, Scheme-is_separated_of_is_separated, ext_of_IsDominant,
-    ext_of_IsDominant_of_IsSeparated'
-from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap use IsDominant, is_dominant_comp_scheme
-from mathlib.AlgebraicGeometry.OpenImmersion use
-    IsOpenImmersion, IsOpenImmersion-has_pullback_of_right, IsOpenImmersion-mono, ◌''ᵁ◌
-use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
-from mathlib.AlgebraicGeometry.Properties use irreducible_space_of_is_integral, is_reduced_to_scheme
-from mathlib.AlgebraicGeometry.Pullbacks use Scheme-Pullback-has_pullback
-from mathlib.AlgebraicGeometry.Restrict use
-    Scheme-Opens-canonically_over_to_scheme, Scheme-Opens-is_over_ι, is_open_immersion_hom_of_le,
-    is_over_hom_of_le
-from mathlib.AlgebraicGeometry.Scheme use
-    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, Spec-map-inv,
-    is_iso_scheme_map_of_comm_ring_cat, ↥ˢ◌
-from mathlib.AlgebraicGeometry.SpreadingOut use
-    IsGermInjectiveAt-iff_of_IsOpenImmersion, Scheme-IsGermInjectiveAt-encodes,
-    is_germ_injective_of_is_integral, spread_out_of_IsGermInjective',
-    spread_out_unique_of_IsGermInjective'
-from mathlib.AlgebraicGeometry.Stalk use canonically_over_spec_stalk
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.AlgebraicGeometry as Up
+from mathlib.AlgebraicGeometry.Gluing use Scheme-IsLocallyDirected-has_colimit
+from mathlib.AlgebraicGeometry.Morphisms.Basic use IsZariskiLocalAtTarget
+use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtTarget
+from mathlib.AlgebraicGeometry.OpenImmersion use is_open_immersion_stable_under_base_change
+from mathlib.AlgebraicGeometry.Pullbacks use
+    Scheme-Pullback-has_pullback, Scheme-Pullback-has_pullbacks
+from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded
+from mathlib.AlgebraicGeometry.Sites.MorphismProperty use
+    Scheme-is_jointly_surjective_preserving_open_immersion,
+    Scheme-is_stable_under_base_change_precoverage
+from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_colimits_of_shape
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Over.OverClass use
-    CanonicallyOverClass-to_over_class, HomIsOver-encodes, comp-over, hom_is_over_comp,
-    hom_is_over_of_is_over_tower, hom_is_over_of_is_over_tower_canonical, is_over_tower,
-    is_over_tower_canonical, over_class
-use mathlib.CategoryTheory.Comma.Over.OverClass.CanonicallyOverClass
-use mathlib.CategoryTheory.Comma.Over.OverClass.HomIsOver
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Comma.Basic.Comma
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
 use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, pullback-fst, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use ⊤_
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.And
-use mathlib.Core.Core.Lean
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Quot.Quot
-from mathlib.Geometry.RingedSpace.LocallyRingedSpace use LocallyRingedSpace-coded
-from mathlib.Geometry.RingedSpace.PresheafedSpace use PresheafedSpace-coded
-use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
-from mathlib.Geometry.RingedSpace.SheafedSpace use SheafedSpace-coded
-from mathlib.Instances.Parts.Commutative use categories, ring_categories
-from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use basics, complete_lattices, sets
-from mathlib.Order.BoundedOrder.Lattice use inf-top-eq
-use mathlib.Order.CompleteLattice.Defs.CompleteLattice
-use mathlib.Order.Hom.Basic.OrderHom
+    HasPullback, pullback, pullback-condition, pullback-fst, pullback-hom_ext, pullback-lift-fst,
+    pullback-lift-snd, pullback-map, pullback-map-comp, pullback-map-comp-comp_w, pullback-map-id,
+    pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
+    IsPullback, IsPullback-encodes
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting use
+    pullback_left_pullback_snd_iso-inv-fst, pullback_left_pullback_snd_iso-inv-fst-snd
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+    MorphismProperty, MorphismProperty-respects_iso_top
+from mathlib.CategoryTheory.MorphismProperty.Comma use
+    MorphismProperty-Comma-category, MorphismProperty-Comma-coded
+from mathlib.CategoryTheory.MorphismProperty.Composition use
+    MorphismProperty-IsMultiplicative-has_top,
+    MorphismProperty-IsMultiplicative-to_is_stable_under_composition,
+    MorphismProperty-has_of_postcomp_property_top
+from mathlib.CategoryTheory.MorphismProperty.Limits use
+    MorphismProperty-has_pullbacks, MorphismProperty-has_pullbacks_along,
+    MorphismProperty-is_stable_under_base_change_along,
+    MorphismProperty-is_stable_under_base_change_top
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Prelude.PUnit
+from mathlib.Instances.Parts.Category use basics, categories
+from mathlib.Logic.Small.Defs use Small
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Subtype, U, ap, ap₂, by_prf, code_of, codes, dec, dec_iff, enc, eq_of_heq,
-    eqv, fun_ext, iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_exists, in_iff, in_refl,
-    in_true, mere, obtain, obtain₃, out_and, out_eq, out_ex, propext, recode, refl, subst, sym, via,
-    witness₃, Ω, ↔_refl, ⇑, ⇓, ∀₂ᵖ, ∃, ∃_reads, ∃ᵖ, ∃₂ᵖ, ∃₃, ∃₄, ∥∥₁_map, ≡_mere, ≡_reads, ↥◌, ◌→ᵖ◌,
-    ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_lattice, CompleteSemilatticeSup-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, HasEquiv-Equivˢ⁰-encodes, HasEquiv-Equivˢ⁰-mere,
-    OrderTop-to_top, Quotient, Quotient-coded, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, Setoid, Surjective, exists_exists_and-eq-andᵖ,
-    exists_propᵖ, has_equiv_of_setoid, inf-le_left, inf-le_right, le-s_sup, le-top, le_of_eq,
-    le_rfl, le_trans, s_sup, set_of, ⊤, ◌≈◌, ◌≍◌
+    Coded, El, PUnit, ap, codes, dec, enc, in_all₃, in_eq, in_true, law, out_eq, refl, subst, sym,
+    ⇑, ⇓, ∀₃ᵖ, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
+from mathlib.Prelude.Basic use CompleteBooleanAlgebra-to_boolean_algebra, ⊤
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, IsIso, cancel_Epi, cancel_Mono, 𝟙ˡ, ⌜◌⌝, ◌≫◌, ◌⟶◌
+    Category, CategoryStruct-comp, CategoryStruct-id, Cocone, Cocone-coded, Functor-map, HasColimit,
+    HasLimit-encodes, IsColimit, IsColimit-coded, PreservesColimitsOfShape,
+    PreservesColimitsOfShape-preserves_colimit, colimit-cocone, colimit-is_colimit, colimit-w,
+    colimit-ι, discrete_category, is_colimit_of_preserves, 𝟙ˡ, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌≅ᶠ◌, ◌≅◌, ◌≫◌,
+    ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
-from mathlib.Topology.Connected.Basic use
-    ConnectedSpace-to_nonempty, IrreducibleSpace-connected_space
-from mathlib.Topology.Defs.Basic use Dense, Denseᵖ
-use mathlib.Topology.Inseparable.Specializes
-from mathlib.Topology.Irreducible use IrreducibleSpace, IrreducibleSpace-to_preirreducible_space
-use mathlib.Topology.Irreducible.IsOpen
-from mathlib.Topology.Sober use generic_point, generic_point-Specializes
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-mod AlgebraicGeometry where
-  pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry use IsIntegral, IsReduced
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Comma.Over.OverClass.CategoryTheory use over
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-mod ContinuousMap where
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.ContinuousMap use cast_to_top_cat_of
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
-mod Dense where
-  pub from mathlib.Topology.Closure.Dense use mono, nonempty, univ
-  pub from mathlib.Topology.Neighborhoods.Dense use inter_of_IsOpen_left
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec⁰
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv_prop
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, trans
-mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
+mod Functor where
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use preserves_colimits_of_shape
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp_assoc
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cocone-ι-app
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      iso_whisker_left, whisker_left, whisker_left-app
 mod IsPullback where
-  pub from mathlib.AlgebraicGeometry.Restrict.IsPullback use Opens-inf-le
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use of_iso
   pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
-      iso_pullback, iso_pullback-hom-fst_assoc, iso_pullback-hom-snd_assoc
+      flip, iso_pullback, iso_pullback-hom-fst, iso_pullback-hom-snd, iso_pullback-inv-snd,
+      of_HasPullback
 
-mod LocallyRingedSpace where
-  unfoldable pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace use
-      comp, id
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      cancel_left_of_RespectsIso
+  pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty use Over
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+      IsStableUnderBaseChange
+  pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty use
+      IsLocalAtTarget-to_respects
+  pub from mathlib.CategoryTheory.MorphismProperty.OverAdjunction.MorphismProperty use
+      has_pullback_hom_discrete_punit, is_left_adjoint_over_top_map
 
-  pub mod Hom where
-    unfoldable pub from mathlib.AlgebraicGeometry.OpenImmersion.LocallyRingedSpace.Hom use
-        cast_hom_to_scheme_restrict
+  pub mod Comma where
+    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use
+        coded, comp_left
+    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use
+        hom_from_comma_of_is_iso, id, iso_from_comma, iso_mk
 
-mod Opens where
-  pub from mathlib.Topology.Sets.Opens.Opens use coded, complete_lattice, is_open', mem-s_sup
-  unfoldable pub from mathlib.Topology.Category.TopCat.Opens.Opens use inclusion'-cast
-  pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.Opens use
-      IsDominant-hom_of_le, IsDominant-ι
+    pub mod Hom where
+      unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma.Hom use
+          comp
 
-mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded
-  unfoldable pub from mathlib.AlgebraicGeometry.RestrictCasts.Quiver use
-      Hom-cast_opens_to_scheme_top
-  unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Quiver use Hom-cast_to_locally_ringed
+  pub mod Over where
+    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over use forget, mk, w
+    pub from mathlib.CategoryTheory.MorphismProperty.OverAdjunction.MorphismProperty.Over use
+        map, map-obj-hom, map_id-hom-app_left, pullback, pullback-fst-comp_w, pullback-map_left,
+        pullback_comp, pullback_comp-hom-app_left, pullback_map_hom_pullback-eq₂
+    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over use
+        iso_mk
+    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.OverAdjunction.MorphismProperty.Over use
+        map_comp, map_id, map_pullback_adj, pullback_map_hom_pullback
 
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded, exists_rep, induction_on, lift
-  pub from mathlib.Data.Quot.Quotient use eq
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map
+    pub mod Hom where
+      pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over.Hom use ext
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans use
+      Equifibered
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+mod Precoverage where
+  pub mod ZeroHypercover where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use pullback₁
 
 pub mod Scheme where
-  pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme use presieve₀-mem-precoverage_iff
-  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use OpenCover, is_open_immersion_f
-  pub from mathlib.AlgebraicGeometry.FunctionField.Scheme use function_field
-  pub from mathlib.AlgebraicGeometry.Morphisms.Separated.Scheme use IsSeparated
-  pub from mathlib.AlgebraicGeometry.Over.Scheme.Hom use IsOver as Hom-IsOver
-  pub from mathlib.AlgebraicGeometry.Over.Scheme use Over
-  pub from mathlib.AlgebraicGeometry.Restrict.Scheme use
-      hom_of_le-hom_of_le, hom_of_le-hom_of_le_assoc, hom_of_le-ι, hom_of_le-ι_assoc,
-      hom_of_le_apply, hom_of_le_rfl, iso_of_eq-hom-ι, iso_of_eq-hom-ι_assoc, iso_of_eq-inv-ι,
-      iso_of_eq_rfl, top_iso-hom
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Hom, Opens, base, category, presheaf, top
-  pub from mathlib.AlgebraicGeometry.SpreadingOut.Scheme use IsGermInjectiveAt
-  pub from mathlib.AlgebraicGeometry.Stalk.Scheme use from_spec_stalk
-  unfoldable pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme use of_restrict
-  unfoldable pub from mathlib.AlgebraicGeometry.Restrict.Scheme use hom_of_le, iso_of_eq, top_iso
+  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use OpenCover
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use category, coded
+  pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use zariski_precoverage
 
   pub mod Cover where
-    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.Cover use glue_morphisms, ι-glue_morphisms
+    pub from mathlib.AlgebraicGeometry.Cover.Directed.Scheme.Cover use
+        LocallyDirected, category_i₀_pullback₁, locally_directed_pullback_cover, trans, trans_comp,
+        trans_id, trans_map
+    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.Cover use hom_ext
+    pub from mathlib.AlgebraicGeometry.RelativeGluing.Scheme.Cover use RelativeGluingData
 
-  pub mod Hom where
-    pub from mathlib.AlgebraicGeometry.Over.Scheme.Hom use IsOverᵖ, IsOver
-    pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Hom use iso_image, iso_image-hom-ι
+    pub mod RelativeGluingData where
+      pub from mathlib.AlgebraicGeometry.RelativeGluing.Scheme.Cover.RelativeGluingData use
+          IsPullback-nat_trans-ι-to_base, category_i₀_cover, cover,
+          is_locally_directed_i₀_comp_functor_forget, is_open_immersion_map_i₀_functor,
+          locally_directed_is_open_immersion_cover, to_base, ι-to_base
 
-    pub mod IsOver where
-      pub from mathlib.AlgebraicGeometry.Over.Scheme.Hom.IsOver use iffᵖ
+  pub mod IsLocallyDirected where
+    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.IsLocallyDirected use has_colimit
 
-  pub mod Opens where
-    pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use
-        canonically_over_to_scheme, is_open_immersion_ι, to_scheme
-    pub from mathlib.AlgebraicGeometry.Stalk.Scheme.Opens use
-        from_spec_stalk_of_mem-ι, from_spec_stalk_of_mem-ι_assoc
-    unfoldable pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use ι
-    unfoldable pub from mathlib.AlgebraicGeometry.Stalk.Scheme.Opens use from_spec_stalk_of_mem
-
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded
-
-mod TopCat where
-  pub from mathlib.AlgebraicGeometry.Properties.TopCat use carrier-quasi_sober
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded
-
-  pub mod Hom where
-    unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
-
-  pub mod Presheaf where
-    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use stalk
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere, refl
-  pub from mathlib.AlgebraicGeometry.Morphisms.Separated use IsSeparated
-
-  pub mod Opens where
-    pub from mathlib.Topology.Sets.Opens.Opens use coded, is_open', mem-s_sup, complete_lattice
-    pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.Opens use
-        IsDominant-hom_of_le, IsDominant-ι
+  pub mod OpenCover where
+    pub from mathlib.AlgebraicGeometry.Cover.Directed.Scheme.OpenCover use
+        glue_morphisms_over_of_locally_directed, map-glue_morphisms_over_of_locally_directed_left
 
 pub mod Scheme where
-  -- A partial map from `X` to `Y` (`PartialMap X Y`) is a morphism into `Y`
-  -- defined on a dense open subscheme of `X`.
-  pub record PartialMap {ℓ} (X Y : Scheme {ℓ}) : Type ℓ where
-    -- The domain of definition of a partial map.
-    pub domain : Opens X
-    pub dense_domain' : Dense ⟦ domain ⟧
-    -- The underlying morphism of a partial map.
-    pub hom : Opens.to_scheme {X = X} domain ⟶ Y
+  pub mod Cover where
+    -- The data required for gluing the colimits of the
+    -- `Dᵢ : 𝒥 ⥤ MorphismProperty.Over P ⊤ (𝒰.X i)`.
+    pub record ColimitGluingData {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄
+        ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄ {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+        ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄ {S : Scheme {ℓ₁}}
+        (D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝) (𝒰 : OpenCover {ℓ₁, ℓ₄} S)
+        (cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier) ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+        : Type ((ℓ₁ + 1) ⊔ ℓ₂ ⊔ ℓ₄) where
+      -- The cocones on the `Dᵢ`.
+      pub cocone : (i : 𝒰.I₀.carrier) → Cocone (D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i))
+      -- The cocones on the `Dᵢ` are colimiting.
+      pub is_colimit : (i : 𝒰.I₀.carrier) → IsColimit (cocone i)
+      pub prop_trans' : El (
+          ∀₃ᵖ λ (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j).
+            P (𝒰.X i) (𝒰.X j) (trans 𝒰 ⦃cat𝒰 = cat𝒰⦄ hij))
 
-  pub mod PartialMap where
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      instance pub coded : Coded (PartialMap X Y)
-      coded =
-          hlevel
-            (codes, CommRingCat.coded, TopCat.carrier-coded, Root.Opens.coded, Quiver.Hom-coded)
+    pub mod ColimitGluingData where
+      instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          {cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier} ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          → Coded (ColimitGluingData D 𝒰 cat𝒰)
+      coded = hlevel (codes, Scheme.coded, PUnit.coded, Discrete.coded,
+          MorphismProperty.Comma.coded, Cocone.coded, IsColimit.coded)
 
-      abbrev pub mk :
-          (domain : Opens X) (dense_domain : Dense ⟦ domain ⟧)
-          (hom : Opens.to_scheme {X = X} domain ⟶ Y)
-          → PartialMap X Y
-      mk domain dense_domain hom = record {
-        domain = domain;
-        dense_domain' = dense_domain;
-        hom = hom;
-      }
+      pub prop_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (s : ColimitGluingData D 𝒰 cat𝒰) {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j)
+          → El (P (𝒰.X i) (𝒰.X j) (Scheme.Cover.trans 𝒰 hij))
+      prop_trans s {i} {j} hij = s.prop_trans' ⬝ i ⬝ j ⬝ hij
 
-      pub Dense-domain : (f : PartialMap X Y) → Dense ⟦ f.domain ⟧
-      Dense-domain f = f.dense_domain'
+      pub trans-trans-comp-f {ℓ κ μ} :
+          {S : Scheme {ℓ}} {𝒰 : OpenCover {ℓ, κ} S} ⦃cat𝒰 : Category {κ, μ} 𝒰.I₀.carrier⦄
+          ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄ {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j)
+          → Scheme.Cover.trans 𝒰 hij ≫ 𝒰.f j ≐ 𝒰.f i
+      trans-trans-comp-f {𝒰} hij = in_eq (trans_map 𝒰 hij)
 
-      abbrev pub IsOverᵖ :
-          (S : Scheme {ℓ}) ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : PartialMap X Y) → Ω
-      IsOverᵖ S f = Hom.IsOverᵖ (⇓ f.hom) S ⦃overXS = CanonicallyOverClass.over_class {Y = X} S⦄
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰) {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j) where
+        -- (Implementation) Auxiliary natural transformation for construction of
+        -- `Scheme.Cover.ColimitGluingData.functor`.
+        unfoldable pub trans :
+            D
+              ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)
+              ⋙ MorphismProperty.Over.map ⊤ (prop_trans d hij)
+            ⟹ D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f j)
+        trans = Functor.whisker_left D (
+            MorphismProperty.Over.pullback_map_hom_pullback (Scheme.Cover.trans 𝒰 hij)
+              (prop_trans d hij) in_true (𝒰.f j) (𝒰.f i) (in_eq (trans_map 𝒰 hij)))
 
-    -- A partial map is an `S`-map if the underlying morphism is.
-    pub record IsOver {ℓ} {X Y : Scheme {ℓ}} (S : Scheme {ℓ}) ⦃overXS : Over X S⦄
-        ⦃overYS : Over Y S⦄ (f : PartialMap X Y) : Type 0 where
-      pub out : El (IsOverᵖ S f)
+        pub trans_app_left : (X : J)
+            → (⇓ ((⇓ (Up.ColimitsOver.Scheme.Cover.ColimitGluingData.trans d hij)).app X)).left
+              ≡ pullback-map
+                  (D.obj X).hom
+                  (𝒰.f i)
+                  (D.obj X).hom
+                  (𝒰.f j)
+                  (𝟙ˡ (D.obj X).left)
+                  (Scheme.Cover.trans 𝒰 hij)
+                  (𝟙ˡ S)
+                  (unfold law in in_eq (simp (Category.comp-id, Category.id-comp)))
+                  (MorphismProperty.Over.pullback_map_hom_pullback-eq₂
+                    (Scheme.Cover.trans 𝒰 hij)
+                    (𝒰.f j)
+                    (𝒰.f i)
+                    (trans-trans-comp-f {𝒰 = 𝒰} hij)
+                    (D.obj X))
+        unfolding MorphismProperty.Over.pullback_map_hom_pullback trans
+        trans_app_left X = refl
 
-    pub mod IsOver where
-      mod _ {ℓ} {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-          {f : PartialMap X Y} where
-        pub fold : (h : Hom.IsOver (⇓ f.hom) S ⦃overXS = CanonicallyOverClass.over_class {Y = X} S⦄)
-            → IsOver S f
-        fold h = record { out = enc h }
+        -- (Implementation) Cocone for transition map for construction of
+        -- `Scheme.Cover.ColimitGluingData.functor`.
+        abbrev pub transition_cocone : Cocone (
+            D
+            ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)
+            ⋙ MorphismProperty.Over.map ⊤ (prop_trans d hij))
+        transition_cocone = (Cocone.precompose trans).obj (d.cocone j)
 
-        pub «unfold» : (h : IsOver S f)
-            → Hom.IsOver (⇓ f.hom) S ⦃overXS = CanonicallyOverClass.over_class {Y = X} S⦄
-        «unfold» h = dec h.out
+        pub transition_cocone-ι-app :
+            (X : J) → (⇓ transition_cocone.ι).app X ≡ (⇓ trans).app X ≫ (⇓ (d.cocone j).ι).app X
+        unfolding CategoryStruct-comp
+        transition_cocone-ι-app X = refl
 
-      mod _ {ℓ} {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-          {f : PartialMap X Y} where
-        instance abbrev pub encodes : Enc (IsOver S f)
-        encodes = record { code = IsOverᵖ S f; enc = λ h. h.out; dec = λ h. record { out = h } }
+        pub transition_cocone-pt : transition_cocone.pt ≡ (d.cocone j).pt
+        transition_cocone-pt = refl
 
-        instance pub mere : Mere (IsOver S f)
-        mere = Root.mere λ x _ _. x
+        -- (Implementation) Transition map for construction of
+        -- `Scheme.Cover.ColimitGluingData.functor`.
+        unfoldable pub transition_map :
+            (MorphismProperty.Over.map ⊤ (prop_trans d hij)).obj (d.cocone i).pt ⟶ (d.cocone j).pt
+        transition_map =
+            let instance ihij =
+              MorphismProperty.is_left_adjoint_over_top_map P (Scheme.Cover.trans 𝒰 hij)
+                (prop_trans d hij) in
+            (is_colimit_of_preserves (MorphismProperty.Over.map ⊤ (prop_trans d hij))
+                (d.is_colimit i)).desc
+              transition_cocone
 
-    from IsOver use encodes as IsOver-encodes, mere as IsOver-mere
+      pub cocone-ι-transition_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰) {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j) (a : J)
+          → MorphismProperty.Over.map ⊤ (d.prop_trans' ⬝ i ⬝ j ⬝ hij) $₁ (⇓ (d.cocone i).ι).app a
+              ≫ transition_map d hij
+            ≡ (⇓ (trans d hij)).app a ≫ (⇓ (d.cocone j).ι).app a
+      unfolding transition_map
+      cocone-ι-transition_map ⦃𝒥⦄ d {i} hij a =
+          let F = MorphismProperty.Over.map ⊤ (prop_trans d hij) in
+          ap (λ x. x ≫ transition_map d hij) (sym (Functor.map_cocone-ι-app F (d.cocone i) a))
+          ∙ IsColimit.fac ⦃𝒥 = 𝒥⦄ (is_colimit_of_preserves F (d.is_colimit i) ⦃pcKF = _⦄) _ a
+          ∙ unfold CategoryStruct-comp in refl
 
-    pub mod IsOver where
-      instance pub of {ℓ} :
-          {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : PartialMap X Y}
-          ⦃of : Hom-IsOver (⇓ f.hom) S ⦃overXS = CanonicallyOverClass.over_class {Y = X} S⦄⦄
-          → IsOver S f
-      of {S} {f} ⦃of = of'⦄ = record { out = HomIsOver.enc (⇑ (⇓ f.hom)) S ⦃overXS = _⦄ of' }
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰) where
+        pub cocone-ι-transition_map_assoc :
+            {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j) (a : J)
+            {Z : MorphismProperty.Over P ⊤ (𝒰.X j)} (h : (d.cocone j).pt ⟶ Z)
+            → MorphismProperty.Over.map ⊤ (prop_trans d hij) $₁ (⇓ (d.cocone i).ι).app a
+                ≫ transition_map d hij
+                ≫ h
+              ≡ (⇓ (trans d hij)).app a ≫ (⇓ (d.cocone j).ι).app a ≫ h
+        cocone-ι-transition_map_assoc hij a h =
+            sym (Category.assoc _ _ _)
+            ∙ Reassoc.eq-whisker' (cocone-ι-transition_map d hij a) h
+            ∙ Category.assoc _ _ _
 
-    from IsOver use of as IsOver-of
+        pub transition_map-id : (i : 𝒰.I₀.carrier)
+            → transition_map d (𝟙⟨ cat𝒰 ⟩ i)
+              ≡ (⇓
+                    (MorphismProperty.Over.map_id {P = P} ⊤
+                      (𝒰.X i)
+                      (Scheme.Cover.trans 𝒰 (𝟙⟨ cat𝒰 ⟩ i))
+                      unfold law in in_eq (rw trans_id)).hom).app
+                  (d.cocone i).pt
+        unfolding CategoryStruct-comp Comma.iso_mk MorphismProperty.Comma.Hom.comp
+            MorphismProperty.Comma.hom_from_comma_of_is_iso MorphismProperty.Comma.iso_from_comma
+            MorphismProperty.Comma.iso_mk MorphismProperty.Over.iso_mk MorphismProperty.Over.map_id
+            MorphismProperty.Over.pullback_map_hom_pullback trans
+        transition_map-id i =
+            let instance la =
+              MorphismProperty.is_left_adjoint_over_top_map P (Scheme.Cover.trans 𝒰 (𝟙⟨ cat𝒰 ⟩ i))
+                (prop_trans d (𝟙⟨ cat𝒰 ⟩ i)) in
+            IsColimit.hom_ext
+              (is_colimit_of_preserves (MorphismProperty.Over.map ⊤ (prop_trans d (𝟙⟨ cat𝒰 ⟩ i)))
+                (d.is_colimit i))
+              λ x.
+                Reassoc.eq-whisker'
+                  (Functor.map_cocone-ι-app
+                    (MorphismProperty.Over.map ⊤ (prop_trans d (𝟙⟨ cat𝒰 ⟩ i))) (d.cocone i) x)
+                  (transition_map d (𝟙⟨ cat𝒰 ⟩ i))
+                ∙ cocone-ι-transition_map d (𝟙⟨ cat𝒰 ⟩ i) x
+                ∙ MorphismProperty.Over.Hom.ext (
+                    ap (λ m. m ≫ (⇓ ((⇓ (d.cocone i).ι).app x)).left)
+                      (hp _ _ _ (trans_id 𝒰 ⦃ld𝒰 = ld𝒰⦄ i) _ _)
+                    ∙ Category.id-comp (⇓ ((⇓ (d.cocone i).ι).app x)).left
+                    ∙ sym (Category.comp-id _))
+                ∙ sym (
+                    Reassoc.eq-whisker'
+                      (Functor.map_cocone-ι-app
+                        (MorphismProperty.Over.map ⊤ (prop_trans d (𝟙⟨ cat𝒰 ⟩ i))) (d.cocone i) x)
+                      ((⇓
+                          (MorphismProperty.Over.map_id {P = P} ⊤ (𝒰.X i)
+                            (Scheme.Cover.trans 𝒰 (𝟙⟨ cat𝒰 ⟩ i)) (in_eq (rw trans_id))).hom).app
+                        (d.cocone i).pt))
+          where
+            hp :
+                {X Y Z : Scheme {ℓ₁}} (A : X ⟶⟨ category ⟩ Z) (g : Y ⟶⟨ category ⟩ Z)
+                ⦃pb1 : HasPullback A g⦄ ⦃pb2 : HasPullback A g⦄ (f : Y ⟶⟨ category ⟩ Y)
+                (h : f ≡ 𝟙⟨ category ⟩ Y) (e1 : A ≫ 𝟙⟨ category ⟩ Z ≐ 𝟙⟨ category ⟩ X ≫ A)
+                (e2 : g ≫ 𝟙⟨ category ⟩ Z ≐ f ≫ g)
+                → pullback-map A g A g (𝟙⟨ category ⟩ X) f (𝟙⟨ category ⟩ Z) e1 e2
+                  ≡ 𝟙⟨ category ⟩ (pullback A g)
+            hp A g ⦃pb1⦄ f h e1 e2 =
+                subst
+                  (λ f'.
+                    (e : g ≫ 𝟙⟨ category ⟩ _ ≐ f' ≫ g)
+                    → pullback-map A g A g (𝟙⟨ category ⟩ _) f' (𝟙⟨ category ⟩ _) e1 e
+                      ≡ 𝟙⟨ category ⟩ (pullback A g))
+                  (sym h) (λ e. pullback-map-id) e2
 
-    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : PartialMap X Y) where
-      pub ext_iff : (g : PartialMap X Y)
-          → f ≡ g ↔ ∃ λ (e : f.domain ≐ g.domain). f.hom ≡ (iso_of_eq X e).hom ≫ g.hom
-      ext_iff g =
-          (λ a.
-              subst (λ h. ∃ λ (e : f.domain ≐ h.domain). f.hom ≡ (iso_of_eq X e).hom ≫ h.hom) a
-                (∣ (in_refl,
-                  sym (
-                    ap (λ i. i.hom ≫ f.hom) (iso_of_eq_rfl X f.domain)
-                    ∙ Category.id-comp f.hom)) ∣₁),
-            λ a. obtain a λ w e. dec (
-              Eq.rec⁰
-                {motive = λ V w. ∀₂ᵖ λ (hV : Dense ⟦ V ⟧) (g : Opens.to_scheme {X = X} V ⟶ Y).
-                  f.hom ≡ᵖ (iso_of_eq X w).hom ≫ g
-                  →ᵖ mk {X = X} f.domain f.dense_domain' f.hom
-                    ≡ᵖ record { domain = V; dense_domain' = hV; hom = g }}
-                (in_all₃ λ _ g e.
-                  in_eq
-                    let e'' : f.hom ≡ g =
-                        out_eq e
-                        ∙ ap (λ i. i.hom ≫ g) (iso_of_eq_rfl X f.domain)
-                        ∙ Category.id-comp g in
-                      λ i. record {
-                        domain = f.domain;
-                        dense_domain' = f.dense_domain';
-                        hom = e'' i;
-                      })
-                (dec w)
-              ⬝ g.dense_domain'
-              ⬝ g.hom
-              ⬝ in_eq e))
+        pub transition_map-comp : {i j k : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j) (hjk : j ⟶⟨ cat𝒰 ⟩ k)
+            → transition_map d (hij ≫ hjk)
+              ≡ (⇓
+                    (MorphismProperty.Over.map_comp {P = P} ⊤
+                      (prop_trans d hij)
+                      (prop_trans d hjk)
+                      (Scheme.Cover.trans 𝒰 (hij ≫ hjk))
+                      unfold law in in_eq (rw trans_comp)).hom).app
+                  (d.cocone i).pt
+                ≫ MorphismProperty.Over.map ⊤ (d.prop_trans' ⬝ j ⬝ k ⬝ hjk) $₁ transition_map d hij
+                ≫ transition_map d hjk
+        unfolding CategoryStruct-comp Comma.iso_mk MorphismProperty.Comma.Hom.comp
+            MorphismProperty.Comma.hom_from_comma_of_is_iso MorphismProperty.Comma.iso_from_comma
+            MorphismProperty.Comma.iso_mk MorphismProperty.Over.iso_mk
+            MorphismProperty.Over.map_comp MorphismProperty.Over.pullback_map_hom_pullback trans
+        transition_map-comp {i} {j} {k} hij hjk =
+            let p = prop_trans d (hij ≫ hjk) in
+            let instance la =
+              MorphismProperty.is_left_adjoint_over_top_map P (Scheme.Cover.trans 𝒰 (hij ≫ hjk))
+                p in
+            IsColimit.hom_ext
+              (is_colimit_of_preserves (MorphismProperty.Over.map ⊤ p) (d.is_colimit i))
+              λ x.
+                let F = MorphismProperty.Over.map ⊤ (d.prop_trans' ⬝ j ⬝ k ⬝ hjk) in
+                let α =
+                  ⇓
+                    (MorphismProperty.Over.map_comp {P = P} ⊤ (prop_trans d hij) (prop_trans d hjk)
+                      (Scheme.Cover.trans 𝒰 (hij ≫ hjk)) (in_eq (rw trans_comp))).hom in
+                let A = α.app ((D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)).obj x) in
+                let ιi = (⇓ (d.cocone i).ι).app x in
+                let ιk = (⇓ (d.cocone k).ι).app x in
+                let a = (⇓ (trans d hij)).app x in
+                let b = (⇓ (trans d hjk)).app x in
+                let t = transition_map d hij in
+                let u = transition_map d hjk in
+                cocone-ι-transition_map d (hij ≫ hjk) x
+                ∙ Reassoc.eq-whisker' (key2 x) ιk
+                ∙ Category.assoc A (F $₁ a ≫ b) ιk
+                ∙ ap (A ≫◌) (Category.assoc (F $₁ a) b ιk)
+                ∙ sym (
+                    NatTrans.naturality_assoc α ιi (F $₁ t ≫ u)
+                    ∙ ap (A ≫◌) (
+                        sym (
+                          Functor.map-comp_assoc F
+                            (MorphismProperty.Over.map ⊤ (prop_trans d hij) $₁ ιi) t u)
+                        ∙ Reassoc.eq-whisker' (ap (Functor-map F) (cocone-ι-transition_map d hij x))
+                            u
+                        ∙ Functor.map-comp_assoc F a ((⇓ (d.cocone j).ι).app x) u
+                        ∙ ap (F $₁ a ≫◌) (cocone-ι-transition_map d hjk x)))
+          where
+            pb :
+                {Z0 X1 X2 X3 : Scheme} (h : Z0 ⟶ S) (u1 : X1 ⟶ S) (u2 : X2 ⟶ S) (u3 : X3 ⟶ S)
+                (f : X1 ⟶ X2) (g : X2 ⟶ X3) (fg : X1 ⟶ X3) (e : fg ≡ f ≫ g) ⦃p1 : HasPullback h u1⦄
+                ⦃p2 : HasPullback h u2⦄ ⦃p3 : HasPullback h u3⦄
+                (a : El (h ≫ 𝟙⟨ category ⟩ S ≡ᵖ 𝟙⟨ category ⟩ Z0 ≫ h))
+                (a2 : El (u1 ≫ 𝟙⟨ category ⟩ S ≡ᵖ fg ≫ u3))
+                (a4 : El (u1 ≫ 𝟙⟨ category ⟩ S ≡ᵖ f ≫ u2))
+                (a6 : El (u2 ≫ 𝟙⟨ category ⟩ S ≡ᵖ g ≫ u3))
+                → pullback-map h u1 h u3 (𝟙⟨ category ⟩ Z0) fg (𝟙⟨ category ⟩ S) a a2
+                  ≡ 𝟙⟨ category ⟩ (pullback h u1)
+                    ≫ pullback-map h u1 h u2 (𝟙⟨ category ⟩ Z0) f (𝟙⟨ category ⟩ S) a a4
+                    ≫ pullback-map h u2 h u3 (𝟙⟨ category ⟩ Z0) g (𝟙⟨ category ⟩ S) a a6
+            pb {Z0} {X1} {X3} h u1 u2 u3 f g fg e a a2 a4 a6 =
+                let iZ = 𝟙⟨ category ⟩ Z0 in
+                let iS = 𝟙⟨ category ⟩ S in
+                let M = λ (i2 : Z0 ⟶ Z0) (q2 : X1 ⟶ X3) (s2 : S ⟶ S).
+                  (a' : El (h ≫ s2 ≡ᵖ i2 ≫ h)) (b' : El (u1 ≫ s2 ≡ᵖ q2 ≫ u3))
+                  → pullback-map h u1 h u3 iZ fg iS a a2 ≡ pullback-map h u1 h u3 i2 q2 s2 a' b' in
+                subst (λ i2. M i2 (f ≫ g) (iS ≫ iS)) (sym (Category.comp-id iZ))
+                  (subst (λ q2. M iZ q2 (iS ≫ iS)) e
+                    (subst (M iZ fg) (sym (Category.comp-id iS)) λ _ _. refl))
+                  (pullback-map-comp-comp_w iZ iZ iS iS a a)
+                  (pullback-map-comp-comp_w f g iS iS a4 a6)
+                ∙ sym (pullback-map-comp iZ iZ f g iS iS a a4 a a6)
+                ∙ sym (Category.id-comp
+                    (pullback-map h u1 h u2 iZ f iS a a4 ≫ pullback-map h u2 h u3 iZ g iS a a6))
 
-      pub ext :
-          (g : PartialMap X Y) (e : f.domain ≐ g.domain) (H : f.hom ≡ (iso_of_eq X e).hom ≫ g.hom)
-          → f ≡ g
-      ext g e H = (ext_iff g).1 (∣ (e, H) ∣₁)
+            key2 : (x : J)
+                → (⇓ (trans d (hij ≫ hjk))).app x
+                  ≡ (⇓
+                        (MorphismProperty.Over.map_comp {P = P} ⊤
+                          (prop_trans d hij)
+                          (prop_trans d hjk)
+                          (Scheme.Cover.trans 𝒰 (hij ≫ hjk))
+                          (in_eq (rw trans_comp))).hom).app
+                      ((D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)).obj x)
+                    ≫ MorphismProperty.Over.map ⊤ (d.prop_trans' ⬝ j ⬝ k ⬝ hjk)
+                      $₁ (⇓ (trans d hij)).app x
+                    ≫ (⇓ (trans d hjk)).app x
+            key2 x = MorphismProperty.Over.Hom.ext (
+                pb (D.obj x).hom (𝒰.f i) (𝒰.f j) (𝒰.f k) (Scheme.Cover.trans 𝒰 hij)
+                  (Scheme.Cover.trans 𝒰 hjk) (Scheme.Cover.trans 𝒰 (hij ≫ hjk))
+                  (trans_comp 𝒰 hij hjk) (in_eq (Category.comp-id _ ∙ sym (Category.id-comp _)))
+                  (in_eq (Category.comp-id _ ∙ sym (trans_map 𝒰 (hij ≫ hjk))))
+                  (in_eq (Category.comp-id _ ∙ sym (trans_map 𝒰 hij)))
+                  (in_eq (Category.comp-id _ ∙ sym (trans_map 𝒰 hjk))))
 
-      mod _ (U : Opens X) (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain) where
-        -- The restriction of a partial map to a smaller domain.
-        abbrev pub restrict : PartialMap X Y
-        restrict = record { domain = U; dense_domain' = hU; hom = hom_of_le X hU' ≫ f.hom }
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰) where
+        -- (Implementation): Underlying functor of associated relative gluing datum.
+        abbrev pub functor : cat𝒰 ⥤ ⌜ Scheme {ℓ₁} ⌝
+        functor = record {
+          obj = λ i. (d.cocone i).pt.left;
+          map = λ _ _ hij. (⇓ (transition_map d hij)).left;
+          map_id' =
+              unfold law in
+              λ X. in_eq (
+                (simp (transition_map-id d X) refl)
+                ∙ MorphismProperty.Over.map_id-hom-app_left ⊤ (𝒰.X X)
+                    (Scheme.Cover.trans 𝒰 (𝟙⟨ cat𝒰 ⟩ X)) (in_eq (trans_id 𝒰 ⦃cat𝒰 = cat𝒰⦄ X))
+                    (d.cocone X).pt);
+          map_comp' =
+              unfold CategoryStruct-comp CategoryStruct-id Comma.iso_mk
+                MorphismProperty.Comma.Hom.comp MorphismProperty.Comma.hom_from_comma_of_is_iso
+                MorphismProperty.Comma.iso_from_comma MorphismProperty.Comma.iso_mk
+                MorphismProperty.Over.iso_mk MorphismProperty.Over.map_comp in
+              λ X Y Z f g. in_eq (rw (transition_map-comp d f g) (Category.id-comp _));
+        }
 
-        pub restrict-hom : restrict.hom ≡ hom_of_le X hU' ≫ f.hom
-        restrict-hom = refl
+        pub functor-map : {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → functor $₁ hij ≡ (⇓ (transition_map d hij)).left
+        functor-map hij = refl
 
-        pub restrict-domain : restrict.domain ≡ U
-        restrict-domain = refl
+        pub functor-obj : (i : 𝒰.I₀.carrier) → functor.obj i ≡ (d.cocone i).pt.left
+        functor-obj i = refl
 
-    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : PartialMap X Y) where
-      pub restrict-id : restrict f f.domain f.dense_domain' le_rfl ≡ f
-      restrict-id =
-          let e₁ : hom_of_le X le_rfl ≡ _ = hom_of_le_rfl X f.domain in
-          let e₂ : iso_of_eq X in_refl ≡ _ = iso_of_eq_rfl X f.domain in
-          ext _ f in_refl (
-            ap (◌≫ f.hom) e₁
-            ∙ Category.id-comp _
-            ∙ sym (ap (λ i. i.hom ≫ f.hom) e₂ ∙ Category.id-comp _))
+        pub is_pullback :
+            ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+              → PreservesColimitsOfShape 𝒥
+                  (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+            {i j : 𝒰.I₀.carrier} (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → IsPullback
+                (⇓ (transition_map d hij)).left
+                (d.cocone i).pt.hom
+                (d.cocone j).pt.hom
+                (Scheme.Cover.trans 𝒰 hij)
+        is_pullback {i} {j} hij =
+            IsPullback.of_iso (IsPullback.of_HasPullback (d.cocone j).pt.hom tij) (Iso.symm iso2)
+              (Iso.refl _ _) (Iso.refl _ _) (Iso.refl _ _)
+              (Category.comp-id _
+                ∙ sym (ap (iso2.inv ≫◌) (sym heq_left) ∙ Iso.hom-inv-id_assoc (Iso.symm iso2) _))
+              (Category.comp-id _ ∙ sym (MorphismProperty.Over.w iso1.inv))
+              (Category.comp-id _ ∙ sym (Category.id-comp _))
+              (Category.comp-id _ ∙ sym (Category.id-comp _))
+          where
+            tij : 𝒰.X i ⟶ 𝒰.X j
+            tij = Scheme.Cover.trans 𝒰 hij
 
-      pub restrict-id-hom : (restrict f f.domain f.dense_domain' le_rfl).hom ≡ f.hom
-      restrict-id-hom =
-          let e : hom_of_le X le_rfl ≡ _ = hom_of_le_rfl X f.domain in
-          restrict-hom f f.domain f.dense_domain' le_rfl ∙ rw (e, Category.id-comp f.hom)
+            push : ⌜ MorphismProperty.Over P ⊤ (𝒰.X i) ⌝ ⥤ ⌜ MorphismProperty.Over P ⊤ (𝒰.X j) ⌝
+            push = MorphismProperty.Over.map ⊤ (prop_trans d hij)
 
-      mod _ (U : Opens X) (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain) (V : Opens X) (hV : Dense ⟦ V ⟧)
-          (hV' : V ≤ U) where
-        pub restrict-restrict :
-            restrict (restrict f U hU hU') V hV hV' ≡ restrict f V hV (le_trans hV' hU')
-        restrict-restrict =
-            let e : iso_of_eq X in_refl ≡ _ = iso_of_eq_rfl X V in
-            ext _ _ in_refl (
-              hom_of_le-hom_of_le_assoc X hV' hU' f.hom
-              ∙ sym
-                  (ap (λ i. i.hom ≫ hom_of_le X (le_trans hV' hU') ≫ f.hom) e ∙ Category.id-comp _))
+            pull : ⌜ MorphismProperty.Over P ⊤ (𝒰.X j) ⌝ ⥤ ⌜ MorphismProperty.Over P ⊤ (𝒰.X i) ⌝
+            pull = MorphismProperty.Over.pullback P ⊤ tij
 
-        pub restrict-restrict-hom :
-            (restrict (restrict f U hU hU') V hV hV').hom ≡ (restrict f V hV (le_trans hV' hU')).hom
-        restrict-restrict-hom = hom_of_le-hom_of_le_assoc X hV' hU' f.hom
+            adj : push ⊣ pull
+            adj = MorphismProperty.Over.map_pullback_adj P ⊤ tij (prop_trans d hij) in_true
 
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      pub is_over_restrict :
-          {S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : PartialMap X Y)
-          ⦃overSf : IsOver S f⦄ (U : Opens X) (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain)
-          → IsOver S (restrict f U hU hU')
-      is_over_restrict {S} ⦃overXS⦄ ⦃overYS⦄ f ⦃overSf⦄ U hU hU' =
-          dec
-            let instance iU =
-                CanonicallyOverClass.over_class {X = Opens.to_scheme {X = X} U} S
-                  ⦃overYS = overXS⦄ in
-              let instance if' =
-                CanonicallyOverClass.over_class {X = Opens.to_scheme {X = X} f.domain} S
-                  ⦃overYS = overXS⦄ in
-              enc (
-                HomIsOver.mk {f = (restrict f U hU hU').hom} ⦃overYS = overYS⦄ (
-                  simp
-                    (comp-over _ _
-                      ⦃hiofS = hom_is_over_comp S (hom_of_le X hU') f.hom
-                        ⦃hiofS = hom_is_over_of_is_over_tower_canonical (hom_of_le X hU') X S⦄
-                        ⦃hiogS = dec overSf.out⦄⦄)
-                    in_refl))
+            pb_comp :
+                MorphismProperty.Over.pullback P ⊤ (𝒰.f i)
+                ≅ᶠ MorphismProperty.Over.pullback P ⊤ (𝒰.f j) ⋙ pull
+            pb_comp =
+                MorphismProperty.Over.pullback_comp tij (𝒰.f j) (𝒰.f i)
+                  (in_eq (sym (trans_map 𝒰 hij)))
 
-      mod _ {Z : Scheme {ℓ}} (f : PartialMap X Y) (g : Y ⟶ Z) where
-        -- The composition of a partial map and a morphism on the right.
-        abbrev pub comp_hom : PartialMap X Z
-        comp_hom = record { domain = f.domain; dense_domain' = f.dense_domain'; hom = f.hom ≫ g }
+            w :
+                D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)
+                ≅ᶠ (D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f j)) ⋙ pull
+            w =
+                Iso.trans (Functor.iso_whisker_left D pb_comp) (
+                  Iso.symm (Functor.associator D (MorphismProperty.Over.pullback P ⊤ (𝒰.f j)) pull))
 
-        pub comp_hom-domain : comp_hom.domain ≡ f.domain
-        comp_hom-domain = refl
+            iso1 : (d.cocone i).pt ≅ pull.obj (d.cocone j).pt
+            iso1 =
+                IsColimit.cocone_points_iso_of_nat_iso (d.is_colimit i)
+                  (is_colimit_of_preserves pull (d.is_colimit j)) w
 
-        pub comp_hom-hom : comp_hom.hom ≡ f.hom ≫ g
-        comp_hom-hom = refl
+            iso2 : (d.cocone i).pt.left ≅ pullback (d.cocone j).pt.hom tij
+            iso2 =
+                Functor.map_iso (MorphismProperty.Over.forget P ⊤ (𝒰.X i) ⋙ Over.forget _ (𝒰.X i))
+                  iso1
 
-      pub comp_hom-id : (f : PartialMap X Y) → comp_hom f (𝟙ˡ Y) ≡ f
-      comp_hom-id f =
-          let e : iso_of_eq X in_refl ≡ _ = iso_of_eq_rfl X f.domain in
-          ext _ _ in_refl
-            (Category.comp-id _ ∙ sym (ap (λ i. i.hom ≫ f.hom) e ∙ Category.id-comp _))
+            push_w : (a : J)
+                → (⇓ (push $₁ (⇓ w.hom).app a)).left ≡ (⇓ ((⇓ pb_comp.hom).app (D.obj a))).left
+            push_w a =
+                unfold CategoryStruct-comp CategoryStruct-id MorphismProperty.Comma.Hom.comp
+                  MorphismProperty.Comma.id in
+                Category.comp-id (⇓ ((⇓ pb_comp.hom).app (D.obj a))).left
 
-      instance pub is_over_comp_hom :
-          {Z S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ ⦃overZS : Over Z S⦄
-          (f : PartialMap X Y) (g : Y ⟶ Z) ⦃overSf : IsOver S f⦄ ⦃overgS : Hom-IsOver (⇓ g) S⦄
-          → IsOver S (comp_hom f g)
-      is_over_comp_hom {Z} {S} ⦃overXS⦄ ⦃overZS⦄ f g ⦃overSf⦄ ⦃overgS⦄ =
-          dec
-            let instance if' =
-                CanonicallyOverClass.over_class {X = Opens.to_scheme {X = X} f.domain} S
-                  ⦃overYS = overXS⦄ in
-              enc (
-                HomIsOver.mk {f = (comp_hom f g).hom} ⦃overYS = overZS⦄ (
-                  simp (comp-over _ _ ⦃hiofS = hom_is_over_comp S f.hom g ⦃hiofS = dec overSf.out⦄⦄)
-                    in_refl))
+            -- `ext`, then the two projections of the pullback
+            trans_eq : (a : J)
+                → push $₁ (⇓ w.hom).app a
+                    ≫ (⇓ adj.counit).app ((D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f j)).obj a)
+                  ≡ (⇓ (trans d hij)).app a
+            trans_eq a =
+                unfold MorphismProperty.Over.map_pullback_adj
+                  MorphismProperty.Over.pullback_map_hom_pullback trans in
+                MorphismProperty.Over.Hom.ext (
+                  MorphismProperty.Comma.comp_left _ _
+                  ∙ ap
+                      (◌≫
+                        (⇓ (
+                          (⇓ adj.counit).app
+                            ((D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f j)).obj a))).left)
+                      (push_w a)
+                  ∙ pullback-hom_ext
+                      (Category.assoc _ _ _
+                        ∙ Reassoc.eq-whisker'
+                            (MorphismProperty.Over.pullback_comp-hom-app_left tij (𝒰.f j) (𝒰.f i) _
+                              (D.obj a))
+                            _
+                        ∙ Category.assoc _ _ _
+                        ∙ ap (◌≫◌ _) (pullback_left_pullback_snd_iso-inv-fst _ _ _)
+                        ∙ pullback-lift-fst _ _ _
+                        ∙ sym (pullback-lift-fst _ _ _))
+                      (Category.assoc _ _ _
+                        ∙ Reassoc.eq-whisker'
+                            (MorphismProperty.Over.pullback_comp-hom-app_left tij (𝒰.f j) (𝒰.f i) _
+                              (D.obj a))
+                            _
+                        ∙ Category.assoc _ _ _
+                        ∙ ap (◌≫◌ _) (pullback_left_pullback_snd_iso-inv-fst-snd _ _ _)
+                        ∙ sym (Category.assoc _ _ _)
+                        ∙ Reassoc.eq-whisker' (pullback-lift-snd _ _ _ ∙ Category.comp-id _) _
+                        ∙ sym (pullback-lift-snd _ _ _)))
 
-  from PartialMap use coded as PartialMap-coded, is_over_comp_hom as PartialMap-is_over_comp_hom
-  from PartialMap.IsOver use
-      of as PartialMap-IsOver-of, encodes as PartialMap-IsOver-encodes,
-      mere as PartialMap-IsOver-mere
+            ι_iso1 : (a : J)
+                → (⇓ (d.cocone i).ι).app a ≫ iso1.hom
+                  ≡ (⇓ w.hom).app a ≫ pull $₁ (⇓ (d.cocone j).ι).app a
+            ι_iso1 a =
+                ap ((⇓ (d.cocone i).ι).app a ≫◌) (IsColimit.cocone_points_iso_of_nat_iso-hom _ _ w)
+                ∙ IsColimit.ι-map (d.is_colimit i) _ w.hom a
+                ∙ ap ((⇓ w.hom).app a ≫◌) (Functor.map_cocone-ι-app pull (d.cocone j) a)
 
-  pub mod Hom where
-    pub to_partial_map-Dense-domain {ℓ} : {X : Scheme {ℓ}} → Dense ⟦ ⊤ {α = Opens X} ⟧
-    unfolding SetLike.coe
-    to_partial_map-Dense-domain = Dense.univ
+            counit_j : push.obj (pull.obj (d.cocone j).pt) ⟶ (d.cocone j).pt
+            counit_j = (⇓ adj.counit).app (d.cocone j).pt
 
-    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) where
-      -- A scheme morphism as a partial map.
-      abbrev pub to_partial_map : PartialMap X Y
-      to_partial_map = record {
-        domain = ⊤;
-        dense_domain' = to_partial_map-Dense-domain {X = X};
-        hom = (top_iso X).hom ≫ f;
-      }
+            heq : push $₁ iso1.hom ≫ counit_j ≡ transition_map d hij
+            heq =
+                let instance ihij =
+                  MorphismProperty.is_left_adjoint_over_top_map P tij (prop_trans d hij) in
+                IsColimit.hom_ext (is_colimit_of_preserves push (d.is_colimit i)) λ a.
+                  ap (◌≫ (push $₁ iso1.hom ≫ counit_j))
+                    (Functor.map_cocone-ι-app push (d.cocone i) a)
+                  ∙ sym (Functor.map-comp_assoc push _ iso1.hom _)
+                  ∙ ap (λ x. push $₁ x ≫ counit_j) (ι_iso1 a)
+                  ∙ Functor.map-comp_assoc push _ _ _
+                  ∙ ap (push $₁ (⇓ w.hom).app a ≫◌) (Adjunction.counit_naturality adj _)
+                  ∙ sym (Category.assoc _ _ _)
+                  ∙ ap (◌≫ (⇓ (d.cocone j).ι).app a) (trans_eq a)
+                  ∙ sym (cocone-ι-transition_map d hij a)
+                  ∙ ap (◌≫ transition_map d hij)
+                      (sym (Functor.map_cocone-ι-app push (d.cocone i) a))
 
-      pub to_partial_map-hom : to_partial_map.hom ≡ (top_iso X).hom ≫ f
-      to_partial_map-hom = refl
+            heq_left :
+                iso2.hom ≫ pullback-fst (d.cocone j).pt.hom tij ≡ (⇓ (transition_map d hij)).left
+            heq_left =
+                unfold MorphismProperty.Over.map_pullback_adj in
+                sym (MorphismProperty.Comma.comp_left (push $₁ iso1.hom) counit_j)
+                ∙ ap (λ f. (⇓ f).left) heq
 
-      pub to_partial_map-domain : to_partial_map.domain ≡ ⊤
-      to_partial_map-domain = refl
-
-  pub mod PartialMap where
-    instance pub is_dominant_hom_to_partial_map {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃domf : IsDominant f⦄ → IsDominant (Hom.to_partial_map f).hom
-    is_dominant_hom_to_partial_map {X} f = rw (top_iso-hom X) (
-        is_dominant_comp_scheme _ f
-          ⦃domf = Root.Opens.IsDominant-ι unfold SetLike.coe in Dense.univ⦄)
-
-  from PartialMap use is_dominant_hom_to_partial_map as PartialMap-is_dominant_hom_to_partial_map
-
-  pub mod Hom where
-    pub to_partial_map-comp_hom {ℓ} : {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z)
-        → PartialMap.comp_hom (to_partial_map f) g ≡ to_partial_map (f ≫ g)
-    unfolding CategoryStruct-comp DFunLike.coe LocallyRingedSpace.comp OrderHom.of_class
-        PresheafedSpace.comp Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
-    to_partial_map-comp_hom f g = refl
-
-  pub mod PartialMap where
-    -- The identity partial map.
-    abbrev pub id {ℓ} : (X : Scheme {ℓ}) → PartialMap X X
-    id X = Hom.to_partial_map (𝟙ˡ X)
-
-    pub id-comp_hom {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → comp_hom (id X) f ≡ Hom.to_partial_map f
-    unfolding CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-        LocallyRingedSpace.comp LocallyRingedSpace.id OrderHom.of_class PresheafedSpace.comp
-        PresheafedSpace.id Set Set.Unwrapᵖ SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
-    id-comp_hom f = refl
-
-    instance pub is_over_to_partial_map {ℓ} :
-        {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : X ⟶ Y)
-        ⦃overfS : Hom-IsOver (⇓ f) S⦄
-        → IsOver S (Hom.to_partial_map f)
-    unfolding top_iso
-    is_over_to_partial_map {X} {S} ⦃overYS⦄ f =
-        let instance ioverXS =
-          CanonicallyOverClass.over_class S ⦃coXY = Opens.canonically_over_to_scheme {X = X} ⊤⦄ in
-        recode (
-          HomIsOver.mk {f = (Hom.to_partial_map f).hom} ⦃overYS = overYS⦄ (
-            simp
-              (comp-over _ _
-                ⦃hiofS = hom_is_over_comp S (Opens.ι ⊤) f
-                  ⦃hiofS = hom_is_over_of_is_over_tower (Opens.ι ⊤) X S⦄⦄)
-              in_refl))
-
-    pub mod IsOver where
-      pub iff {ℓ} :
-          {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : PartialMap X Y}
-          → IsOver S f
-            ↔ (comp_hom f (CategoryTheory.over Y S overYS)).hom
-              ≡ Opens.ι f.domain ≫ CategoryTheory.over X S overXS
-      iff = iff_by (simp (Hom.IsOver.iffᵖ _))
-
-    ext_iffᵖ {ℓ} : {X Y : Scheme {ℓ}} (f g : PartialMap X Y)
-        → f ≡ᵖ g ≡ ∃ᵖ λ (e : f.domain ≐ g.domain). f.hom ≡ᵖ (iso_of_eq X e).hom ≫ g.hom
-    ext_iffᵖ f g = eqv (ext_iff f g)
-
-    pub mod IsOver where
-      pub iff_eq-restrict {ℓ} :
-          {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : PartialMap X Y}
-          → IsOver S f
-            ↔ comp_hom f (CategoryTheory.over Y S overYS)
-              ≡ restrict
-                  (Hom.to_partial_map (CategoryTheory.over X S overXS))
-                  f.domain f.dense_domain' le-top
-      unfolding top_iso
-      iff_eq-restrict {X} {S} ⦃overXS⦄ {f} =
-          let instance i1 =
-            CanonicallyOverClass.over_class S
-              ⦃coXY = Opens.canonically_over_to_scheme {X = X} f.domain⦄ in
-          let instance i2 =
-            CanonicallyOverClass.over_class S ⦃coXY = Opens.canonically_over_to_scheme {X = X} ⊤⦄ in
-          let h : f.domain ≤ ⊤ = le-top in
-          let r : (w : El (f.domain ≡ᵖ f.domain))
-              → (iso_of_eq X w).hom ≡ 𝟙ˡ (Opens.to_scheme {X = X} f.domain) =
-            λ w. ap (λ i. i.hom) (iso_of_eq_rfl X f.domain) in
-          iff_by (
-            simp (Hom.IsOver.iffᵖ S, ext_iffᵖ,
-                comp-over (hom_of_le X h) S
-                  ⦃hiofS = hom_is_over_of_is_over_tower_canonical (hom_of_le X h) X S⦄,
-                comp-over (𝟙ˡ (Opens.to_scheme {X = X} f.domain)) S)
-              (propext
-                (λ k. in_ex in_refl (
-                    in_eq (
-                      out_eq k
-                      ∙ sym (
-                          ap
-                            (◌≫ (
-                              CategoryTheory.over (Opens.to_scheme {X = X} f.domain) X
-                                CanonicallyOverClass-to_over_class
-                              ≫ CategoryTheory.over X S overXS))
-                            (r in_refl)
-                          ∙ Category.id-comp (
-                              CategoryTheory.over (Opens.to_scheme {X = X} f.domain) X
-                                CanonicallyOverClass-to_over_class
-                              ≫ CategoryTheory.over X S overXS)))),
-                  λ k. obtain (out_ex k) λ w k'. in_eq (
-                    out_eq k'
-                    ∙ ap
-                        (◌≫ (
-                          CategoryTheory.over (Opens.to_scheme {X = X} f.domain) X
-                            CanonicallyOverClass-to_over_class
-                          ≫ CategoryTheory.over X S overXS))
-                        (r w)
-                    ∙ Category.id-comp (
-                        CategoryTheory.over (Opens.to_scheme {X = X} f.domain) X
-                          CanonicallyOverClass-to_over_class
-                        ≫ CategoryTheory.over X S overXS)))))
-
-    -- If `x` is in the domain of a partial map `f`, then `f` restricts to a map from Spec 𝒪_x.
-    unfoldable pub from_spec_stalk_of_mem {ℓ} :
-        {X Y : Scheme {ℓ}} (f : PartialMap X Y) {x : ↥ˢ X} (hx : x ∈ f.domain)
-        → Spec (TopCat.Presheaf.stalk (presheaf X) x) ⟶ Y
-    from_spec_stalk_of_mem {X} f {x} hx = Opens.from_spec_stalk_of_mem {X = X} f.domain x hx ≫ f.hom
-
-    mod _ {ℓ} {X Y : Scheme {ℓ}} ⦃irrX : IrreducibleSpace (↥ˢ X)⦄ (f : PartialMap X Y) where
-      pub from_function_field-generic_point-mem :
-          generic_point (↥ˢ X) ⦃qsα = TopCat.carrier-quasi_sober X⦄ ∈ f.domain
-      unfolding Set.Nonemptyᵖ SetLike.coe ◌∈ᵖ◌
-      from_function_field-generic_point-mem =
-          let instance iX = TopCat.carrier-quasi_sober X in
-          Specializes.mem-IsOpen
-            (generic_point-Specializes (Exists.choose (Dense.nonempty f.dense_domain')))
-            f.domain.is_open'' (Exists.choose_spec (Dense.nonempty f.dense_domain'))
-
-      -- A partial map restricts to a map from Spec K(X).
-      abbrev pub from_function_field : Spec (function_field X) ⟶ Y
-      from_function_field = from_spec_stalk_of_mem f from_function_field-generic_point-mem
-
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      pub from_spec_stalk_of_mem-restrict :
-          (f : PartialMap X Y) {U : Opens X} (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain) {x : ↥ˢ X}
-          (hx : x ∈ U)
-          → from_spec_stalk_of_mem (restrict f U hU hU') hx
-            ≡ from_spec_stalk_of_mem f unfold ◌≤ᵖ◌ in hU' ⬝ x ⬝ hx
-      unfolding from_spec_stalk_of_mem
-      from_spec_stalk_of_mem-restrict f {U} hU hU' {x} hx =
-          sym (Category.assoc _ _ f.hom)
-          ∙ ap (◌≫ f.hom) (
-              (cancel_Mono (Opens.ι f.domain)
-                  ⦃monof = IsOpenImmersion.mono (Opens.ι f.domain)
-                    ⦃H = Opens.is_open_immersion_ι f.domain⦄⦄).0
-                (Category.assoc _ _ _
-                  ∙ ap (Opens.from_spec_stalk_of_mem {X = X} U x hx ≫◌) (hom_of_le-ι X hU')
-                  ∙ Opens.from_spec_stalk_of_mem-ι U x hx
-                  ∙ sym (Opens.from_spec_stalk_of_mem-ι f.domain x _)))
-
-      pub from_function_field-restrict :
-          (f : PartialMap X Y) ⦃irrX : IrreducibleSpace (↥ˢ X)⦄ {U : Opens X} (hU : Dense ⟦ U ⟧)
-          (hU' : U ≤ f.domain)
-          → from_function_field (restrict f U hU hU') ≡ from_function_field f
-      from_function_field-restrict f hU hU' = from_spec_stalk_of_mem-restrict f hU hU' _
-
-      mod _ {S : Scheme {ℓ}} (sX : X ⟶ S) (sY : Y ⟶ S) ⦃irrX : IrreducibleSpace (↥ˢ X)⦄
-          ⦃loftsY : LocallyOfFiniteType sY⦄ {x : ↥ˢ X} ⦃giaXx : IsGermInjectiveAt X x⦄
-          (φ : Spec (TopCat.Presheaf.stalk (presheaf X) x) ⟶ Y)
-          (h : φ ≫ sY ≐ from_spec_stalk X x ≫ sX) where
-        -- Given `S`-schemes `X` and `Y` such that `Y` is locally of finite type and
-        -- `X` is irreducible germ-injective at `x` (e.g. when `X` is integral),
-        -- any `S`-morphism `Spec 𝒪ₓ ⟶ Y` spreads out to a partial map from `X` to `Y`.
-        unfoldable pub of_from_spec_stalk : PartialMap X Y
-        unfolding Set.Nonemptyᵖ SetLike.coe ◌∈ᵖ◌
-        of_from_spec_stalk =
-            let e = enc (spread_out_of_IsGermInjective' sX sY {x = x} φ (dec h)) in
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄ where
+        -- The relative gluing datum associated to the family of the `colim Dᵢ`.
+        abbrev pub relative_gluing_data : RelativeGluingData 𝒰 cat𝒰
+        relative_gluing_data =
+            let instance c𝒰 = 𝒰.I₀.coded in
             record {
-              domain = Exists.choose e;
-              dense_domain' =
-                  IsOpen.dense (Exists.choose e).is_open''
-                    (in_ex x (Exists.choose (Exists.choose_spec e)));
-              hom = Exists.choose (Exists.choose_spec (Exists.choose_spec e));
+              functor = functor d;
+              nat_trans = ⇑ (record {
+                app = λ i. (d.cocone i).pt.hom;
+                naturality' = in_all₃ λ X Y f. in_eq (
+                    simp
+                      (Over.w
+                          {f = ((MorphismProperty.Over.map ⊤ (prop_trans d f)).obj
+                            (d.cocone X).pt).to_comma}
+                          {g = (d.cocone Y).pt.to_comma}
+                          (⇑ (⇓ (transition_map d f)).to_comma_morphism),
+                        MorphismProperty.Over.map-obj-hom ⊤ (prop_trans d f) (d.cocone X).pt));
+              });
+              equifibered' =
+                  unfold NatTrans.Equifibered in in_all₃ λ _ _ hij. enc (is_pullback d hij);
             }
 
-        pub of_from_spec_stalk-comp :
-            of_from_spec_stalk.hom ≫ sY ≡ Opens.ι of_from_spec_stalk.domain ≫ sX
-        unfolding of_from_spec_stalk
-        of_from_spec_stalk-comp = dec (
-            Exists.choose_spec
-              (Exists.choose_spec (in_exists (out_ex (Exists.choose_spec (enc
-                  (spread_out_of_IsGermInjective' sX sY φ (out_eq h))))))) ⬝₁)
+        pub relative_gluing_data-nat_trans-app : (i : 𝒰.I₀.carrier)
+            → let instance c𝒰 = 𝒰.I₀.coded in
+              (⇓ relative_gluing_data.nat_trans).app i ≡ (d.cocone i).pt.hom
+        relative_gluing_data-nat_trans-app i = refl
 
-        pub mem-domain-of_from_spec_stalk : x ∈ of_from_spec_stalk.domain
-        unfolding of_from_spec_stalk
-        mem-domain-of_from_spec_stalk = Exists.choose (Exists.choose_spec (enc
-              (spread_out_of_IsGermInjective' sX sY φ (out_eq h))))
+        pub relative_gluing_data-functor : relative_gluing_data.functor ≡ functor d
+        relative_gluing_data-functor = refl
 
-        pub from_spec_stalk_of_mem-of_from_spec_stalk :
-            from_spec_stalk_of_mem of_from_spec_stalk mem-domain-of_from_spec_stalk ≡ φ
-        unfolding from_spec_stalk_of_mem of_from_spec_stalk
-        from_spec_stalk_of_mem-of_from_spec_stalk = sym (dec (
-              Exists.choose_spec
-                (Exists.choose_spec (Exists.choose_spec (enc
-                    (spread_out_of_IsGermInjective' sX sY φ (out_eq h))))) ⬝₀))
+      -- The result of gluing the `colim Dᵢ`.
+      abbrev pub glued {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄
+          → MorphismProperty.Over P ⊤ S
+      glued {P} {𝒰} d =
+          MorphismProperty.Over.mk ⊤ (RelativeGluingData.to_base (relative_gluing_data d)) (
+            (IsZariskiLocalAtTarget.iff_of_OpenCover {P = P}
+                {f = RelativeGluingData.to_base (relative_gluing_data d)} 𝒰).1
+              λ i.
+                let h =
+                  IsPullback.flip (
+                    RelativeGluingData.IsPullback-nat_trans-ι-to_base (relative_gluing_data d) i) in
+                subst (λ x. El (P _ _ x)) (IsPullback.iso_pullback-inv-snd h)
+                  ((MorphismProperty.cancel_left_of_RespectsIso P
+                      ⦃hP = MorphismProperty.IsLocalAtTarget-to_respects zariski_precoverage⦄
+                      {Z = 𝒰.X i} (IsPullback.iso_pullback h).inv (d.cocone i).pt.hom
+                      ⦃isof = Iso.is_iso_inv (IsPullback.iso_pullback h)⦄).1
+                    (d.cocone i).pt.prop'))
 
-      pub from_spec_stalk_of_mem-comp_hom :
-          {Z : Scheme {ℓ}} (f : PartialMap X Y) (g : Y ⟶ Z) (x : ↥ˢ X)
-          (hx : x ∈ (comp_hom f g).domain)
-          → from_spec_stalk_of_mem (comp_hom f g) hx ≡ from_spec_stalk_of_mem f hx ≫ g
-      unfolding from_spec_stalk_of_mem
-      from_spec_stalk_of_mem-comp_hom f g x hx = sym (Category.assoc _ _ _)
+      pub glued_cocone-has_colimit {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}} {J : Type ℓ₂}
+          ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄ {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝}
+          {𝒰 : OpenCover {ℓ₁, ℓ₄} S} ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄
+          ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄ (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          → HasColimit ⦃cJ = 𝒰.I₀.coded⦄ (relative_gluing_data d).functor
+      glued_cocone-has_colimit {𝒰} d =
+          IsLocallyDirected.has_colimit ⦃cJ = 𝒰.I₀.coded⦄ (relative_gluing_data d).functor
+            ⦃oiF = λ _ _.
+              RelativeGluingData.is_open_immersion_map_i₀_functor (relative_gluing_data d)⦄
+            ⦃ldF = RelativeGluingData.is_locally_directed_i₀_comp_functor_forget
+              (relative_gluing_data d)⦄
 
-      pub from_spec_stalk_of_mem-to_partial_map : (f : X ⟶ Y) (x : ↥ˢ X)
-          → from_spec_stalk_of_mem
-              (Hom.to_partial_map f)
-              (unfold Set Set.univ SetLike.coe ◌∈ᵖ◌ in in_true)
-            ≡ from_spec_stalk X x ≫ f
-      unfolding from_spec_stalk_of_mem top_iso
-      from_spec_stalk_of_mem-to_partial_map f x = Opens.from_spec_stalk_of_mem-ι_assoc _ x _ f
+      -- `colim Dᵢ` is the pullback of the glued object over `S` along the inclusion `𝒰ᵢ ⟶ S`.
+      unfoldable pub pullback_glued_iso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄ (i : 𝒰.I₀.carrier)
+          → (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)).obj (glued d) ≅ (d.cocone i).pt
+      pullback_glued_iso {𝒰} d i =
+          let h =
+            IsPullback.flip
+              (RelativeGluingData.IsPullback-nat_trans-ι-to_base (relative_gluing_data d) i) in
+          MorphismProperty.Over.iso_mk {X = 𝒰.X i} (Iso.symm (IsPullback.iso_pullback h))
+            (in_eq (IsPullback.iso_pullback-inv-snd h))
 
-      unfoldable pub Equivᵖ : (f g : PartialMap X Y) → Ω
-      Equivᵖ f g = code_of (
-          ∃₄ λ (W : Opens X) (hW : Dense ⟦ W ⟧) (hWl : W ≤ f.domain) (hWr : W ≤ g.domain).
-            (restrict f W hW hWl).hom ≡ (restrict g W hW hWr).hom)
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄ where
+        pub pullback_glued_iso-inv-fst : (i : 𝒰.I₀.carrier)
+            → (⇓ (pullback_glued_iso d i).inv).left ≫ pullback-fst (glued d).hom (𝒰.f i)
+              ≡ colimit-ι ⦃cJ = _⦄
+                  (relative_gluing_data d).functor
+                  ⦃colF = glued_cocone-has_colimit d⦄
+                  i
+        unfolding Comma.iso_mk MorphismProperty.Comma.hom_from_comma_of_is_iso
+            MorphismProperty.Comma.iso_from_comma MorphismProperty.Comma.iso_mk
+            MorphismProperty.Over.iso_mk pullback_glued_iso
+        pullback_glued_iso-inv-fst i = IsPullback.iso_pullback-hom-fst (IsPullback.flip
+              (RelativeGluingData.IsPullback-nat_trans-ι-to_base (relative_gluing_data d) i))
 
-      -- Two partial maps are equivalent if they are equal on a dense open subscheme.
-      abbrev pub Equiv : (f g : PartialMap X Y) → Type 0
-      Equiv f g = El (Equivᵖ f g)
+        pub pullback_glued_iso-inv-fst_assoc :
+            (i : 𝒰.I₀.carrier) {Z : Scheme {ℓ₁}} (h : (glued d).left ⟶ Z)
+            → (⇓ (pullback_glued_iso d i).inv).left ≫ pullback-fst (glued d).hom (𝒰.f i) ≫ h
+              ≡ colimit-ι ⦃cJ = _⦄
+                  (relative_gluing_data d).functor
+                  ⦃colF = glued_cocone-has_colimit d⦄
+                  i
+                ≫ h
+        pullback_glued_iso-inv-fst_assoc i h =
+            sym (Category.assoc _ _ h)
+            ∙ Reassoc.eq-whisker'
+                (Up.ColimitsOver.Scheme.Cover.ColimitGluingData.pullback_glued_iso-inv-fst d i) h
 
-    pub mod Equiv where
-      pub fold {ℓ} :
-          {X Y : Scheme {ℓ}} {f g : PartialMap X Y}
-          (h : ∃₄ λ (W : Opens X) (hW : Dense ⟦ W ⟧) (hWl : W ≤ f.domain) (hWr : W ≤ g.domain).
-            (restrict f W hW hWl).hom ≡ (restrict g W hW hWr).hom)
-          → Equiv f g
-      unfolding Equivᵖ
-      fold h = enc h
+        pub pullback_glued_iso-inv-snd : (i : 𝒰.I₀.carrier)
+            → (⇓ (pullback_glued_iso d i).inv).left ≫ pullback-snd (glued d).hom (𝒰.f i)
+              ≡ (d.cocone i).pt.hom
+        unfolding Comma.iso_mk MorphismProperty.Comma.hom_from_comma_of_is_iso
+            MorphismProperty.Comma.iso_from_comma MorphismProperty.Comma.iso_mk
+            MorphismProperty.Over.iso_mk pullback_glued_iso
+        pullback_glued_iso-inv-snd i = IsPullback.iso_pullback-hom-snd (IsPullback.flip
+              (RelativeGluingData.IsPullback-nat_trans-ι-to_base (relative_gluing_data d) i))
 
-    pub equiv_of_restrict-eq {ℓ} :
-        {X Y : Scheme {ℓ}} (f g : PartialMap X Y) {W₁ W₂ : Opens X} {hW₁ : Dense ⟦ W₁ ⟧}
-        {hW₂ : Dense ⟦ W₂ ⟧} {hW₁' : W₁ ≤ f.domain} {hW₂' : W₂ ≤ g.domain}
-        (H : restrict f W₁ hW₁ hW₁' ≡ restrict g W₂ hW₂ hW₂')
-        → Equiv f g
-    equiv_of_restrict-eq f g {W₁} {hW₁} {hW₂} {hW₁'} {hW₂'} H =
-        subst
-          (λ W.
-            (a : Dense ⟦ W ⟧) (b : W ≤ g.domain)
-            → restrict f W₁ hW₁ hW₁' ≡ restrict g W a b
-            → Equiv f g)
-          (ap (λ a. a.domain) H)
-          (λ _ b H. Equiv.fold (
-            ∣ (W₁,
-              witness₃ hW₁ hW₁' b
-                (eq_of_heq (subst (λ s. (restrict f W₁ hW₁ hW₁').hom ≍ s.hom) H (HEq.refl _)))) ∣₁))
-          hW₂ hW₂' H
+        pub pullback_glued_iso-inv-snd_assoc : (i : 𝒰.I₀.carrier) {Z : Scheme {ℓ₁}} (h : 𝒰.X i ⟶ Z)
+            → (⇓ (pullback_glued_iso d i).inv).left ≫ pullback-snd (glued d).hom (𝒰.f i) ≫ h
+              ≡ (d.cocone i).pt.hom ≫ h
+        pullback_glued_iso-inv-snd_assoc i h =
+            sym (Category.assoc _ _ h)
+            ∙ Reassoc.eq-whisker'
+                (Up.ColimitsOver.Scheme.Cover.ColimitGluingData.pullback_glued_iso-inv-snd d i) h
 
-    pub mod Equiv where
-      mod _ {ℓ} {X Y : Scheme {ℓ}} where
-        pub refl : (f : PartialMap X Y) → Equiv f f
-        refl f = fold (
-            ∣ (f.domain,
-              ∣ (f.dense_domain',
-                ∣ (Std.le_refl f.domain, ∣ (Std.le_refl f.domain, Root.refl) ∣₁) ∣₁) ∣₁) ∣₁)
+        pub glued_cocone-w : (a : J)
+            → let instance c𝒰 = 𝒰.I₀.coded in
+              let instance k = glued_cocone-has_colimit d in
+              (i j : (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰).I₀.carrier)
+              (hij : i ⟶⟨ category_i₀_pullback₁ 𝒰 ⦃cat𝒰 = cat𝒰⦄ (D.obj a).hom ⟩ j)
+              → Scheme.Cover.trans
+                    (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰)
+                    ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 (D.obj a).hom⦄
+                    hij
+                  ≫ (⇓ ((⇓ (d.cocone j).ι).app a)).left
+                  ≫ colimit-ι (relative_gluing_data d).functor j
+                ≐ (⇓ ((⇓ (d.cocone i).ι).app a)).left ≫ colimit-ι (relative_gluing_data d).functor i
+        glued_cocone-w a =
+            let instance code₁ = 𝒰.I₀.coded in
+            let instance ithin =
+              RelativeGluingData.is_locally_directed_i₀_comp_functor_forget
+                (relative_gluing_data d) in
+            let instance colF =
+              IsLocallyDirected.has_colimit (relative_gluing_data d).functor
+                ⦃oiF = λ _ _.
+                  RelativeGluingData.is_open_immersion_map_i₀_functor (relative_gluing_data d)⦄ in
+            λ i j hij.
+              let G = (relative_gluing_data d).functor in
+              let ci = (⇓ ((⇓ (d.cocone i).ι).app a)).left in
+              let cj = (⇓ ((⇓ (d.cocone j).ι).app a)).left in
+              let e : ci ≫ G $₁ hij
+                  ≡ Scheme.Cover.trans (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰)
+                      ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 (D.obj a).hom⦄ hij
+                    ≫ cj =
+                unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp
+                  MorphismProperty.Over.pullback_map_hom_pullback trans in
+                ap (λ f. (⇓ f).left) (cocone-ι-transition_map d hij a) in
+              in_eq (
+                sym (Category.assoc _ cj (colimit-ι G j))
+                ∙ ap (◌≫ colimit-ι G j) (sym e)
+                ∙ Category.assoc ci (G $₁ hij) (colimit-ι G j)
+                ∙ ap (ci ≫◌) (colimit-w G hij))
 
-        mod _ {f g : PartialMap X Y} where
-          pub «unfold» : (h : Equiv f g)
-              → ∃₄ λ (W : Opens X) (hW : Dense ⟦ W ⟧) (hWl : W ≤ f.domain) (hWr : W ≤ g.domain).
-                (restrict f W hW hWl).hom ≡ (restrict g W hW hWr).hom
-          unfolding Equivᵖ
-          «unfold» h = dec h
+        pub glued_cocone-hom_comm :
+            (a : J) (i : (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰).I₀.carrier)
+            → ((⇓ ((⇓ (d.cocone i).ι).app a)).left
+                  ≫ colimit-ι ⦃cJ = _⦄
+                      (relative_gluing_data d).functor
+                      ⦃colF = glued_cocone-has_colimit d⦄
+                      i)
+                ≫ (((Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj (glued d)).obj a).hom
+              ≐ (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰).f i
+                ≫ Over.hom (D.obj a).to_comma
+        glued_cocone-hom_comm a =
+            let instance c𝒰 = 𝒰.I₀.coded in
+            λ i.
+              let r = relative_gluing_data d in
+              let instance it = RelativeGluingData.is_locally_directed_i₀_comp_functor_forget r in
+              in_eq (
+                Category.assoc (⇓ ((⇓ (d.cocone i).ι).app a)).left
+                  (colimit-ι r.functor
+                    ⦃colF = IsLocallyDirected.has_colimit r.functor
+                      ⦃oiF = λ i j. RelativeGluingData.is_open_immersion_map_i₀_functor r⦄⦄
+                    i)
+                  (RelativeGluingData.to_base r)
+                ∙ ap (λ x. (⇓ ((⇓ (d.cocone i).ι).app a)).left ≫ x)
+                    (RelativeGluingData.ι-to_base r i)
+                ∙ Over.w_assoc (⇑ (⇓ ((⇓ (d.cocone i).ι).app a)).to_comma_morphism) (𝒰.f i)
+                ∙ sym pullback-condition)
 
-          pub symm : Equiv f g → Equiv g f
-          symm h = fold (
-              obtain («unfold» h) λ W p. obtain p λ hW q.
-                obtain q λ a r. obtain r λ b e. ∣ (W, ∣ (hW, ∣ (b, ∣ (a, sym e) ∣₁) ∣₁) ∣₁) ∣₁)
-
-        pub trans : {f g h : PartialMap X Y} → Equiv f g → Equiv g h → Equiv f h
-        unfolding SetLike.coe
-        trans h₁ h₂ = obtain («unfold» h₁) λ (W₁ : Opens X) h. obtain₃ h λ hW₁ hW₁l _ e₁.
-            obtain («unfold» h₂) λ (W₂ : Opens X) h. obtain₃ h λ hW₂ _ hW₂r e₂. fold (
-              ∣ (W₁ ⊓ W₂,
-                witness₃ (Dense.inter_of_IsOpen_left hW₁ hW₂ W₁.is_open'')
-                  (le_trans inf-le_left hW₁l) (le_trans inf-le_right hW₂r)
-                  (simp (← hom_of_le-hom_of_le _ (inf-le_left {b = W₂}) hW₁l, Category.assoc, e₁,
-                      ← hom_of_le-hom_of_le _ (inf-le_right {a = W₁}) hW₂r, ← e₂)
-                    (simp hom_of_le-hom_of_le_assoc mathlib.Prelude.Base.refl))) ∣₁)
-
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      pub Equivalence-rel : Lean.Equivalence (Equivᵖ {X = X} {Y = Y})
-      Equivalence-rel = Lean.Equivalence.mk Equiv.refl (λ x y. Equiv.symm) λ x y z. Equiv.trans
-
-      instance abbrev pub setoid : Setoid (PartialMap X Y)
-      setoid = record { r = Equivᵖ; iseqv' = Equivalence-rel }
-
-      pub restrict-equiv :
-          (f : PartialMap X Y) (U : Opens X) (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain)
-          → Equiv (restrict f U hU hU') f
-      restrict-equiv f U hU hU' =
-          Equiv.fold
-            (∣ (U, ∣ (hU, ∣ (le_rfl, ∣ (hU', hom_of_le-hom_of_le_assoc X _ _ f.hom) ∣₁) ∣₁) ∣₁) ∣₁)
-
-      pub equiv_of_from_spec_stalk_of_mem-eq :
-          ⦃irrX : IrreducibleSpace (↥ˢ X)⦄ {x : ↥ˢ X} ⦃giaXx : IsGermInjectiveAt X x⦄
-          (f g : PartialMap X Y) (hxf : x ∈ f.domain) (hxg : x ∈ g.domain)
-          (H : from_spec_stalk_of_mem f hxf ≡ from_spec_stalk_of_mem g hxg)
-          → Equiv f g
-      unfolding from_spec_stalk_of_mem Opens.from_spec_stalk_of_mem SetLike.coe
-      equiv_of_from_spec_stalk_of_mem-eq {x} ⦃giaXx⦄ f g hxf hxg H =
-          gen _
-            (canc _ ⦃i = _⦄ _ _ _ (
-              from_spec_stalk_of_mem-restrict f hd hl xm
-              ∙ H
-              ∙ sym (from_spec_stalk_of_mem-restrict g hd hr xm)))
-            unfold mathlib.Topology.Category.TopCat.Opens.Opens.inclusion'-cast
-                ContinuousMap.cast_to_top_cat_of DFunLike.coe
-                LocallyRingedSpace.Hom.cast_hom_to_scheme_restrict
-                Quiver.Hom-cast_opens_to_scheme_top Quiver.Hom-cast_to_locally_ringed Opens.ι
-                of_restrict TopCat-carrier in
-              refl
-        where
-          hl : f.domain ⊓ g.domain ≤ f.domain
-          hl = inf-le_left
-
-          hr : f.domain ⊓ g.domain ≤ g.domain
-          hr = inf-le_right
-
-          hd : Dense ⟦ f.domain ⊓ g.domain ⟧
-          hd =
-              Dense.inter_of_IsOpen_left (Dense-domain f) (Dense-domain g)
-                (mathlib.Topology.Sets.Opens.Opens.is_open' f.domain)
-
-          oi : El (
-              IsOpenImmersion
-                (Opens.to_scheme {X = X} (f.domain ⊓ g.domain))
-                X
-                (Opens.ι {X = X} (f.domain ⊓ g.domain)))
-          oi = Opens.is_open_immersion_ι _
-
-          xm : x ∈ f.domain ⊓ g.domain
-          xm = unfold Set Set.inter ◌∈ᵖ◌ in in_and hxf hxg
-
-          canc :
-              {R S : CommRingCat {ℓ}} (s : R ⟶ S) ⦃i : IsIso s⦄ {B C : Scheme {ℓ}} (F : Spec S ⟶ B)
-              (k l : B ⟶ C)
-              → (Spec-map (CategoryTheory.inv s) ≫ F) ≫ k
-                ≡ (Spec-map (CategoryTheory.inv s) ≫ F) ≫ l
-              → F ≫ k ≡ F ≫ l
-          canc s F k l h =
-              sym (IsIso.hom-inv-id_assoc (Spec-map s) (F ≫ k))
-              ∙ ap (Spec-map s ≫◌)
-                  (rw (Spec-map-inv s) at (sym (Category.assoc _ F k) ∙ h ∙ Category.assoc _ F l))
-              ∙ IsIso.hom-inv-id_assoc (Spec-map s) (F ≫ l)
-
-          hIm : (V : Opens X)
-              → f.domain ⊓ g.domain ≤ V
-              → (U : Opens (Opens.to_scheme {X = X} (f.domain ⊓ g.domain)))
-              → ◌''ᵁ◌ (Opens.ι {X = X} (f.domain ⊓ g.domain)) ⦃oiXY = oi⦄ U ≤ V
-          hIm V h U =
-              le_trans {b = f.domain ⊓ g.domain}
-                (unfold mathlib.Topology.Category.TopCat.Opens.Opens.inclusion'-cast
-                    ContinuousMap.cast_to_top_cat_of DFunLike.coe
-                    LocallyRingedSpace.Hom.cast_hom_to_scheme_restrict
-                    Quiver.Hom-cast_opens_to_scheme_top Quiver.Hom-cast_to_locally_ringed Opens.ι
-                    of_restrict Set Set.image TopCat-carrier ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  in_all λ z. in_all λ hz. obtain (out_ex hz) λ a ha.
-                    rw (← out_eq ⦃c = TopCat.carrier-coded {s = X.carrier}⦄ (out_and ha).1) a.1)
-                h
-
-          key :
-              (V : Opens X) (hV : f.domain ⊓ g.domain ≤ V)
-              (U : Opens (Opens.to_scheme {X = X} (f.domain ⊓ g.domain)))
-              → (Hom.iso_image (Opens.ι {X = X} (f.domain ⊓ g.domain)) ⦃oiXY = oi⦄ U).hom
-                  ≫ hom_of_le X (hIm V hV U)
-                ≡ Opens.ι U ≫ hom_of_le X hV
-          key V hV U =
-              let instance oiV = Opens.is_open_immersion_ι {X = X} V in
-              (cancel_Mono (Opens.ι {X = X} V)).0 (
-                Category.assoc _ _ _
-                ∙ ap ((Hom.iso_image (Opens.ι {X = X} (f.domain ⊓ g.domain)) ⦃oiXY = oi⦄ U).hom ≫◌)
-                    (hom_of_le-ι X (hIm V hV U))
-                ∙ Hom.iso_image-hom-ι _ ⦃oiXY = oi⦄ U
-                ∙ ap (Opens.ι U ≫◌) (sym (hom_of_le-ι X hV))
-                ∙ sym (Category.assoc _ _ _))
-
-          eq : (U : Opens (Opens.to_scheme {X = X} (f.domain ⊓ g.domain)))
-              → Opens.ι U ≫ hom_of_le X hl ≫ f.hom ≡ Opens.ι U ≫ hom_of_le X hr ≫ g.hom
-              → hom_of_le X (hIm f.domain hl U) ≫ f.hom ≡ hom_of_le X (hIm g.domain hr U) ≫ g.hom
-          eq U h =
-              let e = Hom.iso_image (Opens.ι (f.domain ⊓ g.domain)) ⦃oiXY = oi⦄ U in
-              let instance ii = Iso.is_iso_hom e in
-              (cancel_Epi e.hom).0 (
-                sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ f.hom) (key f.domain hl U)
-                ∙ Category.assoc _ _ _
-                ∙ h
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄ where
+        pub glued_cocone-naturality :
+            let instance i = (discrete_category (PUnit {0})).to_category_struct in
+            let instance c𝒰 = 𝒰.I₀.coded in
+            let instance k = glued_cocone-has_colimit d in
+            (a b : J) (f : a ⟶⟨ 𝒥 ⟩ b)
+            → D $₁ f
+                ≫ ⇑
+                    {F = D.obj b
+                      ⟶ ((Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj (glued d)).obj b}
+                    (record {
+                      to_comma_morphism = ⇓ (
+                          OpenCover.glue_morphisms_over_of_locally_directed {ℓ₁, ℓ₄, ℓ₅}
+                            {X = (D.obj b).to_comma}
+                            (Precoverage.ZeroHypercover.pullback₁ (D.obj b).hom 𝒰)
+                            ⦃cat𝒰 = category_i₀_pullback₁ 𝒰 (D.obj b).hom⦄
+                            ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 (D.obj b).hom⦄
+                            {Y = (((Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj
+                                (glued d)).obj
+                              b).to_comma}
+                            (λ i.
+                              (⇓ ((⇓ (d.cocone i).ι).app b)).left
+                              ≫ colimit-ι (relative_gluing_data d).functor i)
+                            (glued_cocone-w d b)
+                            (glued_cocone-hom_comm d b));
+                      prop_hom_left' = in_true;
+                      prop_hom_right' = in_true;
+                    })
+              ≐ ⇑ (record {
+                to_comma_morphism = ⇓ (
+                    OpenCover.glue_morphisms_over_of_locally_directed {ℓ₁, ℓ₄, ℓ₅}
+                      {X = (D.obj a).to_comma}
+                      (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰)
+                      ⦃cat𝒰 = category_i₀_pullback₁ 𝒰 (D.obj a).hom⦄
+                      ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 (D.obj a).hom⦄
+                      {Y = (((Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj (glued d)).obj
+                        a).to_comma}
+                      (λ i.
+                        (⇓ ((⇓ (d.cocone i).ι).app a)).left
+                        ≫ colimit-ι (relative_gluing_data d).functor i)
+                      (glued_cocone-w d a)
+                      (glued_cocone-hom_comm d a));
+                prop_hom_left' = in_true;
+                prop_hom_right' = in_true;
+              })
+                ≫ (Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj (glued d) $₁ f
+        glued_cocone-naturality a b f = in_eq (MorphismProperty.Over.Hom.ext (
+              hom_ext (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰) _ _ λ i.
+                ap (◌≫◌ _) (compl _ _)
                 ∙ sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ g.hom) (sym (key g.domain hr U))
-                ∙ Category.assoc _ _ _)
-
-          gen : (y : ↥ˢ (Opens.to_scheme {X = X} (f.domain ⊓ g.domain)))
-              → from_spec_stalk (Opens.to_scheme {X = X} (f.domain ⊓ g.domain)) y
-                  ≫ hom_of_le X hl
-                  ≫ f.hom
-                ≡ from_spec_stalk (Opens.to_scheme {X = X} (f.domain ⊓ g.domain)) y
-                  ≫ hom_of_le X hr
-                  ≫ g.hom
-              → ⟦ base (⇓ (Opens.ι {X = X} (f.domain ⊓ g.domain))) ⟧ y ≡ x
-              → Equiv f g
-          gen y ey py = Equiv.fold (
-              obtain
-                (spread_out_unique_of_IsGermInjective'
-                  ⦃giaXx = (IsGermInjectiveAt-iff_of_IsOpenImmersion
-                      {f = Opens.ι {X = X} (◌⊓◌ f.domain g.domain)} ⦃oiXY = oi⦄).0
-                    (subst (IsGermInjectiveAt X) (sym py) giaXx)⦄
-                  _ _ ey)
-                λ U hU. ∣ (◌''ᵁ◌ (Opens.ι (f.domain ⊓ g.domain)) ⦃oiXY = oi⦄ U,
-                  ∣ (IsOpen.dense
-                      (Root.Opens.is_open' (◌''ᵁ◌ (Opens.ι (f.domain ⊓ g.domain)) ⦃oiXY = oi⦄ U))
-                      unfold Set Set.Nonemptyᵖ Set.image ◌∈ᵖ◌ in
-                        in_ex x (in_ex y (in_and hU.0 (in_eq py))),
-                    ∣ (hIm f.domain hl U, ∣ (hIm g.domain hr U, eq U hU.1) ∣₁) ∣₁) ∣₁) ∣₁)
-
-      -- Two partial maps from reduced schemes to separated schemes are equivalent if and only if
-      -- they are equal on **any** open dense subset.
-      pub equiv_iff_of_IsSeparated_of_le :
-          {S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-          ⦃redX : AlgebraicGeometry.IsReduced X⦄
-          ⦃sepYS : Root.IsSeparated (CategoryTheory.over Y S overYS)⦄ {f g : PartialMap X Y}
-          ⦃overSf : IsOver S f⦄ ⦃overSg : IsOver S g⦄ {W : Opens X} (hW : Dense ⟦ W ⟧)
-          (hWl : W ≤ f.domain) (hWr : W ≤ g.domain)
-          → Equiv f g ↔ (restrict f W hW hWl).hom ≡ (restrict g W hW hWr).hom
-      unfolding SetLike.coe
-      equiv_iff_of_IsSeparated_of_le {S} {f} {g} {W} hW hWl hWr =
-          let instance iW =
-            CanonicallyOverClass.over_class S ⦃coXY = Opens.canonically_over_to_scheme {X = X} W⦄ in
-          (λ x. obtain (Equiv.unfold x) λ (V : Opens X) h. obtain₃ h λ hV _ _ e.
-              let this =
-                Root.Opens.IsDominant-hom_of_le {X = X}
-                  (Dense.inter_of_IsOpen_left hW hV W.is_open'') (inf-le_left {a = W} {b = V}) in
-              ext_of_IsDominant_of_IsSeparated' S ⦃redX = is_reduced_to_scheme {X = X} {U = W}⦄
-                ⦃overfS = dec (is_over_restrict {S = S} f W hW hWl).out⦄
-                ⦃overgS = dec (is_over_restrict {S = S} g W hW hWr).out⦄
-                (hom_of_le X (inf-le_left {a = W} {b = V})) ⦃domι = this⦄
-                (via (ap (◌≫◌ {Z = Y} (hom_of_le X (inf-le_right {a = W} {b = V}))) e)
-                  (simp (hom_of_le-hom_of_le_assoc {ℓ}) refl)),
-            λ e. Equiv.fold (∣ (W, witness₃ hW hWl hWr e) ∣₁))
-
-      pub equiv_iff_of_IsSeparated-domain-inf-Dense :
-          {f g : PartialMap X Y} → Dense ⟦ f.domain ⊓ g.domain ⟧
-      unfolding SetLike.coe
-      equiv_iff_of_IsSeparated-domain-inf-Dense {f} {g} =
-          Dense.inter_of_IsOpen_left f.dense_domain' g.dense_domain' f.domain.is_open''
-
-      mod _ {S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-          ⦃redX : AlgebraicGeometry.IsReduced X⦄
-          ⦃sepYS : Root.IsSeparated (CategoryTheory.over Y S overYS)⦄ {f g : PartialMap X Y} where
-        -- Two partial maps from reduced schemes to separated schemes are equivalent if and only if
-        -- they are equal on the intersection of the domains.
-        pub equiv_iff_of_IsSeparated : ⦃overSf : IsOver S f⦄ ⦃overSg : IsOver S g⦄
-            → Equiv f g
-              ↔ (restrict f
-                  (f.domain ⊓ g.domain)
-                  (unfold SetLike.coe in
-                    Dense.inter_of_IsOpen_left f.dense_domain' g.dense_domain' f.domain.is_open'')
-                  inf-le_left).hom
-                ≡ (restrict g
-                    (f.domain ⊓ g.domain)
-                    (unfold SetLike.coe in
-                      Dense.inter_of_IsOpen_left f.dense_domain' g.dense_domain' f.domain.is_open'')
-                    inf-le_right).hom
-        equiv_iff_of_IsSeparated = search equiv_iff_of_IsSeparated_of_le
-
-        -- Two partial maps from reduced schemes to separated schemes with the same domain are
-        -- equivalent if and only if they are equal.
-        pub equiv_iff_of_domain-eq_of_IsSeparated :
-            (hfg : f.domain ≡ g.domain) ⦃overSf : IsOver S f⦄ ⦃overSg : IsOver S g⦄
-            → Equiv f g ↔ f ≡ g
-        unfolding IsOpenImmersion.lift hom_of_le
-        equiv_iff_of_domain-eq_of_IsSeparated hfg =
-            let m = mk f.domain f.dense_domain' f.hom in
-            let q = λ (h : Opens.to_scheme {X = X} f.domain ⟶ Y).
-              ap (◌≫ h) (hom_of_le_rfl X f.domain) ∙ Category.id-comp h in
-            Iff.trans (equiv_iff_of_IsSeparated_of_le {S = S} f.dense_domain' le_rfl (le_of_eq hfg))
-              (dec_iff (
-                Eq.rec⁰
-                  {motive = λ V w. ∀₂ᵖ λ (d : Dense ⟦ V ⟧) (k : Opens.to_scheme {X = X} V ⟶ Y).
-                    (restrict {X = X}
-                        (record { domain = f.domain; dense_domain' = f.dense_domain'; hom = f.hom })
-                        m.domain m.dense_domain' le_rfl).hom
-                      ≡ᵖ (restrict {X = X} (record { domain = V; dense_domain' = d; hom = k })
-                          m.domain m.dense_domain' (le_of_eq (dec w))).hom
-                    ↔ᵖ m ≡ᵖ record { domain = V; dense_domain' = d; hom = k }}
-                  (in_all₂ λ d k.
-                    in_iff (λ e. in_eq (ap (mk f.domain d) (sym (q f.hom) ∙ out_eq e ∙ q k)))
-                      λ e. obtain ((ext_iff _ _).0 (out_eq e)) λ e' h. in_eq (
-                        q f.hom
-                        ∙ (h
-                            ∙ ap (◌≫ k) (
-                                (unfold IsOpenImmersion.iso_of_range_eq iso_of_eq in refl)
-                                ∙ hom_of_le_rfl X f.domain)
-                            ∙ Category.id-comp k)
-                        ∙ sym (q k)))
-                  hfg
-                ⬝ g.dense_domain'
-                ⬝ g.hom))
-
-    -- A partial map from a reduced scheme to a separated scheme is equivalent to a morphism
-    -- if and only if it is equal to the restriction of the morphism.
-    pub equiv-to_partial_map_iff_of_IsSeparated {ℓ} :
-        {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-        ⦃redX : AlgebraicGeometry.IsReduced X⦄
-        ⦃sepYS : Root.IsSeparated (CategoryTheory.over Y S overYS)⦄ {f : PartialMap X Y} {g : X ⟶ Y}
-        ⦃overSf : IsOver S f⦄ ⦃overgS : Hom-IsOver (⇓ g) S⦄
-        → Equiv f (Hom.to_partial_map g) ↔ f.hom ≡ Opens.ι f.domain ≫ g
-    unfolding IsOpenImmersion.iso_of_range_eq hom_of_le iso_of_eq top_iso
-    equiv-to_partial_map_iff_of_IsSeparated {X} ⦃overXS⦄ {f} =
-        let e = iso_of_eq X (in_eq (inf-top-eq f.domain)) in
-        Iff.trans (equiv_iff_of_IsSeparated ⦃overXS = overXS⦄) (
-          simp
-            (← cancel_Epi e.hom
-              ⦃epif = epi_of_effective_epi e.hom
-                ⦃eef = effective_epi_of_is_iso e.hom ⦃isof = Iso.is_iso_hom e⦄⦄⦄)
-            (simp (hom_of_le-ι_assoc _ (inf-le_right {a = f.domain}),
-                iso_of_eq-hom-ι_assoc _ (in_eq (inf-top-eq f.domain)))
-              Iff.rfl))
-
-  from PartialMap use
-      is_over_to_partial_map as PartialMap-is_over_to_partial_map, setoid as PartialMap-setoid
-
-  -- A rational map from `X` to `Y` (`X ⤏ Y`) is an equivalence class of partial maps,
-  -- where two partial maps are equivalent if they are equal on a dense open subscheme.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub RationalMap {ℓ} : (X Y : Scheme {ℓ}) → Type ℓ
-  RationalMap X Y = Quotient (PartialMap.setoid {X = X} {Y = Y})
-
-  pub mod RationalMap where
-    abbrev pub coded {ℓ} : {X Y : Scheme {ℓ}} → Coded (RationalMap X Y)
-    coded = Quotient.coded
-
-pub from Scheme.PartialMap use
-    coded as Scheme-PartialMap-coded, is_over_comp_hom as Scheme-PartialMap-is_over_comp_hom,
-    is_dominant_hom_to_partial_map as Scheme-PartialMap-is_dominant_hom_to_partial_map,
-    is_over_to_partial_map as Scheme-PartialMap-is_over_to_partial_map,
-    setoid as Scheme-PartialMap-setoid
-pub from Scheme.PartialMap.IsOver use of as Scheme-PartialMap-IsOver-of
-pub from Scheme.PartialMap.IsOver use
-    encodes as Scheme-PartialMap-IsOver-encodes, mere as Scheme-PartialMap-IsOver-mere
-
-infix 10 ◌⤏◌
-abbrev pub ◌⤏◌ {ℓ} : (X Y : Scheme {ℓ}) → Type ℓ
-◌⤏◌ X Y = Scheme.RationalMap X Y
-
-pub mod Scheme where
-  pub mod PartialMap where
-    -- A partial map as a rational map.
-    unfoldable pub to_rational_map {ℓ} : {X Y : Scheme {ℓ}} (f : PartialMap X Y) → X ⤏ Y
-    to_rational_map f = Quotient.mk setoid f
-
-  pub mod Hom where
-    -- A scheme morphism as a rational map.
-    abbrev pub to_rational_map {ℓ} : {X Y : Scheme {ℓ}} (f : Hom X Y) → X ⤏ Y
-    to_rational_map f = PartialMap.to_rational_map (to_partial_map (⇑ f))
-
-  pub mod RationalMap where
-    -- The identity rational map.
-    abbrev pub id {ℓ} : (X : Scheme {ℓ}) → X ⤏ X
-    id X = PartialMap.to_rational_map (PartialMap.id X)
-
-    -- A rational map is an `S`-map if some partial map in the equivalence class is an `S`-map.
-    pub record IsOver {ℓ} {X Y : Scheme {ℓ}} (S : Scheme {ℓ}) ⦃overXS : Over X S⦄
-        ⦃overYS : Over Y S⦄ (f : X ⤏ Y) : Type 0 where
-      pub exists_partial_map_over' :
-          El
-            (∃ᵖ λ (g : PartialMap X Y). PartialMap.IsOverᵖ S g ∧ᵖ PartialMap.to_rational_map g ≡ᵖ f)
-
-    abbrev pub IsOverᵖ {ℓ} :
-        {X Y : Scheme {ℓ}} (S : Scheme {ℓ}) ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : X ⤏ Y) → Ω
-    IsOverᵖ S f = ⟪ IsOver S f ⟫
-
-    pub mod IsOver where
-      mod _ {ℓ} {X Y S : Scheme {ℓ}} where
-        mod _ ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : X ⤏ Y} where
-          instance abbrev pub encodes : Enc (IsOver S f)
-          encodes = by_prf λ x _ _. x
-
-          instance pub mere : Mere (IsOver S f)
-          mere = Root.mere λ x _ _. x
-
-          pub mk :
-              (exists_partial_map_over : El (
-                ∃ᵖ λ (g : PartialMap X Y).
-                  PartialMap.IsOverᵖ S g ∧ᵖ PartialMap.to_rational_map g ≡ᵖ f))
-              → IsOver S f
-          mk exists_partial_map_over = record { exists_partial_map_over' = exists_partial_map_over }
-
-        pub exists_PartialMap-Over : ⦃a : Over X S⦄ ⦃b : Over Y S⦄ {f : X ⤏ Y} ⦃i : IsOver S f⦄
-            → ∃ λ (g : PartialMap X Y). PartialMap.IsOver S g × PartialMap.to_rational_map g ≡ f
-        exists_PartialMap-Over ⦃i⦄ = dec i.exists_partial_map_over'
-
-        pub intro :
-            ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : X ⤏ Y}
-            (exists_partial_map_over : ∃
-              λ (g : PartialMap X Y). PartialMap.IsOver S g × PartialMap.to_rational_map g ≡ f)
-            → IsOver S f
-        intro exists_partial_map_over = mk (enc exists_partial_map_over)
-
-    from IsOver use encodes as IsOver-encodes, mere as IsOver-mere
-
-  from RationalMap.IsOver use encodes as RationalMap-IsOver-encodes, mere as RationalMap-IsOver-mere
-
-  pub mod PartialMap where
-    pub to_rational_map-Surjective {ℓ} :
-        {X Y : Scheme {ℓ}} → Surjective (to_rational_map {X = X} {Y = Y})
-    unfolding to_rational_map
-    to_rational_map-Surjective = Surjective.fold Quotient.exists_rep
-
-  pub mod RationalMap where
-    pub exists_rep {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⤏ Y) → ∃ λ (g : PartialMap X Y). PartialMap.to_rational_map g ≡ f
-    unfolding PartialMap.to_rational_map
-    exists_rep f = Quotient.exists_rep f
-
-  pub mod PartialMap where
-    pub to_rational_map-eq_iff {ℓ} : {X Y : Scheme {ℓ}} {f g : PartialMap X Y}
-        → to_rational_map f ≡ to_rational_map g ↔ Equiv f g
-    unfolding to_rational_map
-    to_rational_map-eq_iff = Quotient.eq
-
-  pub mod RationalMap where
-    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⤏ Y) where
-      -- An arbitrarily chosen partial map representing `f`. Use `Scheme.RationalMap.to_partial_map`
-      -- instead if `X` is reduced and `Y` is separated.
-      unfoldable pub representative : PartialMap X Y
-      representative = Exists.choose (enc (exists_rep f))
-
-      pub to_rational_map-representative : PartialMap.to_rational_map representative ≡ f
-      unfolding representative
-      to_rational_map-representative =
-          dec (Exists.choose_spec (in_exists (∥∥₁_map (exists_rep f) λ (g, h). (g, enc h))))
-
-  pub mod PartialMap where
-    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : PartialMap X Y) where
-      pub representative-to_rational_map-equiv :
-          Equiv (RationalMap.representative (to_rational_map f)) f
-      representative-to_rational_map-equiv =
-          to_rational_map-eq_iff.0 (RationalMap.to_rational_map-representative (to_rational_map f))
-
-      pub restrict-to_rational_map : (U : Opens X) (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain)
-          → to_rational_map (restrict f U hU hU') ≡ to_rational_map f
-      restrict-to_rational_map U hU hU' = to_rational_map-eq_iff.1 (restrict-equiv f U hU hU')
-
-  instance pub is_over_to_rational_map {ℓ} :
-      {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : PartialMap X Y)
-      ⦃overSf : PartialMap.IsOver S f⦄
-      → RationalMap.IsOver S (PartialMap.to_rational_map f)
-  is_over_to_rational_map f ⦃overSf⦄ = RationalMap.IsOver.mk (in_ex f (in_and (enc overSf) in_refl))
-
-  pub mod RationalMap where
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      pub exists_PartialMap-Over :
-          (S : Scheme {ℓ}) ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : X ⤏ Y) ⦃overSf : IsOver S f⦄
-          → ∃ λ (g : PartialMap X Y). PartialMap.IsOver S g × PartialMap.to_rational_map g ≡ f
-      exists_PartialMap-Over S f = IsOver.exists_PartialMap-Over
-
-      -- The composition of a rational map and a morphism on the right.
-      unfoldable pub comp_hom : {Z : Scheme {ℓ}} (f : X ⤏ Y) (g : Y ⟶ Z) → X ⤏ Z
-      comp_hom f g =
-          Quotient.map (λ x. PartialMap.comp_hom x g)
-            (λ f₁ f₂ h. obtain (PartialMap.Equiv.unfold h.out) λ W h. obtain₃ h λ hW hWl hWr e.
-              dec (PartialMap.Equiv.fold (
-                ∣ (W,
-                  witness₃ hW hWl hWr (
-                    rw (Category.assoc (hom_of_le X hWl) f₁.hom g, Category.assoc ⦃i = category⦄) at
-                      (Reassoc.eq-whisker' e g))) ∣₁)))
-            f
-
-      pub comp_hom-to_rational_map : {Z : Scheme {ℓ}} (f : PartialMap X Y) (g : Y ⟶ Z)
-          → PartialMap.to_rational_map (PartialMap.comp_hom f g)
-            ≡ comp_hom (PartialMap.to_rational_map f) g
-      unfolding Quot.map Quotient.map Quotient.mk PartialMap.to_rational_map comp_hom
-      comp_hom-to_rational_map f g = refl
-
-    pub id-comp_hom {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) → comp_hom (id X) f ≡ Hom.to_rational_map (⇓ f)
-    id-comp_hom {X} f =
-        rw (← comp_hom-to_rational_map (PartialMap.id X) f, PartialMap.id-comp_hom f)
-
-  instance pub is_over_comp_hom {ℓ} :
-      {X Y Z S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ ⦃overZS : Over Z S⦄ (f : X ⤏ Y)
-      (g : Y ⟶ Z) ⦃overSf : RationalMap.IsOver S f⦄ ⦃overgS : Hom-IsOver (⇓ g) S⦄
-      → RationalMap.IsOver S (RationalMap.comp_hom f g)
-  is_over_comp_hom {S} f g = obtain (RationalMap.exists_PartialMap-Over S f) λ f' hf.
-      RationalMap.IsOver.mk (
-        in_ex (PartialMap.comp_hom f' g) (
-          in_and (enc (PartialMap.is_over_comp_hom f' g ⦃overSf = hf.0⦄))
-            (in_eq (rw (RationalMap.comp_hom-to_rational_map, hf.1) refl))))
-
-  pub mod PartialMap where
-    pub exists_restrict-IsOver {ℓ} :
-        {X Y : Scheme {ℓ}} (S : Scheme {ℓ}) ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-        (f : PartialMap X Y) ⦃overSf : RationalMap.IsOver S (to_rational_map f)⦄
-        → ∃₃ λ (U : Opens X) (hU : Dense ⟦ U ⟧) (hU' : U ≤ f.domain). IsOver S (restrict f U hU hU')
-    exists_restrict-IsOver {X} {Y} S f =
-        obtain (RationalMap.IsOver.exists_PartialMap-Over {f = to_rational_map f})
-          λ (f' : PartialMap X Y) (hf₁, hf₂).
-            obtain (Equiv.unfold (to_rational_map-eq_iff.0 hf₂)) λ (U : Opens X) h.
-              obtain₃ h λ hU hUl hUr e.
-                witness₃ U hU hUr (rw (← e) (dec (is_over_restrict f' ⦃overSf = hf₁⦄ U hU hUl).out))
-
-  pub mod RationalMap where
-    pub mod IsOver where
-      pub iff {ℓ} : {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : X ⤏ Y}
-          → IsOver S f
-            ↔ comp_hom f (CategoryTheory.over Y S overYS)
-              ≡ Hom.to_rational_map (⇓ (CategoryTheory.over X S overXS))
-      iff {X} {Y} {S} ⦃overYS⦄ {f} =
-          (λ h. obtain (Scheme.RationalMap.exists_PartialMap-Over S f ⦃overSf = h⦄) λ g p.
-              rw (← p.1, ← comp_hom-to_rational_map, PartialMap.IsOver.iff_eq-restrict.0 p.0,
-                  PartialMap.restrict-to_rational_map)
-                refl,
-            λ e. obtain (Surjective.unfold PartialMap.to_rational_map-Surjective f) λ g p.
-              obtain
-                (PartialMap.Equiv.unfold (PartialMap.to_rational_map-eq_iff.0
-                    (rw (← comp_hom-to_rational_map) at (rw (← p) at e))))
-                λ W h. obtain₃ h λ hW hWl hWr e'.
-                  let a =
-                    Category.assoc (hom_of_le X hWl) g.hom (CategoryTheory.over Y S overYS) ∙ e' in
-                  intro (
-                    ∣ (PartialMap.restrict g W hW hWl,
-                      (PartialMap.IsOver.iff_eq-restrict.1
-                        λ i. record { domain = W; dense_domain' = hW; hom = a i },
-                      PartialMap.restrict-to_rational_map g W hW hWl ∙ p)) ∣₁))
-
-  pub mod PartialMap where
-    pub mod IsOver where
-      pub to_rational_map_iff_of_IsSeparated {ℓ} :
-          {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-          ⦃redX : AlgebraicGeometry.IsReduced X⦄ ⦃sepS : IsSeparated S⦄ {f : PartialMap X Y}
-          → RationalMap.IsOver S (to_rational_map f) ↔ IsOver S f
-      to_rational_map_iff_of_IsSeparated {X} {Y} {S} ⦃overYS⦄ {f} =
-          let instance if' =
-            CanonicallyOverClass.over_class S
-              ⦃coXY = Opens.canonically_over_to_scheme {X = X} f.domain⦄ in
-          (λ x. obtain₃ (exists_restrict-IsOver S f ⦃overSf = x⦄) λ U hU hU'.
-              let instance ihU' =
-                CanonicallyOverClass.over_class S
-                  ⦃coXY = Opens.canonically_over_to_scheme {X = X} (restrict f U hU hU').domain⦄ in
-              λ H.
-                iff.1
-                  let this = Root.Opens.IsDominant-hom_of_le hU hU' in
-                    ext_of_IsDominant ⦃redX = is_reduced_to_scheme {X = X}⦄ (hom_of_le X hU')
-                      ⦃domι = this⦄
-                      (via
-                        {Q = (restrict f U hU hU').hom ≫ CategoryTheory.over Y S overYS
-                          ≡ CategoryTheory.over
-                              (Opens.to_scheme {X = X} (restrict f U hU hU').domain) S
-                              (CanonicallyOverClass.over_class S)}
-                        (HomIsOver.comp-over ⦃i = dec H.out⦄)
-                        (simp
-                          (comp-over (hom_of_le X hU') S
-                              ⦃hiofS = hom_is_over_of_is_over_tower_canonical (hom_of_le X hU') X
-                                S⦄,
-                            Category.assoc))),
-            λ x. is_over_to_rational_map f ⦃overSf = x⦄)
-
-  pub mod RationalMap where
-    mod _ {ℓ} {X Y : Scheme {ℓ}} ⦃irrX : IrreducibleSpace (↥ˢ X)⦄ where
-      pub from_function_field-respects : (f g : PartialMap X Y)
-          → f ≈ g
-          → PartialMap.from_function_field f ≐ PartialMap.from_function_field g
-      from_function_field-respects f g h = obtain (PartialMap.Equiv.unfold h.out) λ (W : Opens X) h.
-          obtain₃ h λ hW hWl hWr e.
-            rw (← PartialMap.from_function_field-restrict f hW hWl,
-                PartialMap.ext (PartialMap.restrict f W hW hWl) (PartialMap.restrict g W hW hWr)
-                  in_refl
-                  let q =
-                      ap (λ i. i.hom ≫ (PartialMap.restrict g W hW hWr).hom)
-                        (iso_of_eq_rfl X (PartialMap.restrict g W hW hWr).domain)
-                      ∙ Category.id-comp (PartialMap.restrict g W hW hWr).hom in
-                    e ∙ sym q)
-              (in_eq (PartialMap.from_function_field-restrict g hW hWr))
-
-      -- A rational map restricts to a map from Spec K(X).
-      unfoldable pub from_function_field : (f : X ⤏ Y) → Spec (function_field X) ⟶ Y
-      from_function_field f =
-          Quotient.lift PartialMap.from_function_field from_function_field-respects f
-
-      pub from_function_field-to_rational_map : (f : PartialMap X Y)
-          → from_function_field (PartialMap.to_rational_map f) ≡ PartialMap.from_function_field f
-      unfolding Quotient.mk PartialMap.to_rational_map from_function_field
-      from_function_field-to_rational_map f = refl
-
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      mod _ {S : Scheme {ℓ}} (sX : X ⟶ S) (sY : Y ⟶ S) ⦃intX : AlgebraicGeometry.IsIntegral X⦄
-          ⦃loftsY : LocallyOfFiniteType sY⦄ (f : Spec (function_field X ⦃irrX = _⦄) ⟶ Y)
-          (h : let instance i = irreducible_space_of_is_integral X in
-            let instance iX = TopCat.carrier-quasi_sober X in
-            f ≫ sY ≐ from_spec_stalk X (generic_point (↥ˢ X)) ≫ sX) where
-        -- Given `S`-schemes `X` and `Y` such that `Y` is locally of finite type and `X` is
-        -- integral, any `S`-morphism Spec K(X) ⟶ Y spreads out to a rational map from `X` to `Y`.
-        unfoldable pub of_function_field : X ⤏ Y
-        of_function_field =
-            let instance iintX = irreducible_space_of_is_integral X in
-            let instance iX = TopCat.carrier-quasi_sober X in
-            PartialMap.to_rational_map (
-              PartialMap.of_from_spec_stalk sX sY
-                ⦃giaXx = dec ((is_germ_injective_of_is_integral).out ⬝ generic_point (↥ˢ X))⦄ f h)
-
-        pub from_function_field-of_function_field :
-            let instance i = irreducible_space_of_is_integral X in
-            from_function_field of_function_field ≡ f
-        unfolding Quotient.mk PartialMap.to_rational_map from_function_field of_function_field
-        from_function_field-of_function_field =
-            PartialMap.from_spec_stalk_of_mem-of_from_spec_stalk sX sY
-              ⦃irrX = irreducible_space_of_is_integral X⦄ ⦃giaXx = _⦄ _ h
-
-      pub eq_of_from_function_field-eq :
-          ⦃intX : AlgebraicGeometry.IsIntegral X⦄ (f g : X ⤏ Y)
-          (H : let instance i = irreducible_space_of_is_integral X in
-            from_function_field f ≡ from_function_field g)
-          → f ≡ g
-      unfolding Quotient.mk PartialMap.to_rational_map from_function_field Set.Nonemptyᵖ SetLike.coe
-          ◌∈ᵖ◌
-      eq_of_from_function_field-eq ⦃intX⦄ f g H =
-          let instance iintX = irreducible_space_of_is_integral X in
-          let instance iX = TopCat.carrier-quasi_sober X in
-          let c = Quotient.coded {s = PartialMap.setoid} in
-          obtain ⦃m = ≡_mere ⦃c = c⦄⦄ (exists_rep f) λ f' hf.
-            obtain ⦃m = ≡_mere ⦃c = c⦄⦄ (exists_rep g) λ g' hg.
-              rw (← hf, ← hg)
-                (PartialMap.to_rational_map-eq_iff.1 (
-                  PartialMap.equiv_of_from_spec_stalk_of_mem-eq
-                    ⦃giaXx = dec ((is_germ_injective_of_is_integral).out ⬝ generic_point (↥ˢ X))⦄ f'
-                    g'
-                    (Specializes.mem-IsOpen
-                      (generic_point-Specializes (Exists.choose (Dense.nonempty f'.dense_domain')))
-                      f'.domain.is_open'' (Exists.choose_spec (Dense.nonempty f'.dense_domain')))
-                    (Specializes.mem-IsOpen
-                      (generic_point-Specializes (Exists.choose (Dense.nonempty g'.dense_domain')))
-                      g'.domain.is_open'' (Exists.choose_spec (Dense.nonempty g'.dense_domain')))
-                    (simp (← hf, ← hg) at H)))
-
-      mod _ {S : Scheme {ℓ}} (sX : X ⟶ S) (sY : Y ⟶ S) ⦃intX : AlgebraicGeometry.IsIntegral X⦄ where
-        pub equiv_function_field-from_function_field-comp :
-            (f : Subtype λ (f : X ⤏ Y). comp_hom f sY ≡ᵖ Hom.to_rational_map (⇓ sX))
-            → let instance i = irreducible_space_of_is_integral X in
-              let instance iX = TopCat.carrier-quasi_sober X in
-              from_function_field f.0 ≫ sY ≐ from_spec_stalk X (generic_point (↥ˢ X)) ≫ sX
-        unfolding Quot.map Quotient.map Quotient.mk PartialMap.from_spec_stalk_of_mem
-            PartialMap.to_rational_map comp_hom from_function_field
-        equiv_function_field-from_function_field-comp f =
-            let instance iintX = irreducible_space_of_is_integral X in
-            let instance iX = TopCat.carrier-quasi_sober X in
-            obtain (exists_rep f.0) λ g hg. in_eq (
-              subst
-                (λ r.
-                  comp_hom r sY ≡ Hom.to_rational_map (⇓ sX)
-                  → from_function_field r ≫ sY ≡ from_spec_stalk X (generic_point (↥ˢ X)) ≫ sX)
-                hg
-                (λ e.
-                  Category.assoc {X = Opens.to_scheme {X = X} g.domain} {Y = Y} _ _ _
-                  ∙ ap from_function_field e
-                  ∙ PartialMap.from_spec_stalk_of_mem-to_partial_map sX _)
-                (out_eq ⦃c = Quotient.coded {s = PartialMap.setoid}⦄ f.1))
-
-        -- Given `S`-schemes `X` and `Y` such that `Y` is locally of finite type and `X` is
-        -- integral, `S`-morphisms Spec K(X) ⟶ Y correspond bijectively to `S`-rational maps from
-        -- `X` to `Y`.
-        unfoldable pub equiv_function_field : ⦃loftsY : LocallyOfFiniteType sY⦄
-            → let instance i = irreducible_space_of_is_integral X in
-              let instance iX = TopCat.carrier-quasi_sober X in
-              Subtype (λ (f : Spec (function_field X) ⟶ Y).
-                f ≫ sY ≡ᵖ from_spec_stalk X (generic_point (↥ˢ X)) ≫ sX)
-              ≃ Subtype λ (f : X ⤏ Y). comp_hom f sY ≡ᵖ Hom.to_rational_map (⇓ sX)
-        unfolding Quot.map Quotient.map Quotient.mk PartialMap.to_rational_map comp_hom
-            of_function_field top_iso
-        equiv_function_field =
-            let instance iintX = irreducible_space_of_is_integral X in
-            Equiv.mk
-              ⦃cβ = Subtype.coded
-                ⦃cα = Quotient.coded {α = PartialMap X Y} {s = PartialMap.setoid}⦄⦄
-              (λ f. (of_function_field sX sY f.0 (in_eq (out_eq f.1)),
-                let instance iintX = irreducible_space_of_is_integral X in
-                  let instance iX = TopCat.carrier-quasi_sober X in
-                  in_eq
-                    let φ = PartialMap.of_from_spec_stalk sX sY ⦃giaXx = _⦄ f.0 f.1 in
-                      let comp = PartialMap.comp_hom φ sY in
-                      let e : φ.hom ≫ sY ≡ Opens.ι φ.domain ≫ sX =
-                        PartialMap.of_from_spec_stalk-comp sX sY {x = generic_point (↥ˢ X)}
-                          ⦃giaXx = _⦄ f.0 (dec f.1) in
-                      (PartialMap.to_rational_map-eq_iff {f = comp} {g = Hom.to_partial_map sX}).1 (
-                        PartialMap.Equiv.fold (
-                          ∣ (comp.domain,
-                            witness₃ comp.dense_domain' le_rfl le-top (
-                              ap (◌≫ (φ.hom ≫ sY)) (hom_of_le_rfl X φ.domain)
-                              ∙ Category.id-comp (φ.hom ≫ sY)
-                              ∙ e
-                              ∙ sym (hom_of_le-ι_assoc X (le-top {a = comp.domain}) sX))) ∣₁))))
-              (λ f. (from_function_field f.0, equiv_function_field-from_function_field-comp f))
-              (in_all
-                λ f. in_eq (Subtype.ext (from_function_field-of_function_field sX sY f.0 f.1)))
-              (in_all λ f. in_eq (
-                Subtype.ext ⦃cα = coded⦄ (
-                  eq_of_from_function_field-eq
-                    (of_function_field sX sY (from_function_field f.0)
-                      (equiv_function_field-from_function_field-comp f))
-                    f.0
-                    (from_function_field-of_function_field sX sY (from_function_field f.0)
-                      (equiv_function_field-from_function_field-comp f)))))
-
-    pub mod IsOver where
-      pub iffᵖ {ℓ} : {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ {f : X ⤏ Y}
-          → IsOverᵖ S f
-            ≡ comp_hom f (CategoryTheory.over Y S overYS)
-              ≡ᵖ Hom.to_rational_map (⇓ (CategoryTheory.over X S overXS))
-      iffᵖ ⦃overYS⦄ {f} = eqv (iff ⦃overYS = overYS⦄ {f = f})
-
-    -- Given `S`-schemes `X` and `Y` such that `Y` is locally of finite type and `X` is integral,
-    -- `S`-morphisms Spec K(X) ⟶ Y correspond bijectively to `S`-rational maps from `X` to `Y`.
-    unfoldable pub equiv_function_field_over {ℓ} :
-        {X Y S : Scheme {ℓ}} ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄
-        ⦃intX : AlgebraicGeometry.IsIntegral X⦄
-        ⦃loftYS : LocallyOfFiniteType (CategoryTheory.over Y S overYS)⦄
-        → let instance i = irreducible_space_of_is_integral X in
-          Subtype (λ (f : Spec (function_field X) ⟶ Y).
-            Hom.IsOverᵖ
-              (⇓ f)
-              S
-              ⦃overXS = CanonicallyOverClass.over_class S
-                ⦃coXY = canonically_over_spec_stalk X (generic_point (↥ˢ X) ⦃qsα = _⦄)⦄⦄)
-          ≃ Subtype (IsOverᵖ {X = X} {Y = Y} S)
-    equiv_function_field_over {X} {Y} {S} ⦃overXS⦄ ⦃overYS⦄ =
-        let instance iintX = irreducible_space_of_is_integral X in
-        let instance iX = TopCat.carrier-quasi_sober X in
-        let instance iintX' = canonically_over_spec_stalk X (generic_point (↥ˢ X)) in
-        let instance iintX'' =
-          CanonicallyOverClass.over_class {X = Spec (function_field X)} S ⦃overYS = overXS⦄ in
-        Equiv.trans
-          (Equiv.trans (Equiv.subtype_equiv_prop (simp (Hom.IsOver.iffᵖ _ {f = _}) in_refl)) (
-            equiv_function_field (CategoryTheory.over X S overXS) (CategoryTheory.over Y S overYS)))
-          (Equiv.subtype_equiv_prop (in_eq (fun_ext λ _. propext (rw IsOver.iffᵖ ↔_refl))))
-
-    -- The domain of definition of a rational map.
-    abbrev pub domain {ℓ} : {X Y : Scheme {ℓ}} (f : X ⤏ Y) → Opens X
-    domain {X} {Y} f = s_sup (
-        set_of
-          λ x. ∃₂ᵖ λ (g : PartialMap X Y) (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ x)
-
-  pub mod PartialMap where
-    pub le-domain-to_rational_map {ℓ} :
-        {X Y : Scheme {ℓ}} (f : PartialMap X Y) → f.domain ≤ RationalMap.domain (to_rational_map f)
-    unfolding Set ∃ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-    le-domain-to_rational_map f = le-s_sup (in_ex f (in_and in_refl in_refl))
-
-  pub mod RationalMap where
-    mod _ {ℓ} {X Y : Scheme {ℓ}} where
-      pub mem-domain : {f : X ⤏ Y} {x : ↥ˢ X}
-          → x ∈ domain f ↔ ∃ λ (g : PartialMap X Y). x ∈ g.domain × PartialMap.to_rational_map g ≡ f
-      mem-domain =
-          Iff.trans Root.Opens.mem-s_sup
-            (iff_by (simp (exists_propᵖ, Set.mem-of_pred-eq, exists_exists_and-eq-andᵖ, And.commᵖ)))
-
-      pub Dense-domain : (f : X ⤏ Y) → Dense ⟦ domain f ⟧
-      unfolding PartialMap.to_rational_map Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      Dense-domain f =
-          Quotient.induction_on {motive = λ q. El (Denseᵖ ⟦ domain q ⟧)} f
-            λ g. Dense.mono (PartialMap.le-domain-to_rational_map g) g.dense_domain'
-
-      -- The open cover of the domain of `f : X ⤏ Y`,
-      -- consisting of all the domains of the partial maps in the equivalence class.
-      abbrev pub open_cover_domain :
-          (f : X ⤏ Y) → OpenCover {ℓ, ℓ} (Opens.to_scheme {X = X} (domain f))
-      open_cover_domain f = record {
-        to_pre_zero_hypercover = record {
-          I₀ =
-              ⟨ ↥ (
-                set_of λ (x : Opens X).
-                  ∃₂ᵖ
-                    λ (g : PartialMap X Y) (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ x) ⟩;
-          X = λ U. Opens.to_scheme {X = X} U.0;
-          f = λ U. hom_of_le X (le-s_sup U.1);
-        };
-        mem₀' =
-            unfold Set Set.range TopCat-carrier ◌∈ᵖ◌ in
-            let c = TopCat.carrier-coded {s = top X} in
-            let t = TopCat-str (top X) in
-            let opens_coded = Root.Opens.coded ⦃cα = c⦄ ⦃tα = t⦄ in
-            let l =
-              CompleteLattice.to_complete_semilattice_sup
-                ⦃i = Root.Opens.complete_lattice ⦃cα = c⦄ ⦃tα = t⦄⦄ in
-            let domains = set_of λ (x : Opens X).
-              ∃₂ᵖ λ (g : PartialMap X Y) (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ x in
-            (presieve₀-mem-precoverage_iff (record {
-              I₀ = ⟨◌⟩ (↥ domains) ⦃c = Subtype.coded ⦃cα = opens_coded⦄⦄;
-              X = λ U. Opens.to_scheme {X = X} U.0;
-              f = λ U. hom_of_le X (le-s_sup ⦃cα = opens_coded⦄ ⦃lα = l⦄ {s = domains} U.1);
-            })).1
-              (λ x. obtain ((Root.Opens.mem-s_sup ⦃cα = c⦄ ⦃tα = t⦄).0 x.1) λ u hu. ∣ ((u, hu.0),
-                  in_ex (x.0, hu.1)
-                    (in_eq (
-                      Subtype.ext ⦃cα = c⦄ (
-                        simp (
-                          hom_of_le_apply {X = X}
-                            (le-s_sup ⦃cα = opens_coded⦄ ⦃lα = l⦄ {s = domains} hu.0)
-                            (x.0, hu.1)))))) ∣₁,
-                λ i.
-                  is_open_immersion_hom_of_le X
-                    (le-s_sup ⦃cα = opens_coded⦄ ⦃lα = l⦄ {s = domains} i.1));
-      }
-
-      pub to_partial_map-domain-eq : (f : X ⤏ Y) (x : (open_cover_domain f).I₀.carrier)
-          → (Exists.choose {p = λ g. ∃ᵖ λ (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ x.0}
-              unfold Set ◌∈ᵖ◌ in x.1).domain
-            ≐ x.0
-      unfolding Set ◌∈ᵖ◌
-      to_partial_map-domain-eq f x = obtain (out_ex (Exists.choose_spec x.1)) λ _ x. x
-
-      pub to_partial_map-has_pullback : {f : X ⤏ Y} (x y : (open_cover_domain f).I₀.carrier)
-          → HasPullback ((open_cover_domain f).f x) ((open_cover_domain f).f y)
-      to_partial_map-has_pullback {f} x y =
-          IsOpenImmersion.has_pullback_of_right ((open_cover_domain f).f y)
-            ((open_cover_domain f).f x) ⦃H = is_open_immersion_f (open_cover_domain f) y⦄
-
-    mod _ {ℓ} {X Y : Scheme {ℓ}} ⦃redX : AlgebraicGeometry.IsReduced X⦄ ⦃sepY : IsSeparated Y⦄
-        (f : X ⤏ Y) where
-      pub to_partial_map-w : (x y : (open_cover_domain f).I₀.carrier)
-          → let instance iy = to_partial_map-has_pullback {f = f} x y in
-            pullback-fst ((open_cover_domain f).f x) ((open_cover_domain f).f y)
-              ≫ (iso_of_eq X (to_partial_map-domain-eq f x)).inv
-              ≫ (Exists.choose {α = PartialMap X Y}
-                  {p = λ g. ∃ᵖ λ (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ x.0}
-                  unfold Set ◌∈ᵖ◌ in x.1).hom
-            ≐ pullback-snd ((open_cover_domain f).f x) ((open_cover_domain f).f y)
-              ≫ (iso_of_eq X (to_partial_map-domain-eq f y)).inv
-              ≫ (Exists.choose {α = PartialMap X Y}
-                  {p = λ g. ∃ᵖ λ (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ y.0}
-                  unfold Set ◌∈ᵖ◌ in y.1).hom
-      to_partial_map-w x y =
-          let H = IsPullback.Opens-inf-le {X = X} (le-s_sup x.1) (le-s_sup y.1) in
-          let I = IsPullback.iso_pullback H in
-          let instance ii = Iso.is_iso_hom I in
-          let P = to_partial_map-domain-eq f in
-          in_eq (
-            (cancel_Epi I.hom).0 (
-              IsPullback.iso_pullback-hom-fst_assoc H _
-              ∙ k (PartialMap.to_rational_map-eq_iff.0 (h x ∙ sym (h y))) (P x) (P y)
-              ∙ sym (IsPullback.iso_pullback-hom-snd_assoc H _)))
-        where
-          h : (z : (open_cover_domain f).I₀.carrier)
-              → PartialMap.to_rational_map (
-                  Exists.choose
-                    {p = λ g. ∃ᵖ λ (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ z.0}
-                    unfold Set ◌∈ᵖ◌ in z.1)
-                ≡ f
-          h z =
-              obtain
-                (out_ex (
-                  Exists.choose_spec
-                    {p = λ g. ∃ᵖ λ (_ : PartialMap.to_rational_map g ≐ f). g.domain ≡ᵖ z.0}
-                    (dec unfold Set ◌∈ᵖ◌ in z.1)))
-                λ e _. out_eq e
-
-          L : {A U B V : Opens X} (p : A ≡ U) (u : B ≤ A) (v : V ≤ U) (r : B ≡ V)
-              → ((iso_of_eq X (in_eq r)).hom ≫ hom_of_le X v) ≫ (iso_of_eq X (in_eq p)).inv
-                ≡ hom_of_le X u
-          L {A} p u v r =
-              let s = (iso_of_eq X (in_eq r)).hom in
-              let instance o = Opens.is_open_immersion_ι {X = X} A in
-              (cancel_Mono (Opens.ι {X = X} A)).0 (
-                Category.assoc _ _ _
-                ∙ ap ((s ≫ hom_of_le X v) ≫◌) (iso_of_eq-inv-ι X (in_eq p))
+                ∙ Reassoc.eq-whisker' (th a b f i) _
                 ∙ Category.assoc _ _ _
-                ∙ ap (s ≫◌) (hom_of_le-ι X v)
-                ∙ iso_of_eq-hom-ι X (in_eq r)
-                ∙ sym (hom_of_le-ι X u))
-
-          k :
-              {a b : PartialMap X Y} {U V : Opens X} (e : PartialMap.Equiv a b) (p : a.domain ≐ U)
-              (q : b.domain ≐ V)
-              → hom_of_le X (inf-le_left {a = U}) ≫ (iso_of_eq X p).inv ≫ a.hom
-                ≡ hom_of_le X (inf-le_right {a = U} {b = V}) ≫ (iso_of_eq X q).inv ≫ b.hom
-          k {a} {b} e p q =
-              let r = ap₂ ◌⊓◌ (out_eq p) (out_eq q) in
-              let i = iso_of_eq X (in_eq r) in
-              let instance j = Iso.is_iso_hom i in
-              (cancel_Epi i.hom).0 (
-                sym (Category.assoc _ _ _)
+                ∙ ap (◌≫◌ _) (
+                    OpenCover.map-glue_morphisms_over_of_locally_directed_left
+                      (Precoverage.ZeroHypercover.pullback₁ (D.obj b).hom 𝒰)
+                      ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 ⦃cat𝒰 = cat𝒰⦄ ⦃ld𝒰 = ld𝒰⦄
+                        (D.obj b).hom⦄
+                      _ (λ j k hjk. out_eq (glued_cocone-w d b j k hjk)) (glued_cocone-hom_comm d b)
+                      i)
                 ∙ sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ a.hom) (L (out_eq p) inf-le_left inf-le_left r)
-                ∙ (PartialMap.equiv_iff_of_IsSeparated {S = ⊤_ ⌜ Scheme ⌝} {f = a} {g = b}).0 e
+                ∙ Reassoc.eq-whisker'
+                    (sym (
+                        compl ((D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) $₁ f)
+                          ((⇓ (d.cocone i).ι).app b))
+                      ∙ ap (λ m. (⇓ m).left) (Cocone.w (d.cocone i) f))
+                    _
                 ∙ sym (
-                    sym (Category.assoc _ _ _)
-                    ∙ sym (Category.assoc _ _ _)
-                    ∙ ap (◌≫ b.hom) (L (out_eq q) inf-le_right inf-le_right r)))
+                    OpenCover.map-glue_morphisms_over_of_locally_directed_left
+                      (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰)
+                      ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 ⦃cat𝒰 = cat𝒰⦄ ⦃ld𝒰 = ld𝒰⦄
+                        (D.obj a).hom⦄
+                      _ (λ j k hjk. out_eq (glued_cocone-w d a j k hjk)) (glued_cocone-hom_comm d a)
+                      i)
+                ∙ ap (◌≫◌ _)
+                    (sym (Category.comp-id _) ∙ ap (◌≫◌ _) (sym (idl _)) ∙ sym (compl _ _))))
+          where
+            compl :
+                {T : Scheme} {X Y Z : MorphismProperty.Over P ⊤ T}
+                (u : let instance i = (discrete_category (PUnit {0})).to_category_struct in
+                  X ⟶⟨ ⌜ MorphismProperty.Over P ⊤ T ⌝ ⟩ Y)
+                (v : let instance i = (discrete_category (PUnit {0})).to_category_struct in
+                  Y ⟶⟨ ⌜ MorphismProperty.Over P ⊤ T ⌝ ⟩ Z)
+                → let instance i = (discrete_category (PUnit {0})).to_category_struct in
+                  (⇓ (◌≫◌ u v)).left ≡ ◌≫◌ ⦃catC = category ˢᵗ⦄ (⇓ u).left (⇓ v).left
+            compl u v = unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp in refl
 
-      -- If `f : X ⤏ Y` is a rational map from a reduced scheme to a separated scheme,
-      -- then `f` can be represented as a partial map on its domain of definition.
-      unfoldable pub to_partial_map : PartialMap X Y
-      unfolding Set ◌∈ᵖ◌
-      to_partial_map = record {
-        domain = domain f;
-        dense_domain' = Dense-domain f;
-        hom =
-            Cover.glue_morphisms (open_cover_domain f)
-              (λ x. (iso_of_eq X (to_partial_map-domain-eq f x)).inv ≫ (Exists.choose x.1).hom)
-              to_partial_map-w;
+            idl : {T : Scheme} (X : MorphismProperty.Over P ⊤ T)
+                → let instance i = (discrete_category (PUnit {0})).to_category_struct in
+                  (⇓ (𝟙⟨ ⌜ MorphismProperty.Over P ⊤ T ⌝ ⟩ X)).left ≡ 𝟙⟨ category ⟩ X.to_comma.left
+            idl X = unfold CategoryStruct-id MorphismProperty.Comma.id in refl
+
+            th : (a b : J) (f : a ⟶⟨ 𝒥 ⟩ b) (i : 𝒰.I₀.carrier)
+                → ◌≫◌ ⦃catC = category ˢᵗ⦄
+                    ((Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰).f i)
+                    (⇓ (D $₁ f)).left
+                  ≡ ◌≫◌ ⦃catC = category ˢᵗ⦄
+                      (⇓ ((D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) $₁ f)).left
+                      ((Precoverage.ZeroHypercover.pullback₁ (D.obj b).hom 𝒰).f i)
+            th a b f i = sym (
+                pullback-lift-fst
+                  ⦃pulfg = MorphismProperty.has_pullback_hom_discrete_punit P ⊤ (𝒰.f i) (D.obj b)⦄
+                  (pullback-fst (D.obj a).hom (𝒰.f i)
+                      ⦃pulfg = MorphismProperty.has_pullback_hom_discrete_punit P ⊤ (𝒰.f i)
+                        (D.obj a)⦄
+                    ≫ (⇓ (D $₁ f)).left)
+                  (pullback-snd (D.obj a).hom (𝒰.f i)
+                    ⦃pulfg = MorphismProperty.has_pullback_hom_discrete_punit P ⊤ (𝒰.f i)
+                      (D.obj a)⦄)
+                  (in_eq
+                    (rw (Category.assoc, MorphismProperty.Over.w (D $₁ f), pullback-condition))))
+
+        -- The cocone glued from the `colim Dᵢ`.
+        abbrev pub glued_cocone : Cocone D
+        glued_cocone =
+            let instance c𝒰 = 𝒰.I₀.coded in
+            let instance ithin𝒰 =
+              RelativeGluingData.is_locally_directed_i₀_comp_functor_forget
+                (relative_gluing_data d) in
+            let instance ismall𝒰 =
+              IsLocallyDirected.has_colimit (relative_gluing_data d).functor
+                ⦃oiF = λ _ _.
+                  RelativeGluingData.is_open_immersion_map_i₀_functor (relative_gluing_data d)⦄ in
+            record {
+              pt = glued d;
+              ι = ⇑ (record {
+                app = λ a.
+                    let instance ia = category_i₀_pullback₁ 𝒰 ⦃cat𝒰 = cat𝒰⦄ (D.obj a).hom in
+                    let instance ia' =
+                      locally_directed_pullback_cover 𝒰 ⦃cat𝒰 = cat𝒰⦄ (D.obj a).hom in
+                    ⇑ (record {
+                      to_comma_morphism = ⇓ (
+                          OpenCover.glue_morphisms_over_of_locally_directed {ℓ₁, ℓ₄, ℓ₅}
+                            {X = (D.obj a).to_comma}
+                            (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰)
+                            {Y = (((Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj
+                                (glued d)).obj
+                              a).to_comma}
+                            (λ i.
+                              (⇓ ((⇓ (d.cocone i).ι).app a)).left
+                              ≫ colimit-ι (relative_gluing_data d).functor i)
+                            (glued_cocone-w d a)
+                            let instance c𝒰 = 𝒰.I₀.coded in
+                              λ i.
+                                let r = relative_gluing_data d in
+                                let instance it =
+                                  RelativeGluingData.is_locally_directed_i₀_comp_functor_forget r in
+                                in_eq (
+                                  Category.assoc (⇓ ((⇓ (d.cocone i).ι).app a)).left
+                                    (colimit-ι r.functor
+                                      ⦃colF = IsLocallyDirected.has_colimit r.functor
+                                        ⦃oiF = λ i j.
+                                          RelativeGluingData.is_open_immersion_map_i₀_functor r⦄⦄
+                                      i)
+                                    (RelativeGluingData.to_base r)
+                                  ∙ ap (λ x. (⇓ ((⇓ (d.cocone i).ι).app a)).left ≫ x)
+                                      (RelativeGluingData.ι-to_base r i)
+                                  ∙ Over.w_assoc
+                                      (⇑ (⇓ ((⇓ (d.cocone i).ι).app a)).to_comma_morphism) (𝒰.f i)
+                                  ∙ sym pullback-condition));
+                      prop_hom_left' = in_true;
+                      prop_hom_right' = in_true;
+                    });
+                naturality' =
+                    enc (Up.ColimitsOver.Scheme.Cover.ColimitGluingData.glued_cocone-naturality d);
+              });
+            }
+
+        pub glued_cocone-pt : glued_cocone.pt ≡ glued d
+        glued_cocone-pt = refl
+
+        pub fst-glued_cocone-ι : (a : J) (i : 𝒰.I₀.carrier)
+            → let instance c𝒰 = 𝒰.I₀.coded in
+              let instance k = glued_cocone-has_colimit d in
+              pullback-fst (D.obj a).hom (𝒰.f i) ≫ (⇓ ((⇓ glued_cocone.ι).app a)).left
+              ≡ (⇓ ((⇓ (d.cocone i).ι).app a)).left ≫ colimit-ι (relative_gluing_data d).functor i
+        fst-glued_cocone-ι a i =
+            let instance code₁ = 𝒰.I₀.coded in
+            let instance ithin =
+              RelativeGluingData.is_locally_directed_i₀_comp_functor_forget
+                (relative_gluing_data d) in
+            let instance colF =
+              IsLocallyDirected.has_colimit (relative_gluing_data d).functor
+                ⦃oiF = λ _ _.
+                  RelativeGluingData.is_open_immersion_map_i₀_functor (relative_gluing_data d)⦄ in
+            OpenCover.map-glue_morphisms_over_of_locally_directed_left
+              (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰)
+              ⦃ld𝒰 = locally_directed_pullback_cover 𝒰 (D.obj a).hom⦄
+              (λ k.
+                (⇓ ((⇓ (d.cocone k).ι).app a)).left ≫ colimit-ι (relative_gluing_data d).functor k)
+              (λ k l hkl. dec (glued_cocone-w d a k l hkl)) (glued_cocone-hom_comm d a) i
+
+        pub fst-glued_cocone-ι_assoc :
+            (a : J) (i : 𝒰.I₀.carrier) {Z : Scheme {ℓ₁}}
+            (h : (((Functor.const 𝒥 ⌜ MorphismProperty.Over P ⊤ S ⌝).obj glued_cocone.pt).obj
+                a).left
+              ⟶ Z)
+            → pullback-fst (D.obj a).hom (𝒰.f i) ≫ (⇓ ((⇓ glued_cocone.ι).app a)).left ≫ h
+              ≡ (⇓ ((⇓ (d.cocone i).ι).app a)).left
+                ≫ colimit-ι ⦃cJ = _⦄ (relative_gluing_data d).functor ⦃colF = _⦄ i
+                ≫ h
+        fst-glued_cocone-ι_assoc a i h =
+            sym (Category.assoc _ _ h)
+            ∙ Reassoc.eq-whisker'
+                (Up.ColimitsOver.Scheme.Cover.ColimitGluingData.fst-glued_cocone-ι d a i) h
+            ∙ Category.assoc _ _ h
+
+      pub is_colimit_glued_cocone-has_pullback {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}} {J : Type ℓ₂}
+          ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄ {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝}
+          {𝒰 : OpenCover {ℓ₁, ℓ₄} S} ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄
+          ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄ {d : ColimitGluingData D 𝒰 cat𝒰}
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄ (s : Cocone D)
+          (i : (RelativeGluingData.cover (relative_gluing_data d)).I₀.carrier)
+          → HasPullback s.pt.hom (𝒰.f i)
+      is_colimit_glued_cocone-has_pullback {P} {𝒰} s i =
+          MorphismProperty.has_pullback_hom_discrete_punit P ⊤ (𝒰.f i) s.pt
+
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄ (s : Cocone D) where
+        pub is_colimit_glued_cocone-desc_w :
+            (i j : (RelativeGluingData.cover (relative_gluing_data d)).I₀.carrier)
+            (hij : i ⟶⟨ RelativeGluingData.category_i₀_cover (relative_gluing_data d) ⟩ j)
+            → Scheme.Cover.trans
+                  (RelativeGluingData.cover (relative_gluing_data d))
+                  ⦃cat𝒰 = _⦄
+                  ⦃ld𝒰 = RelativeGluingData.locally_directed_is_open_immersion_cover
+                    (relative_gluing_data d)⦄
+                  hij
+                ≫ (⇓ (
+                    (d.is_colimit j).desc
+                      (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f j)) s))).left
+                ≫ pullback-fst s.pt.hom (𝒰.f j) ⦃pulfg = _⦄
+              ≐ (⇓ (
+                  (d.is_colimit i).desc
+                    (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s))).left
+                ≫ pullback-fst s.pt.hom
+                    (𝒰.f i)
+                    ⦃pulfg = is_colimit_glued_cocone-has_pullback ⦃cat𝒰 = cat𝒰⦄ {d = d} s i⦄
+        unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp
+            MorphismProperty.Over.pullback_map_hom_pullback trans
+        is_colimit_glued_cocone-desc_w i j hij =
+            let fi = pullback-fst s.pt.hom (𝒰.f i) in
+            let si = pullback-snd s.pt.hom (𝒰.f i) in
+            let fj = pullback-fst s.pt.hom (𝒰.f j) in
+            let α =
+              MorphismProperty.Over.pullback_map_hom_pullback {P = P} {Q = ⊤}
+                (Scheme.Cover.trans 𝒰 hij) (prop_trans d hij) in_true (𝒰.f j) (𝒰.f i)
+                (trans-trans-comp-f {𝒰 = 𝒰} hij) in
+            let Di =
+              (d.is_colimit i).desc
+                (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s) in
+            let w : (fi ≫ 𝟙⟨ category ⟩ s.pt.left) ≫ s.pt.hom
+                ≡ (si ≫ Scheme.Cover.trans 𝒰 hij) ≫ 𝒰.f j =
+              Category.assoc fi (𝟙⟨ category ⟩ s.pt.left) s.pt.hom
+              ∙ ap (fi ≫◌) (Category.id-comp s.pt.hom)
+              ∙ pullback-condition {f = s.pt.hom} {g = 𝒰.f i}
+              ∙ ap (si ≫◌) (sym (out_eq (trans-trans-comp-f {𝒰 = 𝒰} hij)))
+              ∙ sym (Category.assoc si (Scheme.Cover.trans 𝒰 hij) (𝒰.f j)) in
+            in_eq (
+              sym (
+                Category.assoc (⇓ (transition_map d hij)).left
+                  (⇓ (
+                    (d.is_colimit j).desc
+                      (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f j)) s))).left
+                  fj)
+              ∙ ap (λ f. (⇓ f).left ≫ fj) this
+              ∙ Category.assoc (⇓ Di).left (⇓ ((⇓ α).app s.pt)).left fj
+              ∙ ap ((⇓ Di).left ≫◌) (
+                  pullback-lift-fst {f = s.pt.hom} {g = 𝒰.f j} (fi ≫ 𝟙⟨ category ⟩ s.pt.left)
+                    (si ≫ Scheme.Cover.trans 𝒰 hij) (in_eq w)
+                  ∙ Category.comp-id fi))
+          where
+            this :
+                transition_map d hij
+                  ≫ (d.is_colimit j).desc
+                      (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f j)) s)
+                ≡ MorphismProperty.Over.map ⊤ {f = Scheme.Cover.trans 𝒰 hij} (prop_trans d hij)
+                    $₁ (d.is_colimit i).desc
+                        (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s)
+                  ≫ (⇓ (
+                        MorphismProperty.Over.pullback_map_hom_pullback {P = P} {Q = ⊤}
+                          (Scheme.Cover.trans 𝒰 hij)
+                          (prop_trans d hij)
+                          in_true
+                          (𝒰.f j)
+                          (𝒰.f i)
+                          (trans-trans-comp-f {𝒰 = 𝒰} hij))).app
+                      s.pt
+            this =
+                let F =
+                  MorphismProperty.Over.map ⊤ {f = Scheme.Cover.trans 𝒰 hij} (prop_trans d hij) in
+                let α =
+                  MorphismProperty.Over.pullback_map_hom_pullback {P = P} {Q = ⊤}
+                    (Scheme.Cover.trans 𝒰 hij) (prop_trans d hij) in_true (𝒰.f j) (𝒰.f i)
+                    (trans-trans-comp-f {𝒰 = 𝒰} hij) in
+                let pi = MorphismProperty.Over.pullback P ⊤ (𝒰.f i) in
+                let pj = MorphismProperty.Over.pullback P ⊤ (𝒰.f j) in
+                let Di = (d.is_colimit i).desc (Functor.map_cocone pi s) in
+                let Dj = (d.is_colimit j).desc (Functor.map_cocone pj s) in
+                IsColimit.hom_ext
+                  (is_colimit_of_preserves F (d.is_colimit i)
+                    ⦃pcKF = (Functor.preserves_colimits_of_shape ⦃𝒥 = 𝒥⦄ F
+                        ⦃laF = MorphismProperty.is_left_adjoint_over_top_map P
+                          (Scheme.Cover.trans 𝒰 hij) (prop_trans d hij)⦄).preserves_colimit
+                      (D ⋙ pi)⦄)
+                  λ a.
+                    ap (λ x. x ≫ transition_map d hij ≫ Dj)
+                      (Functor.map_cocone-ι-app F (d.cocone i) a)
+                    ∙ cocone-ι-transition_map_assoc d hij a Dj
+                    ∙ ap (λ x. (⇓ (trans d hij)).app a ≫ x)
+                        (IsColimit.fac (d.is_colimit j) (Functor.map_cocone pj s) a
+                          ∙ Functor.map_cocone-ι-app pj s a)
+                    ∙ ap (λ x. x ≫ (pj $₁ (⇓ s.ι).app a)) (Functor.whisker_left-app D α a)
+                    ∙ sym (NatTrans.naturality (⇓ α) ((⇓ s.ι).app a))
+                    ∙ ap (λ x. (F $₁ x) ≫ (⇓ α).app s.pt)
+                        (sym (
+                          IsColimit.fac (d.is_colimit i) (Functor.map_cocone pi s) a
+                          ∙ Functor.map_cocone-ι-app pi s a))
+                    ∙ Functor.map-comp_assoc F ((⇓ (d.cocone i).ι).app a) Di ((⇓ α).app s.pt)
+                    ∙ ap (λ x. x ≫ (F $₁ Di) ≫ (⇓ α).app s.pt)
+                        (sym (Functor.map_cocone-ι-app F (d.cocone i) a))
+
+        pub is_colimit_glued_cocone-desc-hom_comm :
+            (i : (RelativeGluingData.cover (relative_gluing_data d)).I₀.carrier)
+            → ((⇓ (
+                    (d.is_colimit i).desc
+                      (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s))).left
+                  ≫ pullback-fst s.pt.hom
+                      (𝒰.f i)
+                      ⦃pulfg = is_colimit_glued_cocone-has_pullback ⦃cat𝒰 = cat𝒰⦄ {d = d} s i⦄)
+                ≫ s.pt.hom
+              ≐ (RelativeGluingData.cover (relative_gluing_data d)).f i
+                ≫ Over.hom (glued d).to_comma
+        is_colimit_glued_cocone-desc-hom_comm i =
+            let c =
+              (d.is_colimit i).desc
+                (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s) in
+            let r = relative_gluing_data d in
+            let this : (⇓ c).left ≫ pullback-snd s.pt.hom (𝒰.f i) ≡ (d.cocone i).pt.hom =
+              MorphismProperty.Over.w c in
+            in_eq (
+              Category.assoc _ _ _
+              ∙ ap (λ x. (⇓ c).left ≫ x) pullback-condition
+              ∙ sym (Category.assoc _ _ _)
+              ∙ Reassoc.eq-whisker' this (𝒰.f i)
+              ∙ sym (RelativeGluingData.ι-to_base r i))
+
+      -- The glued cocone is colimiting.
+      unfoldable pub is_colimit_glued_cocone {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+          {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+          ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+          ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+          {D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝} {𝒰 : OpenCover {ℓ₁, ℓ₄} S}
+          ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+          (d : ColimitGluingData D 𝒰 cat𝒰)
+          ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+            → PreservesColimitsOfShape 𝒥
+                (MorphismProperty.Over.pullback P ⊤ (Scheme.Cover.trans 𝒰 hij))⦄
+          ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+          ⦃zlatP : IsZariskiLocalAtTarget P⦄
+          → IsColimit (glued_cocone d)
+      is_colimit_glued_cocone {P} {S} {D} {𝒰} ⦃cat𝒰⦄ ⦃ld𝒰⦄ d = record {
+        desc = λ s. ⇑ (record {
+          to_comma_morphism = ⇓ (
+              OpenCover.glue_morphisms_over_of_locally_directed {X = (glued d).to_comma}
+                (RelativeGluingData.cover (relative_gluing_data d)) ⦃cat𝒰 = _⦄
+                ⦃ld𝒰 = RelativeGluingData.locally_directed_is_open_immersion_cover
+                  (relative_gluing_data d)⦄
+                {Y = s.pt.to_comma}
+                (λ i.
+                  (⇓ (
+                    (d.is_colimit i).desc
+                      (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s))).left
+                  ≫ pullback-fst s.pt.hom (𝒰.f i)
+                      ⦃pulfg = MorphismProperty.has_pullback_hom_discrete_punit P ⊤ (𝒰.f i) s.pt⦄)
+                (is_colimit_glued_cocone-desc_w d s) (is_colimit_glued_cocone-desc-hom_comm d s));
+          prop_hom_left' = in_true;
+          prop_hom_right' = in_true;
+        });
+        fac' =
+            unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp in
+            λ s a. in_eq (MorphismProperty.Over.Hom.ext (
+                hom_ext (Precoverage.ZeroHypercover.pullback₁ (D.obj a).hom 𝒰) _ _ λ i.
+                  let c = Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s in
+                  let δ = (d.is_colimit i).desc c in
+                  let ca = (⇓ (d.cocone i).ι).app a in
+                  let q = pullback-fst s.pt.hom (𝒰.f i) in
+                  let e = MorphismProperty.Over.pullback-map_left P ⊤ (𝒰.f i) ((⇓ s.ι).app a) in
+                  fst-glued_cocone-ι_assoc d a i _
+                  ∙ ap ((⇓ ca).left ≫◌) (
+                      OpenCover.map-glue_morphisms_over_of_locally_directed_left
+                        (RelativeGluingData.cover (relative_gluing_data d)) ⦃cat𝒰 = _⦄ ⦃ld𝒰 = _⦄
+                        (λ k.
+                          (⇓ (
+                            (d.is_colimit k).desc (
+                              Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f k))
+                                s))).left
+                          ≫ pullback-fst s.pt.hom (𝒰.f k))
+                        (λ k j hkj. out_eq (is_colimit_glued_cocone-desc_w d s k j hkj))
+                        (λ k. is_colimit_glued_cocone-desc-hom_comm d s k) i)
+                  ∙ sym (Category.assoc (⇓ ca).left (⇓ δ).left q)
+                  ∙ ap (λ f. (⇓ f).left ≫ q) (IsColimit.fac (d.is_colimit i) c a)
+                  ∙ ap (◌≫ q) e
+                  ∙ pullback-lift-fst _ _
+                      (MorphismProperty.Over.pullback-fst-comp_w P ⊤ (𝒰.f i) ((⇓ s.ι).app a))));
+        uniq' =
+            unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp in
+            λ s m hm. in_eq (MorphismProperty.Over.Hom.ext (
+                hom_ext (RelativeGluingData.cover (relative_gluing_data d)) _ _ λ i.
+                  let this : (pullback_glued_iso d i).inv
+                        ≫ MorphismProperty.Over.pullback P ⊤ (𝒰.f i) $₁ m
+                      ≡ (d.is_colimit i).desc
+                          (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s) =
+                    IsColimit.hom_ext (d.is_colimit i) λ a.
+                      MorphismProperty.Over.Hom.ext (
+                        pullback-hom_ext
+                          (Category.assoc (⇓ ((⇓ (d.cocone i).ι).app a)).left
+                              ((⇓ (pullback_glued_iso d i).inv).left
+                                ≫ (⇓ (MorphismProperty.Over.pullback P ⊤ (𝒰.f i) $₁ m)).left)
+                              (pullback-fst s.pt.hom (𝒰.f i))
+                            ∙ ap ((⇓ ((⇓ (d.cocone i).ι).app a)).left ≫◌) (
+                                Category.assoc (⇓ (pullback_glued_iso d i).inv).left
+                                  (⇓ (MorphismProperty.Over.pullback P ⊤ (𝒰.f i) $₁ m)).left
+                                  (pullback-fst s.pt.hom (𝒰.f i))
+                                ∙ ap ((⇓ (pullback_glued_iso d i).inv).left ≫◌) (pf i m)
+                                ∙ pullback_glued_iso-inv-fst_assoc d i (⇓ m).left)
+                            ∙ sym (fst-glued_cocone-ι_assoc d a i (⇓ m).left)
+                            ∙ ap (pullback-fst (D.obj a).hom (𝒰.f i) ≫◌)
+                                (ap (λ x. (⇓ x).left) (hm a))
+                            ∙ sym (pf i ((⇓ s.ι).app a)))
+                          (MorphismProperty.Over.w (
+                              (⇓ (d.cocone i).ι).app a
+                              ≫ (pullback_glued_iso d i).inv
+                              ≫ MorphismProperty.Over.pullback P ⊤ (𝒰.f i) $₁ m)
+                            ∙ sym (MorphismProperty.Over.w (
+                                (⇓
+                                    (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i))
+                                      s).ι).app
+                                  a))))
+                      ∙ sym (
+                          IsColimit.fac (d.is_colimit i)
+                            (Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i)) s)
+                            a) in
+                  sym (pullback_glued_iso-inv-fst_assoc d i (⇓ m).left)
+                  ∙ ap ((⇓ (pullback_glued_iso d i).inv).left ≫◌) (sym (pf i m))
+                  ∙ sym (
+                      Category.assoc (⇓ (pullback_glued_iso d i).inv).left
+                        (⇓ (MorphismProperty.Over.pullback P ⊤ (𝒰.f i) $₁ m)).left
+                        (pullback-fst s.pt.hom (𝒰.f i)))
+                  ∙ ap (λ x. (⇓ x).left ≫ pullback-fst s.pt.hom (𝒰.f i)) this
+                  ∙ sym (
+                      OpenCover.map-glue_morphisms_over_of_locally_directed_left
+                        (RelativeGluingData.cover (relative_gluing_data d)) ⦃cat𝒰 = _⦄
+                        ⦃ld𝒰 = RelativeGluingData.locally_directed_is_open_immersion_cover
+                          (relative_gluing_data d)⦄
+                        (λ i.
+                          (⇓ (
+                            (d.is_colimit i).desc (
+                              Functor.map_cocone (MorphismProperty.Over.pullback P ⊤ (𝒰.f i))
+                                s))).left
+                          ≫ pullback-fst s.pt.hom (𝒰.f i))
+                        (λ i j hij. out_eq (is_colimit_glued_cocone-desc_w d s i j hij))
+                        (λ i. is_colimit_glued_cocone-desc-hom_comm d s i) i)));
       }
         where
-          P : Opens X → PartialMap X Y → Ω
-          P U h = ∃ᵖ λ (_ : PartialMap.to_rational_map h ≐ f). h.domain ≡ᵖ U
+          pf :
+              (i : 𝒰.I₀.carrier) {X Y : MorphismProperty.Over P ⊤ S}
+              (f : X ⟶⟨ ⌜ MorphismProperty.Over P ⊤ S ⌝ ⟩ Y)
+              → (⇓ (MorphismProperty.Over.pullback P ⊤ (𝒰.f i) $₁ f)).left
+                  ≫ pullback-fst Y.hom (𝒰.f i)
+                ≡ pullback-fst X.hom (𝒰.f i) ≫ (⇓ f).left
+          pf i {X} {Y} f =
+              ap (◌≫ pullback-fst Y.hom (𝒰.f i))
+                (MorphismProperty.Over.pullback-map_left P ⊤ (𝒰.f i) f)
+              ∙ pullback-lift-fst (pullback-fst X.hom (𝒰.f i) ≫ (⇓ f).left)
+                  (pullback-snd X.hom (𝒰.f i))
+                  (MorphismProperty.Over.pullback-fst-comp_w P ⊤ (𝒰.f i) f)
 
-          g : (x : (open_cover_domain f).I₀.carrier) → PartialMap X Y
-          g x = Exists.choose x.1
+    from ColimitGluingData use coded as ColimitGluingData-coded
 
-          hg₁ : (x : (open_cover_domain f).I₀.carrier) → PartialMap.to_rational_map (g x) ≡ f
-          hg₁ x = out_eq (obtain (out_ex (Exists.choose_spec x.1)) λ h _. h)
+    pub HasColimit-of_LocallyDirected {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {J : Type ℓ₂} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₂, ℓ₃} J⦄
+        {P : MorphismProperty ((category {ℓ₁}) ˢᵗ)}
+        ⦃subcP : MorphismProperty.IsStableUnderBaseChange P⦄
+        ⦃mulP : MorphismProperty.IsMultiplicative P⦄ {S : Scheme {ℓ₁}}
+        (D : 𝒥 ⥤ ⌜ MorphismProperty.Over P ⊤ S ⌝) (𝒰 : OpenCover {ℓ₁, ℓ₄} S)
+        ⦃cat𝒰 : Category {ℓ₄, ℓ₅} 𝒰.I₀.carrier⦄ ⦃ld𝒰 : LocallyDirected 𝒰 cat𝒰⦄
+        (H : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j) → El (P (𝒰.X i) (𝒰.X j) (trans 𝒰 hij)))
+        ⦃pcosJP : (i j : 𝒰.I₀.carrier) (hij : i ⟶⟨ cat𝒰 ⟩ j)
+          → PreservesColimitsOfShape 𝒥 (MorphismProperty.Over.pullback P ⊤ (trans 𝒰 hij))⦄
+        ⦃colDP : (i : 𝒰.I₀.carrier) → HasColimit (D ⋙ MorphismProperty.Over.pullback P ⊤ (𝒰.f i))⦄
+        ⦃thin𝒰 : Quiver.IsThin (cat𝒰 ᵠ)⦄ ⦃small𝒰 : Small {ℓ₄, ℓ₁} 𝒰.I₀.carrier⦄
+        ⦃zlatP : IsZariskiLocalAtTarget P⦄
+        → HasColimit D
+    HasColimit-of_LocallyDirected D 𝒰 ⦃cat𝒰⦄ H =
+        let d : ColimitGluingData D 𝒰 cat𝒰 = record {
+          cocone = λ i. colimit-cocone _;
+          is_colimit = λ i. colimit-is_colimit _;
+          prop_trans' = in_all₃ H;
+        } in
+        HasColimit.mk' (Nonempty.intro (record {
+          cocone = ColimitGluingData.glued_cocone d;
+          is_colimit = ColimitGluingData.is_colimit_glued_cocone d;
+        }))
 
-          hg₂ : (x : (open_cover_domain f).I₀.carrier) → (g x).domain ≡ x.0
-          hg₂ x = out_eq (obtain (out_ex (Exists.choose_spec x.1)) λ _ h. h)
+  from Cover.ColimitGluingData use coded as Cover-ColimitGluingData-coded
 
-          k : (x y : (open_cover_domain f).I₀.carrier) → x.0 ⊓ y.0 ≤ (g x).domain ⊓ (g y).domain
-          k x y = rw (hg₂ x, hg₂ y) le_rfl
-
-          main : (x y : (open_cover_domain f).I₀.carrier)
-              → hom_of_le X (le_trans (k x y) inf-le_left) ≫ (g x).hom
-                ≡ hom_of_le X (le_trans (k x y) inf-le_right) ≫ (g y).hom
-          main x y =
-              let d = PartialMap.equiv_iff_of_IsSeparated-domain-inf-Dense {f = g x} {g = g y} in
-              rw (hom_of_le-hom_of_le_assoc, hom_of_le-hom_of_le_assoc) at
-                (ap (hom_of_le X (k x y) ≫◌) (
-                  rw (PartialMap.restrict-hom (g x) _ d inf-le_left,
-                      PartialMap.restrict-hom (g y) _ d inf-le_right)
-                    at
-                    ((PartialMap.equiv_iff_of_IsSeparated {S = ⊤_ ⌜ Scheme ⌝} {f = g x} {g = g y}).0
-                      (PartialMap.to_rational_map-eq_iff.0 (hg₁ x ∙ sym (hg₁ y))))))
-
-  pub mod PartialMap where
-    pub to_partial_map-to_rational_map-restrict {ℓ} :
-        {X Y : Scheme {ℓ}} ⦃redX : AlgebraicGeometry.IsReduced X⦄ ⦃sepY : IsSeparated Y⦄
-        (f : PartialMap X Y)
-        → (restrict
-            (RationalMap.to_partial_map (to_rational_map f))
-            f.domain f.dense_domain'
-            unfold RationalMap.to_partial_map in le-domain-to_rational_map f).hom
-          ≡ f.hom
-    unfolding IsOpenImmersion.iso_of_range_eq RationalMap.to_partial_map iso_of_eq
-    to_partial_map-to_rational_map-restrict {X} {Y} f =
-        let m : El (
-            ∃₂ᵖ λ (g : PartialMap X Y) (_ : to_rational_map g ≐ to_rational_map f).
-              g.domain ≡ᵖ f.domain) =
-          in_ex f (in_ex in_refl in_refl) in
-        let i : (RationalMap.open_cover_domain (to_rational_map f)).I₀.carrier =
-          (f.domain, unfold Set ◌∈ᵖ◌ in m) in
-        obtain
-          (out_ex (
-            Exists.choose_spec
-              {p = λ g. ∃ᵖ λ (_ : to_rational_map g ≐ to_rational_map f). g.domain ≡ᵖ f.domain} m))
-          λ h1 h2.
-            Cover.ι-glue_morphisms (RationalMap.open_cover_domain (to_rational_map f)) _
-              (λ x y. RationalMap.to_partial_map-w (to_rational_map f) x y) i
-            ∙ key _ h2 (eqf _ h1 h2)
-      where
-        eqf : (g : PartialMap X Y)
-            → to_rational_map g ≐ to_rational_map f
-            → El (g.domain ≡ᵖ f.domain)
-            → g ≡ f
-        eqf g h1 h2 =
-            (equiv_iff_of_domain-eq_of_IsSeparated {S = ⊤_ ⌜ Scheme ⌝} {f = g} {g = f}
-                (out_eq h2)).0
-              (to_rational_map-eq_iff.0 (out_eq h1))
-
-        key : (g : PartialMap X Y) (e : g.domain ≐ f.domain)
-            → g ≡ f
-            → (iso_of_eq X e).inv ≫ g.hom ≡ f.hom
-        key g e p = obtain ((ext_iff f g).0 (sym p)) λ e2 h. sym h
-
-  pub mod RationalMap where
-    pub to_rational_map-to_partial_map {ℓ} :
-        {X Y : Scheme {ℓ}} ⦃redX : AlgebraicGeometry.IsReduced X⦄ ⦃sepY : IsSeparated Y⦄ (f : X ⤏ Y)
-        → PartialMap.to_rational_map (to_partial_map f) ≡ f
-    unfolding to_partial_map
-    to_rational_map-to_partial_map {X} {Y} f =
-        obtain (Surjective.unfold (PartialMap.to_rational_map-Surjective {Y = Y}) f) λ f x.
-          subst (λ y. PartialMap.to_rational_map (to_partial_map y) ≡ y) x
-            (sym (
-                PartialMap.restrict-to_rational_map _ f.domain f.dense_domain'
-                  (PartialMap.le-domain-to_rational_map f))
-              ∙ ap PartialMap.to_rational_map (
-                  PartialMap.ext _ f in_refl (
-                    PartialMap.to_partial_map-to_rational_map-restrict f
-                    ∙ sym (
-                        ap (λ i. i.hom ≫ f.hom) (iso_of_eq_rfl X f.domain)
-                        ∙ Category.id-comp f.hom))))
-
-  instance pub is_over_to_partial_map {ℓ} :
-      {X Y S : Scheme {ℓ}} ⦃redX : AlgebraicGeometry.IsReduced X⦄ ⦃sepY : IsSeparated Y⦄
-      ⦃sepS : IsSeparated S⦄ ⦃overXS : Over X S⦄ ⦃overYS : Over Y S⦄ (f : X ⤏ Y)
-      ⦃overSf : RationalMap.IsOver S f⦄
-      → PartialMap.IsOver S (RationalMap.to_partial_map f)
-  is_over_to_partial_map f =
-      PartialMap.IsOver.to_rational_map_iff_of_IsSeparated.0
-        (rw (RationalMap.to_rational_map-to_partial_map f) assumption)
-
-pub from Scheme.RationalMap.IsOver use
-    encodes as Scheme-RationalMap-IsOver-encodes, mere as Scheme-RationalMap-IsOver-mere
-pub from Scheme use
-    is_over_to_rational_map as Scheme-is_over_to_rational_map,
-    is_over_comp_hom as Scheme-is_over_comp_hom,
-    is_over_to_partial_map as Scheme-is_over_to_partial_map
+pub from Scheme.Cover.ColimitGluingData use coded as Scheme-Cover-ColimitGluingData-coded
 
 -- ── rulesets
-pub ruleset simps = (Scheme.PartialMap.from_spec_stalk_of_mem-to_partial_map,
-    Scheme.RationalMap.comp_hom-to_rational_map, Scheme.PartialMap.restrict-to_rational_map,
-    Scheme.PartialMap.from_spec_stalk_of_mem-comp_hom,
-    Scheme.RationalMap.to_rational_map-representative, Scheme.PartialMap.restrict-id,
-    Scheme.PartialMap.comp_hom-id, Scheme.PartialMap.id-comp_hom, Scheme.RationalMap.id-comp_hom,
-    Scheme.RationalMap.to_rational_map-to_partial_map,
-    Scheme.RationalMap.from_function_field-to_rational_map, Scheme.PartialMap.restrict-restrict)
-
-pub ruleset unmarked = (Scheme.PartialMap.is_over_restrict)
+pub ruleset simps = (Scheme.Cover.ColimitGluingData.transition_map-id,
+    Scheme.Cover.ColimitGluingData.transition_map-comp,
+    Scheme.Cover.ColimitGluingData.pullback_glued_iso-inv-fst,
+    Scheme.Cover.ColimitGluingData.pullback_glued_iso-inv-fst_assoc,
+    Scheme.Cover.ColimitGluingData.pullback_glued_iso-inv-snd,
+    Scheme.Cover.ColimitGluingData.transition_cocone-ι-app,
+    Scheme.Cover.ColimitGluingData.trans_app_left,
+    Scheme.Cover.ColimitGluingData.pullback_glued_iso-inv-snd_assoc)

@@ -1,18 +1,9 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 17
+//= returns 118
 
-#![dialect(Rust)]
-
-fn main() -> u8 {
-    let (mut list, array, name) = (vec![1u8, 2], [1u8, 2], String::from("ab"));
-    let slice: &[u8] = &array;
-    let mut n = 3u8;
-    let answers = [
-        list == array, array == list, list == slice, slice == &list, list != [1, 2, 3], list[..1] == [1],
-        &mut list[..] == array, *slice == array, name == "ab", "ab" == name, &name == "ab", name != *"b",
-        &&name == &"ab", &mut n == &3, &&2u8 < &&3, name < String::from("b"), Some(&1u8) != None,
-    ];
-    answers.iter().filter(|it| **it).count() as u8
-}
+#[derive(Drop)] enum E { A(u8), B(u8, u8) }
+fn f(e: E) -> u8 { match e { E::A(x) | E::B(x, _) | E::B(_, x) if x > 3 => x, _ => 100 } }
+fn test() -> u8 { f(E::A(4)) + f(E::B(1, 9)) + f(E::B(5, 9)) + f(E::A(0)) }
+fn main() -> u8 { test() }

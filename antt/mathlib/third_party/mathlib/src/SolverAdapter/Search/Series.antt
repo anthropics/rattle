@@ -2,327 +2,447 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `search summability` proves `Summableᵘ λ n. …` from geometric series, `p`-series and the
--- hypotheses. For a comparison give the larger series:
--- `Summable.of_nonneg_of_le {f = …} h k (search summability)`.
+-- More laws for `search positivity`: bounds among the hypotheses, sums and products over finite
+-- sets, casts, `⊔`, and `t ≢ 𝟘`.
+from mathlib.Algebra.Arithmetic.Int use
+    has_le as Int-has_le, has_lt as Int-has_lt, has_nat_cast as Int-has_nat_cast, ℤ↑, ◌^ℤ◌
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_lt as Nat-has_lt
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-has_div, EuclideanDomain-to_comm_ring
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Algebra.Arithmetic.Rat use has_le as Rat-has_le, has_lt as Rat-has_lt, ℚ
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.CharZero.Defs use CharZero
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
-    Field-to_semifield, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_rat_cast,
+    DivisionRing-to_ring, DivisionSemiring, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, Semifield, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring
+from mathlib.Algebra.Field.Rat use Rat-field
 from mathlib.Algebra.Group.Action.Defs use MulAction-to_semigroup_action, SemigroupAction-to_smul
 from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, inv-pow,
-    mul-one-div
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, neg-ne-zero,
+    sub-ne-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
+    AddCommGroup, AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_zpow,
     DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_comm_monoid, DivisionCommMonoid-to_division_monoid, InvOneClass-to_one,
-    InvolutiveNeg-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_involutive_neg, div-eq-mul-inv
+    DivisionCommMonoid-to_division_monoid, InvOneClass-to_one, NegZeroClass-to_zero,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, ZPow-to_pow, zpow-nat_cast
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_add_zero_class, AddMonoid-to_zero,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_comm_semigroup, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one, NPow-to_pow, one-pow, pow-one
-from mathlib.Algebra.Group.Semigroup use CommMagma-to_mul, CommSemigroup-to_comm_magma, mul_comm
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddMonoid-to_add, AddMonoid-to_add_zero_class,
+    AddMonoid-to_zero, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommMonoid-to_monoid, Monoid-to_mul, Monoid-to_npow, Monoid-to_one, Monoid-to_semigroup,
+    NPow-to_pow
+from mathlib.Algebra.Group.Nat.Defs use Nat-comm_monoid
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, IsCancelAdd-to_is_left_cancel_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
+from mathlib.Algebra.GroupWithZero.Basic use
+    GroupWithZero-to_division_monoid, is_reduced_of_no_zero_divisors, mul-ne-zero, pow-ne-zero
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_monoid_with_zero,
-    GroupWithZero-to_monoid_with_zero, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.GroupWithZero.Units.Basic use CommGroupWithZero-to_division_comm_monoid
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
+    CommMonoidWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_zero_class, NoZeroDivisors
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use
+    CommGroupWithZero-to_division_comm_monoid, div-ne-zero, zpow-ne-zero
 from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
-from mathlib.Algebra.Order.Archimedean.Real.Basic use Real-floor_ring
-from mathlib.Algebra.Order.Floor.Defs use
-    FloorRing-to_floor_semiring, FloorSemiring-zero_le_one_class
-from mathlib.Algebra.Order.Group.Defs use neg-neg_of_pos
+from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
+from mathlib.Algebra.Order.Field.Basic use div-lt-one
+from mathlib.Algebra.Order.Floor.Defs use FloorRing, FloorSemiring, ⌈◌⌉, ⌈◌⌉₊, ⌊◌⌋
+from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
+from mathlib.Algebra.Order.Group.PosPart use neg_part_nonneg, pos_part-pos, pos_part_nonneg
 from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_nonneg, ∣◌∣
+from mathlib.Algebra.Order.Group.Unbundled.Basic use sub-pos_of_lt, sub_nonneg_of_le
 from mathlib.Algebra.Order.GroupWithZero.Basic use
-    MulPosStrictMono-to_mul_pos_mono, PosMulReflectLe-to_pos_mul_reflect_lt, inv-lt-one_of_one-lt₀,
-    inv_nonneg, mul-le_of_le-one_left
-from mathlib.Algebra.Order.GroupWithZero.Defs use PosMulStrictMono-to_pos_mul_reflect_le
+    MulPosReflectLe-to_mul_pos_reflect_lt, PosMulReflectLe-to_pos_mul_reflect_lt, div-le-one_of_le₀,
+    inv-le-one_of_one-le₀, inv-lt-one_of_one-lt₀, zpow_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    MulPosStrictMono-to_mul_pos_reflect_le, PosMulStrictMono-to_pos_mul_reflect_le
+from mathlib.Algebra.Order.IsBotOne use zero-le
+from mathlib.Algebra.Order.Module.Defs use smul-pos, smul_nonneg
 from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
+    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_add_left_reflect_lt,
+    IsOrderedCancelAddMonoid-to_is_cancel_add, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
+    le-add_of_nonneg_left, le-add_of_nonneg_right, lt-add_of_pos_left, lt-add_of_pos_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddLeftStrictMono-to_add_right_strict_mono,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Monoid.Unbundled.Pow use nsmul-pos, nsmul_nonneg
 from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_pos_mul_mono,
+    IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
     IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono
-from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_nontrivial,
+    IsStrictOrderedRing-to_pos_mul_strict_mono
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_pos
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-preorder
+from mathlib.Algebra.Order.ZeroLeOne use zero-le-one, zero-lt-one
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_non_assoc_comm_ring, CommRing-to_ring, HasDistribNeg-to_involutive_neg,
-    NonAssocCommRing-to_non_assoc_comm_semiring, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocCommSemiring-to_non_assoc_semiring, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocRing-to_has_distrib_neg, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    Ring-to_add_group_with_one, Ring-to_semiring, Semiring-to_non_assoc_semiring, mul-neg
-from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra-to_non_unital_cstar_algebra, CStarAlgebra-to_normed_ring,
-    CommCStarAlgebra-to_cstar_algebra, Complex-comm_cstar_algebra,
-    NonUnitalCStarAlgebra-to_non_unital_normed_ring
-from mathlib.Analysis.Complex.Basic use Complex-normed_field
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-from mathlib.Analysis.InnerProductSpace.Basic use Complex-inner_product_space
-from mathlib.Analysis.InnerProductSpace.Defs use InnerProductSpace-to_normed_space
-from mathlib.Analysis.LocallyConvex.WithSeminorms use
-    PolynormableSpace-continuous_smul, is_normable_space, polynormable_space_of_is_normable_space
-from mathlib.Analysis.Normed.Field.Basic use
-    DenselyNormedField-to_normed_field, NormedDivisionRing-to_metric_space,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, Real-densely_normed_field
-from mathlib.Analysis.Normed.Group.Defs use
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    norm, ‖◌‖
-from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
-from mathlib.Analysis.Normed.Group.Uniform use
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_is_uniform_add_group
-from mathlib.Analysis.Normed.Module.Basic use NormedSpace, NormedSpace-to_module
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NormedCommRing-to_non_unital_normed_comm_ring
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Analysis.RcLike.Basic use
-    RcLike-to_complete_space, RcLike-to_densely_normed_field, Real-rc_like
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-from mathlib.Analysis.SpecificLimits.Normed use has_summable_geom_series
+    CommRing-to_non_assoc_comm_ring, CommSemiring, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring,
+    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
 from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Basic.Complex.Basic use Complex-coded, ℂ, ↑ℂ◌
-from mathlib.Basic.Real.Basic use
-    Real-field, Real-has_le, Real-has_lt, Real-has_nat_cast, Real-is_strict_ordered_ring,
-    Real-lattice, Real-linear_order, Real-partial_order, Real-preorder, ℝ
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Base.Int use ℤ_coded
+from mathlib.Base.Mere use El-mere
+from mathlib.Base.Notation use
+    Div-coded, Inv-coded, NatCast-coded, Neg-coded, Pow-coded, Sub-coded, Zero-coded, ◌≢◌
+from mathlib.Base.Rat.Fraction use ℚ_coded
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+from mathlib.Core.Prelude use Decidable, Nat-has_mod, if◌then◌else◌
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset, Finset-set_like
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_int_cast
+from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
+from mathlib.Data.Nat.Basic use Nat-preorder
 from mathlib.Data.Nat.Cast.Defs use
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
-from mathlib.Data.Nat.Factorial.Basic use ◌!
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast
 from mathlib.Order.Defs.Lattice use
     DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, le_of_lt, lt_trans
+from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, le_of_lt, le_refl,
+    le_trans, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt
 from mathlib.Order.Lattice use distrib_lattice_of_linear_order
+from mathlib.Order.MinMax use
+    le-max_of_le_left, le-max_of_le_right, lt-max_of_lt_left, lt-max_of_lt_right
 from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≤◌
-from mathlib.SolverAdapter.Copies.NonzeroReal use Real-one_ne_zero
-from mathlib.SolverAdapter.Copies.Scalars use Complex-real_finite
-from mathlib.SolverAdapter.Search.Analysis use real_gcongr, real_positivity
-from mathlib.SolverAdapter.Search.Limits use abs_below_one, abs_sign_pow
-from mathlib.SolverAdapter.Search.Same use Last
-from mathlib.Topology.Algebra.Group.Defs use
-    IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add
-from mathlib.Topology.Algebra.InfiniteSum.Basic use summable-sum
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Algebra.Ring.Basic use IsTopologicalRing-to_is_topological_semiring
-from mathlib.Topology.Defs.Basic use TopologicalSpace
-from mathlib.Topology.EMetricSpace.Defs use
-    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
-from mathlib.Topology.MetricSpace.Basic use MetricSpace-to_emetric_space
-from mathlib.Topology.MetricSpace.Pseudo.Defs use PseudoMetricSpace-to_uniform_space
-from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Summable-of_real
-mod EnnReal where
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable
+    Coded, Div, El, Inv, Le, Lt, NatCast, Neg, Pow, Sub, Zero, by_em, true, Ω, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌%◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌-⟬◌⟭◌, ◌/◌, ◌/⟬◌⟭◌, ◌<◌, ◌<⟬◌⟭◌, ◌^◌, ◌^⟬◌⟭◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌≡◌, ◌≤◌, ◌≤⟬◌⟭◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Search.Nonzero use rational_nonzero_rules
+from mathlib.SolverAdapter.Search.Same use Is, is_eq
+from native.Bool use leb, leb-eq-true_iff, ltb, ltb-eq-true_iff
+mod Even where
+  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow-pos, pow_nonneg
+
+mod Finset where
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-pos, sum_nonneg
+  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use prod-pos, prod_nonneg
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Card.Finset use card-pos
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Range.Finset.Nonempty use range-add-one
+
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card-pos
+
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use ediv_nonneg
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-pos
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-pos, ceil_nonneg, floor_nonneg, fract
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use fract_nonneg
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-pos, cast_nonneg
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use emod_nonneg
+  pub from mathlib.Core.Data.Int.Gcd.Int use gcd-pos_of_ne-zero_left, gcd-pos_of_ne-zero_right
+  pub from mathlib.Base.Int.Int use nat_abs
+
+mod NPow where
+  pub from mathlib.Algebra.Group.Monoid.NPow use to_pow
+
 mod Nat where
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use abs-cos-le-one, abs-sin-le-one
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.Analysis.PSeries.Real use Summable-Nat-pow-inv, Summable-Nat-rpow-inv
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Real use
-      Summable-exp-Nat-mul_iff, Summable-exp-neg_nat
-  pub from mathlib.Analysis.SpecificLimits.Normed.Real use Summable-pow-div-factorial
-mod Summable where
-  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use of_norm_bounded
-  pub from mathlib.Analysis.Normed.Module.FiniteDimension.Summable use norm
-  pub from mathlib.Analysis.SpecificLimits.Basic.Summable use geometric_of_lt-one
-  pub from mathlib.Analysis.SpecificLimits.Normed.Summable use
-      geometric_of_abs-lt-one, geometric_of_norm-lt-one, pow-mul_geometric_of_norm-lt-one
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use add, zero
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use neg, sub
-  pub from mathlib.Topology.Algebra.InfiniteSum.Module.Summable use const-smul, smul-const
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use Nat-add_iff
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use abs
-  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use div-const, mul_left, mul_right
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero, sub-pos_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd-pos_of_pos_left, gcd-pos_of_pos_right
+  pub from mathlib.Algebra.Arithmetic.NatLcm use lcm-pos
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Algebra.Order.Floor.Defs.Nat use ceil-pos
+  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use div-pos
+  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-lt-cast
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose-pos
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use asc_factorial-pos, factorial-pos
+  pub from mathlib.Data.Nat.Fib.Basic.Nat use fib, fib-pos
+  pub from mathlib.Data.Nat.Sqrt.Nat use sqrt-pos
 
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  mod _ {f g : ι → ℝ} (p : Summableᵘ f) (q : Summableᵘ g) where
-    pub real_summable_add : Summableᵘ λ i. f i + g i
-    real_summable_add = Summable.add p q
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
 
-    pub real_summable_sub : Summableᵘ λ i. f i - g i
-    real_summable_sub = Summable.sub p q
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use pos
 
-  pub real_summable_neg : {f : ι → ℝ} → Summableᵘ f → Summableᵘ λ i. - f i
-  real_summable_neg = Summable.neg
+mod NeZero where
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
 
-  mod _ {f : ι → ℝ} {c : ℝ} (p : Summableᵘ f) where
-    pub real_summable_const-mul : Summableᵘ λ i. c * f i
-    real_summable_const-mul = Summable.mul_left c p
+mod NnRat where
+  pub from mathlib.Algebra.Order.Nonneg.Field.NnRat use cast_nonneg
 
-    pub real_summable_mul-const : Summableᵘ λ i. f i * c
-    real_summable_mul-const = Summable.mul_right c p
+mod PNat where
+  pub from mathlib.Data.PNat.Defs.PNat use pos
 
-    pub real_summable_div-const : Summableᵘ λ i. f i / c
-    real_summable_div-const = Summable.div-const p c
+mod Rat where
+  pub from mathlib.Algebra.Arithmetic.Rat use den-pos
+  pub from mathlib.Algebra.Arithmetic.RatLemmas use num_nonneg
+  pub from mathlib.Algebra.Order.Ring.Unbundled.Rat.Rat use num-pos
+  pub from mathlib.Base.Rat.Rat use num
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-pos, cast_nonneg
 
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  mod _ {f g : ι → ℂ} (p : Summableᵘ f) (q : Summableᵘ g) where
-    pub complex_summable_add : Summableᵘ λ i. f i + g i
-    complex_summable_add = Summable.add p q
+mod Set where
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator_apply_nonneg
 
-    pub complex_summable_sub : Summableᵘ λ i. f i - g i
-    complex_summable_sub = Summable.sub p q
+mod ZPow where
+  pub from mathlib.Algebra.Group.DivInvMonoid.ZPow use to_pow
 
-  pub complex_summable_neg : {f : ι → ℂ} → Summableᵘ f → Summableᵘ λ i. - f i
-  complex_summable_neg = Summable.neg
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄ where
+  mod _ ⦃h : IsOrderedRing R⦄ where
+    pub nonneg_of_cast-le : {a : R} {n : ℕ} → ℕ↑ n ≤ a → 𝟘 ≤ a
+    nonneg_of_cast-le {n} = le_trans (Nat.cast_nonneg n)
 
-  mod _ {f : ι → ℂ} {c : ℂ} (p : Summableᵘ f) where
-    pub complex_summable_const-mul : Summableᵘ λ i. c * f i
-    complex_summable_const-mul = Summable.mul_left c p
+    pub pos_of_cast-lt : {a : R} {n : ℕ} → ℕ↑ n < a → 𝟘 < a
+    pos_of_cast-lt {n} = lt_of_le_of_lt (Nat.cast_nonneg n)
 
-    pub complex_summable_mul-const : Summableᵘ λ i. f i * c
-    complex_summable_mul-const = Summable.mul_right c p
+  mod _ ⦃h : IsStrictOrderedRing R⦄ where
+    pub pos_of_one-le : {a : R} → 𝟙 ≤ a → 𝟘 < a
+    pos_of_one-le = lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.one⦄)
 
-    pub complex_summable_div-const : Summableᵘ λ i. f i / c
-    complex_summable_div-const = Summable.div-const p c
+    pub pos_of_one-lt : {a : R} → 𝟙 < a → 𝟘 < a
+    pos_of_one-lt k = pos_of_one-le (le_of_lt k)
 
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  mod _ {f : ι → ℝ} (p : Summableᵘ f) where
-    pub summable_abs : Summableᵘ λ i. ∣ f i ∣
-    summable_abs = Summable.abs p
+    pub pos_of_cast-le : {a : R} {n : ℕ} → ℕ↑ n ≤ a → 0 < n → 𝟘 < a
+    pos_of_cast-le k p = lt_of_lt_of_le (Nat.cast-pos.1 p) k
 
-    pub summable_of_real : Summableᵘ λ i. ↑ℂ (f i)
-    summable_of_real = Complex.Summable-of_real.1 p
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : CommSemiring R⦄ ⦃o : PartialOrder R⦄ {ι : Type κ}
+    ⦃cι : Coded ι⦄ {f : ι → R} {t : Finset ι} where
+  pub nonneg_prod : ⦃h : IsOrderedRing R⦄ → ((i : ι) → i ∈ t → 𝟘 ≤ f i) → 𝟘 ≤ ∏∈ t f
+  nonneg_prod = Finset.prod_nonneg
 
-  pub summable_complex_norm : {f : ι → ℂ} → Summableᵘ f → Summableᵘ λ i. ‖ f i ‖
-  summable_complex_norm = Summable.norm
+  pub pos-prod : ⦃h : IsStrictOrderedRing R⦄ → ((i : ι) → i ∈ t → 𝟘 < f i) → 𝟘 < ∏∈ t f
+  pos-prod = Finset.prod-pos
 
-  pub summable_small_mul :
-      {f g : ι → ℝ} → ((i : ι) → ∣ f i ∣ ≤ 𝟙) → Summableᵘ g → Summableᵘ λ i. f i * g i
-  summable_small_mul {f} {g} h p = Summable.of_norm_bounded (Summable.abs p) λ i.
-      rw (Real.norm-eq-abs, abs-mul (f i) (g i)) (mul-le_of_le-one_left (abs_nonneg (g i)) (h i))
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄
+    ⦃h : IsStrictOrderedRing R⦄ where
+  pub pos_even : {a : R} {n : ℕ} → n % 2 ≡ 0 → a ≢ 𝟘 → 𝟘 < a ^ n
+  pos_even e = Even.pow-pos (Nat.Even.iff.1 e)
 
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ where
-  pub vec_summable_add : Last → {f g : ι → E} → Summableᵘ f → Summableᵘ g → Summableᵘ λ i. f i + g i
-  vec_summable_add _ = Summable.add
+  pub pos-mul_self : {a : R} → a ≢ 𝟘 → 𝟘 < a * a
+  pos-mul_self = mul_self_pos.1
 
-  pub vec_summable_sub : Last → {f g : ι → E} → Summableᵘ f → Summableᵘ g → Summableᵘ λ i. f i - g i
-  vec_summable_sub _ = Summable.sub
+  pub pos-int_cast : {n : ℤ} → 𝟘 < n → 𝟘 {α = R} < ℤ↑ n
+  pos-int_cast = (Int.cast-pos ⦃h = NeZero.one⦄).1
 
-  pub vec_summable_smul :
-      ⦃nE : NormedSpace ℝ E⦄ → Last → {c : ℝ} {f : ι → E} → Summableᵘ f → Summableᵘ λ i. c • f i
-  vec_summable_smul _ {c} = Summable.const-smul c
+  pub nonneg_int_cast : {n : ℤ} → 𝟘 ≤ n → 𝟘 {α = R} ≤ ℤ↑ n
+  nonneg_int_cast = Int.cast_nonneg
 
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {f g : ι → ℝ} (h : (i : ι) → ∣ f i ∣ ≤ 𝟙) where
-  pub summable_mul_small : Summableᵘ g → Summableᵘ λ i. g i * f i
-  summable_mul_small p =
-      subst Summableᵘ (fun_ext λ i. mul_comm (f i) (g i)) (summable_small_mul h p)
+  mod _ ⦃f : FloorRing R⦄ {a : R} where
+    pub pos-ceil : 𝟘 < a → 𝟘 < ⌈ a ⌉
+    pos-ceil = Int.ceil-pos.1
 
-  pub summable_small_div : Summableᵘ (λ i. 𝟙 / g i) → Summableᵘ λ i. f i / g i
-  summable_small_div p =
-      subst Summableᵘ (fun_ext λ i. mul-one-div (f i) (g i)) (summable_small_mul h p)
+    pub nonneg_ceil : 𝟘 ≤ a → 𝟘 ≤ ⌈ a ⌉
+    nonneg_ceil = Int.ceil_nonneg
 
-pub summable_shift {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃g : AddCommGroup G⦄ ⦃t : TopologicalSpace G⦄ {f : ℕ → G} {k : ℕ}
-    ⦃h : IsTopologicalAddGroup G⦄
-    → Summableᵘ f
-    → Summableᵘ λ (n : ℕ). f (n + k)
-summable_shift {k} = (Summable.Nat-add_iff k).1
+    pub nonneg_floor : 𝟘 ≤ a → 𝟘 ≤ ⌊ a ⌋
+    nonneg_floor = Int.floor_nonneg.1
 
-mod _ {c : ℝ} where
-  pub summable_div-pow : {r : ℝ} → 𝟙 < r → Summableᵘ λ (n : ℕ). c / r ^ n
-  summable_div-pow {r} h =
-      subst Summableᵘ (fun_ext λ n. ap (c *◌) (inv-pow r n) ∙ sym (div-eq-mul-inv c (r ^ n))) (
-        Summable.mul_left c (
-          Summable.geometric_of_lt-one (inv_nonneg.1 (le_of_lt (lt_trans zero-lt-one h)))
-            (inv-lt-one_of_one-lt₀ h)))
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Field K⦄ ⦃o : LinearOrder K⦄
+    ⦃h : IsStrictOrderedRing K⦄ where
+  pub pos-rat_cast : {q : ℚ} → 𝟘 < q → 𝟘 {α = K} < ℚ↑ q
+  pos-rat_cast = Rat.cast-pos.1
 
-  pub summable_div_nat_pow : {p : ℕ} → 1 < p → Summableᵘ λ (n : ℕ). c / ℕ↑ n ^ p
-  summable_div_nat_pow {p} h =
-      subst Summableᵘ (fun_ext λ n. sym (div-eq-mul-inv c (ℕ↑ n ^ p)))
-        (Summable.mul_left c (Real.Summable-Nat-pow-inv.1 h))
+  pub nonneg_rat_cast : {q : ℚ} → 𝟘 ≤ q → 𝟘 {α = K} ≤ ℚ↑ q
+  nonneg_rat_cast = Rat.cast_nonneg.1
 
-  pub summable_div_nat_rpow : {p : ℝ} → 𝟙 < p → Summableᵘ λ (n : ℕ). c / ℕ↑ n ^ p
-  summable_div_nat_rpow {p} h =
-      subst Summableᵘ (fun_ext λ n. sym (div-eq-mul-inv c (ℕ↑ n ^ p)))
-        (Summable.mul_left c (Real.Summable-Nat-rpow-inv.1 h))
+  pub nonneg_zpow : {a : K} {n : ℤ} → 𝟘 ≤ a → 𝟘 ≤ a ^ n
+  nonneg_zpow ha = zpow_nonneg ha _
 
-  pub summable_div-succ-pow : {p : ℕ} → 1 < p → Summableᵘ λ (n : ℕ). c / (ℕ↑ n + 𝟙) ^ p
-  summable_div-succ-pow {p} h =
-      subst Summableᵘ (fun_ext λ n. ap (λ t. c / t ^ p) (Nat.cast-succ n))
-        (summable_shift {k = 1} (summable_div_nat_pow h))
+pub pos-card {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s : Finset α} → Finset.Nonempty s → 0 < ♯ s
+pos-card = Finset.card-pos.1
 
-  pub summable_div-succ-rpow : {p : ℝ} → 𝟙 < p → Summableᵘ λ (n : ℕ). c / (ℕ↑ n + 𝟙) ^ p
-  summable_div-succ-rpow {p} h =
-      subst Summableᵘ (fun_ext λ n. ap (λ t. c / t ^ p) (Nat.cast-succ n))
-        (summable_shift {k = 1} (summable_div_nat_rpow h))
+pub nat_ne-zero : {a : ℕ} → 0 < a → a ≢ 0
+nat_ne-zero = ne_of_gt
 
-pub summable_div_factorial : {c : ℝ} → Summableᵘ λ (n : ℕ). c / ℕ↑ (n !)
-summable_div_factorial {c} =
-    subst Summableᵘ (fun_ext λ n. ap (λ t. c * (t / ℕ↑ (n !))) (one-pow n) ∙ mul-one-div c _)
-      (Summable.mul_left c (Real.Summable-pow-div-factorial 𝟙))
+pub int_ne-zero : {a : ℤ} → 𝟘 < a → a ≢ 𝟘
+int_ne-zero = ne_of_gt
 
-pub summable_div-pow-add :
-    {c d : ℝ} {p : ℕ} → 1 < p → 𝟘 ≤ d → Summableᵘ λ (n : ℕ). c / (ℕ↑ n ^ p + d)
-summable_div-pow-add {c} {d} {p} h k = subst Summableᵘ (fun_ext λ n. mul-one-div c _) (
-    Summable.mul_left c (
-      (Summable.Nat-add_iff 1).0 (
-        Summable.of_nonneg_of_le (λ n. search real_positivity) (λ n. search real_gcongr depth 8)
-          (summable_shift {k = 1} (summable_div_nat_pow {c = 𝟙} h)))))
+pub rat_ne-zero : {a : ℚ} → 𝟘 < a → a ≢ 𝟘
+rat_ne-zero = ne_of_gt
 
-pub summable_geometric_shift : {r : ℝ} {k : ℕ} → ∣ r ∣ < 𝟙 → Summableᵘ λ (n : ℕ). r ^ (n + k)
-summable_geometric_shift h = summable_shift (Summable.geometric_of_abs-lt-one h)
+-- ---- numerals, by computing
+mod _ {m n : ℕ} where
+  pub lt_of_ltb : ltb m n ≡ true → m < n
+  lt_of_ltb e = omega (nat_arith, (ltb-eq-true_iff m n).0 e)
 
-pub summable_exp-neg-mul : {c : ℝ} → 𝟘 < c → Summableᵘ λ (n : ℕ). Real.exp (- (c * ℕ↑ n))
-summable_exp-neg-mul {c} h =
-    subst Summableᵘ (fun_ext λ n. ap Real.exp (mul-neg (ℕ↑ n) c ∙ ap -◌ (mul_comm (ℕ↑ n) c)))
-      (Real.Summable-exp-Nat-mul_iff.1 (neg-neg_of_pos h))
+  pub le_of_leb : leb m n ≡ true → m ≤ n
+  le_of_leb e = omega (nat_arith, (leb-eq-true_iff m n).0 e)
 
-pub summable_inv_nat_pow : {p : ℕ} → 1 < p → Summableᵘ {α = ℝ} λ (n : ℕ). (ℕ↑ n ^ p) ⁻¹
-summable_inv_nat_pow = Real.Summable-Nat-pow-inv.1
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
+    ⦃h : IsStrictOrderedRing R⦄ where
+  pub pos-literal : {n : ℕ} → ltb 0 n ≡ true → 𝟘 {α = R} < ℕ↑ n
+  pos-literal e = Nat.cast-pos.1 (lt_of_ltb e)
 
-pub summable_inv_nat_rpow : {p : ℝ} → 𝟙 < p → Summableᵘ {α = ℝ} λ (n : ℕ). (ℕ↑ n ^ p) ⁻¹
-summable_inv_nat_rpow = Real.Summable-Nat-rpow-inv.1
+  pub nonneg_one : 𝟘 {α = R} ≤ 𝟙
+  nonneg_one = zero-le-one
 
--- On ℂ the power computes, and the lemma for any normed ring doesn't fit.
-pub summable_complex_geometric : {z : ℂ} → ‖ z ‖ < 𝟙 → Summableᵘ λ (n : ℕ). z ^ n
-summable_complex_geometric = Summable.geometric_of_norm-lt-one
+  pub one-lt-literal : {n : ℕ} → ltb 1 n ≡ true → 𝟙 {α = R} < ℕ↑ n
+  one-lt-literal e = Nat.one-lt-cast.1 (lt_of_ltb e)
 
-pub summable_pow-mul_geometric : {k : ℕ} {r : ℝ} → ∣ r ∣ < 𝟙 → Summableᵘ λ (n : ℕ). ℕ↑ n ^ k * r ^ n
-unfolding norm
-summable_pow-mul_geometric {k} = Summable.pow-mul_geometric_of_norm-lt-one k
+  mod _ {a : R} where
+    pub one-le-add : 𝟘 ≤ a → 𝟙 ≤ 𝟙 + a
+    one-le-add = le-add_of_nonneg_right
 
-pub summable_mul_geometric : {r : ℝ} → ∣ r ∣ < 𝟙 → Summableᵘ λ (n : ℕ). ℕ↑ n * r ^ n
-summable_mul_geometric {r} h =
-    subst Summableᵘ (fun_ext λ n. ap (◌* r ^ n) (pow-one (ℕ↑ n)))
-      (summable_pow-mul_geometric {k = 1} h)
+    pub one-le-add' : 𝟘 ≤ a → 𝟙 ≤ a + 𝟙
+    one-le-add' = le-add_of_nonneg_left
 
-pub ruleset summability = (real_summable_add, real_summable_sub, real_summable_neg,
-    real_summable_const-mul, real_summable_mul-const, real_summable_div-const, complex_summable_add,
-    complex_summable_sub, complex_summable_neg, complex_summable_const-mul,
-    complex_summable_mul-const, complex_summable_div-const, summable_abs, summable_of_real,
-    summable_complex_norm, summable_div-pow, summable_div_nat_pow, summable_div_nat_rpow,
-    summable_div-succ-pow, summable_div-succ-rpow, summable_inv_nat_pow, summable_inv_nat_rpow,
-    Summable.geometric_of_lt-one, Summable.geometric_of_abs-lt-one, summable_complex_geometric,
-    summable_pow-mul_geometric, summable_mul_geometric, Real.Summable-pow-div-factorial,
-    Real.Summable-exp-neg_nat, summable_div_factorial, summable_div-pow-add,
-    summable_geometric_shift, summable_exp-neg-mul, summable_small_mul, summable_mul_small,
-    summable_small_div, abs_sign_pow, summable_shift, vec_summable_add, vec_summable_sub,
-    vec_summable_smul, Summable.zero, EnnReal.summable, Summable.add, Summable.sub, Summable.neg,
-    Summable.mul_left, Summable.mul_right, Summable.div-const, Summable.const-smul,
-    Summable.smul-const, summable-sum, Summable.geometric_of_norm-lt-one, abs_below_one,
-    Real.abs-sin-le-one, Real.abs-cos-le-one, real_positivity)
+    pub one-lt-add : 𝟘 < a → 𝟙 < 𝟙 + a
+    one-lt-add = lt-add_of_pos_right 𝟙
+
+    pub one-lt-add' : 𝟘 < a → 𝟙 < a + 𝟙
+    one-lt-add' = lt-add_of_pos_left 𝟙
+
+    pub pos-nsmul : {n : ℕ} → 0 < n → 𝟘 < a → 𝟘 < n • a
+    pos-nsmul k p = nsmul-pos p (ne_of_gt k)
+
+    pub nonneg_nsmul : {n : ℕ} → 𝟘 ≤ a → 𝟘 ≤ n • a
+    nonneg_nsmul {n} p = nsmul_nonneg p n
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : PartialOrder R⦄ {a b : R} where
+  pub pos-sub : ⦃h : IsStrictOrderedRing R⦄ → b < a → 𝟘 < a - b
+  pos-sub = sub-pos_of_lt
+
+  pub nonneg_sub : ⦃h : IsOrderedRing R⦄ → b ≤ a → 𝟘 ≤ a - b
+  nonneg_sub = sub_nonneg_of_le
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Field K⦄ ⦃o : LinearOrder K⦄ ⦃h : IsStrictOrderedRing K⦄
+    {a : K} where
+  pub nonneg_even_zpow : {n : ℕ} → n % 2 ≡ 0 → 𝟘 ≤ a ^ℤ ℕ↑ n
+  nonneg_even_zpow {n} e = rw (zpow-nat_cast a n) (Even.pow_nonneg (Nat.Even.iff.1 e) a)
+
+  pub pos-nat_ceil : ⦃f : FloorSemiring K⦄ → 𝟘 < a → 0 < ⌈ a ⌉₊
+  pos-nat_ceil = Nat.ceil-pos.1
+
+  pub nonneg_fract : ⦃f : FloorRing K⦄ → 𝟘 ≤ Int.fract a
+  nonneg_fract = Int.fract_nonneg a
+
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃m : AddCommMonoid M⦄ ⦃o : PartialOrder M⦄ {ι : Type κ}
+    ⦃cι : Coded ι⦄ {f : ι → M} {t : Finset ι} where
+  pub nonneg_monoid_sum : ⦃h : IsOrderedAddMonoid M⦄ → ((i : ι) → i ∈ t → 𝟘 ≤ f i) → 𝟘 ≤ ∑∈ t f
+  nonneg_monoid_sum = Finset.sum_nonneg
+
+  pub pos_monoid_sum : ⦃h : IsOrderedCancelAddMonoid M⦄
+      → ((i : ι) → i ∈ t → 𝟘 < f i)
+      → Finset.Nonempty t
+      → 𝟘 < ∑∈ t f
+  pos_monoid_sum = Finset.sum-pos
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
+    ⦃h : IsStrictOrderedRing K⦄ {a : K} where
+  pub div-lt-one_of_lt : {b : K} → 𝟘 < b → a < b → a / b < 𝟙
+  div-lt-one_of_lt p = (div-lt-one p).1
+
+  pub div-le-one_of_le : {b : K} → a ≤ b → 𝟘 ≤ b → a / b ≤ 𝟙
+  div-le-one_of_le = div-le-one_of_le₀
+
+  pub inv-lt-one_of_one-lt' : 𝟙 < a → a ⁻¹ < 𝟙
+  inv-lt-one_of_one-lt' = inv-lt-one_of_one-lt₀
+
+  pub inv-le-one_of_one-le' : 𝟙 ≤ a → a ⁻¹ ≤ 𝟙
+  inv-le-one_of_one-le' = inv-le-one_of_one-le₀
+
+pub pos-nat_sqrt : {n : ℕ} → 0 < n → 0 < Nat.sqrt n
+pos-nat_sqrt = Nat.sqrt-pos.1
+
+pub pos-fib : {n : ℕ} → 0 < n → 0 < Nat.fib n
+pos-fib = Nat.fib-pos.1
+
+pub pos-nat_abs : {a : ℤ} → a ≢ 𝟘 → 0 < Int.nat_abs a
+pos-nat_abs = Int.nat_abs-pos.1
+
+pub nonneg_int_abs : {a : ℤ} → 𝟘 ≤ ∣ a ∣
+nonneg_int_abs {a} = abs_nonneg a
+
+pub pos-num : {a : ℚ} → 𝟘 < a → 𝟘 < Rat.num a
+pos-num = Rat.num-pos.1
+
+pub nonneg_num : {a : ℚ} → 𝟘 ≤ a → 𝟘 ≤ Rat.num a
+nonneg_num = Rat.num_nonneg.1
+
+-- ---- At `t ≢ 𝟘` a law has to take the operations as the goal writes them.
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ {z : Zero R} where
+  pub ne-zero_of_pos : ⦃o : PartialOrder R⦄ {a : R} → 𝟘 ⦃i = z⦄ < a → a ≢ 𝟘 ⦃i = z⦄
+  ne-zero_of_pos = ne_of_gt
+
+  pub npow-ne-zero :
+      {i : Pow R ℕ} ⦃s : Semiring R⦄ ⦃d : NoZeroDivisors R⦄ ⦃e : Is z s.to_zero⦄
+      ⦃f : Is i NPow.to_pow⦄ {a : R} {n : ℕ}
+      → a ≢ 𝟘 ⦃i = z⦄
+      → a ^⟬ i ⟭ n ≢ 𝟘 ⦃i = z⦄
+  npow-ne-zero ⦃e⦄ ⦃f⦄ {a} {n} = rw (is_eq e, is_eq f) (pow-ne-zero n)
+
+  mod _ ⦃g : DivisionSemiring R⦄ ⦃e : Is z g.to_zero⦄ {a : R} where
+    pub field_inv-ne-zero :
+        {i : Inv R} ⦃f : Is i g.to_inv⦄ → a ≢ 𝟘 ⦃i = z⦄ → ◌⁻¹ ⦃i = i⦄ a ≢ 𝟘 ⦃i = z⦄
+    field_inv-ne-zero ⦃f⦄ = rw (is_eq e, is_eq f) inv-ne-zero
+
+    pub field_div-ne-zero : {i : Div R} ⦃f : Is i g.to_div⦄ {b : R}
+        → a ≢ 𝟘 ⦃i = z⦄
+        → b ≢ 𝟘 ⦃i = z⦄
+        → a /⟬ i ⟭ b ≢ 𝟘 ⦃i = z⦄
+    field_div-ne-zero ⦃f⦄ {b} = rw (is_eq e, is_eq f) div-ne-zero
+
+    pub field_zpow-ne-zero :
+        {i : Pow R ℤ} ⦃f : Is i ZPow.to_pow⦄ {n : ℤ} → a ≢ 𝟘 ⦃i = z⦄ → a ^⟬ i ⟭ n ≢ 𝟘 ⦃i = z⦄
+    field_zpow-ne-zero ⦃f⦄ {n} = rw (is_eq e, is_eq f) (zpow-ne-zero n)
+
+  mod _ ⦃g : AddCommGroup R⦄ ⦃e : Is z g.to_zero⦄ {a : R} where
+    pub group_neg-ne-zero :
+        {i : Neg R} ⦃f : Is i g.to_neg⦄ → a ≢ 𝟘 ⦃i = z⦄ → -◌ ⦃i = i⦄ a ≢ 𝟘 ⦃i = z⦄
+    group_neg-ne-zero ⦃f⦄ = rw (is_eq e, is_eq f) neg-ne-zero.1
+
+    pub group_sub-ne-zero : {i : Sub R} ⦃f : Is i g.to_sub⦄ {b : R} → a ≢ b → a -⟬ i ⟭ b ≢ 𝟘 ⦃i = z⦄
+    group_sub-ne-zero ⦃f⦄ {b} = rw (is_eq e, is_eq f) sub-ne-zero.1
+
+  pub cast-ne-zero :
+      {j : NatCast R} ⦃s : Semiring R⦄ ⦃c : CharZero R⦄ ⦃e : Is z s.to_zero⦄
+      ⦃f : Is j s.to_nat_cast⦄ {n : ℕ}
+      → 0 < n
+      → ℕ↑ ⦃ncR = j⦄ n ≢ 𝟘 ⦃i = z⦄
+  cast-ne-zero ⦃e⦄ ⦃f⦄ h = rw (is_eq e, is_eq f) (Nat.cast-ne-zero.1 (ne_of_gt h))
+
+  mod _ {p : Ω} ⦃d : Decidable p⦄ {a b : R} where
+    pub pos-ite :
+        {i : Lt R} → 𝟘 ⦃i = z⦄ <⟬ i ⟭ a → 𝟘 ⦃i = z⦄ <⟬ i ⟭ b → 𝟘 ⦃i = z⦄ <⟬ i ⟭ (if p then a else b)
+    pos-ite h k = by_em (El p) (λ x. rw (ite-eq_left x) h) λ n. rw (ite-eq_right n) k
+
+    pub nonneg_ite :
+        {i : Le R} → 𝟘 ⦃i = z⦄ ≤⟬ i ⟭ a → 𝟘 ⦃i = z⦄ ≤⟬ i ⟭ b → 𝟘 ⦃i = z⦄ ≤⟬ i ⟭ (if p then a else b)
+    nonneg_ite h k = by_em (El p) (λ x. rw (ite-eq_left x) h) λ n. rw (ite-eq_right n) k
+
+pub ruleset sign_rules = (nonneg_one, pos-literal, lt_of_ltb, le_of_leb, nonneg_monoid_sum,
+    pos_monoid_sum, nonneg_prod, pos-prod, pos_even, pos-mul_self, pos-int_cast, nonneg_int_cast,
+    pos-ceil, nonneg_ceil, nonneg_floor, pos-rat_cast, nonneg_rat_cast, nonneg_zpow, pos-card,
+    Nat.factorial-pos, lt-max_of_lt_left, lt-max_of_lt_right, le-max_of_le_left, le-max_of_le_right,
+    le_refl, Finset.Nonempty.range-add-one, Finset.univ-Nonempty, mul-ne-zero, pow-ne-zero,
+    inv-ne-zero, div-ne-zero, pos-sub, nonneg_sub, npow-ne-zero, group_sub-ne-zero, cast-ne-zero,
+    nat_ne-zero, int_ne-zero, rat_ne-zero, ne-zero_of_pos, nonneg_of_cast-le, pos_of_cast-lt,
+    pos_of_one-le, pos_of_one-lt, pos_of_cast-le, Nat.pos_of_ne-zero)
+
+-- Kept out of `common_signs`, and so out of the `side_rules` of `Analysis`, where `continuity` and
+-- `differentiability` look for their side conditions.
+pub ruleset more_sign_rules = (pos-nsmul, nonneg_nsmul, smul-pos, smul_nonneg, nonneg_even_zpow,
+    pos-nat_ceil, nonneg_fract, pos-ite, nonneg_ite, pos_part_nonneg, neg_part_nonneg, pos_part-pos,
+    pos-nat_sqrt, pos-fib, pos-nat_abs, nonneg_int_abs, pos-num, nonneg_num,
+    Nat.gcd-pos_of_pos_left, Nat.gcd-pos_of_pos_right, Nat.lcm-pos, Nat.asc_factorial-pos,
+    Nat.choose-pos, Nat.div-pos, Nat.sub-pos_of_lt, Fintype.card-pos, Int.ediv_nonneg,
+    Int.emod_nonneg, Int.gcd-pos_of_ne-zero_left, Int.gcd-pos_of_ne-zero_right, Rat.den-pos,
+    PNat.pos, NnRat.cast_nonneg, Set.indicator_apply_nonneg, zero-le, field_inv-ne-zero,
+    field_div-ne-zero, field_zpow-ne-zero, group_neg-ne-zero, rational_nonzero_rules,
+    one-lt-literal, one-le-add, one-le-add', one-lt-add, one-lt-add', div-lt-one_of_lt,
+    div-le-one_of_le, inv-lt-one_of_one-lt', inv-le-one_of_one-le', Nat.Prime.pos)

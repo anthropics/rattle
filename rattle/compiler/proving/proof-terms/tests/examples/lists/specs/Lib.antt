@@ -1,17 +1,22 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use suc, ℕ
-from Rattle.lists.types use Cons, Last, List
+//! A loop that returns a `&mut` into a recursive type.
 
-abbrev pub last : List → ℕ
-last (Last item) = item
-last (Cons _ rest) = last rest
+pub enum List {
+    Last(u8),
+    Cons(u8, Box<List>),
+}
 
-abbrev pub set_last : List → ℕ → List
-set_last (Last _) new = Last new
-set_last (Cons item rest) new = Cons item (set_last rest new)
-
-abbrev pub count : List → ℕ
-count (Last _) = 1
-count (Cons _ rest) = suc (count rest)
+#[total]
+pub fn last_mut(mut list: &mut List) -> &mut u8
+    ensures found { result.old ≡ specs.last list.old }
+    ensures updates { list.new ≡ specs.set_last list.old result.new }
+{
+    loop {
+        match list {
+            List::Last(item) => return item,
+            List::Cons(_, rest) => list = rest,
+        }
+    }
+}

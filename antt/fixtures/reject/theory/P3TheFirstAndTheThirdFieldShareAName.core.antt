@@ -1,10 +1,10 @@
--- expect: reject [InvalidRecordType] claim
--- theory: P3.f
--- twin: accept/theory/P3ThreeFieldsOfThreeNames.core.antt; broken: the third field is named x, as the first is, with y between them
+-- expect: reject [TypeMismatch] claim
+-- theory: P4.f, P4.q, J8.b
+-- twin: accept/theory/P4CongruenceAtAnExtensionType.core.antt; broken: on the right the family is another loop Q, which agrees with P on the face
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P3: PAIRWISE distinct, not only from the field before. All three are
--- at one type, so nothing else is at fault.
+-- docs/kernel/theory.md, row P4: the family is part of the type, also off the faces.
 
-claim : (A : Type 0) → Type 0
-claim = λ A. {x : A; y : A; x : A}
+claim : (X : Type 0) (P Q : Path (Type 0) X X) (x : X) →
+  Ext (i. P @ i) [i = 0 ↦ x] → Ext (i. (the (Path (Type 0) X X) Q) @ i) [0 = i ↦ the X x]
+claim = λ X P Q x e. e

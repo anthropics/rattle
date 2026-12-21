@@ -1,172 +1,142 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Keeping the cells of found items in step with the items.
+-- What a lookup finds once an item has been inserted.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.types.specs.Internal.Found use Agrees, AgreesAt, cell_index
-from Rattle.types.specs.Layout.Layers use LayeredIndex, positions
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from Rattle.types.specs.Items use Inserts
+from Rattle.types.specs.Layout.Layers use LayeredIndex
 from Rattle.types.specs.Layout.Lookup use Items, at_position, item_at, position_of, with_id
-from Rattle.types.specs.Lemmas.Closure.Changes use option_cases
-from Rattle.types.specs.Lemmas.Closure.Inserting use at_added, at_written
-from Rattle.types.specs.Lemmas.Closure.Shared use unsharded
-from Rattle.types.specs.Lemmas.Numbers use same_or_not
+from Rattle.types.specs.Lemmas.Closure.Changes use option_cases, same_but_last, same_but_set
 from Rattle.types.specs.Types.ItemHeader use Header
-from RattleLemmas.Options use IfSome, IsSome, and_then
+from RattleLemmas.Options use IsSome, and_then
 from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
-from RattleLemmas.Quantifiers use All
-from RattleLists.Elements use at_other, at_set
-from native.List use get_elem?, get_elem?-eq-none, length, length-set, set, take
-from std.Bool use Bool, false
-from std.List use List, [], ◌∷◌
+from native.List use get_elem?, length, set
+from std.Bool use Bool
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use Option, none as None, some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub none_agree : (cells : List Items) (items : Items) → cells ≡ [] → Agrees cells items
-unfolding Agrees
-none_agree cells items none id = rw none tt
+get_set : (all : List Header) (index : ℕ) (item : Header)
+    → index < length all
+    → get_elem? (set all index item) index ≡ Some item
+get_set [] index item inside = absurd omega
+get_set (_ ∷ rest) zero item inside = refl
+get_set (_ ∷ rest) (suc index) item inside = get_set rest index item omega
 
-pub all_agree :
-    (cells : List Items) (items : Items) → All (λ it. it ≡ items) cells → Agrees cells items
-unfolding Agrees
-all_agree cells items all id = elim (get_elem?_cases cells (cell_index id (length cells))).1 [
-  | inl (it, within, found, is) ↦
-      let same : it ≡ items = sym is ∙ all _ it within in rw (found, same) refl
-  | inr past ↦ rw past.1 tt
-]
+get_last :
+    (all : List Header) (last : Header) → get_elem? (all ++ [ last ]) (length all) ≡ Some last
+get_last [] last = refl
+get_last (_ ∷ rest) last = get_last rest last
 
-pub renewed : (cells : List Items) (items : Items) (id other : ℕ)
-    → cell_index id (length cells) < length cells
-    → (other ≡ id) ⊎ AgreesAt cells items other
-    → AgreesAt (set cells (cell_index id (length cells)) items) items other
-renewed cells items id other within was =
-    let index = cell_index id (length cells) in
-    rw (length-set cells index items) (elim (same_or_not (cell_index other (length cells)) index) [
-      | inl here ↦ rw (here, at_set cells index items within) refl
-      | inr apart ↦ elim was [
-        | inl same ↦ absurd (apart (rw same refl))
-        | inr agrees ↦ rw (at_other cells index _ items apart) agrees
-      ]
-    ])
+pub at_added : (items : Items) (index : ℕ)
+    → at_position items (length items.shared + index) ≡ get_elem? items.added index
+at_added items index =
+    let position = length items.shared + index in
+    let past : get_elem? items.shared position ≡ None =
+      grind (get_elem?_cases items.shared position) in
+    let back : position - length items.shared ≡ index = omega in rw (past, back)
 
-pub has_no_cell : (cells : List Items) (items : Items) (id other : ℕ)
-    → length cells ≤ cell_index id (length cells)
-    → (other ≡ id) ⊎ AgreesAt cells items other
-    → AgreesAt cells items other
-has_no_cell cells items id other past (inl same) = rw (same, get_elem?-eq-none cells past) tt
-has_no_cell cells items id other past (inr agrees) = agrees
-
-pub carries : (cells : List Items) (old : Items)
-    → Agrees cells old
-    → (new : Items) (id : ℕ) → position_of new id ≡ position_of old id
-    → item_at new id ≡ item_at old id
-    → AgreesAt cells new id
-unfolding Agrees
-carries cells old agrees new id placed same = rw (same, placed) (agrees id)
-
-pub at_each :
-    (cells : List Items) (items : Items) → ((id : ℕ) → AgreesAt cells items id) → Agrees cells items
-unfolding Agrees
-at_each cells items each = each
-
-same_lists : (old new : Items) (id : ℕ)
-    → ((position : ℕ) → at_position new position ≡ at_position old position)
-    → position_of new id ≡ position_of old id
-    → item_at new id ≡ item_at old id
-unfolding item_at
-same_lists old new id lists same = elim (option_cases (position_of old id)) [
-  | inl none ↦ rw (same, none)
-  | inr some ↦ rw (same, some.1, lists some.0)
-]
-
-not_there : (id own : ℕ) (it : Option Header)
-    → IfSome it (λ item. item.path.id ≡ own)
-    → id ≢ own
-    → and_then (with_id id) it ≡ None
-not_there id own None _ _ = refl
-not_there id own (Some item) is other = grind
-
--- Only the ids of the item that left the index and of the one that came can stand for something else.
-keeps_others : (old : Items) (index : ℕ) (added : List Header) (left came : ℕ)
+pub at_written : (old : Items) (index : ℕ) (added : List Header) (checked : Bool)
     → ((k : ℕ) → (k ≡ index) ⊎ (get_elem? added k ≡ get_elem? old.added k))
-    → IfSome (get_elem? old.added index) (λ it. it.path.id ≡ left)
-    → IfSome (get_elem? added index) (λ it. it.path.id ≡ came)
-    → (id : ℕ) → id ≢ left
-    → id ≢ came
-    → item_at (record old { added = added; is_checked = false }) id ≡ item_at old id
-unfolding item_at
-keeps_others old index added left came others was is id stayed absent =
-    let new : Items = record old { added = added; is_checked = false } in
-    elim (option_cases (position_of old id)) [
-      | inl none ↦ rw none
-      | inr some ↦
-          let each : and_then (with_id id) (at_position new some.0)
-              ≡ and_then (with_id id) (at_position old some.0) =
-            elim (at_written old index added false others some.0) [
-              | inl here ↦
-                  rw (here, at_added new index, at_added old index)
-                    (not_there id came _ is absent ∙ sym (not_there id left _ was stayed))
-              | inr kept ↦ rw kept
-            ] in
-          rw some.1 each
-    ]
-
-pub is_listed : (items : Items) (id position : ℕ) (item : Header)
-    → position_of items id ≡ Some position
-    → item_at items id ≡ Some item
-    → IsSome (at_position items position) × (position < length items.shared + length items.added)
-unfolding item_at
-is_listed items id position item placed found =
-    let there : and_then (with_id id) (at_position items position) ≡ Some item =
-      rw placed at found in
-    grind (get_elem?_cases items.shared position,
-      get_elem?_cases items.added (position - length items.shared))
-
-pub same_but_dropped : (all : List Header) (index : ℕ)
-    → length all ≡ index + 1
-    → (k : ℕ) → (k ≡ index) ⊎ (get_elem? (take index all) k ≡ get_elem? all k)
-same_but_dropped [] index count k = absurd omega
-same_but_dropped [ _ ] zero count zero = inl refl
-same_but_dropped [ _ ] zero count (suc k) = inr refl
-same_but_dropped (_ ∷ _ ∷ _) zero count k = absurd omega
-same_but_dropped (_ ∷ rest) (suc index) count zero = inr refl
-same_but_dropped (_ ∷ rest) (suc index) count (suc k) = elim (same_but_dropped rest index omega k) [
-  | inl here ↦ inl omega
-  | inr same ↦ inr same
+    → (position : ℕ)
+    → (position ≡ length old.shared + index)
+      ⊎ (at_position (record old { added = added; is_checked = checked }) position
+          ≡ at_position old position)
+at_written old index added _ others position = elim (get_elem?_cases old.shared position).1 [
+  | inl shared ↦ inr (rw shared.2)
+  | inr past ↦ elim (others (position - length old.shared)) [
+    | inl here ↦ inl (omega (here, past.0))
+    | inr same ↦ inr (rw (past.1, same))
+  ]
 ]
 
-pub reindexed : (cells : List Items) (old : Items)
-    → Agrees cells old
-    → old.other_shards ≡ []
-    → (index : LayeredIndex) (id : ℕ) → positions index id ≡ positions old.last_shard id
-    → AgreesAt cells (record old { last_shard = index }) id
-reindexed cells old agrees single index id same =
-    let new : Items = record old { last_shard = index } in
-    let placed : position_of new id ≡ position_of old id =
-      rw (single, unsharded index id, unsharded old.last_shard id) same in
-    carries cells old agrees new id placed (same_lists old new id (λ _. refl) placed)
+with_id-own : (item : Header) → with_id item.path.id item ≡ Some item
+with_id-own item = grind
 
-mod _ (cells : List Items) (old : Items) (agrees : Agrees cells old) (index : ℕ)
-    (added : List Header)
-    (others : (k : ℕ) → (k ≡ index) ⊎ (get_elem? added k ≡ get_elem? old.added k)) where
-  pub after_swapping : (left came : ℕ)
-      → IfSome (get_elem? old.added index) (λ it. it.path.id ≡ left)
-      → IfSome (get_elem? added index) (λ it. it.path.id ≡ came)
-      → (id : ℕ) → id ≢ left
-      → (id ≡ came) ⊎ AgreesAt cells (record old { added = added; is_checked = false }) id
-  after_swapping left came was is id stayed = elim (same_or_not id came) [
-    | inl same ↦ inl same
-    | inr absent ↦ inr (
-        carries cells old agrees _ id refl
-          (keeps_others old index added left came others was is id stayed absent))
-  ]
+with_id-other : (id : ℕ) (item : Header) → id ≢ item.path.id → with_id id item ≡ None
+with_id-other id item other = grind
 
-  pub after_writing_one : (own : ℕ)
-      → IfSome (get_elem? old.added index) (λ it. it.path.id ≡ own)
-      → IfSome (get_elem? added index) (λ it. it.path.id ≡ own)
-      → (id : ℕ) → (id ≡ own) ⊎ AgreesAt cells (record old { added = added; is_checked = false }) id
-  after_writing_one own was is id = elim (same_or_not id own) [
-    | inl same ↦ inl same
-    | inr other ↦ after_swapping own own was is id other
-  ]
+-- One position changes, and no other id's item was there.
+inserts_at : (old new : Items) (item : Header) (position : ℕ)
+    → position_of new item.path.id ≡ Some position
+    → ((id : ℕ) → id ≢ item.path.id → position_of new id ≡ position_of old id)
+    → at_position new position ≡ Some item
+    → ((other : ℕ) → (other ≡ position) ⊎ (at_position new other ≡ at_position old other))
+    → ((id : ℕ) → id ≢ item.path.id → and_then (with_id id) (at_position old position) ≡ None)
+    → Inserts old new item
+unfolding item_at
+inserts_at old new item position here same there rest vacant =
+    let found : and_then (at_position new) (position_of new item.path.id) ≡ Some item =
+      rw here there in
+    (rw found (with_id-own item),
+      λ id other. elim (option_cases (position_of old id)) [
+        | inl none ↦ rw (same id other, none)
+        | inr some ↦
+            let each : and_then (with_id id) (at_position new some.0)
+                ≡ and_then (with_id id) (at_position old some.0) =
+              elim (rest some.0) [
+                | inl is ↦ rw (is, there, vacant id other) (with_id-other id item other)
+                | inr kept ↦ rw kept
+              ] in
+            rw (same id other, some.1) each
+      ])
+
+only_its_id : (own id : ℕ) (was : Option Header)
+    → IsSome (and_then (with_id own) was)
+    → id ≢ own
+    → and_then (with_id id) was ≡ None
+only_its_id own id None found other = refl
+only_its_id own id (Some was) found other = grind
+
+pub inserts_over : (old : Items) (index : ℕ) (item : Header) (checked : Bool)
+    → index < length old.added
+    → position_of old item.path.id ≡ Some (length old.shared + index)
+    → IsSome (item_at old item.path.id)
+    → Inserts old (record old { added = set old.added index item; is_checked = checked }) item
+unfolding item_at
+inserts_over old index item checked inside here found =
+    let new : Items = record old { added = set old.added index item; is_checked = checked } in
+    let position = length old.shared + index in
+    inserts_at old new item position here (λ _ _. refl)
+      (at_added new index ∙ get_set old.added index item inside)
+      (at_written old index new.added checked (same_but_set old.added index item))
+      λ id. only_its_id item.path.id id (at_position old position) (rw here at found)
+
+pub inserts_last :
+    (old : Items) (item : Header) (last : LayeredIndex) (others : List LayeredIndex)
+    (checked : Bool)
+    → let new : Items = record old {
+      added = old.added ++ [ item ];
+      last_shard = last;
+      other_shards = others;
+      is_checked = checked;
+    } in
+      position_of new item.path.id ≡ Some (length old.shared + length old.added)
+      → ((id : ℕ) → id ≢ item.path.id → position_of new id ≡ position_of old id)
+      → Inserts old new item
+inserts_last old item last others checked here same =
+    let new : Items = record old {
+      added = old.added ++ [ item ];
+      last_shard = last;
+      other_shards = others;
+      is_checked = checked;
+    } in
+    let index = length old.added in
+    let past : get_elem? old.added index ≡ None = grind (get_elem?_cases old.added index) in
+    inserts_at old new item (length old.shared + index) here same
+      (at_added new index ∙ get_last old.added item)
+      (at_written old index new.added checked (same_but_last old.added item))
+      λ _ _. rw (at_added old index ∙ past)
+
+pub lookups_ignore_langs : (items : Items) (langs : List (Option ℕ)) (checked : Bool) (id : ℕ)
+    → item_at (record items { by_lang = langs; is_checked = checked }) id ≡ item_at items id
+unfolding item_at
+lookups_ignore_langs items langs checked id = refl
+
+pub still_inserts : (old new : Items) (item : Header) (checked : Bool)
+    → Inserts old new item
+    → Inserts old (record new { is_checked = checked }) item
+unfolding item_at
+still_inserts old new item checked inserts = inserts

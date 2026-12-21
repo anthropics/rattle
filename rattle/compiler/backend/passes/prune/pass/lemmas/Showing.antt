@@ -1,356 +1,280 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From the test of each item to the whole program, where statics count too.
+-- What each step of the walk keeps.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ
 from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Internal.Index use Every
-from Rattle.codegen.specs.Lemmas.Lists use from_mapped
-from Rattle.codegen.specs.Program use as_impl, as_thread_local, as_type, code_of, program_of
 from Rattle.codegen.types use unit-Named as Named
-from Rattle.layout.specs.Internal.Memos use FixedItems, Includes
-from Rattle.layout.specs.Sources use Declares
-from Rattle.mir.specs.Items use function_of, static_of, written_function_of
-from Rattle.mir.specs.Parts use fields_before, parts_before
 from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.specs.Types.Items.ItemFunction use Function
 from Rattle.mir.types use item-Declaration as Kinds
-from Rattle.pruned.specs.Pruned use AreDistinct
-from Rattle.pruned.specs.Vacated use Vacates, whole
-from Rattle.pruning.specs.Lemmas.Entries use
-    all_functions, all_impls, all_thread_locals, all_types, as_function, declared, is_found,
-    was_picked
-from Rattle.pruning.specs.Lemmas.Selecting use as_entered
-from Rattle.pruning.specs.Lemmas.Writing use all_statics, two_hidden, vacates
-from Rattle.pruning.specs.Names use in_declaration
-from Rattle.pruning.specs.Selected use All
-from Rattle.pruning.specs.Shown use
-    AreDeclared, DeclarationShows, Measures, UnitShows, WritesAll, declarations_in, held_in,
-    statics_in, statics_of
+from Rattle.pruned.specs.Pruned use AreDistinct, goes, pruned_crate
+from Rattle.pruning.specs.Lemmas.Adding use adds_nothing
+from Rattle.pruning.specs.Lemmas.Entries use in_ids, one_entry, same_ids
+from Rattle.pruning.specs.Lemmas.Roots use names_are_reached, of_reached, roots_are_reached
+from Rattle.pruning.specs.Names use Adds
+from Rattle.pruning.specs.Roots use IsReachedFrom, PrunesFrom
 from Rattle.pruning.specs.Walk use
-    Entry, a_declaration, a_function, all_entries, declaration_entries, entries_in,
-    function_entries, ids_of
-from RattleGuarantees.Crates use with_id
-from RattleInstances.Program use no_instances
+    Entry, GoesOn, Indexes, IsUnderWay, all_entries, all_roots, declaration_entries, entries_in,
+    entry_of, function_entries, in_entry, is_gone
+from Rattle.pruning.types use walk-Item as Item
+from Rattle.std.specs.Collections.Hashed use Map
+from Rattle.std_lemmas.specs.Maps use get
 from RattleLanguage.Limits use CompilationConfig
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Constant, Constants
-from RattleLanguage.Target use max_type_size, x86_64
-from RattleLanguage.Types use Declarations
-from RattleLinuxInputs.Inputs use input_bounds_id, input_bytes_id, input_pointers_id
+from RattleLanguage.Options use any, without
 from RattleMirOptimizer.Proofs.Lists use gathered_from, gathers, in_either, in_left, in_right
-from RattlePruning.Names use
-    in_function, in_impl, in_static, in_term, in_thread_local, in_type_definition
-from RattlePruning.Proofs.Fields use field_is_named
-from RattlePruning.Selections use by_body
-from RattlePruning.Vacated use Shows, all_pointed_to, may_select, pointed_to
 from RattleTables.Table use IsIn, gather
-from native.List use get_elem?, get_elem?-eq-get_or, get_or, length
-from std.Bool use Bool, false, true
-from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, false≢true, not, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none as None, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mutual
-  pub flat_pointed : (it : Constant) (later : Constants)
-      → all_pointed_to (parts_before it later) ≡ pointed_to it ++ all_pointed_to later
-  flat_pointed (Mir.aggregate_constant _ _ fields) later = flat_fields fields later
-  flat_pointed (Mir.repeat_constant _ _ element) later = flat_pointed element later
-  flat_pointed _ _ = refl
+either_way : {P : Type 0} (test : Bool) → (test ≡ true → P) → (test ≡ false → P) → P
+either_way true on_true _ = on_true refl
+either_way false _ on_false = on_false refl
 
-  flat_fields : (fields later : Constants)
-      → all_pointed_to (fields_before fields later) ≡ all_pointed_to fields ++ all_pointed_to later
-  flat_fields Mir.no_constants _ = refl
-  flat_fields (Mir.next_constant first rest) later =
-      rw (append_assoc, ← flat_fields rest later) (flat_pointed first (fields_before rest later))
+any_found : (id : ℕ) (list : List ℕ) → any (eqb id) list ≡ true → IsIn id list
+any_found _ [] never = absurd (false≢true never)
+any_found id (first ∷ rest) found =
+    let later = any_found id rest in
+    either_way (eqb id first) (λ same. inl (grind_qf only same))
+      λ other. inr (later (grind_qf only (found, other)))
 
-is_at : {A : Type 0} (list : List A) (index : ℕ) (it : A)
-    → get_elem? list index ≡ some it
-    → IsIn it list
-is_at [] _ it never = absurd (none-ne-some it never)
-is_at (first ∷ _) zero it found = inl (sym (some-injective first it found))
-is_at (_ ∷ rest) (suc index) it found = inr (is_at rest index it found)
+finds_any : (id : ℕ) (list : List ℕ) → IsIn id list → any (eqb id) list ≡ true
+finds_any _ [] never = absurd never
+finds_any _ (_ ∷ _) (inl same) = grind_qf only same
+finds_any id (_ ∷ rest) (inr later) = let it = finds_any id rest later in grind_qf only it
 
-in_map :
-    {A B : Type 0} (f : A → B) (list : List A) (it : A) → IsIn it list → IsIn (f it) (map f list)
+same_without : {A : Type 0} (f g : A → Bool) (list : List A)
+    → ((a : A) → IsIn a list → f a ≡ g a)
+    → without f list ≡ without g list
+same_without _ _ [] _ = refl
+same_without f g (first ∷ rest) same =
+    let later = same_without f g rest λ a it. same a (inr it) in
+    λ i. cond (same first (inl refl) i) (later i) (first ∷ later i)
+
+in_map : {A B : Type 0} (f : A → B) (list : List A) (a : A) → IsIn a list → IsIn (f a) (map f list)
 in_map _ [] _ never = absurd never
 in_map f (_ ∷ _) _ (inl same) = inl (ap f same)
-in_map f (_ ∷ rest) it (inr later) = inr (in_map f rest it later)
+in_map f (_ ∷ rest) a (inr later) = inr (in_map f rest a later)
 
-from_static : (items : List (Named Declaration)) (it : Mir.Static)
-    → IsIn it (statics_of items)
-    → (named : Named Declaration) × (own : _) × IsIn named items
-      × (named.item ≡ Kinds.Static own)
-      × (it ≡ static_of own)
-from_static [] _ never = absurd never
-from_static (record { id = _; name = _; item = Kinds.Static own } ∷ _) _ (inl same) =
-    (_, own, inl refl, refl, same)
-from_static (record { id = _; name = _; item = Kinds.Static _ } ∷ rest) it (inr later) =
-    let (named, own, listed, is, same) = from_static rest it later in
-    (named, own, inr listed, is, same)
-from_static (_ ∷ rest) it later =
-    let (named, own, listed, is, same) = from_static rest it later in
-    (named, own, inr listed, is, same)
-
-pub are_declared : (limits : CompilationConfig) (crates : List Crate)
-    → AreDistinct (ids_of (all_entries crates))
-    → AreDeclared (program_of limits (map code_of crates)).declarations (declarations_in crates)
-are_declared limits crates distinct = record {
-  each = λ it listed.
-      let (unit, there, own) = gathered_from (λ (c : Crate). c.declarations) it crates listed in
-      by_kind it.id it.item (
-        gathers entries_in _ crates unit there (
-          in_right _ (function_entries unit.functions) _
-            (in_map (λ (n : Named Declaration). (n.id, a_declaration n.item)) _ it own)));
-}
+same_pruning : (f g : ℕ → Bool) (crates : List Crate)
+    → ((entry : ℕ × Entry) → IsIn entry (all_entries crates) → f entry.0 ≡ g entry.0)
+    → map (pruned_crate f) crates ≡ map (pruned_crate g) crates
+same_pruning _ _ [] _ = refl
+same_pruning f g (first ∷ rest) same =
+    let functions = function_entries first.functions in
+    let declarations = declaration_entries first.declarations in
+    let own = λ (entry : ℕ × Entry) (it : IsIn entry (entries_in first)).
+      same entry (in_left entry (entries_in first) (all_entries rest) it) in
+    let a =
+      same_without (λ (item : Named Function). not (f item.id)) (λ item. not (g item.id))
+        first.functions
+        λ item it.
+          ap not (own _ (in_left _ functions declarations (in_map _ first.functions item it))) in
+    let b = same_without (goes f) (goes g) first.declarations λ item it.
+      goes_too item
+        (own _ (in_right _ functions declarations (in_map _ first.declarations item it))) in
+    let later =
+      same_pruning f g rest
+        λ entry it. same entry (in_right entry (entries_in first) (all_entries rest) it) in
+    λ i. record { functions = a i; declarations = b i } ∷ later i
   where
-    by_kind : (id : ℕ) (item : Declaration)
-        → IsIn (id, a_declaration item) (all_entries crates)
-        → Declares (program_of limits (map code_of crates)).declarations id item
-    by_kind id (Kinds.«Type» it) listed =
-        sym (ap (λ list. with_id list id) (all_types crates))
-        ∙ is_found (declared as_type) _ id (a_declaration (Kinds.«Type» it)) _ distinct listed refl
-    by_kind id (Kinds.Impl it) listed =
-        sym (ap (λ list. with_id list id) (all_impls crates))
-        ∙ is_found (declared as_impl) _ id (a_declaration (Kinds.Impl it)) _ distinct listed refl
-    by_kind _ _ _ = tt
+    goes_too : (item : Named Declaration) → f item.id ≡ g item.id → goes f item ≡ goes g item
+    goes_too record { id = _; name = _; item = Kinds.Static _ } _ = refl
+    goes_too _ p = ap not p
 
-mod _ {used : ℕ → Bool} where
-  abbrev Follows : Entry → Type 0
-  Follows (a_function it) =
-      All used (in_function (function_of it))
-      × All (may_select used) (by_body (function_of it).body)
-  Follows (a_declaration (Kinds.Static _)) = Unit
-  Follows (a_declaration it) = All used (in_declaration it ++ statics_in it)
+mod _ (crates : List Crate) (main : ℕ) (others : List ℕ) where
+  pub same_names : {waiting : Map ℕ Item} {old new : List ℕ}
+      → Adds [] old new
+      → IsUnderWay crates main others waiting old
+      → IsUnderWay crates main others waiting new
+  same_names {waiting} {old} {new} adds it =
+      let still : (id : ℕ)
+          → IsIn id old ⊎ (is_gone waiting id ≡ true)
+          → IsIn id new ⊎ (is_gone waiting id ≡ true) =
+        λ id. elim [ inl named ↦ inl (adds.now_has id named) | inr gone ↦ inr gone ] in
+      record {
+        distinct = it.distinct;
+        are_listed = it.are_listed;
+        names_are_reached = λ limits id listed. elim (adds.only_has id listed) [
+          | inl never ↦ absurd never
+          | inr named ↦ it.names_are_reached limits id named
+        ];
+        gone_are_reached = it.gone_are_reached;
+        roots_come_up = λ id listed. still id (it.roots_come_up id listed);
+        names_come_up =
+            λ entry id listed gone named. still id (it.names_come_up entry id listed gone named);
+      }
 
-  declaration_follows : (it : Named Declaration)
-      → DeclarationShows used it
-      → used it.id ≡ true
-      → Follows (a_declaration it.item)
-  declaration_follows (record { id = _; name = _; item = Kinds.Static _ }) _ _ = tt
-  declaration_follows _ shows is = shows.names is
+  pub starts : (waiting : Map ℕ Item) (names : List ℕ)
+      → Indexes waiting (all_entries crates)
+      → Adds [] (all_roots crates main others) names
+      → IsUnderWay crates main others waiting names
+  starts waiting names index adds = record {
+    distinct = index.distinct;
+    are_listed = index.are_listed;
+    names_are_reached = λ limits id listed. elim (adds.only_has id listed) [
+      | inl never ↦ absurd never
+      | inr root ↦ roots_are_reached limits crates main others id root
+    ];
+    gone_are_reached =
+        λ _ id listed gone. absurd (false≢true (sym (index.has_each id listed) ∙ gone));
+    roots_come_up = λ id root. inl (adds.now_has id root);
+    names_come_up = λ entry _ listed gone _.
+        absurd (false≢true (sym (index.has_each entry.0 (in_ids _ entry listed)) ∙ gone));
+  }
 
-  own_entry : (it : Crate) (id : ℕ) (entry : Entry)
-      → UnitShows used it
-      → IsIn (id, entry) (entries_in it)
-      → used id ≡ true
-      → Follows entry
-  own_entry it id entry shows listed is_used =
-      elim (in_either (id, entry) (function_entries it.functions)
-        (declaration_entries it.declarations) listed) [
-          | inl found ↦
-              let (named, there, same) =
-                from_mapped (λ (own : Named Function). (own.id, a_function own.item)) it.functions
-                  found in
-              let own = shows.functions.each named there in
-              let is = sym (λ i. used (same i).0) ∙ is_used in
-              subst⁻¹ Follows (λ i. (same i).1) (own.names is,
-                  as_entered named.item.entry (written_function_of named.item) (own.statics is))
-          | inr found ↦
-              let (named, there, same) =
-                from_mapped (λ (own : Named Declaration). (own.id, a_declaration own.item))
-                  it.declarations found in
-              subst⁻¹ Follows (λ i. (same i).1)
-                (declaration_follows named (shows.declarations.each named there)
-                  (sym (λ i. used (same i).0) ∙ is_used))
-        ]
+  mod _ (old new : Map ℕ Item) (rest : List ℕ) (taken : ℕ)
+      (before : IsUnderWay crates main others old (rest ++ [ taken ]))
+      (removes : (id : ℕ) → get eqb new id ≡ cond (eqb taken id) None (get eqb old id)) where
+    stays_gone : (id : ℕ) → is_gone old id ≡ true → is_gone new id ≡ true
+    stays_gone id gone = let it = removes id in grind_qf only (it, gone)
 
-  of_function : (entry : Entry) (it : Mir.Function)
-      → as_function entry ≡ some it
-      → Follows entry
-      → All used (in_function it) × All (may_select used) (by_body it.body)
-  of_function (a_function _) it same =
-      subst
-        (λ (f : Mir.Function). All used (in_function f) × All (may_select used) (by_body f.body))
-        (some-injective _ it same)
-  of_function (a_declaration _) it never = absurd (none-ne-some it never)
+    is_taken : (id : ℕ) → is_gone new id ≡ true → is_gone old id ≡ false → taken ≡ id
+    is_taken id gone waited = let it = removes id in grind_qf only (it, gone, waited)
 
-  of_type : (entry : Entry) (it : Mir.TypeDefinition)
-      → declared as_type entry ≡ some it
-      → Follows entry
-      → All used (in_type_definition it ++ [])
-  of_type (a_declaration (Kinds.«Type» _)) it same =
-      subst (λ own. All used (in_type_definition own ++ [])) (some-injective _ it same)
-  of_type _ it never = absurd (none-ne-some it never)
+    taken_is_reached : (limits : CompilationConfig) → IsReachedFrom limits crates main others taken
+    taken_is_reached limits =
+        before.names_are_reached limits taken (in_right taken rest [ taken ] (inl refl))
 
-  of_impl : (entry : Entry) (it : Mir.Impl)
-      → declared as_impl entry ≡ some it
-      → Follows entry
-      → All used (in_impl it ++ gather held_in it.constants)
-  of_impl (a_declaration (Kinds.Impl _)) it same =
-      subst (λ (own : Mir.Impl). All used (in_impl own ++ gather held_in own.constants))
-        (some-injective _ it same)
-  of_impl _ it never = absurd (none-ne-some it never)
+    mod _ (extra more : List ℕ) (adds : Adds rest extra more) where
+      still_up : (id : ℕ)
+          → IsIn id (rest ++ [ taken ]) ⊎ (is_gone old id ≡ true)
+          → IsIn id more ⊎ (is_gone new id ≡ true)
+      still_up id (inr gone) = inr (stays_gone id gone)
+      still_up id (inl listed) = elim (in_either id rest [ taken ] listed) [
+        | inl earlier ↦ inl (adds.still_has id earlier)
+        | inr (inl same) ↦ let it = removes id in inr (grind_qf only (it, same))
+        | inr (inr never) ↦ absurd never
+      ]
 
-  of_thread_local : (entry : Entry) (it : Mir.ThreadLocal)
-      → declared as_thread_local entry ≡ some it
-      → Follows entry
-      → All used (in_thread_local it ++ [])
-  of_thread_local (a_declaration (Kinds.ThreadLocal _)) it same =
-      subst (λ own. All used (in_thread_local own ++ [])) (some-injective _ it same)
-  of_thread_local _ it never = absurd (none-ne-some it never)
+      after_taking :
+          ((limits : CompilationConfig) (id : ℕ)
+            → IsIn id extra
+            → IsReachedFrom limits crates main others id)
+          → ((entry : Entry) (id : ℕ)
+              → IsIn (taken, entry) (all_entries crates)
+              → is_gone old taken ≡ false
+              → IsIn id (in_entry entry)
+              → IsIn id extra)
+          → IsUnderWay crates main others new more
+      after_taking reached covers = record {
+        distinct = before.distinct;
+        are_listed = λ id item found.
+            let it = removes id in before.are_listed id item (grind_qf only (it, found));
+        names_are_reached = λ limits id listed. elim (adds.only_has id listed) [
+          | inl earlier ↦ before.names_are_reached limits id (in_left id rest [ taken ] earlier)
+          | inr added ↦ reached limits id added
+        ];
+        gone_are_reached = λ limits id listed gone.
+            either_way (is_gone old id) (before.gone_are_reached limits id listed) λ waited.
+              subst (IsReachedFrom limits crates main others) (is_taken id gone waited)
+                (taken_is_reached limits);
+        roots_come_up = λ id root. still_up id (before.roots_come_up id root);
+        names_come_up = λ entry id listed gone named.
+            either_way (is_gone old entry.0)
+              (λ was. still_up id (before.names_come_up entry id listed was named))
+              λ waited.
+                let same = sym (is_taken entry.0 gone waited) in
+                inl (
+                  adds.now_has id (
+                    covers entry.1 id
+                      (subst (λ it. IsIn (it, entry.1) (all_entries crates)) same listed)
+                      (subst (λ it. is_gone old it ≡ false) same waited) named));
+      }
 
-  mod _ (crates : List Crate) (follow : Every (UnitShows used) crates)
-      (limits : CompilationConfig) where
-    entry_follows : (id : ℕ) (entry : Entry)
-        → IsIn (id, entry) (all_entries crates)
-        → used id ≡ true
-        → Follows entry
-    entry_follows id entry listed =
-        let (it, there, own) = gathered_from entries_in (id, entry) crates listed in
-        own_entry it id entry (follow.each it there) own
+    pub passes_over : get eqb old taken ≡ None → IsUnderWay crates main others new rest
+    passes_over missing =
+        after_taking [] rest adds_nothing (λ _ _ never. absurd never)
+          λ _ _ _ waited _. absurd (grind_qf only (missing, waited))
 
-    function_follows : (id : ℕ) (it : Mir.Function)
-        → used id ≡ true
-        → (program_of limits (map code_of crates)).functions id ≡ some it
-        → All used (in_function it) × All (may_select used) (by_body it.body)
-    function_follows id it is_used found =
-        let (entry, listed, picks) =
-          was_picked as_function (all_entries crates) id it
-            (ap (λ list. with_id list id) (all_functions crates) ∙ found) in
-        of_function entry it picks (entry_follows id entry listed is_used)
+    pub takes : (item : Item)
+        → get eqb old taken ≡ Some item
+        → GoesOn crates main others new rest (Some item)
+    takes item found more adds =
+        let listed = before.are_listed taken item found in
+        after_taking _ more adds
+          (λ limits id.
+            names_are_reached limits crates main others (taken, entry_of item) id before.distinct
+              listed (taken_is_reached limits))
+          λ entry id other _.
+            subst (λ it. IsIn id (in_entry it))
+              (one_entry _ taken entry (entry_of item) before.distinct other listed)
 
-    impl_follows : (id : ℕ) (it : Mir.Impl)
-        → used id ≡ true
-        → (program_of limits (map code_of crates)).declarations.impls id ≡ some it
-        → All used (in_impl it ++ gather held_in it.constants)
-    impl_follows id it is_used found =
-        let (entry, listed, picks) =
-          was_picked (declared as_impl) (all_entries crates) id it
-            (ap (λ list. with_id list id) (all_impls crates) ∙ found) in
-        of_impl entry it picks (entry_follows id entry listed is_used)
+  mod _ (waiting : Map ℕ Item) (done : IsUnderWay crates main others waiting []) where
+    abbrev if_gone : ℕ × Entry → List ℕ
+    if_gone entry = cond (is_gone waiting entry.0) (in_entry entry.1) []
 
-    static_follows : (it : Mir.Static)
-        → IsIn it (program_of limits (map code_of crates)).statics
-        → used it.id ≡ true
-        → All used (in_static it ++ pointed_to it.initial)
-    static_follows it listed is_used =
-        let (named, _, there, is, same) =
-          from_static (declarations_in crates) it
-            (subst (IsIn it) (sym (all_statics crates)) listed) in
-        let (unit, has, own) = gathered_from (λ (c : Crate). c.declarations) named crates there in
-        rw same (
-          rw is at (
-            ((follow.each unit has).declarations.each named own).names
-              (rw is (rw same at is_used))))
+    -- A root, or named by an item that was taken.
+    abbrev mentioned : List ℕ
+    mentioned = all_roots crates main others ++ gather if_gone (all_entries crates)
 
-    pub shows : (main : ℕ)
-        → used main ≡ true
-        → (used input_bytes_id ≡ true)
-          × (used input_pointers_id ≡ true)
-          × (used input_bounds_id ≡ true)
-        → Shows
-            (program_of limits (map code_of crates))
-            no_instances main
-            (λ id. used id ≡ true)
-            (λ it. may_select used it ≡ true)
-            used
-    shows _ has_main has_inputs = record {
-      has_main = has_main;
-      has_inputs = has_inputs;
-      of_selection = λ _ is. is;
-      of_instance = λ _ id _ never. absurd (none-ne-some id never.1);
-      of_static =
-          λ it name listed is named. (static_follows it listed is).at name (in_left name _ _ named);
-      of_pointer =
-          λ it id listed is named. (static_follows it listed is).at id (in_right id _ _ named);
-      of_function = λ id it name is_used found. (function_follows id it is_used found).0.at name;
-      of_call = λ id it own is_used found. (function_follows id it is_used found).1.at own;
-      of_type = λ id it name is_used found named.
-          let (entry, listed, picks) =
-            was_picked (declared as_type) (all_entries crates) id it
-              (ap (λ list. with_id list id) (all_types crates) ∙ found) in
-          (of_type entry it picks (entry_follows id entry listed is_used)).at name
-            (in_left name _ _ (field_is_named name it named));
-      of_impl = λ id it name is_used found named.
-          (impl_follows id it is_used found).at name (in_left name _ _ (in_left name _ _ named));
-      of_method = λ id it index method is_used found at _.
-          (impl_follows id it is_used found).at method.0 (
-            in_left method.0 (in_impl it) (gather held_in it.constants) (
-              in_right method.0 (gather in_term it.generics.terms) _ (
-                in_map (λ (own : ℕ × List ℕ). own.0) it.methods method
-                  (is_at it.methods index method at))));
-      of_constant = λ id it index static is_used found at.
-          (impl_follows id it is_used found).at static (
-            in_right static _ _
-              (gathers held_in static it.constants _ (is_at it.constants index _ at) (inl refl)));
-      of_thread_local = λ id it name is_used found named.
-          let (entry, listed, picks) =
-            was_picked (declared as_thread_local) (all_entries crates) id it
-              (ap (λ list. with_id list id) (all_thread_locals crates) ∙ found) in
-          (of_thread_local entry it picks (entry_follows id entry listed is_used)).at name
-            (in_left name _ _ named);
-    }
+    gone : (id : ℕ) → IsIn id [] ⊎ (is_gone waiting id ≡ true) → is_gone waiting id ≡ true
+    gone _ (inl never) = absurd never
+    gone _ (inr it) = it
 
-listed_at : {A : Type 0} (list : List A) (i : ℕ) (it : A)
-    → i < length list
-    → it ≡ get_or list i it
-    → IsIn it list
-listed_at list i it inside is =
-    is_at list i it (get_elem?-eq-get_or list it inside ∙ ap some (sym is))
+    all_mentioned : (limits : CompilationConfig) (id : ℕ)
+        → IsReachedFrom limits crates main others id
+        → (is_gone waiting id ≡ true) × IsIn id mentioned
+    all_mentioned limits _ =
+        of_reached limits crates main others (λ id. is_gone waiting id ≡ true)
+          (λ id. (is_gone waiting id ≡ true) × IsIn id mentioned) (λ _ it. it.0)
+          (λ id root. (gone id (done.roots_come_up id root),
+            in_left id (all_roots crates main others) (gather if_gone (all_entries crates)) root))
+          λ entry id listed was named. (gone id (done.names_come_up entry id listed was named),
+            in_right id (all_roots crates main others) _ (
+              gathers if_gone id (all_entries crates) entry listed
+                (subst (λ test. IsIn id (cond test (in_entry entry.1) [])) (sym was) named)))
 
-pub declares_one :
-    (program : Declarations) (items : List (Named Declaration)) (i : ℕ) (it : Named Declaration)
-    → i < length items
-    → it ≡ get_or items i it
-    → AreDeclared program items
-    → AreDeclared program [ it ]
-declares_one program items i it inside is all = record {
-  each = λ _ listed. elim listed [
-    | inl same ↦ rw same (all.each it (listed_at items i it inside is))
-    | inr never ↦ absurd never
-  ];
-}
+    only_mentioned : (limits : CompilationConfig) (id : ℕ)
+        → IsIn id mentioned
+        → IsReachedFrom limits crates main others id
+    only_mentioned limits id listed = elim (in_either id (all_roots crates main others) _ listed) [
+      | inl root ↦ roots_are_reached limits crates main others id root
+      | inr named ↦
+          let (entry, has, own) = gathered_from if_gone id (all_entries crates) named in
+          either_way (is_gone waiting entry.0)
+            (λ was.
+              names_are_reached limits crates main others entry id done.distinct has
+                (done.gone_are_reached limits entry.0 (in_ids _ entry has) was)
+                (subst (λ test. IsIn id (cond test (in_entry entry.1) [])) was own))
+            λ waits. absurd (subst (λ test. IsIn id (cond test (in_entry entry.1) [])) waits own)
+    ]
 
-pub declares_own : (program : Declarations) (crates : List Crate) (i : ℕ) (it : Crate)
-    → i < length crates
-    → it ≡ get_or crates i it
-    → AreDeclared program (declarations_in crates)
-    → AreDeclared program it.declarations
-declares_own _ crates i it inside is all = record {
-  each = λ named listed. all.each named (
-      gathers (λ (c : Crate). c.declarations) named crates it (listed_at crates i it inside is)
-        listed);
-}
+    abbrev keeps : ℕ → Bool
+    keeps id = any (eqb id) mentioned
 
-pub is_vacated :
-    {used : ℕ → Bool} (limits : CompilationConfig) (old new : List Crate) (main : ℕ)
-    (others : List ℕ) (items : FixedItems) (count room : ℕ)
-    → AreDistinct (ids_of (all_entries old))
-    → ((program : Declarations)
-        → program.limits ≡ limits
-        → AreDeclared program (declarations_in old)
-        → Includes program items)
-    → used main ≡ true
-    → All used others
-    → (used input_bytes_id ≡ true) × (used input_pointers_id ≡ true) × (used input_bounds_id ≡ true)
-    → Every (UnitShows used) old
-    → ¬ (limits.max_type_depth ≡ 0)
-    → Measures items used 0 0 (declarations_in old) count room
-    → 2 ≤ count
-    → room ≤ 2147483647
-    → ((after : Bool) × WritesAll used room false old new after)
-    → Vacates limits old main others new
-is_vacated {used} limits old _ main _ _ _ room distinct includes has_main has_others has_inputs
-      follow deep measures two small (_, writes) =
-    let program = (program_of limits (map code_of old)).declarations in
-    let (needs, can) =
-      rw (all_statics old) at
-        (measures.each program refl (includes program refl (are_declared limits old distinct))) in
-    let counts = rw (all_statics old) at measures.counts in
-    let (first, second, differ, a, b) = two_hidden (whole old).statics (omega only (two, counts)) in
-    let largest : max_type_size x86_64 ≡ 0x7fff_ffff_ffff_ffff = refl in
-    record {
-      used = used;
-      shows = shows old follow limits main has_main has_inputs;
-      has_others = has_others.at;
-      same_rest = writes.rest;
-      vacates = rw writes.statics (
-          vacates program room (omega only deep) (omega only (small, largest)) false
-            (whole old).statics (omega only needs) can);
-      first = first;
-      second = second;
-      are_two = (differ, a, b);
+    same_choice : (limits : CompilationConfig) (entry : ℕ × Entry)
+        → IsIn entry (all_entries crates)
+        → is_gone waiting entry.0 ≡ keeps entry.0
+    same_choice limits entry listed =
+        either_way (is_gone waiting entry.0)
+          (λ was.
+            was
+            ∙ sym (
+                finds_any entry.0 mentioned
+                  (all_mentioned limits entry.0
+                    (done.gone_are_reached limits entry.0 (in_ids _ entry listed) was)).1))
+          λ waits.
+            either_way (keeps entry.0)
+              (λ kept. absurd (false≢true (
+                  sym waits
+                  ∙ (all_mentioned limits entry.0
+                      (only_mentioned limits entry.0 (any_found entry.0 mentioned kept))).0)))
+              λ dropped. waits ∙ sym dropped
+
+    pub finishes : (kept : List Crate)
+        → kept ≡ map (pruned_crate (is_gone waiting)) crates
+        → PrunesFrom crates main others kept
+    finishes _ is_filtered = record {
+      distinct = subst AreDistinct (same_ids crates) done.distinct;
+      keeps = keeps;
+      all_reached = λ limits id reached. finds_any id mentioned (all_mentioned limits id reached).1;
+      only_reached = λ limits id kept. only_mentioned limits id (any_found id mentioned kept);
+      is_filtered =
+          is_filtered ∙ same_pruning _ keeps crates (same_choice (record { max_type_depth = 0 }));
     }

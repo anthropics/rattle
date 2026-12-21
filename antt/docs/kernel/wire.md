@@ -1,91 +1,147 @@
-# The wire between an elaborator and the kernel
+# AnTT's folder, its gate and its commands
 
-A caller of `antt-judge` sends one frame for what is to be admitted or judged, and gets one answer.
+Paths are from AnTT's folder. What AnTT has today is in `docs/overview.md`.
+`mathlib/` holds Mathlib as a library, and the translator from Lean with the GRH demo; that folder has its own README and notices.
 
-## The calls
+## Layout
 
-```rust
-impl Kernel {            // Send + Sync; one for a session; it holds Prim.Fiber, Prim.IsContr and Prim.Equiv
-    pub fn open() -> Kernel;
-    pub fn connect(&self) -> Door;      // Send; may outlive the borrow
-}
-impl Door {
-    /// Runs on the caller's thread, and does not go below the address `floor` of its stack (0: no limit).
-    /// `false`: the bytes are no frame, or `answer` holds the words `the kernel broke` or `the kernel has no room left`; the door is not used again. It never unwinds.
-    pub fn exchange(&mut self, frame: &[u8], floor: usize, answer: &mut Vec<u8>) -> bool;
-}
+- `docs/` — everything longer, one topic per file, indexed by `docs/README.md`.
+  To write AnTT, start at `docs/primer.md`.
+  Read the file you need, not the directory.
+- `crates/` and `kernels/` — shared crates, the elaborator, the programs, and a folder for each kernel. The kernels take frames of bytes and answer yes or no (`docs/kernel/wire.md`); the two that are published link no other crate of AnTT.
+  - `kernels/judge/` — the main kernel, which decides in `antt check` (`docs/kernel/judge.md`); `unsafe` code in one file and four calls of it;
+  - `kernels/proved/` — the kernel with a proof, in four crates, which rechecks in `antt-core` and in a build by `tools/cfg/recheck.toml` (`docs/kernel/proved.md`); the proof is not published;
+  - `crates/antt-appendvec/` — the append-only reserved tables under the session's term arena, and SHA-256's compression function by the CPU's instructions: a dozen small `unsafe` blocks, each with its SAFETY argument, checked under Miri (`crates/antt-appendvec/miri.sh`; the gate holds the crate to what Miri last passed; `docs/parallelism.md` "The session arena");
+  - `crates/antt-bytes/`, `crates/antt-formats/` — the bytes in which builds of AnTT meet: terms, names, places, sums, the kernels' one interface and the rewriting of a file's items for it (`straight.rs`) in the first, checked files, parts and interfaces in the second;
+  - `crates/antt-terms/` — a session's terms, levels, declarations and tables, which admit, name and order items; it has no checker, no `unsafe`, and the gate checks what it links;
+  - `crates/antt-text/` — the textual core format (its grammar is in that crate's `lib.rs` doc):
+    parser, scope checker into kernel terms, printing, and its editor front end; and the content
+    hashes of items, and `door`, which hands items to a kernel;
+  - `crates/antt-elab/` — the surface language (`docs/surface-syntax.md`, specified in
+    `docs/elaborator/`): lexer, layout rule, parser, scope checking with mixfix resolution, the session that drives the crates below, the words of messages, the formatter `antt fmt`,
+    the editor front end, the cache and plug-ins; a program that calls it as a
+    library (`session::check_modules`, `check_with`) reads a result's `Verdict` through
+    `builds()` or `is_rejected()`, the two rejected values being `RejectedUser` and
+    `RejectedElaboratorBug`; `OutOfMemory`, `OutOfStack`, `MemoryLimit`, `StepLimit`, `BodyNotHanded` and `NoModule` neither
+    build nor are rejected;
+  - `crates/antt-tree/` — what crosses between front end, core, tactics and session: trees, rows, tasks, findings;
+  - `crates/antt-values/` — the elaborator's copy of the main kernel's evaluator and conversion, with blanks (`unsafe` code in one file);
+  - `crates/antt-refiner/` — the core of the elaborator: from the tree of a declaration to the terms that the kernel is given;
+  - `crates/antt-tactics/` (these four link no kernel: `docs/elaborator/crates.md`) — the tactics, each a function from a call's task to a term;
+  - `crates/antt-matches/` — the compiler of matches, which `antt-refiner` calls; it names no other crate, and cannot read a core term;
+  - `crates/antt-process-sys/` — the system calls that std does not offer safely (such as an exit status where memory runs out), with `unsafe` blocks; the binary links it;
+  - `crates/antt-ide/`, `crates/antt-lsp/` — what a front end tells the editor, and the
+    language server `antt lsp` that serves it (`docs/tooling.md`);
+  - `crates/antt-meter/` — one limit on what a run holds: the thread that waits for the work
+    watches the resident memory of the process (`--process-memory`),
+    for a binary that runs antt;
+  - `crates/antt-native/` — the native extensions (`nat`, `list`, `char`, `string`) behind the
+    `NativeExtension` trait, enabled per run by `--allow-native-ext` or per project by its file's
+    `"native-extensions"`: `nat` is naturals of any size, `char` and
+    `string` are Unicode's characters and texts, `list` is a name
+    only; within AnTT the binaries `antt`, `antt-core` and `antt-export` link it, and outside AnTT Rattle's driver may;
+  - `crates/antt-export/` — what a session's tables hold, written out as the bytes under
+    AnTT's content hashes, for checkers outside AnTT (`docs/export-format.md`); its library uses the
+    public API of `antt-terms` and antt-text's hashes alone (its command also links the front ends, to make a session from
+    core files or from a library's sources);
+  - `crates/antt-core/` — the program `antt-core`, in which the proved kernel checks finished files again with no elaborator (`docs/core-checker.md`);
+  - `crates/antt-cli/` — the commands of `antt` (`antt help` lists them), as a library;
+  - `crates/antt/` — the program `antt`, and the fixture gate.
+- `lib/` — the surface library `std` (`Path`, `Identity`, …) and five more in its folders (`native`, `native-text`, `reals`, `reals-classical`, `solver`): library trees per `docs/packaging.md` §2.2,
+  every module gated as must-accept (`lib/README.md`).
+- `fixtures/` — accept/reject test programs with pinned verdicts; the contract is
+  `fixtures/README.md`.
+- `bench/` — programs for measuring the evaluator, with how they were run and what they gave.
+- `tools/agda2antt/` — the translator from Agda's cubical library (its elaborated internal
+  syntax, dumped through Agda's own reflection) to AnTT surface modules; `port/cubical/` is the
+  library tree it generates (its own project file; `src/` the generated modules pruned to what
+  AnTT admits plus the hand-written `Cubical/Core/` support modules, `overrides/` the hand
+  repairs; what AnTT does not yet admit, and why, is never
+  committed — `tools/agda2antt/README.md`).
+- `port/` — library trees ported from elsewhere, each gated as must-accept by
+  `crates/antt/tests/port_gate.rs`: `port/cubical/` above, `port/collections/`, a slice of Lean's
+  mathlib re-written in the surface language, on no axiom (`port/collections/README.md`), and `port/seplogic/`,
+  an Iris-style separation-logic framework, re-stated from Lean over
+  that slice, which it mounts (`port/seplogic/README.md`).
+- `tools/par-tests/` — runs the workspace's test programs side by side for `devloop.sh`, which `cargo test` runs in a row
+  (its header says what it does as cargo does and what otherwise).
+- `tools/private-exposure/` — the gate's warn-only audit of private names (those without `pub`) that `pub` signatures mention
+  (its docstring says why that matters and how it counts).
+- `tools/invisible-characters/` — writes `crates/antt-text/src/invisible_table.rs`, the table of
+  characters no AnTT text may hold because a reader cannot count on seeing them where they stand, from Unicode data
+  (its README says which, and how to move to a later version); the gate runs it with `--check`.
+- `tools/words/` — `words.json`, the lexer's reserved words, declaration marks and delimiters, which a unit test keeps equal to the lexer; and `words.py`,
+  which runs `tools/antt_words.py`: several Python tools import that, and it writes the grammar `editors/antt.tmLanguage.json`. The gate runs `words.py --check`.
+- `editors/tree-sitter/` — a tree-sitter grammar of tokens, brackets and declarations, which reads `words.json`. No gate builds or runs it.
+- `tools/match-laws/` — generated texts that ask the two laws of the compiler of matches (one verdict at types that convert; stability under substitution), and their scorers; run by hand.
+- `tools/recursion-audit/` — lists the recursions, in the crates that its README names, that neither check the stack budget
+  nor are excused with a reason, from the compiler's own call graph (its README says what it cannot see); the
+  gate runs it.
+- `tools/debug-only-places/` — lists every `debug_assert!` and `debug_assertions` in the crates and
+  checks that `docs/debug-only-checks.md` has a row for each; the gate runs it with `--check`.
+- `tools/nesting-floor/` — checks that a build of AnTT admits a nest of 56,000 recursive calls: a floor, with
+  slack, under how deep a text may nest before the stack runs out; `--edge` finds how deep it gets. The gate asks
+  it of the dev build under test, where it sees only large growth. It makes no release build of AnTT, which is to
+  be asked after a landing.
+- `tools/paste-back/` — pastes what AnTT prints (signatures, goals with their contexts, the terms of refusals) back
+  where it was printed, over `lib`, the ports or a consumer's texts, and counts what AnTT refuses; `compare` joins
+  the runs before and after a change. The gate runs only its own cases; a run needs a release build and ten minutes.
+- `tools/long-mismatches/` — plants one small slip at a time in admitted texts, keeps AnTT's refusal, and measures whether
+  it shows the place where its two sides differ; `again` and `compare` hold two builds to the same slips. For whoever
+  changes how a refusal is worded or cut. The gate runs only its own cases; a run needs a release build, and for
+  the two sides written out whole a second one whose caps are raised.
+- `tools/limit-ladder/` — runs texts that are right (the accept fixtures; `lib`, the ports, Rattle's logic) under ladders of
+  small limits, and fails if AnTT calls one refused: under a limit a right text ends in 0 or in 3. It carries its controls, so that
+  a sweep which checked nothing fails too. The gate runs only its own cases; a run needs a build with debug assertions.
+- `tools/own-library-paths/` — writes the `use` paths of a project's texts whole, `from c.Top use T` for `from Top use T`, for the
+  rule that looks a path's first name up in the module that writes it. It needs no antt. The gate runs its own cases, and its
+  `--check` over AnTT's folder except `mathlib/`.
+- `tools/american/` — checks that the spelling is American, and rewrites files and patches that are not.
+- `tools/front-page/` — counts the lines, fixtures and faults that `docs/overview.md` quotes, and writes them there (`--write`).
+- `tools/cfg/` — one file for each build that tests AnTT: `cargo build --config tools/cfg/NAME.toml`.
+- `tools/pgo/` — `build.sh` makes a faster build: it builds AnTT with counters, has it check `lib` and the ports, and builds again with the counts.
+- `tools/second-reading/` — reads texts twice, the second time with accidents of reading turned, and has the kernel hold the two together.
+- `tools/workspace/` — where AnTT's crates are members of a larger Cargo workspace, put `tools/workspace/run` before the cargo commands below and before a tool that calls cargo: it gives them AnTT's own profiles, lints and lock. The gate does so by itself.
+- The other folders of `tools/` say what they do in a README or at the head of their script.
+- `Cargo.toml` — the manifest of AnTT's own Cargo workspace. Where a larger workspace holds AnTT's crates, it is
+  `tools/workspace/workspace.toml`. Its `[workspace.dependencies]` table is the third-party allowlist.
+- `NOTICE.md`, `third_party/` — the list of work by others that AnTT ports, follows or links, the license texts, and the files that are ported or copied; a link to each stands at its place in `lib/`, `port/`, `bench/`, `fixtures/`, `crates/` and `tools/`.
+  Most sources of `lib` and the ports lie there: check a file by the link's path, and copy with `cp -rL`.
+
+## Build, test, try
+
 ```
-Doors exchange at the same time. What an answer has said yes to is seen by every frame that is sent after it. No door is in use while a `bind` is sent.
+./devloop.sh               # the whole gate: fmt → clippy -D warnings → the release profile compiles → test (incl. fixtures) → antt-appendvec and the kernels' unsafe code are unchanged since Miri last passed them → dependency checks → private-name audit (warn-only)
+./devloop.sh --landing     # an ordinary landing's gate (some minutes shorter than the whole gate): the same, leaving out what the top of the script lists: the long test programs, the long tests that tools/par-tests/landing-skip-tests.txt names, antt-elab's audit builds, antt-judge's three test builds and the steps for a change to a kernel; its last line says what it left out; the top of the script names the changes for which the whole gate is the gate
+./devloop.sh --landing --kernel   # the same, and the steps for a change to a kernel
+./devloop.sh antt-terms   # one crate
+FMT_CHECK=1 ./devloop.sh   # check formatting instead of rewriting it (reviewers)
+tools/nesting-floor/floor.py BINARY 112000 --edge   # on a RELEASE build, which the gate does not make: how deep a nest of recursive calls it admits (a minute or two)
+tools/paste-back/paste_back.py --antt BINARY --tree . --out OUT_DIR signatures goals refusals   # not part of the gate: what antt prints, pasted back where it was printed (tools/paste-back/README.md; ten minutes at 12 jobs)
+tools/long-mismatches/long_mismatches.py --antt BINARY --whole-antt UNCAPPED --tree . --out OUT_DIR plant   # not part of the gate: long type mismatches, made by planted slips, and whether each refusal shows where its sides differ (tools/long-mismatches/README.md)
+tools/limit-ladder/limit_ladder.py fixtures --antt BINARY --work OUT_DIR   # not part of the gate: every accept fixture under a ladder of step limits; `projects` in its place: lib, the ports and Rattle's logic under ladders of three limits (tools/limit-ladder/README.md)
 
-## Bytes
-
-Numbers are unsigned LEB128. `text` is a length and UTF-8. `[x]` is a count, then that many x.
-
+cargo run -p antt -- check FILE          # check a file of definitions (.antt: surface language, and then a module of a library that an antt-project.json above it names, or else the nearest one in or above the working directory: docs/packaging.md §2.2; .core.antt: core format; -j N: up to N threads, for checking a core file's items; a long surface file's proofs go to idle jobs, and up to N modules go side by side, on threads (the modules of DIR's libraries; the modules that FILE's imports reach): docs/parallelism.md; --timings: per-item rows and phases, core files only (for a surface file use `report`); --step-limit N: the most kernel steps one item may take, also for print/nf/type/report; --memory-limit SIZE: the most memory one item's values may take, a whole number with its unit, as in 16GiB or 512MiB (default 8GiB), for the same commands; the cache stays on under both: a cached module states the limits it was checked under, and serves a run that has the same step limit and at least that memory limit (that very one, if its check met it): docs/packaging.md §4.3a)
+cargo run -p antt -- check DIR           # check every module of the library of DIR/antt-project.json and of all that it mounts, in one session; or, with DIR the source root of one library, that library and what it reaches (docs/tooling.md "Checking a library")
+cargo run -p antt -- check --no-cache FILE|DIR   # the same from scratch: nothing is read from the cache or written to it, everything is elaborated and checked in this run
+cargo run -p antt -- print FILE [NAME]   # …and print FILE's declarations, or NAME alone, as core text with nothing unfolded: of a surface file, the terms that its text was taken for (--standalone adds all that they rest on, as a core file that checks by itself unless it rests on a native extension: docs/primer-goals.md §3)
+cargo run -p antt -- nf FILE NAME        # …and print NAME's normal form, proofs left as written (--proofs computes them)
+cargo run -p antt -- type FILE NAME      # …or its type
+cargo run -p antt -- report FILE|DIR     # (DIR: all that `check DIR` counts) a surface file's verdicts, goals, obligations, per-declaration steps and times, as one JSON object (docs/elaborator/s7-report-and-formatter.md §7.1, which lists the values of "verdict"; rejected:elaborator-bug means a bug in antt, not in the file)
+cargo run -p antt -- fmt FILE…           # rewrite surface files in the canonical layout (--check, --stdout)
+cargo run -p antt -- info FILE:LINE:COL  # what the editor shows there (token, type, definition site), and what antt filled in for a `_` or an omitted implicit argument (--json)
+cargo run -p antt -- info FILE:LINE:COL-LINE:COL  # the type of the term in that stretch of the file (--json)
+cargo run -p antt -- info FILE           # the same for every `_` and omitted implicit argument of the file, with the edits that write them in, checked all together (docs/tooling.md)
+cargo run -p antt -- tokens FILE         # as JSON, what `info` shows at each token that the editor colors: kind, type, definition site (docs/tooling.md)
+cargo run -p antt -- interface DIR FILE  # check DIR and write what its modules show into FILE, for a build in steps (docs/tooling.md)
+cargo run -p antt -- lsp                 # the language server
+cargo run -p antt -- --version           # the version and the build's stamp, for a bug report
 ```
-frame = steps bytes part…         the limits of each task in it: steps (2^64 − 1: none), and bytes of values
-part  = 0 id text                 definition id is the built-in one of that name
-      | 1 id def | 2 id data | 3 id record          check it and add it
-      | 17 id def | 18 id data | 19 id record       add it on trust (scope and shape alone; it may be read when first needed)
-      | 4 id nodes t              check t against the type of id, which has no body yet, and give it
-      | 20 id nodes t             the same on trust
-      | 8 id                      no body comes: from now on it is an axiom
-      | 9 id nodes t              check t against the type of id, which was checked as a definition of kind 5, and is not among the reads; t names only what was added before id. Nothing stays
-      | 5 nodes [id] [text] kind t t (t)            judge; the definitions to unfold first (a hint); level names
-                                  kind 0: ty tm;  1: a b, as types;  2: a b ty.  Each side is typed first. Nothing stays
-                                  kind 3: ty tm, with the reads of a definition of kind 5 and of part 9, and the cost of the dearer; no definitions to unfold first
-      | 6 text id                 literals of the extension (nat, char, string) inhabit the one sort of data id
-      | 7 text k id               its operation number k (antt-native's OPS) answers for definition id
-def   = nodes [text] rank kind t (t)                level names; rank: a number up to 2^128, the higher unfolds first
-        kind 0: type body;  1: type, an axiom;  2: type, sealed;  3: bound, a symbol;  4: type, with no body yet;
-        5: the same, of what is to hold the body of a seal
-data  = nodes [text] level tele [tele] [con]        level names, universe, parameters, each sort's indices, constructors
-con   = [field] sort [t] [text] [t]                 fields, target sort and indices, dimensions, boundary as face, term, face, term…
-field = 0 text t | 1 text tele sort [t]
-record = nodes [text] level tele tele               level names, universe, parameters, fields
-tele  = [text t]
-nodes = [node]                    t: a node's number among them
-level = n [parameter offset]
-```
-**Ids** are the elaborator's: one count each for definitions (symbols too), data declarations and records, below 2^31, not in order, with gaps. An id is used for one item; after a limit the same part may come again. To name an id that does not stand is no frame, but that a boundary names its own declaration. Items have no names, and nothing is removed.
-**A node** is a tag byte, then its operands. A child `c` is the distance back to an earlier node, at least 1. Variables of every class share one numbering by de Bruijn index, and ↑ marks a child under one more variable. `../export-format.md`, section 2, says what each child is, in the same order, under other tags.
 
-| tags | operands |
-|---|---|
-| 0 Var; 4 Type | index; `L` |
-| 1 Def, 15 RecordTy; 49 CofSym | `id [L]`; `id` |
-| 11 DataTy, 13 Elim; 14 PathCon | `id sort [L]`; `id con [L]` |
-| 12 Con | `id con [c]`: the fields, no parameters |
-| 2 Let; 5 Pi | `S c c c↑`; `S c c↑` |
-| 6 Lam, 27 Bind, 28 ILam, 29 CLam, 31 Ext, 33 ExtLam; 30 LamP | `S c↑`; `c c↑` |
-| 3 The, 7 App, 20 CofEq, 21 CofAnd, 22 CofOr, 32 ExtBody | `c c` |
-| 25 PrfType, 36 InS, 37 OutS; 35 SubTy; 39 Coe, 40 FCoe, 43 V | `c`; `c c c`; `c c c c` |
-| 8 RecTy, 9 Rec; 10 Proj | `[S c]`, where field k of a RecTy stands under the k earlier ones; `c S` |
-| 34 ExtApp, 38 Sys, 41 TCoe, 42 HCom, 44 VIn, 45 VProj, 46 Box, 47 Cap, 50 Spec | `[c]` |
-| 16 𝕀, 17 0, 18 1, 19 𝔽, 23 ⊤, 24 ⊥, 26 * | none |
-| 48 Lit | `text length payload` |
-| 53 Stated | `id k`: the declared type of definition id past its first k binders, which must be closed; allowed wherever a pretype is |
+For a first try, `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p antt` takes some 3 minutes at 24 jobs and 9 GB, and gives a program about a tenth slower.
+For long checks, `tools/pgo/build.sh` takes some 11 minutes at 12 jobs and 10 GiB, needs `llvm-profdata`, and gives one about a tenth faster, in `target/pgo/release`.
 
-**What is bound** over the terms of a declaration: over a parameter, the earlier parameters; over an index or a record's field, all parameters and the earlier indices or fields; over an external field's type and the target's indices, the parameters and the earlier EXTERNAL fields; over a recursive field's domains and indices, those and its earlier domains; over a boundary, the parameters, all fields, then the dimensions.
-
-**S and L** are places in two lists, of names and of levels, that the door keeps from frame to frame. The next free place is followed by the new entry, `text` or `level`. After any answer the door has been told all that the frame tells. Labels of fields are equal by their text, across doors.
-
-**A part that stands alone** has lists of names and levels of its own, which count from 0; a judgment so written goes through a door of its own. An elaborator also uses these bytes within itself, for terms that are still open, and sends none of those to the kernel: tag 51 (`id prefix skip [c]`) is a blank applied to `prefix` variables, from index `skip` on, and to the children; tag 52 is a proof that is not written; a level's parameter from 65,536 on is an open level.
-
-**No body yet** (kinds 4 and 5): it looks as any definition does. A task that would unfold it, or open a seal to it, stops at the limit `body`, with that id among its reads. A gift is refused if the body leads back to id through types and bodies; two gifts at once must not close a circle. What was kept because there was no body is not used after the gift. What is added on trust is well typed over what stands: part 8 is not sent for a definition on whose body such an item leans.
-
-A frame is parts on trust, built-ins and bindings, or ONE part that is checked or judged. The parts are taken in order; the first that is not a yes ends it.
-
-```
-answer = 0 cost read…             yes
-       | 1 cost read…             a judgment of kind 1 or 2: they differ
-       | 2 text cost read…        no, and its kind (docs/kernel/interface.md)
-       | 3 limit held most steps cost read…         0 bytes, 1 stack, 2 steps, 3 toil, 4 body, 5 rows, 6 ids, 7 memory
-cost   = toil+1 (0: none) steps peak-bytes peak-charged-bytes
-read   = byte id                  table × 4 + kind; table 0 definition, 1 data, 2 record; kind 0 interface, 1 body, 2 native answer, 3 rank
-```
-**Reads** must hold all on which the answer rests: *interface* of each item whose type, declaration, seal or bound was looked at (more is sound: all that the terms read mention); *body* of each definition that was unfolded, or found to have none (of a symbol it may be sent in place of the interfaces of all that the symbol entails); *native answer* of each operation that answered, and of each data type of which a literal was met; *rank* of each definition or symbol whose rank was compared. They are a function of the part and of what it rests on.
-**At a limit** `most` is the frame's figure for steps and bytes; of the other limits `antt-judge` sends 0. It sends rows where a task's heap (512 GiB), frames (8 GiB) or code (2 GiB) can grow no more, and ids once the session has 2²⁶ items or 8 GiB of terms.
-**A no** is its kind alone. Where and why are the caller's to find (`../elaborator/s7-report-and-formatter.md`, §7.2).
-**Toil** is not counted: limit 3 is not sent, and the cost says none.
-**Steps**: the kernel counts in its own unit, and divides by one constant, so that a limit in steps takes about the time that it took in the old kernel, and what passed there passes. The count does not turn on threads or on earlier frames. It is the count of the run that answered: a task that meets its limit in an attempt is begun again another way, so it may pass under a limit below the steps that it reports under a higher one.
-**Reading** a part adds nothing to the cost. It has the frame's steps, or 2^25 if that is more: once for a declaration, and in another part once for building the terms and once for each term. It counts what is derived from a data declaration, long lists that a node copies, and the walks of a term that stands under variables of several classes. The tables of those walks are held to the frame's bytes, or to 8 MiB if that is more.
+Where the repository has a `rust-toolchain.toml` at its root, it pins the toolchain, and plain `cargo` inside this
+directory uses it. The green of `./devloop.sh` is what green means.
+The script needs Linux, a C compiler, Python 3.13 (one step compares its Unicode tables) and the nightly that `crates/antt-appendvec/miri-checked` names (another step compares the compiler's version).
+The crates themselves use no unstable feature of Rust 1.99; we have not built them on a stable release.

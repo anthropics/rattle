@@ -2,164 +2,86 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Section {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.link.crate.needs {𝓁} as goal
-from Rattle.link.specs.Lemmas.Contents use contents_size
-from Rattle.link.specs.Lemmas.Program use can_link, can_write, has_program, has_references
-from Rattle.link.specs.Lemmas.Sections use size_is_small
-from Rattle.link.specs.Lemmas.Stubs use can_lay_out_first, gets_stubs, stays_small
-from Rattle.link.types use Data, Pointers, Rodata, Text
-from std.Path use refl
+from Rattle.link.specs.Internal.Sections use moved
+from Rattle.link.specs.Types.SectionSizes use view_fields as sizes_fields
+from Rattle.link.specs.Types.SectionWidest use view_fields as widest_fields
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
 
-pub link-returns-in_err-layout-clause-succeeds :
-    goal.link-returns-in_err-layout-clause-succeeds-goal
-link-returns-in_err-layout-clause-succeeds known = (λ ok. absurd (grind_qf only ok),
-    λ can. absurd (
-      (rw known.in_err-layout.is at known.new_in-layout.ensures).err
-        (can_lay_out_first known.args.objects.now can.can_lay_out)))
+pub section-impl-Sizes-align-returns : goal.section-impl-Sizes-align-returns-goal
+section-impl-Sizes-align-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-then-is_small-clause-succeeds :
-    goal.link-returns-then-is_small-clause-succeeds-goal
-link-returns-then-is_small-clause-succeeds known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (stays_small known.args.objects.now (
-        omega only
-          (known.is_small.ensures.value.0 known.if-is_small.is, laid_out.ok.sizes_of.in_total)))
-      known.write.ensures.succeeds
+pub section-impl-Sizes-first_local-returns : goal.section-impl-Sizes-first_local-returns-goal
+section-impl-Sizes-first_local-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-then-is_small-clause-size : goal.link-returns-then-is_small-clause-size-goal
-link-returns-then-is_small-clause-size known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (stays_small known.args.objects.now (
-        omega only
-          (known.is_small.ensures.value.0 known.if-is_small.is, laid_out.ok.sizes_of.in_total)))
-      known.write.ensures.size
+pub section-impl-Sizes-locals_align-returns : goal.section-impl-Sizes-locals_align-returns-goal
+section-impl-Sizes-locals_align-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-then-is_small-clause-loads : goal.link-returns-then-is_small-clause-loads-goal
-link-returns-then-is_small-clause-loads known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (stays_small known.args.objects.now (
-        omega only
-          (known.is_small.ensures.value.0 known.if-is_small.is, laid_out.ok.sizes_of.in_total)))
-      known.write.ensures.loads
+pub section-impl-Sizes-locals_end-returns : goal.section-impl-Sizes-locals_end-returns-goal
+section-impl-Sizes-locals_end-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-in_err-new_in-clause-succeeds :
-    goal.link-returns-in_err-new_in-clause-succeeds-goal
-link-returns-in_err-new_in-clause-succeeds known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          grind_qf only
-            (known.is_small.ensures.value.1, known.if-is_small.is, laid_out.ok.sizes_of.in_total)),
-        ← known.added-larger.ensures.value, ← known.deref-2.ensures.value)
-      (λ ok. absurd (grind_qf only ok),
-        λ can. absurd ((rw known.in_err-new_in.is at known.new_in.ensures).err can.can_lay_out))
+pub section-impl-Sizes-new-invariant_of-result-2 :
+    goal.section-impl-Sizes-new-invariant_of-result-2-goal
+section-impl-Sizes-new-invariant_of-result-2 known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-clause-succeeds : goal.link-returns-clause-succeeds-goal
-link-returns-clause-succeeds known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          grind_qf only
-            (known.is_small.ensures.value.1, known.if-is_small.is, laid_out.ok.sizes_of.in_total)),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.succeeds
+pub section-impl-Sizes-new-returns : goal.section-impl-Sizes-new-returns-goal
+section-impl-Sizes-new-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-clause-size : goal.link-returns-clause-size-goal
-link-returns-clause-size known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          grind_qf only
-            (known.is_small.ensures.value.1, known.if-is_small.is, laid_out.ok.sizes_of.in_total)),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.size
+pub section-impl-Sizes-padded_total-returns : goal.section-impl-Sizes-padded_total-returns-goal
+section-impl-Sizes-padded_total-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub link-returns-clause-loads : goal.link-returns-clause-loads-goal
-link-returns-clause-loads known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          grind_qf only
-            (known.is_small.ensures.value.1, known.if-is_small.is, laid_out.ok.sizes_of.in_total)),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.loads
+pub section-impl-Sizes-size-returns : goal.section-impl-Sizes-size-returns-goal
+section-impl-Sizes-size-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub write-returns-in_err-pointers-clause-succeeds :
-    goal.write-returns-in_err-pointers-clause-succeeds-goal
-write-returns-in_err-pointers-clause-succeeds known = (λ ok. absurd (grind_qf only (ok, tt)),
-    λ can. absurd (
-      cc only (
-        (rw known.in_err-pointers.is at known.new-pointers.ensures).ok.1
-          (has_references known.args.objects.now known.requires can))))
+pub section-impl-Sizes-slot_address-returns : goal.section-impl-Sizes-slot_address-returns-goal
+section-impl-Sizes-slot_address-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub write-joined-requires : goal.write-joined-requires-goal
-write-joined-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.pointers,
-        size_is_small known.args.layout.now.sizes Pointers)
+pub section-impl-Sizes-start-returns-in-Text : goal.section-impl-Sizes-start-returns-in-Text-goal
+section-impl-Sizes-start-returns-in-Text known = grind (usual, sizes_fields, widest_fields)
 
-pub write-joined-2-requires : goal.write-joined-2-requires-goal
-write-joined-2-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.rodata,
-        size_is_small known.args.layout.now.sizes Rodata)
+pub section-impl-Sizes-start-returns-in-Text-clause-fits :
+    goal.section-impl-Sizes-start-returns-in-Text-clause-fits-goal
+section-impl-Sizes-start-returns-in-Text-clause-fits known =
+    grind (usual, sizes_fields, widest_fields)
 
-pub write-joined-3-requires : goal.write-joined-3-requires-goal
-write-joined-3-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.text,
-        size_is_small known.args.layout.now.sizes Text)
+pub section-impl-Sizes-start-returns : goal.section-impl-Sizes-start-returns-goal
+section-impl-Sizes-start-returns known = grind (usual, sizes_fields, widest_fields)
 
-pub write-joined-4-requires : goal.write-joined-4-requires-goal
-write-joined-4-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.variables,
-        size_is_small known.args.layout.now.sizes Data)
+pub section-impl-Sizes-start-returns-clause-fits :
+    goal.section-impl-Sizes-start-returns-clause-fits-goal
+section-impl-Sizes-start-returns-clause-fits known = grind (usual, sizes_fields, widest_fields)
 
-pub write-join_sections-body-requires : goal.write-join_sections-body-requires-goal
-write-join_sections-body-requires known =
-    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
-    rw (known.sizes.ensures.value, known.joined.ensures.value, known.joined-2.ensures.value,
-        known.joined-3.ensures.value, known.joined-4.ensures.value)
-      (contents_size known.requires parts.pointers, contents_size known.requires parts.rodata,
-        contents_size known.requires parts.text, contents_size known.requires parts.variables)
+pub section-impl-Sizes-with-returns-then-total-clause-none :
+    goal.section-impl-Sizes-with-returns-then-total-clause-none-goal
+section-impl-Sizes-with-returns-then-total-clause-none known =
+    grind (usual, sizes_fields, widest_fields)
 
-pub write-write-requires : goal.write-write-requires-goal
-write-write-requires known =
-    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
-    rw (known.join_sections-body.ensures.value, known.sizes.ensures.value,
-        known.sizes-2.ensures.value, known.address-entry.ensures.value, known.joined.ensures.value,
-        known.joined-2.ensures.value, known.joined-3.ensures.value, known.joined-4.ensures.value)
-      (can_write known.args.objects.now known.requires parts.pointers parts.rodata parts.text
-        parts.variables)
+pub section-impl-Sizes-with-overflow_sub-widest :
+    goal.section-impl-Sizes-with-overflow_sub-widest-goal
+section-impl-Sizes-with-overflow_sub-widest known = grind (usual, sizes_fields, widest_fields)
 
-pub write-returns-clause-succeeds : goal.write-returns-clause-succeeds-goal
-write-returns-clause-succeeds known =
-    (λ _.
-        can_link known.args.objects.now known.requires
-          ((rw known.if-not-defines.is at known.defines.ensures.value).0 refl)
-          ((rw known.in_ok-pointers.is at known.new-pointers.ensures).ok.0 refl)
-          ((rw known.in_ok-check.is at known.check.ensures.value).0 refl)
-          (rw known.requires.has_items at
-            ((rw known.in_ok-symbols.is at known.new-symbols.ensures.value).0 refl)),
-      λ _. refl)
+pub section-impl-Sizes-with-invariant_of-widest :
+    goal.section-impl-Sizes-with-invariant_of-widest-goal
+section-impl-Sizes-with-invariant_of-widest known = grind (usual, sizes_fields, widest_fields)
 
-pub write-returns-clause-loads : goal.write-returns-clause-loads-goal
-write-returns-clause-loads known = λ boot launch process valid well_formed.
-    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
-    has_program known.args.objects.now known.requires parts.pointers parts.rodata parts.text
-      parts.variables ((rw known.in_ok-check.is at known.check.ensures.value).0 refl)
-      (rw (known.join_sections-body.ensures.value, known.sizes.ensures.value,
-          known.sizes-2.ensures.value, known.address-entry.ensures.value,
-          known.joined.ensures.value, known.joined-2.ensures.value, known.joined-3.ensures.value,
-          known.joined-4.ensures.value)
-        at (known.write.ensures.loads boot launch process valid well_formed))
+pub section-impl-Sizes-with-invariant_of-result :
+    goal.section-impl-Sizes-with-invariant_of-result-goal
+section-impl-Sizes-with-invariant_of-result known = grind (usual, sizes_fields, widest_fields)
+
+pub section-impl-Sizes-with-returns-clause-some :
+    goal.section-impl-Sizes-with-returns-clause-some-goal
+section-impl-Sizes-with-returns-clause-some known = elim known.after-if-align-align.branch [
+  | inl way ↦ grind (usual, sizes_fields, widest_fields)
+  | inr way ↦ elim way.not-then-align-align.branch [
+    | inl way_2 ↦ grind (usual, sizes_fields, widest_fields)
+    | inr way_2 ↦ grind (usual, sizes_fields, widest_fields)
+  ]
+]
+
+pub section-impl-Widest-moved-returns : goal.section-impl-Widest-moved-returns-goal
+unfolding moved
+section-impl-Widest-moved-returns known = grind (usual, sizes_fields, widest_fields)

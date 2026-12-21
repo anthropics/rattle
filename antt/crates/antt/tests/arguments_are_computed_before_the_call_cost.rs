@@ -1,189 +1,305 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guards for the evaluator's policy on arguments: a call's arguments are computed before the call.
-//!
-//! The evaluator's shortcuts go by the identity of values, and an argument that waited would hide its value's identity. The first six tests hold
-//! texts that are a line in their size because arguments are computed, and that go to 2ⁿ or out of stack under rules that let some arguments
-//! wait: the first three where the arguments of a call of a definition wait, the next three where a recursive call handed on as an argument
-//! waits. The last test holds that a call which nothing reads is not made.
-//!
-//! The texts are built here and are no fixtures: other tests normalize every definition of a fixture.
+//! The artifact-identity oracle: a module LOADED from its checked artifact (docs/packaging.md
+//! §4.3a; the binary body of format 10) holds, item for item, the kernel items that
+//! ELABORATING it installed — the same names in the same order with the same interface, body and
+//! declaration hashes (`antt_text::digest::HashedAsStored`: of the term DAG as built, sharing included)
+//! — over the library under lib/, every port tree under port/ and the fixture library `axioms`: every definition (the
+//! elaborator's auxiliaries, projection functions and derived definitions among them), every
+//! data declaration and every record. The binary body carries each item's reachable nodes one
+//! for one, so this holds by construction; the text body it replaced could not promise it (the
+//! printer wrote a shared node at each occurrence: 140 of lib's 376 definitions re-hashed
+//! differently). This test is what makes
+//! "a loaded module is the elaborated module" a checked statement over the real libraries rather
+//! than over one test module (antt-elab's tests::modules) and the core fixtures (antt-text's).
+//! Each tree is checked twice in fresh sessions against a cache directory of its own — cold
+//! (everything elaborated, every artifact written, nothing taken on trust) then warm (everything
+//! loaded) — on its own kernel thread, so the oracle costs its largest tree. In both runs the list of axioms, which is made from the
+//! reports, is held to what the kernel holds with no body.
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
+use antt_text::digest::HashedAsStored as _;
+use std::path::{Path, PathBuf};
 
-/// The elaboration and kernel steps of `t` in `PRELUDE` and then `src`; `t` must be admitted.
-fn steps_of_t(src: &str) -> (u64, u64) {
-    let src = format!("{PRELUDE}\n{src}");
-    antt_terms::with_large_stack(move |stack| {
-        let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
-            .select("nat")
-            .expect("nat is offered");
-        let checked = check_file_with(
-            &src,
-            CheckOptions {
-                natives,
-                ..CheckOptions::on(stack)
-            },
-        );
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let d = (checked.decls.iter()).find(|d| d.name == "t").expect("t");
-        assert_eq!(
-            d.status,
-            Status::Admitted,
-            "{src}: {:?}",
-            d.errors.first().map(|e| e.message.finding())
-        );
-        (d.steps.elaboration, d.steps.kernel)
-    })
+#[path = "../../antt-elab/tests/common/internal.rs"]
+mod internal;
+
+type Census = Vec<(String, String)>;
+
+/// Every kernel item of a session by name with what identifies its content: a definition's
+/// interface and body hashes and level arity, a data declaration's sorts, constructors and hash,
+/// a record's hash — definitions by rank, the rest in installation order.
+fn census(g: &antt_terms::Globals) -> (Census, Census, Census) {
+    let mut defs = Vec::from_iter(g.defs().iter().flatten());
+    defs.sort_by_key(|d| d.unfold_rank);
+    let defs = (defs.into_iter())
+        .map(|d| {
+            (
+                d.name.to_string(),
+                format!(
+                    "iface {} body {} levels {}",
+                    g.iface_hash(g.lookup(&d.name).expect("held"))
+                        .expect("held")
+                        .to_hex(),
+                    g.body_hash(g.lookup(&d.name).expect("held"))
+                        .expect("held")
+                        .to_hex(),
+                    d.level_params
+                ),
+            )
+        })
+        .collect();
+    let datas = g
+        .datas()
+        .iter()
+        .flatten()
+        .map(|d| {
+            let sorts: Vec<&str> = d.sorts.iter().map(|s| &*s.name).collect();
+            let cons: Vec<&str> = d.cons.iter().map(|c| &*c.name).collect();
+            (
+                sorts.join(" | "),
+                format!(
+                    "cons {} hash {}",
+                    cons.join(" "),
+                    g.data_hash(d.id).expect("held").to_hex()
+                ),
+            )
+        })
+        .collect();
+    let records = g
+        .records()
+        .iter()
+        .flatten()
+        .map(|r| {
+            (
+                r.name.to_string(),
+                format!("hash {}", g.record_hash(r.id).expect("held").to_hex()),
+            )
+        })
+        .collect();
+    (defs, datas, records)
 }
 
-/// `pick` is an if-then-else that is a function.
-const PRELUDE: &str = "from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌/◌
-
-data Bool : Type 0 where
-  true false : Bool
-
-abbrev pick : Bool → ℕ → ℕ → ℕ
-pick true x y = x
-pick false x y = y
-
-abbrev same : ℕ → ℕ
-same x = x
-";
-
-/// The kernel's steps for `text` with `N` replaced by 20 and by 40 are a line in `N`.
-fn is_a_line(text: &str) {
-    let at = |n: u64| steps_of_t(&text.replace('N', &n.to_string())).1;
-    let (small, large) = (at(20), at(40));
-    assert!(large < 3 * small && large < 5_000, "{small} {large}");
-}
-
-/// Each level calls the level beneath twice, at one argument. The argument is computed, equal closed data is one value, and the
-/// second call is found among those remembered.
-#[test]
-fn two_calls_at_one_computed_argument_are_one_call() {
-    is_a_line(
-        "abbrev wrap : (ℕ → ℕ) → ℕ → ℕ
-wrap k s = k s
-
-abbrev later : ℕ → ℕ → ℕ
-later zero b = b
-later (suc a) b = b
-
-abbrev f : ℕ → ℕ → ℕ
-f zero a = a
-f (suc n) a = later (wrap (f n) (elim a [ zero ↦ 1 | suc m ↦ m ])) (wrap (f n) (elim a [ zero ↦ 1 | suc m ↦ m ]))
-
-t : Id ℕ (f N 5) 1
-t = refl
-",
-    );
-}
-
-/// A native operation on what a projection computes to a literal is computed at once, so the `elim` on it takes one case.
-#[test]
-fn a_native_operation_on_a_computed_projection_is_computed() {
-    is_a_line(
-        "abbrev f : ℕ → ℕ × ℕ → ℕ
-f zero p = p.0
-f (suc n) p = elim (p.0 / 2) [ zero ↦ f n (3, 1) | suc a ↦ f n (suc a, 1) ]
-
-t : Id ℕ (same (f N (3, 0))) (f N (3, 0))
-t = refl
-",
-    );
-}
-
-/// `step` hands the new state to a recursive result that is itself a call of `step`. The state is a value at each turn, and no chain of thunks
-/// as long as the recursion, which the last reader would have to force by recursion as deep.
-#[test]
-fn a_state_handed_on_through_a_definition_is_computed_at_each_turn() {
-    let (_, kernel) = steps_of_t(
-        "abbrev step : (Bool → Bool) → Bool → Bool
-step k a = k (elim a [ true ↦ false | false ↦ true ])
-
-abbrev acc : ℕ → Bool → Bool
-acc zero = λ a. a
-acc (suc n) = step (acc n)
-
-t : Id Bool (acc 1000000 true) true
-t = refl
-",
-    );
-    assert!(kernel < 15_000_000, "{kernel}");
-}
-
-/// The inner call is computed, so the outer call's argument is one of two values, and each level is called twice at most.
-#[test]
-fn a_recursive_call_at_a_recursive_result_is_remembered() {
-    is_a_line(
-        "abbrev f : ℕ → Bool → Bool
-f zero a = elim a [ true ↦ false | false ↦ true ]
-f (suc n) a = f n (f n a)
-
-t : Id Bool (f N true) true
-t = refl
-",
-    );
-}
-
-/// As above for a native operation, on a recursive result.
-#[test]
-fn a_native_operation_on_a_recursive_result_is_computed() {
-    is_a_line(
-        "abbrev f : ℕ → ℕ → ℕ
-f zero a = a
-f (suc n) a = elim (f n a / 2) [ zero ↦ f n 3 | suc m ↦ f n (suc (suc (suc m))) ]
-
-t : Id ℕ (same (f N 3)) (f N 3)
-t = refl
-",
-    );
-}
-
-/// An accumulator that a recursive function's own hypothesis computes, `k a` with `k` bound to `pw m`, is a value at each turn.
-#[test]
-fn an_accumulator_that_a_hypothesis_computes_is_computed_at_each_turn() {
-    let (_, kernel) = steps_of_t(
-        "abbrev iter : (Bool → Bool) → ℕ → Bool → Bool
-iter k zero a = a
-iter k (suc n) a = iter k n (k a)
-
-abbrev pw : ℕ → Bool → Bool
-pw zero a = elim a [ true ↦ false | false ↦ true ]
-pw (suc m) a = iter (pw m) 1000000 a
-
-t : Id Bool (pw 1 true) true
-t = refl
-",
-    );
-    assert!(kernel < 6_000_000, "{kernel}");
-}
-
-/// A recursive call that is handed to `pick`, bound by a `let` or a case of an `elim` is not made if nothing reads it, so a search that should stop at once does not run through its fuel: neither
-/// where the kernel computes it nor where elaboration must, to find a blank.
-#[test]
-fn a_recursive_call_that_nothing_reads_is_not_made() {
-    for body in [
-        "let r = g d (suc j) in pick true 7 r",
-        "let r = suc (g d j) in pick true 7 r",
-        "let r : ℕ = elim (g d j) [ zero ↦ 1 | suc m ↦ m ] in pick true 7 r",
-        "elim true [ true ↦ 7 | false ↦ g d (suc j) ]",
-        "pick true 7 (g d (suc j))",
-    ] {
-        for (ty, proof) in [
-            ("Id ℕ (g FUEL 3) 7", "refl"),
-            ("(n : ℕ) × Id ℕ (g FUEL 3) (suc n)", "(_, refl)"),
-        ] {
-            let [small, large] = ["1000", "100000"].map(|fuel| {
-                let ty = ty.replace("FUEL", fuel);
-                steps_of_t(&format!(
-                    "unfoldable g : ℕ → ℕ → ℕ\ng zero j = 0\ng (suc d) j = {body}\n\nt : {ty}\nunfolding g\nt = {proof}\n"
-                ))
-            });
-            assert_eq!(small, large, "{body}");
-            assert!(large.0 + large.1 < 1_000, "{body}: {large:?}");
+/// One tree: cold then warm against a private cache; (items compared, failures).
+fn compare_tree(root: &Path, stack: antt_terms::StackBudget) -> (usize, Vec<String>) {
+    let project =
+        match antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE)) {
+            Ok(p) => p,
+            Err(e) => return (0, vec![e]),
+        };
+    let tag = root
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("tree")
+        .to_string();
+    let dir = std::env::temp_dir().join(format!(
+        "antt-artifact-identity-{}-{tag}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let opts = || antt_elab::session::CheckOptions {
+        cache: Some(antt_elab::session::Cache {
+            dir: dir.clone(),
+            threads: 2,
+        }),
+        ..antt_elab::session::CheckOptions::on(stack)
+    };
+    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut failures = Vec::new();
+    let mut compared = 0;
+    let mut directory_is_new = true;
+    for lib in 0..project.libraries.len() {
+        if !canon(project.libraries[lib].src().expect("a library of files"))
+            .starts_with(canon(root))
+        {
+            continue;
         }
+        let name = &project.libraries[lib].name;
+        let cold = match antt_elab::session::check_library(&project, lib, opts()) {
+            Ok(t) => t,
+            Err(e) => {
+                failures.push(format!("{tag}/{name} cold: {e}"));
+                continue;
+            }
+        };
+        // ONE SESSION OVER A NEW DIRECTORY TAKES NOTHING ON TRUST, though it writes its modules' files
+        // there as it goes (a host leans on this)
+        let on_trust = cold.globals.trust_report().on_trust;
+        if std::mem::take(&mut directory_is_new) && !on_trust.is_empty() {
+            failures.push(format!(
+                "{tag}/{name}: over a new directory the cold run took {} item(s) on trust, {} the first",
+                on_trust.len(),
+                on_trust[0]
+            ));
+        }
+        let warm = match antt_elab::session::check_library(&project, lib, opts()) {
+            Ok(t) => t,
+            Err(e) => {
+                failures.push(format!("{tag}/{name} warm: {e}"));
+                continue;
+            }
+        };
+        failures.extend(internal::in_library(&cold));
+        failures.extend(internal::in_library(&warm));
+        // the warm run must actually have LOADED what the cold one wrote (a module elaborated
+        // both times would agree trivially)
+        use antt_elab::session::ModuleOrigin;
+        let loaded = warm
+            .modules
+            .iter()
+            .filter(|m| matches!(m.origin, ModuleOrigin::Artifact { .. }))
+            .count();
+        // (in a tree of two libraries the second one's cold run loads the first one's modules already)
+        let cacheable = cold
+            .modules
+            .iter()
+            .filter(|m| {
+                matches!(
+                    m.origin,
+                    ModuleOrigin::SourceCached | ModuleOrigin::Artifact { .. }
+                )
+            })
+            .count();
+        if loaded != cacheable || loaded == 0 {
+            failures.push(format!(
+                "{tag}/{name}: the cold run cached or loaded {cacheable} module(s), the warm run loaded {loaded}"
+            ));
+        }
+        // and the warm run PARSED no module it loaded (format 11: the import graph is built from
+        // the artifacts' recorded import lists) — only those it elaborated again, if any, and
+        // those the sub-namespace rule must read because the library has a sub-module of them
+        let elaborated = warm.modules.len() - loaded;
+        let with_submodules = warm
+            .modules
+            .iter()
+            .filter(|m| {
+                m.path.as_ref().is_some_and(|p| {
+                    std::fs::read_dir(p.with_extension("")).is_ok_and(|rd| {
+                        rd.flatten()
+                            .any(|e| e.path().extension().and_then(|x| x.to_str()) == Some("antt"))
+                    })
+                })
+            })
+            .count();
+        if warm.sources_parsed > elaborated + with_submodules {
+            failures.push(format!(
+                "{tag}/{name}: the warm run parsed {} module source(s) but elaborated only {elaborated} and only {with_submodules} have sub-modules",
+                warm.sources_parsed
+            ));
+        }
+        eprintln!(
+            "ARTIFACT-IDENTITY-ORACLE: {tag}/{name}: warm run parsed {} of {} module(s) ({with_submodules} with sub-modules)",
+            warm.sources_parsed,
+            warm.modules.len()
+        );
+        // the list of axioms is the same loaded as elaborated, and each time it names what the kernel holds with no body, and no more
+        let sorted = |mut names: Vec<String>| {
+            names.sort();
+            names
+        };
+        let listed = |t: &antt_elab::session::LibraryChecked| {
+            // (what the modules declare, and the built-in axioms on which they rest)
+            let all = antt_elab::session::axioms_rested_on(&t.modules);
+            sorted(all.iter().map(|a| a.whole_name()).collect())
+        };
+        let held = |t: &antt_elab::session::LibraryChecked| {
+            let assumed = antt_elab::session::trust_but_for_idle_axioms(&t.globals).assumed;
+            sorted(assumed.iter().map(|name| name.to_string()).collect())
+        };
+        if listed(&cold) != listed(&warm)
+            || listed(&cold) != held(&cold)
+            || listed(&warm) != held(&warm)
+        {
+            failures.push(format!(
+                "{tag}/{name}: the axioms listed: {:?} elaborated, {:?} loaded; held by the kernel with no body: {:?} elaborated, {:?} loaded",
+                listed(&cold),
+                listed(&warm),
+                held(&cold),
+                held(&warm)
+            ));
+        }
+        let (cd, cx, cr) = census(&cold.globals);
+        let (wd, wx, wr) = census(&warm.globals);
+        for (kind, c, w) in [("definition", cd, wd), ("data", cx, wx), ("record", cr, wr)] {
+            if c.len() != w.len() {
+                failures.push(format!(
+                    "{tag}/{name}: {} {kind}(s) elaborated, {} loaded",
+                    c.len(),
+                    w.len()
+                ));
+            }
+            for ((cn, cc), (wn, wc)) in c.iter().zip(&w) {
+                compared += 1;
+                if cn != wn {
+                    failures.push(format!("{tag}/{name}: {kind} order: {cn} vs {wn}"));
+                    break;
+                }
+                if cc != wc {
+                    failures.push(format!(
+                        "{tag}/{name}: {kind} {cn} differs loaded vs elaborated\n  elaborated: {cc}\n  loaded:     {wc}"
+                    ));
+                }
+            }
+        }
+        eprintln!(
+            "ARTIFACT-IDENTITY-ORACLE: {tag}/{name}: {loaded} module(s) loaded; {} definitions, {} data declarations, {} records identical",
+            census(&warm.globals).0.len(),
+            census(&warm.globals).1.len(),
+            census(&warm.globals).2.len()
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    (compared, failures)
+}
+
+/// The library under lib/, every port tree under port/, and the fixture library `axioms`, each
+/// on its own kernel thread.
+#[test]
+fn artifact_identity_oracle() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut roots = vec![
+        here.join("../../lib"),
+        here.join("../../fixtures/surface/libraries/axioms"),
+    ];
+    if let Ok(rd) = std::fs::read_dir(here.join("../../port")) {
+        let mut trees: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join(antt_elab::project::PROJECT_FILE).exists())
+            .collect();
+        trees.sort();
+        roots.extend(trees);
+    }
+    let workers: Vec<_> = roots
+        .into_iter()
+        .map(|root| {
+            std::thread::spawn(move || {
+                antt_terms::with_large_stack(move |stack| {
+                    let (n, f) = compare_tree(&root, stack);
+                    (root, n, f)
+                })
+            })
+        })
+        .collect();
+    let mut failures = Vec::new();
+    let mut compared = 0;
+    for w in workers {
+        let (root, n, f) = w
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        eprintln!(
+            "ARTIFACT-IDENTITY-ORACLE: {n} item(s) compared under {}",
+            root.display()
+        );
+        compared += n;
+        failures.extend(f);
+    }
+    assert!(compared > 0, "no items compared");
+    if !failures.is_empty() {
+        panic!(
+            "ARTIFACT-IDENTITY-ORACLE: {} failure(s):\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 }

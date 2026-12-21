@@ -1,235 +1,212 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""For the programs that write antt text by rules on lines (tools/carry-nat, tools/carry-text).
+"""antt's reserved words and lexical patterns, for programs that read antt's text without running antt.
 
-`antt fmt` chooses where lines break, by their width. So such a program reads its source with those breaks taken out
-(`unbroken`), and its check holds a file to the words that it would write, however they are laid out (`same_words`).
-The layout is another test's to hold: crates/antt/tests/fmt_clean.rs. `unbroken/unbroken.py --cases` runs this file's own cases.
+The words are in words/words.json, which the test in crates/antt-elab/src/tests/words.rs writes from the lexer.
+The patterns below are written by hand. --check tests them against the samples in words.json, each a text with the lexer's reading of it.
+
+    python3 tools/words/words.py --write    rewrite the TextMate grammar, editors/antt.tmLanguage.json
+    python3 tools/words/words.py --check    fail if it is out of date, or if it reads a sample differently from the lexer (devloop.sh runs this)
 """
 
+import json
 import re
 import sys
+from pathlib import Path
 
-try:
-    from .antt_words import (
-        ALONE,
-        BYTE,
-        CLOSERS,
-        LINE_COMMENT,
-        MARKS_OF_A_USE_LINE,
-        OPENERS,
-        SECTION,
-        TEXT,
-        one_of,
-    )
-except ImportError:  # run by its path
-    from antt_words import (
-        ALONE,
-        BYTE,
-        CLOSERS,
-        LINE_COMMENT,
-        MARKS_OF_A_USE_LINE,
-        OPENERS,
-        SECTION,
-        TEXT,
-        one_of,
-    )
+HERE = Path(__file__).resolve().parent / "words"
+TABLE = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
 
-# what brackets do not count in: a byte, a quoted text, an escaped name, a block comment, a `--` comment
-OPAQUE = re.compile(
-    "|".join(
-        (BYTE.pattern, TEXT.pattern, "«[^»]*»", r"\{-.*?-\}", LINE_COMMENT.pattern)
-    )
+RESERVED = frozenset(TABLE["keywords"] + TABLE["sorts"] + TABLE["signs"])
+DELIMITERS = TABLE["delimiters"]
+# The words that may stand in front of a declaration, in their order. Those that are not reserved are names elsewhere: 'instance : T' declares one.
+MARKS = tuple(TABLE["marks"])
+MARKS_OF_A_USE_LINE = tuple(TABLE["marks_of_a_use_line"])
+
+
+def neither_space_nor(delimiters):
+    return "[^\\s" + re.sub(r"[\\\[\]^-]", r"\\\g<0>", delimiters) + "]"
+
+
+def but(*left_out):
+    return "".join(c for c in DELIMITERS if c not in left_out)
+
+
+def one_of(words):
+    return "(?:" + "|".join(re.escape(word) for word in words) + ")"
+
+
+# the delimiters that are a token each
+ALONE = but(".", '"', "«", "»")
+
+# Pattern strings, in the syntax that both Python's re and VS Code's Oniguruma accept.
+NAME_CHAR = neither_space_nor(DELIMITERS)
+# matches where a word begins, but not just after a dot
+BEGINS = f"(?<!{neither_space_nor(but('.', '«'))})"
+# matches where a word ends, unless a dot joins it to a next segment
+ENDS = f"(?!{NAME_CHAR}|\\.{neither_space_nor(but('«'))})"
+PATTERN = "pattern(?=\\s+(?:unfoldable\\s+)?abbrev\\s)"
+OTHER_MARK = one_of(w for w in MARKS if w != "pattern")
+ANY_MARKS = f"(?:(?:{PATTERN}|{OTHER_MARK}(?!\\s*[:{{]))\\s+)*"
+# the head of a block whose declarations share parameters
+SECTION = f"mod(?:ule)?\\s+_{ENDS}"
+OPENERS, CLOSERS = ("(", "{", "⦃", "["), (")", "}", "⦄", "]")
+
+LINE_COMMENT = re.compile(f"(?<!{neither_space_nor(but('«'))})--.*")
+TEXT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+BYTE = re.compile(
+    BEGINS
+    + r"""b'(?:\\x[0-9a-fA-F]{2}|\\[\\"'nrt0]|[ -&(-\[\]-~])'"""
+    + f"(?!{NAME_CHAR})"
 )
 
-# In a text that is `unbroken`: a line `from a.b use c, d` or `use a.b as c` that has no mark, argument or comment
-IMPORT = re.compile(
-    r"(?m)^(?:from (\S+) use((?: (?!--)\S+)*)|use ([^\s{(]+)( as \S+)?) *$"
-)
 
-LICENSE = re.compile(
-    r"\A(-- Copyright .*\n-- SPDX-.*\n|(--.*\n)*?-- Modified by Anthropic.*\n)\n"
-)
-
-
-def unbroken(text: str) -> str:
-    """The text with each line that goes on with a declaration, field or statement joined to the line above, unless a
-    comment stands between them, or the line above holds a `do` with its statements, which the break ends. It means what
-    the text meant. It does not know block comments that span lines."""
-    out, joins = [], False
-    # the open blocks, each as its column and the number of brackets around it; the open brackets; a block begins
-    blocks, depth, begins = [(0, 0)], 0, False
-    for line in text.split("\n"):
-        ends_in_a_comment = any(it.startswith("--") for it in OPAQUE.findall(line))
-        code = OPAQUE.sub(lambda it: "" if it[0][0] in "{-" else '""', line)
-        if not code.strip():
-            out.append(line)
-            joins = False
-            continue
-        column = len(line) - len(line.lstrip())
-        if begins and column > blocks[-1][0]:
-            blocks.append((column, depth))
-        while len(blocks) > 1 and (column < blocks[-1][0] or depth < blocks[-1][1]):
-            blocks.pop()
-        if joins and (column, depth) != blocks[-1]:
-            out[-1] += " " + line.lstrip()
-        else:
-            out.append(line)
-        words = re.sub(f"[{ALONE}.]", r" \g<0> ", code).split()
-        depth += sum((w in OPENERS) - (w in CLOSERS) for w in words)
-        begins, joins = (
-            words[-1] in ("where", "mutual", "do"),
-            not (ends_in_a_comment or "do" in words[:-1]),
-        )
-    return "\n".join(out)
-
-
-# TODO: delete this and its calls when antt no longer reads `module` and braces round a list
-def turned(text: str) -> str:
-    """The text with `mod _` for `module _`, and with its `use` and `open` lines written without brackets, as in
-    `from a.b t use c` for `use (a.b t).{c}`. A `use` line whose group holds another stays as it is, and so does an
-    `open` line whose groups nest more than eight deep."""
-    use = rf"(?m)^(( *)(?:{one_of(MARKS_OF_A_USE_LINE)} )*)use "
-    applied = r"\(\s*((?:.|\n(?=\2 ))*?)\s*\)"
-    listed = lambda inside: rf"\{{\s*({inside}*?),?\s*\}}"
-    fields = "[^{}]"
-    for _ in range(8):
-        fields = rf"(?:[^{{}}]|\{{{fields}*\}})"
-    for old, new in (
-        (rf"(?m)^( *)(?={SECTION})module", r"\1mod"),
-        (use + r"([^{}\n]*\{(?:[^{}]*,)?\s*)\*(?=[\s,}])", r"\1use \3«*»"),
-        (use + r"([^\s{(]+)\.\*(?!\S)", r"\1from \3 use *"),
-        (use + r"([^\s{(]+)\." + listed("[^{}]"), r"\1from \3 use \4"),
-        (use + applied + r"\." + listed("[^{}]"), r"\1from \3 use \4"),
-        (use + applied + r"(?=(?: as \S+)? *(?:--.*)?$)", r"\1use \3"),
-        (r"(?<=\suse )" + listed(fields), r"\1"),
+def leading_marks(words):
+    """How many marks the list 'words', a declaration's first words, begins with. A word before ':' or '{' is a name, and so is 'pattern' where no 'abbrev' follows."""
+    n = 0
+    while (
+        n + 1 < len(words)
+        and words[n] in MARKS
+        and words[n + 1] not in (":", "{")
+        and (words[n] != "pattern" or "abbrev" in words[n + 1 : n + 3])
     ):
-        text = re.sub(old, new, text)
-    return text
+        n += 1
+    return n
 
 
-def chained(text: str) -> str:
-    """The text with `[ a, b ]` written `(a ∷ b ∷ [])`. It knows lists whose elements hold no operator, comma or list."""
-    return re.sub(
-        r"\[\s([^\[\]↦=|]+)\s\]",
-        lambda it: "(" + " ∷ ".join(re.split(r",\s+", it[1]) + ["[]"]) + ")",
-        text,
-    )
+def use_of_a_from_line(words):
+    """Where the 'use' stands in 'words', the tokens of an item behind its marks, if they are a line 'from a.b use c'. Else None: 'from' is a name there."""
+    depth = 0
+    for n, word in enumerate(words if words[:1] == ["from"] else []):
+        if depth == 0 and word in ("use", ":", "=", ";", *CLOSERS):
+            return n if word == "use" else None
+        depth += (word in OPENERS) - (word in CLOSERS)
+    return None
 
 
-def same_words(a: str, b: str) -> bool:
-    """Whether two texts differ only in white space, in the separators that `antt fmt` writes or leaves out by the layout,
-    in lists that are `chained`, in lines that are `turned`, in how their plain imports are ordered and merged, and in the
-    license lines at the top."""
-    a, b = (unbroken(turned(LICENSE.sub("", it))) for it in (a, b))
-
-    def brought(text: str) -> set:
-        return {
-            (path or module, " ".join(name.split()), alias)
-            for path, names, module, alias in IMPORT.findall(text)
-            for name in names.split(",")
-            if name.strip() or module
-        }
-
-    def words(text: str) -> list:
-        spaced = re.sub(r"[(){}⦃⦄,;]", r" \g<0> ", chained(text)).replace(";", " ")
-        return re.sub(
-            r",\s*([)}])", r"\1", re.sub(r"(\s\[)\s+\|\s", r"\1 ", spaced)
-        ).split()
-
-    return brought(a) == brought(b) and words(IMPORT.sub("", a)) == words(
-        IMPORT.sub("", b)
-    )
+GRAMMAR = HERE.parent.parent / "editors/antt.tmLanguage.json"
+SCOPES = {
+    "comment": "comment.line.double-dash.antt",
+    "text": "string.quoted.double.antt",
+    "numeral": "constant.numeric.antt",
+    "keyword": "keyword.control.antt",
+    "sort": "constant.language.antt",
+    "sign": "keyword.operator.antt",
+    "hole": "invalid.hole.antt",
+    "escape": "variable.other.escaped.antt",
+    "declared": "entity.name.function.antt",
+    "operator": "keyword.operator.antt",
+    "type": "entity.name.type.antt",
+}
+# Kinds that color names, which the lexer's samples do not list.
+NAMES = ("escape", "declared", "operator", "type")
 
 
-def write(path: str, text: str) -> None:
-    """Writes `text` below the file's license lines unless the file has its words already, and says what is left to do."""
-    old = open(path, encoding="utf-8").read()
-    if not same_words(old, text):
-        head = LICENSE.match(old)
-        text = (head[0] if head else "") + LICENSE.sub("", text)
-        open(path, "w", encoding="utf-8").write(text)
-        print("written; now lay it out: antt fmt " + path)
+def rules():
+    """What an editor colors: each kind of word with its pattern. Of two that match at one place the first wins.
+    Where a pattern has a group, the group alone is colored."""
+    digits = lambda d: f"[{d}]+(?:_[{d}]+)*"
+    numeral = f"(?:0x{digits('0-9a-fA-F')}|0o{digits('0-7')}|0b{digits('01')}|{digits('0-9')})"
+    name = neither_space_nor(but("«", "»")) + "+"
+    its_colon = f"\\s*(?:\\{{[^{{}}]*\\}}\\s*)?:{ENDS}"
+    signature = name + its_colon
+    a_token = f"--|[0-9?]|{BYTE.pattern}|{one_of(sorted(RESERVED))}{ENDS}"
+    declared = f"(?!{a_token})({NAME_CHAR}+){ENDS}(?={its_colon})"
+    no_letter = f"(?:(?!!\\}})[^\\w'{NAME_CHAR[2:]})"
+    after_a_mark = "(?:" + "|".join(f"(?<={w} )" for w in MARKS) + ")"
+    marks = f"(?:{one_of(w for w in MARKS if w in RESERVED)}|{PATTERN})"
+    # (the 'use' of an 'open' further on the line is that one's)
+    a_use_follows = f'(?=\\s(?:(?!\\s--|\\sopen\\s|").)*\\suse{ENDS})'
+    return [
+        ("escape", f"«{NAME_CHAR}+»"),
+        ("comment", LINE_COMMENT.pattern),
+        ("numeral", BYTE.pattern),
+        ("text", TEXT.pattern),
+        ("keyword", BEGINS + one_of(TABLE["keywords"]) + ENDS),
+        ("keyword", BEGINS + "package(?=\\.)"),
+        ("keyword", BEGINS + PATTERN),
+        ("keyword", f"^\\s*(instance)(?=\\s+(?:{marks}\\s|{signature}))"),
+        ("keyword", f"(?<=let )instance(?=\\s)(?!\\s*[:=]{ENDS})"),
+        # (a guess: under a signature of that name it begins a clause)
+        ("keyword", f"(?:^\\s*|(?<=pub ))(instances)(?=\\s+{NAME_CHAR}+\\s+=\\s)"),
+        ("keyword", f"(?:^|(?<=\\{{))\\s*(from){a_use_follows}"),
+        ("keyword", f"{after_a_mark}from{a_use_follows}"),
+        ("sort", BEGINS + one_of(TABLE["sorts"]) + ENDS),
+        ("sign", BEGINS + one_of(w for w in TABLE["signs"] if w not in "[]") + ENDS),
+        ("numeral", BEGINS + numeral + ENDS),
+        ("hole", BEGINS + f"\\?{NAME_CHAR}*"),
+        # (a name that ends in ! before a brace, {x = n!}, is left as it is, and so is a !} set tight)
+        ("hole", "(?<!\\.)\\{!|(?<![^\\s)}!])!\\}"),
+        # Guesses from the spelling and the place, since only the scope checker knows what a name is.
+        ("declared", "^\\s*" + declared),
+        ("declared", after_a_mark + declared),
+        ("operator", f"{BEGINS}(?!{a_token}){no_letter}+{ENDS}"),
+        ("type", f"(?<!{neither_space_nor(but('«'))})[A-Zℕℤℚℝ]{NAME_CHAR}*"),
+    ]
 
 
-CASES = [
-    ("f :\n    A\n    → B\nf = g", "f : A → B\nf = g"),
-    (
-        "f = (\n  elim x [\n    | a ↦ b\n  ],\n  c,\n)\ng : A\ng = h",
-        "f = ( elim x [ | a ↦ b ], c, )\ng : A\ng = h",
-    ),
-    (
-        "f = record {\n  x = [\n    | i = 0 ↦ a\n  ];\n}\ng = h",
-        "f = record { x = [ | i = 0 ↦ a ]; }\ng = h",
-    ),
-    (
-        "f = g ⦃o = do\n    a\n    b⦄\n    c\ng = h",
-        "f = g ⦃o = do\n    a\n    b⦄ c\ng = h",
-    ),
-    ("f = do\n  x ← a\n      b\n  c\ng = h", "f = do\n  x ← a b\n  c\ng = h"),
-    ("f =\n    do a; b\n  where\n    a = c", "f = do a; b\n  where\n    a = c"),
-    (
-        "f = g\n  where\n    g :\n        A\n    g = a",
-        "f = g where\n    g : A\n    g = a",
-    ),
-    ("f = ( -- note\n  a,\n  b,\n)\ng = h", "f = ( -- note\n  a, b, )\ng = h"),
-    ('f = "(  --" «(» {- ( -}\n    a\ng = h', 'f = "(  --" «(» {- ( -} a\ng = h'),
-    ("f = b'('\n    a\ng = h", "f = b'(' a\ng = h"),
-    ("f =\n    {- alone -}\n    a--b\n    c", "f =\n    {- alone -}\n    a--b c"),
-    ("from M use\n    a,\n    b\nf = g", "from M use a, b\nf = g"),
-    ("mod M\n    (a : A) where\nf :\n    A", "mod M (a : A) where\nf : A"),
-    (
-        "mod _ (a : A) where\n  open a use\n      x,\n      y\n  f = g",
-        "mod _ (a : A) where\n  open a use x, y\n  f = g",
-    ),
-]
-TURNED = [
-    (
-        "module _ (a : A) where\n  module _{ℓ} where",
-        "mod _ (a : A) where\n  mod _{ℓ} where",
-    ),
-    ("use M\nuse a.M as N\nuse M.{}", "use M\nuse a.M as N\nfrom M use "),
-    ("pub use a.M.{\n  b,\n  c as d,\n}  -- e", "pub from a.M use b,\n  c as d  -- e"),
-    ("unfoldable pub use a.M.*", "unfoldable pub from a.M use *"),
-    (
-        "use (M {x = y}\n    (f z)).{a}\nuse (M t) as N",
-        "from M {x = y}\n    (f z) use a\nuse M t as N",
-    ),
-    ("  use (M t)\n  use (N ..).{a}", "  use M t\n  from N .. use a"),
-    (
-        "  pub open r use {a, f.{b, g.{d}}}\n  open s use c",
-        "  pub open r use a, f.{b, g.{d}}\n  open s use c",
-    ),
-    ("from x = from (y)\n-- use M.{a}", "from x = from (y)\n-- use M.{a}"),
-]
-# a text, one that has the same words, and one that has not
-SAME = [
-    ("use M.{a}\nuse M.{b as c}", "from M use\n    b as c, a", "from M use a, b"),
-    ("use M as N", "use M as N", "from M use N"),
-    ("pub use M.{a}", "pub from M use a", "from M use a"),
-    (
-        "module _ where\n  open r use {a, b}",
-        "mod _ where\n  open r use\n      a, b",
-        "mod _ where\n  open r use a",
-    ),
-]
+def colored(line):
+    """What the rules color in a line that holds no block comment, as the editor applies them: rows [kind, text], names left out."""
+    found, at = [], 0
+    while matches := [
+        (m.start(), k, kind, m)
+        for k, (kind, pattern) in enumerate(rules())
+        if (m := re.compile(pattern).search(line, at))
+    ]:
+        _, _, kind, m = min(matches)
+        found.append([kind, m[m.lastindex or 0]])
+        at = m.end()
+    return [row for row in found if row[0] not in NAMES]
 
 
-def cases():
+def grammar():
+    """The text that GRAMMAR should have."""
+    block = {"include": "#block-comment"}
+
+    def rule(kind, pattern):
+        scope = {"name": SCOPES[kind]}
+        if re.compile(pattern).groups:
+            scope = {"captures": {"1": scope}}
+        return {**scope, "match": pattern}
+
+    whole = {
+        "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+        "comment": "Generated by tools/words/words.py --write. Edit tools/antt_words.py, not this file.",
+        "name": "antt",
+        "scopeName": "source.antt",
+        "patterns": [block] + [rule(*row) for row in rules()],
+        "repository": {
+            "block-comment": {
+                "name": "comment.block.antt",
+                "begin": "\\{-",
+                "end": "-\\}",
+                "patterns": [block],
+            }
+        },
+    }
+    return json.dumps(whole, ensure_ascii=False, indent=2) + "\n"
+
+
+def main(args):
+    if args == ["--write"]:
+        GRAMMAR.write_text(grammar(), encoding="utf-8")
+        return 0
+    if args != ["--check"]:
+        print(__doc__, file=sys.stderr)
+        return 2
     wrong = [
-        f"{text!r} gave {unbroken(text)!r}"
-        for text, joined in CASES
-        if unbroken(text) != joined
+        f"the lexer reads {text!r} as {read}, but tools/antt_words.py reads it as {colored(text)}: fix the patterns there"
+        for text, read in TABLE["samples"]
+        if colored(text) != read
     ]
-    wrong += [
-        f"{text!r} was turned to {turned(text)!r}"
-        for text, new in TURNED
-        if turned(text) != new or turned(new) != new
-    ]
-    wrong += [
-        f"{text!r} is to have the words of {same!r}, and not those of {other!r}"
-        for text, same, other in SAME
-        if not same_words(text, same) or same_words(text, other)
-    ]
-    sys.exit("\n".join(wrong) or print("tools/unbroken: its own cases pass"))
+    if GRAMMAR.read_text(encoding="utf-8") != grammar():
+        wrong.append(
+            f"{GRAMMAR} is out of date: run python3 tools/words/words.py --write"
+        )
+    print("\n".join(wrong) or f"words: ok, {len(TABLE['samples'])} samples")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

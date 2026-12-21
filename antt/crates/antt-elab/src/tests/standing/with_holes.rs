@@ -1,373 +1,402 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! THE RECORD UNDER `--allow-holes` (docs/packaging.md §4.3a). A run under the flag goes by a record of what was judged, as a run without it does:
-//! - it keeps A RECORD OF ITS OWN, `judged-with-holes`, in the cache's own directory;
-//! - it also goes by the lines of THE PLAIN RECORD, in its own directory and in each directory below, each over the file that lies beside it, for a module that is whole and rests on no file in
-//!   part: such a line says that nothing which the module reaches has a hole or a refusal, and of such a module a run says the same with the flag and without it;
-//! - the other way about, a run without the flag goes by the flag's lines in its own directory, for such a module that reaches no hole;
-//! - a root may stand over a checked file that lies in a directory BELOW;
-//! - a module that STATES A HOLE OR RESTS ON ONE stands too, its rows kept on its line: the declarations with holes, goals and all, and what each declaration rests on.
-//!
-//! A hole that goes untold is a wrong yes: a host reads "no row" as "no hole beneath". So every [`World::run_under`] holds a run under the flag with the records to one without them and to one
-//! over an empty directory, row by row ([`told_of_holes`], [`told_of_all`]), and most tests here need to state only how each module came. Each is run in both layouts ([`Layout`]).
+//! Every kind of hole under every kind of reader; a hole that is dug, filled and dug again; a plug-in's module over a hole.
 
 use super::*;
-use Layout::{OneDirectory, TwoFolders};
 
-mod kinds_of_hole;
-mod limits_and_roots;
-mod lines;
-mod refused;
-mod two_kinds;
-mod walk;
+// ------------------------------------------------------------------------------------------------ every kind of hole, and every road to it
 
-const LAYOUTS: [Layout; 2] = [OneDirectory, TwoFolders];
+/// What stands before each kind of hole in its module.
+const BASE: &str =
+    "pub data N : Type 0 where\n  zero : N\n  suc : N → N\n\npub good : N\ngood = zero\n\n";
 
-/// A [`World`] of modules held in memory, for the test `test`, laid out so.
-fn world(test: &str, layout: Layout, texts: &[(&str, &str)]) -> World {
-    World::memory(&format!("holes-{test}-{layout:?}"), texts).laid_out(layout)
+/// A kind of hole: its name here; the declarations that have it, which follow [`BASE`] in the module `H`; the name that its readers take from `H`; a type and a term that mention that
+/// name, in which `@` stands for the way to `H`'s names; whether under the flag the declaration stands in by its signature; and whether its module can then have a checked file. (A probe keeps an
+/// error as data, which no file holds: its declaration is elaborated again in every run.)
+type Kind = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    bool,
+    bool,
+);
+
+const KINDS: [Kind; 7] = [
+    ("a-body", "pub f : N\nf = ?\n", "f", "@N", "@f", true, true),
+    (
+        "a-signature",
+        "pub f : ?\nf = zero\n",
+        "f",
+        "@N",
+        "@f",
+        false,
+        false,
+    ),
+    (
+        "a-probe",
+        "pub f : N\nf = {! zero !}\n",
+        "f",
+        "@N",
+        "@f",
+        true,
+        false,
+    ),
+    (
+        "a-where-function",
+        "pub f : N\nf = g\n  where\n    g : N\n    g = ?\n",
+        "f",
+        "@N",
+        "@f",
+        true,
+        true,
+    ),
+    (
+        "a-data-type",
+        "pub data T : Type 0 where\n  c : ? → T\n",
+        "T",
+        "@T → @T",
+        "λ t. t",
+        false,
+        false,
+    ),
+    (
+        "a-record",
+        "pub record T : Type 0 where\n  pub x : ?\n",
+        "T",
+        "@T → @T",
+        "λ t. t",
+        false,
+        false,
+    ),
+    // (without the flag `h` is skipped; under it `h` rests on the hole)
+    (
+        "a-skip-behind-it",
+        "pub f : N\nf = ?\n\npub h : N\nh = f\n",
+        "f",
+        "@N",
+        "@f",
+        true,
+        true,
+    ),
+];
+
+/// The module with the hole, and its readers. Six read what is admitted of it and rest on no hole: by a `use` line, by a path alone, by a `pub use`, through that one, by the type of a value of
+/// that one, and by the type of that. Five mention what has the hole, by the same roads.
+fn readers_of((_, holed, name, ty, term, ..): Kind) -> Vec<(&'static str, String)> {
+    let by = |way: &str, text: &str| text.replace('@', way);
+    vec![
+        ("H", format!("{BASE}{holed}")),
+        (
+            "ByUse",
+            "from H use N, good\n\npub u : N\nu = good\n".into(),
+        ),
+        ("ByPath", "pub p : H.N\np = H.good\n".into()),
+        (
+            "Passes",
+            "pub from H use N, good\n\npub m : N\nm = good\n".into(),
+        ),
+        (
+            "Chain",
+            "from Passes use N, good\n\npub r : N\nr = good\n".into(),
+        ),
+        (
+            "ByType",
+            "from Passes use m\n\npub t : Id _ m m\nt = refl\n".into(),
+        ),
+        (
+            "ByTypeAbove",
+            "from ByType use t\n\npub c : Id _ t t\nc = refl\n".into(),
+        ),
+        (
+            "OnUse",
+            format!(
+                "from H use N, {name}\n\npub x : {}\nx = {}\n",
+                by("", ty),
+                by("", term)
+            ),
+        ),
+        (
+            "OnPath",
+            format!("pub y : {}\ny = {}\n", by("H.", ty), by("H.", term)),
+        ),
+        (
+            "OnPasses",
+            format!(
+                "pub from H use N, {name}\n\npub k : {}\nk = {}\n",
+                by("", ty),
+                by("", term)
+            ),
+        ),
+        (
+            "OnChain",
+            format!(
+                "from OnPasses use N, {name}\n\npub l : {}\nl = {}\n",
+                by("", ty),
+                by("", term)
+            ),
+        ),
+        (
+            "OnType",
+            "from OnPasses use k\n\npub v : Id _ k k\nv = refl\n".into(),
+        ),
+    ]
 }
 
-fn commented(text: &str) -> String {
-    format!("{text}-- a comment\n")
-}
-
-/// One run under the flag, held as [`World::run_under`] holds it, told shortly.
-fn flagged(w: &World, roots: &[&str]) -> Told {
-    told(&w.run_under(roots, allow_holes))
-}
-
-fn row<'c>(c: &'c LibraryChecked, module: &str, name: &str) -> Vec<&'c crate::session::DeclReport> {
-    let rows = c.module(module).expect("reported").decls.iter();
-    rows.filter(|d| d.name == name).collect()
-}
-
-// ------------------------------------------------------------------------------------------------ the author's loop
-
-/// WHAT THE USE OF A PLAIN LINE UNDER THE FLAG LEANS ON: of a module beneath which nothing has a hole, the two kinds of run write THE SAME CHECKED FILE, byte for byte. Each kind makes the same
-/// modules from nothing, in a world of its own: a data type, a definition that reads a body, an axiom and a user of it. (Were the files other, then over one directory a plain line's length
-/// would speak of a file that a run under the flag has replaced, and a host that gathers the files would carry out another file than the run without the flag left.)
+/// SEVEN KINDS OF HOLE, each with readers on every road: a body, a signature, a probe, a `where` function, a data type, a record, and a hole with a declaration behind it that rests on it. Runs
+/// without the flag and under it, a comment in the module with the hole, and more of both. [`World::run_under`] holds each run to the road without the records and to a fresh run, row by row. The
+/// test itself sees to it that a hole is told in every run under the flag; and, for the kinds of which the module can be filed there, that in a run under the flag which follows another with
+/// nothing edited between them EVERY root stands.
 #[test]
-fn of_modules_with_no_hole_beneath_them_both_kinds_of_run_write_the_same_files() {
-    let texts = [
-        (
-            "H",
-            &*H.replace("pub f : N\nf = ?", "abbrev pub f : N\nf = suc zero"),
-        ),
-        ("U", U),
-        ("W", W),
-        (
-            "A",
-            "from H use N\n\naxiom pub given : N\n\npub a : N\na = given\n",
-        ),
-        (
-            "R",
-            "from H use N, suc, zero, f\n\npub r : Id N f (suc zero)\nr = refl\n",
-        ),
-    ];
-    let roots = ["H", "U", "W", "A", "R"];
-    let files = |test: &str, under: Under| -> Vec<Vec<u8>> {
-        let w = world(test, OneDirectory, &texts);
-        let said = told(&w.run_under(&roots, under));
-        assert!(said.iter().all(|(_, how)| *how == Made), "{test}: {said:?}");
-        let cache = w.cache(WITH);
-        (roots.iter())
-            .map(|name| std::fs::read(cache.path_of(name)).expect("it has a checked file"))
-            .collect()
-    };
-    let (plain, flagged) = (
-        files("bytes-plain", plainly),
-        files("bytes-flag", allow_holes),
-    );
-    for ((name, plain), flagged) in roots.iter().zip(&plain).zip(&flagged) {
-        assert!(
-            plain == flagged,
-            "{name}: the two kinds of run write other files"
-        );
+fn readers_over_every_kind_of_hole_say_what_a_fresh_run_says() {
+    for kind in KINDS {
+        for layout in LAYOUTS {
+            let texts = readers_of(kind);
+            let texts: Vec<(&str, &str)> = texts.iter().map(|(n, t)| (*n, &t[..])).collect();
+            let roots: Vec<&str> = texts.iter().map(|(name, _)| *name).collect();
+            let mut w = world(kind.0, layout, &texts);
+            let mut last_was_flagged = false;
+            for (step, act) in "ppfffpf#ffppff".chars().enumerate() {
+                let at = format!("{}, {layout:?}, step {step}", kind.0);
+                match act {
+                    'p' => {
+                        let c = w.run_under(&roots, plainly);
+                        assert!(
+                            !verdict(&c).builds(),
+                            "{at}: without the flag a hole is a refusal"
+                        );
+                    }
+                    'f' => {
+                        let c = w.run_under(&roots, allow_holes);
+                        let h = c.module("H").expect("reported");
+                        assert!(h.hole_counts().goals > 0, "{at}: no hole is told");
+                        if kind.5 {
+                            assert_eq!(verdict(&c), Verdict::AcceptedWithHoles, "{at}");
+                            assert_eq!(assumed(&c), ["H.f"], "{at}");
+                        }
+                        if kind.6 && last_was_flagged {
+                            assert_eq!(told(&c), all(&roots, Stands), "{at}");
+                        }
+                    }
+                    _ => w.set("H", &commented(texts[0].1)),
+                }
+                last_was_flagged = act == 'f';
+            }
+        }
     }
 }
 
-/// A hole, and a definition beside it that rests on nothing.
-const H: &str = "pub data N : Type 0 where\n  zero : N\n  suc : N → N\n\npub good : N\ngood = zero\n\npub f : N\nf = ?\n";
-/// It rests on the hole.
-const U: &str = "from H use N, f\n\npub x : N\nx = f\n";
-/// It imports the module with the hole, and rests on no hole.
-const W: &str = "from H use N, good\n\npub w : N\nw = good\n";
-/// A hole whose signature rests on the hole of `H`.
-const HOLED_ABOVE: &str = "from H use N, f\n\npub g : Id N f f\ng = ?\n";
-const THREE: [&str; 3] = ["H", "U", "W"];
+// ------------------------------------------------------------------------------------------------ dug, filled, dug again
 
-/// THE TEST THAT FINDS A HOLE LOST. `H.f` is a hole, `U.x` mentions it, and `W` mentions only `H.good`. An edit, and then three runs under the flag: each says what a run with no cache
-/// says, which [`World::run_under`] sees to, and from the second on all three modules stand. (As the design first stood, whether a module rests on a hole was read at a place that a module
-/// made from source does not pass: the second run said that there was no hole.)
+/// A HOLE IS DUG, FILLED, AND DUG AGAIN, under roots that stand. The deep mark of all that reaches the module moves with its text. So after each edit the module is made, what reaches it is visited,
+/// and the run tells of the hole, or of none; the line of the filled module has lost its rows, and so have those above it. From the run after that all stand again. With runs without the flag between
+/// them too, which go by their own record.
 #[test]
-fn after_an_edit_each_run_under_the_flag_tells_of_the_hole_and_from_the_second_on_all_stand() {
+fn a_hole_that_is_dug_filled_and_dug_again_is_told_as_a_fresh_run_tells_it() {
+    let filled = H.replace("f = ?", "f = zero");
     for layout in LAYOUTS {
-        let mut w = world("lost", layout, &[("H", H), ("U", U), ("W", W)]);
-        assert_eq!(flagged(&w, &THREE), all(&THREE, Made), "{layout:?}");
-        for edited in [commented(H), H.to_string()] {
-            w.set("H", &edited);
-            for run in 1..=3 {
-                let c = w.run_under(&THREE, allow_holes);
-                let assumed: Vec<String> = (crate::session::assumed_of(&c.modules).iter())
-                    .map(|listed| listed.whole_name())
-                    .collect();
-                assert_eq!(assumed, ["H.f"], "{layout:?}, run {run}");
-                let x = &c.module("U").expect("reported").decls;
-                assert!(
-                    matches!(&x[..], [x] if x.name == "x" && x.depends_on_holes == ["H.f"]),
-                    "{layout:?}, run {run}: {x:?}"
-                );
-                assert!(c.module("W").expect("reported").decls.is_empty() || run == 1);
-                assert_eq!(
-                    Verdict::of_file(&[], None, &c.modules),
-                    Verdict::AcceptedWithHoles,
-                    "{layout:?}, run {run}"
-                );
-                if run > 1 {
-                    assert_eq!(told(&c), all(&THREE, Stands), "{layout:?}, run {run}");
+        for plain_runs_between in [false, true] {
+            let test = format!("dug-{plain_runs_between}");
+            let mut w = world(&test, layout, &[("H", &filled), ("U", U), ("W", W)]);
+            for (step, holed) in [false, true, false, true, true, false]
+                .into_iter()
+                .enumerate()
+            {
+                let at = format!("{layout:?}, {test}, step {step}");
+                w.set("H", if holed { H } else { &filled });
+                if plain_runs_between {
+                    assert_eq!(
+                        verdict(&w.run_under(&THREE, plainly)).builds(),
+                        !holed,
+                        "{at}"
+                    );
+                }
+                for run in 1..=3 {
+                    let c = w.run_under(&THREE, allow_holes);
+                    let (wanted, rests): (_, &[&str]) = match holed {
+                        true => (Verdict::AcceptedWithHoles, &["H.f"]),
+                        false => (Verdict::Accepted, &[]),
+                    };
+                    assert_eq!(verdict(&c), wanted, "{at}, run {run}");
+                    assert_eq!(assumed(&c), rests, "{at}, run {run}");
+                    let on_holes: Vec<&String> = (c.module("U").expect("reported").decls.iter())
+                        .flat_map(|d| &d.depends_on_holes)
+                        .collect();
+                    assert_eq!(on_holes, rests, "{at}, run {run}");
+                    if run > 1 {
+                        assert_eq!(told(&c), all(&THREE, Stands), "{at}, run {run}");
+                    }
                 }
             }
         }
     }
 }
 
-// ------------------------------------------------------------------------------------------------ which record a root stands by
+// ------------------------------------------------------------------------------------------------ a plug-in's module over a hole
 
-/// A module above an edit that rests on a hole, or has one, is left unopened while the same holes lie under what it needs. What then opens it finds the hole under a sealed body.
+/// A text with a hole where [`in_part`]'s has a refusal: `good` is admitted, and `bad` stands in by its signature.
+const GOOD_AND_A_HOLE: &str =
+    "abbrev pub good : Type 1\ngood = Type 0\n\nabbrev pub bad : Type 1\nbad = ?\n";
+
+/// Of the row `name` of `G.Given`: its place, and those of its goals, in the plug-in's own terms ([`ModuleReport::placed`]); and the holes beneath it.
+fn placed(c: &LibraryChecked, name: &str) -> (String, Vec<String>, Vec<String>) {
+    let m = c.module("G.Given").expect("reported");
+    let [d] = row(c, "G.Given", name)[..] else {
+        panic!("one row of {name}: {:?}", m.decls)
+    };
+    (
+        format!("{:?}", m.placed(d.span)),
+        (d.goals.iter().map(|g| format!("{:?}", m.placed(g.span)))).collect(),
+        d.depends_on_holes.clone(),
+    )
+}
+
+/// A MODULE THAT A PLUG-IN FILLS, whose mark the plug-in states and whose declarations stand in no text: each place is a ticket, which a line keeps by its number, and which the report hands back
+/// with the plug-in's own handle. Here such a module RESTS ON A HOLE of a text (`tie-bad` cites `A.bad`), and STATES A HOLE of its own (`dug`), with a declaration at the very ticket of that one
+/// which rests on it (`on-dug`). Under the flag it stands, and the plug-in is not asked to fill it. Its rows are at their tickets, in the same order, on every road: made, standing, without the
+/// records, for a caller that wants the session. A text above it that rests on its hole stands too. With the hole of the text filled, the module is visited, and rests on that hole no more.
 #[test]
-fn what_rests_on_the_same_holes_as_before_is_not_loaded_for_its_rows() {
-    let top = "from U use x\nfrom H use N\n\npub t : N\nt = x\n";
-    let roots = ["H", "U", "G", "T"];
+fn a_module_that_a_plugin_fills_stands_over_a_hole_with_its_rows_at_their_tickets() {
+    fn wanted_with_holes(opts: CheckOptions) -> CheckOptions {
+        session_wanted(allow_holes(opts))
+    }
     for layout in LAYOUTS {
-        let texts = [("H", H), ("U", U), ("G", HOLED_ABOVE), ("T", top)];
-        let mut w = world("as-said", layout, &texts);
-        flagged(&w, &roots);
-        let mut above = |module: &str, text: &str| {
-            w.set(module, text);
-            let c = w.run_under(&roots, allow_holes);
-            let under = |d: &&crate::session::DeclReport| d.depends_on_holes.join(" ");
-            let t: Vec<String> = row(&c, "T", "t").iter().map(under).collect();
-            (["U", "G", "T"].map(|name| of(&told(&c), name)), t.concat())
+        let plugin = Given {
+            cites: true,
+            digs: Digs::AHoleAndWhatRestsOnIt,
+            ..Given::new("this test", true)
         };
-        let more = format!("{H}\npub other : N\nother = ?\n");
-        assert_eq!(above("H", &more), ([Unopened; 3], "H.f".into()));
-        let edited = above("T", &commented(top));
-        assert_eq!(edited, ([Loaded, Stands, Made], "H.f".into()));
-        let moved = "pub data N : Type 0 where\n  zero : N\n  suc : N → N\n\npub other : N\nother = ?\n\npub f : N\nf = other\n";
-        let (came, under) = above("H", moved);
-        assert_eq!((came[2], &*under), (Loaded, "H.other"));
-        let filled = moved.replace("other = ?", "other = zero");
-        assert_eq!(above("H", &filled).1, "");
-        let (came, under) = above("H", moved);
-        assert_eq!((came[2], &*under), (Loaded, "H.other"));
-    }
-}
-
-/// The same through a type: `T` names a data type alone, whose constructor names a definition that turns from resting on nothing to resting on the hole, and back.
-#[test]
-fn a_hole_that_comes_under_a_type_reaches_what_names_the_type_alone() {
-    let v = |is: &str| format!("from H use N, f, good\n\npub v : N\nv = {is}\n");
-    let data = "from H use N\nfrom V use v\n\npub data D : Type 0 where\n  d : Id N v v → D\n";
-    let top = "from Y use D\nfrom H use N, f\n\npub t : D → D\nt x = x\n\npub u : N\nu = f\n";
-    let roots = ["H", "V", "Y", "T"];
-    let texts = [("H", H), ("V", &*v("good")), ("Y", data), ("T", top)];
-    let mut w = world("under-a-type", OneDirectory, &texts);
-    for (is, rows) in [("good", 1), ("f", 1), ("good", 0), ("f", 1)] {
-        w.set("V", &v(is));
-        let c = w.run_under(&roots, allow_holes);
-        let t = row(&c, "T", "t");
-        let rests = t.iter().any(|d| d.depends_on_holes == ["H.f"]);
-        assert_eq!((t.len(), rests), (rows, is == "f"), "{is}");
-    }
-}
-
-/// What stands with no body, by the reports of `c`, by whole names.
-fn assumed(c: &LibraryChecked) -> Vec<String> {
-    (crate::session::assumed_of(&c.modules).iter())
-        .map(|listed| listed.whole_name())
-        .collect()
-}
-
-/// The verdict over all the modules of `c`.
-fn verdict(c: &LibraryChecked) -> Verdict {
-    Verdict::of_file(&[], None, &c.modules)
-}
-
-/// Whether the record `of` in the directory of `cache` has a line for the module `name`.
-fn has_a_line(cache: &Cache, of: crate::judged::Of, name: &str) -> bool {
-    let record = crate::judged::Record::read_of(&cache.dir, of);
-    record.number(name).is_some_and(|k| record.has_a_line(k))
-}
-
-/// Whether the checked file of the module `name`, by its report in `c`, lies in the directory of `cache`; and a file does lie where the report says.
-fn lies_in(c: &LibraryChecked, name: &str, cache: &Cache) -> bool {
-    let at = c.module(name).expect("reported").checked_file_at.as_ref();
-    at.is_some_and(|at| at.is_file() && at.starts_with(&cache.dir))
-}
-
-const FOUR_TEXTS: [(&str, &str); 4] = [("A", A), ("B", B), ("C", C), ("D", D)];
-
-/// THE ROAD FROM NOTHING under the flag, with no hole anywhere: the first run makes every module, and from the second on every root stands, by the record that such runs keep for
-/// themselves. They make no plain record: a run under the flag adds nothing to that.
-#[test]
-fn from_nothing_every_root_stands_from_the_second_run_on_by_a_record_of_its_own() {
-    for layout in LAYOUTS {
-        let w = world("road", layout, &FOUR_TEXTS);
-        assert_eq!(flagged(&w, &FOUR), all(&FOUR, Made), "{layout:?}");
-        for run in 2..=4 {
-            let c = w.run_under(&FOUR, allow_holes);
-            assert_eq!(told(&c), all(&FOUR, Stands), "{layout:?}, run {run}");
-            assert_eq!(verdict(&c), Verdict::Accepted, "{layout:?}, run {run}");
-            for name in FOUR {
-                assert!(lies_in(&c, name, &w.cache_of_the_flag(WITH)), "{name}");
-            }
-        }
-        assert!(w.record_of_the_flag().is_file(), "{layout:?}");
-        for cache in [w.cache(WITH), w.cache_of_the_flag(WITH)] {
-            assert!(!cache.judged_path().exists(), "{layout:?}: a plain record");
-        }
-    }
-}
-
-/// THE PLAIN RECORD'S LINES ARE GOOD UNDER THE FLAG. After runs without the flag in which all was admitted, the very first run under it has every root standing: by the plain lines, in the
-/// cache's own directory or in the directory below, and over the files that the plain runs left, where they lie. It writes nothing: no file, and not the plain record. The plain runs that
-/// follow find all as they left it.
-#[test]
-fn the_first_run_under_the_flag_goes_by_the_lines_of_the_runs_without_it() {
-    for layout in LAYOUTS {
-        let w = world("lent", layout, &FOUR_TEXTS);
-        w.settle(&FOUR);
-        let before = super::super::below::holds(&w.cache(WITH).dir);
-        for run in 1..=2 {
-            let c = w.run_under(&FOUR, allow_holes);
-            assert_eq!(told(&c), all(&FOUR, Stands), "{layout:?}, run {run}");
-            for name in FOUR {
-                assert!(lies_in(&c, name, &w.cache(WITH)), "{layout:?}: {name}");
-                assert!(!c.module(name).expect("reported").file_written, "{name}");
-            }
-        }
-        if layout == TwoFolders {
-            assert!(files(&w.cache_of_the_flag(WITH).dir).is_empty());
-            assert!(super::super::below::holds(&w.cache(WITH).dir) == before);
-        }
-        assert_eq!(w.run(&FOUR), all(&FOUR, Stands), "{layout:?}");
-    }
-}
-
-/// A plain line counts under the flag only if NOTHING THAT ITS MODULE REACHES WAS LEFT UNADMITTED. On the road without the flag a hole is a refusal: its module has a file in part, what rests on
-/// it is skipped, and what reads the rest of the module has a whole file over a file in part, and stands so in every plain run. None of those lines lets a root stand under the flag: in the
-/// first run under it all three are visited, and the hole is told. A module beside them stands at once.
-#[test]
-fn a_plain_line_over_a_hole_lets_nothing_stand_under_the_flag() {
-    for layout in LAYOUTS {
-        let w = world("over", layout, &[("H", H), ("U", U), ("W", W), ("D", D)]);
-        let roots = ["H", "U", "W", "D"];
-        w.run(&roots);
-        let plain = w.run(&roots);
-        assert_eq!(
-            (of(&plain, "U"), of(&plain, "W"), of(&plain, "D")),
-            (StandsInPart, Stands, Stands),
-            "PREMISE: {plain:?}"
+        let asked = Arc::clone(&plugin.asked);
+        let texts = [
+            ("A", GOOD_AND_A_HOLE),
+            ("User", "pub u : Type 1\nu = G.Given.tie-good\n"),
+            ("OnTheText", "pub v : Type 1\nv = G.Given.tie-bad\n"),
+            ("OnTheDug", "pub w : Type 1\nw = G.Given.on-dug\n"),
+        ];
+        let roots = ["A", "G.Given", "User", "OnTheText", "OnTheDug"];
+        let mut w =
+            World::plugged(&format!("holes-filled-{layout:?}"), &texts, plugin).laid_out(layout);
+        let cold = w.run_under(&roots, allow_holes);
+        assert_eq!(told(&cold), all(&roots, Made), "{layout:?}");
+        let rows = |c: &LibraryChecked| {
+            let names: Vec<String> = (c.module("G.Given").expect("reported").decls.iter())
+                .filter(|d| d.status != Status::Admitted || !d.depends_on_holes.is_empty())
+                .map(|d| d.name.clone())
+                .collect();
+            (
+                names,
+                ["tie-bad", "dug", "on-dug"].map(|name| placed(c, name)),
+            )
+        };
+        let first = rows(&cold);
+        assert_eq!(first.0, ["tie-bad", "dug", "on-dug"], "PREMISE, {layout:?}");
+        let [tie, dug, on_dug] = &first.1;
+        assert!(
+            tie.0.contains("11") && tie.2 == ["A.bad"],
+            "PREMISE: {tie:?}"
         );
-        let c = w.run_under(&roots, allow_holes);
-        let first = told(&c);
-        for name in THREE {
-            assert!(!stands(of(&first, name)), "{layout:?}: {first:?}");
+        assert!(
+            dug.0.contains("20") && dug.1.len() == 1 && dug.1[0].contains("21"),
+            "PREMISE: {dug:?}"
+        );
+        assert!(
+            on_dug.0.contains("20") && on_dug.2 == ["dug"],
+            "PREMISE: {on_dug:?}"
+        );
+        for run in 2..=3 {
+            asked.lock().expect("not poisoned").clear();
+            let c = w.with_the_record(&roots, allow_holes).checked;
+            assert!(
+                !(asked.lock().expect("not poisoned")).contains(&"fill G.Given".to_string()),
+                "{layout:?}, run {run}: the plug-in is asked to fill a module that stands"
+            );
+            assert_eq!(told(&c), all(&roots, Stands), "{layout:?}, run {run}");
+            assert_eq!(rows(&c), first, "{layout:?}, run {run}");
+            assert_eq!(
+                assumed(&c),
+                ["A.bad", "G.Given.dug"],
+                "{layout:?}, run {run}"
+            );
+            w.without_the_record(&roots, allow_holes);
         }
-        assert_eq!(of(&first, "D"), Stands, "{layout:?}");
-        assert_eq!(assumed(&c), ["H.f"], "{layout:?}");
+        // (the three roads, held to one another and to a fresh run)
+        assert_eq!(rows(&w.run_under(&roots, allow_holes)), first, "{layout:?}");
+        assert_eq!(
+            rows(&w.run_under(&roots, wanted_with_holes)),
+            first,
+            "{layout:?}"
+        );
+        w.set("A", &GOOD_AND_A_HOLE.replace("bad = ?", "bad = Type 0"));
+        let c = w.run_under(&roots, allow_holes);
+        assert!(!stands(of(&told(&c), "G.Given")), "{layout:?}");
+        assert_eq!(assumed(&c), ["G.Given.dug"], "{layout:?}");
+        assert!(
+            row(&c, "G.Given", "tie-bad")
+                .iter()
+                .all(|d| d.depends_on_holes.is_empty()),
+            "{layout:?}"
+        );
         assert_eq!(flagged(&w, &roots), all(&roots, Stands), "{layout:?}");
     }
 }
 
-/// A ROOT STANDS OVER A FILE THAT LIES BELOW, by a line of the flag's own record. The plain folder has the files and has lost its record, as where a host does not carry that. The first run
-/// under the flag visits every module, takes each from below, where it lies, and copies nothing up. From the second on all stand, and each report says that its file lies below. (As the
-/// design first stood, the length of a line's file was asked in the cache's own directory alone: no such line could ever have let a root stand, and a loop that stays under the flag
-/// would have gained nothing in this layout.)
+/// Such a module that STATES A HOLE AND NOTHING ELSE: no note, no axiom, nothing that rests on anything. Its line keeps the plug-in's handles all the same, by which the places of the hole's row are
+/// told. (As the design first stood, a file with nothing to say but its holes counted as silent: it would have kept no handles, and the row could not have been read against its tickets.)
 #[test]
-fn in_two_folders_a_root_stands_over_a_file_that_lies_below() {
-    // (The flag's own folder is there already; or nothing has made it yet, and the run, which has no file to put there, makes it for its record.)
-    for folder_is_there in [true, false] {
-        let w = world(&format!("below-{folder_is_there}"), TwoFolders, &FOUR_TEXTS);
-        w.settle(&FOUR);
-        std::fs::remove_file(w.record()).expect("the plain record");
-        for road in [WITH, WITHOUT].into_iter().filter(|_| folder_is_there) {
-            std::fs::create_dir_all(w.cache_of_the_flag(road).dir).expect("made");
-        }
-        assert_eq!(
-            w.cache_of_the_flag(WITH).dir.exists(),
-            folder_is_there,
-            "PREMISE"
+fn a_module_that_a_plugin_fills_with_a_hole_and_nothing_else_to_say_keeps_its_handles() {
+    for layout in LAYOUTS {
+        let plugin = Given {
+            digs: Digs::AHole,
+            ..Given::new("this test", true)
+        };
+        let w = World::plugged(&format!("holes-lone-{layout:?}"), &[], plugin).laid_out(layout);
+        let first = placed(&w.run_under(&["G.Given"], allow_holes), "dug");
+        assert!(
+            first.0.contains("20") && first.1.len() == 1 && first.1[0].contains("21"),
+            "PREMISE: {first:?}"
         );
-        let first = flagged(&w, &FOUR);
-        assert!(first.iter().all(|(_, how)| kept(*how)), "{first:?}");
         for run in 2..=3 {
-            let c = w.run_under(&FOUR, allow_holes);
-            let at = format!("the folder is there: {folder_is_there}, run {run}");
-            assert_eq!(told(&c), all(&FOUR, Stands), "{at}");
-            for name in FOUR {
-                assert!(lies_in(&c, name, &w.cache(WITH)), "{at}: {name}");
-                let own = w.cache_of_the_flag(WITH);
-                assert!(
-                    has_a_line(&own, crate::judged::Of::WithHoles, name),
-                    "{at}: {name}"
-                );
-            }
+            let c = w.run_under(&["G.Given"], allow_holes);
+            assert_eq!(told(&c), all(&["G.Given"], Stands), "{layout:?}, run {run}");
+            assert_eq!(placed(&c, "dug"), first, "{layout:?}, run {run}");
+            assert_eq!(assumed(&c), ["G.Given.dug"], "{layout:?}, run {run}");
         }
-        assert!(files(&w.cache_of_the_flag(WITH).dir).is_empty());
-        // A file below that has another length: its root is visited.
-        let at = w.cache(WITH).path_of("D");
-        let (bytes, twin) = (
-            std::fs::read(&at).expect("its file"),
-            w.cache(WITHOUT).path_of("D"),
-        );
-        for place in [&at, &twin] {
-            std::fs::write(place, [&bytes[..], b"\n"].concat()).expect("written");
-        }
-        assert!(!stands(of(&flagged(&w, &FOUR), "D")));
     }
 }
 
-/// THE AUTHOR'S LOOP IN TWO FOLDERS. After a plain run in which all was admitted the author digs a hole, and runs under the flag again and again. The first such run makes the module
-/// with the hole, in the flag's own folder. What stands above it is visited once. From the second run on all stand, wherever their files lie; nothing in the plain folder ever moves,
-/// which [`World::run_under`] sees to. The hole is filled again as it was: the modules of which the flag's folder has come to hold a file are visited once more, since a plain line speaks of the file
-/// beside it alone; the others stand at once. And the plain lines have not worn out: a run without the flag finds all standing.
+/// TWO ROWS AT ONE PLACE KEEP THE ORDER IN WHICH THEY WERE DECLARED, whichever comes first. A host may declare two things at one ticket. Here `first`, which rests on another module's hole, comes
+/// before `dug`, which has a hole of its own; the test of the rows at their tickets, above, has the hole first. A line keeps the rows with holes in one string and what merely rests in another,
+/// so the order cannot be read off the places: it is that of the list of what each row rests on, which is the order of the report that the line was made of.
 #[test]
-fn in_two_folders_the_loop_under_the_flag_visits_what_is_above_an_edit_once() {
-    let filled = H.replace("f = ?", "f = zero");
-    let mut w = world(
-        "loop",
-        TwoFolders,
-        &[("H", &filled), ("U", U), ("W", W), ("D", D)],
-    );
-    let roots = ["H", "U", "W", "D"];
-    w.settle(&roots);
-    assert_eq!(flagged(&w, &roots), all(&roots, Stands));
-    w.set("H", H);
-    let c = w.run_under(&roots, allow_holes);
-    let first = told(&c);
-    assert_eq!(
-        (of(&first, "H"), of(&first, "D")),
-        (Made, Stands),
-        "{first:?}"
-    );
-    assert!(lies_in(&c, "D", &w.cache(WITH)));
-    for run in 2..=4 {
-        let c = w.run_under(&roots, allow_holes);
-        assert_eq!(told(&c), all(&roots, Stands), "run {run}");
-        assert!(lies_in(&c, "H", &w.cache_of_the_flag(WITH)), "run {run}");
-        assert_eq!(assumed(&c), ["H.f"], "run {run}");
+fn two_rows_at_one_ticket_stand_in_the_order_in_which_they_were_declared() {
+    for layout in LAYOUTS {
+        let plugin = Given {
+            // (by which the module may name `A.bad`)
+            cites: true,
+            digs: Digs::WhatRestsOnAHoleAndThenAHole,
+            ..Given::new("this test", true)
+        };
+        let texts = [("A", GOOD_AND_A_HOLE)];
+        let roots = ["A", "G.Given"];
+        let w = World::plugged(&format!("holes-tie-{layout:?}"), &texts, plugin).laid_out(layout);
+        let rows = |c: &LibraryChecked| -> Vec<String> {
+            (c.module("G.Given").expect("reported").decls.iter())
+                .filter(|d| d.status != Status::Admitted || !d.depends_on_holes.is_empty())
+                .map(|d| d.name.clone())
+                .collect()
+        };
+        let made = rows(&w.run_under(&roots, allow_holes));
+        let (first, dug) = (
+            made.iter().position(|n| n == "first"),
+            made.iter().position(|n| n == "dug"),
+        );
+        assert!(first.is_some() && first < dug, "PREMISE: {made:?}");
+        for run in 2..=3 {
+            let c = w.run_under(&roots, allow_holes);
+            assert_eq!(told(&c), all(&roots, Stands), "{layout:?}, run {run}");
+            assert_eq!(rows(&c), made, "{layout:?}, run {run}");
+        }
     }
-    w.set("H", &filled);
-    let c = w.run_under(&roots, allow_holes);
-    assert_eq!(assumed(&c), [""; 0]);
-    assert_eq!(of(&told(&c), "D"), Stands);
-    assert_eq!(flagged(&w, &roots), all(&roots, Stands));
-    assert_eq!(
-        w.run(&roots),
-        all(&roots, Stands),
-        "the plain lines have not worn out"
-    );
 }

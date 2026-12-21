@@ -2,7 +2,7 @@
 -- message: the `.law` component of `_`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s5 §5.2 D4: the data comes from two terms. Twin: `good`, from one.
+-- s5 §5.2 D4: `hlevel` passes over `h`, whose type is open, and takes `p`; with the blank written, as in `good`, it takes `h`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -14,11 +14,18 @@ data Eq (a : ℕ) : ℕ → Type 0 where
 
 record S : Type 0 where
   a : ℕ
-  b : ℕ
-  law : Eq a (suc b) → ⊥
+  law : Eq a (suc a) → ⊥
 
-good : S → S → S
-good p q = let s : S = _ in let d : Eq s.a p.a = rfl in let e : Eq s.b p.b = rfl in s
+good : (s : S) (A : Type 0) (f : S → A) (y : A) (p : Path A (f s) y) (q : (t : S) → Path A (f t) y) → Path A (f s) y
+good s A f y p q =
+  let t : S = s in
+  let e : Eq t.a s.a = rfl in
+  let k : Path A (f t) y → Path A (f s) y = λ h. hlevel in
+  k (q t)
 
-bad : S → S → S
-bad p q = let s : S = _ in let d : Eq s.a p.a = rfl in let e : Eq s.b q.b = rfl in s
+bad : (s : S) (A : Type 0) (f : S → A) (y : A) (p : Path A (f s) y) (q : (t : S) → Path A (f t) y) → Path A (f s) y
+bad s A f y p q =
+  let t : S = _ in
+  let e : Eq t.a s.a = rfl in
+  let k : Path A (f t) y → Path A (f s) y = λ h. hlevel in
+  k (q t)

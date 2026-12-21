@@ -1,83 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Unknown types, and how they are solved.
+-- Maps from numbers to lists.
 
-from Rattle.limits.specs.TheConstants use MAX_IDS
-use RattleLanguage.Syntax as Mir
-from RattleReference.Prelude use
-    Action, Bool, List, Option, [], false, for_each, get, is_some, length, modify, no_fuel, none,
-    not, only_if, pure, require, some, suc, true, when, zero, zip, ℕ, if◌then◌else◌, ◌&&◌, ◌+◌,
-    ◌==◌, ◌>>=◌, ◌>>◌, ◌∷◌
-from RattleReference.Traits.Environments use Fact
-from RattleReference.Tries use Trie, at, change, empty
-from RattleReference.Types use
-    Bound, Head, Range, Ty, any_float, any_integer, any_type, fold, has_head, head, leaf, mentions,
-    of_scalar, of_unknown, parts, same, shape
+from RattleReference.Prelude use List, Text, [], suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌∷◌
 
-pub record Inference : Type 0 where
-  pub unknowns : ℕ
-  pub solved : Trie Ty
-  pub pending : List Bound
-  pub selected : List Fact  -- so that a chain of iterators doesn't take exponential time
+pub data Trie (A : Type 0) : Type 0 where
+  empty : Trie A
+  branch : List A → Trie A → Trie A → Trie A
 
-abbrev pub no_inference : Inference
-no_inference = record { unknowns = 0; solved = empty; pending = []; selected = [] }
-
-abbrev pub Infer : Type 0 → Type 0
-Infer = Action Inference
-
-abbrev pub fresh : Range → Infer Ty
-fresh range = do
-  state ← get
-  modify λ it. record it { unknowns = it.unknowns + 1 }
-  pure (leaf (of_unknown state.unknowns range))
-
-abbrev pub has_unknown : Ty → Bool
-has_unknown = mentions (elim [ of_unknown _ _ ↦ true | _ ↦ false ])
-
-abbrev fill_in : Trie Ty → (rounds : ℕ) → Ty → Ty
-fill_in _ zero = λ τ. τ
-fill_in solved (suc rounds) = fold λ top below. elim top [
-  | of_unknown number range ↦ elim (at solved number) [
-    | τ ∷ _ ↦ fill_in solved rounds τ
-    | [] ↦ leaf (of_unknown number range)
+mod _ {A : Type 0} where
+  abbrev pub at : Trie A → ℕ → List A
+  at empty _ = []
+  at (branch own even odd) key = elim key [
+    | zero ↦ own
+    | suc rest ↦ elim (rest % 2) [ zero ↦ at even (rest / 2) | suc _ ↦ at odd (rest / 2) ]
   ]
-  | other ↦ shape other below
-]
 
-abbrev pub resolve : Ty → Infer Ty
-resolve τ = do state ← get; pure (fill_in state.solved state.unknowns τ)
+  abbrev opened : Trie A → List A × Trie A × Trie A
+  opened empty = ([], empty, empty)
+  opened (branch own even odd) = (own, even, odd)
 
-abbrev pub is_in_range : Range → Head → Bool
-is_in_range any_type _ = true
-is_in_range any_integer (of_unknown _ any_integer) = true
-is_in_range any_integer (of_scalar (Mir.int _)) = true
-is_in_range any_integer (of_scalar Mir.usize) = true
-is_in_range any_integer (of_scalar Mir.isize) = true
-is_in_range any_float (of_unknown _ any_float) = true
-is_in_range any_float (of_scalar (Mir.float _)) = true
-is_in_range any_float (of_scalar (Mir.maybe_nan _)) = true
-is_in_range _ _ = false
+  abbrev change_within : (depth : ℕ) → (List A → List A) → Trie A → ℕ → Trie A
+  change_within zero _ trie _ = trie
+  change_within (suc depth) f trie key =
+      let (own, even, odd) = opened trie in
+      elim key [
+        | zero ↦ branch (f own) even odd
+        | suc rest ↦ elim (rest % 2) [
+          | zero ↦ branch own (change_within depth f even (rest / 2)) odd
+          | suc _ ↦ branch own even (change_within depth f odd (rest / 2))
+        ]
+      ]
 
--- The unknown's number, if it may stand for that type.
-abbrev solvable : (unknown τ : Ty) → Option ℕ
-solvable (leaf (of_unknown number range)) τ =
-    let is_it = λ (top : Head). has_head top (leaf (of_unknown number range)) in
-    only_if (is_in_range range (head τ) && not (mentions is_it τ)) number
-solvable _ _ = none
+  abbrev pub change : (List A → List A) → Trie A → ℕ → Trie A
+  change = change_within 64
 
-abbrev unify_within : (fuel : ℕ) → Ty → Ty → Infer Unit
-unify_within zero _ _ = no_fuel
-unify_within (suc fuel) left right = do
-  σ ← resolve left
-  τ ← resolve right
-  when (not (same σ τ)) (elim (solvable σ τ) [
-    | some number ↦ modify λ it. record it { solved = change (τ ∷◌) it.solved number }
-    | none ↦ if is_some (solvable τ σ) then unify_within fuel τ σ else do
-      require (has_head (head σ) τ && length (parts σ) == length (parts τ)) "mismatched types"
-      for_each (zip (parts σ) (parts τ)) λ (a, b). unify_within fuel a b
-  ])
+-- Those with one key stay in order.
+abbrev pub index_by : {A : Type 0} → (A → ℕ) → List A → Trie A
+index_by _ [] = empty
+index_by key (first ∷ rest) = change (first ∷◌) (index_by key rest) (key first)
 
-abbrev pub unify : Ty → Ty → Infer Unit
-unify = unify_within MAX_IDS
+abbrev pub hash : Text → ℕ
+hash [] = 0
+hash (first ∷ rest) = (first + 31 * hash rest) % 8191

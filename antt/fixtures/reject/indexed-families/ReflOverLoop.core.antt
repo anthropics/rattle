@@ -1,19 +1,16 @@
--- expect: reject [IndexMismatch] reflOverLoop
+-- expect: reject [NotStrictlyPositive] X
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The loop method the circle's eliminator asks for at the motive P x = Id S¹ base x is a
--- dependent path PathP (i. Id S¹ base (loop i)) refl refl (docs/kernel/eliminators.md: a path
--- constructor's method is a dependent path in the motive over the constructor). In homotopy type
--- theory that type is EMPTY — it says transport of refl along loop is refl, i.e. loop = refl. The
--- one candidate the core can write, ⟨i⟩ refl, needs refl : Id S¹ base (loop i) at a generic i,
--- and the index check by conversion (docs/kernel/signatures.md, CH's introduction rule) refuses
--- it: base ≢ loop i away from the endpoints — closing this route to K through Id, beside K.core.antt
--- (the motive) and JOnVariableAtSameIndex.core.antt (computation on a neutral).
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
+-- The sort, AT AN INDEX, as the domain of an infinitary argument: (X zero → X (suc zero)) →
+-- X (suc zero) has the sort to the left of an arrow. Infinitary domains are ambient types checked
+-- where the sorts do not exist (docs/kernel/signatures.md R1 and "Why strict positivity cannot be
+-- violated": the argument grammar is `a ::= X ē' | (y : A) →ext a` with the sort in codomain
+-- position only). reject/signatures/NegativeOccurrence.core.antt is the unindexed `(Bad → Bad) → Bad`;
+-- this file checks that an APPLIED sort `X zero` is recognized as the sort all the same.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-reflOverLoop : PathP (i. Id S¹ base (loop i)) refl refl
-reflOverLoop = ⟨i⟩ refl
+data X : ℕ → Type 0 where
+  base : X zero
+  lam  : (X zero → X (suc zero)) → X (suc zero)

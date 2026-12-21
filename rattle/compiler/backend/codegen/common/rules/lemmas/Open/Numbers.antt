@@ -1,299 +1,263 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Words that the code finds by a type's table.
+-- Where a value lies that a local may take.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Machine use load
-use Rattle.mid.specs.Graph as Mid
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use Inst, Operand as Word
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Addr
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86, no_action
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Concluding use exactly_in, has_pointer
 from Rattle.o3_rules.specs.Lemmas.Builtins.Memory use MayRead
-from Rattle.o3_rules.specs.Lemmas.Finishing use finishing_rule
-from Rattle.o3_rules.specs.Lemmas.Following use knowing
-from Rattle.o3_rules.specs.Lemmas.Images.Parts use tag_of_image
-from Rattle.o3_rules.specs.Lemmas.Open.Accessing use public_lasts
-from Rattle.o3_rules.specs.Lemmas.Open.Assigning use size_of_typed
-from Rattle.o3_rules.specs.Lemmas.Open.Offers use offer_in_reach, offers_part, offers_source
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Values.Accesses use
-    Aborts, FindsPlace, HasLayout, at_place, finds_as, finds_tag
-from Rattle.o3_rules.specs.Lemmas.Values.Computing use valid_of_image
-from Rattle.o3_rules.specs.Lemmas.Values.Evaluating use IsValid
-from Rattle.o3_rules.specs.Lemmas.Values.Giving use
-    IsOneAction, IsShortHome, runs_action, sets_exact_by_move
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_typed
-from Rattle.o3_rules.specs.Lemmas.Within use
-    both_last, finds_less, finds_next, finds_seeing, finds_then
-from Rattle.o3_tracking.specs.Activation use Describes, Public
-from Rattle.o3_tracking.specs.Builtins.Finding use Evaluates
-from Rattle.o3_tracking.specs.Builtins.Numbers use FindsNumber, IsTypedIn
-from Rattle.o3_tracking.specs.Builtins.Operating use IsExactlyIn
-from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Scope, this, types
-from Rattle.o3_tracking.specs.Places use Found, is_projected
-from Rattle.o3_tracking.specs.Shared.Loans use Loan
-from Rattle.o3_tracking.specs.Shared.Open use HasSource
-from Rattle.o3_tracking.specs.Statements use DoesStatement, Facts, ground_at
-from Rattle.o3_tracking.specs.Within use Finds, IsMore, Lasts, Taken
+from Rattle.o3_rules.specs.Lemmas.Following use as_tree, by_computing, is_now, knowing
+from Rattle.o3_rules.specs.Lemmas.Images.Typing use stands_for_less
+from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use assuming
+from Rattle.o3_rules.specs.Lemmas.Open.Lending.Borrowing use lies_in_reach, part_lies
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use
+    AreKept, beside, defining_rule, from_beside, is_draft, later_drafted, settled_drafted,
+    settles_as, settles_so, shows_drafted, source_is_offered, source_is_shown, stays_beside
+from Rattle.o3_rules.specs.Lemmas.Values.Giving use finds_by_giving
+from Rattle.o3_rules.specs.Lemmas.Writing use settled_after_write
+from Rattle.o3_tracking.specs.Activation use Describes, setting
+pub from Rattle.o3_tracking.specs.Assigning use Assigns, Offers, Takes
+from Rattle.o3_tracking.specs.Known use
+    IsSettled, Known, Run, Scope, Shows, lending, size_of, this, types, with_value
+from Rattle.o3_tracking.specs.Numbers use CanGive
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, Loan, Loans, Source
+from Rattle.o3_tracking.specs.Shared.Open use Defines, HasSource, Settles, drafted
+from Rattle.o3_tracking.specs.Statements use Facts, IsLater, Passes, ground_at, leaving
+from Rattle.o3_tracking.specs.Within use Sets, Taken
 from Rattle.wide_run.specs.Run use Bytes
-from Rattle.x64_refinement.specs.Convention use bytes_from
-from Rattle.x64_refinement.specs.Internal.Shapes use tag_bytes, variant_with
-from Rattle.x64_refinement.specs.Lemmas.Places.Arrangement use tag_is_inside
-from Rattle.x64_refinement.specs.Lemmas.Places.Digits use digits_of_read, load_of_digits
-from RattleDenotation.Context use gives, has_type
+from RattleDenotation.Context use Action, has_type
 from RattleDenotation.Denotation use finish_with, run_action
-from RattleDenotation.Expressions use evaluate
-from RattleDenotation.Tables use late_method
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use from_offset, read_digits
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Proofs.Value use fits_iff
-from RattleLanguage.Syntax use
-    Local, Place, Rvalue, Ty, address_of, assign, copy, u32, variant_at, variant_of
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value, Values, aggregate, has_nan, int, ptr
+from RattleDenotation.Expressions use Locals, update
+from RattleFunction.Agreement use IsWellFormed
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Proofs.Information use BytesBelow
+from RattleLanguage.Syntax use Local, Ty
+from RattleLanguage.Value use Value
 from RattleMachine.Thread use Computation
-from RattleTables.Stored use Tables
-from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
+from RattleTrees.Proofs.Tree use bind_assoc
 from RattleTrees.Tree use ◌>>=◌
-from native.Nat use mod-eq_of_lt
-from std.Bool use false, true
-from std.List use List, ◌∷◌
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
+from std.List use [], append-nil, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Run) where
-  abbrev pub HasVariant : Concrete → (address variant : ℕ) → Bytes → Type 0
-  HasVariant ty address variant bytes =
-      let tag = tag_bytes it.context.declarations ty in
-      variant_with it.context.declarations ty (load tag.size (address + tag.start) bytes)
-      ≡ some variant
-
-  -- `IsAt` says where the code has the value's address and its type's table.
-  pub record ReadsVariant (taken : Taken) (from to : Code)
-      (IsAt : (address : ℕ) → Concrete → Tables → Regs → Type 0) (result : Word) : Type 1 where
-    pub reads :
-        (known : Known) (now : MirState) (tree : Computation) (ty : Concrete) (address variant : ℕ)
-        → let tag = tag_bytes it.context.declarations ty in
-          MayRead (ground_at it now) (address + tag.start) tag.size
-          → Finds it taken from to known now tree
-              (λ regs bytes. IsAt address ty now.tables regs × HasVariant ty address variant bytes)
-              (λ (_ : Unit {0}). tree)
-              (λ _ _. Unit)
-              λ _ _ regs _. operand regs result ≡ variant
-
-  -- The code finds where the value of the loan's local is.
-  pub record FindsWhole (scope : Scope) (taken : Taken) (from to : Code) (loan : Loan)
-      (IsAt : (address : ℕ) → Concrete → Tables → Regs → Type 0) : Type 1 where
-    pub finds :
-        (known : Known) (now : MirState) (tree : Computation) (ty : Concrete) (variant : ℕ)
-        (fields : Values)
-        → IsSettled it scope known now
-        → known.locals loan.local ≡ some (aggregate ty variant fields)
-        → (start : ℕ) × HasSource it known loan start
-          × Finds it taken from to known now tree
-              (λ _ _. Unit)
-              (λ (_ : Unit {0}). tree)
-              (λ _ _. Unit)
-              λ _ later regs _. IsAt start ty later.tables regs
-
-pub number_rule :
-    {it : Run} {scope : Scope} {targets : List ℕ} {taken more : Taken} {from to : Code}
-    (target : Local) (rvalue : Rvalue) (register : ℕ) (result : Word)
-    → scope.depth ≤ taken.depth
-    → IsMore it taken more
-    → scope.owned target ≡ none
-    → IsOneAction rvalue
-    → is_some (late_method (assign target rvalue)) ≡ false
-    → IsShortHome it target register
-    → FindsNumber it scope taken from
-        (Mid.plain (Inst.Move (record { id = register }) result) ∷ to.0, to.1)
-        rvalue result
-    → DoesStatement it scope targets (assign target rvalue) from to
-number_rule {it} {taken} {more} {to} target rvalue register result fits grows is_free is_one
-      is_early has_home found =
-    finishing_rule {taken = taken} {Answer = Value} {IsAnswer = λ _ value _. has_nan value ≡ false}
-      {Gives = λ _. IsTypedIn it result} (fits, omega only grows.depth) more target (λ value. value)
-      is_free grows.depth
-      (λ known now rest settled.
-        let finish = finish_with it.context (types it) known.locals target in
-        let action = evaluate it.context known.locals rvalue in
-        finds_as
-          (rw (is_early, runs_action it.context.declarations.target rvalue action is_one)
-            (bind_assoc (run_action action) finish rest))
-          (found.finds known now (λ value. finish value >>= rest) settled))
-      λ known value later has_none scope ty any_bytes deep settled exists is_typed valid.
-        let (image, is_image, sets) =
-          sets_exact_by_move it more known later to target register result value has_none has_home
-            scope ty any_bytes deep settled exists is_typed valid in
-        (image, is_image,
-          elim sets [
-            | inl (same, implies) ↦
-                inl (same, λ regs bytes (shows, has). implies regs bytes (shows, has ty is_typed))
-            | inr steps ↦ inr λ regs bytes (shows, has). steps regs bytes (shows, has ty is_typed)
-          ])
-
-pub evaluated_number :
-    {it : Run} {scope : Scope} {taken : Taken} {from to : Code} {rvalue : Rvalue} {result : Word}
-    → ((known : Known) (now : MirState) → Evaluates it taken from to rvalue result known now)
-    → FindsNumber it scope taken from to rvalue result
-evaluated_number evaluates = record {
-  finds = λ known now next _.
-      finds_less ((evaluates known now).finds next) (λ _ _ _ given. given)
-        λ value _ _ has_none. (value, refl, has_none, λ _ _ _ has _ _. has);
-}
-
-is_valid :
-    (it : Run) (value : Value) (ty : Ty) → has_type it.context value ty ≡ true → IsValid value
-is_valid it value ty is_typed =
-    let (image, is_image, _, _, _) = image_of_typed it.context value ty is_typed in
-    valid_of_image it.context.declarations (is_for_x86 it) value image is_image
-
-variant_is_in : (it : Run) (now : MirState) (variant : ℕ) (ty : Ty)
-    → has_type it.context (int u32 (pos variant)) ty ≡ true
-    → IsExactlyIn it now variant (int u32 (pos variant))
-variant_is_in it now variant ty is_typed =
-    let value = int u32 (pos variant) in
-    let does_fit = is_valid it value ty is_typed in
-    let small : variant < 2 ^ 32 = omega only ((fits_iff u32 (pos variant)).0 does_fit) in
-    exactly_in it now variant value _ refl small (does_fit, omega only small, tt)
-
-mod _ {it : Run} {scope : Scope} {taken more : Taken} {from middle to : Code} {result : Word}
-    (grows : IsMore it taken more) where
-  pub address_number : (place : Place) (Located : Known → Found → Tables → Facts)
-      → (is_projected place ≡ true → Aborts it scope from place)
-      → FindsPlace it scope from place taken middle (λ _. Unit) Located
-      → ((other : Scope) (known : Known) (found : Found)
-          → Lasts it other more λ now. Located known found now.tables)
-      → ((known : Known) (now : MirState) (tree : Computation) (found : Found)
-          → Finds it more middle to known now tree
-              (Located known found now.tables)
-              (λ (_ : Unit {0}). tree)
-              (λ _ _. Unit)
-              λ _ _ regs _. operand regs result ≡ found.0.address % 2 ^ 64)
-      → FindsNumber it scope taken from to (address_of place) result
-  address_number place Located aborts finds lasts computes = record {
-    finds = λ known now next settled.
-        at_place scope place next settled (λ pointer _. gives (ptr pointer)) aborts
-          λ found locates. finds_as (pure-bind (ptr found.0) next) (
-            finds_then (λ _ _ _. Unit) (grows.registers, grows.depth.0, grows.depth.1)
-              (finds known now _ found settled locates tt) (λ _ _ _. tt) (λ _ _ _ _ _ _ _ _ _. tt)
-              (λ other _.
-                both_last _ _ (public_lasts it other more found.0.provenance)
-                  (lasts other known found))
-              λ _ later _ _ points other Extra fits kept still given then.
-                let IsPublic : MirState → Facts = λ s _ _. Public (this it) s found.0.provenance in
-                knowing _ (λ regs bytes shows. (shows.0, (shows.1, (given regs bytes shows).1)))
-                  (computes known later _ found points other
-                    (λ s regs bytes.
-                      Extra s regs bytes
-                      × (IsPublic s regs bytes × Located known found s.tables regs bytes))
-                    fits
-                    (both_last _ _ kept (
-                      both_last _ _ (public_lasts it other more found.0.provenance)
-                        (lasts other known found)))
-                    still (λ _ _ shows. shows.1.1.1)
-                    λ _ last again is_settled _.
-                      knowing _
-                        (λ _ _ (shows, same). ((shows.0, shows.1.0),
-                          λ ty is_typed.
-                            let small = is_valid it (ptr found.0) ty is_typed in
-                            rw (same ∙ mod-eq_of_lt small) (
-                              has_pointer it last found.0.address found.0.provenance small
-                                shows.1.1.0)))
-                        (then (ptr found.0) last again is_settled refl)));
+mod _ {it : Run} {known : Known} {now : MirState} where
+  pub offers_less :
+      {image : Mir.Bytes} {size start : ℕ} {source : Source} {is_whole : Bool} (less : Mir.Bytes)
+      → BytesBelow size less image
+      → Offers it known now image size source is_whole start
+      → Offers it known now less size source is_whole start
+  offers_less {image} less below offers = record {
+    is_word = offers.is_word;
+    lies = offers.lies;
+    stands = λ regs bytes shows i inside.
+        stands_for_less (Describes (this it) now) now.memory (less i) (image i) _ (below i inside)
+          (offers.stands regs bytes shows i inside);
   }
 
-  mod _ (IsAt : (address : ℕ) → Concrete → Tables → Regs → Type 0)
-      (lasts : (other : Scope) (address : ℕ) (ty : Concrete)
-        → Lasts it other more λ now regs _. IsAt address ty now.tables regs)
-      (reads : ReadsVariant it more middle to IsAt result) where
-    pub variant_at_number : (place : Place)
-        → Aborts it scope from place
-        → FindsPlace it scope from place taken middle
-            (HasLayout it)
-            (λ _ found tables regs _. IsAt found.0.address found.1 tables regs)
-        → FindsNumber it scope taken from to (variant_at place) result
-    unfolding tag_bytes variant_with
-    variant_at_number place aborts finds = record {
-      finds = λ known now next settled.
-          finds_then (λ _ _ _. Unit) (grows.registers, grows.depth.0, grows.depth.1)
-            (finds_tag place _ aborts finds known now next settled) (λ _ _ _. tt)
-            (λ _ _ _ _ _ _ _ _ _. tt) (λ other tag. lasts other tag.found.0.address tag.found.1)
-            λ tag later _ is_tag.
-              finds_less
-                (reads.reads known later _ tag.found.1 tag.found.0.address tag.variant
-                  (rw is_tag.has_shape is_tag.may_read))
-                (λ _ bytes shows (_, is_at).
-                  let (small, digits) = is_tag.is_there bytes shows.0 in
-                  (is_at,
-                    rw (is_tag.has_shape, load_of_digits _ tag.number _ bytes small digits)
-                      is_tag.has_variant))
-                λ _ last _ _. (int u32 (pos tag.variant), refl, refl,
-                  λ _ _ _ same ty is_typed.
-                    rw same (variant_is_in it last tag.variant ty is_typed));
-    }
+  mod _ {scope : Scope} {any_bytes : Bytes}
+      (valid : IsWellFormed (setting it.call) now.memory any_bytes)
+      (settled : IsSettled it scope known now) where
+    pub offers_source : (loan : Loan) (start : ℕ) (value : Value)
+        → known.locals loan.local ≡ some value
+        → HasSource it known loan start
+        → Offers it known now
+            (known.images loan.local)
+            (size_of it loan.local)
+            loan.source loan.is_whole start
+    offers_source _ _ value found source =
+        let offered = source_is_offered settled valid source in
+        record {
+          is_word = offered.is_word;
+          lies = offered.lies;
+          stands = λ regs bytes. source_is_shown value regs bytes found source;
+        }
 
-    pub variant_of_number : (loan : Loan)
-        → FindsWhole it scope taken from middle loan IsAt
-        → FindsNumber it scope taken from to (variant_of (copy loan.local)) result
-    variant_of_number loan finds = record {
-      finds =
-          λ known now next settled. by_value known now next settled (known.locals loan.local) refl;
-    }
-      where
-        by_value : (known : Known) (now : MirState) (next : Value → Computation)
-            → IsSettled it scope known now
-            → (found : Option Value) → known.locals loan.local ≡ found
-            → Finds it taken from to known now
-                (run_action (
-                    bind found
-                      (elim [ aggregate _ variant _ ↦ gives (int u32 (pos variant)) | _ ↦ none ]))
-                  >>= next)
-                (λ _ _. Unit)
-                next
-                (λ value _. has_nan value ≡ false)
-                (IsTypedIn it result)
-        by_value known now next settled (some (aggregate ty variant fields)) same =
-            let declarations = it.context.declarations in
-            let tag = tag_bytes declarations ty in
-            let whole = aggregate ty variant fields in
-            let image = known.images loan.local in
-            let has = settled.values loan.local whole same in
-            let is_image = has.has_image in
-            let size = size_of_typed it loan.local has.ty whole has.exists has.is_typed in
-            let (number, is_read, is_variant) =
-              bind_found (read_digits tag.size (from_offset tag.start image))
-                (variant_with declarations ty)
-                (tag_of_image declarations (is_for_x86 it) ty variant fields image is_image) in
-            let inside =
-              tag_is_inside declarations (is_for_x86 it) ty (ap is_some is_image.has_layout) in
-            let (start, source, found) =
-              finds.finds known now (next (int u32 (pos variant))) ty variant fields settled same in
-            finds_as (pure-bind _ next) (
-              finds_next more middle (λ _ _ _. Unit) grows found (λ _ _ _. tt)
-                (λ _ _ _ _ _ _ _ _ _ _. tt) (λ other _ _. lasts other start ty)
-                λ other _ later _ still _ _. finds_seeing λ _ _ _ sees.
-                  let part =
-                    offers_part sees.well_formed still (from_offset tag.start image) tag.start
-                      tag.size (rw (← size) inside) (λ _ _. refl)
-                      (offers_source sees.well_formed still loan start whole same source) in
-                  finds_less
-                    (reads.reads known later _ ty start variant
-                      (offer_in_reach sees.well_formed still part))
-                    (λ regs bytes shows (_, is_at).
-                      let (small, digits) =
-                        digits_of_read (Describes (this it) later) later.memory tag.size number _
-                          (bytes_from (start + tag.start) bytes) is_read
-                          λ i early. (part.stands regs bytes shows i early, shows.0.are_bytes _) in
-                      (is_at, rw (load_of_digits _ number _ bytes small digits) is_variant))
-                    λ _ last _ _. (int u32 (pos variant), refl, refl,
-                      λ _ _ _ has own is_typed.
-                        rw has (variant_is_in it last variant own is_typed)))
-        by_value _ _ next _ _ _ = λ _ _ _ _ _ _ _ _. no_action next
+    pub offer_in_reach : {image : Mir.Bytes} {size start : ℕ} {source : Source} {is_whole : Bool}
+        → Offers it known now image size source is_whole start
+        → MayRead (ground_at it now) start size
+    offer_in_reach {size = size} {start} {source} {is_whole} offers =
+        lies_in_reach it scope valid settled start size is_whole source offers.lies
+
+    pub offer_ends : {image : Mir.Bytes} {size start : ℕ} {source : Source} {is_whole : Bool}
+        → Offers it known now image size source is_whole start
+        → start + size < 2 ^ 64
+    offer_ends {size = zero} offers = omega only offers.is_word
+    offer_ends {size = suc last} offers = omega only (offer_in_reach offers last omega).1
+
+    pub offers_part :
+        {whole : Mir.Bytes} {size start : ℕ} {source : Source} {is_whole : Bool} (image : Mir.Bytes)
+        (offset part : ℕ)
+        → offset + part ≤ size
+        → ((i : ℕ) → i < part → whole (offset + i) ≡ image i)
+        → Offers it known now whole size source is_whole start
+        → Offers it known now image part source false (start + offset)
+    offers_part {size = size} {start} {source} {is_whole} _ offset part inside same offers =
+        record {
+          is_word = omega only (inside, offer_ends offers);
+          lies = part_lies it now start size offset part is_whole source inside offers.lies;
+          stands = λ regs bytes shows i below.
+              let address : start + offset + i ≡ start + (offset + i) = omega in
+              rw (address, ← same i below) (offers.stands regs bytes shows (offset + i) omega);
+        }
+
+-- ## Drafts
+
+pub are_kept :
+    (draft : Loan) (loans : Loans) → AreKept loans (draft ∷ beside draft.local loans) draft
+are_kept _ _ _ (inl same) = inl same
+are_kept draft loans loan (inr listed) = inr (from_beside draft.local loans loan listed)
+
+pub update_drafted :
+    (known : Known) (loans : Loans) (target : Local) (start : ℕ) (image : Mir.Bytes) (value : Value)
+    → update (drafted known loans target start image).locals target value
+      ≡ update known.locals target value
+update_drafted known _ target _ _ value =
+    fun_ext λ local. same (eqb local target) (known.locals local)
+  where
+    same : (test : Bool) (old : Option Value)
+        → cond test (some value) (cond test none old) ≡ cond test (some value) old
+    same true _ = refl
+    same false _ = refl
+
+mod _ {it : Run} {scope : Scope} {taken : Taken} {from to : Code} {known : Known} {now : MirState}
+    {tree : Computation} {Given : Facts} where
+  pub settles_assuming : {IsNext : Known → Type 0} {Then : Regs → Type 0}
+      → ((any_bytes : Bytes)
+          → IsWellFormed (setting it.call) now.memory any_bytes
+          → Settles it scope taken from to known now tree Given IsNext Then)
+      → Settles it scope taken from to known now tree Given IsNext Then
+  settles_assuming settles = record {
+    runs = λ points fits settled rest. record {
+      goes = λ is_running. assuming (this it) settled.is_laid_out λ any_bytes valid.
+          ((settles any_bytes valid).runs points fits settled rest).goes is_running;
+    };
+  }
+
+  pub settles_given : {IsNext : Known → Type 0} {Then : Regs → Type 0} (Less : Facts)
+      → ((regs : Regs) (bytes : Bytes)
+          → Shows it known now regs bytes
+          → Given regs bytes
+          → Less regs bytes)
+      → Settles it scope taken from to known now tree Less IsNext Then
+      → Settles it scope taken from to known now tree Given IsNext Then
+  settles_given _ implies settles = record {
+    runs = λ points fits settled rest.
+        knowing _ (λ regs bytes (shows, given). (shows, implies regs bytes shows given))
+          (settles.runs points fits settled rest);
+  }
+
+  -- What is offered becomes the draft of the loan's local.
+  pub assigns_by_drafting :
+      (draft : Loan) (start : ℕ) (image : Mir.Bytes) (value : Value) (after : Loans)
+      → scope.owned draft.local ≡ none
+      → it.plan.is_open draft.local ≡ true
+      → Offers it known now image (size_of it draft.local) draft.source draft.is_whole start
+      → let loans = draft ∷ beside draft.local known.loans in
+        Assigns it
+          (lending scope loans)
+          taken from to
+          (drafted known loans draft.local start image)
+          now tree Given draft.local value after
+        → Assigns it scope taken from to known now tree Given draft.local value after
+  assigns_by_drafting draft start image value _ is_free is_open offers assigns =
+      let loans = draft ∷ beside draft.local known.loans in
+      let kept = are_kept draft known.loans in
+      settles_as (drafted known loans draft.local start image) Given
+        (later_drafted it known now draft start image loans kept is_now)
+        (settled_drafted it known now draft start image loans kept is_free is_open
+          (record { is_word = offers.is_word; lies = offers.lies }))
+        (λ regs bytes shows given.
+          (shows_drafted it known now draft start image loans kept regs bytes
+              (offers.stands regs bytes shows) shows,
+            given))
+        (settles_so
+          (λ _ (locals, same).
+            (locals ∙ update_drafted known loans draft.local start image value, same))
+          assigns)
+
+  pub assigns_by_setting : (target : Local) (value : Value) (ty : Ty)
+      → scope.owned target ≡ none
+      → get_elem? (types it) target ≡ some ty
+      → has_type it.context value ty ≡ true
+      → Sets it taken from to known now Given target value
+      → Assigns it scope taken from to known now tree Given target value scope.loans
+  assigns_by_setting target value ty is_free exists is_typed sets =
+      settles_assuming λ any_bytes valid. record {
+        runs = λ _ fits settled rest.
+            let (image, is_image, computes) =
+              sets scope ty any_bytes fits settled exists is_typed valid in
+            let next = with_value known target value image in
+            let still : IsLater it known now known now = is_now in
+            by_computing computes (
+              knowing _ (λ _ _ shows. (shows, tt))
+                (rest next now
+                  (record {
+                    slots = λ _. inl refl;
+                    frames = refl;
+                    memory = still.memory;
+                    tables = still.tables;
+                  })
+                  (subst (λ loans. IsSettled it (lending scope loans) next now)
+                    (sym settled.has_loans)
+                    (settled_after_write it scope target value image ty is_free exists is_typed
+                      is_image settled))
+                  (refl, settled.has_loans)));
+      }
+
+pub takes_by_defining :
+    {it : Run} {scope : Scope} {taken : Taken} {from to : Code} {loan : Loan} {place : Addr}
+    {before after : Loans}
+    → scope.owned loan.local ≡ none
+    → it.plan.is_open loan.local ≡ true
+    → AreAmong before scope.loans
+    → Defines it taken from to loan place before after
+    → Takes it scope taken from to loan place after
+takes_by_defining {it} {scope} {loan = loan} {before = before} {after} is_free is_open among defines
+      known now tree value ty image start settled exists is_typed is_image offers =
+    let loans = loan ∷ beside loan.local known.loans in
+    let own : eqb loan.local loan.local ≡ true = grind_qf only in
+    assigns_by_drafting loan start image value after is_free is_open offers (
+      settles_given _ (λ _ _ _ given. (given, tt))
+        (settles_so (λ _ defined. (defined.0, defined.1 ∙ append-nil after))
+          (defines.defines (lending scope loans) (drafted known loans loan.local start image) now
+            tree value ty start [] (λ _. Unit) is_free exists is_typed (rw own is_image)
+            (is_draft it known now loan start image loans (are_kept loan known.loans) (inl refl))
+            (λ other listed outlasts. inr (
+              stays_beside loan.local known.loans other (rw settled.has_loans (among other listed))
+                λ same. outlasts.1 (rw same refl)))
+            (λ _ never. absurd never) λ _ _ _ _. tt)))
+
+-- ## Values that MIR has at once
+
+pub giving_rule :
+    {it : Run} {scope : Scope} {from to : Code} (taken : Taken) (target : Local) (after : Loans)
+    (action : Locals → Option Action) (Good : Known → Value → Type 0)
+    → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
+    → ((known : Known) (now : MirState)
+        → IsSettled it scope known now
+        → CanGive (Good known) (action known.locals))
+    → ((known : Known) (value : Value) (now : MirState) (tree : Computation) (ty : Ty)
+        → IsSettled it scope known now
+        → Good known value
+        → get_elem? (types it) target ≡ some ty
+        → has_type it.context value ty ≡ true
+        → Assigns it scope taken from to known now tree (λ _ _. Unit) target value after)
+    → Passes it scope []
+        (leaving after [])
+        (λ locals. run_action (action locals) >>= finish_with it.context (types it) locals target)
+        from to
+giving_rule {it} taken target after action Good fits can_give =
+    defining_rule {taken = taken} {IsAnswer = λ known value _. Good known value}
+      {Gives = λ _ _ _ _ _. Unit} fits taken target (λ value. value) after (omega, fits.1)
+      λ known now rest settled points own Extra fit lasts still given then.
+        let finish = finish_with it.context (types it) known.locals target in
+        as_tree (bind_assoc (run_action (action known.locals)) finish rest) (
+          finds_by_giving (Good known) (λ value. finish value >>= rest) (action known.locals)
+            (can_give known now settled) points own Extra fit lasts still given then)

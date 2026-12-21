@@ -1,263 +1,228 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An exit takes back the blocks that have just ended, and then writes its row.
+-- Exits join their targets' lists.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.codegen.specs.Lemmas.Lists use map_both
-from Rattle.specializer.specs.Internal.Building use
-    AddsNoLeaf, AddsOwn, Advances, GainsExits, IsOpenAt, IsSound, NamesWhatExists, Sees, StaysWhole,
-    row_of, state_of
-from Rattle.specializer.specs.Internal.Relinking use
-    CanLink, CanRedirect, LastHasBlock, Links, NoBlockJustEnded, OnlyMoves, Redirects
-from Rattle.specializer.specs.Internal.Scoping use EndsNoBlock
-from Rattle.specializer.specs.Internal.Tables use instruction_of, op_of
-from Rattle.specializer.specs.Internal.Terms.Meaning use Scope
-from Rattle.specializer.specs.Lemmas.Builder.Control.Linking use
-    can_hold_before, can_link, nests_after_linking
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.specializer.specs.Internal.Building use row_of
+from Rattle.specializer.specs.Internal.Relinking use CanHold, CanLink, CanRedirect, Links, OnlyMoves
+from Rattle.specializer.specs.Internal.Tables use instruction_of
 from Rattle.specializer.specs.Lemmas.Builder.Control.Moving use
-    adds_by_moving, moves_by_pop, moves_by_push, moves_nothing, moves_then, no_new_leaf, rearranges,
-    row_at, still_flagged
-from Rattle.specializer.specs.Lemmas.Builder.Control.Sound use
-    rewritten_is_sound, rewritten_is_whole
-from Rattle.specializer.specs.Types.Builder use Builder
+    moves_by_linking, moves_by_set, moves_then, nothing_row, row_at, row_or, still_flagged
 from Rattle.specializer.types use code-Instruction as Instruction, code-Op as Kind
-from Rattle.specializer_passes.specs.Lemmas.Opening use adds_exit, retargets_block, takes_back_end
+from Rattle.specializer_passes.specs.Lemmas.Opening use nests_alike
 from Rattle.specializer_passes.specs.Nested use IsNesting
-from Rattle.specializer_rules.specs.Building use
-    Condition, Expects, Falls, IsUnderWay, Scene, State, no_index
-from Rattle.specializer_rules.specs.Lemmas.Building.Exiting use
-    IsLeaving, can_retarget, leaving_ends, leaving_starts, one_less
-from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use expected
-from Rattle.specializer_rules.specs.Lemmas.Building.Leaving use
-    IsAbout, about_to_exit, block_taken_back, exit_pushed, exit_skipped
-from Rattle.specializer_rules.specs.Lemmas.Building.Listing use op_is_inside, row_end, row_front
-from Rattle.specializer_rules.specs.Moves use Exited, Implies
+from Rattle.specializer_rules.specs.Building use IsChain, IsExit, IsLinked, is_target, no_index
+from Rattle.specializer_rules.specs.Lemmas.Building.Linking use retarget_next, retarget_start
+from Rattle.specializer_rules.specs.Lemmas.Building.Listing use
+    exit_is_inside, op_is_inside, row_front, row_set_other, row_set_same
+from Rattle.specializer_rules.specs.Moves use Retargets, exit_row, holder_for, linked
 from Rattle.specializer_rules.specs.Open use row
-from RattleLanguage.Types use Declarations
-from RattleLists.Ends use length_next
-from RattleSpecializer.Code use Op
-from RattleSpecializer.Meaning use AreAmong, Ready
-from RattleTables.Table use IsIn
-from native.List use get_elem?, length, length-map
-from std.Bool use Bool, false, false≢true, true
+from RattleLists.Cases use same_or_not
+from RattleLists.Elements use at_below, or_is, same_or_set
+use RattleSpecializer.Code as Theory
+from RattleSpecializer.Code use Listing
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length, length-map, length-set, map-set, set
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
 from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Option use none, some
-from std.Path use refl, ◌≡◌
+from std.Path use refl, subst, sym, ◌≡◌
 
-abbrev rewritten : Builder → List Instruction → Bool → Builder
-rewritten old out is_reachable = record old { out = out; is_reachable = is_reachable }
+pub has_linked : (out : List Instruction) (position target holder : ℕ)
+    → let head = (get_or out target nothing_row).b in
+      holder ≡ cond (not (eqb head no_index) && ltb position head) head target
+      → let first =
+          set out position (row_of Kind.Exit 0 0 0 (get_or out holder nothing_row).b target) in
+        Links out
+          (set first holder (record (get_or first holder nothing_row) { b = position }))
+          position target
+has_linked out position target holder is_holder =
+    let new = row_of Kind.Exit 0 0 0 (get_or out holder nothing_row).b target in
+    let first = set out position new in
+    let same : holder_for (map instruction_of out) position target ≡ holder =
+      rw (row_or out target) (sym is_holder) in
+    let moves = moves_by_set out position new (refl, λ p. cc only p) refl λ p. cc only p in
+    record {
+      is =
+          rw (same, row_or out holder, map-set instruction_of first holder _)
+            (rw (← map-set instruction_of out position new, row_or first holder) refl);
+      moves = λ flagged can.
+          let inside : holder < length (map instruction_of out) = op_is_inside _ holder λ p.
+            elim (rw same at can) [ inl is ↦ false≢true (rw p at is) | inr is ↦ cc only (p, is) ] in
+          let (held, found) =
+            at_below first holder
+              (omega only (inside, length-map out instruction_of, length-set out position new)) in
+          rw (or_is first holder nothing_row found) (
+            moves_then out first _ none moves (
+              moves_by_linking first holder held position found
+                (still_flagged out first none moves flagged held (holder, found))
+                (elim (same_or_set out position holder new found) [
+                  | inl (_, is) ↦ inr (rw (← is) refl)
+                  | inr (_, was) ↦ rw (same, row_at out holder was) at can
+                ])));
+    }
 
-abbrev IsNearly : (old now : State) (target : ℕ) → Type 1
-IsNearly old now target =
-    (scene : Scene) (ready there : Ready) (Here : Condition scene.Index) (depth : ℕ)
-    → IsUnderWay scene old ready Here × (old.is_reachable ≡ true) × Unit {1}
-    → (get_elem? scene.around depth ≡ some (target, there)) × AreAmong there ready
-    → Implies (Falls scene old ready Here) (scene.Lands target)
-    → Expects scene.world now
-    → IsAbout scene old ready there depth target now
+pub first_is_exit : (out : Listing) (target : ℕ)
+    → IsLinked out target
+    → ¬ ((row out target).b ≡ no_index)
+    → IsExit out (row out target).b target
+first_is_exit out target it differs = by_list it.exits refl
+  where
+    by_list : (exits : List ℕ) → it.exits ≡ exits → IsExit out (row out target).b target
+    by_list [] is = absurd (differs (rw is at it.chain))
+    by_list (head ∷ _) is = rw (rw is at it.chain).0 (it.are_exits head (rw is (inl refl)))
 
-abbrev StillNests : (old new : List Instruction) (target : ℕ) → Type 0
-StillNests old new target =
-    (scopes : List ℕ)
-    → IsIn target scopes
-    → IsNesting (map instruction_of old) scopes
-    → IsNesting (map instruction_of new) scopes
+pub can_hold : (out : Listing) (position target : ℕ)
+    → is_target (row out target).op ≡ true
+    → IsLinked out target
+    → CanHold out (holder_for out position target)
+can_hold out position target is_one it =
+    by_cases (not (eqb (row out target).b no_index) && ltb position (row out target).b) refl
+  where
+    by_cases : (test : Bool)
+        → (not (eqb (row out target).b no_index) && ltb position (row out target).b) ≡ test
+        → CanHold out (cond test (row out target).b target)
+    by_cases false _ = inl is_one
+    by_cases true is = inr (first_is_exit out target it (grind_qf only is)).0
 
-pub record IsExiting (old : Builder) (out : List Instruction) (is_reachable : Bool) (target : ℕ)
-    : Type 1 where
-  pub leaving : IsLeaving (state_of old) (state_of (rewritten old out is_reachable)) target
-  pub moves : OnlyMoves old.out out none
-  pub is_nearly : IsNearly (state_of old) (state_of (rewritten old out is_reachable)) target
-  pub nests : StillNests old.out out target
+pub can_hold_before : (out : Listing) (new : Theory.Instruction) (position target : ℕ)
+    → is_target (row out target).op ≡ true
+    → IsLinked out target
+    → CanHold (out ++ [ new ]) (holder_for (out ++ [ new ]) position target)
+can_hold_before out new position target is_one it =
+    let holder = holder_for out position target in
+    let can = can_hold out position target is_one it in
+    let inside =
+      op_is_inside out holder
+        λ p. elim can [ inl is ↦ false≢true (rw p at is) | inr is ↦ cc only (p, is) ] in
+    let same =
+      row_front out new target (op_is_inside out target λ p. false≢true (rw p at is_one)) in
+    let is_holder : holder_for (out ++ [ new ]) position target ≡ holder = rw same refl in
+    subst (CanHold (out ++ [ new ])) (sym is_holder) (rw (row_front out new holder inside) can)
 
-pub record HasExited (declarations : Declarations) (old new : Builder) (target : ℕ) : Type 1 where
-  pub does :
-      IsSound declarations new
-      × Advances old new (2 ^ 32)
-      × ((scope : Scope) (scene : Scene)
-          → Sees declarations scope scene new
-          → Exited scene (state_of old) (state_of new) target)
-      × GainsExits old new λ other. other ≡ target
-  pub adds : AddsOwn old new [] []
-  pub no_leaf : AddsNoLeaf old new
-  pub shape : EndsNoBlock old new
-  pub whole : NamesWhatExists old → StaysWhole old new []
-  pub nests : StillNests old.out new.out target
+pub can_link : (out : List Instruction) (position target : ℕ)
+    → let rows = map instruction_of out in
+      position < length out
+      → is_target (row rows target).op ≡ true
+      → CanHold rows (holder_for rows position target)
+      → CanLink out position target
+can_link out _ target inside is_one can =
+    let count = length-map out instruction_of in
+    record {
+      has_exit = inside;
+      has_target = rw (← count) (op_is_inside _ target λ p. false≢true (rw p at is_one));
+      has_holder = rw (← count) (
+          op_is_inside _ _
+            λ p. elim can [ inl is ↦ false≢true (rw p at is) | inr is ↦ cc only (p, is) ]);
+    }
 
-mod _ (declarations : Declarations) (old : Builder) (sound : IsSound declarations old)
-    (target : ℕ) where
-  pub exiting_starts : IsOpenAt old target → IsExiting old old.out old.is_reachable target
-  exiting_starts is_open = record {
-    leaving = leaving_starts _ target sound.built is_open;
-    moves = moves_nothing old.out none;
-    is_nearly = λ scene ready there _ depth (way, alive, _) (found, among) lands _.
-        about_to_exit scene _ ready there depth target way alive found among lands;
-    nests = λ _ _ p. p;
-  }
+-- ## Links don't count for nesting
 
-  pub can_redirect : (front : List Instruction) (end : Instruction) (was : Bool)
-      → (op_of end.op ≡ Op.end_block) × (length (front ++ [ end ]) ≤ no_index)
-      → IsExiting old (front ++ [ end ]) was target
-      → CanRedirect front end.c target
-  can_redirect front end _ (is_end, small) it =
-      let is_whole = map_both instruction_of front [ end ] in
-      let links =
-        rw is_whole at
-          (it.leaving.built.links (rw (length-map (front ++ [ end ]) instruction_of) small)) in
-      let can =
-        can_retarget _ (instruction_of end) is_end target links
-          (rw is_whole at it.leaving.is_open) in
+pub nests_after_set : (out : Listing) (scopes : List ℕ) (position : ℕ) (new : Theory.Instruction)
+    → position < length out
+    → (new.op ≡ (row out position).op) × (new.c ≡ (row out position).c)
+    → IsNesting out scopes
+    → IsNesting (set out position new) scopes
+nests_after_set out scopes position new inside same =
+    nests_alike out _ scopes (length-set out position new) λ here.
+      elim (same_or_not here position) [
+        | inl is ↦ rw (is, row_set_same out new position inside) same
+        | inr other ↦ rw (row_set_other out new position here other) (refl, refl)
+      ]
+
+pub nests_after_linking : (out : Listing) (scopes : List ℕ) (position target : ℕ)
+    → IsExit out position target × holder_for out position target < length out
+    → IsNesting out scopes
+    → IsNesting (linked out position target) scopes
+nests_after_linking out scopes position target ((is_exit, goes), inside) nesting =
+    let holder = holder_for out position target in
+    let new = exit_row (row out holder).b target in
+    nests_after_set (set out position new) scopes holder _ (rw (length-set out position new) inside)
+      (refl, refl)
+      (nests_after_set out scopes position new (exit_is_inside out position is_exit)
+        (sym is_exit, sym goes) nesting)
+
+-- ## All of a block's exits
+
+pub record IsRedirecting (old now : List Instruction) (gone target next : ℕ) : Type 0 where
+  pub left : List ℕ
+  pub retargets : Retargets (map instruction_of old) (map instruction_of now) gone target left
+  pub chain : IsChain (map instruction_of now) next left
+  pub moves : OnlyMoves old now none
+
+mod _ (old : List Instruction) (gone target : ℕ) (can : CanRedirect old gone target) where
+  pub has_block : gone < length old
+  has_block =
+      rw (← length-map old instruction_of) (op_is_inside _ gone λ p. cc only (p, can.is_block))
+
+  pub redirecting_starts : {block : Instruction}
+      → get_elem? old gone ≡ some block
+      → IsRedirecting old (set old gone (row_of Kind.Nothing 8 0 0 0 0)) gone target block.b
+  redirecting_starts found =
+      let (left, retargets, chain) =
+        retarget_start _ gone target can.links can.is_block can.is_one can.is_outside in
+      let is = map-set instruction_of old gone (row_of Kind.Nothing 8 0 0 0 0) in
       record {
-        links = can.links;
-        is_block = can.is_block;
-        is_one = can.is_one;
-        is_outside = can.is_outside;
-        flagged =
-            still_flagged old.out front none
-              (moves_then old.out _ front none it.moves (moves_by_pop front end)) sound.has_flags;
+        left = left;
+        retargets = rw is retargets;
+        chain = rw is (rw (row_at old gone found) at chain);
+        moves = moves_by_set old gone _ (refl, λ p. cc only p) refl λ p. cc only p;
       }
 
-  pub block_goes : (front new : List Instruction) (end : Instruction) (was is_reachable : Bool)
-      → (op_of end.op ≡ Op.end_block) × (length (front ++ [ end ]) ≤ no_index)
-      → (end.a ≡ 0 → is_reachable ≡ false) × (is_reachable ≡ false → end.a ≡ 0)
-      → Redirects front new end.c target
-      → IsExiting old (front ++ [ end ]) was target
-      → IsExiting old new is_reachable target
-  block_goes front new end was is_reachable (is_end, small) (falls, stops) (retargets, moves) it =
-      let now = state_of (rewritten old (front ++ [ end ]) was) in
-      let is_whole = map_both instruction_of front [ end ] in
-      let links =
-        rw is_whole at
-          (it.leaving.built.links (rw (length-map (front ++ [ end ]) instruction_of) small)) in
-      let is_open = rw is_whole at it.leaving.is_open in
-      let can = can_retarget _ (instruction_of end) is_end target links is_open in
-      let popped = moves_then old.out _ front none it.moves (moves_by_pop front end) in
-      let less = λ (from : State).
-        one_less _ (instruction_of end) is_end target links is_open _ retargets now is_whole
-          is_reachable falls {old = from} in
-      let step = less now (leaving_starts now target it.leaving.built it.leaving.is_open) in
-      record {
-        leaving = less (state_of old) it.leaving;
-        moves = moves_then old.out front new none popped moves;
-        is_nearly = λ scene ready there Here depth (way, alive, _) (found, among) lands expects.
-            block_taken_back scene _ ready there depth target way alive found among now _
-              (instruction_of end) _ is_reachable is_whole is_end links is_open retargets expects
-              stops
-              (it.is_nearly scene ready there Here depth (way, alive, tt) (found, among) lands
-                (expected step.rewrites.lasts expects));
-        nests = λ scopes listed nesting.
-            retargets_block _ _ scopes end.c target (can.is_block, listed, can.is_one) retargets
-              (takes_back_end _ scopes (instruction_of end) is_end
-                (rw is_whole at (it.nests scopes listed nesting)));
-      }
+  mod _ (now : List Instruction) (exit : ℕ) (differs : ¬ (exit ≡ no_index))
+      (it : IsRedirecting old now gone target exit) where
+    still_one : is_target (row (map instruction_of now) target).op ≡ true
+    still_one =
+        let like =
+          it.retargets.like target (λ p. omega only (p, can.is_outside))
+            λ p. false≢true (rw (it.retargets.waiting target p).1.0 at can.is_one) in
+        rw like.op can.is_one
 
-  has_exited : (out : List Instruction)
-      → let new = rewritten old out false in
-        OnlyMoves old.out out none × StillNests old.out out target
-        → IsSound declarations new
-          × Advances old new (2 ^ 32)
-          × ((scope : Scope) (scene : Scene)
-              → Sees declarations scope scene new
-              → Exited scene (state_of old) (state_of new) target)
-          × GainsExits old new (λ other. other ≡ target)
-        → HasExited declarations old new target
-  has_exited out (moves, nests) does = record {
-    does = does;
-    adds = adds_by_moving old (rewritten old out false) none moves refl λ _ uses. uses;
-    no_leaf = no_new_leaf old.out out none moves;
-    shape = (rearranges old.out out none moves, refl);
-    whole = rewritten_is_whole old out false none moves (does.0, does.1.lasts);
-    nests = nests;
-  }
+    holds : CanHold (map instruction_of now) (holder_for (map instruction_of now) exit target)
+    holds = can_hold _ exit target still_one (it.retargets.chains target still_one)
 
-  pub exit_is_skipped : (out : List Instruction)
-      → NoBlockJustEnded out
-      → IsExiting old out false target
-      → HasExited declarations old (rewritten old out false) target
-  exit_is_skipped out no_end it =
-      let (is_sound, advances, gains) =
-        rewritten_is_sound declarations old sound out false none _ _ it.moves
-          (it.leaving.built, it.leaving.rewrites) in
-      has_exited out (it.moves, it.nests) (is_sound, advances,
-          λ _ scene sees ready there Here depth (way, alive, _) (found, among) lands.
-            exit_skipped scene _ ready there depth target way alive found among _ refl
-              (rw (length-map out instruction_of) no_end)
-              (it.is_nearly scene ready there Here depth (way, alive, tt) (found, among) lands
-                sees.foresees.expects),
-          gains)
+    is_first : (rest : List ℕ) × (it.left ≡ exit ∷ rest)
+    is_first = by_list it.left refl
+      where
+        by_list : (left : List ℕ) → it.left ≡ left → (rest : List ℕ) × (left ≡ exit ∷ rest)
+        by_list [] is = absurd (differs (rw is at it.chain))
+        by_list (_ ∷ rest) is = (rest, rw (rw is at it.chain).0 refl)
 
-  pub has_target : (out : List Instruction) (is_reachable : Bool)
-      → IsExiting old out is_reachable target
-      → target < length out
-  has_target out _ it =
-      let is_one = it.leaving.is_open.is_one in
-      let inside = op_is_inside (map instruction_of out) target λ p. false≢true (rw p at is_one) in
-      omega only (inside, length-map out instruction_of)
+    pub can_link_next : CanLink now exit target
+    can_link_next =
+        let (same, (exits, _)) = it.retargets.waiting exit (rw is_first.1 (inl refl)) in
+        let inside = exit_is_inside (map instruction_of now) exit (rw same exits) in
+        can_link now exit target (rw (length-map now instruction_of) at inside) still_one holds
 
-  pub last_has_block : (out : List Instruction) (is_reachable : Bool)
-      → IsExiting old out is_reachable target
-      → LastHasBlock out
-  last_has_block out _ it last small found is_end =
-      let links = it.leaving.built.links (rw (length-map out instruction_of) small) in
-      let is = row_at out (length out - 1) found in
-      let earlier : last.c < length out - 1 =
-        rw is at (links.needed (length out - 1) (rw is is_end)).2 in
-      omega only earlier
+    pub redirecting_goes_on : (new : List Instruction) {own : Instruction}
+        → get_elem? now exit ≡ some own
+        → Links now new exit target
+        → IsRedirecting old new gone target own.b
+    redirecting_goes_on new found step =
+        let (rest, is) = is_first in
+        let (retargets, later) =
+          retarget_next _ gone target can.links can.is_block can.is_one can.is_outside _ exit rest
+            exit (rw is at it.retargets) (rw is at it.chain) in
+        record {
+          left = rest;
+          retargets = rw step.is retargets;
+          chain = rw step.is (rw (row_at now exit found) at later);
+          moves =
+              moves_then old now new none it.moves
+                (step.moves (still_flagged old now none it.moves can.flagged) holds);
+        }
 
-  pub can_link_last : (out : List Instruction) (is_reachable : Bool)
-      → length out ≤ no_index
-      → IsExiting old out is_reachable target
-      → CanLink (out ++ [ row_of Kind.Exit 0 0 0 0 target ]) (length out) target
-  can_link_last out _ small it =
-      let rows = map instruction_of out in
-      let exit = row_of Kind.Exit 0 0 0 0 target in
-      let is_one = it.leaving.is_open.is_one in
-      let links = it.leaving.built.links (rw (length-map out instruction_of) small) in
-      let is = map_both instruction_of out [ exit ] in
-      let inside = op_is_inside rows target λ p. false≢true (rw p at is_one) in
-      can_link _ (length out) target (omega only (length_next out exit))
-        (rw (is, row_front rows _ target inside) is_one)
-        (rw is (can_hold_before rows _ (length out) target is_one (links.linked target is_one)))
-
-  pub exit_is_written : (out new : List Instruction)
-      → length out ≤ no_index
-      → Links (out ++ [ row_of Kind.Exit 0 0 0 0 target ]) new (length out) target
-      → IsExiting old out true target
-      → HasExited declarations old (rewritten old new false) target
-  exit_is_written out new small linked it =
-      let now = state_of (rewritten old out true) in
-      let exit = row_of Kind.Exit 0 0 0 0 target in
-      let count = length-map out instruction_of in
-      let links = it.leaving.built.links (rw count small) in
-      let is_open = it.leaving.is_open in
-      let is = rw (map_both instruction_of out [ exit ], ← count) at linked.is in
-      let ends = λ (from : State).
-        leaving_ends now.out target links is_open {old = from} {now = now} (refl, refl) in
-      let last = ends (state_of old) it.leaving in
-      let step = ends now (leaving_starts now target it.leaving.built is_open) in
-      let pushed =
-        moves_then old.out out _ none it.moves
-          (moves_by_push out exit none (refl, refl, λ p. cc only p) λ p. absurd (cc only p)) in
-      let moves = moves_then old.out _ new none pushed (
-        linked.moves (still_flagged old.out _ none pushed sound.has_flags) (
-          rw (map_both instruction_of out [ exit ]) (
-            can_hold_before now.out _ (length out) target is_open.is_one
-              (links.linked target is_open.is_one)))) in
-      let (is_sound, advances, gains) =
-        rewritten_is_sound declarations old sound new false none (2 ^ 32) (λ other. other ≡ target)
-          moves (rw is (last.built, last.rewrites)) in
-      let holder = (can_link_last out true small it).has_holder in
-      let nests : StillNests old.out new target = λ scopes listed nesting. rw is (
-        nests_after_linking _ scopes (length now.out) target (rw (row_end now.out _) (refl, refl),
-            rw (← length-map (out ++ [ exit ]) instruction_of, map_both instruction_of out [ exit ],
-                ← count)
-              at holder)
-          (adds_exit now.out scopes (instruction_of exit) (refl, listed, is_open.is_one)
-            (it.nests scopes listed nesting))) in
-      has_exited new (moves, nests) (is_sound, advances,
-          λ _ scene sees ready there Here depth (way, alive, _) (found, among) lands. rw is (
-            exit_pushed scene _ ready there depth target way alive found among now links is_open (
-              it.is_nearly scene ready there Here depth (way, alive, tt) (found, among) lands
-                (expected step.rewrites.lasts (rw is at sees.foresees.expects)))),
-          gains)
+pub redirecting_ends : {old now : List Instruction} {gone target : ℕ}
+    → IsRedirecting old now gone target no_index
+    → Retargets (map instruction_of old) (map instruction_of now) gone target []
+      × OnlyMoves old now none
+redirecting_ends {old} {now} {gone} {target} it = (by_list it.left refl, it.moves)
+  where
+    by_list : (left : List ℕ)
+        → it.left ≡ left
+        → Retargets (map instruction_of old) (map instruction_of now) gone target []
+    by_list [] is = rw is at it.retargets
+    by_list (_ ∷ _) is =
+        let (first, small, _, _) = rw is at it.chain in absurd (omega only (first, small))

@@ -1,697 +1,659 @@
--- Copyright (c) 2022 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2024 Rida Hamadani. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Bhavik Mehta
+-- Authors: Rida Hamadani
 -- Modified by Anthropic, 2026-12-13
 --
--- # Edge density
+-- # Diameter of a simple graph
 --
--- This file defines the number and density of edges of a relation/graph.
+-- This module defines the eccentricity of vertices, the diameter, and the radius of a simple graph.
 --
--- ## Main declarations
+-- ## Main definitions
 --
--- Between two finsets of vertices,
--- * `Rel.interedges`: Finset of edges of a relation.
--- * `Rel.edge_density`: Edge density of a relation.
--- * `SimpleGraph.interedges`: Finset of edges of a graph.
--- * `SimpleGraph.edge_density`: Edge density of a graph.
+-- - `SimpleGraph.eccent`: the eccentricity of a vertex in a simple graph, which is the maximum
+--   distances between it and the other vertices.
+--
+-- - `SimpleGraph.ediam`: the graph extended diameter, which is the maximum eccentricity.
+--   It is `ℕ∞`-valued.
+--
+-- - `SimpleGraph.diam`: the graph diameter, an `ℕ`-valued version of `SimpleGraph.ediam`.
+--
+-- - `SimpleGraph.radius`: the graph radius, which is the minimum eccentricity. It is `ℕ∞`-valued.
+--
+-- - `SimpleGraph.center`: the set of vertices with eccentricity equal to the graph's radius.
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ, ℚ#
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Basic use add-div
-from mathlib.Algebra.Order.Group.Abs use abs-sub, abs-sub-le_iff
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use nonpos_of_mul_nonpos_right, sq_nonneg
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj, SimpleGraph-has_compl
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.And
-use mathlib.Data.Finset.Disjoint.Disjoint
-from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
-from mathlib.Instances.Parts.Data use
-    basics, decidables, finsets, groups, lattices, linear_ordered_monoids, naturals, ordered_rings,
-    rationals, rings
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Pairwise.Set
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.Partition.Finpartition use Finpartition
-use mathlib.Order.Partition.Finpartition.Finpartition
+use mathlib.Algebra.CharZero.Defs.OfNat
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+from mathlib.Basic.Finite.Prod use Finite-has_prod
+from mathlib.Basic.IsEmpty.Basic use not-Nonempty_iff
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
+from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected use SimpleGraph-Connected-mere
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Classical
+from mathlib.Data.ENat.Defs use ENat, ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+use mathlib.Data.Nat.Cast.Defs.Nat
+use mathlib.Data.Prod.Basic.Prod
+from mathlib.Instances.Parts.Ring use
+    basics, extended_naturals, graphs, linear_ordered_monoids, naturals, ordered_monoids, orders,
+    semirings
+use mathlib.Order.Basic.Le
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_bot, BooleanAlgebra-to_top
+use mathlib.Order.BoundedOrder.Basic.Ne
+from mathlib.Order.Bounds.Basic use i_inf-top, i_inf_of_empty
+use mathlib.Order.BourbakiWitt.ChainCompletePartialOrder
+from mathlib.Order.ConditionallyCompleteLattice.Finset use exists_eq-ci_sup_of_Finite
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_sup_of_empty
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_inf-const, ci_sup-const
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddGroupWithOne-to_add_group, AddZero-to_add,
-    CommGroupWithZero-to_division_comm_monoid, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_rat_cast, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulZeroClass-to_mul, Ring-to_add_comm_group,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs-zero, abs_of_nonneg, add-le-add,
-    add-sub_cancel_right, div-eq-one_iff_eq, div-le-div_of_nonneg_right, div-le-one_of_le₀,
-    div-mul-div_cancel₀, div-mul-div_comm, div-zero, div_nonneg, le-div_iff₀, mul-eq-zeroᵖ,
-    mul-le_of_le-one_left, mul-le_of_le-one_right, mul-pos, mul-zero, mul_comm, mul_nonneg, one-mul,
-    sub-le-sub_left, sub-le_self_iff, sub-mul, sub-sub-sub_cancel_left, sub_nonneg_of_le, sub_self,
-    two-mul, zero-mul, ℕ↑, ∑∈, #◌, ∣◌∣
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero,
+    IsOrderedRing-to_is_ordered_add_monoid, Semiring-to_add_comm_monoid, add-le-add, one-ne-zero,
+    pos_iff_ne-zero, two-mul, zero-le, ℕ↑, #◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, enc_iff, eqv, fun_ext, in_all₅, is_false, obtain, of_false, or_elim,
-    out_iff, out_not, recode, refl, subst, sym, via, witness₂, Ω, ℕ, ∅, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
+    Coded, Nonempty, ap, by_em, dec, enc, fun_ext, in_eq, nonempty_elim, obtain, obtain₂, or_elim,
+    or_inl, or_inr, out_all, out_eq, propext, refl, subst, suppose_not, sym, witness₂, ℕ, ∃, ∃₂,
+    ∥∥₁_map, 𝟘, 𝟙, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    DecidableEq, DecidablePred, DecidableRel, Disjoint, Finset, LinearOrder, Prod-decidable_eq,
-    SemilatticeInf-to_partial_order, and_iff_right, classical_eq, le_antisymm, le_of_eq, le_trans,
-    lt-or-ge, ne_of_gt, not-not, or_self, ◌ᶜ, ◌⊆◌, ♯◌, （◌，◌）
-from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_boolean_algebra, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_complete_semilattice_sup, CompleteLinearOrder-to_biheyting_algebra,
+    CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeInf-to_order_inf_set, CompleteSemilatticeInf-to_partial_order,
+    CompleteSemilatticeSup-to_sup_set, CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Finite, IsEmpty, Nontrivial, Nontrivial-mere,
+    Nontrivial-to_nonempty, OrderTop-to_top, Prod-nonempty, Set, Set-has_membership, Subsingleton,
+    Subsingleton-mere, WithTop-order_top, WithTop-partial_order, WithTop-top, eq-or-ne, eq-top_iff,
+    exists_ne, exists_pair-ne, ge_of_eq, i_inf-le, i_inf-le-i_sup, i_sup-eq-top, i_sup-le,
+    i_sup-le_iff, i_sup-prod, i_sup₂-le, i_sup₂-le_iff, i_sup₂_mono, le-i_inf, le-i_sup, le-i_sup₂,
+    le-top, le_antisymm, le_of_eq, le_rfl, le_trans, lt-i_sup_iff, lt-top_iff_ne-top,
+    lt_of_le_of_lt, lt_of_lt_of_le, ne-top_of_lt, not-Nontrivial_iff_Subsingleton,
+    not-Subsingleton_iff_Nontrivial, or_comm, set_of, ⊤, ⊥ₒ, ⨅◌, ⨆◌
+use mathlib.Tactic.Contrapose.Contrapose
+from std.Logic use ◌≢◌
 use std.Logic.Iff
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use
+      nat_cast-lt-top, nat_cast-to_nat-eq_self, preorder, to_nat-eq-zero, to_nat-eq_iff,
+      to_nat-le-to_nat, to_nat-one, to_nat-top, top-ne-zero
+  pub from mathlib.Data.ENat.Lattice.ENat use
+      exists_eq-i_inf, exists_eq-i_sup_of_lt-top, exists_eq-i_sup₂_of_lt-top, i_inf-eq-zero,
+      i_sup-eq-zero
+  pub from mathlib.Data.ENat.Monoid.ENat use mul-top
+  unfoldable pub from mathlib.Data.ENat.Basic.ENat use to_nat
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use card-bi_union
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product
-  pub from mathlib.Data.Finset.Basic.Finset use Disjoint-filter, filter-union-filter-not-eq
-  pub from mathlib.Data.Finset.Card.Finset use
-      card-empty, card-eq-zeroᵖ, card-filter-le, card-le-card, card-union_of_Disjoint, card_bij
-  pub from mathlib.Data.Finset.Defs.Finset use ext, subset_iff
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, eq-empty-or-Nonempty
-  pub from mathlib.Data.Finset.Filter.Finset use filter-empty, filter_congr, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
-  pub from mathlib.Data.Finset.Prod.Finset use
-      card-product, empty-product, mem-product, product-bi_union
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
-  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
 
   pub mod Nonempty where
-    pub from mathlib.Data.Finset.Card.Finset.Nonempty use card-pos
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use mono, ne-empty
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zeroᵖ, cast_inj, cast_injᵖ
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-pos', cast_nonneg', mono_cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-
-mod Prod where
-  pub from mathlib.Core.Data.Prod.Prod use swap, swap-swap
-  pub from mathlib.Data.Prod.Basic.Prod use mk_right_Injective, swap-Injective
-
-mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div, cast-mul, cast-sub
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-nat_cast
-  pub from mathlib.Data.Rat.Cast.Order.Rat use
-      cast-abs, cast-le, cast-le-nat_castᵖ, nat_cast-le-castᵖ
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use symm
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use Adj-ne, ext
+  pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
+      Connected, Preconnected, Reachable, not-Connected-bot
+  pub from mathlib.Combinatorics.SimpleGraph.Metric.SimpleGraph use
+      dist-eq-zero_iff_eq-or-not-Reachable, edist, edist-eq-one_iff_Adj, edist-eq-one_iff_Adjᵖ,
+      edist-eq-top_of_not-Reachable, edist-eq-zero_iff, edist-le-one_iff_Adj-or-eq,
+      edist-ne-top_iff_Reachable, edist-pos_of_ne, edist-top_of_ne, edist_anti, edist_comm,
+      edist_self, edist_triangle
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
+      Preconnectedᵖ
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Metric.SimpleGraph use dist
 
-mod Std where
-  pub from mathlib.Core.Core.Std use Symm
+  pub mod Connected where
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Connected use
+        iff_exists_forall_Reachable, preconnected
+    pub from mathlib.Combinatorics.SimpleGraph.Metric.SimpleGraph.Connected use pos-dist_of_ne
 
-  pub mod Symm where
-    pub from mathlib.Logic.Relation.Std.Symm use iff
+  pub mod Preconnected where
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Preconnected use
+        fold, «unfold»
 
-pub mod Rel where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- ### Density of a relation
+mod Subsingleton where
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use iff, or-Nontrivial
+  pub from mathlib.Core.Core.Subsingleton use «elim»
 
-    -- Finset of edges of a relation between two finsets of vertices.
-    unfoldable pub interedges :
-        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) (t : Finset β)
-        → Finset (α × β)
-    interedges r s t = Finset.filter (λ e. r e.0 e.1) (s ×ˢᶠ t)
+mod WithTop where
+  pub from mathlib.Algebra.Order.Ring.WithTop.WithTop use mul-lt-top
+  pub from mathlib.Order.WithBot.WithTop use order_top, partial_order
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
-    -- Edge density of a relation between two finsets of vertices.
-    unfoldable pub edge_density :
-        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) (t : Finset β) → ℚ
-    edge_density r s t = ℕ↑ (♯ (interedges r s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use ne
 
-    pub mem-interedges_iff :
-        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α} {t : Finset β}
-        {x : α × β}
-        → x ∈ interedges r s t ↔ x.0 ∈ s × (x.1 ∈ t × El (r x.0 x.1))
-    unfolding Finset.filter interedges
-    mem-interedges_iff =
-        (λ h.
-            let a = Finset.mem-filter.0 h in let b = Finset.mem-product.0 a.0 in (b.0, (b.1, a.1)),
-          λ h. Finset.mem-filter.1 (Finset.mem-product.1 (h.0, h.1.0), h.1.1))
+pub mod SimpleGraph where
+  -- The eccentricity of a vertex is the greatest distance between it and any other vertex.
+  unfoldable pub eccent {ℓ} : {α : Type ℓ} (G : SimpleGraph α) (u : α) → ℕ∞
+  eccent {α} G u = ⨆ λ (v : α). edist G u v
 
-    pub mk-mem-interedges_iff :
-        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α} {t : Finset β} {a : α}
-        {b : β}
-        → （ a ， b ） ∈ interedges r s t ↔ a ∈ s × (b ∈ t × El (r a b))
-    mk-mem-interedges_iff = mem-interedges_iff
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub eccent_def : {G : SimpleGraph α} → eccent G ≡ λ u. ⨆ λ (v : α). edist G u v
+    unfolding eccent
+    eccent_def = refl
 
-    pub interedges-empty_left :
-        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ (t : Finset β) → interedges r ∅ t ≡ ∅
-    unfolding interedges
-    interedges-empty_left t = rw (Finset.empty-product t, Finset.filter-empty)
+    pub edist-le-eccent : {G : SimpleGraph α} {u v : α} → edist G u v ≤ eccent G u
+    unfolding eccent
+    edist-le-eccent {G} {u} {v} = le-i_sup (edist G u) v
 
-    pub interedges_mono :
-        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β}
-        (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁)
-        → interedges r s₂ t₂ ⊆ interedges r s₁ t₁
-    interedges_mono hs ht = Finset.subset_iff.1 λ x h.
-        let k = mem-interedges_iff.0 h in
-        mem-interedges_iff.1 (Finset.subset_iff.0 hs _ k.0, (Finset.subset_iff.0 ht _ k.1.0, k.1.1))
+    pub exists_edist-eq-eccent_of_Finite :
+        ⦃finα : Finite α⦄ {G : SimpleGraph α} (u : α) → ∃ λ (v : α). edist G u v ≡ eccent G u
+    unfolding eccent
+    exists_edist-eq-eccent_of_Finite u = exists_eq-ci_sup_of_Finite ⦃neι = Nonempty.intro u⦄
 
-    pub card-interedges-add-card-interedges-compl :
-        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) (t : Finset β)
-        → ♯ (interedges r s t) + ♯ (interedges (λ x y. ¬ᵖ r x y) s t) ≡ ♯ s * ♯ t
-    unfolding interedges
-    card-interedges-add-card-interedges-compl r s t =
-        let instance iα = classical_eq {α = α} in
-        let instance iβ = classical_eq {α = β} in
-        let e₁ : interedges r s t ≡ Finset.filter (λ e. r e.0 e.1) (s ×ˢᶠ t) = refl in
-        let e₂ : interedges (λ x y. ¬ᵖ r x y) s t ≡ Finset.filter (λ e. ¬ᵖ r e.0 e.1) (s ×ˢᶠ t) =
-          refl in
-        rw (← Finset.card-product, e₁, e₂,
-          ← Finset.card-union_of_Disjoint
-            (Finset.Disjoint-filter.1 λ x _. recode (not-not {a = El (r x.0 x.1)}).1),
-          Finset.filter-union-filter-not-eq {α = α × β} _ _)
+    pub eccent-eq-top_of_not-Connected :
+        {G : SimpleGraph α} (h : ¬ Connected G) (u : α) → eccent G u ≡ ⊤
+    unfolding eccent
+    eccent-eq-top_of_not-Connected {G} h u = suppose_not λ n. h (
+        (Connected.iff_exists_forall_Reachable G).1 (
+          ∣ (u,
+            λ w. suppose_not λ r. n (eq-top_iff.1
+                (rw (← edist-eq-top_of_not-Reachable r) (le-i_sup (edist G u) w)))) ∣₁))
 
-    pub interedges-Disjoint_left :
-        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ {s s' : Finset α} (hs : Disjoint s s')
-        (t : Finset β)
-        → Disjoint (interedges r s t) (interedges r s' t)
-    interedges-Disjoint_left r hs t = Finset.Disjoint-left.1 λ a hx hy.
-        Finset.Disjoint-left.0 hs a.0 (mem-interedges_iff.0 hx).0 (mem-interedges_iff.0 hy).0
+    pub eccent-eq-zero_of_Subsingleton :
+        ⦃ssα : Subsingleton α⦄ {G : SimpleGraph α} (u : α) → eccent G u ≡ 𝟘
+    unfolding eccent
+    eccent-eq-zero_of_Subsingleton ⦃ssα⦄ u =
+        ENat.i_sup-eq-zero.1 λ v. edist-eq-zero_iff.1 (Subsingleton.iff.0 ssα u v)
 
-    pub interedges-Disjoint_right :
-        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) {t t' : Finset β}
-        (ht : Disjoint t t')
-        → Disjoint (interedges r s t) (interedges r s t')
-    interedges-Disjoint_right r s ht = Finset.Disjoint-left.1 λ x hx hy.
-        Finset.Disjoint-left.0 ht x.1 (mem-interedges_iff.0 hx).1.0 (mem-interedges_iff.0 hy).1.0
+    pub eccent-ne-zero : ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} (u : α) → eccent G u ≢ 𝟘
+    unfolding eccent
+    eccent-ne-zero u e =
+        obtain (exists_ne u) λ v huv. huv (sym (edist-eq-zero_iff.0 (ENat.i_sup-eq-zero.0 e v)))
 
-    pub interedges-eq-bi_union :
-        (r : α → β → Ω) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
-        ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α} {t : Finset β}
-        → interedges r s t
-          ≡ Finset.bi_union s λ x.
-            Finset.map
-              (Embedding.mk (λ x'. (x, x')) (Prod.mk_right_Injective x))
-              (Finset.filter (r x) t)
-    unfolding DFunLike.coe
-    interedges-eq-bi_union r {s} {t} = Finset.ext λ x.
-        (λ h.
-            let q = mem-interedges_iff.0 h in
-            Finset.mem-bi_union.1 (
-              ∣ (x.0, (q.0,
-                Finset.mem-map.1 (∣ (x.1, (Finset.mem-filter.1 (q.1.0, q.1.1), refl)) ∣₁))) ∣₁),
-          λ h. obtain (Finset.mem-bi_union.0 h) λ a p. obtain (Finset.mem-map.0 p.1) λ b p2.
-            let hf = Finset.mem-filter.0 p2.0 in
-            subst (λ z. z ∈ interedges r s t) p2.1 (mem-interedges_iff.1 (p.0, (hf.0, hf.1))))
+    pub eccent-eq-zero_iff : {G : SimpleGraph α} (u : α) → eccent G u ≡ 𝟘 ↔ Subsingleton α
+    eccent-eq-zero_iff u =
+        (λ h. suppose_not λ n. eccent-ne-zero ⦃ntα = not-Subsingleton_iff_Nontrivial.0 n⦄ u h,
+          λ s. eccent-eq-zero_of_Subsingleton ⦃ssα = s⦄ u)
 
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      (r : α → β → Ω) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
-      ⦃dr : (a : α) → DecidablePred (r a)⦄ where
-    pub interedges-bi_union_left : (s : Finset ι) (t : Finset β) (f : ι → Finset α)
-        → interedges r (Finset.bi_union s f) t ≡ Finset.bi_union s λ a. interedges r (f a) t
-    interedges-bi_union_left s t f = Finset.ext λ x.
-        (λ h.
-            let q = mem-interedges_iff.0 h in
-            obtain (Finset.mem-bi_union.0 q.0)
-              λ a p. Finset.mem-bi_union.1 (∣ (a, (p.0, mem-interedges_iff.1 (p.1, q.1))) ∣₁),
-          λ h. obtain (Finset.mem-bi_union.0 h) λ a p.
-            let q = mem-interedges_iff.0 p.1 in
-            mem-interedges_iff.1 (Finset.mem-bi_union.1 (∣ (a, (p.0, q.0)) ∣₁), q.1))
+    pub eccent-pos_iff : {G : SimpleGraph α} (u : α) → 𝟘 < eccent G u ↔ Nontrivial α
+    eccent-pos_iff u =
+        Iff.trans pos_iff_ne-zero
+          (Iff.trans (Iff.not (eccent-eq-zero_iff u)) not-Subsingleton_iff_Nontrivial)
 
-    pub interedges-bi_union_right : (s : Finset α) (t : Finset ι) (f : ι → Finset β)
-        → interedges r s (Finset.bi_union t f) ≡ Finset.bi_union t λ b. interedges r s (f b)
-    interedges-bi_union_right s t f = Finset.ext λ x.
-        (λ h.
-            let q = mem-interedges_iff.0 h in
-            obtain (Finset.mem-bi_union.0 q.1.0) λ b p.
-              Finset.mem-bi_union.1 (∣ (b, (p.0, mem-interedges_iff.1 (q.0, (p.1, q.1.1)))) ∣₁),
-          λ h. obtain (Finset.mem-bi_union.0 h) λ b p.
-            let q = mem-interedges_iff.0 p.1 in
-            mem-interedges_iff.1 (q.0, (Finset.mem-bi_union.1 (∣ (b, (p.0, q.1.0)) ∣₁), q.1.1)))
+    pub eccent-bot : ⦃ntα : Nontrivial α⦄ (u : α) → eccent ⊥ₒ u ≡ ⊤
+    eccent-bot u = eccent-eq-top_of_not-Connected not-Connected-bot u
 
-  pub interedges-bi_union {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      {β : Type ℓ₄} ⦃cβ : Coded β⦄ (r : α → β → Ω) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
-      ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset ι) (t : Finset κ) (f : ι → Finset α)
-      (g : κ → Finset β)
-      → interedges r (Finset.bi_union s f) (Finset.bi_union t g)
-        ≡ Finset.bi_union (s ×ˢᶠ t) λ ab. interedges r (f ab.0) (g ab.1)
-  interedges-bi_union r s t f g =
-      simp (Finset.product-bi_union, interedges-bi_union_left, interedges-bi_union_right) refl
+    pub eccent-top : ⦃ntα : Nontrivial α⦄ (u : α) → eccent ⊤ u ≡ 𝟙
+    unfolding eccent
+    eccent-top u =
+        le_antisymm
+          (i_sup-le_iff.1 λ v.
+            or_elim (eq-or-ne u v) (λ e. rw (e, edist_self) zero-le)
+              λ n. rw (edist-top_of_ne n) (Std.le_refl 𝟙))
+          ((Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1
+            (pos_iff_ne-zero.1 (eccent-ne-zero u)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ where
-      pub card-interedges-le-mul : (s : Finset α) (t : Finset β) → ♯ (interedges r s t) ≤ ♯ s * ♯ t
-      unfolding interedges
-      card-interedges-le-mul s t =
-          le_trans (Finset.card-filter-le _ _) (le_of_eq (Finset.card-product s t))
+    pub eq-top_iff_forall_eccent-eq-one :
+        ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} → G ≡ ⊤ ↔ ((u : α) → eccent G u ≡ 𝟙)
+    eq-top_iff_forall_eccent-eq-one {G} = (λ h. rw h eccent-top,
+        λ h. ext (
+          fun_ext λ u. fun_ext λ v. propext (out_all (enc (Adj-ne {G = G} {a = u} {b = v})),
+            λ b. rw (← edist-eq-one_iff_Adjᵖ) (
+              in_eq (
+                le_antisymm (rw (← h u) edist-le-eccent) (
+                  (Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1 (
+                    pos_iff_ne-zero.1
+                      ((Root.Iff.ne edist-eq-zero_iff).1 (Adj-ne {G = ⊤} (dec b))))))))))
 
-      pub edge_density_nonneg : (s : Finset α) (t : Finset β) → 𝟘 ≤ edge_density r s t
-      unfolding edge_density
-      edge_density_nonneg s t =
-          div_nonneg (rw (← Nat.cast-zero) (Nat.cast-le.1 (Nat.zero-le _)))
-            (rw (← Nat.cast-mul, ← Nat.cast-zero) (Nat.cast-le.1 (Nat.zero-le _)))
+    pub eccent-le_iff :
+        {G : SimpleGraph α} (u : α) (k : ℕ∞) → eccent G u ≤ k ↔ ((v : α) → edist G u v ≤ k)
+    unfolding eccent
+    eccent-le_iff u k = i_sup-le_iff
 
-      pub edge_density-le-one : (s : Finset α) (t : Finset β) → edge_density r s t ≤ 𝟙
-      unfolding edge_density
-      edge_density-le-one s t =
-          div-le-one_of_le₀ (rw (← Nat.cast-mul) (Nat.cast-le.1 (card-interedges-le-mul s t)))
-            (rw (← Nat.cast-mul, ← Nat.cast-zero) (Nat.cast-le.1 (Nat.zero-le _)))
+    pub eccent-le-one_iff :
+        {G : SimpleGraph α} (u : α) → eccent G u ≤ 𝟙 ↔ ((v : α) → u ≢ v → SimpleGraph-Adj G u v)
+    eccent-le-one_iff u =
+        (λ h v n. edist-eq-one_iff_Adj.0 (sym (
+              le_antisymm ((Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1 (edist-pos_of_ne n))
+                (le_trans edist-le-eccent h))),
+          λ a.
+            (eccent-le_iff u 𝟙).1
+              λ v. edist-le-one_iff_Adj-or-eq.1 (by_em (u ≡ v) or_inr λ n. or_inl (a v n)))
 
-      pub edge_density-add-edge_density-compl :
-          {s : Finset α} {t : Finset β} (hs : Finset.Nonempty s) (ht : Finset.Nonempty t)
-          → edge_density r s t + edge_density (λ x y. ¬ᵖ r x y) s t ≡ 𝟙
-      unfolding edge_density
-      edge_density-add-edge_density-compl {s} {t} hs ht =
-          let n : ♯ s * ♯ t ≢ 0 =
-            ne_of_gt (mul-pos (Finset.Nonempty.card-pos hs) (Finset.Nonempty.card-pos ht)) in
-          rw (← add-div) (
-            (div-eq-one_iff_eq
-                λ e. n (Nat.cast_inj.0 (rw (← Nat.cast-mul, ← Nat.cast-zero) at e))).1
-              (rw (← Nat.cast-add {R = ℚ}, ← Nat.cast-mul {α = ℚ})
-                (Nat.cast_inj.1 (card-interedges-add-card-interedges-compl r s t))))
+    pub eccent-eq-one_iff : ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} (u : α)
+        → eccent G u ≡ 𝟙 ↔ ((v : α) → u ≢ v → SimpleGraph-Adj G u v)
+    eccent-eq-one_iff u =
+        Iff.trans
+          (Iff.symm (Le.le-ge_iff_eq'
+              ((Order.one-le_iff_ne-zero ⦃h = NeZero.char_zero_one⦄).1 (eccent-ne-zero u))))
+          (eccent-le-one_iff u)
 
-      pub edge_density-empty_left : (t : Finset β) → edge_density r ∅ t ≡ 𝟘
-      unfolding edge_density
-      edge_density-empty_left t = rw (Finset.card-empty {α = α}, Nat.cast-zero {R = native.Rat.ℚ},
-          zero-mul {M₀ = native.Rat.ℚ}, div-zero {G₀ = ℚ})
+  -- The extended diameter is the greatest distance between any two vertices, with the value `⊤` in
+  -- case the distances are not bounded above, or the graph is not connected.
+  unfoldable pub ediam {ℓ} : {α : Type ℓ} (G : SimpleGraph α) → ℕ∞
+  ediam {α} G = ⨆ λ (u : α). eccent G u
 
-      pub edge_density-empty_right : (s : Finset α) → edge_density r s ∅ ≡ 𝟘
-      unfolding edge_density
-      edge_density-empty_right s = rw (Finset.card-empty {α = β}, Nat.cast-zero {R = native.Rat.ℚ},
-          mul-zero {M₀ = native.Rat.ℚ}, div-zero {G₀ = ℚ})
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
+    pub ediam-eq-i_sup-i_sup-edist : ediam G ≡ ⨆ λ (u : α). ⨆ λ (v : α). edist G u v
+    unfolding eccent ediam
+    ediam-eq-i_sup-i_sup-edist = refl
 
-    mod _ (r : α → β → Ω) where
-      pub card-interedges-Finpartition_left :
-          ⦃dα : DecidableEq α⦄ ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α}
-          (P : Finpartition s) (t : Finset β)
-          → ♯ (interedges r s t) ≡ ∑∈ P.parts λ a. ♯ (interedges r a t)
-      unfolding PairwiseDisjointᵖ Set.Pairwiseᵖ
-      card-interedges-Finpartition_left P t =
-          let instance iβ = classical_eq {α = β} in
-          simp (← Finpartition.bi_union-parts P) (
-            rw (interedges-bi_union_left,
-              Finset.card-bi_union (
-                in_all₅ λ x hx y hy h.
-                  interedges-Disjoint_left r (Finpartition.disjoint P ⬝ x ⬝ hx ⬝ y ⬝ hy ⬝ h) t)))
+    pub ediam_def : ediam G ≡ ⨆ λ (p : α × α). edist G p.0 p.1
+    unfolding ediam
+    ediam_def = rw (eccent_def, i_sup-prod)
 
-      pub card-interedges-Finpartition_right :
-          ⦃dβ : DecidableEq β⦄ ⦃dr : (a : α) → DecidablePred (r a)⦄ {t : Finset β} (s : Finset α)
-          (P : Finpartition t)
-          → ♯ (interedges r s t) ≡ ∑∈ P.parts λ b. ♯ (interedges r s b)
-      unfolding PairwiseDisjointᵖ Set.Pairwiseᵖ
-      card-interedges-Finpartition_right s P =
-          let instance iα = classical_eq {α = α} in
-          simp (← Finpartition.bi_union-parts P) (
-            rw (interedges-bi_union_right,
-              Finset.card-bi_union (
-                in_all₅ λ x hx y hy h.
-                  interedges-Disjoint_right r s (Finpartition.disjoint P ⬝ x ⬝ hx ⬝ y ⬝ hy ⬝ h))))
+    pub eccent-le-ediam : {u : α} → eccent G u ≤ ediam G
+    unfolding ediam
+    eccent-le-ediam {u} = le-i_sup (eccent G) u
 
-      pub card-interedges-Finpartition :
-          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃dr : (a : α) → DecidablePred (r a)⦄
-          {s : Finset α} {t : Finset β} (P : Finpartition s) (Q : Finpartition t)
-          → ♯ (interedges r s t) ≡ ∑∈ (P.parts ×ˢᶠ Q.parts) λ ab. ♯ (interedges r ab.0 ab.1)
-      card-interedges-Finpartition {t} P Q =
-          rw (card-interedges-Finpartition_left P t, Finset.sum-product)
-            (ap (Finset.sum P.parts) (fun_ext λ a. card-interedges-Finpartition_right a Q))
+    pub edist-le-ediam : {u v : α} → edist G u v ≤ ediam G
+    unfolding eccent ediam
+    edist-le-ediam {u} {v} = le-i_sup₂ u v
 
-    mod _ (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β}
-        (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁) (hs₂ : Finset.Nonempty s₂) (ht₂ : Finset.Nonempty t₂) where
-      pub mul-edge_density-le-edge_density :
-          ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁)) * edge_density r s₂ t₂
-          ≤ edge_density r s₁ t₁
-      unfolding edge_density
-      mul-edge_density-le-edge_density =
-          let hst : ℕ↑ (♯ s₂) * ℕ↑ (♯ t₂) ≢ ℚ# 0 = of_false (
-            simp (mul-eq-zeroᵖ {M₀ = ℚ} {a = _}, Nat.cast-eq-zeroᵖ {R = ℚ} {n = _},
-              Finset.card-eq-zeroᵖ, is_false (Finset.Nonempty.ne-empty hs₂),
-              is_false (Finset.Nonempty.ne-empty ht₂), or_self)) in
-          let e₁ : edge_density r s₂ t₂ ≡ ℕ↑ (♯ (interedges r s₂ t₂)) / (ℕ↑ (♯ s₂) * ℕ↑ (♯ t₂)) =
-            refl in
-          let e₂ : edge_density r s₁ t₁ ≡ ℕ↑ (♯ (interedges r s₁ t₁)) / (ℕ↑ (♯ s₁) * ℕ↑ (♯ t₁)) =
-            refl in
-          rw (e₁, e₂, div-mul-div_comm {α = ℚ} _,
-              mul_comm (ℕ↑ {R = ℚ} (♯ s₂) * ℕ↑ (♯ t₂) / (ℕ↑ (♯ s₁) * ℕ↑ (♯ t₁)))
-                (ℕ↑ (♯ (interedges r s₂ t₂)) / (ℕ↑ (♯ s₂) * ℕ↑ (♯ t₂))),
-              div-mul-div_cancel₀ {a = ℕ↑ (♯ (interedges r s₂ t₂))} {c = ℕ↑ (♯ s₁) * ℕ↑ (♯ t₁)} hst)
-            (div-le-div_of_nonneg_right
-              (Monotone.unfold (Nat.mono_cast {α = ℚ}) (♯ (interedges r s₂ t₂))
-                (♯ (interedges r s₁ t₁)) (Finset.card-le-card (interedges_mono hs ht)))
-              (mul_nonneg (Nat.cast_nonneg' {α = ℚ} (♯ s₁)) (Nat.cast_nonneg' {α = ℚ} (♯ t₁))))
+    pub ediam-le_of_edist-le : {k : ℕ∞} (h : (u v : α) → edist G u v ≤ k) → ediam G ≤ k
+    unfolding eccent ediam
+    ediam-le_of_edist-le h = i_sup₂-le h
 
-      pub edge_density-sub-edge_density-le-one-sub-mul :
-          edge_density r s₂ t₂ - edge_density r s₁ t₁
-          ≤ 𝟙 - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))
-      edge_density-sub-edge_density-le-one-sub-mul =
-          le_trans (sub-le-sub_left mul-edge_density-le-edge_density _) (
-            rw e (
-              mul-le_of_le-one_right
-                (sub_nonneg_of_le (
-                  le_trans
-                    (mul-le_of_le-one_left (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) (
-                      div-le-one_of_le₀ (Nat.cast-le.1 (Finset.card-le-card hs))
-                        (Nat.cast_nonneg _)))
-                    (div-le-one_of_le₀ (Nat.cast-le.1 (Finset.card-le-card ht))
-                      (Nat.cast_nonneg _))))
-                (edge_density-le-one r s₂ t₂)))
-        where
-          e :
-              edge_density r s₂ t₂
-                - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁)) * edge_density r s₂ t₂
-              ≡ (# 1 - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))) * edge_density r s₂ t₂
-          e = rw (sub-mul {α = ℚ}, one-mul {M = native.Rat.ℚ})
+    pub ediam-le_iff : {k : ℕ∞} → ediam G ≤ k ↔ ((u v : α) → edist G u v ≤ k)
+    unfolding eccent ediam
+    ediam-le_iff = i_sup₂-le_iff
 
-    pub abs-edge_density-sub-edge_density-le-one-sub-mul :
-        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β}
-        (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁) (hs₂ : Finset.Nonempty s₂) (ht₂ : Finset.Nonempty t₂)
-        → ∣ edge_density r s₂ t₂ - edge_density r s₁ t₁ ∣
-          ≤ 𝟙 - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))
-    abs-edge_density-sub-edge_density-le-one-sub-mul r {s₁} {s₂} {t₁} {t₂} hs ht hs₂ ht₂ =
-        abs-sub-le_iff.1 (edge_density-sub-edge_density-le-one-sub-mul r hs ht hs₂ ht₂,
-          rw (← add-sub_cancel_right (edge_density r s₁ t₁) (edge_density (λ x y. ¬ᵖ r x y) s₁ t₁),
-              ← add-sub_cancel_right (edge_density r s₂ t₂) (edge_density (λ x y. ¬ᵖ r x y) s₂ t₂),
-              edge_density-add-edge_density-compl r (Finset.Nonempty.mono hs hs₂)
-                (Finset.Nonempty.mono ht ht₂),
-              edge_density-add-edge_density-compl r hs₂ ht₂, sub-sub-sub_cancel_left)
-            (edge_density-sub-edge_density-le-one-sub-mul (λ x y. ¬ᵖ r x y) hs ht hs₂ ht₂))
+    pub ediam-eq-top : ediam G ≡ ⊤ ↔ ((b : ℕ∞) → b < ⊤ → ∃₂ λ (u v : α). b < edist G u v)
+    unfolding eccent ediam
+    ediam-eq-top = (λ h b hb. ∥∥₁_map (i_sup-eq-top.0 h b hb) λ (u, hu). (u, lt-i_sup_iff.0 hu),
+        λ h. i_sup-eq-top.1 λ b hb. ∥∥₁_map (h b hb) λ (u, hu). (u, lt-i_sup_iff.1 hu))
 
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ (r : α → β → Ω)
-      ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β} {δ : 𝕜}
-      (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁) where
-    pub abs-edge_density-sub-edge_density-le-two-mul-sub-sq :
-        (hδ₀ : 𝟘 ≤ δ) (hδ₁ : δ < 𝟙) (hs₂ : (𝟙 - δ) * ℕ↑ (♯ s₁) ≤ ℕ↑ (♯ s₂))
-        (ht₂ : (𝟙 - δ) * ℕ↑ (♯ t₁) ≤ ℕ↑ (♯ t₂))
-        → ∣ ℚ↑ (edge_density r s₂ t₂) - ℚ↑ (edge_density r s₁ t₁) ∣ ≤ # 2 * δ - δ ^ₙ 2
-    unfolding edge_density
-    abs-edge_density-sub-edge_density-le-two-mul-sub-sq hδ₀ hδ₁ hs₂ ht₂ =
-        or_elim (Finset.eq-empty-or-Nonempty s₂)
-          (λ e. fin (zl s₂ t₂ (Ca s₂ e)) (
-            zl s₁ t₁ (
-              le_antisymm
-                (nonpos_of_mul_nonpos_right
-                  (subst (λ (z : 𝕜). (𝟙 - δ) * ℕ↑ (♯ s₁) ≤ z) (Ca s₂ e) hs₂) h1)
-                (Nat.cast_nonneg _))))
-          λ hs₂'.
-            or_elim (Finset.eq-empty-or-Nonempty t₂)
-              (λ e. fin (zr s₂ t₂ (Cb t₂ e)) (
-                zr s₁ t₁ (
-                  le_antisymm
-                    (nonpos_of_mul_nonpos_right
-                      (subst (λ (z : 𝕜). (𝟙 - δ) * ℕ↑ (♯ t₁) ≤ z) (Cb t₂ e) ht₂) h1)
-                    (Nat.cast_nonneg _))))
-              λ ht₂'.
-                subst (λ (z : 𝕜). z ≤ # 2 * δ - δ ^ₙ 2)
-                  (Rat.cast-abs (edge_density r s₂ t₂ - edge_density r s₁ t₁)
-                    ∙ ap (λ (z : 𝕜). ∣ z ∣)
-                        (Rat.cast-sub (edge_density r s₂ t₂) (edge_density r s₁ t₁)))
-                  (le_trans
-                    (Rat.cast-le.1
-                      (abs-edge_density-sub-edge_density-le-one-sub-mul r hs ht hs₂' ht₂'))
-                    (subst (λ (z : 𝕜). z ≤ # 2 * δ - δ ^ₙ 2)
-                      (sym (E (ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁)) (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))))
-                      (T _ _
-                        (H (♯ s₂) (♯ s₁) (Finset.Nonempty.card-pos (Finset.Nonempty.mono hs hs₂'))
-                          hs₂)
-                        (H (♯ t₂) (♯ t₁) (Finset.Nonempty.card-pos (Finset.Nonempty.mono ht ht₂'))
-                          ht₂))))
-      where
-        h1 : 𝟘 < 𝟙 - δ
-        h1 = linarith (over_field 𝕜 ⨾ hδ₁) (reify terms) found tt
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub ediam-eq-zero_of_Subsingleton : ⦃ssα : Subsingleton α⦄ {G : SimpleGraph α} → ediam G ≡ 𝟘
+    ediam-eq-zero_of_Subsingleton =
+        rw ediam_def (ENat.i_sup-eq-zero.1 λ p. edist-eq-zero_iff.1 (Subsingleton.elim p.0 p.1))
 
-        hd : 𝟘 ≤ # 2 * δ - δ ^ₙ 2
-        hd = linarith (over_field 𝕜 ⨾ hδ₀ ⨾ hδ₀ ✕ h1) (reify terms) found tt
+    pub Nontrivial-of_ediam-ne-zero : {G : SimpleGraph α} (h : ediam G ≢ 𝟘) → Nontrivial α
+    Nontrivial-of_ediam-ne-zero h =
+        suppose_not
+          λ n. h (ediam-eq-zero_of_Subsingleton ⦃ssα = not-Nontrivial_iff_Subsingleton.0 n⦄)
 
-        fin : {x y : 𝕜} → x ≡ 𝟘 → y ≡ 𝟘 → ∣ x - y ∣ ≤ # 2 * δ - δ ^ₙ 2
-        fin {y} ex ey =
-            subst (λ (z : 𝕜). z ≤ # 2 * δ - δ ^ₙ 2)
-              (sym (
-                ap (λ (z : 𝕜). ∣ z - y ∣) ex
-                ∙ ap (λ (z : 𝕜). ∣ 𝟘 - z ∣) ey
-                ∙ ap (λ (z : 𝕜). ∣ z ∣) (sub_self 𝟘)
-                ∙ abs-zero))
-              hd
+    pub ediam-ne-zero : ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} → ediam G ≢ 𝟘
+    unfolding eccent ediam
+    ediam-ne-zero z =
+        obtain₂ (exists_pair-ne α)
+          λ u' v huv. huv (edist-eq-zero_iff.0 (ENat.i_sup-eq-zero.0 (ENat.i_sup-eq-zero.0 z u') v))
 
-        Ca : (s : Finset α) → s ≡ ∅ → ℕ↑ {R = 𝕜} (♯ s) ≡ 𝟘
-        Ca s e = ap (λ x. ℕ↑ {R = 𝕜} (♯ x)) e ∙ ap (ℕ↑ {R = 𝕜}) Finset.card-empty ∙ Nat.cast-zero
+    pub Subsingleton-of_ediam-eq-zero : {G : SimpleGraph α} (h : ediam G ≡ 𝟘) → Subsingleton α
+    Subsingleton-of_ediam-eq-zero h =
+        suppose_not λ n. ediam-ne-zero ⦃ntα = not-Subsingleton_iff_Nontrivial.0 n⦄ h
 
-        Cb : (s : Finset β) → s ≡ ∅ → ℕ↑ {R = 𝕜} (♯ s) ≡ 𝟘
-        Cb s e = ap (λ x. ℕ↑ {R = 𝕜} (♯ x)) e ∙ ap (ℕ↑ {R = 𝕜}) Finset.card-empty ∙ Nat.cast-zero
+    pub ediam-ne-zero_iff_Nontrivial : {G : SimpleGraph α} → ediam G ≢ 𝟘 ↔ Nontrivial α
+    ediam-ne-zero_iff_Nontrivial = (Nontrivial-of_ediam-ne-zero, λ i. ediam-ne-zero ⦃ntα = i⦄)
 
-        zl : (s : Finset α) (t : Finset β)
-            → ℕ↑ {R = 𝕜} (♯ s) ≡ 𝟘
-            → ℚ↑ {R = 𝕜} (edge_density r s t) ≡ 𝟘
-        zl s t e =
-            let h : ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))) ≡ 𝟘 =
-              Rat.cast-div (ℕ↑ (♯ (interedges r s t))) (ℕ↑ (♯ s) * ℕ↑ (♯ t))
-              ∙ ap
-                  (◌/◌ ⦃i = mathlib.Algebra.Field.Defs.DivisionRing.to_div_inv_monoid.to_div⦄
-                    (ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)))))
-                  (Rat.cast-mul (ℕ↑ (♯ s)) (ℕ↑ (♯ t))
-                    ∙ ap (λ (z : 𝕜). z * ℚ↑ {R = 𝕜} (ℕ↑ (♯ t))) (Rat.cast-nat_cast (♯ s) ∙ e)
-                    ∙ zero-mul _)
-              ∙ div-zero (ℚ↑ {R = 𝕜} (ℕ↑ {R = ℚ} (♯ interedges r s t))) in
-            h
+    pub ediam-eq-zero_iff_Subsingleton : {G : SimpleGraph α} → ediam G ≡ 𝟘 ↔ Subsingleton α
+    ediam-eq-zero_iff_Subsingleton =
+        (Subsingleton-of_ediam-eq-zero, λ s. ediam-eq-zero_of_Subsingleton ⦃ssα = s⦄)
 
-        zr : (s : Finset α) (t : Finset β)
-            → ℕ↑ {R = 𝕜} (♯ t) ≡ 𝟘
-            → ℚ↑ {R = 𝕜} (edge_density r s t) ≡ 𝟘
-        zr s t e =
-            let h : ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))) ≡ 𝟘 =
-              Rat.cast-div (ℕ↑ (♯ (interedges r s t))) (ℕ↑ (♯ s) * ℕ↑ (♯ t))
-              ∙ ap
-                  (◌/◌ ⦃i = mathlib.Algebra.Field.Defs.DivisionRing.to_div_inv_monoid.to_div⦄
-                    (ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)))))
-                  (Rat.cast-mul (ℕ↑ (♯ s)) (ℕ↑ (♯ t))
-                    ∙ ap (λ (z : 𝕜). ℚ↑ {R = 𝕜} (ℕ↑ (♯ s)) * z) (Rat.cast-nat_cast (♯ t) ∙ e)
-                    ∙ mul-zero _)
-              ∙ div-zero (ℚ↑ {R = 𝕜} (ℕ↑ {R = ℚ} (♯ interedges r s t))) in
-            h
+    pub ediam-eq-top_of_not-Connected :
+        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} (h : ¬ Connected G) → ediam G ≡ ⊤
+    ediam-eq-top_of_not-Connected {G} h = suppose_not λ ne. h (
+        (Connected.iff_exists_forall_Reachable G).1 (
+          ∣ (Classical.of_nonempty,
+            λ w.
+              suppose_not λ nr.
+                ne (eq-top_iff.1 (rw (← edist-eq-top_of_not-Reachable nr) edist-le-ediam))) ∣₁))
 
-        H : (a b : ℕ) → 0 < b → (𝟙 - δ) * ℕ↑ b ≤ ℕ↑ {R = 𝕜} a → 𝟙 - δ ≤ ℚ↑ {R = 𝕜} (ℕ↑ a / ℕ↑ b)
-        H a b hb h =
-            subst (λ (z : 𝕜). 𝟙 - δ ≤ z)
-              (sym (
-                Rat.cast-div (ℕ↑ a) (ℕ↑ b)
-                ∙ ap₂ (◌/◌ ⦃i = mathlib.Algebra.Field.Defs.DivisionRing.to_div_inv_monoid.to_div⦄)
-                    (Rat.cast-nat_cast a) (Rat.cast-nat_cast b)))
-              ((le-div_iff₀ ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 hb)).1 h)
+    pub ediam-eq-top_of_not-Preconnected : {G : SimpleGraph α} (h : ¬ Preconnected G) → ediam G ≡ ⊤
+    ediam-eq-top_of_not-Preconnected h =
+        or_elim (IsEmpty.or-Nonempty α)
+          (λ e. absurd (h (Preconnected.fold λ u' v. absurd (e.false' u'))))
+          λ n. ediam-eq-top_of_not-Connected ⦃neα = n⦄ λ c. h c.preconnected'
 
-        E : (p q : ℚ) → ℚ↑ {R = 𝕜} (# 1 - p * q) ≡ 𝟙 - ℚ↑ p * ℚ↑ q
-        E p q =
-            Rat.cast-sub (# 1) (p * q)
-            ∙ ap (λ (z : 𝕜). ℚ↑ {R = 𝕜} (# 1) - z) (Rat.cast-mul p q)
-            ∙ ap (λ (z : 𝕜). z - ℚ↑ {R = 𝕜} p * ℚ↑ q) (Rat.cast-nat_cast 1 ∙ Nat.cast-one)
+  pub mod Preconnected where
+    pub of_ediam-ne-top {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} (h : ediam G ≢ ⊤) → Preconnected G
+    of_ediam-ne-top h = suppose_not λ n. h (ediam-eq-top_of_not-Preconnected n)
 
-        T : (u' v' : 𝕜) → 𝟙 - δ ≤ u' → 𝟙 - δ ≤ v' → 𝟙 - u' * v' ≤ # 2 * δ - δ ^ₙ 2
-        T u' v' hu hv = linarith (over_field 𝕜 ⨾ hu ✕ hv ⨾ h1 ✕ hu ⨾ h1 ✕ hv) (reify terms) found tt
+  pub mod Connected where
+    pub of_ediam-ne-top {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ {G : SimpleGraph α} (h : ediam G ≢ ⊤)
+        → Connected G
+    of_ediam-ne-top ⦃neα⦄ h = record {
+      preconnected' = Preconnected.of_ediam-ne-top h;
+      nonempty' = neα;
+    }
 
-    -- If `s₂ ⊆ s₁`, `t₂ ⊆ t₁` and they take up all but a `δ`-proportion, then the difference in
-    -- edge densities is at most `# 2 * δ`.
-    pub abs-edge_density-sub-edge_density-le-two-mul :
-        (hδ : 𝟘 ≤ δ) (hscard : (𝟙 - δ) * ℕ↑ (♯ s₁) ≤ ℕ↑ (♯ s₂))
-        (htcard : (𝟙 - δ) * ℕ↑ (♯ t₁) ≤ ℕ↑ (♯ t₂))
-        → ∣ ℚ↑ (edge_density r s₂ t₂) - ℚ↑ (edge_density r s₁ t₁) ∣ ≤ # 2 * δ
-    abs-edge_density-sub-edge_density-le-two-mul hδ hscard htcard =
-        or_elim (lt-or-ge δ 𝟙)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ where
+    pub exists_eccent-eq-ediam_of_ne-top :
+        {G : SimpleGraph α} (h : ediam G ≢ ⊤) → ∃ λ (u : α). eccent G u ≡ ediam G
+    unfolding ediam
+    exists_eccent-eq-ediam_of_ne-top h = ENat.exists_eq-i_sup_of_lt-top (Ne.lt-top h)
+
+    pub exists_eccent-eq-ediam_of_Finite :
+        ⦃finα : Finite α⦄ {G : SimpleGraph α} → ∃ λ (u : α). eccent G u ≡ ediam G
+    unfolding ediam
+    exists_eccent-eq-ediam_of_Finite = exists_eq-ci_sup_of_Finite
+
+    pub exists_edist-eq-ediam_of_ne-top :
+        {G : SimpleGraph α} (h : ediam G ≢ ⊤) → ∃₂ λ (u v : α). edist G u v ≡ ediam G
+    unfolding eccent ediam
+    exists_edist-eq-ediam_of_ne-top h = ENat.exists_eq-i_sup₂_of_lt-top (Ne.lt-top h)
+
+    pub exists_edist-eq-ediam_of_Finite :
+        ⦃finα : Finite α⦄ {G : SimpleGraph α} → ∃₂ λ (u v : α). edist G u v ≡ ediam G
+    exists_edist-eq-ediam_of_Finite =
+        ∥∥₁_map
+          (Prod.exists'.0
+            (rw ediam_def (∥∥₁_map exists_eq-ci_sup_of_Finite λ (p, e). (p, in_eq e))))
+          λ (a, h). (a, ∥∥₁_map h λ (b, e). (b, out_eq e))
+
+  pub mod Connected where
+    -- In a finite graph with nontrivial vertex set, the graph is connected
+    -- if and only if the extended diameter is not `⊤`.
+    -- See `of_ediam-ne-top` for one of the implications without
+    -- the finiteness assumptions
+    pub iff_ediam-ne-top {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ ⦃finα : Finite α⦄ {G : SimpleGraph α}
+        → Connected G ↔ ediam G ≢ ⊤
+    iff_ediam-ne-top =
+        (λ c e. obtain₂ exists_edist-eq-ediam_of_Finite λ u' v huv.
+            edist-ne-top_iff_Reachable.1 (Preconnected.unfold (preconnected c) u' v) (huv ∙ e),
+          of_ediam-ne-top)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub ediam_anti : {G G' : SimpleGraph α} (h : G ≤ G') → ediam G' ≤ ediam G
+    unfolding eccent ediam
+    ediam_anti h = i_sup₂_mono λ _ _. edist_anti h
+
+    pub ediam-bot : ⦃ntα : Nontrivial α⦄ → ediam {α = α} ⊥ₒ ≡ ⊤
+    ediam-bot = ediam-eq-top_of_not-Connected not-Connected-bot
+
+    pub ediam-top : ⦃ntα : Nontrivial α⦄ → ediam {α = α} ⊤ ≡ 𝟙
+    unfolding ediam
+    ediam-top = rw (fun_ext eccent-top) ci_sup-const
+
+    pub ediam-eq-one : ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} → ediam G ≡ 𝟙 ↔ G ≡ ⊤
+    ediam-eq-one {G} =
+        (λ h. eq-top_iff_forall_eccent-eq-one.1 λ u'.
+            le_antisymm (rw h at (eccent-le-ediam {G = G} {u = u'})) (
+              (Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1
+                (pos_iff_ne-zero.1 (eccent-ne-zero u'))),
+          λ h. rw h ediam-top)
+
+    pub ediam-le-two-mul-eccent : {G : SimpleGraph α} (u : α) → ediam G ≤ # 2 * eccent G u
+    ediam-le-two-mul-eccent u = ediam-le_of_edist-le λ v w. rw two-mul (
+        le_trans (edist_triangle {v = u})
+          (rw edist_comm (add-le-add edist-le-eccent edist-le-eccent)))
+
+  -- The diameter is the greatest distance between any two vertices, with the value `0` in
+  -- case the distances are not bounded above, or the graph is not connected.
+  unfoldable pub diam {ℓ} : {α : Type ℓ} (G : SimpleGraph α) → ℕ
+  diam G = ENat.to_nat (ediam G)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : SimpleGraph α} where
+    pub diam_def : diam G ≡ ENat.to_nat (⨆ λ (p : α × α). edist G p.0 p.1)
+    unfolding diam
+    diam_def = rw ediam_def
+
+    pub dist-le-diam : (h : ediam G ≢ ⊤) {u v : α} → dist G u v ≤ diam G
+    unfolding diam dist
+    dist-le-diam h = ENat.to_nat-le-to_nat edist-le-ediam h
+
+    pub Nontrivial-of_diam-ne-zero : (h : diam G ≢ 0) → Nontrivial α
+    unfolding diam
+    Nontrivial-of_diam-ne-zero h = suppose_not λ n. h (ENat.to_nat-eq-zero.1 (or_inl (
+        ediam-eq-zero_iff_Subsingleton.1 (not-Nontrivial_iff_Subsingleton.0 n))))
+
+    pub diam-eq-zero_of_not-Connected : (h : ¬ Connected G) → diam G ≡ 0
+    unfolding ENat.to_nat diam ediam WithTop.rec_top_coe WithTop.untop_d
+    diam-eq-zero_of_not-Connected h =
+        or_elim (IsEmpty.or-Nonempty α) (λ e. rw (ci_sup_of_empty ⦃empι = e⦄) refl)
+          λ ne. rw (ediam-eq-top_of_not-Connected ⦃neα = ne⦄ h) ENat.to_nat-top
+
+    pub diam-eq-zero_of_ediam-eq-top : (h : ediam G ≡ ⊤) → diam G ≡ 0
+    unfolding diam
+    diam-eq-zero_of_ediam-eq-top h = rw h ENat.to_nat-top
+
+    pub ediam-ne-top_of_diam-ne-zero : (h : diam G ≢ 0) → ediam G ≢ ⊤
+    ediam-ne-top_of_diam-ne-zero h e = h (diam-eq-zero_of_ediam-eq-top e)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub exists_dist-eq-diam :
+        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} → ∃₂ λ (u v : α). dist G u v ≡ diam G
+    unfolding diam dist
+    exists_dist-eq-diam ⦃neα⦄ {G} =
+        by_em (diam G ≡ 0)
           (λ h.
-            le_trans (abs-edge_density-sub-edge_density-le-two-mul-sub-sq hδ h hscard htcard)
-              ((sub-le_self_iff _).1 (sq_nonneg δ)))
-          λ h. rw (two-mul δ) (
-            le_trans (abs-sub (ℚ↑ {R = 𝕜} (edge_density r s₂ t₂)) (ℚ↑ (edge_density r s₁ t₁))) (
-              add-le-add
-                (le_trans {a = ∣ ℚ↑ (edge_density r s₂ t₂) ∣}
-                  (rw
-                    (abs_of_nonneg (
-                      via (edge_density_nonneg r s₂ t₂)
-                        (simp (← Rat.nat_cast-le-castᵖ {K = 𝕜}, the (Nat.cast-zero {R = 𝕜})))))
-                    (via (edge_density-le-one r s₂ t₂)
-                      (simp (← Rat.cast-le-nat_castᵖ {K = 𝕜}, the (Nat.cast-one {R = 𝕜})))))
-                  h)
-                (le_trans {a = ∣ ℚ↑ (edge_density r s₁ t₁) ∣}
-                  (rw
-                    (abs_of_nonneg (
-                      via (edge_density_nonneg r s₁ t₁)
-                        (simp (← Rat.nat_cast-le-castᵖ {K = 𝕜}, the (Nat.cast-zero {R = 𝕜})))))
-                    (via (edge_density-le-one r s₁ t₁)
-                      (simp (← Rat.cast-le-nat_castᵖ {K = 𝕜}, the (Nat.cast-one {R = 𝕜})))))
-                  h)))
+            nonempty_elim neα
+              λ x. ∣ (x, ∣ (x, rw h (dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inl refl))) ∣₁) ∣₁)
+          λ n.
+            obtain₂ (exists_edist-eq-ediam_of_ne-top (ediam-ne-top_of_diam-ne-zero n))
+              λ u v e. witness₂ u v (ap ENat.to_nat e)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃dr : DecidableRel r⦄ where
-    pub swap-mem-interedges_iff : {s t : Finset α} ⦃symmr : Std.Symm r⦄ {x : α × α}
-        → Prod.swap x ∈ interedges r s t ↔ x ∈ interedges r t s
-    swap-mem-interedges_iff {x} = Iff.trans mem-interedges_iff (
-        Iff.trans (λ (a, (b, c)). (b, (a, (Std.Symm.iff {r = r} x.0 x.1).1 c)),
-            λ (b, (a, c)). (a, (b, (Std.Symm.iff {r = r} x.0 x.1).0 c)))
-          (Iff.symm mem-interedges_iff))
+    pub diam-ne-zero_of_ediam-ne-top :
+        ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} (h : ediam G ≢ ⊤) → diam G ≢ 0
+    diam-ne-zero_of_ediam-ne-top h = obtain₂ (exists_pair-ne α) λ x y hne. pos_iff_ne-zero.0 (
+        lt_of_lt_of_le (Connected.pos-dist_of_ne (Connected.of_ediam-ne-top h) hne)
+          (dist-le-diam h))
 
-    pub mk-mem-interedges_comm : {s t : Finset α} {a b : α} ⦃symmr : Std.Symm r⦄
-        → （ a ， b ） ∈ interedges r s t ↔ （ b ， a ） ∈ interedges r t s
-    mk-mem-interedges_comm = swap-mem-interedges_iff
+    pub diam_anti_of_ediam-ne-top :
+        {G G' : SimpleGraph α} (h : G ≤ G') (hn : ediam G ≢ ⊤) → diam G' ≤ diam G
+    unfolding diam
+    diam_anti_of_ediam-ne-top h hn = ENat.to_nat-le-to_nat (ediam_anti h) hn
 
-    pub card-interedges_comm :
-        ⦃symmr : Std.Symm r⦄ (s t : Finset α) → ♯ (interedges r s t) ≡ ♯ (interedges r t s)
-    card-interedges_comm s t =
-        Finset.card_bij (λ x _. Prod.swap x) (λ x. swap-mem-interedges_iff.1)
-          (λ a _ b _. Injective.unfold Prod.swap-Injective a b)
-          λ x h. witness₂ (Prod.swap x) (swap-mem-interedges_iff.1 h) (Prod.swap-swap x)
+    pub diam-bot : diam {α = α} ⊥ₒ ≡ 0
+    unfolding diam
+    diam-bot = ENat.to_nat-eq-zero.1 (
+        or_elim (Subsingleton.or-Nontrivial α)
+          (λ s. or_inl (ediam-eq-zero_of_Subsingleton ⦃ssα = s⦄)) λ n. or_inr (ediam-bot ⦃ntα = n⦄))
 
-    pub edge_density_comm :
-        ⦃symmr : Std.Symm r⦄ (s t : Finset α) → edge_density r s t ≡ edge_density r t s
-    unfolding edge_density
-    edge_density_comm s t = rw (mul_comm (ℕ↑ (♯ s)), card-interedges_comm s t)
+    pub diam-top : ⦃ntα : Nontrivial α⦄ → diam {α = α} ⊤ ≡ 1
+    unfolding diam
+    diam-top = rw ediam-top ENat.to_nat-one
 
-pub mod SimpleGraph where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ where
-    -- ### Density of a graph
+    pub nat_cast-diam-eq-ediam_iff : {G : SimpleGraph α} → ℕ↑ (diam G) ≡ ediam G ↔ ediam G ≢ ⊤
+    unfolding diam
+    nat_cast-diam-eq-ediam_iff = ENat.nat_cast-to_nat-eq_self
 
-    -- Finset of edges of a relation between two finsets of vertices.
-    unfoldable pub interedges : (s t : Finset α) → Finset (α × α)
-    interedges s t = Rel.interedges G.Adj s t
+    pub diam-eq-zero : {G : SimpleGraph α} → diam G ≡ 0 ↔ ediam G ≡ ⊤ ∨₁ Subsingleton α
+    unfolding diam
+    diam-eq-zero =
+        Iff.trans ENat.to_nat-eq-zero
+          (Iff.trans or_comm (Iff.or Iff.rfl ediam-eq-zero_iff_Subsingleton))
 
-    -- Density of edges of a graph between two finsets of vertices.
-    unfoldable pub edge_density : Finset α → Finset α → ℚ
-    edge_density s t = Rel.edge_density G.Adj s t
+    pub diam-eq-one : ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} → diam G ≡ 1 ↔ G ≡ ⊤
+    unfolding ENat.to_nat diam
+    diam-eq-one = Iff.trans (ENat.to_nat-eq_iff one-ne-zero) (rw Nat.cast-one ediam-eq-one)
 
-    pub interedges_def :
-        (s t : Finset α) → interedges s t ≡ Finset.filter (λ e. G.Adj e.0 e.1) (s ×ˢᶠ t)
-    unfolding Rel.interedges interedges
-    interedges_def s t = refl
+    pub diam-eq-zero_iff_ediam-eq-top :
+        ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} → diam G ≡ 0 ↔ ediam G ≡ ⊤
+    diam-eq-zero_iff_ediam-eq-top = (λ h. suppose_not λ n. diam-ne-zero_of_ediam-ne-top n h,
+        λ h. suppose_not λ n. ediam-ne-top_of_diam-ne-zero n h)
 
-    pub edge_density_def :
-        (s t : Finset α) → edge_density s t ≡ ℕ↑ (♯ (interedges s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))
-    unfolding Rel.edge_density edge_density interedges
-    edge_density_def s t = refl
+  pub mod Connected where
+    -- A finite and nontrivial graph is connected if and only if its diameter is not zero.
+    -- See also `iff_ediam-ne-top` for the extended diameter version.
+    pub iff_diam-ne-zero {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α}
+        → Connected G ↔ diam G ≢ 0
+    iff_diam-ne-zero = Iff.trans iff_ediam-ne-top (Iff.not (Iff.symm diam-eq-zero_iff_ediam-eq-top))
 
-    pub card-interedges-div-card :
-        (s t : Finset α) → ℕ↑ (♯ (interedges s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t)) ≡ edge_density s t
-    unfolding Rel.edge_density edge_density interedges
-    card-interedges-div-card s t = refl
+  mod _ {ℓ} {α : Type ℓ} (G : SimpleGraph α) where
+    -- The radius of a simple graph is the minimum eccentricity of any vertex.
+    unfoldable pub radius : ℕ∞
+    radius = ⨅ λ (u : α). eccent G u
 
-    pub mem-interedges_iff : {s t : Finset α} {x : α × α}
-        → x ∈ interedges s t ↔ x.0 ∈ s × (x.1 ∈ t × SimpleGraph-Adj G x.0 x.1)
-    unfolding interedges
-    mem-interedges_iff = (λ h. let (a, (b, c)) = Rel.mem-interedges_iff.0 h in (a, (b, c)),
-        λ (a, (b, c)). Rel.mem-interedges_iff.1 (a, (b, c)))
+    -- The center of a simple graph is the set of vertices with eccentricity equal to the radius.
+    unfoldable pub center : Set α
+    center = set_of λ u. eccent G u ≡ᵖ radius
 
-    pub mem-interedges_iffᵖ :
-        {s t : Finset α} {x : α × α} → x ∈ᵖ interedges s t ≡ x.0 ∈ᵖ s ∧ᵖ x.1 ∈ᵖ t ∧ᵖ G.Adj x.0 x.1
-    mem-interedges_iffᵖ {s} {t} {x} = eqv (mem-interedges_iff {s = s} {t = t} {x = x})
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub radius-eq-i_inf-i_sup-edist :
+        {G : SimpleGraph α} → radius G ≡ ⨅ λ (u : α). ⨆ λ (v : α). edist G u v
+    unfolding eccent radius
+    radius-eq-i_inf-i_sup-edist = refl
 
-    pub mk-mem-interedges_iff : {s t : Finset α} {a b : α}
-        → （ a ， b ） ∈ interedges s t ↔ a ∈ s × (b ∈ t × SimpleGraph-Adj G a b)
-    unfolding interedges
-    mk-mem-interedges_iff = (λ h. let (p, (q, c)) = Rel.mk-mem-interedges_iff.0 h in (p, (q, c)),
-        λ (p, (q, c)). Rel.mk-mem-interedges_iff.1 (p, (q, c)))
+    pub radius-le-eccent : {G : SimpleGraph α} {u : α} → radius G ≤ eccent G u
+    unfolding radius
+    radius-le-eccent {G} {u} = i_inf-le (eccent G) u
 
-    pub interedges-empty_left : (t : Finset α) → interedges ∅ t ≡ ∅
-    unfolding interedges
-    interedges-empty_left t = Rel.interedges-empty_left t
+    pub exists_eccent-eq-radius :
+        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} → ∃ λ (u : α). eccent G u ≡ radius G
+    unfolding radius
+    exists_eccent-eq-radius {G} = ENat.exists_eq-i_inf (eccent G)
 
-    pub interedges_mono :
-        {s₁ s₂ t₁ t₂ : Finset α} → s₂ ⊆ s₁ → t₂ ⊆ t₁ → interedges s₂ t₂ ⊆ interedges s₁ t₁
-    unfolding interedges
-    interedges_mono h₁ h₂ = Rel.interedges_mono h₁ h₂
+    pub exists_edist-eq-radius_of_Finite : ⦃neα : Nonempty α⦄ ⦃finα : Finite α⦄ {G : SimpleGraph α}
+        → ∃₂ λ (u v : α). edist G u v ≡ radius G
+    exists_edist-eq-radius_of_Finite =
+        obtain exists_eccent-eq-radius
+          λ w hw. obtain (exists_edist-eq-eccent_of_Finite w) λ v hv. ∣ (w, ∣ (v, hv ∙ hw) ∣₁) ∣₁
 
-    pub interedges-Disjoint_left : {s₁ s₂ : Finset α} (hs : Disjoint s₁ s₂) (t : Finset α)
-        → Disjoint (interedges s₁ t) (interedges s₂ t)
-    unfolding interedges
-    interedges-Disjoint_left hs t = Rel.interedges-Disjoint_left _ hs t
+    pub radius-eq-top_of_not-Connected : {G : SimpleGraph α} (h : ¬ Connected G) → radius G ≡ ⊤
+    unfolding radius
+    radius-eq-top_of_not-Connected h =
+        ap ⨅◌ (fun_ext (eccent-eq-top_of_not-Connected h)) ∙ i_inf-top
 
-    pub interedges-Disjoint_right : {t₁ t₂ : Finset α} (s : Finset α) (ht : Disjoint t₁ t₂)
-        → Disjoint (interedges s t₁) (interedges s t₂)
-    unfolding interedges
-    interedges-Disjoint_right s ht = Rel.interedges-Disjoint_right _ s ht
+    pub radius-eq-top_of_IsEmpty : ⦃empα : IsEmpty α⦄ {G : SimpleGraph α} → radius G ≡ ⊤
+    unfolding radius
+    radius-eq-top_of_IsEmpty {G} = i_inf_of_empty (eccent G)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ (G : SimpleGraph α)
-      ⦃dα : DecidableEq α⦄ ⦃dG : DecidableRel G.Adj⦄ where
-    pub interedges-bi_union_left : (s : Finset ι) (t : Finset α) (f : ι → Finset α)
-        → interedges G (Finset.bi_union s f) t ≡ Finset.bi_union s λ a. interedges G (f a) t
-    unfolding interedges
-    interedges-bi_union_left s t f = Rel.interedges-bi_union_left _ s t f
+    pub radius-ne-top_iff :
+        ⦃neα : Nonempty α⦄ ⦃finα : Finite α⦄ {G : SimpleGraph α} → radius G ≢ ⊤ ↔ Connected G
+    unfolding Preconnectedᵖ
+    radius-ne-top_iff {G} = (λ n. suppose_not λ c. n (radius-eq-top_of_not-Connected c),
+        λ h. obtain₂ (exists_edist-eq-radius_of_Finite {G = G}) λ u' v huv. rw (← huv) (
+          edist-ne-top_iff_Reachable.1
+            let p : (a b : α) → Reachable G a b = dec (Connected.preconnected h) in p u' v))
 
-    pub interedges-bi_union_right : (s : Finset α) (t : Finset ι) (f : ι → Finset α)
-        → interedges G s (Finset.bi_union t f) ≡ Finset.bi_union t λ b. interedges G s (f b)
-    unfolding interedges
-    interedges-bi_union_right s t f = Rel.interedges-bi_union_right G.Adj s t f
+    pub radius-ne-zero_of_Nontrivial : ⦃ntα : Nontrivial α⦄ {G : SimpleGraph α} → radius G ≢ 𝟘
+    unfolding radius
+    radius-ne-zero_of_Nontrivial =
+        (Order.one-le_iff_ne-zero ⦃h = NeZero.char_zero_one⦄).0 (
+          le-i_inf
+            λ u'. (Order.one-le_iff_ne-zero ⦃h = NeZero.char_zero_one⦄).1 (eccent-ne-zero u'))
 
-  pub interedges-bi_union {ℓ₁ ℓ₂ ℓ₃} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      (G : SimpleGraph α) ⦃dα : DecidableEq α⦄ ⦃dG : DecidableRel G.Adj⦄ (s : Finset ι)
-      (t : Finset κ) (f : ι → Finset α) (g : κ → Finset α)
-      → interedges G (Finset.bi_union s f) (Finset.bi_union t g)
-        ≡ Finset.bi_union (s ×ˢᶠ t) λ ab. interedges G (f ab.0) (g ab.1)
-  unfolding interedges
-  interedges-bi_union G s t f g = Rel.interedges-bi_union G.Adj s t f g
+    pub radius-eq-zero_iff : {G : SimpleGraph α} → radius G ≡ 𝟘 ↔ Nonempty α × Subsingleton α
+    unfolding eccent radius
+    radius-eq-zero_iff =
+        (λ h.
+            (by_em (Nonempty α) (λ x. x)
+                λ n. absurd (ENat.top-ne-zero
+                    (sym (radius-eq-top_of_IsEmpty ⦃empα = not-Nonempty_iff.0 n⦄) ∙ h)),
+              by_em (Subsingleton α) (λ s. s)
+                λ n.
+                  absurd
+                    (radius-ne-zero_of_Nontrivial ⦃ntα = not-Subsingleton_iff_Nontrivial.0 n⦄ h)),
+          λ (ne, ss). ENat.i_inf-eq-zero.1 (
+            ∣ (Classical.of_nonempty ⦃neα = ne⦄,
+              ENat.i_sup-eq-zero.1 λ v. edist-eq-zero_iff.1 (Subsingleton.elim ⦃h = ss⦄ _ _)) ∣₁))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (G : SimpleGraph α) ⦃dα : DecidableEq α⦄
-      ⦃dG : DecidableRel G.Adj⦄ {s t : Finset α} where
-    pub card-interedges-add-card-interedges-compl :
-        (h : Disjoint s t) → ♯ (interedges G s t) + ♯ (interedges (G ᶜ) s t) ≡ ♯ s * ♯ t
-    card-interedges-add-card-interedges-compl h = rw (← Finset.card-product, interedges_def G,
-        interedges_def,
-        Finset.filter_congr ⦃dp = λ _. And.decidable⦄ λ x hx. out_iff (enc_iff (
-            and_iff_right {b = El (¬ᵖ G.Adj x.0 x.1)} (
-              Disjoint.forall_ne-Finset h (Finset.mem-product.0 hx).0
-                (Finset.mem-product.0 hx).1))),
-        ← Finset.card-union_of_Disjoint (Finset.Disjoint-filter.1 λ _ _ a b. out_not b a),
-        Finset.filter-union-filter-not-eq {α = α × α} _ _)
+    pub radius-le-ediam : ⦃neα : Nonempty α⦄ {G : SimpleGraph α} → radius G ≤ ediam G
+    unfolding ediam radius
+    radius-le-ediam = i_inf-le-i_sup
 
-    pub edge_density-add-edge_density-compl :
-        (hs : Finset.Nonempty s) (ht : Finset.Nonempty t) (h : Disjoint s t)
-        → edge_density G s t + edge_density (G ᶜ) s t ≡ 𝟙
-    edge_density-add-edge_density-compl hs ht h =
-        let instance i = NeZero.char_zero_one {M = ℚ} in
-        rw (edge_density_def G s t, edge_density_def, ← add-div {K = ℚ} _)
-          ((div-eq-one_iff_eq (ne_of_gt (
-                mul-pos {a = ℕ↑ (♯ s)} {b = ℕ↑ (♯ t)}
-                  (Nat.cast-pos'.1 (Finset.Nonempty.card-pos hs))
-                  (Nat.cast-pos'.1 (Finset.Nonempty.card-pos ht))))).1
-            (via (card-interedges-add-card-interedges-compl h)
-              (simp (← Nat.cast_injᵖ {R = ℚ}, Nat.cast-add {R = ℚ} _, Nat.cast-mul {α = ℚ} _))))
+    pub ediam-eq-top_iff_radius-eq-top :
+        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} → ediam G ≡ ⊤ ↔ radius G ≡ ⊤
+    unfolding ENat ◌<ᵖ◌
+    ediam-eq-top_iff_radius-eq-top {G} =
+        (Contrapose.contrapose₁ λ hr. obtain (exists_eccent-eq-radius {G = G}) λ (w : α) hw.
+            ne-top_of_lt ⦃oα = ENat.preorder⦄ (
+              lt_of_le_of_lt ⦃oα = ENat.preorder⦄ (ediam-le-two-mul-eccent w) (
+                WithTop.mul-lt-top (ENat.nat_cast-lt-top 2) (
+                  (lt-top_iff_ne-top ⦃oα = WithTop.partial_order⦄ ⦃oα' = WithTop.order_top⦄).1
+                    (rw hw hr)))),
+          λ hr.
+            (eq-top_iff ⦃oα = ChainCompletePartialOrder.of_complete_lattice.to_partial_order⦄).1
+              (rw (← hr) radius-le-ediam))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ where
-    pub card-interedges-le-mul : (s t : Finset α) → ♯ (interedges G s t) ≤ ♯ s * ♯ t
-    unfolding interedges
-    card-interedges-le-mul s t = Rel.card-interedges-le-mul G.Adj s t
+    pub ediam-le-two-mul-radius : {G : SimpleGraph α} → ediam G ≤ # 2 * radius G
+    ediam-le-two-mul-radius {G} =
+        or_elim (IsEmpty.or-Nonempty α)
+          (λ e.
+            let instance e' = e in
+            rw (radius-eq-top_of_IsEmpty,
+                ENat.mul-top (OfNat.of_nat-ne-zero 2 ⦃altn = record { prop' = le_rfl }⦄))
+              le-top)
+          λ n.
+            let instance n' = n in
+            by_em (ediam G ≡ ⊤)
+              (λ hd.
+                rw (hd, ediam-eq-top_iff_radius-eq-top.0 hd,
+                    ENat.mul-top (OfNat.of_nat-ne-zero 2 ⦃altn = record { prop' = le_rfl }⦄))
+                  le-top)
+              λ hd. obtain (exists_eccent-eq-radius {G = G}) λ w hw.
+                obtain₂ (exists_edist-eq-ediam_of_ne-top hd) λ u v h.
+                  le_trans (rw h at (edist_triangle {G = G} {u = u} {v = w} {w = v})) (
+                    rw (two-mul (radius G), ← hw)
+                      (add-le-add (rw edist_comm at (edist-le-eccent {G = G} {u = w} {v = u}))
+                        edist-le-eccent))
 
-    pub edge_density_nonneg : (s t : Finset α) → 𝟘 ≤ edge_density G s t
-    unfolding edge_density
-    edge_density_nonneg s t = Rel.edge_density_nonneg G.Adj s t
+    pub radius-eq-ediam_iff : ⦃neα : Nonempty α⦄ {G : SimpleGraph α}
+        → radius G ≡ ediam G ↔ ∃ λ (e : ℕ∞). (u : α) → eccent G u ≡ e
+    unfolding ediam radius
+    radius-eq-ediam_iff {G} =
+        (λ h. ∣ (radius G, λ u. le_antisymm (rw h eccent-le-ediam) radius-le-eccent) ∣₁,
+          λ h. obtain h λ e he.
+            let q : ediam G ≡ e =
+              le_antisymm (i_sup-le λ u. le_of_eq (he u))
+                (subst (λ x. x ≤ ediam G) (he Classical.of_nonempty) eccent-le-ediam) in
+            rw q (
+              le_antisymm (subst (λ x. radius G ≤ x) (he Classical.of_nonempty) radius-le-eccent)
+                (le-i_inf λ u. ge_of_eq (he u))))
 
-    pub edge_density-le-one : (s t : Finset α) → edge_density G s t ≤ 𝟙
-    unfolding edge_density
-    edge_density-le-one s t = Rel.edge_density-le-one G.Adj s t
+    pub radius-bot : ⦃ntα : Nontrivial α⦄ → radius {α = α} ⊥ₒ ≡ ⊤
+    radius-bot = radius-eq-top_of_not-Connected not-Connected-bot
 
-    pub edge_density-empty_left : (t : Finset α) → edge_density G ∅ t ≡ 𝟘
-    unfolding edge_density
-    edge_density-empty_left t = Rel.edge_density-empty_left G.Adj t
+    pub radius-top : ⦃ntα : Nontrivial α⦄ → radius {α = α} ⊤ ≡ 𝟙
+    unfolding ENat radius
+    radius-top = search (eccent-top, ci_inf-const)
 
-    pub edge_density-empty_right : (s : Finset α) → edge_density G s ∅ ≡ 𝟘
-    unfolding edge_density
-    edge_density-empty_right s = Rel.edge_density-empty_right G.Adj s
+    pub center-Nonempty : ⦃neα : Nonempty α⦄ {G : SimpleGraph α} → Set.Nonempty (center G)
+    unfolding Set.Unwrapᵖ center ◌∈ᵖ◌
+    center-Nonempty = Set.Nonempty.fold (∥∥₁_map exists_eccent-eq-radius λ (x, hx). (x, in_eq hx))
 
-    pub swap-mem-interedges_iff :
-        {s t : Finset α} {x : α × α} → Prod.swap x ∈ interedges G s t ↔ x ∈ interedges G t s
-    unfolding interedges
-    swap-mem-interedges_iff = Rel.swap-mem-interedges_iff ⦃symmr = symm G⦄
+    pub mem-center_iff : {G : SimpleGraph α} (u : α) → u ∈ center G ↔ eccent G u ≡ radius G
+    unfolding Set center ◌∈ᵖ◌
+    mem-center_iff u = (out_eq, in_eq)
 
-    pub mk-mem-interedges_comm :
-        {s t : Finset α} {a b : α} → （ a ， b ） ∈ interedges G s t ↔ （ b ， a ） ∈ interedges G t s
-    unfolding interedges
-    mk-mem-interedges_comm = Rel.mk-mem-interedges_comm ⦃symmr = symm G⦄
+    pub center-eq-univ_iff_radius-eq-ediam :
+        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} → center G ≡ Set.univ ↔ radius G ≡ ediam G
+    unfolding radius
+    center-eq-univ_iff_radius-eq-ediam {G} =
+        Iff.trans
+          (λ h. ∣ (radius G, λ u'. (mem-center_iff u').0 (Set.eq-univ_iff_forall.0 h u')) ∣₁,
+            λ h. obtain h λ e he. Set.eq-univ_iff_forall.1 λ u'. (mem-center_iff u').1 (
+              rw (he u') (
+                le_antisymm (le-i_inf {α = ENat} λ v. ge_of_eq (he v))
+                  (subst (λ x. radius G ≤ x) (he Classical.of_nonempty) radius-le-eccent))))
+          (Iff.symm radius-eq-ediam_iff)
 
-    pub edge_density_comm : (s t : Finset α) → edge_density G s t ≡ edge_density G t s
-    unfolding edge_density
-    edge_density_comm s t = Rel.edge_density_comm ⦃symmr = symm G⦄ s t
+    pub center-eq-univ_of_Subsingleton :
+        ⦃ssα : Subsingleton α⦄ {G : SimpleGraph α} → center G ≡ Set.univ
+    center-eq-univ_of_Subsingleton ⦃ssα⦄ = Set.eq-univ_iff_forall.1 λ u'. (mem-center_iff u').1 (
+        rw (eccent-eq-zero_of_Subsingleton u')
+          (sym (radius-eq-zero_iff.1 (dec (Nonempty.intro u'), ssα))))
+
+    pub center-bot : center {α = α} ⊥ₒ ≡ Set.univ
+    center-bot =
+        or_elim (Subsingleton.or-Nontrivial α) (λ h. center-eq-univ_of_Subsingleton ⦃ssα = h⦄)
+          λ h.
+            Set.eq-univ_iff_forall.1
+              λ u'. (mem-center_iff u').1 (rw (eccent-bot ⦃ntα = h⦄ u', radius-bot ⦃ntα = h⦄))
+
+    pub center-top : center {α = α} ⊤ ≡ Set.univ
+    center-top =
+        or_elim (Subsingleton.or-Nontrivial α) (λ h. center-eq-univ_of_Subsingleton ⦃ssα = h⦄)
+          λ h.
+            Set.eq-univ_iff_forall.1
+              λ u'. (mem-center_iff u').1 (rw (eccent-top ⦃ntα = h⦄ u', radius-top ⦃ntα = h⦄))
 
 -- ── rulesets
-pub ruleset simps = (Rel.swap-mem-interedges_iff, SimpleGraph.swap-mem-interedges_iff,
-    Rel.interedges-empty_left, Rel.edge_density-empty_right, SimpleGraph.edge_density-empty_right,
-    Rel.edge_density-empty_left, SimpleGraph.edge_density-empty_left,
-    SimpleGraph.interedges-empty_left)
+pub ruleset simps = (SimpleGraph.ediam-bot, SimpleGraph.eccent-top, SimpleGraph.ediam-top,
+    SimpleGraph.ediam-eq-one, SimpleGraph.ediam-eq-zero_iff_Subsingleton, SimpleGraph.diam-eq-zero,
+    SimpleGraph.radius-top, SimpleGraph.diam-eq-one, SimpleGraph.eccent-bot, SimpleGraph.radius-bot,
+    SimpleGraph.diam-bot, SimpleGraph.diam-top)
+
+pub ruleset gcongr = (SimpleGraph.ediam_anti, SimpleGraph.diam_anti_of_ediam-ne-top)
+
+pub ruleset grw_rules = (SimpleGraph.ediam_anti, SimpleGraph.diam_anti_of_ediam-ne-top)

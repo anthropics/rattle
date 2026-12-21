@@ -1,881 +1,902 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! 'agda2antt residue': run 'antt report' over every generated module and write the
-//! repairer's worklist — residue/<Module>.tsv (one row per declaration antt did not admit)
-//! and residue/SUMMARY.md (counts per module) — into the directory given (the work directory:
-//! the residue is not committed).
-//!
-//! 'agda2antt prune': rewrite every generated module keeping only the declaration blocks antt
-//! admitted (each block opens with the emitter's marker line), trimming the lists of names from a module M
-//! to the names that survive in M and leaving out a module with nothing left in it,
-//! so that every committed module is admitted in full, declares something or passes it on, and the tree still
-//! loads; what was dropped is exactly the residue.
+//! 'agda2antt sample': asks Agda for the values of closed terms, for a check that a converted
+//! library computes what Agda computes (tools/agda2antt/README.md, "The name table and the
+//! value sampler"). Agda's
+//! side of that check must not depend on the converter: the terms are Agda text, the values come
+//! from Agda's own normalizer (reflection's 'normalise', through the driver's Agda module), and
+//! they are written as trees of constructors with their fully qualified names.
 
-use crate::antt_library::Import;
-use crate::names::{HOLE, last};
-use std::fmt::Write as _;
+use crate::agda::{Agda, AgdaLib};
+use crate::sexp;
+use crate::syntax::{self, Literal, Term, Visibility};
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::time::Duration;
 
 type R<T> = Result<T, Box<dyn std::error::Error>>;
 
-fn modules_under(src: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> R<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(dir)?.flatten().collect();
-    entries.sort_by_key(|e| e.path());
-    for e in entries {
-        let p = e.path();
-        if p.is_dir() {
-            modules_under(src, &p, out)?;
-        } else if p.extension().is_some_and(|x| x == "antt") {
-            // (a file that holds 'mod' lines alone declares nothing: it is the tree's, tree.rs)
-            if crate::tree::only_mod_lines(&std::fs::read_to_string(&p)?) {
-                continue;
-            }
-            let rel = p.strip_prefix(src)?.with_extension("");
-            let name = rel
-                .iter()
-                .map(|s| s.to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join(".");
-            out.push((name, p));
-        }
-    }
-    Ok(())
+/// One term to evaluate, as a TERMS.json entry gives it.
+pub struct Ask {
+    pub id: String,
+    /// modules the term's qualified names live in ('import M' each, nothing opened)
+    pub imports: Vec<String>,
+    /// the term as Agda text, names fully qualified
+    pub agda: String,
 }
 
-/// The detail of the table's row for a declaration in which the translator left a '?', None for any
-/// other: the translator's reasons 'why', and after them antt's first error if antt rejected the
-/// declaration. (To antt one with a hole for a type has holes. It can be "rejected" all the same, for what
-/// the hole takes away: a pattern at an argument whose type is the hole, say. By itself such a message would have the reader mend what
-/// the translator left out.)
-fn hole_row(status: &str, why: Option<&Vec<String>>, first_error: &str) -> Option<String> {
-    let reasons = why.map(|w| w.join("; "));
-    match status {
-        "has-holes" => Some(reasons.unwrap_or_default()),
-        "rejected" => reasons.map(|r| format!("{r} (antt: {first_error})")),
+/// What became of one term.
+pub enum Outcome {
+    /// its normal form, as a tree ('tree')
+    Value(String),
+    /// Agda refused the term, or its normal form is not a tree of constructors; also what each
+    /// term not yet evaluated gets when the module that imports all the terms' modules does
+    /// not load
+    Error(String),
+    /// Agda gave no answer within the time allowed, or ended while it evaluated the term or
+    /// before the term was sent (asking for the term again may give its value)
+    NotEvaluated(String),
+}
+
+/// The normal form 't' as prefix application with parentheses: constructors by their fully
+/// qualified names with their VISIBLE arguments (hidden and instance arguments are not written:
+/// two values that differ only there read alike), a natural number literal as a decimal
+/// numeral. An error where the value holds anything else, saying what: a name that is not a
+/// constructor (a definition that did not reduce, or a type), a λ, another literal, a
+/// metavariable, a variable. A constructor applied to fewer arguments than it takes is written
+/// as it stands.
+pub fn tree(t: &Term, types: &HashMap<String, String>) -> Result<String, String> {
+    fn go(t: &Term, nested: bool, types: &HashMap<String, String>) -> Result<String, String> {
+        match t {
+            Term::Lit(Literal::Nat(n)) => Ok(n.to_string()),
+            Term::Con(c, args) => {
+                let mut out = scope_name(&c.text, types.get(&*c.text).map(String::as_str));
+                let mut applied = false;
+                for a in args {
+                    if a.info.visibility == Visibility::Visible {
+                        out.push(' ');
+                        out.push_str(&go(&a.value, true, types)?);
+                        applied = true;
+                    }
+                }
+                Ok(if applied && nested {
+                    format!("({out})")
+                } else {
+                    out
+                })
+            }
+            Term::Def(f, _) => Err(format!(
+                "its normal form holds {}, which is not a constructor: a definition that did not reduce (a postulate, a primitive that is stuck) or a type",
+                f.text
+            )),
+            other => Err(format!(
+                "its normal form is not a tree of constructors: it holds {}",
+                match other {
+                    Term::Lam(..) | Term::PatLam(..) => "a λ (the term is a function)",
+                    Term::Lit(_) => "a literal that is not a natural number",
+                    Term::Meta(..) =>
+                        "a metavariable that Agda had not solved when it evaluated the term",
+                    Term::Pi(..) | Term::Sort(_) => "a type",
+                    Term::Var(..) => "a variable (the term is not closed)",
+                    _ => "something that is neither a constructor nor a numeral",
+                }
+            )),
+        }
+    }
+    go(t, false, types)
+}
+
+/// A constructor's name as Agda's source spells it from outside its module: Agda's internal
+/// name of a data type's constructor has the type's name before the constructor's ('M.D.c' for
+/// 'M.c'), which goes where the type 'ty' ('M.D') is known and the name does begin with it (a
+/// record's constructor, 'Agda.Builtin.Sigma._,_', does not, and stays as it is).
+pub fn scope_name(constructor: &str, ty: Option<&str>) -> String {
+    if let Some(ty) = ty
+        && let Some(own) = constructor
+            .strip_prefix(ty)
+            .and_then(|r| r.strip_prefix('.'))
+        && let Some((module, _)) = ty.rsplit_once('.')
+    {
+        return format!("{module}.{own}");
+    }
+    constructor.to_string()
+}
+
+/// The plain data types the first-order sample knows, by their Agda names, with the pool of
+/// values each argument of that type ranges over.
+const PLAIN: [(&str, &[i64]); 3] = [
+    ("Agda.Builtin.Nat.Nat", &[0, 1, 2, 5]),
+    ("Cubical.Data.Int.Base.ℤ", &[0, 1, 3, -1, -3]),
+    ("Agda.Builtin.Bool.Bool", &[0, 1]),
+];
+
+/// At most this many argument tuples of one function are asked (the first ones, in the order
+/// of the pools): a function of four integers would otherwise ask 625.
+const TUPLES_PER_FUNCTION: usize = 125;
+
+/// A value of a plain data type as a term, its constructors spelled by 'name' (which maps an
+/// Agda constructor's qualified name to the spelling wanted: itself for Agda, the antt name for
+/// antt; the argument is the constructor's INTERNAL name, with its type's name in it, as the
+/// dumps have it). Numerals are written as successor chains.
+fn plain_value(ty: &str, v: i64, name: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let nat = |n: i64| -> Option<String> {
+        let (zero, suc) = (
+            name("Agda.Builtin.Nat.Nat.zero")?,
+            name("Agda.Builtin.Nat.Nat.suc")?,
+        );
+        let mut t = zero;
+        for k in 0..n {
+            t = if k == 0 {
+                format!("{suc} {t}")
+            } else {
+                format!("{suc} ({t})")
+            };
+        }
+        Some(t)
+    };
+    let wrap = |head: String, arg: String| {
+        if arg.contains(' ') {
+            format!("{head} ({arg})")
+        } else {
+            format!("{head} {arg}")
+        }
+    };
+    match ty {
+        "Agda.Builtin.Nat.Nat" => nat(v),
+        "Agda.Builtin.Bool.Bool" => name(if v == 0 {
+            "Agda.Builtin.Bool.Bool.false"
+        } else {
+            "Agda.Builtin.Bool.Bool.true"
+        }),
+        "Cubical.Data.Int.Base.ℤ" => Some(if v >= 0 {
+            wrap(name("Cubical.Data.Int.Base.ℤ.pos")?, nat(v)?)
+        } else {
+            wrap(name("Cubical.Data.Int.Base.ℤ.negsuc")?, nat(-v - 1)?)
+        }),
         _ => None,
     }
 }
 
-/// 'root' is the tree holding antt-project.json; 'antt' the checker binary; 'hole_notes' the
-/// emitter's own reasons per (module, declaration), from emit-summary.txt when available.
-pub fn run(root: &Path, antt: &Path, summary_txt: Option<&Path>, residue: &Path) -> R<bool> {
-    let src = root.join("src");
-    let mut modules = Vec::new();
-    modules_under(&src, &src, &mut modules)?;
-    let residue = residue.to_path_buf();
-    std::fs::create_dir_all(&residue)?;
-    // the emitter's hole reasons: lines "  hole in Module.local: reason" (the antt module and
-    // local name, the same key antt's report gives) under "Module: …" headers
-    let mut reasons: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
-    if let Some(p) = summary_txt
-        && let Ok(text) = std::fs::read_to_string(p)
-    {
-        for line in text.lines() {
-            if let Some(rest) = line.trim_start().strip_prefix("hole in ")
-                && let Some((q, why)) = rest.split_once(": ")
-            {
-                reasons
-                    .entry(q.to_string())
-                    .or_default()
-                    .push(why.to_string());
-            }
-        }
-    }
-    let mut md = String::from(
-        "# Residue of the generated cubical library\n\nWritten by 'agda2antt residue' from antt's own report on each module. admitted = checked by the kernel; rejected = antt refused the declaration itself; holes = the translator left a '?'; blocked = rejected only because something it uses was not admitted. Each module's rows are in residue/<Module>.tsv.\n\n| module | declarations | admitted | rejected | holes | blocked |\n|---|---|---|---|---|---|\n",
-    );
-    let (mut t_decl, mut t_adm, mut t_rej, mut t_hole, mut t_blk) = (0, 0, 0, 0, 0);
-    let mut all_clean = true;
-    for (module, path) in &modules {
-        let out = Command::new(antt).arg("report").arg(path).output()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let v: serde_json::Value = match serde_json::from_str(&text) {
-            Ok(v) => v,
-            Err(e) => {
-                let _ = writeln!(md, "| {module} | (no report: {e}) | | | | |");
-                all_clean = false;
-                continue;
-            }
-        };
-        let module_text = std::fs::read_to_string(path).unwrap_or_default();
-        let signature_of = |name: &str| -> String {
-            module_text
-                .lines()
-                .find(|l| {
-                    let l = crate::emit::without_marks(l);
-                    l.starts_with(&format!("{name} :")) || l.starts_with(&format!("{name} {{"))
-                })
-                .unwrap_or("")
-                .to_string()
-        };
-        let mut tsv = String::from("declaration\tstatus\tdetail\tgenerated signature\n");
-        let (mut n, mut adm, mut rej, mut hole, mut blk) = (0, 0, 0, 0, 0);
-        for d in v["declarations"].as_array().into_iter().flatten() {
-            n += 1;
-            let name = d["name"].as_str().unwrap_or("?");
-            let status = d["status"].as_str().unwrap_or("?");
-            let blocked: Vec<&str> = d["depends_on_unadmitted"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|x| x.as_str())
-                .collect();
-            let first_error = d["errors"]
-                .as_array()
-                .and_then(|a| a.first())
-                .map(|e| {
-                    format!(
-                        "{}: {}",
-                        e["kind"].as_str().unwrap_or(""),
-                        e["message"].as_str().unwrap_or("")
-                    )
-                })
-                .unwrap_or_default();
-            let one_line = |s: &str| s.replace(['\n', '\t'], " ");
-            let why = reasons.get(&format!("{module}.{name}"));
-            match status {
-                "admitted" => adm += 1,
-                _ if let Some(detail) = hole_row(status, why, &first_error) => {
-                    hole += 1;
-                    let _ = writeln!(
-                        tsv,
-                        "{name}\thole\t{}\t{}",
-                        one_line(&detail),
-                        signature_of(name)
-                    );
-                }
-                "skipped" => {
-                    blk += 1;
-                    let _ = writeln!(
-                        tsv,
-                        "{name}\tblocked-by:{}\t\t{}",
-                        blocked.join(","),
-                        signature_of(name)
-                    );
-                }
-                _ => {
-                    rej += 1;
-                    let _ = writeln!(
-                        tsv,
-                        "{name}\t{status}\t{}\t{}",
-                        one_line(&first_error),
-                        signature_of(name)
-                    );
-                }
-            }
-        }
-        if adm != n {
-            all_clean = false;
-            std::fs::write(residue.join(format!("{module}.tsv")), tsv)?;
-        } else {
-            let _ = std::fs::remove_file(residue.join(format!("{module}.tsv")));
-        }
-        let _ = writeln!(md, "| {module} | {n} | {adm} | {rej} | {hole} | {blk} |");
-        t_decl += n;
-        t_adm += adm;
-        t_rej += rej;
-        t_hole += hole;
-        t_blk += blk;
-    }
-    let _ = writeln!(
-        md,
-        "| **total** | {t_decl} | {t_adm} | {t_rej} | {t_hole} | {t_blk} |"
-    );
-    std::fs::write(residue.join("SUMMARY.md"), md)?;
-    eprintln!(
-        "agda2antt: residue: {t_decl} declarations, {t_adm} admitted, {t_rej} rejected, {t_hole} holes, {t_blk} blocked -> {}",
-        residue.display()
-    );
-    Ok(all_clean)
+/// What emit-names.tsv says of an Agda name.
+pub struct Emitted {
+    pub module: String,
+    pub identifier: String,
+    pub tags: Vec<String>,
 }
 
-/// The admitted declaration names of a module, from 'antt report' (None if the report is not
-/// readable — the module did not load).
-fn admitted_names(
-    antt: &Path,
-    path: &Path,
-) -> R<Option<(std::collections::HashSet<String>, usize)>> {
-    let out = Command::new(antt).arg("report").arg(path).output()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let v: serde_json::Value = match serde_json::from_str(&text) {
-        Ok(v) => v,
-        Err(_) => return Ok(None),
+/// emit-names.tsv, by Agda name.
+pub fn name_table(text: &str) -> HashMap<String, Emitted> {
+    let rows = text.lines().map(|l| l.split('\t').collect::<Vec<_>>());
+    (rows.filter(|cols| cols.len() == 7))
+        .map(|cols| {
+            let tags = cols[5].split(',').filter(|tag| *tag != "-");
+            let emitted = Emitted {
+                module: cols[1].to_string(),
+                identifier: cols[2].to_string(),
+                tags: tags.map(str::to_string).collect(),
+            };
+            (cols[0].to_string(), emitted)
+        })
+        .collect()
+}
+
+/// The first-order sample: for every function in the dumps whose type is a function from plain
+/// data to plain data ('PLAIN'), all arguments visible, its applications to every tuple of the
+/// pools, as TERMS.json entries that carry the Agda text ('names' knows each name's file), the antt text, and
+/// under "paths" the function's tags. The last two come from the name table ('table', by Agda name). Left out: a function that
+/// Agda's source cannot name from outside (one of an anonymous module or a where block, whose
+/// name holds '._.'; a pattern-matching λ, whose name holds '..'; a with-function, 'with-N'; a
+/// function a rewrite made, whose name's last part holds '-rewrite', which also leaves out a
+/// user's own function so named), and one whose antt name is missing (said on stderr).
+pub fn first_order_terms(
+    lib: &crate::emit::Library,
+    names: &crate::names::Names,
+    table: &HashMap<String, Emitted>,
+) -> Vec<serde_json::Value> {
+    let plain = |t: &Term| -> Option<&'static str> {
+        let Term::Def(q, args) = t else { return None };
+        if !args.is_empty() {
+            return None;
+        }
+        PLAIN.iter().map(|(n, _)| *n).find(|n| q.is(n))
     };
-    if !v["stopped"].is_null() {
-        return Ok(None);
-    }
-    let mut names = std::collections::HashSet::new();
-    let mut total = 0;
-    for d in v["declarations"].as_array().into_iter().flatten() {
-        total += 1;
-        if d["status"].as_str() == Some("admitted")
-            && let Some(n) = d["name"].as_str()
+    // an Agda constructor's or type's qualified name, as antt spells it
+    // (a name that reads like a known file's and is of another file is nobody's namesake here)
+    let by_text: std::collections::HashMap<&str, &syntax::QName> = lib
+        .order
+        .iter()
+        .filter(|q| q.is(&q.text))
+        .map(|q| (&*q.text, q))
+        .collect();
+    let antt_name = |agda: &str| -> Option<String> {
+        let n = table.get(&*by_text.get(agda)?.text)?;
+        let module = crate::emit::alias_of(&n.module);
+        Some(format!("{module}.{}", n.identifier))
+    };
+    // … and as Agda's source spells it from outside (a constructor without its type's name)
+    let agda_name = |agda: &str| -> Option<String> {
+        let ty = match &lib.entries.get(*by_text.get(agda)?)?.defn {
+            syntax::Defn::DataCons { data, .. } => Some(&*data.text),
+            _ => None,
+        };
+        Some(scope_name(agda, ty))
+    };
+    let mut out = Vec::new();
+    let mut index = 0;
+    for q in &lib.order {
+        let e = &lib.entries[q];
+        // (not nameable from Agda's source: a name of an anonymous module or a where block, a
+        // pattern-matching λ, a with-function, a function that a rewrite made)
+        let last = q.text.rsplit('.').next().unwrap_or_default();
+        if !matches!(e.defn, syntax::Defn::Function(_))
+            || q.text.contains("._.")
+            || q.text.contains("..")
+            || last.starts_with("with-")
+            || last.contains("-rewrite")
         {
-            names.insert(n.to_string());
-        }
-    }
-    Ok(Some((names, total)))
-}
-
-/// A generated module split at the emitter's marker lines: (header, [(name, block)]).
-fn blocks(text: &str) -> (String, Vec<(String, String)>) {
-    let marker = crate::emit::MARKER;
-    let mut header = String::new();
-    let mut out: Vec<(String, String)> = Vec::new();
-    for line in text.split_inclusive('\n') {
-        if let Some(name) = line.strip_prefix(marker) {
-            out.push((name.trim().to_string(), String::new()));
-        } else if let Some(last) = out.last_mut() {
-            last.1.push_str(line);
-        } else {
-            header.push_str(line);
-        }
-    }
-    (header, out)
-}
-
-/// The names a block exports: its declaration's name and, for a data declaration, its
-/// constructors — read off the text the emitter writes (decl.rs data_decl / trunc.rs: the head
-/// 'pub data D … where' on one line, then one constructor per line as two spaces, the name, ' : ').
-/// A miss can only make pruning louder, never lose work silently: on a dropped block it leaves a
-/// stale import name (the importer stops loading → error); on a kept block it lets a live spelling
-/// be trimmed, which un-admits the importer in the next round (→ the late-drop error).
-fn exported(name: &str, block: &str) -> Vec<String> {
-    let mut out = vec![name.to_string()];
-    let mut in_data = false;
-    for line in block.lines() {
-        if line.starts_with("pub data ") {
-            in_data = true;
             continue;
         }
-        if in_data {
-            if let Some(rest) = line.strip_prefix("  ")
-                && let Some((c, _)) = rest.split_once(" : ")
-                && !c.contains(' ')
-            {
-                out.push(c.to_string());
-                continue;
+        let mut domain = Vec::new();
+        let mut t: &Term = &e.ty;
+        let codomain = loop {
+            match t {
+                Term::Pi(a, _, b) if a.info.visibility == Visibility::Visible => {
+                    let Some(d) = plain(&a.value) else { break None };
+                    domain.push(d);
+                    t = b;
+                }
+                other => break plain(other),
             }
-            in_data = false;
+        };
+        let (Some(codomain), false) = (codomain, domain.is_empty()) else {
+            continue;
+        };
+        let (Some(fun_antt), Some(type_antt)) = (antt_name(&q.text), antt_name(codomain)) else {
+            eprintln!(
+                "agda2antt: sample: {} is left out: it or its result type has no antt name",
+                q.text
+            );
+            continue;
+        };
+        let Some(module) = names.get(q).map(|n| n.module.clone()) else {
+            continue;
+        };
+        // the modules the terms' names live in, for both sides
+        let mut agda_imports: BTreeSet<String> = BTreeSet::from([module]);
+        for d in domain.iter().chain([&codomain]) {
+            if let Some((m, _)) = d.rsplit_once('.') {
+                agda_imports.insert(m.to_string());
+            }
         }
+        agda_imports.insert("Agda.Builtin.Nat".to_string());
+        let antt_imports: BTreeSet<&String> = (domain.iter().copied())
+            .chain([codomain, &q.text, "Agda.Builtin.Nat.Nat"])
+            .filter_map(|agda| Some(&table.get(agda)?.module))
+            .collect();
+        // every tuple of the pools, the last argument running fastest
+        let pools: Vec<&[i64]> = domain
+            .iter()
+            .map(|d| PLAIN.iter().find(|(n, _)| n == d).unwrap().1)
+            .collect();
+        let total: usize = pools.iter().map(|p| p.len()).product();
+        for k in 0..total.min(TUPLES_PER_FUNCTION) {
+            let mut rest = k;
+            let mut tuple = vec![0i64; pools.len()];
+            for (slot, pool) in tuple.iter_mut().zip(&pools).rev() {
+                *slot = pool[rest % pool.len()];
+                rest /= pool.len();
+            }
+            let apply = |head: &str, name: &dyn Fn(&str) -> Option<String>| -> Option<String> {
+                let mut text = head.to_string();
+                for (d, v) in domain.iter().zip(&tuple) {
+                    let a = plain_value(d, *v, name)?;
+                    text.push_str(&if a.contains(' ') {
+                        format!(" ({a})")
+                    } else {
+                        format!(" {a}")
+                    });
+                }
+                Some(text)
+            };
+            let (Some(agda), Some(antt)) =
+                (apply(&q.text, &agda_name), apply(&fun_antt, &antt_name))
+            else {
+                eprintln!(
+                    "agda2antt: sample: the rest of {} is left out: a constructor of one of its argument types is not in the dumps",
+                    q.text
+                );
+                break;
+            };
+            let at = tuple
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            out.push(serde_json::json!({
+                "id": format!("s{index:03}_{k}"),
+                "group": "functions",
+                "fun": &*q.text,
+                "agda_imports": agda_imports,
+                "agda": agda,
+                "antt_imports": antt_imports,
+                "antt_type": type_antt,
+                "antt": antt,
+                "paths": table[&*q.text].tags,
+                "note": format!("{} at ({at}{})", q.text, if tuple.len() == 1 { "," } else { "" }),
+            }));
+        }
+        index += 1;
     }
     out
 }
 
-/// What a line of a header passes on, if it is marked 'pub'.
-pub fn passed_on(line: &str) -> Option<Import<'_>> {
-    let line = line.strip_prefix("unfoldable ").unwrap_or(line);
-    Import::read(line.strip_prefix("pub ")?)
+/// Reads a TERMS.json: a list of objects with "id", "agda_imports" and "agda" (other keys are
+/// the reader's own business).
+pub fn read_terms(path: &Path) -> R<(Vec<Ask>, Vec<u8>)> {
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let v: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| format!("{}: not JSON: {e}", path.display()))?;
+    let list = v
+        .as_array()
+        .ok_or_else(|| format!("{}: a list of terms is expected", path.display()))?;
+    let mut asks = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (k, item) in list.iter().enumerate() {
+        let text = |key: &str| -> R<String> {
+            item[key]
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| format!("{}: entry {k} has no \"{key}\"", path.display()).into())
+        };
+        let id = text("id")?;
+        if !seen.insert(id.clone()) || id == "_meta" {
+            return Err(
+                format!("{}: the id {id} is used twice or is _meta", path.display()).into(),
+            );
+        }
+        let imports = item["agda_imports"]
+            .as_array()
+            .map(|ms| {
+                ms.iter()
+                    .filter_map(|m| m.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        asks.push(Ask {
+            id,
+            imports,
+            agda: text("agda")?,
+        });
+    }
+    Ok((asks, bytes))
 }
 
-/// Keep only admitted declaration blocks in every generated module under root/src and trim the
-/// header accordingly (a name is removed from a list of M's names iff it was exported by
-/// a block DROPPED from M and by no block KEPT in M — constructors overload by spelling — so a
-/// mis-parsed export can only leave a stale name, which antt reports loudly, never delete work);
-/// a generated module left with no declaration at all is removed from the tree, with every
-/// 'use' of it in the generated modules, and the 'mod' lines are written anew (tree.rs); repeat until a round changes nothing, then verify that
-/// every module — hand-written ones included — loads, declares something or passes it on, and is admitted in
-/// full. antt admits a declaration only when everything it uses is admitted, so every drop
-/// belongs in round 0: a module that stops loading, or a declaration that stops being admitted,
-/// in a later round means the rewriting lost something (or antt admitted a user of a record or
-/// data type whose companion definitions it refused), and is an error (the tree is then
-/// left half-pruned; regen.sh regenerates it from scratch). Returns the number of generated
-/// blocks kept and dropped and of modules removed.
-pub fn prune(root: &Path, antt: &Path) -> R<(usize, usize, usize)> {
-    prune_with(root, |path| admitted_names(antt, path))
-}
-
-type Admitted = Option<(std::collections::HashSet<String>, usize)>;
-
-/// 'prune' over any oracle for "which declarations of this module file are admitted, and how
-/// many it declares" (None: the module does not load) — antt's report in production, a fake in
-/// the tests below.
-fn prune_with(root: &Path, report: impl Fn(&Path) -> R<Admitted>) -> R<(usize, usize, usize)> {
-    use std::collections::{HashMap, HashSet};
-    let src = root.join("src");
-    let library = crate::antt_library::AnttLibrary::at(&src)?;
-    let mut dropped_total = 0;
-    let mut removed_total = 0;
-    // the emitter's header, first line: "-- <Module>: generated by tools/agda2antt from …"
-    let is_generated = |module: &str, text: &str| {
-        text.lines()
-            .next()
-            .is_some_and(|l| l.starts_with(&format!("-- {module}: generated by tools/agda2antt")))
-    };
-    for round in 0..4 {
-        let mut modules = Vec::new();
-        modules_under(&src, &src, &mut modules)?;
-        // what antt admits now, per module (and how many declarations it saw)
-        let mut admitted: HashMap<String, (HashSet<String>, usize)> = HashMap::new();
-        let mut unloadable = Vec::new();
-        for (module, path) in &modules {
-            match report(path)? {
-                Some(r) => {
-                    admitted.insert(module.clone(), r);
-                }
-                None => unloadable.push(module.clone()),
+/// Copies each library's directory (the one that holds its .agda-lib file) under 'work', and
+/// returns the libraries read from the copies: Agda writes interface files beside the sources it
+/// checks, and the sampler must not write into a directory it was only given to read. (Agda
+/// trusts a copied interface file by the hash of the source stored in it, not by times.)
+pub fn copied_libraries(libraries: &[AgdaLib], work: &Path) -> R<Vec<AgdaLib>> {
+    fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let (src, dst) = (entry.path(), to.join(entry.file_name()));
+            if entry.file_type()?.is_dir() {
+                copy_dir(&src, &dst)?;
+            } else {
+                fs::copy(&src, &dst)?;
             }
         }
-        if !unloadable.is_empty() {
+        Ok(())
+    }
+    // (every library is looked at before any is copied: making a copy begins by removing what
+    // stands in its place)
+    for lib in libraries {
+        let dir = lib.file.parent().unwrap_or(Path::new("."));
+        // (a copy of an earlier run given as the library: making the copy begins by removing it)
+        if let (Ok(d), Ok(c)) = (
+            dir.canonicalize(),
+            work.join("libraries-copied").canonicalize(),
+        ) && d.starts_with(&c)
+        {
             return Err(format!(
-                "prune (round {round}): modules that do not load — {} (run 'antt check' on them in this half-pruned tree; a hand-written module importing a name antt does not admit or a generated module pruning left out, or a trimmed import a module still needs, shows up here; regenerate from scratch with port/cubical/regen.sh once repaired)",
-                unloadable.join(", ")
+                "--library {} is itself a copy that 'sample' made under --work {}: give the library it was copied from",
+                lib.file.display(),
+                work.display()
             )
             .into());
         }
-        // drop blocks; collect each generated module's DROPPED exports
-        let mut dropped_exports: HashMap<String, HashSet<String>> = HashMap::new();
-        let mut changed = false;
-        // per generated module: its file, header text, and the blocks kept
-        type Kept = (PathBuf, String, Vec<(String, String)>);
-        let mut texts: HashMap<String, Kept> = HashMap::new();
-        let mut late_drops: Vec<String> = Vec::new();
-        for (module, path) in &modules {
-            let text = std::fs::read_to_string(path)?;
-            if !is_generated(module, &text) {
-                continue; // hand-written: kept whole (and verified at the end)
-            }
-            let (header, bs) = blocks(&text);
-            if bs.is_empty()
-                && let Some((_, total)) = admitted.get(module)
-                && *total > 0
-            {
-                return Err(format!(
-                    "prune: {module} is marked generated and declares {total} thing(s) but has no '-- @generated' block markers — emitted by an older agda2antt? regenerate with port/cubical/regen.sh"
-                )
-                .into());
-            }
-            let adm = admitted
-                .get(module)
-                .map(|(a, _)| a.clone())
-                .unwrap_or_default();
-            let mut keep = Vec::new();
-            let mut gone = HashSet::new();
-            for (name, block) in bs {
-                if adm.contains(&name) {
-                    keep.push((name, block));
-                } else {
-                    if round > 0 {
-                        late_drops.push(format!("{module}.{name}"));
-                    }
-                    gone.extend(exported(&name, &block));
-                    changed = true;
-                    dropped_total += 1;
-                }
-            }
-            // a name is trimmed from importers only if NO surviving block of this module still
-            // exports that spelling (constructors overload by spelling: two truncated HITs in one
-            // module both export 'hub' and 'spoke')
-            for (name, block) in &keep {
-                for e in exported(name, block) {
-                    gone.remove(&e);
-                }
-            }
-            dropped_exports.insert(module.clone(), gone);
-            texts.insert(module.clone(), (path.clone(), header, keep));
-        }
-        // every drop happens in round 0: a declaration admitted there and not admitted after
-        // pruning was admitted on the strength of something antt did not admit (antt enters a
-        // record or data type whose companion definitions it refused, so its users check) or
-        // lost a name to the import trimming — either way it would leave the tree without a row
-        // in the residue, so stop and let someone look rather than commit the loss silently
-        if !late_drops.is_empty() {
+        // (the copy would copy itself)
+        if let (Ok(d), Ok(w)) = (dir.canonicalize(), work.canonicalize())
+            && w.starts_with(&d)
+        {
             return Err(format!(
-                "prune (round {round}): declarations admitted before pruning are not admitted after it — {} (run 'antt check' on their modules in this half-pruned tree to see why; regenerate from scratch with port/cubical/regen.sh once understood)",
-                late_drops.join(", ")
+                "--work {} lies inside the library's directory {}: give a work directory outside it",
+                work.display(),
+                dir.display()
             )
             .into());
-        }
-        // a generated module none of whose declarations survives is left out of the tree
-        // (its dropped declarations, if it had any, are rows in the residue): an empty module
-        // says nothing, and the port gate rightly refuses one
-        let mut removed: HashSet<String> = texts
-            .iter()
-            .filter(|(_, (_, _, keep))| keep.is_empty())
-            .map(|(module, _)| module.clone())
-            .collect();
-        // What a module passes on from below: a line goes with what it names, and a module stays for a line that stays.
-        // What went below is also gone under the path by which other files name it.
-        let mut lost_lines: HashSet<String> = HashSet::new();
-        for (module, (_, header, _)) in &texts {
-            for line in header.lines() {
-                let Some(passed) = passed_on(line) else {
-                    continue;
-                };
-                let Some(from) = library.module_at(passed.path()) else {
-                    continue;
-                };
-                let mut gone = dropped_exports.get(from).cloned().unwrap_or_default();
-                let mut found_in = module.clone();
-                match &passed {
-                    Import::Names(_, names) => gone.retain(|g| names == &[g]),
-                    Import::Module(..) => found_in = format!("{module}.{}", last(from)),
-                    Import::All(_) => {}
-                }
-                let emptied = texts.get(from).is_none_or(|(_, _, keep)| keep.is_empty());
-                if emptied || (matches!(passed, Import::Names(..)) && !gone.is_empty()) {
-                    lost_lines.insert(line.to_string());
-                    removed.extend((found_in != *module).then(|| found_in.clone()));
-                } else {
-                    removed.remove(module);
-                }
-                dropped_exports.entry(found_in).or_default().extend(gone);
-            }
-        }
-        for (module, (path, ..)) in texts.iter().filter(|(m, _)| removed.contains(*m)) {
-            std::fs::remove_file(path)?;
-            // and the directories that held only it, up to src/
-            let mut dir = path.parent();
-            while let Some(d) = dir
-                && d != src
-                && std::fs::read_dir(d)?.next().is_none()
-            {
-                std::fs::remove_dir(d)?;
-                dir = d.parent();
-            }
-            eprintln!("agda2antt: prune: {module} has no admitted declaration — module left out");
-            changed = true;
-            removed_total += 1;
-        }
-        // rewrite the other generated modules: a 'use' of a module left out goes (nothing
-        // kept can refer to it), and a plain list of M's names loses those that M dropped
-        let mut kept_total = 0;
-        for (module, (path, header, keep)) in &texts {
-            if removed.contains(module) {
-                continue;
-            }
-            // what the surviving blocks still mention, as tokens: a 'use' line survives for
-            // exactly that — a group keeps the names some kept block spells (bare,
-            // qualified, or for a mixfix name its segments), and a module's alias stays while
-            // some kept block refers to the module qualified. A name
-            // this drops wrongly cannot go unnoticed: the block that needed it stops being
-            // admitted in the next round, which is the late-drop error above.
-            let mut tokens: HashSet<&str> = HashSet::new();
-            for (_, block) in keep {
-                for t in block.split(|c: char| c.is_whitespace() || "(){},;".contains(c)) {
-                    if !t.is_empty() {
-                        // (and what a projection is taken from, 'r' in 'r.f')
-                        tokens.extend([t, t.split('.').next().unwrap_or(t)]);
-                    }
-                }
-            }
-            let qualified = |m: &str| {
-                tokens.iter().any(|t| {
-                    t.len() > m.len() + 1 && t.starts_with(m) && t.as_bytes()[m.len()] == b'.'
-                })
-            };
-            let mentioned = |m: &str, n: &str| {
-                let segments: Vec<&str> = n.split(HOLE).filter(|s| !s.is_empty()).collect();
-                tokens.contains(n)
-                    || tokens.contains(format!("{m}.{n}").as_str())
-                    || (n.contains(HOLE)
-                        && !segments.is_empty()
-                        && segments.iter().all(|s| tokens.contains(s)))
-            };
-            let mut out = String::new();
-            let mut seen_imports: HashSet<String> = HashSet::new();
-            for line in header.split_inclusive('\n') {
-                let l = line.trim_end();
-                if lost_lines.contains(l) {
-                    continue;
-                }
-                if let Some(import) = Import::read(l) {
-                    let path = import.path();
-                    // (None: an override's line that leads into another library or into 'Prim')
-                    let own = library.module_at(path);
-                    if own.is_some_and(|m| removed.contains(m)) {
-                        continue;
-                    }
-                    if let Import::Names(_, list) = &import
-                        && !path.contains(' ')
-                        && !l.contains(" -- ")
-                        && !l.contains(" as ")
-                    {
-                        let gone = own.and_then(|m| dropped_exports.get(m));
-                        let brought_as = format!("use {path} as ");
-                        let alias = header.lines().find_map(|l| l.strip_prefix(&brought_as));
-                        let qualifier = alias.unwrap_or(path).trim_end();
-                        let kept: Vec<&str> = (list.iter().copied())
-                            .filter(|n| !gone.is_some_and(|g| g.contains(*n)))
-                            .filter(|n| mentioned(qualifier, n))
-                            .collect();
-                        if kept.is_empty() {
-                            continue;
-                        }
-                        // (an override's hoisted line and the generated one can trim to the
-                        // same line: written once)
-                        let line = Import::Names(path, kept).to_string();
-                        if seen_imports.insert(line.clone()) {
-                            let _ = writeln!(out, "{line}");
-                        }
-                        continue;
-                    }
-                    // (after 'use L.M as A' M's names are written 'A.x'; 'use L.M.A' does the same)
-                    if let Import::Module(_, alias) = import
-                        && (!qualified(alias.unwrap_or(last(path)))
-                            || !seen_imports.insert(l.to_string()))
-                    {
-                        // a module's name that nothing kept goes through (or a repeated line)
-                        continue;
-                    }
-                }
-                out.push_str(line);
-            }
-            if out != *header {
-                changed = true;
-            }
-            for (name, block) in keep {
-                kept_total += 1;
-                let _ = write!(out, "{}{name}\n{block}", crate::emit::MARKER);
-            }
-            std::fs::write(path, out)?;
-        }
-        crate::tree::lay(&src)?;
-        if !changed {
-            // the claim, checked: every module admitted in full
-            let mut bad = Vec::new();
-            for (module, (names, total)) in &admitted {
-                let passes_on =
-                    |(_, header, _): &Kept| header.lines().any(|l| passed_on(l).is_some());
-                let empty = *total == 0 && !texts.get(module).is_some_and(passes_on);
-                if names.len() != *total || empty {
-                    bad.push(format!("{module} ({} of {total} admitted)", names.len()));
-                }
-            }
-            if !bad.is_empty() {
-                bad.sort();
-                return Err(format!(
-                    "prune: modules not admitted in full, or declaring nothing, after pruning — {}",
-                    bad.join(", ")
-                )
-                .into());
-            }
-            return Ok((kept_total, dropped_total, removed_total));
         }
     }
-    Err("prune: the tree did not stabilize in four rounds (port/cubical/regen.sh regenerates it from scratch)".into())
+    let mut out = Vec::new();
+    for (k, lib) in libraries.iter().enumerate() {
+        let dir = lib.file.parent().unwrap_or(Path::new("."));
+        // (the library's name is whatever its file says: only its plain characters go into a path)
+        let plain: String = lib
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || "-_".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let to = work.join("libraries-copied").join(format!("{k}-{plain}"));
+        let _ = fs::remove_dir_all(&to);
+        copy_dir(dir, &to)
+            .map_err(|e| format!("copying {} to {}: {e}", dir.display(), to.display()))?;
+        let file = to.join(lib.file.file_name().unwrap_or_default());
+        out.push(AgdaLib::read(&file)?);
+    }
+    Ok(out)
+}
+
+/// The first 16 hexadecimal digits of a SHA-256.
+pub fn short_hash(parts: impl IntoIterator<Item = Vec<u8>>) -> String {
+    let mut h = Sha256::new();
+    for p in parts {
+        h.update(&p);
+    }
+    h.finish()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The hash of a library's sources, with how many files
+/// went into it: every file under the directory of the .agda-lib file whose name ends in .agda
+/// or .agda-lib, directories in the order of their paths as strings and names sorted within
+/// each, each file's path relative to the library's directory and then its bytes.
+pub fn library_sources_hash(lib: &AgdaLib) -> R<(usize, String)> {
+    fn walk(dir: &Path, dirs: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        dirs.push(dir.to_path_buf());
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                walk(&entry.path(), dirs)?;
+            }
+        }
+        Ok(())
+    }
+    let root = lib.file.parent().unwrap_or(Path::new("."));
+    let mut dirs = Vec::new();
+    walk(root, &mut dirs)?;
+    dirs.sort_by_key(|d| d.to_string_lossy().into_owned());
+    let mut h = Sha256::new();
+    let mut count = 0;
+    for dir in dirs {
+        let mut names: Vec<String> = fs::read_dir(&dir)?
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".agda") || n.ends_with(".agda-lib"))
+            .collect();
+        names.sort();
+        for name in names {
+            let file = dir.join(&name);
+            let relative = file.strip_prefix(root).unwrap_or(&file);
+            h.update(relative.to_string_lossy().as_bytes());
+            h.update(&fs::read(&file)?);
+            count += 1;
+        }
+    }
+    let digest = h.finish();
+    Ok((
+        count,
+        digest.iter().take(8).map(|b| format!("{b:02x}")).collect(),
+    ))
+}
+
+/// Evaluates 'asks' with 'agda' (see Agda::sample) and writes VALUES.json: an object keyed by id,
+/// each {"status": "ok" | "error" | "not evaluated", "value", "term", "error"}, and "_meta".
+pub fn write_values(
+    agda: &Agda,
+    asks: &[Ask],
+    list_bytes: &[u8],
+    cap: Duration,
+    out: &Path,
+) -> R<(usize, usize, usize)> {
+    // (what can fail for reasons of its own is done before Agda is asked anything, so that no
+    // evaluated value is lost to it)
+    let version = agda.version()?;
+    let library = agda.libraries.first();
+    let (sources, sources_hash) = match library {
+        Some(lib) => library_sources_hash(lib)?,
+        None => (0, String::new()),
+    };
+    if let Some(dir) = out.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let outcomes = agda.sample(asks, cap)?;
+    let mut values = serde_json::Map::new();
+    values.insert(
+        "_meta".into(),
+        serde_json::json!({
+            "agda": version,
+            "library": library.map(|l| l.name.clone()).unwrap_or_default(),
+            "library_sources": sources,
+            "library_sources_sha256": sources_hash,
+            "mode": "reflection normalise",
+            "list_sha256": short_hash([list_bytes.to_vec()]),
+            "seconds_allowed_per_term": cap.as_secs(),
+        }),
+    );
+    let (mut ok, mut errors, mut skipped) = (0, 0, 0);
+    for (ask, outcome) in asks.iter().zip(outcomes) {
+        let record = match outcome {
+            Outcome::Value(v) => {
+                ok += 1;
+                serde_json::json!({"status": "ok", "value": v, "term": ask.agda})
+            }
+            Outcome::Error(e) => {
+                errors += 1;
+                serde_json::json!({"status": "error", "error": e, "term": ask.agda})
+            }
+            Outcome::NotEvaluated(e) => {
+                skipped += 1;
+                serde_json::json!({"status": "not evaluated", "error": e, "term": ask.agda})
+            }
+        };
+        values.insert(ask.id.clone(), record);
+    }
+    let mut values = serde_json::Value::Object(values);
+    values.sort_all_objects();
+    fs::write(out, serde_json::to_string_pretty(&values)? + "\n")?;
+    Ok((ok, errors, skipped))
+}
+
+/// The record '(value K T)' that the driver's Agda module prints for term K, as (K, tree or why
+/// not).
+pub fn read_value_record(
+    line: &str,
+    types: &HashMap<String, String>,
+) -> Option<(usize, Result<String, String>)> {
+    let s = sexp::parse(line.trim()).ok()?;
+    let sexp::Sexp::List(items) = &s else {
+        return None;
+    };
+    let [sexp::Sexp::Atom(tag), sexp::Sexp::Atom(k), t] = items.as_slice() else {
+        return None;
+    };
+    if tag != "value" {
+        return None;
+    }
+    let k = k.parse().ok()?;
+    let value = match syntax::term(t) {
+        Ok(t) => tree(&t, types),
+        Err(e) => Err(format!("the value record could not be read: {e:?}")),
+    };
+    Some((k, value))
+}
+
+/// The record '(ctor C D)' that precedes a value: the constructor C's internal name and its
+/// type D's.
+pub fn read_ctor_record(line: &str) -> Option<(String, String)> {
+    let s = sexp::parse(line.trim()).ok()?;
+    let sexp::Sexp::List(items) = &s else {
+        return None;
+    };
+    match items.as_slice() {
+        [
+            sexp::Sexp::Atom(tag),
+            sexp::Sexp::Name(c, _, _),
+            sexp::Sexp::Name(d, _, _),
+        ] if tag == "ctor" => Some((c.clone(), d.clone())),
+        _ => None,
+    }
+}
+
+/// SHA-256 (FIPS 180-4), for the two hashes of VALUES.json's "_meta": the crate depends on
+/// nothing that has one.
+struct Sha256 {
+    state: [u32; 8],
+    block: Vec<u8>,
+    length: u64,
+}
+
+impl Sha256 {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+
+    fn new() -> Sha256 {
+        Sha256 {
+            state: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
+            ],
+            block: Vec::with_capacity(64),
+            length: 0,
+        }
+    }
+
+    fn compress(&mut self, chunk: &[u8]) {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
+        for (k, word) in Self::K.iter().zip(w) {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(*k)
+                .wrapping_add(word);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            (h, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(t1), c, b, a, t1.wrapping_add(t2));
+        }
+        for (s, v) in self.state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *s = s.wrapping_add(v);
+        }
+    }
+
+    fn update(&mut self, mut data: &[u8]) {
+        self.length += data.len() as u64;
+        while !data.is_empty() {
+            let take = (64 - self.block.len()).min(data.len());
+            self.block.extend_from_slice(&data[..take]);
+            data = &data[take..];
+            if self.block.len() == 64 {
+                let chunk = std::mem::take(&mut self.block);
+                self.compress(&chunk);
+            }
+        }
+    }
+
+    fn finish(mut self) -> [u8; 32] {
+        let bits = self.length.wrapping_mul(8);
+        let mut tail = std::mem::take(&mut self.block);
+        tail.push(0x80);
+        while tail.len() % 64 != 56 {
+            tail.push(0);
+        }
+        tail.extend_from_slice(&bits.to_be_bytes());
+        for chunk in tail.as_chunks::<64>().0 {
+            self.compress(chunk);
+        }
+        let mut out = [0u8; 32];
+        for (i, s) in self.state.iter().enumerate() {
+            out[4 * i..4 * i + 4].copy_from_slice(&s.to_be_bytes());
+        }
+        out
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
 
     #[test]
-    fn a_declaration_rejected_for_the_translator_s_hole_is_a_hole_with_its_reason() {
-        let why = vec![
-            "a binder that is irrelevant".to_string(),
-            "a level".to_string(),
-        ];
-        assert_eq!(
-            hole_row("rejected", Some(&why), "CannotInfer: write the type").as_deref(),
-            Some("a binder that is irrelevant; a level (antt: CannotInfer: write the type)")
-        );
-        assert_eq!(hole_row("rejected", None, "TypeMismatch: …"), None);
-        assert_eq!(
-            hole_row("has-holes", Some(&why), "").as_deref(),
-            Some("a binder that is irrelevant; a level")
-        );
-        assert_eq!(hole_row("has-holes", None, "").as_deref(), Some(""));
-        assert_eq!(hole_row("skipped", Some(&why), ""), None);
-    }
-
-    /// A throwaway tree root: a project file that names the library 'l', and 'files' under src/.
-    fn tree(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "agda2antt-prune-{tag}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let project = r#"{"name": "l"}"#;
-        std::fs::write(root.join("antt-project.json"), project).unwrap();
-        for (rel, text) in files {
-            let p = root.join("src").join(rel);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, text).unwrap();
-        }
-        root
-    }
-
-    fn header(module: &str) -> String {
-        format!(
-            "-- {module}: generated by tools/agda2antt (test)
-
-"
-        )
-    }
-
-    /// A fake of antt's report, textual: a block is admitted unless its text has a '?' or uses
-    /// the constructor 'c' without a 'use' line that still lists 'c'.
-    fn fake(path: &Path) -> R<Admitted> {
-        let text = std::fs::read_to_string(path)?;
-        let imports_c = text
-            .lines()
-            .any(|l| Import::read(l).is_some() && l.contains(" c"));
-        let (_, bs) = blocks(&text);
-        let mut names = HashSet::new();
-        for (name, block) in &bs {
-            let uses_c = block.lines().any(|l| l.ends_with("= c"));
-            if !block.contains('?') && (!uses_c || imports_c) {
-                names.insert(name.clone());
+    fn sha256_of_the_standard_vectors() {
+        let hex = |parts: Vec<Vec<u8>>| -> String {
+            let mut h = Sha256::new();
+            for p in parts {
+                h.update(&p);
             }
-        }
-        Ok(Some((names, bs.len())))
-    }
-
-    #[test]
-    fn a_name_still_exported_by_a_kept_block_stays_in_importers() {
-        let m = crate::emit::MARKER;
-        let d = format!(
-            "{}{m}D1\npub data D1 : Type 0 where\n  c : D1\n\n{m}D2\npub data D2 : Type 0 where\n  c : ? → D2\n\n",
-            header("T.D")
-        );
-        let e = format!(
-            "{}use l.T.D.{{D1, c}}\n\n{m}e1\npub e1 : D1\ne1 = c\n",
-            header("T.E")
-        );
-        let root = tree("overload", &[("T/D.antt", &d), ("T/E.antt", &e)]);
-        let (kept, dropped, removed) = prune_with(&root, fake).unwrap();
-        assert_eq!((kept, dropped, removed), (2, 1, 0));
-        let e_after = std::fs::read_to_string(root.join("src/T/E.antt")).unwrap();
-        assert!(e_after.contains("from l.T.D use D1, c"), "{e_after}");
-        assert!(e_after.contains("e1 = c"));
-        let d_after = std::fs::read_to_string(root.join("src/T/D.antt")).unwrap();
-        assert!(d_after.contains("data D1") && !d_after.contains("data D2"));
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    /// A module that is brought in under its alias as well: its group loses what the exporter
-    /// dropped, a qualified use is looked for under the ALIAS, and the alias's line stays.
-    #[test]
-    fn the_group_of_a_module_that_has_its_alias_is_trimmed_like_any_other() {
-        let m = crate::emit::MARKER;
-        let d = format!(
-            "{}{m}keep
-keep : Type 1
-keep = Type 0
-
-{m}lose
-lose : ?
-
-{m}far
-far : Type 1
-far = Type 0
-
-",
-            header("T.D")
-        );
-        let e = format!(
-            "{}use l.T.D as T⋅D
-use l.T.D.{{keep, lose}}
-
-{m}e1
-e1 : Type 1
-e1 = keep
-
-{m}e2
-e2 : Type 1
-e2 = T⋅D.far
-",
-            header("T.E")
-        );
-        let f = format!(
-            "{}use l.T.D as T⋅D
-use l.T.D.{{lose}}
-
-{m}f1
-f1 : Type 1
-f1 = T⋅D.far
-",
-            header("T.F")
-        );
-        let root = tree(
-            "alias",
-            &[("T/D.antt", &d), ("T/E.antt", &e), ("T/F.antt", &f)],
-        );
-        prune_with(&root, fake).unwrap();
-        let e_after = std::fs::read_to_string(root.join("src/T/E.antt")).unwrap();
-        assert!(
-            e_after.contains("use l.T.D as T⋅D\nfrom l.T.D use keep\n"),
-            "{e_after}"
-        );
-        assert!(e_after.contains("e2 = T⋅D.far"), "{e_after}");
-        // nothing of the group is left, and the module is still written qualified
-        let f_after = std::fs::read_to_string(root.join("src/T/F.antt")).unwrap();
-        assert!(
-            f_after.contains("use l.T.D as T⋅D\n") && !f_after.contains("lose"),
-            "{f_after}"
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_module_with_nothing_left_goes_with_its_imports_and_directories() {
-        let m = crate::emit::MARKER;
-        let gone = format!("{}{m}g\ng : ?\n", header("T.Deep.Gone"));
-        let near = format!(
-            "{}{m}ab\nab : Type 1\nab = Type 0\n",
-            header("T.Deep.GoneToo")
-        );
-        let user = format!(
-            "{}use l.T.Deep.Gone.{{g}}\nuse l.T.Deep.GoneToo.{{ab}}\nuse l.T.Deep.Gone as G\n\n{m}u\nu : Type 1\nu = ab\n",
-            header("T.U")
-        );
-        let root = tree(
-            "empty",
-            &[
-                ("T/Deep/Gone.antt", &gone),
-                ("T/Deep/GoneToo.antt", &near),
-                ("T/U.antt", &user),
-            ],
-        );
-        let (kept, dropped, removed) = prune_with(&root, fake).unwrap();
-        assert_eq!((kept, dropped, removed), (2, 1, 1));
-        assert!(!root.join("src/T/Deep/Gone.antt").exists());
-        assert!(
-            root.join("src/T/Deep/GoneToo.antt").exists(),
-            "a longer module name is not a match"
-        );
-        let u = std::fs::read_to_string(root.join("src/T/U.antt")).unwrap();
-        let gone = ["Gone.{", "Gone use", "as G"];
-        assert!(!gone.iter().any(|it| u.contains(it)), "{u}");
-        assert!(u.contains("from l.T.Deep.GoneToo use ab"), "{u}");
-        // the tree of 'mod' lines follows: the module that went has no line
-        let deep = std::fs::read_to_string(root.join("src/T/Deep.antt")).unwrap();
-        assert_eq!(deep, "pub mod GoneToo\n");
-        // a directory emptied by the removal goes; src/ itself and non-empty ones stay
-        let only = tree(
-            "empty2",
-            &[("X/Y/Z.antt", &format!("{}{m}z\nz : ?\n", header("X.Y.Z")))],
-        );
-        assert_eq!(prune_with(&only, fake).unwrap(), (0, 1, 1));
-        assert!(only.join("src").is_dir() && !only.join("src/X").exists());
-        let _ = std::fs::remove_dir_all(root);
-        let _ = std::fs::remove_dir_all(only);
-    }
-
-    #[test]
-    fn what_a_module_passes_on_goes_with_what_it_names() {
-        passes_on("use l.F.Defs.*", "use l.F.Defs.R.{R}", "use l.F.{R, a, b}");
-        passes_on(
-            "from l.F.Defs use *",
-            "from l.F.Defs.R use R",
-            "from l.F use R, a, b",
-        );
-    }
-
-    fn passes_on(all: &str, record: &str, list: &str) {
-        let m = crate::emit::MARKER;
-        let file = |module: &str, rest: String| format!("{}{rest}", header(module));
-        let passes =
-            format!("unfoldable pub {all}\npub use l.F.Defs.R\npub {record}\npub use l.F.Defs.S\n");
-        let f = file("F", format!("{passes}mod Defs\n\n{m}f\nf : ?\n"));
-        let defs = file("F.Defs", format!("{m}a\na : T\n\n{m}b\nb : ?\n"));
-        let r = file("F.Defs.R", format!("{m}R\nR : ?\n\n{m}r\nr : T\n"));
-        let s = file("F.Defs.S", format!("{m}s\ns : ?\n"));
-        // (the variables are spelled like what goes)
-        let lines = format!("{list}\nuse l.F.R\nuse l.F.S\n");
-        let u = file("U", format!("{lines}\n{m}u\nu = λ b S R. a R.r S.0\n"));
-        let root = tree(
-            "passes",
-            &[
-                ("F.antt", &f),
-                ("F/Defs.antt", &defs),
-                ("F/Defs/R.antt", &r),
-                ("F/Defs/S.antt", &s),
-                ("U.antt", &u),
-            ],
-        );
-        assert_eq!(prune_with(&root, fake).unwrap(), (3, 4, 1));
-        let read = |at: &str| std::fs::read_to_string(root.join("src").join(at)).unwrap();
-        let kept = format!("unfoldable pub {all}\npub use l.F.Defs.R\nmod Defs\n");
-        assert!(read("F.antt").contains(&kept), "{}", read("F.antt"));
-        let u = read("U.antt");
-        assert!(u.contains("from l.F use a\nuse l.F.R\n\n"), "{u}");
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn imports_are_recomputed_from_what_the_kept_blocks_mention() {
-        let m = crate::emit::MARKER;
-        let lib = format!(
-            "{}{m}D\npub data D : Type 0 where\n  c : D\n\n{m}◌∙◌\n◌∙◌ : D → D → D\n◌∙◌ x y = x\n\n{m}extra\nextra : D → D\nextra x = x\n\n{m}q\nq : D → D\nq x = x\n",
-            header("T.L")
-        );
-        // 'user' keeps u (mentions D, c bare, ◌∙◌ only infix through its segment, T⋅L.q
-        // qualified) and loses h (a hole) together with the name only h mentioned (extra —
-        // still exported by T.L, so only the mention check can drop it) and the alias
-        // only h needed (T.M's)
-        let other = format!("{}{m}w\nw : Type 1\nw = Type 0\n", header("T.M"));
-        let user = format!(
-            "{}use l.T.L as T⋅L\nuse l.T.L.{{D, c, ◌∙◌, extra}}\nuse l.T.L.{{ -◌, extra}}\nuse l.T.M as T⋅M\n\n{m}u\nu : D\nu = (c ∙ T⋅L.q (- c))\n\n{m}h\nh : D\nh = ? (extra T⋅M.w)\n",
-            header("T.U")
-        );
-        let root = tree(
-            "imports",
-            &[
-                ("T/L.antt", &lib),
-                ("T/M.antt", &other),
-                ("T/U.antt", &user),
-            ],
-        );
-        let (kept, dropped, removed) = prune_with(&root, fake).unwrap();
-        assert_eq!((kept, dropped, removed), (6, 1, 0));
-        let u = std::fs::read_to_string(root.join("src/T/U.antt")).unwrap();
-        assert!(u.contains("from l.T.L use D, c, ◌∙◌\n"), "{u}");
-        assert!(u.contains("from l.T.L use -◌\n"), "{u}");
-        assert!(
-            u.contains("use l.T.L as T⋅L\n"),
-            "a qualified use keeps the alias's line: {u}"
-        );
-        assert!(!u.contains("use l.T.M"), "{u}");
-        assert!(!u.contains("extra"), "{u}");
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_generated_file_without_block_markers_is_an_error_not_a_deletion() {
-        let old = format!("{}old : Type 1\nold = Type 0\n", header("U.Old"));
-        let root = tree("unmarked", &[("U/Old.antt", &old)]);
-        // the fake counts blocks, so hand it an oracle that sees the declaration antt would see
-        let sees_one =
-            |_: &Path| -> R<Admitted> { Ok(Some((HashSet::from(["old".to_string()]), 1))) };
-        let err = prune_with(&root, sees_one).unwrap_err().to_string();
-        assert!(err.contains("no '-- @generated' block markers"), "{err}");
-        assert!(root.join("src/U/Old.antt").exists());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_declaration_that_stops_being_admitted_after_round_0_is_an_error() {
-        let m = crate::emit::MARKER;
-        // 'late' is admitted only while the file still has two blocks: dropping 'h' un-admits it,
-        // which antt never does — so prune must stop rather than drop it silently
-        let text = format!(
-            "{}{m}h\nh : ?\n\n{m}late\nlate : Type 1\nlate = Type 0\n",
-            header("V.M")
-        );
-        let root = tree("late", &[("V/M.antt", &text)]);
-        let fickle = |p: &Path| -> R<Admitted> {
-            let t = std::fs::read_to_string(p)?;
-            let (_, bs) = blocks(&t);
-            let mut names = HashSet::new();
-            if bs.len() == 2 {
-                names.insert("late".to_string());
-            }
-            Ok(Some((names, bs.len())))
+            h.finish().iter().map(|b| format!("{b:02x}")).collect()
         };
-        let err = prune_with(&root, fickle).unwrap_err().to_string();
-        assert!(
-            err.contains("admitted before pruning are not admitted after it")
-                && err.contains("V.M.late"),
-            "{err}"
+        assert_eq!(
+            hex(vec![]),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
-        let _ = std::fs::remove_dir_all(root);
+        assert_eq!(
+            hex(vec![b"abc".to_vec()]),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        // 56 bytes: the padding spills into a second block
+        assert_eq!(
+            hex(vec![
+                b"abcdbcdecdefdefgefghfghighijhijkijkl".to_vec(),
+                b"jklmklmnlmnomnopnopq".to_vec()
+            ]),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(short_hash([b"abc".to_vec()]), "ba7816bf8f01cfea");
+        // 112 bytes fed as 50 + 62: the second piece crosses the 64-byte boundary inside update
+        let long = b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+        assert_eq!(
+            hex(vec![long[..50].to_vec(), long[50..].to_vec()]),
+            "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"
+        );
+    }
+
+    #[test]
+    fn the_first_order_sample_applies_plain_functions_to_the_pools() {
+        let nat = r#"(def ["Agda.Builtin.Nat.Nat" 1 13537827747504913145])"#;
+        let bool_ = r#"(def ["Agda.Builtin.Bool.Bool" 1 4305008439024043551])"#;
+        let int = r#"(def ["Cubical.Data.Int.Base.ℤ" 1 7])"#;
+        let fixity = "(fixity non unrelated)";
+        let dump = format!(
+            r#"(entry ["Agda.Builtin.Nat.Nat" 1 13537827747504913145] (type (sort (slit 0))) (data 0 ["Agda.Builtin.Nat.Nat.zero" 2 13537827747504913145] ["Agda.Builtin.Nat.Nat.suc" 3 13537827747504913145]) {fixity})
+(entry ["Agda.Builtin.Nat.Nat.zero" 2 13537827747504913145] (type {nat}) (data-cons ["Agda.Builtin.Nat.Nat" 1 13537827747504913145] w) {fixity})
+(entry ["Agda.Builtin.Nat.Nat.suc" 3 13537827747504913145] (type (pi vrw "n" {nat} {nat})) (data-cons ["Agda.Builtin.Nat.Nat" 1 13537827747504913145] w) {fixity})
+(entry ["Agda.Builtin.Bool.Bool" 1 4305008439024043551] (type (sort (slit 0))) (data 0 ["Agda.Builtin.Bool.Bool.false" 2 4305008439024043551] ["Agda.Builtin.Bool.Bool.true" 3 4305008439024043551]) {fixity})
+(entry ["Agda.Builtin.Bool.Bool.false" 2 4305008439024043551] (type {bool_}) (data-cons ["Agda.Builtin.Bool.Bool" 1 4305008439024043551] w) {fixity})
+(entry ["Agda.Builtin.Bool.Bool.true" 3 4305008439024043551] (type {bool_}) (data-cons ["Agda.Builtin.Bool.Bool" 1 4305008439024043551] w) {fixity})
+(entry ["M.pick" 1 9] (type (pi vrw "b" {bool_} (pi vrw "n" {nat} {nat}))) (axiom) {fixity})
+(entry ["M.f" 2 9] (type (pi vrw "b" {bool_} (pi vrw "n" {nat} {nat}))) (function) {fixity})
+(entry ["M.hidden" 3 9] (type (pi hrw "n" {nat} {nat})) (function) {fixity})
+(entry ["M._.local" 4 9] (type (pi vrw "n" {nat} {nat})) (function) {fixity})
+(entry ["M.poly" 5 9] (type (pi vrw "A" (sort (slit 0)) {nat})) (function) {fixity})
+(entry ["M.N.g" 6 9] (type (pi vrw "z" {int} {bool_})) (function) {fixity})
+(entry ["M.with-12" 7 9] (type (pi vrw "n" {nat} {nat})) (function) {fixity})
+(entry ["Cubical.Data.Int.Base.ℤ" 1 7] (type (sort (slit 0))) (data 0 ["Cubical.Data.Int.Base.ℤ.pos" 2 7] ["Cubical.Data.Int.Base.ℤ.negsuc" 3 7]) {fixity})
+(entry ["Cubical.Data.Int.Base.ℤ.pos" 2 7] (type (pi vrw "n" {nat} {int})) (data-cons ["Cubical.Data.Int.Base.ℤ" 1 7] w) {fixity})
+(entry ["Cubical.Data.Int.Base.ℤ.negsuc" 3 7] (type (pi vrw "n" {nat} {int})) (data-cons ["Cubical.Data.Int.Base.ℤ" 1 7] w) {fixity})
+"#
+        );
+        let lib = crate::emit::Library::parse(&dump).unwrap();
+        let root = std::env::temp_dir().join(format!("agda2antt-sample-{}", std::process::id()));
+        for module in [
+            "M",
+            "Agda/Builtin/Nat",
+            "Agda/Builtin/Bool",
+            "Cubical/Data/Int/Base",
+        ] {
+            let file = root.join(format!("{module}.agda"));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "").unwrap();
+        }
+        let mut names = crate::names::Names::new(vec![root.clone()]);
+        let entries: Vec<_> = lib.order.iter().map(|q| lib.entries[q].clone()).collect();
+        names.assign(&entries);
+        let _ = std::fs::remove_dir_all(&root);
+        let row = |(q, n): (&syntax::QName, &crate::names::Named)| match &*q.text {
+            "M.f" => "M.f\tM\tf\tfunction\twhole\tsplit\t-\n".to_string(),
+            // (the table has the last word on where a name stands and how it is spelled)
+            "M.N.g" => "M.N.g\tM.N\tg'\tfunction\twhole\t-\t-\n".to_string(),
+            agda => format!("{agda}\t{}\t{}\tdata\twhole\t-\t-\n", n.module, n.local),
+        };
+        let table = name_table(&names.all().map(row).collect::<String>());
+        let terms = first_order_terms(&lib, &names, &table);
+        // only M.f and M.N.g: a postulate has no clauses to compute with; a hidden argument, a
+        // function of an anonymous module, a function of a type and a with-function are left out
+        let of = |fun: &str| -> Vec<&serde_json::Value> {
+            terms.iter().filter(|t| t["fun"] == fun).collect()
+        };
+        assert_eq!(
+            terms.len(),
+            of("M.f").len() + of("M.N.g").len(),
+            "{terms:?}"
+        );
+        assert_eq!(of("M.f").len(), 2 * 4);
+        // a function of a nested module: Agda's text and antt's differ, and the integers are
+        // written by ℤ's two constructors, a negative one by negsuc of one less
+        let g = of("M.N.g");
+        assert_eq!(g.len(), 5);
+        assert_eq!(
+            g[0]["agda"],
+            "M.N.g (Cubical.Data.Int.Base.pos Agda.Builtin.Nat.zero)"
+        );
+        assert_eq!(
+            g[0]["antt"],
+            "M⋅N.g' (Cubical⋅Data⋅Int⋅Base.pos Agda⋅Builtin⋅Nat.zero)"
+        );
+        assert_eq!(
+            g[4]["agda"],
+            "M.N.g (Cubical.Data.Int.Base.negsuc (Agda.Builtin.Nat.suc (Agda.Builtin.Nat.suc Agda.Builtin.Nat.zero)))"
+        );
+        assert_eq!(g[4]["note"], "M.N.g at (-3,)");
+        assert_eq!(g[0]["antt_type"], "Agda⋅Builtin⋅Bool.Bool");
+        let terms: Vec<serde_json::Value> = of("M.f").into_iter().cloned().collect();
+        // the last argument runs fastest; Agda's text names a constructor without its type
+        assert_eq!(
+            terms[1]["agda"],
+            "M.f Agda.Builtin.Bool.false (Agda.Builtin.Nat.suc Agda.Builtin.Nat.zero)"
+        );
+        assert_eq!(
+            terms[1]["antt"],
+            "M⋅.f Agda⋅Builtin⋅Bool.false (Agda⋅Builtin⋅Nat.suc Agda⋅Builtin⋅Nat.zero)"
+        );
+        assert_eq!(terms[1]["antt_type"], "Agda⋅Builtin⋅Nat.Nat");
+        assert_eq!(terms[1]["note"], "M.f at (0, 1)");
+        assert_eq!(terms[1]["paths"], serde_json::json!(["split"]));
+        assert_eq!(terms[7]["id"], "s000_7");
+        assert_eq!(
+            terms[7]["agda"],
+            "M.f Agda.Builtin.Bool.true (Agda.Builtin.Nat.suc (Agda.Builtin.Nat.suc (Agda.Builtin.Nat.suc (Agda.Builtin.Nat.suc (Agda.Builtin.Nat.suc Agda.Builtin.Nat.zero)))))"
+        );
+    }
+
+    #[test]
+    fn a_value_record_becomes_a_tree_of_full_names_and_numerals() {
+        let arg = |t: &str| format!("(arg vrw {t})");
+        let hidden = |t: &str| format!("(arg hrw {t})");
+        let neg = format!(
+            "(value 7 (con [\"Cubical.Data.Int.Base.ℤ.negsuc\" 3 9] {}))",
+            arg("(lit (nat 2))")
+        );
+        let types: HashMap<String, String> = [
+            ("Cubical.Data.Int.Base.ℤ.negsuc", "Cubical.Data.Int.Base.ℤ"),
+            ("Agda.Builtin.Nat.Nat.suc", "Agda.Builtin.Nat.Nat"),
+            ("Agda.Builtin.Nat.Nat.zero", "Agda.Builtin.Nat.Nat"),
+        ]
+        .iter()
+        .map(|(c, d)| (c.to_string(), d.to_string()))
+        .collect();
+        assert_eq!(
+            read_ctor_record(
+                "(ctor [\"Cubical.Data.Int.Base.ℤ.negsuc\" 3 9] [\"Cubical.Data.Int.Base.ℤ\" 1 9])"
+            ),
+            Some((
+                "Cubical.Data.Int.Base.ℤ.negsuc".to_string(),
+                "Cubical.Data.Int.Base.ℤ".to_string()
+            ))
+        );
+        // a constructor is written as Agda's source names it: without its type's name
+        assert_eq!(
+            read_value_record(&neg, &types),
+            Some((7, Ok("Cubical.Data.Int.Base.negsuc 2".to_string())))
+        );
+        // a nested application is parenthesized, a hidden argument is not written
+        let inl = format!(
+            "(value 0 (con [\"Cubical.Data.Sum.Base.inl\" 4 9] {} {}))",
+            hidden("(def [\"Agda.Builtin.Nat.Nat\" 1 13537827747504913145])"),
+            arg(&format!(
+                "(con [\"Agda.Builtin.Nat.Nat.suc\" 2 13537827747504913145] {})",
+                arg("(con [\"Agda.Builtin.Nat.Nat.zero\" 1 13537827747504913145])")
+            ))
+        );
+        assert_eq!(
+            read_value_record(&inl, &types),
+            Some((
+                0,
+                Ok(
+                    "Cubical.Data.Sum.Base.inl (Agda.Builtin.Nat.suc Agda.Builtin.Nat.zero)"
+                        .to_string()
+                )
+            ))
+        );
+        // a function is no observation, and neither is a definition that did not reduce
+        let lam = "(value 1 (lam v \"x\" (var 0)))";
+        assert!(matches!(read_value_record(lam, &types), Some((1, Err(_)))));
+        let stuck = format!(
+            "(value 2 (con [\"Agda.Builtin.Nat.Nat.suc\" 2 13537827747504913145] {}))",
+            arg("(def [\"M.postulated\" 5 9])")
+        );
+        assert_eq!(
+            read_value_record(&stuck, &types),
+            Some((
+                2,
+                Err("its normal form holds M.postulated, which is not a constructor: a definition that did not reduce (a postulate, a primitive that is stuck) or a type".to_string())
+            ))
+        );
+        assert_eq!(read_value_record("(entry)", &types), None);
     }
 }

@@ -1,8 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ABlankOfARecursiveCallIsNotDecidedByTheFirstAttemptsHypothesis, in a shape that real code has (made up): a non-empty vector indexed by its length, the index moved by
--- `add0 k : Id ℕ k (add k zero)`.
+-- AnIndexThatALemmaMovesAndABlankNeedTheSecondAttempt with `a` implicit in the signature and left out of the call: an omitted implicit is a blank too.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -29,6 +28,6 @@ add0 : (k : ℕ) → Id ℕ k (add k zero)
 add0 zero = refl
 add0 (suc k) = congS (add0 k)
 
-abbrev f : (a c : ℕ) → {e : Id ℕ a c} → NE ℕ (suc a) → R a c e
-f a c {e = refl} (one x) = rr x
-f a c {e = refl} (more {n = k} x xs) = let r : R k (add k zero) (add0 k) = f _ (add k zero) xs in rr x
+abbrev f : {a : ℕ} → (c : ℕ) → {e : Id ℕ a c} → NE ℕ (suc a) → R a c e
+f {a} c {e = refl} (one x) = rr x
+f {a} c {e = refl} (more {n = k} x xs) = let r : R k (add k zero) (add0 k) = f (add k zero) xs in rr x

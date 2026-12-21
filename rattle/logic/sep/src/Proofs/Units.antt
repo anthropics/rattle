@@ -1,117 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The resource algebra of one cell. At each scale n the cell is 2ⁿ units, so a share is a number of
--- units at every scale that is fine enough.
-mod Units {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleAssertions.Shares use Share, half, whole
-from collections.Part use Part, mk, ◌∈◌
-from native.Bridge use le_prop
-from seplogic.Ra.Basic use of_unique_idem
-use seplogic.Ra.Constructions.Opt
-use seplogic.Ra.Constructions.Prod
-use seplogic.Ra.Instances.Ag
-from seplogic.Ra.Pcs use Idem, IsPcs, mk'
-from seplogic.Ra.Ura use IsUra
-from std.HProp use HProp, HProp-set
-from std.Logic use ∥∥₁_prop, ◌↔◌
+-- Which sleepers a wake leaves, by counting.
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleLanguage.Options use any, without
+from RattleMachine.World use Sleeper, left_asleep
+from RattleMemory.Memory use ThreadId
+from RattleTriples.State.Counting use is_at, is_thread, one_if, tally, times_listed
+from native.List use drop, length, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use refl, subst, ◌≡◌
-from std.SetTrunc use ∥∥₂_rec, ∥∥₂_set, ∣◌∣₂, ∥◌∥₂
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub halvings : Share → ℕ
-halvings whole = 0
-halvings (half q) = suc (halvings q)
+pub true_or_false : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+true_or_false true = inl refl
+true_or_false false = inr refl
 
-pub units : Share → (scale : ℕ) → ℕ
-units whole zero = 1
-units whole (suc n) = units whole n + units whole n
-units (half q) zero = 0
-units (half q) (suc n) = units q n
+abbrev pub NoMore : (new old : List Sleeper) → Type 0
+NoMore new old =
+    (t : ThreadId) (address : ℕ) → times_listed new t address ≤ times_listed old t address
 
-pub units_positive : (q : Share) (n : ℕ) → halvings q ≤ n → 0 < units q n
-unfolding units
-units_positive whole zero h = omega
-units_positive whole (suc n) h = let less = units_positive whole n omega in omega
-units_positive (half q) zero h = absurd omega
-units_positive (half q) (suc n) h = units_positive q n omega
+mod _ (test : Sleeper → Bool) where
+  tally_append : (a b : List Sleeper) → tally test (a ++ b) ≡ tally test a + tally test b
+  tally_append [] b = omega
+  tally_append (s ∷ a) b = let rest = tally_append a b in omega
 
-pub units_bounded : (q : Share) (n : ℕ) → units q n ≤ units whole n
-unfolding units
-units_bounded whole n = omega
-units_bounded (half q) zero = omega
-units_bounded (half q) (suc n) = let less = units_bounded q n in omega
+  tally_unless : (b : Bool) (s : Sleeper) (rest : List Sleeper)
+      → tally test (cond b rest (s ∷ rest)) ≡ one_if (not b && test s) + tally test rest
+  tally_unless true s rest = omega
+  tally_unless false s rest = refl
 
-pub units_halves :
-    (q : Share) (n : ℕ) → halvings q < n → units (half q) n + units (half q) n ≡ units q n
-unfolding units
-units_halves q zero h = absurd omega
-units_halves whole (suc n) h = refl
-units_halves (half q) (suc n) h = units_halves q n omega
+  either_side : (a b : Bool) → one_if (not (not a) && b) + one_if (not a && b) ≡ one_if b
+  either_side true b = omega
+  either_side false b = omega
 
-abbrev pub Fit : (limit a b : ℕ) → Type 0
-Fit limit a b = 0 < a × 0 < b × a + b ≤ limit
+  tally_split : (p : Sleeper → Bool) (all : List Sleeper)
+      → tally test (without (λ s. not (p s)) all) + tally test (without p all) ≡ tally test all
+  tally_split p [] = refl
+  tally_split p (s ∷ rest) =
+      let a = tally_unless (not (p s)) s (without (λ x. not (p x)) rest) in
+      let b = tally_unless (p s) s (without p rest) in
+      let c = either_side (p s) (test s) in let d = tally_split p rest in omega
 
-pub Fit-prop : (limit a b : ℕ) → IsProp (Fit limit a b)
-Fit-prop limit a b x y i = (le_prop {n = 1} {m = a} x.0 y.0 i, le_prop {n = 1} {m = b} x.1 y.1 i,
-    le_prop {n = a + b} {m = limit} x.2 y.2 i)
+  tally_without : (p : Sleeper → Bool)
+      → ((s : Sleeper) → (not (p s) && test s) ≡ false)
+      → (all : List Sleeper) → tally test (without p all) ≡ 0
+  tally_without p gone [] = refl
+  tally_without p gone (s ∷ rest) =
+      tally_unless (p s) s (without p rest) ∙ λ i. one_if (gone s i) + tally_without p gone rest i
 
-abbrev pub add_units : (limit : ℕ) → ℕ → ℕ → Part {0, 0} ℕ
-add_units limit a b = mk (Fit limit a b) (Fit-prop limit a b) λ _. a + b
+abbrev removed : (index : ℕ) → Sleeper → List Sleeper → List Sleeper
+removed index first rest = take index (first ∷ rest) ++ drop index rest
 
-add_laws : (limit : ℕ) → IsPcs ℕ (add_units limit)
-add_laws limit = mk' (add_units limit) hlevel commutes associates
-  where
-    commutes : (a b c : ℕ) → c ∈ add_units limit a b → c ∈ add_units limit b a
-    commutes a b c ((p, q, r), e) =
-        let sum : a + b ≡ c = e in let goal : b + a ≡ c = omega in ((q, p, omega), goal)
+one_removed : (index : ℕ) (first : Sleeper) (rest : List Sleeper)
+    → index ≤ length rest
+    → (s : Sleeper) × ((test : Sleeper → Bool)
+        → one_if (test s) + tally test (removed index first rest) ≡ tally test (first ∷ rest))
+one_removed zero first rest _ = (first, λ _. refl)
+one_removed (suc index) first [] h = absurd omega
+one_removed (suc index) first (next ∷ rest) h =
+    let later = one_removed index next rest omega in
+    (later.0,
+      λ test.
+        let e = later.1 test in
+        let front : tally test (removed (suc index) first (next ∷ rest))
+            ≡ one_if (test first) + tally test (removed index next rest) =
+          refl in
+        omega)
 
-    associates : (a b c ab d : ℕ)
-        → ab ∈ add_units limit a b
-        → d ∈ add_units limit ab c
-        → (bc : ℕ) × (bc ∈ add_units limit b c) × (d ∈ add_units limit a bc)
-    associates a b c ab d ((p, q, _), e) ((_, r, fits), f) =
-        let inner : a + b ≡ ab = e in
-        let outer : ab + c ≡ d = f in
-        let goal : a + (b + c) ≡ d = omega in
-        (b + c, ((q, r, omega), refl), ((p, omega, omega), goal))
+mod _ (pick : ℕ → ℕ) where
+  abbrev picked : (count : ℕ) → List Sleeper → ℕ
+  picked count rest = min (pick count) (length rest)
 
-mod _ (U : Type (𝓁 + 1)) where
-  abbrev pub Cell : Type (𝓁 + 1)
-  Cell = Option (ℕ × ∥ U ∥₂)
+  fewer_left : (test : Sleeper → Bool) (count : ℕ) (all : List Sleeper)
+      → tally test (left_asleep count pick all) ≤ tally test all
+  fewer_left test zero all = omega
+  fewer_left test (suc count) [] = omega
+  fewer_left test (suc count) (first ∷ rest) =
+      let e = (one_removed (picked count rest) first rest omega).1 test in
+      let later = fewer_left test count (removed (picked count rest) first rest) in omega
 
-  abbrev pub add_amounts : (scale : ℕ) → ℕ × ∥ U ∥₂ → ℕ × ∥ U ∥₂ → Part {𝓁 + 1, 𝓁 + 1} (ℕ × ∥ U ∥₂)
-  add_amounts n = Prod.op (add_units (units whole n)) (Ag.op (∥∥₂_set {A = U}))
+  mod _ (address : ℕ) (all : List Sleeper) where
+    abbrev pub sleepers_here : List Sleeper
+    sleepers_here = without (λ s. not (is_at address s)) all
 
-  abbrev pub add_cells : (scale : ℕ) → Cell → Cell → Part {𝓁 + 1, 𝓁 + 1} Cell
-  add_cells n = Opt.op (add_amounts n)
+    abbrev pub after_waking : (count : Option ℕ) → List Sleeper
+    after_waking count = elim count [
+      | some n ↦ left_asleep n pick sleepers_here ++ without (is_at address) all
+      | none ↦ without (is_at address) all
+    ]
 
-  only_none : (n : ℕ) (c : Cell) → Idem (add_cells n) c ↔ (c ≡ none)
-  only_none n none = (λ h. refl, λ e. Opt.Idem-none (add_amounts n))
-  only_none n (some p) =
-      (λ h.
-          let counts =
-            ((Prod.Idem-iff (add_units (units whole n)) (Ag.op (∥∥₂_set {A = U})) {p = p}).0
-              ((Opt.Idem-some (add_amounts n) {a = p}).0 h)).0 in
-          let positive : 0 < p.0 = counts.0.0 in
-          let twice : p.0 + p.0 ≡ p.0 = counts.1 in absurd omega,
-        λ e. absurd cc)
+    pub waking_adds_none : (count : Option ℕ) → NoMore (after_waking count) all
+    waking_adds_none none t place =
+        let split = tally_split (λ s. is_thread t s && is_at place s) (is_at address) all in omega
+    waking_adds_none (some count) t place =
+        let test = λ (s : Sleeper). is_thread t s && is_at place s in
+        let a =
+          tally_append test (left_asleep count pick sleepers_here) (without (is_at address) all) in
+        let b = fewer_left test count sleepers_here in
+        let c = tally_split test (is_at address) all in omega
 
-  pub cell_laws : (n : ℕ) → IsUra Cell (add_cells n) none
-  cell_laws n = record {
-    is_ra =
-        of_unique_idem (add_cells n)
-          (Opt.inst_pcs (add_amounts n) (
-            Prod.inst_pcs (add_units (units whole n)) (Ag.op (∥∥₂_set {A = U}))
-              (add_laws (units whole n)) (Ag.inst_pcs (∥∥₂_set {A = U}))))
-          none (Opt.none-le (add_amounts n)) (only_none n);
-    one-op = λ c. refl;
-  }
+    pub waking_everyone : (t : ThreadId) → times_listed (after_waking none) t address ≡ 0
+    waking_everyone t =
+        tally_without (λ s. is_thread t s && is_at address s) (is_at address) (λ s. grind) all
 
-  -- A cell's contents are truncated to a set, so owners agree only merely.
-  pub merely_equal : (x y : U) → ◌≡◌ {A = ∥ U ∥₂} ∣ x ∣₂ ∣ y ∣₂ → ∥ (x ≡ y) ∥₁
-  unfolding ∥∥₂_rec
-  merely_equal x y e =
-      subst (λ z. (∥∥₂_rec {B = HProp {𝓁 + 1}} HProp-set (λ u. (∥ (x ≡ u) ∥₁, ∥∥₁_prop)) z).0) e
-        ∣ refl ∣₁
+pub rising_adds_none :
+    (me : ThreadId) (all : List Sleeper) → NoMore (without (is_thread me) all) all
+rising_adds_none me all t address =
+    let e = tally_split (λ s. is_thread t s && is_at address s) (is_thread me) all in omega
+
+pub has_risen : (me : ThreadId) (all : List Sleeper) (address : ℕ)
+    → times_listed (without (is_thread me) all) me address ≡ 0
+has_risen me all address =
+    tally_without (λ s. is_thread me s && is_at address s) (is_thread me) (λ s. grind) all
+
+pub listed_somewhere : (t : ThreadId) (all : List Sleeper)
+    → any (is_thread t) all ≡ true
+    → (address : ℕ) × 0 < times_listed all t address
+listed_somewhere t [] h = absurd cc
+listed_somewhere t (s ∷ rest) h = elim (true_or_false (is_thread t s)) [
+  | inl e ↦
+      let passes : (is_thread t s && is_at s.address s) ≡ true = grind only e in
+      let one : one_if (is_thread t s && is_at s.address s) ≡ 1 = ap one_if passes in
+      (s.address, omega)
+  | inr e ↦
+      let found = listed_somewhere t rest (ap (λ b. b || any (is_thread t) rest) (sym e) ∙ h) in
+      let listed = found.1 in (found.0, omega)
+]

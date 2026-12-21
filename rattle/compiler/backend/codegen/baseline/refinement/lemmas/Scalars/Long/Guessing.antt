@@ -1,144 +1,258 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The top 64 bits of a divisor of two words give the quotient or one more.
+-- The product of two numbers in memory, as a sum of the products of their words.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Bits use count_leading_zeros
-from RattleLemmas.Proofs.Bits.Counting use count_leading_zeros_highest
-from native.Bits use two-pow-le-two-pow, two-pow-le-two-pow as pow_mono, two-pow-pos
-from native.Decide use dec_lt
-from native.Nat use
-    add-mul-div_right, add-mul-mod_self_right, div-add-mod', div-div-eq-div-mul, div-eq_of_lt,
-    div-lt_iff_lt-mul, div-mul-le_self, le-div_iff_mul-le, lt_of_mul-lt-mul_right, mod-eq_of_lt,
-    mod-lt, mul-le-mul, mul-le-mul_left, mul-le-mul_right, mul-lt-mul_of_pos_right, pow-add
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use ForEach, Is, Placement
+from Rattle.assembler.specs.Machine use Core, load
+from Rattle.x64_refinement.specs.Instructions use
+    Adc, Add, Address, Mul, R8, Rax, Rbp, Rcx, Rdi, Rdx, Register, Rsi, Xor
+from Rattle.x64_refinement.specs.Internal.Long use AddPartialProduct, AddRow, OnWords, factor_words
+from Rattle.x64_refinement.specs.Internal.Number.Integer use CarrylessProduct
+from Rattle.x64_refinement.specs.Lemmas.Activation use
+    Activation, Aim, At, Heap, assuming, at_address, go
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Chains use
+    Chain, Chained, adding, chained_mix, chained_sum, first_of, mixing, rest_of, run_chain,
+    same_chain
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Slots use
+    HasPair, HasSlots, Place, Stores, of_pairs, pair_loads, pair_writes, part_of, run_load,
+    run_store_pair, same_rbp, still_has, still_pair, stores_of, then_stores, with_pair
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Masks use run_carryless_product
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use Changes
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Digits use word_is_low
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use word, word_above
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Shifts use above_is_shifted, floor_bits
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use modulo, pos, ℤ
+from RattleLanguage.Bits use carryless_product
+from RattleMachine.Thread use Computation
+from native.Bits use bit_xor-div-two-pow, bit_xor-mod-two-pow, bit_xor-zero, two-pow-pos
+from native.Bool use ltb
+from native.Nat use add-mul-div_right, add-mul-mod_self_right, mul-div_cancel, mul-mod_left
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub parts_of : (n divisor quotient rest : ℕ)
-    → n ≡ rest + quotient * divisor
-    → rest < divisor
-    → (quotient ≡ n / divisor) × (rest ≡ n % divisor)
-parts_of _ divisor quotient rest parts is_less =
-    (omega only (ap (λ it. it / divisor) parts,
-        add-mul-div_right rest quotient {z = divisor} (omega only is_less), div-eq_of_lt is_less),
-      sym (
-        ap (λ it. it % divisor) parts
-        ∙ add-mul-mod_self_right rest quotient divisor
-        ∙ mod-eq_of_lt is_less))
+abbrev join : (carries : Bool) (m n : ℕ) → ℕ
+join carries m n = cond carries (m + n) (bit_xor m n)
 
-same_power : (a b : ℕ) → a ≡ b → 2 ^ a ≡ 2 ^ b
-same_power _ _ = ap λ n. 2 ^ n
+abbrev partial : (carries : Bool) (x y : ℕ) → ℕ
+partial carries x y = cond carries (x * y) (carryless_product 128 x y)
 
--- So many places move a word up to its top bit.
-abbrev pub MovesUp : (n places : ℕ) → Type 0
-MovesUp n places = (places < 64) × (2 ^ 63 ≤ n * 2 ^ places) × (n * 2 ^ places < 2 ^ 64)
+mod _ (carries : Bool) (x y : ℕ → ℕ) where
+  abbrev with_row : (start i count : ℕ) → ℕ
+  with_row start _ zero = start
+  with_row start i (suc j) =
+      join carries (with_row start i j) (partial carries (x i) (y j) * 2 ^ (64 * (i + j)))
 
-pub moves_up : (n : ℕ) → 0 < n → n < 2 ^ 64 → MovesUp n (count_leading_zeros 64 n)
-moves_up n is_positive is_word =
-    let (top, total, at_least, less) = count_leading_zeros_highest 64 n is_positive is_word in
-    let count = count_leading_zeros 64 n in
-    let low : 2 ^ 63 ≡ 2 ^ top * 2 ^ count =
-      same_power 63 (top + count) (omega only total) ∙ pow-add 2 top count in
-    let high : 2 ^ 64 ≡ 2 ^ suc top * 2 ^ count =
-      same_power 64 (suc top + count) (omega only total) ∙ pow-add 2 (suc top) count in
-    (omega only total, omega only (low, mul-le-mul_right (2 ^ count) at_least),
-      omega only (high, mul-lt-mul_of_pos_right less (two-pow-pos count)))
+  abbrev pub rows : (count : ℕ) → ℕ
+  rows zero = 0
+  rows (suc i) = with_row (rows i) i (min (factor_words carries) (4 - i))
 
--- `cut` is `y` without its bits below `unit`.
-record IsCut (y cut unit : ℕ) : Type 0 where
-  is_high : 2 ^ 63 * unit ≤ cut
-  is_near : (cut ≤ y) × (y < cut + unit)
-  is_power : (unit ≡ 2) ⊎ (4 ≤ unit)
+-- ## Words of a sum
 
-one_less_fits : (guess x y cut unit : ℕ)
-    → guess * cut ≤ x
-    → x < 2 ^ 128
-    → IsCut y cut unit
-    → (guess - 1) * y ≤ x
-one_less_fits zero _ _ _ _ _ _ _ = omega only
-one_less_fits (suc guess) x y cut unit fits is_long it =
-    let most : guess * y ≤ guess * (cut + (unit - 1)) =
-      mul-le-mul_left guess (omega only it.is_near) in
-    let scaled : suc guess * (2 ^ 63 * unit) ≤ suc guess * cut =
-      mul-le-mul_left (suc guess) it.is_high in
-    let room : guess * (unit - 1) ≤ cut = elim it.is_power [
-      | inl is_two ↦
-          let high = rw is_two at it.is_high in
-          rw is_two (omega only (rw is_two at scaled, high, fits, is_long))
-      | inr is_more ↦
-          let less : guess * (unit - 1) ≤ suc guess * unit =
-            mul-le-mul {n₁ = guess} {m₁ = unit - 1} {n₂ = suc guess} {m₂ = unit} (omega only)
-              (omega only) in
-          omega only (less, scaled, fits, is_long, it.is_high, is_more)
-    ] in
-    let same : suc guess - 1 ≡ guess = omega only in rw same (omega only (most, room, fits))
+pub same_below : (a b : ℤ) (count index : ℕ)
+    → modulo a (2 ^ (64 * count)) ≡ modulo b (2 ^ (64 * count))
+    → index < count
+    → word a index ≡ word b index
+same_below a b count index same is_below =
+    let cut : (it : ℤ) → word it index ≡ modulo it (2 ^ (64 * count)) / 2 ^ (64 * index) % 2 ^ 64 =
+      λ it.
+        word_is_low (2 ^ 64) it index
+        ∙ ap (λ rest. modulo rest (2 ^ 64)) (above_is_shifted it index)
+        ∙ floor_bits it (64 * index) 64 (64 * count) (omega only is_below) in
+    cut a ∙ ap (λ it. it / 2 ^ (64 * index) % 2 ^ 64) same ∙ sym (cut b)
 
-mod _ (y places : ℕ) (moves : MovesUp (y / 2 ^ 64) places) where
-  abbrev unit : ℕ
-  unit = 2 ^ (64 - places)
+join_low : (carries : Bool) (m n k : ℕ) → join carries m (n * 2 ^ k) % 2 ^ k ≡ m % 2 ^ k
+join_low true m n k = add-mul-mod_self_right m n (2 ^ k)
+join_low false m n k =
+    bit_xor-mod-two-pow k m (n * 2 ^ k)
+    ∙ ap (bit_xor (m % 2 ^ k)) (mul-mod_left n (2 ^ k))
+    ∙ bit_xor-zero _
 
-  abbrev top : ℕ
-  top = y / unit
+join_high :
+    (carries : Bool) (m n k : ℕ) → join carries m (n * 2 ^ k) / 2 ^ k ≡ join carries (m / 2 ^ k) n
+join_high true m n k = add-mul-div_right m n (two-pow-pos k)
+join_high false m n k =
+    bit_xor-div-two-pow k m (n * 2 ^ k)
+    ∙ ap (bit_xor (m / 2 ^ k)) (mul-div_cancel n (two-pow-pos k))
 
-  word : 2 ^ 64 ≡ unit * 2 ^ places
-  word = same_power 64 (64 - places + places) (omega only moves.0) ∙ pow-add 2 (64 - places) places
+abbrev chain_for : (carries : Bool) → Chain
+chain_for carries = cond carries adding mixing
 
-  twice : unit ≡ 2 ^ 1 * 2 ^ (63 - places)
-  twice =
-      same_power (64 - places) (1 + (63 - places)) (omega only moves.0) ∙ pow-add 2 1 (63 - places)
+chained_join : (carries : Bool) (m n : ℕ)
+    → Chained (chain_for carries) (word (pos m)) (word (pos n)) (word (pos (join carries m n)))
+chained_join true m n = chained_sum (pos m) (pos n)
+chained_join false m n = chained_mix m n
 
-  pub top_bounds : (2 ^ 63 ≤ top) × (top < 2 ^ 64)
-  top_bounds =
-      let high = y / 2 ^ 64 in
-      let less : high < unit =
-        lt_of_mul-lt-mul_right (2 ^ places) {m = high} {n = unit} (omega only (moves.2, word)) in
-      let scaled : high * 2 ^ 64 ≡ high * (unit * 2 ^ places) = ap (λ it. high * it) word in
-      ((le-div_iff_mul-le (two-pow-pos (64 - places))).1
-          (omega only (mul-le-mul_right unit moves.1, scaled)),
-        (div-lt_iff_lt-mul (two-pow-pos (64 - places))).1 (omega only less))
+word_from :
+    (m count index : ℕ) → word (pos m) (count + index) ≡ word (pos (m / 2 ^ (64 * count))) index
+word_from m count index =
+    word_above (pos m) count index ∙ ap (λ it. word it index) (above_is_shifted (pos m) count)
 
-  is_cut : IsCut y (top * unit) unit
-  is_cut = record {
-    is_high = mul-le-mul_right unit top_bounds.0;
-    is_near = omega only (div-add-mod' y unit, mod-lt y (two-pow-pos (64 - places)));
-    is_power = elim (dec_lt places 63) [
-      | yes is_less ↦ inr (two-pow-le-two-pow 2 (64 - places) (omega only is_less))
-      | no is_last ↦ inl (same_power (64 - places) 1 (omega only (is_last, moves.0)))
-    ];
-  }
+chained_above : (carries : Bool) (m n count : ℕ)
+    → Chained
+        (chain_for carries)
+        (λ i. word (pos m) (count + i))
+        (word (pos n))
+        λ i. word (pos (join carries m (n * 2 ^ (64 * count)))) (count + i)
+chained_above carries m n count =
+    same_chain _ _ (word_from m count)
+      (λ i. word_from _ count i ∙ ap (λ it. word (pos it) i) (join_high carries m n (64 * count)))
+      (chained_join carries (m / 2 ^ (64 * count)) n)
 
-  pub is_raised : y / 2 ^ 64 * 2 ^ places + y % 2 ^ 64 / 2 / 2 ^ (63 - places) ≡ top
-  is_raised =
-      let (high, low) : ℕ × ℕ = (y / 2 ^ 64, y % 2 ^ 64) in
-      let parts : y ≡ low + high * 2 ^ places * unit = omega only (ap (λ it. high * it) word) in
-      let lower : low / 2 / 2 ^ (63 - places) ≡ low / unit =
-        div-div-eq-div-mul low 2 (2 ^ (63 - places)) ∙ ap (λ it. low / it) (omega only twice) in
-      omega only (lower, ap (λ it. it / unit) parts,
-        add-mul-div_right low (high * 2 ^ places) (two-pow-pos (64 - places)))
+pair_words : (low high n : ℕ)
+    → (low < 2 ^ 64) × (high < 2 ^ 64)
+    → high * 2 ^ 64 + low ≡ n
+    → (low ≡ word (pos n) 0) × (high ≡ word (pos n) 1) × (0 ≡ word (pos n) 2) × (0 ≡ word (pos n) 3)
+pair_words _ _ _ are_words same = omega only (are_words, same)
 
-  pub is_lowered : top / 2 ^ places ≡ y / 2 ^ 64
-  is_lowered = div-div-eq-div-mul y unit (2 ^ places) ∙ ap (λ it. y / it) (sym word)
+-- ## The code
 
-  mod _ (x : ℕ) (is_long : x < 2 ^ 128) where
-    abbrev guess : ℕ
-    guess = x / 2 / top / 2 ^ (63 - places)
+abbrev pub scratch : List Register
+scratch = [ Rax, Rcx, Rdx, Rsi, Rdi, R8 ]
 
-    is_near : guess ≡ x / (top * unit)
-    is_near =
-        div-div-eq-div-mul (x / 2) top (2 ^ (63 - places))
-        ∙ div-div-eq-div-mul x 2 (top * 2 ^ (63 - places))
-        ∙ ap (λ it. x / it) (omega only (ap (λ it. top * it) twice))
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} where
+  run_partial : (carries : Bool)
+      → cond carries (Is (Mul Rcx)) CarrylessProduct at from to
+      → ((t : Core)
+          → Changes scratch s t
+          → t.register Rdx * 2 ^ 64 + t.register Rax
+            ≡ partial carries (s.register Rax) (s.register Rcx)
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_partial false code rest = run_carryless_product at to code rest
+  run_partial true code rest =
+      go code tt tt refl (
+        rest _ (record { keeps = refl; others = λ _ is_other. grind_qf only is_other })
+          (omega only))
 
-    pub guesses : (guess < 2 ^ 64) × ((guess - 1) * y ≤ x) × (x / y ≤ guess)
-    guesses =
-        let cut = top * unit in
-        let is_large : 2 ^ 64 ≤ cut = elim is_cut.is_power [
-          | inl is_two ↦ omega only (is_cut.is_high, is_two)
-          | inr is_more ↦ omega only (is_cut.is_high, is_more)
-        ] in
-        let is_positive : 0 < cut = omega only is_large in
-        rw is_near ((div-lt_iff_lt-mul is_positive).1 (omega only (is_long, is_large)),
-          one_less_fits (x / cut) x y cut unit (div-mul-le_self x cut) is_long is_cut,
-          (le-div_iff_mul-le is_positive).1
-            (omega only (mul-le-mul_left (x / y) is_cut.is_near.0, div-mul-le_self x y)))
+as_chain : (carries : Bool) (to from : Address) (count : ℕ) (at : Placement) (start end : ℕ)
+    → OnWords (cond carries Add Xor) (cond carries Adc Xor) to from count at start end
+    → OnWords
+        (first_of (chain_for carries))
+        (rest_of (chain_for carries))
+        to from count at start end
+as_chain true _ _ _ _ _ _ code = code
+as_chain false _ _ _ _ _ _ code = code
+
+-- The total so far is at `p`, and the upper words at `q` are zero.
+pub record Totals (p q span total : ℕ) (s t : Core) : Type 0 where
+  pub stores : Stores q span scratch s t
+  pub has_total : HasSlots p 4 (word (pos total)) t.bytes
+  pub is_clear : HasPair (q + 16) 0 0 t.bytes
+
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {s : Core} {value : ℕ} {left right total part : Address} {l r p q span : ℕ}
+    (of_left : Place this h Rbp value left l 32) (of_right : Place this h Rbp value right r 32)
+    (of_total : Place this h Rbp value total p 32) (of_part : Place this h Rbp value part q 32)
+    (has_base : s.register Rbp ≡ value)
+    (in_order : (q + 32 ≤ p) × (p + 32 ≡ q + span) × (p + 32 ≤ l) × (p + 32 ≤ r)) (carries : Bool)
+    {x y : ℕ → ℕ} (has_x : HasSlots l 4 x s.bytes) (has_y : HasSlots r 4 y s.bytes) where
+  run_add_partial : (i j from to sum : ℕ) (t : Core)
+      → AddPartialProduct carries left right total part i j at from to
+      → i + j < 4
+      → Totals p q span sum s t
+      → ((u : Core)
+          → Totals p q span
+              (join carries sum (partial carries (x i) (y j) * 2 ^ (64 * (i + j))))
+              s u
+          → At aim tree h to u)
+      → At aim tree h from t
+  run_add_partial i j _ _ sum t code is_low totals rest =
+      let still_base = same_rbp totals.stores ∙ has_base in
+      let product = partial carries (x i) (y j) in
+      let place = i + j in
+      let count = 4 - i - j in
+      let start = p + 8 * place in
+      let after = join carries sum (product * 2 ^ (64 * place)) in
+      run_load (part_of of_left (8 * i) (l + 8 * i) 8 (omega only is_low)) still_base (x i)
+        code.first (omega only)
+        ((still_has totals.stores.writes (omega only in_order) has_x).each i (omega only is_low))
+        (run_load (part_of of_right (8 * j) (r + 8 * j) 8 (omega only is_low)) still_base (y j)
+          code.rest.first (omega only)
+          ((still_has totals.stores.writes (omega only in_order) has_y).each j (omega only is_low))
+          (run_partial at _ carries code.rest.rest.first λ u changes is_product. assuming λ _ words.
+            let computes : Stores q 0 scratch t u = stores_of q 0 (record {
+              keeps = changes.keeps;
+              others = λ it is_other. changes.others it is_other ∙ grind_qf only is_other;
+            }) in
+            let has_rbp = same_rbp computes ∙ still_base in
+            let are_words : (u.register Rax < 2 ^ 64) × (u.register Rdx < 2 ^ 64) =
+              (words.register Rax, words.register Rdx) in
+            let writes = pair_writes q (u.register Rax) (u.register Rdx) u.bytes in
+            let is_clear =
+              still_pair writes (omega only)
+                (still_pair computes.writes (omega only) totals.is_clear) in
+            let has_total =
+              still_has writes (omega only in_order)
+                (still_has computes.writes (omega only in_order) totals.has_total) in
+            let has_part =
+              of_pairs (word (pos product)) (pair_loads q _ _ u.bytes are_words) is_clear
+                (pair_words _ _ product are_words is_product) in
+            run_store_pair of_part has_rbp (omega only) code.rest.rest.rest.first (
+              run_chain at (part_of of_total (8 * place) start (8 * count) (omega only is_low))
+                of_part has_rbp count (omega only) (omega only (is_low, in_order))
+                (chained_above carries sum product place)
+                (record {
+                  each = λ k is_inside.
+                      ap (λ a. load 8 a (with_pair q (u.register Rax) (u.register Rdx) u.bytes))
+                        (omega only)
+                      ∙ has_total.each (place + k) (omega only (is_inside, is_low));
+                })
+                (record { each = λ k is_inside. has_part.each k (omega only is_inside) })
+                (as_chain carries _ _ count at _ _ code.rest.rest.rest.rest)
+                λ v adds has_sum. rest v (record {
+                  stores =
+                      then_stores q span scratch
+                        (then_stores {second = []} q span scratch
+                          (then_stores q span scratch totals.stores computes (omega only)
+                            λ _ is_other. (is_other, is_other))
+                          (record { keeps = refl; others = λ _ _. refl; writes = writes })
+                          (omega only in_order) λ _ is_other. (is_other, refl))
+                        adds (omega only (is_low, in_order)) λ _ is_other. grind_qf only is_other;
+                  has_total = record {
+                    each = λ k is_inside.
+                        by_test (ltb k place)
+                          (λ is_below.
+                            let below : k < place = grind_qf only is_below in
+                            let lower : HasSlots p place (word (pos sum)) _ = record {
+                              each = λ it inside. has_total.each it (omega only (inside, is_low));
+                            } in
+                            (still_has adds.writes (omega only) lower).each k below
+                            ∙ sym (
+                                same_below (pos after) (pos sum) place k
+                                  (join_low carries sum product (64 * place)) below))
+                          λ is_above.
+                            let above : place ≤ k = grind_qf only is_above in
+                            ap (λ a. load 8 a v.bytes) {x = p + 8 * k} {y = start + 8 * (k - place)}
+                              (omega only above)
+                            ∙ has_sum.each (k - place) (omega only (above, is_inside))
+                            ∙ ap (word (pos after)) {x = place + (k - place)} {y = k}
+                                (omega only above);
+                  };
+                  is_clear = still_pair adds.writes (omega only in_order) is_clear;
+                }))))
+
+  run_row : (i count from to sum : ℕ) (t : Core)
+      → ForEach count (AddPartialProduct carries left right total part i) at from to
+      → count ≤ 4 - i
+      → Totals p q span sum s t
+      → ((u : Core) → Totals p q span (with_row carries x y sum i count) s u → At aim tree h to u)
+      → At aim tree h from t
+  run_row _ zero _ _ _ t code _ totals rest = at_address code (rest t totals)
+  run_row i (suc j) from to sum t code is_within totals rest =
+      run_row i j from _ sum t code.first (omega only is_within) totals
+        λ u further. run_add_partial i j _ to _ u code.rest (omega only is_within) further rest
+
+  pub run_rows : (count from to : ℕ)
+      → ForEach count (AddRow carries left right total part) at from to
+      → Totals p q span 0 s s
+      → ((u : Core) → Totals p q span (rows carries x y count) s u → At aim tree h to u)
+      → At aim tree h from s
+  run_rows zero _ _ code totals rest = at_address code (rest s totals)
+  run_rows (suc i) from to code totals rest =
+      run_rows i from _ code.first totals
+        λ t further. run_row i _ _ to _ t code.rest (omega only) further rest

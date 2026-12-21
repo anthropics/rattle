@@ -1,129 +1,219 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A generic function that reaches a field of type `T::Item` has to know that its struct has a layout.
-//!
-//! It aborts on entry unless each local has one, so an empty array of that struct says so.
+//! The argument that says where a call is, for a function with `#[track_caller]`.
 
+ghost { from Rattle.elaborate.specs.Internal.Drafting use Has };
 ghost { from Rattle.elaborate.specs.Internal.Emitting use CanEmit, Continues };
-ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasTy, HasTys };
+ghost { from Rattle.elaborate.specs.Internal.Output use WroteOperand };
+ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, HasAnyTy, HasTy };
+ghost { from RattleLemmas.Options use IfSome };
 
-use super::Emitter;
 use crate::context::Context;
-use crate::place::{Origin, Place};
-use base::SmallVec;
-use body::{Declaration, Home, Site};
-use types::{Head, LangItem, Ty};
-use walk::{Preorder, Seen};
+use crate::draft::Draft;
+use crate::emit::Emitter;
+use crate::op::{Callee, Value};
+use crate::place::Place;
+use base::{ItemId, Span};
+use body::{Operand, Rvalue, Site, Statement};
+use types::location::is_location;
+use types::{Head, IntTy, Scalar, Ty};
+
+/// The variants of `core::panicking::Location`.
+const UNKNOWN: u32 = 0;
+
+const AT: u32 = 1;
+
+/// Those of one function's operations, which are all in one file.
+#[derive(Drop)]
+pub struct Locations {
+    /// The static that has the file's path.
+    file: ItemId,
+    /// Each operation's line and column, in the order of their spans.
+    all: Vec<(Span, u64)>,
+}
+
+impl Locations {
+    pub fn none() -> Self {
+        Locations::new(ItemId::from_bits(0), Vec::new())
+    }
+
+    pub fn new(file: ItemId, mut all: Vec<(Span, u64)>) -> Self {
+        all.sort_unstable_by_key(|it| (it.0.start(), it.0.len()));
+        Locations { file, all }
+    }
+
+    fn at(&self, span: Span) -> Option<u64> {
+        let wanted = (span.start(), span.len());
+        let found = self
+            .all
+            .binary_search_by_key(&wanted, |it| (it.0.start(), it.0.len()));
+        Some(self.all.get(found.ok()?)?.1)
+    }
+
+    fn has_any_in(&self, draft: &Draft) -> bool {
+        let mut position = 0usize;
+        while !self.all.is_empty()
+            && let Some((_, span, _)) = draft.op(position)
+        {
+            if self.at(span).is_some() {
+                return true;
+            }
+            position = position.saturating_add(1);
+        }
+        false
+    }
+}
+
+/// That of a reference to a file's static.
+fn file_type(cx: &mut Context<'_>) -> Option<Ty>
+    ensures { Extends cx.old.types cx.new.types × HasAnyTy cx.new.types result }
+{
+    let item = cx.types.find(cx.memory.located_failure)?;
+    let parts = item.table().children_at(item.ty()?);
+    if parts.len() < 3 {
+        return None;
+    }
+    Some(cx.instantiate_counting(item, parts[2], &[]))
+}
+
+/// The type of a location, if a call with this many arguments lacks one. A forwarder passes its own.
+fn missing_location(cx: &mut Context<'_>, callee: Callee, count: usize) -> Option<Ty>
+    ensures { Extends cx.old.types cx.new.types × HasAnyTy cx.new.types result }
+{
+    let (Callee::Item(id, _) | Callee::Written(id, _) | Callee::Dyn(id, _)) = callee else {
+        return None;
+    };
+    let item = cx.types.find(id)?;
+    let parts = item.table().children_at(item.ty()?);
+    if parts.len() < 2 || parts.len() - 2 != count {
+        return None;
+    }
+
+    let last = parts[parts.len() - 1];
+    if !is_location(item.table().head_at(last)) {
+        return None;
+    }
+    Some(cx.instantiate_counting(item, last, &[]))
+}
 
 impl Emitter {
-    pub(super) fn declare_layouts(&mut self, cx: &mut Context<'_>)
+    /// What a call with this many arguments passes after them.
+    pub(super) fn location_for(
+        &mut self,
+        cx: &mut Context<'_>,
+        callee: Callee,
+        count: usize,
+    ) -> Option<Operand>
+        requires known { CanEmit self.old cx.old.types }
+        ensures continues { Continues self.old self.new }
+        ensures typed { Extends cx.old.types cx.new.types }
+        ensures wrote { IfSome result (WroteOperand self.new.builder) }
+    {
+        let ty = missing_location(cx, callee, count)?;
+        Some(self.location(cx, ty))
+    }
+
+    /// In place of a call of `core::panicking::caller`.
+    pub(super) fn assign_location(&mut self, cx: &mut Context<'_>, site: Site, place: Place)
+        requires place { Has self.old.draft place }
         requires known { CanEmit self.old cx.old.types }
         ensures continues { Continues self.old self.new }
         ensures typed { Extends cx.old.types cx.new.types }
     {
-        let (mut declared, mut held) = (SmallVec::<Ty>::new(), Preorder::empty());
-        for index in 0..self.draft.places().len() {
-            let place = self.draft.places().at(index);
-            let inferred = self.draft.places().ty(place);
-            if !matches!(self.draft.places().origin(place), Origin::Inside(..)) {
-                held.push(inferred);
-                if is_slice(cx, inferred) && self.is_parameter(place) {
-                    held.enter(cx.types.children(inferred));
-                }
-            } else if may_take_parts(cx, inferred) && !declared.as_slice().contains(&inferred) {
-                declared.push(inferred);
-                self.declare_layout(cx, inferred);
-            }
-        }
-        self.declare_copied(cx, held);
+        let location = self.location(cx, self.draft.places().ty(place));
+        let destination = self.destination(cx, place);
+        self.builder.push(
+            site,
+            Statement::Assign(destination, Rvalue::Operand(location)),
+        );
+        self.deliver(cx, place, destination);
     }
 
-    /// A proof that a type is `Copy` reaches all that it holds. These types have layouts, so those do too.
-    fn declare_copied(&mut self, cx: &mut Context<'_>, mut held: Preorder<Ty>)
-        requires known { CanEmit self.old cx.old.types × HasTys cx.old.types held }
+    /// The function's own, if it has one.
+    fn location(&mut self, cx: &mut Context<'_>, ty: Ty) -> Operand
+        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types ty }
+        ensures continues { Continues self.old self.new }
+        ensures typed { Extends cx.old.types cx.new.types }
+        ensures wrote { WroteOperand self.new.builder result }
+    {
+        if let Some(own) = self.own_location(cx) {
+            return self.operand(cx, Value::Copy(own));
+        }
+
+        self.borrow_file_for_operation(cx);
+        let value = match self.parts_of_location(cx) {
+            Some((file, number)) => Rvalue::Construct(AT, self.builder.operands(&[file, number])),
+            None => Rvalue::Construct(UNKNOWN, self.builder.operands(&[])),
+        };
+        let temporary = self.temporary(cx, ty);
+        self.push(Statement::Assign(temporary, value));
+        Operand::Move(temporary)
+    }
+
+    /// Most bodies borrow their file once, as they start.
+    pub(super) fn borrow_file_for_body(&mut self, cx: &mut Context<'_>, is_coroutine: bool)
+        requires known { CanEmit self.old cx.old.types }
         ensures continues { Continues self.old self.new }
         ensures typed { Extends cx.old.types cx.new.types }
     {
-        // A type may hold ever larger ones.
-        let (mut seen, mut left) = (Seen::new(), limits::MAX_COPIED_TYPES);
-        while let Some(ty) = held.next() {
-            if left > 0 && is_generic_data(cx, ty) && seen.is_new(ty) && cx.is_copy(ty) {
-                left -= 1;
-                add_fields(cx, ty, &mut held);
-                if may_take_parts(cx, ty) && !self.has_place_of(ty) {
-                    self.declare_layout(cx, ty);
-                }
-            }
+        self.borrows_each_time = is_coroutine;
+        if !is_coroutine && cx.memory.locations.has_any_in(&self.draft) {
+            self.borrow_file(cx);
         }
     }
 
-    fn is_parameter(&self, place: Place) -> bool {
-        for it in self.parameters().as_slice() {
-            if it.place == place {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn has_place_of(&self, ty: Ty) -> bool {
-        let places = self.draft.places();
-        for index in 0..places.len() {
-            if places.ty(places.at(index)) == ty {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn declare_layout(&mut self, cx: &mut Context<'_>, inferred: Ty)
-        requires known { CanEmit self.old cx.old.types × HasTy cx.old.types inferred }
+    /// A coroutine's variable doesn't last past an `await`.
+    pub(super) fn borrow_file_for_operation(&mut self, cx: &mut Context<'_>)
+        requires known { CanEmit self.old cx.old.types }
         ensures continues { Continues self.old self.new }
         ensures typed { Extends cx.old.types cx.new.types }
     {
-        let element = self.ty(cx, inferred);
-        let length = cx.memory.writer.make(Head::Number(0), &[]);
-        let array = cx.memory.writer.make(Head::Array, &[element, length]);
-        let ty = self.builder.mention(array);
-        self.add_variable(Declaration {
-            site: Site::at(self.span),
-            ty,
-            is_mutable: false,
-            is_pinned: false,
-            home: Home::InLocal,
-        });
+        if self.borrows_each_time && cx.memory.locations.at(self.span).is_some() {
+            self.borrow_file(cx);
+        }
     }
-}
 
-fn may_take_parts(cx: &Context<'_>, ty: Ty) -> bool
-    requires known { HasTy cx.now.types ty }
-{
-    let Head::Named(id) = cx.types.head(ty) else {
-        return false;
-    };
-    matches!(cx.types.find(id), Some(item) if item.may_take_parts())
-}
+    fn borrow_file(&mut self, cx: &mut Context<'_>)
+        requires known { CanEmit self.old cx.old.types }
+        ensures continues { Continues self.old self.new }
+        ensures typed { Extends cx.old.types cx.new.types }
+    {
+        let Some(ty) = file_type(cx) else {
+            return;
+        };
+        let variable = self.temporary(cx, ty);
+        let file = Rvalue::BorrowStatic(cx.memory.locations.file);
+        self.push(Statement::Assign(variable, file));
+        self.file = Some(variable);
+    }
 
-fn is_slice(cx: &Context<'_>, ty: Ty) -> bool
-    requires known { HasTy cx.now.types ty }
-{
-    matches!(cx.lang_of(ty), Some(LangItem::RefSlice | LangItem::MutSlice))
-}
+    /// The current operation's file and number.
+    pub(super) fn parts_of_location(&mut self, cx: &mut Context<'_>) -> Option<(Operand, Operand)>
+        requires known { CanEmit self.old cx.old.types }
+        ensures continues { Continues self.old self.new }
+        ensures typed { Extends cx.old.types cx.new.types }
+        ensures wrote {
+            IfSome result
+              λ it. WroteOperand self.new.builder it.0 × WroteOperand self.new.builder it.1
+        }
+    {
+        let number = cx.memory.locations.at(self.span)?;
+        let file = self.file?;
+        let word_ty = cx.types.leaf(Head::Scalar(Scalar::Int(IntTy::U64)));
+        let word = self.ty(cx, word_ty);
+        Some((Operand::Copy(file), Operand::Constant(word, number)))
+    }
 
-fn is_generic_data(cx: &Context<'_>, ty: Ty) -> bool
-    requires known { HasTy cx.now.types ty }
-{
-    matches!(cx.types.head(ty), Head::Named(_) | Head::Tuple | Head::Array)
-        && !cx.types.children(ty).is_empty()
-}
-
-fn add_fields(cx: &mut Context<'_>, ty: Ty, held: &mut Preorder<Ty>)
-    requires known { HasTy cx.old.types ty × HasTys cx.old.types held.old }
-    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types held.new }
-{
-    for variant in 0..cx.variant_count(ty) {
-        let fields = cx.fields(ty, variant);
-        held.enter(fields.as_slice());
+    fn own_location(&self, cx: &Context<'_>) -> Option<Place>
+        requires known { CanEmit self.now cx.now.types }
+        ensures { IfSome result (Has self.now.draft) }
+    {
+        let parameters = self.draft.parameters();
+        if parameters.is_empty() {
+            return None;
+        }
+        let place = parameters[parameters.len() - 1].place;
+        is_location(cx.types.head(self.draft.places().ty(place))).then_some(place)
     }
 }

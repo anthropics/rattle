@@ -1,35 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A derive sees a type's doc comments, even if a variable that is called like a keyword names the type.
+load("//tests:defs.bzl", "program_test")
 
-macro_rules! Notes {
-    derive() ($kind:ident $name:ident $($members:tt)*) => {
-        impl $name {
-            const NOTES: &str = stringify!($($members)*);
-        }
-    };
-}
-
-macro_rules! tide_types {
-    ($struct:ident, $enum:ident) => {
-        #[derive(Notes)]
-        struct $struct {
-            /// In centimeters.
-            height: u16,
-        }
-
-        #[derive(Notes)]
-        enum $enum {
-            /// The water rises.
-            Flood,
-        }
-    };
-}
-
-tide_types!(Gauge, Phase);
-
-fn main() {
-    assert!(Gauge::NOTES.contains("centimeters"));
-    assert!(Phase::NOTES.contains("rises"));
-}
+# Don't regenerate an output with the compiler that it tests.
+program_test(
+    name = "lines",
+    srcs = ["main.rs"],
+    output = "main.stdout",
+    root = "main.rs",
+    deps = ["//library/std"],
+)

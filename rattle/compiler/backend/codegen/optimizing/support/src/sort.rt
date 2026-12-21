@@ -1,9 +1,21 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Sorting in place.
+load("//compiler/test-harness:defs.bzl", "printing_test")
 
-/// Puts the keys in rising order. No proof relies on that.
-pub fn sort(keys: &mut [u64]) {
-    keys.sort_unstable();
-}
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "o3_accepted",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//library/std",
+    ],
+)

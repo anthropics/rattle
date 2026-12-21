@@ -1,1121 +1,1307 @@
--- Copyright (c) 2023 Michael Stoll. All rights reserved.
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Geißer, Michael Stoll
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pell's Equation
+-- # Pell's equation and Matiyasevic's theorem
 --
--- *Pell's Equation* is the equation x² - d y² = 1, where `d` is a positive integer
--- that is not a square, and one is interested in solutions in integers `x` and `y`.
+-- This file solves Pell's equation, i.e. integer solutions to `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙` *in the
+-- special case that `d ≡ a ^ₙ 2 - 1`*. This is then applied to prove Matiyasevic's theorem that the
+-- power function is Diophantine, which is the last key ingredient in the solution to Hilbert's
+-- tenth problem. For the definition of Diophantine function, see `mathlib.NumberTheory.Dioph`.
 --
--- In this file, we aim at providing all of the essential theory of Pell's Equation for general `d`
--- (as opposed to the contents of `mathlib.NumberTheory.PellMatiyasevic`, which is specific to the
--- case d = a² - 1 for some a > 1).
+-- For results on Pell's equation for arbitrary (positive, non-square) `d`, see
+-- `mathlib.NumberTheory.Pell`.
 --
--- We begin by defining a type `Pell.Solution₁ d` for solutions of the equation,
--- show that it has a natural structure as an abelian group, and prove some basic
--- properties.
+-- ## Main definition
 --
--- We then prove the following
+-- * `Pell.pell` is a function assigning to a natural number `n` the `n`-th solution to Pell's
+--   equation constructed recursively from the initial solution (0, 1).
 --
--- **Theorem.** Let `d` be a positive integer that is not a square. Then the equation x² - d y² = 1
--- has a nontrivial (i.e., with y ≠ 0) solution in integers.
+-- ## Main statements
 --
--- See `Pell.exists_of_not-IsSquare` and `Pell.Solution₁.exists_nontrivial_of_not-IsSquare`.
+-- * `Pell.eq-pell` shows that every solution to Pell's equation is recursively obtained using
+--   `Pell.pell`
+-- * `Pell.matiyasevic` shows that a certain system of Diophantine equations has a solution if and
+--   only if the first variable is the `x`-component in a solution to Pell's equation - the key step
+--   toward Hilbert's tenth problem in Davis' version of Matiyasevic's theorem.
+-- * `Pell.eq-pow_of_pell` shows that the power function is Diophantine.
 --
--- We then define the *fundamental solution* to be the solution
--- with smallest `x` among all solutions satisfying `x > 𝟙` and `y > 𝟘`.
--- We show that every solution is a power (in the sense of the group structure mentioned above)
--- of the fundamental solution up to a (common) sign,
--- see `Pell.IsFundamental.eq-zpow-or-neg-zpow`, and that a (positive) solution has this property
--- if and only if it is fundamental, see `Pell.pos-generator_iff_IsFundamental`.
+-- ## Implementation notes
+--
+-- The proof of Matiyasevic's theorem doesn't follow Matiyasevic's original account of using
+-- Fibonacci numbers but instead Davis' variant of using solutions to Pell's equation.
 --
 -- ## References
 --
--- * [K. Ireland, M. Rosen, *A classical introduction to modern number theory* (Section 17.5)]
---   [IrelandRosen1990]
+-- * [M. Carneiro, _A Lean formalization of Matiyasevič's theorem_][carneiro2018matiyasevic]
+-- * [M. Davis, _Hilbert's tenth problem is unsolvable_][MR317916]
 --
 -- ## Tags
 --
--- Pell's equation
+-- Pell's equation, Matiyasevic's theorem, Hilbert's tenth problem
 
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.Group.Even use IsSquare
-use mathlib.Algebra.Group.Even.IsSquare
-use mathlib.Algebra.Group.InjSurj.CommGroup
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.Order.Archimedean.Defs use exists_Int-gt
-from mathlib.Algebra.Order.Group.Abs use abs-sub-abs-le-abs-sub
-from mathlib.Algebra.Order.Group.Defs use neg-neg_of_pos
-use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-sq, one-lt-sq_iff_one-lt-abs, sq-abs, sq-le-sq
-from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
-from mathlib.Algebra.Ring.Commute use sq-eq-one_iff, sq-sub-sq
-use mathlib.Algebra.Ring.InjSurj.HasDistribNeg
-from mathlib.Algebra.Star.Unitary use
-    Unitary-comm_group_subtype_mem_submonoid_unitary, Unitary-has_distrib_neg,
-    Unitary-inhabited_subtype_mem_submonoid_unitary, unitary
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Base.Notation use Unwrap, Wrap
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
-from mathlib.Basic.Finite.Prod use Finite-has_prod
-from mathlib.Basic.Real.Basic use Real-field, Real-has_nat_cast, ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Zero use npow_rec
-use mathlib.Core.Ext.Prod
-use mathlib.Core.SimpLemmas.Or
-from mathlib.Data.Int.Interval use Int-locally_finite_order
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-use mathlib.Data.Set.Function.MapsTo
-use mathlib.Data.ZMod.Basic.ZMod
-from mathlib.Instances.Parts.Ring use
-    basics, cancel_orders, fields, integers, lattices, naturals, ordered_rings, readings,
-    real_field, sets, zmods
-use mathlib.NumberTheory.Real.Irrational.Irrational
+use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero, eq-zero_of_zero-dvd, zero-dvd_iff
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+from mathlib.Algebra.Order.Sub.Basic use tsub-pos_of_lt, zero-tsub
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use
+    add-tsub_assoc_of_le, add-tsub_cancel_of_le, tsub-add_cancel_of_le, tsub-tsub_cancel_of_le
+from mathlib.Algebra.Ring.Divisibility.Basic use dvd-add, dvd-sub
+from mathlib.Algebra.Star.Unitary use unitary
+use mathlib.Algebra.Star.Unitary.Unitary
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+from mathlib.Instances.Parts.Data use
+    basics, cancel_orders, integers, lattices, linear_ordered_monoids, naturals, ordered_rings,
+    rings, set_like
+use mathlib.NumberTheory as Up
 from mathlib.NumberTheory.Zsqrtd.Basic use
-    Zsqrtd-coded, Zsqrtd-comm_monoid, Zsqrtd-comm_ring, Zsqrtd-computes, Zsqrtd-star_ring, ℤ√◌
+    Zsqrtd-coded, Zsqrtd-comm_ring, Zsqrtd-comm_semigroup, Zsqrtd-computes, Zsqrtd-has_le,
+    Zsqrtd-is_strict_ordered_ring, Zsqrtd-linear_order, Zsqrtd-preorder, Zsqrtd-star_ring,
+    Zsqrtd-zero_le_one_class, ℤ√◌
 use mathlib.NumberTheory.Zsqrtd.Basic.Zsqrtd
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.Monotone.Defs.StrictMono
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CommGroup, CommGroup-to_group, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemigroup-to_comm_magma, DivInvMonoid-to_inv,
-    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, HasDistribNeg,
-    Int-add_comm_group, Int-comm_monoid, Int-comm_ring, Int-has_add, Int-is_cancel_mul_zero,
-    Int-monoid, Int-nat_pow, Int-semigroup, InvOneClass-to_inv, InvOneClass-to_one,
-    InvolutiveNeg-to_neg, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one,
-    Monoid-to_semigroup, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Semigroup-to_mul,
-    Semiring-to_monoid_with_zero, StarRing-to_star_mul, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, Submonoid-set_like, Submonoid-set_like-sort, abs-add-le, abs-lt, abs-pos,
-    abs-sub_comm, abs_nonneg, abs_of_pos, add-pos', add-zero, div-mul_cancel₀,
-    exists_eq-mul_right_of_dvd, inv-inv, inv-mul_cancel, is_dedekind_finite_monoid,
-    le-neg-add_iff_add-le, lt-div_iff₀, lt_of_mul-lt-mul_left, mul-eq-zero, mul-inv-eq-one,
-    mul-le-mul_iff_right₀, mul-le-mul_of_nonneg_left, mul-lt-mul_of_pos_left, mul-neg, mul-one,
-    mul-pos, mul-pow, mul-sub, mul-zero, mul_assoc, mul_comm, mul_nonneg, mul_right_inj',
-    mul_self_le-mul_self, mul_self_lt-mul_self, mul_self_ne-zero, neg-inv, neg-neg, neg-zero,
-    neg_nonneg, one-lt-pow₀, one-lt-sq_iff₀, one-pow, pos_of_mul-pos_left, pow-one, pow-pos,
-    pow-succ, pow-succ', pow-zero, sq, sq-eq-sq₀, sq-eq-zero_iff, sq-pos_of_pos, sub-eq-add-neg,
-    sub-eq-zero, sub-pos, sub-zero, sub_nonneg, sub_nonpos, sub_self, two-ne-zero, zero-le-one,
-    zero-lt-one, zero-mul, zero-sub, zpow-add, zpow-mul, zpow-nat_cast, zpow-neg, zpow-neg-one,
-    zpow-neg_succ, zpow-one, zpow-zero, zpow_rec, ℕ↑, ℤ#, ℤ↑, #◌, ↑ℤ◌, ∣◌∣
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CommMagma-to_mul, CommRing-to_ring,
+    CommSemigroup-to_semigroup, CommSemiring-to_non_unital_comm_semiring, Int-add_comm_group,
+    Int-comm_ring, Int-comm_semigroup, Int-has_add, Int-monoid, InvolutiveNeg-to_neg,
+    InvolutiveStar-to_star, Monoid-to_mul_one_class, MulOne-to_mul,
+    MulPosStrictMono-to_mul_pos_mono, MulZeroClass-to_mul, Nat-add_cancel_comm_monoid,
+    Nat-comm_semigroup, Nat-comm_semiring, Nat-has_max, Nat-semigroup, Nat-semigroup_with_zero,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalCommRing-to_non_unital_ring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalRing-to_non_unital_semiring,
+    PosMulStrictMono-to_pos_mul_mono, Ring-to_add_comm_group, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, StarMul-to_involutive_star,
+    StarRing-to_star_mul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submonoid-set_like,
+    add-mul, add-zero, add_assoc, add_comm, dvd-mul_left, dvd-mul_of_dvd_right, dvd-mul_right,
+    dvd-pow_self, dvd_of_mul_left_dvd, dvd_refl, dvd_rfl, eq-sub_of_add-eq, left_distrib,
+    mul-dvd-mul, mul-dvd-mul_left, mul-le-mul, mul-le-mul_of_nonneg_left,
+    mul-le-mul_of_nonneg_right, mul-lt-mul, mul-neg, mul-one, mul-pos, mul-sub_left_distrib,
+    mul-zero, mul_assoc, mul_comm, neg-mul, neg-neg, nonpos_iff_eq-zero, nonpos_iff_eq-zeroᵖ,
+    one-mul, pow-one, pow-succ, pow-zero, right_distrib, sq, star, star-mul, sub-add-eq-add-sub,
+    sub-add_cancel, sub-eq-add-neg, sub-sub_cancel, sub_self, two-mul, zero-add, zero-le,
+    zero-le-one, zero-mul, ℕ↑, #◌, ↑ℤ◌, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, code_of, dec, enc, in_all, in_and, in_eq, in_ex, in_exists, in_refl,
-    lt_of_lt_of_eq, obtain, obtain₂, or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_or, refl,
-    subst, suc, sym, via, witness₂, zero, Ω, ℕ, ℤ, ↔_mp, ∀ᵖ, ∃, ∃ᵖ, ∃₂, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    El, ap, ap₂, by_em, dec, enc, iff_by, in_all, in_and, in_eq, in_refl, max, obtain, or_elim,
+    or_inl, or_inr, out_eq, out_ex, out_false, refl, subst, suc, sym, via, zero, Ω, ℕ, ℕ#, ℤ, ∃, ∃ᵖ,
+    ∃₄, ∨_imp, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈◌,
+    ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    DecidablePred, Finite-of_fintype, Inhabited, LinearOrder-to_partial_order,
-    SemilatticeInf-to_partial_order, Set, StrictMono, classical, default, eq-or-lt_of_le, le-or-gt,
-    le_antisymm, le_of_lt, le_refl, le_total, le_trans, lt-or-gt_of_ne, lt_irrefl, lt_of_not-ge,
-    lt_trans, ne_of_gt, not-lt, not-or, or_iff_right, set_of, ｛◌，◌，◌，◌｝ˢ
+    Not-decidable, SemilatticeInf-to_partial_order, StrictMono, le-max_left, le-max_right, le-or-gt,
+    le_antisymm, le_of_lt, le_of_not-gt, le_refl, le_rfl, le_total, le_trans, lt-or-eq_of_le,
+    lt_irrefl, lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, lt_trans, lt_trichotomy, ne_of_gt,
+    ne_of_lt, not-le_of_gt, not-lt_of_ge, of_decide-eq-true
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Casts use push_cast
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith, ◌✕◌
-from mathlib.SolverAdapter.Order use over_field, over_int
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_int
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.SolverAdapter.Shut use marked
-use mathlib.Tactic.Contrapose.Contrapose
-from mathlib.Tactic.Lift use Int-can_lift
-use mathlib.Tactic.Lift.CanLift
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-
+mod Dvd where
+  pub from mathlib.Algebra.Divisibility.Basic.Dvd use dvd-mul_left, dvd-mul_right, dvd-trans, intro
+  pub from mathlib.Data.Nat.ModEq.Dvd use dvd-ModEq-zero_nat, dvd-zero-ModEq_nat
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on, of_nat-eq-nat_cast
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_abs-dvd
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use eq_of_mul-eq-mul_left
-  pub from mathlib.Algebra.Arithmetic.IntOrder use
-      add-one-le_iff, nat_abs-ne-zero, nat_cast-pos, sign-eq-neg-one_of_neg, sign-eq-one_of_pos,
-      to_nat_of_nonneg
-  pub from mathlib.Algebra.Group.Int.Units.Int use
-      eq_of_mul-eq-one, mul-eq-one_iff_eq-one-or-neg-one
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-lt, cast_nonneg
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
-  pub from mathlib.Base.Int.Int use nat_abs, sign
-  pub from mathlib.Core.Data.Int.Gcd.Int use pow-dvd-pow_iff
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-Injective
-  pub from mathlib.Tactic.Lift.Int use can_lift
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
-  pub mod IsUnit where
-    pub from mathlib.Algebra.Group.Int.Units.Int.IsUnit use iff
+  pub from mathlib.Algebra.Arithmetic.Int use of_nat-no_confusion
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use
+      nat_cast-add, nat_cast-mul, of_nat-sub, of_nat_inj
+  pub from mathlib.Algebra.Arithmetic.IntOrder.Le use intro_sub as Le-intro_sub
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_cast_nonneg
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use of_nat-dvdᵖ
+  pub from mathlib.Data.Int.Order.Basic.Int use le_of_of_nat-le-of_nat, of_nat-le-of_nat_of_le
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-pred-eq_of_pos
-  pub from mathlib.Base.Nat.Nat use pred
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, one-le-cast_iff_ne-zero
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
-  pub from mathlib.Data.Nat.Find.Nat use find, find-min', find_spec
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-le-add_left, eq-zero-or-pos, eq-zero_of_le-zero, le-add_left, le-add_right,
+      le_of_add-le-add_right, lt-add_of_pos_left, lt-add_of_pos_right, lt_of_sub-eq-succ,
+      lt_of_succ-lt, mul-le-mul_left, mul-le-mul_right, mul-lt-mul_of_pos_left, mul-succ, mul-zero,
+      ne_of_gt, pos_of_ne-zero, pow-le-pow_right, pow-lt-pow_left, succ-le_of_lt, succ-lt-succ,
+      succ-mul, succ-pred-eq_of_pos, zero-mul
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
+      Coprime-dvd_right as Coprime-Coprime-dvd_right,
+      dvd_of_dvd-mul_right as Coprime-dvd_of_dvd-mul_right, mul_right as Coprime-mul_right,
+      pow_left as Coprime-pow_left, symm as Coprime-symm
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+      mod-add-div, mod-eq_of_lt, mod-le, mod-zero, mod_self
+  pub from mathlib.Algebra.Arithmetic.NatDvd use
+      dvd-add_iff_right, dvd-sub, dvd_of_mod-eq-zero, dvd_of_mul-dvd-mul_right, le_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      le_self_pow, lt-pow_self, mul_self_le-mul_self, mul_self_lt-mul_self_iff
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le_of_succ-le-succ, lt-succ_of_le, lt-succ_self, not-lt-zero, sub-lt, succ-pos, zero-le
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Core.Prelude.Nat use Below, brec_on, mod-lt
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-add-one, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
+  pub from mathlib.Data.Nat.ModEq.Nat use ModEq, chinese_remainder, mod_eq-sub, mod_eq_of_dvd
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.Data.Nat.ModEq.Nat use ModEqᵖ
 
-mod NeZero where
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-  pub from mathlib.Core.Data.NeZero.NeZero use iff
+  pub mod Coprime where
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Coprime use of_dvd'
 
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.RatLemmas use eq_iff_mul-eq-mul
-  pub from mathlib.Algebra.Field.Defs.Rat use cast_def
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Defs.Rat use pos
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use
+        add, add_left_cancel', add_right, add_right_cancel, add_right_cancel', dvd, mul, mul_left,
+        mul_right', of_dvd, refl, symm, trans, «unfold», zero_iff_dvd
 
-mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use sq-sqrt
-  pub from mathlib.NumberTheory.DiophantineApproximation.Basic.Real use
-      Infinite-Rat-abs-sub-lt-one-div-den-sq_of_Irrational
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Infinite, not-Infinite
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use insert
+mod Or where
+  pub from mathlib.Core.Prelude.Or use resolve_left, resolve_right
+  pub from mathlib.Core.SimpLemmas.Or use imp
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset, univ
-    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use bi_union
-    pub from mathlib.Order.Interval.Finset.Defs.Set.Finite use ioo
-
-  pub mod Infinite where
-    pub from mathlib.Basic.Finite.Defs.Set.Infinite use «unfold»
-    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use
-        exists_ne-map-eq_of_MapsTo, mono, nonempty
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use Int_of_lt-succ, injective
-  pub from mathlib.Order.Monotone.Defs.StrictMono use monotone, «unfold»
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded
-
--- ### Group structure of the solution set
---
--- We define a structure of a commutative multiplicative group with distributive negation on the set
--- of all solutions to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`.
---
--- The type of such solutions is `Pell.Solution₁ d`. It corresponds to a pair of integers `x` and
--- `y` and a proof that `(x, y)` is indeed a solution.
---
--- The multiplication is given by `(x, y) * (x', y') ≡ (x * x' + d * y * y', x * y' + y * x')`.
--- This is obtained by mapping `(x, y)` to x + y*√d and multiplying the results.
--- In fact, we define `Pell.Solution₁ d` to be `↥ (unitary (ℤ√ d))` and transport
--- the "commutative group with distributive negation" structure from `↥ (unitary (ℤ√ d))`.
---
--- We then set up an API for `Pell.Solution₁ d`.
+mod Root where
+  pub from mathlib.Prelude.Algebra use star
 
 pub mod Pell where
+  unfoldable pub IsPellᵖ : {d : ℤ} → ℤ√ d → Ω
+  IsPellᵖ {d} a = a.re * a.re - d * a.im * a.im ≡ᵖ # 1
+
+  -- The property of being a solution to the Pell equation, expressed
+  -- as a property of elements of `ℤ√ d`.
+  abbrev pub IsPell : {d : ℤ} → ℤ√ d → Type 0
+  IsPell a = El (IsPellᵖ a)
+
   pub mod IsPell where
-    -- An element of `ℤ√ d` has norm one (i.e., `a.re ^ₙ 2 - d * a.im ^ₙ 2 ≡ 𝟙`) if and only if
-    -- it is contained in the submonoid of unitary elements.
-    pub solution_iff_mem-unitary :
-        {d : ℤ} {a : ℤ√ d} → a.re ^ₙ 2 - d * a.im ^ₙ 2 ≡ 𝟙 ↔ a ∈ unitary (ℤ√ d)
-    solution_iff_mem-unitary =
-        simp (← Zsqrtd.norm-eq-one_iff_mem-unitary, Zsqrtd.norm_def, sq {M = ℤ} _,
-            ← mul_assoc {G = ℤ} _)
-          Iff.rfl
+    mod _ {d : ℤ} {a : ℤ√ d} where
+      pub fold : (h : a.re * a.re - d * a.im * a.im ≡ # 1) → IsPell a
+      unfolding IsPellᵖ
+      fold h = in_eq h
 
-  -- `Solution₁ d` is the type of solutions to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`.
-  -- We define this in terms of elements of `ℤ√ d` of norm one.
-  unfoldable pub Solution₁ : (d : ℤ) → Type 0
-  Solution₁ d = ↥ (unitary (ℤ√ d))
+      pub «unfold» : (h : IsPell a) → a.re * a.re - d * a.im * a.im ≡ # 1
+      unfolding IsPellᵖ
+      «unfold» h = out_eq h
 
-  pub mod Solution₁ where
-    instance unfoldable abbrev pub coded : {d : ℤ} → Coded (Solution₁ d)
-    unfolding Solution₁
-    coded = Subtype.coded
+    pub norm : {d : ℤ} {b : ℤ√ d} → IsPell b ↔ b * Root.star b ≡ 𝟙
+    unfolding IsPellᵖ Zsqrtd.of_int Zsqrtd-computes
+    norm {d} {b} =
+        (λ h.
+            Zsqrtd.ext_iff.1
+              let e : b.re * b.re - d * b.im * b.im ≡ # 1 = dec h in
+                (ring_using (in_ring ℤ ⨾ e) (reify terms) found tt, by_ring (reify terms) tt),
+          λ e.
+            let f : b.re * b.re - d * b.im * b.im ≡ # 1 =
+              ring_using (in_ring ℤ ⨾ (ap (λ z. z.re) e)) (reify terms) found tt in
+            enc f)
 
-    unfoldable abbrev pub wrap : {d : ℤ} (x : ↥ (unitary (ℤ√ d))) → Solution₁ d
-    unfolding Solution₁
-    wrap x = x
+    mod _ {d : ℤ} {b : ℤ√ d} where
+      pub iff_mem-unitary : IsPell b ↔ b ∈ unitary (ℤ√ d)
+      iff_mem-unitary = Iff.trans norm (
+          Iff.symm
+            (Iff.trans Unitary.mem_iff (λ h. h.1, λ h. (rw (mul_comm (Root.star b) b) h, h))))
 
-    unfoldable abbrev pub unwrap : {d : ℤ} (x : Solution₁ d) → ↥ (unitary (ℤ√ d))
-    unfolding Solution₁
-    unwrap x = x
+      pub mul : {c : ℤ√ d} (hb : IsPell b) (hc : IsPell c) → IsPell (b * c)
+      mul {c} hb hc = norm.1 (
+          ap (λ z. b * c * z) (star-mul b c)
+          ∙ mul_assoc b c (Root.star c * Root.star b)
+          ∙ ap (b *◌) (
+              sym (mul_assoc c (Root.star c) (Root.star b))
+              ∙ ap (◌* Root.star b) (norm.0 hc)
+              ∙ one-mul (Root.star b))
+          ∙ norm.0 hb)
 
-    mod _ {d : ℤ} where
-      instance abbrev pub wrap-cast : Wrap (Solution₁ d)
-      wrap-cast = record { Inner = ↥ (unitary (ℤ√ d)); fn = wrap }
+      pub star : IsPell b ↔ IsPell (Root.star b)
+      unfolding IsPellᵖ
+      star = iff_by (simp (mul-neg {α = ℤ} _, neg-mul {α = ℤ} _, neg-neg {G = ℤ} _))
 
-      instance abbrev pub unwrap-cast : Unwrap (Solution₁ d)
-      unwrap-cast = record { Inner = ↥ (unitary (ℤ√ d)); fn = unwrap }
+  -- The element `a` such that `d ≡ a ^ₙ 2 - 1`, considered as an integer.
+  unfoldable pub az : ℕ → ℤ
+  az n = ↑ℤ n
 
-    pub comm_group-wrap_unwrap : {d : ℤ} (a : Solution₁ d) → wrap (unwrap a) ≐ a
-    unfolding Solution₁
-    comm_group-wrap_unwrap _ = in_refl
+  mod _ {a : ℕ} (a1 : 1 < a) where
+    unfoldable pub d : ℕ
+    d = a * a - 1
 
-    pub comm_group-unwrap_wrap : {d : ℤ} (b : ↥ (unitary (ℤ√ d))) → unwrap (wrap b) ≐ b
-    unfolding Solution₁
-    comm_group-unwrap_wrap _ = in_refl
+    pub d-pos : 0 < d
+    unfolding d
+    d-pos = tsub-pos_of_lt (mul-lt-mul a1 (le_of_lt a1) (of_decide-eq-true refl) (Nat.zero-le a))
 
-    instance abbrev pub comm_group : {d : ℤ} → CommGroup (Solution₁ d)
-    comm_group = CommGroup.along wrap unwrap comm_group-wrap_unwrap comm_group-unwrap_wrap
+    abbrev pub pell-f : (x : ℕ) (f : Nat.Below {motive = λ _. ℕ × ℕ} x) → ℕ × ℕ
+    pell-f x = elim x as (λ x. Nat.Below {motive = λ _. ℕ × ℕ} x → ℕ × ℕ) [
+      | zero ↦ λ _. (1, 0)
+      | suc _ ↦ λ x. (x.0.0 * a + d * x.0.1, x.0.0 + x.0.1 * a)
+    ]
 
-    instance abbrev pub has_distrib_neg : {d : ℤ} → HasDistribNeg (Solution₁ d)
-    has_distrib_neg = HasDistribNeg.along wrap unwrap comm_group-wrap_unwrap comm_group-unwrap_wrap
+    -- The Pell sequences, i.e. the sequence of integer solutions to `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`,
+    -- where `d ≡ a ^ₙ 2 - 1`, defined together in mutual recursion.
+    unfoldable pub pell : ℕ → ℕ × ℕ
+    pell n = Nat.brec_on n pell-f
 
-    instance abbrev pub inhabited : {d : ℤ} → Inhabited (Solution₁ d)
-    inhabited = record { default = wrap default }
+    -- The Pell `x` sequence.
+    unfoldable pub xn : (n : ℕ) → ℕ
+    xn n = (pell n).0
 
-    -- The `x` component of a solution to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`
-    unfoldable pub x : {d : ℤ} → Solution₁ d → ℤ
-    unfolding Solution₁
-    x a = a.0.re
+    -- The Pell `y` sequence.
+    unfoldable pub yn : (n : ℕ) → ℕ
+    yn n = (pell n).1
 
-    -- The `y` component of a solution to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`
-    unfoldable pub y : {d : ℤ} → Solution₁ d → ℤ
-    unfolding Solution₁
-    y a = a.0.im
+    pub pell-val : (n : ℕ) → pell n ≡ (xn n, yn n)
+    unfolding xn yn
+    pell-val n = refl
 
-    mod _ {d : ℤ} (a : Solution₁ d) where
-      -- The proof that `a` is a solution to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`
-      pub prop : x a ^ₙ 2 - d * y a ^ₙ 2 ≡ 𝟙
-      unfolding x y
-      prop = IsPell.solution_iff_mem-unitary.1 a.1
+    pub xn-zero : xn 0 ≡ 1
+    unfolding pell xn
+    xn-zero = refl
 
-      -- An alternative form of the equation, suitable for substituting for `x ^ₙ 2`.
-      pub prop_x : x a ^ₙ 2 ≡ 𝟙 + d * y a ^ₙ 2
-      prop_x = rw (← prop) (by_ring (reify terms) tt)
+    pub yn-zero : yn 0 ≡ 0
+    unfolding pell yn
+    yn-zero = refl
 
-      -- An alternative form of the equation, suitable for substituting for `d * y ^ₙ 2`.
-      pub prop_y : d * y a ^ₙ 2 ≡ x a ^ₙ 2 - 𝟙
-      prop_y = rw (← prop) (by_ring (reify terms) tt)
+    pub xn-succ : (n : ℕ) → xn (n + 1) ≡ xn n * a + d * yn n
+    unfolding pell xn yn
+    xn-succ n = refl
 
-    mod _ {d : ℤ} {a b : Solution₁ d} where
-      -- Two solutions are equal if their `x` and `y` components are equal.
-      pub ext : (hx : x a ≡ x b) (hy : y a ≡ y b) → a ≡ b
-      unfolding x y
-      ext hx hy = Subtype.ext (Zsqrtd.ext hx hy)
+    pub yn-succ : (n : ℕ) → yn (n + 1) ≡ xn n + yn n * a
+    unfolding pell xn yn
+    yn-succ n = refl
 
-      pub ext_iff : a ≡ b ↔ x a ≡ x b × y a ≡ y b
-      ext_iff = (λ h. rw (← h) (refl, refl), λ (left, right). ext left right)
+    pub xn-one : xn 1 ≡ a
+    unfolding pell xn
+    xn-one = grind only (Up.PellMatiyasevic.Pell.xn-zero, one-mul _)
 
-    mod _ {d : ℤ} (x y : ℤ) (prop : x ^ₙ 2 - d * y ^ₙ 2 ≐ 𝟙) where
-      -- Construct a solution from `x`, `y` and a proof that the equation is satisfied.
-      unfoldable pub mk : Solution₁ d
-      unfolding Solution₁
-      mk = (record { re = x; im = y }, ↔_mp IsPell.solution_iff_mem-unitary (dec prop))
+    pub yn-one : yn 1 ≡ 1
+    unfolding pell yn
+    yn-one = simp (Up.PellMatiyasevic.Pell.yn-zero, zero-mul _)
 
-      pub x-mk : Pell.Solution₁.x mk ≡ x
-      unfolding mk Pell.Solution₁.x
-      x-mk = refl
+    -- The Pell `x` sequence, considered as an integer sequence.
+    unfoldable pub xz : (n : ℕ) → ℤ
+    xz n = ↑ℤ (xn n)
 
-      pub y-mk : Pell.Solution₁.y mk ≡ y
-      unfolding mk Pell.Solution₁.y
-      y-mk = refl
+    -- The Pell `y` sequence, considered as an integer sequence.
+    unfoldable pub yz : (n : ℕ) → ℤ
+    yz n = ↑ℤ (yn n)
 
-      pub coe-mk : (unwrap mk).0 ≡ Zsqrtd.mk x y
-      unfolding Pell.Solution₁.x Pell.Solution₁.y
-      coe-mk = Zsqrtd.ext x-mk y-mk
+    pub asq-pos : 0 < a * a
+    asq-pos = let h = lt_trans (Nat.succ-pos 0) a1 in mul-pos h h
 
-    pub x-one : {d : ℤ} → x {d = d} 𝟙 ≡ 𝟙
-    unfolding x Zsqrtd.of_int
-    x-one = refl
+    pub dz-val : ↑ℤ d ≡ az a * az a - 𝟙
+    unfolding az d ◌<ᵖ◌ ◌≤ᵖ◌
+    dz-val = Int.of_nat-sub (dec asq-pos) ∙ ap (◌- # 1) (Int.nat_cast-mul _ _)
 
-    pub y-one : {d : ℤ} → y {d = d} 𝟙 ≡ 𝟘
-    unfolding y Zsqrtd.of_int
-    y-one = refl
+    pub xz-succ : (n : ℕ) → xz (n + 1) ≡ xz n * az a + ↑ℤ d * yz n
+    unfolding az pell xn xz yn yz
+    xz-succ n = Nat.cast-add _ _ ∙ ap₂ ◌+◌ (Nat.cast-mul _ _) (Nat.cast-mul _ _)
 
-    mod _ {d : ℤ} (a : Solution₁ d) where
-      pub x-mul : (b : Solution₁ d) → x (a * b) ≡ x a * x b + d * (y a * y b)
-      unfolding x y Zsqrtd-computes
-      x-mul b = rw (← mul_assoc d) refl
+    pub yz-succ : (n : ℕ) → yz (n + 1) ≡ xz n + yz n * az a
+    unfolding az pell xn xz yn yz
+    yz-succ n = Nat.cast-add _ _ ∙ ap₂ ◌+◌ refl (Nat.cast-mul _ _)
 
-      pub y-mul : (b : Solution₁ d) → y (a * b) ≡ x a * y b + y a * x b
-      unfolding x y Zsqrtd-computes
-      y-mul b = refl
+    -- The Pell sequence can also be viewed as an element of `ℤ√ d`
+    unfoldable pub pell_zd : (n : ℕ) → ℤ√ ↑ℤ d
+    pell_zd n = record { re = ↑ℤ (xn n); im = ↑ℤ (yn n) }
 
-      pub x-inv : x (a ⁻¹) ≡ x a
-      unfolding x
-      x-inv = refl
+    pub re-pell_zd : (n : ℕ) → (pell_zd n).re ≡ ↑ℤ (xn n)
+    unfolding pell_zd
+    re-pell_zd n = refl
 
-      pub y-inv : y (a ⁻¹) ≡ - y a
-      unfolding y
-      y-inv = refl
+    pub im-pell_zd : (n : ℕ) → (pell_zd n).im ≡ ↑ℤ (yn n)
+    unfolding pell_zd
+    im-pell_zd n = refl
 
-      pub x-neg : x (- a) ≡ - x a
-      unfolding x Zsqrtd-computes
-      x-neg = refl
+  pub mod IsPell where
+    pub nat : {a : ℕ} (a1 : 1 < a) {x y : ℕ}
+        → IsPell {d = ↑ℤ (d a1)} (Zsqrtd.mk (↑ℤ x) (↑ℤ y)) ↔ x * x - d a1 * y * y ≡ 1
+    unfolding IsPellᵖ
+    nat a1 {x} {y} =
+        (λ h.
+            let e : ℕ↑ (x * x) - ℕ↑ (d a1 * y * y) ≡ ℕ↑ 1 =
+              rw (Int.nat_cast-mul x, Int.nat_cast-mul (d a1 * y), Int.nat_cast-mul (d a1))
+                (out_eq h) in
+            (Nat.cast_inj {R = ℤ}).0
+              (rw (Int.of_nat-sub (Int.le_of_of_nat-le-of_nat (Int.Le-intro_sub 1 e))) e),
+          λ h. in_eq (
+            rw (← Int.nat_cast-mul x, ← Int.nat_cast-mul (d a1), ← Int.nat_cast-mul (d a1 * y),
+              ← Int.of_nat-sub (le_of_lt (Nat.lt_of_sub-eq-succ h)), h)))
 
-      pub y-neg : y (- a) ≡ - y a
-      unfolding y Zsqrtd-computes
-      y-neg = refl
+  pub pell_zd-succ :
+      {a : ℕ} (a1 : 1 < a) (n : ℕ) → pell_zd a1 (n + 1) ≡ pell_zd a1 n * Zsqrtd.mk (↑ℤ a) 𝟙
+  unfolding az pell_zd xz yz Zsqrtd-computes
+  pell_zd-succ a1 n =
+      Zsqrtd.ext (xz-succ a1 n ∙ ap₂ ◌+◌ refl (sym (mul-one _)))
+        (yz-succ a1 n ∙ ap₂ ◌+◌ (sym (mul-one _)) refl)
 
-    -- When `d` is negative, then `x` or `y` must be zero in a solution.
-    pub eq-zero_of_d-neg : {d : ℤ} (h₀ : d < 𝟘) (a : Solution₁ d) → x a ≡ 𝟘 ∨₁ y a ≡ 𝟘
-    eq-zero_of_d-neg h₀ a =
-        let h = prop a in
-        Contrapose.contrapose₁
-          (simp not-or λ h.
-            let h1 = sq-pos_of_ne-zero h.0 in
-            let h2 = sq-pos_of_ne-zero h.1 in
-            λ a'.
-              linarith
-                (over_int
-                  ⨾ (Int.add-one-le_iff.1 h1)
-                  ⨾ (Int.add-one-le_iff.1 h2)
-                  ⨾ a'
-                  ⨾ (sq_nonneg (y a)) ✕ (Int.add-one-le_iff.1 h₀))
-                (reify terms) found tt)
-          h
+  pub mod IsPell where
+    pub one : {a : ℕ} (a1 : 1 < a) → IsPell {d = ↑ℤ (d a1)} (Zsqrtd.mk (↑ℤ a) 𝟙)
+    unfolding IsPellᵖ az
+    one a1 = in_eq (rw (mul-one, mul-one, dz-val a1, sub-sub_cancel))
 
-    -- A solution has `x ≢ 𝟘`.
-    pub x-ne-zero : {d : ℤ} (h₀ : 𝟘 ≤ d) (a : Solution₁ d) → x a ≢ 𝟘
-    x-ne-zero {d} h₀ a hx =
-        let h : # 0 ≤ d * y a ^ₙ 2 = mul_nonneg h₀ (sq_nonneg (y a)) in
-        let h' : # 0 ≤ - # 1 = rw (prop_y, hx, sq (ℤ# 0), zero-mul (ℤ# 0), zero-sub (ℤ# 1)) at h in
-        omega (nat_arith, int_arith)
+    pub pell_zd : {a : ℕ} (a1 : 1 < a) (n : ℕ) → IsPell (Pell.pell_zd a1 n)
+    unfolding IsPellᵖ pell Pell.pell_zd xn yn
+    pell_zd a1 zero = in_eq (by_ring (reify terms) tt)
+    pell_zd a1 (suc n) = subst IsPell (sym (pell_zd-succ a1 n)) (mul (pell_zd a1 n) (one a1))
 
-    mod _ {d : ℤ} {a : Solution₁ d} (ha : 𝟙 < x a) where
-      -- A solution with `x > 𝟙` must have `y ≢ 𝟘`.
-      pub y-ne-zero_of_one-lt-x : y a ≢ 𝟘
-      y-ne-zero_of_one-lt-x hy =
-          let prop = Pell.Solution₁.prop a in
-          lt_irrefl 𝟙 (
-            lt_of_lt_of_eq ((one-lt-sq_iff₀ (le_trans zero-le-one (le_of_lt ha))).1 ha)
-              (rw (hy, sq (ℤ# 0), zero-mul (ℤ# 0), mul-zero d, sub-zero _) at prop))
+  mod _ {a : ℕ} (a1 : 1 < a) (n : ℕ) where
+    pub pell-eqz : xz a1 n * xz a1 n - ↑ℤ (d a1) * yz a1 n * yz a1 n ≡ 𝟙
+    unfolding IsPellᵖ pell_zd xz yz
+    pell-eqz = dec (IsPell.pell_zd a1 n)
 
-      -- If a solution has `x > 𝟙`, then `d` is positive.
-      pub d-pos_of_one-lt-x : 𝟘 < d
-      d-pos_of_one-lt-x =
-          pos_of_mul-pos_left
-            (rw (prop_y a) (
-              (sub-pos
-                  ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℤ
-                    ⦃rcaN = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
-                      ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add
-                        ⦃ocamα = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid⦄⦄⦄⦄).1
-                (one-lt-pow₀ ha two-ne-zero)))
-            (sq_nonneg (y a))
+    pub pell-eq : xn a1 n * xn a1 n - d a1 * yn a1 n * yn a1 n ≡ 1
+    unfolding xz yz
+    pell-eq =
+        let h : ℕ↑ (xn a1 n * xn a1 n) - ℕ↑ (d a1 * yn a1 n * yn a1 n) ≡ ℕ↑ 1 =
+          rw
+            (Int.nat_cast-mul (xn a1 n), Int.nat_cast-mul (d a1 * yn a1 n), Int.nat_cast-mul (d a1))
+            pell-eqz in
+        (Nat.cast_inj {R = ℤ}).0
+          (rw (Int.of_nat-sub (Int.le_of_of_nat-le-of_nat (Int.Le-intro_sub 1 h))) h)
 
-      -- If a solution has `x > 𝟙`, then `d` is not a square.
-      pub d_nonsquare_of_one-lt-x : ¬ IsSquare d
-      d_nonsquare_of_one-lt-x s = obtain (IsSquare.unfold s) λ b h.
-          let e : (x a + b * y a) * (x a - b * y a) ≡ # 1 =
-            rw (← sq-sub-sq (x a), mul-pow b, sq b, ← h) (prop a) in
-          or_elim (Int.mul-eq-one_iff_eq-one-or-neg-one.0 e) (λ p. grind (int_arith, ha, p.0, p.1))
-            λ p. grind (int_arith, ha, p.0, p.1)
+  instance pub dnsq : {a : ℕ} (a1 : 1 < a) → Zsqrtd.Nonsquare (d a1)
+  unfolding Nat.pred Nat.sub d
+  dnsq {a} a1 = Zsqrtd.Nonsquare.mk λ n h.
+      let e1 : n * n + 1 ≡ a * a = rw (← h) (Nat.succ-pred-eq_of_pos (asq-pos a1)) in
+      let na : n < a = Nat.mul_self_lt-mul_self_iff.0 (rw (← e1) (Nat.lt-succ_self (n * n))) in
+      let h4 : n + 1 ≤ a = omega nat_arith in
+      let h3 : (n + 1) * (n + 1) ≤ n * n + 1 = rw e1 (Nat.mul_self_le-mul_self h4) in
+      let e2 : (n + 1) * (n + 1) ≡ n + n + (n * n + 1) = grind nat_arith in
+      let e3 : 0 + (n * n + 1) ≡ n * n + 1 = grind nat_arith in
+      let h3' : n + n + (n * n + 1) ≤ 0 + (n * n + 1) = rw (← e2, e3) h3 in
+      let h5 : n + n ≤ 0 = Nat.le_of_add-le-add_right {b = n * n + 1} h3' in
+      Nat.ne_of_gt (d-pos a1) (rw (Nat.eq-zero_of_le-zero (le_trans (Nat.le-add_left n n) h5)) at h)
 
-    -- A solution with `x ≡ 𝟙` is trivial.
-    pub eq-one_of_x-eq-one : {d : ℤ} (h₀ : d ≢ 𝟘) {a : Solution₁ d} (ha : x a ≡ 𝟙) → a ≡ 𝟙
-    unfolding x y Zsqrtd.of_int
-    eq-one_of_x-eq-one h₀ {a} ha = ext ha (
-        sq-eq-zero_iff.0 (
-          (or_iff_right h₀).0
-            (mul-eq-zero.0 (rw (ha, one-pow {M = ℤ} 2, sub_self {G = ℤ} 𝟙) at (prop_y a)))))
+  pub xn-ge-a-pow : {a : ℕ} (a1 : 1 < a) (n : ℕ) → a ^ n ≤ xn a1 n
+  unfolding Nat.pow pell xn
+  xn-ge-a-pow a1 zero = le_refl 1
+  xn-ge-a-pow {a} a1 (suc n) =
+      le_trans (Nat.mul-le-mul_right a (xn-ge-a-pow a1 n)) (Nat.le-add_right _ _)
 
-    mod _ {d : ℤ} {a : Solution₁ d} where
-      -- A solution is `𝟙` or `- 𝟙` if and only if `y ≡ 𝟘`.
-      pub eq-one-or-neg-one_iff_y-eq-zero : a ≡ 𝟙 ∨₁ a ≡ - 𝟙 ↔ y a ≡ 𝟘
-      unfolding Int.computes Solution₁ x y Zsqrtd.of_int Zsqrtd-computes
-      eq-one-or-neg-one_iff_y-eq-zero = (λ H. or_elim H (λ e. rw e refl) λ e. rw e refl,
-          λ H.
-            Or.imp (λ e. ext e H) (λ e. ext e H)
-              (sq-eq-one_iff.0 (rw (H, mul-zero d, sub-zero (x a ^ₙ 2)) at (prop a))))
+  pub pell_zd-add :
+      {a : ℕ} (a1 : 1 < a) (m n : ℕ) → pell_zd a1 (m + n) ≡ pell_zd a1 m * pell_zd a1 n
+  unfolding pell pell_zd xn yn Zsqrtd.of_int
+  pell_zd-add a1 m zero = sym (mul-one _)
+  pell_zd-add {a} a1 m (suc n) =
+      pell_zd-succ a1 (m + n)
+      ∙ ap (λ z. z * record { re = ℕ↑ a; im = # 1 }) (pell_zd-add a1 m n)
+      ∙ mul_assoc (pell_zd a1 m) (pell_zd a1 n) _
+      ∙ ap (λ z. pell_zd a1 m * z) (sym (pell_zd-succ a1 n))
 
-      -- The set of solutions with `x > 𝟘` is closed under multiplication.
-      pub x-mul-pos : {b : Solution₁ d} (ha : 𝟘 < x a) (hb : 𝟘 < x b) → 𝟘 < x (a * b)
-      x-mul-pos {b} ha hb = rw (x-mul a b) (
-          or_elim (le-or-gt (# 0) d)
-            (λ hd.
-              or_elim (le-or-gt (x a * x b + d * (y a * y b)) (# 0))
-                (λ hle.
-                  linarith
-                    (over_int
-                      ⨾ hle ✕ mul-pos ha hb
-                      ⨾ hle ✕ hle
-                      ⨾ hd ✕ sq_nonneg (y a)
-                      ⨾ hd ✕ sq_nonneg (y b)
-                      ⨾ (ap (λ t. t * x b ^ₙ 2) (prop_x a))
-                      ⨾ (ap (λ t. (# 1 + d * y a ^ₙ 2) * t) (prop_x b)))
-                    (reify terms) found tt)
-                λ g. g)
-            λ hd.
-              or_elim (eq-zero_of_d-neg hd a) (λ e. absurd (ne_of_gt ha e))
-                λ e.
-                  linarith (over_int ⨾ (mul-pos ha hb) ⨾ (ap (λ t. d * (t * y b)) e)) (reify terms)
-                    found tt)
+  mod _ {a : ℕ} (a1 : 1 < a) where
+    pub n-lt-xn : (n : ℕ) → n < xn a1 n
+    n-lt-xn n = lt_of_lt_of_le (Nat.lt-pow_self a1) (xn-ge-a-pow a1 n)
 
-      -- The set of solutions with `x` and `y` positive is closed under multiplication.
-      pub y-mul-pos :
-          {b : Solution₁ d} (hax : 𝟘 < x a) (hay : 𝟘 < y a) (hbx : 𝟘 < x b) (hby : 𝟘 < y b)
-          → 𝟘 < y (a * b)
-      unfolding x y Zsqrtd-computes
-      y-mul-pos hax hay hbx hby = add-pos' (mul-pos hax hby) (mul-pos hay hbx)
+    pub x-pos : (n : ℕ) → 0 < xn a1 n
+    x-pos n = lt_of_le_of_lt (Nat.zero-le n) (n-lt-xn n)
 
-    -- If `(x, y)` is a solution with `x` positive, then all its powers with natural exponents
-    -- have positive `x`.
-    pub x-pow-pos : {d : ℤ} {a : Solution₁ d} (hax : 𝟘 < x a) (n : ℕ) → 𝟘 < x (a ^ n)
-    unfolding x Zsqrtd.of_int
-    x-pow-pos {a} hax zero = rw (pow-zero a) zero-lt-one
-    x-pow-pos {a} hax (suc n) =
-        rw (pow-succ a n) (x-mul-pos {a = a ^ n} {b = a} (x-pow-pos {a = a} hax n) hax)
-
-    -- If `(x, y)` is a solution with `x` and `y` positive, then all its powers with positive
-    -- natural exponents have positive `y`.
-    pub y-pow-succ-pos :
-        {d : ℤ} {a : Solution₁ d} (hax : 𝟘 < x a) (hay : 𝟘 < y a) (n : ℕ) → 𝟘 < y (a ^ suc n)
-    y-pow-succ-pos {a} hax hay zero = rw (pow-one a) hay
-    y-pow-succ-pos {a} hax hay (suc n) =
-        rw (pow-succ' a (n + 1))
-          (y-mul-pos hax hay (x-pow-pos hax (n + 1)) (y-pow-succ-pos hax hay n))
-
-    mod _ {d : ℤ} {a : Solution₁ d} (hax : 𝟘 < x a) where
-      -- If `(x, y)` is a solution with `x` and `y` positive, then all its powers with positive
-      -- exponents have positive `y`.
-      pub y-zpow-pos : (hay : 𝟘 < y a) {n : ℤ} (hn : 𝟘 < n) → 𝟘 < y (a ^ n)
-      y-zpow-pos hay {n} hn =
-          obtain {P = λ n'. ℕ↑ n' ≡ n} (CanLift.prf ⦃i = Int.can_lift⦄ n (le_of_lt hn)) λ (n : ℕ) h.
-            rw (← h)
-              let hn' = rw (← h) at hn in
-                simp (zpow-nat_cast {G = Solution₁ d} _) (
-                  rw (← Nat.succ-pred-eq_of_pos (simp (Nat.cast-lt {α = ℤ} {m = _}) at hn'))
-                    (y-pow-succ-pos hax hay (Nat.pred n)))
-
-      -- If `(x, y)` is a solution with `x` positive, then all its powers have positive `x`.
-      pub x-zpow-pos : (n : ℤ) → 𝟘 < x (a ^ n)
-      unfolding x
-      x-zpow-pos n =
-          Int.cases_on {motive = λ n. # 0 < x (a ^ n)} n
-            (λ m. rw (Int.of_nat-eq-nat_cast m, zpow-nat_cast a m) (x-pow-pos {a = a} hax m))
-            λ m. rw (zpow-neg_succ a m) (x-pow-pos {a = a} hax (m + 1))
-
-      -- If `(x, y)` is a solution with `x` and `y` positive, then the `y` component of any power
-      -- has the same sign as the exponent.
-      pub sign-y-zpow-eq-sign_of_x-pos_of_y-pos :
-          (hay : 𝟘 < y a) (n : ℤ) → Int.sign (y (a ^ n)) ≡ Int.sign n
-      unfolding y Zsqrtd.of_int npow_rec zpow_rec
-      sign-y-zpow-eq-sign_of_x-pos_of_y-pos hay n =
-          Int.cases_on {motive = λ x. Int.sign (y (a ^ x)) ≡ Int.sign x} n
-            (elim [
-              | zero ↦ unfold Int.computes in refl
-              | suc n ↦
-                  rw (zpow-nat_cast _)
-                    unfold Int.computes in Int.sign-eq-one_of_pos (y-pow-succ-pos hax hay n)
-            ])
-            λ n.
-              rw (zpow-neg_succ a n)
-                unfold Int.computes in
-                  Int.sign-eq-neg-one_of_neg (neg-neg_of_pos (y-pow-succ-pos hax hay n))
-
-    -- If `a` is any solution, then one of `a`, `a ⁻¹`, `- a`, `- a ⁻¹` has
-    -- positive `x` and nonnegative `y`.
-    pub exists_pos_variant : {d : ℤ} (h₀ : 𝟘 < d) (a : Solution₁ d)
-        → ∃ λ (b : Solution₁ d). 𝟘 < x b × (𝟘 ≤ y b × a ∈ ｛ b ， b ⁻¹ ， - b ， - b ⁻¹ ｝ˢ)
-    exists_pos_variant h₀ a =
-        or_elim (lt-or-gt_of_ne (x-ne-zero (le_of_lt h₀) a))
-          (λ hx.
-            or_elim (le_total (# 0) (y a))
-              (λ hy. ∣ (- a ⁻¹, (rw (x-neg, x-inv) (omega (nat_arith, int_arith)),
-                (rw (y-neg, y-inv, neg-neg) hy,
-                Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (
-                  or_inr (Set.mem-singleton_iff.1 e))))))))) ∣₁)
-              λ hy. ∣ (- a, (rw x-neg (omega (nat_arith, int_arith)), (rw y-neg (neg_nonneg.1 hy),
-                Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (
-                  or_inl (sym (neg-neg a)))))))))) ∣₁)
-          λ hx.
-            or_elim (le_total (# 0) (y a))
-              (λ hy. ∣ (a, (hx, (hy, Set.mem-insert_iff.1 (or_inl refl)))) ∣₁)
-              λ hy. ∣ (a ⁻¹, (rw x-inv hx, (rw y-inv (neg_nonneg.1 hy),
-                Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl (sym
-                    (inv-inv a)))))))) ∣₁
+    pub eq-pell_lem : (n : ℕ) (b : ℤ√ ↑ℤ (d a1))
+        → 𝟙 ≤ b
+        → IsPell b
+        → b ≤ pell_zd a1 n
+        → ∃ λ (n : ℕ). b ≡ pell_zd a1 n
+    unfolding pell pell_zd xn yn Zsqrtd.Nonneggᵖ Zsqrtd.Nonnegᵖ Zsqrtd.of_int
+    eq-pell_lem n b h₁ h₂ h₃ = go n b h₁ h₂ h₃
       where
-        e : a ≡ - (- a ⁻¹) ⁻¹
-        e = sym (ap (λ z. - z) (sym (neg-inv {a = a ⁻¹})) ∙ neg-neg (a ⁻¹ ⁻¹) ∙ inv-inv a)
+        a1p : 𝟘 {α = ℤ√ ↑ℤ d a1} ≤ Zsqrtd.mk (↑ℤ a) (# 1)
+        a1p = Zsqrtd.le_of_le-le (Int.of_nat-le-of_nat_of_le zero-le) zero-le-one
 
-  from Solution₁ use
-      coded as Solution₁-coded, comm_group as Solution₁-comm_group,
-      has_distrib_neg as Solution₁-has_distrib_neg, inhabited as Solution₁-inhabited
+        am1p : 𝟘 {α = ℤ√ ↑ℤ d a1} ≤ star (Zsqrtd.mk (↑ℤ a) (# 1))
+        am1p = Zsqrtd.nonneg_iff_zero-le.0 (
+            Zsqrtd.Nonnegg.pos-neg.1
+              unfold d Zsqrtd.SqLeᵖ in first_of (omega nat_arith, grind nat_arith))
 
-  -- ### Existence of nontrivial solutions
+        go : (n : ℕ) (b : ℤ√ ↑ℤ d a1)
+            → 𝟙 ≤ b
+            → IsPell b
+            → b ≤ pell_zd a1 n
+            → ∃ λ (n : ℕ). b ≡ pell_zd a1 n
+        go zero b h1 hp hl = ∣ (0, le_antisymm hl h1) ∣₁
+        go (suc n) b h1 hp h =
+            let A : ℤ√ ↑ℤ d a1 = record { re = ↑ℤ a; im = # 1 } in
+            let P = pell_zd a1 n in
+            let m1 = IsPell.norm.0 (IsPell.one a1) in
+            let e1 = mul_assoc b (star A) A ∙ ap (b *◌) (mul_comm (star A) A ∙ m1) ∙ mul-one b in
+            by_em (A ≤ b)
+              (λ ha.
+                obtain
+                  (go n (b * star A)
+                    (subst (λ z. z ≤ b * star A) m1 (mul-le-mul_of_nonneg_right ha am1p))
+                    (IsPell.mul hp (IsPell.star.0 (IsPell.one a1)))
+                    (subst (λ z. b * star A ≤ z) (mul_assoc P A (star A) ∙ ap (P *◌) m1 ∙ mul-one P)
+                      (subst (λ z. b * star A ≤ z * star A) (pell_zd-succ a1 n)
+                        (mul-le-mul_of_nonneg_right h am1p))))
+                  λ m e. ∣ (m + 1, sym e1 ∙ ap (◌* A) e ∙ sym (pell_zd-succ a1 m)) ∣₁)
+              λ ha. ∣ (0,
+                sym (
+                  Or.resolve_left (lt-or-eq_of_le h1) λ h1l.
+                    let bm = IsPell.norm.0 hp in
+                    let b0 = le_trans zero-le-one h1 in
+                    by_em (b.im ≤ # 0)
+                      (λ hy. lt_irrefl 𝟙 (
+                        lt_of_lt_of_le h1l (
+                          subst (λ z. b ≤ z) bm
+                            (subst (λ z. z ≤ b * star b) (mul-one b)
+                              (mul-le-mul_of_nonneg_left
+                                (le_trans h1 (
+                                  Zsqrtd.le_of_le-le (le_refl b.re) (omega (nat_arith, int_arith))))
+                                b0)))))
+                      λ hy.
+                        by_em (b.re ≤ ↑ℤ a)
+                          (λ hx. ha (
+                            subst (λ z. A ≤ z) e1
+                              (subst (λ z. z ≤ b * star A * A) (ap (◌* A) bm ∙ one-mul A)
+                                (mul-le-mul_of_nonneg_right
+                                  (mul-le-mul_of_nonneg_left
+                                    (Zsqrtd.le_of_le-le hx (omega (nat_arith, int_arith))) b0)
+                                  a1p))))
+                          λ hx. ha (
+                            Zsqrtd.le_of_le-le (omega (nat_arith, int_arith))
+                              (omega (nat_arith, int_arith))))) ∣₁
 
-  -- If `d` is a positive integer that is not a square, then there is a nontrivial solution
-  -- to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`.
-  pub exists_of_not-IsSquare :
-      {d : ℤ} (h₀ : 𝟘 < d) (hd : ¬ IsSquare d) → ∃₂ λ (x y : ℤ). x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙 × y ≢ 𝟘
-  exists_of_not-IsSquare {d} h₀ hd = obtain (exists_Int-gt (# 2 * ∣ √ (ℤ↑ d) ∣ + 𝟙)) λ M hM₁.
-      obtain (hm M (hM M hM₁)) λ m hi. finish m hi λ z.
-        obtain (Set.Nonempty.unfold (Set.Infinite.nonempty hi)) λ q hq.
-          sqr (Rat.num q) (↑ℤ (Rat.den q)) m (Int.nat_cast-pos.1 (Rat.pos q))
-            (dec (Set.mem-of_pred.0 hq)) z
+    pub eq-pell_zd : (b : ℤ√ ↑ℤ (d a1)) (b1 : 𝟙 ≤ b) (hp : IsPell b) → ∃ λ (n : ℕ). b ≡ pell_zd a1 n
+    unfolding pell_zd
+    eq-pell_zd b b1 hp = obtain (Zsqrtd.le-arch b) λ (n : ℕ) h. eq-pell_lem n b b1 hp (
+        le_trans h (
+          rw Zsqrtd.nat_cast-val (
+            Zsqrtd.le_of_le-le (Int.of_nat-le-of_nat_of_le (le_of_lt (n-lt-xn n)))
+              (Int.nat_cast_nonneg (yn a1 n)))))
+
+    -- Every solution to **Pell's equation** is recursively obtained from the initial solution
+    -- (1,0) using the recursion `pell`.
+    pub eq-pell : {x y : ℕ} (hp : x * x - d a1 * y * y ≡ 1) → ∃ λ (n : ℕ). x ≡ xn a1 n × y ≡ yn a1 n
+    unfolding pell_zd Zsqrtd.of_int ◌<ᵖ◌ ◌≤ᵖ◌
+    eq-pell {x} {y} hp = obtain (eq-pell_zd _ (l x hp) ((IsPell.nat a1).1 hp)) λ m e. ∣ (m,
+        dec (
+          Int.of_nat-no_confusion {P = El (ℕ↑ y ≡ᵖ ℕ↑ (yn a1 m) →ᵖ x ≡ᵖ xn a1 m ∧ᵖ y ≡ᵖ yn a1 m)}
+            (in_eq (ap (λ z. z.re) e))
+            (λ p.
+              rw (out_eq p)
+                (in_all λ q. Int.of_nat-no_confusion q λ r. rw (out_eq r) (in_and in_refl in_refl)))
+          ⬝ in_eq (ap (λ z. z.im) e))) ∣₁
+      where
+        l : (x : ℕ)
+            → x * x - d a1 * y * y ≡ 1
+            → 𝟙 {α = ℤ√ (ℕ↑ (d a1))} ≤ record { re = ℕ↑ x; im = ℕ↑ y }
+        l zero h = cc only (rw (zero-tsub _) at h)
+        l (suc x) _ =
+            Zsqrtd.le_of_le-le (Int.of_nat-le-of_nat_of_le (dec (Nat.succ-pos x)))
+              (Int.nat_cast_nonneg y)
+
+    pub xn-add : (m n : ℕ) → xn a1 (m + n) ≡ xn a1 m * xn a1 n + d a1 * yn a1 m * yn a1 n
+    unfolding pell_zd Zsqrtd-computes
+    xn-add m n = Int.of_nat_inj.0 (
+        ap (λ z. z.re) (pell_zd-add a1 m n)
+        ∙ rw
+            (Nat.cast-add {R = ℤ}, Nat.cast-mul {α = ℤ}, Nat.cast-mul {α = ℤ}, Nat.cast-mul {α = ℤ})
+            refl)
+
+    pub yn-add : (m n : ℕ) → yn a1 (m + n) ≡ xn a1 m * yn a1 n + yn a1 m * xn a1 n
+    unfolding pell_zd Zsqrtd-computes
+    yn-add m n = Int.of_nat_inj.0 (
+        ap (λ z. z.im) (pell_zd-add a1 m n)
+        ∙ rw (Nat.cast-add {R = ℤ}, Nat.cast-mul {α = ℤ}, Nat.cast-mul {α = ℤ}) refl)
+
+    pub pell_zd-sub :
+        {m n : ℕ} (h : n ≤ m) → pell_zd a1 (m - n) ≡ pell_zd a1 m * star (pell_zd a1 n)
+    pell_zd-sub {m} {n} h =
+        let t = rw (add-tsub_cancel_of_le h) at (pell_zd-add a1 n (m - n)) in
+        sym (
+          ap (λ z. z * star (pell_zd a1 n)) t
+          ∙ ap (λ z. z * star (pell_zd a1 n)) (mul_comm (pell_zd a1 n) (pell_zd a1 (m - n)))
+          ∙ mul_assoc (pell_zd a1 (m - n)) (pell_zd a1 n) (star (pell_zd a1 n))
+          ∙ ap (λ z. pell_zd a1 (m - n) * z) (IsPell.norm.0 (IsPell.pell_zd a1 n))
+          ∙ mul-one _)
+
+    pub xz-sub :
+        {m n : ℕ} (h : n ≤ m) → xz a1 (m - n) ≡ xz a1 m * xz a1 n - ↑ℤ (d a1) * yz a1 m * yz a1 n
+    unfolding pell_zd xz yz Zsqrtd-computes
+    xz-sub h = rw (sub-eq-add-neg, ← mul-neg _) (ap (λ z. z.re) (pell_zd-sub h))
+
+    pub yz-sub : {m n : ℕ} (h : n ≤ m) → yz a1 (m - n) ≡ xz a1 n * yz a1 m - xz a1 m * yz a1 n
+    unfolding pell_zd xz yz Zsqrtd-computes
+    yz-sub {n} h =
+        rw (sub-eq-add-neg {G = ℤ}, ← mul-neg {α = ℤ} _, mul_comm (xz a1 n), add_comm {G = ℤ} _)
+          (ap (λ z. z.im) (pell_zd-sub h))
+
+    pub xy-Coprime : (n : ℕ) → Nat.Coprime (xn a1 n) (yn a1 n)
+    xy-Coprime n = Nat.Coprime.of_dvd' λ _ _ kx ky.
+        let p = pell-eq a1 n in
+        rw (← p)
+          (Nat.dvd-sub (Dvd.dvd-mul_left kx (xn a1 n)) (Dvd.dvd-mul_left ky (d a1 * yn a1 n)))
+
+    pub StrictMono-y : StrictMono (yn a1)
+    StrictMono-y = StrictMono.fold go
+      where
+        go : (m b : ℕ) → m < b → yn a1 m < yn a1 b
+        go m zero h = absurd (Nat.not-lt-zero m h)
+        go m (suc n) h =
+            let e : m ≤ n = omega nat_arith in
+            rw (yn-succ a1 n) (
+              lt_of_le_of_lt
+                (rw mul-one at (
+                  mul-le-mul
+                    (or_elim (lt-or-eq_of_le e) (λ hl. le_of_lt (go m n hl)) λ q. rw q (le_refl _))
+                    (le_of_lt a1) (Nat.zero-le _) (Nat.zero-le _)))
+                (Nat.lt-add_of_pos_left (x-pos n)))
+
+    pub StrictMono-x : StrictMono (xn a1)
+    StrictMono-x = StrictMono.fold go
+      where
+        go : (m b : ℕ) → m < b → xn a1 m < xn a1 b
+        go m zero h = absurd (Nat.not-lt-zero m h)
+        go m (suc n) h =
+            let e : m ≤ n = omega nat_arith in
+            rw (xn-succ a1 n) (
+              lt_of_lt_of_le
+                (lt_of_le_of_lt
+                  (or_elim (lt-or-eq_of_le e) (λ hl. le_of_lt (go m n hl)) λ q. rw q (le_refl _))
+                  (rw mul-one at (Nat.mul-lt-mul_of_pos_left a1 (x-pos n))))
+                (Nat.le-add_right _ _))
+
+  pub yn-ge-n : {a : ℕ} (a1 : 1 < a) (n : ℕ) → n ≤ yn a1 n
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  yn-ge-n a1 zero = Nat.zero-le _
+  yn-ge-n a1 (suc n) =
+      lt_of_le_of_lt {α = ℕ} (yn-ge-n a1 n)
+        (StrictMono.unfold (StrictMono-y a1) _ _ (Nat.lt-succ_self n))
+
+  pub y-mul-dvd : {a : ℕ} (a1 : 1 < a) (n k : ℕ) → yn a1 n ∣ yn a1 (n * k)
+  unfolding pell yn
+  y-mul-dvd a1 n zero = rw (Nat.mul-zero n) (dvd-zero _)
+  y-mul-dvd a1 n (suc k) =
+      rw (Nat.mul-succ, yn-add)
+        (dvd-add (dvd-mul_left _ _) (Dvd.dvd-mul_right (y-mul-dvd a1 n k) _))
+
+  pub y-dvd_iff : {a : ℕ} (a1 : 1 < a) (m n : ℕ) → yn a1 m ∣ yn a1 n ↔ m ∣ n
+  unfolding pell yn ◌∣ᵖ◌
+  y-dvd_iff a1 m n =
+      (λ h. Nat.dvd_of_mod-eq-zero (
+          Or.resolve_right (Nat.eq-zero-or-pos (n % m)) λ hp.
+            let co = Nat.Coprime-symm (
+              Nat.Coprime-Coprime-dvd_right (y-mul-dvd a1 m (n / m))
+                (xy-Coprime a1 (m * (n / m)))) in
+            let m0 : 0 < m = Or.resolve_left (Nat.eq-zero-or-pos m) λ e.
+              ne_of_lt (StrictMono.unfold (StrictMono-y a1) 0 n (rw (e, Nat.mod-zero) at hp))
+                (sym (eq-zero_of_zero-dvd (rw e at h))) in
+            not-le_of_gt (StrictMono.unfold (StrictMono-y a1) (n % m) m (Nat.mod-lt n m0)) (
+              Nat.le_of_dvd (StrictMono.unfold (StrictMono-y a1) 0 (n % m) hp) (
+                Nat.Coprime-dvd_of_dvd-mul_right co (
+                  (Nat.dvd-add_iff_right
+                      (Dvd.dvd-mul_left (y-mul-dvd a1 m (n / m)) (xn a1 (n % m)))).1
+                    (rw (← Nat.mod-add-div n m, yn-add) at h))))),
+        λ x. obtain (out_ex x) λ k e. rw (out_eq e) (y-mul-dvd a1 m k))
+
+  pub xy-ModEq-yn : {a : ℕ} (a1 : 1 < a) (n k : ℕ)
+      → xn a1 (n * k) ≡mod⟨ yn a1 n ^ₙ 2 ⟩ xn a1 n ^ k
+        × yn a1 (n * k) ≡mod⟨ yn a1 n ^ₙ 3 ⟩ k * xn a1 n ^ (k - 1) * yn a1 n
+  unfolding Nat.pow Nat.sub pell xn yn
+  xy-ModEq-yn a1 n zero = rw (mul-zero n) (Nat.ModEq.refl _, simp Nat.zero-mul (Nat.ModEq.refl 0))
+  xy-ModEq-yn a1 n (suc k) =
+      let (hx, hy) = xy-ModEq-yn a1 n k in
+      let hY : yn a1 n ∣ yn a1 (n * k) = Nat.ModEq.zero_iff_dvd.0 (
+        Nat.ModEq.trans (Nat.ModEq.of_dvd (dvd-pow_self (yn a1 n) {n = 3} (omega nat_arith)) hy)
+          (Nat.ModEq.zero_iff_dvd.1 (dvd-mul_left (yn a1 n) _))) in
+      let Z : d a1 * yn a1 (n * k) * yn a1 n ≡mod⟨ yn a1 n ^ₙ 2 ⟩ 0 =
+        Nat.ModEq.zero_iff_dvd.1
+          (rw (← sq) at (mul-dvd-mul (dvd-mul_of_dvd_right hY (d a1)) (dvd_refl (yn a1 n)))) in
+      rw (Nat.mul-succ n k)
+        (rw (← xn-add) at (Nat.ModEq.add (Nat.ModEq.mul hx (Nat.ModEq.refl (xn a1 n))) Z),
+          rw (← right_distrib, add_comm (xn a1 n ^ k) (k * xn a1 n ^ k), ← Nat.succ-mul, ← yn-add)
+            at
+            (Nat.ModEq.add (rw (← pow-succ) at (Nat.ModEq.mul_right' (yn a1 n) hx))
+              (rw (E k (xn a1 n) (yn a1 n)) at (Nat.ModEq.mul hy (Nat.ModEq.refl (xn a1 n))))))
     where
-      hs : √ (ℤ↑ d) ^ₙ 2 ≡ ℤ↑ d
-      hs = Real.sq-sqrt (Int.cast_nonneg (le_of_lt h₀))
+      E : (j x y : ℕ) → j * x ^ (j - 1) * y * x ≡ j * x ^ j * y
+      E zero x y = simp Nat.zero-mul refl
+      E (suc j) x y =
+          rw (mul_assoc (suc j * x ^ (suc j - 1)) y x, mul_comm y x,
+              ← mul_assoc (suc j * x ^ (suc j - 1)) x y, mul_assoc (suc j) (x ^ (suc j - 1)) x)
+            refl
 
-      hB : (q : ℚ) → 𝟘 {α = ℝ} < ℕ↑ (Rat.den q)
-      hB q = Nat.cast-pos.1 (Rat.pos q)
+  pub ysq-dvd-yy : {a : ℕ} (a1 : 1 < a) (n : ℕ) → yn a1 n * yn a1 n ∣ yn a1 (n * yn a1 n)
+  unfolding Nat.pow
+  ysq-dvd-yy a1 n =
+      let y = yn a1 n in
+      Nat.ModEq.zero_iff_dvd.0 (
+        Nat.ModEq.trans {c = 0}
+          (Nat.ModEq.of_dvd {n = y ^ₙ 3} (simp (one-mul {M = ℕ} _) (dvd-mul_right (y * y) y))
+            (xy-ModEq-yn a1 n y).1)
+          (Nat.ModEq.zero_iff_dvd.1
+            (simp (mul_assoc {G = ℕ} _) (mul-dvd-mul_left y (dvd-mul_left y _)))))
 
-      alg2 : (N D r B ξ : ℝ)
-          → N ≡ r * B
-          → D ≡ ξ ^ₙ 2
-          → N ^ₙ 2 - D * B ^ₙ 2 ≡ B ^ₙ 2 * ((r - ξ) * (r + ξ))
-      alg2 N D r B ξ e1 e2 = rw (e1, e2) (by_ring (reify terms) tt)
+  pub dvd_of_ysq-dvd :
+      {a : ℕ} (a1 : 1 < a) {n t : ℕ} (h : yn a1 n * yn a1 n ∣ yn a1 t) → yn a1 n ∣ t
+  unfolding Nat.pow pell yn ∃ᵖ ◌∣ᵖ◌ ◌≡ᵖ◌
+  dvd_of_ysq-dvd {a} a1 {n} {t} h =
+      let nt = (y-dvd_iff a1 n t).0 (dvd_of_mul_left_dvd h) in
+      or_elim (Nat.eq-zero-or-pos n)
+        (λ n0.
+          simp (n0, yn-zero a1, simp (n0, zero-dvd_iff {α = ℕ} {a = _}) at nt) (dvd_refl (ℕ# 0)))
+        λ h'. obtain (out_ex nt) λ k ke. rw (out_eq ke) (
+          dvd-mul_of_dvd_right
+            (Nat.Coprime-dvd_of_dvd-mul_right
+              (Nat.Coprime-symm (Nat.Coprime-pow_left (k - 1) (xy-Coprime a1 n)))
+              (Nat.dvd_of_mul-dvd-mul_right (StrictMono.unfold (StrictMono-y a1) 0 n h') (
+                Nat.ModEq.zero_iff_dvd.0 (
+                  Nat.ModEq.trans
+                    (Nat.ModEq.symm (
+                      Nat.ModEq.of_dvd (simp (one-mul _) (dvd-mul_right _ (yn a1 n)))
+                        (rw (← out_eq ke) at (xy-ModEq-yn a1 n k).1)))
+                    (Dvd.dvd-ModEq-zero_nat h)))))
+            n)
 
-      hE : (q : ℚ)
-          → ℤ↑ (Rat.num q ^ₙ 2 - d * (↑ℤ (Rat.den q)) ^ₙ 2)
-            ≡ ℕ↑ (Rat.den q) ^ₙ 2 * ((ℚ↑ q - √ (ℤ↑ d)) * (ℚ↑ q + √ (ℤ↑ d)))
-      hE q = marked (
-          simp push_cast (
-            alg2 _ _ _ _ _
-              (sym (
-                ap (◌* ℕ↑ (Rat.den q)) (Rat.cast_def q)
-                ∙ div-mul_cancel₀ (ℤ↑ (Rat.num q)) (ne_of_gt (hB q))))
-              (sym hs)))
+  mod _ {a : ℕ} (a1 : 1 < a) (n : ℕ) where
+    pub pell_zd-succ-succ : pell_zd a1 (n + 2) + pell_zd a1 n ≡ ℕ↑ (2 * a) * pell_zd a1 (n + 1)
+    unfolding az Zsqrtd.of_int Zsqrtd-computes
+    pell_zd-succ-succ =
+        Zsqrtd.ext
+          (ka _ _ _ _ _ _ _ _ _ _ (ap (λ z. z.re) (pell_zd-succ a1 (n + 1)) ∙ Zsqrtd.re-mul _ _)
+            (ap (λ z. z.re) (pell_zd-succ a1 n) ∙ Zsqrtd.re-mul _ _)
+            (ap (λ z. z.im) (pell_zd-succ a1 n) ∙ Zsqrtd.im-mul {d = ℕ↑ (d a1)} _ _) (dz-val a1) t
+            refl refl)
+          (kb _ _ _ _ _ _ _ _ _ _
+            (ap (λ z. z.im) (pell_zd-succ a1 (n + 1)) ∙ Zsqrtd.im-mul {d = ℕ↑ (d a1)} _ _)
+            (ap (λ z. z.re) (pell_zd-succ a1 n) ∙ Zsqrtd.re-mul _ _)
+            (ap (λ z. z.im) (pell_zd-succ a1 n) ∙ Zsqrtd.im-mul {d = ℕ↑ (d a1)} _ _) (dz-val a1) t
+            refl refl)
+      where
+        t : ℕ↑ {R = ℤ} (2 * a) ≡ ℕ↑ a + ℕ↑ a
+        t = ap ℕ↑ (two-mul a) ∙ Nat.cast-add a a
 
-      key2 : (B : ℝ) → 𝟙 ≤ B → 𝟙 ≤ B ^ₙ 2
-      key2 B h = linarith (over_field ℝ ⨾ h ✕ h ⨾ h) (reify terms) found tt
+        ka : (X0 Y0 X1 Y1 X2 A D T Z O : ℤ)
+            → X2 ≡ X1 * A + D * Y1 * O
+            → X1 ≡ X0 * A + D * Y0 * O
+            → Y1 ≡ X0 * O + Y0 * A
+            → D ≡ A * A - O
+            → T ≡ A + A
+            → Z ≡ 𝟘
+            → O ≡ 𝟙
+            → X2 + X0 ≡ T * X1 + D * Z * Y1
+        ka X0 Y0 X1 Y1 X2 A D T Z O e1 e2 e3 e4 e5 e6 e7 =
+            rw (e1, e2, e3, e4, e5, e6, e7) (by_ring (reify terms) tt)
 
-      key : (a c K R X Mr : ℝ)
-          → a ≤ R + X
-          → R - X ≤ c
-          → # 2 * X + 𝟙 < Mr
-          → c * K < 𝟙
-          → 𝟙 ≤ K
-          → 𝟘 ≤ c
-          → 𝟘 ≤ a
-          → K * (c * a) < Mr
-      key a c K R X Mr h1 h2 h3 h4 h5 h6 h7 =
-          let hc : c < 𝟙 = linarith (over_field ℝ ⨾ h4 ⨾ h5 ✕ h6) (reify terms) found tt in
-          let hk : K * (c * a) ≤ a = linarith (over_field ℝ ⨾ h4 ✕ h7) (reify terms) found tt in
-          linarith (over_field ℝ ⨾ h1 ⨾ h2 ⨾ h3 ⨾ hc ⨾ hk) (reify terms) found tt
+        kb : (X0 Y0 X1 Y1 Y2 A D T Z O : ℤ)
+            → Y2 ≡ X1 * O + Y1 * A
+            → X1 ≡ X0 * A + D * Y0 * O
+            → Y1 ≡ X0 * O + Y0 * A
+            → D ≡ A * A - O
+            → T ≡ A + A
+            → Z ≡ 𝟘
+            → O ≡ 𝟙
+            → Y2 + Y0 ≡ T * Y1 + Z * X1
+        kb X0 Y0 X1 Y1 Y2 A D T Z O e1 e2 e3 e4 e5 e6 e7 =
+            rw (e1, e2, e3, e4, e5, e6, e7) (by_ring (reify terms) tt)
 
-      bound : (M : ℤ)
-          → # 2 * ∣ √ (ℤ↑ d) ∣ + 𝟙 < ℤ↑ M
-          → (q : ℚ) → ∣ √ (ℤ↑ d) - ℚ↑ q ∣ < 𝟙 / ℕ↑ (Rat.den q) ^ₙ 2
-          → ∣ Rat.num q ^ₙ 2 - d * (↑ℤ (Rat.den q)) ^ₙ 2 ∣ < M
-      bound M hM₁ q h = (Int.cast-lt {R = ℝ} ⦃h = NeZero.one⦄).0 (
-          simp (Int.cast-abs {R = ℝ}, hE q, abs-mul {α = ℝ}, abs-sq {α = ℝ})
-            (key _ _ _ _ _ _ (abs-add-le (ℚ↑ q) (√ (ℤ↑ d)))
-              (abs-sub-abs-le-abs-sub (ℚ↑ q) (√ (ℤ↑ d))) hM₁
-              ((lt-div_iff₀ (pow-pos (hB q) 2)).0 (rw (abs-sub_comm (√ (ℤ↑ d)) (ℚ↑ q)) at h))
-              (key2 _ (Nat.one-le-cast_iff_ne-zero.1 (ne_of_gt (Rat.pos q)))) (abs_nonneg _)
-              (abs_nonneg _)))
+    pub xy-succ-succ :
+        xn a1 (n + 2) + xn a1 n ≡ 2 * a * xn a1 (n + 1)
+        × yn a1 (n + 2) + yn a1 n ≡ 2 * a * yn a1 (n + 1)
+    unfolding pell_zd Zsqrtd-computes
+    xy-succ-succ =
+        let t = rw Zsqrtd.nsmul-val at pell_zd-succ-succ in
+        let h₁ : ℕ↑ (xn a1 (n + 2)) + ℕ↑ (xn a1 n) ≡ ℕ↑ (2 * a) * ℕ↑ (xn a1 (n + 1)) =
+          λ i. (t i).re in
+        let h₂ : ℕ↑ (yn a1 (n + 2)) + ℕ↑ (yn a1 n) ≡ ℕ↑ (2 * a) * ℕ↑ (yn a1 (n + 1)) =
+          λ i. (t i).im in
+        (Nat.cast_inj.0 (Nat.cast-add _ _ ∙ h₁ ∙ sym (Nat.cast-mul (2 * a) _)),
+          Nat.cast_inj.0 (Nat.cast-add _ _ ∙ h₂ ∙ sym (Nat.cast-mul (2 * a) _)))
 
-      hM : (M : ℤ)
-          → # 2 * ∣ √ (ℤ↑ d) ∣ + 𝟙 < ℤ↑ M
-          → Set.Infinite (set_of λ (q : ℚ). ∣ Rat.num q ^ₙ 2 - d * (↑ℤ (Rat.den q)) ^ₙ 2 ∣ <ᵖ M)
-      hM M hM₁ =
-          Set.Infinite.mono
-            (unfold ◌≤ᵖ◌ in
-              Set.Subset.fold λ q h. Set.mem-of_pred.1 (bound M hM₁ q (Set.mem-of_pred.0 h)))
-            (Real.Infinite-Rat-abs-sub-lt-one-div-den-sq_of_Irrational (
-              Irrational.nrt_of_notint-nrt 2 d hs
-                (λ ex. obtain ex λ x hx. hd (IsSquare.fold (
-                    ∣ (x,
-                      Injective.unfold Int.cast-Injective d (x * x)
-                        (sym hs ∙ ap (λ t. t ^ₙ 2) hx ∙ sq (ℤ↑ x) ∙ sym (Int.cast-mul x x))) ∣₁)))
-                (omega nat_arith)))
+    pub xn-succ-succ : xn a1 (n + 2) + xn a1 n ≡ 2 * a * xn a1 (n + 1)
+    xn-succ-succ = (xy-succ-succ).0
 
-      hm : (M : ℤ)
-          → Set.Infinite (set_of λ (q : ℚ). ∣ Rat.num q ^ₙ 2 - d * (↑ℤ (Rat.den q)) ^ₙ 2 ∣ <ᵖ M)
-          → ∃ λ (m : ℤ).
-            Set.Infinite (set_of λ (q : ℚ). Rat.num q ^ₙ 2 - d * (↑ℤ (Rat.den q)) ^ₙ 2 ≡ᵖ m)
-      hm M hi = Classical.by_contradiction λ nex. Set.Infinite.unfold hi (
-          Set.Finite.subset
-            (Set.Finite.bi_union (Set.Finite.ioo (- M) M)
-              λ m _. Set.not-Infinite.0 λ inf. nex (∣ (m, inf) ∣₁))
-            unfold ◌≤ᵖ◌ in
-              Set.Subset.fold λ q h.
-                Set.mem-bi_union (Set.mem-Ioo.1 (abs-lt.0 (Set.mem-of_pred.0 h)))
-                  (Set.mem-of_pred.1 in_refl))
+    pub yn-succ-succ : yn a1 (n + 2) + yn a1 n ≡ 2 * a * yn a1 (n + 1)
+    yn-succ-succ = (xy-succ-succ).1
 
-      k : (b c : ℤ) → b ^ₙ 2 * (c * c) ≡ (b * c) ^ₙ 2
-      k b c = by_ring (reify terms) tt
+    pub xz-succ-succ : xz a1 (n + 2) ≡ ↑ℤ (2 * a) * xz a1 (n + 1) - xz a1 n
+    unfolding xz
+    xz-succ-succ = eq-sub_of_add-eq (rw (← Int.nat_cast-add, ← Int.nat_cast-mul, xn-succ-succ))
 
-      sqr : (a b m : ℤ) → # 0 < b → a ^ₙ 2 - d * b ^ₙ 2 ≡ m → m ≡ # 0 → ⊥
-      sqr a b m hb e z =
-          let e' : a ^ₙ 2 ≡ b ^ₙ 2 * d =
-            sub-eq-zero.0 (e ∙ z ∙ Nat.cast-zero) ∙ mul_comm d (b ^ₙ 2) in
-          obtain
-            (exists_eq-mul_right_of_dvd
-              ((Int.pow-dvd-pow_iff (omega nat_arith)).0 (Dvd.intro d (sym e'))))
-            λ c hc. hd (IsSquare.fold (
-                ∣ (c,
-                  sym (
-                    (mul_right_inj' (ne_of_gt (pow-pos (rw Nat.cast-zero at hb) 2))).0
-                      (k b c ∙ subst (λ t. t ^ₙ 2 ≡ b ^ₙ 2 * d) hc e'))) ∣₁))
+    pub yz-succ-succ : yz a1 (n + 2) ≡ ↑ℤ (2 * a) * yz a1 (n + 1) - yz a1 n
+    unfolding yz
+    yz-succ-succ = eq-sub_of_add-eq (rw (← Int.nat_cast-add, ← Int.nat_cast-mul, yn-succ-succ))
 
-      hX : (a b p r u v m : ℤ)
-          → p - a ≡ m * u
-          → r - b ≡ m * v
-          → p ^ₙ 2 - d * r ^ₙ 2 ≡ m
-          → m * (# 1 - p * u + d * r * v) ≡ a * p - d * (b * r)
-      hX a b p r u v m hu hv h₂ =
-          let f1 : m * (# 1 - p * u + d * r * v) ≡ m - p * (m * u) + d * r * (m * v) =
-            by_ring (reify terms) tt in
-          f1 ∙ rw (← hu, ← hv, ← h₂) (by_ring (reify terms) tt)
+  pub yn-ModEq-a-sub-one : {a : ℕ} (a1 : 1 < a) (n : ℕ) → yn a1 n ≡mod⟨ a - 1 ⟩ n
+  yn-ModEq-a-sub-one a1 zero = rw (yn-zero a1) (Nat.ModEq.refl _)
+  yn-ModEq-a-sub-one a1 (suc zero) = rw (yn-one a1) (Nat.ModEq.refl _)
+  yn-ModEq-a-sub-one a1 (suc (suc n)) = Nat.ModEq.add_right_cancel (yn-ModEq-a-sub-one a1 n) (
+      rw (yn-succ-succ a1 n, e)
+        (Nat.ModEq.mul (Nat.ModEq.mul_left 2 (Nat.mod_eq-sub (le_of_lt a1)))
+          (yn-ModEq-a-sub-one a1 (suc n))))
+    where
+      e : suc (suc n) + n ≡ 2 * 1 * (n + 1)
+      e = omega nat_arith
 
-      hY : (a b p r u v m : ℤ) → p - a ≡ m * u → r - b ≡ m * v → m * (p * v - r * u) ≡ a * r - p * b
-      hY a b p r u v m hu hv =
-          let g1 : m * (p * v - r * u) ≡ p * (m * v) - r * (m * u) = by_ring (reify terms) tt in
-          g1 ∙ rw (← hv, ← hu) (by_ring (reify terms) tt)
+  pub yn-ModEq-two : {a : ℕ} (a1 : 1 < a) (n : ℕ) → yn a1 n ≡mod⟨ 2 ⟩ n
+  yn-ModEq-two a1 zero = rw (yn-zero a1) (Nat.ModEq.refl _)
+  yn-ModEq-two a1 (suc zero) = rw (yn-one a1) (Nat.ModEq.refl _)
+  yn-ModEq-two a1 (suc (suc n)) = Nat.ModEq.add_right_cancel (yn-ModEq-two a1 n) (
+      rw (yn-succ-succ a1 n, mul_assoc, e)
+        (Nat.ModEq.trans (Dvd.dvd-ModEq-zero_nat (dvd-mul_right 2 _))
+          (Dvd.dvd-zero-ModEq_nat (dvd-mul_right 2 (n + 1)))))
+    where
+      e : suc (suc n) + n ≡ 2 * (n + 1)
+      e = omega nat_arith
 
-      alg : (a b p r u v m : ℤ)
-          → p - a ≡ m * u
-          → r - b ≡ m * v
-          → a ^ₙ 2 - d * b ^ₙ 2 ≡ m
-          → p ^ₙ 2 - d * r ^ₙ 2 ≡ m
-          → m * m * ((# 1 - p * u + d * r * v) ^ₙ 2 - d * (p * v - r * u) ^ₙ 2) ≡ m * m * # 1
-      alg a b p r u v m hu hv h₁ h₂ =
-          let e1 : m * m * ((# 1 - p * u + d * r * v) ^ₙ 2 - d * (p * v - r * u) ^ₙ 2)
-              ≡ (m * (# 1 - p * u + d * r * v)) ^ₙ 2 - d * (m * (p * v - r * u)) ^ₙ 2 =
-            by_ring (reify terms) tt in
-          let e2 : (a * p - d * (b * r)) ^ₙ 2 - d * (a * r - p * b) ^ₙ 2
-              ≡ (a ^ₙ 2 - d * b ^ₙ 2) * (p ^ₙ 2 - d * r ^ₙ 2) =
-            by_ring (reify terms) tt in
-          e1
-          ∙ ap₂ (λ s t. s ^ₙ 2 - d * t ^ₙ 2) (hX a b p r u v m hu hv h₂) (hY a b p r u v m hu hv)
-          ∙ e2
-          ∙ ap₂ ◌*◌ h₁ h₂
-          ∙ sym (mul-one (m * m))
+  pub x-sub-y-dvd-pow_lem : (y2 y1 y0 yn1 yn0 xn1 xn0 ay a2 : ℤ)
+      → (a2 * yn1 - yn0) * ay + y2 - (a2 * xn1 - xn0)
+        ≡ y2 - a2 * y1 + y0 + a2 * (yn1 * ay + y1 - xn1) - (yn0 * ay + y0 - xn0)
+  x-sub-y-dvd-pow_lem y2 y1 y0 yn1 yn0 xn1 xn0 ay a2 = by_ring (reify terms) tt
 
-      fin3 : (m a b p r : ℤ)
-          → m ≢ # 0
-          → a ^ₙ 2 - d * b ^ₙ 2 ≡ m
-          → p ^ₙ 2 - d * r ^ₙ 2 ≡ m
-          → a * r ≢ p * b
-          → m ∣ p - a
-          → m ∣ r - b
-          → ∃₂ λ (x y : ℤ). x ^ₙ 2 - d * y ^ₙ 2 ≡ # 1 × y ≢ # 0
-      fin3 m a b p r hm0 h₁ h₂ hne du dv = obtain (exists_eq-mul_right_of_dvd du) λ u hu.
-          obtain (exists_eq-mul_right_of_dvd dv) λ v hv.
-            witness₂ (# 1 - p * u + d * r * v) (p * v - r * u)
-              ((mul_right_inj' (mul_self_ne-zero.1 λ e. hm0 (e ∙ sym Nat.cast-zero))).0
-                  (alg a b p r u v m hu hv h₁ h₂),
-                λ y0. hne (sub-eq-zero.0
-                    (sym (hY a b p r u v m hu hv) ∙ ap (m *◌) (y0 ∙ Nat.cast-zero) ∙ mul-zero m)))
+  pub x-sub-y-dvd-pow : {a : ℕ} (a1 : 1 < a) (y n : ℕ)
+      → # 2 * ↑ℤ a * ↑ℤ y - ↑ℤ y * ↑ℤ y - 𝟙 ∣ yz a1 n * (↑ℤ a - ↑ℤ y) + ↑ℤ (y ^ n) - xz a1 n
+  unfolding xz yz
+  x-sub-y-dvd-pow {a} a1 y zero =
+      rw (e1, e2, e3, zero-mul {M₀ = ℤ}, zero-add {M = ℤ}, sub_self {G = ℤ}) (dvd-zero _)
+    where
+      e1 : yz a1 0 ≡ 𝟘
+      e1 = ap Nat.cast (yn-zero a1) ∙ Nat.cast-zero
 
-      finish : (m : ℤ)
-          → Set.Infinite (set_of λ (q : ℚ). Rat.num q ^ₙ 2 - d * (↑ℤ (Rat.den q)) ^ₙ 2 ≡ᵖ m)
-          → m ≢ # 0
-          → ∃₂ λ (x y : ℤ). x ^ₙ 2 - d * y ^ₙ 2 ≡ # 1 × y ≢ # 0
-      finish m hi hm0 =
-          let instance nz = NeZero.iff.1 (Int.nat_abs-ne-zero.1 hm0) in
-          obtain (Set.Infinite.exists_ne-map-eq_of_MapsTo hi (MapsTo.univ _ _) Set.Finite.univ)
-            λ q₁ (h₁, r). obtain r λ q₂ (h₂, (hne, hqf)).
-              fin3 m (Rat.num q₁) (↑ℤ (Rat.den q₁)) (Rat.num q₂) (↑ℤ (Rat.den q₂)) hm0
-                (dec (Set.mem-of_pred.0 h₁)) (dec (Set.mem-of_pred.0 h₂))
-                (λ e. hne (Rat.eq_iff_mul-eq-mul.1 e))
-                (Int.nat_abs-dvd.0
-                  ((ZMod.int_cast-eq-int_cast_iff_dvd-sub _ _ _).0 (Prod.ext_iff.0 hqf).0))
-                (Int.nat_abs-dvd.0
-                  ((ZMod.int_cast-eq-int_cast_iff_dvd-sub _ _ _).0 (Prod.ext_iff.0 hqf).1))
+      e2 : ℕ↑ {R = ℤ} (◌^◌ {β = ℕ} y 0) ≡ 𝟙
+      e2 = rw (Nat.cast-pow, pow-zero) refl
 
-  -- If `d` is a positive integer, then there is a nontrivial solution
-  -- to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙` if and only if `d` is not a square.
-  pub exists_iff_not-IsSquare :
-      {d : ℤ} (h₀ : 𝟘 < d) → ∃₂ (λ (x y : ℤ). x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙 × y ≢ 𝟘) ↔ ¬ IsSquare d
-  exists_iff_not-IsSquare h₀ =
-      (λ a. obtain₂ a λ x y (hxy, hy) s. obtain (IsSquare.unfold s) λ r e.
-          let u =
-            Int.eq_of_mul-eq-one {u = x + r * y} {v = x - r * y}
-              (rw (← hxy, e) (by_ring (reify terms) tt)) in
-          let k : r * y ≡ # 0 = omega (nat_arith, int_arith) in
-          or_elim (mul-eq-zero.0 k)
-            (λ r0. let z = rw (e, r0, zero-mul) at h₀ in omega (nat_arith, int_arith)) hy,
-        exists_of_not-IsSquare h₀)
+      e3 : xz a1 0 ≡ 𝟙
+      e3 = ap Nat.cast (xn-zero a1) ∙ Nat.cast-one
+  x-sub-y-dvd-pow {a} a1 y (suc zero) =
+      rw (e1, e2, e3, one-mul {M = ℤ}, sub-add_cancel {G = ℤ}, sub_self {G = ℤ}) (dvd-zero _)
+    where
+      e1 : yz a1 1 ≡ 𝟙
+      e1 = ap Nat.cast (yn-one a1) ∙ Nat.cast-one
 
-  pub mod Solution₁ where
-    mod _ {d : ℤ} (h₀ : 𝟘 < d) (hd : ¬ IsSquare d) where
-      -- If `d` is a positive integer that is not a square, then there exists a nontrivial solution
-      -- to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙`.
-      pub exists_nontrivial_of_not-IsSquare : ∃ λ (a : Solution₁ d). a ≢ 𝟙 × a ≢ - 𝟙
-      unfolding mk Pell.Solution₁.y Zsqrtd.of_int Zsqrtd-computes
-      exists_nontrivial_of_not-IsSquare = obtain₂ (exists_of_not-IsSquare h₀ hd) λ x y (p, hy).
-          ∣ (mk x y (in_eq p), (λ H. hy (ap Pell.Solution₁.y H),
-            λ H. hy (ap Pell.Solution₁.y H ∙ neg-zero))) ∣₁
+      e2 : ℕ↑ {R = ℤ} (◌^◌ {β = ℕ} y 1) ≡ ℕ↑ y
+      e2 = rw (Nat.cast-pow, pow-one) refl
 
-      -- If `d` is a positive integer that is not a square, then there exists a solution
-      -- to the Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙` with `x > 𝟙` and `y > 𝟘`.
-      pub exists_pos_of_not-IsSquare :
-          ∃ λ (a : Solution₁ d). 𝟙 < Pell.Solution₁.x a × 𝟘 < Pell.Solution₁.y a
-      unfolding mk Pell.Solution₁.y
-      exists_pos_of_not-IsSquare = obtain₂ (exists_of_not-IsSquare h₀ hd) λ x y (h, hy).
-          let p = rw (← sq-abs x, ← sq-abs y) at h in
-          ∣ (mk (∣ x ∣) (∣ y ∣) (in_eq p),
-            (subst (λ z. # 1 < z) (sym (x-mk (∣ x ∣) (∣ y ∣) (in_eq p)))
-              ((one-lt-sq_iff_one-lt-abs x).0 (
-                linarith (over_int ⨾ h ⨾ mul-pos h₀ (sq-pos_of_ne-zero hy)) (reify terms) found
-                  tt)),
-            abs-pos.1 hy)) ∣₁
+      e3 : xz a1 1 ≡ ℕ↑ a
+      e3 = ap Nat.cast (xn-one a1)
+  x-sub-y-dvd-pow {a} a1 y (suc (suc n)) =
+      rw (xz-succ-succ a1 n, yz-succ-succ a1 n,
+          x-sub-y-dvd-pow_lem (↑ℤ (y ^ suc (suc n))) (↑ℤ (y ^ suc n)) (↑ℤ (y ^ n)))
+        (dvd-sub (dvd-add H (Dvd.dvd-mul_left (x-sub-y-dvd-pow a1 y (suc n)) _))
+          (x-sub-y-dvd-pow a1 y n))
+    where
+      K : (t Y A : ℤ) → (# 2 * A * Y - Y * Y - # 1) * - t ≡ t * Y * Y - # 2 * A * (t * Y) + t
+      K t Y A = by_ring (reify terms) tt
 
-  -- ### Fundamental solutions
-  --
-  -- We define the notion of a *fundamental solution* of Pell's equation and
-  -- show that it exists and is unique (when `d` is positive and non-square)
-  -- and generates the group of solutions up to sign.
+      P : ↑ℤ (y ^ suc n) ≡ ↑ℤ (y ^ n) * ↑ℤ y
+      P = ap Nat.cast (pow-succ y n) ∙ Nat.cast-mul _ _
 
-  unfoldable pub IsFundamentalᵖ : {d : ℤ} → Solution₁ d → Ω
-  IsFundamentalᵖ {d} a = code_of (
-      # 1 < Solution₁.x a
-      × (# 0 < Solution₁.y a
-          × ((b : Solution₁ d) → # 1 < Solution₁.x b → Solution₁.x a ≤ Solution₁.x b)))
+      Q : ↑ℤ (y ^ suc (suc n)) ≡ ↑ℤ (y ^ n) * ↑ℤ y * ↑ℤ y
+      Q = ap Nat.cast (pow-succ y (suc n)) ∙ Nat.cast-mul _ _ ∙ ap (◌* ↑ℤ y) P
 
-  -- We define a solution to be *fundamental* if it has `x > 𝟙` and `y > 𝟘`
-  -- and its `x` is the smallest possible among solutions with `x > 𝟙`.
-  abbrev pub IsFundamental : {d : ℤ} → Solution₁ d → Type 0
-  IsFundamental a = El (IsFundamentalᵖ a)
+      R : ↑ℤ (2 * a) ≡ # 2 * ↑ℤ a
+      R = Nat.cast-mul 2 a
 
-  pub mod IsFundamental where
-    mod _ {d : ℤ} {a : Solution₁ d} (h : IsFundamental a) where
-      pub «unfold» :
-          𝟙 < Solution₁.x a
-          × (𝟘 < Solution₁.y a
-              × ((b : Solution₁ d) → 𝟙 < Solution₁.x b → Solution₁.x a ≤ Solution₁.x b))
-      unfolding IsFundamentalᵖ
-      «unfold» = dec h
+      H :
+          # 2 * ↑ℤ a * ↑ℤ y - ↑ℤ y * ↑ℤ y - # 1
+          ∣ ↑ℤ (y ^ suc (suc n)) - ↑ℤ (2 * a) * ↑ℤ (y ^ suc n) + ↑ℤ (y ^ n)
+      H = Dvd.intro (- ↑ℤ (y ^ n)) (rw (Q, R, P) (K _ _ _))
 
-      -- A fundamental solution has positive `x`.
-      pub x-pos : 𝟘 < Solution₁.x a
-      x-pos = lt_trans zero-lt-one («unfold»).0
+  pub eq_of_xn-ModEq_lem1 :
+      {a : ℕ} (a1 : 1 < a) {i n j : ℕ} → i < j → j < n → xn a1 i % xn a1 n < xn a1 j % xn a1 n
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  eq_of_xn-ModEq_lem1 a1 {i} {j = zero} x _ = absurd (Nat.not-lt-zero i x)
+  eq_of_xn-ModEq_lem1 a1 {n} {j = suc k} x y =
+      let s = StrictMono.unfold (StrictMono-x a1) in
+      let t : xn a1 k % xn a1 n < xn a1 (suc k) % xn a1 n =
+        rw (Nat.mod-eq_of_lt (s k n (Nat.lt_of_succ-lt y)), Nat.mod-eq_of_lt (s _ n y))
+          (s k _ (Nat.lt-succ_self k)) in
+      or_elim (lt-or-eq_of_le {b = k} (Nat.le_of_succ-le-succ (dec x)))
+        (λ h. lt_trans {α = ℕ} (eq_of_xn-ModEq_lem1 a1 h (Nat.lt_of_succ-lt y)) t) λ h. rw h t
 
-      -- If a fundamental solution exists, then `d` must be positive.
-      pub d-pos : 𝟘 < d
-      d-pos = Solution₁.d-pos_of_one-lt-x («unfold»).0
+  mod _ {a : ℕ} (a1 : 1 < a) where
+    pub xn-ModEq-x2n-add_lem : (n j : ℕ) → xn a1 n ∣ d a1 * yn a1 n * (yn a1 n * xn a1 j) + xn a1 j
+    xn-ModEq-x2n-add_lem n j =
+        let h2 : d a1 * yn a1 n * yn a1 n + 1 ≡ xn a1 n * xn a1 n =
+          omega (nat_arith, pell-eq a1 n) in
+        rw (lem (d a1) (yn a1 n) (xn a1 j), h2, mul_assoc (xn a1 n) (xn a1 n) (xn a1 j))
+          (dvd-mul_right _ _)
+      where
+        lem : (D Y X : ℕ) → D * Y * (Y * X) + X ≡ (D * Y * Y + 1) * X
+        lem D Y X = rw (add-mul (D * Y * Y) 1 X, one-mul X, mul_assoc (D * Y) Y X)
 
-      -- If a fundamental solution exists, then `d` must be a non-square.
-      pub d_nonsquare : ¬ IsSquare d
-      d_nonsquare = Solution₁.d_nonsquare_of_one-lt-x («unfold»).0
+    pub xn-ModEq-x2n-add : (n j : ℕ) → xn a1 (2 * n + j) + xn a1 j ≡mod⟨ xn a1 n ⟩ 0
+    xn-ModEq-x2n-add n j =
+        rw (two-mul n, add_assoc n n j, xn-add a1, add_assoc {G = ℕ} _)
+          (Nat.ModEq.add {d = 0} (Dvd.dvd-ModEq-zero_nat (dvd-mul_right _ _)) (
+            rw (yn-add a1, left_distrib {R = ℕ} _, add_assoc {G = ℕ} _)
+              (Nat.ModEq.add {d = 0}
+                (Dvd.dvd-ModEq-zero_nat (Dvd.dvd-mul_left (dvd-mul_right _ _) _))
+                (Dvd.dvd-ModEq-zero_nat (xn-ModEq-x2n-add_lem n j)))))
 
-    mod _ {d : ℤ} {a : Solution₁ d} where
-      -- If there is a fundamental solution, it is unique.
-      pub subsingleton : {b : Solution₁ d} (ha : IsFundamental a) (hb : IsFundamental b) → a ≡ b
-      subsingleton {b} ha hb =
-          let hx =
-            le_antisymm ((«unfold» ha).1.1 b («unfold» hb).0)
-              ((«unfold» hb).1.1 a («unfold» ha).0) in
-          Solution₁.ext hx
-            let this : d * Solution₁.y a ^ₙ 2 ≡ d * Solution₁.y b ^ₙ 2 =
-                rw (Solution₁.prop_y a, Solution₁.prop_y, hx) in
-              (sq-eq-sq₀ (le_of_lt («unfold» ha).1.0) (le_of_lt («unfold» hb).1.0)).0
-                (Int.eq_of_mul-eq-mul_left (ne_of_gt (d-pos ha)) this)
+    pub xn-ModEq-x2n-sub_lem : {n j : ℕ} (h : j ≤ n) → xn a1 (2 * n - j) + xn a1 j ≡mod⟨ xn a1 n ⟩ 0
+    unfolding xz yz
+    xn-ModEq-x2n-sub_lem {n} {j} h =
+        let h1 : xz a1 n ∣ ℕ↑ (d a1) * yz a1 n * yz a1 (n - j) + xz a1 j =
+          rw (yz-sub a1 h, mul-sub_left_distrib {α = ℤ} _, sub-add-eq-add-sub {α = ℤ} _)
+            (dvd-sub
+              (rw (mul_comm (ℕ↑ {R = ℤ} (xn a1 j)) (ℕ↑ (yn a1 n))) (
+                via (xn-ModEq-x2n-add_lem n j)
+                  (simp (← Int.of_nat-dvdᵖ, Nat.cast-add {R = ℤ} _, Nat.cast-mul {α = ℤ} _))))
+              (Dvd.dvd-mul_left (dvd-mul_right (xz a1 n) (yz a1 j)) _)) in
+        let e : 2 * n - j ≡ n + (n - j) = omega nat_arith in
+        rw (e, xn-add a1, add_assoc {G = ℕ} _)
+          (Nat.ModEq.add {d = 0} (Dvd.dvd-ModEq-zero_nat (dvd-mul_right (xn a1 n) _)) (
+            Dvd.dvd-ModEq-zero_nat (Int.nat_cast-dvd-nat_cast.0
+              (simp (Nat.cast-add {R = ℤ} _, Nat.cast-mul {α = ℤ} _) h1))))
 
-      pub fold :
-          (h : 𝟙 < Solution₁.x a
-            × (𝟘 < Solution₁.y a
-                × ((b : Solution₁ d) → 𝟙 < Solution₁.x b → Solution₁.x a ≤ Solution₁.x b)))
-          → IsFundamental a
-      unfolding IsFundamentalᵖ
-      fold h = enc h
+    pub xn-ModEq-x2n-sub : {n j : ℕ} (h : j ≤ 2 * n) → xn a1 (2 * n - j) + xn a1 j ≡mod⟨ xn a1 n ⟩ 0
+    xn-ModEq-x2n-sub {n} {j} h = or_elim (le_total j n) xn-ModEq-x2n-sub_lem λ jn.
+        let t = xn-ModEq-x2n-sub_lem (
+          Nat.le_of_add-le-add_right {a = 2 * n - j} {b = j} {c = n}
+            (rw (tsub-add_cancel_of_le h, two-mul n) (Nat.add-le-add_left jn n))) in
+        let e : 2 * n - (2 * n - j) ≡ j = omega nat_arith in rw (e, add_comm _) at t
 
-    -- If `d` is positive and not a square, then a fundamental solution exists.
-    pub exists_of_not-IsSquare :
-        {d : ℤ} (h₀ : 𝟘 < d) (hd : ¬ IsSquare d) → ∃ λ (a : Solution₁ d). IsFundamental a
-    unfolding Solution₁.mk Solution₁.y
-    exists_of_not-IsSquare {d} h₀ hd =
-        obtain (Solution₁.exists_pos_of_not-IsSquare h₀ hd) λ a (ha₁, ha₂).
-          obtain
-            (CanLift.prf ⦃i = Int.can_lift⦄ (Solution₁.x a)
-              (le_of_lt (lt_trans (by_numbers over_int (reify terms) tt) ha₁)))
-            λ ax e.
-              let p : ℕ → Ω =
-                λ n. # 1 <ᵖ ℕ↑ n ∧ᵖ ∃ᵖ λ (y : ℤ). # 0 <ᵖ y ∧ᵖ ℕ↑ n ^ₙ 2 - d * y ^ₙ 2 ≡ᵖ # 1 in
-              let P : ∃ λ (n : ℕ). El (p n) = ∣ (ax,
-                in_and (rw (← e) at ha₁) (
-                  in_ex (Solution₁.y a)
-                    (in_and ha₂ (in_eq (rw (← e) at (Solution₁.prop a)))))) ∣₁ in
-              let instance dp : DecidablePred p = λ _. classical in
-              let s = Nat.find (in_exists P) in
-              let (hx, r) = out_and (Nat.find_spec (in_exists P)) in
-              obtain (out_ex r) λ y₁ hy.
-                let (hy₀, hy₁) = out_and hy in
-                let X : Solution₁.x (Solution₁.mk (ℕ↑ s) y₁ hy₁) ≡ ℕ↑ s = Solution₁.x-mk _ _ hy₁ in
-                ∣ (Solution₁.mk (ℕ↑ s) y₁ hy₁,
-                  fold (rw X (dec hx), (dec hy₀,
-                    λ b hb.
-                      let hb' = Int.to_nat_of_nonneg (le_trans zero-le-one (le_of_lt hb)) in
-                      let q : ∣ Solution₁.y b ∣ ^ₙ 2 ≡ Solution₁.y b ^ₙ 2 = sq-abs _ in
-                      rw (X, ← hb')
-                        (Nat.cast-le.1 (
-                          Nat.find-min' (in_exists P) (
-                            in_and (rw (← hb') at hb) (
-                              in_ex (∣ Solution₁.y b ∣) (
-                                in_and (abs-pos.1 (Solution₁.y-ne-zero_of_one-lt-x hb))
-                                  (in_eq (rw (hb', q) (Solution₁.prop b))))))))))) ∣₁
+    pub xn-ModEq-x4n-add : (n j : ℕ) → xn a1 (4 * n + j) ≡mod⟨ xn a1 n ⟩ xn a1 j
+    xn-ModEq-x4n-add n j = Nat.ModEq.add_right_cancel' (xn a1 (2 * n + j)) (
+        Nat.ModEq.trans {b = 0}
+          (rw (right_distrib 2 2 n, add_assoc _) (xn-ModEq-x2n-add n (2 * n + j)))
+          (rw (add_comm (xn a1 j) (xn a1 (2 * n + j))) (Nat.ModEq.symm (xn-ModEq-x2n-add n j))))
 
-    mod _ {d : ℤ} {a : Solution₁ d} (h : IsFundamental a) where
-      -- The map sending an integer `n` to the `y`-coordinate of `a ^ n` for a fundamental solution
-      -- `a` is strictly increasing.
-      pub y-StrictMono : StrictMono λ (n : ℤ). Solution₁.y (a ^ n)
-      unfolding Solution₁.y Zsqrtd.of_int
-      y-StrictMono =
-          let H : (n : ℤ) → # 0 ≤ n → Solution₁.y (a ^ n) < Solution₁.y (a ^ (n + # 1)) = λ n hn.
-            rw (zpow-add a n (# 1), zpow-one a, Solution₁.y-mul (a ^ n) a)
-              (dec (
-                linarith
-                  (over_int
-                    ⨾ (mul-pos (Solution₁.x-zpow-pos (x-pos h) n) («unfold» h).1.0)
-                    ⨾ (mul_nonneg
-                        (or_elim (eq-or-lt_of_le hn)
-                          (λ e. rw (← e) (simp (zpow-zero {G = Solution₁ d} _) (le_refl 𝟘)))
-                          λ hn. le_of_lt (Solution₁.y-zpow-pos (x-pos h) («unfold» h).1.0 hn))
-                        (sub_nonneg.1 (le_of_lt («unfold» h).0))))
-                  (reify terms) found tt)) in
-          StrictMono.Int_of_lt-succ λ n. or_elim (le-or-gt (# 0) n) (H n) λ hn.
-            rw (by_ring {s = n} {t = - (- n - # 1 + # 1)} (reify terms) tt,
-                by_ring {s = - (- n - # 1 + # 1) + # 1} {t = - (- n - # 1)} (reify terms) tt,
-                zpow-neg a (- n - # 1 + # 1), zpow-neg a (- n - # 1), Solution₁.y-inv,
-                Solution₁.y-inv)
-              (linarith (over_int ⨾ H (- n - # 1) (omega (int_arith, hn))) (reify terms) found tt)
+    pub xn-ModEq-x4n-sub : {n j : ℕ} (h : j ≤ 2 * n) → xn a1 (4 * n - j) ≡mod⟨ xn a1 n ⟩ xn a1 j
+    xn-ModEq-x4n-sub {n} {j} h = Nat.ModEq.add_right_cancel' (xn a1 (2 * n - j)) (
+        Nat.ModEq.trans {b = 0}
+          (rw (right_distrib 2 2 n,
+              add-tsub_assoc_of_le
+                ⦃alrlα = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℕ
+                  ⦃lcaN = AddLeftCancelMonoid.to_add_left_cancel_semigroup.to_is_left_cancel_add⦄⦄
+                h (2 * n))
+            (xn-ModEq-x2n-add n (2 * n - j)))
+          (rw (add_comm _) (Nat.ModEq.symm (xn-ModEq-x2n-sub h))))
 
-      -- If `a` is a fundamental solution, then `Solution₁.y (a ^ m) < Solution₁.y (a ^ n)` if
-      -- and only if `m < n`.
-      pub zpow-y-lt_iff_lt : (m n : ℤ) → Solution₁.y (a ^ m) < Solution₁.y (a ^ n) ↔ m < n
-      zpow-y-lt_iff_lt m n =
-          (Contrapose.contrapose₁ (
-              simp (not-lt {α = ℤ} {a = _})
-                (Monotone.unfold (StrictMono.monotone y-StrictMono) n m)),
-            StrictMono.unfold y-StrictMono m n)
+    pub eq_of_xn-ModEq_lem2 : {n : ℕ} (h : 2 * xn a1 n ≡ xn a1 (n + 1)) → a ≡ 2 × n ≡ 0
+    unfolding pell yn ◌<ᵖ◌ ◌≤ᵖ◌
+    eq_of_xn-ModEq_lem2 {n} h =
+        let h' = rw (mul_comm 2 (xn a1 n), xn-succ a1 n) at h in
+        let this : n ≡ 0 = Or.resolve_right (Nat.eq-zero-or-pos n) λ np.
+          ne_of_lt
+            (lt_of_le_of_lt {α = ℕ} (Nat.mul-le-mul_left (xn a1 n) a1) (
+              Nat.lt-add_of_pos_right
+                (mul-pos {α = ℕ} (d-pos a1) (StrictMono.unfold (StrictMono-y a1) 0 n np))))
+            h' in
+        let h2 =
+          rw (this, xn-zero a1, yn-zero a1, mul-zero (d a1), add-zero (1 * a), one-mul a) at h' in
+        (sym h2, this)
 
-      -- The `n`th power of a fundamental solution is trivial if and only if `n ≡ 𝟘`.
-      pub zpow-eq-one_iff : (n : ℤ) → a ^ n ≡ 𝟙 ↔ n ≡ 𝟘
-      zpow-eq-one_iff n =
-          rw (← zpow-zero a)
-            (λ H. Injective.unfold (StrictMono.injective y-StrictMono) n (# 0) (ap Solution₁.y H),
-              ap (◌^◌ a))
-
-      -- A power of a fundamental solution is never equal to the negative of a power of this
-      -- fundamental solution.
-      pub zpow-ne-neg-zpow : {n n' : ℤ} → a ^ n ≢ - a ^ n'
-      zpow-ne-neg-zpow {n} {n'} hf =
-          linarith
-            (over_int
-              ⨾ (rw (hf, Solution₁.x-neg) at (Solution₁.x-zpow-pos (x-pos h) n))
-              ⨾ (Solution₁.x-zpow-pos (x-pos h) n'))
-            (reify terms) found tt
-
-    mod _ {d : ℤ} {a₁ : Solution₁ d} (h : IsFundamental a₁) where
-      -- The `x`-coordinate of a fundamental solution is a lower bound for the `x`-coordinate
-      -- of any positive solution.
-      pub x-le-x : {a : Solution₁ d} (hax : 𝟙 < Solution₁.x a) → Solution₁.x a₁ ≤ Solution₁.x a
-      x-le-x {a} hax = («unfold» h).1.1 a hax
-
-      mod _ {a : Solution₁ d} (hax : 𝟙 < Solution₁.x a) (hay : 𝟘 < Solution₁.y a) where
-        -- The `y`-coordinate of a fundamental solution is a lower bound for the `y`-coordinate
-        -- of any positive solution.
-        pub y-le-y : Solution₁.y a₁ ≤ Solution₁.y a
-        y-le-y =
-            let H : d * (Solution₁.y a₁ ^ₙ 2 - Solution₁.y a ^ₙ 2)
-                ≡ Solution₁.x a₁ ^ₙ 2 - Solution₁.x a ^ₙ 2 =
-              rw (Solution₁.prop_x a, Solution₁.prop_x) (by_ring (reify terms) tt) in
-            rw (← abs_of_pos hay, ← abs_of_pos («unfold» h).1.0)
-              (sq-le-sq.0 (
-                (mul-le-mul_iff_right₀ (d-pos h)).0 (
-                  sub_nonpos.0 (
-                    rw (← mul-sub _, H)
-                      (sub_nonpos.1 (sq-le-sq.1 (
-                          rw (abs_of_pos (lt_trans zero-lt-one («unfold» h).0),
-                              abs_of_pos (lt_trans zero-lt-one hax))
-                            (x-le-x hax))))))))
-
-        pub x-mul-y-le-y-mul-x : Solution₁.x a * Solution₁.y a₁ ≤ Solution₁.y a * Solution₁.x a₁
-        x-mul-y-le-y-mul-x =
-            let pa = rw (sq (Solution₁.x a), sq (Solution₁.y a)) at (Solution₁.prop_x a) in
-            let p1 = rw (sq (Solution₁.x a₁), sq (Solution₁.y a₁)) at (Solution₁.prop_x a₁) in
-            or_elim (le-or-gt (Solution₁.x a * Solution₁.y a₁) (Solution₁.y a * Solution₁.x a₁))
-              (λ l. l)
-              λ hlt.
-                let q = mul_self_lt-mul_self (le_of_lt (mul-pos hay (x-pos h))) hlt in
-                let r = mul_self_le-mul_self (le_of_lt («unfold» h).1.0) y-le-y in
-                linarith
-                  (over_int
-                    ⨾ q
-                    ⨾ r
-                    ⨾ (ap (λ t. t * (Solution₁.y a₁ * Solution₁.y a₁)) pa)
-                    ⨾ (ap (λ t. (Solution₁.y a * Solution₁.y a) * t) p1))
-                  (reify terms) found tt
-
-        -- If we multiply a positive solution with the inverse of a fundamental solution,
-        -- the `y`-coordinate remains nonnegative.
-        pub mul-inv-y_nonneg : 𝟘 ≤ Solution₁.y (a * a₁ ⁻¹)
-        unfolding Solution₁.x
-        mul-inv-y_nonneg =
-            simp (Solution₁.y-mul, Solution₁.y-inv, mul-neg {α = ℤ} _,
-                le-neg-add_iff_add-le {α = ℤ} {a = _}, add-zero {M = ℤ} _)
-              x-mul-y-le-y-mul-x
-
-        -- If we multiply a positive solution with the inverse of a fundamental solution,
-        -- the `x`-coordinate stays positive.
-        pub mul-inv-x-pos : 𝟘 < Solution₁.x (a * a₁ ⁻¹)
-        unfolding Solution₁.x
-        mul-inv-x-pos =
-            let e : Solution₁.x (a₁ ⁻¹) ≡ Solution₁.x a₁ = refl in
-            lt_of_mul-lt-mul_left
-              (rw (Solution₁.x-mul a (a₁ ⁻¹), Solution₁.y-inv a₁, e)
-                (dec (
-                  linarith
-                    (over_int
-                      ⨾ (mul-le-mul_of_nonneg_left x-mul-y-le-y-mul-x
-                          (le_of_lt (mul-pos (d-pos h) hay)))
-                      ⨾ (ap (◌* Solution₁.x a₁) (Solution₁.prop_y a))
-                      ⨾ (x-pos h))
-                    (reify terms) found tt)))
-              (le_trans zero-le-one (le_of_lt hax))
-
-        -- If we multiply a positive solution with the inverse of a fundamental solution,
-        -- the `x`-coordinate decreases.
-        pub mul-inv-x-lt-x : Solution₁.x (a * a₁ ⁻¹) < Solution₁.x a
-        mul-inv-x-lt-x =
-            let e : a * a₁ ⁻¹ * a₁ ≡ a =
-              rw (mul_assoc a (a₁ ⁻¹) a₁, inv-mul_cancel a₁, mul-one a) refl in
-            let p1 =
-              mul_nonneg (le_of_lt (d-pos h))
-                (mul_nonneg mul-inv-y_nonneg (le_of_lt («unfold» h).1.0)) in
-            let m = mul-lt-mul_of_pos_left («unfold» h).0 mul-inv-x-pos in
-            linarith (over_int ⨾ m ⨾ p1 ⨾ (sym (ap Solution₁.x e) ∙ Solution₁.x-mul (a * a₁ ⁻¹) a₁))
-              (reify terms) found tt
-
-      -- Any nonnegative solution is a power with nonnegative exponent of a fundamental solution.
-      pub eq-pow_of_nonneg : {a : Solution₁ d} (hax : 𝟘 < Solution₁.x a) (hay : 𝟘 ≤ Solution₁.y a)
-          → ∃ λ (n : ℕ). a ≡ a₁ ^ n
-      eq-pow_of_nonneg {a} hax hay =
-          let c : Solution₁.x a ≤ ℕ↑ (Int.nat_abs (Solution₁.x a)) = omega (nat_arith, int_arith) in
-          go (Int.nat_abs (Solution₁.x a)) a hax hay c
-        where
-          go : (k : ℕ) (b : Solution₁ d)
-              → # 0 < Solution₁.x b
-              → # 0 ≤ Solution₁.y b
-              → Solution₁.x b ≤ ℕ↑ k
-              → ∃ λ (n : ℕ). b ≡ a₁ ^ n
-          go zero b hx hy hk =
-              absurd
-                (linarith (over_int ⨾ hx ⨾ hk ⨾ (Nat.cast-zero {R = ℤ})) (reify terms) found tt)
-          go (suc k) b hx hy hk =
-              or_elim (eq-or-lt_of_le hy)
-                (λ hy0.
-                  or_elim (Solution₁.eq-one-or-neg-one_iff_y-eq-zero.1 (sym hy0))
-                    (λ e. ∣ (0, e ∙ sym (pow-zero a₁)) ∣₁)
-                    λ e.
-                      let hx' = rw (e, Solution₁.x-neg, Solution₁.x-one) at hx in
-                      absurd (omega (nat_arith, int_arith)))
-                λ hpos.
-                  let hx1 : # 1 < Solution₁.x b = lt_of_not-ge λ hle.
-                    let p = mul-pos (d-pos h) (sq-pos_of_pos hpos) in
-                    linarith (over_int ⨾ hx ✕ hle ⨾ p ⨾ hle ⨾ (Solution₁.prop_x b)) (reify terms)
-                      found tt in
-                  let lt : Solution₁.x (b * a₁ ⁻¹) < Solution₁.x b = mul-inv-x-lt-x hx1 hpos in
-                  let c : Solution₁.x (b * a₁ ⁻¹) ≤ ℕ↑ k = omega (nat_arith, int_arith) in
-                  obtain (go k (b * a₁ ⁻¹) (mul-inv-x-pos hx1 hpos) (mul-inv-y_nonneg hx1 hpos) c)
-                    λ n hn. ∣ (n + 1,
-                      rw (pow-succ' a₁ n, ← hn, mul_comm a₁ (b * a₁ ⁻¹), mul_assoc b (a₁ ⁻¹) a₁,
-                          inv-mul_cancel a₁, mul-one b)
-                        refl) ∣₁
-
-      -- Every solution is, up to a sign, a power of a given fundamental solution.
-      pub eq-zpow-or-neg-zpow : (a : Solution₁ d) → ∃ λ (n : ℤ). a ≡ a₁ ^ n ∨₁ a ≡ - a₁ ^ n
-      unfolding Set Set.insert ◌∈ᵖ◌
-      eq-zpow-or-neg-zpow a =
-          obtain (Solution₁.exists_pos_variant (d-pos h) a) λ b (hbx, (hby, hb)).
-            obtain (eq-pow_of_nonneg hbx hby) λ n hn.
-              or_elim (out_or hb)
-                (λ e.
-                  let hn' = rw (← out_eq e) at hn in
-                  ∣ (ℕ↑ n, or_inl (via hn' (simp (← zpow-nat_cast {G = Solution₁ d} _)))) ∣₁)
-                λ e.
-                  or_elim (out_or e)
+    pub eq_of_xn-ModEq_lem3 : {i n : ℕ} (npos : 0 < n) {j : ℕ}
+        → i < j
+        → j ≤ 2 * n
+        → j ≢ n
+        → ¬ (a ≡ 2 × (n ≡ 1 × (i ≡ 0 × j ≡ 2)))
+        → xn a1 i % xn a1 n < xn a1 j % xn a1 n
+    eq_of_xn-ModEq_lem3 {i} {n} npos {j} h₁ h₂ h₃ h₄ =
+        or_elim (lt_trichotomy j n) (eq_of_xn-ModEq_lem1 a1 h₁) λ o.
+          or_elim o (λ e. absurd (h₃ e))
+            λ jn.
+              let ej = l2 j jn h₂ in
+              or_elim (lt_trichotomy i n) (λ il. rw (Nat.mod-eq_of_lt (sm i n il), ej) (low il jn))
+                λ o2.
+                  or_elim o2
                     (λ e.
-                      rw (out_eq e)
-                        (∣ (- ℕ↑ n, or_inl (rw (hn, zpow-neg a₁, zpow-nat_cast a₁ n))) ∣₁))
-                    λ e.
-                      or_elim (out_or e)
-                        (λ e. rw (out_eq e) (∣ (ℕ↑ n, or_inr (rw (hn, zpow-nat_cast a₁ n))) ∣₁))
-                        λ e.
-                          rw ((Set.mem-singleton_iff {a = a} {b = - b ⁻¹}).0 (dec e))
-                            (∣ (- ℕ↑ n, or_inr (rw (hn, zpow-neg a₁, zpow-nat_cast a₁ n))) ∣₁)
+                      rw (e, Nat.mod_self, ej)
+                        let s = sm (2 * n - j) n (omega nat_arith) in omega nat_arith)
+                    λ ni.
+                      let s1 = sm (2 * n - i) n (omega nat_arith) in
+                      let s2 = sm (2 * n - j) (2 * n - i) (omega nat_arith) in
+                      rw (l2 i ni (omega nat_arith), ej) (omega nat_arith)
+      where
+        sm : (p q : ℕ) → p < q → xn a1 p < xn a1 q
+        sm = StrictMono.unfold (StrictMono-x a1)
 
-  -- When `d` is positive and not a square, then the group of solutions to the Pell equation
-  -- `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙` has a unique positive generator (up to sign).
-  pub ExistsUnique-pos-generator : {d : ℤ} (h₀ : 𝟘 < d) (hd : ¬ IsSquare d)
-      → ∃! λ (a₁ : Solution₁ d).
-        𝟙 <ᵖ Solution₁.x a₁
-        ∧ᵖ 𝟘 <ᵖ Solution₁.y a₁
-        ∧ᵖ ∀ᵖ λ (a : Solution₁ d). ∃ᵖ λ (n : ℤ). a ≡ᵖ a₁ ^ n ∨ᵖ a ≡ᵖ - a₁ ^ n
-  ExistsUnique-pos-generator h₀ hd = obtain (IsFundamental.exists_of_not-IsSquare h₀ hd) λ a₁ ha₁.
-      let U = IsFundamental.unfold ha₁ in
-      ExistsUnique.intro a₁
-        (in_and U.0 (in_and U.1.0 (in_all λ a. enc (IsFundamental.eq-zpow-or-neg-zpow ha₁ a))))
-        λ b H. obtain (IsFundamental.eq-zpow-or-neg-zpow ha₁ b) λ n₂ h₂.
-          or_elim h₂
-            (λ e. obtain (out_ex ((H ⬝₁) ⬝₁ ⬝ a₁)) λ n₁ h₁.
-              or_elim (out_or h₁)
-                (λ f.
-                  let m = (IsFundamental.zpow-eq-one_iff ha₁ (n₂ * n₁ - # 1)).0 (
-                    rw (sub-eq-add-neg (n₂ * n₁), zpow-add a₁, zpow-neg-one a₁, zpow-mul a₁, ← e,
-                        ← out_eq f)
-                      (mul-inv-eq-one.1 refl)) in
-                  or_elim (Int.IsUnit.iff.0 (IsUnit.of_mul-eq-one n₁ (sub-eq-zero.0 m)))
-                    (λ p. e ∙ rw p (zpow-one a₁))
-                    λ q. absurd (
-                      lt_irrefl {α = ℤ} (# 0) (
-                        linarith
-                          (over_int
-                            ⨾ U.1.0
-                            ⨾ rw (e, q, zpow-neg-one a₁, Solution₁.y-inv) at ((H ⬝₁) ⬝₀))
-                          (reify terms) found tt)))
-                λ f. absurd (
-                  IsFundamental.zpow-ne-neg-zpow ha₁ {n = # 1} {n' = n₂ * n₁}
-                    (rw (zpow-one a₁, zpow-mul a₁, ← e) (out_eq f))))
-            λ e. absurd (
-              lt_irrefl {α = ℤ} (# 0) (
-                linarith
-                  (over_int
-                    ⨾ rw (e, Solution₁.x-neg) at (H ⬝₀)
-                    ⨾ (Solution₁.x-zpow-pos (IsFundamental.x-pos ha₁) n₂))
-                  (reify terms) found tt))
+        mo : (p : ℕ) → p ≤ n - 1 → xn a1 p ≤ xn a1 (n - 1)
+        mo p h =
+            or_elim (lt-or-eq_of_le h) (λ l. le_of_lt (sm p (n - 1) l)) λ e. rw e (omega nat_arith)
 
-  -- A positive solution is a generator (up to sign) of the group of all solutions to the
-  -- Pell equation `x ^ₙ 2 - d * y ^ₙ 2 ≡ 𝟙` if and only if it is a fundamental solution.
-  pub pos-generator_iff_IsFundamental : {d : ℤ} (a : Solution₁ d)
-      → 𝟙 < Solution₁.x a
-          × (𝟘 < Solution₁.y a × ((b : Solution₁ d) → ∃ λ (n : ℤ). b ≡ a ^ n ∨₁ b ≡ - a ^ n))
-        ↔ IsFundamental a
-  pos-generator_iff_IsFundamental {d} a =
-      (λ h.
-          let h₀ = Solution₁.d-pos_of_one-lt-x h.0 in
-          let hd = Solution₁.d_nonsquare_of_one-lt-x h.0 in
-          obtain (IsFundamental.exists_of_not-IsSquare h₀ hd) λ a₁ ha₁.
-            obtain (ExistsUnique.unfold (ExistsUnique-pos-generator h₀ hd))
-              λ _ (_, hb₂). rw (hb₂ a (enc h), ← hb₂ a₁ (enc (f ha₁))) ha₁,
-        f)
+        l2 : (k : ℕ) → n < k → k ≤ 2 * n → xn a1 k % xn a1 n ≡ xn a1 n - xn a1 (2 * n - k)
+        l2 k kn k2n =
+            let hs : 2 * n - k ≤ n = omega nat_arith in
+            let e2 : 2 * n - (2 * n - k) ≡ k = omega nat_arith in
+            let h : Nat.ModEq (xn a1 n) (xn a1 k) (xn a1 n - xn a1 (2 * n - k)) =
+              Nat.ModEq.add_right_cancel' (xn a1 (2 * n - k)) (
+                rw (tsub-add_cancel_of_le (le_of_lt (sm (2 * n - k) n (omega nat_arith)))) (
+                  Nat.ModEq.trans (rw e2 at (xn-ModEq-x2n-sub_lem hs))
+                    (Dvd.dvd-zero-ModEq_nat dvd_rfl))) in
+            Nat.ModEq.unfold h ∙ Nat.mod-eq_of_lt (Nat.sub-lt (x-pos a1 n) (x-pos a1 (2 * n - k)))
+
+        low : i < n → n < j → xn a1 i < xn a1 n - xn a1 (2 * n - j)
+        low il jn =
+            let hp : n - 1 + 1 ≡ n = omega nat_arith in
+            let tw : xn a1 (n - 1) + xn a1 (n - 1) ≤ xn a1 (n - 1) * 2 = omega nat_arith in
+            let ll : xn a1 (n - 1) + xn a1 (n - 1) ≤ xn a1 n = rw (rw hp at (xn-succ a1 (n - 1))) (
+              le_trans tw
+                (le_trans (Nat.mul-le-mul_left _ (Nat.succ-le_of_lt a1)) (Nat.le-add_right _ _))) in
+            let s3 = lt_of_le_of_ne ll λ e.
+              h₄
+                let (a2, z) = eq_of_xn-ModEq_lem2 {n = n - 1} (rw hp (omega nat_arith)) in
+                  (a2, (omega nat_arith, (omega nat_arith, omega nat_arith))) in
+            let u = mo i (omega nat_arith) in
+            let v = mo (2 * n - j) (omega nat_arith) in omega nat_arith
+
+    pub eq_of_xn-ModEq-le :
+        {i j n : ℕ} (ij : i ≤ j) (j2n : j ≤ 2 * n) (h : xn a1 i ≡mod⟨ xn a1 n ⟩ xn a1 j)
+        (ntriv : ¬ (a ≡ 2 × (n ≡ 1 × (i ≡ 0 × j ≡ 2))))
+        → i ≡ j
+    unfolding Nat.ModEqᵖ pell xn
+    eq_of_xn-ModEq-le {i} {j} {n} ij j2n h ntriv =
+        by_em (n ≡ 0)
+          (λ npos. via ij (simp (simp (npos, nonpos_iff_eq-zero) at j2n, nonpos_iff_eq-zeroᵖ)))
+          λ npos. Or.resolve_left (lt-or-eq_of_le ij) λ ij'.
+            by_em (j ≡ n)
+              (λ jn.
+                ne_of_gt {a = xn a1 i % xn a1 n} {b = xn a1 j % xn a1 n}
+                  (rw (jn, Nat.mod_self)
+                    let x₀ : 0 < xn a1 0 % xn a1 n =
+                        rw
+                          (Nat.mod-eq_of_lt
+                            (StrictMono.unfold (StrictMono-x a1) 0 n (Nat.pos_of_ne-zero npos)))
+                          (Nat.succ-pos 0) in
+                      (elim i as (λ x. x ≤ j → x < j → 0 < xn a1 x % xn a1 n) [
+                        | zero ↦ λ _ _. x₀
+                        | suc i ↦ λ ij ij'. lt_trans x₀ (
+                            eq_of_xn-ModEq_lem3 (Nat.pos_of_ne-zero npos) (Nat.succ-pos i)
+                              (le_trans ij j2n) (ne_of_lt (rw jn at ij'))
+                              λ (_, (n1, (_, i2))). out_false (
+                                of_decide-eq-true {p = ¬ᵖ ℕ# 2 <ᵖ 1} refl
+                                ⬝ (rw (jn, n1, i2) at ij')))
+                      ])
+                        ij ij')
+                  (dec h))
+              λ jn.
+                ne_of_lt (eq_of_xn-ModEq_lem3 (Nat.pos_of_ne-zero npos) ij' j2n jn ntriv) (dec h)
+
+    pub eq_of_xn-ModEq :
+        {i j n : ℕ} (i2n : i ≤ 2 * n) (j2n : j ≤ 2 * n) (h : xn a1 i ≡mod⟨ xn a1 n ⟩ xn a1 j)
+        (ntriv : a ≡ 2 → n ≡ 1 → (i ≡ 0 → j ≢ 2) × (i ≡ 2 → j ≢ 0))
+        → i ≡ j
+    eq_of_xn-ModEq {i} {j} i2n j2n h ntriv =
+        or_elim (le_total i j)
+          (λ ij. eq_of_xn-ModEq-le ij j2n h λ (a2, (n1, (i0, j2))). (ntriv a2 n1).0 i0 j2)
+          λ ij. sym (
+            eq_of_xn-ModEq-le ij i2n (Nat.ModEq.symm h)
+              λ (a2, (n1, (j0, i2))). (ntriv a2 n1).1 i2 j0)
+
+    pub eq_of_xn-ModEq' :
+        {i j n : ℕ} (ipos : 0 < i) (hin : i ≤ n) (j4n : j ≤ 4 * n)
+        (h : xn a1 j ≡mod⟨ xn a1 n ⟩ xn a1 i)
+        → j ≡ i ∨₁ j + i ≡ 4 * n
+    eq_of_xn-ModEq' {i} {j} {n} ipos hin j4n h =
+        let i2n : i ≤ 2 * n = le_trans hin (rw (two-mul n) (Nat.le-add_left n n)) in
+        Or.imp
+          (λ j2n. eq_of_xn-ModEq j2n i2n h λ _ n1.
+            (λ _ i2. out_false (of_decide-eq-true {p = ¬ᵖ ℕ# 2 ≤ᵖ 1} refl ⬝ (rw (n1, i2) at hin)),
+              λ _. ne_of_gt ipos))
+          (λ j2n.
+            let this : i ≡ 4 * n - j =
+              let j42n : 4 * n - j ≤ 2 * n = omega only (nat_arith, j2n) in
+              eq_of_xn-ModEq i2n j42n
+                (Nat.ModEq.trans (Nat.ModEq.symm h)
+                  let t = xn-ModEq-x4n-sub j42n in
+                    rw
+                      (tsub-tsub_cancel_of_le
+                        ⦃alrlα = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℕ
+                          ⦃lcaN = AddLeftCancelMonoid.to_add_left_cancel_semigroup.to_is_left_cancel_add⦄⦄
+                        j4n)
+                      at t)
+                λ _ a. omega only (nat_arith, ipos, hin, a) in
+            rw (this, add-tsub_cancel_of_le j4n))
+          (le-or-gt j (2 * n))
+
+    pub ModEq-of_xn-ModEq :
+        {i j n : ℕ} (ipos : 0 < i) (hin : i ≤ n) (h : xn a1 j ≡mod⟨ xn a1 n ⟩ xn a1 i)
+        → j ≡mod⟨ 4 * n ⟩ i ∨₁ j + i ≡mod⟨ 4 * n ⟩ 0
+    unfolding Nat.ModEqᵖ
+    ModEq-of_xn-ModEq {i} {j} {n} ipos hin h =
+        let x = xn a1 in
+        let m = 4 * n in
+        let r = j % m in
+        let jl = Nat.mod-lt j (mul-pos (dec (of_decide-eq-true refl)) (lt_of_lt_of_le ipos hin)) in
+        let jj : j ≡mod⟨ m ⟩ r = rw (Nat.mod-eq_of_lt jl) in_refl in
+        ∨_imp (λ ji. rw (← ji) jj)
+          (λ ji.
+            Nat.ModEq.trans {n = m} {c = 0} (Nat.ModEq.add_right i jj)
+              (rw ji (Dvd.dvd-ModEq-zero_nat {n = m} dvd_rfl)))
+          (eq_of_xn-ModEq' ipos hin (le_of_lt jl) (
+            Nat.ModEq.trans {n = x n}
+              (Nat.ModEq.symm {n = x n} (rw (Nat.mod-add-div j m) at (f r (j / m)))) h))
+      where
+        f : (k q : ℕ) → xn a1 (k + 4 * n * q) ≡mod⟨ xn a1 n ⟩ xn a1 k
+        f k zero = rw (mul-zero (4 * n)) (enc (Nat.ModEq.refl {n = xn a1 n} (xn a1 k)))
+        f k (suc q) =
+            rw (Nat.mul-succ, ← add_assoc k, add_comm (k + 4 * n * q))
+              (Nat.ModEq.trans {n = xn a1 n} (xn-ModEq-x4n-add n (k + 4 * n * q)) (f k q))
+
+  pub xy-ModEq_of_ModEq : {a b c : ℕ} (a1 : 1 < a) (b1 : 1 < b) (h : a ≡mod⟨ c ⟩ b) (n : ℕ)
+      → xn a1 n ≡mod⟨ c ⟩ xn b1 n × yn a1 n ≡mod⟨ c ⟩ yn b1 n
+  xy-ModEq_of_ModEq x y h zero =
+      rw (xn-zero, xn-zero, yn-zero, yn-zero) (Nat.ModEq.refl 1, Nat.ModEq.refl 0)
+  xy-ModEq_of_ModEq x y h (suc zero) = rw (xn-one, xn-one, yn-one, yn-one) (h, Nat.ModEq.refl 1)
+  xy-ModEq_of_ModEq x y h (suc (suc n)) =
+      (Nat.ModEq.add_right_cancel (xy-ModEq_of_ModEq x y h n).0 (
+          simp xn-succ-succ
+            (Nat.ModEq.mul (Nat.ModEq.mul_left 2 h) (xy-ModEq_of_ModEq x y h (suc n)).0)),
+        Nat.ModEq.add_right_cancel (xy-ModEq_of_ModEq x y h n).1 (
+          simp yn-succ-succ
+            (Nat.ModEq.mul (Nat.ModEq.mul_left 2 h) (xy-ModEq_of_ModEq x y h (suc n)).1)))
+
+  pub matiyasevic : {a k x y : ℕ}
+      → ∃ (λ (a1 : 1 < a). xn a1 k ≡ x × yn a1 k ≡ y)
+        ↔ 1 < a
+          × (k ≤ y
+              × (x ≡ 1 × y ≡ 0
+                  ∨₁ ∃ λ (u : ℕ). ∃₄ λ (v s t b : ℕ).
+                    x * x - (a * a - 1) * y * y ≡ 1
+                    × (u * u - (a * a - 1) * v * v ≡ 1
+                        × (s * s - (b * b - 1) * t * t ≡ 1
+                            × (1 < b
+                                × (b ≡mod⟨ 4 * y ⟩ 1
+                                    × (b ≡mod⟨ u ⟩ a
+                                        × (0 < v
+                                            × (y * y ∣ v
+                                                × (s ≡mod⟨ u ⟩ x × t ≡mod⟨ 4 * y ⟩ k))))))))))
+  unfolding Nat.sub d pell xn yn
+  matiyasevic {a} {k} =
+      (λ h. obtain h λ a1 e.
+          rw (← e.0, ← e.1)
+            (or_elim (Nat.eq-zero-or-pos k) (λ k0. rw k0 (a1, (le_rfl, or_inl (refl, refl))))
+              (fwd a1)),
+        λ (a1, (ky, o)).
+          or_elim o
+            (λ e.
+              let k0 = Nat.eq-zero_of_le-zero (rw e.1 at ky) in
+              ∣ (a1, (rw (k0, e.0) refl, rw (k0, e.1) refl)) ∣₁)
+            λ ex. obtain ex λ u e1. obtain e1 λ v e2. obtain e2 λ s e3. obtain e3 λ t e4.
+              obtain e4 λ b P.
+                let (xy, (uv, (st, (b1, (bm1, (ba, (vp, (yv, (sx, tk))))))))) = P in
+                obtain (eq-pell a1 xy) λ i e. obtain (eq-pell a1 uv) λ n f.
+                  obtain (eq-pell b1 st) λ j g.
+                    let ik =
+                      core a1 b1 i n j (rw e.1 at ky) (rw e.1 at bm1) (rw f.0 at ba) (rw f.1 at vp)
+                        (rw (e.1, f.1) at yv) (rw (g.0, f.0, e.0) at sx) (rw (g.1, e.1) at tk) in
+                    ∣ (a1, (ap (xn a1) (sym ik) ∙ sym e.0, ap (yn a1) (sym ik) ∙ sym e.1)) ∣₁)
     where
-      f : {b : Solution₁ d}
-          → IsFundamental b
-          → # 1 < Solution₁.x b
-            × (# 0 < Solution₁.y b × ((c : Solution₁ d) → ∃ λ (n : ℤ). c ≡ b ^ n ∨₁ c ≡ - b ^ n))
-      f H = ((IsFundamental.unfold H).0, ((IsFundamental.unfold H).1.0,
-          IsFundamental.eq-zpow-or-neg-zpow H))
+      d4 : {b c : ℕ} (b1 : 1 < b) → b ≡mod⟨ c ⟩ 1 → c ∣ b - 1
+      d4 b1 bm1 =
+          Int.nat_cast-dvd-nat_cast.0
+            (rw (Int.of_nat-sub (le_of_lt b1)) (Nat.ModEq.dvd (Nat.ModEq.symm bm1)))
 
-pub from Pell.Solution₁ use
-    wrap-cast as Pell-Solution₁-wrap-cast, unwrap-cast as Pell-Solution₁-unwrap-cast
-unfoldable pub from Pell.Solution₁ use coded as Pell-Solution₁-coded
-pub from Pell.Solution₁ use
-    comm_group as Pell-Solution₁-comm_group, has_distrib_neg as Pell-Solution₁-has_distrib_neg,
-    inhabited as Pell-Solution₁-inhabited
+      fwd : (a1 : 1 < a)
+          → k > 0
+          → 1 < a
+            × (k ≤ yn a1 k
+                × (xn a1 k ≡ 1 × yn a1 k ≡ 0
+                    ∨₁ ∃ λ u. ∃₄ λ v s t b.
+                      xn a1 k * xn a1 k - (a * a - 1) * yn a1 k * yn a1 k ≡ 1
+                      × (u * u - (a * a - 1) * v * v ≡ 1
+                          × (s * s - (b * b - 1) * t * t ≡ 1
+                              × (1 < b
+                                  × (b ≡mod⟨ 4 * yn a1 k ⟩ 1
+                                      × (b ≡mod⟨ u ⟩ a
+                                          × (0 < v
+                                              × (yn a1 k * yn a1 k ∣ v
+                                                  × (s ≡mod⟨ u ⟩ xn a1 k
+                                                      × t ≡mod⟨ 4 * yn a1 k ⟩ k))))))))))
+      fwd a1 kpos =
+          let ky = yn-ge-n a1 k in
+          let yv : yn a1 k * yn a1 k ∣ yn a1 (2 * (k * yn a1 k)) =
+            Dvd.dvd-trans (ysq-dvd-yy a1 k) ((y-dvd_iff a1 _ _).1 (dvd-mul_left _ 2)) in
+          let h2 : 2 ∣ yn a1 (2 * (k * yn a1 k)) =
+            Nat.ModEq.zero_iff_dvd.0
+              (Nat.ModEq.trans (yn-ModEq-two a1 _) (Dvd.dvd-ModEq-zero_nat (dvd-mul_right 2 _))) in
+          let c2 = Nat.Coprime-Coprime-dvd_right h2 (xy-Coprime a1 _) in
+          let uco =
+            Nat.Coprime-mul_right (Nat.Coprime-mul_right c2 c2)
+              (Nat.Coprime-Coprime-dvd_right (dvd_of_mul_left_dvd yv) (xy-Coprime a1 _)) in
+          let bb = Nat.chinese_remainder uco a 1 in
+          let b = bb.0 in
+          let ba = bb.1 ⬝₀ in
+          let bm1 = bb.1 ⬝₁ in
+          let yp : 0 < yn a1 k = StrictMono.unfold (StrictMono-y a1) _ _ kpos in
+          let kyp : 0 < k * yn a1 k = mul-pos kpos yp in
+          let m1 : 1 < 2 * (k * yn a1 k) = omega nat_arith in
+          let m0 : 0 < 2 * (k * yn a1 k) = omega nat_arith in
+          let vp : 0 < yn a1 (2 * (k * yn a1 k)) = StrictMono.unfold (StrictMono-y a1) _ _ m0 in
+          let e1 : xn a1 1 ≡ a = omega nat_arith in
+          let hau : a < xn a1 (2 * (k * yn a1 k)) =
+            subst (λ z. z < xn a1 (2 * (k * yn a1 k))) e1
+              (StrictMono.unfold (StrictMono-x a1) 1 _ m1) in
+          let b1 : 1 < b =
+            lt_of_lt_of_le a1
+              (subst (λ z. z ≤ b) (Nat.ModEq.unfold ba ∙ Nat.mod-eq_of_lt hau) (Nat.mod-le b _)) in
+          let tk = Nat.ModEq.of_dvd (d4 b1 bm1) (yn-ModEq-a-sub-one b1 k) in
+          let sx = (xy-ModEq_of_ModEq b1 a1 ba k).0 in
+          (a1, (ky,
+            or_inr (
+              ∣ (xn a1 (2 * (k * yn a1 k)),
+                ∣ (yn a1 (2 * (k * yn a1 k)),
+                  ∣ (xn b1 k,
+                    ∣ (yn b1 k,
+                      ∣ (b, (pell-eq a1 k, (pell-eq a1 _, (pell-eq b1 k, (b1, (bm1, (ba, (vp, (yv,
+                        (sx, tk)))))))))) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁)))
+
+      core : {b : ℕ} (a1 : 1 < a) (b1 : 1 < b) (i n j : ℕ)
+          → k ≤ yn a1 i
+          → b ≡mod⟨ 4 * yn a1 i ⟩ 1
+          → b ≡mod⟨ xn a1 n ⟩ a
+          → 0 < yn a1 n
+          → yn a1 i * yn a1 i ∣ yn a1 n
+          → xn b1 j ≡mod⟨ xn a1 n ⟩ xn a1 i
+          → yn b1 j ≡mod⟨ 4 * yn a1 i ⟩ k
+          → i ≡ k
+      core a1 b1 i n j ky bm1 ba vp yv sx tk =
+          or_elim (Nat.eq-zero-or-pos i) (λ i0. i0 ∙ sym (Nat.eq-zero_of_le-zero (rw i0 at ky)))
+            λ ipos.
+              let yp : 0 < yn a1 i = StrictMono.unfold (StrictMono-y a1) _ _ ipos in
+              let ge = yn-ge-n a1 i in
+              let iln : i ≤ n = le_of_not-gt λ hin.
+                not-lt_of_ge (Nat.le_of_dvd vp (dvd_of_mul_left_dvd yv))
+                  (StrictMono.unfold (StrictMono-y a1) _ _ hin) in
+              let yd : 4 * yn a1 i ∣ 4 * n = mul-dvd-mul_left 4 (dvd_of_ysq-dvd a1 yv) in
+              let jk =
+                Nat.ModEq.trans
+                  (Nat.ModEq.symm (Nat.ModEq.of_dvd (d4 b1 bm1) (yn-ModEq-a-sub-one b1 j))) tk in
+              let ki : k + i < 4 * yn a1 i = omega nat_arith in
+              let ji =
+                Or.resolve_right
+                  (ModEq-of_xn-ModEq a1 ipos iln
+                    (Nat.ModEq.trans (Nat.ModEq.symm (xy-ModEq_of_ModEq b1 a1 ba j).0) sx))
+                  λ ji'. not-le_of_gt ki (
+                    Nat.le_of_dvd (lt_of_lt_of_le ipos (Nat.le-add_left i k)) (
+                      Nat.ModEq.zero_iff_dvd.0 (
+                        Nat.ModEq.trans (Nat.ModEq.symm (Nat.ModEq.add_right i jk))
+                          (Nat.ModEq.of_dvd yd ji')))) in
+              sym (Nat.mod-eq_of_lt (lt_of_le_of_lt (Nat.le-add_left i k) ki))
+              ∙ Nat.ModEq.unfold (Nat.ModEq.trans (Nat.ModEq.symm (Nat.ModEq.of_dvd yd ji)) jk)
+              ∙ Nat.mod-eq_of_lt (lt_of_le_of_lt (Nat.le-add_right k i) ki)
+
+  pub eq-pow_of_pell_lem : {a y k : ℕ} (hy0 : y ≢ 0) (hk0 : k ≢ 0) (hyk : y ^ k < a)
+      → ↑ℤ (y ^ k) < # 2 * ↑ℤ a * ↑ℤ y - ↑ℤ y * ↑ℤ y - 𝟙
+  eq-pow_of_pell_lem {a} {y} {k} hy0 hk0 hyk =
+      let hya : y < a = lt_of_le_of_lt (Nat.le_self_pow hk0 y) hyk in
+      let h1 : 1 ≤ y = omega nat_arith in
+      let h2 : y + 1 ≤ a = omega nat_arith in
+      let h5 : 2 ≤ a = omega nat_arith in
+      let c1 : ℕ↑ {R = ℤ} (y ^ k) < ℕ↑ a = (Nat.cast-lt).1 hyk in
+      let c2 : ℕ↑ {R = ℤ} y + 𝟙 ≤ ℕ↑ a = rw (← Nat.cast-add-one) ((Nat.cast-le).1 h2) in
+      let c3 : 𝟙 ≤ ℕ↑ {R = ℤ} y = rw Nat.cast-one ((Nat.cast-le).1 h1) in
+      let c5 : # 2 ≤ ℕ↑ {R = ℤ} a = (Nat.cast-le).1 h5 in
+      linarith (over_int ⨾ c1 ⨾ c2 ⨾ c3 ⨾ c5 ⨾ c2 ✕ c3 ⨾ c3 ✕ c5) (reify terms) found tt
+
+  pub eq-pow_of_pell : {m n k : ℕ}
+      → n ^ k ≡ m
+        ↔ k ≡ 0 × m ≡ 1
+          ∨₁ 0 < k
+            × (n ≡ 0 × m ≡ 0
+                ∨₁ 0 < n
+                  × ∃ λ (w : ℕ). ∃₄ λ (a t z : ℕ) (a1 : 1 < a).
+                    xn a1 k ≡mod⟨ t ⟩ yn a1 k * (a - n) + m
+                    × (2 * a * n ≡ t + (n * n + 1)
+                        × (m < t
+                            × (n ≤ w
+                                × (k ≤ w
+                                    × a * a - ((w + 1) * (w + 1) - 1) * (w * z) * (w * z) ≡ 1)))))
+  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub d pell xn xz yz ◌∣ᵖ◌
+  eq-pow_of_pell {m} {n} {k = zero} =
+      (λ e. or_inl (refl, sym e), λ h. or_elim h (λ p. sym p.1) λ p. absurd (lt_irrefl 0 p.0))
+  eq-pow_of_pell {m} {n = zero} {k = suc k} =
+      (λ e. or_inr (omega nat_arith, or_inl (refl, sym e ∙ z0 k)),
+        λ h.
+          or_elim h (λ (p, p'). absurd (omega nat_arith))
+            λ p. or_elim p.1 (λ q. z0 k ∙ sym q.1) λ q. absurd (lt_irrefl 0 q.0))
+    where
+      z0 : (j : ℕ) → ◌≡◌ {A = ℕ} (0 ^ suc j) 0
+      z0 j = omega nat_arith
+  eq-pow_of_pell {m} {n = suc n} {k = suc k} =
+      (λ e. or_inr (omega nat_arith,
+          or_inr
+            (omega nat_arith, rw (← e) (fw (suc n) (suc k) (omega nat_arith) (omega nat_arith)))),
+        λ h.
+          or_elim h (λ (p, p'). absurd (omega nat_arith))
+            λ (hk, h').
+              or_elim h' (λ (p, p'). absurd (omega nat_arith))
+                λ (hn, ex). bw (suc n) (suc k) m hn hk ex)
+    where
+      fw : (n k : ℕ) (hn : 0 < n) (hk : 0 < k)
+          → ∃ λ (W : ℕ). ∃₄ λ (a t z : ℕ) (a1 : 1 < a).
+            xn a1 k ≡mod⟨ t ⟩ yn a1 k * (a - n) + n ^ k
+            × (2 * a * n ≡ t + (n * n + 1)
+                × (n ^ k < t
+                    × (n ≤ W × (k ≤ W × a * a - ((W + 1) * (W + 1) - 1) * (W * z) * (W * z) ≡ 1))))
+      fw n k hn hk =
+          let W = max n k in
+          let nw = le-max_left n k in
+          let kw = le-max_right n k in
+          let w1 : 1 < W + 1 = Nat.succ-lt-succ (lt_of_lt_of_le hn nw) in
+          let a = xn w1 W in
+          let hnx : W < a = n-lt-xn w1 W in
+          let a1 : 1 < a = omega nat_arith in
+          let na : n ≤ a = le_trans nw (le_of_lt hnx) in
+          let w0 : 0 < W + 1 = omega nat_arith in
+          let nt : ℕ↑ {R = ℤ} (n ^ k) < # 2 * ℕ↑ a * ℕ↑ n - ℕ↑ n * ℕ↑ n - # 1 =
+            eq-pow_of_pell_lem (ne_of_gt hn) (ne_of_gt hk) (
+              lt_of_lt_of_le
+                (lt_of_lt_of_le (Nat.pow-lt-pow_left (Nat.lt-succ_of_le nw) (ne_of_gt hk))
+                  (Nat.pow-le-pow_right w0 kw))
+                (xn-ge-a-pow w1 W)) in
+          let c1 : ℕ↑ {R = ℤ} (2 * a * n) ≡ # 2 * ℕ↑ a * ℕ↑ n =
+            rw (Int.nat_cast-mul, Int.nat_cast-mul) refl in
+          let c2 = Int.nat_cast-mul n n in
+          let hQP : n * n + 1 + n ^ k < 2 * a * n = omega (nat_arith, int_arith, c1, c2, nt) in
+          let t = 2 * a * n - (n * n + 1) in
+          let ta : 2 * a * n ≡ t + (n * n + 1) = omega nat_arith in
+          let te : ℕ↑ {R = ℤ} t ≡ # 2 * ℕ↑ a * ℕ↑ n - ℕ↑ n * ℕ↑ n - # 1 =
+            omega (nat_arith, int_arith, c1, c2, ta) in
+          let dz : ∃ (λ c. yn w1 W ≡ W * c) = dec (Nat.ModEq.zero_iff_dvd.0
+              (Nat.ModEq.trans (yn-ModEq-a-sub-one w1 W) (Dvd.dvd-ModEq-zero_nat dvd_rfl))) in
+          obtain dz λ z ze. ∣ (W,
+            ∣ (a,
+              ∣ (t,
+                ∣ (z,
+                  ∣ (a1,
+                    (Nat.mod_eq_of_dvd (
+                      rw (te, Int.nat_cast-add, Int.nat_cast-mul, Int.of_nat-sub na)
+                        (x-sub-y-dvd-pow a1 n k)),
+                    (ta, (omega nat_arith, (nw, (kw,
+                    rw ze at (pell-eq w1 W))))))) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁
+
+      bw : (n k m : ℕ) (hn : 0 < n) (hk : 0 < k)
+          → ∃ (λ (W : ℕ). ∃₄ λ (a t z : ℕ) (a1 : 1 < a).
+            xn a1 k ≡mod⟨ t ⟩ yn a1 k * (a - n) + m
+            × (2 * a * n ≡ t + (n * n + 1)
+                × (m < t
+                    × (n ≤ W × (k ≤ W × a * a - ((W + 1) * (W + 1) - 1) * (W * z) * (W * z) ≡ 1)))))
+          → n ^ k ≡ m
+      bw n k m hn hk ex = obtain ex λ W e. obtain e λ a e. obtain e λ t e. obtain e λ z e.
+          obtain e λ a1 h.
+            let nw = h.1.1.1.0 in
+            let hw1 : 1 < W + 1 = Nat.succ-lt-succ (lt_of_lt_of_le hn nw) in
+            let w0 : 0 < W + 1 = omega nat_arith in
+            obtain (eq-pell hw1 h.1.1.1.1.1) λ j hj.
+              let hj0 : 0 < j = Nat.pos_of_ne-zero λ j0. lt_irrefl 1 (rw (hj.0, j0) at a1) in
+              let dv : ∃ (λ c. yn hw1 j ≡ W * c) = ∣ (z, sym hj.1) ∣₁ in
+              let wj = Nat.le_of_dvd hj0 (
+                Nat.ModEq.zero_iff_dvd.0 (
+                  Nat.ModEq.trans (Nat.ModEq.symm (yn-ModEq-a-sub-one hw1 j))
+                    ((Nat.ModEq.zero_iff_dvd).1 (enc dv)))) in
+              let hnka : n ^ k < a = rw hj.0 (
+                lt_of_lt_of_le
+                  (lt_of_lt_of_le (Nat.pow-lt-pow_left (Nat.lt-succ_of_le nw) (ne_of_gt hk))
+                    (Nat.pow-le-pow_right w0 (le_trans h.1.1.1.1.0 wj)))
+                  (xn-ge-a-pow hw1 j)) in
+              let nt = eq-pow_of_pell_lem (ne_of_gt hn) (ne_of_gt hk) hnka in
+              let ta = h.1.0 in
+              let c1 : ℕ↑ {R = ℤ} (2 * a * n) ≡ # 2 * ℕ↑ a * ℕ↑ n =
+                rw (Int.nat_cast-mul, Int.nat_cast-mul) refl in
+              let c2 = Int.nat_cast-mul n n in
+              let te : ℕ↑ {R = ℤ} t ≡ # 2 * ℕ↑ a * ℕ↑ n - ℕ↑ n * ℕ↑ n - # 1 =
+                omega (nat_arith, int_arith, c1, c2, ta) in
+              let ntt : n ^ k < t = omega (nat_arith, int_arith, c1, c2, ta, te, nt) in
+              let tm : xn a1 k ≡mod⟨ t ⟩ yn a1 k * (a - n) + n ^ k = Nat.mod_eq_of_dvd (
+                rw (te, Int.nat_cast-add, Int.nat_cast-mul,
+                    Int.of_nat-sub (le_trans (Nat.le_self_pow (ne_of_gt hk) n) (le_of_lt hnka)))
+                  (x-sub-y-dvd-pow a1 n k)) in
+              rw (Nat.mod-eq_of_lt ntt, Nat.mod-eq_of_lt h.1.1.0) at
+                (Nat.ModEq.unfold (
+                  Nat.ModEq.add_left_cancel' (yn a1 k * (a - n))
+                    (Nat.ModEq.trans (Nat.ModEq.symm tm) h.0)))
+
+pub from Pell use dnsq as Pell-dnsq
 
 -- ── rulesets
-pub ruleset simps = (Pell.Solution₁.y-inv, Pell.Solution₁.x-mk, Pell.Solution₁.x-mul,
-    Pell.Solution₁.y-mul, Pell.Solution₁.x-neg, Pell.Solution₁.y-mk, Pell.Solution₁.y-one,
-    Pell.Solution₁.x-inv, Pell.Solution₁.coe-mk, Pell.Solution₁.y-neg, Pell.Solution₁.x-one)
+pub ruleset simps = (Pell.d-pos, Pell.pell_zd-succ, Pell.pell-eqz, Pell.xn-succ, Pell.yz-succ,
+    Pell.xn-zero, Pell.xz-succ, Pell.re-pell_zd, Pell.pell-eq, Pell.pell-val, Pell.yn-succ,
+    Pell.yn-zero, Pell.im-pell_zd)

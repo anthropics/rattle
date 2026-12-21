@@ -1,16 +1,21 @@
--- expect: reject [NotStructural] f
--- message: leaves out argument 2 (`φ`), which no recursion generalizes
--- code: match-call-changes-an-argument-that-the-recursion-keeps f
+-- expect: reject [ScrutineeInCase] g
+-- message: a case of this `elim` names its induction hypothesis
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `f n` is a function of every cofibration, and the induction hypothesis holds at the clause's alone (matches §15.2).
+-- As ACallNamesTheScrutineeOfAnElimThatIsEnteredAgain.antt. The call stands in the `zero` case, which names no hypothesis itself, but also runs
+-- when the other case asks for its hypothesis. Admitted, `g 2` would be 2, where the text, with `zero` read for `m`, says 1.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-at : ((ψ : 𝔽) → ℕ) → ℕ
-at k = k (0 = 1)
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-f : ℕ → (φ : 𝔽) → ℕ
-f zero φ = zero
-f (suc n) φ = at (f n)
+infixl 20 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc n + m = suc (n + m)
+
+abbrev g : ℕ → ℕ
+g zero = zero
+g (suc m) = elim m [ zero ↦ suc (g m) | suc (k → hk) ↦ hk ]

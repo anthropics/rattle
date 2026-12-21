@@ -1,215 +1,182 @@
 // Modified by Anthropic, 2026-12-14
 
-use core::marker::Model;
+//! Making and removing directories.
+
+use crate::ffi::OsString;
 use crate::fmt::Debug;
-use crate::fs::file::{self, O_CREAT, O_RDWR, O_TRUNC, O_WRONLY, READING};
-use crate::fs::path::Terminated;
-use crate::fs::{AsPath, File};
-use crate::io::{self, Error, Message, message};
-use crate::os::unix::fs::OpenOptionsExt;
+use crate::fs::directory::O_DIRECTORY;
+use crate::fs::file::{AT_FDCWD, READING};
+use crate::fs::remove::AT_REMOVEDIR;
+use crate::fs::system::{to_string, to_unit};
+use crate::fs::{AsPath, ReadDir, remove_file, symlink_metadata};
+use crate::io::{self, ErrorKind};
+use crate::os::fd::checked;
+use crate::os::linux;
+use crate::path::RefPath;
+use crate::vec::Vec;
 
-const O_EXCL: u32 = 0o200;
-const O_APPEND: u32 = 0o2000;
-const O_ASYNC: u32 = 0o20000;
-const O_DIRECT: u32 = 0o40000;
-const O_TMPFILE: u32 = 0o20000000;
+const O_NOFOLLOW: u32 = 0o400000;
 
-const O_ACCMODE: u32 = 3;
+const NOT_A_DIRECTORY: i32 = 20;
+const IS_A_LINK: i32 = 40;
 
-#[derive(Clone, Debug, Drop)]
-pub struct OpenOptions {
-    read: bool,
-    write: bool,
-    append: bool,
-    truncate: bool,
-    create: bool,
-    create_new: bool,
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn create_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    DirBuilder::new().create(path)
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn create_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    DirBuilder::new().recursive(true).create(path)
+}
+
+#[derive(Debug, Drop)]
+pub struct DirBuilder {
     mode: u32,
-    custom: u32,
+    recursive: bool,
 }
 
-impl Model for OpenOptions {
-    ghost Value = { specs.control.Options };
-    ghost OpenOptions = {
-        λ read write append truncate create create_new mode custom. record {
-          read = read; write = write; append = append; truncate = truncate; create = create;
-          create_new = create_new; mode = mode; custom = custom;
-        }
-    };
-}
-
-impl OpenOptions {
-    pub fn new() -> OpenOptions
-        ensures { result ≡ specs.control.no_options }
-    {
-        OpenOptions {
-            read: false,
-            write: false,
-            append: false,
-            truncate: false,
-            create: false,
-            create_new: false,
-            mode: 0o666,
-            custom: 0,
-        }
+impl DirBuilder {
+    pub fn new() -> DirBuilder {
+        DirBuilder { mode: 0o777, recursive: false }
     }
 
-    pub fn read(&mut self, read: bool) -> &mut OpenOptions
-        ensures { (result.old ≡ record self.old { read = read }) × (self.new ≡ result.new) }
-    {
-        self.read = read;
+    /// Whether to make missing parents too, and to accept a directory that exists.
+    pub fn recursive(&mut self, recursive: bool) -> &mut DirBuilder {
+        self.recursive = recursive;
         self
     }
 
-    pub fn write(&mut self, write: bool) -> &mut OpenOptions
-        ensures { (result.old ≡ record self.old { write = write }) × (self.new ≡ result.new) }
-    {
-        self.write = write;
-        self
-    }
-
-    /// Each write goes to the end of the file. This implies `write`.
-    pub fn append(&mut self, append: bool) -> &mut OpenOptions
-        ensures { (result.old ≡ record self.old { append = append }) × (self.new ≡ result.new) }
-    {
-        self.append = append;
-        self
-    }
-
-    pub fn truncate(&mut self, truncate: bool) -> &mut OpenOptions
-        ensures { (result.old ≡ record self.old { truncate = truncate }) × (self.new ≡ result.new) }
-    {
-        self.truncate = truncate;
-        self
-    }
-
-    pub fn create(&mut self, create: bool) -> &mut OpenOptions
-        ensures { (result.old ≡ record self.old { create = create }) × (self.new ≡ result.new) }
-    {
-        self.create = create;
-        self
-    }
-
-    /// Fails if the path exists, even as a broken link. This overrides `create` and `truncate`.
-    pub fn create_new(&mut self, create_new: bool) -> &mut OpenOptions
-        ensures { (result.old ≡ record self.old { create_new = create_new }) × (self.new ≡ result.new) }
-    {
-        self.create_new = create_new;
-        self
-    }
-
-    #[partial]
-    #[unconfined]
-    pub fn open<P: AsPath + Drop>(&self, path: P) -> io::Result<File>
-        panics_only_if {
-            P-AsPath.to_path-allows this-call (record { now = path }) panic ⊎ P-Drop.drop-allows this-call path panic
-        }
-        requires io {
-            (specs.control.are_valid self.now ≡ true)
-            × specs.fs.IsPath (P-AsPath.text path)
-            × specs.fs.MayOpen File-ghosts.allows this-call.ends io.old
-                (specs.control.IsOpenBy self.now (P-AsPath.text path ++ [ 0 ]))
-        }
-        always io { specs.fs.Follows File-ghosts.allows io.log }
-        ensures io {
-            specs.fs.Opens (λ error. error) this-call.ends io.old io.new
-              (specs.control.IsOpenBy self.now (P-AsPath.text path ++ [ 0 ])) result
-        }
-    {
-        if let Some(message) = self.refusal() {
-            return Err(Error::with_message(message));
-        }
-
-        let (flags, mode) = self.for_linux();
-        file::open(Terminated::new(path), flags, mode)
-    }
-
-    fn refusal(&self) -> Option<&'static Message>
-        ensures valid { specs.control.are_valid self.now ≡ true → result ≡ None }
-        ensures may_add { result ≡ None → specs.control.may_add self.now.custom ≡ true }
-    {
-        let (writes, creates) = (self.write || self.append, self.create || self.create_new);
-        let truncates = self.truncate && !self.create_new;
-        if (!writes && (creates || truncates)) || (self.append && truncates) {
-            return Some(message!(InvalidInput, "creating or truncating a file requires write or append access"));
-        }
-        if !writes && !self.read {
-            return Some(message!(InvalidInput, "must specify at least one of read, write, or append access"));
-        }
-        if has_flag(self.custom, O_ASYNC) || has_flag(self.custom, O_DIRECT) {
-            return Some(message!(InvalidInput, "asynchronous signals and direct access aren't supported"));
-        }
-        None
-    }
-
-    fn for_linux(&self) -> (u32, u32)
-        requires { specs.control.may_add self.now.custom ≡ true }
-        ensures may_open { specs.fs.may_open result.0 result.1 ≡ true }
-        ensures flags { result.0 ≡ specs.control.flags self.now }
-        ensures mode {
-            result.1 ≡ cond (specs.control.creates self.now || specs.control.needs_mode self.now.custom) self.now.mode 0
-        }
-    {
-        let (writes, creates) = (self.write || self.append, self.create || self.create_new);
-        let access = if !writes { 0 } else if self.read { O_RDWR } else { O_WRONLY };
-        let others = with_choices(access, self.create_new, self.truncate && !self.create_new, self.append);
-        flags_and_mode(others, creates, self.mode, self.custom)
-    }
-}
-
-impl File {
-    pub fn options() -> OpenOptions
-        ensures { result ≡ specs.control.no_options }
-    {
-        OpenOptions::new()
-    }
-
-    /// Opens it to read and write, and fails if it exists.
     #[partial]
     #[never_panics]
     #[unconfined]
-    pub fn create_new<P: AsPath + Drop>(path: P) -> io::Result<File> {
-        OpenOptions::new().read(true).write(true).create_new(true).open(path.as_ref())
+    pub fn create<P: AsPath + Drop>(&self, path: P) -> io::Result<()> {
+        if self.recursive { self.create_all(path.as_ref()) } else { self.create_one(path.as_ref()) }
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn create_all(&self, path: RefPath<'_>) -> io::Result<()> {
+        let mut missing = Vec::new();
+        for ancestor in path.ancestors() {
+            if ancestor.as_os_str().is_empty() {
+                break;
+            }
+            match self.create_one(ancestor) {
+                Ok(()) => break,
+                Err(error) if error.kind() == ErrorKind::NotFound => missing.push(ancestor),
+                Err(error) => return Err(error),
+            }
+        }
+        while let Some(next) = missing.pop() {
+            self.create_one(next)?;
+        }
+        Ok(())
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn create_one(&self, path: RefPath<'_>) -> io::Result<()> {
+        let string = to_string(path)?;
+        let outcome = to_unit(linux::mkdir(string.as_slice(), self.mode));
+        if outcome.is_err() && self.recursive && path.is_dir() { Ok(()) } else { outcome }
     }
 }
 
-impl OpenOptionsExt for OpenOptions {
-    fn mode(&mut self, mode: u32) -> &mut OpenOptions {
+pub trait DirBuilderExt {
+    /// The permissions of each new directory, before the umask.
+    fn mode(&mut self, mode: u32) -> &mut Self;
+}
+
+impl DirBuilderExt for DirBuilder {
+    fn mode(&mut self, mode: u32) -> &mut DirBuilder {
         self.mode = mode;
         self
     }
+}
 
-    fn custom_flags(&mut self, flags: i32) -> &mut OpenOptions {
-        self.custom = flags.cast_unsigned() & !O_ACCMODE;
-        self
+/// It has to be empty.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn remove_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    let path = to_string(path)?;
+    to_unit(linux::rmdir(path.as_slice()))
+}
+
+/// It follows no symbolic link below the path, even one that is made meanwhile, since it names each
+/// file by its open parent.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn remove_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    let path = path.as_ref();
+    if symlink_metadata(path)?.is_symlink() {
+        return remove_file(path);
+    }
+
+    let mut open = Vec::new();
+    open.push(Emptied::open(AT_FDCWD, &path.as_os_str().to_os_string())?);
+    while let Some(mut directory) = open.pop() {
+        let Some(entry) = directory.entries.next() else {
+            remove_in(directory.parent, &directory.name, AT_REMOVEDIR)?;
+            continue;
+        };
+        let (parent, name) = (directory.descriptor, entry?.file_name());
+        open.push(directory);
+
+        match Emptied::open(parent, &name) {
+            Ok(child) => open.push(child),
+            Err(error) if matches!(error.raw_os_error(), Some(NOT_A_DIRECTORY | IS_A_LINK)) => remove_in(parent, &name, 0)?,
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// A directory that is being emptied. Its entries keep its descriptor open.
+struct Emptied {
+    parent: u32,
+    name: OsString,
+    descriptor: u32,
+    entries: ReadDir,
+}
+
+impl Emptied {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn open(parent: u32, name: &OsString) -> io::Result<Emptied> {
+        let string = to_string(name)?;
+        let opened = checked(linux::openat(parent, string.as_slice(), READING + O_DIRECTORY + O_NOFOLLOW, 0))?;
+        let descriptor = (opened & 0xffff_ffff) as u32;
+        Ok(Emptied { parent, name: name.clone(), descriptor, entries: ReadDir::new(descriptor, name.as_ref()) })
     }
 }
 
-fn with_choices(access: u32, is_new: bool, truncates: bool, appends: bool) -> u32
-    requires { access < 3 }
-    ensures { result ≡ access + cond is_new 0x80 0 + cond truncates 0x200 0 + cond appends 0x400 0 }
-{
-    let exclusion = if is_new { O_EXCL } else { 0 };
-    let truncation = if truncates { O_TRUNC } else { 0 };
-    let appending = if appends { O_APPEND } else { 0 };
-    access + exclusion + truncation + appending
+/// A derived drop would have to end.
+impl Drop for Emptied {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn drop(&mut self);
 }
 
-fn flags_and_mode(others: u32, create: bool, mode: u32, custom: u32) -> (u32, u32)
-    requires others { others < 2048 × others % 512 < 256 × others % 128 < 3 }
-    requires custom { specs.control.may_add custom ≡ true }
-    ensures may_open { specs.fs.may_open result.0 result.1 ≡ true }
-    ensures flags { result.0 ≡ bit_or custom (0x80100 + cond create 0x40 0 + others) }
-    ensures mode { result.1 ≡ cond (create || specs.control.needs_mode custom) mode 0 }
-{
-    let chosen = READING + if create { O_CREAT } else { 0 } + others;
-    let needs_mode = create || has_flag(custom, O_CREAT) || has_flag(custom, O_TMPFILE);
-    (custom | chosen, if needs_mode { mode } else { 0 })
-}
-
-fn has_flag(flags: u32, flag: u32) -> bool
-    requires { 0 < flag }
-    ensures { result ≡ eqb (flags / flag % 2) 1 }
-{
-    flags / flag % 2 == 1
+/// Someone else may have removed it already.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn remove_in(parent: u32, name: &OsString, flags: u32) -> io::Result<()> {
+    let string = to_string(name)?;
+    match to_unit(linux::unlinkat(parent, string.as_slice(), flags)) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }

@@ -3,363 +3,215 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Construction of homotopies for the Dold-Kan correspondence
+-- # The normalized Moore complex and the alternating face map complex are homotopy equivalent
 --
--- (The general strategy of proof of the Dold-Kan correspondence is explained
--- in `mathlib.AlgebraicTopology.DoldKan.Equivalence`.)
---
--- The purpose of the files `mathlib.AlgebraicTopology.DoldKan.Homotopies`,
--- `mathlib.AlgebraicTopology.DoldKan.Faces`, `mathlib.AlgebraicTopology.DoldKan.Projections` and
--- `mathlib.AlgebraicTopology.DoldKan.PInfty` is to construct an idempotent endomorphism
--- `DoldKan.p_infty : K [X] ⟶ K [X]` of the alternating face map complex for each
--- `X : SimplicialObject C` when `C` is a preadditive category.
--- In the case `C` is abelian, this `DoldKan.p_infty` shall be the projection on the normalized
--- Moore subcomplex of `K [X]` associated to the decomposition of the complex `K [X]` as a direct
--- sum of this normalized subcomplex and of the degenerate subcomplex.
---
--- In `mathlib.AlgebraicTopology.DoldKan.PInfty`, this endomorphism `DoldKan.p_infty` shall be
--- obtained by passing to the limit idempotent endomorphisms `P q` for all `(q : ℕ)`. These
--- endomorphisms `P q` are defined by induction. The idea is to start from the identity endomorphism
--- `P 0` of `K [X]` and to ensure by induction that the `q` higher face maps (except `d₀`) vanish on
--- the image of `P q`. Then, in a certain degree `n`, the image of `P q` for a big enough `q` will
--- be contained in the normalized subcomplex. This construction is done in
--- `mathlib.AlgebraicTopology.DoldKan.Projections`.
---
--- It would be easy to define the `P q` degreewise (similarly as it is done
--- in *Simplicial Homotopy Theory* by Goerss-Jardine p. 149), but then we would
--- have to prove that they are compatible with the differential (i.e. they
--- are chain complex maps), and also that they are homotopic to the identity.
--- These two verifications are quite technical. In order to reduce the number
--- of such technical lemmas, the strategy that is followed here is to define
--- a series of null homotopic maps `Hσ q` (attached to families of maps `hσ`)
--- and use these in order to construct `P q` : the endomorphisms `P q`
--- shall basically be obtained by altering the identity endomorphism by adding
--- null homotopic maps, so that we get for free that they are morphisms
--- of chain complexes and that they are homotopic to the identity. The most
--- technical verifications that are needed about the null homotopic maps `Hσ`
--- are obtained in `mathlib.AlgebraicTopology.DoldKan.Faces`.
---
--- In this file `mathlib.AlgebraicTopology.DoldKan.Homotopies`, we define the null homotopic maps
--- `Hσ q : K [X] ⟶ K [X]`, show that they are natural (see `DoldKan.nat_trans_h_σ`) and
--- compatible with the application of additive functors (see `DoldKan.map-H_σ`).
---
--- ## References
--- * [Albrecht Dold, *Homology of Symmetric Products and Other Functors of Complexes*][dold1958]
--- * [Paul G. Goerss, John F. Jardine, *Simplicial Homotopy Theory*][goerss-jardine-2009]
+-- In this file, when the category `A` is abelian, we obtain the homotopy equivalence
+-- `DoldKan.homotopy_equiv_normalized_moore_complex_alternating_face_map_complex` between the
+-- normalized Moore complex and the alternating face map complex of a simplicial object in `A`.
 
-from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_zero_hom
-from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+from mathlib.Algebra.Homology.Additive use
+    HomologicalComplex-add_comm_group_hom, HomologicalComplex-has_zero_hom
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded
-from mathlib.Algebra.Homology.Homotopy use Homotopy
-use mathlib.Algebra.Homology.Homotopy.Homotopy
-from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use alternating_face_map_complex
+from mathlib.Algebra.Homology.HomologicalComplex use ChainComplexᶜ, HomologicalComplexᶜ
+use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+from mathlib.Algebra.Homology.Homotopy use Homotopy, HomotopyEquiv, d_next, prev_d
+from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use
+    alternating_face_map_complex, inclusion_of_moore_complex_map
 use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-use mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory
+from mathlib.AlgebraicTopology.MooreComplex use normalized_moore_complex
 from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject
-use mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.Opposite.Opposite
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.CategoryTheory.Abelian.Basic use Abelian
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom-map, eq_to_hom_refl
-from mathlib.CategoryTheory.Linear.Basic use Linear-preadditive_int_linear
-use mathlib.CategoryTheory.Linear.Basic.Linear
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
+use mathlib.CategoryTheory.EpiMono.SplitMono
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+use mathlib.Core.Data.Zero.Zero
+from mathlib.Instances.Parts.Limits use add_groups, additive_categories, categories, encodings
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommGroup-to_int_module, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Fin-has_of_nat, Int-has_neg, Int-monoid, Int-ring,
-    Int-semiring, Monoid-to_npow, NPow-to_pow, Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_lt,
-    Nat-has_one, Nat-has_sub, Nat-ne_zero_succ, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZSMul-to_smul, add-neg_cancel, mul_action_int_of_subtraction_monoid, neg-smul, one-smul,
-    pow-one, pow-zero, ℤ#
+    AddCancelCommMonoid-to_add_cancel_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddMonoidHom-fun_like-coe,
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add, Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_lt, Nat-has_one,
+    SubNegMonoid-to_add_monoid, add-zero, zero-add
 from mathlib.Prelude.Base use
-    #', Coded, El, El-encodes, El-mere, Fin, SameCode-refl, ap, ap₂, back, by_em, dec, enc, in_eq,
-    in_refl, out_eq, refl, suc, sym, zero, Π_encodes, ℕ, ℤ, ℤ_coded, ⇓, ≡_encodes, 𝟘, -◌, ◌+◌, ◌-◌,
-    ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    Fin-coded, Nat-dec_lt, Nat-preorder, Opposite-coded, Preorder-to_le, ite-eq_left, ite-eq_right,
-    le_refl, if◌then◌else◌, ◌ᵒᵖ₀
+    Coded, ap, ap₂, in_eq, refl, suc, zero, Π_coded, ℕ, ⇓, 𝟘, ◌+◌, ◌<◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Nat-preorder, dite-eq_left, le_refl
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Functor-category, Functor-coded,
-    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, comp-zero,
-    zero-comp, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec⁰
-mod Fin where
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-two
-  pub from mathlib.Core.Prelude.Fin use coded, mk
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
-      Additive, map-add, map-sum, map-zsmul
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat.Le use intro as Le-intro
-  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_iff, succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      lt-succ_of_le, not-succ-le-zero, sub-le, succ-pos
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
+    Category, HasZeroMorphisms-zero, Preadditive, comp-zero, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+pub mod DoldKan where
+  pub from mathlib.AlgebraicTopology.DoldKan.Homotopies.DoldKan use H_σ, c-mk, h_σ', h_σ'-eq-zero
+  pub from mathlib.AlgebraicTopology.DoldKan.Normalized.DoldKan use
+      p_infty_to_normalized_moore_complex,
+      p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map,
+      split_mono_inclusion_of_moore_complex_map-id
+  pub from mathlib.AlgebraicTopology.DoldKan.PInfty.DoldKan use
+      P-IsEventuallyConstant, p_infty, p_infty-f
+  pub from mathlib.AlgebraicTopology.DoldKan.Projections.DoldKan use P, P-f_0_eq
+  unfoldable pub from mathlib.AlgebraicTopology.DoldKan.Homotopies.DoldKan use homotopy_h_σ_to_zero
+  unfoldable pub from mathlib.AlgebraicTopology.DoldKan.Normalized.DoldKan use
+      split_mono_inclusion_of_moore_complex_map
+  unfoldable pub from mathlib.AlgebraicTopology.DoldKan.Projections.DoldKan use Q
+mod Homotopy where
+  pub from mathlib.Algebra.Homology.Homotopy.Homotopy use
+      add, add-hom, comm, comp_left, comp_left-hom, d_next-succ-ChainComplex,
+      d_next-zero-ChainComplex, equiv_sub_zero, null_homotopy'-hom, of_eq, of_eq-hom,
+      prev_d-ChainComplex, refl, symm, trans, trans_hom, zero
 
 pub mod DoldKan where
-  -- As we are using chain complexes indexed by `ℕ`, we shall need the relation `c` such `c m n` if
-  -- and only if `n + 1 ≡ m`.
-  abbrev pub c : ComplexShape ℕ
-  c = ComplexShape.down ℕ
+  -- Inductive construction of homotopies from `P q` to the identity
+  unfoldable pub homotopy_p_to_id {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      (X : SimplicialObject 𝒞) (q : ℕ)
+      → Homotopy (P 𝒞 q) (𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ (AlternatingFaceMapComplex.obj X))
+  homotopy_p_to_id {C} ⦃cC⦄ ⦃𝒞⦄ ⦃paC⦄ X zero = Homotopy.refl _
+  homotopy_p_to_id {C} ⦃cC⦄ ⦃𝒞⦄ ⦃paC⦄ X (suc q) =
+      let p = P 𝒞 {X = X} q in
+      let h = H_σ 𝒞 {X = X} q in
+      let o = 𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ (AlternatingFaceMapComplex.obj X) in
+      Homotopy.trans
+        (Homotopy.of_eq (in_eq
+            (Preadditive.comp-add _ _ _ p _ h ∙ ap (◌+ (p ≫ h)) (Category.comp-id p))))
+        (Homotopy.trans
+          (Homotopy.add {g₂ = p ≫ 𝟘} (homotopy_p_to_id X q)
+            (Homotopy.comp_left (homotopy_h_σ_to_zero 𝒞 {X = X} q) p))
+          (Homotopy.of_eq (in_eq (
+              ap (o +◌) (comp-zero ⦃zmC = HomologicalComplex.has_zero_morphisms⦄ {f = p})
+              ∙ add-zero o))))
 
-  -- Helper when we need some `c.Rel i j` (i.e. `ComplexShape.down ℕ`), e.g.
-  -- `c-mk n (n + 1) refl`
-  pub c-mk : (i j : ℕ) (h : j + 1 ≡ i) → ComplexShape-Rel c i j
-  c-mk i j h = ComplexShape.down-mk i j h
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      (X : SimplicialObject 𝒞) where
+    -- The complement projection `Q q` to `P q` is homotopic to zero.
+    unfoldable pub homotopy_q_to_zero : (q : ℕ) → Homotopy (Q 𝒞 {X = X} q) 𝟘
+    unfolding Q
+    homotopy_q_to_zero q =
+        (Homotopy.equiv_sub_zero 𝒞
+            {f = 𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩
+              (AlternatingFaceMapComplex.obj X)}).0
+          (Homotopy.symm (homotopy_p_to_id X q))
 
-  -- This lemma is meant to be used with `Homotopy.null_homotopic_map'-f_of_not-Rel_left`
-  pub cs-down_0_not-Rel_left : (j : ℕ) → ¬ ComplexShape-Rel c 0 j
-  cs-down_0_not-Rel_left j hj = Nat.not-succ-le-zero j (rw (out_eq hj) (le_refl 0))
-
-  -- The sequence of maps which gives the null homotopic maps `Hσ` that shall be in the inductive
-  -- construction of the projections `P q` of the alternating face map complex
-  -- `AlternatingFaceMapComplex.obj X`
-  unfoldable pub h_σ {ℓ κ} :
-      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} (q n : ℕ)
-      → X.obj (⦋ n ⦌ ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)
-  h_σ 𝒞 {X} q n =
-      let instance i𝒞 = 𝒞 in
-      if n <ᵖ q
-      then 𝟘
-      else (- ℤ# 1) ^ (n - q)
-        • SimplicialObject.σ X (Fin.mk (n - q) (Nat.lt-succ_of_le (Nat.sub-le n q)))
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- We can turn `hσ` into a datum that can be passed to `Homotopy.null_homotopic_map'`.
-    unfoldable pub h_σ' {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} (q n m : ℕ)
-        → ComplexShape-Rel c m n
-        → (AlternatingFaceMapComplex.obj ⦃𝒞 = 𝒞⦄ X).X n
-          ⟶⟨ 𝒞 ⟩ (AlternatingFaceMapComplex.obj ⦃𝒞 = 𝒞⦄ X).X m
-    h_σ' 𝒞 {X} q n m h =
-        let instance i𝒞 = 𝒞 in
-        h_σ 𝒞 {X = X} q n
-        ≫ eq_to_hom (𝒞 ˢᵗ) (
-            in_eq (
-              ap X.obj {x = ⦋ n + 1 ⦌ ᵒᵖ₀} {y = ⦋ m ⦌ ᵒᵖ₀}
-                let e : ⦋ n + 1 ⦌ ≡ ⦋ m ⦌ =
-                    Path.shut let e' : n + 1 ≡ m = dec h in λ i. record { len = e' i } in
-                  λ i. record { unop = e i }))
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} {q n : ℕ} where
-      pub h_σ'-eq-zero :
-          {m : ℕ} (hnq : n < q) (hnm : ComplexShape-Rel c m n) → h_σ' 𝒞 {X = X} q n m hnm ≡ 𝟘
-      unfolding h_σ h_σ'
-      h_σ'-eq-zero hnq hnm = rw (ite-eq_left hnq) zero-comp
-
-      pub h_σ'-eq : {a m : ℕ} (ha : n ≡ a + q) (hnm : ComplexShape-Rel c m n)
-          → h_σ' 𝒞 {X = X} q n m hnm
-            ≡ ((- ℤ# 1) ^ a
-                • SimplicialObject.σ X (Fin.mk a (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha)))))
-              ≫ eq_to_hom (𝒞 ˢᵗ) (
-                  in_eq (
-                    ap X.obj
-                      let e : ⦋ n + 1 ⦌ ≡ ⦋ m ⦌ =
-                          Path.shut
-                            let e' : n + 1 ≡ m = dec hnm in λ i. SimplexCategory.mk (e' i) in
-                        λ i. e i ᵒᵖ₀))
-      unfolding h_σ h_σ'
-      h_σ'-eq {a} {m} ha hnm =
-          let e' : a + q - q ≡ a = omega nat_arith in
-          let e : n - q ≡ a = rw ha e' in
-          let b : n - q < suc n = Nat.lt-succ_of_le (Nat.sub-le n q) in
-          let f : Fin.mk {n = n + 1} (n - q) b
-              ≡ Fin.mk a (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha))) =
-            λ i. Fin.mk (e i) (rw (back e i) b) in
-          simp
-            (ite-eq_right {c = n <ᵖ q}
-              (λ x. let z : n < q = dec x in let y : a + q < q = rw ha at z in omega nat_arith)
-              {α = X.obj (Opposite.op ⦋ n ⦌) ⟶⟨ 𝒞 ⟩ X.obj (Opposite.op ⦋ n + 1 ⦌)})
-            (ap₂
-              (λ (k : ℕ) (i : Fin (n + 1)).
-                ((- ℤ# 1) ^ k • SimplicialObject.σ X i)
-                ≫ eq_to_hom (𝒞 ˢᵗ) (
-                    in_eq (
-                      ap X.obj {x = ⦋ n + 1 ⦌ ᵒᵖ₀} {y = ⦋ m ⦌ ᵒᵖ₀}
-                        let e : ⦋ n + 1 ⦌ ≡ ⦋ m ⦌ =
-                            Path.shut let e' : n + 1 ≡ m = dec hnm in λ i. record { len = e' i } in
-                          λ i. record { unop = e i })))
-              e f)
-
-      pub h_σ'-eq' : {a : ℕ} (ha : n ≡ a + q)
-          → h_σ' 𝒞 {X = X} q n (n + 1) in_refl
-            ≡ (- ℤ# 1) ^ a
-              • SimplicialObject.σ X (Fin.mk a (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha))))
-      h_σ'-eq' ha = rw (h_σ'-eq ha in_refl, eq_to_hom_refl, Category.comp-id)
-
-    mod _ {κ} (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} (q : ℕ) where
-      -- The null homotopic map `(hσ q) ∘ d + d ∘ (hσ q)`
-      abbrev pub H_σ :
-          let instance i𝒞 = 𝒞 in
-          AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ AlternatingFaceMapComplex.obj X
-      H_σ = let instance i𝒞 = 𝒞 in Homotopy.null_homotopic_map' (h_σ' 𝒞 {X = X} q)
-
-      -- `Hσ` is null homotopic
-      unfoldable pub homotopy_h_σ_to_zero : let instance i𝒞 = 𝒞 in Homotopy H_σ 𝟘
-      homotopy_h_σ_to_zero = let instance i𝒞 = 𝒞 in Homotopy.null_homotopy' (h_σ' 𝒞 {X = X} q)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    -- In degree `0`, the null homotopic map `Hσ` is zero.
-    pub H_σ-eq-zero : {X : SimplicialObject 𝒞} (q : ℕ) → (⇓ (H_σ 𝒞 {X = X} q)).f 0 ≡ 𝟘
-    H_σ-eq-zero {X} q =
-        rw
-          (Homotopy.null_homotopic_map'-f_of_not-Rel_left {C = AlternatingFaceMapComplex.obj X}
-            {D = AlternatingFaceMapComplex.obj X} (c-mk 1 0 refl) cs-down_0_not-Rel_left
-            (h_σ' 𝒞 {X = X} q))
-          (go q)
+    pub homotopy_p_to_id_eventually_constant : {q n : ℕ} (hqn : n < q)
+        → (homotopy_p_to_id X (q + 1)).hom n (n + 1) ≡ (homotopy_p_to_id X q).hom n (n + 1)
+    unfolding homotopy_p_to_id homotopy_h_σ_to_zero
+    homotopy_p_to_id_eventually_constant {q} {n} hqn =
+        let r = c-mk (n + 1) n refl in
+        Homotopy.trans_hom {C = AlternatingFaceMapComplex.obj X}
+          {D = AlternatingFaceMapComplex.obj X} _ _ n (n + 1)
+        ∙ ap₂ ◌+◌ (G _ n (n + 1)) (
+            Homotopy.trans_hom {C = AlternatingFaceMapComplex.obj X}
+              {D = AlternatingFaceMapComplex.obj X} _ _ n (n + 1)
+            ∙ ap₂ ◌+◌
+                (Homotopy.add-hom {C = AlternatingFaceMapComplex.obj X}
+                    {D = AlternatingFaceMapComplex.obj X} _ _ n (n + 1)
+                  ∙ ap₂ ◌+◌ refl (
+                      Homotopy.comp_left-hom {C = AlternatingFaceMapComplex.obj X}
+                        {E = AlternatingFaceMapComplex.obj X} _ _ n (n + 1)
+                      ∙ ap₂ ◌≫◌ refl (
+                          Homotopy.null_homotopy'-hom {C = AlternatingFaceMapComplex.obj X}
+                            {D = AlternatingFaceMapComplex.obj X} _ n (n + 1)
+                          ∙ dite-eq_left r {t = h_σ' 𝒞 {X = X} q n (◌+◌ n 1)}
+                              {e = λ x. Zero.to_of_nat0.of_nat}
+                          ∙ h_σ'-eq-zero {X = X} hqn r)
+                      ∙ comp-zero)
+                  ∙ add-zero _)
+                (G _ n (n + 1))
+            ∙ add-zero _)
+        ∙ zero-add _
       where
-        eqid : (Z : C) (p : Z ≡ Z) → eq_to_hom (𝒞 ˢᵗ) (in_eq p) ≡ 𝟙⟨ 𝒞 ⟩ Z
-        eqid Z p = eq_to_hom_refl {ℓ, κ} Z (in_eq p)
+        G :
+            {f g : AlternatingFaceMapComplex.obj X
+              ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ AlternatingFaceMapComplex.obj X}
+            (e : f ≐ g) (i j : ℕ)
+            → (Homotopy.of_eq e).hom i j ≡ 𝟘
+        G e i j = Homotopy.of_eq-hom e i j
 
-        go : (q : ℕ)
-            → h_σ' 𝒞 {X = X} q 0 1 (c-mk 1 0 refl) ≫ (AlternatingFaceMapComplex.obj X).d 1 0 ≡ 𝟘
+    -- Construction of the homotopy from `DoldKan.p_infty` to the identity using eventually
+    -- (termwise) constant homotopies from `P q` to the identity for all `q`
+    unfoldable pub homotopy_p_infty_to_id :
+        Homotopy (p_infty 𝒞) (𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ (AlternatingFaceMapComplex.obj X))
+    homotopy_p_infty_to_id = record {
+      hom = λ i j. (homotopy_p_to_id X (j + 1)).hom i j;
+      zero' = λ i j hij. in_eq (Homotopy.zero (homotopy_p_to_id X (j + 1)) i j hij);
+      comm' = λ n. in_eq (go n);
+    }
+      where
+        go : (n : ℕ)
+            → (⇓ (p_infty 𝒞 {X = X})).f n
+              ≡ ⟦ d_next 𝒞 {C = AlternatingFaceMapComplex.obj X}
+                    {D = AlternatingFaceMapComplex.obj X} n ⟧
+                  (λ i j. (homotopy_p_to_id X (j + 1)).hom i j)
+                + ⟦ prev_d 𝒞 {C = AlternatingFaceMapComplex.obj X}
+                      {D = AlternatingFaceMapComplex.obj X} n ⟧
+                    (λ i j. (homotopy_p_to_id X (j + 1)).hom i j)
+                + (⇓ (
+                      𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩
+                        (AlternatingFaceMapComplex.obj X))).f
+                    n
         go zero =
-            rw (h_σ'-eq {q = 0} {n = 0} {a = 0} refl (c-mk 1 0 refl))
-              let Hom = X.obj (⦋ 1 ⦌ ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ X.obj (⦋ 0 ⦌ ᵒᵖ₀) in
-                let A : SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 0)
-                    ≡ 𝟙⟨ 𝒞 ⟩ (X.obj (⦋ 0 ⦌ ᵒᵖ₀)) =
-                  SimplicialObject.δ-comp-σ_self' X {n = 0} {j = #' 0} {i = #' 0} refl in
-                let B : SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 1)
-                    ≡ 𝟙⟨ 𝒞 ⟩ (X.obj (⦋ 0 ⦌ ᵒᵖ₀)) =
-                  SimplicialObject.δ-comp-σ-succ X {n = 0} {i = #' 0} in
-                let this : SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 0)
-                      + - SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 1)
-                    ≡ 𝟘 =
-                  ap₂ (λ x y. x + - y) A B ∙ add-neg_cancel _ in
-                simp (eqid _ _, pow-zero {M = ℤ} _,
-                    one-smul ℤ {α = X.obj (⦋ 0 ⦌ ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ X.obj (⦋ 1 ⦌ ᵒᵖ₀)} _, Category.comp-id,
-                    AlternatingFaceMapComplex.obj-d-eq, Fin.sum-univ-two, one-smul ℤ {α = Hom} _,
-                    pow-one {M = ℤ} _, neg-smul {R = ℤ} {M = Hom} _, Preadditive.comp-add,
-                    Preadditive.comp-neg)
-                  this
-        go (suc q) = rw (h_σ'-eq-zero (Nat.succ-pos q) (c-mk 1 0 refl),
-            zero-comp ⦃𝒞 = 𝒞⦄ {f = (AlternatingFaceMapComplex.obj X).d 1 0}
-              {Z = (AlternatingFaceMapComplex.obj X).X 0})
+            simp (Homotopy.d_next-zero-ChainComplex, Homotopy.prev_d-ChainComplex, p_infty-f,
+                P-f_0_eq, zero-add)
+              (simp (Homotopy.d_next-zero-ChainComplex, Homotopy.prev_d-ChainComplex, P-f_0_eq,
+                  zero-add)
+                at (Homotopy.comm (homotopy_p_to_id X 2) 0))
+        go (suc n) =
+            simp (Homotopy.d_next-succ-ChainComplex, Homotopy.prev_d-ChainComplex,
+                HomologicalComplex.id-f, p_infty-f, ← P-IsEventuallyConstant (le_refl (n + 1)),
+                homotopy_p_to_id_eventually_constant (Nat.lt-add-one (n + 1)))
+              (simp (Homotopy.d_next-succ-ChainComplex, Homotopy.prev_d-ChainComplex,
+                  HomologicalComplex.id-f, ← P-IsEventuallyConstant (le_refl (n + 1)))
+                at (Homotopy.comm (homotopy_p_to_id X (n + 2)) (n + 1)))
 
-    -- The maps `hσ' q n m hnm` are natural on the simplicial object
-    pub h_σ'_naturality :
-        (q n m : ℕ) (hnm : ComplexShape-Rel c m n) {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
-        → (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ h_σ' 𝒞 {X = Y} q n m hnm
-          ≡ h_σ' 𝒞 {X = X} q n m hnm ≫ (⇓ f).app (⦋ m ⦌ ᵒᵖ₀)
-    h_σ'_naturality q n m hnm {X} {Y} f = dec (
-        Eq.rec⁰
-          {motive = λ m hnm.
-            (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ h_σ' 𝒞 {X = Y} q n m hnm
-            ≡ᵖ h_σ' 𝒞 {X = X} q n m hnm ≫ (⇓ f).app (⦋ m ⦌ ᵒᵖ₀)}
-          (by_em (n < q)
-            (λ h. in_eq (rw (h_σ'-eq-zero h _, h_σ'-eq-zero h _, comp-zero, zero-comp)))
-            λ h.
-              let ha : n ≡ n - q + q = omega nat_arith in
-              in_eq (
-                rw (h_σ'-eq ha _, h_σ'-eq ha _)
-                  (simp (eqid _ _, Category.comp-id, Linear.comp-smul {R = ℤ} ⦃𝒞 = 𝒞⦄ _,
-                      Linear.smul-comp {R = ℤ} ⦃𝒞 = 𝒞⦄ _,
-                      SimplicialObject.σ_naturality f
-                        (Fin.mk (n - q) (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha)))))
-                    refl)))
-          (dec hnm))
-      where
-        eqid : (Z : C) (p : Z ≡ Z) → eq_to_hom (𝒞 ˢᵗ) (in_eq p) ≡ 𝟙⟨ 𝒞 ⟩ Z
-        eqid Z p = eq_to_hom_refl Z (in_eq p)
+    pub homotopy_p_infty_to_id-hom :
+        (i j : ℕ) → homotopy_p_infty_to_id.hom i j ≡ (homotopy_p_to_id X (j + 1)).hom i j
+    unfolding homotopy_p_infty_to_id
+    homotopy_p_infty_to_id-hom i j = refl
 
-  -- For each q, `Hσ q` is a natural transformation.
-  unfoldable pub nat_trans_h_σ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (q : ℕ)
-      → alternating_face_map_complex 𝒞 ⟹ alternating_face_map_complex 𝒞
-  nat_trans_h_σ {C} ⦃cC⦄ 𝒞 ⦃paC⦄ q =
-      let instance i𝒞 = 𝒞 in
+  -- The inclusion of the Moore complex in the alternating face map complex
+  -- is a homotopy equivalence
+  abbrev pub homotopy_equiv_normalized_moore_complex_alternating_face_map_complex {ℓ κ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ, κ} A) ⦃abA : Abelian 𝒜⦄ {Y : SimplicialObject 𝒜}
+      → let instance i𝒜 = 𝒜 in
+        HomotopyEquiv ((normalized_moore_complex 𝒜).obj Y) ((alternating_face_map_complex 𝒜).obj Y)
+  homotopy_equiv_normalized_moore_complex_alternating_face_map_complex 𝒜 {Y} =
+      let instance i𝒜 = 𝒜 in
       record {
-        out = record {
-          app = λ x. H_σ 𝒞 {X = x} q;
-          naturality' =
-              unfold AlternatingFaceMapComplex.map in
-              enc
-                {P = (x x' : SimplicialObject 𝒞) (f : x ⟹ x')
-                  → alternating_face_map_complex 𝒞 $₁ f ≫ H_σ 𝒞 {X = x'} q
-                    ≐ H_σ 𝒞 {X = x} q ≫ alternating_face_map_complex 𝒞 $₁ f}
-                λ x x' f. in_eq (
-                  rw (Homotopy.null_homotopic_map'-comp _ _, Homotopy.comp-null_homotopic_map' _ _)
-                    (simp (h_σ'_naturality q) refl));
-        };
+        hom = inclusion_of_moore_complex_map Y;
+        inv = p_infty_to_normalized_moore_complex Y;
+        homotopy_hom_inv_id = Homotopy.of_eq (split_mono_inclusion_of_moore_complex_map-id Y);
+        homotopy_inv_hom_id =
+            Homotopy.trans
+              (Homotopy.of_eq (in_eq
+                  (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map Y)))
+              (homotopy_p_infty_to_id Y);
       }
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃paD : Preadditive 𝒟⦄ (G : 𝒞 ⥤ 𝒟)
-      ⦃addG : Functor.Additive G⦄ (X : SimplicialObject 𝒞) (q : ℕ) where
-    -- The maps `hσ' q n m hnm` are compatible with the application of additive functors.
-    pub map-h_σ' : (n m : ℕ) (hnm : ComplexShape-Rel c m n)
-        → h_σ' 𝒟 {X = ((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X} q n m hnm
-          ≡ G $₁ h_σ' 𝒞 {X = X} q n m hnm
-    unfolding h_σ h_σ' SimplicialObject.σ
-    map-h_σ' n m hnm =
-        let L : h_σ 𝒟 {X = X ⋙ G} q n ≡ G $₁ h_σ 𝒞 {X = X} q n =
-          by_em (n < q) (λ h. simp (ite-eq_left h) (sym (Functor.map-zero G _ _)))
-            λ h. simp (ite-eq_right λ x. h (dec x), Functor.map-zsmul) refl in
-        let e' : n + 1 ≡ m = dec hnm in
-        sym (
-          Functor.map-comp G _ _
-          ∙ ap₂ ◌≫◌ (sym L) (eq_to_hom-map G (in_eq (ap (λ k. X.obj (⦋ k ⦌ ᵒᵖ₀)) e'))))
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃abA : Abelian 𝒜⦄
+      {Y : SimplicialObject 𝒜} where
+    pub homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-hom :
+        (homotopy_equiv_normalized_moore_complex_alternating_face_map_complex 𝒜).hom
+        ≡ inclusion_of_moore_complex_map Y
+    homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-hom = refl
 
-    -- The null homotopic maps `Hσ` are compatible with the application of additive functors.
-    pub map-H_σ : (n : ℕ)
-        → (⇓ (H_σ 𝒟 {X = ((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X} q)).f n
-          ≡ G $₁ (⇓ (H_σ 𝒞 {X = X} q)).f n
-    unfolding SimplicialObject.δ
-    map-H_σ zero = rw (Homotopy.null_homotopic_map'-f_of_not-Rel_left r0 nr (h_σ' 𝒟 q),
-        Homotopy.null_homotopic_map'-f_of_not-Rel_left r0 nr (h_σ' 𝒞 q), Functor.map-comp G,
-        map-h_σ' 0 1 r0, dd 0)
-      where
-        r0 : El (c.Rel 1 0)
-        r0 = ComplexShape.down-mk 1 0 refl
+    pub homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-homotopy_hom_inv_id :
+        (homotopy_equiv_normalized_moore_complex_alternating_face_map_complex 𝒜
+          {Y = Y}).homotopy_hom_inv_id
+        ≡ Homotopy.of_eq
+            unfold split_mono_inclusion_of_moore_complex_map in
+              in_eq (SplitMono.id (split_mono_inclusion_of_moore_complex_map Y))
+    homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-homotopy_hom_inv_id = refl
 
-        nr : (l : ℕ) → ¬ El (c.Rel 0 l)
-        nr l e = Nat.succ-ne-zero l (out_eq (rw ComplexShape.down-Rel at e))
+    pub homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-homotopy_inv_hom_id :
+        (homotopy_equiv_normalized_moore_complex_alternating_face_map_complex 𝒜).homotopy_inv_hom_id
+        ≡ Homotopy.trans
+            (Homotopy.of_eq (in_eq
+                (p_infty_to_normalized_moore_complex-comp-inclusion_of_moore_complex_map Y)))
+            (homotopy_p_infty_to_id Y)
+    homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-homotopy_inv_hom_id = refl
 
-        dd : (k : ℕ)
-            → (AlternatingFaceMapComplex.obj (((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X)).d
-                (k + 1)
-                k
-              ≡ G $₁ (AlternatingFaceMapComplex.obj X).d (k + 1) k
-        dd k =
-            rw (AlternatingFaceMapComplex.obj-d-eq X k, AlternatingFaceMapComplex.obj-d-eq)
-              (simp (Functor.map-sum G, Functor.map-zsmul G, Fin.coded) refl)
-    map-H_σ (suc m) = rw (Homotopy.null_homotopic_map'-f r₂ r₁ (h_σ' 𝒟 q),
-        Homotopy.null_homotopic_map'-f r₂ r₁ (h_σ' 𝒞 q), Functor.map-add G, Functor.map-comp G,
-        Functor.map-comp G, map-h_σ' m (suc m) r₁, map-h_σ' (suc m) (suc (suc m)) r₂, dd m,
-        dd (suc m))
-      where
-        r₂ : El (c.Rel (suc (suc m)) (suc m))
-        r₂ = ComplexShape.down-mk (suc (suc m)) (suc m) refl
+    pub homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-inv :
+        (homotopy_equiv_normalized_moore_complex_alternating_face_map_complex 𝒜).inv
+        ≡ p_infty_to_normalized_moore_complex Y
+    homotopy_equiv_normalized_moore_complex_alternating_face_map_complex-inv = refl
 
-        r₁ : El (c.Rel (suc m) m)
-        r₁ = ComplexShape.down-mk (suc m) m refl
-
-        dd : (k : ℕ)
-            → (AlternatingFaceMapComplex.obj (((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X)).d
-                (k + 1)
-                k
-              ≡ G $₁ (AlternatingFaceMapComplex.obj X).d (k + 1) k
-        dd k =
-            rw (AlternatingFaceMapComplex.obj-d-eq X k, AlternatingFaceMapComplex.obj-d-eq)
-              (simp (Functor.map-sum G, Functor.map-zsmul G) refl)
+-- ── rulesets
+pub ruleset simps = (DoldKan.homotopy_p_infty_to_id-hom)

@@ -1,85 +1,121 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test that a coroutine's frame has what lowering needs.
+//! The test that types have the same shape.
 
-ghost { from Rattle.body.specs.Internal.Slots use Finds };
-ghost { from Rattle.body.specs.Internal.Structuring use AreHeld, HasPlanTypes, lang_of };
-ghost { from Rattle.body.specs.Ranges use HasType };
-ghost { from Rattle.body.specs.Reading use read };
-ghost { from Rattle.body.specs.Structure use HasField, IsErased, IsPlanned, IsStructured, Keeps };
-ghost { from Rattle.types.specs.Internal.Viewing use seen };
+ghost { from Rattle.body.specs.Internal.Comparing use IsPair };
+ghost { use Rattle.body.specs.Shapes as spec };
+ghost { from Rattle.types.specs.Table use Has };
+ghost { from RattleLanguage.Options use all };
+ghost { from RattleLemmas.Options use IfSome, MatchOption };
 ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::{Coroutine, Home, Ranged, Slots, Variable};
-use types::{Head, In, Ty, View};
+use types::{Head, Table, Ty};
 
-/// `of` reads the coroutine's function, whose structure has been tested.
-pub fn is_planned(view: View<'_>, it: &Coroutine, of: Ranged<'_>) -> bool
-    requires function { read of ≡ it.now.function }
-    requires types { HasPlanTypes it.now }
-    requires structured { IsStructured (seen view) (lang_of view) it.now.function true }
-    ensures { IsTrue result ↔ IsPlanned (seen view) (lang_of view) it.now }
-{
-    matches!(of.table().head_at(it.frame()), Head::Named(_))
-        && In::new(view, of.table(), of.generics()).has_term(it.poll())
-        && are_erased(view, of, it.shared())
-        && are_in_frame(view, it, of)
-}
+type Pair = (bool, Ty, Ty);
 
-fn are_erased(view: View<'_>, of: Ranged<'_>, slots: &[(Ty, Vec<Variable>)]) -> bool
-    requires { All (λ slot. HasType (read of) slot.0) slots.now }
+/// `given` are of `own` or else of `item`, whose first parameters stand for `arguments`.
+pub(super) fn agree(
+    own: &Table,
+    item: &Table,
+    arguments: &[Ty],
+    is_own: bool,
+    given: &[Ty],
+    wanted: &[Ty],
+) -> bool
+    requires arguments { All (Has own.now) arguments.now }
+    requires given { All (Has (cond is_own own.now item.now)) given.now }
+    requires wanted { All (Has own.now) wanted.now }
     ensures {
-        IsTrue result
-        ↔ All
-            (λ slot. IsErased (seen view) (lang_of view) (read of) slot.0)
-            slots.now
+        result ≡ all
+          (spec.agrees own.now item.now arguments.now)
+          (spec.pairs is_own given.now wanted.now)
     }
 {
-    let scope = In::new(view, of.table(), of.generics());
-    for slot in slots {
-        if !scope.has_term(slot.0) {
+    let mut left = Vec::new();
+    add_pairs(own, item, is_own, given, wanted, &mut left);
+    while let Some(pair) = left.pop() {
+        if !add_parts(own, item, arguments, pair, &mut left) {
             return false;
         }
     }
     true
 }
 
-/// What an await keeps needs no test, since the plan made room for it.
-fn are_in_frame(view: View<'_>, it: &Coroutine, of: Ranged<'_>) -> bool
-    requires { read of ≡ it.now.function }
-    ensures value { IsTrue result ↔ AreHeld (seen view) (lang_of view) it.now }
-    ensures kept {
-        All
-          (λ node. Keeps (seen view) (lang_of view) it.now node.statement)
-          it.now.function.tables.nodes
-    }
+fn add_pairs(
+    _own: &Table,
+    _item: &Table,
+    is_own: bool,
+    given: &[Ty],
+    wanted: &[Ty],
+    left: &mut Vec<Pair>,
+)
+    requires given { All (Has (cond is_own _own.now _item.now)) given.now }
+    requires wanted { All (Has _own.now) wanted.now }
+    requires left { All (IsPair _own.now _item.now) left.old }
+    ensures value { left.new ≡ left.old ++ spec.pairs is_own given.now wanted.now }
+    ensures has { All (IsPair _own.now _item.now) left.new }
 {
-    let slots = Slots::new(it.fields(), it.shared());
-    are_held(view, it, &slots, of)
+    for index in 0..given.len().min(wanted.len()) {
+        left.push((is_own, given[index], wanted[index]));
+    }
 }
 
-/// Whether each variable whose home is the frame has a field there.
-fn are_held(view: View<'_>, it: &Coroutine, slots: &Slots, of: Ranged<'_>) -> bool
-    requires slots { Finds slots.now it.now.fields it.now.shared }
-    requires function { read of ≡ it.now.function }
-    ensures { IsTrue result ↔ AreHeld (seen view) (lang_of view) it.now }
-{
-    for index in 0..of.variable_count() {
-        let variable = Variable::from_index(index);
-        if matches!(of.declaration(variable).home, Home::InFrame)
-            && !has_field(view, it, slots, variable)
-        {
-            return false;
-        }
+/// It is false if the two differ.
+fn add_parts(own: &Table, item: &Table, arguments: &[Ty], pair: Pair, left: &mut Vec<Pair>) -> bool
+    requires arguments { All (Has own.now) arguments.now }
+    requires pair { IsPair own.now item.now pair }
+    requires left { All (IsPair own.now item.now) left.old }
+    ensures value {
+        MatchOption
+          (spec.parts own.now item.now arguments.now pair)
+          (result ≡ false)
+          λ more. (result ≡ true) × (left.new ≡ left.old ++ more)
     }
+    ensures has { All (IsPair own.now item.now) left.new }
+{
+    let Some((is_own, one, other)) = substituted(own, item, arguments, pair) else {
+        return true;
+    };
+    if is_own && one.index() == other.index() {
+        return true;
+    }
+    let table = if is_own { own } else { item };
+    let (given, wanted) = (table.head_at(one), own.head_at(other));
+    if !is_rigid(given) || !is_rigid(wanted) {
+        return true;
+    }
+    let (parts, wanted_parts) = (table.children_at(one), own.children_at(other));
+    if !is_same_head(given, wanted) || parts.len() != wanted_parts.len() {
+        return false;
+    }
+    add_pairs(own, item, is_own, parts, wanted_parts, left);
     true
 }
 
-fn has_field(_view: View<'_>, _it: &Coroutine, slots: &Slots, variable: Variable) -> bool
-    requires slots { Finds slots.now _it.now.fields _it.now.shared }
-    ensures { IsTrue result ↔ HasField (seen _view) (lang_of _view) _it.now variable.field-0 }
+fn is_rigid(head: Head) -> bool
+    ensures { result ≡ spec.is_rigid head }
 {
-    slots.of(variable).is_some()
+    !matches!(head, Head::Part(_))
+}
+
+fn is_same_head(one: Head, other: Head) -> bool
+    ensures { result ≡ spec.is_same_head one other }
+{
+    one.without_binder() == other.without_binder()
+}
+
+fn substituted(_own: &Table, item: &Table, arguments: &[Ty], pair: Pair) -> Option<Pair>
+    requires arguments { All (Has _own.now) arguments.now }
+    requires pair { IsPair _own.now item.now pair }
+    ensures value { result ≡ spec.substituted _own.now item.now arguments.now pair }
+    ensures has { IfSome result (IsPair _own.now item.now) }
+{
+    let (is_own, given, wanted) = pair;
+    if !is_own
+        && let Head::Parameter(index) = item.head_at(given)
+    {
+        return Some((true, *arguments.get(index as usize)?, wanted));
+    }
+    Some(pair)
 }

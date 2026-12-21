@@ -1,172 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- MSRs that processors may share, or that have no effect on execution: power, temperature,
--- counters, error logs, cache partitions, memory types and speculation.
+-- The MSRs used on entry to the kernel: system-call targets, segment bases and the processor
+-- number that RDTSCP returns. SDM 4 Table 2-2, APM 2 6.1 and A.2.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Config.Config.{CpuModel, CpuModel-asReported}
-use X86.Config.Quirk.{CpuModel-hasQuirk, Quirk}
+use X86.Config.Choice.Choice.{segmentBaseWriteKeepsBuffer, syscallMsrHalfCounts, sysenterCsNarrow}
+use X86.Config.Config.{CpuModel, CpuModel-canonical, CpuModel-has}
+use X86.Config.Feature
+use X86.Config.Quirk.Quirk.{msrBitsReserved, sysenterLegacyOnly}
 use X86.Init.{
-  Bool, List, Nat, Option, [], eqBits, eqNat, false, none, some, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌,
-  ◌++◌, ◌==◌, ◌||◌, ◌∷◌,
+  Bool, Option, [], addNat, eqBits, false, true, !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌&&&◌, ◌+++◌,
+  ◌>>>◌, ◌||◌, ◌∷◌,
 }
-use X86.Machine.Prog.{Unmodelled}
-use X86.Machine.Request.{PlatformReq, Req, VirtReq}
-use X86.Msr.AmdMsr
-use X86.Msr.IntelMsr
-use X86.Msr.Masks.{everyBit}
-use X86.Msr.MsrRule
-use X86.Msr.MsrRule.{
-  MsrRange, MsrRange-contains, MsrRange-each, MsrRange-one, MsrRule, MsrTable, command, constant,
-  gauge, inert, partlyKnown, status,
-}
-use X86.Msr.VmxSupport.{CpuModel-describesVmx}
-use X86.Sem.Fault.{gpIf, mayGpIf, stuckIf, stuckUnless}
-use X86.Sem.Sem.{Sem, ask, askPlatform, cpu, modifyRegs, pure, regs, stuck, when, ◌>>=◌, ◌>>◌}
+use X86.Msr.Masks.{bitsBelow, dropUnused, high32}
+use X86.Msr.MsrSpec.{MsrSpec}
+use X86.Sem.Access.{serialize}
+use X86.Sem.Fault.{gpIf, mayGpIf, requireCanonical}
+use X86.Sem.Sem.{Sem, cpu, modifyRegs, pure, quirk, showsIf, unlessShown, ◌>>=◌, ◌>>◌}
 use X86.State.Regs.{Regs}
-use X86.State.Virt
+use X86.State.Segment.{Selector-ofBits, Selector-toBits, Star-ofBits, Star-toBits}
 use X86.Std.List
-use X86.Std.Option
 
-unfoldable pub mperf : Nat
-mperf = 0xE7
+pub data SyscallMsr : Type 0 where
+  star lstar cstar fmask sysenterCs sysenterEsp sysenterEip : SyscallMsr
+  fsBase gsBase kernelGsBase tscAux : SyscallMsr
 
-unfoldable pub aperf : Nat
-aperf = 0xE8
-
-unfoldable pub mtrrCap : Nat
-mtrrCap = 0xFE
-
-unfoldable pub flushCmd : Nat
-flushCmd = 0x10B
-
-unfoldable pub mcgCap : Nat
-mcgCap = 0x179
-
-unfoldable pub mcgStatus : Nat
-mcgStatus = 0x17A
-
-unfoldable pub mcgCtl : Nat
-mcgCtl = 0x17B
-
-unfoldable pub lastBranchAndInt : MsrRange
-lastBranchAndInt = record { first = 0x1DB; last = 0x1DE }
-
-unfoldable pub variableMtrrs : MsrRange
-variableMtrrs = record { first = 0x200; last = 0x213 }
-
-unfoldable pub fixedMtrrs : List MsrRange
-fixedMtrrs = [ MsrRange-one 0x250, record { first = 0x258; last = 0x259 },
-    record { first = 0x268; last = 0x26F } ]
-
-unfoldable pub mtrrDefType : Nat
-mtrrDefType = 0x2FF
-
-unfoldable pub mcBanks : MsrRange
-mcBanks = record { first = 0x400; last = 0x47F }
-
-unfoldable pub qosCfg : MsrRange
-qosCfg = record { first = 0xC81; last = 0xC83 }
-
-unfoldable pub qmEvtSel : Nat
-qmEvtSel = 0xC8D
-
-unfoldable pub pqrAssoc : Nat
-pqrAssoc = 0xC8F
-
-unfoldable pub qosMasks : MsrRange
-qosMasks = record { first = 0xC90; last = 0xD8F }
-
--- The registers that both vendors number alike. Changing a memory type range is not modelled.
--- Error logs that exist can be read and enabled, and their status cleared. SDM 3B 18.3, APM 2 9.3.
-unfoldable pub common : MsrTable
-common = [
-  (constant, [ MsrRange-one mtrrCap, MsrRange-one mcgCap ]),
-  (partlyKnown (0 # 64) (0 # 64), variableMtrrs ∷ MsrRange-one mtrrDefType ∷ fixedMtrrs),
-  (gauge (0 # 64),
-      [ MsrRange-one mperf, MsrRange-one aperf, MsrRange-one mcgStatus ]
-        ++ MsrRange-each mcBanks 4 1),
-  (gauge everyBit, MsrRange-each mcBanks 4 0),
-  (status, [ mcBanks ]),
-  (command (1 # 64) (1 # 64), [ MsrRange-one flushCmd ]),
-  (inert, [ MsrRange-one mcgCtl, lastBranchAndInt, qosCfg, MsrRange-one qmEvtSel,
-        MsrRange-one pqrAssoc, qosMasks ]),
+unfoldable pub ofIndex : (index : Bits 32) → Option SyscallMsr
+ofIndex index = List.lookup index [
+  (0x174 # 32, sysenterCs),
+  (0x175 # 32, sysenterEsp),
+  (0x176 # 32, sysenterEip),
+  (0xC0000081 # 32, star),
+  (0xC0000082 # 32, lstar),
+  (0xC0000083 # 32, cstar),
+  (0xC0000084 # 32, fmask),
+  (0xC0000100 # 32, fsBase),
+  (0xC0000101 # 32, gsBase),
+  (0xC0000102 # 32, kernelGsBase),
+  (0xC0000103 # 32, tscAux),
 ]
 
-unfoldable pub listed : (c : CpuModel) (r : Regs) (index : Nat) → Option MsrRule
-listed c r index =
-    let rows =
-      common
-      ++ (if CpuModel-hasQuirk c Quirk.amdRegisters
-          then AmdMsr.table (CpuModel-asReported c) r
-          else IntelMsr.table c r) in
-    Option.map (λ x. x.0) (List.find? (λ row. List.any row.1 λ x. MsrRange-contains x index) rows)
+unfoldable pub implemented : (c : CpuModel) → SyscallMsr → Bool
+implemented c tscAux = CpuModel-has c Feature.rdtscp || CpuModel-has c Feature.rdpid
+implemented c _ = true
 
-unfoldable pub held : (index : Bits 32) → Sem (Option (Bits 64))
-held index = askPlatform (PlatformReq.readMsr index)
+unfoldable pub read : (r : Regs) → SyscallMsr → Bits 64
+read r star = Star-toBits r.star
+read r lstar = r.lstar
+read r cstar = r.cstar
+read r fmask = r.fmask
+read r sysenterCs = Bits.zext 64 (r.sysenter.spare +++ Selector-toBits r.sysenter.cs)
+read r sysenterEsp = r.sysenter.rsp
+read r sysenterEip = r.sysenter.rip
+read r fsBase = r.fs.base
+read r gsBase = r.gs.base
+read r kernelGsBase = r.kernelGsBase
+read r tscAux = Bits.zext 64 r.tscAux
 
--- Bit 15 of IA32_PERF_CAPABILITIES lists Intel's metrics.
-unfoldable pub hasMetrics : Sem Bool
-hasMetrics = do
-  let index = Bits.ofNat 32 IntelMsr.perfCapabilities
-  pure (! (← cpu).lacksMsr index && Bits.bit (← MsrRule.observe constant (← held index)) 15)
+-- The value a register keeps when `v` is written. The SDM is unclear on STAR, CSTAR and FMASK,
+-- and the APM on TSC_AUX.
+unfoldable pub accept : (v : Bits 64) → SyscallMsr → Sem (Bits 64)
+accept v lstar = requireCanonical v
+accept v fsBase = requireCanonical v
+accept v gsBase = requireCanonical v
+accept v kernelGsBase = requireCanonical v
+accept v cstar = do
+  mayGpIf (! CpuModel-canonical (← cpu) v)
+  if (← quirk msrBitsReserved) then pure v else requireCanonical v
+accept v star = do gpIf (← showsIf syscallMsrHalfCounts (Bits.slice v 0 32 != 0 # 32)); pure v
+accept v fmask = do
+  unusual ← showsIf syscallMsrHalfCounts (v &&& high32 != 0 # 64)
+  mayGpIf unusual
+  pure (if unusual then v else v &&& ~~~ high32)
+accept v tscAux = do mayGpIf (v &&& high32 != 0 # 64); dropUnused v high32
+accept v sysenterCs = do
+  pure (if (← showsIf sysenterCsNarrow (v >>> 16 != 0 # 64)) then v &&& bitsBelow 16 else v)
+accept v sysenterEsp = do
+  if (← quirk sysenterLegacyOnly) then dropUnused v high32 else requireCanonical v
+accept v sysenterEip = do
+  if (← quirk sysenterLegacyOnly) then dropUnused v high32 else requireCanonical v
 
--- Bit 48 of the counters' global controls is for metrics.
-unfoldable pub described : (index : Bits 32) → Sem (Option MsrRule)
-described index = do
-  let global : MsrRange = record {
-    first = IntelMsr.perfGlobalCtrl;
-    last = IntelMsr.perfGlobalStatusSet;
-  }
-  metrics ← if MsrRange-contains global (Bits.toNat index) then hasMetrics else pure false
-  let rule = listed (← cpu) (← regs) (Bits.toNat index)
-  pure (Option.map (λ x. MsrRule.accepting x (Bits.ofFlags 64 [ (48, metrics) ])) rule)
+unfoldable pub assign : (v : Bits 64) (r : Regs) → SyscallMsr → Regs
+assign v r star = record r { star = Star-ofBits v }
+assign v r lstar = record r { lstar = v }
+assign v r cstar = record r { cstar = v }
+assign v r fmask = record r { fmask = v }
+assign v r sysenterCs = record r {
+  sysenter.cs = Selector-ofBits (Bits.slice v 0 16);
+  sysenter.spare = Bits.slice v 16 16;
+}
+assign v r sysenterEsp = record r { sysenter.rsp = v }
+assign v r sysenterEip = record r { sysenter.rip = v }
+assign v r fsBase = record r { fs.base = v }
+assign v r gsBase = record r { gs.base = v }
+assign v r kernelGsBase = record r { kernelGsBase = v }
+assign v r tscAux = record r { tscAux = Bits.zext 32 v }
 
--- A register that is not described reads as anything.
-unfoldable pub read : (index : Bits 32) → Sem (Bits 64)
-read index = do
-  c ← cpu
-  if CpuModel-describesVmx c index
-      then pure (c.vmx.capability (Bits.toNat index))
-      else do MsrRule.read (Option.getD (← described index) inert) (← held index)
+unfoldable pub write : (reg : SyscallMsr) (v : Bits 64) → Sem Unit
+write reg v = do kept ← accept v reg; modifyRegs λ r. assign kept r reg
 
-unfoldable pub forgetSaveArea : Sem Unit
-forgetSaveArea = do
-  when (Virt.isBare (← regs).virt)
-      (modifyRegs λ r. record r { virt.leases = []; virt.saveAreaUnknown = false })
+unfoldable pub afterWrite : SyscallMsr → Sem Unit
+afterWrite fsBase = unlessShown segmentBaseWriteKeepsBuffer serialize
+afterWrite gsBase = unlessShown segmentBaseWriteKeepsBuffer serialize
+afterWrite kernelGsBase = unlessShown segmentBaseWriteKeepsBuffer serialize
+afterWrite _ = serialize
 
--- A page outside RAM may be refused as the save area.
-unfoldable pub checkSaveArea : (v : Bits 64) → Sem Unit
-checkSaveArea v = do mayGpIf (v != 0 # 64 && ! (← ask (Req.virt (VirtReq.isRam (Bits.toNat v)))))
-
--- Writing a register that is not described may have any effect. Enabling enclaves and
--- defining power states are not modelled.
-unfoldable pub write : (index : Bits 32) (v : Bits 64) → Sem Unit
-write index v = do
-  gpIf (CpuModel-describesVmx (← cpu) index)
-  elim (← described index) [
-    | some rule ↦ do
-      stuckIf (MsrRange-contains AmdMsr.pStateDef (Bits.toNat index))
-      when (Bits.toNat index == AmdMsr.vmHsavePa) (checkSaveArea v)
-      MsrRule.write rule index (← held index) v
-      stuckUnless (Bits.toNat index != IntelMsr.featureControl || ! IntelMsr.enablesEnclaves v)
-      when (Bits.toNat index == AmdMsr.vmHsavePa) forgetSaveArea
-    | none ↦ stuck Unmodelled.system
-  ]
-
--- What other instructions find in the register, if the processor has it.
-unfoldable pub setting : (reg : Nat) → Sem (Option (Bits 64))
-setting reg = do
-  let index = Bits.ofNat 32 reg
-  c ← cpu
-  elim (Option.filter (λ _. ! c.lacksMsr index) (← described index)) [
-    | some rule ↦ do pure (some (← MsrRule.observe rule (← held index)))
-    | none ↦ pure none
-  ]
-
-unfoldable pub isSet : (reg bit : Nat) → Sem Bool
-isSet reg bit = do pure (Option.any (λ x. Bits.bit x bit) (← setting reg))
-
-unfoldable pub freezesInSmm : Sem Bool
-freezesInSmm = isSet IntelMsr.perfCapabilities 12
+unfoldable pub spec : (reg : SyscallMsr) → MsrSpec
+spec reg = record {
+  implemented = λ x. implemented x reg;
+  read = λ r. pure (read r reg);
+  write = write reg;
+  needsX2Mode = false;
+  afterWrite = afterWrite reg;
+}

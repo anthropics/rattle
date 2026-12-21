@@ -2,78 +2,52 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tested {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+mod Variants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Bodies use statement_of
-from Rattle.mir.specs.Left use tagged_left
+from Rattle.mir.specs.Bodies use arms_with, body_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Walks use AllWhole
-from Rattle.mir_optimizer.specs.Lemmas.Promote.CheckingSteps use AllThrough
-from Rattle.mir_optimizer.specs.Promote.Checking use AreLasting, IsClearOf, SparesAll, and_test
-from Rattle.mir_optimizer.specs.Promote.Plans use Below, HasLocal, IsOutside, plan_of
-from Rattle.mir_optimizer.specs.Traversal.Scoping use NamesOnly
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Ty, skip
-from RattlePlans.Checks use Spares
-from native.List use get_elem?, take
-from std.List use ◌++◌
-from std.Option use some as Some
+from Rattle.mir_optimizer.specs.Promote.Checking use Filters, has, is_key
+from Rattle.mir_optimizer.specs.Promote.Plans use Below
+from RattleMirOptimizer.Promote.Parts use arm_for
+from native.List use take
+from std.Bool use false, true
 from std.Path use ◌≡◌
 
-abbrev pub passes-promote-tested-after_begin : goal.passes-promote-tested-after_begin-given {0}
-passes-promote-tested-after_begin = record {
+abbrev pub passes-promote-variants-all_variants :
+    goal.passes-promote-variants-all_variants-given {0}
+passes-promote-variants-all_variants = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at. Below variant-at λ bits. has bits now.all ≡ true;
+}
+
+abbrev pub passes-promote-variants-arm_for : goal.passes-promote-variants-arm_for-given {0}
+passes-promote-variants-arm_for = record {
+  arms = λ now.
+      arm_for (arms_with body_of now.arms now.args.last) now.variant
+      ≡ arm_for (arms_with body_of now.args.arms now.args.last) now.variant;
+}
+
+abbrev pub passes-promote-variants-filter : goal.passes-promote-variants-filter-given {0}
+passes-promote-variants-filter = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
-        λ index-at.
-          (ty : Ty)
-          → AreLasting now.plan.now now.tests.now (Syntax.with_storage now.args.pointer ty skip)
-              now.kept;
+        λ index-at. Filters (take index-at now.variants.now) now.keys.now now.wanted now.kept;
 }
 
-abbrev pub passes-promote-tested-extend :
-    (generics : _) → goal.passes-promote-tested-extend-given {0} generics
-passes-promote-tested-extend generics = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. now.table.old ≡ now.args.table.old ++ take index-at now.more.now;
+abbrev pub passes-promote-variants-found_before :
+    goal.passes-promote-variants-found_before-given {0}
+passes-promote-variants-found_before = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at. Unit;
 }
 
-abbrev pub passes-promote-tested-has_test : goal.passes-promote-tested-has_test-given {0}
-passes-promote-tested-has_test = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub passes-promote-tested-lasting : goal.passes-promote-tested-lasting-given {0}
-passes-promote-tested-lasting = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          AreLasting now.plan.now (and_test now.tests.now now.args.passed)
-            (statement_of now.statement.now) now.kept;
-}
-
-abbrev pub passes-promote-tested-is_spared : goal.passes-promote-tested-is_spared-given {0}
-passes-promote-tested-is_spared = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. Below index-at λ i.
-          (it : ℕ) → get_elem? now.written.now i ≡ Some it → IsOutside now.plan.now it now.tested;
-}
-
-abbrev pub passes-promote-tested-written_in : goal.passes-promote-tested-written_in-given {0}
-passes-promote-tested-written_in = record {
-  loop-inside = λ now. record {
-    names : AllWhole (NamesOnly (HasLocal now.plan.now)) (tagged_left now.inside);
-    spared :
-        (id : ℕ)
-        → IsClearOf now.plan.now now.written id
-        → AllThrough (Spares (plan_of now.plan.now) id) (tagged_left now.inside)
-        → SparesAll now.plan.now id (statement_of now.args.statement.now);
-  };
+abbrev pub passes-promote-variants-is_listed : goal.passes-promote-variants-is_listed-given {0}
+passes-promote-variants-is_listed = record {
+  loop-keys = λ now. is_key now.variant now.keys ≡ is_key now.variant now.args.keys;
 }

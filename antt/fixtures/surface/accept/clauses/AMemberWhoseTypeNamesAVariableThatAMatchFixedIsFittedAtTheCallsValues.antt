@@ -1,40 +1,61 @@
 -- expect: accept
+-- nf: test
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The match on `refl` fixes `m`, and so the field `m'`, as `plus n n`. The field `a : F m'` is one that the induction hypothesis takes, and is read off the call's fourth argument.
--- The call moves `n` to `pk b n`, so for this call the place of `a` in the hypothesis's pattern has the type `F (plus (pk b n) (pk b n))`, which is the type that the call's `pt …` has
--- (matches §11.8). Guards against building the pattern's term with `m'` at the clause's `n`. The place then had the type
--- `F (plus n n)`, the two types were compared, the comparison waited for `b`, and once `e` had decided `b` this right program was refused (`TypeMismatch`: `ℕ ≟ F (plus n n)`).
--- With the clause's own `mkq (plus n n) a` written there: reject/clauses/AMemberWhoseTypeNamesAVariableThatAMatchFixedIsFittedAtTheCallsValuesTwin.antt.
+-- `fa`'s case mentions `m`, an argument of `fa` alone, under `kill n2`, and `n2` is a blank that is solved only at the end of the block: by `suc …`, at which
+-- `kill n2 m` is `zero`. While `n2` is open the case is held back, not refused; once it is solved the mention is gone (matches §11).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+abbrev add : ℕ → ℕ → ℕ
+add zero n = n
+add (suc m) n = suc (add m n)
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
+data Eq (a : ℕ) : ℕ → Type 0 where
+  rfl : Eq a a
 
-abbrev plus : ℕ → ℕ → ℕ
-plus zero m = m
-plus (suc n) m = suc (plus n m)
+data P : ℕ → Type 0 where
+  mk : (k : ℕ) → P k
 
-abbrev pk : ℕ → ℕ → ℕ
-pk zero n = suc n
-pk (suc b) n = n
+abbrev pickA : ℕ → ℕ → ℕ
+pickA zero a = zero
+pickA (suc n) a = a
 
-data Q : ℕ → Type 0 where
-  mkq : (m : ℕ) → (a : F m) → Q m
+abbrev pickB : ℕ → ℕ → ℕ
+pickB zero a = a
+pickB (suc n) a = suc zero
 
-abbrev f : (n m : ℕ) → Id ℕ (plus n n) m → Q m → ℕ → ℕ
-f n m refl (mkq m' a) zero = m'
-f n m refl (mkq m' a) (suc j) = let b : ℕ = _ in let r : ℕ = f (pk b n) (plus (pk b n) (pk b n)) refl (mkq (plus (pk b n) (pk b n)) (pt (plus (pk b n) (pk b n)))) j in let e : Eq ℕ b zero = rfl in suc r
+abbrev H3 : ℕ → Type 0
+H3 zero = Bool
+H3 (suc n) = ℕ
 
-abbrev chk : Eq ℕ (f zero zero refl (mkq zero (λ k. k)) (suc zero)) (suc (suc (suc zero)))
-chk = rfl
+abbrev K : ℕ → Type 1
+K n = Type 0
+
+abbrev cst : {X : Type 0} → X → ℕ → ℕ
+cst x y = y
+
+abbrev kill : ℕ → ℕ → ℕ
+kill zero a = a
+kill (suc n) a = zero
+
+mutual
+  data NodeH (A : Type 0) : Type 0 where
+    lf : A → NodeH A
+  data ChainH (A : Type 0) : Type 0 where
+    cc : NodeH A → ChainH A
+    lk : (k : A) (i : 𝕀) → ChainH A [ i = 0 ↦ cc (lf k) | i = 1 ↦ cc (lf k) ]
+
+abbrev mutual
+  fa : (m : ℕ) → (A : K m) → NodeH A → ℕ → ℕ
+  fa m A (lf k) y = let n0 : ℕ = _ in let n2 : ℕ = _ in let n1 : ℕ = _ in let xa : H3 n0 = zero in let ya : ℕ = xa in let xb : H3 n2 = zero in let yb : ℕ = xb in let qa : P n0 = mk (suc (pickB n2 ya)) in let qb : P n2 = mk (suc (pickA n1 yb)) in let q1 : Eq n1 zero = rfl in add (kill n2 m) (add y y)
+  fb : (m : ℕ) → (A : K m) → ChainH A → ℕ → ℕ
+  fb m A (cc x) y = fa m A x y
+  fb m A (lk k i) y = cst k (add y y)
+
+abbrev test : ℕ
+test = add (fb (suc zero) ℕ (lk (suc zero) 0) (suc zero)) (add (fb (suc zero) ℕ (lk zero 1) (suc (suc zero))) (fb (suc zero) ℕ (cc (lf zero)) (suc (suc zero))))

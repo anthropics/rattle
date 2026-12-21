@@ -2,28 +2,45 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Fragment {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Matcher {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.expansion.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.syntax.specs.Positions use is_edge
+from RattleLemmas.Proofs.Rules use elements
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 
-pub fragment-follows_ascii-returns : goal.fragment-follows_ascii-returns-goal
-unfolding is_edge
-fragment-follows_ascii-returns known = grind usual
+pub matcher-match_rule-loop-ways-preserved : goal.matcher-match_rule-loop-ways-preserved-goal
+matcher-match_rule-loop-ways-preserved known = elim known.if-index-len.branch [
+  | inl way ↦ grind (usual, elements)
+  | inr way ↦ grind (usual, elements)
+]
 
-pub fragment-take-loop-token-preserved : goal.fragment-take-loop-token-preserved-goal
-fragment-take-loop-token-preserved known = elim known.if-end-end.branch [
-  | inl way ↦ grind_qf
-  | inr way ↦
-      let (token, _, first, _) = known.loop-token.invariant in
-      let (edges, ordered) = known.requires.0 in
-      let last = known.loop-token.token.after - 1 in
-      let (ends, in_input, in_order) = way.tree_end-stop.ensures.value in
-      rw (way.token-is, way.stop-is) (way.after_tree-token.ensures.value.0, rw ends (edges last).1,
-          omega only (first, way.after_tree-token.ensures.value.1),
-          grind only (first, token.1, (edges last).2, ordered known.loop-token.token.index last,
-            ends, in_input, in_order))
+pub matcher-match_rule-loop-ways-preserved-2 : goal.matcher-match_rule-loop-ways-preserved-2-goal
+matcher-match_rule-loop-ways-preserved-2 known = elim known.match-step-in-Some.branch [
+  | inl way ↦ grind (usual, elements)
+  | inr (inl way) ↦ grind (usual, elements)
+  | inr (inr (inl way)) ↦ grind (usual, elements)
+  | inr (inr (inr (inl way))) ↦ grind (usual, elements)
+  | inr (inr (inr (inr (inl way)))) ↦ elim way.if-is_same.branch [
+    | inl way_2 ↦ grind (usual, elements)
+    | inr way_2 ↦ grind (usual, elements)
+  ]
+  | inr (inr (inr (inr (inr way)))) ↦ elim way.after-try-fragment_end.branch [
+    | inl way_2 ↦ grind (usual, elements)
+    | inr way_2 ↦ grind (usual, elements)
+  ]
+]
+
+pub matcher-match_rule-take-value-requires : goal.matcher-match_rule-take-value-requires-goal
+matcher-match_rule-take-value-requires known =
+    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
+    let restated-1 = bridge.popped _ known.pop-2.ensures.last known.pop-2.ensures.rest in
+    grind (usual, elements)
+
+pub matcher-match_rule-loop-claims-preserved : goal.matcher-match_rule-loop-claims-preserved-goal
+matcher-match_rule-loop-claims-preserved known = elim known.after-match-pop-2.branch [
+  | inl way ↦ grind usual
+  | inr way ↦ grind usual
 ]

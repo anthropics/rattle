@@ -1,13 +1,13 @@
 -- expect: accept
--- theory: G3
+-- theory: G3, 17.2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G3: coe at a closed declaration (no parameters, no indices) is
--- the identity, on a variable.
+-- docs/kernel/theory-data.md, 17.2: closed means no term parameters and no indices. Level
+-- parameters do not count, and path constructors do not.
 
-data S1 : Type 0 where
-  base : S1
-  loop : (i : 𝕀) → S1 [i = 0 ↦ base | i = 1 ↦ base]
+data U {u} : Type u where
+  tt : U
+  l : (i : 𝕀) → U
 
-row : (r s : 𝕀) (x : S1) → Path S1 (coe r s (_. S1) x) x
+row {u} : (r s : 𝕀) (x : U {u}) → Path (U {u}) (coe r s (_. U {u}) x) x
 row = λ (r s : 𝕀) x. ⟨_⟩ x

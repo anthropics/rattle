@@ -1,381 +1,317 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An item that passes the type checker names only what the checker was given.
+-- Every header that a crate was checked against belongs to an item of the program.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.codegen.specs.Closed use arms_names, body_names, statement_names
-from Rattle.codegen.specs.Lemmas.Closed.Lists use both, next_found, passes, was_allowed
-from Rattle.tables.specs.Lemmas.Lists use all_of_both
-from Rattle.x64_refinement.specs.Internal.Uses use function_constants, in_constants
-from RattleLanguage.Options use all, bind, is_some, only_if, traverse
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use
-    Arms, Body, Constant, Constants, Function, FunctionId, FunctionRef, GenericArg, Generics, Impl,
-    Operand, Statement, Static, Term, TermIndex, TypeDefinition, aggregate_constant, arm, assign,
-    block, call, function_constant, function_pointer, impl_term, local_types, loop, named_term,
-    next_constant, no_constants, otherwise, repeat_constant, skip, static_constant, switch,
-    with_storage, ◌⨾◌
-from RattleLanguage.Target use Target, max_type_size
-from RattleLanguage.Types use Declarations
-from RattleLists.Cases use is_there
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌
+from Rattle.codegen.specs.Lemmas.Closed.Lists use Within, all_appended, all_mapped, all_split
+from RattleGuarantees.Crates use CrateCode, all_code, with_id
+from RattleGuarantees.Index use Index, entry, find, find_along, insert_along, no_entries, tagged
+from RattleGuarantees.Typed use
+    AreTyped, CrateHeaders, ItemHeader, ProgramIsTyped, declarations_seen, function_header,
+    gathered, header_index, header_key, impl_header, next_crate, no_crates, no_signature,
+    own_headers, passes_checker, static_header, thread_local_header, trait_header, type_header,
+    with_each
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Options use is_some
+from RattleLanguage.Proofs.Options use All
+from RattleLanguage.Syntax use Function, Impl, Static, ThreadLocal, TypeDefinition
+from RattleLanguage.Target use Target
 from RattleLists.Members use in_back, in_front
 from RattleTables.Table use IsIn
-from RattleTypeCheck.Bodies use arms_ok, body_ok, call_has, can_pass, leaf_ok, statement_ok
-from RattleTypeCheck.Headers use Headers, Kind, Signature, Trait, a_type
-from RattleTypeCheck.Items use
-    constant_has, constants_have, function_is_typed, function_ok, impl_constant_ok, impl_ok,
-    method_ok, static_ok, type_ok, types_in
-from RattleTypeCheck.Kinds use
-    are_arguments, checked_type, has_kind, is_meaningful, is_type, is_type_within, kind_ok,
-    no_scope, terms_ok
-from RattleTypeCheck.OpenTerms use
-    Open, Site, Terms, add_terms, applied, apply_all, array_of, bound_by, count_from, head_of,
-    holds_of, impl_named, is_closed, method_arguments, number, open_term, own_parameters, pairwise,
-    part_of, same, term_at, terms_of, type_named, with_arguments
-from RattleTypeCheck.Rvalues use callee_of, fields_of, instance, operand_type, pointer
-from RattleTypeCheck.Scalars use goes_into, is_pointer
-from native.Bool use leb
-from native.List use drop, get_elem?, length, take
-from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from RattleTypeCheck.Headers use Headers, Signature, Trait
+from native.Bool use eqb
+from std.Bool use Bool, false, false≢true, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌≡◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-pub holds_found : {A : Type 0} (option : Option A) (test : A → Bool)
-    → holds_of option test ≡ true
-    → (a : A) × (option ≡ some a) × (test a ≡ true)
-holds_found (some a) _ holds = (a, refl, holds)
-holds_found none _ never = absurd (false≢true never)
+abbrev pub HasItem : CrateCode → ItemHeader → Type 0
+HasItem code (type_header id _ _) = is_some (with_id code.types id) ≡ true
+HasItem code (impl_header id _ _) = is_some (with_id code.impls id) ≡ true
+HasItem code (function_header id _) = is_some (with_id code.functions id) ≡ true
+HasItem _ _ = Unit
 
-abbrev pub IsDeclared : Declarations → Term → Type 0
-IsDeclared declarations (named_term id _) = is_some (declarations.types id) ≡ true
-IsDeclared declarations (impl_term id _) = is_some (declarations.impls id) ≡ true
-IsDeclared _ _ = Unit
+-- ---- The index
 
-abbrev pub is_known : Headers → FunctionRef → Bool
-is_known headers (FunctionRef.function id _) = is_some (headers.functions id)
-is_known _ _ = true
+mod _ {X : Type 0} (P : (key : ℕ) → X → Type 0) where
+  abbrev EveryEntry : Index X → Type 0
+  EveryEntry no_entries = Unit
+  EveryEntry (entry key x even odd) = P key x × EveryEntry even × EveryEntry odd
 
-abbrev mutual
-  pub offsets_fit : Target → Constant → Bool
-  offsets_fit target (static_constant _ offset) = leb offset (max_type_size target)
-  offsets_fit target (aggregate_constant _ _ fields) = all_offsets_fit target fields
-  offsets_fit target (repeat_constant _ _ element) = offsets_fit target element
-  offsets_fit target _ = true
+  after_insert : (key : ℕ) (new : X) (index : Index X) (bits : ℕ)
+      → P key new
+      → EveryEntry index
+      → EveryEntry (insert_along key new index bits)
+  after_insert _ _ no_entries _ holds _ = (holds, tt, tt)
+  after_insert key new (entry own x even odd) bits holds (here, left, right) =
+      by_branch (eqb own key) (bits % 2) (after_insert key new even _ holds left)
+        (after_insert key new odd _ holds right)
+    where
+      by_branch : (is_own : Bool) (bit : ℕ)
+          → EveryEntry (insert_along key new even (bits / 2))
+          → EveryEntry (insert_along key new odd (bits / 2))
+          → EveryEntry (elim is_own [
+            | true ↦ entry key new even odd
+            | false ↦ elim bit [
+              | zero ↦ entry own x (insert_along key new even (bits / 2)) odd
+              | suc _ ↦ entry own x even (insert_along key new odd (bits / 2))
+            ]
+          ])
+      by_branch true _ _ _ = (holds, left, right)
+      by_branch false zero grown _ = (here, grown, right)
+      by_branch false (suc _) _ grown = (here, left, grown)
 
-  pub all_offsets_fit : Target → Constants → Bool
-  all_offsets_fit target no_constants = true
-  all_offsets_fit target (next_constant first rest) =
-      offsets_fit target first && all_offsets_fit target rest
+  abbrev IfFound : (key : ℕ) → Option X → Type 0
+  IfFound key (some x) = P key x
+  IfFound _ none = Unit
 
-keeps_head :
-    (arguments : List Open) (head : Open) → head_of (apply_all head arguments) ≡ head_of head
-keeps_head [] _ = refl
-keeps_head (first ∷ rest) head = keeps_head rest (applied head first)
+  of_found : (key : ℕ) (index : Index X) (bits : ℕ)
+      → EveryEntry index
+      → IfFound key (find_along key index bits)
+  of_found _ no_entries _ _ = tt
+  of_found key (entry own x even odd) bits (here, left, right) =
+      by_branch (eqb own key) (bits % 2) refl (of_found key even _ left) (of_found key odd _ right)
+    where
+      by_branch : (is_own : Bool) (bit : ℕ)
+          → eqb own key ≡ is_own
+          → IfFound key (find_along key even (bits / 2))
+          → IfFound key (find_along key odd (bits / 2))
+          → IfFound key (elim is_own [
+            | true ↦ some x
+            | false ↦ elim bit [
+              | zero ↦ find_along key even (bits / 2)
+              | suc _ ↦ find_along key odd (bits / 2)
+            ]
+          ])
+      by_branch true _ same _ _ =
+          let keys : own ≡ key = grind_qf only same in subst (λ it. P it x) keys here
+      by_branch false zero _ found _ = found
+      by_branch false (suc _) _ _ found = found
 
-is_declared_within : (site : Site) (id depth : ℕ) (it : Open)
-    → head_of it ≡ type_named id
-    → is_type_within site depth it ≡ true
-    → is_some (site.declarations.types id) ≡ true
-is_declared_within _ _ zero _ _ never = absurd (false≢true never)
-is_declared_within _ _ (suc _) (applied _ _) has_head passes = grind_qf only (has_head, passes)
-is_declared_within _ _ (suc _) (type_named _) has_head passes = grind_qf only (has_head, passes)
-is_declared_within _ _ (suc _) _ never _ = grind_qf only never
+abbrev pub Sees : (P : ItemHeader → Type 0) → Index ItemHeader → Type 0
+Sees P index = (key : ℕ) (it : ItemHeader) → find index key ≡ some it → (header_key it ≡ key) × P it
 
-type_is_declared : (site : Site) (id : ℕ) (it : Open)
-    → head_of it ≡ type_named id
-    → is_type site it ≡ true
-    → is_some (site.declarations.types id) ≡ true
-type_is_declared site id it head =
-    let depth = suc site.declarations.limits.max_type_depth in
-    let alone = record site { scope = no_scope } in
-    elim (is_closed it)
-      as (λ b.
-        cond b (is_type_within alone depth it) (is_type_within site depth it) ≡ true
-        → is_some (site.declarations.types id) ≡ true) [
-          | true ↦ is_declared_within alone id depth it head
-          | false ↦ is_declared_within site id depth it head
-        ]
+index_sees : (P : ItemHeader → Type 0) (headers : List ItemHeader)
+    → All P headers
+    → Sees P (header_index headers)
+index_sees P headers each key _ found =
+    subst (IfFound Keyed key) found
+      (of_found Keyed key (header_index headers) key (are_keyed headers each))
+  where
+    Keyed : ℕ → ItemHeader → Type 0
+    Keyed own it = (header_key it ≡ own) × P it
 
-mod _ (site : Site) where
-  -- ---- Terms
+    are_keyed : (list : List ItemHeader) → All P list → EveryEntry Keyed (header_index list)
+    are_keyed [] _ = tt
+    are_keyed (one ∷ rest) hold =
+        after_insert Keyed (header_key one) one (header_index rest) (header_key one) (refl, hold.0)
+          (are_keyed rest hold.1)
 
-  is_a_type : (id : ℕ) (it : Open)
-      → head_of it ≡ type_named id
-      → bound_by site (part_of site) it ≡ some (record { kind = a_type; terms = [] })
-  is_a_type id (applied head _) has_head = grind_qf only (is_a_type id head has_head)
-  is_a_type _ (type_named _) _ = refl
-  is_a_type _ _ never = grind_qf only never
+-- ---- The crates' own headers
 
-  abbrev is_good : Option Open → Bool
-  is_good term = holds_of term (is_meaningful site)
+pub record IsPartOf (part whole : CrateCode) : Type 0 where
+  pub types : Within part.types whole.types
+  pub impls : Within part.impls whole.impls
+  pub functions : Within part.functions whole.functions
 
-  has_head : (earlier : Terms) (indices : List ℕ) (head : Open)
-      → is_good (with_arguments earlier indices head) ≡ true
-      → (it : Open) × (head_of it ≡ head_of head) × (is_meaningful site it ≡ true)
-  has_head earlier indices head =
-      elim (traverse (term_at earlier) indices)
-        as (λ found.
-          is_good (bind found λ it. some (apply_all head it)) ≡ true
-          → (it : Open) × (head_of it ≡ head_of head) × (is_meaningful site it ≡ true)) [
-            | some found ↦ λ good. (apply_all head found, keeps_head found head, good)
-            | none ↦ λ never. absurd (false≢true never)
-          ]
+has_id : {X : Type 0} (item : ℕ × X) (items : List (ℕ × X))
+    → IsIn item items
+    → is_some (with_id items item.0) ≡ true
+has_id _ [] never = absurd never
+has_id _ (_ ∷ _) (inl same) = grind_qf only (ap (λ it. it.0) same)
+has_id item (_ ∷ rest) (inr later) = grind_qf only (has_id item rest later)
 
-  good_is_declared : (earlier : Terms) (term : Term)
-      → is_good (open_term (part_of site) earlier term) ≡ true
-      → IsDeclared site.declarations term
-  good_is_declared earlier (named_term id indices) good =
-      let (it, head, meaningful) = has_head earlier indices (type_named id) good in
-      type_is_declared site id it head (grind_qf only (head, meaningful, is_a_type id it head))
-  good_is_declared earlier (impl_term id indices) good =
-      let (_, head, meaningful) = has_head earlier indices (impl_named id) good in
-      grind_qf only (head, meaningful)
-  good_is_declared _ _ _ = tt
+pub is_listed : {X : Type 0} (id : ℕ) (x : X) (items : List (ℕ × X))
+    → with_id items id ≡ some x
+    → IsIn (id, x) items
+is_listed _ x [] never = none-ne-some x never
+is_listed id x (first ∷ rest) found = by_id (eqb first.0 id) refl (is_listed id x rest)
+  where
+    by_id : (same : Bool)
+        → eqb first.0 id ≡ same
+        → (with_id rest id ≡ some x → IsIn (id, x) rest)
+        → IsIn (id, x) (first ∷ rest)
+    by_id false differs later = inr (later (grind_qf only (found, differs)))
+    by_id true same _ =
+        let ids : id ≡ first.0 = grind_qf only same in
+        let items : x ≡ first.1 = grind_qf only (found, same) in inl λ i. (ids i, items i)
 
-  stays_in : (it : Option Open) (terms : List Term) (earlier : Terms)
-      → IsIn it earlier
-      → IsIn it (add_terms (part_of site) terms earlier)
-  stays_in _ [] _ is_in = is_in
-  stays_in it (_ ∷ rest) earlier is_in = stays_in it rest _ (in_front earlier _ it is_in)
+all_with_each :
+    {X Y : Type 0} (P : ItemHeader → Type 0) (header : ℕ → X → Y → ItemHeader) (if_missing : Y)
+    (items : List (ℕ × X)) (more : List Y)
+    → ((item : ℕ × X) (y : Y) → IsIn item items → P (header item.0 item.1 y))
+    → All P (with_each header if_missing items more)
+all_with_each _ _ _ [] _ _ = tt
+all_with_each P header if_missing (first ∷ rest) _ each = (each first _ (inl refl),
+    all_with_each P header if_missing rest _ λ item y later. each item y (inr later))
 
-  added_is_declared : (term : Term) (terms : List Term) (earlier : Terms)
-      → all is_good (add_terms (part_of site) terms earlier) ≡ true
-      → IsIn term terms
-      → IsDeclared site.declarations term
-  added_is_declared _ [] _ _ never = absurd never
-  added_is_declared term (_ ∷ rest) _ good (inr later) = added_is_declared term rest _ good later
-  added_is_declared _ (first ∷ rest) earlier good (inl is_first) =
-      let it = open_term (part_of site) earlier first in
-      subst (IsDeclared site.declarations) (sym is_first) (
-        good_is_declared earlier first
-          (passes it is_good _ good (stays_in it rest _ (in_back earlier [ it ] it (inl refl)))))
+own_are_items : (whole code : CrateCode) (headers : CrateHeaders)
+    → IsPartOf code whole
+    → All (HasItem whole) (own_headers code headers)
+own_are_items whole code headers part =
+    let P = HasItem whole in
+    let types =
+      all_with_each P type_header [] code.types headers.type_kinds
+        λ it _ is_in. has_id it whole.types (part.types it is_in) in
+    let impls =
+      all_with_each P impl_header [] code.impls headers.impl_kinds
+        λ it _ is_in. has_id it whole.impls (part.impls it is_in) in
+    let traits = all_mapped P (λ (it : ℕ × Trait). trait_header it.0 it.1) headers.traits λ _. tt in
+    let statics = all_mapped P (λ (it : Static). static_header it.id) code.statics λ _. tt in
+    let locals =
+      all_mapped P (λ (it : ℕ × ThreadLocal). thread_local_header it.0 it.1) code.thread_locals
+        λ _. tt in
+    let declarations =
+      all_appended P _ _ (all_appended P _ _ (all_appended P _ _ types impls) traits) statics in
+    all_appended P _ _ (all_appended P _ _ declarations locals) (
+      all_with_each P (λ id (_ : Function). function_header id) no_signature code.functions
+        headers.signatures λ it _ is_in. has_id it whole.functions (part.functions it is_in))
 
-  pub terms_are_declared : (generics : Generics) (arguments : List Open)
-      → terms_ok site generics arguments ≡ true
-      → (term : Term) → IsIn term generics.terms
-      → IsDeclared site.declarations term
-  terms_are_declared generics arguments ok term =
-      added_is_declared term generics.terms (map some arguments) (grind_qf only ok)
+mod _ (target : Target) (limits : CompilationConfig) (whole : CrateCode) where
+  defined_are_items : (crates : List CrateCode) (each : AreTyped target limits crates)
+      → IsPartOf (all_code crates) whole
+      → All (HasItem whole) (gathered own_headers each)
+  defined_are_items _ no_crates _ = tt
+  defined_are_items _ (next_crate {rest} code headers _ others) part =
+      all_appended (HasItem whole) (own_headers code headers) _
+        (own_are_items whole code headers (record {
+          types = λ it is_in. part.types it (in_front code.types _ it is_in);
+          impls = λ it is_in. part.impls it (in_front code.impls _ it is_in);
+          functions = λ it is_in. part.functions it (in_front code.functions _ it is_in);
+        }))
+        (defined_are_items rest others (record {
+          types = λ it is_in. part.types it (in_back code.types _ it is_in);
+          impls = λ it is_in. part.impls it (in_back code.impls _ it is_in);
+          functions = λ it is_in. part.functions it (in_back code.functions _ it is_in);
+        }))
 
-  -- ---- Bodies
+  -- The crate passed the checker, against headers that are all of the whole program's items.
+  pub record IsChecked (code : CrateCode) : Type 0 where
+    pub seen : Index ItemHeader
+    pub traits : List (ℕ × Trait)
+    pub passes : passes_checker target limits seen code traits ≡ true
+    pub sees : Sees (HasItem whole) seen
 
-  abbrev AreKnown : List FunctionRef → Type 0
-  AreKnown names = all (is_known site.headers) names ≡ true
+  each_is_checked : (crates : List CrateCode) (each : AreTyped target limits crates)
+      → All (HasItem whole) (gathered own_headers each)
+      → All (HasItem whole) (gathered (λ _ it. it.imported) each)
+      → All IsChecked crates
+  each_is_checked _ no_crates _ _ = tt
+  each_is_checked _ (next_crate {rest} code headers is_typed others) defined used =
+      let P = HasItem whole in
+      let own = all_split P (own_headers code headers) _ defined in
+      let imported = all_split P headers.imported _ used in
+      (record {
+        seen = _;
+        traits = headers.traits;
+        passes = is_typed;
+        sees =
+            index_sees P (own_headers code headers ++ headers.imported)
+              (all_appended P (own_headers code headers) _ own.0 imported.0);
+      },
+        each_is_checked rest others own.1 imported.1)
 
-  mod _ (result : Open) (terms : Terms) (locals : List Open) where
-    call_is_known : (local id : ℕ) (arguments : List GenericArg) (sources : List Operand)
-        → leaf_ok site terms
-            (get_elem? locals)
-            result
-            (call local (FunctionRef.function id arguments) sources)
-          ≡ true
-        → AreKnown [ FunctionRef.function id arguments ]
-    call_is_known local id arguments sources ok =
-        let callee = FunctionRef.function id arguments in
-        let fits = call_has site terms (get_elem? locals) result callee in
-        let (types, _, rest) =
-          holds_found (traverse (operand_type site terms (get_elem? locals)) sources)
-            (λ it. holds_of (get_elem? locals local) (fits it))
-            (both (all (can_pass site terms (get_elem? locals) result) sources) _ ok).1 in
-        let (_, _, has) = holds_found (get_elem? locals local) (fits types) rest in
-        let (_, found, _) = holds_found (callee_of site terms (get_elem? locals) callee) _ has in
-        grind_qf only found
+agreeing : (P : ItemHeader → Type 0) (index : Index ItemHeader)
+    → Sees P index
+    → (used : List ItemHeader) → map (λ one. find index (header_key one)) used ≡ map some used
+    → All P used
+agreeing _ _ _ [] _ = tt
+agreeing P index sees (one ∷ rest) agree = ((sees (header_key one) one (grind_qf only agree)).1,
+    agreeing P index sees rest (grind_qf only agree))
 
-    mutual
-      pub body_is_known : (depth : ℕ) (body : Body)
-          → body_ok site result terms locals depth body ≡ true
-          → AreKnown (body_names body)
-      body_is_known _ skip _ = refl
-      body_is_known depth (first ⨾ rest) ok =
-          all_of_both _ (statement_names first) _
-            (statement_is_known depth first (grind_qf only ok))
-            (body_is_known depth rest (grind_qf only ok))
+with_exports : (code : CrateCode) (headers : List ItemHeader)
+    → All (HasItem code) headers
+    → (exports : List ℕ) → All (HasItem code) (map static_header exports ++ headers)
+with_exports _ _ each [] = each
+with_exports code headers each (_ ∷ rest) = (tt, with_exports code headers each rest)
 
-      arms_are_known : (depth : ℕ) (arms : Arms)
-          → arms_ok site result terms locals depth arms ≡ true
-          → AreKnown (arms_names arms)
-      arms_are_known depth (otherwise body) ok = body_is_known depth body ok
-      arms_are_known depth (arm _ body rest) ok =
-          all_of_both _ (body_names body) _ (body_is_known depth body (grind_qf only ok))
-            (arms_are_known depth rest (grind_qf only ok))
+pub crates_are_checked :
+    (target : Target) (limits : CompilationConfig) (crates : List CrateCode) {exports : List ℕ}
+    → ProgramIsTyped target limits exports crates
+    → All (IsChecked target limits (all_code crates)) crates
+crates_are_checked target limits crates {exports} typed =
+    let P = HasItem (all_code crates) in
+    let imported = gathered (λ _ it. it.imported) typed.each in
+    let defined =
+      defined_are_items target limits (all_code crates) crates typed.each
+        (record { types = λ _ it. it; impls = λ _ it. it; functions = λ _ it. it }) in
+    let headers = map static_header exports ++ gathered own_headers typed.each in
+    let used =
+      agreeing P _ (index_sees P headers (with_exports (all_code crates) _ defined exports))
+        (imported ++ headers) λ i. (typed.agree i).0 in
+    each_is_checked target limits (all_code crates) crates typed.each defined
+      (all_split P imported _ used).0
 
-      statement_is_known : (depth : ℕ) (statement : Statement)
-          → statement_ok site result terms locals depth statement ≡ true
-          → AreKnown (statement_names statement)
-      statement_is_known _ (assign local (function_pointer (FunctionRef.function id arguments)))
-            ok =
-          let callee =
-            callee_of site terms (get_elem? locals) (FunctionRef.function id arguments) in
-          let (_, _, has) =
-            holds_found (get_elem? locals local) (λ it. is_some callee && goes_into pointer it)
-              ok in
-          grind_qf only (is_there callee (both (is_some callee) _ has).0).1
-      statement_is_known _ (call local (FunctionRef.function id (first ∷ rest)) sources) ok =
-          call_is_known local id (first ∷ rest) sources ok
-      statement_is_known depth (with_storage local ty body) ok =
-          body_is_known depth body
-            (both
-              (holds_of (get_elem? locals local) is_pointer && is_some (checked_type site terms ty))
-              _ ok).1
-      statement_is_known depth (Statement.cond _ on_true on_false) ok =
-          all_of_both _ (body_names on_true) _ (body_is_known depth on_true (grind_qf only ok))
-            (body_is_known depth on_false (grind_qf only ok))
-      statement_is_known depth (switch _ arms) ok = arms_are_known depth arms (grind_qf only ok)
-      statement_is_known depth (block body) ok = body_is_known (suc depth) body ok
-      statement_is_known depth (loop body) ok = body_is_known (suc depth) body ok
-      statement_is_known _ _ _ = refl
+-- ---- What the checker is given
 
-  -- ---- Constants
+abbrev pub headers_seen : Index ItemHeader → Headers
+headers_seen seen = record {
+  type_kinds =
+      λ id. elim (find seen (tagged id 0)) [ some (type_header _ _ kinds) ↦ kinds | _ ↦ [] ];
+  impl_kinds =
+      λ id. elim (find seen (tagged id 1)) [ some (impl_header _ _ kinds) ↦ kinds | _ ↦ [] ];
+  functions =
+      λ id. elim (find seen (tagged id 2)) [ some (function_header _ it) ↦ some it | _ ↦ none ];
+  traits = λ id. elim (find seen (tagged id 3)) [ some (trait_header _ it) ↦ some it | _ ↦ none ];
+  is_static = λ id. elim (find seen (tagged id 4)) [ some (static_header _) ↦ true | _ ↦ false ];
+}
 
-  abbrev pub HaveHeaders : List (FunctionId × List TermIndex) → Type 0
-  HaveHeaders names =
-      all (λ (it : FunctionId × List TermIndex). is_some (site.headers.functions it.0)) names ≡ true
+mod _ (whole : CrateCode) (seen : Index ItemHeader) (sees : Sees (HasItem whole) seen)
+    (id : ℕ) where
+  abbrev IsSeen : (tag : ℕ) → Option ItemHeader → Type 0
+  IsSeen tag (some it) = (header_key it ≡ tagged id tag) × HasItem whole it
+  IsSeen _ none = Unit
 
-  mod _ (terms : Terms) where
-    mutual
-      pub constant_is_known : (it : Constant) (wanted : Open)
-          → constant_has site terms it wanted ≡ true
-          → HaveHeaders (function_constants it) × (offsets_fit site.declarations.target it ≡ true)
-      constant_is_known (aggregate_constant ty variant fields) wanted ok =
-          let (types, _, have) =
-            holds_found (fields_of site wanted variant) (constants_have site terms fields)
-              (grind_qf only ok) in
-          constants_are_known fields types have
-      constant_is_known (repeat_constant _ _ element) (array_of each (number _)) ok =
-          constant_is_known element each (grind_qf only ok)
-      constant_is_known (repeat_constant _ _ _) _ never = absurd (grind_qf only never)
-      constant_is_known (function_constant _ _) _ ok = (grind_qf only ok, refl)
-      constant_is_known (static_constant _ _) _ ok = (refl, grind_qf only ok)
-      constant_is_known _ _ _ = (refl, refl)
+  is_seen :
+      (tag : ℕ) (found : Option ItemHeader) → find seen (tagged id tag) ≡ found → IsSeen tag found
+  is_seen _ (some it) found = sees _ it found
+  is_seen _ none _ = tt
 
-      constants_are_known : (fields : Constants) (types : List Open)
-          → constants_have site terms fields types ≡ true
-          → HaveHeaders (in_constants fields)
-            × (all_offsets_fit site.declarations.target fields ≡ true)
-      constants_are_known no_constants _ _ = (refl, refl)
-      constants_are_known (next_constant _ _) [] never = absurd (false≢true never)
-      constants_are_known (next_constant first rest) (ty ∷ types) ok =
-          let one = constant_is_known first ty (grind_qf only ok) in
-          let others = constants_are_known rest types (grind_qf only ok) in
-          (all_of_both _ (function_constants first) _ one.0 others.0,
-            grind_qf only (one.1, others.1))
+  pub sees_type : (target : Target) (limits : CompilationConfig)
+      → is_some ((declarations_seen target limits seen).types id) ≡ true
+      → is_some (with_id whole.types id) ≡ true
+  sees_type _ _ = by_header (find seen (tagged id 0)) (is_seen 0 _ refl)
+    where
+      by_header : (found : Option ItemHeader)
+          → IsSeen 0 found
+          → is_some {A = TypeDefinition}
+              (elim found [ some (type_header _ it _) ↦ some it | _ ↦ none ])
+            ≡ true
+          → is_some (with_id whole.types id) ≡ true
+      by_header (some (type_header own _ _)) (key, has) _ =
+          let same : id ≡ own = grind_qf only key in
+          ap (λ it. is_some (with_id whole.types it)) same ∙ has
+      by_header _ _ never = absurd (false≢true never)
 
-  methods_have_headers :
-      (terms : Terms) (witness : Open) (trait : Trait) (indices : List ℕ)
-      (methods : List (FunctionId × List ℕ))
-      → pairwise (method_ok site terms witness trait) indices methods ≡ true
-      → HaveHeaders methods
-  methods_have_headers _ _ _ _ [] _ = refl
-  methods_have_headers _ _ _ [] (_ ∷ _) never = absurd (false≢true never)
-  methods_have_headers terms witness trait (index ∷ indices) (first ∷ rest) ok =
-      let (one, others) = both (method_ok site terms witness trait index first) _ ok in
-      let (declared, _, more) = next_found (get_elem? trait.methods index) _ one in
-      let (own, _, last) = next_found (traverse (term_at terms) first.1) _ more in
-      let called = λ (it : Signature).
-        instance site it (own ++ drop 1 (method_arguments witness index declared)) in
-      let (_, is_called, _) = next_found (bind (site.headers.functions first.0) called) _ last in
-      let (_, found, _) = bind_found (site.headers.functions first.0) called is_called in
-      λ i. is_some (found i) && methods_have_headers terms witness trait indices rest others i
+  pub sees_impl : (target : Target) (limits : CompilationConfig)
+      → is_some ((declarations_seen target limits seen).impls id) ≡ true
+      → is_some (with_id whole.impls id) ≡ true
+  sees_impl _ _ = by_header (find seen (tagged id 1)) (is_seen 1 _ refl)
+    where
+      by_header : (found : Option ItemHeader)
+          → IsSeen 1 found
+          → is_some {A = Impl} (elim found [ some (impl_header _ it _) ↦ some it | _ ↦ none ])
+            ≡ true
+          → is_some (with_id whole.impls id) ≡ true
+      by_header (some (impl_header own _ _)) (key, has) _ =
+          let same : id ≡ own = grind_qf only key in
+          ap (λ it. is_some (with_id whole.impls it)) same ∙ has
+      by_header _ _ never = absurd (false≢true never)
 
--- ---- Items
-
-mod _ (declarations : Declarations) (headers : Headers) where
-  abbrev pub AreDeclared : List Term → Type 0
-  AreDeclared terms = (term : Term) → IsIn term terms → IsDeclared declarations term
-
-  abbrev pub AreFunctions : List (FunctionId × List TermIndex) → Type 0
-  AreFunctions names =
-      (it : FunctionId × List TermIndex) → IsIn it names → is_some (headers.functions it.0) ≡ true
-
-  abbrev site_of : Generics → List Kind → Site
-  site_of generics kinds = record {
-    declarations = declarations;
-    headers = headers;
-    scope = record { generics = generics; kinds = kinds };
-  }
-
-  abbrev scope_ok : Generics → List Kind → Bool
-  scope_ok generics kinds =
-      let site = site_of generics kinds in
-      terms_ok site generics (own_parameters site)
-      && all (kind_ok site (terms_of site generics (own_parameters site))) kinds
-      && are_arguments site generics kinds (own_parameters site)
-
-  inside_scope : (generics : Generics) (kinds : List Kind) (rest : Bool)
-      → scope_ok generics kinds && rest ≡ true
-      → AreDeclared generics.terms × (rest ≡ true)
-  inside_scope generics kinds rest ok =
-      let site = site_of generics kinds in
-      let first = terms_ok site generics (own_parameters site) in
-      let second = all (kind_ok site (terms_of site generics (own_parameters site))) kinds in
-      let (scope, item) = both (scope_ok generics kinds) rest ok in
-      (terms_are_declared site generics _ (both first _ (both (first && second) _ scope).0).0, item)
-
-  pub type_names : (id : ℕ) (it : TypeDefinition)
-      → type_ok declarations headers id it ≡ true
-      → AreDeclared it.generics.terms
-  type_names id it ok = (inside_scope it.generics (headers.type_kinds id) _ ok).0
-
-  pub impl_names : (id : ℕ) (it : Impl)
-      → impl_ok declarations headers id it ≡ true
-      → AreDeclared it.generics.terms × AreFunctions it.methods
-  impl_names id it ok =
-      let site = site_of it.generics (headers.impl_kinds id) in
-      let (trait, _, scoped) = holds_found (headers.traits it.trait) _ ok in
-      let (terms, rest) = inside_scope it.generics (headers.impl_kinds id) _ scoped in
-      let own = terms_of site it.generics (own_parameters site) in
-      let witness = apply_all (impl_named id) (own_parameters site) in
-      let parts_ok = holds_of (traverse (term_at own) it.parts) λ parts.
-        pairwise (has_kind site (terms_of site trait.generics [ witness ])) parts trait.parts in
-      (terms,
-        λ method. passes method _ it.methods (
-          methods_have_headers site own witness trait (count_from 0 (length trait.methods))
-            it.methods
-            (both (parts_ok && all (impl_constant_ok declarations headers site) it.constants) _
-              rest).1))
-
-  pub static_names : (it : Static)
-      → static_ok declarations headers it ≡ true
-      → AreDeclared it.terms
-        × AreFunctions (function_constants it.initial)
-        × (offsets_fit declarations.target it.initial ≡ true)
-  static_names it ok =
-      let generics : Generics = record { parameter_count = 0; terms = it.terms } in
-      let site = site_of generics [] in
-      let own = terms_of site generics (own_parameters site) in
-      let (terms, rest) = inside_scope generics [] _ ok in
-      let (wanted, _, has) =
-        holds_found (checked_type site own it.type) (constant_has site own it.initial) rest in
-      let (names, offsets) = constant_is_known site own it.initial wanted has in
-      (terms, λ name. passes name _ (function_constants it.initial) names, offsets)
-
-  pub function_names : (id : ℕ) (f : Function)
-      → function_ok declarations headers id f ≡ true
-      → AreDeclared f.generics.terms × (all (is_known headers) (body_names f.body) ≡ true)
-  function_names id f ok =
-      let typed = (both (function_is_typed declarations headers id f) _ ok).0 in
-      let (it, _, scoped) = holds_found (headers.functions id) _ typed in
-      let site = site_of it.scope.generics it.scope.kinds in
-      let terms = terms_of site f.generics (own_parameters site) in
-      let has_terms = terms_ok site f.generics (own_parameters site) in
-      let header_ok = λ (result : Open) (locals declared : List Open).
-        has_terms && pairwise same declared (result ∷ take (length f.parameters) locals) in
-      let code_ok = λ (result : Open) (locals declared : List Open).
-        header_ok result locals declared && body_ok site result terms locals 0 f.body in
-      let finish = λ (result : Open) (locals declared : List Open).
-        only_if (code_ok result locals declared) id in
-      let with_locals = λ (result : Open) (locals : List Open).
-        bind (types_in site it (own_parameters site)) (finish result locals) in
-      let all_locals = traverse (checked_type site terms) (local_types f) in
-      let (result, _, first) =
-        next_found (checked_type site terms f.result) (λ own. bind all_locals (with_locals own))
-          (inside_scope it.scope.generics it.scope.kinds _ scoped).1 in
-      let (locals, _, second) = next_found all_locals (with_locals result) first in
-      let (declared, _, third) =
-        next_found (types_in site it (own_parameters site)) (finish result locals) second in
-      let (header, body) = both (header_ok result locals declared) _ (was_allowed _ id third) in
-      (terms_are_declared site f.generics (own_parameters site) (both has_terms _ header).0,
-        body_is_known site result terms locals 0 f.body body)
+  pub sees_function :
+      is_some ((headers_seen seen).functions id) ≡ true
+      → is_some (with_id whole.functions id) ≡ true
+  sees_function = by_header (find seen (tagged id 2)) (is_seen 2 _ refl)
+    where
+      by_header : (found : Option ItemHeader)
+          → IsSeen 2 found
+          → is_some {A = Signature}
+              (elim found [ some (function_header _ it) ↦ some it | _ ↦ none ])
+            ≡ true
+          → is_some (with_id whole.functions id) ≡ true
+      by_header (some (function_header own _)) (key, has) _ =
+          let same : id ≡ own = grind_qf only key in
+          ap (λ it. is_some (with_id whole.functions it)) same ∙ has
+      by_header _ _ never = absurd (false≢true never)

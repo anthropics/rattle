@@ -1,18 +1,27 @@
 // Modified by Anthropic, 2026-12-14
 // See NOTICE for its origin and license.
 
-// A binding or an inner bound has to name exactly one associated type.
+// Each function fails in a different pass, and all are reported in source order.
 
-fn misspelled<I: Iterator<Item: Copy, Itme: Send> + Clone>() {}
-
-trait Front {
-    type Item;
+fn syntax(a: u8, b: u8) -> bool {
+    a < b < 3
 }
 
-trait Back {
-    type Item;
+fn types() -> u8 {
+    true
 }
 
-trait Both: Front + Back {}
+fn patterns(value: Option<u8>) -> u8 {
+    match value {
+        Some(byte) => byte,
+    }
+}
 
-fn ambiguous<T: Both<Item = u8>>() {}
+fn borrows() -> &'static u8 {
+    let local = 1;
+    &local
+}
+
+fn linear<T>(_value: T) {}
+
+static LOWERING: u8 = types();

@@ -1,31 +1,70 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Heads (7.7, 7.3): injectivity at a data type with no path constructor.
+//! Refute (7.4): conflict and cycle. Either closes the case: its outcome is *refuted* (5.3).
 
-use super::discharge::{as_an_equation, equation_entry, level_of};
-use super::refute::{data_with_no_path, indices_of};
-use super::{InHand, Sides, after_the_equation, put_the_witnesses_of_what_stays, what_stays};
-use crate::deriv::{DataHead, Emitted, Frame, Heads, HeadsParts, Invertible, Step};
-use crate::judge::Head;
-use crate::lower;
+use std::rc::Rc;
+
+use super::{InHand, Sides, after_the_equation, what_stays};
+use crate::deriv::{Conflict, ConflictParts, Cycle, CycleLayer, CycleParts, DataHead, Frame, Step};
+use crate::judge::{self, AllStay, Head, LivesBefore, MoreThanOne};
 use crate::sem::{
-    Ask, Asked, At, ClosedBy, Con, Declared, Derived, Layers, Open, Place, Premise, Rule, Sem,
-    Side, Tele, TeleOf, TypeHead, Typed, V,
+    Ask, Asked, Con, Declared, Open, Premise, Rule, Sem, Side, TypeHead, Typed, Types, V, Var,
 };
-use crate::state::{Entry, Equation, EquationAt, State, TargetStep, Variable};
-use crate::why::{Invariant, Made};
+use crate::state::State;
+use crate::why::Made;
 
-const RULE: Rule = Rule::Heads;
+const RULE: Rule = Rule::Refute;
 
-/// Heads (7.7). *Guard:* T's head form is a data type Y whose declaration has no index and no path
-/// constructor, and both sides have the head constructor c. The step puts one new equation
-/// for each field, in the fields' order, whether or not the two fields already convert, and none for
-/// a constructor with no field. q̄'' stand where q stood, and everything goes through
-/// `[Y.ap_c ps_Y b̄ ā q̄'' / q]`. At an indexed family c must be invertible, and the step puts one equation, between the free fields (7.3).
-pub(super) fn heads<S: Sem>(
+/// T's head form, if it is a data type Y in whose signature no constructor is a path constructor: the first half of the
+/// guards of 7.4 and of 7.7, read from the declaration.
+pub(super) fn data_with_no_path<S: Sem>(
     s: &mut S,
-    st: &mut State<S::T>,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+    head: &TypeHead<S::T>,
+    rule: Rule,
+) -> Made<S, Option<(DataHead<S::T>, Rc<Declared<S::T>>)>> {
+    let TypeHead::Data {
+        sort, levels, ps, ..
+    } = head
+    else {
+        return Ok(None);
+    };
+    let ty = Typed::a_type(hand.q.equation.ty);
+    let declared = st.asked(
+        s.declared(*sort, hand.at),
+        s,
+        Asked::new(rule, Premise::Declared),
+        &[ty],
+        hand.at,
+    )?;
+    if declared.paths_in_the_signature {
+        return Ok(None);
+    }
+    let data = DataHead {
+        sort: *sort,
+        levels: levels.clone(),
+        ps: ps.clone(),
+        // T's own level, which the equation carries (3.6, 9.5).
+        level: hand.q.equation.level,
+    };
+    Ok(Some((data, declared)))
+}
+
+/// ī of `Y ps ī`.
+pub(super) fn indices_of<T: Types>(head: &TypeHead<T>) -> Vec<T::V> {
+    match head {
+        TypeHead::Data { indices, .. } => indices.iter().map(|i| i.value).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Refute (7.4). The two guards exclude each other: two heads against a side that is a variable
+/// (7.11).
+pub(super) fn refute<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
     hand: &InHand<S>,
     head: &TypeHead<S::T>,
     sides: &mut Sides<S::T>,
@@ -33,290 +72,235 @@ pub(super) fn heads<S: Sem>(
     let Some((data, declared)) = data_with_no_path(s, st, hand, head, RULE)? else {
         return Ok(None);
     };
+    let plain = declared.no_confusion == Open::Open;
     let target = sides.head(s, st, hand, Side::Target, RULE)?;
     let scrutinee = sides.head(s, st, hand, Side::Scrutinee, RULE)?;
-    let (
-        Head::Con {
-            con,
-            fields: target_fields,
-        },
-        Head::Con {
-            con: other,
-            fields: scrutinee_fields,
-        },
-    ) = (&*target, &*scrutinee)
-    else {
-        return Ok(None);
-    };
-    if con != other {
-        // By 7.0's order Refute (7.4) is asked before Heads, and its conflict takes two different
-        // heads.
-        return Ok(None);
-    }
-    let invertible = match declared.no_confusion {
-        Open::Open => None,
-        Open::ClosedByShape(_) => {
-            let found = invertible(s, &declared, *con, indices_of(head), hand.at);
-            match st.asked(found, s, Asked::new(RULE, Premise::Declared), &[], hand.at)? {
-                None => return Ok(None),
-                found => found,
-            }
+    match (&*target, &*scrutinee) {
+        (Head::Con { con: c, .. }, Head::Con { con: d, .. }) if c != d => {
+            let (frame, stays) = premises(s, st, hand)?;
+            let parts = ConflictParts {
+                q: hand.q.clone(),
+                data,
+                heads: (*c, *d),
+                indices: (!plain).then(|| indices_of(head)),
+                frame,
+            };
+            Ok(Some(Step::Conflict(Conflict::new(stays, parts))))
         }
-    };
+        _ if !plain => Ok(None),
+        (Head::Variable(x), Head::Con { con, fields }) => {
+            let at = &sides.at;
+            cycle(
+                s,
+                st,
+                hand,
+                data,
+                &declared,
+                at,
+                Side::Target,
+                *x,
+                *con,
+                fields,
+            )
+        }
+        (Head::Con { con, fields }, Head::Variable(x)) => cycle(
+            s,
+            st,
+            hand,
+            data,
+            &declared,
+            &sides.at,
+            Side::Scrutinee,
+            *x,
+            *con,
+            fields,
+        ),
+        _ => Ok(None),
+    }
+}
+
+/// What both terms need: `Π Ξ. G`, Ξ being every movable entry after q; and 15.2's premise, with q in
+/// hand. No state is left, so nothing is bound again and no witness is wanted.
+fn premises<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+) -> Made<S, (Frame<S::T>, AllStay<S::T>)> {
     let goal_level = hand.goal_level(s, st, RULE)?;
     let (xi, from) = after_the_equation(st, hand);
     let stays = what_stays(s, st, hand, hand.var(), RULE, &from, None)?;
-
-    let emission = Asked::new(RULE, Premise::Emission);
-    let both = [hand.side(Side::Target), hand.side(Side::Scrutinee)];
-    // 7.12: two literals give up all the layers that they share at once. (Only where 9.5 pads nothing.)
-    let layers = match declared.in_type_zero {
-        true => s.shared_layers(both[0].value, both[1].value),
-        false => None,
+    let frame = Frame {
+        xi: st.entries(&xi),
+        goal: st.goal,
+        goal_level,
     };
-    let beneath = layers.as_ref().map(|layers| {
-        let ty = target_fields[0].ty;
-        // (beneath one literal nothing is left to equate)
-        [layers.target, layers.scrutinee].map(|value| match layers.same {
-            true => Vec::new(),
-            false => vec![Typed { value, ty }],
-        })
-    });
-    let (target_fields, scrutinee_fields) = match &beneath {
-        Some([target, scrutinee]) => (target, scrutinee),
-        None => (target_fields, scrutinee_fields),
-    };
-    let values = [target_fields, scrutinee_fields]
-        .map(|fields| fields.iter().map(|f| f.value).collect::<Vec<V<S>>>());
-    let values = [&values[0][..], &values[1][..]];
-    let entries = match &invertible {
-        Some(c) => between_the_free_fields(s, &hand.q.equation, &data, c, values).map(Some),
-        None => new_equations(
-            s,
-            &hand.q.equation,
-            &data,
-            *con,
-            target_fields,
-            scrutinee_fields,
-        ),
-    };
-    let Some(entries) = st.asked(entries, s, emission, &both, hand.at)? else {
-        return Err(st.broken(s, Invariant::Telescope, hand.at).into());
-    };
-    let parts: Vec<EquationAt<S::T>> = entries.iter().map(as_an_equation).collect();
-    let ap = match &invertible {
-        Some(c) => {
-            let part = parts.first().map(|part| s.var(part.q.var));
-            let tm = lower::ap_at_the_forced(s, &data, c, hand.q.equation.ty, values, part);
-            tm.and_then(|tm| {
-                let value = s.eval(&tm)?;
-                Ok(Emitted { tm, value })
-            })
-        }
-        None => ap_c(
-            s,
-            &data,
-            (*con, layers.as_ref()),
-            target_fields,
-            scrutinee_fields,
-            &parts,
-            hand.at,
-        ),
-    };
-    let ap = st.asked(ap, s, emission, &both, hand.at)?;
-
-    put_the_witnesses_of_what_stays(s, st, hand.at, &stays, RULE)?;
-    let goal = st.goal;
-    let position = st
-        .position(hand.var())
-        .expect("q is the equation in hand (7.0), and nothing above takes it out of Δ");
-    let carrying = Asked::new(RULE, Premise::Carrying);
-    let again = st.bind_again(
-        s,
-        vec![(hand.var(), ap.value)],
-        &[hand.var()],
-        &xi,
-        carrying,
-    );
-    let again = st.asked(again, s, carrying, &[], hand.at)?;
-    st.insert(position, entries.into_iter().map(Entry::Variable).collect());
-    let step = Heads::new(
-        stays,
-        HeadsParts {
-            q: hand.q.clone(),
-            data,
-            con: *con,
-            target_fields: target_fields.clone(),
-            scrutinee_fields: scrutinee_fields.clone(),
-            parts,
-            ap,
-            frame: Frame {
-                xi: again.old,
-                goal,
-                goal_level,
-            },
-            rebound: again.new,
-            layers,
-            invertible,
-        },
-    );
-    Ok(Some(Step::Heads(step)))
+    Ok((frame, stays))
 }
 
-/// 7.3: whether c's declared indices are a pattern over its own fields. Each place holds a field, none twice, or a constructor of a data type with no index and no path constructor; and the type
-/// of such a field names no field that the pattern does not hold.
-fn invertible<S: Sem>(
+/// The cycle (7.4). *Guard:* Y has a `Below`; one side IS a live variable x of Δ; the search from the
+/// other side, `con fields`, finds x. `side` is the side on which x stands.
+fn cycle<S: Sem>(
     s: &mut S,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+    data: DataHead<S::T>,
     declared: &Declared<S::T>,
+    at: &MoreThanOne<S::T>,
+    side: Side,
+    x: Var<S>,
     con: Con<S>,
-    indices: Vec<V<S>>,
-    at: At<S>,
-) -> Ask<Option<Invertible<S::T>>> {
-    let Some((_, decl)) = declared.con(con) else {
+    fields: &[Typed<V<S>>],
+) -> Made<S, Option<Step<S::T>>> {
+    let Some(position) = st.position(x) else {
         return Ok(None);
     };
-    let pattern = s.target_in_full(con, at)?;
-    let (mut forced, mut todo): (_, Vec<&Place<S::T>>) = (Vec::new(), pattern.iter().collect());
-    while let Some(place) = todo.pop() {
-        match place {
-            Place::Field(k, path) if path.is_empty() && !forced.contains(k) => forced.push(*k),
-            Place::Con(c, parts)
-                if let Open::Open | Open::ClosedByShape(ClosedBy::Host) =
-                    s.declared_by(*c, at)?.no_confusion =>
-            {
-                todo.extend(parts);
+    if declared.below != Open::Open || declared.mutual() {
+        return Ok(None);
+    }
+    // The search asks "lives before x" in a GUARD, whose "no" must refuse nothing. So its copy takes every
+    // entry from x on, including what stays. A final segment always has a well-typed copy (6.1), so no
+    // premise is asked here. A field that names something that stays gets a "no", and the search goes by
+    // its head form.
+    let from = judge::whole_from(st, st.delta[position].key());
+    let guard = Asked::new(RULE, Premise::Guard);
+    let mut search = Search {
+        declared,
+        at,
+        x,
+        from: &from,
+        passed_over: Vec::new(),
+    };
+    let Found::At(mut path) = st.asked(
+        search.among_the_fields_of(s, con, fields),
+        s,
+        guard,
+        fields,
+        hand.at,
+    )?
+    else {
+        return Ok(None);
+    };
+    // The search gives the innermost layer first; `CycleParts` takes the outermost first.
+    path.reverse();
+    let passed_over = search.passed_over;
+    let (frame, stays) = premises(s, st, hand)?;
+    let parts = CycleParts {
+        q: hand.q.clone(),
+        data,
+        side,
+        x,
+        path,
+        frame,
+    };
+    Ok(Some(Step::Cycle(Cycle::new(stays, passed_over, parts))))
+}
+
+/// 7.4's search.
+struct Search<'a, S: Sem> {
+    declared: &'a Declared<S::T>,
+    /// T, which is Y: a data type, so it has more than one element.
+    at: &'a MoreThanOne<S::T>,
+    x: Var<S>,
+    from: &'a AllStay<S::T>,
+    passed_over: Vec<LivesBefore<S::T>>,
+}
+
+/// What a search from a value with a head constructor comes to.
+enum Found<S: Sem> {
+    /// x, at the end of this way, the innermost layer first.
+    At(Vec<CycleLayer<S::T>>),
+    /// The fields ran out.
+    Nowhere,
+    /// A direct recursive field that does not live before x, is no live variable of Δ and has no head constructor,
+    /// or a head constructor that is not Y's, has ended the whole search (7.4).
+    Ended,
+}
+
+impl<S: Sem> Search<'_, S> {
+    /// The direct recursive fields are visited in order, depth first.
+    fn among_the_fields_of(
+        &mut self,
+        s: &mut S,
+        con: Con<S>,
+        fields: &[Typed<V<S>>],
+    ) -> Ask<Found<S>> {
+        // The recursion goes as deep as the value does, so the stack is probed.
+        s.probe_stack();
+        // Y has a `Below`, so it is alone in its signature (18.6, D1): a recursive field stands at Y itself, and a head
+        // constructor there is Y's. Were it another's, the guard says no.
+        let Some((_, decl)) = self.declared.con(con) else {
+            return Ok(Found::Ended);
+        };
+        for (position, field) in fields.iter().enumerate() {
+            let Some(recursive) = decl.fields[position].recursive else {
+                continue;
+            };
+            if recursive.binders > 0 {
+                continue;
             }
-            _ => return Ok(None),
+            // Asked before the head form, so that a literal is not walked to its end. It changes no
+            // answer: such a field cannot hold x.
+            if let Some(yes) = judge::holds_before(s, *field, self.x, self.from)? {
+                self.passed_over.push(yes);
+                continue;
+            }
+            // Built only where it is kept.
+            let layer = || CycleLayer {
+                con,
+                fields: fields.to_vec(),
+                position,
+                nth: recursive.nth,
+            };
+            // (A direct recursive field of Y, which has no index, stands at T.)
+            match judge::value_head(s, field.value, self.at)? {
+                Head::Variable(y) if y == self.x => return Ok(Found::At(vec![layer()])),
+                // Another live variable of Δ, or a component of one: it cannot hold x, and conversion and an instance
+                // keep the answer. It is passed over.
+                Head::Variable(_) | Head::Component { .. } => {}
+                Head::Con { con, fields } => match self.among_the_fields_of(s, con, &fields)? {
+                    Found::At(mut path) => {
+                        path.push(layer());
+                        return Ok(Found::At(path));
+                    }
+                    Found::Nowhere => {}
+                    Found::Ended => return Ok(Found::Ended),
+                },
+                Head::Other => return Ok(Found::Ended),
+            }
+        }
+        Ok(Found::Nowhere)
+    }
+}
+
+/// For a refusal's words alone (18.3, `ACycleAtNoLiveVariable`): whether one of these fields, or a
+/// field of one with a head constructor, converts with `small`. It looks `layers` deep and no deeper,
+/// so that a literal is not walked to its end; what it misses is a word of advice.
+pub(super) fn holds<S: Sem>(
+    s: &mut S,
+    fields: &[Typed<V<S>>],
+    small: Typed<V<S>>,
+    at: &MoreThanOne<S::T>,
+    layers: usize,
+) -> Ask<bool> {
+    // Depth first, as the fields stand; each with how many layers may still be gone down from it.
+    let mut to_ask: Vec<(Typed<V<S>>, usize)> = Vec::new();
+    if layers > 0 {
+        to_ask.extend(fields.iter().rev().map(|field| (*field, layers)));
+    }
+    while let Some((field, left)) = to_ask.pop() {
+        if judge::types_convert(s, field.ty, small.ty)?.is_err() {
+            continue;
+        }
+        if judge::converts(s, field.value, small.value, small.ty)?.is_ok() {
+            return Ok(true);
+        }
+        // (The field's type converts with `small`'s, which is T.)
+        if let Head::Con { fields, .. } = judge::value_head(s, field.value, at)? {
+            // The fields of the last layer are not asked.
+            if left > 1 {
+                to_ask.extend(fields.iter().rev().map(|field| (*field, left - 1)));
+            }
         }
     }
-    let fields = decl.fields.len();
-    let free: Vec<usize> = (0..fields).filter(|k| !forced.contains(k)).collect();
-    let names_a_free_one = |k: &usize| free.iter().any(|f| decl.fields[*k].names.has(*f));
-    Ok(
-        (!forced.iter().any(names_a_free_one)).then_some(Invertible {
-            con,
-            fields,
-            free,
-            pattern,
-            indices,
-        }),
-    )
-}
-
-/// 7.3's q'', if a field is free. Between two or more it stands at their × type, and Record takes it apart.
-fn between_the_free_fields<S: Sem>(
-    s: &mut S,
-    q: &Equation<S::T>,
-    data: &DataHead<S::T>,
-    c: &Invertible<S::T>,
-    fields: [&[V<S>]; 2],
-) -> Ask<Vec<Variable<S::T>>> {
-    let Some((ty, level, [target, scrutinee])) = lower::the_free_fields(s, data, c, fields)? else {
-        return Ok(Vec::new());
-    };
-    let mut steps: Vec<_> = c.free.iter().map(|k| TargetStep::Con(c.con, *k)).collect();
-    let place = match steps.len() {
-        1 => (q.place.as_ref().zip(steps.pop())).map(|(place, step)| place.then(step)),
-        _ => q.place.clone(),
-    };
-    if c.free.len() == 1 {
-        steps.clear();
-    }
-    let equation = Equation {
-        ty,
-        level,
-        target: Typed { value: target, ty },
-        scrutinee: Typed {
-            value: scrutinee,
-            ty,
-        },
-        place,
-        later_fields: steps,
-        index: q.index,
-        put_by: q.put_by,
-    };
-    let emitted = s.id_type(level, ty, target, scrutinee);
-    Ok(vec![equation_entry(s, emitted, equation)])
-}
-
-/// q̄'': part i has the scrutinee's side āᵢ and the target's side b̄ᵢ, each at its own type, the emitted
-/// type that 9.6's `Eqs` gives it at (b̄ ; ā), and q's place followed by (c, i). `Eqs` is read off the
-/// derived definition, one part at a time, each at the earlier parts: where a field's type depends on
-/// an earlier field it moves the scrutinee's side by `Prim.tr` (3.6); this crate reads
-/// that type and does not build it.
-fn new_equations<S: Sem>(
-    s: &mut S,
-    q: &Equation<S::T>,
-    data: &DataHead<S::T>,
-    con: Con<S>,
-    target_fields: &[Typed<V<S>>],
-    scrutinee_fields: &[Typed<V<S>>],
-) -> Ask<Option<Vec<Variable<S::T>>>> {
-    let values = |fields: &[Typed<V<S>>]| fields.iter().map(|f| f.value).collect();
-    let eqs = Tele {
-        of: TeleOf::Eqs {
-            con,
-            levels: data.levels.clone(),
-            ps: values(&data.ps),
-            target_fields: values(target_fields),
-            scrutinee_fields: values(scrutinee_fields),
-        },
-        len: target_fields.len(),
-    };
-    let mut parts: Vec<Variable<S::T>> = Vec::new();
-    let mut earlier: Vec<V<S>> = Vec::new();
-    for (i, (b, a)) in target_fields.iter().zip(scrutinee_fields).enumerate() {
-        let Some(level) = level_of(s, b.ty)? else {
-            return Ok(None);
-        };
-        let equation = Equation {
-            ty: b.ty,
-            level,
-            target: *b,
-            scrutinee: *a,
-            place: q.place.as_ref().map(|p| p.then(TargetStep::Con(con, i))),
-            later_fields: Vec::new(),
-            index: q.index,
-            put_by: q.put_by,
-        };
-        let emitted = s.tele_type(&eqs, &earlier)?;
-        let part = equation_entry(s, emitted, equation);
-        earlier.push(part.bound.value);
-        parts.push(part);
-    }
-    Ok(Some(parts))
-}
-
-/// `Y.ap_c ps_Y b̄ ā q̄''`, or 7.12's `apⁿ q''` or `refl`, as a term and as a value: the state has it for q.
-fn ap_c<S: Sem>(
-    s: &mut S,
-    data: &DataHead<S::T>,
-    (con, layers): (Con<S>, Option<&Layers<S::T>>),
-    target_fields: &[Typed<V<S>>],
-    scrutinee_fields: &[Typed<V<S>>],
-    parts: &[EquationAt<S::T>],
-    at: At<S>,
-) -> Ask<Emitted<S::T>> {
-    let head = match layers {
-        Some(layers) if layers.same => {
-            let ty = s.data_type(data.sort, &data.levels, &[], &[]);
-            let (tm, value) = (s.refl(), s.refl_at(ty, layers.count));
-            return Ok(Emitted { tm, value });
-        }
-        Some(layers) => layers.ap.clone(),
-        None => s.derived(data.sort, Derived::Ap(con), &data.levels, at)?,
-    };
-    let mut args = Vec::new();
-    for value in data.ps.iter().chain(target_fields).chain(scrutinee_fields) {
-        args.push(s.quote(value.value)?);
-    }
-    for part in parts {
-        args.push(s.var(part.q.var));
-    }
-    if let Some(layers) = layers {
-        args.push(s.quote(layers.count)?);
-    }
-    let tm = s.app(head, args);
-    let value = s.eval(&tm)?;
-    Ok(Emitted { tm, value })
+    Ok(false)
 }

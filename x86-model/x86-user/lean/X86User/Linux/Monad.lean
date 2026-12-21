@@ -2,209 +2,107 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Abi.Flags
-public import X86User.Linux.Choose
-public import X86User.Linux.State
+public import X86User.Linux.External.Special
+public import X86User.Linux.Seccomp
+public import X86User.Linux.Signal.Calls
 
-/-! The monad in which Linux is written. -/
+/-! `prctl` and `arch_prctl`: settings of a thread or process, chosen by a number. -/
 
 @[expose] public section
 namespace X86.User.Linux
-variable {α β : Type}
 
-abbrev M (α : Type) : Type := KernelProg interface State α
+/-- Options of `prctl` that Linux does not have on x86. -/
+def foreignOption (option : Nat) : Bool :=
+  foreignPrctls.contains option
+    || (PR_FUTEX_HASH <ᵇ option && ![PR_GET_AUXV, PR_SET_VMA, PR_SET_PTRACER].contains option)
 
-def chance (c : Chance) : M Bool := choose (.chance c)
+def getTidAddress (i : Nat) (a : U64) : M Unit := do
+  failIf (← chance .featureMissing) EINVAL
+  copyToUser a ((← get).task i).clearChildTid.toBytes
 
-def anyBits (width : Nat) : M (Bits width) := choose (.bits width)
+/-- Success is undefined unless the option is past `PR_SET_MM_BRK` and the address is in the main
+stack, as the manual pages ask, above what it gained. -/
+def prctlSetMm (option page : Nat) (world : M U64) : M U64 := do
+  let result ← world
+  let x ← getMm
+  demand (PR_SET_MM_BRK <ᵇ option && x.isStack page && x.initialFrames.contains (x.frame page))
+  pure result
 
-def modifyState (f : State → State) : M Unit := do
-  let _ ← getModifyState f
-  pure ()
+/-- The world gives only the size. Zeros follow the vector. -/
+def getAuxv (a size : U64) (world : M U64) : M U64 := do
+  let result ← world
+  let bytes := (← get).savedAuxv.flatMap fun y => y.1.toBytes ++ y.2.toBytes
+  copyToUser a ((List.range (min result.toNat size.toNat)).map (bytes.getD · 0#8))
+  pure result
 
-/-- The result is the old memory. -/
-def getModifyMm (f : MmState → MmState) : M MmState := do return (← getModifyState (onMm f)).mm
+/-- A name may split mappings, and the stack also once it has grown to these bytes. -/
+def noteName (a size : U64) : M Unit :=
+  modifyMm fun x =>
+    let y := noteChange .prctl (.of a size) x
+    if (PageRange.of a size).stop ≤ᵇ x.stackFloor then y
+    else { y with stack.seam := min x.stack.seam (pageOf a) }
 
-def getMm : M MmState := do return (← get).mm
+def prctl (i option : Nat) (a b c : U64) (world : M U64) : M U64 := do
+  failIf (foreignOption option) EINVAL
+  -- The row sees only 32 bits of the second argument, so it must fit.
+  demand (option != PR_SET_SPECULATION_CTRL || a == Param.int.truncate a)
+  demand (option != PR_SET_MM || a.field 0 32 <ᵇ PR_SET_MM_AUXV)
+  when (option == PR_SET_VMA) (noteName b c)
+  if option == PR_GET_AUXV then getAuxv a b world
+  else if option == PR_GET_TID_ADDRESS then returnZero (getTidAddress i a)
+  else if option == PR_SET_MM then prctlSetMm (a.field 0 32) (pageOf b) world
+  else if option == PR_SET_VMA then ensuring world (noteName b c)
+  else if option == PR_SET_SECCOMP then prctlSeccomp i a b else world
 
-def modifyMm (f : MmState → MmState) : M Unit := modifyState (onMm f)
+/-! ## `arch_prctl` -/
 
-def pinRead (a : U64) (size : Nat) : M (List Byte) := request (.pinRead ⟨a, size, .read⟩)
+def State.altStacksHold (x : State) (least : U64) (ended : Bool) : Bool :=
+  (x.tasks.map (·.altStack.size) ++ if ended then x.lastStacks else []).all fun size =>
+    size == 0#64 || least.ule size
 
-def pin (a : U64) (size : Nat) : M Unit := request (.pin ⟨a, size, .write⟩)
+/-- Ask for permission to use AMX tile data. Each alternate signal stack must have `AT_MINSIGSTKSZ`
+bytes, perhaps even that of a thread that has ended. Later ones must exceed that, less the marker
+that ends a frame and, if Linux is built for 32-bit programs, their header. A `fork` must not be
+under way, as Linux copies the permission later than the pages. -/
+def requestTiles (feature : U64) : M Unit := do
+  when (feature != XFEATURE_XTILE_DATA) (failAmong EOPNOTSUPP [EINVAL])
+  failIf (!has (← get).boot.xfeatures tileDataOnly) EOPNOTSUPP
+  let least ← orUnmodelled ((← get).savedAuxv.lookup AT_MINSIGSTKSZ)
+  let header := if ← chance .featureMissing then 0#64 else fregsBytes
+  let later := least - FP_XSTATE_MAGIC2_SIZE - header
+  let ended ← chance .zombieFound
+  let x ← getModifyState fun y =>
+    if y.altStacksHold least ended then { y with tileGrant := y.tileGrant.or (some later) } else y
+  when x.tileGrant.isNone do
+    failIf (!x.altStacksHold least ended) ENOSPC
+    demand (!x.forking)
 
-/-- Linux has copied what it read, so those buffers are unpinned. -/
-def unpinReads : M Unit := request (.unpin (·.kind == .write))
+/-- Questions answered in the word at `a`. Shadow stacks are off, if Linux knows of them. Other
+codes in `archPrctlGroups` are undefined. -/
+def archPrctlGet (u : UserRegs) (code : Nat) (a : U64) : M Unit := do
+  if !archPrctlGroups.contains (code / 0x1000) then fail EINVAL
+  else if code == ARCH_GET_FS then copyToUser a u.fs.base.toBytes
+  else if code == ARCH_GET_GS then copyToUser a u.gs.base.toBytes
+  else if code == ARCH_SHSTK_STATUS then
+    failIf (← chance .featureMissing) EINVAL
+    copyToUser a (Bits.toBytes 0#64)
+  else
+    demand (code == ARCH_GET_XCOMP_SUPP || code == ARCH_GET_XCOMP_PERM)
+    let x ← get
+    let barred := flagIf (code == ARCH_GET_XCOMP_PERM && x.tileGrant.isNone) tileDataOnly
+    let all := x.boot.xfeatures
+    let mask ← (if all == 0#64 then anyBits 64 else pure (all &&& ~~~barred))
+    copyToUser a mask.toBytes
 
-def peek (x : Buffer) : M (Option (List Byte) × State) := request (.peek x)
-
-def load32 (a : U64) (f : Bits 32 → State → State) : M (Bits 32) := request (.load a f)
-
-def update32 (a : U64) (f : Bits 32 × State → Bits 32 × State) : M (Bits 32 × State) :=
-  request (.rmw a f)
-
-def change32 (a : U64) (f : Bits 32 → Bits 32) : M (Bits 32) := do
-  return (← update32 a fun y => (f y.1, y.2)).1
-
-def drain : M Unit := request .drain
-
-def block (ready : State → Bool) : M Unit := request (.block ready)
-
-def notify (what : Notice) : M Unit := request (.notify what)
-
-abbrev awaitReply (q : Request) (fits : q.Reply → Bool) (ready : State → Bool) :
-    M (Option q.Reply) :=
-  request (I := interface) (.receive q (admitIf fits) ready)
-
-/-- Send a request and wait for a reply that `fits`. Once the state is `ready`, none need come. -/
-def askWorld (q : Request) (fits : q.Reply → Bool) (ready : State → Bool) : M (Option q.Reply) := do
-  request (.send q fun x => x)
-  awaitReply q fits ready
-
-def unmodelled : M α := .exit .unmodelled
-
-/-- Nothing is claimed unless `ok`. Comments on calls say "must" for this. -/
-def demand (ok : Bool) : M Unit := if ok then pure () else unmodelled
-
-def orUnmodelled : Option α → M α
-  | none => unmodelled
-  | some a => pure a
-
-@[inline] def when (b : Bool) (m : M Unit) : M Unit := if b then m else pure ()
-
-def void (m : M α) : M Unit := do
-  let _ ← m
-  pure ()
-
-abbrev askEvenIfDying (q : Request) : M Unit := void (askWorld q (fun _ => true) fun _ => false)
-
-abbrev scanMm (f : (used : Nat → Bool) → MmState → MmState) : M Unit :=
-  request (.scanNonzero fun used => onMm (f used))
-
-def forM (f : α → M Unit) : List α → M Unit
-  | [] => pure ()
-  | a :: rest => do
-    f a
-    forM f rest
-
-/-- Visit each in any order. -/
-def inAnyOrder (visit : Nat → M Unit) (threads : List Nat) : (left : Nat) → M Unit
-  | .zero => pure ()
-  | .succ left => do
-    let j := threads.getD (← choose (.index (threads.length - 1))) 0
-    visit j
-    inAnyOrder visit (threads.filter (· != j)) left
-
-def mapM (f : α → M β) : List α → M (List β)
-  | [] => pure []
-  | a :: rest => do return (← f a) :: (← mapM f rest)
-
-/-! ## Arguments and results of calls -/
-
-def callNumber (u : UserRegs) : Nat := (u.gpr.get .rax).field 0 32
-
-def syscallArgs (u : UserRegs) : List U64 := [Gpr.rdi, .rsi, .rdx, .r10, .r8, .r9].map u.gpr.get
-
-def negErrno (error : Errno) : U64 := 0#64 - Bits.ofNat 64 error
-
-def errnoOf (result : U64) : Errno := (0#64 - result).toNat
-
-/-- The result is an error number, from -4095 to -1. -/
-def isErrno (result : U64) : Bool := 2 ^ 64 - MAX_ERRNO ≤ᵇ result.toNat
-
-def validError : OrError α → Bool
-  | .error number => validErrno number
-  | .ok _ => true
-
-def isFailure : OrError α → Bool
-  | .error number => validErrno number
-  | .ok _ => false
-
-/-- End the call with an error. -/
-def fail (error : Errno) : M α := .exit (.fail error)
-
-def failIf (b : Bool) (error : Errno) : M Unit := when b (fail error)
-
-def failIfSome : Option Errno → M Unit
-  | none => pure ()
-  | some error => fail error
-
-def failAny : M α := do fail (← choose .anyErrno)
-
-def failAmong (usual : Errno) (others : List Errno) : M α := do
-  fail (← choose (.errno usual others))
-
-def orFail : OrError α → M α
-  | .error error => fail error
-  | .ok a => pure a
-
-/-- If `c` fails, run `cleanup` before passing the failure on. -/
-def onFail (c : M α) (cleanup : Errno → M Unit) : M α := do
-  match ← c.attempt with
-  | .error error => do
-    cleanup error
-    fail error
-  | .ok a => pure a
-
-/-- Run `cleanup` after `c`, even if it fails. -/
-abbrev ensuring (c : M α) (cleanup : M Unit) : M α := do
-  let result ← c.attempt
-  cleanup
-  orFail result
-
-/-- Fail if the word is an error. -/
-def ofWord (result : U64) : M U64 := if isErrno result then fail (errnoOf result) else pure result
-
-/-- The word that the program gets: the result, or the negated error if `c` fails. -/
-def toWord (c : M U64) : M U64 := do
-  match ← c.attempt with
-  | .error error => pure (negErrno error)
-  | .ok v => pure v
-
-def returnZero (m : M Unit) : M U64 := do
-  m
-  pure 0#64
-
-def mayFail (failure : M Unit) : M Unit := do when (← chance .fails) failure
-
-/-- A chance that comes only finitely often in a row. -/
-def boundedChance (i : Nat) (call : Sysno) (c : Chance) : M Bool := do
-  let left := (((← get).task i).retries.lookup call).getD (← choose .retries)
-  let comes := (← chance c) && left != 0
-  let count := if comes then [(call, left - 1)] else []
-  modifyState (updateTask i fun t => { t with retries := count ++ t.retries.filter (·.1 != call) })
-  pure comes
-
-/-! ## Buffers -/
-
-/-- The word at an offset in pinned bytes. -/
-def u64At (bytes : List Byte) (offset : Nat) : U64 := Bits.ofBytes 64 ((bytes.drop offset).take 8)
-
-/-- Pin and read a 32-bit number. -/
-def pinReadU32 (a : U64) : M Nat := do return (Bits.ofBytes 32 (← pinRead a 4)).toNat
-
-def copyOut (a : U64) (bytes : List Byte) : M Unit := do
-  pin a bytes.length
-  store a bytes
-
-def store32 (a : U64) (v : Bits 32) : M Unit := do
-  demand (a.field 0 2 == 0)
-  store a v.toBytes
-
-/-- Store bytes one by one, from the last. -/
-def storeEach (byte : M Byte) (a : U64) : (size : Nat) → M Unit
-  | .zero => pure ()
-  | .succ size => do
-    store (a + Bits.ofNat 64 size) [← byte]
-    storeEach byte a size
-
-/-- Store any bytes. -/
-def havoc (a : U64) (size : Nat) : M Unit := storeEach (anyBits 8) a size
-
-abbrev havocAll (ranges : List Buffer) : M Unit := forM (fun x => havoc x.start x.size) ranges
-
-def copyOutAny (a : U64) (size : Nat) : M Unit := do
-  pin a size
-  havoc a size
+def archPrctl (i : Nat) (u : UserRegs) (code : Nat) (a : U64) : M UserRegs := do
+  if code == ARCH_SET_FS then
+    demandUserAddress a
+    syscallReturn i { u with fs.base := a } 0#64
+  else if code == ARCH_SET_GS then
+    demandUserAddress a
+    syscallReturn i { u with gs.base := a } 0#64
+  else if code == ARCH_REQ_XCOMP_PERM then
+    syscallReturn i u (← toWord (returnZero (requestTiles a)))
+  else syscallReturn i u (← toWord (returnZero (archPrctlGet u code a)))
 
 end X86.User.Linux

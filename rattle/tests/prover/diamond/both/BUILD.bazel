@@ -1,12 +1,7 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! It is passed two parts of `bottom`'s contracts, and passes both on.
 
-rattle_library(
-    name = "both",
-    deps = [
-        "//tests/prover/diamond/left",
-        "//tests/prover/diamond/right",
-    ],
-)
+pub use left::{Marked, wrap};
+pub use right::unwrap;

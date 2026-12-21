@@ -1,46 +1,32 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A right program. The match at `vv (suc q)` determines the second argument, `m`, as `dbl (suc q)`, and the induction hypothesis at the split of the last argument keeps it so. The call moves the
--- first argument to `mk zero gg`, and the second position's type is then `ℕ → Wr gg ℕ`, with `gg` a blank that later text decides, open at the call. The kernel cannot be asked about a type that
--- holds a blank, and `dbl (suc q)` is neither a constructor's form nor a tuple. So the kernel is asked for that term's own type, `ℕ`, which is no function type. The call is refused as
--- `NotStructural`, and the attempt that splits the last argument first admits `f` (matches §11.8).
--- Guards against a break (exit 3).
+-- A right program. The induction hypothesis at the split of the last argument keeps the second, a tuple taken apart, `(zero , zero)`. The call moves the first argument to `mk zero tt`, and the second
+-- position's type is then `T zero`, which is `Un`: no `×` type. The call is refused there as `NotStructural`, and the attempt that splits the last argument first admits `f` (
+-- matches §11). Guards against an internal error ("a tuple shape stands at …, which is not a `×` type", exit 3) with no second attempt made.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data Un : Type 0 where
+  tt : Un
 
-dd : ℕ → ℕ
-dd n = n
-
-data Wr (x : ℕ) (A : Type 0) : Type 0 where
-  b2 : A → Wr x A
+abbrev T : ℕ → Type 0
+T zero = Un
+T (suc n) = (a : ℕ) × ℕ
 
 data P : Type 0 where
-  mk : (n g : ℕ) → P
+  mk : (n : ℕ) → T n → P
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+abbrev pn : P → ℕ
+pn (mk n g) = n
 
-data Vv : ℕ → Type 0 where
-  vv : (n : ℕ) → Vv (dbl n)
-
-abbrev VV : P → Type 0
-VV (mk zero g) = ℕ → Wr g ℕ
-VV (mk (suc a) g) = ℕ
-
-abbrev D : (p : P) → VV p → Type 0
-D (mk zero g) m = ℕ
-D (mk (suc a) g) m = Vv m
-
-abbrev f : (p : P) → (m : VV p) → D p m → ℕ → ℕ
-f (mk zero g) m d zero = zero
-f (mk zero g) m d (suc k) = zero
-f (mk (suc a) g) m (vv zero) zero = zero
-f (mk (suc a) g) m (vv zero) (suc k) = zero
-f (mk (suc a) g) m (vv (suc q)) zero = zero
-f (mk (suc a) g) m (vv (suc q)) (suc k) = let z0 : ℕ = unfold dd in zero in let gg : ℕ = _ in let r : ℕ = f (mk zero gg) (λ x. b2 zero) zero k in let e : Eq ℕ gg zero = rfl in r
+abbrev f : (p : P) → T (pn p) → ℕ → ℕ
+f (mk zero g) q zero = zero
+f (mk zero g) q (suc k) = zero
+f (mk (suc a) y) (zero , zero) zero = zero
+f (mk (suc a) y) (zero , suc v) zero = zero
+f (mk (suc a) y) (suc u , v) zero = zero
+f (mk (suc a) y) (zero , zero) (suc k) = f (mk zero tt) tt k
+f (mk (suc a) y) (zero , suc v) (suc k) = zero
+f (mk (suc a) y) (suc u , v) (suc k) = zero

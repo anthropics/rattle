@@ -1,16 +1,13 @@
 -- expect: accept
--- theory: N5, R11
+-- theory: N5
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, N5 and R11: the line of an fcoe is a sort with an index, at
--- parameters that do not move.
+-- docs/kernel/theory-data.md, row N5: fcoe lands in an extent. Where r = s it is its argument.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Fam (A : Type 0) (B : A → Type 0) : (x : A) → (y : B x) → Type 0 where
+  mk : (a : A) (b : B a) → Fam A B a b
+  lp : (a : A) (b : B a) (i : 𝕀) → Fam A B a b [i = 0 ↦ mk a b | i = 1 ↦ mk a b]
 
-data T (A : Type 0) : ℕ → Type 0 where
-  t : A → T A zero
-
-row : (A : Type 0) → T A zero → T A zero
-row = λ A x. fcoe 0 1 (z. T A zero) x
+row : (A : Type 0) (B : A → Type 0) (r : 𝕀) (e : 𝕀 → A) (g : (z : 𝕀) → B (e z))
+  (t : Fam A B (e r) (g r)) → Path (Fam A B (e r) (g r)) (fcoe r r (z. Fam A B (e z) (g z)) t) t
+row = λ A B (r : 𝕀) e g t. ⟨_⟩ t

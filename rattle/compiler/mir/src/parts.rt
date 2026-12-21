@@ -1,99 +1,113 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A walk over a constant, which keeps its place on the heap and so goes to any depth.
+//! Checking packed bytes, once, so that reading them can't fail.
 
-ghost { from Rattle.mir.specs.Constants use constant_of, constants_of };
-ghost {
-  from Rattle.mir.specs.Parts use
-    TakesField, TakesPart, fields_before, fields_left, parts_left, parts_of
-};
-ghost { from RattleLanguage.Syntax use no_constants };
+ghost { from Rattle.mir.specs.Internal.Shape use Kind };
+ghost { from Rattle.mir.specs.Internal.Sound use Pays, accepts, is_sound, size_of };
+ghost { from RattleLemmas.Options use OnNone };
+ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::constant::{Constant, Constants};
-use stack::Stack;
+use crate::bytes::Reader;
+use crate::pack::Pack;
+use crate::raw::RawList;
+use crate::{Constant, Statement};
+use std::marker::Model;
 
-impl<'a> Constant<'a> {
-    /// Itself and every constant inside it, each before its fields. A repeat's element comes once.
-    pub fn parts(&self) -> Parts<'a>
-        ensures { parts_left result ≡ parts_of (constant_of self.now) }
-    {
-        Parts {
-            first: Some(self.copy()),
-            fields: Fields::new(),
-        }
-    }
-}
-
-/// The iterator of [`Constant::parts`].
+/// The bodies and aggregates that a check has found and not yet looked into. Keeping them here
+/// lets it go to any depth without recursing.
 #[derive(Drop)]
-pub struct Parts<'a> {
-    first: Option<Constant<'a>>,
-    fields: Fields<'a>,
+pub struct Pending<'a> {
+    /// The next body, which saves most functions an allocation.
+    next: RawList<'a>,
+    bodies: Vec<RawList<'a>>,
+    aggregates: Vec<RawList<'a>>,
 }
 
-impl<'a, level l> Iterator<l> for Parts<'a> {
-    type Item = Constant<'a>;
+impl<'a> Model for Pending<'a> {
+    ghost { from Rattle.mir.specs.Internal.Sound use Owed, owed_of };
 
-    ghost next_gives = {
-        λ before item after. Lift {0, l} (TakesPart before item after)
+    ghost Value = { Owed };
+
+    ghost Pending = {
+        λ next bodies aggregates. owed_of next bodies aggregates
     };
-
-    ghost { use Rattle.mir.specs.Bounds as bounds };
-    ghost { use Rattle.mir.specs.Parts as counting };
-
-    ghost remaining = { record { at_most = λ it. counting.count (counting.parts_left it); shrinks = λ _ _ _ step _. bounds.fewer_constants step.lower } };
-
-    fn next(&mut self) -> Option<Constant<'a>> {
-        let part = match self.first.take() {
-            Some(first) => first,
-            None => self.fields.take()?,
-        };
-        match &part {
-            Constant::Aggregate(_, _, fields) => self.fields.enter(fields.copy()),
-            Constant::Repeat(_, _, element) => self.first = Some(element.get()),
-            _ => {}
-        }
-        Some(part)
-    }
 }
 
-/// The fields still to come, of each aggregate that the walk is in.
-#[derive(Drop)]
-struct Fields<'a> {
-    innermost: Constants<'a>,
-    outer: Stack<Constants<'a>>,
-}
-
-impl<'a> Fields<'a> {
+impl<'a> Pending<'a> {
     fn new() -> Self
-        ensures { fields_left result ≡ no_constants }
+        ensures { IsTrue result.are_sound }
     {
-        Fields {
-            innermost: Constants::empty(),
-            outer: Stack::new(),
+        Pending {
+            next: RawList::empty(),
+            bodies: Vec::new(),
+            aggregates: Vec::new(),
         }
     }
 
-    fn enter(&mut self, fields: Constants<'a>)
-        ensures {
-            fields_left self.new ≡ fields_before (constants_of fields) (fields_left self.old)
+    #[inline]
+    pub(crate) fn add_body(&mut self, body: RawList<'a>)
+        ensures sound {
+            self.new.are_sound ≡ (is_sound Kind.statements body && self.old.are_sound)
         }
+        ensures size { self.new.size ≤ self.old.size + size_of body }
     {
-        let rest = std::mem::replace(&mut self.innermost, fields);
-        if rest.len() > 0 {
-            self.outer.push(rest);
+        if self.next.len() == 0 {
+            self.next = body;
+        } else if body.len() > 0 {
+            self.bodies.push(body);
         }
     }
 
-    fn take(&mut self) -> Option<Constant<'a>>
-        ensures { TakesField (fields_left self.old) result (fields_left self.new) }
+    pub(crate) fn add_aggregate(&mut self, fields: RawList<'a>)
+        ensures sound {
+            self.new.are_sound ≡ (is_sound Kind.constants fields && self.old.are_sound)
+        }
+        ensures size { self.new.size ≡ self.old.size + size_of fields }
     {
-        'levels: loop {
-            if let Some(field) = self.innermost.next() {
-                return Some(field);
+        self.aggregates.push(fields);
+    }
+
+    #[inline(always)]
+    fn take_body(&mut self) -> Option<RawList<'a>>
+        ensures pays { Pays Kind.statements result self.old self.new }
+        ensures last { OnNone result (IsTrue self.new.are_bodies_sound) }
+    {
+        if self.next.len() > 0 {
+            return Some(std::mem::replace(&mut self.next, RawList::empty()));
+        }
+        self.bodies.pop()
+    }
+
+    fn take_aggregate(&mut self) -> Option<RawList<'a>>
+        requires { IsTrue self.old.are_bodies_sound }
+        ensures pays { Pays Kind.constants result self.old self.new }
+        ensures last { OnNone result (IsTrue self.new.are_sound) }
+    {
+        self.aggregates.pop()
+    }
+
+    fn are_sound(mut self) -> bool
+        ensures { result ≡ self.are_sound }
+    {
+        'lists: loop {
+            let is_accepted = if let Some(body) = self.take_body() {
+                body.check_all::<Statement<'a>>(&mut self)
+            } else if let Some(fields) = self.take_aggregate() {
+                fields.check_all::<Constant<'a>>(&mut self)
+            } else {
+                return true;
+            };
+            if !is_accepted {
+                return false;
             }
-            self.innermost = self.outer.pop()?;
         }
     }
+}
+
+pub(crate) fn is_accepted<'a, T: Pack<'a>>(bytes: &'a [u8]) -> bool
+    ensures { result ≡ accepts T-Parse.shape bytes.now }
+{
+    let mut pending = Pending::new();
+    T::check(&mut Reader::new(bytes), &mut pending) && pending.are_sound()
 }

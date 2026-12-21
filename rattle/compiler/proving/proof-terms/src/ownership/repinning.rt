@@ -1,159 +1,92 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reborrowing a `&pin mut`, which needs nothing of its referent's type.
-//!
-//! The checker has no places behind one. So a loan of the referent is a loan of the place that holds it.
+//! A `&mut` may end while a field is lent from under an invariant that is behind it. Then the goal may assume
+//! the field's own invariant, of its last value.
 
 use crate::Unsupported;
-use crate::builder::{Builder, State};
-use crate::handles::{Operand, Place, Rvalue, Statement, Step, Variable};
-use crate::ownership::places::CURSOR;
-use crate::ownership::values::Value;
-use crate::terms::expr::Expr;
-use crate::terms::instances::Type;
-use types::{Access, Head};
+use crate::builder::Builder;
+use crate::handles::{Place, Step};
+use crate::ownership::shared::Loan;
+use types::Head;
 
 impl<'a> Builder<'a> {
-    /// Whether the function does more with a `&pin mut`'s referent than pin it again.
-    pub(crate) fn goes_behind(&self, reference: Place<'a>) -> bool {
-        let Some(referent) = self.function.places().find(reference, Step::Deref) else {
-            return false;
-        };
-        for point in self.function.body().points() {
-            let used = match self.function.statement(point) {
-                Statement::Assign(_, Rvalue::Borrow(Access::Pinned, it)) if it == referent => {
-                    continue;
-                }
-                Statement::Assign(
-                    _,
-                    Rvalue::Read(it)
-                    | Rvalue::Take(it)
-                    | Rvalue::Borrow(_, it)
-                    | Rvalue::VariantOf(it)
-                    | Rvalue::Reborrow(it),
-                )
-                | Statement::Write(it, _)
-                | Statement::Replace(it, ..)
-                | Statement::Switch(it, ..) => it,
-                _ => continue,
-            };
-            if self.contains(referent, used) {
-                return true;
-            }
+    /// Each with its index. There are none unless nothing uses the place again.
+    pub(crate) fn fields_to_assume(&self, place: Place<'a>) -> Vec<(u32, Place<'a>)> {
+        let (places, mut fields) = (self.function.places(), Vec::new());
+        if self.has_constructors(self.named_at(place))
+            || self.variant_count(place) != 1
+            || self.is_guarded_inside(place)
+            || !self.is_guarded_above(place)
+            || !self.is_discarded_next(places.root(place))
+        {
+            return fields;
         }
-        false
-    }
-
-    /// Whether the checker has a `&pin mut` there.
-    pub(crate) fn is_pinning(&self, place: Place<'a>) -> bool {
-        self.head_of(place) == Head::Reference(Access::Pinned) && !self.is_mut(place)
-    }
-
-    /// If the place is the referent of such a reference, the place of that.
-    pub(crate) fn pinned_by(&self, place: Place<'a>) -> Option<Place<'a>> {
-        let (parent, _) = self.function.places().split(place)?;
-        if self.is_pinning(parent) {
-            Some(parent)
-        } else {
-            None
-        }
-    }
-
-    /// For a place in memory that is overwritten, dropped or ended.
-    pub(crate) fn check_not_repinned(&self, place: Place<'a>) -> Result<(), Unsupported> {
         for loan in &self.state.loans {
-            if self.is_pinning(loan.place) && self.contains(place, loan.place) {
-                return Err(self.refuse("a reborrow that outlasts the place of its `&pin mut`"));
-            }
-        }
-        Ok(())
-    }
-
-    /// Before an `exit` to a statement that began in this state, or before a `return`.
-    pub(crate) fn check_none_left_repinned(
-        &self,
-        outer: Option<&State<'a>>,
-    ) -> Result<(), Unsupported> {
-        for loan in &self.state.loans {
-            let variable = self.function.places().root(loan.place);
-            if !self.is_in_local(variable)
-                && self.is_part_of_variable(loan.place)
-                && self.is_pinning(loan.place)
-                && !matches!(outer, Some(state) if state.binding(variable).is_some())
+            if loan.is_unique
+                && !loan.is_of_elements
+                && let Some((parent, Step::Field(index))) = places.split(loan.place)
+                && parent == place
+                && self.has_own_invariant(loan.place)
+                && !fields.contains(&(index, loan.place))
             {
-                return self.check_not_repinned(loan.place);
+                fields.push((index, loan.place));
             }
         }
-        Ok(())
+        fields
     }
 
-    fn is_part_of_variable(&self, mut place: Place<'a>) -> bool {
-        while let Some((parent, step)) = self.function.places().split(place) {
-            if matches!(step, Step::Deref) && !self.is_receiver(parent) {
-                return false;
-            }
-            place = parent;
-        }
-        true
+    fn has_own_invariant(&self, place: Place<'a>) -> bool {
+        let head = self.head_of(place);
+        matches!(head, Head::Named(id) if self.plan.is_own(id))
+            && self.has_invariant(head)
+            && !self.has_constructors(self.named_at(place))
     }
 
-    /// `&pin mut *reference`
-    pub(crate) fn reborrow_pinned(
+    pub(crate) fn seal_invariant(
         &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        key: Expr<'a>,
-        reference: Place<'a>,
-        referent: Place<'a>,
+        place: Place<'a>,
         name: &str,
-    ) -> Result<Value<'a>, Unsupported> {
-        self.break_above(reference)?;
-        self.note_lent(reference, Access::Pinned, key);
-        let cursor = if self.is_whole_local(reference) {
-            self.local_of(self.function.places().root(reference))
-        } else {
-            self.scratch(CURSOR)
-        };
-        let (x, found, kind) = (self.exprs, self.reach(reference, cursor)?, self.kind(ty));
-        let step = x.call(
-            "reborrow_pinned",
-            &[self.local(variable), kind, key, found, x.number(cursor)],
-        );
-        self.step("with_pin", &[step]);
-        self.lent_value(ty, referent, name)
-    }
-
-    /// The same, of a variable that is never used again.
-    pub(crate) fn pass_on_pinned(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        old: Variable<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        if self.is_in_local(old) {
-            let (_, value) = self.argument(Operand::Move(old))?;
-            self.pass_from(variable, ty, self.local(old));
-            return Ok(value);
+        fields: &[(u32, Place<'a>)],
+    ) -> Result<(), Unsupported> {
+        let (x, mut typed) = (self.exprs, Vec::new());
+        for (index, field) in fields {
+            let ty = self.type_of(*field);
+            self.note_opened(&ty);
+            typed.push(x.pair(x.number(*index), x.number(self.type_number(&ty))));
         }
+        let ty = self.type_of(place);
+        self.note_opened(&ty);
+        let (number, found) = (self.type_number(&ty), self.locate(place, 0, false)?);
+        self.step("seal_invariant", &[x.number(number), found, x.list(&typed)]);
 
-        // The code loads it into the cursor, which counts as moving it there.
-        let (whole, cursor) = (self.function.places().of(old), self.scratch(CURSOR));
-        let (held, found) = (self.type_of(whole), self.reach(whole, cursor)?);
-        let (cursor, kind) = (self.exprs.number(cursor), self.kind(&held));
-        self.step("take", &[cursor, kind, found]);
+        let (before, binder) = (self.record_now(), x.fresh("assumed"));
+        let mut rest = x.bound(binder);
+        for (_, field) in fields {
+            if let Some(claim) = self.invariant_at(*field) {
+                let entry = self.begin_entry(&format!("returns-{}", self.place_name(*field)));
+                self.add_fact(entry, "invariant", claim, x.field(rest, "0"));
+            }
+            rest = x.field(rest, "1");
+        }
+        let goal = self.ask_invariant_at(place, name);
+        self.state.go_back_to(&before);
+        self.show(x.lambda(binder, goal));
 
-        let value = self.value_at(whole);
-        self.set_value(whole, value);
-        self.note_moved(whole);
-        self.pass_from(variable, ty, cursor);
-        self.step("discard", &[cursor]);
-        Ok(value)
-    }
-
-    fn pass_from(&mut self, variable: Variable<'a>, ty: &Type<'a>, local: Expr<'a>) {
-        let (x, kind) = (self.exprs, self.kind(ty));
-        let step = x.call("pass_on_pinned", &[self.local(variable), kind, local]);
-        self.step("with_pin", &[step]);
+        let (key, mut kept) = (self.key(None), Vec::new());
+        for loan in &self.state.loans {
+            if !self.contains(place, loan.place) {
+                kept.push(*loan);
+            }
+        }
+        kept.push(Loan {
+            place,
+            key,
+            is_of_elements: false,
+            is_unique: true,
+        });
+        self.state.loans = kept;
+        self.note_mended(place, false);
+        self.drop_idle_guards()
     }
 }

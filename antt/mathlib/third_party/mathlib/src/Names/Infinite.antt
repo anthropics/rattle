@@ -1,36 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Infinite`.
+-- What the library has under `InfiniteGalois`.
 
-pub from mathlib.Algebra.Module.Torsion.Basic.Infinite use range-add-nsmul_iff, range-add-smul_iff
-pub from mathlib.Basic.Finite.Defs use Infinite
-pub from mathlib.Basic.Finite.Defs.Infinite use encodes, false, mere, mk, not-Finite
-pub from mathlib.Data.Fintype.EquivFin.Infinite use
-    exists_not_mem-Finset, exists_subset-card-eq, exists_superset-card-eq,
-    nat_embedding_aux-Injective, nonempty, nontrivial, of_Injective, of_Injective_to_Set,
-    of_Surjective, of_Surjective_from_Set, of_not-Fintype, set, sigma_of_infinite_fiber,
-    sigma_of_nonempty, sigma_of_right
-unfoldable pub from mathlib.Data.Fintype.EquivFin.Infinite use nat_embedding, nat_embedding_aux
-pub from mathlib.Data.Fintype.Prod.Infinite use prod
-pub from mathlib.Data.Fintype.Sum.Infinite use sum
-pub from mathlib.Data.ZMod.QuotientGroup.Infinite use zmultiples, zpowers
-pub from mathlib.FieldTheory.Cardinality.Infinite use Nonempty-Field
-pub from mathlib.GroupTheory.OrderOfElement.Infinite use
-    multiples, not-IsOfFinAddOrder, not-IsOfFinOrder, powers
-pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Infinite use
-    add_order_of-eq-zero_of_forall_mem-zmultiples, order_of-eq-zero_of_forall_mem-zpowers
-pub from mathlib.LinearAlgebra.Basis.Cardinality.Infinite use
-    Basis-le-Maximal-LinearIndependent, Basis-le-Maximal-LinearIndependent'
-pub from mathlib.Order.OrderIsoNat.Infinite use exists_StrictMono-or-StrictAnti
-pub from mathlib.SetTheory.Cardinal.Basic.Infinite use of_cardinal_mk-le
-pub from mathlib.Topology.Separation.Basic.Infinite use of_mem-nhds
+pub from mathlib.FieldTheory.Galois.Infinite.InfiniteGalois use
+    IsOpen-and-Normal_iff_finite_and-IsGalois, IsOpen-iff_finite, Normal-iff_IsGalois,
+    fixed_field-bot, fixed_field-fixing_subgroup, fixing_subgroup-IsClosed,
+    fixing_subgroup-fixed_field, galois_insertion_intermediate_field_closed_subgroup-is_closed,
+    mem-bot_iff_fixed, mem-range-algebra_map_iff_fixed, normal_aut_equiv_quotient_apply,
+    restrict-fixed_field
+unfoldable pub from mathlib.FieldTheory.Galois.Infinite.InfiniteGalois use
+    IntermediateField-Equiv-ClosedSubgroup, galois_coinsertion_intermediate_field_subgroup,
+    galois_insertion_intermediate_field_closed_subgroup, normal_aut_equiv_quotient
+pub from mathlib.FieldTheory.Galois.Profinite.InfiniteGalois use
+    IsOpen-mul_equiv_to_limit-image-fixing_subgroup, alg_equiv_to_limit-Continuous,
+    as_profinite_galois_group_functor, compact_space_alg_equiv,
+    fin_galois_group_functor-map-proj-eq-proj, krull_topology-mem-nhds-one_iff_of_IsGalois,
+    limit_to_alg_equiv_apply, limit_to_alg_equiv_symm_apply, mk-to_alg_equiv_aux,
+    mul_equiv_to_limit_symm_Continuous, proj-adjoin-singleton-val, proj_of_le,
+    restrict_normal_hom-Continuous, to_alg_equiv_aux-eq-lift_normal, to_alg_equiv_aux-eq-proj_of_mem
+unfoldable pub from mathlib.FieldTheory.Galois.Profinite.InfiniteGalois use
+    alg_equiv_to_limit, continuous_mul_equiv_to_limit, limit_to_alg_equiv, mul_equiv_to_limit,
+    profinite_gal_grp, profinite_gal_grp_iso_limit, proj, to_alg_equiv_aux
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Module.Torsion.Basic.Infinite.range-add-nsmul_iff,
-    mathlib.Algebra.Module.Torsion.Basic.Infinite.range-add-smul_iff,
-    mathlib.Data.Fintype.Prod.Infinite.prod, mathlib.Data.Fintype.Sum.Infinite.sum,
-    mathlib.Data.ZMod.QuotientGroup.Infinite.zmultiples,
-    mathlib.Data.ZMod.QuotientGroup.Infinite.zpowers,
-    mathlib.GroupTheory.OrderOfElement.Infinite.multiples,
-    mathlib.GroupTheory.OrderOfElement.Infinite.powers)
+pub ruleset simps = (mathlib.FieldTheory.Galois.Profinite.InfiniteGalois.limit_to_alg_equiv_apply,
+    mathlib.FieldTheory.Galois.Profinite.InfiniteGalois.limit_to_alg_equiv_symm_apply)

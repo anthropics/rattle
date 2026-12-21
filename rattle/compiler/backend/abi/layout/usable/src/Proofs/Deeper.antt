@@ -1,97 +1,179 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A layout that is found within some depth is found within a greater one.
+-- Two ways to know that a `repr` suits a type.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleLanguage.Layout use composite_layout, if_small, is_vector, layout_within, shape_by
-from RattleLanguage.Layout.Scalars use Layout, restricted
-from RattleLanguage.Options use bind, only_if, traverse
-from RattleLanguage.Types use
-    Concrete, Declarations, array_of, instance_of, maybe_uninit_of, simd_of, variants_of
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIntegers.Integer use modulo, negative_part, negsuc, pos, positive_part, ℤ
+from RattleLanguage.Layout.Rules use
+    Case, Extent, cases_from, discriminants, fits_in, has_no_values, largest, tag_size
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleLanguage.Proofs.Usable.Cases use cases_found, has_discriminant
+from RattleLanguage.Proofs.Usable.Lists use
+    any_by_member, get_or_at, in_map, largest_at, map_at, split_bool
+from RattleLanguage.Proofs.Usable.Numbers use factor_is_power, one_is_power, power-max, wraps
+from RattleLanguage.Proofs.Usable.TagInFront use tag_size_is_enough
+from RattleLanguage.Syntax use Repr
+from RattleLanguage.Target use max_align, x86_64
+from RattleLanguage.Value use width
+from RattleUsable.Conditions use
+    HasDistinctTags, In, IsPowerOfTwo, Suits, are_distinct, has_own_tag, is_order,
+    is_supported_repr, is_valid_repr, widest_tag, widest_tag_of
+from native.Bool use eqb, of_all_below
+from native.Decide use dec_le
+from native.List use get_elem?, get_or, length
+from native.Nat use pow-le-pow_right
+from std.Bool use false, not, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-record FindsToo {A : Type 0} (first second : Option A) : Type 0 where
-  same : (a : A) → first ≡ some a → second ≡ some a
+-- ---- By looking at one instance's tags
 
-itself : {A : Type 0} {found : Option A} → FindsToo found found
-itself = record { same = λ _ found. found }
+mod _ (size : ℕ) where
+  abbrev number : ℤ → ℕ
+  number discriminant = modulo discriminant (256 ^ size)
 
-both_bound : {A B : Type 0} (first second : Option A) {f g : A → Option B}
-    → FindsToo first second
-    → ((a : A) → FindsToo (f a) (g a))
-    → FindsToo (bind first f) (bind second g)
-both_bound none _ _ _ = record { same = λ _ never. absurd (cc only never) }
-both_bound (some a) _ {g} before after = record {
-  same = λ b found. ap (λ it. bind it g) (before.same a refl) ∙ (after a).same b found;
-}
+  abbrev pub tags_in_front : List Case → List ℕ
+  tags_in_front cases = map number (discriminants x86_64 cases)
 
-both_traversed : {A B : Type 0} (f g : A → Option B)
-    → ((a : A) → FindsToo (f a) (g a))
-    → (list : List A) → FindsToo (traverse f list) (traverse g list)
-both_traversed _ _ _ [] = itself
-both_traversed f g each (first ∷ rest) =
-    both_bound (f first) (g first) (each first)
-      λ _. both_bound (traverse f rest) (traverse g rest) (both_traversed f g each rest) λ _. itself
+  repeats : (first : Case) (rest : List Case) (a b : Case)
+      → some first ≡ some a
+      → In b rest
+      → has_no_values a ≡ false
+      → has_no_values b ≡ false
+      → number a.discriminant ≡ number b.discriminant
+      → are_distinct (tags_in_front (first ∷ rest)) ≡ true
+      → ⊥
+  repeats first rest a b is_a member a_has b_has same distinct =
+      let kept : has_no_values first ≡ false = cc only (is_a, a_has) in
+      let again =
+        any_by_member (eqb (number first.discriminant)) (tags_in_front rest) (number b.discriminant)
+          (in_map number (discriminants x86_64 rest) b.discriminant
+            (has_discriminant x86_64 rest b member b_has))
+          (grind_qf only (is_a, same)) in
+      grind_qf only (again, rw kept at distinct)
 
-mod _ (declarations : Declarations) (f g : Concrete → Option Layout)
-    (each : (ty : Concrete) → FindsToo (f ty) (g ty)) where
-  both_shapes : (ty : Concrete) → FindsToo (shape_by declarations f ty) (shape_by declarations g ty)
-  both_shapes (array_of element _) = both_bound (f element) (g element) (each element) λ _. itself
-  both_shapes (simd_of lane count) =
-      let allowed = only_if (is_vector lane count) lane in
-      both_bound (bind allowed f) (bind allowed g) (both_bound allowed allowed itself each)
-        λ _. itself
-  both_shapes (instance_of id arguments) =
-      let types = variants_of declarations (instance_of id arguments) in
-      both_bound (declarations.types id) (declarations.types id) itself λ _.
-        both_bound types types itself λ variants.
-          both_bound (traverse (traverse f) variants) (traverse (traverse g) variants)
-            (both_traversed (traverse f) (traverse g) (both_traversed f g each) variants)
-            λ _. itself
-  both_shapes _ = itself
+  later_are_distinct : (first : Case) (rest : List Case)
+      → are_distinct (tags_in_front (first ∷ rest)) ≡ true
+      → are_distinct (tags_in_front rest) ≡ true
+  later_are_distinct first rest distinct = elim (split_bool (has_no_values first)) [
+    | inl dropped ↦ rw dropped at distinct
+    | inr kept ↦ grind_qf only (rw kept at distinct)
+  ]
 
-  both_composite : (ty : Concrete)
-      → FindsToo (composite_layout declarations f ty) (composite_layout declarations g ty)
-  both_composite ty =
-      both_bound (bind (shape_by declarations f ty) (if_small declarations))
-        (bind (shape_by declarations g ty) (if_small declarations))
-        (both_bound (shape_by declarations f ty) (shape_by declarations g ty) (both_shapes ty)
-          λ _. itself)
-        λ _. itself
+  pub tags_by_test :
+      (cases : List Case) → are_distinct (tags_in_front cases) ≡ true → HasDistinctTags cases size
+  tags_by_test [] _ _ _ _ _ is_a _ _ _ _ = absurd cc
+  tags_by_test (_ ∷ _) _ zero zero _ _ _ _ _ _ _ = refl
+  tags_by_test (first ∷ rest) distinct zero (suc j) a b is_a is_b a_has b_has same =
+      absurd (repeats first rest a b is_a (j, is_b) a_has b_has same distinct)
+  tags_by_test (first ∷ rest) distinct (suc i) zero a b is_a is_b a_has b_has same =
+      absurd (repeats first rest b a is_b (i, is_a) b_has a_has (sym same) distinct)
+  tags_by_test (first ∷ rest) distinct (suc i) (suc j) a b is_a is_b a_has b_has same = ap suc (
+      tags_by_test rest (later_are_distinct first rest distinct) i j a b is_a is_b a_has b_has same)
 
-mod _ (declarations : Declarations) where
-  one_deeper : (depth : ℕ) (ty : Concrete)
-      → FindsToo (layout_within declarations depth ty) (layout_within declarations (suc depth) ty)
-  one_deeper zero _ = record { same = λ _ never. absurd (cc only never) }
-  one_deeper (suc depth) (maybe_uninit_of inner) =
-      both_bound (layout_within declarations depth inner)
-        (layout_within declarations (suc depth) inner) (one_deeper depth inner) λ _. itself
-  one_deeper (suc depth) (instance_of id arguments) =
-      let f = layout_within declarations depth in
-      let g = layout_within declarations (suc depth) in
-      both_bound (declarations.types id) (declarations.types id) itself λ definition.
-        let first = composite_layout declarations f (instance_of id arguments) in
-        let second = composite_layout declarations g (instance_of id arguments) in
-        let restrict : Layout → Option Layout =
-          λ plain. some (restricted declarations.target definition.repr.valid plain) in
-        both_bound (bind first restrict) (bind second restrict)
-          (both_bound first second
-            (both_composite declarations f g (λ ty. one_deeper depth ty) (instance_of id arguments))
-            λ _. itself)
-          λ _. itself
-  one_deeper (suc depth) (array_of element count) =
-      both_composite declarations (layout_within declarations depth)
-        (layout_within declarations (suc depth)) (λ ty. one_deeper depth ty)
-        (array_of element count)
-  one_deeper (suc depth) (simd_of lane count) =
-      both_composite declarations (layout_within declarations depth)
-        (layout_within declarations (suc depth)) (λ ty. one_deeper depth ty) (simd_of lane count)
-  one_deeper (suc _) _ = itself
+-- ---- By looking at the `repr` alone
 
-  pub is_found_deeper : (depth : ℕ) (ty : Concrete) (layout : Layout)
-      → layout_within declarations depth ty ≡ some layout
-      → layout_within declarations (suc depth) ty ≡ some layout
-  is_found_deeper depth ty = (one_deeper depth ty).same
+-- Numbers that are less than `count` apart have different remainders.
+close_and_congruent : (count below above : ℕ) (a b : ℤ)
+    → below + above < count
+    → negative_part a ≤ below
+    → positive_part a ≤ above
+    → negative_part b ≤ below
+    → positive_part b ≤ above
+    → modulo a count ≡ modulo b count
+    → a ≡ b
+close_and_congruent count below above (pos m) (pos n) near a_low a_high b_low b_high same =
+    grind_qf (wraps m count omega, wraps n count omega)
+close_and_congruent count below above (pos m) (negsuc n) near a_low a_high b_low b_high same =
+    grind_qf (wraps m count omega, wraps n count omega)
+close_and_congruent count below above (negsuc m) (pos n) near a_low a_high b_low b_high same =
+    grind_qf (wraps m count omega, wraps n count omega)
+close_and_congruent count below above (negsuc m) (negsuc n) near a_low a_high b_low b_high same =
+    grind_qf (wraps m count omega, wraps n count omega)
+
+fitting_and_congruent : (least size : ℕ) (numbers : List ℤ) (a b : ℤ)
+    → least ≤ size
+    → fits_in least numbers ≡ true
+    → In a numbers
+    → In b numbers
+    → modulo a (256 ^ size) ≡ modulo b (256 ^ size)
+    → a ≡ b
+fitting_and_congruent least size numbers a b wider fits has_a has_b =
+    close_and_congruent (256 ^ size) (largest negative_part numbers) (largest positive_part numbers)
+      a b (grind_qf only (fits, pow-le-pow_right {n = 256} omega wider))
+      (largest_at negative_part numbers a has_a) (largest_at positive_part numbers a has_a)
+      (largest_at negative_part numbers b has_b) (largest_at positive_part numbers b has_b)
+
+-- The rules never choose so small a tag that two discriminants collide in it.
+pub chosen_tags_are_distinct :
+    (cases : List Case) → HasDistinctTags cases 8 → HasDistinctTags cases (tag_size x86_64 cases)
+chosen_tags_are_distinct cases distinct = elim (tag_size_is_enough x86_64 cases) [
+  | inl widest ↦ subst (HasDistinctTags cases) (sym widest) distinct
+  | inr (least, wider, fits) ↦ λ i j a b is_a is_b a_has b_has same.
+      distinct i j a b is_a is_b a_has b_has (
+        ap (number 8) (
+          fitting_and_congruent least (tag_size x86_64 cases) (discriminants x86_64 cases)
+            a.discriminant b.discriminant wider fits
+            (has_discriminant x86_64 cases a (i, is_a) a_has)
+            (has_discriminant x86_64 cases b (j, is_b) b_has) same))
+]
+
+pub align_is_power : (repr : Repr) → is_supported_repr repr ≡ true → IsPowerOfTwo (max 1 repr.align)
+align_is_power repr supported =
+    let divides : (0 < repr.align) × (max_align x86_64 % repr.align ≡ 0) =
+      grind_qf only supported in
+    power-max 1 repr.align one_is_power
+      (factor_is_power 62 repr.align (max_align x86_64 / repr.align) (omega only divides))
+
+mod _ (repr : Repr) (variants : List (List Extent))
+    (valid : is_valid_repr repr (map length variants) ≡ true) where
+  abbrev counts : List ℕ
+  counts = map length variants
+
+  in_bounds : (index : ℕ) (extents : List Extent)
+      → get_elem? variants index ≡ some extents
+      → index < length counts
+  in_bounds index extents found =
+      index_in_bounds counts index (length extents) (map_at length variants index extents found)
+
+  not_earlier : (i j : ℕ) → j < length counts → widest_tag_of repr i ≡ widest_tag_of repr j → j ≤ i
+  not_earlier i j listed same = elim (dec_le j i) [
+    | yes done ↦ done
+    | no earlier ↦
+        let own = of_all_below (length counts) (has_own_tag repr) (grind_qf only valid) j listed in
+        grind_qf only (same,
+          of_all_below j (λ other. not (eqb (widest_tag_of repr other) (widest_tag_of repr j))) own
+            i (omega only earlier))
+  ]
+
+  widest_tags_are_distinct : HasDistinctTags (cases_from repr 0 variants) (widest_tag repr)
+  widest_tags_are_distinct i j a b is_a is_b _ _ same =
+      let first = cases_found repr variants 0 i a is_a i omega in
+      let second = cases_found repr variants 0 j b is_b j omega in
+      let tag_of = λ (case : Case). number (widest_tag repr) case.discriminant in
+      let tags : widest_tag_of repr i ≡ widest_tag_of repr j =
+        ap tag_of first.2 ∙ same ∙ sym (ap tag_of second.2) in
+      omega only (not_earlier i j (in_bounds j second.0 second.1) tags,
+        not_earlier j i (in_bounds i first.0 first.1) (sym tags))
+
+  pub suits_by_test : Suits repr variants
+  suits_by_test = record {
+    orders = λ index extents found.
+        subst (λ count. is_order count (get_or repr.orders index []) ≡ true)
+          (get_or_at counts index (length extents) 0 (map_at length variants index extents found))
+          (of_all_below (length counts)
+            (λ variant. is_order (get_or counts variant 0) (get_or repr.orders variant []))
+            (grind_qf only valid) index (in_bounds index extents found));
+    align = align_is_power repr (grind_qf only valid);
+    given_tag = λ ty given.
+        let size : widest_tag repr ≡ width ty / 8 = rw given in
+        (grind_qf only (valid, size),
+          subst (HasDistinctTags (cases_from repr 0 variants)) size widest_tags_are_distinct);
+    chosen_tag = λ chosen _.
+        let size : widest_tag repr ≡ 8 = rw chosen in
+        chosen_tags_are_distinct (cases_from repr 0 variants)
+          (subst (HasDistinctTags (cases_from repr 0 variants)) size widest_tags_are_distinct);
+  }

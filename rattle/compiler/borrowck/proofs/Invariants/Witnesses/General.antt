@@ -2,32 +2,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod General {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Headers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.borrowck.crate.given {𝓁} as goal
 from Rattle.borrowck.specs.Ids.Tables use Grows
 use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub witnesses-general-as_regions : goal.witnesses-general-as_regions-given {0}
-witnesses-general-as_regions = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Grows now.relations-initial.old.tables now.relations.old.tables;
+abbrev pub witnesses-headers-assume_impl_header :
+    goal.witnesses-headers-assume_impl_header-given {0}
+witnesses-headers-assume_impl_header = record {
+  loop-bound = λ now.
+      loops.Counted now.bound-iterator-initial now.bound-iterator
+        λ bound-index. Grows now.relations-initial.old.tables now.relations.old.tables;
 }
 
-abbrev pub witnesses-general-rename_opened : goal.witnesses-general-rename_opened-given {0}
-witnesses-general-rename_opened = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Grows now.relations-initial.old.tables now.relations.old.tables;
-}
-
-abbrev pub witnesses-general-rename_types : goal.witnesses-general-rename_types-given {0}
-witnesses-general-rename_types = record {
-  loop-offset = λ now.
-      loops.Ranged now.offset-initial
-        (λ at. now.offset-initial ≤ now.offset-end → at ≤ now.offset-end) now.offset
-        λ offset-at. Grows now.relations-initial.old.tables now.relations.old.tables;
-}
+abbrev pub witnesses-headers-parts_of : goal.witnesses-headers-parts_of-given {0}
+witnesses-headers-parts_of = record { loop-pending = λ now. Unit }

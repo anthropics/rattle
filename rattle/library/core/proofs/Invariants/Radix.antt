@@ -1,36 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loops that read an integer in any radix.
 from RattleGenerated.Prelude use ThisTarget
-mod Radix {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+mod Reordering {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.core.crate.given {𝓁} as asked_for
-from Rattle.core.specs.Numbers.Radix use EndAlike
-from native.List use drop, length
+from native.List use get_elem?, length
+from std.List use List, ◌++◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub str-parse-radix-parse_digits : asked_for.str-parse-radix-parse_digits-given
-str-parse-radix-parse_digits = record {
-  loop-index = λ now. EndAlike now.radix now.value (drop now.index now.digits.now) 0 now.digits.now;
-  loop-index-measure = λ now. length now.digits - now.index;
-}
+abbrev pub EndsAreReversed : {A : Type 0} (old list : List A) (low high : ℕ) → Type 0
+EndsAreReversed old list low high =
+    (length list ≡ length old)
+    × (low + high ≡ length old)
+    × ((i : ℕ) → low ≤ i → i < high → get_elem? list i ≡ get_elem? old i)
+    × ((i j : ℕ) → i + j + 1 ≡ length old → i < low ⊎ high ≤ i → get_elem? list i ≡ get_elem? old j)
 
-abbrev pub str-parse-radix-wide-parse_digits : asked_for.str-parse-radix-wide-parse_digits-given
-str-parse-radix-wide-parse_digits = record {
-  loop-index = λ now. EndAlike now.radix now.value (drop now.index now.digits.now) 0 now.digits.now;
-  loop-index-measure = λ now. length now.digits - now.index;
-}
-
-abbrev pub str-parse-radix-wide-impl-Run-at : asked_for.str-parse-radix-wide-impl-Run-at-given
-str-parse-radix-wide-impl-Run-at = record {
-  loop-index = λ now.
-      now.args.start ≤ now.index
-      × now.index ≤ length now.digits.now
-      × now.value < now.scale
-      × (now.index ≡ now.args.start → now.scale ≡ 1)
-      × ((earlier : ℕ)
-        → EndAlike now.radix (earlier * now.scale + now.value) (drop now.index now.digits.now) earlier
-            (drop now.args.start now.digits.now));
-  loop-index-measure = λ now. length now.digits - now.index;
+abbrev pub slice-edit-impl-MutSlice-a-T-swap_ends :
+    (g : _) → asked_for.slice-edit-impl-MutSlice-a-T-swap_ends-given g
+slice-edit-impl-MutSlice-a-T-swap_ends _ = record {
+  loop-low = λ now.
+      let old = now.args.self.old in
+      (now.self.old ≡ now.front.new ++ now.back.new)
+      × (length now.back.old ≡ now.half)
+      × (length now.front.old + now.half ≡ length old)
+      × now.low ≤ now.half
+      × EndsAreReversed old (now.front.old ++ now.back.old) now.low (length old - now.low);
+  loop-low-measure = λ now. now.half - now.low;
 }

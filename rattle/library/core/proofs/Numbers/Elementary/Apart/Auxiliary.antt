@@ -1,169 +1,261 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- There are more sums of binomials times weights than boxes for them. Two that share a box are whole and close at every point, so their difference vanishes there.
+-- Sums of binomial coefficients, which are whole at whole numbers, and when a sum of those times powers can vanish on a grid.
 
 from Prim.Native.Nat use
-    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌ as ◌/ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌ as ◌^ℕ◌,
-    ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Measure use two, two-is
+    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌/◌ as ◌/ℕ◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use cancel, either
 from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use
-    Whole, upto, whole-mul, whole-nat, whole-small, whole-sub
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Binomials use
-    binomial, newton, whole-binomial
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Boxes use
-    digit, digit-size, pigeonhole, same_digits
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Smooth use
-    Points, Smooth, bits-mul, bits-upto, smooth-boxes, smooth-constant
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Zeros use count, count_mono, upto-linear
+    Whole, upto, whole-like, whole-nat, whole-sub
+from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Zeros use
+    AreDistinct, Column, LeadsRegular, Poly, RegularAt, count, count_mono, degrees, few_singular,
+    poly-raise, poly-scale, poly-shift, poly-sum, poly-times, powers_regular, upto-linear
 from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Turns use whole-add
 from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌
-from native.Nat use le_antisymm, le_of_lt, le_trans, mod-eq_of_lt
-from reals.Rational.Rat use nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌
-from reals.Rational.RatLaws use //_nonneg, nat_mono, nat_reflects
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from native.Decide use ℕ_discrete
+from native.Nat use div-add-mod, div-lt_iff_lt-mul, mod-lt
+from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌^◌
+from reals.Rational.RatFacts use nat-suc, ℚ_discrete
+from reals.Rational.RatLaws use //-mul, nat-add
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- The bits of a polynomial's coefficients, which are fewer for the higher binomials.
-abbrev width : (least each length k : ℕ) → ℕ
-width least each length k = least +ℕ (length -ℕ k) *ℕ each
+abbrev pub binomial : ℚ → ℕ → ℚ
+binomial z zero = 𝟙
+binomial z (suc k) = 1 // suc k * ((z - nat k) * binomial z k)
 
-abbrev pub nearly_all : (least each length : ℕ) → ℕ
-nearly_all least each length = length *ℕ (2 *ℕ least +ℕ each *ℕ length) /ℕ 2
+share : (k : ℕ) → 1 // suc k * (𝟙 + nat k) ≡ 𝟙
+share k =
+    lin (//-mul 1 (suc k) omega & multiple (1 // suc k) (nat-suc k)) (reify atom)
+      unfold follows in tt
 
-count-width : (least each length m rest : ℕ)
-    → m +ℕ rest ≡ length
-    → 2 *ℕ count (width least each length) m ≡ m *ℕ (2 *ℕ least +ℕ each *ℕ (m +ℕ 2 *ℕ rest +ℕ 1))
-count-width least each length zero rest _ =
-    let none : 0 ≡ 0 *ℕ (2 *ℕ least +ℕ each *ℕ (0 +ℕ 2 *ℕ rest +ℕ 1)) = omega in none
-count-width least each length (suc m) rest all =
-    let last : count (width least each length) (suc m)
-        ≡ least +ℕ suc rest *ℕ each +ℕ count (width least each length) m =
-      ap (λ it. least +ℕ it *ℕ each +ℕ count (width least each length) m) {x = length -ℕ m}
-        (omega only all) in
-    omega only (last, count-width least each length m (suc rest) (omega only all))
+pascal : (z : ℚ) (k : ℕ) → binomial (𝟙 + z) (suc k) ≡ binomial z (suc k) + binomial z k
+pascal z zero = ring (reify atom) unfold alike in tt
+pascal z (suc k) =
+    let e = 1 // suc (suc k) in
+    lin
+      (multiple (e * (𝟙 + z - nat (suc k))) (pascal z k)
+        & multiple (e * (z - nat k) * binomial z k) (share k)
+        & multiple (binomial z (suc k)) (share (suc k))
+        & multiple (e * (binomial z k + binomial z (suc k))) (nat-suc k))
+      (reify atom) unfold follows in tt
 
-pub nat_injective : (m n : ℕ) → nat m ≡ nat n → m ≡ n
-nat_injective m n same =
-    le_antisymm (nat_reflects m n (lin same (reify atom) unfold follows in tt))
-      (nat_reflects n m (lin same (reify atom) unfold follows in tt))
+binomial-zero : (k : ℕ) → 𝟘 ≡ binomial 𝟘 (suc k)
+binomial-zero zero = ring (reify atom) unfold alike in tt
+binomial-zero (suc k) =
+    lin (multiple (1 // suc (suc k) * nat (suc k)) (binomial-zero k)) (reify atom)
+      unfold follows in tt
 
-whole-upto : (f : ℕ → ℚ) → ((k : ℕ) → Whole (f k)) → (n : ℕ) → Whole (upto f n)
-whole-upto f h zero = whole-nat 0
-whole-upto f h (suc n) = whole-add (h n) (whole-upto f h n)
+by_steps : (f : ℚ → ℚ)
+    → Whole (f 𝟘)
+    → ((z : ℚ) → Whole z → Whole (f z - f (𝟙 + z)))
+    → (b a : ℕ) → Whole (f (nat a - nat b))
+by_steps f start step zero zero =
+    whole-like start (ap f {x = 𝟘} {y = nat 0 - nat 0} (ring (reify atom) unfold alike in tt))
+by_steps f start step zero (suc a) =
+    whole-like
+      (whole-sub (by_steps f start step zero a) (step _ (whole-sub (whole-nat a) (whole-nat 0))))
+      (lin
+        (ap f {x = nat (suc a) - nat 0} {y = 𝟙 + (nat a - nat 0)}
+          (lin (nat-suc a) (reify atom) unfold follows in tt))
+        (reify atom) unfold follows in tt)
+by_steps f start step (suc b) a =
+    whole-like
+      (whole-add (step _ (whole-sub (whole-nat a) (whole-nat (suc b)))) (by_steps f start step b a))
+      (lin
+        (ap f {x = nat a - nat b} {y = 𝟙 + (nat a - nat (suc b))}
+          (lin (nat-suc b) (reify atom) unfold follows in tt))
+        (reify atom) unfold follows in tt)
 
-mod _ (p : Points) (n least each : ℕ) (length : ℕ → ℕ) (node : p.Point → ℚ)
-    (weight : ℕ → p.Point → ℚ) where
-  abbrev auxiliary : (ℕ → ℕ → ℚ) → p.Point → ℚ
-  auxiliary q i = upto (λ l. newton (q l) (length l) (node i) * weight l i) n
+pub whole-binomial : (k : ℕ) (z : ℚ) → Whole z → Whole (binomial z k)
+whole-binomial zero z _ = whole-nat 1
+whole-binomial (suc k) z h =
+    whole-like
+      (by_steps (λ z. binomial z (suc k)) (whole-like (whole-nat 0) (binomial-zero k))
+        (λ z h.
+          whole-like (whole-sub (whole-nat 0) (whole-binomial k z h))
+            (lin (pascal z k) (reify atom) unfold follows in tt))
+        h.minus h.plus)
+      (ap (λ z. binomial z (suc k)) (sym h.is))
 
-  abbrev widths : (l k : ℕ) → ℕ
-  widths l = width least each (length l)
+binomial-poly : (k : ℕ) → (c : ℚ) × ¬ (c ≡ 𝟘) × Poly k c λ z. binomial z k
+binomial-poly zero = (𝟙, λ e. lin e (reify atom) unfold follows in tt, λ _. refl)
+binomial-poly (suc k) =
+    let (c, nonzero, p) = binomial-poly k in
+    (1 // suc k * c,
+      λ e.
+        nonzero
+          (lin (multiple (𝟙 + nat k) e & multiple c (share k)) (reify atom) unfold follows in tt),
+      poly-scale (suc k) (1 // suc k) c (λ z. (z - nat k) * binomial z k)
+        (poly-times k (nat k) c _ p))
 
-  abbrev bits : ℕ → ℕ
-  bits l = count (widths l) (length l)
+abbrev pub newton : (coefficients : ℕ → ℚ) (length : ℕ) → ℚ → ℚ
+newton p m z = upto (λ k. p k * binomial z k) m
 
-  abbrev coefficient : (pigeon l k : ℕ) → ℚ
-  coefficient m l k = nat (digit (widths l) (digit bits m l) k)
+-- The sum is `scale` times a polynomial whose leading coefficient isn't 0.
+record Shape (p : ℕ → ℚ) (m : ℕ) : Type 0 where
+  degree : ℕ
+  lead : ℚ
+  scale : ℚ
+  at : ℚ → ℚ
+  is_low : degree ≤ℕ m
+  is_exact : ¬ (lead ≡ 𝟘)
+  is_poly : Poly degree lead at
+  is_same : (z : ℚ) → newton p m z ≡ scale * at z
+  is_empty : scale ≡ 𝟘 → (k : ℕ) → k <ℕ m → p k ≡ 𝟘
 
-  same_pigeon : (a b : ℕ)
-      → ((l k : ℕ) → l <ℕ n → k <ℕ length l → coefficient a l k - coefficient b l k ≡ 𝟘)
-      → a % 2 ^ℕ count bits n ≡ b % 2 ^ℕ count bits n
-  same_pigeon a b same = same_digits bits a b n λ l inside.
-      sym (mod-eq_of_lt (digit-size bits a l))
-      ∙ same_digits (widths l) _ _ (length l) (λ k below.
-        nat_injective _ _ (lin (same l k inside below) (reify atom) unfold follows in tt))
-      ∙ mod-eq_of_lt (digit-size bits b l)
+newton-poly : (p : ℕ → ℚ) (m : ℕ) → Poly m (p m * (binomial-poly m).0) (newton p (suc m))
+newton-poly p zero =
+    λ z. lin (multiple (p 0) ((binomial-poly 0).2 z)) (reify atom) unfold follows in tt
+newton-poly p (suc m) =
+    poly-sum (suc m) (p (suc m)) 𝟘 (binomial-poly (suc m)).0 (p (suc m) * (binomial-poly (suc m)).0)
+      (newton p (suc m)) (λ z. binomial z (suc m)) (newton p (suc (suc m)))
+      (poly-raise m (suc m) _ _ omega (newton-poly p m)) (binomial-poly (suc m)).2
+      (ring (reify atom) unfold alike in tt) λ z. ring (reify atom) unfold alike in tt
 
-  auxiliary-sub : (q r : ℕ → ℕ → ℚ) (i : p.Point)
-      → auxiliary (λ l k. q l k - r l k) i ≡ 𝟙 * auxiliary q i + neg 𝟙 * auxiliary r i
-  auxiliary-sub q r i =
-      let column = λ (q : ℕ → ℕ → ℚ) (l : ℕ). newton (q l) (length l) (node i) * weight l i in
-      let terms = λ (q : ℕ → ℚ) (k : ℕ). q k * binomial (node i) k in
-      upto-linear 𝟙 (neg 𝟙) (column q) (column r) (column λ l k. q l k - r l k) n λ l _.
-        lin
-          (multiple (weight l i) (
-            upto-linear 𝟙 (neg 𝟙) (terms (q l)) (terms (r l)) (terms λ k. q l k - r l k) (length l)
-              λ k _. ring (reify atom) unfold alike in tt))
-          (reify atom) unfold follows in tt
+shape : (p : ℕ → ℚ) (m : ℕ) → Shape p m
+shape p zero = record {
+  degree = 0;
+  lead = 𝟙;
+  scale = 𝟘;
+  at = λ _. 𝟙;
+  is_low = omega;
+  is_exact = λ e. lin e (reify atom) unfold follows in tt;
+  is_poly = λ _. refl;
+  is_same = λ z. ring (reify atom) unfold alike in tt;
+  is_empty = λ _ k none. absurd (omega only none);
+}
+shape p (suc m) =
+    either {B = Shape p (suc m)} (ℚ_discrete (p m) 𝟘)
+      (λ e.
+        let it = shape p m in
+        record {
+          degree = it.degree;
+          lead = it.lead;
+          scale = it.scale;
+          at = it.at;
+          is_low = omega only it.is_low;
+          is_exact = it.is_exact;
+          is_poly = it.is_poly;
+          is_same =
+              λ z. lin (it.is_same z & multiple (binomial z m) e) (reify atom) unfold follows in tt;
+          is_empty = λ none k below.
+              either (ℕ_discrete k m) (λ h. ap p h ∙ e)
+                λ h. it.is_empty none k (omega only (h, below));
+        })
+      λ e. record {
+        degree = m;
+        lead = p m * (binomial-poly m).0;
+        scale = 𝟙;
+        at = newton p (suc m);
+        is_low = omega;
+        is_exact = λ h. (binomial-poly m).1 (cancel _ _ e h);
+        is_poly = newton-poly p m;
+        is_same = λ z. ring (reify atom) unfold alike in tt;
+        is_empty = λ none. absurd (lin none (reify atom) unfold follows in tt);
+      }
 
-  is_smooth : (more all : ℕ) (cost : ℕ → ℕ)
-      → n ≤ℕ 2 ^ℕ 20
-      → ((k : ℕ) → k ≤ℕ 2 ^ℕ 20 → Smooth p (two (k *ℕ each +ℕ more)) λ i. binomial (node i) k)
-      → ((l : ℕ) → Smooth p (two (cost l)) (weight l))
-      → ((l : ℕ)
-          → l <ℕ n
-          → (length l ≤ℕ 2 ^ℕ 20) × (least +ℕ length l *ℕ each +ℕ more +ℕ 20 +ℕ cost l ≤ℕ all))
-      → (m : ℕ) → Smooth p (two (all +ℕ 20)) (auxiliary (coefficient m))
-  is_smooth more all cost few binomials weights room m =
-      bits-upto p all n (λ l i. newton (coefficient m l) (length l) (node i) * weight l i) few
-        λ l inside.
-          let size = least +ℕ length l *ℕ each +ℕ more in
-          bits-mul p (size +ℕ 20) (cost l) all
-            (bits-upto p size (length l) (λ k i. coefficient m l k * binomial (node i) k)
-              (room l inside).0
-              λ k below.
-                bits-mul p (widths l k) (k *ℕ each +ℕ more) size
-                  (smooth-constant p (coefficient m l k) (two (widths l k)) (
-                    lin
-                      (nat_mono _ _ (le_of_lt (digit-size (widths l) (digit bits m l) k))
-                        & two-is (widths l k)
-                        & //_nonneg (digit (widths l) (digit bits m l) k) 1)
-                      (reify atom) unfold follows in tt))
-                  (binomials k (omega only (below, (room l inside).0)))
-                  let parts : (length l -ℕ k +ℕ k) *ℕ each ≡ length l *ℕ each =
-                      ap (λ it. it *ℕ each) (omega only below) in
-                    let fits : least +ℕ (length l -ℕ k) *ℕ each +ℕ (k *ℕ each +ℕ more) ≤ℕ size =
-                      omega only parts in
-                    fits)
-            (weights l) (room l inside).1
+-- Row s of the grid has the nodes start s + r * step. Along it, weight l grows by ratio l.
+mod _ (n rows width : ℕ) (step : ℚ) (start ratio : ℕ → ℚ) (weight : (l s r : ℕ) → ℚ)
+    (length : ℕ → ℕ) (p : ℕ → ℕ → ℚ) where
+  abbrev node : (s r : ℕ) → ℚ
+  node s r = start s + nat r * step
 
-  pub some_vanishes : (more all : ℕ) (cost : ℕ → ℕ)
-      → n ≤ℕ 2 ^ℕ 20
-      → ((k : ℕ) → k ≤ℕ 2 ^ℕ 20 → Smooth p (two (k *ℕ each +ℕ more)) λ i. binomial (node i) k)
-      → ((l : ℕ) → Smooth p (two (cost l)) (weight l))
-      → ((l : ℕ)
-          → l <ℕ n
-          → (length l ≤ℕ 2 ^ℕ 20) × (least +ℕ length l *ℕ each +ℕ more +ℕ 20 +ℕ cost l ≤ℕ all))
-      → (all +ℕ 50 ≤ℕ 4 *ℕ p.terms) × (p.terms ≤ℕ 2 ^ℕ 27)
-      → 2 *ℕ suc p.terms *ℕ suc p.terms <ℕ count (λ l. nearly_all least each (length l)) n
-      → ((i : p.Point) → Whole (node i) × ((l : ℕ) → Whole (weight l i)))
-      → ¬ (
-          (q : ℕ → ℕ → ℚ)
-          → ((i : p.Point) → auxiliary q i ≡ 𝟘)
-          → (l k : ℕ) → l <ℕ n
-          → k <ℕ length l
-          → q l k ≡ 𝟘)
-  some_vanishes more all cost few binomials weights room (enough, short) many whole only_zero =
-      pigeonhole _ (count bits n)
-        (smooth-boxes p (λ m i. nat (2 ^ℕ 30) * auxiliary (coefficient m) i)
-          λ m.
-            bits-mul p 30 (all +ℕ 20) (4 *ℕ p.terms)
-              (smooth-constant p (nat (2 ^ℕ 30)) (two 30)
-                (lin (two-is 30) (reify atom) unfold follows in tt))
-              (is_smooth more all cost few binomials weights room m) (omega only enough))
-        (le_trans many (count_mono (λ l. nearly_all least each (length l)) bits counted n))
-        λ a b close. same_pigeon a b (
-          only_zero _ λ i.
-            lin
-              (auxiliary-sub (coefficient a) (coefficient b) i
-                & whole-small (whole-sub (is_whole a i) (is_whole b i))
-                    (lin (close i & nat_mono _ _ short) (reify atom) unfold follows in tt))
-              (reify atom) unfold follows in tt)
+  pub only_zero_vanishes :
+      AreDistinct n ratio
+      → ((s r s' r' : ℕ) → s <ℕ rows → s' <ℕ rows → node s r ≡ node s' r' → (s ≡ s') × (r ≡ r'))
+      → ((l s r : ℕ) → ¬ (weight l s r ≡ 𝟘))
+      → ((l s r : ℕ) → r <ℕ width +ℕ n → weight l s (suc r) ≡ ratio l * weight l s r)
+      → count length n <ℕ rows *ℕ suc width
+      → ((s r : ℕ)
+          → s <ℕ rows
+          → r ≤ℕ width +ℕ n
+          → upto (λ l. newton (p l) (length l) (node s r) * weight l s r) n ≡ 𝟘)
+      → (l k : ℕ) → l <ℕ n
+      → k <ℕ length l
+      → p l k ≡ 𝟘
+  only_zero_vanishes ratios nodes nonzero grows many vanishes l k inside =
+      (own l).is_empty
+        (either (ℚ_discrete (own l).scale 𝟘) (λ e. e)
+          λ e. absurd (
+            few_singular n (λ i. node (i /ℕ suc width) (i % suc width)) (rows *ℕ suc width) column
+              distinct
+              (let fewer : degrees n column ≤ℕ count length n =
+                  count_mono _ _ (λ l. (own l).is_low) n in
+                omega only (many, fewer))
+              leads
+              λ i below regular.
+                e (
+                  singular _ _ (row i below) (omega only (mod-lt i {m = suc width} omega))
+                    regular)))
+        k
     where
-      counted : (l : ℕ)
-          → length l *ℕ (2 *ℕ least +ℕ each *ℕ length l) /ℕ 2
-            ≤ℕ count (width least each (length l)) (length l)
-      counted l = omega only (count-width least each (length l) (length l) 0 omega)
+      own : (l : ℕ) → Shape (p l) (length l)
+      own l = shape (p l) (length l)
 
-      is_whole : (m : ℕ) (i : p.Point) → Whole (auxiliary (coefficient m) i)
-      is_whole m i =
-          whole-upto _
-            (λ l.
-              whole-mul
-                (whole-upto _
-                  (λ k.
-                    whole-mul (whole-nat (digit (widths l) (digit bits m l) k))
-                      (whole-binomial k _ (whole i).0))
-                  (length l))
-                ((whole i).1 l))
-            n
+      column : ℕ → Column
+      column l = record {
+        degree = (own l).degree;
+        lead = λ j. ratio l ^ j * (own l).lead;
+        at = λ j z. ratio l ^ j * (own l).at (z + nat j * step);
+        is_poly =
+            λ j. poly-scale _ (ratio l ^ j) _ _ (poly-shift _ (nat j * step) _ _ (own l).is_poly);
+      }
+
+      row : (i : ℕ) → i <ℕ rows *ℕ suc width → i /ℕ suc width <ℕ rows
+      row i = (div-lt_iff_lt-mul {k = suc width} omega).1
+
+      distinct : AreDistinct (rows *ℕ suc width) λ i. node (i /ℕ suc width) (i % suc width)
+      distinct i j less below e =
+          let (first, second) =
+            nodes _ (i % suc width) _ (j % suc width) (row i (omega only (less, below)))
+              (row j below) (lin e (reify atom) unfold follows in tt) in
+          omega only (less, second, ap (λ it. suc width *ℕ it) first, div-add-mod i (suc width),
+            div-add-mod j (suc width))
+
+      leads : LeadsRegular n column
+      leads u h l below = cancel _ _ (own l).is_exact (
+          powers_regular ratio n ratios (λ l. (own l).lead * u l)
+            (λ j below.
+              lin
+                (h j below
+                  & upto-linear 𝟙 𝟘 (λ l. u l * (column l).lead j) u
+                      (λ l. (own l).lead * u l * ratio l ^ j) n
+                      λ l _. ring (reify atom) unfold alike in tt)
+                (reify atom) unfold follows in tt)
+            l below)
+
+      grown :
+          (l s r j : ℕ) → r +ℕ j ≤ℕ width +ℕ n → weight l s (r +ℕ j) ≡ ratio l ^ j * weight l s r
+      grown l s r zero _ =
+          lin (ap (weight l s) {x = r +ℕ 0} {y = r} omega) (reify atom) unfold follows in tt
+      grown l s r (suc j) below =
+          lin
+            (ap (weight l s) {x = r +ℕ suc j} {y = suc (r +ℕ j)} omega
+              & grows l s (r +ℕ j) (omega only below)
+              & multiple (ratio l) (grown l s r j (omega only below)))
+            (reify atom) unfold follows in tt
+
+      singular :
+          (s r : ℕ) → s <ℕ rows → r ≤ℕ width → RegularAt n column (node s r) → (own l).scale ≡ 𝟘
+      singular s r low left regular =
+          let u = λ (l : ℕ). weight l s r * (own l).scale in
+          cancel _ _ (nonzero l s r) (
+            regular u
+              (λ j below.
+                let z = node s (r +ℕ j) in
+                let moved : z ≡ node s r + nat j * step =
+                  lin (multiple step (nat-add r j)) (reify atom) unfold follows in tt in
+                lin
+                  (vanishes s (r +ℕ j) low (omega only (left, below))
+                    & upto-linear 𝟙 𝟘 (λ l. newton (p l) (length l) z * weight l s (r +ℕ j)) u
+                        (λ l. u l * (column l).at j (node s r)) n
+                        λ l _.
+                          lin
+                            (multiple (newton (p l) (length l) z)
+                                (grown l s r j (omega only (left, below)))
+                              & multiple (ratio l ^ j * weight l s r) ((own l).is_same z)
+                              & multiple (ratio l ^ j * u l) (ap (own l).at moved))
+                            (reify atom) unfold follows in tt)
+                  (reify atom) unfold follows in tt)
+              l inside)

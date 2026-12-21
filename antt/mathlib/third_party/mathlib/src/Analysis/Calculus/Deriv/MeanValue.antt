@@ -1,845 +1,1402 @@
--- Copyright (c) 2019 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2019 Gabriel Ebner. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Sébastien Gouëzel
+-- Authors: Gabriel Ebner, Anatole Dedecker, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Mean value theorem
+-- # Derivative of `f x * g x`
 --
--- In this file we prove Cauchy's and Lagrange's mean value theorems, and deduce some corollaries.
+-- In this file we prove formulas for (f x * g x)' and (f x • g x)'.
 --
--- Cauchy's mean value theorem says that for two functions `f` and `g` that are continuous on [a, b]
--- and are differentiable on (a, b), there exists a point c ∈ (a, b) such that
--- `f' c / g' c ≡ (f b - f a) / (g b - g a)`. We formulate this theorem with both sides multiplied
--- by the denominators, see `exists_ratio_HasDerivAt-eq_ratio_slope`, in order to avoid auxiliary
--- conditions like `g' c ≢ 𝟘`.
+-- For a more detailed overview of one-dimensional derivatives in this library, see the module
+-- documentation of `mathlib.Analysis.Calculus.Deriv.Basic`.
 --
--- Lagrange's mean value theorem, see `exists_HasDerivAt-eq-slope`, says that for a function `f`
--- that is continuous on [a, b] and is differentiable on (a, b), there exists a point c ∈ (a, b)
--- such that `f' c ≡ (f b - f a) / (b - a)`.
+-- ## Keywords
 --
--- Lagrange's MVT implies that `(f b - f a) / (b - a) > C` provided that `f' c > C` for all c ∈ (a,
--- b), see `mul-sub-lt-image-sub_of_lt-deriv`, and other theorems for `>` / `≥` / `<` / `≤`.
---
--- In case `C ≡ 𝟘`, we deduce that a function with a positive derivative is strictly monotone,
--- see `StrictMonoOn.of_deriv-pos` and nearby theorems for other types of monotonicity.
---
--- We also prove that a real function whose derivative tends to infinity from the right at a point
--- is not differentiable on the right at that point, and similarly differentiability on the left.
---
--- ## Main results
---
--- * `exists_ratio_HasDerivAt-eq_ratio_slope` and `exists_ratio_deriv-eq_ratio_slope` :
---   Cauchy's Mean Value Theorem.
---
--- * `exists_HasDerivAt-eq-slope` and `exists_deriv-eq-slope` : Lagrange's Mean Value Theorem.
---
--- * `domain_mvt` : Lagrange's Mean Value Theorem, applied to a segment in a convex domain.
---
--- * `Convex.image-sub-lt-mul-sub_of_deriv-lt`, `Convex.mul-sub-lt-image-sub_of_lt-deriv`,
---   `Convex.image-sub-le-mul-sub_of_deriv-le`, `Convex.mul-sub-le-image-sub_of_le-deriv`,
---   if ∀ x, C (</≤/>/≥) (f' x), then C * (y - x) (</≤/>/≥) (f y - f x) whenever `x < y`.
---
--- * `MonotoneOn.of_deriv_nonneg`, `AntitoneOn.of_deriv_nonpos`,
---   `StrictMono.of_deriv-pos`, `StrictAnti.of_deriv-neg` :
---   if the derivative of a function is non-negative/non-positive/positive/negative, then
---   the function is monotone/antitone/strictly monotone/strictly monotonically
---   decreasing.
---
--- * `MonotoneOn.ConvexOn-of_deriv` (in `mathlib.Analysis.Convex.Deriv`),
---   `ConvexOn.of_deriv2_nonneg` : if the derivative of a function is increasing or its second
---   derivative is nonnegative, then the original function is convex.
+-- derivative, multiplication
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Archimedean.Basic use is_codirected_order
-from mathlib.Algebra.Order.Group.Defs use neg-lt-neg, neg-neg_of_pos
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
-from mathlib.Analysis.Calculus.Deriv.Add use deriv-fun-neg, deriv-neg', deriv_neg''
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+from mathlib.Algebra.Group.Action.Opposite use SMulCommClass-opposite_mid
+from mathlib.Algebra.Group.IsApply use add_apply, smul_apply, zero_apply
+from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
+from mathlib.Algebra.Module.Opposite use Semiring-to_opposite_module
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Algebra.Ring.Defs.Ring
+from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
 from mathlib.Analysis.Calculus.Deriv.Basic use
-    HasDerivAt, HasDerivWithinAt, deriv, deriv-EqOn, deriv_within, deriv_within_of_mem-nhds
-from mathlib.Analysis.Calculus.Deriv.Comp use deriv-comp
-use mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivWithinAt
+    HasDerivAt, HasDerivAtFilter, HasDerivAtFilterᵖ, HasDerivAtᵖ, HasDerivWithinAt,
+    HasDerivWithinAtᵖ, HasStrictDerivAt, HasStrictDerivAtᵖ, deriv, deriv-const, deriv-id'',
+    deriv-zero_of_not-DifferentiableAt, deriv_within, deriv_within-fun-const, deriv_within-univ,
+    deriv_within-zero_of_not-DifferentiableWithinAt, deriv_within-zero_of_not-UniqueDiffWithinAt
+from mathlib.Analysis.Calculus.FDeriv.Add use fderiv_within-const-smul-field
 from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, DifferentiableOn, DifferentiableWithinAt, HasFDerivWithinAt
-from mathlib.Analysis.Calculus.LocalExtr.Rolle use
-    exists_HasDerivAt-eq-zero, exists_HasDerivAt-eq-zero'
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Segment use segment-eq-image-line_map, ◌─⟨◌⟩◌
-use mathlib.Data.Set.Operations.EqOn
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Instances.Parts.Analysis use
-    add_groups, basics, complete_lattices, groups_with_zero, inner_product_spaces, modules,
-    ordered_rings, real_numbers, sets
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-from mathlib.LinearAlgebra.AffineSpace.Slope use slope, slope_def_Field
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Defs.Prop.Pi
-use mathlib.Order.Filter.Basic.EventuallyEq
-use mathlib.Order.Interval.Set.OrdConnected.OrdConnected
-from mathlib.Order.Max use exists_gt, exists_lt, no_top_order_of_no_max_order
+    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt,
+    HasFDerivAtFilter-encodes, HasFDerivWithinAtᵖ, HasStrictFDerivAtᵖ, fderiv_within
+from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffWithinAt, UniqueDiffWithinAt-mere
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_normed_space
+from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Nat.Cast.Defs as Cast
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Data use basics, class_codes, sets
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one, AddZero-to_add,
-    AddZero-to_zero, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_division_ring,
-    Field-to_semifield, HasDistribNeg-to_involutive_neg, MulZeroClass-to_mul, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-to_smul, Algebra-to_smul_comm_class, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DistribMulAction,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_inv,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
+    DivisionSemiring, DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Function-has_smul,
+    GroupWithZero-to_division_monoid, InvOneClass-to_inv, IsScalarTower, IsScalarTower-right,
+    IsScalarTower-to_smul_comm_class, Module, Module-to_distrib_mul_action,
+    Module-to_mul_action_with_zero, Monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulActionWithZero-to_smul_with_zero, MulOpposite, MulOpposite-coded, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
+    NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-has_neg, Pi-has_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, div-one, eq-div_iff, le-div_iff₀, lt-div_iff₀, mul-neg, mul-one, mul-zero,
-    mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-le-neg_iff, neg-neg,
-    sub-eq-zero, sub-ne-zero, sub-zero, sub_nonneg, sub_nonpos, sub_self, zero-lt-one, zero-mul
+    NonUnitalRing-to_non_unital_non_assoc_ring, Pi-comm_monoid, Pi-has_mul, Pi-smul',
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    RingHomCompTriple-ids, RingHomSurjective-ids, SMulCommClass, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-zero, add_comm, distrib_of_semiring,
+    div-eq-mul-inv, map-zero, mul-inv_cancel_right₀, mul-one, mul-zero, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, one-mul, one-smul, smul-zero, smul_comm_class_self, zero-add,
+    zero-mul, zero-smul, ∏∈, ∑∈
 from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedField-to_field, NormedSpace, Real-densely_normed_field,
-    Real-div_inv_monoid, Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    ℝ, 𝟘ℝ
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_non_unital_ring, NonUnitalSeminormedRing-to_pseudo_metric_space,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
+    NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra, NormedAlgebra-id, NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space,
+    NormedCommRing, NormedCommRing-to_comm_ring, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing,
+    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_space, NormedRing,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    PolynormableSpace-continuous_smul, RingHomIsometric-ids,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, is_normable_space,
+    polynormable_space_of_is_normable_space
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, in_and, in_eq, in_true, max, obtain, or_elim, subst, sym, ∃, 𝟘,
-    𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Antitone, AntitoneOn, ChainCompletePartialOrder-to_partial_order, LinearOrder-to_max,
-    LinearOrder-to_partial_order, MapsTo, Monotone, MonotoneOn, SemilatticeInf-to_partial_order,
-    Set, StrictAnti, StrictAntiOn, StrictMono, StrictMonoOn, eq-or-lt_of_le, exists_between, id,
-    le_of_lt, le_refl, le_trans, lt-min, lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, max-lt_iff,
-    min-le_left, min-le_right, ne_of_gt, ne_of_lt, nonempty_of_inhabited, sup_of_le_left, ◌∘◌, ◌⊆◌
+    Coded, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, or_elim, refl, subst, sym, 𝟘, 𝟙, ◌*◌, ◌+◌,
+    ◌/◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use DecidableEq, Finset, Finset-set_like, Set, eq-or-ne, mt, smul_of_mul
 from mathlib.Prelude.Topology use
-    ContinuousLinearMap-fun_like-coe, ContinuousOn, EventuallyEqᵖ, Eventuallyᵖ,
-    Filter-has_membership, Icc-mem-nhds, Ioi-mem-nhds, Ioo-mem-nhds, StrongDual, Tendsto, at_bot,
-    at_top, closed_iic_topology, interior, nhds-basis-Ioo, ◌=ᶠ⟨◌⟩◌, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Topology.ContinuousOn.Continuous
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-from mathlib.Topology.NhdsWithin use nhds_within-eq-nhds_within', self_mem-nhds_within
-from mathlib.Topology.Order.LeftRightNhds use nhds_gt-basis, nhds_lt-basis
-mod AffineMap where
-  pub from mathlib.Analysis.Calculus.Deriv.AffineMap.AffineMap use HasDerivWithinAt-line_map
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      line_map, line_map_apply_one, line_map_apply_zero
-pub mod AntitoneOn where
-  pub from mathlib.Order.Monotone.Defs.AntitoneOn use fold, univ
-mod ContinuousOn where
-  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use fun-neg, sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use mul
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, id, mono
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
-pub mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use MapsTo-line_map, ord_connected, univ
-mod Differentiable where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use continuous, differentiable_on
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
-mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at, of_deriv-ne-zero
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use fun-neg
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at, id
-mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableOn use neg
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use continuous_on, mono
+    ContinuousLinearMap-add, ContinuousLinearMap-add_comm_group,
+    ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-add_monoid,
+    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
+    ContinuousLinearMap-has_smul, ContinuousLinearMap-is_add_apply,
+    ContinuousLinearMap-is_smul_apply, ContinuousLinearMap-is_zero_apply,
+    ContinuousLinearMap-mul_action, ContinuousLinearMap-zero, Filter,
+    IsTopologicalAddGroup-to_continuous_add, PseudoMetricSpace-to_uniform_space,
+    SeparatelyContinuousMul-to_continuous_smul, SeparatelyContinuousMul-to_continuous_smul_op,
+    UniformSpace-to_topological_space, closure_mono, nhds,
+    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-continuous_smul, ContinuousLinearMap-topological_space
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
+from mathlib.Topology.Algebra.Support use image-eq-zero_of_not_mem-tsupport, tsupport
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.MetricSpace.Algebra use
+    IsBoundedSMul, IsBoundedSMul-continuous_smul, IsBoundedSMul-to_uniform_continuous_const_smul
+pub mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Calculus.FDeriv.Bilinear.ContinuousLinearMap use
+      HasFDerivAt-of_bilinear, HasFDerivWithinAt-of_bilinear, HasStrictFDerivAt-of_bilinear
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp-zero, to_span_singleton_apply, zero-comp
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
+      comp_l, comp_sl, comp_slₗ, flip, precomp_l, precomp_r
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      coe_lmₛₗ, comp, smul_right, to_span_singleton
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
+      to_linear_map₁₂
+pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
+pub mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use fun-id
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul-const
+pub mod DifferentiableOn where
   pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
-mod DifferentiableWithinAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableWithinAt use
-      has_deriv_within_at, of_deriv_within-ne-zero
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableWithinAt use fun-neg, neg
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use
-      continuous_within_at, differentiable_at, id, mono
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableWithinAt use comp
-
-mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_bot-basis
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use Ioi-mem-at_top
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
-        Eventually-iff, Tendsto-left_iff, Tendsto-right_iff
-
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, differentiable_at, id
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
-
-mod HasDerivWithinAt where
+pub mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableWithinAt use has_deriv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableWithinAt use mul-const
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰, mp⁰
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use prod_apply
+  pub from mathlib.Data.Finset.Erase.Finset use erase
+pub mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
+      deriv, differentiable_at, has_fderiv_at, id', unique
+  pub from mathlib.Analysis.Calculus.Deriv.Support.HasDerivAt use of_not_mem-tsupport
+pub mod HasDerivWithinAt where
   pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
-      continuous_within_at, differentiable_within_at, has_deriv_at
-  pub from mathlib.Analysis.Calculus.Deriv.Slope.HasDerivWithinAt use iff_Tendsto-slope
-
-mod IsOpen where
-  pub from mathlib.Topology.Closure.IsOpen use interior
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
-
-pub mod MonotoneOn where
-  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, univ
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+      const, deriv_within, differentiable_within_at, has_fderiv_within_at, univ
+mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivAt use clm_apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt use finset_prod
+mod HasFDerivAtFilter where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAtFilter use has_deriv_at_filter
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAtFilter use const-smul
+mod HasFDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivWithinAt use has_deriv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.CompClm.HasFDerivWithinAt use clm-comp, clm_apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivWithinAt use finset_prod, mul', smul
+pub mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use const, has_strict_fderiv_at
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictFDerivAt use has_strict_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasStrictFDerivAt use const-smul
+  pub from mathlib.Analysis.Calculus.FDeriv.CompClm.HasStrictFDerivAt use clm-comp, clm_apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasStrictFDerivAt use finset_prod, mul', smul
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
+      mk_continuous₂_of_exists
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use exists_mem-image
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-s_union_of_mem
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-singleton-eq_self
-  pub from mathlib.Order.Interval.Set.Basic.Set use mem-Icc_of_Ioc, self_not_mem-Ioi
-  pub from mathlib.Order.Interval.Set.Defs.Set use
-      Icc, Iic, Iio, Ioc, Ioi, mem-Icc, mem-Iic, mem-Iio, mem-Ioc, mem-Ioi, mem-Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Ici_self
-
-  pub mod Ici where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use sdiff-Ioi_same
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Ioi_self
-    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioc use inter-Ioi
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Icc_self, subset-Ioc_self
-
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod StrictAntiOn where
-  pub from mathlib.Order.Monotone.Defs.StrictAntiOn use fold, univ
+pub mod ContinuousLinearMap where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} where
+    -- ### Derivative of bilinear maps
 
-pub mod StrictMonoOn where
-  pub from mathlib.Order.Monotone.Defs.StrictMonoOn use fold, univ
+    pub HasDerivWithinAt-of_bilinear :
+        {s : Set 𝕜} {B : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → E} {v : 𝕜 → F} {u' : E} {v' : F}
+        (hu : HasDerivWithinAt u u' s x) (hv : HasDerivWithinAt v v' s x)
+        → HasDerivWithinAt
+            (λ x. ⟦ ⟦ B ⟧ (u x) ⟧ (v x))
+            (⟦ ⟦ B ⟧ (u x) ⟧ v' + ⟦ ⟦ B ⟧ u' ⟧ (v x))
+            s x
+    unfolding coe_lmₛₗ comp comp_l comp_sl comp_slₗ flip precomp_l precomp_r to_linear_map₁₂
+        to_span_singleton DFunLike.coe LinearMap.flip LinearMap.mk_continuous₂_of_exists
+        LinearMap.mk₂'ₛₗ LinearMap.smul_right LinearMap.to_span_singleton
+    HasDerivWithinAt-of_bilinear {B} {u'} {v'} hu hv =
+        rw (← one-smul 𝕜 v', ← one-smul 𝕜 u', ← to_span_singleton_apply 𝕜 v',
+            ← to_span_singleton_apply 𝕜 u')
+          (HasFDerivWithinAt.has_deriv_within_at (
+            HasFDerivWithinAt-of_bilinear B (HasDerivWithinAt.has_fderiv_within_at hu)
+              (HasDerivWithinAt.has_fderiv_within_at hv)))
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr'
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Group.Order.Tendsto use neg-nhds_gt-neg
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+    pub HasDerivAt-of_bilinear :
+        {B : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → E} {v : 𝕜 → F} {u' : E} {v' : F}
+        (hu : x ∈ tsupport v → HasDerivAt u u' x) (hv : x ∈ tsupport u → HasDerivAt v v' x)
+        → HasDerivAt (λ x. ⟦ ⟦ B ⟧ (u x) ⟧ (v x)) (⟦ ⟦ B ⟧ (u x) ⟧ v' + ⟦ ⟦ B ⟧ u' ⟧ (v x)) x
+    HasDerivAt-of_bilinear {B} {u} {v} {u'} {v'} hu hv =
+        by_em (x ∈ tsupport u)
+          (λ hxu.
+            by_em (x ∈ tsupport v)
+              (λ hxv.
+                subst (λ z. HasDerivAt (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) z x)
+                  (unfold coe_lmₛₗ comp comp_l comp_sl comp_slₗ flip precomp_l precomp_r
+                      to_linear_map₁₂ to_span_singleton DFunLike.coe LinearMap.flip
+                      LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+                      LinearMap.to_span_singleton in
+                    add_apply {α = 𝕜} (⟦ ⟦ precomp_r 𝕜 B ⟧ (u x) ⟧ (to_span_singleton 𝕜 v'))
+                      (⟦ ⟦ precomp_l 𝕜 B ⟧ (to_span_singleton 𝕜 u') ⟧ (v x))
+                      (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄)
+                    ∙ ap₂ ◌+◌ (ap (λ (w : F). ⟦ ⟦ B ⟧ (u x) ⟧ w) (one-smul 𝕜 v'))
+                        (ap (λ (w : E). ⟦ ⟦ B ⟧ w ⟧ (v x)) (one-smul 𝕜 u')))
+                  (HasFDerivAt.has_deriv_at (
+                    HasFDerivAt-of_bilinear B (HasDerivAt.has_fderiv_at (hu hxv))
+                      (HasDerivAt.has_fderiv_at (hv hxu)))))
+              λ hxv.
+                fin
+                  (ap₂ (λ (p : F) (q : F). ⟦ ⟦ B ⟧ (u x) ⟧ p + ⟦ ⟦ B ⟧ u' ⟧ q)
+                      (HasDerivAt.unique (hv hxu) (HasDerivAt.of_not_mem-tsupport hxv))
+                      (image-eq-zero_of_not_mem-tsupport hxv)
+                    ∙ ap₂ ◌+◌ (map-zero (⟦ B ⟧ (u x))) (map-zero (⟦ B ⟧ u'))
+                    ∙ add-zero 𝟘)
+                  (sv hxv))
+          λ hxu.
+            by_em (x ∈ tsupport v)
+              (λ hxv.
+                fin
+                  (ap₂ (λ (p : E) (q : E). ⟦ ⟦ B ⟧ p ⟧ v' + ⟦ ⟦ B ⟧ q ⟧ (v x))
+                      (image-eq-zero_of_not_mem-tsupport hxu)
+                      (HasDerivAt.unique (hu hxv) (HasDerivAt.of_not_mem-tsupport hxu))
+                    ∙ ap₂ ◌+◌ (ap (λ (L : F →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ v') (map-zero B) ∙ zero_apply v')
+                        (ap (λ (L : F →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ (v x)) (map-zero B) ∙ zero_apply (v x))
+                    ∙ add-zero 𝟘)
+                  (su hxu))
+              λ hxv.
+                fin
+                  (ap₂ (λ (p : E) (q : F). ⟦ ⟦ B ⟧ p ⟧ v' + ⟦ ⟦ B ⟧ u' ⟧ q)
+                      (image-eq-zero_of_not_mem-tsupport hxu)
+                      (image-eq-zero_of_not_mem-tsupport hxv)
+                    ∙ ap₂ ◌+◌ (ap (λ (L : F →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ v') (map-zero B) ∙ zero_apply v')
+                        (map-zero (⟦ B ⟧ u'))
+                    ∙ add-zero 𝟘)
+                  (su hxu)
+      where
+        fin :
+            ⟦ ⟦ B ⟧ (u x) ⟧ v' + ⟦ ⟦ B ⟧ u' ⟧ (v x) ≡ 𝟘
+            → x ∉ tsupport (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y))
+            → HasDerivAt (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) (⟦ ⟦ B ⟧ (u x) ⟧ v' + ⟦ ⟦ B ⟧ u' ⟧ (v x)) x
+        fin e h =
+            subst (λ z. HasDerivAt (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) z x) (sym e)
+              (HasDerivAt.of_not_mem-tsupport h)
 
-mod _ (f f' : ℝ → ℝ) {a b : ℝ} (hab : a < b) where
-  -- ### Functions [a, b] → ℝ.
+        nv : (y : 𝕜) → y ∈ Function.support (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) → y ∈ Function.support v
+        nv y hy =
+            unfold Function.support Set ◌∈ᵖ◌ in
+            let m : ⟦ ⟦ B ⟧ (u y) ⟧ (v y) ≢ 𝟘 = dec hy in
+            let n : v y ≢ 𝟘 =
+              λ e. m (ap (λ (w : F). ⟦ ⟦ B ⟧ (u y) ⟧ w) e ∙ map-zero (⟦ B ⟧ (u y))) in
+            enc n
 
-  -- Cauchy's **Mean Value Theorem**, `HasDerivAt` version.
-  pub exists_ratio_HasDerivAt-eq_ratio_slope :
-      (hfc : ContinuousOn f (Set.Icc a b))
-      (hff' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt f (f' x) x) (g g' : ℝ → ℝ)
-      (hgc : ContinuousOn g (Set.Icc a b))
-      (hgg' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt g (g' x) x)
-      → ∃ λ (c : ℝ). c ∈ Set.Ioo a b × (g b - g a) * f' c ≡ (f b - f a) * g' c
-  exists_ratio_HasDerivAt-eq_ratio_slope hfc hff' g g' hgc hgg' =
-      let hI : (g b - g a) * f a - (f b - f a) * g a ≡ (g b - g a) * f b - (f b - f a) * g b =
-        by_ring (reify terms) tt in
-      let hhh' : (x : ℝ)
-          → x ∈ Set.Ioo a b
-          → HasDerivAt (λ x. (g b - g a) * f x - (f b - f a) * g x)
-              ((g b - g a) * f' x - (f b - f a) * g' x) x =
-        λ x hx.
-          HasDerivAt.sub (HasDerivAt.const-mul (g b - g a) (hff' x hx))
-            (HasDerivAt.const-mul (f b - f a) (hgg' x hx)) in
-      let hhc =
-        ContinuousOn.sub (ContinuousOn.mul ContinuousOn.const hfc)
-          (ContinuousOn.mul ContinuousOn.const hgc) in
-      obtain (exists_HasDerivAt-eq-zero hab hhc hI hhh')
-        λ c (cmem, hc). ∣ (c, (cmem, sub-eq-zero.0 hc)) ∣₁
+        nu : (y : 𝕜) → y ∈ Function.support (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) → y ∈ Function.support u
+        nu y hy =
+            unfold Function.support Set ◌∈ᵖ◌ in
+            let m : ⟦ ⟦ B ⟧ (u y) ⟧ (v y) ≢ 𝟘 = dec hy in
+            let n : u y ≢ 𝟘 = λ e. m (
+              ap (λ (w : E). ⟦ ⟦ B ⟧ w ⟧ (v y)) e
+              ∙ ap (λ (L : F →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ (v y)) (map-zero B)
+              ∙ zero_apply (v y)) in
+            enc n
 
-  -- Cauchy's **Mean Value Theorem**, extended `HasDerivAt` version.
-  pub exists_ratio_HasDerivAt-eq_ratio_slope' :
-      (g g' : ℝ → ℝ) {lfa lga lfb lgb : ℝ}
-      (hff' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt f (f' x) x)
-      (hgg' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt g (g' x) x) (hfa : Tendsto f (𝓝> a) (𝓝 lfa))
-      (hga : Tendsto g (𝓝> a) (𝓝 lga)) (hfb : Tendsto f (𝓝< b) (𝓝 lfb))
-      (hgb : Tendsto g (𝓝< b) (𝓝 lgb))
-      → ∃ λ (c : ℝ). c ∈ Set.Ioo a b × (lgb - lga) * f' c ≡ (lfb - lfa) * g' c
-  exists_ratio_HasDerivAt-eq_ratio_slope' g g' {lfa} {lga} {lfb} {lgb} hff' hgg' hfa hga hfb hgb =
-      obtain
-        (exists_HasDerivAt-eq-zero' hab hha hhb' λ x hx.
-          HasDerivAt.sub (HasDerivAt.const-mul (lgb - lga) (hff' x hx))
-            (HasDerivAt.const-mul (lfb - lfa) (hgg' x hx)))
-        λ c p. ∣ (c, (p.0, sub-eq-zero.0 p.1)) ∣₁
-    where
-      e : (lgb - lga) * lfa - (lfb - lfa) * lga ≡ (lgb - lga) * lfb - (lfb - lfa) * lgb
-      e = by_ring (reify terms) tt
+        sv : x ∉ tsupport v → x ∉ tsupport λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)
+        sv n m =
+            unfold tsupport ◌≤ᵖ◌ in
+            n (Set.Subset.unfold (closure_mono (dec (Set.Subset.fold nv))) x m)
 
-      hha :
-          Tendsto
-            (λ x. (lgb - lga) * f x - (lfb - lfa) * g x)
-            (𝓝> a)
-            (𝓝 ((lgb - lga) * lfa - (lfb - lfa) * lga))
-      hha = Tendsto.sub (Tendsto.mul Tendsto.const-nhds hfa) (Tendsto.mul Tendsto.const-nhds hga)
+        su : x ∉ tsupport u → x ∉ tsupport λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)
+        su n m =
+            unfold tsupport ◌≤ᵖ◌ in
+            n (Set.Subset.unfold (closure_mono (dec (Set.Subset.fold nu))) x m)
 
-      hhb' :
-          Tendsto
-            (λ x. (lgb - lga) * f x - (lfb - lfa) * g x)
-            (𝓝< b)
-            (𝓝 ((lgb - lga) * lfa - (lfb - lfa) * lga))
-      hhb' =
-          rw e
-            (Tendsto.sub (Tendsto.mul Tendsto.const-nhds hfb) (Tendsto.mul Tendsto.const-nhds hgb))
+    pub HasStrictDerivAt-of_bilinear :
+        {B : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → E} {v : 𝕜 → F} {u' : E} {v' : F}
+        (hu : HasStrictDerivAt u u' x) (hv : HasStrictDerivAt v v' x)
+        → HasStrictDerivAt (λ x. ⟦ ⟦ B ⟧ (u x) ⟧ (v x)) (⟦ ⟦ B ⟧ (u x) ⟧ v' + ⟦ ⟦ B ⟧ u' ⟧ (v x)) x
+    unfolding coe_lmₛₗ comp comp_l comp_sl comp_slₗ flip precomp_l precomp_r to_linear_map₁₂
+        to_span_singleton DFunLike.coe LinearMap.flip LinearMap.mk_continuous₂_of_exists
+        LinearMap.mk₂'ₛₗ LinearMap.smul_right LinearMap.to_span_singleton
+    HasStrictDerivAt-of_bilinear {B} {u'} {v'} hu hv =
+        rw (← one-smul 𝕜 v', ← one-smul 𝕜 u', ← to_span_singleton_apply 𝕜 v',
+            ← to_span_singleton_apply 𝕜 u')
+          (HasStrictFDerivAt.has_strict_deriv_at (
+            HasStrictFDerivAt-of_bilinear B (HasStrictDerivAt.has_strict_fderiv_at hu)
+              (HasStrictDerivAt.has_strict_fderiv_at hv)))
 
-  -- Lagrange's Mean Value Theorem, `HasDerivAt` version
-  pub exists_HasDerivAt-eq-slope :
-      (hfc : ContinuousOn f (Set.Icc a b))
-      (hff' : (x : ℝ) → x ∈ Set.Ioo a b → HasDerivAt f (f' x) x)
-      → ∃ λ (c : ℝ). c ∈ Set.Ioo a b × f' c ≡ (f b - f a) / (b - a)
-  exists_HasDerivAt-eq-slope hfc hff' =
-      obtain
-        (exists_ratio_HasDerivAt-eq_ratio_slope hfc hff' id (λ _. 𝟙) ContinuousOn.id
-          λ x _. HasDerivAt.id x)
-        λ c p. ∣ (c, (p.0,
-          (eq-div_iff (sub-ne-zero.1 (ne_of_gt hab))).1
-            (mul_comm (f' c) (b - a) ∙ p.1 ∙ mul-one (f b - f a)))) ∣₁
+    pub deriv_within_of_bilinear :
+        {s : Set 𝕜} {B : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → E} {v : 𝕜 → F}
+        (hu : DifferentiableWithinAt 𝕜 u s x) (hv : DifferentiableWithinAt 𝕜 v s x)
+        → deriv_within (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) s x
+          ≡ ⟦ ⟦ B ⟧ (u x) ⟧ (deriv_within v s x) + ⟦ ⟦ B ⟧ (deriv_within u s x) ⟧ (v x)
+    deriv_within_of_bilinear {s} {B} {u} {v} hu hv =
+        by_em (UniqueDiffWithinAt 𝕜 s x)
+          (HasDerivWithinAt.deriv_within (
+            HasDerivWithinAt-of_bilinear (DifferentiableWithinAt.has_deriv_within_at hu)
+              (DifferentiableWithinAt.has_deriv_within_at hv)))
+          λ n. rw (deriv_within-zero_of_not-UniqueDiffWithinAt n,
+            deriv_within-zero_of_not-UniqueDiffWithinAt n,
+            deriv_within-zero_of_not-UniqueDiffWithinAt n, map-zero (⟦ B ⟧ (u x)), map-zero B,
+            zero_apply (v x), add-zero 𝟘)
 
-mod _ (f : ℝ → ℝ) {a b : ℝ} (hab : a < b) where
-  -- Cauchy's Mean Value Theorem, `deriv` version.
-  pub exists_ratio_deriv-eq_ratio_slope :
-      (hfc : ContinuousOn f (Set.Icc a b)) (hfd : DifferentiableOn ℝ f (Set.Ioo a b)) (g : ℝ → ℝ)
-      (hgc : ContinuousOn g (Set.Icc a b)) (hgd : DifferentiableOn ℝ g (Set.Ioo a b))
-      → ∃ λ (c : ℝ). c ∈ Set.Ioo a b × (g b - g a) * deriv f c ≡ (f b - f a) * deriv g c
-  exists_ratio_deriv-eq_ratio_slope hfc hfd g hgc hgd =
-      exists_ratio_HasDerivAt-eq_ratio_slope f (deriv f) hab hfc
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hfd x hx)
-            (IsOpen.mem-nhds IsOpen.ioo hx)))
-        g (deriv g) hgc
-        λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hgd x hx)
-            (IsOpen.mem-nhds IsOpen.ioo hx))
+    pub deriv_of_bilinear :
+        {B : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → E} {v : 𝕜 → F}
+        (hu : x ∈ tsupport v → DifferentiableAt 𝕜 u x)
+        (hv : x ∈ tsupport u → DifferentiableAt 𝕜 v x)
+        → deriv (λ y. ⟦ ⟦ B ⟧ (u y) ⟧ (v y)) x
+          ≡ ⟦ ⟦ B ⟧ (u x) ⟧ (deriv v x) + ⟦ ⟦ B ⟧ (deriv u x) ⟧ (v x)
+    deriv_of_bilinear hu hv = HasDerivAt.deriv (
+        HasDerivAt-of_bilinear (λ hx. DifferentiableAt.has_deriv_at (hu hx))
+          λ hx. DifferentiableAt.has_deriv_at (hv hx))
 
-  -- Cauchy's Mean Value Theorem, extended `deriv` version.
-  pub exists_ratio_deriv-eq_ratio_slope' :
-      (g : ℝ → ℝ) {lfa lga lfb lgb : ℝ} (hdf : DifferentiableOn ℝ f (Set.Ioo a b))
-      (hdg : DifferentiableOn ℝ g (Set.Ioo a b)) (hfa : Tendsto f (𝓝> a) (𝓝 lfa))
-      (hga : Tendsto g (𝓝> a) (𝓝 lga)) (hfb : Tendsto f (𝓝< b) (𝓝 lfb))
-      (hgb : Tendsto g (𝓝< b) (𝓝 lgb))
-      → ∃ λ (c : ℝ). c ∈ Set.Ioo a b × (lgb - lga) * deriv f c ≡ (lfb - lfa) * deriv g c
-  exists_ratio_deriv-eq_ratio_slope' g hdf hdg hfa hga hfb hgb =
-      exists_ratio_HasDerivAt-eq_ratio_slope' f (deriv f) hab g (deriv g)
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hdf x hx)
-            (Ioo-mem-nhds (Set.mem-Ioo.0 hx).0 (Set.mem-Ioo.0 hx).1)))
-        (λ x hx. DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hdg x hx)
-            (Ioo-mem-nhds (Set.mem-Ioo.0 hx).0 (Set.mem-Ioo.0 hx).1)))
-        hfa hga hfb hgb
+pub mod HasDerivWithinAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+      ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {f : 𝕜 → F} {f' : F} {x : 𝕜}
+      {s : Set 𝕜} {c : 𝕜 → 𝕜'} {c' : 𝕜'} (hc : HasDerivWithinAt c c' s x)
+      (hf : HasDerivWithinAt f f' s x) where
+    -- ### Derivative of the multiplication of a scalar function and a vector function
 
-  mod _ (hfc : ContinuousOn f (Set.Icc a b)) (hfd : DifferentiableOn ℝ f (Set.Ioo a b)) where
-    -- Lagrange's **Mean Value Theorem**, `deriv` version.
-    pub exists_deriv-eq-slope : ∃ λ (c : ℝ). c ∈ Set.Ioo a b × deriv f c ≡ (f b - f a) / (b - a)
-    exists_deriv-eq-slope = exists_HasDerivAt-eq-slope f (deriv f) hab hfc λ x hx.
-        DifferentiableAt.has_deriv_at (
-          DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold hfd x hx)
-            (IsOpen.mem-nhds IsOpen.ioo hx))
+    pub smul : HasDerivWithinAt (c • f) (c x • f' + c' • f x) s x
+    unfolding ContinuousLinearMap.smul_right ContinuousLinearMap.to_span_singleton DFunLike.coe
+        LinearMap.smul_right LinearMap.to_span_singleton
+    smul =
+        let h =
+          HasFDerivWithinAt.has_deriv_within_at
+            (HasFDerivWithinAt.smul (has_fderiv_within_at hc) (has_fderiv_within_at hf)) in
+        subst (λ z. HasDerivWithinAt (c • f) z s x)
+          (add_apply {α = 𝕜} (c x • ContinuousLinearMap.to_span_singleton 𝕜 f')
+              (ContinuousLinearMap.smul_right (ContinuousLinearMap.to_span_singleton 𝕜 c') (f x))
+              (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄)
+            ∙ ap₂ ◌+◌
+                (smul_apply {α = 𝕜} (ContinuousLinearMap.to_span_singleton 𝕜 f') (c x)
+                    (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄)
+                  ∙ ap (λ (w : F). c x • w) (one-smul 𝕜 f'))
+                (ap (λ (w : 𝕜'). w • f x) (one-smul 𝕜 c')))
+          h
 
-    -- Lagrange's **Mean Value Theorem**, `deriv` version.
-    pub exists_deriv-eq-slope' : ∃ λ (c : ℝ). c ∈ Set.Ioo a b × deriv f c ≡ slope f a b
-    exists_deriv-eq-slope' = rw slope_def_Field exists_deriv-eq-slope
+    pub fun-smul : HasDerivWithinAt (λ i. c i • f i) (c x • f' + c' • f x) s x
+    fun-smul = smul
 
--- A real function whose derivative tends to infinity from the right at a point is not
--- differentiable on the right at that point.
-pub not-DifferentiableWithinAt_of_deriv-Tendsto-at_top-Ioi :
-    (f : ℝ → ℝ) {a : ℝ} (hf : Tendsto (deriv f) (𝓝> a) at_top)
-    → ¬ DifferentiableWithinAt ℝ f (Set.Ioi a) a
-unfolding EventuallyEqᵖ Eventuallyᵖ
-not-DifferentiableWithinAt_of_deriv-Tendsto-at_top-Ioi f {a} hf hdiff =
-    let D = deriv_within f (Set.Ioi a) in
-    obtain (exists_gt (D a)) λ u hu. obtain (exists_lt (D a)) λ l hl.
-      obtain
-        ((Filter.HasBasis.Tendsto-left_iff (nhds_gt-basis a)).0 hf' (Set.Ioi (max u 𝟘))
-          (Filter.Ioi-mem-at_top _))
-        λ b₀ p₀.
-          obtain
-            ((Filter.HasBasis.Eventually-iff (nhds_gt-basis a)).0 (
-              (Filter.HasBasis.Tendsto-right_iff (nhds-basis-Ioo _)).0
-                (subst (λ s. Tendsto (slope f a) (𝓝⟨ s ⟩ a) (𝓝 (D a)))
-                  (Set.sdiff-singleton-eq_self Set.self_not_mem-Ioi)
-                  (HasDerivWithinAt.iff_Tendsto-slope.0
-                    (DifferentiableWithinAt.has_deriv_within_at hdiff)))
-                (l, u) (in_and hl hu)))
-            λ b₁ p₁. obtain (exists_between (lt-min p₀.0 p₁.0)) λ b hb.
-              let g : (z : ℝ) → z ∈ Set.Ioc a b → u < D z × 𝟘 < D z = λ z hz. max-lt_iff.0 (
-                Set.mem-Ioi.0 (
-                  MapsTo.unfold p₀.1 z (
-                    Set.mem-Ioo.1 ((Set.mem-Ioc.0 hz).0,
-                      lt_of_le_of_lt (Set.mem-Ioc.0 hz).1
-                        (lt_of_lt_of_le hb.1 (min-le_left b₀ b₁)))))) in
-              let d : DifferentiableOn ℝ f (Set.Ioc a b) = DifferentiableOn.fold λ z hz.
-                DifferentiableWithinAt.mono
-                  (DifferentiableWithinAt.of_deriv_within-ne-zero (ne_of_gt (g z hz).1))
-                  Set.Ioc.subset-Ioi_self in
-              obtain
-                (exists_deriv-eq-slope' f hb.0 (hcont b d)
-                  (DifferentiableOn.mono d Set.Ioo.subset-Ioc_self))
-                λ x hx.
-                  let m = Set.mem-Ioo.0 hx.0 in
-                  Linarith.lt_irrefl (
-                    lt_of_le_of_lt
-                      (le_of_lt (
-                        subst (λ t. u < t)
-                          (deriv_within_of_mem-nhds {f = f} (Ioi-mem-nhds m.0) ∙ hx.1)
-                          (g x (Set.mem-Ioc.1 (m.0, le_of_lt m.1))).0))
-                      (Set.mem-Ioo.0 (
-                        p₁.1 b (Set.mem-Ioo.1 (hb.0, lt_of_lt_of_le hb.1 (min-le_right b₀ b₁))))).1)
-  where
-    hf' : Tendsto (deriv_within f (Set.Ioi a)) (𝓝> a) at_top
-    hf' = obtain (exists_gt a) λ c ha1.
-        Tendsto.congr'
-          ((Filter.HasBasis.Eventually-iff (nhds_gt-basis a)).1 (
-            ∣ (c, (ha1,
-              λ x hx. in_eq (sym
-                  (deriv_within_of_mem-nhds {f = f} (Ioi-mem-nhds (Set.mem-Ioo.0 hx).0))))) ∣₁))
-          hf
+pub mod HasDerivAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+      ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {f : 𝕜 → F} {f' : F} {x : 𝕜}
+      {c : 𝕜 → 𝕜'} {c' : 𝕜'} (hc : HasDerivAt c c' x) (hf : HasDerivAt f f' x) where
+    pub smul : HasDerivAt (c • f) (c x • f' + c' • f x) x
+    smul =
+        HasDerivWithinAt.univ.0
+          (HasDerivWithinAt.smul (HasDerivWithinAt.univ.1 hc) (HasDerivWithinAt.univ.1 hf))
 
-    hfin : (b z : ℝ) → z ∈ Set.Ioc a b → 𝓝⟨ Set.Ioc a b ⟩ z ≡ 𝓝⟨ Set.Icc a b ⟩ z
-    hfin b z hz = nhds_within-eq-nhds_within' (Ioi-mem-nhds (Set.mem-Ioc.0 hz).0) (
-        rw (Set.Ioc.inter-Ioi, sup_of_le_left (le_refl a))
-          (Set.ext λ y.
-            let i = Set.mem-inter_iff y (Set.Icc a b) (Set.Ioi a) in
-            (λ h. i.1 (Set.mem-Icc_of_Ioc h, Set.mem-Ioi.1 (Set.mem-Ioc.0 h).0),
-              λ h. Set.mem-Ioc.1 (Set.mem-Ioi.0 (i.0 h).1, (Set.mem-Icc.0 (i.0 h).0).1))))
+    pub fun-smul : HasDerivAt (λ i. c i • f i) (c x • f' + c' • f x) x
+    fun-smul = smul
 
-    hcont : (b : ℝ) → DifferentiableOn ℝ f (Set.Ioc a b) → ContinuousOn f (Set.Icc a b)
-    hcont b hd = ContinuousOn.fold λ z hz.
-        by_em (z ≡ a)
-          (λ e. rw e (
-            ContinuousWithinAt.mono
-              ((ContinuousWithinAt.sdiff_iff (DifferentiableWithinAt.continuous_within_at hdiff)).0
-                (rw Set.Ici.sdiff-Ioi_same ContinuousWithinAt.singleton))
-              Set.Icc.subset-Ici_self))
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+      ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {f : 𝕜 → F} {f' : F} {x : 𝕜}
+      {c : 𝕜 → 𝕜'} {c' : 𝕜'} (hc : HasStrictDerivAt c c' x) (hf : HasStrictDerivAt f f' x) where
+    pub smul : HasStrictDerivAt (c • f) (c x • f' + c' • f x) x
+    unfolding ContinuousLinearMap.smul_right ContinuousLinearMap.to_span_singleton DFunLike.coe
+        LinearMap.smul_right LinearMap.to_span_singleton
+    smul =
+        let h =
+          HasStrictFDerivAt.has_strict_deriv_at
+            (HasStrictFDerivAt.smul (has_strict_fderiv_at hc) (has_strict_fderiv_at hf)) in
+        subst (λ z. HasStrictDerivAt (c • f) z x)
+          (add_apply {α = 𝕜} (c x • ContinuousLinearMap.to_span_singleton 𝕜 f')
+              (ContinuousLinearMap.smul_right (ContinuousLinearMap.to_span_singleton 𝕜 c') (f x))
+              (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄)
+            ∙ ap₂ ◌+◌
+                (smul_apply {α = 𝕜} (ContinuousLinearMap.to_span_singleton 𝕜 f') (c x)
+                    (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄)
+                  ∙ ap (λ (w : F). c x • w) (one-smul 𝕜 f'))
+                (ap (λ (w : 𝕜'). w • f x) (one-smul 𝕜 c')))
+          h
+
+    pub fun-smul : HasStrictDerivAt (λ i. c i • f i) (c x • f' + c' • f x) x
+    fun-smul = smul
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+    ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ}
+    ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+    ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {f : 𝕜 → F} {x : 𝕜} where
+  pub deriv_within-fun-smul :
+      {s : Set 𝕜} {c : 𝕜 → 𝕜'} (hc : DifferentiableWithinAt 𝕜 c s x)
+      (hf : DifferentiableWithinAt 𝕜 f s x)
+      → deriv_within (λ y. c y • f y) s x ≡ c x • deriv_within f s x + deriv_within c s x • f x
+  deriv_within-fun-smul {s} hc hf =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within (
+          HasDerivWithinAt.smul (DifferentiableWithinAt.has_deriv_within_at hc)
+            (DifferentiableWithinAt.has_deriv_within_at hf)))
+        λ n.
+          simp (deriv_within-zero_of_not-UniqueDiffWithinAt n, smul-zero {A = F} _)
+            (rw (zero-smul 𝕜' (f x), add-zero {M = F} 𝟘))
+
+  pub deriv_within-smul :
+      {s : Set 𝕜} {c : 𝕜 → 𝕜'} (hc : DifferentiableWithinAt 𝕜 c s x)
+      (hf : DifferentiableWithinAt 𝕜 f s x)
+      → deriv_within (c • f) s x ≡ c x • deriv_within f s x + deriv_within c s x • f x
+  deriv_within-smul hc hf = deriv_within-fun-smul hc hf
+
+  pub deriv-fun-smul : {c : 𝕜 → 𝕜'} (hc : DifferentiableAt 𝕜 c x) (hf : DifferentiableAt 𝕜 f x)
+      → deriv (λ y. c y • f y) x ≡ c x • deriv f x + deriv c x • f x
+  deriv-fun-smul hc hf =
+      HasDerivAt.deriv
+        (HasDerivAt.fun-smul (DifferentiableAt.has_deriv_at hc) (DifferentiableAt.has_deriv_at hf))
+
+  pub deriv-smul : {c : 𝕜 → 𝕜'} (hc : DifferentiableAt 𝕜 c x) (hf : DifferentiableAt 𝕜 f x)
+      → deriv (c • f) x ≡ c x • deriv f x + deriv c x • f x
+  deriv-smul hc hf =
+      HasDerivAt.deriv
+        (HasDerivAt.smul (DifferentiableAt.has_deriv_at hc) (DifferentiableAt.has_deriv_at hf))
+
+pub mod HasStrictDerivAt where
+  pub smul-const {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+      ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {x : 𝕜} {c : 𝕜 → 𝕜'} {c' : 𝕜'}
+      (hc : HasStrictDerivAt c c' x) (f : F)
+      → HasStrictDerivAt (λ y. c y • f) (c' • f) x
+  smul-const {F} {𝕜'} {x} hc f =
+      rw (smul-zero {M = 𝕜'} {A = F}, zero-add {M = F}) at (smul hc (const x f))
+
+pub mod HasDerivWithinAt where
+  pub smul-const {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+      ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {x : 𝕜} {s : Set 𝕜} {c : 𝕜 → 𝕜'}
+      {c' : 𝕜'} (hc : HasDerivWithinAt c c' s x) (f : F)
+      → HasDerivWithinAt (λ y. c y • f) (c' • f) s x
+  smul-const {F} {𝕜'} {x} {s} {c} {c'} hc f =
+      let h = smul hc (const x s f) in rw (smul-zero {M = 𝕜'} {A = F} (c x), zero-add (c' • f)) at h
+
+pub mod HasDerivAt where
+  pub smul-const {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+      ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {x : 𝕜} {c : 𝕜 → 𝕜'} {c' : 𝕜'}
+      (hc : HasDerivAt c c' x) (f : F)
+      → HasDerivAt (λ y. c y • f) (c' • f) x
+  smul-const hc f =
+      HasDerivWithinAt.univ.0 (HasDerivWithinAt.smul-const (HasDerivWithinAt.univ.1 hc) f)
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+    ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {𝕜' : Type μ}
+    ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ ⦃mod𝕜'F : Module 𝕜' F⦄
+    ⦃bsm𝕜'F : IsBoundedSMul 𝕜' F⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' F⦄ {x : 𝕜} where
+  pub deriv_within-smul-const :
+      {s : Set 𝕜} {c : 𝕜 → 𝕜'} (hc : DifferentiableWithinAt 𝕜 c s x) (f : F)
+      → deriv_within (λ y. c y • f) s x ≡ deriv_within c s x • f
+  deriv_within-smul-const {s} hc f =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within
+          (HasDerivWithinAt.smul-const (DifferentiableWithinAt.has_deriv_within_at hc) f))
+        λ hsx.
+          rw (deriv_within-zero_of_not-UniqueDiffWithinAt hsx,
+              deriv_within-zero_of_not-UniqueDiffWithinAt hsx)
+            (sym (zero-smul 𝕜' f))
+
+  pub deriv-smul-const :
+      {c : 𝕜 → 𝕜'} (hc : DifferentiableAt 𝕜 c x) (f : F) → deriv (λ y. c y • f) x ≡ deriv c x • f
+  deriv-smul-const hc f =
+      HasDerivAt.deriv (HasDerivAt.smul-const (DifferentiableAt.has_deriv_at hc) f)
+
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃mR : Monoid R⦄ ⦃actRF : DistribMulAction R F⦄ ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄
+      ⦃ccsmRF : ContinuousConstSMul R F⦄ {f : 𝕜 → F} {f' : F} {x : 𝕜} (c : R)
+      (hf : HasStrictDerivAt f f' x) where
+    pub const-smul : HasStrictDerivAt (c • f) (c • f') x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ HasStrictDerivAtᵖ
+        HasStrictFDerivAtᵖ LinearMap.smul_right LinearMap.to_span_singleton
+    const-smul =
+        subst (λ z. HasStrictDerivAt (c • f) z x)
+          (smul_apply {α = 𝕜} (ContinuousLinearMap.to_span_singleton 𝕜 f') c (𝟙 ⦃i = _⦄)
+            ∙ ap (λ z. c • z) (one-smul 𝕜 f'))
+          (HasStrictFDerivAt.has_strict_deriv_at (HasStrictFDerivAt.const-smul hf c))
+
+    pub fun-const-smul : HasStrictDerivAt (λ i. c • f i) (c • f') x
+    fun-const-smul = const-smul
+
+pub mod HasDerivAtFilter {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {R : Type μ}
+    ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRF : DistribMulAction R F⦄ ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄
+    ⦃ccsmRF : ContinuousConstSMul R F⦄ {f : 𝕜 → F} {f' : F} {L : Filter (𝕜 × 𝕜)} (c : R)
+    (hf : HasDerivAtFilter f f' L) where
+  pub const-smul : HasDerivAtFilter (c • f) (c • f') L
+  unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ
+      LinearMap.smul_right LinearMap.to_span_singleton
+  const-smul = simp (one-smul _) at (
+      HasFDerivAtFilter.has_deriv_at_filter (
+        HasFDerivAtFilter.const-smul {f = f} {f' = ContinuousLinearMap.to_span_singleton 𝕜 f'}
+          {L = L} (dec hf) c))
+
+  pub fun-const-smul : HasDerivAtFilter (λ i. c • f i) (c • f') L
+  fun-const-smul = const-smul
+
+pub mod HasDerivWithinAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃mR : Monoid R⦄ ⦃actRF : DistribMulAction R F⦄ ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄
+      ⦃ccsmRF : ContinuousConstSMul R F⦄ {f : 𝕜 → F} {f' : F} {x : 𝕜} {s : Set 𝕜} (c : R)
+      (hf : HasDerivWithinAt f f' s x) where
+    pub const-smul : HasDerivWithinAt (c • f) (c • f') s x
+    unfolding HasDerivWithinAtᵖ
+    const-smul = grind HasDerivAtFilter.const-smul
+
+    pub fun-const-smul : HasDerivWithinAt (λ i. c • f i) (c • f') s x
+    fun-const-smul = const-smul
+
+pub mod HasDerivAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃mR : Monoid R⦄ ⦃actRF : DistribMulAction R F⦄ ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄
+      ⦃ccsmRF : ContinuousConstSMul R F⦄ {f : 𝕜 → F} {f' : F} {x : 𝕜} (c : R)
+      (hf : HasDerivAt f f' x) where
+    pub const-smul : HasDerivAt (c • f) (c • f') x
+    unfolding HasDerivAtᵖ nhds
+    const-smul = grind HasDerivAtFilter.const-smul
+
+    pub fun-const-smul : HasDerivAt (λ i. c • f i) (c • f') x
+    fun-const-smul = const-smul
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+  mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRF : DistribMulAction R F⦄
+      ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄ ⦃ccsmRF : ContinuousConstSMul R F⦄ where
+    pub deriv_within-fun-const-smul :
+        {f : 𝕜 → F} {x : 𝕜} {s : Set 𝕜} (c : R) (hf : DifferentiableWithinAt 𝕜 f s x)
+        → deriv_within (λ y. c • f y) s x ≡ c • deriv_within f s x
+    deriv_within-fun-const-smul {x} {s} c hf =
+        by_em (UniqueDiffWithinAt 𝕜 s x)
+          (HasDerivWithinAt.deriv_within
+            (HasDerivWithinAt.const-smul c (DifferentiableWithinAt.has_deriv_within_at hf)))
           λ n.
-            let m : z ∈ Set.Ioc a b =
-              Set.mem-Ioc.1
-                (lt_of_le_of_ne (Set.mem-Icc.0 hz).0 (Ne.symm n), (Set.mem-Icc.0 hz).1) in
-            ContinuousWithinAt.mono_of_mem-nhds_within
-              (ContinuousOn.unfold (DifferentiableOn.continuous_on hd) z m)
-              (rw (← hfin b z m) self_mem-nhds_within)
+            deriv_within-zero_of_not-UniqueDiffWithinAt n
+            ∙ sym (ap (c •◌) (deriv_within-zero_of_not-UniqueDiffWithinAt n) ∙ smul-zero c)
 
--- A real function whose derivative tends to minus infinity from the right at a point is not
--- differentiable on the right at that point
-pub not-DifferentiableWithinAt_of_deriv-Tendsto-at_bot-Ioi :
-    (f : ℝ → ℝ) {a : ℝ} (hf : Tendsto (deriv f) (𝓝> a) at_bot)
-    → ¬ DifferentiableWithinAt ℝ f (Set.Ioi a) a
-not-DifferentiableWithinAt_of_deriv-Tendsto-at_bot-Ioi f hf h =
-    not-DifferentiableWithinAt_of_deriv-Tendsto-at_top-Ioi (- f)
-      (rw deriv-neg' (Tendsto.comp Tendsto.neg-at_bot-at_top hf)) (DifferentiableWithinAt.neg h)
+    pub deriv_within-const-smul :
+        {f : 𝕜 → F} {x : 𝕜} {s : Set 𝕜} (c : R) (hf : DifferentiableWithinAt 𝕜 f s x)
+        → deriv_within (c • f) s x ≡ c • deriv_within f s x
+    deriv_within-const-smul c hf = deriv_within-fun-const-smul c hf
 
--- A real function whose derivative tends to minus infinity from the left at a point is not
--- differentiable on the left at that point
-pub not-DifferentiableWithinAt_of_deriv-Tendsto-at_bot-Iio :
-    (f : ℝ → ℝ) {a : ℝ} (hf : Tendsto (deriv f) (𝓝< a) at_bot)
-    → ¬ DifferentiableWithinAt ℝ f (Set.Iio a) a
-unfolding EventuallyEqᵖ
-not-DifferentiableWithinAt_of_deriv-Tendsto-at_bot-Iio f {a} hf h =
-    not-DifferentiableWithinAt_of_deriv-Tendsto-at_top-Ioi (f ∘ -◌)
-      (Tendsto.congr' (EventuallyEq.symm hd)
-        (Tendsto.comp (Tendsto.comp Tendsto.neg-at_bot-at_top hf) Tendsto.neg-nhds_gt-neg))
-      (DifferentiableWithinAt.comp (- a)
-        (subst (DifferentiableWithinAt ℝ f (Set.Iio a)) (sym (neg-neg a)) h)
-        (DifferentiableWithinAt.fun-neg DifferentiableWithinAt.id)
-        (MapsTo.fold λ x hx. Set.mem-Iio.1 (nl a x (Set.mem-Ioi.0 hx))))
-  where
-    nn : (x y : ℝ) → x < y → - y < - x
-    nn x y k = neg-lt-neg k
+  mod _ {μ} {𝕝 : Type μ} ⦃c𝕝 : Coded 𝕝⦄ ⦃s𝕝 : DivisionSemiring 𝕝⦄ ⦃mod𝕝F : Module 𝕝 F⦄
+      ⦃sc𝕜 : SMulCommClass 𝕜 𝕝 F⦄ ⦃ccsm𝕝F : ContinuousConstSMul 𝕝 F⦄ where
+    -- A variant of `deriv_within-fun-const-smul` without differentiability assumption when the
+    -- scalar multiplication is by division ring elements.
+    pub deriv_within-fun-const-smul-field : {x : 𝕜} {s : Set 𝕜} (c : 𝕝) (f : 𝕜 → F)
+        → deriv_within (λ y. c • f y) s x ≡ c • deriv_within f s x
+    unfolding deriv_within
+    deriv_within-fun-const-smul-field {x} {s} c f =
+        by_em (UniqueDiffWithinAt 𝕜 s x)
+          (λ hsx.
+            let e : fderiv_within 𝕜 (λ y. c • f y) s x ≡ c • fderiv_within 𝕜 f s x =
+              fderiv_within-const-smul-field c hsx in
+            ap (λ L. ⟦ L ⟧ (𝟙 ⦃i = f𝕜.to_one⦄)) e
+            ∙ smul_apply _ c (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄))
+          λ n.
+            deriv_within-zero_of_not-UniqueDiffWithinAt n
+            ∙ sym (ap (λ z. c • z) (deriv_within-zero_of_not-UniqueDiffWithinAt n) ∙ smul-zero c)
 
-    nl : (x y : ℝ) → - x < y → - y < x
-    nl x y k = subst (λ z. - y < z) (neg-neg x) (nn (- x) y k)
+    -- A variant of `deriv_within-const-smul` without differentiability assumption when the scalar
+    -- multiplication is by division ring elements.
+    pub deriv_within-const-smul-field :
+        {x : 𝕜} {s : Set 𝕜} (c : 𝕝) (f : 𝕜 → F) → deriv_within (c • f) s x ≡ c • deriv_within f s x
+    deriv_within-const-smul-field c f = simp deriv_within-fun-const-smul-field
 
-    nr : (x y : ℝ) → x < - y → y < - x
-    nr x y k = subst (λ z. z < - x) (neg-neg y) (nn x (- y) k)
+  mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃actRF : DistribMulAction R F⦄
+      ⦃sc𝕜 : SMulCommClass 𝕜 R F⦄ ⦃ccsmRF : ContinuousConstSMul R F⦄ {f : 𝕜 → F} {x : 𝕜} (c : R)
+      (hf : DifferentiableAt 𝕜 f x) where
+    pub deriv-fun-const-smul : deriv (λ y. c • f y) x ≡ c • deriv f x
+    deriv-fun-const-smul =
+        HasDerivAt.deriv (HasDerivAt.const-smul c (DifferentiableAt.has_deriv_at hf))
 
-    e : (b : ℝ)
-        → ((y : ℝ) → y ∈ Set.Ioo b a → El (deriv f y ∈ᵖ Set.Iic {α = ℝ} (- 𝟙)))
-        → (x : ℝ) → - a < x × x < - b
-        → deriv (f ∘ -◌) x ≡ - deriv f (- x)
-    e b h2 x hx =
-        deriv-comp x
-          (DifferentiableAt.of_deriv-ne-zero (ne_of_lt (
-              lt_of_le_of_lt (Set.mem-Iic.0 (h2 (- x) (Set.mem-Ioo.1 (nr x b hx.1, nl a x hx.0))))
-                (neg-neg_of_pos Linarith.zero-lt-one))))
-          (DifferentiableAt.fun-neg DifferentiableAt.id)
-        ∙ ap (deriv f (- x) *◌) (deriv_neg'' x)
-        ∙ mul-neg (deriv f (- x)) 𝟙
-        ∙ ap -◌ (mul-one (deriv f (- x)))
+    pub deriv-const-smul : deriv (c • f) x ≡ c • deriv f x
+    deriv-const-smul = HasDerivAt.deriv (HasDerivAt.const-smul c (DifferentiableAt.has_deriv_at hf))
 
-    hd : deriv (f ∘ -◌) =ᶠ⟨ 𝓝> (- a) ⟩ λ x. - deriv f (- x)
-    hd = (Filter.HasBasis.Eventually-iff (nhds_gt-basis (- a))).1 (
-        obtain
-          ((Filter.HasBasis.Eventually-iff (nhds_lt-basis a)).0
-            ((Filter.HasBasis.Tendsto-right_iff Filter.at_bot-basis).0 hf (- 𝟙) in_true))
-          λ b hb. ∣ (- b, (nn b a hb.0, λ x hx. in_eq (e b hb.1 x (Set.mem-Ioo.0 hx)))) ∣₁)
+  mod _ {μ} {𝕝 : Type μ} ⦃c𝕝 : Coded 𝕝⦄ ⦃s𝕝 : DivisionSemiring 𝕝⦄ ⦃mod𝕝F : Module 𝕝 F⦄
+      ⦃sc𝕜 : SMulCommClass 𝕜 𝕝 F⦄ ⦃ccsm𝕝F : ContinuousConstSMul 𝕝 F⦄ {x : 𝕜} (c : 𝕝)
+      (f : 𝕜 → F) where
+    -- A variant of `deriv-fun-const-smul` without differentiability assumption when the scalar
+    -- multiplication is by division ring elements.
+    pub deriv-fun-const-smul-field : deriv (λ y. c • f y) x ≡ c • deriv f x
+    deriv-fun-const-smul-field =
+        rw (← deriv_within-univ, ← deriv_within-univ) (deriv_within-fun-const-smul-field c f)
 
--- A real function whose derivative tends to infinity from the left at a point is not
--- differentiable on the left at that point
-pub not-DifferentiableWithinAt_of_deriv-Tendsto-at_top-Iio :
-    (f : ℝ → ℝ) {a : ℝ} (hf : Tendsto (deriv f) (𝓝< a) at_top)
-    → ¬ DifferentiableWithinAt ℝ f (Set.Iio a) a
-not-DifferentiableWithinAt_of_deriv-Tendsto-at_top-Iio f hf h =
-    not-DifferentiableWithinAt_of_deriv-Tendsto-at_bot-Iio (- f)
-      (rw deriv-neg' (Tendsto.comp Tendsto.neg-at_top-at_bot hf)) (DifferentiableWithinAt.neg h)
+    -- A variant of `deriv-const-smul` without differentiability assumption when the scalar
+    -- multiplication is by division ring elements.
+    pub deriv-const-smul-field : deriv (c • f) x ≡ c • deriv f x
+    deriv-const-smul-field =
+        rw (← deriv_within-univ, ← deriv_within-univ) (deriv_within-const-smul-field c f)
 
-pub mod Convex where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D` of the
-  -- real line. If `f` is differentiable on the interior of `D` and `C < f'`, then `f` grows faster
-  -- than `C * x` on `D`, i.e., `C * (y - x) < f y - f x` whenever x, y ∈ D, `x < y`.
-  pub mul-sub-lt-image-sub_of_lt-deriv :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : DifferentiableOn ℝ f (interior D)) {C : ℝ}
-      (hf'_gt : (x : ℝ) → x ∈ interior D → C < deriv f x) (x : ℝ)
-      → x ∈ D
-      → (y : ℝ) → y ∈ D
-      → x < y
-      → C * (y - x) < f y - f x
-  unfolding Set interior ◌∈ᵖ◌ ◌≤ᵖ◌
-  mul-sub-lt-image-sub_of_lt-deriv {D} hD {f} hf hf' hf'_gt x h₁ y h₂ h₃ =
-      let I = OrdConnected.out (ord_connected hD) h₁ h₂ in
-      let O : Set.Ioo x y ⊆ interior D = Set.subset-s_union_of_mem (dec
-          (in_and IsOpen.ioo (le_trans {α = Set ℝ} Set.Ioo.subset-Icc_self I))) in
-      obtain (exists_deriv-eq-slope f h₃ (ContinuousOn.mono hf I) (DifferentiableOn.mono hf' O))
-        λ a (m, e).
-          (lt-div_iff₀ (linarith (over_field ℝ ⨾ h₃) (reify terms) found tt)).0
-            (rw e at (hf'_gt a (Set.Subset.unfold O a m)))
+pub mod HasDerivWithinAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ}
+      ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ where
+    -- ### Derivative of the multiplication of two functions
 
--- Let `f : ℝ → ℝ` be a differentiable function. If `C < f'`, then `f` grows faster than
--- `C * x`, i.e., `C * (y - x) < f y - f x` whenever `x < y`.
-pub mul-sub-lt-image-sub_of_lt-deriv :
-    {f : ℝ → ℝ} (hf : Differentiable ℝ f) {C : ℝ} (hf'_gt : (x : ℝ) → C < deriv f x) {x y : ℝ}
-    (hxy : x < y)
-    → C * (y - x) < f y - f x
-unfolding Set Set.univ ◌∈ᵖ◌
-mul-sub-lt-image-sub_of_lt-deriv hf hf'_gt {x} {y} hxy =
-    Convex.mul-sub-lt-image-sub_of_lt-deriv Convex.univ
-      (Continuous.continuous_on (Differentiable.continuous hf))
-      (Differentiable.differentiable_on hf) (λ z _. hf'_gt z) x in_true y in_true hxy
+    pub mul :
+        {x : 𝕜} {s : Set 𝕜} {c d : 𝕜 → 𝔸} {c' d' : 𝔸} (hc : HasDerivWithinAt c c' s x)
+        (hd : HasDerivWithinAt d d' s x)
+        → HasDerivWithinAt (c * d) (c' * d x + c x * d') s x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ HasDerivWithinAtᵖ
+        HasFDerivWithinAtᵖ LinearMap.smul_right LinearMap.to_span_singleton MulOpposite
+    mul {x} {s} {c} {d} {c'} {d'} hc hd =
+        subst (λ v. HasDerivWithinAt (c * d) v s x)
+          (ap₂ (λ (a : 𝔸) (b : 𝔸). c x * a + b * d x) (one-smul 𝕜 d') (one-smul 𝕜 c')
+            ∙ add_comm (c x * d') (c' * d x))
+          (HasFDerivWithinAt.has_deriv_within_at (HasFDerivWithinAt.mul' hc hd))
 
-pub mod Convex where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D` of the
-  -- real line. If `f` is differentiable on the interior of `D` and `C ≤ f'`, then `f` grows at
-  -- least as fast as `C * x` on `D`, i.e., `C * (y - x) ≤ f y - f x` whenever x, y ∈ D, `x ≤ y`.
-  pub mul-sub-le-image-sub_of_le-deriv :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : DifferentiableOn ℝ f (interior D)) {C : ℝ}
-      (hf'_ge : (x : ℝ) → x ∈ interior D → C ≤ deriv f x) (x : ℝ)
-      → x ∈ D
-      → (y : ℝ) → y ∈ D
-      → x ≤ y
-      → C * (y - x) ≤ f y - f x
-  unfolding Set interior ◌∈ᵖ◌ ◌≤ᵖ◌
-  mul-sub-le-image-sub_of_le-deriv {D} hD {f} hf hf' {C} hf'_ge x h₁ y h₂ h₃ =
-      or_elim (eq-or-lt_of_le h₃)
-        (λ e. rw (e, sub_self y, sub_self (f y), mul-zero C) (le_refl {α = ℝ} 𝟘))
-        λ l.
-          let I = OrdConnected.out (ord_connected hD) h₁ h₂ in
-          let O : Set.Ioo x y ⊆ interior D = Set.subset-s_union_of_mem (dec
-              (in_and IsOpen.ioo (le_trans {α = Set ℝ} Set.Ioo.subset-Icc_self I))) in
-          obtain (exists_deriv-eq-slope f l (ContinuousOn.mono hf I) (DifferentiableOn.mono hf' O))
-            λ a (m, e).
-              (le-div_iff₀ {c = y - x} (linarith (over_field ℝ ⨾ l) (reify terms) found tt)).0
-                (rw e at (hf'_ge a (Set.Subset.unfold O a m)))
+    pub fun-mul :
+        {x : 𝕜} {s : Set 𝕜} {c d : 𝕜 → 𝔸} {c' d' : 𝔸} (hc : HasDerivWithinAt c c' s x)
+        (hd : HasDerivWithinAt d d' s x)
+        → HasDerivWithinAt (λ i. c i * d i) (c' * d x + c x * d') s x
+    fun-mul hc hd = mul hc hd
 
--- Let `f : ℝ → ℝ` be a differentiable function. If `C ≤ f'`, then `f` grows at least as fast
--- as `C * x`, i.e., `C * (y - x) ≤ f y - f x` whenever `x ≤ y`.
-pub mul-sub-le-image-sub_of_le-deriv :
-    {f : ℝ → ℝ} (hf : Differentiable ℝ f) {C : ℝ} (hf'_ge : (x : ℝ) → C ≤ deriv f x) {x y : ℝ}
-    (hxy : x ≤ y)
-    → C * (y - x) ≤ f y - f x
-unfolding Set Set.univ ◌∈ᵖ◌
-mul-sub-le-image-sub_of_le-deriv hf hf'_ge {x} {y} hxy =
-    Convex.mul-sub-le-image-sub_of_le-deriv Convex.univ
-      (Continuous.continuous_on (Differentiable.continuous hf))
-      (Differentiable.differentiable_on hf) (λ z _. hf'_ge z) x in_true y in_true hxy
+pub mod HasDerivAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ}
+      ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ where
+    pub mul : {x : 𝕜} {c d : 𝕜 → 𝔸} {c' d' : 𝔸} (hc : HasDerivAt c c' x) (hd : HasDerivAt d d' x)
+        → HasDerivAt (c * d) (c' * d x + c x * d') x
+    mul hc hd =
+        HasDerivWithinAt.univ.0
+          (HasDerivWithinAt.mul (HasDerivWithinAt.univ.1 hc) (HasDerivWithinAt.univ.1 hd))
 
-pub mod Convex where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D` of the
-  -- real line. If `f` is differentiable on the interior of `D` and `f' < C`, then `f` grows slower
-  -- than `C * x` on `D`, i.e., `f y - f x < C * (y - x)` whenever x, y ∈ D, `x < y`.
-  pub image-sub-lt-mul-sub_of_deriv-lt :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : DifferentiableOn ℝ f (interior D)) {C : ℝ}
-      (lt_hf' : (x : ℝ) → x ∈ interior D → deriv f x < C) (x : ℝ) (hx : x ∈ D) (y : ℝ) (hy : y ∈ D)
-      (hxy : x < y)
-      → f y - f x < C * (y - x)
-  image-sub-lt-mul-sub_of_deriv-lt {D} hD {f} hf hf' {C} lt_hf' x hx y hy hxy =
-      let g : (z : ℝ) → z ∈ interior D → - C < deriv (λ y. - f y) z = λ z hz.
-        let e : deriv (λ y. - f y) z ≡ - deriv f z = deriv-fun-neg in
-        rw e (linarith (over_field ℝ ⨾ lt_hf' z hz) (reify terms) found tt) in
-      let d : DifferentiableOn ℝ (λ y. - f y) (interior D) = DifferentiableOn.neg hf' in
-      let k = mul-sub-lt-image-sub_of_lt-deriv hD (ContinuousOn.fun-neg hf) d g x hx y hy hxy in
-      linarith (over_field ℝ ⨾ k) (reify terms) found tt
+    pub fun-mul :
+        {x : 𝕜} {c d : 𝕜 → 𝔸} {c' d' : 𝔸} (hc : HasDerivAt c c' x) (hd : HasDerivAt d d' x)
+        → HasDerivAt (λ i. c i * d i) (c' * d x + c x * d') x
+    fun-mul hc hd = mul hc hd
 
--- Let `f : ℝ → ℝ` be a differentiable function. If `f' < C`, then `f` grows slower than `C * x`,
--- i.e., `f y - f x < C * (y - x)` whenever `x < y`.
-pub image-sub-lt-mul-sub_of_deriv-lt :
-    {f : ℝ → ℝ} (hf : Differentiable ℝ f) {C : ℝ} (lt_hf' : (x : ℝ) → deriv f x < C) {x y : ℝ}
-    (hxy : x < y)
-    → f y - f x < C * (y - x)
-unfolding Set Set.univ ◌∈ᵖ◌
-image-sub-lt-mul-sub_of_deriv-lt hf lt_hf' {x} {y} hxy =
-    Convex.image-sub-lt-mul-sub_of_deriv-lt Convex.univ
-      (Continuous.continuous_on (Differentiable.continuous hf))
-      (Differentiable.differentiable_on hf) (λ z _. lt_hf' z) x in_true y in_true hxy
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ}
+      ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ where
+    pub mul :
+        {x : 𝕜} {c d : 𝕜 → 𝔸} {c' d' : 𝔸} (hc : HasStrictDerivAt c c' x)
+        (hd : HasStrictDerivAt d d' x)
+        → HasStrictDerivAt (c * d) (c' * d x + c x * d') x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ HasStrictDerivAtᵖ
+        HasStrictFDerivAtᵖ LinearMap.smul_right LinearMap.to_span_singleton MulOpposite
+    mul {x} {c} {d} {c'} {d'} hc hd =
+        subst (λ v. HasStrictDerivAt (c * d) v x)
+          (ap₂ (λ (a : 𝔸) (b : 𝔸). c x * a + b * d x) (one-smul 𝕜 d') (one-smul 𝕜 c')
+            ∙ add_comm (c x * d') (c' * d x))
+          (HasStrictFDerivAt.has_strict_deriv_at (HasStrictFDerivAt.mul' hc hd))
 
-pub mod Convex where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D` of the
-  -- real line. If `f` is differentiable on the interior of `D` and `f' ≤ C`, then `f` grows at most
-  -- as fast as `C * x` on `D`, i.e., `f y - f x ≤ C * (y - x)` whenever x, y ∈ D, `x ≤ y`.
-  pub image-sub-le-mul-sub_of_deriv-le :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : DifferentiableOn ℝ f (interior D)) {C : ℝ}
-      (le_hf' : (x : ℝ) → x ∈ interior D → deriv f x ≤ C) (x : ℝ) (hx : x ∈ D) (y : ℝ) (hy : y ∈ D)
-      (hxy : x ≤ y)
-      → f y - f x ≤ C * (y - x)
-  image-sub-le-mul-sub_of_deriv-le {D} hD {f} hf hf' {C} le_hf' x hx y hy hxy =
-      let hf'_ge : (x : ℝ) → x ∈ interior D → - C ≤ deriv (λ y. - f y) x =
-        λ x hx. rw deriv-fun-neg (neg-le-neg_iff.1 (le_hf' x hx)) in
-      linarith
-        (over_field ℝ
-          ⨾ mul-sub-le-image-sub_of_le-deriv hD (ContinuousOn.fun-neg hf) (DifferentiableOn.neg hf')
-              hf'_ge x hx y hy hxy)
-        (reify terms) found tt
+    pub fun-mul :
+        {x : 𝕜} {c d : 𝕜 → 𝔸} {c' d' : 𝔸} (hc : HasStrictDerivAt c c' x)
+        (hd : HasStrictDerivAt d d' x)
+        → HasStrictDerivAt (λ i. c i * d i) (c' * d x + c x * d') x
+    fun-mul hc hd = mul hc hd
 
--- Let `f : ℝ → ℝ` be a differentiable function. If `f' ≤ C`, then `f` grows at most as fast
--- as `C * x`, i.e., `f y - f x ≤ C * (y - x)` whenever `x ≤ y`.
-pub image-sub-le-mul-sub_of_deriv-le :
-    {f : ℝ → ℝ} (hf : Differentiable ℝ f) {C : ℝ} (le_hf' : (x : ℝ) → deriv f x ≤ C) {x y : ℝ}
-    (hxy : x ≤ y)
-    → f y - f x ≤ C * (y - x)
-unfolding Set Set.univ ◌∈ᵖ◌
-image-sub-le-mul-sub_of_deriv-le hf le_hf' {x} {y} hxy =
-    Convex.image-sub-le-mul-sub_of_deriv-le Convex.univ
-      (Continuous.continuous_on (Differentiable.continuous hf))
-      (Differentiable.differentiable_on hf) (λ z _. le_hf' z) x in_true y in_true hxy
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+    ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} where
+  pub deriv_within-fun-mul :
+      {s : Set 𝕜} {c d : 𝕜 → 𝔸} (hc : DifferentiableWithinAt 𝕜 c s x)
+      (hd : DifferentiableWithinAt 𝕜 d s x)
+      → deriv_within (λ y. c y * d y) s x ≡ deriv_within c s x * d x + c x * deriv_within d s x
+  deriv_within-fun-mul hc hd =
+      by_em _
+        (HasDerivWithinAt.deriv_within (
+          HasDerivWithinAt.mul (DifferentiableWithinAt.has_deriv_within_at hc)
+            (DifferentiableWithinAt.has_deriv_within_at hd)))
+        λ n.
+          simp (deriv_within-zero_of_not-UniqueDiffWithinAt n, zero-mul _, mul-zero _, add-zero _)
 
-pub mod StrictMonoOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D` of the
-  -- real line. If `f` is differentiable on the interior of `D` and `f'` is positive, then `f` is a
-  -- strictly monotone function on `D`. Note that we don't require differentiability explicitly as
-  -- it is already implied by the derivative being strictly positive.
-  pub of_deriv-pos :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : (x : ℝ) → x ∈ interior D → 𝟘 < deriv f x)
-      → StrictMonoOn f D
-  of_deriv-pos hD hf hf' = fold λ a ha b hb hab.
-      linarith
-        (over_field ℝ
-          ⨾ Convex.mul-sub-lt-image-sub_of_lt-deriv hD hf
-              (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
-                DifferentiableAt.of_deriv-ne-zero (ne_of_gt (hf' z hz))))
-              hf' a ha b hb hab)
-        (reify terms) found tt
+  pub deriv_within-mul :
+      {s : Set 𝕜} {c d : 𝕜 → 𝔸} (hc : DifferentiableWithinAt 𝕜 c s x)
+      (hd : DifferentiableWithinAt 𝕜 d s x)
+      → deriv_within (c * d) s x ≡ deriv_within c s x * d x + c x * deriv_within d s x
+  deriv_within-mul hc hd = deriv_within-fun-mul hc hd
 
-pub mod StrictMono where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is positive, then `f` is a strictly
-  -- monotone function. Note that we don't require differentiability explicitly as it is already
-  -- implied by the derivative being strictly positive.
-  pub of_deriv-pos : {f : ℝ → ℝ} (hf' : (x : ℝ) → 𝟘 < deriv f x) → StrictMono f
-  of_deriv-pos hf' = StrictMonoOn.univ.0 (
-      StrictMonoOn.of_deriv-pos Convex.univ
-        (ContinuousOn.fold λ z _. DifferentiableWithinAt.continuous_within_at (
-          DifferentiableAt.differentiable_within_at (DifferentiableAt.of_deriv-ne-zero (ne_of_gt
-            (hf' z)))))
-        λ x _. hf' x)
+  pub deriv-fun-mul : {c d : 𝕜 → 𝔸} (hc : DifferentiableAt 𝕜 c x) (hd : DifferentiableAt 𝕜 d x)
+      → deriv (λ y. c y * d y) x ≡ deriv c x * d x + c x * deriv d x
+  deriv-fun-mul hc hd =
+      HasDerivAt.deriv
+        (HasDerivAt.fun-mul (DifferentiableAt.has_deriv_at hc) (DifferentiableAt.has_deriv_at hd))
 
-pub mod StrictMonoOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D`
-  -- of the real line. If `f` is differentiable on the interior of `D` and `f'` is strictly
-  -- positive, then `f` is a strictly monotone function on `D`.
-  pub of_HasDerivWithinAt-pos :
-      {D : Set ℝ} (hD : Convex ℝ D) {f f' : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : (x : ℝ) → x ∈ interior D → HasDerivWithinAt f (f' x) (interior D) x)
-      (hf'₀ : (x : ℝ) → x ∈ interior D → 𝟘 < f' x)
-      → StrictMonoOn f D
-  of_HasDerivWithinAt-pos hD hf hf' hf'₀ =
-      of_deriv-pos hD hf λ z hz. rw (EqOn.unfold (deriv-EqOn IsOpen.interior hf') z hz) (hf'₀ z hz)
+  pub deriv-mul : {c d : 𝕜 → 𝔸} (hc : DifferentiableAt 𝕜 c x) (hd : DifferentiableAt 𝕜 d x)
+      → deriv (c * d) x ≡ deriv c x * d x + c x * deriv d x
+  deriv-mul hc hd =
+      HasDerivAt.deriv
+        (HasDerivAt.mul (DifferentiableAt.has_deriv_at hc) (DifferentiableAt.has_deriv_at hd))
 
-pub mod StrictMono where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is strictly positive, then
-  -- `f` is a strictly monotone function.
-  pub of_HasDerivAt-pos :
-      {f f' : ℝ → ℝ} (hf : (x : ℝ) → HasDerivAt f (f' x) x) (hf' : (x : ℝ) → 𝟘 < f' x)
-      → StrictMono f
-  of_HasDerivAt-pos hf hf' = of_deriv-pos λ z. rw (HasDerivAt.deriv (hf z)) (hf' z)
+pub mod HasDerivWithinAt where
+  pub mul-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} {s : Set 𝕜} {c : 𝕜 → 𝔸} {c' : 𝔸}
+      (hc : HasDerivWithinAt c c' s x) (d : 𝔸)
+      → HasDerivWithinAt (λ y. c y * d) (c' * d) s x
+  mul-const {x} {s} {c} {c'} hc d =
+      Eq.mpr⁰
+        (λ i.
+          HasDerivWithinAtᵖ (λ y. c y * d)
+            ((let a : c' * d ≡ c' * d + c x * 𝟘 = rw (mul-zero (c x), add-zero (c' * d)) in a) i) s
+            x)
+        (mul hc (const x s d))
 
-pub mod MonotoneOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D`
-  -- of the real line. If `f` is differentiable on the interior of `D` and `f'` is nonnegative, then
-  -- `f` is a monotone function on `D`.
-  pub of_deriv_nonneg :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : DifferentiableOn ℝ f (interior D))
-      (hf'_nonneg : (x : ℝ) → x ∈ interior D → 𝟘 ≤ deriv f x)
-      → MonotoneOn f D
-  of_deriv_nonneg hD hf hf' hf'_nonneg = fold λ a ha b hb hab. sub_nonneg.0 (
-      rw (zero-mul (b - a)) at
-        (Convex.mul-sub-le-image-sub_of_le-deriv hD hf hf' hf'_nonneg a ha b hb hab))
+pub mod HasDerivAt where
+  pub mul-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} {c : 𝕜 → 𝔸} {c' : 𝔸}
+      (hc : HasDerivAt c c' x) (d : 𝔸)
+      → HasDerivAt (λ y. c y * d) (c' * d) x
+  mul-const hc d =
+      HasDerivWithinAt.univ.0 (HasDerivWithinAt.mul-const (HasDerivWithinAt.univ.1 hc) d)
 
-pub mod Monotone where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is nonnegative, then
-  -- `f` is a monotone function.
-  pub of_deriv_nonneg :
-      {f : ℝ → ℝ} (hf : Differentiable ℝ f) (hf' : (x : ℝ) → 𝟘 ≤ deriv f x) → Monotone f
-  of_deriv_nonneg hf hf' = MonotoneOn.univ.0 (
-      MonotoneOn.of_deriv_nonneg Convex.univ
-        (Continuous.continuous_on (Differentiable.continuous hf))
-        (Differentiable.differentiable_on hf) λ z _. hf' z)
+pub has_deriv_at-mul-const {ℓ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {x : 𝕜} (c : 𝕜)
+    → HasDerivAt (◌* c) c x
+has_deriv_at-mul-const {x} c =
+    subst (λ z. HasDerivAt (λ y. y * c) z x) (one-mul c) (HasDerivAt.mul-const (HasDerivAt.id' x) c)
 
-pub mod MonotoneOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D`
-  -- of the real line. If `f` is differentiable on the interior of `D` and `f'` is nonnegative, then
-  -- `f` is a monotone function on `D`.
-  pub of_HasDerivWithinAt_nonneg :
-      {D : Set ℝ} (hD : Convex ℝ D) {f f' : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : (x : ℝ) → x ∈ interior D → HasDerivWithinAt f (f' x) (interior D) x)
-      (hf'₀ : (x : ℝ) → x ∈ interior D → 𝟘 ≤ f' x)
-      → MonotoneOn f D
-  of_HasDerivWithinAt_nonneg hD hf hf' hf'₀ =
-      of_deriv_nonneg hD hf
-        (DifferentiableOn.fold λ z hz. HasDerivWithinAt.differentiable_within_at (hf' z hz))
-        λ z hz. rw (EqOn.unfold (deriv-EqOn IsOpen.interior hf') z hz) (hf'₀ z hz)
+pub mod HasStrictDerivAt where
+  pub mul-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} {c : 𝕜 → 𝔸} {c' : 𝔸}
+      (hc : HasStrictDerivAt c c' x) (d : 𝔸)
+      → HasStrictDerivAt (λ y. c y * d) (c' * d) x
+  mul-const {x} {c} {c'} hc d =
+      Eq.mpr⁰
+        (λ i.
+          HasStrictDerivAtᵖ (λ y. c y * d)
+            ((let a : c' * d ≡ c' * d + c x * 𝟘 = rw (mul-zero (c x), add-zero (c' * d)) in a) i) x)
+        (mul hc (const x d))
 
-pub mod Monotone where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is nonnegative, then
-  -- `f` is a monotone function.
-  pub of_HasDerivAt_nonneg :
-      {f f' : ℝ → ℝ} (hf : (x : ℝ) → HasDerivAt f (f' x) x) (hf' : 𝟘 ≤ f') → Monotone f
-  of_HasDerivAt_nonneg hf hf' =
-      of_deriv_nonneg (Differentiable.fold λ x. HasDerivAt.differentiable_at (hf x))
-        λ x. rw (HasDerivAt.deriv (hf x)) (Pi.le_def.0 hf' x)
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+  pub deriv_within-mul-const {κ} :
+      {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜}
+      {s : Set 𝕜} {c : 𝕜 → 𝔸} (hc : DifferentiableWithinAt 𝕜 c s x) (d : 𝔸)
+      → deriv_within (λ y. c y * d) s x ≡ deriv_within c s x * d
+  deriv_within-mul-const {x} {s} hc d =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within
+          (HasDerivWithinAt.mul-const (DifferentiableWithinAt.has_deriv_within_at hc) d))
+        λ n. rw (deriv_within-zero_of_not-UniqueDiffWithinAt n,
+          deriv_within-zero_of_not-UniqueDiffWithinAt n, zero-mul d)
 
-pub mod StrictAntiOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D`
-  -- of the real line. If `f` is differentiable on the interior of `D` and `f'` is negative, then
-  -- `f` is a strictly antitone function on `D`.
-  pub of_deriv-neg :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : (x : ℝ) → x ∈ interior D → deriv f x < 𝟘)
-      → StrictAntiOn f D
-  of_deriv-neg hD hf hf' = fold λ a ha b hb hab.
-      linarith
-        (over_field ℝ
-          ⨾ Convex.image-sub-lt-mul-sub_of_deriv-lt hD hf
-              (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
-                DifferentiableAt.of_deriv-ne-zero (ne_of_lt (hf' z hz))))
-              hf' a ha b hb hab)
-        (reify terms) found tt
+  pub deriv_within-mul-const-field {κ} :
+      {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {x : 𝕜} {s : Set 𝕜} {v : 𝕜 → 𝕜'} (u : 𝕜')
+      → deriv_within (λ y. v y * u) s x ≡ deriv_within v s x * u
+  deriv_within-mul-const-field {𝕜'} {x} {s} {v} u =
+      by_em (DifferentiableWithinAt 𝕜 v s x) (λ hv. deriv_within-mul-const hv u)
+        λ hv.
+          by_em (u ≡ 𝟘)
+            (λ hu.
+              rw hu (simp (mul-zero {M₀ = 𝕜'}) (rw (fun_ext⁻ (deriv_within-fun-const s 𝟘) x) refl)))
+            λ hu. rw (deriv_within-zero_of_not-DifferentiableWithinAt hv, zero-mul {M₀ = 𝕜'},
+              deriv_within-zero_of_not-DifferentiableWithinAt λ h. hv (
+                subst (λ g. DifferentiableWithinAt 𝕜 g s x)
+                  (fun_ext λ y. mul-inv_cancel_right₀ hu (v y))
+                  (DifferentiableWithinAt.mul-const h (u ⁻¹))))
 
-pub mod StrictAnti where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is negative, then `f` is a strictly
-  -- antitone function. Note that we don't require differentiability explicitly as it is already
-  -- implied by the derivative being strictly negative.
-  pub of_deriv-neg : {f : ℝ → ℝ} (hf' : (x : ℝ) → deriv f x < 𝟘) → StrictAnti f
-  of_deriv-neg hf' = StrictAntiOn.univ.0 (
-      StrictAntiOn.of_deriv-neg Convex.univ
-        (ContinuousOn.fold λ z _. DifferentiableWithinAt.continuous_within_at (
-          DifferentiableAt.differentiable_within_at (DifferentiableAt.of_deriv-ne-zero (ne_of_lt
-            (hf' z)))))
-        λ x _. hf' x)
+  pub deriv-mul-const {κ} :
+      {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜}
+      {c : 𝕜 → 𝔸} (hc : DifferentiableAt 𝕜 c x) (d : 𝔸)
+      → deriv (λ y. c y * d) x ≡ deriv c x * d
+  deriv-mul-const hc d =
+      HasDerivAt.deriv (HasDerivAt.mul-const (DifferentiableAt.has_deriv_at hc) d)
 
-pub mod StrictAntiOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D` of the
-  -- real line. If `f` is differentiable on the interior of `D` and `f'` is strictly negative, then
-  -- `f` is a strictly antitone function on `D`.
-  pub of_HasDerivWithinAt-neg :
-      {D : Set ℝ} (hD : Convex ℝ D) {f f' : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : (x : ℝ) → x ∈ interior D → HasDerivWithinAt f (f' x) (interior D) x)
-      (hf'₀ : (x : ℝ) → x ∈ interior D → f' x < 𝟘)
-      → StrictAntiOn f D
-  of_HasDerivWithinAt-neg hD hf hf' hf'₀ =
-      of_deriv-neg hD hf λ x hx. rw (EqOn.unfold (deriv-EqOn IsOpen.interior hf') x hx) (hf'₀ x hx)
+  pub deriv-mul-const-field {κ} :
+      {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {x : 𝕜} {u : 𝕜 → 𝕜'} (v : 𝕜')
+      → deriv (λ y. u y * v) x ≡ deriv u x * v
+  deriv-mul-const-field {𝕜'} {x} {u} v =
+      by_em (DifferentiableAt 𝕜 u x) (λ hu. deriv-mul-const hu v)
+        λ hu.
+          rw (deriv-zero_of_not-DifferentiableAt hu, zero-mul v)
+            (or_elim (eq-or-ne v 𝟘)
+              (λ h. rw h (simp (mul-zero {M₀ = 𝕜'} _, deriv-const {𝕜 = 𝕜} {F = 𝕜'} _)))
+              λ hd. deriv-zero_of_not-DifferentiableAt (
+                mt (λ H. simp (mul-inv_cancel_right₀ hd) at (DifferentiableAt.mul-const H (v ⁻¹)))
+                  hu))
 
-pub mod StrictAnti where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is strictly negative, then `f` is a
-  -- strictly antitone function.
-  pub of_HasDerivAt-neg :
-      {f f' : ℝ → ℝ} (hf : (x : ℝ) → HasDerivAt f (f' x) x) (hf' : (x : ℝ) → f' x < 𝟘)
-      → StrictAnti f
-  of_HasDerivAt-neg hf hf' = of_deriv-neg λ x. rw (HasDerivAt.deriv (hf x)) (hf' x)
+  pub deriv-mul-const-field' {κ} :
+      {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {u : 𝕜 → 𝕜'} (v : 𝕜')
+      → deriv (λ (x : 𝕜). u x * v) ≡ λ x. deriv u x * v
+  deriv-mul-const-field' v = fun_ext λ y. deriv-mul-const-field v
 
-pub mod AntitoneOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D`
-  -- of the real line. If `f` is differentiable on the interior of `D` and `f'` is nonpositive, then
-  -- `f` is an antitone function on `D`.
-  pub of_deriv_nonpos :
-      {D : Set ℝ} (hD : Convex ℝ D) {f : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : DifferentiableOn ℝ f (interior D))
-      (hf'_nonpos : (x : ℝ) → x ∈ interior D → deriv f x ≤ 𝟘)
-      → AntitoneOn f D
-  of_deriv_nonpos hD hf hf' hf'_nonpos = fold λ x hx y hy hxy. sub_nonpos.0 (
-      rw (zero-mul (y - x)) at
-        (Convex.image-sub-le-mul-sub_of_deriv-le hD hf hf' hf'_nonpos x hx y hy hxy))
+pub mod HasDerivWithinAt where
+  pub const-mul {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} {s : Set 𝕜} {d : 𝕜 → 𝔸} {d' : 𝔸}
+      (c : 𝔸) (hd : HasDerivWithinAt d d' s x)
+      → HasDerivWithinAt (λ y. c * d y) (c * d') s x
+  const-mul {x} {s} {d} {d'} c hd =
+      subst (λ z. HasDerivWithinAt (λ y. c * d y) z s x)
+        (ap (λ t. t + c * d') (zero-mul (d x)) ∙ zero-add (c * d')) (mul (const x s c) hd)
 
-pub mod Antitone where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is nonpositive, then
-  -- `f` is an antitone function.
-  pub of_deriv_nonpos :
-      {f : ℝ → ℝ} (hf : Differentiable ℝ f) (hf' : (x : ℝ) → deriv f x ≤ 𝟘) → Antitone f
-  of_deriv_nonpos hf hf' = AntitoneOn.univ.0 (
-      AntitoneOn.of_deriv_nonpos Convex.univ
-        (Continuous.continuous_on (Differentiable.continuous hf))
-        (Differentiable.differentiable_on hf) λ x _. hf' x)
+pub mod HasDerivAt where
+  pub const-mul {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} {d : 𝕜 → 𝔸} {d' : 𝔸} (c : 𝔸)
+      (hd : HasDerivAt d d' x)
+      → HasDerivAt (λ y. c * d y) (c * d') x
+  const-mul c hd =
+      HasDerivWithinAt.univ.0 (HasDerivWithinAt.const-mul c (HasDerivWithinAt.univ.1 hd))
 
-pub mod AntitoneOn where
-  -- Let `f` be a function continuous on a convex (or, equivalently, connected) subset `D`
-  -- of the real line. If `f` is differentiable on the interior of `D` and `f'` is nonpositive, then
-  -- `f` is an antitone function on `D`.
-  pub of_HasDerivWithinAt_nonpos :
-      {D : Set ℝ} (hD : Convex ℝ D) {f f' : ℝ → ℝ} (hf : ContinuousOn f D)
-      (hf' : (x : ℝ) → x ∈ interior D → HasDerivWithinAt f (f' x) (interior D) x)
-      (hf'₀ : (x : ℝ) → x ∈ interior D → f' x ≤ 𝟘)
-      → AntitoneOn f D
-  of_HasDerivWithinAt_nonpos hD hf hf' hf'₀ =
-      of_deriv_nonpos hD hf
-        (DifferentiableOn.fold λ x hx. HasDerivWithinAt.differentiable_within_at (hf' x hx))
-        λ x hx. rw (EqOn.unfold (deriv-EqOn IsOpen.interior hf') x hx) (hf'₀ x hx)
+pub has_deriv_at-const-mul {ℓ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {x : 𝕜} (c : 𝕜)
+    → HasDerivAt (c *◌) c x
+has_deriv_at-const-mul {x} c =
+    subst (λ z. HasDerivAt (λ y. c * y) z x) (mul-one c) (HasDerivAt.const-mul c (HasDerivAt.id' x))
 
-pub mod Antitone where
-  -- Let `f : ℝ → ℝ` be a differentiable function. If `f'` is nonpositive, then `f` is an antitone
-  -- function.
-  pub of_HasDerivAt_nonpos :
-      {f f' : ℝ → ℝ} (hf : (x : ℝ) → HasDerivAt f (f' x) x) (hf' : f' ≤ 𝟘) → Antitone f
-  of_HasDerivAt_nonpos hf hf' =
-      of_deriv_nonpos (Differentiable.fold λ x. HasDerivAt.differentiable_at (hf x))
-        λ x. rw (HasDerivAt.deriv (hf x)) (Pi.le_def.0 hf' x)
+pub mod HasStrictDerivAt where
+  pub const-mul {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄
+      ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜} {d : 𝕜 → 𝔸} {d' : 𝔸} (c : 𝔸)
+      (hd : HasStrictDerivAt d d' x)
+      → HasStrictDerivAt (λ y. c * d y) (c * d') x
+  const-mul {x} {d} {d'} c hd =
+      subst (λ z. HasStrictDerivAt (λ y. c * d y) z x)
+        (ap (λ t. t + c * d') (zero-mul (d x)) ∙ zero-add (c * d')) (mul (const x c) hd)
 
--- ### Functions `f : E → ℝ`
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+  pub deriv_within-const-mul {κ} :
+      {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜}
+      {s : Set 𝕜} {d : 𝕜 → 𝔸} (c : 𝔸) (hd : DifferentiableWithinAt 𝕜 d s x)
+      → deriv_within (λ y. c * d y) s x ≡ c * deriv_within d s x
+  deriv_within-const-mul {x} {s} c hd =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within
+          (HasDerivWithinAt.const-mul c (DifferentiableWithinAt.has_deriv_within_at hd)))
+        λ h.
+          deriv_within-zero_of_not-UniqueDiffWithinAt h
+          ∙ sym (ap (λ t. c * t) (deriv_within-zero_of_not-UniqueDiffWithinAt h) ∙ mul-zero c)
 
--- Lagrange's **Mean Value Theorem**, applied to convex domains.
-pub domain_mvt {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-    {s : Set E} {x y : E} {f' : E → StrongDual ℝ E}
-    (hf : (x : E) → x ∈ s → HasFDerivWithinAt f (f' x) s x) (hs : Convex ℝ s) (xs : x ∈ s)
-    (ys : y ∈ s)
-    → ∃ λ (z : E). z ∈ x ─⟨ ℝ ⟩ y × f y - f x ≡ ⟦ f' z ⟧ (y - x)
-unfolding Set Set.Subsetᵖ ◌≤ᵖ◌
-domain_mvt {E} {f} {s} {x} {y} {f'} hf hs xs ys =
-    let L = AffineMap.line_map {k = ℝ} {V1 = E} x y in
-    let u = Set.Subset.unfold (Set.Ioo.subset-Icc_self {α = ℝ} {b = 𝟙}) in
-    let m : MapsTo (λ (t : ℝ). ⟦ L ⟧ᵃ t) (Set.Icc 𝟘 𝟙) s = Convex.MapsTo-line_map hs xs ys in
-    let d : (t : ℝ)
-        → t ∈ Set.Icc 𝟘ℝ 𝟙
-        → HasDerivWithinAt (f ∘ λ t. ⟦ L ⟧ᵃ t) (⟦ f' (⟦ L ⟧ᵃ t) ⟧ (y - x)) (Set.Icc 𝟘 𝟙) t =
-      λ t h.
-        HasFDerivWithinAt.comp-HasDerivWithinAt t (hf _ (MapsTo.unfold m t h))
-          AffineMap.HasDerivWithinAt-line_map m in
-    obtain
-      (exists_HasDerivAt-eq-slope (f ∘ λ t. ⟦ L ⟧ᵃ t) (λ t. ⟦ f' (⟦ L ⟧ᵃ t) ⟧ (y - x)) {a = 𝟘}
-        {b = 𝟙} (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        (ContinuousOn.fold λ t h. HasDerivWithinAt.continuous_within_at (d t h))
-        λ t h.
-          HasDerivWithinAt.has_deriv_at (d t (u t h)) (
-            Icc-mem-nhds {x = t} (unfold Set Set.Ioo ◌∈ᵖ◌ in h ⬝₀) unfold Set Set.Ioo ◌∈ᵖ◌ in h ⬝₁))
-      λ t (h, e).
-        subst (λ S. ∃ λ (z : E). z ∈ S × f y - f x ≡ ⟦ f' z ⟧ (y - x))
-          (sym (segment-eq-image-line_map ℝ x y))
-          (Set.exists_mem-image.1 (
-            ∣ (t, (u t h,
-              ap₂ (λ a b. f a - f b) (sym (AffineMap.line_map_apply_one {k = ℝ} {V1 = E} x y))
-                  (sym (AffineMap.line_map_apply_zero {k = ℝ} {V1 = E} x y))
-                ∙ sym (div-one {G = ℝ} _)
-                ∙ ap (λ c. (f (⟦ L ⟧ᵃ 𝟙) - f (⟦ L ⟧ᵃ 𝟘)) / c) (sym (sub-zero {G = ℝ} 𝟙))
-                ∙ sym e)) ∣₁))
+  -- A variant of `deriv_within-const-mul` without differentiability assumption when the scalar
+  -- multiplication is by division ring elements.
+  pub deriv_within-const-mul-field {κ} :
+      {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {x : 𝕜} {s : Set 𝕜} {v : 𝕜 → 𝕜'} (u : 𝕜')
+      → deriv_within (λ y. u * v y) s x ≡ u * deriv_within v s x
+  deriv_within-const-mul-field {v} u = deriv_within-const-smul-field u v
+
+  pub deriv-const-mul {κ} :
+      {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝕜𝔸 : NormedAlgebra 𝕜 𝔸⦄ {x : 𝕜}
+      {d : 𝕜 → 𝔸} (c : 𝔸) (hd : DifferentiableAt 𝕜 d x)
+      → deriv (λ y. c * d y) x ≡ c * deriv d x
+  deriv-const-mul c hd =
+      HasDerivAt.deriv (HasDerivAt.const-mul c (DifferentiableAt.has_deriv_at hd))
+
+  -- A variant of `deriv-const-mul` without differentiability assumption when the scalar
+  -- multiplication is by division ring elements.
+  pub deriv-const-mul-field {κ} :
+      {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {x : 𝕜} {v : 𝕜 → 𝕜'} (u : 𝕜')
+      → deriv (λ y. u * v y) x ≡ u * deriv v x
+  deriv-const-mul-field {x} u =
+      sym (fun_ext⁻ deriv_within-univ x)
+      ∙ deriv_within-const-mul-field u
+      ∙ ap (u *◌) (fun_ext⁻ deriv_within-univ x)
+
+  pub deriv-const-mul-field' {κ} :
+      {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {v : 𝕜 → 𝕜'} (u : 𝕜')
+      → deriv (λ (x : 𝕜). u * v x) ≡ λ x. u * deriv v x
+  deriv-const-mul-field' u = fun_ext λ y. deriv-const-mul-field u
+
+  pub deriv-const-mul-id : {x : 𝕜} (c : 𝕜) → deriv (c *◌) x ≡ c
+  deriv-const-mul-id {x} c =
+      let hd : DifferentiableAt 𝕜 (λ (y : 𝕜). y) x = DifferentiableAt.fun-id in
+      deriv-const-mul c hd ∙ ap (c *◌) (fun_ext⁻ deriv-id'' x) ∙ mul-one c
+
+  pub deriv-const-mul-id' : (c : 𝕜) → deriv (λ (x : 𝕜). c * x) ≡ λ _. c
+  deriv-const-mul-id' c = fun_ext λ y. deriv-const-mul-id c
+
+pub mod HasDerivAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ where
+    pub fun-finset_prod :
+        {x : 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} {f' : ι → 𝔸'}
+        (hf : (i : ι) → i ∈ u → HasDerivAt (f i) (f' i) x)
+        → HasDerivAt (λ x. ∏∈ u λ i. f i x) (∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • f' i) x
+    fun-finset_prod {x} {u} {f} {f'} hf =
+        subst (λ z. HasDerivAt (λ x. ∏∈ u λ i. f i x) z x)
+          (sum_apply u _ (𝟙 ⦃i = _⦄)
+            ∙ Finset.sum_congr refl λ i _.
+              smul_apply {M = 𝔸'} _ _ (𝟙 ⦃i = _⦄)
+              ∙ ap (λ v. (∏∈ (Finset.erase u i) λ j. f j x) • v)
+                  (ContinuousLinearMap.to_span_singleton_apply 𝕜 _ _ ∙ one-smul 𝕜 (f' i)))
+          (HasFDerivAt.has_deriv_at (HasFDerivAt.finset_prod λ i h. has_fderiv_at (hf i h)))
+
+    pub finset_prod :
+        {x : 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} {f' : ι → 𝔸'}
+        (hf : (i : ι) → i ∈ u → HasDerivAt (f i) (f' i) x)
+        → HasDerivAt (∏∈ u f) (∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • f' i) x
+    finset_prod {u} {f} hf = rw (fun_ext λ y. Finset.prod_apply y u f) (fun-finset_prod hf)
+
+pub mod HasDerivWithinAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ where
+    pub fun-finset_prod :
+        {x : 𝕜} {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} {f' : ι → 𝔸'}
+        (hf : (i : ι) → i ∈ u → HasDerivWithinAt (f i) (f' i) s x)
+        → HasDerivWithinAt
+            (λ x. ∏∈ u λ i. f i x)
+            (∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • f' i)
+            s x
+    fun-finset_prod {x} {s} {u} {f} {f'} hf =
+        subst (λ z. HasDerivWithinAt (λ x. ∏∈ u λ i. f i x) z s x)
+          (sum_apply u _ (𝟙 ⦃i = _⦄)
+            ∙ Finset.sum_congr refl λ i _.
+              smul_apply {M = 𝔸'} _ _ (𝟙 ⦃i = _⦄)
+              ∙ ap (λ v. (∏∈ (Finset.erase u i) λ j. f j x) • v)
+                  (ContinuousLinearMap.to_span_singleton_apply 𝕜 _ _ ∙ one-smul 𝕜 (f' i)))
+          (HasFDerivWithinAt.has_deriv_within_at
+            (HasFDerivWithinAt.finset_prod λ i h. has_fderiv_within_at (hf i h)))
+
+    pub finset_prod :
+        {x : 𝕜} {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} {f' : ι → 𝔸'}
+        (hf : (i : ι) → i ∈ u → HasDerivWithinAt (f i) (f' i) s x)
+        → HasDerivWithinAt (∏∈ u f) (∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • f' i) s x
+    finset_prod {u} {f} hf = rw (fun_ext λ y. Finset.prod_apply y u f) (fun-finset_prod hf)
+
+pub mod HasStrictDerivAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ where
+    pub fun-finset_prod :
+        {x : 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} {f' : ι → 𝔸'}
+        (hf : (i : ι) → i ∈ u → HasStrictDerivAt (f i) (f' i) x)
+        → HasStrictDerivAt
+            (λ x. ∏∈ u λ i. f i x)
+            (∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • f' i)
+            x
+    unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
+        LinearMap.to_span_singleton
+    fun-finset_prod {x} {u} {f} {f'} hf =
+        Eq.mp⁰
+          (ap (λ (x' : 𝔸'). HasStrictDerivAtᵖ (λ x. ∏∈ u λ i. f i x) x' x)
+            (sum_apply {F = 𝕜 →L⟨ 𝕜 ⟩ 𝔸'} u _ (𝟙 ⦃i = (Ring.to_add_group_with_one {R = 𝕜}).to_one⦄)
+              ∙ Finset.sum_congr refl
+                  λ x' _. ap (∏∈ (Finset.erase u x') (λ j. f j x) •◌) (one-smul 𝕜 (f' x'))))
+          (HasStrictFDerivAt.has_strict_deriv_at
+            (HasStrictFDerivAt.finset_prod λ (x₁ : ι) x₂. has_strict_fderiv_at (hf x₁ x₂)))
+
+    pub finset_prod :
+        {x : 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} {f' : ι → 𝔸'}
+        (hf : (i : ι) → i ∈ u → HasStrictDerivAt (f i) (f' i) x)
+        → HasStrictDerivAt (∏∈ u f) (∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • f' i) x
+    finset_prod {u} {f} hf = rw (fun_ext λ y. Finset.prod_apply y u f) (fun-finset_prod hf)
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+    ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+    ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ {x : 𝕜} where
+  pub deriv-fun-finset_prod :
+      {u : Finset ι} {f : ι → 𝕜 → 𝔸'} (hf : (i : ι) → i ∈ u → DifferentiableAt 𝕜 (f i) x)
+      → deriv (λ x. ∏∈ u λ i. f i x) x
+        ≡ ∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • deriv (f i) x
+  deriv-fun-finset_prod hf =
+      HasDerivAt.deriv (HasDerivAt.fun-finset_prod λ i hi. DifferentiableAt.has_deriv_at (hf i hi))
+
+  pub deriv-finset_prod :
+      {u : Finset ι} {f : ι → 𝕜 → 𝔸'} (hf : (i : ι) → i ∈ u → DifferentiableAt 𝕜 (f i) x)
+      → deriv (∏∈ u f) x ≡ ∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • deriv (f i) x
+  deriv-finset_prod hf =
+      HasDerivAt.deriv (HasDerivAt.finset_prod λ i hi. DifferentiableAt.has_deriv_at (hf i hi))
+
+  pub deriv_within-fun-finset_prod :
+      {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'}
+      (hf : (i : ι) → i ∈ u → DifferentiableWithinAt 𝕜 (f i) s x)
+      → deriv_within (λ x. ∏∈ u λ i. f i x) s x
+        ≡ ∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • deriv_within (f i) s x
+  deriv_within-fun-finset_prod {s} hf =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within (
+          HasDerivWithinAt.fun-finset_prod
+            λ i hi. DifferentiableWithinAt.has_deriv_within_at (hf i hi)))
+        λ n.
+          deriv_within-zero_of_not-UniqueDiffWithinAt n
+          ∙ sym (
+              Finset.sum_congr refl
+                (λ i _. rw (deriv_within-zero_of_not-UniqueDiffWithinAt n, mul-zero {M₀ = 𝔸'}) refl)
+              ∙ Finset.sum-const-zero)
+
+  pub deriv_within-finset_prod :
+      {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'}
+      (hf : (i : ι) → i ∈ u → DifferentiableWithinAt 𝕜 (f i) s x)
+      → deriv_within (∏∈ u f) s x
+        ≡ ∑∈ u λ i. ∏∈ (Finset.erase u i) (λ j. f j x) • deriv_within (f i) s x
+  deriv_within-finset_prod {u} {f} hf =
+      rw (fun_ext λ y. Finset.prod_apply y u f) (deriv_within-fun-finset_prod hf)
+
+pub mod DifferentiableAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ where
+    pub fun-finset_prod :
+        {x : 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} (hd : (i : ι) → i ∈ u → DifferentiableAt 𝕜 (f i) x)
+        → DifferentiableAt 𝕜 (λ x. ∏∈ u λ i. f i x) x
+    fun-finset_prod hd = HasDerivAt.differentiable_at (
+        HasDerivAt.fun-finset_prod ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄
+          λ i hi. has_deriv_at (hd i hi))
+
+    pub finset_prod :
+        {x : 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'} (hd : (i : ι) → i ∈ u → DifferentiableAt 𝕜 (f i) x)
+        → DifferentiableAt 𝕜 (∏∈ u f) x
+    finset_prod {x} {u} {f} hd =
+        subst (λ g. DifferentiableAt 𝕜 g x) (sym (fun_ext λ y. Finset.prod_apply y u f))
+          (fun-finset_prod hd)
+
+pub mod DifferentiableWithinAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ where
+    pub fun-finset_prod :
+        {x : 𝕜} {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'}
+        (hd : (i : ι) → i ∈ u → DifferentiableWithinAt 𝕜 (f i) s x)
+        → DifferentiableWithinAt 𝕜 (λ x. ∏∈ u λ i. f i x) s x
+    fun-finset_prod hd = HasDerivWithinAt.differentiable_within_at (
+        HasDerivWithinAt.fun-finset_prod ⦃dι = λ a b. Classical.prop_decidable _⦄
+          λ i hi. has_deriv_within_at (hd i hi))
+
+    pub finset_prod :
+        {x : 𝕜} {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'}
+        (hd : (i : ι) → i ∈ u → DifferentiableWithinAt 𝕜 (f i) s x)
+        → DifferentiableWithinAt 𝕜 (∏∈ u f) s x
+    finset_prod {x} {s} {u} {f} hd =
+        let e : ∏∈ u f ≡ (λ y. ∏∈ u λ i. f i y) = fun_ext λ y. Finset.prod_apply y u f in
+        subst (λ g. DifferentiableWithinAt 𝕜 g s x) (sym e) (fun-finset_prod hd)
+
+pub mod DifferentiableOn where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ {s : Set 𝕜} {u : Finset ι} {f : ι → 𝕜 → 𝔸'}
+      (hd : (i : ι) → i ∈ u → DifferentiableOn 𝕜 (f i) s) where
+    pub fun-finset_prod : DifferentiableOn 𝕜 (λ x. ∏∈ u λ i. f i x) s
+    fun-finset_prod = fold λ y hy.
+        DifferentiableWithinAt.fun-finset_prod λ i hi. DifferentiableOn.unfold (hd i hi) y hy
+
+    pub finset_prod : DifferentiableOn 𝕜 (∏∈ u f) s
+    finset_prod =
+        fold
+          λ y hy. DifferentiableWithinAt.finset_prod λ i hi. DifferentiableOn.unfold (hd i hi) y hy
+
+pub mod Differentiable where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ {𝔸' : Type μ} ⦃c𝔸' : Coded 𝔸'⦄ ⦃r𝔸' : NormedCommRing 𝔸'⦄
+      ⦃alg𝕜𝔸' : NormedAlgebra 𝕜 𝔸'⦄ {u : Finset ι} {f : ι → 𝕜 → 𝔸'}
+      (hd : (i : ι) → i ∈ u → Differentiable 𝕜 (f i)) where
+    pub fun-finset_prod : Differentiable 𝕜 λ (x : 𝕜). ∏∈ u λ i. f i x
+    fun-finset_prod =
+        fold λ y. DifferentiableAt.fun-finset_prod λ i hi. Differentiable.unfold (hd i hi) y
+
+    pub finset_prod : Differentiable 𝕜 (∏∈ u f)
+    finset_prod = fold λ y. DifferentiableAt.finset_prod λ i hi. Differentiable.unfold (hd i hi) y
+
+pub mod HasDerivAt where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {x : 𝕜} {c : 𝕜 → 𝕜'} {c' : 𝕜'}
+      (hc : HasDerivAt c c' x) (d : 𝕜')
+      → HasDerivAt (λ x. c x / d) (c' / d) x
+  div-const {x} {c} {c'} hc d =
+      let e1 : (λ y. c y * d ⁻¹) ≡ (λ y. c y / d) = fun_ext λ y. sym (div-eq-mul-inv (c y) d) in
+      let e2 : c' * d ⁻¹ ≡ c' / d = sym (div-eq-mul-inv c' d) in
+      subst (λ g. HasDerivAt g (c' / d) x) e1
+        (subst (λ v'. HasDerivAt (λ y. c y * d ⁻¹) v' x) e2 (mul-const hc (d ⁻¹)))
+
+pub mod HasDerivWithinAt where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {x : 𝕜} {s : Set 𝕜} {c : 𝕜 → 𝕜'}
+      {c' : 𝕜'} (hc : HasDerivWithinAt c c' s x) (d : 𝕜')
+      → HasDerivWithinAt (λ x. c x / d) (c' / d) s x
+  div-const {x} {s} {c} {c'} hc d =
+      let e1 : (λ y. c y * d ⁻¹) ≡ (λ y. c y / d) = fun_ext λ y. sym (div-eq-mul-inv (c y) d) in
+      let e2 : c' * d ⁻¹ ≡ c' / d = sym (div-eq-mul-inv c' d) in
+      subst (λ g. HasDerivWithinAt g (c' / d) s x) e1
+        (subst (λ v'. HasDerivWithinAt (λ y. c y * d ⁻¹) v' s x) e2 (mul-const hc (d ⁻¹)))
+
+pub mod HasStrictDerivAt where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {x : 𝕜} {c : 𝕜 → 𝕜'} {c' : 𝕜'}
+      (hc : HasStrictDerivAt c c' x) (d : 𝕜')
+      → HasStrictDerivAt (λ x. c x / d) (c' / d) x
+  div-const {x} {c} {c'} hc d =
+      let e1 : (λ y. c y * d ⁻¹) ≡ (λ y. c y / d) = fun_ext λ y. sym (div-eq-mul-inv (c y) d) in
+      let e2 : c' * d ⁻¹ ≡ c' / d = sym (div-eq-mul-inv c' d) in
+      subst (λ g. HasStrictDerivAt g (c' / d) x) e1
+        (subst (λ v'. HasStrictDerivAt (λ y. c y * d ⁻¹) v' x) e2 (mul-const hc (d ⁻¹)))
+
+pub mod DifferentiableWithinAt where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {x : 𝕜} {s : Set 𝕜} {c : 𝕜 → 𝕜'}
+      (hc : DifferentiableWithinAt 𝕜 c s x) (d : 𝕜')
+      → DifferentiableWithinAt 𝕜 (λ x. c x / d) s x
+  div-const hc d =
+      HasDerivWithinAt.differentiable_within_at
+        (HasDerivWithinAt.div-const (has_deriv_within_at hc) d)
+
+pub mod DifferentiableAt where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {x : 𝕜} {c : 𝕜 → 𝕜'}
+      (hc : DifferentiableAt 𝕜 c x) (d : 𝕜')
+      → DifferentiableAt 𝕜 (λ x. c x / d) x
+  div-const hc d = HasDerivAt.differentiable_at (HasDerivAt.div-const (has_deriv_at hc) d)
+
+pub mod DifferentiableOn where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {s : Set 𝕜} {c : 𝕜 → 𝕜'}
+      (hc : DifferentiableOn 𝕜 c s) (d : 𝕜')
+      → DifferentiableOn 𝕜 (λ x. c x / d) s
+  div-const hc d = fold λ y hy. DifferentiableWithinAt.div-const (DifferentiableOn.unfold hc y hy) d
+
+pub mod Differentiable where
+  pub div-const {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {c : 𝕜 → 𝕜'}
+      (hc : Differentiable 𝕜 c) (d : 𝕜')
+      → Differentiable 𝕜 λ (x : 𝕜). c x / d
+  div-const hc d = fold λ y. DifferentiableAt.div-const (Differentiable.unfold hc y) d
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+    ⦃c𝕜' : Coded 𝕜'⦄ ⦃r𝕜' : NormedDivisionRing 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {x : 𝕜} where
+  pub deriv_within-div-const :
+      {s : Set 𝕜} (c : 𝕜 → 𝕜') (d : 𝕜') → deriv_within (λ x. c x / d) s x ≡ deriv_within c s x / d
+  deriv_within-div-const {s} c d =
+      rw (fun_ext λ y. div-eq-mul-inv (c y) d, div-eq-mul-inv (deriv_within c s x) d)
+        (deriv_within-mul-const-field (d ⁻¹))
+
+  pub deriv-div-const : {c : 𝕜 → 𝕜'} (d : 𝕜') → deriv (λ x. c x / d) x ≡ deriv c x / d
+  deriv-div-const {c} d =
+      ap (λ f. deriv f x) (fun_ext λ y. div-eq-mul-inv (c y) d)
+      ∙ deriv-mul-const-field (d ⁻¹)
+      ∙ sym (div-eq-mul-inv (deriv c x) d)
+
+-- ### Derivative of the pointwise composition/application of continuous linear maps
+
+pub mod HasStrictDerivAt where
+  pub clm-comp {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G}
+      {c' : F →L⟨ 𝕜 ⟩ G} {d : 𝕜 → E →L⟨ 𝕜 ⟩ F} {d' : E →L⟨ 𝕜 ⟩ F} (hc : HasStrictDerivAt c c' x)
+      (hd : HasStrictDerivAt d d' x)
+      → HasStrictDerivAt (λ y. c y ∘L d y) (c' ∘L d x + c x ∘L d') x
+  clm-comp {𝕜} {F} {E} {G} {x} {c} {c'} {d} {d'} hc hd =
+      tr
+        (HasStrictFDerivAt.has_strict_deriv_at
+          (HasStrictFDerivAt.clm-comp (has_strict_fderiv_at hc) (has_strict_fderiv_at hd)))
+        (add_apply A B (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) ∙ add_comm _ _ ∙ ap₂ ◌+◌ eB eA)
+    where
+      A : 𝕜 →L⟨ 𝕜 ⟩ (E →L⟨ 𝕜 ⟩ G)
+      A = ⟦ ContinuousLinearMap.comp_l 𝕜 E F G ⟧ (c x) ∘L ContinuousLinearMap.to_span_singleton 𝕜 d'
+
+      B : 𝕜 →L⟨ 𝕜 ⟩ (E →L⟨ 𝕜 ⟩ G)
+      B =
+          ⟦ ContinuousLinearMap.flip (ContinuousLinearMap.comp_l 𝕜 E F G) ⟧ (d x)
+          ∘L ContinuousLinearMap.to_span_singleton 𝕜 c'
+
+      eA : ⟦ A ⟧ (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) ≡ c x ∘L d'
+      eA =
+          unfold ContinuousLinearMap.comp ContinuousLinearMap.comp_l ContinuousLinearMap.comp_sl
+            ContinuousLinearMap.comp_slₗ ContinuousLinearMap.to_span_singleton DFunLike.coe
+            LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+            LinearMap.to_span_singleton in
+          ap (λ z. c x ∘L z) (one-smul 𝕜 d')
+
+      eB : ⟦ B ⟧ (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) ≡ c' ∘L d x
+      eB =
+          unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.comp_l
+            ContinuousLinearMap.comp_sl ContinuousLinearMap.comp_slₗ ContinuousLinearMap.flip
+            ContinuousLinearMap.to_linear_map₁₂ ContinuousLinearMap.to_span_singleton DFunLike.coe
+            LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+            LinearMap.to_span_singleton in
+          ap (λ z. z ∘L d x) (one-smul 𝕜 c')
+
+      tr : {a b : E →L⟨ 𝕜 ⟩ G}
+          → HasStrictDerivAt (λ y. c y ∘L d y) a x
+          → a ≡ b
+          → HasStrictDerivAt (λ y. c y ∘L d y) b x
+      tr h p = subst (λ z. HasStrictDerivAt (λ y. c y ∘L d y) z x) p h
+
+pub mod HasDerivWithinAt where
+  pub clm-comp {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} {s : Set 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G}
+      {c' : F →L⟨ 𝕜 ⟩ G} {d : 𝕜 → E →L⟨ 𝕜 ⟩ F} {d' : E →L⟨ 𝕜 ⟩ F} (hc : HasDerivWithinAt c c' s x)
+      (hd : HasDerivWithinAt d d' s x)
+      → HasDerivWithinAt (λ y. c y ∘L d y) (c' ∘L d x + c x ∘L d') s x
+  clm-comp {𝕜} {F} {E} {G} {x} {s} {c} {c'} {d} {d'} hc hd =
+      tr
+        (HasFDerivWithinAt.has_deriv_within_at
+          (HasFDerivWithinAt.clm-comp (has_fderiv_within_at hc) (has_fderiv_within_at hd)))
+        (add_apply A B _ ∙ add_comm _ _ ∙ ap₂ ◌+◌ hB hA)
+    where
+      A : 𝕜 →L⟨ 𝕜 ⟩ (E →L⟨ 𝕜 ⟩ G)
+      A = ⟦ ContinuousLinearMap.comp_l 𝕜 E F G ⟧ (c x) ∘L ContinuousLinearMap.to_span_singleton 𝕜 d'
+
+      B : 𝕜 →L⟨ 𝕜 ⟩ (E →L⟨ 𝕜 ⟩ G)
+      B =
+          ⟦ ContinuousLinearMap.flip (ContinuousLinearMap.comp_l 𝕜 E F G) ⟧ (d x)
+          ∘L ContinuousLinearMap.to_span_singleton 𝕜 c'
+
+      hA : ⟦ A ⟧ (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) ≡ c x ∘L d'
+      hA =
+          unfold ContinuousLinearMap.comp ContinuousLinearMap.comp_l ContinuousLinearMap.comp_sl
+            ContinuousLinearMap.comp_slₗ ContinuousLinearMap.to_span_singleton DFunLike.coe
+            LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+            LinearMap.to_span_singleton in
+          ap (λ z. c x ∘L z) (one-smul 𝕜 d')
+
+      hB : ⟦ B ⟧ (𝟙 ⦃i = Cast.AddMonoidWithOne-to_one⦄) ≡ c' ∘L d x
+      hB =
+          unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.comp_l
+            ContinuousLinearMap.comp_sl ContinuousLinearMap.comp_slₗ ContinuousLinearMap.flip
+            ContinuousLinearMap.to_linear_map₁₂ ContinuousLinearMap.to_span_singleton DFunLike.coe
+            LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+            LinearMap.to_span_singleton in
+          ap (λ z. z ∘L d x) (one-smul 𝕜 c')
+
+      tr : {a b : E →L⟨ 𝕜 ⟩ G}
+          → HasDerivWithinAt (λ y. c y ∘L d y) a s x
+          → a ≡ b
+          → HasDerivWithinAt (λ y. c y ∘L d y) b s x
+      tr h p = subst (λ z. HasDerivWithinAt (λ y. c y ∘L d y) z s x) p h
+
+pub mod HasDerivAt where
+  pub clm-comp {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G}
+      {c' : F →L⟨ 𝕜 ⟩ G} {d : 𝕜 → E →L⟨ 𝕜 ⟩ F} {d' : E →L⟨ 𝕜 ⟩ F} (hc : HasDerivAt c c' x)
+      (hd : HasDerivAt d d' x)
+      → HasDerivAt (λ y. c y ∘L d y) (c' ∘L d x + c x ∘L d') x
+  clm-comp hc hd =
+      HasDerivWithinAt.univ.0
+        (HasDerivWithinAt.clm-comp (HasDerivWithinAt.univ.1 hc) (HasDerivWithinAt.univ.1 hd))
+
+mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+    ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {E : Type μ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
+    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} where
+  pub deriv_within-clm-comp :
+      {s : Set 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G} {d : 𝕜 → E →L⟨ 𝕜 ⟩ F} (hc : DifferentiableWithinAt 𝕜 c s x)
+      (hd : DifferentiableWithinAt 𝕜 d s x)
+      → deriv_within (λ y. c y ∘L d y) s x ≡ deriv_within c s x ∘L d x + c x ∘L deriv_within d s x
+  deriv_within-clm-comp {s} {c} {d} hc hd =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within (
+          HasDerivWithinAt.clm-comp (DifferentiableWithinAt.has_deriv_within_at hc)
+            (DifferentiableWithinAt.has_deriv_within_at hd)))
+        λ hsx.
+          deriv_within-zero_of_not-UniqueDiffWithinAt hsx
+          ∙ sym (
+              ap₂ (λ a b. a ∘L d x + c x ∘L b) (deriv_within-zero_of_not-UniqueDiffWithinAt hsx)
+                (deriv_within-zero_of_not-UniqueDiffWithinAt hsx)
+              ∙ ap₂ (λ a b. a + b) (ContinuousLinearMap.zero-comp (d x))
+                  (ContinuousLinearMap.comp-zero (c x))
+              ∙ add-zero 𝟘)
+
+  pub deriv-clm-comp :
+      {c : 𝕜 → F →L⟨ 𝕜 ⟩ G} {d : 𝕜 → E →L⟨ 𝕜 ⟩ F} (hc : DifferentiableAt 𝕜 c x)
+      (hd : DifferentiableAt 𝕜 d x)
+      → deriv (λ y. c y ∘L d y) x ≡ deriv c x ∘L d x + c x ∘L deriv d x
+  deriv-clm-comp hc hd =
+      HasDerivAt.deriv
+        (HasDerivAt.clm-comp (DifferentiableAt.has_deriv_at hc) (DifferentiableAt.has_deriv_at hd))
+
+pub mod HasStrictDerivAt where
+  pub clm_apply {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G}
+      {c' : F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → F} {u' : F} (hc : HasStrictDerivAt c c' x)
+      (hu : HasStrictDerivAt u u' x)
+      → HasStrictDerivAt (λ y. ⟦ c y ⟧ (u y)) (⟦ c' ⟧ (u x) + ⟦ c x ⟧ u') x
+  unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.flip
+      ContinuousLinearMap.to_linear_map₁₂ ContinuousLinearMap.to_span_singleton DFunLike.coe
+      LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+      LinearMap.to_span_singleton
+  clm_apply {𝕜} {x} {c} {c'} {u} {u'} hc hu =
+      subst (λ d. HasStrictDerivAt (λ y. ⟦ c y ⟧ (u y)) d x)
+        (ap₂ ◌+◌ (ap (λ v. ⟦ c x ⟧ v) (one-smul 𝕜 u')) (one-smul 𝕜 (⟦ c' ⟧ (u x)))
+          ∙ add_comm (⟦ c x ⟧ u') (⟦ c' ⟧ (u x)))
+        (HasStrictFDerivAt.has_strict_deriv_at
+          (HasStrictFDerivAt.clm_apply (has_strict_fderiv_at hc) (has_strict_fderiv_at hu)))
+
+pub mod HasDerivWithinAt where
+  pub clm_apply {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} {s : Set 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G}
+      {c' : F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → F} {u' : F} (hc : HasDerivWithinAt c c' s x)
+      (hu : HasDerivWithinAt u u' s x)
+      → HasDerivWithinAt (λ y. ⟦ c y ⟧ (u y)) (⟦ c' ⟧ (u x) + ⟦ c x ⟧ u') s x
+  unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.flip
+      ContinuousLinearMap.to_linear_map₁₂ ContinuousLinearMap.to_span_singleton DFunLike.coe
+      LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+      LinearMap.to_span_singleton
+  clm_apply {𝕜} {F} {G} {x} {s} {c} {c'} {u} {u'} hc hu =
+      subst (λ v. HasDerivWithinAt (λ y. ⟦ c y ⟧ (u y)) v s x)
+        (ap₂ (λ (a : F) (b : F →L⟨ 𝕜 ⟩ G). ⟦ c x ⟧ a + ⟦ b ⟧ (u x)) (one-smul 𝕜 u') (one-smul 𝕜 c')
+          ∙ add_comm (⟦ c x ⟧ u') (⟦ c' ⟧ (u x)))
+        (HasFDerivWithinAt.has_deriv_within_at
+          (HasFDerivWithinAt.clm_apply (has_fderiv_within_at hc) (has_fderiv_within_at hu)))
+
+pub mod HasDerivAt where
+  pub clm_apply {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G}
+      {c' : F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → F} {u' : F} (hc : HasDerivAt c c' x) (hu : HasDerivAt u u' x)
+      → HasDerivAt (λ y. ⟦ c y ⟧ (u y)) (⟦ c' ⟧ (u x) + ⟦ c x ⟧ u') x
+  unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.flip
+      ContinuousLinearMap.to_linear_map₁₂ ContinuousLinearMap.to_span_singleton DFunLike.coe
+      LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.smul_right
+      LinearMap.to_span_singleton
+  clm_apply {𝕜} {G} {x} {c} {c'} {u} {u'} hc hu =
+      tr (HasFDerivAt.has_deriv_at (HasFDerivAt.clm_apply (has_fderiv_at hc) (has_fderiv_at hu))) (
+        add_apply {α = 𝕜}
+          (ContinuousLinearMap.comp (c x) (ContinuousLinearMap.to_span_singleton 𝕜 u'))
+          (⟦ ContinuousLinearMap.flip (ContinuousLinearMap.to_span_singleton 𝕜 c') ⟧ (u x))
+          (𝟙 ⦃i = _⦄)
+        ∙ add_comm _ _
+        ∙ ap₂ ◌+◌ (ap (λ z. ⟦ z ⟧ (u x)) (one-smul 𝕜 c')) (ap (λ z. ⟦ c x ⟧ z) (one-smul 𝕜 u')))
+    where
+      tr : {a b : G}
+          → HasDerivAt (λ y. ⟦ c y ⟧ (u y)) a x
+          → a ≡ b
+          → HasDerivAt (λ y. ⟦ c y ⟧ (u y)) b x
+      tr h p = subst (λ z. HasDerivAt (λ y. ⟦ c y ⟧ (u y)) z x) p h
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
+    ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
+    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : 𝕜} where
+  pub deriv_within-clm_apply :
+      {s : Set 𝕜} {c : 𝕜 → F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → F} (hc : DifferentiableWithinAt 𝕜 c s x)
+      (hu : DifferentiableWithinAt 𝕜 u s x)
+      → deriv_within (λ y. ⟦ c y ⟧ (u y)) s x
+        ≡ ⟦ deriv_within c s x ⟧ (u x) + ⟦ c x ⟧ (deriv_within u s x)
+  deriv_within-clm_apply {s} hc hu =
+      by_em (UniqueDiffWithinAt 𝕜 s x)
+        (HasDerivWithinAt.deriv_within (
+          HasDerivWithinAt.clm_apply (DifferentiableWithinAt.has_deriv_within_at hc)
+            (DifferentiableWithinAt.has_deriv_within_at hu)))
+        λ hsx. simp (deriv_within-zero_of_not-UniqueDiffWithinAt hsx,
+          zero_apply {F = F →L⟨ 𝕜 ⟩ G} {α = F} {β = G} _, map-zero, add-zero {M = G} _)
+
+  pub deriv-clm_apply :
+      {c : 𝕜 → F →L⟨ 𝕜 ⟩ G} {u : 𝕜 → F} (hc : DifferentiableAt 𝕜 c x) (hu : DifferentiableAt 𝕜 u x)
+      → deriv (λ y. ⟦ c y ⟧ (u y)) x ≡ ⟦ deriv c x ⟧ (u x) + ⟦ c x ⟧ (deriv u x)
+  deriv-clm_apply hc hu =
+      HasDerivAt.deriv
+        (HasDerivAt.clm_apply (DifferentiableAt.has_deriv_at hc) (DifferentiableAt.has_deriv_at hu))
+
+-- ── rulesets
+pub ruleset fun_prop = (DifferentiableAt.fun-finset_prod, DifferentiableWithinAt.fun-finset_prod,
+    DifferentiableOn.fun-finset_prod, DifferentiableWithinAt.finset_prod,
+    DifferentiableOn.finset_prod, DifferentiableAt.div-const, Differentiable.div-const,
+    DifferentiableAt.finset_prod, Differentiable.fun-finset_prod, Differentiable.finset_prod,
+    DifferentiableWithinAt.div-const, DifferentiableOn.div-const)
+
+pub ruleset simps = (DifferentiableAt.div-const, Differentiable.div-const, deriv-div-const,
+    deriv-mul-const-field', deriv-const-mul-field', deriv-fun-mul, deriv-mul, deriv-const-mul-id')

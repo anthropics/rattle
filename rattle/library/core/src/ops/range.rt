@@ -1,153 +1,247 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The types behind `..` and `..=`.
+//! `a % b`
 
-use crate::lang::rust;
+use crate::num::remainder::{remainder_f32, remainder_f64};
 
-/// `start..end`
-#[lang = "range"]
-#[derive(Clone, Drop, PartialEq, Eq, Hash)]
-#[derive(rust::LoosePartialEq, rust::LooseEq, rust::LooseHash)]
-pub struct Range<T> {
-    pub start: T,
-    pub end: T,
+#[lang = "rem"]
+#[default_in_dyn]
+pub trait Rem<Other = Self> {
+    type Output;
+
+    ghost gives: { Self → Other → Self-Output → Type 0 } = { λ _ _ _. ⊤ };
+
+    fn rem(self, other: Other) -> Self::Output
+        ensures { gives self other result };
 }
 
-impl<T: Default> Default for Range<T> {
-    ghost is_default = { λ it. T-Default.is_default it.start × T-Default.is_default it.end };
+impl Rem for u8 {
+    type Output = u8;
 
-    fn default() -> Self {
-        Range { start: T::default(), end: T::default() }
-    }
-}
+    ghost gives = { λ a b result. 0 < b × (result ≡ a % b) };
 
-impl<T: PartialOrd> Range<T> {
-    pub fn contains(&self, item: &T) -> bool
-        ensures {
-            let cmp = T-PartialOrd.partial_cmp in
-            result ≡ (specs.cmp.is_le (cmp self.now.start item.now) && specs.cmp.is_lt (cmp item.now self.now.end))
+    #[inline]
+    const fn rem(self, other: u8) -> u8
+        panics_only_if { other ≡ 0 }
+    {
+        if other == 0 {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
         }
-    {
-        self.start <= *item && *item < self.end
-    }
-
-    pub fn is_empty(&self) -> bool
-        ensures { result ≡ not (specs.cmp.is_lt (T-PartialOrd.partial_cmp self.now.start self.now.end)) }
-    {
-        !(self.start < self.end)
+        self % other
     }
 }
 
-/// `start..=end`
-#[lang = "range_inclusive"]
-#[derive(Clone, Drop, PartialEq, Eq, Hash)]
-#[derive(rust::LoosePartialEq, rust::LooseEq, rust::LooseHash)]
-pub struct RangeInclusive<T> {
-    pub(crate) start: T,
-    pub(crate) end: T,
-    /// Whether iteration has yielded every value.
-    pub(crate) is_exhausted: bool,
-}
+impl Rem for u16 {
+    type Output = u16;
 
-impl<T> RangeInclusive<T> {
-    #[lang = "range_inclusive_new"]
-    pub const fn new(start: T, end: T) -> RangeInclusive<T>
-        ensures { (result.start ≡ start) × (result.end ≡ end) × (result.is_exhausted ≡ false) }
+    ghost gives = { λ a b result. 0 < b × (result ≡ a % b) };
+
+    #[inline]
+    const fn rem(self, other: u16) -> u16
+        panics_only_if { other ≡ 0 }
     {
-        RangeInclusive { start, end, is_exhausted: false }
-    }
-
-    pub const fn start(&self) -> &T
-        ensures { result.now ≡ self.now.start }
-    {
-        &self.start
-    }
-
-    pub const fn end(&self) -> &T
-        ensures { result.now ≡ self.now.end }
-    {
-        &self.end
-    }
-
-    pub fn into_inner(self) -> (T, T)
-        ensures { result ≡ (self.start, self.end) }
-    {
-        let RangeInclusive { start, end, is_exhausted: _ } = self;
-        (start, end)
-    }
-}
-
-impl<T: PartialOrd> RangeInclusive<T> {
-    pub fn contains(&self, item: &T) -> bool
-        ensures {
-            let cmp = T-PartialOrd.partial_cmp in
-            result ≡ (not self.now.is_exhausted
-                && specs.cmp.is_le (cmp self.now.start item.now) && specs.cmp.is_le (cmp item.now self.now.end))
+        if other == 0 {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
         }
-    {
-        !self.is_exhausted && self.start <= *item && *item <= self.end
+        self % other
     }
+}
 
-    pub fn is_empty(&self) -> bool
-        ensures {
-            result ≡ (self.now.is_exhausted
-                || not (specs.cmp.is_le (T-PartialOrd.partial_cmp self.now.start self.now.end)))
+impl Rem for u32 {
+    type Output = u32;
+
+    ghost gives = { λ a b result. 0 < b × (result ≡ a % b) };
+
+    #[inline]
+    const fn rem(self, other: u32) -> u32
+        panics_only_if { other ≡ 0 }
+    {
+        if other == 0 {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
         }
-    {
-        self.is_exhausted || !(self.start <= self.end)
+        self % other
     }
 }
 
-/// `start..`
-#[lang = "range_from"]
-#[derive(Clone, Drop, PartialEq, Eq, Hash)]
-#[derive(rust::LoosePartialEq, rust::LooseEq, rust::LooseHash)]
-pub struct RangeFrom<T> {
-    pub start: T,
-}
+impl Rem for u64 {
+    type Output = u64;
 
-impl<T: PartialOrd> RangeFrom<T> {
-    pub fn contains(&self, item: &T) -> bool
-        ensures { result ≡ specs.cmp.is_le (T-PartialOrd.partial_cmp self.now.start item.now) }
+    ghost gives = { λ a b result. 0 < b × (result ≡ a % b) };
+
+    #[inline]
+    const fn rem(self, other: u64) -> u64
+        panics_only_if { other ≡ 0 }
     {
-        self.start <= *item
+        if other == 0 {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
+        }
+        self % other
     }
 }
 
-/// `..end`
-#[lang = "range_to"]
-#[derive(Clone, Copy, Drop, PartialEq, Eq, Hash)]
-#[derive(rust::LoosePartialEq, rust::LooseEq, rust::LooseHash)]
-pub struct RangeTo<T> {
-    pub end: T,
-}
+impl Rem for usize {
+    type Output = usize;
 
-impl<T: PartialOrd> RangeTo<T> {
-    pub fn contains(&self, item: &T) -> bool
-        ensures { result ≡ specs.cmp.is_lt (T-PartialOrd.partial_cmp item.now self.now.end) }
+    ghost gives = { λ a b result. 0 < b × (result ≡ a % b) };
+
+    #[inline]
+    const fn rem(self, other: usize) -> usize
+        panics_only_if { other ≡ 0 }
     {
-        *item < self.end
+        if other == 0 {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
+        }
+        self % other
     }
 }
 
-/// `..=end`
-#[lang = "range_to_inclusive"]
-#[derive(Clone, Copy, Drop, PartialEq, Eq, Hash)]
-#[derive(rust::LoosePartialEq, rust::LooseEq, rust::LooseHash)]
-pub struct RangeToInclusive<T> {
-    pub end: T,
-}
+impl Rem for i8 {
+    type Output = i8;
 
-impl<T: PartialOrd> RangeToInclusive<T> {
-    pub fn contains(&self, item: &T) -> bool
-        ensures { result ≡ specs.cmp.is_le (T-PartialOrd.partial_cmp item.now self.now.end) }
+    ghost gives = {
+        λ a b result. specs.int.CanDivide 8 a b × (result ≡ specs.int.remainder a b)
+    };
+
+    #[inline]
+    const fn rem(self, other: i8) -> i8
+        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 8 (specs.int.quotient self other) }
     {
-        *item <= self.end
+        if other == 0 || (other == -1 && self == -0x80) {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero, or with overflow");
+        }
+        self % other
     }
 }
 
-/// `..`
-#[lang = "range_full"]
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct RangeFull;
+impl Rem for i16 {
+    type Output = i16;
+
+    ghost gives = {
+        λ a b result. specs.int.CanDivide 16 a b × (result ≡ specs.int.remainder a b)
+    };
+
+    #[inline]
+    const fn rem(self, other: i16) -> i16
+        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 16 (specs.int.quotient self other) }
+    {
+        if other == 0 || (other == -1 && self == -0x8000) {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero, or with overflow");
+        }
+        self % other
+    }
+}
+
+impl Rem for i32 {
+    type Output = i32;
+
+    ghost gives = {
+        λ a b result. specs.int.CanDivide 32 a b × (result ≡ specs.int.remainder a b)
+    };
+
+    #[inline]
+    const fn rem(self, other: i32) -> i32
+        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 32 (specs.int.quotient self other) }
+    {
+        if other == 0 || (other == -1 && self == -0x8000_0000) {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero, or with overflow");
+        }
+        self % other
+    }
+}
+
+impl Rem for i64 {
+    type Output = i64;
+
+    ghost gives = {
+        λ a b result. specs.int.CanDivide 64 a b × (result ≡ specs.int.remainder a b)
+    };
+
+    #[inline]
+    const fn rem(self, other: i64) -> i64
+        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 64 (specs.int.quotient self other) }
+    {
+        if other == 0 || (other == -1 && self == -0x8000_0000_0000_0000) {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero, or with overflow");
+        }
+        self % other
+    }
+}
+
+impl Rem for isize {
+    type Output = isize;
+
+    ghost gives = {
+        λ a b result. specs.int.CanDivide usize_bits a b × (result ≡ specs.int.remainder a b)
+    };
+
+    #[inline]
+    const fn rem(self, other: isize) -> isize
+        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits usize_bits (specs.int.quotient self other) }
+    {
+        let most = (!0usize / 2) as isize;
+        if other == 0 || (other == -1 && self == -1 - most) {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero, or with overflow");
+        }
+        self % other
+    }
+}
+
+impl Rem for f32 {
+    type Output = f32;
+
+    ghost gives = {
+        λ x y result. specs.f64.forget_nan_bits result ≡ specs.floats.rem specs.floats.binary32 x y
+    };
+
+    #[inline]
+    const fn rem(self, other: f32) -> f32 {
+        remainder_f32(self, other)
+    }
+}
+
+impl Rem for f64 {
+    type Output = f64;
+
+    ghost gives = {
+        λ x y result. specs.f64.forget_nan_bits result ≡ specs.floats.rem specs.floats.binary64 x y
+    };
+
+    #[inline]
+    const fn rem(self, other: f64) -> f64 {
+        remainder_f64(self, other)
+    }
+}
+
+impl Rem for u128 {
+    type Output = u128;
+
+    ghost gives = { λ a b result. 0 < b × (result ≡ a % b) };
+
+    #[inline]
+    const fn rem(self, other: u128) -> u128
+        panics_only_if { other ≡ 0 }
+    {
+        if other == 0 {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
+        }
+        self % other
+    }
+}
+
+impl Rem for i128 {
+    type Output = i128;
+
+    ghost gives = {
+        λ a b result. specs.int.CanDivide 128 a b × (result ≡ specs.int.remainder a b)
+    };
+
+    const fn rem(self, other: i128) -> i128
+        panics_only_if { (other ≡ pos 0) ⊎ ¬ specs.int.Fits 128 (specs.int.quotient self other) }
+    {
+        if other == 0 || (other == -1 && self == -0x8000_0000_0000_0000_0000_0000_0000_0000) {
+            crate::panicking::abort("attempt to calculate the remainder with a divisor of zero, or with overflow");
+        }
+        self % other
+    }
+}

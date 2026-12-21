@@ -1,82 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The registers that a block may read from outside. A block with no call and no havoc runs as one
--- piece, so what it writes before it reads is its own.
-from Prim.Native.Nat use ℕ
-from Rattle.mid.specs.Graph use Code, Graph, Line, call, plain
-from Rattle.mid.types use Inst, Operand
-from Rattle.simplify_theory.specs.Uses use end_inputs, line_inputs, output
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
+-- Operands that hold one number in every turn, and operands that hold a word.
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mid.specs.Meaning use Regs, operand
+from Rattle.mid.types use Operand
+from Rattle.vector_theory.specs.Stepping use Advanced, From, Stepper
+from Rattle.vector_theory.specs.Turns use Files, Loop, Seen, Upto
+from Rattle.wide_run.specs.Run use Mem
+from std.Path use ◌≡◌
 
-abbrev pub names : ℕ → Operand → Bool
-names r (Operand.Reg x) = eqb x.id r
-names r (Operand.Imm n) = false
+mod _ (l : Loop) (S : Stepper) (N area : ℕ) (ρ₀ : Regs) where
+  -- once the rows before t have run, in any turn after ρ₀, the operand is x, exactly
+  abbrev pub Fixed : ℕ → Operand → ℕ → Type 0
+  Fixed t o x =
+      (m₀ : Mem) (F : Files) (j u n : ℕ)
+      → n < N
+      → t ≤ u
+      → Upto l area m₀ F j u
+      → Seen l area m₀ S.reads F j u
+      → Advanced l S n ρ₀ (F j) m₀
+      → operand (F (suc j)) o ≡ x
 
-abbrev pub among : ℕ → List Operand → Bool
-among r [] = false
-among r (a ∷ rest) = names r a || among r rest
-
-abbrev pub sure : Inst → Bool
-sure Inst.Nop = true
-sure (Inst.Move d a) = true
-sure (Inst.Load w d a) = true
-sure (Inst.Store w a v) = true
-sure (Inst.Bin op s d a b) = true
-sure (Inst.Div op s d a b) = true
-sure (Inst.Un op s d a) = true
-sure (Inst.Zext w d a) = true
-sure (Inst.Sext w s d a) = true
-sure (Inst.AssumeFits w d a) = true
-sure (Inst.AssumeIs d a w) = true
-sure (Inst.Set t d) = true
-sure (Inst.Select t d a b) = true
-sure (Inst.Lea d a) = true
-sure (Inst.FloatBin op f d a b) = true
-sure (Inst.FloatNeg f d a) = true
-sure (Inst.IntToFloat f s d a) = true
-sure (Inst.Copy d a n apart) = true
-sure (Inst.Bulk d a n most) = true
-sure (Inst.Lanes op w d a b) = true
-sure (Inst.Address d w) = true
-sure (Inst.FloatToInt f s d a) = true
-sure (Inst.Three f d a s c₃) = true
-sure (Inst.Block f hi d a s c₃) = true
-sure (Inst.FloatToFloat f d a) = true
-sure (Inst.Call g args results) = true
-sure (Inst.Havoc d) = false
-
-abbrev pub calm : List Line → Bool
-calm [] = true
-calm (plain i ∷ ls) = sure i && calm ls
-calm (call g args results ∷ ls) = false
-
-abbrev pub option_is_some : Option ℕ → ℕ → Bool
-option_is_some none r = false
-option_is_some (some d) r = eqb d r
-
-abbrev pub sets : Line → ℕ → Bool
-sets (plain i) r = option_is_some (output i) r
-sets (call g args results) r = false
-
--- a line reads r before any writes it
-abbrev pub read_first : ℕ → List Line → Bool
-read_first r [] = false
-read_first r (x ∷ ls) = among r (line_inputs x) || (not (sets x r) && read_first r ls)
-
-abbrev pub read_any : ℕ → List Line → Bool
-read_any r [] = false
-read_any r (x ∷ ls) = among r (line_inputs x) || read_any r ls
-
-abbrev pub exposes : ℕ → Code → Bool
-exposes r c = among r (end_inputs c.1) || cond (calm c.0) (read_first r c.0) (read_any r c.0)
-
-abbrev pub any_exposes : ℕ → List Code → Bool
-any_exposes r [] = false
-any_exposes r (c ∷ cs) = exposes r c || any_exposes r cs
-
-unfoldable pub exposed : Graph → ℕ → Bool
-exposed G r = any_exposes r G.blocks
+-- the operand, which a row writes, holds a word in every turn
+abbrev pub Word : Loop → ℕ → Operand → Type 0
+Word l t o = From l t λ area F j. operand (F (suc j)) o < 2 ^ 64

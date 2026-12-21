@@ -1,26 +1,17 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! Pins types whose `pin` fields are private to another crate.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-use nodes::{Campsite, Stake, Tent};
+from Rattle.pins.contracts use tick_often-Generics
+from Rattle.pins.crate.given use impl-Drop-for-Timer-drop-given, tick_often-given
+from std.Path use ◌≡◌
 
-pub struct All {
-    pin stake: Stake,
-    pin tent: Tent,
-    pin site: Campsite,
+abbrev pub tick_often {𝓁} : (generics : tick_often-Generics {𝓁}) → tick_often-given {𝓁, _} generics
+tick_often generics = record {
+  loop-times = λ now. generics.T-Tick.rate now.clock ≡ generics.T-Tick.rate now.args.clock;
 }
 
-pub fn set_up_all(all: &pin mut All) {
-    all.stake.hammer();
-    all.tent.pitch();
-    nodes::set_up(&pin mut all.site)
-}
-
-pub struct Outer {
-    pin site: Campsite,
-}
-
-pub fn set_up_outer(outer: &pin mut Outer) {
-    nodes::set_up(&pin mut outer.site)
-}
+abbrev pub impl-Drop-for-Timer-drop {𝓁} : impl-Drop-for-Timer-drop-given {𝓁, _}
+impl-Drop-for-Timer-drop = record { loop-self = λ _. Unit {0} }

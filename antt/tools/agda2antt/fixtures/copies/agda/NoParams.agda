@@ -1,67 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Copies of the field of a record WITHOUT parameters, out of inner modules still to be applied: the
--- call in what Agda elaborates a copy's name to has no argument left out. In Lab the neighbor is
--- another record with a field of the same label, so the clause as Agda stores it type-checks in
--- antt too, with the neighbor's value.
-module NoParams where
+-- Applied once, opened: constructor terms and patterns, a record literal, projections as
+-- functions and as copatterns, an indexed copy, a constructor passed unapplied.
+module Once where
 
 open import Base
+open import Param ℕ
 
-record Box0 : Set where
-  constructor box0
-  field get0 : ℕ
+two : List
+two = zero ∷ (suc zero ∷ [])
 
-record Y0 : Set where
-  constructor mkY0
-  field get0 : Box0 → ℕ
+length-two : length two ≡ suc (suc zero)
+length-two = refl
 
-module D (B : Set) where
-  module Inner (a : ℕ) (b : Box0) where
-    open Box0 b public
-  module Two (y : Box0) (c : Box0) where
-    open Box0 c public
-  module Lab (y : Y0) (c : Box0) where
-    open Box0 c public
-  module Hid (y : Box0) {c : Box0} where
-    open Box0 c public
-  module Alone (c : Box0) where
-    open Box0 c public
+p : Pair
+p = mkPair zero (suc zero)
 
-module Re (n : ℕ) where
-  open D ℕ public
+fst-swap : Pair.fst (swap p) ≡ suc zero
+fst-swap = refl
 
-one two three : ℕ
-one = suc zero
-two = suc one
-three = suc two
+copat : Pair
+Pair.fst copat = zero
+Pair.snd copat = suc zero
 
-b1 b2 : Box0
-b1 = box0 one
-b2 = box0 two
+copat-is-p : first copat ≡ first p
+copat-is-p = refl
 
-yy : Y0
-yy = mkY0 (λ _ → three)
+tail : List → List
+tail []       = []
+tail (x ∷ xs) = xs
 
-v1 v2 v3 v4 v5 : ℕ
-v1 = Re.Inner.get0 {zero} {zero} b1
-v2 = Re.Two.get0 {zero} {b1} b2
-v3 = Re.Lab.get0 {zero} {yy} b1
-v4 = Re.Hid.get0 {zero} {b1} {b2}
-v5 = Re.Alone.get0 {zero} b2
+consFn : ℕ → List → List
+consFn = _∷_
 
-v1-is : v1 ≡ one
-v1-is = refl
+v : Vec Bool (suc zero)
+v = cons zero true nil
 
-v2-is : v2 ≡ two
-v2-is = refl
-
-v3-is : v3 ≡ one
-v3-is = refl
-
-v4-is : v4 ≡ two
-v4-is = refl
-
-v5-is : v5 ≡ two
-v5-is = refl
+heads-v : Pair.snd (heads v) ≡ zero
+heads-v = refl

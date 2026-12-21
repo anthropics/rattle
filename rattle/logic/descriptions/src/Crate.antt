@@ -1,316 +1,220 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is proved of one crate. It names no later crate, and nothing of an earlier one but what it imports.
+-- A struct or an enum, as the compiler describes it.
+--
+-- Code that only passes a type around mentions just its head, so it can't notice a new private field.
 
-mod Crate {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
-from RattleAssertions.Shares use half, whole
-from RattleDescriptions.Function {𝓁} use Offer
-from RattleDescriptions.Io.Inputs {𝓁} use inputs_type
-from RattleDescriptions.Linking.Constant {𝓁} use Denotes, type_of_static, witnesses_of
-from RattleDescriptions.ThreadLocal {𝓁} use HasThreadLocal, ThreadLocalItem
-from RattleDescriptions.Use {𝓁} use
-    HasStaticName, HoldsGiven, Use, constant_use, marker_rule, offered, ownership, rank_for,
-    with_body
-from RattleLanguage.Syntax use Function, Impl, Static, ThreadLocal, TypeDefinition
-from RattleLanguage.Target use Target
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Callee, Pointer, Value
-from RattleLinuxInputs.Inputs use input_bounds_id
-from RattleOwnership.Builtin {𝓁} use data_type, mut_type, ref_type, scalar_type
-from RattleOwnership.Formula {𝓁} use Definition, Row
-from RattleOwnership.Marking {𝓁} use Follows, IsEarned, Rule, Rules, mark_by
-from RattleOwnership.Meaning {𝓁} use mean
+mod DataType {𝓁} where
+from Prim.Native.Nat use max, zero, ℕ, ◌*◌, ◌+◌
+from RattleDescriptions.Heads use TypeHead, Variance, contravariant, covariant, unvarying
+from RattleDescriptions.Use {𝓁} use Use, ownership
+from RattleDescriptions.Variance {𝓁} use filled, keeps_variance, stretches, type_hole
+from RattleLanguage.Syntax use TypeDefinition
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete, Declarations, a_const, from_args, instance_of, to_args
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Builtin {𝓁} use
+    DataOf, datum_witness, field_names, name_at, only_fixed, variant_names
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use Definition, Formula, fown, fshared, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation
+from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Place {𝓁} use points
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_machine
-from RattleOwnership.Stored.Setting {𝓁} use Declared, Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleSpecs.Ambient {𝓁} use fstatic
-from RattleSpecs.Crate {𝓁} use FoundHasSpec, Items
-from RattleSpecs.Forms.Constants {𝓁} use AreReadable, IsReadable
-from RattleSpecs.Markers {𝓁} use CopyImpl, CopyLaws, Holding, Markers, MarkersHold, Preserves
-from RattleSpecs.Objects {𝓁} use fn_pointer_type
-from RattleSpecs.Runtime {𝓁} use HasRuntime
-from RattleSpecs.Spec {𝓁} use Specs
-from RattleSpecs.Weakening {𝓁} use IsSound, MayWeaken, Weakening
-from RattleTriples.Memory {𝓁} use ReportsAreFree, SharesAreFree, static_at
-from std.Bool use cond, true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use Lift
+from RattleOwnership.Name {𝓁} use
+    Name, a_witness, arg_0, arg_1, args, concrete_of, contra, datum, elastic, fixed, item, nothing,
+    region_of
+from RattleOwnership.Place.Pin {𝓁} use fpinned_data
+from RattleOwnership.References use reference
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- A static as its author describes it.
-pub record StaticItem : Type (𝓁 + 1) where
-  pub mir : Static
-  -- At the program's target, which decides the width of `usize`.
-  pub type : Target → Name
-  pub model : Model
-  -- What its initial constant evaluates to, which the link checks. It can't hold an address.
-  pub value : Option (Target → Value)
+-- A type with further levels has a definition for each list of them, by the list's number.
+abbrev pub instance_id : (declared levels : ℕ) → ℕ
+instance_id declared levels = declared + levels * 0x100000000000000000000000000000000
 
-pub record AnyStatic : Type (𝓁 + 1) where
-  pub mir : Static
-  pub type : Target → Name
-  pub model : Model
-  pub value : Option (Target → Value)
-  -- What an impl's table may read from it, if it holds a trait's constant.
-  pub constant : Option (Declarations → Holding)
+-- From each level's number. The logic's is 0, so at that level the id is the declaration's.
+abbrev pub levels_number : List ℕ → ℕ
+levels_number [] = 0
+levels_number (first ∷ rest) = first + 0x10000 * levels_number rest
 
-abbrev pub as_described : StaticItem → AnyStatic
-as_described s = record {
-  mir = s.mir;
-  type = s.type;
-  model = s.model;
-  value = s.value;
-  constant = none;
-}
+-- The number of the greater of two levels.
+abbrev pub level_number_max : ℕ → ℕ → ℕ
+level_number_max zero _ = 0
+level_number_max _ zero = 0
+level_number_max one other = max one other
 
--- A type's impls of `Send` and `Sync`, written or automatic.
-pub record TypeRule : Type (𝓁 + 1) where
-  pub id : ℕ
-  pub rule : Rule
-  pub definition : Declarations → Name → Definition
-  pub relied_on : Rules
+abbrev pub head_at : (levels : ℕ) → TypeHead → TypeHead
+head_at levels head = record head { id = instance_id head.declared levels }
 
-abbrev pub RuleIsEarned : TypeRule → Type (𝓁 + 1)
-RuleIsEarned it = (D : Declarations) → IsEarned it.relied_on (it.definition D) it.rule
+abbrev pub headed : TypeHead → Concrete → (arguments : Name) → Name
+headed head c a = cond head.is_elastic (elastic c head.id a) (item c head.id a)
 
--- A crate's MIR, and what its types own.
-pub record Contents : Type (𝓁 + 2) where
-  pub types : Items TypeDefinition
-  pub impls : Items Impl
-  pub functions : Items Function
-  pub statics : List AnyStatic
-  pub thread_locals : Items (ThreadLocal × ThreadLocalItem)
-  pub definitions : Items (Declarations → Name → Definition)
-  pub copies : Items (Declarations → CopyImpl)
-  pub weakenings : Items (Declarations → Weakening)
-  pub rules : List TypeRule
+abbrev pub marked : Variance → Name → Name
+marked covariant T = T
+marked contravariant T = contra T
+marked unvarying T = fixed T
 
-abbrev pub no_contents : Contents
-no_contents = record {
-  types = [];
-  impls = [];
-  functions = [];
-  statics = [];
-  thread_locals = [];
-  definitions = [];
-  copies = [];
-  weakenings = [];
-  rules = [];
-}
+abbrev pub each_marked : List Variance → List Name → Name
+each_marked (v ∷ variances) (T ∷ rest) = args (marked v T) (each_marked variances rest)
+each_marked _ _ = nothing
 
-abbrev pub items_at {ℓ} : {X : Type ℓ} → Declarations → Items (Declarations → X) → Items X
-items_at _ [] = []
-items_at D (one ∷ rest) = (one.0, one.1 D) ∷ items_at D rest
+-- A lifetime is given as `region κ`. A ghost is a home, or a predicate or lifetime that the
+-- invariant mentions.
+abbrev pub type_arguments :
+    TypeHead → (generic_args : List Concrete) (ghosts parameters : List Name) → Name
+type_arguments head generic_args ghosts parameters =
+    args
+      (fixed (field_names
+          (datum (a_witness (instance_of head.declared (to_args generic_args))) ∷ ghosts)))
+      (each_marked head.variances parameters)
 
-abbrev pub Every {ℓ κ} : {X : Type ℓ} → (X → Type κ) → List X → Type κ
-Every _ [] = Unit {κ}
-Every P (one ∷ rest) = P one × Every P rest
+abbrev pub type_name :
+    TypeHead → (generic_args : List Concrete) (ghosts parameters : List Name) → Name
+type_name head generic_args ghosts parameters =
+    headed head (instance_of head.declared (to_args generic_args))
+      (type_arguments head generic_args ghosts parameters)
 
-abbrev pub AreAmong {ℓ} : {X : Type ℓ} → Items X → (ℕ → Option X) → Type ℓ
-AreAmong {X} items table = Every (λ (one : ℕ × X). table one.0 ≡ some one.1) items
+-- ---- What a definition can mention
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (runtime : HasRuntime) (markers : Markers) where
-  abbrev pub AllHold : (callees : ℕ) → List Use → Type (𝓁 + 1)
-  AllHold callees = Every (HoldsGiven markers runtime.globals.globals callees)
+-- The arguments that subtyping leaves alone: its MIR type and its ghosts.
+pub record Fixed : Type (𝓁 + 1) where
+  pub self : Concrete
+  pub ghost : ℕ → Name
 
-  -- They hold for a caller of any higher rank.
-  abbrev pub HoldFrom : (rank : ℕ) → List Use → Type (𝓁 + 1)
-  HoldFrom rank uses = (callees : ℕ) → rank ≤ callees → AllHold callees uses
+-- The arguments that subtyping may change.
+pub record Parameters : Type (𝓁 + 1) where
+  pub type : (position : ℕ) → Name
+  pub lifetime : (position : ℕ) → Lifetime
 
-  abbrev pub IsListed : (id : ℕ) → Option (Declarations → Holding) → Type (𝓁 + 1)
-  IsListed id (some it) = HoldsGiven markers runtime.globals.globals 0 (constant_use id it)
-  IsListed _ none = Unit {𝓁 + 1}
+abbrev pub fixed_from : (ghosts : Name) → Fixed
+fixed_from ghosts = record { self = datum_witness (arg_0 ghosts); ghost = name_at (arg_1 ghosts) }
 
-  -- The program has these contents, apart from the functions' bodies. No proof sees those.
-  pub record InProgram (c : Contents) : Type (𝓁 + 1) where
-    -- A partial `main` may detach threads, and a total one starts with no share.
-    pub shares : SharesAreFree
-    pub reports : ReportsAreFree
-    pub types : AreAmong c.types S.declarations.types
-    pub impls : AreAmong c.impls S.declarations.impls
-    pub statics :
-        Every
-          (λ (s : AnyStatic).
-            HasStaticName runtime.globals.globals s.mir.id (s.type S.declarations.target) s.model
-            × IsListed s.mir.id s.constant)
-          c.statics
-    pub thread_locals :
-        Every
-          (λ (one : ℕ × (ThreadLocal × ThreadLocalItem)).
-            HasThreadLocal runtime.globals.globals one.0 one.1.0 one.1.1)
-          c.thread_locals
-    pub definitions :
-        Every
-          (λ (one : ℕ × (Name → Definition)). Defines one.0 one.1)
-          (items_at S.declarations c.definitions)
-    pub copies : AreAmong (items_at S.declarations c.copies) markers.copy
-    pub weakenings :
-        Every (λ (one : ℕ × Weakening). MayWeaken one.1) (items_at S.declarations c.weakenings)
-    pub rules : Every (λ (it : TypeRule). Follows S.mark it.id it.rule) c.rules
+abbrev pub fixed_in : (arguments : Name) → Fixed
+fixed_in a = fixed_from (only_fixed (arg_0 a))
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Option Function) where
-  -- These bodies meet all of these specs.
-  abbrev pub MeetSpecs : Specs → Type (𝓁 + 2)
-  MeetSpecs specs =
-      (f : Callee) (it : specs.Has f)
-      → FoundHasSpec (bodies f.id) f.generic_args (specs.export f it)
-
-  abbrev pub BodyMeets : Markers → (id : ℕ) → Offer → (rank : ℕ) → Type (𝓁 + 2)
-  BodyMeets markers id offer rank =
-      (generic_args : List Concrete)
-      → let specs = offer S.declarations markers rank in
-        let f : Callee = record { id = id; generic_args = generic_args } in
-        (it : specs.Has f) → FoundHasSpec (bodies id) generic_args (specs.export f it)
-
-  abbrev pub MeetUse : Markers → (callees : ℕ) → Use → Type (𝓁 + 2)
-  MeetUse markers callees (offered reach id _ offer) =
-      BodyMeets markers id offer (rank_for reach callees)
-  MeetUse markers callees (with_body it) = MeetUse markers callees it
-  MeetUse _ _ _ = Unit {𝓁 + 2}
-
-  -- Each function in the list meets its whole spec, though a caller gets only the rows.
-  abbrev pub MeetUses : Markers → (rank : ℕ) → List Use → Type (𝓁 + 2)
-  MeetUses markers rank uses = (callees : ℕ) → rank ≤ callees → Every (MeetUse markers callees) uses
-
-  abbrev pub MeetIfAsked : Markers → (callees : ℕ) → Use → Type (𝓁 + 2)
-  MeetIfAsked markers callees (with_body it) = MeetUse markers callees it
-  MeetIfAsked _ _ _ = Unit {𝓁 + 2}
-
-  -- The same, of only those that the list has `with_body`. A foreign function has none.
-  abbrev pub MeetAsked : Markers → (rank : ℕ) → List Use → Type (𝓁 + 2)
-  MeetAsked markers rank uses =
-      (callees : ℕ) → rank ≤ callees → Every (MeetIfAsked markers callees) uses
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub StartsFrom : AnyStatic → Concrete → Value → Type (𝓁 + 1)
-  StartsFrom s c v =
-      (p : Pointer)
-      → static_at s.mir.id p ∗ points c (cond s.mir.writable whole (half whole)) p v
-        ⇛ mean (fstatic s.mir.id (s.type S.declarations.target) s.model)
-
-  abbrev pub StartsWith : AnyStatic → Option (Target → Value) → Type (𝓁 + 1)
-  StartsWith s (some value) =
-      StartsFrom s (concrete_of (s.type S.declarations.target)) (value S.declarations.target)
-  StartsWith s none =
-      (c : Concrete) (v : Value)
-      → type_of_static S.declarations s.mir ≡ some c
-      → Denotes S.declarations.target S.machine.static_pointer (witnesses_of S.declarations s.mir)
-          s.mir.initial v
-      → StartsFrom s c v
-
-  abbrev pub AndReads : AnyStatic → Option (Declarations → Holding) → Type (𝓁 + 1)
-  AndReads s (some it) = StartsWith s s.value × IsReadable (some (s.mir.id, it S.declarations))
-  AndReads s none = StartsWith s s.value
-
-  -- Its first value can be shared forever, and it holds any constant that it says it does.
-  abbrev pub CanStart : AnyStatic → Type (𝓁 + 1)
-  CanStart s = AndReads s s.constant
-
-  -- What the crate proves of its own items. The laws of `Copy` follow from every crate's
-  -- impls, so the impls can't assume them.
-  pub record Delivers (markers : Markers) (c : Contents) (rank : ℕ) (imports : List Use)
-      (specs : Specs) : Type (𝓁 + 2) where
-    pub copies :
-        Every (λ (one : ℕ × CopyImpl). Preserves CopyLaws one.1) (items_at S.declarations c.copies)
-    pub statics : MarkersHold markers → Every CanStart c.statics
-    -- A spec may be of an imported function, as when an impl inherits a default body.
-    pub functions :
-        MarkersHold markers × AreReadable markers.constants
-        → (bodies : ℕ → Option Function) → AreAmong c.functions bodies
-        → MeetAsked bodies markers rank imports
-        → MeetSpecs bodies specs
-
-abbrev pub in_every_program : Items (Declarations → Name → Definition)
-in_every_program = [
-  (0, λ _. scalar_type),
-  (1, λ _. mut_type),
-  (2, λ _. ref_type),
-  (3, λ D. data_type ⦃D = D⦄),
-  (10, λ _. fn_pointer_type),
-  (input_bounds_id, λ _. inputs_type),
+-- A witness or a constant.
+abbrev pub generic_arg : Fixed → (index : ℕ) → Concrete
+generic_arg x index = elim x.self [
+  | instance_of _ arguments ↦ native.List.get_or (from_args arguments) index reference
+  | _ ↦ reference
 ]
 
--- Any account of which definitions and rules a program has.
-pub record Listing : Type (𝓁 + 2) where
-  pub Owns : ℕ → (Declarations → Name → Definition) → Type (𝓁 + 1)
-  pub HasRule : ℕ → Rule → Type (𝓁 + 1)
-  pub built_in :
-      Every (λ (one : ℕ × (Declarations → Name → Definition)). Owns one.0 one.1) in_every_program
+abbrev pub number_in : Concrete → ℕ
+number_in = elim [ a_const n ↦ n | _ ↦ 0 ]
 
-abbrev pub IsInListing : Listing → Use → Type (𝓁 + 1)
-IsInListing it (ownership id definition) = it.Owns id definition
-IsInListing it (marker_rule id rule) = it.HasRule id rule
-IsInListing _ _ = Unit {𝓁 + 1}
+abbrev pub variance_at : List Variance → ℕ → Variance
+variance_at variances position = native.List.get_or variances position unvarying
 
-abbrev pub ListsContents : Listing → Contents → Type (𝓁 + 1)
-ListsContents it c =
-    Every (λ (one : ℕ × (Declarations → Name → Definition)). it.Owns one.0 one.1) c.definitions
-    × Every (λ (one : TypeRule). it.HasRule one.id one.rule) c.rules
+abbrev pub without_mark : Variance → Name → Name
+without_mark covariant T = T
+without_mark contravariant (contra T) = T
+without_mark contravariant _ = nothing
+without_mark unvarying T = only_fixed T
 
-abbrev pub uses_of_rule : TypeRule → List Use
-uses_of_rule it =
-    ownership it.id it.definition ∷ map (λ (one : ℕ × Rule). marker_rule one.0 one.1) it.relied_on
+abbrev pub parameter_in : TypeHead → (arguments : Name) → ℕ → Name
+parameter_in head a position =
+    without_mark (variance_at head.variances position) (name_at (arg_1 a) position)
 
-abbrev pub IsAboutListed : Listing → TypeRule → Type (𝓁 + 1)
-IsAboutListed it one = Every (IsInListing it) (uses_of_rule one)
+-- ---- A type that owns just its fields
 
-abbrev pub with_rules : (ℕ → Rule) → Listing
-with_rules rule_at = record {
-  Owns = λ _ _. Unit {𝓁 + 1};
-  HasRule = λ id rule. Lift {0, 𝓁 + 1} (rule ≡ rule_at id);
-  built_in = (tt, (tt, (tt, (tt, (tt, (tt, tt))))));
+abbrev pub Variants : Type (𝓁 + 1)
+Variants = Declarations → Fixed → Parameters → List (List Name)
+
+abbrev pub pattern_of : Variants → Declarations → Fixed → (concretes : ℕ → Concrete) → Name
+pattern_of variants D x concretes =
+    variant_names
+      (variants D x (record { type = λ i. type_hole (concretes i) i; lifetime = λ i. [ i ] }))
+
+abbrev pub suits_head : TypeHead → (pattern : Name) → Bool
+suits_head head pattern =
+    let declared = variance_at head.variances in
+    let free = length head.variances in
+    keeps_variance pattern declared free covariant
+    && (not head.is_elastic || stretches pattern declared free)
+
+-- A head may cite this if its type doesn't recur and has no private field. One with no parameters
+-- holds no loan.
+abbrev pub can_be_elastic : List Variance → Variants → Bool
+can_be_elastic [] _ = false
+can_be_elastic variances variants =
+    let D : Declarations = record {
+      target = x86_64;
+      limits = record { max_type_depth = 0 };
+      types = λ _. none;
+      impls = λ _. none;
+      any_trait = 0;
+      thread_locals = λ _. none;
+    } in
+    stretches (pattern_of variants D (fixed_from nothing) λ _. reference) (variance_at variances)
+      (length variances)
+
+pub record DataType : Type (𝓁 + 1) where
+  pub head : TypeHead
+  pub mir : TypeDefinition
+  -- The types of each variant's fields.
+  pub variants : Variants
+  -- The variant and the index of each `pin` field.
+  pub pins : List (ℕ × ℕ)
+  -- It is observed, as a clause is. One that reads a parameter's values is a ghost of the name.
+  pub Invariant : Declarations → Fixed → Ends → Model → Type 𝓁
+  -- The compiler passes `λ _ _ _. refl`.
+  pub is_as_declared : (D : Declarations) (x : Fixed) (concretes : ℕ → Concrete)
+      → suits_head head (pattern_of variants D x concretes) ≡ true
+
+abbrev pub fields_in : DataType → Declarations → (arguments : Name) → Name
+fields_in T D a =
+    let holes = parameter_in T.head a in
+    filled (pattern_of T.variants D (fixed_in a) λ i. concrete_of (holes i)) holes
+      (length T.head.variances)
+
+abbrev pub structure_in : DataType → Declarations → (arguments : Name) → Name
+structure_in T D a = DataOf (fixed_in a).self (fields_in T D a)
+
+abbrev pub invariant_in : DataType → Declarations → (arguments : Name) → Model → Ends → Type 𝓁
+invariant_in T D a m π = T.Invariant D (fixed_in a) π m
+
+abbrev pub observing : Name → (Model → Ends → Type 𝓁) → Definition
+observing U P = record {
+  owned = λ m v. fown U m v ⋆ fobservation (P m);
+  lent = λ κ m p. fshared U κ m p ⋆ fobservation (P m);
+  pinned = none;
 }
 
-abbrev pub IsSyncBy : (ℕ → Rule) → AnyStatic → Type 0
-IsSyncBy rule_at s = (target : Target) → (mark_by rule_at (s.type target)).is_sync ≡ true
+abbrev pub is_pin_in : (pins : List (ℕ × ℕ)) (variant field : ℕ) → Bool
+is_pin_in [] _ _ = false
+is_pin_in (first ∷ rest) k i = (eqb first.0 k && eqb first.1 i) || is_pin_in rest k i
 
--- Take any program that has these contents and imports, and whose table has the rows of `specs`.
--- Then the exports hold, and each body meets its spec. A body may assume any row, even its own. The
--- link discharges them all at once. A total call needs a smaller measure, so a body can't prove that
--- it ends by assuming so.
-pub record CrateIsProved (c : Contents) (imports exports : List Use) : Type (𝓁 + 3) where
-  -- How many ranks it adds to its imports'.
-  pub height : ℕ
-  -- Its functions' specs, private ones included, given its imports' rank.
-  pub specs : Offer
-  pub weakenings : ⦃R : Resources⦄ ⦃S : Setting⦄
-      → HasRuntime
-      → Every (λ (one : ℕ × Weakening). IsSound one.1) (items_at S.declarations c.weakenings)
-  -- This assumes no setting, since none has a wrong rule.
-  pub rules : Every RuleIsEarned c.rules
-  -- Each was earned by its type's own definition, from rules that the crate has or imports. It exports no others.
-  pub rules_apply : (it : Listing)
-      → ListsContents it c
-      → Every (IsInListing it) imports
-      → Every (IsAboutListed it) c.rules × Every (IsInListing it) exports
-  -- Every proof assumes that all statics are `Sync`, so this too assumes no setting.
-  pub statics_are_sync : (rule_at : ℕ → Rule)
-      → ListsContents (with_rules rule_at) c
-      → Every (IsInListing (with_rules rule_at)) imports
-      → Every (IsSyncBy rule_at) c.statics
-  pub holds : ⦃R : Resources⦄ ⦃S : Setting⦄ (runtime : HasRuntime) (markers : Markers) (rank : ℕ)
-      → InProgram runtime markers c
-      → HoldFrom runtime markers rank imports
-      → ((f : Callee) (row : Row)
-          → (specs S.declarations markers rank).Declares f row
-          → Declared f row)
-      → HoldFrom runtime markers (rank + height) exports
-        × Delivers markers c rank imports (specs S.declarations markers rank)
-  -- What it exports is among those specs, unless it was imported.
-  pub covers :
-      ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Option Function) (markers : Markers) (rank : ℕ)
-      → MeetSpecs bodies (specs S.declarations markers rank)
-      → MeetUses bodies markers rank imports
-      → MeetUses bodies markers (rank + height) exports
-  pub covers_asked :
-      ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Option Function) (markers : Markers) (rank : ℕ)
-      → MeetSpecs bodies (specs S.declarations markers rank)
-      → MeetAsked bodies markers rank imports
-      → MeetAsked bodies markers (rank + height) exports
+abbrev pub pinned_state : DataType → Declarations → (arguments : Name) → Model → Pointer → Formula
+pinned_state T D a m p =
+    fpinned_data ⦃D = D⦄ (fixed_in a).self (fields_in T D a) (is_pin_in T.pins) m p
+    ⋆ fobservation (invariant_in T D a m)
+
+abbrev pub if_any : {A : Type (𝓁 + 1)} (pins : List (ℕ × ℕ)) → A → Option A
+if_any [] _ = none
+if_any _ it = some it
+
+-- Its model is its variant's number and the list of its fields' models.
+abbrev pub owning_fields : DataType → Declarations → Name → Definition
+owning_fields T D a = record (observing (structure_in T D a) (invariant_in T D a)) {
+  pinned = if_any T.pins (pinned_state T D a);
+}
+
+abbrev pub fields_use : DataType → Use
+fields_use T = ownership T.head.id (owning_fields T)
+
+-- ---- A type with an `impl Owns`
+
+abbrev pub parameters_in : TypeHead → (arguments : Name) → Parameters
+parameters_in head a = record {
+  type = parameter_in head a;
+  lifetime = λ i. region_of (parameter_in head a i);
+}
+
+-- For a type that says itself what it owns.
+abbrev pub owns_use : TypeHead → (Declarations → Fixed → Parameters → Definition) → Use
+owns_use head definition = ownership head.id λ D a. definition D (fixed_in a) (parameters_in head a)

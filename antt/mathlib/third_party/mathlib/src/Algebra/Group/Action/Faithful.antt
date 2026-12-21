@@ -3,353 +3,282 @@
 -- Authors: Chris Hughes, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Faithful group actions
---
--- This file provides classes for faithful actions.
---
--- ## Notation
---
--- - `a • b` is used as notation for `smul a b`.
--- - `a +ᵥ b` is used as notation for `vadd a b`.
---
--- ## Implementation details
---
--- More sophisticated lemmas are in `mathlib.GroupTheory.GroupAction`.
---
--- ## Tags
---
--- group action
+-- # Homomorphisms and group actions
 
 from mathlib.Algebra.Group.Action.Defs use
-    Add-to_vadd_add_opposite, AddAction, AddAction-to_add_semigroup_action,
-    AddSemigroupAction-to_vadd, IsScalarTower, Mul-to_smul_mul_opposite, MulAction,
-    MulAction-to_semigroup_action, SemigroupAction-to_smul, VAddAssocClass, add-vadd,
-    inv-smul-eq_iff, mul-smul, neg-vadd-eq_iff, one-smul, smul-mul_assoc, smul_assoc,
-    vadd-add_assoc, vadd_assoc, vadd_of_add, zero-vadd
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, Group,
-    Group-to_div_inv_monoid, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionMonoid-to_involutive_inv,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubtractionMonoid-to_involutive_neg,
-    eq-inv_of_mul-eq-one_left, eq-neg_of_add-eq-zero_left, inv-inv, neg-neg
+    AddAction, AddAction-coded, AddAction-to_add_semigroup_action, AddMonoid-to_add_action,
+    AddSemigroupAction-to_vadd, IsScalarTower, IsScalarTower-encodes, IsScalarTower-left,
+    IsScalarTowerᵖ, Monoid-to_mul_action, MulAction, MulAction-coded, MulAction-to_semigroup_action,
+    SemigroupAction-to_smul, VAddAssocClass, VAddAssocClass-encodes, VAddAssocClass-left,
+    VAddAssocClassᵖ, add-vadd, mul-smul, one-smul, smul-one-mul, smul-one-smul, smul-smul,
+    vadd-vadd, vadd-zero-add, vadd-zero-vadd, vadd_of_add, zero-vadd
+use mathlib.Algebra.Group.Action.Defs.SMul
+use mathlib.Algebra.Group.Action.Defs.VAdd
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, MonoidHom-coded,
+    MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
+    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one,
+    ◌→*◌, ◌→+◌
 from mathlib.Algebra.Group.Monoid use
     AddMonoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add,
     AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class,
     Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one,
-    add-zero, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Semigroup use
-    IsLeftCancelAdd, IsLeftCancelMul, IsRightCancelAdd, IsRightCancelMul, add_left_inj,
-    add_right_inj, mul_left_inj, mul_right_inj
-from mathlib.Algebra.Opposites use
-    AddOpposite-coded, MulOpposite, MulOpposite-coded, MulOpposite-has_smul, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-from mathlib.Core.Core use Subsingleton
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
+    add-zero, mul-one
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Batteries.Logic use funext₂
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Data.Function use Surjective
 from mathlib.Core.Prelude use smul_of_mul
-from mathlib.Instances.Parts.Base use encodings
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Add, Coded, Enc, Mere, Mul, SMul, VAdd, ap, by_prf, enc, fun_ext, fun_ext⁻, in_eq, mere, out_eq,
-    recode, refl, sym, Π_coded, Ω, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
-pub mod AddOpposite where
-  pub from mathlib.Algebra.Opposites.AddOpposite use unop, unop_inj
-pub mod IsScalarTower where
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk, smul_assoc
-pub mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop, unop_inj
-pub mod VAddAssocClass where
-  pub from mathlib.Algebra.Group.Action.Defs.VAddAssocClass use mk, vadd_assoc
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+    Coded, SMul, Subtype, VAdd, ap, dec, enc, in_all, in_eq, in_ex, in_refl, law, obtain, out_eq,
+    recode, refl, 𝟘, 𝟙, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
 
--- ### Faithful actions
+pub mod AddAction where
+  pub from mathlib.Algebra.Group.Action.Defs.AddAction use ext
+  pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction use IsPretransitive, exists_vadd-eq
 
--- Class for faithful actions.
-pub record FaithfulVAdd {ℓ κ} (G : Type ℓ) (P : Type κ) ⦃vaddGP : VAdd G P⦄ : Type (ℓ ⊔ κ) where
-  -- Two elements `g₁` and `g₂` are equal whenever they act in the same way on all points.
-  pub eq_of_vadd_eq_vadd' : (g₁ g₂ : G) → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p) → g₁ ≐ g₂
+  pub mod IsPretransitive where
+    pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction.IsPretransitive use mk, of_vadd-eq
 
-abbrev pub FaithfulVAddᵖ {ℓ κ} : (G : Type ℓ) (P : Type κ) ⦃vaddGP : VAdd G P⦄ → Ω
-FaithfulVAddᵖ G P = ⟪ FaithfulVAdd G P ⟫
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext, map-add, map-zero
 
-pub mod FaithfulVAdd where
-  mod _ {ℓ κ} {G : Type ℓ} {P : Type κ} ⦃vaddGP : VAdd G P⦄ where
-    instance abbrev pub encodes : Enc (FaithfulVAdd G P)
-    encodes = by_prf λ x _ _. x
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use ext, map-mul, map-one
 
-    instance pub mere : Mere (FaithfulVAdd G P)
-    mere = Root.mere λ x _ _. x
+pub mod MulAction where
+  pub from mathlib.Algebra.Group.Action.Defs.MulAction use ext
+  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive, exists_smul-eq
 
-    pub mk : (eq_of_vadd_eq_vadd : (g₁ g₂ : G) → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p) → g₁ ≐ g₂)
-        → FaithfulVAdd G P
-    mk eq_of_vadd_eq_vadd = record { eq_of_vadd_eq_vadd' = eq_of_vadd_eq_vadd }
+  pub mod IsPretransitive where
+    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use mk, of_smul-eq
 
-  pub intro {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃vaddGP : VAdd G P⦄
-      (eq_of_vadd_eq_vadd : (g₁ g₂ : G) → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p) → g₁ ≡ g₂)
-      → FaithfulVAdd G P
-  intro eq_of_vadd_eq_vadd = mk (recode eq_of_vadd_eq_vadd)
+pub mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
+  pub from mathlib.Logic.Function.Basic.Surjective use forall₂
 
-pub from FaithfulVAdd use encodes as FaithfulVAdd-encodes, mere as FaithfulVAdd-mere
+pub mod Surjective where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    mod _ ⦃mR : Monoid R⦄ ⦃actRM : MulAction R M⦄ ⦃mS : Monoid S⦄ ⦃smulSM : SMul S M⦄
+        (f : R →* S) where
+      pub mul_action_left-one-smul :
+          (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) (b : M) → 𝟙 {α = S} • b ≐ b
+      mul_action_left-one-smul hsmul b =
+          rw (← MonoidHom.map-one f, out_eq (hsmul 𝟙 b)) (in_eq (one-smul R b))
 
-pub eq_of_vadd-eq-vadd {ℓ κ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃vaddGP : VAdd G P⦄
-    ⦃i : FaithfulVAdd G P⦄ {g₁ g₂ : G}
-    → ((p : P) → g₁ +ᵥ p ≡ g₂ +ᵥ p)
-    → g₁ ≡ g₂
-eq_of_vadd-eq-vadd ⦃i⦄ {g₁} {g₂} h = out_eq (i.eq_of_vadd_eq_vadd' g₁ g₂ h)
+      pub mul_action_left-mul-smul :
+          (hf : Surjective ⟦ f ⟧) (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) (y₁ y₂ : S)
+          (b : M)
+          → (y₁ * y₂) • b ≐ y₁ • y₂ • b
+      mul_action_left-mul-smul hf hsmul = recode (
+          (forall₂ hf {p = λ x y. (b : M) → (x * y) • b ≡ x • y • b}).1 λ a b x.
+            simp (← MonoidHom.map-mul {M = R} {N = S}, out_eq (hsmul (a * b) x),
+              mul-smul {α = R} {β = M} _, out_eq (hsmul b x), out_eq {A = M} (hsmul a (b • x))))
 
--- Class for faithful actions.
-pub record FaithfulSMul {ℓ κ} (M : Type ℓ) (α : Type κ) ⦃smulMα : SMul M α⦄ : Type (ℓ ⊔ κ) where
-  -- Two elements `m₁` and `m₂` are equal whenever they act in the same way on all points.
-  pub eq_of_smul_eq_smul' : (m₁ m₂ : M) → ((a : α) → m₁ • a ≡ m₂ • a) → m₁ ≐ m₂
+      -- Push forward the action of `R` on `M` along a compatible surjective map `f : R →* S`.
+      --
+      -- See also `Surjective.distrib_mul_action_left` and `Surjective.module_left`.
+      abbrev pub mul_action_left :
+          (hf : Surjective ⟦ f ⟧) (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) → MulAction S M
+      mul_action_left hf hsmul = record {
+        to_semigroup_action = record {
+          to_smul = smulSM;
+          mul_smul' = mul_action_left-mul-smul hf hsmul;
+        };
+        one_smul' = mul_action_left-one-smul hsmul;
+      }
 
-abbrev pub FaithfulSMulᵖ {ℓ κ} : (M : Type ℓ) (α : Type κ) ⦃smulMα : SMul M α⦄ → Ω
-FaithfulSMulᵖ M α = ⟪ FaithfulSMul M α ⟫
+    -- Push forward the action of `R` on `M` along a compatible surjective map `f : R →+ S`.
+    abbrev pub add_action_left :
+        ⦃mR : AddMonoid R⦄ ⦃actRM : AddAction R M⦄ ⦃mS : AddMonoid S⦄ ⦃vaddSM : VAdd S M⦄
+        (f : R →+ S) (hf : Surjective ⟦ f ⟧) (hvadd : (c : R) (x : M) → ⟦ f ⟧ c +ᵥ x ≐ c +ᵥ x)
+        → AddAction S M
+    add_action_left ⦃vaddSM⦄ f hf hvadd = record {
+      to_add_semigroup_action = record {
+        to_vadd = vaddSM;
+        add_vadd' =
+            unfold law in
+            λ y₁ y₂ b. obtain (Surjective.unfold hf y₁) λ a ha.
+              obtain (Surjective.unfold hf y₂) λ c hc. in_eq (
+                rw (← ha, ← hc, ← AddMonoidHom.map-add f a c, out_eq (hvadd (a + c) b),
+                    out_eq (hvadd c b), out_eq (hvadd a (c +ᵥ b)))
+                  (add-vadd a c b));
+      };
+      zero_vadd' =
+          unfold law in
+          λ b. in_eq (rw (← AddMonoidHom.map-zero f, out_eq (hvadd 𝟘 b)) (zero-vadd R b));
+    }
 
-pub mod FaithfulSMul where
-  mod _ {ℓ κ} {M : Type ℓ} {α : Type κ} ⦃smulMα : SMul M α⦄ where
-    instance abbrev pub encodes : Enc (FaithfulSMul M α)
-    encodes = by_prf λ x _ _. x
+pub mod MulAction where
+  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ (α : Type μ) where
+    pub comp_hom-mul-smul :
+        ⦃mM : Monoid M⦄ ⦃actMα : MulAction M α⦄ ⦃mN : Monoid N⦄ (g : N →* M) (x x' : N) (x'' : α)
+        → SMul.comp-smul ⟦ g ⟧ (x * x') x'' ≐ SMul.comp-smul ⟦ g ⟧ x (SMul.comp-smul ⟦ g ⟧ x' x'')
+    comp_hom-mul-smul g x x' x'' =
+        simp map-mul (MulAction-to_semigroup_action.mul_smul' (⟦ g ⟧ x) (⟦ g ⟧ x') x'')
 
-    instance pub mere : Mere (FaithfulSMul M α)
-    mere = Root.mere λ x _ _. x
+    mod _ ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄ ⦃actMα : MulAction M α⦄ ⦃mN : Monoid N⦄ (g : N →* M) where
+      pub comp_hom-one-smul : (x : α) → SMul.comp-smul ⟦ g ⟧ 𝟙 x ≐ x
+      comp_hom-one-smul x = simp map-one (in_eq (one-smul M x))
 
-    pub mk : (eq_of_smul_eq_smul : (m₁ m₂ : M) → ((a : α) → m₁ • a ≡ m₂ • a) → m₁ ≐ m₂)
-        → FaithfulSMul M α
-    mk eq_of_smul_eq_smul = record { eq_of_smul_eq_smul' = eq_of_smul_eq_smul }
+      -- A multiplicative action of `M` on `α` and a monoid homomorphism `N → M` induce
+      -- a multiplicative action of `N` on `α`.
+      abbrev pub comp_hom : MulAction N α
+      comp_hom = record {
+        to_semigroup_action = record {
+          to_smul = record { smul = SMul.comp-smul ⟦ g ⟧ };
+          mul_smul' = comp_hom-mul-smul g;
+        };
+        one_smul' = comp_hom-one-smul;
+      }
 
-  pub intro {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
-      (eq_of_smul_eq_smul : (m₁ m₂ : M) → ((a : α) → m₁ • a ≡ m₂ • a) → m₁ ≡ m₂)
-      → FaithfulSMul M α
-  intro eq_of_smul_eq_smul = mk (recode eq_of_smul_eq_smul)
+pub mod AddAction where
+  -- An additive action of `M` on `α` and an additive monoid homomorphism `N → M` induce
+  -- an additive action of `N` on `α`.
+  abbrev pub comp_hom {ℓ κ μ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ (α : Type μ) ⦃cα : Coded α⦄
+      ⦃mM : AddMonoid M⦄ ⦃actMα : AddAction M α⦄ ⦃mN : AddMonoid N⦄ (g : N →+ M)
+      → AddAction N α
+  comp_hom {M} α g = record {
+    to_add_semigroup_action = record {
+      to_vadd = record { vadd = VAdd.comp-vadd ⟦ g ⟧ };
+      add_vadd' =
+          unfold law in
+          λ x x' x''.
+            simp map-add (AddAction-to_add_semigroup_action.add_vadd' (⟦ g ⟧ x) (⟦ g ⟧ x') x'');
+    };
+    zero_vadd' = unfold law in λ x. in_eq (rw (AddMonoidHom.map-zero g) (zero-vadd M x));
+  }
 
-pub from FaithfulSMul use encodes as FaithfulSMul-encodes, mere as FaithfulSMul-mere
+pub mod MulAction where
+  pub comp_hom-smul_def {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
+      ⦃mE : Monoid E⦄ ⦃mF : Monoid F⦄ ⦃actFG : MulAction F G⦄ (f : E →* F) (a : E) (x : G)
+      → let instance i = comp_hom G f in a • x ≡ ⟦ f ⟧ a • x
+  comp_hom-smul_def f a x = refl
 
-mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} where
-  pub eq_of_smul-eq-smul : ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ ⦃i : FaithfulSMul M α⦄ {m₁ m₂ : M}
-      → ((a : α) → m₁ • a ≡ m₂ • a)
-      → m₁ ≡ m₂
-  eq_of_smul-eq-smul ⦃i⦄ {m₁} {m₂} h = out_eq (i.eq_of_smul_eq_smul' m₁ m₂ h)
+pub mod AddAction where
+  pub comp_hom-vadd_def {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
+      ⦃mE : AddMonoid E⦄ ⦃mF : AddMonoid F⦄ ⦃actFG : AddAction F G⦄ (f : E →+ F) (a : E) (x : G)
+      → let instance i = comp_hom G f in a +ᵥ x ≡ ⟦ f ⟧ a +ᵥ x
+  comp_hom-vadd_def f a x = refl
 
-  instance pub faithful_vadd_of_subsingleton :
-      ⦃vaddMα : VAdd M α⦄ ⦃ssM : Subsingleton M⦄ → FaithfulVAdd M α
-  faithful_vadd_of_subsingleton ⦃ssM⦄ = record { eq_of_vadd_eq_vadd' = λ a b _. ssM.all_eq' a b }
+pub mod MulAction where
+  pub mod IsPretransitive where
+    -- If an action is transitive, then composing this action with a surjective homomorphism gives
+    -- again a transitive action.
+    pub comp_hom {ℓ κ μ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
+        ⦃mE : Monoid E⦄ ⦃mF : Monoid F⦄ ⦃actFG : MulAction F G⦄ ⦃preFG : IsPretransitive F G⦄
+        {f : E →* F} (hf : Surjective ⟦ f ⟧)
+        → let instance i = MulAction.comp_hom G f in IsPretransitive E G
+    comp_hom {F} hf = mk ⦃smulMα = _⦄ λ x y.
+        obtain (exists_smul-eq F x y)
+          λ m hm. obtain (Surjective.unfold hf m) λ e he. in_ex e (in_eq (ap (λ z. z • x) he ∙ hm))
 
-  instance pub faithful_smul_of_subsingleton :
-      ⦃smulMα : SMul M α⦄ ⦃ssM : Subsingleton M⦄ → FaithfulSMul M α
-  faithful_smul_of_subsingleton ⦃ssM⦄ = record { eq_of_smul_eq_smul' = λ a b _. ssM.all_eq' a b }
+pub mod AddAction where
+  pub mod IsPretransitive where
+    pub comp_hom {ℓ κ μ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
+        ⦃mE : AddMonoid E⦄ ⦃mF : AddMonoid F⦄ ⦃actFG : AddAction F G⦄ ⦃preFG : IsPretransitive F G⦄
+        {f : E →+ F} (hf : Surjective ⟦ f ⟧)
+        → let instance i = AddAction.comp_hom G f in IsPretransitive E G
+    comp_hom {F} hf = mk ⦃vaddMα = _⦄ λ x y.
+        obtain (exists_vadd-eq F x y)
+          λ m hm. obtain (Surjective.unfold hf m) λ e he. in_ex e (in_eq (ap (λ z. z +ᵥ x) he ∙ hm))
 
-  pub smul_left_Injective' : ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ ⦃fsmMα : FaithfulSMul M α⦄
-      → Injective {β = α → α} λ (x₁ : M) x₂. x₁ • x₂
-  smul_left_Injective' = Injective.fold λ a b h. eq_of_smul-eq-smul (fun_ext⁻ h)
+pub mod MulAction where
+  pub mod IsPretransitive where
+    pub of_comp_hom {ℓ κ μ} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃actNα : MulAction N α⦄ (f : M →* N)
+        ⦃h : let instance i = MulAction.comp_hom α f in IsPretransitive M α⦄
+        → IsPretransitive N α
+    of_comp_hom f = of_smul-eq ⦃smulMα = _⦄ ⟦ f ⟧ λ c x. refl
 
-  pub vadd_left_Injective' : ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ ⦃fvaMα : FaithfulVAdd M α⦄
-      → Injective {β = α → α} λ (x₁ : M) x₂. x₁ +ᵥ x₂
-  vadd_left_Injective' = Injective.fold λ a b h. eq_of_vadd-eq-vadd (fun_ext⁻ h)
+pub mod AddAction where
+  pub mod IsPretransitive where
+    pub of_comp_hom {ℓ κ μ} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃actNα : AddAction N α⦄ (f : M →+ N)
+        ⦃h : let instance i = AddAction.comp_hom α f in IsPretransitive M α⦄
+        → IsPretransitive N α
+    of_comp_hom f = of_vadd-eq ⦃vaddMα = _⦄ ⟦ f ⟧ λ c x. refl
 
--- `smul_of_mul` is faithful when there is a (right) identity.
-instance pub faithful_smul_self {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃moR : MulOneClass R⦄ → FaithfulSMul R R
-faithful_smul_self R =
-    let f : (r₁ r₂ : R) → ((a : R) → r₁ • a ≡ r₂ • a) → r₁ ≡ r₂ =
-      λ r₁ r₂ h. sym (mul-one r₁) ∙ h 𝟙 ∙ mul-one r₂ in
-    FaithfulSMul.mk (recode f)
+pub mod MonoidHom where
+  -- If the multiplicative action of `M` on `N` is compatible with multiplication on `N`, then
+  -- `λ x. x • 𝟙` is a monoid homomorphism from `M` to `N`.
+  unfoldable pub smul_one_hom {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃moN : MulOneClass N⦄
+      ⦃actMN : MulAction M N⦄ ⦃stM : IsScalarTower M N N⦄
+      → M →* N
+  smul_one_hom {M} {N} = record {
+    to_one_hom = record { to_fun = ◌• 𝟙; map_one'' = in_eq (one-smul M 𝟙) };
+    map_mul'' = λ _ _. rw (smul-one-mul {M = M} {N = N}, smul-smul {M = M} {α = N}) in_refl;
+  }
 
--- `vadd_of_add` is faithful when there is a (right) identity.
-instance pub faithful_vadd_self {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃azR : AddZeroClass R⦄ → FaithfulVAdd R R
-faithful_vadd_self R = FaithfulVAdd.intro λ r₁ r₂ h. sym (add-zero r₁) ∙ h 𝟘 ∙ add-zero r₂
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄
+      ⦃azN : AddZeroClass N⦄ ⦃actMN : AddAction M N⦄ ⦃vaaM : VAddAssocClass M N N⦄ where
+    -- If the additive action of `M` on `N` is compatible with addition on `N`, then
+    -- `λ x. x +ᵥ 𝟘` is an additive monoid homomorphism from `M` to `N`.
+    unfoldable pub vadd_zero_hom : M →+ N
+    vadd_zero_hom = record {
+      to_zero_hom = record { to_fun = ◌+ᵥ 𝟘; map_zero'' = in_eq (zero-vadd M 𝟘) };
+      map_add'' = λ x y. rw (vadd-zero-add {M = M} {N = N}, vadd-vadd {M = M} {α = N}) in_refl;
+    }
 
--- `Mul.to_smul_mul_opposite` is faithful when there is a (left) identity.
-instance pub faithful_smul_mul_opposite {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃moR : MulOneClass R⦄ → FaithfulSMul (R ᵐᵒᵖ) R
-faithful_smul_mul_opposite R =
-    FaithfulSMul.intro λ m₁ m₂ h. MulOpposite.unop_inj.0 (sym (one-mul _) ∙ h 𝟙 ∙ one-mul _)
+    pub vadd_zero_hom_apply : (x : M) → ⟦ vadd_zero_hom ⟧ x ≡ x +ᵥ 𝟘
+    unfolding vadd_zero_hom DFunLike.coe
+    vadd_zero_hom_apply x = refl
 
--- `Add.to_vadd_add_opposite` is faithful when there is a (left) identity.
-instance pub faithful_vadd_add_opposite {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃azR : AddZeroClass R⦄ → FaithfulVAdd (R ᵃᵒᵖ) R
-faithful_vadd_add_opposite R =
-    FaithfulVAdd.intro λ m₁ m₂ h. AddOpposite.unop_inj.0 (sym (zero-add _) ∙ h 𝟘 ∙ zero-add _)
+pub mod MonoidHom where
+  pub smul_one_hom_apply {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃moN : MulOneClass N⦄
+      ⦃actMN : MulAction M N⦄ ⦃stM : IsScalarTower M N N⦄ (x : M)
+      → ⟦ smul_one_hom {M = M} {N = N} ⟧ x ≡ x • 𝟙
+  unfolding DFunLike.coe smul_one_hom
+  smul_one_hom_apply x = refl
 
--- `smul_of_mul` is faithful when multiplication is right cancellative.
-instance pub faithful_smul_of_is_right_cancel_mul {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃rcmR : IsRightCancelMul R⦄ → FaithfulSMul R R
-faithful_smul_of_is_right_cancel_mul R = FaithfulSMul.intro λ r₁ r₂ h. (mul_left_inj r₁).0 (h r₁)
+mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ (N : Type κ) ⦃cN : Coded N⦄ where
+  -- A monoid homomorphism between two monoids M and N can be equivalently specified by a
+  -- multiplicative action of M on N that is compatible with the multiplication on N.
+  unfoldable pub monoid_hom_equiv_mul_action_is_scalar_tower : ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
+      → (M →* N) ≃ Subtype λ (x : MulAction M N). let instance x' = x in IsScalarTowerᵖ M N N
+  unfolding DFunLike.coe MonoidHom.smul_one_hom
+  monoid_hom_equiv_mul_action_is_scalar_tower =
+      Equiv.mk
+        (λ f.
+          let instance if' = SMul.comp N ⟦ f ⟧ in
+          (MulAction.comp_hom N f, enc (SMul.comp-is_scalar_tower {α = N} {β = N} ⟦ f ⟧)))
+        (λ x. let instance ix = x.0 in MonoidHom.smul_one_hom ⦃stM = dec x.1⦄)
+        (in_all λ f. in_eq (MonoidHom.ext λ m. mul-one (⟦ f ⟧ m)))
+        (in_all λ (val, property). in_eq (Subtype.ext (MulAction.ext (funext₂
+            (smul-one-smul N ⦃smulMN = val.to_smul⦄ ⦃smulMα = val.to_smul⦄ ⦃stM = dec property⦄)))))
 
--- `vadd_of_add` is faithful when addition is right cancellative.
-instance pub faithful_vadd_of_is_right_cancel_add {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃rcaR : IsRightCancelAdd R⦄ → FaithfulVAdd R R
-faithful_vadd_of_is_right_cancel_add R = FaithfulVAdd.intro λ r₁ r₂ h. (add_left_inj r₁).0 (h r₁)
+  -- A monoid homomorphism between two additive monoids M and N can be equivalently
+  -- specified by an additive action of M on N that is compatible with the addition on N.
+  unfoldable pub add_monoid_hom_equiv_add_action_vadd_assoc_class :
+      ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
+      → (M →+ N) ≃ Subtype λ (x : AddAction M N). let instance x' = x in VAddAssocClassᵖ M N N
+  unfolding AddMonoidHom.vadd_zero_hom DFunLike.coe
+  add_monoid_hom_equiv_add_action_vadd_assoc_class =
+      Equiv.mk
+        (λ f.
+          let instance if' = VAdd.comp N ⟦ f ⟧ in
+          (AddAction.comp_hom N f, enc (VAdd.comp-vadd_assoc_class {α = N} {β = N} ⟦ f ⟧)))
+        (λ x. let instance ix = x.0 in AddMonoidHom.vadd_zero_hom ⦃vaaM = dec x.1⦄)
+        (in_all λ f. in_eq (AddMonoidHom.ext λ m. add-zero (⟦ f ⟧ m)))
+        (in_all λ (val, property). in_eq (Subtype.ext (AddAction.ext (funext₂ (
+            vadd-zero-vadd N ⦃vaddMN = val.to_vadd⦄ ⦃vaddMα = val.to_vadd⦄
+              ⦃vaaM = dec property⦄)))))
 
--- `Mul.to_smul_mul_opposite` is faithful when multiplication is left cancellative
-instance pub faithful_smul_mul_opposite_of_left_cancel {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃lcmR : IsLeftCancelMul R⦄ → FaithfulSMul (R ᵐᵒᵖ) R
-faithful_smul_mul_opposite_of_left_cancel R = FaithfulSMul.intro λ m₁ m₂ h.
-    MulOpposite.unop_inj.0 ((mul_right_inj (MulOpposite.unop m₁)).0 (h (MulOpposite.unop m₁)))
-
-pub mod AddOpposite where
-  -- `Add.to_vadd_add_opposite` is faithful when addition is left cancellative
-  instance pub faithful_vadd_of_is_left_cancel_add {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃lcaR : IsLeftCancelAdd R⦄ → FaithfulVAdd (R ᵃᵒᵖ) R
-  faithful_vadd_of_is_left_cancel_add R =
-      FaithfulVAdd.intro λ m₁ m₂ h. unop_inj.0 ((add_right_inj (unop m₁)).0 (h (unop m₁)))
-
-pub from AddOpposite use
-    faithful_vadd_of_is_left_cancel_add as AddOpposite-faithful_vadd_of_is_left_cancel_add
-
-pub mod FaithfulSMul where
-  pub iff_Injective-smul-one {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃moA : MulOneClass A⦄
-      ⦃smulRA : SMul R A⦄ ⦃stR : IsScalarTower R A A⦄
-      → FaithfulSMul R A ↔ Injective {β = A} λ (r : R). r • 𝟙
-  iff_Injective-smul-one R A =
-      (λ x. Injective.fold λ r₁ _ hr.
-          let x' = x in
-          eq_of_smul-eq-smul ⦃i = x'⦄
-            λ a. rw (← one-mul a, ← smul-mul_assoc r₁ 𝟙 a, ← smul-mul_assoc, hr),
-        λ h. mk λ r₁ r₂ hr. in_eq (Injective.unfold h r₁ r₂ (hr 𝟙)))
-
-pub mod FaithfulVAdd where
-  pub iff_Injective-vadd-zero {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃azA : AddZeroClass A⦄
-      ⦃vaddRA : VAdd R A⦄ ⦃vaaR : VAddAssocClass R A A⦄
-      → FaithfulVAdd R A ↔ Injective {β = A} λ (r : R). r +ᵥ 𝟘
-  iff_Injective-vadd-zero R A =
-      (λ hf. Injective.fold λ r₁ r₂ hr. out_eq (
-          hf.eq_of_vadd_eq_vadd' r₁ r₂ λ a.
-            sym (ap (λ x. r₁ +ᵥ x) (zero-add a))
-            ∙ sym (vadd-add_assoc r₁ 𝟘 a)
-            ∙ ap (λ x. x + a) hr
-            ∙ vadd-add_assoc r₂ 𝟘 a
-            ∙ ap (λ x. r₂ +ᵥ x) (zero-add a)),
-        λ h. intro λ r₁ r₂ hr. Injective.unfold h r₁ r₂ (hr 𝟘))
-
-  pub iff {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gG : AddGroup G⦄
-      ⦃actGα : AddAction G α⦄
-      → FaithfulVAdd G α ↔ ((g : G) → ((a : α) → g +ᵥ a ≡ a) → g ≡ 𝟘)
-  iff {G} = (λ h g ha. eq_of_vadd-eq-vadd ⦃i = h⦄ λ a. ha a ∙ sym (zero-vadd G a),
-      λ h. intro λ a₁ a₂ h'.
-        let e : - a₂ ≡ - a₁ = eq-neg_of_add-eq-zero_left {a = - a₂} {b = a₁} (
-          h (- a₂ + a₁) λ a.
-            add-vadd (- a₂) a₁ a
-            ∙ (neg-vadd-eq_iff {G = G} {g = a₂} {a = a₁ +ᵥ a} {b = a}).1 (h' a)) in
-        sym (neg-neg a₁) ∙ ap (λ z. - z) (sym e) ∙ neg-neg a₂)
-
-pub mod FaithfulSMul where
-  pub iff {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄
-      → FaithfulSMul G α ↔ ((g : G) → ((a : α) → g • a ≡ a) → g ≡ 𝟙)
-  iff {G} {α} = (λ h g ha. eq_of_smul-eq-smul {α = α} ⦃i = h⦄ λ a. rw (one-smul G a) (ha a),
-      λ h. intro λ a₁ a₂ h'.
-        let e : a₂ ⁻¹ ≡ a₁ ⁻¹ =
-          eq-inv_of_mul-eq-one_left
-            (h (a₂ ⁻¹ * a₁) λ a. rw (mul-smul (a₂ ⁻¹) a₁ a) ((inv-smul-eq_iff {G = G}).1 (h' a))) in
-        sym (inv-inv a₁) ∙ ap (λ y. y ⁻¹) (sym e) ∙ inv-inv a₂)
-
-  pub tower_bot {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-      ⦃mS : Monoid S⦄ ⦃moT : MulOneClass T⦄ ⦃smulRS : SMul R S⦄ ⦃smulRT : SMul R T⦄
-      ⦃actST : MulAction S T⦄ ⦃stR : IsScalarTower R S S⦄ ⦃stR' : IsScalarTower R T T⦄
-      ⦃stR'' : IsScalarTower R S T⦄ ⦃fsmRT : FaithfulSMul R T⦄
-      → FaithfulSMul R S
-  unfolding Injectiveᵖ
-  tower_bot R S T ⦃fsmRT⦄ =
-      let o : S = 𝟙 in
-      (iff_Injective-smul-one R S).1
-        let g : (r₁ r₂ : R) → r₁ • o ≡ r₂ • o → r₁ ≡ r₂ = λ r₁ r₂ hr.
-            Injective.unfold ((iff_Injective-smul-one R T).0 fsmRT) r₁ r₂ (
-              rw (← one-smul S 𝟙, ← smul_assoc {α = T} {M = R} {N = S} r₁,
-                  ← smul_assoc {α = T} {M = R} {N = S} r₂, hr)
-                refl) in
-          enc g
-
-pub mod FaithfulVAdd where
-  pub tower_bot {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-      ⦃mS : AddMonoid S⦄ ⦃azT : AddZeroClass T⦄ ⦃vaddRS : VAdd R S⦄ ⦃vaddRT : VAdd R T⦄
-      ⦃actST : AddAction S T⦄ ⦃vaaR : VAddAssocClass R S S⦄ ⦃vaaR' : VAddAssocClass R T T⦄
-      ⦃vaaR'' : VAddAssocClass R S T⦄ ⦃fvaRT : FaithfulVAdd R T⦄
-      → FaithfulVAdd R S
-  tower_bot R S T ⦃fvaRT⦄ = (iff_Injective-vadd-zero R S).1 (
-      Injective.fold λ r₁ r₂ hr.
-        Injective.unfold ((iff_Injective-vadd-zero R T).0 fvaRT) r₁ r₂
-          (rw (← zero-vadd S {α = T} 𝟘, ← vadd_assoc r₁, ← vadd_assoc r₂, hr) refl))
-
-pub mod FaithfulSMul where
-  pub trans {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-      ⦃mS : Monoid S⦄ ⦃moT : MulOneClass T⦄ ⦃smulRS : SMul R S⦄ ⦃stR : IsScalarTower R S S⦄
-      ⦃actST : MulAction S T⦄ ⦃stS : IsScalarTower S T T⦄ ⦃smulRT : SMul R T⦄
-      ⦃stR' : IsScalarTower R T T⦄ ⦃stR'' : IsScalarTower R S T⦄ ⦃fsmRS : FaithfulSMul R S⦄
-      ⦃fsmST : FaithfulSMul S T⦄
-      → FaithfulSMul R T
-  unfolding Injectiveᵖ
-  trans R S T ⦃fsmRS⦄ ⦃fsmST⦄ =
-      let o : T = 𝟙 in
-      (iff_Injective-smul-one R T).1
-        let g : (r₁ r₂ : R) → r₁ • o ≡ r₂ • o → r₁ ≡ r₂ = λ r₁ r₂ hr.
-            Injective.unfold ((iff_Injective-smul-one R S).0 fsmRS) r₁ r₂ (
-              Injective.unfold ((iff_Injective-smul-one S T).0 fsmST) (r₁ • 𝟙) (r₂ • 𝟙) (
-                rw (smul_assoc {α = T} {M = R} {N = S} r₁, smul_assoc {α = T} {M = R} {N = S} r₂,
-                    one-smul S)
-                  hr)) in
-          enc g
-
-pub mod FaithfulVAdd where
-  pub trans {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (T : Type μ) ⦃cT : Coded T⦄
-      ⦃mS : AddMonoid S⦄ ⦃azT : AddZeroClass T⦄ ⦃vaddRS : VAdd R S⦄ ⦃vaaR : VAddAssocClass R S S⦄
-      ⦃actST : AddAction S T⦄ ⦃vaaS : VAddAssocClass S T T⦄ ⦃vaddRT : VAdd R T⦄
-      ⦃vaaR' : VAddAssocClass R T T⦄ ⦃vaaR'' : VAddAssocClass R S T⦄ ⦃fvaRS : FaithfulVAdd R S⦄
-      ⦃fvaST : FaithfulVAdd S T⦄
-      → FaithfulVAdd R T
-  trans R S T ⦃fvaRS⦄ ⦃fvaST⦄ = (iff_Injective-vadd-zero R T).1 (
-      Injective.fold λ r₁ r₂ hr. Injective.unfold ((iff_Injective-vadd-zero R S).0 fvaRS) r₁ r₂ (
-        Injective.unfold ((iff_Injective-vadd-zero S T).0 fvaST) (r₁ +ᵥ 𝟘) (r₂ +ᵥ 𝟘) (
-          rw (vadd_assoc {α = T} {M = R} {N = S} r₁, vadd_assoc {α = T} {M = R} {N = S} r₂,
-              zero-vadd S)
-            hr)))
-
-pub mod IsScalarTower where
-  -- Let Q / P / N / M be a tower. If Q / N / M, Q / P / M and Q / P / N are
-  -- scalar towers, then P / N / M is also a scalar tower.
-  pub to₁₂₃ {ℓ κ μ ν} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ (N : Type κ) ⦃cN : Coded N⦄ (P : Type μ) ⦃cP : Coded P⦄
-      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃smulMN : SMul M N⦄ ⦃smulMP : SMul M P⦄ ⦃smulMQ : SMul M Q⦄
-      ⦃smulNP : SMul N P⦄ ⦃smulNQ : SMul N Q⦄ ⦃smulPQ : SMul P Q⦄ ⦃fsmPQ : FaithfulSMul P Q⦄
-      ⦃stM : IsScalarTower M N Q⦄ ⦃stM' : IsScalarTower M P Q⦄ ⦃stN : IsScalarTower N P Q⦄
-      → IsScalarTower M N P
-  to₁₂₃ M N P Q = mk λ m n p. in_eq (
-      Injective.unfold (smul_left_Injective' {α = Q}) _ _ (
-        fun_ext λ q.
-          rw (smul_assoc {α = Q} (m • n), smul_assoc {α = Q} m n, smul_assoc {α = Q} m (n • p),
-              smul_assoc {α = Q} n p)
-            refl))
-
-pub mod VAddAssocClass where
-  pub to₁₂₃ {ℓ κ μ ν} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ (N : Type κ) ⦃cN : Coded N⦄ (P : Type μ) ⦃cP : Coded P⦄
-      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃vaddMN : VAdd M N⦄ ⦃vaddMP : VAdd M P⦄ ⦃vaddMQ : VAdd M Q⦄
-      ⦃vaddNP : VAdd N P⦄ ⦃vaddNQ : VAdd N Q⦄ ⦃vaddPQ : VAdd P Q⦄ ⦃fvaPQ : FaithfulVAdd P Q⦄
-      ⦃vaaM : VAddAssocClass M N Q⦄ ⦃vaaM' : VAddAssocClass M P Q⦄ ⦃vaaN : VAddAssocClass N P Q⦄
-      → VAddAssocClass M N P
-  to₁₂₃ M N P Q = mk λ m n p. in_eq (
-      Injective.unfold (vadd_left_Injective' {α = Q}) _ _ (
-        fun_ext λ q.
-          rw (vadd_assoc {α = Q} (m +ᵥ n), vadd_assoc {α = Q} m n, vadd_assoc {α = Q} m (n +ᵥ p),
-              vadd_assoc {α = Q} n p)
-            refl))
-
-pub mod MulOpposite where
-  instance pub faithful_smul {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃smulαM : SMul α M⦄ ⦃fsmαM : FaithfulSMul α M⦄
-      → FaithfulSMul α (M ᵐᵒᵖ)
-  unfolding MulOpposite
-  faithful_smul ⦃fsmαM⦄ =
-      FaithfulSMul.mk λ m₁ m₂ ha. fsmαM.eq_of_smul_eq_smul' m₁ m₂ λ m. ap unop (ha (op m))
-
-pub from MulOpposite use faithful_smul as MulOpposite-faithful_smul
+-- ── rulesets
+pub ruleset simps = (AddMonoidHom.vadd_zero_hom_apply, MonoidHom.smul_one_hom_apply)

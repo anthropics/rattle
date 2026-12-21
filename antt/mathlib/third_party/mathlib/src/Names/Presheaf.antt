@@ -1,209 +1,245 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Presheaf`.
+-- What the library has under `PresheafOfModules`.
 
-pub from mathlib.CategoryTheory.Generator.Presheaf.Presheaf use
-    free_yoneda, free_yoneda-map, free_yoneda-obj, free_yoneda_hom_equiv-comp,
-    free_yoneda_hom_equiv-comp_assoc, free_yoneda_hom_equiv_symm_comp,
-    free_yoneda_hom_equiv_symm_comp_assoc, has_separator, is_separating, is_separator
-unfoldable pub from mathlib.CategoryTheory.Generator.Presheaf.Presheaf use free_yoneda_hom_equiv
-pub from mathlib.CategoryTheory.Limits.Presheaf.Presheaf use
-    Final-to_costructured_arrow-comp-pre, IsIso-of_IsLeftKanExtension,
-    IsLeftAdjoint-of_PreservesColimits, IsLeftKanExtension-along_ulift_yoneda_iff,
-    IsLeftKanExtension-of_PreservesColimits, PreservesColimitsOfSize-of_IsLeftKanExtension,
-    cocone_of_representable, cocone_of_representable-pt, cocone_of_representable-ι-app,
-    cocone_of_representable_naturality,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-cocone_app_naturality,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-cocone_app_naturality_assoc,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-hom_ext,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-hom_ext_iff,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-inv-app-app_apply_eq-id,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-nat_trans-app-ulift_yoneda-obj,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-presheaf_hom_naturality,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-presheaf_hom_naturality_assoc,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-ulift_yoneda_equiv-presheaf_hom-ulift_yoneda-obj,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-ulift_yoneda_equiv-ι-presheaf_hom,
-    functor_to_representables, functor_to_representables-map, functor_to_representables-obj,
-    is_iso_functor, is_iso_functor_left, is_left_kan_extension_functor_opposite,
-    is_left_kan_extension_lan_op, is_left_kan_extension_opposite_obj,
-    is_left_kan_extension_yoneda_map, map-comp-ulift_yoneda_equiv-down,
-    map-comp-ulift_yoneda_equiv-down_assoc, preserves_colimits_of_size_left_kan_extension,
-    restricted_ulift_yoneda, restricted_ulift_yoneda-map-app, restricted_ulift_yoneda-obj-map,
-    restricted_ulift_yoneda_hom_equiv'_symm_app_naturality_left,
-    restricted_ulift_yoneda_hom_equiv'_symm_app_naturality_left_assoc,
-    restricted_ulift_yoneda_hom_equiv'_symm_naturality_right,
-    restricted_ulift_yoneda_hom_equiv'_symm_naturality_right_assoc, tautological_cocone,
-    tautological_cocone', tautological_cocone'-pt, tautological_cocone'-ι-app,
-    tautological_cocone-pt, tautological_cocone-ι-app, ulift_yoneda_adjunction-hom_equiv-app,
-    ulift_yoneda_adjunction-unit-app-app, unique_hom_left_extension_lan,
-    unique_hom_left_extension_ulift_yoneda, unique_hom_left_extension_ulift_yoneda-hom-comp-eq,
-    unique_hom_left_extension_yoneda, unique_hom_left_extension_yoneda-hom-comp-eq
-unfoldable pub from mathlib.CategoryTheory.Limits.Presheaf.Presheaf use
-    colimit_of_representable, comp_ulift_yoneda_iso_ulift_yoneda_comp_lan,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-cocone_app,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-extension_hom,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-nat_trans,
-    comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-presheaf_hom, is_colimit_tautological_cocone,
-    is_colimit_tautological_cocone', is_extension_along_ulift_yoneda,
-    restricted_ulift_yoneda_hom_equiv, restricted_ulift_yoneda_hom_equiv', ulift_yoneda_adjunction,
-    unique_extension_along_ulift_yoneda
-pub from mathlib.CategoryTheory.Limits.Types.PreservesLimit.Presheaf use
-    Nonempty-IsLimit-map_cone_iff, cocone_comp_shrink_yoneda_hom_equiv_apply_coe,
-    cocone_comp_shrink_yoneda_hom_equiv_symm_apply, cocone_pt_to_shrink_yoneda-comp,
-    cocone_pt_to_shrink_yoneda-comp_assoc, preserves_limit-eq-is_local,
-    preserves_limit-eq-is_local-single, preserves_limit_hom_family, preserves_limit_hom_family_src,
-    preserves_limit_hom_family_tgt, preserves_limits_of_shape-eq-is_local
-unfoldable pub from mathlib.CategoryTheory.Limits.Types.PreservesLimit.Presheaf use
-    cocone_comp_shrink_yoneda_hom_equiv, cocone_pt_to_shrink_yoneda
-pub from mathlib.CategoryTheory.Presentable.Presheaf.Presheaf use
-    is_cardinal_locally_presentable, is_cardinal_presentable_free_yoneda,
-    is_cardinal_presentable_functor_opposite, is_locally_presentable_functor_opposite,
-    is_strong_generator
-pub from mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf use
-    coherent_extensive_equivalence, coherent_extensive_equivalence-counit_iso-hom-app-hom-app,
-    coherent_extensive_equivalence-counit_iso-inv-app-hom-app,
-    coherent_extensive_equivalence-functor-map-hom, coherent_extensive_equivalence-functor-obj-obj,
-    coherent_extensive_equivalence-inverse-map-hom, coherent_extensive_equivalence-inverse-obj-obj,
-    coherent_extensive_equivalence-unit_iso-hom-app-hom-app,
-    coherent_extensive_equivalence-unit_iso-inv-app-hom-app, has_sheaf_compose_coherent_topology,
-    has_sheaf_compose_coherent_topology_of_projective, preserves_finite_products_opposite_obj
-pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.Presheaf use FamilyOfElementsOnObjects
-pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use
-    IsLocallyInjective, IsLocallyInjectiveᵖ, equalizer_sieve-eq-top_iff, equalizer_sieve-mem,
-    equalizer_sieve-mem_of_equalizer_sieve-app-mem, equalizer_sieve_apply,
-    equalizer_sieve_self_eq-top, is_locally_injective, is_locally_injective_comp,
-    is_locally_injective_forget, is_locally_injective_fun_ι_opposite, is_locally_injective_to_plus,
-    is_locally_injective_to_sheafify, is_locally_injective_to_sheafify'
-unfoldable pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use equalizer_sieve
-pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
-    IsLocallySurjective, IsLocallySurjectiveᵖ, app-local_preimage, comp-IsLocallyInjective_iff,
-    comp-IsLocallySurjective_iff, image_sieve-app,
-    image_sieve-cofan_is_colimit_desc-shrink_yoneda-map, image_sieve-eq-sieve_of_section,
-    image_sieve-mem, image_sieve-whisker-forget, image_sieve_apply, is_locally_surjective_comp,
-    is_locally_surjective_fun_to_range_sheafify, is_locally_surjective_fun_whisker,
-    is_locally_surjective_of_iso, is_locally_surjective_to_plus, is_locally_surjective_to_sheafify,
-    is_locally_surjective_to_sheafify', pullback-image_sieve
-unfoldable pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
-    image_sieve, local_preimage, sheafification_iso_image_presheaf
-pub from mathlib.CategoryTheory.Sites.Monoidal.Presheaf use
-    functor_enriched_hom_coyoneda_obj_equiv-curry_naturality,
-    functor_enriched_hom_coyoneda_obj_equiv-naturality,
-    functor_enriched_hom_coyoneda_obj_equiv-naturality-has_enriched_hom,
-    functor_enriched_hom_coyoneda_obj_equiv_naturality,
-    functor_enriched_hom_coyoneda_obj_equiv_naturality-has_enriched_hom
-unfoldable pub from mathlib.CategoryTheory.Sites.Monoidal.Presheaf use
-    functor_enriched_hom_coyoneda_obj_equiv
-pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use
-    IsLimit-iff_IsSheafFor, IsLimit-iff_IsSheafFor-Presieve, IsSeparated, IsSheaf, IsSheaf',
-    Subsingleton-iff_IsSeparatedFor, first_obj, second_obj, w
-unfoldable pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use
-    IsSeparatedᵖ, IsSheaf'ᵖ, IsSheafᵖ, cones_equiv_sieve_compatible_family, first_map, fork_map,
-    hom_equiv_amalgamation, is_limit_of_is_sheaf, is_sheaf_for_is_sheaf_for', second_map
-pub from mathlib.CategoryTheory.Topos.Sheaf.Presheaf use
-    IsPullback-χ-truth, classifier, classifier-truth, classifier-Ω, classifier-Ω₀, classifier-χ,
-    classifier-χ₀, comp-χ-eq, truth-app, χ-app, χ_unique
-unfoldable pub from mathlib.CategoryTheory.Topos.Sheaf.Presheaf use truth, χ
-
-pub mod FamilyOfElementsOnObjects where
-  pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.Presheaf.FamilyOfElementsOnObjects use
-      IsCompatible, coded
-  unfoldable pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.Presheaf.FamilyOfElementsOnObjects use
-      IsCompatibleᵖ, family_of_elements
-
-  pub mod IsCompatible where
-    pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.Presheaf.FamilyOfElementsOnObjects.IsCompatible use
-        ExistsUnique-section, family_of_elements-IsCompatible, family_of_elements_apply, fold,
-        section_apply, «unfold»
-    unfoldable pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.Presheaf.FamilyOfElementsOnObjects.IsCompatible use
-        section_
-
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf use PresheafOfModules
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Abelian.PresheafOfModules use
+    abelian, is_normal_epi_category, is_normal_mono_category
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
+    additive_restrict_scalars, faithful_restrict_scalars, full_restrict_scalars, restrict_scalars,
+    restrict_scalars-map-app, restrict_scalars-obj, restrict_scalars_obj, restrict_scalars_obj-map,
+    restrict_scalars_obj-obj
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
+    restrict_scalars_comp_to_presheaf
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules use
+    colimit_adjunction-hom_equiv, colimit_adjunction-hom_equiv_symm_apply, colimit_functor,
+    const_functor
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules use
+    ModuleColimit, colimit_adjunction
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Colimits.PresheafOfModules use
+    colimit_cocone, colimit_cocone-pt, colimit_cocone-ι-app-app, colimit_presheaf_of_modules,
+    colimit_presheaf_of_modules-map, colimit_presheaf_of_modules-obj, evaluation_preserves_colimit,
+    evaluation_preserves_colimits_of_shape, evaluation_preserves_colimits_of_size, has_colimit,
+    has_colimit_module_cat, has_colimits_of_shape, has_colimits_of_size,
+    to_presheaf_preserves_colimit, to_presheaf_preserves_colimits_of_shape,
+    to_presheaf_preserves_colimits_of_size
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Colimits.PresheafOfModules use
+    evaluation_jointly_reflects_colimits, is_colimit_colimit_cocone
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.EpiMono.PresheafOfModules use
+    Epi-iff_Surjective, Epi-of_Surjective, Injective-of_Mono, Mono-iff_surjective,
+    Mono-of_Injective, Surjective-of_Epi, epi_module_cat, mono_module_cat
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Free.PresheafOfModules use
+    free, free-map-app, free-obj, free_adjunction-hom_equiv, free_adjunction-unit-app,
+    free_adjunction_unit-app, free_hom_ext, free_obj, free_obj-map, free_obj-obj, free_obj_desc-app
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Free.PresheafOfModules use
+    free_adjunction, free_adjunction_unit, free_hom_equiv, free_obj_desc
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules use
+    Elements, elements_mk, epi_from_free_yoneda_coproduct, free_yoneda-is_detecting,
+    free_yoneda-is_separating, free_yoneda-small, free_yoneda_coproduct,
+    free_yoneda_coproducts_cokernel_cofork, free_yoneda_equiv-comp, free_yoneda_equiv_symm_app,
+    from_free_yoneda_coproduct-app-mk, has_separator,
+    to_free_yoneda_coproduct-from_free_yoneda_coproduct,
+    to_free_yoneda_coproduct-from_free_yoneda_coproduct_assoc, well_powered,
+    ι-from_free_yoneda_coproduct, ι-from_free_yoneda_coproduct_apply,
+    ι-from_free_yoneda_coproduct_assoc, ι_free_yoneda_coproduct
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules use
+    free_yoneda, free_yoneda_coproduct_mk, free_yoneda_equiv, from_free_yoneda_coproduct,
+    is_colimit_free_yoneda_coproducts_cokernel_cofork, to_free_yoneda_coproduct
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Limits.PresheafOfModules use
+    evaluation_preserves_finite_limits, evaluation_preserves_limit, has_finite_limits, has_limit,
+    has_limit_module_cat, has_limits_of_shape, has_limits_of_size, limit_cone, limit_cone-pt,
+    limit_cone-π-app-app, limit_presheaf_of_modules, limit_presheaf_of_modules-map,
+    limit_presheaf_of_modules-obj, preserves_limits_of_shape_module_cat,
+    preserves_limits_of_shape_to_presheaf, preserves_limits_of_size_module_cat,
+    preserves_limits_of_size_to_presheaf, to_presheaf_preserves_finite_limits,
+    to_presheaf_preserves_limit
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Limits.PresheafOfModules use
+    evaluation_jointly_reflects_limits, is_limit_limit_cone
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
+    Hom, Hom-app, Sections, add-app, add_comm_group_hom, additive_functor_opposite_ab_to_presheaf,
+    additive_module_cat, category, coded, comp-app, congr_map_apply, evaluation, evaluation-map,
+    evaluation-obj, faithful_functor_opposite_ab_to_presheaf, forget_to_presheaf_module_cat,
+    forget_to_presheaf_module_cat-map, forget_to_presheaf_module_cat-obj,
+    forget_to_presheaf_module_cat_obj, forget_to_presheaf_module_cat_obj-map,
+    forget_to_presheaf_module_cat_obj-obj, forget_to_presheaf_module_cat_obj_map_apply,
+    forget_to_presheaf_module_cat_obj_obj, forget_to_presheaf_module_cat_obj_obj-coe, has_add_hom,
+    has_module_carrier_obj, has_neg_hom, has_sub_hom, has_zero_hom, hom_ext, hom_ext_iff,
+    hom_mk-app, id-app, iso_mk-hom-app, iso_mk-inv-app, map-comp, map-comp_apply, map-comp_assoc,
+    map-id, map-smul, module_carrier_obj, naturality_apply, neg-app, of_presheaf, of_presheaf-map,
+    of_presheaf-obj-carrier, of_presheaf-presheaf, preadditive, presheaf, presheaf-map_apply_coe,
+    presheaf-obj-coe, restriction-app, restrictₛₗ_apply, sections_ext, sections_ext_iff,
+    sections_map-coe, sections_map-comp, sections_map-id, sections_mk-coe, sections_property,
+    smul-map, smul-map_assoc, sub-app, to_presheaf, to_presheaf-map-app_apply, to_presheaf-obj-coe,
+    unit, unit-map-one, unit_hom_equiv_apply_coe, zero-app, zsmul-app
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
+    forget_to_presheaf_module_cat_map, forget_to_presheaf_module_cat_obj_map, hom_mk, iso_mk,
+    restriction, restrictₛₗ, sections_map, sections_mk, unit_hom_equiv
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules use
+    is_right_adjoint_pushforward, is_right_adjoint_pushforward_comp,
+    is_right_adjoint_pushforward_id, pullback-comp-id, pullback-id-comp, pullback_assoc,
+    pullback_obj_is_defined, pullback_obj_is_defined-eq-top, pullback_obj_is_defined-free-yoneda
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules use
+    pullback, pullback_comp, pullback_id, pullback_pushforward_adjunction,
+    pushforward_comp_coyoneda_free_yoneda_corepresentable_by
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules use
+    forget₂-map-pushforward-map-app, forget₂-map-pushforward-obj-map, pushforward,
+    pushforward-comp-id, pushforward-id-comp, pushforward-map-app_apply, pushforward-obj-map_apply,
+    pushforward-obj-obj, pushforward_assoc, pushforward₀, pushforward₀_obj, pushforward₀_obj-map,
+    pushforward₀_obj-obj-carrier, pushforward₀_of_comm_ring_cat
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules use
+    pushforward_comp, pushforward_comp_to_presheaf, pushforward_id, pushforward₀_comp_to_presheaf
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PushforwardZeroMonoidal.PresheafOfModules use
+    monoidal_comp_opposite
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules use
+    faithful_sheaf, full_sheaf, is_iso_functor_sheaf, is_left_adjoint_sheaf,
+    preserves_finite_limits_sheaf, preserves_finite_limits_sheafify_to_sheaf,
+    reflects_finite_limits_sheaf, reflects_isomorphisms_to_sheaf, reflects_isomorphisms_to_sheaf',
+    sheafification, sheafification-map, sheafification_adjunction-hom_equiv_apply,
+    to_presheaf-map-sheafification_adjunction-unit-app, to_presheaf-map-sheafification_hom_equiv,
+    to_presheaf-map-sheafification_hom_equiv_def, to_sheaf-map-sheafification_adjunction-counit-app,
+    to_sheaf-map-sheafification_hom_equiv_symm
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules use
+    sheafification_adjunction, sheafification_comp_forget_comp_to_presheaf,
+    sheafification_comp_to_sheaf, sheafification_hom_equiv
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules use
+    comp-to_presheaf-map-sheafify_hom_equiv'_symm_hom, is_locally_injective_to_sheafify,
+    is_locally_surjective_to_sheafify, sheafify, sheafify_map-val, to_presheaf-map-to_sheafify,
+    to_sheafify-app_apply
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules use
+    sheafify_hom_equiv, sheafify_hom_equiv', sheafify_map, to_sheafify
+pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules use Submodule
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.ChangeOfRings.PresheafOfModules use
+    restrict_hom_equiv_of_is_locally_surjective
+pub from mathlib.Algebra.Category.ModuleCat.Sheaf.Limits.PresheafOfModules use IsSheaf-of_IsLimit
+pub from mathlib.Algebra.Category.ModuleCat.Sheaf.Localization.PresheafOfModules use
+    inverse_image-W-to_presheaf-eq-inverse_image-isomorphisms, is_localization_sheaf
+pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules use
+    IsLocallyInjective, IsLocallyInjectiveᵖ, IsLocallySurjective, IsLocallySurjectiveᵖ,
+    hom_equiv_of_is_locally_bijective_apply, hom_equiv_of_is_locally_bijective_symm_apply
+unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules use
+    hom_equiv_of_is_locally_bijective
+pub from mathlib.Algebra.Category.ModuleCat.Stalk.PresheafOfModules use
+    germ-RingCat-smul, germ-smul, has_module_carrier_stalk, module_carrier_stalk
+pub from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.PresheafOfModules.PresheafOfModules use
+    is_grothendieck_abelian
+pub mod Elements where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules.Elements use
+      coded, free_yoneda, from_free_yoneda, from_free_yoneda-app_apply
+pub mod Finite where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Colimits.PresheafOfModules.Finite use
+      evaluation_preserves_finite_colimits, has_finite_colimits,
+      to_presheaf_preserves_finite_colimits
+pub mod Hom where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.OfCommRing.PresheafOfModules.Hom use app'
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.Hom use
+      coded, ext, ext_iff, naturality, naturality_assoc
 pub mod IsLocallyInjective where
-  pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallyInjective use
-      presheaf_to_sheaf-map_iff
-  pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.IsLocallyInjective use
-      comp_iff, dec, encodes, equalizer_sieve-mem, forget_iff, iff_Injective_of_IsSeparated,
-      iff_equalizer_sieve-mem_imp, iff_of_fac, mere, mk, of_Injective, of_IsLocallyInjective,
-      of_IsLocallyInjective_fac
-  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallyInjective use
-      of_IsLocallyInjective_of_IsLocallySurjective, of_IsLocallyInjective_of_IsLocallySurjective_fac
-  pub from mathlib.CategoryTheory.Sites.PreservesLocallyBijective.Presheaf.IsLocallyInjective use
-      of_whisker, whisker, whisker_iff
-
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules.IsLocallyInjective use
+      encodes, fold, mere, «unfold»
 pub mod IsLocallySurjective where
-  pub from mathlib.CategoryTheory.Sites.LocallyBijective.Presheaf.IsLocallySurjective use
-      presheaf_to_sheaf-map_iff
-  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallySurjective use
-      comp_iff, dec, encodes, iff_of_fac, iff_range-sheafify-eq-top, iff_range-sheafify-eq-top',
-      iff_whisker-forget, image_sieve-mem, mere, mk, of_IsLocallySurjective,
-      of_IsLocallySurjective_fac, of_IsLocallySurjective_of_IsLocallyInjective,
-      of_IsLocallySurjective_of_IsLocallyInjective_fac, of_Surjective, of_le
-  pub from mathlib.CategoryTheory.Sites.PreservesLocallyBijective.Presheaf.IsLocallySurjective use
-      of_whisker, whisker, whisker_iff
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules.IsLocallySurjective use
+      encodes, fold, mere, «unfold»
+pub mod ModuleColimit where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit use
+      add_comm_group, cocone_smul, cocone_smul-pt, cocone_smul-ι-app, comp-map, has_module,
+      has_smul, hom_equiv'-app_apply, hom_equiv'_symm_apply, hom_equiv-app_apply,
+      hom_equiv_naturality_left, hom_equiv_naturality_left_symm, hom_equiv_naturality_right,
+      hom_equiv_symm_apply, jointly_surjective₂, jointly_surjective₃, jointly_surjective₃', map-id,
+      map-smul-hom_equiv'_iff, map_apply, smul-eq, ι_m, ι_m-JointlySurjective,
+      ι_m-JointlySurjective₂, ι_m-JointlySurjective₃, ι_r, ι_r-JointlySurjective
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit use
+      coded, hom_equiv, hom_equiv', map, unwrap, wrap
+pub mod Sections where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.Sections use coded, eval
 
-pub mod IsSeparated where
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSeparated use
-      fold, iff_Subsingleton, «unfold»
+pub mod Sheafify where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.Sheafify use
+      SMulCandidate, add-smul, app-eq_of_IsLocallyInjective, map-smul, map-smul-eq, «module»,
+      mul-smul, one-smul, smul-add, smul-zero, zero-smul
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.Sheafify use
+      smul, smul_candidate
 
-pub mod IsSheaf where
-  pub from mathlib.CategoryTheory.Sites.Coherent.ExtensiveSheaves.Presheaf.IsSheaf use
-      iff_PreservesFiniteProducts
-  pub from mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.IsSheaf use
-      coherent_iff_regular-and_extensive, coherent_of_HasPullbacks-comp,
-      coherent_of_HasPullbacks_of_comp, coherent_of_Projective-comp, coherent_of_Projective_of_comp,
-      iff_PreservesFiniteProducts-and-EqualizerCondition, iff_PreservesFiniteProducts_of_Projective,
-      iff_extensive_sheaf_of_Projective
-  pub from mathlib.CategoryTheory.Sites.Coverage.Presheaf.IsSheaf use
-      iff_IsLimit-Coverage, iff_IsLimit-Coverageᵖ, sup
-  pub from mathlib.CategoryTheory.Sites.Hypercover.IsSheaf.Presheaf.IsSheaf use
-      iff_of_IsGeneratedByOneHypercovers
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use
-      ExistsUnique-amalgamation-of_arrows, amalgamate-map, amalgamate-map_assoc,
-      amalgamate_of_arrows-map, amalgamate_of_arrows-map_assoc, bot, comp_of_IsSheaf, fold, hom_ext,
-      hom_ext_of_arrows, iff_IsLimit, iff_IsLimit-Pretopology, iff_IsSheaf', iff_IsSheaf-comp,
-      iff_IsSheaf-forget, iff_multiequalizer, iff_multifork, is_sheaf_for, of_IsSheaf-comp,
-      of_IsTerminal, of_iso_iff, of_le, «unfold»
-  pub from mathlib.CategoryTheory.Sites.SheafHom.Presheaf.IsSheaf use hom
-  pub from mathlib.CategoryTheory.Sites.Types.Presheaf.IsSheaf use yoneda'
-  pub from mathlib.CategoryTheory.Sites.Whiskering.Presheaf.IsSheaf use is_separated
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use
-      amalgamate, amalgamate_of_arrows, is_limit_multifork
-  pub from mathlib.CategoryTheory.Sites.Monoidal.Presheaf.IsSheaf use functor_enriched_hom
+  pub mod SMulCandidate where
+    pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.Sheafify.SMulCandidate use
+        coded, h, nonempty, subsingleton, unique
+    unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.Sheafify.SMulCandidate use
+        mk'
 
-pub mod IsSheaf' where
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf' use fold, «unfold»
+pub mod Submodule where
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule use
+      bot-obj, coded, complete_lattice, ext, ext_iff, hom_of_le-app-hom_apply_coe, hom_of_le-ι,
+      hom_of_le-ι_assoc, inf-obj, le_iff, map, map-mem, mem-to_subfunctor-obj, mono_hom, mono_ι,
+      partial_order, s_inf-obj, s_sup-obj, sup-obj, to_presheaf_of_modules,
+      to_presheaf_of_modules-map_apply, to_presheaf_of_modules-obj, top-obj, ι-app-hom_apply
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule use
+      hom_of_le, to_subfunctor, ι
 
 -- ── rulesets
 pub ruleset simps =
-    (mathlib.CategoryTheory.Limits.Presheaf.Presheaf.comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-cocone_app_naturality,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-cocone_app_naturality_assoc,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-inv-app-app_apply_eq-id,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-presheaf_hom_naturality,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.comp_ulift_yoneda_iso_ulift_yoneda_comp_lan-presheaf_hom_naturality_assoc,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.restricted_ulift_yoneda-map-app,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.restricted_ulift_yoneda-obj-map,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.ulift_yoneda_adjunction-hom_equiv-app,
-      mathlib.CategoryTheory.Limits.Presheaf.Presheaf.ulift_yoneda_adjunction-unit-app-app,
-      mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.coherent_extensive_equivalence-counit_iso-hom-app-hom-app,
-      mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.coherent_extensive_equivalence-counit_iso-inv-app-hom-app,
-      mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.coherent_extensive_equivalence-unit_iso-hom-app-hom-app,
-      mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.coherent_extensive_equivalence-unit_iso-inv-app-hom-app,
-      mathlib.CategoryTheory.Sites.CoversTop.Basic.Presheaf.FamilyOfElementsOnObjects.IsCompatible.section_apply,
-      mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.equalizer_sieve-eq-top_iff,
-      mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.equalizer_sieve_apply,
-      mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.equalizer_sieve_self_eq-top,
-      mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.app-local_preimage,
-      mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf.amalgamate-map,
-      mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf.amalgamate-map_assoc,
-      mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf.amalgamate_of_arrows-map,
-      mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf.amalgamate_of_arrows-map_assoc,
-      mathlib.CategoryTheory.Topos.Sheaf.Presheaf.truth-app,
-      mathlib.CategoryTheory.Topos.Sheaf.Presheaf.χ-app)
+    (mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules.restrict_scalars_obj-map,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit.hom_equiv-app_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit.hom_equiv_symm_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit.map-id,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit.map_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.ColimitFunctor.PresheafOfModules.ModuleColimit.smul-eq,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Free.PresheafOfModules.free_adjunction-hom_equiv,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Free.PresheafOfModules.free_adjunction-unit-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Free.PresheafOfModules.free_adjunction_unit-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Free.PresheafOfModules.free_obj_desc-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules.from_free_yoneda_coproduct-app-mk,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules.to_free_yoneda_coproduct-from_free_yoneda_coproduct,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules.to_free_yoneda_coproduct-from_free_yoneda_coproduct_assoc,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules.ι-from_free_yoneda_coproduct,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Generator.PresheafOfModules.ι-from_free_yoneda_coproduct_assoc,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules.pushforward-map-app_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules.pushforward-obj-map_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules.pushforward₀_obj-map,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Pushforward.PresheafOfModules.pushforward₀_obj-obj-carrier,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules.to_presheaf-map-sheafification_adjunction-unit-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules.to_sheaf-map-sheafification_adjunction-counit-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.sheafify_map-val,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.to_presheaf-map-to_sheafify,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafify.PresheafOfModules.to_sheafify-app_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule.hom_of_le-app-hom_apply_coe,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule.hom_of_le-ι,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule.hom_of_le-ι_assoc,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule.mem-to_subfunctor-obj,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule.to_presheaf_of_modules-map_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Submodule.PresheafOfModules.Submodule.ι-app-hom_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.Hom.naturality_assoc,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.comp-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.forget_to_presheaf_module_cat_obj_map_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.hom_mk-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.id-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.iso_mk-hom-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.iso_mk-inv-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.of_presheaf-map,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.of_presheaf-obj-carrier,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.of_presheaf-presheaf,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.presheaf-map_apply_coe,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.presheaf-obj-coe,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.restriction-app,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.restrictₛₗ_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.sections_map-coe,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.sections_map-comp,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.sections_map-id,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.sections_mk-coe,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.sections_property,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.to_presheaf-map-app_apply,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.to_presheaf-obj-coe,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.unit_hom_equiv_apply_coe,
+      mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules.hom_equiv_of_is_locally_bijective_apply,
+      mathlib.Algebra.Category.ModuleCat.Sheaf.PresheafOfModules.hom_equiv_of_is_locally_bijective_symm_apply)
 
-pub ruleset unmarked = (mathlib.CategoryTheory.Limits.Presheaf.Presheaf.is_iso_functor,
-    mathlib.CategoryTheory.Limits.Presheaf.Presheaf.is_iso_functor_left,
-    mathlib.CategoryTheory.Limits.Presheaf.Presheaf.is_left_kan_extension_functor_opposite,
-    mathlib.CategoryTheory.Limits.Presheaf.Presheaf.preserves_colimits_of_size_left_kan_extension,
-    mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.preserves_finite_products_opposite_obj,
-    mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf.is_locally_injective_forget,
-    mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.is_locally_surjective_fun_whisker)
+pub ruleset unmarked =
+    (mathlib.Algebra.Category.ModuleCat.Presheaf.Colimits.PresheafOfModules.has_colimit_module_cat,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.EpiMono.PresheafOfModules.epi_module_cat,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.EpiMono.PresheafOfModules.mono_module_cat,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Limits.PresheafOfModules.has_limit_module_cat,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback.PresheafOfModules.is_right_adjoint_pushforward_comp,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.additive_module_cat,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.has_module_carrier_obj,
+      mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules.module_carrier_obj,
+      mathlib.Algebra.Category.ModuleCat.Stalk.PresheafOfModules.has_module_carrier_stalk,
+      mathlib.Algebra.Category.ModuleCat.Stalk.PresheafOfModules.module_carrier_stalk)

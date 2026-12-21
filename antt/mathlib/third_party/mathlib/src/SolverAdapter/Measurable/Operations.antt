@@ -2,249 +2,260 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The operations of a number type. After `rw` or `simp` they stand computed, and `search` doesn't
--- see their class: `Typed` takes these laws at each type.
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvMonoid-to_zpow, ZPow-to_pow
-from mathlib.Algebra.Group.Monoid use Monoid-to_mul, Monoid-to_npow, NPow-to_pow
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Int use ℤ_coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Basic.Countable.Defs use Countable
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Data.Set.Defs use set_of
-from mathlib.MeasureTheory.Constructions.BorelSpace.Basic use
-    BorelSpace, BorelSpace-opens_measurable, Real-measurable_space
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
-from mathlib.MeasureTheory.Group.Arithmetic use
-    MeasurableAdd₂, MeasurableInv, MeasurableMul₂, MeasurableNeg, MeasurablePow, MeasurableSub₂,
-    Monoid-measurable_pow, measurable_div₂_of_mul_inv
-from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSet, MeasurableSpace
-from mathlib.MeasureTheory.MeasurableSpace.Instances use Int-measurable_space, Nat-measurable_space
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use AeMeasurable, Measure
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
-from mathlib.Order.ConditionallyCompleteLattice.Basic use
-    ConditionallyCompleteLinearOrder-to_linear_order
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_inf_set, ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_sup_set, ConditionallyCompleteLinearOrder,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt
-from mathlib.Order.Filter.AtTopBot.Defs use at_top
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Order.LiminfLimsup use liminf, limsup
-from mathlib.Order.SetNotation use ⨅◌, ⨆◌
+-- A σ-algebra on `Option`, which Mathlib lacks: that of the sum of the space and a point.
+-- A law on cases asks that each branch is measurable whenever its part is a measurable function
+-- of the point.
+from mathlib.Base.Codes use Bool-coded, Ω_coded
+from mathlib.Base.Encode use El-encodes, ≡_encodes
+from mathlib.Base.Mere use ∥∥₁_mere
+from mathlib.Base.Prop use El-prop, ⟪◌⟫
+from mathlib.Core.Core use PSum-coded
+from mathlib.Core.Prelude use Option-coded
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use Sum-measurable_space, measurable-mem
+from mathlib.MeasureTheory.MeasurableSpace.Defs use
+    Measurable, MeasurableSet, MeasurableSingletonClass, MeasurableSpace
+from mathlib.MeasureTheory.MeasurableSpace.Instances use
+    Bool-measurable_space, Prop-measurable_space
 from mathlib.Prelude.Base use
-    Add, Coded, Neg, Pow, Sub, ℕ, ℤ, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌^◌, ◌⁻¹, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌
-from mathlib.SolverAdapter.Search.Same use Late
-from mathlib.Topology.Bases use SecondCountableTopology
-from mathlib.Topology.Defs.Basic use TopologicalSpace
-from mathlib.Topology.Metrizable.Basic use PseudoMetrizableSpace
-from mathlib.Topology.Order.Basic use OrderTopology, OrderTopology-to_order_closed_topology
-from mathlib.Topology.Order.OrderClosed use closed_ici_topology, closed_iic_topology
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.AeMeasurable use
-      i_inf, i_sup, liminf, limsup, max, min
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeMeasurable use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use
-      fun-add, fun-div, fun-inv, fun-mul, fun-neg, fun-sub, pow, pow-const
-mod AeStronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-      aemeasurable
-mod DivInvMonoid where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.DivInvMonoid use measurable_zpow
+    Coded, Option, ap, by_em, eqv, inl, inr, is_false, none, refl, some, ◌↔◌, ◌∈ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌
+from mathlib.SolverAdapter.Measurable.Discrete use meas_congr, meas_of_point
+from mathlib.SolverAdapter.Measurable.Tests use meas_cond, meas_eq-const
+from mathlib.SolverAdapter.Search.Measurability use meas_after, meas_any_const
+use std.Bool as B
+use std.Logic as L
+use std.Option as O
 mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use
-      i_inf, i_sup, liminf, limsup, max, min
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
-      strongly_measurable
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use
-      fun-add, fun-div, fun-inv, fun-mul, fun-neg, fun-sub, pow, pow-const
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use
-      icc, ici, ico, iic, iio, ioc, ioi, ioo, le, lt
-mod NullMeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.NullMeasurableSet use le, lt
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use fun-sum, inl, inr
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fold, id', «unfold»
+mod MeasurableSpace where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use map, map_def
+pub mod Option where
+  pub from mathlib.Core.Core.Option use some-inj_eq
+  pub from mathlib.Core.Data.Option.Basic.Option use bind, is_none, is_some
+  pub from mathlib.Core.Prelude.Option use get_d
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
 mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, wrap
+pub mod Sum where
+  pub from mathlib.Core.Core.Sum use inl-inj_eq, inr-inj_eq
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-ne-inr, inr-ne-inl
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
-pub mod Arithmetic {κ} (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : MeasurableSpace M⦄ ⦃a : Add M⦄ ⦃s : Sub M⦄
-    ⦃d : DivInvMonoid M⦄ ⦃ha : MeasurableAdd₂ M⦄ ⦃hs : MeasurableSub₂ M⦄ ⦃hm : MeasurableMul₂ M⦄
-    ⦃hi : MeasurableInv M⦄ where
-  mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ where
-    mod _ {f g : X → M} ⦃cX : Coded X⦄ (hf : Measurable f) (hg : Measurable g) where
-      pub add : Measurable λ (x : X). f x + g x
-      add = Measurable.fun-add hf hg
+pub mod Option where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : MeasurableSpace A⦄ where
+    -- A set is measurable if its elements `some a` make a measurable set.
+    instance pub measurable_space : MeasurableSpace (Option A)
+    measurable_space = MeasurableSpace.map (λ a. some a) mA
 
-      pub sub : Measurable λ (x : X). f x - g x
-      sub = Measurable.fun-sub hf hg
+    pub measurable_set_iff :
+        {s : Set (Option A)} → MeasurableSet s ↔ MeasurableSet ((λ (a : A). some a) ⁻¹' s)
+    unfolding measurable_space
+    measurable_set_iff = MeasurableSpace.map_def
 
-      pub mul : Measurable λ (x : X). f x * g x
-      mul = Measurable.fun-mul hf hg
+pub from Option use measurable_space as Option-measurable_space
 
-      pub div : Measurable λ (x : X). f x / g x
-      div = Measurable.fun-div hf hg
+mod _ {ℓ κ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {A : Type κ} ⦃cA : Coded A⦄
+    ⦃mA : MeasurableSpace A⦄ where
+  pub meas_some :
+      {f : X → A} ⦃cX : Coded X⦄ → Measurable f → Measurable {β = Option A} λ (x : X). some (f x)
+  meas_some = meas_after (Measurable.fold λ s h. Option.measurable_set_iff.0 h)
 
-    pub inv : {f : X → M} ⦃cX : Coded X⦄ → Measurable f → Measurable λ (x : X). f x ⁻¹
-    inv = Measurable.fun-inv
+  pub meas_from_option :
+      ⦃cX : Coded X⦄ {g : Option A → X} → Measurable (λ (a : A). g (some a)) → Measurable g
+  unfolding Set Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌
+  meas_from_option h = Measurable.fold λ s k. Option.measurable_set_iff.1 (Measurable.unfold h s k)
 
-    pub pow : {f : X → M} {n : ℕ} ⦃cX : Coded X⦄ → Measurable f → Measurable λ (x : X). f x ^ n
-    pow {n} h = Measurable.pow-const h n
+mod _ {ℓ κ μ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {A : Type κ} ⦃cA : Coded A⦄
+    ⦃mA : MeasurableSpace A⦄ {M : Type μ} ⦃mM : MeasurableSpace M⦄ where
+  pub meas_option_cases : (F : X → Option A → M) {o : X → Option A} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄
+      → Measurable o
+      → Measurable (λ (x : X). F x none)
+      → ((a : X → A) → Measurable a → Measurable λ (x : X). F x (some (a x)))
+      → Measurable λ (x : X). F x (o x)
+  meas_option_cases F {o} ho hn hs =
+      by_em ∥ A ∥₁ (λ t. ∥∥₁_rec (El-prop _) (λ d. with_default d) t)
+        λ n. meas_congr (λ x. ap (F x) (empty n (o x))) hn
+    where
+      empty : ¬ ∥ A ∥₁ → (u : Option A) → u ≡ none
+      empty n none = refl
+      empty n (some a) = absurd (n (∣ a ∣₁))
 
-    pub zpow : {f : X → M} {n : ℤ} ⦃cX : Coded X⦄ → Measurable f → Measurable λ (x : X). f x ^ n
-    zpow {n} h =
-        let instance z : MeasurablePow M ℤ = DivInvMonoid.measurable_zpow M in
-        Measurable.pow-const h n
+      split : (d : A) (x : X) (u : Option A)
+          → F x u ≡ B.cond (Option.is_some u) (F x (some (O.get_or u d))) (F x none)
+      split d x none = refl
+      split d x (some a) = refl
 
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MeasurableSpace X⦄ {μ : Measure X} where
-    mod _ {f g : X → M} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ) where
-      pub ae_add : AeMeasurable (λ x. f x + g x) μ
-      ae_add = AeMeasurable.fun-add hf hg
+      with_default : A → Measurable λ (x : X). F x (o x)
+      with_default d =
+          meas_congr (λ x. split d x (o x))
+            (meas_cond (meas_after (meas_from_option {g = Option.is_some} meas_any_const) ho)
+              (hs _ (meas_after (meas_from_option {g = λ u. O.get_or u d} Measurable.id') ho)) hn)
 
-      pub ae_sub : AeMeasurable (λ x. f x - g x) μ
-      ae_sub = AeMeasurable.fun-sub hf hg
+  mod _ {o : X → Option A} {n : X → M} {s : X → A → M} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄
+      (ho : Measurable o) (hn : Measurable n)
+      (hs : (a : X → A) → Measurable a → Measurable λ (x : X). s x (a x)) where
+    pub meas_option_elim : Measurable λ (x : X). Option.elim (o x) (n x) (s x)
+    unfolding Option.elim
+    meas_option_elim = meas_option_cases (λ x u. Option.elim u (n x) (s x)) ho hn hs
 
-      pub ae_mul : AeMeasurable (λ x. f x * g x) μ
-      ae_mul = AeMeasurable.fun-mul hf hg
+    pub meas_std_option_elim : Measurable λ (x : X). O.Option-elim (o x) (n x) (s x)
+    unfolding O.Option-elim
+    meas_std_option_elim = meas_option_cases (λ x u. O.Option-elim u (n x) (s x)) ho hn hs
 
-      pub ae_div : AeMeasurable (λ x. f x / g x) μ
-      ae_div = AeMeasurable.fun-div hf hg
+    pub meas_option_match : Measurable {β = M} λ (x : X). elim (o x) [ none ↦ n x | some a ↦ s x a ]
+    meas_option_match = meas_option_cases (λ x u. elim u [ none ↦ n x | some a ↦ s x a ]) ho hn hs
 
-    pub ae_inv : {f : X → M} → AeMeasurable f μ → AeMeasurable (λ x. f x ⁻¹) μ
-    ae_inv = AeMeasurable.fun-inv
+mod _ {ℓ κ μ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {A : Type κ} ⦃cA : Coded A⦄
+    ⦃mA : MeasurableSpace A⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : MeasurableSpace M⦄ where
+  pub meas_option_map : {f : X → A → M} {o : X → Option A} ⦃cX : Coded X⦄
+      → ((a : X → A) → Measurable a → Measurable λ (x : X). f x (a x))
+      → Measurable o
+      → Measurable λ (x : X). O.map (f x) (o x)
+  meas_option_map {f} hf ho =
+      meas_option_cases (λ x u. O.map (f x) u) ho meas_any_const λ a ha. meas_some (hf a ha)
 
-    pub ae_pow : {f : X → M} {n : ℕ} → AeMeasurable f μ → AeMeasurable (λ x. f x ^ n) μ
-    ae_pow {n} h = AeMeasurable.pow-const h n
+  mod _ {o : X → Option A} {f : X → A → Option M} ⦃cX : Coded X⦄ (ho : Measurable o)
+      (hf : (a : X → A) → Measurable a → Measurable λ (x : X). f x (a x)) where
+    pub meas_option_bind : Measurable λ (x : X). Option.bind (o x) (f x)
+    meas_option_bind = meas_option_match ho meas_any_const hf
 
-pub mod Signed {κ} (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : MeasurableSpace M⦄ ⦃n : Neg M⦄
-    ⦃hn : MeasurableNeg M⦄ where
-  mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f : X → M} ⦃cX : Coded X⦄ where
-    pub neg : Measurable f → Measurable λ (x : X). - f x
-    neg = Measurable.fun-neg
+    pub meas_std_option_bind : Measurable λ (x : X). O.bind (o x) (f x)
+    unfolding O.bind
+    meas_std_option_bind = meas_option_cases (λ x u. O.bind u (f x)) ho meas_any_const hf
 
-    pub ae_neg : {μ : Measure X} → AeMeasurable f μ → AeMeasurable (λ x. - f x) μ
-    ae_neg = AeMeasurable.fun-neg
+mod _ {ℓ κ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {A : Type κ} ⦃cA : Coded A⦄
+    ⦃mA : MeasurableSpace A⦄ {o : X → Option A} where
+  mod _ {d : X → A} ⦃cX : Coded X⦄ (ho : Measurable o) (hd : Measurable d) where
+    pub meas_get_d : Measurable λ (x : X). Option.get_d (o x) (d x)
+    meas_get_d = meas_option_match ho hd λ a h. h
 
-pub mod Ordered {κ} (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : MeasurableSpace M⦄ ⦃t : TopologicalSpace M⦄
-    ⦃o : ConditionallyCompleteLinearOrder M⦄ ⦃p : Pow M ℝ⦄ ⦃b : BorelSpace M⦄
-    ⦃c : SecondCountableTopology M⦄ ⦃ot : OrderTopology M⦄ ⦃hp : MeasurablePow M ℝ⦄ where
-  pub icc : {a b : M} → MeasurableSet (Set.Icc a b)
-  icc = MeasurableSet.icc
+    pub meas_option_get_or : Measurable λ (x : X). O.get_or (o x) (d x)
+    meas_option_get_or = meas_option_cases (λ x u. O.get_or u (d x)) ho hd λ a h. h
 
-  pub ico : {a b : M} → MeasurableSet (Set.Ico a b)
-  ico = MeasurableSet.ico
+  mod _ ⦃cX : Coded X⦄ (ho : Measurable o) where
+    pub meas_is_some : Measurable λ (x : X). Option.is_some (o x)
+    meas_is_some = meas_option_match ho meas_any_const λ a h. meas_any_const
 
-  pub ioc : {a b : M} → MeasurableSet (Set.Ioc a b)
-  ioc = MeasurableSet.ioc
+    pub meas_is_none : Measurable λ (x : X). Option.is_none (o x)
+    meas_is_none = meas_option_match ho meas_any_const λ a h. meas_any_const
 
-  pub ioo : {a b : M} → MeasurableSet (Set.Ioo a b)
-  ioo = MeasurableSet.ioo
+    pub meas_eq-none : Measurable λ (x : X). o x ≡ᵖ none
+    meas_eq-none =
+        meas_option_cases (λ x u. u ≡ᵖ none) ho meas_any_const
+          λ a h. meas_congr (λ x. is_false (O.some-ne-none (a x))) meas_any_const
 
-  pub ici : {a : M} → MeasurableSet (Set.Ici a)
-  ici = MeasurableSet.ici
+    pub meas_box_eq-none : Measurable λ (x : X). ⟪ o x ≡ none ⟫
+    unfolding ◌≡ᵖ◌
+    meas_box_eq-none = meas_eq-none
 
-  pub iic : {a : M} → MeasurableSet (Set.Iic a)
-  iic = MeasurableSet.iic
+    pub meas_box_IsSome : Measurable λ (x : X). ⟪ O.IsSome (o x) ⟫
+    meas_box_IsSome =
+        meas_option_cases (λ x u. ⟪ O.IsSome u ⟫) ho meas_any_const λ a h. meas_any_const
 
-  pub ioi : {a : M} → MeasurableSet (Set.Ioi a)
-  ioi = MeasurableSet.ioi
+    pub meas_box_IsNone : Measurable λ (x : X). ⟪ O.IsNone (o x) ⟫
+    unfolding O.IsNone
+    meas_box_IsNone =
+        meas_option_cases (λ x u. ⟪ O.IsNone u ⟫) ho meas_any_const λ a h. meas_any_const
 
-  pub iio : {a : M} → MeasurableSet (Set.Iio a)
-  iio = MeasurableSet.iio
+-- Points are measurable if each test `x ≡ᵖ c` is.
+pub singletons_of_tests {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : MeasurableSpace A⦄
+    → ((c : A) → Measurable λ (x : A). x ≡ᵖ c)
+    → MeasurableSingletonClass A
+singletons_of_tests h = record {
+  measurable_set_singleton' =
+      λ c. measurable-mem.0 (meas_congr (λ x. eqv (Set.mem-singleton_iff {a = x} {b = c})) (h c));
+}
 
-  mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ where
-    mod _ {f g : X → M} ⦃cX : Coded X⦄ (hf : Measurable f) (hg : Measurable g) where
-      pub lt : MeasurableSet (set_of λ (x : X). f x <ᵖ g x)
-      lt = MeasurableSet.lt hf hg
+pub mod Option where
+  instance pub measurable_singleton_class {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : MeasurableSpace A⦄ ⦃s : MeasurableSingletonClass A⦄
+      → MeasurableSingletonClass (Option A)
+  measurable_singleton_class = singletons_of_tests (elim [
+    | none ↦ meas_eq-none Measurable.id'
+    | some c ↦
+        meas_option_cases (λ x u. u ≡ᵖ some c) Measurable.id' meas_any_const
+          λ a h. meas_congr (λ x. Option.some-inj_eq (a x) c) (meas_eq-const h)
+  ])
 
-      pub le : MeasurableSet (set_of λ (x : X). f x ≤ᵖ g x)
-      le = MeasurableSet.le hf hg
+pub from Option use measurable_singleton_class as Option-measurable_singleton_class
 
-      pub max : Measurable λ (x : X). f x ⊔ g x
-      max = Measurable.max hf hg
+mod _ {ℓ κ μ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {A : Type κ} ⦃cA : Coded A⦄
+    ⦃mA : MeasurableSpace A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃mB : MeasurableSpace B⦄ where
+  pub meas_inl :
+      {f : X → A} ⦃cX : Coded X⦄ → Measurable f → Measurable {β = A ⊎ B} λ (x : X). inl (f x)
+  meas_inl = meas_after Measurable.inl
 
-      pub min : Measurable λ (x : X). f x ⊓ g x
-      min = Measurable.min hf hg
+  pub meas_inr :
+      {f : X → B} ⦃cX : Coded X⦄ → Measurable f → Measurable {β = A ⊎ B} λ (x : X). inr (f x)
+  meas_inr = meas_after Measurable.inr
 
-    pub rpow : {f : X → M} {g : X → ℝ} ⦃cX : Coded X⦄
-        → Measurable f
-        → Measurable g
-        → Measurable λ (x : X). f x ^ g x
-    rpow = Measurable.pow
+  mod _ {ν} {M : Type ν} ⦃mM : MeasurableSpace M⦄ where
+    pub meas_sum_cases : (F : X → A ⊎ B → M) {s : X → A ⊎ B} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄
+        → Measurable s
+        → ((a : X → A) → Measurable a → Measurable λ (x : X). F x (inl (a x)))
+        → ((b : X → B) → Measurable b → Measurable λ (x : X). F x (inr (b x)))
+        → Measurable λ (x : X). F x (s x)
+    meas_sum_cases F {s} hs hl hr = meas_of_point λ x₀.
+        meas_congr (λ x. split (F x₀ (s x₀)) x (s x))
+          (meas_option_match (meas_after to_left hs)
+            (meas_option_match (meas_after to_right hs) meas_any_const hr) hl)
+      where
+        left : A ⊎ B → Option A
+        left = L.⊎_elim (λ a. some a) λ _. none
 
-    mod _ {f : ℕ → X → M} ⦃cX : Coded X⦄ (h : (n : ℕ) → Measurable (f n)) where
-      pub upper_limit : Measurable λ (x : X). limsup (λ n. f n x) at_top
-      upper_limit = Measurable.limsup h
+        right : A ⊎ B → Option B
+        right = L.⊎_elim (λ _. none) λ b. some b
 
-      pub lower_limit : Measurable λ (x : X). liminf (λ n. f n x) at_top
-      lower_limit = Measurable.liminf h
+        to_left : Measurable left
+        to_left = Measurable.fun-sum (meas_some Measurable.id') meas_any_const
 
-    mod _ {ν} {ι : Type ν} {f : ι → X → M} ⦃cX : Coded X⦄ ⦃cι : Coded ι⦄ ⦃n : Countable ι⦄
-        (h : (i : ι) → Measurable (f i)) where
-      pub i_sup : Measurable λ (x : X). ⨆ λ (i : ι). f i x
-      i_sup = Measurable.i_sup h
+        to_right : Measurable right
+        to_right = Measurable.fun-sum meas_any_const (meas_some Measurable.id')
 
-      pub i_inf : Measurable λ (x : X). ⨅ λ (i : ι). f i x
-      i_inf = Measurable.i_inf h
+        split : (c : M) (x : X) (u : A ⊎ B)
+            → F x u ≡ elim (left u) [
+              | none ↦ elim (right u) [ none ↦ c | some b ↦ F x (inr b) ]
+              | some a ↦ F x (inl a)
+            ]
+        split c x (inl a) = refl
+        split c x (inr b) = refl
 
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MeasurableSpace X⦄ {μ : Measure X} where
-    mod _ {f g : X → M} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ) where
-      pub ae_max : AeMeasurable (λ x. f x ⊔ g x) μ
-      ae_max = AeMeasurable.max hf hg
+    mod _ {f : X → A → M} {g : X → B → M} {s : X → A ⊎ B} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄
+        (hf : (a : X → A) → Measurable a → Measurable λ (x : X). f x (a x))
+        (hg : (b : X → B) → Measurable b → Measurable λ (x : X). g x (b x))
+        (hs : Measurable s) where
+      pub meas_sum_elim : Measurable λ (x : X). Sum.elim (f x) (g x) (s x)
+      unfolding Sum.elim
+      meas_sum_elim = meas_sum_cases (λ x u. Sum.elim (f x) (g x) u) hs hf hg
 
-      pub ae_min : AeMeasurable (λ x. f x ⊓ g x) μ
-      ae_min = AeMeasurable.min hf hg
+      pub meas_std_sum_elim : Measurable λ (x : X). L.⊎_elim (f x) (g x) (s x)
+      meas_std_sum_elim = meas_sum_cases (λ x u. L.⊎_elim (f x) (g x) u) hs hf hg
 
-      pub null_lt : NullMeasurableSet (set_of λ x. f x <ᵖ g x) μ
-      null_lt = NullMeasurableSet.lt hf hg
+    pub meas_sum_match :
+        {s : X → A ⊎ B} {f : X → A → M} {g : X → B → M} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄
+        → Measurable s
+        → ((a : X → A) → Measurable a → Measurable λ (x : X). f x (a x))
+        → ((b : X → B) → Measurable b → Measurable λ (x : X). g x (b x))
+        → Measurable {β = M} λ (x : X). elim (s x) [ inl a ↦ f x a | inr b ↦ g x b ]
+    meas_sum_match {f} {g} = meas_sum_cases λ x u. elim u [ inl a ↦ f x a | inr b ↦ g x b ]
 
-      pub null_le : NullMeasurableSet (set_of λ x. f x ≤ᵖ g x) μ
-      null_le = NullMeasurableSet.le hf hg
+pub mod Sum where
+  instance pub measurable_singleton_class {ℓ κ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : MeasurableSpace A⦄ {B : Type κ} ⦃cB : Coded B⦄
+      ⦃mB : MeasurableSpace B⦄ ⦃s : MeasurableSingletonClass A⦄ ⦃t : MeasurableSingletonClass B⦄
+      → MeasurableSingletonClass (A ⊎ B)
+  measurable_singleton_class = singletons_of_tests (elim [
+    | inl c ↦
+        meas_sum_cases (λ x u. u ≡ᵖ inl c) Measurable.id'
+          (λ a h. meas_congr (λ x. Sum.inl-inj_eq (a x) c) (meas_eq-const h))
+          λ b h. meas_congr (λ x. is_false (Sum.inr-ne-inl {b = b x} {a = c})) meas_any_const
+    | inr c ↦
+        meas_sum_cases (λ x u. u ≡ᵖ inr c) Measurable.id'
+          (λ a h. meas_congr (λ x. is_false (Sum.inl-ne-inr {a = a x} {b = c})) meas_any_const)
+          λ b h. meas_congr (λ x. Sum.inr-inj_eq (b x) c) (meas_eq-const h)
+  ])
 
-    pub ae_rpow : {f : X → M} {g : X → ℝ}
-        → AeMeasurable f μ
-        → AeMeasurable g μ
-        → AeMeasurable (λ x. f x ^ g x) μ
-    ae_rpow = AeMeasurable.pow
-
-    mod _ {f : ℕ → X → M} (h : (n : ℕ) → AeMeasurable (f n) μ) where
-      pub ae_upper_limit : AeMeasurable (λ x. limsup (λ n. f n x) at_top) μ
-      ae_upper_limit = AeMeasurable.limsup h
-
-      pub ae_lower_limit : AeMeasurable (λ x. liminf (λ n. f n x) at_top) μ
-      ae_lower_limit = AeMeasurable.liminf h
-
-    mod _ {ν} {ι : Type ν} {f : ι → X → M} ⦃cι : Coded ι⦄ ⦃n : Countable ι⦄
-        (h : (i : ι) → AeMeasurable (f i) μ) where
-      pub ae_i_sup : AeMeasurable (λ x. ⨆ λ (i : ι). f i x) μ
-      ae_i_sup = AeMeasurable.i_sup h
-
-      pub ae_i_inf : AeMeasurable (λ x. ⨅ λ (i : ι). f i x) μ
-      ae_i_inf = AeMeasurable.i_inf h
-
--- In a second-countable Borel space, strongly measurable says no more than measurable.
-pub mod Borel {κ} (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : MeasurableSpace M⦄ ⦃t : TopologicalSpace M⦄
-    ⦃b : BorelSpace M⦄ ⦃c : SecondCountableTopology M⦄ ⦃p : PseudoMetrizableSpace M⦄ where
-  mod _ {ℓ} {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ {f : X → M} ⦃cX : Coded X⦄ where
-    pub ae_strongly : {μ : Measure X} → AeMeasurable f μ → AeStronglyMeasurable f μ
-    ae_strongly = AeMeasurable.aestrongly_measurable
-
-    pub of_ae_strongly : {μ : Measure X} → AeStronglyMeasurable f μ → AeMeasurable f μ
-    of_ae_strongly = AeStronglyMeasurable.aemeasurable
-
-  -- Behind `Late`, because `StronglyMeasurable.measurable` goes the other way and `search` would go
-  -- round.
-  pub strongly {ℓ} : {X : Type ℓ} ⦃mX : MeasurableSpace X⦄ ⦃l : Late⦄ {f : X → M} ⦃cX : Coded X⦄
-      → Measurable f
-      → StronglyMeasurable λ (x : X). f x
-  strongly = Measurable.strongly_measurable
+pub from Sum use measurable_singleton_class as Sum-measurable_singleton_class

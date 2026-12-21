@@ -1,441 +1,385 @@
 -- Copyright (c) 2026 Jun Kwon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jun Kwon
+-- Authors: Peter Nelson, Jun Kwon
 -- Modified by Anthropic, 2026-12-13
 --
--- # Edge cuts and bridges of graphs
+-- # Deletion of edges and vertices
 --
--- This file defines the edge cuts and bridges of a graph.
+-- This file defines the deletion of edges and vertices from a graph.
 --
 -- ## Main definitions
 --
--- * `Graph.IsEdgeCut`: a set of edges between a set of vertices and its complement.
--- * `Graph.IsBridge`: an edge that forms a singleton edge cut (an isthmus / bridge edge).
--- * `Graph.IsBond`: a bond of a graph is a minimal nonempty edge cut.
+-- - `Graph.restrict`: the subgraph of `G` restricted to the edges in `F` without removing vertices
+-- - `Graph.delete_edges`: the subgraph of `G` with the edges in `F` deleted
+-- - `Graph.induce`: the subgraph of `G` induced by the set `X` of vertices
+-- - `Graph.delete_verts` : the graph obtained from `G` by deleting the set `X` of vertices
+--
+-- ## Tags
+--
+-- graphs, edge deletion, vertex deletion
 
-from mathlib.Combinatorics.Graph.Basic use Graph, Graph-IsLink
+from mathlib.Combinatorics.Graph.Basic use Graph, Graph-IsLink, Graph-coded
 from mathlib.Combinatorics.Graph.Subgraph use Graph-IsSubgraph-encodes, Graph-partial_order
+use mathlib.Core.Core.And
 from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Order.Defs.Unbundled.Minimal
-from mathlib.Order.SymmDiff use
-    symm_diff-symm_diff_cancel_left, symm_diff-symm_diff_cancel_right, ◌∆◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, code_of, dec, enc, in_all₃, in_and, in_ex, obtain, obtain₂, or_elim,
-    or_inl, or_inr, subst, suppose_not, sym, witness₂, Ω, ∃, ∃_reads, ∃₂, ∃₂ᵖ, ∅, ≡_reads, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El, ap, dec, decode, enc, enc_iff, eq-true, eqv, iff_by, in_all, in_and, in_eq, in_ex,
+    in_refl, is_true, obtain, obtain₂, of_true, out_iff, refl, subst, sym, ↔_encodes, ∃₂ᵖ, ∅, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
+    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
     BooleanAlgebra-to_generalized_boolean_algebra,
-    GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
-    GeneralizedCoheytingAlgebra-to_lattice, Minimal, Minimalᵖ, SemilatticeInf-to_partial_order, Set,
-    Set-boolean_algebra, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership,
-    Set-has_sdiff, iff_of_false, inf_of_le_right, le_trans, sdiff-sdiff_right_self, set_of, ◌⊆◌,
-    ｛◌｝ˢ
-from mathlib.SolverAdapter.Logic use by_tauto, prop
+    CoheytingAlgebra-to_generalized_coheyting_algebra, GeneralizedCoheytingAlgebra-to_lattice,
+    SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-has_compl,
+    Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff,
+    Set-has_union, and_comm, and_congr_left_iff, and_congr_right_iffᵖ, and_iff_left_iff_imp,
+    and_impᵖ, exists_and_leftᵖ, imp_selfᵖ, implies_true, le_rfl, le_trans, sdiff-sdiff_right_self,
+    set_of, subset_rfl, true-and, ◌ᶜ, ◌⊆◌
 use std.Logic.Iff
 
 pub mod Graph where
   pub from mathlib.Combinatorics.Graph.Basic.Graph use
-      IsLink-Inc-left, IsLink-comm, IsLink-edge-mem, IsLink-eq-and-eq-or-eq-and-eq, IsLink-left_mem,
-      IsLink-right_mem, exists_IsLink_of_mem-edge_set
-  pub from mathlib.Combinatorics.Graph.Delete.Graph use
-      delete_edges, delete_edges-le, edge_set-delete_edges, edge_set-induce, induce, induce-le,
-      vertex_set-induce
-  pub from mathlib.Combinatorics.Graph.Subgraph.Graph use IsClosedSubgraph
+      Inc, IsLink-edge-mem, IsLink-left_eq-or-eq, IsLink-left_mem, IsLink-right_mem,
+      IsLink-self_iffᵖ, IsLink-symm, IsLoopAt, copy-eq, edge_set-eq-set_of_pred_exists_IsLink,
+      exists_IsLink_of_mem-edge_set, of_defaults
+  pub from mathlib.Combinatorics.Graph.Subgraph.Graph use IsSubgraph
+  unfoldable pub from mathlib.Combinatorics.Graph.Basic.Graph use Incᵖ, copy
+
+  pub mod Compatible where
+    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.Compatible use ext, le_iff, of_le, of_le-le
 
   pub mod Inc where
-    pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use «unfold»
+    pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use fold, «unfold»
 
-  pub mod IsClosedSubgraph where
-    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsClosedSubgraph use
-        closed, is_induced_subgraph, mem_iff_of_IsLink, mk'
-
-  pub mod IsInducedSubgraph where
-    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsInducedSubgraph use le
+  pub mod IsLoopAt where
+    pub from mathlib.Combinatorics.Graph.Basic.Graph.IsLoopAt use edge-mem
 
   pub mod IsSubgraph where
-    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph use IsLink-iff', IsLink-mono
+    pub from mathlib.Combinatorics.Graph.Subgraph.Graph.IsSubgraph use
+        edge_set_mono, mk, vertex_set_mono
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      inter-eq_left, inter-eq_right, inter-subset_left, inter-subset_right, inter_comm,
-      mem-empty_iff_false, mem-inter_iff, not-Nonempty-empty
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, Nonemptyᵖ, ext
-  pub from mathlib.Data.Set.Insert.Set use
-      singleton-Nonempty, singleton-subset_iff, subset-singleton_iff_eq
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-  pub from mathlib.Data.Set.SymmDiff.Set use mem-symm_diff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use inter-sdiff_distrib_left, sdiff-subset
+      inter-eq_left, inter-eq_right, inter-subset_left, inter-subset_right, inter_assoc, inter_comm,
+      inter_self, subset-inter_iff, subset-union_right
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Operations.Set use mem-sdiff, mem-sdiffᵖ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      compl-union, sdiff-empty, sdiff-eq-compl-inter, sdiff-subset, sdiff-subset-sdiff_left,
+      sdiff-subset_iff
   unfoldable pub from mathlib.Data.Set.Defs.Set use inter
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
--- ### Edge cuts
+mod Std where
+  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
+
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
 pub mod Graph where
-  -- The edge cut of a graph `G` along a set of vertices `S`.
-  unfoldable pub edge_cut {ℓ κ} : {α : Type ℓ} {β : Type κ} (G : Graph α β) (S : Set α) → Set β
-  edge_cut {α} G S = set_of λ e. ∃₂ᵖ λ (u v : α). G.IsLink e u v ∧ᵖ u ∈ᵖ S ∧ᵖ v ∉ᵖ S
-
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ {G : Graph α β} {S : Set α} where
-      pub mem-edge_cut_iff :
-          {e : β} → e ∈ edge_cut G S ↔ ∃₂ λ (u v : α). Graph-IsLink G e u v × (u ∈ S × v ∉ S)
-      unfolding edge_cut Set ◌∈ᵖ◌
-      mem-edge_cut_iff = (dec, enc)
+    -- Restrict `G : Graph α β` to the edges in a set `E₀` without removing vertices
+    unfoldable pub restrict : (G : Graph α β) (E₀ : Set β) → Graph α β
+    restrict G E₀ = record {
+      vertex_set = G.vertex_set;
+      IsLink = λ e x y. e ∈ᵖ E₀ ∧ᵖ G.IsLink e x y;
+      edge_set = G.edge_set ∩ E₀;
+      is_link_symm' = λ e _. Std.Symm.mk λ x y h. in_and (h ⬝₀) (IsLink-symm {G = G} (h ⬝₁));
+      eq_or_eq_of_is_link_of_is_link' =
+          λ x x' x'' x₃ x₄ h h'. enc (IsLink-left_eq-or-eq {G = G} (h ⬝₁) (h' ⬝₁));
+      edge_mem_iff_exists_is_link' =
+          unfold Set Set.inter ◌∈ᵖ◌ in
+          λ e.
+            (λ h.
+                simp (eq-true (h ⬝₁), true-and)
+                  (enc (exists_IsLink_of_mem-edge_set {G = G} (h ⬝₀))),
+              λ x.
+                obtain₂ {P = λ x y. e ∈ E₀ × El (G.IsLink e x y)} (dec x)
+                  λ (x : α) y h. in_and (IsLink-edge-mem {G = G} h.1) h.0);
+      left_mem_of_is_link' = λ e x y h. G.left_mem_of_is_link' e x y (h ⬝₁);
+    }
 
-      pub IsLink-mem-edge_cut_iff : {e : β} {u v : α} (h : Graph-IsLink G e u v)
-          → e ∈ edge_cut G S ↔ u ∈ S × v ∉ S ∨₁ v ∈ S × u ∉ S
-      IsLink-mem-edge_cut_iff {u} {v} h =
-          (λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p.
-              or_elim (IsLink-eq-and-eq-or-eq-and-eq {G = G} h p.0)
-                (λ q. or_inl (rw (q.0, q.1) p.1)) λ q. or_inr (rw (q.0, q.1) p.1),
-            λ k. mem-edge_cut_iff.1 (
-              or_elim k (λ a. witness₂ u v (h, a))
-                λ b. witness₂ v u ((IsLink-comm {G = G}).0 h, b)))
+    pub restrict-IsLink : (G : Graph α β) (E₀ : Set β) (e : β) (x y : α)
+        → (restrict G E₀).IsLink e x y ≡ e ∈ᵖ E₀ ∧ᵖ G.IsLink e x y
+    unfolding restrict
+    restrict-IsLink G E₀ e x y = refl
 
-      pub edge_cut-subset-edge_set : edge_cut G S ⊆ G.edge_set
-      unfolding ◌≤ᵖ◌
-      edge_cut-subset-edge_set = dec (
-          Set.Subset.fold
-            λ x hx. obtain₂ (mem-edge_cut_iff.0 hx) λ a b p. IsLink-edge-mem {G = G} p.0)
+    pub edge_set-restrict :
+        (G : Graph α β) (E₀ : Set β) → (restrict G E₀).edge_set ≡ G.edge_set ∩ E₀
+    unfolding restrict
+    edge_set-restrict G E₀ = refl
 
-      pub edge_cut-eq-empty_iff :
-          (hS : S ⊆ G.vertex_set) → edge_cut G S ≡ ∅ ↔ IsClosedSubgraph (induce G S) G
-      unfolding Set ◌∈ᵖ◌
-      edge_cut-eq-empty_iff hS =
-          (λ h. IsClosedSubgraph.mk' (induce-le hS) λ e x inc hx0. obtain (Inc.unfold inc) λ y p.
-              let hx : x ∈ S = rw (vertex_set-induce G S) at hx0 in
-              by_em (y ∈ S)
-                (λ hy. rw (edge_set-induce G S) (in_ex x (in_ex y (in_and (enc p) (in_and hx hy)))))
-                λ ny. absurd (
-                  (Set.mem-empty_iff_false e).0
-                    (rw h at ((mem-edge_cut_iff).1 (witness₂ x y (p, (hx, ny)))))),
-            λ hc. Set.ext λ e.
-              (λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p. absurd (p.1.1 (
-                    rw (vertex_set-induce G S) at (
-                      (IsClosedSubgraph.mem_iff_of_IsLink p.0 hc).0
-                        (rw (vertex_set-induce G S) p.1.0)))),
-                λ k. absurd ((Set.mem-empty_iff_false e).0 k)))
+    pub vertex_set-restrict :
+        (G : Graph α β) (E₀ : Set β) → (restrict G E₀).vertex_set ≡ G.vertex_set
+    unfolding restrict
+    vertex_set-restrict G E₀ = refl
 
-    pub edge_cut-vertex_set-diff :
-        {G : Graph α β} {S : Set α} → edge_cut G (G.vertex_set ∖ S) ≡ edge_cut G S
-    edge_cut-vertex_set-diff {G} = Set.ext λ e.
-        (λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p. mem-edge_cut_iff.1 (
-            witness₂ y x ((IsLink-comm {G = G}).0 p.0,
-              (suppose_not λ n. p.1.1 ((Set.mem-sdiff y).1 (IsLink-right_mem {G = G} p.0, n)),
-              ((Set.mem-sdiff x).0 p.1.0).1))),
-          λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p. mem-edge_cut_iff.1 (
-            witness₂ y x ((IsLink-comm {G = G}).0 p.0,
-              ((Set.mem-sdiff y).1 (IsLink-right_mem {G = G} p.0, p.1.1),
-              λ q. ((Set.mem-sdiff x).0 q).1 p.1.0))))
+    pub restrict-le : {G : Graph α β} {E₀ : Set β} → restrict G E₀ ≤ G
+    unfolding restrict ◌≤ᵖ◌
+    restrict-le {G} {E₀} = dec (
+        enc {P = IsSubgraph (restrict G E₀) G} (
+          IsSubgraph.mk (le_rfl {α = Set α})
+            λ _ _ _. of_true (simp (and_impᵖ, imp_selfᵖ, implies_true))))
 
-  pub mod IsSubgraph where
-    pub edge_cut-eq-inter {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} {S : Set α}
-        (hHG : H ≤ G)
-        → edge_cut H S ≡ H.edge_set ∩ edge_cut G S
-    edge_cut-eq-inter hHG = Set.ext λ e.
-        (λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p.
-            let l = (IsLink-iff' hHG).0 p.0 in
-            (Set.mem-inter_iff e _ _).1 (l.1, mem-edge_cut_iff.1 (witness₂ x y (l.0, p.1))),
-          λ k.
-            let m = (Set.mem-inter_iff e _ _).0 k in
-            obtain₂ (mem-edge_cut_iff.0 m.1)
-              λ x y p. mem-edge_cut_iff.1 (witness₂ x y ((IsLink-iff' hHG).1 (p.0, m.0), p.1)))
+    pub restrict-eq_self_iff : (G : Graph α β) (E₀ : Set β) → restrict G E₀ ≡ G ↔ G.edge_set ⊆ E₀
+    restrict-eq_self_iff G E₀ =
+        (λ h. Set.inter-eq_left.0 (sym (edge_set-restrict G E₀) ∙ ap (λ H. H.edge_set) h),
+          λ h.
+            Compatible.ext (vertex_set-restrict G E₀)
+              (edge_set-restrict G E₀ ∙ Set.inter-eq_left.1 h) (Compatible.of_le restrict-le))
 
-  pub edge_cut-symm_diff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β} {S S' : Set α}
-      → edge_cut G (S ∆ S') ≡ edge_cut G S ∆ edge_cut G S'
-  edge_cut-symm_diff {α} {β} {G} {S} {S'} = Set.ext λ e.
-      (λ h. obtain (mem-edge_cut_iff.0 h) λ u' h'. obtain h' λ v' hl. (key e u' v' hl.0).0 h,
-        λ h. or_elim (Set.mem-symm_diff.0 h) (λ p. d e S p.0 h) λ p. d e S' p.0 h)
-    where
-      tk : (e : β) (x y : α)
-          → (e ∈ edge_cut G (S ∆ S') ↔ x ∈ S ∆ S' × y ∉ S ∆ S' ∨₁ y ∈ S ∆ S' × x ∉ S ∆ S')
-          → (e ∈ edge_cut G S ∆ edge_cut G S'
-              ↔ e ∈ edge_cut G S × e ∉ edge_cut G S' ∨₁ e ∈ edge_cut G S' × e ∉ edge_cut G S)
-          → (x ∈ S ∆ S' ↔ x ∈ S × x ∉ S' ∨₁ x ∈ S' × x ∉ S)
-          → (y ∈ S ∆ S' ↔ y ∈ S × y ∉ S' ∨₁ y ∈ S' × y ∉ S)
-          → (e ∈ edge_cut G S ↔ x ∈ S × y ∉ S ∨₁ y ∈ S × x ∉ S)
-          → (e ∈ edge_cut G S' ↔ x ∈ S' × y ∉ S' ∨₁ y ∈ S' × x ∉ S')
-          → e ∈ edge_cut G (S ∆ S') ↔ e ∈ edge_cut G S ∆ edge_cut G S'
-      tk e x y = dec (by_tauto (reify prop) tt)
+    pub restrict_self : (G : Graph α β) → restrict G G.edge_set ≡ G
+    restrict_self G =
+        Compatible.ext (vertex_set-restrict G G.edge_set)
+          (edge_set-restrict G G.edge_set ∙ Set.inter_self G.edge_set)
+          (Compatible.of_le restrict-le)
 
-      key : (e : β) (x y : α)
-          → Graph-IsLink G e x y
-          → e ∈ edge_cut G (S ∆ S') ↔ e ∈ edge_cut G S ∆ edge_cut G S'
-      key e x y hxy =
-          tk e x y (IsLink-mem-edge_cut_iff hxy) Set.mem-symm_diff Set.mem-symm_diff
-            Set.mem-symm_diff (IsLink-mem-edge_cut_iff hxy) (IsLink-mem-edge_cut_iff hxy)
+    pub restrict-edge_set-inter :
+        (G : Graph α β) (F : Set β) → restrict G (G.edge_set ∩ F) ≡ restrict G F
+    restrict-edge_set-inter G F =
+        Compatible.ext (vertex_set-restrict G (G.edge_set ∩ F) ∙ sym (vertex_set-restrict G F))
+          (edge_set-restrict G (G.edge_set ∩ F)
+            ∙ Set.inter-eq_right.1 Set.inter-subset_left
+            ∙ sym (edge_set-restrict G F))
+          (Compatible.of_le-le restrict-le restrict-le)
 
-      d : (e : β) (T : Set α)
-          → e ∈ edge_cut G T
-          → e ∈ edge_cut G S ∆ edge_cut G S'
-          → e ∈ edge_cut G (S ∆ S')
-      d e T h h₂ = obtain (mem-edge_cut_iff.0 h) λ u' h'. obtain h' λ v' hl. (key e u' v' hl.0).1 h₂
+    pub restrict-inter-edge_set :
+        (G : Graph α β) (F : Set β) → restrict G (F ∩ G.edge_set) ≡ restrict G F
+    restrict-inter-edge_set G F = rw (Set.inter_comm F G.edge_set, restrict-edge_set-inter G F)
 
-  pub mod IsClosedSubgraph where
-    pub edge_cut-subset-edge_set {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} {S : Set α}
-        (hHG : IsClosedSubgraph H G) (hS : S ⊆ H.vertex_set)
-        → edge_cut G S ⊆ H.edge_set
+    pub restrict_mono_left : {G H : Graph α β} (h : H ≤ G) (F : Set β) → restrict H F ≤ restrict G F
     unfolding ◌≤ᵖ◌
-    edge_cut-subset-edge_set hHG hS = dec (
-        Set.Subset.fold λ x hx.
-          obtain₂ (mem-edge_cut_iff.0 hx)
-            λ a b p. closed hHG (IsLink-Inc-left p.0) (Set.Subset.unfold hS a p.1.0))
+    restrict_mono_left {G} {H} h F =
+        let s : IsSubgraph H G = dec h in
+        (Compatible.le_iff
+            (Compatible.of_le-le (le_trans {α = Graph α β} restrict-le h) restrict-le)).1
+          (rw (vertex_set-restrict H F, vertex_set-restrict G F) (IsSubgraph.vertex_set_mono s),
+            rw (edge_set-restrict H F, edge_set-restrict G F)
+              (Set.subset-inter_iff.1
+                (le_trans {α = Set β} Set.inter-subset_left (IsSubgraph.edge_set_mono h),
+                  Set.inter-subset_right)))
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (G : Graph α β) (F : Set β) where
-    unfoldable pub IsEdgeCutᵖ : Ω
-    IsEdgeCutᵖ = code_of (∃ λ (S : Set α). edge_cut G S ≡ F)
+    pub restrict_mono_right :
+        {F F₀ : Set β} (G : Graph α β) (hss : F₀ ⊆ F) → restrict G F₀ ≤ restrict G F
+    unfolding restrict ◌≤ᵖ◌
+    restrict_mono_right {F} {F₀} G hss = dec (
+        enc {P = IsSubgraph (restrict G F₀) (restrict G F)} (
+          IsSubgraph.mk (subset_rfl {α = Set α})
+            λ x _ _ h. dec (in_and (Set.Subset.unfold hss x (dec (h ⬝₀))) (h ⬝₁))))
 
-    -- A set of edges is an edge cut if there exists a set of vertices such that the edges in the
-    -- set are between the set of vertices and its complement.
-    abbrev pub IsEdgeCut : Type 0
-    IsEdgeCut = El IsEdgeCutᵖ
+    pub restrict-Inc :
+        {x : α} {e : β} {G : Graph α β} {F : Set β} → Inc (restrict G F) e x ↔ Inc G e x × e ∈ F
+    unfolding Incᵖ
+    restrict-Inc {e} {F} = iff_by (simp (restrict-IsLink, exists_and_leftᵖ, And.commᵖ {b = e ∈ᵖ F}))
 
-  pub mod IsEdgeCut where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      mod _ {G : Graph α β} {F : Set β} where
-        pub «unfold» : (h : IsEdgeCut G F) → ∃ λ (S : Set α). edge_cut G S ≡ F
-        unfolding IsEdgeCutᵖ
-        «unfold» h = dec h
+    pub restrict-IsLoopAt : {x : α} {e : β} {G : Graph α β} {F : Set β}
+        → IsLoopAt (restrict G F) e x ↔ IsLoopAt G e x × e ∈ F
+    restrict-IsLoopAt =
+        iff_by (rw (← IsLink-self_iffᵖ, restrict-IsLink, ← IsLink-self_iffᵖ, And.commᵖ))
 
-        pub exists_edge_cut :
-            (hF : IsEdgeCut G F) → ∃ λ (S : Set α). S ⊆ G.vertex_set × edge_cut G S ≡ F
-        exists_edge_cut hF = obtain («unfold» hF) λ S q. ∣ (G.vertex_set ∩ S,
-            (Set.inter-subset_left,
-            rw (← q) (
-              Set.ext λ e.
-                (λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p. mem-edge_cut_iff.1 (
-                    witness₂ x y (p.0, (((Set.mem-inter_iff x _ _).0 p.1.0).1,
-                      λ ys.
-                        p.1.1 ((Set.mem-inter_iff y _ _).1 (IsLink-right_mem {G = G} p.0, ys))))),
-                  λ k. obtain₂ (mem-edge_cut_iff.0 k) λ x y p. mem-edge_cut_iff.1 (
-                    witness₂ x y (p.0,
-                      ((Set.mem-inter_iff x _ _).1 (IsLink-left_mem {G = G} p.0, p.1.0),
-                      λ r. p.1.1 ((Set.mem-inter_iff y _ _).0 r).1))))))) ∣₁
+    pub restrict-restrict :
+        (G : Graph α β) (F₁ F₂ : Set β) → restrict (restrict G F₁) F₂ ≡ restrict G (F₁ ∩ F₂)
+    restrict-restrict G F₁ F₂ =
+        Compatible.ext (simp vertex_set-restrict)
+          (simp edge_set-restrict (Set.inter_assoc G.edge_set F₁ F₂))
+          (Compatible.of_le-le (le_trans restrict-le restrict-le) restrict-le)
 
-        pub exists_of_IsLink :
-            {e : β} {u v : α} (he : Graph-IsLink G e u v) (heF : e ∈ F) (hF : IsEdgeCut G F)
-            → ∃ λ (S : Set α). S ⊆ G.vertex_set × (edge_cut G S ≡ F × (u ∈ S × v ∉ S))
-        unfolding ◌≤ᵖ◌
-        exists_of_IsLink {u} {v} he heF hF = obtain (exists_edge_cut hF) λ S hS.
-            or_elim ((IsLink-mem-edge_cut_iff he).0 (rw (← hS.1) at heF))
-              (λ a. ∣ (S, (hS.0, (hS.1, a))) ∣₁)
-              λ b. ∣ (G.vertex_set ∖ S, (dec (Set.Subset.fold λ x hx. ((Set.mem-sdiff x).0 hx).0),
-                (edge_cut-vertex_set-diff ∙ hS.1,
-                ((Set.mem-sdiff u).1 (IsLink-left_mem {G = G} he, b.1),
-                λ r. ((Set.mem-sdiff v).0 r).1 b.0)))) ∣₁
+    pub delete_edges-hedge_set :
+        (G : Graph α β) (F : Set β) → (restrict G (G.edge_set ∖ F)).edge_set ≐ G.edge_set ∖ F
+    delete_edges-hedge_set G F =
+        in_eq (
+          simp (edge_set-restrict, Set.inter-eq_right, Set.sdiff-subset_iff) Set.subset-union_right)
 
-        pub subset-edge_set : (hF : IsEdgeCut G F) → F ⊆ G.edge_set
-        subset-edge_set hF = obtain («unfold» hF) λ S e. rw (← e) edge_cut-subset-edge_set
+    pub delete_edges-h_is_link : (G : Graph α β) (F : Set β) (e : β) (x y : α)
+        → El ((restrict G (G.edge_set ∖ F)).IsLink e x y) ↔ El (G.IsLink e x y) × e ∉ F
+    delete_edges-h_is_link G F e x y =
+        simp (restrict-IsLink, Set.mem-sdiff, and_comm {b = e ∉ F}, and_comm {b = e ∉ F},
+            and_congr_left_iff, and_iff_left_iff_imp, decode)
+          λ h _. IsLink-edge-mem {G = G} h
 
-        pub fold : (h : ∃ λ (S : Set α). edge_cut G S ≡ F) → IsEdgeCut G F
-        unfolding IsEdgeCutᵖ
-        fold h = enc h
+    -- Delete a set `F` of edges from `G`. This is a special case of `restrict`.
+    unfoldable pub delete_edges : (G : Graph α β) (F : Set β) → Graph α β
+    delete_edges G F =
+        copy (restrict G (G.edge_set ∖ F)) in_refl (delete_edges-hedge_set G F)
+          λ e x y. out_iff (enc_iff (delete_edges-h_is_link G F e x y))
 
-      mod _ {G : Graph α β} where
-        pub symm_diff :
-            {F F' : Set β} (hF : IsEdgeCut G F) (hF' : IsEdgeCut G F') → IsEdgeCut G (F ∆ F')
-        symm_diff hF hF' = obtain («unfold» hF) λ S e.
-            obtain («unfold» hF')
-              λ S' e'. fold (∣ (S ∆ S', edge_cut-symm_diff ∙ ap₂ (λ a b. a ∆ b) e e') ∣₁)
+    pub edge_set-delete_edges :
+        (G : Graph α β) (F : Set β) → (delete_edges G F).edge_set ≡ G.edge_set ∖ F
+    unfolding delete_edges copy
+    edge_set-delete_edges G F = refl
 
-        pub right_of_symm_diff :
-            {F F' : Set β} (hF : IsEdgeCut G F) (hsymm_diff : IsEdgeCut G (F ∆ F')) → IsEdgeCut G F'
-        right_of_symm_diff {F} {F'} hF hsymm_diff =
-            rw (symm_diff-symm_diff_cancel_left F F') at (symm_diff hF hsymm_diff)
+    pub delete_edges-IsLink : (G : Graph α β) (F : Set β) (e : β) (x y : α)
+        → (delete_edges G F).IsLink e x y ≡ G.IsLink e x y ∧ᵖ e ∉ᵖ F
+    unfolding delete_edges copy
+    delete_edges-IsLink G F e x y = refl
 
-        pub left_of_symm_diff :
-            {F F' : Set β} (hF' : IsEdgeCut G F') (hsymm_diff : IsEdgeCut G (F ∆ F'))
-            → IsEdgeCut G F
-        left_of_symm_diff {F} {F'} hF' hsymm_diff =
-            rw (symm_diff-symm_diff_cancel_right F' F) at (symm_diff hsymm_diff hF')
+    pub vertex_set-delete_edges :
+        (G : Graph α β) (F : Set β) → (delete_edges G F).vertex_set ≡ G.vertex_set
+    unfolding delete_edges restrict copy
+    vertex_set-delete_edges G F = refl
 
-        pub inter-edge_set_of_le : {H : Graph α β} {F : Set β} (hHG : H ≤ G) (hF : IsEdgeCut G F)
-            → IsEdgeCut H (H.edge_set ∩ F)
-        inter-edge_set_of_le {H} hHG hF =
-            obtain («unfold» hF)
-              λ S e. fold (∣ (S, IsSubgraph.edge_cut-eq-inter hHG ∙ ap (λ s. H.edge_set ∩ s) e) ∣₁)
+    pub restrict-edge_set-sdiff-eq-delete_edges :
+        (G : Graph α β) (F : Set β) → restrict G (G.edge_set ∖ F) ≡ delete_edges G F
+    unfolding delete_edges
+    restrict-edge_set-sdiff-eq-delete_edges G F = sym (
+        copy-eq _ in_refl
+          (in_eq (
+            edge_set-restrict G _
+            ∙ Set.inter-eq_right.1 (Set.sdiff-subset_iff.1 Set.subset-union_right)))
+          _)
 
-        pub anti_of_subset :
-            {H : Graph α β} {F : Set β} (hHG : H ≤ G) (hFH : F ⊆ H.edge_set) (hF : IsEdgeCut G F)
-            → IsEdgeCut H F
-        anti_of_subset hHG hFH hF = rw (Set.inter-eq_right.1 hFH) at (inter-edge_set_of_le hHG hF)
+    pub delete_edges-le : {G : Graph α β} {F : Set β} → delete_edges G F ≤ G
+    delete_edges-le {G} {F} = rw (← restrict-edge_set-sdiff-eq-delete_edges G F) restrict-le
 
-        pub of_IsClosedSubgraph :
-            {H : Graph α β} {F : Set β} (hGH : IsClosedSubgraph G H) (hF : IsEdgeCut G F)
-            → IsEdgeCut H F
-        unfolding edge_cut Set ◌∈ᵖ◌ ◌≤ᵖ◌
-        of_IsClosedSubgraph {H} hGH hF = obtain (exists_edge_cut hF) λ S (s, r). rw (← r) (
-            fold (
-              ∣ (S,
-                Set.ext λ x.
-                  by_em (x ∈ G.edge_set)
-                    (λ e. obtain₂ (exists_IsLink_of_mem-edge_set {G = G} e) λ a b l.
-                      simp (IsLink-mem-edge_cut_iff {G = G} l,
-                          IsLink-mem-edge_cut_iff {G = H} (
-                            IsSubgraph.IsLink-mono
-                              (IsInducedSubgraph.le (IsClosedSubgraph.is_induced_subgraph hGH)) l))
-                        Iff.rfl)
-                    λ e.
-                      iff_of_false
-                        (λ m.
-                          obtain₂ {P = λ a b. Graph-IsLink H x a b × (a ∈ S × b ∉ S)} (dec m)
-                            λ a _ (l, (i, _)). e (
-                              IsClosedSubgraph.closed hGH (IsLink-Inc-left l)
-                                (Set.Subset.unfold s a i)))
-                        λ m. e (Set.Subset.unfold (edge_cut-subset-edge_set {G = G}) x m)) ∣₁))
+    pub restrict-eq-delete_edges :
+        (G : Graph α β) (F : Set β) → restrict G F ≡ delete_edges G (G.edge_set ∖ F)
+    unfolding delete_edges restrict copy
+    restrict-eq-delete_edges G F =
+        Compatible.ext refl (simp sdiff-sdiff_right_self)
+          (Compatible.of_le-le restrict-le (delete_edges-le {G = G}))
 
-  pub mod IsClosedSubgraph where
-    pub is_edge_cut {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} {F : Set β}
-        (hGH : IsClosedSubgraph G H) (hF : IsEdgeCut G F)
-        → IsEdgeCut H F
-    is_edge_cut hGH hF = IsEdgeCut.of_IsClosedSubgraph hGH hF
+    pub delete_edges-empty : {G : Graph α β} → delete_edges G ∅ ≡ G
+    delete_edges-empty {G} =
+        rw (← restrict-edge_set-sdiff-eq-delete_edges G ∅, Set.sdiff-empty) (restrict_self G)
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (G : Graph α β) (e : β) where
-    -- ### Bridges: singleton edge cuts
+    pub delete_edges_mono_left :
+        {G H : Graph α β} (h : H ≤ G) (F : Set β) → delete_edges H F ≤ delete_edges G F
+    delete_edges_mono_left {G} {H} h F =
+        rw (← restrict-edge_set-sdiff-eq-delete_edges G F,
+            ← restrict-edge_set-sdiff-eq-delete_edges H F)
+          (le_trans (restrict_mono_left h _)
+            (restrict_mono_right G (Set.sdiff-subset-sdiff_left (IsSubgraph.edge_set_mono h))))
 
-    unfoldable pub IsBridgeᵖ : Ω
-    IsBridgeᵖ = IsEdgeCutᵖ G ｛ e ｝ˢ
+    pub delete_edges-Inc :
+        {x : α} {e : β} {G : Graph α β} {F : Set β} → Inc (delete_edges G F) e x ↔ Inc G e x × e ∉ F
+    delete_edges-Inc {x} {e} {G} {F} =
+        (λ h. obtain (Inc.unfold h) λ y hy.
+            let h2 : El (G.IsLink e x y ∧ᵖ e ∉ᵖ F) =
+              subst El (delete_edges-IsLink G F e x y) (enc hy) in
+            (Inc.fold (∣ (y, dec (h2 ⬝₀)) ∣₁), dec (h2 ⬝₁)),
+          λ (h, n). obtain (Inc.unfold h) λ y hy. Inc.fold (
+            ∣ (y,
+              dec (subst El (sym (delete_edges-IsLink G F e x y)) (in_and (enc hy) (enc n)))) ∣₁))
 
-    -- A bridge (isthmus) is an edge that constitutes a singleton edge cut.
-    abbrev pub IsBridge : Type 0
-    IsBridge = El IsBridgeᵖ
+    pub delete_edges-IsLoopAt : {x : α} {e : β} {G : Graph α β} {F : Set β}
+        → IsLoopAt (delete_edges G F) e x ↔ IsLoopAt G e x × e ∉ F
+    delete_edges-IsLoopAt {e} {G} {F} = rw (← restrict-edge_set-sdiff-eq-delete_edges G F) (
+        Iff.trans restrict-IsLoopAt (λ p. (p.0, ((Set.mem-sdiff e).0 p.1).1),
+          λ p. (p.0, (Set.mem-sdiff e).1 (IsLoopAt.edge-mem p.0, p.1))))
 
-  pub mod IsBridge where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {G : Graph α β} {e : β} where
-      pub fold : (h : IsEdgeCut G ｛ e ｝ˢ) → IsBridge G e
-      unfolding IsBridgeᵖ
-      fold h = h
+    pub delete_edges-delete_edges : (G : Graph α β) (F₁ F₂ : Set β)
+        → delete_edges (delete_edges G F₁) F₂ ≡ delete_edges G (F₁ ∪ F₂)
+    delete_edges-delete_edges G F₁ F₂ =
+        simp (← restrict-edge_set-sdiff-eq-delete_edges, Set.sdiff-eq-compl-inter,
+            restrict-inter-edge_set, edge_set-restrict, restrict-restrict, Set.compl-union)
+          (rw (← Set.inter_comm (F₂ ᶜ ∩ (G.edge_set ∩ F₁ ᶜ)) (F₁ ᶜ), Set.inter_comm (F₁ ᶜ) (F₂ ᶜ),
+            Set.inter_assoc, Set.inter_assoc, Set.inter_self,
+            Set.inter_comm (F₂ ᶜ) (G.edge_set ∩ F₁ ᶜ), Set.inter_assoc,
+            Set.inter_comm G.edge_set (F₁ ᶜ ∩ F₂ ᶜ), restrict-inter-edge_set,
+            Set.inter_comm (F₁ ᶜ) (F₂ ᶜ)))
 
-      pub «unfold» : (h : IsBridge G e) → IsEdgeCut G ｛ e ｝ˢ
-      unfolding IsBridgeᵖ
-      «unfold» h = h
+    -- The subgraph of `G` induced by a set `X` of vertices. The edges are the edges of `G` with
+    -- both ends in `X`. (`X` is not required to be a subset of `G.vertex_set` for this definition
+    -- to work, even though this is the standard use case)
+    unfoldable pub induce : (G : Graph α β) (X : Set α) → Graph α β
+    induce G X =
+        of_defaults X (λ e x y. G.IsLink e x y ∧ᵖ x ∈ᵖ X ∧ᵖ y ∈ᵖ X)
+          (λ e x y v w h h'. enc (IsLink-left_eq-or-eq {G = G} (h ⬝₀) (h' ⬝₀)))
+          (λ _ _. record {
+            symm' = λ _ _ h. in_and (IsLink-symm {G = G} (h ⬝₀)) (in_and (h ⬝₁ ⬝₁) (h ⬝₁ ⬝₀));
+          })
+          λ _ _ _ h. h ⬝₁ ⬝₀
 
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub IsEdgeCut-singleton : {G : Graph α β} {e : β} (he : IsBridge G e) → IsEdgeCut G ｛ e ｝ˢ
-      unfolding IsBridgeᵖ
-      IsEdgeCut-singleton he = he
+    pub induce-IsLink : (G : Graph α β) (X : Set α) (e : β) (x y : α)
+        → (induce G X).IsLink e x y ≡ G.IsLink e x y ∧ᵖ x ∈ᵖ X ∧ᵖ y ∈ᵖ X
+    unfolding induce
+    induce-IsLink G X e x y = refl
 
-      pub mem-edge_set : {G : Graph α β} {e : β} (he : IsBridge G e) → e ∈ G.edge_set
-      mem-edge_set he =
-          Set.singleton-subset_iff.0 (IsEdgeCut.subset-edge_set (IsEdgeCut-singleton he))
+    pub vertex_set-induce : (G : Graph α β) (X : Set α) → (induce G X).vertex_set ≡ X
+    unfolding induce
+    vertex_set-induce G X = refl
 
-      pub anti_of_mem :
-          {G H : Graph α β} {e : β} (hHG : H ≤ G) (heH : e ∈ H.edge_set) (he : IsBridge G e)
-          → IsBridge H e
-      unfolding IsBridgeᵖ
-      anti_of_mem hHG heH he = IsEdgeCut.anti_of_subset hHG (Set.singleton-subset_iff.1 heH) he
+    pub induce-le : {G : Graph α β} {X : Set α} (hX : X ⊆ G.vertex_set) → induce G X ≤ G
+    unfolding induce ◌≤ᵖ◌
+    induce-le {G} {X} hX = enc (IsSubgraph.mk {H = induce G X} {G = G} hX λ e x y h. dec (enc h ⬝₀))
 
-      pub of_IsClosedSubgraph :
-          {G H : Graph α β} {e : β} (hcle : IsClosedSubgraph H G) (he : IsBridge H e) → IsBridge G e
-      unfolding IsBridgeᵖ
-      of_IsClosedSubgraph hcle he = IsEdgeCut.of_IsClosedSubgraph hcle (IsEdgeCut-singleton he)
+    pub induce-le_iff : {G : Graph α β} {X : Set α} → induce G X ≤ G ↔ X ⊆ G.vertex_set
+    unfolding induce ◌≤ᵖ◌
+    induce-le_iff {G} {X} =
+        (λ h. IsSubgraph.vertex_set_mono {H = induce G X} {G = G} (dec h), induce-le)
 
-  pub mod IsClosedSubgraph where
-    pub IsBridge-iff {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} {e : β}
-        (he : e ∈ H.edge_set) (h : IsClosedSubgraph H G)
-        → IsBridge G e ↔ IsBridge H e
-    unfolding ◌≤ᵖ◌
-    IsBridge-iff he h =
-        (IsBridge.anti_of_mem (enc (IsInducedSubgraph.le (is_induced_subgraph h))) he,
-          IsBridge.of_IsClosedSubgraph h)
+    pub edge_set-induce : (G : Graph α β) (X : Set α)
+        → (induce G X).edge_set ≡ set_of λ e. ∃₂ᵖ λ (x y : α). G.IsLink e x y ∧ᵖ x ∈ᵖ X ∧ᵖ y ∈ᵖ X
+    unfolding induce
+    edge_set-induce G X = refl
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (G : Graph α β) (F : Set β) where
-    -- ### Bonds: minimal nonempty edge cuts
+    pub induce-vertex_set : (G : Graph α β) → induce G G.vertex_set ≡ G
+    unfolding induce Set ◌∈ᵖ◌
+    induce-vertex_set G =
+        Compatible.ext refl
+          (Set.ext λ e.
+            (λ x.
+                obtain₂
+                  {P = λ w w'. El (G.IsLink e w w' ∧ᵖ w ∈ᵖ G.vertex_set ∧ᵖ w' ∈ᵖ G.vertex_set)}
+                  (dec x) λ (w : α) w' h. IsLink-edge-mem {x = w} {y = w'} {G = G} (dec (h ⬝₀)),
+              λ h. obtain₂ (exists_IsLink_of_mem-edge_set {G = G} h) λ (x : α) y h'. dec (
+                in_ex x (
+                  in_ex y (
+                    in_and h'
+                      (in_and (IsLink-left_mem {G = G} h') (IsLink-right_mem {G = G} h')))))))
+          (Compatible.of_le-le (simp induce-le_iff (Std.le_refl G.vertex_set)) (Std.le_refl G))
 
-    unfoldable pub IsBondᵖ : Ω
-    IsBondᵖ = Minimalᵖ (λ F. IsEdgeCutᵖ G F ∧ᵖ Set.Nonemptyᵖ F) F
+    -- The graph obtained from `G` by deleting a set of vertices.
+    unfoldable pub delete_verts : (G : Graph α β) (X : Set α) → Graph α β
+    delete_verts G X = induce G (G.vertex_set ∖ X)
 
-    -- A bond of a graph is a minimal nonempty edge-cut; see
-    -- [Diestel, *Graph Theory*, Section 1.9][diestel2017].
-    abbrev pub IsBond : Type 0
-    IsBond = El IsBondᵖ
+    pub vertex_set-delete_verts :
+        (G : Graph α β) (X : Set α) → (delete_verts G X).vertex_set ≡ G.vertex_set ∖ X
+    unfolding delete_verts induce
+    vertex_set-delete_verts G X = refl
 
-  pub mod IsBond where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {G : Graph α β} {F : Set β} where
-      pub fold : (h : Minimal (λ F. IsEdgeCutᵖ G F ∧ᵖ Set.Nonemptyᵖ F) F) → IsBond G F
-      unfolding IsBondᵖ
-      fold h = h
+    pub delete_verts-IsLink : {x y : α} {e : β} (G : Graph α β) (X : Set α)
+        → Graph-IsLink (delete_verts G X) e x y ↔ Graph-IsLink G e x y × (x ∉ X × y ∉ X)
+    unfolding delete_verts
+    delete_verts-IsLink {x} {y} {e} G X = dec ⦃d = ↔_encodes⦄ (
+        simp (induce-IsLink, Set.mem-sdiffᵖ, and_congr_right_iffᵖ)
+          (in_all λ h.
+            simp (is_true (IsLink-left_mem {x = x} {y = y} {e = e} {G = G} (dec h)), true-and,
+                is_true (IsLink-right_mem {x = x} {y = y} {e = e} {G = G} (dec h)))
+              (enc_iff {P = x ∉ X × y ∉ X} Iff.rfl)))
 
-      pub «unfold» : (h : IsBond G F) → Minimal (λ F. IsEdgeCutᵖ G F ∧ᵖ Set.Nonemptyᵖ F) F
-      unfolding IsBondᵖ
-      «unfold» h = h
+    delete_verts-IsLinkᵖ : {x y : α} {e : β} (G : Graph α β) (X : Set α)
+        → (delete_verts G X).IsLink e x y ≡ G.IsLink e x y ∧ᵖ x ∉ᵖ X ∧ᵖ y ∉ᵖ X
+    delete_verts-IsLinkᵖ {x} {y} {e} G X = eqv (delete_verts-IsLink {x = x} {y = y} {e = e} G X)
 
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β} where
-      pub is_edge_cut : {B : Set β} (hB : IsBond G B) → IsEdgeCut G B
-      unfolding IsBondᵖ
-      is_edge_cut hB = Minimal.prop hB ⬝₀
+    pub edge_set-delete_verts : (G : Graph α β) (X : Set α)
+        → (delete_verts G X).edge_set
+          ≡ set_of λ e. ∃₂ᵖ λ (x y : α). G.IsLink e x y ∧ᵖ x ∉ᵖ X ∧ᵖ y ∉ᵖ X
+    edge_set-delete_verts G X = simp (edge_set-eq-set_of_pred_exists_IsLink, delete_verts-IsLinkᵖ)
 
-      pub nonempty : {B : Set β} (hB : IsBond G B) → Set.Nonempty B
-      unfolding IsBondᵖ
-      nonempty hB = Minimal.prop hB ⬝₁
+    pub delete_verts-empty : (G : Graph α β) → delete_verts G ∅ ≡ G
+    unfolding delete_verts
+    delete_verts-empty G = rw Set.sdiff-empty (induce-vertex_set G)
 
-      pub subset : {B : Set β} (hB : IsBond G B) → B ⊆ G.edge_set
-      subset hB = IsEdgeCut.subset-edge_set (is_edge_cut hB)
-
-      pub singleton_iff_IsBridge : {e : β} → IsBond G ｛ e ｝ˢ ↔ IsBridge G e
-      unfolding IsBondᵖ IsBridgeᵖ Minimalᵖ
-      singleton_iff_IsBridge {e} = (is_edge_cut,
-          λ he. in_and (in_and he (Set.singleton-Nonempty e)) (
-            in_all₃ λ y hy hye.
-              or_elim (Set.subset-singleton_iff_eq.0 hye)
-                (λ p. absurd (Set.not-Nonempty-empty (rw p at (hy ⬝₁))))
-                λ p. subst (λ z. ｛ e ｝ˢ ⊆ z) (sym p) (subst (λ z. z ⊆ ｛ e ｝ˢ) p hye)))
-
-      pub IsBridge-delete_edges : {B : Set β} {e : β} (heB : e ∈ B) (hB : IsBond G B)
-          → IsBridge (delete_edges G (B ∖ ｛ e ｝ˢ)) e
-      unfolding IsBridgeᵖ
-      IsBridge-delete_edges {B} {e} heB hB =
-          rw (edge_set-delete_edges, Set.inter_comm, Set.inter-sdiff_distrib_left,
-              Set.inter-eq_left.1 (subset hB), Set.inter-eq_right.1 Set.sdiff-subset,
-              sdiff-sdiff_right_self, inf_of_le_right (Set.singleton-subset_iff.1 heB))
-            at (IsEdgeCut.inter-edge_set_of_le (delete_edges-le {F = B ∖ ｛ e ｝ˢ}) (is_edge_cut hB))
-
-      pub of_IsClosedSubgraph :
-          {H : Graph α β} {B : Set β} (hGH : IsClosedSubgraph G H) (hB : IsBond G B) → IsBond H B
-      unfolding IsBondᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_IsClosedSubgraph hGH hB =
-          Minimal.fold (in_and (IsEdgeCut.of_IsClosedSubgraph hGH (is_edge_cut hB)) (nonempty hB),
-            λ C hC hCB.
-              le_trans {α = Set β}
-                ((Minimal.unfold hB).1 (G.edge_set ∩ C)
-                  (in_and
-                    (IsEdgeCut.inter-edge_set_of_le
-                      (enc (IsInducedSubgraph.le (IsClosedSubgraph.is_induced_subgraph hGH)))
-                      (hC ⬝₀))
-                    (obtain (Set.Nonempty.unfold (hC ⬝₁)) λ x hx. Set.Nonempty.fold (
-                      ∣ (x,
-                        unfold Set in
-                          in_and (Set.Subset.unfold (le_trans {α = Set β} hCB (subset hB)) x hx)
-                            hx) ∣₁)))
-                  (le_trans {α = Set β} Set.inter-subset_right hCB))
-                Set.inter-subset_right)
-
-  pub mod IsBridge where
-    pub IsBond-singleton {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β} {e : β}
-        → IsBridge G e
-        → IsBond G ｛ e ｝ˢ
-    IsBond-singleton h = IsBond.singleton_iff_IsBridge.1 h
-
-  pub mod IsClosedSubgraph where
-    pub is_bond {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} {B : Set β}
-        (hGH : IsClosedSubgraph G H) (hB : IsBond G B)
-        → IsBond H B
-    is_bond hGH hB = IsBond.of_IsClosedSubgraph hGH hB
+    pub delete_verts-le : {G : Graph α β} {X : Set α} → delete_verts G X ≤ G
+    unfolding delete_verts
+    delete_verts-le = induce-le Set.sdiff-subset
 
 -- ── rulesets
-pub ruleset simps = (Graph.edge_cut-vertex_set-diff, Graph.edge_cut-symm_diff)
+pub ruleset simps = (Graph.induce-le_iff, Graph.restrict-IsLink, Graph.restrict-Inc,
+    Graph.edge_set-restrict, Graph.restrict-edge_set-sdiff-eq-delete_edges, Graph.restrict-le,
+    Graph.restrict_self, Graph.delete_edges-empty, Graph.restrict-IsLoopAt,
+    Graph.vertex_set-restrict, Graph.restrict-edge_set-inter, Graph.restrict-inter-edge_set,
+    Graph.induce-vertex_set, Graph.delete_edges-le, Graph.restrict-restrict,
+    Graph.restrict-eq_self_iff, Graph.edge_set-delete_edges, Graph.delete_edges-IsLoopAt,
+    Graph.induce-IsLink, Graph.delete_verts-IsLink, Graph.delete_verts-le, Graph.delete_verts-empty,
+    Graph.delete_edges-IsLink, Graph.delete_edges-Inc, Graph.vertex_set-delete_edges,
+    Graph.delete_edges-delete_edges, Graph.vertex_set-delete_verts, Graph.edge_set-delete_verts)
 
-pub ruleset gcongr = (Graph.IsEdgeCut.anti_of_subset, Graph.IsBridge.anti_of_mem,
-    Graph.IsEdgeCut.of_IsClosedSubgraph)
+pub ruleset gcongr =
+    (Graph.restrict_mono_left, Graph.restrict_mono_right, Graph.delete_edges_mono_left)
+
+pub ruleset grw_rules =
+    (Graph.restrict_mono_left, Graph.restrict_mono_right, Graph.delete_edges_mono_left)

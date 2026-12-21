@@ -1,6 +1,8 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= undecided: an `impl Trait`
+//= undecided: a named impl or a generic associated type
 
-fn f() -> impl Copy { 1u8 }
+trait Size { fn size(&self) -> u8; }
+
+impl Size for u8 as Twice { fn size(&self) -> u8 { 2 } }

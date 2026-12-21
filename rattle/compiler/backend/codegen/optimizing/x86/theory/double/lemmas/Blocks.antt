@@ -1,285 +1,283 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds between blocks: each old register is what stands in its seat, and the facts that the
--- next block counts on.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.machine.types use Vreg
+-- What a call leaves in the registers of both functions.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.alloc_theory.specs.Allocated use received
+from Rattle.alloc_theory.specs.Lemmas.Calls use
+    SameOn, receive-unnamed, receive_inside, receive_outside
+from Rattle.alloc_theory.specs.Lemmas.Locs use held, parts, same-high, same_flags, same_low
+from Rattle.alloc_theory.specs.Names use All, reg, vreg
+from Rattle.wide_low.specs.Lemmas.Calls use forget_flags
+from Rattle.wide_low.specs.Meaning use clobber, keeps, receive, receive_all
 from Rattle.wide_low.types use Loc
-from Rattle.wide_run.specs.Places use Places
-from Rattle.wide_run.specs.Run use AreBytes, Mem as Memory
-from Rattle.wide_x64_low.specs.Low use LowEnd, Regs
-from Rattle.x64_double_theory.specs.Doubled use Ends, Fits, Next
-from Rattle.x64_double_theory.specs.Doubled.Seats use
-    Plan, Says, SeatFits, SeatNew, Seated, is_known, old_value, seat_start
-from Rattle.x64_double_theory.specs.Doubled.Views use View, seat_value, set_after, set_seat, start
+from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
+from Rattle.wide_run.specs.Run use AreBytes, AreWords, Junk, Mem as Memory, refill
+from Rattle.wide_x64_low.specs.Low use Regs, x64
+from Rattle.x64_double_theory.specs.Doubled use Clobbered
+from Rattle.x64_double_theory.specs.Doubled.Lines use Real
+from Rattle.x64_double_theory.specs.Doubled.Seats use Plan
+from Rattle.x64_double_theory.specs.Doubled.Views use View, with_table
 from Rattle.x64_double_theory.specs.Lemmas.Holds use
-    Rel, Small, Tied, Vecs, at_same, over-fits, over_of
-from Rattle.x64_double_theory.specs.Lemmas.Numbers use Env, ValueIs
-from Rattle.x64_double_theory.specs.Lemmas.Numbers.Unique use value-one
-from Rattle.x64_double_theory.specs.Lemmas.Values.Forms use none_of, zero_words
-from Rattle.x64_double_theory.specs.Table use Same, entry, nothing, unknown, zero
-from Rattle.x64_halves.types use Fact, Halves, Seat, Value
+    Rel, Small, Tied, Vecs, keep_vecs, over_of, plain-rel, small-vec, small_plain, vecs-by,
+    wrote-vecs
+from Rattle.x64_double_theory.specs.Lemmas.Numbers use Env, Valid
+from Rattle.x64_double_theory.specs.Lemmas.Numbers.Growing use
+    Extends, adds-holds, extends-none, extends-then, forgot-valid
+from Rattle.x64_double_theory.specs.Table use forgot
+from RattleIeee.Float use binary64
+from RattleLemmas.Memory use update
 from RattleLemmas.Proofs.Tests use
-    both_pass, both_pass as and_r, le_of_Passes-not-ltb, lt_of_Passes-ltb
+    Passes-eqb_self, Passes-leb, Passes-ltb, eq_of_Passes-eqb, false_unless_Passes,
+    le_of_Passes-leb, le_of_Passes-not-ltb, lt_of_Passes-ltb, true_of_Passes
+from RattleLemmas.Proofs.Words use replace_low-lt
 from RattleLemmas.Tests use Passes
-from native.Bool use ltb
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Widths use width_of
+from native.Bits use two-pow-pos
+from native.Bool use eqb, leb, ltb
+from native.Nat use mod-lt
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub seat_number : Regs → ℕ → Seat → ℕ
-seat_number ρ x (Seat.High l) = over_of ρ l
-seat_number ρ x Seat.Alone = ρ.vec x
-seat_number ρ x (Seat.Low h) = ρ.vec x
-seat_number ρ x (Seat.Twice a k) = ρ.vec x
-seat_number ρ x Seat.New = ρ.vec x
+-- each number of a vector register as it stands below n, and as it stood from n up
+abbrev up_to : ℕ → (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ
+up_to n f g x = cond (ltb x n) (f x) (g x)
 
-abbrev pub FactHolds : Regs → Regs → Fact → Type 0
-FactHolds ρ ρ' (Fact.Twice a w) = (ρ'.vec w.n ≡ ρ.vec a.n) × (over_of ρ' w.n ≡ ρ.vec a.n)
-FactHolds ρ ρ' (Fact.Zero a) = ρ.vec a.n ≡ 0
+up_one : (n : ℕ) (f g : ℕ → ℕ) (x : ℕ) → update (up_to n f g) n (f n) x ≡ up_to (suc n) f g x
+unfolding update
+up_one n f g x = go (eqb x n) (ltb x n) refl refl
+  where
+    go : (a b : Bool)
+        → eqb x n ≡ a
+        → ltb x n ≡ b
+        → cond a (f n) (cond b (f x) (g x)) ≡ up_to (suc n) f g x
+    go true b e t =
+        let is : x ≡ n = eq_of_Passes-eqb x n (rw e tt) in
+        rw (is, true_of_Passes (ltb n (suc n)) (Passes-ltb n (suc n) omega))
+    go false true e t = rw (
+        true_of_Passes (ltb x (suc n))
+          (Passes-ltb x (suc n) (omega (lt_of_Passes-ltb x n (rw t tt)))))
+    go false false e t =
+        let not-below : ¬ (Passes (ltb x (suc n))) = λ s.
+          let is : x ≡ n =
+            omega (lt_of_Passes-ltb x (suc n) s, le_of_Passes-not-ltb x n (rw t tt)) in
+          rw e at (subst (λ (y : ℕ). Passes (eqb y n)) (sym is) (Passes-eqb_self n)) in
+        rw (false_unless_Passes (ltb x (suc n)) not-below)
 
--- a fact on a register says that it holds 0
-said-holds : (ρ ρ' : Regs) (f : Fact) (x : ℕ) → Says f x → FactHolds ρ ρ' f → ρ.vec x ≡ 0
-said-holds ρ ρ' (Fact.Twice a w) x s h = absurd s
-said-holds ρ ρ' (Fact.Zero a) x s h = ap ρ.vec (sym (ap (λ (v : Vreg). v.n) s)) ∙ h
+up_none : (f g : ℕ → ℕ) (x : ℕ) → g x ≡ up_to 0 f g x
+up_none f g x = rw (false_unless_Passes (ltb x 0) λ s. absurd (omega (lt_of_Passes-ltb x 0 s)))
 
-pub record Sits (P : Plan) (b : ℕ) (ρ ρ' : Regs) : Type 0 where
-  pub seats : (x : ℕ) → x < P.old → P.local x ≡ false → ρ.vec x ≡ seat_number ρ' x (P.of x)
-  pub facts : (k : ℕ) → k < P.nfacts → Passes (is_known P b k) → FactHolds ρ ρ' (P.facts k)
+pub record Clobbers (E₀ : Env) (τ : View) (g : ℕ → ℕ) (m : Memory) (src over vec up : ℕ → ℕ)
+    : Type 0 where
+  pub env : Env
+  pub extends : Extends E₀ env
+  pub valid : Valid env τ.table g m
+  pub vecs : Vecs env τ src over vec up
 
-abbrev pub start_env : Regs → Env
-start_env ρ = record { start = ρ.vec; vals = λ k. 0; len = 0 }
-
-mod _ (P : Plan) (S : Seated P) (b : ℕ) (ρ ρ' : Regs) (h : Sits P b ρ ρ') where
-  old-holds : (x n : ℕ)
-      → x < P.old
-      → (P.local x ≡ false → ρ.vec x ≡ n)
-      → ValueIs (start_env ρ) (old_value P b x) n
-  old-holds x n l same = kept (P.local x) refl
-    where
-      go : (q : P.local x ≡ false) (t : Bool)
-          → (ltb (P.numbers x) 512 && is_known P b (P.numbers x)) ≡ t
-          → ValueIs (start_env ρ) (cond t zero (entry x)) n
-      go q true e =
-          let t : Passes (ltb (P.numbers x) 512 && is_known P b (P.numbers x)) = rw e tt in
-          let z = S.numbers x l (lt_of_Passes-ltb _ 512 ((both_pass _ _ t).0)) in
-          let f = h.facts (P.numbers x) z.0 ((and_r _ _ t).1) in
-          rw (← (same q), said-holds ρ ρ' (P.facts (P.numbers x)) x z.1 f)
-            (zero_words (start_env ρ))
-      go q false e = rw (← (same q)) (refl, refl)
-
-      kept : (c : Bool)
-          → P.local x ≡ c
-          → ValueIs
-              (start_env ρ)
-              (cond c unknown
-                (cond (ltb (P.numbers x) 512 && is_known P b (P.numbers x)) zero (entry x)))
-              n
-      kept true e = (tt, tt)
-      kept false e = go e _ refl
-
-  abbrev Pair₀ : Halves → ℕ → ℕ → Type 0
-  Pair₀ v n u = ValueIs (start_env ρ) v.low n × ValueIs (start_env ρ) v.high u
-
-  seat-holds : (x : ℕ) (s : Seat)
-      → P.of x ≡ s
-      → x < P.new
-      → Pair₀ (seat_start P b x s) (ρ'.vec x) (over_of ρ' x)
-  seat-holds x Seat.Alone e l = go (ltb x P.old) refl
-    where
-      go : (t : Bool)
-          → ltb x P.old ≡ t
-          → Pair₀ (seat_start P b x Seat.Alone) (ρ'.vec x) (over_of ρ' x)
-      go true t =
-          let below = lt_of_Passes-ltb x P.old (rw t tt) in
-          (old-holds x (ρ'.vec x) below λ q. h.seats x below q ∙ ap (seat_number ρ' x) e, (tt, tt))
-      go false t =
-          absurd (subst (SeatNew P x) e (S.added x (le_of_Passes-not-ltb x P.old (rw t tt)) l))
-  seat-holds x (Seat.Low u) e l = go (ltb x P.old) refl
-    where
-      go : (t : Bool)
-          → ltb x P.old ≡ t
-          → Pair₀ (seat_start P b x (Seat.Low u)) (ρ'.vec x) (over_of ρ' x)
-      go true t =
-          let below = lt_of_Passes-ltb x P.old (rw t tt) in
-          let fits = subst (SeatFits P x) e (S.apart x below) in
-          (old-holds x (ρ'.vec x) below λ q. h.seats x below q ∙ ap (seat_number ρ' x) e,
-            old-holds u (over_of ρ' x) fits.1
-              λ q. h.seats u fits.1 q ∙ ap (seat_number ρ' u) fits.2)
-      go false t =
-          absurd (subst (SeatNew P x) e (S.added x (le_of_Passes-not-ltb x P.old (rw t tt)) l))
-  seat-holds x (Seat.High u) e l = ((tt, tt), (tt, tt))
-  seat-holds x (Seat.Twice a k) e l = go (ltb x P.old) refl
-    where
-      go : (t : Bool)
-          → ltb x P.old ≡ t
-          → Pair₀ (seat_start P b x (Seat.Twice a k)) (ρ'.vec x) (over_of ρ' x)
-      go true t = absurd (subst (SeatFits P x) e (S.apart x (lt_of_Passes-ltb x P.old (rw t tt))))
-      go false t =
-          let new = subst (SeatNew P x) e (S.added x (le_of_Passes-not-ltb x P.old (rw t tt)) l) in
-          known (is_known P b k) refl new
-        where
-          known : (c : Bool)
-              → is_known P b k ≡ c
-              → SeatNew P x (Seat.Twice a k)
-              → Pair₀
-                  (cond c (record { low = old_value P b a; high = old_value P b a }) nothing)
-                  (ρ'.vec x)
-                  (over_of ρ' x)
-          known true c n =
-              let f = subst (FactHolds ρ ρ') n.2 (h.facts k n.1 (rw c tt)) in
-              (old-holds a (ρ'.vec x) n.0 λ q. sym f.0, old-holds a (over_of ρ' x) n.0 λ q. sym f.1)
-          known false c n = ((tt, tt), (tt, tt))
-  seat-holds x Seat.New e l = ((tt, tt), (tt, tt))
-
-  after_holds : (x : ℕ) (t : Bool)
-      → ltb x P.new ≡ t
-      → Pair₀ (cond t (seat_start P b x (P.of x)) nothing) (ρ'.vec x) (over_of ρ' x)
-  after_holds x true t = seat-holds x (P.of x) refl (lt_of_Passes-ltb x P.new (rw t tt))
-  after_holds x false t = ((tt, tt), (tt, tt))
-
-  abbrev start_halves : ℕ → Bool → Halves
-  start_halves x t = cond t (record { low = old_value P b x; high = unknown }) nothing
-
-  before-holds :
-      (x : ℕ) (t : Bool) → ltb x P.old ≡ t → ValueIs (start_env ρ) (start_halves x t).low (ρ.vec x)
-  before-holds x true t = old-holds x (ρ.vec x) (lt_of_Passes-ltb x P.old (rw t tt)) λ q. refl
-  before-holds x false t = (tt, tt)
-
-  before-above : (x : ℕ) (t : Bool) → ValueIs (start_env ρ) (start_halves x t).high (over_of ρ x)
-  before-above x true = (tt, tt)
-  before-above x false = (tt, tt)
-
-  pub sits-vecs : Vecs (start_env ρ) (start P b) ρ.vec (over_of ρ) ρ'.vec (over_of ρ')
-  sits-vecs = record {
-    before = λ x. before-holds x (ltb x P.old) refl;
-    above = λ x. before-above x (ltb x P.old);
-    low = λ x. (after_holds x (ltb x P.new) refl).0;
-    high = λ x. (after_holds x (ltb x P.new) refl).1;
+mod _ (P : Plan) (g : ℕ → ℕ) (m : Memory) (E : Env) {σ : View} (src over vec up f o u : ℕ → ℕ)
+    (h : Vecs E σ src over vec up) (a : Valid E σ.table g m) where
+  pub clobbered-holds : (n : ℕ) {τ : View}
+      → Clobbered P σ n τ
+      → Clobbers E τ g m (up_to n f src) (up_to n o over) (up_to n f vec) (up_to n u up)
+  clobbered-holds zero Clobbered.none_yet = record {
+    env = E;
+    extends = extends-none E;
+    valid = a;
+    vecs =
+        vecs-by E σ src over vec up _ _ _ _ h (up_none f src) (up_none o over) (up_none f vec)
+          (up_none u up);
   }
+  clobbered-holds (suc n) (Clobbered.one_more {v = v} c i j add) =
+      let c₀ = clobbered-holds n c in
+      let G = adds-holds c₀.env g m (f n) add c₀.valid tt in
+      let w = wrote-vecs c₀.env G.env G.extends v n n (f n) (o n) (u n) _ _ _ _ c₀.vecs G.named in
+      record {
+        env = G.env;
+        extends = extends-then E c₀.env G.env c₀.extends G.extends;
+        valid = G.valid;
+        vecs =
+            vecs-by G.env _ _ _ _ _ _ _ _ _ w (up_one n f src) (up_one n o over) (up_one n f vec)
+              (up_one n u up);
+      }
 
-pub sits-rel : (P : Plan) (S : Seated P) (b : ℕ) (ρ ρ' : Regs) (m : Memory)
-    → Sits P b ρ ρ'
-    → Tied ρ ρ'
-    → Small ρ
-    → Small ρ'
-    → AreBytes m.at
-    → Rel (start_env ρ) (start P b) ρ ρ' m
-sits-rel P S b ρ ρ' m h t s s' a = record {
-  vecs = sits-vecs P S b ρ ρ' h;
-  valid = record { size = refl; rows = λ k l. absurd omega };
-  tied = t;
-  small = s;
-  small' = s';
-  bytes = a;
-}
+abbrev pub is_real : Loc → Bool
+is_real (Loc.Gpr r) = true
+is_real (Loc.Xmm x) = ltb x.n 32
+is_real (Loc.In k) = true
+is_real (Loc.Out k) = true
 
-seat-named : (E : Env) (σ : View) (ρ ρ' : Regs) (x : ℕ) (s : Seat)
-    → Vecs E σ ρ.vec (over_of ρ) ρ'.vec (over_of ρ')
-    → ValueIs E (seat_value σ x s) (seat_number ρ' x s)
-seat-named E σ ρ ρ' x (Seat.High l) v = v.high l
-seat-named E σ ρ ρ' x Seat.Alone v = v.low x
-seat-named E σ ρ ρ' x (Seat.Low h) v = v.low x
-seat-named E σ ρ ρ' x (Seat.Twice a k) v = v.low x
-seat-named E σ ρ ρ' x Seat.New v = v.low x
+pub real-received : (p : Where) → Real p → Passes (is_real (received p))
+real-received (gpr r) h = tt
+real-received (vec x) h = Passes-ltb x 32 h
+real-received (stack k) h = tt
 
-seat-fits : (ρ' : Regs) (x : ℕ) (s : Seat) → Small ρ' → seat_number ρ' x s < 2 ^ 128
-seat-fits ρ' x (Seat.High l) f = over-fits _
-seat-fits ρ' x Seat.Alone f = f (Loc.Xmm (record { n = x }))
-seat-fits ρ' x (Seat.Low h) f = f (Loc.Xmm (record { n = x }))
-seat-fits ρ' x (Seat.Twice a k) f = f (Loc.Xmm (record { n = x }))
-seat-fits ρ' x Seat.New f = f (Loc.Xmm (record { n = x }))
+Small-one : (ρ : Regs) (p : Where) (w : ℕ) → Small ρ → w < 2 ^ 64 → Small (receive ρ p w)
+Small-one ρ (gpr r) w s l = small_plain ρ (reg r) w 0 tt l s
+Small-one ρ (vec x) w s l =
+    small-vec ρ x _ (ρ.high x) s (replace_low-lt (width_of binary64) (ρ.vec x) w (s (vreg x)) l)
+Small-one ρ (stack k) w s l = small_plain ρ (Loc.In k) w 0 tt l s
 
-mod _ (P : Plan) (E : Env) (σ : View) (ρ ρ' : Regs) (m : Memory) (r : Rel E σ ρ ρ' m) where
-  same_number : {a : Value} (n n' : ℕ)
-      → n < 2 ^ 128
-      → n' < 2 ^ 128
-      → ValueIs E a n
-      → (b : Value) → ValueIs E b n'
-      → Same a b
-      → n ≡ n'
-  same_number {a} n n' f f' p b q s =
-      value-one E a n n' s.1 f f' p (subst (λ (v : Value). ValueIs E v n') (sym s.0) q)
+pub Small-all :
+    (ρ : Regs) (ps : List Where) (ws : List ℕ) → Small ρ → AreWords ws → Small (receive_all ρ ps ws)
+Small-all ρ [] ws s k = s
+Small-all ρ (p ∷ ps) [] s k = Small-all (receive ρ p 0) ps [] (Small-one ρ p 0 s omega) k
+Small-all ρ (p ∷ ps) (w ∷ ws) s k =
+    Small-all (receive ρ p w) ps ws (Small-one ρ p w s (k 0)) λ i. k (suc i)
 
-  vec-small : (x : ℕ) → ρ.vec x < 2 ^ 128
-  vec-small x = r.small (Loc.Xmm (record { n = x }))
+small-clobber : (ρ : Regs) (z : Junk) → Small ρ → Small (clobber ρ z)
+unfolding clobber
+small-clobber ρ z s (Loc.Gpr r) =
+    elim (keeps x64 r.n) as (λ b. cond b (ρ.gpr r.n) (z (4 * r.n) % 2 ^ 64) < 2 ^ 64) [
+      | true ↦ s (Loc.Gpr r)
+      | false ↦ mod-lt _ (two-pow-pos 64)
+    ]
+small-clobber ρ z s (Loc.Xmm x) =
+    elim (leb 32 x.n) as (λ b. cond b (ρ.vec x.n) (z (4 * x.n + 1) % 2 ^ 128) < 2 ^ 128) [
+      | true ↦ s (Loc.Xmm x)
+      | false ↦ mod-lt _ (two-pow-pos 128)
+    ]
+small-clobber ρ z s (Loc.In k) = s (Loc.In k)
+small-clobber ρ z s (Loc.Out k) = mod-lt _ (two-pow-pos 64)
 
-  vec-small' : (x : ℕ) → ρ'.vec x < 2 ^ 128
-  vec-small' x = r.small' (Loc.Xmm (record { n = x }))
+same-junk : (ρ ρ' : Regs) (z : Junk) → Tied ρ ρ' → SameOn is_real (clobber ρ z) (clobber ρ' z)
+unfolding clobber
+same-junk ρ ρ' z t (Loc.Gpr r) u =
+    ap (λ (f : ℕ → ℕ). parts (cond (keeps x64 r.n) (f r.n) (z (4 * r.n) % 2 ^ 64)) 0) t.gpr
+same-junk ρ ρ' z t (Loc.Xmm x) u =
+    let low : leb 32 x.n ≡ false =
+      false_unless_Passes _
+        λ s. absurd (omega (lt_of_Passes-ltb x.n 32 u, le_of_Passes-leb 32 x.n s)) in
+    rw low
+same-junk ρ ρ' z t (Loc.In k) u = ap (λ (f : ℕ → ℕ). parts (f k) 0) t.ins
+same-junk ρ ρ' z t (Loc.Out k) u = refl
 
-  fact-holds : (f : Fact) (π : ℕ → Places) → Fits P π σ f → FactHolds ρ ρ' f
-  fact-holds (Fact.Twice a w) π s =
-      (same_number _ _ (vec-small' w.n) (vec-small a.n) (r.vecs.low w.n) _ (r.vecs.before a.n) s.0,
-        same_number _ _ (over-fits _) (vec-small a.n) (r.vecs.high w.n) _ (r.vecs.before a.n) s.1)
-  fact-holds (Fact.Zero a) π s =
-      let is = subst (λ (v : Value). ValueIs E v (ρ.vec a.n)) s.0 (r.vecs.before a.n) in
-      none_of _ (vec-small a.n) is.0 is.1
+mod _ (P : Plan) (E : Env) {σ τ : View} (ρ ρ' : Regs) (m : Memory) (r : Rel E σ ρ ρ' m)
+    (c : Clobbered P σ 32 τ) (ps : List Where) (real : All Real ps) (z : Junk) (rs : List ℕ) where
+  abbrev ρ₁ : Regs
+  ρ₁ = receive_all (clobber ρ z) ps rs
 
-  pub ends-seats : (π : ℕ → Places) (e : LowEnd)
-      → Ends P π e σ
-      → (x : ℕ) → x < P.old
-      → P.local x ≡ false
-      → ρ.vec x ≡ seat_number ρ' x (P.of x)
-  ends-seats π e d x l q =
-      same_number _ _ (vec-small x) (seat-fits ρ' x (P.of x) r.small') (r.vecs.before x) _
-        (seat-named E σ ρ ρ' x (P.of x) r.vecs) (d.sit x l q)
+  abbrev ρ₁' : Regs
+  ρ₁' = receive_all (clobber ρ' z) ps rs
 
-  pub ends-sit :
-      (π : ℕ → Places) (e : LowEnd) → Ends P π e σ → (b : ℕ) → Next P π e b → Sits P b ρ ρ'
-  ends-sit π e d b n = record {
-    seats = ends-seats π e d;
-    facts = λ k l t. fact-holds (P.facts k) π (d.facts b n k l t);
-  }
+  inside : SameOn is_real ρ₁ ρ₁'
+  inside =
+      receive_inside is_real (clobber ρ z) (clobber ρ' z) ps rs (λ p i. real-received p (real p i))
+        (same-junk ρ ρ' z r.tied)
 
--- the names of a register of the function after change, and its numbers stay
-pub rel-set : {σ : View} {ρ ρ' : Regs} {m : Memory} (E : Env) (l u : Value) (d : ℕ)
+  outside : (q : Regs) (x : ℕ)
+      → ¬ (x < 32)
+      → held (receive_all (clobber q z) ps rs) (vreg x) ≡ parts (q.vec x) (q.high x)
+  unfolding clobber
+  outside q x h =
+      receive_outside is_real (clobber q z) ps rs (λ p i. real-received p (real p i)) (vreg x)
+        (λ t. h (lt_of_Passes-ltb x 32 t))
+      ∙ rw (true_of_Passes (leb 32 x) (Passes-leb 32 x omega))
+
+  unit-out : (q : Regs) (x : ℕ) → ¬ (x < 32) → (receive_all (clobber q z) ps rs).vec x ≡ q.vec x
+  unit-out q x h = same_low (outside q x h)
+
+  over-out :
+      (q : Regs) (x : ℕ) → ¬ (x < 32) → over_of (receive_all (clobber q z) ps rs) x ≡ over_of q x
+  over-out q x h = ap (λ (n : ℕ). n % 2 ^ 128) (same-high (outside q x h))
+
+  vec-is : (x : ℕ) → up_to 32 ρ₁.vec ρ.vec x ≡ ρ₁.vec x
+  vec-is x = go (ltb x 32) refl
+    where
+      go : (t : Bool) → ltb x 32 ≡ t → cond t (ρ₁.vec x) (ρ.vec x) ≡ ρ₁.vec x
+      go true e = refl
+      go false e = sym (unit-out ρ x λ l. rw e at (Passes-ltb x 32 l))
+
+  over-is : (x : ℕ) → up_to 32 (over_of ρ₁) (over_of ρ) x ≡ over_of ρ₁ x
+  over-is x = go (ltb x 32) refl
+    where
+      go : (t : Bool) → ltb x 32 ≡ t → cond t (over_of ρ₁ x) (over_of ρ x) ≡ over_of ρ₁ x
+      go true e = refl
+      go false e = sym (over-out ρ x λ l. rw e at (Passes-ltb x 32 l))
+
+  vec-is' : (x : ℕ) → up_to 32 ρ₁.vec ρ'.vec x ≡ ρ₁'.vec x
+  vec-is' x = go (ltb x 32) refl
+    where
+      go : (t : Bool) → ltb x 32 ≡ t → cond t (ρ₁.vec x) (ρ'.vec x) ≡ ρ₁'.vec x
+      go true e = same_low (inside (vreg x) (rw e tt))
+      go false e = sym (unit-out ρ' x λ l. rw e at (Passes-ltb x 32 l))
+
+  high_is : (x : ℕ) → up_to 32 (over_of ρ₁') (over_of ρ') x ≡ over_of ρ₁' x
+  high_is x = go (ltb x 32) refl
+    where
+      go : (t : Bool) → ltb x 32 ≡ t → cond t (over_of ρ₁' x) (over_of ρ' x) ≡ over_of ρ₁' x
+      go true e = refl
+      go false e = sym (over-out ρ' x λ l. rw e at (Passes-ltb x 32 l))
+
+  pub call-rel : (at : ℕ → ℕ) (w : _)
+      → AreWords rs
+      → AreBytes at
+      → (E' : Env) × Rel E' (with_table τ (forgot τ.table)) ρ₁ ρ₁' (refill m at w)
+  unfolding clobber
+  call-rel at w words bytes =
+      let C =
+        clobbered-holds P ρ'.gpr m E ρ.vec (over_of ρ) ρ'.vec (over_of ρ') ρ₁.vec (over_of ρ₁)
+          (over_of ρ₁') r.vecs r.valid 32 c in
+      let same = receive-unnamed (clobber ρ z) ps rs ∙ sym (receive-unnamed (clobber ρ' z) ps rs) in
+      (C.env,
+        record {
+          vecs =
+              vecs-by C.env (with_table τ (forgot τ.table)) _ _ _ _ _ _ _ _
+                (record {
+                  before = C.vecs.before;
+                  above = C.vecs.above;
+                  low = C.vecs.low;
+                  high = C.vecs.high;
+                })
+                vec-is over-is vec-is' high_is;
+          valid = forgot-valid C.env τ.table ρ'.gpr _ m _ C.valid;
+          tied = record {
+            gpr = fun_ext λ q. same_low (inside (reg q) tt);
+            flags = same_flags ρ₁ ρ₁' same;
+            ins = fun_ext λ k. same_low (inside (Loc.In k) tt);
+            outs = fun_ext λ k. same_low (inside (Loc.Out k) tt);
+          };
+          small = Small-all _ ps rs (small-clobber ρ z r.small) words;
+          small' = Small-all _ ps rs (small-clobber ρ' z r.small') words;
+          bytes = bytes;
+        })
+
+-- ---- a call that is written in line
+abbrev forgetting : View → View
+forgetting σ = with_table σ (forgot σ.table)
+
+small-flags : (ρ : Regs) (z : Junk) → Small ρ → Small (forget_flags ρ z)
+small-flags ρ z s (Loc.Gpr r) = s (Loc.Gpr r)
+small-flags ρ z s (Loc.Xmm x) = s (Loc.Xmm x)
+small-flags ρ z s (Loc.In k) = s (Loc.In k)
+small-flags ρ z s (Loc.Out k) = s (Loc.Out k)
+
+results-rel : (E : Env) (σ : View) (ns : List ℕ) (ρ ρ' : Regs) (m : Memory) (rs : List ℕ)
+    → AreWords rs
+    → Rel E (forgetting σ) ρ ρ' m
+    → Rel E (forgetting σ) (receive_all ρ (map gpr ns) rs) (receive_all ρ' (map gpr ns) rs) m
+results-rel E σ [] ρ ρ' m rs words r = r
+results-rel E σ (n ∷ ns) ρ ρ' m [] words r =
+    results-rel E σ ns _ _ m [] words (plain-rel E (reg n) 0 0 0 tt omega r)
+results-rel E σ (n ∷ ns) ρ ρ' m (w ∷ rs) words r =
+    results-rel E σ ns _ _ m rs (λ i. words (suc i)) (plain-rel E (reg n) w 0 0 tt (words 0) r)
+
+pub in_line-rel :
+    (E : Env) {σ : View} (ρ ρ' : Regs) (m : Memory) (ns : List ℕ) (z : Junk) (rs : List ℕ)
+    (at : ℕ → ℕ) (w : _)
     → Rel E σ ρ ρ' m
-    → ValueIs E l (ρ'.vec d)
-    → ValueIs E u (over_of ρ' d)
-    → Rel E (set_after σ d l u) ρ ρ' m
-rel-set {σ} {ρ} {ρ'} E l u d r p q = record {
-  vecs = record {
-    before = r.vecs.before;
-    above = r.vecs.above;
-    low =
-        at_same (λ (a : Halves) (n : ℕ). ValueIs E a.low n) σ.after ρ'.vec d
-          (record { low = l; high = u }) p r.vecs.low;
-    high =
-        at_same (λ (a : Halves) (n : ℕ). ValueIs E a.high n) σ.after (over_of ρ') d
-          (record { low = l; high = u }) q r.vecs.high;
-  };
-  valid = r.valid;
-  tied = r.tied;
-  small = r.small;
-  small' = r.small';
-  bytes = r.bytes;
-}
-
-pub rel-seat : {σ : View} {ρ ρ' : Regs} {m : Memory} (E : Env) (y : ℕ) (s : Seat) (v : Value)
-    → Rel E σ ρ ρ' m
-    → ValueIs E v (seat_number ρ' y s)
-    → Rel E (set_seat σ y s v) ρ ρ' m
-rel-seat {σ = σ} E y (Seat.High l) v r p = rel-set E (σ.after l).low v l r (r.vecs.low l) p
-rel-seat {σ = σ} E y Seat.Alone v r p = rel-set E v (σ.after y).high y r p (r.vecs.high y)
-rel-seat {σ = σ} E y (Seat.Low h) v r p = rel-set E v (σ.after y).high y r p (r.vecs.high y)
-rel-seat {σ = σ} E y (Seat.Twice a k) v r p = rel-set E v (σ.after y).high y r p (r.vecs.high y)
-rel-seat {σ = σ} E y Seat.New v r p = rel-set E v (σ.after y).high y r p (r.vecs.high y)
-
-pub seat-value : (E : Env) (σ : View) (ρ ρ' : Regs) (x : ℕ) (s : Seat)
-    → Vecs E σ ρ.vec (over_of ρ) ρ'.vec (over_of ρ')
-    → ValueIs E (seat_value σ x s) (seat_number ρ' x s)
-seat-value = seat-named
-
-pub seat-small : (ρ' : Regs) (x : ℕ) (s : Seat) → Small ρ' → seat_number ρ' x s < 2 ^ 128
-seat-small = seat-fits
-
--- a register of the processor sits alone
-pub real-seat : (P : Plan) (ρ' : Regs) (x : ℕ) (s : Seat)
-    → SeatFits P x s
-    → x < 32
-    → seat_number ρ' x s ≡ ρ'.vec x
-real-seat P ρ' x Seat.Alone f l = refl
-real-seat P ρ' x (Seat.Low h) f l = absurd (omega f.0)
-real-seat P ρ' x (Seat.High u) f l = absurd (omega f.0)
-real-seat P ρ' x (Seat.Twice a k) f l = absurd f
-real-seat P ρ' x Seat.New f l = absurd f
+    → AreWords rs
+    → AreBytes at
+    → Rel E
+        (with_table σ (forgot σ.table))
+        (receive_all (forget_flags ρ z) (map gpr ns) rs)
+        (receive_all (forget_flags ρ' z) (map gpr ns) rs)
+        (refill m at w)
+in_line-rel E {σ} ρ ρ' m ns z rs at w r words bytes = results-rel E σ ns _ _ _ rs words (record {
+  vecs = keep_vecs (forgot σ.table) r.vecs;
+  valid = forgot-valid E σ.table ρ'.gpr _ m _ r.valid;
+  tied = record { gpr = r.tied.gpr; flags = refl; ins = r.tied.ins; outs = r.tied.outs };
+  small = small-flags ρ z r.small;
+  small' = small-flags ρ' z r.small';
+  bytes = bytes;
+})

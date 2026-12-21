@@ -2,64 +2,58 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Places {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌
-from Rattle.derivation.contracts {𝓁} use chooser-Chooser-invariant-as-written as IsChooser
+mod Statements {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌^◌, ◌≤◌
+from Rattle.body.specs.Ranges use HasPlace
 use Rattle.derivation.crate.given {𝓁} as goal
-from Rattle.derivation.specs.Handles.Chooser use Grows, KeepsEdges
-from Rattle.derivation.specs.Handles.Tables use CanShow, HasPath
+from Rattle.derivation.specs.Handles.Chooser use Grows
+from Rattle.derivation.specs.Handles.Input use body_of
 use Rattle.goal_lemmas.specs.Loops as loops
+from RattleGenerated.Prelude use usize_bits
 from RattleLemmas.Options use IfSome
 from RattleLemmas.Quantifiers use All
 
-abbrev pub chooser-places-impl-Chooser-change : goal.chooser-places-impl-Chooser-change-given {0}
-chooser-places-impl-Chooser-change = record {
-  loop-self = λ now.
-      (Grows now.args.self.old now.self.old × IsChooser now.self.old)
-      × HasPath now.self.old.out.paths now.rest;
+abbrev pub chooser-statements-impl-Chooser-consume_all :
+    goal.chooser-statements-impl-Chooser-consume_all-given {0}
+chooser-statements-impl-Chooser-consume_all = record {
+  loop-operand = λ now.
+      loops.Counted now.operand-iterator-initial now.operand-iterator
+        λ operand-index. Grows now.args.self.old now.self.old;
 }
 
-abbrev pub chooser-places-impl-Chooser-discard_dead_locals :
-    goal.chooser-places-impl-Chooser-discard_dead_locals-given {0}
-chooser-places-impl-Chooser-discard_dead_locals = record {
-  loop-variables = λ now.
-      (Grows now.args.self.old now.self.old × IsChooser now.self.old)
-      × All (λ it. it.field-0 < now.args.self.old.out.paths.variables) now.variables;
+abbrev pub chooser-statements-impl-Chooser-is_last_use_of_reference :
+    goal.chooser-statements-impl-Chooser-is_last_use_of_reference-given {0}
+chooser-statements-impl-Chooser-is_last_use_of_reference = record {
+  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
 }
 
-abbrev pub chooser-places-impl-Chooser-find_conflict :
-    goal.chooser-places-impl-Chooser-find_conflict-given {0}
-chooser-places-impl-Chooser-find_conflict = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
+abbrev pub chooser-statements-impl-Chooser-positions_used_by_drop :
+    goal.chooser-statements-impl-Chooser-positions_used_by_drop-given {0}
+chooser-statements-impl-Chooser-positions_used_by_drop = record {
+  loop-position = λ now.
+      loops.Numbered (2 ^ usize_bits) now.position-iterator-initial.source
+        now.position-iterator.source now.position-iterator.count
+        (Grows now.args.self.old now.self.old);
 }
 
-abbrev pub chooser-places-impl-Chooser-permit : goal.chooser-places-impl-Chooser-permit-given {0}
-chooser-places-impl-Chooser-permit = record {
-  loop-self = λ now. Grows now.args.self.old now.self.old;
+abbrev pub chooser-statements-impl-Chooser-set_flags :
+    goal.chooser-statements-impl-Chooser-set_flags-given {0}
+chooser-statements-impl-Chooser-set_flags = record {
+  loop-walk =
+      λ now. Grows now.args.self.old now.self.old × All (HasPlace (body_of now.input.now)) now.walk;
 }
 
-abbrev pub chooser-places-impl-Chooser-restore : goal.chooser-places-impl-Chooser-restore-given {0}
-chooser-places-impl-Chooser-restore = record {
+abbrev pub chooser-statements-impl-Chooser-set_parameter_flags :
+    goal.chooser-statements-impl-Chooser-set_parameter_flags-given {0}
+chooser-statements-impl-Chooser-set_parameter_flags = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Grows now.args.self.old now.self.old;
+}
+
+abbrev pub chooser-statements-impl-Chooser-unpack :
+    goal.chooser-statements-impl-Chooser-unpack-given {0}
+chooser-statements-impl-Chooser-unpack = record {
   loop-next = λ now.
-      (KeepsEdges now.args.self.old now.self.old × IsChooser now.self.old)
-      × IfSome now.next (HasPath now.self.old.out.paths)
-      × All (HasPath now.self.old.out.paths) now.outer;
-}
-
-abbrev pub chooser-places-impl-Chooser-restore_all_in :
-    goal.chooser-places-impl-Chooser-restore_all_in-given {0}
-chooser-places-impl-Chooser-restore_all_in = record {
-  loop-index = λ now. KeepsEdges now.args.self.old now.self.old;
-}
-
-abbrev pub chooser-places-impl-Chooser-show_exists :
-    goal.chooser-places-impl-Chooser-show_exists-given {0}
-chooser-places-impl-Chooser-show_exists = record {
-  loop-self = λ now.
-      HasPath now.args.self.old.out.paths now.rest
-      × All (CanShow now.args.self.old.out.paths) now.conditional;
-  loop-conditional = λ now.
-      (Grows now.args.self.old now.self.old × IsChooser now.self.old)
-      × All (CanShow now.args.self.old.out.paths) now.conditional;
+      Grows now.self-initial.old now.self.old × IfSome now.next (HasPlace (body_of now.input.now));
 }

@@ -1,23 +1,15 @@
-error: a borrowed value doesn't live long enough
-  --> lent.rt:12:5
-   |
-12 |     };
-   |     ^
-note: the borrow is at lent.rt:11:14
-   |
-11 |         peek(&dial)
-   |              ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this has to work for every lifetime, and doesn't
-  --> lent.rt:20:5
-   |
-20 |     schedule(async |dial: &u8| *dial);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+use core::future::Future;
 
-error: a lifetime may not live long enough
-  --> lent.rt:25:16
-   |
-25 |     let same = async |dial: &u8| dial;
-   |                ^^^^^^^^^^^^^^^^^^^^^^
+struct Task<'f, T>(&'f pin mut (dyn Future<Output = T> + Drop));
 
-found 3 errors
+fn longer<'f, 'a>(task: Task<'f, &'a u8>) -> Task<'f, &'static u8> {
+    let Task(future) = task;
+    Task(future)
+}
+
+fn as_a_whole<'f, 'a>(task: Task<'f, &'a u8>) -> Task<'f, &'static u8> {
+    task
+}

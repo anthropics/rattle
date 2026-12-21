@@ -1,17 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from RattleOwnership.References use MutValue
-from native.List use drop, take
-pub from native.List use get_elem?
-from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+//! Callers that rely on what `get_disjoint_mut` promises.
+#![total]
 
-abbrev pub AreEnds : MutValue (List ℕ) → List (MutValue ℕ) → Type 0
-AreEnds items [ last, first ] =
-    (drop 2 (take 3 items.old) ≡ [ last.old ])
-    × (drop 2 (take 3 items.new) ≡ [ last.new ])
-    × (take 1 items.old ≡ [ first.old ])
-    × (take 1 items.new ≡ [ first.new ])
-AreEnds _ _ = ⊥
+pub fn ends(items: &mut [u8]) -> [&mut u8; 2]
+    requires { length items.old ≡ 3 }
+    ensures lent { specs.AreEnds items result }
+    ensures kept { specs.get_elem? items.new 1 ≡ specs.get_elem? items.old 1 }
+{
+    items.get_disjoint_mut([2, 0]).unwrap()
+}
+
+pub fn overlapping(items: &mut [u8]) -> bool
+    ensures refused { result ≡ true }
+    ensures kept { items.new ≡ items.old }
+{
+    match items.get_disjoint_mut([0..2, 1..1]) {
+        Ok(_) => false,
+        Err(_) => true,
+    }
+}

@@ -1,111 +1,56 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `/etc/resolv.conf` says.
+//! A `SocketAddr` as Linux's `sockaddr_in` or `sockaddr_in6`.
 
-use core::str;
-use core::time::Duration;
-use crate::fs;
-use crate::io::{self, ErrorKind};
-use crate::net::{IpAddr, Ipv4Addr, SocketAddr, parse};
-use crate::slice::ToVec;
-use crate::vec::Vec;
+use crate::io::{self, Error, message};
+use crate::net::socket::{AF_INET, AF_INET6, Family, RawAddress};
+use crate::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
-const PORT: u16 = 53;
-const MAX_SERVERS: usize = 3;
-
-pub struct Resolver {
-    pub servers: Vec<SocketAddr>,
-    /// Domains to put after a name.
-    pub search: Vec<Vec<u8>>,
-    /// A name with this many dots is tried alone first.
-    pub dots: usize,
-    /// How long to wait for one server, up to an hour.
-    pub timeout: Duration,
-    /// How many times to go through the servers.
-    pub attempts: u32,
+pub(super) fn family(address: SocketAddr) -> Family {
+    if address.is_ipv4() { Family::V4 } else { Family::V6 }
 }
 
-impl Resolver {
-    /// A missing file leaves the defaults.
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn of_system() -> io::Result<Resolver> {
-        match fs::read("/etc/resolv.conf") {
-            Ok(text) => Ok(Resolver::parse(text.as_slice())),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Resolver::parse(&[])),
-            Err(error) => Err(error),
+pub(super) fn encode(address: SocketAddr) -> RawAddress {
+    let mut raw = RawAddress::new(if address.is_ipv4() { AF_INET } else { AF_INET6 });
+    raw.push(&address.port().to_be_bytes());
+    match address {
+        SocketAddr::V4(it) => {
+            raw.push(&it.ip().octets());
+            raw.push(&[0; 8]);
+        }
+        SocketAddr::V6(it) => {
+            raw.push(&it.flowinfo().to_le_bytes());
+            raw.push(&it.ip().octets());
+            raw.push(&it.scope_id().to_le_bytes());
         }
     }
-
-    /// It skips a line that it doesn't know. With no server, it asks this machine.
-    #[partial]
-    #[never_panics]
-    pub fn parse(text: &[u8]) -> Resolver {
-        let timeout = Duration::from_secs(5);
-        let mut resolver = Resolver { servers: Vec::new(), search: Vec::new(), dots: 1, timeout, attempts: 2 };
-        for line in text.split(|byte| *byte == b'\n') {
-            resolver.read_line(line);
-        }
-        if resolver.servers.is_empty() {
-            resolver.servers.push(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), PORT));
-        }
-        resolver
-    }
-
-    #[partial]
-    #[never_panics]
-    fn read_line(&mut self, line: &[u8]) {
-        let mut words = line.split(|byte| byte.is_ascii_whitespace()).filter(|word| !word.is_empty());
-        let Some(keyword) = words.next() else { return };
-        if keyword == "nameserver".as_bytes() {
-            self.add_server(words.next());
-        } else if keyword == "search".as_bytes() || keyword == "domain".as_bytes() {
-            self.search.clear();
-            while let Some(word) = words.next() && !is_comment(word) {
-                self.search.push(word.to_vec());
-            }
-        } else if keyword == "options".as_bytes() {
-            for word in words {
-                self.read_option(word);
-            }
-        }
-    }
-
-    #[partial]
-    #[never_panics]
-    fn add_server(&mut self, word: Option<&[u8]>) {
-        if let Some(word) = word && let Some(server) = server(word) && self.servers.len() < MAX_SERVERS {
-            self.servers.push(server);
-        }
-    }
-
-    #[partial]
-    #[never_panics]
-    fn read_option(&mut self, word: &[u8]) {
-        if let Some(dots) = number_after(b"ndots:", word) {
-            self.dots = dots.min(15) as usize;
-        } else if let Some(seconds) = number_after(b"timeout:", word) {
-            self.timeout = Duration::from_secs(seconds.clamp(1, 30) as u64);
-        } else if let Some(attempts) = number_after(b"attempts:", word) {
-            self.attempts = attempts.clamp(1, 5);
-        }
-    }
+    raw
 }
 
 #[partial]
 #[never_panics]
-fn server(word: &[u8]) -> Option<SocketAddr> {
-    Some(SocketAddr::new(parse::ip(str::from_utf8(word).ok()?)?, PORT))
-}
-
-fn is_comment(word: &[u8]) -> bool {
-    matches!(word.first(), Some(b'#' | b';'))
+pub(super) fn decode(address: RawAddress) -> io::Result<SocketAddr> {
+    try_decode(address.as_slice()).ok_or(Error::with_message(message!(InvalidInput, "invalid argument")))
 }
 
 #[partial]
 #[never_panics]
-fn number_after(name: &[u8], word: &[u8]) -> Option<u32> {
-    str::from_utf8(word.strip_prefix(name)?).ok()?.parse().ok()
+fn try_decode(bytes: &[u8]) -> Option<SocketAddr> {
+    let family = u16::from_le_bytes(field(bytes, 0)?);
+    let port = u16::from_be_bytes(field(bytes, 2)?);
+    if family == AF_INET as u16 {
+        Some(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::from_octets(field(bytes, 4)?), port)))
+    } else if family == AF_INET6 as u16 {
+        let flowinfo = u32::from_le_bytes(field(bytes, 4)?);
+        let ip = Ipv6Addr::from_octets(field(bytes, 8)?);
+        let scope_id = u32::from_le_bytes(field(bytes, 24)?);
+        Some(SocketAddr::V6(SocketAddrV6::new(ip, port, flowinfo, scope_id)))
+    } else {
+        None
+    }
+}
+
+fn field<const N: usize>(bytes: &[u8], offset: usize) -> Option<[u8; N]> {
+    Some(*bytes.get(offset..)?.first_chunk::<N>()?)
 }

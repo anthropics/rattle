@@ -1,304 +1,278 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Loading for a process that builds again and again. It loads only what an edit adds or changes.
+//! Codegen interfaces. A crate uses few of a library's items, so one from a file decodes them on first use.
 
-use crate::bodies::{Bodies, Declared, Defined, Visible};
-use crate::changes::{Change, are_same, changes_since};
-use crate::reached::{LoadError, add_foreign_ids, add_needed};
-use crate::stock::Stock;
-use crate::stored::StoredBodies;
-use base::{ItemId, ItemIndex, Name};
-use std::collections::HashSet;
+ghost { from Rattle.encoding.specs.File use read_file };
+ghost { from Rattle.mir_library.specs.Layouts use format as format_of_File };
+ghost { from RattleLemmas.Options use IfSome };
+
+mod shelf;
+mod writing;
+
+use base::ItemId;
+use codegen::{Named, Unit};
+use encoding::{Encode, SharedBytes};
+use mir::{PackedDeclaration, PackedFunction};
+use shelf::Directory;
+pub use shelf::{Found, Label, Load, Shelf, Shelved};
+use std::marker::Model;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::Relaxed;
+pub use writing::to_bytes;
 
-/// What a crate exports, for all the crates above it.
+/// The functions, the declarations, and the bytes of both.
+type File = (Directory, (Directory, SharedBytes));
+
+/// Both lists are sorted by id.
+#[derive(Clone, Drop)]
+pub enum Layouts {
+    Made(Arc<Unit>),
+    Stored(Arc<StoredUnit>),
+}
+
+/// A [`Unit`] in its file.
 #[derive(Drop)]
-pub struct Offer {
-    held: Held,
-    /// Those of the functions, and then of the declarations.
-    ids: Vec<ItemId>,
-    positions: ItemIndex,
-    /// An id that two of its items have.
-    clash: Option<ItemId>,
+pub struct StoredUnit {
+    functions: Shelf<Found<PackedFunction>>,
+    declarations: Shelf<Found<PackedDeclaration>>,
+    is_damaged: AtomicBool,
+    checksum: u64,
+    /// That of the interface's file that was made with it.
+    partner: Option<u64>,
+    /// Those of the files that were read to make it, sorted.
+    inputs: Vec<u64>,
 }
 
-#[derive(Drop)]
-enum Held {
-    Made(Bodies),
-    Stored(StoredBodies),
+impl Model for StoredUnit {
+    ghost Value = { List ℕ × List ℕ };
+
+    ghost StoredUnit = {
+        λ functions declarations is_damaged checksum partner inputs. (functions, declarations)
+    };
 }
 
-impl Offer {
-    pub fn made(export: Bodies) -> Self {
-        let mut ids: Vec<ItemId> = export.functions().iter().map(|it| it.id).collect();
-        ids.extend(export.declarations().iter().map(|it| it.id));
-        Offer::new(Held::Made(export), ids)
-    }
-
-    pub fn stored(export: StoredBodies) -> Self {
-        let mut ids: Vec<ItemId> = export.functions().iter().map(|it| it.id).collect();
-        ids.extend(export.declarations().iter().map(|it| it.id));
-        Offer::new(Held::Stored(export), ids)
-    }
-
-    fn new(held: Held, ids: Vec<ItemId>) -> Self {
-        let (mut positions, mut clash) = (ItemIndex::new(), None);
-        positions.reserve(ids.len());
-        for position in 0..ids.len() {
-            let id = ids[position];
-            clash = clash.or(positions.get(id).map(|_| id));
-            positions.insert(id, position);
-        }
-        Offer {
-            held,
-            ids,
-            positions,
-            clash,
+impl Layouts {
+    pub fn is_shared_with(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Layouts::Made(a), Layouts::Made(b)) => Arc::ptr_eq(a, b),
+            (Layouts::Stored(a), Layouts::Stored(b)) => Arc::ptr_eq(a, b),
+            _ => false,
         }
     }
 
-    /// It is `None` if it was read from a file.
-    pub fn bodies(&self) -> Option<&Bodies> {
-        match &self.held {
-            Held::Made(bodies) => Some(bodies),
-            Held::Stored(_) => None,
+    /// That of the file that it was read from.
+    pub fn checksum(&self) -> Option<u64> {
+        match self {
+            Layouts::Made(_) => None,
+            Layouts::Stored(it) => Some(it.checksum),
         }
     }
 
-    pub(crate) fn has(&self, id: ItemId) -> bool {
-        self.positions.get(id).is_some()
+    /// Whether an item that was asked for isn't MIR. It was then taken to be missing.
+    pub fn is_damaged(&self) -> bool {
+        matches!(self, Layouts::Stored(it) if it.is_damaged.load(Relaxed))
     }
 
-    pub(crate) fn has_copy_of(&self, function: &Defined) -> bool {
-        let found = self.function(function.id).ok().flatten();
-        found.is_some_and(|it| it.equals(function))
-    }
-
-    fn function(&self, id: ItemId) -> Result<Option<Defined>, LoadError> {
-        let Some(position) = self.positions.get(id) else {
-            return Ok(None);
-        };
-        match &self.held {
-            Held::Made(bodies) => Ok(bodies.functions().get(position).cloned()),
-            Held::Stored(stored) => match stored.functions().get(position) {
-                Some(it) => it.load().map(Some).map_err(|_| damaged(it.name.as_str())),
-                None => Ok(None),
-            },
+    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
+        match self {
+            Layouts::Made(it) => search(it.declarations(), id),
+            Layouts::Stored(it) => it.load(it.declarations().search(id)?),
         }
     }
 
-    fn declaration(&self, id: ItemId) -> Result<Option<Declared>, LoadError> {
-        let Some(position) = self.positions.get(id) else {
-            return Ok(None);
-        };
-        match &self.held {
-            Held::Made(bodies) => {
-                let (all, first) = (bodies.declarations(), bodies.functions().len());
-                Ok(after(all, first, position).cloned())
+    pub fn function(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
+        match self {
+            Layouts::Made(it) => search(it.functions(), id),
+            Layouts::Stored(it) => it.load(it.functions().search(id)?),
+        }
+    }
+
+    pub fn has(&self, id: ItemId) -> bool {
+        match self {
+            Layouts::Made(it) => search(it.declarations(), id).is_some()
+                || search(it.functions(), id).is_some(),
+            Layouts::Stored(it) => it.declarations().search(id).is_some()
+                || it.functions().search(id).is_some(),
+        }
+    }
+
+    /// Those of a declaration and of a function.
+    pub fn names_of(&self, id: ItemId) -> [Option<Label<'_>>; 2] {
+        match self {
+            Layouts::Made(it) => [
+                search(it.declarations(), id).map(label_of),
+                search(it.functions(), id).map(label_of),
+            ],
+            Layouts::Stored(it) => [
+                it.declarations().search(id).map(|it| it.label()),
+                it.functions().search(id).map(|it| it.label()),
+            ],
+        }
+    }
+
+    /// The declarations' come first.
+    pub fn add_ids(&self, out: &mut Vec<ItemId>) {
+        match self {
+            Layouts::Made(it) => {
+                add_ids(it.declarations(), out);
+                add_ids(it.functions(), out);
             }
-            Held::Stored(stored) => {
-                let (all, first) = (stored.declarations(), stored.functions().len());
-                match after(all, first, position) {
-                    Some(it) => it.load().map(Some).map_err(|_| damaged(it.name.as_str())),
-                    None => Ok(None),
-                }
-            }
-        }
-    }
-
-    fn foreign_names(&self) -> &[Name] {
-        match &self.held {
-            Held::Made(bodies) => bodies.foreign(),
-            Held::Stored(stored) => stored.foreign(),
-        }
-    }
-
-    fn linked_functions(&self) -> &[Defined] {
-        match &self.held {
-            Held::Made(bodies) => bodies.linked(),
-            Held::Stored(stored) => stored.linked(),
-        }
-    }
-}
-
-/// The positions of `list` start at `first`.
-fn after<T>(list: &[T], first: usize, position: usize) -> Option<&T> {
-    list.get(position.checked_sub(first)?)
-}
-
-fn damaged(name: &str) -> LoadError {
-    LoadError::Damaged(Name::new(name))
-}
-
-/// It has all that `load_reached` would give a crate, and may have more of the same offers.
-#[derive(Drop)]
-pub struct Loaded {
-    offers: Vec<Arc<Offer>>,
-    stock: Stock,
-    /// They were looked for, and no offer has them.
-    absent: HashSet<ItemId>,
-}
-
-impl Loaded {
-    pub fn new(own: &Stock, offers: Vec<Arc<Offer>>) -> Result<Self, LoadError> {
-        check_ids(&offers)?;
-        let mut reached = Loaded {
-            stock: empty_stock(&offers),
-            offers,
-            absent: HashSet::new(),
-        };
-        reached.load_from(own, own.wanted(), &mut Vec::new())?;
-        Ok(reached)
-    }
-
-    pub fn is_from(&self, offers: &[Arc<Offer>]) -> bool {
-        let mut pairs = self.offers.iter().zip(offers.iter());
-        self.offers.len() == offers.len() && pairs.all(|(a, b)| Arc::ptr_eq(a, b))
-    }
-
-    /// `edited` says how `own` has changed. This gives what has changed here, or `None` if that
-    /// isn't known. After an error, it is of no further use.
-    pub fn update(
-        &mut self,
-        own: &Stock,
-        edited: &[Change],
-        offers: Vec<Arc<Offer>>,
-    ) -> Result<Option<Vec<Change>>, LoadError> {
-        let Some(offered) = changes_between(&self.offers, &offers)? else {
-            *self = Loaded::new(own, offers)?;
-            return Ok(None);
-        };
-        self.offers = offers;
-
-        let (mut pending, mut changed) = (wanted_after(own, edited), Vec::new());
-        for change in offered {
-            if self.forget(change.id) {
-                pending.push(change.id);
-                changed.push(change);
+            Layouts::Stored(it) => {
+                it.declarations().add_ids(out);
+                it.functions().add_ids(out);
             }
         }
-        let mut added = Vec::new();
-        self.load_from(own, pending, &mut added)?;
-
-        let known: HashSet<ItemId> = changed.iter().map(|it| it.id).collect();
-        added.retain(|id| !known.contains(id));
-        changed.extend(added.iter().map(|id| Change::whole(*id)));
-        Ok(Some(changed))
     }
 
-    pub fn stock(&self) -> &Stock {
-        &self.stock
-    }
-
-    /// Says whether it had been looked for.
-    fn forget(&mut self, id: ItemId) -> bool {
-        self.stock.remove_item(id) || self.absent.remove(&id)
-    }
-
-    fn load_from(
-        &mut self,
-        own: &Stock,
-        mut pending: Vec<ItemId>,
-        added: &mut Vec<ItemId>,
-    ) -> Result<(), LoadError> {
-        add_foreign_ids(own.foreign_names(), &mut pending);
-        add_foreign_ids(self.stock.foreign_names(), &mut pending);
-        while let Some(id) = pending.pop() {
-            if !self.was_looked_for(id) && self.look_for(id, &mut pending)? {
-                added.push(id);
-            }
-        }
-        Ok(())
-    }
-
-    fn was_looked_for(&self, id: ItemId) -> bool {
-        self.absent.contains(&id) || self.stock.has(id)
-    }
-
-    /// Says whether an offer has it.
-    fn look_for(&mut self, id: ItemId, pending: &mut Vec<ItemId>) -> Result<bool, LoadError> {
-        let Some(offer) = self.offers.iter().find(|it| it.has(id)) else {
-            self.absent.insert(id);
-            return Ok(false);
+    /// Adds the ids that only one has, or that have other items. It is `None` if either is a file's.
+    pub fn add_differences(&self, other: &Self, out: &mut Vec<ItemId>) -> Option<()> {
+        let (Layouts::Made(a), Layouts::Made(b)) = (self, other) else {
+            return None;
         };
-        if let Some(function) = offer.function(id)? {
-            function.add_mentioned(Visible::Generic, pending);
-            self.stock.add_function(function);
-        } else if let Some(declared) = offer.declaration(id)? {
-            add_needed(&declared, pending);
-            self.stock.add_declaration(declared);
+        add_different(a.declarations(), b.declarations(), out);
+        add_different(a.functions(), b.functions(), out);
+        Some(())
+    }
+
+    /// With all of its items decoded.
+    pub fn to_unit(&self) -> Arc<Unit> {
+        match self {
+            Layouts::Made(it) => it.clone(),
+            Layouts::Stored(it) => Arc::new(Unit::new(
+                it.load_all(it.functions()),
+                it.load_all(it.declarations()),
+            )),
         }
-        Ok(true)
     }
 }
 
-fn check_ids(offers: &[Arc<Offer>]) -> Result<(), LoadError> {
-    let mut seen = ItemIndex::new();
-    'offers: for offer in offers {
-        seen.reserve(offer.ids.len());
-        'ids: for &id in &offer.ids {
-            if seen.get(id).is_some() {
-                return Err(LoadError::SameId(id));
-            }
-            seen.insert(id, 0);
+impl StoredUnit {
+    /// The file has the unit from `start` on. This tests its checksum.
+    /// It takes its partner's checksum, and then its inputs'.
+    pub fn from_vec(file: Vec<u8>, start: usize, checksums: &[u64]) -> Option<Self>
+        ensures {
+            IfSome result λ it.
+              IfSome (read_file format_of_File (drop start file)) λ read. it ≡ (read.0.0.0, read.1.0.0.0)
         }
-    }
-    Ok(())
-}
-
-/// It is `None` unless each offer is the same, or differs only in its items.
-fn changes_between(
-    old: &[Arc<Offer>],
-    new: &[Arc<Offer>],
-) -> Result<Option<Vec<Change>>, LoadError> {
-    if old.len() != new.len() {
-        return Ok(None);
-    }
-    let mut all = Vec::new();
-    for (before, after) in old.iter().zip(new.iter()) {
-        if Arc::ptr_eq(before, after) {
-            continue;
+    {
+        if start > file.len() {
+            return None;
         }
-        let (Some(a), Some(b)) = (before.bodies(), after.bodies()) else {
-            return Ok(None);
+        let file = Arc::new(file);
+        let read = encoding::from_shared_bytes::<File>(&file, start).ok()?;
+        let (functions, (declarations, bytes)) = read;
+        let functions = Shelf::new(functions, bytes.clone())?;
+        let declarations = Shelf::new(declarations, bytes)?;
+        let mut inputs: Vec<u64> = match checksums.split_first() {
+            Some((_, rest)) => rest.to_vec(),
+            None => Vec::new(),
         };
-        if a.foreign() != b.foreign() || !are_same(a.linked(), b.linked()) {
-            return Ok(None);
-        }
-        if let Some(id) = after.clash {
-            return Err(LoadError::SameId(id));
-        }
-        all.append(&mut changes_since(a, b));
+        inputs.sort_unstable();
+        Some(StoredUnit {
+            functions,
+            declarations,
+            is_damaged: AtomicBool::new(false),
+            checksum: encoding::stored_checksum(&file),
+            partner: checksums.first().copied(),
+            inputs,
+        })
     }
-    check_changed(new, &all)?;
-    Ok(Some(all))
+
+    pub fn is_partner_of(&self, checksum: Option<u64>) -> bool {
+        checksum.is_some() && self.partner == checksum
+    }
+
+    /// Whether it was made from this file, and from the interface that was made with it.
+    pub fn was_made_from(&self, other: &StoredUnit) -> bool {
+        matches!(other.partner, Some(it) if self.inputs.binary_search(&it).is_ok())
+            && self.inputs.binary_search(&other.checksum).is_ok()
+    }
+
+    #[total]
+    pub fn functions(&self) -> &Shelf<Found<PackedFunction>>
+        ensures { result.now ≡ self.now.0 }
+    {
+        &self.functions
+    }
+
+    #[total]
+    pub fn declarations(&self) -> &Shelf<Found<PackedDeclaration>>
+        ensures { result.now ≡ self.now.1 }
+    {
+        &self.declarations
+    }
+
+    /// It takes one of its own items.
+    #[inline]
+    pub fn load<'a, T>(&self, item: Shelved<'a, Found<T>>) -> Option<&'a Named<T>>
+    where
+        T: Encode + Drop + Send + Sync,
+    {
+        let found = item.get().as_ref();
+        if found.is_none() {
+            self.is_damaged.store(true, Relaxed);
+        }
+        found
+    }
+
+    fn load_all<T>(&self, shelf: &Shelf<Found<T>>) -> Vec<Named<T>>
+    where
+        T: Clone + Encode + Drop + Send + Sync,
+    {
+        let mut all = Vec::with_capacity(shelf.len());
+        for index in 0..shelf.len() {
+            all.extend(self.load(shelf.at(index)).cloned());
+        }
+        all
+    }
 }
 
-fn check_changed(offers: &[Arc<Offer>], changed: &[Change]) -> Result<(), LoadError> {
-    for change in changed {
-        if offers.iter().filter(|it| it.has(change.id)).count() > 1 {
-            return Err(LoadError::SameId(change.id));
+fn label_of<T>(item: &Named<T>) -> Label<'_> {
+    Label::InFile(item.name().as_str().as_bytes())
+}
+
+fn search<T>(sorted: &[Named<T>], id: ItemId) -> Option<&Named<T>> {
+    sorted.get(sorted.binary_search_by_key(&id, |it| it.id()).ok()?)
+}
+
+trait Packed {
+    fn is_like(&self, other: &Self) -> bool;
+}
+
+impl Packed for PackedDeclaration {
+    #[total]
+    fn is_like(&self, other: &Self) -> bool {
+        self.is_same(other)
+    }
+}
+
+impl Packed for PackedFunction {
+    #[total]
+    fn is_like(&self, other: &Self) -> bool {
+        self.is_same(other)
+    }
+}
+
+/// Both lists are sorted by id.
+fn add_different<T: Packed>(old: &[Named<T>], new: &[Named<T>], out: &mut Vec<ItemId>) {
+    // TODO(assigned-slices): take these as `mut` parameters, once the proof that is generated for a loop that assigns them checks.
+    let (mut old, mut new) = (old, new);
+    while let (Some(a), Some(b)) = (old.first(), new.first()) {
+        let (left, right) = (a.id(), b.id());
+        if left != right || a.name() != b.name() || !a.item().is_like(b.item()) {
+            out.push(left.min(right));
         }
+        old = &old[(left <= right) as usize..];
+        new = &new[(right <= left) as usize..];
     }
-    Ok(())
+    add_ids(old, out);
+    add_ids(new, out);
 }
 
-/// The part of what it wants that may be new.
-fn wanted_after(own: &Stock, edited: &[Change]) -> Vec<ItemId> {
-    let mut wanted = Vec::new();
-    for change in edited {
-        wanted.push(change.id);
-        own.add_reachable_from(change.id, Visible::All, &mut wanted);
+fn add_ids<T>(items: &[Named<T>], out: &mut Vec<ItemId>) {
+    for item in items {
+        out.push(item.id());
     }
-    wanted
-}
-
-fn empty_stock(offers: &[Arc<Offer>]) -> Stock {
-    let (mut foreign, mut linked) = (Vec::new(), Vec::new());
-    for offer in offers {
-        foreign.append(&mut offer.foreign_names().to_vec());
-        linked.append(&mut offer.linked_functions().to_vec());
-    }
-    Stock::new(foreign, linked)
 }

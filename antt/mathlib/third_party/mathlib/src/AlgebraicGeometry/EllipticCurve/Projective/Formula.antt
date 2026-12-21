@@ -3,44 +3,46 @@
 -- Authors: David Kurniadi Angdinata
 -- Modified by Anthropic, 2026-12-13
 --
--- # Negation and addition formulae for nonsingular points in projective coordinates
+-- # Nonsingular points and the group law in projective coordinates
 --
--- Let `W` be a Weierstrass curve over a field `F`. The nonsingular projective points on `W` can be
--- given negation and addition operations defined by an analog of the secant-and-tangent process in
--- `mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula`, but the polynomials involved are
--- homogeneous, so any instances of division become multiplication in the `Z`-coordinate. Most
--- computational proofs are immediate from their analogous proofs for affine coordinates.
+-- Let `W` be a Weierstrass curve over a field `F`. The nonsingular projective points of `W` can be
+-- endowed with a group law, which is uniquely determined by the formulae in
+-- `mathlib.AlgebraicGeometry.EllipticCurve.Projective.Formula` and follows from an equivalence
+-- with the nonsingular points in affine coordinates.
 --
--- This file defines polynomials associated to negation, doubling, and addition of projective point
--- representatives. The group operations and the group law on actual nonsingular projective points
--- will be defined in `mathlib.AlgebraicGeometry.EllipticCurve.Projective.Point`.
+-- This file defines the group law on nonsingular projective points.
 --
 -- ## Main definitions
 --
--- * `WeierstrassCurve.Projective.neg_y`: the `Y`-coordinate of `- P`.
--- * `WeierstrassCurve.Projective.dbl_z`: the `Z`-coordinate of `ℕ# 2 • P`.
--- * `WeierstrassCurve.Projective.dbl_x`: the `X`-coordinate of `ℕ# 2 • P`.
--- * `WeierstrassCurve.Projective.neg_dbl_y`: the `Y`-coordinate of `- (ℕ# 2 • P)`.
--- * `WeierstrassCurve.Projective.dbl_y`: the `Y`-coordinate of `ℕ# 2 • P`.
--- * `WeierstrassCurve.Projective.add_z`: the `Z`-coordinate of `P + Q`.
--- * `WeierstrassCurve.Projective.add_x`: the `X`-coordinate of `P + Q`.
--- * `WeierstrassCurve.Projective.neg_add_y`: the `Y`-coordinate of `- (P + Q)`.
--- * `WeierstrassCurve.Projective.add_y`: the `Y`-coordinate of `P + Q`.
+-- * `WeierstrassCurve.Projective.neg`: the negation of a point representative.
+-- * `WeierstrassCurve.Projective.neg_map`: the negation of a point class.
+-- * `WeierstrassCurve.Projective.add`: the addition of two point representatives.
+-- * `WeierstrassCurve.Projective.add_map`: the addition of two point classes.
+-- * `WeierstrassCurve.Projective.Point`: a nonsingular projective point.
+-- * `WeierstrassCurve.Projective.Point.neg`: the negation of a nonsingular projective point.
+-- * `WeierstrassCurve.Projective.Point.add`: the addition of two nonsingular projective points.
+-- * `WeierstrassCurve.Projective.Point.to_affine_add_equiv`: the equivalence between the type of
+--   nonsingular projective points with the type of nonsingular points in affine coordinates.
+--
+-- ## Main statements
+--
+-- * `WeierstrassCurve.Projective.Nonsingular.neg`: negation preserves the nonsingular condition.
+-- * `WeierstrassCurve.Projective.Nonsingular.add`: addition preserves the nonsingular condition.
+-- * `WeierstrassCurve.Projective.Point.add_comm_group`: the type of nonsingular projective points
+--   forms an abelian group under addition.
 --
 -- ## Implementation notes
 --
--- The definitions of `WeierstrassCurve.Projective.dbl_x`, `WeierstrassCurve.Projective.neg_dbl_y`,
--- `WeierstrassCurve.Projective.add_z`, `WeierstrassCurve.Projective.add_x`, and
--- `WeierstrassCurve.Projective.neg_add_y` are given explicitly by large polynomials that are
--- homogeneous of degree `4`. Clearing the denominators of their corresponding affine rational
--- functions in `mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula` would give polynomials that
--- are homogeneous of degrees `5`, `6`, `6`, `8`, and `8` respectively, so their actual definitions
--- are off by powers of certain polynomial factors that are homogeneous of degree `1` or `2`. These
--- factors divide their corresponding affine polynomials only modulo the homogeneous Weierstrass
--- equation, so their large quotient polynomials are calculated explicitly in a computer algebra
--- system. All of this is done to ensure that the definitions of both
--- `WeierstrassCurve.Projective.dbl_xyz` and `WeierstrassCurve.Projective.add_xyz` are homogeneous
--- of degree `4`.
+-- Note that W(X, Y, Z) and its partial derivatives are independent of the point representative, and
+-- the nonsingularity condition already implies (x, y, z) ≠ (0, 0, 0), so a nonsingular projective
+-- point on `W` can be given by [x : y : z] and the nonsingular condition on any representative.
+--
+-- A nonsingular projective point representative can be converted to a nonsingular point in affine
+-- coordinates using `WeierstrassCurve.Projective.Point.to_affine`, which lifts to a map on
+-- nonsingular projective points using `WeierstrassCurve.Projective.Point.to_affine_lift`.
+-- Conversely, a nonsingular point in affine coordinates can be converted to a nonsingular
+-- projective point using `WeierstrassCurve.Projective.Point.from_affine` or
+-- `WeierstrassCurve.Affine.Point.to_projective`.
 --
 -- ## References
 --
@@ -48,77 +50,135 @@
 --
 -- ## Tags
 --
--- elliptic curve, projective, negation, doubling, addition, group law
+-- elliptic curve, projective, point, group law
 
-from mathlib.Algebra.Field.Basic use div-sub-div, div-sub-div_same
-use mathlib.Algebra.Group.Units.Basic.IsUnit
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use eq-zero_of_ne-zero_of_mul_right_eq-zero
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Units.Defs.Units
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 use mathlib.Algebra.GroupWithZero.Units.Basic.Ne
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀
-from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra-non_assoc_semiring
-use mathlib.Algebra.MvPolynomial.Eval.MvPolynomial
-use mathlib.Algebra.Ring.Basic.NoZeroDivisors
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.AlgebraicGeometry.EllipticCurve.Projective as Up
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point use
+    WeierstrassCurve-Affine-Point-add_comm_group, WeierstrassCurve-Affine-Point-add_comm_semigroup,
+    WeierstrassCurve-Affine-Point-add_zero_class, WeierstrassCurve-Affine-Point-coded,
+    WeierstrassCurve-Affine-Point-has_add, WeierstrassCurve-Affine-Point-has_neg,
+    WeierstrassCurve-Affine-Point-has_zero
+from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic use
+    WeierstrassCurve-Projective-setoid_forall_fin
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Core.Setoid
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Or
+use mathlib.Core.Prelude.And
+use mathlib.Core.Prelude.Not
 from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌，◌⟩, ◌::ᵥ◌
-use mathlib.Data.Fin.VecNotation.Matrix
-from mathlib.Instances.Parts.Ring use algebra_homs, basics, domains, fields, naturals
+use mathlib.GroupTheory.GroupAction.Defs.MulAction
+from mathlib.Instances.Parts.Ring use
+    actions, algebra_homs, basics, decidables, domains, groups_with_zero, monoid_homs, units
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddRightCancelSemigroup-to_is_right_cancel_add, Algebra,
-    Algebra-to_smul, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    DivInvOneMonoid-to_div_inv_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, Fin-has_of_nat, Finsupp-add_zero_class, Function-has_smul, Int-has_nat_cast,
-    InvOneClass-to_inv, InvOneClass-to_one, IsDomain-to_no_zero_divisors, IsScalarTower, IsUnit,
-    Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    Nat-comm_semiring, NegZeroClass-to_neg, NoZeroDivisors,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_sub, SubtractionMonoid-to_sub_neg_monoid, div-div-div_cancel_right₀,
-    div-div-eq-mul-div, div-eq-div_iff, div-eq-mul-inv, div-mul_cancel₀, div-ne-zero, div-zero,
-    div_self, eq-div_iff, inv-pow, left_ne-zero_of_mul, map-add, map-mul, map-neg, map-of_nat,
-    map-pow, map-sub, mul-div-mul_left, mul-div-mul_right, mul-div_assoc, mul-div_cancel_right₀,
-    mul-eq-zero, mul-inv, mul-ne-zero, mul-one, mul-zero, mul_left_Injective₀, neg-div, neg-ne-zero,
-    neg-neg, neg-zero, pow-ne-zero, pow-succ', sq, sub-eq-zero, sub-ne-zero, sub-zero, sub_self,
-    three-ne-zero, two-ne-zero, zero-mul, zero-pow, #◌, -#◌, ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddCommSemigroup-to_add_comm_magma, AddEquivClass-to_add_hom_class, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_semigroup, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, Algebra,
+    Algebra-to_smul, CommRing, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Fin-has_of_nat,
+    Function-has_smul, Int-has_nat_cast, IsDomain-to_no_zero_divisors, IsScalarTower, IsUnit,
+    Monoid-to_mul_action, Monoid-to_semigroup, Nat-has_add, Nat-ne_zero_succ, NegZeroClass-to_neg,
+    NoZeroDivisors, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg, Pi-mul_action, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    Units-group, Units-monoid, add-zero, add_assoc, add_comm, distrib_of_semiring, div-one, map-add,
+    mul-div-mul_left, mul-div_cancel₀, mul-eq-zero_of_right, mul-ne-zero, mul-one, mul-zero,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-add_cancel, one-ne-zero,
+    sub-zero, zero-add, #◌, ◌ˣ, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃+◌
 from mathlib.Prelude.Base use
-    #', Coded, Fin, ap, ap₂, by_em, or_elim, or_inl, refl, sym, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌,
-    ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use DecidableEq, Finsupp-coded, smul_of_mul, ◌∘◌
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Field use by_field'
-from mathlib.SolverAdapter.FieldSimp use in_field'
+    #', Add, Coded, El, Fin, Neg, Zero, ap, ap₂, back, by_em, codes, dec, enc, in_all, in_and,
+    in_eq, in_ex, obtain, out_eq, out_ex, recode, refl, subst, sym, ↔_mp, ↔_mpr, ∀ᵖ, 𝟘, 𝟙, -◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, HasEquiv-Equivˢ⁰-encodes, HasEquiv-Equivˢ⁰-mere, Nontrivial, Quotient-coded, Set,
+    classical, classical_eq, dite, dite-eq_left, dite-eq_right, has_equiv_of_setoid, ite-eq_left,
+    ite-eq_right, ifᶜ◌then◌else◌, ◌∘◌, ◌≈ᵖ◌, ◌≈◌
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
 from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Fin where
+  pub from mathlib.Core.Prelude.Fin use coded
   unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
   unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use mul, pow
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use ne-zero
+  pub from mathlib.Algebra.Ring.Units.IsUnit use neg
+  unfoldable pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
+mod Matrix where
+  pub from mathlib.Algebra.Group.Fin.Tuple.Matrix use smul-cons, smul-empty
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use ind, mk
+  unfoldable pub from mathlib.Data.Quot.Quot use map
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use coded, induction_on, lift, sound
+  pub from mathlib.Data.Quot.Quotient use eq
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use map, map₂
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod WeierstrassCurve where
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve use Projective
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve use Affine
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve.Affine use
+      Nonsingular as Affine-Nonsingular
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve use
+      Projective, to_projective
   pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective use
-      Nonsingular as Projective-Nonsingular
-  unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use map
+      Nonsingular as Projective-Nonsingular, NonsingularLift as Projective-NonsingularLift
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective.Nonsingular use
+      «unfold» as Projective-Nonsingular-unfold
 
   pub mod Affine where
     pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula.WeierstrassCurve.Affine use
-        neg_y, slope, slope_of_X-ne, slope_of_Y-ne
-    unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula.WeierstrassCurve.Affine use
-        add_x, add_y, neg_add_y
+        add_x, add_y, neg_y, slope
+    pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point.WeierstrassCurve.Affine use Point
+
+    pub mod Nonsingular where
+      pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula.WeierstrassCurve.Affine.Nonsingular use
+          add, neg
+
+    pub mod Point where
+      pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point.WeierstrassCurve.Affine.Point use
+          add-some, add_of_Y-eq, neg-some, neg-zero
 
   pub mod Projective where
     pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective use
-        Equation, X-eq-zero_of_Z-eq-zero, X-eq_iff, base_change, comp-fin3, eval-polynomial_x,
-        eval-polynomial_y, map, map-base_change, polynomial_x, polynomial_y, smul-fin3,
-        smul-fin3_ext, to_affine
+        Equation, IsUnit-Y_of_Z-eq-zero, Nonsingularᵖ, PointClass, X-eq-zero_of_Z-eq-zero, X-eq_iff,
+        base_change, comp-equiv-comp, comp-fin3, equiv-some_of_Z-ne-zero, equiv-zero_of_Z-eq-zero,
+        equiv_of_X-eq_of_Y-eq, equiv_of_Z-eq-zero, fin3_def_ext, map, map-base_change,
+        not-equiv_of_X-ne, not-equiv_of_Y-ne, not-equiv_of_Z-eq-zero_left,
+        not-equiv_of_Z-eq-zero_right, smul-eq, smul-equiv-smul, smul-fin3, to_affine
+    pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Formula.WeierstrassCurve.Projective use
+        IsUnit-add_u_of_Y-ne, IsUnit-add_z_of_X-ne, IsUnit-dbl_u_of_Y-eq, IsUnit-dbl_z_of_Y-ne',
+        Y-eq_iff', Y-eq_of_Y-ne', add_u, add_xyz-smul, add_xyz_of_X-eq, add_xyz_of_Z-eq-zero_left,
+        add_xyz_of_Z-eq-zero_right, add_xyz_of_Z-ne-zero, dbl_u, dbl_xyz, dbl_xyz-smul,
+        dbl_xyz_of_Y-eq, dbl_xyz_of_Z-eq-zero, dbl_xyz_of_Z-ne-zero, map-add_xyz, map-dbl_xyz,
+        map-neg_y, neg_y-smul, neg_y_of_Z-eq-zero, neg_y_of_Z-ne-zero
+    unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective use
+        NonsingularLiftᵖ
+    unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Formula.WeierstrassCurve.Projective use
+        add_x, add_xyz, add_y, add_z, dbl_z, neg_add_y, neg_y
 
     pub mod Equation where
       pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective.Equation use
@@ -126,857 +186,518 @@ pub mod WeierstrassCurve where
 
     pub mod Nonsingular where
       pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective.Nonsingular use
-          iff_of_Z-ne-zero
+          of_Z-ne-zero, smul, some, zero
 
--- ## Negation formulae in projective coordinates
+    pub mod NonsingularLift where
+      pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective.NonsingularLift use
+          some, zero
+
+    pub mod PointClass where
+      pub from mathlib.AlgebraicGeometry.EllipticCurve.Projective.Basic.WeierstrassCurve.Projective.PointClass use
+          coded
+
+mod Root where
+  pub from mathlib.Prelude.Algebra use map-add
+
+-- ## Negation on projective point representatives
 
 pub mod WeierstrassCurve where
   pub mod Projective where
-    -- The `Y`-coordinate of a representative of `- P` for a projective point representative `P` on
-    -- a Weierstrass curve.
-    unfoldable pub neg_y {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → R
-    neg_y W' P = - P (#' 1) - W'.a₁ * P (#' 0) - W'.a₃ * P (#' 2)
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub neg_y_of_Z-ne-zero : {W : Projective F} {P : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘)
-          → neg_y W P / P (#' 2)
-            ≡ Affine.neg_y (to_affine W) (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2))
-      unfolding neg_y
-      neg_y_of_Z-ne-zero {W} hPz =
-          let hz = simp (div-eq-mul-inv {G = F}) at (div_self hPz) in
-          simp (div-eq-mul-inv {G = F}) (
-            ring_using (in_ring F ⨾ (LinearCombination.mul-const-eq hz (- W.a₃))) (reify terms)
-              found tt)
-
-      pub Y-eq_iff' : {W : Projective F} {P Q : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          → P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2)
-            ↔ P (#' 1) / P (#' 2)
-              ≡ Affine.neg_y (to_affine W) (Q (#' 0) / Q (#' 2)) (Q (#' 1) / Q (#' 2))
-      Y-eq_iff' {Q} hPz hQz =
-          rw (← neg_y_of_Z-ne-zero {P = Q} hQz) (Iff.symm (div-eq-div_iff hPz hQz))
+    -- The negation of a projective point representative on a Weierstrass curve.
+    unfoldable pub neg {ℓ} :
+        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → Fin 3 → R
+    neg W' P a = !⟨ P (#' 0) ， neg_y W' P ， P (#' 2) ⟩ a
 
     mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub neg_y-eq :
-          {W' : Projective R} (X Y Z : R) → neg_y W' !⟨ X ， Y ， Z ⟩ ≡ - Y - W'.a₁ * X - W'.a₃ * Z
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons neg_y
-      neg_y-eq X Y Z = refl
+      mod _ {W' : Projective R} where
+        pub neg-X : (P : Fin 3 → R) → neg W' P (#' 0) ≡ P (#' 0)
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons neg
+        neg-X P = refl
 
-      pub neg_y-smul :
-          {W' : Projective R} (P : Fin 3 → R) (u : R) → neg_y W' (u • P) ≡ u * neg_y W' P
-      unfolding neg_y
-      neg_y-smul P u =
-          let e = smul-fin3_ext P u in rw (e.0, e.1.0, e.1.1) (by_ring (reify terms) tt)
+        pub neg-Y : (P : Fin 3 → R) → neg W' P (#' 1) ≡ neg_y W' P
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons neg
+        neg-Y P = refl
 
-      pub neg_y_of_Z-eq-zero :
+        pub neg-Z : (P : Fin 3 → R) → neg W' P (#' 2) ≡ P (#' 2)
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons neg
+        neg-Z P = refl
+
+        pub neg-smul : (P : Fin 3 → R) (u : R) → neg W' (u • P) ≡ u • neg W' P
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons neg
+        neg-smul P u = rw (smul-fin3 (neg W' P) u, ← neg_y-smul P u)
+
+        pub neg-smul-equiv : (P : Fin 3 → R) {u : R} (hu : IsUnit u) → neg W' (u • P) ≈ neg W' P
+        unfolding IsUnit.unit MulAction.orbit MulAction.orbit_rel Set Set.range Units.copy ◌∈ᵖ◌
+        neg-smul-equiv P {u} hu = record {
+          out = in_ex (IsUnit.unit hu) (in_eq (sym (neg-smul P u)));
+        }
+
+        pub neg-equiv : {P Q : Fin 3 → R} (h : P ≈ Q) → neg W' P ≈ neg W' Q
+        unfolding MulAction.orbit MulAction.orbit_rel Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+        neg-equiv {Q} h =
+            obtain (out_ex (enc h)) λ u' e. rw (← out_eq e) (neg-smul-equiv Q (Units.is_unit u'))
+
+      pub neg_of_Z-eq-zero :
           ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P : Fin 3 → R} (hP : Equation W' P)
           (hPz : P (#' 2) ≡ 𝟘)
-          → neg_y W' P ≡ - P (#' 1)
-      unfolding neg_y
-      neg_y_of_Z-eq-zero hP hPz = rw (hPz, X-eq-zero_of_Z-eq-zero hP hPz, mul-zero {M₀ = R},
-          sub-zero {G = R}, mul-zero {M₀ = R}, sub-zero {G = R})
+          → neg W' P ≡ - P (#' 1) • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+      unfolding neg
+      neg_of_Z-eq-zero hP hPz = simp (X-eq-zero_of_Z-eq-zero hP hPz, neg_y_of_Z-eq-zero hP hPz, hPz,
+          Matrix.smul-cons {α = R} {M = R} _, mul-zero {M₀ = R} _, mul-one {M = R} _,
+          Matrix.smul-empty {α = R} {M = R} _)
 
-      pub Y-sub-Y-mul-Y-sub-neg_y :
-          {W' : Projective R} {P Q : Fin 3 → R} (hP : Equation W' P) (hQ : Equation W' Q)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          → P (#' 2)
-              * Q (#' 2)
-              * (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-              * (P (#' 1) * Q (#' 2) - neg_y W' Q * P (#' 2))
-            ≡ 𝟘
-      unfolding neg_y
-      Y-sub-Y-mul-Y-sub-neg_y {W'} {P} {Q} hP hQ hx =
-          LinearCombination.eq_of_eq
-            (LinearCombination.add-eq-eq
-              (LinearCombination.add-eq-eq
-                (LinearCombination.mul-const-eq ((Equation.iff P).0 hP) (Q (#' 2) ^ₙ 3))
-                (LinearCombination.mul-const-eq ((Equation.iff Q).0 hQ) (- (P (#' 2) ^ₙ 3))))
-              (LinearCombination.mul-const-eq hx (
-                P (#' 0) ^ₙ 2 * Q (#' 2) ^ₙ 2
-                + P (#' 0) * Q (#' 0) * P (#' 2) * Q (#' 2)
-                + Q (#' 0) ^ₙ 2 * P (#' 2) ^ₙ 2
-                - W'.a₁ * P (#' 1) * P (#' 2) * Q (#' 2) ^ₙ 2
-                + W'.a₂ * P (#' 0) * Q (#' 2) ^ₙ 2 * P (#' 2)
-                + W'.a₂ * Q (#' 0) * P (#' 2) ^ₙ 2 * Q (#' 2)
-                + W'.a₄ * P (#' 2) ^ₙ 2 * Q (#' 2) ^ₙ 2)))
-            (by_ring (reify terms) tt)
+    pub neg_of_Z-ne-zero {ℓ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : Fin 3 → F}
+        (hPz : P (#' 2) ≢ 𝟘)
+        → neg W P
+          ≡ P (#' 2)
+            • !⟨ P (#' 0) / P (#' 2) ， Affine.neg_y
+                (to_affine W)
+                (P (#' 0) / P (#' 2))
+                (P (#' 1) / P (#' 2)) ， 𝟙 ⟩
+    unfolding neg
+    neg_of_Z-ne-zero {W} {P} hPz =
+        let e =
+          fin3_def_ext (P (#' 0) / P (#' 2))
+            (Affine.neg_y (to_affine W) (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2))) 𝟙 in
+        rw
+          (smul-fin3
+              (P (#' 0) / P (#' 2)
+                ::ᵥ Affine.neg_y (to_affine W) (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2))
+                ::ᵥ 𝟙
+                ::ᵥ []ᵥ)
+              (P (#' 2)),
+            e.0, e.1.0, e.1.1, mul-div_cancel₀ (P (#' 0)) hPz, ← neg_y_of_Z-ne-zero {P = P} hPz,
+            mul-div_cancel₀ (neg_y W P) hPz, mul-one (P (#' 2)))
 
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} (hP : Equation W' P)
-          (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2)) where
-        pub Y-eq_of_Y-ne : (hy : P (#' 1) * Q (#' 2) ≢ Q (#' 1) * P (#' 2))
-            → P (#' 1) * Q (#' 2) ≡ neg_y W' Q * P (#' 2)
-        Y-eq_of_Y-ne hy = sub-eq-zero.0 (
-            Or.resolve_left (mul-eq-zero.0 (Y-sub-Y-mul-Y-sub-neg_y hP hQ hx))
-              (mul-ne-zero (mul-ne-zero hPz hQz) (sub-ne-zero.1 hy)))
+    pub mod Nonsingular where
+      mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : Fin 3 → F}
+          (hP : Projective-Nonsingular W P) where
+        neg_of_Z-ne-zero : (hPz : P (#' 2) ≢ 𝟘)
+            → Projective-Nonsingular W
+                !⟨ P (#' 0) / P (#' 2) ， Affine.neg_y
+                  (to_affine W)
+                  (P (#' 0) / P (#' 2))
+                  (P (#' 1) / P (#' 2)) ， 𝟙 ⟩
+        neg_of_Z-ne-zero hPz =
+            (some _ _).1 ((Affine.Nonsingular.neg _ _).1 ((of_Z-ne-zero hPz).0 hP))
 
-        pub Y-eq_of_Y-ne' : (hy : P (#' 1) * Q (#' 2) ≢ neg_y W' Q * P (#' 2))
-            → P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2)
-        Y-eq_of_Y-ne' hy = sub-eq-zero.0 (
-            Or.resolve_left
-              (mul-eq-zero.0 (
-                Or.resolve_right (mul-eq-zero.0 (Y-sub-Y-mul-Y-sub-neg_y hP hQ hx))
-                  (sub-ne-zero.1 hy)))
-              (mul-ne-zero hPz hQz))
+        pub neg : Projective-Nonsingular W (WeierstrassCurve.Projective.neg W P)
+        neg =
+            by_em (P (#' 2) ≡ 𝟘)
+              (λ h.
+                rw (neg_of_Z-eq-zero (Projective-Nonsingular-unfold hP).0 h)
+                  ((smul _ (IsUnit.neg (IsUnit-Y_of_Z-eq-zero hP h))).1 zero))
+              λ n.
+                rw (WeierstrassCurve.Projective.neg_of_Z-ne-zero n)
+                  ((smul _ (Ne.is_unit n)).1 (neg_of_Z-ne-zero n))
 
-      pub Y-sub-Y-add-Y-sub-neg_y :
-          {W' : Projective R} {P Q : Fin 3 → R} (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          → P (#' 1) * Q (#' 2)
-              - Q (#' 1) * P (#' 2)
-              + (P (#' 1) * Q (#' 2) - neg_y W' Q * P (#' 2))
-            ≡ (P (#' 1) - neg_y W' P) * Q (#' 2)
-      unfolding neg_y
-      Y-sub-Y-add-Y-sub-neg_y hx = ring_using (in_ring R ⨾ hx) (reify terms) found tt
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      mod _ {W' : Projective R} (P : Fin 3 → R) where
+        pub add_z-neg : add_z W' P (neg W' P) ≡ 𝟘
+        unfolding add_z neg_y
+        add_z-neg = simp (neg-X P, neg-Y P, neg-Z P) (by_ring (reify terms) tt)
+
+        pub add_x-neg : add_x W' P (neg W' P) ≡ 𝟘
+        unfolding add_x neg_y
+        add_x-neg = simp (neg-X P, neg-Y P, neg-Z P) (by_ring (reify terms) tt)
+
+      mod _ {W' : Projective R} {P : Fin 3 → R} (hP : Equation W' P) where
+        pub neg_add_y-neg : neg_add_y W' P (neg W' P) ≡ dbl_z W' P
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons neg dbl_z
+            neg_add_y neg_y
+        neg_add_y-neg =
+            let k = by_ring (reify terms) tt in
+            k
+            ∙ ap
+                (λ e.
+                  dbl_z W' P
+                  + (- # 3 * (P (#' 1) - (- P (#' 1) - W'.a₁ * P (#' 0) - W'.a₃ * P (#' 2)))) * e)
+                ((Equation.iff P).0 hP)
+            ∙ by_ring (reify terms) tt
+
+        pub add_y-neg : add_y W' P (neg W' P) ≡ - dbl_z W' P
+        unfolding add_y neg_y
+        add_y-neg = rw (add_x-neg P, neg_add_y-neg, add_z-neg P, (fin3_def_ext 𝟘 (dbl_z W' P) 𝟘).0,
+            (fin3_def_ext 𝟘 (dbl_z W' P) 𝟘).1.0, (fin3_def_ext 𝟘 (dbl_z W' P) 𝟘).1.1,
+            mul-zero {M₀ = R}, mul-zero {M₀ = R}, sub-zero {G = R}, sub-zero {G = R})
+
+        pub add_xyz-neg : add_xyz W' P (neg W' P) ≡ - dbl_z W' P • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
+        add_xyz-neg = rw (smul-fin3 (𝟘 ::ᵥ 𝟙 ::ᵥ 𝟘 ::ᵥ []ᵥ) (- dbl_z W' P), add_x-neg P, add_y-neg,
+            add_z-neg P, mul-zero (- dbl_z W' P), mul-one (- dbl_z W' P))
+
+      -- The negation of a projective point class on a Weierstrass curve `W`.
+      unfoldable pub neg_map : (W' : Projective R) (P : PointClass R) → PointClass R
+      neg_map W' P =
+          Quotient.map ⦃sb = MulAction.orbit_rel (R ˣ) (Fin 3 → R)⦄ (neg W') (λ _ _. neg-equiv) P
+
+      pub neg_map-eq : {W' : Projective R} (P : Fin 3 → R)
+          → neg_map W' (Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) P)
+            ≡ Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) (neg W' P)
+      unfolding Quot.map Quotient.map Quotient.mk neg_map
+      neg_map-eq P = refl
+
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : Fin 3 → F} where
+      pub neg_map_of_Z-eq-zero : (hP : Projective-Nonsingular W P) (hPz : P (#' 2) ≡ 𝟘)
+          → neg_map W (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P)
+            ≡ Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+      neg_map_of_Z-eq-zero hP hPz =
+          neg_map-eq P
+          ∙ ap (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)))
+              (neg_of_Z-eq-zero (Projective-Nonsingular-unfold hP).0 hPz)
+          ∙ smul-eq _ (IsUnit.neg (IsUnit-Y_of_Z-eq-zero hP hPz))
+
+      pub neg_map_of_Z-ne-zero : (hPz : P (#' 2) ≢ 𝟘)
+          → neg_map W (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P)
+            ≡ Quotient.mk
+                (MulAction.orbit_rel (F ˣ) (Fin 3 → F))
+                !⟨ P (#' 0) / P (#' 2) ， Affine.neg_y
+                  (to_affine W)
+                  (P (#' 0) / P (#' 2))
+                  (P (#' 1) / P (#' 2)) ， 𝟙 ⟩
+      neg_map_of_Z-ne-zero hPz =
+          neg_map-eq P
+          ∙ ap (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F))) (neg_of_Z-ne-zero hPz)
+          ∙ smul-eq _ (Ne.is_unit hPz)
+
+    pub mod NonsingularLift where
+      pub neg_map {ℓ} :
+          {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : PointClass F}
+          (hP : Projective-NonsingularLift W P)
+          → Projective-NonsingularLift W (WeierstrassCurve.Projective.neg_map W P)
+      unfolding Quot.map Quotient.map WeierstrassCurve.Projective.neg_map NonsingularLiftᵖ
+      neg_map {W} {P} hP =
+          Quot.ind
+            {β = λ q.
+              NonsingularLiftᵖ W q →ᵖ NonsingularLiftᵖ W (WeierstrassCurve.Projective.neg_map W q)}
+            (λ a. in_all Nonsingular.neg) P
+          ⬝ hP
+
+    -- ## Addition on projective point representatives
+
+    -- The addition of two projective point representatives on a Weierstrass curve.
+    unfoldable pub add {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W' : Projective R) (P Q : Fin 3 → R)
+        → Fin 3
+        → R
+    add W' P Q a = (ifᶜ P ≈ᵖ Q then dbl_xyz W' P else add_xyz W' P Q) a
+
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} where
+      pub add_of_equiv : {P Q : Fin 3 → R} (h : P ≈ Q) → add W' P Q ≡ dbl_xyz W' P
+      unfolding add
+      add_of_equiv h = ite-eq_left {h = classical} h.out
+
+      pub add-smul_of_equiv :
+          {P Q : Fin 3 → R} (h : P ≈ Q) {u v : R} (hu : IsUnit u) (hv : IsUnit v)
+          → add W' (u • P) (v • Q) ≡ u ^ₙ 4 • add W' P Q
+      add-smul_of_equiv h hu hv =
+          rw (add_of_equiv ((smul-equiv-smul _ _ hu hv).1 h), dbl_xyz-smul, add_of_equiv h)
+
+      pub add_self : (P : Fin 3 → R) → add W' P P ≡ dbl_xyz W' P
+      add_self P = add_of_equiv (Setoid.refl P)
+
+      pub add_of_eq : {P Q : Fin 3 → R} (h : P ≡ Q) → add W' P Q ≡ dbl_xyz W' P
+      add_of_eq {P} h = rw (← h) (add_self P)
+
+      pub add_of_not-equiv : {P Q : Fin 3 → R} (h : ¬ P ≈ Q) → add W' P Q ≡ add_xyz W' P Q
+      unfolding add
+      add_of_not-equiv h = ite-eq_right {h = classical} λ x. h (dec x)
+
+      pub add-smul_of_not-equiv :
+          {P Q : Fin 3 → R} (h : ¬ P ≈ Q) {u v : R} (hu : IsUnit u) (hv : IsUnit v)
+          → add W' (u • P) (v • Q) ≡ (u * v) ^ₙ 2 • add W' P Q
+      add-smul_of_not-equiv h hu hv = rw (add_of_not-equiv λ x. h ((smul-equiv-smul _ _ hu hv).0 x),
+          add_xyz-smul, add_of_not-equiv h)
+
+      pub add-smul-equiv : (P Q : Fin 3 → R) {u v : R} (hu : IsUnit u) (hv : IsUnit v)
+          → add W' (u • P) (v • Q) ≈ add W' P Q
+      unfolding IsUnit.unit MulAction.orbit MulAction.orbit_rel Set Set.range Units.copy ◌∈ᵖ◌
+      add-smul-equiv P Q hu hv =
+          by_em (P ≈ Q)
+            (λ h. dec (in_ex (IsUnit.unit hu ^ₙ 4) (in_eq (sym (add-smul_of_equiv h hu hv)))))
+            λ h. dec (
+              in_ex ((IsUnit.unit hu * IsUnit.unit hv) ^ₙ 2)
+                (in_eq (sym (add-smul_of_not-equiv h hu hv))))
+
+      pub add-equiv :
+          {P P' Q Q' : Fin 3 → R} (hP : P ≈ P') (hQ : Q ≈ Q') → add W' P Q ≈ add W' P' Q'
+      unfolding MulAction.orbit MulAction.orbit_rel Set Set.range ◌∈ᵖ◌
+      add-equiv {P'} {Q'} hP hQ = obtain (out_ex hP.out) λ u h. rw (← out_eq h) (
+          obtain (out_ex hQ.out)
+            λ v h. rw (← out_eq h) (add-smul-equiv P' Q' (Units.is_unit u) (Units.is_unit v)))
+
+    pub add_of_Z-eq-zero {ℓ} :
+        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P Q : Fin 3 → F}
+        (hP : Projective-Nonsingular W P) (hQ : Projective-Nonsingular W Q) (hPz : P (#' 2) ≡ 𝟘)
+        (hQz : Q (#' 2) ≡ 𝟘)
+        → add W P Q ≡ P (#' 1) ^ₙ 4 • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+    add_of_Z-eq-zero hP hQ hPz hQz = rw (add_of_equiv (equiv_of_Z-eq-zero hP hQ hPz hQz),
+        dbl_xyz_of_Z-eq-zero (Projective-Nonsingular-unfold hP).0 hPz)
 
     mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nzdR : NoZeroDivisors R⦄
         {W' : Projective R} {P Q : Fin 3 → R} where
-      mod _ (hP : Equation W' P) (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2)) where
-        pub Y-ne-neg_y_of_Y-ne :
-            (hy : P (#' 1) * Q (#' 2) ≢ Q (#' 1) * P (#' 2)) → P (#' 1) ≢ neg_y W' P
-        Y-ne-neg_y_of_Y-ne hy h = hy (
-            ring_using
-              (in_ring R
-                ⨾ (Y-sub-Y-add-Y-sub-neg_y {W' = W'} {P = P} {Q = Q} hx)
-                ⨾ (ap (◌* Q (#' 2)) h)
-                ⨾ (Y-eq_of_Y-ne hP hQ hPz hQz hx hy))
-              (reify terms) found tt)
+      pub add_of_Z-eq-zero_left : (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
+          → add W' P Q ≡ (P (#' 1) ^ₙ 2 * Q (#' 2)) • Q
+      add_of_Z-eq-zero_left hP hPz hQz =
+          rw (add_of_not-equiv (not-equiv_of_Z-eq-zero_left hPz hQz))
+            (add_xyz_of_Z-eq-zero_left hP hPz)
 
-        pub Y-ne-neg_y_of_Y-ne' :
-            (hy : P (#' 1) * Q (#' 2) ≢ neg_y W' Q * P (#' 2)) → P (#' 1) ≢ neg_y W' P
-        Y-ne-neg_y_of_Y-ne' hy h = hy (
-            ring_using
-              (in_ring R
-                ⨾ (Y-sub-Y-add-Y-sub-neg_y {W' = W'} {P = P} {Q = Q} hx)
-                ⨾ (ap (◌* Q (#' 2)) h)
-                ⨾ (Y-eq_of_Y-ne' hP hQ hPz hQz hx hy))
-              (reify terms) found tt)
-
-      pub Y-eq-neg_y_of_Y-eq :
-          (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-          (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W' Q * P (#' 2))
-          → P (#' 1) ≡ neg_y W' P
-      Y-eq-neg_y_of_Y-eq hQz hx hy hy' =
-          Injective.unfold
-            (mul_left_Injective₀
-              ⦃rcmzM₀ = (NoZeroDivisors.to_is_cancel_mul_zero R).to_is_right_cancel_mul_zero⦄ hQz)
-            _ _
-            (ring_using
-              (in_ring R ⨾ (Y-sub-Y-add-Y-sub-neg_y {W' = W'} {P = P} {Q = Q} hx) ⨾ hy ⨾ hy')
-              (reify terms) found tt)
-
-    pub mod Nonsingular where
-      pub iff_of_Y-eq-neg_y {ℓ} :
-          {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : Fin 3 → F}
-          (hPz : P (#' 2) ≢ 𝟘) (hy : P (#' 1) ≡ neg_y W P)
-          → Projective-Nonsingular W P ↔ Equation W P × ⟦ MvPolynomial.eval P ⟧ (polynomial_x W) ≢ 𝟘
-      unfolding neg_y
-      iff_of_Y-eq-neg_y {F} {W} {P} hPz hy =
-          let h0 : ⟦ MvPolynomial.eval P ⟧ (polynomial_y W) ≡ 𝟘 =
-            rw (eval-polynomial_y P) (ring_using (in_ring F ⨾ hy) (reify terms) found tt) in
-          let i = iff_of_Z-ne-zero hPz in
-          (λ n. let (a, o) = i.0 n in (a, or_elim o (λ x. x) λ b. absurd (b h0)),
-            λ (a, b). i.1 (a, or_inl b))
+      pub add_of_Z-eq-zero_right : (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≡ 𝟘)
+          → add W' P Q ≡ - (Q (#' 1) ^ₙ 2 * P (#' 2)) • P
+      add_of_Z-eq-zero_right hQ hPz hQz =
+          rw (add_of_not-equiv (not-equiv_of_Z-eq-zero_right hPz hQz))
+            (add_xyz_of_Z-eq-zero_right hQ hQz)
 
     mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      -- ## Doubling formulae in projective coordinates
-
-      -- The unit associated to a representative of `ℕ# 2 • P` for a projective point representative
-      -- `P` on a Weierstrass curve `W` that is `2`-torsion.
-      --
-      -- More specifically, the unit `u` such that
-      -- `WeierstrassCurve.Projective.add W P P ≡ u • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩` where
-      -- `P ≡ WeierstrassCurve.Projective.neg W P`.
-      unfoldable pub dbl_u : (W : Projective F) (P : Fin 3 → F) → F
-      dbl_u W P = ⟦ MvPolynomial.eval P ⟧ (polynomial_x W) ^ₙ 3 / P (#' 2) ^ₙ 2
-
-      mod _ {W : Projective F} where
-        pub dbl_u-eq : (P : Fin 3 → F)
-            → dbl_u W P
-              ≡ (W.a₁ * P (#' 1) * P (#' 2)
-                    - (# 3 * P (#' 0) ^ₙ 2
-                        + # 2 * W.a₂ * P (#' 0) * P (#' 2)
-                        + W.a₄ * P (#' 2) ^ₙ 2))
-                  ^ₙ 3
-                / P (#' 2) ^ₙ 2
-        unfolding dbl_u
-        dbl_u-eq P = rw (eval-polynomial_x P)
-
-        pub dbl_u-smul : (P : Fin 3 → F) (u : F) → dbl_u W (u • P) ≡ u ^ₙ 4 * dbl_u W P
-        dbl_u-smul P u = rw (dbl_u-eq (u • P), dbl_u-eq P) (k (P (#' 0)) (P (#' 1)) (P (#' 2)))
-          where
-            k : (x y z : F)
-                → (W.a₁ * (u * y) * (u * z)
-                        - (# 3 * (u * x) ^ₙ 2
-                            + # 2 * W.a₂ * (u * x) * (u * z)
-                            + W.a₄ * (u * z) ^ₙ 2))
-                      ^ₙ 3
-                    / (u * z) ^ₙ 2
-                  ≡ u ^ₙ 4
-                    * ((W.a₁ * y * z - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x * z + W.a₄ * z ^ₙ 2)) ^ₙ 3
-                        / z ^ₙ 2)
-            k x y z =
-                simp (div-eq-mul-inv {G = F}, mul-inv {α = F}, ← inv-pow {α = F})
-                  (by_em (u ≡ 𝟘)
-                    (λ h.
-                      ring_using
-                        (in_ring F
-                          ⨾ (LinearCombination.mul-const-eq h (
-                              u ^ₙ 3
-                              * (W.a₁ * y * z - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x * z + W.a₄ * z ^ₙ 2))
-                                ^ₙ 3
-                              * (z ⁻¹) ^ₙ 2
-                              * ((u * u ⁻¹) ^ₙ 2 - 𝟙))))
-                        (reify terms) found tt)
-                    λ h.
-                      ring_using
-                        (in_ring F
-                          ⨾ (LinearCombination.mul-const-eq
-                              (simp (div-eq-mul-inv {G = F}) at (div_self h))
-                              (u ^ₙ 4
-                                * (W.a₁ * y * z
-                                    - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x * z + W.a₄ * z ^ₙ 2))
-                                  ^ₙ 3
-                                * (z ⁻¹) ^ₙ 2
-                                * (u * u ⁻¹ + 𝟙))))
-                        (reify terms) found tt)
-
-        pub dbl_u_of_Z-eq-zero : {P : Fin 3 → F} (hPz : P (#' 2) ≡ 𝟘) → dbl_u W P ≡ 𝟘
-        dbl_u_of_Z-eq-zero hPz =
-            rw (dbl_u-eq, hPz, zero-pow {M₀ = F} {n = _} two-ne-zero, div-zero {G₀ = F} _)
-
-      mod _ {W : Projective F} {P Q : Fin 3 → F} (hP : Projective-Nonsingular W P)
-          (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-          (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2)) where
-        pub dbl_u-ne-zero_of_Y-eq : dbl_u W P ≢ 𝟘
-        unfolding dbl_u
-        dbl_u-ne-zero_of_Y-eq =
-            div-ne-zero
-              (pow-ne-zero 3
-                ((Nonsingular.iff_of_Y-eq-neg_y hPz (Y-eq-neg_y_of_Y-eq hQz hx hy hy')).0 hP).1)
-              (pow-ne-zero 2 hPz)
-
-        pub IsUnit-dbl_u_of_Y-eq : IsUnit (dbl_u W P)
-        IsUnit-dbl_u_of_Y-eq = Ne.is_unit dbl_u-ne-zero_of_Y-eq
-
-    -- The `Z`-coordinate of a representative of `ℕ# 2 • P` for a projective point representative
-    -- `P` on a Weierstrass curve.
-    unfoldable pub dbl_z {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → R
-    dbl_z W' P = P (#' 2) * (P (#' 1) - neg_y W' P) ^ₙ 3
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub dbl_z-smul :
-          {W' : Projective R} (P : Fin 3 → R) (u : R) → dbl_z W' (u • P) ≡ u ^ₙ 4 * dbl_z W' P
-      unfolding dbl_z
-      dbl_z-smul P u =
-          let e = smul-fin3_ext P u in simp (neg_y-smul P u, e.1.1) (by_ring (reify terms) tt)
-
-      pub dbl_z_of_Z-eq-zero :
-          {W' : Projective R} {P : Fin 3 → R} (hPz : P (#' 2) ≡ 𝟘) → dbl_z W' P ≡ 𝟘
-      unfolding dbl_z
-      dbl_z_of_Z-eq-zero hPz = rw (hPz, zero-mul) refl
-
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} where
-        pub dbl_z_of_Y-eq :
-            (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-            (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W' Q * P (#' 2))
-            → dbl_z W' P ≡ 𝟘
-        dbl_z_of_Y-eq hQz hx hy hy' =
-            unfold dbl_z in
-            rw (Y-eq-neg_y_of_Y-eq {W' = W'} {P = P} hQz hx hy hy', sub_self {G = R},
-              zero-pow {M₀ = R} three-ne-zero, mul-zero {M₀ = R})
-
-        pub dbl_z-ne-zero_of_Y-ne :
-            (hP : Equation W' P) (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            (hy : P (#' 1) * Q (#' 2) ≢ Q (#' 1) * P (#' 2))
-            → dbl_z W' P ≢ 𝟘
-        unfolding dbl_z
-        dbl_z-ne-zero_of_Y-ne hP hQ hPz hQz hx hy =
-            mul-ne-zero hPz (pow-ne-zero 3 (sub-ne-zero.1 (Y-ne-neg_y_of_Y-ne hP hQ hPz hQz hx hy)))
-
-    pub IsUnit-dbl_z_of_Y-ne {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P Q : Fin 3 → F}
-        (hP : Equation W P) (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-        (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-        (hy : P (#' 1) * Q (#' 2) ≢ Q (#' 1) * P (#' 2))
-        → IsUnit (dbl_z W P)
-    IsUnit-dbl_z_of_Y-ne hP hQ hPz hQz hx hy =
-        Ne.is_unit (dbl_z-ne-zero_of_Y-ne hP hQ hPz hQz hx hy)
-
-    pub dbl_z-ne-zero_of_Y-ne' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R}
-        {P Q : Fin 3 → R} (hP : Equation W' P) (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘)
-        (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-        (hy : P (#' 1) * Q (#' 2) ≢ neg_y W' Q * P (#' 2))
-        → dbl_z W' P ≢ 𝟘
-    unfolding dbl_z
-    dbl_z-ne-zero_of_Y-ne' hP hQ hPz hQz hx hy =
-        mul-ne-zero hPz (pow-ne-zero 3 (sub-ne-zero.1 (Y-ne-neg_y_of_Y-ne' hP hQ hPz hQz hx hy)))
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub IsUnit-dbl_z_of_Y-ne' :
-          {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) (hQ : Equation W Q)
-          (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
-          → IsUnit (dbl_z W P)
-      IsUnit-dbl_z_of_Y-ne' hP hQ hPz hQz hx hy =
-          Ne.is_unit (dbl_z-ne-zero_of_Y-ne' hP hQ hPz hQz hx hy)
-
-      to_affine-slope_of_eq :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘)
-          (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
-          → Affine.slope
-              (to_affine W)
-              (P (#' 0) / P (#' 2))
-              (Q (#' 0) / Q (#' 2))
-              (P (#' 1) / P (#' 2))
-              (Q (#' 1) / Q (#' 2))
-            ≡ - ⟦ MvPolynomial.eval P ⟧ (polynomial_x W) / P (#' 2) / (P (#' 1) - neg_y W P)
-      to_affine-slope_of_eq {W} {P} {Q} hPz hQz hx hy =
-          Affine.slope_of_Y-ne ((X-eq_iff {P = P} {Q = Q} hPz hQz).0 hx)
-            (λ e. hy ((Y-eq_iff' {P = P} hPz hQz).1 e))
-          ∙ k _ _ _ _ _ (sym (neg_y_of_Z-ne-zero hPz))
-          ∙ ap (◌/ (P (#' 1) - neg_y W P)) (
-              (eq-div_iff hPz).1 (
-                rw (div-mul_cancel₀ (P (#' 0)) hPz, div-mul_cancel₀ (P (#' 1)) hPz) at
-                  (h (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2)))
-                ∙ ap (λ z. - z) (sym (eval-polynomial_x P))))
-        where
-          h : (X Y : F)
-              → (# 3 * X ^ₙ 2 + # 2 * W.a₂ * X + W.a₄ - W.a₁ * Y) * P (#' 2) * P (#' 2)
-                ≡ - (
-                    W.a₁ * (Y * P (#' 2)) * P (#' 2)
-                    - (# 3 * (X * P (#' 2)) ^ₙ 2
-                        + # 2 * W.a₂ * (X * P (#' 2)) * P (#' 2)
-                        + W.a₄ * P (#' 2) ^ₙ 2))
-          h X Y = by_ring (reify terms) tt
-
-          k : (N a b b' c : F) → b' ≡ b / c → N / (a / c - b') ≡ N * c / (a - b)
-          k N a b b' c e =
-              ap (λ d. N / (a / c - d)) e
-              ∙ ap (λ d. N / d) (div-sub-div_same a b c)
-              ∙ div-div-eq-mul-div N (a - b) c
-
-    -- The `X`-coordinate of a representative of `ℕ# 2 • P` for a projective point representative
-    -- `P` on a Weierstrass curve.
-    unfoldable pub dbl_x {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → R
-    dbl_x W' P =
-        let x = P (#' 0) in
-        let y = P (#' 1) in
-        let z = P (#' 2) in
-        let a = W'.a₁ in
-        let b = W'.a₂ in
-        let c = W'.a₃ in
-        let d = W'.a₄ in
-        let e = W'.a₆ in
-        # 2 * x * y ^ₙ 3
-        + # 3 * a * x ^ₙ 2 * y ^ₙ 2
-        + # 6 * b * x ^ₙ 3 * y
-        - # 8 * b * y ^ₙ 3 * z
-        + # 9 * c * x ^ₙ 4
-        - # 6 * c * x * y ^ₙ 2 * z
-        - # 6 * d * x ^ₙ 2 * y * z
-        - # 18 * e * x * y * z ^ₙ 2
-        + # 3 * a ^ₙ 2 * x ^ₙ 3 * y
-        - # 2 * a ^ₙ 2 * y ^ₙ 3 * z
-        + # 3 * a * b * x ^ₙ 4
-        - # 12 * a * b * x * y ^ₙ 2 * z
-        - # 9 * a * c * x ^ₙ 2 * y * z
-        - # 3 * a * d * x ^ₙ 3 * z
-        - # 9 * a * e * x ^ₙ 2 * z ^ₙ 2
-        + # 8 * b ^ₙ 2 * x ^ₙ 2 * y * z
-        + # 12 * b * c * x ^ₙ 3 * z
-        - # 12 * b * c * y ^ₙ 2 * z ^ₙ 2
-        + # 8 * b * d * x * y * z ^ₙ 2
-        - # 12 * c ^ₙ 2 * x * y * z ^ₙ 2
-        + # 6 * c * d * x ^ₙ 2 * z ^ₙ 2
-        + # 2 * d ^ₙ 2 * y * z ^ₙ 3
-        + a ^ₙ 3 * x ^ₙ 4
-        - # 3 * a ^ₙ 3 * x * y ^ₙ 2 * z
-        - # 2 * a ^ₙ 2 * b * x ^ₙ 2 * y * z
-        - # 3 * a ^ₙ 2 * c * y ^ₙ 2 * z ^ₙ 2
-        + # 2 * a ^ₙ 2 * d * x * y * z ^ₙ 2
-        + # 4 * a * b ^ₙ 2 * x ^ₙ 3 * z
-        - # 8 * a * b * c * x * y * z ^ₙ 2
-        + # 4 * a * b * d * x ^ₙ 2 * z ^ₙ 2
-        - # 3 * a * c ^ₙ 2 * x ^ₙ 2 * z ^ₙ 2
-        + # 2 * a * c * d * y * z ^ₙ 3
-        + a * d ^ₙ 2 * x * z ^ₙ 3
-        + # 4 * b ^ₙ 2 * c * x ^ₙ 2 * z ^ₙ 2
-        - # 6 * b * c ^ₙ 2 * y * z ^ₙ 3
-        + # 4 * b * c * d * x * z ^ₙ 3
-        - # 2 * c ^ₙ 3 * x * z ^ₙ 3
-        + c * d ^ₙ 2 * z ^ₙ 4
-        - a ^ₙ 4 * x ^ₙ 2 * y * z
-        + a ^ₙ 3 * b * x ^ₙ 3 * z
-        - # 2 * a ^ₙ 3 * c * x * y * z ^ₙ 2
-        + a ^ₙ 3 * d * x ^ₙ 2 * z ^ₙ 2
-        + a ^ₙ 2 * b * c * x ^ₙ 2 * z ^ₙ 2
-        - a ^ₙ 2 * c ^ₙ 2 * y * z ^ₙ 3
-        + # 2 * a ^ₙ 2 * c * d * x * z ^ₙ 3
-        - a * b * c ^ₙ 2 * x * z ^ₙ 3
-        - b * c ^ₙ 3 * z ^ₙ 4
-        + a * c ^ₙ 2 * d * z ^ₙ 4
-
-    pub dbl_x-eq' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} {P : Fin 3 → R}
-        (hP : Equation W' P)
-        → dbl_x W' P * P (#' 2)
-          ≡ (⟦ MvPolynomial.eval P ⟧ (polynomial_x W') ^ₙ 2
-              - W'.a₁
-                * ⟦ MvPolynomial.eval P ⟧ (polynomial_x W')
-                * P (#' 2)
-                * (P (#' 1) - neg_y W' P)
-              - W'.a₂ * P (#' 2) ^ₙ 2 * (P (#' 1) - neg_y W' P) ^ₙ 2
-              - # 2 * P (#' 0) * P (#' 2) * (P (#' 1) - neg_y W' P) ^ₙ 2)
-            * (P (#' 1) - neg_y W' P)
-    unfolding dbl_x neg_y
-    dbl_x-eq' {W'} {P} hP = simp (eval-polynomial_x P) (
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq ((Equation.iff P).0 hP)
-            (# 9 * (W'.a₁ * P (#' 0) ^ₙ 2 + # 2 * P (#' 0) * P (#' 1))))
-          (by_ring (reify terms) tt))
-
-    pub dbl_x-eq {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : Fin 3 → F}
-        (hP : Equation W P) (hPz : P (#' 2) ≢ 𝟘)
-        → dbl_x W P
-          ≡ (⟦ MvPolynomial.eval P ⟧ (polynomial_x W) ^ₙ 2
-              - W.a₁ * ⟦ MvPolynomial.eval P ⟧ (polynomial_x W) * P (#' 2) * (P (#' 1) - neg_y W P)
-              - W.a₂ * P (#' 2) ^ₙ 2 * (P (#' 1) - neg_y W P) ^ₙ 2
-              - # 2 * P (#' 0) * P (#' 2) * (P (#' 1) - neg_y W P) ^ₙ 2)
-            * (P (#' 1) - neg_y W P)
-            / P (#' 2)
-    dbl_x-eq hP hPz = rw (← dbl_x-eq' hP, mul-div_cancel_right₀ _ hPz)
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub dbl_x-smul :
-          {W' : Projective R} (P : Fin 3 → R) (u : R) → dbl_x W' (u • P) ≡ u ^ₙ 4 * dbl_x W' P
-      unfolding dbl_x
-      dbl_x-smul P u =
-          rw ((smul-fin3_ext P u).0, (smul-fin3_ext P u).1.0, (smul-fin3_ext P u).1.1)
-            (by_ring (reify terms) tt)
-
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P : Fin 3 → R} where
-        pub dbl_x_of_Z-eq-zero : (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘) → dbl_x W' P ≡ 𝟘
-        unfolding dbl_x
-        dbl_x_of_Z-eq-zero hP hPz =
-            rw (hPz, X-eq-zero_of_Z-eq-zero hP hPz) (by_ring (reify terms) tt)
-
-        pub dbl_x_of_Y-eq :
-            {Q : Fin 3 → R} (hP : Equation W' P) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-            (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W' Q * P (#' 2))
-            → dbl_x W' P ≡ 𝟘
-        dbl_x_of_Y-eq hP hPz hQz hx hy hy' = eq-zero_of_ne-zero_of_mul_right_eq-zero hPz (
-            rw (dbl_x-eq' hP, Y-eq-neg_y_of_Y-eq {P = P} hQz hx hy hy', sub_self {G = R},
-              mul-zero {M₀ = R}))
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      to_affine-add_x_of_eq :
-          {W : Projective F} {P : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘) {n d : F} (hd : d ≢ 𝟘)
-          → Affine.add_x
-              (to_affine W)
-              (P (#' 0) / P (#' 2))
-              (P (#' 0) / P (#' 2))
-              (- n / P (#' 2) / d)
-            ≡ (n ^ₙ 2
-                - W.a₁ * n * P (#' 2) * d
-                - W.a₂ * P (#' 2) ^ₙ 2 * d ^ₙ 2
-                - # 2 * P (#' 0) * P (#' 2) * d ^ₙ 2)
-              * d
-              / P (#' 2)
-              / (P (#' 2) * d ^ₙ 3)
-      unfolding Affine.add_x
-      to_affine-add_x_of_eq hPz hd = field_simp (in_field' F ⨾ hd ⨾ hPz) (reify terms) found tt
-
-      pub dbl_x_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
-          → dbl_x W P / dbl_z W P
-            ≡ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
-                Affine.slope
-                  (to_affine W)
-                  (P (#' 0) / P (#' 2))
-                  (Q (#' 0) / Q (#' 2))
-                  (P (#' 1) / P (#' 2))
-                  (Q (#' 1) / Q (#' 2)))
-      unfolding dbl_z
-      dbl_x_of_Z-ne-zero {P} {Q} hP hQ hPz hQz hx hy =
-          simp (dbl_x-eq hP hPz, to_affine-slope_of_eq {P = P} hPz hQz hx hy,
-              ← (X-eq_iff {P = P} {Q = Q} hPz hQz).0 hx,
-              to_affine-add_x_of_eq {P = P} hPz
-                (sub-ne-zero.1 (Y-ne-neg_y_of_Y-ne' hP hQ hPz hQz hx hy)))
-            refl
-
-    -- The `Y`-coordinate of a representative of `- (ℕ# 2 • P)` for a projective point
-    -- representative `P` on a Weierstrass curve.
-    unfoldable pub neg_dbl_y {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → R
-    neg_dbl_y W' P =
-        let x = P (#' 0) in
-        let y = P (#' 1) in
-        let z = P (#' 2) in
-        let a = W'.a₁ in
-        let b = W'.a₂ in
-        let c = W'.a₃ in
-        let d = W'.a₄ in
-        let e = W'.a₆ in
-        - y ^ₙ 4
-        - # 3 * a * x * y ^ₙ 3
-        - # 9 * c * x ^ₙ 3 * y
-        + # 3 * c * y ^ₙ 3 * z
-        - # 3 * d * x * y ^ₙ 2 * z
-        - # 27 * e * x ^ₙ 3 * z
-        + # 9 * e * y ^ₙ 2 * z ^ₙ 2
-        - # 3 * a ^ₙ 2 * x ^ₙ 2 * y ^ₙ 2
-        + # 4 * a * b * y ^ₙ 3 * z
-        - # 3 * a * b * x ^ₙ 3 * y
-        - # 9 * a * c * x ^ₙ 4
-        + # 6 * a * c * x * y ^ₙ 2 * z
-        + # 18 * a * e * x * y * z ^ₙ 2
-        + # 9 * b ^ₙ 2 * x ^ₙ 4
-        - # 8 * b ^ₙ 2 * x * y ^ₙ 2 * z
-        - # 9 * b * c * x ^ₙ 2 * y * z
-        + # 9 * b * d * x ^ₙ 3 * z
-        - # 4 * b * d * y ^ₙ 2 * z ^ₙ 2
-        - # 27 * b * e * x ^ₙ 2 * z ^ₙ 2
-        - # 9 * c ^ₙ 2 * x ^ₙ 3 * z
-        + # 6 * c ^ₙ 2 * y ^ₙ 2 * z ^ₙ 2
-        - # 12 * c * d * x * y * z ^ₙ 2
-        + # 9 * d ^ₙ 2 * x ^ₙ 2 * z ^ₙ 2
-        - # 2 * a ^ₙ 3 * x ^ₙ 3 * y
-        + a ^ₙ 3 * y ^ₙ 3 * z
-        + # 3 * a ^ₙ 2 * b * x ^ₙ 4
-        + # 2 * a ^ₙ 2 * b * x * y ^ₙ 2 * z
-        + # 3 * a ^ₙ 2 * c * x ^ₙ 2 * y * z
-        + # 3 * a ^ₙ 2 * d * x ^ₙ 3 * z
-        - a ^ₙ 2 * d * y ^ₙ 2 * z ^ₙ 2
-        - # 12 * a * b ^ₙ 2 * x ^ₙ 2 * y * z
-        - # 6 * a * b * c * x ^ₙ 3 * z
-        + # 4 * a * b * c * y ^ₙ 2 * z ^ₙ 2
-        - # 8 * a * b * d * x * y * z ^ₙ 2
-        + # 6 * a * c ^ₙ 2 * x * y * z ^ₙ 2
-        - a * d ^ₙ 2 * y * z ^ₙ 3
-        + # 8 * b ^ₙ 3 * x ^ₙ 3 * z
-        - # 8 * b ^ₙ 2 * c * x * y * z ^ₙ 2
-        + # 12 * b ^ₙ 2 * d * x ^ₙ 2 * z ^ₙ 2
-        - # 9 * b * c ^ₙ 2 * x ^ₙ 2 * z ^ₙ 2
-        - # 4 * b * c * d * y * z ^ₙ 3
-        + # 6 * b * d ^ₙ 2 * x * z ^ₙ 3
-        + c ^ₙ 3 * y * z ^ₙ 3
-        - # 3 * c ^ₙ 2 * d * x * z ^ₙ 3
-        + d ^ₙ 3 * z ^ₙ 4
-        + a ^ₙ 4 * x * y ^ₙ 2 * z
-        - # 3 * a ^ₙ 3 * b * x ^ₙ 2 * y * z
-        + a ^ₙ 3 * c * y ^ₙ 2 * z ^ₙ 2
-        - # 2 * a ^ₙ 3 * d * x * y * z ^ₙ 2
-        + # 2 * a ^ₙ 2 * b ^ₙ 2 * x ^ₙ 3 * z
-        - # 2 * a ^ₙ 2 * b * c * x * y * z ^ₙ 2
-        + # 3 * a ^ₙ 2 * b * d * x ^ₙ 2 * z ^ₙ 2
-        - # 2 * a ^ₙ 2 * c * d * y * z ^ₙ 3
-        + a ^ₙ 2 * d ^ₙ 2 * x * z ^ₙ 3
-        + a * b * c ^ₙ 2 * y * z ^ₙ 3
-        + # 2 * a * b * c * d * x * z ^ₙ 3
-        + a * c * d ^ₙ 2 * z ^ₙ 4
-        - # 2 * b ^ₙ 2 * c ^ₙ 2 * x * z ^ₙ 3
-        - b * c ^ₙ 2 * d * z ^ₙ 4
-
-    pub neg_dbl_y-eq' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} {P : Fin 3 → R}
-        (hP : Equation W' P)
-        → neg_dbl_y W' P * P (#' 2) ^ₙ 2
-          ≡ - ⟦ MvPolynomial.eval P ⟧ (polynomial_x W')
-              * (⟦ MvPolynomial.eval P ⟧ (polynomial_x W') ^ₙ 2
-                  - W'.a₁
-                    * ⟦ MvPolynomial.eval P ⟧ (polynomial_x W')
-                    * P (#' 2)
-                    * (P (#' 1) - neg_y W' P)
-                  - W'.a₂ * P (#' 2) ^ₙ 2 * (P (#' 1) - neg_y W' P) ^ₙ 2
-                  - # 2 * P (#' 0) * P (#' 2) * (P (#' 1) - neg_y W' P) ^ₙ 2
-                  - P (#' 0) * P (#' 2) * (P (#' 1) - neg_y W' P) ^ₙ 2)
-            + P (#' 1) * P (#' 2) ^ₙ 2 * (P (#' 1) - neg_y W' P) ^ₙ 3
-    unfolding neg_dbl_y neg_y
-    neg_dbl_y-eq' {W'} {P} hP = simp (eval-polynomial_x P) (
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq ((Equation.iff P).0 hP) (
-            - (
-              # 9
-              * (P (#' 1) ^ₙ 2 * P (#' 2)
-                  + # 2 * W'.a₁ * P (#' 0) * P (#' 1) * P (#' 2)
-                  - # 3 * P (#' 0) ^ₙ 3
-                  - # 3 * W'.a₂ * P (#' 0) ^ₙ 2 * P (#' 2)))))
-          (by_ring (reify terms) tt))
-
-    pub neg_dbl_y-eq {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P : Fin 3 → F}
-        (hP : Equation W P) (hPz : P (#' 2) ≢ 𝟘)
-        → neg_dbl_y W P
-          ≡ (- ⟦ MvPolynomial.eval P ⟧ (polynomial_x W)
-                * (⟦ MvPolynomial.eval P ⟧ (polynomial_x W) ^ₙ 2
-                    - W.a₁
-                      * ⟦ MvPolynomial.eval P ⟧ (polynomial_x W)
-                      * P (#' 2)
-                      * (P (#' 1) - neg_y W P)
-                    - W.a₂ * P (#' 2) ^ₙ 2 * (P (#' 1) - neg_y W P) ^ₙ 2
-                    - # 2 * P (#' 0) * P (#' 2) * (P (#' 1) - neg_y W P) ^ₙ 2
-                    - P (#' 0) * P (#' 2) * (P (#' 1) - neg_y W P) ^ₙ 2)
-              + P (#' 1) * P (#' 2) ^ₙ 2 * (P (#' 1) - neg_y W P) ^ₙ 3)
-            / P (#' 2) ^ₙ 2
-    neg_dbl_y-eq hP hPz = rw (← neg_dbl_y-eq' hP, mul-div_cancel_right₀ _ (pow-ne-zero 2 hPz))
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub neg_dbl_y-smul : {W' : Projective R} (P : Fin 3 → R) (u : R)
-          → neg_dbl_y W' (u • P) ≡ u ^ₙ 4 * neg_dbl_y W' P
-      unfolding neg_dbl_y
-      neg_dbl_y-smul P u =
-          rw ((smul-fin3_ext P u).0, (smul-fin3_ext P u).1.0, (smul-fin3_ext P u).1.1)
-            (by_ring (reify terms) tt)
-
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P : Fin 3 → R} where
-        pub neg_dbl_y_of_Z-eq-zero :
-            (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘) → neg_dbl_y W' P ≡ - P (#' 1) ^ₙ 4
-        unfolding neg_dbl_y
-        neg_dbl_y_of_Z-eq-zero hP hPz =
-            rw (hPz, X-eq-zero_of_Z-eq-zero hP hPz) (by_ring (reify terms) tt)
-
-        pub neg_dbl_y_of_Y-eq' :
-            {Q : Fin 3 → R} (hP : Equation W' P) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-            (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W' Q * P (#' 2))
-            → neg_dbl_y W' P * P (#' 2) ^ₙ 2 ≡ - ⟦ MvPolynomial.eval P ⟧ (polynomial_x W') ^ₙ 3
-        neg_dbl_y_of_Y-eq' hP hQz hx hy hy' =
-            rw (neg_dbl_y-eq' hP, ← Y-eq-neg_y_of_Y-eq hQz hx hy hy') (by_ring (reify terms) tt)
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      mod _ {W : Projective F} {P : Fin 3 → F} where
-        pub neg_dbl_y_of_Y-eq :
-            {Q : Fin 3 → F} (hP : Equation W P) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
+      mod _ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) where
+        pub add_of_Y-eq :
+            (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
             (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
             (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
             (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2))
-            → neg_dbl_y W P ≡ - dbl_u W P
-        unfolding dbl_u
-        neg_dbl_y_of_Y-eq hP hPz hQz hx hy hy' =
-            sym (mul-div_cancel_right₀ _ (pow-ne-zero 2 hPz))
-            ∙ ap (λ t. t / P (#' 2) ^ₙ 2) (neg_dbl_y_of_Y-eq' hP hQz hx hy hy')
-            ∙ neg-div _ _
+            → add W P Q ≡ dbl_u W P • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+        add_of_Y-eq hPz hQz hx hy hy' =
+            rw (add_of_equiv (equiv_of_X-eq_of_Y-eq hPz hQz hx hy))
+              (dbl_xyz_of_Y-eq hP hPz hQz hx hy hy')
 
-        to_affine-neg_add_y_of_eq : (hPz : P (#' 2) ≢ 𝟘) {n d : F} (hd : d ≢ 𝟘)
-            → Affine.neg_add_y
-                (to_affine W)
-                (P (#' 0) / P (#' 2))
-                (P (#' 0) / P (#' 2))
-                (P (#' 1) / P (#' 2))
-                (- n / P (#' 2) / d)
-              ≡ (- n
-                    * (n ^ₙ 2
-                        - W.a₁ * n * P (#' 2) * d
-                        - W.a₂ * P (#' 2) ^ₙ 2 * d ^ₙ 2
-                        - # 2 * P (#' 0) * P (#' 2) * d ^ₙ 2
-                        - P (#' 0) * P (#' 2) * d ^ₙ 2)
-                  + P (#' 1) * P (#' 2) ^ₙ 2 * d ^ₙ 3)
-                / P (#' 2) ^ₙ 2
-                / (P (#' 2) * d ^ₙ 3)
-        unfolding Affine.neg_add_y
-        to_affine-neg_add_y_of_eq hPz {n} {d} hd =
-            k (P (#' 0)) (P (#' 1)) (P (#' 2))
-              (Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (P (#' 0) / P (#' 2))
-                (- n / P (#' 2) / d))
-              _ hPz (to_affine-add_x_of_eq {P = P} hPz hd)
+        pub add_of_Y-ne :
+            (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
+            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
+            (hy : P (#' 1) * Q (#' 2) ≢ Q (#' 1) * P (#' 2))
+            → add W P Q ≡ add_u P Q • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+        add_of_Y-ne hQ hPz hQz hx hy =
+            rw (add_of_not-equiv (not-equiv_of_Y-ne hy)) (add_xyz_of_X-eq hP hQ hPz hQz hx)
+
+      mod _ ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
+          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) where
+        pub add_of_Y-ne' :
+            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
+            (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
+            → add W P Q
+              ≡ dbl_z W P
+                • !⟨ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
+                    Affine.slope
+                      (to_affine W)
+                      (P (#' 0) / P (#' 2))
+                      (Q (#' 0) / Q (#' 2))
+                      (P (#' 1) / P (#' 2))
+                      (Q (#' 1) / Q (#' 2))) ， Affine.add_y
+                        (to_affine W)
+                        (P (#' 0) / P (#' 2))
+                        (Q (#' 0) / Q (#' 2))
+                        (P (#' 1) / P (#' 2))
+                        (Affine.slope
+                          (to_affine W)
+                          (P (#' 0) / P (#' 2))
+                          (Q (#' 0) / Q (#' 2))
+                          (P (#' 1) / P (#' 2))
+                          (Q (#' 1) / Q (#' 2))) ， 𝟙 ⟩
+        add_of_Y-ne' hx hy =
+            rw (add_of_equiv (equiv_of_X-eq_of_Y-eq hPz hQz hx (Y-eq_of_Y-ne' hP hQ hPz hQz hx hy)))
+              (dbl_xyz_of_Z-ne-zero hP hQ hPz hQz hx hy)
+
+        pub add_of_X-ne : (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
+            → add W P Q
+              ≡ add_z W P Q
+                • !⟨ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
+                    Affine.slope
+                      (to_affine W)
+                      (P (#' 0) / P (#' 2))
+                      (Q (#' 0) / Q (#' 2))
+                      (P (#' 1) / P (#' 2))
+                      (Q (#' 1) / Q (#' 2))) ， Affine.add_y
+                        (to_affine W)
+                        (P (#' 0) / P (#' 2))
+                        (Q (#' 0) / Q (#' 2))
+                        (P (#' 1) / P (#' 2))
+                        (Affine.slope
+                          (to_affine W)
+                          (P (#' 0) / P (#' 2))
+                          (Q (#' 0) / Q (#' 2))
+                          (P (#' 1) / P (#' 2))
+                          (Q (#' 1) / Q (#' 2))) ， 𝟙 ⟩
+        add_of_X-ne hx =
+            rw (add_of_not-equiv (not-equiv_of_X-ne hx)) (add_xyz_of_Z-ne-zero hP hQ hPz hQz hx)
+
+    pub mod Nonsingular where
+      mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+        pub add_of_Z-ne-zero :
+            ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F}
+            (hP : Projective-Nonsingular W P) (hQ : Projective-Nonsingular W Q) (hPz : P (#' 2) ≢ 𝟘)
+            (hQz : Q (#' 2) ≢ 𝟘)
+            (hxy : ¬ (
+              P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2)
+              × P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2)))
+            → Projective-Nonsingular W
+                !⟨ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
+                  Affine.slope
+                    (to_affine W)
+                    (P (#' 0) / P (#' 2))
+                    (Q (#' 0) / Q (#' 2))
+                    (P (#' 1) / P (#' 2))
+                    (Q (#' 1) / Q (#' 2))) ， Affine.add_y
+                      (to_affine W)
+                      (P (#' 0) / P (#' 2))
+                      (Q (#' 0) / Q (#' 2))
+                      (P (#' 1) / P (#' 2))
+                      (Affine.slope
+                        (to_affine W)
+                        (P (#' 0) / P (#' 2))
+                        (Q (#' 0) / Q (#' 2))
+                        (P (#' 1) / P (#' 2))
+                        (Q (#' 1) / Q (#' 2))) ， 𝟙 ⟩
+        add_of_Z-ne-zero {P} {Q} hP hQ hPz hQz hxy = (some _ _).1 (
+            Affine.Nonsingular.add ((of_Z-ne-zero hPz).0 hP) ((of_Z-ne-zero hQz).0 hQ) λ (a, b).
+              hxy ((X-eq_iff {P = P} {Q = Q} hPz hQz).1 a, (Y-eq_iff' {P = P} hPz hQz).1 b))
+
+        pub add :
+            {W : Projective F} {P Q : Fin 3 → F} (hP : Projective-Nonsingular W P)
+            (hQ : Projective-Nonsingular W Q)
+            → Projective-Nonsingular W (WeierstrassCurve.Projective.add W P Q)
+        add {W} {P} {Q} hP hQ =
+            let e = (Projective-Nonsingular-unfold hP).0 in
+            let f = (Projective-Nonsingular-unfold hQ).0 in
+            let o = zero {W' = W} in
+            by_em (P (#' 2) ≡ 𝟘)
+              (λ a.
+                by_em (Q (#' 2) ≡ 𝟘)
+                  (λ b.
+                    rw (add_of_Z-eq-zero hP hQ a b)
+                      (s (IsUnit.pow 4 (IsUnit-Y_of_Z-eq-zero hP a)) o))
+                  λ b.
+                    rw (add_of_Z-eq-zero_left e a b) (
+                      s (IsUnit.mul (IsUnit.pow 2 (IsUnit-Y_of_Z-eq-zero hP a)) (Ne.is_unit b)) hQ))
+              λ a.
+                by_em (Q (#' 2) ≡ 𝟘)
+                  (λ b. rw (add_of_Z-eq-zero_right f a b) (
+                    s
+                      (IsUnit.neg
+                        (IsUnit.mul (IsUnit.pow 2 (IsUnit-Y_of_Z-eq-zero hQ b)) (Ne.is_unit a)))
+                      hP))
+                  λ b.
+                    let instance d = classical_eq {α = F} in
+                    let n = add_of_Z-ne-zero hP hQ a b in
+                    by_em (P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
+                      (λ x.
+                        by_em (P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2))
+                          (λ y.
+                            by_em (P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
+                              (λ c.
+                                rw (add_of_Y-eq e a b x c y)
+                                  (s (IsUnit-dbl_u_of_Y-eq hP a b x c y) o))
+                              λ c. rw (add_of_Y-ne e f a b x c) (s (IsUnit-add_u_of_Y-ne a b c) o))
+                          λ y.
+                            rw (add_of_Y-ne' e f a b x y)
+                              (s (IsUnit-dbl_z_of_Y-ne' e f a b x y) (n λ p. y p.1)))
+                      λ x.
+                        rw (add_of_X-ne e f a b x) (s (IsUnit-add_z_of_X-ne e f x) (n λ p. x p.0))
           where
-            k : (X Y Z A T : F)
-                → Z ≢ 𝟘
-                → A ≡ T * d / Z / (Z * d ^ₙ 3)
-                → (- n / Z / d) * (A - X / Z) + Y / Z
-                  ≡ (- n * (T - X * Z * d ^ₙ 2) + Y * Z ^ₙ 2 * d ^ₙ 3) / Z ^ₙ 2 / (Z * d ^ₙ 3)
-            k X Y Z A T hZ hA =
-                let hz = simp (div-eq-mul-inv {G = F}) at (div_self hZ) in
-                let he = simp (div-eq-mul-inv {G = F}) at (div_self hd) in
-                rw hA (
-                  simp (div-eq-mul-inv {G = F}, mul-inv {α = F}, ← inv-pow {α = F})
-                    (ring_using
-                      (in_ring F
-                        ⨾ (LinearCombination.mul-const-eq hz (
-                            - (n * X * (Z ⁻¹) ^ₙ 2 * d ⁻¹ * (d * d ⁻¹) ^ₙ 2)
-                            - Y * Z ⁻¹ * (Z * Z ⁻¹ + 𝟙) * (d * d ⁻¹) ^ₙ 3))
-                        ⨾ (LinearCombination.mul-const-eq he (
-                            - (n * T * (Z ⁻¹) ^ₙ 3 * (d ⁻¹) ^ₙ 3)
-                            - n * X * (Z ⁻¹) ^ₙ 2 * d ⁻¹ * (d * d ⁻¹ + 𝟙)
-                            - Y * Z ⁻¹ * ((d * d ⁻¹) ^ₙ 2 + d * d ⁻¹ + 𝟙))))
-                      (reify terms) found tt))
-
-      pub neg_dbl_y_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
-          → neg_dbl_y W P / dbl_z W P
-            ≡ Affine.neg_add_y
-                (to_affine W)
-                (P (#' 0) / P (#' 2))
-                (Q (#' 0) / Q (#' 2))
-                (P (#' 1) / P (#' 2))
-                (Affine.slope
-                  (to_affine W)
-                  (P (#' 0) / P (#' 2))
-                  (Q (#' 0) / Q (#' 2))
-                  (P (#' 1) / P (#' 2))
-                  (Q (#' 1) / Q (#' 2)))
-      unfolding dbl_z
-      neg_dbl_y_of_Z-ne-zero {P} {Q} hP hQ hPz hQz hx hy = simp (neg_dbl_y-eq hP hPz,
-          to_affine-slope_of_eq {P = P} hPz hQz hx hy, ← (X-eq_iff {P = P} {Q = Q} hPz hQz).0 hx,
-          to_affine-neg_add_y_of_eq {P = P} hPz
-            (sub-ne-zero.1 (Y-ne-neg_y_of_Y-ne' hP hQ hPz hQz hx hy)))
-
-    -- The `Y`-coordinate of a representative of `ℕ# 2 • P` for a projective point representative
-    -- `P` on a Weierstrass curve.
-    unfoldable pub dbl_y {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → R
-    dbl_y W' P = neg_y W' !⟨ dbl_x W' P ， neg_dbl_y W' P ， dbl_z W' P ⟩
+            s : {u : F} {R : Fin 3 → F}
+                → IsUnit u
+                → Projective-Nonsingular W R
+                → Projective-Nonsingular W (u • R)
+            s h = (smul _ h).1
 
     mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub dbl_y-smul :
-          {W' : Projective R} (P : Fin 3 → R) (u : R) → dbl_y W' (u • P) ≡ u ^ₙ 4 * dbl_y W' P
-      unfolding dbl_y
-      dbl_y-smul P u =
-          rw (dbl_x-smul, neg_dbl_y-smul, dbl_z-smul, neg_y-eq, neg_y-eq) (by_ring (reify terms) tt)
+      -- The addition of two projective point classes on a Weierstrass curve `W`.
+      unfoldable pub add_map : (W' : Projective R) (P Q : PointClass R) → PointClass R
+      add_map W' P Q =
+          Quotient.map₂ ⦃sc = MulAction.orbit_rel (R ˣ) (Fin 3 → R)⦄ (add W')
+            (λ _ _ hP _ _. add-equiv hP) P Q
 
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P : Fin 3 → R} where
-        pub dbl_y_of_Z-eq-zero :
-            (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘) → dbl_y W' P ≡ P (#' 1) ^ₙ 4
-        unfolding dbl_y
-        dbl_y_of_Z-eq-zero hP hPz =
-            rw (neg_y-eq, neg_dbl_y_of_Z-eq-zero hP hPz, dbl_x_of_Z-eq-zero hP hPz,
-                dbl_z_of_Z-eq-zero hPz)
-              (by_ring (reify terms) tt)
+      pub add_map-eq : {W' : Projective R} (P Q : Fin 3 → R)
+          → add_map W'
+              (Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) P)
+              (Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) Q)
+            ≡ Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) (add W' P Q)
+      unfolding Quotient.map₂ Quotient.mk add_map
+      add_map-eq P Q = refl
 
-        pub dbl_y_of_Y-eq' :
-            {Q : Fin 3 → R} (hP : Equation W' P) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+      mod _ {W : Projective F} where
+        pub add_map_of_Z-eq-zero_left :
+            {P : Fin 3 → F} {Q : PointClass F} (hP : Projective-Nonsingular W P)
+            (hQ : Projective-NonsingularLift W Q) (hPz : P (#' 2) ≡ 𝟘)
+            → add_map W (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P) Q ≡ Q
+        unfolding Quotient.mk NonsingularLiftᵖ
+        add_map_of_Z-eq-zero_left {P} {Q} hP hQ hPz = out_eq ⦃c = PointClass.coded⦄ (
+            (Quotient.induction_on {s = MulAction.orbit_rel (F ˣ) (Fin 3 → F)}
+              {motive = λ Q. El (
+                NonsingularLiftᵖ W Q
+                →ᵖ (add_map W (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P) Q ≡ᵖ Q))}
+              Q
+              λ Q. in_all λ hQ.
+                let hQ' : Projective-Nonsingular W Q = hQ in
+                by_em (Q (#' 2) ≡ 𝟘)
+                  (λ hQz. in_eq (
+                    rw (add_map-eq, add_of_Z-eq-zero hP hQ' hPz hQz,
+                        smul-eq _ (IsUnit.pow 4 (IsUnit-Y_of_Z-eq-zero hP hPz)))
+                      (Quotient.sound (Setoid.symm (equiv-zero_of_Z-eq-zero hQ' hQz)))))
+                  λ hQz. in_eq (
+                    rw (add_map-eq,
+                      add_of_Z-eq-zero_left (Projective-Nonsingular-unfold hP).0 hPz hQz,
+                      smul-eq _ (
+                        IsUnit.mul (IsUnit.pow 2 (IsUnit-Y_of_Z-eq-zero hP hPz))
+                          (Ne.is_unit hQz)))))
+            ⬝ hQ)
+
+        pub add_map_of_Z-eq-zero_right :
+            {P : PointClass F} {Q : Fin 3 → F} (hP : Projective-NonsingularLift W P)
+            (hQ : Projective-Nonsingular W Q) (hQz : Q (#' 2) ≡ 𝟘)
+            → add_map W P (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) Q) ≡ P
+        unfolding Quotient.mk NonsingularLiftᵖ
+        add_map_of_Z-eq-zero_right {P} {Q} hP hQ hQz = out_eq ⦃c = PointClass.coded⦄ (
+            (Quotient.induction_on {s = MulAction.orbit_rel (F ˣ) (Fin 3 → F)}
+              {motive = λ P. El (
+                NonsingularLiftᵖ W P
+                →ᵖ (add_map W P (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) Q) ≡ᵖ P))}
+              P
+              λ P. in_all λ hP.
+                let hP' : Projective-Nonsingular W P = hP in
+                by_em (P (#' 2) ≡ 𝟘)
+                  (λ hPz. in_eq (
+                    rw (add_map-eq, add_of_Z-eq-zero hP' hQ hPz hQz,
+                        smul-eq _ (IsUnit.pow 4 (IsUnit-Y_of_Z-eq-zero hP' hPz)))
+                      (Quotient.sound (Setoid.symm (equiv-zero_of_Z-eq-zero hP' hPz)))))
+                  λ hPz. in_eq (
+                    rw (add_map-eq,
+                      add_of_Z-eq-zero_right (Projective-Nonsingular-unfold hQ).0 hPz hQz,
+                      smul-eq _ (
+                        IsUnit.neg (
+                          IsUnit.mul (IsUnit.pow 2 (IsUnit-Y_of_Z-eq-zero hQ hQz))
+                            (Ne.is_unit hPz))))))
+            ⬝ hP)
+
+        pub add_map_of_Y-eq :
+            {P Q : Fin 3 → F} (hP : Projective-Nonsingular W P) (hQ : Equation W Q)
+            (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
             (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-            (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W' Q * P (#' 2))
-            → dbl_y W' P * P (#' 2) ^ₙ 2 ≡ ⟦ MvPolynomial.eval P ⟧ (polynomial_x W') ^ₙ 3
-        unfolding dbl_y
-        dbl_y_of_Y-eq' {Q} hP hPz hQz hx hy hy' =
-            rw (neg_y-eq, dbl_x_of_Y-eq {Q = Q}, dbl_z_of_Y-eq {Q = Q})
-              (ring_using (in_ring R ⨾ (sym (neg_dbl_y_of_Y-eq' hP hQz hx hy hy'))) (reify terms)
-                found tt)
+            (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2))
+            → add_map W
+                (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P)
+                (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) Q)
+              ≡ Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+        add_map_of_Y-eq {P} {Q} hP hQ hPz hQz hx hy' =
+            by_em (P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
+              (λ hy. rw (add_map-eq P Q,
+                add_of_Y-eq (Projective-Nonsingular-unfold hP).0 hPz hQz hx hy hy',
+                smul-eq _ (IsUnit-dbl_u_of_Y-eq hP hPz hQz hx hy hy')))
+              λ hy. rw (add_map-eq P Q,
+                add_of_Y-ne (Projective-Nonsingular-unfold hP).0 hQ hPz hQz hx hy,
+                smul-eq _ (IsUnit-add_u_of_Y-ne hPz hQz hy))
 
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub dbl_y_of_Y-eq :
-          {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) (hPz : P (#' 2) ≢ 𝟘)
-          (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-          (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2))
-          → dbl_y W P ≡ dbl_u W P
-      unfolding dbl_u
-      dbl_y_of_Y-eq hP hPz hQz hx hy hy' =
-          rw (← dbl_y_of_Y-eq' hP hPz hQz hx hy hy', mul-div_cancel_right₀ _ (pow-ne-zero 2 hPz))
-
-      pub dbl_y_of_Z-ne-zero :
+      pub add_map_of_Z-ne-zero :
           ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
           (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
-          → dbl_y W P / dbl_z W P
-            ≡ Affine.add_y
-                (to_affine W)
-                (P (#' 0) / P (#' 2))
-                (Q (#' 0) / Q (#' 2))
-                (P (#' 1) / P (#' 2))
-                (Affine.slope
-                  (to_affine W)
-                  (P (#' 0) / P (#' 2))
-                  (Q (#' 0) / Q (#' 2))
-                  (P (#' 1) / P (#' 2))
-                  (Q (#' 1) / Q (#' 2)))
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_y Affine.add_y
-      dbl_y_of_Z-ne-zero {W} hP hQ hPz hQz hx hy =
-          neg_y_of_Z-ne-zero (dbl_z-ne-zero_of_Y-ne' hP hQ hPz hQz hx hy)
-          ∙ ap₂ (Affine.neg_y (to_affine W)) (dbl_x_of_Z-ne-zero hP hQ hPz hQz hx hy)
-              (neg_dbl_y_of_Z-ne-zero hP hQ hPz hQz hx hy)
-
-    -- The coordinates of a representative of `ℕ# 2 • P` for a projective point representative `P`
-    -- on a Weierstrass curve.
-    unfoldable pub dbl_xyz {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P : Fin 3 → R) → Fin 3 → R
-    dbl_xyz W' P a = !⟨ dbl_x W' P ， dbl_y W' P ， dbl_z W' P ⟩ a
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W' : Projective R} (P : Fin 3 → R) where
-        pub dbl_xyz-X : dbl_xyz W' P (#' 0) ≡ dbl_x W' P
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz
-        dbl_xyz-X = refl
-
-        pub dbl_xyz-Y : dbl_xyz W' P (#' 1) ≡ dbl_y W' P
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz
-        dbl_xyz-Y = refl
-
-        pub dbl_xyz-Z : dbl_xyz W' P (#' 2) ≡ dbl_z W' P
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz
-        dbl_xyz-Z = refl
-
-        pub dbl_xyz-smul : (u : R) → dbl_xyz W' (u • P) ≡ u ^ₙ 4 • dbl_xyz W' P
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz
-        dbl_xyz-smul u = rw (dbl_x-smul, dbl_y-smul, dbl_z-smul, smul-fin3)
-
-      pub dbl_xyz_of_Z-eq-zero :
-          ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P : Fin 3 → R} (hP : Equation W' P)
-          (hPz : P (#' 2) ≡ 𝟘)
-          → dbl_xyz W' P ≡ P (#' 1) ^ₙ 4 • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
-      dbl_xyz_of_Z-eq-zero hP hPz =
-          unfold Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz in
-          rw (dbl_x_of_Z-eq-zero hP hPz, dbl_y_of_Z-eq-zero hP hPz, dbl_z_of_Z-eq-zero hPz,
-              smul-fin3)
-            (simp (mul-zero {M₀ = R}, mul-one {M = R}) refl)
-
-    -- ## Addition formulae in projective coordinates
-
-    -- The unit associated to a representative of `P + Q` for two projective point representatives
-    -- `P` and `Q` on a Weierstrass curve `W` that are not `2`-torsion.
-    --
-    -- More specifically, the unit `u` such that
-    -- `WeierstrassCurve.Projective.add W P Q ≡ u • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩` where
-    -- `P (#' 0) / P (#' 2) ≡ Q (#' 0) / Q (#' 2)` but `P ≢ WeierstrassCurve.Projective.neg W P`.
-    unfoldable pub add_u {ℓ} : {F : Type ℓ} ⦃fF : Field F⦄ (P Q : Fin 3 → F) → F
-    add_u P Q = - (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 3 / (P (#' 2) * Q (#' 2))
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub dbl_xyz_of_Y-eq :
-          {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) (hPz : P (#' 2) ≢ 𝟘)
-          (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≡ Q (#' 1) * P (#' 2))
-          (hy' : P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2))
-          → dbl_xyz W P ≡ dbl_u W P • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz
-      dbl_xyz_of_Y-eq {W} {P} hP hPz hQz hx hy hy' =
-          let h : dbl_xyz W P ≡ dbl_x W P ::ᵥ dbl_y W P ::ᵥ dbl_z W P ::ᵥ []ᵥ = refl in
-          rw (h, dbl_x_of_Y-eq hP hPz hQz hx hy hy', dbl_y_of_Y-eq hP hPz hQz hx hy hy',
-              dbl_z_of_Y-eq hQz hx hy hy', smul-fin3 (𝟘 ::ᵥ 𝟙 ::ᵥ 𝟘 ::ᵥ []ᵥ) (dbl_u W P))
-            (sym (
-              ap₂ (λ (a b : F). a ::ᵥ b ::ᵥ a ::ᵥ []ᵥ) (mul-zero (dbl_u W P))
-                (mul-one (dbl_u W P))))
-
-      pub dbl_xyz_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          (hy : P (#' 1) * Q (#' 2) ≢ neg_y W Q * P (#' 2))
-          → dbl_xyz W P
-            ≡ dbl_z W P
-              • !⟨ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
+          (hxy : ¬ (
+            P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2) × P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2)))
+          → add_map W
+              (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P)
+              (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) Q)
+            ≡ Quotient.mk
+                (MulAction.orbit_rel (F ˣ) (Fin 3 → F))
+                !⟨ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
                   Affine.slope
                     (to_affine W)
                     (P (#' 0) / P (#' 2))
@@ -993,794 +714,598 @@ pub mod WeierstrassCurve where
                         (Q (#' 0) / Q (#' 2))
                         (P (#' 1) / P (#' 2))
                         (Q (#' 1) / Q (#' 2))) ， 𝟙 ⟩
-      dbl_xyz_of_Z-ne-zero hP hQ hPz hQz hx hy =
-          unfold Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_xyz in
-          rw (smul-fin3, ← dbl_x_of_Z-ne-zero hP hQ hPz hQz hx hy,
-            IsUnit.mul-div_cancel (IsUnit-dbl_z_of_Y-ne' hP hQ hPz hQz hx hy),
-            ← dbl_y_of_Z-ne-zero {F = F} hP hQ hPz hQz hx hy,
-            IsUnit.mul-div_cancel {α = F} (IsUnit-dbl_z_of_Y-ne' hP hQ hPz hQz hx hy),
-            mul-one {M = F})
+      add_map_of_Z-ne-zero {P} {Q} hP hQ hPz hQz hxy =
+          by_em (P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
+            (λ hx. rw (add_map-eq P Q, add_of_Y-ne' hP hQ hPz hQz hx λ hy. hxy (hx, hy),
+              smul-eq _ (IsUnit-dbl_z_of_Y-ne' hP hQ hPz hQz hx λ hy. hxy (hx, hy))))
+            λ hx. rw (add_map-eq P Q, add_of_X-ne hP hQ hPz hQz hx,
+              smul-eq _ (IsUnit-add_z_of_X-ne hP hQ hx))
 
-      pub add_u-smul :
-          (P Q : Fin 3 → F) (u v : F) → add_u (u • P) (v • Q) ≡ (u * v) ^ₙ 2 * add_u P Q
-      unfolding add_u
-      add_u-smul P Q u v =
-          simp ((smul-fin3_ext P u).0, (smul-fin3_ext P u).1.0, (smul-fin3_ext P u).1.1,
-              (smul-fin3_ext Q v).0, (smul-fin3_ext Q v).1.0, (smul-fin3_ext Q v).1.1)
-            (by_em (u ≡ 𝟘) (λ hu. rw hu (by_field' (reify terms) tt))
-              λ hu.
-                by_em (v ≡ 𝟘) (λ hv. rw hv (by_field' (reify terms) tt))
-                  λ hv.
-                    let ha : u * v ≢ 𝟘 = mul-ne-zero hu hv in
-                    rw (← mul-div_assoc {G = F}, ← mul-div-mul_left _ (P (#' 2) * Q (#' 2)) ha)
-                      (by_field' (reify terms) tt))
+    pub mod NonsingularLift where
+      pub add_map {ℓ} :
+          {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P Q : PointClass F}
+          (hP : Projective-NonsingularLift W P) (hQ : Projective-NonsingularLift W Q)
+          → Projective-NonsingularLift W (WeierstrassCurve.Projective.add_map W P Q)
+      unfolding Quotient.map₂ WeierstrassCurve.Projective.add_map NonsingularLiftᵖ
+      add_map {W} {P} {Q} hP hQ =
+          let N = NonsingularLiftᵖ W in
+          let A = WeierstrassCurve.Projective.add_map W in
+          Quot.ind {β = λ P. N P →ᵖ N (A P Q)}
+            (λ a. in_all λ hP.
+              Quot.ind {β = λ Q. N Q →ᵖ N (A (Quot.mk Setoid.rᵖ a) Q)}
+                (λ _. in_all (Nonsingular.add hP)) Q
+              ⬝ hQ)
+            P
+          ⬝ hP
 
-      pub add_u_of_Z-eq-zero_left : {P Q : Fin 3 → F} (hPz : P (#' 2) ≡ 𝟘) → add_u P Q ≡ 𝟘
-      unfolding add_u
-      add_u_of_Z-eq-zero_left hPz = rw (hPz, zero-mul {M₀ = F}, div-zero {G₀ = F})
+    -- ## Nonsingular projective points
 
-      pub add_u_of_Z-eq-zero_right : {P Q : Fin 3 → F} (hQz : Q (#' 2) ≡ 𝟘) → add_u P Q ≡ 𝟘
-      unfolding add_u
-      add_u_of_Z-eq-zero_right {P} hQz = rw (hQz, mul-zero (P (#' 2)), div-zero {G₀ = F})
+    -- A nonsingular projective point on a Weierstrass curve `W`.
+    pub record Point {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W' : Projective R)
+        : Type ℓ where
+      -- The projective point class underlying a nonsingular projective point on `W`.
+      pub point : PointClass R
+      -- The nonsingular condition underlying a nonsingular projective point on `W`.
+      pub nonsingular' : Projective-NonsingularLift W' point
 
-      mod _ {P Q : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hy : P (#' 1) * Q (#' 2) ≢ Q (#' 1) * P (#' 2)) where
-        pub add_u-ne-zero_of_Y-ne : add_u P Q ≢ 𝟘
-        unfolding add_u
-        add_u-ne-zero_of_Y-ne =
-            div-ne-zero (neg-ne-zero.1 (pow-ne-zero 3 (sub-ne-zero.1 hy))) (mul-ne-zero hPz hQz)
+    pub mod Point where
+      mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} where
+        instance pub coded : Coded (Point W')
+        coded = hlevel (codes, Fin.coded, Units.coded, Quotient.coded)
 
-        pub IsUnit-add_u_of_Y-ne : IsUnit (add_u P Q)
-        IsUnit-add_u_of_Y-ne = Ne.is_unit add_u-ne-zero_of_Y-ne
+        abbrev pub mk :
+            {point : PointClass R} (nonsingular : Projective-NonsingularLift W' point) → Point W'
+        mk {point} nonsingular = record { point = point; nonsingular' = nonsingular }
 
-    -- The `Z`-coordinate of a representative of `P + Q` for two distinct projective point
-    -- representatives `P` and `Q` on a Weierstrass curve.
-    --
-    -- If the representatives of `P` and `Q` are equal, then this returns the value `0`.
-    unfoldable pub add_z {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P Q : Fin 3 → R) → R
-    add_z W' P Q =
-        -# 3 * P (#' 0) ^ₙ 2 * Q (#' 0) * Q (#' 2)
-        + # 3 * P (#' 0) * Q (#' 0) ^ₙ 2 * P (#' 2)
-        + P (#' 1) ^ₙ 2 * Q (#' 2) ^ₙ 2
-        - Q (#' 1) ^ₙ 2 * P (#' 2) ^ₙ 2
-        + W'.a₁ * P (#' 0) * P (#' 1) * Q (#' 2) ^ₙ 2
-        - W'.a₁ * Q (#' 0) * Q (#' 1) * P (#' 2) ^ₙ 2
-        - W'.a₂ * P (#' 0) ^ₙ 2 * Q (#' 2) ^ₙ 2
-        + W'.a₂ * Q (#' 0) ^ₙ 2 * P (#' 2) ^ₙ 2
-        + W'.a₃ * P (#' 1) * P (#' 2) * Q (#' 2) ^ₙ 2
-        - W'.a₃ * Q (#' 1) * P (#' 2) ^ₙ 2 * Q (#' 2)
-        - W'.a₄ * P (#' 0) * P (#' 2) * Q (#' 2) ^ₙ 2
-        + W'.a₄ * Q (#' 0) * P (#' 2) ^ₙ 2 * Q (#' 2)
+        pub ext : {x y : Point W'} (point : x.point ≡ y.point) → x ≡ y
+        ext {x} point i = record {
+          point = point i;
+          nonsingular' = rw (back point i) x.nonsingular';
+        }
 
-    pub add_z-eq' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} {P Q : Fin 3 → R}
-        (hP : Equation W' P) (hQ : Equation W' Q)
-        → add_z W' P Q * (P (#' 2) * Q (#' 2)) ≡ (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 3
-    unfolding add_z
-    add_z-eq' {R} {P} {Q} hP hQ =
-        ring_using
-          (in_ring R
-            ⨾ (ap₂ (λ a b. Q (#' 2) ^ₙ 3 * a - P (#' 2) ^ₙ 3 * b) ((Equation.iff P).0 hP)
-                ((Equation.iff Q).0 hQ)))
-          (reify terms) found tt
+        pub ext_iff : {x y : Point W'} → x ≡ y ↔ x.point ≡ y.point
+        ext_iff = (ap λ s. s.point, ext)
 
-    pub add_z-eq {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P Q : Fin 3 → F}
-        (hP : Equation W P) (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-        → add_z W P Q ≡ (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 3 / (P (#' 2) * Q (#' 2))
-    add_z-eq hP hQ hPz hQz = rw (← add_z-eq' hP hQ, mul-div_cancel_right₀ _ (mul-ne-zero hPz hQz))
+        pub mk-point : {P : PointClass R} (h : Projective-NonsingularLift W' P) → (mk h).point ≡ P
+        mk-point h = refl
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W' : Projective R} (P : Fin 3 → R) where
-        pub add_z-smul :
-            (Q : Fin 3 → R) (u v : R) → add_z W' (u • P) (v • Q) ≡ (u * v) ^ₙ 2 * add_z W' P Q
-        unfolding add_z
-        add_z-smul Q u v =
-            simp ((smul-fin3_ext P u).0, (smul-fin3_ext P u).1.0, (smul-fin3_ext P u).1.1,
-                (smul-fin3_ext Q v).0, (smul-fin3_ext Q v).1.0, (smul-fin3_ext Q v).1.1)
-              (by_ring (reify terms) tt)
+      pub nonsingular {ℓ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} (s : Point W')
+          → Projective-NonsingularLift W' s.point
+      nonsingular s = s.nonsingular'
 
-        pub add_z_self : add_z W' P P ≡ 𝟘
-        unfolding add_z
-        add_z_self = by_ring (reify terms) tt
+      mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ntR : Nontrivial R⦄
+          {W' : Projective R} where
+        instance abbrev pub has_zero : Zero (Point W')
+        has_zero = record {
+          zero = record {
+            point = Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩;
+            nonsingular' = NonsingularLift.zero;
+          };
+        }
 
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} where
-        pub add_z_of_Z-eq-zero_left : (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘)
-            → add_z W' P Q ≡ P (#' 1) ^ₙ 2 * Q (#' 2) * Q (#' 2)
-        unfolding add_z
-        add_z_of_Z-eq-zero_left hP hPz =
-            simp (hPz, X-eq-zero_of_Z-eq-zero hP hPz) (by_ring (reify terms) tt)
+        pub zero_def : 𝟘 {α = Point W'} ≡ record {
+          point = Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩;
+          nonsingular' = NonsingularLift.zero;
+        }
+        zero_def = refl
 
-        pub add_z_of_Z-eq-zero_right : (hQ : Equation W' Q) (hQz : Q (#' 2) ≡ 𝟘)
-            → add_z W' P Q ≡ - (Q (#' 1) ^ₙ 2 * P (#' 2)) * P (#' 2)
-        unfolding add_z
-        add_z_of_Z-eq-zero_right hQ hQz =
-            simp (hQz, X-eq-zero_of_Z-eq-zero hQ hQz) (by_ring (reify terms) tt)
+        pub zero-point :
+            (𝟘 {α = Point W'}).point
+            ≡ Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
+        zero-point = refl
 
-        pub add_z_of_X-eq :
-            (hP : Equation W' P) (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            → add_z W' P Q ≡ 𝟘
-        add_z_of_X-eq hP hQ hPz hQz hx =
-            eq-zero_of_ne-zero_of_mul_right_eq-zero (mul-ne-zero hPz hQz)
-              (rw (add_z-eq' hP hQ, hx, sub_self _, zero-pow three-ne-zero))
+        pub mk-ne-zero :
+            {X Y : R}
+            (h : Projective-NonsingularLift W'
+              (Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) !⟨ X ， Y ， 𝟙 ⟩))
+            → mk h ≢ 𝟘
+        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+        mk-ne-zero {X} {Y} h x =
+            not-equiv_of_Z-eq-zero_right {P = !⟨ X ， Y ， 𝟙 ⟩} {Q = !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩}
+              (one-ne-zero ⦃h = NeZero.one⦄) refl (dec (Quotient.eq.0 (ext_iff.0 x)))
 
-        pub add_z-ne-zero_of_X-ne :
-            (hP : Equation W' P) (hQ : Equation W' Q)
-            (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-            → add_z W' P Q ≢ 𝟘
-        add_z-ne-zero_of_X-ne hP hQ hx =
-            left_ne-zero_of_mul (rw (← add_z-eq' hP hQ) at (pow-ne-zero 3 (sub-ne-zero.1 hx)))
+        -- The natural map from a nonsingular point on a Weierstrass curve in affine coordinates to
+        -- its corresponding nonsingular projective point.
+        unfoldable pub from_affine :
+            Affine.Point (WeierstrassCurve.Projective.to_affine W') → Point W'
+        from_affine a = elim a [
+          | Affine.Point.zero ↦ 𝟘
+          | Affine.Point.some x y h ↦ record {
+            point = Quotient.mk (MulAction.orbit_rel (R ˣ) (Fin 3 → R)) !⟨ x ， y ， 𝟙 ⟩;
+            nonsingular' = ↔_mpr (NonsingularLift.some _ _) h;
+          }
+        ]
 
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub IsUnit-add_z_of_X-ne :
-          {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) (hQ : Equation W Q)
-          (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-          → IsUnit (add_z W P Q)
-      IsUnit-add_z_of_X-ne hP hQ hx = Ne.is_unit (add_z-ne-zero_of_X-ne hP hQ hx)
+        pub from_affine-zero : from_affine 𝟘 ≡ 𝟘
+        unfolding from_affine
+        from_affine-zero = refl
 
-      to_affine-slope_of_ne :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘)
-          (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-          → Affine.slope
-              (to_affine W)
-              (P (#' 0) / P (#' 2))
-              (Q (#' 0) / Q (#' 2))
-              (P (#' 1) / P (#' 2))
-              (Q (#' 1) / Q (#' 2))
-            ≡ (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-              / (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-      to_affine-slope_of_ne {P} {Q} hPz hQz hx =
-          rw (Affine.slope_of_X-ne λ e. hx ((X-eq_iff {P = P} {Q = Q} hPz hQz).1 e),
-              div-sub-div _ _ hPz hQz, div-sub-div _ _ hPz hQz,
-              div-div-div_cancel_right₀ (mul-ne-zero hPz hQz))
-            (ap₂ ◌/◌ (by_ring (reify terms) tt) (by_ring (reify terms) tt))
+        pub from_affine-some :
+            {X Y : R} (h : Affine-Nonsingular (WeierstrassCurve.Projective.to_affine W') X Y)
+            → from_affine (Affine.Point.some X Y h) ≡ Point.mk ((NonsingularLift.some X Y).1 h)
+        unfolding from_affine
+        from_affine-some h = refl
 
-    -- The `X`-coordinate of a representative of `P + Q` for two distinct projective point
-    -- representatives `P` and `Q` on a Weierstrass curve.
-    --
-    -- If the representatives of `P` and `Q` are equal, then this returns the value `0`.
-    unfoldable pub add_x {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P Q : Fin 3 → R) → R
-    add_x W' P Q =
-        - P (#' 0) * Q (#' 1) ^ₙ 2 * P (#' 2)
-        + Q (#' 0) * P (#' 1) ^ₙ 2 * Q (#' 2)
-        - # 2 * P (#' 0) * P (#' 1) * Q (#' 1) * Q (#' 2)
-        + # 2 * Q (#' 0) * P (#' 1) * Q (#' 1) * P (#' 2)
-        - W'.a₁ * P (#' 0) ^ₙ 2 * Q (#' 1) * Q (#' 2)
-        + W'.a₁ * Q (#' 0) ^ₙ 2 * P (#' 1) * P (#' 2)
-        + W'.a₂ * P (#' 0) ^ₙ 2 * Q (#' 0) * Q (#' 2)
-        - W'.a₂ * P (#' 0) * Q (#' 0) ^ₙ 2 * P (#' 2)
-        - W'.a₃ * P (#' 0) * P (#' 1) * Q (#' 2) ^ₙ 2
-        + W'.a₃ * Q (#' 0) * Q (#' 1) * P (#' 2) ^ₙ 2
-        - # 2 * W'.a₃ * P (#' 0) * Q (#' 1) * P (#' 2) * Q (#' 2)
-        + # 2 * W'.a₃ * Q (#' 0) * P (#' 1) * P (#' 2) * Q (#' 2)
-        + W'.a₄ * P (#' 0) ^ₙ 2 * Q (#' 2) ^ₙ 2
-        - W'.a₄ * Q (#' 0) ^ₙ 2 * P (#' 2) ^ₙ 2
-        + # 3 * W'.a₆ * P (#' 0) * P (#' 2) * Q (#' 2) ^ₙ 2
-        - # 3 * W'.a₆ * Q (#' 0) * P (#' 2) ^ₙ 2 * Q (#' 2)
+        pub from_affine-some-ne-zero :
+            {X Y : R} (h : Affine-Nonsingular (WeierstrassCurve.Projective.to_affine W') X Y)
+            → from_affine (Affine.Point.some X Y h) ≢ 𝟘
+        unfolding from_affine
+        from_affine-some-ne-zero h = mk-ne-zero ((NonsingularLift.some _ _).1 h)
 
-    pub add_x-eq' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} {P Q : Fin 3 → R}
-        (hP : Equation W' P) (hQ : Equation W' Q)
-        → add_x W' P Q * (P (#' 2) * Q (#' 2)) ^ₙ 2
-          ≡ ((P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 2 * P (#' 2) * Q (#' 2)
-              + W'.a₁
-                * (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-                * P (#' 2)
-                * Q (#' 2)
-                * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-              - W'.a₂ * P (#' 2) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-              - P (#' 0) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-              - Q (#' 0) * P (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2)
-            * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-    unfolding add_x
-    add_x-eq' {P} {Q} hP hQ =
-        LinearCombination.eq_of_eq
-          (LinearCombination.add-eq-eq
-            (LinearCombination.mul-const-eq ((Equation.iff P).0 hP)
-              (# 2 * Q (#' 0) * P (#' 2) * Q (#' 2) ^ₙ 3 - P (#' 0) * Q (#' 2) ^ₙ 4))
-            (LinearCombination.mul-const-eq ((Equation.iff Q).0 hQ)
-              (Q (#' 0) * P (#' 2) ^ₙ 4 - # 2 * P (#' 0) * P (#' 2) ^ₙ 3 * Q (#' 2))))
-          (LinearCombination.eq_rearrange (by_ring (reify terms) tt))
+      mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+        mod _ {W : Projective F} where
+          -- The negation of a nonsingular projective point on a Weierstrass curve `W`.
+          --
+          -- Given a nonsingular projective point `P` on `W`, use `- P` instead of `neg P`.
+          unfoldable pub neg : (P : Point W) → Point W
+          neg P = record {
+            point = neg_map W P.point;
+            nonsingular' = NonsingularLift.neg_map P.nonsingular';
+          }
 
-    pub add_x-eq {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P Q : Fin 3 → F}
-        (hP : Equation W P) (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-        → add_x W P Q
-          ≡ ((P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 2 * P (#' 2) * Q (#' 2)
-              + W.a₁
-                * (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-                * P (#' 2)
-                * Q (#' 2)
-                * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-              - W.a₂ * P (#' 2) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-              - P (#' 0) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-              - Q (#' 0) * P (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2)
-            * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-            / (P (#' 2) * Q (#' 2)) ^ₙ 2
-    add_x-eq hP hQ hPz hQz =
-        rw (← add_x-eq' hP hQ, mul-div_cancel_right₀ _ (pow-ne-zero 2 (mul-ne-zero hPz hQz)))
+          instance abbrev pub has_neg : Neg (Point W)
+          has_neg = record { neg = neg }
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W' : Projective R} (P : Fin 3 → R) where
-        pub add_x-smul :
-            (Q : Fin 3 → R) (u v : R) → add_x W' (u • P) (v • Q) ≡ (u * v) ^ₙ 2 * add_x W' P Q
-        unfolding add_x
-        add_x-smul Q u v =
-            let a = smul-fin3_ext P u in
-            let b = smul-fin3_ext Q v in
-            simp (a.0, a.1.0, a.1.1, b.0, b.1.0, b.1.1) (by_ring (reify terms) tt)
+          pub neg_def : (P : Point W) → - P ≡ neg P
+          neg_def P = refl
 
-        pub add_x_self : add_x W' P P ≡ 𝟘
-        unfolding add_x
-        add_x_self = by_ring (reify terms) tt
+          pub neg-point : (P : Point W) → (- P).point ≡ neg_map W P.point
+          unfolding neg
+          neg-point P = refl
 
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} where
-        pub add_x_of_Z-eq-zero_left : (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘)
-            → add_x W' P Q ≡ P (#' 1) ^ₙ 2 * Q (#' 2) * Q (#' 0)
-        unfolding add_x
-        add_x_of_Z-eq-zero_left hP hPz =
-            rw (hPz, X-eq-zero_of_Z-eq-zero hP hPz) (by_ring (reify terms) tt)
+          -- The addition of two nonsingular projective points on a Weierstrass curve `W`.
+          --
+          -- Given two nonsingular projective points `P` and `Q` on `W`, use `P + Q` instead of
+          -- `add P Q`.
+          unfoldable pub add : (P Q : Point W) → Point W
+          add P Q = record {
+            point = add_map W P.point Q.point;
+            nonsingular' = NonsingularLift.add_map P.nonsingular' Q.nonsingular';
+          }
 
-        pub add_x_of_Z-eq-zero_right : (hQ : Equation W' Q) (hQz : Q (#' 2) ≡ 𝟘)
-            → add_x W' P Q ≡ - (Q (#' 1) ^ₙ 2 * P (#' 2)) * P (#' 0)
-        unfolding add_x
-        add_x_of_Z-eq-zero_right hQ hQz =
-            rw (hQz, X-eq-zero_of_Z-eq-zero hQ hQz) (by_ring (reify terms) tt)
+          instance abbrev pub has_add : Add (Point W)
+          has_add = record { add = add }
 
-        pub add_x_of_X-eq :
-            (hP : Equation W' P) (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            → add_x W' P Q ≡ 𝟘
-        add_x_of_X-eq hP hQ hPz hQz hx =
-            eq-zero_of_ne-zero_of_mul_right_eq-zero (pow-ne-zero 2 (mul-ne-zero hPz hQz))
-              (rw (add_x-eq' hP hQ, hx) (by_ring (reify terms) tt))
+          pub add_def : (P Q : Point W) → P + Q ≡ add P Q
+          add_def P Q = refl
 
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      to_affine-add_x_of_ne :
-          {W : Projective F} {P Q : Fin 3 → F} (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) {n d : F}
-          (hd : d ≢ 𝟘)
-          → Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (n / d)
-            ≡ (n ^ₙ 2 * P (#' 2) * Q (#' 2)
-                + W.a₁ * n * P (#' 2) * Q (#' 2) * d
-                - W.a₂ * P (#' 2) * Q (#' 2) * d ^ₙ 2
-                - P (#' 0) * Q (#' 2) * d ^ₙ 2
-                - Q (#' 0) * P (#' 2) * d ^ₙ 2)
-              * d
-              / (P (#' 2) * Q (#' 2)) ^ₙ 2
-              / (d ^ₙ 3 / (P (#' 2) * Q (#' 2)))
-      unfolding Affine.add_x
-      to_affine-add_x_of_ne hPz hQz hd =
-          field_simp (in_field' F ⨾ hQz ⨾ hPz ⨾ hd) (reify terms) found tt
+          pub add-point : (P Q : Point W) → (P + Q).point ≡ add_map W P.point Q.point
+          unfolding add
+          add-point P Q = refl
 
-      pub add_x_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-          → add_x W P Q / add_z W P Q
-            ≡ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
-                Affine.slope
-                  (to_affine W)
+        mod _ (W : Projective F) (P : Fin 3 → F) where
+          -- ## Equivalence between projective and affine coordinates
+
+          pub to_affine-affine-Nonsingular : (hP : Projective-Nonsingular W P × P (#' 2) ≢ 𝟘)
+              → Affine-Nonsingular
+                  (WeierstrassCurve.Projective.to_affine W)
                   (P (#' 0) / P (#' 2))
-                  (Q (#' 0) / Q (#' 2))
                   (P (#' 1) / P (#' 2))
-                  (Q (#' 1) / Q (#' 2)))
-      add_x_of_Z-ne-zero {P} {Q} hP hQ hPz hQz hx =
-          simp (add_x-eq hP hQ hPz hQz, add_z-eq hP hQ hPz hQz,
-              to_affine-slope_of_ne {P = P} {Q = Q} hPz hQz hx,
-              to_affine-add_x_of_ne {P = P} {Q = Q} hPz hQz (sub-ne-zero.1 hx))
-            refl
+          to_affine-affine-Nonsingular hP = (Nonsingular.of_Z-ne-zero hP.1).0 hP.0
 
-    -- The `Y`-coordinate of a representative of `- (P + Q)` for two distinct projective point
-    -- representatives `P` and `Q` on a Weierstrass curve.
-    --
-    -- If the representatives of `P` and `Q` are equal, then this returns the value `0`.
-    unfoldable pub neg_add_y {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P Q : Fin 3 → R) → R
-    neg_add_y W' P Q =
-        (let two_a_xx = # 2 * W'.a₂ * P (#' 0) * Q (#' 0) in
-          -# 3 * P (#' 0) ^ₙ 2 * Q (#' 0) * Q (#' 1)
-          + # 3 * P (#' 0) * Q (#' 0) ^ₙ 2 * P (#' 1)
-          - P (#' 1) ^ₙ 2 * Q (#' 1) * Q (#' 2)
-          + P (#' 1) * Q (#' 1) ^ₙ 2 * P (#' 2)
-          + W'.a₁ * P (#' 0) * Q (#' 1) ^ₙ 2 * P (#' 2)
-          - W'.a₁ * Q (#' 0) * P (#' 1) ^ₙ 2 * Q (#' 2)
-          - W'.a₂ * P (#' 0) ^ₙ 2 * Q (#' 1) * Q (#' 2)
-          + W'.a₂ * Q (#' 0) ^ₙ 2 * P (#' 1) * P (#' 2)
-          + two_a_xx * P (#' 1) * Q (#' 2)
-          - two_a_xx * Q (#' 1) * P (#' 2))
-        - W'.a₃ * P (#' 1) ^ₙ 2 * Q (#' 2) ^ₙ 2
-        + W'.a₃ * Q (#' 1) ^ₙ 2 * P (#' 2) ^ₙ 2
-        + W'.a₄ * P (#' 0) * P (#' 1) * Q (#' 2) ^ₙ 2
-        - # 2 * W'.a₄ * P (#' 0) * Q (#' 1) * P (#' 2) * Q (#' 2)
-        + # 2 * W'.a₄ * Q (#' 0) * P (#' 1) * P (#' 2) * Q (#' 2)
-        - W'.a₄ * Q (#' 0) * Q (#' 1) * P (#' 2) ^ₙ 2
-        + # 3 * W'.a₆ * P (#' 1) * P (#' 2) * Q (#' 2) ^ₙ 2
-        - # 3 * W'.a₆ * Q (#' 1) * P (#' 2) ^ₙ 2 * Q (#' 2)
+          -- The natural map from a nonsingular projective point representative on a Weierstrass
+          -- curve to its corresponding nonsingular point in affine coordinates.
+          unfoldable pub to_affine : Affine.Point (WeierstrassCurve.Projective.to_affine W)
+          to_affine =
+              dite (Nonsingularᵖ W P ∧ᵖ P (#' 2) ≢ᵖ 𝟘)
+                ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = Not.decidable ⦃dp = classical⦄⦄⦄
+                (λ hP.
+                  Affine.Point.some (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2))
+                    (to_affine-affine-Nonsingular (dec hP)))
+                λ _. 𝟘
 
-    pub neg_add_y-eq' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W' : Projective R} {P Q : Fin 3 → R}
-        (hP : Equation W' P) (hQ : Equation W' Q)
-        → neg_add_y W' P Q * (P (#' 2) * Q (#' 2)) ^ₙ 2
-          ≡ (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-              * ((P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 2 * P (#' 2) * Q (#' 2)
-                  + W'.a₁
-                    * (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-                    * P (#' 2)
-                    * Q (#' 2)
-                    * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-                  - W'.a₂ * P (#' 2) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-                  - P (#' 0) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-                  - Q (#' 0) * P (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-                  - P (#' 0) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2)
-            + P (#' 1) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 3
-    unfolding neg_add_y
-    neg_add_y-eq' {P} {Q} hP hQ =
-        LinearCombination.eq_of_eq
-          (LinearCombination.add-eq-eq
-            (LinearCombination.mul-const-eq ((Equation.iff P).0 hP)
-              (# 2 * Q (#' 1) * P (#' 2) * Q (#' 2) ^ₙ 3 - P (#' 1) * Q (#' 2) ^ₙ 4))
-            (LinearCombination.mul-const-eq ((Equation.iff Q).0 hQ)
-              (Q (#' 1) * P (#' 2) ^ₙ 4 - # 2 * P (#' 1) * P (#' 2) ^ₙ 3 * Q (#' 2))))
-          (LinearCombination.eq_rearrange (by_ring (reify terms) tt))
+        mod _ {W : Projective F} where
+          pub to_affine_of_singular :
+              {P : Fin 3 → F} (hP : ¬ Projective-Nonsingular W P) → to_affine W P ≡ 𝟘
+          unfolding to_affine
+          to_affine_of_singular {P} hP =
+              dite-eq_right (λ h. hP (h ⬝₀))
+                {t = λ q.
+                  Affine.Point.some (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2))
+                    ((Nonsingular.of_Z-ne-zero (dec (q ⬝₁))).0 (q ⬝₀))}
+                {e = λ _. 𝟘}
 
-    pub neg_add_y-eq {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {W : Projective F} {P Q : Fin 3 → F}
-        (hP : Equation W P) (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-        → neg_add_y W P Q
-          ≡ ((P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-                * ((P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 2 * P (#' 2) * Q (#' 2)
-                    + W.a₁
-                      * (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2))
-                      * P (#' 2)
-                      * Q (#' 2)
-                      * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2))
-                    - W.a₂ * P (#' 2) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-                    - P (#' 0) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-                    - Q (#' 0) * P (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2
-                    - P (#' 0) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 2)
-              + P (#' 1) * Q (#' 2) * (P (#' 0) * Q (#' 2) - Q (#' 0) * P (#' 2)) ^ₙ 3)
-            / (P (#' 2) * Q (#' 2)) ^ₙ 2
-    neg_add_y-eq hP hQ hPz hQz =
-        rw (← neg_add_y-eq' hP hQ, mul-div_cancel_right₀ _ (pow-ne-zero 2 (mul-ne-zero hPz hQz)))
+          pub to_affine_of_Z-eq-zero : {P : Fin 3 → F} (hPz : P (#' 2) ≡ 𝟘) → to_affine W P ≡ 𝟘
+          unfolding to_affine
+          to_affine_of_Z-eq-zero {P} hPz =
+              dite-eq_right (λ h. let n : P (#' 2) ≢ 𝟘 = dec (h ⬝₁) in n hPz)
+                {t = λ q.
+                  Affine.Point.some (P (#' 0) / P (#' 2)) (P (#' 1) / P (#' 2))
+                    ((Nonsingular.of_Z-ne-zero (dec (q ⬝₁))).0 (q ⬝₀))}
+                {e = λ _. 𝟘}
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub neg_add_y-smul : {W' : Projective R} (P Q : Fin 3 → R) (u v : R)
-          → neg_add_y W' (u • P) (v • Q) ≡ (u * v) ^ₙ 2 * neg_add_y W' P Q
-      unfolding neg_add_y
-      neg_add_y-smul P Q u v =
-          simp ((smul-fin3_ext P u).0, (smul-fin3_ext P u).1.0, (smul-fin3_ext P u).1.1,
-              (smul-fin3_ext Q v).0, (smul-fin3_ext Q v).1.0, (smul-fin3_ext Q v).1.1)
-            (by_ring (reify terms) tt)
+          pub to_affine-zero : to_affine W !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩ ≡ 𝟘
+          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+          to_affine-zero = to_affine_of_Z-eq-zero refl
 
-      pub neg_add_y_self : {W' : Projective R} (P : Fin 3 → R) → neg_add_y W' P P ≡ 𝟘
-      unfolding neg_add_y
-      neg_add_y_self P = by_ring (reify terms) tt
+          pub to_affine_of_Z-ne-zero :
+              {P : Fin 3 → F} (hP : Projective-Nonsingular W P) (hPz : P (#' 2) ≢ 𝟘)
+              → to_affine W P
+                ≡ Affine.Point.some
+                    (P (#' 0) / P (#' 2))
+                    (P (#' 1) / P (#' 2))
+                    ((Nonsingular.of_Z-ne-zero hPz).0 hP)
+          unfolding to_affine
+          to_affine_of_Z-ne-zero hP hPz = rw (dite-eq_left (in_and (enc hP) (enc hPz))) refl
 
-      pub neg_add_y_of_Z-eq-zero_left :
-          ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} (hP : Equation W' P)
-          (hPz : P (#' 2) ≡ 𝟘)
-          → neg_add_y W' P Q ≡ P (#' 1) ^ₙ 2 * Q (#' 2) * neg_y W' Q
-      unfolding neg_add_y neg_y
-      neg_add_y_of_Z-eq-zero_left hP hPz =
-          simp (hPz, X-eq-zero_of_Z-eq-zero hP hPz) (by_ring (reify terms) tt)
+          pub to_affine-some : {X Y : F} (h : Projective-Nonsingular W !⟨ X ， Y ， 𝟙 ⟩)
+              → to_affine W !⟨ X ， Y ， 𝟙 ⟩ ≡ Affine.Point.some X Y ((Nonsingular.some X Y).0 h)
+          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+          to_affine-some {X} {Y} h =
+              let instance ifF = NeZero.one {M₀ = F} in
+              let n = (Nonsingular.some _ _).0 h in
+              to_affine_of_Z-ne-zero h one-ne-zero
+              ∙ subst
+                  (λ z.
+                    (h' : Affine-Nonsingular (WeierstrassCurve.Projective.to_affine W) z (Y / 𝟙))
+                    → Affine.Point.some z (Y / 𝟙) h' ≡ Affine.Point.some X Y n)
+                  (sym (div-one X))
+                  (subst
+                    (λ z.
+                      (h' : Affine-Nonsingular (WeierstrassCurve.Projective.to_affine W) X z)
+                      → Affine.Point.some X z h' ≡ Affine.Point.some X Y n)
+                    (sym (div-one Y)) λ _. refl)
+                  _
 
-      pub neg_add_y_of_Z-eq-zero_right :
-          ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} (hQ : Equation W' Q)
-          (hQz : Q (#' 2) ≡ 𝟘)
-          → neg_add_y W' P Q ≡ - (Q (#' 1) ^ₙ 2 * P (#' 2)) * neg_y W' P
-      unfolding neg_add_y neg_y
-      neg_add_y_of_Z-eq-zero_right hQ hQz =
-          simp (hQz, X-eq-zero_of_Z-eq-zero hQ hQz) (by_ring (reify terms) tt)
+          pub to_affine-smul :
+              (P : Fin 3 → F) {u : F} (hu : IsUnit u) → to_affine W (u • P) ≡ to_affine W P
+          to_affine-smul P {u} hu =
+              let n = IsUnit.ne-zero hu in
+              let s = Nonsingular.smul P hu in
+              by_em (Projective-Nonsingular W P)
+                (λ h.
+                  by_em (P (#' 2) ≡ 𝟘)
+                    (λ z.
+                      rw (to_affine_of_Z-eq-zero (mul-eq-zero_of_right u z),
+                        to_affine_of_Z-eq-zero z))
+                    λ z.
+                      let c = mul-ne-zero n z in
+                      let a = mul-div-mul_left (P (#' 0)) (P (#' 2)) n in
+                      let b = mul-div-mul_left (P (#' 1)) (P (#' 2)) n in
+                      rw (to_affine_of_Z-ne-zero (s.1 h) c, to_affine_of_Z-ne-zero h z)
+                        λ i. Affine.Point.some (a i) (b i) (
+                          coe 0 i
+                            (j.
+                              Affine-Nonsingular (WeierstrassCurve.Projective.to_affine W) (a j)
+                                (b j))
+                            ((Nonsingular.of_Z-ne-zero c).0 (s.1 h))))
+                λ h. rw (to_affine_of_singular λ x. h (s.0 x), to_affine_of_singular h)
 
-      pub neg_add_y_of_X-eq' :
-          {W' : Projective R} {P Q : Fin 3 → R} (hP : Equation W' P) (hQ : Equation W' Q)
-          (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          → neg_add_y W' P Q * (P (#' 2) * Q (#' 2)) ^ₙ 2
-            ≡ (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 3 * (P (#' 2) * Q (#' 2))
-      neg_add_y_of_X-eq' hP hQ hx = rw (neg_add_y-eq' hP hQ, hx) (by_ring (reify terms) tt)
+          pub to_affine_of_equiv : {P Q : Fin 3 → F} (h : P ≈ Q) → to_affine W P ≡ to_affine W Q
+          unfolding MulAction.orbit MulAction.orbit_rel Set Set.range ◌∈ᵖ◌
+          to_affine_of_equiv {Q} h =
+              obtain (out_ex h.out) λ u' e. rw (← out_eq e) (to_affine-smul Q (Units.is_unit u'))
 
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      mod _ {W : Projective F} {P Q : Fin 3 → F} where
-        pub neg_add_y_of_X-eq :
-            (hP : Equation W P) (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            → neg_add_y W P Q ≡ - add_u P Q
-        unfolding add_u
-        neg_add_y_of_X-eq hP hQ hPz hQz hx = rw (neg-div {R = F}, neg-neg {G = F},
-            ← mul-div-mul_right _ _ (mul-ne-zero hPz hQz), ← neg_add_y_of_X-eq' {R = F} hP hQ hx,
-            ← sq {M = F}, mul-div_cancel_right₀ _ (pow-ne-zero 2 (mul-ne-zero hPz hQz)))
+          pub to_affine-neg : {P : Fin 3 → F} (hP : Projective-Nonsingular W P)
+              → to_affine W (WeierstrassCurve.Projective.neg W P) ≡ - to_affine W P
+          to_affine-neg {P} hP =
+              by_em (P (#' 2) ≡ 𝟘)
+                (λ hPz. rw (neg_of_Z-eq-zero (Projective-Nonsingular-unfold hP).0 hPz,
+                  to_affine-smul _ (IsUnit.neg (IsUnit-Y_of_Z-eq-zero hP hPz)), to_affine-zero,
+                  to_affine_of_Z-eq-zero hPz, Affine.Point.neg-zero))
+                λ hPz.
+                  rw (neg_of_Z-ne-zero hPz, to_affine-smul _ (Ne.is_unit hPz),
+                      to_affine-some (
+                        (Nonsingular.smul _ (Ne.is_unit hPz)).0
+                          (rw (← neg_of_Z-ne-zero {P = P} hPz) (Nonsingular.neg hP))),
+                      to_affine_of_Z-ne-zero hP hPz,
+                      Affine.Point.neg-some ((Nonsingular.of_Z-ne-zero hPz).0 hP))
+                    refl
 
-        to_affine-neg_add_y_of_ne : (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) {n d : F} (hd : d ≢ 𝟘)
-            → Affine.neg_add_y
-                (to_affine W)
-                (P (#' 0) / P (#' 2))
-                (Q (#' 0) / Q (#' 2))
-                (P (#' 1) / P (#' 2))
-                (n / d)
-              ≡ (n
-                    * (n ^ₙ 2 * P (#' 2) * Q (#' 2)
-                        + W.a₁ * n * P (#' 2) * Q (#' 2) * d
-                        - W.a₂ * P (#' 2) * Q (#' 2) * d ^ₙ 2
-                        - P (#' 0) * Q (#' 2) * d ^ₙ 2
-                        - Q (#' 0) * P (#' 2) * d ^ₙ 2
-                        - P (#' 0) * Q (#' 2) * d ^ₙ 2)
-                  + P (#' 1) * Q (#' 2) * d ^ₙ 3)
-                / (P (#' 2) * Q (#' 2)) ^ₙ 2
-                / (d ^ₙ 3 / (P (#' 2) * Q (#' 2)))
-        unfolding Affine.add_x Affine.neg_add_y
-        to_affine-neg_add_y_of_ne hPz hQz hd =
-            field_simp (in_field' F ⨾ hQz ⨾ hPz ⨾ hd) (reify terms) found tt
-
-      pub neg_add_y_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-          → neg_add_y W P Q / add_z W P Q
-            ≡ Affine.neg_add_y
-                (to_affine W)
-                (P (#' 0) / P (#' 2))
-                (Q (#' 0) / Q (#' 2))
-                (P (#' 1) / P (#' 2))
-                (Affine.slope
-                  (to_affine W)
-                  (P (#' 0) / P (#' 2))
-                  (Q (#' 0) / Q (#' 2))
-                  (P (#' 1) / P (#' 2))
-                  (Q (#' 1) / Q (#' 2)))
-      neg_add_y_of_Z-ne-zero {P} {Q} hP hQ hPz hQz hx =
-          simp (neg_add_y-eq hP hQ hPz hQz, add_z-eq hP hQ hPz hQz,
-              to_affine-slope_of_ne {P = P} {Q = Q} hPz hQz hx,
-              to_affine-neg_add_y_of_ne {P = P} {Q = Q} hPz hQz (sub-ne-zero.1 hx))
-            refl
-
-    -- The `Y`-coordinate of a representative of `P + Q` for two distinct projective point
-    -- representatives `P` and `Q` on a Weierstrass curve.
-    --
-    -- If the representatives of `P` and `Q` are equal, then this returns the value `0`.
-    unfoldable pub add_y {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P Q : Fin 3 → R) → R
-    add_y W' P Q = neg_y W' !⟨ add_x W' P Q ， neg_add_y W' P Q ， add_z W' P Q ⟩
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W' : Projective R} (P : Fin 3 → R) where
-        pub add_y-smul :
-            (Q : Fin 3 → R) (u v : R) → add_y W' (u • P) (v • Q) ≡ (u * v) ^ₙ 2 * add_y W' P Q
-        unfolding add_y
-        add_y-smul Q u v =
-            rw (neg_y-eq, neg_y-eq, neg_add_y-smul, add_x-smul, add_z-smul)
-              (by_ring (reify terms) tt)
-
-        pub add_y_self : add_y W' P P ≡ 𝟘
-        unfolding add_y
-        add_y_self =
-            simp (neg_y-eq, add_x_self, add_z_self {R = R}, neg_add_y_self {R = R},
-                neg-zero {G = R}, mul-zero {M₀ = R}, sub-zero {G = R})
-              refl
-
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} where
-        pub add_y_of_Z-eq-zero_left : (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘)
-            → add_y W' P Q ≡ P (#' 1) ^ₙ 2 * Q (#' 2) * Q (#' 1)
-        unfolding add_y neg_y
-        add_y_of_Z-eq-zero_left hP hPz =
-            rw (neg_y-eq {R = R}, neg_add_y_of_Z-eq-zero_left hP hPz,
-                add_x_of_Z-eq-zero_left hP hPz, add_z_of_Z-eq-zero_left {R = R} hP hPz)
-              (by_ring (reify terms) tt)
-
-        pub add_y_of_Z-eq-zero_right : (hQ : Equation W' Q) (hQz : Q (#' 2) ≡ 𝟘)
-            → add_y W' P Q ≡ - (Q (#' 1) ^ₙ 2 * P (#' 2)) * P (#' 1)
-        unfolding add_y neg_y
-        add_y_of_Z-eq-zero_right hQ hQz =
-            rw (neg_y-eq {R = R}, neg_add_y_of_Z-eq-zero_right hQ hQz,
-                add_x_of_Z-eq-zero_right hQ hQz, add_z_of_Z-eq-zero_right {R = R} hQ hQz)
-              (by_ring (reify terms) tt)
-
-        pub add_y_of_X-eq' :
-            (hP : Equation W' P) (hQ : Equation W' Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-            (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-            → add_y W' P Q * (P (#' 2) * Q (#' 2)) ^ₙ 3
-              ≡ - (P (#' 1) * Q (#' 2) - Q (#' 1) * P (#' 2)) ^ₙ 3 * (P (#' 2) * Q (#' 2)) ^ₙ 2
-        unfolding add_y neg_add_y
-        add_y_of_X-eq' hP hQ hPz hQz hx =
-            LinearCombination.eq_of_eq
-              (LinearCombination.mul-const-eq (neg_add_y_of_X-eq' hP hQ hx)
-                (- (P (#' 2) * Q (#' 2))))
-              (rw (add_y, neg_y-eq, add_x_of_X-eq hP hQ hPz hQz hx, add_z_of_X-eq hP hQ hPz hQz hx)
-                (by_ring (reify terms) tt))
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub add_y_of_X-eq :
-          {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) (hQ : Equation W Q)
-          (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          → add_y W P Q ≡ add_u P Q
-      unfolding add_u
-      add_y_of_X-eq hP hQ hPz hQz hx =
-          rw (← mul-div-mul_right _ _ (pow-ne-zero 2 (mul-ne-zero hPz hQz)),
-            ← add_y_of_X-eq' hP hQ hPz hQz hx, ← pow-succ' {M = F},
-            mul-div_cancel_right₀ _ (pow-ne-zero 3 (mul-ne-zero hPz hQz)))
-
-      pub add_y_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-          → add_y W P Q / add_z W P Q
-            ≡ Affine.add_y
-                (to_affine W)
-                (P (#' 0) / P (#' 2))
-                (Q (#' 0) / Q (#' 2))
-                (P (#' 1) / P (#' 2))
-                (Affine.slope
-                  (to_affine W)
-                  (P (#' 0) / P (#' 2))
-                  (Q (#' 0) / Q (#' 2))
-                  (P (#' 1) / P (#' 2))
-                  (Q (#' 1) / Q (#' 2)))
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_y Affine.add_y
-      add_y_of_Z-ne-zero {W} hP hQ hPz hQz hx =
-          neg_y_of_Z-ne-zero (add_z-ne-zero_of_X-ne hP hQ hx)
-          ∙ ap₂ (Affine.neg_y (to_affine W)) (add_x_of_Z-ne-zero hP hQ hPz hQz hx)
-              (neg_add_y_of_Z-ne-zero hP hQ hPz hQz hx)
-
-    -- The coordinates of a representative of `P + Q` for two distinct projective point
-    -- representatives `P` and `Q` on a Weierstrass curve.
-    --
-    -- If the representatives of `P` and `Q` are equal, then this returns the value
-    -- `!⟨ 𝟘 ， 𝟘 ， 𝟘 ⟩`.
-    unfoldable pub add_xyz {ℓ} :
-        {R : Type ℓ} ⦃rR : CommRing R⦄ (W' : Projective R) (P Q : Fin 3 → R) → Fin 3 → R
-    add_xyz W' P Q a = !⟨ add_x W' P Q ， add_y W' P Q ， add_z W' P Q ⟩ a
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {W' : Projective R} (P : Fin 3 → R) where
-        pub add_xyz-X : (Q : Fin 3 → R) → add_xyz W' P Q (#' 0) ≡ add_x W' P Q
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
-        add_xyz-X Q = refl
-
-        pub add_xyz-Y : (Q : Fin 3 → R) → add_xyz W' P Q (#' 1) ≡ add_y W' P Q
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
-        add_xyz-Y Q = refl
-
-        pub add_xyz-Z : (Q : Fin 3 → R) → add_xyz W' P Q (#' 2) ≡ add_z W' P Q
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
-        add_xyz-Z Q = refl
-
-        pub add_xyz-smul :
-            (Q : Fin 3 → R) (u v : R) → add_xyz W' (u • P) (v • Q) ≡ (u * v) ^ₙ 2 • add_xyz W' P Q
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
-        add_xyz-smul Q u v = rw (add_x-smul, add_y-smul, add_z-smul, smul-fin3)
-
-        pub add_xyz_self : add_xyz W' P P ≡ !⟨ 𝟘 ， 𝟘 ， 𝟘 ⟩
-        unfolding add_xyz
-        add_xyz_self = simp (add_x_self, add_y_self, add_z_self)
-
-      mod _ ⦃nzdR : NoZeroDivisors R⦄ {W' : Projective R} {P Q : Fin 3 → R} where
-        pub add_xyz_of_Z-eq-zero_left : (hP : Equation W' P) (hPz : P (#' 2) ≡ 𝟘)
-            → add_xyz W' P Q ≡ (P (#' 1) ^ₙ 2 * Q (#' 2)) • Q
-        unfolding add_xyz
-        add_xyz_of_Z-eq-zero_left hP hPz = rw smul-fin3 (
-            simp (add_x_of_Z-eq-zero_left hP hPz, add_y_of_Z-eq-zero_left hP hPz,
-              add_z_of_Z-eq-zero_left hP hPz))
-
-        pub add_xyz_of_Z-eq-zero_right : (hQ : Equation W' Q) (hQz : Q (#' 2) ≡ 𝟘)
-            → add_xyz W' P Q ≡ - (Q (#' 1) ^ₙ 2 * P (#' 2)) • P
-        unfolding add_xyz
-        add_xyz_of_Z-eq-zero_right hQ hQz = rw (add_x_of_Z-eq-zero_right hQ hQz,
-            add_y_of_Z-eq-zero_right hQ hQz, add_z_of_Z-eq-zero_right hQ hQz, smul-fin3)
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub add_xyz_of_X-eq :
-          {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P) (hQ : Equation W Q)
-          (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘) (hx : P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2))
-          → add_xyz W P Q ≡ add_u P Q • !⟨ 𝟘 ， 𝟙 ， 𝟘 ⟩
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
-      add_xyz_of_X-eq hP hQ hPz hQz hx = rw (add_x_of_X-eq hP hQ hPz hQz hx,
-          add_y_of_X-eq hP hQ hPz hQz hx, add_z_of_X-eq hP hQ hPz hQz hx, smul-fin3 {R = F},
-          mul-zero {M₀ = F}, mul-one {M = F})
-
-      pub add_xyz_of_Z-ne-zero :
-          ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F} (hP : Equation W P)
-          (hQ : Equation W Q) (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
-          (hx : P (#' 0) * Q (#' 2) ≢ Q (#' 0) * P (#' 2))
-          → add_xyz W P Q
-            ≡ add_z W P Q
-              • !⟨ Affine.add_x (to_affine W) (P (#' 0) / P (#' 2)) (Q (#' 0) / Q (#' 2)) (
-                  Affine.slope
-                    (to_affine W)
+        mod _ ⦃dF : DecidableEq F⦄ {W : Projective F} {P Q : Fin 3 → F}
+            (hP : Projective-Nonsingular W P) (hQ : Projective-Nonsingular W Q) where
+          to_affine-add_of_Z-ne-zero :
+              (hPz : P (#' 2) ≢ 𝟘) (hQz : Q (#' 2) ≢ 𝟘)
+              (hxy : ¬ (
+                P (#' 0) * Q (#' 2) ≡ Q (#' 0) * P (#' 2)
+                × P (#' 1) * Q (#' 2) ≡ neg_y W Q * P (#' 2)))
+              → to_affine W
+                  !⟨ Affine.add_x
+                    (WeierstrassCurve.Projective.to_affine W)
                     (P (#' 0) / P (#' 2))
                     (Q (#' 0) / Q (#' 2))
-                    (P (#' 1) / P (#' 2))
-                    (Q (#' 1) / Q (#' 2))) ， Affine.add_y
-                      (to_affine W)
+                    (Affine.slope
+                      (WeierstrassCurve.Projective.to_affine W)
                       (P (#' 0) / P (#' 2))
                       (Q (#' 0) / Q (#' 2))
                       (P (#' 1) / P (#' 2))
-                      (Affine.slope
-                        (to_affine W)
+                      (Q (#' 1) / Q (#' 2))) ， Affine.add_y
+                        (WeierstrassCurve.Projective.to_affine W)
                         (P (#' 0) / P (#' 2))
                         (Q (#' 0) / Q (#' 2))
                         (P (#' 1) / P (#' 2))
-                        (Q (#' 1) / Q (#' 2))) ， 𝟙 ⟩
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_xyz
-      add_xyz_of_Z-ne-zero hP hQ hPz hQz hx =
-          let hZ = IsUnit-add_z_of_X-ne hP hQ hx in
-          rw (smul-fin3, ← add_x_of_Z-ne-zero hP hQ hPz hQz hx, IsUnit.mul-div_cancel hZ,
-            ← add_y_of_Z-ne-zero {F = F} hP hQ hPz hQz hx, IsUnit.mul-div_cancel {α = F} hZ,
-            mul-one {M = F})
+                        (Affine.slope
+                          (WeierstrassCurve.Projective.to_affine W)
+                          (P (#' 0) / P (#' 2))
+                          (Q (#' 0) / Q (#' 2))
+                          (P (#' 1) / P (#' 2))
+                          (Q (#' 1) / Q (#' 2))) ， 𝟙 ⟩
+                ≡ to_affine W P + to_affine W Q
+          to_affine-add_of_Z-ne-zero hPz hQz hxy =
+              to_affine-some (Nonsingular.add_of_Z-ne-zero hP hQ hPz hQz hxy)
+              ∙ sym (Affine.Point.add-some (
+                  (Iff.not
+                      (Iff.and (X-eq_iff {P = P} {Q = Q} hPz hQz) (Y-eq_iff' {P = P} hPz hQz))).0
+                    hxy))
+              ∙ ap₂ ◌+◌ (sym (to_affine_of_Z-ne-zero hP hPz)) (sym (to_affine_of_Z-ne-zero hQ hQz))
+
+          pub to_affine-add :
+              to_affine W (WeierstrassCurve.Projective.add W P Q) ≡ to_affine W P + to_affine W Q
+          to_affine-add =
+              let a = P (#' 2) in
+              let b = Q (#' 2) in
+              let e = (Projective-Nonsingular-unfold hP).0 in
+              let f = (Projective-Nonsingular-unfold hQ).0 in
+              by_em (a ≡ 𝟘)
+                (λ p.
+                  let y = IsUnit-Y_of_Z-eq-zero hP p in
+                  rw (to_affine_of_Z-eq-zero {P = P} p, zero-add)
+                    (by_em (b ≡ 𝟘)
+                      (λ q.
+                        s (add_of_Z-eq-zero hP hQ p q) (IsUnit.pow 4 y)
+                        ∙ to_affine-zero
+                        ∙ sym (to_affine_of_Z-eq-zero q))
+                      λ q.
+                        s (add_of_Z-eq-zero_left e p q)
+                          (IsUnit.mul (IsUnit.pow 2 y) (Ne.is_unit q))))
+                λ p.
+                  by_em (b ≡ 𝟘)
+                    (λ q.
+                      rw (to_affine_of_Z-eq-zero {P = Q} q, add-zero)
+                        (s (add_of_Z-eq-zero_right f p q) (
+                          IsUnit.neg (
+                            IsUnit.mul (IsUnit.pow 2 (IsUnit-Y_of_Z-eq-zero hQ q))
+                              (Ne.is_unit p)))))
+                    λ q.
+                      let t = to_affine-add_of_Z-ne-zero p q in
+                      by_em (P (#' 0) * b ≡ Q (#' 0) * a)
+                        (λ x.
+                          by_em (P (#' 1) * b ≡ neg_y W Q * a)
+                            (λ n.
+                              let K =
+                                to_affine-zero
+                                ∙ sym (
+                                    ap₂ ◌+◌ (to_affine_of_Z-ne-zero hP p)
+                                      (to_affine_of_Z-ne-zero hQ q)
+                                    ∙ Affine.Point.add_of_Y-eq ((X-eq_iff {P = P} {Q = Q} p q).0 x)
+                                        ((Y-eq_iff' {W = W} {P = P} {Q = Q} p q).0 n)) in
+                              by_em (P (#' 1) * b ≡ Q (#' 1) * a)
+                                (λ y.
+                                  s (add_of_Y-eq e p q x y n) (IsUnit-dbl_u_of_Y-eq hP p q x y n)
+                                  ∙ K)
+                                λ y. s (add_of_Y-ne e f p q x y) (IsUnit-add_u_of_Y-ne p q y) ∙ K)
+                            λ n.
+                              s (add_of_Y-ne' e f p q x n) (IsUnit-dbl_z_of_Y-ne' e f p q x n)
+                              ∙ t λ c. n c.1)
+                        λ x. s (add_of_X-ne e f p q x) (IsUnit-add_z_of_X-ne e f x) ∙ t λ c. x c.0
+            where
+              s : {u : F} {R S : Fin 3 → F} → S ≡ u • R → IsUnit u → to_affine W S ≡ to_affine W R
+              s e h = rw (e, to_affine-smul _ h)
+
+        mod _ {W : Projective F} where
+          -- The natural map from a nonsingular projective point on a Weierstrass curve `W` to its
+          -- corresponding nonsingular point in affine coordinates.
+          unfoldable pub to_affine_lift :
+              (P : Point W) → Affine.Point (WeierstrassCurve.Projective.to_affine W)
+          to_affine_lift P =
+              Quotient.lift (λ x. to_affine W x)
+                (λ x x'. recode (to_affine_of_equiv {W = W} {P = x} {Q = x'})) P.point
+
+          pub to_affine_lift-eq :
+              {P : Fin 3 → F}
+              (hP : Projective-NonsingularLift W
+                (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P))
+              → to_affine_lift (Point.mk hP) ≡ to_affine W P
+          unfolding Quotient.mk to_affine_lift
+          to_affine_lift-eq hP = refl
+
+          pub to_affine_lift_of_Z-eq-zero :
+              {P : Fin 3 → F}
+              (hP : Projective-NonsingularLift W
+                (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P))
+              (hPz : P (#' 2) ≡ 𝟘)
+              → to_affine_lift (mk hP) ≡ 𝟘
+          unfolding Quotient.mk to_affine_lift
+          to_affine_lift_of_Z-eq-zero hP hPz = to_affine_of_Z-eq-zero hPz
+
+          pub to_affine_lift-zero : to_affine_lift 𝟘 ≡ 𝟘
+          unfolding Quotient.mk to_affine_lift
+          to_affine_lift-zero = to_affine-zero
+
+          pub to_affine_lift_of_Z-ne-zero :
+              {P : Fin 3 → F}
+              {hP : Projective-NonsingularLift W
+                (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) P)}
+              (hPz : P (#' 2) ≢ 𝟘)
+              → to_affine_lift (mk hP)
+                ≡ Affine.Point.some
+                    (P (#' 0) / P (#' 2))
+                    (P (#' 1) / P (#' 2))
+                    unfold Quotient.mk NonsingularLiftᵖ in ↔_mp (Nonsingular.of_Z-ne-zero hPz) hP
+          unfolding Quotient.mk to_affine_lift NonsingularLiftᵖ
+          to_affine_lift_of_Z-ne-zero {hP} hPz = to_affine_of_Z-ne-zero hP hPz
+
+          pub to_affine_lift-some :
+              {X Y : F}
+              (h : Projective-NonsingularLift W
+                (Quotient.mk (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) !⟨ X ， Y ， 𝟙 ⟩))
+              → to_affine_lift (mk h)
+                ≡ Affine.Point.some X Y
+                    unfold Quotient.mk NonsingularLiftᵖ in ↔_mp (Nonsingular.some _ _) h
+          unfolding Quotient.mk to_affine_lift NonsingularLiftᵖ
+          to_affine_lift-some h = to_affine-some h
+
+          pub to_affine_lift-neg : (P : Point W) → to_affine_lift (- P) ≡ - to_affine_lift P
+          unfolding Quot.map Quotient.map neg to_affine_lift neg_map NonsingularLiftᵖ
+          to_affine_lift-neg P =
+              let L = to_affine_lift in
+              dec (
+                Quot.ind
+                  {β = λ p. ∀ᵖ λ (h : Projective-NonsingularLift W p).
+                    L (- record { point = p; nonsingular' = h })
+                    ≡ᵖ - L (record { point = p; nonsingular' = h })}
+                  (λ _. in_all λ h. in_eq (to_affine-neg h)) P.point
+                ⬝ P.nonsingular')
+
+        pub to_affine_lift-add : ⦃dF : DecidableEq F⦄ {W : Projective F} (P Q : Point W)
+            → to_affine_lift (P + Q) ≡ to_affine_lift P + to_affine_lift Q
+        unfolding Quotient.map₂ add to_affine_lift add_map NonsingularLiftᵖ
+        to_affine_lift-add {W} P Q =
+            let L = to_affine_lift in
+            let R : (p : PointClass F) → Projective-NonsingularLift W p → Point W =
+              λ p hp. record { point = p; nonsingular' = hp } in
+            dec (
+              Quot.ind {β = λ p. ∀ᵖ λ hP. L (R p hP + Q) ≡ᵖ L (R p hP) + L Q}
+                (λ a. in_all λ hP.
+                  Quot.ind
+                    {β = λ q. ∀ᵖ λ hQ.
+                      L (R (Quot.mk Setoid.rᵖ a) hP + R q hQ)
+                      ≡ᵖ L (R (Quot.mk Setoid.rᵖ a) hP) + L (R q hQ)}
+                    (λ _. in_all λ hQ. in_eq (to_affine-add hP hQ)) Q.point
+                  ⬝ Q.nonsingular')
+                P.point
+              ⬝ P.nonsingular')
+
+        mod _ (W : Projective F) ⦃dF : DecidableEq F⦄ where
+          -- The addition-preserving equivalence between the type of nonsingular projective points
+          -- on a Weierstrass curve `W` and the type of nonsingular points in affine coordinates.
+          unfoldable pub to_affine_add_equiv :
+              Point W ≃+ Affine.Point (WeierstrassCurve.Projective.to_affine W)
+          unfolding Quotient.mk from_affine NonsingularLiftᵖ
+          to_affine_add_equiv = record {
+            to_equiv =
+                Equiv.mk to_affine_lift from_affine
+                  (let instance i = MulAction.orbit_rel (F ˣ) (Fin 3 → F) in
+                    dec (
+                      in_all λ x.
+                        Quotient.induction_on {s = i}
+                          {motive = λ P. El (
+                            ∀ᵖ λ hP.
+                              from_affine (to_affine_lift (record { point = P; nonsingular' = hP }))
+                              ≡ᵖ record { point = P; nonsingular' = hP })}
+                          x.point
+                          (λ P. in_all λ hP.
+                            by_em (P (#' 2) ≡ 𝟘)
+                              (λ hPz. in_eq (ext_iff.1 (
+                                  ap (λ z. (from_affine z).point)
+                                    (to_affine_lift-eq hP ∙ to_affine_of_Z-eq-zero hPz)
+                                  ∙ Quotient.eq.1
+                                      (dec (Setoid.symm (equiv-zero_of_Z-eq-zero hP hPz)).out))))
+                              λ hPz. in_eq (ext_iff.1 (
+                                  ap (λ z. (from_affine z).point)
+                                    (to_affine_lift-eq hP ∙ to_affine_of_Z-ne-zero hP hPz)
+                                  ∙ Quotient.eq.1
+                                      (dec (Setoid.symm (equiv-some_of_Z-ne-zero hPz)).out))))
+                        ⬝ x.nonsingular'))
+                  (in_all λ x. in_eq (elim x as (λ x. to_affine_lift (from_affine x) ≡ x) [
+                    | Affine.Point.zero ↦ rw from_affine-zero to_affine_lift-zero
+                    | Affine.Point.some _ _ h ↦ rw (from_affine-some h) (to_affine_lift-some _)
+                  ]));
+            map_add'' = recode (to_affine_lift-add {W = W});
+          }
+
+          pub to_affine_add_equiv_apply :
+              (P : Point W) → ⟦ to_affine_add_equiv ⟧ P ≡ to_affine_lift P
+          unfolding DFunLike.coe to_affine_add_equiv
+          to_affine_add_equiv_apply P = refl
+
+          pub to_affine_add_equiv_symm_apply :
+              (a : Affine.Point (WeierstrassCurve.Projective.to_affine W))
+              → ⟦ AddEquiv.symm to_affine_add_equiv ⟧ a ≡ from_affine a
+          unfolding AddEquiv.symm DFunLike.coe to_affine_add_equiv
+          to_affine_add_equiv_symm_apply a = refl
+
+        instance abbrev pub add_comm_group : {W : Projective F} → AddCommGroup (Point W)
+        add_comm_group {W} =
+            let instance iF = classical_eq {α = F} in
+            let e = to_affine_add_equiv W in
+            let b = Injective.unfold (AddEquiv.injective e) in
+            let m =
+              Root.map-add {M = Point W}
+                {N = Affine.Point (WeierstrassCurve.Projective.to_affine W)}
+                ⦃ahF = AddEquivClass-to_add_hom_class⦄ e in
+            let a = to_affine_add_equiv_apply W in
+            AddCommGroup.of_defaults
+              (λ x y w.
+                in_eq (b _ _ (rw (m (x + y) w, m x y, m x (y + w), m y w) (add_assoc _ _ _))))
+              (λ x. in_eq (b _ _ (rw (m 𝟘 x, a 𝟘, to_affine_lift-zero) (zero-add _))))
+              (λ x. in_eq (b _ _ (rw (m x 𝟘, a 𝟘, to_affine_lift-zero) (add-zero _))))
+              (λ P. in_eq (
+                b _ _ (
+                  rw (m (- P) P, a (- P), a P, to_affine_lift-neg,
+                    neg-add_cancel {G = Affine.Point (WeierstrassCurve.Projective.to_affine W)} _,
+                    a 𝟘, to_affine_lift-zero))))
+              λ x y. in_eq (b _ _ (rw (m x y, m y x) (add_comm _ _)))
+
+    from Point use
+        coded as Point-coded, has_zero as Point-has_zero, has_neg as Point-has_neg,
+        has_add as Point-has_add, add_comm_group as Point-add_comm_group
 
     -- ## Maps and base changes
 
-    pub map-neg_y {ℓ κ} :
+    pub map-neg {ℓ κ} :
         {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
         {W' : Projective R} (f : R →+* S) (P : Fin 3 → R)
-        → neg_y (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (neg_y W' P)
-    unfolding neg_y WeierstrassCurve.map
-    map-neg_y f P = rw (map-sub f, map-sub f, map-neg f, map-mul f, map-mul f)
+        → neg (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ ∘ neg W' P
+    unfolding neg
+    map-neg f P = simp (map-neg_y, comp-fin3)
 
-    pub map-dbl_u {ℓ κ} :
+    pub map-add {ℓ κ} :
         {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-        {W : Projective F} (f : F →+* K) (P : Fin 3 → F)
-        → dbl_u (map W f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_u W P)
-    unfolding WeierstrassCurve.map
-    map-dbl_u f P =
-        rw (dbl_u-eq, dbl_u-eq)
-          (simp (map-div₀ f, map-of_nat f, map-sub f, map-mul f, map-pow f, map-add f) refl)
-
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ where
-      mod _ {W' : Projective R} (f : R →+* S) (P : Fin 3 → R) where
-        pub map-dbl_z : dbl_z (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_z W' P)
-        unfolding dbl_z neg_y WeierstrassCurve.map
-        map-dbl_z = simp (map-sub f, map-mul f, map-neg f, map-pow f) refl
-
-        pub map-dbl_x : dbl_x (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_x W' P)
-        unfolding dbl_x WeierstrassCurve.map
-        map-dbl_x =
-            simp (map-sub {G = R} {H = S} {F = R →+* S} f, map-mul {M = R} {N = S} {F = R →+* S} f,
-                map-pow {G = R} {H = S} {F = R →+* S} f, map-add {M = R} {N = S} {F = R →+* S} f,
-                map-of_nat {R = R} {S = S} {F = R →+* S} f)
-              refl
-
-        pub map-neg_dbl_y : neg_dbl_y (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (neg_dbl_y W' P)
-        unfolding neg_dbl_y WeierstrassCurve.map
-        map-neg_dbl_y =
-            simp (map-sub {G = R} {H = S} {F = R →+* S} f, map-mul {M = R} {N = S} {F = R →+* S} f,
-                map-neg {G = R} {H = S} {F = R →+* S} f, map-pow {G = R} {H = S} {F = R →+* S} f,
-                map-add {M = R} {N = S} {F = R →+* S} f, map-of_nat {R = R} {S = S} {F = R →+* S} f)
-              refl
-
-      mod _ {W' : Projective R} (f : R →+* S) (P : Fin 3 → R) where
-        pub map-dbl_y : dbl_y (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_y W' P)
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons dbl_y neg_y
-            WeierstrassCurve.map
-        map-dbl_y =
-            simp (map-dbl_z f P, map-dbl_x f P, map-neg_dbl_y f P, map-sub f, map-mul f, map-neg f)
-              refl
-
-        pub map-dbl_xyz : dbl_xyz (map W' f) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ ∘ dbl_xyz W' P
-        unfolding dbl_xyz
-        map-dbl_xyz = simp (map-dbl_x, Up.Formula.WeierstrassCurve.Projective.map-dbl_y, map-dbl_z,
-            ← comp-fin3 ⟦ f ⟧)
-
-    pub map-add_u {ℓ κ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-        (f : F →+* K) (P Q : Fin 3 → F)
-        → add_u (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (add_u P Q)
-    unfolding add_u
-    map-add_u f P Q = simp (map-div₀ f, map-sub f, map-mul f, map-neg f, map-pow f) refl
+        {W : Projective F} (f : F →+* K) {P Q : Fin 3 → F} (hP : Projective-Nonsingular W P)
+        (hQ : Projective-Nonsingular W Q)
+        → add (map W f) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ ∘ add W P Q
+    map-add f {P} {Q} hP hQ =
+        by_em (P ≈ Q)
+          (λ h. rw (add_of_equiv ((comp-equiv-comp f hP hQ).1 h), add_of_equiv h, map-dbl_xyz f P))
+          λ h. rw (add_of_not-equiv λ e. h ((comp-equiv-comp f hP hQ).0 e), add_of_not-equiv h,
+            map-add_xyz f P Q)
 
     mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-      mod _ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ {W' : Projective R} (f : R →+* S)
-          (P Q : Fin 3 → R) where
-        pub map-add_z : add_z (map W' f) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (add_z W' P Q)
-        unfolding add_z WeierstrassCurve.map
-        map-add_z =
-            let s = map-sub {G = R} {H = S} f in
-            let a = map-add {M = R} {N = S} f in
-            rw (a, s, s, a, a, s, s, a, s, a, a)
-              (simp (map-mul f) (simp (map-pow f, map-neg f, map-of_nat f) refl))
-
-        pub map-add_x : add_x (map W' f) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (add_x W' P Q)
-        unfolding add_x WeierstrassCurve.map
-        map-add_x =
-            let s = map-sub {G = R} {H = S} f in
-            let a = map-add {M = R} {N = S} f in
-            rw (s, a, s, a, a, s, a, s, s, a, a, s, a, s, a)
-              (simp (map-mul {M = R} {N = S} f, map-pow {G = R} {H = S} f,
-                  map-neg {G = R} {H = S} f, map-of_nat {R = R} {S = S} f)
-                refl)
-
-        pub map-neg_add_y : neg_add_y (map W' f) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (neg_add_y W' P Q)
-        unfolding neg_add_y WeierstrassCurve.map
-        map-neg_add_y =
-            simp (map-sub {G = R} {H = S} {F = R →+* S} f, map-mul {M = R} {N = S} {F = R →+* S} f,
-                map-neg {G = R} {H = S} {F = R →+* S} f, map-pow {G = R} {H = S} {F = R →+* S} f,
-                map-add {M = R} {N = S} {F = R →+* S} f, map-of_nat {R = R} {S = S} {F = R →+* S} f)
-              refl
-
-      mod _ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ {W' : Projective R} (f : R →+* S)
-          (P Q : Fin 3 → R) where
-        pub map-add_y : add_y (map W' f) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (add_y W' P Q)
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_y neg_y
-            WeierstrassCurve.map
-        map-add_y =
-            simp (map-add_z f P Q, map-add_x f P Q, map-neg_add_y f P Q, map-sub f, map-mul f,
-                map-neg f)
-              refl
-
-        pub map-add_xyz : add_xyz (map W' f) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ ∘ add_xyz W' P Q
-        unfolding add_xyz
-        map-add_xyz = simp (map-add_x, Up.Formula.WeierstrassCurve.Projective.map-add_y, map-add_z,
-            ← comp-fin3 ⟦ f ⟧)
-
-      pub base_change-neg_y {μ ν} :
+      pub base_change-neg {μ ν} :
           {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃rR : CommRing R⦄
           ⦃rS : CommRing S⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algRS : Algebra R S⦄
           ⦃algRA : Algebra R A⦄ ⦃algSA : Algebra S A⦄ ⦃stR : IsScalarTower R S A⦄
           ⦃algRB : Algebra R B⦄ ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄
           {W' : Projective R} (f : A →ₐ⟨ S ⟩ B) (P : Fin 3 → A)
-          → neg_y (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (neg_y (base_change W' A) P)
-      base_change-neg_y f P = rw (← RingHom.coe-coe, ← map-neg_y, map-base_change _)
+          → neg (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ ∘ neg (base_change W' A) P
+      base_change-neg f P = rw (← RingHom.coe-coe, ← map-neg, map-base_change _)
 
-      pub base_change-dbl_u {μ ν} :
+      pub base_change-add {μ ν} :
           {F : Type μ} ⦃cF : Coded F⦄ {K : Type ν} ⦃cK : Coded K⦄ ⦃rR : CommRing R⦄
           ⦃rS : CommRing S⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algRS : Algebra R S⦄
           ⦃algRF : Algebra R F⦄ ⦃algSF : Algebra S F⦄ ⦃stR : IsScalarTower R S F⦄
           ⦃algRK : Algebra R K⦄ ⦃algSK : Algebra S K⦄ ⦃stR' : IsScalarTower R S K⦄
-          {W' : Projective R} (f : F →ₐ⟨ S ⟩ K) (P : Fin 3 → F)
-          → dbl_u (base_change W' K) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_u (base_change W' F) P)
-      base_change-dbl_u f P = rw (← RingHom.coe-coe, ← map-dbl_u, map-base_change _)
+          {W' : Projective R} (f : F →ₐ⟨ S ⟩ K) {P Q : Fin 3 → F}
+          (hP : Projective-Nonsingular (base_change W' F) P)
+          (hQ : Projective-Nonsingular (base_change W' F) Q)
+          → add (base_change W' K) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ ∘ add (base_change W' F) P Q
+      base_change-add {K} f hP hQ = rw (← RingHom.coe-coe,
+          ← map-add {K = K} (RingHomClass.to_ring_hom f) hP hQ, map-base_change _)
 
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {A : Type μ}
-        ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algRS : Algebra R S⦄ ⦃algRA : Algebra R A⦄
-        ⦃algSA : Algebra S A⦄ ⦃stR : IsScalarTower R S A⦄ ⦃algRB : Algebra R B⦄
-        ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄ {W' : Projective R} (f : A →ₐ⟨ S ⟩ B)
-        (P : Fin 3 → A) where
-      pub base_change-dbl_z :
-          dbl_z (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_z (base_change W' A) P)
-      base_change-dbl_z = rw (← RingHom.coe-coe, ← map-dbl_z, map-base_change _)
+  from Projective.Point use
+      coded as Projective-Point-coded, has_zero as Projective-Point-has_zero,
+      has_neg as Projective-Point-has_neg, has_add as Projective-Point-has_add,
+      add_comm_group as Projective-Point-add_comm_group
 
-      pub base_change-dbl_x :
-          dbl_x (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_x (base_change W' A) P)
-      base_change-dbl_x = rw (← RingHom.coe-coe, ← map-dbl_x, map-base_change _)
+  pub mod Affine where
+    pub mod Point where
+      -- An abbreviation for `Projective.Point.from_affine`.
+      abbrev pub to_projective {ℓ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ntR : Nontrivial R⦄ {W : Affine R}
+          (P : Point W)
+          → Projective.Point (WeierstrassCurve.to_projective W)
+      to_projective P = Projective.Point.from_affine P
 
-      pub base_change-neg_dbl_y :
-          neg_dbl_y (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (neg_dbl_y (base_change W' A) P)
-      base_change-neg_dbl_y = rw (← RingHom.coe-coe, ← map-neg_dbl_y, map-base_change _)
-
-      pub base_change-dbl_y :
-          dbl_y (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ (dbl_y (base_change W' A) P)
-      base_change-dbl_y = rw (← RingHom.coe-coe, ← map-dbl_y, map-base_change _)
-
-      pub base_change-dbl_xyz :
-          dbl_xyz (base_change W' B) (⟦ f ⟧ ∘ P) ≡ ⟦ f ⟧ ∘ dbl_xyz (base_change W' A) P
-      base_change-dbl_xyz = rw (← RingHom.coe-coe, ← map-dbl_xyz, map-base_change _)
-
-      pub base_change-add_x : (Q : Fin 3 → A)
-          → add_x (base_change W' B) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (add_x (base_change W' A) P Q)
-      base_change-add_x Q = rw (← RingHom.coe-coe, ← map-add_x, map-base_change _)
-
-      pub base_change-neg_add_y : (Q : Fin 3 → A)
-          → neg_add_y (base_change W' B) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q)
-            ≡ ⟦ f ⟧ (neg_add_y (base_change W' A) P Q)
-      base_change-neg_add_y Q = rw (← RingHom.coe-coe, ← map-neg_add_y, map-base_change _)
-
-      pub base_change-add_y : (Q : Fin 3 → A)
-          → add_y (base_change W' B) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q) ≡ ⟦ f ⟧ (add_y (base_change W' A) P Q)
-      base_change-add_y Q = rw (← RingHom.coe-coe, ← map-add_y, map-base_change _)
-
-      pub base_change-add_xyz : (Q : Fin 3 → A)
-          → add_xyz (base_change W' B) (⟦ f ⟧ ∘ P) (⟦ f ⟧ ∘ Q)
-            ≡ ⟦ f ⟧ ∘ add_xyz (base_change W' A) P Q
-      base_change-add_xyz Q = rw (← RingHom.coe-coe, ← map-add_xyz, map-base_change _)
+pub from WeierstrassCurve.Projective.Point use
+    coded as WeierstrassCurve-Projective-Point-coded,
+    has_zero as WeierstrassCurve-Projective-Point-has_zero,
+    has_neg as WeierstrassCurve-Projective-Point-has_neg,
+    has_add as WeierstrassCurve-Projective-Point-has_add,
+    add_comm_group as WeierstrassCurve-Projective-Point-add_comm_group
 
 -- ── rulesets
-pub ruleset simps = (WeierstrassCurve.Projective.map-add_x,
-    WeierstrassCurve.Projective.map-neg_add_y, WeierstrassCurve.Projective.map-add_z,
-    WeierstrassCurve.Projective.map-add_y, WeierstrassCurve.Projective.map-add_xyz,
-    WeierstrassCurve.Projective.map-dbl_z, WeierstrassCurve.Projective.map-neg_y,
-    WeierstrassCurve.Projective.map-neg_dbl_y, WeierstrassCurve.Projective.map-dbl_x,
-    WeierstrassCurve.Projective.map-dbl_y, WeierstrassCurve.Projective.map-dbl_xyz,
-    WeierstrassCurve.Projective.map-dbl_u, WeierstrassCurve.Projective.map-add_u)
+pub ruleset simps = (WeierstrassCurve.Projective.Point.to_affine_add_equiv_apply,
+    WeierstrassCurve.Projective.Point.to_affine_add_equiv_symm_apply,
+    WeierstrassCurve.Projective.map-add, WeierstrassCurve.Projective.map-neg)

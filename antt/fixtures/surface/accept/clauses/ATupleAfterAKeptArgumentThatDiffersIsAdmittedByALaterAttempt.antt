@@ -1,31 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACallWithAnotherConstructorAtAKeptArgumentIsAdmittedWhileABlankIsOpen.antt, with one more argument, whose type `T2 (suc y) d` computes through the kept one. antt's first attempt ends as `NotStructural` at the
--- kept argument, before it reads the tuple. Were a metavariable to stand for the kept term while `b` is open, the tuple's type would be stuck, and the tuple refused at once, as `ExpectedRecord`, which starts no
--- other attempt.
+-- As ATupleAfterAnUnwrittenKeptProofIsReadWhileOnlyTheExpectedTypeDecidesABlank, in a call with one argument more than the clauses bind (`z`). A cure whose own
+-- walk to the expected type was not run when the call has an argument beyond the clauses' positions lost this one, as did the two forms before it,
+-- which had no such walk.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil  : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
--- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
+data R (n m : ℕ) (e : Id ℕ n m) : Type 0 where
+  rr : ℕ → R n m e
 
-data D : ℕ → Type 0 where
-  dd2 : (k : ℕ) → D k
-  dd3 : (k : ℕ) → D k
+abbrev E2 : (n m : ℕ) → Id ℕ n m → Type 0
+E2 n m refl = ℕ × ℕ
 
-abbrev T2 : (k : ℕ) → D k → Type 0
-T2 k (dd2 _) = ℕ × ℕ
-T2 k (dd3 _) = ℕ × ℕ
-
-abbrev f : (y : ℕ) → (d : D (suc y)) → T2 (suc y) d → ℕ → ℕ
-f y (dd2 _) t zero = y
-f y (dd2 _) t (suc m) = let b : ℕ = _ in let r : ℕ = f (idw b zero) (dd3 (suc (idw b zero))) (zero , zero) m in let e : Id ℕ b zero = refl in r
-f y (dd3 _) t zero = y
-f y (dd3 _) t (suc m) = y
+abbrev g : (n m : ℕ) → {e : Id ℕ n m} → Vec ℕ (suc n) → E2 n m e → ℕ → R n m e
+g n m {e = refl} (cons x nil) q = λ z. rr m
+g n m {e = refl} (cons x (cons {n = b} y ys)) q = λ z. let r : R b b refl = g b _ (cons y ys) (zero, zero) z in rr z

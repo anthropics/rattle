@@ -3,277 +3,427 @@
 -- Authors: Floris van Doorn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about subtraction in unbundled canonically ordered monoids
+-- # Ordered Subtraction
+--
+-- This file proves lemmas relating (truncated) subtraction with an order. We provide a class
+-- `OrderedSub` stating that `a - b ≤ c ↔ a ≤ c + b`.
+--
+-- The subtraction discussed here could both be normal subtraction in an additive group or truncated
+-- subtraction on a canonically ordered monoid (`ℕ`, `Multiset`, `ℝ≥0∞`, ...)
+--
+-- ## Implementation details
+--
+-- `OrderedSub` is a mixin class, so that we can use the results in this file even in cases
+-- where we don't have a `CanonicallyOrderedAdd` instance
+-- (even though that is our main focus). Conversely, this means we can use
+-- `CanonicallyOrderedAdd` without necessarily having to define a subtraction.
+--
+-- The results in this file are ordered by the class assumption needed to prove it.
+-- This means that similar results might not be close to each other. Furthermore, we don't prove
+-- implications if a bi-implication can be proven under the same assumptions.
+--
+-- Lemmas using this class are named using `tsub` instead of `sub` (short for "truncated
+-- subtraction"). This is to avoid naming conflicts with similar lemmas about ordered groups.
+--
+-- We provide a second version of most results that require `AddLeftReflectLe α`. In the
+-- second version we replace this class assumption by explicit `AddLeCancellable` assumptions.
 
-from mathlib.Algebra.Group.Even use Even
+from mathlib.Algebra.Group.Basic use add_left_comm, add_right_comm
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid, AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add,
-    AddZero-to_zero, add-zero, zero-add
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, add-zero
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommMagma-to_is_commutative, add_comm
-use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
-from mathlib.Algebra.Order.IsBotOne use
-    nonpos_iff_eq-zero, pos_iff_ne-zero, pos_of_gt, pos_of_ne-zero, zero-le
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    CanonicallyOrderedAdd, CanonicallyOrderedAdd-to_add_left_mono,
-    CanonicallyOrderedAdd-to_exists_add_of_le, is_bot_zero_class, le-add_left, le-add_self,
-    le_iff_exists_add, self_le-add_right
+    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma,
+    AddCommSemigroup-to_add_semigroup, AddSemigroup-to_add, add_assoc, add_comm
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    AddLeCancellable, add-le-add, add-le-add_iff_right
+    AddLeCancellable, add-le-add, add-le-add_right, le_of_add-le-add_right
 from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono-to_add_right_mono, AddLeftReflectLe, AddRightReflectLe
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
-from mathlib.Algebra.Order.Sub.Defs use
-    OrderedSub, add-tsub_cancel_left, tsub-le-tsub_left, tsub-le_iff_left, tsub-le_iff_right,
-    tsub-zero
-use mathlib.Algebra.Order.Sub.Defs.OrderedSub
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use
-    add-le_of_le-tsub_left_of_le, add-tsub_cancel_of_le, tsub-add-tsub_comm, tsub-add_cancel_of_le,
-    tsub-tsub_cancel_of_le
-use mathlib.Core.Classical.Exists
-from mathlib.Core.Core use dite-eq_left, dite-eq_right
-use mathlib.Core.Core.And
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use dite
-from mathlib.Instances.Parts.Algebra use add_monoids, encodings, lattices
-from mathlib.Order.Basic use lt_iff_lt_of_le_iff_le, lt_imp_lt_of_le_imp_le
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use
-    LinearOrder, LinearOrder-to_decidable_le, LinearOrder-to_partial_order, le_total, max-eq_left,
-    max-eq_right, max_comm, min-eq_left, min-eq_right, min-le_left, not-le
+    AddLeftMono, AddLeftMono-to_add_right_mono, AddLeftReflectLe,
+    add_right_reflect_le_of_add_left_reflect_le
+use mathlib.Algebra.Order.Sub as Up
+from mathlib.Instances.Parts.Order use lattices
+from mathlib.Order.Basic use
+    le_imp_le_of_le_of_le, lt_iff_le-and-ne, lt_iff_lt_of_le_iff_le, lt_imp_lt_of_le_imp_le,
+    lt_self_iff_false
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, ge_of_eq, le_antisymm_iffᵖ, le_of_lt, le_rfl, le_trans, lt_irrefl, lt_of_le_of_lt,
+    PartialOrder, Preorder, le_antisymm, le_of_eq, le_of_lt, le_refl, le_rfl, le_rflᵖ, le_trans,
     lt_of_le_of_ne, not-le_of_gt
+from mathlib.Order.Monotone.Defs use Antitone
 from mathlib.Prelude.Base use
-    Coded, El-mere, Sub, ap, by_em, dec, enc, eqv, iff_by, law, obtain, or_elim, out_eq, propext,
-    subst, sym, ≡_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
+    Add, Coded, El-encodes, Enc, Le, Sub, ap, by_prf, of_true, propext, refl, subst, sym, Ω, 𝟘, -◌,
+    ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟪◌⟫
 use std.Logic.Iff
 pub mod AddLeCancellable where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.AddLeCancellable use
-      add-le_iff_nonpos_left, «unfold»
-  pub from mathlib.Algebra.Order.Sub.Defs.AddLeCancellable use
-      lt-tsub_of_add-lt_left, lt-tsub_of_add-lt_right
-  pub from mathlib.Algebra.Order.Sub.Unbundled.Basic.AddLeCancellable use
-      add-tsub_assoc_of_le, le-tsub_iff_right
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.AddLeCancellable use of_add_right, «unfold»
+pub mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use fold
 mod Contravariant where
   pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Contravariant use add_le_cancellable
-pub mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use fold, «unfold»
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-    ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
-  pub add-tsub_cancel_iff_le : {a b : α} → a + (b - a) ≡ b ↔ a ≤ b
-  add-tsub_cancel_iff_le {a} {b} =
-      (λ h. le_iff_exists_add.1 (∣ (b - a, sym h) ∣₁), add-tsub_cancel_of_le)
+mod Root where
+  pub mod AddLeCancellable where
+    pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.AddLeCancellable use zero
 
-  pub tsub-add_cancel_iff_le : {a b : α} → b - a + a ≡ b ↔ a ≤ b
-  tsub-add_cancel_iff_le {a} {b} = rw (add_comm (b - a) a) add-tsub_cancel_iff_le
+-- `OrderedSub α` means that `α` has a subtraction characterized by `a - b ≤ c ↔ a ≤ c + b`.
+-- In other words, `a - b` is the least `c` such that `a ≤ b + c`.
+--
+-- This is satisfied both by the subtraction in additive ordered groups and by truncated subtraction
+-- in canonically ordered monoids on many specific types.
+pub record OrderedSub {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ ⦃addα : Add α⦄ ⦃subα : Sub α⦄ : Type ℓ where
+  -- `a - b` provides a lower bound on `c` such that `a ≤ c + b`.
+  pub tsub_le_iff_right' : (a b c : α) → a - b ≤ c ↔ a ≤ c + b
 
-  pub tsub-eq-zero_iff_le : {a b : α} → a - b ≡ 𝟘 ↔ a ≤ b
-  tsub-eq-zero_iff_le {b} =
-      Iff.trans (Iff.symm nonpos_iff_eq-zero) (Iff.trans tsub-le_iff_left (rw (add-zero b) Iff.rfl))
+abbrev pub OrderedSubᵖ {ℓ} : (α : Type ℓ) ⦃leα : Le α⦄ ⦃addα : Add α⦄ ⦃subα : Sub α⦄ → Ω
+OrderedSubᵖ α = ⟪ OrderedSub α ⟫
 
-  pub tsub-eq-zero_iff_leᵖ : {a b : α} → a - b ≡ᵖ 𝟘 ≡ a ≤ᵖ b
-  tsub-eq-zero_iff_leᵖ {a} {b} = eqv (tsub-eq-zero_iff_le {a = a} {b = b})
+pub mod OrderedSub where
+  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ ⦃addα : Add α⦄ ⦃subα : Sub α⦄ where
+    instance abbrev pub encodes : Enc (OrderedSub α)
+    encodes = by_prf λ x _ _. x
 
-  pub tsub-eq-zero_of_le : {a b : α} → a ≤ b → a - b ≡ 𝟘
-  tsub-eq-zero_of_le h = grind tsub-eq-zero_iff_le
+    pub mk : (tsub_le_iff_right : (a b c : α) → a - b ≤ c ↔ a ≤ c + b) → OrderedSub α
+    mk tsub_le_iff_right = record { tsub_le_iff_right' = tsub_le_iff_right }
 
-  pub tsub_self : (a : α) → a - a ≡ 𝟘
-  tsub_self a = search (tsub-eq-zero_of_le, le_rfl)
+  pub tsub-le_iff_right {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃addα : Add α⦄ ⦃subα : Sub α⦄ ⦃i : OrderedSub α⦄
+      (a b c : α)
+      → a - b ≤ c ↔ a ≤ c + b
+  tsub-le_iff_right ⦃i⦄ a b c = i.tsub_le_iff_right' a b c
 
-  pub tsub-le_self : {a b : α} → a - b ≤ a
-  tsub-le_self = grind (le-add_left, tsub-le_iff_left, le_rfl)
+pub from OrderedSub use encodes as OrderedSub-encodes
 
-  pub zero-tsub : (a : α) → 𝟘 - a ≡ 𝟘
-  zero-tsub a = search (tsub-eq-zero_of_le, zero-le)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃addα : Add α⦄ ⦃subα : Sub α⦄
+    ⦃osα : OrderedSub α⦄ {a b c : α} where
+  pub tsub-le_iff_right : a - b ≤ c ↔ a ≤ c + b
+  tsub-le_iff_right = OrderedSub.tsub-le_iff_right _ _ _
 
-  pub tsub_self_add : (a b : α) → a - (a + b) ≡ 𝟘
-  tsub_self_add a b = search (tsub-eq-zero_of_le, self_le-add_right)
+  pub tsub-le_iff_rightᵖ : a - b ≤ᵖ c ≡ a ≤ᵖ c + b
+  tsub-le_iff_rightᵖ = propext tsub-le_iff_right
 
-  pub tsub-pos_iff_not-le : {a b : α} → 𝟘 < a - b ↔ ¬ a ≤ b
-  tsub-pos_iff_not-le = simp (tsub-eq-zero_iff_le, pos_iff_ne-zero) Iff.rfl
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃addα : Add α⦄ ⦃subα : Sub α⦄
+    ⦃osα : OrderedSub α⦄ {a b : α} where
+  -- See `add-tsub_cancel_right` for the equality if `AddLeftReflectLe α`.
+  pub add-tsub-le_right : a + b - b ≤ a
+  add-tsub-le_right = of_true (simp (tsub-le_iff_rightᵖ, le_rflᵖ))
 
-  pub tsub-pos_of_lt : {a b : α} (h : a < b) → 𝟘 < b - a
-  tsub-pos_of_lt h = grind (tsub-pos_iff_not-le, not-le_of_gt)
+  pub le-tsub-add : b ≤ b - a + a
+  le-tsub-add = tsub-le_iff_right.0 le_rfl
 
-  pub tsub-lt_of_lt : {a b c : α} (h : a < b) → a - c < b
-  tsub-lt_of_lt h = search (tsub-le_self, lt_of_le_of_lt)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃sgα : AddCommSemigroup α⦄ ⦃subα : Sub α⦄
+    ⦃osα : OrderedSub α⦄ where
+  -- ### Preorder
+
+  pub tsub-le_iff_left : {a b c : α} → a - b ≤ c ↔ a ≤ b + c
+  tsub-le_iff_left = simp (tsub-le_iff_right, add_comm) Iff.rfl
+
+  pub tsub-le_iff_leftᵖ : {a b c : α} → a - b ≤ᵖ c ≡ a ≤ᵖ b + c
+  tsub-le_iff_leftᵖ = propext tsub-le_iff_left
+
+  pub le-add-tsub : {a b : α} → a ≤ b + (a - b)
+  le-add-tsub = tsub-le_iff_left.0 le_rfl
+
+  -- See `add-tsub_cancel_left` for the equality if `AddLeftReflectLe α`.
+  pub add-tsub-le_left : {a b : α} → a + b - a ≤ b
+  add-tsub-le_left = grind (tsub-le_iff_left, le_rfl)
+
+  pub tsub-le-tsub_right : {a b : α} (h : a ≤ b) (c : α) → a - c ≤ b - c
+  tsub-le-tsub_right h c = grind (le-add-tsub, tsub-le_iff_left, le_trans)
+
+  pub tsub-le_iff_tsub-le : {a b c : α} → a - b ≤ c ↔ a - c ≤ b
+  tsub-le_iff_tsub-le = grind (tsub-le_iff_right, tsub-le_iff_left)
+
+  -- See `tsub-tsub_cancel_of_le` for the equality.
+  pub tsub-tsub-le : {a b : α} → b - (b - a) ≤ a
+  tsub-tsub-le = grind (le-add-tsub, tsub-le_iff_right)
+
+  pub tsub-le-tsub_left : ⦃almα : AddLeftMono α⦄ {a b : α} (h : a ≤ b) (c : α) → c - b ≤ c - a
+  tsub-le-tsub_left {a} {b} h c =
+      let h2 : a + (c - a) ≤ b + (c - a) =
+        rw (add_comm a (c - a), add_comm b (c - a)) (add-le-add_right h (c - a)) in
+      tsub-le_iff_left.1 (le_trans le-add-tsub h2)
+
+  pub tsub-le-tsub :
+      ⦃almα : AddLeftMono α⦄ {a b c d : α} (hab : a ≤ b) (hcd : c ≤ d) → a - d ≤ b - c
+  tsub-le-tsub {b} {d} hab hcd = le_trans (tsub-le-tsub_right hab d) (tsub-le-tsub_left hcd b)
+
+pub mod Antitone where
+  pub const-tsub {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃sgα : AddCommSemigroup α⦄ ⦃subα : Sub α⦄
+      ⦃osα : OrderedSub α⦄ ⦃almα : AddLeftMono α⦄ {c : α}
+      → Antitone λ (x : α). c - x
+  const-tsub = fold λ a b. tsub-le-tsub (le_of_eq refl)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃sgα : AddCommSemigroup α⦄ ⦃subα : Sub α⦄
+    ⦃osα : OrderedSub α⦄ ⦃almα : AddLeftMono α⦄ where
+  -- See `add-tsub_assoc_of_le` for the equality.
+  pub add-tsub-le_assoc : {a b c : α} → a + b - c ≤ a + (b - c)
+  add-tsub-le_assoc {a} {b} {c} =
+      tsub-le_iff_left.1 (rw (add_left_comm c a (b - c)) (add-le-add_right le-add-tsub a))
+
+  -- See `tsub-add-eq-add-tsub` for the equality.
+  pub add-tsub-le-tsub-add : {a b c : α} → a + b - c ≤ a - c + b
+  add-tsub-le-tsub-add {a} {b} {c} = rw (add_comm a b, add_comm (a - c) b) add-tsub-le_assoc
+
+  pub add-le-add-add-tsub : {a b c : α} → a + b ≤ a + c + (b - c)
+  add-le-add-add-tsub {a} {c} = rw (add_assoc a c) (add-le-add_right le-add-tsub a)
+
+  pub le-tsub-add-add : {a b c : α} → a + b ≤ a - c + (b + c)
+  le-tsub-add-add {a} {b} {c} = rw (add_comm a b, add_comm (a - c)) add-le-add-add-tsub
+
+  pub tsub-le-tsub-add-tsub : {a b c : α} → a - c ≤ a - b + (b - c)
+  tsub-le-tsub-add-tsub {a} {b} {c} =
+      let h₃ : b + (a - b) ≤ c + (b - c) + (a - b) = add-le-add le-add-tsub (le_refl (a - b)) in
+      let h₄ : c + (b - c) + (a - b) ≤ c + (a - b + (b - c)) =
+        rw (add_right_comm c (b - c) (a - b), add_assoc c (a - b) (b - c)) (le_refl _) in
+      tsub-le_iff_left.1 (le_imp_le_of_le_of_le le-add-tsub h₄ h₃)
+
+  pub tsub-tsub-tsub-le-tsub : {a b c : α} → c - a - (c - b) ≤ b - a
+  tsub-tsub-tsub-le-tsub {a} {b} {c} = tsub-le_iff_left.1 (tsub-le_iff_left.1 (
+        rw (add_left_comm a (c - b) (b - a))
+          (le_imp_le_of_le_of_le le-tsub-add (add-le-add_right le-add-tsub (c - b)) (le_refl _))))
+
+  pub tsub-tsub-le-tsub-add : {a b c : α} → a - (b - c) ≤ a - b + c
+  tsub-tsub-le-tsub-add {a} {b} {c} = tsub-le_iff_right.1 (
+      le_imp_le_of_le_of_le le-tsub-add (rw (add_assoc (a - b)) (le_refl _))
+        (add-le-add_right (le-add-tsub {b = c}) (a - b)))
+
+  -- See `tsub-add-tsub_comm` for the equality.
+  pub add-tsub-add-le-tsub-add-tsub : {a b c d : α} → a + b - (c + d) ≤ a - c + (b - d)
+  add-tsub-add-le-tsub-add-tsub {a} {b} {c} {d} = rw (add_comm c d) (
+      tsub-le_iff_left.1 (
+        rw add_assoc (
+          tsub-le_iff_left.0 (tsub-le_iff_left.0 (
+            le_trans (tsub-le-tsub_right add-tsub-le_assoc c)
+              (rw (add_comm a (b - d), add_comm (a - c) (b - d)) add-tsub-le_assoc))))))
+
+  -- See `add-tsub-add-eq-tsub_left` for the equality.
+  pub add-tsub-add-le-tsub_left : {a b c : α} → a + b - (a + c) ≤ b - c
+  add-tsub-add-le-tsub_left {a} {c} =
+      tsub-le_iff_left.1 (rw (add_assoc a c) (add-le-add_right le-add-tsub a))
+
+  -- See `add-tsub-add-eq-tsub_right` for the equality.
+  pub add-tsub-add-le-tsub_right : {a b c : α} → a + c - (b + c) ≤ a - b
+  add-tsub-add-le-tsub_right {a} {b} {c} = tsub-le_iff_left.1 (
+      rw (add_right_comm b c (a - b), add_comm (b + (a - b)) c)
+        (rw (add_comm a c) (add-le-add_right le-add-tsub c)))
 
 pub mod AddLeCancellable where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
-    pub tsub-le-tsub_iff_left :
-        {a b c : α} (ha : AddLeCancellable a) (hc : AddLeCancellable c) (h : c ≤ a)
-        → a - b ≤ a - c ↔ c ≤ b
-    tsub-le-tsub_iff_left {a} {b} {c} ha hc h =
-        (λ h'.
-            let h1 : a ≤ b + (a - c) = tsub-le_iff_left.0 h' in
-            let h2 : a ≤ b + a - c = rw (← add-tsub_assoc_of_le hc h b) at h1 in
-            let h3 : a + c ≤ b + a = (le-tsub_iff_right hc (le_trans h le-add_self)).0 h2 in
-            AddLeCancellable.unfold ha c b (rw (add_comm b a) at h3),
-          λ h'. tsub-le-tsub_left h' a)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃sgα : AddCommSemigroup α⦄ ⦃subα : Sub α⦄
+      ⦃osα : OrderedSub α⦄ where
+    -- #### Lemmas that assume that an element is `AddLeCancellable`
 
-    tsub-le-tsub_iff_leftᵖ :
-        {a b c : α} (ha : AddLeCancellable a) (hc : AddLeCancellable c) (h : c ≤ a)
-        → a - b ≤ᵖ a - c ≡ c ≤ᵖ b
-    tsub-le-tsub_iff_leftᵖ ha hc h = propext (tsub-le-tsub_iff_left ha hc h)
+    pub le-add-tsub-swap : {a b : α} (hb : AddLeCancellable b) → a ≤ b + a - b
+    le-add-tsub-swap {a} {b} hb = AddLeCancellable.unfold hb a (b + a - b) Up.Defs.le-add-tsub
 
-    pub tsub_right_inj :
-        {a b c : α} (ha : AddLeCancellable a) (hb : AddLeCancellable b) (hc : AddLeCancellable c)
-        (hba : b ≤ a) (hca : c ≤ a)
-        → a - b ≡ a - c ↔ b ≡ c
-    tsub_right_inj ha hb hc hba hca =
-        iff_by (simp (And.commᵖ, tsub-le-tsub_iff_leftᵖ, le_antisymm_iffᵖ))
+    pub le-add-tsub : {a b : α} (hb : AddLeCancellable b) → a ≤ a + b - b
+    le-add-tsub {a} {b} hb = subst (λ x. a ≤ x - b) (add_comm b a) (le-add-tsub-swap hb)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-    ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄
-    ⦃alrlα : AddLeftReflectLe α⦄ {a b c : α} where
-  -- #### Lemmas where addition is order-reflecting.
+    pub le-tsub_of_add-le_left : {a b c : α} (ha : AddLeCancellable a) (h : a + b ≤ c) → b ≤ c - a
+    le-tsub_of_add-le_left {a} {b} {c} ha h =
+        AddLeCancellable.unfold ha b (c - a) (le_trans h Up.Defs.le-add-tsub)
 
-  pub tsub-le-tsub_iff_left : (h : c ≤ a) → a - b ≤ a - c ↔ c ≤ b
-  tsub-le-tsub_iff_left h =
-      search (AddLeCancellable.tsub-le-tsub_iff_left, Contravariant.add_le_cancellable)
+    pub le-tsub_of_add-le_right : {a b c : α} (hb : AddLeCancellable b) (h : a + b ≤ c) → a ≤ c - b
+    le-tsub_of_add-le_right hb h = search (le-tsub_of_add-le_left, add_comm)
 
-  pub tsub_right_inj : (hba : b ≤ a) (hca : c ≤ a) → a - b ≡ a - c ↔ b ≡ c
-  tsub_right_inj hba hca =
-      AddLeCancellable.tsub_right_inj Contravariant.add_le_cancellable
-        Contravariant.add_le_cancellable Contravariant.add_le_cancellable hba hca
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  mod _ ⦃sgα : AddCommSemigroup α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ ⦃alrlα : AddLeftReflectLe α⦄
+      {a b : α} where
+    -- ### Lemmas where addition is order-reflecting
 
-pub mod CanonicallyOrderedAddCommMonoid where
-  -- A canonically ordered additive commutative monoid with ordered subtraction and order-reflecting
-  -- addition is cancellative.
-  abbrev pub to_add_cancel_comm_monoid {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃subα : Sub α⦄
-      ⦃osα : OrderedSub α⦄ ⦃alrlα : AddLeftReflectLe α⦄
-      → AddCancelCommMonoid α
-  to_add_cancel_comm_monoid α ⦃mα⦄ = record {
-    to_add_comm_monoid = mα;
-    to_is_left_cancel_add' =
-        unfold law in
-        IsLeftCancelAdd.mk
-          λ a. Injective.fold λ _ _ h. simp (add-tsub_cancel_left {α = α} _) at (ap (◌- a) h);
-  }
+    pub le-add-tsub-swap : a ≤ b + a - b
+    le-add-tsub-swap = search (AddLeCancellable.le-add-tsub-swap, Contravariant.add_le_cancellable)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄
-    ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
-  -- ### Lemmas in a linearly canonically ordered monoid.
+    pub le-add-tsub' : a ≤ a + b - b
+    le-add-tsub' = search (AddLeCancellable.le-add-tsub, Contravariant.add_le_cancellable)
 
-  pub tsub-pos_iff_lt : {a b : α} → 𝟘 < a - b ↔ b < a
-  tsub-pos_iff_lt = simp (tsub-pos_iff_not-le, not-le) Iff.rfl
+    pub le-tsub_of_add-le_left : {c : α} (h : a + b ≤ c) → b ≤ c - a
+    le-tsub_of_add-le_left h =
+        search (AddLeCancellable.le-tsub_of_add-le_left, Contravariant.add_le_cancellable)
 
-  pub tsub-eq-tsub-min : (a b : α) → a - b ≡ a - a ⊓ b
-  tsub-eq-tsub-min a b =
-      or_elim (le_total a b) (λ h. rw (min-eq_left h, tsub_self a, tsub-eq-zero_of_le h))
-        λ h. rw (min-eq_right h)
+    pub le-tsub_of_add-le_right : {c : α} (h : a + b ≤ c) → a ≤ c - b
+    le-tsub_of_add-le_right h =
+        search (AddLeCancellable.le-tsub_of_add-le_right, Contravariant.add_le_cancellable)
+
+  mod _ ⦃mα : AddCommMonoid α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ {a b : α} where
+    pub tsub_nonpos : a - b ≤ 𝟘 ↔ a ≤ b
+    tsub_nonpos = simp (tsub-le_iff_left, add-zero) Iff.rfl
+
+    pub tsub_nonpos_of_le : a ≤ b → a - b ≤ 𝟘
+    tsub_nonpos_of_le h = grind tsub_nonpos
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃sgα : AddCommSemigroup α⦄
+    ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
+  -- ### Partial order
+
+  pub tsub-tsub : (b a c : α) → b - a - c ≡ b - (a + c)
+  tsub-tsub b a c =
+      le_antisymm (tsub-le_iff_left.1 (tsub-le_iff_left.1 (rw (← add_assoc a c) le-add-tsub)))
+        (tsub-le_iff_left.1 (rw (add_assoc a c) (tsub-le_iff_left.0 (tsub-le_iff_left.0 le_rfl))))
+
+  pub tsub-add-eq-tsub-tsub : (a b c : α) → a - (b + c) ≡ a - b - c
+  tsub-add-eq-tsub-tsub a b c = simp tsub-tsub
+
+  pub tsub-add-eq-tsub-tsub-swap : (a b c : α) → a - (b + c) ≡ a - c - b
+  tsub-add-eq-tsub-tsub-swap a b c = rw (add_comm, tsub-add-eq-tsub-tsub)
+
+  pub tsub_right_comm : {a b c : α} → a - b - c ≡ a - c - b
+  tsub_right_comm {a} {b} {c} = sym (tsub-add-eq-tsub-tsub a b c) ∙ tsub-add-eq-tsub-tsub-swap a b c
 
 pub mod AddLeCancellable where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ where
-    mod _ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ {a b c : α} (hc : AddLeCancellable c) where
-      pub lt-tsub_iff_right : a < b - c ↔ a + c < b
-      lt-tsub_iff_right = (lt_imp_lt_of_le_imp_le tsub-le_iff_right.1, lt-tsub_of_add-lt_right hc)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃sgα : AddCommSemigroup α⦄
+      ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
+    -- ### Lemmas that assume that an element is `AddLeCancellable`.
 
-      pub lt-tsub_iff_left : a < b - c ↔ c + a < b
-      lt-tsub_iff_left = (lt_imp_lt_of_le_imp_le tsub-le_iff_left.1, lt-tsub_of_add-lt_left hc)
+    -- See `AddLeCancellable.tsub-eq_of_eq-add'` for a version assuming that `a ≡ c + b` itself is
+    -- cancellable rather than `b`.
+    pub tsub-eq_of_eq-add : {a b c : α} (hb : AddLeCancellable b) (h : a ≡ c + b) → a - b ≡ c
+    tsub-eq_of_eq-add hb h = grind (tsub-le_iff_right, le-add-tsub, le_of_eq, le_antisymm)
 
-    mod _ ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ {a b : α} where
-      pub tsub-lt-tsub_iff_right :
-          {c : α} (hc : AddLeCancellable c) (h : c ≤ a) → a - c < b - c ↔ a < b
-      tsub-lt-tsub_iff_right hc h = simp (lt-tsub_iff_left, add-tsub_cancel_of_le) Iff.rfl
+    -- Weaker version of `tsub-eq_of_eq-add` assuming that `a ≡ c + b` itself is
+    -- cancellable rather than `b`.
+    pub tsub-eq_of_eq-add' :
+        ⦃almα : AddLeftMono α⦄ {a b c : α} (ha : AddLeCancellable a) (h : a ≡ c + b) → a - b ≡ c
+    tsub-eq_of_eq-add' ha h = grind (tsub-eq_of_eq-add, of_add_right)
 
-      pub tsub-lt_self : (ha : AddLeCancellable a) (h₁ : 𝟘 < a) (h₂ : 𝟘 < b) → a - b < a
-      tsub-lt_self ha h₁ h₂ = lt_of_le_of_ne tsub-le_self λ h.
-          let h1 : 𝟘 < a - b = rw (← h) at h₁ in
-          let h1' : b < a = tsub-pos_iff_lt.0 h1 in
-          not-le_of_gt h₂ (
-            (add-le_iff_nonpos_left ha).0
-              (add-le_of_le-tsub_left_of_le (le_of_lt h1') (ge_of_eq h)))
+    -- See `AddLeCancellable.eq-tsub_of_add-eq'` for a version assuming that `b ≡ a + c` itself is
+    -- cancellable rather than `c`.
+    pub eq-tsub_of_add-eq : {a b c : α} (hc : AddLeCancellable c) (h : a + c ≡ b) → a ≡ b - c
+    eq-tsub_of_add-eq hc h = grind tsub-eq_of_eq-add
 
-      pub tsub-lt_self_iff : (ha : AddLeCancellable a) → a - b < a ↔ 𝟘 < a × 𝟘 < b
-      tsub-lt_self_iff ha =
-          (λ h. (pos_of_gt h,
-              pos_of_ne-zero λ a'. let h' = rw a' at h in lt_irrefl a (rw tsub-zero at h')),
-            λ h. tsub-lt_self ha h.0 h.1)
+    -- Weaker version of `eq-tsub_of_add-eq` assuming that `b ≡ a + c` itself is
+    -- cancellable rather than `c`.
+    pub eq-tsub_of_add-eq' :
+        ⦃almα : AddLeftMono α⦄ {a b c : α} (hb : AddLeCancellable b) (h : a + c ≡ b) → a ≡ b - c
+    eq-tsub_of_add-eq' hb h = grind tsub-eq_of_eq-add'
 
-      pub tsub-lt-tsub_iff_left_of_le :
-          {c : α} (ha : AddLeCancellable a) (hb : AddLeCancellable b) (h : b ≤ a)
-          → a - b < a - c ↔ c < b
-      tsub-lt-tsub_iff_left_of_le ha hb h = search (tsub-le-tsub_iff_left, lt_iff_lt_of_le_iff_le)
+    -- See `AddLeCancellable.tsub-eq_of_eq-add_rev'` for a version assuming that `a ≡ b + c` itself
+    -- is cancellable rather than `b`.
+    pub tsub-eq_of_eq-add_rev : {a b c : α} (hb : AddLeCancellable b) (h : a ≡ b + c) → a - b ≡ c
+    tsub-eq_of_eq-add_rev hb h = search (tsub-eq_of_eq-add, add_comm)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄
-    ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
-  -- This lemma also holds for `ℝ≥0∞`, but we need a different proof for that.
-  pub tsub-lt-tsub_iff_right :
-      ⦃alrlα : AddLeftReflectLe α⦄ {a b c : α} (h : c ≤ a) → a - c < b - c ↔ a < b
-  tsub-lt-tsub_iff_right h =
-      search (AddLeCancellable.tsub-lt-tsub_iff_right, Contravariant.add_le_cancellable)
+    -- Weaker version of `tsub-eq_of_eq-add_rev` assuming that `a ≡ b + c` itself is
+    -- cancellable rather than `b`.
+    pub tsub-eq_of_eq-add_rev' :
+        ⦃almα : AddLeftMono α⦄ {a b c : α} (ha : AddLeCancellable a) (h : a ≡ b + c) → a - b ≡ c
+    tsub-eq_of_eq-add_rev' ha h = search (tsub-eq_of_eq-add', add_comm)
 
-  pub tsub-lt_self : ⦃alrlα : AddLeftReflectLe α⦄ {a b : α} → 𝟘 < a → 𝟘 < b → a - b < a
-  tsub-lt_self h₁ h₂ = search (AddLeCancellable.tsub-lt_self, Contravariant.add_le_cancellable)
+    pub add-tsub_cancel_right : {a b : α} (hb : AddLeCancellable b) → a + b - b ≡ a
+    add-tsub_cancel_right hb = search tsub-eq_of_eq-add
 
-  pub tsub-lt_self_iff : ⦃alrlα : AddLeftReflectLe α⦄ {a b : α} → a - b < a ↔ 𝟘 < a × 𝟘 < b
-  tsub-lt_self_iff = search (AddLeCancellable.tsub-lt_self_iff, Contravariant.add_le_cancellable)
+    pub add-tsub_cancel_left : {a b : α} (ha : AddLeCancellable a) → a + b - a ≡ b
+    add-tsub_cancel_left ha = search (tsub-eq_of_eq-add, add_comm)
 
-  pub tsub-lt-tsub_iff_left_of_le :
-      ⦃alrlα : AddLeftReflectLe α⦄ {a b c : α} (h : b ≤ a) → a - b < a - c ↔ c < b
-  tsub-lt-tsub_iff_left_of_le h =
-      AddLeCancellable.tsub-lt-tsub_iff_left_of_le Contravariant.add_le_cancellable
-        Contravariant.add_le_cancellable h
+    pub lt-add_of_tsub-lt_left : {a b c : α} (hb : AddLeCancellable b) (h : a - b < c) → a < b + c
+    lt-add_of_tsub-lt_left hb h =
+        grind
+          (add-tsub_cancel_left, tsub-le_iff_left, lt_iff_le-and-ne, lt_self_iff_false, le_of_lt)
 
-  pub tsub-tsub-eq-min : ⦃alrlα : AddLeftReflectLe α⦄ (a b : α) → a - (a - b) ≡ a ⊓ b
-  tsub-tsub-eq-min a b = rw (tsub-eq-tsub-min a b, tsub-tsub_cancel_of_le (min-le_left a b))
+    pub lt-add_of_tsub-lt_right : {a b c : α} (hc : AddLeCancellable c) (h : a - c < b) → a < b + c
+    lt-add_of_tsub-lt_right {b} hc h = lt_iff_le-and-ne.1 (tsub-le_iff_right.0 (le_of_lt h),
+        λ e. (lt_self_iff_false b).0 (rw (e, add-tsub_cancel_right hc) at h))
 
-  -- ### Lemmas about `max` and `min`.
+    pub lt-tsub_of_add-lt_right : {a b c : α} (hc : AddLeCancellable c) (h : a + c < b) → a < b - c
+    lt-tsub_of_add-lt_right hc h =
+        grind (le-tsub-add, le-tsub_of_add-le_right, lt_of_le_of_ne, le_of_lt, not-le_of_gt)
 
-  pub tsub-add-eq-max : {a b : α} → a - b + b ≡ a ⊔ b
-  tsub-add-eq-max {a} {b} =
-      or_elim (le_total a b) (λ h. rw (max-eq_right h, tsub-eq-zero_of_le h, zero-add b))
-        λ h. rw (max-eq_left h, tsub-add_cancel_of_le h)
+    pub lt-tsub_of_add-lt_left : {a b c : α} (ha : AddLeCancellable a) (h : a + c < b) → c < b - a
+    lt-tsub_of_add-lt_left ha h = search (lt-tsub_of_add-lt_right, add_comm)
 
-  pub add-tsub-eq-max : {a b : α} → a + (b - a) ≡ a ⊔ b
-  add-tsub-eq-max = rw (add_comm, max_comm, tsub-add-eq-max)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃sgα : AddCommSemigroup α⦄
+    ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
+  mod _ ⦃alrlα : AddLeftReflectLe α⦄ where
+    -- #### Lemmas where addition is order-reflecting.
 
-  pub tsub-min : {a b : α} → a - a ⊓ b ≡ a - b
-  tsub-min = grind tsub-eq-tsub-min
+    pub tsub-eq_of_eq-add : {a b c : α} (h : a ≡ c + b) → a - b ≡ c
+    tsub-eq_of_eq-add h =
+        search (AddLeCancellable.tsub-eq_of_eq-add, Contravariant.add_le_cancellable)
 
-  pub tsub-add-min : {a b : α} → a - b + a ⊓ b ≡ a
-  tsub-add-min {a} {b} = rw (← tsub-min {a = a} {b = b}, tsub-add_cancel_of_le (min-le_left a b))
+    pub eq-tsub_of_add-eq : {a b c : α} (h : a + c ≡ b) → a ≡ b - c
+    eq-tsub_of_add-eq h =
+        search (AddLeCancellable.eq-tsub_of_add-eq, Contravariant.add_le_cancellable)
 
-pub mod Even where
-  pub tsub {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄
-      ⦃alrlα : AddLeftReflectLe α⦄ {m n : α} (hm : Even m) (hn : Even n)
-      → Even (m - n)
-  tsub hm hn = obtain (Even.unfold hm) λ a ha. obtain (Even.unfold hn) λ b hb. fold (
-      ∣ (a - b,
-        or_elim (le_total a b)
-          (λ h. rw (ha, hb, tsub-eq-zero_of_le h, tsub-eq-zero_of_le (add-le-add h h), add-zero))
-          λ h. rw (ha, hb) (sym (tsub-add-tsub_comm h h))) ∣₁)
+    pub tsub-eq_of_eq-add_rev : {a b c : α} (h : a ≡ b + c) → a - b ≡ c
+    tsub-eq_of_eq-add_rev h =
+        search (AddLeCancellable.tsub-eq_of_eq-add_rev, Contravariant.add_le_cancellable)
 
-pub mod CanonicallyOrderedAdd {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄
-    ⦃oα : LinearOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ where
-  -- ### `Sub` structure in linearly canonically ordered monoid using choice.
+    pub add-tsub_cancel_right : (a b : α) → a + b - b ≡ a
+    add-tsub_cancel_right a b =
+        search (AddLeCancellable.add-tsub_cancel_right, Contravariant.add_le_cancellable)
 
-  -- `Sub` structure in linearly canonically ordered monoid using choice.
-  abbrev pub to_sub : Sub α
-  to_sub = record {
-    sub = λ x y. dite (y ≤ᵖ x) (λ h. Exists.choose (enc (exists_add_of_le h))) λ _. 𝟘;
-  }
+    pub add-tsub_cancel_left : (a b : α) → a + b - a ≡ b
+    add-tsub_cancel_left a b =
+        search (AddLeCancellable.add-tsub_cancel_left, Contravariant.add_le_cancellable)
 
-  -- The `Sub` structure using choice satisfies `OrderedSub`.
-  pub to_ordered_sub : ⦃arrlα : AddRightReflectLe α⦄ → OrderedSub α ⦃subα = to_sub⦄
-  to_ordered_sub =
-      let instance i = to_sub in
-      OrderedSub.mk λ a b c.
-        by_em (b ≤ a)
-          (λ h. rw (dite-eq_left h) (
-            Iff.trans (Iff.symm (add-le-add_iff_right b)) (
-              subst (λ x. x ≤ c + b ↔ a ≤ c + b)
-                (out_eq (Exists.choose_spec (enc (exists_add_of_le h))) ∙ add_comm b _) Iff.rfl)))
-          λ h.
-            rw (dite-eq_right λ x. h (dec x))
-              (λ h'. rw (zero-add a) at (add-le-add h' (le_of_lt (simp not-le at h))), λ _. zero-le)
+    -- A more general version of the reverse direction of `sub-eq-sub_iff_add-eq-add`
+    pub tsub-eq-tsub_of_add-eq-add : {a b c d : α} (h : a + d ≡ c + b) → a - b ≡ c - d
+    tsub-eq-tsub_of_add-eq-add {a} {d} h =
+        rw (← add-tsub_cancel_right a d, h, tsub_right_comm, add-tsub_cancel_right)
+
+    pub lt-add_of_tsub-lt_left : {a b c : α} (h : a - b < c) → a < b + c
+    lt-add_of_tsub-lt_left h =
+        search (AddLeCancellable.lt-add_of_tsub-lt_left, Contravariant.add_le_cancellable)
+
+    pub lt-add_of_tsub-lt_right : {a b c : α} (h : a - c < b) → a < b + c
+    lt-add_of_tsub-lt_right h =
+        search (AddLeCancellable.lt-add_of_tsub-lt_right, Contravariant.add_le_cancellable)
+
+    -- This lemma (and some of its corollaries) also holds for `ℝ≥0∞`, but this proof doesn't work
+    -- for it.
+    pub lt-tsub_of_add-lt_left : {a b c : α} → a + c < b → c < b - a
+    lt-tsub_of_add-lt_left h =
+        search (AddLeCancellable.lt-tsub_of_add-lt_left, Contravariant.add_le_cancellable)
+
+    pub lt-tsub_of_add-lt_right : {a b c : α} → a + c < b → a < b - c
+    lt-tsub_of_add-lt_right h =
+        search (AddLeCancellable.lt-tsub_of_add-lt_right, Contravariant.add_le_cancellable)
+
+  mod _ ⦃almα : AddLeftMono α⦄ ⦃alrlα : AddLeftReflectLe α⦄ where
+    pub add-tsub-add-eq-tsub_right : (a c b : α) → a + c - (b + c) ≡ a - b
+    add-tsub-add-eq-tsub_right a c b = le_antisymm add-tsub-add-le-tsub_right (
+        tsub-le_iff_right.1
+          (le_of_add-le-add_right {a = c} (rw (add_assoc (a + c - (b + c)) b c) le-tsub-add)))
+
+    pub add-tsub-add-eq-tsub_left : (a b c : α) → a + b - (a + c) ≡ b - c
+    add-tsub-add-eq-tsub_left a b c =
+        ap (λ x. x - (a + c)) (add_comm a b)
+        ∙ ap (λ x. b + a - x) (add_comm a c)
+        ∙ add-tsub-add-eq-tsub_right b a c
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃sgα : AddCommSemigroup α⦄ ⦃subα : Sub α⦄
+    ⦃osα : OrderedSub α⦄ where
+  -- ### Lemmas in a linearly ordered monoid.
+
+  -- See `lt_of_tsub-lt-tsub_right_of_le` for a weaker statement in a partial order.
+  pub lt_of_tsub-lt-tsub_right : {a b c : α} (h : a - c < b - c) → a < b
+  lt_of_tsub-lt-tsub_right h = search (tsub-le-tsub_right, lt_imp_lt_of_le_imp_le)
+
+  -- See `lt-tsub_iff_right_of_le` for a weaker statement in a partial order.
+  pub lt-tsub_iff_right : {a b c : α} → a < b - c ↔ a + c < b
+  lt-tsub_iff_right = search (tsub-le_iff_right, lt_iff_lt_of_le_iff_le)
+
+  -- See `lt-tsub_iff_left_of_le` for a weaker statement in a partial order.
+  pub lt-tsub_iff_left : {a b c : α} → a < b - c ↔ c + a < b
+  lt-tsub_iff_left = search (tsub-le_iff_left, lt_iff_lt_of_le_iff_le)
+
+  pub lt-tsub_comm : {a b c : α} → a < b - c ↔ c < b - a
+  lt-tsub_comm = grind (lt-tsub_iff_right, lt-tsub_iff_left)
+
+  -- See `lt_of_tsub-lt-tsub_left_of_le` for a weaker statement in a partial order.
+  pub lt_of_tsub-lt-tsub_left : ⦃almα : AddLeftMono α⦄ {a b c : α} (h : a - b < a - c) → c < b
+  lt_of_tsub-lt-tsub_left h = search (tsub-le-tsub_left, lt_imp_lt_of_le_imp_le)
+
+pub tsub-zero {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃mα : AddCommMonoid α⦄ ⦃subα : Sub α⦄
+    ⦃osα : OrderedSub α⦄ (a : α)
+    → a - 𝟘 ≡ a
+tsub-zero a = search (AddLeCancellable.tsub-eq_of_eq-add, Root.AddLeCancellable.zero, add-zero)
 
 -- ── rulesets
-pub ruleset simps = (tsub-pos_iff_lt, tsub-lt_self_iff, tsub_self, zero-tsub)
+pub ruleset simps = (tsub-le_iff_right, tsub-le_iff_rightᵖ, AddLeCancellable.add-tsub_cancel_left,
+    add-tsub_cancel_left, AddLeCancellable.add-tsub_cancel_right, add-tsub_cancel_right, tsub-zero)
+
+pub ruleset gcongr = (tsub-le-tsub)
+
+pub ruleset grw_rules = (tsub-le-tsub)

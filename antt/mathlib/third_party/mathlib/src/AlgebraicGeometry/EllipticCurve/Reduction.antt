@@ -1,30 +1,23 @@
--- Copyright (c) 2025 Bryan Wang. All rights reserved.
+-- Copyright (c) 2024 Jz Pan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bryan Wang
+-- Authors: Kevin Buzzard, David Kurniadi Angdinata, Jz Pan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Reduction of Weierstrass curves over local fields
+-- # Change of variables of Weierstrass curves
 --
--- This file defines reduction of Weierstrass curves over local fields, or more generally,
--- fraction fields of discrete valuation rings.
+-- This file defines admissible linear change of variables of Weierstrass curves.
 --
 -- ## Main definitions
 --
--- * `WeierstrassCurve.IsIntegral`: a predicate expressing that a given Weierstrass equation
---   has integral coefficients.
--- * `WeierstrassCurve.IsMinimal`: a predicate expressing that a given Weierstrass equation
---   has minimal valuation of discriminant among all isomorphic integral Weierstrass equations.
--- * `WeierstrassCurve.reduction`: the reduction of a Weierstrass curve given by a minimal
---   Weierstrass equation, which is a Weierstrass curve over the residue field.
--- * `WeierstrassCurve.HasGoodReduction`: a predicate expressing that a given minimal Weierstrass
---   equation has valuation of its discriminant equal to zero.
+-- * `WeierstrassCurve.VariableChange`: a change of variables of Weierstrass curves.
+-- * An instance which states that change of variables forms a group.
+-- * An instance which states that change of variables acts on Weierstrass curves.
 --
 -- ## Main statements
 --
--- * `WeierstrassCurve.exists_IsIntegral`: any Weierstrass curve is isomorphic to one given by
---   an integral Weierstrass equation.
--- * `WeierstrassCurve.exists_IsMinimal`: any Weierstrass curve is isomorphic to one given by
---   a minimal Weierstrass equation.
+-- * An instance which states that change of variables preserves elliptic curves.
+-- * `WeierstrassCurve.VariableChange.j`: the j-invariant of an elliptic curve is invariant under an
+--   admissible linear change of variables.
 --
 -- ## References
 --
@@ -32,1424 +25,518 @@
 --
 -- ## Tags
 --
--- elliptic curve, weierstrass equation, minimal weierstrass equation, reduction
+-- elliptic curve, weierstrass equation, change of variables
 
+use mathlib.Algebra.Algebra.Tower.AlgHom
+use mathlib.Algebra.Group.Defs.Group
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative-coded, Multiplicative-comm_monoid
-from mathlib.Algebra.Group.WithOne.Defs use WithZero-coded, ◌ᵐ⁰
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
-from mathlib.Algebra.Order.Monoid.TypeTags use Multiplicative-is_ordered_cancel_monoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Pow use le_self_pow
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
-    Multiplicative-linear_order, Multiplicative-partial_order, Multiplicative-preorder
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange use
-    WeierstrassCurve-VariableChange-coded, WeierstrassCurve-VariableChange-group,
-    WeierstrassCurve-VariableChange-has_mul, WeierstrassCurve-has_smul, WeierstrassCurve-mul_action
-from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass use
-    WeierstrassCurve, WeierstrassCurve-coded
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Algebra.Group.Units.Defs use Units-computes
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass use WeierstrassCurve
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-use mathlib.Core.Prelude.Nat
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.GroupTheory.ArchimedeanDensely use Subtype-well_founded_gt_le_one
-use mathlib.Order.Basic.Le
-use mathlib.Order.Defs.Unbundled.MaximalFor
-from mathlib.Order.Minimal use exists_MaximalFor_of_WellFoundedGt
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Data use encodings, fields, monoid_homs, naturals, ring_homs, units
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra, Algebra-id, CommGroupWithZero-to_division_comm_monoid,
-    CommGroupWithZero-to_group_with_zero, CommMonoidWithZero-to_comm_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Group-to_div_inv_monoid,
-    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, Int-add_comm_monoid,
-    Int-semiring, InvOneClass-to_one, IsDomain, IsDomain-to_no_zero_divisors,
-    IsOrderedMonoid-to_mul_left_mono, IsScalarTower-left,
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid,
-    LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
-    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    LinearOrderedCommMonoidWithZero-to_is_ordered_monoid,
-    LinearOrderedCommMonoidWithZero-to_linear_order,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
-    MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulOne-to_one, MulOneClass-to_mul_one,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
-    Nat-has_add, Nat-has_le, Nat-has_max, Nat-has_mul, Nat-ne_zero_succ,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Polynomial-has_add, Polynomial-has_mul, Polynomial-ring, Polynomial-semiring,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
-    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    Submodule-set_like, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Units-has_inv, WithZero-has_bot,
-    WithZero-linear_ordered_comm_monoid_with_zero, WithZero-order_bot, WithZero-partial_order,
-    WithZero-preorder, add-zero, algebra_map, distrib_of_semiring, inv-mul-le-one_of_le₀, inv-pow,
-    is_domain_of_semifield, is_reduced_of_no_zero_divisors, map-add, map-mul, map-of_nat, map-pow,
-    map-sub, mul-inv_cancel_left₀, mul_zero_class_of_semiring, one-mul, one-ne-zero, one-pow,
-    one-smul, pow-ne-zero, smul_assoc, sub-zero, zero-le, zero_le_one_class_of_is_bot_zero_class, 𝐗,
-    #◌, ◌ˣ, ◌→+*◌, 𝐂◌
+    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidWithOne-to_add_monoid, AlgHom-fun_like, AlgHom-ring_hom_class, Algebra,
+    Algebra-to_smul, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    DivInvMonoid-to_monoid, Group, Int-has_nat_cast, IsScalarTower, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MulAction, MulOne-to_mul, MulOne-to_one,
+    NegZeroClass-to_neg, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group, Semigroup-to_mul,
+    SubNegMonoid-to_sub, Units-monoid, add-zero, algebra_map, map-add, map-mul, map-of_nat, map-one,
+    map-pow, map-sub, map-zero, mul-inv, mul-one, mul-pow, mul-zero, mul_assoc, mul_right_comm,
+    one-mul, one-pow, pow-mul, pow-mul-pow-eq-one, zero-add, zero-mul, #◌, ◌ˣ, ◌→*◌, ◌→+*◌, ◌→ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Enc, Mere, Subtype, ap, ap₂, by_em, by_prf, dec, enc,
-    in_eq, in_ex, in_exists, in_refl, in_true, is_true, max, mere, obtain, or_inl, or_inr, out_eq,
-    out_ex, propext, refl, subst, sym, Π_encodes, Σ_coded, Ω, ℕ, ℤ, ℤ_coded, →_encodes, ∃,
-    ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌•◌,
-    ◌⁻¹, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Finsupp-fun_like-coe, Lattice-to_semilattice_inf, MaximalFor,
-    Nat-at_least_two_hadd, Nat-decidable_eq, Nat-linear_order, Nat-preorder,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    SetLike-has_membership, Subtype-preorder, bot-le, distrib_lattice_of_linear_order,
-    dite-eq_left_of_eq-true, diteᶜ, ite-eq_left_of_eq-true, le_of_not-ge, le_refl, le_trans,
-    lt_of_le_of_ne', max-le, ne_of_lt, not-lt, smul_of_mul, ⊥ₒ
-use mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum
-use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
-from mathlib.RingTheory.DiscreteValuationRing.Basic use
-    IsDiscreteValuationRing, IsDiscreteValuationRing-to_is_local_ring,
-    IsDiscreteValuationRing-to_is_principal_ideal_ring, of_is_discrete_valuation_ring
-use mathlib.RingTheory.IntegralClosure.IntegrallyClosed.IsIntegrallyClosed
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegralᵖ
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.LocalRing.ResidueField.Basic use IsLocalRing-ResidueField-algebra
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-field
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
-from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
-from mathlib.RingTheory.PrincipalIdealDomain use PrincipalIdealRing-to_unique_factorization_monoid
-from mathlib.RingTheory.Valuation.Basic use Valuation-fun_like, Valuation-fun_like-coe
-use mathlib.RingTheory.Valuation.Discrete.IsDiscreteValuationRing.IsDiscreteValuationRing
-from mathlib.RingTheory.Valuation.ValuationRing use
-    ValuationRing, ValuationRing-ValueGroup-coded, ValuationRing-ValueGroup-has_inv,
-    ValuationRing-linear_ordered_comm_group_with_zero
-use mathlib.RingTheory.Valuation.ValuationRing.ValuationRing
-from mathlib.Solve.Omega use nat_arith
+    Coded, Inv, Mul, One, SMul, U-coded, ap, ap₂, by_fields, in_eq, law, refl, sym, Σ_coded, ℕ, 𝟘,
+    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Injective
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.ComputeDegree.ComputeDegree
-use std.Logic.Iff
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing use residue-eq-zero_iff
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField, residue
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-C, coeff-X
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-X-pow_self
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      Monic, nat_degree, nat_degree-X-le, nat_degree-add-le_of_le, nat_degree-mul-le_of_le,
-      nat_degree-pow-le_of_le, nat_degree-sub-le_of_le
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval₂, eval₂-C, eval₂-X, eval₂-X-pow, eval₂-add, eval₂-mul, eval₂-sub, map
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial.Monic use
-        of_nat_degree-le_of_coeff-eq-one
-
-mod RingHom where
-  pub mod IsIntegralElem where
-    pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom.IsIntegralElem use fold
-
 mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, mul-inv, val-inv-eq-inv-val
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  pub from mathlib.Algebra.Group.Units.Defs.Units use
+      ext, ext_iff, inv-mul, is_unit, mul-inv, val-mul, val-pow-eq-pow-val
+  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map
+  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy
   unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
-
-mod Valuation where
-  pub from mathlib.RingTheory.Valuation.Basic.Valuation use
-      map-inv, map-mul, map-one, map-pow, map-zero
-  pub from mathlib.RingTheory.Valuation.Integers.Valuation use mem-integer_iff
-
 pub mod WeierstrassCurve where
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve use
-      VariableChange
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve.VariableChange use
-      b₆ as VariableChange-b₆
   pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      IsElliptic, b₂, b₄, b₆, b₈, c₄, c₆, ext, map-b₂, map-b₄, map-b₆, map-b₈, map-c₄, map-c₆,
-      map-Δ, Δ
+      IsElliptic, IsUnit-Δ, ext
   unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      base_change, map
+      b₂, b₄, b₆, b₈, c₄, c₆, j, map, Δ, Δ'
 
-  pub mod IsElliptic where
-    pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve.IsElliptic use iff
-
-  pub mod VariableChange where
-    pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve.VariableChange use
-        a₁, a₂, a₃, a₄, a₆, b₈, ext
-    unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve.VariableChange use
-        base_change, map
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+-- ## Variable changes
 
 pub mod WeierstrassCurve where
-  -- A Weierstrass equation over the fraction field `K` is integral if
-  -- it has coefficients in the ring `R`.
-  pub record IsIntegral {ℓ κ} (R : Type ℓ) ⦃rR : CommRing R⦄ {K : Type κ} ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ (W : WeierstrassCurve K) : Type 0 where
-    pub integral' : El (∃ᵖ λ (W_int : WeierstrassCurve R). W ≡ᵖ base_change W_int K)
-
-  abbrev pub IsIntegralᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃rR : CommRing R⦄ {K : Type κ} ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄
-      (W : WeierstrassCurve K)
-      → Ω
-  IsIntegralᵖ R W = ⟪ IsIntegral R W ⟫
-
-  pub mod IsIntegral where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃rR : CommRing R⦄ {K : Type κ} ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄
-        {W : WeierstrassCurve K} where
-      instance abbrev pub encodes : Enc (IsIntegral R W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsIntegral R W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (integral : El (∃ᵖ λ (W_int : WeierstrassCurve R). W ≡ᵖ base_change W_int K))
-          → IsIntegral R W
-      mk integral = record { integral' = integral }
-
-    pub intro {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {W : WeierstrassCurve K}
-        (integral : ∃ λ (W_int : WeierstrassCurve R). W ≡ base_change W_int K)
-        → IsIntegral R W
-    intro integral = record { integral' = enc integral }
-
-    pub integral {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {W : WeierstrassCurve K} ⦃i : IsIntegral R W⦄
-        → ∃ λ (W_int : WeierstrassCurve R). W ≡ base_change W_int K
-    integral ⦃i⦄ = dec i.integral'
-
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ (W : WeierstrassCurve K)
-        → IsIntegral R W ↔ ∃ λ (W_int : WeierstrassCurve R). W ≡ base_change W_int K
-    iff R W = (λ h. integral ⦃i = h⦄, λ h. mk (enc h))
-
-  from IsIntegral use encodes as IsIntegral-encodes, mere as IsIntegral-mere
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} where
-    -- An integral model of an integral Weierstrass curve.
-    unfoldable pub integral_model :
-        ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ (W : WeierstrassCurve K) ⦃hW : IsIntegral R W⦄
-        → WeierstrassCurve R
-    integral_model W ⦃hW⦄ = Exists.choose hW.integral'
-
-    pub base_change-integral_model-eq :
-        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ (W : WeierstrassCurve K)
-        ⦃hW : IsIntegral R W⦄
-        → base_change (integral_model W) K ≡ W
-    unfolding integral_model
-    base_change-integral_model-eq W =
-        let P : ∃ λ (Wi : WeierstrassCurve R). El (W ≡ᵖ base_change Wi K) =
-          ∥∥₁_map IsIntegral.integral λ (x, e). (x, in_eq e) in
-        sym (out_eq (Exists.choose_spec (in_exists P)))
-
-  pub mod IsIntegral where
-    pub of_exists_lift {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {W : WeierstrassCurve K}
-        (h₁ : ∃ λ (r₁ : R). ⟦ algebra_map R K ⟧ r₁ ≡ W.a₁)
-        (h₂ : ∃ λ (r₂ : R). ⟦ algebra_map R K ⟧ r₂ ≡ W.a₂)
-        (h₃ : ∃ λ (r₃ : R). ⟦ algebra_map R K ⟧ r₃ ≡ W.a₃)
-        (h₄ : ∃ λ (r₄ : R). ⟦ algebra_map R K ⟧ r₄ ≡ W.a₄)
-        (h₆ : ∃ λ (r₆ : R). ⟦ algebra_map R K ⟧ r₆ ≡ W.a₆)
-        → IsIntegral R W
-    unfolding base_change map
-    of_exists_lift R h₁ h₂ h₃ h₄ h₆ = obtain h₁ λ r₁ e₁. obtain h₂ λ r₂ e₂. obtain h₃ λ r₃ e₃.
-        obtain h₄ λ r₄ e₄. obtain h₆ λ r₆ e₆. mk (
-          in_ex (record { a₁ = r₁; a₂ = r₂; a₃ = r₃; a₄ = r₄; a₆ = r₆ })
-            (in_eq (ext (sym e₁) (sym e₂) (sym e₃) (sym e₄) (sym e₆))))
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
-      ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ where
-    pub Δ-integral_of_IsIntegral :
-        (W : WeierstrassCurve K) ⦃intRW : IsIntegral R W⦄ → ∃ λ (r : R). ⟦ algebra_map R K ⟧ r ≡ Δ W
-    unfolding base_change
-    Δ-integral_of_IsIntegral W =
-        obtain IsIntegral.integral λ Wi e. ∣ (Δ Wi, sym (ap Δ e ∙ map-Δ Wi (algebra_map R K))) ∣₁
-
-    mod _ (W : WeierstrassCurve K) ⦃hW : IsIntegral R W⦄ where
-      pub integral_model-a₁-eq : ⟦ algebra_map R K ⟧ (integral_model R W).a₁ ≡ W.a₁
-      unfolding base_change map
-      integral_model-a₁-eq =
-          ap (λ (c : WeierstrassCurve K). c.a₁) (base_change-integral_model-eq R W)
-
-      pub integral_model-a₂-eq : ⟦ algebra_map R K ⟧ (integral_model R W).a₂ ≡ W.a₂
-      unfolding base_change map
-      integral_model-a₂-eq =
-          ap (λ (c : WeierstrassCurve K). c.a₂) (base_change-integral_model-eq R W)
-
-      pub integral_model-a₃-eq : ⟦ algebra_map R K ⟧ (integral_model R W).a₃ ≡ W.a₃
-      unfolding base_change map
-      integral_model-a₃-eq =
-          ap (λ (c : WeierstrassCurve K). c.a₃) (base_change-integral_model-eq R W)
-
-      pub integral_model-a₄-eq : ⟦ algebra_map R K ⟧ (integral_model R W).a₄ ≡ W.a₄
-      unfolding base_change map
-      integral_model-a₄-eq =
-          ap (λ (c : WeierstrassCurve K). c.a₄) (base_change-integral_model-eq R W)
-
-      pub integral_model-a₆-eq : ⟦ algebra_map R K ⟧ (integral_model R W).a₆ ≡ W.a₆
-      unfolding base_change map
-      integral_model-a₆-eq =
-          ap (λ (c : WeierstrassCurve K). c.a₆) (base_change-integral_model-eq R W)
-
-      pub integral_model-b₂-eq : ⟦ algebra_map R K ⟧ (b₂ (integral_model R W)) ≡ b₂ W
-      unfolding base_change
-      integral_model-b₂-eq =
-          sym (map-b₂ (integral_model R W) (algebra_map R K))
-          ∙ ap b₂ (base_change-integral_model-eq R W)
-
-      pub integral_model-b₄-eq : ⟦ algebra_map R K ⟧ (b₄ (integral_model R W)) ≡ b₄ W
-      unfolding base_change
-      integral_model-b₄-eq =
-          sym (map-b₄ (integral_model R W) (algebra_map R K))
-          ∙ ap b₄ (base_change-integral_model-eq R W)
-
-      pub integral_model-b₆-eq : ⟦ algebra_map R K ⟧ (b₆ (integral_model R W)) ≡ b₆ W
-      unfolding base_change
-      integral_model-b₆-eq =
-          sym (map-b₆ (integral_model R W) (algebra_map R K))
-          ∙ ap b₆ (base_change-integral_model-eq R W)
-
-      pub integral_model-b₈-eq : ⟦ algebra_map R K ⟧ (b₈ (integral_model R W)) ≡ b₈ W
-      unfolding base_change
-      integral_model-b₈-eq =
-          sym (map-b₈ (integral_model R W) (algebra_map R K))
-          ∙ ap b₈ (base_change-integral_model-eq R W)
-
-      pub integral_model-c₄-eq : ⟦ algebra_map R K ⟧ (c₄ (integral_model R W)) ≡ c₄ W
-      unfolding base_change
-      integral_model-c₄-eq =
-          sym (map-c₄ (integral_model R W) (algebra_map R K))
-          ∙ ap c₄ (base_change-integral_model-eq R W)
-
-      pub integral_model-c₆-eq : ⟦ algebra_map R K ⟧ (c₆ (integral_model R W)) ≡ c₆ W
-      unfolding base_change
-      integral_model-c₆-eq =
-          sym (map-c₆ (integral_model R W) (algebra_map R K))
-          ∙ ap c₆ (base_change-integral_model-eq R W)
-
-      pub integral_model-Δ-eq : ⟦ algebra_map R K ⟧ (Δ (integral_model R W)) ≡ Δ W
-      unfolding base_change
-      integral_model-Δ-eq =
-          sym (map-Δ (integral_model R W) (algebra_map R K))
-          ∙ ap Δ (base_change-integral_model-eq R W)
-
-    pub exists_IsIntegral :
-        ⦃domR : IsDomain R⦄ ⦃vrR : ValuationRing R⦄ ⦃frRK : IsFractionRing R K⦄
-        (W : WeierstrassCurve K)
-        → ∃ λ (C : VariableChange K). IsIntegral R (C • W)
-    unfolding Units.mk0
-    exists_IsIntegral W = obtain (step W.a₁ 𝟙 g₀ o₀) λ z₁ (g₁, o₁, b₁, c₁).
-        obtain (step W.a₂ z₁ g₁ o₁) λ z₂ (g₂, o₂, b₂, c₂).
-          obtain (step W.a₃ z₂ g₂ o₂) λ z₃ (g₃, o₃, b₃, c₃).
-            obtain (step W.a₄ z₃ g₃ o₃) λ z₄ (g₄, o₄, b₄, c₄).
-              obtain (step W.a₆ z₄ g₄ o₄) λ z₅ (g₅, o₅, b₆, c₅).
-                final z₅ g₅ o₅ (le_trans b₁ (le_trans c₂ (le_trans c₃ (le_trans c₄ c₅))))
-                  (le_trans b₂ (le_trans c₃ (le_trans c₄ c₅))) (le_trans b₃ (le_trans c₄ c₅))
-                  (le_trans b₄ c₅) b₆
-      where
-        g₀ : 𝟙 {α = K} ≢ 𝟘
-        g₀ = one-ne-zero ⦃h = NeZero.one⦄
-
-        o₀ : 𝟙 ≤ ⟦ ValuationRing.valuation R K ⟧ 𝟙
-        o₀ = subst (λ t. 𝟙 ≤ t) (sym (Valuation.map-one (ValuationRing.valuation R K))) (le_refl 𝟙)
-
-        step : (x y : K)
-            → y ≢ 𝟘
-            → 𝟙 ≤ ⟦ ValuationRing.valuation R K ⟧ y
-            → ∃ λ (z : K).
-              z ≢ 𝟘
-              × (𝟙 ≤ ⟦ ValuationRing.valuation R K ⟧ z)
-              × (⟦ ValuationRing.valuation R K ⟧ x ≤ ⟦ ValuationRing.valuation R K ⟧ z)
-              × (⟦ ValuationRing.valuation R K ⟧ y ≤ ⟦ ValuationRing.valuation R K ⟧ z)
-        step x y gy oy =
-            by_em (⟦ ValuationRing.valuation R K ⟧ x ≤ ⟦ ValuationRing.valuation R K ⟧ y)
-              (λ h. ∣ (y, (gy, oy, h, le_refl _)) ∣₁)
-              λ n. ∣ (x,
-                (λ e. n (
-                  subst (λ t. ⟦ ValuationRing.valuation R K ⟧ t ≤ ⟦ ValuationRing.valuation R K ⟧ y)
-                    (sym e)
-                    (subst (λ t. t ≤ ⟦ ValuationRing.valuation R K ⟧ y)
-                      (sym (Valuation.map-zero (ValuationRing.valuation R K))) zero-le)),
-                le_trans oy (le_of_not-ge n), le_refl _, le_of_not-ge n)) ∣₁
-
-        key : (n : ℕ)
-            → n ≢ 0
-            → (y x : K) → 𝟙 ≤ ⟦ ValuationRing.valuation R K ⟧ y
-            → ⟦ ValuationRing.valuation R K ⟧ x ≤ ⟦ ValuationRing.valuation R K ⟧ y
-            → ∃ λ (r : R).
-              ⟦ algebra_map R K ⟧ r ≡ ◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ y ^ₙ n * x
-        key n hn y x o hx =
-            let e : ⟦ ValuationRing.valuation R K ⟧
-                  (◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ y ^ₙ n * x)
-                ≡ (⟦ ValuationRing.valuation R K ⟧ y ^ₙ n) ⁻¹ * ⟦ ValuationRing.valuation R K ⟧ x =
-              Valuation.map-mul (ValuationRing.valuation R K)
-                (◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ y ^ₙ n) x
-              ∙ ap (λ t. t * ⟦ ValuationRing.valuation R K ⟧ x)
-                  (Valuation.map-pow (ValuationRing.valuation R K)
-                      (◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ y) n
-                    ∙ ap (λ t. t ^ₙ n) (Valuation.map-inv (ValuationRing.valuation R K) y)
-                    ∙ inv-pow (⟦ ValuationRing.valuation R K ⟧ y) n) in
-            (ValuationRing.mem-integer_iff R K
-                (◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ y ^ₙ n * x)).0
-              ((Valuation.mem-integer_iff (ValuationRing.valuation R K)
-                  (◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ y ^ₙ n * x)).1
-                (subst (λ t. t ≤ 𝟙) (sym e)
-                  (inv-mul-le-one_of_le₀ (le_trans hx (le_self_pow o hn)) zero-le)))
-
-        final : (z : K) (g : z ≢ 𝟘)
-            → 𝟙 ≤ ⟦ ValuationRing.valuation R K ⟧ z
-            → ⟦ ValuationRing.valuation R K ⟧ W.a₁ ≤ ⟦ ValuationRing.valuation R K ⟧ z
-            → ⟦ ValuationRing.valuation R K ⟧ W.a₂ ≤ ⟦ ValuationRing.valuation R K ⟧ z
-            → ⟦ ValuationRing.valuation R K ⟧ W.a₃ ≤ ⟦ ValuationRing.valuation R K ⟧ z
-            → ⟦ ValuationRing.valuation R K ⟧ W.a₄ ≤ ⟦ ValuationRing.valuation R K ⟧ z
-            → ⟦ ValuationRing.valuation R K ⟧ W.a₆ ≤ ⟦ ValuationRing.valuation R K ⟧ z
-            → ∃ λ (C : VariableChange K). IsIntegral R (C • W)
-        final z g o h₁ h₂ h₃ h₄ h₆ =
-            let C : VariableChange K = record { u = Units.mk0 z g; r = 𝟘; s = 𝟘; t = 𝟘 } in
-            let q₁ : (C • W).a₁ ≡ ◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ z ^ₙ 1 * W.a₁ =
-              VariableChange.a₁ W C
-              ∙ rw (Units.val-inv-eq-inv-val (Units.mk0 z g)) (by_ring (reify terms) tt) in
-            let q₂ : (C • W).a₂ ≡ ◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ z ^ₙ 2 * W.a₂ =
-              VariableChange.a₂ W C
-              ∙ rw (Units.val-inv-eq-inv-val (Units.mk0 z g)) (by_ring (reify terms) tt) in
-            let q₃ : (C • W).a₃ ≡ ◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ z ^ₙ 3 * W.a₃ =
-              VariableChange.a₃ W C
-              ∙ rw (Units.val-inv-eq-inv-val (Units.mk0 z g)) (by_ring (reify terms) tt) in
-            let q₄ : (C • W).a₄ ≡ ◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ z ^ₙ 4 * W.a₄ =
-              VariableChange.a₄ W C
-              ∙ rw (Units.val-inv-eq-inv-val (Units.mk0 z g)) (by_ring (reify terms) tt) in
-            let q₆ : (C • W).a₆ ≡ ◌⁻¹ ⦃i = mathlib.Algebra.Field.Defs.Field-to_inv⦄ z ^ₙ 6 * W.a₆ =
-              VariableChange.a₆ W C
-              ∙ rw (Units.val-inv-eq-inv-val (Units.mk0 z g)) (by_ring (reify terms) tt) in
-            ∣ (C,
-              IsIntegral.of_exists_lift R
-                (∥∥₁_map (key 1 (omega nat_arith) z W.a₁ o h₁) λ (r, e). (r, e ∙ sym q₁))
-                (∥∥₁_map (key 2 (omega nat_arith) z W.a₂ o h₂) λ (r, e). (r, e ∙ sym q₂))
-                (∥∥₁_map (key 3 (omega nat_arith) z W.a₃ o h₃) λ (r, e). (r, e ∙ sym q₃))
-                (∥∥₁_map (key 4 (omega nat_arith) z W.a₄ o h₄) λ (r, e). (r, e ∙ sym q₄))
-                (∥∥₁_map (key 6 (omega nat_arith) z W.a₆ o h₆) λ (r, e). (r, e ∙ sym q₆))) ∣₁
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W W' : WeierstrassCurve K}
-      ⦃intRW : IsIntegral R W⦄ ⦃intRW' : IsIntegral R W'⦄ {CK : VariableChange K}
-      (hCK : CK • W ≡ W') {u : R ˣ} (hu : ⟦ algebra_map R K ⟧ u.val ≡ CK.u.val) where
-    pub r-integral_of_u-integral : ∃ λ (r : R). ⟦ algebra_map R K ⟧ r ≡ CK.r
-    r-integral_of_u-integral =
-        let b : R = b₄ (integral_model R W) in
-        let c : R = u.val ^ₙ 6 * b₆ (integral_model R W') + # 2 * b₆ (integral_model R W) in
-        let d : R = b₈ (integral_model R W) - u.val ^ₙ 8 * b₈ (integral_model R W') in
-        IsIntegrallyClosed.IsIntegral-iff.0
-          unfold mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.IsIntegralᵖ in
-            RingHom.IsIntegralElem.fold (
-              ∣ (_, (Polynomial.Monic.of_nat_degree-le_of_coeff-eq-one 4 (deg b c d) (coef b c d),
-                ev b c d CK.r ∙ combo b c d (integral_model-b₄-eq R W) ec ed)) ∣₁)
-      where
-        deg : (b c d : R) → Polynomial.nat_degree (𝐗 ^ₙ 4 - 𝐂 b * 𝐗 ^ₙ 2 - 𝐂 c * 𝐗 - 𝐂 d) ≤ 4
-        deg b c d =
-            le_trans
-              (Polynomial.nat_degree-sub-le_of_le
-                (Polynomial.nat_degree-sub-le_of_le
-                  (Polynomial.nat_degree-sub-le_of_le
-                    (Polynomial.nat_degree-pow-le_of_le 4 Polynomial.nat_degree-X-le)
-                    (Polynomial.nat_degree-mul-le_of_le (ComputeDegree.nat_degree-C-le b)
-                      (Polynomial.nat_degree-pow-le_of_le 2 Polynomial.nat_degree-X-le)))
-                  (Polynomial.nat_degree-mul-le_of_le (ComputeDegree.nat_degree-C-le c)
-                    Polynomial.nat_degree-X-le))
-                (ComputeDegree.nat_degree-C-le d))
-              (max-le (max-le (max-le (omega nat_arith) (omega nat_arith)) (omega nat_arith))
-                (omega nat_arith))
-
-        coef : (b c d : R) → ⟦ Polynomial.coeff (𝐗 ^ₙ 4 - 𝐂 b * 𝐗 ^ₙ 2 - 𝐂 c * 𝐗 - 𝐂 d) ⟧ 4 ≡ 𝟙
-        coef b c d =
-            let h : ⟦ Polynomial.coeff (𝐗 ^ₙ 4 - 𝐂 b * 𝐗 ^ₙ 2 - 𝐂 c * 𝐗 - 𝐂 d) ⟧ 4
-                ≡ 𝟙 ^ₙ 4 - 𝟘 - 𝟘 - 𝟘 =
-              ComputeDegree.coeff-sub_of_eq
-                (ComputeDegree.coeff-sub_of_eq
-                  (ComputeDegree.coeff-sub_of_eq
-                    (ComputeDegree.coeff-pow_of_nat_degree-le_of_eq-ite' Polynomial.nat_degree-X-le
-                      (le_refl 4) Polynomial.coeff-X)
-                    (ComputeDegree.coeff-mul-add_of_le-nat_degree_of_eq-ite
-                      (ComputeDegree.nat_degree-C-le b)
-                      (Polynomial.nat_degree-pow-le_of_le 2 Polynomial.nat_degree-X-le)
-                      Polynomial.coeff-C
-                      (ComputeDegree.coeff-pow_of_nat_degree-le_of_eq-ite'
-                        Polynomial.nat_degree-X-le (le_refl 2) Polynomial.coeff-X)
-                      (omega nat_arith)))
-                  (ComputeDegree.coeff-mul-add_of_le-nat_degree_of_eq-ite
-                    (ComputeDegree.nat_degree-C-le c) Polynomial.nat_degree-X-le Polynomial.coeff-C
-                    Polynomial.coeff-X (omega nat_arith)))
-                Polynomial.coeff-C in
-            h ∙ rw (sub-zero {G = R}, sub-zero {G = R}, sub-zero {G = R}, one-pow {M = R} 4) refl
-
-        ev : (b c d : R) (x : K)
-            → Polynomial.eval₂ (algebra_map R K) x (𝐗 ^ₙ 4 - 𝐂 b * 𝐗 ^ₙ 2 - 𝐂 c * 𝐗 - 𝐂 d)
-              ≡ x ^ₙ 4
-                - ⟦ algebra_map R K ⟧ b * x ^ₙ 2
-                - ⟦ algebra_map R K ⟧ c * x
-                - ⟦ algebra_map R K ⟧ d
-        ev b c d x =
-            Polynomial.eval₂-sub (algebra_map R K)
-            ∙ ap₂ (λ p q. p - q)
-                (Polynomial.eval₂-sub (algebra_map R K)
-                  ∙ ap₂ (λ p q. p - q)
-                      (Polynomial.eval₂-sub (algebra_map R K)
-                        ∙ ap₂ (λ p q. p - q) (Polynomial.eval₂-X-pow (algebra_map R K) x)
-                            (Polynomial.eval₂-mul (algebra_map R K) x
-                              ∙ ap₂ (λ p q. p * q) (Polynomial.eval₂-C (algebra_map R K) x)
-                                  (Polynomial.eval₂-X-pow (algebra_map R K) x)))
-                      (Polynomial.eval₂-mul (algebra_map R K) x
-                        ∙ ap₂ (λ p q. p * q) (Polynomial.eval₂-C (algebra_map R K) x)
-                            (Polynomial.eval₂-X (algebra_map R K) x)))
-                (Polynomial.eval₂-C (algebra_map R K) x)
-
-        ec :
-            ⟦ algebra_map R K ⟧
-              (u.val ^ₙ 6 * b₆ (integral_model R W') + # 2 * b₆ (integral_model R W))
-            ≡ CK.u.val ^ₙ 6 * b₆ W' + # 2 * b₆ W
-        ec =
-            map-add (algebra_map R K) _ _
-            ∙ ap₂ (λ p q. p + q)
-                (map-mul (algebra_map R K) _ _
-                  ∙ ap₂ (λ p q. p * q) (map-pow (algebra_map R K) _ 6 ∙ ap (λ p. p ^ₙ 6) hu)
-                      (integral_model-b₆-eq R W'))
-                (map-mul (algebra_map R K) _ _
-                  ∙ ap₂ (λ p q. p * q) (map-of_nat (algebra_map R K) 2) (integral_model-b₆-eq R W))
-
-        ed :
-            ⟦ algebra_map R K ⟧ (b₈ (integral_model R W) - u.val ^ₙ 8 * b₈ (integral_model R W'))
-            ≡ b₈ W - CK.u.val ^ₙ 8 * b₈ W'
-        ed =
-            map-sub (algebra_map R K) _ _
-            ∙ ap₂ (λ p q. p - q) (integral_model-b₈-eq R W)
-                (map-mul (algebra_map R K) _ _
-                  ∙ ap₂ (λ p q. p * q) (map-pow (algebra_map R K) _ 8 ∙ ap (λ p. p ^ₙ 8) hu)
-                      (integral_model-b₈-eq R W'))
-
-        h6 : CK.u.val ^ₙ 6 * b₆ W' ≡ b₆ W + # 2 * CK.r * b₄ W + CK.r ^ₙ 2 * b₂ W + # 4 * CK.r ^ₙ 3
-        h6 = rw (← hCK, VariableChange-b₆ W CK, Units.val-inv-eq-inv-val CK.u, inv-pow CK.u.val 6,
-            mul-inv_cancel_left₀ (pow-ne-zero 6 (Units.ne-zero CK.u)))
-
-        h8 :
-            CK.u.val ^ₙ 8 * b₈ W'
-            ≡ b₈ W + # 3 * CK.r * b₆ W + # 3 * CK.r ^ₙ 2 * b₄ W + CK.r ^ₙ 3 * b₂ W + # 3 * CK.r ^ₙ 4
-        h8 = rw (← hCK, VariableChange.b₈ W CK, Units.val-inv-eq-inv-val CK.u, inv-pow CK.u.val 8,
-            mul-inv_cancel_left₀ (pow-ne-zero 8 (Units.ne-zero CK.u)))
-
-        fin :
-            CK.r ^ₙ 4
-              - b₄ W * CK.r ^ₙ 2
-              - (CK.u.val ^ₙ 6 * b₆ W' + # 2 * b₆ W) * CK.r
-              - (b₈ W - CK.u.val ^ₙ 8 * b₈ W')
-            ≡ 𝟘
-        fin = rw (h6, h8) (by_ring (reify terms) tt)
-
-        combo : (b c d : R)
-            → ⟦ algebra_map R K ⟧ b ≡ b₄ W
-            → ⟦ algebra_map R K ⟧ c ≡ CK.u.val ^ₙ 6 * b₆ W' + # 2 * b₆ W
-            → ⟦ algebra_map R K ⟧ d ≡ b₈ W - CK.u.val ^ₙ 8 * b₈ W'
-            → CK.r ^ₙ 4
-                - ⟦ algebra_map R K ⟧ b * CK.r ^ₙ 2
-                - ⟦ algebra_map R K ⟧ c * CK.r
-                - ⟦ algebra_map R K ⟧ d
-              ≡ 𝟘
-        combo b c d hb hc hd =
-            ap₂ (λ p q. CK.r ^ₙ 4 - p * CK.r ^ₙ 2 - q * CK.r - ⟦ algebra_map R K ⟧ d) hb hc
-            ∙ ap
-                (λ q.
-                  CK.r ^ₙ 4 - b₄ W * CK.r ^ₙ 2 - (CK.u.val ^ₙ 6 * b₆ W' + # 2 * b₆ W) * CK.r - q)
-                hd
-            ∙ fin
-
-    pub s-integral_of_u-integral : ∃ λ (s : R). ⟦ algebra_map R K ⟧ s ≡ CK.s
-    s-integral_of_u-integral = obtain r-integral_of_u-integral λ r hr.
-        (IsIntegrallyClosed.IsIntegral-iff {R = R} {x = CK.s}).0
-          unfold mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.IsIntegralᵖ in
-            RingHom.IsIntegralElem.fold (
-              ∣ (𝐗 ^ₙ 2
-                  + 𝐂 (integral_model R W).a₁ * 𝐗
-                  + 𝐂 (u.val ^ₙ 2 * (integral_model R W').a₂ - (integral_model R W).a₂ - # 3 * r),
-                (mon _ _,
-                ev _ _ CK.s
-                  ∙ ap₂ (λ p q. CK.s ^ₙ 2 + p * CK.s + q) (integral_model-a₁-eq R W) (eb r hr)
-                  ∙ ev2)) ∣₁)
-      where
-        cX : ⟦ Polynomial.coeff (𝐗 {R = R}) ⟧ 1 ≡ 𝟙
-        cX = Polynomial.coeff-X
-
-        c1' : ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ 2 ≡ 𝟙 ^ₙ 2
-        c1' =
-            ComputeDegree.coeff-pow_of_nat_degree-le_of_eq-ite' {m = 2} {n = 1} {o = 2}
-              Polynomial.nat_degree-X-le (omega nat_arith) cX
-
-        c1 : ⟦ Polynomial.coeff (𝐗 {R = R} ^ₙ 2) ⟧ 2 ≡ 𝟙
-        c1 = c1' ∙ one-pow 2
-
-        c2 : (a : R) → ⟦ Polynomial.coeff (𝐂 a * 𝐗) ⟧ 2 ≡ 𝟘
-        c2 a =
-            ComputeDegree.coeff-mul-add_of_le-nat_degree_of_eq-ite {d = 2} {df = 0} {dg = 1}
-              (ComputeDegree.nat_degree-C-le a) Polynomial.nat_degree-X-le Polynomial.coeff-C
-              Polynomial.coeff-X (omega nat_arith)
-
-        c3 : (b : R) → ⟦ Polynomial.coeff (𝐂 b) ⟧ 2 ≡ 𝟘
-        c3 b = Polynomial.coeff-C
-
-        deg : (a b : R)
-            → ◌≤◌ {α = ℕ}
-                (Polynomial.nat_degree (𝐗 ^ₙ 2 + 𝐂 a * 𝐗 + 𝐂 b))
-                (max (max (2 * 1) (0 + 1)) 0)
-        deg a b =
-            Polynomial.nat_degree-add-le_of_le
-              (Polynomial.nat_degree-add-le_of_le
-                (Polynomial.nat_degree-pow-le_of_le 2 Polynomial.nat_degree-X-le)
-                (Polynomial.nat_degree-mul-le_of_le (ComputeDegree.nat_degree-C-le a)
-                  Polynomial.nat_degree-X-le))
-              (ComputeDegree.nat_degree-C-le b)
-
-        mx : ◌≤◌ {α = ℕ} (max (max (2 * 1) (0 + 1)) 0) 2
-        mx = omega nat_arith
-
-        mon : (a b : R) → Polynomial.Monic (𝐗 ^ₙ 2 + 𝐂 a * 𝐗 + 𝐂 b)
-        mon a b = Polynomial.Monic.of_nat_degree-le_of_coeff-eq-one 2 (le_trans (deg a b) mx) (
-            ComputeDegree.coeff-add_of_eq (ComputeDegree.coeff-add_of_eq c1 (c2 a)) (c3 b)
-            ∙ ap (◌+ 𝟘) (add-zero {M = R} 𝟙)
-            ∙ add-zero {M = R} 𝟙)
-
-        alg : (v i s a1 a2 r : K)
-            → v * i ≡ 𝟙
-            → s ^ₙ 2
-                + a1 * s
-                + (v ^ₙ 2 * (i ^ₙ 2 * (a2 - s * a1 + # 3 * r - s ^ₙ 2)) - a2 - # 3 * r)
-              ≡ 𝟘
-        alg v i s a1 a2 r h =
-            let e : v ^ₙ 2 * (i ^ₙ 2 * (a2 - s * a1 + # 3 * r - s ^ₙ 2))
-                ≡ (v * i) ^ₙ 2 * (a2 - s * a1 + # 3 * r - s ^ₙ 2) =
-              by_ring (reify terms) tt in
-            rw (e, h, one-pow {M = K} 2, one-mul {M = K}) (by_ring (reify terms) tt)
-
-        ev2 : CK.s ^ₙ 2 + W.a₁ * CK.s + (CK.u.val ^ₙ 2 * W'.a₂ - W.a₂ - # 3 * CK.r) ≡ 𝟘
-        ev2 =
-            let e = sym (ap (λ w. w.a₂) hCK) ∙ VariableChange.a₂ W CK in
-            rw e (alg _ _ _ _ _ _ (Units.mul-inv CK.u))
-
-        ev : (a b : R) (x : K)
-            → Polynomial.eval₂ (algebra_map R K) x (𝐗 ^ₙ 2 + 𝐂 a * 𝐗 + 𝐂 b)
-              ≡ x ^ₙ 2 + ⟦ algebra_map R K ⟧ a * x + ⟦ algebra_map R K ⟧ b
-        ev a b x =
-            simp (Polynomial.eval₂-add (algebra_map R K) x,
-                Polynomial.eval₂-mul (algebra_map R K) x, Polynomial.eval₂-C (algebra_map R K) x,
-                Polynomial.eval₂-X-pow (algebra_map R K) x, Polynomial.eval₂-X (algebra_map R K) x)
-              refl
-
-        eb : (r : R) (hr : ⟦ algebra_map R K ⟧ r ≡ CK.r)
-            → ⟦ algebra_map R K ⟧
-                (u.val ^ₙ 2 * (integral_model R W').a₂ - (integral_model R W).a₂ - # 3 * r)
-              ≡ CK.u.val ^ₙ 2 * W'.a₂ - W.a₂ - # 3 * CK.r
-        eb r hr = rw (map-sub {F = R →+* K} (algebra_map R K),
-            map-sub {F = R →+* K} (algebra_map R K), map-mul {F = R →+* K} (algebra_map R K),
-            map-mul {F = R →+* K} (algebra_map R K), map-pow {F = R →+* K} (algebra_map R K), hu,
-            map-of_nat {F = R →+* K} (algebra_map R K) 3, hr, integral_model-a₂-eq R W',
-            integral_model-a₂-eq R W)
-
-    pub t-integral_of_u-integral : ∃ λ (t : R). ⟦ algebra_map R K ⟧ t ≡ CK.t
-    t-integral_of_u-integral = obtain r-integral_of_u-integral λ r hr.
-        (IsIntegrallyClosed.IsIntegral-iff {R = R} {x = CK.t}).0
-          unfold mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.IsIntegralᵖ in
-            RingHom.IsIntegralElem.fold (
-              ∣ (𝐗 ^ₙ 2
-                  + 𝐂 ((integral_model R W).a₃ + r * (integral_model R W).a₁) * 𝐗
-                  + 𝐂 (
-                      u.val ^ₙ 6 * (integral_model R W').a₆
-                      - (integral_model R W).a₆
-                      - r * (integral_model R W).a₄
-                      - r ^ₙ 2 * (integral_model R W).a₂
-                      - r ^ₙ 3),
-                (mon _ _,
-                simp (Polynomial.eval₂-add, Polynomial.eval₂-mul, Polynomial.eval₂-X-pow,
-                    Polynomial.eval₂-C, Polynomial.eval₂-X, map-add {F = R →+* K},
-                    map-mul {F = R →+* K}, map-sub {F = R →+* K}, map-pow {F = R →+* K}, hr, hu,
-                    integral_model-a₁-eq R W, integral_model-a₂-eq R W, integral_model-a₃-eq R W,
-                    integral_model-a₄-eq R W, integral_model-a₆-eq R W, integral_model-a₆-eq R W',
-                    ap (λ (V : WeierstrassCurve K). V.a₆) (sym hCK) ∙ VariableChange.a₆ W CK,
-                    Units.val-inv-eq-inv-val CK.u, inv-pow CK.u.val 6,
-                    mul-inv_cancel_left₀ (pow-ne-zero 6 (Units.ne-zero CK.u)))
-                  (by_ring (reify terms) tt))) ∣₁)
-      where
-        cX : ⟦ Polynomial.coeff (𝐗 {R = R}) ⟧ 1 ≡ 𝟙
-        cX =
-            Polynomial.coeff-X
-            ∙ ite-eq_left_of_eq-true {dc = Nat.decidable_eq 1 1} 𝟙 𝟘
-                (propext (λ _. in_true, λ _. in_refl))
-
-        cC : (a : R) → ⟦ Polynomial.coeff (𝐂 a) ⟧ 0 ≡ a
-        cC a =
-            Polynomial.coeff-C
-            ∙ ite-eq_left_of_eq-true {dc = Nat.decidable_eq 0 0} a 𝟘
-                (propext (λ _. in_true, λ _. in_refl))
-
-        mon : (a b : R) → Polynomial.Monic (𝐗 ^ₙ 2 + 𝐂 a * 𝐗 + 𝐂 b)
-        mon a b =
-            Polynomial.Monic.of_nat_degree-le_of_coeff-eq-one 2
-              (le_trans
-                (Polynomial.nat_degree-add-le_of_le
-                  (Polynomial.nat_degree-add-le_of_le
-                    (Polynomial.nat_degree-pow-le_of_le 2 Polynomial.nat_degree-X-le)
-                    (Polynomial.nat_degree-mul-le_of_le (ComputeDegree.nat_degree-C-le a)
-                      Polynomial.nat_degree-X-le))
-                  (ComputeDegree.nat_degree-C-le b))
-                (omega nat_arith))
-              (rw
-                (ComputeDegree.coeff-add_of_eq
-                    (ComputeDegree.coeff-add_of_eq (Polynomial.coeff-X-pow_self 2) (
-                      ComputeDegree.coeff-mul-add_of_le-nat_degree_of_eq-ite
-                        (ComputeDegree.nat_degree-C-le a) Polynomial.nat_degree-X-le (cC a) cX
-                        (omega nat_arith)))
-                    Polynomial.coeff-C,
-                  add-zero, add-zero))
+  -- An admissible linear change of variables of Weierstrass curves defined over a ring `R` given by
+  -- a tuple `(u, r, s, t)` for some `u` in `R ˣ` and some `r, s, t` in `R`. As a matrix, it is
+  -- $$\begin{pmatrix} u^2 & 0 & r \cr u^2s & u^3 & t \cr 0 & 0 & 1 \end{pmatrix}.$$
+  -- In other words, this is the change of variables (X, Y) ↦ (u²X + r, u³Y + u²sX + t).
+  -- When `R` is a field, any two isomorphic Weierstrass equations are related by this.
+  pub record VariableChange {ℓ} (R : Type ℓ) ⦃rR : CommRing R⦄ : Type ℓ where
+    -- The `u` coefficient of an admissible linear change of variables, which must be a unit.
+    pub u : R ˣ
+    -- The `r` coefficient of an admissible linear change of variables.
+    pub r : R
+    -- The `s` coefficient of an admissible linear change of variables.
+    pub s : R
+    -- The `t` coefficient of an admissible linear change of variables.
+    pub t : R
 
   pub mod VariableChange where
-    -- A variable change over the fraction field between integral Weierstrass equations descends to
-    -- the base ring if its `u` coefficient descends to a unit of the base ring.
-    pub integral_of_u-integral {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W W' : WeierstrassCurve K}
-        ⦃intRW : IsIntegral R W⦄ ⦃intRW' : IsIntegral R W'⦄ {CK : VariableChange K}
-        (hCK : CK • W ≡ W') {u : R ˣ} (hu : ⟦ algebra_map R K ⟧ u.val ≡ CK.u.val)
-        → ∃ λ (CR : VariableChange R). base_change CR K ≡ CK
-    unfolding DFunLike.coe MonoidHom.mk' Units.map base_change map
-    integral_of_u-integral {R} ⦃intRW⦄ {CK} hCK {u} hu =
-        obtain (r-integral_of_u-integral ⦃intRW = intRW⦄ {CK = CK} hCK {u = u} hu) λ (r : R) hr.
-          obtain (s-integral_of_u-integral ⦃intRW = intRW⦄ {CK = CK} hCK {u = u} hu) λ (s : R) hs.
-            obtain (t-integral_of_u-integral ⦃intRW = intRW⦄ {CK = CK} hCK {u = u} hu) λ (t : R) ht.
-              ∣ (record { u = u; r = r; s = s; t = t }, ext (Units.ext hu) hr hs ht) ∣₁
+    instance abbrev pub coded {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (VariableChange R)
+    coded =
+        by_fields (_ × (_ × (_ × _))) (λ s. (s.u, (s.r, (s.s, s.t))))
+          (λ t. record { u = t.0; r = t.1.0; s = t.1.1.0; t = t.1.1.1 }) λ _. Id.refl
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K) where
-    pub valuation_Δ_aux-valuation-Δ-le-one : (h : IsIntegral R W)
-        → ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (Δ W)
-          ≤ 𝟙
-    valuation_Δ_aux-valuation-Δ-le-one h =
-        let instance ih = h in
-        let hr = Classical.choose_spec (enc (Δ-integral_of_IsIntegral R W)) in
-        rw (← out_eq hr) (
-          HeightOneSpectrum.valuation-le-one ⦃ddR = _⦄ (IsDiscreteValuationRing.maximal_ideal R)
-            (Classical.choose (enc (Δ-integral_of_IsIntegral R W))))
+    abbrev pub mk {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (u : R ˣ) (r s t : R) → VariableChange R
+    mk u r s t = record { u = u; r = r; s = s; t = t }
 
-    -- The valuation of the discriminant of a Weierstrass curve `W`,
-    -- which is at most 1 if `W` is integral. Zero otherwise.
-    unfoldable pub valuation_Δ_aux : Subtype λ (v : ℤ ᵐ⁰). v ≤ᵖ 𝟙
-    valuation_Δ_aux =
-        diteᶜ (IsIntegralᵖ R W)
-          (λ h.
-            (⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                  (IsDiscreteValuationRing.maximal_ideal R) ⟧
-                (Δ W),
-              valuation_Δ_aux-valuation-Δ-le-one (dec h)))
-          λ _. (⊥ₒ, bot-le)
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      pub ext :
+          {x y : VariableChange R} (u : x.u ≡ y.u) (r : x.r ≡ y.r) (s : x.s ≡ y.s) (t : x.t ≡ y.t)
+          → x ≡ y
+      ext u r s t i = record { u = u i; r = r i; s = s i; t = t i }
 
-    pub valuation-Δ_aux_eq_of_IsIntegral : ⦃hW : IsIntegral R W⦄
-        → valuation_Δ_aux.0 ≡ ⟦ HeightOneSpectrum.valuation
-              ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (Δ W)
-    unfolding valuation_Δ_aux
-    valuation-Δ_aux_eq_of_IsIntegral ⦃hW⦄ = simp (dite-eq_left_of_eq-true (is_true hW))
+      pub ext_iff :
+          {x y : VariableChange R} → x ≡ y ↔ x.u ≡ y.u × (x.r ≡ y.r × (x.s ≡ y.s × x.t ≡ y.t))
+      ext_iff = (λ h. rw h (refl, (refl, (refl, refl))), λ (a, (b, (c, d))). ext a b c d)
 
-  -- A Weierstrass equation over the fraction field `K` is minimal if the (multiplicative) valuation
-  -- of its discriminant is maximal among all isomorphic integral Weierstrass equations.
-  -- We still use 'minimal' for the naming, so as to standardize the naming with Silverman's book.
-  pub record IsMinimal {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K) : Type 0 where
-    pub val_Δ_maximal' :
-        MaximalFor
-          (λ (C : VariableChange K). IsIntegralᵖ R (C • W))
-          (λ C. valuation_Δ_aux R (C • W))
-          𝟙
+      instance abbrev pub has_one : One (VariableChange R)
+      has_one = record { one = record { u = 𝟙; r = 𝟘; s = 𝟘; t = 𝟘 } }
 
-  abbrev pub IsMinimalᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      → Ω
-  IsMinimalᵖ R W = ⟪ IsMinimal R W ⟫
+      -- The identity linear change of variables given by the identity matrix.
+      pub one_def : 𝟙 {α = VariableChange R} ≡ record { u = 𝟙; r = 𝟘; s = 𝟘; t = 𝟘 }
+      one_def = refl
 
-  pub mod IsMinimal where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} where
-      instance abbrev pub encodes : Enc (IsMinimal R W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsMinimal R W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (val_Δ_maximal : MaximalFor
-            (λ (C : VariableChange K). IsIntegralᵖ R (C • W))
-            (λ C. valuation_Δ_aux R (C • W))
-            𝟙)
-          → IsMinimal R W
-      mk val_Δ_maximal = record { val_Δ_maximal' = val_Δ_maximal }
-
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-        → IsMinimal R W
-          ↔ MaximalFor
-              (λ (C : VariableChange K). IsIntegralᵖ R (C • W))
-              (λ C. valuation_Δ_aux R (C • W))
-              𝟙
-    iff R W = (λ h. h.val_Δ_maximal', mk)
-
-    pub val-Δ_maximal {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-        ⦃i : IsMinimal R ⦃frRK = h⦄ W⦄
-        → MaximalFor
-            (λ (C : VariableChange K). IsIntegralᵖ R (C • W))
-            (λ C. valuation_Δ_aux R ⦃frRK = h⦄ (C • W))
-            𝟙
-    val-Δ_maximal ⦃i⦄ = dec i.val_Δ_maximal'
-
-  from IsMinimal use encodes as IsMinimal-encodes, mere as IsMinimal-mere
-
-  instance pub is_integral {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-      ⦃minRW : IsMinimal R W⦄
-      → IsIntegral R W
-  is_integral R {K} ⦃frRK⦄ {W} = dec (
-      rw (one-smul (VariableChange K) W) at
-        (MaximalFor.unfold (IsMinimal.val-Δ_maximal {h = frRK} {W = W})).0)
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K) where
-    pub exists_IsMinimal : ∃ λ (C : VariableChange K). IsMinimal R (C • W)
-    exists_IsMinimal =
-        obtain
-          (exists_MaximalFor_of_WellFoundedGt (λ C. IsIntegralᵖ R (C • W))
-            (λ C. valuation_Δ_aux R (C • W)) (out_ex (enc (exists_IsIntegral R W))))
-          λ C hC.
-            let o = one-smul (VariableChange K) (C • W) in
-            ∣ (C,
-              IsMinimal.mk (
-                MaximalFor.fold (rw o (MaximalFor.unfold hC).0,
-                  λ j hj h.
-                    rw (o, ← smul_assoc j C W)
-                      ((MaximalFor.unfold hC).1 (j • C) (rw (← smul_assoc j C W) at hj)
-                        (rw (o, ← smul_assoc j C W) at h))))) ∣₁
-
-    -- A minimal Weierstrass equation for a given Weierstrass curve over `K`.
-    unfoldable pub minimal : WeierstrassCurve K
-    minimal = Exists.choose (enc exists_IsMinimal) • W
-
-  instance pub is_minimal_minimal {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-      → IsMinimal R (minimal R W)
-  unfolding minimal
-  is_minimal_minimal R {W} =
-      dec (Exists.choose_spec (in_exists (∥∥₁_map (exists_IsMinimal R W) λ (x, hx). (x, enc hx))))
-
-  -- The reduction of a Weierstrass curve over `K` given by a minimal Weierstrass equation,
-  -- which is a Weierstrass curve over the residue field of `R`.
-  unfoldable pub reduction {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      ⦃minRW : IsMinimal R W⦄
-      → WeierstrassCurve (IsLocalRing.ResidueField R)
-  reduction R W = map (integral_model R W) (IsLocalRing.residue R)
-
-  -- A minimal Weierstrass equation has good reduction if and only if
-  -- the valuation of its discriminant is 1.
-  pub record HasGoodReduction {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃domR : IsDomain R⦄ ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
-      ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      : Type 0 where
-    pub to_is_minimal : IsMinimal R W
-    pub open to_is_minimal use *
-    pub good_reduction' :
-        ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-            (IsDiscreteValuationRing.maximal_ideal R) ⟧
-          (Δ W)
-        ≐ 𝟙
-
-  abbrev pub HasGoodReductionᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      → Ω
-  HasGoodReductionᵖ R W = ⟪ HasGoodReduction R W ⟫
-
-  pub mod HasGoodReduction where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} where
-      instance abbrev pub encodes : Enc (HasGoodReduction R W)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasGoodReduction R W)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          ⦃to_is_minimal : IsMinimal R W⦄
-          (good_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (Δ W)
-            ≐ 𝟙)
-          → HasGoodReduction R W
-      mk ⦃to_is_minimal⦄ good_reduction = record {
-        to_is_minimal = to_is_minimal;
-        good_reduction' = good_reduction;
+      instance abbrev pub has_mul : Mul (VariableChange R)
+      has_mul = record {
+        mul = λ C C'. record {
+          u = C.u * C'.u;
+          r = C.r * C'.u.val ^ₙ 2 + C'.r;
+          s = C'.u.val * C.s + C'.s;
+          t = C.t * C'.u.val ^ₙ 3 + C.r * C'.s * C'.u.val ^ₙ 2 + C'.t;
+        };
       }
 
-  from HasGoodReduction use encodes as HasGoodReduction-encodes, mere as HasGoodReduction-mere
+      -- The composition of two linear changes of variables given by matrix multiplication.
+      pub mul_def : (C C' : VariableChange R)
+          → C * C' ≡ record {
+            u = C.u * C'.u;
+            r = C.r * C'.u.val ^ₙ 2 + C'.r;
+            s = C'.u.val * C.s + C'.s;
+            t = C.t * C'.u.val ^ₙ 3 + C.r * C'.s * C'.u.val ^ₙ 2 + C'.t;
+          }
+      mul_def C C' = refl
 
-  instance pub HasGoodReduction-to_is_minimal {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-      ⦃i : HasGoodReduction R ⦃frRK = h⦄ W⦄
-      → IsMinimal R ⦃frRK = h⦄ W
-  HasGoodReduction-to_is_minimal ⦃i⦄ = i.to_is_minimal
-
-  pub mod HasGoodReduction where
-    pub good_reduction {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-        ⦃i : HasGoodReduction R ⦃frRK = h⦄ W⦄
-        → ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              ⦃frRK = h⦄
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (Δ W)
-          ≡ 𝟙
-    good_reduction ⦃i⦄ = out_eq i.good_reduction'
-
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-        → HasGoodReduction R W
-          ↔ IsMinimal R W
-            × ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                  (IsDiscreteValuationRing.maximal_ideal R) ⟧
-                (Δ W)
-              ≡ 𝟙
-    iff R W = (λ h. (h.to_is_minimal, out_eq h.good_reduction'),
-        λ (a, b). mk ⦃to_is_minimal = a⦄ (in_eq b))
-
-    pub intro {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-        ⦃to_is_minimal : IsMinimal R W⦄
-        (good_reduction : ⟦ HeightOneSpectrum.valuation
-              ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (Δ W)
-          ≡ 𝟙)
-        → HasGoodReduction R W
-    intro ⦃to_is_minimal⦄ good_reduction = record {
-      to_is_minimal = to_is_minimal;
-      good_reduction' = in_eq good_reduction;
+    instance abbrev pub has_inv {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ → Inv (VariableChange R)
+    has_inv = record {
+      inv = λ C. record {
+        u = C.u ⁻¹;
+        r = - C.r * (C.u ⁻¹).val ^ₙ 2;
+        s = - C.s * (C.u ⁻¹).val;
+        t = (C.r * C.s - C.t) * (C.u ⁻¹).val ^ₙ 3;
+      };
     }
 
-    pub iff_IsElliptic-reduction {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-        ⦃hW : IsMinimal R W⦄
-        → HasGoodReduction R W ↔ IsElliptic (reduction R W)
-    unfolding IsDiscreteValuationRing.maximal_ideal reduction
-    iff_IsElliptic-reduction R {K} {W} ⦃hW⦄ =
-        let instance d = IsPrincipalIdealRing.is_dedekind_domain R in
-        let m = IsDiscreteValuationRing.maximal_ideal R in
-        let r = Δ (integral_model R W) in
-        let s = ⟦ HeightOneSpectrum.valuation K m ⟧ (⟦ algebra_map R K ⟧ r) in
-        let g = Le.le-ge_iff_eq (HeightOneSpectrum.valuation-le-one m r) in
-        Iff.trans
-          (simp (map-Δ _, IsUnit.iff_ne-zero, IsLocalRing.residue-eq-zero_iff)
-            (Iff.trans
-              (Iff.trans {B = IsMinimal R W × s ≡ 𝟙} (rw (integral_model-Δ-eq _) (iff R W))
-                (λ p. not-lt.1 (g.1 p.1), λ n. (hW, g.0 (not-lt.0 n))))
-              (Iff.not (HeightOneSpectrum.valuation-lt-one_iff_mem m r))))
-          (Iff.symm (IsElliptic.iff (reduction R W)))
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      -- The inverse of a linear change of variables given by matrix inversion.
+      pub inv_def : (C : VariableChange R)
+          → C ⁻¹ ≡ record {
+            u = C.u ⁻¹;
+            r = - C.r * (C.u ⁻¹).val ^ₙ 2;
+            s = - C.s * (C.u ⁻¹).val;
+            t = (C.r * C.s - C.t) * (C.u ⁻¹).val ^ₙ 3;
+          }
+      inv_def C = refl
 
-  -- A minimal Weierstrass equation has multiplicative reduction if and only if the valuation of its
-  -- discriminant is less than 1 and the valuation of `c₄` equals 1.
-  pub record HasMultiplicativeReduction {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃domR : IsDomain R⦄ ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
-      ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      : Type 0 where
-    pub to_is_minimal : IsMinimal R W
-    pub open to_is_minimal use *
-    pub bad_reduction' :
-        ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-            (IsDiscreteValuationRing.maximal_ideal R) ⟧
-          (Δ W)
-        < 𝟙
-    pub multiplicative_reduction' :
-        ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-            (IsDiscreteValuationRing.maximal_ideal R) ⟧
-          (c₄ W)
-        ≐ 𝟙
+      pub group-mul_assoc : (x y z : VariableChange R) → x * y * z ≐ x * (y * z)
+      unfolding Units-computes
+      group-mul_assoc x y z = in_eq (
+          ext (mul_assoc _ _ _) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt))
 
-  abbrev pub HasMultiplicativeReductionᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      → Ω
-  HasMultiplicativeReductionᵖ R W = ⟪ HasMultiplicativeReduction R W ⟫
+      pub group-inv-mul_cancel : (C : VariableChange R) → C ⁻¹ * C ≐ 𝟙
+      unfolding Units-computes
+      group-inv-mul_cancel C = in_eq (
+          ext (Units.ext (Units.inv-mul C.u))
+            (ring_using (in_ring R ⨾ (e 2)) (reify terms) found tt)
+            (ring_using (in_ring R ⨾ (e 1)) (reify terms) found tt)
+            (ring_using (in_ring R ⨾ (e 3) ⨾ (e 2)) (reify terms) found tt))
+        where
+          e : (n : ℕ) → (C.u ⁻¹).val ^ₙ n * C.u.val ^ₙ n ≡ 𝟙
+          e n = pow-mul-pow-eq-one n (Units.inv-mul C.u)
 
-  pub mod HasMultiplicativeReduction where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} where
-      instance abbrev pub encodes : Enc (HasMultiplicativeReduction R W)
-      encodes = by_prf λ x _ _. x
+      instance abbrev pub group : Group (VariableChange R)
+      group = Group.of_defaults group-mul_assoc o m group-inv-mul_cancel
+        where
+          o : (C : VariableChange R) → 𝟙 * C ≐ C
+          o _ = in_eq (
+              simp
+                (one-mul {M = R ˣ} _, zero-mul {M₀ = R} _, zero-add {M = R} _, mul-zero {M₀ = R} _))
 
-      instance pub mere : Mere (HasMultiplicativeReduction R W)
-      mere = Root.mere λ x _ _. x
+          m : (C : VariableChange R) → C * 𝟙 ≐ C
+          m _ = in_eq (
+              simp (mul-one {M = R ˣ} _, one-pow {M = R}, mul-one {M = R} _, add-zero {M = R} _,
+                one-mul {M = R} _, mul-zero {M₀ = R} _))
 
-      pub mk :
-          ⦃to_is_minimal : IsMinimal R W⦄
-          (bad_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (Δ W)
-            < 𝟙)
-          (multiplicative_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (c₄ W)
-            ≐ 𝟙)
-          → HasMultiplicativeReduction R W
-      mk ⦃to_is_minimal⦄ bad_reduction multiplicative_reduction = record {
-        to_is_minimal = to_is_minimal;
-        bad_reduction' = bad_reduction;
-        multiplicative_reduction' = multiplicative_reduction;
-      }
+  from VariableChange use
+      coded as VariableChange-coded, has_one as VariableChange-has_one,
+      has_mul as VariableChange-has_mul, has_inv as VariableChange-has_inv,
+      group as VariableChange-group
 
-  from HasMultiplicativeReduction use
-      encodes as HasMultiplicativeReduction-encodes, mere as HasMultiplicativeReduction-mere
+  instance abbrev pub has_smul {ℓ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ → SMul (VariableChange R) (WeierstrassCurve R)
+  has_smul = record {
+    smul = λ C W. record {
+      a₁ = (C.u ⁻¹).val * (W.a₁ + # 2 * C.s);
+      a₂ = (C.u ⁻¹).val ^ₙ 2 * (W.a₂ - C.s * W.a₁ + # 3 * C.r - C.s ^ₙ 2);
+      a₃ = (C.u ⁻¹).val ^ₙ 3 * (W.a₃ + C.r * W.a₁ + # 2 * C.t);
+      a₄ =
+          (C.u ⁻¹).val ^ₙ 4
+          * (W.a₄
+              - C.s * W.a₃
+              + # 2 * C.r * W.a₂
+              - (C.t + C.r * C.s) * W.a₁
+              + # 3 * C.r ^ₙ 2
+              - # 2 * C.s * C.t);
+      a₆ =
+          (C.u ⁻¹).val ^ₙ 6
+          * (W.a₆
+              + C.r * W.a₄
+              + C.r ^ₙ 2 * W.a₂
+              + C.r ^ₙ 3
+              - C.t * W.a₃
+              - C.t ^ₙ 2
+              - C.r * C.t * W.a₁);
+    };
+  }
 
-  instance pub HasMultiplicativeReduction-to_is_minimal {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-      ⦃i : HasMultiplicativeReduction R ⦃frRK = h⦄ W⦄
-      → IsMinimal R ⦃frRK = h⦄ W
-  HasMultiplicativeReduction-to_is_minimal ⦃i⦄ = i.to_is_minimal
+  pub mod VariableChange where
+    -- The Weierstrass curve over `R` induced by an admissible linear change of variables
+    -- (X, Y) ↦ (u²X + r, u³Y + u²sX + t) for some `u` in `R ˣ` and some `r, s, t` in `R`.
+    pub def {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+        (C : VariableChange R)
+        → C • W ≡ record {
+          a₁ = (C.u ⁻¹).val * (W.a₁ + # 2 * C.s);
+          a₂ = (C.u ⁻¹).val ^ₙ 2 * (W.a₂ - C.s * W.a₁ + # 3 * C.r - C.s ^ₙ 2);
+          a₃ = (C.u ⁻¹).val ^ₙ 3 * (W.a₃ + C.r * W.a₁ + # 2 * C.t);
+          a₄ =
+              (C.u ⁻¹).val ^ₙ 4
+              * (W.a₄
+                  - C.s * W.a₃
+                  + # 2 * C.r * W.a₂
+                  - (C.t + C.r * C.s) * W.a₁
+                  + # 3 * C.r ^ₙ 2
+                  - # 2 * C.s * C.t);
+          a₆ =
+              (C.u ⁻¹).val ^ₙ 6
+              * (W.a₆
+                  + C.r * W.a₄
+                  + C.r ^ₙ 2 * W.a₂
+                  + C.r ^ₙ 3
+                  - C.t * W.a₃
+                  - C.t ^ₙ 2
+                  - C.r * C.t * W.a₁);
+        }
+    def W C = refl
 
-  pub mod HasMultiplicativeReduction where
-    pub multiplicative_reduction {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-        ⦃i : HasMultiplicativeReduction R ⦃frRK = h⦄ W⦄
-        → ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              ⦃frRK = h⦄
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (c₄ W)
-          ≡ 𝟙
-    multiplicative_reduction ⦃i⦄ = out_eq i.multiplicative_reduction'
+  instance abbrev pub mul_action {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      → MulAction (VariableChange R) (WeierstrassCurve R)
+  mul_action {R} = record {
+    to_semigroup_action = record {
+      to_smul = has_smul;
+      mul_smul' =
+          unfold Units-computes in
+          λ C C' W.
+            let e : (n : ℕ) → (C'.u ⁻¹).val ^ₙ n * C'.u.val ^ₙ n ≡ 𝟙 =
+              λ n. pow-mul-pow-eq-one n (Units.inv-mul C'.u) in
+            in_eq (
+              ext (ring_using (in_ring R ⨾ (e 1)) (reify terms) found tt)
+                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2)) (reify terms) found tt)
+                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2) ⨾ (e 3)) (reify terms) found tt)
+                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2) ⨾ (e 3) ⨾ (e 4)) (reify terms) found tt)
+                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2) ⨾ (e 3) ⨾ (e 4) ⨾ (e 5) ⨾ (e 6))
+                  (reify terms) found tt));
+    };
+    one_smul' =
+        unfold law in
+        λ W. in_eq (
+          ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt) (by_ring (reify terms) tt));
+  }
 
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-        → let instance i = IsPrincipalIdealRing.is_dedekind_domain R in
-          HasMultiplicativeReduction R W
-          ↔ IsMinimal R W
-            × (⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (Δ W) < 𝟙
-                × ⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (c₄ W)
-                  ≡ 𝟙)
-    iff R W = (λ h. (h.to_is_minimal, (h.bad_reduction', out_eq h.multiplicative_reduction')),
-        λ (m, (b, c)). mk ⦃to_is_minimal = m⦄ b (in_eq c))
+  pub mod VariableChange where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+        (C : VariableChange R) where
+      pub a₁ : (C • W).a₁ ≡ (C.u ⁻¹).val * (W.a₁ + # 2 * C.s)
+      a₁ = refl
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ where
-      pub intro :
-          ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} ⦃to_is_minimal : IsMinimal R W⦄
-          (bad_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (Δ W)
-            < 𝟙)
-          (multiplicative_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (c₄ W)
-            ≡ 𝟙)
-          → HasMultiplicativeReduction R W
-      intro ⦃to_is_minimal⦄ bad_reduction multiplicative_reduction = record {
-        to_is_minimal = to_is_minimal;
-        bad_reduction' = bad_reduction;
-        multiplicative_reduction' = in_eq multiplicative_reduction;
-      }
+      pub a₂ : (C • W).a₂ ≡ (C.u ⁻¹).val ^ₙ 2 * (W.a₂ - C.s * W.a₁ + # 3 * C.r - C.s ^ₙ 2)
+      a₂ = refl
 
-      pub bad_reduction :
-          {h : IsFractionRing R K} {W : WeierstrassCurve K}
-          ⦃i : HasMultiplicativeReduction R ⦃frRK = h⦄ W⦄
-          → ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                ⦃frRK = h⦄
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (Δ W)
-            < 𝟙
-      bad_reduction ⦃i⦄ = i.bad_reduction'
+      pub a₃ : (C • W).a₃ ≡ (C.u ⁻¹).val ^ₙ 3 * (W.a₃ + C.r * W.a₁ + # 2 * C.t)
+      a₃ = refl
 
-  -- A minimal Weierstrass equation has additive reduction if and only if the valuation of its
-  -- discriminant is less than 1 and the valuation of `c₄` is less than 1.
-  pub record HasAdditiveReduction {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃domR : IsDomain R⦄ ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
-      ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      : Type 0 where
-    pub to_is_minimal : IsMinimal R W
-    pub open to_is_minimal use *
-    pub bad_reduction' :
-        ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-            (IsDiscreteValuationRing.maximal_ideal R) ⟧
-          (Δ W)
-        < 𝟙
-    pub additive_reduction' :
-        ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-            (IsDiscreteValuationRing.maximal_ideal R) ⟧
-          (c₄ W)
-        < 𝟙
+      pub a₄ :
+          (C • W).a₄
+          ≡ (C.u ⁻¹).val ^ₙ 4
+            * (W.a₄
+                - C.s * W.a₃
+                + # 2 * C.r * W.a₂
+                - (C.t + C.r * C.s) * W.a₁
+                + # 3 * C.r ^ₙ 2
+                - # 2 * C.s * C.t)
+      a₄ = refl
 
-  abbrev pub HasAdditiveReductionᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      → Ω
-  HasAdditiveReductionᵖ R W = ⟪ HasAdditiveReduction R W ⟫
+      pub a₆ :
+          (C • W).a₆
+          ≡ (C.u ⁻¹).val ^ₙ 6
+            * (W.a₆
+                + C.r * W.a₄
+                + C.r ^ₙ 2 * W.a₂
+                + C.r ^ₙ 3
+                - C.t * W.a₃
+                - C.t ^ₙ 2
+                - C.r * C.t * W.a₁)
+      a₆ = refl
 
-  pub mod HasAdditiveReduction where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} where
-      instance abbrev pub encodes : Enc (HasAdditiveReduction R W)
-      encodes = by_prf λ x _ _. x
+      pub b₂ :
+          WeierstrassCurve.b₂ (C • W) ≡ (C.u ⁻¹).val ^ₙ 2 * (WeierstrassCurve.b₂ W + # 12 * C.r)
+      unfolding WeierstrassCurve.b₂
+      b₂ = by_ring (reify terms) tt
 
-      instance pub mere : Mere (HasAdditiveReduction R W)
-      mere = Root.mere λ x _ _. x
+      pub b₄ :
+          WeierstrassCurve.b₄ (C • W)
+          ≡ (C.u ⁻¹).val ^ₙ 4
+            * (WeierstrassCurve.b₄ W + C.r * WeierstrassCurve.b₂ W + # 6 * C.r ^ₙ 2)
+      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄
+      b₄ = by_ring (reify terms) tt
 
-      pub mk :
-          ⦃to_is_minimal : IsMinimal R W⦄
-          (bad_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (Δ W)
-            < 𝟙)
-          (additive_reduction : ⟦ HeightOneSpectrum.valuation
-                ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-                (IsDiscreteValuationRing.maximal_ideal R) ⟧
-              (c₄ W)
-            < 𝟙)
-          → HasAdditiveReduction R W
-      mk ⦃to_is_minimal⦄ bad_reduction additive_reduction = record {
-        to_is_minimal = to_is_minimal;
-        bad_reduction' = bad_reduction;
-        additive_reduction' = additive_reduction;
-      }
+      pub b₆ :
+          WeierstrassCurve.b₆ (C • W)
+          ≡ (C.u ⁻¹).val ^ₙ 6
+            * (WeierstrassCurve.b₆ W
+                + # 2 * C.r * WeierstrassCurve.b₄ W
+                + C.r ^ₙ 2 * WeierstrassCurve.b₂ W
+                + # 4 * C.r ^ₙ 3)
+      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆
+      b₆ = by_ring (reify terms) tt
 
-  from HasAdditiveReduction use
-      encodes as HasAdditiveReduction-encodes, mere as HasAdditiveReduction-mere
+      pub b₈ :
+          WeierstrassCurve.b₈ (C • W)
+          ≡ (C.u ⁻¹).val ^ₙ 8
+            * (WeierstrassCurve.b₈ W
+                + # 3 * C.r * WeierstrassCurve.b₆ W
+                + # 3 * C.r ^ₙ 2 * WeierstrassCurve.b₄ W
+                + C.r ^ₙ 3 * WeierstrassCurve.b₂ W
+                + # 3 * C.r ^ₙ 4)
+      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆ WeierstrassCurve.b₈
+      b₈ = by_ring (reify terms) tt
 
-  instance pub HasAdditiveReduction-to_is_minimal {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-      ⦃i : HasAdditiveReduction R ⦃frRK = h⦄ W⦄
-      → IsMinimal R ⦃frRK = h⦄ W
-  HasAdditiveReduction-to_is_minimal ⦃i⦄ = i.to_is_minimal
+      pub c₄ : WeierstrassCurve.c₄ (C • W) ≡ (C.u ⁻¹).val ^ₙ 4 * WeierstrassCurve.c₄ W
+      unfolding WeierstrassCurve.c₄
+      c₄ = rw (b₂, b₄) (by_ring (reify terms) tt)
 
-  pub mod HasAdditiveReduction where
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-        → let instance i = IsPrincipalIdealRing.is_dedekind_domain R in
-          HasAdditiveReduction R W
-          ↔ IsMinimal R W
-            × (⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (Δ W) < 𝟙
-                × ⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (c₄ W)
-                  < 𝟙)
-    iff R W = (λ h. (h.to_is_minimal, (h.bad_reduction', h.additive_reduction')),
-        λ (m, (b, c)). mk ⦃to_is_minimal = m⦄ b c)
+      pub c₆ : WeierstrassCurve.c₆ (C • W) ≡ (C.u ⁻¹).val ^ₙ 6 * WeierstrassCurve.c₆ W
+      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆ WeierstrassCurve.c₆
+      c₆ = by_ring (reify terms) tt
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-        ⦃i : HasAdditiveReduction R ⦃frRK = h⦄ W⦄ where
-      pub bad_reduction :
-          ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              ⦃frRK = h⦄
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (Δ W)
-          < 𝟙
-      bad_reduction = i.bad_reduction'
+      pub Δ : WeierstrassCurve.Δ (C • W) ≡ (C.u ⁻¹).val ^ₙ 12 * WeierstrassCurve.Δ W
+      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆ WeierstrassCurve.b₈
+          WeierstrassCurve.Δ
+      Δ = by_ring (reify terms) tt
 
-      pub additive_reduction :
-          ⟦ HeightOneSpectrum.valuation ⦃ddR = IsPrincipalIdealRing.is_dedekind_domain R⦄ K
-              ⦃frRK = h⦄
-              (IsDiscreteValuationRing.maximal_ideal R) ⟧
-            (c₄ W)
-          < 𝟙
-      additive_reduction = i.additive_reduction'
+  pub is_elliptic_hsmul_variable_change {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) (C : VariableChange R)
+      ⦃ellW : IsElliptic W⦄
+      → IsElliptic (C • W)
+  is_elliptic_hsmul_variable_change W C = record {
+    is_unit' =
+        rw VariableChange.Δ (IsUnit.mul (IsUnit.pow 12 (Units.is_unit (C.u ⁻¹))) (IsUnit-Δ W));
+  }
 
-  -- A minimal Weierstrass equation has split multiplicative reduction if and only if
-  -- the polynomial c₄ T ^ 2 + a₁ c₄ T - (54 b₆ - 3 b₂ b₄ + a₂ c₄) splits in the residue field.
-  --
-  -- To see how this expression arises, note that the node `(x₀, y₀)` has second order Taylor
-  -- expansion (Y - y₀)^2 + a_1(X - x₀)(Y - y₀) - (3x₀ + a_2)(X - x₀)^2 where x₀ = (18 b₆ - b₂ b₄) /
-  -- c₄.
-  pub record HasSplitMultiplicativeReduction {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃domR : IsDomain R⦄ ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
-      ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      : Type 0 where
-    pub to_has_multiplicative_reduction : HasMultiplicativeReduction R W
-    pub open to_has_multiplicative_reduction use *
-    pub split_multiplicative_reduction' :
-        let instance i = to_has_multiplicative_reduction in
-        Polynomial.Splits (
-          Polynomial.map (algebra_map R (IsLocalRing.ResidueField R)) (
-            𝐂 (c₄ (integral_model R W)) * 𝐗 ^ₙ 2
-            + 𝐂 ((integral_model R W).a₁ * c₄ (integral_model R W)) * 𝐗
-            - 𝐂 (
-                # 54 * b₆ (integral_model R W)
-                - # 3 * b₂ (integral_model R W) * b₄ (integral_model R W)
-                + (integral_model R W).a₂ * c₄ (integral_model R W))))
+  pub mod VariableChange where
+    pub Δ' {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+        (C : VariableChange R) ⦃ellW : IsElliptic W⦄
+        → WeierstrassCurve.Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄
+          ≡ C.u ⁻¹ ^ₙ 12 * WeierstrassCurve.Δ' W
+    unfolding IsUnit.unit Units.copy WeierstrassCurve.Δ'
+    Δ' W C = Units.ext_iff.1 (Δ W C)
 
-  abbrev pub HasSplitMultiplicativeReductionᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-      → Ω
-  HasSplitMultiplicativeReductionᵖ R W = ⟪ HasSplitMultiplicativeReduction R W ⟫
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
+      (C : VariableChange R) ⦃ellW : IsElliptic W⦄ where
+    pub coe-VariableChange-Δ' :
+        (Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄).val
+        ≡ (C.u ⁻¹).val ^ₙ 12 * (Δ' W).val
+    unfolding IsUnit.unit Units.copy Δ'
+    coe-VariableChange-Δ' = rw VariableChange.Δ
 
-  pub mod HasSplitMultiplicativeReduction where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} where
-      instance abbrev pub encodes : Enc (HasSplitMultiplicativeReduction R W)
-      encodes = by_prf λ x _ _. x
+    pub inv-VariableChange-Δ' :
+        (Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄) ⁻¹ ≡ C.u ^ₙ 12 * (Δ' W) ⁻¹
+    unfolding Units-computes
+    inv-VariableChange-Δ' = rw (VariableChange.Δ', mul-inv {α = R ˣ} _) refl
 
-      instance pub mere : Mere (HasSplitMultiplicativeReduction R W)
-      mere = Root.mere λ x _ _. x
+    pub coe-inv-VariableChange-Δ' :
+        ((Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄) ⁻¹).val
+        ≡ C.u.val ^ₙ 12 * ((Δ' W) ⁻¹).val
+    coe-inv-VariableChange-Δ' =
+        ap (λ u'. u'.val) inv-VariableChange-Δ' ∙ rw (Units.val-mul, Units.val-pow-eq-pow-val)
 
-      pub mk :
-          ⦃to_has_multiplicative_reduction : HasMultiplicativeReduction R W⦄
-          (split_multiplicative_reduction : Polynomial.Splits (
-            Polynomial.map (algebra_map R (IsLocalRing.ResidueField R)) (
-              𝐂 (c₄ (integral_model R W)) * 𝐗 ^ₙ 2
-              + 𝐂 ((integral_model R W).a₁ * c₄ (integral_model R W)) * 𝐗
-              - 𝐂 (
-                  # 54 * b₆ (integral_model R W)
-                  - # 3 * b₂ (integral_model R W) * b₄ (integral_model R W)
-                  + (integral_model R W).a₂ * c₄ (integral_model R W)))))
-          → HasSplitMultiplicativeReduction R W
-      mk ⦃to_has_multiplicative_reduction⦄ split_multiplicative_reduction = record {
-        to_has_multiplicative_reduction = to_has_multiplicative_reduction;
-        split_multiplicative_reduction' = split_multiplicative_reduction;
-      }
+  pub mod VariableChange where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      pub j : (W : WeierstrassCurve R) (C : VariableChange R) ⦃ellW : IsElliptic W⦄
+          → WeierstrassCurve.j (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄
+            ≡ WeierstrassCurve.j W
+      unfolding WeierstrassCurve.j
+      j W C = rw (coe-inv-VariableChange-Δ' W C, c₄ W C, mul-pow {M = R}, ← pow-mul {M = R},
+          ← mul_assoc {G = R}, mul_right_comm {G = R} (C.u.val ^ₙ 12), ← mul-pow {M = R},
+          Units.mul-inv {α = R}, one-pow {M = R}, one-mul {M = R})
 
-  from HasSplitMultiplicativeReduction use
-      encodes as HasSplitMultiplicativeReduction-encodes,
-      mere as HasSplitMultiplicativeReduction-mere
+      mod _ {κ} (C : VariableChange R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+          (φ : R →+* A) where
+        -- ## Maps and base changes
 
-  instance pub HasSplitMultiplicativeReduction-to_has_multiplicative_reduction {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-      ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-      ⦃i : HasSplitMultiplicativeReduction R ⦃frRK = h⦄ W⦄
-      → HasMultiplicativeReduction R ⦃frRK = h⦄ W
-  HasSplitMultiplicativeReduction-to_has_multiplicative_reduction ⦃i⦄ =
-      i.to_has_multiplicative_reduction
+        -- The change of variables mapped over a ring homomorphism `φ : R →+* A`.
+        unfoldable pub map : VariableChange A
+        map = record {
+          u = ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} φ) ⟧ C.u;
+          r = ⟦ φ ⟧ C.r;
+          s = ⟦ φ ⟧ C.s;
+          t = ⟦ φ ⟧ C.t;
+        }
 
-  pub mod HasSplitMultiplicativeReduction where
-    pub rec-is_integral {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ (frRK : IsFractionRing R K) (W : WeierstrassCurve K)
-        ⦃to_has_multiplicative_reduction : El (HasMultiplicativeReductionᵖ R ⦃frRK = frRK⦄ W)⦄
-        → IsIntegral R W
-    rec-is_integral {R} frRK W ⦃to_has_multiplicative_reduction⦄ =
-        let instance ifrRK = frRK in
-        is_integral R
-          ⦃minRW = (dec {P = HasMultiplicativeReduction R W}
-            to_has_multiplicative_reduction).to_is_minimal⦄
+        pub map-u : map.u ≡ ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} φ) ⟧ C.u
+        unfolding DFunLike.coe map
+        map-u = refl
 
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ (W : WeierstrassCurve K)
-        → HasSplitMultiplicativeReduction R W
-          ↔ ∃ λ (to_has_multiplicative_reduction : El (HasMultiplicativeReductionᵖ R W)).
-            let instance i =
-              rec-is_integral frRK W
-                ⦃to_has_multiplicative_reduction = to_has_multiplicative_reduction⦄ in
-            Polynomial.Splits (
-              Polynomial.map (algebra_map R (IsLocalRing.ResidueField R)) (
-                𝐂 (c₄ (integral_model R W)) * 𝐗 ^ₙ 2
-                + 𝐂 ((integral_model R W).a₁ * c₄ (integral_model R W)) * 𝐗
-                - 𝐂 (
-                    # 54 * b₆ (integral_model R W)
-                    - # 3 * b₂ (integral_model R W) * b₄ (integral_model R W)
-                    + (integral_model R W).a₂ * c₄ (integral_model R W))))
-    iff R W = (λ h. ∣ (enc h.to_has_multiplicative_reduction, h.split_multiplicative_reduction') ∣₁,
-        λ e. obtain e λ m. mk ⦃to_has_multiplicative_reduction = dec m⦄)
+        pub map-s : map.s ≡ ⟦ φ ⟧ C.s
+        unfolding DFunLike.coe map
+        map-s = refl
 
-    pub split_multiplicative_reduction {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ {h : IsFractionRing R K} {W : WeierstrassCurve K}
-        ⦃i : HasSplitMultiplicativeReduction R ⦃frRK = h⦄ W⦄
-        → let instance ih = h in
-          Polynomial.Splits (
-            Polynomial.map (algebra_map R (IsLocalRing.ResidueField R)) (
-              𝐂 (c₄ (integral_model R W)) * 𝐗 ^ₙ 2
-              + 𝐂 ((integral_model R W).a₁ * c₄ (integral_model R W)) * 𝐗
-              - 𝐂 (
-                  # 54 * b₆ (integral_model R W)
-                  - # 3 * b₂ (integral_model R W) * b₄ (integral_model R W)
-                  + (integral_model R W).a₂ * c₄ (integral_model R W))))
-    split_multiplicative_reduction ⦃i⦄ = dec i.split_multiplicative_reduction'
+        pub map-t : map.t ≡ ⟦ φ ⟧ C.t
+        unfolding DFunLike.coe map
+        map-t = refl
 
-  pub mod HasGoodReduction where
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K} where
-      pub or-HasMultiplicativeReduction-or-HasAdditiveReduction : ⦃minRW : IsMinimal R W⦄
-          → HasGoodReduction R W ∨₁ HasMultiplicativeReduction R W ∨₁ HasAdditiveReduction R W
-      or-HasMultiplicativeReduction-or-HasAdditiveReduction ⦃minRW⦄ =
-          let instance d = IsPrincipalIdealRing.is_dedekind_domain R in
-          let hΔ : ⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (Δ W)
-              ≤ 𝟙 =
-            rw (← integral_model-Δ-eq R W) (HeightOneSpectrum.valuation-le-one _ _) in
-          let hc : ⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧
-                (c₄ W)
-              ≤ 𝟙 =
-            rw (← integral_model-c₄-eq R W) (HeightOneSpectrum.valuation-le-one _ _) in
-          by_em
-            (⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (Δ W) ≡ 𝟙)
-            (λ e. or_inl (intro e))
-            λ n.
-              let hl = lt_of_le_of_ne' hΔ λ e. n (sym e) in
-              by_em
-                (⟦ HeightOneSpectrum.valuation K (IsDiscreteValuationRing.maximal_ideal R) ⟧ (c₄ W)
-                  ≡ 𝟙)
-                (λ e. or_inr (or_inl (HasMultiplicativeReduction.intro hl e)))
-                λ m. or_inr (or_inr (record {
-                  to_is_minimal = minRW;
-                  bad_reduction' = hl;
-                  additive_reduction' = lt_of_le_of_ne' hc λ e. m (sym e);
-                }))
+        pub map-r : map.r ≡ ⟦ φ ⟧ C.r
+        unfolding DFunLike.coe map
+        map-r = refl
 
-      pub not-HasMultiplicativeReduction :
-          (hW : HasGoodReduction R W) → ¬ HasMultiplicativeReduction R W
-      not-HasMultiplicativeReduction hW h = ne_of_lt h.bad_reduction' (out_eq hW.good_reduction')
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      mod _ (C : VariableChange R) where
+        -- The change of variables base changed to an algebra `A` over `R`.
+        unfoldable pub base_change {κ} :
+            (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ → VariableChange A
+        base_change A = map C (algebra_map R A)
 
-      pub not-HasAdditiveReduction : (hW : HasGoodReduction R W) → ¬ HasAdditiveReduction R W
-      not-HasAdditiveReduction hW h = ne_of_lt h.bad_reduction' (out_eq hW.good_reduction')
+        pub map-id : map C (RingHom.id R) ≡ C
+        unfolding DFunLike.coe MonoidHom.mk' Units.map map
+        map-id = refl
 
-  pub mod HasMultiplicativeReduction where
-    pub not-HasGoodReduction {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-        (hW : HasMultiplicativeReduction R W)
-        → ¬ HasGoodReduction R W
-    not-HasGoodReduction R hW h = ne_of_lt hW.bad_reduction' (out_eq h.good_reduction')
+        pub map-map {κ μ} :
+            {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (φ : R →+* A) {B : Type μ} ⦃cB : Coded B⦄
+            ⦃rB : CommRing B⦄ (ψ : A →+* B)
+            → map (map C φ) ψ ≡ map C (RingHom.comp ψ φ)
+        unfolding DFunLike.coe MonoidHom.mk' Units.map map ◌≡ᵖ◌
+        map-map φ ψ = refl
 
-  pub mod HasAdditiveReduction where
-    pub not-HasGoodReduction {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-        (hW : HasAdditiveReduction R W)
-        → ¬ HasGoodReduction R W
-    not-HasGoodReduction R hW h = ne_of_lt hW.bad_reduction' (out_eq h.good_reduction')
+        pub map-base_change {κ μ ν} :
+            {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {A : Type μ}
+            ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ ⦃algSA : Algebra S A⦄
+            ⦃stR : IsScalarTower R S A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄
+            ⦃algRB : Algebra R B⦄ ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄
+            (ψ : A →ₐ⟨ S ⟩ B)
+            → map (base_change A) (RingHomClass.to_ring_hom ψ) ≡ base_change B
+        unfolding DFunLike.coe MonoidHom.mk' Units.map base_change map
+        map-base_change ψ = ap (map C) (AlgHom.comp-algebra_map_of_tower R ψ)
 
-  pub mod HasMultiplicativeReduction where
-    pub not-HasAdditiveReduction {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-        (hW : HasMultiplicativeReduction R W)
-        → ¬ HasAdditiveReduction R W
-    not-HasAdditiveReduction R hW h =
-        ne_of_lt h.additive_reduction' (out_eq hW.multiplicative_reduction')
+      mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ where
+        pub map-Injective :
+            {φ : R →+* A} (hφ : Injective ⟦ φ ⟧) → Injective λ (C : VariableChange R). map C φ
+        unfolding DFunLike.coe MonoidHom.mk' Units.map map
+        map-Injective hφ = Injective.fold λ a b h.
+            ext (Units.ext (Injective.unfold hφ _ _ (ap (λ c. c.u.val) h)))
+              (Injective.unfold hφ _ _ (ap (λ c. c.r) h))
+              (Injective.unfold hφ _ _ (ap (λ c. c.s) h))
+              (Injective.unfold hφ _ _ (ap (λ c. c.t) h))
 
-  pub mod HasAdditiveReduction where
-    pub not-HasMultiplicativeReduction {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃dvrR : IsDiscreteValuationRing R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {W : WeierstrassCurve K}
-        (hW : HasAdditiveReduction R W)
-        → ¬ HasMultiplicativeReduction R W
-    not-HasMultiplicativeReduction R hW h =
-        ne_of_lt hW.additive_reduction' (out_eq h.multiplicative_reduction')
+        -- The map over a ring homomorphism of a change of variables is a group homomorphism.
+        unfoldable pub map_hom : (φ : R →+* A) → VariableChange R →* VariableChange A
+        unfolding map
+        map_hom φ = record {
+          to_one_hom = record {
+            to_fun = λ C. map C φ;
+            map_one'' = in_eq (
+                ext (map-one (Units.map (MonoidHom.of_class φ))) (map-zero φ) (map-zero φ)
+                  (map-zero φ));
+          };
+          map_mul'' = λ C C'. in_eq (
+              ext (map-mul (Units.map (MonoidHom.of_class φ)) C.u C'.u)
+                (simp (map-add φ, map-mul φ, map-pow φ, Units.coe-map)
+                  (simp MonoidHom.coe-of_class refl))
+                (simp (map-add φ, map-mul φ, Units.coe-map) (simp MonoidHom.coe-of_class refl))
+                (simp (map-add φ, map-mul φ, map-pow φ, Units.coe-map)
+                  (simp MonoidHom.coe-of_class refl)));
+        }
 
-pub from WeierstrassCurve.IsIntegral use
-    encodes as WeierstrassCurve-IsIntegral-encodes, mere as WeierstrassCurve-IsIntegral-mere
-pub from WeierstrassCurve.IsMinimal use
-    encodes as WeierstrassCurve-IsMinimal-encodes, mere as WeierstrassCurve-IsMinimal-mere
+  pub map-VariableChange {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) (C : VariableChange R)
+      {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (φ : R →+* A)
+      → VariableChange.map C φ • map W φ ≡ map (C • W) φ
+  unfolding DFunLike.coe MonoidHom.mk' Units.map VariableChange.map map
+  map-VariableChange {R} W C {A} φ =
+      ext (M refl (P refl (M t2 refl)))
+        (M (E 2 refl) (S (P (S refl (M refl refl)) (M t3 refl)) (E 2 refl)))
+        (M (E 3 refl) (P (P refl (M refl refl)) (M t2 refl)))
+        (M (E 4 refl) (
+          S
+            (P (S (P (S refl (M refl refl)) (M (M t2 refl) refl)) (M (P refl (M refl refl)) refl))
+              (M t3 (E 2 refl)))
+            (M (M t2 refl) refl)))
+        (M (E 6 refl) (
+          S
+            (S (S (P (P (P refl (M refl refl)) (M (E 2 refl) refl)) (E 3 refl)) (M refl refl))
+              (E 2 refl))
+            (M (M refl refl) refl)))
+    where
+      M : {a b : R} {c d : A} → c ≡ ⟦ φ ⟧ a → d ≡ ⟦ φ ⟧ b → c * d ≡ ⟦ φ ⟧ (a * b)
+      M x y = ap₂ ◌*◌ x y ∙ sym (map-mul {M = R} φ _ _)
+
+      P : {a b : R} {c d : A} → c ≡ ⟦ φ ⟧ a → d ≡ ⟦ φ ⟧ b → c + d ≡ ⟦ φ ⟧ (a + b)
+      P x y = ap₂ ◌+◌ x y ∙ sym (map-add {M = R} φ _ _)
+
+      S : {a b : R} {c d : A} → c ≡ ⟦ φ ⟧ a → d ≡ ⟦ φ ⟧ b → c - d ≡ ⟦ φ ⟧ (a - b)
+      S x y = ap₂ ◌-◌ x y ∙ sym (map-sub {G = R} φ _ _)
+
+      E : {a : R} {c : A} (n : ℕ) → c ≡ ⟦ φ ⟧ a → c ^ n ≡ ⟦ φ ⟧ (a ^ n)
+      E n x = ap (λ z. z ^ n) x ∙ sym (map-pow {G = R} φ _ n)
+
+      t2 : # 2 ≡ ⟦ φ ⟧ (# 2)
+      t2 = sym (map-of_nat {R = R} φ 2)
+
+      t3 : # 3 ≡ ⟦ φ ⟧ (# 3)
+      t3 = sym (map-of_nat {R = R} φ 3)
+
+pub from WeierstrassCurve.VariableChange use
+    coded as WeierstrassCurve-VariableChange-coded,
+    has_one as WeierstrassCurve-VariableChange-has_one,
+    has_mul as WeierstrassCurve-VariableChange-has_mul,
+    has_inv as WeierstrassCurve-VariableChange-has_inv,
+    group as WeierstrassCurve-VariableChange-group
 pub from WeierstrassCurve use
-    is_integral as WeierstrassCurve-is_integral,
-    is_minimal_minimal as WeierstrassCurve-is_minimal_minimal,
-    HasGoodReduction-to_is_minimal as WeierstrassCurve-HasGoodReduction-to_is_minimal,
-    HasMultiplicativeReduction-to_is_minimal as WeierstrassCurve-HasMultiplicativeReduction-to_is_minimal,
-    HasAdditiveReduction-to_is_minimal as WeierstrassCurve-HasAdditiveReduction-to_is_minimal,
-    HasSplitMultiplicativeReduction-to_has_multiplicative_reduction as WeierstrassCurve-HasSplitMultiplicativeReduction-to_has_multiplicative_reduction
-pub from WeierstrassCurve.HasGoodReduction use
-    encodes as WeierstrassCurve-HasGoodReduction-encodes,
-    mere as WeierstrassCurve-HasGoodReduction-mere
-pub from WeierstrassCurve.HasMultiplicativeReduction use
-    encodes as WeierstrassCurve-HasMultiplicativeReduction-encodes,
-    mere as WeierstrassCurve-HasMultiplicativeReduction-mere
-pub from WeierstrassCurve.HasAdditiveReduction use
-    encodes as WeierstrassCurve-HasAdditiveReduction-encodes,
-    mere as WeierstrassCurve-HasAdditiveReduction-mere
-pub from WeierstrassCurve.HasSplitMultiplicativeReduction use
-    encodes as WeierstrassCurve-HasSplitMultiplicativeReduction-encodes,
-    mere as WeierstrassCurve-HasSplitMultiplicativeReduction-mere
+    has_smul as WeierstrassCurve-has_smul, mul_action as WeierstrassCurve-mul_action
+
+-- ── rulesets
+pub ruleset simps = (WeierstrassCurve.VariableChange.map-u, WeierstrassCurve.VariableChange.map-s,
+    WeierstrassCurve.VariableChange.map-t, WeierstrassCurve.VariableChange.map-id,
+    WeierstrassCurve.VariableChange.map-base_change, WeierstrassCurve.VariableChange.map-r,
+    WeierstrassCurve.VariableChange.j)
+
+pub ruleset unmarked = (WeierstrassCurve.is_elliptic_hsmul_variable_change)

@@ -1,188 +1,212 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Subobject`.
+-- What the library has under `Subring`.
 
-pub from mathlib.Algebra.Homology.ImageToKernel.Subobject use of_le_as_image_to_kernel
-pub from mathlib.CategoryTheory.Generator.Basic.Subobject use
-    eq_of_IsDetecting, eq_of_le_of_IsDetecting, inf-eq_of_IsDetecting
-pub from mathlib.CategoryTheory.Simple.Subobject use Simple_iff_IsAtom, is_simple_order, nontrivial
-pub from mathlib.CategoryTheory.Subobject.ArtinianObject.Subobject use well_founded_lt
-pub from mathlib.CategoryTheory.Subobject.Basic use Subobject
-pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use
-    IsPullback-aux, ThinSkeleton-mk-representative-eq_self, arrow_congr, arrow_mono, coded,
-    eq-mk_of_comm, eq_of_comm, eq_of_comp-arrow-eq, eq_of_comp-arrow-eq_iff, exists_comp,
-    exists_eq-mk_of_Mono, exists_iso-map, exists_le_exists_iff_of_Mono, exists_le_of_comm,
-    exists_pullback-le, faithful_pullback, has_colimits_of_size, has_finite_limits,
-    has_limits_of_shape, has_limits_of_size, image_factorization, image_factorization-F-I,
-    image_factorization-F-m, ind, ind₂, is_equivalence_mono_over_representative, is_pullback,
-    iso_of_eq-hom, iso_of_eq-inv, iso_of_eq_mk-hom, iso_of_eq_mk-inv, iso_of_mk_eq-hom,
-    iso_of_mk_eq-inv, iso_of_mk_eq_mk-hom, iso_of_mk_eq_mk-inv, le-mk_of_comm, le-pullback_exists,
-    le-pullback_of_comm, le_of_comm, lift-mk, lower, lower-iso, lower_comm, lower_equivalence,
-    lower_equivalence-counit_iso, lower_equivalence-functor, lower_equivalence-inverse,
-    lower_equivalence-unit_iso, map-comp, map-id, map-mk, map-obj-Injective, map-pullback,
-    map_iso_to_order_iso_apply, map_iso_to_order_iso_symm_apply, mk, mk-arrow, mk-eq-mk_of_comm,
-    mk-eq_of_comm, mk-le-mk_of_comm, mk-le_of_comm, mk-lt-mk_iff_of_comm, mk-lt-mk_of_comm,
-    mk_surjective, mono, mono_of_le_mk, mono_of_mk_le, mono_of_mk_le_mk, of_le-arrow,
-    of_le-arrow_assoc, of_le-comp-of_le, of_le-comp-of_le_assoc, of_le-comp-of_le_mk,
-    of_le-comp-of_le_mk_assoc, of_le-mk-le-mk_of_comm, of_le_mk-comp, of_le_mk-comp-of_mk_le,
-    of_le_mk-comp-of_mk_le_assoc, of_le_mk-comp-of_mk_le_mk, of_le_mk-comp-of_mk_le_mk_assoc,
-    of_le_refl, of_mk_le-arrow, of_mk_le-comp-of_le, of_mk_le-comp-of_le_assoc,
-    of_mk_le-comp-of_le_mk, of_mk_le-comp-of_le_mk_assoc, of_mk_le_mk-comp,
-    of_mk_le_mk-comp-of_mk_le, of_mk_le_mk-comp-of_mk_le_assoc, of_mk_le_mk-comp-of_mk_le_mk,
-    of_mk_le_mk-comp-of_mk_le_mk_assoc, of_mk_le_mk_refl, partial_order, pullback-comp, pullback-id,
-    pullback-map_self, pullback-obj, pullback-obj-mk, pullback_exists_eq_self_of_Mono,
-    representative-arrow, representative-coe, skeletal, underlying, underlying-arrow,
-    underlying-arrow_assoc, underlying_iso-arrow, underlying_iso-arrow_apply,
-    underlying_iso-arrow_assoc, underlying_iso-hom-comp-eq-mk, underlying_iso-hom-comp-eq-mk_assoc
-unfoldable pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use
-    arrow, equiv_mono_over, exists, exists_comp_representative_iso, exists_iso_image,
-    exists_pullback_adj, iso_of_eq, iso_of_eq_mk, iso_of_mk_eq, iso_of_mk_eq_mk, lift,
-    lower_adjunction, lower_comp_representative_iso, lower₂, map, map_iso, map_iso_to_order_iso,
-    map_pullback_adj, of_le, of_le_mk, of_mk_le, of_mk_le_mk, pullback, pullback_π, representative,
-    representative_iso, underlying_iso
-pub from mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject use
-    Classifier, Classifier-mono_truth, Classifier-χ
-pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject use
-    Factors, factor_thru-add, factor_thru-add-sub-factor_thru_left,
-    factor_thru-add-sub-factor_thru_right, factor_thru-arrow, factor_thru-arrow_assoc,
-    factor_thru-comp-arrow, factor_thru-eq-zero, factor_thru-mk_self, factor_thru-of_le,
-    factor_thru-zero, factor_thru_right, factor_thru_self, le_of_Factors, mk-Factors_iff,
-    mk-Factors_self
-unfoldable pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject use
-    Factorsᵖ, factor_thru, hom_of_factors
-pub from mathlib.CategoryTheory.Subobject.HasCardinalLt.Subobject use HasCardinalLt-of_Mono
-pub from mathlib.CategoryTheory.Subobject.Lattice.Subobject use
-    Epi-iff_mk-eq-top, Finset-inf-Factors, Finset-inf-arrow-Factors, Finset-sup-Factors,
-    IsIso-arrow_iff_eq-top, IsIso-iff_mk-eq-top, Nontrivial-of_not-IsZero,
-    Subsingleton-of_IsInitial, Subsingleton-of_IsZero, bot-Factors_iff_zero, bot-arrow,
-    bot-eq-initial_to, bot-eq-zero, bounded_order, complete_lattice, complete_semilattice_inf,
-    complete_semilattice_sup, eq-top_of_IsIso-arrow, exists_pullback-eq-inf_of_Mono, functor,
-    functor-map, functor-obj, inf-Factors, inf-IsPullback, inf-arrow-Factors_left,
-    inf-arrow-Factors_right, inf-comp_left, inf-comp_left_assoc, inf-comp_right,
-    inf-comp_right_assoc, inf-eq-map-pullback, inf-eq-map-pullback', inf-le_left, inf-le_right,
-    inf-map, inf-pullback, inf_def, inhabited, is_iso_top_arrow, lattice, le-inf, le-s_inf,
-    le-s_sup, le_inf_cone, le_inf_cone-π-app-none, map-bot, map-top, mk-eq-bot_iff_zero,
-    mk-eq-top_of_IsIso, order_bot, order_top, prod-eq-inf, pullback-top, pullback_self, s_inf-le,
-    s_sup-le, semilattice_inf, semilattice_sup, sup-Factors_of_Factors_left,
-    sup-Factors_of_Factors_right, sup-Iso-image-hom, sup-Iso-image-inv, sup_mono_factorization,
-    sup_mono_factorization-I, sup_mono_factorization-e, sup_mono_factorization-m,
-    symm_apply_mem_iff_mem-image, top-Factors, top-eq-id, top_arrow_is_iso,
-    underlying_iso-inv-top-arrow, underlying_iso-inv-top-arrow_assoc, underlying_iso-top-hom,
-    wide_cospan, wide_cospan-map-term, wide_pullback, wide_pullback_ι_mono
-unfoldable pub from mathlib.CategoryTheory.Subobject.Lattice.Subobject use
-    bot_coe_iso_initial, bot_coe_iso_zero, inf, s_inf, s_sup, small_coproduct_desc,
-    subobject_order_iso, sup, sup-Iso-image, sup_is_image, wide_pullback_ι
-pub from mathlib.CategoryTheory.Subobject.Limits.Subobject use
-    exists_eq-image_subobject, exists_mk-eq-image_subobject, mk-eq-image_subobject_of_Mono,
-    pullback-kernel_subobject, sup-eq-image_subobject
-pub from mathlib.CategoryTheory.Subobject.NoetherianObject.Subobject use well_founded_gt
-pub from mathlib.CategoryTheory.Subobject.Presheaf.Subobject use
-    presheaf, presheaf-map, presheaf-obj
-pub from mathlib.Instances.SpecialCases.Limits.Subobject use
-    bounded_order_of_abelian, lattice_of_abelian
-pub mod Classifier where
-  pub from mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier use
-      coded, hom-comp-hom, hom-comp-hom_assoc, hom_refl, is_iso_hom, is_pullback,
-      is_terminal_from-eq-χ₀, mk_of_terminal_Ω₀, mk_of_terminal_Ω₀-truth, mk_of_terminal_Ω₀-Ω,
-      mk_of_terminal_Ω₀-Ω₀, mk_of_terminal_Ω₀-χ, mk_of_terminal_Ω₀-χ₀, of_equivalence,
-      of_equivalence-truth, of_equivalence-Ω, of_equivalence-Ω₀, of_equivalence-χ,
-      of_equivalence-χ₀, of_iso, of_iso-truth, of_iso-Ω, of_iso-Ω₀, of_iso-χ, of_iso-χ₀,
-      pullback-χ-obj-mk-truth, surjective_χ, truth-comp-hom, truth-comp-hom_assoc,
-      truth_as_subobject, uniq, unique_hom_Ω₀, unique_up_to_iso-hom, unique_up_to_iso-inv,
-      χ-comp-hom, χ-comp-hom_assoc, χ-pullback-obj-mk-truth-arrow
-  unfoldable pub from mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier use
-      hom, is_terminal_Ω₀, representable_by, unique_up_to_iso
-pub mod Factors where
-  pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject.Factors use
-      add, comp-arrow, iff, left_of_Factors-add, of_Factors_right, of_le, right_of_Factors-add,
-      self, zero
-  pub from mathlib.CategoryTheory.Subobject.Lattice.Subobject.Factors use
-      left_of_inf-Factors, right_of_inf-Factors
+unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subring use closure_equiv_adjoin_int
+unfoldable pub from mathlib.Algebra.Field.Subfield.Defs.Subring use to_subfield
+pub from mathlib.Algebra.Ring.Subring.Basic.Subring use
+    InClosure-rec_on, IsMulCommutative-closure, IsMulCommutative-i_sup, List-prod-mem, List-sum-mem,
+    Multiset-prod-mem, Multiset-sum-mem, card-top, center-coe-div, center-coe-inv, center-eq-top,
+    center-le-centralizer, center-prod, center-smul_comm_class_left, center-smul_comm_class_right,
+    center-to_subsemiring, center_congr_apply_coe, center_congr_symm_apply_coe,
+    center_to_mul_opposite_apply_coe, center_to_mul_opposite_symm_apply_coe,
+    centralizer-eq-top_iff_subset, centralizer-le, centralizer-to_non_unital_subring,
+    centralizer-to_submonoid, centralizer-to_subsemiring, centralizer-univ, closure-empty,
+    closure-eq, closure-eq_of_le, closure-i_union, closure-insert-int_cast, closure-insert-nat_cast,
+    closure-insert-one, closure-insert-zero, closure-le, closure-le-centralizer-centralizer,
+    closure-s_union, closure-singleton-int_cast, closure-singleton-nat_cast, closure-singleton-one,
+    closure-singleton-zero, closure-union, closure-univ, closure_induction, closure_induction₂,
+    closure_mono, coe-bot, coe-center, coe-centralizer, coe-comap, coe-equiv_map_of_injective_apply,
+    coe-i_inf, coe-i_sup_of_Directed, coe-inclusion, coe-inf, coe-map, coe-prod, coe-s_inf,
+    coe-s_sup_of_DirectedOn, coe-top, comap-center-le-center, comap-comap, comap-equiv-eq-map_symm,
+    comap-i_inf, comap-inf, comap-map-eq, comap-map-eq_self, comap-map-eq_self_of_Injective,
+    comap-top, comm_ring_subtype_mem_center, complete_lattice, decidable_mem_center, eq-top_iff',
+    exists_List_of_mem-closure, field, fintype_subtype_mem_top, gc-map-comap, has_bot, has_min,
+    has_top, inclusion-Injective, inf_set, inhabited, is_mul_commutative_closure,
+    is_mul_commutative_i_sup, map-bot, map-center-eq, map-center-le-center, map-comap-eq,
+    map-comap-eq_self, map-comap-eq_self_of_Surjective, map-equiv-eq-comap_symm, map-i_inf,
+    map-i_sup, map-id, map-inf, map-le_iff_le-comap, map-map, map-sup, mem-bot, mem-center_iff,
+    mem-centralizer_iff, mem-closure, mem-closure-image_of, mem-closure_iff, mem-closure_of_mem,
+    mem-comap, mem-i_inf, mem-i_sup_of_Directed, mem-inf, mem-map, mem-map-equiv, mem-prod,
+    mem-s_inf, mem-s_sup_of_DirectedOn, mem-top, not_mem_of_not_mem-closure, prod-bot-sup-bot-prod,
+    prod-mem, prod-top, prod_mono, prod_mono_left, prod_mono_right, range-fst, range-snd,
+    range-subtype, s_inf-to_add_subgroup, s_inf-to_submonoid, smul_comm_class_center_left,
+    smul_comm_class_subtype_mem_center, smul_def, subset-closure, sum-mem,
+    to_add_subgroup-StrictMono, to_add_subgroup-StrictMono-gcongr, to_add_subgroup-eq-top,
+    to_add_subgroup-top, to_add_subgroup_mono, to_add_subgroup_mono-gcongr, to_submonoid-StrictMono,
+    to_submonoid_mono, to_subsemiring-StrictMono, to_subsemiring-StrictMono-gcongr,
+    to_subsemiring-eq-top, to_subsemiring-top, to_subsemiring_mono, to_subsemiring_mono-gcongr,
+    top-prod, top-prod-top, top_equiv_apply, top_equiv_symm_apply_coe
+unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.Subring use
+    center, center_congr, center_to_mul_opposite, centralizer, closure, comap,
+    equiv_map_of_injective, gi, inclusion, inf, map, prod, prod_equiv, top, top_equiv
+pub from mathlib.Algebra.Ring.Subring.Defs use Subring
+pub from mathlib.Algebra.Ring.Subring.Defs.Subring use
+    add-mem, coded, coe-Set-mk, coe-add, coe-copy, coe-eq-zero_iff, coe-int_cast, coe-mk', coe-mul,
+    coe-nat_cast, coe-neg, coe-of_class, coe-one, coe-pow, coe-subtype, coe-to_add_subgroup,
+    coe-to_submonoid, coe-to_subsemiring, coe-zero, copy-eq, copy-to_subsemiring, ext, ext_iff,
+    is_domain_subtype_mem, mem-carrier, mem-mk, mem-mk', mem-to_add_subgroup, mem-to_submonoid,
+    mem-to_subsemiring, mk, mk'-to_add_subgroup, mk'-to_submonoid, mk-eq-zero, mk-le-mk, mul-mem,
+    neg-mem, neg-mem', no_zero_divisors_subtype_mem, nontrivial_subtype_mem, one-mem,
+    one-mem-to_non_unital_subring, partial_order, pow-mem, set_like, sub-mem, subring_class,
+    subtype-Injective, subtype_apply, to_add_subgroup, to_add_subgroup-Injective, to_comm_ring,
+    to_non_unital_subring, to_non_unital_subring-to_subring, to_ring, to_submonoid-Injective,
+    to_subsemiring-Injective, to_subsemiring_inj, zero-mem, zsmul-mem
+unfoldable pub from mathlib.Algebra.Ring.Subring.Defs.Subring use copy, mk', of_class, subtype
+pub from mathlib.Algebra.Ring.Subring.MulOpposite.Subring use
+    add_equiv_op_apply_coe, add_equiv_op_symm_apply_coe, coe-op, coe-unop, le-op_iff, mem-op,
+    mem-unop, mop_ring_equiv_op_apply_coe, mop_ring_equiv_op_symm_apply, op-Injective, op-bot,
+    op-closure, op-eq-bot, op-eq-top, op-i_inf, op-i_sup, op-inf, op-le-op_iff, op-le_iff, op-s_inf,
+    op-s_sup, op-sup, op-to_subsemiring, op-top, op-unop, op_equiv_apply, op_equiv_symm_apply,
+    op_inj, ring_equiv_op_mop_apply, ring_equiv_op_mop_symm_apply_coe, unop-Injective, unop-bot,
+    unop-closure, unop-eq-bot, unop-eq-top, unop-i_inf, unop-i_sup, unop-inf, unop-le-unop_iff,
+    unop-op, unop-s_inf, unop-s_sup, unop-sup, unop-to_subsemiring, unop-top, unop_inj
+unfoldable pub from mathlib.Algebra.Ring.Subring.MulOpposite.Subring use
+    add_equiv_op, mop_ring_equiv_op, op, op_equiv, ring_equiv_op_mop, unop
+pub from mathlib.Algebra.Ring.Subring.Order.Subring use
+    ordered_subtype-coe, to_is_ordered_ring, to_is_strict_ordered_ring
+unfoldable pub from mathlib.Algebra.Ring.Subring.Order.Subring use ordered_subtype
+pub from mathlib.Algebra.Ring.Subring.Pointwise.Subring use
+    coe-i_sup-eq-i_union-Finset-coe-bi_sup, coe_pointwise_smul, covariant_class,
+    le_pointwise_smul_iff₀, mem-inv_pointwise_smul_iff, mem-inv_pointwise_smul_iff₀,
+    mem-smul_pointwise_iff_exists, mem_pointwise_smul_iff_inv-smul-mem,
+    mem_pointwise_smul_iff_inv-smul-mem₀, pointwise_central_scalar, pointwise_mul_action,
+    pointwise_smul-le_iff₀, pointwise_smul-le_pointwise_smul_iff,
+    pointwise_smul-le_pointwise_smul_iff₀, pointwise_smul-subset_iff,
+    pointwise_smul-to_add_subgroup, pointwise_smul-to_subsemiring, pointwise_smul_def, smul-bot,
+    smul-closure, smul-mem_pointwise_smul, smul-mem_pointwise_smul_iff,
+    smul-mem_pointwise_smul_iff₀, smul-sup, subset_pointwise_smul_iff
+pub from mathlib.Analysis.Normed.Ring.Basic.Subring use normed_ring, seminormed_ring
+pub from mathlib.Data.Matrix.Basic.Subring use coe-matrix
+unfoldable pub from mathlib.Data.Matrix.Basic.Subring use matrix
+pub from mathlib.Instances.SpecialCases.Ring.Subring use algebra, finite
+pub from mathlib.RingTheory.IntegralClosure.IntegrallyClosed.Subring use
+    IsIntegrallyClosed-iff, IsIntegrallyClosedIn-iff, integral_closure-Subring-le_iff,
+    integral_closure-le_iff
+pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.Subring use IsLocalRing-of_IsUnit
+pub from mathlib.RingTheory.Valuation.LocalSubring.Subring use
+    eq-i_inf_of_IsIntegrallyClosedIn, exists_le-ValuationSubring_of_IsIntegrallyClosedIn
+pub from mathlib.Topology.Algebra.Ring.Basic.Subring use
+    IsClosed-topological_closure, continuous_smul, is_mul_commutative_topological_closure,
+    is_semitopological_ring, is_topological_ring, le-topological_closure,
+    topological_closure_minimal, topological_closure_mono
+unfoldable pub from mathlib.Topology.Algebra.Ring.Basic.Subring use topological_closure
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Homology.ImageToKernel.Subobject.of_le_as_image_to_kernel,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.ThinSkeleton-mk-representative-eq_self,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.arrow_congr,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_eq-hom,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_eq-inv,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_eq_mk-hom,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_eq_mk-inv,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_mk_eq-hom,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_mk_eq-inv,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_mk_eq_mk-hom,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.iso_of_mk_eq_mk-inv,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.lift-mk,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.lower_comm,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.map_iso_to_order_iso_apply,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.map_iso_to_order_iso_symm_apply,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.mk-arrow,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le-arrow,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le-arrow_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le-comp-of_le,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le-comp-of_le_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le-comp-of_le_mk,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le-comp-of_le_mk_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le_mk-comp,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le_mk-comp-of_mk_le,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le_mk-comp-of_mk_le_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le_mk-comp-of_mk_le_mk,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le_mk-comp-of_mk_le_mk_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_le_refl,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le-arrow,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le-comp-of_le,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le-comp-of_le_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le-comp-of_le_mk,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le-comp-of_le_mk_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le_mk-comp,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le_mk-comp-of_mk_le,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le_mk-comp-of_mk_le_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le_mk-comp-of_mk_le_mk,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le_mk-comp-of_mk_le_mk_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.of_mk_le_mk_refl,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.pullback-map_self,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.pullback_exists_eq_self_of_Mono,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.representative-arrow,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying-arrow,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying-arrow_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying_iso-arrow,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying_iso-arrow_apply,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying_iso-arrow_assoc,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying_iso-hom-comp-eq-mk,
-    mathlib.CategoryTheory.Subobject.Basic.Subobject.underlying_iso-hom-comp-eq-mk_assoc,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.hom-comp-hom,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.hom-comp-hom_assoc,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.hom_refl,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.is_terminal_from-eq-χ₀,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.pullback-χ-obj-mk-truth,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.truth-comp-hom,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.truth-comp-hom_assoc,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.unique_up_to_iso-hom,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.unique_up_to_iso-inv,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.χ-comp-hom,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.χ-comp-hom_assoc,
-    mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.χ-pullback-obj-mk-truth-arrow,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-add-sub-factor_thru_left,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-add-sub-factor_thru_right,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-arrow,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-arrow_assoc,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-comp-arrow,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-eq-zero,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-mk_self,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru-zero,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.factor_thru_self,
-    mathlib.CategoryTheory.Subobject.FactorThru.Subobject.mk-Factors_iff,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.Finset-inf-Factors,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.bot-arrow,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.inf-Factors,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.map-top,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.sup-Iso-image-hom,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.sup-Iso-image-inv,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.underlying_iso-inv-top-arrow,
-    mathlib.CategoryTheory.Subobject.Lattice.Subobject.underlying_iso-inv-top-arrow_assoc)
+pub ruleset simps = (mathlib.Algebra.Ring.Subring.Basic.Subring.center-eq-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.center-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.center_congr_apply_coe,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.center_congr_symm_apply_coe,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.center_to_mul_opposite_apply_coe,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.center_to_mul_opposite_symm_apply_coe,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.centralizer-eq-top_iff_subset,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.centralizer-univ,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-empty,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-eq,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-insert-int_cast,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-insert-nat_cast,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-insert-one,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-insert-zero,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-le,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-singleton-int_cast,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-singleton-nat_cast,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-singleton-one,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-singleton-zero,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.closure-univ,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-centralizer,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-comap,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-equiv_map_of_injective_apply,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-i_inf,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-inclusion,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-inf,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-map,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-s_inf,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.coe-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.comap-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.map-bot,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.map-center-eq,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.map-id,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.mem-comap,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.mem-i_inf,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.mem-inf,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.mem-map,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.mem-s_inf,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.mem-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.prod-bot-sup-bot-prod,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.range-subtype,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.s_inf-to_add_subgroup,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.s_inf-to_submonoid,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.subset-closure,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_add_subgroup-eq-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_subsemiring-eq-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.top-prod-top,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.top_equiv_apply,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-Set-mk,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-copy,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-mk',
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-of_class,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-subtype,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-to_add_subgroup,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-to_submonoid,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.coe-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.copy-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mem-mk,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mem-mk',
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mem-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mk'-to_add_subgroup,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mk'-to_submonoid,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mk-eq-zero,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.mk-le-mk,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.subtype_apply,
+    mathlib.Algebra.Ring.Subring.Defs.Subring.to_subsemiring_inj,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.add_equiv_op_apply_coe,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.add_equiv_op_symm_apply_coe,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.coe-op,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.coe-unop,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.mem-op,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.mem-unop,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.mop_ring_equiv_op_apply_coe,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.mop_ring_equiv_op_symm_apply,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-bot,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-eq-bot,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-eq-top,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-le-op_iff,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-top,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op-unop,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op_equiv_apply,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op_equiv_symm_apply,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.op_inj,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.ring_equiv_op_mop_apply,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.ring_equiv_op_mop_symm_apply_coe,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-bot,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-eq-bot,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-eq-top,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-le-unop_iff,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-op,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop-top,
+    mathlib.Algebra.Ring.Subring.MulOpposite.Subring.unop_inj,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.coe_pointwise_smul,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.pointwise_smul-le_pointwise_smul_iff,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.pointwise_smul-le_pointwise_smul_iff₀,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.pointwise_smul-to_add_subgroup,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.pointwise_smul-to_subsemiring,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.smul-bot,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.smul-mem_pointwise_smul_iff,
+    mathlib.Algebra.Ring.Subring.Pointwise.Subring.smul-mem_pointwise_smul_iff₀,
+    mathlib.Data.Matrix.Basic.Subring.coe-matrix)
 
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.Subobject.Classifier.Defs.Subobject.Classifier.unique_hom_Ω₀,
-      mathlib.CategoryTheory.Subobject.Lattice.Subobject.complete_lattice,
-      mathlib.CategoryTheory.Subobject.Lattice.Subobject.complete_semilattice_inf,
-      mathlib.CategoryTheory.Subobject.Lattice.Subobject.complete_semilattice_sup)
+pub ruleset gcongr = (mathlib.Algebra.Ring.Subring.Basic.Subring.closure_mono,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.prod_mono,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_add_subgroup-StrictMono-gcongr,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_add_subgroup_mono-gcongr,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_subsemiring-StrictMono-gcongr,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_subsemiring_mono-gcongr,
+    mathlib.Topology.Algebra.Ring.Basic.Subring.topological_closure_mono)
+
+pub ruleset grw_rules = (mathlib.Algebra.Ring.Subring.Basic.Subring.closure_mono,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.prod_mono,
+    mathlib.Algebra.Ring.Subring.Basic.Subring.to_add_subgroup_mono-gcongr,
+    mathlib.Topology.Algebra.Ring.Basic.Subring.topological_closure_mono)

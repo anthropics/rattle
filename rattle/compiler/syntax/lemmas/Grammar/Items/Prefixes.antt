@@ -1,147 +1,257 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The productions for attributes, visibility and modifiers give what their rules do.
+-- The productions for generics, parameters, predicates and functions give what their rules do.
 from Rattle.syntax.specs.Ast use Sort
 use Rattle.syntax.specs.Grammar as G
-from Rattle.syntax.specs.Hints use at_tool
 use Rattle.syntax.specs.Internal.Productions as M
 from Rattle.syntax.specs.Internal.Roles use part_fits
-from Rattle.syntax.specs.Internal.Tests use at_modifier_word, at_restriction
+from Rattle.syntax.specs.Internal.Tests use
+    at_angle_end, at_level, at_level_bound, at_logic, at_predicate_end, at_receiver, at_where_end
 from Rattle.syntax.specs.Internal.Tree use Shape
 from Rattle.syntax.specs.Lemmas.Grammar.Building use Makes, one_list, one_of
 from Rattle.syntax.specs.Lemmas.Grammar.Calculus use
-    Gives, by_steps, each, eat, expect, keep, node, optional_token, same_steps, token, ◌>>◌, ◌⇒◌,
-    ◌∣◌
+    Gives, after, braced_code, by_steps, comma, each, expect, function_name, hints, keep, node,
+    optional, optional_token, same_steps, token, ◌>>◌, ◌⇒◌, ◌∣◌
 from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Compound use called, close, marked
 from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Single use absent, nothing, skip
-from Rattle.syntax.specs.Lemmas.Grammar.Conditions use Agrees, Fitting, Rule, by_fitting, element_of
-from Rattle.syntax.specs.Lemmas.Grammar.Endings use Context, as_a, as_an_attribute, as_many
-from Rattle.syntax.specs.Lemmas.Grammar.Expressions use expression_list, initializer
-from Rattle.syntax.specs.Lemmas.Grammar.Types use path
-from Rattle.syntax.specs.Lookahead use at, non, second_is, ◌and◌, ◌or◌
+from Rattle.syntax.specs.Lemmas.Grammar.Conditions use
+    Agrees, Fitting, Mark, Rule, by_fitting, element_of
+from Rattle.syntax.specs.Lemmas.Grammar.Endings use Context, as_a, as_many
+from Rattle.syntax.specs.Lemmas.Grammar.Expressions use clause_list, condition, plain_parameter
+from Rattle.syntax.specs.Lemmas.Grammar.Items.Prefixes use attribute_list
+from Rattle.syntax.specs.Lemmas.Grammar.Types use
+    alternative, angle_comma, binder, borrow_access, bound_list, closing_angle, generic_argument,
+    result_type, ty
+from Rattle.syntax.specs.Lookahead use at, at_list_end
+use Rattle.syntax.specs.Notation as N
+from Rattle.syntax.specs.Notation use ◌<·◌
 from Rattle.syntax.types use
-    Async, Bang, CloseBracket, CloseFragment, CloseParen, Const, Extern, Final, Fn, Identifier, In,
-    OpenBracket, OpenParen, OpenPath, Pound, Pub, Unsafe, form-Form as Form
-from std.Bool use false
+    And, CloseParen, Colon, Comma, Const, Eq, Fn, Identifier, Lifetime, Lt, Mut, OpenParen,
+    SelfValue, Semicolon, Where, form-Form as Form
 
-abbrev pub attribute_name : Rule
-attribute_name =
-    at Unsafe ⇒ keep ∣ at_tool ⇒ token Identifier >> skip >> expect Identifier ∣ token Identifier
+abbrev pub optional_bounds : Rule
+optional_bounds = optional Colon bound_list
 
-abbrev attribute_steps : Rule
-attribute_steps = node Form.Attribute (
-    expect Pound
-    >> optional_token Bang
-    >> expect OpenBracket
-    >> eat OpenPath
-    >> attribute_name
-    >> eat CloseFragment
-    >> initializer
-    >> (at OpenParen ⇒ expression_list CloseParen ∣ absent)
-    >> expect CloseBracket)
+abbrev pub const_default : Rule
+const_default = optional Eq generic_argument
 
-attribute_gives : Gives attribute_steps as_an_attribute G.attribute
-unfolding G.attribute
-attribute_gives cx text = grind_qf
+abbrev generic_steps : Rule
+generic_steps = marked λ start.
+    attribute_list
+    >> (at Lifetime ⇒ keep >> optional_bounds >> close start Form.LifetimeParameter
+        ∣ after Const (
+            token Identifier
+            >> expect Colon
+            >> ty
+            >> const_default
+            >> close start Form.ConstParameter)
+        ∣ at_level ⇒ skip >> token Identifier >> close start Form.LevelParameter
+        ∣ token Identifier >> optional_bounds >> optional Eq ty >> close start Form.TypeParameter)
 
-pub attribute_agrees : Agrees M.attribute as_an_attribute G.attribute
-unfolding same_steps M.attribute M.initializer M.expression M.expression_list
-attribute_agrees = by_steps attribute_steps as_an_attribute G.attribute attribute_gives
+generic_gives : Gives generic_steps (as_a Sort.generic) G.generic
+unfolding G.generic
+generic_gives cx text = grind_qf
 
-attribute_fitting : Fitting attribute_steps (one_of Sort.attribute)
+pub generic_agrees : Agrees M.generic (as_a Sort.generic) G.generic
+unfolding same_steps M.generic M.optional_bounds
+generic_agrees = by_steps generic_steps (as_a Sort.generic) G.generic generic_gives
+
+generic_fitting : Fitting generic_steps (one_of Sort.generic)
 unfolding part_fits
-attribute_fitting text before = grind_qf steps 20000000
+generic_fitting text before = grind_qf
 
-pub attribute_makes : (cx : Context) → Makes (M.attribute cx.deeper) (one_of Sort.attribute)
-unfolding same_steps M.attribute M.initializer M.expression M.expression_list
-attribute_makes = by_fitting attribute_steps (one_of Sort.attribute) attribute_fitting
+pub generic_makes : (cx : Context) → Makes (M.generic cx.deeper) (one_of Sort.generic)
+unfolding same_steps M.generic M.optional_bounds
+generic_makes = by_fitting generic_steps (one_of Sort.generic) generic_fitting
 
-abbrev pub attribute : Rule
-attribute =
-    called M.attribute as_an_attribute G.attribute attribute_agrees (one_of Sort.attribute)
-      attribute_makes
+abbrev pub generic : Rule
+generic =
+    called M.generic (as_a Sort.generic) G.generic generic_agrees (one_of Sort.generic)
+      generic_makes
 
-pub attributes_step : Gives attribute (as_a Sort.attribute) G.attribute
-attributes_step cx text = grind_qf
+pub generics_step : Gives (generic >> angle_comma) (as_a Sort.generic) (G.generic <· G.angle_comma)
+generics_step cx text = grind_qf
 
-pub attributes_fitting :
-    Fitting attribute (element_of (non (at Pound)) (Shape.syntax Sort.attribute))
+pub generics_fitting :
+    Fitting (generic >> angle_comma) (element_of at_angle_end (Shape.syntax Sort.generic))
 unfolding part_fits
-attributes_fitting text before = grind_qf
+generics_fitting text before = grind_qf
 
-abbrev pub attributes : Rule
-attributes =
-    each (non (at Pound)) attribute (Shape.syntax Sort.attribute) G.attribute attributes_step
-      attributes_fitting
+abbrev pub generics : Rule
+generics =
+    each at_angle_end (generic >> angle_comma) (Shape.syntax Sort.generic)
+      (G.generic <· G.angle_comma) generics_step generics_fitting
 
-abbrev attribute_list_steps : Rule
-attribute_list_steps = node Form.List attributes
+abbrev generic_list_steps : Rule
+generic_list_steps = node Form.List (after Lt (generics >> closing_angle) ∣ nothing)
 
-attribute_list_gives : Gives attribute_list_steps (as_many Sort.attribute) G.attributes
-unfolding G.attributes
-attribute_list_gives cx text = grind_qf
+generic_list_gives : Gives generic_list_steps (as_many Sort.generic) G.generics
+unfolding G.generics
+generic_list_gives cx text = grind_qf
 
-pub attribute_list_agrees : Agrees M.attribute_list (as_many Sort.attribute) G.attributes
-unfolding same_steps M.attribute_list
-attribute_list_agrees =
-    by_steps attribute_list_steps (as_many Sort.attribute) G.attributes attribute_list_gives
+pub generic_list_agrees : Agrees M.generic_list (as_many Sort.generic) G.generics
+unfolding same_steps M.generic_list M.angle_comma M.closing_angle
+generic_list_agrees =
+    by_steps generic_list_steps (as_many Sort.generic) G.generics generic_list_gives
 
-attribute_list_fitting : Fitting attribute_list_steps (one_list Sort.attribute)
+generic_list_fitting : Fitting generic_list_steps (one_list Sort.generic)
 unfolding part_fits
-attribute_list_fitting text before = grind_qf
+generic_list_fitting text before = grind_qf
 
-pub attribute_list_makes :
-    (cx : Context) → Makes (M.attribute_list cx.deeper) (one_list Sort.attribute)
-unfolding same_steps M.attribute_list
-attribute_list_makes =
-    by_fitting attribute_list_steps (one_list Sort.attribute) attribute_list_fitting
+pub generic_list_makes : (cx : Context) → Makes (M.generic_list cx.deeper) (one_list Sort.generic)
+unfolding same_steps M.generic_list M.angle_comma M.closing_angle
+generic_list_makes = by_fitting generic_list_steps (one_list Sort.generic) generic_list_fitting
 
-abbrev pub attribute_list : Rule
-attribute_list =
-    called M.attribute_list (as_many Sort.attribute) G.attributes attribute_list_agrees
-      (one_list Sort.attribute) attribute_list_makes
+abbrev pub generic_list : Rule
+generic_list =
+    called M.generic_list (as_many Sort.generic) G.generics generic_list_agrees
+      (one_list Sort.generic) generic_list_makes
 
-abbrev visibility_steps : Rule
-visibility_steps =
-    at Pub
+abbrev parameter_steps : Rule
+parameter_steps =
+    at And
       ⇒ marked (λ start.
-        keep
-        >> (at_restriction ⇒ skip
-                >> eat In
-                >> path false
-                >> expect CloseParen
-                >> close start Form.Restricted
-            ∣ nothing))
-    ∣ absent
+        skip
+        >> (at_receiver ⇒ optional_token Lifetime
+                >> borrow_access
+                >> token SelfValue
+                >> close start Form.Receiver
+            ∣ optional_token Mut
+              >> alternative
+              >> close start Form.ReferencePattern
+              >> optional Colon ty
+              >> close start Form.Parameter))
+    ∣ plain_parameter
 
-visibility_gives : Gives visibility_steps (as_a Sort.visibility) G.visibility
-unfolding G.visibility
-visibility_gives cx text = grind_qf
+parameter_gives : Gives parameter_steps (as_a Sort.parameter) G.parameter
+unfolding G.parameter
+parameter_gives cx text = grind_qf
 
-pub visibility_agrees : Agrees M.visibility (as_a Sort.visibility) G.visibility
-unfolding same_steps M.visibility
-visibility_agrees = by_steps visibility_steps (as_a Sort.visibility) G.visibility visibility_gives
+pub parameter_agrees : Agrees M.parameter (as_a Sort.parameter) G.parameter
+unfolding same_steps M.parameter M.borrow_access M.access
+parameter_agrees = by_steps parameter_steps (as_a Sort.parameter) G.parameter parameter_gives
 
-visibility_fitting : Fitting visibility_steps (one_of Sort.visibility)
+parameter_fitting : Fitting parameter_steps (one_of Sort.parameter)
 unfolding part_fits
-visibility_fitting text before = grind_qf
+parameter_fitting text before = grind_qf
 
-pub visibility_makes : (cx : Context) → Makes (M.visibility cx.deeper) (one_of Sort.visibility)
-unfolding same_steps M.visibility
-visibility_makes = by_fitting visibility_steps (one_of Sort.visibility) visibility_fitting
+pub parameter_makes : (cx : Context) → Makes (M.parameter cx.deeper) (one_of Sort.parameter)
+unfolding same_steps M.parameter M.borrow_access M.access
+parameter_makes = by_fitting parameter_steps (one_of Sort.parameter) parameter_fitting
 
-abbrev pub visibility : Rule
-visibility =
-    called M.visibility (as_a Sort.visibility) G.visibility visibility_agrees
-      (one_of Sort.visibility) visibility_makes
+abbrev pub parameter : Rule
+parameter =
+    called M.parameter (as_a Sort.parameter) G.parameter parameter_agrees (one_of Sort.parameter)
+      parameter_makes
 
-abbrev pub modifiers : Rule
-modifiers =
-    optional_token Final
-    >> (at Const and (second_is Async or second_is Unsafe or second_is Extern or second_is Fn)
-          ⇒ keep
-        ∣ absent)
-    >> optional_token Async
-    >> optional_token Unsafe
-    >> (at_modifier_word ⇒ token Identifier ∣ absent)
+pub parameters_step :
+    Gives
+      (hints >> parameter >> comma CloseParen)
+      (as_a Sort.parameter)
+      (G.hinted G.parameter <· N.separator "," (at CloseParen))
+parameters_step cx text = grind_qf
+
+pub parameters_fitting :
+    Fitting
+      (hints >> parameter >> comma CloseParen)
+      (element_of (at_list_end CloseParen) (Shape.syntax Sort.parameter))
+unfolding part_fits
+parameters_fitting text before = grind_qf
+
+abbrev pub parameters : Rule
+parameters =
+    each (at_list_end CloseParen) (hints >> parameter >> comma CloseParen)
+      (Shape.syntax Sort.parameter) (G.hinted G.parameter <· N.separator "," (at CloseParen))
+      parameters_step parameters_fitting
+
+abbrev pub parameter_list : Rule
+parameter_list = node Form.List (expect OpenParen >> parameters >> expect CloseParen)
+
+abbrev predicate_steps : Rule
+predicate_steps = marked λ start.
+    at_logic ⇒ skip >> token Identifier >> close start Form.Logic
+    ∣ at_level_bound ⇒ keep >> skip >> condition >> close start Form.LevelBound
+    ∣ binder
+      >> (at Lifetime ⇒ keep ∣ ty)
+      >> expect Colon
+      >> bound_list
+      >> close start Form.Predicate
+
+predicate_gives : Gives predicate_steps (as_a Sort.predicate) G.predicate
+unfolding G.predicate
+predicate_gives cx text = grind_qf
+
+pub predicate_agrees : Agrees M.predicate (as_a Sort.predicate) G.predicate
+unfolding same_steps M.predicate M.condition
+predicate_agrees = by_steps predicate_steps (as_a Sort.predicate) G.predicate predicate_gives
+
+predicate_fitting : Fitting predicate_steps (one_of Sort.predicate)
+unfolding part_fits
+predicate_fitting text before = grind_qf
+
+pub predicate_makes : (cx : Context) → Makes (M.predicate cx.deeper) (one_of Sort.predicate)
+unfolding same_steps M.predicate M.condition
+predicate_makes = by_fitting predicate_steps (one_of Sort.predicate) predicate_fitting
+
+abbrev pub predicate : Rule
+predicate =
+    called M.predicate (as_a Sort.predicate) G.predicate predicate_agrees (one_of Sort.predicate)
+      predicate_makes
+
+abbrev pub where_comma : Rule
+where_comma = at_predicate_end ⇒ nothing ∣ expect Comma
+
+pub predicates_step :
+    Gives (predicate >> where_comma) (as_a Sort.predicate) (G.predicate <· G.where_comma)
+predicates_step cx text = grind_qf
+
+pub predicates_fitting :
+    Fitting (predicate >> where_comma) (element_of at_where_end (Shape.syntax Sort.predicate))
+unfolding part_fits
+predicates_fitting text before = grind_qf
+
+abbrev pub predicates : Rule
+predicates =
+    each at_where_end (predicate >> where_comma) (Shape.syntax Sort.predicate)
+      (G.predicate <· G.where_comma) predicates_step predicates_fitting
+
+abbrev where_clause_steps : Rule
+where_clause_steps = node Form.List (after Where predicates ∣ at_logic ⇒ predicates ∣ nothing)
+
+where_clause_gives : Gives where_clause_steps (as_many Sort.predicate) G.predicates
+unfolding G.predicates
+where_clause_gives cx text = grind_qf
+
+pub where_clause_agrees : Agrees M.where_clause (as_many Sort.predicate) G.predicates
+unfolding same_steps M.where_clause M.where_comma
+where_clause_agrees =
+    by_steps where_clause_steps (as_many Sort.predicate) G.predicates where_clause_gives
+
+where_clause_fitting : Fitting where_clause_steps (one_list Sort.predicate)
+unfolding part_fits
+where_clause_fitting text before = grind_qf
+
+pub where_clause_makes : (cx : Context) → Makes (M.where_clause cx.deeper) (one_list Sort.predicate)
+unfolding same_steps M.where_clause M.where_comma
+where_clause_makes = by_fitting where_clause_steps (one_list Sort.predicate) where_clause_fitting
+
+abbrev pub where_clause : Rule
+where_clause =
+    called M.where_clause (as_many Sort.predicate) G.predicates where_clause_agrees
+      (one_list Sort.predicate) where_clause_makes
+
+abbrev pub function : (start : Mark) → Rule
+function start =
+    expect Fn
+    >> function_name
+    >> generic_list
+    >> parameter_list
+    >> result_type
+    >> where_clause
+    >> clause_list
+    >> (after Semicolon absent ∣ braced_code)
+    >> close start Form.Function
+
+abbrev pub plain_function : Rule
+plain_function = marked λ start. absent >> function start

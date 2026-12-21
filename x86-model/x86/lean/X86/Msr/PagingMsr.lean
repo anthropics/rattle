@@ -2,87 +2,104 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Msr.MsrSpec
-public import X86.Msr.MsrSwitch
-public import X86.Msr.XsaveOffsets
+public import X86.Msr.AmdMsr
+public import X86.Msr.IntelMsr
+public import X86.Msr.VmxSupport
 
-/-! The MSRs that control paging and long mode. SDM 3A 2.2.1, 5.6.2 and 14.12, APM 2 3.1.7. -/
+/-! MSRs that processors may share, or that have no effect on execution: power, temperature,
+counters, error logs, cache partitions, memory types and speculation. -/
 
 @[expose] public section
-namespace X86
+namespace X86.Insn
 open Sem
+namespace PlatformMsr
+open MsrRule
 
-/-- Bits that exist only with a feature. -/
-def Efer.optional : List (Nat × Feature) :=
-  [(11, .nx), (12, .svm), (14, .fastFxsave), (15, .tce), (17, .mcommit),
-   (18, .interruptibleWbinvd), (20, .upperAddressIgnore), (21, .automaticIbrs),
-   (24, .enhancedTlbi)]
+def mperf : Nat := 0xE7
+def aperf : Nat := 0xE8
+def mtrrCap : Nat := 0xFE
+def flushCmd : Nat := 0x10B
+def mcgCap : Nat := 0x179
+def mcgStatus : Nat := 0x17A
+def mcgCtl : Nat := 0x17B
+def lastBranchAndInt : MsrRange := ⟨0x1DB, 0x1DE⟩
+def variableMtrrs : MsrRange := ⟨0x200, 0x213⟩
+def fixedMtrrs : List MsrRange := [.one 0x250, ⟨0x258, 0x259⟩, ⟨0x268, 0x26F⟩]
+def mtrrDefType : Nat := 0x2FF
+def mcBanks : MsrRange := ⟨0x400, 0x47F⟩
+def qosCfg : MsrRange := ⟨0xC81, 0xC83⟩
+def qmEvtSel : Nat := 0xC8D
+def pqrAssoc : Nat := 0xC8F
+def qosMasks : MsrRange := ⟨0xC90, 0xD8F⟩
 
-/-- SCE, LME and LMA. -/
-def Efer.basic : Bits 64 := 0x501#64
+/-- The registers that both vendors number alike. Changing a memory type range is not modelled.
+Error logs that exist can be read and enabled, and their status cleared. SDM 3B 18.3, APM 2 9.3. -/
+def common : MsrTable :=
+  [(constant, [.one mtrrCap, .one mcgCap]),
+   (partlyKnown 0#64 0#64, variableMtrrs :: .one mtrrDefType :: fixedMtrrs),
+   (gauge 0#64, [.one mperf, .one aperf, .one mcgStatus] ++ mcBanks.each 4 1),
+   (gauge everyBit, mcBanks.each 4 0),
+   (status, [mcBanks]),
+   (command 1#64 1#64, [.one flushCmd]),
+   (inert, [.one mcgCtl, lastBranchAndInt, qosCfg, .one qmEvtSel, .one pqrAssoc, qosMasks])]
 
-/-- Bits 1 to 7. -/
-def Efer.unused : Bits 64 := 0xFE#64
+def listed (c : CpuModel) (r : Regs) (index : Nat) : Option MsrRule :=
+  let rows := common ++
+    if c.hasQuirk .amdRegisters then AmdMsr.table c.asReported r else IntelMsr.table c r
+  (rows.find? fun row => row.2.any (·.contains index)).map (·.1)
 
-def Efer.implemented (c : CpuModel) : Bits 64 :=
-  let lmsle := c.hasQuirk .extendedEfer && !c.has .noLongModeLimits
-  (Efer.basic ||| c.bitsFor Efer.optional).setBit 13 lmsle
+def held (index : Bits 32) : Sem (Option (Bits 64)) := askPlatform (.readMsr index)
 
-inductive Insn.PagingMsr | efer | pat | pkrs
+/-- Bit 15 of IA32_PERF_CAPABILITIES lists Intel's metrics. -/
+def hasMetrics : Sem Bool := do
+  let index := Bits.ofNat 32 IntelMsr.perfCapabilities
+  pure (!(← cpu).lacksMsr index && (← constant.observe (← held index)).bit 15)
 
-namespace Insn.PagingMsr
+/-- Bit 48 of the counters' global controls is for metrics. -/
+def described (index : Bits 32) : Sem (Option MsrRule) := do
+  let global : MsrRange := ⟨IntelMsr.perfGlobalCtrl, IntelMsr.perfGlobalStatusSet⟩
+  let metrics ← if global.contains index.toNat then hasMetrics else pure false
+  let rule := listed (← cpu) (← regs) index.toNat
+  pure (rule.map (·.accepting (Bits.ofFlags 64 [(48, metrics)])))
 
-def ofIndex (index : Bits 32) : Option PagingMsr :=
-  [(0x277#32, pat), (0x6E1#32, pkrs), (0xC0000080#32, efer)].lookup index
-
-def implemented (c : CpuModel) : PagingMsr → Bool
-  | pkrs => c.has .pks
-  | _ => true
-
-def read (r : Regs) : PagingMsr → Bits 64
-  | efer => r.efer.toBits
-  | pat => r.pat
-  | pkrs => Bits.zext 64 r.pkrs
-
-def validPat (v : Bits 64) : Bool := v.toBytes.all [0#8, 1#8, 4#8, 5#8, 6#8, 7#8].contains
-
-def changeControls (change : Regs → Regs) : Sem Unit := do
-  persist change
-  ask (.changeTlb .newControls)
-
-/-- LMA cannot be written (SDM 3A 5.1.1), and firmware can lock SVME (APM 2 15.4). On AMD the flush
-for NXE waits for older stores. -/
-def setEfer (v : Bits 64) : Sem Unit := do
-  let r ← regs
+/-- A register that is not described reads as anything. -/
+def read (index : Bits 32) : Sem (Bits 64) := do
   let c ← cpu
-  let kept ← dropUnused v Efer.unused
-  gpIf (!Bits.subsetOf kept (Efer.implemented c))
-  mayGpIf (!Bits.subsetOf kept (Efer.implemented c.asReported))
-  let x ← orStuck (Efer.ofBits kept)
-  when (x.nxe && !r.efer.nxe) do gpIf (← MsrSwitch.noExecuteOff.applies)
-  when x.svme do gpIf (← MsrSwitch.svmDisabled.applies)
-  gpIf ((x.lme != r.efer.lme && r.cr0.pg) || (x.lma != r.efer.lma && c.hasQuirk .extendedEfer))
-  changeControls fun s => { s with efer := { x with lma := r.efer.lma } }
-  when (x.nxe != r.efer.nxe) (unlessShownBare .controlsKeepTlb do
-    when (c.hasQuirk .extendedEfer) (fence .drain)
-    ask (.changeTlb .dropAll))
+  if c.describesVmx index then pure (c.vmx.capability index.toNat)
+  else ((← described index).getD inert).read (← held index)
 
-def write (reg : PagingMsr) (v : Bits 64) : Sem Unit :=
-  match reg with
-  | efer => setEfer v
-  | pat => do
-    gpIf (!validPat v)
-    changeControls fun r => { r with pat := v }
-  | pkrs => do
-    gpIf (v &&& high32 != 0#64)
-    modifyRegs fun r => { r with pkrs := Bits.zext 32 v }
+def forgetSaveArea : Sem Unit := do
+  when (← regs).virt.isBare
+    (modifyRegs fun r => { r with virt.leases := [], virt.saveAreaUnknown := false })
 
-def afterWrite : PagingMsr → Sem Unit
-  | .pkrs => pure ()
-  | _ => serialize
+/-- A page outside RAM may be refused as the save area. -/
+def checkSaveArea (v : Bits 64) : Sem Unit := do
+  mayGpIf (v != 0#64 && !(← ask (.virt (.isRam v.toNat))))
 
-def spec (reg : PagingMsr) : MsrSpec :=
-  ⟨(reg.implemented ·), fun r => pure (reg.read r), reg.write, false, reg.afterWrite⟩
+/-- Writing a register that is not described may have any effect. Enabling enclaves and
+defining power states are not modelled. -/
+def write (index : Bits 32) (v : Bits 64) : Sem Unit := do
+  gpIf ((← cpu).describesVmx index)
+  match ← described index with
+  | some rule => do
+    stuckIf (AmdMsr.pStateDef.contains index.toNat)
+    when (index.toNat == AmdMsr.vmHsavePa) (checkSaveArea v)
+    rule.write index (← held index) v
+    stuckUnless (index.toNat != IntelMsr.featureControl || !IntelMsr.enablesEnclaves v)
+    when (index.toNat == AmdMsr.vmHsavePa) forgetSaveArea
+  | none => stuck .system
 
-end Insn.PagingMsr
-end X86
+/-- What other instructions find in the register, if the processor has it. -/
+def setting (reg : Nat) : Sem (Option (Bits 64)) := do
+  let index := Bits.ofNat 32 reg
+  let c ← cpu
+  match (← described index).filter fun _ => !c.lacksMsr index with
+  | some rule => do return some (← rule.observe (← held index))
+  | none => pure none
+
+def isSet (reg bit : Nat) : Sem Bool := do return (← setting reg).any (·.bit bit)
+
+def freezesInSmm : Sem Bool := isSet IntelMsr.perfCapabilities 12
+
+end PlatformMsr
+end X86.Insn

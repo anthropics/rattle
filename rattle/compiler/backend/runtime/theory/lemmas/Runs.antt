@@ -1,390 +1,465 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Running a routine's code on the assembler's small machine, up to a system call or a return.
+-- The routines that make one system call and return.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌
-from Rattle.assembler.specs.Assembler use
-    Binds, Fragment, Is, Label, LoadsFar, Nothing, Placement, RefersTo, RefersToLabel,
-    RefersToSymbol, WithLabel, from_far, from_near, label_address, ◌▹◌
-from Rattle.assembler.specs.Follows use AllPass, Allows, HasCode
-from Rattle.assembler.specs.Lemmas.Running use loads_target, starts_low
-from Rattle.assembler.specs.Loaded use IsUserAddress, Linked
-from Rattle.assembler.specs.Machine use
-    CanExecute, Core, Flags, access_of, byte_count, compute, destination, effective, execute,
-    is_known, load, negate, set_bytes, set_flags, set_register, source_access, source_word, test,
-    wrap
+from Prim.Native.Nat use max, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Binds, Fragment, Is, Label, When, ◌▹◌
+from Rattle.assembler.specs.Machine use Core, is_negative, register_number, set_register, wrap
 from Rattle.assembler.types use
-    Add, Alu, Bits64, Cmov, Cmp, Div, Imm, Jump, JumpIf, Lea, Load, LoadAddress, Mem, Mov, MovAbs,
-    Rax, Rdx, Reg, ShiftImm, Shl, Shr, SignExtend, Store, Sub, ZeroExtend,
-    instruction-Address as Address, instruction-Condition as Condition,
-    instruction-Instruction as Instruction, instruction-Register as Register,
-    instruction-Source as Source, instruction-Width as Width
-from Rattle.object.types use symbol-Symbol as Symbol
-from RattleFunction.Processor use Access, Image, plain
-from RattleLanguage.Bytes use range
-from std.Bool use Bool, cond, false, true
-from std.Option use Option, none, some
-from std.Path use refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+    Bits32, Imm, Mov, R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Ret, Rsi,
+    Rsp, ZeroExtend, instruction-Register as Register
+from Rattle.linux.specs.Observe use is_page_advice
+from Rattle.runtime.specs.Routines use
+    AdvisesOnHugePages, AtLeastOneByte, Calls, CallsMmap, ClearsIfOdd, RemapCode, SystemCallCode,
+    UnmapCode, WaitCode, WakeCode
+from Rattle.runtime_theory.specs.Lemmas.Requests use
+    CallsLinux, Goal, HasFrame, IsBack, IsIntact, IsRequest, Returning, SameOn, checks, in_frame,
+    mmap_words, other_word, requests, requests_with, resume, returns, returns_last, same_word,
+    saved_registers, task_of
+from Rattle.runtime_theory.specs.Lemmas.Runs use
+    Has, Performs, Runs, Site, Task, branches, branches_to, divides, does_nothing, falls_through,
+    finds, here, keeps_low_bits, labeled, labeled_first, later, looking_ahead, passes, plainly,
+    regroups, selects, stores, subtracts, within, ◌◁◌
+from Rattle.runtime_theory.specs.Linux use Names
+from RattleIntegers.Integer use pos
+from RattleMemory.Result use Result
+from native.Bool use eqb, leb, ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub data Runs (image : Image) (readable writable : ℕ → Bool) (Then : (pc : ℕ) → Core → Type 0)
-    : (pc : ℕ) → Core → Type 0 where
-  stops : {pc : ℕ} {s : Core} → Then pc s → Runs image readable writable Then pc s
-  goes_on : {at : Placement} {i : Instruction} {from to : ℕ} {s : Core}
-      → HasCode image at.image
-      → Is i at from to
-      → CanExecute i to s
-      → Allows (plain readable writable) (access_of i s)
-      → ((result : ℕ)
-          → Runs image readable writable Then (destination i to s) (execute i to result s))
-      → Runs image readable writable Then from s
+abbrev asking_for_pages : (flags : ℕ) → Core → Core
+asking_for_pages flags s = set_register R9 0 (
+    set_register R8 (2 ^ 64 - 1)
+      (set_register R10 flags (set_register Rdx 0x3 (set_register Rdi 0 s))))
 
-mod _ (readable writable : ℕ → Bool)
-    (may_read : (address : ℕ) → writable address ≡ true → readable address ≡ true) where
-  allows_more : (access : Option Access)
-      → Allows (plain writable writable) access
-      → Allows (plain readable writable) access
-  allows_more none _ = tt
-  allows_more (some (Access.reads _)) allowed = record {
-    each = λ address above below. may_read address (allowed.each address above below);
-    is_low = allowed.is_low;
-  }
-  allows_more (some (Access.writes _)) allowed = allowed
-  allows_more (some (Access.updates _)) allowed = allowed
+-- Where `wait` stores its timeout, or 0 if it has none.
+abbrev pub timeout_address : (start : Core) → ℕ
+timeout_address start = cond (eqb (start.register Rdx % 256) 0) 0 (start.register Rsp - 16)
 
-  reads_less : {image : Image} {First Then : (pc : ℕ) → Core → Type 0} {pc : ℕ} {s : Core}
-      → ((end : ℕ) (last : Core) → First end last → Then end last)
-      → Runs image writable writable First pc s
-      → Runs image readable writable Then pc s
-  reads_less implies (stops done) = stops (implies _ _ done)
-  reads_less {s} implies (goes_on {i} has_code is can allowed rest) =
-      goes_on has_code is can (allows_more (access_of i s) allowed)
-        λ result. reads_less implies (rest result)
+abbrev pub has_no_time : (start : Core) → Bool
+has_no_time start = not (eqb (start.register Rdx % 256) 0) && eqb (start.register Rcx) 0
 
--- Application, so that a proof reads as one rule for each instruction.
-infixr 1 ◌◁◌
-abbrev pub ◌◁◌ : {A B : Type 0} → (A → B) → A → B
-rule ◁ rest = rule rest
+abbrev highest_start : Core → ℕ
+highest_start s = max (2 ^ 47 - 8192 - s.register Rdx) (s.register Rsp)
 
--- The instruction changes only registers and flags, and can't trap.
-abbrev pub IsPlain : Instruction → Type 0
-IsPlain (Mov _ (Reg _)) = Unit
-IsPlain (Mov _ (Imm _)) = Unit
-IsPlain (Alu Cmp _ (Reg _)) = Unit
-IsPlain (Alu Cmp _ (Imm _)) = Unit
-IsPlain (ZeroExtend _ _) = Unit
-IsPlain (SignExtend _ _) = Unit
-IsPlain (MovAbs _ _) = Unit
-IsPlain _ = ⊥
+abbrev pub asks_to_remap : Core → Bool
+asks_to_remap s =
+    ltb 0 (s.register Rsi)
+    && leb (s.register Rsi) (s.register Rdx)
+    && leb (s.register Rdx + 8192) (2 ^ 47)
+    && leb (s.register Rdi) (highest_start s)
 
--- Where one routine's code is.
-pub record Site : Type 0 where
-  pub image : Image
-  pub at : Placement
-  pub has_code : HasCode image at.image
+-- Zero for a multiple of a quarter of a huge page, but for one huge page.
+abbrev below_quarter : (size : ℕ) → ℕ
+below_quarter size = cond (eqb size 0x20_0000) size (wrap (size * 2 ^ 45))
 
--- What that code may touch, and where it has to get to.
-pub record Task : Type 1 where
-  pub site : Site
-  pub readable : ℕ → Bool
-  pub writable : ℕ → Bool
-  pub Then : (pc : ℕ) → Core → Type 0
+abbrev pub needs_no_advice : (size : ℕ) → Bool
+needs_no_advice size = eqb (below_quarter size) 0
 
-abbrev pub RunsFrom : Task → (pc : ℕ) → Core → Type 0
-RunsFrom task = Runs task.site.image task.readable task.writable task.Then
+abbrev pub advice_for : (size : ℕ) → ℕ
+advice_for size = cond (eqb size 0x20_0000) 14 15
 
-pub record Performs (task : Task) (Code : Fragment) (s : Core) : Type 0 where
-  pub from : {from to : ℕ} → Code task.site.at from to → RunsFrom task from s
+pub is_advice : (size : ℕ) → is_page_advice (advice_for size) ≡ true
+is_advice size = by_test (eqb size 0x20_0000)
+  where
+    by_test : (is_one : Bool) → is_page_advice (cond is_one 14 15) ≡ true
+    by_test true = refl
+    by_test false = refl
 
--- `Code` binds the label, and goes on from there as `Rest`.
-pub record Has (Code : Fragment) (label : Label) (Rest : Fragment) : Type 0 where
-  pub find : {at : Placement} {from to : ℕ} → Code at from to → Rest at (label_address at label) to
+abbrev pub cleared : (bits word : ℕ) → ℕ
+cleared bits word = cond (eqb (bits % 2) 1) (word % 2 ^ 32) word
 
-pub here : {label : Label} {Rest : Fragment} → Has (Binds label ▹ Rest) label Rest
-here {Rest} = record {
-  find = λ {at} {to} code.
-      subst (λ start. Rest at start to) (code.first.0 ∙ sym code.first.1) code.rest;
-}
+abbrev pub passed_words : (narrow : ℕ) → Core → List ℕ
+passed_words narrow s = [ cleared narrow (s.register Rdi), cleared (narrow / 2) (s.register Rsi),
+    cleared (narrow / 4) (s.register Rdx), cleared (narrow / 8) (s.register Rcx),
+    cleared (narrow / 16) (s.register R8), cleared (narrow / 32) (s.register R9) ]
 
-pub later : {First Code Rest : Fragment} {label : Label}
+abbrev all_registers : List Register
+all_registers = [ Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15 ]
+
+is_numbered : (r : Register) → get_or all_registers (register_number r) Rax ≡ r
+is_numbered Rax = refl
+is_numbered _ = refl
+
+set_to_itself : (r : Register) (s : Core) → set_register r (s.register r) s ≡ s
+set_to_itself r s = λ i. record s { register = λ other. same other _ refl i }
+  where
+    same : (other : Register) (b : Bool)
+        → eqb (register_number other) (register_number r) ≡ b
+        → cond b (s.register r) (s.register other) ≡ s.register other
+    same _ false _ = refl
+    same other true is_it =
+        let numbers : register_number r ≡ register_number other = grind_qf only is_it in
+        ap s.register
+          (sym (is_numbered r) ∙ ap (λ n. get_or all_registers n Rax) numbers ∙ is_numbered other)
+
+four_later : {A B C D Code Rest : Fragment} {label : Label}
     → Has Code label Rest
-    → Has (First ▹ Code) label Rest
-later has = record { find = λ code. has.find code.rest }
+    → Has (A ▹ B ▹ C ▹ D ▹ Code) label Rest
+four_later has = later (later (later (later has)))
 
-regrouped : {First Second Rest : Fragment} {at : Placement} {from to : ℕ}
-    → ((First ▹ Second) ▹ Rest) at from to
-    → (First ▹ Second ▹ Rest) at from to
-regrouped code = record {
-  middle = _;
-  first = code.first.first;
-  rest = record { middle = _; first = code.first.rest; rest = code.rest };
-}
-
-pub within : {First Second Code Rest : Fragment} {label : Label}
-    → Has (First ▹ Second ▹ Code) label Rest
-    → Has ((First ▹ Second) ▹ Code) label Rest
-within has = record { find = λ code. has.find (regrouped code) }
-
-pub labeled : {task : Task} {Code : Label → Fragment} {s : Core}
-    → ((label : Label) → Performs task (Code label) s)
-    → Performs task (WithLabel Code) s
-labeled next = record { from = λ code. (next code.label).from code.code }
-
--- The code may jump ahead to a label.
-pub looking_ahead : {task : Task} {Code Other : Fragment} {label : Label} {s : Core}
-    → Has Code label Other
-    → (((there : Core)
-          → Performs task Other there
-          → RunsFrom task (label_address task.site.at label) there)
-        → Performs task Code s)
-    → Performs task Code s
-looking_ahead has next = record {
-  from = λ code. (next λ _ rest. rest.from (has.find code)).from code;
-}
-
--- The rest of the code reads only what it may write.
-pub stops_reading : {task : Task} {Code : Fragment} {s : Core} (First : (pc : ℕ) → Core → Type 0)
-    → ((address : ℕ) → task.writable address ≡ true → task.readable address ≡ true)
-    → ((end : ℕ) (last : Core) → First end last → task.Then end last)
-    → Performs (record task { readable = task.writable; Then = First }) Code s
-    → Performs task Code s
-stops_reading {task} _ may_read implies runs = record {
-  from = λ code. reads_less task.readable task.writable may_read implies (runs.from code);
-}
-
-pub symbol_is_low : (linked : Linked) (symbol : Symbol) → IsUserAddress (linked.address symbol)
-symbol_is_low linked symbol = omega only (linked.has_symbol symbol, linked.in_user_space)
-
-pub label_is_low : (at : Placement) (label : Label) → IsUserAddress (label_address at label)
-label_is_low at label = omega only (at.has_label label, at.image.in_user_space)
-
-pub loads_far : (task : Task) {r : Register} {target from to : ℕ} {s : Core}
-    → LoadsFar r target task.site.at from to
-    → RunsFrom task to (set_register r target s)
-    → RunsFrom task from s
-loads_far task {to} {s} far next = goes_on task.site.has_code far.code.first tt tt λ _.
-    goes_on task.site.has_code far.code.rest.first tt tt λ _.
-      goes_on task.site.has_code far.code.rest.rest.first tt tt λ _.
-        goes_on task.site.has_code far.code.rest.rest.rest tt tt
-          λ _. subst (RunsFrom task to) (loads_target far s) next
-
-pub jumps_to : (task : Task) {target from to : ℕ} {s : Core}
-    → RefersTo Jump target task.site.at from to
-    → IsUserAddress target
-    → RunsFrom task target s
-    → RunsFrom task from s
-jumps_to task (_, is, lands) is_low next =
-    goes_on task.site.has_code is (rw lands is_low) tt λ _. rw lands next
+past_advice : {A B C D E F G Last Code Rest : Fragment} {label : Label}
+    → Has (Last ▹ Code) label Rest
+    → Has ((A ▹ B ▹ C ▹ D ▹ E ▹ F ▹ G ▹ Last) ▹ Code) label Rest
+past_advice has = four_within (within (later (within (later (within (later has))))))
+  where
+    four_within : {A B C D Last Code Rest : Fragment} {label : Label}
+        → Has (Last ▹ Code) label Rest
+        → Has ((A ▹ B ▹ C ▹ D ▹ Last) ▹ Code) label Rest
+    four_within has = within (later (within (later (within (later (within (later has)))))))
 
 mod _ {task : Task} {Rest : Fragment} {s : Core} where
-  pub regroups : {First Second : Fragment}
-      → Performs task (First ▹ Second ▹ Rest) s
-      → Performs task ((First ▹ Second) ▹ Rest) s
-  regroups next = record { from = λ code. next.from (regrouped code) }
+  clears : (bits : ℕ) (r : Register)
+      → Performs task Rest (set_register r (cleared bits (s.register r)) s)
+      → Performs task (ClearsIfOdd bits r ▹ Rest) s
+  clears bits r =
+      elim (eqb (bits % 2) 1)
+        as (λ b.
+          Performs task Rest (set_register r (cond b (s.register r % 2 ^ 32) (s.register r)) s)
+          → Performs task (When b (Is (ZeroExtend r Bits32)) ▹ Rest) s) [
+            | true ↦ λ next. plainly next
+            | false ↦ λ next. does_nothing (subst (Performs task Rest) (set_to_itself r s) next)
+          ]
 
-  pub labeled_first : {Code : Label → Fragment}
-      → ((label : Label) → Performs task (Code label ▹ Rest) s)
-      → Performs task (WithLabel Code ▹ Rest) s
-  labeled_first next = record {
-    from = λ code.
-        (next code.first.label).from
-          (record { middle = _; first = code.first.code; rest = code.rest });
-  }
+  pub at_least_one :
+      ((after : Core)
+        → after.register Rsi ≡ max 1 (s.register Rsi)
+        → (after.register R9 ≡ s.register R9) × (after.bytes ≡ s.bytes)
+        → IsIntact s after
+        → Performs task Rest after)
+      → Performs task (AtLeastOneByte ▹ Rest) s
+  at_least_one next = labeled_first λ _. regroups (plainly (regroups (
+        branches (within (later here)) refl
+          (λ some_bytes. next _ (grind_qf only some_bytes) (refl, refl) (refl, refl, refl))
+          λ no_bytes. regroups (plainly
+              (passes _ (next _ (grind_qf only no_bytes) (refl, refl) (refl, refl, refl)))))))
 
-  straight : {i : Instruction}
-      → ((to : ℕ) → CanExecute i to s × (destination i to s ≡ to))
-      → Allows (plain task.readable task.writable) (access_of i s)
-      → ((to result : ℕ) → Performs task Rest (execute i to result s))
-      → Performs task (Is i ▹ Rest) s
-  straight {i} can allowed next = record {
-    from = λ code. goes_on task.site.has_code code.first (can code.middle).0 allowed λ result.
-        subst⁻¹ (λ pc. RunsFrom task pc (execute i code.middle result s)) (can code.middle).1
-          ((next code.middle result).from code.rest);
-  }
+mod _ {site : Site} {scratch : ℕ → Bool} where
+  pub requests_pages_with :
+      {s : Core} {Rest : Fragment} {flags size : ℕ} {Then : (result : ℕ) → Goal}
+      → s.register Rsi ≡ size
+      → ((after : Core)
+          → after.register Rax < 2 ^ 64
+          → (after.register Rsp ≡ s.register Rsp) × (after.register Rsi ≡ size)
+          → saved_registers after ≡ saved_registers s
+          → SameOn scratch s.bytes after.bytes
+          → (from to : ℕ) → Rest site.at from to
+          → Then (after.register Rax) from after)
+      → Performs
+          (task_of site scratch (IsRequest site.image scratch (mmap_words flags size) Then))
+          (CallsMmap (pos flags) ▹ Rest)
+          s
+  requests_pages_with {s} {flags = flags} has_size next =
+      regroups
+      ◁ plainly
+      ◁ regroups
+      ◁ plainly
+      ◁ regroups
+      ◁ plainly
+      ◁ regroups
+      ◁ plainly
+      ◁ regroups
+      ◁ plainly
+      ◁ requests_with (ap (mmap_words flags) has_size) λ result other fits.
+        next (resume result other (set_register Rax 9 (asking_for_pages flags s))) fits
+          (refl, has_size) refl
 
-  pub plainly : {i : Instruction} ⦃is_plain : IsPlain i⦄
-      → Performs task Rest (execute i 0 0 s)
-      → Performs task (Is i ▹ Rest) s
-  plainly {i = Mov _ (Reg _)} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly {i = Mov _ (Imm _)} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly {i = Alu Cmp _ (Reg _)} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly {i = Alu Cmp _ (Imm _)} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly {i = ZeroExtend _ _} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly {i = SignExtend _ _} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly {i = MovAbs _ _} next = straight (λ _. (tt, refl)) tt λ _ _. next
-  plainly ⦃is_plain⦄ _ = absurd is_plain
+mod _ (site : Site) {scratch : ℕ → Bool} {start : Core} (frame : HasFrame scratch start) where
+  abbrev Once :
+      (words : List ℕ) (Result : (result returned : ℕ) → Type 0) → Fragment → Core → Type 0
+  Once words Result = Performs (
+      task_of site scratch (
+        IsRequest site.image scratch words
+          λ result. Returning site.image scratch start (Result result)))
 
-  pub finds : {r : Register} {a : Address} (address : ℕ)
-      → effective a s ≡ address
-      → Performs task Rest (set_register r address s)
-      → Performs task (Is (Lea r a) ▹ Rest) s
-  finds _ is_at next = straight (λ _. (tt, refl)) tt λ _ _. rw is_at next
+  still_intact : (s : Core)
+      → IsIntact start s
+      → (after : Core) → after.register Rsp ≡ s.register Rsp
+      → saved_registers after ≡ saved_registers s
+      → SameOn scratch s.bytes after.bytes
+      → IsIntact start after
+  still_intact s intact after same_stack keeps same = (same_stack ∙ intact.0, keeps ∙ intact.1,
+      same_word s.bytes after.bytes same (in_frame frame (start.register Rsp) omega) ∙ intact.2)
 
-  pub loads : {r : Register} {a : Address} (address : ℕ) {word : ℕ}
-      → effective a s ≡ address
-      → AllPass task.readable (range address 8)
-      → load 8 address s.bytes ≡ word
-      → Performs task Rest (set_register r word s)
-      → Performs task (Is (Mov r (Mem a)) ▹ Rest) s
-  loads _ is_at allowed holds next =
-      straight (λ _. (tt, refl)) (rw is_at allowed) λ _ _. rw (is_at, holds) next
+  finishes : {s : Core} {number : ℕ} {words : List ℕ}
+      → IsIntact start s
+      → Names words (set_register Rax number s).register
+      → Once words (λ result returned. returned ≡ result) (Calls number ▹ Is Ret) s
+  finishes {s} intact names = requests names λ result other _ same.
+      returns_last frame (still_intact s intact (resume result other s) refl refl same) refl
 
-  pub loads_part : {r : Register} {w : Width} {a : Address} (address : ℕ) {word : ℕ}
-      → effective a s ≡ address
-      → AllPass task.readable (range address (byte_count w))
-      → load (byte_count w) address s.bytes ≡ word
-      → Performs task Rest (set_register r word s)
-      → Performs task (Is (Load r w a) ▹ Rest) s
-  loads_part _ is_at allowed holds next =
-      straight (λ _. (tt, refl)) (rw is_at allowed) λ _ _. rw (is_at, holds) next
+  finishes_early : {s : Core} {number : ℕ} {words : List ℕ} {Rest : Fragment}
+      → IsIntact start s
+      → Names words (set_register Rax number s).register
+      → Once words (λ result returned. returned ≡ result) (Calls number ▹ Is Ret ▹ Rest) s
+  finishes_early {s} intact names = requests names λ result other _ same.
+      returns frame (still_intact s intact (resume result other s) refl refl same) refl
 
-  pub stores : {r : Register} {a : Address} (address : ℕ)
-      → effective a s ≡ address
-      → AllPass task.writable (range address 8)
-      → Performs task Rest (set_bytes 8 address (s.register r) s)
-      → Performs task (Is (Store Bits64 a r) ▹ Rest) s
-  stores _ is_at allowed next = straight (λ _. (tt, refl)) (rw is_at allowed) λ _ _. rw is_at next
+  pub runs_system_call : {s : Core} (number narrow : ℕ)
+      → IsIntact start s
+      → Once
+          (number ∷ passed_words narrow s)
+          (λ result returned. returned ≡ result)
+          (SystemCallCode number narrow)
+          s
+  runs_system_call _ narrow intact =
+      clears narrow Rdi
+      ◁ clears (narrow / 2) Rsi
+      ◁ clears (narrow / 4) Rdx
+      ◁ clears (narrow / 8) Rcx
+      ◁ clears (narrow / 16) R8
+      ◁ clears (narrow / 32) R9
+      ◁ plainly
+      ◁ finishes intact refl
 
-  pub adds : {r : Register} {from : Source} (total : ℕ)
-      → source_access from s ≡ none
-      → wrap (s.register r + source_word from s + 0) ≡ total
-      → ((flags : Flags) → Performs task Rest (set_flags flags (set_register r total s)))
-      → Performs task (Is (Alu Add r from) ▹ Rest) s
-  adds _ no_access is_total next =
-      straight (λ _. (tt, refl)) (rw no_access tt) λ _ _. rw is_total (next _)
+  mod _ {s : Core} {Rest : Fragment} (intact : IsIntact start s) where
+    pub skips_advice :
+        needs_no_advice (s.register Rsi) ≡ true
+        → Performs
+            (task_of site scratch (IsBack start λ it. it ≡ s.register Rax))
+            (AdvisesOnHugePages ▹ Is Ret ▹ Rest)
+            s
+    skips_advice is_small = labeled_first λ _.
+        regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ keeps_low_bits
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ selects (below_quarter (s.register Rsi)) refl refl
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ branches (past_advice here) refl (λ _. returns frame intact refl)
+            λ is_other. absurd (grind_qf only (is_other, is_small))
 
-  pub subtracts : {r : Register} {from : Source} (difference : ℕ)
-      → source_access from s ≡ none
-      → wrap (s.register r + negate (source_word from s + 0)) ≡ difference
-      → ((flags : Flags) → Performs task Rest (set_flags flags (set_register r difference s)))
-      → Performs task (Is (Alu Sub r from) ▹ Rest) s
-  subtracts _ no_access is_difference next =
-      straight (λ _. (tt, refl)) (rw no_access tt) λ _ _. rw is_difference (next _)
+    pub gives_advice :
+        needs_no_advice (s.register Rsi) ≡ false
+        → Once
+            [ 28, s.register Rax, s.register Rsi, advice_for (s.register Rsi) ]
+            (λ _ returned. returned ≡ s.register Rax)
+            (AdvisesOnHugePages ▹ Is Ret ▹ Rest)
+            s
+    gives_advice is_large = labeled_first λ _.
+        regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ keeps_low_bits
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ selects (below_quarter (s.register Rsi)) refl refl
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ falls_through refl (grind_qf only is_large)
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ selects (advice_for (s.register Rsi)) refl refl
+        ◁ regroups
+        ◁ plainly
+        ◁ regroups
+        ◁ requests refl λ result other _ same.
+          regroups
+          ◁ plainly
+          ◁ passes _
+          ◁ returns frame (still_intact s intact (resume result other s) refl refl same) refl
 
-  pub halves : {r : Register}
-      → Performs task Rest (compute r (s.register r / 2) s)
-      → Performs task (Is (ShiftImm Shr r 1) ▹ Rest) s
-  halves next = straight (λ _. (tt, refl)) tt λ _ _. next
+  unmaps : {s : Core} {done : Label} {start_at size : ℕ}
+      → IsIntact start s
+      → (s.register Rdi ≡ start_at) × (s.register Rsi ≡ size)
+      → Once [ 11, start_at, size ] (λ result returned. returned ≡ result)
+          (Calls 11 ▹ Binds done ▹ Is Ret)
+          s
+  unmaps {s} intact has = requests (rw (← has.0, ← has.1) refl) λ result other _ same.
+      passes _
+      ◁ returns_last frame (still_intact s intact (resume result other s) refl refl same) refl
 
-  pub keeps_low_bits : {r : Register}
-      → Performs task Rest (compute r (wrap (s.register r * 2 ^ 45)) s)
-      → Performs task (Is (ShiftImm Shl r 45) ▹ Rest) s
-  keeps_low_bits next = straight (λ _. (tt, refl)) tt λ _ _. next
+  pub runs_unmap :
+      0 < start.register Rsi × start.register Rsi < 0x4_0000
+      → Once
+          [ 11, start.register Rdi, start.register Rsi ]
+          (λ result returned. returned ≡ result)
+          UnmapCode start
+  runs_unmap has_size = labeled λ _. labeled λ _.
+      plainly
+      ◁ falls_through refl (grind_qf only has_size)
+      ◁ plainly
+      ◁ branches (later (later here)) refl (λ _. unmaps (refl, refl, refl) (refl, refl))
+          λ is_large. absurd (grind_qf only (is_large, has_size))
 
-  pub selects : {c : Condition} {r other : Register} (word : ℕ)
-      → is_known c s.flags ≡ true
-      → cond (test c s.flags) (s.register other) (s.register r) ≡ word
-      → Performs task Rest (set_register r word s)
-      → Performs task (Is (Cmov c r other) ▹ Rest) s
-  selects _ known is_word next = straight (λ _. (known, refl)) tt λ _ _. rw is_word next
+  pub runs_discard :
+      0x4_0000 ≤ start.register Rsi
+      → Performs
+          (task_of site scratch (
+            IsRequest site.image scratch [ 28, start.register Rdi, start.register Rsi, 4 ] λ _.
+              CallsLinux site.image scratch [ 11, start.register Rdi, start.register Rsi ]
+                λ result. Returning site.image scratch start λ returned. returned ≡ result))
+          UnmapCode start
+  runs_discard is_large = labeled λ _. labeled λ _.
+      plainly
+      ◁ falls_through refl (grind_qf only is_large)
+      ◁ plainly
+      ◁ falls_through refl (grind_qf only is_large)
+      ◁ plainly
+      ◁ requests refl λ result other _ same.
+        passes _
+        ◁ unmaps
+            (still_intact start (refl, refl, refl) (resume result other start) refl refl same)
+            (refl, refl)
 
-  pub clears_low_bits : {r : Register} (result : ℕ)
-      → wrap (s.register r / 4096 * 4096) ≡ result
-      → Performs task Rest (compute r result (compute r (s.register r / 4096) s))
-      → Performs task ((Is (ShiftImm Shr r 12) ▹ Is (ShiftImm Shl r 12)) ▹ Rest) s
-  clears_low_bits {r} result is_result next = record {
-    from = λ code. goes_on task.site.has_code code.first.first tt tt λ _.
-        goes_on task.site.has_code code.first.rest tt tt λ _.
-          let shifted = compute r (s.register r / 4096) s in
-          let same : wrap (shifted.register r * 4096) ≡ result = grind_qf only is_result in
-          subst⁻¹ (λ word. RunsFrom task code.middle (compute r word shifted)) same
-            (next.from code.rest);
-  }
+  pub runs_empty_unmap :
+      start.register Rsi ≡ 0
+      → Performs (task_of site scratch (IsBack start λ _. Unit)) UnmapCode start
+  runs_empty_unmap no_size = labeled λ _. labeled λ _.
+      plainly
+      ◁ branches (later (later (later (later (later (later here)))))) refl
+          (λ _. returns_last frame (refl, refl, refl) tt)
+          λ not_zero. absurd (grind_qf only (not_zero, no_size))
 
-  pub does_nothing : Performs task Rest s → Performs task (Nothing ▹ Rest) s
-  does_nothing next = record {
-    from = λ code. subst (λ pc. RunsFrom task pc s) code.first (next.from code.rest);
-  }
+  pub runs_remap :
+      asks_to_remap start ≡ true
+      → Once
+          [ 25, start.register Rdi, start.register Rsi, start.register Rdx, 1 ]
+          (λ result returned. returned ≡ cond (is_negative result) 0 result)
+          RemapCode start
+  runs_remap asks = labeled λ _.
+      plainly
+      ◁ falls_through refl (grind_qf only asks)
+      ◁ plainly
+      ◁ falls_through refl (grind_qf only asks)
+      ◁ plainly
+      ◁ plainly
+      ◁ falls_through refl (grind_qf only asks)
+      ◁ subtracts (2 ^ 47 - 8192 - start.register Rdx) refl (grind_qf only asks) λ _.
+        plainly
+        ◁ selects (highest_start start) refl (grind_qf only frame.is_low)
+        ◁ plainly
+        ◁ falls_through refl (grind_qf only asks)
+        ◁ plainly
+        ◁ requests refl λ result other fits same.
+          let now =
+            still_intact start (refl, refl, refl) (resume result other start) refl refl same in
+          checks (later here) fits
+            (λ failed. plainly (returns_last frame now (grind_qf only failed)))
+            λ succeeded. returns frame now (grind_qf only succeeded)
 
-  pub divides : {r : Register}
-      → (s.register Rdx ≡ 0) × ¬ (s.register r ≡ 0)
-      → Performs task Rest (
-          compute Rax
-            (s.register Rax / s.register r)
-            (set_register Rdx (s.register Rax % s.register r) s))
-      → Performs task (Is (Div r) ▹ Rest) s
-  divides {r} can next =
-      let same : s.register Rdx * 2 ^ 64 + s.register Rax ≡ s.register Rax = omega only can in
-      straight (λ _. (omega only can, refl)) tt λ _ _. rw same next
+  pub skips_remap :
+      asks_to_remap start ≡ false
+      → Performs (task_of site scratch (IsBack start λ it. it ≡ 0)) RemapCode start
+  skips_remap skips = labeled λ failed.
+      looking_ahead (four_later (four_later (four_later (four_later here)))) λ leave.
+        plainly
+        ◁ branches_to failed refl (λ _. leave _ (gives_null (refl, refl, refl)))
+            λ has_size.
+              plainly
+              ◁ branches_to failed refl (λ _. leave _ (gives_null (refl, refl, refl)))
+                  λ grows.
+                    plainly
+                    ◁ plainly
+                    ◁ branches_to failed refl (λ _. leave _ (gives_null (refl, refl, refl)))
+                        λ fits.
+                          subtracts (2 ^ 47 - 8192 - start.register Rdx) refl (grind_qf only fits)
+                            λ _.
+                              plainly
+                              ◁ selects (highest_start start) refl (grind_qf only frame.is_low)
+                              ◁ plainly
+                              ◁ branches_to failed refl
+                                  (λ _. leave _ (gives_null (refl, refl, refl)))
+                                  λ is_low.
+                                    absurd (grind_qf only (skips, has_size, grows, fits, is_low))
+    where
+      gives_null : {s : Core}
+          → IsIntact start s
+          → Performs
+              (task_of site scratch (IsBack start λ it. it ≡ 0))
+              (Is (Mov Rax (Imm (pos 0))) ▹ Is Ret)
+              s
+      gives_null intact = plainly (returns_last frame intact refl)
 
-  pub takes_address : {r : Register} {symbol : Symbol}
-      → Performs task Rest (set_register r (task.site.at.image.address symbol) s)
-      → Performs task (RefersToSymbol (LoadAddress r) symbol ▹ Rest) s
-  takes_address next = record {
-    from = λ code. elim code.first [
-      | from_near (_, is, target) ↦
-          goes_on task.site.has_code is tt tt λ _. rw target (next.from code.rest)
-      | from_far far ↦ jumps_to task far.leaves (starts_low far.comes_back.first) (
-          loads_far task far.comes_back.first
-            (jumps_to task far.comes_back.rest far.is_low (next.from code.rest)))
-    ];
-  }
+  pub runs_wake :
+      Once
+        [ 202, start.register Rdi, 129, min (start.register Rsi % 2 ^ 32) 0x7fff_ffff ]
+        (λ result returned. returned ≡ result)
+        WakeCode start
+  runs_wake = labeled λ _. plainly (plainly (plainly (
+        branches (later here) refl
+          (λ small. plainly (
+            finishes (refl, refl, refl)
+              (ap (λ count. [ 202, start.register Rdi, 129, count ]) (grind_qf only small))))
+          λ large. plainly (
+            passes _ (
+              plainly (
+                finishes (refl, refl, refl)
+                  (ap (λ count. [ 202, start.register Rdi, 129, count ])
+                    (grind_qf only large))))))))
 
-  pub passes : (label : Label) → Performs task Rest s → Performs task (Binds label ▹ Rest) s
-  passes _ next = record {
-    from = λ code. subst (λ pc. RunsFrom task pc s) code.first.0 (next.from code.rest);
-  }
+  pub runs_yield :
+      has_no_time start ≡ true → Once [ 24 ] (λ result returned. returned ≡ result) WaitCode start
+  runs_yield no_time = labeled λ _. labeled λ _.
+      plainly
+      ◁ plainly
+      ◁ plainly
+      ◁ branches (later (later (later here))) refl
+          (λ no_timeout. absurd (grind_qf only (no_timeout, no_time)))
+          λ _.
+            plainly
+            ◁ branches (later (later (later (later (later (later (later here))))))) refl
+                (λ _. finishes (refl, refl, refl) refl)
+                λ not_zero. absurd (grind_qf only (not_zero, no_time))
 
-  -- The code after a label may jump back to it.
-  pub marks : (label : Label)
-      → (((again : Core)
-            → Performs task Rest again
-            → RunsFrom task (label_address task.site.at label) again)
-          → Performs task Rest s)
-      → Performs task (Binds label ▹ Rest) s
-  marks label next = record {
-    from = λ code.
-        (passes label (next λ _ turn. turn.from ((here {label = label}).find code))).from code;
-  }
-
-  pub jumps : (label : Label)
-      → RunsFrom task (label_address task.site.at label) s
-      → Performs task (RefersToLabel Jump label ▹ Rest) s
-  jumps label next = record {
-    from = λ code.
-        let (_, is, target) = code.first in
-        goes_on task.site.has_code is (rw target (label_is_low task.site.at label)) tt
-          λ _. rw target next;
-  }
-
-  pub branches_to : {c : Condition} (label : Label)
-      → is_known c s.flags ≡ true
-      → (test c s.flags ≡ true → RunsFrom task (label_address task.site.at label) s)
-      → (test c s.flags ≡ false → Performs task Rest s)
-      → Performs task (RefersToLabel (JumpIf c) label ▹ Rest) s
-  branches_to {c} label known taken not_taken = record {
-    from = λ code.
-        let (_, is, target) = code.first in
-        let either : (b : Bool)
-            → test c s.flags ≡ b
-            → RunsFrom task (cond b (label_address task.site.at label) code.middle) s =
-          elim [ true ↦ taken | false ↦ λ fails. (not_taken fails).from code.rest ] in
-        goes_on task.site.has_code is (rw target (label_is_low task.site.at label), known) tt
-          λ _. rw target (either _ refl);
-  }
-
-  pub falls_through : {c : Condition} {label : Label}
-      → is_known c s.flags ≡ true
-      → test c s.flags ≡ false
-      → Performs task Rest s
-      → Performs task (RefersToLabel (JumpIf c) label ▹ Rest) s
-  falls_through {label} known fails next =
-      branches_to label known (λ holds. absurd (cc only (holds, fails))) λ _. next
-
-  pub branches : {c : Condition} {label : Label} {Other : Fragment}
-      → Has Rest label Other
-      → is_known c s.flags ≡ true
-      → (test c s.flags ≡ true → Performs task Other s)
-      → (test c s.flags ≡ false → Performs task Rest s)
-      → Performs task (RefersToLabel (JumpIf c) label ▹ Rest) s
-  branches {label} has known taken not_taken =
-      looking_ahead (later has)
-        λ there. branches_to label known (λ holds. there s (taken holds)) not_taken
-
--- The same as `◁`, for a rule about the start of a larger fragment.
-infixr 1 ◌◀◌
-abbrev pub ◌◀◌ : {task : Task} {First Second Rest : Fragment} {s : Core} {A : Type 0}
-    → (A → Performs task (First ▹ Second ▹ Rest) s)
-    → A
-    → Performs task ((First ▹ Second) ▹ Rest) s
-rule ◀ rest = regroups (rule rest)
+  pub runs_wait :
+      has_no_time start ≡ false
+      → Once
+          [ 202, start.register Rdi, 128, start.register Rsi % 2 ^ 32, timeout_address start ]
+          (λ result returned. returned ≡ result)
+          WaitCode start
+  runs_wait has_time =
+      let top = start.register Rsp in
+      let words =
+        λ (timeout : ℕ). [ 202, start.register Rdi, 128, start.register Rsi % 2 ^ 32, timeout ] in
+      labeled λ _. labeled λ _.
+        plainly
+        ◁ plainly
+        ◁ plainly
+        ◁ branches (later (later (later here))) refl
+            (λ no_timeout.
+              plainly
+              ◁ plainly
+              ◁ plainly
+              ◁ finishes_early (refl, refl, refl) (ap words (grind_qf only no_timeout)))
+            λ has_timeout.
+              plainly
+              ◁ branches (later (later (later (later (later (later (later here))))))) refl
+                  (λ is_zero. absurd (grind_qf only (has_timeout, is_zero, has_time)))
+                  λ _.
+                    regroups
+                    ◁ plainly
+                    ◁ regroups
+                    ◁ plainly
+                    ◁ regroups
+                    ◁ plainly
+                    ◁ regroups
+                    ◁ divides (refl, omega)
+                    ◁ regroups
+                    ◁ finds (top - 16) (omega only frame.is_low)
+                    ◁ regroups
+                    ◁ stores (top - 16) (omega only frame.is_low) (in_frame frame _ omega)
+                    ◁ stores (top - 8) (omega only frame.is_low) (in_frame frame _ omega)
+                    ◁ passes _
+                    ◁ plainly
+                    ◁ plainly
+                    ◁ plainly
+                    ◁ finishes_early (refl, refl,
+                          other_word top (top - 8) _ _ (omega only frame.is_low)
+                            ∙ other_word top (top - 16) _ _ (omega only frame.is_low))
+                        (ap words (grind_qf only has_timeout))

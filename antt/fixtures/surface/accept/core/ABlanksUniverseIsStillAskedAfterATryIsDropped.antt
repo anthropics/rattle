@@ -1,37 +1,31 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `ℓ` is the universe of `A`, which is known only once the last argument has set `κ`. The first
--- reading of the `elim` asks that question again and is dropped, and the question must stay open
--- (docs/elaborator/s4-bidirectional-rules.md §4.5, "What a dropped try leaves behind").
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- s4 §4.11a, §4.12: each member reads `f` at a type of its own, and the look-up in `t` reads the type of `i` at the one that `i` gave it.
+data N : Type 0 where
+  z : N
 
-data D : ℕ → Type 0 where
-  mk : (n : ℕ) → D n
+record R : Type 1 where
+  G : Type 0
+  p : Path (Type 0) G G
+  g : G
 
-data B : Type 0 where
-  t f : B
+abbrev mid : R → Type 0
+mid r = r.p 0
 
-record One : Type 0 where
+abbrev get : (r : R) → mid r
+get r = r.g
 
-late : {n : ℕ} → (D n → ℕ) → D n → ℕ
-late g d = zero
+record U : Type 0 where
 
-line {κ} : One → (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
-line x i = ℕ
+abbrev want : (k : 𝕀) ⦃c : (N → U) [ k = 0 ↦ λ _. record {} ]⦄ → N → U
+want k ⦃c⦄ = c
 
-point {κ} : (x : One) (i : 𝕀) → line {κ} x i
-unfolding line
-point x i = zero
+data Q (n : N) : Type 0 where
 
-between {ℓ} : {A : Type ℓ} → A → ℕ → A → ℕ
-between a n b = n
+mod _ (f : _) where
+  instance i : mid f
+  i = get f
 
-a_call_in_a_case : (i : 𝕀) → B → ℕ
-a_call_in_a_case i b =
-    between
-      (point _ i)
-      (late (λ d. elim b [ t ↦ suc (assumption zero) | f ↦ zero ]) (mk zero))
-      (point {0} (record {}) i)
+  t : Q f → (k : 𝕀) → U
+  t x k = want k z

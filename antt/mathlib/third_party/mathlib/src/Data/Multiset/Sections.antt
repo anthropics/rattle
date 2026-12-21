@@ -1,128 +1,177 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sections of a multiset
+-- # Construct a sorted list from a multiset.
 
-from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-comm_monoid
-from mathlib.Core.Core use Quotient, cast_mk
-use mathlib.Core.Core.Quotient
-from mathlib.Core.PropLemmas use exists_and_leftᵖ
-from mathlib.Core.SimpLemmas use heq-eq-eq, iff_self, implies_true
-from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-has_membership
+from mathlib.Algebra.Arithmetic.Nat use antisymm_le as Nat-antisymm_le
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Core.Core use Quotient
+use mathlib.Core.Core.Std
+from mathlib.Core.Data.List.Perm use List-is_setoid
+from mathlib.Core.Prelude use DecidableRel, Nat-dec_le, decide
+from mathlib.Core.PropLemmas use decide-eq-decide
+from mathlib.Data.Multiset.Defs use Multiset, Multiset-has_membership
 from mathlib.Data.Multiset.ZeroCons use Multiset-has_singleton, Multiset-has_zero, ◌::ₘ◌
-from mathlib.Instances.Parts.Base use basics
+from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
+from mathlib.Instances.Parts.Base use basics, lists
+from mathlib.Order.Defs.Unbundled use IsTrans
+from mathlib.Order.RelClasses use Le-total, is_trans_le
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, dec_iff, eq_commᵖ, fun_ext, in_eq, logic, out_iff, propext, refl, sym, ∀ᵖ,
-    𝟘, ◌+◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌⬝◌, ｛◌｝
+    Coded, El, Le, List, ap, dec, enc, in_all, in_eq, out_eq, quot_ind, refl, sym, Ω, ℕ, ∀ᵖ, 𝟘,
+    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ｛◌｝
 from std.List use [], ◌∷◌
+
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use map-cons
-  pub from mathlib.Core.Data.List.Lemmas.List use map-flatten, map-map
-  pub from mathlib.Core.Prelude.List use flat_map, map
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use sections
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  pub from mathlib.Core.Data.List.Basic.List use Pairwise, Pairwiseᵖ, range
+  pub from mathlib.Core.Data.List.Sort.Lemmas.List use
+      length-merge_sort, map-merge_sort, merge_sort-nil, merge_sort-perm, merge_sort-singleton
+  pub from mathlib.Core.Prelude.List use length, map
+  pub from mathlib.Data.List.Sort.List use
+      insertion_sort-cons_of_forall_rel, merge_sort-eq-insertion_sort, merge_sort-eq_self
+  unfoldable pub from mathlib.Core.Data.List.Sort.Basic.List use merge_sort-unary, merge_sort_by
+
+  pub mod Pairwise where
+    pub from mathlib.Data.List.Sort.List.Pairwise use merge_sort'
+
+  pub mod Perm where
+    pub from mathlib.Core.Data.List.Basic.List.Perm use trans
+    pub from mathlib.Core.Data.List.Perm.List.Perm use symm
+    pub from mathlib.Data.List.Sort.List.Perm use eq_of_Pairwise'
+
+  pub mod SortedLe where
+    pub from mathlib.Data.List.Sort.List.SortedLe use pairwise
+
+  pub mod SortedLt where
+    pub from mathlib.Data.List.Sort.List.SortedLt use range, sorted_le
 
 pub mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod-cons, sum-replicate
-  pub from mathlib.Data.Multiset.AddSub.Multiset use cons-add, zero-add
-  pub from mathlib.Data.Multiset.Bind.Multiset use
-      bind, bind-bind, bind-map, bind-map_comm, bind_assoc, card-bind, coe-bind, map-bind,
-      mem-bindᵖ, singleton-bind
-  pub from mathlib.Data.Multiset.Defs.Multiset use card, coded
-  pub from mathlib.Data.Multiset.MapFold.Multiset use
-      card-map, map-coe, map-cons, map-const', map-id', map-map, map_congr, mem-mapᵖ
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use
-      Rel, Relᵖ, card-singleton, cons-coe, cons-swap, induction_on, mem-singletonᵖ, rec_on-cons
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, rec, rec_on
+  pub from mathlib.Data.Multiset.Defs.Multiset use mem-coe
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
 
-  pub mod Rel where
-    pub from mathlib.Data.Multiset.ZeroCons.Multiset.Rel use cons_leftᵖ, zero_leftᵖ
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_mul
+mod Quot where
+  pub from mathlib.Base.Lemmas.Quot use induction_on
+  pub from mathlib.Base.Quot.Quot use ind, sound
+  pub from mathlib.Core.Prelude.Quot use lift_on
 
 pub mod Multiset where
-  -- The sections of a multiset of multisets `s` consists of all those multisets which can be put in
-  -- bijection with `s`, so each element is a member of the corresponding multiset.
-  unfoldable pub sections {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset (Multiset α)) → Multiset (Multiset α)
-  sections {α} s =
-      rec_on {C = λ _. Multiset (Multiset α)} s ｛ 𝟘 {α = Multiset α} ｝
-        (λ s _ c. bind s λ a. map (a ::ₘ◌) c)
-        λ a₀ a₁ _ pi. rw heq-eq-eq (
-          in_eq (
-            simp (map-bind, map-map)
-              (rw bind-bind (
-                ap (bind a₁) (
-                  fun_ext λ b.
-                    ap (bind a₀) (fun_ext λ a. ap (λ g. map g pi) (fun_ext (cons-swap a b))))))))
+  -- `sort_by s r` constructs a sorted list from the multiset `s`. (Uses merge sort algorithm.)
+  unfoldable pub sort_by {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset α) (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → List α
+  unfolding Multiset Quotient
+  sort_by s r =
+      Quot.lift_on s (λ x. List.merge_sort_by x λ x₁ x₂. decide (r x₁ x₂))
+        λ x x' h. in_eq (
+          List.Perm.eq_of_Pairwise' (List.Pairwise.merge_sort' r x) (List.Pairwise.merge_sort' r x')
+            (List.Perm.trans (List.merge_sort-perm x λ x₁ x₂. decide (r x₁ x₂)) (
+              List.Perm.trans (dec h)
+                (List.Perm.symm (List.merge_sort-perm x' λ x₁ x₂. decide (r x₁ x₂))))))
 
-  pub sections-zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → sections {α = α} 𝟘 ≡ ｛ 𝟘 {α = Multiset α} ｝
-  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero sections rec cons rec_on
-  sections-zero = refl
+  -- The same by `≤`.
+  abbrev pub sort {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s : Multiset α) ⦃dr : DecidableRel (◌≤ᵖ◌ {α = α})⦄
+      ⦃transαr : IsTrans α ◌≤ᵖ◌⦄ ⦃antr : Std.Antisymm (◌≤ᵖ◌ {α = α})⦄
+      ⦃totalr : Std.Total (◌≤ᵖ◌ {α = α})⦄
+      → List α
+  sort s = sort_by s ◌≤ᵖ◌
 
-  pub sections-cons {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset (Multiset α)) (m : Multiset α)
-      → sections (m ::ₘ s) ≡ bind m λ a. map (a ::ₘ◌) (sections s)
-  unfolding sections
-  sections-cons {α} s m = rec_on-cons {C = λ _. Multiset (Multiset α)} m s
+  pub coe-sort {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → sort_by (of_list l) r ≡ List.merge_sort_by l λ x₁ x₂. decide (r x₁ x₂)
+  unfolding List.merge_sort_by List.merge_sort-unary sort_by of_list
+  coe-sort l r = refl
 
-  pub coe-sections {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : List (List α))
-      → sections (of_list (List.map (λ l. of_list l) l))
-        ≡ of_list (List.map (λ l. of_list l) (List.sections l))
-  unfolding List.sections
-  coe-sections [] = unfold sections rec rec_on in refl
-  coe-sections (a ∷ l) =
-      let h : List.sections (a ∷ l) ≡ List.flat_map (λ s. List.map (◌∷ s) a) (List.sections l) =
-        refl in
-      rw (h, List.map-cons, ← cons-coe, sections-cons, bind-map_comm, coe-sections l)
-        (simp (map-coe, coe-bind, List.map-flatten, List.map-map)
-          (simp (List.map-map, cons-coe) refl))
+  pub mod Pairwise where
+    pub sort {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset α) (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+        ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+        → List.Pairwise r (Multiset.sort_by s r)
+    unfolding Multiset Multiset.sort_by Quotient
+    sort s r = dec (
+        Quot.induction_on {motive = λ q. List.Pairwiseᵖ r (Multiset.sort_by q r)} s
+          λ l. (List.Pairwise.merge_sort' r l).out)
 
-  pub sections-add {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s t : Multiset (Multiset α))
-      → sections (s + t) ≡ bind (sections s) λ m. map (m +◌) (sections t)
-  sections-add {α} s t =
-      induction_on
-        {p = λ s. sections (s + t) ≡ bind (sections s) λ m. map (λ x. m + x) (sections t)} s
-        (rw (zero-add t, sections-zero, singleton-bind)
-          (sym (map_congr refl (λ x _. zero-add x) ∙ map-id' _)))
-        λ a s ih. simp (cons-add, sections-cons, ih, map-bind, bind_assoc, bind-map, map-map) refl
+  pub sort-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset α) (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → of_list (sort_by s r) ≡ s
+  unfolding Multiset sort_by of_list Quotient
+  sort-eq s r = out_eq (
+      Quot.induction_on {motive = λ q. of_list (sort_by q r) ≡ᵖ q} s
+        λ l. in_eq (Quot.sound (List.merge_sort-perm l λ x₁ x₂. decide (r x₁ x₂)).out))
 
-  pub mem-sections {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s : Multiset (Multiset α)} {a : Multiset α}
-      → a ∈ sections s ↔ Rel (λ s a. a ∈ᵖ s) s a
-  unfolding sections rec rec_on
-  mem-sections {α} {s} {a} = dec_iff (
-      induction_on
-        {p = λ s.
-          El (
-            ∀ᵖ
-              λ (a : Multiset α). a ∈ᵖ sections s ↔ᵖ Relᵖ (λ (s : Multiset α) (a : α). a ∈ᵖ s) s a)}
-        s (simp (mem-singletonᵖ, Rel.zero_leftᵖ, iff_self, implies_true, logic) tt)
-        (λ _ s ih.
-          simp (sections-cons {α = α}, mem-bindᵖ, mem-mapᵖ,
-              λ (a : Multiset α). propext (out_iff (ih ⬝ a)),
-              eq_commᵖ {α = mathlib.Base.Quot.Quot (mathlib.Core.Data.List.Basic.◌~ᵖ◌ {α = α})},
-              Rel.cons_leftᵖ, exists_and_leftᵖ {α = Multiset α}, iff_self, implies_true, logic)
-            tt)
-      ⬝ a)
+  pub sort-zero {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) ⦃dr : DecidableRel r⦄ ⦃transαr : IsTrans α r⦄
+      ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → sort_by 𝟘 r ≡ []
+  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero sort_by of_list
+  sort-zero r = List.merge_sort-nil
 
-  pub card-sections {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {s : Multiset (Multiset α)}
-      → card (sections s) ≡ prod (map card s)
-  card-sections {s} =
-      induction_on {p = λ s. card (sections s) ≡ prod (map card s)} s
-        (unfold mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr sections rec foldr map
-            of_list prod rec_on Quotient Quotient.rec_on-cast_motive cast_mk in
-          card-singleton ⦃cα = coded⦄ 𝟘)
-        λ m s ih.
-          rw (sections-cons, card-bind, map-cons, prod-cons,
-              map_congr refl λ x _. card-map (x ::ₘ◌) (sections s) ∙ ih, map-const', sum-replicate)
-            (smul-eq-mul ⦃mulα = Nat.has_mul⦄ (card m) (prod (map card s)))
+  pub sort-singleton {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (a : α) (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → sort_by ｛ a ｝ r ≡ a ∷ []
+  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero sort_by cons
+  sort-singleton a r = List.merge_sort-singleton a
+
+  pub map-sort {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (s : Multiset α)
+      (r : α → α → Ω) ⦃dr : DecidableRel r⦄ ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄
+      ⦃totalr : Std.Total r⦄ (r' : β → β → Ω) ⦃dr' : DecidableRel r'⦄ ⦃transβr' : IsTrans β r'⦄
+      ⦃antr' : Std.Antisymm r'⦄ ⦃totalr' : Std.Total r'⦄
+      (hs : (a : α) → a ∈ s → (b : α) (h : b ∈ s) → El (r a b) ↔ El (r' (f a) (f b)))
+      → List.map f (sort_by s r) ≡ sort_by (map f s) r'
+  unfolding sort_by map
+  map-sort {α} f s r r' hs =
+      quot_ind
+        {β = λ s.
+          ((a : α) → a ∈ s → (b : α) → b ∈ s → El (r a b) ↔ El (r' (f a) (f b)))
+          → List.map f (sort_by s r) ≡ sort_by (map f s) r'}
+        (λ l h. List.map-merge_sort (simp decide-eq-decide (simp mem-coe at h))) s hs
+
+  pub sort-cons {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (a : α) (s : Multiset α) (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → ((b : α) → b ∈ s → El (r a b))
+      → sort_by (a ::ₘ s) r ≡ a ∷ sort_by s r
+  unfolding Multiset sort_by cons Quotient
+  sort-cons a s r h = out_eq (
+      Quot.ind {β = λ q. (∀ᵖ λ b. (b ∈ᵖ q) →ᵖ r a b) →ᵖ (sort_by (a ::ₘ q) r ≡ᵖ a ∷ sort_by q r)}
+        (λ l. in_all λ hc. in_eq (
+          List.merge_sort-eq-insertion_sort r (a ∷ l)
+          ∙ List.insertion_sort-cons_of_forall_rel r (λ b hb. hc ⬝ b ⬝ mem-coe.1 hb)
+          ∙ ap (λ t. a ∷ t) (sym (List.merge_sort-eq-insertion_sort r l))))
+        s
+      ⬝ enc h)
+
+  pub sort-range : (n : ℕ) → sort_by (range n) ◌≤ᵖ◌ ≡ List.range n
+  unfolding List.merge_sort_by sort_by of_list range
+  sort-range n =
+      List.merge_sort-eq_self _
+        (List.SortedLe.pairwise (List.SortedLt.sorted_le (List.SortedLt.range n)))
+
+  pub mem-sort {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {s : Multiset α} (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → a ∈ sort_by s r ↔ a ∈ s
+  mem-sort r = grind (sort-eq, mem-coe)
+
+  pub length-sort {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {s : Multiset α} (r : α → α → Ω) ⦃dr : DecidableRel r⦄
+      ⦃transαr : IsTrans α r⦄ ⦃antr : Std.Antisymm r⦄ ⦃totalr : Std.Total r⦄
+      → List.length (sort_by s r) ≡ card s
+  unfolding Multiset sort_by card Quotient
+  length-sort {s} r = out_eq (
+      Quot.induction_on {motive = λ q. List.length (sort_by q r) ≡ᵖ card q} s
+        λ l. in_eq (List.length-merge_sort l))
 
 -- ── rulesets
-pub ruleset simps = (Multiset.sections-cons, Multiset.sections-zero, Multiset.sections-add)
+pub ruleset simps = (Multiset.sort-zero, Multiset.coe-sort, Multiset.length-sort, Multiset.sort-eq,
+    Multiset.mem-sort, Multiset.Pairwise.sort, Multiset.sort-range, Multiset.sort-singleton)

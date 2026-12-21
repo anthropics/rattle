@@ -1,13 +1,24 @@
-error: two routes to one impl or associated type, as through a shared supertrait, aren't supported yet
-  --> routes.rt:40:16
-   |
-40 |         self.0.name()
-   |                ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: two routes to one impl or associated type, as through a shared supertrait, aren't supported yet
-  --> routes.rt:44:16
-   |
-44 |         self.1.name()
-   |                ^^^^
+// None of these is supported yet.
 
-found 2 errors
+trait Family {
+    type Of<T>;
+    type Bytes;
+}
+
+trait Arrays {
+    type Of<const N: usize>;
+}
+
+trait Cloning<T> {
+    type Item<'a> where T: Clone;
+}
+
+impl Family for u8 {
+    type Of<T> = T;
+    type Bytes = Self::Of<u8>;
+}
+
+struct Fixed<F: Family<Of<u8> = u8>>(F);

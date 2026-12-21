@@ -1,145 +1,210 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A local's image, and the word that holds it.
+-- A value's bytes are the same in every layout that takes it, and an aggregate's include its fields'.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use on_x86
-from Rattle.o3_tracking.specs.Homes use IsImage
-from Rattle.o3_tracking.specs.Known use HasValue, Known, Run, size_in, size_of
-from Rattle.o3_tracking.specs.Numbers use IsScalar
-from Rattle.to_mid.specs.Internal.Places use IsWord
-from Rattle.to_mid.specs.Internal.Values use bits_of
-from Rattle.x64_refinement.specs.Convention use type_of, word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Places.Parts use the_value
-from Rattle.x64_refinement.specs.Lemmas.Values use digits-word_bytes, low_part_of_bytes, own_layout
-from RattleDenotation.Context use concrete, type_layout
-from RattleFunction.Agreement use Encodes
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Bytes use Bytes, number_bytes
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Scalars use scalar_layout
+from Prim.Native.Nat use ℕ
+from Rattle.to_mid.specs.Internal.Values use layout_for, type_of_value
+from Rattle.to_mid.specs.Lemmas.Building.Lists use both, some_same
+from Rattle.to_mid.specs.Lemmas.Values.Operands use never_some
+from RattleIeee.Float use Format
+from RattleLanguage.Bytes use Bytes, from_offset, read_number
+from RattleLanguage.Layout use composite_layout, if_small, layout_of, layout_within, shape_of
+use RattleLanguage.Layout.Scalars
+use RattleLanguage.Layout.Shapes
 from RattleLanguage.Options use bind, only_if
+use RattleLanguage.Proofs.Layout as Good
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use IntTy, Local, Ty, raw_pointer
-from RattleLanguage.Target use little_endian, x86_64
-from RattleLanguage.Types use Declarations, scalar
-from RattleLanguage.Value use Provenance, Value, eqb_IntTy, fits, no_provenance, to_bits, width
-from RattleMemory.Memory use Memory
-from native.Bool use leb, ltb
-from native.Nat use mod-eq_of_lt
-from std.Bool use Bool, cond, false≢true, true, ◌&&◌
-from std.Option use some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Target use Target
+use RattleLanguage.Types
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, eqb_Format, eqb_IntTy, fits
+from std.Bool use Bool, cond, not, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub image_size :
-    (it : Run) (known : Known) (local : Local) (value : Value) (own : HasValue it known local value)
-    → own.has_image.layout.size ≡ size_of it local
-image_size it _ _ value own =
-    let encoding = λ (layout : Layout). layout.encode 0 value in
-    let (bytes, encoded) = the_value (bind (type_layout it.context own.ty) encoding) own.is_typed in
-    let (layout, has_layout, encodes) =
-      bind_found (type_layout it.context own.ty) encoding encoded in
-    let (ty, _, is_laid_out) =
-      bind_found (concrete it.context own.ty) (layout_of it.context.declarations) has_layout in
-    let (same, has_same, same_size, _, _) =
-      own_layout it.context.declarations ty layout 0 value bytes is_laid_out encodes in
-    let equal : own.has_image.layout ≡ same = cc only (sym own.has_image.has_layout ∙ has_same) in
-    let size : size_in it.context (some own.ty) ≡ layout.size = rw has_layout in
-    ap (λ (each : Layout). each.size) equal
-    ∙ same_size
-    ∙ sym size
-    ∙ ap (size_in it.context) (sym own.exists)
+unrestricted :
+    (target : Target) (bounds : Option (ℕ × ℕ)) (layout : Scalars.Layout) (value : Value)
+    (bytes : Bytes)
+    → (Scalars.restricted target bounds layout).encode 0 value ≡ some bytes
+    → ((Scalars.restricted target bounds layout).size ≡ layout.size)
+      × (layout.encode 0 value ≡ some bytes)
+unrestricted _ none _ _ _ found = (refl, found)
+unrestricted target (some (first, last)) layout value bytes found =
+    let gap = (Scalars.restricted target (some (first, last)) layout).niche in
+    let it = bind_found (layout.encode 0 value) (Scalars.if_outside target gap) found in
+    let n =
+      bind_found (read_number target.endianness gap.bytes.size (from_offset gap.bytes.start it.0))
+        (λ own. only_if (not (Scalars.in_niche gap own)) it.0) it.2 in
+    (refl,
+      it.1
+        ∙ ap (λ (own : Bytes). some own)
+            (only_if_found (not (Scalars.in_niche gap n.0)) it.0 n.2).1)
 
-int_is_small : (ty : IntTy) (n : ℤ) → to_bits ty n % 256 ^ (width ty / 8) ≡ to_bits ty n
-int_is_small _ (pos _) = grind_qf
-int_is_small _ (negsuc _) = grind_qf
+same_format : (own format : Format) (encoded : Option Bytes) (bytes : Bytes)
+    → cond (eqb_Format own format) encoded none ≡ some bytes
+    → own ≡ format
+same_format Format.binary32 Format.binary32 _ _ _ = refl
+same_format Format.binary64 Format.binary64 _ _ _ = refl
+same_format _ _ _ _ never = never_some never
 
-abbrev pub provenance_of : Value → Provenance
-provenance_of (Value.ptr pointer) = pointer.provenance
-provenance_of _ = no_provenance
+mod _ (program : Declarations) where
+  abbrev as_declared :
+      (hides_niche : Bool) → Option (ℕ × ℕ) → Option Scalars.Layout → Option Scalars.Layout
+  as_declared hides_niche bounds composite =
+      bind (bind composite λ it. some (Scalars.restricted program.target bounds it))
+        λ layout. some (record layout { niche = cond hides_niche Scalars.no_niche layout.niche })
 
-mod _ (declarations : Declarations) (is_for_x86 : declarations.target ≡ x86_64)
-    (Describes : Provenance → Type 0) (memory : Memory) where
-  mod _ (value : Value) (image : Bytes) (it : IsImage declarations value image) (word : ℕ) where
-    abbrev pub Spells : Type 0
-    Spells = (i : ℕ) → i < it.layout.size → Encodes Describes memory (image i) (word_bytes word i)
+  -- The value has this type and these bytes.
+  pub record Image (ty : Concrete) (value : Value) : Type 0 where
+    pub layout : Scalars.Layout
+    pub bytes : Bytes
+    pub is_laid_out : layout_of program ty ≡ some layout
+    pub is_encoded : layout.encode 0 value ≡ some bytes
 
-    is_number : (layout : Layout) (n : ℕ) (provenance : Provenance) (test : Bool)
-        → layout_of declarations (type_of value) ≡ some layout
-        → layout.encode it.nans value
-          ≡ only_if test (number_bytes little_endian layout.size n provenance)
-        → word < 256 ^ it.layout.size
-        → Spells
-        → word ≡ n % 256 ^ layout.size
-    is_number layout n provenance test has_layout encodes small spells =
-        let same : layout ≡ it.layout = cc only (sym has_layout ∙ it.has_layout) in
-        let size = ap (λ (each : Layout). each.size) same in
-        let is_image =
-          (only_if_found test _ (
-            sym encodes ∙ ap (λ (each : Layout). each.encode it.nans value) same ∙ it.encodes)).1 in
-        let low = low_part_of_bytes layout.size word n λ i inside.
-          (subst (λ b. Encodes Describes memory b (word_bytes word i))
-            (ap (λ (bytes : Bytes). bytes i) (sym is_image) ∙ digits-word_bytes n provenance i)
-            (spells i (omega only (inside, size)))).0 in
-        let fitting : word < 256 ^ layout.size = rw size small in sym (mod-eq_of_lt fitting) ∙ low
+  record Composed (ty : Concrete) (value : Value) (size : ℕ) (bytes : Bytes) : Type 0 where
+    shape : Shapes.Shape
+    has_shape : shape_of program ty ≡ some shape
+    has_size : size ≡ shape.size
+    encodes : (Shapes.aggregate_layout program.target ty shape).encode 0 value ≡ some bytes
+    is_sound : Good.Sound program.target (Shapes.aggregate_layout program.target ty shape)
 
-  pub word_of_image :
-      (value : Value) (image : Bytes) (it : IsImage declarations value image) (word : ℕ)
-      → IsWord value
-      → word < 256 ^ it.layout.size
-      → Spells value image it word
-      → word ≡ bits_of value
-  word_of_image (Value.bool b) image it word _ small spells =
+  composed : (ty : Concrete) (value : Value) (layout : Scalars.Layout) (bytes : Bytes)
+      → composite_layout program (layout_within program program.limits.max_type_depth) ty
+        ≡ some layout
+      → layout.encode 0 value ≡ some bytes
+      → Composed ty value layout.size bytes
+  composed ty value layout _ found encodes =
+      let small =
+        bind_found (bind (shape_of program ty) (if_small program))
+          (λ shape. some (Shapes.aggregate_layout program.target ty shape)) found in
+      let shape = bind_found (shape_of program ty) (if_small program) small.1 in
+      let same = some_same small.2 in
+      record {
+        shape = small.0;
+        has_shape =
+            shape.1 ∙ ap (λ (it : Shapes.Shape). some it) (only_if_found _ shape.0 shape.2).1;
+        has_size = ap (λ (it : Scalars.Layout). it.size) (sym same);
+        encodes = ap (λ (it : Scalars.Layout). it.encode 0 value) same ∙ encodes;
+        is_sound =
+            subst (Good.Sound program.target) (sym same)
+              (Good.composite_is_sound program program.limits.max_type_depth ty layout found);
+      }
+
+  declared :
+      (id : ℕ) (arguments : Types.GenericArgs) (value : Value)
+      (image : Image (Types.instance_of id arguments) value)
+      → Composed (Types.instance_of id arguments) value image.layout.size image.bytes
+  declared id arguments value image =
+      let ty = Types.instance_of id arguments in
+      let composite =
+        composite_layout program (layout_within program program.limits.max_type_depth) ty in
+      let it =
+        bind_found (program.types id) (λ own. as_declared own.hides_niche own.repr.valid composite)
+          image.is_laid_out in
+      let restricting : Scalars.Layout → Option Scalars.Layout =
+        λ own. some (Scalars.restricted program.target it.0.repr.valid own) in
+      let outer =
+        bind_found (bind composite restricting)
+          (λ layout.
+            some (record layout { niche = cond it.0.hides_niche Scalars.no_niche layout.niche }))
+          it.2 in
+      let inner = bind_found composite restricting outer.1 in
       let same =
-        is_number (Value.bool b) image it word _ (cond b 1 0) no_provenance true
-          (on_x86 declarations is_for_x86 Ty.bool) refl small spells in
-      grind_qf only same
-  word_of_image (Value.int ty n) image it word _ small spells =
-      is_number (Value.int ty n) image it word _ (to_bits ty n) no_provenance
-        (eqb_IntTy ty ty && fits ty n) (on_x86 declarations is_for_x86 (Ty.int ty)) refl small
-        spells
-      ∙ int_is_small ty n
-  word_of_image (Value.ptr pointer) image it word _ small spells =
-      let same =
-        is_number (Value.ptr pointer) image it word _ pointer.address pointer.provenance
-          (leb 0 pointer.address && ltb pointer.address (256 ^ 8))
-          (on_x86 declarations is_for_x86 raw_pointer) refl small spells in
-      omega only same
-  word_of_image Value.unit _ _ _ is_word _ _ = absurd (is_word.1.1 refl)
-  word_of_image (Value.aggregate _ _ _) _ _ _ is_word _ _ = absurd (false≢true (sym is_word.1.0))
-  word_of_image (Value.any_bytes _ _) _ _ _ is_word _ _ = absurd (false≢true (sym is_word.1.0))
-  word_of_image _ _ _ _ is_word _ _ = absurd is_word.0
+        ap
+          (λ (own : Scalars.Layout). record own {
+            niche = cond it.0.hides_niche Scalars.no_niche own.niche;
+          })
+          (some_same inner.2)
+        ∙ some_same outer.2 in
+      let bare =
+        unrestricted program.target it.0.repr.valid inner.0 value image.bytes
+          (ap (λ (own : Scalars.Layout). own.encode 0 value) same ∙ image.is_encoded) in
+      subst (λ size. Composed ty value size image.bytes)
+        (sym bare.0 ∙ ap (λ (own : Scalars.Layout). own.size) same)
+        (composed ty value inner.0 image.bytes inner.1 bare.1)
 
-pub word_is_scalar : (value : Value) → IsWord value → IsScalar value
-word_is_scalar (Value.aggregate _ _ _) is_word = false≢true (sym is_word.1.0)
-word_is_scalar (Value.any_bytes _ _) is_word = false≢true (sym is_word.1.0)
-word_is_scalar _ _ = tt
+  composed_type : (ty : Concrete) (value : Value) (size : ℕ) (bytes : Bytes)
+      → Composed ty value size bytes
+      → type_of_value value ≡ ty
+  composed_type ty (Value.aggregate own _ _) _ bytes it =
+      (Good.same_type_found program.target own ty _ bytes it.encodes).0
+  composed_type _ _ _ _ it = never_some it.encodes
 
-pub word_is_small : (declarations : Declarations)
-    → declarations.target ≡ x86_64
-    → (value : Value) (image : Bytes) (it : IsImage declarations value image) → IsWord value
-    → leb it.layout.size 8 ≡ true
-word_is_small declarations is_for_x86 value _ it = by_value value it.has_layout
-  where
-    sized : (ty : Ty) (layout : Layout)
-        → scalar_layout x86_64 ty ≡ some layout
-        → layout_of declarations (scalar ty) ≡ some it.layout
-        → it.layout.size ≡ layout.size
-    sized ty layout own found =
-        ap (λ (each : Layout). each.size)
-          (some-injective it.layout layout
-            (sym found ∙ ap (λ target. scalar_layout target ty) is_for_x86 ∙ own))
+  abbrev IsOwn : Concrete → Value → Type 0
+  IsOwn ty value =
+      (type_of_value value ≡ ty)
+      ⊎ ((ty ≡ Types.scalar Mir.non_null) × (pointer : Pointer) × (Value.ptr pointer ≡ value))
 
-    by_value : (own : Value)
-        → layout_of declarations (type_of own) ≡ some it.layout
-        → IsWord own
-        → leb it.layout.size 8 ≡ true
-    by_value (Value.bool _) found _ = rw (sized Ty.bool _ refl found) refl
-    by_value (Value.int ty _) found is_word =
-        rw (sized (Ty.int ty) _ refl found) (grind_qf only is_word.0.0)
-    by_value (Value.ptr _) found _ = rw (sized raw_pointer _ refl found) refl
-    by_value Value.unit _ is_word = absurd (is_word.1.1 refl)
-    by_value (Value.aggregate _ _ _) _ is_word = absurd (false≢true (sym is_word.1.0))
-    by_value (Value.any_bytes _ _) _ is_word = absurd (false≢true (sym is_word.1.0))
-    by_value _ _ is_word = absurd is_word.0
+  scalar_type : (ty : Mir.Ty) (value : Value) (bytes : Bytes)
+      → bind (Scalars.scalar_layout program.target ty) (λ layout. layout.encode 0 value)
+        ≡ some bytes
+      → IsOwn (Types.scalar ty) value
+  scalar_type Mir.unit Value.unit _ _ = inl refl
+  scalar_type Mir.bool (Value.bool _) _ _ = inl refl
+  scalar_type (Mir.int ty) (Value.int own n) _ found = inl (
+      ap (λ it. Types.scalar (Mir.int it))
+        (eq_of_eqb_IntTy own ty
+          (both {b = fits ty n} (only_if_found (eqb_IntTy own ty && fits ty n) _ found).0).0))
+  scalar_type (Mir.Ty.float format) (Value.float own _) bytes found =
+      inl (ap (λ it. Types.scalar (Mir.Ty.float it)) (same_format own format _ bytes found))
+  scalar_type (Mir.Ty.maybe_nan format) (Value.maybe_nan own (some _)) bytes found =
+      inl (ap (λ it. Types.scalar (Mir.Ty.maybe_nan it)) (same_format own format _ bytes found))
+  scalar_type (Mir.Ty.maybe_nan format) (Value.maybe_nan own none) bytes found =
+      inl (ap (λ it. Types.scalar (Mir.Ty.maybe_nan it)) (same_format own format _ bytes found))
+  scalar_type Mir.raw_pointer (Value.ptr _) _ _ = inl refl
+  scalar_type Mir.non_null (Value.ptr pointer) _ _ = inr (refl, pointer, refl)
+  scalar_type _ _ _ never = never_some never
+
+  uninit_type : (ty : Concrete) (inner : Scalars.Layout) (value : Value) (bytes : Bytes)
+      → (Scalars.maybe_uninit_layout ty inner).encode 0 value ≡ some bytes
+      → type_of_value value ≡ Types.maybe_uninit_of ty
+  uninit_type ty _ (Value.any_bytes own _) bytes found =
+      ap (λ it. Types.maybe_uninit_of it)
+        (Good.same_type_found program.target own ty _ bytes found).0
+  uninit_type _ _ _ _ never = never_some never
+
+  pub own_type : (ty : Concrete) (value : Value) → Image ty value → IsOwn ty value
+  own_type (Types.scalar ty) value image = scalar_type ty value image.bytes (
+      ap (λ it. bind it λ (layout : Scalars.Layout). layout.encode 0 value) image.is_laid_out
+      ∙ image.is_encoded)
+  own_type (Types.maybe_uninit_of ty) value image =
+      let it =
+        bind_found (layout_within program program.limits.max_type_depth ty)
+          (λ inner. some (Scalars.maybe_uninit_layout ty inner)) image.is_laid_out in
+      inl (
+        uninit_type ty it.0 value image.bytes (
+          ap (λ (layout : Scalars.Layout). layout.encode 0 value) (some_same it.2)
+          ∙ image.is_encoded))
+  own_type (Types.instance_of id arguments) value image = inl (
+      composed_type (Types.instance_of id arguments) value image.layout.size image.bytes
+        (declared id arguments value image))
+  own_type ty value image = inl (
+      composed_type ty value image.layout.size image.bytes
+        (composed ty value image.layout image.bytes image.is_laid_out image.is_encoded))
+
+  pub own_bytes : (ty : Concrete) (value : Value) (image : Image ty value)
+      → ((layout_for program value).size ≡ image.layout.size)
+        × ((layout_for program value).encode 0 value ≡ some image.bytes)
+  unfolding layout_for
+  own_bytes ty value image = elim (own_type ty value image) [
+    | inl same ↦
+        let is_it : layout_for program value ≡ image.layout =
+          rw (ap (layout_of program) same ∙ image.is_laid_out) in
+        (ap (λ (it : Scalars.Layout). it.size) is_it,
+          ap (λ (it : Scalars.Layout). it.encode 0 value) is_it ∙ image.is_encoded)
+    | inr it ↦
+        let is_layout : Scalars.pointer_layout program.target 1 ≡ image.layout =
+          some_same (ap (layout_of program) (sym it.0) ∙ image.is_laid_out) in
+        let encodes =
+          ap₂ (λ (layout : Scalars.Layout) own. layout.encode 0 own) is_layout it.2
+          ∙ image.is_encoded in
+        subst
+          (λ own.
+            ((layout_for program own).size ≡ image.layout.size)
+            × ((layout_for program own).encode 0 own ≡ some image.bytes))
+          it.2 (ap (λ (layout : Scalars.Layout). layout.size) is_layout, grind_qf only encodes)
+  ]

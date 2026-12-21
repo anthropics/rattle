@@ -1,214 +1,202 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `asm fn`, whose machine code has to give exactly what its body does.
+//! The lifetimes of an impl's method, where its trait decides them.
+//!
+//! In `impl Add<&V> for V`, `fn add(self, other: &V)` gets no lifetime of its own. Every call goes
+//! through the trait and so picks the impl's. The method takes that one too, so that its contract is
+//! exactly its trait's.
+//!
+//! A result that the trait hides is given a call's lifetimes by position. So such a method's
+//! are put in its declaration's order. An elided one is also replaced where the declaration has
+//! `'static`, one of the trait's, or one that it has used before.
 
-use crate::attributes::find;
-use crate::collect::Declared;
-use crate::error::Outcome;
-use crate::{Error, ForeignError};
-use base::Span;
-use syntax::{Clause, Function, GenericKind, Parameter, Predicate};
-use types::{Access, Head, IntTy, Item, ItemKind, Items, LangItem, Lifetime, Scalar, Ty};
+ghost { from Rattle.types.specs.Table use Has };
 
-const BASELINE: &str = "\"x86-64-v3\"";
+use crate::headers::results::has_hidden_result;
+use crate::scope::Preset;
+use crate::terms::trait_of;
+use base::{ItemId, checked};
+use types::{Head, Item, ItemKind, Items, Lifetime, Table, Ty};
+use walk::Preorder;
 
-const WITH_AVX512: &str = "\"x86-64-v4+vbmi2+vnni+vpopcntdq\"";
+/// A type and the table that it is in.
+type Term<'a> = (&'a Table, Ty);
 
-/// `ty` is the function's type. This also refuses a `for` clause on any other function.
-pub(super) fn check<'s>(
-    items: &Items,
-    item: &Item,
-    ty: Ty,
-    entry: &Declared<'s>,
-    written: Function<'s>,
-) -> Outcome<()> {
-    check_clauses(entry.item.is_asm(), written)?;
-    if !entry.item.is_asm() {
-        return Ok(());
-    }
-
-    let span = written.name().span();
-    if !is_plain(entry, written) {
-        return Err((span, Error::Foreign(ForeignError::MisplacedAsm)));
-    }
-    if is_generic(written) || !item.generics().levels().is_empty() {
-        return Err((span, Error::Foreign(ForeignError::GenericAsm)));
-    }
-    for name in ["inline", "lang", "linear", "partial", "test", "unconfined"] {
-        if let Some(attribute) = find(entry.item.attributes(), name) {
-            return Err((attribute.name().span(), Error::MisplacedAttribute));
-        }
-    }
-
-    match wrong_type(items, item, ty, written) {
-        Some(place) => Err((place, Error::Foreign(ForeignError::WrongAsmType))),
-        None => Ok(()),
-    }
+/// What a method's lifetimes stand for, by their indices.
+#[derive(Drop)]
+struct Pairs {
+    /// What an elided one is replaced by.
+    given: Vec<(u32, Lifetime)>,
+    /// If its result is hidden, a position among its declaration's own.
+    declared: Vec<(u32, usize)>,
 }
 
-fn is_plain(entry: &Declared<'_>, written: Function<'_>) -> bool {
-    entry.home.owner.is_none()
-        && !entry.item.is_async()
-        && !entry.item.is_const()
-        && written.body().is_some()
-}
-
-fn is_generic(written: Function<'_>) -> bool {
-    for index in 0..written.generics().len() {
-        let kind = written.generics().element(index).kind();
-        if !matches!(kind, GenericKind::Level)
-            && !matches!(kind, GenericKind::Lifetime { bounds } if bounds.is_empty())
-        {
-            return true;
-        }
-    }
-    for index in 0..written.predicates().len() {
-        if let Predicate::Bounded { .. } = written.predicates().element(index) {
-            return true;
-        }
-    }
-    false
-}
-
-fn check_clauses(is_asm: bool, written: Function<'_>) -> Outcome<()> {
-    let mut needs_code = is_asm;
-    for index in 0..written.clauses().len() {
-        let clause = written.clauses().element(index);
-        let span = clause.keyword().span();
-
-        if clause.keyword().as_str() != "for" {
-            if is_asm && clause.keyword().as_str() == "spec" {
-                return Err((span, Error::Foreign(ForeignError::SpecOfAsm)));
-            }
-            if is_asm && !is_plain_clause(clause) {
-                return Err((span, Error::Foreign(ForeignError::WrongAsmClause)));
-            }
-        } else if !needs_code {
-            return Err((span, Error::Foreign(ForeignError::MisplacedCode)));
-        } else if name_of(clause) != BASELINE && name_of(clause) != WITH_AVX512 {
-            return Err((span, Error::Foreign(ForeignError::UnknownProcessor)));
-        } else {
-            needs_code = false;
-        }
-    }
-
-    if needs_code {
-        return Err((
-            written.name().span(),
-            Error::Foreign(ForeignError::MissingCode),
-        ));
-    }
-    Ok(())
-}
-
-fn is_plain_clause(clause: Clause<'_>) -> bool {
-    matches!(clause.keyword().as_str(), "requires" | "ensures")
-        && !clause.has_star()
-        && name_of(clause) != "io"
-}
-
-fn name_of<'s>(clause: Clause<'s>) -> &'s str {
-    match clause.name() {
-        Some(name) => name.as_str(),
-        None => "",
-    }
-}
-
-/// Where the signature has a type that machine code can't take or return.
-fn wrong_type(items: &Items, item: &Item, ty: Ty, written: Function<'_>) -> Option<Span> {
-    let name = written.name().span();
-    for index in 0..written.parameters().len() {
-        let parameter = part(item, ty, index.saturating_add(1));
-        if !matches!(parameter, Some(it) if can_take(items, item, it)) {
-            return match written.parameters().element(index) {
-                Parameter::Pattern { ty: Some(it), .. } => Some(it.span()),
-                _ => Some(name),
-            };
-        }
-    }
-
-    if matches!(part(item, ty, 0), Some(it) if can_return(head_of(item, it))) {
+/// The lifetimes to resolve a method with again, if they differ from those that it writes.
+pub(super) fn preset(items: &Items, owner: ItemId, method: &Item) -> Option<Preset> {
+    let (header, names) = (items.find(owner)?, method.generics().lifetimes());
+    let first = checked::to_u32(header.generics().lifetimes().len());
+    let end = checked::to_u32(names.len());
+    if first == end {
         return None;
     }
-    match written.result() {
-        Some(it) => Some(it.span()),
-        None => Some(name),
+
+    let pairs = pair_parameters(items, header, method)?;
+    if pairs.given.is_empty() && pairs.declared.is_empty() {
+        return None;
     }
-}
 
-fn can_take(items: &Items, item: &Item, ty: Ty) -> bool {
-    let head = head_of(item, ty);
-    is_scalar(head)
-        || (is_borrow(items, head) && !is_static(item, ty) && can_borrow(items, item, ty))
-}
-
-fn can_return(head: Head) -> bool {
-    is_scalar(head) || matches!(head, Head::Scalar(Scalar::Unit))
-}
-
-fn is_scalar(head: Head) -> bool {
-    match head {
-        Head::Scalar(Scalar::Int(int)) => !matches!(int, IntTy::U128 | IntTy::I128),
-        Head::Scalar(Scalar::Bool | Scalar::Float(_)) => true,
-        _ => false,
-    }
-}
-
-fn is_borrow(items: &Items, head: Head) -> bool {
-    match head {
-        Head::Reference(Access::Shared | Access::Unique) => true,
-        Head::Named(id) => match items.find(id) {
-            Some(named) => matches!(named.lang(), Some(LangItem::RefSlice | LangItem::MutSlice)),
-            None => false,
-        },
-        _ => false,
-    }
-}
-
-fn is_static(item: &Item, ty: Ty) -> bool {
-    let table = item.table();
-    table.has(ty) && matches!(table.lifetimes_at(ty), [Lifetime::Static])
-}
-
-/// Whether a borrow leads to a scalar or a struct, through any number of arrays and vectors.
-fn can_borrow(items: &Items, item: &Item, borrow: Ty) -> bool {
-    let mut outer = borrow;
-    while let Some(inner) = part(item, outer, 0) {
-        match head_of(item, inner) {
-            Head::Array => outer = inner,
-            Head::Named(id) => match items.find(id) {
-                Some(named) if matches!(named.lang(), Some(LangItem::Simd)) => outer = inner,
-                Some(named) => return is_plain_struct(named),
-                None => return false,
-            },
-            head => return is_scalar(head),
+    let (mut kept, mut elided) = (Vec::new(), Vec::new());
+    for index in first..end {
+        if !matches!(names.get(index as usize), Some(name) if name.as_str() == "_") {
+            kept.push(index);
+        } else if let Some(given) = given_for(&pairs.given, index) {
+            elided.push(given);
+        } else {
+            kept.push(index);
+            elided.push(Lifetime::Declared(index));
         }
     }
-    false
+
+    let ordered = in_declared_order(&kept, &pairs.declared).unwrap_or(kept);
+    if ordered.iter().copied().eq(first..end) {
+        return None;
+    }
+    Some(Preset::new(ordered, elided))
 }
 
-/// The prover looks at its fields, since only a proved build runs the machine code.
-fn is_plain_struct(item: &Item) -> bool {
-    matches!(item.kind(), ItemKind::Type(it) if !it.is_enum())
-        && item.generics().parameters().is_empty()
-        && item.generics().lifetimes().is_empty()
+/// Moves each lifetime to its position in the declaration, and fills the gaps with those that no
+/// parameter has. It is `None` unless they pair one to one.
+fn in_declared_order(kept: &[u32], pairs: &[(u32, usize)]) -> Option<Vec<u32>> {
+    let mut unpaired = kept.to_vec();
+    unpaired.retain(|index| !pairs.iter().any(|pair| pair.0 == *index));
+    unpaired.reverse();
+
+    let mut ordered = Vec::new();
+    for position in 0..kept.len() {
+        let next = first_at(pairs, position).or_else(|| unpaired.pop())?;
+        if !kept.contains(&next) || ordered.contains(&next) {
+            return None;
+        }
+        ordered.push(next);
+    }
+    Some(ordered)
 }
 
-fn head_of(item: &Item, ty: Ty) -> Head {
-    let table = item.table();
-    if table.has(ty) {
-        table.head_at(ty)
-    } else {
-        Head::Error
+fn given_for(given: &[(u32, Lifetime)], index: u32) -> Option<Lifetime> {
+    Some(given.iter().find(|pair| pair.0 == index)?.1)
+}
+
+/// The method's first lifetime that stands for this one of its declaration's.
+fn first_at(pairs: &[(u32, usize)], position: usize) -> Option<u32> {
+    pairs
+        .iter()
+        .filter(|pair| pair.1 == position)
+        .map(|pair| pair.0)
+        .min()
+}
+
+fn pair_parameters(items: &Items, header: &Item, method: &Item) -> Option<Pairs> {
+    let (ItemKind::Impl(it), ItemKind::Function(written)) = (header.kind(), method.kind()) else {
+        return None;
+    };
+    let bound = it.implements()?;
+    let trait_id = trait_of(header.own_table().head_at(bound))?;
+    let in_trait = items.find_child(trait_id, method.name())?;
+    let ItemKind::Function(declared) = in_trait.kind() else {
+        return None;
+    };
+
+    let (patterns, types) = (
+        in_trait.own_table().children_at(declared.ty()),
+        method.own_table().children_at(written.ty()),
+    );
+    let is_hidden = has_hidden_result(items, trait_id, method.name());
+    let (mut given, mut places) = (Vec::new(), Vec::new());
+    for index in 1..patterns.len().min(types.len()) {
+        let pattern = (in_trait.own_table(), patterns[index]);
+        let own = (method.own_table(), types[index]);
+        find_arguments(pattern, own, (header.own_table(), bound), &mut given);
+        if is_hidden {
+            pair_lifetimes(own, pattern, &mut places);
+        }
+    }
+    Some(with_places(given, &places, header.own_table().lifetimes_at(bound)))
+}
+
+/// `places` pairs the method's lifetimes with its declaration's. Those start with the trait's, whose
+/// values in the impl are `of_trait`.
+fn with_places(
+    mut given: Vec<(u32, Lifetime)>,
+    places: &[(u32, Lifetime)],
+    of_trait: &[Lifetime],
+) -> Pairs {
+    let mut declared = Vec::new();
+    for &(own, lifetime) in places {
+        match lifetime {
+            Lifetime::Declared(index) if index as usize >= of_trait.len() => {
+                declared.push((own, index as usize - of_trait.len()))
+            }
+            Lifetime::Declared(index) => given.push((own, of_trait[index as usize])),
+            _ => given.push((own, lifetime)),
+        }
+    }
+
+    // Where the declaration repeats a lifetime, the method repeats its first.
+    for &(later, position) in &declared {
+        if let Some(earlier) = first_at(&declared, position)
+            && earlier < later
+        {
+            let same = given_for(&given, earlier).unwrap_or(Lifetime::Declared(earlier));
+            given.push((later, same));
+        }
+    }
+    Pairs { given, declared }
+}
+
+/// Finds the parts of a written type where the trait declares `Self` or another of its parameters.
+fn find_arguments(
+    declared: Term<'_>,
+    written: Term<'_>,
+    bound: Term<'_>,
+    pairs: &mut Vec<(u32, Lifetime)>,
+)
+    requires {
+        Has declared.0.now declared.1 × Has written.0.now written.1 × Has bound.0.now bound.1
+    }
+{
+    let mut walk = Preorder::new((declared.1, written.1));
+    while let Some((pattern, part)) = walk.next() {
+        if let Head::Parameter(index) = declared.0.head_at(pattern) {
+            if let Some(&argument) = bound.0.children_at(bound.1).get(index as usize) {
+                pair_lifetimes((written.0, part), (bound.0, argument), pairs);
+            }
+        } else if declared.0.head_at(pattern) == written.0.head_at(part) {
+            walk.enter_pairs(declared.0.children_at(pattern), written.0.children_at(part));
+        }
     }
 }
 
-fn part(item: &Item, ty: Ty, index: usize) -> Option<Ty> {
-    let table = item.table();
-    if table.has(ty) {
-        Some(*table.children_at(ty).get(index)?)
-    } else {
-        None
+fn pair_lifetimes(written: Term<'_>, given: Term<'_>, pairs: &mut Vec<(u32, Lifetime)>)
+    requires { Has written.0.now written.1 × Has given.0.now given.1 }
+{
+    let mut walk = Preorder::new((written.1, given.1));
+    while let Some((part, other)) = walk.next() {
+        if written.0.head_at(part) != given.0.head_at(other) {
+            continue;
+        }
+        for (&own, &of_impl) in written
+            .0
+            .lifetimes_at(part)
+            .iter()
+            .zip(given.0.lifetimes_at(other))
+        {
+            if let (Lifetime::Declared(index), Lifetime::Declared(_) | Lifetime::Static) = (
+                own, of_impl,
+            ) {
+                pairs.push((index, of_impl));
+            }
+        }
+        walk.enter_pairs(written.0.children_at(part), given.0.children_at(other));
     }
 }

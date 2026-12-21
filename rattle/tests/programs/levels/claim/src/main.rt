@@ -1,14 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! The program's claim is about every predicate, so it is in `Type 1`.
+load("//bazel:rules.bzl", "rattle_library")
 
-#[total]
-fn main<level l>() -> u8
-where
-    l >= 1,
-    logic l
-    ensures { (P : ℕ → Type 0) → P 7 → P result }
-{
-    7
-}
+rattle_library(
+    name = "code",
+    deps = ["//library/std"],
+)

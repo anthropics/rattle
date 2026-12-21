@@ -1,171 +1,117 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a message needs besides its error: why a bound fails, and which names are ambiguous.
+//! The names of associated types. One is a part of a witness, and source names it by that bound's subject.
 
-ghost { from Rattle.typeck.specs.Closed use CanSolve };
-ghost { from Rattle.typeck.specs.Ids use error_needs };
-ghost { from Rattle.types.specs.Closure.Closed use Knows };
-ghost { from Rattle.types.specs.Known use IsItem };
-ghost { from Rattle.types.specs.Ranges use count };
-ghost { from Rattle.types.specs.Table use entries_needed };
+ghost { from Rattle.types.specs.Table use Has };
 
-use super::Names;
-use crate::Error;
-use base::{ItemId, Name};
-use traits::{Impls, Solver};
+use base::ItemId;
 use types::proved::Inference;
-use types::{Head, Items, Sort, Ty};
-use walk::{Preorder, Seen};
+use types::{Head, Item, ItemKind, Items, Parameter, Part, Table, Ty};
 
-impl Error {
-    /// Its message. The solver, the inference and `id` are those of the check, and `name` is the one that
-    /// the error points at.
-    pub fn explain(
-        self,
-        items: &Items,
-        solver: &Solver<'_>,
-        inference: &mut types::Inference,
-        id: ItemId,
-        name: &Option<Name>,
-    ) -> String
-        requires known {
-            IsItem items.now id × CanSolve items.now solver.now.inner inference.old.inner
-        }
-        requires has { error_needs self ≤ count inference.old.inner.table }
-        ensures solver { CanSolve items.now solver.now.inner inference.new.inner }
-        ensures grows { count inference.old.inner.table ≤ count inference.new.inner.table }
-    {
-        let cause = match self.bound() {
-            Some(bound) => solver.proved().cause(&mut inference.inner, bound),
-            None => None,
-        };
-
-        let ((first, second), mut ids) = (self.types(), Vec::new());
-        add_items(&inference.inner, first, &mut ids);
-        add_items(&inference.inner, second, &mut ids);
-        add_items(&inference.inner, cause, &mut ids);
-        let namesakes = namesakes_among(items, &ids);
-
-        let names = Names {
-            items,
-            inference: &inference.inner,
-            id,
-            namesakes: &namesakes,
-        };
-        self.message(names, name, cause)
-    }
-
-    fn bound(self) -> Option<Ty>
-        ensures { entries_needed result ≤ error_needs self }
-    {
-        match self {
-            Error::UnsatisfiedBound(bound) => Some(bound),
-            Error::UnmetMethod { bound, .. } => Some(bound),
-            _ => None,
-        }
-    }
-
-    /// Those that a reader has to tell apart.
-    fn types(self) -> (Option<Ty>, Option<Ty>) {
-        match self {
-            Error::MismatchedTypes { expected, found } => (Some(expected), Some(found)),
-            Error::InvalidCast { from, to } => (Some(from), Some(to)),
-            Error::UnmetMethod { receiver, .. } => (Some(receiver), None),
-            Error::UnsatisfiedBound(bound) => (Some(bound), None),
-            _ => (None, None),
-        }
-    }
+/// A parameter, or a part of a part of one, and so on.
+#[derive(Drop)]
+struct Route {
+    parameter: u32,
+    /// From the last to the first.
+    parts: Vec<u32>,
 }
 
-/// The message for a type that a later pass finds to lack a trait with no arguments, in the item `id`.
-pub fn unimplemented(
+/// Such as `I::Item`, if a bound of the item `id` gives the type.
+pub(super) fn projection_name(
     items: &Items,
-    impls: &Impls,
-    inference: &mut types::Inference,
+    inference: &Inference,
     id: ItemId,
-    trait_id: ItemId,
     ty: Ty,
 ) -> Option<String>
-    requires { Knows items.now inference.old.inner.table }
-    ensures { Knows items.now inference.new.inner.table }
+    requires { Has inference.now.table ty }
 {
-    if !items.is_closed()
-        || items.find_known(id).is_none()
-        || !items.has(trait_id, Sort::Trait)
-        || has_arguments(items, trait_id)
-        || !inference.inner.table().has(ty)
-    {
+    let (mut whole, mut parts) = (ty, Vec::new());
+    while let Head::Part(index) = inference.head(whole) {
+        parts.push(index);
+        whole = *inference.children(whole).first()?;
+    }
+    let Head::Parameter(parameter) = inference.head(whole) else {
         return None;
-    }
-    let bound = inference.inner.bound(items, trait_id, &[ty]);
-    let solver = Solver::of_known(items, impls, inference, id);
-    Some(Error::UnsatisfiedBound(bound).explain(items, &solver, inference, id, &None))
-}
-
-/// A type of the item `id`, as messages write it.
-pub fn name_of_type(items: &Items, inference: &Inference, id: ItemId, ty: Ty) -> Option<String>
-    requires { Knows items.now inference.now.table }
-{
-    if !items.is_closed() || items.find_known(id).is_none() || !inference.table().has(ty) {
-        return None;
-    }
-    let names = Names {
-        items,
-        inference,
-        id,
-        namesakes: &[],
     };
-    Some(names.of(ty))
+    name_in(items, items.find(id)?, Route { parameter, parts })
 }
 
-/// Whether a trait has more parameters than `Self` and its own witness.
-fn has_arguments(items: &Items, trait_id: ItemId) -> bool {
-    matches!(items.find(trait_id), Some(item) if item.generics().parameters().len() > 2)
+/// A subject that isn't a parameter or an associated type gives way to the trait's name.
+fn name_in(items: &Items, item: &Item, mut route: Route) -> Option<String> {
+    let (parameters, mut rest) = (item.generics().parameters(), String::new());
+    for _ in 0..parameters.len() {
+        let (trait_id, subject) = match parameters.get(route.parameter as usize)? {
+            Parameter::Type(name) | Parameter::Const(name) => {
+                return Some(format!("{}{rest}", name.as_str()));
+            }
+            Parameter::Witness(bound) => split(item.table(), *bound)?,
+        };
+        rest = format!("{}{rest}", segments(items, trait_id, &route.parts)?);
+        let Some(outer) = route_of(item.table(), subject) else {
+            return Some(format!("{}{rest}", items.find(trait_id)?.name()));
+        };
+        route = outer;
+    }
+    None
 }
 
-/// Adds the structs, enums and traits that a type names.
-fn add_items(inference: &Inference, ty: Option<Ty>, ids: &mut Vec<ItemId>) {
-    let Some(whole) = ty else {
-        return;
-    };
-    let (mut walk, mut seen) = (Preorder::new(whole), Seen::new());
-    while let Some(part) = walk.next()
-        && inference.table().has(part)
+/// Such as `::IntoIter::Item`, for these parts of a witness of the trait.
+fn segments(items: &Items, mut trait_id: ItemId, parts: &[u32]) -> Option<String> {
+    let mut text = String::new();
+    for &index in parts.iter().rev() {
+        let item = items.find(trait_id)?;
+        match part_of(item, index)? {
+            Part::Type(name) => text.push_str(&format!("::{}", name.as_str())),
+            Part::Witness(bound) => {
+                let (next, subject) = split(item.table(), *bound)?;
+                text.push_str(&segment_for(item, subject)?);
+                trait_id = next;
+            }
+            Part::Family(_) => return None,
+        }
+    }
+    Some(text)
+}
+
+/// For the subject of one of a trait's bounds, if that is `Self` or one of its own associated types.
+fn segment_for(item: &Item, subject: Ty) -> Option<String> {
+    let route = route_of(item.table(), subject)?;
+    match route.parts.as_slice() {
+        [] if route.parameter == 0 => Some(String::new()),
+        &[own] if let Some(Part::Type(name)) = part_of(item, own) => Some(
+            format!("::{}", name.as_str()),
+        ),
+        _ => None,
+    }
+}
+
+fn part_of(item: &Item, index: u32) -> Option<&Part> {
+    match item.kind() {
+        ItemKind::Trait(it) => it.parts().get(index as usize),
+        _ => None,
+    }
+}
+
+/// A bound's trait and subject.
+fn split(table: &Table, bound: Ty) -> Option<(ItemId, Ty)> {
+    if table.has(bound)
+        && let Head::Bound { trait_id, .. } = table.head_at(bound)
     {
-        if let Head::Named(id) | Head::Bound { trait_id: id, .. } = inference.head(part)
-            && !ids.contains(&id)
-        {
-            ids.push(id);
-        }
-        if !matches!(
-            inference.head(part),
-            Head::Impl(_) | Head::BuiltIn(_) | Head::Closure(_) | Head::Part(_)
-        ) && seen.is_new(inference.resolve(part))
-        {
-            walk.enter(inference.children(part));
-        }
+        return Some((trait_id, *table.children_at(bound).first()?));
     }
+    None
 }
 
-fn namesakes_among(items: &Items, ids: &[ItemId]) -> Vec<ItemId> {
-    let mut namesakes = Vec::new();
-    for &id in ids {
-        if has_namesake(items, id, ids) {
-            namesakes.push(id);
+fn route_of(table: &Table, mut ty: Ty) -> Option<Route> {
+    let mut parts = Vec::new();
+    while table.has(ty) {
+        match table.head_at(ty) {
+            Head::Parameter(parameter) => return Some(Route { parameter, parts }),
+            Head::Part(index) => parts.push(index),
+            _ => return None,
         }
+        ty = *table.children_at(ty).first()?;
     }
-    namesakes
-}
-
-fn has_namesake(items: &Items, id: ItemId, ids: &[ItemId]) -> bool {
-    for &other in ids {
-        if other != id
-            && let (Some(this), Some(that)) = (items.find(id), items.find(other))
-            && this.name() == that.name()
-        {
-            return true;
-        }
-    }
-    false
+    None
 }

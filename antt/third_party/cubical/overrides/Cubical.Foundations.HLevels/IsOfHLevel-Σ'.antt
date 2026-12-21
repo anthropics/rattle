@@ -1,26 +1,28 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌
-from cubical.Cubical.Foundations.Prelude use refl
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, meet
+from cubical.Cubical.Foundations.Prelude use Square, SquareP
 from cubical.Agda.Builtin.Nat use suc, zero
-from cubical.Cubical.Data.Sigma.Properties use Σ-PathP
 
--- Agda defines levels 0 and 1 by copatterns under Σ-patterns; the same right-hand sides are given
--- here as pairs and λs over projections (so the level-0 and level-1 cases reduce without being
--- projected first). Level n+2 is Agda's: x ≡ y is a retract of Σ-PathP's domain, then recurse.
-abbrev pub IsOfHLevel-Σ' {ℓ ℓ₁} :
+-- Agda: comp along B (sq (i ∧ k) (j ∧ k)). The translator met sq (i ∧ k) first, a meet over the line
+-- of PATHS k'. sq k' whose type varies; taken the other way round — sq k' (j ∧ k) first, then (i ∧ k)
+-- over that line of points — it is two plain meets. The four tubes are Agda's, with each connection
+-- p (k ∧ j), r (k ∧ i), … written in the same orientation as the type line so the tubes' types are it.
+abbrev pub IsPropDep→IsSet-dep' {ℓ ℓ₁} :
     (A : Type ℓ)
-    → (B : A → Type ℓ₁) → (n : HLevel) → (x : IsOfHLevel {ℓ} n A)
-    → (x' : IsOfHLevelDep {ℓ, ℓ₁} n {A = A} B) → IsOfHLevel {ℓ ⊔ ℓ₁} n ((x'' : A) × B x'')
-IsOfHLevel-Σ' A B zero Actr Bctr =
-    ((Actr.0, (Bctr Actr.0).0), λ xy i. (Actr.1 xy.0 i, (Bctr Actr.0).1 xy.0 xy.1 (Actr.1 xy.0) i))
-IsOfHLevel-Σ' A B (suc zero) Alvl Blvl =
-    λ wy xz i. (Alvl wy.0 xz.0 i, Blvl wy.0 xz.0 wy.1 xz.1 (Alvl wy.0 xz.0) i)
-IsOfHLevel-Σ' A B (suc (suc n)) Alvl Blvl = λ wy xz.
-    IsOfHLevel-Retract {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = ◌≡◌ {ℓ ⊔ ℓ₁} {A = (x'' : A) × B x''} wy xz} (suc n)
-      {B = (p : ◌≡◌ {ℓ} {A = A} wy.0 xz.0) × PathP {ℓ₁} (λ i. B (p i)) wy.1 xz.1}
-      (λ p. ((λ i. (p i).0), (λ i. (p i).1)))
-      (Σ-PathP {ℓ, ℓ₁} {A = λ i. A} {B = λ i a. B a} {x = wy} {y = xz})
-      (λ p. refl {ℓ ⊔ ℓ₁} {A = ◌≡◌ {ℓ ⊔ ℓ₁} {A = (x'' : A) × B x''} wy xz} {x = p})
-      (IsOfHLevel-Σ' {ℓ, ℓ₁} (◌≡◌ {ℓ} {A = A} wy.0 xz.0) (λ p. PathP {ℓ₁} (λ i. B (p i)) wy.1 xz.1)
-        (suc n) (Alvl wy.0 xz.0) (Blvl wy.0 xz.0 wy.1 xz.1))
+    → (B : A → Type ℓ₁) → (w : A) → (x : A) → (y : A) → (z : A)
+    → (x' : IsOfHLevelDep {ℓ, ℓ₁} (suc zero) {A = A} B) → (p : ◌≡◌ {ℓ} {A = A} w x)
+    → (q : ◌≡◌ {ℓ} {A = A} y z) → (r : ◌≡◌ {ℓ} {A = A} w y) → (s : ◌≡◌ {ℓ} {A = A} x z) → {tw : B w}
+    → {tx : B x} → {ty : B y} → {tz : B z}
+    → (sq : Square {ℓ} {A = A} {a₀₀ = w} {a₀₁ = x} p {a₁₀ = y} {a₁₁ = z} q r s)
+    → (tp : PathP {ℓ₁} (λ i. B (p i)) tw tx) → (tq : PathP {ℓ₁} (λ i. B (q i)) ty tz)
+    → (tr' : PathP {ℓ₁} (λ i. B (r i)) tw ty) → (ts : PathP {ℓ₁} (λ i. B (s i)) tx tz)
+    → SquareP {ℓ₁} (λ i j. B (sq i j)) {a₀₀ = tw} {a₀₁ = tx} tp {a₁₀ = ty} {a₁₁ = tz} tq tr' ts
+IsPropDep→IsSet-dep' A B w x y z Bprp p q r s {tw = tw} {tx = tx} {ty = ty} {tz = tz} sq tp tq tr'
+      ts i j =
+    com 0 1 (k. B (meet {A = A} (λ a. meet {A = A} (λ b. sq a b) j k) i k)) tw [
+      | i = 0 ↦ k. Bprp w (p j) tw (tp j) (λ k'. meet {A = A} (λ b. p b) j k') k
+      | i = 1 ↦ k. Bprp w (q j) tw (tq j) (λ k'. meet {A = A} (λ b. sq k' b) j k') k
+      | j = 0 ↦ k. Bprp w (r i) tw (tr' i) (λ k'. meet {A = A} (λ a. r a) i k') k
+      | j = 1 ↦ k. Bprp w (s i) tw (ts i) (λ k'. meet {A = A} (λ a. sq a k') i k') k
+    ]

@@ -1,471 +1,262 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The iterators that borrow a `BTreeMap`.
+//! The ranges that select some of a `BTreeMap`'s keys.
 
-ghost { from Rattle.core.specs.Traits.Iterator.Counted use GivesPart, of_wholes };
-ghost { from Rattle.std.specs.Collections.KeyRanges use at_key, in_range };
-ghost { from Rattle.std.specs.Collections.Nodes.Edges use Orders };
-ghost { from Rattle.std.specs.Collections.RawTree use KeepsKeys, lent, place };
-ghost { from Rattle.std.specs.Collections.Walking use lent_value };
+ghost {
+  from Rattle.core.specs.Sequences.Slice.Bound use
+    Bound, Excluded, Included, Unbounded, read, through
+};
+ghost {
+  from Rattle.std.specs.Collections.KeyRanges use at_key, end_in, in_range, is_backward, start_in
+};
+ghost { from Rattle.std.specs.Collections.Nodes.Edges use beside, count_below };
+ghost { from Rattle.std.specs.Collections.RawTree use IsValid, place };
 
-use super::lending::EntriesMut;
-use super::ranges::Entries;
-use super::{IntoIter, Position, RawMap};
-use crate::collections::halves::{Firsts, Seconds};
-use crate::fmt::{self, Debug, Formatter};
-use core::cmp::Ordering;
-use core::iter::FusedIterator;
+use super::{Position, RawMap, Untested};
 use core::marker::Model;
-use core::ops::Bound;
+use core::ops::Bound::{self, Excluded, Included, Unbounded};
+use core::ops::{Range, RangeBounds, RangeFrom, RangeFull, RangeInclusive, RangeTo, RangeToInclusive};
 
-impl<K, V> RawMap<K, V> {
-    #[inline]
-    pub(crate) fn iter(&self) -> Iter<'_, K, V>
-        ensures all { result ≡ record { left = self.now.entries; len = self.now.len } }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        Iter {
-            entries: Entries::new(self),
-            len: self.len,
-        }
+/// The map checks the ends by its own order, which may have a name.
+pub trait KeyRange<K> {
+    ghost start: { Self → Bound K };
+    ghost end: { Self → Bound K };
+
+    fn ends(range: &Self) -> Ends<'_, K>
+        ensures { result ≡ (start range.now, end range.now) };
+}
+
+#[derive_where(Drop)]
+pub struct Ends<'a, K> {
+    start: Bound<&'a K>,
+    end: Bound<&'a K>,
+}
+
+impl<'a, K> Model for Ends<'a, K> {
+    ghost Value = { Bound K × Bound K };
+    ghost Ends = { λ start end. (read start, read end) };
+}
+
+#[inline]
+fn checked_ends<K: Ord, R: KeyRange<K>>(range: &R) -> Ends<'_, K>
+    ensures { result ≡ (R-KeyRange.start range.now, R-KeyRange.end range.now) }
+    panics_only_if {
+        (is_backward K-Ord.cmp (R-KeyRange.start range.now) (R-KeyRange.end range.now) ≡ true) ⊎ bounds-panic
     }
-
-    #[inline]
-    pub(crate) fn iter_mut(&mut self) -> IterMut<'_, K, V>
-        ensures lends { result ≡ record { rest = lent self; len = self.old.len } }
-        ensures keeps { KeepsKeys self.old self.new }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        let len = self.len;
-        IterMut {
-            entries: EntriesMut::new(self),
-            len,
-        }
+{
+    let ends = R::ends(range);
+    if is_backward(ends.start, ends.end) {
+        core::panicking::abort("the range starts after its end");
     }
+    ends
+}
 
-    #[inline]
-    pub(crate) fn keys(&self) -> Keys<'_, K, V>
-        ensures all { result ≡ record { left = specs.btree.keys self.now.entries; len = self.now.len } }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        Keys {
-            entries: Entries::new(self),
-            len: self.len,
-        }
+#[inline]
+fn is_backward<K: Ord>(start: Bound<&K>, end: Bound<&K>) -> bool
+    ensures { result ≡ is_backward K-Ord.cmp (read start) (read end) }
+{
+    match start {
+        Included(start) => match end {
+            Included(end) | Excluded(end) => return K::cmp(start, end).is_gt(),
+            Unbounded => return false,
+        },
+        Excluded(start) => match end {
+            Included(end) => return K::cmp(start, end).is_gt(),
+            Excluded(end) => return !K::cmp(start, end).is_lt(),
+            Unbounded => return false,
+        },
+        Unbounded => return false,
     }
+}
 
-    #[inline]
-    pub(crate) fn values(&self) -> Values<'_, K, V>
-        ensures all { result ≡ record { left = specs.btree.values self.now.entries; len = self.now.len } }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        Values {
-            entries: Entries::new(self),
-            len: self.len,
-        }
+impl<K> KeyRange<K> for Range<K> {
+    ghost start = { λ it. Included it.start };
+    ghost end = { λ it. Excluded it.end };
+
+    fn ends(range: &Self) -> Ends<'_, K> {
+        Ends { start: Included(&range.start), end: Excluded(&range.end) }
     }
+}
 
-    pub(crate) fn values_mut(&mut self) -> ValuesMut<'_, K, V>
-        ensures lends { result ≡ record { rest = lent self; len = self.old.len } }
-        ensures keeps { KeepsKeys self.old self.new }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        ValuesMut(self.iter_mut())
+impl<K> KeyRange<K> for RangeInclusive<K> {
+    ghost start = { λ it. Included it.start };
+    ghost end = { λ it. through it.end it.is_exhausted };
+
+    fn ends(range: &Self) -> Ends<'_, K> {
+        Ends { start: Included(range.start()), end: RangeBounds::<K>::end_bound(range) }
     }
+}
 
-    pub(crate) fn into_keys(self) -> Firsts<IntoIter<K, V>>
-        ensures all { (result.left ≡ self.entries) × (result.len ≡ self.len) }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        Firsts(IntoIter {
-            entries: self.into_entries(),
-        })
+impl<K> KeyRange<K> for RangeFrom<K> {
+    ghost start = { λ it. Included it.start };
+    ghost end = { λ _. Unbounded };
+
+    fn ends(range: &Self) -> Ends<'_, K> {
+        Ends { start: Included(&range.start), end: Unbounded }
     }
+}
 
-    pub(crate) fn into_values(self) -> Seconds<IntoIter<K, V>>
-        ensures all { (result.left ≡ self.entries) × (result.len ≡ self.len) }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        Seconds(IntoIter {
-            entries: self.into_entries(),
-        })
+impl<K> KeyRange<K> for RangeTo<K> {
+    ghost start = { λ _. Unbounded };
+    ghost end = { λ it. Excluded it.end };
+
+    fn ends(range: &Self) -> Ends<'_, K> {
+        Ends { start: Unbounded, end: Excluded(&range.end) }
     }
+}
 
-    pub(crate) fn into_iter(self) -> IntoIter<K, V>
-        ensures all { (result.left ≡ self.entries) × (result.len ≡ self.len) }
-        ensures fits { result.len < 2 ^ 64 }
-    {
-        IntoIter {
-            entries: self.into_entries(),
-        }
+impl<K> KeyRange<K> for RangeToInclusive<K> {
+    ghost start = { λ _. Unbounded };
+    ghost end = { λ it. Included it.end };
+
+    fn ends(range: &Self) -> Ends<'_, K> {
+        Ends { start: Unbounded, end: Included(&range.end) }
     }
+}
 
+impl<K> KeyRange<K> for RangeFull {
+    ghost start = { λ _. Unbounded };
+    ghost end = { λ _. Unbounded };
+
+    fn ends(_range: &Self) -> Ends<'_, K> {
+        Ends { start: Unbounded, end: Unbounded }
+    }
+}
+
+impl<K, E: End<K>> KeyRange<K> for (Bound<E>, Bound<E>) {
+    ghost start = { λ it. at_key E-End.key it.0 };
+    ghost end = { λ it. at_key E-End.key it.1 };
+
+    fn ends(range: &Self) -> Ends<'_, K> {
+        Ends { start: at_key(&range.0), end: at_key(&range.1) }
+    }
+}
+
+/// A key, or a reference to one.
+pub trait End<K> {
+    ghost key: { Self → K };
+
+    fn key(end: &Self) -> &K
+        ensures { result.now ≡ key end.now };
+}
+
+impl<K> End<K> for K {
+    ghost key = { λ it. it };
+
+    fn key(end: &K) -> &K {
+        end
+    }
+}
+
+impl<K> End<K> for &K {
+    ghost key = { λ it. it.now };
+
+    fn key(end: &Self) -> &K {
+        *end
+    }
+}
+
+fn at_key<K, E: End<K>>(bound: &Bound<E>) -> Bound<&K>
+    ensures { read result ≡ at_key E-End.key bound.now }
+{
+    match bound {
+        Included(end) => Included(E::key(end)),
+        Excluded(end) => Excluded(E::key(end)),
+        Unbounded => Unbounded,
+    }
+}
+
+impl<K: Ord, V> RawMap<K, V> {
+    /// An empty map doesn't check the range.
     #[inline(always)]
-    pub(crate) fn range_by<'k, E, F>(
-        &self,
-        start: Bound<&'k E>,
-        end: Bound<&'k E>,
-        compare: &F,
-    ) -> Range<'_, K, V>
-    where
-        F: Fn(&'k E, &K) -> Ordering + Unconditional,
+    pub(super) fn range<R: KeyRange<K>>(&self, range: &R) -> super::Range<'_, K, V>
         ensures {
-            (cmp : _) (key_of : _) → Orders (F-Fn.post compare.now) cmp key_of → specs.raw_tree.IsValid cmp self.now
-            → result ≡ in_range cmp self.now.entries (at_key key_of start) (at_key key_of end)
+            IsValid K-Ord.cmp self.now
+            → result ≡ in_range K-Ord.cmp self.now.entries (R-KeyRange.start range.now) (R-KeyRange.end range.now)
+        }
+        ensures fits { self.now.len < 2 ^ 64 }
+        panics_only_if {
+            (is_backward K-Ord.cmp (R-KeyRange.start range.now) (R-KeyRange.end range.now) ≡ true) ⊎ bounds-panic
         }
     {
-        Range {
-            entries: self.entries_in(start, end, compare),
-        }
+        let ends = if self.len() == 0 { Ends { start: Unbounded, end: Unbounded } } else { checked_ends(range) };
+        self.range_by(ends.start, ends.end, &|key: &K, stored: &K| K::cmp(key, stored))
     }
 
+    /// An empty map doesn't check the range.
     #[inline]
-    pub(crate) fn range_mut_between(&mut self, start: Position, end: Position) -> RangeMut<'_, K, V>
-        ensures lends {
-            specs.slice.LendsBetween (lent self) (place self.old start.field-0) (place self.old end.field-0) result.rest
+    pub(super) fn gaps_of<R: KeyRange<K>>(&self, range: &R) -> (Position, Position)
+        ensures {
+            IsValid K-Ord.cmp self.now
+            → (place self.now result.0.field-0 ≡ start_in K-Ord.cmp self.now.entries (R-KeyRange.start range.now))
+              × (place self.now result.1.field-0 ≡ end_in K-Ord.cmp self.now.entries (R-KeyRange.end range.now))
         }
-        ensures counted { specs.iter.IsCounted result }
-        ensures keeps { KeepsKeys self.old self.new }
+        ensures fits { self.now.len < 2 ^ 64 }
+        panics_only_if {
+            (is_backward K-Ord.cmp (R-KeyRange.start range.now) (R-KeyRange.end range.now) ≡ true) ⊎ bounds-panic
+        }
     {
-        RangeMut {
-            entries: EntriesMut::between(self, start, end),
+        if self.len() == 0 {
+            return (self.first_gap(), self.first_gap());
         }
-    }
-}
-
-#[derive_where(Drop)]
-pub struct Range<'a, K, V> {
-    entries: Entries<'a, K, V>,
-}
-
-impl<'a, K, V> Model for Range<'a, K, V> {
-    ghost Value = { List (K × V) };
-    ghost Range = { λ entries. entries };
-}
-
-impl<'a, K, V> Iterator for Range<'a, K, V> {
-    type Item = (&'a K, &'a V);
-
-    ghost next_gives = { specs.iter.Lifted (specs.iter.YieldsFirstBy specs.btree.both_now) };
-    ghost remaining = { specs.remaining.from_first specs.btree.both_now };
-
-    #[inline(always)]
-    fn next(&mut self) -> Option<(&'a K, &'a V)> {
-        self.entries.next()
+        let ends = checked_ends(range);
+        (self.start_at(ends.start), self.end_at(ends.end))
     }
 
-    fn last(mut self) -> Option<(&'a K, &'a V)> {
-        self.next_back()
+    /// The gap that follows the lower keys, and the equal one too if `is_after`.
+    #[inline]
+    pub(super) fn boundary(&self, key: &K, is_after: bool) -> Position
+        ensures {
+            IsValid K-Ord.cmp self.now
+            → place self.now result.field-0 ≡ count_below (beside is_after (K-Ord.cmp key.now)) self.now.entries
+        }
+    {
+        self.boundary_by(key, is_after, &|key: &K, stored: &K| K::cmp(key, stored))
     }
-}
-
-impl<'a, K, V> DoubleEndedIterator for Range<'a, K, V> {
-    ghost next_back_gives = { specs.iter.Lifted (specs.iter.YieldsLastBy specs.btree.both_now) };
-    ghost remaining_back = { specs.remaining.from_last specs.btree.both_now };
-
-    #[inline(always)]
-    fn next_back(&mut self) -> Option<(&'a K, &'a V)> {
-        self.entries.next_back()
-    }
-}
-
-impl<'a, K, V> FusedIterator for Range<'a, K, V> {}
-
-impl<'a, K, V> Clone for Range<'a, K, V> {
-    ghost is_clone = { specs.clone.Equal };
-    ghost exact = { Some specs.clone.same };
 
     #[inline]
-    fn clone(&self) -> Self {
-        Range {
-            entries: self.entries,
+    pub(crate) fn start_at(&self, start: Bound<&K>) -> Position
+        ensures {
+            IsValid K-Ord.cmp self.now → place self.now result.field-0
+                ≡ start_in K-Ord.cmp self.now.entries (read start)
+        }
+    {
+        match start {
+            Included(key) => return self.boundary(key, false),
+            Excluded(key) => return self.boundary(key, true),
+            Unbounded => return self.first_gap(),
         }
     }
-}
-
-#[derive_where(Drop)]
-pub struct Iter<'a, K, V> {
-    entries: Entries<'a, K, V>,
-    len: usize,
-
-    ghost counts: { len ≡ length entries },
-}
-
-#[derive_where(Drop)]
-pub struct Keys<'a, K, V> {
-    entries: Entries<'a, K, V>,
-    len: usize,
-
-    ghost counts: { len ≡ length entries },
-}
-
-#[derive_where(Drop)]
-pub struct Values<'a, K, V> {
-    entries: Entries<'a, K, V>,
-    len: usize,
-
-    ghost counts: { len ≡ length entries },
-}
-
-impl<'a, K, V> Model for Iter<'a, K, V> {
-    ghost Value = { specs.counted.Counted (K × V) };
-    ghost Iter = { λ entries len. record { left = entries; len = len } };
-}
-
-impl<'a, K, V> Model for Keys<'a, K, V> {
-    ghost Value = { specs.counted.Counted K };
-    ghost Keys = { λ entries len. record { left = specs.btree.keys entries; len = len } };
-}
-
-impl<'a, K, V> Model for Values<'a, K, V> {
-    ghost Value = { specs.counted.Counted V };
-    ghost Values = { λ entries len. record { left = specs.btree.values entries; len = len } };
-}
-
-macro_rules! shares {
-    ($Name:ident, $entry:ident => $item:expr, $Item:ty, $view:path) => {
-        impl<'a, K, V> Iterator for $Name<'a, K, V> {
-            type Item = $Item;
-
-            ghost next_gives = { specs.iter.Lifted (specs.walking.Reads (specs.iter.YieldsFirstBy ( $view ))) };
-            ghost remaining = { specs.walking.unread (specs.iter.YieldsFirstBy ( $view )) };
-
-            #[inline(always)]
-            fn next(&mut self) -> Option<$Item> {
-                let $entry = self.entries.next()?;
-                self.len -= 1;
-                Some($item)
-            }
-
-            fn size_hint(&self) -> (usize, Option<usize>) {
-                (self.len, Some(self.len))
-            }
-
-            fn count(self) -> usize {
-                self.len
-            }
-
-            fn last(mut self) -> Option<$Item> {
-                let $entry = self.entries.next_back()?;
-                Some($item)
-            }
-        }
-
-        impl<'a, K, V> DoubleEndedIterator for $Name<'a, K, V> {
-            ghost next_back_gives = { specs.iter.Lifted (specs.walking.Reads (specs.iter.YieldsLastBy ( $view ))) };
-            ghost remaining_back = { specs.walking.unread (specs.iter.YieldsLastBy ( $view )) };
-
-            #[inline(always)]
-            fn next_back(&mut self) -> Option<$Item> {
-                let $entry = self.entries.next_back()?;
-                self.len -= 1;
-                Some($item)
-            }
-        }
-
-        impl<'a, K, V> FusedIterator for $Name<'a, K, V> {}
-
-        impl<K, V> ExactSizeIterator for $Name<'_, K, V> {
-            ghost len_gives = { λ it len. len ≡ it.len };
-
-            fn len(&self) -> usize {
-                self.len
-            }
-        }
-
-        impl<'a, K, V> Clone for $Name<'a, K, V> {
-            ghost is_clone = { specs.clone.Equal };
-            ghost exact = { Some specs.clone.same };
-
-            #[inline]
-            fn clone(&self) -> Self {
-                $Name { entries: self.entries, len: self.len }
-            }
-        }
-    };
-}
-
-shares!(Iter, entry => entry, (&'a K, &'a V), specs::Collections::BTree::both_now);
-shares!(Keys, entry => entry.0, &'a K, specs::Collections::BTree::now);
-shares!(Values, entry => entry.1, &'a V, specs::Collections::BTree::now);
-
-pub struct RangeMut<'a, K, V> {
-    entries: EntriesMut<'a, K, V>,
-}
-
-impl<'a, K, V> Model for RangeMut<'a, K, V> {
-    ghost Value = { specs.iter.Lending (K × V) };
-    ghost RangeMut = { λ entries. record { rest = entries; len = length entries.old } };
-}
-
-unsafe impl<#[may_dangle] 'a, #[may_dangle] K, #[may_dangle] V> Drop for RangeMut<'a, K, V> {
-    ghost dropped = { λ it. Lift (it.rest.new ≡ it.rest.old) };
 
     #[inline]
-    fn drop(&mut self);
-}
-
-impl<'a, K, V> Iterator for RangeMut<'a, K, V> {
-    type Item = (&'a K, &'a mut V);
-
-    ghost next_gives = { specs.iter.Lifted specs.pairs.YieldsFirst };
-    ghost remaining = { specs.pairs.from_first };
-
-    #[inline(always)]
-    fn next(&mut self) -> Option<(&'a K, &'a mut V)> {
-        self.entries.next()
-    }
-
-    fn last(mut self) -> Option<(&'a K, &'a mut V)> {
-        self.entries.next_back()
-    }
-}
-
-impl<'a, K, V> DoubleEndedIterator for RangeMut<'a, K, V> {
-    ghost next_back_gives = { specs.iter.Lifted specs.pairs.YieldsLast };
-    ghost remaining_back = { specs.pairs.from_last };
-
-    #[inline(always)]
-    fn next_back(&mut self) -> Option<(&'a K, &'a mut V)> {
-        self.entries.next_back()
-    }
-}
-
-impl<'a, K, V> FusedIterator for RangeMut<'a, K, V> {}
-
-pub struct IterMut<'a, K, V> {
-    entries: EntriesMut<'a, K, V>,
-    len: usize,
-
-    ghost counts: { len ≡ length entries.old },
-}
-
-impl<'a, K, V> Model for IterMut<'a, K, V> {
-    ghost Value = { specs.iter.Lending (K × V) };
-    ghost IterMut = { λ entries len. record { rest = entries; len = len } };
-}
-
-unsafe impl<#[may_dangle] 'a, #[may_dangle] K, #[may_dangle] V> Drop for IterMut<'a, K, V> {
-    ghost dropped = { λ it. Lift (it.rest.new ≡ it.rest.old) };
-
-    #[inline]
-    fn drop(&mut self);
-}
-
-impl<'a, K, V> Iterator for IterMut<'a, K, V> {
-    type Item = (&'a K, &'a mut V);
-
-    ghost next_gives = { specs.iter.Lifted (specs.walking.Lends specs.pairs.YieldsFirst) };
-    ghost remaining = { specs.walking.unlent specs.pairs.YieldsFirst };
-
-    #[inline(always)]
-    fn next(&mut self) -> Option<(&'a K, &'a mut V)> {
-        let entry = self.entries.next()?;
-        self.len -= 1;
-        Some(entry)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (self.len, Some(self.len))
-    }
-
-    fn last(mut self) -> Option<(&'a K, &'a mut V)> {
-        self.next_back()
-    }
-}
-
-impl<'a, K, V> DoubleEndedIterator for IterMut<'a, K, V> {
-    ghost next_back_gives = { specs.iter.Lifted (specs.walking.Lends specs.pairs.YieldsLast) };
-    ghost remaining_back = { specs.walking.unlent specs.pairs.YieldsLast };
-
-    #[inline(always)]
-    fn next_back(&mut self) -> Option<(&'a K, &'a mut V)> {
-        let entry = self.entries.next_back()?;
-        self.len -= 1;
-        Some(entry)
-    }
-}
-
-impl<'a, K, V> FusedIterator for IterMut<'a, K, V> {}
-
-impl<K, V> ExactSizeIterator for IterMut<'_, K, V> {
-    ghost len_gives = { λ it len. len ≡ it.len };
-
-    fn len(&self) -> usize {
-        self.len
-    }
-}
-
-pub struct ValuesMut<'a, K, V>(pub(super) IterMut<'a, K, V>);
-
-impl<'a, K, V> Model for ValuesMut<'a, K, V> {
-    ghost Value = { specs.iter.Lending (K × V) };
-    ghost ValuesMut = { λ entries. entries };
-}
-
-unsafe impl<#[may_dangle] 'a, #[may_dangle] K, #[may_dangle] V> Drop for ValuesMut<'a, K, V> {
-    ghost dropped = { λ it. Lift (it.rest.new ≡ it.rest.old) };
-
-    #[inline]
-    fn drop(&mut self);
-}
-
-impl<'a, K, V> Iterator for ValuesMut<'a, K, V> {
-    type Item = &'a mut V;
-
-    ghost next_gives = { GivesPart lent_value (specs.iter.Lifted (specs.walking.Lends specs.pairs.YieldsFirst)) };
-    ghost remaining = { of_wholes lent_value (specs.walking.unlent specs.pairs.YieldsFirst) };
-
-    #[inline(always)]
-    fn next(&mut self) -> Option<&'a mut V> {
-        Some(self.0.next()?.1)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
-
-    fn last(mut self) -> Option<&'a mut V> {
-        self.next_back()
-    }
-}
-
-impl<'a, K, V> DoubleEndedIterator for ValuesMut<'a, K, V> {
-    ghost next_back_gives = { GivesPart lent_value (specs.iter.Lifted (specs.walking.Lends specs.pairs.YieldsLast)) };
-    ghost remaining_back = { of_wholes lent_value (specs.walking.unlent specs.pairs.YieldsLast) };
-
-    #[inline(always)]
-    fn next_back(&mut self) -> Option<&'a mut V> {
-        Some(self.0.next_back()?.1)
-    }
-}
-
-impl<'a, K, V> FusedIterator for ValuesMut<'a, K, V> {}
-
-impl<K, V> ExactSizeIterator for ValuesMut<'_, K, V> {
-    ghost len_gives = { λ it len. len ≡ it.len };
-
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-}
-
-macro_rules! shows {
-    ($Name:ident: $($Shown:ident)*) => {
-        impl<K, V> Debug for $Name<'_, K, V>
-        where
-            $($Shown: Debug,)*
-        {
-            #[partial]
-            fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-                f.debug_list().entries(self.clone()).finish()
-            }
+    pub(crate) fn end_at(&self, end: Bound<&K>) -> Position
+        ensures {
+            IsValid K-Ord.cmp self.now → place self.now result.field-0 ≡ end_in K-Ord.cmp self.now.entries (read end)
         }
-    };
-}
+    {
+        match end {
+            Included(key) => return self.boundary(key, true),
+            Excluded(key) => return self.boundary(key, false),
+            Unbounded => return self.last_gap(),
+        }
+    }
 
-shows!(Range: K V);
-shows!(Iter: K V);
-shows!(Keys: K);
-shows!(Values: V);
+    /// It stays a call, so that `extract_if` doesn't compile it again for each test.
+    #[inline(never)]
+    pub(super) fn untested_after(&self, key: &K, end: Bound<&K>) -> Untested
+        ensures starts {
+            IsValid K-Ord.cmp self.now
+            → place self.now result.start.field-0 ≡ count_below (beside true (K-Ord.cmp key.now)) self.now.entries
+        }
+        ensures ends {
+            IsValid K-Ord.cmp self.now
+            → place self.now result.end.field-0 ≡ end_in K-Ord.cmp self.now.entries (read end)
+        }
+    {
+        Untested {
+            start: self.boundary(key, true),
+            end: self.end_at(end),
+        }
+    }
+}

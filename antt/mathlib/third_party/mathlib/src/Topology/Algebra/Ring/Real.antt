@@ -1,298 +1,236 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2021 David Wärn. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: David Wärn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topological algebra properties of ℝ
+-- # Idempotents in topological semigroups
 --
--- This file defines topological field/(semi)ring structures on the
--- (extended) (nonnegative) reals and shows the algebraic operations are
--- (uniformly) continuous.
+-- This file provides a sufficient condition for a semigroup `M` to contain an idempotent (i.e. an
+-- element `m` such that `m * m ≡ m`), namely that `M` is a nonempty compact Hausdorff space where
+-- right-multiplication by constants is continuous.
 --
--- It also includes a bit of more general topological theory of the reals,
--- needed to define the structures and prove continuity.
+-- We also state a corresponding lemma guaranteeing that a subset of `M` contains an idempotent.
 
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
-from mathlib.Algebra.Order.AbsoluteValue.Basic use IsAbsoluteValue-abs_is_absolute_value
-from mathlib.Algebra.Order.CauSeq.Basic use rat_add_continuous_lemma
-use mathlib.Algebra.Order.Nonneg.Basic.Nonneg
-from mathlib.Base.Real use Real
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-canonically_ordered_add, EnnReal-coded, EnnReal-has_add, EnnReal-has_inv,
-    EnnReal-linear_order, EnnReal-order_top, EnnReal-partial_order, ℝ≥0∞, ↑ℝ≥0∞◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal, NnReal-semifield, ℝ≥0
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, ℝ
-from mathlib.Data.EReal.Basic use EReal, EReal-coded, EReal-partial_order
-from mathlib.Data.EReal.Operations use EReal-has_neg
-use mathlib.Data.Option.NAry.Option
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Ring use
-    actions, add_groups, basics, lattices, monoid_homs, nonneg_reals, order_duals, real_field,
-    ring_homs
-use mathlib.Logic.Equiv.Basic.Involutive
-from mathlib.Order.Filter.Defs use Filter, Tendsto, Tendstoᵖ
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_iio
-use mathlib.Order.Interval.Set.OrdConnected.Set
-from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CommRing-to_non_unital_comm_ring, Distrib-to_mul, Monoid-to_semigroup, MulAction,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-has_sub, Ring-to_semiring, SMulZeroClass-to_smul, SemigroupAction-to_smul,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, abs, abs-sub_comm, distrib_of_semiring,
-    le-add_left, le-add_right, neg-sub-neg
+from mathlib.Algebra.Group.Semigroup use
+    AddSemigroup, AddSemigroup-to_add, Semigroup, Semigroup-to_mul, add_assoc, mul_assoc
+use mathlib.Basic.Nonempty.Nonempty
+from mathlib.Instances.Parts.Topology use basics, product_spaces, sets
+use mathlib.Order.Directed.DirectedOn
+use mathlib.Order.Preorder.Chain.IsChain
+from mathlib.Order.Zorn use zorn_superset
 from mathlib.Prelude.Base use
-    Coded, in_all, none, propext, some, sym, ∥∥₁_map, -◌, ◌*◌, ◌+◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌
+    Coded, Nonempty, dec, enc, in_all₄, in_and, in_eq, in_ex, in_refl, obtain, or_elim, out_and,
+    out_eq, out_ex, ∀ᵖ, ∃, ◌*◌, ◌+◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    LinearOrder-to_partial_order, PartialOrder-to_preorder, SemilatticeInf-to_partial_order, Set,
-    le-sup_right, le_rfl, max-lt_iff, （◌，◌）
-from mathlib.Topology.Algebra.ConstMulAction use continuous-const-smul
-from mathlib.Topology.Algebra.Field use
-    IsTopologicalDivisionRing, IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Group.Defs use
-    ContinuousInv, ContinuousNeg, ContinuousSub, IsTopologicalAddGroup,
-    IsTopologicalAddGroup-to_continuous_sub
-use mathlib.Topology.Algebra.Group.Defs.ContinuousInv
-use mathlib.Topology.Algebra.Group.Defs.ContinuousNeg
-use mathlib.Topology.Algebra.Group.Defs.ContinuousSub
-from mathlib.Topology.Algebra.GroupWithZero use ContinuousInv₀
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.UniformContinuous
-from mathlib.Topology.Algebra.Monoid use
-    SeparatelyContinuousMul-to_continuous_smul, continuous_add-induced, continuous_mul-induced,
-    tendsto-add
-from mathlib.Topology.Algebra.Monoid.Defs use ContinuousAdd
-use mathlib.Topology.Algebra.Monoid.Defs.ContinuousAdd
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.Algebra.MulAction.ContinuousSMul
-from mathlib.Topology.Algebra.Order.Field use
-    IsStrictOrderedRing-to_continuous_inv₀, IsStrictOrderedRing-to_is_topological_division_ring
-use mathlib.Topology.Algebra.Order.Field.IsStrictOrderedRing
-from mathlib.Topology.Algebra.Order.Group use LinearOrderedAddCommGroup-to_is_topological_add_group
-use mathlib.Topology.Algebra.Order.Group.LinearOrderedAddCommGroup
-from mathlib.Topology.Algebra.Ring.Basic use
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalRing,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring, IsTopologicalSemiring-to_continuous_mul,
-    IsTopologicalSemiring-to_is_semitopological_semiring
-use mathlib.Topology.Algebra.Ring.Basic.IsTopologicalSemiring
-from mathlib.Topology.Bornology.Real use NnReal-order_topology
-from mathlib.Topology.Compactness.Compact use Int-noncompact_space
-use mathlib.Topology.Compactness.Compact.IsClosedEmbedding
-from mathlib.Topology.Constructions use OrderDual-topological_space
-from mathlib.Topology.Constructions.SumProd use
-    Prod-topological_space, continuous-snd, continuous_at-fst, continuous_at-snd
-from mathlib.Topology.Defs.Basic use TopologicalSpace
-from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousAtᵖ, NoncompactSpace, 𝓝◌
-from mathlib.Topology.Defs.Induced use IsEmbedding, IsOpenEmbedding
-use mathlib.Topology.Instances.Int.Int
-use mathlib.Topology.Maps.Basic.IsEmbedding
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use Prod-pseudo_metric_space_max
-from mathlib.Topology.MetricSpace.Pseudo.Defs use
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-pseudo_metric_space, dist
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.MetricSpace.Pseudo.Lemmas use Real-order_topology
-from mathlib.Topology.Order.Basic use
-    OrderDual-order_topology, OrderTopology-to_order_closed_topology
-use mathlib.Topology.Order.Basic.StrictMono
-from mathlib.Topology.Order.Defs use Int-topological_space
-from mathlib.Topology.Order.OrderClosed use closed_ici_topology
-use mathlib.Topology.Order.OrderClosed.IsOpen
-from mathlib.Topology.Order.Real use
-    EReal-order_topology, EReal-topological_space, EnnReal-order_topology, EnnReal-topological_space
-from mathlib.Topology.UniformSpace.Defs use UniformContinuous, UniformSpace-to_topological_space
-from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Le-le-has_refl, PartialOrder-to_preorder,
+    Set, flip, set_of, ⋂₀◌, ◌''◌, ◌⊆◌
+from mathlib.Prelude.Topology use
+    CompactSpace, Continuous, IsClosed-encodes, IsClosedᵖ, IsCompact, T2Space, T2Space-t1_space,
+    TopologicalSpace, continuous-Subtype-val
+use mathlib.Topology.Compactness.Compact.IsCompact
+use mathlib.Topology.Defs.Basic.IsClosedMap
+use mathlib.Topology.Separation.Basic.T1Space
 mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
-  pub from mathlib.Topology.Algebra.MulAction.Continuous use smul
   pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst', snd'
-  pub from mathlib.Topology.Continuous.Continuous use const, continuous_at, iff_ContinuousAt
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
-  pub from mathlib.Topology.Order.OrderClosed.Continuous use max
-pub mod EReal where
-  pub from mathlib.Data.EReal.Basic.EReal use partial_order
-  unfoldable pub from mathlib.Data.EReal.Operations.EReal use neg_order_iso
-pub mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-StrictMono, partial_order, range-coe'
-  pub from mathlib.Topology.Order.Real.EnnReal use order_topology
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
-mod Equiv where
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use inv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-mod IsOpenEmbedding where
-  pub from mathlib.Topology.Constructions.SumProd.IsOpenEmbedding use prod_map
-  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use mk
-  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use map-nhds-eq
-pub mod NnReal where
-  pub from mathlib.Topology.UniformSpace.Real.NnReal use Continuous-coe
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use coded, to_real, to_real_hom
-mod OrderDual where
-  pub from mathlib.Topology.Order.Basic.OrderDual use order_topology
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
-mod OrderIso where
-  pub from mathlib.Topology.Order.MonotoneContinuity.OrderIso use continuous
-  unfoldable pub from mathlib.Basic.EnnReal.Inv.OrderIso use inv_enn_real
-pub mod Real where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use map'_iff
-  pub from mathlib.Topology.Order.Basic.Tendsto use nhds-top_mono'
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
+  pub from mathlib.Topology.Continuous.Continuous use comp
+  pub from mathlib.Topology.Separation.Hausdorff.Continuous use is_closed_map
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use inter, s_inter
+  pub from mathlib.Topology.Compactness.Compact.IsClosed use is_compact
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+mod Minimal where
+  pub from mathlib.Order.Defs.Unbundled.Minimal use prop
+  pub from mathlib.Order.Minimal.Minimal use eq_of_subset
 
-mod Root where
-  pub from mathlib.Order.Filter.Defs use Tendsto
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, inter-subset_left, univ_nonempty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      s_inter-empty, s_inter-eq-i_inter, s_inter-subset_of_mem
+  pub from mathlib.Order.SetNotation.Set use mem-s_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, image, inter, singleton
 
-  pub mod Tendsto where
-    pub from mathlib.Topology.Order.Basic.Tendsto use nhds-top_mono'
-    pub from mathlib.Order.Filter.Tendsto.Tendsto use map'_iff
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use coe-sort
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-pub mod Real where
-  instance pub noncompact_space : NoncompactSpace ℝ
-  noncompact_space = IsClosedEmbedding.noncompact_space Int.IsClosedEmbedding-coe_real
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-  pub UniformContinuous-add : UniformContinuous λ (p : ℝ × ℝ). p.0 + p.1
-  unfolding dist
-  UniformContinuous-add = Metric.UniformContinuous-iff.1 λ ε ε0.
-      ∥∥₁_map (rat_add_continuous_lemma abs ε0)
-        λ (δ, (δ0, Hδ)). (δ, (δ0, λ a b h. let hh = max-lt_iff.0 h in Hδ a.0 a.1 b.0 b.1 hh.0 hh.1))
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
-  pub UniformContinuous-neg : UniformContinuous (-◌ {α = ℝ})
-  UniformContinuous-neg = Metric.UniformContinuous-iff.1 λ ε ε0.
-      ∣ (ε, (ε0, λ a b h. rw (dist-eq, neg-sub-neg {α = ℝ}, abs-sub_comm b a) (rw dist-eq at h))) ∣₁
+-- Any nonempty compact Hausdorff semigroup where right-multiplication is continuous contains
+-- an idempotent, i.e. an `m` such that `m * m ≡ m`.
+pub exists_idempotent_of_compact_t2_of_Continuous-mul_left {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄ ⦃sgM : Semigroup M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃cptM : CompactSpace M⦄ ⦃t2M : T2Space M⦄
+    (continuous_const_mul : (r : M) → Continuous λ (x : M). x * r)
+    → ∃ λ (m : M). m * m ≡ m
+unfolding Set Set.Nonemptyᵖ Set.image Set.inter Set.singleton flip ◌∈ᵖ◌ ◌≤ᵖ◌
+exists_idempotent_of_compact_t2_of_Continuous-mul_left continuous_const_mul =
+    obtain
+      (zorn_superset
+        (set_of
+          λ N. IsClosedᵖ N ∧ᵖ Set.Nonemptyᵖ N ∧ᵖ ∀ᵖ λ a. a ∈ᵖ N →ᵖ ∀ᵖ λ b. b ∈ᵖ N →ᵖ a * b ∈ᵖ N)
+        λ c u k.
+          let H = Set.Subset.unfold u in
+          ∣ (⋂₀ c,
+            (in_and (enc (IsClosed.s_inter λ t h. dec (H t h ⬝₀))) (
+              in_and
+                (or_elim (Set.eq-empty-or-Nonempty c)
+                  (λ h. rw (h, Set.s_inter-empty) Set.univ_nonempty)
+                  λ e. rw Set.s_inter-eq-i_inter (
+                    IsCompact.Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed
+                      ⦃hι = Set.Nonempty.coe-sort e⦄ _
+                      (DirectedOn.Directed-val (IsChain.directed_on (IsChain.symm k)))
+                      (λ i. H i.0 i.1 ⬝₁ ⬝₀) (λ i. IsClosed.is_compact (dec (H i.0 i.1 ⬝₀)))
+                      λ i. dec (H i.0 i.1 ⬝₀)))
+                (in_all₄ λ a x b y.
+                  Set.mem-s_inter.1 λ t h.
+                    H t h ⬝₁ ⬝₁ ⬝ a ⬝ Set.mem-s_inter.0 x t h ⬝ b ⬝ Set.mem-s_inter.0 y t h)),
+            λ _. Set.s_inter-subset_of_mem)) ∣₁)
+      λ N Z.
+        let (A, B) = out_and (Minimal.prop Z) in
+        let D = B ⬝₁ in
+        obtain (out_ex (B ⬝₀)) λ m w. ∣ (m,
+          let C = continuous_const_mul m in
+            let J : (◌* m) '' N ⊆ N =
+              Set.Subset.fold
+                λ p z. obtain (out_ex z) λ a h. rw (← out_eq (h ⬝₁)) (D ⬝ a ⬝ (h ⬝₀) ⬝ m ⬝ w) in
+            dec (
+              (rw
+                (← Minimal.eq_of_subset Z
+                  (in_and
+                    (enc (IsClosed.inter {s₁ = N} (dec A) (IsClosed.preimage C (T1Space.t1 m))))
+                    (in_and
+                      (rw
+                        (← Minimal.eq_of_subset Z
+                          (in_and (enc (IsClosedMap.unfold (Continuous.is_closed_map C) N (dec A)))
+                            (in_and (in_ex (m * m) (in_ex m (in_and w in_refl))) (
+                              in_all₄ λ p x q y. obtain (out_ex y) λ b h. rw (← out_eq (h ⬝₁)) (
+                                in_ex (p * b) (
+                                  in_and (D ⬝ p ⬝ Set.Subset.unfold J p x ⬝ b ⬝ (h ⬝₀))
+                                    (in_eq (mul_assoc _ _ _)))))))
+                          J)
+                        at w)
+                      (in_all₄ λ a x b y.
+                        in_and (D ⬝ a ⬝ (x ⬝₀) ⬝ b ⬝ (y ⬝₀))
+                          (rw (mul_assoc, out_eq (y ⬝₁), out_eq (x ⬝₁)) in_refl))))
+                  Set.inter-subset_left)
+                at w) ⬝₁)) ∣₁
 
-  instance pub is_uniform_add_group : IsUniformAddGroup ℝ
-  is_uniform_add_group =
-      search (UniformContinuous-neg, UniformContinuous-add, IsUniformAddGroup.mk')
+-- Any nonempty compact Hausdorff additive semigroup where right-addition is continuous
+-- contains an idempotent, i.e. an `m` such that `m + m ≡ m`
+pub exists_idempotent_of_compact_t2_of_Continuous-add_left {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄ ⦃sgM : AddSemigroup M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃cptM : CompactSpace M⦄ ⦃t2M : T2Space M⦄
+    (continuous_const_add : (r : M) → Continuous λ (x : M). x + r)
+    → ∃ λ (m : M). m + m ≡ m
+unfolding Set Set.Nonemptyᵖ Set.image Set.inter Set.singleton flip ◌∈ᵖ◌ ◌≤ᵖ◌
+exists_idempotent_of_compact_t2_of_Continuous-add_left {M} continuous_const_add =
+    obtain
+      (zorn_superset {α = M}
+        (set_of λ N.
+          IsClosedᵖ N
+          ∧ᵖ Set.Nonemptyᵖ N
+          ∧ᵖ ∀ᵖ λ (m : M). m ∈ᵖ N →ᵖ ∀ᵖ λ (n : M). n ∈ᵖ N →ᵖ m + n ∈ᵖ N)
+        λ c h d.
+          let H = Set.Subset.unfold h in
+          let S = λ (x : M). Set.mem-s_inter.0 in
+          ∣ (⋂₀ c,
+            (dec (
+              in_and (enc (IsClosed.s_inter λ t u. dec (H t u ⬝₀))) (
+                in_and
+                  (or_elim (Set.eq-empty-or-Nonempty c)
+                    (λ e. rw (e, Set.s_inter-empty) Set.univ_nonempty)
+                    λ e. rw Set.s_inter-eq-i_inter (
+                      IsCompact.Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed
+                        ⦃hι = Set.Nonempty.coe-sort e⦄ _
+                        (DirectedOn.Directed-val (IsChain.directed_on (IsChain.symm d)))
+                        (λ i. H i.0 i.1 ⬝₁ ⬝₀) (λ i. IsClosed.is_compact (dec (H i.0 i.1 ⬝₀)))
+                        λ i. dec (H i.0 i.1 ⬝₀)))
+                  (in_all₄ λ m u n v.
+                    Set.mem-s_inter.1 λ t w. H t w ⬝₁ ⬝₁ ⬝ m ⬝ S m u t w ⬝ n ⬝ S n v t w))),
+            λ _. Set.s_inter-subset_of_mem)) ∣₁)
+      λ N k.
+        let (C, r) = out_and (Minimal.prop k) in
+        let (l, Q) = out_and r in
+        obtain {P = ◌∈ N} (dec l) λ m u. ∣ (m,
+          let f = continuous_const_add m in
+            let I : (◌+ m) '' N ⊆ N = dec (
+              Set.Subset.fold
+                λ a x. obtain (out_ex x) λ b p. rw (← out_eq (p ⬝₁)) (Q ⬝ b ⬝ (p ⬝₀) ⬝ m ⬝ u)) in
+            dec (
+              (rw
+                (← Minimal.eq_of_subset k
+                  (in_and
+                    (enc (IsClosed.inter {s₁ = N} (dec C) (IsClosed.preimage f (T1Space.t1 m))))
+                    (in_and
+                      (rw
+                        (← Minimal.eq_of_subset k
+                          (in_and (enc (IsClosedMap.unfold (Continuous.is_closed_map f) N (dec C)))
+                            (in_and (Set.Nonempty.fold (∣ (m + m, in_ex m (in_and u in_refl)) ∣₁)) (
+                              in_all₄ λ a x z y. obtain (out_ex y) λ b q. rw (← out_eq (q ⬝₁)) (
+                                in_ex (a + b) (
+                                  in_and (Q ⬝ a ⬝ Set.Subset.unfold I a x ⬝ b ⬝ (q ⬝₀))
+                                    (in_eq (add_assoc _ _ _)))))))
+                          I)
+                        at u)
+                      (in_all₄ λ a x b y.
+                        in_and (Q ⬝ a ⬝ (x ⬝₀) ⬝ b ⬝ (y ⬝₀))
+                          (in_eq (rw (add_assoc, out_eq (y ⬝₁), out_eq (x ⬝₁)))))))
+                  Set.inter-subset_left)
+                at u) ⬝₁)) ∣₁
 
-  pub UniformContinuous-const-mul : {x : ℝ} → UniformContinuous λ (x' : ℝ). x * x'
-  unfolding DFunLike.coe DistribSMul.to_add_monoid_hom
-  UniformContinuous-const-mul {x} =
-      UniformContinuous.of_ContinuousAt-zero (DistribSMul.to_add_monoid_hom ℝ x)
-        (Continuous.continuous_at (continuous-const-smul x))
+-- A version of `exists_idempotent_of_compact_t2_of_Continuous-mul_left` where the idempotent lies
+-- in some specified nonempty compact subsemigroup.
+pub exists_idempotent_in_IsCompact-subsemigroup {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : Semigroup M⦄ ⦃tM : TopologicalSpace M⦄ ⦃t2M : T2Space M⦄
+    (continuous_const_mul : (r : M) → Continuous λ (x : M). x * r) (s : Set M)
+    (snemp : Set.Nonempty s) (s_compact : IsCompact s)
+    (s_add : (x : M) → x ∈ s → (y : M) → y ∈ s → x * y ∈ s)
+    → ∃ λ (m : M). m ∈ s × m * m ≡ m
+unfolding Set.Nonemptyᵖ
+exists_idempotent_in_IsCompact-subsemigroup continuous_const_mul s snemp s_compact s_add =
+    obtain
+      (exists_idempotent_of_compact_t2_of_Continuous-mul_left
+        ⦃neM = Nonempty.subtype.1 (out_ex snemp)⦄
+        ⦃sgM = record {
+          to_mul = record { mul = λ p q. (p.0 * q.0, s_add p.0 (dec p.1) q.0 (dec q.1)) };
+          mul_assoc' = λ p q r. in_eq (Subtype.ext (mul_assoc p.0 q.0 r.0));
+        }⦄
+        ⦃cptM = IsCompact.iff_CompactSpace.0 s_compact⦄
+        λ p.
+          Continuous.Subtype-mk (Continuous.comp (continuous_const_mul p.0) continuous-Subtype-val)
+            λ x. s_add x.0 (dec x.1) p.0 (dec p.1))
+      λ (m, hm) idem. ∣ (m, (dec hm, Subtype.ext_iff.0 idem)) ∣₁
 
-  instance pub is_topological_add_group : IsTopologicalAddGroup ℝ
-  is_topological_add_group = LinearOrderedAddCommGroup.to_is_topological_add_group
-
-  instance pub is_topological_ring : IsTopologicalRing ℝ
-  is_topological_ring = IsTopologicalDivisionRing-to_is_topological_ring
-
-  instance pub is_topological_division_ring : IsTopologicalDivisionRing ℝ
-  is_topological_division_ring = IsStrictOrderedRing.to_is_topological_division_ring
-
-pub from Real use
-    noncompact_space as Real-noncompact_space, is_uniform_add_group as Real-is_uniform_add_group,
-    is_topological_add_group as Real-is_topological_add_group,
-    is_topological_ring as Real-is_topological_ring,
-    is_topological_division_ring as Real-is_topological_division_ring
-
-pub mod EReal where
-  instance pub continuous_neg : ContinuousNeg EReal
-  unfolding DFunLike.coe neg_order_iso Equiv.refl OrderDual.to_dual Set
-  continuous_neg = ContinuousNeg.mk (
-      OrderIso.continuous ⦃oα = partial_order.to_preorder⦄ ⦃oβ = _⦄
-        ⦃otβ = OrderDual.order_topology ⦃oα = PartialOrder-to_preorder⦄⦄ neg_order_iso)
-
-pub from EReal use continuous_neg as EReal-continuous_neg
-
--- Instances for the following classes are defined:
---
--- * `IsTopologicalSemiring ℝ≥0`
--- * `ContinuousSub ℝ≥0`
--- * `ContinuousInv₀ ℝ≥0` (continuity of `x ⁻¹` away from `𝟘`)
--- * `ContinuousSMul ℝ≥0 α` (whenever `α` has a continuous `MulAction ℝ α`)
---
--- Everything is inherited from the corresponding structures on the reals.
-
-pub mod NnReal where
-  instance pub is_topological_semiring : IsTopologicalSemiring ℝ≥0
-  unfolding DFunLike.coe to_real to_real_hom Set
-  is_topological_semiring =
-      IsTopologicalSemiring.mk ⦃to_continuous_add = continuous_add-induced to_real_hom⦄
-        ⦃to_continuous_mul = continuous_mul-induced to_real_hom⦄
-
-  instance pub continuous_sub : ContinuousSub ℝ≥0
-  unfolding to_real Nonneg.to_nonneg Set
-  continuous_sub = ContinuousSub.mk (
-      Continuous.Subtype-mk
-        (Continuous.max
-          (Continuous.sub (Continuous.fst' Continuous-coe) (Continuous.snd' Continuous-coe))
-          Continuous.const)
-        λ p. le-sup_right)
-
-  instance pub continuous_inv₀ : ContinuousInv₀ ℝ≥0
-  continuous_inv₀ = IsStrictOrderedRing.to_continuous_inv₀
-
-  instance pub continuous_smul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃actα : MulAction ℝ α⦄
-      ⦃csmα : ContinuousSMul ℝ α⦄
-      → ContinuousSMul ℝ≥0 α
-  unfolding NnReal coded to_real Set
-  continuous_smul {α} = ContinuousSMul.mk {M = NnReal} {X = α} ⦃smulMX = _⦄ (
-      Continuous.smul {M = Real} {X = α} {Y = NnReal × α}
-        (Continuous.fst' {X = NnReal} {Y = α} {Z = Real} Continuous.induced_dom) continuous-snd)
-
-pub from NnReal use
-    is_topological_semiring as NnReal-is_topological_semiring,
-    continuous_sub as NnReal-continuous_sub, continuous_inv₀ as NnReal-continuous_inv₀,
-    continuous_smul as NnReal-continuous_smul
-
-pub mod EnnReal where
-  pub IsEmbedding-coe : IsEmbedding ↑ℝ≥0∞◌
-  IsEmbedding-coe =
-      StrictMono.IsEmbedding-of_OrdConnected coe-StrictMono (rw range-coe' Set.ord_connected_iio)
-
-  pub mod Tendsto where
-    pub «coe» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : Filter α} {m : α → ℝ≥0} {a : ℝ≥0}
-        → Root.Tendsto (λ a. ↑ℝ≥0∞ (m a)) f (𝓝 ↑ℝ≥0∞ a) ↔ Root.Tendsto m f (𝓝 a)
-    «coe» = grind (IsEmbedding-coe, IsEmbedding.Tendsto-nhds_iff)
-
-  pub IsOpenEmbedding-coe : IsOpenEmbedding ↑ℝ≥0∞◌
-  IsOpenEmbedding-coe = IsOpenEmbedding.mk IsEmbedding-coe (rw range-coe' IsOpen.iio)
-
-  pub nhds-coe-coe : {r p : ℝ≥0}
-      → 𝓝 （ ↑ℝ≥0∞ r ， ↑ℝ≥0∞ p ） ≡ Filter.map (λ (p : ℝ≥0 × ℝ≥0). (↑ℝ≥0∞ p.0, ↑ℝ≥0∞ p.1)) (𝓝 (r, p))
-  nhds-coe-coe {r} {p} = sym (
-      IsOpenEmbedding.map-nhds-eq (IsOpenEmbedding.prod_map IsOpenEmbedding-coe IsOpenEmbedding-coe)
-        (r, p))
-
-  pub mod Tendsto where
-    pub coeᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : Filter α} {m : α → ℝ≥0} {a : ℝ≥0}
-        → Tendstoᵖ (λ a. ↑ℝ≥0∞ (m a)) f (𝓝 ↑ℝ≥0∞ a) ≡ Tendstoᵖ m f (𝓝 a)
-    coeᵖ = propext «coe»
-
-  instance pub continuous_add : ContinuousAdd ℝ≥0∞
-  unfolding ContinuousAtᵖ of_nn_real Option.map₂ WithTop.map₂ WithTop.some ◌≤ᵖ◌
-  continuous_add = ContinuousAdd.mk (Continuous.iff_ContinuousAt.1 go)
-    where
-      go : (x : ℝ≥0∞ × ℝ≥0∞) → ContinuousAt (λ (p : ℝ≥0∞ × ℝ≥0∞). p.0 + p.1) x
-      go (none, b) =
-          Root.Tendsto.nhds-top_mono' continuous_at-fst
-            (in_all λ p. le-add_right {α = ℝ≥0∞} (le_rfl {α = ℝ≥0∞}))
-      go (some a, none) =
-          Root.Tendsto.nhds-top_mono' continuous_at-snd
-            (in_all λ p. le-add_left {α = ℝ≥0∞} (le_rfl {α = ℝ≥0∞}))
-      go (some a, some b) =
-          rw nhds-coe-coe (Root.Tendsto.map'_iff.1 (EnnReal.Tendsto.coe.1 tendsto-add))
-
-  instance pub continuous_inv : ContinuousInv ℝ≥0∞
-  unfolding DFunLike.coe Equiv.inv Equiv.refl Equiv.trans Involutive.to_perm OrderDual.to_dual
-      OrderIso.inv_enn_real Set
-  continuous_inv = ContinuousInv.mk (
-      OrderIso.continuous ⦃oα = partial_order.to_preorder⦄ ⦃oβ = _⦄
-        ⦃otβ = OrderDual.order_topology ⦃oα = _⦄ ⦃t = order_topology⦄⦄ OrderIso.inv_enn_real)
-
-pub from EnnReal use
-    continuous_add as EnnReal-continuous_add, continuous_inv as EnnReal-continuous_inv
-
--- ── rulesets
-pub ruleset simps = (EnnReal.Tendsto.coe, EnnReal.Tendsto.coeᵖ)
+-- A version of
+-- `exists_idempotent_of_compact_t2_of_Continuous-add_left` where the idempotent lies in
+-- some specified nonempty compact additive subsemigroup.
+pub exists_idempotent_in_IsCompact-add-subsemigroup {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃sgM : AddSemigroup M⦄ ⦃tM : TopologicalSpace M⦄ ⦃t2M : T2Space M⦄
+    (continuous_const_add : (r : M) → Continuous λ (x : M). x + r) (s : Set M)
+    (snemp : Set.Nonempty s) (s_compact : IsCompact s)
+    (s_add : (x : M) → x ∈ s → (y : M) → y ∈ s → x + y ∈ s)
+    → ∃ λ (m : M). m ∈ s × m + m ≡ m
+unfolding Set.Nonemptyᵖ
+exists_idempotent_in_IsCompact-add-subsemigroup continuous_const_add s snemp s_compact s_add =
+    obtain
+      (exists_idempotent_of_compact_t2_of_Continuous-add_left
+        ⦃neM = Nonempty.subtype.1 (out_ex snemp)⦄
+        ⦃sgM = record {
+          to_add = record { add = λ p q. (p.0 + q.0, s_add p.0 (dec p.1) q.0 (dec q.1)) };
+          add_assoc' = λ p q r. in_eq (Subtype.ext (add_assoc p.0 q.0 r.0));
+        }⦄
+        ⦃cptM = IsCompact.iff_CompactSpace.0 s_compact⦄
+        λ p.
+          Continuous.Subtype-mk (Continuous.comp (continuous_const_add p.0) continuous-Subtype-val)
+            λ x. s_add x.0 (dec x.1) p.0 (dec p.1))
+      λ (m, hm) idem. ∣ (m, (dec hm, Subtype.ext_iff.0 idem)) ∣₁

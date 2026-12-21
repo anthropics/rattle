@@ -1,120 +1,142 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Words
-from Prim.Native.Nat use ◌/◌, ◌≤◌
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-use Rattle.bytes.crate.needs {𝓁} as needs
-from Rattle.bytes.crate.proofs.Words use
-    copied, equal_lanes, equal_low_bytes, halves, longer_match, one_byte, two_matches
+-- Numbers as little-endian bytes.
+
+from Prim.Native.Nat use bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded, paste
+from Rattle.core.specs.Numbers.Simd use bitmask
+from Rattle.format.specs.Bits use bits, from_lsb
 from Rattle.format.specs.Bytes use little_endian
-from Rattle.lemmas.specs.Base use and_mask, take-take
-from native.Bits use bit_and-zero, bit_xor-eq-zero_iff
-from native.List use drop-drop, length, take, take-add
-from std.List use append_assoc
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Rattle.lemmas.specs.Base use
+    digits_lt, field_of, mod-mod-pow, mod_low, shl_whole, shr-shr, shr_high, take-take
+from Rattle.lemmas.specs.BitLaws use Bytes, from_lsb-lsb
+from Rattle.lemmas.specs.LittleEndian use
+    bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use bit_or_comm, bit_xor-eq-zero_iff, bit_xor-mod-two-pow, mul-two-pow-bit_or
+from native.Bool use eqb
+from native.List use drop, drop-drop, get_elem?, length, take, take-add, take-append-drop
+from native.Nat use mod-eq_of_lt, pow-add, zero-mod
+from std.List use List, [], zip_with, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub load16-returns : needs.load16-returns-goal
-load16-returns known =
-    let s = known.split_at-s.result.1.now in
-    rw known.split_at-s.ensures.rest at (
-      halves 1 _ _ s known.ranges-s.value known.ranges-s-2.value
-        (one_byte s 0 _ known.element-s.is known.ranges-s.value)
-        (one_byte s 1 _ known.element-s-2.is known.ranges-s-2.value))
+split :
+    (m n v : ℕ) → little_endian (m + n) v ≡ little_endian m v ++ little_endian n (v / 2 ^ (m * 8))
+split zero n v = ap₂ little_endian omega omega
+split (suc m) n v =
+    let more : suc m + n ≡ suc (m + n) = omega in
+    let shift : v / 256 / 2 ^ (m * 8) ≡ v / 2 ^ (suc m * 8) =
+      shr-shr v 8 (m * 8) ∙ ap (λ k. v / 2 ^ k) omega in
+    rw (more, ← shift) (ap (λ rest. v % 256 ∷ rest) (split m n (v / 256)))
 
-pub load32-returns : needs.load32-returns-goal
-load32-returns known = rw known.split_at-s.ensures.rest at (
-    halves 2 _ _ known.split_at-s.result.1.now known.load16.range known.load16-2.range
-      known.load16.ensures.value.value known.load16-2.ensures.value.value)
+low_part : (n v : ℕ) → little_endian n (v % 2 ^ (n * 8)) ≡ little_endian n v
+low_part zero v = refl
+low_part (suc n) v =
+    let width : suc n * 8 ≡ n * 8 + 8 = omega in
+    rw width (
+      ap₂ ◌∷◌ (mod-mod-pow v 8 (n * 8 + 8) omega)
+        (ap (little_endian n) (field_of v (n * 8) 8) ∙ low_part n (v / 256)))
 
-pub load64-returns : needs.load64-returns-goal
-load64-returns known = rw known.split_at-s.ensures.rest at (
-    halves 4 _ _ known.split_at-s.result.1.now known.load32.range known.load32-2.range
-      known.load32.ensures.value.value known.load32-2.ensures.value.value)
+-- ---- loads
 
-pub copy32-returns : needs.copy32-returns-goal
-copy32-returns known =
-    let read = known.chunk_at_mut-chunk in
-    copied 32 known.args.from known.args.to known.args.s.old known.borrow-chunk_at_mut.new _ _
-      read.ensures.before read.range-length grind_qf grind_qf
+pub one_byte : (xs : List ℕ) (i x : ℕ)
+    → get_elem? xs i ≡ some x
+    → x < 256
+    → little_endian 1 x ≡ take 1 (drop i xs)
+one_byte [] i x found small = absurd grind
+one_byte (y ∷ xs) zero x found small = grind
+one_byte (y ∷ xs) (suc i) x found small = one_byte xs i x found small
 
-pub put-returns : needs.put-returns-goal
-put-returns known = grind (append_assoc, drop-drop)
+pub halves : (n low high : ℕ) (xs : List ℕ)
+    → low < 2 ^ (n * 8)
+    → high < 2 ^ (n * 8)
+    → little_endian n low ≡ take n xs
+    → little_endian n high ≡ take n (drop n xs)
+    → Loaded (n + n) (bit_or low (high * 2 ^ (n * 8) % 2 ^ ((n + n) * 8))) xs
+halves n low high xs small tall first second =
+    let k = n * 8 in
+    let width : (n + n) * 8 ≡ k + k = omega in
+    let v = high * 2 ^ k + low in
+    let sum : bit_or low (high * 2 ^ k % 2 ^ ((n + n) * 8)) ≡ v =
+      ap (bit_or low) (shl_whole high k k ((n + n) * 8) tall omega)
+      ∙ bit_or_comm low (high * 2 ^ k)
+      ∙ mul-two-pow-bit_or k high low small in
+    let fits : v < 2 ^ ((n + n) * 8) = rw width (omega (digits_lt tall small, pow-add 2 k k)) in
+    let value : little_endian (n + n) v ≡ take (n + n) xs =
+      split n n v
+      ∙ ap₂ ◌++◌ (sym (low_part n v) ∙ ap (little_endian n) (mod_low high k low small) ∙ first)
+          (ap (little_endian n) (shr_high high k low small) ∙ second)
+      ∙ sym (take-add n n xs) in
+    rw sum (record {
+      value = value;
+      number =
+          sym (from_lsb-lsb ((n + n) * 8) v ∙ mod-eq_of_lt fits)
+          ∙ ap from_lsb (sym (bits-little_endian (n + n) v) ∙ ap bits value);
+      bytes = subst Bytes value (little_endian-Bytes (n + n) v);
+    })
 
-pub equal_bytes-returns-clause-few : needs.equal_bytes-returns-clause-few-goal
-equal_bytes-returns-clause-few known = grind_qf (bit_xor-eq-zero_iff known.args.a known.args.b)
+-- ---- copies
 
-pub equal_bytes-returns-clause-equal : needs.equal_bytes-returns-clause-equal-goal
-equal_bytes-returns-clause-equal known =
-    equal_low_bytes 8 _ _ known.trailing_zeros.result grind_qf
-      known.trailing_zeros.ensures.value.zeros
+pub copied : (n from to : ℕ) (old middle new chunk : List ℕ)
+    → chunk ≡ take n (drop from old)
+    → length chunk ≡ n
+    → middle ≡ take from old ++ chunk ++ drop (from + n) old
+    → new ≡ take to middle ++ chunk ++ drop (to + n) middle
+    → new ≡ paste to old (take n (drop from old))
+copied n from to old middle new chunk read long kept written =
+    grind_qf (take-add from n old, take-append-drop (from + n) old)
 
-pub match8-returns-clause-equal : needs.match8-returns-clause-equal-goal
-match8-returns-clause-equal known =
-    let zeros = known.trailing_zeros.result in
-    let few : zeros ≤ 64 = grind_qf only known.trailing_zeros.ensures.value in
-    sym (ap (take (zeros / 8)) known.load64.ensures.value.value ∙ take-take _ 8 _ omega)
-    ∙ equal_low_bytes 8 _ _ zeros few known.trailing_zeros.ensures.value.zeros
-    ∙ ap (take (zeros / 8)) known.load64-2.ensures.value.value
-    ∙ take-take _ 8 _ omega
+-- ---- matches
 
-pub match16-returns-clause-equal : needs.match16-returns-clause-equal-goal
-match16-returns-clause-equal known =
-    let both =
-      two_matches known.match8.result 8 known.match8-2.result known.args.a known.args.b
-        known.args.s.now known.match8.ensures.equal
-        (rw known.split_at.ensures.rest at known.match8-2.ensures.equal) in
-    grind_qf (bit_and-zero known.match8-2.result, and_mask known.match8-2.result 32,
-      and_mask known.match8-2.result 64)
+low_bytes : (k n v : ℕ) → k ≤ n → take k (little_endian n v) ≡ little_endian k (v % 2 ^ (k * 8))
+low_bytes k n v h = take-little_endian k n v h ∙ sym (low_part k v)
 
-lanes : (known : needs.match32-at-returns-clause-few)
-    → let n = known.trailing_zeros.result in
-      (n ≤ length known.from_slice.result)
-      × (take n known.from_slice.result ≡ take n known.from_slice-2.result)
-lanes known = equal_lanes _ _ _ (
-    rw (known.to_bitmask.ensures.bits, known.simd_eq.ensures.value) at
-      known.trailing_zeros.ensures.value.zeros)
+pub equal_low_bytes : (n a b zeros : ℕ)
+    → zeros ≤ n * 8
+    → bit_xor a b % 2 ^ zeros ≡ 0
+    → take (zeros / 8) (little_endian n a) ≡ take (zeros / 8) (little_endian n b)
+equal_low_bytes n a b zeros few e =
+    let k = zeros / 8 in
+    let none : bit_xor (a % 2 ^ (k * 8)) (b % 2 ^ (k * 8)) ≡ 0 =
+      sym (bit_xor-mod-two-pow (k * 8) a b)
+      ∙ sym (mod-mod-pow (bit_xor a b) (k * 8) zeros omega)
+      ∙ rw e (zero-mod (2 ^ (k * 8))) in
+    low_bytes k n a omega
+    ∙ ap (little_endian k) ((bit_xor-eq-zero_iff _ _).0 none)
+    ∙ sym (low_bytes k n b omega)
 
-pub match32-returns-clause-few : needs.match32-returns-clause-few-goal
-match32-returns-clause-few known = omega (lanes known).0
+pub longer_match : (len more n : ℕ) (xs ys : List ℕ)
+    → more ≤ n
+    → take len xs ≡ take len ys
+    → take more (take n (drop len xs)) ≡ take more (take n (drop len ys))
+    → take (len + more) xs ≡ take (len + more) ys
+longer_match len more n xs ys h before after =
+    take-add len more xs
+    ∙ ap₂ ◌++◌ before (sym (take-take more n _ h) ∙ after ∙ take-take more n _ h)
+    ∙ sym (take-add len more ys)
 
-pub match32-returns-clause-equal : needs.match32-returns-clause-equal-goal
-match32-returns-clause-equal known = grind (lanes known, take-take)
+pub two_matches : (first n second a b : ℕ) (xs : List ℕ)
+    → take first (drop a xs) ≡ take first (drop b xs)
+    → take second (drop a (drop n xs)) ≡ take second (drop b (drop n xs))
+    → first ≡ n
+    → take (n + second) (drop a xs) ≡ take (n + second) (drop b xs)
+two_matches first n second a b xs before after whole = grind (take-add, drop-drop)
 
-pub match_about-returns-then-more-lt32-clause-equal :
-    needs.match_about-returns-then-more-lt32-clause-equal-goal
-match_about-returns-then-more-lt32-clause-equal known = grind (take-add, drop-drop)
+odd : (n : ℕ) → 1 % 2 ^ suc n ≡ 0 → ⊥
+odd n e = omega (mod-mod-pow 1 1 (suc n) omega)
 
-pub match_about-vectors-preserved : needs.match_about-vectors-preserved-goal
-match_about-vectors-preserved known = grind (take-add, drop-drop)
-
-pub extend_match-returns-then-x-y-clause-equal :
-    needs.extend_match-returns-then-x-y-clause-equal-goal
-extend_match-returns-then-x-y-clause-equal known =
-    let more = known.equal_bytes.result in
-    rw (known.split_at.ensures.rest, known.split_at-2.ensures.rest) at
-      (longer_match _ more 8 _ _ omega known.words.invariant.2 (
-        ap (take more) (sym known.load64.ensures.value.value)
-        ∙ known.equal_bytes.ensures.equal
-        ∙ ap (take more) known.load64-2.ensures.value.value))
-
-pub extend_match-words-preserved : needs.extend_match-words-preserved-goal
-extend_match-words-preserved known =
-    let same =
-      sym known.load64.ensures.value.value
-      ∙ ap (little_endian 8) known.if-x-y.is
-      ∙ known.load64-2.ensures.value.value in
-    (omega, omega,
-      rw known.len.is (longer_match _ 8 8 _ _ omega known.words.invariant.2 (ap (take 8) same)))
-
-pub extend_match-tail-preserved : needs.extend_match-tail-preserved-goal
-extend_match-tail-preserved known =
-    let len = known.tail.len in
-    let same =
-      sym (one_byte known.split_at.result.1.now len _ known.element-a.is known.ranges-a.value)
-      ∙ ap (little_endian 1) known.if-a-b.is
-      ∙ one_byte known.split_at-2.result.1.now len _ known.element-b.is known.ranges-b.value in
-    (omega, omega,
-      rw known.len.is (longer_match _ 1 1 _ _ omega known.tail.invariant.2 (ap (take 1) same)))
+pub equal_lanes : (n : ℕ) (xs ys : List ℕ)
+    → (bitmask (zip_with eqb xs ys) + 1) % 2 ^ n ≡ 0
+    → (n ≤ length xs) × (take n xs ≡ take n ys)
+unfolding zip_with
+equal_lanes zero _ _ _ = (omega, refl)
+equal_lanes (suc n) [] _ e = absurd (odd n e)
+equal_lanes (suc n) (_ ∷ _) [] e = absurd (odd n e)
+equal_lanes (suc n) (x ∷ xs) (y ∷ ys) e =
+    let v = bitmask (zip_with eqb (x ∷ xs) (y ∷ ys)) + 1 in
+    let width : suc n ≡ n + 1 = omega in
+    let even : v % 2 ≡ 0 = sym (mod-mod-pow v 1 (suc n) omega) ∙ rw e in
+    let half : (x ≡ y) × (v / 2 ≡ bitmask (zip_with eqb xs ys) + 1) = grind_qf only even in
+    let rest = equal_lanes n xs ys (rw (← half.1) (sym (field_of v n 1) ∙ rw (← width, e))) in
+    (omega rest.0, ap₂ ◌∷◌ half.0 rest.1)

@@ -1,7 +1,9 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [BoundaryMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The family of an extension type is a (Kan) type under the binders; a cube in a PRETYPE with a
--- boundary is written (i : 𝕀) → K [φ ↦ u] with the cubical subtype and stays a pretype.
-bad : (A : Type 0) (u : [⊤] → A) → Type 0
-bad = λ A u. Ext (i. [⊤] → A) [i = 0 ↦ u]
+-- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): the arguments are of a type without η, so the principals differ.
+-- twin: accept/cubical/ExtPrincipalsEqualByUnitEtaTwin.core.antt
+
+claim : (U A : Type 0) (g h : U → A) (f : (u : U) → Path A (g u) (h u)) (x y : U) (i : 𝕀) →
+  Path A (f x @ i) (f y @ i)
+claim = λ U A g h f x y (i : 𝕀). ⟨_⟩ f x @ i

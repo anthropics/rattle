@@ -1,410 +1,455 @@
--- Copyright (c) 2026 Jeremy Parker. All rights reserved.
+-- Copyright (c) 2022 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Parker, Lua Viana Reis
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Empirical measures and the Krylov–Bogolyubov theorem
+-- # Ergodic maps and measures
 --
--- This module introduces orbit empirical measures for an iterated map.
--- This allows us to prove the Krylov–Bogolyubov (or Krylov–Bogoliubov) theorem, which asserts the
--- existence of invariant Borel probability measures for continuous dynamics on compact metrizable
--- spaces.
+-- Let `f : α → α` be measure preserving with respect to a measure `μ`. We say `f` is ergodic with
+-- respect to `μ` (or `μ` is ergodic with respect to `f`) if the only null-measurable sets `s` that
+-- are almost invariant (i.e. `f ⁻¹' s =ᵐˢ⟨ μ ⟩ s`) are either almost empty or full.
+--
+-- In this file we define ergodic maps / measures together with quasi-ergodic maps / measures and
+-- provide some basic API. Quasi-ergodicity is a weaker condition than ergodicity for which the
+-- measure preserving condition is relaxed to quasi-measure-preserving.
 --
 -- ## Main definitions
 --
--- - `empirical_measure`: an empirical measure for `n` iterations of a map `f` starting at a point
---   `x`.
---
--- ## Main results
---
--- - `exists_MeasurePreserving-IsProbabilityMeasure` gives an invariant probability measure for
---   a continuous map on a compact Hausdorff space. This is the classical Krylov-Bogolyubov theorem.
--- - `exists_MeasurePreserving-IsProbabilityMeasure_of_IsCompact-forward_invariant` gives an
---   invariant probability measure defined over a (not necessarily compact) ambient space, supported
---   on a compact, forward invariant subset.
+-- * `PreErgodic`: the ergodicity condition without the measure-preserving condition. This exists
+--   to share code between the `Ergodic` and `QuasiErgodic` definitions.
+-- * `Ergodic`: the definition of ergodic maps / measures.
+-- * `QuasiErgodic`: the definition of quasi-ergodic maps / measures.
+-- * `Ergodic.quasi_ergodic`: an ergodic map / measure is quasi-ergodic.
+-- * `PreErgodic.of_preimage-eq`: to prove pre-ergodicity of a quasi-measure-preserving map, it
+--   suffices to check the ergodicity condition on strictly invariant measurable sets.
 
-use mathlib.Algebra.Algebra.Defs.IsScalarTower
-use mathlib.Algebra.CharZero.Defs.Nat
-use mathlib.Algebra.Module.Defs.Semiring
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.EnnReal.Action use EnnReal-module_nn_real
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Dynamics.BirkhoffSum.Average use
-    birkhoff_average, birkhoff_average-comp_apply, birkhoff_average_apply_congr_ring
-from mathlib.Dynamics.BirkhoffSum.Basic use birkhoff_sum
-from mathlib.Dynamics.BirkhoffSum.NormedSpace use integral-birkhoff_average-measure
+from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, ℝ≥0∞, ∞
 from mathlib.Dynamics.Ergodic.MeasurePreserving use MeasurePreserving
-use mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving
-from mathlib.Instances.Parts.Measure use
-    add_groups, algebras, basics, class_codes, complete_lattices, extended_real_line, filters,
-    finiteness, measures, naturals, ordered_rings, product_spaces, real_numbers, sets,
-    topological_rings
+from mathlib.Instances.Parts.Ring use extended_reals, filters, sets
+from mathlib.Logic.Function.Conjugate use Semiconj
 use mathlib.Logic.Function.Conjugate.Semiconj
 from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed
-use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral-const, integral-dirac, integral-map, ∫∂
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use measurable-Subtype-coe
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-use mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable
-from mathlib.MeasureTheory.Measure.Module use Measure-has_module
-from mathlib.MeasureTheory.Measure.ProbabilityMeasure use
-    ProbabilityMeasure, ProbabilityMeasure-coded,
-    ProbabilityMeasure-is_probability_measure_to_measure, ProbabilityMeasure-topological_space
-from mathlib.MeasureTheory.Measure.Prokhorov use ProbabilityMeasure-compact_space
-from mathlib.MeasureTheory.Measure.Regular use
-    Measure-InnerRegular-inner_regular_compact_lt_top, Measure-Regular-inner_regular_compact_lt_top,
-    Measure-Regular-to_is_finite_measure_on_compacts
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe, ◌≃ᵐ◌
+use mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv
+from mathlib.MeasureTheory.Measure.Basic use ae-eq_of_ae-subset_of_measure-ge
+from mathlib.MeasureTheory.Measure.Filter use ae-zero
+from mathlib.MeasureTheory.Measure.Module use
+    Measure-add_comm_monoid, Measure-has_module, Measure-has_smul, Measure-has_zero,
+    Measure-is_scalar_tower, Measure-mul_action
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+use mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet
+from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving use QuasiMeasurePreserving
+use mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-ne-top
 from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsProbabilityMeasure, IsProbabilityMeasure-encodes, measure-univ, prob_real-univ
-use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsProbabilityMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    SigmaFinite-of_is_finite_measure_on_compacts
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
-use mathlib.Order.Filter.Basic.Filter
-use mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter
+    IsProbabilityMeasure, prob_compl-eq-zero_iff₀
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter-coded
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddUnits-coded,
-    AddZero-to_zero, Algebra-id, CanonicallyOrderedCommMonoid-to_unique_add_units,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Field-to_semifield,
-    MulZeroOneClass-to_mul_one_class, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Semifield-to_division_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    is_dedekind_finite_add_monoid, mul-one, mul_zero_one_class_of_semiring, nsmul-eq-mul,
-    smul-eq-mul, sub-add_cancel, zero-add, ℕ↑, ∑∈
-from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, ESeminormedAddMonoid-to_continuous_enorm,
-    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-unique_add_units, NnReal-semifield,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_normed_space, NormedSpace,
-    NormedSpace-to_module, RcLike-to_densely_normed_field, Real-field, Real-normed_add_comm_group,
-    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
-    SeminormedAddGroup-to_nnnorm, enorm-lt-top, ℝ, ℝ≥0, ℝ≥0∞, ↑ℝ≥0∞◌
+    Algebra-id, CommSemiring-to_semiring, Distrib-to_mul, IsScalarTower, IsScalarTower-right,
+    Module-to_mul_action_with_zero, Monoid-to_mul_action, Monoid-to_semigroup,
+    MulAction-to_semigroup_action, MulActionWithZero-to_smul_with_zero, SemigroupAction-to_smul,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero, distrib_of_semiring,
+    smul-one-smul, zero-smul
 from mathlib.Prelude.Base use
-    Coded, Nonempty, ap, ap₂, fun_ext, fun_ext⁻, nonempty_elim, obtain, out_eq, refl, subst, suc,
-    sym, zero, ℕ, ∃, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌⁻¹, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use MapsTo, Set, le-top, ◌∘◌, ◌⊆◌
+    Coded, El-mere, Enc, Mere, SMul, ap, by_em, by_prf, in_eq, mere, obtain, out_all, subst, sym, Ω,
+    ℕ, ∅, ≡_mere, 𝟘, 𝟙, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∉ᵖ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    PartialOrder-to_preorder, Set, ge_of_eq, le_of_eq, smul_of_mul, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌
 from mathlib.Prelude.Measure use
-    BorelSpace, Measurable, MeasurableSingletonClass, MeasurableSpace, Measure, mem-ae_iff
-from mathlib.Prelude.Topology use
-    CompactSpace, CompleteSpace, Continuous, ContinuousOn, EMetricSpace-metrizable_space,
-    EMetricSpace-to_pseudo_emetric_space, Filter, Filter-at_top_ne_bot, Filter-coded, IsClosed,
-    IsCompact, MapClusterPt, MetricSpace-to_emetric_space,
-    PseudoEMetricSpace-pseudo_metrizable_space, PseudoMetricSpace-to_bornology,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, T2Space, T2Space-r1_space,
-    T2Space-t1_space, Tendsto, TopologicalSpace, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space, at_top, continuous-Subtype-val, map-Continuous, 𝓝◌
-use mathlib.Topology.Bornology.Basic.Bornology
-from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_compact_space
-from mathlib.Topology.Compactness.SigmaCompact use CompactSpace-sigma_compact
-from mathlib.Topology.ContinuousMap.Bounded.Basic use BoundedContinuousFunction-fun_like-coe, ◌→ᵇ◌
-use mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction
-from mathlib.Topology.ContinuousMap.CompactlySupported use
-    CompactlySupportedContinuousMap-coded,
-    CompactlySupportedContinuousMap-compactly_supported_continuous_map_class,
-    CompactlySupportedContinuousMap-fun_like, CompactlySupportedContinuousMap-fun_like-coe,
-    CompactlySupportedContinuousMapClass-zero_at_infty_continuous_map_class
-use mathlib.Topology.ContinuousMap.CompactlySupported.CompactlySupportedContinuousMap
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
-from mathlib.Topology.ContinuousMap.ZeroAtInfty use
-    ZeroAtInftyContinuousMap-bounded_continuous_map_class,
-    ZeroAtInftyContinuousMapClass-to_continuous_map_class
-use mathlib.Topology.ContinuousOn.ContinuousOn
-use mathlib.Topology.Separation.Basic.WeaklyLocallyCompactSpace
-use mathlib.Topology.Ultrafilter.MapClusterPt
-mod Continuous where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use
-      aemeasurable, measurable
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
-      aestrongly_measurable
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Action.EnnReal use module_nn_real
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-nat_cast, nat_cast-ne-top, one-lt-top, to_real-eq-one_iff
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use coe-inv, inv-mul_cancel
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const, sum_congr
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Data.Finset.Card.Finset use card-range
-  pub from mathlib.Data.Finset.Range.Finset use range
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use
-      exists_MapClusterPt, iff_CompactSpace, univ
-  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+    Measurable, MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
+    Measure-fun_like-coe, Measure-outer_measure_class, ae, ae-eq-empty, ae-eq-univ, ∀ᵐ, Measure⟬◌⟭,
+    ◌=ᵐˢ⟨◌⟩◌, ◌⊆ᵐ⟨◌⟩◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+use std.Logic.Or
+
+mod Filter where
+  pub from mathlib.Order.Filter.EventuallyConst.Filter use EventuallyEmptyOrUniv
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, EventuallySubsetᵖ
+
+  pub mod EventuallyEmptyOrUniv where
+    pub from mathlib.Order.Filter.EventuallyConst.Filter.EventuallyEmptyOrUniv use
+        anti, bot, congr, iff, iff'
+
+  pub mod EventuallyEqSet where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use refl, symm
+
+  pub mod EventuallySubset where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallySubset use trans
 
 mod Measure where
-  pub from mathlib.MeasureTheory.Integral.RieszMarkovKakutani.Real.Measure use
-      exists_Regular-eq_of_CompactSpace, ext_of_integral-eq_on_compactly_supported
-  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
-  pub from mathlib.MeasureTheory.Measure.Module.Measure use coe-NnReal-smul_apply, coe-finset_sum
-  pub from mathlib.MeasureTheory.Measure.Regular.Measure use InnerRegularCompactLtTop, Regular
-  pub from mathlib.MeasureTheory.Measure.Support.Measure use support, support-subset_of_IsClosed
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use is_finite_measure_map
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
-  unfoldable pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.Measure use
-      to_probability_measure
+  pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure use absolutely_continuous-smul
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map-zero
+  pub from mathlib.MeasureTheory.Measure.Module.Measure use ae-EnnReal-smul-measure-eq
 
-  pub mod InnerRegularCompactLtTop where
-    pub from mathlib.MeasureTheory.Measure.Regular.Measure.InnerRegularCompactLtTop use
-        map_of_Continuous, regular
+  pub mod AbsolutelyContinuous where
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+        zero_iff
 
-  pub mod Regular where
-    pub from mathlib.MeasureTheory.Measure.Regular.Measure.Regular use inner_regular_compact_lt_top
+pub mod MeasurePreserving where
+  pub from mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving use
+      aeconst-preimage, comp_left_iff, comp_right_iff, measure-preimage, mk, of_Semiconj,
+      quasi_measure_preserving, smul-measure, symm
 
-pub mod ProbabilityMeasure where
-  pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure use
-      Tendsto-iff_forall_integral-Tendsto, map_apply'
-  unfoldable pub from mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure use
-      map, to_measure
+mod NullMeasurableSet where
+  pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.NullMeasurableSet use mono_ac
+  pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.NullMeasurableSet use preimage
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Image.Set use preimage-compl, preimage-univ, range-comp-subset-range
-  pub from mathlib.Data.Set.Operations.Set use range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-univ
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use subset-preimage-image
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod Subtype where
-  pub from mathlib.Data.Set.Image.Subtype use coe-preimage_self
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+-- A map `f : α → α` is said to be pre-ergodic with respect to a measure `μ` if any
+-- null-measurable almost invariant set is either almost empty or full.
+pub record PreErgodic {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (f : α → α)
+    (μ : Measure⟬ m ⟭) : Type ℓ where
+  pub aeconst_set' :
+      let instance im = m in
+      (s : Set α)
+      → NullMeasurableSet s μ
+      → f ⁻¹' s =ᵐˢ⟨ μ ⟩ s
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
 
-pub mod Tendsto where
-  pub from mathlib.Dynamics.BirkhoffSum.NormedSpace.Tendsto use
-      birkhoff_average_apply_sub-birkhoff_average
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use add-at_top_iff_nat
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use mono_left
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+abbrev pub PreErgodicᵖ {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (f : α → α) (μ : Measure⟬ m ⟭) → Ω
+PreErgodicᵖ f μ = ⟪ PreErgodic f μ ⟫
 
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ where
-  -- An empirical measure is the Birkhoff average of the Dirac measures along an orbit starting from
-  -- `x` under the dynamics generated by `f`. This uses `n + 1` iterations, to give a well-defined
-  -- probability measure for any `n`.
-  unfoldable pub empirical_measure : (f : X → X) (x : X) (n : ℕ) → Measure X
-  empirical_measure f x n =
-      let instance i = Semiring.to_module {R = ℝ≥0∞} in
-      let instance j = IsScalarTower.right {R = ℝ≥0∞} {A = ℝ≥0∞} in
-      birkhoff_average ℝ≥0 ⦃modRM = EnnReal.module_nn_real⦄ f Measure.dirac (n + 1) x
+pub mod PreErgodic where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} {f : α → α} {μ : Measure⟬ m ⟭} where
+    instance abbrev pub encodes : Enc (PreErgodic f μ)
+    encodes = by_prf λ x _ _. x
 
-  instance pub is_probability_measure_empirical_measure :
-      (f : X → X) (x : X) (n : ℕ) → IsProbabilityMeasure (empirical_measure f x n)
-  unfolding birkhoff_average birkhoff_sum empirical_measure
-  is_probability_measure_empirical_measure f x n = IsProbabilityMeasure.intro (
-      Measure.coe-NnReal-smul_apply c M Set.univ
-      ∙ ap₂ (◌*◌ ⦃i = mathlib.Algebra.Ring.Defs.distrib_of_semiring.to_mul⦄) q p
-      ∙ EnnReal.inv-mul_cancel h2 (EnnReal.nat_cast-ne-top (n + 1)))
-    where
-      c : ℝ≥0
-      c = ℕ↑ (n + 1) ⁻¹
+    instance pub mere : Mere (PreErgodic f μ)
+    mere = Root.mere λ x _ _. x
 
-      M : Measure X
-      M = ∑∈ (Finset.range (n + 1)) λ k. Measure.dirac ((f ^⟨ k ⟩) x)
+    pub mk :
+        (aeconst_set : let instance im = m in
+          (s : Set α)
+          → NullMeasurableSet s μ
+          → f ⁻¹' s =ᵐˢ⟨ μ ⟩ s
+          → Filter.EventuallyEmptyOrUniv s (ae μ))
+        → PreErgodic f μ
+    mk aeconst_set = record { aeconst_set' = aeconst_set }
 
-      isz : ℕ → Type 0
-      isz zero = ⊥
-      isz (suc m) = Unit
+  pub aeconst-Set {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → α} {μ : Measure α}
+      (h₁ : PreErgodic f μ) {s : Set α}
+      → NullMeasurableSet s μ
+      → f ⁻¹' s =ᵐˢ⟨ μ ⟩ s
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+  aeconst-Set h₁ {s} h₂ h₃ = h₁.aeconst_set' s h₂ h₃
 
-      e : (↑ℝ≥0∞ (ℕ↑ (n + 1))) ⁻¹ ≡ (ℕ↑ (n + 1)) ⁻¹
-      e = ap (λ (y : ℝ≥0∞). y ⁻¹) (EnnReal.coe-nat_cast (n + 1))
+pub from PreErgodic use encodes as PreErgodic-encodes, mere as PreErgodic-mere
 
-      s1 : ∑∈ (Finset.range (n + 1)) (λ k. ⟦ Measure.dirac ((f ^⟨ k ⟩) x) ⟧ Set.univ) ≡ ℕ↑ (n + 1)
-      s1 =
-          Finset.sum_congr refl (λ k _. measure-univ)
-          ∙ Finset.sum-const 𝟙
-          ∙ nsmul-eq-mul _ 𝟙
-          ∙ mul-one _
-          ∙ ap (ℕ↑ {R = ℝ≥0∞}) (Finset.card-range (n + 1))
+-- A map `f : α → α` is said to be ergodic with respect to a measure `μ` if it is measure
+-- preserving and pre-ergodic.
+pub record Ergodic {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (f : α → α)
+    (μ : Measure⟬ m ⟭) : Type ℓ where
+  pub to_measure_preserving' : MeasurePreserving ⦃msα = m⦄ ⦃msβ = m⦄ f μ μ
+  pub open to_measure_preserving' use *
+  pub to_pre_ergodic' : PreErgodic f μ
+  pub open to_pre_ergodic' use *
 
-      h1 : ℕ↑ {R = ℝ≥0} (n + 1) ≢ 𝟘
-      h1 h = subst isz (Nat.cast-eq-zero.0 h) tt
+abbrev pub Ergodicᵖ {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (f : α → α) (μ : Measure⟬ m ⟭) → Ω
+Ergodicᵖ f μ = ⟪ Ergodic f μ ⟫
 
-      h2 : ℕ↑ {R = ℝ≥0∞} (n + 1) ≢ 𝟘
-      h2 h = subst isz (Nat.cast-eq-zero.0 h) tt
+pub mod Ergodic where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} {f : α → α} {μ : Measure⟬ m ⟭} where
+    instance abbrev pub encodes : Enc (Ergodic f μ)
+    encodes = by_prf λ x _ _. x
 
-      p : ⟦ M ⟧ Set.univ ≡ ℕ↑ (n + 1)
-      p =
-          fun_ext⁻ (Measure.coe-finset_sum (Finset.range (n + 1)) λ k. Measure.dirac ((f ^⟨ k ⟩) x))
-            Set.univ
-          ∙ Finset.sum_apply Set.univ (Finset.range (n + 1)) (λ k. ⟦ Measure.dirac ((f ^⟨ k ⟩) x) ⟧)
-          ∙ s1
+    instance pub mere : Mere (Ergodic f μ)
+    mere = Root.mere λ x _ _. x
 
-      q : ↑ℝ≥0∞ c ≡ (ℕ↑ (n + 1)) ⁻¹
-      q = EnnReal.coe-inv h1 ∙ e
+    pub mk :
+        (to_measure_preserving : MeasurePreserving ⦃msα = m⦄ ⦃msβ = m⦄ f μ μ)
+        (to_pre_ergodic : PreErgodic f μ)
+        → Ergodic f μ
+    mk to_measure_preserving to_pre_ergodic = record {
+      to_measure_preserving' = to_measure_preserving;
+      to_pre_ergodic' = to_pre_ergodic;
+    }
 
-  pub integral-empirical_measure-eq-birkhoffaverage {κ} :
-      (f : X → X) (x : X) {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ (g : X → E)
-      ⦃msX' : MeasurableSingletonClass X⦄ (n : ℕ)
-      → ∫∂ (empirical_measure f x n) g ≡ birkhoff_average ℝ≥0 f g (n + 1) x
-  unfolding empirical_measure
-  integral-empirical_measure-eq-birkhoffaverage f x g n =
-      simp
-        (integral-birkhoff_average-measure f g x Measure.dirac
-            λ k _. Integrable.dirac (enorm-lt-top {x = g ((f ^⟨ k ⟩) x)}),
-          integral-dirac)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → α} {μ : Measure α}
+      (h : Ergodic f μ) where
+    pub to_pre_ergodic : PreErgodic f μ
+    to_pre_ergodic = h.to_pre_ergodic'
 
-pub mod Tendsto where
-  pub integral-comp-sub-integral-empirical_measure_of_IsBoundedUnder {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ (f : X → X) (x : X) {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-      (g : X → E) ⦃msX' : MeasurableSingletonClass X⦄
-      (hfg : Bornology.IsBounded (Set.range λ (x' : ℕ). g ((f ^⟨ x' ⟩) x)))
-      → Tendsto
-          (λ (n : ℕ).
-            ∫∂ (empirical_measure f x n) (λ y. (g ∘ f) y) - ∫∂ (empirical_measure f x n) g)
-          at_top
-          (𝓝 𝟘)
-  integral-comp-sub-integral-empirical_measure_of_IsBoundedUnder f x g hfg =
-      simp (integral-empirical_measure-eq-birkhoffaverage _ _,
-          birkhoff_average_apply_congr_ring _ ℝ, birkhoff_average-comp_apply _)
-        ((add-at_top_iff_nat 1).1 (birkhoff_average_apply_sub-birkhoff_average ℝ hfg))
+    pub to_measure_preserving : MeasurePreserving f μ μ
+    to_measure_preserving = h.to_measure_preserving'
 
-pub mod ProbabilityMeasure where
-  -- If, for a bounded continuous function `g`, the difference between the integrals of `g ∘ f`
-  -- and `g` tends to zero with respect to a filter of probability measures, then for a limit
-  -- measure `μ`, we have `∫∂ μ (λ y. (g ∘ f) y) ≡ ∫∂ μ λ y. g y`.
-  pub integral-comp-eq-integral_of_MapClusterPt {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃borelX : BorelSpace X⦄ {α : Type κ} ⦃cα : Coded α⦄ {F : Filter α} {f : X → X}
-      (hf : Continuous f) {u : α → ProbabilityMeasure X} {μ : ProbabilityMeasure X}
-      (hμ : MapClusterPt μ F u) {g : X →ᵇ ℝ}
-      (hg : Tendsto
-        (λ t. ∫∂ (to_measure (u t)) (λ y. (⟦ g ⟧ ∘ f) y) - ∫∂ (to_measure (u t)) ⟦ g ⟧)
-        F
-        (𝓝 𝟘))
-      → ∫∂ (to_measure μ) (λ y. (⟦ g ⟧ ∘ f) y) ≡ ∫∂ (to_measure μ) ⟦ g ⟧
-  unfolding BoundedContinuousFunction.comp_continuous DFunLike.coe
-  integral-comp-eq-integral_of_MapClusterPt {f} hf {u} hμ {g} hg =
-      obtain (MapClusterPt.iff_Ultrafilter.0 hμ) λ U hU.
-        Tendsto.nhds_unique ⦃nel = Ultrafilter.ne_bot U⦄
-          (Tendsto-iff_forall_integral-Tendsto.0 hU.1
-            (BoundedContinuousFunction.comp_continuous g (ContinuousMap.mk f hf)))
-          (rw
-            (fun_ext λ t.
-                sub-add_cancel (∫∂ (to_measure (u t)) λ y. (⟦ g ⟧ ∘ f) y)
-                  (∫∂ (to_measure (u t)) ⟦ g ⟧),
-              zero-add {M = ℝ})
-            at
-            (Tendsto.add (Tendsto.mono_left hg hU.0)
-              (Tendsto-iff_forall_integral-Tendsto.0 hU.1 g)))
+pub from Ergodic use encodes as Ergodic-encodes, mere as Ergodic-mere
 
--- **Krylov-Bogolyubov theorem**: there exists a regular, invariant, Borel probability measure,
--- for a continuous function on a nonempty, compact, Hausdorff space.
-pub exists_MeasurePreserving-IsProbabilityMeasure {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃borelX : BorelSpace X⦄ ⦃t2X : T2Space X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ {f : X → X}
-    (hf : Continuous f)
-    → ∃ λ (μ : Measure X). MeasurePreserving f μ μ × (Measure.Regular μ × IsProbabilityMeasure μ)
-exists_MeasurePreserving-IsProbabilityMeasure {X} ⦃neX⦄ {f} hf = nonempty_elim neX λ x.
-    obtain
-      (IsCompact.exists_MapClusterPt IsCompact.univ {f = at_top}
-        {u = λ n. Measure.to_probability_measure (empirical_measure f x n)}
-        (rw Filter.principal-univ le-top))
-      λ μ hμ.
-        obtain (Measure.exists_Regular-eq_of_CompactSpace (ProbabilityMeasure.to_measure μ)) λ ν h.
-          let e = h.1.1 in
-          ∣ (ν,
-            (MeasurePreserving.intro (Continuous.measurable hf) (
-              Measure.ext_of_integral-eq_on_compactly_supported
-                ⦃lcX = WeaklyLocallyCompactSpace.locally_compact_space⦄
-                ⦃regμ = Measure.InnerRegularCompactLtTop.regular
-                  ⦃h = Measure.InnerRegularCompactLtTop.map_of_Continuous
-                    ⦃h = Measure.Regular.inner_regular_compact_lt_top ⦃regμ = h.0⦄⦄ hf⦄
-                  ⦃fmμ = Measure.is_finite_measure_map ν ⦃fmμ = h.1.0⦄ f⦄⦄
-                ⦃regν = h.0⦄
-                λ g.
-                  let G = CompactlySupportedContinuousMap.to_bounded_continuous_function g in
-                  let K = BoundedContinuousFunction.comp_continuous G (ContinuousMap.mk f hf) in
-                  let a : ⟦ g ⟧ ≡ ⟦ G ⟧ = fun_ext λ y.
-                    sym
-                      (CompactlySupportedContinuousMap.to_bounded_continuous_function_apply g y) in
-                  let c : ⟦ K ⟧ ≡ (λ y. ⟦ G ⟧ (f y)) = fun_ext λ y.
-                    BoundedContinuousFunction.comp_continuous_apply G (ContinuousMap.mk f hf) y
-                    ∙ ap (λ k. ⟦ G ⟧ (k y)) (ContinuousMap.coe-mk f hf) in
-                  integral-map (Continuous.aemeasurable hf)
-                    (Continuous.aestrongly_measurable (map-Continuous g))
-                  ∙ ap (λ F. ∫∂ ν λ y. F (f y)) a
-                  ∙ sym (ap (∫∂ ν) c)
-                  ∙ sym (e K)
-                  ∙ ap (∫∂ (ProbabilityMeasure.to_measure μ)) c
-                  ∙ ProbabilityMeasure.integral-comp-eq-integral_of_MapClusterPt hf hμ.1 (
-                      unfold Measure.to_probability_measure ProbabilityMeasure.to_measure in
-                      Tendsto.integral-comp-sub-integral-empirical_measure_of_IsBoundedUnder f x
-                        ⟦ G ⟧
-                        (Bornology.IsBounded.subset (BoundedContinuousFunction.IsBounded-range G)
-                          (Set.range-comp-subset-range (λ x'. (f ^⟨ x' ⟩) x) ⟦ G ⟧)))
-                  ∙ e G
-                  ∙ sym (ap (∫∂ ν) a)),
-            (h.0,
-            IsProbabilityMeasure.intro (
-              (EnnReal.to_real-eq-one_iff (⟦ ν ⟧ Set.univ)).0
-                unfold Measure.real in
-                  let k = BoundedContinuousFunction.const_apply X 𝟙 in
-                  sym (mul-one (Measure.real ν Set.univ))
-                  ∙ sym (smul-eq-mul _ _)
-                  ∙ sym (integral-const 𝟙)
-                  ∙ sym (ap (∫∂ ν) k)
-                  ∙ sym (e (BoundedContinuousFunction.const X 𝟙))
-                  ∙ ap (∫∂ (ProbabilityMeasure.to_measure μ)) k
-                  ∙ integral-const 𝟙
-                  ∙ smul-eq-mul _ _
-                  ∙ ap (λ t. t * 𝟙) prob_real-univ
-                  ∙ mul-one 𝟙)))) ∣₁
+-- A map `f : α → α` is said to be quasi-ergodic with respect to a measure `μ` if it is
+-- quasi-measure-preserving and pre-ergodic.
+pub record QuasiErgodic {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (f : α → α)
+    (μ : Measure⟬ m ⟭) : Type ℓ where
+  pub to_quasi_measure_preserving' : QuasiMeasurePreserving f μ μ
+  pub open to_quasi_measure_preserving' use *
+  pub to_pre_ergodic' : PreErgodic f μ
+  pub open to_pre_ergodic' use *
 
--- **Krylov-Bogolyubov theorem** for forward invariant compact sets.
-pub exists_MeasurePreserving-IsProbabilityMeasure_of_IsCompact-forward_invariant {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃msX : MeasurableSpace X⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃borelX : BorelSpace X⦄ ⦃t2X : T2Space X⦄ {K : Set X} (hcomp : IsCompact K)
-    (hnonempty : Set.Nonempty K) {f : X → X} (hfcont : ContinuousOn f K) (hfinv : MapsTo f K K)
-    (hfmeas : Measurable f)
-    → ∃ λ (μ : Measure X).
-      MeasurePreserving f μ μ
-      × (Measure.Regular μ × (IsProbabilityMeasure μ × Measure.support μ ⊆ K))
-unfolding MapsTo.restrict Subtype.map
-exists_MeasurePreserving-IsProbabilityMeasure_of_IsCompact-forward_invariant {X} {K} hcomp hnonempty
-      hfcont hfinv hfmeas =
-    obtain
-      (exists_MeasurePreserving-IsProbabilityMeasure ⦃cptX = IsCompact.iff_CompactSpace.0 hcomp⦄
-        ⦃neX = Set.Nonempty.to_subtype hnonempty⦄ (ContinuousOn.maps_to_restrict hfcont hfinv))
-      λ μm h.
-        let μ : ProbabilityMeasure (↥ K) = Measure.to_probability_measure μm ⦃pmμ = h.1.1⦄ in
-        let ν : Measure X =
-          ProbabilityMeasure.to_measure (ProbabilityMeasure.map μ λ (a : ↥ K). a.0) in
-        let e : Measure.map (λ (a : ↥ K). a.0) μm ≡ ν =
-          unfold Measure.to_probability_measure ProbabilityMeasure.map
-            ProbabilityMeasure.to_measure in
-          refl in
-        let e2 : ProbabilityMeasure.to_measure μ ≡ μm =
-          unfold Measure.to_probability_measure ProbabilityMeasure.to_measure in refl in
-        let hu : ⟦ ν ⟧ Set.univ ≡ 𝟙 =
-          ProbabilityMeasure.map_apply' μ (Measurable.aemeasurable measurable-Subtype-coe)
-            MeasurableSet.univ
-          ∙ rw (Set.preimage-univ, e2) (out_eq h.1.1.measure_univ') in
-        let c : IsClosed K = IsCompact.is_closed hcomp in
-        ∣ (ν,
-          (MeasurePreserving.of_Semiconj (MeasurePreserving.intro measurable-Subtype-coe e) h.0
-            (Semiconj.fold λ x. refl) hfmeas,
-          (Measure.InnerRegularCompactLtTop.regular
-            ⦃h = subst Measure.InnerRegularCompactLtTop e (
-              Measure.InnerRegularCompactLtTop.map_of_Continuous
-                ⦃h = Measure.Regular.inner_regular_compact_lt_top ⦃regμ = h.1.0⦄⦄
-                continuous-Subtype-val)⦄
-            ⦃fmμ = record { measure_univ_lt_top' = rw hu EnnReal.one-lt-top }⦄,
-          (IsProbabilityMeasure.intro hu,
-          Measure.support-subset_of_IsClosed c (
-            mem-ae_iff.1 (
-              ProbabilityMeasure.map_apply' μ (Measurable.aemeasurable measurable-Subtype-coe)
-                (MeasurableSet.compl (IsClosed.measurable_set c))
-              ∙ rw (Set.preimage-compl, Subtype.coe-preimage_self K, Set.compl-univ)
-                  measure-empty)))))) ∣₁
+abbrev pub QuasiErgodicᵖ {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (f : α → α) (μ : Measure⟬ m ⟭) → Ω
+QuasiErgodicᵖ f μ = ⟪ QuasiErgodic f μ ⟫
+
+pub mod QuasiErgodic where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} {f : α → α} {μ : Measure⟬ m ⟭} where
+    instance abbrev pub encodes : Enc (QuasiErgodic f μ)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (QuasiErgodic f μ)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (to_quasi_measure_preserving : QuasiMeasurePreserving f μ μ)
+        (to_pre_ergodic : PreErgodic f μ)
+        → QuasiErgodic f μ
+    mk to_quasi_measure_preserving to_pre_ergodic = record {
+      to_quasi_measure_preserving' = to_quasi_measure_preserving;
+      to_pre_ergodic' = to_pre_ergodic;
+    }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → α} {μ : Measure α}
+      (h : QuasiErgodic f μ) where
+    pub to_quasi_measure_preserving : QuasiMeasurePreserving f μ μ
+    to_quasi_measure_preserving = h.to_quasi_measure_preserving'
+
+    pub to_pre_ergodic : PreErgodic f μ
+    to_pre_ergodic = h.to_pre_ergodic'
+
+pub from QuasiErgodic use encodes as QuasiErgodic-encodes, mere as QuasiErgodic-mere
+
+pub mod PreErgodic where
+  -- To prove that a quasi-measure-preserving `f` is pre-ergodic, it suffices to check the
+  -- ergodicity condition on strictly invariant measurable sets.
+  pub of_preimage-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → α} {μ : Measure α}
+      (hf : QuasiMeasurePreserving f μ μ)
+      (h : (s : Set α) → MeasurableSet s → f ⁻¹' s ≡ s → Filter.EventuallyEmptyOrUniv s (ae μ))
+      → PreErgodic f μ
+  of_preimage-eq hf h = mk λ s hsm hs.
+      obtain (QuasiMeasurePreserving.exists_preimage-eq_of_preimage-ae hf hsm hs)
+        λ t htm. Filter.EventuallyEmptyOrUniv.congr (h t htm.0 htm.1.1) htm.1.0
+
+pub mod Ergodic where
+  -- To prove that a measure-preserving `f` is ergodic, it suffices to check the ergodicity
+  -- condition on strictly invariant measurable sets.
+  pub of_preimage-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → α} {μ : Measure α}
+      (hf : MeasurePreserving f μ μ)
+      (h : (s : Set α) → MeasurableSet s → f ⁻¹' s ≡ s → Filter.EventuallyEmptyOrUniv s (ae μ))
+      → Ergodic f μ
+  of_preimage-eq hf h =
+      mk hf (PreErgodic.of_preimage-eq (MeasurePreserving.quasi_measure_preserving hf) h)
+
+pub mod QuasiErgodic where
+  -- To prove that a quasi-measure-preserving `f` is quasi-ergodic, it suffices to check the
+  -- ergodicity condition on strictly invariant measurable sets.
+  pub of_preimage-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → α} {μ : Measure α}
+      (hf : QuasiMeasurePreserving f μ μ)
+      (h : (s : Set α) → MeasurableSet s → f ⁻¹' s ≡ s → Filter.EventuallyEmptyOrUniv s (ae μ))
+      → QuasiErgodic f μ
+  of_preimage-eq hf h = mk hf (PreErgodic.of_preimage-eq hf h)
+
+pub mod PreErgodic where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
+    mod _ {s : Set α} {f : α → α} {μ : Measure α} (hf : PreErgodic f μ) where
+      pub ae-empty-or-univ : (hs : NullMeasurableSet s μ) (hfs : f ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+          → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      ae-empty-or-univ hs hfs = Filter.EventuallyEmptyOrUniv.iff'.0 (aeconst-Set hf hs hfs)
+
+      pub measure_self_or-compl-eq-zero :
+          (hs : NullMeasurableSet s μ) (hs' : f ⁻¹' s =ᵐˢ⟨ μ ⟩ s) → ⟦ μ ⟧ s ≡ 𝟘 ∨₁ ⟦ μ ⟧ (s ᶜ) ≡ 𝟘
+      measure_self_or-compl-eq-zero hs hs' =
+          Or.imp ae-eq-empty.0 ae-eq-univ.0 (ae-empty-or-univ hs hs')
+
+      pub ae-mem-or-ae-not_mem : (hsm : NullMeasurableSet s μ) (hs : f ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+          → ∀ᵐ μ (λ (x : α). x ∈ᵖ s) ∨₁ ∀ᵐ μ λ (x : α). x ∉ᵖ s
+      ae-mem-or-ae-not_mem hsm hs = Filter.EventuallyEmptyOrUniv.iff.0 (aeconst-Set hf hsm hs)
+
+    -- On a probability space, the (pre)ergodicity condition is a zero-one law.
+    pub prob_eq-zero-or-one :
+        {s : Set α} {f : α → α} {μ : Measure α} ⦃pmμ : IsProbabilityMeasure μ⦄ (hf : PreErgodic f μ)
+        (hs : NullMeasurableSet s μ) (hs' : f ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+        → ⟦ μ ⟧ s ≡ 𝟘 ∨₁ ⟦ μ ⟧ s ≡ 𝟙
+    prob_eq-zero-or-one hf hs hs' =
+        Or.imp (λ x. x) (prob_compl-eq-zero_iff₀ hs).0 (measure_self_or-compl-eq-zero hf hs hs')
+
+    pub of_iterate :
+        {f : α → α} {μ : Measure α} (n : ℕ) (hqmp : QuasiMeasurePreserving f μ μ)
+        (hf : PreErgodic (f ^⟨ n ⟩) μ)
+        → PreErgodic f μ
+    of_iterate n hqmp hf =
+        mk λ s hs hs'. aeconst-Set hf hs (QuasiMeasurePreserving.preimage-iterate-ae-eq hqmp n hs')
+
+    pub zero-measure : (f : α → α) → PreErgodic {m = m} f 𝟘
+    zero-measure f = mk λ _ _ _.
+        Filter.EventuallyEmptyOrUniv.anti Filter.EventuallyEmptyOrUniv.bot (le_of_eq ae-zero)
+
+    pub smul-measure {κ} :
+        {R : Type κ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
+        {f : α → α} {μ : Measure α} (hf : PreErgodic f μ) (c : R)
+        → PreErgodic f (c • μ)
+    smul-measure {f} {μ} hf c = rw (← smul-one-smul ℝ≥0∞ c μ) (
+        by_em (c • 𝟙 ≡ 𝟘) (λ hc. rw (hc, zero-smul ℝ≥0∞ μ) (zero-measure f))
+          λ hc. mk λ s hs hfs. rw (Measure.ae-EnnReal-smul-measure-eq hc μ) (
+            aeconst-Set hf (NullMeasurableSet.mono_ac hs (Measure.absolutely_continuous-smul hc))
+              (rw (Measure.ae-EnnReal-smul-measure-eq hc μ) at hfs)))
+
+pub mod MeasurePreserving where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃m' : MeasurableSpace β⦄ {f : α → α} {μ : Measure α} {μ' : Measure β} {g : α → β}
+      (hg : MeasurePreserving g μ μ') where
+    pub PreErgodic-of_PreErgodic-Semiconj :
+        (hf : PreErgodic f μ) {f' : β → β} (h_comm : Semiconj g f f') → PreErgodic f' μ'
+    unfolding EventuallyEqᵖ Eventuallyᵖ Filter.EventuallyEqSetᵖ Set ◌∈ᵖ◌
+    PreErgodic-of_PreErgodic-Semiconj hf h_comm = PreErgodic.mk λ s hs₀ hs₁.
+        (aeconst-preimage hg hs₀).0 (
+          PreErgodic.aeconst-Set hf (NullMeasurableSet.preimage hs₀ (quasi_measure_preserving hg)) (
+            subst (λ k. k ⁻¹' s =ᵐˢ⟨ μ ⟩ g ⁻¹' s) (sym (Semiconj.comp-eq h_comm))
+              (QuasiMeasurePreserving.preimage-ae-eq (quasi_measure_preserving hg) hs₁)))
+
+    pub Ergodic-of_Ergodic-Semiconj :
+        (hf : Ergodic f μ) {f' : β → β} (hf' : Measurable f') (h_comm : Semiconj g f f')
+        → Ergodic f' μ'
+    Ergodic-of_Ergodic-Semiconj hf hf' h_comm =
+        Ergodic.mk (of_Semiconj hg (Ergodic.to_measure_preserving hf) h_comm hf')
+          (PreErgodic-of_PreErgodic-Semiconj (Ergodic.to_pre_ergodic hf) h_comm)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃m' : MeasurableSpace β⦄ {f : α → α} {μ : Measure α} {μ' : Measure β} {e : α ≃ᵐ β}
+      (h : MeasurePreserving ⟦ e ⟧ μ μ') where
+    pub PreErgodic-conjugate_iff :
+        PreErgodic (⟦ e ⟧ ∘ f ∘ ⟦ MeasurableEquiv.symm e ⟧) μ' ↔ PreErgodic f μ
+    PreErgodic-conjugate_iff =
+        (λ hf. PreErgodic-of_PreErgodic-Semiconj (symm e h) hf (
+            Semiconj.fold
+              λ x. MeasurableEquiv.symm_apply_apply e (f (⟦ MeasurableEquiv.symm e ⟧ x))),
+          λ hf.
+            PreErgodic-of_PreErgodic-Semiconj h hf (
+              Semiconj.fold
+                λ x. ap (λ y. ⟦ e ⟧ (f y)) (sym (MeasurableEquiv.symm_apply_apply e x))))
+
+    pub Ergodic-conjugate_iff : Ergodic (⟦ e ⟧ ∘ f ∘ ⟦ MeasurableEquiv.symm e ⟧) μ' ↔ Ergodic f μ
+    Ergodic-conjugate_iff =
+        let t = Iff.trans (comp_left_iff h) (comp_right_iff (symm e h)) in
+        let p = PreErgodic-conjugate_iff in
+        (λ hf.
+            Ergodic.mk (t.0 (Ergodic.to_measure_preserving hf)) (p.0 (Ergodic.to_pre_ergodic hf)),
+          λ hf.
+            Ergodic.mk (t.1 (Ergodic.to_measure_preserving hf)) (p.1 (Ergodic.to_pre_ergodic hf)))
+
+pub mod QuasiErgodic where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
+    pub smul-measure {κ} :
+        {R : Type κ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
+        {f : α → α} {μ : Measure α} (hf : QuasiErgodic f μ) (c : R)
+        → QuasiErgodic f (c • μ)
+    smul-measure hf c =
+        mk (QuasiMeasurePreserving.smul-measure hf.to_quasi_measure_preserving' c)
+          (PreErgodic.smul-measure hf.to_pre_ergodic' c)
+
+    pub zero-measure : {f : α → α} (hf : Measurable f) → QuasiErgodic {m = m} f 𝟘
+    zero-measure {f} hf =
+        mk
+          (QuasiMeasurePreserving.mk hf
+            (Measure.AbsolutelyContinuous.zero_iff.1 (Measure.map-zero f)))
+          (PreErgodic.zero-measure f)
+
+pub mod Ergodic where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
+    -- An ergodic map is quasi-ergodic.
+    pub quasi_ergodic : {f : α → α} {μ : Measure α} (hf : Ergodic f μ) → QuasiErgodic f μ
+    quasi_ergodic hf =
+        QuasiErgodic.mk (MeasurePreserving.quasi_measure_preserving (to_measure_preserving hf))
+          (to_pre_ergodic hf)
+
+    mod _ {s : Set α} {f : α → α} {μ : Measure α} (hf : Ergodic f μ)
+        (hs : NullMeasurableSet s μ) where
+      -- See also `Ergodic.ae-empty-or-univ_of_preimage-ae-le`.
+      pub ae-empty-or-univ_of_preimage-ae-le' :
+          (hs' : f ⁻¹' s ⊆ᵐ⟨ μ ⟩ s) (h_fin : ⟦ μ ⟧ s ≢ ∞) → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      ae-empty-or-univ_of_preimage-ae-le' hs' h_fin =
+          PreErgodic.ae-empty-or-univ (to_pre_ergodic hf) hs (
+            ae-eq_of_ae-subset_of_measure-ge hs'
+              (ge_of_eq (MeasurePreserving.measure-preimage (to_measure_preserving hf) hs))
+              (NullMeasurableSet.preimage hs
+                (MeasurePreserving.quasi_measure_preserving (to_measure_preserving hf)))
+              h_fin)
+
+      -- See also `Ergodic.ae-empty-or-univ_of_ae-le-preimage`.
+      pub ae-empty-or-univ_of_ae-le-preimage' :
+          (hs' : s ⊆ᵐ⟨ μ ⟩ f ⁻¹' s) (h_fin : ⟦ μ ⟧ s ≢ ∞) → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      ae-empty-or-univ_of_ae-le-preimage' hs' h_fin =
+          PreErgodic.ae-empty-or-univ (to_pre_ergodic hf) hs (
+            Filter.EventuallyEqSet.symm (
+              ae-eq_of_ae-subset_of_measure-ge hs'
+                (le_of_eq (MeasurePreserving.measure-preimage (to_measure_preserving hf) hs)) hs
+                (rw (MeasurePreserving.measure-preimage (to_measure_preserving hf) hs) h_fin)))
+
+      -- See also `Ergodic.ae-empty-or-univ_of_image-ae-le`.
+      pub ae-empty-or-univ_of_image-ae-le' :
+          (hs' : f '' s ⊆ᵐ⟨ μ ⟩ s) (h_fin : ⟦ μ ⟧ s ≢ ∞) → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      unfolding EventuallyLeᵖ Filter.EventuallySubsetᵖ Set.Subsetᵖ ◌≤ᵖ◌
+      ae-empty-or-univ_of_image-ae-le' hs' h_fin =
+          let hs'' =
+            Filter.EventuallySubset.trans
+              (Eventually.of_forall (out_all (Set.subset-preimage-image f s)))
+              (QuasiMeasurePreserving.preimage_mono_ae
+                (MeasurePreserving.quasi_measure_preserving (to_measure_preserving hf)) hs') in
+          ae-empty-or-univ_of_ae-le-preimage' hs'' h_fin
+
+    -- If a measurable equivalence is ergodic, then so is the inverse map.
+    pub symm :
+        {μ : Measure α} {e : α ≃ᵐ α} (he : Ergodic ⟦ e ⟧ μ) → Ergodic ⟦ MeasurableEquiv.symm e ⟧ μ
+    symm {μ} {e} he =
+        of_preimage-eq (MeasurePreserving.symm e (to_measure_preserving he)) λ s hsm hs.
+          PreErgodic.aeconst-Set (to_pre_ergodic he) (MeasurableSet.null_measurable_set hsm)
+            let p : ⟦ e ⟧ ⁻¹' s ≡ s =
+                ap (λ t. ⟦ e ⟧ ⁻¹' t) (sym (MeasurableEquiv.image-eq-preimage_symm e s ∙ hs))
+                ∙ MeasurableEquiv.preimage-image e s in
+              rw p (Filter.EventuallyEqSet.refl (ae μ) s)
+
+    pub symm_iff :
+        {μ : Measure α} {e : α ≃ᵐ α} → Ergodic ⟦ MeasurableEquiv.symm e ⟧ μ ↔ Ergodic ⟦ e ⟧ μ
+    symm_iff {e} = (λ h. rw (MeasurableEquiv.symm_symm e) at (symm h), symm)
+
+    pub smul-measure {κ} :
+        {R : Type κ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
+        {f : α → α} {μ : Measure α} (hf : Ergodic f μ) (c : R)
+        → Ergodic f (c • μ)
+    smul-measure hf c =
+        mk (MeasurePreserving.smul-measure (to_measure_preserving hf) c)
+          (PreErgodic.smul-measure (to_pre_ergodic hf) c)
+
+    pub zero-measure : {f : α → α} (hf : Measurable f) → Ergodic {m = m} f 𝟘
+    zero-measure {f} hf =
+        mk (MeasurePreserving.mk hf (in_eq (Measure.map-zero f))) (PreErgodic.zero-measure f)
+
+    mod _ {s : Set α} {f : α → α} {μ : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ (hf : Ergodic f μ)
+        (hs : NullMeasurableSet s μ) where
+      pub ae-empty-or-univ_of_preimage-ae-le :
+          (hs' : f ⁻¹' s ⊆ᵐ⟨ μ ⟩ s) → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      ae-empty-or-univ_of_preimage-ae-le hs' =
+          ae-empty-or-univ_of_preimage-ae-le' hf hs hs' (measure-ne-top μ s)
+
+      pub ae-empty-or-univ_of_ae-le-preimage :
+          (hs' : s ⊆ᵐ⟨ μ ⟩ f ⁻¹' s) → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      ae-empty-or-univ_of_ae-le-preimage hs' =
+          ae-empty-or-univ_of_ae-le-preimage' hf hs hs' (measure-ne-top μ s)
+
+      pub ae-empty-or-univ_of_image-ae-le :
+          (hs' : f '' s ⊆ᵐ⟨ μ ⟩ s) → s =ᵐˢ⟨ μ ⟩ ∅ ∨₁ s =ᵐˢ⟨ μ ⟩ Set.univ
+      ae-empty-or-univ_of_image-ae-le hs' =
+          ae-empty-or-univ_of_image-ae-le' hf hs hs' (measure-ne-top μ s)
+
+-- ── rulesets
+pub ruleset simps = (Ergodic.symm_iff)

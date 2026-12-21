@@ -1,262 +1,224 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ranges that select some of a `BTreeMap`'s keys.
+//! Going straight down to a leaf: the first, the last, or that of a gap. Most changes there touch no other node.
 
-ghost {
-  from Rattle.core.specs.Sequences.Slice.Bound use
-    Bound, Excluded, Included, Unbounded, read, through
-};
-ghost {
-  from Rattle.std.specs.Collections.KeyRanges use at_key, end_in, in_range, is_backward, start_in
-};
-ghost { from Rattle.std.specs.Collections.Nodes.Edges use beside, count_below };
-ghost { from Rattle.std.specs.Collections.RawTree use IsValid, place };
+ghost { from Rattle.core.specs.Traits.Iterator use YieldsFirst, YieldsLast };
+ghost { from Rattle.std.specs.Collections.Nodes.Balance use IsEven, IsTree };
+ghost { from Rattle.std.specs.Collections.Nodes.Spots use LendsRow, beside };
+ghost { from Rattle.std.specs.Collections.Nodes use inserted_at, shape_of };
+ghost { from Rattle.std.specs.Collections.RawTree use IsGap, IsValid, KeepsValid };
 
-use super::{Position, RawMap, Untested};
-use core::marker::Model;
-use core::ops::Bound::{self, Excluded, Included, Unbounded};
-use core::ops::{Range, RangeBounds, RangeFrom, RangeFull, RangeInclusive, RangeTo, RangeToInclusive};
+use super::node::{LEAST, MOST, Node};
+use super::raw::{lose_one, one_fewer, one_more};
+use super::row::Row;
+use super::{Position, RawMap};
+use crate::collections::focus::Held;
+use crate::vec;
 
-/// The map checks the ends by its own order, which may have a name.
-pub trait KeyRange<K> {
-    ghost start: { Self → Bound K };
-    ghost end: { Self → Bound K };
+pub(crate) const FIRST: bool = true;
+pub(crate) const LAST: bool = false;
 
-    fn ends(range: &Self) -> Ends<'_, K>
-        ensures { result ≡ (start range.now, end range.now) };
-}
-
-#[derive_where(Drop)]
-pub struct Ends<'a, K> {
-    start: Bound<&'a K>,
-    end: Bound<&'a K>,
-}
-
-impl<'a, K> Model for Ends<'a, K> {
-    ghost Value = { Bound K × Bound K };
-    ghost Ends = { λ start end. (read start, read end) };
-}
-
-#[inline]
-fn checked_ends<K: Ord, R: KeyRange<K>>(range: &R) -> Ends<'_, K>
-    ensures { result ≡ (R-KeyRange.start range.now, R-KeyRange.end range.now) }
-    panics_only_if {
-        (is_backward K-Ord.cmp (R-KeyRange.start range.now) (R-KeyRange.end range.now) ≡ true) ⊎ bounds-panic
+impl<K, V> RawMap<K, V> {
+    #[inline]
+    pub(crate) fn first_key_value(&self) -> Option<(&K, &V)>
+        ensures {
+            elim result [ Some it ↦ Some (it.0.now, it.1.now) | None ↦ None ]
+            ≡ specs.btree.get_elem? self.now.entries 0
+        }
+    {
+        let leaf = end_leaf(&self.root, FIRST);
+        if leaf.is_empty() {
+            return None;
+        }
+        Some(leaf.at(0))
     }
-{
-    let ends = R::ends(range);
-    if is_backward(ends.start, ends.end) {
-        core::panicking::abort("the range starts after its end");
+
+    #[inline]
+    pub(crate) fn last_key_value(&self) -> Option<(&K, &V)>
+        ensures {
+            elim result [ Some it ↦ Some (it.0.now, it.1.now) | None ↦ None ]
+            ≡ specs.btree.get_elem? self.now.entries (length self.now.entries - 1)
+        }
+    {
+        let leaf = end_leaf(&self.root, LAST);
+        if leaf.is_empty() {
+            return None;
+        }
+        Some(leaf.at(leaf.len() - 1))
     }
-    ends
-}
 
-#[inline]
-fn is_backward<K: Ord>(start: Bound<&K>, end: Bound<&K>) -> bool
-    ensures { result ≡ is_backward K-Ord.cmp (read start) (read end) }
-{
-    match start {
-        Included(start) => match end {
-            Included(end) | Excluded(end) => return K::cmp(start, end).is_gt(),
-            Unbounded => return false,
-        },
-        Excluded(start) => match end {
-            Included(end) => return K::cmp(start, end).is_gt(),
-            Excluded(end) => return !K::cmp(start, end).is_lt(),
-            Unbounded => return false,
-        },
-        Unbounded => return false,
-    }
-}
-
-impl<K> KeyRange<K> for Range<K> {
-    ghost start = { λ it. Included it.start };
-    ghost end = { λ it. Excluded it.end };
-
-    fn ends(range: &Self) -> Ends<'_, K> {
-        Ends { start: Included(&range.start), end: Excluded(&range.end) }
-    }
-}
-
-impl<K> KeyRange<K> for RangeInclusive<K> {
-    ghost start = { λ it. Included it.start };
-    ghost end = { λ it. through it.end it.is_exhausted };
-
-    fn ends(range: &Self) -> Ends<'_, K> {
-        Ends { start: Included(range.start()), end: RangeBounds::<K>::end_bound(range) }
-    }
-}
-
-impl<K> KeyRange<K> for RangeFrom<K> {
-    ghost start = { λ it. Included it.start };
-    ghost end = { λ _. Unbounded };
-
-    fn ends(range: &Self) -> Ends<'_, K> {
-        Ends { start: Included(&range.start), end: Unbounded }
-    }
-}
-
-impl<K> KeyRange<K> for RangeTo<K> {
-    ghost start = { λ _. Unbounded };
-    ghost end = { λ it. Excluded it.end };
-
-    fn ends(range: &Self) -> Ends<'_, K> {
-        Ends { start: Unbounded, end: Excluded(&range.end) }
-    }
-}
-
-impl<K> KeyRange<K> for RangeToInclusive<K> {
-    ghost start = { λ _. Unbounded };
-    ghost end = { λ it. Included it.end };
-
-    fn ends(range: &Self) -> Ends<'_, K> {
-        Ends { start: Unbounded, end: Included(&range.end) }
-    }
-}
-
-impl<K> KeyRange<K> for RangeFull {
-    ghost start = { λ _. Unbounded };
-    ghost end = { λ _. Unbounded };
-
-    fn ends(_range: &Self) -> Ends<'_, K> {
-        Ends { start: Unbounded, end: Unbounded }
-    }
-}
-
-impl<K, E: End<K>> KeyRange<K> for (Bound<E>, Bound<E>) {
-    ghost start = { λ it. at_key E-End.key it.0 };
-    ghost end = { λ it. at_key E-End.key it.1 };
-
-    fn ends(range: &Self) -> Ends<'_, K> {
-        Ends { start: at_key(&range.0), end: at_key(&range.1) }
-    }
-}
-
-/// A key, or a reference to one.
-pub trait End<K> {
-    ghost key: { Self → K };
-
-    fn key(end: &Self) -> &K
-        ensures { result.now ≡ key end.now };
-}
-
-impl<K> End<K> for K {
-    ghost key = { λ it. it };
-
-    fn key(end: &K) -> &K {
-        end
-    }
-}
-
-impl<K> End<K> for &K {
-    ghost key = { λ it. it.now };
-
-    fn key(end: &Self) -> &K {
-        *end
-    }
-}
-
-fn at_key<K, E: End<K>>(bound: &Bound<E>) -> Bound<&K>
-    ensures { read result ≡ at_key E-End.key bound.now }
-{
-    match bound {
-        Included(end) => Included(E::key(end)),
-        Excluded(end) => Excluded(E::key(end)),
-        Unbounded => Unbounded,
-    }
-}
-
-impl<K: Ord, V> RawMap<K, V> {
-    /// An empty map doesn't check the range.
     #[inline(always)]
-    pub(super) fn range<R: KeyRange<K>>(&self, range: &R) -> super::Range<'_, K, V>
-        ensures {
-            IsValid K-Ord.cmp self.now
-            → result ≡ in_range K-Ord.cmp self.now.entries (R-KeyRange.start range.now) (R-KeyRange.end range.now)
-        }
-        ensures fits { self.now.len < 2 ^ 64 }
-        panics_only_if {
-            (is_backward K-Ord.cmp (R-KeyRange.start range.now) (R-KeyRange.end range.now) ≡ true) ⊎ bounds-panic
-        }
+    pub(super) fn hold_end(&mut self, is_first: bool) -> Option<Held<'_, K, V>>
+        ensures valid { specs.raw_tree.KeepsValid self.old self.new }
+        ensures lends { specs.raw_tree.HoldsEnd self.old self.new is_first result }
     {
-        let ends = if self.len() == 0 { Ends { start: Unbounded, end: Unbounded } } else { checked_ends(range) };
-        self.range_by(ends.start, ends.end, &|key: &K, stored: &K| K::cmp(key, stored))
+        let leaf = end_leaf_mut(&mut self.root, is_first);
+        if leaf.is_empty() {
+            return None;
+        }
+        let index = if is_first { 0 } else { leaf.len() - 1 };
+        Some(leaf.hold(index))
     }
 
-    /// An empty map doesn't check the range.
+    /// Its entries, if they are all in one leaf.
     #[inline]
-    pub(super) fn gaps_of<R: KeyRange<K>>(&self, range: &R) -> (Position, Position)
-        ensures {
-            IsValid K-Ord.cmp self.now
-            → (place self.now result.0.field-0 ≡ start_in K-Ord.cmp self.now.entries (R-KeyRange.start range.now))
-              × (place self.now result.1.field-0 ≡ end_in K-Ord.cmp self.now.entries (R-KeyRange.end range.now))
-        }
-        ensures fits { self.now.len < 2 ^ 64 }
-        panics_only_if {
-            (is_backward K-Ord.cmp (R-KeyRange.start range.now) (R-KeyRange.end range.now) ≡ true) ⊎ bounds-panic
-        }
+    pub(crate) fn only_leaf(&self) -> Option<&Row<K, V>>
+        ensures { (leaf : _) → result ≡ Some leaf → leaf.now ≡ self.now.entries }
     {
-        if self.len() == 0 {
-            return (self.first_gap(), self.first_gap());
+        if self.root.children.len() > 0 {
+            return None;
         }
-        let ends = checked_ends(range);
-        (self.start_at(ends.start), self.end_at(ends.end))
+        Some(&self.root.entries)
     }
 
-    /// The gap that follows the lower keys, and the equal one too if `is_after`.
+    /// As `insert_at`, but it lends the value.
+    pub(super) fn insert_and_lend(&mut self, gap: Position, key: K, value: V) -> &mut V
+        ensures value { result.old ≡ value }
+        ensures inserts {
+            self.new.entries ≡ inserted_at self.old.entries (self.old.rank gap.field-0) (key, result.new)
+        }
+        ensures valid {
+            (cmp : _) → specs.cmp.IsTotalOrder cmp → IsValid cmp self.old → IsGap (cmp key) self.old gap.field-0
+            → IsValid cmp self.new
+        }
+    {
+        let (leaf, index) = leaf_at(&mut self.root, gap);
+        if leaf.len() >= MOST {
+            let position = self.insert_at(gap, (key, value));
+            return unsafe { self.hold_at(position).unwrap_unchecked() }.1;
+        }
+        self.len = one_more(self.len);
+        leaf.insert(index, key, value);
+        leaf.at_mut(index).1
+    }
+}
+
+impl<K: Drop, V: Drop> RawMap<K, V> {
     #[inline]
-    pub(super) fn boundary(&self, key: &K, is_after: bool) -> Position
-        ensures {
-            IsValid K-Ord.cmp self.now
-            → place self.now result.field-0 ≡ count_below (beside is_after (K-Ord.cmp key.now)) self.now.entries
-        }
+    pub(crate) fn pop_first(&mut self) -> Option<(K, V)>
+        ensures valid { KeepsValid self.old self.new }
+        ensures gives { YieldsFirst self.old.entries result self.new.entries }
     {
-        self.boundary_by(key, is_after, &|key: &K, stored: &K| K::cmp(key, stored))
+        if self.len == 0 {
+            return None;
+        }
+        let least = self.root.least_in_leaf();
+        let leaf = end_leaf_mut(&mut self.root, FIRST);
+        if leaf.len() <= least {
+            return self.pop_first_and_mend();
+        }
+        self.len = one_fewer(self.len);
+        leaf.pop_first()
     }
 
     #[inline]
-    pub(crate) fn start_at(&self, start: Bound<&K>) -> Position
-        ensures {
-            IsValid K-Ord.cmp self.now → place self.now result.field-0
-                ≡ start_in K-Ord.cmp self.now.entries (read start)
-        }
+    pub(crate) fn pop_last(&mut self) -> Option<(K, V)>
+        ensures valid { KeepsValid self.old self.new }
+        ensures gives { YieldsLast self.old.entries result self.new.entries }
     {
-        match start {
-            Included(key) => return self.boundary(key, false),
-            Excluded(key) => return self.boundary(key, true),
-            Unbounded => return self.first_gap(),
+        if self.len == 0 {
+            return None;
         }
+        let least = self.root.least_in_leaf();
+        let leaf = end_leaf_mut(&mut self.root, LAST);
+        if leaf.len() <= least {
+            return self.pop_last_and_mend();
+        }
+        self.len = one_fewer(self.len);
+        leaf.pop_last()
     }
 
-    #[inline]
-    pub(crate) fn end_at(&self, end: Bound<&K>) -> Position
-        ensures {
-            IsValid K-Ord.cmp self.now → place self.now result.field-0 ≡ end_in K-Ord.cmp self.now.entries (read end)
-        }
-    {
-        match end {
-            Included(key) => return self.boundary(key, true),
-            Excluded(key) => return self.boundary(key, false),
-            Unbounded => return self.last_gap(),
-        }
-    }
-
-    /// It stays a call, so that `extract_if` doesn't compile it again for each test.
     #[inline(never)]
-    pub(super) fn untested_after(&self, key: &K, end: Bound<&K>) -> Untested
-        ensures starts {
-            IsValid K-Ord.cmp self.now
-            → place self.now result.start.field-0 ≡ count_below (beside true (K-Ord.cmp key.now)) self.now.entries
-        }
-        ensures ends {
-            IsValid K-Ord.cmp self.now
-            → place self.now result.end.field-0 ≡ end_in K-Ord.cmp self.now.entries (read end)
-        }
+    fn pop_first_and_mend(&mut self) -> Option<(K, V)>
+        ensures valid { KeepsValid self.old self.new }
+        ensures gives { YieldsFirst self.old.entries result self.new.entries }
     {
-        Untested {
-            start: self.boundary(key, true),
-            end: self.end_at(end),
+        let entry = self.root.pop_first()?;
+        lose_one(&mut self.root, &mut self.len);
+        Some(entry)
+    }
+
+    #[inline(never)]
+    fn pop_last_and_mend(&mut self) -> Option<(K, V)>
+        ensures valid { KeepsValid self.old self.new }
+        ensures gives { YieldsLast self.old.entries result self.new.entries }
+    {
+        let entry = self.root.pop_last()?;
+        lose_one(&mut self.root, &mut self.len);
+        Some(entry)
+    }
+}
+
+impl<K, V> Node<K, V> {
+    /// The fewest entries that a leaf of this root's tree keeps.
+    #[inline(always)]
+    pub(super) fn least_in_leaf(&self) -> usize
+        ensures { 0 < length self.now.below → 15 ≤ result }
+    {
+        if self.children.len() == 0 { 0 } else { LEAST }
+    }
+}
+
+#[inline(always)]
+fn end_leaf<K, V>(root: &Node<K, V>, is_first: bool) -> &Row<K, V>
+    requires { IsEven (shape_of root.now) }
+    ensures parts { (others : _) × (root.now.all ≡ beside is_first result.now others) }
+    ensures empty { length result.now ≡ 0 → root.now.all ≡ [] }
+{
+    let mut node = root;
+    while node.children.len() > 0 {
+        let index = end_index(&node.entries, is_first);
+        node = vec::at(&node.children, index);
+    }
+    &node.entries
+}
+
+#[inline(always)]
+fn end_leaf_mut<K, V>(root: &mut Node<K, V>, is_first: bool) -> &mut Row<K, V>
+    requires { IsTree (shape_of root.old) }
+    ensures lends { LendsRow root result true }
+    ensures parts {
+        (others : _)
+        × (root.old.all ≡ beside is_first result.old others) × (root.new.all ≡ beside is_first result.new others)
+    }
+    ensures empty { length result.old ≡ 0 → root.old.all ≡ [] }
+{
+    let mut node = root;
+    while node.children.len() > 0 {
+        let index = end_index(&node.entries, is_first);
+        node = vec::at_mut(&mut node.children, index);
+    }
+    &mut node.entries
+}
+
+#[inline(always)]
+pub(super) fn end_index<K, V>(entries: &Row<K, V>, is_first: bool) -> usize
+    ensures { result ≡ cond is_first 0 (length entries.now) }
+{
+    if is_first { 0 } else { entries.len() }
+}
+
+/// The leaf that has the gap, and how many of its entries precede that.
+#[inline(always)]
+fn leaf_at<K, V>(root: &mut Node<K, V>, gap: Position) -> (&mut Row<K, V>, usize)
+    requires { IsTree (shape_of root.old) }
+    ensures inside { result.1 ≤ length result.0.old }
+    ensures lends { LendsRow root result.0 true }
+    ensures inserts {
+        (added : K × V) → result.0.new ≡ take result.1 result.0.old ++ added ∷ drop result.1 result.0.old
+        → root.new.all ≡ inserted_at root.old.all (root.old.rank gap.field-0) added
+    }
+{
+    let mut node = root;
+    let mut rest = gap;
+    loop {
+        let (digit, lower) = rest.split();
+        let index = digit.min(node.entries.len());
+        if node.children.len() == 0 {
+            return (&mut node.entries, index);
         }
+        node = vec::at_mut(&mut node.children, index);
+        rest = lower;
     }
 }

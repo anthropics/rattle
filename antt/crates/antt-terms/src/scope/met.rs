@@ -1,130 +1,103 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The marks that the walk keeps by node: a node that is met twice is walked once for each place.
+//! What a task reads of other items: it goes through these, so the task's trace is complete (`trace.rs`).
 
-use super::*;
-use crate::store::FixedState;
-use crate::syntax::Block;
-use std::collections::{HashMap, HashSet};
+use crate::data::DataDecl;
+use crate::eval::Ev;
+use crate::globals::ItemRef;
+use crate::record::RecordDecl;
+use crate::syntax::{Tm, TmId};
+use crate::trace::ReadKind;
+use crate::value::Store;
 
-/// What the walk knows of a node: four bits, and above them a bound on its free indices.
-#[derive(Clone, Copy, Default)]
-struct Mark(u32);
-
-impl Mark {
-    const MET: u32 = 1;
-    const TWICE: u32 = 2;
-    /// It has passed over term variables alone, at a place for a term or in an argument; at a place for a type or a pretype.
-    const PASSED: [u32; 2] = [4, 8];
-    const FAR: u32 = u32::MAX >> 4;
-
-    /// Every free index is below this.
-    fn reach(self) -> u32 {
-        match self.0 >> 4 {
-            Mark::FAR => u32::MAX,
-            reach => reach,
-        }
-    }
+/// A definition's interface, as a walk may see it (`Ev::def_iface`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Iface<'g> {
+    pub(crate) name: &'g std::sync::Arc<str>,
+    pub(crate) level_params: u32,
+    /// The type of a REFERENCE to it: the declared type. But a reference to a sealed constant
+    /// `f : A [ψ ↦ u]` stands for `out_s f`, and this is `A`.
+    pub(crate) ty: TmId,
+    /// Of a sealed constant alone: its declared type `A [ψ ↦ u]`, then `ψ` and `u`.
+    pub(crate) seal: Option<(TmId, TmId, TmId)>,
+    /// Of a proposition symbol alone: its bound.
+    pub(crate) bound: Option<TmId>,
 }
 
-#[derive(Default)]
-pub(crate) struct Met {
-    on: bool,
-    /// The marks of the nodes from `first` on, and those of the others.
-    first: u32,
-    near: Vec<Mark>,
-    far: HashMap<TmId, Mark, FixedState>,
-    /// The nodes that have passed over variables of other classes too, each with what it saw of its context ([`Seen`]), and whether as a pretype.
-    /// (The word comes first: the hash spreads what comes last too little.)
-    passed: HashSet<(u64, TmId, u32, u32, bool), FixedState>,
-    passed_under: HashSet<(TmId, u32, bool), FixedState>,
-    /// [`Reach::named`] of those, as it was at the first such pass
-    named: HashMap<TmId, u64, FixedState>,
-    binders: u32,
-    passes: u32,
-}
+impl<'g, 'v> Ev<'g, 'v> {
+    // ---- existence: which ids a candidate may mention. Those below the task's bound (for a
+    // front-door check the published tables' lengths, for an item of a load "below this item's own
+    // id": `docs/parallelism.md`, stage two) that hold an item: an id whose item was refused,
+    // abandoned or withdrawn holds none. Every existence test goes through these. ----
 
-impl Met {
-    /// From now on nodes are marked, and none is yet. Most are expected in `block`.
-    pub(crate) fn begin(&mut self, block: Block) {
-        let len = block.len().min(1 << 22);
-        let mut near = crate::store::table::vec_with_room(len);
-        near.resize(len, Mark::default());
-        *self = Met {
-            on: true,
-            first: block.end - len as u32,
-            near,
-            ..Met::default()
+    /// Whether a candidate may refer to definition `d`.
+    pub(crate) fn has_def(&self, d: crate::syntax::DefId) -> bool {
+        self.items().def(d).is_some()
+    }
+
+    /// Likewise for data declarations.
+    pub(crate) fn has_data(&self, x: crate::syntax::DataId) -> bool {
+        self.items().data(x).is_some()
+    }
+
+    /// Likewise for record declarations.
+    pub(crate) fn has_record(&self, r: crate::syntax::RecordId) -> bool {
+        self.items().record(r).is_some()
+    }
+
+    /// Definition `d`'s interface (name, level arity, type) — and nothing else of it — recording
+    /// the read.
+    pub(crate) fn def_iface(&self, st: &mut Store<'v>, d: crate::syntax::DefId) -> Iface<'g> {
+        let def = self.items().def(d).expect("an existing definition");
+        st.task_mut().record(ItemRef::Def(d), ReadKind::Interface);
+        let mut iface = Iface {
+            name: &def.name,
+            level_params: def.level_params,
+            ty: def.ty,
+            seal: None,
+            bound: match def.body {
+                crate::globals::DefBody::Symbol(bound) => Some(bound),
+                _ => None,
+            },
         };
+        if def.body == crate::globals::DefBody::Sealed {
+            let Tm::SubTy(a, psi, u) = self.terms().get(def.ty) else {
+                unreachable!("the shape rule (`globals::seal_ok`)")
+            };
+            (iface.ty, iface.seal) = (a, Some((def.ty, psi, u)));
+        }
+        iface
     }
 
-    fn mark_mut(&mut self, t: TmId) -> &mut Mark {
-        match (self.near).get_mut(t.index().wrapping_sub(self.first) as usize) {
-            Some(mark) => mark,
-            None => {
-                crate::store::table::room_in_map(&mut self.far);
-                self.far.entry(t).or_default()
-            }
-        }
+    /// [`Ev::data_iface`] of the declaration `x` of an extension's sort, recording as well that the task met
+    /// one of its literals.
+    pub(crate) fn literal_iface(
+        &self,
+        st: &mut Store<'v>,
+        x: crate::syntax::DataId,
+    ) -> &'g DataDecl {
+        let decl = self.data_iface(st, x);
+        st.task_mut().record(ItemRef::Data(x), ReadKind::Answer);
+        decl
     }
 
-    /// A number that no other binder of this task's walks has.
-    pub(super) fn binder(&mut self) -> u32 {
-        self.binders = crate::store::table::next_id(self.binders as usize + 1);
-        self.binders
+    /// Data declaration `x` (its derived content is all interface), recording the read.
+    pub(crate) fn data_iface(&self, st: &mut Store<'v>, x: crate::syntax::DataId) -> &'g DataDecl {
+        let decl = self.items().data(x).expect("an existing data declaration");
+        st.task_mut().record(ItemRef::Data(x), ReadKind::Interface);
+        decl
     }
 
-    /// The walk meets `t` in `sc`, at a place for a term or in an argument, or with `lax` for a type or a pretype. Its reach, if it has passed where that shows that it passes here.
-    pub(super) fn meet(&mut self, t: TmId, sc: &Scope<'_, '_>, lax: bool) -> Option<Reach> {
-        if !self.on {
-            return None;
-        }
-        let mark = self.mark_mut(t);
-        let was = *mark;
-        mark.0 |= Mark::MET | (was.0 & Mark::MET) << 1;
-        let bound = was.reach();
-        if bound <= sc.terms {
-            let passed = was.0 & (Mark::PASSED[0] | Mark::PASSED[usize::from(lax)]) != 0;
-            let named = !u64::MAX.checked_shl(bound).unwrap_or(0);
-            return passed.then_some(Reach { bound, named });
-        }
-        let named = *self.named.get(&t)?;
-        let reach = Reach { bound, named };
-        let passed = match sc.seen(reach) {
-            Seen::Others(root, depth, word) => self.passed.contains(&(word, t, root, depth, lax)),
-            Seen::Under(binder) => self.passed_under.contains(&(t, binder, lax)),
-        };
-        passed.then_some(reach)
-    }
-
-    /// `t`, which was met so, has passed. The bytes to charge: 32 a pass, wherever the mark lies, and 64 more if it is listed by what it names, a thousand at a time.
-    pub(super) fn pass(&mut self, t: TmId, sc: &Scope<'_, '_>, lax: bool, reach: Reach) -> u64 {
-        if !self.on {
-            return 0;
-        }
-        let mark = self.mark_mut(t);
-        mark.0 = mark.0 & 15 | reach.bound.min(Mark::FAR) << 4;
-        let bound = mark.reach();
-        if bound <= sc.terms {
-            mark.0 |= Mark::PASSED[usize::from(lax)];
-        } else if mark.0 & Mark::TWICE != 0 {
-            crate::store::table::room_in_map(&mut self.named);
-            let named = *self.named.entry(t).or_insert(reach.named);
-            match sc.seen(Reach { bound, named }) {
-                Seen::Others(root, depth, word) => {
-                    crate::store::table::room_in_set(&mut self.passed);
-                    self.passed.insert((word, t, root, depth, lax));
-                    self.passes += 2;
-                }
-                Seen::Under(binder) => {
-                    crate::store::table::room_in_set(&mut self.passed_under);
-                    self.passed_under.insert((t, binder, lax));
-                }
-            }
-        }
-        let all = self.passes + 1;
-        self.passes = all % 1024;
-        u64::from(all / 1024) * (32 << 10)
+    /// Record declaration `r`, recording the read.
+    pub(crate) fn record_iface(
+        &self,
+        st: &mut Store<'v>,
+        r: crate::syntax::RecordId,
+    ) -> &'g RecordDecl {
+        let decl = self.items().record(r).expect("an existing record");
+        st.task_mut()
+            .record(ItemRef::Record(r), ReadKind::Interface);
+        decl
     }
 }

@@ -1,176 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions of `object/hidden.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod Hidden {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.goals {𝓁} as goals
-from Rattle.core.crate.proofs.Unsafe.Object.Measuring {𝓁} use aligning_table, sizing_table
-use Rattle.core.crate.src
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    naming_pointer, nth_pointer, passing_in, scalar_owned, starred_result
-from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use this_call
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use invoking_hidden
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use covering, implementing_plain
-from Rattle.core.specs.Lemmas.Written use fact_of, from_clause, ghost_of, to_clause
-from Rattle.core.specs.Objects.Object use room_for
+-- Reading a layout from a table. If its type is too deep for this build, that aborts.
+mod Measuring {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Proofs.Dyn {𝓁} use table_out
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Callable {𝓁} use clauses_at
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.Mode {𝓁} use panics_only_if
-from RattleDescriptions.Pointers {𝓁} use Method, droppable_dyn, has_dyns
-from RattleDescriptions.Prototype {𝓁} use callable_in, prototype_name
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula.Binders {𝓁, 𝓁} use Raised
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model, left_of, nil, pair
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleContracts.Proofs.Parts {𝓁} use if_part_found
+from RattleDenotation.Context use Action, gives
+from RattleDenotation.Expressions use
+    Locals, as_witness, holds_of, impl_of, part_too_deep, read_generic, unless_too_deep
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Options use bind, is_some
+from RattleLanguage.Syntax use
+    GenericArg, Impl, Rvalue, align_from, assign, copy, size_from, table_part
+from RattleLanguage.Types use
+    Concrete, Declarations, Environment, environment_by, from_args, lookup, part_of, witness_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use a_usize, first_value, other_values, type_align, type_size
-from RattleSep.Obtaining use learn
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Scalars use as_raw
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSep.Statements.Symbolic use by_part
+from RattleOwnership.Values use HasLayout, a_usize, type_align, type_size
+from RattleSep.Statements.Control {𝓁} use Activation, Knows, Stack, context_for
+from RattleSep.Statements.Operands {𝓁} use bind_as, running_out
+from RattleSep.Statements.Rules {𝓁} use run_out_rule
+from RattleSep.Statements.Scalars use usize_type
+from RattleSep.Statements.Steps {𝓁} use After, At, aligning_hidden, sizing_hidden
+from RattleSep.Statements.Symbolic use Assigned, Typed, local_type, local_value
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Tables use AreCovered
-from RattleStatements.Goal {𝓁} use at_height
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
-from RattleStatements.Proofs.Floors {𝓁} use below_trans, may_call_at, to_height
-from RattleStatements.Proofs.Pointers {𝓁} use hiding_table_out
-from RattleStatements.Proofs.Refinement {𝓁} use found_row
-from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_possible
-from RattleTyping.Givens {𝓁} use use_among
-from std.Bool use true
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use refl, sym, ◌≡◌
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, Plain
+from RattleSpecs.Tables use PartIs, TableOf
+from RattleSpecs.Witness {𝓁} use HasPart
+from native.Bool use ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, false≢true, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub object-hidden-impl-Table-T-D-into_raw-by_hand : goals.object-hidden-impl-Table-T-D-into_raw
-  object-hidden-impl-Table-T-D-into_raw-by_hand G B g uses _ _ =
-      let all = goals.object-hidden-impl-Table-T-D-into_raw-uses in
-      let tables = use_among G B.callees all uses contracts.object-Table-ownership refl in
-      implementing src.object-hidden-impl-Table-T-D-into_raw
-        [ concrete_of g.T.name, concrete_of g.D.name ]
-        (goal_contract contracts.object-hidden-impl-Table-T-D-into_raw-contract none B g)
-        (known_by G B.callees all uses) refl refl
-        λ (a, _) _ _ _ _. do
-          let table = first_value a.values
-          have [ "pre" ] [ "table" ]
-              (first _ ⨾ first _ ⨾ table_out tables g.T.name g.D.name (left_of a.models) table)
-          past_copies refl
-          returning refl
-          leaving [ "table" ] refl (starred_result G Ty.non_null _ _ table (λ _. tt) itself)
+has_first : {c : Concrete} (parts : List ℕ) (found : Option Environment)
+    → bind found (λ environment. bind (get_elem? parts 0) (lookup environment)) ≡ some c
+    → ltb 0 (length parts) ≡ true
+has_first (_ ∷ _) _ _ = grind
+has_first [] none e = ap is_some e
+has_first [] (some _) e = ap is_some e
 
-  pub object-hidden-size_of_hidden-by_hand : goals.object-hidden-size_of_hidden
-  object-hidden-size_of_hidden-by_hand G B g _ _ _ =
-      implementing src.object-hidden-size_of_hidden []
-        (goal_contract contracts.object-hidden-size_of_hidden-contract none B g) nothing_known refl
+mod _ (D : Declarations) where
+  abbrev has_parts : Option Impl → Bool
+  has_parts found = holds_of found λ impl. ltb 0 (length impl.parts)
+
+  declares_first : {c : Concrete} (depth : ℕ) (w : Concrete)
+      → part_of D depth w 0 ≡ some c
+      → has_parts (impl_of D w) ≡ true
+  declares_first {c} (suc depth) (witness_of id arguments) =
+      let terms = λ (impl : Impl).
+        environment_by D.target (λ w i. part_of D depth w i) impl.generics (from_args arguments) in
+      let first_part = λ (impl : Impl).
+        bind (terms impl) λ environment. bind (get_elem? impl.parts 0) (lookup environment) in
+      elim (D.impls id) as (λ found. bind found first_part ≡ some c → has_parts found ≡ true) [
+        | none ↦ λ e. ap is_some e
+        | some impl ↦ has_first impl.parts (terms impl)
+      ]
+  declares_first zero _ = λ e. absurd (false≢true (ap is_some e))
+  declares_first (suc _) _ = λ e. ap is_some e
+
+  abbrev is_too_deep : (witness : Option Concrete) → Bool
+  is_too_deep found =
+      not (is_some (bind found λ w. part_of D D.limits.max_type_depth w 0))
+      && has_parts (bind found (impl_of D))
+
+  found_or_too_deep : (w c : Concrete)
+      → PartIs ⦃D = D⦄ w 0 c
+      → HasPart ⦃D = D⦄ w 0 c ⊎ (is_too_deep (some w) ≡ true)
+  found_or_too_deep w c it =
+      let is_found = is_some (part_of D D.limits.max_type_depth w 0) in
+      (elim is_found
+          as (λ b.
+            is_found ≡ b → HasPart ⦃D = D⦄ w 0 c ⊎ ((not b && has_parts (impl_of D w)) ≡ true)) [
+              | true ↦ λ e. inl (if_part_found ⦃D = D⦄ w 0 it e)
+              | false ↦ λ _. inr (declares_first it.0 w it.1)
+            ])
         refl
-        λ (a, _) _ _ _ _. do
-          (it, laid) ← obtain "pre" (second _ ⨾ second _)
-          sizing_table refl it laid refl
-          returning refl
-          leaving [] refl (
-              starred_result G _ _ _ (a_usize (type_size (ghost_of a).hidden)) (λ _. tt)
-                (give refl))
 
-  pub object-hidden-align_of_hidden-by_hand : goals.object-hidden-align_of_hidden
-  object-hidden-align_of_hidden-by_hand G B g _ _ _ =
-      implementing src.object-hidden-align_of_hidden []
-        (goal_contract contracts.object-hidden-align_of_hidden-contract none B g) nothing_known refl
-        refl
-        λ (a, _) _ _ _ _. do
-          (it, laid) ← obtain "pre" (second _ ⨾ second _)
-          aligning_table refl it laid refl
-          returning refl
-          leaving [] refl (
-              starred_result G _ _ _ (a_usize (type_align (ghost_of a).hidden)) (λ _. tt)
-                (give refl))
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack}
+    {x table : ℕ} {pointer : Typed} {c : Concrete} (is_pointer : local_value A table ≡ some pointer)
+    (it : TableOf c pointer.1) where
+  abbrev measured : (Layout → ℕ) → Locals → Option Action
+  measured part l =
+      let type = read_generic (context_for X.frame) l (table_part (copy table) 0) in
+      bind (bind type (layout_of S.declarations)) λ layout. gives (a_usize (part layout))
 
-  pub object-hidden-drop_hidden-by_hand : goals.object-hidden-drop_hidden
-  object-hidden-drop_hidden-by_hand G B g uses met _ =
-      let all = goals.object-hidden-drop_hidden-uses in
-      let has = use_among G B.callees all uses in
-      let drop_id : ℕ = _ in
-      let its_drop = contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations g.D-Drop in
-      let K = (droppable_dyn g.D-dyn drop_id its_drop).name in
-      implementing_plain src.object-hidden-drop_hidden [ concrete_of K ]
-        contracts.object-hidden-drop_hidden-contract none B g (known_by G B.callees all uses) refl
-        refl
-        λ no_limit (a, _) τ t lasts suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let p = nth_pointer a.values 0
-          let table = first_value (other_values a.values)
-          let Requires = λ (m : Model) (π : Ends).
-              Unit {𝓁}
-              × (B.wanted.is_total ≡ true
-                  → Raised (
-                      (g.D-dyn.calling.is_total ≡ true)
-                      × g.D-Drop.drop-total_if (this_call B π) (π, m)))
-              × AreCovered
-                  (panics_only_if (Raised (g.D-Drop.drop-allows (this_call B π) (π, m) panic)))
-                  B.wanted.may
-              × Unit {0}
-          have [ "pre" ] [ "_", "wanted", "object" ] itself
-          (T, (z, is_hidden)) ← obtain₁ "object" itself
-          have [ "wanted" ] [ "wanted" ] (along (λ m. observed (Requires m)) (sym z.is))
-          asked ← learn [ "wanted" ] (observed_possible _)
-          have [ "object" ] [ "methods", "place" ] itself
-          let drop : Method = record { part = 1; trait = drop_id; index = 0; contract = its_drop }
-          update [ "methods", "alive" ] [ "methods", "alive" ] (
-              hiding_table_out g.D-dyn.hiding (has has_dyns refl) g.D-dyn.listed g.D-dyn.calling
-                (drop ∷ g.D-dyn.other_methods) T z.tag table τ)
-          (found, methods) ← obtain₁ "methods" itself
-          let floor = at_height B B.witnesses.during B.witnesses.level 0
-          let glue =
-              found_row methods.0.finds B.wanted floor
-                (below_trans (fact_of met.0.satisfied) (to_height B B.witnesses.during 0 ⊑_refl))
-                λ e. (asked.1.1 e).lower.0
-          let Ready =
-              (clauses_at ((callable_in (prototype_name its_drop) z.tag).stated (λ _. [], tt))
-                  B.wanted floor).Requires
-                (pair z.inner nil)
-          have [ "wanted" ] [ "wanted" ] (
-              observed_mono {Q = Ready} λ _ h. (tt, λ e. (h.1 e).lower.1,
-                covering _ B.wanted λ cause. h.2 panic (record { lower = cause }), tt))
-          naming_pointer 0 refl as_raw
-          _ ←
-              invoking_hidden τ t refl found.is_table
-                (by_part {w = found.witness} {inner = methods.0.witness} {part = 1}
-                  methods.0.is_part glue.found)
-                glue.declared (passing_in [] [ z.inner ] [ ptr p ]) [ "place", "wanted" ] "post"
-                refl (⊑_meet ⊑_static lasts) (passed_on B t _ suits)
-                (may_call_at B B.witnesses.during B.witnesses.level 0)
-                (mono (on_left _ ⨾ alone) itself)
-          _ ← obtain "post" itself
-          have [ "post" ] [ "room", "dropped" ] (
-              mono (first _ ⨾ along (λ c. mean (room_for c p)) is_hidden)
-                (from_clause λ _ h. h))
-          have [ "dropped" ] [ "dropped" ] (along (λ m. observed λ π. g.D-Drop.dropped (π, m)) z.is)
-          returning refl
-          leaving [ "dropped", "room" ] refl (
-              choosing _ (nil, Value.unit)
-                (add_emp
-                  ⨾ mono (scalar_owned G Ty.unit Value.unit ⨾ give refl)
-                      (mono (to_clause λ _ h. h) itself)))
+  runs_out : (part : Layout → ℕ)
+      → is_too_deep S.declarations (some it.witness) ≡ true
+      → (l : Locals) → Knows A l
+      → unless_too_deep
+          (part_too_deep (context_for X.frame) l (table_part (copy table) 0))
+          (measured part l)
+        ≡ running_out
+  runs_out part deep l knows =
+      let reads = bind_as as_witness (knows.each table pointer is_pointer).0 ∙ it.is_table in
+      ap (λ b. unless_too_deep b (measured part l)) (ap (is_too_deep S.declarations) reads ∙ deep)
+
+  abbrev pub Measures : (GenericArg → Rvalue) → ℕ → Type (𝓁 + 2)
+  Measures operation n =
+      HasLayout c
+      → local_type X.frame x ≡ some usize_type
+      → Plain (After X Γ ((x, (usize_type, a_usize n)) ∷ A) s)
+          (At X Γ A (assign x (operation (table_part (copy table) 0))) s)
+
+  pub sizing_table : Measures size_from (type_size c)
+  sizing_table laid e = elim (found_or_too_deep S.declarations it.witness c it.has_type) [
+    | inl found ↦ sizing_hidden is_pointer it.is_table found laid e
+    | inr deep ↦ record {
+      run = λ _. record { it = run_out_rule (runs_out (λ layout. layout.size) deep) };
+    }
+  ]
+
+  pub aligning_table : Measures align_from (type_align c)
+  aligning_table laid e = elim (found_or_too_deep S.declarations it.witness c it.has_type) [
+    | inl found ↦ aligning_hidden is_pointer it.is_table found laid e
+    | inr deep ↦ record {
+      run = λ _. record { it = run_out_rule (runs_out (λ layout. layout.align) deep) };
+    }
+  ]

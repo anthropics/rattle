@@ -1,41 +1,31 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s4 §4.11a K5: the ends of a path behind a name are found as they are written, before a term is run against another.
-data N : Type 0 where
-  z : N
-  s : N → N
+-- The expected type gives `o` its level. The projection and the tuple pattern at its type wait for `r`, which says what `p` is.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-abbrev plus : N → N → N
-plus a z = a
-plus a (s b) = s (plus a b)
+record One {π} : Type π where
+  u : ℕ
 
-abbrev exp : N → N
-exp z = s z
-exp (s n) = plus (exp n) (exp n)
+record At {π} (n : ℕ) : Type π where
+  w : ℕ
 
-abbrev Eq : N → N → Type 0
-Eq a b = Path N a b
+mk_at {π} : (n : ℕ) → ℕ → At {π} n
+mk_at n k = record { w = k }
 
-data Le (a b : N) : Type 0 where
+use_at {π} : (n : ℕ) → One {π} → At {π} n → ℕ
+use_at n o a = zero
 
-record All (P : N → Type 0) : Type 0 where
+abbrev after : {C : Type 0} → ℕ → C → C
+after n c = c
 
-abbrev want : (X : Type 0) ⦃c : X⦄ → X
-want X ⦃c⦄ = c
+abbrev call {π} : {T C : Type 0} → (One {π} → T → C → ℕ) → T → C → One {π}
+call f t c = record { u = zero }
 
-mod _ (any : (X : Type 0) → X) where
-  instance le : {a b : N} → Dec (Le a b)
-  le = any _
+written : (x y : ℕ) (e : Path ℕ x y) → (ℕ × ℕ) × ℕ → One {0}
+written x y e r = call {T = (ℕ × ℕ) × ℕ} {C = ℕ} (λ o p c. let (a, b) = (after (use_at x o (rw e (mk_at y c))) p).0 in a) r x
 
-  instance eq : {a b : N} → Dec (Eq a b)
-  eq = any _
-
-  instance implies : {P Q : Type 0} ⦃p : Dec P⦄ ⦃q : Dec Q⦄ → Dec (P → Q)
-  implies = any _
-
-  instance all : {P : N → Type 0} ⦃p : (k : N) → Dec (P k)⦄ → Dec (All P)
-  all = any _
-
-  found : (a : N) → Dec (All (λ b. Le b (exp 32) → Eq a (plus b (exp 32))))
-  found a = want _
+early : (x y : ℕ) (e : Path ℕ x y) → (ℕ × ℕ) × ℕ → One {0}
+early x y e r = call (λ o p c. let (a, b) = (after (use_at x o (rw e (mk_at y c))) p).0 in a) r x

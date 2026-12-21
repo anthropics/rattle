@@ -2,40 +2,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod ByHand {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
 
-abbrev pub generated-answers-impl-Answers-answer_once :
-    goal.generated-answers-impl-Answers-answer_once-given {0}
-generated-answers-impl-Answers-answer_once = record {
-  loop-claims = λ now. Unit;
-  loop-part = λ now. Unit;
+abbrev pub generated-by_hand-impl-Attempt-a-advise :
+    goal.generated-by_hand-impl-Attempt-a-advise-given {0}
+generated-by_hand-impl-Attempt-a-advise = record {
+  loop-step = λ now. loops.Counted now.step-iterator-initial now.step-iterator λ step-index. Unit;
 }
 
-abbrev pub generated-answers-impl-Answers-answers_any :
-    goal.generated-answers-impl-Answers-answers_any-given {0}
-generated-answers-impl-Answers-answers_any = record {
-  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index. Unit;
-}
-
-abbrev pub generated-answers-impl-Answers-explain :
-    goal.generated-answers-impl-Answers-explain-given {0}
-generated-answers-impl-Answers-explain = record {
-  loop-error = λ now. Unit;
-  loop-attempt =
-      λ now. loops.Counted now.attempt-iterator-initial now.attempt-iterator λ attempt-index. Unit;
-  loop-attempt-2 = λ now.
-      loops.Counted now.attempt-iterator-initial now.attempt-iterator λ attempt-2-index. Unit;
-}
-
-abbrev pub generated-answers-impl-Answers-fill : goal.generated-answers-impl-Answers-fill-given {0}
-generated-answers-impl-Answers-fill = record { loop-it = λ now. Unit; loop-parameter = λ now. Unit }
-
-abbrev pub generated-answers-impl-Attempt-goals_left :
-    goal.generated-answers-impl-Attempt-goals_left-given {0}
-generated-answers-impl-Attempt-goals_left = record {
-  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index. Unit;
-  loop-line = λ now. Unit;
+abbrev pub generated-by_hand-impl-Attempt-a-something_larger :
+    goal.generated-by_hand-impl-Attempt-a-something_larger-given {0}
+generated-by_hand-impl-Attempt-a-something_larger = record {
+  loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
 }

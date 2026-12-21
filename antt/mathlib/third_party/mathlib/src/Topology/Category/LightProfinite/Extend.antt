@@ -1,337 +1,433 @@
--- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2025 Lenny Taelman. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
+-- Authors: Lenny Taelman
 -- Modified by Anthropic, 2026-12-13
 --
--- # Extending cones in `LightProfinite`
+-- # Injectivity of light profinite spaces
 --
--- Let (Sₙ)_{n : ℕᵒᵖ} be a sequential inverse system of finite sets and let `S` be its limit in
--- `Profinite`. Let `G` be a functor from `LightProfinite` to a category `C` and suppose that `G`
--- preserves the limit described above. Suppose further that the projection maps `S ⟶ Sₙ` are
--- epimorphic for all `n`. Then `G.obj S` is isomorphic to a limit indexed by
--- `StructuredArrow S FintypeCat.to_light_profinite` (see `LightProfinite.Extend.is_limit_cone`).
+-- This file establishes that non-empty light profinite sets are injective in the
+-- category of profinite sets, and thus also in the category of light profinite sets.
+-- This is used in the proof that the null sequence module is internally projective in light
+-- condensed abelian groups.
 --
--- We also provide the dual result for a functor of the form `G : LightProfinite ᵒᵖ ⥤ 𝒞`.
+-- ## Main results
 --
--- We apply this to define `LightProfinite.diagram'`, `LightProfinite.as_limit_cone'`, and
--- `LightProfinite.as_limit'`, analogs to their unprimed versions in
--- `mathlib.Topology.Category.LightProfinite.AsLimit`, in which the
--- indexing category is `StructuredArrow S FintypeCat.to_light_profinite` instead of `ℕ ᵒᵖ`.
+-- The main result is `Profinite.injective_of_light`, which shows
+-- `Injective (light_to_profinite.obj S)` for a non-empty light profinite set `S`. We deduce
+-- `LightProfinite.injective`, that every light profinite set is an injective object in the category
+-- `LightProfinite`. The proof uses an inductive extension argument along a presentation of `S` as
+-- sequential limit of finite discrete spaces. The key lemma is
+-- `Profinite.exists_lift_of_Finite_of_Mono_of_Epi`.
+--
+-- ## References
+--
+-- * <https://kskedlaya.org/condensed/sec_profinite_set.html#sec_profinite_set-5>
+-- * <https://www.youtube.com/watch?v=_4G582SIo28&t=3187s>
 
-from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Base.Codes use ℕ_coded
-from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Nonempty.Nonempty
 use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
-    StructuredArrow-category, StructuredArrowᶜ, structured_arrow_op_equivalence
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
-from mathlib.CategoryTheory.Countable use Nat-countable_category, countable_category_opposite
-use mathlib.CategoryTheory.Countable.Nat
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Filtered.Basic use
-    is_cofiltered_op_of_is_filtered, is_filtered_of_directed_le_nonempty
-from mathlib.CategoryTheory.FintypeCat use FintypeCatᶜ
-use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.Countable use
+    Nat-countable_category, countable_category_of_fin_category, countable_category_opposite
+use mathlib.CategoryTheory.EpiMono.SplitEpi
+use mathlib.CategoryTheory.Functor.OfSequence.NatTrans
 use mathlib.CategoryTheory.Limits.Cones.Cone
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    preserves_monomorphisms_of_preserves_limits_of_shape
 from mathlib.CategoryTheory.Limits.Creates use
-    CreatesLimitsOfShape-CreatesLimit, preserves_limit_of_creates_limit_and_has_limit
-from mathlib.CategoryTheory.Limits.Final use Functor-final_of_is_right_adjoint
+    CreatesLimitsOfShape, CreatesLimitsOfShape-CreatesLimit,
+    preserves_limit_of_creates_limit_and_has_limit,
+    preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
 from mathlib.CategoryTheory.Limits.Shapes.Countable use
     has_countable_limits_of_has_limits, has_limits_of_shape_of_countable
-from mathlib.Prelude.Algebra use
-    IsStrictOrderedRing-to_is_ordered_ring, Nat-is_strict_ordered_ring, Nat-semiring
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    fin_category_wide_pullback, fintype_walking_pair
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use WalkingCospan
+use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape
+use mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint
+use mathlib.Data.Set.Pairwise.Lattice.PairwiseDisjoint
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, U-coded, Unit-encodes, enc, in_eq, law, refl, sym, ×_encodes,
-    Π_coded, Π_encodes, Σ_coded, ℕ, ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, Nonempty, SameCode-refl, Subtype, U-coded,
+    Unit-encodes, ap, dec, enc, fun_ext, fun_ext⁻, in_eq, in_ex, in_exists, obtain, out_eq, recode,
+    refl, subst, suc, sym, zero, ×_encodes, Π_coded, Π_encodes, Σ_coded, ℕ, ⇓, ∃, ∥∥₁_map, ∥∥₁_mere,
+    ≡_encodes, ≡_mere, ↥₁◌, ◌+◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Nat-inhabited, Nat-partial_order, Nat-preorder, Opposite-coded,
-    PUnit-coded, Set, nonempty_of_inhabited, ◌ᵒᵖ, ◌ᵒᵖ₀
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, Finite, HeytingAlgebra-to_order_bot, Injective, Nat-preorder,
+    Opposite-coded, Option-coded, Order-Frame-to_heyting_algebra, PUnit-coded,
+    PartialOrder-to_preorder, Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_inter,
+    Set-has_le, Set-has_membership, Surjective, subset_trans, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-id, Cocone,
-    Comma-coded, Cone, Discrete-coded, Epi, Functor-coded, IsColimit, IsColimit-coded, IsLimit,
-    IsLimit-coded, LimitCone, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, discrete_category, has_limit_of_has_limits_of_shape,
-    is_limit_of_preserves, op_op_equivalence, types, 𝟭, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌,
-    ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌, ◌⥤◌
+    Category-opposite, Category-to_category_struct, CategoryStruct-comp, ConcreteCategory-of_hom,
+    Cone, Epi, Functor-coded, IsLimit, Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, WalkingPair,
+    WalkingPair-coded, has_limit_of_has_limits_of_shape, is_limit_of_preserves, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌,
+    ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶◌
+from mathlib.Prelude.Topology use
+    CompactSpace, Continuous, ContinuousMap-coded, ContinuousMap-continuous_map_class,
+    ContinuousMap-fun_like, EMetricSpace-metrizable_space, IsClopen, IsClosed,
+    MetricSpace-to_emetric_space, PUnit-indiscrete_topology, PUnit-topological_space,
+    T1Space-t0_space, T2Space, T2Space-t1_space, TopologicalSpace,
+    TopologicalSpace-t2_space_of_metrizable_space, map-Continuous
 from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-category, CompHausLike-coded, CompHausLike-faithful_to_comp_haus_like,
-    CompHausLike-full_to_comp_haus_like
+    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category,
+    CompHausLike-concrete_category-coe, CompHausLike-is_compact, CompHausLike-is_hausdorff
+use mathlib.Topology.Category.CompHausLike.Basic.CompHausLike
 from mathlib.Topology.Category.LightProfinite.Basic use
-    LightProfinite, LightProfinite-preserves_epimorphisms_light_to_profinite, light_to_profinite
-use mathlib.Topology.Category.LightProfinite.Basic.FintypeCat
-from mathlib.Topology.Category.Profinite.Basic use Profinite-has_limits
-from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-type, TopCat-str
+    LightProfinite, LightProfinite-preserves_epimorphisms_light_to_profinite, light_to_profinite,
+    light_to_profinite_fully_faithful
+use mathlib.Topology.Category.LightProfinite.Basic.TopCat
+from mathlib.Topology.Category.Profinite.Basic use
+    Profinite, Profinite-has_limits, Profinite-has_prop_totally_disconnected
+from mathlib.Topology.Category.TopCat.Basic use
+    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
+from mathlib.Topology.Compactness.Compact use compact_space_indiscrete_topology
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_compact_space
+from mathlib.Topology.Connected.TotallyDisconnected use
+    TotallyDisconnectedSpace, TotallySeparatedSpace-totally_disconnected_space,
+    totally_separated_space_of_zero_dimensional
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+from mathlib.Topology.InductiveDimension.Classes use
+    exists_IsClopen_partition_of_IsClopen-cover, zero_dimensional_space_of_indiscrete_topology
+use mathlib.Topology.LocallyConstant.Basic.IsLocallyConstant
+use mathlib.Topology.Maps.Basic.IsClosedEmbedding
+from mathlib.Topology.MetricSpace.Defs use PUnit-metric_space
+use mathlib.Topology.Separation.Hausdorff.Continuous
+from mathlib.Topology.Separation.Regular use
+    CompletelyNormalSpace-to_normal_space, zero_dimensional_space_of_weakly_locally_compact
+mod Finite where
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_Surjective
+  pub from mathlib.Topology.Separation.Basic.Finite use discrete_topology
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use is_right_adjoint_of_is_equivalence
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use
-      Final, Initial, final_comp, final_of_is_right_adjoint, final_op_of_initial
-  pub from mathlib.CategoryTheory.Opposites.Functor use op, right_op
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi, map_mono
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use FullyFaithful-preimage
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone
 
-  pub mod Final where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use is_colimit_whisker_equiv
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use map_injective
 
-  pub mod Initial where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use
-        iff_comp-IsEquivalence, is_limit_whisker_equiv
+mod IsClopen where
+  pub from mathlib.Topology.Clopen.IsClopen use discrete, preimage
+  pub from mathlib.Topology.Defs.Basic.IsClopen use «unfold»
+
+mod IsClosed where
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+
+mod IsTerminal where
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from, hom_ext
 
 pub mod LightProfinite where
   pub from mathlib.Topology.Category.LightProfinite.AsLimit.LightProfinite use
-      as_limit, as_limit_cone, fintype_diagram, proj-Surjective
+      Surjective-transition_map, as_limit, as_limit_cone, component, diagram, fintype_diagram, proj,
+      proj-comp-transition_map, transition_map
   pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
-      Epi-iff_Surjective, creates_countable_limits, preserves_epimorphisms_light_to_profinite
+      Epi-iff_Surjective, creates_countable_limits
 
-mod Profinite where
-  pub mod Extend where
-    pub from mathlib.Topology.Category.Profinite.Extend.Profinite.Extend use functor-Initial
+pub mod Profinite where
+  pub from mathlib.Topology.Category.Profinite.Basic.Profinite use
+      Epi-iff_Surjective, totally_disconnected_space_carrier_to_top
+  pub from mathlib.Topology.Category.Profinite.Limits.Profinite use is_terminal_punit
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage, mem-univ
+  pub from mathlib.Data.Set.UnionLift.Set use lift_cover, lift_cover_of_mem
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+pub mod Profinite where
+  -- This is the key statement for the inductive proof of injectivity of light profinite spaces.
+  -- Given a commutative square
+  -- ```
+  -- X >-f->  Y
+  -- |g       |g'
+  -- v        v
+  -- S -f'->> T
+  -- ```
+  -- where `Y` is profinite, `S` is finite, `f` is injective and `f'` is surjective,
+  -- there exists a diagonal map `k : Y → S` making the diagram commute.
+  pub exists_lift_of_Finite_of_Injective_of_Surjective {ℓ κ μ ν} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {S : Type μ} ⦃cS : Coded S⦄
+      {T : Type ν} ⦃cT : Coded T⦄ ⦃tX : TopologicalSpace X⦄ ⦃cptX : CompactSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃t2Y : T2Space Y⦄
+      ⦃tdY : TotallyDisconnectedSpace Y⦄ ⦃tS : TopologicalSpace S⦄ ⦃t2S : T2Space S⦄
+      ⦃finS : Finite S⦄ ⦃tT : TopologicalSpace T⦄ ⦃t2T : T2Space T⦄ (f : X → Y) (hf : Continuous f)
+      (f_inj : Injective f) (f' : S → T) (f'_surj : Surjective f') (g : X → S) (hg : Continuous g)
+      (g' : Y → T) (hg' : Continuous g') (h_comm : g' ∘ f ≡ f' ∘ g)
+      → ∃ λ (k : Y → S). Continuous k × (f' ∘ k ≡ g' × k ∘ f ≡ g)
+  exists_lift_of_Finite_of_Injective_of_Surjective {X} {Y} {S} ⦃tdY⦄ f hf f_inj f' f'_surj g hg g'
+        hg' h_comm =
+      obtain
+        (exists_IsClopen_partition_of_IsClopen-cover
+          ⦃zdX = zero_dimensional_space_of_weakly_locally_compact ⦃tdX = tdY⦄⦄ Z_closed D_clopen
+          Z_subset_D Z_disj)
+        λ C hC.
+          main C hC.0 hC.1.0 hC.1.1.0 (Set.univ-subset_iff.0 (subset_trans D_cover_univ hC.1.1.1.0))
+            (glue C hC.1.1.1.1)
+    where
+      sb : {s t : Set Y} → ((y : Y) → y ∈ s → y ∈ t) → s ⊆ t
+      sb h = unfold ◌≤ᵖ◌ in dec (Set.Subset.fold h)
+
+      us : {s t : Set Y} → s ⊆ t → (y : Y) → y ∈ s → y ∈ t
+      us h = unfold ◌≤ᵖ◌ in Set.Subset.unfold h
+
+      mem_Z : (i : S) (y : Y) → y ∈ f '' (g ⁻¹' ｛ i ｝ˢ) → ∃ λ (x : X). g x ≡ i × f x ≡ y
+      mem_Z i y h =
+          ∥∥₁_map ((Set.mem-image f _ y).0 h)
+            λ p. (p.0, (Set.mem-singleton_iff.0 (Set.mem-preimage.0 p.1.0), p.1.1))
+
+      mem_Z' : (x : X) → f x ∈ f '' (g ⁻¹' ｛ g x ｝ˢ)
+      mem_Z' x =
+          (Set.mem-image f _ (f x)).1
+            (∣ (x, (Set.mem-preimage.1 (Set.mem-singleton_iff.1 refl), refl)) ∣₁)
+
+      Z_closed : (i : S) → IsClosed (f '' (g ⁻¹' ｛ i ｝ˢ))
+      Z_closed i =
+          (IsClosedEmbedding.IsClosed-iff_image-IsClosed
+              (Continuous.is_closed_embedding hf f_inj)).0
+            (IsClosed.preimage hg IsClosed.singleton)
+
+      Z_disj : PairwiseDisjoint Set.univ λ i. f '' (g ⁻¹' ｛ i ｝ˢ)
+      Z_disj = PairwiseDisjoint.iff.1 λ i _ j _ hne. obtain (Set.Nonempty.unfold hne) λ y hy.
+          let hy' = (Set.mem-inter_iff y _ _).0 hy in
+          obtain (mem_Z i y hy'.0) λ x1 h1.
+            obtain (mem_Z j y hy'.1)
+              λ x2 h2. sym h1.0 ∙ ap g (Injective.unfold f_inj x1 x2 (h1.1 ∙ sym h2.1)) ∙ h2.0
+
+      D_clopen : (i : S) → IsClopen (g' ⁻¹' ｛ f' i ｝ˢ)
+      D_clopen i =
+          IsClopen.preimage
+            (IsClopen.discrete
+              ⦃dtX = Finite.discrete_topology ⦃finX = Finite.of_Surjective f' f'_surj⦄⦄ ｛ f' i ｝ˢ)
+            hg'
+
+      Z_subset_D : (i : S) → f '' (g ⁻¹' ｛ i ｝ˢ) ⊆ g' ⁻¹' ｛ f' i ｝ˢ
+      Z_subset_D i = sb λ y hy. obtain (mem_Z i y hy) λ x hx. Set.mem-preimage.1 (
+          Set.mem-singleton_iff.1 (ap g' (sym hx.1) ∙ fun_ext⁻ h_comm x ∙ ap f' hx.0))
+
+      D_cover_univ : Set.univ ⊆ ⋃ λ i. g' ⁻¹' ｛ f' i ｝ˢ
+      D_cover_univ = sb λ y _. Set.mem-i_union.1 (
+          ∥∥₁_map (Surjective.unfold f'_surj (g' y))
+            λ p. (p.0, Set.mem-preimage.1 (Set.mem-singleton_iff.1 (sym p.1))))
+
+      glue : (C : S → Set Y)
+          → PairwiseDisjoint Set.univ C
+          → (i j : S) (x : Y) → x ∈ C i
+          → x ∈ C j
+          → i ≡ j
+      glue C hd i j x hi hj =
+          PairwiseDisjoint.iff.0 hd i (Set.mem-univ i) j (Set.mem-univ j)
+            (Set.Nonempty.fold (∣ (x, (Set.mem-inter_iff x _ _).1 (hi, hj)) ∣₁))
+
+      main : (C : S → Set Y)
+          → ((i : S) → IsClopen (C i))
+          → ((i : S) → f '' (g ⁻¹' ｛ i ｝ˢ) ⊆ C i)
+          → ((i : S) → C i ⊆ g' ⁻¹' ｛ f' i ｝ˢ)
+          → ⋃ C ≡ Set.univ
+          → ((i j : S) (x : Y) → x ∈ C i → x ∈ C j → i ≡ j)
+          → ∃ λ (k : Y → S). Continuous k × (f' ∘ k ≡ g' × k ∘ f ≡ g)
+      main C hclo hZC hCD hcov hglue =
+          let k = Set.lift_cover C (λ i _. i) (recode hglue) (in_eq hcov) in
+          let kval : (i : S) (y : Y) → y ∈ C i → k y ≡ i = λ i y. Set.lift_cover_of_mem in
+          let cov : (y : Y) → ∃ λ i. y ∈ C i =
+            λ y. Set.mem-i_union.0 (subst (λ s. y ∈ s) (sym hcov) (Set.mem-univ y)) in
+          let fib : (s : S) → k ⁻¹' ｛ s ｝ˢ ≡ C s = λ s. Set.ext λ y.
+            (λ h. obtain (cov y) λ i hi.
+                subst (λ z. y ∈ C z)
+                  (sym (kval i y hi) ∙ Set.mem-singleton_iff.0 (Set.mem-preimage.0 h)) hi,
+              λ h. Set.mem-preimage.1 (Set.mem-singleton_iff.1 (kval s y h))) in
+          ∣ (k,
+            (IsLocallyConstant.continuous
+              (IsLocallyConstant.iff_IsOpen_fiber.1 λ s. rw (fib s) (IsClopen.unfold (hclo s)).1),
+            (fun_ext λ y. obtain (cov y) λ i hi.
+              ap f' (kval i y hi)
+              ∙ sym (Set.mem-singleton_iff.0 (Set.mem-preimage.0 (us (hCD i) y hi))),
+            fun_ext λ x. kval (g x) (f x) (us (hZC (g x)) (f x) (mem_Z' x))))) ∣₁
+
+  -- A categorically stated version of `exists_lift_of_Finite_of_Injective_of_Surjective` in
+  -- the category `Profinite`.
+  pub exists_lift_of_Finite_of_Mono_of_Epi {ℓ} :
+      {X Y S T : Profinite {ℓ}} ⦃finS : Finite (↥₁ S.to_top)⦄ (f : X ⟶ Y) ⦃monof : Mono f⦄
+      (f' : S ⟶ T) ⦃epif' : Epi f'⦄ (g : X ⟶ S) (g' : Y ⟶ T) (h_comm : f ≫ g' ≡ g ≫ f')
+      → ∃ λ (k : Y ⟶ S). k ≫ f' ≡ g' × f ≫ k ≡ g
+  exists_lift_of_Finite_of_Mono_of_Epi {X} {Y} {S} {T} f ⦃monof⦄ f' ⦃epif'⦄ g g' h_comm =
+      obtain
+        (exists_lift_of_Finite_of_Injective_of_Surjective ⦃cptX = CompHausLike-is_compact X⦄
+          ⦃cptY = CompHausLike-is_compact Y⦄ ⦃t2Y = CompHausLike-is_hausdorff Y⦄
+          ⦃tdY = totally_disconnected_space_carrier_to_top {X = Y}⦄
+          ⦃t2S = CompHausLike-is_hausdorff S⦄ ⦃t2T = CompHausLike-is_hausdorff T⦄ ⟦ f ⟧
+          (map-Continuous _) ((CompHausLike.Mono-iff_Injective f).0 monof) ⟦ f' ⟧
+          ((Epi-iff_Surjective f').0 epif') ⟦ g ⟧ (map-Continuous _) ⟦ g' ⟧ (map-Continuous _)
+          (fun_ext
+            λ x. unfold CategoryStruct-comp DFunLike.coe in fun_ext⁻ (ap (λ h. ⟦ h ⟧) h_comm) x))
+        λ k hk.
+          ∣ (ConcreteCategory-of_hom _ _ ⦃i = CompHausLike.concrete_category _⦄
+              (record { to_fun = k; continuous_to_fun' = hk.0 }),
+            (ConcreteCategory.ext ⦃flFC = _⦄ ⦃conCFC = CompHausLike.concrete_category _⦄
+              (ContinuousMap.ext λ z. unfold CategoryStruct-comp DFunLike.coe in fun_ext⁻ hk.1.0 z),
+            ConcreteCategory.ext ⦃flFC = _⦄ ⦃conCFC = CompHausLike.concrete_category _⦄ (
+              ContinuousMap.ext
+                λ z. unfold CategoryStruct-comp DFunLike.coe in fun_ext⁻ hk.1.1 z))) ∣₁
+
+  -- Finite sets are injective objects in `Profinite`.
+  instance pub injective_of_finite {ℓ} :
+      (S : Profinite {ℓ}) ⦃neS : Nonempty (↥₁ S.to_top)⦄ ⦃finS : Finite (↥₁ S.to_top)⦄
+      → CategoryTheory.Injective ⌜ Profinite ⌝ S
+  injective_of_finite S ⦃neS⦄ = CategoryTheory.Injective.intro λ X Y g f m.
+      obtain
+        (exists_lift_of_Finite_of_Mono_of_Epi f ⦃monof = m⦄ (IsTerminal.from is_terminal_punit S)
+          ⦃epif' = se⦄ g (IsTerminal.from is_terminal_punit Y)
+          (IsTerminal.hom_ext is_terminal_punit _ _))
+        λ k h. ∣ (k, h.1) ∣₁
+    where
+      se : Epi (IsTerminal.from is_terminal_punit S)
+      se = SplitEpi.epi (
+          SplitEpi.mk (CompHausLike.const _ (Nonempty.some neS))
+            (in_eq (IsTerminal.hom_ext is_terminal_punit _ _)))
+
+  -- A nonempty light profinite space is injective in `Profinite`.
+  instance pub injective_of_light {ℓ} : (S : LightProfinite {ℓ}) ⦃neS : Nonempty (↥₁ S.to_top)⦄
+      → CategoryTheory.Injective ⌜ Profinite ⌝ (light_to_profinite.obj S)
+  unfolding CategoryStruct-comp NatTrans.of_op_sequence
+  injective_of_light S ⦃neS⦄ = CategoryTheory.Injective.intro main
+    where
+      fl : (C : LightProfinite {ℓ})
+          → Finite (↥₁ C.to_top)
+          → Finite (↥₁ (light_to_profinite.obj C).to_top)
+      fl C h = unfold TopCat-carrier in h
+
+      nl : (C : LightProfinite {ℓ})
+          → Nonempty (↥₁ C.to_top)
+          → Nonempty (↥₁ (light_to_profinite.obj C).to_top)
+      nl C h = unfold TopCat-carrier in h
+
+      l : IsLimit (Functor.map_cone light_to_profinite (LightProfinite.as_limit_cone S))
+      l =
+          let instance c : CreatesLimitsOfShape (⌜ ℕ ⌝ₛ ᵒᵖᶜ) (light_to_profinite {ℓ}) =
+            LightProfinite.creates_countable_limits in
+          is_limit_of_preserves light_to_profinite (LightProfinite.as_limit S)
+
+      main : (X Y : Profinite) (g : X ⟶ light_to_profinite.obj S) (f : X ⟶ Y)
+          → Mono f
+          → ∃ λ (h : Y ⟶ light_to_profinite.obj S). f ≫ h ≡ g
+      main X Y g f mf =
+          obtain
+            (CategoryTheory.Injective.factors
+              ⦃i = injective_of_finite _
+                ⦃neS = nl (LightProfinite.component S 0)
+                  (Nonempty.map ⟦ LightProfinite.proj S 0 ⟧ neS)⦄
+                ⦃finS = fl (LightProfinite.component S 0) (
+                  TopCat.carrier-finite_light_profinite_obj
+                    ((LightProfinite.fintype_diagram S).obj (record { unop = 0 })))⦄⦄
+              (g ≫ light_to_profinite $₁ LightProfinite.proj S 0) f ⦃monof = mf⦄)
+            λ k0 hk0. fin (k0, enc hk0)
+        where
+          step :
+              (n : ℕ)
+              (k : Subtype λ (k : Y ⟶ light_to_profinite.obj (LightProfinite.component S n)).
+                f ≫ k ≡ᵖ g ≫ light_to_profinite $₁ LightProfinite.proj S n)
+              → Subtype λ (k' : Y ⟶ light_to_profinite.obj (LightProfinite.component S (n + 1))).
+                k' ≫ light_to_profinite $₁ LightProfinite.transition_map S n ≡ᵖ k.0
+                ∧ᵖ f ≫ k' ≡ᵖ g ≫ light_to_profinite $₁ LightProfinite.proj S (n + 1)
+          step n k =
+              let instance fS : Finite
+                  (↥₁ (light_to_profinite.obj (LightProfinite.component S (n + 1))).to_top) =
+                fl (LightProfinite.component S (n + 1)) (
+                  TopCat.carrier-finite_light_profinite_obj
+                    ((LightProfinite.fintype_diagram S).obj (record { unop = n + 1 }))) in
+              let E : ∃ λ (k' : Y ⟶ light_to_profinite.obj (LightProfinite.component S (n + 1))).
+                El (
+                  k' ≫ light_to_profinite $₁ LightProfinite.transition_map S n ≡ᵖ k.0
+                  ∧ᵖ f ≫ k' ≡ᵖ g ≫ light_to_profinite $₁ LightProfinite.proj S (n + 1)) =
+                ∥∥₁_map
+                  (exists_lift_of_Finite_of_Mono_of_Epi f ⦃monof = mf⦄
+                    (light_to_profinite $₁ LightProfinite.transition_map S n)
+                    ⦃epif' = Functor.map_epi light_to_profinite (LightProfinite.transition_map S n)
+                      ⦃epif = (LightProfinite.Epi-iff_Surjective _).1
+                        (LightProfinite.Surjective-transition_map S n)⦄⦄
+                    (g ≫ light_to_profinite $₁ LightProfinite.proj S (n + 1)) k.0
+                    (out_eq k.1
+                      ∙ ap (g ≫◌) (
+                          ap (light_to_profinite $₁◌)
+                            (sym (LightProfinite.proj-comp-transition_map S n))
+                          ∙ Functor.map-comp light_to_profinite (LightProfinite.proj S (n + 1))
+                              (LightProfinite.transition_map S n))
+                      ∙ sym (
+                          Category.assoc g (light_to_profinite $₁ LightProfinite.proj S (n + 1))
+                            (light_to_profinite $₁ LightProfinite.transition_map S n))))
+                  λ (k', h). (k', enc h) in
+              (Exists.choose (in_exists E), Exists.choose_spec (in_exists E))
+
+          kseq :
+              (b : Subtype λ (k : Y ⟶ light_to_profinite.obj (LightProfinite.component S 0)).
+                f ≫ k ≡ᵖ g ≫ light_to_profinite $₁ LightProfinite.proj S 0)
+              (n : ℕ)
+              → Subtype λ (k : Y ⟶ light_to_profinite.obj (LightProfinite.component S n)).
+                f ≫ k ≡ᵖ g ≫ light_to_profinite $₁ LightProfinite.proj S n
+          kseq b zero = b
+          kseq b (suc n) = let s = step n (kseq b n) in (s.0, s.1 ⬝₁)
+
+          fin :
+              (b : Subtype λ (k : Y ⟶ light_to_profinite.obj (LightProfinite.component S 0)).
+                f ≫ k ≡ᵖ g ≫ light_to_profinite $₁ LightProfinite.proj S 0)
+              → ∃ λ (h : Y ⟶ light_to_profinite.obj S). f ≫ h ≡ g
+          fin b =
+              let c : Cone (LightProfinite.diagram S ⋙ light_to_profinite) = record {
+                pt = Y;
+                π =
+                    NatTrans.of_op_sequence (λ n. (kseq b n).0)
+                      λ n. in_eq (Category.id-comp _ ∙ sym (out_eq ((step n (kseq b n)).1 ⬝₀)));
+              } in
+              ∣ (l.lift c,
+                IsLimit.uniq l (Cone.extend c f) (f ≫ l.lift c) (λ j.
+                    Category.assoc f (l.lift c) (
+                      (⇓
+                          (Functor.map_cone light_to_profinite
+                            (LightProfinite.as_limit_cone S)).π).app
+                        j)
+                    ∙ ap (f ≫◌) (IsLimit.fac l c j))
+                  ∙ sym (IsLimit.uniq l (Cone.extend c f) g λ j. sym (out_eq (kseq b j.unop).1))) ∣₁
+
+pub from Profinite use
+    injective_of_finite as Profinite-injective_of_finite,
+    injective_of_light as Profinite-injective_of_light
 
 pub mod LightProfinite where
-  pub mod Extend where
-    mod _ {ℓ} {F : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ FintypeCatᶜ {ℓ}}
-        (c : Cone (F ⋙ FintypeCat.to_light_profinite)) where
-      -- Given a sequential cone in `LightProfinite` consisting of finite sets, we obtain a functor
-      -- from the indexing category to `StructuredArrow c.pt FintypeCat.to_light_profinite`.
-      abbrev pub functor : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ StructuredArrowᶜ c.pt FintypeCat.to_light_profinite
-      functor = record {
-        obj = λ i. StructuredArrow.mk ((⇓ c.π).app i);
-        map = λ _ _ f. StructuredArrow.hom_mk (F $₁ f) (in_eq (Cone.w c f));
-        map_id' = λ X.
-            in_eq
-              (StructuredArrow.hom_ext _ _ (Functor.map-id F X ∙ sym (StructuredArrow.id_right _)));
-        map_comp' = λ _ _ _ f g. in_eq (
-            StructuredArrow.hom_ext _ _
-              (Functor.map-comp F f g ∙ sym (StructuredArrow.comp_right _ _)));
-      }
+  instance pub injective {ℓ} : (S : LightProfinite {ℓ}) ⦃neS : Nonempty (↥₁ S.to_top)⦄
+      → CategoryTheory.Injective ⌜ LightProfinite {ℓ} ⌝ S
+  unfolding CompHausLike.fully_faithful_to_comp_haus_like
+  injective S =
+      let instance ineS = Profinite.injective_of_light S in
+      let instance i = WidePullbackShape.category {J = WalkingPair} in
+      let instance j = creates_countable_limits {0, ℓ} {J = WalkingCospan} in
+      CategoryTheory.Injective.mk λ _ _ g f x.
+        obtain
+          (CategoryTheory.Injective.factors (light_to_profinite $₁ g) (light_to_profinite $₁ f)
+            ⦃monof = Functor.map_mono light_to_profinite f ⦃monof = x⦄⦄)
+          λ h h'. in_ex (Functor.FullyFaithful-preimage light_to_profinite_fully_faithful h) (
+            in_eq (
+              Functor.FullyFaithful.map_injective (light_to_profinite_fully_faithful)
+                unfold CategoryStruct-comp Set TopCat-carrier in h'))
 
-      pub functor-obj : (i : ℕ ᵒᵖ) → functor.obj i ≡ StructuredArrow.mk ((⇓ c.π).app i)
-      functor-obj i = refl
-
-      pub functor-map : {X Y : ℕ ᵒᵖ} (f : X ⟶ₛ Y)
-          → functor $₁ f ≡ StructuredArrow.hom_mk (F $₁ f) (in_eq (Cone.w c f))
-      functor-map f = refl
-
-      -- Given a sequential cone in `LightProfinite` consisting of finite sets, we obtain a functor
-      -- from the opposite of the indexing category to
-      -- `CostructuredArrow (Functor.op FintypeCat.to_light_profinite) (c.pt ᵒᵖ₀)`.
-      abbrev pub functor_op :
-          ⌜ ℕ ⌝ₛ ⥤ CostructuredArrowᶜ (Functor.op FintypeCat.to_light_profinite) (c.pt ᵒᵖ₀)
-      functor_op =
-          Functor.right_op functor
-          ⋙ StructuredArrow.to_costructured_arrow FintypeCat.to_light_profinite c.pt
-
-      pub functor_op-obj :
-          (X : ℕ) → functor_op.obj X ≡ CostructuredArrow.mk (((⇓ c.π).app (X ᵒᵖ₀)) ᵒᵖ₁)
-      functor_op-obj X = refl
-
-      pub functor_op-map : {X Y : ℕ} (f : X ⟶ₛ Y)
-          → functor_op $₁ f
-            ≡ CostructuredArrow.hom_mk ((F $₁ f ᵒᵖ₁) ᵒᵖ₁) (
-                StructuredArrow.to_costructured_arrow-map_w FintypeCat.to_light_profinite c.pt
-                  ((StructuredArrow.hom_mk (F $₁ f ᵒᵖ₁) (in_eq (Cone.w c (f ᵒᵖ₁)))) ᵒᵖ₁))
-      functor_op-map f = refl
-
-      -- If the projection maps in the cone are epimorphic and the cone is limiting, then
-      -- `functor` is initial.
-      pub functor-Initial :
-          (hc : IsLimit c) ⦃epic : (i : ℕ ᵒᵖ) → Epi ((⇓ c.π).app i)⦄ → Functor.Initial functor
-      functor-Initial hc ⦃epic⦄ =
-          let L = light_to_profinite {ℓ} in
-          -- the images of the projections under `light_to_profinite` stay epic
-          let epi_image : (i : ℕ ᵒᵖ) → Epi ((⇓ (Functor.map_cone L c).π).app i) =
-            λ i. Functor.map_epi L ((⇓ c.π).app i) ⦃epif = epic i⦄ in
-          (Functor.Initial.iff_comp-IsEquivalence _ _
-              ⦃equG = StructuredArrow.is_equivalence_post c.pt FintypeCat.to_light_profinite L⦄).1
-            unfold Set TopCat-carrier in
-              let instance i =
-                creates_countable_limits {0, ℓ} {J = ℕ ᵒᵖ}
-                  ⦃couJ = countable_category_opposite ⦃couJ = Nat.countable_category⦄⦄ in
-              Profinite.Extend.functor-Initial {F = F} (Functor.map_cone L c)
-                (is_limit_of_preserves L hc) ⦃epic = epi_image⦄
-
-    -- If the projection maps in the cone are epimorphic and the cone is limiting, then
-    -- `functor_op` is final.
-    pub functor_op-Final {ℓ} :
-        {F : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ FintypeCatᶜ {ℓ}} (c : Cone (F ⋙ FintypeCat.to_light_profinite))
-        (hc : IsLimit c) ⦃epic : (i : ℕ ᵒᵖ) → Epi ((⇓ c.π).app i)⦄
-        → Functor.Final (functor_op c)
-    functor_op-Final {F} c hc =
-        let instance i = Equivalence.is_equivalence_inverse (op_op_equivalence ⌜ ℕ ⌝ₛ) in
-        let h : Functor.Final (Functor.right_op (functor {F = F} c)) =
-          Functor.final_comp (op_op_equivalence ⌜ ℕ ⌝ₛ).inverse (Functor.op (functor {F = F} c))
-            ⦃hG = Functor.final_op_of_initial _ ⦃iniF = functor-Initial c hc⦄⦄ in
-        Functor.final_comp _ _ ⦃hF = h⦄
-          ⦃hG = Functor.final_of_is_right_adjoint _
-            ⦃raF = Functor.is_right_adjoint_of_is_equivalence
-              ⦃equF = Equivalence.is_equivalence_functor
-                (structured_arrow_op_equivalence FintypeCat.to_light_profinite c.pt)⦄⦄⦄
-
-    -- Given a functor `G` from `LightProfinite` and `S : LightProfinite`, we obtain a cone on
-    -- `(StructuredArrow.proj S FintypeCat.to_light_profinite ⋙ FintypeCat.to_light_profinite ⋙ G)`
-    -- with cone point `G.obj S`.
-    --
-    -- Whiskering this cone with `functor c` gives `Functor.map_cone G c` as we
-    -- check in the example below.
-    unfoldable pub cone {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (G : ⌜ LightProfinite {μ} ⌝ ⥤ 𝒞)
-        (S : LightProfinite {μ})
-        → Cone (
-            StructuredArrow.proj S FintypeCat.to_light_profinite
-            ⋙ FintypeCat.to_light_profinite
-            ⋙ G)
-    cone ⦃𝒞⦄ G S = record {
-      pt = G.obj S;
-      π = ⇑ (record {
-        app = λ i. G $₁ i.hom;
-        naturality' =
-            enc
-              {P = (x x' : StructuredArrow S FintypeCat.to_light_profinite) (f : x ⟶ x')
-                → (Functor.const (StructuredArrowᶜ S FintypeCat.to_light_profinite) 𝒞).obj (G.obj S)
-                      $₁ f
-                    ≫ G $₁ x'.hom
-                  ≐ G $₁ x.hom
-                    ≫ (StructuredArrow.proj S FintypeCat.to_light_profinite
-                        ⋙ FintypeCat.to_light_profinite
-                        ⋙ G)
-                      $₁ f}
-              λ x x' f. in_eq (
-                simp (Category.id-comp (G $₁ x'.hom),
-                  ← Functor.map-comp G x.hom (FintypeCat.to_light_profinite $₁ (⇓ f).right),
-                  StructuredArrow.w f));
-      });
-    }
-
-    -- If `c` and `Functor.map_cone G c` are limit cones and the projection maps in `c` are
-    -- epimorphic, then `cone G c.pt` is a limit cone.
-    unfoldable pub is_limit_cone {ℓ κ μ} :
-        {F : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ FintypeCatᶜ {ℓ}} (c : Cone (F ⋙ FintypeCat.to_light_profinite))
-        {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (G : ⌜ LightProfinite ⌝ ⥤ 𝒞)
-        (hc : IsLimit c) ⦃epic : (i : ℕ ᵒᵖ) → Epi ((⇓ c.π).app i)⦄
-        (hc' : IsLimit (Functor.map_cone G c))
-        → IsLimit (cone G c.pt)
-    unfolding cone
-    is_limit_cone {F} c G hc hc' =
-        ⟦ Functor.Initial.is_limit_whisker_equiv (functor {F = F} c)
-            ⦃iniF = functor-Initial {F = F} c hc⦄ (cone G c.pt) ⟧
-          hc'
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        (G : ⌜ LightProfinite {μ} ⌝ ᵒᵖᶜ ⥤ 𝒞) (S : LightProfinite {μ}) where
-      -- Given a functor `G` from `LightProfinite ᵒᵖ` and `S : LightProfinite`, we obtain a cocone
-      -- on `CostructuredArrow.proj (Functor.op FintypeCat.to_light_profinite) (S ᵒᵖ₀) ⋙ Functor.op
-      -- FintypeCat.to_light_profinite ⋙ G` with cocone point `G.obj (S ᵒᵖ₀)`.
-      --
-      -- Whiskering this cocone with `functor_op c` gives
-      -- `Functor.map_cocone G (Cone.op c)` as we check in the example below.
-      abbrev pub cocone : Cocone (
-          CostructuredArrow.proj (Functor.op FintypeCat.to_light_profinite) (S ᵒᵖ₀)
-          ⋙ Functor.op FintypeCat.to_light_profinite
-          ⋙ G)
-      cocone = record {
-        pt = G.obj (record { unop = S });
-        ι = record {
-          out = record {
-            app = λ i. G $₁ i.hom;
-            naturality' =
-                unfold law in
-                enc
-                  {P = (x x' : CostructuredArrow (Functor.op FintypeCat.to_light_profinite) (S ᵒᵖ₀))
-                      (f : x ⟶ x')
-                    → (CostructuredArrow.proj (Functor.op FintypeCat.to_light_profinite) (S ᵒᵖ₀)
-                            ⋙ Functor.op FintypeCat.to_light_profinite
-                            ⋙ G)
-                          $₁ f
-                        ≫ G $₁ x'.hom
-                      ≐ G $₁ x.hom
-                        ≫ (Functor.const
-                              (CostructuredArrowᶜ (Functor.op FintypeCat.to_light_profinite)
-                                (S ᵒᵖ₀))
-                              𝒞).obj
-                            (G.obj (S ᵒᵖ₀))
-                          $₁ f}
-                  λ x x' f.
-                    let this = CostructuredArrow.Hom.w f in
-                    in_eq (
-                      simp
-                        (← Functor.map-comp G
-                            ((FintypeCat.to_light_profinite $₁ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ (⇓ f).left) ᵒᵖ₁)
-                            x'.hom,
-                          this, Category.comp-id (G $₁ x.hom)));
-          };
-        };
-      }
-
-      pub cocone-ι-app : (i : CostructuredArrow (Functor.op FintypeCat.to_light_profinite) (S ᵒᵖ₀))
-          → (⇓ cocone.ι).app i ≡ G $₁ i.hom
-      cocone-ι-app i = refl
-
-      pub cocone-pt : cocone.pt ≡ G.obj (S ᵒᵖ₀)
-      cocone-pt = refl
-
-    unfoldable abbrev pub is_colimit_cocone-cast {ℓ κ μ} :
-        {α : Type κ} ⦃cα : Coded α⦄ ⦃catα : Category {κ, μ} α⦄ {a : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ FintypeCatᶜ {ℓ}}
-        {b : Cone (a ⋙ FintypeCat.to_light_profinite)} {c : ⌜ LightProfinite {ℓ} ⌝ ᵒᵖᶜ ⥤ catα}
-        (x : IsColimit (Functor.map_cocone c (Cone.op b)))
-        → IsColimit (
-            Cocone.whisker
-              ((op_op_equivalence ⌜ ℕ ⌝ₛ).functor ⋙ functor_op {F = a} b)
-              (cocone c b.pt))
-    unfolding CategoryStruct-id
-    is_colimit_cocone-cast x = x
-
-    -- If `c` is a limit cone, `Functor.map_cocone G (Cone.op c)` is a colimit cone and the
-    -- projection maps in `c` are epimorphic, then `cocone G c.pt` is a colimit cone.
-    unfoldable pub is_colimit_cocone {ℓ κ μ} :
-        {F : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ FintypeCatᶜ {ℓ}} (c : Cone (F ⋙ FintypeCat.to_light_profinite))
-        {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄ (G : ⌜ LightProfinite ⌝ ᵒᵖᶜ ⥤ 𝒞)
-        (hc : IsLimit c) ⦃epic : (i : ℕ ᵒᵖ) → Epi ((⇓ c.π).app i)⦄
-        (hc' : IsColimit (Functor.map_cocone G (Cone.op c)))
-        → IsColimit (cocone G c.pt)
-    is_colimit_cocone {F} c G hc hc' =
-        let instance iepic = functor_op-Final {F = F} c hc in
-        let instance i = Equivalence.is_equivalence_functor (op_op_equivalence ⌜ ℕ ⌝ₛ) in
-        ⟦ Functor.Final.is_colimit_whisker_equiv
-            ((op_op_equivalence ⌜ ℕ ⌝ₛ).functor ⋙ functor_op {F = F} c)
-            ⦃finalF = Functor.final_comp (op_op_equivalence ⌜ ℕ ⌝ₛ).functor (functor_op {F = F} c)⦄
-            (cocone G c.pt) ⟧
-          (is_colimit_cocone-cast {a = F} {b = c} {c = G} hc')
-
-  -- A functor `StructuredArrow S FintypeCat.to_light_profinite ⥤ FintypeCat` whose limit in
-  -- `LightProfinite` is isomorphic to `S`.
-  abbrev pub fintype_diagram' {ℓ} :
-      (S : LightProfinite {ℓ}) → StructuredArrowᶜ S FintypeCat.to_light_profinite ⥤ FintypeCatᶜ {ℓ}
-  fintype_diagram' S = StructuredArrow.proj S FintypeCat.to_light_profinite
-
-  -- An abbreviation for `fintype_diagram' S ⋙ FintypeCat.to_light_profinite`.
-  abbrev pub diagram' {ℓ} : (S : LightProfinite {ℓ})
-      → StructuredArrowᶜ S FintypeCat.to_light_profinite ⥤ ⌜ LightProfinite {ℓ} ⌝
-  diagram' S = fintype_diagram' S ⋙ FintypeCat.to_light_profinite
-
-  -- A cone over `diagram' S` whose cone point is `S`.
-  unfoldable pub as_limit_cone' {ℓ} : (S : LightProfinite {ℓ}) → Cone (diagram' S)
-  as_limit_cone' S = Extend.cone (𝟭 ⌜ LightProfinite ⌝) S
-
-  instance pub epi_app_opposite_nat_π_as_limit_cone {ℓ} :
-      (S : LightProfinite {ℓ}) (i : ℕ ᵒᵖ) → Epi ((⇓ (as_limit_cone S).π).app i)
-  epi_app_opposite_nat_π_as_limit_cone S i = (Epi-iff_Surjective _).1 (proj-Surjective S _)
-
-  -- `as_limit_cone' S` is a limit cone.
-  unfoldable pub as_limit' {ℓ} : (S : LightProfinite {ℓ}) → IsLimit (as_limit_cone' S)
-  unfolding as_limit_cone'
-  as_limit' S =
-      Extend.is_limit_cone {F = fintype_diagram S} (as_limit_cone S) (𝟭 ⌜ LightProfinite ⌝)
-        (as_limit S) (as_limit S)
-
-  -- A bundled version of `as_limit_cone' S` and `as_limit' S`.
-  unfoldable pub lim' {ℓ} : (S : LightProfinite {ℓ}) → LimitCone (diagram' S)
-  lim' S = record { cone = as_limit_cone' S; is_limit = as_limit' S }
-
-pub from LightProfinite use
-    epi_app_opposite_nat_π_as_limit_cone as LightProfinite-epi_app_opposite_nat_π_as_limit_cone
+pub from LightProfinite use injective as LightProfinite-injective

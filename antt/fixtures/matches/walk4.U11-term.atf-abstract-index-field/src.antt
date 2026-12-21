@@ -2,6 +2,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, AtF, atf
-mod _ (F : Type 0) where
-  abbrev pub af : (s : F) (n : ℕ) → AtF F s n → ℕ
-  af s n (atf t m) = m
+from fx.src use af
+abbrev af-cl : (F : Type 0) (s : F) (n : ℕ) → Id ℕ (af F s n (atf s n)) n
+af-cl F s n = refl

@@ -1,245 +1,325 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Values that aren't too large for the way in which they travel.
+-- The places that the slots hand out are apart, so each row of the table of callees is usable.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.layout.specs.Internal.Functions use IsCurrent, answers_of
-from Rattle.layout.specs.Internal.Lookups use scalar_extent
-from Rattle.layout.specs.Lemmas.Ids use current_scalar, shape_is_current
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.layout.types use layouts-Kind as Kind
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use
-    rvalue-Operand as Operand, ty-Format as Format, ty-IntTy as IntTy, ty-Ty as Ty
-from Rattle.o3_graph.types use Graph, Target
-from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
-from Rattle.o3_rules.specs.Lemmas.Calls.Handing use in_program
-from Rattle.o3_rules.specs.Lemmas.Calls.Passings use type_passing
-from Rattle.o3_rules.specs.Lemmas.Calls.Readying use result_size
-from Rattle.o3_rules.specs.Lemmas.Values.Operands use found_or
-from Rattle.o3_tracking.specs.Arguments use direct_for, direct_result_for, indirect_for
-from Rattle.o3_tracking.specs.Known use Run, types
-from Rattle.to_mid.specs.Internal.Calls use by_size_at, direct_at, direct_result_at, indirect_at
-from Rattle.to_mid.specs.Internal.Calls.Invoking use
-    AllSuit, CanTake, IsPassedTo, Suits, SuitsOperand, SuitsResult, size_of_type
-from Rattle.to_mid.specs.Internal.Operands use HasShape
-from Rattle.to_mid.specs.Internal.Slots use shape_size
-from Rattle.to_mid.specs.Internal.Statements use Fits
-from Rattle.to_mid.specs.Lemmas.Building.Lists use drop_one
-from Rattle.to_mid.specs.Lemmas.Values.Slots use same_type
-from Rattle.to_mid.types use function-Lowering as Lowering, value-Value as Held
-from Rattle.x64_backend.specs.Meaning use passing_from
-from Rattle.x64_backend.types use signature-Passing as Written-Passing
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Encoding use xmm_number
+from Rattle.assembler.specs.Machine use register_number
+from Rattle.ids.types use At
+from Rattle.mid.types use Addr, Operand as Word
+from Rattle.o3_graph.specs.Meaning use place_of
+from Rattle.o3_graph.types use Callee, Graph
+from Rattle.o3_interface.specs.Names use Place, can_pass, in_register, in_xmm, on_stack
+from Rattle.o3_tracking.specs.Arguments use
+    last_places, next_place, places_for, places_of, result_places
+from Rattle.o3_tracking.specs.Words use is_same_place
+from Rattle.to_mid.specs.Internal.Calls use IsInOrder, IsListed
+from Rattle.to_mid.specs.Internal.Calls.Invoking use AddsPointer, Lends
+from Rattle.to_mid.specs.Internal.Calls.Parameters use TakesFirst
+from Rattle.to_mid.specs.Internal.Calls.Usable use
+    AreUsableRows, CanGive, CanSend, are_apart, can_give, can_send, is_apart_from, is_usable,
+    is_within, unusable
+from Rattle.to_mid.specs.Lemmas.Building.Lists use found_last
+from Rattle.to_mid.specs.Lemmas.Calls.Listing use listed_more
+from Rattle.to_mid.specs.Lemmas.Calls.Rows use row_added, still_a_run
+from Rattle.to_mid.types use
+    builder-Builder as Builder, call-arguments-Arguments as Arguments,
+    call-arguments-Parameters as Parameters, call-convention-Slots as Slots,
+    function-Lowering as Lowering, value-Value as Value
 from Rattle.x64_refinement.specs.Convention use
-    Passing, passing_by_size, returning_by_size, type_size
-from Rattle.x64_refinement.specs.Lemmas.Layouts use shape-ty_of
-from RattleDenotation.Context use concrete
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use bind_found
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLists.Cases use by_test, same_found
-from native.Bool use eqb, leb
-from native.List use drop, get_elem?, get_or, length
-from std.Bool use false
-from std.List use List, [], map, ◌∷◌
+    Passing, Taken, after_argument, by_address, float_register, in_float, in_many_words,
+    in_two_words, in_word, none_taken, not_passed, take_next, word_register
+from RattleLanguage.Options use all
+from RattleLists.Cases use both_true, by_test, same_some
+from RattleLists.Elements use passes_at
+from RattleLists.Tests use all-append, all_hold, passes_in
+from native.Bool use eq_of_all_below, leb, ltb, of_all_below
+from native.List use get_elem?, get_or, length, length-append
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use Option as prelude-Option, none as None, some, some as Some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub suits_nothing : (passing : Passing) → Suits passing 0
-suits_nothing Passing.in_word = omega only
-suits_nothing Passing.in_float = omega only
-suits_nothing Passing.in_two_words = omega only
-suits_nothing (Passing.in_many_words _) = omega only
-suits_nothing _ = tt
+-- ## Places come in order
 
-suits_by_size : (size : ℕ) → Suits (passing_by_size size) size
-suits_by_size size =
-    by_test (eqb size 0) (λ empty. rw empty tt)
-      λ some_bytes.
-        by_test (leb size 8) (λ one. rw (some_bytes, one) (grind_qf only one))
-          λ more.
-            by_test (leb size 16) (λ two. rw (some_bytes, more, two) (grind_qf only two))
-              λ many. rw (some_bytes, more, many) tt
+-- By a register's number, when a call takes it. The result's address and the pointer come last.
+abbrev rank : (number : ℕ) → ℕ
+rank number = get_or [ 8, 3, 2, 8, 8, 8, 1, 0, 4, 5, 7, 6 ] number 8
 
-result_by_size : (size : ℕ) → SuitsResult (returning_by_size size) size
-result_by_size size =
-    by_test (leb size 16)
-      (λ few.
-        by_test (eqb size 0) (λ empty. rw (few, empty) (grind_qf only empty))
-          λ some_bytes.
-            by_test (leb size 8) (λ one. rw (few, some_bytes, one) (grind_qf only one))
-              λ more. rw (few, some_bytes, more) (grind_qf only few))
-      λ more.
-        by_test (leb size 56)
-          (λ many. let small : size ≤ 56 = grind_qf only many in rw (more, many) (omega only small))
-          λ large. rw (more, large) tt
+-- The place isn't among those that are taken.
+abbrev is_later : Taken → Place → Bool
+is_later taken (in_register r) = leb taken.words (rank (register_number r))
+is_later taken (in_xmm x) = leb taken.floats (xmm_number x)
+is_later taken (on_stack index) = leb taken.stack index
 
-scalar_result_suits : (ty : Ty)
-    → SuitsResult
-        (direct_result_for (Kind.Scalar ty) (scalar_extent ty).size)
-        (scalar_extent ty).size
-unfolding scalar_extent
-scalar_result_suits (Ty.Float Format.Binary32) = omega only
-scalar_result_suits (Ty.Float Format.Binary64) = omega only
-scalar_result_suits (Ty.MaybeNan Format.Binary32) = omega only
-scalar_result_suits (Ty.MaybeNan Format.Binary64) = omega only
-scalar_result_suits ty = result_by_size (scalar_extent ty).size
+abbrev TakesMore : (old new : Taken) → Type 0
+TakesMore old new = (old.words ≤ new.words) × (old.floats ≤ new.floats) × (old.stack ≤ new.stack)
 
-scalar_suits_directly :
-    (ty : Ty) → Suits (direct_for (Kind.Scalar ty) (scalar_extent ty).size) (scalar_extent ty).size
-unfolding scalar_extent
-scalar_suits_directly (Ty.Float Format.Binary32) = omega only
-scalar_suits_directly (Ty.Float Format.Binary64) = omega only
-scalar_suits_directly (Ty.MaybeNan Format.Binary32) = omega only
-scalar_suits_directly (Ty.MaybeNan Format.Binary64) = omega only
-scalar_suits_directly ty = suits_by_size (scalar_extent ty).size
+was_later : (old new : Taken) (place : Place)
+    → TakesMore old new
+    → is_later new place ≡ true
+    → is_later old place ≡ true
+was_later _ _ (in_register _) more later = grind_qf only (more, later)
+was_later _ _ (in_xmm _) more later = grind_qf only (more, later)
+was_later _ _ (on_stack _) more later = grind_qf only (more, later)
 
-scalar_suits_indirectly : (ty : Ty) → Suits (indirect_for (Kind.Scalar ty)) (scalar_extent ty).size
-unfolding scalar_extent
-scalar_suits_indirectly (Ty.Int IntTy.U128) = tt
-scalar_suits_indirectly (Ty.Int IntTy.I128) = tt
-scalar_suits_indirectly (Ty.Int _) = omega only
-scalar_suits_indirectly (Ty.Float Format.Binary32) = omega only
-scalar_suits_indirectly (Ty.Float _) = omega only
-scalar_suits_indirectly (Ty.MaybeNan Format.Binary32) = omega only
-scalar_suits_indirectly (Ty.MaybeNan _) = omega only
-scalar_suits_indirectly _ = omega only
+differs : (taken : Taken) (place other : Place)
+    → is_later taken place ≡ false
+    → is_later taken other ≡ true
+    → is_same_place place other ≡ false
+differs _ (in_register _) (in_register _) early late = grind_qf only (early, late)
+differs _ (in_xmm _) (in_xmm _) early late = grind_qf only (early, late)
+differs _ (on_stack _) (on_stack _) early late = grind_qf only (early, late)
+differs _ (in_register _) (in_xmm _) _ _ = refl
+differs _ (in_register _) (on_stack _) _ _ = refl
+differs _ (in_xmm _) (in_register _) _ _ = refl
+differs _ (in_xmm _) (on_stack _) _ _ = refl
+differs _ (on_stack _) (in_register _) _ _ = refl
+differs _ (on_stack _) (in_xmm _) _ _ = refl
 
-mod _ (layouts : Layouts) where
-  pub size_is_found : (ty : Ty) (found : prelude-Option ShapeId)
-      → (answers_of layouts).shape ty ≡ found
-      → size_of_type layouts (ty_of ty) ≡ shape_size layouts found
-  unfolding size_of_type
-  size_is_found ty None missing = rw (shape-ty_of (answers_of layouts) ty, missing)
-  size_is_found ty (Some _) found = rw (shape-ty_of (answers_of layouts) ty, found)
+record Follow (taken : Taken) (places : List Place) : Type 0 where
+  each : all can_pass places ≡ true
+  apart : are_apart places ≡ true
+  later : all (is_later taken) places ≡ true
 
-  mod _ (shape : ShapeId) (current : IsCurrent layouts shape) where
-    abbrev size : ℕ
-    size = ((answers_of layouts).layout shape).size
+one_before : (old new : Taken) (place : Place) (rest : List Place)
+    → TakesMore old new
+    → can_pass place ≡ true
+    → (is_later old place ≡ true) × (is_later new place ≡ false)
+    → Follow new rest
+    → Follow old (place ∷ rest)
+one_before old new place rest more can (is_free, is_taken) follow =
+    let apart : is_apart_from place rest ≡ true = all_hold _ rest λ other listed.
+      rw (differs new place other is_taken (passes_in _ rest other follow.later listed)) refl in
+    let later : all (is_later old) rest ≡ true =
+      all_hold _ rest
+        λ other listed. was_later old new other more (passes_in _ rest other follow.later listed) in
+    record { each = rw can follow.each; apart = rw apart follow.apart; later = rw is_free later }
 
-    suits_either_way : (kind : Kind)
-        → (answers_of layouts).kind shape ≡ kind
-        → Suits (direct_at layouts shape) size × Suits (indirect_at layouts shape) size
-    suits_either_way (Kind.Scalar ty) is_kind =
-        rw (is_kind, (current_scalar layouts shape ty current is_kind).1)
-          (scalar_suits_directly ty, scalar_suits_indirectly ty)
-    suits_either_way _ is_kind = rw is_kind (suits_by_size size, tt)
+word_before : (taken : Taken) (rest : List Place)
+    → Follow (take_next in_word taken) rest
+    → Follow taken (next_place in_word taken ∷ rest)
+word_before taken rest =
+    by_test (ltb taken.words 6)
+      (λ is.
+        let inside : taken.words < 6 = grind_qf only is in
+        let ranked : rank (register_number (word_register taken.words)) ≡ taken.words =
+          eq_of_all_below 6 (λ n. rank (register_number (word_register n))) (λ n. n) refl _
+            inside in
+        rw is (
+          one_before taken _ _ rest (omega only)
+            (of_all_below 6 (λ n. can_pass (in_register (word_register n))) refl _ inside)
+            (rw ranked (grind_qf only))))
+      λ is. rw is (one_before taken _ _ rest (omega only) refl (grind_qf only))
 
-    result_suits_directly : (kind : Kind)
-        → (answers_of layouts).kind shape ≡ kind
-        → SuitsResult (direct_result_at layouts shape) size
-    result_suits_directly (Kind.Scalar ty) is_kind =
-        rw (is_kind, (current_scalar layouts shape ty current is_kind).1) (scalar_result_suits ty)
-    result_suits_directly _ is_kind = rw is_kind (result_by_size size)
+float_before : (taken : Taken) (rest : List Place)
+    → Follow (take_next in_float taken) rest
+    → Follow taken (next_place in_float taken ∷ rest)
+float_before taken rest =
+    by_test (ltb taken.floats 8)
+      (λ is.
+        let numbered : xmm_number (float_register taken.floats) ≡ taken.floats =
+          eq_of_all_below 8 (λ n. xmm_number (float_register n)) (λ n. n) refl _
+            (grind_qf only is) in
+        rw is (one_before taken _ _ rest (omega only) refl (rw numbered (grind_qf only))))
+      λ is. rw is (word_before taken rest)
 
-    result_suits_target : (target : Target)
-        → SuitsResult
-            (elim target [
-              | Target.Descriptor ↦ by_size_at layouts shape
-              | _ ↦ direct_result_at layouts shape
-            ])
-            size
-    result_suits_target Target.Descriptor = result_by_size size
-    result_suits_target _ = result_suits_directly _ refl
+argument_before : (passing : Passing) (taken : Taken) (rest : List Place)
+    → Follow (after_argument passing taken) rest
+    → Follow taken (places_for passing taken ++ rest)
+argument_before not_passed _ _ follow = follow
+argument_before in_word taken rest follow = word_before taken rest follow
+argument_before (in_many_words _) taken rest follow = word_before taken rest follow
+argument_before by_address taken rest follow = word_before taken rest follow
+argument_before in_float taken rest follow = float_before taken rest follow
+argument_before in_two_words taken rest follow = word_before taken _ (word_before _ rest follow)
 
-mod _ (pass : Lowering) (source : Operand) where
-  pub suits_its_shape : (passing : Passing) (shape : ShapeId)
-      → HasShape pass source shape
-      → SuitsOperand pass passing source
-      → Suits passing ((answers_of pass.layouts.now).layout shape).size
-  suits_its_shape passing _ (ty, is_type, found) =
-      subst (Suits passing)
-        (ap (size_of_type pass.layouts.now) (sym is_type) ∙ size_is_found _ ty _ found)
+few_words : (taken : Taken) → taken.words ≤ 6 → (take_next in_word taken).words ≤ 6
+few_words taken few = by_test (ltb taken.words 6) (λ is. rw is (grind_qf only is)) λ is. rw is few
 
-  -- The caller's own type has chosen the way.
-  mod _ (target : Target) (passing : Passing) where
-    suits_as_typed : (passed : IsPassedTo pass target source passing)
-        → Suits passing ((answers_of pass.layouts.now).layout passed.0).size
-    suits_as_typed (shape, (ty, _, found), same) =
-        let layouts = pass.layouts.now in
-        let (directly, indirectly) =
-          suits_either_way layouts shape (shape_is_current layouts ty shape found) _ refl in
-        rw same (by_target target directly indirectly)
-      where
-        by_target : (it : Target) {first second : Passing} {size : ℕ}
-            → Suits first size
-            → Suits second size
-            → Suits (elim it [ Target.Descriptor ↦ second | _ ↦ first ]) size
-        by_target Target.Descriptor _ indirectly = indirectly
-        by_target _ directly _ = directly
+still_few :
+    (passing : Passing) (taken : Taken) → taken.words ≤ 6 → (after_argument passing taken).words ≤ 6
+still_few not_passed _ few = few
+still_few in_word taken few = few_words taken few
+still_few (in_many_words _) taken few = few_words taken few
+still_few by_address taken few = few_words taken few
+still_few in_two_words taken few = few_words _ (few_words taken few)
+still_few in_float taken few =
+    by_test (ltb taken.floats 8) (λ is. rw is few) λ is. rw is (few_words taken few)
 
-    pub passed_suits : IsPassedTo pass target source passing → SuitsOperand pass passing source
-    passed_suits (shape, (ty, is_type, found), same) =
-        subst⁻¹ (Suits passing)
-          (ap (size_of_type pass.layouts.now) (sym is_type) ∙ size_is_found _ ty _ found)
-          (suits_as_typed (shape, (ty, is_type, found), same))
+last_follow : (has_result_place has_pointer : Bool) (taken : Taken)
+    → taken.words ≤ 6
+    → Follow taken (last_places has_result_place has_pointer)
+last_follow true true _ few = record { each = refl; apart = refl; later = grind_qf only few }
+last_follow true false _ few = record { each = refl; apart = refl; later = grind_qf only few }
+last_follow false true _ few = record { each = refl; apart = refl; later = grind_qf only few }
+last_follow false false _ _ = record { each = refl; apart = refl; later = refl }
 
-pub result_suits :
-    (pass : Lowering) (it : Run) (graph : Graph) (fits : Fits it graph pass) (local : ℕ)
-    (home : Held)
-    → get_elem? pass.homes local ≡ some home
-    → it.plan.is_open local ≡ false
-    → (target : Target) (passing : Passing) (ty : Concrete)
-    → bind (get_elem? (types it) local) (concrete it.context) ≡ some ty
-    → CanTake pass local target passing
-    → SuitsResult passing home.size
-result_suits _ _ _ _ _ home is_home _ _ _ _ _ (inl (own, is_own, suits)) =
-    rw (same_found is_home is_own) suits
-result_suits pass it _ fits local home is_home closed target passing ty found
-      (inr (shape, (written, is_written, has_shape), same)) =
-    let (own, exists, is_concrete) =
-      bind_found (get_elem? (types it) local) (concrete it.context) found in
-    let is_own =
-      is_written
-      ∙ same_type fits (Mir.copy local) (rw closed)
-      ∙ found_or (types it) local own exists in
-    let passed =
-      type_passing _ it.context _ fits.is_sound (is_for_x86 it) written shape has_shape ty
-        (rw is_own is_concrete) in
-    let size =
-      (fits.has_homes local home closed is_home).0
-      ∙ result_size it local ty found
-      ∙ ap (λ (all : Declarations). type_size all ty) (sym (in_program it))
-      ∙ passed.size in
-    subst⁻¹ (SuitsResult passing) size (
-      rw same (
-        result_suits_target pass.layouts.now shape
-          (shape_is_current pass.layouts.now written shape has_shape) target))
+all_follow : (passings : List Passing) (taken : Taken) (has_result_place has_pointer : Bool)
+    → taken.words ≤ 6
+    → Follow taken (places_of passings taken ++ last_places has_result_place has_pointer)
+all_follow [] taken has_result_place has_pointer few =
+    last_follow has_result_place has_pointer taken few
+all_follow (first ∷ rest) taken has_result_place has_pointer few =
+    rw (append_assoc (places_for first taken)) (
+      argument_before first taken _
+        (all_follow rest _ has_result_place has_pointer (still_few first taken few)))
 
-mod _ (old new : Lowering) (types : new.types ≡ old.types)
-    (layouts : new.layouts ≡ old.layouts) where
-  pub still_suits : (passing : Passing) (source : Operand)
-      → SuitsOperand old passing source
-      → SuitsOperand new passing source
-  still_suits _ _ suits = rw (types, layouts) suits
+can_send_all : (passings : List Passing) (has_result_place has_pointer : Bool)
+    → can_send (places_of passings none_taken ++ last_places has_result_place has_pointer) ≡ true
+unfolding can_send
+can_send_all passings has_result_place has_pointer =
+    let follow = all_follow passings none_taken has_result_place has_pointer (omega only) in
+    rw follow.each follow.apart
 
-  pub still_passed : (target : Target) (source : Operand) (passing : Passing)
-      → IsPassedTo old target source passing
-      → IsPassedTo new target source passing
-  still_passed _ _ _ passed = rw (types, layouts) passed
+-- ## A call's locations
 
-  pub still_suit : (passings : List Passing) (sources : List Operand)
-      → AllSuit old passings sources
-      → AllSuit new passings sources
-  still_suit (passing ∷ passings) (source ∷ sources) (suits, others) =
-      (still_suits passing source suits, still_suit passings sources others)
-  still_suit [] _ _ = tt
-  still_suit _ [] _ = tt
+mod _ {slots : Slots} (first : List At) (order : IsInOrder slots first) where
+  pub can_send_with : (last : List At) (has_result_place has_pointer : Bool)
+      → map place_of last ≡ last_places has_result_place has_pointer
+      → CanSend (first ++ last)
+  can_send_with _ has_result_place has_pointer same =
+      rw (map-append, order.lists.places, same)
+        (can_send_all order.passings has_result_place has_pointer)
 
--- The operands from here on, against the parameters from this one on.
-mod _ (pass : Lowering) (parameters : List Written-Passing) (index : ℕ) (other : Written-Passing)
-    (inside : index < length parameters) (source : Operand) (rest : List Operand) where
-  abbrev Both : Type 0
-  Both =
-      SuitsOperand pass (passing_from (get_or parameters index other)) source
-      × AllSuit pass (map passing_from (drop (index + 1) parameters)) rest
+  pub can_send_alone : CanSend first
+  can_send_alone = subst CanSend (append-nil first) (can_send_with [] false false refl)
 
-  pub suit_apart : AllSuit pass (map passing_from (drop index parameters)) (source ∷ rest) → Both
-  suit_apart all = rw (← drop_one parameters index other inside) at all
+  pub can_send_both : CanSend ((first ++ [ At.Gpr 11 ]) ++ [ At.Gpr 10 ])
+  can_send_both = rw (append_assoc first) (can_send_with _ true true refl)
 
-  pub suit_together : Both → AllSuit pass (map passing_from (drop index parameters)) (source ∷ rest)
-  suit_together both = rw (← drop_one parameters index other inside) both
+pub listed_can_send : {slots : Slots} {passings : List Passing} (locations : List At)
+    → IsListed slots locations passings
+    → CanSend locations
+listed_can_send {passings} locations listed =
+    can_send_alone locations (record { passings = passings; lists = listed })
+
+pub can_finish :
+    (old new : Builder) (passing : Passing) (home : Value) (before lent after : Arguments)
+    (room : prelude-Option Addr) (through : prelude-Option Word)
+    → IsInOrder before.slots before.locations
+    → Lends old new before lent passing home room
+    → AddsPointer lent after through
+    → CanSend after.locations
+can_finish _ _ _ _ _ _ _ None None order (_, _, same) again =
+    rw (again, same) (can_send_alone _ order)
+can_finish _ _ _ _ _ _ _ None (Some _) order (_, _, same) (pointer, is_pointer, adds) =
+    rw (adds.locations, same) (can_send_with _ order [ pointer ] false true (rw is_pointer refl))
+can_finish _ _ _ _ _ _ _ (Some _) None order (_, _, _, place, _, _, is_place, lends) again =
+    rw (again, lends.locations) (can_send_with _ order [ place ] true false (rw is_place refl))
+can_finish _ _ _ _ before _ _ (Some _) (Some _) order (_, _, _, place, _, _, is_place, lends)
+      (pointer, is_pointer, adds) =
+    rw (adds.locations, lends.locations, append_assoc before.locations)
+      (can_send_with _ order [ place, pointer ] true true (rw (is_place, is_pointer) refl))
+
+pub can_send_nothing : CanSend []
+unfolding can_send
+can_send_nothing = refl
+
+can_give_result : (passing : Passing) → can_give (result_places passing) ≡ true
+unfolding can_give
+can_give_result not_passed = refl
+can_give_result in_word = refl
+can_give_result in_two_words = refl
+can_give_result in_float = refl
+can_give_result by_address = refl
+can_give_result (in_many_words zero) = refl
+can_give_result (in_many_words (suc zero)) = refl
+can_give_result (in_many_words (suc (suc zero))) = refl
+can_give_result (in_many_words (suc (suc (suc zero)))) = refl
+can_give_result (in_many_words (suc (suc (suc (suc zero))))) = refl
+can_give_result (in_many_words (suc (suc (suc (suc (suc zero)))))) = refl
+can_give_result (in_many_words (suc (suc (suc (suc (suc (suc zero))))))) = refl
+can_give_result (in_many_words (suc (suc (suc (suc (suc (suc (suc zero)))))))) = refl
+can_give_result (in_many_words (suc (suc (suc (suc (suc (suc (suc (suc _))))))))) = refl
+
+pub can_give_as : (passing : Passing) (locations : List At)
+    → map place_of locations ≡ result_places passing
+    → CanGive locations
+can_give_as passing _ same = rw same (can_give_result passing)
+
+-- A value comes back in as many words as it is passed in.
+pub received_in_order :
+    (is_lent : ℕ → Bool) (old : Lowering) (total : ℕ) (new : Lowering) (it : Parameters)
+    → TakesFirst is_lent old total new it
+    → IsInOrder it.slots it.locations
+received_in_order _ _ zero _ _ (_, listed, _) = record { passings = []; lists = listed }
+received_in_order is_lent old (suc local) _ _ (middle, before, earlier, last) =
+    let order = received_in_order is_lent old local middle before earlier in
+    elim last [
+      | inl (_, receives) ↦ record {
+        passings = _;
+        lists = listed_more _ _ order.lists receives.adds.lists;
+      }
+      | inr (_, lends) ↦ record {
+        passings = _;
+        lists = listed_more _ _ order.lists lends.adds.lists;
+      }
+    ]
+
+-- ## The table
+
+still_usable : (table more : List At) (row : Callee)
+    → is_usable table row ≡ true
+    → is_usable (table ++ more) row ≡ true
+still_usable table more row usable =
+    let (inside, can) =
+      both_true (is_within table row.parameters && is_within table row.results) _ usable in
+    let parameters =
+      still_a_run table _ row.parameters _ (more, refl) (grind_qf only inside, refl) in
+    let results = still_a_run table _ row.results _ (more, refl) (grind_qf only inside, refl) in
+    rw (parameters, results, can) (grind_qf only (inside, length-append table more))
+
+-- The premises are those of `row_added`.
+pub one_more_row :
+    (new : Graph) (rows : List Callee) (table middle : List At) (row : Callee)
+    (parameters results : List At)
+    → new.callees ≡ rows ++ [ row ]
+    → (middle ≡ table ++ parameters) × (new.locations ≡ middle ++ results)
+    → (row.parameters.first ≡ length table) × (row.parameters.len ≡ length parameters)
+    → (row.results.first ≡ length middle) × (row.results.len ≡ length results)
+    → CanSend parameters × CanGive results
+    → unusable new.locations new.callees ≤ unusable table rows
+unfolding unusable
+one_more_row new rows table middle row parameters results callees tables first second
+      (sends, gives) =
+    let written =
+      row_added new rows table middle row parameters results callees tables first second in
+    let more = parameters ++ results in
+    let locations : new.locations ≡ table ++ more =
+      tables.1 ∙ ap (◌++ results) tables.0 ∙ append_assoc table parameters results in
+    let same : written.row ≡ row =
+      same_some
+        (sym written.is_at ∙ ap (λ it. get_elem? it (length rows)) callees ∙ found_last rows row) in
+    let last : is_usable new.locations row ≡ true =
+      rw (← same, written.has_parameters.1, written.has_results.1, sends, gives)
+        (grind_qf only (written.has_parameters.0, written.has_results.0)) in
+    by_test (all (is_usable table) rows)
+      (λ is.
+        let earlier : all (is_usable new.locations) rows ≡ true = rw locations (
+          all_hold _ rows
+            λ it listed. still_usable table more it (passes_in _ rows it is listed)) in
+        rw (callees, all-append, earlier, last) (omega only))
+      λ is. rw is (grind_qf only)
+
+pub none_is_unusable : (table : List At) → unusable table [] ≡ 0
+unfolding unusable
+none_is_unusable _ = refl
+
+pub are_usable : (graph : Graph) → unusable graph.locations graph.callees ≡ 0 → AreUsableRows graph
+unfolding unusable
+are_usable _ sound = grind_qf only sound
+
+pub row_is_inside : (graph : Graph) (number : ℕ) (row : Callee)
+    → unusable graph.locations graph.callees ≡ 0
+    → get_elem? graph.callees number ≡ some row
+    → (row.parameters.first + row.parameters.len ≤ length graph.locations)
+      × (row.results.first + row.results.len ≤ length graph.locations)
+row_is_inside graph number row sound found =
+    let table = graph.locations in
+    let usable = passes_at (is_usable table) _ number (are_usable graph sound) found in
+    let (inside, _) =
+      both_true (is_within table row.parameters && is_within table row.results) _ usable in
+    grind_qf only inside

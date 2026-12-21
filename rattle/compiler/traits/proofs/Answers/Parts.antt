@@ -2,208 +2,153 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod LibraryDrops
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod LibraryDrops {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.needs {𝓁} as goal
-from Rattle.types.specs.Arity use HasAllChildren
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.types.specs.Lemmas.Copies use finishes, leaves, opens_with, starts
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use length
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌≡◌
 
-pub parts-complete-loop-position-preserved : goal.parts-complete-loop-position-preserved-goal
-parts-complete-loop-position-preserved known =
-    loops.ranged_at (known.loop-position.position + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
-
-pub parts-impl-Solver-a-has_finite_types-loop-index-preserved :
-    goal.parts-impl-Solver-a-has_finite_types-loop-index-preserved-goal
-parts-impl-Solver-a-has_finite_types-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-steps : known.loop-index.index-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
+pub parts-library_drops-impl-Solver-a-impl_for_parts-loop-id-preserved :
+    goal.parts-library_drops-impl-Solver-a-impl_for_parts-loop-id-preserved-goal
+parts-library_drops-impl-Solver-a-impl_for_parts-loop-id-preserved known =
+    let id-loop = known.loop-id.invariant in
+    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step index-loop index-steps (grind usual)
+    loops.counted_step id-loop id-steps grind_qf
 
-pub parts-impl-Solver-a-part_by_header-matches!head_at-requires :
-    goal.parts-impl-Solver-a-part_by_header-matches!head_at-requires-goal
-parts-impl-Solver-a-part_by_header-matches!head_at-requires known =
-    let written-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let written-loop = known.loop-written.invariant in
-    let written-steps : known.loop-written.written-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let written-item =
-      loops.counted_item written-loop written-same written-steps known.in-Some.field-0.now in
-    grind usual
-
-pub parts-impl-Solver-a-part_by_header-instantiate-then-not-matches-requires-clause-has :
-    goal.parts-impl-Solver-a-part_by_header-instantiate-then-not-matches-requires-clause-has-goal
-parts-impl-Solver-a-part_by_header-instantiate-then-not-matches-requires-clause-has known =
-    let written-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let written-loop = known.loop-written.invariant in
-    let written-steps : known.loop-written.written-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let written-item =
-      loops.counted_item written-loop written-same written-steps known.in-Some.field-0.now in
-    grind usual
-
-pub parts-impl-Solver-a-part_by_header-loop-written-preserved :
-    goal.parts-impl-Solver-a-part_by_header-loop-written-preserved-goal
-parts-impl-Solver-a-part_by_header-loop-written-preserved known =
-    let written-loop = known.loop-written.invariant in
-    let written-steps : known.loop-written.written-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step written-loop written-steps (grind (usual, elements))
-
-pub parts-impl-Solver-a-part_by_header-part_bound-bound-requires-clause-arguments :
-    goal.parts-impl-Solver-a-part_by_header-part_bound-bound-requires-clause-arguments-goal
-parts-impl-Solver-a-part_by_header-part_bound-bound-requires-clause-arguments known =
+pub parts-library_drops-impl-Solver-a-library_drop-make-in-Array-requires :
+    goal.parts-library_drops-impl-Solver-a-library_drop-make-in-Array-requires-goal
+parts-library_drops-impl-Solver-a-library_drop-make-in-Array-requires known =
     grind (usual, common_steps)
 
-pub parts-impl-Solver-a-part_of_assumed-matches!head-requires :
-    goal.parts-impl-Solver-a-part_of_assumed-matches!head-requires-goal
-parts-impl-Solver-a-part_of_assumed-matches!head-requires known =
-    let value-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let value-loop = known.loop-value.invariant in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let value-item =
-      loops.counted_item value-loop value-same value-steps known.in-Some-next.field-0.now in
-    grind usual
+pub parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-init :
+    goal.parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-init-goal
+parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-init known = (grind, grind, grind,
+    λ knowledge. starts _ _ _ _ _ known.new-walk.ensures.schedule grind, grind)
 
-pub parts-impl-Solver-a-part_of_assumed-returns-then-not-matches-clause-has :
-    goal.parts-impl-Solver-a-part_of_assumed-returns-then-not-matches-clause-has-goal
-parts-impl-Solver-a-part_of_assumed-returns-then-not-matches-clause-has known =
-    let value-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
-    let value-loop = known.loop-value.invariant in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let value-item =
-      loops.counted_item value-loop value-same value-steps known.in-Some-next.field-0.now in
-    grind usual
+pub parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-preserved :
+    goal.parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-preserved-goal
+parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-preserved known = (grind, grind,
+    grind,
+    λ knowledge.
+      finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 knowledge) grind_qf assumption assumption,
+    grind)
 
-pub parts-impl-Solver-a-part_of_assumed-loop-value-preserved :
-    goal.parts-impl-Solver-a-part_of_assumed-loop-value-preserved-goal
-parts-impl-Solver-a-part_of_assumed-loop-value-preserved known =
-    let value-loop = known.loop-value.invariant in
-    let value-steps : known.loop-value.value-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step value-loop value-steps grind_qf
-
-pub parts-impl-Solver-a-part_of_built_in-part_bound-bound-requires-clause-arguments :
-    goal.parts-impl-Solver-a-part_of_built_in-part_bound-bound-requires-clause-arguments-goal
-parts-impl-Solver-a-part_of_built_in-part_bound-bound-requires-clause-arguments known =
+pub parts-library_drops-impl-Solver-a-with_drops_by_parts-with_children-copy-requires :
+    goal.parts-library_drops-impl-Solver-a-with_drops_by_parts-with_children-copy-requires-goal
+parts-library_drops-impl-Solver-a-with_drops_by_parts-with_children-copy-requires known =
     grind (usual, common_steps)
 
-pub parts-impl-Solver-a-solve_part-settle_or_wait-requires-clause-part :
-    goal.parts-impl-Solver-a-solve_part-settle_or_wait-requires-clause-part-goal
-parts-impl-Solver-a-solve_part-settle_or_wait-requires-clause-part known = search bounds
+pub parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-preserved-2 :
+    goal.parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-preserved-2-goal
+parts-library_drops-impl-Solver-a-with_drops_by_parts-loop-walk-preserved-2 known =
+    elim known.after-match-step.branch [
+      | inl way ↦ bridge.but (way.inference-is 0) (
+          simp (way.inference-is, way.walk-is, way.copies-is) ((grind, grind, grind,
+                λ knowledge.
+                  finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 knowledge) grind_qf assumption
+                    assumption,
+                grind),
+              refl))
+      | inr (inl way) ↦ elim way.match-head.branch [
+        | inl way_2 ↦ bridge.but (way.inference-is 0) (
+            simp (way.inference-is, way.walk-is, way_2.walk-is, way.copies-is) ((grind, grind,
+                  grind,
+                  λ knowledge.
+                    opens_with _ _ _ _ _ _ (known.loop-walk.invariant.3 knowledge) grind_qf _ _ _
+                      way_2.open_with.ensures.schedule way_2.open_with.ensures.counts grind
+                      λ _. refl,
+                  grind),
+                refl))
+        | inr way_2 ↦ bridge.but (way.inference-is 0) (
+            simp (way.inference-is, way.walk-is, way_2.walk-is, way.copies-is) ((grind, grind,
+                  grind,
+                  λ knowledge.
+                    finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 knowledge) grind_qf assumption
+                      assumption,
+                  grind),
+                refl))
+      ]
+      | inr (inr way) ↦ bridge.but (way.inference-is 0) (
+          simp (way.inference-is, way.walk-is, way.copies-is)
+            (let node = λ (knowledge : _).
+                  leaves _ _ _ _ (known.loop-walk.invariant.3 knowledge) grind_qf
+                    (length way.results.result.now) (grind common_steps) in
+                (grind node, grind, grind,
+                  λ knowledge.
+                    finishes _ _ _ _ _ _ (known.loop-walk.invariant.3 knowledge) grind_qf assumption
+                      assumption,
+                  grind),
+              refl))
+    ]
 
-pub parts-parts_with_projections-head_at-requires :
-    goal.parts-parts_with_projections-head_at-requires-goal
-parts-parts_with_projections-head_at-requires known =
-    let part-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let part-item =
-      loops.counted_item part-loop part-same part-steps known.in-Some-next.field-0.now in
-    grind usual
+pub parts-library_drops-impl-Solver-a-without_library_drops-parts-init :
+    goal.parts-library_drops-impl-Solver-a-without_library_drops-parts-init-goal
+parts-library_drops-impl-Solver-a-without_library_drops-parts-init known = (grind, grind, grind,
+    grind, λ knowledge. starts _ _ _ _ _ known.new-walk.ensures.schedule grind, grind)
 
-pub parts-parts_with_projections-has_projection-requires :
-    goal.parts-parts_with_projections-has_projection-requires-goal
-parts-parts_with_projections-has_projection-requires known =
-    let part-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let part-item =
-      loops.counted_item part-loop part-same part-steps known.in-Some-next.field-0.now in
-    grind usual
+pub parts-library_drops-impl-Solver-a-without_library_drops-parts-preserved :
+    goal.parts-library_drops-impl-Solver-a-without_library_drops-parts-preserved-goal
+parts-library_drops-impl-Solver-a-without_library_drops-parts-preserved known = (grind, grind,
+    grind, grind,
+    λ knowledge.
+      finishes _ _ _ _ _ _ (known.parts.invariant.4 knowledge) grind_qf assumption assumption,
+    grind)
 
-pub parts-parts_with_projections-loop-part-preserved :
-    goal.parts-parts_with_projections-loop-part-preserved-goal
-parts-parts_with_projections-loop-part-preserved known =
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step part-loop part-steps grind_qf
+pub parts-library_drops-impl-Solver-a-without_library_drops-with_children-copy-requires :
+    goal.parts-library_drops-impl-Solver-a-without_library_drops-with_children-copy-requires-goal
+parts-library_drops-impl-Solver-a-without_library_drops-with_children-copy-requires known =
+    grind (usual, common_steps)
 
-pub parts-require-returns-clause-goals : goal.parts-require-returns-clause-goals-goal
-parts-require-returns-clause-goals known = grind (usual, common_steps)
-
-pub parts-require_own_part-returns-clause-goals :
-    goal.parts-require_own_part-returns-clause-goals-goal
-parts-require_own_part-returns-clause-goals known = grind (usual, common_steps)
-
-pub parts-stored_part-returns-then-part-index : goal.parts-stored_part-returns-then-part-index-goal
-parts-stored_part-returns-then-part-index known =
-    let part-same : known.into_iter.result ≡ known.witnesses.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-test = loops.counted_inside part-loop part-same part-steps in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    grind usual
-
-pub parts-stored_part-loop-part-preserved : goal.parts-stored_part-loop-part-preserved-goal
-parts-stored_part-loop-part-preserved known =
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step part-loop part-steps grind_qf
-
-pub parts-written_part-head_at-requires : goal.parts-written_part-head_at-requires-goal
-parts-written_part-head_at-requires known =
-    let part-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    grind usual
-
-pub parts-written_part-first_part-requires-clause-has :
-    goal.parts-written_part-first_part-requires-clause-has-goal
-parts-written_part-first_part-requires-clause-has known =
-    let part-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    grind usual
-
-pub parts-written_part-first_part-requires-clause-child :
-    goal.parts-written_part-first_part-requires-clause-child-goal
-unfolding HasAllChildren
-parts-written_part-first_part-requires-clause-child known =
-    let part-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let part-test = loops.counted_inside part-loop part-same part-steps in
-    let part-item = loops.counted_item part-loop part-same part-steps known.in-Some.field-0.now in
-    grind
-
-pub parts-written_part-loop-part-preserved : goal.parts-written_part-loop-part-preserved-goal
-parts-written_part-loop-part-preserved known =
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step part-loop part-steps grind_qf
+pub parts-library_drops-impl-Solver-a-without_library_drops-parts-preserved-2 :
+    goal.parts-library_drops-impl-Solver-a-without_library_drops-parts-preserved-2-goal
+parts-library_drops-impl-Solver-a-without_library_drops-parts-preserved-2 known =
+    elim known.after-match-step.branch [
+      | inl way ↦ bridge.but (way.inference-is 0) (
+          simp (way.inference-is, way.next-is, way.walk-is, way.copies-is) ((grind, grind, grind,
+                grind,
+                λ knowledge.
+                  finishes _ _ _ _ _ _ (known.parts.invariant.4 knowledge) grind_qf assumption
+                    assumption,
+                grind),
+              refl))
+      | inr (inl way) ↦ elim way.match-as_library_drop.branch [
+        | inl way_2 ↦ bridge.but (way.inference-is 0) (
+            simp (way.inference-is, way_2.inference-is, way.next-is, way_2.next-is, way.walk-is,
+                way_2.walk-is, way.copies-is)
+              ((grind, grind, grind, grind,
+                  λ knowledge.
+                    finishes _ _ _ _ _ _ (known.parts.invariant.4 knowledge) grind_qf assumption
+                      assumption,
+                  grind),
+                refl))
+        | inr way_2 ↦ bridge.but (way.inference-is 0) (
+            simp (way.inference-is, way_2.inference-is, way.next-is, way_2.next-is, way.walk-is,
+                way_2.walk-is, way.copies-is)
+              ((grind, grind, grind, grind,
+                  λ knowledge.
+                    opens_with _ _ _ _ _ _ (known.parts.invariant.4 knowledge) grind_qf _ _ _
+                      way_2.open_with.ensures.schedule way_2.open_with.ensures.counts grind
+                      λ _. refl,
+                  grind),
+                refl))
+      ]
+      | inr (inr way) ↦ bridge.but (way.inference-is 0) (
+          simp (way.inference-is, way.next-is, way.walk-is, way.copies-is)
+            (let node = λ (knowledge : _).
+                  leaves _ _ _ _ (known.parts.invariant.4 knowledge) grind_qf
+                    (length way.results.result.now) (grind common_steps) in
+                (grind node, grind, grind, grind,
+                  λ knowledge.
+                    finishes _ _ _ _ _ _ (known.parts.invariant.4 knowledge) grind_qf assumption
+                      assumption,
+                  grind),
+              refl))
+    ]

@@ -1,113 +1,165 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What is lent to the specializer.
+//! The stage of a proved dev build that specializes generic calls, compiles with `flat` and links.
+//!
+//! Its steps are [`compile_crate`] for any of the crates, [`compile_rest`], [`link_parts`] and
+//! [`executable_for`].
 
-ghost { from Rattle.specializer.specs.Internal.Core use seen_entry };
-ghost { from Rattle.specializer.specs.Lending use IsLender };
-ghost { from Rattle.specializer.specs.Library use IsShelf };
-ghost { from Rattle.specializing.specs.Internal.Kinds use AreAmong };
-ghost { from Rattle.specializing.specs.Internal.Lending use AreCopiesOf, AreLentBy, ListsRead };
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
+
+mod backend;
+mod claims;
+mod copies;
+mod copy;
+mod direct;
+mod fallbacks;
+mod lending;
+mod linked;
+mod offers;
+mod order;
+mod part;
+mod reach;
+mod share;
+mod threads;
+mod units;
+mod verdict;
+mod walker;
+mod worker;
+
+ghost { from Rattle.beside.specs.Beside use BuildsBeside };
+ghost { from Rattle.codegen.specs.Program use code_of };
+ghost { from RattleLemmas.Results use IfOk };
 ghost { from std.List use map };
 
-use crate::share::Entry;
-use base::{ItemId, Name};
-use codegen::{Named, Unit};
-use layout::Item;
-use mir::{PackedDeclaration, PackedFunction};
-use specializer::{Declared, Defined, Hint, Lender, Read, Shelf};
-use std::collections::HashMap;
+use base::ItemId;
+use codegen::{BuildError, Unit, Unlinked};
+use fallback::Fallback;
+pub use lending::shelf_of;
+use limits::CompilationConfig;
+use link::Rope;
+use linked::link_beside;
+pub use linked::{Linked, link_parts};
+use object::Definition;
+use o3_worker::Worker as Optimizing;
+use offers::Offers;
+use part::{compile_rest_under, scope_after};
+pub use offers::is_of_library;
+pub use part::{Part, compile_crate, compile_rest};
+use pool::Pool;
+use runtime::RuntimeConfig;
+use specializer::{Hint, Library, Policy};
+use verdict::executable_beside;
+pub use verdict::executable_for;
 
-type Hints = HashMap<u64, Hint>;
+#[derive(Drop)]
+pub struct Built {
+    pub bytes: Rope,
+    pub unlinked: Unlinked,
+    /// How many functions were changed, and how many of them are instances.
+    pub versions: usize,
+    pub instances: usize,
+    /// How many of the instances lie behind descriptors.
+    pub declared: usize,
+    /// How many of them were compiled without being packed.
+    pub direct: usize,
+    /// The functions that `flat` left to the one-pass backend.
+    pub one_pass: Vec<ItemId>,
+    /// The functions that a pass gave up on.
+    pub fallbacks: Vec<Fallback>,
+}
 
-/// A function with no hint is unmarked.
-pub fn shelf_of<'a>(crates: &'a [Unit], hints: &[(ItemId, Hint)]) -> Shelf<'a>
-    ensures { IsShelf result }
-{
-    let (mut shelf, hints) = (Shelf::new(), by_id(hints));
-    for unit in crates {
-        define_all(&mut shelf, unit.functions(), &hints);
-        declare_all(&mut shelf, unit.declarations());
+/// All the steps, for a whole program. `more` is the code of the functions that have no MIR.
+pub fn build<level l>(
+    crates: &[Unit],
+    hints: &[(ItemId, Hint)],
+    more: &[Definition],
+    main: ItemId,
+    policy: Policy,
+    limits: CompilationConfig,
+    config: RuntimeConfig,
+    pool: &Pool,
+) -> Result<Built, BuildError>
+where
+    l >= 1,
+    logic l
+    ensures {
+        IfOk result λ it. BuildsBeside more.now limits config (map code_of crates.now) main it.bytes
     }
-    shelf
-}
-
-fn by_id(hints: &[(ItemId, Hint)]) -> Hints {
-    let mut by_id = HashMap::new();
-    for entry in hints {
-        by_id.insert(entry.0.to_bits(), entry.1);
-    }
-    by_id
-}
-
-fn define_all<'a>(shelf: &mut Shelf<'a>, functions: &'a [Named<PackedFunction>], hints: &Hints)
-    ensures { IsShelf shelf.old → IsShelf shelf.new }
 {
-    for named in functions {
-        let (id, body) = (named.id(), named.item());
-        let defined = Defined {
-            name: named.name(),
-            header: None,
-            body: Some(body),
-            hint: hint_for(hints, id.to_bits()),
-            is_generic: body.get().generics.parameter_count > 0,
-        };
-        shelf.define(id, defined);
+    let mut workers = Vec::new();
+    build_with(
+        crates,
+        hints,
+        more,
+        main,
+        policy,
+        limits,
+        config,
+        &mut workers,
+        pool,
+    )
+}
+
+/// The same. If there are `workers`, they are offered the library's functions.
+pub fn build_with<level l>(
+    crates: &[Unit],
+    hints: &[(ItemId, Hint)],
+    more: &[Definition],
+    main: ItemId,
+    policy: Policy,
+    limits: CompilationConfig,
+    config: RuntimeConfig,
+    workers: &mut Vec<Optimizing>,
+    pool: &Pool,
+) -> Result<Built, BuildError>
+where
+    l >= 1,
+    logic l
+    ensures {
+        IfOk result λ it. BuildsBeside more.now limits config (map code_of crates.now) main it.bytes
     }
-}
-
-fn hint_for(hints: &Hints, id: u64) -> Hint {
-    match hints.get(&id) {
-        Some(hint) => *hint,
-        None => Hint::Unmarked,
-    }
-}
-
-fn declare_all<'a>(shelf: &mut Shelf<'a>, declarations: &'a [Named<PackedDeclaration>])
-    ensures { IsShelf shelf.old → IsShelf shelf.new }
 {
-    for named in declarations {
-        let declared = Declared {
-            name: named.name(),
-            declaration: named.item(),
-        };
-        shelf.declare(named.id(), declared);
-    }
+    let offers = if workers.is_empty() {
+        Offers::none()
+    } else {
+        Offers::of_library(crates)
+    };
+    let mut hints = hints.to_vec();
+    offers.add_hints(crates, &mut hints);
+    let shelf = shelf_of(crates, &hints);
+    let library = Library::new(&shelf, Vec::new(), limits);
+    let scope = scope_after(&[], main, policy, offers);
+    let mut parts = Vec::new();
+    let mut fallbacks = Vec::new();
+    parts.push(compile_rest_under(main, &library, &[], &scope, &mut fallbacks, workers, pool)?);
+
+    let linked = link_beside(parts, beside::cloned(more), main, limits, config, pool)?;
+    executable_beside(crates, main, limits, &linked)?;
+    Ok(counted(&linked, fallbacks))
 }
 
-pub(crate) type Declarations = Vec<Named<PackedDeclaration>>;
-
-/// They have no names, since a name takes a search through the crates below.
-pub(crate) fn lent_by(lender: &Lender<'_, '_, '_>) -> Declarations
-    ensures { IsLender lender.now → AreLentBy lender.now result }
+fn counted(linked: &Linked, fallbacks: Vec<Fallback>) -> Built
+    ensures { result.bytes ≡ linked.now.code.bytes }
 {
-    copy_all(lender.lent())
-}
-
-fn copy_all(lent: &[(ItemId, &Item)]) -> Declarations
-    ensures { AreCopiesOf lent.now result }
-{
-    let mut copies = Vec::with_capacity(lent.len());
-    for entry in lent {
-        let declaration = PackedDeclaration::new(&entry.1.declaration());
-        copies.push(Named::new(entry.0, Name::new(""), declaration));
-    }
-    copies
-}
-
-/// Gives the functions, and adds the statics to the declarations.
-pub(crate) fn copy_read(read: &[(ItemId, Read<'_>)], declarations: &mut Declarations) -> Vec<Entry>
-    ensures lists { ListsRead (map seen_entry read.now) result declarations.new }
-    ensures keeps { AreAmong declarations.old declarations.new }
-{
-    let mut functions = Vec::with_capacity(read.len());
-    for entry in read {
-        match entry.1 {
-            Read::Function(function) => functions.push((entry.0, function.clone())),
-            Read::Static(item) => {
-                declarations.push(Named::new(entry.0, Name::new(""), item.clone()));
-            }
+    let (mut versions, mut instances) = (0usize, 0usize);
+    'shares: for share in linked.shares() {
+        'versions: for it in share.versions() {
+            versions = versions.saturating_add(1);
+            instances = instances.saturating_add(it.description().is_some() as usize);
         }
     }
-    functions
+    let direct = linked.direct_functions();
+    Built {
+        bytes: linked.code().bytes().clone(),
+        unlinked: linked.code().unlinked().clone(),
+        versions,
+        instances,
+        declared: linked::declared_in(linked.shares()).len(),
+        direct,
+        one_pass: linked.one_pass_functions().to_vec(),
+        fallbacks,
+    }
 }

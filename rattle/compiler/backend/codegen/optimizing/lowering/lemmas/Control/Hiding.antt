@@ -1,237 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The search for storage that can be hidden, and what it finds.
+-- The pass fits a call as well if some locals have their values elsewhere in memory.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.specs.Bodies use arms_with, body_of, statement_of
-from Rattle.mir.specs.Types.BodyStatement use Statement
-from Rattle.mir.specs.Walks use Tagged, in_arms, in_body, in_statement
-from Rattle.mir.types use body-Statement as Statement-variants
-from Rattle.o3_tracking.specs.Admitting use statement_is_closed
-from Rattle.to_mid.specs.Internal.Control.Hiding use
-    AllowsHiding, AreAnswered, AreHideable, Heads, IsMarked, Marked, Marks, MarksKnown, MarksMore,
-    MarksNamed, NamesBelow, PassesOnce, Test, arms_heads, body_heads, marked, own_head,
-    reads_closed, statement_heads
-use RattleLanguage.Syntax as Mir
-from RattleLists.Cases use unless_true
-from RattleLists.Members use in_parts
-from native.List use get_or, length
-from std.Bool use Bool, false, false≢true, true, ◌&&◌
-from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.o3_graph.types use Graph
+from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
+from Rattle.o3_rules.specs.Lemmas.Values.Computing use scalar_size
+from Rattle.o3_rules.specs.Lemmas.Values.Giving use image_size
+from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_typed
+from Rattle.o3_tracking.specs.Homes use Home, IsPlan, Piece, in_pieces, is_for_open, uses
+from Rattle.o3_tracking.specs.Known use Run, size_of, types
+from Rattle.o3_tracking.specs.Shared.Spots use housing
+from Rattle.to_mid.specs.Internal.Statements use Fits, IsHoused, types_of
+from Rattle.to_mid.types use function-Lowering as Lowering, value-Value as Value
+from RattleFunction.Proofs.Blocks use by_test
+from native.List use get_elem?
+from std.Bool use false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, ◌∙◌, ◌≡◌
 
-true_is_inside :
-    (flags : List Bool) (local : ℕ) → get_or flags local false ≡ true → local < length flags
-true_is_inside [] _ never = absurd (false≢true never)
-true_is_inside (_ ∷ _) zero _ = omega only
-true_is_inside (_ ∷ rest) (suc local) is = omega only (true_is_inside rest local is)
+pub record IsMoved (it : Run) (pass : Lowering) (local : ℕ) (home : Home) : Type 0 where
+  pub is_large : 16 < size_of it local
+  pub has_types : types_of pass ≡ types it
+  pub is_housed : (value : Value)
+      → get_elem? pass.homes local ≡ some value
+      → (value.size ≡ size_of it local) × (value.size < 2 ^ 31) × IsHoused it pass.out value home
 
-pub answers_next : (flags unread : List Bool) (answer : Bool)
-    → AreAnswered flags unread
-    → (answer ≡ true → get_or flags (length unread) false ≡ false)
-    → AreAnswered flags (unread ++ [ answer ])
-answers_next [] _ _ _ _ = record { each = λ _ _. refl }
-answers_next (_ ∷ _) [] _ _ last = record {
-  each = elim [ zero ↦ last | suc _ ↦ λ never. absurd (false≢true never) ];
-}
-answers_next (_ ∷ flags) (_ ∷ unread) answer answered last =
-    let later =
-      answers_next flags unread answer (record { each = λ local. answered.each (suc local) })
-        last in
-    record { each = elim [ zero ↦ answered.each 0 | suc local ↦ later.each local ] }
+mod _ {it : Run} {graph : Graph} {pass : Lowering} (home : ℕ → Home)
+    (is_plan : IsPlan (housing it home))
+    (each : (local : ℕ)
+      → is_for_open (home local) ≡ false
+      → (home local ≡ it.plan.home local) ⊎ IsMoved it pass local (home local))
+    (in_registers : (local : ℕ) (pieces : List Piece)
+      → home local ≡ in_pieces pieces
+      → it.plan.home local ≡ in_pieces pieces)
+    (was_used : (local register : ℕ)
+      → uses (home local) register ≡ true
+      → uses (it.plan.home local) register ≡ true) where
+  was_closed : (local : ℕ)
+      → is_for_open (home local) ≡ false
+      → home local ≡ it.plan.home local
+      → it.plan.is_open local ≡ false
+  was_closed local closed same = it.is_plan.knows_open local ∙ rw same at closed
 
--- ## The statements that a walk has still to find
-
-abbrev pub heads_in : Tagged (Unit {0}) → Heads
-heads_in [] = []
-heads_in (first ∷ rest) = statement_heads first.0 ++ heads_in rest
-
-pub body_is_left : (body : Mir.Body) (after : Tagged (Unit {0}))
-    → heads_in (in_body tt body after) ≡ body_heads body ++ heads_in after
-body_is_left Mir.skip _ = refl
-body_is_left (Mir.◌⨾◌ first rest) after = rw (body_is_left rest after, append_assoc) refl
-
-arms_are_left : (arms : Mir.Arms) (after : Tagged (Unit {0}))
-    → heads_in (in_arms tt arms after) ≡ arms_heads arms ++ heads_in after
-arms_are_left (Mir.arm _ body rest) after =
-    body_is_left body _ ∙ rw (arms_are_left rest after, append_assoc) refl
-arms_are_left (Mir.otherwise body) after = body_is_left body after
-
-pub inside_is_left : (statement : Statement) (after : Tagged (Unit {0}))
-    → ((a b c d e : _) → statement ≡ Statement-variants.WithWitness a b c d e → ⊥)
-    → let it = statement_of statement in
-      own_head it ++ heads_in (in_statement tt it after) ≡ statement_heads it ++ heads_in after
-inside_is_left (Statement-variants.WithWitness a b c d e) _ never = absurd (never a b c d e refl)
-inside_is_left (Statement-variants.WithStorage _ _ body) after _ =
-    rw (body_is_left (body_of body) after)
-inside_is_left (Statement-variants.Cond _ on_true on_false) after _ =
-    rw (body_is_left (body_of on_true) _, body_is_left (body_of on_false) after, append_assoc) refl
-inside_is_left (Statement-variants.Switch _ arms last) after _ =
-    rw (arms_are_left (arms_with body_of arms last) after)
-inside_is_left (Statement-variants.Block body) after _ = body_is_left (body_of body) after
-inside_is_left (Statement-variants.Loop body) after _ = body_is_left (body_of body) after
-inside_is_left _ _ _ = refl
-
--- ## Names
-
-pub no_more : (flags : List Bool) → MarksMore flags flags
-no_more _ = record { size = refl; stays = λ _ was. was }
-
-pub more_and_more :
-    {old middle new : List Bool} → MarksMore old middle → MarksMore middle new → MarksMore old new
-more_and_more sooner later = record {
-  size = later.size ∙ sooner.size;
-  stays = λ local was. later.stays local (sooner.stays local was);
-}
-
-still_passes : {old new : List Bool} {test : Test}
-    → MarksMore old new
-    → PassesOnce old test
-    → PassesOnce new test
-still_passes more passes is_left_out spares =
-    passes is_left_out λ local was. spares local (more.stays local was)
-
-pub names_none : (named : List Bool) → MarksNamed named named λ _. true
-names_none named = record { more = no_more named; passes = λ _ _. refl }
-
-pub names_both : {old middle new : List Bool} {first second : Test}
-    → MarksNamed old middle first
-    → MarksNamed middle new second
-    → MarksNamed old new λ is_left_out. first is_left_out && second is_left_out
-names_both first second = record {
-  more = more_and_more first.more second.more;
-  passes = λ is_left_out spares.
-      rw (still_passes second.more first.passes is_left_out spares,
-        second.passes is_left_out spares);
-}
-
-pub names_less : {old new : List Bool} {test : Test} (wanted : Test)
-    → MarksNamed old new test
-    → ((is_left_out : ℕ → Bool) → test is_left_out ≡ true → wanted is_left_out ≡ true)
-    → MarksNamed old new wanted
-names_less _ names implies = record {
-  more = names.more;
-  passes = λ is_left_out spares. implies is_left_out (names.passes is_left_out spares);
-}
-
--- What is left to mark is enough.
-abbrev pub NamesAfter : (old now : List Bool) (rest whole : Test) → Type 0
-NamesAfter old now rest whole =
-    (last : List Bool) → MarksNamed now last rest → MarksNamed old last whole
-
--- ## Marks
-
-mod _ {layouts : Layouts} where
-  pub marks_nothing : {old new : List Bool} (shown : List Bool)
-      → MarksMore old new
-      → Marks layouts [] (marked old shown) (marked new shown)
-  marks_nothing shown more = record {
-    named = more;
-    shown = no_more shown;
-    marks = λ _ never. absurd never;
-  }
-
-  still_named : {old new : List Bool} (head : Mir.Statement) {test : Test}
-      → MarksMore old new
-      → (NamesBelow (length old) head → PassesOnce old test)
-      → NamesBelow (length new) head
-      → PassesOnce new test
-  still_named _ more passes below = still_passes more (passes (rw more.size at below))
-
-  still_marked : {old new : Marked} {heads : Heads} (head : Mir.Statement)
-      → Marks layouts heads old new
-      → IsMarked layouts old head
-      → IsMarked layouts new head
-  still_marked (Mir.with_storage pointer _ _) later was = λ inside.
-      elim (was (rw (← later.shown.size) inside)) [
-        | inl can ↦ inl can
-        | inr shown ↦ inr (later.shown.stays pointer shown)
-      ]
-  still_marked head later was = still_named head later.named was
-
-  pub marks_both : {first second : Heads} {old middle new : Marked}
-      → Marks layouts first old middle
-      → Marks layouts second middle new
-      → Marks layouts (first ++ second) old new
-  marks_both {first} {second} sooner later = record {
-    named = more_and_more sooner.named later.named;
-    shown = more_and_more sooner.shown later.shown;
-    marks = λ head listed. elim (in_parts first second head listed) [
-      | inl early ↦ still_marked head later (sooner.marks head early)
-      | inr late ↦ later.marks head late
+  pub fits_housing :
+      Fits it graph pass → Fits (record it { plan = housing it home; is_plan = is_plan }) graph pass
+  fits_housing fits = record {
+    input = fits.input;
+    needs = fits.needs;
+    is_linked = fits.is_linked;
+    is_function = fits.is_function;
+    has_layouts = fits.has_layouts;
+    has_signatures = fits.has_signatures;
+    has_generics = fits.has_generics;
+    has_count = fits.has_count;
+    has_types = λ local ty closed found. elim (each local closed) [
+      | inl same ↦ fits.has_types local ty (was_closed local closed same) found
+      | inr moved ↦ ap (λ all. get_elem? all local) moved.has_types ∙ found
     ];
-  }
-
-  pub marks_one : {old new : Marked} (head : Mir.Statement)
-      → MarksMore old.named new.named
-      → MarksMore old.shown new.shown
-      → IsMarked layouts new head
-      → Marks layouts [ head ] old new
-  marks_one _ named shown is_marked = record {
-    named = named;
-    shown = shown;
-    marks = λ _. elim [
-      | inl same ↦ subst⁻¹ (IsMarked layouts _) same is_marked
-      | inr never ↦ absurd never
+    has_started = fits.has_started;
+    has_declarations = fits.has_declarations;
+    is_sound = fits.is_sound;
+    has_graph = record {
+      is_graph = fits.has_graph.is_graph;
+      has_names = fits.has_graph.has_names;
+      has_area = fits.has_graph.has_area;
+    };
+    has_slots = fits.has_slots;
+    has_homes = λ local value closed found. elim (each local closed) [
+      | inl same ↦ rw same (fits.has_homes local value (was_closed local closed same) found)
+      | inr moved ↦ moved.is_housed value found
     ];
+    has_words = λ local ty value closed exists is_typed is_word. elim (each local closed) [
+      | inl same ↦
+          same
+          ∙ fits.has_words local ty value (was_closed local closed same) exists is_typed is_word
+      | inr moved ↦
+          let (image, is_image, _, _, _) = image_of_typed it.context value ty is_typed in
+          absurd (
+            omega only (moved.is_large, image_size it local ty value image exists is_typed is_image,
+              scalar_size it.context.declarations (is_for_x86 it) value image is_image is_word.0))
+    ];
+    has_pairs = λ local ty value closed exists is_typed is_other is_small.
+        elim (each local closed) [
+          | inl same ↦
+              same
+              ∙ fits.has_pairs local ty value (was_closed local closed same) exists is_typed
+                  is_other is_small
+          | inr moved ↦ absurd (omega only (moved.is_large, is_small))
+        ];
+    are_covered = λ local ty pieces exists is_home.
+        fits.are_covered local ty pieces exists (in_registers local pieces is_home);
+    own_registers = λ register early.
+        let (is_free, own) = fits.own_registers register early in
+        (is_free, λ local used. own local (was_used local register used));
+    temporaries = λ register late others.
+        let (is_free, unused) = fits.temporaries register late others in
+        (is_free,
+          λ local.
+            by_test (uses (home local) register)
+              (λ used. absurd (cc only (was_used local register used, unused local))) λ idle. idle);
+    has_table = fits.has_table;
+    has_result = fits.has_result;
+    has_passing = fits.has_passing;
+    has_anchor = fits.has_anchor;
   }
-
-  mod _ {old new : List Bool} (shown : List Bool) where
-    known_passes : (statement : Mir.Statement)
-        → MarksKnown old new statement
-        → NamesBelow (length new) statement
-        → PassesOnce new λ is_left_out. reads_closed is_left_out statement
-    known_passes _ known below = known.passes (rw known.more.size at below)
-
-    pub marks_known : (statement : Statement)
-        → ((a b c : _) → statement ≡ Statement-variants.WithStorage a b c → ⊥)
-        → MarksKnown old new (statement_of statement)
-        → Marks layouts (own_head (statement_of statement)) (marked old shown) (marked new shown)
-    marks_known (Statement-variants.WithStorage a b c) never _ = absurd (never a b c refl)
-    marks_known (Statement-variants.Cond _ _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Switch _ _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Assign _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Store _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Vector _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Bulk _ _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Call _ _ _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known (Statement-variants.Return _) _ known =
-        marks_one _ known.more (no_more shown) (known_passes _ known)
-    marks_known _ _ known = marks_nothing shown known.more
-
-  mod _ (it : Marked) (unread : List Bool) (named : AreAnswered it.named unread)
-      (shown : AreAnswered it.shown unread)
-      (sizes : (length unread ≡ length it.named) × (length unread ≡ length it.shown)) where
-    reads_none : (head : Mir.Statement) {test : Test}
-        → (NamesBelow (length it.named) head → PassesOnce it.named test)
-        → NamesBelow (length unread) head
-        → test (λ local. get_or unread local false) ≡ true
-    reads_none _ passes below = passes (rw sizes.0 at below) _ λ local is_named.
-        unless_true _ λ is_unread. false≢true (sym (named.each local is_unread) ∙ is_named)
-
-    allows_hiding :
-        (head : Mir.Statement) → IsMarked layouts it head → AllowsHiding layouts unread head
-    allows_hiding (Mir.with_storage pointer _ _) is_marked = λ is_unread.
-        elim (is_marked (rw (← sizes.1) (true_is_inside unread pointer is_unread))) [
-          | inl can ↦ can
-          | inr is_shown ↦ absurd (false≢true (sym (shown.each pointer is_unread) ∙ is_shown))
-        ]
-    allows_hiding head is_marked =
-        reads_none head {test = λ is_left_out. statement_is_closed is_left_out head} is_marked
-
-    pub are_hideable : (heads : Heads) (old : Marked)
-        → Marks layouts heads old it
-        → AreHideable layouts unread heads
-    are_hideable _ _ marks = record {
-      each = λ head listed. allows_hiding head (marks.marks head listed);
-    }

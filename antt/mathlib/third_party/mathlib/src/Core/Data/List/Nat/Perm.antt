@@ -1,127 +1,78 @@
--- Copyright (c) 2024 Lean FRO. All rights reserved.
+-- Copyright (c) 2026 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Algebra.Arithmetic.Nat use
+    associative_hmul as Nat-associative_hmul, commutative_hmul,
+    lawful_identity_hmul as Nat-lawful_identity_hmul
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt, has_mul as Nat-has_mul
+from mathlib.Algebra.Arithmetic.NatZero use has_one_of_of_nat
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-from mathlib.Core.Data.List.Basic use List-has_append, ◌~◌
-from mathlib.Core.GetElem use List-has_get_elem, ◌⟬◌⟭'◌, ◌⟬◌⟭?
-from mathlib.Core.Prelude use Nat-dec_lt, Nat-has_min, Option-coded
+from mathlib.Core.Core use Std-LawfulIdentity-to_lawful_left_identity
+from mathlib.Core.Prelude use Nat-nat_pow, has_pow_nat
+from mathlib.Instances.Parts.Base use lists, mere_types
 from mathlib.Prelude.Base use
-    Coded, El, El-mere, List, ap, by_em, min, subst, suc, sym, ℕ, ≡_mere, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌,
-    ◌<◌, ◌∙◌, ◌≡◌, ◌≤◌
-from mathlib.Solve.Omega use nat_arith
-from std.List use ◌∷◌
-
+    List, ap, fun_ext, obtain, or_elim, or_inl, or_inr, refl, suc, sym, zero, ℕ, ∃, ◌*◌, ◌++◌, ◌<◌,
+    ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌
+from std.List use [], ◌∷◌
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use drop, take
+  pub from mathlib.Core.Data.List.Basic.List use replicate, reverse
   pub from mathlib.Core.Data.List.Lemmas.List use
-      ext_get_elem?, set-append_right, set-get_elem_self, set_comm
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
-      drop-append_of_le-length, get_elem?-drop, get_elem?-take, length-take
-  pub from mathlib.Core.Data.List.Perm.List use cons-append-cons-perm
-  pub from mathlib.Core.Data.List.TakeDrop.List use length-drop, take-append-drop
-  pub from mathlib.Core.GetElem.List use get_elem-cons-drop
-  pub from mathlib.Core.Prelude.List use length
-  unfoldable pub from mathlib.Core.Prelude.List use set
-
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Perm.List.Perm use append_left, drop, of_eq, refl, take
+      foldl-eq-foldr-reverse, mem-cons, not-mem-nil, prod-append, prod-reverse
+  pub from mathlib.Core.Prelude.List use foldl
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-one_iff, mul_comm
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      mul-eq-zero, pos_of_mul-pos_left, pos_of_mul-pos_right
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use mul-pos
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
 
 pub mod List where
-  -- Helper lemma for `List.set-set-perm`
-  set-set-perm' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {as' : List α} {i j : ℕ} (h₁ : i < length as')
-      (h₂ : i + j < length as') (hj : 0 < j)
-      → set (set as' i (as' ⟬ i + j ⟭' h₂)) (i + j) (as' ⟬ i ⟭' h₁) ~ as'
-  unfolding set
-  set-set-perm' {α} {as'} {i} {j} h₁ h₂ hj =
-      subst (λ z. set (set z i (as' ⟬ i + j ⟭' h₂)) (i + j) (as' ⟬ i ⟭' h₁) ~ z)
-        (sym (
-          sym (take-append-drop i as')
-          ∙ ap (λ t. take i as' ++ t)
-              (sym (get_elem-cons-drop h₁)
-                ∙ ap (λ t. as' ⟬ i ⟭' h₁ ∷ t)
-                    (ap (drop (i + 1)) (sym (take-append-drop (i + j) as'))
-                      ∙ drop-append_of_le-length {i = i + 1} (rw length-take (omega nat_arith))
-                      ∙ ap (λ t. drop (i + 1) (take (i + j) as') ++ t)
-                          (sym (get_elem-cons-drop h₂))))))
-        (key (take i as') (drop (i + 1) (take (i + j) as')) (drop (i + j + 1) as') (as' ⟬ i ⟭' h₁)
-          (as' ⟬ i + j ⟭' h₂) (rw length-take (omega nat_arith))
-          (hM _ _ _ length-take length-drop length-take))
-    where
-      hM : (a b c : ℕ)
-          → a ≡ min i (length as')
-          → b ≡ c - (i + 1)
-          → c ≡ min (i + j) (length as')
-          → a + suc b ≡ i + j
-      hM a b c ea eb ec = omega nat_arith
+  pub prod-eq-zero_iff_exists_zero_nat : {l : List ℕ} → prod l ≡ 0 ↔ ∃ λ (x : ℕ). x ∈ l × x ≡ 0
+  unfolding foldr prod
+  prod-eq-zero_iff_exists_zero_nat {l = []} =
+      (λ e. absurd omega, λ h. obtain h λ x hx. absurd (not-mem-nil hx.0))
+  prod-eq-zero_iff_exists_zero_nat {l = x ∷ xs} =
+      (λ e.
+          or_elim (Nat.mul-eq-zero.0 e) (λ h. ∣ (x, (mem-cons.1 (or_inl refl), h)) ∣₁)
+            λ h.
+              obtain ((prod-eq-zero_iff_exists_zero_nat).0 h)
+                λ y hy. ∣ (y, (mem-cons.1 (or_inr hy.0), hy.1)) ∣₁,
+        λ h. obtain h λ y hy.
+          or_elim (mem-cons.0 hy.0) (λ p. Nat.mul-eq-zero.1 (or_inl (sym p ∙ hy.1)))
+            λ q. Nat.mul-eq-zero.1 (or_inr
+                ((prod-eq-zero_iff_exists_zero_nat).1 (∣ (y, (q, hy.1)) ∣₁))))
 
-      sk : (a k : ℕ) → a + k - a ≡ k
-      sk a k = omega nat_arith
+  pub prod-pos_iff_forall_pos_nat : {l : List ℕ} → 0 < prod l ↔ ((x : ℕ) → x ∈ l → 0 < x)
+  unfolding foldr prod
+  prod-pos_iff_forall_pos_nat {l = []} =
+      (λ _ x m. absurd (not-mem-nil m), λ _. Nat.lt-one_iff.1 refl)
+  prod-pos_iff_forall_pos_nat {l = x ∷ xs} =
+      (λ h y m.
+          or_elim (mem-cons.0 m) (λ p. rw p (Nat.pos_of_mul-pos_right h))
+            ((prod-pos_iff_forall_pos_nat).0 (Nat.pos_of_mul-pos_left h) y),
+        λ f.
+          Nat.mul-pos (f x (mem-cons.1 (or_inl refl)))
+            ((prod-pos_iff_forall_pos_nat).1 λ y q. f y (mem-cons.1 (or_inr q))))
 
-      sr : (A T : List α) (z : α) (k : ℕ) → set (A ++ T) (length A + k) z ≡ A ++ set T k z
-      sr A T z k = rw (set-append_right (length A + k) z (omega nat_arith), sk (length A) k)
+  pub prod-replicate_nat : {n a : ℕ} → prod (replicate n a) ≡ a ^ n
+  unfolding foldr prod Nat.pow
+  prod-replicate_nat {n = zero} = refl
+  prod-replicate_nat {n = suc n} {a} = rw (prod-replicate_nat {n = n}, Nat.mul_comm a) refl
 
-      key : (L1 M R : List α) (x y : α)
-          → length L1 ≡ i
-          → length L1 + suc (length M) ≡ i + j
-          → set (set (L1 ++ (x ∷ (M ++ (y ∷ R)))) i y) (i + j) x ~ L1 ++ (x ∷ (M ++ (y ∷ R)))
-      key L1 M R x y eL eM =
-          rw (← eM, ← eL)
-            (subst (λ t. t ~ L1 ++ (x ∷ (M ++ (y ∷ R))))
-              (sym (
-                ap (λ t. set t (length L1 + suc (length M)) x) (sr L1 (x ∷ (M ++ (y ∷ R))) y 0)
-                ∙ sr L1 (y ∷ (M ++ (y ∷ R))) x (suc (length M))
-                ∙ ap (λ t. L1 ++ (y ∷ t)) (sr M (y ∷ R) x 0)))
-              (Perm.append_left L1 cons-append-cons-perm))
+  pub prod-append_nat : {l₁ l₂ : List ℕ} → prod (l₁ ++ l₂) ≡ prod l₁ * prod l₂
+  prod-append_nat = prod-append
 
-  pub set-set-perm {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {as' : List α} {i j : ℕ} (h₁ : i < length as')
-      (h₂ : j < length as')
-      → set (set as' i (as' ⟬ j ⟭' h₂)) j (as' ⟬ i ⟭' h₁) ~ as'
-  set-set-perm {as'} {i} {j} h₁ h₂ =
-      by_em (i ≡ j)
-        (λ e.
-          subst
-            (λ k. (hk : k < length as') → set (set as' i (as' ⟬ k ⟭' hk)) k (as' ⟬ i ⟭' h₁) ~ as') e
-            (λ hk. rw (set-get_elem_self hk, set-get_elem_self h₁) (Perm.refl as')) h₂)
-        λ n. by_em (i < j) (q h₁ h₂) λ m. rw (set_comm _ _ n) (q h₂ h₁ (omega nat_arith))
-    where
-      q : {a b : ℕ} (ha : a < length as') (hb : b < length as')
-          → a < b
-          → set (set as' a (as' ⟬ b ⟭' hb)) b (as' ⟬ a ⟭' ha) ~ as'
-      q {a} {b} ha hb h =
-          let t : a + (b - a) ≡ b = omega (nat_arith, h) in
-          subst
-            (λ c. (hc : c < length as') → set (set as' a (as' ⟬ c ⟭' hc)) c (as' ⟬ a ⟭' ha) ~ as') t
-            (λ hc. set-set-perm' ha hc (omega (nat_arith, h))) hb
+  pub prod-reverse_nat : (xs : List ℕ) → prod (reverse xs) ≡ prod xs
+  prod-reverse_nat xs = prod-reverse xs
 
-  pub mod Perm where
-    -- Variant of `List.Perm.take` specifying that the permutation is constant after `i`
-    -- elementwise.
-    pub take_of_get_elem? {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (h : l₁ ~ l₂) {i : ℕ}
-        (w : (j : ℕ) → i ≤ j → l₁ ⟬ j ⟭? ≡ l₂ ⟬ j ⟭?)
-        → List.take i l₁ ~ List.take i l₂
-    take_of_get_elem? h {i} w = take h (
-        of_eq (
-          ext_get_elem? λ j.
-            let e : i ≤ i + j = omega nat_arith in
-            rw (get_elem?-drop, get_elem?-drop) (w (i + j) e)))
+  pub prod-eq-foldl_nat : {xs : List ℕ} → prod xs ≡ foldl ◌*◌ 1 xs
+  unfolding prod
+  prod-eq-foldl_nat {xs} =
+      rw (foldl-eq-foldr-reverse, ← prod-reverse_nat xs)
+        (ap (λ f. foldr f 1 (reverse xs)) (fun_ext λ x. fun_ext (Nat.mul_comm x)))
 
-    -- Variant of `List.Perm.drop` specifying that the permutation is constant before `i`
-    -- elementwise.
-    pub drop_of_get_elem? {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (h : l₁ ~ l₂) {i : ℕ}
-        (w : (j : ℕ) → j < i → l₁ ⟬ j ⟭? ≡ l₂ ⟬ j ⟭?)
-        → List.drop i l₁ ~ List.drop i l₂
-    drop_of_get_elem? h {i} w = drop h (
-        of_eq (
-          ext_get_elem? λ j.
-            rw (get_elem?-take, get_elem?-take)
-              (by_em (El (j <ᵖ i)) (λ c. rw (ite-eq_left c, ite-eq_left c) (w j c))
-                λ c. rw (ite-eq_right c, ite-eq_right c))))
+-- ── rulesets
+pub ruleset simps = (List.prod-replicate_nat)

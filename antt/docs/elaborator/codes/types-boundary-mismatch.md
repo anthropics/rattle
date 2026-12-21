@@ -1,35 +1,92 @@
-# The types of fields that `crates/antt-elab/src/matter/boundary_mismatch.rs` declares
+# The types of fields that `crates/antt-elab/src/matter/cannot_infer.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `ComparedOnAFace`
+## `CheckedOnly`
 
-Which two things were compared on a face.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `part-and-an-earlier-part` | `PartAndAnEarlierPart` | a tube, a face or a part of what is written under `former`, and an earlier one of the same | `former: Former` |
-| `part-and-the-cap` | `PartAndTheCap` | a tube of a composition, which is written under `former`, and the cap | `former: Former` |
-| `term-and-the-faces-of-its-subtype` | `TermAndTheFacesOfItsSubtype` | a term that is checked into a cubical subtype, and what the type requires | none |
-| `what-meets-the-boundary-of-its-extension-type` | `WhatMeetsTheBoundaryOfItsExtensionType` | What is checked against an extension (path) type, and what the type requires. `what`: what is checked, as the caller names it: "this λ's body", "the `loop` case". | `what: NotYet` |
-
-## `Plainly`
-
-What a case gives at a face and what is wanted there, both taken with the match's index equations proved by `refl`. As they are compared the two are functions of those proofs, and are printed as that machinery.
+A form that has no rule of synthesis, or none as it is written.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `differ` | `Differ` | the two are then printed differently, and otherwise than they are quoted `found`: what the case gives on the face. `required`: what is demanded there. `in_antts_notation`: `required` holds a form that is not known to print as it is written: an abstraction over a dimension, an item with an implicit argument, a projection, a tuple. The sentence says so. | `found: ShownTerm`; `required: ShownTerm`; `in_antts_notation: bool` |
-| `printed-alike` | `PrintedAlike` | the two are then printed alike: as they are compared they differ in the equations' proofs alone | `both: ShownTerm` |
+| `elim` | `Elim` | `elim` without its scrutinee or its motive | none |
+| `empty-record` | `EmptyRecord` | `record {}` | none |
+| `endpoint` | `Endpoint` | `0` or `1` | none |
+| `hcom` | `Hcom` | `hcom` | none |
+| `lambda` | `Lambda` | a λ | none |
+| `numeral` | `Numeral` | a numeral | none |
+| `quoted-text` | `QuotedText` | a quoted text | none |
+| `record-value` | `RecordValue` | `record { … }` with fields | none |
+| `system` | `System` | a system | none |
+| `tuple` | `Tuple` | a tuple | none |
+| `unfold` | `Unfold` | `unfold … in` | none |
+| `vin` | `Vin` | `vin` | none |
 
-## `UnderEquations`
+## `GivenOption`
 
-Of a face's refusal at an indexed type.
+An option as a call of a tactic gives it: `depth 7`.
 
 | Field | Type | What it is |
 |---|---|---|
-| `proofs` | `Vec<NamedItem>` | the names under which the two values show the equations' proofs |
-| `plainly` | `Option<Plainly>` | the two values in plain terms, where that says more than the two as they are quoted |
-| `moved` | `bool` | the end point is an `fcoe` or an `hcom`, the two values show a hypothesis, and no motive is written: the advice names a motive and a variable index |
+| `word` | `DeclaredSyntax` |  |
+| `number` | `u64` |  |
+
+## `LooksInto`
+
+What of its text an `elim` expression that waits has to look into.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `the-expected-type` | `TheExpectedType` | the type that is expected of an `elim [ … ]` with no scrutinee: it is stuck on what is open | none |
+| `the-type-of-an-argument` | `TheTypeOfAnArgument` | the type of an argument of the form's own function, the first that names what is open: of what is matched on, or of an implicit argument that the form opens before it | `ty: ShownTerm` |
+| `the-type-of-what-is-matched` | `TheTypeOfWhatIsMatched` | the type of what is matched on, the scrutinee or a part of it: it is stuck on what is open | none |
+| `what-is-open` | `WhatIsOpen` | something else that is stuck on what is open, such as an index | none |
+
+## `Mentioned`
+
+The first thing that a term mentions and that is not determined yet.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `a-hole` | `AHole` | a hole | `which: Open` |
+| `a-level` | `ALevel` | A level. `a_part_of`: the metavariable that the level belongs to, if any: a type that was refined, or a hole. | `which: FirstOpen`; `a_part_of: Option<Open>`; `decided_by: NotYet` |
+| `a-metavariable` | `AMetavariable` | any other metavariable | `which: Open`; `decided_by: NotYet` |
+| `a-term-that-waits` | `ATermThatWaits` | a term whose check waits | `undetermined: Undetermined` |
+
+## `SectionStatesNoType`
+
+Why a section of a constructor states no type of its own.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `path-constructor` | `PathConstructor` | it is a path constructor | none |
+| `several-declare-it` | `SeveralDeclareIt` | several data types in scope have a constructor of this name | none |
+
+## `StatesNoType`
+
+Why a constructor states no type of its own where it stands.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `not-exactly-applied` | `NotExactlyApplied` | it is not applied to exactly its fields and dimensions | none |
+| `several-declare-it` | `SeveralDeclareIt` | several data types declare it | none |
+
+## `WaitedFor`
+
+The metavariable or the hole that a match needs to know.
+
+| Field | Type | What it is |
+|---|---|---|
+| `undetermined` | `Undetermined` | it, with what decides it, and, if it stands in for a term that waits for its type, what that waits for |
+| `reason` | `Reason` | whose it is, and where it was introduced: the clause after the sentence |
+
+## `WaitedForALevel`
+
+The level metavariable that a match needs to know.
+
+| Field | Type | What it is |
+|---|---|---|
+| `shown_as` | `MetaName` |  |
+| `decided_by` | `NotYet` | what decides it: what to write |
+| `reason` | `Reason` | whose it is, and where it was introduced: the clause after the sentence |

@@ -3,1700 +3,931 @@
 -- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Besicovitch covering theorems
+-- # Satellite configurations for Besicovitch covering lemma in vector spaces
 --
--- The topological Besicovitch covering theorem ensures that, in a nice metric space, there exists a
--- number `N` such that, from any family of balls with bounded radii, one can extract `N` families,
--- each made of disjoint balls, covering together all the centers of the initial family.
+-- The Besicovitch covering theorem ensures that, in a nice metric space, there exists a number `N`
+-- such that, from any family of balls with bounded radii, one can extract `N` families, each made
+-- of disjoint balls, covering together all the centers of the initial family.
 --
--- By "nice metric space", we mean a technical property stated as follows: there exists no satellite
--- configuration of `N + 1` points (with a given parameter `τ > 𝟙`). Such a configuration is a
+-- A key tool in the proof of this theorem is the notion of a satellite configuration, i.e., a
 -- family of `N + 1` balls, where the first `N` balls all intersect the last one, but none of them
--- contains the center of another one and their radii are controlled. This property is for instance
--- satisfied by finite-dimensional real vector spaces.
+-- contains the center of another one and their radii are controlled. This is a technical notion,
+-- but it shows up naturally in the proof of the Besicovitch theorem (which goes through a greedy
+-- algorithm): to ensure that in the end one needs at most `N` families of balls, the crucial
+-- property of the underlying metric space is that there should be no satellite configuration of
+-- `N + 1` points.
 --
--- In this file, we prove the topological Besicovitch covering theorem,
--- in `Besicovitch.exist_disjoint_covering_families`.
---
--- The measurable Besicovitch theorem ensures that, in the same class of metric spaces, if at every
--- point one considers a class of balls of arbitrarily small radii, called admissible balls, then
--- one can cover almost all the space by a family of disjoint admissible balls.
--- It is deduced from the topological Besicovitch theorem, and proved
--- in `Besicovitch.exists_disjoint_closed_ball-covering-ae`.
---
--- This implies that balls of small radius form a Vitali family in such spaces. Therefore, theorems
--- on differentiation of measures hold as a consequence of general results. We restate them in this
--- context to make them more easily usable.
+-- This file is devoted to the study of this property in vector spaces: we prove the main result of
+-- [Füredi and Loeb, On the best constant for the Besicovitch covering theorem][furedi-loeb1994],
+-- which shows that the optimal such `N` in a vector space coincides with the maximal number of
+-- points one can put inside the unit ball of radius `2` under the condition that their distances
+-- are bounded below by `1`. In particular, this number is bounded by `5 ^ dim` by a straightforward
+-- measure argument.
 --
 -- ## Main definitions and results
 --
--- * `Besicovitch.SatelliteConfig α N τ` is the type of all satellite configurations of `N + 1`
---   points in the metric space `α`, with parameter `τ`.
--- * `HasBesicovitchCovering` is a class recording that there exist `N` and `τ > 𝟙` such that
---   there is no satellite configuration of `N + 1` points with parameter `τ`.
--- * `Besicovitch.exist_disjoint_covering_families` is the topological Besicovitch covering theorem:
---   from any family of balls one can extract finitely many disjoint subfamilies covering the same
---   set.
--- * The measurable Besicovitch covering theorem: from any family of balls with arbitrarily small
---   radii at every point, one can extract countably many disjoint balls covering almost all the
---   space. While the value of `N` is relevant for the precise statement of the topological
---   Besicovitch theorem, it becomes irrelevant for the measurable one. Therefore, this statement is
---   expressed using the class `HasBesicovitchCovering`.
---
--- We also restate the following specialized versions of general theorems on differentiation of
--- measures:
--- * `Besicovitch.ae-Tendsto-rn_deriv` ensures that `ρ (closed_ball x r) / μ (closed_ball x r)`
---   tends almost surely to the Radon-Nikodym derivative of `ρ` with respect to `μ` at `x`.
--- * `Besicovitch.ae-Tendsto-measure-inter-div` states that almost every point in an arbitrary set
---   `s` is a Lebesgue density point, i.e., `μ (s ∩ closed_ball x r) / μ (closed_ball x r)` tends to
---   `𝟙` as `r` tends to `𝟘`. A stronger version for measurable sets is given in
---   `Besicovitch.ae-Tendsto-measure-inter-div_of_MeasurableSet`.
---
--- ## Implementation
---
--- #### Sketch of proof of the topological Besicovitch theorem:
---
--- We choose balls in a greedy way. First choose a ball with maximal radius (or rather, since there
--- is no guarantee the maximal radius is realized, a ball with radius within a factor `τ` of the
--- supremum). Then, remove all balls whose center is covered by the first ball, and choose among the
--- remaining ones a ball with radius close to maximum. Go on forever until there is no available
--- center (this is a transfinite induction in general).
---
--- Then define inductively a coloring of the balls. A ball will be of color `i` if it intersects
--- already chosen balls of color `0`, ..., `i - 1`, but none of color `i`. In this way, balls of the
--- same color form a disjoint family, and the space is covered by the families of the different
--- colors.
---
--- The nontrivial part is to show that at most `N` colors are used. If one needs `N + 1` colors,
--- consider the first time this happens. Then the corresponding ball intersects `N` balls of the
--- different colors. Moreover, the inductive construction ensures that the radii of all the balls
--- are controlled: they form a satellite configuration with `N + 1` balls (essentially by definition
--- of satellite configurations). Since we assume that there are no such configurations, this is a
--- contradiction.
---
--- #### Sketch of proof of the measurable Besicovitch theorem:
---
--- From the topological Besicovitch theorem, one can find a disjoint countable family of balls
--- covering a proportion > 1 / (N + 1) of the space. Taking a large enough finite subset of these
--- balls, one gets the same property for finitely many balls. Their union is closed. Therefore, any
--- point in the complement has around it an admissible ball not intersecting these finitely many
--- balls. Applying again the topological Besicovitch theorem, one extracts from these a disjoint
--- countable subfamily covering a proportion > 1 / (N + 1) of the remaining points, and then even a
--- disjoint finite subfamily. Then one goes on again and again, covering at each step a positive
--- proportion of the remaining points, while remaining disjoint from the already chosen balls. The
--- union of all these balls is the desired almost everywhere covering.
+-- * `multiplicity E` is the maximal number of points one can put inside the unit ball
+--   of radius `2` in the vector space `E`, under the condition that their distances
+--   are bounded below by `1`.
+-- * `Besicovitch.multiplicity-le E` shows that `Besicovitch.multiplicity E ≤ 5 ^ finrank ℝ E`.
+-- * `Besicovitch.good_τ E` is a constant `> 𝟙`, but close enough to `1` that satellite
+--   configurations with this parameter `τ` are not worse than for `τ ≡ 𝟙`.
+-- * `Besicovitch.IsEmpty-SatelliteConfig-multiplicity` is the main theorem, saying that there are
+--   no satellite configurations of `Besicovitch.multiplicity E + 1` points, for the parameter
+--   `Besicovitch.good_τ E`.
 
-from mathlib.Algebra.Group.Units.Basic use add-eq-zero
-from mathlib.Algebra.Order.Monoid.NatCast use one-lt-two
-from mathlib.Analysis.Normed.Order.Lattice use Real-has_solid_norm
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two, zero-le-two, zero-lt-two
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+from mathlib.Analysis.Normed.Group.Constructions use
+    Pi-seminormed_add_group, pi-norm-le_iff_of_nonneg
+use mathlib.Analysis.Normed.Group.Real.Real
+from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
+from mathlib.Analysis.Normed.MulAction use dist-smul₀, norm-smul
+from mathlib.Analysis.Normed.Order.Lattice use
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Encode use the
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real-coded
+from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Wf use inv_image
-use mathlib.Core.Wf.WellFounded
-use mathlib.Core.Wf.WellFoundedRelation
-use mathlib.Data.Set.Operations.MapsTo
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Set.Defs use Set-has_subset_sign
 from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-use mathlib.Data.Subtype.Subtype
-from mathlib.Instances.Parts.Measure use
-    basics, cancel_orders, complete_lattices, extended_real_line, fields, finiteness, fins, finsets,
-    measures, naturals, normed_groups, order_topologies, ordered_rings, real_field, sets
-use mathlib.Logic.Equiv.Set.BijOn
-from mathlib.MeasureTheory.Covering.VitaliFamily use VitaliFamily
-from mathlib.MeasureTheory.Measure.Basic use
-    measure-bi_union, measure-bi_union-Finset, measure-sdiff-le_iff_le-add
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet, measure-i_union
-use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, IsLocallyFiniteMeasure, measure-lt-top, measure-ne-top
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    SFinite, exists_IsFiniteMeasure-AbsolutelyContinuous, sigma_finite_of_locally_finite
-use mathlib.MeasureTheory.OuterMeasure.Ae
-from mathlib.MeasureTheory.OuterMeasure.Basic use
-    measure-empty, measure-i_union-Fintype-le, measure_mono
-from mathlib.Order.Bounds.Basic use mem-upper_bounds
-use mathlib.Order.Bounds.Basic.OrderBot
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use le-ci_sup
-use mathlib.Order.Defs.Prop.Pi
-use mathlib.Order.Directed.Directed
-use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Order.Fin.Basic use Fin-coheyting_algebra
-from mathlib.Order.Lattice.Nat use Nat-conditionally_complete_linear_order_bot
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.RelClasses.WellFoundedLt
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet
+from mathlib.MeasureTheory.Covering.Besicovitch use HasBesicovitchCovering
+use mathlib.MeasureTheory.Covering.Besicovitch.HasBesicovitchCovering
+from mathlib.MeasureTheory.Group.Measure use
+    Measure-IsAddHaarMeasure-to_is_finite_measure_on_compacts,
+    Measure-IsAddHaarMeasure-to_is_open_pos_measure
+from mathlib.MeasureTheory.Measure.Basic use measure-bi_union-Finset
+from mathlib.MeasureTheory.Measure.Haar.Basic use Measure-is_add_haar_measure_add_haar_measure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use measure-ball-lt-top
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+use mathlib.Order.Filter.AtTopBot.Tendsto.StrictMono
+from mathlib.Order.Lattice.Nat use Nat-conditionally_complete_linear_order_bot, Nat-sup_set
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
-    AddSemigroup-to_add, AddUnits-coded, AddZero-to_add, AddZero-to_zero,
-    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, Fin-subsingleton_one,
-    IsOrderedRing-to_zero_le_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Pi-has_one,
-    SemigroupWithZero-to_semigroup, add-le-add, add-mul, add-zero, add_assoc, add_comm, add_nonneg,
-    div-eq-inv-mul, div-eq-mul-inv, div-le_iff₀', half-lt_self, half-pos, inv-lt-one_of_one-lt₀,
-    is_dedekind_finite_add_monoid, is_left_cancel_add_of_add_left_reflect_le, le-mul_of_one-le_left,
-    le-zero_iff, mul-le-mul', mul-lt-mul, mul-pos, mul-zero, mul_assoc, mul_comm,
-    nonpos_iff_eq-zero, nsmul-eq-mul, one-div, one-mul, one-ne-zero, pow-succ', pow-zero, zero-add,
-    zero-le-one, zero-lt-one, zero-mul, ℕ↑, ∑∈, #◌, ∑◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_nat_cast, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_unital_comm_ring,
+    CommSemiring-to_semiring, Distrib-left_distrib_class, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_division_ring,
+    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    GroupWithZero-to_monoid_with_zero, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action,
+    MulOne-to_mul, MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
+    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-has_add,
+    Nat-has_le, Nat-is_strict_ordered_ring, Nat-monoid, Nat-semiring, NegZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_mono,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_add_group_with_one,
+    Ring-to_semiring, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
+    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty,
+    abs_of_nonneg, add-le-add, distrib_of_semiring, div-le_iff₀, div-mul_cancel₀, div_nonneg,
+    inv-eq-one-div, inv-mul_cancel₀, inv-pos_of_pos, le-div_iff₀, mul-add, mul-le-mul_iff_left₀,
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul-pos, mul-pow, mul_assoc,
+    mul_comm, mul_left_comm, mul_nonneg, no_max_order_of_nontrivial, nsmul-eq-mul, one-mul,
+    one-smul, pow-pos, pow_nonneg, smul-smul, smul-sub, smul-zero, sub-mul, sub-smul, sub-zero,
+    sub_nonneg, sub_nonneg_of_le, sub_nonpos, sub_self, zero-lt-one, ℕ↑, #◌, ∣◌∣
 from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-div_inv_monoid,
-    EnnReal-unique_add_units, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-normed_add_comm_group, ℝ, ℝ≥0∞
+    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-coded, EnnReal-comm_semiring,
+    EnnReal-has_le, EnnReal-partial_order, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_is_isometric_vadd_right,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_normed_division_ring, NormedSpace,
+    NormedSpace-to_module, NormedSpace-to_norm_smul_class, Real-add_comm_group,
+    Real-add_comm_monoid, Real-add_group, Real-comm_monoid, Real-comm_ring, Real-comm_semigroup,
+    Real-decidable_le, Real-div_inv_monoid, Real-field, Real-has_inv, Real-has_le, Real-has_lt,
+    Real-has_nat_cast, Real-has_one, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
+    Real-lattice, Real-linear_order, Real-nontrivial, Real-norm, Real-normed_add_comm_group,
+    Real-normed_comm_ring, Real-normed_field, Real-partial_order, Real-preorder, Real-semiring,
+    Real-zero_le_one_class, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
+    SeminormedCommRing-to_seminormed_ring, dist-eq-norm, dist-zero_right, norm-div, norm-norm,
+    norm-sub_rev, norm-zero, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Fin, Mere, Nonempty, Subtype, absurd', ap, by_em, by_prf, code_of, codes, dec,
-    enc, fun_ext, in_all, in_and, in_eq, in_ex, in_exists, in_false, in_left, in_not, in_refl,
-    in_right, is_true, law, min, obtain, obtain₂, of_true, or_elim, or_inl, or_inr, out_eq, out_ex,
-    out_not, propext, refl, subst, suc, suppose_not, sym, via, witness₂, zero, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∃₂,
-    ∃₂ᵖ, ∅, ∥∥₁_map, 𝟘, 𝟙, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∉ᵖ◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, El-coded, El-encodes, El-mere, Fin, SameCode-refl, U-coded, ap, ap₂, by_em, dec, enc,
+    eq-true, in_all, in_all₃, in_and, in_ex, in_exists, in_left, in_not, in_refl, in_right, obtain,
+    of_true, or_elim, out_and, out_eq, out_ex, out_false, out_or, refl, subst, suc, suppose_not,
+    sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, ℕ, ℚ_coded, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ,
+    ∅, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌,
+    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order,
-    ConditionallyCompleteLattice-to_inf_set, ConditionallyCompletePartialOrderSup-to_partial_order,
-    Disjoint, Disjointᵖ, Fin-countable, Finset, Inhabited, IsEmpty, IsEmpty-encodes, IsEmptyᵖ,
-    LinearOrder-to_partial_order, Monotone, Nat-well_founded_lt, Pairwise, Pi-inhabited,
-    SemilatticeInf-to_partial_order, Set, Set-bounded_order, and_self, classical_eq, cs_inf-le,
-    cs_inf-mem, default, eq-or-lt_of_le, exists_lt_of_lt-cs_sup, i_sup, id, ite, ite-eq_left,
-    ite-eq_right_of_eq-false, le-or-gt, le_of_eq, le_of_lt, le_of_not-ge, le_refl, le_rfl, le_total,
-    le_trans, lt-min, lt-or-eq_of_le, lt-or-ge, lt_irrefl, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans,
-    min-le_left, min-le_right, ne_of_apply_ne, ne_of_gt, ne_of_lt, not-le, not-lt,
-    not_mem_of_lt-cs_inf, opaque_id, s_inf, set_of, top-le_iff, ⋃∈, ⋃◌, ◌''◌, ◌on◌, ◌⊆◌, ⨆◌, ｛◌｝ˢ
+    BddAboveᵖ, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    DistribLattice-to_lattice, Embedding-fun_like-coe, Fin-coded, Fin-countable, Fin-fintype,
+    Finset, Finset-coded, Finset-has_empty_collection, Finset-set_like, Finset-set_like-coe,
+    HeytingAlgebra-to_order_bot, Injective, IsEmpty, Lattice-to_semilattice_inf,
+    LinearOrder-to_partial_order, Nat-inhabited, Nat-linear_order, Nat-partial_order, Nat-preorder,
+    Order-Frame-to_heyting_algebra, Pairwise, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-coded,
+    Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership, SetLike-has_membership,
+    classical_eq, cs_sup-le, distrib_lattice_of_linear_order, forall_apply_eq_imp_iffᵖ,
+    forall_exists_indexᵖ, imp_true_iffᵖ, ite, ite-eq_left, ite-eq_right, le-cs_sup, le-or-gt,
+    le_of_lt, le_refl, le_rfl, le_trans, lt-or-ge, lt_irrefl, lt_of_le_of_lt, lt_of_lt_of_le,
+    lt_trans, ne_of_gt, ne_of_lt, nonempty_of_inhabited, not-le, s_sup, set_of, true-and,
+    upper_bounds, ⋃◌, ◌⊆◌, ♯◌
 from mathlib.Prelude.Measure use
-    BorelSpace, MeasurableSet, MeasurableSpace, Measure, OpensMeasurableSpace,
-    exists_measurable_superset, ∀ᵐ
+    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure-coded, Measure-fun_like,
+    Measure-fun_like-coe, Measure-outer_measure_class, borel
 from mathlib.Prelude.Topology use
-    Eventuallyᵖ, Filter-has_membership, Ioc-mem-nhds_gt, Real-pseudo_metric_space,
-    SecondCountableTopology, Tendsto, Tendstoᵖ,
-    TopologicalSpace-SecondCountableTopology-to_separable_space, ball, closed_ball, dist, dist_comm,
-    dist_self, le_of_Tendsto_of_Tendsto', 𝓝>◌, 𝓝◌
-from mathlib.SetTheory.Ordinal.Basic use
-    Ordinal, Ordinal-coded, Ordinal-conditionally_complete_linear_order_bot, Ordinal-linear_order,
-    Ordinal-lt_wf, Ordinal-order_bot, Ordinal-well_founded_relation
-use mathlib.SetTheory.Ordinal.Basic.Ordinal
-from mathlib.SetTheory.Ordinal.Family use not-Injective_of_Ordinal
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSum, HasSumᵖ, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_finset_filter
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-use mathlib.Topology.Neighborhoods.IsOpen
+    EMetricSpace-to_pseudo_emetric_space, Filter-at_top_ne_bot,
+    IsTopologicalAddGroup-to_continuous_sub, MetricSpace-to_emetric_space,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_pseudo_emetric_space,
+    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology,
+    Real-order_topology, Tendsto, TopologicalSpace-first_countable_topology_forall,
+    UniformSpace-to_topological_space, at_top, ball, dist, dist_triangle, le_of_Tendsto_of_Tendsto',
+    locally_compact_of_proper, pi_proper_space, 𝓝◌
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.MetricSpace.IsometricSMul use dist-sub_right
+from mathlib.Topology.MetricSpace.Pseudo.Pi use pseudo_metric_space_pi
+from mathlib.Topology.Order.IsLub use exists_seq_StrictAnti-Tendsto
+from mathlib.Topology.Sets.Compacts use PositiveCompacts-coded, PositiveCompacts-nonempty'
+
+pub mod Besicovitch where
+  pub from mathlib.MeasureTheory.Covering.Besicovitch.Besicovitch use
+      SatelliteConfig, SatelliteConfig-hlast', SatelliteConfig-inter'
+  pub from mathlib.MeasureTheory.Covering.Besicovitch.Besicovitch.SatelliteConfig use
+      h as SatelliteConfig-h
+
+  pub mod SatelliteConfig where
+    pub from mathlib.MeasureTheory.Covering.Besicovitch.Besicovitch.SatelliteConfig use hlast, rpos
+
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+  pub from mathlib.Core.Classical.Classical use choose_spec
+
+mod Embedding where
+  pub from mathlib.Data.Fintype.EquivFin.Embedding use exists_of_card-le-Finset
+  pub from mathlib.Logic.Embedding.Basic.Embedding use injective
 
 mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use nat_cast-ne-top, of_nat-ne-top, one-ne-top
-  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use exists_le_of_sum-le
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use
-      add_halves, div-add-div_same, div-eq-zero_iff, div-lt-div_left, div-lt_iff, div_self,
-      mul-div-le, mul-div_cancel
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use Finiteness-add-ne-top, add-lt-add_left
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use
-      summable, tsum-i_union-le, tsum-union-le
-
-  pub mod Tendsto where
-    pub from mathlib.Analysis.SpecificLimits.Basic.EnnReal.Tendsto use
-        pow-at_top-nhds-zero_of_lt-one
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use mul-const
-
-mod Equiv where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use tsum-eq
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
-
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
-  pub from mathlib.Order.Filter.Map.Filter use mem-map
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      of_real, to_real, to_real-nat_cast, to_real-of_real
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-le-mul_iff_left
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-le_of_le-of_real, to_real-mul
 
 mod Fin where
   pub from mathlib.Algebra.Arithmetic.Fin use last
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use lt_def
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use coded, mk
-  pub from mathlib.Data.Fin.Basic.Fin use val-Injective
+  pub from mathlib.Data.Fin.Basic.Fin use lt-last_iff_ne-last
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
-  pub from mathlib.Data.Finset.Defs.Finset use coe-subset, mem-coe
-  pub from mathlib.Data.Finset.Empty.Finset use coe-empty, not_mem-empty
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union, mem-union, subset-union_left
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const, sum_congr
+  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image, mem-imageᵖ
   pub from mathlib.Data.Fintype.Card.Finset use card-Fin
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  pub from mathlib.Data.Set.Countable.Finset use Countable-to_set
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.Finset use NullMeasurableSet-bi_union
-  pub from mathlib.Order.CompleteLattice.Finset.Finset use
-      Set-bi_union-Finset-image, Set-bi_union-union, Set-bi_union-coe
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univᵖ, univ
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+mod IsCompact where
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
+  pub from mathlib.Topology.Sequences.IsCompact use Tendsto-subseq
 
-  pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl
-
-mod InjOn where
-  pub from mathlib.Data.Set.Function.InjOn use BijOn-image
-  pub from mathlib.Data.Set.Operations.InjOn use fold
-  pub from mathlib.Data.Set.Pairwise.Basic.InjOn use PairwiseDisjoint-image
-
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold, ne, «unfold»
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-
-mod IsClosed where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
-  pub from mathlib.Topology.Basic.IsClosed use bi_union-Finset
-  pub from mathlib.Topology.MetricSpace.HausdorffDistance.IsClosed use not_mem_iff_inf_dist-pos
-
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
-
-mod LeftInvOn where
-  pub from mathlib.Data.Set.Function.LeftInvOn use inj_on
-  pub from mathlib.Data.Set.Operations.LeftInvOn use fold
-
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet use closed_ball
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use inter
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Basic.IsUnit use div-mul_cancel
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
 
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Decomposition.Lebesgue.Measure use rn_deriv
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use
-      coded, fun_like, outer_measure_class
-  pub from mathlib.MeasureTheory.Measure.Regular.Measure use OuterRegular
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
-
-  pub mod AbsolutelyContinuous where
-    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
-        «unfold»
+  pub from mathlib.MeasureTheory.Measure.Haar.Basic.Measure use add_haar
+  pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.Measure use add_haar-ball_of_pos
 
 mod Metric where
-  pub from mathlib.Topology.MetricSpace.HausdorffDistance.Metric use
-      Disjoint-closed_ball_of_lt-inf_dist, inf_dist
+  pub from mathlib.MeasureTheory.Measure.OpenPos.Metric use measure-ball-pos
   pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      Nonempty-ball, ball-subset-closed_ball, ball-subset-interior-closed_ball,
-      closed_ball-subset-ball, closed_ball-subset-closed_ball,
-      dist-le-add_of_Nonempty-closed_ball-inter-closed_ball, mem-ball, mem-closed_ball_self,
-      mem-closed_ballᵖ, mem-nhds_iff
-  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
+      ball-Disjoint-ball, ball-subset-ball', mem-closed_ball
+
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_iff, pos_of_ne-zero
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
-  pub from mathlib.Order.Lattice.Nat.Nat use not_mem_of_lt-s_inf
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-le_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
 mod NeZero where
   pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
   pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
 
-mod Pairwise where
-  pub from mathlib.Data.Set.Pairwise.Basic.Pairwise use subtype_iff_Pairwise-Set
-  pub from mathlib.Logic.Pairwise.Pairwise use fold
-
-mod PairwiseDisjoint where
-  pub from mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint use empty, mono
-  pub from mathlib.Data.Set.Pairwise.Lattice.PairwiseDisjoint use i_union
-  pub from mathlib.Topology.Bases.PairwiseDisjoint use Countable-of_Nonempty-interior
-
-mod Real where
-  pub from mathlib.Base.Real.Cut.Real use coded
-
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, eq-empty-or-Nonempty, inter-subset-inter_left, inter-subset_right, inter_comm,
-      mem-inter, mem-inter_iff, mem-union, mem-union_left, mem-union_right, mem_of_subset_of_mem,
-      subset_def, union-subset_iff
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, Nonemptyᵖ, univ
-  pub from mathlib.Data.Set.Disjoint.Set use
-      empty-Disjoint, not-Disjoint_iff, not-Disjoint_iff_Nonempty-inter
-  pub from mathlib.Data.Set.Function.Set use exists_eq-graph_on
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-image, forall_mem-imageᵖ, image-subset_iff, range-subset_iff
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      inter-i_union₂, bi_union-subset-bi_union_left, subset-bi_union_of_mem
-  pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-image
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      i_union-subset_iff, i_union_mono', mem-i_union₂, subset-i_union
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-image, mem-image_of_mem, mem-preimage, mem-range, mem-range_self, mem-sdiff, mem-univ,
-      range
-  pub from mathlib.Data.Set.Pairwise.Basic.Set use pairwise_disjoint-union
-  pub from mathlib.MeasureTheory.Measure.Regular.Set use exists_IsOpen-le-add
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      sdiff-inter_self_eq-sdiff, sdiff-sdiff, sdiff-subset, sdiff-subset-sdiff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioiᵖ, mem-Ioo
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter
-  unfoldable pub from mathlib.Data.Set.Operations.Set use graph_on
-  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioi, Ioo
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use
-        i_union, image, of_injective_of_Countable-image, to_subtype, union
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use of_subset_left
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+  pub from mathlib.Data.Set.Image.Set use range-subset_iff
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union₂-subset
+  pub from mathlib.Order.SetNotation.Set use i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
 
   pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use eq, fold, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm, refl, rfl, trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
 
 mod Tendsto where
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
   pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
+  pub from mathlib.Topology.Constructions.Tendsto use apply_nhds
   pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.Basic.Tendsto use order
-
-mod VitaliFamily where
-  pub from mathlib.MeasureTheory.Covering.Differentiation.VitaliFamily use
-      ae-Tendsto-measure-inter-div, ae-Tendsto-measure-inter-div_of_MeasurableSet,
-      ae-Tendsto-rn_deriv
-  pub from mathlib.MeasureTheory.Covering.VitaliFamily.VitaliFamily use filter_at, mem-filter_at_iff
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- ### Satellite configurations
-
-pub mod Besicovitch where
-  -- A satellite configuration is a configuration of `N + 1` points that shows up in the inductive
-  -- construction for the Besicovitch covering theorem. It depends on some parameter `τ ≥ 𝟙`.
-  --
-  -- This is a family of balls (indexed by `i : Fin (suc N)`, with center `c i` and radius `r i`)
-  -- such that the last ball intersects all the other balls (condition `inter'`), and given any two
-  -- balls there is an order between them, ensuring that the first ball does not contain the center
-  -- of the other one, and the radius of the second ball cannot be larger than the radius of the
-  -- first ball (up to a factor `τ`). This order corresponds to the order of choice in the inductive
-  -- construction: otherwise, the second ball would have been chosen before. This is the condition
-  -- `h'`.
-  --
-  -- Finally, the last ball is chosen after all the other ones, meaning that `h'` can be
-  -- strengthened by keeping only one side of the alternative in
-  -- `Besicovitch.SatelliteConfig.hlast`.
-  pub record SatelliteConfig {ℓ} (α : Type ℓ) ⦃metα : MetricSpace α⦄ (N : ℕ) (τ : ℝ) : Type ℓ where
-    -- Centers of the balls
-    pub c : Fin (suc N) → α
-    -- Radii of the balls
-    pub r : Fin (suc N) → ℝ
-    pub rpos' : (i : Fin (suc N)) → 𝟘 < r i
-    pub h' : Pairwise λ (i j : Fin (suc N)).
-        r i ≤ᵖ dist (c i) (c j) ∧ᵖ r j ≤ᵖ τ * r i ∨ᵖ r j ≤ᵖ dist (c j) (c i) ∧ᵖ r i ≤ᵖ τ * r j
-    pub hlast' : (i : Fin (N + 1))
-        → i < Fin.last N
-        → r i ≤ dist (c i) (c (Fin.last N)) × r (Fin.last N) ≤ τ * r i
-    pub inter' :
-        (i : Fin (N + 1)) → i < Fin.last N → dist (c i) (c (Fin.last N)) ≤ r i + r (Fin.last N)
-
-  pub mod SatelliteConfig where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ {N : ℕ} {τ : ℝ} where
-      instance pub coded : Coded (SatelliteConfig α N τ)
-      coded = hlevel (codes, Fin.coded, Real.coded)
-
-      mod _ (s : SatelliteConfig α N τ) where
-        pub rpos : (i : Fin (suc N)) → 𝟘 < s.r i
-        rpos = s.rpos'
-
-        pub h : Pairwise λ (i j : Fin (suc N)).
-            s.r i ≤ᵖ dist (s.c i) (s.c j) ∧ᵖ s.r j ≤ᵖ τ * s.r i
-            ∨ᵖ s.r j ≤ᵖ dist (s.c j) (s.c i) ∧ᵖ s.r i ≤ᵖ τ * s.r j
-        h = s.h'
-
-        pub hlast : (i : Fin (N + 1))
-            → i < Fin.last N
-            → s.r i ≤ dist (s.c i) (s.c (Fin.last N)) × s.r (Fin.last N) ≤ τ * s.r i
-        hlast = s.hlast'
-
-    pub inter {ℓ} :
-        {α : Type ℓ} ⦃metα : MetricSpace α⦄ {N : ℕ} {τ : ℝ} (s : SatelliteConfig α N τ)
-        (i : Fin (N + 1))
-        → i < Fin.last N
-        → dist (s.c i) (s.c (Fin.last N)) ≤ s.r i + s.r (Fin.last N)
-    inter s = s.inter'
-
-  from SatelliteConfig use coded as SatelliteConfig-coded
-
-pub from Besicovitch.SatelliteConfig use coded as Besicovitch-SatelliteConfig-coded
-
--- A metric space has the Besicovitch covering property if there exist `N` and `τ > 𝟙` such that
--- there are no satellite configurations of parameter `τ` with `N + 1` points. This is the condition
--- that guarantees that the measurable Besicovitch covering theorem holds. It is satisfied by
--- finite-dimensional real vector spaces.
-pub record HasBesicovitchCovering {ℓ} (α : Type ℓ) ⦃metα : MetricSpace α⦄ : Type 0 where
-  pub no_satellite_config' :
-      El (∃₂ᵖ λ (N : ℕ) (τ : ℝ). 𝟙 <ᵖ τ ∧ᵖ IsEmptyᵖ (Besicovitch.SatelliteConfig α N τ))
-
-abbrev pub HasBesicovitchCoveringᵖ {ℓ} : (α : Type ℓ) ⦃metα : MetricSpace α⦄ → Ω
-HasBesicovitchCoveringᵖ α = ⟪ HasBesicovitchCovering α ⟫
-
-pub mod HasBesicovitchCovering where
-  mod _ {ℓ} {α : Type ℓ} ⦃metα : MetricSpace α⦄ where
-    instance abbrev pub encodes : Enc (HasBesicovitchCovering α)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (HasBesicovitchCovering α)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (no_satellite_config : El
-          (∃₂ᵖ λ (N : ℕ) (τ : ℝ). 𝟙 <ᵖ τ ∧ᵖ IsEmptyᵖ (Besicovitch.SatelliteConfig α N τ)))
-        → HasBesicovitchCovering α
-    mk no_satellite_config = record { no_satellite_config' = no_satellite_config }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ where
-    pub intro :
-        (no_satellite_config : ∃₂
-          λ (N : ℕ) (τ : ℝ). 𝟙 < τ × IsEmpty (Besicovitch.SatelliteConfig α N τ))
-        → HasBesicovitchCovering α
-    intro no_satellite_config = mk (enc no_satellite_config)
-
-    pub no_SatelliteConfig : ⦃i : HasBesicovitchCovering α⦄
-        → ∃₂ λ (N : ℕ) (τ : ℝ). 𝟙 < τ × IsEmpty (Besicovitch.SatelliteConfig α N τ)
-    no_SatelliteConfig ⦃i⦄ = dec i.no_satellite_config'
-
-pub from HasBesicovitchCovering use
-    encodes as HasBesicovitchCovering-encodes, mere as HasBesicovitchCovering-mere
 
 pub mod Besicovitch where
   pub mod SatelliteConfig where
-    -- There is always a satellite configuration with a single point.
-    instance abbrev pub inhabited {ℓ} :
-        {α : Type ℓ} ⦃inhα : Inhabited α⦄ ⦃metα : MetricSpace α⦄ {τ : ℝ}
-        → Inhabited (SatelliteConfig α 0 τ)
-    inhabited = record {
-      default = record {
-        c = default;
-        r = λ _. 𝟙;
-        rpos' = unfold law in λ _. zero-lt-one ⦃h = NeZero.char_zero_one⦄;
-        h' = unfold law in Pairwise.fold λ i j hij. absurd (hij (Subsingleton.elim i j));
-        hlast' =
-            unfold dist in
-            λ i hi. absurd (lt_irrefl (Fin.last 0) (rw (Subsingleton.elim i (Fin.last 0)) at hi));
-        inter' =
-            unfold law in
-            λ i hi. absurd (lt_irrefl (Fin.last 0) (rw (Subsingleton.elim i (Fin.last 0)) at hi));
-      };
-    }
-
-  from SatelliteConfig use inhabited as SatelliteConfig-inhabited
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ {N : ℕ} {τ : ℝ}
-      (a : SatelliteConfig α N τ) (i : Fin (suc N)) where
-    pub SatelliteConfig-inter' : dist (a.c i) (a.c (Fin.last N)) ≤ a.r i + a.r (Fin.last N)
-    unfolding Nat.sub
-    SatelliteConfig-inter' = or_elim (lt-or-ge i (Fin.last N)) (a.inter' i) λ H.
-        let h = le_of_lt (a.rpos' (Fin.last N)) in
-        let I : i ≡ Fin.last N = top-le_iff.0 H in rw (I, dist_self) (add_nonneg h h)
-
-    pub SatelliteConfig-hlast' : (h : 𝟙 ≤ τ) → a.r (Fin.last N) ≤ τ * a.r i
-    unfolding Nat.sub
-    SatelliteConfig-hlast' h =
-        or_elim (lt-or-ge i (Fin.last N)) (λ H. (a.hlast' i H).1)
-          λ H.
-            let this : i ≡ Fin.last N = top-le_iff.0 H in
-            rw this (le-mul_of_one-le_left (le_of_lt (a.rpos' (Fin.last N))) h)
-
-  -- ### Extracting disjoint subfamilies from a ball covering
-
-  -- A ball package is a family of balls in a metric space with positive bounded radii.
-  pub record BallPackage {ℓ κ} (β : Type ℓ) (α : Type κ) : Type (ℓ ⊔ κ) where
-    -- Centers of the balls
-    pub c : β → α
-    -- Radii of the balls
-    pub r : β → ℝ
-    pub rpos' : (b : β) → 𝟘 < r b
-    -- Bound on the radii of the balls
-    pub r_bound : ℝ
-    pub r_le' : (b : β) → r b ≤ r_bound
-
-  pub mod BallPackage where
-    mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-      instance pub coded : Coded (BallPackage β α)
-      coded = hlevel (codes, Real.coded)
-
-      pub rpos : (p : BallPackage β α) (b : β) → 𝟘 < p.r b
-      rpos p = p.rpos'
-
-      pub r-le : (p : BallPackage β α) (b : β) → p.r b ≤ p.r_bound
-      r-le p = p.r_le'
-
-  from BallPackage use coded as BallPackage-coded
-
-  -- The ball package made of unit balls.
-  unfoldable pub unit_ball_package {ℓ} : (α : Type ℓ) → BallPackage α α
-  unit_ball_package α = record {
-    c = id;
-    r = λ _. 𝟙;
-    rpos' = λ _. zero-lt-one ⦃h = NeZero.char_zero_one⦄;
-    r_bound = 𝟙;
-    r_le' = λ _. le_rfl;
-  }
-
-  pub mod BallPackage where
-    instance abbrev pub inhabited {ℓ} : (α : Type ℓ) → Inhabited (BallPackage α α)
-    inhabited α = record { default = unit_ball_package α }
-
-  from BallPackage use inhabited as BallPackage-inhabited
-
-  -- A Besicovitch tau-package is a family of balls in a metric space with positive bounded radii,
-  -- together with enough data to proceed with the Besicovitch greedy algorithm. We register this in
-  -- a single structure to make sure that all our constructions in this algorithm only depend on
-  -- one variable.
-  pub record TauPackage {ℓ κ} (β : Type ℓ) (α : Type κ) : Type (ℓ ⊔ κ) where
-    pub to_ball_package : BallPackage β α
-    pub open to_ball_package use *
-    -- Parameter used by the Besicovitch greedy algorithm
-    pub τ : ℝ
-    pub one_lt_tau' : 𝟙 < τ
-
-  pub mod TauPackage where
-    mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-      instance pub coded : Coded (TauPackage β α)
-      coded = hlevel (codes, BallPackage.coded, Real.coded)
-
-      pub one-lt-tau : (p : TauPackage β α) → 𝟙 < p.τ
-      one-lt-tau p = p.one_lt_tau'
-
-    instance abbrev pub inhabited {ℓ} : (α : Type ℓ) → Inhabited (TauPackage α α)
-    inhabited α = record {
-      default =
-          let x : BallPackage α α = unit_ball_package α in
-          record {
-            to_ball_package = x;
-            τ = # 2;
-            one_lt_tau' =
-                unfold law in
-                let instance i = NeZero.char_zero_one {M = ℝ} in
-                let instance j = is_left_cancel_add_of_add_left_reflect_le {α = ℝ} in one-lt-two;
-          };
-    }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃metα : MetricSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃neβ : Nonempty β⦄
-        (p : TauPackage β α) where
-      -- Choose inductively large balls with centers that are not contained in the union of already
-      -- chosen balls. This is a transfinite induction.
-      unfoldable pub index : Ordinal {κ} → β
-      index a =
-          let instance i = inv_image (λ (x : Ordinal {κ}). x) Ordinal.well_founded_relation in
-          WellFounded.fix {C = λ _. β} (opaque_id WellFoundedRelation.wf)
-            (λ a ih.
-              let Z : Set α = ⋃ λ (j : Subtype λ (j : Ordinal {κ}). j <ᵖ a).
-                ball (p.c (ih j.0 j.1)) (p.r (ih j.0 j.1)) in
-              let R : ℝ = ⨆ λ (b : Subtype λ (b : β). p.c b ∉ᵖ Z). p.r b.0 in
-              Classical.epsilon λ b. p.c b ∉ᵖ Z ∧ᵖ R ≤ᵖ p.τ * p.r b)
-            a
-
-      -- The set of points that are covered by the union of balls selected at steps `< i`.
-      unfoldable pub i_union_up_to : (i : Ordinal {κ}) → Set α
-      i_union_up_to i =
-          ⋃ λ (j : Subtype λ (j : Ordinal). j <ᵖ i). ball (p.c (index j.0)) (p.r (index j.0))
-
-      -- Supremum of the radii of balls whose centers are not yet covered at step `i`.
-      unfoldable pub R : (i : Ordinal {κ}) → ℝ
-      R i = ⨆ λ (b : Subtype λ (b : β). p.c b ∉ᵖ i_union_up_to i). p.r b.0
-
-      -- Group the balls into disjoint families, by assigning to a ball the smallest color for which
-      -- it does not intersect any already chosen ball of this color.
-      unfoldable pub color : Ordinal {κ} → ℕ
-      color a =
-          let instance i = inv_image (λ (x : Ordinal {κ}). x) Ordinal.well_founded_relation in
-          WellFounded.fix (opaque_id WellFoundedRelation.wf)
-            (λ a ih.
-              let A : Set ℕ = ⋃ λ (j : Subtype λ (j : Ordinal). j <ᵖ a).
-                ⋃ λ (_ : Set.Nonempty (
-                    closed_ball (p.c (index j.0)) (p.r (index j.0))
-                    ∩ closed_ball (p.c (index a)) (p.r (index a)))).
-                  ｛ ih j.0 j.1 ｝ˢ in
-              s_inf (Set.univ ∖ A))
-            a
-
-      -- `last_step p` is the first ordinal where the construction stops making
-      -- sense, i.e., `index` returns garbage since there is no point left to be
-      -- chosen. We will only use ordinals before this step.
-      unfoldable pub last_step : Ordinal {κ}
-      last_step =
-          s_inf (set_of λ i. ¬ᵖ ∃ᵖ λ (b : β). p.c b ∉ᵖ i_union_up_to i ∧ᵖ R i ≤ᵖ p.τ * p.r b)
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-        ⦃neβ : Nonempty β⦄ (p : TauPackage β α) where
-      pub Monotone-i_union_up_to : Monotone (i_union_up_to p)
-      unfolding i_union_up_to
-      Monotone-i_union_up_to =
-          Monotone.fold
-            λ i j hij. Set.i_union_mono' λ r. ∣ ((r.0, lt_of_lt_of_le r.1 hij), Set.Subset.rfl) ∣₁
-
-      pub last_step-Nonempty : Set.Nonempty (
-          set_of λ (i : Ordinal {κ}).
-            ¬ᵖ ∃ᵖ λ (b : β). p.c b ∉ᵖ i_union_up_to p i ∧ᵖ R p i ≤ᵖ p.τ * p.r b)
-      unfolding R i_union_up_to index Set ◌∈ᵖ◌
-      last_step-Nonempty = suppose_not λ h.
-          let go : (x y : Ordinal) → index p x ≡ index p y → x < y → ⊥ = λ x y hxy lt.
-            let ex : El (∃ᵖ λ b. p.c b ∉ᵖ i_union_up_to p y ∧ᵖ R p y ≤ᵖ p.τ * p.r b) =
-              Classical.by_contradiction λ n. h (Set.Nonempty.fold (∣ (y, in_not n) ∣₁)) in
-            let e : index p y
-                ≡ Classical.epsilon (λ b. p.c b ∉ᵖ i_union_up_to p y ∧ᵖ R p y ≤ᵖ p.τ * p.r b) =
-              WellFounded.fix-eq _ _ y in
-            let nm : El (p.c (index p y) ∉ᵖ i_union_up_to p y) =
-              subst (λ z. El (p.c z ∉ᵖ i_union_up_to p y)) (sym e)
-                (Classical.epsilon_spec (out_ex ex) ⬝₀) in
-            let m : p.c (index p y) ∈ i_union_up_to p y =
-              Set.mem-i_union.1
-                (∣ ((x, lt), Metric.mem-ball.1 (rw (hxy, dist_self {α = α}) (p.rpos' _))) ∣₁) in
-            out_not nm m in
-          not-Injective_of_Ordinal (index p) (
-            Injective.fold λ x y hxy.
-              by_em (x ≤ y)
-                (λ le. or_elim (eq-or-lt_of_le le) (λ e. e) λ lt. absurd (go x y hxy lt))
-                λ n.
-                  or_elim (eq-or-lt_of_le (le_of_not-ge n)) sym λ lt. absurd (go y x (sym hxy) lt))
-
-      -- Every point is covered by chosen balls, before `last_step p`.
-      pub mem-i_union_up_to-last_step : (x : β) → p.c x ∈ i_union_up_to p (last_step p)
-      unfolding R last_step Set i_sup ◌∈ᵖ◌
-      mem-i_union_up_to-last_step x = suppose_not λ h.
-          let τpos : 𝟘 < p.τ = lt_trans (zero-lt-one ⦃h = NeZero.one⦄) (one-lt-tau p) in
-          let A : (z : β)
-              → ¬ (p.c z ∈ i_union_up_to p (last_step p))
-              → R p (last_step p) ≤ p.τ * p.r z
-              → ⊥ =
-            λ z h1 h2. out_not (cs_inf-mem last_step-Nonempty) (in_ex z (in_and (in_not h1) h2)) in
-          let H : p.τ * p.r x < R p (last_step p) = not-le.0 (A x h) in
-          let Rpos : 𝟘 < R p (last_step p) =
-            lt_trans (mul-pos τpos (BallPackage.rpos p.to_ball_package x)) H in
-          let B : p.τ ⁻¹ * R p (last_step p) < R p (last_step p) =
-            subst (λ z. p.τ ⁻¹ * R p (last_step p) < z) (one-mul (R p (last_step p)))
-              (mul-lt-mul (inv-lt-one_of_one-lt₀ (one-lt-tau p)) le_rfl Rpos zero-le-one) in
-          let NE : Set.Nonempty (
-              Set.range
-                λ (b : Subtype λ (b : β). p.c b ∉ᵖ i_union_up_to p (last_step p)). p.r b.0) =
-            Set.Nonempty.fold (∣ (p.r x, Set.mem-range.1 (∣ ((x, in_not h), refl) ∣₁)) ∣₁) in
-          obtain (exists_lt_of_lt-cs_sup NE B) λ a ha. obtain (Set.mem-range.0 ha.0) λ y hy.
-            A y.0 (out_not y.1) (
-              (div-le_iff₀' τpos).0 (
-                le_of_lt (
-                  subst (λ z. z < p.r y.0) (sym (div-eq-inv-mul (R p (last_step p)) p.τ))
-                    (subst (λ z. p.τ ⁻¹ * R p (last_step p) < z) (sym hy) ha.1))))
-
-      -- If there are no configurations of satellites with `N + 1` points, one never uses more than
-      -- `N` distinct families in the Besicovitch inductive construction.
-      pub color-lt :
-          {i : Ordinal {κ}} (hi : i < last_step p) {N : ℕ} (hN : IsEmpty (SatelliteConfig α N p.τ))
-          → color p i < N
-      unfolding R color i_union_up_to index last_step
-      color-lt {i} hi {N} hN = WellFoundedLt.induction i step hi
+    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {N : ℕ}
+        {τ : ℝ} where
+      -- Rescaling a satellite configuration in a vector space, to put the basepoint at `0` and the
+      -- base radius at `1`.
+      unfoldable pub center_and_rescale : SatelliteConfig E N τ → SatelliteConfig E N τ
+      center_and_rescale a = record {
+        c = λ i. a.r (Fin.last N) ⁻¹ • (a.c i - a.c (Fin.last N));
+        r = λ i. a.r (Fin.last N) ⁻¹ * a.r i;
+        rpos' = λ i. mul-pos (inv-pos_of_pos (a.rpos' (Fin.last N))) (a.rpos' i);
+        h' = Pairwise.fold λ i j hij.
+            or_elim (out_or (Pairwise.unfold a.h' i j hij))
+              (λ H. in_left (in_and (P (H ⬝₀)) (Q (H ⬝₁))))
+              λ H. in_right (in_and (P (H ⬝₀)) (Q (H ⬝₁)));
+        hlast' = λ i hi. (P (a.hlast' i hi).0, Q (a.hlast' i hi).1);
+        inter' = λ i hi.
+            rw (D (a.c i) (a.c (Fin.last N)),
+                ← mul-add (a.r (Fin.last N) ⁻¹) (a.r i) (a.r (Fin.last N)))
+              (M (a.inter' i hi));
+      }
         where
-          I : Ordinal {κ} → β
-          I = index p
+          hs : 𝟘 ≤ a.r (Fin.last N) ⁻¹
+          hs = le_of_lt (inv-pos_of_pos (a.rpos' (Fin.last N)))
 
-          C : Ordinal {κ} → ℕ
-          C = color p
+          M : {u v : ℝ} → u ≤ v → a.r (Fin.last N) ⁻¹ * u ≤ a.r (Fin.last N) ⁻¹ * v
+          M h = mul-le-mul_of_nonneg_left h hs
 
-          L : Ordinal {κ}
-          L = last_step p
+          D : (x y : E)
+              → dist
+                  (a.r (Fin.last N) ⁻¹ • (x - a.c (Fin.last N)))
+                  (a.r (Fin.last N) ⁻¹ • (y - a.c (Fin.last N)))
+                ≡ a.r (Fin.last N) ⁻¹ * dist x y
+          D x y =
+              rw (dist-smul₀ (a.r (Fin.last N) ⁻¹) (x - a.c (Fin.last N)) (y - a.c (Fin.last N)),
+                Real.norm_of_nonneg hs, dist-sub_right x y (a.c (Fin.last N)))
 
-          U : Ordinal {κ} → Set α
-          U = i_union_up_to p
+          P : {x y : Fin (suc N)}
+              → a.r x ≤ dist (a.c x) (a.c y)
+              → a.r (Fin.last N) ⁻¹ * a.r x
+                ≤ dist
+                    (a.r (Fin.last N) ⁻¹ • (a.c x - a.c (Fin.last N)))
+                    (a.r (Fin.last N) ⁻¹ • (a.c y - a.c (Fin.last N)))
+          P {x} {y} h = rw (D (a.c x) (a.c y)) (M h)
 
-          cb : Ordinal {κ} → Set α
-          cb a = closed_ball (p.c (I a)) (p.r (I a))
+          Q : {x y : Fin (suc N)}
+              → a.r y ≤ τ * a.r x
+              → a.r (Fin.last N) ⁻¹ * a.r y ≤ τ * (a.r (Fin.last N) ⁻¹ * a.r x)
+          Q {x} h = rw (mul_left_comm τ (a.r (Fin.last N) ⁻¹) (a.r x)) (M h)
 
-          Aof : Ordinal {κ} → Set ℕ
-          Aof a = ⋃ λ (k : Subtype λ (k : Ordinal {κ}). k <ᵖ a).
-              ⋃ λ (_ : Set.Nonempty (cb k.0 ∩ cb a)). ｛ C k.0 ｝ˢ
+      pub center_and_rescale-center :
+          (a : SatelliteConfig E N τ) → (center_and_rescale a).c (Fin.last N) ≡ 𝟘
+      unfolding center_and_rescale
+      center_and_rescale-center a =
+          simp (sub_self (a.c (Fin.last N)), smul-zero {A = E} (a.r (Fin.last N) ⁻¹)) refl
 
-          color_eq : (a : Ordinal {κ}) → color p a ≡ s_inf (Set.univ ∖ Aof a)
-          color_eq a = rw WellFounded.fix-eq refl
+      pub center_and_rescale-radius :
+          (a : SatelliteConfig E N τ) → (center_and_rescale a).r (Fin.last N) ≡ 𝟙
+      unfolding center_and_rescale
+      center_and_rescale-radius a = inv-mul_cancel₀ (ne_of_gt (rpos a (Fin.last N)))
 
-          idx_eq : (a : Ordinal {κ})
-              → index p a ≡ Classical.epsilon λ b. p.c b ∉ᵖ U a ∧ᵖ R p a ≤ᵖ p.τ * p.r b
-          idx_eq a = rw WellFounded.fix-eq refl
+  -- ### Disjoint balls of radius close to 1 in the radius 2 ball.
 
-          ex_t : (a : Ordinal {κ}) → a < L → ∃ λ (t : β). El (p.c t ∉ᵖ U a ∧ᵖ R p a ≤ᵖ p.τ * p.r t)
-          ex_t a h = suppose_not λ n.
-              not_mem_of_lt-cs_inf h (OrderBot.bdd_below _)
-                unfold Set ◌∈ᵖ◌ in in_not λ x. n (out_ex x)
+  -- The maximum cardinality of a `1`-separated set in the ball of radius `2`. This is also the
+  -- optimal number of families in the Besicovitch covering theorem.
+  unfoldable pub multiplicity {ℓ} : (E : Type ℓ) ⦃gE : NormedAddCommGroup E⦄ → ℕ
+  multiplicity E = s_sup (
+      set_of λ N. ∃ᵖ λ (s : Finset E).
+        ♯ s ≡ᵖ N
+        ∧ᵖ ∀ᵖ (λ (c : E). c ∈ᵖ s →ᵖ ‖ c ‖ ≤ᵖ # 2)
+        ∧ᵖ ∀ᵖ λ (c : E). c ∈ᵖ s →ᵖ ∀ᵖ λ (d : E). d ∈ᵖ s →ᵖ c ≢ᵖ d →ᵖ 𝟙 ≤ᵖ ‖ c - d ‖)
 
-          fG : (a : Ordinal {κ})
-              → a < L
-              → El (p.c (index p a) ∉ᵖ U a ∧ᵖ R p a ≤ᵖ p.τ * p.r (index p a))
-          fG a h = rw (idx_eq a) (Classical.epsilon_spec (ex_t a h))
-
-          bdd : (a : Ordinal {κ})
-              → BddAbove (Set.range λ (x : Subtype λ (b : β). p.c b ∉ᵖ U a). p.r x.0)
-          bdd a =
-              unfold BddAboveᵖ in
-              Set.Nonempty.fold (
-                ∣ (p.r_bound,
-                  mem-upper_bounds.1 λ x hx. obtain (Set.mem-range.0 hx) λ y hy.
-                    subst (λ z. z ≤ p.r_bound) hy (BallPackage.r-le p.to_ball_package y.0)) ∣₁)
-
-          gab : (a b : Ordinal {κ})
-              → a < b
-              → b < L
-              → p.r (I a) ≤ dist (p.c (I a)) (p.c (I b)) × p.r (I b) ≤ p.τ * p.r (I a)
-          gab a b h hb =
-              (rw (dist_comm (p.c (I a))) (
-                  not-lt.0 λ l.
-                    out_not (fG b hb ⬝₀) (Set.mem-i_union.1 (∣ ((a, h), Metric.mem-ball.1 l) ∣₁))),
-                le_trans
-                  (le-ci_sup (bdd a) (I b,
-                    in_not λ m. out_not (fG b hb ⬝₀) (
-                      obtain (Set.mem-i_union.0 m)
-                        λ k hk. Set.mem-i_union.1 (∣ ((k.0, lt_trans k.1 h), hk) ∣₁))))
-                  (fG a (lt_trans h hb) ⬝₁))
-
-          ex : (j : Ordinal {κ})
-              → C j ≡ N
-              → (k : ℕ) → k < N
-              → ∃ λ (o : Ordinal {κ}). o < j × Set.Nonempty (cb o ∩ cb j) × k ≡ C o
-          ex j e k hk =
-              let kA : k ∈ Aof j = suppose_not λ n.
-                Nat.not_mem_of_lt-s_inf (subst (λ x. k < x) (sym e ∙ color_eq j) hk)
-                  ((Set.mem-sdiff k).1 (Set.mem-univ k, n)) in
-              obtain (Set.mem-i_union.0 kA) λ o ho.
-                obtain (Set.mem-i_union.0 ho)
-                  λ ne hs. ∣ (o.0, (o.1, ne, Set.mem-singleton_iff.0 hs)) ∣₁
-
-          Q : Ordinal {κ} → ℕ → Ordinal {κ} → Ω
-          Q j n o =
-              ((n <ᵖ N) →ᵖ ((o <ᵖ j) ∧ᵖ (Set.Nonemptyᵖ (cb o ∩ cb j) ∧ᵖ (n ≡ᵖ C o))))
-              ∧ᵖ ((N ≤ᵖ n) →ᵖ (o ≡ᵖ j))
-
-          qex : (j : Ordinal {κ}) → C j ≡ N → (n : ℕ) → ∃ λ (o : Ordinal {κ}). El (Q j n o)
-          qex j e n =
-              by_em (n < N)
-                (λ h. ∥∥₁_map (ex j e n h) λ (o, ho). (o,
-                  in_and (in_all λ _. in_and ho.0 (in_and ho.1 (in_eq ho.2)))
-                    (in_all λ h'. absurd (not-lt.1 h' h))))
-                λ h. ∣ (j, in_and (in_all λ h'. absurd (h h')) (in_all λ _. in_refl)) ∣₁
-
-          G : (j : Ordinal {κ}) → C j ≡ N → ℕ → Ordinal {κ}
-          G j e n = Classical.choose (in_exists (qex j e n))
-
-          gS : (j : Ordinal {κ}) (e : C j ≡ N) (n : ℕ) → El (Q j n (G j e n))
-          gS j e n = Classical.choose_spec (in_exists (qex j e n))
-
-          gN : (j : Ordinal {κ}) (e : C j ≡ N) → G j e N ≡ j
-          gN j e = out_eq ((gS j e N ⬝₁) ⬝ le_refl N)
-
-          gLt : (j : Ordinal {κ}) (e : C j ≡ N) (n : ℕ) → n < N → G j e n < j
-          gLt j e n h = ((gS j e n ⬝₀) ⬝ h) ⬝₀
-
-          cG : (j : Ordinal {κ}) (e : C j ≡ N) (n : ℕ) → n ≤ N → C (G j e n) ≡ n
-          cG j e n h =
-              or_elim (eq-or-lt_of_le h) (λ e'. rw (e', gN j e) e)
-                λ l. sym (out_eq ((((gS j e n ⬝₀) ⬝ l) ⬝₁) ⬝₁))
-
-          GL : (j : Ordinal {κ}) → j < L → (e : C j ≡ N) (n : ℕ) → n ≤ N → G j e n < L
-          GL j hj e n h =
-              or_elim (eq-or-lt_of_le h) (λ e'. rw (e', gN j e) hj) λ l. lt_trans (gLt j e n l) hj
-
-          fl : (a : Fin (N + 1)) → a < Fin.last N → a.val < N
-          fl a ha = Fin.lt_def.0 ha
-
-          hb : (k : Fin (suc N)) → k.val ≤ N
-          hb k = Nat.lt-succ_iff.0 (Fin.is_lt k)
-
-          sc : (j : Ordinal {κ}) → j < L → C j ≡ N → SatelliteConfig α N p.τ
-          sc j hj e = record {
-            c = λ k. p.c (I (G j e k.val));
-            r = λ k. p.r (I (G j e k.val));
-            rpos' = λ k. BallPackage.rpos p.to_ball_package _;
-            h' = Pairwise.fold λ a b ne.
-                by_em (G j e a.val < G j e b.val)
-                  (λ l. in_left (enc (gab _ _ l (GL j hj e b.val (hb b)))))
-                  λ nl.
-                    or_elim (eq-or-lt_of_le (not-lt.0 nl))
-                      (λ q. absurd (ne (sym (
-                          Injective.unfold Fin.val-Injective b a
-                            (sym (cG j e b.val (hb b)) ∙ ap C q ∙ cG j e a.val (hb a))))))
-                      λ l. in_right (enc (gab _ _ l (GL j hj e a.val (hb a))));
-            hlast' = λ a ha.
-                let l : G j e a.val < G j e N = rw (gN j e) (gLt j e a.val (fl a ha)) in
-                gab _ _ l (GL j hj e N (le_refl N));
-            inter' = λ a ha. rw (gN j e) (
-                Metric.dist-le-add_of_Nonempty-closed_ball-inter-closed_ball
-                  ((((gS j e a.val ⬝₀) ⬝ fl a ha) ⬝₁) ⬝₀));
-          }
-
-          step : (j : Ordinal {κ}) → ((y : Ordinal {κ}) → y < j → y < L → C y < N) → j < L → C j < N
-          step j IH hj =
-              or_elim
-                (lt-or-eq_of_le (
-                  subst (λ x. x ≤ N) (sym (color_eq j))
-                    (cs_inf-le (OrderBot.bdd_below _) (
-                      (Set.mem-sdiff N).1 (Set.mem-univ N,
-                        λ m. obtain (Set.mem-i_union.0 m) λ k hk.
-                          obtain (Set.mem-i_union.0 hk) λ _ hs.
-                            ne_of_lt (IH k.0 k.1 (lt_trans k.1 hj))
-                              (sym (Set.mem-singleton_iff.0 hs)))))))
-                (λ h. h) λ e. absurd (IsEmpty.false ⦃i = hN⦄ (sc j hj e))
-
-  from TauPackage use coded as TauPackage-coded, inhabited as TauPackage-inhabited
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ where
-    -- The topological Besicovitch covering theorem: there exist finitely many families of disjoint
-    -- balls covering all the centers in a package. More specifically, one can use `N` families if
-    -- there are no satellite configurations with `N + 1` points.
-    pub exist_disjoint_covering_families {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {N : ℕ} {τ : ℝ} (hτ : 𝟙 < τ)
-        (hN : IsEmpty (SatelliteConfig α N τ)) (q : BallPackage β α)
-        → ∃ λ (s : Fin N → Set β).
-          ((i : Fin N) → PairwiseDisjoint (s i) λ j. closed_ball (q.c j) (q.r j))
-          × Set.range q.c ⊆ ⋃ λ (i : Fin N). ⋃∈ (s i) λ (j : β). ball (q.c j) (q.r j)
-    unfolding TauPackage.color TauPackage.i_union_up_to
-    exist_disjoint_covering_families {β} {N} {τ} hτ hN q =
-        or_elim (IsEmpty.or-Nonempty β)
-          (λ h. ∣ (λ _. ∅, (λ _. PairwiseDisjoint.empty,
-            Set.range-subset_iff.1 λ y. absurd (h.false' y))) ∣₁)
-          λ h.
-            let instance hβ = h in
-            let p : TauPackage β α = record { to_ball_package = q; τ = τ; one_lt_tau' = hτ } in
-            let C = TauPackage.color p in
-            let I = TauPackage.index p in
-            let L = TauPackage.last_step p in
-            let cb : β → Set α = λ j. closed_ball (q.c j) (q.r j) in
-            let key : (a b : Ordinal) → b < L → C a ≡ C b → a < b → Disjoint (cb (I a)) (cb (I b)) =
-              λ a b hb hc hab. suppose_not λ nd.
-                let A : Set ℕ = ⋃ λ (j : Subtype λ (j : Ordinal). j <ᵖ b).
-                  ⋃ λ (_ : Set.Nonempty (cb (I j.0) ∩ cb (I b))). ｛ C j.0 ｝ˢ in
-                let cj : C b ≡ s_inf (Set.univ ∖ A) = WellFounded.fix-eq _ _ b in
-                let mem : C b ∈ Set.univ ∖ A = rw cj (
-                  cs_inf-mem (Set.Nonempty.fold (
-                    ∣ (N,
-                      (Set.mem-sdiff N).1 (Set.mem-univ N,
-                        λ hm. obtain (Set.mem-i_union.0 hm) λ j hj.
-                          obtain (Set.mem-i_union.0 hj) λ _ hs.
-                            ne_of_gt (TauPackage.color-lt p (lt_trans j.1 hb) hN)
-                              (Set.mem-singleton_iff.0 hs))) ∣₁))) in
-                ((Set.mem-sdiff (C b)).0 mem).1 (
-                  Set.mem-i_union.1 (
-                    ∣ ((a, hab),
-                      Set.mem-i_union.1 (
-                        ∣ (Set.not-Disjoint_iff_Nonempty-inter.0 nd,
-                          Set.mem-singleton_iff.1 (sym hc)) ∣₁)) ∣₁)) in
-            let S : Fin N → Set β = λ i. set_of λ x. ∃ᵖ λ k. k <ᵖ L ∧ᵖ (C k ≡ᵖ i.val ∧ᵖ I k ≡ᵖ x) in
-            ∣ (S,
-              (λ i.
-                unfold PairwiseDisjointᵖ in
-                Set.Pairwise.fold λ x hx y hy ne.
-                  let hx' : ∃ λ k. k < L × (C k ≡ i.val × I k ≡ x) = unfold Set ◌∈ᵖ◌ in dec hx in
-                  let hy' : ∃ λ k. k < L × (C k ≡ i.val × I k ≡ y) = unfold Set ◌∈ᵖ◌ in dec hy in
-                  obtain hx' λ a ka. obtain hy' λ b kb.
-                    rw (← ka.1.1, ← kb.1.1)
-                      (or_elim (le-or-gt a b)
-                        (λ hle.
-                          or_elim (lt-or-eq_of_le hle) (key a b kb.0 (ka.1.0 ∙ sym kb.1.0))
-                            λ e. absurd (ne (sym ka.1.1 ∙ ap I e ∙ kb.1.1)))
-                        λ hlt. Disjoint.symm (key b a ka.0 (kb.1.0 ∙ sym ka.1.0) hlt)),
-              Set.range-subset_iff.1 λ b. Set.mem-i_union.1 (
-                ∥∥₁_map (Set.mem-i_union.0 (TauPackage.mem-i_union_up_to-last_step p b)) λ (j, hj).
-                  (Fin.mk (C j.0) (TauPackage.color-lt p j.1 hN),
-                    Set.mem-i_union.1 (
-                      ∣ (I j.0,
-                        Set.mem-i_union.1 (
-                          ∣ (unfold Set ◌∈ᵖ◌ in in_ex j.0 (in_and j.1 (in_and in_refl in_refl)),
-                            hj) ∣₁)) ∣₁))))) ∣₁
-
-    -- ### The measurable Besicovitch covering theorem
-
-    subset_of_forall_mem {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ (a b : Set β) → ((x : β) → x ∈ a → x ∈ b) → a ⊆ b
-    subset_of_forall_mem a b h = rw Set.subset_def (enc h)
-
-    -- Consider, for each `x` in a set `s`, a radius r x ∈ (0, 1]. Then one can find finitely many
-    -- disjoint balls of the form `closed_ball x (r x)` covering a proportion 1/(N + 1) of `s`, if
-    -- there are no satellite configurations with `N + 1` points.
-    pub exist_Finset_disjoint_balls_large_measure :
-        ⦃sctα : SecondCountableTopology α⦄ ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄
-        (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ {N : ℕ} {τ : ℝ} (hτ : 𝟙 < τ)
-        (hN : IsEmpty (SatelliteConfig α N τ)) (s : Set α) (r : α → ℝ)
-        (rpos : (x : α) → x ∈ s → 𝟘 < r x) (rle : (x : α) → x ∈ s → r x ≤ 𝟙)
-        → ∃ λ (t : Finset α).
-          ⟦ t ⟧ ⊆ s
-          × (⟦ μ ⟧ (s ∖ ⋃∈ t λ (x : α). closed_ball x (r x)) ≤ ℕ↑ N / (ℕ↑ N + 𝟙) * ⟦ μ ⟧ s
-              × PairwiseDisjoint ⟦ t ⟧ λ x. closed_ball x (r x))
-    exist_Finset_disjoint_balls_large_measure μ {N} {τ} hτ hN s r rpos rle =
-        or_elim (le-or-gt (⟦ μ ⟧ s) 𝟘)
-          (λ hμs. ∣ (∅, (rw Finset.coe-empty (Set.empty-subset s),
-            (rw (nonpos_iff_eq-zero.0 hμs, mul-zero {M₀ = ℝ≥0∞})
-              (le_trans (measure_mono Set.sdiff-subset) hμs),
-            rw Finset.coe-empty PairwiseDisjoint.empty))) ∣₁)
-          λ hμs.
-            or_elim (Set.eq-empty-or-Nonempty s)
-              (λ e. absurd' (rw (e, measure-empty) at hμs) (in_not (lt_irrefl _)))
-              λ hne. obtain (Set.Nonempty.unfold hne) λ x _.
-                obtain (exists_measurable_superset μ s) λ o (so, (omeas, μo)).
-                  obtain
-                    (exist_disjoint_covering_families {β = ↥ s} hτ hN (record {
-                      c = λ y. y.0;
-                      r = λ y. r y.0;
-                      rpos' = λ y. rpos y.0 y.1;
-                      r_bound = 𝟙;
-                      r_le' = λ y. rle y.0 y.1;
-                    }))
-                    λ u (hu, hu').
-                      let instance d = classical_eq {α = α} in
-                      let instance ih : Inhabited α = record { default = x } in
-                      let Npos : N ≢ 0 =
-                        λ e. (subst (λ n. IsEmpty (SatelliteConfig α n τ)) e hN).false' default in
-                      let v : Fin N → Set α = λ i. ⋃∈ (u i) λ (j : ↥ s). closed_ball j.0 (r j.0) in
-                      let cover : s ⊆ ⋃ λ (i : Fin N). s ∩ v i = subset_of_forall_mem _ _ λ y hy.
-                        obtain
-                          (Set.mem-i_union.0
-                            (Set.mem_of_subset_of_mem hu' (Set.mem-range_self (y, hy))))
-                          λ i hi. obtain (Set.mem-i_union.0 hi) λ j hj.
-                            obtain (Set.mem-i_union.0 hj) λ hju hb. Set.mem-i_union.1 (
-                              ∣ (i,
-                                Set.mem-inter hy (
-                                  Set.mem-i_union.1 (
-                                    ∣ (j,
-                                      Set.mem-i_union.1 (
-                                        ∣ (hju,
-                                          Set.mem_of_subset_of_mem Metric.ball-subset-closed_ball
-                                            hb) ∣₁)) ∣₁))) ∣₁) in
-                      let hS : ∑∈ Finset.univ (λ (_ : Fin N). ⟦ μ ⟧ s / ℕ↑ N)
-                          ≤ ∑∈ Finset.univ λ i. ⟦ μ ⟧ (s ∩ v i) =
-                        le_trans
-                          (le_of_eq (
-                            Finset.sum-const (⟦ μ ⟧ s / ℕ↑ N)
-                            ∙ rw (Finset.card-Fin N) (nsmul-eq-mul N (⟦ μ ⟧ s / ℕ↑ N))
-                            ∙ EnnReal.mul-div_cancel (λ e. Npos (Nat.cast-eq-zero.0 e))
-                                (EnnReal.nat_cast-ne-top N)))
-                          (le_trans (measure_mono cover) (measure-i_union-Fintype-le μ _)) in
-                      obtain
-                        (EnnReal.exists_le_of_sum-le
-                          (Finset.Nonempty.fold
-                            (∣ (Fin.mk 0 (Nat.pos_of_ne-zero Npos), Finset.mem-univ _) ∣₁))
-                          hS)
-                        λ i (_, hi).
-                          let hB : ⟦ μ ⟧ (o ∩ v i)
-                              ≡ ∑' λ (y : ↥ (u i)). ⟦ μ ⟧ (o ∩ closed_ball y.0.0 (r y.0.0)) =
-                            ap (λ z. ⟦ μ ⟧ z)
-                              (Set.inter-i_union₂ o
-                                λ (y : ↥ s) (_ : y ∈ u i). closed_ball y.0 (r y.0))
-                            ∙ measure-bi_union
-                                (PairwiseDisjoint.Countable-of_Nonempty-interior (hu i) λ j _.
-                                  Set.Nonempty.mono Metric.ball-subset-interior-closed_ball
-                                    (Metric.Nonempty-ball.1 (rpos j.0 j.1)))
-                                (PairwiseDisjoint.mono (hu i)
-                                  (Pi.le_def.1 λ k. Set.inter-subset_right))
-                                λ _ _. MeasurableSet.inter omeas MeasurableSet.closed_ball in
-                          let C : HasSum (λ (y : ↥ (u i)). ⟦ μ ⟧ (o ∩ closed_ball y.0.0 (r y.0.0)))
-                              (⟦ μ ⟧ (o ∩ v i)) (SummationFilter.unconditional (↥ (u i))) =
-                            rw hB (Summable.has_sum EnnReal.summable) in
-                          obtain
-                            (Eventually.exists
-                              ⦃nef = SummationFilter.ne_bot_finset_filter (
-                                SummationFilter.unconditional (↥ (u i)))⦄
-                              ((Tendsto.order.0 unfold HasSumᵖ in C).0 _ (
-                                lt_of_lt_of_le
-                                  (EnnReal.div-lt-div_left (ne_of_gt hμs) (measure-ne-top μ s) (
-                                    rw add-zero at (
-                                      EnnReal.add-lt-add_left (EnnReal.nat_cast-ne-top N)
-                                        (zero-lt-one ⦃h = NeZero.char_zero_one⦄))))
-                                  (le_trans hi (measure_mono (Set.inter-subset-inter_left _ so))))))
-                            λ w hw.
-                              let hpw : PairwiseDisjoint ⟦ w ⟧
-                                  λ (b : ↥ (u i)). closed_ball b.0.0 (r b.0.0) =
-                                unfold PairwiseDisjointᵖ in
-                                Set.Pairwise.fold λ k _ l _ hkl.
-                                  Set.Pairwise.unfold (hu i) _ k.1 _ l.1
-                                    (Injective.ne Subtype.val-Injective hkl) in
-                              let Y : Set α = ⋃∈ w λ (y : ↥ (u i)). closed_ball y.0.0 (r y.0.0) in
-                              let hE : ⟦ μ ⟧ (Y ∩ o)
-                                  ≡ ∑∈ w λ y. ⟦ μ ⟧ (o ∩ closed_ball y.0.0 (r y.0.0)) =
-                                ap (λ z. ⟦ μ ⟧ z)
-                                  (Set.inter_comm _ o
-                                    ∙ Set.inter-i_union₂ o
-                                        λ (y : ↥ (u i)) (_ : y ∈ w). closed_ball y.0.0 (r y.0.0))
-                                ∙ measure-bi_union-Finset
-                                    (PairwiseDisjoint.mono hpw
-                                      (Pi.le_def.1 λ k. Set.inter-subset_right))
-                                    λ _ _. MeasurableSet.inter omeas MeasurableSet.closed_ball in
-                              let nm : NullMeasurableSet (Y ∩ o) μ =
-                                NullMeasurableSet.inter
-                                  (Finset.NullMeasurableSet-bi_union w λ _ _.
-                                    MeasurableSet.null_measurable_set MeasurableSet.closed_ball)
-                                  (MeasurableSet.null_measurable_set omeas) in
-                              ∣ (Finset.image (λ (y : ↥ (u i)). y.0.0) w,
-                                (rw Finset.coe-image (
-                                  Set.image-subset_iff.1
-                                    (subset_of_forall_mem _ _ λ y _. Set.mem-preimage.1 y.0.1)),
-                                (rw Finset.Set-bi_union-Finset-image (
-                                  le_trans
-                                    (measure_mono (Set.sdiff-subset-sdiff so (Set.Subset.refl _)))
-                                    (rw Set.sdiff-inter_self_eq-sdiff at (
-                                      (measure-sdiff-le_iff_le-add nm Set.inter-subset_right
-                                          (measure-ne-top μ _)).1
-                                        (le_trans
-                                          (le_of_eq (
-                                            μo
-                                            ∙ sym (one-mul (⟦ μ ⟧ s))
-                                            ∙ ap (λ z. z * ⟦ μ ⟧ s)
-                                                (sym (
-                                                    EnnReal.div_self
-                                                      (λ e.
-                                                        one-ne-zero ⦃h = NeZero.char_zero_one⦄
-                                                          (add-eq-zero.0 e).1)
-                                                      (EnnReal.Finiteness-add-ne-top
-                                                        (EnnReal.nat_cast-ne-top N)
-                                                        EnnReal.one-ne-top))
-                                                  ∙ ap (λ z. z / (ℕ↑ N + 𝟙))
-                                                      (add_comm (ℕ↑ {R = ℝ≥0∞} N) 𝟙)
-                                                  ∙ sym EnnReal.div-add-div_same)
-                                            ∙ add-mul _ _ _))
-                                          (add-le-add
-                                            (le_trans
-                                              (le_of_eq (
-                                                ap (λ z. z * ⟦ μ ⟧ s)
-                                                  (one-div (ℕ↑ {R = ℝ≥0∞} N + 𝟙))
-                                                ∙ mul_comm _ _
-                                                ∙ sym (div-eq-mul-inv (⟦ μ ⟧ s) (ℕ↑ N + 𝟙))))
-                                              (le_trans (le_of_lt hw) (le_of_eq (sym hE))))
-                                            le_rfl))))),
-                                unfold PairwiseDisjointᵖ in
-                                  Set.Pairwise.fold λ k hk l hl hkl.
-                                    obtain ((Set.mem-image _ _ _).0 (rw Finset.coe-image at hk))
-                                      λ k' (_, ek).
-                                        obtain ((Set.mem-image _ _ _).0 (rw Finset.coe-image at hl))
-                                          λ l' (_, el).
-                                            rw (← ek, ← el)
-                                              (Set.Pairwise.unfold (hu i) _ k'.1 _ l'.1 λ h.
-                                                hkl (sym ek ∙ ap (λ (z : ↥ s). z.0) h ∙ el))))) ∣₁
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ ⦃sctα : SecondCountableTopology α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄
-      ⦃bcα : HasBesicovitchCovering α⦄ where
-    nat_div-succ-lt-one : (N : ℕ) → ℕ↑ {R = ℝ≥0∞} N / (ℕ↑ N + 𝟙) < 𝟙
-    nat_div-succ-lt-one N =
-        let instance nz = NeZero.char_zero_one {M = ℝ≥0∞} in
-        (EnnReal.div-lt_iff (or_inl λ e. one-ne-zero (add-eq-zero.0 e).1) (
-            or_inl
-              (EnnReal.Finiteness-add-ne-top (EnnReal.nat_cast-ne-top N) EnnReal.one-ne-top))).1
-          (rw (one-mul (ℕ↑ {R = ℝ≥0∞} N + 𝟙)) (
-            rw (add-zero (ℕ↑ {R = ℝ≥0∞} N)) at
-              (EnnReal.add-lt-add_left {c = 𝟙} (EnnReal.nat_cast-ne-top N) zero-lt-one)))
-
-    -- The **measurable Besicovitch covering theorem**. Assume that, for any `x` in a set `s`, one
-    -- is given a set of admissible closed balls centered at `x`, with arbitrarily small radii. Then
-    -- there exists a disjoint covering of almost all `s` by admissible closed balls centered at
-    -- some points of `s`. This version requires that the underlying measure is finite, and that the
-    -- space has the Besicovitch covering property (which is satisfied for instance by
-    -- finite-dimensional normed real vector spaces). It expresses the conclusion in a slightly
-    -- awkward form (with a subset of `α × ℝ`) coming from the proof technique.
-    -- For a version assuming that the measure is s-finite, see
-    -- `Besicovitch.exists_disjoint_closed_ball-covering-ae_aux`.
-    -- For a version giving the conclusion in a nicer form, see
-    -- `Besicovitch.exists_disjoint_closed_ball-covering-ae`.
-    pub exists_disjoint_closed_ball-covering-ae_of_IsFiniteMeasure_aux :
-        (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (f : α → Set ℝ) (s : Set α)
-        (hf : (x : α) → x ∈ s → (δ : ℝ) → δ > 𝟘 → Set.Nonempty (f x ∩ Set.Ioo 𝟘 δ))
-        → ∃ λ (t : Set (α × ℝ)).
-          Set.Countable t
-          × (((p : α × ℝ) → p ∈ t → p.0 ∈ s)
-              × (((p : α × ℝ) → p ∈ t → p.1 ∈ f p.0)
-                  × (⟦ μ ⟧ (s ∖ ⋃∈ t λ (p : α × ℝ). closed_ball p.0 p.1) ≡ 𝟘
-                      × PairwiseDisjoint t λ p. closed_ball p.0 p.1)))
-    exists_disjoint_closed_ball-covering-ae_of_IsFiniteMeasure_aux μ f s hf =
-        obtain₂ (HasBesicovitchCovering.no_SatelliteConfig {α = α}) λ N τ h.
-          let F = nxt N τ h.0 h.1 in
-          let hF = hnxt N τ h.0 h.1 in
-          let P = Pu _ F hF in
-          let grow = monk F λ t. (hF t).0 in
-          let T : Set (α × ℝ) = ⋃ λ (n : ℕ). ⟦ iter F n ⟧ in
-          let lim : ⟦ μ ⟧ (s ∖ ⋃∈ T λ (p : α × ℝ). closed_ball p.0 p.1) ≤ 𝟘 * ⟦ μ ⟧ s =
-            le_of_Tendsto_of_Tendsto' Tendsto.const-nhds
-              (EnnReal.Tendsto.mul-const
-                (EnnReal.Tendsto.pow-at_top-nhds-zero_of_lt-one (nat_div-succ-lt-one N))
-                (or_inr (ne_of_lt (measure-lt-top μ s))))
-              λ n.
-                le_trans
-                  (measure_mono (
-                    Set.sdiff-subset-sdiff Set.Subset.rfl (
-                      rw (← Finset.Set-bi_union-coe)
-                        (Set.bi_union-subset-bi_union_left (Set.subset-i_union _ n)))))
-                  (P n).1 in
-          ∣ (T, (Set.Countable.i_union λ n. Finset.Countable-to_set (iter F n),
-            (λ p hp.
-              obtain (Set.mem-i_union.0 hp) λ n hn. ((((P n).0 ⬝₁) ⬝₀) ⬝ p) ⬝ Finset.mem-coe.0 hn,
-            (λ p hp.
-              obtain (Set.mem-i_union.0 hp) λ n hn. ((((P n).0 ⬝₁) ⬝₁) ⬝ p) ⬝ Finset.mem-coe.0 hn,
-            (le-zero_iff.0 (rw (zero-mul (⟦ μ ⟧ s)) at lim),
-            (PairwiseDisjoint.i_union
-                (Directed.fold λ x y. ∣ (x + y, (grow x y, rw (add_comm x y) (grow y x))) ∣₁)).1
-              λ n. (P n).0 ⬝₀))))) ∣₁
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ where
+    -- Any `𝟙`-separated set in the ball of radius `2` has cardinality at most `5 ^ dim`. This is
+    -- useful to show that the supremum in the definition of `multiplicity E` is well
+    -- behaved.
+    pub card-le_of_separated :
+        (s : Finset E) (hs : (c : E) → c ∈ s → ‖ c ‖ ≤ # 2)
+        (h : (c : E) → c ∈ s → (d : E) → d ∈ s → c ≢ d → 𝟙 ≤ ‖ c - d ‖)
+        → ♯ s ≤ 5 ^ finrank ℝ E
+    card-le_of_separated s hs h = Nat.cast-le.0 K
       where
-        B : Finset (α × ℝ) → Set α
-        B t = ⋃∈ t λ (p : α × ℝ). closed_ball p.0 p.1
+        half : (# 2) ⁻¹ + (# 2) ⁻¹ ≡ 𝟙 {α = ℝ}
+        half = by_field (reify terms) tt
 
-        Good : Finset (α × ℝ) → Ω
-        Good t =
-            PairwiseDisjointᵖ ⟦ t ⟧ (λ (p : α × ℝ). closed_ball p.0 p.1)
-            ∧ᵖ ((∀ᵖ λ (p : α × ℝ). p ∈ᵖ t →ᵖ p.0 ∈ᵖ s)
-                ∧ᵖ (∀ᵖ λ (p : α × ℝ). p ∈ᵖ t →ᵖ p.1 ∈ᵖ f p.0))
+        hle : ◌≤◌ {α = ℝ} ((# 2) ⁻¹ + # 2) (# 5 * (# 2) ⁻¹)
+        hle = by_numbers (over_field ℝ) (reify terms) tt
 
-        q : ℕ → ℝ≥0∞
-        q N = ℕ↑ N / (ℕ↑ N + 𝟙)
+        δpos : ◌<◌ {α = ℝ} 𝟘 ((# 2) ⁻¹)
+        δpos = by_numbers (over_field ℝ) (reify terms) tt
 
-        Grows : ℝ≥0∞ → Finset (α × ℝ) → Finset (α × ℝ) → Type 0
-        Grows c t u = t ⊆ u × (El (Good t) → El (Good u) × (⟦ μ ⟧ (s ∖ B u) ≤ c * ⟦ μ ⟧ (s ∖ B t)))
+        ρpos : ◌<◌ {α = ℝ} 𝟘 (# 5 * (# 2) ⁻¹)
+        ρpos = by_numbers (over_field ℝ) (reify terms) tt
 
-        Fits : Finset (α × ℝ) → α → ℝ → Type 0
-        Fits t x r = x ∈ s ∖ B t → r ∈ f x × ((𝟘 < r × r < 𝟙) × Disjoint (B t) (closed_ball x r))
+        D : PairwiseDisjoint ⟦ s ⟧ λ c. ball c ((# 2) ⁻¹)
+        D =
+            unfold PairwiseDisjointᵖ in
+            Set.Pairwise.fold λ c hc d hd hcd. Metric.ball-Disjoint-ball (
+              subst (λ z. z ≤ dist c d) (sym half)
+                (subst (λ z. 𝟙 ≤ z) (sym (dist-eq-norm c d))
+                  (h c (Finset.mem-coe.0 hc) d (Finset.mem-coe.0 hd) hcd)))
 
-        ex : (t : Finset (α × ℝ)) (x : α) → ∃ λ (r : ℝ). Fits t x r
-        ex t x =
-            by_em (x ∈ s ∖ B t)
-              (λ hx.
-                let instance nz = NeZero.char_zero_one {M = ℝ} in
-                let hx' = (Set.mem-sdiff x).0 hx in
-                let go : (δ : ℝ)
-                    → 𝟘 < δ
-                    → δ ≤ 𝟙
-                    → ((r : ℝ) → r < δ → Disjoint (B t) (closed_ball x r))
-                    → ∃ λ (r : ℝ). Fits t x r =
-                  λ δ hδ hδ1 hd. obtain (Set.Nonempty.unfold (hf x hx'.0 δ hδ)) λ r hr.
-                    let hi = (Set.mem-inter_iff r (f x) _).0 hr in
-                    let hio = (Set.mem-Ioo {α = ℝ}).0 hi.1 in
-                    ∣ (r, λ _. (hi.0, ((hio.0, lt_of_lt_of_le hio.1 hδ1), hd r hio.1))) ∣₁ in
-                or_elim (Set.eq-empty-or-Nonempty (B t))
-                  (λ hB. go 𝟙 zero-lt-one le_rfl λ r _. rw hB (Set.empty-Disjoint _))
-                  λ hB.
-                    go (min (Metric.inf_dist x (B t)) 𝟙)
-                      (lt-min
-                        ((IsClosed.not_mem_iff_inf_dist-pos
-                            (IsClosed.bi_union-Finset λ i _. Metric.IsClosed-closed_ball) hB).0
-                          hx'.1)
-                        zero-lt-one)
-                      (min-le_right _ _)
-                      λ r hr. Disjoint.comm.0 (Metric.Disjoint-closed_ball_of_lt-inf_dist
-                          (lt_of_lt_of_le hr (min-le_left _ _))))
-              λ n. ∣ (𝟘, λ hx. absurd' hx (in_not n)) ∣₁
+        A_subset :
+            Set.i_union (λ (x : E). ⋃ λ (_ : x ∈ s). ball x ((# 2) ⁻¹)) ⊆ ball 𝟘 (# 5 * (# 2) ⁻¹)
+        A_subset = Set.i_union₂-subset λ x hx. Metric.ball-subset-ball' (
+            subst (λ z. (# 2) ⁻¹ + z ≤ # 5 * (# 2) ⁻¹) (sym (dist-zero_right x))
+              (le_trans (add-le-add le_rfl (hs x hx)) hle))
 
-        rr : Finset (α × ℝ) → α → ℝ
-        rr t x = Classical.choose (enc (ex t x))
+        I : ⦃mE : MeasurableSpace E⦄ ⦃bE : BorelSpace E⦄
+            → ℕ↑ (♯ s)
+                * EnnReal.of_real (((# 2) ⁻¹) ^ finrank ℝ E)
+                * ⟦ Measure.add_haar {G = E} ⟧ (ball 𝟘 𝟙)
+              ≤ EnnReal.of_real ((# 5 * (# 2) ⁻¹) ^ finrank ℝ E)
+                * ⟦ Measure.add_haar {G = E} ⟧ (ball 𝟘 𝟙)
+        I =
+            let e1 : ⟦ Measure.add_haar {G = E} ⟧
+                  (Set.i_union λ (x : E). ⋃ λ (_ : x ∈ s). ball x ((# 2) ⁻¹))
+                ≡ ℕ↑ (♯ s)
+                  * EnnReal.of_real (((# 2) ⁻¹) ^ finrank ℝ E)
+                  * ⟦ Measure.add_haar {G = E} ⟧ (ball 𝟘 𝟙) =
+              measure-bi_union-Finset D (λ c _. MeasurableSet.ball)
+              ∙ Finset.sum_congr refl
+                  (λ c _. Measure.add_haar-ball_of_pos (Measure.add_haar {G = E}) c δpos)
+              ∙ Finset.sum-const _
+              ∙ nsmul-eq-mul _ _
+              ∙ sym (mul_assoc _ _ _) in
+            subst
+              (λ z.
+                z ≤ EnnReal.of_real ((# 5 * (# 2) ⁻¹) ^ finrank ℝ E)
+                  * ⟦ Measure.add_haar {G = E} ⟧ (ball 𝟘 𝟙))
+              e1
+              (subst
+                (λ z.
+                  ⟦ Measure.add_haar {G = E} ⟧
+                    (Set.i_union λ (x : E). ⋃ λ (_ : x ∈ s). ball x ((# 2) ⁻¹))
+                  ≤ z)
+                (Measure.add_haar-ball_of_pos (Measure.add_haar {G = E}) 𝟘 ρpos)
+                (measure_mono A_subset))
 
-        hR : (t : Finset (α × ℝ)) (x : α) → Fits t x (rr t x)
-        hR t x = dec (Classical.choose_spec (enc (ex t x)))
+        J : ⦃mE : MeasurableSpace E⦄ ⦃bE : BorelSpace E⦄
+            → ℕ↑ (♯ s) * EnnReal.of_real (((# 2) ⁻¹) ^ finrank ℝ E)
+              ≤ EnnReal.of_real ((# 5 * (# 2) ⁻¹) ^ finrank ℝ E)
+        J =
+            (EnnReal.mul-le-mul_iff_left
+                (ne_of_gt (
+                  Metric.measure-ball-pos Measure.add_haar 𝟘
+                    (zero-lt-one ⦃h = NeZero.char_zero_one⦄)))
+                (ne_of_lt measure-ball-lt-top)).0
+              I
 
-        sub : (t : Finset (α × ℝ)) (p : α × ℝ) → p ∈ ⟦ t ⟧ → closed_ball p.0 p.1 ⊆ B t
-        sub t p hp = rw (← Finset.Set-bi_union-coe) (Set.subset-bi_union_of_mem hp)
+        K : ℕ↑ {R = ℝ} (♯ s) ≤ ℕ↑ (5 ^ finrank ℝ E)
+        K =
+            let X =
+              EnnReal.to_real-le_of_le-of_real (pow_nonneg (le_of_lt ρpos) (finrank ℝ E))
+                (J ⦃mE = borel E⦄ ⦃bE = BorelSpace.mk ⦃msα = borel E⦄ in_refl⦄) in
+            let e : EnnReal.to_real (ℕ↑ (♯ s) * EnnReal.of_real (((# 2) ⁻¹) ^ finrank ℝ E))
+                ≡ ℕ↑ (♯ s) * ((# 2) ⁻¹) ^ finrank ℝ E =
+              EnnReal.to_real-mul
+              ∙ ap₂ ◌*◌ (EnnReal.to_real-nat_cast _)
+                  (EnnReal.to_real-of_real (pow_nonneg (le_of_lt δpos) (finrank ℝ E))) in
+            subst (λ z. ℕ↑ (♯ s) ≤ z) (sym (Nat.cast-pow 5 (finrank ℝ E)))
+              ((mul-le-mul_iff_left₀ (pow-pos δpos (finrank ℝ E))).0 (
+                subst (λ z. z ≤ # 5 ^ finrank ℝ E * ((# 2) ⁻¹) ^ finrank ℝ E) e
+                  (subst
+                    (λ z.
+                      EnnReal.to_real (ℕ↑ (♯ s) * EnnReal.of_real (((# 2) ⁻¹) ^ finrank ℝ E)) ≤ z)
+                    (mul-pow _ _ _) X)))
 
-        step : (N : ℕ) (τ : ℝ)
-            → 𝟙 < τ
-            → IsEmpty (SatelliteConfig α N τ)
-            → (t : Finset (α × ℝ)) → ∃ λ (u : Finset (α × ℝ)). Grows (q N) t u
-        step N τ hτ hN t =
-            by_em (El (Good t))
-              (λ ht.
-                let instance d = classical_eq {α = α × ℝ} in
-                let g : α → α × ℝ = λ x. (x, rr t x) in
-                obtain
-                  (exist_Finset_disjoint_balls_large_measure μ hτ hN (s ∖ B t) (rr t)
-                    (λ x hx. (hR t x hx).1.0.0) λ x hx. le_of_lt (hR t x hx).1.0.1)
-                  λ v h. ∣ (t ∪ Finset.image g v, (Finset.subset-union_left,
-                    λ _.
-                      (in_and
-                          (rw (Finset.coe-union, Finset.coe-image)
-                            (Set.pairwise_disjoint-union.1 (ht ⬝₀,
-                              (unfold PairwiseDisjointᵖ in
-                                Set.Pairwise.fold λ p hp q hq hpq.
-                                  obtain ((Set.mem-image _ _ _).0 hp) λ p' a.
-                                    obtain ((Set.mem-image _ _ _).0 hq) λ q' b.
-                                      rw (← a.1, ← b.1)
-                                        (Set.Pairwise.unfold h.1.1 p' a.0 q' b.0
-                                          λ e. hpq (sym a.1 ∙ ap g e ∙ b.1)),
-                              λ p hp q hq hpq. obtain ((Set.mem-image _ _ _).0 hq) λ q' b.
-                                rw (← b.1) (
-                                  Set.Disjoint.of_subset_left (sub t p hp)
-                                    (hR t q' (Set.mem_of_subset_of_mem h.0 b.0)).1.1)))))
-                          (in_and
-                            (in_all λ p. in_all λ hp.
-                              or_elim (Finset.mem-union.0 hp) (λ h'. (((ht ⬝₁) ⬝₀) ⬝ p) ⬝ h')
-                                λ e. obtain (Finset.mem-image.0 e) λ p' a.
-                                  rw (← a.1)
-                                    ((Set.mem-sdiff p').0
-                                      (Set.mem_of_subset_of_mem h.0 (Finset.mem-coe.1 a.0))).0)
-                            (in_all λ p. in_all λ hp.
-                              or_elim (Finset.mem-union.0 hp) (λ h'. (((ht ⬝₁) ⬝₁) ⬝ p) ⬝ h')
-                                λ e. obtain (Finset.mem-image.0 e) λ p' a.
-                                  rw (← a.1)
-                                    (hR t p'
-                                      (Set.mem_of_subset_of_mem h.0 (Finset.mem-coe.1 a.0))).0)),
-                        rw (Finset.Set-bi_union-union, Finset.Set-bi_union-Finset-image,
-                            ← Set.sdiff-sdiff)
-                          h.1.0))) ∣₁)
-              λ n. ∣ (t, (Finset.Subset.refl t, λ ht. False.elim (in_false (n ht)))) ∣₁
-
-        nxt : (N : ℕ) (τ : ℝ)
-            → 𝟙 < τ
-            → IsEmpty (SatelliteConfig α N τ)
-            → Finset (α × ℝ)
-            → Finset (α × ℝ)
-        nxt N τ hτ hN t = Classical.choose (enc (step N τ hτ hN t))
-
-        hnxt :
-            (N : ℕ) (τ : ℝ) (hτ : 𝟙 < τ) (hN : IsEmpty (SatelliteConfig α N τ)) (t : Finset (α × ℝ))
-            → Grows (q N) t (nxt N τ hτ hN t)
-        hnxt N τ hτ hN t = dec (Classical.choose_spec (enc (step N τ hτ hN t)))
-
-        iter : (Finset (α × ℝ) → Finset (α × ℝ)) → ℕ → Finset (α × ℝ)
-        iter F zero = ∅
-        iter F (suc n) = F (iter F n)
-
-        Pu : (c : ℝ≥0∞) (F : Finset (α × ℝ) → Finset (α × ℝ))
-            → ((t : Finset (α × ℝ)) → Grows c t (F t))
-            → (n : ℕ) → El (Good (iter F n)) × (⟦ μ ⟧ (s ∖ B (iter F n)) ≤ c ^ₙ n * ⟦ μ ⟧ s)
-        Pu c F hF zero =
-            (in_and (rw Finset.coe-empty PairwiseDisjoint.empty) (
-                in_and (in_all λ p. in_all λ hp. absurd' hp (in_not (Finset.not_mem-empty p)))
-                  (in_all λ p. in_all λ hp. absurd' hp (in_not (Finset.not_mem-empty p)))),
-              rw (pow-zero c, one-mul (⟦ μ ⟧ s)) (measure_mono Set.sdiff-subset))
-        Pu c F hF (suc n) =
-            let h = Pu c F hF n in
-            let k = (hF (iter F n)).1 h.0 in
-            (k.0,
-              le_trans k.1
-                (rw (pow-succ' c n, mul_assoc c (c ^ₙ n) (⟦ μ ⟧ s)) (mul-le-mul' le_rfl h.1)))
-
-        monk : (F : Finset (α × ℝ) → Finset (α × ℝ))
-            → ((t : Finset (α × ℝ)) → t ⊆ F t)
-            → (m d : ℕ) → ⟦ iter F m ⟧ ⊆ ⟦ iter F (m + d) ⟧
-        monk F hF m zero = Set.Subset.rfl
-        monk F hF m (suc d) = Set.Subset.trans (monk F hF m d) (Finset.coe-subset.1 (hF _))
-
-    -- The measurable **Besicovitch covering theorem**.
-    --
-    -- Assume that, for any `x` in a set `s`, one is given a set of admissible closed balls centered
-    -- at `x`, with arbitrarily small radii. Then there exists a disjoint covering of almost all `s`
-    -- by admissible closed balls centered at some points of `s`.
-    --
-    -- This version requires the underlying measure to be s-finite, and the space to have the
-    -- Besicovitch covering property (which is satisfied for instance by finite-dimensional normed
-    -- real vector spaces). It expresses the conclusion in a slightly awkward form (with a subset of
-    -- `α × ℝ`) coming from the proof technique.
-    --
-    -- For a version giving the conclusion in a nicer form, see
-    -- `Besicovitch.exists_disjoint_closed_ball-covering-ae`.
-    pub exists_disjoint_closed_ball-covering-ae_aux :
-        (μ : Measure α) ⦃sfμ : SFinite μ⦄ (f : α → Set ℝ) (s : Set α)
-        (hf : (x : α) → x ∈ s → (δ : ℝ) → δ > 𝟘 → Set.Nonempty (f x ∩ Set.Ioo 𝟘 δ))
-        → ∃ λ (t : Set (α × ℝ)).
-          Set.Countable t
-          × (((p : α × ℝ) → p ∈ t → p.0 ∈ s)
-              × (((p : α × ℝ) → p ∈ t → p.1 ∈ f p.0)
-                  × (⟦ μ ⟧ (s ∖ ⋃∈ t λ (p : α × ℝ). closed_ball p.0 p.1) ≡ 𝟘
-                      × PairwiseDisjoint t λ p. closed_ball p.0 p.1)))
-    exists_disjoint_closed_ball-covering-ae_aux μ f s hf =
-        obtain (exists_IsFiniteMeasure-AbsolutelyContinuous μ) λ ν h.
-          let (hν, (hμν, _)) = h in
+    pub multiplicity-le : multiplicity E ≤ 5 ^ finrank ℝ E
+    unfolding multiplicity Finset.card Finset.empty Multiset.card Multiset.of_list Multiset.zero Set
+        Set.Nonemptyᵖ ◌∈ᵖ◌
+    multiplicity-le =
+        let n : (c : E) → c ∈ ∅ {α = Finset E} → ⊥ = Finset.not_mem-empty in
+        let a : (c : E) → c ∈ ∅ {α = Finset E} → ‖ c ‖ ≤ # 2 = λ c h. absurd (n c h) in
+        let b : (c : E)
+            → c ∈ ∅ {α = Finset E}
+            → (d : E) → d ∈ ∅ {α = Finset E}
+            → c ≢ d
+            → 𝟙 ≤ ‖ c - d ‖ =
+          λ c h. absurd (n c h) in
+        cs_sup-le (in_ex 0 (in_ex ∅ (in_and in_refl (in_and (enc a) (enc b))))) λ b a.
           obtain
-            (exists_disjoint_closed_ball-covering-ae_of_IsFiniteMeasure_aux ν ⦃fmμ = hν⦄ f s hf)
-            λ t ht.
-              let (tc, (ts, (tr, (tν, td)))) = ht in
-              ∣ (t, (tc, (ts, (tr, (Measure.AbsolutelyContinuous.unfold hμν _ tν, td))))) ∣₁
+            {P = λ s.
+              ♯ s ≡ b
+              × (((c : E) → c ∈ s → ‖ c ‖ ≤ # 2)
+                  × ((c : E) → c ∈ s → (d : E) → d ∈ s → c ≢ d → 𝟙 ≤ ‖ c - d ‖))}
+            (dec a)
+            λ (s : Finset E) (e, h). subst (◌≤ 5 ^ finrank ℝ E) e (card-le_of_separated s h.0 h.1)
 
-    -- The measurable **Besicovitch covering theorem**.
-    --
-    -- Assume that, for any `x` in a set `s`, one is given a set of admissible closed balls centered
-    -- at `x`, with arbitrarily small radii. Then there exists a disjoint covering of almost all `s`
-    -- by admissible closed balls centered at some points of `s`. We can even require that the
-    -- radius at `x` is bounded by a given function `R x`. (Take `R ≡ 𝟙` if you don't need this
-    -- additional feature).
-    --
-    -- This version requires the underlying measure to be sigma-finite, and the space to have the
-    -- Besicovitch covering property (which is satisfied for instance by normed real vector spaces).
-    pub exists_disjoint_closed_ball-covering-ae :
-        (μ : Measure α) ⦃sfμ : SFinite μ⦄ (f : α → Set ℝ) (s : Set α)
-        (hf : (x : α) → x ∈ s → (δ : ℝ) → δ > 𝟘 → Set.Nonempty (f x ∩ Set.Ioo 𝟘 δ)) (R : α → ℝ)
-        (hR : (x : α) → x ∈ s → 𝟘 < R x)
-        → ∃₂ λ (t : Set α) (r : α → ℝ).
-          Set.Countable t
-          × (t ⊆ s
-              × (((x : α) → x ∈ t → r x ∈ f x ∩ Set.Ioo 𝟘 (R x))
-                  × (⟦ μ ⟧ (s ∖ ⋃∈ t λ (x : α). closed_ball x (r x)) ≡ 𝟘
-                      × PairwiseDisjoint t λ x. closed_ball x (r x))))
-    unfolding PairwiseDisjointᵖ Set Set.Ioo Set.Subsetᵖ Set.graph_on Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_disjoint_closed_ball-covering-ae μ f s hf R hR =
+    pub card-le-multiplicity :
+        {s : Finset E} (hs : (c : E) → c ∈ s → ‖ c ‖ ≤ # 2)
+        (h's : (c : E) → c ∈ s → (d : E) → d ∈ s → c ≢ d → 𝟙 ≤ ‖ c - d ‖)
+        → ♯ s ≤ multiplicity E
+    unfolding BddAboveᵖ multiplicity Set Set.Nonemptyᵖ upper_bounds ◌∈ᵖ◌
+    card-le-multiplicity {s} hs h's =
+        le-cs_sup
+          (in_ex (5 ^ finrank ℝ E) (
+            in_all₂ λ a a'. obtain (out_ex a') λ t h.
+              rw (← out_eq (h ⬝₀)) (card-le_of_separated t (dec ((h ⬝₁) ⬝₀)) (dec ((h ⬝₁) ⬝₁)))))
+          (in_ex s (in_and in_refl (in_and (enc hs) (enc h's))))
+
+  mod _ {ℓ} (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ where
+    -- If `δ` is small enough, a (1 - δ)-separated set in the ball of radius `2` also has
+    -- cardinality at most `multiplicity E`.
+    pub exists_good_δ : ∃ λ (δ : ℝ).
+        𝟘 < δ
+        × (δ < 𝟙
+            × ((s : Finset E)
+                → ((c : E) → c ∈ s → ‖ c ‖ ≤ # 2)
+                → ((c : E) → c ∈ s → (d : E) → d ∈ s → c ≢ d → 𝟙 - δ ≤ ‖ c - d ‖)
+                → ♯ s ≤ multiplicity E))
+    exists_good_δ = suppose_not λ hn. obtain (exists_seq_StrictAnti-Tendsto 𝟘) λ u hu.
         obtain
-          (exists_disjoint_closed_ball-covering-ae_aux μ (λ x. f x ∩ Set.Ioo 𝟘 (R x)) s
-            λ x hx δ δpos.
-              obtain (Set.Nonempty.unfold (hf x hx (min δ (R x)) (lt-min δpos (hR x hx)))) λ r hr.
-                let o = hr in
-                Set.Nonempty.fold (
-                  ∣ (r,
-                    dec (
-                      in_and
-                        (in_and (o ⬝₀) (
-                          in_and (o ⬝₁ ⬝₀) (lt_of_lt_of_le (dec (o ⬝₁ ⬝₁)) (min-le_right δ (R x)))))
-                        (in_and (o ⬝₁ ⬝₀)
-                          (lt_of_lt_of_le (dec (o ⬝₁ ⬝₁)) (min-le_left δ (R x)))))) ∣₁))
-          λ v (vc, (vs, (vg, (μv, vd)))).
-            let I : (p : α × ℝ) → p ∈ v → 𝟘 ≤ p.1 =
-              λ p hp. le_of_lt {α = ℝ} (dec (vg p hp ⬝₁ ⬝₀)) in
-            obtain₂
-              (Set.exists_eq-graph_on.1 (
-                InjOn.fold λ x hx y hy heq. Set.Pairwise.eq vd hx hy (
-                  Set.not-Disjoint_iff.1 (
-                    ∣ (x.0,
-                      of_true (
-                        simp (heq, Metric.mem-closed_ballᵖ, dist_self, is_true (I x hx),
-                          is_true (I y hy), and_self))) ∣₁))))
-              λ (r : α → ℝ) t h.
-                let hi =
-                  LeftInvOn.inj_on {β = α × ℝ} {s = t} {f = λ x. (x, r x)} {f₁' = λ a. a.0}
-                    (LeftInvOn.fold λ _ _. refl) in
-                witness₂ t r (Set.Countable.of_injective_of_Countable-image hi (rw h at vc),
-                  (via (rw h at vs) (simp Set.forall_mem-imageᵖ),
-                  (via (rw h at vg) (simp Set.forall_mem-imageᵖ),
-                  (simp Set.bi_union-image at (rw h at μv),
-                  simp (InjOn.PairwiseDisjoint-image hi) at (rw h at vd)))))
-
-    -- In a space with the Besicovitch property, any set `s` can be covered with balls whose
-    -- measures add up to at most `μ s + ε`, for any positive `ε`. This works even if one restricts
-    -- the set of allowed radii around a point `x` to a set `f x` which accumulates at `𝟘`.
-    pub exists_closed_ball-covering-tsum-measure-le :
-        (μ : Measure α) ⦃sfμ : SFinite μ⦄ ⦃orμ : Measure.OuterRegular μ⦄ {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-        (f : α → Set ℝ) (s : Set α)
-        (hf : (x : α) → x ∈ s → (δ : ℝ) → δ > 𝟘 → Set.Nonempty (f x ∩ Set.Ioo 𝟘 δ))
-        → ∃₂ λ (t : Set α) (r : α → ℝ).
-          Set.Countable t
-          × (t ⊆ s
-              × (((x : α) → x ∈ t → r x ∈ f x)
-                  × (s ⊆ ⋃∈ t (λ (x : α). closed_ball x (r x))
-                      × ∑' (λ (x : ↥ t). ⟦ μ ⟧ (closed_ball x.0 (r x.0))) ≤ ⟦ μ ⟧ s + ε)))
-    exists_closed_ball-covering-tsum-measure-le μ {ε} hε f s hf =
-        let e2 : ε / # 2 ≢ 𝟘 =
-          λ h. or_elim (EnnReal.div-eq-zero_iff.0 h) hε EnnReal.of_nat-ne-top in
-        let in_i : (t : Set ℝ) (a b c : ℝ) → a ∈ t ∩ Set.Ioo b c ↔ a ∈ t × (b < a × a < c) =
-          λ t a b c. simp (Set.mem-inter_iff, Set.mem-Ioo) (λ h. h, λ h. h) in
-        obtain (Set.exists_IsOpen-le-add s μ e2) λ u hu.
-          let su : s ⊆ u = hu.0 in
-          let Rexp : (x : α) → ∃ λ (ρ : ℝ). 𝟘 < ρ × (x ∈ s → ball x ρ ⊆ u) = λ x.
-            by_em (x ∈ s)
-              (λ hx.
-                obtain (Metric.mem-nhds_iff.0 (IsOpen.mem-nhds hu.1.0 (sub su x hx)))
-                  λ ρ hρ. ∣ (ρ, (hρ.0, λ _. hρ.1)) ∣₁)
-              λ n. ∣ (𝟙, (zero-lt-one ⦃h = NeZero.char_zero_one⦄,
-                λ hx. False.elim (in_false (n hx)))) ∣₁ in
-          let Rex : (x : α) → ∃ λ (ρ : ℝ). El (code_of (𝟘 < ρ × (x ∈ s → ball x ρ ⊆ u)) ⦃r = _⦄) =
-            λ x. ∥∥₁_map (Rexp x) λ (ρ, h). (ρ, enc h) in
-          let R : α → ℝ = λ x. Classical.choose (in_exists (Rex x)) in
-          let hR : (x : α) → 𝟘 < R x × (x ∈ s → ball x (R x) ⊆ u) =
-            λ x. dec (Classical.choose_spec (in_exists (Rex x))) in
-          obtain₂ (exists_disjoint_closed_ball-covering-ae μ f s hf R λ x _. (hR x).0) λ t0 r0 h0.
-            let s' : Set α = s ∖ ⋃∈ t0 λ x. closed_ball x (r0 x) in
-            obtain₂ (HasBesicovitchCovering.no_SatelliteConfig {α = α}) λ N τ hN.
-              let e3 : ε / # 2 / ℕ↑ N ≢ 𝟘 =
-                λ h. or_elim (EnnReal.div-eq-zero_iff.0 h) e2 (EnnReal.nat_cast-ne-top N) in
-              obtain (Set.exists_IsOpen-le-add s' μ e3) λ v hv.
-                let s'v : s' ⊆ v = hv.0 in
-                let r1exp : (x : α)
-                    → ∃ λ (ρ : ℝ). x ∈ s' → ρ ∈ f x ∩ Set.Ioo 𝟘 𝟙 × closed_ball x ρ ⊆ v =
-                  λ x.
-                    by_em (x ∈ s')
-                      (λ hx.
-                        obtain (Metric.mem-nhds_iff.0 (IsOpen.mem-nhds hv.1.0 (sub s'v x hx)))
-                          λ ρ hρ.
-                            obtain
-                              (Set.Nonempty.unfold (
-                                hf x (sub Set.sdiff-subset x hx) (min ρ 𝟙)
-                                  (lt-min hρ.0 (zero-lt-one ⦃h = NeZero.char_zero_one⦄))))
-                              λ R' hR'.
-                                let m = (in_i (f x) R' 𝟘 (min ρ 𝟙)).0 hR' in
-                                ∣ (R',
-                                  λ _.
-                                    ((in_i (f x) R' 𝟘 𝟙).1
-                                        (m.0, (m.1.0, lt_of_lt_of_le m.1.1 (min-le_right ρ 𝟙))),
-                                      Set.Subset.trans
-                                        (Metric.closed_ball-subset-ball
-                                          (lt_of_lt_of_le m.1.1 (min-le_left ρ 𝟙)))
-                                        hρ.1)) ∣₁)
-                      λ n. ∣ (𝟘, λ hx. False.elim (in_false (n hx))) ∣₁ in
-                let r1ex : (x : α)
-                    → ∃ λ (ρ : ℝ).
-                      El (code_of (x ∈ s' → ρ ∈ f x ∩ Set.Ioo 𝟘 𝟙 × closed_ball x ρ ⊆ v) ⦃r = _⦄) =
-                  λ x. ∥∥₁_map (r1exp x) λ (ρ, h). (ρ, enc h) in
-                let r1 : α → ℝ = λ x. Classical.choose (in_exists (r1ex x)) in
-                let hr1 : (x : α) → x ∈ s' → r1 x ∈ f x ∩ Set.Ioo 𝟘 𝟙 × closed_ball x (r1 x) ⊆ v =
-                  λ x. dec (Classical.choose_spec (in_exists (r1ex x))) in
-                let hr1' : (x : α) → x ∈ s' → r1 x ∈ f x × (𝟘 < r1 x × r1 x < 𝟙) =
-                  λ x hx. (in_i (f x) (r1 x) 𝟘 𝟙).0 (hr1 x hx).0 in
-                let q : BallPackage (↥ s') α = record {
-                  c = λ x. x.0;
-                  r = λ x. r1 x.0;
-                  rpos' = λ x. (hr1' x.0 x.1).1.0;
-                  r_bound = 𝟙;
-                  r_le' = λ x. le_of_lt (hr1' x.0 x.1).1.1;
-                } in
-                obtain (exist_disjoint_covering_families hN.0 hN.1 q) λ S hS.
-                  let S_count : (i : Fin N) → Set.Countable (S i) = λ i.
-                    PairwiseDisjoint.Countable-of_Nonempty-interior (hS.0 i) λ j _.
-                      Set.Nonempty.mono Metric.ball-subset-interior-closed_ball
-                        (Metric.Nonempty-ball.1 (BallPackage.rpos q j)) in
-                  let r : α → ℝ =
-                    λ x. ite (x ∈ᵖ s') ⦃h = Classical.prop_decidable (x ∈ᵖ s')⦄ (r1 x) (r0 x) in
-                  let hr0 : (x : α) → x ∈ t0 → r0 x ∈ f x × (𝟘 < r0 x × r0 x < R x) =
-                    λ x hx. (in_i (f x) (r0 x) 𝟘 (R x)).0 (h0.1.1.0 x hx) in
-                  let r_t0 : (x : α) → x ∈ t0 → r x ≡ r0 x = λ x hx.
-                    ite-eq_right_of_eq-false (r1 x) (r0 x) (
-                      propext
-                        (λ h. in_false (
-                            ((Set.mem-sdiff x).0 h).1 (
-                              Set.mem-i_union₂.1 (
-                                witness₂ x hx
-                                  (Metric.mem-closed_ball_self (le_of_lt (hr0 x hx).1.0))))),
-                          False.elim)) in
-                  let r_s' : (x : α) → x ∈ s' → r x ≡ r1 x = λ x hx. ite-eq_left hx {e = r0 x} in
-                  let F : α → ℝ≥0∞ = λ x. ⟦ μ ⟧ (closed_ball x (r x)) in
-                  let W : Fin N → Set α = λ i. (λ (y : ↥ s'). y.0) '' S i in
-                  let pw0 : Pairwise (Disjointᵖ on λ (x : ↥ t0). closed_ball x.0 (r0 x.0)) =
-                    (Pairwise.subtype_iff_Pairwise-Set t0
-                        (Disjointᵖ on λ x. closed_ball x (r0 x))).1
-                      unfold PairwiseDisjointᵖ in h0.1.1.1.1 in
-                  let A : ∑' (λ (x : ↥ t0). F x.0) ≤ ⟦ μ ⟧ s + ε / # 2 =
-                    le_trans
-                      (le_of_eq (
-                        ap (λ (g : ↥ t0 → ℝ≥0∞). ∑' g)
-                          (fun_ext λ x. ap (λ ρ. ⟦ μ ⟧ (closed_ball x.0 ρ)) (r_t0 x.0 x.1))
-                        ∙ sym (
-                            measure-i_union ⦃cntι = Set.Countable.to_subtype h0.0⦄ pw0
-                              λ _. MeasurableSet.closed_ball)))
-                      (le_trans
-                        (measure_mono (
-                          Set.i_union-subset_iff.1 λ x.
-                            Set.Subset.trans (Metric.closed_ball-subset-ball (hr0 x.0 x.1).1.1)
-                              ((hR x.0).1 (sub h0.1.0 x.0 x.1))))
-                        hu.1.1) in
-                  let B : (i : Fin N) → ∑' (λ (x : ↥ (W i)). F x.0) ≤ ε / # 2 / ℕ↑ N = λ i.
-                    let e =
-                      BijOn.equiv (λ (y : ↥ s'). y.0)
-                        (InjOn.BijOn-image {s = S i} (Injective.inj_on Subtype.val-Injective)) in
-                    let b1 : ∑' (λ (x : ↥ (W i)). F x.0)
-                        ≡ ∑' (λ (c : ↥ (S i)). ⟦ μ ⟧ (closed_ball c.0.0 (r1 c.0.0))) =
-                      sym (Equiv.tsum-eq e λ (x : ↥ (W i)). F x.0)
-                      ∙ unfold BijOn.equiv DFunLike.coe Equiv.of_bijective MapsTo.restrict
-                          Subtype.map in
-                        ap (λ (g : ↥ (S i) → ℝ≥0∞). ∑' g)
-                          (fun_ext λ c. ap (λ ρ. ⟦ μ ⟧ (closed_ball c.0.0 ρ)) (r_s' c.0.0 c.0.1)) in
-                    let pwi : Pairwise
-                        (Disjointᵖ on λ (c : ↥ (S i)). closed_ball c.0.0 (r1 c.0.0)) =
-                      (Pairwise.subtype_iff_Pairwise-Set (S i)
-                          (Disjointᵖ on λ j. closed_ball j.0 (r1 j.0))).1
-                        unfold PairwiseDisjointᵖ in hS.0 i in
-                    le_trans
-                      (le_of_eq (
-                        b1
-                        ∙ sym (
-                            measure-i_union ⦃cntι = Set.Countable.to_subtype (S_count i)⦄ pwi
-                              λ _. MeasurableSet.closed_ball)))
-                      (le_trans (measure_mono (Set.i_union-subset_iff.1 λ c. (hr1 c.0.0 c.0.1).1))
-                        (rw (h0.1.1.1.0, zero-add (ε / # 2 / ℕ↑ N)) at hv.1.1)) in
-                  let fin : ⟦ μ ⟧ s + ε / # 2 + ∑ (λ (i : Fin N). ε / # 2 / ℕ↑ N) ≤ ⟦ μ ⟧ s + ε =
-                    rw (Finset.sum-const, nsmul-eq-mul, Finset.card-Fin, add_assoc)
-                      (add-le-add le_rfl (
-                        le_trans (add-le-add le_rfl EnnReal.mul-div-le)
-                          (le_of_eq (EnnReal.add_halves ε)))) in
-                  witness₂ (t0 ∪ ⋃ W) r
-                    (Set.Countable.union h0.0
-                        (Set.Countable.i_union λ i. Set.Countable.image (S_count i) _),
-                      (Set.union-subset_iff.1 (h0.1.0,
-                        Set.i_union-subset_iff.1 λ i. Set.image-subset_iff.1 (
-                          subset_of_forall_mem {α = α} _ _
-                            λ y _. Set.mem-preimage.1 (sub Set.sdiff-subset y.0 y.1))),
-                      (λ x hx.
-                        or_elim ((Set.mem-union x t0 (⋃ W)).0 hx) (λ h. rw (r_t0 x h) (hr0 x h).0)
-                          λ h. obtain (Set.mem-i_union.0 h) λ i hi.
-                            obtain ((Set.mem-image (λ (y : ↥ s'). y.0) (S i) x).0 hi) λ y hy.
-                              let hx' = subst (λ z. z ∈ s') hy.1 y.1 in
-                              rw (r_s' x hx') (hr1' x hx').0,
-                      (subset_of_forall_mem {α = α} _ _ λ x hx.
-                        by_em (x ∈ s')
-                          (λ h'.
-                            obtain
-                              (Set.mem-i_union.0
-                                (sub hS.1 x (Set.mem-range.1 (∣ ((x, h'), refl) ∣₁))))
-                              λ i hi. obtain₂ (Set.mem-i_union₂.0 hi) λ j hj hxj.
-                                Set.mem-i_union₂.1 (
-                                  witness₂ j.0
-                                    (Set.mem-union_right t0 (
-                                      Set.mem-i_union.1 (
-                                        ∣ (i,
-                                          (Set.mem-image (λ (y : ↥ s'). y.0) (S i) j.0).1
-                                            (∣ (j, (hj, refl)) ∣₁)) ∣₁)))
-                                    (rw (r_s' j.0 j.1) (sub Metric.ball-subset-closed_ball x hxj))))
-                          λ n.
-                            by_em (x ∈ ⋃∈ t0 λ y. closed_ball y (r0 y))
-                              (λ m. obtain₂ (Set.mem-i_union₂.0 m) λ y yt0 hxy.
-                                Set.mem-i_union₂.1
-                                  (witness₂ y (Set.mem-union_left (⋃ W) yt0) (rw (r_t0 y yt0) hxy)))
-                              λ nm. False.elim (in_false (n ((Set.mem-sdiff x).1 (hx, nm)))),
-                      le_trans (EnnReal.tsum-union-le F t0 (⋃ W)) (
-                        le_trans
-                          (add-le-add A
-                            (le_trans (EnnReal.tsum-i_union-le F W) (Finset.sum-le-sum λ i _. B i)))
-                          fin)))))
+          (Classical.axiom_of_choice λ n.
+            step1
+              (λ δ hδ h1. suppose_not λ k. hn (
+                ∣ (δ, (hδ, (h1,
+                  λ s hs hs'. suppose_not λ m. k (∣ (s, (hs, (hs', not-le.0 m))) ∣₁)))) ∣₁))
+              (u n) (hu.1.0 n))
+          λ F hF.
+            obtain
+              (IsCompact.Tendsto-subseq {x = F} (IsCompact.closed_ball 𝟘 (# 2)) λ n.
+                Metric.mem-closed_ball.1 (
+                  rw (dist-zero_right (F n))
+                    ((pi-norm-le_iff_of_nonneg {G = λ _. E} zero-le-two).1 (hF n).0)))
+              λ f hf. obtain hf.1 λ φ hφ.
+                let B : Tendsto (λ n. 𝟙 - u (φ n)) at_top (𝓝 𝟙) = rw (sub-zero {G = ℝ} 𝟙) at (
+                  Tendsto.sub (Tendsto.const-nhds {x = 𝟙})
+                    (Tendsto.comp hu.1.1 (StrictMono.Tendsto-at_top hφ.0))) in
+                final f
+                  ((pi-norm-le_iff_of_nonneg {G = λ _. E} zero-le-two).0
+                    (rw (dist-zero_right f) at (Metric.mem-closed_ball.0 hf.0)))
+                  λ i j hij.
+                    le_of_Tendsto_of_Tendsto' B
+                      (Tendsto.norm
+                        (Tendsto.sub (Tendsto.apply_nhds hφ.1 i) (Tendsto.apply_nhds hφ.1 j)))
+                      λ n. (hF (φ n)).1 i j hij
       where
-        sub : {a b : Set α} → a ⊆ b → (x : α) → x ∈ a → x ∈ b
-        sub h x hx = Set.mem_of_subset_of_mem h hx
+        step1 :
+            (h0 : (δ : ℝ)
+              → 𝟘 < δ
+              → δ < 𝟙
+              → ∃ λ (s : Finset E).
+                ((c : E) → c ∈ s → ‖ c ‖ ≤ # 2)
+                × (((c : E) → c ∈ s → (d : E) → d ∈ s → c ≢ d → 𝟙 - δ ≤ ‖ c - d ‖)
+                    × multiplicity E < ♯ s))
+            (δ : ℝ) (hδ : 𝟘 < δ)
+            → ∃ λ (f : Fin (multiplicity E + 1) → E).
+              ((i : Fin (multiplicity E + 1)) → ‖ f i ‖ ≤ # 2)
+              × ((i j : Fin (multiplicity E + 1)) → i ≢ j → 𝟙 - δ ≤ ‖ f i - f j ‖)
+        step1 h0 δ hδ =
+            or_elim (lt-or-ge δ 𝟙)
+              (λ h1. obtain (h0 δ hδ h1) λ s hs.
+                obtain
+                  (Embedding.exists_of_card-le-Finset
+                    (rw (Fintype.card-Fin _) (Nat.succ-le_of_lt hs.1.1)))
+                  λ f hf.
+                    let m : (i : Fin (multiplicity E + 1)) → ⟦ f ⟧ i ∈ s =
+                      λ i. Finset.mem-coe.0 (Set.range-subset_iff.0 hf i) in
+                    ∣ (⟦ f ⟧, (λ i. hs.0 _ (m i),
+                      λ i j hij.
+                        hs.1.0 _ (m i) _ (m j) (Injective.ne (Embedding.injective f) hij))) ∣₁)
+              λ h1. ∣ (λ _. 𝟘, (λ i. rw (norm-zero {E = E}) zero-le-two,
+                λ i j _. rw (sub_self {G = E} 𝟘, norm-zero {E = E}) (sub_nonpos.1 h1))) ∣₁
 
-    -- ### Consequences on differentiation of measures
+        final :
+            (f : Fin (multiplicity E + 1) → E) (hf : (i : Fin (multiplicity E + 1)) → ‖ f i ‖ ≤ # 2)
+            (hf' : (i j : Fin (multiplicity E + 1)) → i ≢ j → 𝟙 ≤ ‖ f i - f j ‖)
+            → ⊥
+        final f hf hf' =
+            let instance d = classical_eq {α = E} in
+            let finj : Injective f = Injective.fold λ i j e. suppose_not λ n. lt_irrefl _ (
+              lt_of_le_of_lt (rw (e, sub_self, norm-zero {E = E}) at (hf' i j n))
+                (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) in
+            let h : ♯ Finset.image f Finset.univ ≤ multiplicity E =
+              card-le-multiplicity
+                (λ c hc. obtain (Finset.mem-image.0 hc) λ a ha. rw (← ha.1) (hf a))
+                λ c hc d hd ne. obtain (Finset.mem-image.0 hc) λ a ha.
+                  obtain (Finset.mem-image.0 hd)
+                    λ b hb. rw (← ha.1, ← hb.1) (hf' a b λ e. ne (sym ha.1 ∙ ap f e ∙ hb.1)) in
+            lt_irrefl _ (
+              lt_of_lt_of_le (Nat.lt-succ_self _)
+                (rw (Finset.card-image_of_Injective Finset.univ finj, Finset.card-Fin _) at h))
 
-    -- In a space with the Besicovitch covering property, the set of closed balls with positive
-    -- radius forms a Vitali family. This is essentially a restatement of the measurable Besicovitch
-    -- theorem.
-    unfoldable pub vitali_family : (μ : Measure α) ⦃sfμ : SFinite μ⦄ → VitaliFamily μ
-    unfolding Set Set.Ioi ◌∈ᵖ◌
-    vitali_family μ = record {
-      sets_at = λ x. closed_ball x '' Set.Ioi 𝟘;
-      measurable_set' =
-          λ _. Set.forall_mem-image.1 λ _ _. IsClosed.measurable_set Metric.IsClosed-closed_ball;
-      nonempty_interior' = λ _. Set.forall_mem-image.1 λ _ h.
-          Set.Nonempty.mono Metric.ball-subset-interior-closed_ball (Metric.Nonempty-ball.1 h);
-      nontrivial' =
-          λ x ε h. in_ex (closed_ball x ε) (in_and (Set.mem-image_of_mem _ h) Set.Subset.rfl);
-      covering' =
-          unfold PairwiseDisjointᵖ Set.Ioo Set.Pairwiseᵖ Set.image Set.inter ◌≤ᵖ◌ in
-          λ s f fs ff.
-            obtain₂
-              (exists_disjoint_closed_ball-covering-ae μ
-                (λ x. set_of λ r. 𝟘 <ᵖ r ∧ᵖ closed_ball x r ∈ᵖ f x) s
-                (λ x xs δ d.
-                  let h = half-pos d in
-                  obtain (ff x xs (δ / # 2) h) λ t (tf, ht).
-                    obtain {P = λ r. 𝟘 < r × closed_ball x r ≡ t}
-                      (dec (simp Set.mem-Ioiᵖ at (enc (Set.Subset.unfold (fs x xs) t tf))))
-                      λ r (p, e).
-                        let g = rw (← e) at tf in
-                        or_elim (le_total r (δ / # 2))
-                          (λ H. Set.Nonempty.fold (
-                            ∣ (r,
-                              dec (
-                                in_and (in_and p g)
-                                  (in_and p (lt_of_le_of_lt H (half-lt_self d))))) ∣₁))
-                          λ H. Set.Nonempty.fold (
-                            ∣ (δ / # 2,
-                              dec (
-                                in_and
-                                  (in_and h (
-                                    rw
-                                      (Set.Subset.antisymm (rw (← e) at ht)
-                                        (Metric.closed_ball-subset-closed_ball H))
-                                      at g))
-                                  (in_and h (half-lt_self d)))) ∣₁))
-                (λ _. 𝟙) λ _ _. zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-              λ t r (_, (ts, (tg, (μt, td)))).
-                let F : α → α × Set α = λ x. (x, closed_ball x (r x)) in
-                in_ex (F '' t) (
-                  in_and
-                    (in_all₂ λ p a.
-                      obtain {P = λ x. x ∈ t × F x ≡ p} (dec a)
-                        λ x (hx, q). rw (← q) (Set.Subset.unfold ts x hx))
-                    (in_and
-                      (Set.Pairwise.fold λ p a.
-                        obtain {P = λ x. x ∈ t × F x ≡ p} (dec a) λ x (hx, q). rw (← q) λ p' b.
-                          obtain {P = λ y. y ∈ t × F y ≡ p'} (dec b) λ y (hy, q').
-                            rw (← q') λ n. Set.Pairwise.unfold td x hx y hy (ne_of_apply_ne F n))
-                      (in_and
-                        (in_all₂ λ p a.
-                          obtain {P = λ x. x ∈ t × F x ≡ p} (dec a)
-                            λ x (hx, q). rw (← q) (tg x hx ⬝₀ ⬝₁))
-                        (rw Set.bi_union-image (in_eq μt)))));
-    }
+    -- A small positive number such that any `𝟙 - δ`-separated set in the ball of radius `2` has
+    -- cardinality at most `multiplicity E`.
+    unfoldable pub good_δ : ℝ
+    good_δ =
+        Exists.choose
+          {p = λ δ.
+            𝟘 <ᵖ δ
+            ∧ᵖ δ <ᵖ 𝟙
+            ∧ᵖ ∀ᵖ λ (s : Finset E).
+              (∀ᵖ λ c. c ∈ᵖ s →ᵖ ‖ c ‖ ≤ᵖ # 2)
+              →ᵖ (∀ᵖ λ c. c ∈ᵖ s →ᵖ ∀ᵖ λ d. d ∈ᵖ s →ᵖ c ≢ᵖ d →ᵖ 𝟙 - δ ≤ᵖ ‖ c - d ‖)
+              →ᵖ ♯ s ≤ᵖ multiplicity E}
+          (obtain exists_good_δ λ δ x. in_ex δ (
+            in_and x.0 (
+              in_and x.1.0 (
+                in_all₃ λ s a a'.
+                  x.1.1 s (λ c m. a ⬝ c ⬝ m)
+                    λ c m d n ne. a' ⬝ c ⬝ m ⬝ d ⬝ n ⬝ in_not λ e. ne (out_eq e)))))
 
-    -- The main feature of the Besicovitch Vitali family is that its filter at a point `x`
-    -- corresponds to convergence along closed balls. We record one of the two implications here,
-    -- which will enable us to deduce specific statements on differentiation of measures in this
-    -- context from the general versions.
-    pub Tendsto-filter_at : (μ : Measure α) ⦃sfμ : SFinite μ⦄ (x : α)
-        → Tendsto (λ (r : ℝ). closed_ball x r) (𝓝> 𝟘) (VitaliFamily.filter_at (vitali_family μ) x)
-    unfolding vitali_family Set.Ioc Tendstoᵖ ◌≤ᵖ◌
-    Tendsto-filter_at μ x = in_all₂ λ s hs. Filter.mem-map.1 (
-        obtain ((VitaliFamily.mem-filter_at_iff _).0 hs) λ ε (εpos, hε).
-          Filter.mp_mem {f = 𝓝> 𝟘} (Ioc-mem-nhds_gt εpos) (
-            Filter.univ-mem' {f = 𝓝> 𝟘} λ x'. in_all λ hr.
-              hε _ (Set.mem-image_of_mem (λ (r : ℝ). closed_ball x r) (◌⬝₀ hr))
-                (Metric.closed_ball-subset-closed_ball (◌⬝₁ hr))))
+    pub good_δ-lt-one : good_δ < 𝟙
+    unfolding good_δ
+    good_δ-lt-one =
+        (out_and
+          (out_and (
+            Exists.choose_spec
+              {p = λ δ.
+                𝟘 <ᵖ δ
+                ∧ᵖ (δ <ᵖ 𝟙
+                    ∧ᵖ (∀ᵖ λ s.
+                        (∀ᵖ λ c. c ∈ᵖ s →ᵖ ‖ c ‖ ≤ᵖ # 2)
+                        →ᵖ (∀ᵖ λ c. c ∈ᵖ s →ᵖ ∀ᵖ λ d. d ∈ᵖ s →ᵖ c ≢ᵖ d →ᵖ 𝟙 - δ ≤ᵖ ‖ c - d ‖)
+                        →ᵖ Finset.card s ≤ᵖ multiplicity E))}
+              (in_exists (
+                ∥∥₁_map exists_good_δ λ (d, h). (d,
+                  in_and h.0 (
+                    in_and h.1.0 (
+                      in_all₃ λ s a b.
+                        h.1.1 s (λ c hc. a ⬝ c ⬝ hc)
+                          λ c hc e he n. b ⬝ c ⬝ hc ⬝ e ⬝ he ⬝ enc n))))))).1).0
 
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃metβ : MetricSpace β⦄ ⦃msβ : MeasurableSpace β⦄
-      ⦃borelβ : BorelSpace β⦄ ⦃sctβ : SecondCountableTopology β⦄
-      ⦃bcβ : HasBesicovitchCovering β⦄ where
-    -- In a space with the Besicovitch covering property, the ratio of the measure of balls
-    -- converges almost surely to the Radon-Nikodym derivative.
-    pub ae-Tendsto-rn_deriv :
-        (ρ μ : Measure β) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ ⦃lfmρ : IsLocallyFiniteMeasure ρ⦄
-        → ∀ᵐ μ λ (x : β).
-          Tendstoᵖ
-            (λ (r : ℝ). ⟦ ρ ⟧ (closed_ball x r) / ⟦ μ ⟧ (closed_ball x r))
-            (𝓝> 𝟘)
-            (𝓝 (Measure.rn_deriv ρ μ x))
-    unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-    ae-Tendsto-rn_deriv ρ μ =
-        Filter.mp_mem {f = Ae.ae μ} (VitaliFamily.ae-Tendsto-rn_deriv (vitali_family μ) ρ)
-          (Filter.univ-mem' {f = Ae.ae μ} λ x. in_all λ hx. Tendsto.comp hx (Tendsto-filter_at μ x))
+    -- A number `τ > 𝟙`, but chosen close enough to `𝟙` so that the construction in the Besicovitch
+    -- covering theorem using this parameter `τ` will give the smallest possible number of covering
+    -- families.
+    unfoldable pub good_τ : ℝ
+    good_τ = 𝟙 + good_δ / # 4
 
-    -- Given a measurable set `s`, then `μ (s ∩ closed_ball x r) / μ (closed_ball x r)` converges
-    -- when `r` tends to `𝟘`, for almost every `x`. The limit is `𝟙` for `x ∈ s` and `𝟘` for
-    -- `x ∉ s`. This shows that almost every point of `s` is a Lebesgue density point for `s`.
-    -- A version for non-measurable sets holds, but it only gives the first conclusion,
-    -- see `Besicovitch.ae-Tendsto-measure-inter-div`.
-    pub ae-Tendsto-measure-inter-div_of_MeasurableSet :
-        (μ : Measure β) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {s : Set β} (hs : MeasurableSet s)
-        → ∀ᵐ μ λ (x : β).
-          Tendstoᵖ
-            (λ (r : ℝ). ⟦ μ ⟧ (s ∩ closed_ball x r) / ⟦ μ ⟧ (closed_ball x r))
-            (𝓝> 𝟘)
-            (𝓝 (Set.indicator s 𝟙 x))
-    unfolding Eventuallyᵖ
-    ae-Tendsto-measure-inter-div_of_MeasurableSet μ hs =
-        Filter.mp_mem
-          (VitaliFamily.ae-Tendsto-measure-inter-div_of_MeasurableSet (vitali_family μ) hs)
-          (Filter.univ-mem'
-            λ x. unfold Set ◌∈ᵖ◌ in in_all λ hx. Tendsto.comp hx (Tendsto-filter_at μ x))
+    pub one-lt-good_τ : 𝟙 < good_τ
+    unfolding good_δ good_τ
+    one-lt-good_τ =
+        let h : 𝟘 < good_δ =
+          (out_and (
+            Exists.choose_spec
+              {p = λ x.
+                𝟘 <ᵖ x ∧ᵖ x <ᵖ 𝟙 ∧ᵖ ∀ᵖ λ (s : Finset E). ∀ᵖ λ _. ∀ᵖ λ _. ♯ s ≤ᵖ multiplicity E}
+              (in_exists (
+                ∥∥₁_map exists_good_δ λ (d, h). (d,
+                  in_and h.0 (
+                    in_and h.1.0 (
+                      in_all λ s. in_all λ a. in_all λ b.
+                        h.1.1 s (λ c hc. a ⬝ c ⬝ hc)
+                          λ c hc e he n. b ⬝ c ⬝ hc ⬝ e ⬝ he ⬝ enc n))))))).0 in
+        linarith (over_field ℝ ⨾ h) (reify terms) found tt
 
-    -- Given an arbitrary set `s`, then `μ (s ∩ closed_ball x r) / μ (closed_ball x r)` converges to
-    -- `𝟙` when `r` tends to `𝟘`, for almost every `x` in `s`.
-    -- This shows that almost every point of `s` is a Lebesgue density point for `s`. A stronger
-    -- version holds for measurable sets, see
-    -- `ae-Tendsto-measure-inter-div_of_MeasurableSet`.
-    --
-    -- See also `IsUnifLocDoublingMeasure.ae-Tendsto-measure-inter-div`.
-    pub ae-Tendsto-measure-inter-div : (μ : Measure β) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (s : Set β)
-        → ∀ᵐ (Measure.restrict μ s) λ (x : β).
-          Tendstoᵖ (λ (r : ℝ). ⟦ μ ⟧ (s ∩ closed_ball x r) / ⟦ μ ⟧ (closed_ball x r)) (𝓝> 𝟘) (𝓝 𝟙)
-    unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-    ae-Tendsto-measure-inter-div μ s =
-        Filter.mp_mem {α = β}
-          {f = Ae.ae {α = β} ⦃cα = cβ⦄ ⦃cF = Measure.coded {α = β} ⦃cα = cβ⦄ ⦃msα = msβ⦄⦄
-            ⦃flF = Measure.fun_like {α = β} ⦃cα = cβ⦄ ⦃msα = msβ⦄⦄
-            ⦃omFα = Measure.outer_measure_class {α = β} ⦃cα = cβ⦄ ⦃msα = msβ⦄⦄
-            (Measure.restrict ⦃cα = cβ⦄ {m0 = msβ} μ s)}
-          (VitaliFamily.ae-Tendsto-measure-inter-div (vitali_family μ) s)
-          (Filter.univ-mem'
-            {f = Ae.ae {α = β} ⦃cα = cβ⦄ ⦃cF = Measure.coded {α = β} ⦃cα = cβ⦄ ⦃msα = msβ⦄⦄
-              ⦃flF = Measure.fun_like {α = β} ⦃cα = cβ⦄ ⦃msα = msβ⦄⦄
-              ⦃omFα = Measure.outer_measure_class {α = β} ⦃cα = cβ⦄ ⦃msα = msβ⦄⦄
-              (Measure.restrict ⦃cα = cβ⦄ {m0 = msβ} μ s)}
-            λ x. in_all λ hx. Tendsto.comp hx (Tendsto-filter_at μ x))
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ where
+    pub card-le-multiplicity_of_δ :
+        {s : Finset E} (hs : (c : E) → c ∈ s → ‖ c ‖ ≤ # 2)
+        (h's : (c : E) → c ∈ s → (d : E) → d ∈ s → c ≢ d → 𝟙 - good_δ E ≤ ‖ c - d ‖)
+        → ♯ s ≤ multiplicity E
+    unfolding good_δ
+    card-le-multiplicity_of_δ {s} hs h's =
+        Classical.choose_spec
+          (enc
+            ⦃d = ∃_encodes
+              ⦃a = λ _. ×_encodes ⦃b = ×_encodes ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄⦄⦄⦄
+            (exists_good_δ E)) ⬝₁ ⬝₁
+        ⬝ s
+        ⬝ enc hs
+        ⬝ enc h's
 
-pub from Besicovitch.SatelliteConfig use inhabited as Besicovitch-SatelliteConfig-inhabited
-pub from Besicovitch.BallPackage use
-    coded as Besicovitch-BallPackage-coded, inhabited as Besicovitch-BallPackage-inhabited
-pub from Besicovitch.TauPackage use
-    coded as Besicovitch-TauPackage-coded, inhabited as Besicovitch-TauPackage-inhabited
+    pub le-multiplicity_of_δ_of_Fin :
+        {n : ℕ} (f : Fin n → E) (h : (i : Fin n) → ‖ f i ‖ ≤ # 2)
+        (h' : Pairwise λ (i j : Fin n). 𝟙 - good_δ E ≤ᵖ ‖ f i - f j ‖)
+        → n ≤ multiplicity E
+    le-multiplicity_of_δ_of_Fin {n} f h h' =
+        let instance iE = classical_eq {α = E} in
+        let finj : Injective f = Injective.fold λ i j e. suppose_not λ ne.
+          let t : 𝟙 - good_δ E ≤ ‖ f i - f j ‖ = Pairwise.unfold h' i j ne in
+          linarith
+            (over_field ℝ ⨾ (simp (e, sub_self, the (norm-zero {E = E})) at t) ⨾ good_δ-lt-one E)
+            (reify terms) found tt in
+        let c =
+          card-le-multiplicity_of_δ {s = Finset.image f Finset.univ}
+            (of_true (
+              simp (Finset.mem-imageᵖ, Finset.mem-univᵖ, true-and, forall_exists_indexᵖ,
+                forall_apply_eq_imp_iffᵖ, λ (a : Fin n). eq-true (h a), imp_true_iffᵖ)))
+            (dec (
+              simp (Finset.mem-imageᵖ, Finset.mem-univᵖ, true-and, forall_exists_indexᵖ,
+                  forall_apply_eq_imp_iffᵖ)
+                (in_all₃
+                  λ i j e. Pairwise.unfold h' i j λ q. out_false ((rw q at e) ⬝ in_refl)))) in
+        rw (Finset.card-image_of_Injective _ finj, Finset.card-Fin n) at c
+
+  pub mod SatelliteConfig where
+    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ where
+      -- ### Relating satellite configurations to separated points in the ball of radius `2`.
+      --
+      -- We prove that the number of points in a satellite configuration is bounded by the maximal
+      -- number of `𝟙`-separated points in the ball of radius `# 2`. For this, start from a
+      -- satellite configuration `c`. Without loss of generality, one can assume that the last ball
+      -- is centered at `𝟘` and of radius `𝟙`. Define `c' i ≡ c i` if `‖ c i ‖ ≤ # 2`, and c'
+      -- i = (2 / ‖c i‖) • c i if `‖ c i ‖ > # 2`. It turns out that these points are
+      -- `𝟙 - δ`-separated, where `δ` is arbitrarily small if `τ` is close enough to `𝟙`. The number
+      -- of such configurations is bounded by `multiplicity E` if `δ` is suitably small.
+      --
+      -- To check that the points `c' i` are `𝟙 - δ`-separated, one treats separately the cases
+      -- where both `‖ c i ‖` and `‖ c j ‖` are `≤ # 2`, where one of them is `≤ # 2` and the other
+      -- one is `> # 2`, and where both of them are `> # 2`.
+
+      pub exists_normalized_aux1 :
+          {N : ℕ} {τ : ℝ} (a : SatelliteConfig E N τ) (lastr : a.r (Fin.last N) ≡ 𝟙) (hτ : 𝟙 ≤ τ)
+          (δ : ℝ) (hδ1 : τ ≤ 𝟙 + δ / # 4) (hδ2 : δ ≤ 𝟙) (i j : Fin (suc N)) (inej : i ≢ j)
+          → 𝟙 - δ ≤ ‖ a.c i - a.c j ‖
+      exists_normalized_aux1 {N} {τ} a lastr hτ δ hδ1 hδ2 i j inej =
+          let τpos : 𝟘 < τ = lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hτ in
+          let hτ' : (k : Fin (suc N)) → τ ⁻¹ ≤ a.r k = λ k. rw (inv-eq-one-div τ) (
+            (div-le_iff₀ τpos).1
+              (rw (mul_comm (a.r k) τ, ← lastr) (SatelliteConfig-hlast' a k hτ))) in
+          let D : 𝟘 ≤ 𝟙 - δ / # 4 = linarith (over_field ℝ ⨾ hδ2) (reify terms) found tt in
+          let I : (𝟙 - δ / # 4) * τ ≤ 𝟙 =
+            le_trans (mul-le-mul_of_nonneg_left hδ1 D)
+              (linarith (over_field ℝ ⨾ sq_nonneg δ) (reify terms) found tt) in
+          let K : 𝟙 - δ / # 4 ≤ τ ⁻¹ = rw (inv-eq-one-div τ) ((le-div_iff₀ τpos).1 I) in
+          let H0 : (a.r i ≤ dist (a.c i) (a.c j) × a.r j ≤ τ * a.r i)
+              ∨₁ (a.r j ≤ dist (a.c j) (a.c i) × a.r i ≤ τ * a.r j) =
+            dec (Pairwise.unfold (SatelliteConfig-h a) i j inej) in
+          let L : τ ⁻¹ ≤ ‖ a.c i - a.c j ‖ =
+            or_elim H0 (λ H. le_trans (hτ' i) (rw dist-eq-norm at H.0))
+              λ H.
+                le_trans (hτ' j) (
+                  rw (norm-sub_rev (a.c j) (a.c i)) at
+                    (rw (dist-eq-norm (a.c j) (a.c i)) at H.0)) in
+          linarith (over_field ℝ ⨾ hτ ⨾ hδ1 ⨾ K ⨾ L) (reify terms) found tt
+
+      mod _ ⦃nE : NormedSpace ℝ E⦄ {N : ℕ} {τ : ℝ} (a : SatelliteConfig E N τ)
+          (lastc : a.c (Fin.last N) ≡ 𝟘) (lastr : a.r (Fin.last N) ≡ 𝟙) (hτ : 𝟙 ≤ τ) (δ : ℝ)
+          (hδ1 : τ ≤ 𝟙 + δ / # 4) where
+        pub exists_normalized_aux2 :
+            (hδ2 : δ ≤ 𝟙) (i j : Fin (suc N)) (inej : i ≢ j) (hi : ‖ a.c i ‖ ≤ # 2)
+            (hj : # 2 < ‖ a.c j ‖)
+            → 𝟙 - δ ≤ ‖ a.c i - (# 2 / ‖ a.c j ‖) • a.c j ‖
+        exists_normalized_aux2 hδ2 i j inej hi hj =
+            let δnn : El (𝟘 ≤ᵖ δ) = linarith (over_field ℝ ⨾ hτ ⨾ hδ1) (reify terms) found tt in
+            let I : El (a.r i ≤ᵖ # 2) =
+              by_em (i ≡ Fin.last N) (λ e. rw (e, lastr) one-le-two)
+                λ ne.
+                  or_elim (out_or (Pairwise.unfold a.h' i _ ne))
+                    (λ H.
+                      linarith (over_field ℝ ⨾ (rw (lastc, dist-zero_right (a.c i)) at (H ⬝₀)) ⨾ hi)
+                        (reify terms) found tt)
+                    λ H.
+                      linarith (over_field ℝ ⨾ (rw (lastr, mul-one τ) at (H ⬝₁)) ⨾ hδ1 ⨾ hδ2)
+                        (reify terms) found tt in
+            let A : El (a.r j - δ ≤ᵖ ‖ a.c i - a.c j ‖) =
+              or_elim (out_or (Pairwise.unfold a.h' j i (Ne.symm inej)))
+                (λ H.
+                  linarith
+                    (over_field ℝ
+                      ⨾ (rw (dist-eq-norm (a.c j) (a.c i), norm-sub_rev (a.c j) (a.c i)) at (H ⬝₀))
+                      ⨾ δnn)
+                    (reify terms) found tt)
+                λ H.
+                  linarith
+                    (over_field ℝ
+                      ⨾ H ⬝₁
+                      ⨾ (rw (dist-eq-norm (a.c i) (a.c j)) at (H ⬝₀))
+                      ⨾ hδ1 ✕ a.rpos' i
+                      ⨾ δnn ✕ I
+                      ⨾ δnn)
+                    (reify terms) found tt in
+            let yp : 𝟘 < ‖ a.c j ‖ = lt_of_le_of_lt zero-le-two hj in
+            let h2 : # 2 ≤ 𝟙 * ‖ a.c j ‖ = rw one-mul (le_of_lt hj) in
+            L _ _ _ _ _ δ
+              (rw (dist-eq-norm (a.c i) (a.c j), dist-eq-norm (a.c i) ((# 2 / ‖ a.c j ‖) • a.c j),
+                  dist-eq-norm ((# 2 / ‖ a.c j ‖) • a.c j) (a.c j))
+                at (dist_triangle (a.c i) ((# 2 / ‖ a.c j ‖) • a.c j) (a.c j)))
+              (ap (λ z. ‖ z ‖)
+                  (sym (
+                    sub-smul (# 2 / ‖ a.c j ‖) 𝟙 (a.c j)
+                    ∙ ap (λ z. (# 2 / ‖ a.c j ‖) • a.c j - z) (one-smul ℝ (a.c j))))
+                ∙ norm-smul (# 2 / ‖ a.c j ‖ - 𝟙) (a.c j)
+                ∙ ap (λ z. z * ‖ a.c j ‖)
+                    (norm-sub_rev (# 2 / ‖ a.c j ‖) 𝟙
+                      ∙ Real.norm-eq-abs (𝟙 - # 2 / ‖ a.c j ‖)
+                      ∙ abs_of_nonneg (sub_nonneg.1 ((div-le_iff₀ yp).1 h2)))
+                ∙ sub-mul 𝟙 (# 2 / ‖ a.c j ‖) (‖ a.c j ‖)
+                ∙ ap₂ (λ p q. p - q) (one-mul (‖ a.c j ‖))
+                    (IsUnit.div-mul_cancel (IsUnit.iff_ne-zero.1 (ne_of_gt yp)) (# 2)))
+              (rw (lastc, lastr, dist-zero_right (a.c j)) at (SatelliteConfig-inter' a j)) A
+          where
+            L : (x y z w r d : ℝ)
+                → El (y ≤ᵖ x + z)
+                → z ≡ w - # 2
+                → El (w ≤ᵖ r + 𝟙)
+                → El (r - d ≤ᵖ y)
+                → El (𝟙 - d ≤ᵖ x)
+            L x y z w r d p q s u = linarith (over_field ℝ ⨾ p ⨾ q ⨾ s ⨾ u) (reify terms) found tt
+
+        pub exists_normalized_aux3 :
+            (i j : Fin (suc N)) (inej : i ≢ j) (hi : # 2 < ‖ a.c i ‖) (hij : ‖ a.c i ‖ ≤ ‖ a.c j ‖)
+            → 𝟙 - δ ≤ ‖ (# 2 / ‖ a.c i ‖) • a.c i - (# 2 / ‖ a.c j ‖) • a.c j ‖
+        exists_normalized_aux3 i j inej hi hij =
+            let s = ‖ a.c i ‖ in
+            let t = ‖ a.c j ‖ in
+            let d = (s / t) • a.c j in
+            let two : 𝟘 < # 2 = zero-lt-two ⦃h = NeZero.one⦄ in
+            let spos : 𝟘 < s = lt_trans two hi in
+            let sp = le_of_lt spos in
+            let sne = ne_of_gt spos in
+            let tpos : 𝟘 < t = lt_trans two (lt_of_lt_of_le hi hij) in
+            let tne : t ≢ 𝟘 = ne_of_gt tpos in
+            let tnn = sub_nonneg_of_le hτ in
+            let A : a.r i ≤ s =
+              rw (lastc, dist-zero_right (a.c i)) at
+                (hlast a i (
+                  Fin.lt-last_iff_ne-last.1
+                    λ e. lt_irrefl 𝟘 (lt_trans two (rw (e, lastc, norm-zero {E = E}) at hi)))).0 in
+            let J1 : a.r j - ‖ a.c j - a.c i ‖ ≤ s * (τ - 𝟙) =
+              or_elim (out_or (Pairwise.unfold (SatelliteConfig-h a) j i (Ne.symm inej)))
+                (λ H.
+                  linarith
+                    (over_field ℝ
+                      ⨾ (rw (dist-eq-norm (a.c j) (a.c i)) at (H ⬝₀))
+                      ⨾ mul_nonneg sp tnn)
+                    (reify terms) found tt)
+                λ H.
+                  linarith
+                    (over_field ℝ
+                      ⨾ (rw (dist-eq-norm (a.c i) (a.c j), norm-sub_rev (a.c i) (a.c j)) at (H ⬝₀))
+                      ⨾ H ⬝₁
+                      ⨾ mul-le-mul_of_nonneg_right A tnn)
+                    (reify terms) found tt in
+            let δnn : 𝟘 ≤ δ = linarith (over_field ℝ ⨾ hτ ⨾ hδ1) (reify terms) found tt in
+            let tle : τ - 𝟙 ≤ δ / # 4 = linarith (over_field ℝ ⨾ hδ1) (reify terms) found tt in
+            let h1 : 𝟘 ≤ 𝟙 - s / t = sub_nonneg_of_le ((div-le_iff₀ tpos).1 (rw (one-mul t) hij)) in
+            let E4 : ‖ a.c j - d ‖ ≡ t - s =
+              ap (λ v. ‖ v ‖)
+                (sym (ap (◌- d) (one-smul ℝ (a.c j))) ∙ sym (sub-smul 𝟙 (s / t) (a.c j)))
+              ∙ norm-smul (𝟙 - s / t) (a.c j)
+              ∙ ap (◌* t) (Real.norm-eq-abs (𝟙 - s / t) ∙ abs_of_nonneg h1)
+              ∙ sub-mul 𝟙 (s / t) t
+              ∙ ap₂ ◌-◌ (one-mul t) (div-mul_cancel₀ s tne) in
+            let K : s / # 2 - s / # 2 * δ ≤ ‖ d - a.c i ‖ =
+              lin _ _ _ _ _ _ _ _ J1 (mul-le-mul_of_nonneg_left tle sp) (mul_nonneg sp δnn)
+                (rw (lastc, lastr, dist-zero_right (a.c j)) at (SatelliteConfig-inter' a j)) hi
+                (dist_triangle (a.c j) d (a.c i)) (dist-eq-norm (a.c j) (a.c i))
+                (dist-eq-norm (a.c j) d ∙ E4) (dist-eq-norm d (a.c i)) in
+            let invs = div_nonneg (le_of_lt two) sp in
+            let E1 : # 2 / s * (s / t) ≡ # 2 / t =
+              field_simp (in_field ℝ ⨾ sne ⨾ tne) (reify terms) found tt in
+            let Feq : 𝟙 - δ ≡ # 2 / s * (s / # 2 - s / # 2 * δ) =
+              field_simp (in_field ℝ ⨾ sne) (reify terms) found tt in
+            subst (λ w. 𝟙 - δ ≤ w)
+              (ap (◌* ‖ d - a.c i ‖) (sym (Real.norm-eq-abs (# 2 / s) ∙ abs_of_nonneg invs))
+                ∙ sym (norm-smul (# 2 / s) (d - a.c i))
+                ∙ ap (λ v. ‖ v ‖)
+                    (smul-sub (# 2 / s) d (a.c i)
+                      ∙ ap (λ v. v - (# 2 / s) • a.c i)
+                          (smul-smul (# 2 / s) (s / t) (a.c j) ∙ ap (λ c. c • a.c j) E1))
+                ∙ norm-sub_rev ((# 2 / t) • a.c j) ((# 2 / s) • a.c i))
+              (rw Feq (mul-le-mul_of_nonneg_left K invs))
+          where
+            lin : (R X S T Y D1 D2 D3 : ℝ)
+                → R - X ≤ S * (τ - 𝟙)
+                → S * (τ - 𝟙) ≤ S * (δ / # 4)
+                → 𝟘 ≤ S * δ
+                → T ≤ R + 𝟙
+                → # 2 < S
+                → D1 ≤ D2 + D3
+                → D1 ≡ X
+                → D2 ≡ T - S
+                → D3 ≡ Y
+                → S / # 2 - S / # 2 * δ ≤ Y
+            lin R X S T Y D1 D2 D3 h1 h2 h3 h4 h5 h6 e1 e2 e3 =
+                linarith (over_field ℝ ⨾ h1 ⨾ h2 ⨾ h3 ⨾ h4 ⨾ h5 ⨾ (rw (e1, e2, e3) at h6))
+                  (reify terms) found tt
+
+        pub exists_normalized : (hδ2 : δ ≤ 𝟙)
+            → ∃ λ (c' : Fin (suc N) → E).
+              ((n : Fin (suc N)) → ‖ c' n ‖ ≤ # 2)
+              × Pairwise λ (i j : Fin (suc N)). 𝟙 - δ ≤ᵖ ‖ c' i - c' j ‖
+        exists_normalized hδ2 = ∣ (λ i. ite (‖ a.c i ‖ ≤ᵖ # 2) (a.c i) ((# 2 / ‖ a.c i ‖) • a.c i),
+            (λ n. nb (a.c n),
+            Pairwise.fold λ i j inej. or_elim (le-or-gt (‖ a.c i ‖) (‖ a.c j ‖)) (key i j inej) λ h.
+              subst (λ z. 𝟙 - δ ≤ z) (norm-sub_rev {E = E} _ _)
+                (key j i (Ne.symm inej) (le_of_lt h)))) ∣₁
+          where
+            ee : {x y x' y' : E} → x ≡ x' → y ≡ y' → 𝟙 - δ ≤ ‖ x' - y' ‖ → 𝟙 - δ ≤ ‖ x - y ‖
+            ee p q h = subst (λ z. 𝟙 - δ ≤ ‖ z ‖) (sym (ap₂ ◌-◌ p q)) h
+
+            il : (x : E) → ‖ x ‖ ≤ # 2 → ite (‖ x ‖ ≤ᵖ # 2) x ((# 2 / ‖ x ‖) • x) ≡ x
+            il x h =
+                ite-eq_left h
+                  {e = ◌•◌
+                    (◌/◌ (#◌ 2) (‖◌‖ ⦃normE = NormedAddCommGroup-to_norm {E = E} ⦃i = gE⦄⦄ x)) x}
+
+            ir :
+                (x : E) → # 2 < ‖ x ‖ → ite (‖ x ‖ ≤ᵖ # 2) x ((# 2 / ‖ x ‖) • x) ≡ (# 2 / ‖ x ‖) • x
+            ir x g = ite-eq_right (not-le.1 g) {t = x}
+
+            nb : (x : E) → ‖ ite (‖ x ‖ ≤ᵖ # 2) x ((# 2 / ‖ x ‖) • x) ‖ ≤ # 2
+            nb x =
+                by_em (‖ x ‖ ≤ # 2) (λ h. rw (il x h) h)
+                  λ h.
+                    let g : # 2 < ‖ x ‖ = not-le.0 h in
+                    rw (ir x g,
+                        norm-smul (# 2 / ‖ x ‖) x
+                          ∙ ap (◌* ‖ x ‖) (
+                              norm-div (# 2) (‖ x ‖)
+                              ∙ ap₂ ◌/◌ (Real.norm-eq-abs (# 2) ∙ abs_of_nonneg zero-le-two)
+                                  (norm-norm x))
+                          ∙ IsUnit.div-mul_cancel
+                              (IsUnit.iff_ne-zero.1 (ne_of_gt (lt_of_le_of_lt zero-le-two g)))
+                              (# 2))
+                      (le_refl (# 2))
+
+            key : (i j : Fin (suc N))
+                → i ≢ j
+                → ‖ a.c i ‖ ≤ ‖ a.c j ‖
+                → 𝟙 - δ
+                  ≤ ‖ ite (‖ a.c i ‖ ≤ᵖ # 2) (a.c i) ((# 2 / ‖ a.c i ‖) • a.c i)
+                      - ite (‖ a.c j ‖ ≤ᵖ # 2) (a.c j) ((# 2 / ‖ a.c j ‖) • a.c j) ‖
+            key i j inej hij =
+                or_elim (le-or-gt (‖ a.c j ‖) (# 2))
+                  (λ Hj.
+                    ee (il (a.c i) (le_trans hij Hj)) (il (a.c j) Hj)
+                      (exists_normalized_aux1 a lastr hτ δ hδ1 hδ2 i j inej))
+                  λ Hj.
+                    or_elim (le-or-gt (‖ a.c i ‖) (# 2))
+                      (λ Hi.
+                        ee (il (a.c i) Hi) (ir (a.c j) Hj)
+                          (exists_normalized_aux2 hδ2 i j inej Hi Hj))
+                      λ Hi.
+                        ee (ir (a.c i) Hi) (ir (a.c j) Hj) (exists_normalized_aux3 i j inej Hi hij)
+
+  -- In a normed vector space `E`, there can be no satellite configuration with
+  -- `multiplicity E + 1` points and the parameter `good_τ E`. This will
+  -- ensure that in the inductive construction to get the Besicovitch covering families, there will
+  -- never be more than `multiplicity E` nonempty families.
+  pub IsEmpty-SatelliteConfig-multiplicity {ℓ} :
+      (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄
+      → IsEmpty (SatelliteConfig E (multiplicity E) (good_τ E))
+  unfolding good_τ
+  IsEmpty-SatelliteConfig-multiplicity E = IsEmpty.mk λ a.
+      obtain
+        (SatelliteConfig.exists_normalized (SatelliteConfig.center_and_rescale a)
+          (SatelliteConfig.center_and_rescale-center a)
+          (SatelliteConfig.center_and_rescale-radius a) (le_of_lt (one-lt-good_τ E)) (good_δ E)
+          le_rfl (le_of_lt (good_δ-lt-one E)))
+        λ c' h.
+          lt_irrefl _ (lt_of_lt_of_le (Nat.lt-succ_self _) (le-multiplicity_of_δ_of_Fin c' h.0 h.1))
+
+  instance pub has_besicovitch_covering {ℓ} :
+      (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄
+      → HasBesicovitchCovering E
+  has_besicovitch_covering E = HasBesicovitchCovering.intro (
+      ∣ (multiplicity E,
+        ∣ (good_τ E, (one-lt-good_τ E, IsEmpty-SatelliteConfig-multiplicity E)) ∣₁) ∣₁)
+
+pub from Besicovitch use has_besicovitch_covering as Besicovitch-has_besicovitch_covering

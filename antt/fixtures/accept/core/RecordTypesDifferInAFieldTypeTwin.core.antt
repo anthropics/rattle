@@ -1,7 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The two field types are equal once the identity function is applied.
+-- Two record types with the same fields are one type.
 
-ok : (A : Type 0) → {f : A} → {f : (the (Type 0 → Type 0) (λ X. X)) A}
-ok = λ A r. r
+data Two : Type 0 where
+  a : Two
+  b : Two
+
+ok : (x : {f : Two; g : Two}) → {f : Two; g : Two}
+ok = λ x. x

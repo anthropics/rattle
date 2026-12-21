@@ -1,112 +1,42 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-ghost { from Rattle.engine.specs.Internal.Log use log_end };
-ghost { from Rattle.engine.types use memo-Origin as Origin_variants_ };
-ghost { from Rattle.std.specs.Collections.Hashed use referent as option_copied };
-ghost { from std.Option use map as option_map };
+ghost { from Rattle.engine.specs.Inputs use AreInputs };
+ghost { from Rattle.engine.specs.Reader use Extends, available };
+ghost { from Rattle.engine.specs.Table use HasKey };
+ghost { from RattleLemmas.Results use IfErr, IfOk };
 
-use crate::boxed::Boxed;
-use crate::key::SlotId;
-use std::marker::Model;
+use crate::reader::{Pending, Reader};
+use crate::rules::Rules;
 
-#[derive(Clone, Copy)]
-pub enum Mode {
-    /// Skips recording reads, so an edit reruns everything.
-    OneShot,
+/// The code of a program's queries. The engine knows nothing else about them.
+///
+/// The engine doesn't keep a `Q`, so that may borrow what lasts for only one build.
+pub trait Queries<Q>: Rules {
+    /// It may run queries only once this key is set.
+    ghost uses: { Q → Self-Key → Type 0 };
 
-    /// Records reads, so an edit reruns only the queries that it affects.
-    Incremental,
-}
-
-/// Goes up by one at each edit.
-pub(crate) type Revision = u64;
-
-/// A slot's latest value, which may be from an earlier revision.
-#[derive(Drop)]
-pub(crate) struct Memo<V> {
-    /// Boxed by the thread that computed it, so that storing it moves only a pointer.
-    pub(crate) value: Boxed<V>,
-    pub(crate) changed_at: Revision,
-    pub(crate) origin: Origin,
-}
-
-#[derive(Drop)]
-pub(crate) enum Origin {
-    Input,
-
-    /// The value was right in the revision `verified_at`, given what the slots in `log` held then.
-    Query { verified_at: Revision, log: ReadLog },
-}
-
-impl Origin {
-    pub(crate) fn mark_verified(&mut self, now: Revision)
-        ensures {
-            (verified_at : ℕ) (log : _)
-            → self.old ≡ Origin_variants_.Query verified_at log
-            → self.new ≡ (let verified_at = now in Origin_variants_.Query verified_at log)
+    /// Computes a key that hasn't been set as an input.
+    ///
+    /// It starts over after each `Pending`, so it should read first and work afterward.
+    ///
+    /// The engine tracks only `reader`, and won't rerun it when `queries`, a file or the clock changes.
+    /// Nothing checks that, beyond the value having to meet `computes`, which can't mention them.
+    fn run(
+        queries: &Q,
+        key: Self::Key,
+        reader: &mut Reader<'_, Self>,
+    ) -> Result<Self::Value, Pending<Self::Key>>
+        requires unset { ¬ HasKey (available reader.old).inputs key }
+        requires presumed { AreInputs (available reader.old).inputs (Self-Rules.presumes key) }
+        requires used { AreInputs (available reader.old).inputs (uses queries.now) }
+        ensures reader { Extends reader.old reader.new }
+        ensures ok { IfOk result (Self-Rules.computes reader.new.reads key) }
+        ensures pending { IfErr result (Self-Rules.needs reader.new.reads key) }
+        ensures named {
+            IfOk result (λ value. AreInputs (available reader.old).inputs (Self-Rules.names key value))
         }
-    {
-        if let Origin::Query { verified_at, .. } = self {
-            *verified_at = now;
-        }
-    }
-}
-
-/// The slots that a query read, in order, if they are being recorded.
-#[derive(Drop)]
-pub(crate) struct ReadLog {
-    slots: Option<Vec<SlotId>>,
-    prefetched: bool,
-}
-
-impl Model for ReadLog {
-    ghost Value = { Option (List ℕ) };
-
-    ghost ReadLog = {
-        λ slots prefetched. slots
-    };
-}
-
-impl ReadLog {
-    pub(crate) fn new(mode: Mode) -> ReadLog
-        ensures { log_end result ≡ 0 }
-    {
-        let slots = match mode {
-            Mode::OneShot => None,
-            Mode::Incremental => Some(Vec::new()),
+        ensures next {
+            IfErr result (λ next. AreInputs (available reader.old).inputs (Self-Rules.presumes next))
         };
-        ReadLog {
-            slots,
-            prefetched: false,
-        }
-    }
-
-    /// Whether the query called `Reader::prefetch`.
-    pub(crate) fn prefetched(&self) -> bool {
-        self.prefetched
-    }
-
-    pub(crate) fn note_prefetch(&mut self)
-        ensures { self.new ≡ self.old }
-    {
-        self.prefetched = true;
-    }
-
-    pub(crate) fn push(&mut self, slot: SlotId)
-        ensures { self.new ≡ option_map (λ slots. slots ++ slot ∷ []) self.old }
-    {
-        if let Some(slots) = &mut self.slots {
-            slots.push(slot);
-        }
-    }
-
-    pub(crate) fn slots(&self) -> Option<&[SlotId]>
-        ensures { option_copied result ≡ self.now }
-    {
-        match &self.slots {
-            Some(slots) => Some(slots.as_slice()),
-            None => None,
-        }
-    }
 }

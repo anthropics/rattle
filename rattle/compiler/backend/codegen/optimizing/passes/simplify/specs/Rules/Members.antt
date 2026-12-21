@@ -1,84 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A set of numbers as the bits of a mask.
-from Prim.Native.Nat use bit_or, min, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use BinOp, Func, Operand
-from Rattle.simplify.specs.Walk.Told use Has, Knows, Live
+-- What walk/divide/near.rt asks of a dividend, and walk/divide/remainders.rt of a product.
+from Prim.Native.Nat use ℕ, ◌/◌, ◌<◌, ◌^◌
+from Rattle.machine.types use Size
+from Rattle.mid.types use BinOp, Cond, DivOp, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.simplify.specs.Walk.Table use Finds
+from Rattle.simplify.specs.Walk.Told use dom_of, out_of, table_of, values_of
+from Rattle.simplify.specs.Walk.Told.Blends use SaysAt
+from Rattle.simplify.specs.Walk.Values use DefIs, KnownIs
 from Rattle.simplify.types use
-    walk-deciding-members-Part as Part, walk-deciding-members-Scale as Scale,
-    walk-deciding-members-Set as Set, walk-tables-values-Values as Values
-from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On
-from Rattle.walk_rules.specs.Lemmas.Gives use Equal
-from Rattle.walk_theory.specs.Facts use Fact
-from RattleLanguage.Bits use bit_at
-from RattleLemmas.Words use truncate
-from native.Bool use leb, ltb
-from std.Bool use Bool, cond, ◌&&◌
-from std.List use List
+    values-known-Known as Known, values-known-Truth as Truth, walk-state-Walk as Walk,
+    walk-tables-value_table-Key as Key
+from Rattle.support.specs.Support use width_of
 from std.Option use Option
-from std.Path use ◌≡◌
 
-abbrev pub takes : Part → ℕ → Bool
-takes p y = leb p.span.lo (bit_or y p.raised) && leb (bit_or y p.raised) p.span.hi
+abbrev pub BelowTwice : Walk → Operand → ℕ → Type 0
+BelowTwice w a d = (k : Known) × KnownIs k (values_of w) a × (k.hi / 2 < d) × (k.hi < 2 ^ 64)
 
-abbrev pub PartOf : Func → Values → Operand → Option Part → Type 0
-PartOf out v a Option.none = Unit {0}
-PartOf out v a (Option.some p) =
-    Live out p.span.of
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Has sc a
-        → Has sc p.span.of
-          × Equal fs (λ ρ. operand ρ a)
-              λ ρ. cond (takes p (truncate (width p.span.w) (operand ρ p.span.of))) 1 0)
+abbrev pub IsBelow : Walk → Size → (a by : Operand) → Type 0
+IsBelow w s a by = SaysAt w (Test.Int Cond.Uge (width_of s) a by) Truth.Fails
 
--- the bits of m below n are the numbers that the part takes, counted from base, and no other is set
-abbrev pub SpellsTo : ℕ → ℕ → Part → ℕ → Type 0
-SpellsTo n m p base = (j : ℕ) → bit_at m j ≡ (ltb j n && takes p (base + j))
-
-abbrev pub Spells : ℕ → Part → ℕ → Type 0
-Spells = SpellsTo 63
-
-abbrev pub Near : Scale → Type 0
-Near on = (on.base ≤ 2 ^ 31) × ¬ (on.w ≡ Width.W64)
-
-abbrev pub Fits : Scale → Part → Type 0
-Fits on p =
-    (p.span.of ≡ on.of)
-    × (p.span.w ≡ on.w)
-    × (on.base ≤ p.span.lo - p.raised)
-    × (on.base ≤ 2 ^ 31)
-    × (p.span.hi - on.base < 63)
-
-abbrev pub slot : ℕ → ℕ → ℕ
-slot base y = min ((y + 2 ^ 32 - base) % 2 ^ 32) 63
-
-abbrev pub place_in : Scale → Regs → ℕ
-place_in on ρ = slot on.base (truncate (width on.w) (operand ρ on.of))
-
-abbrev pub in_set : Scale → ℕ → Regs → ℕ
-in_set on m ρ = cond (bit_at m (place_in on ρ)) 1 0
-
-abbrev pub Masks : Func → Values → Scale → Operand → Option ℕ → Type 0
-Masks out v on a Option.none = Unit {0}
-Masks out v on a (Option.some m) =
-    Live out on.of
-    × (Near on
-        → (fs : List Fact) (sc : ℕ → Bool) → Knows fs sc out v
-        → Has sc a
-        → Has sc on.of × Equal fs (λ ρ. operand ρ a) (in_set on m))
-
-abbrev pub Both : Func → Values → Size → Operand → Operand → Option Set → Type 0
-Both out v s a b Option.none = Unit {0}
-Both out v s a b (Option.some x) =
-    Near x.on
-    × Live out x.on.of
-    × ((fs : List Fact) (sc : ℕ → Bool)
-        → Knows fs sc out v
-        → Has sc a
-        → Has sc b
-        → Has sc x.on.of × Equal fs (On s BinOp.Or a b) (in_set x.on x.mask))
+-- the product is n times what a row gives for the quotient of the whole by n
+abbrev pub TakenFrom : Walk → Size → (whole product : Operand) → Option ℕ → Type 0
+TakenFrom w s whole product Option.none = Unit {0}
+TakenFrom w s whole product (Option.some n) =
+    (0 < n)
+    × (q : Operand) × (d : Reg) × DefIs (Inst.Bin BinOp.Mul s d q (Operand.Imm n)) (out_of w)
+        (values_of w) product
+    × Finds (dom_of w) (table_of w) (Key.Divided DivOp.Div s whole (Operand.Imm n)) w.block
+        (Option.some q)

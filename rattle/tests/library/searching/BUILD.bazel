@@ -1,27 +1,36 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! Ranges whose ends are borrowed.
 
-program_test(
-    name = "borrowed_keys",
-    srcs = ["borrowed_keys.rs"],
-    output = "borrowed_keys.stdout",
-    root = "borrowed_keys.rs",
-    deps = ["//library/std"],
-)
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Unbounded};
+use std::ops::RangeBounds;
+use std::rc::Rc;
 
-program_test(
-    name = "borrowed_ends",
-    srcs = ["borrowed_ends.rs"],
-    output = "borrowed_ends.stdout",
-    root = "borrowed_ends.rs",
-    deps = ["//library/std"],
-)
+fn within<K: Ord, R: RangeBounds<K>>(keys: &BTreeSet<K>, range: R) -> usize {
+    keys.range(range).count()
+}
 
-program_test(
-    name = "text_ends",
-    srcs = ["text_ends.rs"],
-    root = "text_ends.rs",
-    deps = ["//library/std"],
-)
+fn counts<K: Ord>(keys: &BTreeSet<K>, low: &K, high: &K) -> [usize; 3] {
+    [
+        keys.range(..).count(),
+        keys.range(low..high).count(),
+        keys.range((Excluded(low), Unbounded)).count(),
+    ]
+}
+
+fn main() {
+    let names = ["ant", "bee", "cat", "dog"].map(|name| (name.to_string(), name.as_bytes()[0]));
+    let mut map = BTreeMap::from(names);
+    map.range_mut::<String, _>(..)
+        .for_each(|(_, value)| *value += 1);
+    println!("{:?}", map.range("b".to_string()..).collect::<Vec<_>>());
+
+    let shared = BTreeSet::from([1, 4, 9].map(Rc::new));
+    println!("{:?}", shared.range::<i32, _>(2..=9).collect::<Vec<_>>());
+
+    let numbers = BTreeSet::from([1u8, 4, 9]);
+    println!("{} {:?}", within(&numbers, 2..), counts(&numbers, &1, &9));
+    println!("{} {} {}", numbers.range(..).count(), numbers.range(&2..&9).count(), numbers.range(..5).count());
+}

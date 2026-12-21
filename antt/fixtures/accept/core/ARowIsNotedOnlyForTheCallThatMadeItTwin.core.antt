@@ -1,15 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The twin: both types end in `P oldA`.
+-- A data declaration's own sort is in view in its constructors' types whatever its spelling (docs/listing.md, "What a name means in core text"). A field that
+-- is written `(_ : A) →`, or without a name, binds nothing, so it does not hide the sort. A label `_` in a field's type does, within that record type.
+-- The kernel's API admits a constructor of a sort `_`, and its print was refused.
+data A : Type 0 where
+  a : A
 
-data Nat : Type 0 where
-  zero : Nat
-  suc : Nat → Nat
+data _ (P : Type 0) : Type 1 where
+  c : _ P
+  s : _ P → _ P
+  e : (_ : A) → A → _ P
+  under-a-label : {_ : Type 0; z : _} → _ P
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
+by-its-sort : _ A
+by-its-sort = _.s _.c
 
-ok : (w w2 : Nat) → (pt : Path Bool true false) → (i : 𝕀) → (P : Nat → Type 0) → let oldA : Nat = elim Nat {0} (λ _. Nat) zero (λ m h. m) w in let oldB : Nat = elim Nat {0} (λ _. Nat) zero (λ m h. m) w2 in let F : Nat → Nat → Nat = elim Nat {0} (λ _. Nat → Nat) (λ y. y) (λ k ih y. elim Nat {0} (λ _. Nat) (ih (suc zero)) (λ m h. elim Bool {0} (λ _. Nat) oldA oldB (pt @ i)) y) in (([i = 0] → P (F (suc (suc zero)) zero)) → ([i = 1] → P (F (suc (suc zero)) zero)) → P oldA) → ([i = 0] → P (F (suc (suc zero)) zero)) → ([i = 1] → P (F (suc (suc zero)) zero)) → P oldA
-ok = λ w w2 pt (i : 𝕀) P h. h
+by-their-own-names : _ A
+by-their-own-names = e a a

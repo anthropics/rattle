@@ -1,34 +1,28 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_binary")
-load("//tests:defs.bzl", "verdict_test")
+-- What the verdict claims. This fails if `main` loses a mark or a clause.
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+from Rattle.whole_file.contracts use main-guarantee
+use Rattle.whole_file.specs as specs
+from RattleDescriptions.Io.Sessions use AlwaysInSessions, Log
+from RattleDescriptions.Program use EndsInSessions
+from RattleGenerated.Logic.Special use Both
+from RattleGuarantees.Guarantee use AfterEachCall, OfCalls
+from std.Bool use false, true
+from std.Option use none
+from std.Path use refl, ◌≡◌
 
-# No test runs it, since it writes to its working directory.
-rattle_binary(
-    name = "whole_file",
-    proved = False,
-    logic = "//compiler:front_logic",
-    deps = [
-        "//compiler/backend/object",
-        "//compiler/cli/sparse:sparse_file",
-        "//library/std",
-    ],
-)
+abbrev Always : Log → Type 0
+Always log = specs.Kept specs.AllExpected log
 
-rattle_binary(
-    name = "whole_file.proved",
-    tags = ["manual"],
-    logic = "//compiler:front_logic",
-    deps = [
-        "//compiler/backend/object",
-        "//compiler/cli/sparse:sparse_file",
-        "//library/std",
-    ],
-)
-
-verdict_test(
-    name = "whole_file_verdict_test",
-    tags = ["manual"],
-    program = ":whole_file.proved",
-)
+its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
+  always = AfterEachCall (AlwaysInSessions Always);
+  ensures = OfCalls (EndsInSessions Always λ _ _. Both {𝓁, _, _} (Unit {0}) (Unit {0}));
+  may_panic = false;
+  total = none;
+  detaches = true;
+  limit = none;
+}
+its_claim = refl

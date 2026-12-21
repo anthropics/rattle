@@ -1,628 +1,545 @@
 -- Copyright (c) 2020 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Johan Commelin, Snir Broshi
 -- Modified by Anthropic, 2026-12-13
 --
--- # Roots of unity
+-- # Complex roots of unity
 --
--- We define roots of unity in the context of an arbitrary commutative monoid,
--- as a subgroup of the group of units.
+-- In this file we show that the `n`-th complex roots of unity
+-- are exactly the complex numbers `exp (# 2 * π * I * (i / n))` for `i ∈ Finset-range n`.
 --
--- ## Main definitions
+-- ## Main declarations
 --
--- * `roots_of_unity n M`, for `n : ℕ` is the subgroup of the units of a commutative monoid `M`
---   consisting of elements `x` that satisfy `x ^ n ≡ 𝟙`.
---
--- ## Main results
---
--- * `roots_of_unity-is_cyclic`: the roots of unity in an integral domain form a cyclic group.
---
--- ## Implementation details
---
--- It is desirable that `roots_of_unity` is a subgroup,
--- and it will mainly be applied to rings (e.g. the ring of integers in a number field) and fields.
--- We therefore implement it as a subgroup of the units of a commutative monoid.
---
--- We have chosen to define `roots_of_unity n` for `n : ℕ` and add a `NeZero n` class
--- assumption when we need `n` to be non-zero (which is the case for most interesting statements).
--- Note that `roots_of_unity 0 M` is the top subgroup of `M ˣ` (as the condition `ζ ^ₙ 0 ≡ 𝟙` is
--- satisfied for all units).
+-- * `Complex.mem-roots_of_unity`: the complex `n`-th roots of unity are exactly the
+--   complex numbers of the form `exp (# 2 * π * I * (i / n))` for some `i < n`.
+-- * `Complex.card-roots_of_unity`: the number of `n`-th roots of unity is exactly `n`.
+-- * `Complex.norm-eq-one_of_mem-roots_of_unity`: A complex root of unity has norm 1.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.IntDivMod use has_mod
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
 from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Algebra.CharP.Defs use ExpChar
-use mathlib.Algebra.CharP.Reduced.ExpChar
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, inv-pow, mul-pow, pow-nat_abs-eq-one, sub-eq-zero
-from mathlib.Algebra.Group.Defs use
-    AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_cancel_comm_monoid, CommGroup-to_group,
-    Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, InvOneClass-to_inv, InvOneClass-to_one, IsCyclic, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, SubNegZeroMonoid-to_neg_zero_class, inv-one, zpow-nat_cast
-from mathlib.Algebra.Group.Equiv.Defs use ◌≃*◌
-use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
-from mathlib.Algebra.Group.Hom.Basic use
-    MonoidHom-mul, pow_monoid_hom, zpow_group_hom, zpow_group_hom_apply
-from mathlib.Algebra.Group.Hom.Defs use
-    MonoidHomClass, MonoidHomClass-to_mul_hom_class, map-mul, map-one, map-pow, ◌→*◌
-from mathlib.Algebra.Group.Monoid use
-    CancelCommMonoid-to_left_cancel_monoid, CommMonoid, CommMonoid-to_monoid, LeftCancelMonoid,
-    LeftCancelMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, one-mul,
-    one-pow, pow-mul, pow-one, pow-succ, pow-succ', pow-zero
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
-from mathlib.Algebra.Group.Subgroup.Defs use Subgroup, Subgroup-to_comm_group
-use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
-from mathlib.Algebra.Group.Units.Defs use Units-computes, Units-group, ◌ˣ
-use mathlib.Algebra.Group.Units.Defs.Group
-from mathlib.Algebra.Group.Units.Equiv use to_units, to_units-val_apply, val-to_units_apply
-from mathlib.Algebra.GroupWithZero.Basic use IsReduced
-from mathlib.Algebra.GroupWithZero.Defs use NoZeroDivisors
-from mathlib.Algebra.Order.IsBotOne use pos_iff_ne-zero
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-from mathlib.Algebra.Polynomial.Basic use Polynomial-has_sub, Polynomial-semiring, 𝐗
-from mathlib.Algebra.Ring.Commute use sq-eq-one_iff
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, IsDomain, Ring-to_add_group_with_one,
-    Ring-to_semiring, Semiring-to_monoid, distrib_of_semiring
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Prod use Pi-finite
-use mathlib.Basic.Finite.Prod.Pi
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
+from mathlib.Algebra.Arithmetic.Rat use has_div, has_int_cast, has_nat_cast, ℚ
+from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Field.Basic use sub-div
+from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
+from mathlib.Algebra.Group.Even use Even
+use mathlib.Algebra.Group.Even.Even
+use mathlib.Algebra.GroupWithZero.Units.Basic.GroupWithZero
+use mathlib.Algebra.Order.Field.Basic.Positivity
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring, StarOrderedRing-to_exists_add_of_le
+from mathlib.Algebra.Ring.Parity use Odd
+from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_group_with_zero, Rat-comm_ring
+from mathlib.Analysis.Complex.Basic use Complex-normed_field
+from mathlib.Analysis.Complex.Norm use Complex-has_norm
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+use mathlib.Core.Core.Subtype
 from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Int.Gcd use pow-gcd-eq-one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.GroupTheory.Exponent use Monoid-ne_zero_exponent_of_finite
-use mathlib.GroupTheory.Exponent.Monoid
-from mathlib.GroupTheory.OrderOfElement use
-    order_of, order_of-dvd_iff_pow-eq-oneᵖ, order_of-pos, pow-card-eq-one', zpow-mod-order_of
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs use
-    monoid_hom_of_forall_mem_zpowers, monoid_hom_of_forall_mem_zpowers_apply_gen
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup use order_of-eq-card_of_forall_mem-zpowers
-from mathlib.Instances.Parts.Data use
-    basics, complete_lattices, groups, linear_ordered_monoids, monoid_homs, naturals,
-    ordered_monoids, subgroups, units
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Data.Finset.Card.Finset
+use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, CharZero,
+    CommGroupWithZero-to_division_comm_monoid, CommGroupWithZero-to_group_with_zero,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_non_assoc_comm_ring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_div,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_rat_cast,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, GroupWithZero-to_monoid_with_zero, Int-add_monoid, Int-comm_ring,
+    Int-comm_semiring, Int-dec_le, Int-has_add, Int-has_le, Int-has_mul, Int-has_nat_cast,
+    Int-has_neg, Int-has_sub, Int-semigroup, Int-semiring, InvOneClass-to_inv,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_pos_mul_mono,
+    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono, IsStrictOrderedRing-no_zero_divisors,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_npow,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, NSMul-to_smul,
+    Nat-add_comm_monoid, Nat-add_monoid, Nat-add_monoid_with_one, Nat-canonically_ordered_add,
+    Nat-char_zero, Nat-comm_semiring, Nat-has_add, Nat-has_le, Nat-has_lt, Nat-has_mul,
+    Nat-has_of_nat, Nat-has_one, Nat-is_ordered_add_monoid, Nat-is_strict_ordered_ring,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_one_class, Nat-mul_zero_class,
+    Nat-ne_zero_succ, Nat-non_unital_semiring, Nat-semiring, Nat-star_ring, Nat-zero_le_one_class,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalSemiring-to_semigroup_with_zero,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_mono,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-fun_like-coe,
+    Semifield-to_comm_group_with_zero, Semifield-to_division_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Subgroup-set_like,
+    Subgroup-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-group, Units-has_inv,
+    add_right_reflect_le_of_add_left_reflect_le, conj, distrib_of_semiring, div-div, div-le_iff₀',
+    div_self, dvd-mul_right, is_bot_zero_class, is_domain_of_semifield,
+    is_right_cancel_add_of_add_right_reflect_le, mul-div_assoc, mul-div_left_comm, mul-ne-zero,
+    mul-one, mul_comm, mul_nonneg, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
+    one-ne-zero, one-pow, pow-one, two-ne-zero, ℕ↑, ℤ↑, #◌, ↑ℤ◌, ◌ˣ
+from mathlib.Prelude.Analysis use
+    Complex-add_group_with_one, Complex-char_zero, Complex-coded, Complex-comm_ring,
+    Complex-comm_semiring, Complex-div_inv_monoid, Complex-field, Complex-has_add,
+    Complex-has_int_cast, Complex-has_mul, Complex-has_nat_cast, Complex-has_neg, Complex-has_one,
+    Complex-has_rat_cast, Complex-has_sub, Complex-has_zero, Complex-non_unital_comm_ring,
+    Complex-nontrivial, Complex-semiring, Complex-star_ring, NnReal, NnReal-has_one,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    NormedField-to_normed_comm_ring, Real-add_comm_group, Real-add_comm_monoid,
+    Real-add_comm_semigroup, Real-add_group, Real-add_left_cancel_semigroup, Real-div_inv_monoid,
+    Real-division_ring, Real-field, Real-has_add, Real-has_int_cast, Real-has_le, Real-has_mul,
+    Real-has_nat_cast, Real-has_neg, Real-has_one, Real-has_zero, Real-is_ordered_add_monoid,
+    Real-is_ordered_cancel_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-partial_order, Real-preorder, Real-ring, Real-semiring,
+    Real-zero_le_one_class, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_nnnorm, SeminormedCommRing-to_non_unital_seminormed_comm_ring, nnnorm,
+    norm, ℂ, ℝ, ‖◌‖, ‖◌‖₊, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, Nonempty, Subtype, ap, ap₂, dec, eqv, in_all, in_and, in_eq, in_ex, in_refl, obtain,
-    out_eq, out_ex, recode, refl, subst, sym, ℕ, ℤ, ↔_mp, ↔_mpr, ∃, 𝟙, -◌, ↥◌, ◌%◌, ◌*◌, ◌-◌, ◌^◌,
-    ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
+    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
+    One-coded, Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes,
+    Unit-mere, VAdd-coded, Zero-coded, ap, by_em, in_eq, obtain, out_eq, refl, subst, suc, sym, via,
+    zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ, ℤ_coded,
+    →_encodes, ∃, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌,
+    ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, Disjoint, Equiv-equiv_like-coe, Finite, Finite-of_fintype, FunLike,
-    Injective, Multiset-Subtype-fintype, Multiset-has_membership, OrderBot-to_bot,
-    SemilatticeInf-to_partial_order, Set, Set-has_membership, Subsingleton, Subtype-decidable_eq,
-    le_trans, set_of, ⊤, ⊥ₒ, ◌''◌, ⟦◌⟧⟨◌⟩, ｛◌，◌｝ˢ, ｛◌｝ˢ
-use mathlib.RingTheory.RootsOfUnity as Up
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-use std.Logic.Or
-pub mod Disjoint where
-  pub from mathlib.Order.Disjoint.Disjoint use iff_inf-le
-mod Finite where
-  pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_Injective, of_Surjective
-mod Finset where
-  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+    LinearOrder-to_partial_order, Nat-at_least_two_hadd, Nat-dec_le, Nat-linear_order,
+    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    Set-has_membership, SetLike-has_membership, Subtype-coded, le_of_lt, ne_of_gt, not-le, ♯◌
+from mathlib.RingTheory.Coprime.Basic use IsCoprime
+use mathlib.RingTheory.Coprime.Basic.IsCoprime
+from mathlib.RingTheory.RootsOfUnity.Basic use mem-roots_of_unity, roots_of_unity
+from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use
+    IsPrimitiveRoot, IsPrimitiveRoot-encodes, IsPrimitiveRoot-mere, primitive_roots,
+    primitive_roots-zero
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.FieldSimp.Lemmas.FieldSimp
+pub mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use conj-mul', norm-eq-one_of_pow-eq-one
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-Nat-mul
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, exp-mul-I, sin
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
+      arg, arg-cos-add-sin-mul-I, arg-neg-one, arg-one, ext_norm-arg
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-eq-one_iff
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use
+      cos-sub-two-pi, sin-sub-two-pi
+  pub from mathlib.Basic.Complex.Basic.Complex use
+      I-ne-zero, I-pow-four, I-pow-three, I-sq, inv-I, of_real-div, of_real-eq-zero, of_real-mul,
+      of_real-nat_cast, of_real-one, of_real-sub
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, neg
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use nat_cast-ne-zero
-  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat_of_nonneg
-  pub from mathlib.Base.Int.Int use nat_abs, to_nat
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use emod_nonneg
-pub mod IsCyclic where
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic use exists_generator
-  pub from mathlib.RingTheory.IntegralDomain.IsCyclic use of_Injective-RingHom
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit_spec
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Basic.MonoidHom use mul_apply
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, ext, map-mul, of_class
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use mem-ker
-  pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use cod_restrict, cod_restrict_apply
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.MonoidHom use map-IsCyclic
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.MonoidHom use eq_iff_eq_on_generator
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use mker
-pub mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use apply_symm_apply, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm
-mod Multiset where
-  pub from mathlib.Data.Fintype.Sets.Multiset use Subtype-fintype
-  pub from mathlib.Data.Multiset.Dedup.Multiset use dedup-le
-  pub from mathlib.Data.Multiset.Defs.Multiset use card-attach, card-le-card
-  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast
+  pub from mathlib.Algebra.Group.Int.Defs.Int use nsmul-eq-mul
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-sub
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
+  pub from mathlib.RingTheory.Int.Basic.Int use IsCoprime-iff_nat_Coprime
+  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod IsPrimitiveRoot where
+  pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot use
+      card-primitive_roots, card-roots_of_unity, eq-pow_of_pow-eq-one, intro, inv, mk_of_lt,
+      neg-one, one, pow-eq-one, pow_iff_Coprime
+
 mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
   pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
   pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-      iff_gcd-eq-one as Coprime-iff_gcd-eq-one
-  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card, card-eq-Fintype-card, card_congr
+      Coprime-mul_left as Coprime-Coprime-mul_left, mul_right as Coprime-mul_right,
+      one_left as Coprime-one_left
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-of_nat, cast-one
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, cast-pos', cast_nonneg'
+  pub from mathlib.Data.Nat.Totient.Nat use totient, totient-zero
+  pub from mathlib.RingTheory.Coprime.Lemmas.Nat use IsCoprime-iff_Coprime
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
+
+  pub mod Coprime where
+    pub from mathlib.RingTheory.Coprime.Lemmas.Nat.Coprime use is_coprime
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
 mod NeZero where
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
-  pub from mathlib.Core.Data.NeZero.NeZero use ne
-  pub from mathlib.Data.Nat.Cast.NeZero.NeZero use one-le
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Core.Data.NeZero.NeZero use mk, ne, out
 
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      IsRoot, eval-X, eval-one, eval-pow, eval-sub
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use card-nth_roots, mem-nth_roots, nth_roots
+mod Odd where
+  pub from mathlib.Algebra.Ring.Int.Parity.Odd use nat_abs
+  pub from mathlib.Data.Nat.Prime.Basic.Odd use Coprime-two_right
 
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use def
+mod Rat where
+  pub from mathlib.Algebra.Arithmetic.Rat.Rat use mk', reduced
+  pub from mathlib.Algebra.Arithmetic.Rat use den-mk', den-nz
+  pub from mathlib.Algebra.Arithmetic.RatLemmas use div_int-eq-div, mk-eq-div_int
+  pub from mathlib.Algebra.Ring.Rat.Rat use num-div-den
+  pub from mathlib.Base.Rat.Rat use den, num
+  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div, cast-mul
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-of_nat
+  pub from mathlib.Data.Rat.Defs.Rat use den-ne-zero
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-singleton
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, singleton
+mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-ne-zero, pi-pos
+  pub from mathlib.Basic.Real.Basic.Real use nontrivial
 
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use coe-bot, mem-bot, mem-inf, mem-top
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use map
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Basic.Units use mul-eq-one_iff_eq-inv
+  pub from mathlib.Algebra.Group.Units.Defs.Units use ext_iff, val-one, val-pow-eq-pow-val
 
-pub mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe_prop, val-Injective
+mod Root where
+  pub from mathlib.RingTheory.RootsOfUnity.Basic use mem-roots_of_unity
 
-pub mod Units where
-  pub from mathlib.Algebra.Group.Commute.Units.Units use pow-of_pow_eq_one
-  pub from mathlib.Algebra.Group.Units.Defs.Units use
-      ext, ext_iff, val-Injective, val-eq-one, val-eq-oneᵖ, val-pow-eq-pow-val
-  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map
-  unfoldable pub from mathlib.Algebra.Group.Commute.Units.Units use
-      left_of_mul, of_pow, of_pow_eq_one
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use coe_hom, map
-
--- `roots_of_unity k M` is the subgroup of elements `m : M ˣ` that satisfy `m ^ k ≡ 𝟙`.
-unfoldable pub roots_of_unity {ℓ} :
-    (k : ℕ) (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ → Subgroup (M ˣ)
-roots_of_unity k M = record {
-  to_submonoid = record {
-    to_subsemigroup = record {
-      carrier = set_of λ ζ. ζ ^ k ≡ᵖ 𝟙;
-      mul_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ a b x x'. coe 1 0 (i. mul-pow a b k i ≐ 𝟙) (
-            coe 1 0 (i. out_eq x i * b ^ k ≐ 𝟙)
-              (coe 1 0 (i. 𝟙 * out_eq x' i ≐ 𝟙) (coe 1 0 (i. one-mul {M = M ˣ} 𝟙 i ≐ 𝟙) in_refl)));
-    };
-    one_mem'' = unfold Set ◌∈ᵖ◌ in in_eq (one-pow k);
-  };
-  inv_mem'' =
-      unfold Set ◌∈ᵖ◌ in
-      λ x x'.
-        coe 1 0 (i. inv-pow x k i ≐ 𝟙)
-          (coe 1 0 (i. out_eq x' i ⁻¹ ≐ 𝟙) (coe 1 0 (i. inv-one {G = M ˣ} i ≐ 𝟙) in_refl));
-}
-
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ where
-  pub mem-roots_of_unity : (k : ℕ) (ζ : M ˣ) → ζ ∈ roots_of_unity k M ↔ ζ ^ k ≡ 𝟙
-  unfolding Set.Unwrapᵖ SetLike.coe roots_of_unity ◌∈ᵖ◌ ◌≡ᵖ◌
-  mem-roots_of_unity k ζ = (out_eq, in_eq)
-
-  pub roots_of_unity-eq-ker : {k : ℕ} → roots_of_unity k M ≡ MonoidHom.ker (pow_monoid_hom k)
-  unfolding DFunLike.coe MonoidHom.ker MonoidHom.mker Set Set.singleton SetLike.coe Submonoid.comap
-      pow_monoid_hom roots_of_unity ◌∈ᵖ◌ ◌≡ᵖ◌
-  roots_of_unity-eq-ker = refl
-
-  pub mem-roots_of_unityᵖ : (k : ℕ) (ζ : M ˣ) → ζ ∈ᵖ roots_of_unity k M ≡ ζ ^ k ≡ᵖ 𝟙
-  mem-roots_of_unityᵖ k ζ = eqv (mem-roots_of_unity k ζ)
-
-  pub ker-zpow_group_hom-eq-roots_of_unity :
-      {k : ℤ} → MonoidHom.ker (zpow_group_hom k) ≡ roots_of_unity (Int.nat_abs k) M
-  unfolding DFunLike.coe
-  ker-zpow_group_hom-eq-roots_of_unity = Subgroup.ext λ x.
-      simp (MonoidHom.mem-ker, zpow_group_hom_apply, mem-roots_of_unity, pow-nat_abs-eq-one) Iff.rfl
-
-  -- A variant of `mem-roots_of_unity` using `ζ : M ˣ`.
-  pub mem-roots_of_unity' : (k : ℕ) (ζ : M ˣ) → ζ ∈ roots_of_unity k M ↔ ζ.val ^ k ≡ 𝟙
-  mem-roots_of_unity' k ζ =
-      Iff.trans (mem-roots_of_unity k ζ)
-        (Iff.symm (rw (Units.val-pow-eq-pow-val ζ k) at (Units.val-eq-one {a = ζ ^ k})))
-
-  pub roots_of_unity-coe-Injective : {n : ℕ} → Injective λ (x : ↥ (roots_of_unity n M)). x.0.val
-  roots_of_unity-coe-Injective = Injective.comp Units.val-Injective Subtype.val-Injective
-
-  -- Make an element of `roots_of_unity` from a member of the base ring, and a proof that it has
-  -- a positive power equal to one.
-  unfoldable pub roots_of_unity-mk_of_pow_eq :
-      (ζ : M) {n : ℕ} ⦃nzn : NeZero n⦄ (h : ζ ^ n ≐ 𝟙) → ↥ (roots_of_unity n M)
-  roots_of_unity-mk_of_pow_eq ζ {n} h = (Units.of_pow_eq_one ζ n h (NeZero.ne n),
-      unfold Set SetLike.coe roots_of_unity ◌∈ᵖ◌ in in_eq (Units.pow-of_pow_eq_one h (NeZero.ne n)))
-
-  pub roots_of_unity-val-mk_of_pow_eq-coe :
-      (ζ : M) {n : ℕ} ⦃nzn : NeZero n⦄ (h : ζ ^ n ≐ 𝟙) → (roots_of_unity-mk_of_pow_eq ζ h).0.val ≡ ζ
-  unfolding Units.left_of_mul Units.of_pow Units.of_pow_eq_one roots_of_unity-mk_of_pow_eq
-  roots_of_unity-val-mk_of_pow_eq-coe ζ h = refl
-
-  pub roots_of_unity-coe-mk_of_pow_eq :
-      {ζ : M} {n : ℕ} ⦃nzn : NeZero n⦄ (h : ζ ^ n ≐ 𝟙) → (roots_of_unity-mk_of_pow_eq ζ h).0.val ≡ ζ
-  unfolding Units.left_of_mul Units.of_pow Units.of_pow_eq_one roots_of_unity-mk_of_pow_eq
-  roots_of_unity-coe-mk_of_pow_eq h = refl
-
-  pub roots_of_unity-le_of_dvd : {k l : ℕ} (h : k ∣ l) → roots_of_unity k M ≤ roots_of_unity l M
-  unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-  roots_of_unity-le_of_dvd {k} {l} h = in_all₂ λ ζ hζ. obtain (out_ex h) λ d e.
-      (mem-roots_of_unity l ζ).1 (
-        ap (λ n. ζ ^ n) (out_eq e)
-        ∙ pow-mul ζ k d
-        ∙ ap (λ y. y ^ d) ((mem-roots_of_unity k ζ).0 hζ)
-        ∙ one-pow d)
-
-mod _ {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ where
-  pub roots_of_unity-one : roots_of_unity 1 M ≡ ⊥ₒ
-  roots_of_unity-one =
-      Subgroup.ext λ x. simp (mem-roots_of_unity, pow-one {M = M ˣ}, Subgroup.mem-bot) Iff.rfl
-
-  pub roots_of_unity-zero : roots_of_unity 0 M ≡ ⊤
-  roots_of_unity-zero =
-      Subgroup.ext λ x. (λ _. Subgroup.mem-top x, λ _. (mem-roots_of_unity 0 x).1 (pow-zero x))
-
-pub map-roots_of_unity {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄
-    (f : M ˣ →* N ˣ) (k : ℕ)
-    → Subgroup.map f (roots_of_unity k M) ≤ roots_of_unity k N
-unfolding Set Set.image SetLike.coe Subgroup.map ◌∈ᵖ◌ ◌≤ᵖ◌
-map-roots_of_unity {M} f k = in_all₂ λ x hx.
-    obtain (dec {P = ∃ λ ζ. ζ ∈ roots_of_unity k M × ⟦ f ⟧ ζ ≡ x} hx) λ ζ p.
-      (mem-roots_of_unity k x).1 (
-        ap (λ y. y ^ k) (sym p.1)
-        ∙ sym (map-pow f ζ k)
-        ∙ ap ⟦ f ⟧ ((mem-roots_of_unity k ζ).0 p.0)
-        ∙ map-one f)
-
-pub mod Subtype where
-  instance pub subsingleton_roots_of_unity {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ → Subsingleton (↥ (roots_of_unity 1 M))
-  subsingleton_roots_of_unity {M} = Subsingleton.intro λ a b.
-      let ha : a.0 ∈ roots_of_unity 1 M = a.1 in
-      let hb : b.0 ∈ roots_of_unity 1 M = b.1 in
-      in_eq (ext (
-        Subgroup.mem-bot.0 (rw (roots_of_unity-one M) at ha)
-        ∙ sym (Subgroup.mem-bot.0 (rw (roots_of_unity-one M) at hb))))
-
-pub from Subtype use subsingleton_roots_of_unity as Subtype-subsingleton_roots_of_unity
-
-pub roots_of_unity-inf-roots_of_unity {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {m n : ℕ}
-    → roots_of_unity m M ⊓ roots_of_unity n M ≡ roots_of_unity (Nat.gcd m n) M
-roots_of_unity-inf-roots_of_unity =
-    Subgroup.ext λ x. simp (Subgroup.mem-inf, mem-roots_of_unity, pow-gcd-eq-one) Iff.rfl
-
-pub mod Disjoint where
-  pub roots_of_unity_of_Coprime {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {m n : ℕ} (h : Nat.Coprime m n)
-      → Disjoint (roots_of_unity m M) (roots_of_unity n M)
-  roots_of_unity_of_Coprime {M} {m} {n} h = iff_inf-le.1 (
-      rw (roots_of_unity-inf-roots_of_unity {m = m} {n = n}, Nat.Coprime-iff_gcd-eq-one.0 h,
-          roots_of_unity-one M)
-        (Std.le_refl _))
-
-pub roots_of_unity-coe-pow {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {k : ℕ} (ζ : ↥ (roots_of_unity k R)) (m : ℕ)
-    → (ζ ^ m).0.val ≡ ζ.0.val ^ m
-unfolding Units-computes
-roots_of_unity-coe-pow ζ m = refl
-
--- The canonical isomorphism from the `n`th roots of unity in `M ˣ`
--- to the `n`th roots of unity in `M`.
-unfoldable pub roots_of_unity_units_mul_equiv {ℓ} :
-    (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ)
-    → ↥ (roots_of_unity n (M ˣ)) ≃* ↥ (roots_of_unity n M)
-unfolding Units-computes
-roots_of_unity_units_mul_equiv M n = record {
-  to_equiv =
-      Equiv.mk (λ ζ. (ζ.0.val, ↔_mpr (mem-roots_of_unity _ _) (↔_mp (mem-roots_of_unity' _ _) ζ.1)))
-        (λ ζ. (⟦ to_units {G = M ˣ} ⟧ ζ.0,
-          simp (mem-roots_of_unity, ← map-pow {G = M ˣ} {H = M ˣ ˣ} {F = M ˣ ≃* M ˣ ˣ} _,
-              EmbeddingLike.map-eq-one_iff {F = M ˣ ≃* M ˣ ˣ} {M = M ˣ} {N = M ˣ ˣ} {f = _})
-            (↔_mp (mem-roots_of_unity _ _) ζ.1)))
-        (in_all λ ζ. in_eq (Subtype.ext (to_units-val_apply ζ.0)))
-        (in_all λ ζ. in_eq (Subtype.ext (val-to_units_apply ζ.0)));
-  map_mul'' = λ _ _. in_refl;
-}
-
-mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃mR : CommMonoid R⦄ ⦃mS : CommMonoid S⦄ ⦃flF : FunLike F R S⦄ ⦃mhF : MonoidHomClass F R S⦄ where
-  -- Restrict a ring homomorphism to the nth roots of unity.
-  unfoldable pub restrict_roots_of_unity :
-      (σ : F) (n : ℕ) → ↥ (roots_of_unity n R) →* ↥ (roots_of_unity n S)
-  restrict_roots_of_unity σ n = record {
-    to_one_hom = record {
-      to_fun = λ ξ. (⟦ Units.map (MonoidHom.of_class ⦃mhF = mhF⦄ σ) ⟧ ξ.0,
-          unfold DFunLike.coe Set SetLike.coe roots_of_unity ◌∈ᵖ◌ in
-            rw (← map-pow {G = R ˣ} {H = S ˣ} {F = R ˣ →* S ˣ} _) (
-              in_eq (
-                (Units.ext_iff {u = ⟦ Units.map (MonoidHom.of_class ⦃mhF = mhF⦄ σ) ⟧ (ξ.0 ^ n)}
-                    {v = 𝟙}).1
-                  (rw Units.coe-map (
-                    (λ i. ⟦ MonoidHom.of_class ⦃mhF = mhF⦄ σ ⟧ (dec {P = ξ.0 ^ n ≡ 𝟙} ξ.1 i).val)
-                    ∙ map-one ⦃flF = flF⦄ σ)))));
-      map_one'' = in_eq (Subtype.ext (simp (map-one {M = R ˣ} {N = S ˣ} {F = R ˣ →* S ˣ} _)));
-    };
-    map_mul'' = λ _ _. in_eq (Subtype.ext (simp (map-mul {M = R ˣ} {N = S ˣ} {F = R ˣ →* S ˣ} _)));
-  }
-
-  pub restrict_roots_of_unity-coe_apply : {k : ℕ} (σ : F) (ζ : ↥ (roots_of_unity k R))
-      → (⟦ restrict_roots_of_unity σ k ⟧ ζ).0.val ≡ ⟦ σ ⟧⟨ flF ⟩ ζ.0.val
-  unfolding DFunLike.coe MonoidHom.mk' Units.map restrict_roots_of_unity
-  restrict_roots_of_unity-coe_apply σ ζ = refl
-
-pub mod MulEquiv where
-  -- Restrict a monoid isomorphism to the nth roots of unity.
-  unfoldable pub restrict_roots_of_unity {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mR : CommMonoid R⦄
-      ⦃mS : CommMonoid S⦄ (σ : R ≃* S) (n : ℕ)
-      → ↥ (roots_of_unity n R) ≃* ↥ (roots_of_unity n S)
-  unfolding DFunLike.coe MonoidHom.mk' Units.map Up.Basic.restrict_roots_of_unity
-  restrict_roots_of_unity {R} {S} σ n = record {
-    to_equiv =
-        Equiv.mk ⟦ Up.Basic.restrict_roots_of_unity {R = R} {S = S} σ n ⟧
-          ⟦ Up.Basic.restrict_roots_of_unity {R = S} {S = R} (MulEquiv.symm σ) n ⟧
-          (in_all λ ξ. in_eq (Subtype.ext (Units.ext (MulEquiv.symm_apply_apply σ ξ.0.val))))
-          (in_all λ ξ. in_eq (Subtype.ext (Units.ext (MulEquiv.apply_symm_apply σ ξ.0.val))));
-    map_mul'' = recode (MonoidHom.map-mul (Up.Basic.restrict_roots_of_unity {R = R} {S = S} σ n));
-  }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mR : CommMonoid R⦄
-      ⦃mS : CommMonoid S⦄ {k : ℕ} (σ : R ≃* S) where
-    pub restrict_roots_of_unity-coe_apply :
-        (ζ : ↥ (roots_of_unity k R)) → (⟦ restrict_roots_of_unity σ k ⟧ ζ).0.val ≡ ⟦ σ ⟧ ζ.0.val
-    unfolding DFunLike.coe MonoidHom.mk' restrict_roots_of_unity Units.map
-        Up.Basic.restrict_roots_of_unity
-    restrict_roots_of_unity-coe_apply ζ = refl
-
-    pub restrict_roots_of_unity_symm :
-        symm (restrict_roots_of_unity σ k) ≡ restrict_roots_of_unity (symm σ) k
-    unfolding DFunLike.coe restrict_roots_of_unity symm Up.Basic.restrict_roots_of_unity
-    restrict_roots_of_unity_symm = refl
-
-pub mod Units where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub val-Set-image-roots_of_unity : ⦃mR : CommMonoid R⦄ {k : ℕ} ⦃nzk : NeZero k⦄
-        → (λ a. a.val) '' ⟦ roots_of_unity k R ⟧ ≡ set_of λ z. z ^ k ≡ᵖ 𝟙
-    unfolding Set.Unwrapᵖ Set.image left_of_mul of_pow of_pow_eq_one roots_of_unity-mk_of_pow_eq
-        ◌∈ᵖ◌
-    val-Set-image-roots_of_unity {k} = Set.ext λ x.
-        (λ h. obtain (out_ex h) λ y hy.
-            in_eq (subst (λ z. z ^ k ≡ 𝟙) (out_eq (hy ⬝₁)) ((mem-roots_of_unity' k y).0 (hy ⬝₀))),
-          λ h.
-            in_ex (roots_of_unity-mk_of_pow_eq x h).0
-              (in_and (Subtype.coe_prop (roots_of_unity-mk_of_pow_eq x h)) in_refl))
-
-    pub val-Set-image-roots_of_unity-one :
-        ⦃mR : CommMonoid R⦄ → (λ a. a.val) '' ⟦ roots_of_unity 1 R ⟧ ≡ ｛ 𝟙 ｝ˢ
-    val-Set-image-roots_of_unity-one =
-        rw (roots_of_unity-one R, Subgroup.coe-bot, Set.image-singleton)
-
-    pub val-Set-image-roots_of_unity-two : ⦃rR : CommRing R⦄ ⦃nzdR : NoZeroDivisors R⦄
-        → (λ a. a.val) '' ⟦ roots_of_unity 2 R ⟧ ≡ ｛ 𝟙 ， - 𝟙 ｝ˢ
-    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-    val-Set-image-roots_of_unity-two = rw val-Set-image-roots_of_unity (
-        Set.ext λ x.
-          simp Set.mem-insert_iff
-            (λ h. Or.imp (λ e. e) Set.mem-singleton_iff.1 (sq-eq-one_iff.0 (out_eq h)),
-              λ h. in_eq (sq-eq-one_iff.1 (Or.imp (λ e. e) Set.mem-singleton_iff.0 h))))
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-  pub mem-roots_of_unity_iff_IsRoot :
-      (k : ℕ) (ζ : R ˣ) → ζ ∈ roots_of_unity k R ↔ Polynomial.IsRoot (𝐗 ^ k - 𝟙) ζ.val
-  mem-roots_of_unity_iff_IsRoot k ζ =
-      simp (mem-roots_of_unity' k ζ, Polynomial.IsRoot.def, Polynomial.eval-sub,
-          Polynomial.eval-pow, Polynomial.eval-X, Polynomial.eval-one, sub-eq-zero)
-        Iff.rfl
-
-  pub mem-roots_of_unity_iff_mem-nth_roots : ⦃domR : IsDomain R⦄ {k : ℕ} ⦃nzk : NeZero k⦄ {ζ : R ˣ}
-      → ζ ∈ roots_of_unity k R ↔ ζ.val ∈ Polynomial.nth_roots {R = R} k 𝟙
-  mem-roots_of_unity_iff_mem-nth_roots {k} {ζ} =
-      let h1 : (ζ ^ k).val ≡ 𝟙 ↔ ζ.val ^ k ≡ 𝟙 = rw (Units.val-pow-eq-pow-val ζ k) Iff.rfl in
-      Iff.trans (mem-roots_of_unity k ζ) (
-        Iff.trans Units.ext_iff (Iff.trans h1 (Iff.symm (Polynomial.mem-nth_roots (NeZero.pos k)))))
-
--- Equivalence between the `k`-th roots of unity in `R` and the `k`-th roots of `𝟙`.
---
--- This is implemented as equivalence of subtypes,
--- because `roots_of_unity` is a subgroup of the group of units,
--- whereas `Polynomial.nth_roots` is a multiset.
-unfoldable pub roots_of_unity-Equiv-nth_roots {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (k : ℕ) ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃nzk : NeZero k⦄
-    → ↥ (roots_of_unity k R) ≃ Subtype λ (x : R). x ∈ᵖ Polynomial.nth_roots {R = R} k 𝟙
-unfolding Units-computes
-roots_of_unity-Equiv-nth_roots R k =
-    Equiv.mk (λ x. (x.0.val, ↔_mp mem-roots_of_unity_iff_mem-nth_roots x.1))
-      (λ x.
-        (record {
-          val = x.0;
-          inv = x.0 ^ (k - 1);
-          val_inv' = in_eq (
-              simp (← pow-succ', tsub-add_cancel_of_le (NeZero.one-le {n = k}),
-                simp (Polynomial.mem-nth_roots (NeZero.pos k)) at x.1));
-          inv_val' = in_eq (
-              simp (← pow-succ, tsub-add_cancel_of_le (NeZero.one-le {n = k}),
-                simp (Polynomial.mem-nth_roots (NeZero.pos k)) at x.1));
-        },
-          simp (mem-roots_of_unity, Units.ext_iff,
-            simp (Polynomial.mem-nth_roots (NeZero.pos k)) at x.1)))
-      (in_all λ _. in_eq (Subtype.ext (Units.ext refl))) (in_all λ _. in_refl)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {k : ℕ}
-    ⦃nzk : NeZero k⦄ where
-  pub roots_of_unity-Equiv-nth_roots_apply :
-      (x : ↥ (roots_of_unity k R)) → (⟦ roots_of_unity-Equiv-nth_roots R k ⟧ x).0 ≡ x.0.val
-  unfolding DFunLike.coe roots_of_unity-Equiv-nth_roots
-  roots_of_unity-Equiv-nth_roots_apply x = refl
-
-  pub roots_of_unity-Equiv-nth_roots_symm_apply :
-      (x : Subtype λ (x : R). x ∈ᵖ Polynomial.nth_roots k 𝟙)
-      → (⟦ Equiv.symm (roots_of_unity-Equiv-nth_roots R k) ⟧ x).0.val ≡ x.0
-  unfolding DFunLike.coe roots_of_unity-Equiv-nth_roots
-  roots_of_unity-Equiv-nth_roots_symm_apply x = refl
-
-pub mod Subtype where
-  instance pub finite_units_mem_subgroup_roots {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (k : ℕ) ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃nzk : NeZero k⦄
-      → Finite (↥ (roots_of_unity k R))
-  finite_units_mem_subgroup_roots R k =
-      let instance d = λ (a b : R). Classical.prop_decidable (a ≡ᵖ b) in
-      Finite.of_equiv _ (Equiv.symm (roots_of_unity-Equiv-nth_roots R k))
-
-pub from Subtype use finite_units_mem_subgroup_roots as Subtype-finite_units_mem_subgroup_roots
-
-instance pub roots_of_unity-is_cyclic {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (k : ℕ) ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃nzk : NeZero k⦄
-    → IsCyclic (↥ (roots_of_unity k R))
-unfolding DFunLike.coe Subgroup.subtype Units.coe_hom
-roots_of_unity-is_cyclic R k =
-    IsCyclic.of_Injective-RingHom
-      (MonoidHom.comp (Units.coe_hom R) (Subgroup.subtype (roots_of_unity k R)))
-      roots_of_unity-coe-Injective
-
-pub card-roots_of_unity {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (k : ℕ) ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃nzk : NeZero k⦄
-    → Nat.card (↥ (roots_of_unity k R)) ≤ k
-unfolding Finset.card Finset.univ Fintype.card Multiset.to_finset
-card-roots_of_unity R k =
-    rw (Nat.card_congr (roots_of_unity-Equiv-nth_roots R k), Nat.card-eq-Fintype-card,
-        Multiset.Subtype-fintype ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄
-          (Polynomial.nth_roots k 𝟙))
-      (le_trans (Multiset.card-le-card (Multiset.dedup-le ⦃dα = _⦄ _))
-        (rw Multiset.card-attach (Polynomial.card-nth_roots k 𝟙)))
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  pub map-roots_of_unity-eq-pow_self {κ} :
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃flF : FunLike F R R⦄
-      ⦃mhF : MonoidHomClass F R R⦄ {k : ℕ} ⦃nzk : NeZero k⦄ (σ : F) (ζ : ↥ (roots_of_unity k R))
-      → ∃ λ (m : ℕ). ⟦ σ ⟧⟨ flF ⟩ ζ.0.val ≡ ζ.0.val ^ m
-  map-roots_of_unity-eq-pow_self {k} σ ζ =
-      obtain (MonoidHom.map-IsCyclic (restrict_roots_of_unity σ k)) λ m hm.
-        ∣ (Int.to_nat (m % ℕ↑ (order_of ζ)),
-          sym (restrict_roots_of_unity-coe_apply σ ζ)
-            ∙ ap (λ g. g.0.val)
-                (hm ζ
-                  ∙ sym (zpow-mod-order_of ζ m)
-                  ∙ ap (λ z. ζ ^ z)
-                      (sym (Int.to_nat_of_nonneg (
-                          Int.emod_nonneg m
-                            (Int.nat_cast-ne-zero.1 (pos_iff_ne-zero.0 (order_of-pos ζ))))))
-                  ∙ zpow-nat_cast ζ (Int.to_nat (m % ℕ↑ (order_of ζ))))
-            ∙ roots_of_unity-coe-pow ζ (Int.to_nat (m % ℕ↑ (order_of ζ)))) ∣₁
-
-  instance pub finite_monoid_hom_units {κ} :
-      ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃mL : LeftCancelMonoid L⦄
-      ⦃finL : Finite L⦄
-      → Finite (L →* R ˣ)
-  unfolding DFunLike.coe Subgroup.subtype
-  finite_monoid_hom_units {L} =
-      Finite.of_Surjective
-        ⦃finα = Finite.of_Injective
-          ⦃finβ = Pi.finite {α = L}
-            ⦃finβ = λ _. Subtype.finite_units_mem_subgroup_roots R (Monoid.exponent L)⦄⦄
-          DFunLike.coe DFunLike.coe-Injective⦄
-        (MonoidHom.comp (Subgroup.subtype S))
-        (Surjective.fold λ f. ∣ (MonoidHom.cod_restrict f S (H f),
-          MonoidHom.ext λ x. ap (λ p. p.0) (MonoidHom.cod_restrict_apply f S (H f) x)) ∣₁)
+pub mod Complex where
+  pub IsPrimitiveRoot-I : IsPrimitiveRoot I 4
+  unfolding I neg
+  IsPrimitiveRoot-I = IsPrimitiveRoot.mk_of_lt I (omega nat_arith) I-pow-four go
     where
-      S : Subgroup (R ˣ)
-      S = roots_of_unity (Monoid.exponent L) R
+      go : (l : ℕ) → 0 < l → l < 4 → I ^ l ≢ 𝟙
+      go zero a b e = omega nat_arith
+      go (suc zero) a b e =
+          linarith (over_field ℝ ⨾ (ap (λ z. z.re) (rw (pow-one I) at e))) (reify terms) found tt
+      go (suc (suc zero)) a b e =
+          linarith (over_field ℝ ⨾ (ap (λ z. z.re) (rw I-sq at e))) (reify terms) found tt
+      go (suc (suc (suc zero))) a b e =
+          linarith (over_field ℝ ⨾ (ap (λ z. z.im) (rw I-pow-three at e))) (reify terms) found tt
+      go (suc (suc (suc (suc l)))) a b e = omega nat_arith
 
-      H : (f : L →* R ˣ) (a : L) → ⟦ f ⟧ a ∈ S
-      H f a =
-          (mem-roots_of_unity _ (⟦ f ⟧ a)).1
-            (sym (map-pow f a _) ∙ ap ⟦ f ⟧ (Monoid.pow-exponent-eq-one a) ∙ map-one {M = L} f)
+  pub IsPrimitiveRoot-neg-I : IsPrimitiveRoot (- I) 4
+  IsPrimitiveRoot-neg-I = rw inv-I at (IsPrimitiveRoot.inv IsPrimitiveRoot-I)
 
-mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃redR : IsReduced R⦄ (p k m : ℕ)
-    ⦃ecRp : ExpChar R p⦄ {ζ : R ˣ} where
-  pub mem-roots_of_unity_prime_pow-mul_iff :
-      ζ ∈ roots_of_unity (p ^ k * m) R ↔ ζ ∈ roots_of_unity m R
-  mem-roots_of_unity_prime_pow-mul_iff = Iff.trans (mem-roots_of_unity' (p ^ k * m) ζ) (
-      Iff.trans (ExpChar.pow_prime_pow-mul-eq-one_iff p k m ζ.val)
-        (Iff.symm (mem-roots_of_unity' m ζ)))
+  pub IsPrimitiveRoot-exp_of_IsCoprime : (i : ℤ) (n : ℕ) (h0 : n ≢ 0) (hi : IsCoprime i (↑ℤ n))
+      → IsPrimitiveRoot (exp (# 2 * ↑ℂ π * I * (ℤ↑ i / ℕ↑ n))) n
+  IsPrimitiveRoot-exp_of_IsCoprime i n h0 hi =
+      let c = # 2 * ↑ℂ π * I in
+      IsPrimitiveRoot.intro
+        (rw (← exp-Nat-mul) (
+          exp-eq-one_iff.1
+            (∣ (i, Dh c (ℤ↑ i) (ℕ↑ n) ∙ ap ((ℤ↑ i * c) *◌) (div_self hn0) ∙ mul-one _) ∣₁)))
+        λ l e. obtain (exp-eq-one_iff.0 (rw (← exp-Nat-mul) at e)) λ m hm.
+          Int.nat_cast-dvd-nat_cast.0 (
+            IsCoprime.dvd_of_dvd-mul_right (IsCoprime.symm hi)
+              let c2 : ℤ↑ {R = ℂ} (ℕ↑ l * i) ≡ ℤ↑ (m * ℕ↑ n) =
+                  rw (Int.cast-mul (ℕ↑ l) i, Int.cast-mul m (ℕ↑ n), Int.cast-nat_cast l,
+                      Int.cast-nat_cast {R = ℂ} n)
+                    (sym (ap ((ℕ↑ l * ℤ↑ i) *◌) (div_self hn0) ∙ mul-one _)
+                      ∙ sym (Bh (ℕ↑ l * ℤ↑ i) (ℕ↑ n))
+                      ∙ ap (◌* ℕ↑ n) (
+                          out_eq (
+                            subst El
+                              (FieldSimp.eq-eq_cancel_eq
+                                ⦃lcmzM = mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero-to_is_left_cancel_mul_zero
+                                  ⦃i = mathlib.Algebra.GroupWithZero.Basic.is_cancel_mul_zero⦄⦄
+                                (Hh c (ℕ↑ l) (ℤ↑ i) (ℕ↑ n)) (mul_comm (ℤ↑ m) c)
+                                (mul-ne-zero ⦃nzdM₀ = GroupWithZero.no_zero_divisors⦄
+                                  (mul-ne-zero ⦃nzdM₀ = GroupWithZero.no_zero_divisors⦄
+                                    (OfNat.of_nat-ne-zero 2)
+                                    λ b. Real.pi-ne-zero (of_real-eq-zero.0 b))
+                                  I-ne-zero))
+                              (in_eq hm)))) in
+                rw (Int.cast_inj.0 c2, mul_comm m (ℕ↑ n)) (dvd-mul_right (ℕ↑ n) m))
+    where
+      Dh : (a c w : ℂ) → w * (a * (c / w)) ≡ c * a * (w / w)
+      Dh a c w = by_field (reify terms) tt
 
-  -- A variant of `mem-roots_of_unity_prime_pow-mul_iff` in terms of `ζ ^ _`
-  pub mem-roots_of_unity_prime_pow-mul_iff' : ζ ^ (p ^ k * m) ≡ 𝟙 ↔ ζ ∈ roots_of_unity m R
-  mem-roots_of_unity_prime_pow-mul_iff' =
-      Iff.trans (Iff.symm (mem-roots_of_unity (p ^ k * m) ζ)) mem-roots_of_unity_prime_pow-mul_iff
+      Bh : (b w : ℂ) → b / w * w ≡ b * (w / w)
+      Bh b w = by_field (reify terms) tt
 
-pub mod IsCyclic where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {g : G} where
-    pub monoid_hom_mul_equiv_roots_of_unity_of_generator-order_of-dvd {κ} :
-        (hg : (x : G) → x ∈ Subgroup.zpowers g) (G' : Type κ) ⦃cG' : Coded G'⦄ ⦃gG' : CommGroup G'⦄
-        (ζ : ↥ (roots_of_unity (Nat.card G) G'))
-        → order_of ζ.0.val ∣ order_of g
-    unfolding Set SetLike.coe roots_of_unity ◌∈ᵖ◌ Units-computes
-    monoid_hom_mul_equiv_roots_of_unity_of_generator-order_of-dvd hg G' ζ =
-        simp (order_of-eq-card_of_forall_mem-zpowers hg, order_of-dvd_iff_pow-eq-oneᵖ,
-            Units.val-eq-oneᵖ {a = ζ.0 ^ Nat.card G})
-          ζ.1
+      Hh : (a b c w : ℂ) → b * (a * (c / w)) ≡ a * (b * c / w)
+      Hh a b c w = by_field (reify terms) tt
 
-    pub monoid_hom_mul_equiv_roots_of_unity_of_generator-mem-roots_of_unity {κ} :
-        (G' : Type κ) ⦃cG' : Coded G'⦄ ⦃gG' : CommGroup G'⦄ (φ : G →* G')
-        → IsUnit.unit (IsUnit.map {N = G'} φ (Group.is_unit g)) ∈ roots_of_unity (Nat.card G) G'
-    unfolding IsUnit.unit Units.copy
-    monoid_hom_mul_equiv_roots_of_unity_of_generator-mem-roots_of_unity G' φ =
-        simp (mem-roots_of_unity, Units.ext_iff {α = G'}, ← map-pow {G = G} {H = G'} {F = G →* G'},
-          pow-card-eq-one' {G = G}, map-one)
+      hn0 : ℕ↑ {R = ℂ} n ≢ 𝟘
+      hn0 = Nat.cast-ne-zero.1 h0
 
-    -- The isomorphism from the group of group homomorphisms from a finite cyclic group `G` of order
-    -- `n` into another group `G'` to the group of `n`th roots of unity in `G'` determined by a
-    -- generator `g` of `G`. It sends `φ : G →* G'` to `φ g`.
-    unfoldable pub monoid_hom_mul_equiv_roots_of_unity_of_generator {κ} :
-        (hg : (x : G) → x ∈ Subgroup.zpowers g) (G' : Type κ) ⦃cG' : Coded G'⦄ ⦃gG' : CommGroup G'⦄
-        → (G →* G') ≃* ↥ (roots_of_unity (Nat.card G) G')
-    unfolding Units-computes
-    monoid_hom_mul_equiv_roots_of_unity_of_generator hg G' = record {
-      to_equiv =
-          Equiv.mk
-            (λ φ. (IsUnit.unit {a = ⟦ φ ⟧ g} (IsUnit.map φ (Group.is_unit g)),
-              monoid_hom_mul_equiv_roots_of_unity_of_generator-mem-roots_of_unity G' φ))
-            (λ ζ.
-              monoid_hom_of_forall_mem_zpowers hg
-                (monoid_hom_mul_equiv_roots_of_unity_of_generator-order_of-dvd hg G' ζ))
-            (in_all λ φ. in_eq (
-              (MonoidHom.eq_iff_eq_on_generator hg _ φ).1
-                (monoid_hom_of_forall_mem_zpowers_apply_gen hg _ ∙ IsUnit.unit_spec _)))
-            (in_all λ ζ. in_eq (Subtype.ext (Units.ext
-                (IsUnit.unit_spec _ ∙ monoid_hom_of_forall_mem_zpowers_apply_gen hg _))));
-      map_mul'' = λ x y. in_eq (Subtype.ext (Units.ext (
-            IsUnit.unit_spec _
-            ∙ MonoidHom.mul_apply x y g
-            ∙ sym (ap₂ ◌*◌ (IsUnit.unit_spec _) (IsUnit.unit_spec _)))));
-    }
+  pub IsPrimitiveRoot-exp_of_Coprime : (i n : ℕ) (h0 : n ≢ 0) (hi : Nat.Coprime i n)
+      → IsPrimitiveRoot (exp (# 2 * ↑ℂ π * I * (ℕ↑ i / ℕ↑ n))) n
+  IsPrimitiveRoot-exp_of_Coprime i n h0 hi =
+      rw (Int.cast-nat_cast i) at
+        (IsPrimitiveRoot-exp_of_IsCoprime (ℕ↑ i) n h0 (Nat.Coprime.is_coprime hi))
 
-  -- The group of group homomorphisms from a finite cyclic group `G` of order `n` into another
-  -- group `G'` is (noncanonically) isomorphic to the group of `n`th roots of unity in `G'`.
-  pub MonoidHom-MulEquiv-roots_of_unity {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃cycG : IsCyclic G⦄ (G' : Type κ)
-      ⦃cG' : Coded G'⦄ ⦃gG' : CommGroup G'⦄
-      → Nonempty ((G →* G') ≃* ↥ (roots_of_unity (Nat.card G) G'))
-  MonoidHom-MulEquiv-roots_of_unity G G' =
-      obtain exists_generator
-        λ g hg. Nonempty.intro (monoid_hom_mul_equiv_roots_of_unity_of_generator hg G')
+  pub IsPrimitiveRoot-exp_rat : (q : ℚ) → IsPrimitiveRoot (exp (# 2 * ↑ℂ π * I * ℚ↑ q)) (Rat.den q)
+  unfolding Int.computes
+  IsPrimitiveRoot-exp_rat q =
+      via
+        (IsPrimitiveRoot-exp_of_IsCoprime (Rat.num q) _ (Rat.den-nz q)
+          (Int.IsCoprime-iff_nat_Coprime.1 (Rat.reduced q)))
+        (simp (
+          subst (λ x. ℚ↑ {R = ℂ} x ≡ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)) (Rat.num-div-den q)
+            (simp (Rat.cast-div {α = ℂ} _))))
 
--- ── rulesets
-pub ruleset simps = (mem-roots_of_unity, mem-roots_of_unityᵖ, roots_of_unity-one,
-    restrict_roots_of_unity-coe_apply, roots_of_unity-Equiv-nth_roots_symm_apply,
-    MulEquiv.restrict_roots_of_unity_symm, roots_of_unity-zero,
-    mem-roots_of_unity_prime_pow-mul_iff', Units.val-Set-image-roots_of_unity,
-    roots_of_unity-Equiv-nth_roots_apply, MulEquiv.restrict_roots_of_unity-coe_apply)
+  pub IsPrimitiveRoot-exp-Rat_of_Even-num :
+      (q : ℚ) (h : Even (Rat.num q)) → IsPrimitiveRoot (exp (↑ℂ π * I * ℚ↑ q)) (Rat.den q)
+  IsPrimitiveRoot-exp-Rat_of_Even-num q h =
+      obtain ((Even.iff_exists_two-nsmul (Rat.num q)).0 h) λ n hn.
+        let t : ℕ↑ {R = ℚ} 2 ≡ # 2 = Nat.cast-of_nat in
+        let hq : q ≡ # 2 * (ℤ↑ n / ℕ↑ (Rat.den q)) =
+          sym (Rat.num-div-den q)
+          ∙ rw (hn, Int.nsmul-eq-mul, Int.cast-mul, Int.cast-nat_cast, t)
+              (by_field (reify terms) tt) in
+        let e1 : ↑ℂ π * I * ℚ↑ q ≡ # 2 * ↑ℂ π * I * ℚ↑ (ℤ↑ n / ℕ↑ (Rat.den q)) =
+          ap (λ x. ↑ℂ π * I * ℚ↑ x) hq
+          ∙ rw (Rat.cast-mul (# 2) (ℤ↑ n / ℕ↑ (Rat.den q)), Rat.cast-of_nat 2)
+              (by_ring (reify terms) tt) in
+        let ab : Int.nat_abs (Rat.num q) ≡ 2 * Int.nat_abs n =
+          rw (hn, Int.nsmul-eq-mul) (omega (nat_arith, int_arith)) in
+        let c : Nat.Coprime (Int.nat_abs n) (Rat.den q) =
+          Nat.Coprime-Coprime-mul_left (rw ab at (Rat.reduced q)) in
+        let m : Rat.mk' n (Rat.den q) (Rat.den-ne-zero q) c ≡ ℤ↑ n / ℕ↑ (Rat.den q) =
+          Rat.mk-eq-div_int {nz = Rat.den-ne-zero q} {c = c}
+          ∙ rw (Rat.div_int-eq-div, Int.cast-nat_cast) refl in
+        let dd : Rat.den (Rat.mk' n (Rat.den q) (Rat.den-ne-zero q) c) ≡ Rat.den q =
+          Rat.den-mk' n (Rat.den q) (Rat.den-ne-zero q) c in
+        let e2 : Rat.den q ≡ Rat.den (ℤ↑ n / ℕ↑ (Rat.den q)) = sym dd ∙ ap Rat.den m in
+        rw (← e2, ← e1) at (IsPrimitiveRoot-exp_rat (ℤ↑ n / ℕ↑ (Rat.den q)))
+
+  pub IsPrimitiveRoot-exp-Rat_of_Odd-num :
+      (q : ℚ) (h : Odd (Rat.num q)) → IsPrimitiveRoot (exp (↑ℂ π * I * ℚ↑ q)) (2 * Rat.den q)
+  IsPrimitiveRoot-exp-Rat_of_Odd-num q h =
+      let t : ℕ↑ {R = ℚ} 2 ≡ # 2 = Nat.cast-of_nat in
+      let e1 : ↑ℂ π * I * ℚ↑ q ≡ # 2 * ↑ℂ π * I * ℚ↑ (q / # 2) =
+        rw (Rat.cast-div {α = ℂ} q (# 2), Rat.cast-of_nat {α = ℂ} 2) (by_field (reify terms) tt) in
+      let nz : Rat.den q * 2 ≢ 0 = λ e. Rat.den-ne-zero q (omega nat_arith) in
+      let c : Nat.Coprime (Int.nat_abs (Rat.num q)) (Rat.den q * 2) =
+        Nat.Coprime-mul_right (Rat.reduced q) (Odd.Coprime-two_right (Odd.nat_abs h)) in
+      let m : Rat.mk' (Rat.num q) (Rat.den q * 2) nz c ≡ q / # 2 =
+        Rat.mk-eq-div_int {nz = nz} {c = c}
+        ∙ rw (Rat.div_int-eq-div, Int.cast-nat_cast, Nat.cast-mul, t, ← div-div, Rat.num-div-den)
+            refl in
+      let dd : Rat.den (Rat.mk' (Rat.num q) (Rat.den q * 2) nz c) ≡ Rat.den q * 2 =
+        Rat.den-mk' (Rat.num q) (Rat.den q * 2) nz c in
+      let e2 : 2 * Rat.den q ≡ Rat.den (q / # 2) = mul_comm 2 (Rat.den q) ∙ sym dd ∙ ap Rat.den m in
+      rw (← e1, ← e2) at (IsPrimitiveRoot-exp_rat (q / # 2))
+
+  pub IsPrimitiveRoot-exp : (n : ℕ) (h0 : n ≢ 0) → IsPrimitiveRoot (exp (# 2 * ↑ℂ π * I / ℕ↑ n)) n
+  IsPrimitiveRoot-exp n h0 =
+      let h1 : ℕ↑ {R = ℂ} 1 ≡ 𝟙 = Nat.cast-one in
+      rw (h1, ← mul-div_assoc {G = ℂ}, mul-one {M = ℂ}) at
+        (IsPrimitiveRoot-exp_of_Coprime 1 n h0 (Nat.Coprime-one_left n))
+
+  pub IsPrimitiveRoot-iff : (ζ : ℂ) (n : ℕ) (hn : n ≢ 0)
+      → IsPrimitiveRoot ζ n
+        ↔ ∃ λ (i : ℕ). i < n × ∃ λ (_ : Nat.Coprime i n). exp (# 2 * ↑ℂ π * I * (ℕ↑ i / ℕ↑ n)) ≡ ζ
+  IsPrimitiveRoot-iff ζ n hn =
+      (λ h.
+          let instance nz = NeZero.mk hn in
+          obtain
+            (IsPrimitiveRoot.eq-pow_of_pow-eq-one (IsPrimitiveRoot-exp n hn)
+              (IsPrimitiveRoot.pow-eq-one h))
+            λ i p. ∣ (i, (p.0,
+              ∣ ((IsPrimitiveRoot.pow_iff_Coprime (IsPrimitiveRoot-exp n hn) (Nat.pos_of_ne-zero hn)
+                    i).0
+                  (rw (← p.1) at h),
+                rw (← p.1, ← exp-Nat-mul) (ap exp (mul-div_left_comm _ _ _))) ∣₁)) ∣₁,
+        λ h. obtain h λ i p. obtain p.1 λ c e. rw (← e) (IsPrimitiveRoot-exp_of_Coprime i n hn c))
+
+  -- The complex `n`-th roots of unity are exactly the complex numbers of the form
+  -- `exp (# 2 * π * I * (i / n))` for some `i < n`.
+  pub mem-roots_of_unity : (n : ℕ) ⦃nzn : NeZero n⦄ (x : ℂ ˣ)
+      → x ∈ roots_of_unity n ℂ ↔ ∃ λ (i : ℕ). i < n × exp (# 2 * ↑ℂ π * I * (ℕ↑ i / ℕ↑ n)) ≡ x.val
+  mem-roots_of_unity n x =
+      (λ h.
+          let h' : x.val ^ n ≡ 𝟙 =
+            sym (Units.val-pow-eq-pow-val x n)
+            ∙ ap (λ u. u.val) ((Root.mem-roots_of_unity n x).0 h)
+            ∙ Units.val-one in
+          obtain (IsPrimitiveRoot.eq-pow_of_pow-eq-one (IsPrimitiveRoot-exp n NeZero.out) h')
+            λ i p. ∣ (i, (p.0, ap exp (F i) ∙ exp-Nat-mul _ i ∙ p.1)) ∣₁,
+        λ hex. obtain hex λ i p.
+          let g : x.val ^ n ≡ 𝟙 =
+            rw (← p.1, ← exp-Nat-mul) (exp-eq-one_iff.1 (∣ (ℕ↑ {R = ℤ} i, E i) ∣₁)) in
+          (Root.mem-roots_of_unity n x).1
+            (Units.ext_iff.1 (Units.val-pow-eq-pow-val x n ∙ g ∙ sym Units.val-one)))
+    where
+      hn0 : ℕ↑ {R = ℂ} n ≢ 𝟘
+      hn0 = Nat.cast-ne-zero.1 NeZero.out
+
+      F : (i : ℕ) → # 2 * ↑ℂ π * I * (ℕ↑ i / ℕ↑ n) ≡ ℕ↑ i * (# 2 * ↑ℂ π * I / ℕ↑ n)
+      F i = by_field (reify terms) tt
+
+      E : (i : ℕ) → ℕ↑ n * (# 2 * ↑ℂ π * I * (ℕ↑ i / ℕ↑ n)) ≡ ℤ↑ (ℕ↑ i) * (# 2 * ↑ℂ π * I)
+      E i = rw (Int.cast-nat_cast {R = ℂ} i) (field_simp (in_field ℂ ⨾ hn0) (reify terms) found tt)
+
+  pub card-roots_of_unity : (n : ℕ) ⦃nzn : NeZero n⦄ → Nat.card (↥ (roots_of_unity n ℂ)) ≡ n
+  card-roots_of_unity n = IsPrimitiveRoot.card-roots_of_unity (IsPrimitiveRoot-exp n NeZero.out)
+
+  pub card-primitive_roots : (k : ℕ) → ♯ (primitive_roots k ℂ) ≡ Nat.totient k
+  card-primitive_roots k =
+      by_em (k ≡ 0)
+        (λ h.
+          subst (λ m. Finset.card (primitive_roots m ℂ) ≡ Nat.totient m) (sym h)
+            (rw (primitive_roots-zero, Finset.card-empty, Nat.totient-zero)))
+        λ h. IsPrimitiveRoot.card-primitive_roots (IsPrimitiveRoot-exp k h)
+
+pub mod IsPrimitiveRoot where
+  pub norm'-eq-one : {ζ : ℂ} {n : ℕ} (h : IsPrimitiveRoot ζ n) (hn : n ≢ 0) → ‖ ζ ‖ ≡ 𝟙
+  norm'-eq-one h hn = search (pow-eq-one, Complex.norm-eq-one_of_pow-eq-one)
+
+  pub nnnorm-eq-one : {ζ : ℂ} {n : ℕ} (h : IsPrimitiveRoot ζ n) (hn : n ≢ 0) → ‖ ζ ‖₊ ≡ 𝟙
+  unfolding NnReal NnReal.mk nnnorm norm
+  nnnorm-eq-one h hn = Subtype.ext (norm'-eq-one h hn)
+
+  pub arg_ext :
+      {n m : ℕ} {ζ μ : ℂ} (hζ : IsPrimitiveRoot ζ n) (hμ : IsPrimitiveRoot μ m) (hn : n ≢ 0)
+      (hm : m ≢ 0) (h : Complex.arg ζ ≡ Complex.arg μ)
+      → ζ ≡ μ
+  arg_ext hζ hμ hn hm h = grind (nat_arith, norm'-eq-one, Complex.ext_norm-arg)
+
+  pub arg-eq-zero_iff :
+      {n : ℕ} {ζ : ℂ} (hζ : IsPrimitiveRoot ζ n) (hn : n ≢ 0) → Complex.arg ζ ≡ 𝟘 ↔ ζ ≡ 𝟙
+  arg-eq-zero_iff hζ hn =
+      (λ h. arg_ext hζ one hn one-ne-zero (h ∙ sym Complex.arg-one), λ h. rw h Complex.arg-one)
+
+  pub arg-eq-pi_iff :
+      {n : ℕ} {ζ : ℂ} (hζ : IsPrimitiveRoot ζ n) (hn : n ≢ 0) → Complex.arg ζ ≡ π ↔ ζ ≡ - 𝟙
+  arg-eq-pi_iff hζ hn =
+      (λ h.
+          arg_ext hζ (neg-one 0 (Ne.symm two-ne-zero)) hn two-ne-zero (h ∙ sym Complex.arg-neg-one),
+        λ h. rw h Complex.arg-neg-one)
+
+  pub arg : {n : ℕ} {ζ : ℂ} (h : IsPrimitiveRoot ζ n) (hn : n ≢ 0)
+      → ∃ λ (i : ℤ).
+        Complex.arg ζ ≡ ℤ↑ i / ℕ↑ n * (# 2 * π) × (IsCoprime i (↑ℤ n) × Int.nat_abs i < n)
+  arg {n} {ζ} h hn = obtain ((Complex.IsPrimitiveRoot-iff ζ n hn).0 h) λ i hx.
+      obtain hx.1 λ hcop he.
+        let hi : i < n = hx.0 in
+        let R1 : (a b p : ℝ) → a / b * (# 2 * p) ≡ a * # 2 / b * p =
+          λ a b p. by_field (reify terms) tt in
+        let R2 : (a b p : ℝ) → (a / b - 𝟙) * (# 2 * p) ≡ a * # 2 / b * p - # 2 * p =
+          λ a b p. by_field (reify terms) tt in
+        let L1 : (x p : ℝ) → 𝟘 ≤ x → 𝟘 < p → - p < x * p =
+          λ x p hx hp. linarith (over_field ℝ ⨾ hx ✕ hp ⨾ hp) (reify terms) found tt in
+        let L2 : (x p : ℝ) → x ≤ 𝟙 → 𝟘 < p → x * p ≤ p =
+          λ x p hx hp. linarith (over_field ℝ ⨾ hx ✕ hp) (reify terms) found tt in
+        let L3 : (x p : ℝ) → 𝟙 < x → 𝟘 < p → - p < x * p - # 2 * p =
+          λ x p hx hp. linarith (over_field ℝ ⨾ hx ✕ hp) (reify terms) found tt in
+        let L4 : (x p : ℝ) → x ≤ # 2 → 𝟘 < p → x * p - # 2 * p ≤ p =
+          λ x p hx hp. linarith (over_field ℝ ⨾ hx ✕ hp ⨾ hp) (reify terms) found tt in
+        let L5 : (a b : ℝ) → a ≤ b → a * # 2 ≤ b * # 2 =
+          λ a b hab. linarith (over_field ℝ ⨾ hab) (reify terms) found tt in
+        let hn0 : 0 < n = omega nat_arith in
+        let npos : 𝟘 < ℕ↑ {R = ℝ} n =
+          (Nat.cast-pos' ⦃h = NeZero.one ⦃ntM₀ = Real.nontrivial⦄⦄).1 hn0 in
+        let nnz : ℕ↑ {R = ℝ} n ≢ 𝟘 = ne_of_gt npos in
+        let hc : Nat.Coprime i n = hcop in
+        let hin : IsCoprime (ℕ↑ {R = ℤ} i) (ℕ↑ n) = Nat.IsCoprime-iff_Coprime.1 hc in
+        let ex : # 2 * ↑ℂ π * Complex.I * (ℕ↑ i / ℕ↑ n) ≡ # 2 * ↑ℂ π * (ℕ↑ i / ℕ↑ n) * Complex.I =
+          X1 (# 2 * ↑ℂ π) Complex.I (ℕ↑ i / ℕ↑ n) in
+        by_em (i * 2 ≤ n)
+          (λ h2.
+            let e1 : ℤ↑ (ℕ↑ {R = ℤ} i) / ℕ↑ n * (# 2 * π) ≡ ℕ↑ i * # 2 / ℕ↑ n * π =
+              rw (Int.cast-nat_cast {R = ℝ} i) (R1 (ℕ↑ i) (ℕ↑ n) π) in
+            let hle : ℕ↑ {R = ℝ} i * # 2 ≤ ℕ↑ n * 𝟙 =
+              rw (mul-one (ℕ↑ {R = ℝ} n)) (rw (Nat.cast-mul i 2) at ((Nat.cast-le {α = ℝ}).1 h2)) in
+            let q1 : ℕ↑ {R = ℝ} i * # 2 / ℕ↑ n ≤ 𝟙 = (div-le_iff₀' npos).1 hle in
+            let q0 : 𝟘 ≤ ℕ↑ {R = ℝ} i * # 2 / ℕ↑ n =
+              Positivity.div_nonneg_of_nonneg_of_pos
+                (mul_nonneg (Nat.cast_nonneg' i) (Nat.cast_nonneg' 2)) npos in
+            let mem : ℤ↑ (ℕ↑ {R = ℤ} i) / ℕ↑ n * (# 2 * π) ∈ Set.Ioc (- π) π =
+              rw e1 (Set.mem-Ioc.1 (L1 _ π q0 Real.pi-pos, L2 _ π q1 Real.pi-pos)) in
+            let ex1 : # 2 * ↑ℂ π * (ℕ↑ i / ℕ↑ n) ≡ ↑ℂ (ℤ↑ (ℕ↑ {R = ℤ} i) / ℕ↑ n * (# 2 * π)) =
+              rw (Int.cast-nat_cast {R = ℝ} i, Complex.of_real-mul (ℕ↑ i / ℕ↑ n) (# 2 * π),
+                  Complex.of_real-div (ℕ↑ i) (ℕ↑ n), Complex.of_real-mul (# 2) π,
+                  Complex.of_real-nat_cast i, Complex.of_real-nat_cast n,
+                  Complex.of_real-nat_cast 2)
+                (mul_comm (# 2 * ↑ℂ π) (ℕ↑ i / ℕ↑ n)) in
+            let a1 : Complex.arg (Complex.exp (# 2 * ↑ℂ π * Complex.I * (ℕ↑ i / ℕ↑ n)))
+                ≡ ℤ↑ (ℕ↑ {R = ℤ} i) / ℕ↑ n * (# 2 * π) =
+              rw (ex, Complex.exp-mul-I)
+                (subst
+                  (λ y.
+                    Complex.arg (Complex.cos y + Complex.sin y * Complex.I)
+                    ≡ ℤ↑ (ℕ↑ {R = ℤ} i) / ℕ↑ n * (# 2 * π))
+                  (sym ex1) (Complex.arg-cos-add-sin-mul-I mem)) in
+            let lt1 : Int.nat_abs (ℕ↑ i) < n = omega (nat_arith, int_arith) in
+            ∣ (ℕ↑ i, (sym (ap Complex.arg he) ∙ a1, (hin, lt1))) ∣₁)
+          λ h2.
+            let A0 : ℕ↑ {R = ℝ} n < ℕ↑ i * # 2 =
+              rw (Nat.cast-mul i 2) at ((Nat.cast-lt {α = ℝ}).1 (not-le.0 h2)) in
+            let hq : 𝟙 < ℕ↑ {R = ℝ} i * # 2 / ℕ↑ n =
+              not-le.0
+                λ hle. not-le.1 A0 (rw (mul-one (ℕ↑ {R = ℝ} n)) at ((div-le_iff₀' npos).0 hle)) in
+            let hQ2 : ℕ↑ {R = ℝ} i * # 2 / ℕ↑ n ≤ # 2 =
+              (div-le_iff₀' npos).1 (L5 _ _ (Nat.cast-le.1 (le_of_lt hi))) in
+            let eR : ℤ↑ (ℕ↑ {R = ℤ} i - ℕ↑ n) / ℕ↑ n * (# 2 * π) ≡ ℕ↑ i * # 2 / ℕ↑ n * π - # 2 * π =
+              rw (Int.cast-sub {R = ℝ} (ℕ↑ i) (ℕ↑ n), Int.cast-nat_cast {R = ℝ} i,
+                  Int.cast-nat_cast {R = ℝ} n, sub-div (ℕ↑ {R = ℝ} i) (ℕ↑ n) (ℕ↑ n), div_self nnz)
+                (R2 (ℕ↑ i) (ℕ↑ n) π) in
+            let mem : ℤ↑ (ℕ↑ {R = ℤ} i - ℕ↑ n) / ℕ↑ n * (# 2 * π) ∈ Set.Ioc (- π) π =
+              rw eR (Set.mem-Ioc.1 (L3 _ π hq Real.pi-pos, L4 _ π hQ2 Real.pi-pos)) in
+            let ex2 : # 2 * ↑ℂ π * (ℕ↑ i / ℕ↑ n) - # 2 * ↑ℂ π
+                ≡ ↑ℂ (ℤ↑ (ℕ↑ {R = ℤ} i - ℕ↑ n) / ℕ↑ n * (# 2 * π)) =
+              rw (eR, Complex.of_real-sub (ℕ↑ i * # 2 / ℕ↑ n * π) (# 2 * π),
+                  Complex.of_real-mul (ℕ↑ i * # 2 / ℕ↑ n) π,
+                  Complex.of_real-div (ℕ↑ i * # 2) (ℕ↑ n), Complex.of_real-mul (ℕ↑ i) (# 2),
+                  Complex.of_real-mul (# 2) π, Complex.of_real-nat_cast i,
+                  Complex.of_real-nat_cast n, Complex.of_real-nat_cast 2)
+                (C3 (↑ℂ π) (ℕ↑ i) (ℕ↑ n)) in
+            let a2 : Complex.arg (Complex.exp (# 2 * ↑ℂ π * Complex.I * (ℕ↑ i / ℕ↑ n)))
+                ≡ ℤ↑ (ℕ↑ {R = ℤ} i - ℕ↑ n) / ℕ↑ n * (# 2 * π) =
+              rw (ex, Complex.exp-mul-I, ← Complex.cos-sub-two-pi (# 2 * ↑ℂ π * (ℕ↑ i / ℕ↑ n)),
+                  ← Complex.sin-sub-two-pi (# 2 * ↑ℂ π * (ℕ↑ i / ℕ↑ n)))
+                (subst
+                  (λ y.
+                    Complex.arg (Complex.cos y + Complex.sin y * Complex.I)
+                    ≡ ℤ↑ (ℕ↑ {R = ℤ} i - ℕ↑ n) / ℕ↑ n * (# 2 * π))
+                  (sym ex2) (Complex.arg-cos-add-sin-mul-I mem)) in
+            let cop : IsCoprime (ℕ↑ {R = ℤ} i - ℕ↑ n) (ℕ↑ n) =
+              rw (Zg {R = ℤ} (ℕ↑ i) (ℕ↑ n)) at (IsCoprime.add-mul_left_left hin (- ℕ↑ 1)) in
+            let lt2 : Int.nat_abs (ℕ↑ i - ℕ↑ n) < n = omega (nat_arith, int_arith) in
+            ∣ (ℕ↑ i - ℕ↑ n, (sym (ap Complex.arg he) ∙ a2, (cop, lt2))) ∣₁
+    where
+      X1 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ (a b c : K)
+          → a * b * c ≡ a * c * b
+      X1 a b c = by_field (reify terms) tt
+
+      C3 : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ (p x y : K)
+          → # 2 * p * (x / y) - # 2 * p ≡ x * # 2 / y * p - # 2 * p
+      C3 p x y = by_field (reify terms) tt
+
+      Zg : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (a b : R) → a + b * - ℕ↑ 1 ≡ a - b
+      Zg a b = by_ring (reify terms) tt
+
+pub mod Complex where
+  pub norm-eq-one_of_mem-roots_of_unity :
+      {ζ : ℂ ˣ} {n : ℕ} ⦃nzn : NeZero n⦄ (hζ : ζ ∈ roots_of_unity n ℂ) → ‖ ζ.val ‖ ≡ 𝟙
+  norm-eq-one_of_mem-roots_of_unity {ζ} {n} hζ =
+      norm-eq-one_of_pow-eq-one
+        (sym (Units.val-pow-eq-pow-val ζ n)
+          ∙ ap (λ u. u.val) ((Root.mem-roots_of_unity n ζ).0 hζ)
+          ∙ Units.val-one)
+        (NeZero.ne n)
+
+  pub conj-roots_of_unity : {ζ : ℂ ˣ} {n : ℕ} ⦃nzn : NeZero n⦄ (hζ : ζ ∈ roots_of_unity n ℂ)
+      → ⟦ conj ℂ ⟧ ζ.val ≡ (ζ ⁻¹).val
+  conj-roots_of_unity {ζ} hζ =
+      (Units.mul-eq-one_iff_eq-inv {u = ζ}).0
+        (rw (conj-mul' ζ.val, norm-eq-one_of_mem-roots_of_unity hζ, of_real-one, one-pow 2))

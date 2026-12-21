@@ -1,192 +1,91 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules for control flow, where the loans are those at the end and at each target.
+-- Mid's code obeys the laws.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
-from Rattle.o3_rules.specs.Lemmas.Reading.Control use
-    GoesTo, Lands, Running, block_rule, leaving_fewer, never_exits, passes_from_top, skip_rule,
-    starting_fewer, then_passes, turning, until
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree, is_now
-from Rattle.o3_tracking.specs.Known use Scope, lending
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use finish, meaning, step
+from Rattle.mid.types use Operand
+from Rattle.o3_interface.specs.Lowered use MirState, Points
+from Rattle.o3_rules.specs.Lemmas.Following use moved_to, still_settled
+from Rattle.o3_rules.specs.Lemmas.Open.Lending use settled_with_fewer
+from Rattle.o3_rules.specs.Lemmas.Within use same_operand, shows_after_call
+from Rattle.o3_rules.specs.Lemmas.Writing use settled_after_growing, settled_after_write
+from Rattle.o3_tracking.specs.Activation use Goes, IsLaidOut
+from Rattle.o3_tracking.specs.Known use HasLocals, Run, this
 from Rattle.o3_tracking.specs.Reading.Laws use Obeys
-from Rattle.o3_tracking.specs.Reading.Reader use Reader, types
-from Rattle.o3_tracking.specs.Reading.Statements use
-    Does, Idles, Passes, leaving, run_reserved, target_at
-from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreHidden, Loans
-from RattleDenotation.Denotation use Flow, after_block, exiting, normally, returning, run_body
-use RattleLanguage.Syntax as Mir
-from RattleTables.Table use IsIn
-from RattleTrees.Proofs.Tree use pure-bind
-from native.List use get_or, get_or-append, get_or-append_right, length, length-append
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use fun_ext, refl, ◌≡◌
+from Rattle.o3_tracking.specs.Statements use Gives, IsAt, reader_of
+from Rattle.o3_tracking.specs.Tracks use Tracks
+from RattleDenotation.Context use has_type
+from RattleFunction.Proofs.Frame use no_slots
+from RattleLanguage.Value use Value
+from RattleMachine.Thread use at_node
+use RattleTrees.Node
+from native.List use length-map
+from std.Bool use false, true
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub all_among : (loans : Loans) → AreAmong loans loans
-all_among _ _ listed = listed
+returns :
+    (it : Run) (points : Points (meaning it.graph)) (now : MirState) (code : Code) (value : Value)
+    → now.thread ≡ at_node (Node.ret value) it.call.site.callers
+    → now.frames ≡ it.call.start.frames
+    → IsLaidOut (this it) no_slots now
+    → has_type it.context value it.call.function.result ≡ true
+    → Goes (this it) points false false now (IsAt it code (Gives it now code value))
+unfolding step finish
+returns it points now _ value is_returning frames laid_out is_typed =
+    Tracks.by_stopping λ _ bytes (regs, same, gives).
+      rw (same, gives.returns)
+        (it.returns points false now bytes _ value is_returning frames laid_out gives.agrees
+          gives.keeps (length-map gives.operands _ ∙ gives.count) gives.is_result is_typed)
 
-none_among : (loans : Loans) → AreAmong [] loans
-none_among _ _ never = absurd never
-
-pub until_leaving : (between after : Loans) (exits : List Loans)
-    → until between (leaving after exits) ≡ leaving between exits
-until_leaving _ _ _ = fun_ext (elim [ normally _ ↦ refl | exiting _ _ ↦ refl | returning _ ↦ refl ])
-
-at_innermost : (exits : List Loans) (there : Loans)
-    → get_or (exits ++ [ there ]) (length (exits ++ [ there ]) - 1 - 0) [] ≡ there
-at_innermost exits there = grind (length-append, get_or-append_right)
-
-further_out : (exits : List Loans) (there : Loans) (depth : ℕ)
-    → AreAmong
-        (get_or exits (length exits - 1 - depth) [])
-        (get_or (exits ++ [ there ]) (length (exits ++ [ there ]) - 1 - suc depth) [])
-further_out [] _ _ = none_among _
-further_out (first ∷ rest) there depth =
-    let exits = first ∷ rest in
-    let same : get_or (exits ++ [ there ]) (length (exits ++ [ there ]) - 1 - suc depth) []
-        ≡ get_or exits (length exits - 1 - depth) [] =
-      grind (length-append, get_or-append) in
-    rw same (all_among _)
-
-listed_or_none : (exits : List Loans) (index : ℕ)
-    → ((loans : Loans) → IsIn loans exits → AreHidden loans)
-    → AreHidden (get_or exits index [])
-listed_or_none [] _ _ = refl
-listed_or_none (first ∷ _) zero each = each first (inl refl)
-listed_or_none (_ ∷ rest) (suc index) each =
-    listed_or_none rest index λ loans listed. each loans (inr listed)
-
-pub left_hidden : (after : Loans) (exits : List Loans)
-    → AreHidden after
-    → ((loans : Loans) → IsIn loans exits → AreHidden loans)
-    → (flow : Flow) → AreHidden (leaving after exits flow)
-left_hidden _ _ hidden _ (normally _) = hidden
-left_hidden _ exits _ each (exiting _ _) = listed_or_none exits _ each
-left_hidden _ _ _ _ (returning _) = refl
-
--- The body of a block or a loop has one more target.
-mod _ {it : Reader} ⦃laws : Obeys it⦄ ⦃forgets : it.Forgets⦄ {scope : Scope} {targets : List ℕ}
-    (exits : List Loans) {run : Running} {from to : it.Code} where
-  pub inside_block : (after : Loans)
-      → Passes it scope targets (leaving after (exits ++ [ after ])) run from to
-      → Passes it scope targets (λ flow. leaving after exits (after_block flow)) run from to
-  inside_block after = leaving_fewer (leaving after (exits ++ [ after ])) (elim [
-    | normally _ ↦ λ _ _ _. all_among _
-    | exiting zero _ ↦ λ _ _ _. rw (at_innermost exits after) (all_among _)
-    | exiting (suc depth) _ ↦ λ _ _ _. further_out exits after depth
-    | returning _ ↦ λ _ _ _. all_among []
-  ])
-
-  pub inside_loop : (head after : Loans)
-      → Passes it scope targets (leaving head (exits ++ [ head ])) run from to
-      → Passes it scope targets (turning head (leaving after exits)) run from to
-  inside_loop head _ = leaving_fewer (leaving head (exits ++ [ head ])) (elim [
-    | normally _ ↦ λ _ _ _. all_among _
-    | exiting zero _ ↦ λ _ _ _. rw (at_innermost exits head) (all_among _)
-    | exiting (suc depth) _ ↦ λ _ _ _. further_out exits head depth
-    | returning _ ↦ λ _ _ _. all_among []
-  ])
-
-mod _ {it : Reader} ⦃laws : Obeys it⦄ ⦃forgets : it.Forgets⦄ {scope : Scope} {targets : List ℕ}
-    (exits : List Loans) where
-  pub ending_fewer : {run : Running} {from to : it.Code} (more fewer : Loans)
-      → AreAmong fewer more
-      → Passes it scope targets (leaving more exits) run from to
-      → Passes it scope targets (leaving fewer exits) run from to
-  ending_fewer more _ among = leaving_fewer (leaving more exits) (elim [
-    | normally _ ↦ λ _ _ _. among
-    | exiting _ _ ↦ λ _ _ _. all_among _
-    | returning _ ↦ λ _ _ _. all_among []
-  ])
-
-  pub stays_inside : {run : Running} {from to : it.Code} (after : Loans)
-      → Passes it scope [] (leaving after []) run from to
-      → Passes it scope targets (leaving after exits) run from to
-  stays_inside after = never_exits (leaving after []) (λ _. refl) λ _. refl
-
-  pub keeps_loans : {run : Running} {from to : it.Code}
-      → Does it scope [] run from to
-      → Passes it scope targets (leaving scope.loans exits) run from to
-  keeps_loans does = stays_inside scope.loans (
-      leaving_fewer (λ _. scope.loans)
-        (elim [
-          | normally _ ↦ λ _ _ _. all_among _
-          | exiting _ _ ↦ λ _ _ _. none_among _
-          | returning _ ↦ λ _ _ _. none_among _
-        ])
-        does)
-
-  pub skip_passes : {from to : it.Code}
-      → from ≡ to
-      → Passes it scope targets
-          (leaving scope.loans exits)
-          (run_body it.context (types it) Mir.skip)
-          from to
-  skip_passes same = keeps_loans (skip_rule same)
-
-  pub sequence_passes :
-      (first : Mir.Statement) (rest : Mir.Body) (between after : Loans) {from middle to : it.Code}
-      → Passes it scope targets (leaving between exits) (run_reserved it first) from middle
-      → Passes it
-          (lending scope between)
-          targets
-          (leaving after exits)
-          (run_body it.context (types it) rest)
-          middle to
-      → Passes it scope targets
-          (leaving after exits)
-          (run_body it.context (types it) (Mir.◌⨾◌ first rest))
-          from to
-  sequence_passes _ rest between after is_first =
-      then_passes _ (run_body it.context (types it) rest) between
-        (rw (until_leaving between after exits) is_first)
-
-  pub exit_passes : (out : ℕ) (after : Loans) {from to : it.Code}
-      → out < length targets
-      → it.Exits (target_at targets out) from
-      → AreAmong (get_or exits (length exits - 1 - out) []) scope.loans
-      → Passes it scope targets (leaving after exits) (run_reserved it (Mir.exit out)) from to
-  exit_passes out _ {from} is_inside jumps among = starting_fewer _ among (record {
-    runs = λ _ rest known now settled continues.
-        as_tree (pure-bind (exiting out known.locals) rest) (
-          continues (exiting out known.locals) from known now is_now settled
-            (refl, is_inside, jumps));
-  })
-
-  pub block_passes : (body : Mir.Body) (done : ℕ) (after : Loans) {from middle to : it.Code}
-      → Passes it scope
-          (targets ++ [ done ])
-          (leaving after (exits ++ [ after ]))
-          (run_body it.context (types it) body)
-          from middle
-      → Idles it (lending scope after) middle to
-      → Lands it (lending scope after) done to
-      → Passes it scope targets (leaving after exits) (run_reserved it (Mir.block body)) from to
-  block_passes body done after is_body falls lands =
-      block_rule body done (inside_block exits after is_body) (λ _. falls) λ _. lands
-
-  -- A loop ends only by an exit, so `after` is free.
-  pub loop_passes : (body : Mir.Body) (start : ℕ) (after : Loans) (top bottom to : it.Code)
-      → Lands it scope start top
-      → Passes it scope
-          (targets ++ [ start ])
-          (leaving scope.loans (exits ++ [ scope.loans ]))
-          (run_body it.context (types it) body)
-          top bottom
-      → GoesTo it scope bottom top
-      → Passes it scope targets (leaving after exits) (run_reserved it (Mir.loop body)) top to
-  loop_passes body start after top bottom to is_top is_body =
-      passes_from_top it scope targets (leaving after exits) body start top bottom to is_top
-        (inside_loop exits scope.loans after is_body)
-
-mod _ {it : Reader} ⦃laws : Obeys it⦄ ⦃forgets : it.Forgets⦄ {scope : Scope} {targets : List ℕ}
-    (exits : List Loans) where
-  pub alone_passes : (statement : Mir.Statement) (after : Loans) {from to : it.Code}
-      → Passes it scope targets (leaving after exits) (run_reserved it statement) from to
-      → Passes it scope targets
-          (leaving after exits)
-          (run_body it.context (types it) (Mir.◌⨾◌ statement Mir.skip))
-          from to
-  alone_passes statement after passes =
-      sequence_passes exits statement Mir.skip after after passes (skip_passes exits refl)
+instance pub mid_obeys : {it : Run} → Obeys (reader_of it)
+mid_obeys {it} = record {
+  by_steps = λ _ _ _ _ _ to _ After steps.
+      Tracks.by_mid (IsAt it to After)
+        λ _ bytes (regs, same, before). rw same (steps regs bytes before);
+  steps_given = λ _ _ _ _ _ _ more steps regs bytes has. steps regs bytes (more regs bytes has);
+  still_has = λ now later known regs bytes same has.
+      let moved = moved_to now later same.0 same.1 (λ s. HasLocals it known s regs bytes) has in
+      record {
+        values = moved.values;
+        pins = moved.pins;
+        keeps = moved.keeps;
+        lent = λ loan listed.
+            let old = moved.lent loan listed in
+            record { points = old.points; has_image = old.has_image };
+      };
+  still_settled = λ now later _ _ same. still_settled now later same.0 same.1 it;
+  has_with_fewer = λ _ _ _ _ _ among has. record {
+    values = has.values;
+    pins = has.pins;
+    keeps = has.keeps;
+    lent = λ loan listed.
+        let old = has.lent loan (among loan listed) in
+        record { points = old.points; has_image = old.has_image };
+  };
+  settled_with_fewer = λ _ _ _ fewer _ among. settled_with_fewer it fewer among;
+  settled_after_write = λ scope _ _. settled_after_write it scope;
+  by_returning = returns it;
+  keeps_fewer = λ _ _ _ _ grows keeps register early. keeps register (omega only (early, grows));
+  keeps_less =
+      λ _ _ _ _ _ grows keeps address above below. keeps address above (omega only (below, grows));
+  keeps_above = λ _ _ _ _ _ inside keeps address above. keeps address (omega only (above, inside));
+  registers_then =
+      λ _ _ _ _ first second register early. second register early ∙ first register early;
+  bytes_then = λ _ _ _ _ _ first second address above below.
+      second address above below ∙ first address above below;
+  same_operand = same_operand;
+  whole_if_small = λ _ _. tt;
+  keeps_same = λ _ _ _ _. (λ _ _. refl, λ _ _ _. refl);
+  settled_after_growing = λ scope _ _ later _ valid grown settled.
+      (settled_after_growing it scope valid settled later grown.is_laid_out grown.same_frames
+        grown.memory grown.tables grown.stays_private grown.keeps_blocks).0;
+  has_after_passing = λ scope _ _ _ regs _ _ _ valid settled passed keeps shows.
+      (shows_after_call it scope valid settled (λ _. false) passed regs (λ _ _ _. refl)
+        (λ _ _ _. refl) (λ _ _ _. refl) (λ _ _. refl) keeps shows).1;
+  still_early = λ _ _. elim [
+    | Operand.Reg _ ↦ λ grows early. omega only (grows, early)
+    | Operand.Imm _ ↦ λ _ _. tt
+  ];
+}

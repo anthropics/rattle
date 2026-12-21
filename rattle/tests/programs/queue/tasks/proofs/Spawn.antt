@@ -1,355 +1,401 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Queue::spawn`
-from RattleGenerated.Prelude use ThisTarget
-mod Spawn {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.alloc.contracts {𝓁} as alloc_contracts
-use Rattle.core.contracts {𝓁} as core
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
-use Rattle.core.specs.Lemmas.Written
-from Rattle.core.specs.Lemmas.Written use
-    asked_possible, fact_of, from_asked, from_clause, ghost_of, impossible, to_clause
-use Rattle.std.contracts {𝓁} as std_contracts
-use Rattle.tasks.contracts {𝓁} as contracts
-use Rattle.tasks.crate.contracts {𝓁} as helpers
-use Rattle.tasks.crate.goals {𝓁} as goals
-from Rattle.tasks.crate.proofs.Queue {𝓁} use lock_twice, push_task
-from Rattle.tasks.crate.proofs.Shim use finds_shim, shim_witness
-from Rattle.tasks.crate.proofs.Steps {𝓁} use
-    also_within, and_clauses, asks, asks_limited, asks_limited_within, asks_unless, close_list,
-    end_loan, finds_anywhere, in_each, lend_for_call, open_list, part_by, partial_call,
-    partial_callee, passing, place_is
-from Rattle.tasks.crate.proofs.Types {𝓁} use
-    Scene, calls_lock, drop_witness, drops_tasks, guard_lasts, guard_name, its_jobs, its_list,
-    its_task, lock_argument, lock_name, locks, looking, no_new_debt, padded, pending_source,
-    queue_name, table_witness, task_drop, the_pending
-use Rattle.tasks.crate.src
-use Rattle.tasks.specs as specs
-from Rattle.tasks.specs.Jobs use mark_for
-from Rattle.tasks.specs.Queue use IsListOf, holder_in, names_from
-from Rattle.tasks.specs.Task use Tasks, as_model, call_once, drop_members, items, task_dyn
-from Rattle.tasks.specs.Workers use spawns_at
-from RattleAssertions.Assertion {𝓁} use Resources, emp
-from RattleContracts.Forms.Facts use by_fact
-from RattleContracts.Proofs.Dyn {𝓁} use table_in
-from RattleContracts.Proofs.Parts {𝓁} use known_part_is
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Calls use listing, partial_calls
-from RattleDescriptions.Linking.Refinement {𝓁} use has_consequence
-from RattleDescriptions.Pointers {𝓁} use Method, concrete_model, for_hidden, has_dyns
-from RattleDescriptions.Prototype {𝓁} use callable_in, prototype_name
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use Ty, known
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Lifetime use ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use own, place
-from RattleOwnership.Model use left_of, listed, pair, right_of
-from RattleOwnership.Name {𝓁} use concrete_of, life_in
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
-from RattleOwnership.References use mut, scalar_model
+-- Lending a place for one call, and reaching the list behind a guard.
+mod Steps {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Prim.Native.String use String
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use latest_local
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use covering
+from Rattle.core.specs.Lemmas.Written use impossible
+from Rattle.core.specs.Unsafe.Limits use IsUnlimited
+from Rattle.tasks.crate.proofs.Queue {𝓁} use IsPending
+from Rattle.tasks.specs.Jobs use Jobs
+from Rattle.tasks.specs.Queue use IsListOf, fwaiting
+from Rattle.tasks.specs.Workers use Names
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, truth
+from RattleAssertions.Shares use whole
+from RattleContracts.Steps use invoking_table
+from RattleContracts.Steps {𝓁, 𝓁} use IsCall, after_call, unused_by_calls
+from RattleContracts.Thread {𝓁} use MayEnter
+from RattleDenotation.Expressions use as_witness, method_of, read
+from RattleDenotation.Operations use Builtin
+from RattleDescriptions.Callable {𝓁} use Callable, Regions, first_regions, header_at, meet_all
+from RattleDescriptions.Calls use Floor, Wanted, needs_for
+from RattleDescriptions.Clauses {𝓁} use Arguments
+from RattleDescriptions.DataType {𝓁} use type_arguments, type_name
+from RattleDescriptions.Function {𝓁} use FunctionContract, at_floor, callee_at, method_is, relaxed
+from RattleDescriptions.Mode {𝓁} use Allowance, Effects, keeping_to, panics_only_if, throughout
+from RattleDescriptions.Tuple {𝓁} use tuple_type
+from RattleDescriptions.Use {𝓁} use Basics, Use, UseHolds, UsesHold
+use RattleGenerated.Logic.Types.Forms {𝓁} as Forms
+from RattleLanguage.Syntax use FunctionRef, Operand, Statement
+from RattleLanguage.Types use Concrete, instance_of, part_of, to_args
+from RattleLanguage.Value use Callee, Pointer, Value, aggregate, ptr, to_values
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use Mut, Ref, freferent
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Model use Model, listed, nil, number, pair
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Place {𝓁} use points, remainder
+from RattleOwnership.References use mut, mut_name, mut_now, scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Tokens use halved
-from RattleOwnership.Values use field_pointer, first_value, other_values, pointer_of
+from RattleOwnership.Source {𝓁} use SourceType, bool_source
+from RattleOwnership.Stored.Setting {𝓁} use Declared
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token, halved
+from RattleOwnership.Values use IsPlace, IsVariant, field_pointer, pointer_of
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Typing use place_non_null
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use
-    addressing, addressing_part, known_variant, pointing_to_table
-from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
+from RattleSep.Places.Laws {𝓁} use points_place
+from RattleSep.Statements.Control {𝓁} use Activation, Stack
+from RattleSep.Statements.Known use Known, known_part, known_parts
+from RattleSep.Statements.Scalars use bool_of
+from RattleSep.Statements.Steps {𝓁} use After, At
+from RattleSep.Statements.Symbolic use Assigned, CallTarget, Resolves, Typed, local_value
+from RattleSpecs.Accounts use Thread
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking use contract
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, first, itself, mono, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
+from RattleSpecs.Forms.Header {𝓁, 𝓁} use contract_at
+from RattleSpecs.Forms.Picking use row_of
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, assoc, first, itself, mono, same, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed, have, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Mode {𝓁} use deepened
-from RattleStatements.Pointers {𝓁} use has_dyn_rule
-from RattleStatements.Proofs.Calls {𝓁} use for_shorter, known_by, met_alive
-from RattleStatements.Proofs.Effects {𝓁} use only_panics
-from RattleStatements.Proofs.Goals {𝓁} use only_partial, partial_budget
-from RattleStatements.Proofs.Pointers {𝓁} use dyn_table_in, listed_in
-from RattleStatements.Proofs.Refinement {𝓁} use finds_partial, finds_refined
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    Hypotheses, begin, by, finish, have, others, taken, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Tables use AreCovered
+from RattleSpecs.Witness {𝓁} use HasPart
+from RattleStatements.Goal {𝓁} use AreMet, IsMet, MayRoam
+from RattleStatements.Proofs.Calls {𝓁} use called_partially, declared_at
+from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
+from RattleStatements.Proofs.Refinement {𝓁} use Finds, finds_method
 from RattleStatements.Use {𝓁} use calls_partially
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_refl
-from RattleTypes.Observing use observed_both, observed_mono
-from RattleTypes.Rules.Borrows {𝓁} use within
-from RattleTyping.Givens {𝓁} use use_among
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Option use none
+from RattleTriples.Fold use MayCall
+from RattleTriples.Measure use Measure
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin {𝓁} use Data
+from RattleTypes.Builtin.Mutable {𝓁} use lend_mut, mut_close, mut_open, mut_shape, opened_mut
+from RattleTypes.Builtin.Owned {𝓁} use data_in
+from RattleTypes.Builtin.Shared {𝓁} use lend_shared, ref_in, shared_back
+from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
+from RattleTypes.Observing use observed_always
+from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, take_back, within
+from RattleTypes.Setting {𝓁} use lender
+from RattleTypes.Tracking {𝓁} use tracks_ends
+from RattleTyping.Givens {𝓁} use find_use, key_of_use, use_among
+from std.Bool use Bool, false, not, true
+from std.List use List, [], ◌∷◌
+from std.Logic use Lift
+from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
+abbrev pub partly : (may : Builtin → Bool) → Wanted
+partly may = record { is_total = false; may = may }
+
+-- One more bound between the callee's lifetimes.
+pub also_within : {α β : Lifetime} {Needed Total Covered : Type 𝓁} {Others : Type 0}
+    → α ⊑ β
+    → Needed × Total × Covered × Others
+    → Needed × Total × Covered × ((α ⊑ β) × Others)
+also_within within it = (it.0, it.1, it.2, (within, it.3))
+
+-- What a caller picks, where every lifetime is α.
+abbrev pub passing : {Ghost : Type 𝓁}
+    → Lifetime
+    → Ghost
+    → List Model
+    → List Value
+    → Arguments (Regions × Ghost) × Unit {𝓁}
+passing α x ms vs = (record { ghost = (λ _. α, x); models = listed ms; values = to_values vs }, tt)
+
+pub in_each : {α β : Lifetime} (count : ℕ) → β ⊑ α → β ⊑ meet_all (first_regions count λ _. α) α
+in_each zero h = h
+in_each (suc count) h = ⊑_meet h (in_each count h)
+
+pub partial_call : (may : Builtin → Bool) (floor : Floor)
+    → let f = (needs_for (partly may) floor).fold in MayCall f f
+partial_call _ _ = (λ _ does. does, tt)
+
+mod _ (may : Builtin → Bool) ⦃free : IsUnlimited may⦄ where
+  never_panicking : (Panic : Type 𝓁) → (Panic → ⊥) → AreCovered (panics_only_if Panic) may
+  never_panicking Panic no_panic =
+      covering (panics_only_if Panic) (partly may) λ cause. absurd (no_panic cause)
+
+  -- What a partial call asks, if its callee can't panic.
+  pub asks_unless : {Needed Total Panic : Type 𝓁}
+      → (Panic → ⊥)
+      → Needed
+      → Needed × (false ≡ true → Total) × AreCovered (panics_only_if Panic) may × Unit {0}
+  asks_unless {Panic} no_panic h = (h, λ e. absurd (grind only e), never_panicking Panic no_panic, tt)
+
+  pub asks : {Needed Total : Type 𝓁}
+      → Needed
+      → Needed × (false ≡ true → Total) × AreCovered (panics_only_if (Lift {0, 𝓁} ⊥)) may × Unit {0}
+  asks h = (h, λ e. absurd (grind only e), never_panicking (Lift {0, 𝓁} ⊥) impossible, tt)
+
+  -- The same, if its callee has a limit.
+  pub asks_limited : {Needed Total : Type 𝓁} {allowance : Allowance} {bounds : Effects}
+      → Needed
+      → Needed
+        × (false ≡ true → Total)
+        × AreCovered (keeping_to allowance bounds (Lift {0, 𝓁} ⊥)) may
+        × Unit {0}
+  asks_limited {allowance = allowance} {bounds = bounds} h =
+      (h, λ e. absurd (grind only e),
+        covering (keeping_to allowance bounds (Lift {0, 𝓁} ⊥)) (partly may) impossible,
+        tt)
+
+  pub asks_limited_within :
+      {Needed Total : Type 𝓁} {allowance : Allowance} {bounds : Effects} {α β : Lifetime}
+      → α ⊑ β
+      → Needed
+      → Needed
+        × (false ≡ true → Total)
+        × AreCovered (keeping_to allowance bounds (Lift {0, 𝓁} ⊥)) may
+        × (α ⊑ β × Unit {0})
+  asks_limited_within {allowance = allowance} {bounds = bounds} shorter h =
+      (h, λ e. absurd (grind only e),
+        covering (keeping_to allowance bounds (Lift {0, 𝓁} ⊥)) (partly may) impossible,
+        (shorter, tt))
+
+  -- `asks`, with one bound between lifetimes.
+  pub asks_within : {Needed Total : Type 𝓁} {α β : Lifetime}
+      → α ⊑ β
+      → Needed
+      → Needed
+        × (false ≡ true → Total)
+        × AreCovered (panics_only_if (Lift {0, 𝓁} ⊥)) may
+        × (α ⊑ β × Unit {0})
+  asks_within shorter h =
+      (h, λ e. absurd (grind only e), never_panicking (Lift {0, 𝓁} ⊥) impossible, (shorter, tt))
+
+pub not_is : (b value : Bool) → not b ≡ value → not value ≡ b
+not_is true _ e = ap not (sym e)
+not_is false _ e = ap not (sym e)
+
+pub not_none :
+    {A : Type 0} (x : Option A) → true ≡ elim x [ some _ ↦ true | none ↦ false ] → ¬ (x ≡ none)
+not_none {A} _ is_some e =
+    let clash : true ≡ false =
+      is_some ∙ ap (λ (y : Option A). elim y [ some _ ↦ true | none ↦ false ]) e in
+    grind only clash
+
+pub read_bool : (m : Model) (v : Value)
+    → scalar_model v ≡ m
+    → v ≡ Value.bool (bool_of v)
+    → bool_source.decode (λ _. nil) m ≡ bool_of v
+read_bool _ v e is_bool =
+    ap (bool_source.decode λ _. nil) (sym e ∙ ap scalar_model is_bool) ∙ each (bool_of v)
+  where
+    each : (b : Bool) → bool_source.decode (λ _. nil) (scalar_model (Value.bool b)) ≡ b
+    each true = refl
+    each false = refl
+
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub impl-Queue-a-spawn-by_hand : goals.impl-Queue-a-spawn
-  impl-Queue-a-spawn-by_hand =
-      let all = goals.impl-Queue-a-spawn-uses in
-      only_partial all src.impl-Queue-a-spawn contracts.impl-Queue-a-spawn-contract (λ _ _ _ _ h. h.lower)
-        λ G limit callees wanted generics uses met _.
-          let floor = deepened wanted in
-          let it : Scene = record {
-            a = generics.lifetime-a;
-            ghosts = generics.Queue-ghosts;
-          } in
-          let has = use_among G callees all uses in
-          let callee = partial_callee G callees all uses limit floor in
-          let known = known_by G callees all uses in
-          let may = partial_call limit floor in
-          let Tasks = its_list it in
-          implementing_plain src.impl-Queue-a-spawn
-            [ concrete_of generics.F.name, generics.F-FnOnce-witness, generics.F-Drop-witness ]
-            contracts.impl-Queue-a-spawn-contract none
-              (partial_budget limit callees wanted) generics
-            known refl refl
-            λ no_limit g τ t lasts suits. do
-              let instance unlimited = no_limit
-              let instance calm = entered (partial_budget limit callees wanted) t suits
-              let κ = g.0.ghost.0 0
-              let live : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ _)
-              let in_a : τ.lifetime ⊑ it.a =
-                  ⊑_trans (⊑_trans lasts (meet_right κ _)) (fact_of met.0.satisfied)
-              let self = left_of g.0.models
-              let q = names_from (right_of self)
-              let p = pointer_of (first_value g.0.values)
-              let c = concrete_of (queue_name it)
-              let P = pending_source it q
-              let Guard = guard_name it q κ
-              let is_pending = the_pending it G (has contracts.Pending-ownership refl) q
-              let has_list =
-                  known_variant {types = [ concrete_of Tasks.name ]} known (concrete_of P.name) 0
-                    refl
-              asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
-              let in_queue : κ ⊑ it.a = asked.1.3.0
-              let glue = drop_witness all
-              let F = generics.F.name
-              let has_token : τ.lifetime ⊑ life_in F =
-                  ⊑_trans (⊑_trans in_a asked.1.3.1.0) (fact_of met.1.1.1.1.1.1.1.1.1.0.satisfied)
-              let task = left_of (right_of g.0.models)
-              let mark = (ghost_of g.0).tag
-              let K = task_dyn S.declarations it.a (its_jobs it)
-              have [ "pre" ] [ "arguments", "ready" ] (
-                  mono itself (
-                    from_asked {Q = λ π. (its_jobs it).IsReady π (pair mark task)}
-                      λ _ h. h.0.unnamed-2 task refl))
-              have [ "arguments" ] [ "self", "task" ] itself
-              update [ "self", "alive" ] [ "self", "alive" ] (
-                  looking it G (has contracts.Queue-ownership refl) κ τ self
-                    (first_value g.0.values) live)
-              have [ "self" ] [ "lock", "holder" ] itself
-              slot ← reserving "slot" "storage" refl
-              -- Box::new(task)
-              boxed ←
-                  invoking τ t
-                    (callee alloc_contracts.boxed-impl-Box-T-new-contract
-                      (record { T = as_model F }) τ.lifetime refl
-                      (tt, (record { satisfied = by_fact has_token }, (met_alive tt, tt))))
-                    (passing [] tt [ task ] [ first_value (other_values g.0.values) ]) [ "task" ]
-                    "task" refl ⊑_refl suits may (and_clauses λ _. asks_limited limit tt)
-              in_box ← obtain "task" itself
-              is_task ← learn [ "task" ] (second _ ⨾ Written.observed_possible _)
-              let calls = shim_witness S.declarations generics
-              -- Its table, since what it requires makes each method meet the `dyn`'s contract.
-              let w = table_witness all [ concrete_of F, generics.F-Drop-witness, calls ]
-              let tag = pair (mark_for (spawns_at (holder_in self)) mark) (concrete_model w)
-              made ← pointing_to_table {witness = w} refl refl
-              let weakens = has has_consequence refl
-              let drop : Method = record {
-                part = 1;
-                trait = specs.drop_trait;
-                index = 0;
-                contract = core.ops-Drop-drop-dyn S.declarations drop_members;
-              }
-              let once = call_once S.declarations it.a (its_jobs it)
-              let at_task =
-                  λ (m : Method). for_hidden F (callable_in (prototype_name m.contract) tag)
-              let drops =
-                  finds_refined weakens (finds_partial (finds_anywhere (for_shorter asked.1.3.1.0 met.1.1.1.1.1.1.0)))
-                    (at_task drop) (λ x. x) refl
-                    λ _ _ _ _. record {
-                      requires = tt;
-                      ensures = λ _ _. record { lower = tt };
-                      is_total = impossible;
-                      allowed = only_panics _ _ λ it. record { lower = asked.1.0.never_panics.drop _ _ it };
-                    }
-              let by_shim = finds_shim generics G callees uses floor met asked.1.3.1.0
-              let runs =
-                  finds_refined weakens (finds_partial by_shim) (at_task once) (λ x. x) refl
-                    λ _ this m ready.
-                      let job =
-                        asked.1.0.unnamed-1 (left_of m)
-                          (record {
-                            now =
-                                specs.decode_queue this.ends
-                                  (left_of (right_of (left_of (right_of m))));
-                          })
-                          ready.lower in
-                      record {
-                        requires = record { lower = job.0 };
-                        ensures = λ _ post. record { lower = job.1 post.lower };
-                        is_total = impossible;
-                        allowed = only_panics _ _ λ it. record { lower = asked.1.0.never_panics.call _ _ _ it.lower };
-                      }
-              update [] [ "table" ] (
-                  dyn_table_in (has has_dyns refl) (listing true false) (partial_calls it.a)
-                    [ drop, once ] F tag (ptr made.0) (has has_dyn_rule refl) emp
-                    (record {
-                      witness = w;
-                      is_table = made.1;
-                      has_type = known_part_is known w 0 (concrete_of F) refl;
-                    })
-                    (listed_in G.laws (listing true false) F
-                      (fact_of met.1.1.1.1.1.1.1.1.0.satisfied, tt))
-                    refl
-                    (record {
-                      witness = generics.F-Drop-witness;
-                      is_part = part_by known w 1 generics.F-Drop-witness refl;
-                      is_sized = part_by known w 0 (concrete_of F) refl;
-                      lifetime = ([], ⊑_static);
-                      finds = drops;
-                      ends = λ (promised : false ≡ true). absurd (cc only promised);
-                    },
-                      (record {
-                        witness = calls;
-                        is_part = part_by known w 2 calls refl;
-                        is_sized = part_by known w 0 (concrete_of F) refl;
-                        lifetime = ([], ⊑_static);
-                        finds = runs;
-                        ends = λ (promised : false ≡ true). absurd (cc only promised);
-                      },
-                      tt))
-                  ▸ entailed
-                      (table_in (has core.object-Table-ownership refl) F K.name tag (ptr made.0)))
-              object ←
-                  invoking τ t
-                    (callee
-                      alloc_contracts.object-impl-FromSized-Box-T-for-BoxDyn-D-from_sized-contract
-                      (record { T = as_model F; D = as_model K.name }) τ.lifetime refl
-                      (tt, (record { satisfied = by_fact has_token },
-                        (record { satisfied = by_fact (padded it.a in_a) }, (met_alive tt, tt)))))
-                    (passing [] tt [ in_box, tag ] [ boxed, ptr made.0 ]) [ "task", "table" ] "task"
-                    refl ⊑_refl suits may (mono (first _) alone ⨾ and_clauses λ _. asks limit tt)
-              hidden ← obtain "task" itself
-              hides ← learn [ "task" ] (second _ ⨾ Written.observed_possible _)
-              let new = pair tag task
-              have [ "task" ] [ "task" ] (
-                  first _
-                  ⨾ along (λ m. own (its_task it).name m object)
-                      (sym hides.1.3 ∙ ap (pair tag) (hides.1.2 ∙ is_task.1)))
-              -- self.0.lock()
-              have [ "lock" ] [ "lock", "mutex" ] (lock_twice c (lock_name it) q p κ)
-              found ← obtain "mutex" (lock_argument it G q κ p)
-              addressing refl found.1
-              guard ←
-                  invoking τ t (locks it G q κ limit floor (has calls_lock refl) in_queue)
-                    (passing κ tt [ found.0 ] [ ptr (field_pointer c 0 0 p) ]) [ "mutex" ] "guard"
-                    refl (in_each 1 live) suits may
-                    (alone
-                      ⨾ and_clauses λ _.
-                        also_within in_queue (asks_limited limit
-                          λ _ _. (tt, λ _ _ h. no_new_debt h.1 (h.0.lower.is_owed ∙ ap is_some found.2))))
-              held_as ← obtain "guard" itself
-              storing "slot" refl itself
-              have [ "slot", "guard" ] [ "guard" ]
-                  (choosing _ guard (mono itself (first _)) ⨾ same (place Guard held_as slot))
-              is_slot ← learn [ "guard" ] (place_is Guard held_as slot)
-              addressing refl is_slot
-              update [ "guard", "alive" ] [ "all" ] (lend_for_call G Guard slot τ held_as)
-              outer ← obtain "all" itself
-              have [ "all" ] [ "guard", "guard's loan", "alive" ] itself
-              let σ = within outer.0 τ
-              inner ←
-                  invoking σ t
-                    (callee
-                      std_contracts.sync-mutex-impl-DerefMut-for-MutexGuard-T-deref_mut-contract
-                      (record { lifetime-0 = κ; T = P; T-lives = it.a }) σ.lifetime refl
-                      (tt, guard_lasts it G q κ (record floor { during = σ.lifetime })
-                        (⊑_trans ⊑_parent live) in_queue))
-                    (passing σ.lifetime tt [ mut outer.1 held_as ] [ ptr slot ]) [ "guard" ]
-                    "pending" refl (in_each 1 ⊑_refl) suits may
-                    (alone
-                      ⨾ and_clauses λ _.
-                        also_within (⊑_trans ⊑_parent live)
-                          (asks_limited_within limit (⊑_trans (⊑_trans ⊑_parent live) in_queue) tt))
-              n ← obtain "pending" itself
-              have [ "pending" ] [ "pending" ] (first _)
-              update [ "pending", "alive" ] [ "all" ] (open_list G is_pending has_list σ n inner)
-              old ← obtain "all" itself
-              have [ "all" ] [ "list", "reads", "waiting", "alive", "opened", "rest" ] itself
-              let at_list = field_pointer (concrete_of P.name) 0 0 (pointer_of inner)
-              addressing_part refl refl (place_non_null old.2)
-              -- push(&mut guard.0, item)
-              update [ "list", "alive" ] [ "all" ]
-                  (lend_for_call G Tasks.name at_list (halved σ) old.0)
-              loan ← obtain "all" itself
-              have [ "all" ] [ "list", "list's loan", "alive" ] itself
-              let ρ = within loan.0 (halved σ)
-              _ ←
-                  invoking ρ t
-                    (callee helpers.push-contract
-                      (record {
-                        T = its_task it;
-                        T-Drop-witness = glue;
-                        T-Drop = task_drop;
-                      })
-                      ρ.lifetime refl (tt,
-                        drops_tasks it G known glue (record floor { during = ρ.lifetime })
-                          (has
-                            (calls_partially
-                              (alloc_contracts.object-impl-Drop-for-BoxDyn-D-drop-contract {𝓁, 𝓁}))
-                            refl)
-                          (has (calls_partially (core.ops-Drop-drops_nothing-contract {𝓁, 𝓁})) refl)
-                          (⊑_trans ⊑_parent (⊑_trans ⊑_parent in_a)) refl))
-                    (passing ρ.lifetime tt [ mut loan.1 old.0, new ] [ ptr at_list, object ])
-                    [ "list", "task" ] "pushed" refl (in_each 1 ⊑_refl) suits may
-                    (mono itself alone ⨾ and_clauses λ _. asks_unless limit (λ can. can.lower.2.lower.1.lower) tt)
-              _ ← obtain "pushed" itself
-              update [ "list's loan", "alive" ] [ "all" ]
-                  (end_loan G Tasks.name at_list (halved σ) loan)
-              y ← obtain "all" itself
-              have [ "all" ] [ "list", "ends as", "alive" ] itself
-              have [ "pushed", "ends as", "reads" ] [ "reads" ] (
-                  mono (second _ ⨾ from_clause (λ _ h. h))
-                    (observed_both (λ π. π loan.1 ≡ y) (IsListOf Tasks items old.0 old.1))
-                  ⨾ observed_both _ _
-                  ⨾ observed_mono
-                      {P = λ π.
-                        (items (Tasks.decode π (π loan.1)) ≡ new ∷ items (Tasks.decode π old.0))
-                        × ((π loan.1 ≡ y) × IsListOf Tasks items old.0 old.1 π)}
-                      {Q = IsListOf Tasks items y (new ∷ old.1)}
-                      λ π h.
-                        ap (λ m. items (Tasks.decode π m)) (sym (h.1).0)
-                        ∙ h.0
-                        ∙ ap (λ more. new ∷ more) (h.1).1)
-              update [ "waiting", "ready", "holder", "alive" ] [ "waiting", "kept", "alive" ] (
-                  push_task q (its_jobs it) (holder_in self) mark (concrete_model w) task (listed old.1) κ (halved σ)
-                    (⊑_trans ⊑_parent live))
-              update [ "list", "reads", "waiting", "alive", "opened", "rest" ] [ "alive" ]
-                  (close_list G is_pending has_list σ n inner y (new ∷ old.1))
-              update [ "guard's loan", "alive" ] [ "all" ] (end_loan G Guard slot τ outer)
-              last ← obtain "all" itself
-              have [ "all" ] [ "guard", "_", "alive" ] itself
-              addressing refl is_slot
-              _ ←
-                  invoking τ t
-                    (callee std_contracts.sync-mutex-impl-Drop-for-MutexGuard-T-drop-contract
-                      (record { lifetime-0 = κ; T = P; T-lives = it.a }) κ refl
-                      (tt, guard_lasts it G q κ (record floor { during = κ }) ⊑_refl in_queue))
-                    (passing κ tt [ last ] [ ptr slot ]) [ "guard" ] "slot" refl (in_each 1 live)
-                    suits may (on_left _ ⨾ alone ⨾ and_clauses λ _. asks_limited limit tt)
-              _ ← obtain "slot" itself
-              have [ "slot" ] [ "slot" ] (first _ ⨾ first _)
-              releasing "slot" "storage" refl itself
-              returning refl
-              leaving [ "kept" ] refl (
-                  choosing _ (scalar_model Value.unit) (
-                    add_emp
-                    ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit)
-                        (to_clause λ _ kept.
-                          λ drains. (task, refl, kept drains))))
+  mod _ (G : Basics) (callees : ℕ) where
+    pub partial_callee : (uses : List Use)
+        → UsesHold G callees uses
+        → (may : Builtin → Bool) (floor : Floor) (f : FunctionContract) (g : f.Generics) (α : Lifetime)
+        → let at_floor = record floor { during = α } in
+          find_use (key_of_use (calls_partially f)) uses ≡ some (calls_partially f)
+          → MayRoam f × AreMet G false at_floor (f.at_generics S.declarations g).constraints
+          → Declared (callee_at f S.declarations g) (
+              row_of (
+                contract_at
+                  (header_at (f.at_generics S.declarations g).callable (partly may) at_floor)
+                  0))
+    partial_callee uses hold may floor f g α e met = declared_at (partly may) (
+        called_partially G f g (record floor { during = α })
+          (use_among G callees uses hold (calls_partially f) e) met.0 met.1)
+
+  pub part_by : (K : Known) (w : Concrete) (i : ℕ) (c : Concrete)
+      → part_of (known_part K) K.depth w i ≡ some c
+      → HasPart w i c
+  part_by K w i c = known_parts K w i c
+
+  -- The method of a type that outlives `'a`.
+  pub finds_anywhere :
+      {G : Basics} {floor : Floor} {a : Lifetime} {w : Concrete} {trait index : ℕ} {c : Callable}
+      → IsMet G false floor
+          (relaxed (throughout a) (method_is w trait index c))
+      → Finds
+          (method_of S.declarations w trait index [])
+          (record { is_total = false; floor = record floor { during = a } })
+          c
+  finds_anywhere {G} {floor} {a} {w} {trait} {index} {c} met =
+      finds_method {G = G} {is_total = false} {floor = record floor { during = a }}
+        {w = w} {trait = trait} {index = index} {c = c} (record { satisfied = met.satisfied })
+
+  pub in_a_tuple : (G : Basics) (id : ℕ)
+      → UseHolds G 0 (Forms.tuple_ownership id 1)
+      → (T : Name) (m : Model) (v : Value)
+      → own T m v
+        ⊢ own
+            (type_name (tuple_type id 1 Forms.no_layout).head [ concrete_of T ] [] [ T ])
+            (pair (number 0) (listed [ m ]))
+            (aggregate (instance_of id (to_args [ concrete_of T ])) 0 (to_values [ v ]))
+  in_a_tuple G id defines T m v =
+      let single = tuple_type id 1 Forms.no_layout in
+      let c = instance_of id (to_args [ concrete_of T ]) in
+      let n = pair (number 0) (listed [ m ]) in
+      let u = aggregate c 0 (to_values [ v ]) in
+      alone
+      ⨾ data_in ⦃B = G.runtime.builtins⦄ (Data c [ [ T ] ]) n u refl
+      ⨾ alone
+      ⨾ mono itself (observed_always λ _. tt)
+      ⨾ (owns_its_fields single defines
+            (type_arguments single.head [ concrete_of T ] [] [ T ])).closes
+          n u
+
+  -- `invoking_table`, where the table is the local assigned last.
+  pub invoking_latest_table :
+      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {callee : FunctionRef}
+      {sources : List Operand} {operands : List Typed} {c : Contract} {f : Callee} {pointer : Typed}
+      {w : Concrete} {called_as : CallTarget} (τ : Token) (t : Thread)
+      → t.owes ≡ []
+      → local_value A (latest_local A) ≡ some pointer
+      → as_witness pointer.1 ≡ some w
+      → Resolves X.frame.known called_as f
+      → Declared f (row_of c)
+      → (g : c.Ghost) (ins : List String) (out : String)
+      → IsCall X Γ A (some (latest_local A, w)) called_as x callee sources c g τ t operands
+      → τ.lifetime ⊑ c.during g
+      → c.Suits g t
+      → MayCall X.claim.fold (c.fold g)
+      → taken ins (unused_by_calls Γ) ⊢ mean (c.pre g)
+      → ((v : Value)
+          → After X
+              (after_call τ t out (mean (c.post g v)) (others ins (unused_by_calls Γ)))
+              ((x, (c.result, v)) ∷ A)
+              s)
+      → At X Γ A (Statement.call x callee sources) s
+  invoking_latest_table {A} {operands} {c} τ t clear found is_table resolves declared g =
+      invoking_table {found = operands} τ t (latest_local A) found is_table resolves declared g
+        ⦃calm = may_enter (c.fold g).measure⦄
+    where
+      may_enter : (m : Option Measure) → MayEnter (record (c.fold g) { measure = m }) t
+      may_enter none = clear
+      may_enter (some _) = tt
+
+  pub and_clauses :
+      {P : Assertion} {Holds : Ends → Type 𝓁} → ((π : Ends) → Holds π) → P ⊢ P ∗ observed Holds
+  and_clauses h = alone ⨾ mono itself (observed_always h)
+
+  pub place_is :
+      (T : Name) (x : Model) (p : Pointer) → place T x p ⊢ truth (IsPlace (concrete_of T) p)
+  place_is T _ p = for_each λ v. first _ ⨾ points_place (concrete_of T) whole p v
+
+  mod _ (G : Basics) (T : Name) (p : Pointer) (τ : Token) where
+    pub lend_for_call : (x : Model)
+        → place T x p ∗ alive τ
+          ⇛ exists λ (z : ℕ × ℕ).
+            own (Mut (z.0 ∷ τ.lifetime) T) (mut z.1 x) (ptr p)
+            ∗ lender 0 (z.0 ∷ τ.lifetime) (freferent T z.1 p)
+            ∗ alive (within z.0 τ)
+    lend_for_call x = by do
+      begin [ "place", "alive" ]
+      update [ "alive" ] [ "alive" ] (begin_lifetime emp τ)
+      a ← obtain "alive" itself
+      update [ "place" ] [ "lent" ] (lend_mut ⦃B = G.runtime.builtins⦄ emp x p (a ∷ τ.lifetime) T)
+      γ ← obtain "lent" itself
+      finish [ "lent", "alive" ] (choosing _ (a, γ) (assoc _ _ _))
+
+    pub end_loan : (z : ℕ × ℕ)
+        → lender 0 (z.0 ∷ τ.lifetime) (freferent T z.1 p) ∗ alive (within z.0 τ)
+          ⇛ exists λ y. place T y p ∗ observed (λ π. π z.1 ≡ y) ∗ alive τ
+    end_loan z = by do
+      begin [ "loan", "alive" ]
+      update [ "alive" ] [ "alive", "dead" ] (end_lifetime z.0 τ)
+      update [ "loan", "dead" ] [ "place", "_" ]
+          (take_back emp 0 (z.0 ∷ τ.lifetime) (freferent T z.1 p))
+      y ← obtain "place" itself
+      finish [ "place", "alive" ]
+          (choosing _ y (assoc _ _ _ ⨾ mono itself (mono (tracks_ends z.1 y) itself)))
+
+    pub share_for_call : (x : Model)
+        → place T x p ∗ alive τ
+          ⇛ exists λ a.
+            own (Ref (a ∷ τ.lifetime) T) x (ptr p)
+            ∗ lender 0 (a ∷ τ.lifetime) (flent_place T whole x p)
+            ∗ alive (within a τ)
+    share_for_call x = by do
+      begin [ "place", "alive" ]
+      update [ "alive" ] [ "alive" ] (begin_lifetime emp τ)
+      a ← obtain "alive" itself
+      update [ "place" ] [ "shared", "loan" ] (lend_shared emp x p (a ∷ τ.lifetime) T)
+      finish [ "shared", "loan", "alive" ] (
+          choosing _ a
+            (mono (ref_in ⦃B = G.runtime.builtins⦄ (a ∷ τ.lifetime) T x (ptr p)) itself))
+
+    pub end_share : (x : Model) (a : ℕ)
+        → lender 0 (a ∷ τ.lifetime) (flent_place T whole x p) ∗ alive (within a τ)
+          ⇛ place T x p ∗ alive τ
+    end_share x a = by do
+      begin [ "loan", "alive" ]
+      update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
+      update [ "loan", "dead" ] [ "place", "_" ] (shared_back emp (a ∷ τ.lifetime) T x p)
+      finish [ "place", "alive" ] itself
+
+  -- v is a `&mut Pending` whose model is m.
+  mod _ {P : Name} {Tasks : SourceType} {read : Tasks.Value → List Model} {q : Names}
+      {jobs : Jobs {𝓁}} {hides : Bool} (G : Basics) (it : IsPending P Tasks read q jobs)
+      (has_list : IsVariant (concrete_of P) hides 0 [ concrete_of Tasks.name ]) (σ : Token)
+      (m : Model) (v : Value) where
+    abbrev pub list_at : Pointer
+    list_at = field_pointer (concrete_of P) 0 0 (pointer_of v)
+
+    abbrev pub open_list_of : Model → List Model → Assertion
+    open_list_of x entries =
+        place Tasks.name x list_at
+        ∗ observed (IsListOf Tasks read x entries)
+        ∗ mean (fwaiting q jobs (listed entries))
+        ∗ alive (halved σ)
+        ∗ opened_mut σ.lifetime P (mut_name m) v (halved σ)
+        ∗ remainder (concrete_of P) whole (pointer_of v) 0
+
+    pub open_list :
+        own (Mut σ.lifetime P) m v ∗ alive σ
+        ⇛ exists λ (z : Model × List Model × IsPlace (concrete_of Tasks.name) list_at).
+          open_list_of z.0 z.1
+    open_list = by do
+      let c = concrete_of P
+      begin [ "pending", "alive" ]
+      have [ "alive" ] [ "alive", "spare" ] (alive_split σ)
+      is_mut ← learn [ "pending" ] (mut_shape ⦃B = G.runtime.builtins⦄ σ.lifetime P m v)
+      have [ "pending" ] [ "pending" ] (along (λ n. own (Mut σ.lifetime P) n v) is_mut)
+      update [ "pending", "spare" ] [ "opened", "place" ] (
+          mut_open ⦃B = G.runtime.builtins⦄ {κ = σ.lifetime} emp (halved σ) P (mut_name m)
+            (mut_now m) v ⊑_refl)
+      u ← obtain "place" itself
+      have [ "place" ] [ "place", "parts" ] itself
+      z ← obtain "parts" (it.opens (mut_now m) u)
+      have [ "parts" ] [ "list", "reads", "waiting" ] itself
+      have [ "place" ] [ "place", "rest" ] (
+          along (points c whole (pointer_of v)) (sym z.3)
+          ⨾ points_fields whole (pointer_of v) has_list (z.2, tt))
+      have [ "place", "list" ] [ "list" ]
+          (choosing _ z.2 itself ⨾ same (place Tasks.name z.0 list_at))
+      is_place ← learn [ "list" ] (place_is Tasks.name z.0 list_at)
+      finish [ "list", "reads", "waiting", "alive", "opened", "rest" ]
+          (choosing _ (z.0, z.1, is_place) itself)
+
+    pub close_list : (x : Model) (entries : List Model) → open_list_of x entries ⇛ alive σ
+    close_list x entries = by do
+      begin [ "list", "reads", "waiting", "alive", "opened", "rest" ]
+      u ← obtain "list" itself
+      let whole_value = aggregate (concrete_of P) 0 (to_values [ u ])
+      have [ "list" ] [ "place", "list" ] itself
+      have [ "list", "reads", "waiting" ] [ "pending" ]
+          (choosing _ (x, entries, u, refl) itself ⨾ it.closes whole_value)
+      have [ "place", "rest" ] [ "place" ] (fields_points whole (pointer_of v) has_list (u, tt))
+      have [ "place", "pending" ] [ "place" ]
+          (choosing _ whole_value itself ⨾ same (place P nil (pointer_of v)))
+      update [ "opened", "place" ] [ "_", "spare" ]
+          (mut_close ⦃B = G.runtime.builtins⦄ emp σ.lifetime (halved σ) P (mut_name m) nil v)
+      finish [ "alive", "spare" ] (alive_join σ)

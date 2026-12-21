@@ -1,32 +1,37 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-mod specs {𝓁} where
-from Rattle.core.specs.Threads.Atomic use definition_under, only_latest
-from Rattle.core.specs.Threads.AtomicWord use AtomicInvariant, Kind, booleans, only_updates
-from RattleAssertions.Shares use whole
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Value
-from RattleOwnership.Formula {𝓁} use Definition, Formula, ftrue, fvariable
-from RattleOwnership.Model use nil
-from RattleSep.Statements.Scalars use bool_of
-from std.Bool use Bool, cond
+//! A prize behind an atomic, proved by the library's steps for a latest value and for a scalar's drop.
 
-instance abbrev pub bool_kind : Kind
-bool_kind = booleans
+use core::marker::Owns;
+use core::sync::atomic::{AtomicBool, Ordering};
 
--- All of a ghost variable, so there is only one.
-abbrev pub prize : Formula
-prize = fvariable 0 whole nil
+#[derive(Drop)]
+pub struct Latch(AtomicBool);
 
-abbrev pub prize_if : (won : Value) → Formula
-prize_if won = cond (bool_of won) prize ftrue
+unsafe impl Owns for Latch {
+    ghost Value = { Unit };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.definition Self-mir };
+}
 
-abbrev pub prize_unless : (is_taken : Bool) → Formula
-prize_unless is_taken = cond is_taken ftrue prize
+impl Latch {
+    #[total]
+    pub fn take(&self) -> bool
+        ensures* { specs.prize_if result-mir }
+    {
+        match self.0.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => true,
+            Err(_) => false,
+        }
+    }
 
-abbrev pub has_the_prize : AtomicInvariant {𝓁}
-has_the_prize = only_latest only_updates prize_unless
-
-abbrev pub definition : ⦃D : Declarations⦄ (self : Concrete) → Definition
-definition self = definition_under self λ _. has_the_prize
+    /// It looks again afterwards, so the word has to be kept.
+    #[total]
+    pub unsafe fn give_back(&self) -> bool
+        requires* { specs.prize }
+    {
+        self.0.swap(false, Ordering::AcqRel);
+        self.0.load(Ordering::Relaxed)
+    }
+}

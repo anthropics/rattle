@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Nothing is assumed of `ψ`, so the second blank ignores `y` everywhere.
+-- The argument that forces the blank comes last. The comparison under `ψ` waits for it.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -10,8 +10,11 @@ data ℕ : Type 0 where
 data Eq (x : ℕ) : ℕ → Type 0 where
   rf : Eq x x
 
-abbrev by : (H : (𝔽 → ℕ) → Type 0) (w f : 𝔽 → ℕ) (u : ℕ → 𝔽 → ℕ) → ((y : ℕ) (ψ : 𝔽) → Eq (f ψ) (suc (u y ψ))) → (H (u zero) → H w) → ℕ
-by H w f u b c = zero
+abbrev by : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G : (𝔽 → ℕ) → Type 0) (f : (ψ : 𝔽) → [ ψ ] → ℕ) (u : ℕ → 𝔽 → ℕ)
+  → ((y : ℕ) (ψ : 𝔽) → [ ψ ] → Eq (f ψ) (suc (u y ψ)))
+  → ((y : ℕ) → G (u y) → G (λ ψ. s y ψ))
+  → ℕ
+by s G f u b c = zero
 
-abbrev t : (H : (𝔽 → ℕ) → Type 0) (w : 𝔽 → ℕ) → ℕ
-t H w = by H w _ (λ y. _) (λ y ψ. rf) (λ g. g)
+abbrev t : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G : (𝔽 → ℕ) → Type 0) → ℕ
+t s G = by s G (λ ψ. _) (λ y. _) (λ y ψ. rf) (λ y g. g)

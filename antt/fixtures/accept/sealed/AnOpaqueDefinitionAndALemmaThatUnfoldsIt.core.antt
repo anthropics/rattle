@@ -1,9 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "How a front end uses the two": the paper's elaboration (Gratzer, Sterling, Angiuli, Coquand, Birkedal,
--- "Controlling unfolding in type theory", §3.2). f is opaque: δf holds its body, and the symbol υf means "f unfolds", by f's
--- type. h unfolds f: its body is checked under Υ υf, its statement under nothing, and its own face is f's, so that it unfolds where f does.
+-- docs/kernel/sealed.md, "How a front end uses the two": k is opaque and unfolds f: to unfold k is to unfold f too. Here υk is declared with no
+-- bound, and k's face writes both symbols out (accept/sealed/ASymbolEntailsItsBound.core.antt declares the bound and writes the symbol alone).
+-- `abbrev` has f's face and no symbol of its own (the paper's `prop p = q`, §2.3): it unfolds as soon as f does.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -16,7 +16,17 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-δh : [Υ υf] → Path ℕ (f zero) (suc (suc zero))
-δh = λ [Υ υf]. ⟨_⟩ suc (suc zero)
+symbol υk
 
-sealed h : Sub (Path ℕ (f zero) (suc (suc zero))) [Υ υf ↦ δh *]
+δk : [Υ υf] → ℕ
+δk = λ [Υ υf]. f zero
+
+sealed k : Sub ℕ [Υ υk ∧ Υ υf ↦ δk *]
+
+row : [Υ υk ∧ Υ υf] → Path ℕ (k) (suc (suc zero))
+row = λ [Υ υk ∧ Υ υf]. ⟨_⟩ suc (suc zero)
+
+sealed abbreviation : Sub ℕ [Υ υf ↦ δk *]
+
+unfoldsWithF : [Υ υf] → Path ℕ (abbreviation) (suc (suc zero))
+unfoldsWithF = λ [Υ υf]. ⟨_⟩ suc (suc zero)

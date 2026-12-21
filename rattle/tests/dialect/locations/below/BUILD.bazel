@@ -1,11 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+use std::panic::Location;
 
-rattle_library(
-    name = "below",
-    proved = False,
-    visibility = ["//tests:__subpackages__"],
-    deps = ["//library/std"],
-)
+#[track_caller]
+pub fn here() -> String {
+    Location::caller().to_string()
+}
+
+#[track_caller]
+pub fn passed_on() -> String {
+    here()
+}
+
+pub fn own<T>(_: T) -> String {
+    here()
+}

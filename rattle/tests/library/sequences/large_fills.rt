@@ -3,13 +3,20 @@
 
 #![dialect(Rust)]
 
-//! A fill takes no more stack than a few of its elements do.
+//! Rotating takes little stack, whatever the size of an element.
 
-const BYTES: usize = 65536;
+const SIZE: usize = 1 << 20;
 
 fn main() {
-    let mut all = vec![[1u8; BYTES]; 16];
-    all.fill([2; BYTES]);
-    all.resize(40, [3; BYTES]);
-    std::process::exit(i32::from(all[15][0] * 10 + all[39][BYTES - 1]));
+    let mut bytes = vec![0u8; 4 * SIZE];
+    let (items, _) = bytes.as_chunks_mut::<SIZE>();
+    for (index, item) in items.iter_mut().enumerate() {
+        item[5] = index as u8;
+    }
+    for count in 0..=4 {
+        items.rotate_left(count);
+        print!("{} ", items[0][5]);
+        items.rotate_right(count);
+        println!("{}", items[0][5]);
+    }
 }

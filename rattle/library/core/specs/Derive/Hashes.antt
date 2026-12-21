@@ -1,163 +1,120 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A derived hash takes the variant's position, if there are several, and then each field.
-mod Hashes {𝓁} where
-from Prim.Native.Nat use suc, ℕ
-pub from Rattle.core.specs.Derive.Paths {𝓁} use SomeCase, by_all_cases
+-- A law of each field's comparisons is one of the whole type's.
+mod Laws {𝓁} where
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, Less
 from Rattle.core.specs.Derive.Shapes {𝓁} use
-    Field, Fields, Shape, Variants, compare, either, equalities, first_unequal, has_fields,
-    has_one_variant, of_fields, rank
-from Rattle.core.specs.Traits.Hash use State, unsigned
-from Rattle.core.specs.Lemmas.Traits.Hash use Respects, both
-from native.List use get_or
-from std.Bool use Bool, cond, false, true
+    Field, Fields, Kind, Shape, Variants, by_side, compare, either, first_unequal, of_fields
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, ◌∙◌, ◌≡◌
 
-abbrev pub feed : List (State → State) → State → State
-feed [] state = state
-feed (first ∷ rest) state = feed rest (first state)
+-- It may relate two kinds of comparison.
+pub record Law (K L : Kind) : Type 1 where
+  pub Of : (A : Type 0) → (A → A → K.Answer) → (A → A → L.Answer) → Type 0
+  pub always_equal : (A : Type 0) → Of A (λ _ _. K.of Equal) λ _ _. L.of Equal
+  pub on_part : (A B : Type 0) (f : B → B → K.Answer) (g : B → B → L.Answer) (part : A → B)
+      → Of B f g
+      → Of A (λ x y. f (part x) (part y)) λ x y. g (part x) (part y)
+  pub in_turn : (A : Type 0) (f f' : A → A → K.Answer) (g g' : A → A → L.Answer)
+      → Of A f g
+      → Of A f' g'
+      → Of A (λ x y. K.followed_by (f x y) (f' x y)) λ x y. L.followed_by (g x y) (g' x y)
+  pub on_lists : (A : Type 0) (f : A → A → K.Answer) (g : A → A → L.Answer)
+      → Of A f g
+      → Of (List A) (K.on_lists A f) (L.on_lists A g)
 
-mod _ {Has : Type 0 → Type 0} (member : (A : Type 0) → Has A → A → State → State) where
-  abbrev pub each_field : (all : List (Field Has)) → Fields all → List (State → State)
-  each_field [] _ = []
-  each_field (first ∷ rest) x = member first.Value first.has x.0 ∷ each_field rest x.1
+-- ---- A sum is compared as two lists of at most one item, so it has whatever laws lists have.
 
-  abbrev pub its_fields : (shape : Shape Has) → Variants shape → List (State → State)
-  its_fields [] _ = []
-  its_fields (first ∷ rest) x = either (each_field first) (its_fields rest) x
+mod _ (A B : Type 0) where
+  abbrev lefts : A ⊎ B → List A
+  lefts = either (λ x. [ x ]) λ _. []
 
-  abbrev pub parts : (shape : Shape Has) (positions : List ℕ) → Variants shape → List (State → State)
-  parts shape positions x =
-      cond (has_one_variant shape) (its_fields shape x)
-        (unsigned 8 (get_or positions (rank shape x) 0) ∷ its_fields shape x)
+  abbrev rights : A ⊎ B → List B
+  rights = either (λ _. []) λ x. [ x ]
 
-  -- Like the method, this doesn't look at `x` if no variant has fields.
-  abbrev pub parts_at : (shape : Shape Has) (position : ℕ) → Variants shape → List (State → State)
-  parts_at shape position x =
-      cond (has_one_variant shape) (its_fields shape x)
-        (unsigned 8 position ∷ cond (has_fields shape) (its_fields shape x) [])
+  mod _ (K : Kind) (f : A → A → K.Answer) (g : B → B → K.Answer) where
+    abbrev by_lefts : A ⊎ B → A ⊎ B → K.Answer
+    by_lefts x y = K.on_lists A f (lefts x) (lefts y)
 
-  unless_bare : (shape : Shape Has) (x : Variants shape)
-      → cond (has_fields shape) (its_fields shape x) [] ≡ its_fields shape x
-  unless_bare [] _ = refl
-  unless_bare ([] ∷ rest) (inl _) = either_way (has_fields rest)
-    where
-      either_way : (b : Bool) → let nothing : List (State → State) = [] in cond b nothing nothing ≡ nothing
-      either_way true = refl
-      either_way false = refl
-  unless_bare ([] ∷ rest) (inr x) = unless_bare rest x
-  unless_bare ((_ ∷ _) ∷ _) _ = refl
+    abbrev by_rights : A ⊎ B → A ⊎ B → K.Answer
+    by_rights x y = K.on_lists B g (rights x) (rights y)
 
-  pub parts_at_position : (shape : Shape Has) (positions : List ℕ) (x : Variants shape)
-      → parts_at shape (get_or positions (rank shape x) 0) x ≡ parts shape positions x
-  parts_at_position shape positions x = λ i.
-      cond (has_one_variant shape) (its_fields shape x)
-        (unsigned 8 (get_or positions (rank shape x) 0) ∷ unless_bare shape x i)
+    both : {a a' b b' : K.Answer} → a ≡ a' → b ≡ b' → K.followed_by a b ≡ K.followed_by a' b'
+    both p q = λ i. K.followed_by (p i) (q i)
 
-  mod _ (eq : (A : Type 0) → Has A → A → A → Bool)
-      (each : (A : Type 0) (has : Has A) → Respects (eq A has) (member A has)) where
-    fields_respect : (all : List (Field Has)) (x y : Fields all)
-        → first_unequal equalities (of_fields equalities eq all x y) ≡ true
-        → (state : State) → feed (each_field all x) state ≡ feed (each_field all y) state
-    fields_respect [] _ _ _ _ = refl
-    fields_respect (first ∷ rest) x y equal state =
-        let same =
-          both (eq first.Value first.has x.0 y.0)
-            (first_unequal equalities (of_fields equalities eq rest x.1 y.1)) equal in
-        ap (feed (each_field rest x.1)) (each first.Value first.has x.0 y.0 same.0 state)
-        ∙ fields_respect rest x.1 y.1 same.1 (member first.Value first.has y.0 state)
+    as_lists : (x y : A ⊎ B)
+        → K.followed_by (by_rights x y) (by_lefts x y) ≡ by_side f g (K.of Less) (K.of Greater) x y
+    as_lists (inl x) (inl y) =
+        both (K.on_short_lists B g).0 (((K.on_short_lists A f).1 x).2 y ∙ K.ends _) ∙ K.passes _
+    as_lists (inl x) (inr y) =
+        both ((K.on_short_lists B g).1 y).0 ((K.on_short_lists A f).1 x).1 ∙ K.less_stops _
+    as_lists (inr x) (inl y) =
+        both ((K.on_short_lists B g).1 x).1 ((K.on_short_lists A f).1 y).0 ∙ K.greater_stops _
+    as_lists (inr x) (inr y) =
+        both (((K.on_short_lists B g).1 x).2 y ∙ K.ends _) (K.on_short_lists A f).0 ∙ K.ends _
 
-    variants_respect : (shape : Shape Has) (x y : Variants shape)
-        → compare equalities eq shape x y ≡ true
-        → (rank shape x ≡ rank shape y)
-          × ((state : State) → feed (its_fields shape x) state ≡ feed (its_fields shape y) state)
-    variants_respect [] _ _ _ = (refl, λ _. refl)
-    variants_respect (first ∷ _) (inl x) (inl y) equal = (refl, fields_respect first x y equal)
-    variants_respect (_ ∷ _) (inl _) (inr _) equal =
-        let never : false ≡ true = equal in absurd (cc only never)
-    variants_respect (_ ∷ _) (inr _) (inl _) equal =
-        let never : false ≡ true = equal in absurd (cc only never)
-    variants_respect (_ ∷ rest) (inr x) (inr y) equal =
-        let same = variants_respect rest x y equal in (ap suc same.0, same.1)
+mod _ {K L : Kind} (law : Law K L) where
+  pub respecting : (A : Type 0) (f f' : A → A → K.Answer) (g g' : A → A → L.Answer)
+      → ((x y : A) → f x y ≡ f' x y)
+      → ((x y : A) → g x y ≡ g' x y)
+      → law.Of A f g
+      → law.Of A f' g'
+  respecting A f f' g g' p q holds =
+      let first : f ≡ f' = λ i x y. p x y i in
+      let second : g ≡ g' = λ i x y. q x y i in
+      subst (law.Of A f') second (subst (λ it. law.Of A it g) first holds)
 
-    with_position : (is_alone : Bool) (m n : ℕ) (one other : List (State → State))
-        → m ≡ n
-        → ((state : State) → feed one state ≡ feed other state)
-        → (state : State)
-        → feed (cond is_alone one (unsigned 8 m ∷ one)) state
-          ≡ feed (cond is_alone other (unsigned 8 n ∷ other)) state
-    with_position true _ _ _ _ _ same state = same state
-    with_position false _ n one _ position same state =
-        ap (λ it. feed one (unsigned 8 it state)) position ∙ same (unsigned 8 n state)
+  on_sums :
+      (A B : Type 0) (f : A → A → K.Answer) (f' : B → B → K.Answer) (g : A → A → L.Answer)
+      (g' : B → B → L.Answer)
+      → law.Of A f g
+      → law.Of B f' g'
+      → law.Of
+          (A ⊎ B)
+          (by_side f f' (K.of Less) (K.of Greater))
+          (by_side g g' (L.of Less) (L.of Greater))
+  on_sums A B f f' g g' left right =
+      respecting (A ⊎ B) _ _ _ _ (as_lists A B K f f') (as_lists A B L g g') (
+        law.in_turn (A ⊎ B) (by_rights A B K f f') (by_lefts A B K f f') (by_rights A B L g g')
+          (by_lefts A B L g g')
+          (law.on_part (A ⊎ B) (List B) (K.on_lists B f') (L.on_lists B g') (rights A B)
+            (law.on_lists B f' g' right))
+          (law.on_part (A ⊎ B) (List A) (K.on_lists A f) (L.on_lists A g) (lefts A B)
+            (law.on_lists A f g left)))
 
-    pub parts_respect : (shape : Shape Has) (positions : List ℕ)
-        → Respects (compare equalities eq shape) λ x. feed (parts shape positions x)
-    parts_respect shape positions x y equal =
-        let same = variants_respect shape x y equal in
-        with_position (has_one_variant shape) (get_or positions (rank shape x) 0)
-          (get_or positions (rank shape y) 0) (its_fields shape x) (its_fields shape y)
-          (ap (λ n. get_or positions n 0) same.0) same.1
+  mod _ {Has : Type 0 → Type 0} (f : (A : Type 0) → Has A → A → A → K.Answer)
+      (g : (A : Type 0) → Has A → A → A → L.Answer)
+      (each : (A : Type 0) (has : Has A) → law.Of A (f A has) (g A has)) where
+    on_fields : (all : List (Field Has))
+        → law.Of
+            (Fields all)
+            (λ x y. first_unequal K (of_fields K f all x y))
+            λ x y. first_unequal L (of_fields L g all x y)
+    on_fields [] = law.always_equal Unit
+    on_fields (first ∷ rest) =
+        let A = first.Value × Fields rest in
+        let f' = λ (x y : Fields rest). first_unequal K (of_fields K f rest x y) in
+        let g' = λ (x y : Fields rest). first_unequal L (of_fields L g rest x y) in
+        law.in_turn A (λ x y. f first.Value first.has x.0 y.0) (λ x y. f' x.1 y.1)
+          (λ x y. g first.Value first.has x.0 y.0) (λ x y. g' x.1 y.1)
+          (law.on_part A first.Value (f first.Value first.has) (g first.Value first.has) (λ x. x.0)
+            (each first.Value first.has))
+          (law.on_part A (Fields rest) f' g' (λ x. x.1) (on_fields rest))
 
--- ---- The method's proof takes one of these for each fact on its path.
+    on_variants :
+        (shape : Shape Has) → law.Of (Variants shape) (compare K f shape) (compare L g shape)
+    on_variants [] = law.always_equal _
+    on_variants (first ∷ rest) =
+        on_sums (Fields first) (Variants rest) (λ x y. first_unequal K (of_fields K f first x y))
+          (compare K f rest) (λ x y. first_unequal L (of_fields L g first x y)) (compare L g rest)
+          (on_fields first) (on_variants rest)
 
-pub record Steps (Self : Type 0) : Type 0 where
-  pub parts_of : Self → List (State → State)
-  pub tag_of : Self → ℕ
-  pub from_tag : (tag : ℕ) → Self → List (State → State)
-  pub is_parts : (x : Self) → from_tag (tag_of x) x ≡ parts_of x
-
-abbrev pub by_tags :
-    {Has : Type 0 → Type 0} (member : (A : Type 0) → Has A → A → State → State) (Self : Type 0)
-    (shape : Shape Has) (view : Self → Variants shape) (positions : List ℕ)
-    → Steps Self
-by_tags member _ shape view positions = record {
-  parts_of = λ x. parts member shape positions (view x);
-  tag_of = λ x. get_or positions (rank shape (view x)) 0;
-  from_tag = λ tag x. parts_at member shape tag (view x);
-  is_parts = λ x. parts_at_position member shape positions (view x);
-}
-
-pub record Feeds {H : Type 0} (state : H → State) (all : List (State → State)) (before after : H) : Type 0 where
-  pub is : state after ≡ feed all (state before)
-
-mod _ {Self : Type 0} (it : Steps Self) where
-  pub record HasTag (x : Self) (tag : ℕ) : Type 0 where
-    pub is : it.tag_of x ≡ tag
-
-  pub record Hashes {H : Type 0} (state : H → State) (x : Self) (before after : H) : Type 0 where
-    pub is : state after ≡ feed (it.parts_of x) (state before)
-
-  pub hashes : {H : Type 0} (state : H → State) (x : Self) (before after : H)
-      → Hashes state x before after
-      → state after ≡ feed (it.parts_of x) (state before)
-  hashes _ _ _ _ proof = proof.is
-
-  pub has_tag :
-      {x variant : Self} {tag n : ℕ} → x ≡ variant → tag ≡ n → it.tag_of variant ≡ n → HasTag x tag
-  has_tag is value computes = record { is = ap it.tag_of is ∙ computes ∙ sym value }
-
-  pub unread_tag : (x : Self) → HasTag x (it.tag_of x)
-  unread_tag _ = record { is = refl }
-
-  pub at_variant : {H : Type 0} {state : H → State} {x variant : Self} {tag : ℕ} {before after : H}
-      → HasTag x tag
-      → x ≡ variant
-      → Feeds state (it.from_tag tag variant) before after
-      → Hashes state x before after
-  at_variant {H} {state} {x} {variant} {tag} {before} known is feeds =
-      let same : it.from_tag (it.tag_of x) x ≡ it.from_tag tag variant =
-        λ i. it.from_tag (known.is i) (is i) in
-      record { is = feeds.is ∙ ap (λ all. feed all (state before)) (sym same ∙ it.is_parts x) }
-
-mod _ {H : Type 0} {state : H → State} where
-  pub next_part : {first : State → State} {rest : List (State → State)} {before next after : H}
-      → state next ≡ first (state before)
-      → Feeds state rest next after
-      → Feeds state (first ∷ rest) before after
-  next_part {rest = rest} ensures later = record { is = later.is ∙ ap (feed rest) ensures }
-
-  pub no_part : {before after : H} → after ≡ before → Feeds state [] before after
-  no_part is = record { is = ap state is }
+    pub on_shape : (Self : Type 0) (shape : Shape Has) (view : Self → Variants shape)
+        → law.Of Self
+            (λ x y. compare K f shape (view x) (view y))
+            λ x y. compare L g shape (view x) (view y)
+    on_shape Self shape view =
+        law.on_part Self (Variants shape) (compare K f shape) (compare L g shape) view
+          (on_variants shape)

@@ -1,221 +1,188 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What MIR makes of a place, and how each projection moves an address.
+-- A field ends before any field of its variant that starts later, even one of no bytes.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌
-from Rattle.o3_tracking.specs.Places use
-    Found, IsAddressOf, IsWholeWord, Locates, Overflows, aligned, is_projected, root_pointer
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.x64_refinement.specs.Convention use type_size
-from Rattle.x64_refinement.specs.Internal.Shapes use IsArrayOf, field_at
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Offsets use moved_address
-from Rattle.x64_refinement.specs.Lemmas.Places.Arrays use element_at
-use Rattle.x64_refinement.specs.Lemmas.Places.Locating as Aligned
-from Rattle.x64_refinement.specs.Lemmas.Places.Locating use
-    IsCompiled, IsField, LacksLayout, layout_cases, overflow_action, place_cases, root_lacks_layout,
-    root_ty
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use to_bits-mul
-from RattleDenotation.Context use Action, Context, as_usize, with_layout
-from RattleDenotation.Expressions use Locals, read, with_place
-from RattleDenotation.Intrinsics use as_word, moved_by
-from RattleIntegers.Integer use modulo, negsuc, pos, ℤ, ◌*ℤ◌
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
-from RattleLanguage.Syntax use IntTy, Place, deref, element_of, field_of, further, u64, unaligned
-from RattleLanguage.Target use unsigned_word, x86_64
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value, eqb_IntTy, int, ptr, unsigned_of, width
-from native.Nat use mod-mul-mod, mul-mod-mod
-from std.Bool use true
+from Rattle.x64_refinement.specs.Internal.Shapes use field_at
+from Rattle.x64_refinement.specs.Lemmas.Places.Arrangement use field_found
+from Rattle.x64_refinement.specs.Lemmas.Places.Choosing use elements_at
+from Rattle.x64_refinement.specs.Lemmas.Places.Leaves use from_some
+from Rattle.x64_refinement.specs.Lemmas.Places.Parts use size_of_layout
+from RattleFunction.Proofs.Blocks use by_equality
+from RattleLanguage.Layout use extent_of, is_vector, layout_within, shape_by
+from RattleLanguage.Layout.Rules use
+    Extent, Plan, Slot, at_offsets, best_plan, cases_from, offset_in, place_fields, place_in_order,
+    round_up, with_tag_in_front
+from RattleLanguage.Layout.Scalars use Layout
+from RattleLanguage.Layout.Shapes use Field, Shape, elements
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Proofs.EveryLayout use arranged
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Proofs.Usable.Fields use placed_starts
+from RattleLanguage.Proofs.Usable.Lists use map_at, split_option
+from RattleLanguage.Proofs.Usable.Plans use slot_of, variants_follow
+from RattleLanguage.Types use Concrete, Declarations, array_of, instance_of, simd_of
+from RattleLanguage.Value use width
+from native.List use get_elem?
+from native.Nat use mul-le-mul_right
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
--- ## Alignment doesn't move a place
+abbrev EndsBefore : (start size next : ℕ) → Type 0
+EndsBefore start size next = start < next → start + size ≤ next
 
-is_compiled : (place : Place) → IsCompiled (aligned place)
-is_compiled (deref _ _) = tt
-is_compiled (field_of place _ _) = is_compiled place
-is_compiled (element_of place _) = is_compiled place
-is_compiled (further place _) = is_compiled place
-is_compiled (unaligned place) = is_compiled place
+abbrev AreInTurn : List Slot → Type 0
+AreInTurn slots =
+    (i j : ℕ) (a b : Slot)
+    → get_elem? slots i ≡ some a
+    → get_elem? slots j ≡ some b
+    → EndsBefore a.offset a.extent.size b.offset
 
-same_root : (place : Place) → root_ty (aligned place) ≡ root_ty place
-same_root (deref _ _) = refl
-same_root (field_of place _ _) = same_root place
-same_root (element_of place _) = same_root place
-same_root (further place _) = same_root place
-same_root (unaligned place) = same_root place
+by_number : (extents : List Extent) (start : ℕ) → AreInTurn (place_fields start extents)
+by_number [] _ _ _ _ _ never _ = absurd (cc only never)
+by_number (_ ∷ _) _ zero zero a b is_a is_b = grind_qf only (is_a, is_b)
+by_number (first ∷ rest) start zero (suc j) a b is_a is_b =
+    let after = round_up start first.align + first.size in
+    grind_qf only (is_a, placed_starts [] rest after b (j, is_b))
+by_number (first ∷ rest) start (suc i) zero a b is_a is_b =
+    let after = round_up start first.align + first.size in
+    grind_qf only (is_b, placed_starts [] rest after a (i, is_a))
+by_number (first ∷ rest) start (suc i) (suc j) a b is_a is_b =
+    by_number rest (round_up start first.align + first.size) i j a b is_a is_b
 
-mod _ (context : Context) (locals : Locals) where
-  as_aligned : (place : Place) (next : Pointer → Concrete → Option Action)
-      → with_place context locals place next ≡ with_place context locals (aligned place) next
-  as_aligned (deref _ _) _ = refl
-  as_aligned (field_of place _ _) _ = as_aligned place _
-  as_aligned (element_of place source) next =
-      ap (bind (bind (read context locals source) (as_usize context)))
-        (fun_ext λ _. as_aligned place _)
-  as_aligned (further place source) next =
-      ap (bind (bind (read context locals source) (as_word context)))
-        (fun_ext λ _. as_aligned place _)
-  as_aligned (unaligned place) next = as_aligned place next
+mod _ (extents : List Extent) where
+  is_later : (order : List ℕ) (number start : ℕ) → start ≤ offset_in extents number start order
+  is_later [] _ _ = omega only
+  is_later (next ∷ rest) number start = elim (split_option (get_elem? extents next)) [
+    | inl missing ↦ rw missing (omega only)
+    | inr (extent, found) ↦
+        rw found (grind_qf only (is_later rest number (round_up start extent.align + extent.size)))
+  ]
 
-  pub with_place-found : (place : Place) (next : Pointer → Concrete → Option Action) (found : Found)
-      → Locates context locals place found
-      → with_place context locals place next ≡ next found.0 found.1
-  with_place-found place next found locates =
-      as_aligned place next
-      ∙ Aligned.with_place-found context locals (aligned place) next found locates
+  by_order : (order : List ℕ) (i j start : ℕ) (a : Extent)
+      → get_elem? extents i ≡ some a
+      → EndsBefore (offset_in extents i start order) a.size (offset_in extents j start order)
+  by_order [] _ _ _ _ _ = omega only
+  by_order (next ∷ rest) i j start a is_a = elim (split_option (get_elem? extents next)) [
+    | inl missing ↦ rw missing (omega only)
+    | inr (extent, found) ↦
+        let after = round_up start extent.align + extent.size in
+        rw found (
+          by_equality next i (λ here. grind_qf only (here, found, is_a, is_later rest j after))
+            λ later. grind_qf only (later, is_later rest i after, by_order rest i j after a is_a))
+  ]
 
-  -- Projections keep a pointer's provenance.
-  pub root_is_read : (place : Place) (found : Found)
-      → Locates context locals place found
-      → (root : Pointer) × (read context locals (root_pointer place) ≡ some (ptr root))
-        × (found.0.provenance ≡ root.provenance)
-  root_is_read (deref _ _) found locates = (found.0, locates.0, refl)
-  root_is_read (field_of place _ _) _ (outer, locates, field) =
-      let (root, is_read, same) = root_is_read place outer locates in
-      (root, is_read, ap (λ (it : Pointer). it.provenance) field.has_pointer ∙ same)
-  root_is_read (element_of place _) _ (outer, _, _, _, locates, _, _, field) =
-      let (root, is_read, same) = root_is_read place outer locates in
-      (root, is_read, ap (λ (it : Pointer). it.provenance) field.has_pointer ∙ same)
-  root_is_read (further place _) _ (outer, _, _, locates, _, _, has_pointer, _) =
-      let (root, is_read, same) = root_is_read place outer locates in
-      (root, is_read, ap (λ (it : Pointer). it.provenance) has_pointer ∙ same)
-  root_is_read (unaligned place) found locates = root_is_read place found locates
+found_at : (extents : List Extent) (offset : ℕ → ℕ) (index : ℕ) (slot : Slot)
+    → get_elem? (at_offsets offset extents) index ≡ some slot
+    → (get_elem? extents index ≡ some slot.extent) × (offset index ≡ slot.offset)
+found_at [] _ _ _ never = absurd (cc only never)
+found_at (_ ∷ _) _ zero _ found = grind_qf only found
+found_at (_ ∷ rest) offset (suc index) slot found =
+    found_at rest (λ n. offset (suc n)) index slot found
 
--- ## How an access to a place turns out
+placed_in_turn : (order : List ℕ) (start : ℕ) (extents : List Extent)
+    → AreInTurn (place_in_order order start extents)
+placed_in_turn [] start extents i j a b is_a is_b = by_number extents start i j a b is_a is_b
+placed_in_turn (first ∷ rest) start extents i j a b is_a is_b =
+    let offset : ℕ → ℕ = λ number. offset_in extents number start (first ∷ rest) in
+    let (has_a, at_a) = found_at extents offset i a is_a in
+    rw (← at_a, ← (found_at extents offset j b is_b).1)
+      (by_order extents (first ∷ rest) i j start a.extent has_a)
 
-mod _ (context : Context) (locals : Locals) (place : Place) where
-  abbrev pub IsNamed : Option Action → Type 0
-  IsNamed action =
-      (action ≡ none)
-      ⊎ ((is_projected place ≡ true) × Overflows context locals place × (action ≡ overflow_action))
-      ⊎ ((found : Found) × Locates context locals place found)
+abbrev FieldsAreInTurn : List Field → Type 0
+FieldsAreInTurn fields =
+    (i j : ℕ) (a b : Field)
+    → get_elem? fields i ≡ some a
+    → get_elem? fields j ≡ some b
+    → EndsBefore a.offset a.layout.size b.offset
 
-  pub record IsLaidOut : Type 0 where
-    pub found : Found
-    pub layout : Layout
-    pub locates : Locates context locals place found
-    pub has_layout : layout_of context.declarations found.1 ≡ some layout
+elements_in_turn : (inner : Layout) (count : ℕ) → FieldsAreInTurn (elements inner 0 count)
+elements_in_turn inner count i j a b is_a is_b is_before =
+    let (same, _, at_a, _) = elements_at inner 0 count i a is_a in
+    let (_, _, at_b, _) = elements_at inner 0 count j b is_b in
+    let size : a.layout.size ≡ inner.size = ap (λ (it : Layout). it.size) (sym same) in
+    by_test_order i j
+      (λ earlier.
+        omega only (size, at_a, at_b, mul-le-mul_right {m = i + 1} {n = j} inner.size earlier))
+      λ later. omega only (is_before, at_a, at_b, mul-le-mul_right {m = j} {n = i} inner.size later)
+  where
+    by_test_order : {Goal : Type 0} (m n : ℕ) → (m + 1 ≤ n → Goal) → (n ≤ m → Goal) → Goal
+    by_test_order m n earlier later =
+        let either : (m + 1 ≤ n) ⊎ (n ≤ m) = omega only in
+        elim either [ inl it ↦ earlier it | inr it ↦ later it ]
 
-  abbrev pub accessing : (Pointer → Concrete → Layout → Option Action) → Option Action
-  accessing next =
-      with_place context locals place λ pointer ty. with_layout context ty (next pointer ty)
+mod _ (declarations : Declarations) where
+  only_variant : (all : List Field) (variant : ℕ) (fields : List Field)
+      → FieldsAreInTurn all
+      → get_elem? [ all ] variant ≡ some fields
+      → FieldsAreInTurn fields
+  only_variant _ zero _ in_turn found = from_some FieldsAreInTurn found in_turn
+  only_variant _ (suc _) _ _ never = absurd (cc only never)
 
-  abbrev pub IsAccessed : Option Action → Type 0
-  IsAccessed action =
-      (action ≡ none) ⊎ (Overflows context locals place × (action ≡ overflow_action)) ⊎ IsLaidOut
-
-  pub accessed : (it : IsLaidOut) (next : Pointer → Concrete → Layout → Option Action)
-      → accessing next ≡ next it.found.0 it.found.1 it.layout
-  accessed it next =
-      with_place-found context locals place _ it.found it.locates
-      ∙ Aligned.with_layout-found context it.found.1 it.layout _ it.has_layout
-
-mod _ (context : Context) (is_for_x86 : context.declarations.target ≡ x86_64) (locals : Locals)
-    (place : Place) where
-  pub is_named : (next : Pointer → Concrete → Option Action)
-      → IsNamed context locals place (with_place context locals place next)
-  is_named next = subst⁻¹ (IsNamed context locals place) (as_aligned context locals place next) (
-      place_cases (IsNamed context locals place) (inl refl) context is_for_x86 locals
-        (aligned place) (is_compiled place) next
-        (λ projected lacks.
-          inr (inl (projected, subst (LacksLayout context locals) (same_root place) lacks, refl)))
-        λ found locates. inr (inr (found, locates)))
-
-  pub is_accessed : (next : Pointer → Concrete → Layout → Option Action)
-      → (IsAccessed context locals place) (accessing context locals place next)
-  is_accessed next =
-      let lacking : LacksLayout context locals (root_ty (aligned place))
-          → (IsAccessed context locals place) overflow_action =
-        λ lacks. inr (inl (subst (LacksLayout context locals) (same_root place) lacks, refl)) in
-      subst⁻¹ (IsAccessed context locals place) (as_aligned context locals place _) (
-        place_cases (IsAccessed context locals place) (inl refl) context is_for_x86 locals
-          (aligned place) (is_compiled place) _ (λ _. lacking)
-          λ found locates.
-            layout_cases (IsAccessed context locals place) (inl refl) context found.1 _
-              (λ has_none. lacking (
-                root_lacks_layout context is_for_x86 locals (aligned place) found locates has_none))
-              λ layout has_layout. inr (inr (record {
-                found = found;
-                layout = layout;
-                locates = locates;
-                has_layout = has_layout;
-              })))
-
--- ## Projections, on words
-
-mod _ (context : Context) (is_for_x86 : context.declarations.target ≡ x86_64) (word : ℕ) where
-  pub index_word : (value : Value) (index : ℕ)
-      → as_usize context value ≡ some index
-      → IsWholeWord word value
-      → word ≡ index % 2 ^ 64
-  index_word (int ty (pos n)) _ found whole =
-      let (is_usize, same) =
-        only_if_found (eqb_IntTy ty (unsigned_word context.declarations.target)) n found in
-      let is_u64 : ty ≡ u64 = eq_of_eqb_IntTy ty u64 (rw is_for_x86 at is_usize) in
-      whole (ap width is_u64) ∙ ap (λ it. it % 2 ^ 64) same
-  index_word (int _ (negsuc _)) _ never _ = absurd (cc only never)
-  index_word _ _ never _ = absurd (cc only never)
-
-  pub count_word : (value : Value) (count : ℤ)
-      → as_word context value ≡ some count
-      → IsWholeWord word value
-      → word ≡ modulo count (2 ^ 64)
-  count_word (int ty n) _ found whole =
-      let (is_word, same) =
-        only_if_found (eqb_IntTy (unsigned_of ty) (unsigned_word context.declarations.target)) n
+  shape_in_turn : (ty : Concrete) (shape : Shape) (variant : ℕ) (fields : List Field)
+      → shape_by declarations (layout_within declarations declarations.limits.max_type_depth) ty
+        ≡ some shape
+      → get_elem? shape.variants variant ≡ some fields
+      → FieldsAreInTurn fields
+  shape_in_turn (array_of element count) _ variant fields found =
+      let (inner, _, is_shape) =
+        bind_found (layout_within declarations declarations.limits.max_type_depth element) _
           found in
-      let is_u64 : unsigned_of ty ≡ u64 =
-        eq_of_eqb_IntTy (unsigned_of ty) u64 (rw is_for_x86 at is_word) in
-      whole (sym (same_width ty) ∙ ap width is_u64) ∙ ap (λ it. modulo it (2 ^ 64)) same
-    where
-      same_width : (own : IntTy) → width (unsigned_of own) ≡ width own
-      same_width u64 = refl
-      same_width _ = refl
-  count_word _ _ never _ = absurd (cc only never)
+      from_some
+        (λ (it : Shape). get_elem? it.variants variant ≡ some fields → FieldsAreInTurn fields)
+        is_shape (only_variant _ variant fields (elements_in_turn inner count))
+  shape_in_turn (simd_of lane count) _ variant fields found =
+      let (inner, _, is_shape) =
+        bind_found
+          (bind (only_if (is_vector lane count) lane)
+            (layout_within declarations declarations.limits.max_type_depth))
+          _ found in
+      from_some
+        (λ (it : Shape). get_elem? it.variants variant ≡ some fields → FieldsAreInTurn fields)
+        is_shape (only_variant _ variant fields (elements_in_turn inner count))
+  shape_in_turn (instance_of id arguments) shape variant fields found =
+      λ has_fields i j a b is_a is_b.
+        let it =
+          arranged declarations declarations.limits.max_type_depth id arguments shape found in
+        let cases = cases_from it.repr 0 (map (map extent_of) it.variants) in
+        let plan : Plan = elim it.repr.tag [
+          | some ty ↦ with_tag_in_front declarations.target cases (width ty / 8)
+          | none ↦ best_plan declarations.target cases
+        ] in
+        let (case, _, are_placed) =
+          variants_follow it.repr plan it.variants 0 variant fields
+            (ap (λ (own : Shape). get_elem? own.variants variant) it.is_shape ∙ has_fields) in
+        let slot_at : (index : ℕ) (field : Field)
+            → get_elem? fields index ≡ some field
+            → get_elem? (place_in_order case.order (plan.start case) case.extents) index
+              ≡ some (slot_of field) =
+          λ index field is_field.
+            ap (λ list. get_elem? list index) (sym are_placed)
+            ∙ map_at slot_of fields index field is_field in
+        placed_in_turn case.order (plan.start case) case.extents i j (slot_of a) (slot_of b)
+          (slot_at i a is_a) (slot_at j b is_b)
+  shape_in_turn _ _ _ _ never = absurd (cc only never)
 
-mod _ (context : Context) (locals : Locals) (outer found : Found) (address : ℕ)
-    (is_at : IsAddressOf address outer.0) where
-  pub to_field : (variant index offset : ℕ) (own : Concrete)
-      → IsField context locals outer variant index found
-      → field_at context.declarations outer.1 variant index ≡ some (offset, own)
-      → IsAddressOf ((address + offset) % 2 ^ 64) found.0 × (own ≡ found.1)
-  to_field variant index offset own field has_field =
-      let same =
-        some-injective (offset, own) (field.offset, found.1) (sym has_field ∙ field.is_at) in
-      let moved : found.0.address ≡ outer.0.address + field.offset =
-        ap (λ (it : Pointer). it.address) field.has_pointer in
-      (omega only (is_at, moved, ap (λ (it : ℕ × Concrete). it.0) same),
-        ap (λ (it : ℕ × Concrete). it.1) same)
-
-  mod _ (is_for_x86 : context.declarations.target ≡ x86_64) where
-    pub to_element : (index count : ℕ) (element : Concrete)
-        → IsArrayOf outer.1 element count
-        → IsField context locals outer 0 index found
-        → IsAddressOf
-            ((address + index % 2 ^ 64 * type_size context.declarations element % 2 ^ 64) % 2 ^ 64)
-            found.0
-          × (element ≡ found.1)
-    to_element index count element is_array field =
-        let (is_element, has_offset, _) =
-          element_at context.declarations is_for_x86 outer.1 element found.1 count index
-            field.offset field.has_layout is_array field.is_at in
-        let (moved, _) = to_field 0 index field.offset found.1 field field.is_at in
-        (omega only (moved, has_offset,
-            mod-mul-mod index (type_size context.declarations element) (2 ^ 64)),
-          sym is_element)
-
-    pub to_further : (count : ℤ) (size : ℕ)
-        → found.0 ≡ moved_by context outer.0 (count *ℤ pos size)
-        → IsAddressOf ((address + modulo count (2 ^ 64) * size % 2 ^ 64) % 2 ^ 64) found.0
-    to_further count size has_pointer =
-        let scaled : modulo (count *ℤ pos size) (2 ^ 64) ≡ modulo count (2 ^ 64) * size % 2 ^ 64 =
-          to_bits-mul u64 count (pos size) ∙ mul-mod-mod (modulo count (2 ^ 64)) size (2 ^ 64) in
-        let moved =
-          moved_address context is_for_x86 outer.0 (count *ℤ pos size)
-          ∙ sym (ap (λ (it : Pointer). it.address) has_pointer) in
-        omega only (is_at, scaled, moved)
+  pub field_ends_before : (ty : Concrete) (variant i j : ℕ) (a b : ℕ × Concrete)
+      → field_at declarations ty variant i ≡ some a
+      → field_at declarations ty variant j ≡ some b
+      → a.0 < b.0
+      → a.0 + type_size declarations a.1 ≤ b.0
+  field_ends_before ty variant i j a b is_a is_b is_before =
+      let first = field_found declarations ty variant i a is_a in
+      let second = field_found declarations ty variant j b is_b in
+      let in_same_shape =
+        from_some (λ (it : Shape). get_elem? it.variants variant ≡ some second.fields)
+          (sym second.has_shape ∙ first.has_shape) second.has_fields in
+      let is_second =
+        from_some (λ it. get_elem? it j ≡ some second.field) (sym in_same_shape ∙ first.has_fields)
+          second.has_field in
+      omega only (first.has_offset, second.has_offset,
+        size_of_layout declarations a.1 first.field.layout first.has_layout,
+        shape_in_turn ty first.shape variant first.fields first.has_shape first.has_fields i j
+          first.field second.field first.has_field is_second
+          (omega only (is_before, first.has_offset, second.has_offset)))

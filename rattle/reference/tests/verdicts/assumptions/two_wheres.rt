@@ -4,6 +4,11 @@
 //= undecided: an assumption has a rival for a goal with unknowns
 
 trait A<T> {}
-fn g<S: A<T>, T>() {}
-fn h<S: A<u8> + A<u16>>() { g::<S, _>(); }
+impl<S> A<u16> for S {}
+fn g<S: A<T>, T>() -> Option<T> { None }
+fn h<S: A<u8>>() {
+    let x = g::<S, _>();
+    let _ = x.is_some();
+    let _: Option<u16> = x;
+}
 fn main() -> u8 { 0 }

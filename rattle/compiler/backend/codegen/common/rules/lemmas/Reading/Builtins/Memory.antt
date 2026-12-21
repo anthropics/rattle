@@ -1,296 +1,220 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- MIR loads or stores, and then the code catches up.
+-- Values in words, and code that does what an action does.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.o3_interface.specs.Held use memory_of, ◌≼◌
-from Rattle.o3_interface.specs.Lowered use MirState, Points, held_at
-from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use
-    HasStepped, HasStored, IsLive, by_load, by_store
-from Rattle.o3_rules.specs.Lemmas.Machine.Loops use having_moved
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use learning_shared, moved_to, still_agrees
-from Rattle.o3_rules.specs.Lemmas.Reading.Within use finds_moved
-from Rattle.o3_tracking.specs.Activation use
-    Activation, Agrees, Describes, IsLaidOut, Public, Stands, setting
-from Rattle.o3_tracking.specs.Builtins.Memory use MayRead, MayWrite, ground_in
-from Rattle.o3_tracking.specs.Known use Known, Scope
-from Rattle.o3_tracking.specs.Reading.Laws use Obeys
-from Rattle.o3_tracking.specs.Reading.Reader use Facts, IsLater, Leaves, Reader, Taken, steady
-from Rattle.o3_tracking.specs.Reading.Statements use At
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Machine use bit_count, byte_count
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree, at_fault, is_now, knowing, learning
+from Rattle.o3_rules.specs.Lemmas.Reading.Within use finds_less
+from Rattle.o3_rules.specs.Lemmas.Runtime.Atomics use still_stands
+from Rattle.o3_tracking.specs.Activation use Describes, Public, setting
+from Rattle.o3_tracking.specs.Known use Known
+pub from Rattle.o3_tracking.specs.Reading.Builtins.Operating use
+    AreEarly, AreExactlyIn, AreInputs, IsExactlyIn, IsIn, IsInput, Operates
+from Rattle.o3_tracking.specs.Reading.Reader use Facts, Reader, Shows, Taken
 from Rattle.o3_tracking.specs.Reading.Within use Finds
-from Rattle.o3_tracking.specs.Shared.Loans use AreHidden
-from Rattle.wide_run.specs.Run use Bytes, perm_of
-from RattleDenotation.Operations use on_memory
-from RattleFunction.Agreement use IsWellFormed, has_byte, is_private
-from RattleFunction.Operations use IsShared, MayFollow, resumed
-from RattleFunction.Proofs.Blocks use by_test
-from RattleFunction.Proofs.Frame use Slots
-from RattleFunction.Proofs.Moves use may_follow_shared, public_is_shared
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Bytes use in_range, range
-from RattleLanguage.MemoryOp use load, store
-from RattleLanguage.Options use any
-from RattleLanguage.Value use Pointer
-from RattleLemmas.Memory use can_read
-from RattleMachine.Thread use Computation, Thread, at_node
-from RattleTables.Proofs.View use same_view
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_refinement.specs.Instructions use Bits64, Width
+from Rattle.x64_refinement.specs.Internal.Codegen use has_sign, is_narrow, scalar_width
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar
+from Rattle.x64_refinement.specs.Lemmas.Values use
+    IsWordSized, Represents, extend, holds_of_represents, holds_unit, holds_weaken, int_is_scalar,
+    represents_of_holds, scalar_of, scalar_size
+from RattleDenotation.Context use Action, gives, performs
+from RattleDenotation.Denotation use or_fault, run_action
+from RattleDenotation.Operations use Builtin, BuiltinAnswer, Call, Op
+from RattleFunction.Operations use at_builtin, resumed
+from RattleFunction.Proofs.Frame use Grows
+from RattleIntegers.Integer use pos
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Value use fits_iff
+from RattleLanguage.Syntax use IntTy, i128, u128
+from RattleLanguage.Value use Pointer, Value, fits, has_nan, int, is_signed, ptr, unit
+from RattleMachine.Thread use Caller, Computation, at_node
 from RattleTables.View use Extends
-from RattleTrees.Node use op
-from RattleTrees.Proofs.Tree use root-node
-from RattleTrees.Tree use node
-from std.Bool use false, true
-from std.Logic use inl
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use fault-bind, node-bind, pure-bind, root-node
+from RattleTrees.Tree use Tree, ◌>>=◌
+from native.Nat use pow-le-pow_right
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
 
--- ## What the code may access
+-- ## Values in words
 
-mod _ (this : Activation) where
-  pub reads_held : (now : MirState) (address : ℕ)
-      → can_read (held_at this.frame now address) ≡ true
-      → let ground = ground_in this now in
-        can_read (perm_of (memory_of ground.space ground.held λ _. 0) address) ≡ true
-  reads_held now address held = grind_qf only held
+stays_unsigned : (kind : Scalar) (word : ℕ)
+    → has_sign kind ≡ false
+    → word < 256 ^ byte_count (scalar_width kind)
+    → (extend kind word ≡ word) × word < 2 ^ 64
+stays_unsigned kind word is_unsigned = rw is_unsigned (at_width (scalar_width kind))
+  where
+    at_width : (w : Width)
+        → word < 256 ^ byte_count w
+        → (cond (is_narrow w) (word % 2 ^ bit_count w) word ≡ word) × word < 2 ^ 64
+    at_width Bits64 is_small = (refl, is_small)
+    at_width _ is_small = omega
 
-  pub still_reads : (now later : MirState) (start size : ℕ)
-      → held_at this.frame now ≼ held_at this.frame later
-      → MayRead (ground_in this now) start size
-      → MayRead (ground_in this later) start size
-  still_reads now later start _ holds_more may i inside =
-      (grind_qf only ((may i inside).0, holds_more (start + i)), (may i inside).1)
+unsigned_fits : (ty : IntTy) (n : ℕ) → IsWordSized ty → fits ty (pos n) ≡ true → n < 2 ^ 64
+unsigned_fits u128 _ never _ = absurd never
+unsigned_fits i128 _ never _ = absurd never
+unsigned_fits ty n _ is_in_range = omega ((fits_iff ty (pos n)).0 is_in_range).1
 
-  -- The runtime's routines may read these too, unlike the program's code.
-  abbrev pub AreHeld : MirState → (start size : ℕ) → Type 0
-  AreHeld now start size =
-      (i : ℕ)
-      → i < size
-      → (can_read (held_at this.frame now (start + i)) ≡ true) × start + i + 4096 < 2 ^ 47
+mod _ (it : Reader) (now : MirState) (word : ℕ) where
+  pub is_in : (value : Value) → Represents (Public it.call now) word value → IsIn it now word value
+  is_in =
+      holds_of_represents _ it.call.scene.host.is_linked.is_for_x86 (Describes it.call now)
+        now.memory word
 
-  pub still_held : (now later : MirState) (start size : ℕ)
-      → held_at this.frame now ≼ held_at this.frame later
-      → AreHeld now start size
-      → AreHeld later start size
-  still_held now later start _ holds_more may i inside =
-      (grind_qf only ((may i inside).0, holds_more (start + i)), (may i inside).1)
+  pub unit_is_in : IsIn it now word unit
+  unit_is_in =
+      holds_unit _ it.call.scene.host.is_linked.is_for_x86 (Describes it.call now) now.memory _
 
-  abbrev pub AreShared : MirState → (start size : ℕ) → Type 0
-  AreShared now start size =
-      (i : ℕ) → i < size → is_private (setting this) now.memory (start + i) ≡ false
+  -- An unsigned value needs no extension.
+  pub unsigned_in : (value : Value) (kind : Scalar)
+      → scalar_of value ≡ some kind
+      → has_sign kind ≡ false
+      → IsExactlyIn it now word value
+      → Represents (Public it.call now) word value
+  unsigned_in value kind has_kind is_unsigned is_exact =
+      let program = (setting it.call).program.declarations in
+      let is_for_x86 = it.call.scene.host.is_linked.is_for_x86 in
+      let size =
+        scalar_size program is_for_x86 (Describes it.call now) now.memory value kind has_kind in
+      let (same, is_word) = stays_unsigned kind word is_unsigned (rw size at is_exact.1) in
+      subst (λ n. Represents (Public it.call now) n value) same
+        (represents_of_holds program is_for_x86 (Describes it.call now) now.memory word value kind
+          has_kind is_word is_exact.0)
 
-  -- These bytes are what MIR has just read.
-  pub record HasLoaded (now : MirState) (start size : ℕ) (loaded : Mir.Bytes) : Type 0 where
-    pub may_read : MayRead (ground_in this now) start size
-    pub is_shared : AreShared now start size
-    pub is_in_block : (i : ℕ) → i < size → any (has_byte (start + i)) now.memory ≡ true
-    pub is_held : (i : ℕ) → i < size → can_read (held_at this.frame now (start + i)) ≡ true
-    pub stand : (bytes : Bytes) (i : ℕ)
-        → Agrees this now bytes
-        → i < size
-        → Stands this now (loaded i) (bytes (start + i))
+  pub pointer_in : (pointer : Pointer)
+      → IsExactlyIn it now word (ptr pointer)
+      → Represents (Public it.call now) word (ptr pointer)
+  pointer_in pointer = unsigned_in (ptr pointer) _ refl refl
 
-  pub still_loaded : {now later : MirState} {start size : ℕ} {loaded : Mir.Bytes} {next : Thread}
-      → HasStepped this now later next
-      → HasLoaded now start size loaded
-      → HasLoaded later start size loaded
-  still_loaded {now} {later} {start} {size} {loaded} stepped has = record {
-    may_read = still_reads now later start size stepped.holds_more has.may_read;
-    is_shared = λ i inside. rw stepped.memory (has.is_shared i inside);
-    is_in_block = λ i inside. rw stepped.memory (has.is_in_block i inside);
-    is_held = λ i inside. grind_qf only (has.is_held i inside, stepped.holds_more (start + i));
-    stand = λ bytes i agrees inside.
-        moved_to now later stepped.memory stepped.tables
-          (λ s. Stands this s (loaded i) (bytes (start + i)))
-          (has.stand bytes i
-            (still_agrees later now (sym stepped.memory) (sym stepped.tables) this agrees) inside);
+  pub is_exact : (value : Value) (kind : Scalar)
+      → scalar_of value ≡ some kind
+      → byte_count (scalar_width kind) ≡ 8
+      → IsInput it now word value
+      → IsExactlyIn it now word value
+  is_exact value kind has_kind is_wide input =
+      let size =
+        scalar_size (setting it.call).program.declarations it.call.scene.host.is_linked.is_for_x86
+          (Describes it.call now) now.memory value kind has_kind
+        ∙ is_wide in
+      (input.0, subst⁻¹ (λ count. word < 256 ^ count) size (input.2 (omega only size)))
+
+  pub is_input :
+      (value : Value) → it.IsWhole word → IsExactlyIn it now word value → IsInput it now word value
+  is_input _ whole exact = (exact.0, whole,
+      λ short. omega only (exact.1, pow-le-pow_right {n = 256} (omega only) {j = 8} short))
+
+  pub pointer_input : (pointer : Pointer)
+      → IsInput it now word (ptr pointer)
+      → Represents (Public it.call now) word (ptr pointer)
+  pointer_input pointer input = pointer_in pointer (is_exact (ptr pointer) _ refl refl input)
+
+  pub number_in : (ty : IntTy) (n : ℕ)
+      → IsWordSized ty
+      → is_signed ty ≡ false
+      → IsExactlyIn it now word (int ty (pos n))
+      → (word ≡ n) × word < 2 ^ 64
+  number_in ty n is_sized is_unsigned is_exact =
+      let represents =
+        unsigned_in (int ty (pos n)) _ (int_is_scalar ty (pos n) is_sized) is_unsigned is_exact in
+      let is_small = unsigned_fits ty n is_sized represents.0 in omega only (represents.1, is_small)
+
+  pub still_in : (later : MirState) (value : Value)
+      → Grows (setting it.call) now.memory later.memory
+      → Extends now.tables.view later.tables.view
+      → IsIn it now word value
+      → IsIn it later word value
+  still_in later _ memory tables = holds_weaken (still_stands it.call now later memory tables)
+
+-- ## Actions
+
+mod _ {it : Reader} {taken : Taken} {from to : it.Code} {known : Known} {now : MirState}
+    {Given : Facts it} {result : it.Word} where
+  pub faults : Operates it taken from to known now (run_action none) Given result
+  faults = record { finds = λ next _ _ _ _ _ _ _ _ _. as_tree (fault-bind next) at_fault }
+
+  pub unless_none : {A : Type 0} (option : Option A) (action : A → Option Action)
+      → ((a : A)
+          → option ≡ some a
+          → Operates it taken from to known now (run_action (action a)) Given result)
+      → Operates it taken from to known now (run_action (bind option action)) Given result
+  unless_none none _ _ = faults
+  unless_none (some a) _ rest = rest a refl
+
+  pub when_allowed : (test : Bool) (action : Option Action)
+      → (test ≡ true → Operates it taken from to known now (run_action action) Given result)
+      → Operates it taken from to known now (run_action (cond test action none)) Given result
+  when_allowed false _ _ = faults
+  when_allowed true _ rest = rest refl
+
+  pub given_more : {action : Tree (Op ⊕ Call) Value} {Less : Facts it}
+      → ((regs : it.Regs) (bytes : Bytes)
+          → Shows it known now regs bytes
+          → Given regs bytes
+          → Less regs bytes)
+      → Operates it taken from to known now action Less result
+      → Operates it taken from to known now action Given result
+  given_more implies operates = record {
+    finds = λ next hidden points scope Extra fits lasts settled given.
+        operates.finds next hidden points scope Extra fits lasts settled
+          λ regs bytes shows. implies regs bytes shows.0 (given regs bytes shows);
   }
 
--- ## MIR's side
-
-if_public :
-    {it : Reader} {points : Points it.call.mid} {now : MirState} {code : it.Code} {Holds : Facts it}
-    {tree : Computation} (pointer : Pointer)
-    → ((regs : it.Regs) (bytes : Bytes) → Holds regs bytes → Public it.call now pointer.provenance)
-    → (MayFollow (setting it.call) now.memory pointer × IsShared now.memory pointer
-        → At it points tree now code Holds)
-    → At it points tree now code Holds
-if_public {it} {now} pointer shown rest =
-    learning_shared pointer
-      (λ regs bytes holds.
-        public_is_shared (Describes it.call now) now.memory pointer (shown regs bytes holds))
-      λ is_shared.
-        rest (may_follow_shared (setting it.call) now.memory pointer is_shared, is_shared)
-
-mod _ {it : Reader} {points : Points it.call.mid} {now : MirState} {code : it.Code}
-    {Holds : Facts it} {slots : Slots} where
-  pub at_following_load : (from : Pointer) (size align : ℕ) (next : Mir.Bytes → Computation)
-      → IsLaidOut it.call slots now
-      → MayFollow (setting it.call) now.memory from × (0 < size → IsShared now.memory from)
-      → ((loaded : Mir.Bytes) (later : MirState)
-          → HasStepped it.call now later (resumed (next loaded) it.call.site.callers)
-          → later.frames ≡ now.frames
-          → HasLoaded it.call later from.address size loaded × IsLive later.memory from size
-          → At it points (next loaded) later code Holds)
-      → At it points (node (op (inl (on_memory (load from size align))) next)) now code Holds
-  at_following_load from size align next laid_out may rest = record {
-    goes = λ is_running.
-        let is_at =
-          is_running
-          ∙ ap (λ top. at_node top it.call.site.callers)
-              (root-node (op (inl (on_memory (load from size align))) next)) in
-        by_load it.call from size align next it.call.site.callers is_at laid_out may
-          λ loaded later stepped is_live facts.
-            having_moved it.call.frame it.call.mid _ true false (
-              (rest loaded later stepped (stepped.frames ∙ rw is_at)
-                  (record {
-                    may_read = λ i inside. (reads_held it.call later _ (facts i inside).may_read,
-                        (facts i inside).is_low);
-                    is_shared =
-                        λ i inside. rw stepped.memory (grind_qf only (facts i inside).is_in_block);
-                    is_in_block = λ i inside. rw stepped.memory (facts i inside).is_in_block;
-                    is_held = λ i inside. (facts i inside).may_read;
-                    stand = λ bytes i agrees inside.
-                        moved_to now later stepped.memory stepped.tables
-                          (λ s. Stands it.call s (loaded i) (bytes (from.address + i)))
-                          ((facts i inside).stands bytes (
-                            still_agrees later now (sym stepped.memory) (sym stepped.tables) it.call
-                              agrees));
-                  },
-                    rw stepped.memory is_live)).goes
-                stepped.thread);
+  -- A test of MIR's state that Mid's state decides may be used before Mid moves.
+  pub learning_of : {action : Tree (Op ⊕ Call) Value} (test : Bool)
+      → ((regs : it.Regs) (bytes : Bytes)
+          → Shows it known now regs bytes
+          → Given regs bytes
+          → test ≡ true)
+      → (test ≡ true → Operates it taken from to known now action Given result)
+      → Operates it taken from to known now action Given result
+  learning_of test shown operates = record {
+    finds = λ next hidden points scope Extra fits lasts settled given rest.
+        learning test (λ regs bytes shows. shown regs bytes shows.0 (given regs bytes shows))
+          λ holds.
+            (operates holds).finds next hidden points scope Extra fits lasts settled given rest;
   }
 
-  pub at_following_store :
-      (to : Pointer) (size align : ℕ) (stored : Mir.Bytes) (next : Unit {0} → Computation)
-      → IsLaidOut it.call slots now
-      → MayFollow (setting it.call) now.memory to × (0 < size → IsShared now.memory to)
-      → ((later : MirState)
-          → HasStored it.call slots now to size stored
-              (resumed (next tt) it.call.site.callers)
-              later
-          → At it points (next tt) later code Holds)
-      → At it points (node (op (inl (on_memory (store to size align stored))) next)) now code Holds
-  at_following_store to size align stored next laid_out may rest = record {
-    goes = λ is_running.
-        by_store it.call to size align stored next it.call.site.callers
-          (is_running
-            ∙ ap (λ top. at_node top it.call.site.callers)
-                (root-node (op (inl (on_memory (store to size align stored))) next)))
-          laid_out may
-          λ later has_stored.
-            having_moved it.call.frame it.call.mid _ true false
-              ((rest later has_stored).goes has_stored.goes_on);
+  -- MIR has the value at once, and the code computes it.
+  pub giving_found : (value : Value)
+      → has_nan value ≡ false
+      → ((tree : Computation)
+          → Finds it taken from to known now tree Given {Answer = Unit {0}}
+              (λ _. tree)
+              (λ _ _. Unit)
+              λ _ later regs _.
+                IsIn it later (it.operand regs result) value × it.operand regs result < 2 ^ 64)
+      → Operates it taken from to known now (run_action (gives value)) Given result
+  giving_found value has_no_nan finds = record {
+    finds = λ next _.
+        finds_less (finds (run_action (gives value) >>= next)) (λ _ _ _ given. given)
+          λ _ _ _ _. (value, pure-bind value next, has_no_nan, λ _ _ _ has. has);
   }
 
-  pub at_load : (from : Pointer) (size align : ℕ) (next : Mir.Bytes → Computation)
-      → IsLaidOut it.call slots now
-      → ((regs : it.Regs) (bytes : Bytes) → Holds regs bytes → Public it.call now from.provenance)
-      → ((loaded : Mir.Bytes) (later : MirState)
-          → HasStepped it.call now later (resumed (next loaded) it.call.site.callers)
-          → later.frames ≡ now.frames
-          → HasLoaded it.call later from.address size loaded
-          → At it points (next loaded) later code Holds)
-      → At it points (node (op (inl (on_memory (load from size align))) next)) now code Holds
-  at_load from size align next laid_out shown rest = if_public from shown λ (may, is_shared).
-      at_following_load from size align next laid_out (may, λ _. is_shared)
-        λ loaded later stepped frames has. rest loaded later stepped frames has.0
+-- There is no code.
+pub finds_at_once :
+    {it : Reader} {taken : Taken} {code : it.Code} {known : Known} {now : MirState}
+    {tree : Computation} {Given : Facts it}
+    → Finds it taken code code known now tree Given {Answer = Unit {0}}
+        (λ _. tree)
+        (λ _ later. later ≡ now)
+        λ _ _. Given
+finds_at_once {now} _ _ _ _ _ settled given rest =
+    knowing _ (λ regs bytes shows. (shows, given regs bytes shows))
+      (rest tt now is_now settled refl)
 
-  pub at_store :
-      (to : Pointer) (size align : ℕ) (stored : Mir.Bytes) (next : Unit {0} → Computation)
-      → IsLaidOut it.call slots now
-      → ((regs : it.Regs) (bytes : Bytes) → Holds regs bytes → Public it.call now to.provenance)
-      → ((later : MirState)
-          → HasStored it.call slots now to size stored
-              (resumed (next tt) it.call.site.callers)
-              later
-          → At it points (next tt) later code Holds)
-      → At it points (node (op (inl (on_memory (store to size align stored))) next)) now code Holds
-  at_store to size align stored next laid_out shown rest = if_public to shown λ (may, is_shared).
-      at_following_store to size align stored next laid_out (may, λ _. is_shared) rest
-
--- ## After a store
-
-mod _ (this : Activation) {slots : Slots} {now later : MirState} {to : Pointer} {size : ℕ}
-    {stored : Mir.Bytes} {thread : Thread}
-    (has_stored : HasStored this slots now to size stored thread later) where
-  pub same_tables : Extends now.tables.view later.tables.view
-  same_tables = rw has_stored.tables (same_view now.tables.view)
-
-  pub may_write_stored : MayWrite (ground_in this later) to.address size
-  may_write_stored i inside =
-      let writes = has_stored.writes i inside in
-      (grind_qf only (writes.0, has_stored.is_apart i inside), writes.1)
-
-  -- MIR's pointer doesn't reach the code's own bytes.
-  pub spares_hidden : (address : ℕ)
-      → is_private (setting this) now.memory address ≡ true
-      → in_range (range to.address size) address ≡ false
-  spares_hidden address hidden =
-      by_test (in_range (range to.address size) address)
-        (λ inside.
-          let place : (address - to.address < size)
-              × (to.address + (address - to.address) ≡ address) =
-            grind_qf only inside in
-          let shared = (has_stored.writes _ place.0).2 in
-          absurd (grind_qf only (rw place.1 at shared, hidden)))
-        λ outside. outside
-
-mod _ (it : Reader) (scope : Scope) (known : Known) {now later : MirState} {to : Pointer} {size : ℕ}
-    {stored : Mir.Bytes} {thread : Thread}
-    (has_stored : HasStored it.call known.slots now to size stored thread later) where
-  pub settled_after_store : ⦃laws : Obeys it⦄ {any_bytes : Bytes}
-      → IsWellFormed (setting it.call) now.memory any_bytes
-      → it.IsSettled scope known now
-      → AreHidden known.loans
-      → it.IsSettled scope known later × IsLater it known now known later
-  settled_after_store ⦃laws⦄ {any_bytes} valid settled hidden =
-      (laws.settled_after_growing scope known now later any_bytes valid
-          (record {
-            is_laid_out = has_stored.is_laid_out;
-            same_frames = has_stored.frames;
-            memory = has_stored.grows;
-            tables = same_tables it.call has_stored;
-            stays_private = has_stored.same_private;
-            keeps_blocks = inl hidden;
-          })
-          settled,
-        record {
-          slots = λ _. inl refl;
-          frames = refl;
-          memory = has_stored.grows;
-          tables = same_tables it.call has_stored;
-        })
-
-  pub leaves_after_store : {taken : Taken} {regs new_regs : it.Regs} {bytes new : Bytes}
-      → Leaves it scope taken later regs bytes later new_regs new
-      → Leaves it scope taken now regs bytes later new_regs new
-  leaves_after_store leaves = record {
-    memory = has_stored.grows;
-    tables = same_tables it.call has_stored;
-    registers = leaves.registers;
-    temporaries = leaves.temporaries;
-  }
-
--- ## The rule
-
-mod _ {it : Reader} ⦃laws : Obeys it⦄ {taken : Taken} {known : Known} {now : MirState}
-    {Given : Facts it} where
-  -- What MIR does next may depend on what it loaded.
-  pub finds_after_load :
-      {from to : it.Code} {Answer : Type 0} {onward : Answer → Computation}
-      {IsAnswer : Answer → MirState → Type 0} {Gives : Answer → MirState → Facts it}
-      (source : Pointer) (size align : ℕ) (next : Mir.Bytes → Computation)
-      → ((regs : it.Regs) (bytes : Bytes) → Given regs bytes → Public it.call now source.provenance)
-      → ((loaded : Mir.Bytes) (later : MirState)
-          → HasStepped it.call now later (resumed (next loaded) it.call.site.callers)
-          → HasLoaded it.call later source.address size loaded
-          → Finds it taken from to known later (next loaded) Given onward IsAnswer Gives)
-      → Finds it taken from to known now
-          (node (op (inl (on_memory (load source size align))) next))
-          Given onward IsAnswer Gives
-  finds_after_load source size align next shown finds points scope Extra fits lasts settled given
-        rest =
-      at_load source size align next (steady it settled).is_laid_out
-        (λ regs bytes shows. shown regs bytes (given regs bytes shows))
-        λ loaded later stepped same_frames has_loaded.
-          finds_moved later stepped.memory stepped.tables same_frames stepped.holds_more
-            (finds loaded later stepped has_loaded) points scope Extra fits lasts settled given rest
+-- Where MIR stands once it is about to perform an operation.
+pub at_operation :
+    (o : Builtin) (result : BuiltinAnswer o → Option Value) (next : Value → Computation)
+    (callers : List Caller)
+    → resumed (run_action (performs o result) >>= next) callers
+      ≡ at_builtin o (λ answer. or_fault (result answer) >>= next) callers
+at_operation o result next callers =
+    ap (λ tree. resumed tree callers) (node-bind _ next)
+    ∙ ap (λ top. at_node top callers) (root-node _)

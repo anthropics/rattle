@@ -1,533 +1,807 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Refusals and advice. Nothing is read back here: the parts are written out if the refusal is heard.
+//! From a refutation to a term, by reflection (Boutin): the kernel adds up the facts, each with its factor, and sees that the sum is absurd.
+//!
+//! The term is a closed function of the atoms and of the facts, so its check never computes inside an atom; atoms in which there is
+//! nothing to compute may do without that ([`Shared`]). A sum that is shared or deep is *cut*: a `let` names it, it counts as one more
+//! unknown, and the equation that it is joins a sum only where it does not cancel.
 
-use super::Call;
-use super::atoms::Is;
-use super::goal::{PARTS, Step};
-use super::kit::K;
-use super::lemmas::{GROWN, TAKEN, TRIED};
-use super::means::{Ended, PAST, Refusal};
-use super::read::{Atom, MONOMIALS};
-use super::solve::Stop;
-use crate::fields::{self, Missed};
+use super::kit::{K, Kit, Numerals};
 use crate::int::Int;
-use crate::matcher::Frame;
-use crate::no::{Class, Fields, No, Part};
+use crate::linear::{Constraint, Refutation};
 use crate::tc::Tc;
-use antt_tree::Place;
-use antt_tree::finding::Kind;
-use antt_values::{Cx, Machine, Tag, Tm, Val, View};
+use antt_values::{Binder, ConId, Map, Node as Tn, Set, Tm};
+use std::collections::BTreeMap;
 
-pub const NOT_READ: &str = "omega-goal-is-not-read";
-pub const TOO_MANY_PARTS: &str = "omega-goal-has-too-many-parts";
-/// How many atoms and premises are shown, and how many bytes of each.
-const SHOWN: [usize; 2] = [8, 3];
-const BYTES: u32 = 300;
-/// The nodes of a goal with no atom that is shown, and the steps of a look for advice.
-const SHORT: u64 = 64;
-const A_LOOK: u64 = 20_000;
+/// A sum that is named twice is cut from so many summands on, and any sum at this height.
+const SHARED: u64 = 4;
+const HIGH: u32 = 200;
+/// So many facts stand in one nest of constructors.
+const NEST: usize = 100;
+/// How many products of machine words count as a unit of the meter.
+const PRODUCTS: u64 = 8;
 
-pub fn no(class: Class, code: &'static str, at: Place) -> Box<No> {
-    No::new(Kind::TacticRefused, class, code, at)
+/// A number as the module's `Ex` has it, by its place in [`Exs`].
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Ex(pub u32);
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum Node {
+    Num(Int),
+    /// an atom, by the caller's number for it
+    At(u32),
+    Suc(Ex),
+    Add(Ex, Ex),
+    Mul(Ex, Ex),
 }
 
-fn number(n: usize) -> Part {
-    Part::Number(n as i128)
+/// Each node once; its parts stand before it.
+#[derive(Clone, Default)]
+pub struct Exs {
+    nodes: Vec<Node>,
+    known: Map<Node, Ex>,
 }
 
-fn maybe<T>(it: Option<T>, part: impl FnOnce(T) -> Part) -> Part {
-    it.map_or(Part::Absent, part)
-}
-
-fn more(no: Box<No>, code: &'static str, fields: Fields) -> Box<No> {
-    no.with("@more", Part::Form(code, fields))
-}
-
-pub fn too_many_parts(tc: &Tc) -> Box<No> {
-    no(Class::BoundMet, TOO_MANY_PARTS, tc.at)
-        .with("parts", number(PARTS as usize))
-        .with("steps", Part::Number(tc.more(super::SHARE).into()))
-}
-
-pub fn ill_typed(tc: &Tc, cx: Cx, proof: Tm, ty: Val) -> Box<No> {
-    let code = "omega-built-what-the-kernel-refuses";
-    no(Class::KernelRefusedWhatWasBuilt, code, tc.at).with("refusal", Part::Kernel(cx, proof, ty))
-}
-
-pub fn not_determined(
-    tc: &mut Tc,
-    (ty, what, at): (Val, &'static str, Place),
-    open: antt_values::Opening,
-) -> Box<No> {
-    let (code, ty) = ("omega-goal-is-not-determined", tc.without_lets(tc.cx, ty));
-    No::new(Kind::CannotInfer, Class::NotDeterminedYet, code, at)
-        .with("refusal", Part::Open(Part::Tm(tc.cx, ty).into(), what))
-        .about(open)
-}
-
-/// For a call that breaks off: the part in hand, unless the way to it is long.
-pub fn doing(call: &mut Call) -> Part {
-    let way = call.place.way.clone();
-    let told = call.place.part.is_some() && way.len() <= PARTS as usize;
-    let way = call.way(if told { &way } else { &[] });
-    Part::Form("omega-solving", vec![("way", way)])
-}
-
-fn bound(stop: Stop, [splits, cases]: [&'static str; 2]) -> Part {
-    let (form, most) = match stop {
-        Stop::Atoms(n) => ("Atoms", n),
-        Stop::Facts(n) => ("Facts", n),
-        Stop::Splits(n) => (splits, n),
-        Stop::Cases(n) => (cases, n),
-        Stop::Steps(n) => ("Steps", n as usize),
-    };
-    Part::Form(form, vec![("most", number(most))])
-}
-
-impl Call<'_, '_, '_> {
-    /// A value of a context that extends the call's by the variables bound on the way here.
-    fn under_names(&self, cx: Cx, v: Val) -> Part {
-        let bound = (cx.depth - self.cx.depth) as usize;
-        Part::Under(
-            cx,
-            v,
-            self.place.names[..bound.min(self.place.names.len())].into(),
-        )
-    }
-
-    fn says(&self, cx: Cx, v: Val) -> Part {
-        Part::Form("@says", vec![("", self.under_names(cx, v))])
-    }
-
-    /// The variable that `cx` has bound last, as prints call it.
-    fn last_bound(&mut self, cx: Cx) -> Part {
-        let bound = (cx.depth - self.cx.depth) as usize;
-        Part::TmUnder(
-            cx,
-            self.tc.m.out().var(0),
-            self.place.names[..bound.min(self.place.names.len())].into(),
-        )
-    }
-
-    fn way(&mut self, way: &[Step]) -> Part {
-        let step = |it: &Step| match *it {
-            Step::Field(name) => Part::Form("Field", vec![("name", Part::label(name))]),
-            Step::Under(cx) => Part::Form("Under", vec![("binder", self.last_bound(cx))]),
-        };
-        Part::List(way.iter().map(step).collect())
-    }
-
-    fn kind_of(&mut self, cx: Cx, head: Val) -> Option<Part> {
-        let named = |form, name| Part::Form(form, vec![("name", name)]);
-        Some(match self.tc.m.view(head) {
-            View::Type(_) => Part::Word("Universe"),
-            View::Pi(..) if self.tc.term_pi(head).is_some() => Part::Word("Function"),
-            View::Pi(..) => Part::Word("FunctionOfADimension"),
-            View::Ext(1, family, _) => {
-                let one = !self.tc.m.terms.mentions(family, 0, 1);
-                let ends_in = (self.tc.ends(head).filter(|_| one)).map(|it| self.says(cx, it.2));
-                Part::Form("Path", vec![("ends_in", ends_in.unwrap_or(Part::Absent))])
-            }
-            View::Ext(..) => Part::Word("Extension"),
-            View::RecTy(labels, all)
-                if all.len() > 1 && labels == self.tc.m.out().positions(all.len()) =>
-            {
-                Part::Form("Product", vec![("of", number(all.len()))])
-            }
-            View::RecTy(_, all) => Part::Form("RecordType", vec![("fields", number(all.len()))]),
-            View::Data(d, sort, ..) => {
-                let which = vec![("of", Part::Ref(d.0)), ("at", number(sort as usize))];
-                named("DataType", Part::Form("sort", which))
-            }
-            View::Record(r, ..) => named("Record", Part::Writable(r.0)),
-            View::Sub(..) => Part::Word("CubicalSubtype"),
-            _ => return None,
+impl Exs {
+    pub fn mk(&mut self, node: Node) -> Ex {
+        let next = Ex(self.nodes.len() as u32);
+        *self.known.entry(node.clone()).or_insert_with(|| {
+            self.nodes.push(node);
+            next
         })
     }
 
-    /// What the part is by its head form; and the definition that it is stuck on.
-    fn what_it_is(&mut self, cx: Cx, head: Val) -> (Part, Option<u32>) {
-        if let Some(kind) = self.kind_of(cx, head) {
-            let declared = fields::declared_record(self.tc.m, head);
-            let form = match declared.and_then(|r| fields::private_field(self.tc, r)) {
-                Some(f) => Part::Form(
-                    "HasAPrivateField",
-                    vec![("kind", kind), ("field", Part::label(f))],
-                ),
-                None => Part::Form("OfAKind", vec![("kind", kind)]),
-            };
-            return (form, None);
-        }
-        let (mut on, mut taken_apart) = (head, false);
-        while self.tc.m.is_frame(on) {
-            self.tc.m.deeper();
-            taken_apart = matches!(self.tc.m.view(on), View::Elim(..));
-            let below = self.tc.m.part(on, 0);
-            on = self.tc.m.force(below);
-        }
-        match self.tc.m.view(on) {
-            View::Var(l) if l < cx.depth => {
-                let written = l >= self.tc.cx.depth || self.tc.written.contains(&l);
-                let fields = vec![
-                    ("variable", self.under_names(cx, on)),
-                    ("splitting_helps", Part::Flag(taken_apart && written)),
-                ];
-                (Part::Form("StuckOnAVariable", fields), None)
-            }
-            View::Rigid(d, ..) if self.tc.m.is_operation(on) => {
-                let fields = vec![("operation", Part::Writable(d.0))];
-                (Part::Form("StuckOnANativeOperation", fields), None)
-            }
-            View::Rigid(d, ..) if self.tc.is_sealed(d) => {
-                let fields = vec![
-                    ("definition", Part::Writable(d.0)),
-                    ("in_a_signature", Part::Flag(self.tc.stands.signature)),
-                ];
-                (Part::Form("StuckOnWhatDoesNotUnfold", fields), Some(d.0))
-            }
-            _ => (Part::Absent, None),
-        }
+    pub fn node(&self, e: Ex) -> &Node {
+        &self.nodes[e.0 as usize]
     }
+}
 
-    pub fn not_read(&mut self, cx: Cx, ty: Val) -> Box<No> {
-        let head = self.tc.m.force(ty);
-        self.a_function_may_turn |= match self.tc.m.view(head) {
-            View::Type(_) => false,
-            View::Data(d, sort, ..) => !self.tc.m.data(d).sorts[sort as usize].indices.is_empty(),
-            _ => true,
-        };
-        let mut it = no(Class::CallIllFormed, NOT_READ, self.tc.at);
-        it.says_little = Some(4);
-        if self.for_search {
-            return it;
-        }
-        let (is, shut) = self.what_it_is(cx, head);
-        let (way, stand_ins) = (self.place.way.clone(), self.place.stand_ins.clone());
-        let whole = self.tc.m.force(self.goal);
-        let whole = (!way.is_empty())
-            .then(|| self.kind_of(self.cx, whole))
-            .flatten();
-        let stand_in = |(cx, way): &(Cx, Vec<Step>)| {
-            Part::Row(vec![
-                ("variable", self.last_bound(*cx)),
-                ("way", self.way(way)),
-            ])
-        };
-        let stand_ins = stand_ins.iter().map(stand_in).collect();
-        let computed = Part::Form("@head", vec![("", self.under_names(cx, ty))]);
-        if let Some(d) = shut {
-            it.says_little = Some(2);
-            it = it.with("@abstract", Part::Ref(d));
-        }
-        it.with("way", self.way(&way))
-            .with("shown", self.says(cx, ty))
-            .with("computes_to", computed)
-            .with("is", is)
-            .with("whole_is", whole.unwrap_or(Part::Absent))
-            .with("stand_ins", Part::List(stand_ins))
-    }
+/// `a ≡ b` if `eq`, else `a ≤ b`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Says {
+    pub eq: bool,
+    pub a: Ex,
+    pub b: Ex,
+}
 
-    pub fn did_not_enter(&mut self, no: Box<No>) -> Box<No> {
-        match self
-            .large
-            .filter(|it| it.0.depth == self.cx.depth && !self.for_search)
-        {
-            Some((cx, field)) => more(
-                no,
-                "omega-did-not-enter",
-                vec![("field", Part::Val(cx, field))],
-            ),
-            None => no,
-        }
-    }
+/// What the solver was asked, in the caller's terms.
+pub struct Asked<'a> {
+    pub exs: &'a Exs,
+    /// the statements of which the caller has proofs
+    pub facts: &'a [Says],
+    /// Of each constraint that the refutation uses: it is the sum of `k·(b - a)` over these facts, multiplied out. The first is the
+    /// fact that it stands for, with `k` = 1; the others are equations.
+    pub rows: &'a dyn Fn(usize) -> Vec<(usize, Int)>,
+    /// what each variable stands for: an atom, or a product of atoms
+    pub vars: &'a [Ex],
+    /// An order, and the fact that denies it. Where [`Plan::follows`], the term proves the order and takes no proof of that fact.
+    pub goal: Option<(Says, usize)>,
+}
 
-    fn part(&mut self) -> [Part; 2] {
-        let (place, way) = (self.place.mark().0, self.place.way.clone());
-        let (cx, ty) = place.part.expect("a statement is proved for a part");
-        let under = way.iter().any(|it| matches!(it, Step::Under(_)));
-        let part = (!way.is_empty()).then(|| {
-            Part::Row(vec![
-                ("way", self.way(&way)),
-                ("shown", self.says(cx, ty)),
-                ("statement", number(place.statement[0])),
-                ("statements", number(place.statement[1])),
-                ("under_a_binder", Part::Flag(under)),
-            ])
-        });
-        let turned = |it| self.says(cx, it);
-        [part.unwrap_or(Part::Absent), maybe(place.turned, turned)]
-    }
+/// `term` is closed, and states its type: a function of these atoms and then of proofs of these facts, to ⊥ or to the goal.
+pub struct Written {
+    pub term: Tm,
+    pub atoms: Vec<u32>,
+    pub facts: Vec<usize>,
+}
 
-    fn reading(&mut self, cx: Cx, it: &Refusal) -> Part {
-        let ([part, turned], seen) = (self.part(), &it.seen);
-        let last = |stop| bound(stop, ["SplitsRead", "SplitsMade"]);
-        let at_atoms = it
-            .at_atoms
-            .as_ref()
-            .filter(|it| it.fitted || it.cut)
-            .map(|its| {
-                let wanted = its.wanted.iter().take(SHOWN[1]);
-                let wanted = wanted.map(|&ty| Part::Clipped(self.says(cx, ty).into(), BYTES));
-                let bounds = [("taken", TAKEN), ("grown", GROWN), ("tried", TRIED)];
-                let bounds = |()| Part::Row(bounds.map(|it| (it.0, number(it.1))).into());
-                Part::Row(vec![
-                    ("facts", number(seen.instances)),
-                    ("wanted", Part::List(wanted.collect())),
-                    (
-                        "more_wanted",
-                        number(its.wanted.len().saturating_sub(SHOWN[1])),
-                    ),
-                    ("cut_at", maybe(its.cut.then_some(()), bounds)),
-                    ("stopped_at", maybe(its.stopped, last)),
-                ])
-            });
-        let missed = it.laid.missed.as_ref();
-        let by_functions = (it.at_atoms.as_ref()).is_some_and(|it| it.by_functions);
-        Part::Row(vec![
-            ("part", part),
-            ("turned", turned),
-            ("hypotheses_read", number(seen.read)),
-            ("from_fields", maybe(missed, |_| number(seen.from_fields))),
-            ("splits", number(seen.splits)),
-            ("apart", number(seen.apart)),
-            ("untried", number(seen.untried)),
-            ("unread", number(self.unread_in_reach(by_functions))),
-            ("beyond", number(seen.beyond + it.sums_left_out)),
-            ("fields", maybe(missed, |it| it.told(cx))),
-            ("multiplying_stopped_at", maybe(it.multiplying, number)),
-            (
-                "a_product_was_left_past",
-                maybe(
-                    seen.a_product_was_left.then_some(MONOMIALS as usize),
-                    number,
-                ),
-            ),
-            ("splitting_stopped_at", maybe(it.splitting, last)),
-            ("at_atoms", at_atoms.unwrap_or(Part::Absent)),
-        ])
-    }
+/// The nodes that it makes and its loops are paid for from the meter of `tc`, here and below.
+pub fn refutation(tc: &mut Tc, kit: &mut Kit, asked: &Asked, it: &Refutation) -> Written {
+    Plan::of(tc, asked, it).closed(tc, kit, asked, it)
+}
 
-    pub fn refusal(&mut self, cx: Cx, ty: Val, it: Refusal) -> Box<No> {
-        self.enters(cx);
-        let at = self.tc.at;
-        let mut told = match &it.ended {
-            Ended::Fails(values) => self.fails(cx, ty, values, &it),
-            &Ended::Stopped(Stop::Steps(most)) => no(Class::BoundMet, "omega-solving-stopped", at)
-                .with("most", Part::Number(most.into()))
-                .with("read", self.reading(cx, &it)),
-            &Ended::Stopped(stop) => {
-                let [part, turned] = self.part();
-                no(Class::BoundMet, "omega-reading-stopped", at)
-                    .with("met", bound(stop, ["Splits", "Cases"]))
-                    .with("part", part)
-                    .with("turned", turned)
-            }
-        };
-        if it.gave_up {
-            let steps = Part::Number(self.tc.more(PAST).into());
-            told = more(
-                told,
-                "omega-gave-up-past-its-bounds",
-                vec![("steps", steps)],
-            );
-        }
-        if self.for_search || !self.tc.advises() {
-            return told;
-        }
-        self.advised(cx, told, &it)
-    }
+/// A function of atoms to a proof of `a ≡ b`, which are equal once both are multiplied out; `facts` is empty.
+pub fn equal(tc: &mut Tc, kit: &mut Kit, exs: &Exs, a: Ex, b: Ex) -> Written {
+    let names = &mut Names::met(tc, exs, &[], [b, a]);
+    let mut w = Writer::new(tc, kit, exs, names);
+    let says = w.types(&[Says { eq: true, a, b }])[0];
+    let proof = w.same([a, b], 0, 1);
+    w.written(Vec::new(), &[], says, proof)
+}
 
-    fn fails(&mut self, cx: Cx, ty: Val, values: &[(Atom, Int)], it: &Refusal) -> Box<No> {
-        let few = values.len() <= SHOWN[0];
-        let told = values.iter().filter(|it| few || !it.1.is_zero());
-        let told = told
-            .filter_map(|it| Some((it.0, it.1.to_i128()?)))
-            .take(SHOWN[0]);
-        let (mut fails_at, mut quoted) = (Vec::new(), Vec::new());
-        for (atom, value) in Vec::from_iter(told) {
-            let atom = self.shown(atom);
-            let atom = Part::Clipped(self.says(cx, atom).into(), BYTES);
-            quoted.push(atom.clone());
-            fails_at.push(Part::Row(vec![
-                ("atom", atom),
-                ("value", Part::Number(value)),
-            ]));
-        }
-        let heard = !(self.for_search || self.tc.may_be_passed_over());
-        let closed = heard && it.seen.atoms.is_empty();
-        let closed = closed.then(|| self.closed(cx, ty)).flatten();
-        let untied = heard
-            .then(|| self.untied(cx, values, &it.seen.atoms))
-            .flatten();
-        // (the host looks in the goal for definitions that do not unfold)
-        quoted.extend(closed.clone());
-        let vain = vec![
-            ("goal", Part::Val(self.cx, self.goal)),
-            ("quoted", Part::List(quoted)),
-        ];
-        let no = no(
-            Class::NothingFound,
-            "omega-goal-does-not-follow",
-            self.tc.at,
+/// What a refutation uses.
+pub struct Plan {
+    /// the caller's facts
+    pub facts: Vec<usize>,
+    /// of each block: places in `facts`, with their factors
+    sums: Vec<Vec<(usize, Int)>>,
+    names: Names,
+    /// its denial has the place after the facts
+    goal: Option<(Says, usize)>,
+}
+
+impl Plan {
+    pub fn of(tc: &mut Tc, asked: &Asked, it: &Refutation) -> Plan {
+        let (mut facts, mut place) = (Vec::new(), Map::default());
+        let mut sums = Vec::from_iter(
+            it.blocks
+                .iter()
+                .map(|b| summed(tc, asked, it.given, &b.clash)),
         );
-        (if heard {
-            more(no, "searched-in-vain", vain)
-        } else {
-            no
-        })
-        .with("fails_at", Part::List(fails_at))
-        .with("atoms", number(values.len()))
-        .with(
-            "at_zero",
-            number(values.iter().filter(|it| it.1.is_zero()).count()),
-        )
-        .with("closed", closed.unwrap_or(Part::Absent))
-        .with("untied", untied.unwrap_or(Part::Absent))
-        .with("read", self.reading(cx, it))
-    }
-
-    /// Work for words alone, whose steps are given back.
-    fn for_words<T>(&mut self, work: impl FnOnce(&mut Tc) -> Option<T>) -> Option<T> {
-        self.tc.for_a_note(A_LOOK, work).flatten()
-    }
-
-    fn closed(&mut self, cx: Cx, ty: Val) -> Option<Part> {
-        let short = self.for_words(|tc| {
-            let head = tc.m.force(ty);
-            let it = tc.m.quote(cx, head);
-            tc.m.terms.sizes(it, SHORT).1.map(|_| it)
-        })?;
-        let it = Part::TmUnder(cx, short, self.place.names.as_slice().into());
-        Some(Part::Form("@written", vec![("", it)]))
-    }
-
-    /// An atom that names a variable which is an atom too.
-    fn untied(&mut self, cx: Cx, values: &[(Atom, Int)], all: &[Atom]) -> Option<Part> {
-        let level = |tc: &Tc, v| match tc.m.view(v) {
-            View::Var(l) if l < cx.depth => Some((l, v)),
-            _ => None,
-        };
-        let shown = Vec::from_iter(all.iter().map(|&it| self.shown(it)));
-        let variables = Vec::from_iter(shown.into_iter().filter_map(|v| level(self.tc, v)));
-        // (what is known of an operation ties it to its operands, but for these; of a division, if it is by a numeral)
-        let loose = |it: Atom| match self.class(it).is {
-            Is::Plain | Is::Op(K::Mul | K::Pow, ..) => Some((it, None)),
-            Is::Op(K::Div | K::Mod, _, by) => Some((it, Some(by))),
-            _ => None,
-        };
-        let atoms = values.iter().map(|it| it.0).chain(all.iter().copied());
-        let atoms = Vec::from_iter(atoms.filter_map(loose));
-        let atoms = Vec::from_iter(atoms.into_iter().map(|it| (self.shown(it.0), it.1)));
-        let (atom, variable) = self.for_words(|tc| {
-            atoms.into_iter().find_map(|(atom, by)| {
-                let call = tc.fold(atom);
-                let spine = tc.spine(call)?;
-                // (a variable may be any function)
-                let tied = match tc.m.view(spine.head) {
-                    View::Call(..) | View::Rigid(..) => {
-                        by.is_some_and(|it| Machine::is_literal(tc.m.force(it)))
-                    }
-                    _ => !(spine.frames.iter()).any(|it| matches!(it, Frame::Elim(_))),
-                };
-                (!tied).then_some(())?;
-                let t = tc.m.quote(cx, atom);
-                let named = |it: &&(u32, Val)| {
-                    let x = cx.depth - 1 - it.0;
-                    tc.m.terms.mentions(t, x, x + 1)
-                };
-                Some((atom, variables.iter().find(named)?.1))
-            })
-        })?;
-        Some(Part::Row(vec![
-            ("atom", Part::Clipped(self.says(cx, atom).into(), BYTES)),
-            ("variable", self.under_names(cx, variable)),
-        ]))
-    }
-
-    fn advised(&mut self, cx: Cx, mut no: Box<No>, it: &Refusal) -> Box<No> {
-        self.tc.has_refused(&no);
-        if let Ended::Fails(values) = &it.ended {
-            let atoms = Vec::from_iter(values.iter().map(|it| self.shown(it.0)));
-            let chooses = self.for_words(|tc| {
-                atoms
-                    .into_iter()
-                    .find_map(|it| Some((it, chooses(tc, cx, it)?)))
+        let has = |sum: &Vec<(usize, Int)>, f| sum.iter().any(|it| it.0 == f);
+        let last =
+            |it: &(Says, usize)| has(&sums[0], it.1) && !sums[1..].iter().any(|s| has(s, it.1));
+        let goal = asked.goal.filter(last);
+        let others = sums.iter().flatten().map(|it| it.0);
+        let others = others.filter(|&f| goal.is_none_or(|it| it.1 != f));
+        for f in others.chain(goal.map(|it| it.1)) {
+            place.entry(f).or_insert_with(|| {
+                facts.push(f);
+                facts.len() - 1
             });
-            if let Some((atom, on)) = chooses {
-                let [atom, on] =
-                    [atom, on].map(|v| Part::Clipped(self.under_names(cx, v).into(), 120));
-                no = more(
-                    no,
-                    "omega-chooses-by-a-term",
-                    vec![("atom", atom), ("on", on)],
-                );
+        }
+        sums.iter_mut().flatten().for_each(|it| it.0 = place[&it.0]);
+        let says = Vec::from_iter(facts.iter().map(|&f| asked.facts[f]));
+        let claimed = (it.blocks.iter().flat_map(|b| &b.claims)).flat_map(|c| &c.0.a);
+        let names = Names::met(tc, asked.exs, &says, claimed.map(|x| asked.vars[x.0]));
+        let whole = |e| names.summands.get(&e).is_none_or(|it| it.cut == 0);
+        let goal = goal.filter(|it| whole(asked.facts[it.1].a));
+        facts.truncate(facts.len() - usize::from(goal.is_some()));
+        Plan {
+            facts,
+            sums,
+            names,
+            goal,
+        }
+    }
+
+    /// The denial of the goal is used in the last clash alone.
+    pub fn follows(&self) -> bool {
+        self.goal.is_some()
+    }
+
+    fn says(&self, asked: &Asked) -> Vec<Says> {
+        let all = self.facts.iter().copied().chain(self.goal.map(|it| it.1));
+        all.map(|f| asked.facts[f]).collect()
+    }
+
+    pub fn atoms(&self) -> &[u32] {
+        &self.names.atoms
+    }
+
+    /// Whether it may stand in a [`Shared`] environment.
+    pub fn may_share(&self) -> bool {
+        self.names.cuts.is_empty()
+    }
+
+    pub fn closed(mut self, tc: &mut Tc, kit: &mut Kit, asked: &Asked, it: &Refutation) -> Written {
+        let (says, n, goal) = (self.says(asked), self.facts.len(), self.goal.map(|it| it.0));
+        let mut w = Writer::new(tc, kit, asked.exs, &mut self.names);
+        let mut types = w.types(&Vec::from_iter(says[..n].iter().copied().chain(goal)));
+        let end = goal.and_then(|_| types.pop()).unwrap_or(w.kit.bottom.1);
+        let rho = w.unknowns() + n as u32;
+        let mut given = Vec::from_iter((w.unknowns()..rho).map(By::Var));
+        given.extend(goal.map(|it| By::Denies(w.side(it.b))));
+        let no = w.blocks((asked, it), (&says, &given, &self.sums), rho, rho + 1);
+        w.written(self.facts, &types, end, no)
+    }
+}
+
+/// One environment for many proofs, which then restate nothing. It serves atoms that the kernel does not unfold when it holds them against a
+/// call of `ev`: variables, what is stuck, and calls of the operations. All atoms are taken in before anything is written.
+#[derive(Default)]
+pub struct Shared(Names);
+
+impl Shared {
+    pub fn takes(&mut self, atoms: &[u32]) {
+        atoms.iter().for_each(|&x| self.0.meets(x));
+    }
+
+    pub fn atoms(&self) -> &[u32] {
+        &self.0.atoms
+    }
+
+    /// The atoms of two numbers for [`Shared::equal`].
+    pub fn atoms_of(tc: &mut Tc, exs: &Exs, a: Ex, b: Ex) -> Vec<u32> {
+        Names::met(tc, exs, &[], [b, a]).atoms
+    }
+
+    /// The type and the term of the environment, from a term for each atom.
+    pub fn environment(&mut self, tc: &mut Tc, kit: &mut Kit, atoms: &[Tm]) -> [Tm; 2] {
+        let exs = Exs::default();
+        let mut w = Writer::new(tc, kit, &exs, &mut self.0);
+        w.environment(&|_, level| atoms[level as usize])
+    }
+
+    /// ⊥ or the goal under `depth` variables, of which that of the level `rho` is the environment, from a term for each of the plan's facts.
+    pub fn refutation(
+        &mut self,
+        (tc, kit): (&mut Tc, &mut Kit),
+        (asked, it, plan): (&Asked, &Refutation, &Plan),
+        (rho, depth): (u32, u32),
+        proofs: &[Tm],
+    ) -> Tm {
+        let mut w = Writer::new(tc, kit, asked.exs, &mut self.0);
+        let says = plan.says(asked);
+        let mut uses = vec![0; says.len()];
+        plan.sums.iter().flatten().for_each(|it| uses[it.0] += 1);
+        let (mut lets, mut given) = (Vec::new(), Vec::new());
+        for (j, &t) in proofs.iter().enumerate() {
+            let under = depth + lets.len() as u32;
+            given.push(match w.tc.m.terms.var(t) {
+                Some(x) => By::Var(depth - 1 - x),
+                None if uses[j] == 1 => By::Term(t, depth),
+                None => {
+                    let ty = w.stating(says[j], &|w, e| {
+                        let e = w.reified(e, true);
+                        w.ev(e, rho, under)
+                    });
+                    lets.push([ty, w.tc.m.shift(t, under - depth)]);
+                    By::Var(under)
+                }
+            });
+        }
+        given.extend(plan.goal.map(|it| By::Denies(w.side(it.0.b))));
+        let under = depth + lets.len() as u32;
+        let no = w.blocks((asked, it), (&says, &given, &plan.sums), rho, under);
+        w.under_lets(&lets, no)
+    }
+
+    /// That `a ≡ b`, likewise.
+    pub fn equal(
+        &mut self,
+        (tc, kit): (&mut Tc, &mut Kit),
+        (exs, a, b): (&Exs, Ex, Ex),
+        (rho, depth): (u32, u32),
+    ) -> Tm {
+        Writer::new(tc, kit, exs, &mut self.0).same([a, b], rho, depth)
+    }
+}
+
+const NUM: u32 = 0;
+const AT: u32 = 1;
+const UP: u32 = 2;
+const ADD: u32 = 3;
+const MUL: u32 = 4;
+const START: u32 = 0;
+const LE: u32 = 1;
+const EQ: u32 = 2;
+
+/// How a fact is added: an order, or an equation forward or back.
+#[derive(Clone, Copy)]
+enum Way {
+    Le,
+    Forth,
+    Back,
+}
+
+/// The proof of a fact: the variable of this level, the path that stays at it, a term under so many variables, or none:
+/// it denies the order that is to follow, which has this right side.
+#[derive(Clone, Copy)]
+enum By {
+    Var(u32),
+    Stays(u32),
+    Term(Tm, u32),
+    Denies(Tm),
+}
+
+/// With the factor, its sides and its proof.
+type Added = (Way, Tm, [Tm; 2], By);
+
+/// Of a node that stands under sums, successors and multiples alone.
+#[derive(Clone, Copy, Default)]
+struct Summand {
+    named: u32,
+    /// its place among the cuts, from 1
+    cut: u32,
+    holds_a_cut: bool,
+}
+
+/// The unknowns of an environment: the atoms, in the order in which the kernel meets them, and then the cuts, parts first.
+#[derive(Default)]
+struct Names {
+    atoms: Vec<u32>,
+    place: Map<u32, u32>,
+    summands: Map<Ex, Summand>,
+    cuts: Vec<Ex>,
+    reified: [Map<Ex, Tm>; 2],
+}
+
+/// In units of the meter; nothing for short numbers.
+pub fn price_of_a_product(a: &Int, b: &Int) -> u64 {
+    let [m, n] = [a, b].map(|it| u64::from(it.bits() / 64));
+    (m * n + m + n) / PRODUCTS
+}
+
+fn times(tc: &mut Tc, a: &Int, b: &Int) -> Int {
+    tc.m.meter.tick(1 + price_of_a_product(a, b));
+    a * b
+}
+
+/// The caller's facts in a clash, each once, with its factor.
+fn summed(tc: &mut Tc, asked: &Asked, given: usize, of: &[(usize, Int)]) -> Vec<(usize, Int)> {
+    let (mut all, mut place) = (Vec::<(usize, Int)>::new(), Map::default());
+    for (row, k) in of.iter().filter(|it| it.0 < given) {
+        for (f, j) in (asked.rows)(*row) {
+            let more = times(tc, k, &j);
+            let at = *place.entry(f).or_insert(all.len());
+            match all.get_mut(at) {
+                Some(had) => had.1 = &had.1 + &more,
+                None => all.push((f, more)),
             }
         }
-        if let Some(equation) = self.flag(&it.laid.items) {
-            let equation = Part::Clipped(self.under_names(cx, equation).into(), 120);
-            no = more(no, "omega-reads-no-flag", vec![("equation", equation)]);
+    }
+    all.retain(|it| !it.1.is_zero());
+    all
+}
+
+/// Of each block: whether a block further in uses the denial that it refutes.
+fn denied_further_in(tc: &mut Tc, it: &Refutation) -> Vec<bool> {
+    let (mut is, mut way, mut denied) = (vec![false; it.blocks.len()], vec![(0, 0)], Vec::new());
+    while let Some((b, next)) = way.last_mut() {
+        tc.m.meter.tick(1);
+        if let Some(claim) = it.blocks[*b].claims.get(*next) {
+            *next += 1;
+            denied.push(Some(claim.1));
+            way.push((claim.1, 0));
+            continue;
         }
-        let Some(at_atoms) = &it.at_atoms else {
-            return no;
+        let used = it.blocks[*b].clash.iter().filter(|c| c.0 >= it.given);
+        (used.filter_map(|c| denied[c.0 - it.given])).for_each(|of| is[of] |= of != *b);
+        denied.truncate(denied.len() - *next);
+        denied.last_mut().map(Option::take);
+        way.pop();
+    }
+    is
+}
+
+impl Exs {
+    /// The parts of a node, and whether they are summands if it is one; of a multiple, the factor.
+    fn parts(&self, e: Ex) -> ([Option<Ex>; 2], bool, Option<&Int>) {
+        let number = |e| match self.node(e) {
+            Node::Num(k) => Some(k),
+            _ => None,
         };
-        if let Some(entry) = at_atoms.no_levels.iter().find_map(|&it| self.entry_of(it)) {
-            no = more(no, "omega-found-no-levels", vec![("entry", entry)]);
-        }
-        if at_atoms.no_instance {
-            no = more(no, "looked-up-or-written", Vec::new());
-        }
-        no
-    }
-
-    /// The type of an equation such as `t ≡ true` that is not read.
-    pub fn flag(&mut self, items: &[usize]) -> Option<Val> {
-        let unread = items.iter().filter(|&&it| !self.has_been_read(it));
-        let types = Vec::from_iter(unread.map(|&it| self.hand.items[it].given.ty));
-        self.for_words(|tc| {
-            types.into_iter().find(|&ty| {
-                let ends = tc
-                    .ends(ty)
-                    .map(|it| [it.0, it.1].map(|end| tc.fold(end).tag() == Tag::Con0));
-                ends.is_some_and(|[a, b]| a != b)
-            })
-        })
-    }
-
-    pub fn entry_not_read(&mut self, k: usize) -> Box<No> {
-        let (f, missed) = (self.function(k), self.missed_in(k));
-        let (cx, it) = (self.cx, &self.list[k]);
-        let (at, entry) = (it.at, maybe(it.text, crate::rules::quoted));
-        let (f, missed): (_, Missed) = (f.expect("an entry that has a type"), missed);
-        let ty = self.tc.at_level_0(cx, (f.term, f.ty), &f.levels).1;
-        let it = no(Class::EntryUnusable, "omega-entry-is-not-read", at)
-            .with("entry", entry)
-            .with("its_type", Part::says(cx, ty))
-            .with("fields", missed.told(cx));
-        match f.levels.is_empty() {
-            true => it,
-            false => more(it, "omega-write-the-levels", Vec::new()),
+        match *self.node(e) {
+            Node::Num(_) | Node::At(_) => ([None; 2], false, None),
+            Node::Suc(a) => ([Some(a), None], true, None),
+            Node::Add(a, b) => ([Some(a), Some(b)], true, None),
+            Node::Mul(a, b) => {
+                let k = number(a).or(number(b));
+                ([Some(a), Some(b)], k.is_some(), k)
+            }
         }
     }
 }
 
-/// What the atom takes apart, if that is of a type whose constructors have no fields.
-fn chooses(tc: &mut Tc, cx: Cx, atom: Val) -> Option<Val> {
-    let mut head = tc.m.force(atom);
-    while let View::App(f, _) = tc.m.view(head) {
-        head = tc.m.force(f);
+impl Names {
+    fn meets(&mut self, atom: u32) {
+        self.place.entry(atom).or_insert_with(|| {
+            self.atoms.push(atom);
+            self.atoms.len() as u32 - 1
+        });
     }
-    let View::Elim(_, on, ..) = tc.m.view(head) else {
-        return None;
-    };
-    let ty = tc.type_in(cx, on)?;
-    let ty = tc.m.force(ty);
-    let plain = |d| {
-        tc.m.data(d)
-            .cons
-            .iter()
-            .all(|it| it.fields.is_empty() && it.dims == 0)
-    };
-    matches!(tc.m.view(ty), View::Data(d, ..) if plain(d)).then_some(on)
+
+    /// The atoms of the facts and of the `others`, and the cuts among the facts' summands.
+    fn met(tc: &mut Tc, exs: &Exs, facts: &[Says], others: impl IntoIterator<Item = Ex>) -> Names {
+        let sides = facts.iter().flat_map(|it| [(it.b, true), (it.a, true)]);
+        let mut work = Vec::from_iter(sides.chain(others.into_iter().map(|e| (e, false))));
+        let (mut all, mut seen) = (Names::default(), Set::default());
+        work.reverse();
+        while let Some((e, summand)) = work.pop() {
+            tc.m.meter.tick(1);
+            if let Node::At(x) = *exs.node(e) {
+                all.meets(x);
+                continue;
+            }
+            let again = if summand {
+                let it = all.summands.entry(e).or_default();
+                it.named += 1;
+                it.named > 1
+            } else {
+                !seen.insert(e)
+            };
+            let (parts, summed, _) = exs.parts(e);
+            let parts = parts.into_iter().flatten().filter(|_| !again);
+            work.extend(parts.map(|p| (p, summand && summed)));
+        }
+        // (how many summands it has, and its height, up to the cuts)
+        let mut sizes = Map::<Ex, (u64, u32)>::default();
+        for e in Vec::from_iter(all.summands.sorted().into_iter().map(|it| *it.0)) {
+            let (parts, summed, factor) = exs.parts(e);
+            let (mut size, mut height, mut holds) = (0, 0, false);
+            for p in parts.into_iter().flatten().filter(|_| summed) {
+                let below = sizes.get(&p).copied().unwrap_or((1, 0));
+                (size, height) = (size + below.0, height.max(below.1 + 1));
+                holds |= all.holds_a_cut(p);
+            }
+            let own = matches!(exs.node(e), Node::Suc(_)) || !summed;
+            size = size + u64::from(own) - u64::from(factor.is_some());
+            let it = all.summands.get_mut(&e).expect("met");
+            it.holds_a_cut = holds;
+            if it.named > 1 && size >= SHARED || height >= HIGH {
+                all.cuts.push(e);
+                (it.cut, size, height) = (all.cuts.len() as u32, 1, 0);
+            }
+            sizes.insert(e, (size, height));
+        }
+        all
+    }
+
+    /// It is a cut, or holds one.
+    fn holds_a_cut(&self, e: Ex) -> bool {
+        (self.summands.get(&e)).is_some_and(|it| it.cut > 0 || it.holds_a_cut)
+    }
+}
+
+struct Writer<'w, 'a, 'h> {
+    tc: &'w mut Tc<'a, 'h>,
+    kit: &'w mut Kit,
+    exs: &'w Exs,
+    names: &'w mut Names,
+    first: ConId,
+}
+
+impl<'w, 'a, 'h> Writer<'w, 'a, 'h> {
+    fn new(tc: &'w mut Tc<'a, 'h>, kit: &'w mut Kit, exs: &'w Exs, names: &'w mut Names) -> Self {
+        let first = kit.data_of(tc, K::Ev, true).1;
+        Writer {
+            tc,
+            kit,
+            exs,
+            names,
+            first,
+        }
+    }
+
+    /// ⊥ or the goal under `base` variables, of which that of the level `rho` is the environment.
+    fn blocks(
+        &mut self,
+        (asked, it): (&Asked, &Refutation),
+        (says, given, sums): (&[Says], &[By], &[Vec<(usize, Int)>]),
+        rho: u32,
+        base: u32,
+    ) -> Tm {
+        // Of each block on the way down: its place, and its claims that have been written. Of each claim's number: what it says, and its proof.
+        let (mut way, mut numbered, mut done) = (vec![(0, Vec::new())], Vec::new(), None);
+        let (bound, mut depth) = (denied_further_in(self.tc, it), base);
+        while let Some((b, lets)) = way.last_mut() {
+            if let Some(mut no) = done.take() {
+                // (the block that refuted the denial has ended: its number now stands for the claim)
+                let ([up, a], by) = numbered.pop().expect("a denial");
+                let sides = [a, self.tc.m.terms.children(up)[0]];
+                depth -= u32::from(matches!(by, By::Var(_)));
+                let [x, y] = sides.map(|e| self.ev(e, rho, depth));
+                if let By::Var(_) = by {
+                    no = self.tc.mk(Tn::Lam(Binder::Term, no));
+                    no = self.call(K::ByContra, &[x, y, no]);
+                }
+                lets.push([self.order(x, y), no]);
+                numbered.push((sides, By::Var(depth)));
+                depth += 1;
+            } else if let Some((claim, under)) = it.blocks[*b].claims.get(lets.len()) {
+                let [a, b] = self.sides(claim, asked.vars);
+                let by = if bound[*under] {
+                    By::Var(depth)
+                } else {
+                    By::Denies(b)
+                };
+                numbered.push(([self.con(UP, &[b]), a], by));
+                depth += u32::from(bound[*under]);
+                way.push((*under, Vec::new()));
+            } else {
+                let mut all = self.added(says, given, &sums[*b]);
+                let claims = it.blocks[*b].clash.iter().filter(|c| c.0 >= it.given);
+                let mut claims = Vec::from_iter(claims.map(|(f, k)| (f - it.given, k)));
+                let own = (numbered.len() - lets.len()).checked_sub(1);
+                let unused = |at: &usize| !bound[*b] && claims.iter().all(|it| it.0 != *at);
+                claims.extend(own.filter(unused).map(|at| (at, &Int::ZERO)));
+                for (at, k) in claims {
+                    all.push((Way::Le, self.tc.numeral(k), numbered[at].0, numbered[at].1));
+                }
+                let no = self.clash(&all, rho, depth);
+                let (_, lets) = way.pop().expect("a block");
+                numbered.truncate(numbered.len() - lets.len());
+                depth -= lets.len() as u32;
+                done = Some(self.under_lets(&lets, no));
+            }
+        }
+        done.expect("the first block")
+    }
+
+    fn same(&mut self, both: [Ex; 2], rho: u32, depth: u32) -> Tm {
+        let [a, b] = both.map(|e| self.reified(e, false));
+        let (rho, zero) = (self.var(rho, depth), self.zero_le());
+        self.call(K::Same, &[rho, a, b, zero])
+    }
+
+    fn unknowns(&self) -> u32 {
+        (self.names.atoms.len() + self.names.cuts.len()) as u32
+    }
+
+    /// The level of the variable that stands for the node, where it is a summand.
+    fn cut(&self, e: Ex) -> Option<u32> {
+        let cut = self.names.summands.get(&e)?.cut.checked_sub(1)?;
+        Some(self.names.atoms.len() as u32 + cut)
+    }
+
+    /// The key of an unknown: its number with the bits reversed (van der Corput), so that keys which are met in order make a shallow tree.
+    fn key(&self, level: u32) -> u64 {
+        let bits = u32::BITS - self.unknowns().leading_zeros();
+        u64::from((level + 1).reverse_bits() >> (u32::BITS - bits))
+    }
+
+    fn call(&mut self, k: K, args: &[Tm]) -> Tm {
+        self.kit.call(self.tc, k, args)
+    }
+
+    fn con(&mut self, k: u32, fields: &[Tm]) -> Tm {
+        self.tc.mk(Tn::Con(ConId(self.first.0 + k), fields))
+    }
+
+    fn at(&mut self, level: u32) -> Tm {
+        let key = self.tc.m.nat_node(self.key(level));
+        self.con(AT, &[key])
+    }
+
+    fn var(&mut self, level: u32, depth: u32) -> Tm {
+        self.tc.m.out().var(depth - 1 - level)
+    }
+
+    fn order(&mut self, a: Tm, b: Tm) -> Tm {
+        self.tc.app(self.kit.le.1, &[a, b])
+    }
+
+    fn ev(&mut self, e: Tm, rho: u32, depth: u32) -> Tm {
+        let rho = self.var(rho, depth);
+        self.call(K::Ev, &[rho, e])
+    }
+
+    fn zero_le(&mut self) -> Tm {
+        let (c, zero) = (
+            self.tc.m.data(self.kit.le.0).first_con,
+            self.tc.m.nat_node(0),
+        );
+        self.tc.mk(Tn::Con(c, &[zero]))
+    }
+
+    /// A term for the node, from `unknown` at a level and `make` at a node and the terms for its parts. A cut that it holds as a summand is an unknown.
+    fn built(
+        &mut self,
+        (top, summand): (Ex, bool),
+        known: &mut [Map<Ex, Tm>; 2],
+        unknown: &dyn Fn(&mut Self, u32) -> Tm,
+        make: &dyn Fn(&mut Self, &Node, &[Tm]) -> Tm,
+    ) -> Tm {
+        let (mut work, mut made) = (vec![(top, summand, false)], Vec::new());
+        while let Some((e, summand, ready)) = work.pop() {
+            let (parts, summed, _) = self.exs.parts(e);
+            let cut = self.cut(e).filter(|_| summand && e != top);
+            let t = if ready {
+                let from = made.len() - parts.iter().flatten().count();
+                let t = make(self, self.exs.node(e), &made[from..]);
+                made.truncate(from);
+                known[usize::from(summand)].insert(e, t);
+                if known[usize::from(summand)].len().is_multiple_of(16) {
+                    self.tc.m.deeper();
+                }
+                t
+            } else if let Some(level) = cut {
+                unknown(self, level)
+            } else if let Some(&t) = known[usize::from(summand)].get(&e) {
+                t
+            } else if let Node::At(x) = self.exs.node(e) {
+                let t = unknown(self, self.names.place[x]);
+                known.iter_mut().for_each(|it| _ = it.insert(e, t));
+                t
+            } else {
+                work.push((e, summand, true));
+                let parts = parts.into_iter().flatten().rev();
+                work.extend(parts.map(|p| (p, summand && summed, false)));
+                continue;
+            };
+            made.push(t);
+        }
+        made[0]
+    }
+
+    /// As a closed term of the type `Ex`; of a cut, what it stands for.
+    fn reified(&mut self, e: Ex, summand: bool) -> Tm {
+        let make = |w: &mut Self, node: &Node, parts: &[Tm]| match node {
+            Node::Num(k) => {
+                let k = w.tc.numeral(k);
+                w.con(NUM, &[k])
+            }
+            Node::Suc(_) => w.con(UP, parts),
+            Node::Add(..) => w.con(ADD, parts),
+            _ => w.con(MUL, parts),
+        };
+        let mut known = std::mem::take(&mut self.names.reified);
+        let t = self.built((e, summand), &mut known, &Self::at, &make);
+        self.names.reified = known;
+        t
+    }
+
+    fn side(&mut self, e: Ex) -> Tm {
+        (self.cut(e).map(|level| self.at(level))).unwrap_or_else(|| self.reified(e, true))
+    }
+
+    /// As a number under so many variables; of a cut, what it stands for.
+    fn stated(&mut self, e: Ex, depth: u32) -> Tm {
+        let make = |w: &mut Self, node: &Node, parts: &[Tm]| match node {
+            Node::Num(k) => w.tc.numeral(k),
+            Node::Suc(_) => w.tc.mk(Tn::Con(w.kit.suc, parts)),
+            Node::Add(..) => w.call(K::Add, parts),
+            _ => w.call(K::Mul, parts),
+        };
+        let var = |w: &mut Self, level| w.var(level, depth);
+        self.built((e, true), &mut Default::default(), &var, &make)
+    }
+
+    /// The type that says it of these terms for its sides.
+    fn stating(&mut self, it: Says, side: &dyn Fn(&mut Self, Ex) -> Tm) -> Tm {
+        let [a, b] = [it.a, it.b].map(|e| side(self, e));
+        match it.eq {
+            true => self.kit.path(self.tc, a, b),
+            false => self.order(a, b),
+        }
+    }
+
+    /// The statements as types, each under the unknowns and those before it.
+    fn types(&mut self, all: &[Says]) -> Vec<Tm> {
+        let first = self.unknowns();
+        let ty = |(&it, depth)| {
+            self.stating(it, &|w, e| match w.cut(e) {
+                Some(level) => w.var(level, depth),
+                None => w.stated(e, depth),
+            })
+        };
+        all.iter().zip(first..).map(ty).collect()
+    }
+
+    /// The claim as `a ≤ b`.
+    fn sides(&mut self, claim: &Constraint, vars: &[Ex]) -> [Tm; 2] {
+        let mut both = [Vec::new(), Vec::new()];
+        let terms = claim.a.iter().map(|(x, k)| (Some(vars[*x]), k));
+        for (x, k) in terms.chain([(None, &claim.c)]).filter(|it| !it.1.is_zero()) {
+            let x = x.map(|x| self.reified(x, false));
+            let t = match x.filter(|_| k.abs().is_one()) {
+                Some(x) => x,
+                None => {
+                    let k = self.tc.numeral(&k.abs());
+                    let k = self.con(NUM, &[k]);
+                    x.map_or(k, |x| self.con(MUL, &[k, x]))
+                }
+            };
+            both[usize::from(k.is_pos())].push(t);
+        }
+        both.map(|mut all| {
+            self.tc.m.deeper();
+            while all.len() > 1 {
+                let pair = |it: &[Tm]| {
+                    if it.len() == 2 {
+                        self.con(ADD, it)
+                    } else {
+                        it[0]
+                    }
+                };
+                all = all.chunks(2).map(pair).collect();
+            }
+            all.pop().unwrap_or_else(|| {
+                let zero = self.tc.m.nat_node(0);
+                self.con(NUM, &[zero])
+            })
+        })
+    }
+
+    /// The facts at these places with these factors, and the equations of the cuts that do not cancel.
+    fn added(&mut self, says: &[Says], given: &[By], all: &[(usize, Int)]) -> Vec<Added> {
+        let (mut out, mut weights) = (Vec::new(), BTreeMap::new());
+        let weigh = |w: &Self, to: &mut BTreeMap<Ex, Int>, e, k: Int| {
+            if w.names.holds_a_cut(e) {
+                let sum = to.entry(e).or_insert(Int::ZERO);
+                *sum = &*sum + &k;
+            }
+        };
+        let way = |k: &Int| if k.is_pos() { Way::Forth } else { Way::Back };
+        for (at, k) in all {
+            let Says { eq, a, b } = says[*at];
+            let sides = [a, b].map(|e| self.side(e));
+            let (name, factor) = (if eq { way(k) } else { Way::Le }, self.tc.numeral(&k.abs()));
+            out.push((name, factor, sides, given[*at]));
+            weigh(self, &mut weights, a, -k);
+            weigh(self, &mut weights, b, k.clone());
+        }
+        while let Some((e, k)) = weights.pop_last() {
+            if k.is_zero() {
+                continue;
+            } else if let Some(level) = self.cut(e) {
+                let sides = [self.at(level), self.reified(e, true)];
+                out.push((way(&k), self.tc.numeral(&k.abs()), sides, By::Stays(level)));
+            }
+            let (parts, _, factor) = self.exs.parts(e);
+            let k = times(self.tc, &k, factor.unwrap_or(&Int::ONE));
+            (parts.into_iter().flatten()).for_each(|p| weigh(self, &mut weights, p, k.clone()));
+        }
+        out
+    }
+
+    /// ⊥, or the goal if its denial is among the facts, under so many variables. The first fact is added first.
+    fn clash(&mut self, all: &[Added], rho: u32, mut depth: u32) -> Tm {
+        let (former, first) = self.kit.data_of(self.tc, K::Clash, true);
+        let (mut lets, mut at, mut goal) = (Vec::new(), self.var(rho, depth), None);
+        let mut sum = self.tc.mk(Tn::Con(ConId(first.0 + START), &[]));
+        let none = self.tc.m.nat_node(0);
+        for (j, &(way, k, [a, b], by)) in all.iter().enumerate() {
+            if j > 0 && j % NEST == 0 {
+                lets.push([self.tc.app(former, &[at]), sum]);
+                depth += 1;
+                (sum, at) = (self.var(depth - 1, depth), self.var(rho, depth));
+            }
+            let by = match by {
+                By::Var(level) => self.var(level, depth),
+                By::Stays(level) => {
+                    let it = self.var(level, depth + 1);
+                    self.tc.mk(Tn::ExtLam(it))
+                }
+                By::Term(t, at) => self.tc.m.shift(t, depth - at),
+                By::Denies(right) => {
+                    goal = Some([k, b, right]);
+                    continue;
+                }
+            };
+            let (c, fields) = match way {
+                Way::Le => (LE, &[k, a, b, by, sum][..]),
+                Way::Forth => (EQ, &[k, none, a, b, by, sum][..]),
+                Way::Back => (EQ, &[none, k, a, b, by, sum][..]),
+            };
+            sum = self.tc.mk(Tn::Con(ConId(first.0 + c), fields));
+            self.tc.m.deeper();
+        }
+        let zero = self.zero_le();
+        let no = match goal {
+            Some([k, a, b]) => self.call(K::Follows, &[at, k, a, b, sum, zero]),
+            None => self.call(K::Clash, &[at, sum, zero]),
+        };
+        self.under_lets(&lets, no)
+    }
+
+    fn under_lets(&mut self, lets: &[[Tm; 2]], body: Tm) -> Tm {
+        (lets.iter().rev()).fold(body, |body, &[ty, it]| self.tc.mk(Tn::Let(ty, it, body)))
+    }
+
+    /// The unknowns by their keys, with its type: a search tree, built from its lowest level up. `unknown` gives the term for a level.
+    fn environment(&mut self, unknown: &dyn Fn(&mut Self, u32) -> Tm) -> [Tm; 2] {
+        let mut keys = Vec::from_iter((0..self.unknowns()).map(|l| (self.key(l), l)));
+        keys.sort_unstable_by_key(|it| (it.0.trailing_zeros(), it.0));
+        let (ty, leaf) = self.kit.data_of(self.tc, K::Ev, false);
+        let zero = self.tc.m.nat_node(0);
+        let none = self.tc.mk(Tn::Con(leaf, &[zero]));
+        let (mut trees, mut last) = (Map::default(), none);
+        for (key, level) in keys {
+            let half = (1 << key.trailing_zeros()) / 2;
+            let [l, r] = [key - half, key + half].map(|it| trees.remove(&it));
+            let x = unknown(self, level);
+            last = match l.or(r) {
+                Some(_) => {
+                    let key = self.tc.m.nat_node(key);
+                    let fields = [key, x, l.unwrap_or(none), r.unwrap_or(none)];
+                    self.tc.mk(Tn::Con(ConId(leaf.0 + 1), &fields))
+                }
+                None => self.tc.mk(Tn::Con(leaf, &[x])),
+            };
+            trees.insert(key, last);
+        }
+        [ty, last]
+    }
+
+    /// `body` stands under the unknowns, the facts and their environment; `end`, its type, under the first two.
+    fn written(mut self, facts: Vec<usize>, types: &[Tm], end: Tm, body: Tm) -> Written {
+        let (nat, atoms) = (self.kit.nat.1, self.names.atoms.len());
+        let depth = self.unknowns() + types.len() as u32;
+        let rho = self.environment(&|w, level| w.var(level, depth));
+        let cuts = self.names.cuts.clone().into_iter().zip(atoms as u32..);
+        let cuts = Vec::from_iter(cuts.map(|(e, depth)| [nat, self.stated(e, depth)]));
+        let body = self.under_lets(&[rho], body);
+        let ty = self.tc.m.out().pis(types, end);
+        let body = self.tc.m.out().lams(types.len() as u32, body);
+        let [ty, body] = [ty, body].map(|t| self.under_lets(&cuts, t));
+        let ty = self.tc.m.out().pis(&vec![nat; atoms], ty);
+        let body = self.tc.m.out().lams(atoms as u32, body);
+        let term = self.tc.mk(Tn::The(ty, body));
+        self.tc.m.deeper();
+        let atoms = std::mem::take(&mut self.names.atoms);
+        Written { term, atoms, facts }
+    }
 }

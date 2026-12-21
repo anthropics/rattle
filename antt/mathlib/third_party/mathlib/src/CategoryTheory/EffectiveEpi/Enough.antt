@@ -3,128 +3,113 @@
 -- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Effectively enough objects in the image of a functor
+-- # Preserving and reflecting effective epis on extensive categories
 --
--- We define the class `Functor.EffectivelyEnough F` on a functor `F : 𝒞 ⥤ 𝒟` which says that for
--- every object in `D`, there exists an effective epi to it from an object in the image of `F`.
+-- We prove that a functor between `FinitaryPreExtensive` categories preserves (resp. reflects)
+-- finite effective epi families if it preserves (resp. reflects) effective epis.
 
-from mathlib.CategoryTheory.EffectiveEpi.Basic use EffectiveEpi, effective_epi_of_is_iso
-use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi
-use mathlib.CategoryTheory.Equivalence.Equivalence
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, Nonempty, by_fields, by_prf, Π_encodes, Σ_coded, Ω, ⇓, ⟪◌⟫
+from mathlib.CategoryTheory.EffectiveEpi.Basic use
+    EffectiveEpi, EffectiveEpi-encodes, EffectiveEpiFamily, effective_epi_family,
+    effective_epi_of_effective_epi_family
+use mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpiFamily
+from mathlib.CategoryTheory.EffectiveEpi.Comp use effective_epi_family_comp_of_is_split_epi
+from mathlib.CategoryTheory.EffectiveEpi.Coproduct use
+    effective_epi_desc_of_effective_epi_family, effective_epi_family_struct_of_effective_epi_desc
+use mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi-of_iso
+from mathlib.CategoryTheory.Extensive use
+    FinitaryPreExtensive, FinitaryPreExtensive-has_finite_coproducts,
+    FinitaryPreExtensive-has_pullbacks_of_inclusions
+use mathlib.CategoryTheory.Extensive.FinitaryPreExtensive
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    Discrete-preserves_colimits_of_shape, PreservesFiniteCoproducts
+use mathlib.CategoryTheory.Limits.Preserves.Finite.Discrete
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Products use is_iso_sigma_comparison
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use has_colimits_of_shape_discrete
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    HasCoproduct-of, is_iso_desc_ι, sigma_comparison, sigma_comparison-map-desc
+from mathlib.Prelude.Base use Coded, El-encodes, via, Π_encodes, ◌↔◌, ◌≡◌
+from mathlib.Prelude.Basic use Finite, PUnit-coded
 from mathlib.Prelude.Category use
-    Category, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌≌◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
+    Category, Category-to_category_struct, Discrete-coded, HasColimit-encodes, IsIso-epi_of_iso,
+    IsIso-inv_is_iso, PreservesColimitsOfShape-preserves_colimit, discrete_category,
+    has_colimit_of_has_colimits_of_shape, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+
+mod Limits where
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, ι
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-mod Root where
-  pub from mathlib.Prelude.Base use mere
 
-pub mod Functor where
-  -- An effective presentation of an object `X` with respect to a functor `F` is the data of an
-  -- effective epimorphism of the form `F.obj p ⟶ X`.
-  pub record EffectivePresentation {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (X : D) : Type (ℓ ⊔ ν) where
-    -- The object of `C` giving the source of the effective epi
-    pub p : C
-    -- The morphism `F.obj p ⟶ X`
-    pub f : F.obj p ⟶⟨ 𝒟 ⟩ X
-    -- `f` is an effective epi
-    pub effective_epi' : EffectiveEpi f
+pub mod EffectiveEpi where
+  pub desc_iff_EffectiveEpiFamily {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃fpeC : FinitaryPreExtensive 𝒞⦄
+      {α : Type 0} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {B : C} (X : α → C) (π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B)
+      → EffectiveEpi (Limits.Sigma.desc π) ↔ EffectiveEpiFamily X π
+  desc_iff_EffectiveEpiFamily ⦃𝒞⦄ X π =
+      let instance iX = is_iso_desc_ι ⦃𝒞 = 𝒞⦄ {f = X} in
+      (λ h. EffectiveEpiFamily.mk (Nonempty.intro (
+            effective_epi_family_struct_of_effective_epi_desc X π ⦃eeπ = h⦄
+              ⦃pulX = λ _ g.
+                FinitaryPreExtensive-has_pullbacks_of_inclusions g (Limits.Sigma.ι 𝒞 X)⦄
+              ⦃epiαX = λ _ g.
+                IsIso.epi_of_iso _
+                  ⦃isof = FinitaryPreExtensive.IsIso-sigma_desc-fst (Limits.Sigma.ι 𝒞 X) g iX⦄⦄)),
+        λ x. effective_epi_desc_of_effective_epi_family X π ⦃eefXπ = x⦄)
 
-  pub mod EffectivePresentation where
-    instance abbrev pub coded {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} {X : D}
-        → Coded (EffectivePresentation F X)
-    coded =
-        by_fields (_ × (_ × _)) (λ s. (s.p, (s.f, s.effective_epi')))
-          (λ t. record { p = t.0; f = t.1.0; effective_epi' = t.1.1 }) (λ _. Id.refl)
-          ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ _. EffectiveEpi.coded⦄⦄⦄
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃fpeC : FinitaryPreExtensive 𝒞⦄
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃fpeD : FinitaryPreExtensive 𝒟⦄ where
+  instance pub reflects_finite_effective_epi_families :
+      (F : 𝒞 ⥤ 𝒟) ⦃pfcF : PreservesFiniteCoproducts F⦄ ⦃reeF : Functor.ReflectsEffectiveEpis F⦄
+      → Functor.ReflectsFiniteEffectiveEpiFamilies F
+  reflects_finite_effective_epi_families F = Functor.ReflectsFiniteEffectiveEpiFamilies.mk λ α.
+      let instance a = α.coded in
+      λ x.
+        let instance b = Discrete.preserves_colimits_of_shape F α.carrier ⦃finJ = x⦄ in
+        let instance c = has_colimits_of_shape_discrete C ⦃𝒞 = 𝒞⦄ α.carrier ⦃finι = x⦄ in
+        let instance d = has_colimits_of_shape_discrete D ⦃𝒞 = 𝒟⦄ α.carrier ⦃finι = x⦄ in
+        λ _ X.
+          let instance e = is_iso_sigma_comparison F X in
+          λ π h.
+            let g = Limits.Sigma.desc λ (k : α.carrier). F $₁ π k in
+            simp (← EffectiveEpi.desc_iff_EffectiveEpiFamily ⦃finα = x⦄) (
+              Functor.EffectiveEpi-of_map F (Limits.Sigma.desc π) (
+                via
+                  (effective_epi_of_effective_epi_family
+                    (CategoryTheory.inv (sigma_comparison F X) ≫ g)
+                    ⦃eefXf = effective_epi_family_comp_of_is_split_epi (λ _. g)
+                      (λ _. CategoryTheory.inv (sigma_comparison F X))
+                      ⦃eefXf = effective_epi_family g
+                        ⦃eef = effective_epi_desc_of_effective_epi_family (λ k. F.obj (X k))
+                          (λ k. F $₁ π k) ⦃eefXπ = h⦄⦄⦄⦄)
+                  (simp
+                    let q : F $₁ Limits.Sigma.desc π
+                          ≡ CategoryTheory.inv (sigma_comparison F X) ≫ g =
+                        simp (IsIso.eq-inv-comp, sigma_comparison-map-desc) in
+                      q)))
 
-  from EffectivePresentation use coded as EffectivePresentation-coded
-
-  pub mod EffectivePresentation where
-    pub effective_epi {ℓ κ μ ν} :
-        {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        {X : D} (s : EffectivePresentation F X)
-        → EffectiveEpi s.f
-    effective_epi s = s.effective_epi'
-
-  -- `D` has *effectively enough objects* with respect to the functor `F` if every object has an
-  -- effective presentation.
-  pub record EffectivelyEnough {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) : Type κ where
-    -- For every `X : D`, there exists an object `p` of `C` with an effective epi `F.obj p ⟶ X`.
-    pub presentation' : (X : D) → Nonempty (EffectivePresentation F X)
-
-  abbrev pub EffectivelyEnoughᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) → Ω
-  EffectivelyEnoughᵖ F = ⟪ EffectivelyEnough F ⟫
-
-  pub mod EffectivelyEnough where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
-        {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (EffectivelyEnough F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (EffectivelyEnough F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (presentation : (X : D) → Nonempty (EffectivePresentation F X)) → EffectivelyEnough F
-      mk presentation = record { presentation' = presentation }
-
-    pub presentation {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} ⦃i : EffectivelyEnough F⦄ (X : D)
-        → Nonempty (EffectivePresentation F X)
-    presentation ⦃i⦄ = i.presentation'
-
-  from EffectivelyEnough use encodes as EffectivelyEnough-encodes, mere as EffectivelyEnough-mere
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} where
-    mod _ {μ ν} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-        ⦃eeF : EffectivelyEnough F⦄ (X : D) where
-      -- `effective_epi_over_obj F X` provides an arbitrarily chosen object in the image of
-      -- `F` equipped with an effective epimorphism
-      -- `Functor.effective_epi_over F X : effective_epi_over_obj F X ⟶ X`.
-      abbrev pub effective_epi_over_obj : D
-      effective_epi_over_obj = F.obj (Nonempty.some (eeF.presentation' X)).p
-
-      -- The epimorphism `effective_epi_over F X : effective_epi_over_obj F X ⟶ X`
-      -- from the arbitrarily chosen object in the image of `F` over `X`.
-      unfoldable pub effective_epi_over : effective_epi_over_obj ⟶⟨ 𝒟 ⟩ X
-      effective_epi_over = (Nonempty.some (eeF.presentation' X)).f
-
-      pub effective_epi_effective_epi_over : EffectiveEpi effective_epi_over
-      unfolding effective_epi_over
-      effective_epi_effective_epi_over = (Nonempty.some (eeF.presentation' X)).effective_epi'
-
-    mod _ {μ ν} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ where
-      -- An effective presentation of an object with respect to an equivalence of categories.
-      unfoldable pub equivalence_effective_presentation :
-          (e : 𝒞 ≌ 𝒟) (X : D) → EffectivePresentation e.functor X
-      equivalence_effective_presentation e X = record {
-        p = e.inverse.obj X;
-        f = (⇓ (Equivalence.counit e)).app X;
-        effective_epi' =
-            effective_epi_of_is_iso ((⇓ (Equivalence.counit e)).app X)
-              ⦃isof = NatIso.hom_app_is_iso e.counit_iso X⦄;
-      }
-
-      instance pub effectively_enough : (F : 𝒞 ⥤ 𝒟) ⦃equF : IsEquivalence F⦄ → EffectivelyEnough F
-      effectively_enough F =
-          EffectivelyEnough.mk
-            λ X. Nonempty.intro (equivalence_effective_presentation (as_equivalence F) X)
-
-pub from Functor.EffectivePresentation use coded as Functor-EffectivePresentation-coded
-pub from Functor use effectively_enough as Functor-effectively_enough
-pub from Functor.EffectivelyEnough use
-    encodes as Functor-EffectivelyEnough-encodes, mere as Functor-EffectivelyEnough-mere
-
--- ── rulesets
-pub ruleset unmarked = (Functor.effective_epi_effective_epi_over)
+  instance pub preserves_finite_effective_epi_families :
+      (F : 𝒞 ⥤ 𝒟) ⦃pfcF : PreservesFiniteCoproducts F⦄ ⦃peeF : Functor.PreservesEffectiveEpis F⦄
+      → Functor.PreservesFiniteEffectiveEpiFamilies F
+  preserves_finite_effective_epi_families F = Functor.PreservesFiniteEffectiveEpiFamilies.mk λ α.
+      let instance a = α.coded in
+      λ x.
+        let instance b = Discrete.preserves_colimits_of_shape F α.carrier ⦃finJ = x⦄ in
+        let instance c = has_colimits_of_shape_discrete D ⦃𝒞 = 𝒟⦄ α.carrier ⦃finι = x⦄ in
+        let instance d = has_colimits_of_shape_discrete C ⦃𝒞 = 𝒞⦄ α.carrier ⦃finι = x⦄ in
+        λ _ X.
+          let instance e = is_iso_sigma_comparison F X in
+          λ π h.
+            let l = effective_epi_desc_of_effective_epi_family X π ⦃eefXπ = h⦄ in
+            let g = F $₁ Limits.Sigma.desc π in
+            simp (← EffectiveEpi.desc_iff_EffectiveEpiFamily ⦃finα = x⦄) (
+              via
+                (effective_epi_of_effective_epi_family (sigma_comparison F X ≫ g)
+                  ⦃eefXf = effective_epi_family_comp_of_is_split_epi (λ _. g)
+                    (λ _. sigma_comparison F X)
+                    ⦃eefXf = effective_epi_family g
+                      ⦃eef = Functor.map_effective_epi F (Limits.Sigma.desc π) ⦃eef = l⦄⦄⦄⦄)
+                (simp sigma_comparison-map-desc))

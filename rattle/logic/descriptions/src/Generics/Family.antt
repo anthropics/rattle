@@ -1,203 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An associated type that takes types, as generic code sees it, and what a bound says of it.
+-- What a bound says of a generic method, or of a method of a generic associated type's bound.
+--
+-- At any arguments that meet their own bounds, the method has its triples. How high a total one's
+-- measure is depends on that of those bounds' methods.
 
-mod Family {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleDescriptions.Callable {𝓁} use Callable, Regions
-from RattleDescriptions.Function {𝓁} use
-    Constraint, generic_method_is, lasts_the_call, method_is, nth_constraint, other_bound, part_is
+mod GenericMethod {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Expressions use method_of
+from RattleDescriptions.Callable {𝓁} use Callable, row_at
+from RattleDescriptions.Calls use Floor, Wanted
 from RattleDescriptions.Generics.Picked {𝓁} use
-    Picked, PickedInMir, nothing_picked, stand_in, stand_ins
-from RattleLanguage.Types use Concrete, Declarations, apply_witness
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of, life_in, nothing, region
-from RattleOwnership.Source {𝓁} use SourceType
+    BesideName, Picked, PickedInMir, in_mir, stand_ins, unpacked
+from RattleDescriptions.Mode {𝓁} use IsBelow, ◌⪯◌
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Callee
+from RattleOwnership.Formula {𝓁} use Bound, no_types, types_of_all
+from RattleOwnership.Formula.Forms {𝓁} use under_bound
+from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Values use or_else
-from RattleSpecs.Forms.Facts use fact_bound
-from RattleSpecs.Tables use PartIs
-from native.List use length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use some
+from RattleTriples.Measure use Measure
+from std.Bool use Bool, false, true
+from std.List use List, []
+from std.Logic use Lift
+from std.Option use Option, some
 from std.Path use ◌≡◌
 
--- ---- One for each of its parameters
-
-abbrev pub Many {ℓ} : (others : ℕ) → Type ℓ → Type ℓ
-Many zero A = A
-Many (suc others) A = A × Many others A
-
-abbrev pub each_of {ℓ ℓ'} :
-    {A : Type ℓ} {B : Type ℓ'} (others : ℕ) → (A → B) → Many others A → Many others B
-each_of zero f all = f all
-each_of (suc others) f all = (f all.0, each_of others f all.1)
-
-abbrev pub nth_of {ℓ} : (A : Type ℓ) (others : ℕ) → Many others A → ℕ → A
-nth_of _ zero all _ = all
-nth_of _ (suc _) all zero = all.0
-nth_of A (suc others) all (suc n) = nth_of A others all.1 n
-
--- ---- The type
-
-abbrev pub Decoders : (others : ℕ) → Many others (Type 0) → Type 0
-Decoders zero Value = Ends → Model → Value
-Decoders (suc others) all = (Ends → Model → all.0) × Decoders others all.1
-
-abbrev pub decoders_of : {A : Type (𝓁 + 1)} (others : ℕ) (Value : A → Type 0)
-    → ((it : A) → Ends → Model → Value it)
-    → (all : Many others A) → Decoders others (each_of others Value all)
-decoders_of zero _ decode all = decode all
-decoders_of (suc others) Value decode all = (decode all.0, decoders_of others Value decode all.1)
-
--- Types that are nothing but these lifetimes.
-abbrev pub picked_lives : Regions → Picked
-picked_lives κ = record nothing_picked {
-  types = λ n. record (nothing_picked.types n) { name = region (κ n) };
-}
-
-abbrev pub only_lives : (others : ℕ) → Regions → Many others SourceType
-only_lives zero κ = (picked_lives κ).types 0
-only_lives (suc others) κ = ((picked_lives κ).types 0, only_lives others λ n. κ (suc n))
-
-abbrev pub lives_in : (others : ℕ) → Many others SourceType → Regions
-lives_in others all n = life_in (nth_of SourceType others all n).name
-
-abbrev pub GoesByLives : (others : ℕ) → (Many others SourceType → Name) → Bool → Type (𝓁 + 1)
-GoesByLives others name does =
-    (all : Many others SourceType)
-    → life_in (name (cond does (only_lives others (lives_in others all)) all)) ≡ life_in (name all)
-
-pub record Family (others : ℕ) : Type (𝓁 + 1) where
-  pub Value : Many others (Type 0) → Type 0
-  pub decode : (all : Many others (Type 0)) → Decoders others all → Ends → Model → Value all
-  pub name : Many others SourceType → Name
-  -- Its MIR type depends only on those of its arguments.
-  pub erases : (all : Many others SourceType)
-      → concrete_of (name (each_of others (λ (T : SourceType). stand_in (concrete_of T.name)) all))
-        ≡ concrete_of (name all)
-  -- Whether its life is known to depend only on those of its arguments.
-  pub goes_by_lives : Bool
-  pub by_lives : GoesByLives others name goes_by_lives
-
-abbrev pub values_in : (others : ℕ) → Many others SourceType → Many others (Type 0)
-values_in others = each_of others λ (T : SourceType). T.Value
-
-abbrev pub decoders_in :
-    (others : ℕ) (all : Many others SourceType) → Decoders others (values_in others all)
-decoders_in others = decoders_of others (λ (T : SourceType). T.Value) λ T. T.decode
-
-abbrev pub at_types : (others : ℕ) → Family others → Many others SourceType → SourceType
-at_types others it all = record {
-  name = it.name all;
-  Value = it.Value (values_in others all);
-  decode = it.decode (values_in others all) (decoders_in others all);
-}
-
--- ---- The witness and the members of each of its bounds
-
-pub record FamilyWitness : Type (𝓁 + 1) where
-  pub at : (types witnesses : List Concrete) → Concrete
-
-abbrev pub unnamed :
-    (others : ℕ) (all : Many others (Type 0)) → Decoders others all → Many others SourceType
-unnamed zero Value decode = record { name = nothing; Value = Value; decode = decode }
-unnamed (suc others) all decoders =
-    (record { name = nothing; Value = all.0; decode = decoders.0 }, unnamed others all.1 decoders.1)
-
-abbrev pub picked_types : (others : ℕ) → Many others SourceType → Picked
-picked_types others all = record nothing_picked { types = nth_of SourceType others all }
-
-pub record FamilyMembers (others : ℕ) (Members : Picked → Type (𝓁 + 1)) : Type (𝓁 + 1) where
-  pub at : (all : Many others (Type 0)) (decoders : Decoders others all)
-      → Members (picked_types others (unnamed others all decoders))
-
-abbrev pub members_at : (others : ℕ) {Members : Picked → Type (𝓁 + 1)}
-    → FamilyMembers others Members
-    → (all : Many others SourceType)
-    → Members (picked_types others (unnamed others (values_in others all) (decoders_in others all)))
-members_at others it all = it.at (values_in others all) (decoders_in others all)
-
--- ---- Its constraints. Each holds at any arguments that meet the given ones.
-
-abbrev pub applied : (table : Concrete) → List Concrete → Concrete
-applied table arguments = or_else table (apply_witness arguments table)
-
-abbrev pub takes_arguments : (table : Concrete) → Constraint
-takes_arguments table = other_bound (fact_bound
-      ((all : List Concrete) → apply_witness all table ≡ some (applied table all)))
-
-mod _ (others : ℕ) (it : Family others) where
-  abbrev pub life_given : (arguments : Regions) → Lifetime
-  life_given κ = life_in (it.name (only_lives others κ))
-
-  -- The token for what it holds besides its arguments.
-  abbrev pub family_lasts : Constraint
-  family_lasts = lasts_the_call (life_given λ _. [])
-
-  abbrev pub LivesWithArguments : Type 0
-  LivesWithArguments =
-      (it.goes_by_lives ≡ true)
-      × ((β : Lifetime) (κ : Regions)
-          → β ⊑ life_given (λ _. [])
-          → ((n : ℕ) → β ⊑ κ n)
-          → β ⊑ life_given κ)
-
-  -- That token and its arguments' give its own.
-  abbrev pub family_lives : Constraint
-  family_lives = other_bound (fact_bound LivesWithArguments)
-
-abbrev pub PartsHold : Declarations → List Constraint → Type 0
-PartsHold _ [] = Unit {0}
-PartsHold D (part_is witness index part ∷ rest) =
-    PartIs ⦃D = D⦄ witness index part × PartsHold D rest
-PartsHold D (_ ∷ rest) = PartsHold D rest
-
-abbrev pub family_parts : Declarations → (given wanted : Picked → List Constraint) → Constraint
-family_parts D given wanted = other_bound (fact_bound (
-      (mir : PickedInMir)
-      → PartsHold D (given (stand_ins mir))
-      → PartsHold D (wanted (stand_ins mir))))
-
-pub record FamilyMethod : Type (𝓁 + 1) where
-  pub given : List Constraint
-  pub witness : Concrete
-  pub callable : Callable
-
-abbrev pub WhenGiven : (trait index : ℕ)
-    → (Declarations → Picked → FamilyMethod)
-    → (position : ℕ) → Bool
-    → Type (𝓁 + 1)
-WhenGiven _ _ _ _ false = Unit {𝓁 + 1}
-WhenGiven trait index at position true =
-    (D : Declarations) (picked : Picked)
-    → let it = at D picked in
-      nth_constraint it.given position ≡ method_is it.witness trait index it.callable
-
--- Whether the method is one of the given ones, as with `type Of<T> = T`.
-pub record IsGiven (trait index : ℕ) (at : Declarations → Picked → FamilyMethod)
-    : Type (𝓁 + 1) where
+pub record GenericMethod : Type (𝓁 + 1) where
+  pub witness : Picked → Concrete
+  pub trait : ℕ
+  pub index : ℕ
+  -- Those that a call passes.
+  pub generic_args : Picked → List Concrete
+  -- The ghost members of its own bounds. A bound can quantify only over small ones.
+  pub Ghosts : Picked → Type 0
+  pub callable : (picked : Picked) → Ghosts picked → Callable
+  -- It is one of the arguments' own methods, as with `type Of<T> = T`. The bound then says nothing.
   pub is_given : Bool
-  pub position : ℕ
-  pub holds : WhenGiven trait index at position is_given
+  -- Otherwise it has only its partial triples.
+  pub may_end : Bool
 
-abbrev pub family_method : {trait index : ℕ} {at : Declarations → Picked → FamilyMethod}
-    → Declarations
-    → IsGiven trait index at
-    → Constraint
-family_method {trait} {index} {at} D law =
-    generic_method_is
-      (record {
-        witness = λ picked. (at D picked).witness;
-        trait = trait;
-        index = index;
-        generic_args = λ _. [];
-        Ghosts = λ _. Unit {0};
-        callable = λ picked _. (at D picked).callable;
-        is_given = law.is_given;
-        may_end = false;
-      })
-      (λ picked _. length (at D picked).given) λ picked _. nth_constraint (at D picked).given
+abbrev pub all_bounds : (ℕ → Bound) → Bound
+all_bounds each = record {
+  Fact = (n : ℕ) → (each n).Fact;
+  Index = λ T. (n : ℕ) × (each n).Index T;
+  callee = λ i. (each i.1.0).callee (i.0, i.1.1);
+  spec = λ i. (each i.1.0).spec (i.0, i.1.1);
+  unpins = types_of_all ℕ λ n. (each n).unpins;
+}
+
+mod _ (D : Declarations) (it : GenericMethod) where
+  abbrev pub method_for : PickedInMir → Option Callee
+  method_for mir =
+      method_of D (it.witness (stand_ins mir)) it.trait it.index (it.generic_args (stand_ins mir))
+
+  abbrev pub callee_for : PickedInMir → Callee
+  callee_for mir = or_else (record { id = 0; generic_args = [] }) (method_for mir)
+
+-- `AreFirstOrder` says that its own bounds have no generic methods, whose costs would add to its own.
+pub record OneCall (it : GenericMethod) (AreFirstOrder : (picked : Picked) → it.Ghosts picked → Type 0)
+    (is_total : Bool) (floor : Floor) (names : Name)
+    : Type 𝓁 where
+  pub is_needed : false ≡ it.is_given
+  pub beside : BesideName names
+  pub ghosts : it.Ghosts (unpacked (names, beside))
+  pub wanted : Wanted
+  pub is_allowed :
+      wanted.is_total ≡ true
+      → (is_total ≡ true) × ((it.may_end ≡ true) × AreFirstOrder (unpacked (names, beside)) ghosts)
+  -- What its own bounds' methods need.
+  pub given : Floor
+  pub is_above : IsBelow floor given
+  pub measure : Measure
+  pub is_enough : floor.generic given.measure ⪯ measure
+
+abbrev pub generic_bound : Declarations
+    → (it : GenericMethod) (AreFirstOrder : (picked : Picked) → it.Ghosts picked → Type 0)
+    → (is_total : Bool) → Floor
+    → (given : (picked : Picked) → it.Ghosts picked → (is_total : Bool) → Floor → ℕ → Bound) → Bound
+generic_bound D it AreFirstOrder is_total floor given = record {
+  Fact = Lift {0, 𝓁} (
+      false ≡ it.is_given → (mir : PickedInMir) → method_for D it mir ≡ some (callee_for D it mir));
+  Index = OneCall it AreFirstOrder is_total floor;
+  callee = λ i. callee_for D it (in_mir (unpacked (i.0, i.1.beside)));
+  spec = λ i.
+      let call = i.1 in
+      let picked = unpacked (i.0, call.beside) in
+      under_bound (all_bounds (given picked call.ghosts call.wanted.is_total call.given)) (
+        row_at (it.callable picked call.ghosts) call.wanted
+          (record call.given { measure = call.measure }));
+  unpins = no_types;
+}

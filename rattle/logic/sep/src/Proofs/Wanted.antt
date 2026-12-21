@@ -1,35 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A list of the ghost state that a logic wants. `Model.antt` shows that any such list can be had.
-mod Wanted {𝓁} where
-from RattleAssertions.Algebra {𝓁} use Algebras
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌
-from RattleAssertions.Ghost {𝓁} use Registry, Table
-from RattleSep.Proofs.Possible use Possible
-from RattleSep.State.Fresh {𝓁} use fresh
+-- The rules of one fold imply those of every fold that claims less.
+mod Weaken {𝓁} where
+from RattleSep.Proofs.Fold use can_fall, can_jump, falls_or_jumps, falls_trans, total_callee
+from RattleSpecs.Proofs.SepFold use includes_trans
+from RattleSpecs.Weakening {𝓁} use ClaimsLess
+from RattleTriples.Fold use Fold, MayCall
+from std.Logic use inl, inr
 
-pub data Wanted : Type (𝓁 + 2) where
-  a_table : (X : Type 0) (blank : X) → Wanted
-  a_registry : (X : Type (𝓁 + 1)) → Wanted
-  both_of : Wanted → Wanted → Wanted
+pub claims_less_trans : {a b c : Fold} → ClaimsLess a b → ClaimsLess b c → ClaimsLess a c
+claims_less_trans {a} {b} {c} p q = record {
+  includes = includes_trans a b c p.includes q.includes;
+  decreases = λ m h. p.decreases m (q.decreases m h);
+  is_total = λ h. q.is_total (p.is_total h);
+}
 
-infixr 30 ◌&◌
-abbrev pub ◌&◌ : Wanted → Wanted → Wanted
-a & b = both_of a b
+callee_claims_more : (a b : Fold) → MayCall a b → ClaimsLess a b
+callee_claims_more a b may = record {
+  includes = may.0;
+  decreases = λ c can. elim (falls_or_jumps b c can) [
+    | inl falls ↦ can_fall a c (falls_trans a b c may.1 falls)
+    | inr h ↦ can_jump a c (λ total. h.0 (total_callee a b may.1 total)) h.1
+  ];
+  is_total = total_callee a b may.1;
+}
 
-mod _ ⦃R : Resources⦄ where
-  abbrev pub Provided : Wanted → Type (𝓁 + 2)
-  Provided (a_table X _) = Table X
-  Provided (a_registry X) = Registry X
-  Provided (both_of a b) = Provided a × Provided b
-
-  -- All of it, untouched.
-  abbrev pub all_fresh : (w : Wanted) → Provided w → Assertion
-  all_fresh (a_table _ blank) T = fresh T blank
-  all_fresh (a_registry _) T = T.unused 0
-  all_fresh (both_of a b) p = all_fresh a p.0 ∗ all_fresh b p.1
-
-  -- Authors' own algebras come with any list.
-  abbrev pub Available : Wanted → Type (𝓁 + 2)
-  Available w = (p : Provided w) × (G : Algebras) × Possible (all_fresh w p ∗ G.unused 0)
+pub claims_less_than_callee :
+    {a b : Fold} (c : Fold) → ClaimsLess a b → MayCall b c → ClaimsLess a c
+claims_less_than_callee {b} c less may = claims_less_trans less (callee_claims_more b c may)

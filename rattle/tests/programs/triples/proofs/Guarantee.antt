@@ -1,22 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
+-- Which of `divide`'s triples each caller uses.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.triples.crate.given use main-given, positive-given
 
-from Rattle.triples.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+abbrev pub main {𝓁} : main-given {𝓁}
+main = record { divide-ghosts = record { triple = 0 } }
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 7;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-its_claim = refl
+abbrev pub positive {𝓁} : positive-given {𝓁}
+positive = record { divide-ghosts = λ _. record { triple = 1 } }

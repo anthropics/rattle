@@ -1,32 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsStarProjection`.
+-- What the library has under `IsTensorProduct`.
 
-pub from mathlib.Algebra.Algebra.Unitization.IsStarProjection use inr, of_inr
-pub from mathlib.Algebra.Order.Star.Basic.IsStarProjection use
-    le-one, le_of_mul-eq_left, le_of_mul-eq_right, mem-Icc, nonneg, one-sub_nonneg, trivial_star
-pub from mathlib.Algebra.Star.StarProjection use IsStarProjection
-pub from mathlib.Algebra.Star.StarProjection.IsStarProjection use
-    add, add-sub-mul_of_Commute, encodes, iff, iff', iffᵖ, is_idempotent_elem, is_self_adjoint,
-    is_star_normal, map, mere, mk, mul, mul-one-sub_self, of_one-sub, one, one-sub,
-    one-sub-mul_self, one-sub_iff, pow-eq, pow-succ-eq, sub_iff_mul-eq_left, sub_iff_mul-eq_right,
-    sub_of_mul-eq_left, sub_of_mul-eq_right, zero
-pub from mathlib.Algebra.Star.Unitary.IsStarProjection use two-mul-sub-one-mem-unitary
-pub from mathlib.Analysis.CStarAlgebra.Basic.IsStarProjection use norm-le
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order.IsStarProjection use
-    conjugate_of_nonneg_of_le, mul_right_and-mul_left_of_nonneg_of_le
-pub from mathlib.Analysis.CStarAlgebra.Extreme.IsStarProjection use
-    iff_mem-extreme_points-set_of_pred_nonneg_inter-unit_closed_ball
-pub from mathlib.Analysis.CStarAlgebra.Projection.IsStarProjection use
-    Commute-of_le, iff_IsIdempotentElem-and-IsStarNormal,
-    iff_quasispectrum-subset-and-IsSelfAdjoint, iff_quasispectrum-subset-and-IsStarNormal,
-    iff_spectrum-subset-and-IsSelfAdjoint, iff_spectrum-subset-and-IsStarNormal, le-Tfae,
-    le_iff_idempotent_sub, le_iff_mul-eq_left, le_iff_mul-eq_right, le_iff_sub
-pub from mathlib.Analysis.InnerProductSpace.Adjoint.IsStarProjection use
-    iff_eq-star_projection, iff_eq-star_projection-range, star_projection
+pub from mathlib.RingTheory.Flat.Basic.IsTensorProduct use
+    map-Injective_of_Flat_left_right, map-Injective_of_Flat_right_left,
+    map-id-Injective_of_Flat_left, map-id-Injective_of_Flat_right
+pub from mathlib.RingTheory.IsTensorProduct use IsTensorProduct
+pub from mathlib.RingTheory.IsTensorProduct.IsTensorProduct use
+    assoc_aux-smul_comm_class', assoc_aux-tmul, assoc_of_map_smul-tmul, assoc_of_map_smul_symm_tmul,
+    assoc_symm_tmul, assoc_tmul, comp-LinearEquiv, compl₂-LinearEquiv, compl₂-comp-LinearEquiv,
+    compr₂-LinearEquiv, equiv-to_linear_map, equiv_apply, equiv_symm_apply, fold, induction_on,
+    lift-eq, map-comp, map-eq, map-id, map-map, map-mul, map-one, map-pow, of_equiv, «unfold»
+unfoldable pub from mathlib.RingTheory.IsTensorProduct.IsTensorProduct use
+    assoc, assoc_aux, assoc_of_map_smul, equiv, lift, map
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Star.StarProjection.IsStarProjection.one,
-    mathlib.Algebra.Star.StarProjection.IsStarProjection.zero,
-    mathlib.Analysis.InnerProductSpace.Adjoint.IsStarProjection.star_projection)
+pub ruleset simps = (mathlib.RingTheory.IsTensorProduct.IsTensorProduct.assoc_of_map_smul-tmul,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.assoc_of_map_smul_symm_tmul,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.assoc_symm_tmul,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.assoc_tmul,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.equiv-to_linear_map,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.equiv_apply,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.equiv_symm_apply,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.map-eq,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.map-id,
+    mathlib.RingTheory.IsTensorProduct.IsTensorProduct.map-one)

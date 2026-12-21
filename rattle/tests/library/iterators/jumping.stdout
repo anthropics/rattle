@@ -1,5 +1,12 @@
-2 None
-[0, 11, 2, 3, 14, 5, 6] 4 Some('€')
-Some(1152921504606846976) Some(-1152921504606846976)
-Some(2305843009213693955) Some(1152921504606846976)
-1152921504606846976 Some(1152921504606846976)
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+fn main() {
+    for text in ["", "a", "é", "ab€", "𝄞x𝄞"] {
+        let mut rest = text.char_indices();
+        rest.next();
+        println!("{:?} {:?} {:?}", text.chars().last(), text.char_indices().last(), rest.last());
+    }
+}

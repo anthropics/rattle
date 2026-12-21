@@ -1,100 +1,84 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A rule that writes several lines writes each for the word in hand and for its mate, side by
-//! side, so that selection can still join them. When the walk reaches the mate, its lines are at
-//! hand.
+//! Lines on lanes that give one of their operands back, since the other is all zeros or all ones.
 
-ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
-ghost {
-  from Rattle.simplify.specs.Walk.Told.Sides use
-    Numbered, Shifts, SidesLive, Steps, StepsBoth, WithMate
-};
+ghost { from Rattle.simplify.specs.Walk.Told.Units use GivenBack, Sorts, side_of, side_of_each };
+ghost { from Rattle.simplify.specs.Walk.Values use InTable };
 
-use crate::walk::lanes::{Line, moved, numbered};
-use crate::walk::state::{Dest, Walk};
-use machine::Width;
-use mid::{LaneOp, Operand, VectorOp};
-use mid_func::operand::{imm, reg, same};
+use crate::values::known::Known;
+use crate::walk::lanes::Line;
+use crate::walk::tables::values::Values;
+use mid::{BinOp, LaneOp, Operand, VectorOp};
 
-#[derive(Clone, Copy)]
-pub struct Sides {
-    pub own: Operand,
-    pub mate: Operand,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Bits {
+    Zeros,
+    Ones,
+    Mixed,
 }
 
-/// The word beside what its mate reads, if a row above gives that.
-pub fn with_mate(w: &Walk, own: Operand, mate: Operand) -> Sides
-    requires { WalkOk w.now × Live (out_of w.now) own }
-    ensures { WithMate w.now own result }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Lhs,
+    Rhs,
+    Neither,
+}
+
+fn bits_of(k: Known) -> Bits
+    ensures { Sorts k result }
 {
-    if w.t.table.holds(&w.analyses.dom, mate, w.block) {
-        return Sides { own, mate };
+    if k.hi == 0 {
+        Bits::Zeros
+    } else if k.lo == u64::MAX {
+        Bits::Ones
+    } else {
+        Bits::Mixed
     }
-    Sides { own, mate: own }
 }
 
-pub fn number(w: &mut Walk, bits: u64) -> Sides
-    requires { WalkOk w.old }
-    ensures { Numbered w.old w.new bits result }
+fn side_of_each(op: BinOp, lhs: Bits, rhs: Bits) -> Side
+    ensures { result ≡ side_of_each op lhs rhs }
 {
-    let own = reg(moved(w, Dest::Fresh, imm(bits)));
-    Sides { own, mate: own }
-}
-
-pub fn step(w: &mut Walk, op: LaneOp, width: Width, a: Sides, b: Sides) -> Sides
-    requires { WalkOk w.old × SidesLive w.old a × SidesLive w.old b }
-    ensures { Steps w.old w.new op width a b result }
-{
-    let line = Line {
-        op,
-        w: width,
-        lhs: a.own,
-        rhs: b.own,
-    };
-    let own = numbered(w, Dest::Fresh, line);
-    if same(a.own, a.mate) && same(b.own, b.mate) {
-        return Sides { own, mate: own };
+    match op {
+        BinOp::Add | BinOp::Sub | BinOp::Or | BinOp::Xor if rhs == Bits::Zeros => Side::Lhs,
+        BinOp::Add | BinOp::Or | BinOp::Xor if lhs == Bits::Zeros => Side::Rhs,
+        BinOp::And if lhs == Bits::Zeros || rhs == Bits::Ones => Side::Lhs,
+        BinOp::And if lhs == Bits::Ones || rhs == Bits::Zeros => Side::Rhs,
+        _ => Side::Neither,
     }
-    let other = Line {
-        op,
-        w: width,
-        lhs: a.mate,
-        rhs: b.mate,
-    };
-    let mate = numbered(w, Dest::Fresh, other);
-    Sides { own, mate }
 }
 
-/// The same where what follows reads the mate's word too: the rows name one line for like operands.
-pub fn step_both(w: &mut Walk, op: LaneOp, width: Width, a: Sides, b: Sides) -> Sides
-    requires { WalkOk w.old × SidesLive w.old a × SidesLive w.old b }
-    ensures { StepsBoth w.old w.new op width a b result }
+fn side_of(op: LaneOp, lhs: Bits, rhs: Bits) -> Side
+    ensures { result ≡ side_of op lhs rhs }
 {
-    let line = Line {
-        op,
-        w: width,
-        lhs: a.own,
-        rhs: b.own,
-    };
-    let own = numbered(w, Dest::Fresh, line);
-    let other = Line {
-        op,
-        w: width,
-        lhs: a.mate,
-        rhs: b.mate,
-    };
-    let mate = numbered(w, Dest::Fresh, other);
-    Sides { own, mate }
-}
-
-pub fn shift(w: &mut Walk, op: VectorOp, width: Width, a: Sides, count: u32) -> Sides
-    requires { WalkOk w.old × SidesLive w.old a }
-    ensures { Shifts w.old w.new op width a count result }
-{
-    if count == 0 {
-        return a;
+    match op {
+        LaneOp::Each { op } => side_of_each(op, lhs, rhs),
+        LaneOp::Pick { low: 0, high: 1 } => Side::Lhs,
+        LaneOp::Pick { low: 2, high: 3 } => Side::Rhs,
+        LaneOp::Vector {
+            op: VectorOp::Shl | VectorOp::Shr | VectorOp::Sar,
+        } if rhs == Bits::Zeros => Side::Lhs,
+        LaneOp::Vector { op } if op == VectorOp::AndNot => {
+            if lhs == Bits::Zeros || rhs == Bits::Zeros {
+                Side::Rhs
+            } else {
+                Side::Neither
+            }
+        }
+        _ => Side::Neither,
     }
-    let own = imm(count as u64);
-    step(w, LaneOp::Vector { op }, width, a, Sides { own, mate: own })
+}
+
+pub fn given_back(v: &Values, line: Line) -> Option<Operand>
+    requires { InTable line.lhs × InTable line.rhs }
+    ensures { GivenBack v.now line result }
+{
+    let lhs = bits_of(v.known_of(line.lhs));
+    let rhs = bits_of(v.known_of(line.rhs));
+    match side_of(line.op, lhs, rhs) {
+        Side::Lhs => Some(line.lhs),
+        Side::Rhs => Some(line.rhs),
+        Side::Neither => None,
+    }
 }

@@ -1,1057 +1,617 @@
--- Copyright (c) 2023 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2025 Christian Krause. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Chriara Cimino, Christian Krause
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sublattices
+-- # Sublocale
 --
--- This file defines sublattices.
+-- Locales are the dual concept to frames. Locale theory is a branch of point-free topology, where
+-- intuitively locales are like topological spaces which may or may not have enough points.
+-- Sublocales of a locale generalize the concept of subspaces in topology to the point-free setting.
 --
--- ## Tags
+-- ## References
 --
--- sublattice
+-- * [J. Picada A. Pultr, *Frames and Locales*][picado2012]
+-- * https://ncatlab.org/nlab/show/sublocale
+-- * https://ncatlab.org/nlab/show/nucleus
 
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Defs use False-is_empty, IsEmpty, IsEmpty-encodes
-from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership, is_concrete_le
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
 use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.Unique use Unique, Unique-subsingleton
-from mathlib.Core.Core use Subsingleton, Subsingleton-encodes
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_lt
-from mathlib.Core.Prelude use Inhabited, default, ◌⊂◌, ◌⊆◌, ⟮◌∶◌，◌⟯, （◌，◌）
-from mathlib.Data.Set.Basic use Set-unique_empty
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, ◌''◌
-from mathlib.Data.Set.Operations use ◌×ˢ◌, ◌⁻¹'◌
-from mathlib.Instances.Parts.Order use basics, class_codes, lattices
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Order.Basic use Prod-has_le, Subtype-partial_order
-from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_bot, BoundedOrder-to_order_top
-from mathlib.Order.Bounds.Defs use InfSet, IsGlb, s_inf
-from mathlib.Order.CompleteBooleanAlgebra use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_inf_set,
-    CompleteLattice-to_lattice, CompleteLattice-to_sup_set, complete_lattice_of_inf
-from mathlib.Order.ConditionallyCompleteLattice.Basic use
-    CompleteLattice-to_conditionally_complete_lattice
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
-    ConditionallyCompletePartialOrderSup-to_sup_set
-from mathlib.Order.Defs.Lattice use
-    DistribLattice, Lattice, SemilatticeInf-to_min, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder, le_rfl
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
-from mathlib.Order.Hom.Basic use
-    OrderIso-equiv_like, OrderIso-fun_like, OrderIso-fun_like-coe, OrderIso-order_iso_class, ◌≃o◌
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.Lattice use
-    LatticeHom, LatticeHom-coded, LatticeHom-fun_like, LatticeHom-fun_like-coe,
-    LatticeHom-lattice_hom_class, LatticeHomClass-to_inf_hom_class,
-    LatticeHomClass-to_sup_hom_class, OrderIsoClass-to_inf_hom_class,
-    OrderIsoClass-to_lattice_hom_class, OrderIsoClass-to_sup_hom_class,
-    coe_tc_lattice_hom_of_lattice_hom_class-map-inf',
-    coe_tc_lattice_hom_of_lattice_hom_class-map-sup', map-sup
-use mathlib.Order.Hom.Lattice.LatticeHom
-use mathlib.Order.Hom.Lattice.Pi
-use mathlib.Order.Hom.Lattice.SupHom
-from mathlib.Order.Lattice use
-    Pi-lattice, Pi-semilattice_inf, Pi-semilattice_sup, Prod-lattice, Prod-semilattice_inf,
-    Prod-semilattice_sup
-from mathlib.Order.Monotone.Defs use Monotone
-from mathlib.Order.Notation use Bot, Bot-bot, Top, Top-top, ⊤, ⊥ₒ
-from mathlib.Order.RelIso.Basic use RelIso-coded, RelIso-fun_like-coe, RelIso-to_equiv
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Instances.Parts.Algebra use basics, hom_classes, lattices
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order as Up
+from mathlib.Order.Bounds.Basic use s_inf-empty, s_inf-pair
+use mathlib.Order.Bounds.Basic.IsGlb
+use mathlib.Order.CompleteBooleanAlgebra.Order
+use mathlib.Order.ConditionallyCompleteLattice.Basic.CompleteLattice
+use mathlib.Order.Defs.Lattice.Lattice
+from mathlib.Order.GaloisConnection.Defs use GaloisInsertion
+from mathlib.Order.Hom.BoundedLattice use InfTopHomClass-to_inf_hom_class
+from mathlib.Order.Hom.CompleteLattice use
+    FrameHom, FrameHom-coded, FrameHom-frame_hom_class, FrameHom-fun_like, FrameHom-fun_like-coe,
+    FrameHomClass-to_inf_top_hom_class
+from mathlib.Order.Hom.Lattice use map-inf
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Nucleus use Nucleus, Nucleus-coded, Nucleus-frame, Nucleus-fun_like-coe
+use mathlib.Order.OrderDual.OrderDual
 use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.SetNotation use Set-inf_set, i_inf, ⋂∈, ⨅∈, ⋂◌, ⨅◌, ⨆◌
-from mathlib.Order.SupClosed use
-    InfClosed, IsSublattice, IsSublattice-encodes, SupClosed, SupClosedᵖ
+from mathlib.Order.SupClosed use InfClosed
 use mathlib.Order.SupClosed.InfClosed
-use mathlib.Order.SupClosed.SupClosed
 from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeSort, El, El-prop, Max, Min, Nonempty, Subtype, ap, back, codes, dec, enc,
-    eqv, fun_ext, in_all, in_and, in_eq, in_ex, in_refl, law, logicᵖ, obtain, of_true, out_and,
-    out_eq, out_false, propext, recode, refl, sym, Π_congr, →_encodes, ↔_refl, ∀ᵖ, ∃, ∃ᵖ, ∅, ⊥ᵖ, ↥◌,
-    ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊔◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
+    Coded, CoeFun, CoeSort, El, Subtype, ap, back, codes, dec, decode, eq-true, fun_ext, iff_by,
+    in_all, in_eq, in_ex, in_refl, in_true, law, logic, logicᵖ, obtain, of_eq-true, refl, subst,
+    sym, ↔_mp, ↔_mpr, ↔_refl, ⇑, ⇓, ∀ᵖ, ∃, ∅, ⊤ᵖ, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice,
+    CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_partial_order',
+    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeInf-to_order_inf_set,
+    CompleteSemilatticeSup-to_sup_set, Equiv-coded, Equiv-equiv_like,
+    GeneralizedHeytingAlgebra-to_himp, GeneralizedHeytingAlgebra-to_lattice, HImp, HeytingAlgebra,
+    HeytingAlgebra-to_generalized_heyting_algebra, InfSet, Injective, IsGlb, LeftInverse,
+    Order-Frame-to_complete_lattice, Order-Frame-to_heyting_algebra, OrderBot-to_bot,
+    OrderDual-coded, OrderDual-coframe, OrderDual-complete_lattice, OrderDual-has_le,
+    OrderDual-unwrap-cast, OrderDual-wrap-cast, OrderIso-fun_like-coe, OrderTop, OrderTop-to_top,
+    PartialOrder, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
+    SemilatticeSup-sup, Set, Set-has_le, Set-has_membership, SetLike, SetLike-has_membership,
+    Subtype-partial_order, Subtype-preorder, complete_lattice_of_inf, eq_of_forall_ge_iff,
+    exists_and_leftᵖ, exists_and_rightᵖ, exists_eq_right_rightᵖ, exists_eq_rightᵖ, exists_propᵖ,
+    forall_exists_indexᵖ, i_inf, i_inf₂-le_of_le, imp_selfᵖ, implies_congr_ctx, implies_true,
+    inf_comm, is_concrete_le, le-himp_comm, le-himp_iff, le-i_inf_iff, le-s_inf_iff, le-s_inf_iffᵖ,
+    le-top, le_antisymm, le_antisymm_iff, le_refl, le_rfl, le_trans, lower_bounds, s_inf,
+    s_inf-image, s_inf-le, s_sup-image, set_of, sup-i_inf-eq, ⊤, ⊥ₒ, ⨅∈, ◌''◌, ◌ᵒᵈ, ◌⁻¹'◌, ◌⇨◌,
+    ◌≃o◌, ◌⊆◌, ⨅◌
 use std.Logic.Iff
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Set.Equiv use eq-image_iff_symm_image-eq, image-eq-preimage_symm
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use subtype_prod-Equiv-Prod
-
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use prod, univ
-
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
 mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup, u-i_inf, u-inf
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use l-bot, u-top
-
-mod Injective where
-  pub from mathlib.Basic.Unique.Injective use subsingleton
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-  pub from mathlib.Data.Set.Image.Injective use mem-Set-image
-  pub from mathlib.Order.Lattice.Injective use distrib_lattice, lattice
-
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use bi_inf
-
-mod Monotone where
-  pub from mathlib.Order.CompleteLattice.Basic.Monotone use le-map-i_sup
-  pub from mathlib.Order.Lattice.Monotone use le-map-sup, map-inf-le
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-s_sup
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use
+      fold, l-u-l-eq-l, le-u-l, le_iff_le
+mod GaloisInsertion where
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisInsertion use lift_complete_lattice
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisInsertion use l-u-eq, u-le-u_iff
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+pub mod Nucleus where
+  pub from mathlib.Order.Nucleus.Nucleus use
+      ext_iff, idempotent, le_apply, map-himp_apply, mem-range, monotone, range-subset-range
+mod OrderIso where
+  pub from mathlib.Order.CompleteLattice.Basic.OrderIso use map-i_inf, map-s_inf
+  pub from mathlib.Order.GaloisConnection.Basic.OrderIso use to_galois_insertion
+  pub from mathlib.Order.Hom.Basic.OrderIso use map-sup
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, univ-eq-empty_iff, univ_nonempty
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, coded, ext
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-range, image-id, image-image, image-inter, image-subset_iff, image-univ,
-      image_mono, preimage_mono
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion, inclusion-Injective
-  pub from mathlib.Data.Set.Lattice.Image.Set use i_inter-i_inter-eq'
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_exists
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-univ
-  pub from mathlib.Data.Set.Prod.Set use
-      empty-prod, prod-empty, prod-eq-empty_iff, prod-eq-univ, prod_mono, univ-pi-eq-empty_iff
-  pub from mathlib.Logic.Equiv.Set.Set use mem-image-equiv
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod, range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter
+  pub from mathlib.Data.Set.Basic.Set use empty-subset
+  pub from mathlib.Data.Set.Defs.Set use coded, ext, has_empty_collection
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, range-comp, range-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use pair-subset
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-imageᵖ, mem-of_pred-eq, mem-preimageᵖ, mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Subtype where
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Order.Basic.Subtype use partial_order
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Subtype.Basic.Subtype use existsᵖ, forallᵖ
+  pub from mathlib.Data.Subtype.Subtype use coe_propᵖ
+  pub from mathlib.Order.Basic.Subtype use coe-le-coe, coe-le-coeᵖ, partial_order
+  pub from mathlib.Order.BoundedOrder.Basic.Subtype use order_top
+  pub from mathlib.Order.Lattice.Subtype use semilattice_inf
 
-mod Root where
-  pub from mathlib.Order.Hom.Lattice use map-sup
+-- A sublocale of a locale `X` is a set `S` which is closed under all meets and such that
+-- `x ⇨ s ∈ S` for all `x : X` and `s ∈ S`.
+--
+-- Note that locales are the same thing as frames, but with reverse morphisms, which is why we
+-- assume `Frame X`. We only need to define locales categorically. See `Locale`.
+pub record Sublocale {ℓ} (X : Type ℓ) ⦃frameX : Order.Frame X⦄ : Type ℓ where
+  -- The set corresponding to the sublocale.
+  pub carrier : Set X
+  -- A sublocale is closed under all meets.
+  --
+  -- Do NOT use directly. Use `Sublocale.s_inf-mem` instead.
+  pub s_inf_mem'' : (s : Set X) → s ⊆ carrier → s_inf s ∈ carrier
+  -- A sublocale is closed under heyting implication.
+  --
+  -- Do NOT use directly. Use `Sublocale.himp-mem` instead.
+  pub himp_mem'' : (a b : X) → b ∈ carrier → a ⇨ b ∈ carrier
 
--- A sublattice of a lattice is a set containing the suprema and infima of any of its elements.
-pub record Sublattice {ℓ} (α : Type ℓ) ⦃lα : Lattice α⦄ : Type ℓ where
-  -- The underlying set of a sublattice.
-  pub carrier : Set α
-  pub sup_closed'' : SupClosed carrier
-  pub inf_closed'' : InfClosed carrier
-
-pub mod Sublattice where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ → Coded (Sublattice α)
+pub mod Sublocale where
+  instance pub coded {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ → Coded (Sublocale X)
   coded = hlevel (codes, Set.coded)
 
   abbrev pub mk {ℓ} :
-      {α : Type ℓ} ⦃lα : Lattice α⦄ (carrier : Set α) (sup_closed' : SupClosed carrier)
-      (inf_closed' : InfClosed carrier)
-      → Sublattice α
-  mk carrier sup_closed' inf_closed' = record {
+      {X : Type ℓ} ⦃frameX : Order.Frame X⦄ (carrier : Set X)
+      (s_inf_mem' : (s : Set X) → s ⊆ carrier → s_inf s ∈ carrier)
+      (himp_mem' : (a b : X) → b ∈ carrier → a ⇨ b ∈ carrier)
+      → Sublocale X
+  mk carrier s_inf_mem' himp_mem' = record {
     carrier = carrier;
-    sup_closed'' = sup_closed';
-    inf_closed'' = inf_closed';
+    s_inf_mem'' = s_inf_mem';
+    himp_mem'' = himp_mem';
   }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-    pub sup_closed' : (s : Sublattice α) → SupClosed s.carrier
-    sup_closed' s = s.sup_closed''
+  mod _ {ℓ} {X : Type ℓ} ⦃frameX : Order.Frame X⦄ (e : Sublocale X) where
+    pub s_inf-mem' : (s : Set X) → s ⊆ e.carrier → s_inf s ∈ e.carrier
+    s_inf-mem' = e.s_inf_mem''
 
-    pub inf_closed' : (s : Sublattice α) → InfClosed s.carrier
-    inf_closed' s = s.inf_closed''
+    pub himp-mem' : (a b : X) → b ∈ e.carrier → a ⇨ b ∈ e.carrier
+    himp-mem' = e.himp_mem''
 
-    pub set_like-coe-Injective : Injective λ (L : Sublattice α). L.carrier
-    set_like-coe-Injective = Injective.fold λ L _ h i. record {
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ where
+    pub set_like-coe-Injective : Injective λ (x : Sublocale X). x.carrier
+    set_like-coe-Injective = Injective.fold λ s1 _ h i. record {
       carrier = h i;
-      sup_closed'' = rw (back h i) L.sup_closed'';
-      inf_closed'' = rw (back h i) L.inf_closed'';
+      s_inf_mem'' = rw (back h i) s1.s_inf_mem'';
+      himp_mem'' = rw (back h i) s1.himp_mem'';
     }
 
-    instance abbrev pub set_like : SetLike (Sublattice α) α
-    set_like = record { coe' = λ L. L.carrier; coe_injective' = set_like-coe-Injective }
+    instance abbrev pub set_like : SetLike (Sublocale X) X
+    set_like = record { coe' = λ x. x.carrier; coe_injective' = set_like-coe-Injective }
 
-    instance abbrev pub partial_order : PartialOrder (Sublattice α)
-    partial_order = PartialOrder.of_set_like (Sublattice α) α
+    instance abbrev pub partial_order : PartialOrder (Sublocale X)
+    partial_order = PartialOrder.of_set_like (Sublocale X) X
 
-  -- Turn a set closed under supremum and infimum into a sublattice.
-  abbrev pub of_is_sublattice {ℓ} :
-      {α : Type ℓ} ⦃lα : Lattice α⦄ (s : Set α) (hs : IsSublattice s) → Sublattice α
-  of_is_sublattice s hs = record {
-    carrier = s;
-    sup_closed'' = hs.sup_closed';
-    inf_closed'' = hs.inf_closed';
-  }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-    instance abbrev pub set_like-coe : CoeFun (Sublattice α)
-    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
-
-    pub coe_inj : {L M : Sublattice α} → ⟦ L ⟧ ≡ ⟦ M ⟧ ↔ L ≡ M
-    coe_inj = SetLike.coe-Set-eq
-
-    pub sup_closed : (L : Sublattice α) → SupClosed ⟦ L ⟧
-    unfolding SetLike.coe
-    sup_closed L = L.sup_closed''
-
-    pub inf_closed : (L : Sublattice α) → InfClosed ⟦ L ⟧
-    unfolding SetLike.coe
-    inf_closed L = L.inf_closed''
-
-    pub sup-mem : {L : Sublattice α} {a b : α} (ha : a ∈ L) (hb : b ∈ L) → a ⊔ b ∈ L
-    unfolding SupClosedᵖ
-    sup-mem {L} {a} {b} ha hb =
-        SetLike.mem-coe.0 (sup_closed L ⬝ a ⬝ SetLike.mem-coe.1 ha ⬝ b ⬝ SetLike.mem-coe.1 hb)
-
-    pub inf-mem : {L : Sublattice α} {a b : α} (ha : a ∈ L) (hb : b ∈ L) → a ⊓ b ∈ L
-    unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    inf-mem {L} {a} {b} ha hb = InfClosed.unfold (inf_closed L) a ha b hb
-
-    pub is_sublattice : (L : Sublattice α) → IsSublattice ⟦ L ⟧
-    is_sublattice L = search (sup_closed, inf_closed)
-
-    pub mem-carrier : {L : Sublattice α} {a : α} → a ∈ L.carrier ↔ a ∈ L
-    unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    pub mem-carrier : {S : Sublocale X} {a : X} → a ∈ S.carrier ↔ a ∈ S
+    unfolding SetLike.coe ◌∈ᵖ◌
     mem-carrier = Iff.rfl
 
-    pub mem-mk : {s : Set α} {a : α} (h_sup : SupClosed s) (h_inf : InfClosed s)
-        → a ∈ mk s h_sup h_inf ↔ a ∈ s
-    unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-mk h_sup h_inf = Iff.rfl
+    pub mem-mk :
+        {a : X} (carrier : Set X) (s_inf_mem' : (s : Set X) → s ⊆ carrier → s_inf s ∈ carrier)
+        (himp_mem' : (a b : X) → b ∈ carrier → a ⇨ b ∈ carrier)
+        → a ∈ mk carrier s_inf_mem' himp_mem' ↔ a ∈ carrier
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-mk carrier s_inf_mem' himp_mem' = Iff.rfl
 
-    pub coe-mk : {s : Set α} (h_sup : SupClosed s) (h_inf : InfClosed s) → ⟦ mk s h_sup h_inf ⟧ ≡ s
-    unfolding SetLike.coe
-    coe-mk h_sup h_inf = refl
+    mod _ (carrier₁ carrier₂ : Set X)
+        (s_inf_mem'₁ : (s : Set X) → s ⊆ carrier₁ → s_inf s ∈ carrier₁)
+        (s_inf_mem'₂ : (s : Set X) → s ⊆ carrier₂ → s_inf s ∈ carrier₂)
+        (himp_mem'₁ : (a b : X) → b ∈ carrier₁ → a ⇨ b ∈ carrier₁)
+        (himp_mem'₂ : (a b : X) → b ∈ carrier₂ → a ⇨ b ∈ carrier₂) where
+      pub mk-le-mk :
+          mk carrier₁ s_inf_mem'₁ himp_mem'₁ ≤ Sublocale.mk carrier₂ s_inf_mem'₂ himp_mem'₂
+          ↔ carrier₁ ⊆ carrier₂
+      unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      mk-le-mk = Iff.rfl
 
-    pub mk-le-mk :
-        {s t : Set α} (hs_sup : SupClosed s) (hs_inf : InfClosed s) (ht_sup : SupClosed t)
-        (ht_inf : InfClosed t)
-        → mk s hs_sup hs_inf ≤ Sublattice.mk t ht_sup ht_inf ↔ s ⊆ t
+      pub mk-le-mk-gcongr : (a : carrier₁ ⊆ carrier₂)
+          → mk carrier₁ s_inf_mem'₁ himp_mem'₁ ≤ mk carrier₂ s_inf_mem'₂ himp_mem'₂
+      mk-le-mk-gcongr a =
+          (Up.Sublocale.Sublocale.mk-le-mk _ _ s_inf_mem'₁ s_inf_mem'₂ himp_mem'₁ himp_mem'₂).1 a
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ where
+    pub ext : {S T : Sublocale X} (h : (x : X) → x ∈ S ↔ x ∈ T) → S ≡ T
+    ext h = SetLike.ext h
+
+    pub ext_iff : {S T : Sublocale X} → S ≡ T ↔ ((x : X) → x ∈ S ↔ x ∈ T)
+    ext_iff = (λ h. rw (← h) λ _. Iff.rfl, ext)
+
+    instance abbrev pub set_like-coe : CoeFun (Sublocale X)
+    set_like-coe = record { Arrow = Set X; fn = SetLike.coe }
+
+    pub s_inf-mem : {S : Sublocale X} {s : Set X} (hs : s ⊆ ⟦ S ⟧) → s_inf s ∈ S
+    unfolding SetLike.coe ◌∈ᵖ◌
+    s_inf-mem {S} {s} hs = S.s_inf_mem'' s hs
+
+    pub i_inf-mem {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {S : Sublocale X} {f : ι → X} (hf : (i : ι) → f i ∈ S) → ⨅ f ∈ S
+    unfolding i_inf
+    i_inf-mem hf = s_inf-mem (simp (Set.range-subset_iff, SetLike.mem-coe) hf)
+
+    pub inf_closed : {S : Sublocale X} → InfClosed ⟦ S ⟧
+    unfolding ◌∈ᵖ◌
+    inf_closed = InfClosed.fold λ a ha b hb. rw (← s_inf-pair) (s_inf-mem (Set.pair-subset ha hb))
+
+    pub inf-mem : {S : Sublocale X} {a b : X} (ha : a ∈ S) (hb : b ∈ S) → a ⊓ b ∈ S
+    unfolding ◌∈ᵖ◌
+    inf-mem {a} {b} ha hb = InfClosed.unfold inf_closed a ha b hb
+
+    pub top-mem : {S : Sublocale X} → ⊤ {α = X} ∈ S
+    top-mem {S} =
+        let instance iX = Set.has_empty_collection {α = X} in
+        let e : s_inf {α = X} ∅ ≡ _ = s_inf-empty in simp e at (s_inf-mem (Set.empty-subset ⟦ S ⟧))
+
+    pub himp-mem : {S : Sublocale X} {a b : X} (hb : b ∈ S) → a ⇨ b ∈ S
+    unfolding SetLike.coe ◌∈ᵖ◌
+    himp-mem {S} {a} {b} hb = S.himp_mem'' a b hb
+
+    instance abbrev pub set_like-sort : CoeSort (Sublocale X)
+    set_like-sort = record { sort = λ x. Subtype λ (x' : X). x' ∈ᵖ x }
+
+    instance abbrev pub carrier-semilattice_inf : {S : Sublocale X} → SemilatticeInf (↥ S)
+    carrier-semilattice_inf {S} =
+        record (Subtype.semilattice_inf {P = Membership.memᵖ S} λ (_ _ : X). inf-mem) {
+          to_partial_order = Subtype.partial_order (◌∈ᵖ S);
+        }
+
+    instance abbrev pub carrier-order_top : {S : Sublocale X} → OrderTop (↥ S)
+    carrier-order_top = Subtype.order_top top-mem
+
+    instance abbrev pub carrier-has_himp : {S : Sublocale X} → HImp (↥ S)
+    carrier-has_himp = record { himp = λ a b. (a.0 ⇨ b.0, himp-mem b.1) }
+
+    pub carrier-inf_set-s_inf-mem : {S : Sublocale X} (x : Set (↥ S)) → s_inf ((λ a. a.0) '' x) ∈ S
     unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    mk-le-mk hs_sup hs_inf ht_sup ht_inf = Iff.rfl
+    carrier-inf_set-s_inf-mem {S} x = S.s_inf_mem'' ((λ a. a.0) '' x) (
+        Set.image-subset_iff.1 (
+          coe 1 0
+            (i. El (
+              ∀ᵖ λ (x' : ↥ S).
+                (x' ∈ᵖ x →ᵖ x' ∈ᵖ (λ (a : ↥ S). a.0) ⁻¹' S.carrier
+                    ≡⟨ (λ i.
+                        x' ∈ᵖ x
+                        →ᵖ (Set.mem-preimageᵖ {f = λ a. a.0} {a = x'} ∙ Subtype.coe_propᵖ x') i) ⟩
+                      x' ∈ᵖ x →ᵖ ⊤ᵖ
+                    ≡⟨ implies_true (x' ∈ x) ⟩ ⊤ᵖ ∎)
+                  i))
+            (Eq.mpr⁰ (implies_true (↥ S)) in_true)))
 
-    pub mk-lt-mk :
-        {s t : Set α} (hs_sup : SupClosed s) (hs_inf : InfClosed s) (ht_sup : SupClosed t)
-        (ht_inf : InfClosed t)
-        → mk s hs_sup hs_inf < Sublattice.mk t ht_sup ht_inf ↔ s ⊂ t
-    unfolding Set.Subsetᵖ SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mk-lt-mk hs_sup hs_inf ht_sup ht_inf = Iff.rfl
+    instance abbrev pub carrier-inf_set : {S : Sublocale X} → InfSet (↥ S)
+    carrier-inf_set = record { s_inf = λ x. (s_inf ((λ a. a.0) '' x), carrier-inf_set-s_inf-mem x) }
 
-    -- Copy of a sublattice with a new `carrier` equal to the old one.
-    unfoldable pub copy : (L : Sublattice α) (s : Set α) (hs : s ≐ ⟦ L ⟧) → Sublattice α
-    copy L s hs = record {
-      carrier = s;
-      sup_closed'' = unfold SetLike.coe in rw (out_eq hs) L.sup_closed'';
-      inf_closed'' = unfold SetLike.coe in rw (out_eq hs) L.inf_closed'';
-    }
-
-    pub coe-copy : (L : Sublattice α) (s : Set α) (hs : s ≐ ⟦ L ⟧) → ⟦ copy L s hs ⟧ ≡ s
-    unfolding SetLike.coe copy
-    coe-copy L s hs = refl
-
-    pub copy-eq : (L : Sublattice α) (s : Set α) (hs : s ≐ ⟦ L ⟧) → copy L s hs ≡ L
-    unfolding Injectiveᵖ SetLike.coe copy
-    copy-eq L s hs = out_eq (SetLike.coe-Injective ⬝ copy L s hs ⬝ L ⬝ hs)
-
-    -- Two sublattices are equal if they have the same elements.
-    pub ext : {L M : Sublattice α} → ((a : α) → a ∈ L ↔ a ∈ M) → L ≡ M
-    ext h = grind SetLike.ext
-
-    instance abbrev pub set_like-sort : CoeSort (Sublattice α)
-    set_like-sort = record { sort = λ x. Subtype λ (x' : α). x' ∈ᵖ x }
-
-    -- A sublattice of a lattice inherits a supremum.
-    instance abbrev pub sup_coe : {L : Sublattice α} → Max (↥ L)
-    sup_coe {L} = record {
-      max = λ a b. (a.0 ⊔ b.0, unfold ◌∈ᵖ◌ in SupClosed.unfold (sup_closed L) a.0 a.1 b.0 b.1);
-    }
-
-    -- A sublattice of a lattice inherits an infimum.
-    instance abbrev pub inf_coe : {L : Sublattice α} → Min (↥ L)
-    inf_coe {L} = record {
-      min = λ a b. (a.0 ⊓ b.0, unfold ◌∈ᵖ◌ in InfClosed.unfold (inf_closed L) a.0 a.1 b.0 b.1);
-    }
-
-    pub coe-sup : {L : Sublattice α} (a b : ↥ L) → (a ⊔ b).0 ≡ a.0 ⊔ b.0
-    coe-sup a b = refl
-
-    pub coe-inf : {L : Sublattice α} (a b : ↥ L) → (a ⊓ b).0 ≡ a.0 ⊓ b.0
+    pub coe-inf : {S : Sublocale X} (a b : ↥ S) → (a ⊓ b).0 ≡ a.0 ⊓ b.0
     coe-inf a b = refl
 
-    pub mk-sup-mk : {L : Sublattice α} (a b : α) (ha : a ∈ L) (hb : b ∈ L)
-        → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ⊔ (b, hb)
-          ≡ (a ⊔ b, unfold ◌∈ᵖ◌ in SupClosed.unfold (sup_closed L) a ha b hb)
-    mk-sup-mk a b ha hb = refl
+    pub coe-s_inf : {S : Sublocale X} (s : Set (↥ S)) → (s_inf s).0 ≡ s_inf ((λ a. a.0) '' s)
+    coe-s_inf s = refl
 
-    pub mk-inf-mk : {L : Sublattice α} (a b : α) (ha : a ∈ L) (hb : b ∈ L)
-        → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ⊓ (b, hb)
-          ≡ (a ⊓ b, unfold ◌∈ᵖ◌ in InfClosed.unfold (inf_closed L) a ha b hb)
-    mk-inf-mk a b ha hb = refl
+    pub coe-i_inf {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {S : Sublocale X} (f : ι → ↥ S) → (⨅ f).0 ≡ ⨅ λ (i : ι). (f i).0
+    unfolding i_inf
+    coe-i_inf f = simp (← Set.range-comp)
 
-    pub lattice_coe-coe-le_iff : (L : Sublattice α) (x y : ↥ L) → x.0 ≤ y.0 ↔ x ≤ y
-    unfolding ◌≤ᵖ◌
-    lattice_coe-coe-le_iff L _ _ = Iff.rfl
+    pub carrier-complete_lattice-IsGlb-s_inf : {S : Sublocale X} (s : Set (↥ S)) → IsGlb s (s_inf s)
+    unfolding lower_bounds
+    carrier-complete_lattice-IsGlb-s_inf _ = of_eq-true (
+        simp (IsGlb.iff_le_iffᵖ, ← Subtype.coe-le-coeᵖ, le-s_inf_iffᵖ, Set.mem-imageᵖ,
+          Subtype.existsᵖ, exists_and_rightᵖ, exists_eq_rightᵖ, forall_exists_indexᵖ,
+          Subtype.forallᵖ, Set.mem-of_pred-eq, logicᵖ))
 
-    pub lattice_coe-coe-lt_iff : (L : Sublattice α) (x y : ↥ L) → x.0 < y.0 ↔ x < y
-    unfolding ◌<ᵖ◌
-    lattice_coe-coe-lt_iff L _ _ = Iff.rfl
-
-    -- A sublattice of a lattice inherits a lattice structure.
-    instance abbrev pub lattice_coe : (L : Sublattice α) → Lattice (↥ L)
-    lattice_coe L =
-        record (Injective.lattice (λ a. a.0) Subtype.coe-Injective (lattice_coe-coe-le_iff L)
-          (lattice_coe-coe-lt_iff L) (λ _ _. in_refl) λ _ _. in_refl) {
-            to_semilattice_sup =
-                record (Injective.lattice (λ a. a.0) Subtype.coe-Injective
-                  (lattice_coe-coe-le_iff L) (lattice_coe-coe-lt_iff L) (λ _ _. in_refl)
-                  λ _ _. in_refl).to_semilattice_sup {
-                    to_partial_order = Subtype.partial_order (◌∈ᵖ L);
-                  };
-          }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ where
-    pub distrib_lattice_coe-coe-le_iff : (L : Sublattice α) (x y : ↥ L) → x.0 ≤ y.0 ↔ x ≤ y
-    unfolding ◌≤ᵖ◌
-    distrib_lattice_coe-coe-le_iff L _ _ = Iff.rfl
-
-    pub distrib_lattice_coe-coe-lt_iff : (L : Sublattice α) (x y : ↥ L) → x.0 < y.0 ↔ x < y
-    unfolding ◌<ᵖ◌
-    distrib_lattice_coe-coe-lt_iff L _ _ = Iff.rfl
-
-    -- A sublattice of a distributive lattice inherits a distributive lattice structure.
-    instance abbrev pub distrib_lattice_coe : (L : Sublattice α) → DistribLattice (↥ L)
-    distrib_lattice_coe L = record {
-      to_lattice =
-          record (Injective.distrib_lattice (λ a. a.0) Subtype.coe-Injective
-            (distrib_lattice_coe-coe-le_iff L) (distrib_lattice_coe-coe-lt_iff L) (λ _ _. in_refl)
-            λ _ _. in_refl).to_lattice {
-              to_semilattice_sup =
-                  record (Injective.distrib_lattice (λ a. a.0) Subtype.coe-Injective
-                    (distrib_lattice_coe-coe-le_iff L) (distrib_lattice_coe-coe-lt_iff L)
-                    (λ _ _. in_refl) λ _ _. in_refl).to_semilattice_sup {
-                      to_partial_order = Subtype.partial_order (◌∈ᵖ L);
-                    };
-            };
-      le_sup_inf' =
-          unfold ◌<ᵖ◌ ◌≤ᵖ◌ in
-          (Injective.distrib_lattice (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (λ _ _. in_refl) λ _ _. in_refl).le_sup_inf';
-    }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-    -- The natural lattice hom from a sublattice to the original lattice.
-    unfoldable pub subtype : (L : Sublattice α) → LatticeHom (↥ L) α
-    subtype L = record {
-      to_sup_hom = record { to_fun = λ a. a.0; map_sup'' = λ _ _. in_refl };
-      map_inf'' = λ _ _. in_refl;
-    }
-
-    pub coe-subtype : (L : Sublattice α) → ⟦ subtype L ⟧ ≡ λ a. a.0
-    unfolding DFunLike.coe subtype
-    coe-subtype L = refl
-
-    pub subtype_apply : (L : Sublattice α) (a : ↥ L) → ⟦ subtype L ⟧ a ≡ a.0
-    unfolding DFunLike.coe subtype
-    subtype_apply L a = refl
-
-    pub subtype-Injective : (L : Sublattice α) → Injective ⟦ subtype L ⟧
-    unfolding DFunLike.coe subtype
-    subtype-Injective L = Subtype.coe-Injective
-
-    -- The inclusion homomorphism from a sublattice `L` to a bigger sublattice `M`.
-    unfoldable pub inclusion : {L M : Sublattice α} (h : L ≤ M) → LatticeHom (↥ L) (↥ M)
-    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    inclusion {L} {M} h = record {
-      to_sup_hom = record {
-        to_fun = Set.inclusion {s = ⟦ L ⟧} {t = ⟦ M ⟧} h;
-        map_sup'' = λ _ _. in_refl;
-      };
-      map_inf'' = λ _ _. in_refl;
-    }
-
-    pub coe-inclusion : {L M : Sublattice α} (h : L ≤ M)
-        → ⟦ inclusion h ⟧ ≡ λ a.
-            ((Set.inclusion {s = ⟦ L ⟧} {t = ⟦ M ⟧}
-                (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in h)
-                (a.0, unfold ◌∈ᵖ◌ in a.1)).0,
-              unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion h (a.0, a.1)).1)
-    unfolding DFunLike.coe inclusion
-    coe-inclusion h = refl
-
-    pub inclusion_apply : {L M : Sublattice α} (h : L ≤ M) (a : ↥ L)
-        → ⟦ inclusion h ⟧ a
-          ≡ ((Set.inclusion {s = ⟦ L ⟧} {t = ⟦ M ⟧}
-                (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in h)
-                (a.0, unfold ◌∈ᵖ◌ in a.1)).0,
-              unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion h (a.0, a.1)).1)
-    unfolding DFunLike.coe inclusion
-    inclusion_apply h a = refl
-
-    pub inclusion-Injective : {L M : Sublattice α} (h : L ≤ M) → Injective ⟦ inclusion h ⟧
-    unfolding DFunLike.coe inclusion
-    inclusion-Injective h = Set.inclusion-Injective (dec h)
-
-    pub inclusion_rfl : (L : Sublattice α) → inclusion le_rfl ≡ LatticeHom.id (↥ L)
-    unfolding LatticeHom.id inclusion
-    inclusion_rfl L = refl
-
-    pub subtype-comp-inclusion :
-        {L M : Sublattice α} (h : L ≤ M) → LatticeHom.comp (subtype M) (inclusion h) ≡ subtype L
-    unfolding DFunLike.coe LatticeHom.comp inclusion subtype SupHom.comp
-    subtype-comp-inclusion h = refl
-
-    -- The maximum sublattice of a lattice.
-    instance abbrev pub has_top : Top (Sublattice α)
-    has_top = record {
-      top = record {
-        carrier = Set.univ;
-        sup_closed'' = SupClosed.univ;
-        inf_closed'' = unfold law in InfClosed.univ;
-      };
-    }
-
-    -- The empty sublattice of a lattice.
-    instance abbrev pub has_bot : Bot (Sublattice α)
-    has_bot = record {
-      bot = record {
-        carrier = ∅;
-        sup_closed'' = SupClosed.empty;
-        inf_closed'' = unfold law in InfClosed.empty;
-      };
-    }
-
-    -- The inf of two sublattices is their intersection.
-    instance abbrev pub has_inf : Min (Sublattice α)
-    has_inf = record {
-      min = λ L M. record {
-        carrier = ⟦ L ⟧ ∩ ⟦ M ⟧;
-        sup_closed'' = unfold SetLike.coe in SupClosed.inter L.sup_closed'' M.sup_closed'';
-        inf_closed'' = unfold SetLike.coe in InfClosed.inter L.inf_closed'' M.inf_closed'';
-      };
-    }
-
-    -- The inf of sublattices is their intersection.
-    instance abbrev pub inf_set : InfSet (Sublattice α)
-    inf_set = record {
-      s_inf = λ S. record {
-        carrier = ⨅∈ S (⟦◌⟧ {F = Sublattice α});
-        sup_closed'' =
-            unfold Set.s_inter SetLike.coe i_inf in
-            SupClosed.s_inter (
-              Set.forall_mem-range.1
-                λ L. SupClosed.s_inter (Set.forall_mem-range.1 λ _. L.sup_closed''));
-        inf_closed'' =
-            unfold Set.s_inter SetLike.coe i_inf in
-            InfClosed.s_inter (
-              Set.forall_mem-range.1
-                λ L. InfClosed.s_inter (Set.forall_mem-range.1 λ _. L.inf_closed''));
-      };
-    }
-
-    instance abbrev pub inhabited : Inhabited (Sublattice α)
-    inhabited = record { default = ⊥ₒ }
-
-    -- The top sublattice is isomorphic to the original lattice.
-    --
-    -- This is the sublattice version of `Equiv.Set.univ α`.
-    unfoldable pub top_equiv : ↥ (⊤ {α = Sublattice α}) ≃o α
-    unfolding DFunLike.coe Equiv.Set.univ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    top_equiv = record { to_equiv = Equiv.Set.univ α; map_rel_iff'' = λ _ _. ↔_refl }
-
-    pub coe-top : ⟦ ⊤ {α = Sublattice α} ⟧ ≡ Set.univ
-    unfolding Set.univ SetLike.coe
-    coe-top = refl
-
-    pub coe-bot : ⟦ ⊥ₒ {α = Sublattice α} ⟧ ≡ ∅
-    unfolding SetLike.coe
-    coe-bot = refl
-
-    pub coe-inf' : (L M : Sublattice α) → ⟦ L ⊓ M ⟧ ≡ ⟦ L ⟧ ∩ ⟦ M ⟧
-    unfolding Set.inter SetLike.coe
-    coe-inf' L M = refl
-
-    pub coe-s_inf : (S : Set (Sublattice α)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = Sublattice α})
-    unfolding Set.i_inter SetLike.coe
-    coe-s_inf S = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-    pub coe-eq-univ : {L : Sublattice α} → ⟦ L ⟧ ≡ Set.univ ↔ L ≡ ⊤
-    coe-eq-univ = grind (coe-top, coe_inj)
-
-    pub coe-eq-empty : {L : Sublattice α} → ⟦ L ⟧ ≡ ∅ ↔ L ≡ ⊥ₒ
-    coe-eq-empty = grind (coe-bot, coe_inj)
-
-    pub not_mem-bot : (a : α) → a ∉ ⊥ₒ {α = Sublattice α}
-    unfolding Set.Unwrapᵖ SetLike.coe ⊥ᵖ ◌∈ᵖ◌
-    not_mem-bot a h = out_false h
-
-    pub mem-top : (a : α) → a ∈ ⊤ {α = Sublattice α}
-    unfolding SetLike.coe ◌∈ᵖ◌
-    mem-top a = Set.mem-univ a
-
-    pub mem-inf : {L M : Sublattice α} {a : α} → a ∈ L ⊓ M ↔ a ∈ L × a ∈ M
-    unfolding Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
-    mem-inf = (λ h. let p = out_and h in (p.0, p.1), λ (h1, h2). in_and h1 h2)
-
-    pub mem-s_inf :
-        {a : α} {S : Set (Sublattice α)} → a ∈ s_inf S ↔ ((L : Sublattice α) → L ∈ S → a ∈ L)
-    unfolding Set.i_inter SetLike.coe
-    mem-s_inf =
-        Iff.trans (Iff.symm SetLike.mem-coe) (simp (Set.mem-i_inter, SetLike.mem-coe) Iff.rfl)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-    pub coe-i_inf : (f : ι → Sublattice α) → ⟦ ⨅ f ⟧ ≡ ⋂ λ (i : ι). ⟦ f i ⟧
-    unfolding Set.Unwrapᵖ Set.range i_inf ◌∈ᵖ◌
-    coe-i_inf f =
-        rw coe-s_inf (ap Set.i_inter (fun_ext λ L. Set.i_inter_exists) ∙ Set.i_inter-i_inter-eq')
-
-    pub mem-i_inf : {a : α} {f : ι → Sublattice α} → a ∈ ⨅ f ↔ ((i : ι) → a ∈ f i)
-    mem-i_inf {f} =
-        Iff.trans (Iff.symm SetLike.mem-coe)
-          (rw (coe-i_inf f) (Iff.trans Set.mem-i_inter (Π_congr λ i. SetLike.mem-coe)))
-
-    pub mem-i_infᵖ : {a : α} {f : ι → Sublattice α} → a ∈ᵖ ⨅ f ≡ ∀ᵖ λ (i : ι). a ∈ᵖ f i
-    mem-i_infᵖ {a} {f} = eqv (mem-i_inf {a = a} {f = f})
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-    pub complete_lattice-IsGlb-s_inf : (x : Set (Sublattice α)) → IsGlb x (s_inf x)
-    unfolding SetLike.coe
-    complete_lattice-IsGlb-s_inf _ =
-        IsGlb.of_image {β = Set α} (λ _ _. SetLike.coe-subset-coe) IsGlb.bi_inf
-
-    pub complete_lattice-bot-le : (a : Sublattice α)
-        → ⊥ₒ ≤⟬ (complete_lattice_of_inf (Sublattice α) complete_lattice-IsGlb-s_inf).to_le ⟭ a
-    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-bot-le _ = in_all₂ λ _ h. absurd (out_false h)
-
-    pub complete_lattice-inf-le-fst : (a b : Sublattice α) → a ⊓ b ≤ a
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-inf-le-fst x x' =
-        in_all λ x''. enc {P = x'' ∈ ⟦ x ⟧ × x'' ∈ ⟦ x' ⟧ → x'' ∈ ⟦ x ⟧} ⦃d = →_encodes⦄ λ s. s.0
-
-    pub complete_lattice-inf-le-snd : (a b : Sublattice α) → a ⊓ b ≤ b
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-inf-le-snd x x' =
-        in_all λ x''. enc {P = x'' ∈ ⟦ x ⟧ × x'' ∈ ⟦ x' ⟧ → x'' ∈ ⟦ x' ⟧} ⦃d = →_encodes⦄ λ s. s.1
-
-    pub complete_lattice-le-inf_of_le : (a b c : Sublattice α) → a ≤ b → a ≤ c → a ≤ b ⊓ c
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-le-inf_of_le _ _ _ hM hN = in_all₂ λ x ha. in_and (hM ⬝ x ⬝ ha) (hN ⬝ x ⬝ ha)
-
-    -- Sublattices of a lattice form a complete lattice.
-    instance abbrev pub complete_lattice : CompleteLattice (Sublattice α)
-    complete_lattice =
-        record (complete_lattice_of_inf (Sublattice α) complete_lattice-IsGlb-s_inf) {
-          to_lattice = record {
-            to_semilattice_sup =
-                record (complete_lattice_of_inf (Sublattice α)
-                  complete_lattice-IsGlb-s_inf).to_semilattice_sup {
-                    to_partial_order = partial_order;
-                  };
-            inf = ◌⊓◌;
-            inf_le_left' = complete_lattice-inf-le-fst;
-            inf_le_right' = complete_lattice-inf-le-snd;
-            le_inf' = complete_lattice-le-inf_of_le;
-          };
-          is_lub_s_sup' =
-              (complete_lattice_of_inf (Sublattice α) complete_lattice-IsGlb-s_inf).is_lub_s_sup';
-          is_glb_s_inf' =
-              (complete_lattice_of_inf (Sublattice α) complete_lattice-IsGlb-s_inf).is_glb_s_inf';
+    instance abbrev pub carrier-complete_lattice : {S : Sublocale X} → CompleteLattice (↥ S)
+    carrier-complete_lattice {S} =
+        let l = Subtype.partial_order λ (x : X). x ∈ᵖ S in
+        let instance iS =
+          complete_lattice_of_inf (↥ S) ⦃H1 = l⦄ carrier-complete_lattice-IsGlb-s_inf in
+        let inf_lattice =
+          complete_lattice_of_inf (↥ S) ⦃H1 = l⦄ carrier-complete_lattice-IsGlb-s_inf in
+        record inf_lattice {
+          to_lattice =
+              let semi_inf = carrier-semilattice_inf in
+              record {
+                to_semilattice_sup = record {
+                  to_partial_order = semi_inf.to_partial_order;
+                  sup = SemilatticeSup-sup;
+                  le_sup_left' = inf_lattice.le_sup_left';
+                  le_sup_right' = inf_lattice.le_sup_right';
+                  sup_le' = inf_lattice.sup_le';
+                };
+                inf = semi_inf.inf;
+                inf_le_left' = semi_inf.inf_le_left';
+                inf_le_right' = semi_inf.inf_le_right';
+                le_inf' = semi_inf.le_inf';
+              };
+          is_lub_s_sup' = inf_lattice.is_lub_s_sup';
+          is_glb_s_inf' = inf_lattice.is_glb_s_inf';
           to_bounded_order = record {
-            to_order_top = record {
-              to_top = has_top;
-              le_top' = unfold ◌≤ᵖ◌ in λ _. in_all₂ λ a _. mem-top a;
-            };
-            to_order_bot = record { to_bot = has_bot; bot_le' = complete_lattice-bot-le };
+            to_order_top = carrier-order_top;
+            to_order_bot = BoundedOrder-to_order_bot ⦃leα = inf_lattice.to_le⦄;
           };
         }
 
-    pub Subsingleton-iff : Subsingleton (Sublattice α) ↔ IsEmpty α
-    unfolding SetLike.coe
-    Subsingleton-iff =
-        (λ h. Set.univ-eq-empty_iff.0 (coe_inj.1 (out_eq (h.all_eq' Top-top Bot-bot))),
-          λ e.
-            Injective.subsingleton SetLike.coe-Injective
-              ⦃ssβ = Subsingleton.intro
-                λ s t. in_eq (Set.ext λ x. (λ _. absurd (e.false' x), λ _. absurd (e.false' x)))⦄)
+    pub coe-himp : {S : Sublocale X} (a b : ↥ S) → (a ⇨ b).0 ≡ a.0 ⇨ b.0
+    coe-himp a b = refl
 
-    instance abbrev pub unique : ⦃empα : IsEmpty α⦄ → Unique (Sublattice α)
-    unique ⦃empα⦄ = record {
-      to_inhabited = inhabited;
-      uniq' = unfold law in λ x. in_eq (Subsingleton.elim ⦃h = Subsingleton-iff.1 empα⦄ x default);
+    instance abbrev pub carrier-heyting_algebra : {S : Sublocale X} → HeytingAlgebra (↥ S)
+    carrier-heyting_algebra = record {
+      to_generalized_heyting_algebra = record {
+        to_lattice = CompleteLattice.to_conditionally_complete_lattice.to_lattice;
+        to_order_top = carrier-order_top;
+        to_himp = carrier-has_himp;
+        le_himp_iff' = unfold law in λ _ _ _. simp (← Subtype.coe-le-coe, le-himp_iff) Iff.rfl;
+      };
+      to_order_bot = BoundedOrder-to_order_bot;
+      to_compl = record { compl = ◌⇨ ⊥ₒ };
+      himp_bot' = unfold law in λ _. in_refl;
     }
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ where
-    -- The preimage of a sublattice along a lattice homomorphism.
-    unfoldable pub comap : (f : LatticeHom α β) (L : Sublattice β) → Sublattice α
-    comap f L = record {
-      carrier = ⟦ f ⟧ ⁻¹' ⟦ L ⟧;
-      sup_closed'' = SupClosed.preimage (sup_closed L) f;
-      inf_closed'' = InfClosed.preimage (inf_closed L) f;
+    instance abbrev pub carrier-frame : {S : Sublocale X} → Order.Frame (↥ S)
+    carrier-frame = record {
+      to_complete_lattice = carrier-complete_lattice;
+      to_himp = carrier-heyting_algebra.to_himp;
+      le_himp_iff' = carrier-heyting_algebra.le_himp_iff';
+      to_compl = carrier-heyting_algebra.to_compl;
+      himp_bot' = carrier-heyting_algebra.himp_bot';
     }
 
-    pub coe-comap : (L : Sublattice β) (f : LatticeHom α β) → ⟦ comap f L ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ L ⟧
-    unfolding SetLike.coe comap
-    coe-comap L f = refl
+    -- See `Sublocale.restrict` for the public-facing version.
+    unfoldable pub restrict_aux : (S : Sublocale X) → X → ↥ S
+    restrict_aux S a = s_inf (set_of λ s. a ≤ᵖ s.0)
 
-    pub mem-comap : {f : LatticeHom α β} {a : α} {L : Sublattice β} → a ∈ comap f L ↔ ⟦ f ⟧ a ∈ L
-    unfolding Set.Unwrapᵖ SetLike.coe comap ◌∈ᵖ◌
-    mem-comap = Iff.rfl
+    pub le-restrict_aux : {S : Sublocale X} {a : X} → a ≤ (restrict_aux S a).0
+    unfolding Set restrict_aux ◌∈ᵖ◌
+    le-restrict_aux =
+        le-s_inf_iff.1 λ b hb. obtain ((Set.mem-image _ _ b).0 hb) λ s (hs, e). rw (← e) hs
 
-    pub comap_mono : {f : LatticeHom α β} → Monotone (comap f)
-    unfolding Set.Subsetᵖ SetLike.coe comap ◌∈ᵖ◌ ◌≤ᵖ◌
-    comap_mono = Monotone.fold λ a b. Set.preimage_mono
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub comap-id : ⦃lα : Lattice α⦄ (L : Sublattice α) → comap (LatticeHom.id α) L ≡ L
-    unfolding DFunLike.coe LatticeHom.id Set SetLike.coe comap ◌∈ᵖ◌
-    comap-id L = refl
-
-    pub comap-comap {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-        ⦃lγ : Lattice γ⦄ (L : Sublattice γ) (g : LatticeHom β γ) (f : LatticeHom α β)
-        → comap f (comap g L) ≡ comap (LatticeHom.comp g f) L
-    unfolding DFunLike.coe LatticeHom.comp Set SetLike.coe comap SupHom.comp ◌∈ᵖ◌
-    comap-comap L g f = refl
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ where
-      -- The image of a sublattice along a lattice homomorphism is a sublattice.
-      unfoldable pub map : (f : LatticeHom α β) (L : Sublattice α) → Sublattice β
-      map f L = record {
-        carrier = ⟦ f ⟧ '' ⟦ L ⟧;
-        sup_closed'' = SupClosed.image (sup_closed L) f;
-        inf_closed'' = InfClosed.image (inf_closed L) f;
-      }
-
-      pub coe-map : (f : LatticeHom α β) (L : Sublattice α) → ⟦ map f L ⟧ ≡ ⟦ f ⟧ '' ⟦ L ⟧
-      unfolding Set.image SetLike.coe map
-      coe-map f L = refl
-
-      pub mem-map : {L : Sublattice α} {f : LatticeHom α β} {b : β}
-          → b ∈ map f L ↔ ∃ λ (a : α). a ∈ L × ⟦ f ⟧ a ≡ b
-      unfolding Set.Unwrapᵖ Set.image SetLike.coe map ∃ᵖ ◌∈ᵖ◌
-      mem-map = (dec, enc)
-
-      pub mem-map_of_mem :
-          {L : Sublattice α} (f : LatticeHom α β) {a : α} → a ∈ L → ⟦ f ⟧ a ∈ map f L
-      unfolding Set Set.image SetLike.coe map ◌∈ᵖ◌
-      mem-map_of_mem {L} f h = Set.mem-image_of_mem ⟦ f ⟧ {a = ⟦ L ⟧} h
-
-      pub apply_coe-mem-map :
-          {L : Sublattice α} (f : LatticeHom α β) (a : ↥ L) → ⟦ f ⟧ a.0 ∈ map f L
-      apply_coe-mem-map f a = search mem-map_of_mem
-
-      pub map_mono : {f : LatticeHom α β} → Monotone (map f)
-      unfolding Set.Subsetᵖ SetLike.coe map ◌∈ᵖ◌ ◌≤ᵖ◌
-      map_mono = Monotone.fold λ a b. Set.image_mono
-
-    pub map-id : ⦃lα : Lattice α⦄ {L : Sublattice α} → map (LatticeHom.id α) L ≡ L
-    unfolding DFunLike.coe Injectiveᵖ LatticeHom.id SetLike.coe map
-    map-id {L} =
-        let e : SetLike.coe {B = α} (map (LatticeHom.id α) L) ≡ SetLike.coe L = Set.image-id _ in
-        out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq e)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map-map {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ ⦃lγ : Lattice γ⦄
-        {L : Sublattice α} (g : LatticeHom β γ) (f : LatticeHom α β)
-        → map g (map f L) ≡ map (LatticeHom.comp g f) L
-    unfolding DFunLike.coe Injectiveᵖ LatticeHom.comp SetLike.coe map SupHom.comp
-    map-map {γ} {L} g f =
-        let e : SetLike.coe (map g (map f L)) ≡ SetLike.coe {B = γ} (map (LatticeHom.comp g f) L) =
-          Set.image-image _ _ _ in
-        out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq e)
-
-    mod _ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ where
-      pub mem-map-equiv : {L : Sublattice α} {f : α ≃o β} {a : β}
-          → a ∈ map
-                (LatticeHom.mk
-                  (SupHom.mk ⟦ f ⟧ (recode (Root.map-sup {α = α} {β = β} f)))
-                  (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
-                L
-            ↔ ⟦ OrderIso.symm f ⟧ a ∈ L
-      unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe map ◌∈ᵖ◌
-      mem-map-equiv {f} = Set.mem-image-equiv {f = RelIso-to_equiv f}
-
-      pub apply_mem-map_iff : {L : Sublattice α} {f : LatticeHom α β} {a : α} (hf : Injective ⟦ f ⟧)
-          → ⟦ f ⟧ a ∈ map f L ↔ a ∈ L
-      unfolding SetLike.coe map ◌∈ᵖ◌
-      apply_mem-map_iff hf = Injective.mem-Set-image hf
-
-      pub map-equiv-eq-comap_symm : (f : α ≃o β) (L : Sublattice α)
-          → map
-              (LatticeHom.mk
-                (record { to_fun = ⟦ f ⟧; map_sup'' = recode (Root.map-sup {α = α} {β = β} f) })
-                (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
-              L
-            ≡ comap
-                (LatticeHom.mk
-                  (SupHom.mk
-                    ⟦ OrderIso.symm f ⟧
-                    (coe_tc_lattice_hom_of_lattice_hom_class-map-sup' (OrderIso.symm f)))
-                  (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' (OrderIso.symm f)))
-                L
-      unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe comap map
-      map-equiv-eq-comap_symm f L =
-          Injective.unfold SetLike.coe-Injective _ _
-            (Equiv.image-eq-preimage_symm (RelIso-to_equiv f) ⟦ L ⟧)
-
-      pub comap-equiv-eq-map_symm : (f : β ≃o α) (L : Sublattice α)
-          → comap
-              (LatticeHom.mk
-                (record { to_fun = ⟦ f ⟧; map_sup'' = recode (Root.map-sup {α = β} {β = α} f) })
-                (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' f))
-              L
-            ≡ map
-                (LatticeHom.mk
-                  (SupHom.mk
-                    ⟦ OrderIso.symm f ⟧
-                    (coe_tc_lattice_hom_of_lattice_hom_class-map-sup' (OrderIso.symm f)))
-                  (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' (OrderIso.symm f)))
-                L
-      unfolding DFunLike.coe OrderIso.symm RelIso.symm
-      comap-equiv-eq-map_symm f L = sym (map-equiv-eq-comap_symm (OrderIso.symm f) L)
-
-      pub map_symm_eq_iff_eq-map : {L : Sublattice α} {M : Sublattice β} {e : β ≃o α}
-          → map
-                (LatticeHom.mk
-                  (SupHom.mk
-                    ⟦ OrderIso.symm e ⟧
-                    (coe_tc_lattice_hom_of_lattice_hom_class-map-sup' (OrderIso.symm e)))
-                  (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' (OrderIso.symm e)))
-                L
-              ≡ M
-            ↔ L ≡ map
-                (LatticeHom.mk
-                  (record { to_fun = ⟦ e ⟧; map_sup'' = recode (Root.map-sup {α = β} {β = α} e) })
-                  (coe_tc_lattice_hom_of_lattice_hom_class-map-inf' e))
-                M
-      unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe map
-      map_symm_eq_iff_eq-map {L} {M} {e} =
-          grind only
-            (coe_inj, Iff.symm (Equiv.eq-image_iff_symm_image-eq e.to_equiv ⟦ M ⟧ ⟦ L ⟧), El-prop)
-
-      pub map-le_iff_le-comap :
-          {L : Sublattice α} {f : LatticeHom α β} {M : Sublattice β} → map f L ≤ M ↔ L ≤ comap f M
-      unfolding Set.Subsetᵖ SetLike.coe comap map ◌∈ᵖ◌ ◌≤ᵖ◌
-      map-le_iff_le-comap {L} {f} {M} = Set.image-subset_iff {s = ⟦ L ⟧} {t = ⟦ M ⟧} {f = ⟦ f ⟧}
-
-      map-le_iff_le-comapᵖ :
-          {L : Sublattice α} {f : LatticeHom α β} {M : Sublattice β} → map f L ≤ᵖ M ≡ L ≤ᵖ comap f M
-      map-le_iff_le-comapᵖ = propext map-le_iff_le-comap
-
-      pub gc-map-comap : (f : LatticeHom α β) → GaloisConnection (map f) (comap f)
-      unfolding GaloisConnectionᵖ comap map
-      gc-map-comap f = of_true (simp (map-le_iff_le-comapᵖ, logicᵖ))
-
-      pub map-bot : (f : LatticeHom α β) → map f ⊥ₒ ≡ ⊥ₒ
-      map-bot f = GaloisConnection.l-bot (gc-map-comap f)
-
-      pub map-sup : (f : LatticeHom α β) (L M : Sublattice α) → map f (L ⊔ M) ≡ map f L ⊔ map f M
-      map-sup f L M = GaloisConnection.l-sup (gc-map-comap f)
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄ (f : LatticeHom α β) where
-    pub map-i_sup : (L : ι → Sublattice α) → map f (⨆ L) ≡ ⨆ λ (i : ι). map f (L i)
-    map-i_sup L = grind (gc-map-comap, GaloisConnection.l-i_sup)
-
-    pub comap-i_inf : (s : ι → Sublattice β) → comap f (⨅ s) ≡ ⨅ λ (i : ι). comap f (s i)
-    comap-i_inf s = grind (gc-map-comap, GaloisConnection.u-i_inf)
-
-    pub le-comap-i_sup : (L : ι → Sublattice β) → ⨆ (λ (i : ι). comap f (L i)) ≤ comap f (⨆ L)
-    le-comap-i_sup L = grind (comap_mono, Monotone.le-map-i_sup)
-
-  pub comap-top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
-      (f : LatticeHom α β)
-      → comap f ⊤ ≡ ⊤
-  comap-top f = GaloisConnection.u-top (gc-map-comap f)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ where
-    pub comap-inf :
-        (L M : Sublattice β) (f : LatticeHom α β) → comap f (L ⊓ M) ≡ comap f L ⊓ comap f M
-    comap-inf L M f = GaloisConnection.u-inf (gc-map-comap f)
-
-    pub map-inf-le : (L M : Sublattice α) (f : LatticeHom α β) → map f (L ⊓ M) ≤ map f L ⊓ map f M
-    map-inf-le L M f = grind (map_mono, Monotone.map-inf-le)
-
-    pub le-comap-sup :
-        (L M : Sublattice β) (f : LatticeHom α β) → comap f L ⊔ comap f M ≤ comap f (L ⊔ M)
-    le-comap-sup L M f = grind (comap_mono, Monotone.le-map-sup)
-
-    pub map-inf : (L M : Sublattice α) (f : LatticeHom α β) (hf : Injective ⟦ f ⟧)
-        → map f (L ⊓ M) ≡ map f L ⊓ map f M
-    unfolding SetLike.coe map
-    map-inf L M f hf = SetLike.coe-Set-eq.0 (Set.image-inter hf)
-
-    pub map-top : (f : LatticeHom α β) (h : Surjective ⟦ f ⟧) → map f ⊤ ≡ ⊤
-    unfolding Set.Unwrapᵖ Set.image SetLike.coe map ◌∈ᵖ◌
-    map-top f h = ext λ b. (λ _. mem-top b,
-        λ _. obtain (Surjective.unfold h b) λ a e. in_ex a (in_and (mem-top a) (in_eq e)))
-
-    -- Binary product of sublattices as a sublattice.
-    unfoldable pub prod : (L : Sublattice α) (M : Sublattice β) → Sublattice (α × β)
-    prod L M = record {
-      carrier = ⟦ L ⟧ ×ˢ ⟦ M ⟧;
-      sup_closed'' = SupClosed.prod (sup_closed L) (sup_closed M);
-      inf_closed'' = InfClosed.prod (inf_closed L) (inf_closed M);
+    -- See `Sublocale.gi_restrict` for the public-facing version.
+    unfoldable pub gi_aux : (S : Sublocale X) → GaloisInsertion (restrict_aux S) λ a. a.0
+    gi_aux S = record {
+      choice = λ x hx. (x,
+          unfold Set Set.Subsetᵖ restrict_aux ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            subst {A = X} (λ z. z ∈ S) (sym (le_antisymm (le-restrict_aux {S = S}) hx))
+              (s_inf-mem {s = (λ (a : ↥ S). a.0) '' set_of λ s. x ≤ᵖ s.0} (
+                dec (
+                  Set.Subset.fold
+                    λ y hy. obtain ((Set.mem-image _ _ y).0 hy) λ c hc. rw (← hc.1) c.1))));
+      gc' =
+          unfold Set restrict_aux ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          GaloisConnection.fold λ a b.
+            (le_trans {a = a} {b = (restrict_aux S a).0} {c = b.0} (
+                of_eq-true (
+                  simp (le-s_inf_iffᵖ {α = X} {s = _},
+                    λ (b : X).
+                      implies_congr_ctx {p₁ = b ∈ᵖ (λ (a : ↥ S). a.0) '' set_of λ s. a ≤ᵖ s.0}
+                        {p₂ = a ≤ᵖ b ∧ᵖ b ∈ᵖ S}
+                        (simp (Set.mem-imageᵖ (λ (a : ↥ S). a.0) (set_of λ s. a ≤ᵖ s.0) b,
+                          Subtype.existsᵖ {α = X} {p = Membership.memᵖ S}
+                            {q = λ x. a ≤ᵖ x.0 ∧ᵖ x.0 ≡ᵖ b},
+                          λ (a' : X).
+                            exists_and_leftᵖ {α = a' ∈ S} {p = λ _. a' ≡ᵖ b} {b = a ≤ᵖ a'},
+                          λ (a : X). exists_propᵖ {b = a ≡ᵖ b} {a = a ∈ᵖ S},
+                          exists_eq_right_rightᵖ {p = a ≤ᵖ◌} {q = Membership.memᵖ S} {a' = b}))
+                        λ a. eq-true (a ⬝₀),
+                    implies_true))),
+              s_inf-le {s = set_of λ s. a ≤ᵖ s.0} {a = b});
+      le_l_u' =
+          unfold Set restrict_aux ◌∈ᵖ◌ in
+          λ x. of_eq-true (
+            simp (λ (s : ↥ S). Subtype.coe-le-coeᵖ {x = x} {y = s},
+              le-s_inf_iffᵖ {s = set_of (x ≤ᵖ◌)} {a = x}, λ (b : ↥ S). imp_selfᵖ {a = x ≤ᵖ b},
+              implies_true (↥ S)));
+      choice_eq' = λ a h. in_eq (Subtype.ext (le_antisymm (le-restrict_aux {S = S} {a = a}) h));
     }
 
-    pub coe-prod : (L : Sublattice α) (M : Sublattice β) → ⟦ prod L M ⟧ ≡ ⟦ L ⟧ ×ˢ ⟦ M ⟧
-    unfolding Set.prod SetLike.coe prod
-    coe-prod L M = refl
+    -- The restriction from a locale X into the sublocale S.
+    unfoldable pub restrict : (S : Sublocale X) → FrameHom X (↥ S)
+    restrict S = record {
+      to_inf_top_hom = record {
+        to_inf_hom = record {
+          to_fun = λ x. s_inf (set_of λ s. x ≤ᵖ s.0);
+          map_inf'' =
+              unfold restrict_aux ◌∈ᵖ◌ in
+              λ a b. in_eq (
+                eq_of_forall_ge_iff λ s. Iff.trans g (
+                  rw (inf_comm a b) (
+                    Iff.trans (Iff.symm le-himp_iff) (
+                      Iff.trans (Iff.symm (g {d = (a ⇨ s.0, himp-mem (dec s.1))})) (
+                        Iff.trans (Iff.symm (GaloisInsertion.u-le-u_iff (gi_aux S))) (
+                          Iff.trans le-himp_comm (
+                            Iff.trans
+                              (Iff.symm (
+                                rw (coe-himp (restrict_aux S b) s) at
+                                  (g {c = a} {d = restrict_aux S b ⇨ s})))
+                              le-himp_iff)))))));
+        };
+        map_top'' =
+            unfold Set ◌∈ᵖ◌ in
+            in_eq (
+              le_antisymm le-top
+                (le-s_inf_iff.1 λ b hb. Subtype.coe-le-coe.0 (le_trans le-top hb)));
+      };
+      map_s_sup'' =
+          unfold restrict_aux in
+          λ s.
+            rw (GaloisConnection.l-s_sup (gi_aux S).gc' {s = s},
+                s_sup-image {α = ↥ S} {β = X} {s = _})
+              in_refl;
+    }
+      where
+        g : {c : X} {d : ↥ S} → restrict_aux S c ≤ d ↔ c ≤ d.0
+        g = GaloisConnection.le_iff_le (gi_aux S).gc'
 
-    pub mem-prod :
-        {L : Sublattice α} {M : Sublattice β} {p : α × β} → p ∈ prod L M ↔ p.0 ∈ L × p.1 ∈ M
-    unfolding Set.Unwrapᵖ Set.prod SetLike.coe prod ◌∈ᵖ◌ ◌∧ᵖ◌
-    mem-prod = (dec, enc)
+    -- The restriction corresponding to a sublocale forms a Galois insertion with the forgetful map
+    -- from the sublocale to the original locale.
+    unfoldable pub gi_restrict : (S : Sublocale X) → GaloisInsertion ⟦ restrict S ⟧ λ a. a.0
+    unfolding DFunLike.coe restrict restrict_aux
+    gi_restrict S = gi_aux S
 
-    pub prod_mono : {L₁ L₂ : Sublattice α} {M₁ M₂ : Sublattice β} (hL : L₁ ≤ L₂) (hM : M₁ ≤ M₂)
-        → prod L₁ M₁ ≤ prod L₂ M₂
-    unfolding Set.Subsetᵖ SetLike.coe prod ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-    prod_mono hL hM = Set.prod_mono hL hM
+    pub restrict_of_mem : {S : Sublocale X} {a : X} (ha : a ∈ S) → ⟦ restrict S ⟧ a ≡ (a, ha)
+    restrict_of_mem {S} ha = GaloisInsertion.l-u-eq (gi_restrict S) _
 
-    pub prod_mono_left :
-        {L₁ L₂ : Sublattice α} {M : Sublattice β} (hL : L₁ ≤ L₂) → prod L₁ M ≤ prod L₂ M
-    prod_mono_left hL = search (prod_mono, le_rfl)
+    -- The restriction from the locale X into a sublocale is a nucleus.
+    unfoldable pub to_nucleus : (S : Sublocale X) → Nucleus X
+    to_nucleus S = record {
+      to_inf_hom = record {
+        to_fun = λ x. (⟦ restrict S ⟧ x).0;
+        map_inf'' = λ x x'. in_eq (ap (λ (a : ↥ S). a.0) (map-inf (restrict S) x x'));
+      };
+      idempotent'' = λ x. rw (GaloisConnection.l-u-l-eq-l (gi_restrict S).gc' x) (le_refl _);
+      le_apply'' = λ x. GaloisConnection.le-u-l (gi_restrict S).gc' x;
+    }
 
-    pub prod_mono_right :
-        {L : Sublattice α} {M₁ M₂ : Sublattice β} (hM : M₁ ≤ M₂) → prod L M₁ ≤ prod L M₂
-    prod_mono_right hM = search (prod_mono, le_rfl)
+    pub to_nucleus_apply : (S : Sublocale X) (x : X) → ⟦ to_nucleus S ⟧ x ≡ (⟦ restrict S ⟧ x).0
+    unfolding DFunLike.coe to_nucleus
+    to_nucleus_apply S x = refl
 
-    pub prod_right_mono : {L : Sublattice α} → Monotone λ (M : Sublattice β). prod L M
-    prod_right_mono = Monotone.fold λ _ _. prod_mono_right
-
-    pub prod-top : (L : Sublattice α) → prod L ⊤ ≡ comap LatticeHom.fst L
-    unfolding DFunLike.coe LatticeHom.fst
-    prod-top L =
-        ext λ a. (λ m. mem-comap.1 (mem-prod.0 m).0, λ m. mem-prod.1 (mem-comap.0 m, mem-top a.1))
-
-    pub top-prod : (L : Sublattice β) → prod ⊤ L ≡ comap LatticeHom.snd L
-    unfolding DFunLike.coe LatticeHom.snd
-    top-prod L =
-        ext λ p. (λ hp. mem-comap.1 (mem-prod.0 hp).1, λ hp. mem-prod.1 (mem-top _, mem-comap.0 hp))
-
-    pub top-prod-top : prod ⊤ ⊤ ≡ ⊤
-    top-prod-top = simp (comap-top, top-prod)
-
-    pub prod-bot : (L : Sublattice α) → prod L ⊥ₒ ≡ ⊥ₒ
-    unfolding Injectiveᵖ SetLike.coe prod
-    prod-bot L =
-        let e = Set.prod-empty {α = α} {β = β} in out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq e)
-
-    pub bot-prod : (M : Sublattice β) → prod ⊥ₒ M ≡ ⊥ₒ
-    unfolding Injectiveᵖ SetLike.coe prod
-    bot-prod M =
-        let e = Set.empty-prod {α = α} {β = β} in out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq e)
-
-    pub le-prod_iff : {L : Sublattice α} {M : Sublattice β} {N : Sublattice (α × β)}
-        → N ≤ prod L M ↔ N ≤ comap LatticeHom.fst L × N ≤ comap LatticeHom.snd M
-    unfolding DFunLike.coe LatticeHom.fst LatticeHom.snd
-    le-prod_iff =
+    pub range-to_nucleus : {S : Sublocale X} → Set.range ⟦ to_nucleus S ⟧ ≡ ⟦ S ⟧
+    unfolding ◌∈ᵖ◌
+    range-to_nucleus {S} = Set.ext λ x.
         (λ h.
-            (IsConcreteLe.le_iff.1
-                λ x hx. mem-comap.1 (mem-prod.0 (IsConcreteLe.le_iff.0 h x hx)).0,
-              IsConcreteLe.le_iff.1
-                λ x hx. mem-comap.1 (mem-prod.0 (IsConcreteLe.le_iff.0 h x hx)).1),
-          λ (h1, h2). IsConcreteLe.le_iff.1 λ x hx.
-            mem-prod.1 (mem-comap.0 (IsConcreteLe.le_iff.0 h1 x hx),
-              mem-comap.0 (IsConcreteLe.le_iff.0 h2 x hx)))
+            obtain (Set.mem-range.0 h)
+              λ y e. rw (← e, to_nucleus_apply) (SetLike.coe-mem (⟦ restrict S ⟧ y)),
+          λ hx. Set.mem-range.1 (∣ (x, rw (to_nucleus_apply, restrict_of_mem hx) refl) ∣₁))
 
-    pub prod-eq-bot : {L : Sublattice α} {M : Sublattice β} → prod L M ≡ ⊥ₒ ↔ L ≡ ⊥ₒ ∨₁ M ≡ ⊥ₒ
-    unfolding SetLike.coe prod
-    prod-eq-bot =
-        Iff.trans (Iff.symm coe_inj) (Iff.trans Set.prod-eq-empty_iff (Iff.or coe_inj coe_inj))
+    pub to_nucleus-le-to_nucleus : {S T : Sublocale X} → to_nucleus S ≤ to_nucleus T ↔ T ≤ S
+    to_nucleus-le-to_nucleus =
+        simp (← Nucleus.range-subset-range, range-to_nucleus, SetLike.coe-subset-coe) Iff.rfl
 
-    pub prod-eq-top : ⦃neα : Nonempty α⦄ ⦃neβ : Nonempty β⦄ {L : Sublattice α} {M : Sublattice β}
-        → prod L M ≡ ⊤ ↔ L ≡ ⊤ × M ≡ ⊤
-    unfolding SetLike.coe prod
-    prod-eq-top =
-        Iff.trans (Iff.symm coe_inj) (Iff.trans Set.prod-eq-univ (Iff.and coe_inj coe_inj))
+pub from Sublocale use
+    coded as Sublocale-coded, set_like as Sublocale-set_like,
+    partial_order as Sublocale-partial_order, set_like-coe as Sublocale-set_like-coe,
+    set_like-sort as Sublocale-set_like-sort,
+    carrier-semilattice_inf as Sublocale-carrier-semilattice_inf,
+    carrier-order_top as Sublocale-carrier-order_top,
+    carrier-has_himp as Sublocale-carrier-has_himp, carrier-inf_set as Sublocale-carrier-inf_set,
+    carrier-complete_lattice as Sublocale-carrier-complete_lattice,
+    carrier-heyting_algebra as Sublocale-carrier-heyting_algebra,
+    carrier-frame as Sublocale-carrier-frame
 
-    -- The product of sublattices is isomorphic to their product as lattices.
-    unfoldable pub prod_equiv : (L : Sublattice α) (M : Sublattice β) → ↥ (prod L M) ≃o (↥ L × ↥ M)
-    unfolding DFunLike.coe Equiv.Set.prod Equiv.subtype_prod-Equiv-Prod SetLike.coe prod ◌≤ᵖ◌
-    prod_equiv L M = record { to_equiv = Equiv.Set.prod ⟦ L ⟧ ⟦ M ⟧; map_rel_iff'' = λ _ _. ↔_refl }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ (L : Sublattice α) (M : Sublattice β)
-      (x : Subtype λ (c : α × β). c.0 ∈ᵖ ⟦ L ⟧ ∧ᵖ c.1 ∈ᵖ ⟦ M ⟧) where
-    pub prod_equiv_apply-mem-fst :
-        (⟦ prod_equiv L M ⟧ (x.0, unfold Set Set.prod SetLike.coe prod ◌∈ᵖ◌ in x.1)).0.0 ∈ ⟦ L ⟧
-    unfolding Set.prod prod
-    prod_equiv_apply-mem-fst =
-        unfold ◌∈ᵖ◌ in (⟦ prod_equiv L M ⟧ (x.0, unfold Set SetLike.coe in x.1)).0.1
-
-    pub prod_equiv_apply-mem-snd :
-        (⟦ prod_equiv L M ⟧ (x.0, unfold Set Set.prod SetLike.coe prod ◌∈ᵖ◌ in x.1)).1.0 ∈ ⟦ M ⟧
-    unfolding Set.prod prod
-    prod_equiv_apply-mem-snd =
-        unfold ◌∈ᵖ◌ in (⟦ prod_equiv L M ⟧ (x.0, unfold Set SetLike.coe in x.1)).1.1
-
-    pub prod_equiv_apply :
-        （ ⟮ (⟦ prod_equiv L M ⟧ (x.0, unfold Set Set.prod SetLike.coe prod ◌∈ᵖ◌ in x.1)).0.0 ∶ (◌∈ᵖ
-          ⟦ L ⟧) ， prod_equiv_apply-mem-fst ⟯ ， ⟮ (⟦ prod_equiv L M ⟧
-            (x.0, unfold Set Set.prod SetLike.coe prod ◌∈ᵖ◌ in x.1)).1.0 ∶ (◌∈ᵖ
-              ⟦ M ⟧) ， prod_equiv_apply-mem-snd ⟯ ）
-        ≡ ((x.0.0, x.1 ⬝₀), (x.0.1, x.1 ⬝₁))
-    unfolding DFunLike.coe prod_equiv
-    prod_equiv_apply = refl
-
-  pub prod_left_mono {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ {M : Sublattice α}
-      → Monotone λ (L : Sublattice α). prod L M
-  prod_left_mono = Monotone.fold λ _ _. prod_mono_left
-
-  unfoldable abbrev pub prod_equiv-to_equiv-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃lα₁ : Lattice α₁⦄
-      ⦃lα₂ : Lattice α₂⦄ {a : Sublattice α₁} {b : Sublattice α₂} (x : ↥ (prod a b) ≃ ↥ a × ↥ b)
-      → ↥ (⟦ a ⟧ ×ˢ ⟦ b ⟧) ≃ ↥ ⟦ a ⟧ × ↥ ⟦ b ⟧
-  unfolding SetLike.coe prod ◌∈ᵖ◌
-  prod_equiv-to_equiv-cast x = x
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ (L : Sublattice α) (M : Sublattice β) where
-    pub prod_equiv-to_equiv :
-        prod_equiv-to_equiv-cast (prod_equiv L M).to_equiv ≡ Equiv.Set.prod ⟦ L ⟧ ⟦ M ⟧
-    unfolding Equiv.Set.prod Equiv.subtype_prod-Equiv-Prod prod_equiv
-    prod_equiv-to_equiv = refl
-
-    pub prod_equiv_symm_apply-mem-prod :
-        (x : Subtype (λ (a : α). a ∈ᵖ ⟦ L ⟧) × Subtype λ (b : β). b ∈ᵖ ⟦ M ⟧)
-        → El (
-            (⟦ RelIso.symm (prod_equiv L M) ⟧
-                ((x.0.0, unfold ◌∈ᵖ◌ in x.0.1), (x.1.0, unfold ◌∈ᵖ◌ in x.1.1))).0.0
-              ∈ᵖ ⟦ L ⟧
-            ∧ᵖ (⟦ RelIso.symm (prod_equiv L M) ⟧
-                ((x.0.0, unfold ◌∈ᵖ◌ in x.0.1), (x.1.0, unfold ◌∈ᵖ◌ in x.1.1))).0.1
-              ∈ᵖ ⟦ M ⟧)
-    unfolding Set.prod prod
-    prod_equiv_symm_apply-mem-prod x =
-        unfold Set SetLike.coe ◌∈ᵖ◌ in
-        (⟦◌⟧ ⦃d = RelIso.fun_like-coe⦄ (RelIso.symm (prod_equiv L M))
-          ((x.0.0, x.0.1), (x.1.0, x.1.1))).1
-
-    pub prod_equiv_symm_apply :
-        (x : Subtype (λ (a : α). a ∈ᵖ ⟦ L ⟧) × Subtype λ (b : β). b ∈ᵖ ⟦ M ⟧)
-        → ⟮ (⟦ RelIso.symm (prod_equiv L M) ⟧
-            ((x.0.0, unfold ◌∈ᵖ◌ in x.0.1), (x.1.0, unfold ◌∈ᵖ◌ in x.1.1))).0 ∶ (λ c.
-              c.0 ∈ᵖ ⟦ L ⟧ ∧ᵖ c.1 ∈ᵖ ⟦ M ⟧) ， prod_equiv_symm_apply-mem-prod x ⟯
-          ≡ (((（ ⟮ x.0.0 ∶ (◌∈ᵖ L) ， (unfold ◌∈ᵖ◌ in x.0.1) ⟯ ， ⟮ x.1.0 ∶ (◌∈ᵖ M) ， (unfold ◌∈ᵖ◌ in
-                  x.1.1) ⟯ ）).0.0,
-                (（ ⟮ x.0.0 ∶ (◌∈ᵖ L) ， (unfold ◌∈ᵖ◌ in x.0.1) ⟯ ， ⟮ x.1.0 ∶ (◌∈ᵖ
-                  M) ， (unfold ◌∈ᵖ◌ in x.1.1) ⟯ ）).1.0),
-              in_and x.0.1 x.1.1)
-    unfolding RelIso.symm prod_equiv
-    prod_equiv_symm_apply x = refl
-
-  mod _ {ℓ₁} {κ : Type ℓ₁} ⦃cκ : Coded κ⦄ where
-    -- Arbitrary product of sublattices. Given an index set `s` and a family of sublattices
-    -- `L : (i : _) → Sublattice (α i)`, `pi s L` is the sublattice of dependent functions
-    -- `f : (i : _) → α i` such that `f i` belongs to `L i` whenever `i ∈ s`.
-    unfoldable pub pi {ℓ₂} :
-        {π : κ → Type ℓ₂} ⦃cπ : (a : κ) → Coded (π a)⦄ ⦃lπ : (i : κ) → Lattice (π i)⦄ (s : Set κ)
-        (L : (i : κ) → Sublattice (π i))
-        → Sublattice ((i : κ) → π i)
-    pi s L = record {
-      carrier = Set.pi s λ i. ⟦ L i ⟧;
-      sup_closed'' = SupClosed.pi λ i _. sup_closed (L i);
-      inf_closed'' = InfClosed.pi λ i _. inf_closed (L i);
+pub mod Nucleus where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ where
+    -- The range of a nucleus is a sublocale.
+    unfoldable pub to_sublocale : (n : Nucleus X) → Sublocale X
+    to_sublocale n = record {
+      carrier = Set.range ⟦ n ⟧;
+      s_inf_mem'' =
+          unfold ◌≤ᵖ◌ in
+          λ a h. mem-range.1 (
+            le_antisymm
+              ((le-s_inf_iff ⦃cα = cX⦄).1 λ b h1.
+                rw (← simp mem-range at (Set.Subset.unfold h b h1))
+                  (Monotone.unfold monotone (s_inf a) b (s_inf-le h1)))
+              (le_apply {n = n}));
+      himp_mem'' = λ _ _ h. ↔_mpr mem-range (rw (← ↔_mp mem-range h, map-himp_apply));
     }
 
-    mod _ {ℓ₂} {π : κ → Type ℓ₂} ⦃cπ : (a : κ) → Coded (π a)⦄ ⦃lπ : (i : κ) → Lattice (π i)⦄ where
-      pub coe-pi : (s : Set κ) (L : (i : κ) → Sublattice (π i)) → ⟦ pi s L ⟧ ≡ Set.pi s λ i. ⟦ L i ⟧
-      unfolding Set.pi SetLike.coe pi
-      coe-pi s L = refl
+    pub coe-to_sublocale : (n : Nucleus X) → ⟦ to_sublocale n ⟧ ≡ Set.range ⟦ n ⟧
+    unfolding to_sublocale SetLike.coe
+    coe-to_sublocale n = refl
 
-      pub mem-pi : {s : Set κ} {L : (i : κ) → Sublattice (π i)} {x : (i : κ) → π i}
-          → x ∈ pi s L ↔ ((i : κ) → i ∈ s → x i ∈ L i)
-      unfolding Set.Unwrapᵖ Set.pi SetLike.coe pi ∀ᵖ ◌∈ᵖ◌
-      mem-pi = (dec, enc)
+    pub mem-to_sublocale : {n : Nucleus X} {x : X} → x ∈ to_sublocale n ↔ ∃ λ (y : X). ⟦ n ⟧ y ≡ x
+    unfolding to_sublocale Set Set.range SetLike.coe ◌∈ᵖ◌
+    mem-to_sublocale = iff_by refl
 
-    mod _ {ℓ₂} {π : κ → Type ℓ₂} ⦃cπ : (a : κ) → Coded (π a)⦄ ⦃lπ : (i : κ) → Lattice (π i)⦄ where
-      pub pi-empty : (L : (i : κ) → Sublattice (π i)) → pi ∅ L ≡ ⊤
-      pi-empty L =
-          ext λ a. (λ _. mem-top a, λ _. mem-pi.1 λ i hi. absurd ((Set.mem-empty_iff_false i).0 hi))
+    pub to_sublocale-le-to_sublocale : {m n : Nucleus X} → to_sublocale m ≤ to_sublocale n ↔ n ≤ m
+    to_sublocale-le-to_sublocale =
+        simp (← SetLike.coe-subset-coe {B = X}, coe-to_sublocale, range-subset-range) Iff.rfl
 
-      pub pi-top : (s : Set κ) → pi {π = π} s (λ _. ⊤) ≡ ⊤
-      pi-top s = ext λ a. (λ _. mem-top a, λ _. mem-pi.1 λ i _. mem-top (a i))
+    pub to_sublocale-le-to_sublocale-gcongr :
+        {m n : Nucleus X} (a : n ≤ m) → to_sublocale m ≤ to_sublocale n
+    to_sublocale-le-to_sublocale-gcongr a = to_sublocale-le-to_sublocale.1 a
 
-      pub pi-bot : {s : Set κ} (hs : Set.Nonempty s) → pi {π = π} s (λ _. ⊥ₒ) ≡ ⊥ₒ
-      pi-bot hs = ext λ a.
-          (λ h.
-              obtain (Set.Nonempty.unfold hs) λ i hi. absurd (not_mem-bot (a i) (mem-pi.0 h i hi)),
-            λ h. absurd (not_mem-bot a h))
+    pub restrict-to_sublocale : (n : Nucleus X) (x : X)
+        → ⟦ Sublocale.restrict (to_sublocale n) ⟧ x
+          ≡ (⟦ n ⟧ x, unfold to_sublocale Set Set.range SetLike.coe ◌∈ᵖ◌ in in_ex x in_refl)
+    unfolding DFunLike.coe to_sublocale Set Set.range SetLike.coe Sublocale.restrict ◌∈ᵖ◌
+    restrict-to_sublocale n x =
+        let inf_semi = Lattice.to_semilattice_inf in
+        Subtype.ext (
+          rw s_inf-image (
+            le_antisymm_iff.1 (i_inf₂-le_of_le (⟦ n ⟧ x, in_ex x in_refl) (le_apply {n = n}) le_rfl,
+              le-i_inf_iff.1 λ i. le-i_inf_iff.1 λ h.
+                obtain ((mem-to_sublocale {n = n}).0 i.1) λ y e. rw (← e) (
+                  rw (idempotent y) at
+                    (Monotone.unfold (monotone ⦃lX = inf_semi⦄ {n = n}) x (⟦ n ⟧ y) (rw e h))))))
 
-      pub pi-univ-bot : ⦃neκ : Nonempty κ⦄ → pi {π = π} Set.univ (λ (_ : κ). ⊥ₒ) ≡ ⊥ₒ
-      pi-univ-bot = search (pi-bot, Set.univ_nonempty)
+    pub Iso-Sublocale-left_inv :
+        LeftInverse
+          (λ (s : Sublocale X). OrderDual.to_dual· (Sublocale.to_nucleus s))
+          λ n. to_sublocale (OrderDual.of_dual· n)
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+    Iso-Sublocale-left_inv =
+        simp (OrderDual.forall, EmbeddingLike.apply_eq_iff_eq, ext_iff, Sublocale.to_nucleus_apply,
+            restrict-to_sublocale, decode, logic)
+          tt
 
-      pub le-pi : {s : Set κ} {L : (i : κ) → Sublattice (π i)} {M : Sublattice ((i : κ) → π i)}
-          → M ≤ pi s L ↔ ((i : κ) → i ∈ s → M ≤ comap (Pi.eval_lattice_hom i) (L i))
-      unfolding DFunLike.coe Pi.eval_lattice_hom
-      le-pi = Iff.trans IsConcreteLe.le_iff (
-          Iff.trans (λ h i hi x hx. mem-comap.1 (mem-pi.0 (h x hx) i hi),
-              λ h x hx. mem-pi.1 λ i hi. mem-comap.0 (h i hi x hx))
-            (Π_congr λ i. Π_congr λ _. Iff.symm IsConcreteLe.le_iff))
+    pub Iso-Sublocale-right_inv : (S : Sublocale X)
+        → to_sublocale (OrderDual.of_dual· (OrderDual.to_dual· (Sublocale.to_nucleus S))) ≐ S
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+    Iso-Sublocale-right_inv S = in_eq (
+        Sublocale.ext λ x.
+          Iff.trans mem-to_sublocale
+            (λ h. obtain h λ y hy.
+                subst (λ z. z ∈ S) (sym (Sublocale.to_nucleus_apply S y) ∙ hy)
+                  (SetLike.coe-mem (⟦ Sublocale.restrict S ⟧ y)),
+              λ hx. ∣ (x,
+                Sublocale.to_nucleus_apply S x ∙ ap (λ p. p.0) (Sublocale.restrict_of_mem hx)) ∣₁))
 
-      pub pi-univ-eq-bot_iff :
-          {L : (i : κ) → Sublattice (π i)} → pi Set.univ L ≡ ⊥ₒ ↔ ∃ λ (i : κ). L i ≡ ⊥ₒ
-      pi-univ-eq-bot_iff {L} = Iff.trans (Iff.symm coe-eq-empty) (
-          rw (coe-pi Set.univ L)
-            (Iff.trans Set.univ-pi-eq-empty_iff (simp (coe-eq-empty, Iff.trunc) Iff.rfl)))
+    -- The nuclei on a frame corresponds exactly to the sublocales on this frame.
+    -- The sublocales are ordered dually to the nuclei.
+    unfoldable pub Iso-Sublocale : (Nucleus X) ᵒᵈ ≃o Sublocale X
+    Iso-Sublocale = record {
+      to_equiv =
+          Equiv.mk (λ n. to_sublocale (OrderDual.of_dual· n))
+            (λ s. OrderDual.to_dual· (Sublocale.to_nucleus s)) Iso-Sublocale-left_inv
+            (in_all Iso-Sublocale-right_inv);
+      map_rel_iff'' = λ _ _.
+          simp (Equiv.coe-fn-mk, to_sublocale-le-to_sublocale, OrderDual.of_dual-le-of_dual) ↔_refl;
+    }
 
-      pub pi-univ-eq-bot :
-          {L : (i : κ) → Sublattice (π i)} {i : κ} (hL : L i ≡ ⊥ₒ) → pi Set.univ L ≡ ⊥ₒ
-      pi-univ-eq-bot hL = grind pi-univ-eq-bot_iff
+    pub Iso-Sublocale-eq-to_sublocale : to_sublocale ≡ λ n. ⟦ Iso-Sublocale ⟧ (⇑ n)
+    unfolding DFunLike.coe Equiv.refl Iso-Sublocale OrderDual.of_dual
+    Iso-Sublocale-eq-to_sublocale = refl
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄
-      ⦃lβ : Lattice β⦄ where
-    -- The range of `LatticeHom` is a sublattice.
-    unfoldable pub LatticeHom-range : (f : LatticeHom α β) → Sublattice β
-    unfolding SetLike.coe map
-    LatticeHom-range f = copy (map f ⊤) (Set.range ⟦ f ⟧) (in_eq (sym Set.image-univ))
+    pub Iso-Sublocale-symm_eq-to_nucleus :
+        Sublocale.to_nucleus ≡ λ S. ⇓ (⟦ OrderIso.symm Iso-Sublocale ⟧ S)
+    unfolding DFunLike.coe Equiv.refl Iso-Sublocale OrderDual.to_dual OrderIso.symm RelIso.symm
+    Iso-Sublocale-symm_eq-to_nucleus = refl
 
-    pub LatticeHom-range-coe : {f : LatticeHom α β} → ⟦ LatticeHom-range f ⟧ ≡ Set.range ⟦ f ⟧
-    unfolding Set.range SetLike.coe LatticeHom-range copy
-    LatticeHom-range-coe = refl
+pub mod Sublocale where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃frameX : Order.Frame X⦄ where
+    instance abbrev pub complete_lattice : CompleteLattice (Sublocale X)
+    complete_lattice =
+        record (GaloisInsertion.lift_complete_lattice (OrderIso.to_galois_insertion
+            (Nucleus.Iso-Sublocale {X = X}))) {
+              to_lattice =
+                  record (GaloisInsertion.lift_complete_lattice (OrderIso.to_galois_insertion
+                      (Nucleus.Iso-Sublocale {X = X}))).to_lattice {
+                        to_semilattice_sup =
+                            record (GaloisInsertion.lift_complete_lattice (
+                              OrderIso.to_galois_insertion
+                                (Nucleus.Iso-Sublocale {X = X}))).to_semilattice_sup {
+                                  to_partial_order = partial_order;
+                                };
+                      };
+            }
 
-pub from Sublattice use
-    coded as Sublattice-coded, set_like as Sublattice-set_like,
-    partial_order as Sublattice-partial_order, set_like-coe as Sublattice-set_like-coe,
-    set_like-sort as Sublattice-set_like-sort, sup_coe as Sublattice-sup_coe,
-    inf_coe as Sublattice-inf_coe, lattice_coe as Sublattice-lattice_coe,
-    distrib_lattice_coe as Sublattice-distrib_lattice_coe, has_top as Sublattice-has_top,
-    has_bot as Sublattice-has_bot, has_inf as Sublattice-has_inf, inf_set as Sublattice-inf_set,
-    inhabited as Sublattice-inhabited, complete_lattice as Sublattice-complete_lattice,
-    unique as Sublattice-unique
+    pub coframe-min_ax : Order.Coframe.MinimalAxioms (Sublocale X)
+    unfolding Equiv.refl to_nucleus
+    coframe-min_ax =
+        Order.Coframe.MinimalAxioms.mk
+          λ a s. to_nucleus-le-to_nucleus.0 (rw (go a s) (Std.le_refl _))
+      where
+        go : (a : Sublocale X) (s : Set (Sublocale X))
+            → to_nucleus (a ⊔ s_inf s) ≡ to_nucleus (⨅∈ s (a ⊔◌))
+        go a s =
+            let e = OrderIso.symm Nucleus.Iso-Sublocale in
+            let h : ⟦ e ⟧ (a ⊔ s_inf s) ≡ ⟦ e ⟧ (⨅∈ s (a ⊔◌)) =
+              OrderIso.map-sup e a (s_inf s)
+              ∙ ap (⟦ e ⟧ a ⊔◌) (OrderIso.map-s_inf e s)
+              ∙ sup-i_inf-eq _ _
+              ∙ ap i_inf (fun_ext λ i. sup-i_inf-eq _ _)
+              ∙ sym (
+                  OrderIso.map-i_inf e _
+                  ∙ ap i_inf (
+                      fun_ext λ i.
+                        OrderIso.map-i_inf e _ ∙ ap i_inf (fun_ext λ k. OrderIso.map-sup e a i))) in
+            unfold DFunLike.coe Nucleus.Iso-Sublocale OrderDual.of_dual OrderDual.to_dual
+              OrderIso.symm RelIso.symm in
+            ap OrderDual.of_dual· h
+
+    instance abbrev pub coframe : Order.Coframe (Sublocale X)
+    coframe = record (Order.Coframe.of_minimal_axioms coframe-min_ax) {
+      to_complete_lattice = complete_lattice;
+    }
+
+pub from Sublocale use complete_lattice as Sublocale-complete_lattice, coframe as Sublocale-coframe
 
 -- ── rulesets
-pub ruleset simps = (Sublattice.sup_closed, Sublattice.inf_closed, Sublattice.coe-pi,
-    Sublattice.coe-bot, Sublattice.coe-eq-empty, Sublattice.pi-univ-eq-bot_iff, Sublattice.mk-le-mk,
-    Sublattice.mem-prod, Sublattice.mem-comap, Sublattice.prod-eq-top, Sublattice.mem-pi,
-    Sublattice.mem-top, Sublattice.bot-prod, Sublattice.map-bot, Sublattice.coe-i_inf,
-    Sublattice.mem-i_inf, Sublattice.mem-i_infᵖ, Sublattice.map-id, Sublattice.comap-top,
-    Sublattice.top-prod-top, Sublattice.coe-comap, Sublattice.mem-mk, Sublattice.mk-lt-mk,
-    Sublattice.pi-top, Sublattice.coe-prod, Sublattice.prod_equiv_apply,
-    Sublattice.subtype-comp-inclusion, Sublattice.comap-comap, Sublattice.is_sublattice,
-    Sublattice.prod_equiv-to_equiv, Sublattice.comap-id, Sublattice.prod_equiv_symm_apply,
-    Sublattice.coe-s_inf, Sublattice.coe-inclusion, Sublattice.mem-map, Sublattice.mem-inf,
-    Sublattice.mem-s_inf, Sublattice.coe-copy, Sublattice.coe-inf', Sublattice.coe-map,
-    Sublattice.not_mem-bot, Sublattice.pi-bot, Sublattice.coe-top, Sublattice.prod-bot,
-    Sublattice.pi-empty, Sublattice.coe-eq-univ, Sublattice.prod-eq-bot, Sublattice.inclusion_rfl,
-    Sublattice.mem-carrier, Sublattice.coe-subtype, Sublattice.coe-mk, Sublattice.map-map)
+pub ruleset simps = (Sublocale.mem-carrier, Nucleus.mem-to_sublocale, Sublocale.to_nucleus_apply,
+    Nucleus.restrict-to_sublocale, Sublocale.restrict_of_mem, Nucleus.coe-to_sublocale,
+    Nucleus.to_sublocale-le-to_sublocale, Sublocale.coe-i_inf, Sublocale.range-to_nucleus,
+    Sublocale.to_nucleus-le-to_nucleus, Sublocale.mem-mk, Sublocale.mk-le-mk)
 
-pub ruleset gcongr = (Sublattice.prod_mono)
+pub ruleset gcongr = (Nucleus.to_sublocale-le-to_sublocale-gcongr, Sublocale.mk-le-mk-gcongr)
 
-pub ruleset grw_rules = (Sublattice.prod_mono)
+pub ruleset grw_rules = (Nucleus.to_sublocale-le-to_sublocale-gcongr)

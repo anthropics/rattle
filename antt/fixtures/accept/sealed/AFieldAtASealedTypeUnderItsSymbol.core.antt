@@ -1,20 +1,19 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A field whose type is a sealed constant has the unfolded type where the symbol holds.
+-- A recursive declaration's field has a sealed type, which opens under its symbol.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data N : Type 0 where
+  z : N
+  s : N → N
 
-symbol υa
+symbol u
 
-sealed Ta : Sub (Type 0) [Υ υa ↦ B → B]
+sealed A : Sub (Type 0) [Υ u ↦ N]
 
-sealed U : Sub (Type 0) [Υ υa ↦ {}]
+data L : Type 0 where
+  nil : L
+  cons : A → L → L
 
-record R : Type 0 where
-  f : Ta
-
-t : (r : R) → [Υ υa] → B
-t = λ r. λ [Υ υa]. r.f tt
+t : [Υ u] → L
+t = λ [Υ u]. cons z (cons z nil)

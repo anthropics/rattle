@@ -1,57 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `GrpObj`.
+-- What the library has under `Grpd`.
 
-pub from mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj use
-    comp-div, comp-div_assoc, comp-inv, comp-inv_assoc, comp-zpow, comp-zpow_assoc,
-    conj-eq-snd_of_IsCommMonObj, div-comp, div-comp_assoc, inv-comp, inv-comp_assoc, inv-eq-inv,
-    lift-commutator-eq-mul-mul-inv-inv, lift-commutator-eq-mul-mul-inv-inv_assoc,
-    lift-conj-eq-mul-mul-inv, lift-conj-eq-mul-mul-inv_assoc, of_representable_by,
-    of_representable_by-yoneda_grp_obj_representable_by, one-inv, one-inv_assoc,
-    whisker_left-η-commutator, whisker_left-η-commutator_assoc, zpow-comp, zpow-comp_assoc,
-    η-whisker_right-commutator, η-whisker_right-commutator_assoc
-unfoldable pub from mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj use commutator, conj
-pub from mathlib.CategoryTheory.Monoidal.Grp use GrpObj
-pub from mathlib.CategoryTheory.Monoidal.Grp.GrpObj use
-    coded, eq-lift-inv_left, eq-lift-inv_right, ext, ext_iff, inv-comp-inv, inv-comp-inv_assoc,
-    inv-hom, inv-hom_assoc, inv-inv, inv_def, is_iso_inv, is_pullback, left_inv, left_inv_assoc,
-    lift-comp-inv_left, lift-comp-inv_left_assoc, lift-comp-inv_right, lift-comp-inv_right_assoc,
-    lift-inv-comp_left, lift-inv-comp_left_assoc, lift-inv-comp_right, lift-inv-comp_right_assoc,
-    lift-inv_left_eq, lift-inv_right_eq, lift_left_mul_ext, mul-inv, mul-inv_assoc, mul-inv_rev,
-    mul-inv_rev_assoc, mul_right-hom, mul_right-inv, mul_right-one, of_invertible, of_iso,
-    of_iso-inv, of_iso-mul, of_iso-one, right_inv, right_inv_assoc, tensor_hom-inv-inv-mul,
-    tensor_hom-inv-inv-mul_assoc, tensor_obj-inv_def, tensor_obj-tensor_obj, tensor_unit,
-    to_mon_obj-Injective
-unfoldable pub from mathlib.CategoryTheory.Monoidal.Grp.GrpObj use mul_right
+pub from mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd use
+    free, free-map, free-obj, free_forget_adjunction-counit-app,
+    free_forget_adjunction-hom_equiv_apply, free_forget_adjunction-hom_equiv_symm_apply,
+    free_forget_adjunction-unit-app, reflective_cat_forget_to_cat
+unfoldable pub from mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd use
+    free_forget_adjunction
+pub from mathlib.CategoryTheory.Groupoid.Grpd.Basic use Grpd
+pub from mathlib.CategoryTheory.Groupoid.Grpd.Basic.Grpd use
+    category, coded, coe_of, comp-eq-comp, forget_to_cat, forget_to_cat_faithful,
+    forget_to_cat_full, groupoid_α_category_obj_cat_forget_to_cat, has_pi, id-eq-id, inhabited, of,
+    pi_iso_pi-hom-π, pi_limit_fan, str'
+unfoldable pub from mathlib.CategoryTheory.Groupoid.Grpd.Basic.Grpd use
+    objects, pi_iso_pi, pi_limit_fan_is_limit
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.lift-commutator-eq-mul-mul-inv-inv,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.lift-commutator-eq-mul-mul-inv-inv_assoc,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.lift-conj-eq-mul-mul-inv,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.lift-conj-eq-mul-mul-inv_assoc,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.one-inv,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.one-inv_assoc,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.whisker_left-η-commutator,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.whisker_left-η-commutator_assoc,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.η-whisker_right-commutator,
-      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.GrpObj.η-whisker_right-commutator_assoc,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.inv-comp-inv,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.inv-comp-inv_assoc,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.inv-hom,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.inv-hom_assoc,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.inv-inv,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.left_inv,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.left_inv_assoc,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.lift-comp-inv_left,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.lift-comp-inv_left_assoc,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.lift-comp-inv_right,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.lift-comp-inv_right_assoc,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.mul_right-hom,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.mul_right-inv,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.mul_right-one,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.right_inv,
-      mathlib.CategoryTheory.Monoidal.Grp.GrpObj.right_inv_assoc)
-
-pub ruleset unmarked = (mathlib.CategoryTheory.Monoidal.Grp.GrpObj.is_iso_inv)
+pub ruleset simps = (mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd.free-map,
+    mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd.free-obj,
+    mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd.free_forget_adjunction-counit-app,
+    mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd.free_forget_adjunction-hom_equiv_apply,
+    mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd.free_forget_adjunction-hom_equiv_symm_apply,
+    mathlib.CategoryTheory.Groupoid.FreeGroupoidOfCategory.Grpd.free_forget_adjunction-unit-app,
+    mathlib.CategoryTheory.Groupoid.Grpd.Basic.Grpd.coe_of,
+    mathlib.CategoryTheory.Groupoid.Grpd.Basic.Grpd.pi_iso_pi-hom-π)

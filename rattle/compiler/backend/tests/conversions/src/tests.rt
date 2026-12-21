@@ -1,84 +1,108 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use base::ItemId;
-use layout::{ItemMap, Layouts};
-use limits::CompilationConfig;
-use mir::Operand::{Constant, Copy};
-use mir::{
-    BinaryOp, BodyBuf, Entry, Format, Function, Generics, IntTy, List, Mode, PackedFunction,
-    Rvalue, Statement, Ty,
-};
-use o3_worker::Worker;
-use x64_backend::Signatures;
+//! Reaches generic code through each kind of descriptor, with arguments that are passed in each way.
 
-const WORD: Ty = Ty::Int(IntTy::U64);
+use core::process::abort;
 
-const FLOAT: Ty = Ty::Float(Format::Binary64);
-
-/// It keeps these bits of its argument, and converts the result.
-fn converting(mask: u64) -> PackedFunction {
-    let mut body = BodyBuf::new();
-    let kept = Rvalue::Binary(BinaryOp::BitAnd, WORD, Copy(0), Constant(WORD, mask));
-    body.push(&Statement::Assign(0, kept));
-    let cast = Rvalue::RoundingCast(Mode::Strict, WORD, FLOAT, Copy(0));
-    body.push(&Statement::Assign(1, cast));
-    body.push(&Statement::Return(Copy(1)));
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[WORD]),
-        result: FLOAT,
-        variables: List::new(&[FLOAT]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
+trait Named {
+    fn code(&self) -> u64;
 }
 
-fn layouts_of<'a>(generics: &Generics<'_>, mut items: &'a ItemMap) -> Layouts<'a> {
-    Layouts::new(generics, &mut items).expect("it names no item")
+trait Mixer<T>: Named {
+    fn pick(&self, first: T, a: u8, b: u16, c: u32, d: u64, e: u64, last: T) -> T;
+
+    fn size_with<U>(&self) -> usize;
 }
 
-fn compiled(
-    worker: &mut Worker,
-    function: &Function<'_>,
-    layouts: &Layouts<'_>,
-    signatures: &Signatures<'_>,
-) -> Vec<u8> {
-    let compiled = worker.compile(ItemId::root("f"), function, layouts, signatures);
-    compiled.ok().expect("it is compiled").code.bytes().to_vec()
+#[derive(Clone, Copy)]
+struct Holder<T> {
+    own: T,
 }
 
-fn code_of(worker: &mut Worker, packed: &PackedFunction) -> Vec<u8> {
-    let (function, items) = (packed.get(), ItemMap::new(CompilationConfig::default()));
-    let layouts = layouts_of(&function.generics, &items);
-    compiled(worker, &function, &layouts, &Signatures::new())
+impl<T> Named for Holder<T> {
+    fn code(&self) -> u64 {
+        core::mem::size_of::<T>() as u64
+    }
 }
 
-/// Whether the code has `vcvtsi2sd` from 64 bits.
-fn converts_signed(mask: u64) -> bool {
-    let mut worker = Worker::fresh().expect("there is room");
-    let code = code_of(&mut worker, &converting(mask));
-    for index in 0..code.len() {
-        if let [0xC4, _, sizes, 0x2A, ..] = code[index..] {
-            if sizes & 0x87 == 0x83 {
-                return true;
-            }
+impl<T: Copy> Mixer<T> for Holder<T> {
+    fn pick(&self, first: T, a: u8, b: u16, c: u32, d: u64, e: u64, last: T) -> T {
+        match a as u64 + b as u64 + c as u64 + d + e {
+            0 => first,
+            15 => last,
+            _ => self.own,
         }
     }
-    false
+
+    fn size_with<U>(&self) -> usize {
+        core::mem::size_of::<(T, U)>()
+    }
 }
 
-#[test]
-fn a_word_with_no_top_bit_converts_as_signed() {
-    assert!(converts_signed(u64::MAX >> 1));
-    assert!(converts_signed(u32::MAX as u64));
+fn second<T: Copy>(_first: T, second: T) -> T {
+    second
 }
 
-#[test]
-fn another_word_converts_by_halves() {
-    assert!(!converts_signed(u64::MAX));
-    assert!(!converts_signed(1 << 63));
+fn check(condition: bool) {
+    if !condition {
+        abort();
+    }
+}
+
+#[inline(never)]
+fn use_table<T: Copy + PartialEq>(mixer: &dyn Mixer<T>, own: T, other: T) {
+    check(mixer.pick(other, 0, 0, 0, 0, 0, own) == other);
+    check(mixer.pick(own, 1, 2, 3, 4, 5, other) == other);
+    check(mixer.pick(other, 1, 0, 0, 0, 0, other) == own);
+    check(mixer.code() == core::mem::size_of::<T>() as u64);
+    check(mixer.size_with::<u64>() == core::mem::size_of::<(T, u64)>());
+}
+
+#[inline(never)]
+fn use_pointers<T: Copy + PartialEq>(pick: fn(T, T) -> T, code: fn(&Holder<T>) -> u64, own: T, other: T) {
+    check(pick(own, other) == other);
+    check(code(&Holder { own }) == core::mem::size_of::<T>() as u64);
+}
+
+fn try_type<T: Copy + PartialEq>(own: T, other: T) {
+    use_table(&Holder { own }, own, other);
+    use_pointers(second::<T>, <Holder<T> as Named>::code, own, other);
+}
+
+/// A generic method behind a `dyn` stays shared, so shared code makes the same descriptors.
+trait Shared {
+    fn try_type<T: Copy + PartialEq>(&self, own: T, other: T);
+}
+
+impl Shared for u8 {
+    fn try_type<T: Copy + PartialEq>(&self, own: T, other: T) {
+        try_type(own, other);
+    }
+}
+
+fn both_ways<T: Copy + PartialEq>(shared: &dyn Shared, own: T, other: T) {
+    try_type(own, other);
+    shared.try_type(own, other);
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Empty;
+
+#[derive(Clone, Copy, PartialEq)]
+struct Odd(u8, u8, u8);
+
+#[derive(Clone, Copy, PartialEq)]
+struct Large(u64, u64, u64);
+
+fn main() -> u8 {
+    both_ways(&0u8, 1u8, 2);
+    both_ways(&0u8, -1i32, -2);
+    both_ways(&0u8, true, false);
+    both_ways(&0u8, 1.5f64, 2.5);
+    both_ways(&0u8, 1u128 << 100, 3);
+    both_ways(&0u8, Empty, Empty);
+    both_ways(&0u8, Odd(1, 2, 3), Odd(4, 5, 6));
+    both_ways(&0u8, Large(1, 2, 3), Large(4, 5, 6));
+    7
 }

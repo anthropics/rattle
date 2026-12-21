@@ -1,13 +1,22 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A right file that imports a module of its own library. At the default limits both are admitted. Under a step limit that stops
--- `dear` in the imported module, `uses-it` is skipped for its sake, and antt could not tell: the file is not refused.
--- `as-dear` takes as many steps as `dear`: tools/limit-ladder reads a file's limits off the file's own steps, and so comes to those that stop `dear`.
-from accept.core.AModuleThatAnotherFixtureImports use Bool, true, Id, idr, even, mul, dear
+-- docs/elaborator/s5 §5.5. `?a ⊔ ?b ≡ 0` has one solution, and so has `(?a + 1) ⊔ (?b + 1) ≡ 1`.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-as-dear : Bool
-as-dear = let p : Id Bool (even (mul 60 60)) true = idr in true
+small : {A : Type 0} → A → ℕ
+small a = zero
 
-uses-it : Bool
-uses-it = dear
+large : {A : Type 1} → A → ℕ
+large a = zero
+
+a_pair : ℕ
+a_pair = let p : Unit × Unit × Unit = (tt, tt, tt) in small p
+
+a_function : ℕ
+a_function = let f : Unit → Unit = λ u. tt in small f
+
+two_universes : ℕ
+two_universes = let p : Type _ × Type _ = (Unit, Unit) in large p

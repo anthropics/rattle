@@ -1,285 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Every item's id, which is its place in one of the program's lists.
-
-from RattleLanguage.Syntax use FunctionId, ImplId, TraitId, TypeId
-
-abbrev pub drop_trait : TraitId
-drop_trait = 0
-
-abbrev pub clone_trait : TraitId
-clone_trait = 1
-
-abbrev pub fn_trait : TraitId
-fn_trait = 2
-
-abbrev pub fn_once_trait : TraitId
-fn_once_trait = 3
-
-abbrev pub label_trait : TraitId
-label_trait = 4
-
-abbrev pub option_type : TypeId
-option_type = 0
-
-abbrev pub cell_type : TypeId
-cell_type = 1
-
-abbrev pub mutex_type : TypeId
-mutex_type = 2
-
-abbrev pub guard_type : TypeId
-guard_type = 3
-
-abbrev pub shared_type : TypeId
-shared_type = 4
-
-abbrev pub free_list_type : TypeId
-free_list_type = 5
-
-abbrev pub box_type : TypeId
-box_type = 6
-
-abbrev pub dyn_box_type : TypeId
-dyn_box_type = 7
-
-abbrev pub node_type : TypeId
-node_type = 8
-
-abbrev pub queue_type : TypeId
-queue_type = 9
-
-abbrev pub work_type : TypeId
-work_type = 10
-
-abbrev pub tree_type : TypeId
-tree_type = 11
-
-abbrev pub visit_type : TypeId
-visit_type = 12
-
-abbrev pub first_type : TypeId
-first_type = 13
-
-abbrev pub drop_for_u8_id : ImplId
-drop_for_u8_id = 0
-
-abbrev pub drop_for_u32_id : ImplId
-drop_for_u32_id = 1
-
-abbrev pub drop_for_ptr_id : ImplId
-drop_for_ptr_id = 2
-
-abbrev pub drop_for_option_id : ImplId
-drop_for_option_id = 3
-
-abbrev pub drop_for_cell_id : ImplId
-drop_for_cell_id = 4
-
-abbrev pub drop_for_mutex_id : ImplId
-drop_for_mutex_id = 5
-
-abbrev pub drop_for_guard_id : ImplId
-drop_for_guard_id = 6
-
-abbrev pub drop_for_shared_id : ImplId
-drop_for_shared_id = 7
-
-abbrev pub drop_for_free_list_id : ImplId
-drop_for_free_list_id = 8
-
-abbrev pub drop_for_box_id : ImplId
-drop_for_box_id = 9
-
-abbrev pub drop_for_dyn_box_id : ImplId
-drop_for_dyn_box_id = 10
-
-abbrev pub clone_for_box_id : ImplId
-clone_for_box_id = 11
-
-abbrev pub clone_for_u8_id : ImplId
-clone_for_u8_id = 12
-
-abbrev pub drop_for_node_id : ImplId
-drop_for_node_id = 13
-
-abbrev pub drop_for_queue_id : ImplId
-drop_for_queue_id = 14
-
-abbrev pub drop_for_work_id : ImplId
-drop_for_work_id = 15
-
-abbrev pub fn_for_work_id : ImplId
-fn_for_work_id = 16
-
-abbrev pub drop_for_tree_id : ImplId
-drop_for_tree_id = 17
-
-abbrev pub drop_for_visit_id : ImplId
-drop_for_visit_id = 18
-
-abbrev pub drop_for_first_id : ImplId
-drop_for_first_id = 19
-
-abbrev pub fn_once_for_visit_id : ImplId
-fn_once_for_visit_id = 20
-
-abbrev pub fn_once_for_first_id : ImplId
-fn_once_for_first_id = 21
-
-abbrev pub label_for_u8_id : ImplId
-label_for_u8_id = 22
-
-abbrev pub label_for_box_id : ImplId
-label_for_box_id = 23
-
-abbrev pub main_id : FunctionId
-main_id = 0
-
-abbrev pub no_drop_id : FunctionId
-no_drop_id = 1
-
-abbrev pub option_drop_id : FunctionId
-option_drop_id = 2
-
-abbrev pub cell_drop_id : FunctionId
-cell_drop_id = 3
-
-abbrev pub mutex_drop_id : FunctionId
-mutex_drop_id = 4
-
-abbrev pub shared_drop_id : FunctionId
-shared_drop_id = 5
-
-abbrev pub replace_id : FunctionId
-replace_id = 6
-
-abbrev pub mutex_new_id : FunctionId
-mutex_new_id = 7
-
-abbrev pub mutex_lock_id : FunctionId
-mutex_lock_id = 8
-
-abbrev pub guard_get_id : FunctionId
-guard_get_id = 9
-
-abbrev pub guard_drop_id : FunctionId
-guard_drop_id = 10
-
-abbrev pub join_child_id : FunctionId
-join_child_id = 11
-
-abbrev pub join_id : FunctionId
-join_id = 12
-
-abbrev pub mmap_id : FunctionId
-mmap_id = 13
-
-abbrev pub free_list_push_id : FunctionId
-free_list_push_id = 14
-
-abbrev pub allocate_id : FunctionId
-allocate_id = 15
-
-abbrev pub free_id : FunctionId
-free_id = 16
-
-abbrev pub read_id : FunctionId
-read_id = 17
-
-abbrev pub write_id : FunctionId
-write_id = 18
-
-abbrev pub box_new_id : FunctionId
-box_new_id = 19
-
-abbrev pub box_get_id : FunctionId
-box_get_id = 20
-
-abbrev pub box_into_inner_id : FunctionId
-box_into_inner_id = 21
-
-abbrev pub box_clone_id : FunctionId
-box_clone_id = 22
-
-abbrev pub byte_clone_id : FunctionId
-byte_clone_id = 23
-
-abbrev pub box_drop_id : FunctionId
-box_drop_id = 24
-
-abbrev pub dyn_box_new_id : FunctionId
-dyn_box_new_id = 25
-
-abbrev pub dyn_box_call_id : FunctionId
-dyn_box_call_id = 26
-
-abbrev pub dyn_box_drop_id : FunctionId
-dyn_box_drop_id = 27
-
-abbrev pub node_drop_id : FunctionId
-node_drop_id = 28
-
-abbrev pub queue_drop_id : FunctionId
-queue_drop_id = 29
-
-abbrev pub queue_spawn_id : FunctionId
-queue_spawn_id = 30
-
-abbrev pub queue_pop_id : FunctionId
-queue_pop_id = 31
-
-abbrev pub work_call_id : FunctionId
-work_call_id = 32
-
-abbrev pub run_tasks_id : FunctionId
-run_tasks_id = 33
-
-abbrev pub tree_drop_id : FunctionId
-tree_drop_id = 34
-
-abbrev pub visit_drop_id : FunctionId
-visit_drop_id = 35
-
-abbrev pub first_drop_id : FunctionId
-first_drop_id = 36
-
-abbrev pub visit_id : FunctionId
-visit_id = 37
-
-abbrev pub visit_call_id : FunctionId
-visit_call_id = 38
-
-abbrev pub scan_call_id : FunctionId
-scan_call_id = 39
-
-abbrev pub scan_id : FunctionId
-scan_id = 40
-
-abbrev pub shift_id : FunctionId
-shift_id = 41
-
-abbrev pub byte_from_byte_id : FunctionId
-byte_from_byte_id = 42
-
-abbrev pub box_from_byte_id : FunctionId
-box_from_byte_id = 43
-
-abbrev pub box_to_byte_id : FunctionId
-box_to_byte_id = 44
-
-abbrev pub parse_id : FunctionId
-parse_id = 45
-
-abbrev pub print_id : FunctionId
-print_id = 46
-
-abbrev pub xor_id : FunctionId
-xor_id = 47
-
-abbrev pub round_id : FunctionId
-round_id = 48
-
-abbrev pub byte_to_byte_id : FunctionId
-byte_to_byte_id = 49
+-- Jobs for the queue that borrow, and hold other jobs.
+--
+--     struct Idle;
+--     struct Then<'a, F>(&'a mut u8, F);
+--
+--     fn main() -> u8 {
+--         let (mut a, mut b) = (1, 1);
+--         run(Then(&mut a, Then(&mut b, Idle)));
+--         b
+--     }
+
+from Prim.Native.Nat use ℕ
+from RattleContractsTests.Queue.Mir.Ids use drop_trait, fn_once_trait, queue_spawn_id, run_tasks_id
+from RattleLanguage.Syntax use
+    Function, Impl, TypeDefinition, address_of, call, constant, construct, copy, default_repr,
+    field_of, function, generic, impl_term, int, known, load, method, named_term, non_null, return,
+    skip, store, u8, unit, with_storage, ◌⨾◌
+from RattleMachineTests.Build use at, generic_fn, over, ◌≔◌
+from std.Bool use Bool, cond, false
+from std.List use List, [], ◌∷◌
+
+abbrev pub job_types : List (ℕ × TypeDefinition)
+job_types = [
+  (1300,
+      record { generics = over 0 []; variants = [ [] ]; repr = default_repr; hides_niche = false }),
+  (1301,
+      record {
+        generics = over 1 [];
+        variants = [ [ non_null, generic 0 ] ];
+        repr = default_repr;
+        hides_niche = false;
+      }),
+]
+
+-- `Drop` and `FnOnce`, for `Idle` and then for `Then`. Each has the id of its one method.
+abbrev pub job_impls : List (ℕ × Impl)
+job_impls = [
+  (1300,
+      record {
+        trait = drop_trait;
+        generics = over 0 [ named_term 1300 [] ];
+        parts = [ 0 ];
+        constants = [];
+        methods = [ (1300, []) ];
+      }),
+  (1301,
+      record {
+        trait = fn_once_trait;
+        generics = over 0 [ named_term 1300 [], impl_term 1300 [] ];
+        parts = [ 0, 1 ];
+        constants = [];
+        methods = [ (1301, []) ];
+      }),
+  (1302,
+      record {
+        trait = drop_trait;
+        generics = over 2 [ named_term 1301 [ 0 ] ];
+        parts = [ 2 ];
+        constants = [];
+        methods = [ (1302, [ 0, 1 ]) ];
+      }),
+  (1303,
+      record {
+        trait = fn_once_trait;
+        generics = over 3 [ named_term 1301 [ 0 ], impl_term 1302 [ 0, 1 ] ];
+        parts = [ 3, 4 ];
+        constants = [];
+        methods = [ (1303, [ 0, 1, 2 ]) ];
+      }),
+]
+
+abbrev pub idle_drop : Function
+idle_drop = generic_fn (over 0 []) [ non_null ] unit [] λ _. return (constant unit 0) ⨾ skip
+
+abbrev pub idle_call : Function
+idle_call =
+    generic_fn (over 0 []) [ non_null, non_null ] unit [] λ _ _. return (constant unit 0) ⨾ skip
+
+-- 0 = F, 1 = F: Drop, 2 = Then<F>
+abbrev pub then_drop : Function
+then_drop =
+    generic_fn (over 2 [ named_term 1301 [ 0 ] ]) [ non_null ] unit [ non_null, unit ]
+      λ place job nothing.
+        job ≔ address_of (field_of (at place (generic 2)) 0 1)
+        ⨾ call nothing (method (known 1) drop_trait 0 []) [ copy job ]
+        ⨾ return (constant unit 0)
+        ⨾ skip
+
+--     fn call_once(self, queue: &Queue<'a>) { *self.0 = 7; queue.spawn(self.1) }
+--
+-- The broken twin forgets the job that it holds. 0 = F, 1 = F: Drop, 2 = F: FnOnce, 3 = Then<F>
+abbrev pub then_call : (spawns : Bool) → Function
+then_call spawns =
+    generic_fn (over 3 [ named_term 1301 [ 0 ] ]) [ non_null, non_null ] unit
+      [ non_null, generic 0, unit ]
+      λ place queue out job nothing.
+        let done = return (constant unit 0) ⨾ skip in
+        out ≔ load (field_of (at place (generic 3)) 0 0)
+        ⨾ job ≔ load (field_of (at place (generic 3)) 0 1)
+        ⨾ store (at out (int u8)) (constant (int u8) 7)
+        ⨾ cond spawns
+            (call nothing (function queue_spawn_id [ known 0, known 1, known 2 ])
+                [ copy queue, copy job ]
+              ⨾ done)
+            done
+
+-- The terms are each job's type, `Drop` and `FnOnce`, from the inside out.
+abbrev pub jobs_main : Function
+jobs_main =
+    generic_fn
+      (over 0 [ named_term 1300 [], impl_term 1300 [], impl_term 1301 [], named_term 1301 [ 0 ],
+        impl_term 1302 [ 0, 1 ], impl_term 1303 [ 0, 1, 2 ], named_term 1301 [ 3 ],
+        impl_term 1302 [ 3, 4 ], impl_term 1303 [ 3, 4, 5 ] ])
+      [] (int u8) [ non_null, non_null, generic 0, generic 3, generic 6, unit, int u8 ]
+      λ a b idle inner outer nothing result.
+        with_storage a (int u8) (
+          with_storage b (int u8) (
+            store (at a (int u8)) (constant (int u8) 1)
+            ⨾ store (at b (int u8)) (constant (int u8) 1)
+            ⨾ idle ≔ construct (generic 0) 0 []
+            ⨾ inner ≔ construct (generic 3) 0 [ copy b, copy idle ]
+            ⨾ outer ≔ construct (generic 6) 0 [ copy a, copy inner ]
+            ⨾ call nothing (function run_tasks_id [ known 6, known 7, known 8 ]) [ copy outer ]
+            ⨾ result ≔ load (at b (int u8))
+            ⨾ skip)
+          ⨾ skip)
+        ⨾ return (copy result)
+        ⨾ skip

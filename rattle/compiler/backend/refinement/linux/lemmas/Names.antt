@@ -1,81 +1,78 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The name that a filter sees in a call's registers.
+-- A filter that passes the calls that a program needs passes the services that it needs.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
-from Prim.Native.String use String
-from Rattle.linux.specs.Executable use are_clear, name_in, name_or_report
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Passing use word_in
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Rows use call_for
-from Rattle.linux.specs.Lemmas.Listed use has_known_flags, indirect_name, reports
-from Rattle.linux.specs.Lemmas.Operands use for_rows, is_clear
-from RattleLinux.Proofs use
-    Indirect, Row, by_attribute, by_header, by_list, call_table, indirect_row, rows, vectored_row
-from RattleLinux.SystemCalls use has_report_form, kinds_named
-from RattleLinux.Vectored use at_cursor, with_flags
-from RattleLists.Cases use by_test
-from X86.Base.Bits use toNat
-from X86.Init use eqBits, eqNat, ◌∈◌
-from X86.State.Regs use UserRegs
-use X86User.Abi.Sysno
+from Rattle.linux.specs.Internal.Executable use IsHost, NeedsCall
+from Rattle.linux.specs.Lemmas.Follows.Scene use Passes
+from Rattle.linux.specs.Lemmas.Services use IsCallOf
+from RattleDenotation.Operations use
+    on_memory, on_world, remap_pages, spawn, system_call, wait, wake
+from RattleFunction.Processor use Processor
+from RattleInstances.Behavior use Source
+from RattleLanguage.MemoryOp use map_pages, unmap_pages
+from RattleThreads.Kernel use Service, memory_size, stack_limit
+from RattleThreads.Machine use Task, entered, in_kernel
+from RattleThreads.Needs use
+    IsNeeded, to_advise, to_claim_stack, to_discard, to_end, to_end_thread, to_map, to_map_region,
+    to_read_size, to_remap, to_set_up, to_start_thread, to_transfer, to_unmap, to_unmap_region,
+    to_wait, to_wake, to_yield
+from RattleThreads.Runs use AsksOnly
+from X86.Init use ◌∈◌
 from X86User.Abi.Sysno use Sysno
-from X86User.Linux.External.Marshal use argNat
-from X86User.Linux.Monad use syscallArgs
+from X86User.Linux.Execve.Loaded use Launch
+from X86User.Linux.Host use Host
 from X86User.Machine.Interface use U64
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
+from std.Bool use false, true
+from std.List use List, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use subst⁻¹, ◌≡◌
 
-pub row_is_no_report : {row : Row}
-    → row ∈ rows
-    → (args : List U64) → name_or_report row.number args ≡ name_in row.number args
-unfolding Sysno.number Sysno.numbers
-row_is_no_report {row} member args =
-    ap
-      (λ test.
-        cond (test && has_report_form (map (argNat args) [ 0, 2, 3, 4, 5 ])) (some "report")
-          (name_in row.number args))
-      (for_rows member (λ it. eqb it.number (Sysno.number Sysno.pwritev2)) (λ _. false) refl)
+is_first : {call first : Sysno} {rest : List Sysno} → call ≡ first → call ∈ (first ∷ rest)
+is_first {first} {rest} same = subst⁻¹ (λ it. it ∈ (first ∷ rest)) same ◌∈◌.head
 
-same_report : (word : ℕ → ℕ)
-    → is_clear (vectored_row (false, with_flags)) word ≡ true
-    → eqb (word 4) 0 ≡ true
-    → has_report_form (map word [ 0, 2, 3, 4, 5 ]) ≡ reports (false, with_flags) word
-same_report word is_low is_zero =
-    let file : word 0 ≡ word 0 % 2 ^ 32 = grind_qf only is_low in
-    let upper : word 4 ≡ 0 = grind_qf only is_zero in
-    let flags : word 5 ≡ word 5 % 2 ^ 32 = grind_qf only is_low in
-    λ i. has_report_form [ file i, word 2, word 3, upper i, flags i ]
+mod _ {source : Source} where
+  needs_its_call : {service : Service} (args : List U64)
+      → IsNeeded source service
+      → (call : Sysno) → IsCallOf args service call
+      → NeedsCall source call args
+  needs_its_call _ (to_read_size {size = memory_size}) _ same = inl (inl (is_first same))
+  needs_its_call _ (to_read_size {size = stack_limit}) _ same = inl (inl (◌∈◌.tail (is_first same)))
+  needs_its_call _ to_claim_stack _ probes = inl (inr probes)
+  needs_its_call _ to_set_up _ same = inl (inl (◌∈◌.tail (◌∈◌.tail (is_first same))))
+  needs_its_call _ to_end _ same = inl (inl (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (is_first same)))))
+  needs_its_call _ (to_map size reached) _ same =
+      inr (on_memory (map_pages size), reached, inl same)
+  needs_its_call _ (to_advise size reached) _ same =
+      inr (on_memory (map_pages size), reached, inr same)
+  needs_its_call _ (to_unmap pointer size reached) _ same =
+      inr (on_memory (unmap_pages pointer size), reached, inl same)
+  needs_its_call _ (to_discard pointer size reached) _ same =
+      inr (on_memory (unmap_pages pointer size), reached, inr same)
+  needs_its_call _ (to_remap pointer size new_size reached) _ same =
+      inr (on_world (remap_pages pointer size new_size), reached, same)
+  needs_its_call _ (to_wait {expected} pointer false reached) _ same =
+      inr (on_world (wait pointer expected false), reached, same)
+  needs_its_call _ (to_wait {expected} pointer true reached) _ same =
+      inr (on_world (wait pointer expected true), reached, is_first same)
+  needs_its_call _ (to_yield pointer expected reached) _ same =
+      inr (on_world (wait pointer expected true), reached, ◌∈◌.tail (is_first same))
+  needs_its_call _ (to_wake {address} count reached) _ same =
+      inr (on_world (wake address count), reached, same)
+  needs_its_call _ (to_transfer {it} operands reached) _ same =
+      inr (system_call it.name operands, reached, same)
+  needs_its_call _ (to_map_region it) _ same = inr (spawn it.0 it.1, it.2, is_first same)
+  needs_its_call _ (to_start_thread it) _ same =
+      inr (spawn it.0 it.1, it.2, ◌∈◌.tail (is_first same))
+  needs_its_call _ (to_unmap_region it) _ same =
+      inr (spawn it.0 it.1, it.2, ◌∈◌.tail (◌∈◌.tail (is_first same)))
+  needs_its_call _ (to_end_thread it) _ same =
+      inr (spawn it.0 it.1, it.2, ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (is_first same))))
 
-abbrev pub HasName : Indirect → UserRegs → String → Type 0
-HasName call context name =
-    (name_or_report (Sysno.number (call_for (indirect_row call))) (syscallArgs context) ≡ some name)
-    × (are_clear (kinds_named name) (map toNat (syscallArgs context)) ≡ true)
-
-pub has_list_name : (call : Indirect) (context : UserRegs)
-    → let word = λ (i : ℕ). toNat (word_in context i) in
-      is_clear (indirect_row call) word ≡ true
-      → has_known_flags call word ≡ true
-      → HasName call context (indirect_name call word)
-unfolding Sysno.number Sysno.numbers Sysno.decode syscallArgs argNat call_table
-has_list_name (by_list (false, with_flags)) context is_low is_known =
-    let word = λ (i : ℕ). toNat (word_in context i) in
-    let test = reports (false, with_flags) word in
-    let same : has_report_form (map word [ 0, 2, 3, 4, 5 ]) ≡ test =
-      same_report word is_low is_known in
-    let name = λ (it : Bool). cond it "report" "pwritev2" in
-    let Holds = λ (it : Bool).
-      (cond test (some "report") (some "pwritev2") ≡ some (name it))
-      × (are_clear (kinds_named (name it)) (map toNat (syscallArgs context)) ≡ true) in
-    let named = λ (it : Bool). cond it (some "report") (some "pwritev2") in
-    let both : Holds test =
-      by_test test (λ does. subst⁻¹ Holds does (ap named does, refl))
-        λ does_not. subst⁻¹ Holds does_not (ap named does_not, is_low) in
-    (ap named same ∙ both.0, both.1)
-has_list_name (by_list (true, at_cursor)) _ is_low _ = (refl, is_low)
-has_list_name (by_header true) _ is_low _ = (refl, is_low)
-has_list_name (by_attribute true) _ is_low _ = (refl, is_low)
-has_list_name _ _ is_low _ = (refl, is_low)
+  pub passes_needs : {host : Host} {launch : Launch} {processor : Processor}
+      → IsHost source host launch
+      → (task : Task processor) → AsksOnly (IsNeeded source) task
+      → AsksOnly (Passes launch.seccomp) task
+  passes_needs is_host (in_kernel _ _ entered) needed =
+      λ call args is_its. is_host.is_unfiltered call args (needs_its_call args needed call is_its)
+  passes_needs _ _ _ = tt

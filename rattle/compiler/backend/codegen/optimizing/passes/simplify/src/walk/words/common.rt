@@ -1,194 +1,205 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `Or` of two words under one mask takes the mask once, as in a search that tests eight bytes
-//! in each word. An `And` or an `Or` takes an operand once.
+//! The step and the test of a counter of up to 32 bits, on whole words.
 
-ghost {
-  from Rattle.simplify.specs.Rules.Common use
-    Joined as Joined_, MissingIs, Repeated, ShortFlip, Taken, WithIs
-};
-ghost { from Rattle.simplify.specs.Rules.Matching use Bitwise };
-ghost { from Rattle.simplify.specs.Variants use a_binop_or };
-ghost { from Rattle.simplify.specs.Walk.Told use Aimed, Live, WalkOk, out_of, values_of };
+ghost { from Rattle.machine.types use Width };
+ghost { from Rattle.mid.types use Test-Type as Test };
+ghost { from Rattle.simplify.specs.Rules.Counters use BelowAs, Clamps, StepsBack, StepsWithin };
+ghost { from Rattle.simplify.specs.Walk.Conditions use KeptTest, LiveTest };
+ghost { from Rattle.simplify.specs.Walk.Lookup use Emits };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of };
+ghost { from Rattle.simplify.specs.Walk.Values use InTable, KnownIs, ValuesOk };
+ghost { from Rattle.simplify.types use values-known-Known as Known };
+ghost { from Rattle.walk_rules.specs.Lemmas.Widths use signed_of };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::arith::plain;
-use crate::walk::deciding::cheaper::is_local;
+use crate::values::eval;
+use crate::walk::arith;
+use crate::walk::deciding::cheaper::is_made;
+use crate::walk::deciding::conditions::unextended;
+use crate::walk::deciding::picked::choose;
 use crate::walk::state::{Dest, Walk};
-use crate::walk::tables::values::{def, resolved};
-use crate::walk::words::flips::{Flip, flip_of, flipped};
-use machine::Size;
-use mid::{BinOp, Inst, Operand};
+use crate::walk::tables::values::{Values, def};
+use machine::{Size, Width};
+use mid::{BinOp, Cond, Func, Inst, Operand, Test};
 use mid_func::operand::{imm, same};
-use support::word;
 
-/// An operation on a word and a number.
-#[derive(Clone, Copy)]
-pub struct With {
-    from: Operand,
-    bits: u64,
-}
+const MOST: u64 = 0xffff_ffff;
 
-/// The word and the number of which `op` makes `a` in this block. A line of another block would
-/// stay, so a rule would save nothing by it.
-fn with_number(w: &Walk, op: BinOp, s: Size, a: Operand) -> Option<With>
+const MOST_SIGNED: u64 = 0x7fff_ffff;
+
+/// Whether the sum of the counter and `n` fits the size, which is 32 bits.
+pub fn steps_within(w: &Walk, s: Size, a: Operand, n: u64) -> bool
     requires { WalkOk w.now × Live (out_of w.now) a }
-    ensures { WithIs (out_of w.now) (values_of w.now) op s a result }
+    ensures { T result → StepsWithin w.now s a n }
 {
-    let Inst::Bin {
-        op: own,
-        s: size,
-        lhs,
-        rhs,
-        ..
-    } = def(w.out, &w.t.values, a)
-    else {
-        return None;
-    };
-    let Operand::Imm { bits } = resolved(w.out, &w.t.values, rhs) else {
-        return None;
-    };
-    if own != op || size != s || !is_local(&w.t.values, w.block, a) {
-        return None;
-    }
-    Some(With { from: lhs, bits })
+    s == Size::S32 && w.t.is_counter(a) && n <= MOST && w.t.values.known_of(a).hi <= MOST - n
 }
 
-/// `x & m | y & m` is `(x | y) & m`.
-fn of_masked(w: &mut Walk, dest: Dest, s: Size, a: Operand, b: Operand) -> Option<Operand>
-    requires {
-        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
-    }
-    ensures { Joined_ w.old w.new dest a_binop_or s a b result }
-{
-    let x = with_number(w, BinOp::And, s, a)?;
-    let y = with_number(w, BinOp::And, s, b)?;
-    if x.bits != y.bits {
-        return None;
-    }
-    let either = plain(w, Dest::Fresh, BinOp::Or, s, x.from, y.from);
-    Some(plain(w, dest, BinOp::And, s, either, imm(x.bits)))
-}
-
-/// `a` is `x & m ^ m`, the bits of the mask that `x` lacks.
-fn missing(w: &Walk, s: Size, a: Operand) -> Option<With>
+/// Whether `n` is a negative number of 32 bits, and the counter is at least what it takes away.
+pub fn steps_back(w: &Walk, s: Size, a: Operand, n: u64) -> bool
     requires { WalkOk w.now × Live (out_of w.now) a }
-    ensures { MissingIs (out_of w.now) (values_of w.now) s a result }
+    ensures { T result → StepsBack w.now s a n }
 {
-    let flip = with_number(w, BinOp::Xor, s, a)?;
-    let kept = with_number(w, BinOp::And, s, flip.from)?;
-    if flip.bits != kept.bits {
-        return None;
+    if s != Size::S32 || !w.t.is_counter(a) || n <= MOST_SIGNED || n > MOST {
+        return false;
     }
-    Some(kept)
+    let k = w.t.values.known_of(a);
+    k.hi <= MOST && k.lo > MOST - n
 }
 
-/// A bit that either word lacks is one that their `And` lacks.
-fn of_missing(w: &mut Walk, dest: Dest, s: Size, a: Operand, b: Operand) -> Option<Operand>
-    requires {
-        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
-    }
-    ensures { Joined_ w.old w.new dest a_binop_or s a b result }
+fn is_number(v: &Values, a: Operand, n: u64) -> bool
+    requires { ValuesOk v.now × InTable a }
+    ensures { T result → (k : Known) × KnownIs k v.now a × (k.lo ≡ n) × (k.hi ≡ n) }
 {
-    let x = missing(w, s, a)?;
-    let y = missing(w, s, b)?;
-    if x.bits != y.bits {
-        return None;
-    }
-    let both = plain(w, Dest::Fresh, BinOp::And, s, x.from, y.from);
-    let kept = plain(w, Dest::Fresh, BinOp::And, s, both, imm(x.bits));
-    Some(plain(w, dest, BinOp::Xor, s, kept, imm(x.bits)))
+    let k = v.known_of(a);
+    k.lo == n && k.hi == n
 }
 
-/// The word and the bits of it that `a` flips in this block, where both lie below bit `end`.
-fn short_flip(w: &Walk, a: Operand, end: u64) -> Option<With>
-    requires { WalkOk w.now × Live (out_of w.now) a × (end ≤ 32) }
-    ensures { ShortFlip (out_of w.now) (values_of w.now) end a result }
+/// Whether `x` holds the low 32 bits of `a`, or 0 if they are negative.
+fn clamps(out: &Func, v: &Values, x: Operand, a: Operand) -> bool
+    requires { Readable_ out.now v.now × Live out.now x }
+    ensures { T result → Clamps out.now v.now x a }
 {
-    let Flip::Of { from, mask, .. } = flip_of(w.out, &w.t.values, a) else {
-        return None;
-    };
-    let above = 1u64 << end;
-    if mask < above && w.t.values.known_of(from).hi < above && is_local(&w.t.values, w.block, a) {
-        Some(With { from, bits: mask })
-    } else {
-        None
-    }
-}
-
-/// Where `b` is shifted past all of `a`, their flips become one flip of the joined word.
-fn of_flips(w: &mut Walk, dest: Dest, s: Size, a: Operand, b: Operand) -> Option<Operand>
-    requires {
-        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
-    }
-    ensures { Joined_ w.old w.new dest a_binop_or s a b result }
-{
-    let moved = with_number(w, BinOp::Shl, s, b)?;
-    let width = word::width_of(s);
-    if moved.bits > 32 || moved.bits >= word::bits(width) as u64 {
-        return None;
-    }
-    let x = short_flip(w, a, moved.bits)?;
-    let y = short_flip(w, moved.from, 32)?;
-    let raised = plain(w, Dest::Fresh, BinOp::Shl, s, y.from, imm(moved.bits));
-    let both = plain(w, Dest::Fresh, BinOp::Or, s, x.from, raised);
-    let mask = word::low(width, x.bits | (y.bits << moved.bits));
-    Some(flipped(w, dest, s, both, mask))
-}
-
-/// Whether `op` of `part` and another operand made `whole`.
-fn has_taken(w: &Walk, op: BinOp, s: Size, whole: Operand, part: Operand) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) whole × Bitwise op }
-    ensures { T result → Taken (out_of w.now) (values_of w.now) op s whole part }
-{
-    match def(w.out, &w.t.values, whole) {
-        Inst::Bin {
-            op: own,
-            s: size,
+    let Inst::Select {
+        test: Test::Int {
+            cond: Cond::Ule,
+            w: Width::W32,
             lhs,
             rhs,
-            ..
-        } => own == op && size == s && (same(lhs, part) || same(rhs, part)),
-        _ => false,
+        },
+        yes,
+        no,
+        ..
+    } = def(out, v, x)
+    else {
+        return false;
+    };
+    if !same(lhs, a) || !is_number(v, rhs, MOST_SIGNED) || !is_number(v, no, 0) {
+        return false;
     }
+    is_made(out, v, yes, BinOp::And, Size::S64, a, imm(MOST_SIGNED))
 }
 
-/// The operand that `a op b` is, at the size, for an `And` or an `Or` that adds nothing to it.
-pub fn repeated(w: &Walk, op: BinOp, s: Size, a: Operand, b: Operand) -> Option<Operand>
-    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b × Bitwise op }
-    ensures { Repeated (out_of w.now) (values_of w.now) op s a b result }
+/// Proposes such a word, which `clamps` checks.
+fn not_negative(w: &mut Walk, a: Operand) -> Operand
+    requires { WalkOk w.old × Live (out_of w.old) a }
+    ensures { Emits w.old w.new (a ∷ []) (result ∷ []) }
 {
-    if same(a, b) || has_taken(w, op, s, a, b) {
-        Some(a)
-    } else if has_taken(w, op, s, b, a) {
-        Some(b)
-    } else {
-        None
-    }
+    let size = arith::plain(w, Dest::Fresh, BinOp::And, Size::S64, a, imm(MOST_SIGNED));
+    let fits = Test::Int {
+        cond: Cond::Ule,
+        w: Width::W32,
+        lhs: a,
+        rhs: imm(MOST_SIGNED),
+    };
+    choose(w, fits, size, imm(0))
 }
 
-pub fn or_of(
-    w: &mut Walk,
-    dest: Dest,
-    op: BinOp,
-    s: Size,
-    a: Operand,
-    b: Operand,
-) -> Option<Operand>
-    requires {
-        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
-    }
-    ensures { Joined_ w.old w.new dest op s a b result }
+/// The unsigned condition that asks as this one does whether the left side is below the right, in
+/// 32 bits.
+fn as_unsigned(cond: Cond, width: Width) -> Option<Cond>
+    ensures { BelowAs cond width result }
 {
-    if op != BinOp::Or {
+    let Width::W32 = width else {
         return None;
+    };
+    match cond {
+        Cond::Slt => Some(Cond::Ult),
+        Cond::Sge => Some(Cond::Uge),
+        _ => None,
     }
-    if let Some(value) = of_masked(w, dest, s, a, b) {
-        return Some(value);
+}
+
+fn narrow(cond: Cond, w: Width, lhs: Operand, rhs: Operand) -> Test
+    ensures { result ≡ Test.Int cond w lhs rhs }
+{
+    Test::Int { cond, w, lhs, rhs }
+}
+
+fn whole(cond: Cond, lhs: Operand, rhs: Operand) -> Test
+    ensures { result ≡ Test.Int cond Width.W64 lhs rhs }
+{
+    let w = Width::W64;
+    Test::Int { cond, w, lhs, rhs }
+}
+
+fn against_unsigned(
+    w: &mut Walk,
+    cond: Cond,
+    width: Width,
+    counter: Operand,
+    bound: Operand,
+) -> Test
+    requires {
+        WalkOk w.old
+        × Live (out_of w.old) counter
+        × Live (out_of w.old) bound
+        × (signed_of cond ≡ false)
     }
-    if let Some(value) = of_missing(w, dest, s, a, b) {
-        return Some(value);
+    ensures { KeptTest w.old w.new (Test.Int cond width counter bound) result }
+{
+    if !w.t.values.known_of(counter).fits(width) {
+        return narrow(cond, width, counter, bound);
     }
-    of_flips(w, dest, s, a, b)
+    let asked = unextended(w.out, &w.t.values, width, bound);
+    let word = arith::zext(w, Dest::Fresh, width, bound);
+    let found = unextended(w.out, &w.t.values, width, word);
+    if !same(found, asked) || !w.t.values.known_of(word).fits(width) {
+        return narrow(cond, width, counter, bound);
+    }
+    whole(cond, counter, word)
+}
+
+/// A counter that is not negative is below a bound just where it is below the clamped bound.
+fn against_signed(w: &mut Walk, cond: Cond, width: Width, counter: Operand, bound: Operand) -> Test
+    requires { WalkOk w.old × Live (out_of w.old) counter × Live (out_of w.old) bound }
+    ensures { KeptTest w.old w.new (Test.Int cond width counter bound) result }
+{
+    let Some(unsigned) = as_unsigned(cond, width) else {
+        return narrow(cond, width, counter, bound);
+    };
+    if w.t.values.known_of(counter).hi > MOST_SIGNED {
+        return narrow(cond, width, counter, bound);
+    }
+    let word = not_negative(w, bound);
+    if !clamps(w.out, &w.t.values, word, bound) {
+        return narrow(cond, width, counter, bound);
+    }
+    whole(unsigned, counter, word)
+}
+
+/// The test of a counter, on its left, against a bound.
+fn against(w: &mut Walk, cond: Cond, width: Width, counter: Operand, bound: Operand) -> Test
+    requires { WalkOk w.old × Live (out_of w.old) counter × Live (out_of w.old) bound }
+    ensures { KeptTest w.old w.new (Test.Int cond width counter bound) result }
+{
+    if eval::is_signed(cond) {
+        against_signed(w, cond, width, counter, bound)
+    } else {
+        against_unsigned(w, cond, width, counter, bound)
+    }
+}
+
+pub fn test(w: &mut Walk, test: Test) -> Test
+    requires { WalkOk w.old × LiveTest (out_of w.old) test }
+    ensures { KeptTest w.old w.new test result }
+{
+    let Test::Int {
+        cond,
+        w: width,
+        lhs,
+        rhs,
+    } = test
+    else {
+        return test;
+    };
+    if w.t.is_counter(lhs) {
+        against(w, cond, width, lhs, rhs)
+    } else if w.t.is_counter(rhs) {
+        against(w, eval::swapped(cond), width, rhs, lhs)
+    } else {
+        test
+    }
 }

@@ -2,49 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Paths {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
+mod Supertraits {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.resolve.crate.given {𝓁} as goal
-from Rattle.resolve.specs.Lemmas.Paths.Names use IsNaming
-from Rattle.resolve.specs.Lemmas.Paths.Rows use IsClimbing
-from Rattle.resolve.specs.Paths use
-    AreDistinct, AreInOrder, AreListedBelow, AreRowsOf, HasEachOnce, IsLast, Lays
-from std.Option use map as option_map
+from Rattle.resolve.contracts {𝓁} use
+    definitions-supertraits-Supertraits-invariant-as-written as IsWalk
+from Rattle.resolve.crate.given {𝓁} use
+    definitions-supertraits-impl-Parts-T-next_part-given,
+    definitions-supertraits-impl-Supertraits-a-next-given,
+    definitions-supertraits-push_supertraits-given
+from Rattle.resolve.specs.Supertraits use KeepsSome
+from Rattle.walk.contracts {𝓁} use
+    preorder-Preorder-kept_invariants-Hidden, preorder-Preorder-read-Hidden
+from std.Path use ◌≡◌
 
-abbrev pub definitions-paths-id_of : goal.definitions-paths-id_of-given {0}
-definitions-paths-id_of = record {
-  loop-name = λ now. IsNaming now.args.path.now now.id now.name-iterator;
+abbrev pub definitions-supertraits-impl-Parts-T-next_part :
+    ⦃hidden-0 : preorder-Preorder-read-Hidden⦄ ⦃hidden-1 : preorder-Preorder-kept_invariants-Hidden⦄
+    (generics : _)
+    → definitions-supertraits-impl-Parts-T-next_part-given {0} generics
+definitions-supertraits-impl-Parts-T-next_part generics = record {
+  loop-self = λ now. KeepsSome now.self-initial.old now.self.old;
 }
 
-abbrev pub definitions-paths-stored-rows_of : goal.definitions-paths-stored-rows_of-given {0}
-definitions-paths-stored-rows_of = record {
-  loop-path = λ now.
-      loops.Yielded now.path-iterator-initial now.path-iterator
-        λ done. AreRowsOf now.rows now.args.krate.now done;
+abbrev pub definitions-supertraits-impl-Supertraits-a-next :
+    definitions-supertraits-impl-Supertraits-a-next-given {0}
+definitions-supertraits-impl-Supertraits-a-next = record {
+  loop-self = λ now.
+      (now.self.old.definitions.now.items ≡ now.self-initial.old.definitions.now.items)
+      × IsWalk now.self.old;
 }
 
-abbrev pub definitions-paths-stored-add_above : goal.definitions-paths-stored-add_above-given {0}
-definitions-paths-stored-add_above = record {
-  parents = λ now.
-      IsClimbing now.args.rows.old now.rows.old now.args.path.now
-        (option_map (λ it. it.now) now.next) now.parents-counter;
-}
-
-abbrev pub definitions-paths-stored-lay_out : goal.definitions-paths-stored-lay_out-given {0}
-definitions-paths-stored-lay_out = record {
-  loop-row = λ now.
-      loops.Yielded now.row-iterator-initial now.row-iterator λ done.
-        AreInOrder now.args.rows.now
-        → Lays now.ids now.starts now.text done × IsLast now.ids now.starts now.text done now.last;
-}
-
-abbrev pub definitions-paths-stored-impl-StoredPaths-listed :
-    goal.definitions-paths-stored-impl-StoredPaths-listed-given {0}
-definitions-paths-stored-impl-StoredPaths-listed = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ at.
-          AreListedBelow now.args.self.now.starts now.args.self.now.text at now.paths
-          × (HasEachOnce now.args.self.now.starts now.args.self.now.text → AreDistinct now.paths);
+abbrev pub definitions-supertraits-push_supertraits :
+    definitions-supertraits-push_supertraits-given {0}
+definitions-supertraits-push_supertraits = record {
+  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }

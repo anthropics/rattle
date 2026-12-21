@@ -1,225 +1,176 @@
--- Copyright (c) 2023 Jon Eugster. All rights reserved.
+-- Copyright (c) 2023 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson, Boris Bolvig Kjær, Jon Eugster, Sina Hazratpour, Nima Rasekh
+-- Authors: Adam Topaz, Dagur Asgeirsson, Filippo A. E. Nuccio, Riccardo Brasca
 -- Modified by Anthropic, 2026-12-13
 --
--- # Effective epimorphisms in `Stonean`
+-- # Explicit limits and colimits
 --
--- This file proves that `EffectiveEpi`, `Epi` and `Surjective` are all equivalent in `Stonean`.
--- As a consequence we deduce from the material in
--- `mathlib.Topology.Category.CompHausLike.EffectiveEpi` that `Stonean` is `Preregular`
--- and `Precoherent`.
---
--- We also prove that for a finite family of morphisms in `Stonean` with fixed
--- target, the conditions jointly surjective, jointly epimorphic and effective epimorphic are all
--- equivalent.
+-- This file applies the general API for explicit limits and colimits in `CompHausLike P` (see
+-- the file `mathlib.Topology.Category.CompHausLike.Limits`) to the special case of `Stonean`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.CategoryTheory.EffectiveEpi.Basic use
-    EffectiveEpi, EffectiveEpi-encodes, EffectiveEpiFamily, EffectiveEpiFamily-encodes,
-    EffectiveEpiFamilyᵖ, EffectiveEpiᵖ, epi_of_effective_epi
-from mathlib.CategoryTheory.EffectiveEpi.Coproduct use effective_epi_desc_of_effective_epi_family
-from mathlib.CategoryTheory.EffectiveEpi.Extensive use
-    preserves_finite_effective_epi_families, reflects_finite_effective_epi_families
-from mathlib.CategoryTheory.Extensive use
-    FinitaryExtensive-to_finitary_pre_extensive, FinitaryPreExtensive-has_finite_coproducts
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use has_colimits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct-of
-from mathlib.CategoryTheory.Sites.Coherent.Basic use Preregular
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.WalkingPair
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    fintype_walking_pair, has_finite_limits_of_has_limits,
+    has_finite_wide_pullbacks_of_has_finite_limits, has_limits_of_shape_wide_pullback_shape
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullback-of, pullback_symmetry
+use mathlib.Core.Prelude.Option
+use mathlib.Data.Fintype.EquivFin.Finite
+use mathlib.Data.Subtype.Subtype
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, dec, enc, iff_by, in_all, in_eq, in_ex, obtain₂, refl, ×_encodes,
-    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∀ᵖ,
-    ∃_encodes, ∃₂, ∃₂ᵖ, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ↥₁◌, ◌↔◌, ◌≡ᵖ◌,
-    ◌≡◌, ⟦◌⟧
+    El-coded, SameCode-refl, enc, recode, Σ_coded, ⇓, ↥₁◌, ↥◌, ◌∈ᵖ◌, ◌≡ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finite, Nat-decidable_eq, Not-decidable, Set, Sigma-coded, Surjectiveᵖ, of_decide-eq-true
+    Finite-of_fintype, Option-coded, Set, Set-Elem-sort, Set-has_membership, Sigma, Sigma-coded,
+    set_of, ◌⁻¹'◌
 from mathlib.Prelude.Category use
-    Discrete-coded, Epi, Epi-encodes, Epiᵖ, discrete_category, has_colimit_of_has_colimits_of_shape,
-    ⌜◌⌝, ◌$₁◌, ◌⟶◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.Topology.Category.CompHaus.Basic use CompHaus, CompHaus-has_prop_true
-from mathlib.Topology.Category.CompHaus.EffectiveEpi use CompHaus-preregular
-from mathlib.Topology.Category.CompHaus.Limits use
-    CompHaus-has_explicit_finite_coproducts_true, CompHaus-has_explicit_pullbacks_true
+    Quiver-Hom-unwrap-cast, WalkingPair, WalkingPair-coded, has_limit_of_has_limits_of_shape, ◌≪≫◌,
+    ◌⟶◌
+from mathlib.Prelude.Topology use
+    IsClopen, IsOpenEmbedding, Prod-topological_space, Sigma-topological_space,
+    Subtype-topological_space, closure
 from mathlib.Topology.Category.CompHausLike.Basic use
     CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded,
-    CompHausLike-concrete_category-coe, CompHausLike-faithful_to_comp_haus_like,
-    CompHausLike-full_to_comp_haus_like
-use mathlib.Topology.Category.CompHausLike.Basic.ContinuousMap
-use mathlib.Topology.Category.CompHausLike.EffectiveEpi.CompHausLike
+    CompHausLike-concrete_category-coe, CompHausLike-is_compact, CompHausLike-is_hausdorff
 from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitFiniteCoproduct-encodes, CompHausLike-HasExplicitFiniteCoproduct-of,
-    CompHausLike-finitary_extensive_of_explicit_pullbacks,
-    CompHausLike-has_explicit_pullbacks_of_inclusions,
-    CompHausLike-preserves_finite_coproducts_to_comp_haus_like
-from mathlib.Topology.Category.Stonean.Basic use
-    CompHaus-presentation-epi_π, Stonean, Stonean-has_prop_extremally_disconnected
-from mathlib.Topology.Category.Stonean.Limits use
-    Stonean-has_explicit_finite_coproducts, Stonean-has_explicit_pullbacks_of_inclusions
+    CompHausLike-HasExplicitFiniteCoproduct-encodes, CompHausLike-HasExplicitPullback-encodes
+from mathlib.Topology.Category.Stonean.Basic use Stonean
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Constructions use Sigma-topological_space
-from mathlib.Topology.ExtremallyDisconnected use Sigma-extremally_disconnected
-from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod CompHaus where
-  pub from mathlib.Topology.Category.CompHaus.EffectiveEpi.CompHaus use
-      EffectiveEpi-Tfae, EffectiveEpiFamily-Tfae
-  pub from mathlib.Topology.Category.Stonean.Basic.CompHaus use
-      presentation, presentation-epi_π, presentation-π
-mod EffectiveEpi where
-  pub from mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi use mk
-  pub from mathlib.CategoryTheory.EffectiveEpi.Extensive.EffectiveEpi use
-      desc_iff_EffectiveEpiFamily
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-category,
+    TopCat-coded, TopCat-str
+from mathlib.Topology.Category.TopCat.Limits.Basic use TopCat-top_cat_has_limits
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+use mathlib.Topology.Defs.Basic.IsClopen
+use mathlib.Topology.Defs.Basic.IsOpenMap
+from mathlib.Topology.ExtremallyDisconnected use
+    ExtremallyDisconnected, ExtremallyDisconnected-encodes, ExtremallyDisconnectedᵖ,
+    Sigma-extremally_disconnected
+use mathlib.Topology.ExtremallyDisconnected.ExtremallyDisconnected
+use mathlib.Topology.ExtremallyDisconnected.Sigma
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+use mathlib.Topology.Maps.Basic.IsClosedEmbedding
 
-mod Functor where
-  pub from mathlib.CategoryTheory.EffectiveEpi.Enough.Functor use
-      EffectivePresentation, EffectivelyEnough
-  pub from mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor use
-      Finite-EffectiveEpiFamily_of_map, PreservesEffectiveEpis, ReflectsEffectiveEpis,
-      map_finite_effective_epi_family
-  pub from mathlib.CategoryTheory.Sites.Coherent.ReflectsPreregular.Functor use reflects_Preregular
+mod CompHausLike where
+  pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use
+      HasExplicitFiniteCoproducts, HasExplicitPullbacksOfInclusions, has_pullbacks_of_inclusions
 
-  pub mod EffectivelyEnough where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Enough.Functor.EffectivelyEnough use mk
+  pub mod HasExplicitFiniteCoproducts where
+    pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike.HasExplicitFiniteCoproducts use
+        mk
 
-  pub mod PreservesEffectiveEpis where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor.PreservesEffectiveEpis use mk
+  pub mod HasProp where
+    pub from mathlib.Topology.Category.CompHausLike.Basic.CompHausLike.HasProp use mk
 
-  pub mod ReflectsEffectiveEpis where
-    pub from mathlib.CategoryTheory.EffectiveEpi.Preserves.Functor.ReflectsEffectiveEpis use mk
+mod HasPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPullback use of
 
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc
+mod IsClosed where
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
 
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use range
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
 
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+mod IsOpen where
+  pub from mathlib.Topology.Constructions.IsOpen use IsOpenEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Order.Defs.IsOpen use induced
 
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
-    pub from mathlib.Data.List.Tfae.List.Tfae use out, outᵖ
+mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use IsOpen-range
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use is_embedding, is_open_map
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use preimage-image-eq
+  pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod Stonean where
-  pub from mathlib.Topology.Category.Stonean.Basic.Stonean use Epi-iff_Surjective, to_comp_haus
+  pub from mathlib.Topology.Category.Stonean.Basic.Stonean use
+      extremally_disconnected_carrier_to_top
+
+mod TopCat where
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded, coded, homeo_of_iso
+  pub from mathlib.Topology.Category.TopCat.Limits.Pullbacks.TopCat use
+      pullback_homeo_preimage, pullback_iso_prod_subtype
+
+  pub mod Hom where
+    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
 
 pub mod Stonean where
-  pub EffectiveEpi-Tfae {ℓ} : {B X : Stonean {ℓ}} (π : X ⟶ B)
-      → List.Tfae (EffectiveEpiᵖ π ∷ Epiᵖ π ∷ Surjectiveᵖ ⟦ π ⟧ ∷ [])
-  unfolding List.get_last List.get_last_d
-  EffectiveEpi-Tfae π =
-      let h12 : EffectiveEpi π → Epi π = λ e. epi_of_effective_epi π ⦃eef = e⦄ in
-      List.Tfae.of_cycle
-        (List.IsChain.cons_cons (enc h12)
-          (List.IsChain.cons_cons (enc (Epi-iff_Surjective π).0) (List.IsChain.singleton _)))
-        λ s. enc (EffectiveEpi.mk (Nonempty.intro (CompHausLike.effective_epi_struct π s)))
+  instance pub has_explicit_finite_coproducts {ℓ κ} :
+      CompHausLike.HasExplicitFiniteCoproducts {ℓ, κ} λ Y. ExtremallyDisconnectedᵖ (↥₁ Y)
+  has_explicit_finite_coproducts = CompHausLike.HasExplicitFiniteCoproducts.mk λ α.
+      let instance cα = α.coded in
+      λ _ x. recode (
+        CompHausLike.HasProp.mk {X = Sigma λ (a : α.carrier). ↥₁ (x a).to_top}
+          {P = λ Y. ExtremallyDisconnectedᵖ (↥₁ Y)}
+          unfold Set TopCat-carrier in
+            enc (
+              Sigma.extremally_disconnected ⦃cι = α.coded⦄
+                ⦃cX = λ a. TopCat.carrier-coded {s = (x a).to_top}⦄
+                ⦃tX = λ i. TopCat-str (x i).to_top⦄
+                ⦃h₀ = λ i. extremally_disconnected_carrier_to_top (x i)⦄))
 
-  instance pub preserves_effective_epis_to_comp_haus {ℓ} :
-      Functor.PreservesEffectiveEpis (to_comp_haus {ℓ})
-  unfolding ContinuousMap.cast_of Nat.sub Set TopCat-carrier
-  preserves_effective_epis_to_comp_haus = Functor.PreservesEffectiveEpis.mk λ X Y f h. dec (
-      (List.Tfae.out (CompHaus.EffectiveEpi-Tfae _) 1 3 refl refl (λ e. omega nat_arith)
-          λ e. omega nat_arith).1
-        ((List.Tfae.out (EffectiveEpi-Tfae f) 1 3 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith).0
-          (enc h)))
+  pub ExtremallyDisconnected-preimage {ℓ} :
+      {X Y Z : Stonean {ℓ}} {f : X ⟶ Z} (i : Y ⟶ Z) (hi : IsOpenEmbedding ⟦ f ⟧)
+      → ExtremallyDisconnected (↥ (⟦ i ⟧ ⁻¹' Set.range ⟦ f ⟧))
+  ExtremallyDisconnected-preimage {X} {Y} {Z} {f} i hi = ExtremallyDisconnected.mk λ U hU.
+      let h : IsClopen (⟦ i ⟧ ⁻¹' Set.range ⟦ f ⟧) =
+        IsClopen.fold
+          (IsClosed.preimage (ContinuousMap.continuous _) (
+              IsCompact.is_closed ⦃t2X = CompHausLike-is_hausdorff Z⦄
+                (IsCompact.range ⦃cptX = CompHausLike-is_compact X⦄ (ContinuousMap.continuous _))),
+            IsOpen.preimage (ContinuousMap.continuous _) (IsOpenEmbedding.IsOpen-range hi)) in
+      rw (← Set.preimage-image-eq (closure U) Subtype.coe-Injective,
+          ← IsClosedEmbedding.closure-image-eq
+            (IsClosed.IsClosedEmbedding-subtype_val (IsClopen.unfold h).0) U)
+        (IsOpen.induced (
+          ExtremallyDisconnected.IsOpen-closure ⦃i = extremally_disconnected_carrier_to_top Y⦄ _ (
+            IsOpenMap.unfold
+              (IsOpenEmbedding.is_open_map
+                (IsOpen.IsOpenEmbedding-subtype_val (IsClopen.unfold h).1))
+              U hU)))
 
-  instance pub reflects_effective_epis_to_comp_haus {ℓ} :
-      Functor.ReflectsEffectiveEpis (to_comp_haus {ℓ})
-  unfolding ContinuousMap.cast_of Nat.sub Set TopCat-carrier
-  reflects_effective_epis_to_comp_haus = Functor.ReflectsEffectiveEpis.mk λ X Y f h. dec (
-      (List.Tfae.out (EffectiveEpi-Tfae f) 1 3 refl refl (λ e. omega nat_arith)
-          λ e. omega nat_arith).1
-        ((List.Tfae.out (CompHaus.EffectiveEpi-Tfae _) 1 3 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith).0
-          (enc h)))
+  pub ExtremallyDisconnected-pullback {ℓ} :
+      {X Y Z : Stonean {ℓ}} {f : X ⟶ Z} (i : Y ⟶ Z) (hi : IsOpenEmbedding ⟦ f ⟧)
+      → ExtremallyDisconnected
+          (↥ (set_of λ (xy : ↥₁ X.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ i ⟧ xy.1))
+  unfolding ◌∈ᵖ◌
+  ExtremallyDisconnected-pullback {Y} {f} i hi =
+      let f' = (⇓ f).hom in
+      let i' = (⇓ i).hom in
+      unfold Set in
+      ExtremallyDisconnected.of_homeo ⦃edX = ExtremallyDisconnected-preimage {f = f} i hi⦄ (
+        Homeomorph.trans
+          (Homeomorph.symm (
+            TopCat.pullback_homeo_preimage ⟦ i ⟧
+              (unfold DFunLike.coe in (TopCat.Hom.hom (⇓ i')).continuous_to_fun') ⟦ f ⟧
+              (IsOpenEmbedding.is_embedding hi)))
+          (Homeomorph.symm
+            unfold TopCat-carrier in
+              TopCat.homeo_of_iso (
+                Iso.symm (TopCat.pullback_iso_prod_subtype f' i')
+                ≪≫ pullback_symmetry ⦃cC = TopCat.coded⦄ f' i'
+                    ⦃pulfg = HasPullback.of ⦃cC = _⦄
+                      ⦃of = has_limit_of_has_limits_of_shape ⦃cC = TopCat.coded⦄
+                        ⦃cJ = Option.coded ⦃cα = WalkingPair.coded⦄⦄ ⦃𝒥 = _⦄
+                        ⦃losJC = has_limits_of_shape_wide_pullback_shape TopCat ⦃cC = TopCat.coded⦄
+                          WalkingPair ⦃cJ = WalkingPair.coded⦄
+                          ⦃finJ = Finite.of_fintype WalkingPair ⦃cα = WalkingPair.coded⦄⦄⦄
+                        (cospan f' i')⦄⦄
+                ≪≫ TopCat.pullback_iso_prod_subtype i' f')))
 
-  -- An effective presentation of an `X : CompHaus` with respect to the inclusion functor from
-  -- `Stonean`
-  unfoldable pub stonean_to_comp_haus_effective_presentation {ℓ} :
-      (X : CompHaus {ℓ}) → Functor.EffectivePresentation to_comp_haus X
-  stonean_to_comp_haus_effective_presentation X = record {
-    p = CompHaus.presentation X;
-    f = CompHaus.presentation-π X;
-    effective_epi' =
-        unfold Nat.sub in
-        dec (
-          (List.Tfae.out (CompHaus.EffectiveEpi-Tfae (CompHaus.presentation-π X)) 1 2 refl refl
-              (dec (of_decide-eq-true refl)) (dec (of_decide-eq-true refl))).1
-            (enc (CompHaus.presentation-epi_π X)));
-  }
-
-  instance pub effectively_enough_comp_haus_to_comp_haus {ℓ} :
-      Functor.EffectivelyEnough (to_comp_haus {ℓ})
-  effectively_enough_comp_haus_to_comp_haus =
-      Functor.EffectivelyEnough.mk
-        λ X. Nonempty.intro (stonean_to_comp_haus_effective_presentation X)
-
-  instance pub preregular {ℓ} : Preregular ⌜ Stonean {ℓ} ⌝
-  preregular = Functor.reflects_Preregular to_comp_haus
-
-  mod _ {ℓ} {α : Type 0} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {B : Stonean {ℓ}} (X : α → Stonean)
-      (π : (a : α) → X a ⟶ B) where
-    pub EffectiveEpiFamily-Tfae : List.Tfae [ EffectiveEpiFamilyᵖ X π, Epiᵖ (Limits.Sigma.desc π),
-        ∀ᵖ λ (b : ↥₁ B.to_top). ∃₂ᵖ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ᵖ b ]
-    unfolding List.get_last List.get_last_d Nat.sub
-    EffectiveEpiFamily-Tfae =
-        let desc = Limits.Sigma.desc π in
-        let F = to_comp_haus {ℓ} in
-        let t₃ : ((b : ↥₁ B.to_top) → ∃₂ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ b)
-            ↔ EffectiveEpiFamily X π =
-          Iff.trans
-            (iff_by
-              unfold Set TopCat-carrier in
-                List.Tfae.outᵖ
-                  (CompHaus.EffectiveEpiFamily-Tfae ⦃cα = cα⦄ (λ a. F.obj (X a)) λ a. ◌$₁◌ F (π a))
-                  3 1 refl refl omega omega)
-            (λ h. Functor.Finite-EffectiveEpiFamily_of_map F X π (dec h),
-              λ x. enc (Functor.map_finite_effective_epi_family F X π ⦃eefXπ = x⦄)) in
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons
-            (in_all λ h. enc (
-              epi_of_effective_epi desc
-                ⦃eef = effective_epi_desc_of_effective_epi_family X π ⦃eefXπ = dec h⦄⦄))
-            (List.IsChain.cons_cons
-              (in_all λ h. enc (t₃.1 (
-                  (EffectiveEpi.desc_iff_EffectiveEpiFamily X π).0 (
-                    dec ((List.Tfae.out (EffectiveEpi-Tfae desc) 1 2 refl refl omega omega).1 h)))))
-              (List.IsChain.singleton _)))
-          λ h. enc (t₃.0 (dec h))
-
-    pub EffectiveEpiFamily-of_JointlySurjective :
-        (surj : (b : ↥₁ B.to_top) → ∃₂ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ b)
-        → EffectiveEpiFamily X π
-    unfolding Nat.sub
-    EffectiveEpiFamily-of_JointlySurjective surj = dec (
-        (List.Tfae.out EffectiveEpiFamily-Tfae 3 1 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith).0
-          (in_all λ b. obtain₂ (surj b) λ a x e. in_ex a (in_ex x (in_eq e))))
+  instance pub has_explicit_pullbacks_of_inclusions {ℓ} :
+      CompHausLike.HasExplicitPullbacksOfInclusions {ℓ} λ Y. ExtremallyDisconnectedᵖ (↥₁ Y)
+  has_explicit_pullbacks_of_inclusions = CompHausLike.has_pullbacks_of_inclusions λ X Y _ f g hi.
+      recode (
+        CompHausLike.HasProp.mk
+          {X = ↥ (set_of λ (xy : ↥₁ X.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ g ⟧ xy.1)}
+          {P = λ Y. ExtremallyDisconnectedᵖ (↥₁ Y)}
+          unfold Set TopCat-carrier in enc (ExtremallyDisconnected-pullback {f = f} g hi))
 
 pub from Stonean use
-    preserves_effective_epis_to_comp_haus as Stonean-preserves_effective_epis_to_comp_haus,
-    reflects_effective_epis_to_comp_haus as Stonean-reflects_effective_epis_to_comp_haus,
-    effectively_enough_comp_haus_to_comp_haus as Stonean-effectively_enough_comp_haus_to_comp_haus,
-    preregular as Stonean-preregular
+    has_explicit_finite_coproducts as Stonean-has_explicit_finite_coproducts,
+    has_explicit_pullbacks_of_inclusions as Stonean-has_explicit_pullbacks_of_inclusions

@@ -1,285 +1,281 @@
--- Copyright (c) 2020 Eric Wieser. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon, Patrick Massot, Eric Wieser
+-- Authors: Simon Hudon, Patrick Massot, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Notation for algebraic operators on pi types
+-- # Arithmetic operators on (pairwise) product types
 --
--- This file provides only the (pointwise) `𝟘`, `𝟙`, `+`, `*`, `•`, `^`, `⁻¹` on pi types. See
--- `mathlib.Algebra.Group.Pi.Basic` for the `Monoid` and `Group` structures. There is also a `Star`
--- structure.
+-- This file provides only the (componentwise) `𝟘`, `𝟙`, `+`, `*`, `•`, `^`, `⁻¹` on (pairwise)
+-- product types. See `mathlib.Algebra.Group.Prod` for the `Monoid` and `Group` structures. There is
+-- also a `Star` structure.
 
 from mathlib.Algebra.Notation.Defs use Star, star
-from mathlib.Core.Prelude use ◌∘◌
+from mathlib.Core.Prelude use （◌，◌）
 from mathlib.Prelude.Base use
-    Add, Coded, Div, Inv, Mul, Neg, One, Pow, SMul, Sub, VAdd, Zero, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌,
-    ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌≡◌
-pub mod Function where
-  unfoldable pub from mathlib.Core.Prelude.Function use const
+    Add, Coded, Div, Inv, Mul, Neg, One, Pow, SMul, Sub, VAdd, Zero, eqv, refl, ×_encodes, Σ_coded,
+    ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌
+pub mod Prod where
+  pub from mathlib.Core.Data.Prod.Prod use swap
+  pub from mathlib.Data.Prod.Basic.Prod use mk_inj
 
-pub mod Pi where
-  mod _ {ℓ κ} {ι : Type ℓ} {M : ι → Type κ} where
-    -- `𝟙`, `𝟘`, `+`, `*`, `+ᵥ`, `•`, `^`, `-`, `⁻¹`, and `/` are defined pointwise.
+pub mod Prod where
+  instance abbrev pub has_zero {ℓ κ} :
+      {M : Type ℓ} {N : Type κ} ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ → Zero (M × N)
+  has_zero = record { zero = (𝟘, 𝟘) }
 
-    instance abbrev pub has_one : ⦃oneM : (i : ι) → One (M i)⦄ → One ((i : ι) → M i)
-    has_one = record { one = λ _. 𝟙 }
+  instance abbrev pub has_one {ℓ κ} :
+      {M : Type ℓ} {N : Type κ} ⦃oneM : One M⦄ ⦃oneN : One N⦄ → One (M × N)
+  has_one = record { one = (𝟙, 𝟙) }
 
-    instance abbrev pub has_zero : ⦃zeroM : (i : ι) → Zero (M i)⦄ → Zero ((i : ι) → M i)
-    has_zero = record { zero = λ _. 𝟘 }
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
+    pub fst-zero : ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ → (𝟘 {α = M × N}).0 ≡ 𝟘
+    fst-zero = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ where
-    pub zero_apply : ⦃zeroM : (i : ι) → Zero (M i)⦄ (i : ι) → 𝟘 {α = (i : ι) → M i} i ≡ 𝟘
-    zero_apply i = refl
+    pub fst-one : ⦃oneM : One M⦄ ⦃oneN : One N⦄ → (𝟙 {α = M × N}).0 ≡ 𝟙
+    fst-one = refl
 
-    pub one_apply : ⦃oneM : (i : ι) → One (M i)⦄ (i : ι) → 𝟙 {α = (i : ι) → M i} i ≡ 𝟙
-    one_apply i = refl
+    pub snd-one : ⦃oneM : One M⦄ ⦃oneN : One N⦄ → (𝟙 {α = M × N}).1 ≡ 𝟙
+    snd-one = refl
 
-    pub one_def : ⦃oneM : (i : ι) → One (M i)⦄ → 𝟙 {α = (i : ι) → M i} ≡ λ _. 𝟙
-    one_def = refl
+    pub snd-zero : ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ → (𝟘 {α = M × N}).1 ≡ 𝟘
+    snd-zero = refl
 
-    pub zero_def : ⦃zeroM : (i : ι) → Zero (M i)⦄ → 𝟘 {α = (i : ι) → M i} ≡ λ _. 𝟘
-    zero_def = refl
+    pub one-eq-mk : ⦃oneM : One M⦄ ⦃oneN : One N⦄ → 𝟙 {α = M × N} ≡ (𝟙, 𝟙)
+    one-eq-mk = refl
 
-pub from Pi use has_one as Pi-has_one, has_zero as Pi-has_zero
+    pub zero-eq-mk : ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ → 𝟘 {α = M × N} ≡ (𝟘, 𝟘)
+    zero-eq-mk = refl
 
-pub mod Function where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub const-one : ⦃oneM : One M⦄ → const α (𝟙 {α = M}) ≡ 𝟙
-    unfolding const
-    const-one = refl
+    pub mk-one-one : ⦃oneM : One M⦄ ⦃oneN : One N⦄ → （ 𝟙 {α = M} ， 𝟙 {α = N} ） ≡ 𝟙
+    mk-one-one = refl
 
-    pub const-zero : ⦃zeroM : Zero M⦄ → const α (𝟘 {α = M}) ≡ 𝟘
-    unfolding const
-    const-zero = refl
+    pub mk-zero-zero : ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ → （ 𝟘 {α = M} ， 𝟘 {α = N} ） ≡ 𝟘
+    mk-zero-zero = refl
 
-pub mod Pi where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ where
-    pub zero-comp : ⦃zeroM : Zero M⦄ (f : α → β) → 𝟘 {α = β → M} ∘ f ≡ 𝟘
-    zero-comp f = refl
+    pub mk-eq-zero :
+        ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ {x : M} {y : N} → （ x ， y ） ≡ 𝟘 ↔ x ≡ 𝟘 × y ≡ 𝟘
+    mk-eq-zero = mk_inj
 
-    pub one-comp : ⦃oneM : One M⦄ (f : α → β) → 𝟙 {α = β → M} ∘ f ≡ 𝟙
-    one-comp f = refl
+    pub mk-eq-one : ⦃oneM : One M⦄ ⦃oneN : One N⦄ {x : M} {y : N} → （ x ， y ） ≡ 𝟙 ↔ x ≡ 𝟙 × y ≡ 𝟙
+    mk-eq-one = mk_inj
 
-    pub comp-one : ⦃oneM : One M⦄ (f : M → β) → f ∘ 𝟙 ≡ Function.const α (f 𝟙)
-    unfolding Function.const
-    comp-one f = refl
+    pub mk-eq-zeroᵖ :
+        ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ {x : M} {y : N} → （ x ， y ） ≡ᵖ 𝟘 ≡ x ≡ᵖ 𝟘 ∧ᵖ y ≡ᵖ 𝟘
+    mk-eq-zeroᵖ {x} {y} = eqv (mk-eq-zero {x = x} {y = y})
 
-    pub comp-zero : ⦃zeroM : Zero M⦄ (f : M → β) → f ∘ 𝟘 ≡ Function.const α (f 𝟘)
-    unfolding Function.const
-    comp-zero f = refl
+    pub mk-eq-oneᵖ :
+        ⦃oneM : One M⦄ ⦃oneN : One N⦄ {x : M} {y : N} → （ x ， y ） ≡ᵖ 𝟙 ≡ x ≡ᵖ 𝟙 ∧ᵖ y ≡ᵖ 𝟙
+    mk-eq-oneᵖ {x} {y} = eqv (mk-eq-one {x = x} {y = y})
 
-  mod _ {ℓ κ} {ι : Type ℓ} {M : ι → Type κ} where
-    instance abbrev pub has_mul : ⦃mulM : (i : ι) → Mul (M i)⦄ → Mul ((i : ι) → M i)
-    has_mul = record { mul = λ f g i. f i * g i }
+    pub swap-zero : ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ → swap (𝟘 {α = M × N}) ≡ 𝟘
+    swap-zero = refl
 
-    instance abbrev pub has_add : ⦃addM : (i : ι) → Add (M i)⦄ → Add ((i : ι) → M i)
-    has_add = record { add = λ f g i. f i + g i }
+    pub swap-one : ⦃oneM : One M⦄ ⦃oneN : One N⦄ → swap (𝟙 {α = M × N}) ≡ 𝟙
+    swap-one = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ where
-    pub add_apply :
-        ⦃addM : (i : ι) → Add (M i)⦄ (f g : (i : ι) → M i) (i : ι) → (f + g) i ≡ f i + g i
-    add_apply f g i = refl
+  instance abbrev pub has_mul {ℓ κ} :
+      {M : Type ℓ} {N : Type κ} ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ → Mul (M × N)
+  has_mul = record { mul = λ p q. (p.0 * q.0, p.1 * q.1) }
 
-    pub mul_apply :
-        ⦃mulM : (i : ι) → Mul (M i)⦄ (f g : (i : ι) → M i) (i : ι) → (f * g) i ≡ f i * g i
-    mul_apply f g i = refl
+  instance abbrev pub has_add {ℓ κ} :
+      {M : Type ℓ} {N : Type κ} ⦃addM : Add M⦄ ⦃addN : Add N⦄ → Add (M × N)
+  has_add = record { add = λ p q. (p.0 + q.0, p.1 + q.1) }
 
-    pub mul_def : ⦃mulM : (i : ι) → Mul (M i)⦄ (f g : (i : ι) → M i) → f * g ≡ λ i. f i * g i
-    mul_def f g = refl
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
+    pub fst-mul : ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (p q : M × N) → (p * q).0 ≡ p.0 * q.0
+    fst-mul p q = refl
 
-    pub add_def : ⦃addM : (i : ι) → Add (M i)⦄ (f g : (i : ι) → M i) → f + g ≡ λ i. f i + g i
-    add_def f g = refl
+    pub fst-add : ⦃addM : Add M⦄ ⦃addN : Add N⦄ (p q : M × N) → (p + q).0 ≡ p.0 + q.0
+    fst-add p q = refl
 
-pub from Pi use has_mul as Pi-has_mul, has_add as Pi-has_add
+    pub snd-add : ⦃addM : Add M⦄ ⦃addN : Add N⦄ (p q : M × N) → (p + q).1 ≡ p.1 + q.1
+    snd-add p q = refl
 
-pub mod Function where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub const-add : ⦃addM : Add M⦄ (a b : M) → const ι a + const ι b ≡ const ι (a + b)
-    unfolding const
-    const-add a b = refl
+    pub snd-mul : ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (p q : M × N) → (p * q).1 ≡ p.1 * q.1
+    snd-mul p q = refl
 
-    pub const-mul : ⦃mulM : Mul M⦄ (a b : M) → const ι a * const ι b ≡ const ι (a * b)
-    unfolding const
-    const-mul a b = refl
+    pub mk-mul-mk : ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (a₁ a₂ : M) (b₁ b₂ : N)
+        → (a₁, b₁) * (a₂, b₂) ≡ （ a₁ * a₂ ， b₁ * b₂ ）
+    mk-mul-mk a₁ a₂ b₁ b₂ = refl
 
-pub mod Pi where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ where
-    pub add-comp : ⦃addM : Add M⦄ (f g : β → M) (z : α → β) → (f + g) ∘ z ≡ f ∘ z + g ∘ z
-    add-comp f g z = refl
+    pub mk-add-mk : ⦃addM : Add M⦄ ⦃addN : Add N⦄ (a₁ a₂ : M) (b₁ b₂ : N)
+        → (a₁, b₁) + (a₂, b₂) ≡ （ a₁ + a₂ ， b₁ + b₂ ）
+    mk-add-mk a₁ a₂ b₁ b₂ = refl
 
-    pub mul-comp : ⦃mulM : Mul M⦄ (f g : β → M) (z : α → β) → (f * g) ∘ z ≡ f ∘ z * g ∘ z
-    mul-comp f g z = refl
+    pub swap-add : ⦃addM : Add M⦄ ⦃addN : Add N⦄ (p q : M × N) → swap (p + q) ≡ swap p + swap q
+    swap-add p q = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} {G : ι → Type κ} where
-    instance abbrev pub has_neg : ⦃negG : (i : ι) → Neg (G i)⦄ → Neg ((i : ι) → G i)
-    has_neg = record { neg = λ f i. - f i }
+    pub swap-mul : ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (p q : M × N) → swap (p * q) ≡ swap p * swap q
+    swap-mul p q = refl
 
-    instance abbrev pub has_inv : ⦃invG : (i : ι) → Inv (G i)⦄ → Inv ((i : ι) → G i)
-    has_inv = record { inv = λ f i. (f i) ⁻¹ }
+    pub mul_def : ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (p q : M × N) → p * q ≡ (p.0 * q.0, p.1 * q.1)
+    mul_def p q = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : ι → Type κ} ⦃cG : (a : ι) → Coded (G a)⦄ where
-    pub inv_apply : ⦃invG : (i : ι) → Inv (G i)⦄ (f : (i : ι) → G i) (i : ι) → (f ⁻¹) i ≡ (f i) ⁻¹
-    inv_apply f i = refl
+    pub add_def : ⦃addM : Add M⦄ ⦃addN : Add N⦄ (p q : M × N) → p + q ≡ (p.0 + q.0, p.1 + q.1)
+    add_def p q = refl
 
-    pub neg_apply : ⦃negG : (i : ι) → Neg (G i)⦄ (f : (i : ι) → G i) (i : ι) → (- f) i ≡ - f i
-    neg_apply f i = refl
+  instance abbrev pub has_inv {ℓ κ} :
+      {G : Type ℓ} {H : Type κ} ⦃invG : Inv G⦄ ⦃invH : Inv H⦄ → Inv (G × H)
+  has_inv = record { inv = λ p. (p.0 ⁻¹, p.1 ⁻¹) }
 
-    pub inv_def : ⦃invG : (i : ι) → Inv (G i)⦄ (f : (i : ι) → G i) → f ⁻¹ ≡ λ i. (f i) ⁻¹
-    inv_def f = refl
+  instance abbrev pub has_neg {ℓ κ} :
+      {G : Type ℓ} {H : Type κ} ⦃negG : Neg G⦄ ⦃negH : Neg H⦄ → Neg (G × H)
+  has_neg = record { neg = λ p. (- p.0, - p.1) }
 
-    pub neg_def : ⦃negG : (i : ι) → Neg (G i)⦄ (f : (i : ι) → G i) → - f ≡ λ i. - f i
-    neg_def f = refl
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ where
+    pub fst-neg : ⦃negG : Neg G⦄ ⦃negH : Neg H⦄ (p : G × H) → (- p).0 ≡ - p.0
+    fst-neg p = refl
 
-pub from Pi use has_neg as Pi-has_neg, has_inv as Pi-has_inv
+    pub fst-inv : ⦃invG : Inv G⦄ ⦃invH : Inv H⦄ (p : G × H) → (p ⁻¹).0 ≡ p.0 ⁻¹
+    fst-inv p = refl
 
-pub mod Function where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ where
-    pub const-inv : ⦃invG : Inv G⦄ (a : G) → (const ι a) ⁻¹ ≡ const ι (a ⁻¹)
-    unfolding const
-    const-inv a = refl
+    pub snd-inv : ⦃invG : Inv G⦄ ⦃invH : Inv H⦄ (p : G × H) → (p ⁻¹).1 ≡ p.1 ⁻¹
+    snd-inv p = refl
 
-    pub const-neg : ⦃negG : Neg G⦄ (a : G) → - const ι a ≡ const ι (- a)
-    unfolding const
-    const-neg a = refl
+    pub snd-neg : ⦃negG : Neg G⦄ ⦃negH : Neg H⦄ (p : G × H) → (- p).1 ≡ - p.1
+    snd-neg p = refl
 
-pub mod Pi where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Type μ}
-      ⦃cG : Coded G⦄ where
-    pub inv-comp : ⦃invG : Inv G⦄ (f : β → G) (g : α → β) → f ⁻¹ ∘ g ≡ (f ∘ g) ⁻¹
-    inv-comp f g = refl
+    pub neg-mk : ⦃negG : Neg G⦄ ⦃negH : Neg H⦄ (a : G) (b : H) → - (a, b) ≡ （ - a ， - b ）
+    neg-mk a b = refl
 
-    pub neg-comp : ⦃negG : Neg G⦄ (f : β → G) (g : α → β) → (- f) ∘ g ≡ - f ∘ g
-    neg-comp f g = refl
+    pub inv-mk : ⦃invG : Inv G⦄ ⦃invH : Inv H⦄ (a : G) (b : H) → (a, b) ⁻¹ ≡ （ a ⁻¹ ， b ⁻¹ ）
+    inv-mk a b = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} {G : ι → Type κ} where
-    instance abbrev pub has_sub : ⦃subG : (i : ι) → Sub (G i)⦄ → Sub ((i : ι) → G i)
-    has_sub = record { sub = λ f g i. f i - g i }
+    pub swap-inv : ⦃invG : Inv G⦄ ⦃invH : Inv H⦄ (p : G × H) → swap (p ⁻¹) ≡ (swap p) ⁻¹
+    swap-inv p = refl
 
-    instance abbrev pub has_div : ⦃divG : (i : ι) → Div (G i)⦄ → Div ((i : ι) → G i)
-    has_div = record { div = λ f g i. f i / g i }
+    pub swap-neg : ⦃negG : Neg G⦄ ⦃negH : Neg H⦄ (p : G × H) → swap (- p) ≡ - swap p
+    swap-neg p = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : ι → Type κ} ⦃cG : (a : ι) → Coded (G a)⦄ where
-    pub div_apply :
-        ⦃divG : (i : ι) → Div (G i)⦄ (f g : (i : ι) → G i) (i : ι) → (f / g) i ≡ f i / g i
-    div_apply f g i = refl
+  instance abbrev pub has_sub {ℓ κ} :
+      {G : Type ℓ} {H : Type κ} ⦃subG : Sub G⦄ ⦃subH : Sub H⦄ → Sub (G × H)
+  has_sub = record { sub = λ p q. (p.0 - q.0, p.1 - q.1) }
 
-    pub sub_apply :
-        ⦃subG : (i : ι) → Sub (G i)⦄ (f g : (i : ι) → G i) (i : ι) → (f - g) i ≡ f i - g i
-    sub_apply f g i = refl
+  instance abbrev pub has_div {ℓ κ} :
+      {G : Type ℓ} {H : Type κ} ⦃divG : Div G⦄ ⦃divH : Div H⦄ → Div (G × H)
+  has_div = record { div = λ p q. (p.0 / q.0, p.1 / q.1) }
 
-    pub div_def : ⦃divG : (i : ι) → Div (G i)⦄ (f g : (i : ι) → G i) → f / g ≡ λ i. f i / g i
-    div_def f g = refl
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ where
+    pub fst-sub : ⦃subG : Sub G⦄ ⦃subH : Sub H⦄ (a b : G × H) → (a - b).0 ≡ a.0 - b.0
+    fst-sub a b = refl
 
-    pub sub_def : ⦃subG : (i : ι) → Sub (G i)⦄ (f g : (i : ι) → G i) → f - g ≡ λ i. f i - g i
-    sub_def f g = refl
+    pub fst-div : ⦃divG : Div G⦄ ⦃divH : Div H⦄ (a b : G × H) → (a / b).0 ≡ a.0 / b.0
+    fst-div a b = refl
 
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Type μ}
-      ⦃cG : Coded G⦄ where
-    pub sub-comp : ⦃subG : Sub G⦄ (f g : β → G) (z : α → β) → (f - g) ∘ z ≡ f ∘ z - g ∘ z
-    sub-comp f g z = refl
+    pub snd-div : ⦃divG : Div G⦄ ⦃divH : Div H⦄ (a b : G × H) → (a / b).1 ≡ a.1 / b.1
+    snd-div a b = refl
 
-    pub div-comp : ⦃divG : Div G⦄ (f g : β → G) (z : α → β) → (f / g) ∘ z ≡ f ∘ z / g ∘ z
-    div-comp f g z = refl
+    pub snd-sub : ⦃subG : Sub G⦄ ⦃subH : Sub H⦄ (a b : G × H) → (a - b).1 ≡ a.1 - b.1
+    snd-sub a b = refl
 
-pub from Pi use has_sub as Pi-has_sub, has_div as Pi-has_div
+    pub mk-sub-mk : ⦃subG : Sub G⦄ ⦃subH : Sub H⦄ (x₁ x₂ : G) (y₁ y₂ : H)
+        → (x₁, y₁) - (x₂, y₂) ≡ （ x₁ - x₂ ， y₁ - y₂ ）
+    mk-sub-mk x₁ x₂ y₁ y₂ = refl
 
-pub mod Function where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ where
-    pub const-div : ⦃divG : Div G⦄ (a b : G) → const ι a / const ι b ≡ const ι (a / b)
-    unfolding const
-    const-div a b = refl
+    pub mk-div-mk : ⦃divG : Div G⦄ ⦃divH : Div H⦄ (x₁ x₂ : G) (y₁ y₂ : H)
+        → (x₁, y₁) / (x₂, y₂) ≡ （ x₁ / x₂ ， y₁ / y₂ ）
+    mk-div-mk x₁ x₂ y₁ y₂ = refl
 
-    pub const-sub : ⦃subG : Sub G⦄ (a b : G) → const ι a - const ι b ≡ const ι (a - b)
-    unfolding const
-    const-sub a b = refl
+    pub swap-div : ⦃divG : Div G⦄ ⦃divH : Div H⦄ (a b : G × H) → swap (a / b) ≡ swap a / swap b
+    swap-div a b = refl
 
-pub mod Pi where
-  mod _ {ℓ κ μ} {ι : Type ℓ} {α : Type κ} {M : ι → Type μ} where
-    instance abbrev pub has_smul : ⦃smulαM : (i : ι) → SMul α (M i)⦄ → SMul α ((i : ι) → M i)
-    has_smul = record { smul = λ a f i. a • f i }
+    pub swap-sub : ⦃subG : Sub G⦄ ⦃subH : Sub H⦄ (a b : G × H) → swap (a - b) ≡ swap a - swap b
+    swap-sub a b = refl
 
-    instance abbrev pub has_pow : ⦃powMα : (i : ι) → Pow (M i) α⦄ → Pow ((i : ι) → M i) α
-    has_pow = record { pow = λ f a i. f i ^ a }
+    pub sub_def : ⦃subG : Sub G⦄ ⦃subH : Sub H⦄ (a b : G × H) → a - b ≡ (a.0 - b.0, a.1 - b.1)
+    sub_def a b = refl
 
-    instance abbrev pub has_vadd : ⦃vaddαM : (i : ι) → VAdd α (M i)⦄ → VAdd α ((i : ι) → M i)
-    has_vadd = record { vadd = λ a f i. a +ᵥ f i }
+    pub div_def : ⦃divG : Div G⦄ ⦃divH : Div H⦄ (a b : G × H) → a / b ≡ (a.0 / b.0, a.1 / b.1)
+    div_def a b = refl
 
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {M : ι → Type μ}
-      ⦃cM : (a : ι) → Coded (M a)⦄ where
-    pub vadd_apply : ⦃vaddαM : (i : ι) → VAdd α (M i)⦄ (a : α) (f : (i : ι) → M i) (i : ι)
-        → (a +ᵥ f) i ≡ a +ᵥ f i
-    vadd_apply a f i = refl
+  mod _ {ℓ κ μ} {E : Type ℓ} {α : Type κ} {β : Type μ} where
+    instance abbrev pub has_pow : ⦃powαE : Pow α E⦄ ⦃powβE : Pow β E⦄ → Pow (α × β) E
+    has_pow = record { pow = λ p c. (p.0 ^ c, p.1 ^ c) }
 
-    pub smul_apply :
-        ⦃smulαM : (i : ι) → SMul α (M i)⦄ (a : α) (f : (i : ι) → M i) (i : ι) → (a • f) i ≡ a • f i
-    smul_apply a f i = refl
+    instance abbrev pub has_vadd : ⦃vaddEα : VAdd E α⦄ ⦃vaddEβ : VAdd E β⦄ → VAdd E (α × β)
+    has_vadd = record { vadd = λ c p. (c +ᵥ p.0, c +ᵥ p.1) }
 
-    pub pow_apply :
-        ⦃powMα : (i : ι) → Pow (M i) α⦄ (f : (i : ι) → M i) (a : α) (i : ι) → (f ^ a) i ≡ f i ^ a
-    pow_apply f a i = refl
+    instance abbrev pub has_smul : ⦃smulEα : SMul E α⦄ ⦃smulEβ : SMul E β⦄ → SMul E (α × β)
+    has_smul = record { smul = λ c p. (c • p.0, c • p.1) }
 
-    pub pow_def : ⦃powMα : (i : ι) → Pow (M i) α⦄ (f : (i : ι) → M i) (a : α) → f ^ a ≡ λ i. f i ^ a
-    pow_def f a = refl
+  mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
+      ⦃cβ : Coded β⦄ where
+    pub pow-fst : ⦃powαE : Pow α E⦄ ⦃powβE : Pow β E⦄ (p : α × β) (c : E) → (p ^ c).0 ≡ p.0 ^ c
+    pow-fst p c = refl
 
-    pub vadd_def :
-        ⦃vaddαM : (i : ι) → VAdd α (M i)⦄ (a : α) (f : (i : ι) → M i) → a +ᵥ f ≡ λ i. a +ᵥ f i
-    vadd_def a f = refl
+    pub smul-fst : ⦃smulEα : SMul E α⦄ ⦃smulEβ : SMul E β⦄ (c : E) (p : α × β) → (c • p).0 ≡ c • p.0
+    smul-fst c p = refl
+
+    pub vadd-fst :
+        ⦃vaddEα : VAdd E α⦄ ⦃vaddEβ : VAdd E β⦄ (c : E) (p : α × β) → (c +ᵥ p).0 ≡ c +ᵥ p.0
+    vadd-fst c p = refl
+
+    pub vadd-snd :
+        ⦃vaddEα : VAdd E α⦄ ⦃vaddEβ : VAdd E β⦄ (c : E) (p : α × β) → (c +ᵥ p).1 ≡ c +ᵥ p.1
+    vadd-snd c p = refl
+
+    pub pow-snd : ⦃powαE : Pow α E⦄ ⦃powβE : Pow β E⦄ (p : α × β) (c : E) → (p ^ c).1 ≡ p.1 ^ c
+    pow-snd p c = refl
+
+    pub smul-snd : ⦃smulEα : SMul E α⦄ ⦃smulEβ : SMul E β⦄ (c : E) (p : α × β) → (c • p).1 ≡ c • p.1
+    smul-snd c p = refl
+
+    pub smul-mk : ⦃smulEα : SMul E α⦄ ⦃smulEβ : SMul E β⦄ (c : E) (a : α) (b : β)
+        → c • (a, b) ≡ （ c • a ， c • b ）
+    smul-mk c a b = refl
+
+    pub vadd-mk : ⦃vaddEα : VAdd E α⦄ ⦃vaddEβ : VAdd E β⦄ (c : E) (a : α) (b : β)
+        → c +ᵥ (a, b) ≡ （ c +ᵥ a ， c +ᵥ b ）
+    vadd-mk c a b = refl
+
+    pub pow-mk :
+        ⦃powαE : Pow α E⦄ ⦃powβE : Pow β E⦄ (a : α) (b : β) (c : E) → (a, b) ^ c ≡ （ a ^ c ， b ^ c ）
+    pow-mk a b c = refl
+
+    pub pow_def :
+        ⦃powαE : Pow α E⦄ ⦃powβE : Pow β E⦄ (p : α × β) (c : E) → p ^ c ≡ (p.0 ^ c, p.1 ^ c)
+    pow_def p c = refl
 
     pub smul_def :
-        ⦃smulαM : (i : ι) → SMul α (M i)⦄ (a : α) (f : (i : ι) → M i) → a • f ≡ λ i. a • f i
-    smul_def a f = refl
+        ⦃smulEα : SMul E α⦄ ⦃smulEβ : SMul E β⦄ (c : E) (p : α × β) → c • p ≡ (c • p.0, c • p.1)
+    smul_def c p = refl
 
-pub from Pi use has_smul as Pi-has_smul, has_pow as Pi-has_pow, has_vadd as Pi-has_vadd
+    pub vadd_def :
+        ⦃vaddEα : VAdd E α⦄ ⦃vaddEβ : VAdd E β⦄ (c : E) (p : α × β) → c +ᵥ p ≡ (c +ᵥ p.0, c +ᵥ p.1)
+    vadd_def c p = refl
 
-pub mod Function where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub smul-const {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃smulαM : SMul α M⦄ (b : α) (a : M)
-        → b • const ι a ≡ const ι (b • a)
-    unfolding const
-    smul-const b a = refl
+    pub pow-swap :
+        ⦃powαE : Pow α E⦄ ⦃powβE : Pow β E⦄ (p : α × β) (c : E) → swap (p ^ c) ≡ swap p ^ c
+    pow-swap p c = refl
 
-    pub const-pow {κ μ} :
-        {α : Type κ} ⦃cα : Coded α⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃powMα : Pow M α⦄ (a : M) (b : α)
-        → const ι a ^ b ≡ const ι (a ^ b)
-    unfolding const
-    const-pow a b = refl
+    pub smul-swap :
+        ⦃smulEα : SMul E α⦄ ⦃smulEβ : SMul E β⦄ (c : E) (p : α × β) → swap (c • p) ≡ c • swap p
+    smul-swap c p = refl
 
-    pub vadd-const {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃vaddαM : VAdd α M⦄ (b : α) (a : M)
-        → b +ᵥ const ι a ≡ const ι (b +ᵥ a)
-    unfolding const
-    vadd-const b a = refl
-
-pub mod Pi where
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
-      ⦃cβ : Coded β⦄ {M : Type ν} ⦃cM : Coded M⦄ where
-    pub smul-comp : ⦃smulαM : SMul α M⦄ (a : α) (f : β → M) (g : ι → β) → (a • f) ∘ g ≡ a • f ∘ g
-    smul-comp a f g = refl
-
-    pub vadd-comp : ⦃vaddαM : VAdd α M⦄ (a : α) (f : β → M) (g : ι → β) → (a +ᵥ f) ∘ g ≡ a +ᵥ f ∘ g
-    vadd-comp a f g = refl
-
-    pub pow-comp : ⦃powMα : Pow M α⦄ (f : β → M) (a : α) (g : ι → β) → (f ^ a) ∘ g ≡ f ∘ g ^ a
-    pow-comp f a g = refl
+    pub vadd-swap :
+        ⦃vaddEα : VAdd E α⦄ ⦃vaddEβ : VAdd E β⦄ (c : E) (p : α × β) → swap (c +ᵥ p) ≡ c +ᵥ swap p
+    vadd-swap c p = refl
 
   instance abbrev pub has_star {ℓ κ} :
-      {ι : Type ℓ} {R : ι → Type κ} ⦃starR : (i : ι) → Star (R i)⦄ → Star ((i : ι) → R i)
-  has_star = record { star = λ x i. star (x i) }
+      {R : Type ℓ} {S : Type κ} ⦃starR : Star R⦄ ⦃starS : Star S⦄ → Star (R × S)
+  has_star = record { star = λ x. (star x.0, star x.1) }
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄
-      ⦃starR : (i : ι) → Star (R i)⦄ (x : (i : ι) → R i) where
-    pub star_apply : (i : ι) → star x i ≡ star (x i)
-    star_apply i = refl
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃starR : Star R⦄
+      ⦃starS : Star S⦄ (x : R × S) where
+    pub fst-star : (star x).0 ≡ star x.0
+    fst-star = refl
 
-    pub star_def : star x ≡ λ i. star (x i)
+    pub snd-star : (star x).1 ≡ star x.1
+    snd-star = refl
+
+    pub star_def : star x ≡ (star x.0, star x.1)
     star_def = refl
 
-pub from Pi use has_star as Pi-has_star
+pub from Prod use
+    has_zero as Prod-has_zero, has_one as Prod-has_one, has_mul as Prod-has_mul,
+    has_add as Prod-has_add, has_inv as Prod-has_inv, has_neg as Prod-has_neg,
+    has_sub as Prod-has_sub, has_div as Prod-has_div, has_pow as Prod-has_pow,
+    has_vadd as Prod-has_vadd, has_smul as Prod-has_smul, has_star as Prod-has_star
 
 -- ── rulesets
-pub ruleset simps = (Pi.comp-one, Function.smul-const, Function.const-div, Function.const-one,
-    Pi.comp-zero, Function.const-add, Function.const-pow, Function.const-sub, Function.const-mul,
-    Function.const-zero, Function.vadd-const)
+pub ruleset simps = (Prod.mk-eq-zero, Prod.mk-eq-zeroᵖ, Prod.mk-eq-one, Prod.mk-eq-oneᵖ)

@@ -1,138 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- That a type is `Copy`, from the impls that a function uses.
-mod Markers {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
+-- Showing that a thread local which a callee uses is alive. The equations are `refl`.
+mod Stages {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌<◌
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleDescriptions.DataType {𝓁} use DataType, fields_in, fixed_in
-from RattleDescriptions.Derived {𝓁} use IsInstanceOf, arguments_of, copy_use, derived_copy, field_at
-from RattleDescriptions.Linking.Builtins {𝓁} use IsCode
-from RattleDescriptions.Pointers {𝓁} use code_id
-from RattleDescriptions.Use {𝓁} use copy_impl
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use Concrete
-from RattleOwnership.Builtin {𝓁} use Ref, Scalar, field_names, name_at
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Name {𝓁} use Name, args, elastic, item, nothing
+from RattleDescriptions.Calls use alive_floor, alive_for
+from RattleDescriptions.Function {𝓁} use Constraint, finds_alive, no_lower_than
+from RattleOwnership.Lifetime use Lifetime, meet
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use array_id, ref_slice_id
-from RattleSpecs.Markers {𝓁} use
-    CopyImpl, IsArray, IsCopy, IsRef, IsRefSlice, IsScalar, array_impl, ref_slice_impl,
-    unconditional
-from RattleStatements.Linking.Builtins {𝓁} use copies_fn_pointers
-from RattleStatements.Proofs.DataType {𝓁} use MirAgrees, mir_variants
-from RattleTyping.Givens {𝓁} use UsesAbout, by_use, by_use_about, Givens, Uses, known_items
-from RattleTyping.Items {𝓁} use copy_by_impl, copy_of_scalar
-from std.Bool use Bool, true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from RattleOwnership.Stage use Alive, IsAlive, Within, below, everything
+from RattleStatements.Goal {𝓁} use IsMet
+from RattleStatements.Proofs.Calls {𝓁} use met_alive
+from RattleStatements.Proofs.Floors {𝓁} use alive_either_way, alive_unless_total, bounds_floor
+from RattleTypes.Stage use still_alive
+from RattleTyping.Entry {𝓁} use Entry, Subject, givens
+from RattleTyping.Givens {𝓁} use
+    Givens, IsWantedTotal, Shown, alive_when_called, constraint_at, floor_at, met_at
+from RattleTyping.Relaxed {𝓁} use InCycle, from_stated, unrelaxed
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Path use refl, subst, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Givens) where
-  -- ---- `Copy`
+pub record FindsAlive (now : Alive) (stage : ℕ) : Type 0 where
+  pub it : IsAlive stage now
 
-  abbrev pub HasCopy : Name → Type 𝓁
-  HasCopy = IsCopy G.basics.markers
+abbrev pub IsEverything : Alive → Type 0
+IsEverything now = now ≡ everything
 
-  pub copy_of_ref :
-      (κ : Lifetime) (T : Name) → Uses G (copy_impl 2 λ _. unconditional IsRef) → HasCopy (Ref κ T)
-  copy_of_ref κ T used =
-      copy_by_impl G 2 (λ _. unconditional IsRef) (by_use G _ used) (Ref κ T)
-        (record { lower = (refl, refl) }) λ i. absurd i
+-- A thread local is destroyed after those that use it.
+pub alive_by_use :
+    {now : Alive} (used user : ℕ) → used < user → FindsAlive now user → FindsAlive now used
+alive_by_use {now} used user is_used found = record {
+  it = still_alive used (below (suc user)) now found.it (omega only is_used);
+}
 
-  -- Its name has to compute to an array's, and so on. Then `covers` is `(refl, refl)`.
-  pub copy_of_array : (name : Name)
-      → Uses G (copy_impl array_id λ _. array_impl)
-      → (covers : IsArray name) → HasCopy (array_impl.part name tt)
-      → HasCopy name
-  copy_of_array name used covers element =
-      copy_by_impl G array_id (λ _. array_impl) (by_use G _ used) name (record { lower = covers })
-        λ _. element
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  mod _ {subject : Subject} (e : Entry subject) where
+    own_fact : {c : Constraint} (i : ℕ)
+        → constraint_at (givens e).constraints i ≡ c
+        → IsMet e.basics e.budget.wanted.is_total e.budget.witnesses c
+    own_fact i is_it =
+        subst (IsMet e.basics e.budget.wanted.is_total e.budget.witnesses) is_it
+          (met_at e.basics _ _ (givens e).constraints e.met i)
 
-  -- By an impl with no bounds.
-  pub copy_by_law : (id : ℕ) (it : CopyImpl) (name : Name)
-      → UsesAbout G name (copy_impl id λ _. it)
-      → it.Covers name
-      → (it.Part → ⊥)
-      → HasCopy name
-  copy_by_law id it name used covers has_no_part =
-      copy_by_impl G id (λ _. it) (by_use_about G name _ used) name covers
-        λ i. absurd (has_no_part i)
+    pub own_alive : {stage : ℕ} (i : ℕ)
+        → constraint_at (givens e).constraints i ≡ finds_alive stage
+        → FindsAlive (givens e).alive stage
+    own_alive i is_it = record { it = (own_fact i is_it).satisfied.fact.lower }
 
-  pub copy_by_parts : (id : ℕ) (it : CopyImpl) (name : Name)
-      → UsesAbout G name (copy_impl id λ _. it)
-      → it.Covers name
-      → ((i : it.Part) → HasCopy (it.part name i))
-      → HasCopy name
-  copy_by_parts id it name used = copy_by_impl G id (λ _. it) (by_use_about G name _ used) name
+    pub alive_if_partial :
+        {stage : ℕ} → (IsWantedTotal (givens e) → ⊥) → FindsAlive (givens e).alive stage
+    alive_if_partial {stage} never = record {
+      it = alive_unless_total stage e.budget.wanted.is_total e.budget.witnesses never;
+    }
 
-  pub copy_of_slice : (name : Name)
-      → Uses G (copy_impl ref_slice_id λ _. ref_slice_impl)
-      → (covers : IsRefSlice name) → HasCopy name
-  copy_of_slice name used covers =
-      copy_by_impl G ref_slice_id (λ _. ref_slice_impl) (by_use G _ used) name
-        (record { lower = covers }) λ i. absurd i
+    abbrev pub StartsWith : Alive → Type (𝓁 + 1)
+    StartsWith least = constraint_at (givens e).constraints 0 ≡ no_lower_than (alive_floor least)
 
-  pub copy_of_code :
-      (name : Name) → Uses G copies_fn_pointers → (covers : IsCode name) → HasCopy name
-  copy_of_code name used covers =
-      copy_by_impl G code_id (λ _. unconditional IsCode) (by_use G _ used) name covers λ i. absurd i
+    starts_within : (least : Alive) → StartsWith least → Within least e.budget.witnesses.alive
+    starts_within _ is_it = (own_fact 0 is_it).satisfied.fact.lower.alive
 
-  abbrev pub ForEachArgument : (Name → Type 𝓁) → Name → Type 𝓁
-  ForEachArgument P (args first others) = P first × ForEachArgument P others
-  ForEachArgument _ _ = Unit {𝓁}
+    pub alive_in_main : {stage : ℕ} → StartsWith everything → FindsAlive (givens e).alive stage
+    alive_in_main {stage} is_it = record {
+      it = alive_either_way stage e.budget.wanted.is_total e.budget.witnesses (
+          still_alive stage everything e.budget.witnesses.alive (starts_within everything is_it)
+            tt);
+    }
 
-  mod _ (unit_is_copy : HasCopy (Scalar Ty.unit)) where
-    pub copy_of_field :
-        (fields : Name) (i : ℕ) → ForEachArgument HasCopy fields → HasCopy (field_at fields i)
-    copy_of_field (args _ _) zero each = each.0
-    copy_of_field (args _ others) (suc i) each = copy_of_field others i each.1
-    copy_of_field _ _ _ = unit_is_copy
+    -- In the destructor of `own`.
+    pub alive_at_exit :
+        (used own : ℕ) → used < own → StartsWith (below own) → FindsAlive (givens e).alive used
+    alive_at_exit used own is_used is_it =
+        let floor = e.budget.witnesses in
+        record {
+          it =
+              alive_either_way used e.budget.wanted.is_total floor (
+                still_alive used (below own) floor.alive (starts_within (below own) is_it) is_used);
+        }
 
-    copy_in_variant : (variants : Name) (k i : ℕ)
-        → ForEachArgument (ForEachArgument HasCopy) variants
-        → HasCopy (field_at (name_at variants k) i)
-    copy_in_variant (args fields _) zero i each = copy_of_field fields i each.0
-    copy_in_variant (args _ others) (suc k) i each = copy_in_variant others k i each.1
-    copy_in_variant _ zero _ _ = unit_is_copy
-    copy_in_variant _ (suc k) i _ = copy_in_variant nothing k i tt
+  pub record CallsFindAlive (G : Givens) (stage : ℕ) : Type 0 where
+    pub it : IsAlive stage (alive_for G.budget.wanted.is_total G.budget.witnesses)
 
-  pub copy_of_each :
-      Uses G (copy_impl 0 λ _. unconditional IsScalar)
-      → (names : List Name) → ForEachArgument HasCopy (field_names names)
-      → (i : ℕ) → HasCopy (field_at (field_names names) i)
-  copy_of_each scalars names each i =
-      copy_of_field (copy_of_scalar G Ty.unit scalars) (field_names names) i each
+  pub alive_for_calls : {G : Givens} {stage : ℕ} → FindsAlive G.alive stage → CallsFindAlive G stage
+  alive_for_calls {G} {stage} found = record {
+    it =
+        still_alive stage G.alive (alive_for G.budget.wanted.is_total G.budget.witnesses)
+          (alive_when_called G) found.it;
+  }
 
-  abbrev pub HasHeadOf : DataType → Name → Type 0
-  HasHeadOf T (item c id a) =
-      ◌≡◌ {A = Concrete × ℕ × Bool} ((fixed_in a).self, T.head.id, true) (c, id, true)
-  HasHeadOf T (elastic c id a) =
-      ◌≡◌ {A = Concrete × ℕ × Bool} ((fixed_in a).self, T.head.id, T.head.is_elastic) (c, id, true)
-  HasHeadOf _ _ = ⊥
+  mod _ {G : Givens} {α : Lifetime} {stage : ℕ} where
+    abbrev pub shows_alive : CallsFindAlive G stage → Shown G α [ finds_alive stage ]
+    shows_alive it = record { height = 0; met = (met_alive it.it, tt) }
 
-  is_instance : (T : DataType) (name : Name)
-      → HasHeadOf T name
-      → MirAgrees T (known_items G) (arguments_of name)
-      → IsInstanceOf T S.declarations name
-  is_instance T (item _ _ a) e agrees =
-      (λ i. (e i).0, λ i. (e i).1, mir_variants T (known_items G) a agrees)
-  is_instance T (elastic _ _ a) e agrees =
-      (λ i. (e i).2, (λ i. (e i).0, λ i. (e i).1, mir_variants T (known_items G) a agrees))
-  is_instance _ _ e _ = e
+    abbrev pub relaxed_alive : {c : Constraint}
+        → finds_alive stage ≡ unrelaxed c
+        → CallsFindAlive G stage
+        → Shown G α [ c ]
+    relaxed_alive {c} is_it it = record {
+      height = 0;
+      met =
+          (from_stated G.basics G.budget.wanted.is_total c (finds_alive stage) (floor_at G α 0)
+              is_it (met_alive it.it),
+            tt);
+    }
 
-  -- The first four premises are `refl`.
-  pub copy_of_data : (T : DataType) (name : Name)
-      → UsesAbout G name (copy_use T)
-      → Uses G (copy_impl 0 λ _. unconditional IsScalar)
-      → HasHeadOf T name
-      → MirAgrees T (known_items G) (arguments_of name)
-      → ForEachArgument (ForEachArgument HasCopy) (fields_in T S.declarations (arguments_of name))
-      → HasCopy name
-  copy_of_data T name used scalars has_head agrees each =
-      copy_by_impl G T.head.id (derived_copy T) (by_use_about G name _ used) name
-        (record { lower = is_instance T name has_head agrees })
-        λ i.
-          copy_in_variant (copy_of_scalar G Ty.unit scalars)
-            (fields_in T S.declarations (arguments_of name)) i.0 i.1 each
+    pub alive_in_cycle : {c : Constraint}
+        → finds_alive stage ≡ unrelaxed c
+        → CallsFindAlive G stage
+        → InCycle G α [ c ]
+    alive_in_cycle {c} is_it it = record {
+      met =
+          (from_stated G.basics G.budget.wanted.is_total c (finds_alive stage)
+              (bounds_floor G.budget (meet α G.budget.witnesses.during)) is_it (met_alive it.it),
+            tt);
+    }

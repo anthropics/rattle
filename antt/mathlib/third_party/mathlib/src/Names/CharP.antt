@@ -1,36 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `CharP`.
+-- What the library has under `ChartedSpace`.
 
-pub from mathlib.Algebra.CharP.Algebra.CharP use
-    dvd_of_RingHom, of_Injective-RingHom, of_Injective-algebra_map, of_RingHom_of_ne-zero,
-    of_injective_algebra_map'
-pub from mathlib.Algebra.CharP.Basic.CharP use
-    CharP-iff_Prime-eq-zero, cast-ne-zero_of_ne_of_Prime, int_cast-InjOn-Ico, int_cast-eq-int_cast,
-    int_cast-eq-int_cast-mod, nat_cast-InjOn-Iio, nat_cast-eq-nat_cast, nat_cast-eq-nat_cast',
-    nat_cast-eq-nat_cast-mod, ring_char_of_Prime-eq-zero
-pub from mathlib.Algebra.CharP.CharAndCard.CharP use of_card-eq-Prime, of_card-eq-Prime-pow
-pub from mathlib.Algebra.CharP.Defs use CharP
-pub from mathlib.Algebra.CharP.Defs.CharP use
-    CharOne-subsingleton, CharP-to_CharZero, CharP-zero_iff_CharZero, Nontrivial-of_char-ne-one,
-    cast-eq-mod, cast-eq-zero, cast-eq-zero_iff, cast-eq_iff_mod-eq, char-Prime_of_ne-zero,
-    char-ne-one, char_is_Prime-or-zero, char_is_Prime_of_pos, char_is_Prime_of_two-le, congr,
-    encodes, eq, exists, exists', exists_unique, false_of_Nontrivial_of_char-one, iff,
-    int_cast-eq-zero_iff, intro, mere, mk, neg-one-ne-one, of_char_zero, of_nat-eq-zero,
-    of_nat-eq-zero', ring_char-ne-one, ring_char-zero_iff_CharZero
-pub from mathlib.Algebra.CharP.Invertible.CharP use
-    IsUnit-int_cast_iff, IsUnit-nat_cast_iff, IsUnit-of_nat_iff, int_cast-mul-nat_cast-gcd_a-eq-gcd,
-    nat_cast-gcd_a-mul-int_cast-eq-gcd
-pub from mathlib.Algebra.CharP.Lemmas.CharP use
-    Prime-ring_char, char-ne-zero_of_Finite, char_is_Prime, ring_char-ne-zero_of_Finite
-pub from mathlib.Algebra.CharP.LocalRing.CharP use zero-or_prime_power
-pub from mathlib.Algebra.CharP.Quotient.CharP use
-    ker-int_algebra_map-eq-span, quotient, quotient', quotient_iff, quotient_iff_le-ker-nat_cast
-pub from mathlib.Algebra.CharP.Subring.CharP use CharP-center_iff, subring, subring', subsemiring
-pub from mathlib.FieldTheory.Finite.Basic.CharP use sq-add-sq
-pub from mathlib.GroupTheory.OrderOfElement.CharP use
-    add_order_of-one, of_Prime-pow_injective, of_ne-zero, order_of-eq-two_iff
+pub from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace
+pub from mathlib.Geometry.Manifold.ChartedSpace.ChartedSpace use
+    IsOpen-iff, chart_mem-atlas, coded, comp, discrete_topology, empty, ext, ext_iff,
+    locally_compact_space, locally_connected_space, locally_path_connected_space, mem-atlas-sum,
+    mem_chart_source, mk, of_discrete_topology, second_countable_of_Countable_cover,
+    second_countable_of_sigma_compact, sum, sum-chart_at-inl, sum-chart_at-inr, sum_of_nonempty,
+    t1_space
+pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace use
+    LiftProp, LiftPropAt, LiftPropOn, LiftPropWithinAt, LiftPropWithinAt_iff'ᵖ, LiftPropWithinAtᵖ
+unfoldable pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace use
+    LiftPropAtᵖ, LiftPropOnᵖ, LiftPropᵖ
+pub from mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace use
+    locally_ringed_space, locally_ringed_space-comp, locally_ringed_space-id,
+    locally_ringed_space_map-base, restrict_locally_ringed_space_iso-hom,
+    restrict_locally_ringed_space_iso-inv, stalk_map-locally_ringed_space_map-eval_hom,
+    stalk_map-locally_ringed_space_map-eval_hom_assoc, stalk_map-locally_ringed_space_map_aux
+unfoldable pub from mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace use
+    locally_ringed_space_map, locally_ringed_space_map_aux, restrict_locally_ringed_space_iso
+pub mod LiftProp where
+  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftProp use
+      fold, iff, «unfold»
+pub mod LiftPropAt where
+  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropAt use
+      fold, iff, «unfold»
+pub mod LiftPropOn where
+  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropOn use
+      fold, «unfold»
+pub mod LiftPropWithinAt where
+  pub from mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropWithinAt use
+      continuous_within_at, encodes, iff', mere, mk, prop, subtype_val-comp_iff
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.CharP.Defs.CharP.cast-eq-zero)
+pub ruleset simps =
+    (mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace.LiftPropWithinAt.subtype_val-comp_iff,
+      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.locally_ringed_space_map-base,
+      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.restrict_locally_ringed_space_iso-hom,
+      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.restrict_locally_ringed_space_iso-inv,
+      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.stalk_map-locally_ringed_space_map-eval_hom,
+      mathlib.Geometry.Manifold.Sheaf.LocallyRingedSpace.ChartedSpace.stalk_map-locally_ringed_space_map-eval_hom_assoc)

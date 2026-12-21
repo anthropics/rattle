@@ -1,44 +1,51 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `ring` through the classes, in a field: at a variable instance and at a shut one.
+-- `linear` through the classes: in a module, a commutative group and a commutative monoid.
 from Prim.Native.Nat use ℕ
-from reals.Rational.Rat use ℚ
-from solver.Field use field
-from solver.Ring use atoms, ring
-from solver_examples.Adapter use field_char_zero, field_setting
+from solver.Module use linear, vectors
+from solver.Numbers.Z use Z, pos
 from solver_examples.Classes use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_zero, AddSemigroup-to_add,
-    CharZero, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Field,
-    Field-to_comm_ring, Field-to_div, Field-to_inv, NatCast-to_of_nat,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_zero,
+    AddSemigroup-to_add, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_semiring, Field-to_comm_ring, Field-to_div, Field-to_inv, NatCast-to_of_nat,
     NonUnitalSemiring-to_add_comm_monoid, NonUnitalSemiring-to_mul, One-to_of_nat, Ring-to_neg,
     Ring-to_semiring, Ring-to_sub, Semiring-to_nat_cast, Semiring-to_non_unital, Semiring-to_one,
-    Semiring-to_pow, Zero-to_of_nat, 𝟘, 𝟙, #◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌⁻¹
-from solver_examples.Instances use ℚ_char_zero, ℚ_field
-from std.Logic use ◌≢◌
+    Semiring-to_pow, Zero-to_of_nat, 𝟘, #◌, −◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from solver_examples.Instances use ℕ_comm_semiring
+use solver_examples.Int
+from solver_examples.Modules use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_neg, AddCommGroup-to_sub,
+    AddCommGroup-to_zsmul, AddCommMonoid-to_nsmul, Module, SMul, of_group, of_module, of_monoid,
+    of_semimodule, ◌•◌
 from std.Path use ◌≡◌
 
-mod _ {ℓ} {K : Type ℓ} ⦃c : Field K⦄ ⦃z : CharZero K⦄ where
-  halves : (x : K) → x / # 2 + x / # 2 ≡ x
-  halves x = ring (reify atoms) tt
+mod _ {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃r : CommRing R⦄ ⦃g : AddCommGroup M⦄ (v : Module R M) where
+  instance abbrev scalars : SMul R M
+  scalars = v.to_smul
 
-  inverses : (x y : K) (n : ℕ) → (x * y ^ n) ⁻¹ * # 3 ≡ # 6 / x / (# 2 * y ^ n)
-  inverses x y n = ring (reify atoms) tt
+  in_module :
+      (a b : R) (x y : M) → (a + b) • (x - y) + b • y ≡ a • x - a • y + (b ^ 2 - b * b + b) • x + 𝟘
+  in_module a b x y = linear (of_module g r v) (reify vectors) tt
 
-  leading : (x : K) → # 1 / (# 2 * x + # 2) ≡ (x + 𝟙) ⁻¹ / # 2
-  leading x = ring (reify atoms) tt
+  doubled : (a : R) (x : M) → #◌ {α = R} 2 • a • x ≡ a • x - (− a) • x
+  doubled a x = linear (of_module g r v) (reify vectors) tt
 
-  cleared : (x y : K) → x ≢ 𝟘 → y ≢ 𝟘 → # 1 / x + # 1 / y ≡ (x + y) / (x * y)
-  cleared x y h k = field (reify atoms) tt search
+mod _ {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃r : CommSemiring R⦄ ⦃m : AddCommMonoid M⦄
+    (v : Module R M) where
+  instance abbrev scalars' : SMul R M
+  scalars' = v.to_smul
 
-halves_ℚ : (x : ℚ) → x / # 2 + x / # 2 ≡ x
-halves_ℚ x = ring (reify atoms) tt
+  in_semimodule : (a b : R) (x y : M) → (a + b) • (x + y) ≡ b • y + (a • (y + x) + b • x)
+  in_semimodule a b x y = linear (of_semimodule r m v) (reify vectors) tt
 
-difference_ℚ : (x y : ℚ) → (x + y) * (x - y) ≡ x ^ 2 - y ^ 2
-difference_ℚ x y = ring (reify atoms) tt
+mod _ {κ} {G : Type κ} ⦃g : AddCommGroup G⦄ where
+  in_group : (x y z : G) → x + y - (z - x) + (− y) ≡ pos 2 • x - z
+  in_group x y z = linear (of_group g) (reify vectors) tt
 
-closed_ℚ : ◌≡◌ {A = ℚ} (# 1 / # 2 + # 1 / # 3) (# 5 / # 6)
-closed_ℚ = ring (reify atoms) tt
+  multiples : (a b : Z) (x : G) → Int.sub a b • x + b • x + Int.neg (pos 3) • x ≡ a • x - x - x - x
+  multiples a b x = linear (of_group g) (reify vectors) tt
 
-cleared_ℚ : (x : ℚ) → x ≢ 𝟘 → x + # 1 ≢ 𝟘 → # 1 / (x * (x + # 1)) ≡ x ⁻¹ - # 1 / (x + # 1)
-cleared_ℚ x h k = field (reify atoms) tt search
+mod _ {κ} {M : Type κ} ⦃m : AddCommMonoid M⦄ where
+  in_monoid : (n : ℕ) (x y : M) → x + (y + x) + n • (x + y) ≡ (n + 2) • x + (n + 1) • y + 𝟘
+  in_monoid n x y = linear (of_monoid m) (reify vectors) tt

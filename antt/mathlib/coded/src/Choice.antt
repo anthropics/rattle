@@ -2,11 +2,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Lean's choice, for coded types. `eps` is an axiom; `mathlib.Base.Choice.eps_exists` proves from
--- `ac` and `lem` that such a function merely exists at each level.
-from coded.Sets.Iter use Coded
-
-pub record Eps {ℓ} : Type (ℓ + 1) where
-  pub pick : (α : Type ℓ) ⦃c : Coded α⦄ → ∥ α ∥₁ → α
-
-axiom pub eps {ℓ} : Eps {ℓ}
+-- Truth values, coded types, and the axiom of choice for them. The library `mathlib` mounts this
+-- one, and passes on `Prop`, `Sets` and `eps` under `mathlib.Base`.
+pub mod Choice
+pub mod Prop
+pub mod Sets

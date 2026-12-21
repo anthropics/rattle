@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= undecided: a move out of an array that has a drop
+//= undecided: the rest of an array, by value
 
-fn first(all: [Box<u8>; 3]) -> Box<u8> { let [it, _, _] = all; it }
+fn second(all: [u8; 3]) -> u8 { let [_, rest @ ..] = all; rest[0] }

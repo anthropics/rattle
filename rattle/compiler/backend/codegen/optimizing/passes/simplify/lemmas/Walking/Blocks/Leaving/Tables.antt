@@ -1,410 +1,558 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tables, once the block is left.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.mid.specs.Edges use edge_at, edge_count
-from Rattle.mid.specs.Graph use end_of
-from Rattle.mid.specs.Grown use block_row, with_blocks
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Func, Term
-from Rattle.simplify.specs.Checks.Forming use Earlier, count_to, nth, place
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Blocks use Strict-place, block_Listed, has-Listed
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Dues use
-    Due-All, count-pos, count_index, due_in, not-false, or-false
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Entering use other_eq, self_eq
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.ReadEnds use read_stays
-from Rattle.simplify.specs.Walk.Between use
-    Books, Closes, Ending, Left, NamesBelow, Owing, Point, Ready, Setting, Stays, Tied, all_facts,
-    block_at, code_in, entered_at, left_row, live_above, live_in, opens_at, parent_in, source_of
-from Rattle.simplify.specs.Walk.Told use
-    Placed, TermRead, TermWords, WalkOk, out_of, tables_of, values_of
-from Rattle.simplify.specs.Walk.Values use home_at
-from Rattle.simplify.types use
-    analyses-Analyses as Analyses, values-known-Known as Known, walk-state-Walk as Walker,
-    walk-tables-edges-Entered as Entered
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.walk_theory.specs.Defined use block_lines, sames
-from Rattle.walk_theory.specs.Formed use skeleton
-from Rattle.walk_theory.specs.Lemmas.Defined use all_of
-from Rattle.walk_theory.specs.Lemmas.Lines use in_left, in_right
-from Rattle.walk_theory.specs.Lemmas.Walks use all_join, member
-from Rattle.walk_theory.specs.Running use Due
-from Rattle.walk_theory.specs.Walked use Leads
-from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb
-from RattleLemmas.Tests use Passes
-from native.Bool use eqb
-from native.Decide use ℕ_discrete
-from native.List use length
-from std.Bool use cond, false, not, true, true≢false, ◌||◌
-from std.List use [], ◌++◌
+-- Lines, ends and edges as the tables hold them and as Formed names them.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.types use Case, Run
+from Rattle.mid.specs.Edges use edge_at, edge_count, no_case
+from Rattle.mid.specs.Graph use
+    Code, End, Line, branch, call, end_of, graph, jump, line_of, plain, return, stuck, switch
+from Rattle.mid.specs.Grown use block_row, no_block
+from Rattle.mid.specs.Shape use
+    Below, Within, base_regs, end_regs, index_regs, line_reads, line_writes, operand_regs,
+    operands_regs, test_regs
+from Rattle.mid.types use
+    Base, Block-Type as Block, Func, Index, Inst, Operand, Otherwise, Reg-Type as Reg, Term,
+    Test-Type as Test
+from Rattle.mid_func.specs.Fits use at_row, get_or-rows, rows_short, some_in_map
+from Rattle.simplify.specs.Checks.Forming use line_at
+from Rattle.simplify.specs.Kept use Good
+from Rattle.simplify.types use ssa-roles-Roles as Roles
+from Rattle.simplify_theory.specs.Uses use base, end_inputs, index, lhs, line_inputs, rhs
+from Rattle.walk_theory.specs.Formed use LineAt, Names
+from Rattle.walk_theory.specs.Walked use Leads, Tree, writes, ◌∈◌
+from RattleLemmas.Proofs.Tests use ltb_of_lt, not-ltb_of_le
+from native.List use
+    drop, get_elem?, get_or, get_or-drop, get_or-take, length, length-drop, length-take, take
+from std.Bool use Bool, false, true, true≢false
+from std.List use List, [], map, ◌++◌, ◌∷◌
+use std.List.Memᴰ
 from std.Logic use inl, inr
-from std.Option use Option, none, some
+from std.Option use Option, none, none-ne-some, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-mod Tables (S : Setting) (ready : Ready S) (i : ℕ) (w w' : Walker) (term : Term) (g : Point)
-    (small : i < S.a.graph.norder) (ok : WalkOk w) (C : Ending S i w g term)
-    (owing : Owing S w g (block_at S i) (end_of (out_of w) term)) (cl : Closes w w' term)
-    (code₀ : code_in (out_of w') (block_at S i) ≡ (g.out, end_of (out_of w) term))
-    (run₀ : (j : ℕ)
-      → j < (block_row (out_of w') (block_at S i)).insts.len
-      → (block_row (out_of w') (block_at S i)).insts.first + j < (out_of w').ninsts)
-    (reads₀ : TermRead (out_of w) term) (words₀ : TermWords term) where
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Leaving.Settling S ready i w w' term g small ok C
-    owing cl code₀ run₀ reads₀ words₀ use E', L, L', O, X, b, ds, e', ended', settled_here
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Leaving.Debts S ready i w w' term g small ok C
-    owing cl code₀ run₀ reads₀ words₀ use
-      E, edge_lead, edge_to, entered_low, left_Ledger, raw_Strict, same_memory, settled-not_here,
-      was_settled
 
--- ---- the tables of edges
-abbrev A :
-    Tied S i
-      (length (block_lines (source_of S) b))
-      (live_in S b)
-      (live_in S b)
-      w L E O.history g.ever
-A = O.tied
+mod _ {A : Type 0} where
+  pub in_left : (l m : List A) (x : A) → x ∈ l → x ∈ l ++ m
+  in_left [] m x i = absurd (Memᴰ.not-nil i)
+  in_left (y ∷ l) m x i = elim (Memᴰ.cases_cons i) [
+    | inl e ↦ Memᴰ.head e
+    | inr later ↦ Memᴰ.tail (in_left l m x later)
+  ]
 
-abbrev cnt : ℕ → ℕ
-cnt l = count_to (out_of w) term l (edge_count term)
+  pub in_right : (l m : List A) (x : A) → x ∈ m → x ∈ l ++ m
+  in_right [] m x i = i
+  in_right (y ∷ l) m x i = Memᴰ.tail (in_right l m x i)
 
-row_is : (l : ℕ)
-    → l < S.f.nblocks
-    → entered_at w' l ≡ left_row (entered_at w l) (cnt l) w.block w.version
-row_is l m = cl.rows l (rw A.works.source m)
+  pub in_taken : {B : Type 0} (g : A → B) (l : List A) (n : ℕ) (d : A) (y : B)
+      → y ∈ map g (take n l)
+      → (k : ℕ) × (k < n) × (g (get_or l k d) ≡ y)
+  in_taken g l zero d y i = absurd (Memᴰ.not-nil i)
+  in_taken g [] (suc n) d y i = absurd (Memᴰ.not-nil i)
+  in_taken g (x ∷ l) (suc n) d y i = elim (Memᴰ.cases_cons i) [
+    | inl e ↦ (0, omega, sym e)
+    | inr later ↦ let w = in_taken g l n d y later in (suc w.0, omega w.1, w.2)
+  ]
 
-row_zero : (l : ℕ) → l < S.f.nblocks → cnt l ≡ 0 → entered_at w' l ≡ entered_at w l
-row_zero l m q = row_is l m ∙ rw q refl
+  pub taken_in : {B : Type 0} (g : A → B) (l : List A) (n k : ℕ) (d : A)
+      → k < n
+      → k < length l
+      → g (get_or l k d) ∈ map g (take n l)
+  taken_in g l zero k d h p = absurd omega
+  taken_in g [] (suc n) k d h p = absurd omega
+  taken_in g (x ∷ l) (suc n) zero d h p = Memᴰ.head refl
+  taken_in g (x ∷ l) (suc n) (suc k) d h p = Memᴰ.tail (taken_in g l n k d omega omega)
 
-abbrev grown : Entered → ℕ → Entered
-grown e c = record {
-  passed = e.passed;
-  kept = e.kept + c;
-  from = cond (eqb e.kept 0) w.block e.from;
-  version = cond (eqb e.kept 0) w.version e.version;
-  mixed = e.mixed || not (eqb (cond (eqb e.kept 0) w.version e.version).nth w.version.nth);
-}
+  pub elem_of : {B : Type 0} (g : A → B) (l : List A) (k : ℕ) (d : A) (y : B)
+      → get_elem? (map g l) k ≡ some y
+      → (k < length l) × (y ≡ g (get_or l k d))
+  elem_of g [] k d y e = absurd (none-ne-some y e)
+  elem_of g (x ∷ l) zero d y e = (omega, sym (some-injective (g x) y e))
+  elem_of g (x ∷ l) (suc k) d y e = let w = elem_of g l k d y e in (omega w.0, w.1)
 
-row_more :
-    (l : ℕ) → l < S.f.nblocks → ¬ (cnt l ≡ 0) → entered_at w' l ≡ grown (entered_at w l) (cnt l)
-row_more l m q = row_is l m ∙ rw (other_eq (cnt l) 0 q) refl
+  pub elem_at : {B : Type 0} (g : A → B) (l : List A) (k : ℕ) (d : A)
+      → k < length l
+      → get_elem? (map g l) k ≡ some (g (get_or l k d))
+  elem_at g [] k d h = absurd omega
+  elem_at g (x ∷ l) zero d h = refl
+  elem_at g (x ∷ l) (suc k) d h = elem_at g l k d omega
 
-abbrev due_at : ℕ → Due
-due_at k = record { facts = all_facts g; end = e'; to = edge_at (out_of w) term k }
+pub row_in : (l : List Reg) (r : Run) (k : ℕ)
+    → k < r.len
+    → r.first + k < length l
+    → (get_or l (r.first + k) (record { id = 0 })).id ∈ map (λ (x : Reg). x.id) (rows l r)
+row_in l r k h p = rw (← get_or-drop r.first l k (record { id = 0 })) (
+    taken_in (λ (x : Reg). x.id) (drop r.first l) r.len k (record { id = 0 }) h
+      (omega (length-drop r.first l)))
 
-no_edge : (l k : ℕ) → cnt l ≡ 0 → k < edge_count term → ¬ (edge_at (out_of w) term k ≡ l)
-no_edge l k q lt e = omega (count-pos (out_of w) term l (edge_count term) k lt e, q)
+taken_more : (l : List Reg) (k : ℕ)
+    → k < length l
+    → map (λ (x : Reg). x.id) (take (k + 1) l)
+      ≡ map (λ (x : Reg). x.id) (take k l) ++ (get_or l k (record { id = 0 })).id ∷ []
+taken_more [] k h = absurd omega
+taken_more (x ∷ l) zero h = refl
+taken_more (x ∷ l) (suc k) h =
+    let e : suc k + 1 ≡ suc (k + 1) = omega in
+    rw e (ap (λ (t : List ℕ). x.id ∷ t) (taken_more l k omega))
 
-abbrev B : Books S (tables_of w).phis (tables_of w).edges.entered L.due E
-B = A.books
+pub one_more : (l : List Reg) (a k : ℕ)
+    → a + k < length l
+    → map (λ (x : Reg). x.id) (take (k + 1) (drop a l))
+      ≡ map (λ (x : Reg). x.id) (take k (drop a l))
+        ++ (get_or l (a + k) (record { id = 0 })).id ∷ []
+one_more l a k h =
+    rw (← get_or-drop a l k (record { id = 0 })) (taken_more (drop a l) k (omega (length-drop a l)))
 
-pub left_Books : Books S (tables_of w').phis (tables_of w').edges.entered L'.due E'
-left_Books = record {
-  kept-due = λ l m z. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦
-        let d = B.kept-due l m (rw (row_zero l m q) at z) in (d.0, in_right ds L.due d.0 d.1, d.2)
-    | no q ↦
-        let k = count_index (out_of w) term l (edge_count term) (omega q) in
-        (due_at k.0,
-          in_left ds L.due (due_at k.0)
-            (due_in (out_of w) term (all_facts g) e' (edge_count term) k.0 k.1),
-          k.2)
-  ];
-  no_due = λ l m z. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦
-        all_join _ ds L.due
-          (Due-All _ (out_of w) term (all_facts g) e' (edge_count term) λ k lt. no_edge l k q lt)
-          (B.no_due l m (rw (row_zero l m q) at z))
-    | no q ↦ absurd (omega (q, rw (row_more l m q) at z))
-  ];
-  one-due = λ l m z. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦
-        let z₀ : (entered_at w l).kept ≡ 1 = rw (row_zero l m q) at z in
-        let set_from = A.from_settled l m (omega z₀) in
-        let apart = settled-not_here _ set_from in
-        rw (row_zero l m q, other_eq (entered_at w l).from.id b apart)
-          (all_join _ ds L.due
-            (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-              λ k lt e. absurd (no_edge l k q lt e))
-            (B.one-due l m z₀))
-    | no q ↦
-        let z₀ : (entered_at w l).kept + cnt l ≡ 1 = rw (row_more l m q) at z in
-        let none_yet : (entered_at w l).kept ≡ 0 = omega (z₀, q) in
-        let from_is : (entered_at w' l).from.id ≡ b = rw (row_more l m q, none_yet) O.block in
-        rw (from_is, self_eq b)
-          (all_join _ ds L.due
-            (Due-All _ (out_of w) term (all_facts g) e' (edge_count term) λ k lt e. (refl, refl))
-            (all_of _ L.due λ d mem e. absurd (member _ L.due d mem (B.no_due l m none_yet) e)))
-  ];
-  versions = λ l m z x. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦ rw (row_zero l m q) (
-        all_join _ ds L.due
-          (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-            λ k lt e. absurd (no_edge l k q lt e))
-          (B.versions l m (rw (row_zero l m q) at z) (rw (row_zero l m q) at x)))
-    | no q ↦ elim (ℕ_discrete (entered_at w l).kept 0) [
-      | yes p ↦
-          rw (row_more l m q, p)
-            (all_join _ ds L.due
-              (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-                λ k lt e. in_left g.local g.up _ O.memory)
-              (all_of _ L.due λ d mem e. absurd (member _ L.due d mem (B.no_due l m p) e)))
-      | no p ↦
-          let x₁ : (entered_at w l).mixed || not (eqb (entered_at w l).version.nth w.version.nth)
-              ≡ false =
-            rw (row_more l m q, other_eq (entered_at w l).kept 0 p) at x in
-          let parts = or-false _ _ x₁ in
-          let is_true : eqb (entered_at w l).version.nth w.version.nth ≡ true =
-            not-false (eqb (entered_at w l).version.nth w.version.nth) parts.1 in
-          let same_n : (entered_at w l).version.nth ≡ w.version.nth =
-            eq_of_Passes-eqb (entered_at w l).version.nth w.version.nth (rw is_true tt) in
-          rw (row_more l m q, other_eq (entered_at w l).kept 0 p)
-            (all_join _ ds L.due
-              (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-                λ k lt e. rw same_n (in_left g.local g.up _ O.memory))
-              (B.versions l m (omega p) parts.0))
-    ]
-  ];
-  sames =
-      all_join _ ds L.due
-        (Due-All _ (out_of w) term (all_facts g) e' (edge_count term) λ k lt.
-          all_of _ (opens_at S (edge_at (out_of w) term k)) λ r m. in_left g.local g.up _ (
-            member _ (opens_at S (edge_at (out_of w) term k)) r m (owing.sames _ (edge_lead k lt))))
-        B.sames;
-  none-due = λ r n q e.
-      all_join _ ds L.due
-        (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-          λ k lt m. owing.written _ r n (edge_lead k lt) q m (rw cl.phis at e))
-        (B.none-due r n q (rw cl.phis at e));
-  said = λ r n q. rw cl.phis (
-      all_join _ ds L.due
-        (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-          λ k lt m. owing.said _ r n (edge_lead k lt) q m)
-        (B.said r n q));
-  bound = λ r n q.
-      all_join _ ds L.due
-        (Due-All _ (out_of w) term (all_facts g) e' (edge_count term)
-          λ k lt m. owing.bound _ r n (edge_lead k lt) q m)
-        (B.bound r n q);
-}
+pub below_in : (n : ℕ) (l : List ℕ) (x : ℕ) → Below n l → x ∈ l → x < n
+below_in n [] x h i = absurd (Memᴰ.not-nil i)
+below_in n (y ∷ l) x h i = elim (Memᴰ.cases_cons i) [
+  | inl e ↦ rw e h.0
+  | inr later ↦ below_in n l x h.1 later
+]
 
--- ---- the tables
-abbrev h₀ : ℕ → ℕ → Known
-h₀ = O.history
+pub below_more : (n m : ℕ) (l : List ℕ) → n ≤ m → Below n l → Below m l
+below_more n m [] p h = tt
+below_more n m (y ∷ l) p h = (omega h.0, below_more n m l p h.1)
 
-abbrev n₀ : ℕ
-n₀ = length (block_lines (source_of S) b)
+-- ---- the registers among the operands
+named : (os : List Operand) (o : Operand) (r : ℕ) → o ∈ os → Names o r → r ∈ operands_regs os
+named [] o r i n = absurd (Memᴰ.not-nil i)
+named (Operand.Reg x ∷ os) o r i n = elim (Memᴰ.cases_cons i) [
+  | inl e ↦ Memᴰ.head (sym (rw e at n))
+  | inr later ↦ Memᴰ.tail (named os o r later n)
+]
+named (Operand.Imm x ∷ os) o r i n = elim (Memᴰ.cases_cons i) [
+  | inl e ↦ absurd (rw e at n)
+  | inr later ↦ named os o r later n
+]
 
-Earlier-on : (a : ℕ) (j : Option ℕ) → Earlier S.a.dom i n₀ a j → Earlier S.a.dom (i + 1) 0 a j
-Earlier-on a none e = tt
-Earlier-on a (some x) e = elim e [ inl l ↦ inl (omega l) | inr p ↦ inl (omega p.0) ]
+one : (a : Operand) → operands_regs [ a ] ≡ operand_regs a
+one (Operand.Reg r) = refl
+one (Operand.Imm n) = refl
 
-is_b : w.block.id ≡ b
-is_b = O.block
+of_test : (t : Test) (rest : List Operand)
+    → operands_regs (lhs t ∷ rhs t ∷ rest) ≡ test_regs t ++ operands_regs rest
+of_test (Test.Int c w (Operand.Reg a) b) rest = refl
+of_test (Test.Int c w (Operand.Imm a) b) rest = refl
+of_test (Test.Float c k a b) rest = refl
 
-abbrev same_out : out_of w' ≡ with_blocks (out_of w) (out_of w').blocks (out_of w).nblocks
-same_out = cl.out.same
+of_addr : (b : Base) (i : Index) (rest : List Operand)
+    → operands_regs (base b ∷ index i ∷ rest) ≡ (base_regs b ++ index_regs i) ++ operands_regs rest
+of_addr (Base.Reg r) Index.None rest = refl
+of_addr (Base.Reg r) (Index.Scaled x k) rest = refl
+of_addr Base.Area Index.None rest = refl
+of_addr Base.Area (Index.Scaled x k) rest = refl
 
-abbrev regs_same : (out_of w').nregs ≡ (out_of w).nregs
-regs_same = ap (λ (f : Func). f.nregs) same_out
+ended : (l : List ℕ) → l ++ [] ≡ l
+ended [] = refl
+ended (x ∷ l) = ap (λ (t : List ℕ). x ∷ t) (ended l)
 
-abbrev ninsts_same : (out_of w').ninsts ≡ (out_of w).ninsts
-ninsts_same = ap (λ (f : Func). f.ninsts) same_out
+inputs_read : (x : Inst) → operands_regs (line_inputs (plain x)) ≡ line_reads (plain x)
+inputs_read Inst.Nop = refl
+inputs_read (Inst.Move d a) = one a
+inputs_read (Inst.Bin op s d a b) = ap (λ (l : List ℕ). operand_regs a ++ l) (one b)
+inputs_read (Inst.Div op s d a b) = ap (λ (l : List ℕ). operand_regs a ++ l) (one b)
+inputs_read (Inst.Un op s d a) = refl
+inputs_read (Inst.Zext w d a) = refl
+inputs_read (Inst.Sext w s d a) = refl
+inputs_read (Inst.AssumeFits w d a) = refl
+inputs_read (Inst.AssumeIs d a w) = refl
+inputs_read (Inst.Set t d) = of_test t [] ∙ ended (test_regs t)
+inputs_read (Inst.Select t d a b) =
+    of_test t [ a, b ] ∙ ap (λ (l : List ℕ). test_regs t ++ (operand_regs a ++ l)) (one b)
+inputs_read (Inst.Lea d a) =
+    of_addr a.base a.index [] ∙ ended (base_regs a.base ++ index_regs a.index)
+inputs_read (Inst.Load w d a) =
+    of_addr a.base a.index [] ∙ ended (base_regs a.base ++ index_regs a.index)
+inputs_read (Inst.Store w a v) =
+    of_addr a.base a.index [ v ]
+    ∙ ap (λ (l : List ℕ). (base_regs a.base ++ index_regs a.index) ++ l) (one v)
+inputs_read (Inst.Copy d a n apart) =
+    of_addr d.base d.index [ base a.base, index a.index ]
+    ∙ ap (λ (l : List ℕ). (base_regs d.base ++ index_regs d.index) ++ l)
+        (of_addr a.base a.index [] ∙ ended (base_regs a.base ++ index_regs a.index))
+inputs_read (Inst.Bulk d a x most) = refl
+inputs_read (Inst.FloatBin op k d a b) = refl
+inputs_read (Inst.Three op d a b k) = refl
+inputs_read (Inst.Block op hi d a b k) = refl
+inputs_read (Inst.Lanes op s d a b) = ap (λ (l : List ℕ). operand_regs a ++ l) (one b)
+inputs_read (Inst.Address d at) = refl
+inputs_read (Inst.FloatNeg k d a) = refl
+inputs_read (Inst.IntToFloat k s d a) = refl
+inputs_read (Inst.FloatToInt k s d a) = refl
+inputs_read (Inst.FloatToFloat k d a) = refl
+inputs_read (Inst.Call h args results) = refl
+inputs_read (Inst.Havoc d) = refl
 
-abbrev insts_same : (out_of w').insts ≡ (out_of w).insts
-insts_same = ap (λ (f : Func). f.insts) same_out
+pub line_reads_lem :
+    (x : Line) (o : Operand) (r : ℕ) → o ∈ line_inputs x → Names o r → r ∈ line_reads x
+line_reads_lem (plain x) o r i n =
+    subst (λ (l : List ℕ). r ∈ l) (inputs_read x) (named (line_inputs (plain x)) o r i n)
+line_reads_lem (call g args results) o r i n = named args o r i n
 
-row_other : (x : ℕ) → ¬ (x ≡ b) → block_row (out_of w') x ≡ block_row (out_of w) x
-row_other x n = cl.out.others x λ q. n (q ∙ is_b)
+pub end_reads : (e : End) (o : Operand) (r : ℕ) → o ∈ end_inputs e → Names o r → r ∈ end_regs e
+end_reads (jump l) o r i n = absurd (Memᴰ.not-nil i)
+end_reads (branch t a b) o r i n =
+    subst (λ (l : List ℕ). r ∈ l) (of_test t [] ∙ ended (test_regs t))
+      (named (end_inputs (branch t a b)) o r i n)
+end_reads (switch x cases k) o r i n = named (end_inputs (switch x cases k)) o r i n
+end_reads (return vs) o r i n = named vs o r i n
+end_reads stuck o r i n = absurd (Memᴰ.not-nil i)
 
-code_other : (x : ℕ) → ¬ (x ≡ b) → code_in (out_of w') x ≡ code_in (out_of w) x
-code_other x n =
-    subst (λ (f : Func). code_in f x ≡ code_in (out_of w) x) (sym same_out)
-      (rw (row_other x n) refl)
+plain-writes : (x : Inst) → writes (plain x) ≡ line_writes (plain x)
+plain-writes Inst.Nop = refl
+plain-writes (Inst.Move d a) = refl
+plain-writes (Inst.Bin op s d a b) = refl
+plain-writes (Inst.Div op s d a b) = refl
+plain-writes (Inst.Un op s d a) = refl
+plain-writes (Inst.Zext w d a) = refl
+plain-writes (Inst.Sext w s d a) = refl
+plain-writes (Inst.AssumeFits w d a) = refl
+plain-writes (Inst.AssumeIs d a w) = refl
+plain-writes (Inst.Set t d) = refl
+plain-writes (Inst.Select t d a b) = refl
+plain-writes (Inst.Lea d a) = refl
+plain-writes (Inst.Load w d a) = refl
+plain-writes (Inst.Store w a v) = refl
+plain-writes (Inst.Copy d a n apart) = refl
+plain-writes (Inst.Bulk d a n most) = refl
+plain-writes (Inst.FloatBin op k d a b) = refl
+plain-writes (Inst.Three op d a b k) = refl
+plain-writes (Inst.Block op hi d a b k) = refl
+plain-writes (Inst.Lanes op k d a b) = refl
+plain-writes (Inst.Address d k) = refl
+plain-writes (Inst.FloatNeg k d a) = refl
+plain-writes (Inst.IntToFloat k s d a) = refl
+plain-writes (Inst.FloatToInt k s d a) = refl
+plain-writes (Inst.FloatToFloat k d a) = refl
+plain-writes (Inst.Call h args results) = refl
+plain-writes (Inst.Havoc d) = refl
 
-Stays-here : Stays S ended' b w' h₀
-Stays-here = record {
-  short = omega;
-  log = λ j l. refl;
-  known = λ r s.
-      let low : r < REGS = omega (O.told.knows.regs r s, ok.readable.sized.nregs) in
-      rw cl.values (A.history.0 r low);
-  writer = λ r s. refl;
-  home = λ r s. refl;
-  below = λ r s. rw regs_same (O.told.knows.regs r s);
-  names = λ r s. refl;
-  rows = omega;
-  kept = λ j l. refl;
-  later = λ j l m. absurd (omega (l, m));
-  insts = omega;
-  same_rows = λ j l. refl;
-}
+pub writes_are : (x : Line) → writes x ≡ line_writes x
+writes_are (plain x) = plain-writes x
+writes_are (call g args results) = refl
 
-Stays-on : (a : ℕ) → live_in S b a → Stays S (O.ended a) a w' h₀
-Stays-on a s =
-    let st = A.stays a s in
-    record {
-      short = rw cl.values st.short;
-      log = λ j l. rw cl.values (st.log j l);
-      known = st.known;
-      writer = λ r q. rw cl.values (st.writer r q);
-      home = λ r q. rw cl.values (st.home r q);
-      below = λ r q. rw regs_same (st.below r q);
-      names = λ r q. rw cl.values (st.names r q);
-      rows = rw cl.table st.rows;
-      kept = λ j l. rw cl.table (st.kept j l);
-      later = λ j l m. rw cl.table (st.later j l (rw cl.table at m));
-      insts = rw ninsts_same st.insts;
-      same_rows = λ j l. rw insts_same (st.same_rows j l);
-    }
+-- ---- a move and its parts
+abbrev is_move : Line → Bool
+is_move (call g args results) = false
+is_move (plain x) = elim x [
+  | Inst.Nop ↦ false
+  | Inst.Three op d a b k ↦ false
+  | Inst.Block op hi d a b k ↦ false
+  | Inst.Move d a ↦ true
+  | Inst.Bin op s d a b ↦ false
+  | Inst.Div op s d a b ↦ false
+  | Inst.Un op s d a ↦ false
+  | Inst.Zext w d a ↦ false
+  | Inst.Sext w s d a ↦ false
+  | Inst.AssumeFits w d a ↦ false
+  | Inst.AssumeIs d a w ↦ false
+  | Inst.Set t d ↦ false
+  | Inst.Select t d a b ↦ false
+  | Inst.Lea d a ↦ false
+  | Inst.Load w d a ↦ false
+  | Inst.Store w a v ↦ false
+  | Inst.Copy d a n apart ↦ false
+  | Inst.Bulk d a n most ↦ false
+  | Inst.FloatBin op k d a b ↦ false
+  | Inst.FloatNeg k d a ↦ false
+  | Inst.IntToFloat k s d a ↦ false
+  | Inst.FloatToInt k s d a ↦ false
+  | Inst.FloatToFloat k d a ↦ false
+  | Inst.Call h args results ↦ false
+  | Inst.Lanes op s d a b ↦ false
+  | Inst.Address d s ↦ false
+  | Inst.Havoc d ↦ false
+]
 
-left_Tied : Tied S (i + 1) 0 (live_above S b) (live_in S b) w' L' E' h₀ g.ever
-left_Tied = record {
-  works = record {
-    source = cl.source ∙ A.works.source;
-    analyses = cl.analyses ∙ A.works.analyses;
-    area = ap (λ (f : Func). f.area) same_out ∙ A.works.area;
-    nblocks = ap (λ (f : Func). f.nblocks) same_out ∙ A.works.nblocks;
-    regs = rw regs_same A.works.regs;
-    params =
-        rw (ap (λ (f : Func). f.results) same_out, ap (λ (f : Func). f.params) same_out)
-          A.works.params;
-    roles = λ r l. rw cl.roles (A.works.roles r l);
-  };
-  codes = λ x l t. elim (ℕ_discrete x b) [
-    | yes q ↦ rw (q, self_eq b) refl
-    | no q ↦ rw (other_eq x b q) (code_other x q ∙ A.codes x l (was_settled x q t))
-  ];
-  runs = λ x j l t m. elim (ℕ_discrete x b) [
-    | yes q ↦ rw q (run₀ j (rw q at m))
-    | no q ↦
-        rw (row_other x q, ninsts_same) (A.runs x j l (was_settled x q t) (rw (row_other x q) at m))
-  ];
-  history = rw cl.values A.history;
-  logged = λ j l. rw cl.values (A.logged j (rw cl.values at l));
-  ever_below = λ x e. rw regs_same (A.ever_below x e);
-  stays = λ a u. elim (ℕ_discrete a b) [
-    | yes q ↦ rw (q, self_eq b) Stays-here
-    | no q ↦ rw (other_eq a b q) (Stays-on a (raw_Strict a b u q))
-  ];
-  marks = λ a s.
-      let apart : ¬ (a ≡ b) =
-        λ q. omega (Strict-place S ready (block_Listed S ready i small) s, ap (place S.a.dom) q) in
-      rw (other_eq a b apart, cl.values) (A.marks a s);
-  names_fresh = λ x.
-      let old = A.names_fresh x in
-      let tells = all_of _ g.tell λ f m.
-        member _ (g.local ++ g.up) f (in_left g.local g.up f (member _ g.tell f m O.stands.tells))
-          O.names-below in
-      rw cl.versions (elim (ℕ_discrete x b) [
-        | yes q ↦
-            rw (q, self_eq b)
-              (tells, subst (λ (y : ℕ). All (NamesBelow (w.versions + 1)) (L.entry y)) q old.1)
-        | no q ↦ rw (other_eq x b q) old
-      ]);
-  version_now = rw (cl.version, cl.versions) A.version_now;
-  sc-ever = λ a x t e s. elim (ℕ_discrete a b) [
-    | yes q ↦ O.stands.in_ever x (rw (q, self_eq b) at s)
-    | no q ↦ A.sc-ever a x (was_settled a q t) e (rw (other_eq a b q) at s)
-  ];
-  unclosed = λ x l n.
-      let apart : ¬ (x ≡ b) = λ q. n (rw q settled_here) in
-      rw (row_other x apart) (A.unclosed x l λ t. n (X.settled x t));
-  entered_home = λ l m. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦ rw (row_zero l m q) (A.entered_home l m)
-    | no q ↦ elim (ℕ_discrete (entered_at w l).kept 0) [
-      | yes p ↦
-          rw (row_more l m q, p)
-            (subst (λ (a : Analyses). Placed a w.version.home) A.works.analyses ok.version-home)
-      | no p ↦ rw (row_more l m q, other_eq (entered_at w l).kept 0 p) (A.entered_home l m)
-    ]
-  ];
-  entered_from = λ l m. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦ rw (row_zero l m q) (A.entered_from l m)
-    | no q ↦ elim (ℕ_discrete (entered_at w l).kept 0) [
-      | yes p ↦ rw (row_more l m q, p, is_b) (ready.ssa.1.tree.rooted.inside i small)
-      | no p ↦ rw (row_more l m q, other_eq (entered_at w l).kept 0 p) (A.entered_from l m)
-    ]
-  ];
-  ends_read = λ x m. elim (ℕ_discrete x b) [
-    | yes q ↦
-        rw (q, ← is_b, cl.ended) (read_stays (out_of w) (out_of w') w.block.id cl.out term reads₀)
-    | no q ↦ rw (cl.out.others x λ e. q (e ∙ is_b)) (
-        read_stays (out_of w) (out_of w') w.block.id cl.out (block_row (out_of w) x).term
-          (A.ends_read x m))
-  ];
-  ends_words = λ x m. elim (ℕ_discrete x b) [
-    | yes q ↦ rw (q, ← is_b, cl.ended) words₀
-    | no q ↦ rw (cl.out.others x λ e. q (e ∙ is_b)) (A.ends_words x m)
-  ];
-  version_below = λ l m. rw cl.versions (elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦ rw (row_zero l m q) (A.version_below l m)
-    | no q ↦ elim (ℕ_discrete (entered_at w l).kept 0) [
-      | yes p ↦ rw (row_more l m q, p) A.version_now
-      | no p ↦ rw (row_more l m q, other_eq (entered_at w l).kept 0 p) (A.version_below l m)
-    ]
-  ]);
-  keeping = λ l v m z t n c.
-      let k = A.keeping l v m z t n c in
-      elim (ℕ_discrete (cnt l) 0) [
-        | yes q ↦ rw (row_zero l m q) k
-        | no q ↦
-            let j = count_index (out_of w) term l (edge_count term) (omega q) in
-            let lead : Leads (skeleton (parent_in S)) b e' l = rw (← j.2) (edge_lead j.0 j.1) in
-            let same_n = same_memory l v lead (entered_low l (edge_to l lead).1 t) k in
-            let some : ¬ ((entered_at w l).kept ≡ 0) = λ e. omega (e, k.3) in
-            rw (row_more l m q, other_eq (entered_at w l).kept 0 some)
-              (k.0, rw (k.1, same_n, self_eq w.version.nth) refl, k.2, omega k.3, k.4)
-      ];
-  from_settled = λ l m z. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦ rw (row_zero l m q) (X.settled _ (A.from_settled l m (rw (row_zero l m q) at z)))
-    | no q ↦ elim (ℕ_discrete (entered_at w l).kept 0) [
-      | yes p ↦ rw (row_more l m q, p, is_b) settled_here
-      | no p ↦
-          rw (row_more l m q, other_eq (entered_at w l).kept 0 p)
-            (X.settled _ (A.from_settled l m (omega p)))
-    ]
-  ];
-  unwalked = λ x h e.
-      let e₀ = rw cl.walked at e in
-      let old = A.unwalked x h e₀ in
-      let apart : ¬ (x ≡ b) = λ q. true≢false (sym O.walked_here ∙ rw (← q) e₀) in
-      let other : ¬ (place S.a.dom x ≡ i) =
-        λ q. apart (sym (has-Listed S ready h).1 ∙ ap (nth S.a.dom) q) in
-      omega (old, other);
-  join_names = λ x a l e. rw cl.values (A.join_names x a l e);
-  inputs_in = λ r n q v k e. A.inputs_in r n q v k (rw cl.phis at e);
-  homes_in = λ x e. rw cl.values (A.homes_in x e);
-  books = left_Books;
-  fresh = λ x l n. rw cl.values (A.fresh x l n);
-  unborn = λ x l h. rw cl.values (A.unborn x l λ a j at e. h a j at (Earlier-on a j e));
-  value_role = λ x e. rw cl.roles (A.value_role x e);
-  written = λ x e l. let r = A.written x e l in (r.0, r.1, r.2, Earlier-on r.0 r.1 r.3);
-  home_says = λ x e t.
-      let t₁ : Passes (L'.settled (home_at (values_of w) x).id) = rw cl.values at t in
-      rw cl.values (elim (ℕ_discrete (home_at (values_of w) x).id b) [
-        | yes q ↦ rw (q, self_eq b) (O.home_here x e q)
-        | no q ↦ rw (other_eq _ b q) (A.home_says x e (was_settled _ q t₁))
-      ]);
-}
+abbrev moved_to : Line → Reg × Operand
+moved_to (call g args results) = (record { id = 0 }, Operand.Imm 0)
+moved_to (plain x) = elim x [
+  | Inst.Nop ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Move d a ↦ (d, a)
+  | Inst.Bin op s d a b ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Div op s d a b ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Un op s d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Zext w d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Sext w s d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.AssumeFits w d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.AssumeIs d a w ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Set t d ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Select t d a b ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Lea d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Load w d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Store w a v ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Copy d a n apart ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Bulk d a n most ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.FloatBin op k d a b ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Three op d a b k ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Block op hi d a b k ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Lanes op k d a b ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Address d k ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.FloatNeg k d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.IntToFloat k s d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.FloatToInt k s d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.FloatToFloat k d a ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Call h args results ↦ (record { id = 0 }, Operand.Imm 0)
+  | Inst.Havoc d ↦ (record { id = 0 }, Operand.Imm 0)
+]
 
-pub left_of : Left S i w'
-left_of = record {
-  block = rw cl.block O.block;
-  log = L';
-  ended = E';
-  history = h₀;
-  ever = g.ever;
-  ledger = left_Ledger;
-  tied = left_Tied;
-  rows_walked = λ j l. rw cl.table (O.rows_walked j (rw cl.table at l));
-  ended_here = rw (self_eq b) refl;
-  entered_only =
-      λ x t. elim (O.entered_only x t) [ inl s ↦ X.settled x s | inr q ↦ rw q settled_here ];
-  homes_settled = λ x e.
-      rw cl.values (elim (O.homes_now x e) [ inl s ↦ X.settled _ s | inr q ↦ rw q settled_here ]);
-  counted = λ l m. elim (ℕ_discrete (cnt l) 0) [
-    | yes q ↦ rw (row_zero l m q) (O.counted l m)
-    | no q ↦ rw (row_more l m q) (O.counted l m)
-  ];
-}
+pub same_Move :
+    (d e : Reg) (s t : Operand) → plain (Inst.Move d s) ≡ plain (Inst.Move e t) → (d ≡ e) × (s ≡ t)
+same_Move d e s t p = (ap (λ (x : Line). (moved_to x).0) p, ap (λ (x : Line). (moved_to x).1) p)
+
+abbrev pub IsMove : Inst → Type 0
+IsMove Inst.Nop = ⊥
+IsMove (Inst.Move d a) = Unit {0}
+IsMove (Inst.Bin op s d a b) = ⊥
+IsMove (Inst.Div op s d a b) = ⊥
+IsMove (Inst.Un op s d a) = ⊥
+IsMove (Inst.Zext w d a) = ⊥
+IsMove (Inst.Sext w s d a) = ⊥
+IsMove (Inst.AssumeFits w d a) = ⊥
+IsMove (Inst.AssumeIs d a w) = ⊥
+IsMove (Inst.Set t d) = ⊥
+IsMove (Inst.Select t d a b) = ⊥
+IsMove (Inst.Lea d a) = ⊥
+IsMove (Inst.Load w d a) = ⊥
+IsMove (Inst.Store w a v) = ⊥
+IsMove (Inst.Copy d a n apart) = ⊥
+IsMove (Inst.Bulk d a n most) = ⊥
+IsMove (Inst.FloatBin op k d a b) = ⊥
+IsMove (Inst.Three op d a b k) = ⊥
+IsMove (Inst.Block op hi d a b k) = ⊥
+IsMove (Inst.Lanes op k d a b) = ⊥
+IsMove (Inst.Address d k) = ⊥
+IsMove (Inst.FloatNeg k d a) = ⊥
+IsMove (Inst.IntToFloat k s d a) = ⊥
+IsMove (Inst.FloatToInt k s d a) = ⊥
+IsMove (Inst.FloatToFloat k d a) = ⊥
+IsMove (Inst.Call h args results) = ⊥
+IsMove (Inst.Havoc d) = ⊥
+
+pub no_move : (f : Func) (x : Inst) (d : Reg) (s : Operand)
+    → ¬ IsMove x
+    → ¬ (line_of f x ≡ plain (Inst.Move d s))
+no_move f Inst.Nop d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Move u a) d s h p = h tt
+no_move f (Inst.Bin op z u a b) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Div op z u a b) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Un op z u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Zext w u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Sext w z u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.AssumeFits w u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.AssumeIs u a w) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Set t u) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Select t u a b) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Lea u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Load w u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Store w a v) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Copy u a n apart) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Bulk u a n most) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.FloatBin op k u a b) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Three op u a b k) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Block op hi u a b k) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Lanes op k u a b) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Address u k) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.FloatNeg k u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.IntToFloat k z u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.FloatToInt k z u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.FloatToFloat k u a) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Call callee args results) d s h p = true≢false (sym (ap is_move p))
+no_move f (Inst.Havoc u) d s h p = true≢false (sym (ap is_move p))
+
+abbrev is_nop : Line → Bool
+is_nop (call g args results) = false
+is_nop (plain x) = elim x [
+  | Inst.Nop ↦ true
+  | Inst.Three op d a b k ↦ false
+  | Inst.Block op hi d a b k ↦ false
+  | Inst.Move d a ↦ false
+  | Inst.Bin op s d a b ↦ false
+  | Inst.Div op s d a b ↦ false
+  | Inst.Un op s d a ↦ false
+  | Inst.Zext w d a ↦ false
+  | Inst.Sext w s d a ↦ false
+  | Inst.AssumeFits w d a ↦ false
+  | Inst.AssumeIs d a w ↦ false
+  | Inst.Set t d ↦ false
+  | Inst.Select t d a b ↦ false
+  | Inst.Lea d a ↦ false
+  | Inst.Load w d a ↦ false
+  | Inst.Store w a v ↦ false
+  | Inst.Copy d a n apart ↦ false
+  | Inst.Bulk d a n most ↦ false
+  | Inst.FloatBin op k d a b ↦ false
+  | Inst.FloatNeg k d a ↦ false
+  | Inst.IntToFloat k s d a ↦ false
+  | Inst.FloatToInt k s d a ↦ false
+  | Inst.FloatToFloat k d a ↦ false
+  | Inst.Call h args results ↦ false
+  | Inst.Lanes op s d a b ↦ false
+  | Inst.Address d s ↦ false
+  | Inst.Havoc d ↦ false
+]
+
+abbrev pub IsNop : Inst → Type 0
+IsNop Inst.Nop = Unit {0}
+IsNop (Inst.Move d a) = ⊥
+IsNop (Inst.Bin op s d a b) = ⊥
+IsNop (Inst.Div op s d a b) = ⊥
+IsNop (Inst.Un op s d a) = ⊥
+IsNop (Inst.Zext w d a) = ⊥
+IsNop (Inst.Sext w s d a) = ⊥
+IsNop (Inst.AssumeFits w d a) = ⊥
+IsNop (Inst.AssumeIs d a w) = ⊥
+IsNop (Inst.Set t d) = ⊥
+IsNop (Inst.Select t d a b) = ⊥
+IsNop (Inst.Lea d a) = ⊥
+IsNop (Inst.Load w d a) = ⊥
+IsNop (Inst.Store w a v) = ⊥
+IsNop (Inst.Copy d a n apart) = ⊥
+IsNop (Inst.Bulk d a n most) = ⊥
+IsNop (Inst.FloatBin op k d a b) = ⊥
+IsNop (Inst.Three op d a b k) = ⊥
+IsNop (Inst.Block op hi d a b k) = ⊥
+IsNop (Inst.Lanes op k d a b) = ⊥
+IsNop (Inst.Address d k) = ⊥
+IsNop (Inst.FloatNeg k d a) = ⊥
+IsNop (Inst.IntToFloat k s d a) = ⊥
+IsNop (Inst.FloatToInt k s d a) = ⊥
+IsNop (Inst.FloatToFloat k d a) = ⊥
+IsNop (Inst.Call h args results) = ⊥
+IsNop (Inst.Havoc d) = ⊥
+
+pub no_IsNop : (f : Func) (x : Inst) → ¬ IsNop x → ¬ (line_of f x ≡ plain Inst.Nop)
+no_IsNop f Inst.Nop h p = h tt
+no_IsNop f (Inst.Move d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Bin op s d a b) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Div op s d a b) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Un op s d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Zext w d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Sext w s d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.AssumeFits w d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.AssumeIs d a w) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Set t d) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Select t d a b) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Lea d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Load w d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Store w a v) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Copy d a n apart) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Bulk d a n most) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.FloatBin op k d a b) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Three op d a b k) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Block op hi d a b k) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Lanes op k d a b) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Address d k) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.FloatNeg k d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.IntToFloat k s d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.FloatToInt k s d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.FloatToFloat k d a) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Call callee args results) h p = true≢false (sym (ap is_nop p))
+no_IsNop f (Inst.Havoc d) h p = true≢false (sym (ap is_nop p))
+
+abbrev reg_of : Operand → Option ℕ
+reg_of (Operand.Reg r) = some r.id
+reg_of (Operand.Imm n) = none
+
+pub same_Reg : (a b : Reg) → Operand.Reg a ≡ Operand.Reg b → a.id ≡ b.id
+same_Reg a b p = some-injective a.id b.id (ap reg_of p)
+
+pub imm_no_Reg : (n : ℕ) (b : Reg) → ¬ (Operand.Imm n ≡ Operand.Reg b)
+imm_no_Reg n b p = none-ne-some b.id (ap reg_of p)
+
+pub params_are : (f : Func) → (graph f).params ≡ map (λ (x : Reg). x.id) (rows f.results f.params)
+unfolding graph
+params_are f = refl
+
+-- ---- blocks
+pub block_fits :
+    (f : Func) → Good f → (b : ℕ) → b < f.nblocks → Within (block_row f b).insts f.ninsts
+block_fits f good b h =
+    (good.1.block_runs b (block_row f b) h
+      (at_row f.blocks b no_block (omega (good.0.blocks, good.0.nblocks)))).0
+
+mod _ (f : Func) (roles : Roles) (good : Good f) where
+  abbrev seen : Block → Code
+  seen k = (map (line_of f) (rows f.insts k.insts), end_of f k.term)
+
+  pub code_is : (b : ℕ) (c : Code)
+      → get_elem? (graph f).blocks b ≡ some c
+      → (b < f.nblocks) × (c ≡ seen (block_row f b))
+  unfolding graph
+  code_is b c e =
+      let w = some_in_map seen f.nblocks f.blocks b c no_block (rw good.1.whole at e) in (w.0, w.2)
+
+  pub run_fits : (b : ℕ) → b < f.nblocks → Within (block_row f b).insts f.ninsts
+  run_fits b h = block_fits f good b h
+
+  pub Line-is : (b k : ℕ) (x : Line)
+      → LineAt (graph f) b k x
+      → (k < (block_row f b).insts.len) × (x ≡ line_at f roles b k)
+  Line-is b k x (c, there, at) =
+      let run = (block_row f b).insts in
+      let w =
+        elem_of (line_of f) (rows f.insts run) k Inst.Nop x (rw (code_is b c there).1 at at) in
+      let inside : k < run.len = omega (w.0, rows_short f.insts run) in
+      (inside, rw (get_or-rows f.insts run k Inst.Nop inside) at w.1)
+
+  pub has_code :
+      (b : ℕ) → b < f.nblocks → get_elem? (graph f).blocks b ≡ some (seen (block_row f b))
+  unfolding graph
+  has_code b h =
+      let n = f.nblocks in
+      let long : b < length (take n f.blocks) =
+        omega (length-take n f.blocks, good.0.blocks, good.0.nblocks) in
+      rw (good.1.whole, elem_at seen (take n f.blocks) b no_block long,
+        get_or-take n f.blocks b no_block h)
+
+  pub end_Below : (b : ℕ) → b < f.nblocks → Below f.nregs (end_regs (end_of f (block_row f b).term))
+  end_Below b h = good.1.ends b (seen (block_row f b)) (has_code b h)
+
+  pub line_at_lem : (b k : ℕ)
+      → b < f.nblocks
+      → k < (block_row f b).insts.len
+      → LineAt (graph f) b k (line_at f roles b k)
+  line_at_lem b k h inside =
+      let run = (block_row f b).insts in
+      let long : k < length (rows f.insts run) =
+        omega (length-take run.len (drop run.first f.insts), length-drop run.first f.insts,
+          run_fits b h, good.0.ninsts, good.0.insts) in
+      (seen (block_row f b), has_code b h,
+        rw (elem_at (line_of f) (rows f.insts run) k Inst.Nop long,
+          get_or-rows f.insts run k Inst.Nop inside))
+
+  case_edge : (r : Run) (l : ℕ)
+      → l ∈ map (λ (c : ℕ × ℕ). c.1) (map (λ (c : Case). (c.key, c.to.id)) (rows f.cases r))
+      → (k : ℕ) × (k < r.len) × ((get_or f.cases (r.first + k) no_case).to.id ≡ l)
+  case_edge r l i =
+      let w =
+        in_taken (λ (c : Case). c.to.id) (drop r.first f.cases) r.len no_case l
+          (rw (twice (rows f.cases r)) at i) in
+      (w.0, w.1, rw (get_or-drop r.first f.cases w.0 no_case) at w.2)
+    where
+      twice : (cs : List Case)
+          → map (λ (c : ℕ × ℕ). c.1) (map (λ (c : Case). (c.key, c.to.id)) cs)
+            ≡ map (λ (c : Case). c.to.id) cs
+      twice [] = refl
+      twice (c ∷ cs) = ap (λ (t : List ℕ). c.to.id ∷ t) (twice cs)
+
+  pub Edge-of : (T : Tree) (b : ℕ) (t : Term) (l : ℕ)
+      → Leads T b (end_of f t) l
+      → (k : ℕ) × (k < edge_count t) × (edge_at f t k ≡ l)
+  Edge-of T b (Term.Jump to) l e = (0, omega, sym e)
+  Edge-of T b (Term.Branch x p q) l e = elim e [
+    | inl w ↦ (0, omega, sym w)
+    | inr w ↦ (1, omega, sym w)
+  ]
+  Edge-of T b (Term.Switch r cases Otherwise.Stuck) l e = elim e [
+    | inl w ↦ case_edge cases l w
+    | inr w ↦ absurd (none-ne-some l w)
+  ]
+  Edge-of T b (Term.Switch r cases (Otherwise.Goto to)) l e = elim e [
+    | inl w ↦ let c = case_edge cases l w in (c.0, omega c.1, rw (ltb_of_lt c.0 cases.len c.1) c.2)
+    | inr w ↦
+        (cases.len, omega, rw (not-ltb_of_le cases.len cases.len omega) (some-injective to.id l w))
+  ]
+  Edge-of T b (Term.Return v) l e = absurd e
+  Edge-of T b Term.Stuck l e = absurd e

@@ -1,24 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module PartOwn where
+module PartUse where
 
 open import Base
-import PartOp
+import PartName
 
--- a data constructor of THIS module spelled like a name part of an operator used from another
--- module (qualified in the Agda source). antt would read a bare 'and' as the operator's part, so
--- the converter writes the OPERATOR qualified and leaves it out of the import's using list.
-data Conn : Set where
-  and : Conn
-  nor : Conn
+-- antt reads a bare 'then' beside 'if_then_else_' as the operator's name part ("`then` is a name
+-- part of `if_then_else_` and cannot stand here"), so an imported name spelled like one is
+-- written qualified, as the Agda source has it here: 'PartName.then', and a data constructor in a
+-- pattern too: 'PartName.else'
+if_then_else_ : Bool → ℕ → ℕ → ℕ
+if true then x else y = x
+if false then x else y = y
 
-evalC : Conn → Bool → Bool → Bool
-evalC and a b = PartOp._and_ a b
-evalC nor a b = false
+e : ℕ
+e = PartName.then (if true then zero else suc zero)
 
-r : Bool
-r = evalC and true true
+e-it : e ≡ suc zero
+e-it = refl
 
-r-it : r ≡ true
-r-it = refl
+pick : PartName.D → ℕ
+pick PartName.else  = zero
+pick PartName.other = suc zero
+
+pick-it : pick PartName.else ≡ zero
+pick-it = refl
+
+pick-it′ : pick PartName.other ≡ suc zero
+pick-it′ = refl

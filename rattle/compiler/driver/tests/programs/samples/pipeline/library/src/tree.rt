@@ -1,98 +1,49 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use collections::Order;
+//! Measures a random map in three ways.
 
-#[derive(Drop)]
-struct Node<K, V> {
-    key: K,
-    value: V,
-    height: u32,
-    left: Tree<K, V>,
-    right: Tree<K, V>,
+use library::{By, Cost, Graph, Length, List, Output, Point, Random, Road, Steps, mix};
+
+const PLACES: u64 = 300;
+const ROADS: u64 = 520;
+
+fn report<C: Cost>(label: u8, graph: &Graph, cost: &C, output: &mut Output) {
+    let distances = graph.distances(7, cost);
+    let sum = distances.fold(1, |sum: u64, distance: &Option<u64>| match distance {
+        Some(it) => mix(sum.wrapping_add(*it)),
+        None => mix(sum),
+    });
+    output.line(label, sum);
 }
 
-/// A balanced search tree.
-#[derive(Drop)]
-pub struct Tree<K, V>(Option<Box<Node<K, V>>>);
-
-impl<K: Order + Drop, V: Drop> Tree<K, V> {
-    pub fn new() -> Tree<K, V> {
-        Tree(None)
+fn main() -> u8 {
+    let mut random = Random::new(5);
+    let mut points = List::new();
+    while (points.len() as u64) < PLACES {
+        let x = f64::from_bits(0x4000000000000000 | (random.next() >> 12));
+        let y = f64::from_bits(0x4010000000000000 | (random.next() >> 12));
+        points.push(Point { x, y });
+    }
+    let mut graph = Graph::new(PLACES as usize);
+    let mut count = 0;
+    while count < ROADS {
+        let from = random.below(PLACES) as usize;
+        let to = random.below(PLACES) as usize;
+        graph.add(Road { from, to, toll: random.below(50) });
+        count += 1;
     }
 
-    pub fn height(&self) -> u32 {
-        match &self.0 {
-            Some(node) => node.height,
-            None => 0,
-        }
-    }
+    let surcharge = 3;
+    let tolls = By(|road: &Road| road.toll + surcharge);
+    let length = Length(&points);
+    let mut output = Output::new();
+    report(b's', &graph, &Steps, &mut output);
+    report(b'l', &graph, &length, &mut output);
+    report(b't', &graph, &tolls, &mut output);
 
-    fn measured(mut node: Box<Node<K, V>>) -> Box<Node<K, V>> {
-        let (left, right) = (node.left.height(), node.right.height());
-        node.height = 1 + if left > right { left } else { right };
-        node
-    }
-
-    fn turned_right(mut node: Box<Node<K, V>>) -> Box<Node<K, V>> {
-        let Some(mut top) = node.left.0.take() else {
-            return node;
-        };
-        node.left.0 = top.right.0.take();
-        top.right.0 = Some(Tree::measured(node));
-        Tree::measured(top)
-    }
-
-    fn turned_left(mut node: Box<Node<K, V>>) -> Box<Node<K, V>> {
-        let Some(mut top) = node.right.0.take() else {
-            return node;
-        };
-        node.right.0 = top.left.0.take();
-        top.left.0 = Some(Tree::measured(node));
-        Tree::measured(top)
-    }
-
-    fn balanced(mut node: Box<Node<K, V>>) -> Box<Node<K, V>> {
-        let (left, right) = (node.left.height(), node.right.height());
-        if left > right + 1 {
-            if let Some(child) = node.left.0.take() {
-                let leans_in = child.right.height() > child.left.height();
-                node.left.0 = Some(if leans_in { Tree::turned_left(child) } else { child });
-            }
-            return Tree::turned_right(node);
-        }
-        if right > left + 1 {
-            if let Some(child) = node.right.0.take() {
-                let leans_in = child.left.height() > child.right.height();
-                node.right.0 = Some(if leans_in { Tree::turned_right(child) } else { child });
-            }
-            return Tree::turned_left(node);
-        }
-        Tree::measured(node)
-    }
-
-    /// `merge` adds the value to one that the key already has.
-    pub fn insert(&mut self, key: K, value: V, merge: fn(&mut V, V)) {
-        let Some(mut node) = self.0.take() else {
-            self.0 = Some(Box::new(Node { key, value, height: 1, left: Tree(None), right: Tree(None) }));
-            return;
-        };
-        if key.is_before(&node.key) {
-            node.left.insert(key, value, merge);
-        } else if node.key.is_before(&key) {
-            node.right.insert(key, value, merge);
-        } else {
-            merge(&mut node.value, value);
-        }
-        self.0 = Some(Tree::balanced(node));
-    }
-
-    /// In the order of the keys.
-    pub fn each(&self, visit: &mut dyn FnMut(&K, &V)) {
-        if let Some(node) = &self.0 {
-            node.left.each(visit);
-            visit(&node.key, &node.value);
-            node.right.each(visit);
-        }
-    }
+    let (by_length, trees) = graph.forest(&length);
+    output.line(b'f', by_length);
+    output.line(b'g', graph.forest(&tolls).0);
+    if output.finish() { trees as u8 } else { 255 }
 }

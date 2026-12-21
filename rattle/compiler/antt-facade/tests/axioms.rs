@@ -1,207 +1,134 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! antt finds an axiom behind an interface, though that leaves out the proof that uses it. A description
-//! says what the axiom states, however it is spelled.
+//! What an edit leaves alone in antt's cache.
 
-use antt_facade::Files;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use antt_facade::Fields;
+use antt_facade::Module;
 use antt_facade::Path;
 use antt_facade::Project;
+use antt_facade::Report;
+use antt_facade::Term;
 
-const LEM: &str = "Prim.Axiom.lem";
+/// Enough definitions for the module to be divided.
+const COUNT: u32 = 256;
 
-/// Checks a library of one file. With no interface below it, it gives its own.
-fn check(name: &str, text: &str, below: Option<&[u8]>, axioms: &[&str]) -> Result<Vec<u8>, String> {
-    let (mut project, mut path, mut files) = <(Project, Path, Files)>::default();
-    path.push(name);
-    files.add("Lib.antt", text, 0);
-
-    match below {
-        Some(interface) => project.add_interface(interface),
-        None => project.export(&path),
-    }
-    project.add_files(&path, files);
-    axioms.iter().for_each(|it| project.accept_axiom(it));
-
-    let cache = std::env::temp_dir().join(format!("antt-axioms-{}-{name}", std::process::id()));
-    let report = antt_facade::check(project, cache.to_str().unwrap(), 2);
-    if report.is_accepted() {
-        return Ok(report.interface().to_vec());
-    }
-    Err(report.error(0).message().to_string())
+fn path(names: &[&str]) -> Path {
+    let mut path = Path::default();
+    names.iter().for_each(|name| path.push(name));
+    path
 }
 
-#[test]
-fn the_last_check_has_to_accept_an_opaque_proofs_axiom() {
-    let first = "pub from Prim.Axiom use Lem\nfrom Prim.Axiom use lem\npub it : Lem {0}\nit = lem\n";
-    let interface = check("First", first, None, &[LEM]).unwrap();
-
-    let last = "from First use Lem, it\npub again : Lem {0}\nagain = it\n";
-    check("Last", last, Some(&interface), &[LEM]).unwrap();
-    for others in [&[][..], &["Prim.Axiom.ac"]] {
-        let error = check("Last", last, Some(&interface), others).unwrap_err();
-        assert!(error.contains(LEM), "{error}");
-    }
-}
-
-#[test]
-fn an_accepted_axiom_admits_nothing_else() {
-    for (text, axiom, expected) in [
-        ("pub it : ⊥\nit = ?\n", LEM, "this hole"),
-        ("axiom pub lem : ⊥\n", LEM, "rests on the axiom `Own.lem`"),
-        ("axiom pub lem : ⊥\n", "Own.lem", "declares no axiom"),
-    ] {
-        let error = check("Own", text, None, &[axiom]).unwrap_err();
-        assert!(error.contains(expected), "{error}");
-    }
-}
-
-/// A project that accepts the axiom, with a library `Added` of these files.
-fn with_library(test: &str, files: &[(&str, &str)], axiom: &str) -> (Project, String) {
-    let folder = std::env::temp_dir().join(format!("antt-axioms-{}-{test}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    for (name, text) in files {
-        std::fs::write(folder.join(name), text).unwrap();
+/// Defines `n7 : ℕ = 7` and so on, after `first`. Location ids count up, as a host's do.
+fn check(first: &[(&str, &str)], cache: &std::path::Path) -> Report {
+    let mut module = Module::default();
+    let numbers = (0..COUNT).map(|it| (format!("n{it}"), it.to_string()));
+    let first = first.iter().map(|it| (it.0.to_string(), it.1.to_string()));
+    for (index, (name, text)) in (0..).zip(first.chain(numbers)) {
+        let natural = Term::global(path(&["Prim", "Native", "Nat"]), "ℕ");
+        let body = Term::snippet(&text, 0, 2 * index, "");
+        module.withhold(2 * index, "hidden");
+        module.define(&name, natural, body, false, 2 * index + 1);
     }
 
     let mut project = Project::default();
-    project.add_folder("Added", folder.to_str().unwrap());
-    project.accept_axiom(axiom);
-    (project, format!("{}.cache", folder.display()))
+    project.add_module(&path(&["Own"]), module);
+    antt_facade::check(project, cache.to_str().unwrap(), 4)
 }
 
-/// Checks all of `Added`, as the logic step does, and gives that check's folder.
-fn check_whole(test: &str, files: &[(&str, &str)], axioms: &[&str]) -> String {
-    let (mut project, cache) = with_library(test, files, LEM);
-    axioms.iter().for_each(|it| project.accept_axiom(it));
-    project.check_whole("Added");
-
-    let checked = format!("{cache}.checked");
-    _ = antt_facade::check(project, &checked, 2);
-    checked
+fn cache(test: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("antt-facade-{}-{test}", std::process::id()))
 }
 
-fn statement(test: &str, text: &str, axiom: &str) -> Result<String, String> {
-    let files = [("Lib.antt", text)];
-    let checked = check_whole(test, &files, &["Added.it", "Added.other"]);
-    let (mut project, cache) = with_library(test, &files, axiom);
+fn pieces_in(cache: &std::path::Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let files = std::fs::read_dir(cache).unwrap();
+    let paths = files.map(|it| it.unwrap().path());
+    let pieces = paths.filter(|it| it.to_str().unwrap().contains("Own.piece'"));
+    BTreeMap::from_iter(pieces.map(|it| (it.clone(), std::fs::read(it).unwrap())))
+}
 
-    // A library with an error has no such folder.
-    if std::fs::exists(format!("{checked}/link-records")).unwrap() {
-        project.add_cache(&checked);
+#[test]
+fn a_new_definition_changes_only_its_own_piece() {
+    let cache = cache("new");
+    assert!(check(&[], &cache).is_accepted());
+    let before = pieces_in(&cache);
+    assert!(check(&[("new", "0")], &cache).is_accepted());
+    let after = pieces_in(&cache);
+
+    assert!(before.len() > 1);
+    let changed = after.iter().filter(|it| before.get(it.0) != Some(it.1));
+    assert_eq!(changed.count(), 1);
+}
+
+#[test]
+fn an_error_has_the_location_id_of_this_check() {
+    let cache = cache("moved");
+    let report = check(&[("wrong", "Type 0")], &cache);
+    assert_eq!(report.error(0).location_id(), 0);
+    let report = check(&[("new", "0"), ("wrong", "Type 0")], &cache);
+    assert_eq!(report.error(0).location_id(), 2);
+}
+
+/// Defines a function whose variable is named `later`, before the libraries at `paths`.
+fn check_before(paths: &[&[&str]], cache: &std::path::Path) -> Report {
+    let natural = || Term::global(path(&["Prim", "Native", "Nat"]), "ℕ");
+    let mut fields = Fields::default();
+    fields.push("n", natural());
+    let ty = Term::pi("it", Term::RecordType(fields), natural());
+
+    let mut module = Module::default();
+    module.define("get", ty, Term::snippet("λ later. later.n", 0, 0, ""), false, 1);
+    let mut project = Project::default();
+    project.add_module(&path(&["Own"]), module);
+    for names in paths {
+        project.add_module(&path(names), Module::default());
     }
-    let report = project.describe_axioms(&cache, 2);
-    if !report.is_accepted() {
-        return Err(report.error(0).message().to_string());
-    }
-
-    let descriptions = report.axioms();
-    let (heading, statement) = descriptions.get(0).split_once('\n').unwrap();
-    assert!(heading.starts_with(&format!("axiom {axiom}, in ")));
-    Ok(statement.trim().to_string())
+    antt_facade::check(project, cache.to_str().unwrap(), 4)
 }
 
 #[test]
-fn a_statement_shows_whose_operator_it_has() {
-    let text = "from Prim.Native.Nat use ℕ
-infix 4 ◌<◌
-abbrev ◌<◌ : ℕ → ℕ → Type 0
-a < b = ⊥
-axiom pub it : 1 < 2
-axiom pub other : ⊥
-";
-    assert_eq!(
-        statement("operator", text, "Added.it").unwrap(),
-        r#"axiom "Added.it" : "Added.◌<◌" (\nat 1) (\nat 2)"#
-    );
+fn a_new_library_can_refuse_an_unchanged_snippet() {
+    let cache = cache("library");
+    assert!(check_before(&[], &cache).is_accepted());
+    let report = check_before(&[&["later", "n"]], &cache);
+    assert!(report.error(0).message().contains("begins a library's path"));
+}
+
+/// Checks a module over a file that is mended meanwhile. Returns whether antt checked the first text, which fails.
+fn check_while_mending(cache: &std::path::Path) -> bool {
+    let (folder, pipe) = (cache.with_extension("folder"), cache.join("Base.Gate.oantt"));
+    let file = folder.join("Lib.antt");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(cache).unwrap();
+    std::fs::write(&file, "pub mod Gate\nfrom Base.Gate use gate\n").unwrap();
+    std::fs::write(folder.join("Gate.antt"), "pub gate : Type 1\ngate = Type 0\n").unwrap();
+
+    // Only that text names `Gate`, so antt has read it when it waits at this pipe. The file is mended then.
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    std::thread::spawn(move || {
+        let _open = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
+        let mended = file.with_extension("new");
+        std::fs::write(&mended, "from Prim.Native.Nat use ℕ\npub zero : ℕ\nzero = 0\n").unwrap();
+        std::fs::rename(mended, file).unwrap();
+        std::fs::remove_file(pipe).unwrap();
+    });
+
+    let (mut project, mut module) = (Project::default(), Module::default());
+    let natural = Term::global(path(&["Prim", "Native", "Nat"]), "ℕ");
+    module.define("it", natural, Term::global(path(&["Base"]), "zero"), false, 0);
+    project.add_folder("Base", folder.to_str().unwrap());
+    project.add_module(&path(&["Own"]), module);
+    assert!(antt_facade::check(project, cache.to_str().unwrap(), 4).is_accepted());
+    cache.join("Base.Gate.oantt").is_file()
 }
 
 #[test]
-fn a_statement_has_its_modules_parameters() {
-    let text = "mod _ {Unit : Type 0} where\n  axiom pub it : Unit\n";
-    assert_eq!(
-        statement("parameters", text, "Added.it").unwrap(),
-        r#"axiom "Added.it" : (Unit : Type 0) → Unit"#
-    );
-}
-
-#[test]
-fn says_why_an_axiom_has_no_statement() {
-    for (text, axiom, expected) in [
-        (
-            "pub it : Type 1\nit = Type 0\n",
-            "Added.it",
-            "declares no axiom",
-        ),
-        ("axiom pub it : ⊥\n", "Prim.Axiom.Lem", "declares no axiom"),
-        ("axiom pub it : ⊥\n", "Missing.it", "declares no axiom"),
-        ("axiom pub it : ⊥\nother : (\n", "Added.it", "in `Added`"),
-    ] {
-        let test = format!("missing-{}-{axiom}", text.len());
-        let error = statement(&test, text, axiom).unwrap_err();
-        assert!(error.contains(expected), "{error}");
-    }
-}
-
-#[test]
-fn a_check_reports_a_syntax_error_beside_an_axiom() {
-    let files = [("Lib.antt", "axiom pub it : ⊥\nother : (\n")];
-    let (mut project, cache) = with_library("syntax", &files, "Added.it");
-    project.check_whole("Added");
-
-    let error = antt_facade::check(project, &cache, 2).error(0);
-    assert!(error.message().starts_with("in `Added`"), "{error:?}");
-}
-
-const LAYERED: [(&str, &str); 3] = [
-    ("Lib.antt", "pub mod Below\npub mod Above\n"),
-    ("Below.antt", "abbrev pub T : Type 0\nT = Unit {0}\n"),
-    ("Above.antt", "from Added.Below use T\naxiom pub it : T\n"),
-];
-
-/// The errors of a check that uses `Added.Above.it`, and of its description.
-fn errors_over(test: &str, checked: Option<&str>) -> [Option<String>; 2] {
-    let project = || {
-        let (mut project, cache) = with_library(test, &LAYERED, "Added.Above.it");
-        checked.iter().for_each(|it| project.add_cache(it));
-        (project, cache)
-    };
-
-    let ((mut using, cache), (describing, _)) = (project(), project());
-    let (mut path, mut files) = <(Path, Files)>::default();
-    path.push("User");
-    files.add("Lib.antt", "from Added.Above use it\nfrom Added.Below use T\npub again : T\nagain = it\n", 0);
-    using.add_files(&path, files);
-    using.export(&path);
-
-    let used = antt_facade::check(using, &format!("{cache}.using"), 2);
-    let described = describing.describe_axioms(&format!("{cache}.describing"), 2);
-    [used, described].map(|it| (!it.is_accepted()).then(|| it.error(0).message().to_string()))
-}
-
-#[test]
-fn an_axiom_is_taken_only_as_the_whole_check_left_it() {
-    let checked = |test| check_whole(test, &LAYERED, &["Added.Above.it"]);
-    assert_eq!(errors_over("kept", Some(&checked("kept"))), [None, None]);
-
-    let spoiled = |test, file, spoil: fn(String) -> std::io::Result<()>| {
-        let folder = checked(test);
-        spoil(format!("{folder}/{file}")).unwrap();
-        errors_over(test, Some(&folder))
-    };
-    let empty = std::env::temp_dir().join(format!("antt-axioms-{}-empty", std::process::id()));
-    std::fs::create_dir_all(&empty).unwrap();
-    for errors in [
-        errors_over("bare", None),
-        errors_over("unchecked", empty.to_str()),
-        spoiled("removed", "Added.Above.oantt", std::fs::remove_file),
-        spoiled("cut", "Added.Above.oantt", |it| std::fs::write(it, "cut")),
-        spoiled("removed-below", "Added.Below.oantt", std::fs::remove_file),
-        spoiled("unlisted", "filed-modules", std::fs::remove_file),
-        errors_over("bare", Some(&checked("bare"))),
-    ] {
-        for error in errors.map(Option::unwrap) {
-            assert!(error.contains("as the logic step checked it"), "{error}");
-        }
-    }
+fn what_a_second_attempt_accepts_is_checked_in_a_new_folder() {
+    // Rarely, antt only reads ahead in the first text, and checks the mended one. That takes just one attempt.
+    let mut caches = (0..20).map(|it| cache(&format!("second-attempt-{it}")));
+    let cache = caches.find(|it| check_while_mending(it)).expect("some first attempt fails");
+    assert!(cache.join("run-0/Base.oantt").exists() && cache.join("run-0/Own.oantt").exists());
 }

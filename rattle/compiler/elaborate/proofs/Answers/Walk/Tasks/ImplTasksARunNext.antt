@@ -2,122 +2,83 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplTasksARunNext {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Turns {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.elaborate.crate.needs {𝓁} use
-    walk-tasks-impl-Tasks-a-run_next-invariant_of-self-2-goal,
-    walk-tasks-impl-Tasks-a-run_next-invariant_of-self-goal,
-    walk-tasks-impl-Tasks-a-run_next-leave_closure-requires-goal,
-    walk-tasks-impl-Tasks-a-run_next-perform-requires-goal,
-    walk-tasks-impl-Tasks-a-run_next-returns-clause-settles-goal,
-    walk-tasks-impl-Tasks-a-run_next-returns-in-None-clause-done-goal
-from Rattle.elaborate.specs.Internal.Waiting use AllWait, finished, wanted
-from Rattle.elaborate.specs.Lemmas.Waiting use HasTask-grows, reverse-push, wanted-depth
-from Rattle.elaborate.specs.Types.Walk use Walk
-from Rattle.elaborate.specs.Types.WalkTasksEntry use Entry
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+    walk-turns-impl-Grouping-add-loop-key-preserved-goal,
+    walk-turns-impl-Walk-a-add_probes-loop-walk-preserved-goal,
+    walk-turns-impl-Walk-a-behind_alternatives-loop-self-preserved-goal,
+    walk-turns-impl-Walk-a-enter_parts-loop-index-preserved-goal,
+    walk-turns-impl-Walk-a-enter_parts-pattern_ty-then-not-is_array_pattern-requires-goal,
+    walk-turns-impl-Walk-a-may_overtake-loop-other-preserved-goal
+from Rattle.elaborate.specs.Internal.Walking use HasSubpattern
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from RattleLemmas.Proofs.Quantifiers use All-head, All_split
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from native.List use length
-from std.List use List, [], reverse, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
 
-popped : (it : Walk) (all later : List Entry) (last next : Entry)
-    → all ≡ later ++ [ last ]
-    → last ≡ next
-    → AllWait it (reverse all)
-    → AllWait it (next ∷ reverse later) × (wanted (reverse all) ≡ wanted (next ∷ reverse later))
-popped it all later last next split is waits =
-    (rw (split, is, reverse-push) at waits, rw (split, is, reverse-push))
+pub walk-turns-impl-Grouping-add-loop-key-preserved :
+    walk-turns-impl-Grouping-add-loop-key-preserved-goal
+walk-turns-impl-Grouping-add-loop-key-preserved known =
+    let key-same : known.into_iter.result ≡ known.args.keys = grind_qf in
+    let key-loop = known.loop-key.invariant in
+    let key-holds = key-loop.holds in
+    let key-fits = loops.counted_fits key-loop key-same in
+    let key-steps : known.loop-key.key-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    let key-test = loops.counted_inside key-loop key-same key-steps in
+    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some-next.field-0.now in
+    let key-number = loops.counted_item key-loop key-same key-steps 0 in
+    loops.counted_step key-loop key-steps (
+      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+        grind (usual, elements)))
 
-wanted-none : (all : List Entry) → length all ≡ 0 → wanted (reverse all) ≡ finished
-unfolding wanted
-wanted-none [] _ = refl
-wanted-none (_ ∷ _) none = absurd omega
+pub walk-turns-impl-Walk-a-add_probes-loop-walk-preserved :
+    walk-turns-impl-Walk-a-add_probes-loop-walk-preserved-goal
+walk-turns-impl-Walk-a-add_probes-loop-walk-preserved known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub walk-tasks-impl-Tasks-a-run_next-invariant_of-self :
-    walk-tasks-impl-Tasks-a-run_next-invariant_of-self-goal
-unfolding AllWait
-walk-tasks-impl-Tasks-a-run_next-invariant_of-self known =
-    let split =
-      bridge.popped known.fields_of-self.entries (sym known.in-Some.is ∙ known.pop.ensures.last)
-        known.pop.ensures.rest in
-    let next =
-      popped _ _ known.borrow-pop.new known.in-Some.field-0 _ split known.in-Task.is
-        known.invariant_of-self.invariant.0 in
-    record {
-      invariant =
-          (next.0.1, known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2);
-    }
+pub walk-turns-impl-Walk-a-behind_alternatives-loop-self-preserved :
+    walk-turns-impl-Walk-a-behind_alternatives-loop-self-preserved-goal
+walk-turns-impl-Walk-a-behind_alternatives-loop-self-preserved known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub walk-tasks-impl-Tasks-a-run_next-perform-requires :
-    walk-tasks-impl-Tasks-a-run_next-perform-requires-goal
-unfolding AllWait wanted
-walk-tasks-impl-Tasks-a-run_next-perform-requires known =
-    let split =
-      bridge.popped known.fields_of-self.entries (sym known.in-Some.is ∙ known.pop.ensures.last)
-        known.pop.ensures.rest in
-    let next =
-      popped _ _ known.borrow-pop.new known.in-Some.field-0 _ split known.in-Task.is
-        known.invariant_of-self.invariant.0 in
-    let is_open = wanted-depth (reverse known.borrow-pop.new) in
-    let walk = record known.args.walk.old { is_outermost = known.in-Task.field-1 } in
-    let has = HasTask-grows known.fields_of-self.seen.value walk grind _ next.0.0.0 in
-    ((grind, (has, next.0.0.1, next.0.0.2, next.0.0.3, next.0.0.4)), grind, grind, grind, grind)
+pub walk-turns-impl-Walk-a-enter_parts-pattern_ty-then-not-is_array_pattern-requires :
+    walk-turns-impl-Walk-a-enter_parts-pattern_ty-then-not-is_array_pattern-requires-goal
+walk-turns-impl-Walk-a-enter_parts-pattern_ty-then-not-is_array_pattern-requires known =
+    let (keeps, _, left) = known.loop-index.invariant in
+    let steps = (rw known.in-Some-next.is at known.next.ensures.value).lower in
+    let Has = HasSubpattern known.args.self.old in
+    rw keeps.1.0 (All-head Has _ [] (All_split Has _ [ _ ] (rw steps at left)).1)
 
-pub walk-tasks-impl-Tasks-a-run_next-leave_closure-requires :
-    walk-tasks-impl-Tasks-a-run_next-leave_closure-requires-goal
-unfolding AllWait wanted
-walk-tasks-impl-Tasks-a-run_next-leave_closure-requires known =
-    let split =
-      bridge.popped known.fields_of-self.entries (sym known.in-Some.is ∙ known.pop.ensures.last)
-        known.pop.ensures.rest in
-    let next =
-      popped _ _ known.borrow-pop.new known.in-Some.field-0 _ split known.in-Closure.is
-        known.invariant_of-self.invariant.0 in
-    grind
+pub walk-turns-impl-Walk-a-enter_parts-loop-index-preserved :
+    walk-turns-impl-Walk-a-enter_parts-loop-index-preserved-goal
+walk-turns-impl-Walk-a-enter_parts-loop-index-preserved known =
+    let (keeps, probes, left) = known.loop-index.invariant in
+    let steps = (rw known.in-Some-next.is at known.next.ensures.value).lower in
+    let Has = HasSubpattern known.args.self.old in
+    let (others, after) = All_split Has _ [ _ ] (rw steps at left) in
+    let last = All-head Has _ [] after in
+    (grind_qf only (keeps, known.field-field.ensures.keeps), grind usual, others)
 
-pub walk-tasks-impl-Tasks-a-run_next-returns-in-None-clause-done :
-    walk-tasks-impl-Tasks-a-run_next-returns-in-None-clause-done-goal
-walk-tasks-impl-Tasks-a-run_next-returns-in-None-clause-done known =
-    let empty =
-      bridge.popped_none known.fields_of-self.entries
-        (sym known.in-None.is ∙ known.pop.ensures.last) known.pop.ensures.rest in
-    let none = wanted-none known.fields_of-self.entries (rw empty.0) in λ _. grind
-
-pub walk-tasks-impl-Tasks-a-run_next-invariant_of-self-2 :
-    walk-tasks-impl-Tasks-a-run_next-invariant_of-self-2-goal
-unfolding AllWait
-walk-tasks-impl-Tasks-a-run_next-invariant_of-self-2 known = elim known.match-pop-in-Some.branch [
-  | inl way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr way ↦
-      let split =
-        bridge.popped known.fields_of-self.entries (sym known.in-Some.is ∙ known.pop.ensures.last)
-          known.pop.ensures.rest in
-      let next =
-        popped _ _ known.borrow-pop.new known.in-Some.field-0 _ split way.in-Closure.is
-          known.invariant_of-self.invariant.0 in
-      rw (way.self-entries-is, way.self-values-is, way.self-places-is, way.self-seen-is,
-          way.into_inner-closure.ensures.value)
-        (record { invariant = (next.0.1, next.0.0.2, next.0.0.3) })
-]
-
-pub walk-tasks-impl-Tasks-a-run_next-returns-clause-settles :
-    walk-tasks-impl-Tasks-a-run_next-returns-clause-settles-goal
-unfolding AllWait
-walk-tasks-impl-Tasks-a-run_next-returns-clause-settles known =
-    elim known.match-pop-in-Some.branch [
-      | inl way ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-      | inr way ↦
-          let split =
-            bridge.popped known.fields_of-self.entries
-              (sym known.in-Some.is ∙ known.pop.ensures.last) known.pop.ensures.rest in
-          let next =
-            popped _ _ known.borrow-pop.new known.in-Some.field-0 _ split way.in-Closure.is
-              known.invariant_of-self.invariant.0 in
-          let is_open = wanted-depth (reverse known.borrow-pop.new) in grind
-    ]
+pub walk-turns-impl-Walk-a-may_overtake-loop-other-preserved :
+    walk-turns-impl-Walk-a-may_overtake-loop-other-preserved-goal
+walk-turns-impl-Walk-a-may_overtake-loop-other-preserved known =
+    let other-same : known.into_iter.result ≡ known.args.earlier.now = grind_qf in
+    let other-loop = known.loop-other.invariant in
+    let other-holds = other-loop.holds in
+    let other-fits = loops.counted_fits other-loop other-same in
+    let other-steps : known.loop-other.other-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let other-test = loops.counted_inside other-loop other-same other-steps in
+    let other-item =
+      loops.counted_item other-loop other-same other-steps known.in-Some.field-0.now in
+    loops.counted_step other-loop other-steps (
+      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+        grind (usual, elements)))

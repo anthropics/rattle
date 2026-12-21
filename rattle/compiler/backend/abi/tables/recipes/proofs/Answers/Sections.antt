@@ -2,63 +2,120 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Sections {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Slots {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Lists
+from Prim use grind_qf, omega
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Traits.Clone use all_equal, both_equal, same
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.recipes.crate.needs {𝓁} as goal
-from Rattle.recipes.specs.Lemmas.Fitting use body_with, body_with_mark, both_loose
-from Rattle.recipes.specs.Lemmas.Lying use units_in_both
-from Rattle.recipes.specs.Lemmas.Order use none_among, one_more_among, value_among
-from Rattle.recipes.types use data-Datum as Datum
-from std.List use [], ◌∷◌
+from Rattle.recipes.specs.Lemmas.Asking use asks_argument, asks_if_any, asks_slot, grows_by
+from Rattle.recipes.specs.Slots use HasAt, HasSlot, request_for
+from Rattle.recipes.specs.Types.Slots use Slots
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Rules use bounds as rules
+from RattleLemmas.Widths use of_ℤ, to_ℤ, w32
+from RattleLists.Members use last_is_in
+from RattleTables.Proofs.Lists use is_inside
+from RattleTables.Requests use Request, in_argument, in_slot, term_request
+from RattleTables.Table use IsIn
+from std.List use [], append-nil, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
+from std.Path use refl, subst⁻¹, sym
 
-pub sections-impl-Sections-finish-write-requires :
-    goal.sections-impl-Sections-finish-write-requires-goal
-sections-impl-Sections-finish-write-requires known =
-    let (head, body, _) = known.invariant_of-self.invariant in
-    let both = units_in_both known.args.start.now known.fields_of-self.head in
-    rw (known.as_slice-2.ensures.value, known.as_slice-3.ensures.value,
-        known.push_all-2.ensures.value, known.push_all.ensures.value, known.clear.ensures.value,
-        known.as_slice.ensures.value)
-      (both_loose known.args.start.now known.fields_of-self.head known.requires.0 head,
-        omega only (both, known.requires.1), body)
+pub slots-impl-Slots-ask-returns-then-index-clause-grows :
+    goal.slots-impl-Slots-ask-returns-then-index-clause-grows-goal
+slots-impl-Slots-ask-returns-then-index-clause-grows known = rw known.end-self (
+    grows_by _ _ known.find_or_add-index.ensures.keeps.0 [] (refl, refl, refl, refl)
+      (refl, λ it. it) known.find_or_add-index.ensures.keeps.1 (sym (append-nil _)))
 
-pub sections-impl-Sections-push_body-invariant_of-self :
-    goal.sections-impl-Sections-push_body-invariant_of-self-goal
-sections-impl-Sections-push_body-invariant_of-self known = record {
-  invariant =
-      let (head, body, next) = known.invariant_of-self.invariant in
-      let both = units_in_both known.fields_of-self.body known.args.more.now in
-      rw known.push_all.ensures.value (head, body_with known.args.more.now body known.requires,
-        λ short.
-          let old = next (omega only (short, both)) in
-          let more = known.unit_count.ensures.value (omega only (short, both)) in grind_qf);
-}
+pub slots-impl-Slots-ask-returns-clause-grows : goal.slots-impl-Slots-ask-returns-clause-grows-goal
+slots-impl-Slots-ask-returns-clause-grows known = rw known.end-self (
+    grows_by _ _ known.find_or_add-index.ensures.keeps.0 [] (refl, refl, refl, refl)
+      (refl, λ it. it) known.find_or_add-index.ensures.keeps.1 (sym (append-nil _)))
 
-pub sections-impl-Sections-push_head-invariant_of-self :
-    goal.sections-impl-Sections-push_head-invariant_of-self-goal
-sections-impl-Sections-push_head-invariant_of-self known = record {
-  invariant =
-      let (head, body, next) = known.invariant_of-self.invariant in
-      (rw known.push_all.ensures.value
-          (both_loose known.fields_of-self.head known.args.more.now head known.requires),
-        body, next);
-}
+pub slots-impl-Slots-ask-returns-clause-asks : goal.slots-impl-Slots-ask-returns-clause-asks-goal
+slots-impl-Slots-ask-returns-clause-asks known =
+    let given-fact =
+      asks_if_any
+        (record known.args.self.old {
+          own = record known.args.self.old.own { asks = known.borrow-find_or_add.new };
+        })
+        known.find_or_add-index.result
+        (request_for known.args.wanted known.args.arguments.items known.args.path)
+        (to_ℤ w32 (of_ℤ w32 known.slot_offset.result)) known.find_or_add-index.ensures.has
+        (search rules) omega in
+    grind usual
 
-pub sections-impl-Sections-push_mark-invariant_of-self :
-    goal.sections-impl-Sections-push_mark-invariant_of-self-goal
-sections-impl-Sections-push_mark-invariant_of-self known = record {
-  invariant =
-      let (head, body, next) = known.invariant_of-self.invariant in
-      let both = units_in_both known.fields_of-self.body [ Datum.Mark known.fields_of-self.next ] in
-      rw known.push.ensures.value (head, body_with_mark _ body next,
-        λ short. omega only (both, next (omega only (short, both))));
-}
+pub slots-impl-Slots-field_type-returns-clause-asks :
+    goal.slots-impl-Slots-field_type-returns-clause-asks-goal
+slots-impl-Slots-field_type-returns-clause-asks known =
+    let copied = all_equal (both_equal same same) _ _ known.to_vec.ensures.value in grind_qf
 
-pub sections-plan_one-make-requires-clause-ordered :
-    goal.sections-plan_one-make-requires-clause-ordered-goal
-sections-plan_one-make-requires-clause-ordered known =
-    rw known.nodes.ensures.value (known.requires.nodes,
-      one_more_among
-        (value_among known.requires known.args.ty _
-          (rw known.in_ok-value.is at known.ty-value.ensures.value))
-        none_among)
+has_slot : (slots : Slots) (request : Option Request) (found : prelude-Option ℕ)
+    → IfSome found (λ index. HasAt slots.own.asks index request)
+    → IfSome found (HasSlot slots request)
+has_slot _ _ None holds = holds
+has_slot _ none (Some _) _ = tt
+has_slot slots (some _) (Some index) has =
+    (asks_slot slots.own has, omega only (is_inside slots.own.asks index has.is_there))
+
+pub slots-impl-Slots-find_slot-returns : goal.slots-impl-Slots-find_slot-returns-goal
+slots-impl-Slots-find_slot-returns known =
+    has_slot known.args.self.now (request_for known.args.wanted known.args.arguments.items [])
+      known.find.result grind_qf
+
+pub slots-impl-Slots-find_term-returns-then-term-lt16777216 :
+    goal.slots-impl-Slots-find_term-returns-then-term-lt16777216-goal
+slots-impl-Slots-find_term-returns-then-term-lt16777216 known = (in_argument known.args.term,
+    asks_argument known.args.self.now.own known.args.term omega, search rules, omega)
+
+pub slots-impl-Slots-find_term-returns : goal.slots-impl-Slots-find_term-returns-goal
+slots-impl-Slots-find_term-returns known = (in_slot known.in_ok-index.field-0,
+    asks_slot known.args.self.now.own {index = known.in_ok-index.field-0}
+      {request = term_request known.args.term} grind_qf,
+    search rules, omega)
+
+pub slots-impl-Slots-note_required-returns-clause-grows :
+    goal.slots-impl-Slots-note_required-returns-clause-grows-goal
+slots-impl-Slots-note_required-returns-clause-grows known = elim known.if-not-is_required.branch [
+  | inl way ↦ bridge.but known.args.self.new (
+      simp (known.end-self, way.self-own-required-is, way.self-required-is)
+        (grows_by _ _ [] [ known.args.term ] (refl, refl, refl, refl) (refl, λ it. it)
+            (sym (append-nil _))
+            ((simp (known.end-self, way.self-own-required-is, way.self-required-is) at
+              (bridge.beside known.args.self.new way.push.ensures.value)).0),
+          refl))
+  | inr way ↦ grind_qf
+]
+
+pub slots-impl-Slots-note_required-returns-clause-is_required :
+    goal.slots-impl-Slots-note_required-returns-clause-is_required-goal
+slots-impl-Slots-note_required-returns-clause-is_required known =
+    elim known.if-not-is_required.branch [
+      | inl way ↦
+          rw (known.end-self, way.self-own-required-is)
+            (subst⁻¹ (IsIn known.args.term) way.push.ensures.value (last_is_in _ known.args.term))
+      | inr way ↦ grind_qf
+    ]
+
+pub slots-impl-Slots-offset-returns-clause-asks :
+    goal.slots-impl-Slots-offset-returns-clause-asks-goal
+slots-impl-Slots-offset-returns-clause-asks known =
+    let copied = all_equal (both_equal same same) _ _ known.to_vec.ensures.value in grind_qf
+
+pub slots-impl-Slots-reserve_ready-returns-clause-grows :
+    goal.slots-impl-Slots-reserve_ready-returns-clause-grows-goal
+slots-impl-Slots-reserve_ready-returns-clause-grows known = bridge.but known.args.self.new (
+    simp known.end-self
+      (grows_by _ _ [] [] (refl, refl, refl, refl) (refl, λ _. refl) (sym (append-nil _))
+          (sym (append-nil _)),
+        refl))
+
+pub slots-impl-Slots-term-returns-then-term-lt16777216-clause-asks :
+    goal.slots-impl-Slots-term-returns-then-term-lt16777216-clause-asks-goal
+slots-impl-Slots-term-returns-then-term-lt16777216-clause-asks known = rw known.end-self (
+    (in_argument known.args.term, asks_argument known.args.self.old.own known.args.term omega,
+      search rules, omega))

@@ -1,352 +1,364 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Words of which only the total of the lanes counts.
+//! A block that is a loop, read as rows: which row writes a register, and what counts the turns.
 
-ghost { from Rattle.lower_build.specs.Emits use Whole };
-ghost { from Rattle.machine.types use Width };
+ghost { from Rattle.mid.specs.Grown use Sized };
+ghost { from Rattle.mid.specs.Shape use Shaped };
+ghost { from Rattle.mid_func.specs.Filled use Room };
 ghost {
-  from Rattle.vector.specs.Groups use
-    Added, Held, LastWords, Ready as IsReady, Sound, Steady, Wrote, out_of, regs_of, splat_of,
-    twice_of as twiceAs
+  from Rattle.vector.specs.View use
+    Alike, Finds, InPlace, InTable, Turned, Writer, WriterFrom, carried_of, is_w32, line_taken,
+    row_at, row_of, rows_of, written_by
 };
-ghost {
-  from Rattle.vector.specs.Lanes.Totals use
-    Across, Adds, Halved, Kept, Made, Paired, SameSum, Shifted, Takes, Within as InWords,
-    first_of as first_of_, move_line, unit_of, words_by
-};
-ghost { from Rattle.vector_theory.specs.Guards use Gives };
-ghost { from Rattle.vector_theory.specs.Lemmas.Across use up_to };
+ghost { from Rattle.vector_theory.specs.Turns use Carried };
 
-use crate::groups::{Emitter, Group, each, is_wider, vector};
-use ids::Class;
+use crate::rows::zips;
+use crate::sums::totals::WORDS;
+use ids::{Label, Run};
 use machine::{Size, Width};
-use mid::{BinOp, Inst, LaneOp, Operand, Reg, VectorOp};
-use mid_func::operand::{imm, reg};
-use mid_func::{build, lanes};
+use mid::{BinOp, Cond, Func, Inst, LaneOp, Operand, Reg, Term, Test, UnOp};
+use mid_func::operand::{reg, same};
+use mid_func::regs;
+use mid_func::regs::Regs;
 use support::word;
 
-/// A sum takes this many words, one vector register, whatever the count of turns.
-pub const WORDS: u32 = 2;
+/// The most rows that a turn may have. A longer block stays as it is.
+pub const ROWS: usize = 512;
 
-/// A sum by `Add`, `Or` or `Xor` takes this many, the widest register.
-const ADDED_WORDS: u32 = 4;
+/// The most rows that a wide loop takes. A search for one leaves longer blocks alone.
+const MAX_WIDE_ROWS: usize = 128;
 
-/// A product waits long for the one before, so it takes four such registers.
-const MULTIPLIED_WORDS: u32 = 16;
+/// The most rows of a turn that a pass takes.
+pub fn most_rows(holds: bool) -> usize
+    ensures { result ≤ 512 }
+{
+    if holds { ROWS } else { MAX_WIDE_ROWS }
+}
 
-/// The words of a sum by the operation.
-pub fn words_by(op: BinOp) -> u32
-    ensures { result ≡ words_by op }
+/// The block repeats while `count` stands to `end` as `cond` says.
+#[derive(Clone, Copy)]
+pub struct Turn {
+    pub head: Label,
+    pub exit: Label,
+    pub insts: Run,
+    pub cond: Cond,
+    pub w: Width,
+    pub count: Reg,
+    pub end: Operand,
+}
+
+fn is_w32(w: Width) -> bool
+    ensures { result ≡ is_w32 w }
+{
+    match w {
+        Width::W32 => true,
+        Width::W8 | Width::W16 | Width::W64 => false,
+    }
+}
+
+/// Whether a turn may have this line on lanes: the form that `simplify` gives an operation on `f32`
+/// to run it early. A turn's lane holds the line's low lane.
+pub fn takes_line(op: LaneOp, w: Width) -> bool
+    ensures { result ≡ line_taken op w }
 {
     match op {
-        BinOp::Add | BinOp::Or | BinOp::Xor => ADDED_WORDS,
-        BinOp::Mul => MULTIPLIED_WORDS,
-        _ => WORDS,
+        LaneOp::Float { .. }
+        | LaneOp::Each {
+            op: BinOp::Xor | BinOp::And,
+        } => is_w32(w),
+        _ => false,
     }
 }
 
-/// The first `len` words of a group.
-#[derive(Clone, Copy)]
-pub struct Words {
-    pub of: Group,
-    pub len: u32,
-}
-
-pub fn fresh(e: &mut Emitter, w: Width, len: u32) -> Words
-    requires { IsReady e.old × (1 ≤ len) × (len ≤ 1024) }
-    ensures {
-        Added e.old e.new []
-        × InWords e.new result
-        × (result.of.w ≡ w)
-        × (result.len ≡ len)
-        × Made e.old e.new result
-    }
+/// The register that a row of a turn writes. A row of another kind has none.
+pub fn written(inst: Inst) -> Option<Reg>
+    ensures { result ≡ written_by inst }
 {
-    let first = build::fresh(e.out, Class::Float);
-    for counter in 1..len {
-        build::fresh(e.out, Class::Float);
-    }
-    let of = Group { first, step: 1, w };
-    Words { of, len }
-}
-
-/// Joins the upper half of the words to the lower.
-fn halved(e: &mut Emitter, op: BinOp, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a × (2 ≤ a.len) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ a.of.w)
-        × (result.len ≡ a.len / 2)
-        × Wrote e.old e.new (λ φ ρ ρ'. Halved φ ρ ρ' op result a)
-    }
-{
-    let made = fresh(e, a.of.w, a.len / 2);
-    e.need(a.len % 2 == 0);
-    for q in 0..made.len {
-        let upper = a.of.word(q + made.len);
-        e.line(each(op), a.of.w, made.of.word(q), a.of.word(q), upper);
-    }
-    made
-}
-
-/// One word with the total of all.
-pub fn single(e: &mut Emitter, op: BinOp, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ a.of.w)
-        × (result.len ≡ 1)
-        × Wrote e.old e.new (λ φ ρ ρ'. Kept ρ ρ' op result a)
-    }
-{
-    let mut less = a;
-    while less.len > 1 {
-        less = halved(e, op, less);
-    }
-    less
-}
-
-/// The operation at the width `at` on each word of `a` and that word of `b`, as lanes of the width
-/// `to`.
-fn across(e: &mut Emitter, op: LaneOp, at: Width, to: Width, a: Words, b: Group) -> Words
-    requires { IsReady e.old × InWords e.old a × InWords e.old (first_of_ b a.len) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ to)
-        × (result.len ≡ a.len)
-        × Wrote e.old e.new (λ φ ρ ρ'. Across φ ρ ρ' op at result a (first_of_ b a.len))
-    }
-{
-    let made = fresh(e, to, a.len);
-    for q in 0..a.len {
-        e.line(op, at, made.of.word(q), a.of.word(q), b.word(q));
-    }
-    made
-}
-
-/// Each lane of the width `at`, shifted.
-pub fn shifted(e: &mut Emitter, shift: VectorOp, at: Width, a: Words, by: u64) -> Words
-    requires { IsReady e.old × InWords e.old a }
-    ensures {
-        InWords e.new result
-        × (result.len ≡ a.len)
-        × Wrote e.old e.new (λ φ ρ ρ'. Shifted φ ρ ρ' shift at result a by)
-    }
-{
-    let made = fresh(e, at, a.len);
-    let op = vector(shift);
-    for q in 0..a.len {
-        e.line(op, at, made.of.word(q), a.of.word(q), imm(by));
-    }
-    made
-}
-
-/// The lanes added two by two, at twice the width.
-fn pairs(e: &mut Emitter, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ twiceAs a.of.w)
-        × (result.len ≡ a.len)
-        × Wrote e.old e.new (λ φ ρ ρ'. Paired φ ρ ρ' result a)
-    }
-{
-    let w = a.of.w;
-    let to = lanes::twice(w);
-    let mask = e.splat(imm(word::mask(w)), to);
-    let low = across(e, each(BinOp::And), to, to, a, mask);
-    let high = shifted(e, VectorOp::Shr, to, a, word::bits(w) as u64);
-    across(e, each(BinOp::Add), to, to, low, high.of)
-}
-
-/// Lanes of twice the width with the same sum. Four lanes' sum fits one, so the words may be
-/// halved.
-fn doubled(e: &mut Emitter, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ twiceAs a.of.w)
-        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
-    }
-{
-    let wide = pairs(e, a);
-    if wide.len > ADDED_WORDS {
-        halved(e, BinOp::Add, wide)
-    } else {
-        wide
+    match inst {
+        Inst::Move { dst, .. }
+        | Inst::Bin { dst, .. }
+        | Inst::Div { dst, .. }
+        | Inst::Un { dst, .. }
+        | Inst::Zext { dst, .. }
+        | Inst::Sext { dst, .. }
+        | Inst::AssumeFits { dst, .. }
+        | Inst::AssumeIs { dst, .. }
+        | Inst::Set { dst, .. }
+        | Inst::Select { dst, .. }
+        | Inst::Lea { dst, .. }
+        | Inst::Load { dst, .. }
+        | Inst::FloatBin { dst, .. }
+        | Inst::FloatNeg { dst, .. }
+        | Inst::FloatToFloat { dst, .. }
+        | Inst::FloatToInt { dst, .. }
+        | Inst::Lanes { dst, .. }
+        | Inst::Address { dst, .. }
+        | Inst::Three { dst, .. }
+        | Inst::Block { dst, .. }
+        | Inst::IntToFloat { dst, .. } => Some(dst),
+        _ => None,
     }
 }
 
-/// Lanes of the width `to` with the same sum.
-pub fn widened(e: &mut Emitter, a: Words, to: Width) -> Words
-    requires { IsReady e.old × InWords e.old a }
-    ensures {
-        InWords e.new result
-        × (e.new.ok ≡ true → result.of.w ≡ to)
-        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
+impl Turn {
+    pub fn len(&self) -> usize
+        ensures { result ≡ self.now.insts.len }
+    {
+        self.insts.len as usize
     }
-{
-    let mut now = a;
-    while is_wider(to, now.of.w) {
-        now = doubled(e, now);
-    }
-    e.need(now.of.w == to);
-    now
-}
 
-/// Lanes of the width `to` whose sum is that of the group's lanes, which are at most `most`.
-pub fn added(e: &mut Emitter, a: Group, most: u64, to: Width) -> Words
-    requires { IsReady e.old × Held e.old a × (e.old.turns ≤ 64) }
-    ensures {
-        InWords e.new result
-        × (e.new.ok ≡ true → result.of.w ≡ to)
-        × Wrote e.old e.new (λ φ ρ ρ'. Adds e.old.turns ρ ρ' result a most)
+    pub fn row(&self, f: &Func, row: usize) -> Inst
+        requires { InTable f.now self.now × (row < self.now.insts.len) }
+        ensures { result ≡ row_at f.now self.now row }
+    {
+        f.insts[self.insts.first as usize + row]
     }
-{
-    let len = e.words(a.w);
-    e.must_fill(a.w);
-    e.need(!is_wider(to, a.w) || most <= word::mask(a.w));
-    if a.w == Width::W8 && to == Width::W64 {
-        let of = e.with(vector(VectorOp::SumAbs), a, 0).at(to);
-        return Words { of, len };
-    }
-    if a.w == Width::W16 && is_wider(to, a.w) && most <= 0x7fff {
-        let of = e.with(vector(VectorOp::MulAdd), a, 1).at(Width::W32);
-        return widened(e, Words { of, len }, to);
-    }
-    widened(e, Words { of: a, len }, to)
-}
 
-/// The sum's words with the part taken in.
-pub fn taken(e: &mut Emitter, sum: Group, op: BinOp, part: Words) -> Group
-    requires { IsReady e.old × InWords e.old (first_of_ sum (words_by op)) × InWords e.old part }
-    ensures {
-        InWords e.new (first_of_ result (words_by op))
-        × (result.w ≡ sum.w)
-        × Wrote e.old e.new (λ φ ρ ρ'.
-          Takes ρ ρ' op (first_of_ result (words_by op)) (first_of_ sum (words_by op)) part)
-        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
+    /// Whether a row writes the register by adding a number to what a carried row takes, as a
+    /// counter's is.
+    fn is_stepped(&self, f: &Func, r: Reg) -> bool
+        requires { InTable f.now self.now }
+    {
+        let Some(row) = self.writer(f, r) else {
+            return false;
+        };
+        let Inst::Bin {
+            op: BinOp::Add,
+            lhs,
+            rhs: Operand::Imm { .. },
+            ..
+        } = self.row(f, row)
+        else {
+            return false;
+        };
+        let Operand::Reg { reg } = self.origin(f, lhs) else {
+            return false;
+        };
+        let Some(from) = self.writer(f, reg) else {
+            return false;
+        };
+        self.carried(f, from).is_some()
     }
-{
-    let len = words_by(op);
-    let mut less = part;
-    while less.len > len {
-        less = halved(e, op, less);
-    }
-    e.need(less.of.w == sum.w);
-    let made = fresh(e, sum.w, len).of;
-    for q in 0..len {
-        if q < less.len {
-            e.line(each(op), sum.w, made.word(q), sum.word(q), less.of.word(q));
-        } else {
-            let dst = Reg {
-                id: made.first.id + q,
-            };
-            let src = sum.word(q);
-            e.put(Inst::Move { dst, src });
+
+    /// The first row from `from` on that writes the register.
+    pub fn writer_from(&self, f: &Func, r: Reg, from: usize) -> Option<usize>
+        requires { InTable f.now self.now }
+        ensures { WriterFrom f.now self.now r from result }
+    {
+        for row in from..self.len() {
+            if let Some(dst) = written(self.row(f, row)) {
+                if dst.id == r.id {
+                    return Some(row);
+                }
+            }
         }
+        None
     }
-    made
+
+    pub fn writer(&self, f: &Func, r: Reg) -> Option<usize>
+        requires { InTable f.now self.now }
+        ensures { Writer f.now self.now r result }
+    {
+        self.writer_from(f, r, 0)
+    }
+
+    /// The register that the row takes from the turn before, if it is such a move.
+    pub fn carried(&self, f: &Func, row: usize) -> Option<Reg>
+        requires { InTable f.now self.now × (row < self.now.insts.len) }
+        ensures { result ≡ carried_of (row_of f.now self.now row) }
+    {
+        if let Inst::Move {
+            src: Operand::Reg { reg },
+            ..
+        } = self.row(f, row)
+        {
+            if let Some(_) = self.writer_from(f, reg, row + 1) {
+                return Some(reg);
+            }
+        }
+        None
+    }
+
+    /// Where the operand's value first stood in this turn: moves and assumptions pass it on.
+    pub fn origin(&self, f: &Func, a: Operand) -> Operand
+        requires { InTable f.now self.now }
+        ensures { Alike f.now self.now result a }
+    {
+        let mut now = a;
+        let mut row = self.len();
+        while row > 0 {
+            row -= 1;
+            match self.row(f, row) {
+                Inst::Move { dst, src } if same(now, reg(dst)) => {
+                    if let None = self.carried(f, row) {
+                        now = src;
+                    }
+                }
+                Inst::AssumeFits { dst, src, .. } if same(now, reg(dst)) => now = reg(src),
+                _ => {}
+            }
+        }
+        now
+    }
+
+    /// Whether a row takes the register from the turn before.
+    pub fn is_carried(&self, f: &Func, r: Reg) -> bool
+        requires { InTable f.now self.now }
+        ensures {
+            (result ≡ true → Carried (rows_of f.now self.now) r.id)
+            × (result ≡ false → ¬ Carried (rows_of f.now self.now) r.id)
+        }
+    {
+        for row in 0..self.len() {
+            if let Some(phi) = self.carried(f, row) {
+                if phi.id == r.id {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether the row writes a register of its own, and reads only what is written before it,
+    /// unless it takes a register from the turn before.
+    fn is_in_order(&self, f: &Func, row: usize, list: &mut Regs) -> bool
+        requires { InTable f.now self.now × (row < self.now.insts.len) × Room list.old }
+        ensures { Room list.new × (result ≡ true → InPlace f.now self.now row) }
+    {
+        let inst = self.row(f, row);
+        match written(inst) {
+            Some(dst) => {
+                if let Some(_) = self.writer_from(f, dst, row + 1) {
+                    return false;
+                }
+            }
+            None => match inst {
+                Inst::Nop | Inst::Store { .. } => {}
+                _ => return false,
+            },
+        }
+        if let Some(_) = self.carried(f, row) {
+            return true;
+        }
+        regs::reads(f, &inst, list);
+        for k in 0..list.len {
+            if let Some(_) = self.writer_from(f, list.regs[k], row) {
+                return false;
+            }
+        }
+        true
+    }
 }
 
-/// One word for all: the number as it is, or the register's low bits in each lane.
-pub fn unit(e: &mut Emitter, of: Operand, w: Width) -> Group
-    requires { IsReady e.old }
-    ensures {
-        Steady e.old e.new
-        × Sound result
-        × (result.step ≡ 0)
-        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
-        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.first.id ≡ unit_of w ρ of)
-    }
+/// The condition with its operands the other way round.
+fn swapped(cond: Cond) -> Cond
+    ensures { Turned cond result }
 {
-    let src = match of {
-        Operand::Imm { .. } => of,
-        Operand::Reg { reg: whole } => {
-            let general = in_general(e, whole);
-            reg(spread(e, general, w))
-        }
+    match cond {
+        Cond::Eq | Cond::Ne => cond,
+        Cond::Ult => Cond::Ugt,
+        Cond::Ule => Cond::Uge,
+        Cond::Ugt => Cond::Ult,
+        Cond::Uge => Cond::Ule,
+        Cond::Slt => Cond::Sgt,
+        Cond::Sle => Cond::Sge,
+        Cond::Sgt => Cond::Slt,
+        Cond::Sge => Cond::Sle,
+    }
+}
+
+/// Whether the loop seems to take enough turns to fill a word with bytes, but not a register. One
+/// that ends below 8 is likely to count down, from any height.
+pub fn is_short(t: &Turn) -> bool {
+    match t.end {
+        Operand::Imm { bits } => 8 <= bits && bits < 8 * WORDS as u64,
+        Operand::Reg { .. } => false,
+    }
+}
+
+/// Whether a division by the operand may trap: at 0, or at -1 where it is signed.
+fn may_trap(s: Size, by: Operand) -> bool {
+    let Operand::Imm { bits } = by else {
+        return true;
     };
-    let made = e.fresh(w, 0);
-    e.put(Inst::Move {
-        dst: made.first,
-        src,
-    });
-    made
+    let w = word::width_of(s);
+    word::low(w, bits) == 0 || word::low(w, bits) == word::mask(w)
 }
 
-fn spread(e: &mut Emitter, src: Reg, w: Width) -> Reg
-    requires { IsReady e.old }
-    ensures {
-        Steady e.old e.new
-        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ splat_of w (ρ src.id))
-    }
+/// Whether a wide loop may take the turn: it has none of the rows that only a copy takes. A wide
+/// loop writes only the rows whose results it needs, so it would lose a prefetch, or a division
+/// that is there to trap.
+pub fn is_plain(f: &Func, t: &Turn) -> bool
+    requires { InTable f.now t.now }
 {
-    let low = e.spare();
-    e.put(Inst::Zext {
-        from: w,
-        dst: low,
-        src,
-    });
-    let dst = e.spare();
-    e.put(Inst::Bin {
-        op: BinOp::Mul,
-        s: Size::S64,
-        dst,
-        lhs: reg(low),
-        rhs: imm(lanes::units(w)),
-    });
-    dst
+    for row in 0..t.len() {
+        match t.row(f, row) {
+            Inst::Lanes { op, w, .. } => {
+                if !zips::keeps_word(op, w) && zips::halves(op, w).is_none() {
+                    return false;
+                }
+            }
+            Inst::Div { s, rhs, .. } => {
+                if may_trap(s, rhs) {
+                    return false;
+                }
+            }
+            Inst::Address { .. }
+            | Inst::Un {
+                op: UnOp::Prefetch,
+                ..
+            } => return false,
+            _ => {}
+        }
+    }
+    true
 }
 
-/// The register in a general register: it may be of another class, which the lines of `spread`
-/// may not read.
-fn in_general(e: &mut Emitter, src: Reg) -> Reg
-    requires { IsReady e.old }
-    ensures {
-        Steady e.old e.new
-        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ ρ src.id)
+/// The block as a turn, if it repeats on a test of a register.
+pub fn find(f: &Func, head: Label, list: &mut Regs, most: usize) -> Option<Turn>
+    requires {
+        Sized f.now × Shaped f.now × (head.id < f.now.nblocks) × Room list.old × (most ≤ 512)
     }
+    ensures { Room list.new × Finds f.now head result }
 {
-    let dst = e.spare();
-    e.put(Inst::Move { dst, src: reg(src) });
-    dst
-}
-
-/// The last words of the group, as many as a sum takes.
-pub fn last(e: &mut Emitter, a: Group) -> Group
-    requires { IsReady e.old × Held e.old a }
-    ensures { LastWords e.old e.new a result }
-{
-    let len = e.words(a.w);
-    e.must_fill(a.w);
-    e.need(len >= WORDS);
-    let made = fresh(e, a.w, WORDS).of;
-    if len < WORDS {
-        return made;
+    let block = &f.blocks[head.id as usize];
+    let Term::Branch {
+        test: Test::Int { cond, w, lhs, rhs },
+        yes,
+        no: exit,
+    } = block.term
+    else {
+        return None;
+    };
+    if yes.id != head.id || exit.id == head.id || block.insts.len as usize > most {
+        return None;
     }
-    let from = len - WORDS;
-    for q in 0..WORDS {
-        let dst = Reg {
-            id: made.first.id + q,
-        };
-        let src = a.word(from + q);
-        e.put(Inst::Move { dst, src });
+    let Operand::Reg { reg: count } = lhs else {
+        return None;
+    };
+    let mut turn = Turn {
+        head,
+        exit,
+        insts: block.insts,
+        cond,
+        w,
+        count,
+        end: rhs,
+    };
+    if let Operand::Reg { reg: other } = rhs {
+        if turn.writer(f, other).is_some() {
+            if !turn.is_stepped(f, count) {
+                turn.cond = swapped(cond);
+                turn.count = other;
+                turn.end = lhs;
+            }
+        }
     }
-    made
-}
-
-/// Moves the first `len` words of `from` to `to`.
-pub fn assign(e: &mut Emitter, to: Group, from: Group, len: u32)
-    requires { IsReady e.old × Sound to × Sound from × (len ≤ 1024) }
-    ensures { Added e.old e.new (up_to len (move_line to from)) × (regs_of e.new ≡ regs_of e.old) }
-{
-    for q in 0..len {
-        let dst = Reg {
-            id: to.first.id + q,
-        };
-        let src = from.word(q);
-        build::push(e.out, Inst::Move { dst, src });
+    for row in 0..turn.len() {
+        if !turn.is_in_order(f, row, list) {
+            return None;
+        }
     }
+    Some(turn)
 }

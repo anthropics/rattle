@@ -1,555 +1,1016 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! AnTT names for Lean's constants, binders, fields and modules.
+//! Notation: terms of out.rs are written by the rows of base/notation/TrNote.lean. A row is a Lean abbrev, whose translated body is the pattern.
+use crate::big::Big;
 use crate::env::*;
 use crate::level::{self, ItemId};
-use crate::term::*;
+use crate::out::*;
+use crate::sig::*;
+use crate::term::{N::*, E, LN};
+use crate::tr::*;
 use crate::util::*;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
-const KEYWORDS: &str = "data record deriving module where use mod pub package open as unfoldable abbrev axiom unfold unfolding ruleset mutual infix infixl infixr elim let in do λ Type 𝕀 𝔽 coe fcoe tcoe hcom com instance pattern syntax → × ↦ = | : [ ] ← ⊔ ∀ ∧ ∨ _";
-const PRIM: &str = "rw rw⁻¹ simp search grw cc omega grind grind_qf hlevel assumption reify first_of cap V vin vproj in_s out_s Id refl J tr J' coerced Unit tt IsProp IsSet ⊥ absurd ¬◌ Dec yes no Discrete ∥◌∥₁ ∣◌∣₁ squash₁ ∥∥₁_rec Path";
-const KEPT: &str = "atom atomₙ atomᵥ atomₚ ml std native Prim Lib some none inl inr true false zero suc nil cons lt eq gt sym ap subst U El Ω at only with out";
-
+type Fix = Option<(char, u16)>;
 #[derive(Default)]
-pub struct Names {
-    /// By Lean's name; empty if it is no constant.
-    own: Vec<String>,
-    taken: Set<String>,
-    keywords: Set<&'static str>,
-    /// The whole module of a name that is written by hand.
-    homes: Map<String, String>,
-    ctors: Set<String>,
-    by_name: Map<String, Name>,
-    parts: RwLock<Map<String, Name>>,
-    /// The names of the lemmas for proofs of classes, by their keys; and all of them.
-    found: RwLock<(Map<String, String>, Set<String>)>,
-    modules: Vec<String>,
-    module_ids: Map<String, u32>,
-    /// What no readable binder is called.
-    reserved: Set<String>,
-    /// Names that the base only uses: the table may have them.
-    brought: Set<String>,
-    labels: Map<Name, Vec<String>>,
-    made: RwLock<Map<Name, Vec<String>>>,
-}
-/// No further lemma gets a name, as no draft would declare it.
-pub static CLOSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-const RESERVED: &str = "atom atomₙ atomᵥ atomₚ ml std native Prim Lib yes no refl tt zero suc true false some none inl inr rw simp omega grind hlevel assumption reify split at only with if then else out Id El Coded";
-/// The constructors that calls of reify name.
-const ATOMS: [(&str, &str); 4] = [("Solver.Expr.var", "atom"), ("Solver.Exp.nvar", "atomₙ"), ("Solver.Vec.vec", "atomᵥ"), ("Solver.Fm.atom", "atomₚ")];
-static NAMES: OnceLock<Names> = OnceLock::new();
-/// base: the folder base, with the library's Base, SolverAdapter and Link in src (tables.sh). The names in TR_NAMES were given before, and stay.
-pub fn init(base: &str) { let _ = NAMES.set(Names::build(base)); }
-pub fn names() -> &'static Names { NAMES.get().unwrap() }
-
-fn components(s: &str) -> Vec<&str> {
-    let (mut r, mut from, mut deep) = (vec![], 0, false);
-    for (i, c) in s.char_indices() {
-        match c { '«' => deep = true, '»' => deep = false, '.' if !deep => { r.push(&s[from..i]); from = i + 1 } _ => {} }
+pub struct Row { lean: String, rule: bool, main: String, form: String, fix: [Fix; 2], home: [String; 2], also: bool, /** 1 to 4: the flags checked, cat, after and shown */ checked: u8, num: Option<String>, lit: Option<String>, head: Vec<String>, late: Option<String>, var: Option<String>, levels: bool, wrap: Vec<String>, pattern: bool, soft: bool, el: bool, pub never: bool, first: bool, novar: Option<String> }
+static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
+static BY: OnceLock<Map<Name, usize>> = OnceLock::new();
+static FIX: OnceLock<Map<String, (char, u16)>> = OnceLock::new();
+fn rows() -> &'static [Row] { ROWS.get().map_or(&[], |r| &r[..]) }
+pub fn row(c: Name) -> Option<&'static Row> { BY.get()?.get(&c).map(|&k| &rows()[k]) }
+/// Reads the rows, and joins their constants to the dump where it has all that they name.
+pub fn join(env: &mut Env, base: &str) {
+    let (mut rs, mut fix) = (vec![], Map::default());
+    let own = std::fs::read_to_string(format!("{base}/../src/Base/Notation.antt")).unwrap_or_default();
+    let table = std::fs::read_to_string(format!("{base}/../NAMES.tsv")).unwrap_or_default();
+    let text = std::fs::read_to_string(format!("{base}/TrNote.lean")).unwrap();
+    for l in text.lines().skip_while(|l| !l.starts_with("end TrMeta")) {
+        let rule = l.starts_with("rule ");
+        if !rule && !l.starts_with("note ") { continue }
+        let q: Vec<&str> = l.splitn(3, '"').collect();
+        let w: Vec<&str> = q[1].split(' ').collect();
+        let twin = |c: &str| table.lines().any(|l| l.strip_prefix(c).is_some_and(|l| l.starts_with("\tgeneric\ttwin")));
+        if w.iter().any(|x| x.strip_prefix("twin=").is_some_and(|c| !twin(c)) || x.strip_prefix("alone=").is_some_and(twin)) { continue }
+        let mut r = Row { lean: format!("{}.{}", if rule { "TrRw" } else { "TrNote" }, q[0][5..].trim()), rule, ..Default::default() };
+        if !rule {
+            let f = |s: &str| if s == "-" { None } else { Some((s.chars().next().unwrap(), s[1..].parse::<u16>().unwrap())) };
+            let (a, b) = w[2].split_once('/').unwrap_or((w[2], w[2]));
+            (r.main, r.form, r.fix) = (w[0].into(), if w[1] == "-" { "" } else { w[1] }.into(), [f(a), f(b)]);
+            for (n, x) in [(&r.main, r.fix[0]), (&r.form, r.fix[1])] { if let Some(x) = x { fix.insert(n.clone(), x); } }
+        }
+        for x in &w[if rule { 0 } else { 3 }..] {
+            if let Some(h) = x.strip_prefix('@') { let (a, b) = h.split_once('/').unwrap_or((h, h)); r.home = [a.into(), b.into()] }
+            else if let Some(v) = x.strip_prefix("num=") { r.num = Some(v.into()) }
+            else if let Some(v) = x.strip_prefix("lit=") { r.lit = Some(v.into()) }
+            else if let Some(v) = x.strip_prefix("head=") { r.head = v.split(',').map(String::from).collect() }
+            else if let Some(v) = x.strip_prefix("late=") { r.late = Some(v.into()) }
+            else if let Some(v) = x.strip_prefix("var=") { r.var = Some(v.into()) }
+            else if let Some(v) = x.strip_prefix("wrap=") { r.wrap = v.split(',').map(String::from).collect() }
+            else if *x == "levels" { r.levels = true }
+            else if *x == "pattern" { r.pattern = true }
+            else if *x == "soft" { r.soft = true }
+            else if *x == "el" { r.el = true }
+            else if *x == "never" { r.never = true }
+            else if *x == "first" { r.first = true }
+            else if let Some(v) = x.strip_prefix("novar=") { r.novar = Some(v.into()) }
+            else if *x == "also" { r.also = true } else if *x == "checked" { r.checked = 1 } else if *x == "cat" { r.checked = 2 } else if *x == "after" { r.checked = 3 } else if *x == "shown" { r.checked = 4 }
+        }
+        rs.push(r);
     }
-    r.push(&s[from..]);
+    let want: Vec<(&str, bool)> = rs.iter().map(|r| (&r.lean[..], !r.rule && !r.also && r.home[0].is_empty())).collect();
+    env.join_notes(&format!("{base}/TrNote.dump"), &want);
+    for (n, x) in [("◌≐◌", ('n', 4)), ("◌≭◌", ('n', 4)), ("◌⟺◌", ('n', 0)), ("◌≡◌", ('n', 4)), ("◌≢◌", ('n', 4)), ("¬◌", ('n', 3)), ("◌∨₁◌", ('r', 1)), ("◌⊎◌", ('r', 1)), ("◌↔◌", ('n', 0)), ("◌∙◌", ('r', 30))] { fix.insert(n.into(), x); }
+    for o in ["≤", "<", "≥", ">", "∣", "⊆ₗ", "⊂ₗ"] { fix.insert(format!("◌{o}◌"), ('n', 50)); fix.insert(format!("◌{o}ᵖ◌"), ('n', 50)); }
+    for l in own.lines() { if let Some((k, rest)) = l.split_once(' ').filter(|x| x.0.starts_with("infix")) { let mut w = rest.split(' '); let p = w.next().unwrap().parse().unwrap(); for x in w { fix.insert(x.into(), (k.chars().nth(5).unwrap_or('n'), p)); } } }
+    let _ = BY.set(rs.iter().enumerate().filter_map(|(k, r)| Some((env.ids.get(&r.lean).copied().filter(|&c| env.decls[c as usize].is_some())?, k))).collect());
+    let _ = FIX.set(fix);
+    let _ = ROWS.set(rs);
+}
+pub fn fixity(s: &str) -> Fix { FIX.get()?.get(s).copied() }
+/// The line that stands before the declaration of s.
+pub fn fixity_line(s: &str) -> Option<String> { let (a, p) = fixity(s)?; Some(format!("{} {p} {s}\n", match a { 'l' => "infixl", 'r' => "infixr", _ => "infix" })) }
+/// For names.rs: each name of the table, its constant, whether it is the constant's own, and its module if the base has it.
+pub fn names() -> Vec<(&'static str, Option<Name>, bool, &'static str)> {
+    let mut v = vec![("◌≐◌", None, false, "ml.Base.Logic"), ("◌≭◌", None, false, "ml.Base.Logic"), ("◌⟺◌", None, false, "ml.Base.Logic"), ("ℕ#", None, false, "ml.Base.Notation"), ("⟨◌⟩", None, false, "ml.Base.Codes"), ("⟦◌⟧", None, false, "ml.Base.Notation"), ("CoeFun", None, false, "ml.Base.Notation"), ("↥◌", None, false, "ml.Base.Notation"), ("CoeSort", None, false, "ml.Base.Notation"),
+        ("∃", None, false, "ml.Base.Logic"), ("↥₁◌", None, false, "ml.Base.Notation"), ("CoeType", None, false, "ml.Base.Notation"), ("⇓", None, false, "ml.Base.Notation"), ("⇑", None, false, "ml.Base.Notation"), ("Unwrap", None, false, "ml.Base.Notation"), ("Wrap", None, false, "ml.Base.Notation")];
+    for x in "∀₂ᵖ ∀₃ᵖ ∀₄ᵖ ∀₅ᵖ ∀₆ᵖ ∃₂ᵖ ∃₃ᵖ ∃₄ᵖ ∃₂ ∃₃ ∃₄".split(' ') { v.push((x, None, false, "ml.Base.Logic")) }
+    if rows().is_empty() { return vec![] }
+    for r in rows() { if r.rule { continue } let c = find(&r.lean).filter(|_| !r.also); v.push((&r.main, c, true, &r.home[0])); if !r.form.is_empty() { v.push((&r.form, c, false, &r.home[1])) } }
+    v
+}
+pub fn name(item: ItemId, part: &str) -> Option<String> {
+    let r = row(item)?;
+    match part { "main" | "code" => Some(r.main.clone()), "form" => Some(r.form.clone()), _ => None }
+}
+pub fn is_pattern(name: &str) -> bool { crate::names::names().constant(name).and_then(row).is_some_and(|r| r.pattern) }
+/// antt's own name for a constructor.
+pub fn own(con: &str) -> Option<&'static str> { row(*RULES.get()?.cons.get(con)?).filter(|r| !r.home[0].is_empty()).map(|r| &r.main[..]) }
+/// The notation for a constructor, where the item that is being written may use it.
+pub fn pattern(tr: &mut Tr, con: &str) -> Option<&'static str> {
+    let rs = RULES.get()?;
+    let &c = rs.cons.get(con)?;
+    if let Some(x) = own(con) { return Some(x) }
+    if rs.pos[c as usize] >= rs.pos[level::item_mask(tr.l.item).0 as usize] { return None }
+    tr.l.used.insert((c, "main"));
+    Some(&row(c)?.main)
+}
+/// The slots of a row's constant.
+pub fn slots(tr: &mut Tr, item: ItemId, row: &Row) -> Vec<Slot> {
+    let (c, ls) = tr.own(item);
+    let sig = tr.sig(item);
+    let t = tr.cx.const_type(c, ls);
+    let (xs, r) = tr.open_sig(t, &sig);
+    let mut binders = tr.binders(&xs, &sig, &sig.takes, false);
+    if let Some(k) = row.late.as_ref().and_then(|n| binders.iter().position(|b| b.name == *n)) {
+        binders[k].mode = Mode::Implicit;
+        let (x, at) = (tr.l.o.var(binders[k].var), binders.iter().position(|b| b.mode == Mode::Explicit).unwrap() + 1);
+        let (ty, var) = (tr.l.o.raw("i$, [ 1 = 1 ↦ $ ]", &[binders[k].ty, x]), tr.l.o.new_var("by", 999));
+        binders.insert(at, Binder { mode: Mode::Explicit, name: "by".into(), var, ty });
+    }
+    if row.home[0].is_empty() && !row.rule {
+        let told = told(&tr.l.o, binders.iter().filter(|b| b.mode == Mode::Explicit).map(|b| b.ty).collect());
+        for b in &mut binders { if b.mode == Mode::Inst && told.contains(&b.var) { b.mode = Mode::Implicit } }
+    }
+    let slot = |name: &str, result, body| Slot { name: name.into(), lean: show(c).into(), kind: "def", levels: level::level_params(item), binders: binders.clone(), result, body: Body::Term(body), abbrev: true, instance: false, unfolding: vec![], mutual: 0 };
+    if row.rule {
+        let ys = tr.cx.spine(r).1;
+        let (a, b) = if let Sort(_) = tr.cx.n(ys[0]) { (tr.ty(ys[1]), tr.ty(ys[2])) } else { (tr.val(ys[1]), tr.val(ys[2])) };
+        return vec![slot("", a, b)];
+    }
+    let v = tr.cx.const_value(c, ls).unwrap();
+    let b = tr.cx.beta(v, &xs);
+    // the row's own type knows nothing of seal.rs
+    let t = tr.cx.infer(b);
+    let (mut todo, mut seen, mut r) = (vec![t], Set::default(), r);
+    while let Some(e) = todo.pop() { if seen.insert(e) { if matches!(tr.cx.n(e), Const(k, _) if env().casts.contains(&k)) { r = t } tr.cx.n(e).map(|x, _| { todo.push(x); x }); } }
+    let result = tr.result(r, sig.res);
+    let body = if sig.res == Res::Former { tr.ty(b) } else { tr.data_arg(b, r) };
+    let body = if row.pattern && RULES.get().is_some() {
+        let k = tr.name(tr.cx.head_const(b).unwrap(), "con");
+        let vs: Vec<A> = binders.iter().filter(|x| x.mode == Mode::Explicit).map(|x| tr.l.o.var(x.var)).collect();
+        tr.l.o.call(&k, "", &vs)
+    } else { body };
+    let mut out = vec![slot(&row.main, result, body)];
+    if sig.res == Res::Pred && !row.form.is_empty() {
+        let s = tr.shape_of(b, Style::Native, false);
+        let (l, f) = (tr.form_lev(s, b), tr.form_ty(s, b));
+        let u = tr.l.o.univ(&l);
+        out.push(slot(&row.form, u, f))
+    }
+    out
+}
+
+enum Pat { Var(usize), Bound(V), Global(String, Vec<String>), App(Box<Pat>, Box<Pat>), Named(Box<Pat>, Mode, String, Box<Pat>), Lam(V, String, Box<Pat>), Pi(V, String, Box<Pat>, Box<Pat>), Sigma(V, String, Box<Pat>, Box<Pat>),
+    Proj(Box<Pat>, String), Univ(String), Nat(Big) }
+impl Pat {
+    fn count(&self, i: usize) -> usize {
+        match self { Pat::Var(j) => (*j == i) as usize, Pat::App(a, b) | Pat::Named(a, _, _, b) | Pat::Pi(_, _, a, b) | Pat::Sigma(_, _, a, b) => a.count(i) + b.count(i), Pat::Lam(_, _, a) | Pat::Proj(a, _) => a.count(i), _ => 0 }
+    }
+    fn has(&self, v: V) -> bool {
+        match self { Pat::Bound(w) => *w == v, Pat::App(a, b) | Pat::Named(a, _, _, b) | Pat::Pi(_, _, a, b) | Pat::Sigma(_, _, a, b) => a.has(v) || b.has(v), Pat::Lam(_, _, a) | Pat::Proj(a, _) => a.has(v), _ => false }
+    }
+    fn spine(&self) -> (&Pat, Vec<(Mode, &str, &Pat)>) {
+        let (mut h, mut xs) = (self, vec![]);
+        loop { match h { Pat::App(f, x) => { xs.push((Mode::Explicit, "", &**x)); h = f } Pat::Named(f, m, l, x) => { xs.push((*m, &l[..], &**x)); h = f } _ => break } }
+        xs.reverse();
+        (h, xs)
+    }
+}
+fn pat(o: &Out, vars: &[V], a: A) -> Pat {
+    let go = |a| Box::new(pat(o, vars, a));
+    let hint = |v: V| o.text(o.vars[v as usize].hint).to_string();
+    match o.n(a) {
+        AN::Var(v) => vars.iter().position(|&w| w == v).map_or(Pat::Bound(v), Pat::Var),
+        AN::Global(g, l) => Pat::Global(o.text(g).into(), o.text(l).split(", ").filter(|x| !x.is_empty()).map(String::from).collect()),
+        AN::App(f, x) => Pat::App(go(f), go(x)),
+        AN::Named(f, m, l, x) => Pat::Named(go(f), m, o.text(l).into(), go(x)),
+        AN::Lam(v, b) => match *go(b) { Pat::App(f, x) if matches!(*x, Pat::Bound(w) if w == v) && !f.has(v) => *f, b => Pat::Lam(v, hint(v), Box::new(b)) },
+        AN::Pi(_, v, t, b) => Pat::Pi(v, hint(v), go(t), go(b)),
+        AN::Sigma(v, t, b) => Pat::Sigma(v, hint(v), go(t), go(b)),
+        AN::Proj(x, l) => Pat::Proj(go(x), o.text(l).into()),
+        AN::Univ(l) => Pat::Univ(o.text(l).into()),
+        AN::Nat(k) => Pat::Nat(o.nats[k as usize].clone()),
+        AN::Ann(_, e) => pat(o, vars, e),
+        n => crate::fail!("note", "no pattern of {n:?}"),
+    }
+}
+struct Rule { lhs: Pat, rhs: Pat, vars: Vec<String>, levels: Vec<String>, need: usize, num: Option<usize>, lit: Option<usize>, checked: u8, head: Option<(usize, Vec<String>)>,
+    /** the constant with the slot, and its place */ item: Option<ItemId>, pos: u32, lenient: bool, var: Option<usize>, novar: Option<usize>, strict: bool, soft: bool, /** the structure of each variable */ kinds: Vec<Option<Name>>, /** an instance that must stand as it is */ must: String, /** the type at which the instance is looked up, and the cast */ at: String, cast: Option<bool>, /** a variable and its type */ wrap: Vec<(usize, Pat)> }
+#[derive(Default)]
+struct Rules { by: Map<String, Vec<Rule>>, /** for λs, by the head of the body */ lams: Map<String, Vec<Rule>>, /** for the λs beside an instance of ConcreteCategory */ family: Map<String, Vec<Rule>>, pos: Vec<u32>, ops: Set<String>, funlike: [String; 6], cons: Map<String, Name>, /** PProd is × */ pairs: bool, /** Lean's names for Prim's */ unit: [String; 2] }
+static RULES: OnceLock<Rules> = OnceLock::new();
+fn key(p: &Pat) -> Option<String> { match p.spine().0 { Pat::Global(g, _) => Some(g.clone()), Pat::Proj(_, l) => Some(format!(".{l}")), Pat::Lam(_, _, b) => Some(format!(".λ{}", key(b)?.trim_start_matches(".λ"))), _ => None } }
+/// Makes the rules, and registers the slots.
+pub fn init(open: &'static Set<ItemId>) {
+    if RULES.get().is_some() { return }
+    let mut rs = Rules { pos: vec![u32::MAX; env().names.len()], ..Default::default() };
+    for (k, c) in crate::items::all_constants().into_iter().enumerate() { rs.pos[c as usize] = k as u32 }
+    // the signatures that the rows need, on all threads
+    let cs: Vec<Name> = rows().iter().filter_map(|r| find(&r.lean)).collect();
+    parallel(crate::items::threads(), cs.len(), || { let mut t = Tr::new(); t.open = Some(open); t }, |t, k| { let _ = attempt(|| t.translate(cs[k], false)); });
+    let mut tr = Tr::new();
+    tr.open = Some(open);
+    let own: Map<&str, Name> = names().into_iter().filter_map(|x| Some((x.0, x.1.filter(|_| x.3.is_empty())?))).collect();
+    for row in rows() {
+        let Some(c) = find(&row.lean).filter(|_| !row.never && (!row.pattern || row.home[0].is_empty())) else { continue };
+        let r = attempt(|| {
+            let d = tr.translate(c, false);
+            if let Some(f) = d.fail { std::panic::panic_any(f) }
+            let mut out = vec![];
+            for s in &d.slots {
+                let s = crate::inst::slot(&mut tr, s);
+                if !row.rule && !row.also && row.home[0].is_empty() { crate::pretty::register(&tr.l.o, &s) }
+                let Body::Term(b) = s.body else { unreachable!() };
+                let (l, r) = if row.rule { (s.result, b) } else { 
+                    let (f, mut bs) = (tr.l.o.global(&s.name, &if row.late.is_some() { String::new() } else { s.levels.join(", ") }), s.binders.clone());
+                    if let Some(k) = row.late.as_ref().and_then(|n| bs.iter().position(|b| b.name == *n)) {
+                        let x = bs.remove(k);
+                        bs.iter_mut().find(|b| b.name == "by").unwrap().var = x.var;
+                        let told = told(&tr.l.o, vec![x.ty]);
+                        bs.retain(|b| b.mode != Mode::Implicit || !told.contains(&b.var));
+                    }
+                    (b, tr.at_vars(f, &bs))
+                };
+                let vars: Vec<V> = s.binders.iter().map(|b| b.var).collect();
+                let (mut lhs, mut rhs) = (pat(&tr.l.o, &vars, l), pat(&tr.l.o, &vars, r));
+                let at = |n: &str| s.binders.iter().position(|b| b.name.trim_end_matches('\'') == n);
+                let (num, lit) = (row.num.as_ref().and_then(|n| at(n)), row.lit.as_ref().and_then(|n| at(n)));
+                loop {
+                    let (Pat::App(f, x), Pat::App(g, y)) = (&lhs, &rhs) else { break };
+                    let (&Pat::Var(i), &Pat::Var(j)) = (&**x, &**y) else { break };
+                    if i != j || f.count(i) + g.count(i) > 0 || num == Some(i) || lit == Some(i) || row.wrap.iter().chain(&row.var).any(|n| at(n) == Some(i)) { break }
+                    let (Pat::App(f, _), Pat::App(g, _)) = (lhs, rhs) else { unreachable!() };
+                    (lhs, rhs) = (*f, *g);
+                }
+                let left = rhs.spine().1.iter().filter(|x| x.0 == Mode::Explicit).count();
+                let holes = s.name.matches('◌').count();
+                let need = if row.home[0].is_empty() && (holes > 2 || left > 0 || row.fix[0].is_none()) { holes.saturating_sub(left) } else { 0 };
+                let mut heads = vec![];
+                fn globals<'a>(p: &'a Pat, r: &mut Vec<&'a str>) { let (h, xs) = p.spine(); if let Pat::Global(g, _) = h { r.push(g) } for x in xs { globals(x.2, r) } }
+                globals(&rhs, &mut heads);
+                let item = heads.iter().filter_map(|g| own.get(g).copied()).max_by_key(|&c| rs.pos[c as usize]);
+                let lenient = !row.soft && lhs.spine().1.iter().any(|x| x.0 == Mode::Explicit && !matches!(x.2, Pat::Var(_) | Pat::Nat(_)));
+                let kinds = vars.iter().map(|&v| { let x = tr.l.vars.iter().find(|(k, w)| **w == v && !k.1)?.0.0; let t = tr.cx.local_type(x); structure(&mut tr, t) }).collect();
+                let head = row.head.first().map(|v| (at(v).unwrap(), row.head[1..].iter().filter_map(|n| find(n)).map(|c| crate::base::item_name(c, "main")).collect()));
+                out.push(Rule { lhs, rhs, vars: s.binders.iter().map(|b| b.name.clone()).collect(), levels: s.levels.clone(), need, num, lit, checked: row.checked, head, item, pos: item.map_or(0, |c| rs.pos[c as usize]), lenient, var: row.var.as_ref().and_then(|n| at(n)), novar: row.novar.as_ref().and_then(|n| at(n)), strict: row.levels, soft: row.soft, kinds, must: String::new(), at: String::new(), cast: None,
+                    wrap: row.wrap.iter().map(|n| { let k = at(n).unwrap(); (k, pat(&tr.l.o, &vars, s.binders[k].ty)) }).collect() });
+            }
+            out
+        });
+        match r {
+            Ok(v) => for r in v { match key(&r.lhs) { Some(k) => match k.strip_prefix(".λ") { Some(k) => rs.lams.entry(k.into()).or_default().push(r), None => { let v = rs.by.entry(k).or_default(); v.insert(if row.first { 0 } else { v.len() }, r) } }, None => {} } },
+            Err(f) => eprintln!("note {}: {} {}", row.lean, f.kind, f.msg),
+        }
+    }
+    let concrete = find("CategoryTheory.ConcreteCategory");
+    for c in crate::items::all_constants() {
+        if cast(c).is_none() && !carrier(c) && !(decl(c).instance && concrete.is_some_and(|k| env().constants(decl(c).ty).contains(&k))) { continue }
+        STASH.take(); FAMILY.take();
+        let Ok(Some(r)) = attempt(|| {
+            let d = tr.translate(c, false);
+            for s in &d.slots { if s.lean.is_empty() { crate::pretty::register(&tr.l.o, s) } }
+            for (lhs, rhs, vars) in FAMILY.take() {
+                let (name, vs) = (crate::base::item_name(c, "main"), vars.iter().map(|v| v.0).collect::<Vec<V>>());
+                let (g, bs) = (tr.own_global(c, "main"), d.slots.iter().find(|s| s.name == name)?.binders.clone());
+                let (me, lhs) = (tr.at_vars(g, &bs), crate::inst::calls(&mut tr, lhs));
+                let both = tr.l.o.call("", "", &[me, lhs]);
+                rs.family.entry(name.clone()).or_default().push(Rule { lhs: pat(&tr.l.o, &vs, both), rhs: pat(&tr.l.o, &vs, rhs), vars: vars.into_iter().map(|v| v.1).collect(), levels: level::level_params(c), need: 0, num: None, lit: None, checked: 0, head: None,
+                    item: Some(c), pos: rs.pos[c as usize], lenient: false, var: None, novar: None, strict: false, soft: false, kinds: vec![], must: name, at: String::new(), cast: None, wrap: vec![] });
+            }
+            let mut out = vec![];
+            for (lhs, rhs, vars) in STASH.take() {
+                let (lhs, rhs, vs) = (crate::inst::calls(&mut tr, lhs), crate::inst::calls(&mut tr, rhs), vars.iter().map(|v| v.0).collect::<Vec<V>>());
+                let (lhs, rhs) = (pat(&tr.l.o, &vs, lhs), pat(&tr.l.o, &vs, rhs));
+                let class = matches!(rhs.spine().0, Pat::Global(g, _) if matches!(&g[..], "⇓" | "⇑" | "↥₁◌" | "⟦◌⟧"));
+                let lenient = matches!(rhs, Pat::App(..)) || !class;
+                let at = rhs.spine().1.first().filter(|_| class).and_then(|x| key(x.2)).unwrap_or_default();
+                out.push(Rule { lhs, rhs, vars: vars.into_iter().map(|v| v.1).collect(), levels: level::level_params(c), need: !lenient as usize, num: None, lit: None, checked: 0, head: None,
+                    item: Some(c), pos: rs.pos[c as usize], lenient, var: None, novar: None, strict: false, soft: false, kinds: vec![], must: crate::base::item_name(c, "main"), at, cast: cast(c).map(|x| x.1), wrap: vec![] });
+            }
+            Some(out)
+        }).inspect_err(|f| eprintln!("note {}: {} {}", show(c), f.kind, f.msg)) else { continue };
+        for r in r { if let Some(k) = key(&r.lhs) { let v = rs.by.entry(k).or_default(); v.insert(if carrier(c) { v.len() } else { 0 }, r) } }
+    }
+    for c in crate::items::all_constants() {
+        let Kind::Def(v, _) = decl(c).kind else { continue };
+        if !env().binders(decl(c).ty).is_empty() || env().size(v) > 12 || !env().constants(v).iter().any(|&k| show(k) == "CategoryTheory.Bundled") { continue }
+        let Ok(Some(r)) = attempt(|| {
+            let d = tr.translate(c, false);
+            let s = d.slots.iter().find(|s| s.name.ends_with("-coded"))?;
+            let (Body::Term(b), g) = (&s.body, tr.l.o.global(&s.name, &s.levels.join(", "))) else { return None };
+            Some(Rule { lhs: pat(&tr.l.o, &[], *b), rhs: pat(&tr.l.o, &[], g), vars: vec![], levels: s.levels.clone(), need: 0, num: None, lit: None, checked: 0, head: None,
+                item: Some(c), pos: rs.pos[c as usize], lenient: false, var: None, novar: None, strict: false, soft: false, kinds: vec![], must: String::new(), at: "-".into(), cast: None, wrap: vec![] })
+        }) else { continue };
+        if let Some(k) = key(&r.lhs) { rs.by.entry(k).or_default().push(r) }
+    }
+    let name = |s: &str| find(s).map_or(String::new(), |c| crate::base::item_name(c, "main"));
+    for s in ["HAdd.hAdd", "HMul.hMul", "HSub.hSub", "HDiv.hDiv", "Neg.neg", "Inv.inv", "OfNat.ofNat", "OfScientific.ofScientific"] { rs.ops.insert(name(s)); }
+    rs.funlike = [name("DFunLike.coe"), name("SetLike.coe"), name("EquivLike.toFunLike"), name("Prod.mk"), name("Set.Elem"), name("Subtype")];
+    for r in rows() { if let (true, Some(c)) = (r.pattern, find(&r.lean)) { if let Kind::Def(v, _) = decl(c).kind { for k in env().constants(v) { if let Kind::Ctor { .. } = decl(k).kind { rs.cons.insert(crate::base::item_name(k, "con"), c); } } } } }
+    rs.pairs = find("PProd").is_some_and(|c| crate::base::twin(c).is_some());
+    if find("PUnit").is_some_and(|c| crate::base::twin(c).is_some()) { rs.unit = [name("Unit"), name("Unit.unit")] }
+    let _ = RULES.set(rs);
+}
+
+/// The names of the instances behind ⟦ ⟧ and ↥.
+static COE: LazyLock<RwLock<Map<String, Arc<Vec<(Mode, String)>>>>> = LazyLock::new(Default::default);
+fn spine(o: &Out, mut a: A) -> (A, Vec<(Mode, Sym, A)>) {
+    let mut xs = vec![];
+    loop { match o.n(a) { AN::App(f, x) => { xs.push((Mode::Explicit, 0, x)); a = f } AN::Named(f, m, l, x) => { xs.push((m, l, x)); a = f } _ => break } }
+    xs.reverse();
+    (a, xs)
+}
+fn put(o: &mut Out, f: A, xs: &[(Mode, Sym, A)]) -> A { xs.iter().fold(f, |f, x| o.mk(if x.0 == Mode::Explicit { AN::App(f, x.2) } else { AN::Named(f, x.0, x.1, x.2) })) }
+/// The structure at the end of the type t.
+fn structure(tr: &mut Tr, mut t: E) -> Option<Name> {
+    for _ in 0..8 {
+        while let Pi(_, b) = tr.cx.n(t) { t = b }
+        let Const(c, ls) = tr.cx.n(tr.cx.head(t)) else { return None };
+        if let Kind::Ind(_) = decl(c).kind { return Some(c) }
+        t = tr.cx.const_value(c, ls)?;
+        while let Lam(_, b) = tr.cx.n(t) { t = b }
+    }
+    None
+}
+/// The variables that a comparison with these types tells.
+fn told(o: &Out, mut todo: Vec<A>) -> Set<V> {
+    let mut r = Set::default();
+    while let Some(a) = todo.pop() {
+        let (h, xs) = spine(o, a);
+        match o.n(h) {
+            AN::Var(v) if xs.is_empty() => { r.insert(v); }
+            AN::Global(g, _) if crate::names::names().constant(o.text(g)).is_some_and(|k| sealed(k) || matches!(decl(k).kind, Kind::Ind(_))) => todo.extend(xs.iter().map(|x| x.2)),
+            _ => {}
+        }
+    }
     r
 }
-/// Without the private prefix and the macro scopes.
-fn user(s: &str) -> Vec<&str> {
-    let mut c = components(s);
-    if c[0] == "_private" { if let Some(i) = c.iter().position(|&x| x == "«0»" || x == "0") { c.drain(..=i); } }
-    if let Some(i) = c.iter().position(|&x| x == "_@") { c.truncate(i.max(1)) }
-    c
+/// D.wrap or D.unwrap of seal.rs: the number of D's parameters, and which.
+fn cast(c: Name) -> Option<(usize, bool)> {
+    if !env().casts.contains(&c) { return None }
+    let (d, w) = show(c).rsplit_once('.')?;
+    matches!(w, "wrap" | "unwrap").then(|| Some((env().binders(decl(find(d)?).ty).len(), w == "unwrap")))?
 }
-fn clean(s: &str) -> String {
-    let s: String = s.chars().filter(|c| !"«»✝".contains(*c)).map(|c| {
-        let odd = "(){}⦃⦄.;,@\"◌-".contains(c) || c.is_whitespace() || c.is_control()
-            || matches!(c as u32, 0x590..=0x8ff | 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0xfb1d..=0xfdff | 0xfe00..=0xfe0f | 0xfe70..=0xfeff | 0xad);
-        if odd { '_' } else if c == '′' { '\'' } else { c }
-    }).collect();
-    if s.starts_with(|c: char| c.is_ascii_digit() || c == '?' || c == '\'' || c == '!') || s.starts_with("b'") && s.len() > 2 { format!("x{s}") } else { s }
+/// The projection to the type of a bundled object.
+pub fn typed(c: Name) -> bool {
+    static ROWS: LazyLock<Set<Name>> = LazyLock::new(|| rows().iter().filter(|r| r.main.starts_with('↥')).filter_map(|r| find(&r.lean)).flat_map(|c| match decl(c).kind { Kind::Def(v, _) => env().constants(v), _ => vec![] }).filter(|&k| decl(k).proj.is_some() && env().former(decl(k).ty) == Some(true)).collect());
+    carrier(c) || ROWS.contains(&c)
 }
-pub fn snake(s: &str) -> String {
-    let cs: Vec<char> = s.chars().collect();
-    let mut o = String::new();
-    for (i, &c) in cs.iter().enumerate() {
-        if c.is_ascii_uppercase() {
-            let low = i > 0 && (cs[i - 1].is_ascii_lowercase() || cs[i - 1].is_ascii_digit());
-            let next = i > 0 && i + 1 < cs.len() && cs[i - 1].is_ascii_uppercase() && cs[i + 1].is_ascii_lowercase();
-            if low || next { o.push('_') }
-            o.push(c.to_ascii_lowercase())
-        } else { o.push(c) }
-    }
-    o
-}
-fn capital(s: &str) -> String { let mut c = s.chars(); match c.next() { Some(x) => format!("{}{}", x.to_ascii_uppercase(), c.as_str()), None => String::new() } }
-/// s with so many digits of a hash of c's whole name.
-fn marked(c: Name, s: &str, digits: usize) -> String {
-    let h = show(c).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    format!("{s}-{}", &format!("{:016x}", h.rotate_left(29))[..digits])
-}
-/// X.cast_HASH or X.via_HASH, as seal.rs declares them
-fn cast_kind(c: Name) -> Option<&'static str> {
-    let (k, h) = show(c).rsplit('.').next()?.split_once('_')?;
-    if h.len() != 6 || !h.bytes().all(|b| b.is_ascii_hexdigit()) || decl(c).range.is_some() { return None }
-    ["cast", "via"].into_iter().find(|&x| x == k)
-}
-/// What one side of a cast names and the other does not: a sealed definition, else another written one.
-fn cause(c: Name) -> String {
-    let mut cx = Cx::default();
-    let t = cx.import(decl(c).ty, &[], &[]);
-    let (xs, to) = cx.open_pis(t, 1, env().binders(decl(c).ty).len());
-    let Some(&x) = xs.last() else { return String::new() };
-    let named = |e: E| { let (mut r, mut todo, mut seen) = (vec![], vec![e], Set::default()); while let Some(e) = todo.pop() { if !seen.insert(e) { continue } match cx.n(e) { N::Const(k, _) => if !r.contains(&k) { r.push(k) }, N::Local(..) => {} m => { let mut v = vec![]; m.map(|y, _| { v.push(y); y }); todo.extend(v.iter().rev()) } } } r };
-    let (a, b) = (named(to), named(cx.local_type(x)));
-    let apart: Vec<Name> = a.iter().filter(|k| !b.contains(k)).chain(b.iter().filter(|k| !a.contains(k))).copied().filter(|&k| decl(k).range.is_some() && !env().casts.contains(&k)).collect();
-    let plain = |k: &&Name| !decl(**k).instance && decl(**k).proj.is_none() && !env().heads.contains(k) && !env().bundled.contains(k);
-    let k = apart.iter().filter(plain).find(|&&k| sealed(k)).or(apart.iter().find(plain)).or(apart.first());
-    k.map_or(String::new(), |&k| snake(&clean(user(show(k)).last().unwrap())).trim_end_matches('\'').into())
-}
-fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(r) = std::fs::read_dir(d) else { return };
-    let mut v: Vec<_> = r.flatten().map(|e| e.path()).collect();
-    v.sort();
-    for p in v { if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "antt") { out.push(p) } }
-}
-
-impl Names {
-    /// The names that the base declares, then those that it imports from outside.
-    fn scan(&mut self, base: &str) {
-        let src = std::path::Path::new(base).join("src");
-        let (mut files, mut brought) = (vec![], vec![]);
-        walk(&src.join("Base"), &mut files);
-        for f in files {
-            let m = format!("ml.{}", f.strip_prefix(&src).unwrap().with_extension("").to_str().unwrap().replace('/', "."));
-            if !crate::base::open_module(&m) { continue }
-            let text = std::fs::read_to_string(&f).unwrap();
-            let (mut data, mut lines) = (false, text.lines().peekable());
-            while let Some(l) = lines.next() {
-                let w: Vec<&str> = l.split_whitespace().collect();
-                if w.is_empty() || w[0].starts_with("--") { continue }
-                let k = w.iter().take_while(|x| matches!(**x, "instance" | "pattern" | "unfoldable" | "abbrev" | "axiom" | "pub")).count();
-                if w.get(k) == Some(&"from") && w.get(k + 2) == Some(&"use") {
-                    let mut list = w[k + 3..].join(" ");
-                    while let Some(more) = lines.next_if(|x| x.starts_with(' ')) { list.push_str(more) }
-                    for x in list.split(',').map(str::trim).filter(|x| !x.is_empty()) {
-                        if let Some((_, y)) = x.split_once(" as ") { self.homes.entry(y.trim().into()).or_insert(m.clone()); }
-                        else if !crate::base::open_module(w[k + 1]) { brought.push((x.to_string(), w[k + 1].to_string())) }
-                    }
-                    continue;
-                }
-                if !l.starts_with(' ') { data = false }
-                if k > 0 && w[k - 1] == "pub" && w.len() > k + 1 && (!l.starts_with(' ') || !data) {
-                    match w[k] {
-                        "data" => { data = true; self.homes.entry(w[k + 1].into()).or_insert(m.clone()); }
-                        "record" => { self.homes.entry(w[k + 1].into()).or_insert(m.clone()); }
-                        "use" | "mod" | "open" | "ruleset" => {}
-                        x => if !l.starts_with(' ') { self.homes.entry(x.into()).or_insert(m.clone()); },
-                    }
-                } else if data && l.starts_with("  ") && !l.starts_with("   ") {
-                    if let Some(i) = w.iter().position(|&x| x == ":") { for x in &w[..i] { self.homes.entry(x.to_string()).or_insert(m.clone()); self.ctors.insert(x.to_string()); } }
-                }
+pub fn carrier(c: Name) -> bool { (decl(c).proj.is_some_and(|p| !p.class && p.params == 0) || env().bundled.contains(&c)) && env().binders(decl(c).ty).len() == 1 && decl(c).levels.len() == 1 && (show(c).ends_with(".carrier") || show(c).ends_with(".X")) && env().former(decl(c).ty) == Some(true) }
+/// forget's level parameters, in the order of ConcreteCategory's
+static FORGET: LazyLock<Vec<Name>> = LazyLock::new(|| {
+    let (mut cx, k) = (crate::term::Cx::default(), named("CategoryTheory.ConcreteCategory"));
+    let mut t = cx.import(decl(named("CategoryTheory.forget")).ty, &[], &[]);
+    while let Pi(a, b) = cx.n(t) { if let Const(c, ls) = cx.n(cx.head(a)) { if c == k { return cx.ls(ls).iter().filter_map(|&l| if let LN::Param(u) = cx.ln(l) { Some(u) } else { None }).collect() } } t = b }
+    vec![]
+});
+thread_local! { static FAMILY: std::cell::RefCell<Vec<(A, A, Vec<(V, String)>)>> = Default::default(); }
+thread_local! { static STASH: std::cell::RefCell<Vec<(A, A, Vec<(V, String)>)>> = Default::default(); }
+/// After an instance of FunLike, EquivLike or SetLike at a named type: the instances of CoeFun and CoeSort.
+pub fn extra(tr: &mut Tr, item: ItemId, slots: &mut Vec<Slot>) {
+    if rows().is_empty() || level::is_copy(item) || tr.open.is_none() { return }
+    let elem = show(item) == "Set.Elem";
+    let cast = cast(item);
+    let carrier = carrier(item);
+    if !decl(item).instance && !elem && !carrier && cast.is_none() { return }
+    let Some(s) = if carrier || cast.is_some() { slots.first() } else { slots.last() }.filter(|s| s.abbrev || elem || carrier).cloned() else { return };
+    let mut family = vec![];
+    let Ok(more) = attempt(|| {
+        let (c, ls) = tr.own(item);
+        let (sig, t) = (tr.sig(item), tr.cx.const_type(c, ls));
+        let (xs, r) = tr.open_sig(t, &sig);
+        let mut out = vec![];
+        let me = tr.cx.mk(Const(c, ls));
+        // more: further binders; rule: the operator, and the term that it is written for
+        let mut add = |tr: &mut Tr, end: &str, class: &str, n: usize, f: E, fields: &[(&str, A)], more: &[(E, &str)], rule: Option<(&str, A, Option<E>)>| {
+            let (mut l, ty) = (tr.alev(f), tr.ty(f));
+            if class == "CoeType" { l = if l == "1" { "0".into() } else { let Some(l) = l.strip_suffix(" + 1").filter(|l| !l.contains(' ')) else { return }; l.into() } }
+            let mut bs = tr.binders(&xs[..n], &sig, &if elem { vec![false; n] } else { sig.takes.clone() }, true);
+            for &(x, name) in more {
+                let mut name = crate::names::names().param(name);
+                while bs.iter().any(|b| b.name == name) { name.push('\'') }
+                bs.push(Binder { mode: Mode::Implicit, name, var: tr.v(x, false), ty: tr.local_ty(x, false) });
             }
-        }
-        for (x, m) in brought { if !self.homes.contains_key(&x) { self.brought.insert(x.clone()); self.homes.insert(x, m); } }
-    }
-    /// The names that the base has, and the constants that it has by hand.
-    fn start(base: &str) -> (Names, Set<String>) {
-        let mut n = Names { keywords: KEYWORDS.split(' ').collect(), ..Default::default() };
-        // A constant of the base keeps its generated name only as a stem.
-        let (mut based, mut twins): (Set<String>, Vec<String>) = Default::default();
-        n.ctors.extend("yes no refl ∣◌∣₁ squash₁ some none inl inr true false nil cons [] ◌∷◌".split(' ').map(String::from));
-        for l in std::fs::read_to_string(format!("{base}/NAMES.tsv")).unwrap_or_default().lines().skip(1) {
-            let w: Vec<&str> = l.split('\t').collect();
-            if w.len() > 4 && w[1] == "generic" && w[2] == "main" { based.insert(w[0].into()); }
-            if w.len() > 4 && w[2] == "twin" && w[4] != "-" { twins.push(w[0].to_string()) }
-            if w.get(7) == Some(&"con") && w[2] != "fields" { n.ctors.insert(w[3].into()); }
-            if w.len() > 4 && w[2] != "fields" && !w[3].starts_with('.') { n.homes.entry(w[3].into()).or_insert(w[4].into()); }
-        }
-        n.scan(base);
-        for x in twins { if n.brought.remove(&x) { n.homes.remove(&x); } }
-        for x in crate::note::names() { if !x.3.is_empty() { n.homes.insert(x.0.into(), x.3.into()); } else if x.1.is_some() { n.homes.remove(x.0); } n.taken.insert(x.0.into()); for p in x.0.split('◌').filter(|p| !p.is_empty()) { n.taken.insert(p.into()); } }
-        for x in PRIM.split(' ') { n.homes.entry(x.into()).or_insert("Prim".into()); }
-        for x in ["Discrete", "Ordering", "dite", "ite"] { n.homes.remove(x); }
-        n.reserved = KEYWORDS.split(' ').chain(RESERVED.split(' ')).map(String::from).collect();
-        for x in crate::note::names() { if x.0.contains('◌') { n.reserved.extend(x.0.split('◌').map(String::from)) } }
-        let mut files = vec![];
-        walk(&std::path::Path::new(base).join("notation"), &mut files);
-        walk(&std::path::Path::new(base).join("src"), &mut files);
-        for f in files { for w in std::fs::read_to_string(f).unwrap_or_default().split(|c: char| c.is_whitespace() || "(){},.;".contains(c)) { if w.contains('◌') { n.reserved.extend(w.split('◌').map(String::from)) } } }
-        for x in n.homes.keys() {
-            n.taken.insert(x.clone());
-            if x.contains('◌') { for p in x.split('◌').filter(|p| !p.is_empty()) { n.taken.insert(p.into()); } }
-        }
-        for x in KEYWORDS.split(' ').chain(KEPT.split(' ')) { n.taken.insert(x.into()); }
-        (n, based)
-    }
-    fn build(base: &str) -> Names {
-        let (mut n, based) = Names::start(base);
-        let e = env();
-        n.own = vec![String::new(); e.names.len()];
-        for x in crate::note::names() { if let (Some(c), true) = (x.1, x.3.is_empty()) { n.by_name.insert(x.0.into(), c); if x.2 { n.own[c as usize] = x.0.into() } } }
-        if let Ok(t) = std::env::var("TR_NAMES") {
-            for l in std::fs::read_to_string(&t).unwrap_or_else(|e| panic!("{t}: {e}")).lines() {
-                let w: Vec<&str> = l.split('\t').collect();
-                match w[..] {
-                    ["#labels", a, b] => if let Some(c) = find(a) { n.labels.insert(c, b.split(' ').filter(|x| !x.is_empty()).map(String::from).collect()); },
-                    [a, b, ..] => if based.contains(a) || n.taken.insert(b.into()) || matches!(b, "some" | "none") || n.brought.remove(b) && n.homes.remove(b).is_some() { if let Some(c) = find(a) { n.own[c as usize] = b.into() } } else { eprintln!("names: the base has taken {b}, the name of {a}") },
+            for b in &mut bs { if b.mode == Mode::Explicit { b.mode = Mode::Implicit } }
+            let labels: Vec<Sym> = fields.iter().map(|x| tr.l.o.sym(x.0)).collect();
+            let (a, b) = (tr.l.o.list(&labels), tr.l.o.list(&fields.iter().map(|x| x.1).collect::<Vec<_>>()));
+            let (result, body) = (tr.l.o.call(class, &l, &[ty]), tr.l.o.mk(AN::Record(a, b)));
+            // what the type tells is not looked up
+            let (mut told, mut said, mut todo) = (Set::default(), Set::default(), vec![(ty, true)]);
+            while let Some((a, plain)) = todo.pop() {
+                let (h, xs) = spine(&tr.l.o, a);
+                match tr.l.o.n(h) {
+                    AN::Var(v) if xs.is_empty() => { if plain { said.insert(v); } told.insert(v); }
+                    AN::Global(g, _) => if let Some(k) = crate::names::names().constant(tr.l.o.text(g)).filter(|&k| sealed(k) || matches!(decl(k).kind, Kind::Ind(_))) { todo.extend(xs.iter().map(|x| (x.2, plain && !sealed(k)))) },
                     _ => {}
                 }
             }
-        }
-        // TR_CASTS: the names that casts were given before
-        if let Ok(t) = std::env::var("TR_CASTS") {
-            for l in std::fs::read_to_string(t).unwrap_or_default().lines() {
-                let Some((a, b)) = l.split_once('\t') else { continue };
-                if let Some(k) = a.strip_prefix("TrFound.") { let f = n.found.get_mut().unwrap(); f.0.insert(k.into(), b.into()); f.1.insert(b.into()); continue }
-                match find(a) { Some(c) if !n.own[c as usize].is_empty() => {} c => if n.taken.insert(b.into()) { if let Some(c) = c { n.own[c as usize] = b.into() } } }
+            for b in &mut bs { if told.contains(&b.var) && !said.contains(&b.var) { b.mode = Mode::Implicit } }
+            let free = tr.l.o.variables(&[result, body]);
+            if tr.l.vars.iter().any(|(k, v)| k.1 && free.contains(v) && !bs.iter().any(|b| b.var == *v)) { return }
+            let name = format!("{}-{end}", crate::base::item_name(item, "main"));
+            crate::names::names().part(&name, c);
+            if let (Some((op, lhs, x)), None) = (rule, RULES.get()) {
+                let (g, op) = (tr.l.o.global(&name, &s.levels.join(", ")), tr.l.o.global(op, &l));
+                let (d, op) = (tr.at_vars(g, &bs), tr.l.o.named(op, Mode::Implicit, "F", ty));
+                let mut rhs = tr.l.o.named(op, Mode::Inst, "d", d);
+                let mut vars: Vec<(V, String)> = bs.iter().map(|b| (b.var, b.name.clone())).collect();
+                if let Some(x) = x { let y = tr.var(x, false); rhs = tr.l.o.app(rhs, y); vars.push((tr.v(x, false), "x".into())) }
+                vars.extend(tr.l.vars.iter().filter(|(k, v)| k.1 && !bs.iter().any(|b| b.var == **v)).map(|(_, v)| (*v, "c".to_string())));
+                STASH.with_borrow_mut(|r| r.push((lhs, rhs, vars)));
             }
+            out.push(Slot { name, lean: String::new(), kind: "def", levels: s.levels.clone(), binders: bs, result, body: Body::Term(body), abbrev: true, instance: true, unfolding: vec![], mutual: 0 });
+        };
+        if let Some((k, unwrap)) = cast {
+            let (f, x) = (tr.cx.apps(me, &xs[..k]), tr.cx.apps(me, &xs[..=k]));
+            let (from, to) = (tr.cx.local_type(xs[k]), tr.cx.infer(x));
+            let (outer, inner) = if unwrap { (from, to) } else { (to, from) };
+            let (a, b) = (tr.ty(inner), tr.val(f));
+            add(tr, "cast", if unwrap { "Unwrap" } else { "Wrap" }, k, outer, &[("Inner", a), ("fn", b)], &[], Some((if unwrap { "⇓" } else { "⇑" }, b, None)));
+            return out;
         }
-        // Constants that were written, and those that Lean made for them
-        let every: Vec<Name> = e.modules.iter().flat_map(|m| m.decls.iter().copied()).collect();
-        let mut all: Vec<Name> = every.iter().copied().filter(|&c| n.own[c as usize].is_empty()).collect();
-        all.sort_by(|&a, &b| (show(a).starts_with("_private"), show(a).len(), show(a)).cmp(&(show(b).starts_with("_private"), show(b).len(), show(b))));
-        let mut sort = vec![false; e.names.len()];
-        let mut cx = Cx::default();
-        let mut ask = all.clone();
-        if all.len() < every.len() { for &c in &all { let cs = user(show(c)); ask.extend((1..cs.len()).filter_map(|i| find(&cs[..i].join(".")))) } ask.sort(); ask.dedup(); }
-        for &c in &ask {
-            let d = decl(c);
-            if matches!(d.kind, Kind::Thm(_)) { continue }
-            if cx.nodes.len() > 2_000_000 { cx = Cx::default() }
-            let mut t = cx.import(d.ty, &[], &[]);
-            while let N::Pi(_, b) = cx.n(t) { t = b }
-            sort[c as usize] = matches!(cx.n(t), N::Sort(_));
+        if carrier {
+            let (k, e) = (xs.len() - 1, tr.cx.apps(me, &xs));
+            let (f, b, v) = (tr.cx.local_type(xs[k]), tr.ty(e), tr.v(xs[k], false));
+            let (g, lam) = (tr.own_global(item, "main"), tr.l.o.lam(v, b));
+            let lhs = tr.at_vars(g, &s.binders[..s.binders.len() - 1]);
+            add(tr, "type", "CoeType", k, f, &[("sort", lam)], &[], Some(("↥₁◌", lhs, None)));
+            return out;
         }
-        // A cast that one declaration names is called after it.
-        let mut users: Map<Name, Option<Name>> = Map::default();
-        let casts: Set<Name> = all.iter().copied().filter(|&c| show(c).contains(".cast_") && cast_kind(c).is_some()).collect();
-        let owner = |mut c: Name| { while decl(c).range.is_none() || show(c).rsplit('.').next().unwrap().starts_with('_') { match show(c).rsplit_once('.').and_then(|p| find(p.0)) { Some(p) => c = p, None => break } } c };
-        for &c in every.iter().filter(|c| !casts.is_empty() && !casts.contains(c)) {
-            let d = decl(c);
-            let mut us = e.constants(d.ty);
-            if let Kind::Def(v, _) = d.kind { us.extend(e.constants(v)) }
-            for u in us { if casts.contains(&u) { let o = owner(c); let x = users.entry(u).or_insert(Some(o)); if *x != Some(o) { *x = None } } }
+        if elem {
+            let (f, e) = (tr.cx.local_type(xs[1]), tr.cx.apps(me, &xs));
+            let (b, v) = (tr.ty(e), tr.v(xs[1], false));
+            let b = tr.l.o.lam(v, b);
+            add(tr, "sort", "CoeSort", 1, f, &[("sort", b)], &[], None);
+            return out;
         }
-        for &c in &all {
-            if !n.own[c as usize].is_empty() { continue }
-            let whole = components(show(c));
-            let cs = user(show(c));
-            let private = whole.len() - cs.len() - whole.iter().position(|&x| x == "_@").map_or(0, |i| whole.len() - i);
-            let parent = (1..cs.len()).rev().find_map(|i| {
-                let p = find(&whole[..private + i].join(".")).or_else(|| find(&cs[..i].join(".")))?;
-                if n.own[p as usize].is_empty() { None } else { Some((i, p)) }
-            });
-            if let (Some(kind), Some(&Some(u))) = (cast_kind(c), users.get(&c)) { if !n.own[u as usize].is_empty() {
-                let s = format!("{}-{kind}", n.own[u as usize]);
-                let s = (1..).map(|k| if k == 1 { s.clone() } else { format!("{s}_{k}") }).find(|x| !n.taken.contains(x)).unwrap();
-                n.give(c, s);
-                continue;
-            } }
-            if let Some(kind) = cast_kind(c) {
-                let (h, w) = (parent.map_or(String::new(), |p| format!("{}-", n.own[p.1 as usize])), cause(c));
-                let s = format!("{h}{kind}{}{w}", if w.is_empty() { "" } else { "_" });
-                let s = (1..).map(|k| if k == 1 && !w.is_empty() { s.clone() } else { format!("{s}_{k}") }).find(|x| !n.taken.contains(x)).unwrap();
-                n.give(c, s);
-                continue;
+        let (h, ys) = tr.cx.spine(r);
+        let Const(k, kl) = tr.cx.n(h) else { return out };
+        let class = show(k);
+        if class == "CategoryTheory.ConcreteCategory" && !matches!(tr.cx.n(tr.cx.head(ys[0])), Local(..)) {
+            // C, its category, FC, CC, and the FunLike of FC X Y
+            let (i, lv) = (tr.cx.apps(me, &xs), tr.cx.above(&[r, *xs.last().unwrap_or(&r)]));
+            let (x, y) = (tr.cx.local(lv, ys[0], 0), tr.cx.local(lv + 1, ys[0], 0));
+            let hom = tr.cx.mk(Const(named("CategoryTheory.ConcreteCategory.hom"), kl));
+            let hom = tr.cx.apps(hom, &[&ys[..], &[i, x, y]].concat());
+            let t = tr.cx.infer(hom);
+            let Pi(dom, _) = tr.cx.n(t) else { return out };
+            let f = tr.cx.local(lv + 2, dom, 0);
+            let (fc, a, b, fl) = (tr.cx.beta(ys[2], &[x, y]), tr.cx.beta(ys[3], &[x]), tr.cx.beta(ys[3], &[y]), tr.cx.beta(ys[4], &[x, y]));
+            let z = tr.cx.local(lv + 3, a, 0);
+            let (arrow, fam, g) = (tr.cx.bind(Pi, &[z], b), tr.cx.bind(Lam, &[z], b), tr.cx.app(hom, f));
+            let ls = [tr.cx.sort_of(fc), tr.cx.sort_of(a), tr.cx.sort_of(b)];
+            let e = tr.cx.call("DFunLike.coe", &ls, &[fc, a, fam, fl, g]);
+            // the families of codes and of FunLike that go with the instance
+            let stem = tr.cx.head_const(ys[0]).map(|k| crate::base::item_name(k, "main")).filter(|k| crate::names::names().constant(&format!("{k}-hom_coded")).is_none_or(|o| o == c)).unwrap_or(s.name.clone());
+            let (vx, vy, obj, flt) = (tr.v(x, false), tr.v(y, false), tr.ty(ys[0]), tr.cx.infer(fl));
+            let coded = |tr: &mut Tr, t: E| { let (l, u) = (tr.alev(t), tr.ty(t)); (tr.l.o.call("Coded", &l, &[u]), tr.code(t)) };
+            for (end, vs, (ty, body)) in [("hom_coded", &[vx, vy][..], coded(tr, fc)), ("carrier_coded", &[vx][..], coded(tr, a)), ("hom_fun_like", &[vx, vy][..], (tr.ty(flt), tr.val(fl)))] {
+                let (name, result, body) = (format!("{stem}-{end}"), vs.iter().rev().fold(ty, |t, &v| tr.l.o.mk(AN::Pi(Mode::Explicit, v, obj, t))), tr.l.o.lams(vs, body));
+                let mut bs = tr.binders(&xs, &sig, &sig.takes, true);
+                for b in &mut bs { if b.mode == Mode::Explicit { b.mode = Mode::Implicit } }
+                let free = tr.l.o.variables(&[result, body]);
+                if tr.l.vars.iter().any(|(k, v)| k.1 && free.contains(v) && !bs.iter().any(|b| b.var == *v)) { continue }
+                crate::names::names().part(&name, c);
+                if RULES.get().is_none() { let g = tr.l.o.global(&name, &s.levels.join(", ")); let rhs = tr.at_vars(g, &bs); FAMILY.with_borrow_mut(|r| r.push((body, rhs, bs.iter().map(|b| (b.var, b.name.clone())).collect()))) }
+                family.push(Slot { name, lean: String::new(), kind: "def", levels: s.levels.clone(), binders: bs, result, body: Body::Term(body), abbrev: true, instance: false, unfolding: vec![], mutual: 0 });
             }
-            let s = match parent {
-                Some((i, p)) => format!("{}-{}", n.own[p as usize], cs[i..].iter().map(|x| { let x = clean(x.trim_start_matches('_')); if sort[c as usize] { capital(&x) } else { snake(&x) } }).collect::<Vec<_>>().join("-")),
-                None => cs.iter().enumerate().map(|(i, x)| { let x = clean(x.trim_start_matches('_')); if i + 1 < cs.len() || x.starts_with(|c: char| c.is_ascii_uppercase()) { x } else if sort[c as usize] { capital(&x) } else { snake(&x) } }).collect::<Vec<_>>().join("-"),
-            };
-            if based.contains(show(c)) { n.own[c as usize] = s } else { n.give(c, s) }
-        }
-        for &c in &every {
-            if based.contains(show(c)) { continue }
-            if let Some(a) = ATOMS.iter().find(|a| a.0 == show(c)) { n.own[c as usize] = a.1.into() }
-            if crate::dec_arith::ADAPTER.iter().any(|a| a.1.split(' ').any(|x| x == show(c))) && e.modules[decl(c).module as usize].name.starts_with("Tr") { n.own[c as usize].push('ʷ') }
-            n.by_name.insert(n.own[c as usize].clone(), c);
-            if matches!(decl(c).kind, Kind::Ctor { ind, .. } if matches!(&decl(ind).kind, Kind::Ind(i) if i.fields.is_none() && (i.params > 0 || !decl(ind).levels.is_empty()))) { n.ctors.insert(n.own[c as usize].clone()); }
-        }
-        let bare: Vec<String> = n.ctors.iter().filter(|x| !x.contains('-')).cloned().collect();
-        n.reserved.extend(bare);
-        if !all.is_empty() { eprintln!("names: {} constants aren't in the table, for example {}", all.len(), show(all[0])) }
-        // A module with children keeps its own text in a child.
-        let mut parents: Set<String> = Set::default();
-        for m in e.modules.iter().map(|m| &m.name) { let c = components(m); for i in 1..c.len() { parents.insert(c[..i].join(".")); } }
-        for m in &e.modules {
-            n.module_ids.insert(m.name.clone(), n.modules.len() as u32);
-            let own = match m.name.as_str() { "TrOmega" => "Solve.Omega", "TrRing" => "Solve.Ring", "TrLin" => "Solve.Linear", "TrField" => "Solve.Field", "TrLogic" => "Solve.Logic", "TrInt" => "Solve.Int", "TrAbel" => "Solve.Abel", "TrShut" => "Solve.Shut", "TrNeeds" => "Solve.Needs", "LinkReal" => "LinkLaws.Real", "LinkField" => "LinkLaws.Field", "TrComplex" => "Solve.Complex", "TrOv" => "Solve.Overrides", "TrNote" => "Solve.Notation", _ => "" };
-            if !own.is_empty() { n.modules.push(own.into()); continue }
-            let mut c: Vec<String> = components(&m.name).iter().map(|x| { let x = clean(x); if matches!(x.as_str(), "Lib" | "Root" | "Prim" | "ml" | "std" | "native") || n.keywords.contains(x.as_str()) { x + "'" } else { x } }).collect();
-            if c[0] == "Base" || c[0] == "Check" { c[0].push('\'') }
-            if parents.contains(&m.name) { c.push("Root".into()) }
-            n.modules.push(c.join("."));
-        }
-        n
-    }
-    fn give(&mut self, c: Name, mut s: String) {
-        if self.taken.contains(&s) {
-            let primed = format!("{s}'");
-            s = if decl(c).range.is_some() && !show(c).starts_with("_private") && !self.taken.contains(&primed) { primed }
-                else { (4..).map(|k| marked(c, &s, k)).find(|x| !self.taken.contains(x)).unwrap() };
-        }
-        self.taken.insert(s.clone());
-        self.own[c as usize] = s;
-    }
-    /// The casts' names, for the next run.
-    pub fn casts(&self) -> String { env().modules.iter().flat_map(|m| &m.decls).filter(|&&c| cast_kind(c).is_some()).map(|&c| format!("{}\t{}\n", show(c), self.own[c as usize])).chain({ let mut v: Vec<String> = self.found.read().unwrap().0.iter().map(|(k, x)| format!("TrFound.{k}\t{x}\n")).collect(); v.sort(); v }).collect() }
-    pub fn found(&self, key: String) -> String { self.found.read().unwrap().0.get(&key).cloned().unwrap_or(key) }
-    pub fn is_found(&self, name: &str) -> bool { name.contains("-found_") || self.found.read().unwrap().1.contains(name) }
-    /// The key CLASS-found_HASH takes its name from its first user.
-    pub fn name_found(&self, key: &str, user: &str) {
-        let user = match user.rsplit_once("-proof_") { Some((a, b)) if b.bytes().all(|x| x.is_ascii_digit()) => a, _ => user };
-        let stem = format!("{user}-{}", snake(key.rsplit_once("-found_").unwrap().0.rsplit('-').next().unwrap()));
-        let mut f = self.found.write().unwrap();
-        let name = (1..).map(|k| if k == 1 { stem.clone() } else { format!("{stem}_{k}") }).find(|x| !self.taken.contains(x) && !f.1.contains(x) && !self.parts.read().unwrap().contains_key(x)).unwrap();
-        f.0.insert(key.into(), name.clone()); f.1.insert(name);
-    }
-    /// pattern: "" or a sign for each level, 0 or _. part: main, form, code, or a word that is put behind a dash.
-    pub fn item(&self, c: Name, pattern: &str, part: &str) -> String {
-        let mut s = self.own[c as usize].clone();
-        if pattern.is_empty() && matches!(part, "" | "main" | "form") { return s }
-        if !pattern.is_empty() { s.extend(pattern.trim_end_matches('_').chars().map(|x| if x == '0' { '⁰' } else { 'ˢ' })) }
-        match part { "" | "main" | "form" => {} "code" | "eqn" => s.push('ᵖ'), "data" => s.push('ᴰ'), "con" if matches!(decl(c).kind, Kind::Ctor { ind, .. } if crate::ind::as_data(ind)) => s.push('ᴰ'), p => { s.push('-'); s.push_str(&p.replace("aux", "lemma_").replace("vcode", "code").replace("vinj", "code_inj")) } }
-        while self.taken.contains(&s) { s.push('\'') }
-        thread_local!(static TOLD: std::cell::RefCell<Set<String>> = Default::default());
-        if TOLD.with_borrow(|t| t.contains(&s)) { return s }
-        if !self.parts.read().unwrap().contains_key(&s) { self.parts.write().unwrap().insert(s.clone(), c); }
-        TOLD.with_borrow_mut(|t| t.insert(s.clone()));
-        s
-    }
-    pub fn param(&self, hint: &str) -> String {
-        let mut s = clean(&user(hint).join("_"));
-        let c: Vec<char> = s.chars().collect();
-        if c.windows(4).any(|w| w[0].is_ascii_lowercase() && (w[1].is_ascii_lowercase() && w[2].is_ascii_uppercase() || w[1].is_ascii_uppercase() && w[2].is_ascii_lowercase()) && w[3].is_ascii_lowercase()) && c[0].is_ascii_lowercase() { s = snake(&s) }
-        if let Some((a, b)) = s.rsplit_once('_') { if !a.is_empty() && !b.is_empty() && b.len() < 3 && b.bytes().all(|x| x.is_ascii_digit()) { s = format!("{a}{}", sub(b.parse().unwrap())) } }
-        s = s.trim_start_matches('_').into();
-        if s.is_empty() { s = "x".into() }
-        if s.starts_with(|c: char| c.is_ascii_digit() || c == '\'' || c == '?') { s = format!("x{s}") }
-        if s == "Ω" { s = "Ω₀".into() }
-        while self.reserved.contains(&s) { s.push('\'') }
-        s
-    }
-    pub fn label(&self, field: &str) -> String {
-        let mut s = snake(&clean(user(field).last().unwrap()));
-        if s.is_empty() || s == "_" { s = "x".into() }
-        if self.keywords.contains(s.as_str()) { s.push('\'') }
-        s
-    }
-    /// The AnTT path of a Lean module, without the ml. in front.
-    pub fn module_at(&self, m: u32) -> &str { &self.modules[m as usize] }
-    pub fn module(&self, lean: &str) -> String { self.modules[self.module_ids[lean] as usize].clone() }
-    /// The constant whose item declares this name.
-    pub fn constant(&self, name: &str) -> Option<Name> { self.by_name.get(name).copied().or_else(|| self.parts.read().unwrap().get(name).copied()) }
-    pub fn part(&self, name: &str, c: Name) { if !self.parts.read().unwrap().contains_key(name) { self.parts.write().unwrap().insert(name.into(), c); } }
-    /// The whole module of an AnTT name that the base or item gave.
-    pub fn home(&self, name: &str) -> Option<String> {
-        if let Some(m) = crate::base::twin_home(name) { return Some(m.into()) }
-        if let Some(m) = self.homes.get(name) { return Some(m.clone()) }
-        let c = self.by_name.get(name).copied().or_else(|| self.parts.read().unwrap().get(name).copied())?;
-        Some(format!("ml.{}", crate::table::client_module(decl(c).module, self.module_at(decl(c).module))))
-    }
-}
-
-/// Legal, and the name of no global, constructor or keyword.
-pub fn binder(hint: &str) -> String {
-    if hint.starts_with("inst") { return "i".into() }
-    if hint == "self" { return "s".into() }
-    if let [b'x', d @ b'0'..=b'9'] = hint.as_bytes() { return format!("x{}", sub((d - b'0') as usize)) }
-    names().param(match hint.rsplit_once('_') { Some((a, b)) if !a.is_empty() && !b.is_empty() && b.bytes().all(|x| x.is_ascii_digit()) => a, _ => hint })
-}
-pub fn is_global(s: &str) -> bool { names().reserved.contains(s) }
-pub fn sub(k: usize) -> String { k.to_string().chars().map(|c| char::from_u32(0x2080 + c as u32 - 48).unwrap()).collect() }
-/// The k-th other name for a binder: a prime or a subscript.
-pub fn again(base: &str, k: usize, numbered: bool) -> String {
-    let row = if base == "i" { "jkl" } else { "" };
-    if numbered { format!("{base}{}", sub(k)) } else if k <= row.len() { row[k - 1..k].into() }
-    else if k < 3 || k < 5 && base.ends_with(|c: char| c == '\'' || ('₀'..='₉').contains(&c)) { format!("{base}{}", "'".repeat(k)) }
-    else { format!("{}{}", base.trim_end_matches('\''), sub(k)) }
-}
-/// The name of the code of a type so named.
-pub fn code_of(x: &str) -> String { if x.len() > 1 && x.bytes().take(2).all(|b| b.is_ascii_lowercase()) { format!("c_{x}") } else { format!("c{x}") } }
-/// A global by its whole path, where a binder hides it.
-pub fn path(g: &str) -> Option<String> { names().home(g).map(|m| format!("{m}.{g}")) }
-
-/// One prefix for each class. -word: a class of data whose name ends so.
-const TAGS: &str = "-monoid=m -group=g -ring=r -semiring=s -field=f -semifield=f -semigroup=sg -module=mod -algebra=alg -order=o -preorder=o -lattice=l -semilattice=l -metric=met topological_space=t measurable_space=ms measure_space=ms uniform_space=u normed_space=n inner_product_space=ip fintype=ft finite=fin fact=h ne_zero=nz nontrivial=nt nonempty=ne subsingleton=ss is_empty=emp countable=cnt inhabited=inh unique=uq char_p=ch s_mul=smul v_add=vadd set_like=sl fun_like=fl d_fun_like=fl equiv_like=el complete_space=cpl compact_space=cpt is_domain=dom is_scalar_tower=st s_mul_comm_class=sc number_field=nf preadditive=pa abelian=ab";
-fn words(s: &str) -> Vec<String> { snake(&clean(s)).split('_').filter(|w| !w.is_empty()).map(String::from).collect() }
-#[derive(Clone, Copy, PartialEq)]
-pub enum Bound { Data, Type, Proof }
-/// The names of a telescope and of its codes, and whether Lean's text names the binder. A name that Lean wrote goes first.
-/// labels: from this place on, the fields of a structure.
-pub fn telescope(cx: &Cx, xs: &[E], r: E, bs: &[(Name, Bi)], kinds: &[Bound], labels: Option<(usize, Vec<String>)>) -> Vec<(String, String, bool)> {
-    let (n, nm) = (xs.len(), names());
-    let mut used = vec![false; n];
-    let (mut todo, mut seen): (Vec<E>, Set<E>) = (xs.iter().map(|&x| cx.local_type(x)).chain([r]).collect(), Set::default());
-    while let Some(e) = todo.pop() {
-        if cx.level(e) == 0 || !seen.insert(e) { continue }
-        if let N::Local(..) = cx.n(e) { if let Some(k) = xs.iter().position(|&x| x == e) { used[k] = true } } else { cx.n(e).map(|x, _| { todo.push(x); x }); }
-    }
-    let raw = |i: usize| show(bs[i].0);
-    let label = |i: usize| labels.as_ref().and_then(|l| l.1.get(i.checked_sub(l.0)?));
-    let blank = |i: usize| raw(i).is_empty() || raw(i).chars().all(|c| c == '_') || raw(i) == "[anonymous]";
-    let anon: Vec<bool> = (0..n).map(|i| label(i).is_none() && bs[i].1 == Bi::Explicit && !used[i] && (blank(i) || raw(i) == "a" || raw(i) == "x" && kinds[i] == Bound::Proof)).collect();
-    let made = |i: usize| label(i).is_none() && (anon[i] || blank(i) || raw(i) == "self" || raw(i).trim_start_matches('_').starts_with("inst") || raw(i) == "a" && kinds[i] == Bound::Proof || (bs[i].1 == Bi::Inst && raw(i).chars().count() > 2 && !raw(i).starts_with('h')
-        || bs[i].1 != Bi::Explicit && raw(i) == "x" && { let mut t = cx.local_type(xs[i]); while let N::Pi(_, b) = cx.n(t) { t = b } cx.head_const(t).is_some_and(|c| decl(c).class) }));
-    let (mut o, mut taken): (Vec<String>, Set<String>) = (vec![String::new(); n], Set::default());
-    let first = |taken: &mut Set<String>, cs: &mut dyn Iterator<Item = String>| -> String {
-        let mut last = String::new();
-        for c in cs { if !nm.reserved.contains(&c) && taken.insert(c.clone()) { return c } last = c }
-        loop { last.push('\''); if taken.insert(last.clone()) { return last } }
-    };
-    let want: Vec<String> = (0..n).map(|i| match label(i) { Some(l) => nm.param(l), None => if made(i) { String::new() } else { nm.param(raw(i)) } }).collect();
-    let count = |s: &str| want.iter().filter(|w| *w == s).count();
-    for i in 0..n { if !want[i].is_empty() && count(&want[i]) == 1 { taken.insert(want[i].clone()); o[i] = want[i].clone() } }
-    for i in 0..n {
-        if want[i].is_empty() || !o[i].is_empty() { continue }
-        let (w, all) = (&want[i], (i..n).filter(|&j| want[j] == want[i]).collect::<Vec<_>>());
-        let row: &[&str] = match w.as_str() { "x" => &["x", "y", "z", "w"], "a" => &["a", "b", "c", "d"], _ => &[] };
-        let fits = all.len() <= row.len() && row[..all.len()].iter().all(|x| !taken.contains(*x));
-        let digit = w.ends_with(|c: char| c.is_ascii_digit() || ('₀'..='₉').contains(&c) || c == '\'');
-        for (k, &j) in all.iter().enumerate() {
-            o[j] = first(&mut taken, &mut std::iter::once(if fits { row[k].into() } else if digit { w.clone() } else { format!("{w}{}", sub(k + 1)) }))
-        }
-    }
-    let class = |i: usize| { let mut t = cx.local_type(xs[i]); while let N::Pi(_, b) = cx.n(t) { t = b } cx.spine(t) };
-    let inst = |i: usize| bs[i].1 == Bi::Inst || bs[i].1 != Bi::Explicit && matches!(cx.n(class(i).0), N::Const(c, _) if decl(c).class);
-    let hyps = (0..n).filter(|&i| o[i].is_empty() && !inst(i) && kinds[i] == Bound::Proof).count();
-    let mut k = 0;
-    for i in 0..n {
-        if !o[i].is_empty() || inst(i) { continue }
-        o[i] = match kinds[i] {
-            Bound::Proof if hyps == 1 => first(&mut taken, &mut std::iter::once("h".into())),
-            Bound::Proof => first(&mut taken, &mut std::iter::repeat_with(|| { k += 1; format!("h{}", sub(k)) })),
-            Bound::Type => first(&mut taken, &mut ["A", "B", "C", "D", "E", "F"].iter().map(|x| x.to_string())),
-            Bound::Data => {
-                let mut cs: Vec<String> = vec![];
-                if let (true, N::Const(c, _)) = (raw(i) == "self", cx.n(class(i).0)) {
-                    let w = words(user(show(c)).last().unwrap()).pop().unwrap_or_default();
-                    cs.push(match w.as_str() { "hom" | "map" | "embedding" | "function" => "f".into(), "equiv" | "iso" | "homeomorph" | "equivalence" => "e".into(), "functor" => "F".into(), "trans" => "τ".into(), w => w.chars().take(1).filter(|c| c.is_ascii_lowercase() && !"abcdhijkmnxyz".contains(*c)).collect() });
-                    cs.retain(|x| !x.is_empty()); cs.extend(["s", "t", "x"].map(String::from))
+            if let (Some(k), name) = (find("CategoryTheory.forget").filter(|&k| decl(k).module < decl(c).module), format!("{stem}-forget")) {
+                let ls = tr.cx.ls(kl);
+                let at: Vec<_> = decl(k).levels.iter().filter_map(|u| FORGET.iter().position(|p| p == u).map(|j| ls[j])).collect();
+                if at.len() == decl(k).levels.len() && crate::names::names().constant(&name).is_none_or(|o| o == c) {
+                    let e = tr.cx.konst(k, &at);
+                    let e = tr.cx.apps(e, &[&ys[..], &[i]].concat());
+                    let t = tr.cx.infer(e);
+                    let (result, body, mut bs) = (tr.ty(t), tr.val(e), tr.binders(&xs, &sig, &sig.takes, false));
+                    let free = tr.l.o.variables(&[result, body]);
+                    if !tr.l.vars.iter().any(|(k, v)| k.1 && free.contains(v) && !bs.iter().any(|b| b.var == *v)) {
+                        for b in &mut bs { if b.mode == Mode::Implicit && matches!(tr.l.o.n(b.ty), AN::Univ(_)) { b.mode = Mode::Explicit } }
+                        crate::names::names().part(&name, c);
+                        if RULES.get().is_none() { let g = tr.l.o.global(&name, &s.levels.join(", ")); let rhs = tr.at_vars(g, &bs); STASH.with_borrow_mut(|r| r.push((body, rhs, bs.iter().map(|b| (b.var, b.name.clone())).collect()))) }
+                        family.push(Slot { name, lean: String::new(), kind: "def", levels: s.levels.clone(), binders: bs, result, body: Body::Term(body), abbrev: true, instance: false, unfolding: vec![], mutual: 0 });
+                    }
                 }
-                let t = cx.local_type(xs[i]);
-                let row = match cx.head_const(t).map(show) { Some("List") => "l l'", Some("Nat" | "Int") => "n m k", Some("Set" | "Finset" | "Multiset") => "s t", Some("Option") => "o", Some("Real" | "Complex") => "x y z", None if matches!(cx.n(t), N::Pi(..)) => "f g", None if matches!(cx.n(t), N::Sort(_)) => "p q", _ => "" };
-                cs.extend(row.split(' ').filter(|x| !x.is_empty()).map(String::from));
-                cs.extend(["a", "b", "c", "d", "x", "y", "z", "w"].map(String::from));
-                first(&mut taken, &mut cs.into_iter())
+            }
+            if tr.alev(arrow) != tr.alev(dom) { return out }
+            let (a, b, v) = (tr.ty(arrow), tr.val(e), tr.v(f, false));
+            let lam = tr.l.o.lam(v, b);
+            add(tr, "coe", "CoeFun", xs.len(), dom, &[("Arrow", a), ("fn", lam)], &[(x, "X"), (y, "Y")], Some(("⟦◌⟧", b, Some(f))));
+            return out;
+        }
+        if !matches!(class, "DFunLike" | "FunLike" | "EquivLike" | "SetLike") || tr.cx.head_const(ys[0]).is_none() { return out }
+        let (i, kl, lv) = (tr.cx.apps(me, &xs), tr.cx.ls(kl), tr.cx.above(&[r, *xs.last().unwrap_or(&r)]));
+        let n = xs.len();
+        let x = tr.cx.local(lv + 1, ys[1], 0);
+        let (arrow, f) = match class {
+            "SetLike" => (tr.cx.call("Set", &kl[1..], &[ys[1]]), tr.cx.call("SetLike.coe", &kl, &[ys[0], ys[1], i])),
+            "DFunLike" => { let b = tr.cx.beta(ys[2], &[x]); (tr.cx.bind(Pi, &[x], b), tr.cx.call("DFunLike.coe", &kl, &[ys[0], ys[1], ys[2], i])) }
+            "FunLike" => { let b = tr.cx.bind(Lam, &[x], ys[2]); (tr.cx.bind(Pi, &[x], ys[2]), tr.cx.call("DFunLike.coe", &kl, &[ys[0], ys[1], b, i])) }
+            _ => {
+                let to = named("EquivLike.toFunLike");
+                let (ps, mut t) = (decl(to).levels.clone(), tr.cx.import(decl(to).ty, &[], &[]));
+                let mut ls = kl.clone();
+                for &l in &kl { let Pi(a, b) = tr.cx.n(t) else { return out }; let Sort(u) = tr.cx.n(a) else { return out }; let LN::Param(u) = tr.cx.ln(u) else { return out }; ls[ps.iter().position(|&p| p == u).unwrap()] = l; t = b }
+                let (i, b) = (tr.cx.call("EquivLike.toFunLike", &ls, &[ys[0], ys[1], ys[2], i]), tr.cx.bind(Lam, &[x], ys[2]));
+                (tr.cx.bind(Pi, &[x], ys[2]), tr.cx.call("DFunLike.coe", &kl, &[ys[0], ys[1], b, i]))
+            }
+        };
+        if tr.alev(arrow) != tr.alev(ys[0]) || tr.cx.is_prop(arrow) { return out }
+        let (a, b) = (tr.ty(arrow), tr.val(f));
+        add(tr, "coe", "CoeFun", n, ys[0], &[("Arrow", a), ("fn", b)], &[], None);
+        if class == "SetLike" {
+            let s = tr.cx.local(lv, ys[0], 0);
+            let m = tr.cx.call("SetLike.instMembership", &kl, &[ys[0], ys[1], i]);
+            let p = tr.cx.call("Membership.mem", &[kl[1], kl[0]], &[ys[1], ys[0], m, s, x]);
+            let (p, up) = (tr.cx.bind(Lam, &[x], p), tr.cx.lsucc(kl[1]));
+            let t = tr.cx.call("Subtype", &[up], &[ys[1], p]);
+            let (b, v) = (tr.ty(t), tr.v(s, false));
+            let b = tr.l.o.lam(v, b);
+            add(tr, "sort", "CoeSort", n, ys[0], &[("sort", b)], &[], None);
+        }
+        out
+    }) else { return };
+    slots.extend(family);
+    for s in more { if !COE.read().unwrap().contains_key(&s.name) { COE.write().unwrap().insert(s.name.clone(), Arc::new(s.binders.iter().map(|b| (b.mode, b.name.clone())).collect())); } slots.push(s) }
+}
+
+#[derive(Clone)]
+struct M { vals: Vec<A>, lv: Vec<Option<String>>, bound: Vec<(V, V)>, raw: bool, /** variables in places that are passed over */ lost: Vec<V> }
+struct Note<'a> { tr: &'a mut Tr, rs: &'static Rules, pos: u32, me: String, done: Map<A, A>, by: Map<Sym, &'static [Rule]>, mk: Map<String, ItemId>, free: Map<(A, V), bool>, numeric: Map<A, bool>, /** what unfolds here */ line: Vec<String>, /** the types whose codes the signature binds */ coded: Set<V>, implicit: Set<V>, locals: Map<V, E> }
+impl Note<'_> {
+    fn o(&mut self) -> &mut Out { &mut self.tr.l.o }
+    fn text(&self, s: Sym) -> &str { self.tr.l.o.text(s) }
+    fn free(&mut self, a: A, v: V) -> bool {
+        let o = &self.tr.l.o;
+        if a == NONE || o.depth(a) < o.vars[v as usize].depth { return false }
+        let n = o.n(a);
+        match n {
+            AN::Var(w) => return w == v,
+            AN::Lam(w, _) if w == v => return false,
+            AN::Pi(_, w, t, _) | AN::Sigma(w, t, _) | AN::TLam(w, t, _) if w == v => return self.free(t, v),
+            _ => {}
+        }
+        if let Some(&r) = self.free.get(&(a, v)) { return r }
+        let mut xs = vec![];
+        o.parts(n, |x| xs.push(x));
+        let r = xs.into_iter().any(|x| self.free(x, v));
+        self.free.insert((a, v), r);
+        r
+    }
+    /// The structure of which a is a value, if that is plain to see.
+    fn kind(&mut self, a: A) -> Option<Name> {
+        if self.locals.is_empty() { self.locals = self.tr.l.vars.iter().filter(|(k, _)| !k.1).map(|(k, &v)| (v, k.0)).collect() }
+        let t = match self.tr.l.o.n(spine(&self.tr.l.o, a).0) {
+            AN::Var(v) => self.tr.cx.local_type(*self.locals.get(&v)?),
+            AN::Global(g, _) => { let c = crate::names::names().constant(self.text(g))?; self.tr.cx.import(decl(c).ty, &[], &[]) }
+            AN::Proj(x, l) => {
+                let s = self.kind(x)?;
+                let (i, Kind::Ind(d)) = (crate::base::labels(s).iter().position(|f| f == self.text(l))?, &decl(s).kind) else { return None };
+                let mut t = self.tr.cx.import(decl(d.ctors[0]).ty, &[], &[]);
+                for _ in 0..d.params + i { let Pi(_, b) = self.tr.cx.n(t) else { return None }; t = b }
+                let Pi(t, _) = self.tr.cx.n(t) else { return None };
+                t
+            }
+            _ => return None,
+        };
+        structure(self.tr, t)
+    }
+    fn numeric(&mut self, a: A) -> bool {
+        if let Some(&r) = self.numeric.get(&a) { return r }
+        let (h, xs) = spine(self.o(), a);
+        let r = match self.tr.l.o.n(h) {
+            AN::Nat(_) => true,
+            AN::Global(g, _) => self.rs.ops.contains(self.text(g)) && xs.iter().any(|x| x.0 == Mode::Explicit) && xs.iter().all(|x| x.0 != Mode::Explicit || self.numeric(x.2)),
+            _ => false,
+        };
+        self.numeric.insert(a, r);
+        r
+    }
+    fn level(r: &Rule, p: &str, l: &str, m: &mut M) {
+        if let Some(i) = r.levels.iter().position(|x| x == p) { m.lv[i].get_or_insert(l.into()); }
+        else if let (Some((x, "1")), "1") = (p.split_once(" + "), l) { Self::level(r, x, "0", m) }
+        else if let (Some((x, k)), Some((y, j))) = (p.split_once(" + "), l.split_once(" + ")) { if k == j && !l.contains('⊔') { Self::level(r, x, y, m) } }
+    }
+    /// soft: the place is implicit, so that the types make it right.
+    fn fits(&mut self, r: &Rule, p: &Pat, a: A, m: &mut M, soft: bool, root: bool) -> bool {
+        let n = self.tr.l.o.n(a);
+        match (p, n) {
+            (&Pat::Var(i), _) => {
+                if m.vals[i] != NONE { if let (true, AN::Var(v)) = (m.vals[i] != a, n) { m.lost.push(v) } return soft || m.vals[i] == a }
+                if m.bound.clone().iter().any(|b| self.free(a, b.1)) { return false }
+                m.vals[i] = a;
+                true
+            }
+            (_, AN::Ann(_, e)) => self.fits(r, p, e, m, soft, root),
+            (Pat::Global(..) | Pat::Named(..) | Pat::Proj(..), AN::Lam(v, b)) => match self.tr.l.o.n(b) { AN::App(f, x) if self.tr.l.o.n(x) == AN::Var(v) && !self.free(f, v) => self.fits(r, p, f, m, soft, false), _ => false },
+            (Pat::Bound(k), AN::Var(v)) => m.bound.iter().rev().find(|b| b.0 == *k).is_some_and(|b| b.1 == v),
+            (Pat::Lam(k, _, b), AN::Lam(v, x) | AN::TLam(v, _, x)) => { m.bound.push((*k, v)); let ok = self.fits(r, b, x, m, false, false); m.bound.pop(); ok }
+            (Pat::Pi(k, _, t, b), AN::Pi(_, v, u, x)) | (Pat::Sigma(k, _, t, b), AN::Sigma(v, u, x)) => {
+                if !self.fits(r, t, u, m, false, false) { return false }
+                m.bound.push((*k, v)); let ok = self.fits(r, b, x, m, false, false); m.bound.pop(); ok
+            }
+            (Pat::Proj(x, l), AN::Proj(y, k)) => {
+                if l != self.text(k) { return false }
+                // two records may have one label
+                if let &Pat::Var(i) = &**x { if let Some(&Some(s)) = r.kinds.get(i) { if self.kind(y).map_or(show(s) == "CategoryTheory.Bicategory", |t| t != s) { return false } } }
+                self.fits(r, x, y, m, false, false)
+            }
+            (Pat::Univ(l), AN::Univ(k)) => { Self::level(r, l, self.text(k), m); true }
+            (Pat::Nat(x), AN::Nat(k)) => *x == self.tr.l.o.nats[k as usize],
+            (Pat::Global(g, ls), AN::Global(h, l)) => { if g != self.text(h) { return false } for (p, l) in ls.iter().zip(self.text(l).split(", ")) { Self::level(r, p, l, m) } true }
+            (Pat::App(..) | Pat::Named(..), _) => {
+                let (h, ps) = p.spine();
+                if let (&Pat::Var(i), true) = (h, ps.iter().all(|x| matches!(x.2, Pat::Bound(_)))) {
+                    let vs: Vec<V> = ps.iter().filter_map(|x| { let Pat::Bound(k) = x.2 else { return None }; m.bound.iter().rev().find(|b| b.0 == *k).map(|b| b.1) }).collect();
+                    let (mut k, mut b) = (vs.len(), a);
+                    while k > 0 { match self.tr.l.o.n(b) { AN::App(g, x) if self.tr.l.o.n(x) == AN::Var(vs[k - 1]) && !self.free(g, vs[k - 1]) => { b = g; k -= 1 } _ => break } }
+                    let f = self.o().lams(&vs[..k], b);
+                    if m.vals[i] != NONE { let xs: Vec<A> = vs.iter().map(|&v| self.o().var(v)).collect(); return soft || m.vals[i] == f || self.o().apps(m.vals[i], &xs) == a }
+                    if m.bound.clone().iter().any(|b| !vs.contains(&b.1) && self.free(a, b.1)) { return false }
+                    m.vals[i] = f;
+                    return true;
+                }
+                let (g, xs) = spine(self.o(), a);
+                if xs.len() != ps.len() || ps.iter().zip(&xs).any(|(p, x)| p.0 != x.0) || !self.fits(r, h, g, m, false, false) { return false }
+                for (p, x) in ps.iter().zip(&xs) { if p.0 == Mode::Explicit && !self.fits(r, p.2, x.2, m, false, false) { return false } }
+                for (p, x) in ps.iter().zip(&xs).rev() {
+                    if p.0 == Mode::Explicit { continue }
+                    if root && !r.lenient && !(r.soft && p.0 == Mode::Implicit) || matches!(p.2, Pat::Var(_)) || matches!(p.2.spine().0, Pat::Global(g, _) if *g == r.must) { if !self.fits(r, p.2, x.2, m, true, false) { return false } continue }
+                    let was = m.clone();
+                    if !self.fits(r, p.2, x.2, m, true, false) { *m = was; if let AN::Var(v) = self.tr.l.o.n(x.2) { m.lost.push(v) } }
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    fn levels(r: &Rule, m: &M, ls: &[String]) -> String {
+        let mut out = vec![];
+        for l in ls {
+            let mut s = String::new();
+            for w in l.split_inclusive([' ', '(', ')']) {
+                let x = w.trim_end_matches([' ', '(', ')']);
+                match r.levels.iter().position(|p| p == x) {
+                    Some(i) => { let Some(v) = &m.lv[i] else { return String::new() }; if v.contains(' ') && x != l { s += &format!("({v})") } else { s += v } s += &w[x.len()..] }
+                    None => s += w,
+                }
+            }
+            out.push(s)
+        }
+        out.join(", ")
+    }
+    /// ⌜ c ⌝ for the category x on c, if its levels allow that.
+    fn category(&mut self, v: &str, u: &str, c: A, exact: A) -> A {
+        let (h, xs) = spine(self.o(), exact);
+        if let AN::Global(g, _) = self.tr.l.o.n(h) { let rules = self.rules(g, false); if let Some(r) = self.rule(rules, h, &xs, 2) { return r } }
+        let x = self.go(exact);
+        let name = if u == v { "⌜◌⌝ₛ" } else if u == format!("{v} + 1") && !v.contains(' ') || (v, u) == ("0", "1") { "⌜◌⌝" } else { return x };
+        let Some(at) = crate::names::names().constant(name).filter(|&at| self.rs.pos[at as usize] < self.pos && !matches!(self.tr.l.o.n(x), AN::Var(_))) else { return x };
+        self.tr.l.used.insert((at, "main"));
+        let g = self.o().call(name, v, &[c]);
+        self.o().named(g, Mode::Inst, "i", x)
+    }
+    fn build(&mut self, r: &Rule, p: &Pat, m: &mut M) -> Option<A> {
+        let bind = |s: &mut Self, m: &mut M, k: V, h: &str| { let d = m.vals.iter().map(|&x| if x == NONE { 0 } else { s.tr.l.o.depth(x) }).max().unwrap_or(0) + 2 + m.bound.len() as u32; let v = s.o().new_var(h, d); m.bound.push((k, v)); v };
+        Some(match p {
+            &Pat::Var(i) => { if m.vals[i] == NONE { return None } if m.raw { m.vals[i] } else { self.go(m.vals[i]) } }
+            Pat::Bound(k) => { let v = m.bound.iter().rev().find(|b| b.0 == *k)?.1; self.o().var(v) }
+            Pat::Global(g, ls) => { let l = Self::levels(r, m, ls); if let Some(c) = crate::names::names().constant(g) { self.tr.l.used.insert((c, "main")); } self.o().global(g, &l) }
+            Pat::App(f, p) => {
+                let plain = !m.raw && matches!(p.spine().0, Pat::Global(g, _) if crate::names::names().constant(g).and_then(row).is_none());
+                let f = self.build(r, f, m)?;
+                let mut x = if plain { m.raw = true; let x = self.build(r, p, m); m.raw = false; self.go(x?) } else { self.build(r, p, m)? };
+                if let (Some((i, t)), false) = (r.wrap.iter().find(|w| matches!(**p, Pat::Var(i) if i == w.0)), m.raw) {
+                    let Some(t) = self.build(r, t, m) else { let x = self.category("", "-", NONE, m.vals[*i]); return Some(self.o().app(f, x)) };
+                    if let AN::App(g, c) = self.tr.l.o.n(t) { if let AN::Global(_, l) = self.tr.l.o.n(g) {
+                        let l = self.text(l).to_string();
+                        let (v, u) = l.split_once(", ").map_or(("", "-"), |x| (x.1, x.0));
+                        x = self.category(v, u, c, m.vals[*i])
+                    } }
+                }
+                self.o().app(f, x)
+            }
+            Pat::Named(f, k, _, x) if matches!(**x, Pat::Var(i) if m.vals[i] == NONE && (r.lhs.count(i) == 0 || r.vars[i].starts_with('c') && r.vars.iter().any(|v| *v == r.vars[i][1..]))) => {
+                // a code that is left to the look-up must be in scope
+                let Pat::Var(i) = **x else { unreachable!() };
+                if let (Mode::Inst, Some(t)) = (k, r.vars.iter().position(|v| r.vars[i].strip_prefix('c') == Some(v))) { if matches!(self.tr.l.o.n(m.vals[t].min(self.tr.l.o.nodes.len() as A - 1)), AN::Var(v) if !self.coded.contains(&v)) { return None } }
+                self.build(r, f, m)?
+            }
+            Pat::Named(f, Mode::Implicit, l, x) if !m.raw && !matches!(**x, Pat::Var(_)) => {
+                let f = self.build(r, f, m)?;
+                m.raw = true; let x = self.build(r, x, m); m.raw = false;
+                let x = self.go(x?);
+                self.o().named(f, Mode::Implicit, l, x)
+            }
+            Pat::Named(f, k, l, x) => { let (f, x) = (self.build(r, f, m)?, self.build(r, x, m)?); self.o().named(f, *k, l, x) }
+            Pat::Lam(k, h, b) => { let v = bind(self, m, *k, h); let b = self.build(r, b, m)?; m.bound.pop(); self.o().lam(v, b) }
+            Pat::Pi(k, h, t, b) => { let t = self.build(r, t, m)?; let v = bind(self, m, *k, h); let b = self.build(r, b, m)?; m.bound.pop(); self.o().mk(AN::Pi(Mode::Explicit, v, t, b)) }
+            Pat::Sigma(k, h, t, b) => { let t = self.build(r, t, m)?; let v = bind(self, m, *k, h); let b = self.build(r, b, m)?; m.bound.pop(); self.o().mk(AN::Sigma(v, t, b)) }
+            Pat::Proj(x, l) => { let x = self.build(r, x, m)?; self.o().proj(x, l) }
+            Pat::Univ(l) => { let l = Self::levels(r, m, std::slice::from_ref(l)); if l.is_empty() { return None } self.o().univ(&l) }
+            Pat::Nat(k) => self.o().nat(k.clone()),
+        })
+    }
+
+    /// The first row that fits the head of a, applied.
+    fn rule(&mut self, rules: &'static [Rule], h: A, xs: &[(Mode, Sym, A)], checked: u8) -> Option<A> {
+        for r in rules {
+            if r.checked != checked || r.pos >= self.pos { continue }
+            let n = r.lhs.spine().1.len();
+            if xs.len() < n + r.need || xs[n..].iter().any(|x| x.0 != Mode::Explicit) { continue }
+            if self.line.contains(&r.at) {
+                // The type unfolds: no look-up finds the instance, and the cast is idle.
+                let Some(unwrap) = r.cast else { continue };
+                let x = self.go(xs[n].2);
+                let ys: Vec<_> = xs.iter().map(|x| (x.0, x.1, self.go(x.2))).collect();
+                if unwrap && self.tr.l.o.inferable(x) { return Some(put(self.o(), x, &ys[n + 1..])) }
+                let f = put(self.o(), h, &ys);
+                if xs.len() == n + 1 { self.o().alts.insert(f, x); }
+                return Some(f);
+            }
+            let a = put(self.o(), h, &xs[..n]);
+            let mut m = M { vals: vec![NONE; r.vars.len()], lv: vec![None; r.levels.len()], bound: vec![], raw: false, lost: vec![] };
+            if !self.fits(r, &r.lhs, a, &mut m, false, true) { continue }
+            // an implicit binder of the signature may be told by such a place alone
+            if m.lost.iter().any(|&v| self.implicit.contains(&v) && !m.vals.iter().any(|&x| self.free(x, v))) { continue }
+            let at = |i: usize| if m.vals[i] != NONE { m.vals[i] } else { a };
+            if r.num.is_some_and(|i| !self.numeric(at(i))) || r.lit.is_some_and(|i| !matches!(self.tr.l.o.n(at(i)), AN::Nat(_))) { continue }
+            if let Some((i, names)) = &r.head { let t = spine(&self.tr.l.o, at(*i)).0; if !matches!(self.tr.l.o.n(t), AN::Global(g, _) if names.iter().any(|x| x == self.text(g))) { continue } }
+            if r.novar.is_some_and(|i| matches!(self.tr.l.o.n(at(i)), AN::Var(_))) { continue }
+            if r.var.is_some_and(|i| !matches!(self.tr.l.o.n(spine(&self.tr.l.o, at(i)).0), AN::Var(_))) { continue }
+            if let (true, Pat::Global(_, ls), AN::Global(_, l)) = (r.strict, r.lhs.spine().0, self.tr.l.o.n(h)) { if Self::levels(r, &m, ls) != self.text(l) { continue } }
+            let Some(mut f) = self.build(r, &r.rhs, &mut m) else { continue };
+            if xs.len() > n && !self.tr.l.o.inferable(f) { continue }
+            if let AN::Nat(_) = self.tr.l.o.n(f) { let t = self.o().global("ℕ", ""); f = self.o().mk(AN::Ann(t, f)) }
+            if let Some(c) = r.item { self.tr.l.used.insert((c, "main")); }
+            for x in &xs[n..] { let y = self.go(x.2); f = self.o().app(f, y) }
+            if r.cast.is_some() { let ys: Vec<_> = xs.iter().map(|x| (x.0, x.1, self.go(x.2))).collect(); let p = put(self.o(), h, &ys); self.o().shown.insert(f, p); }
+            return Some(f);
+        }
+        None
+    }
+    /// The instance i with this ending, at the same arguments.
+    fn twin(&mut self, i: A, end: &str) -> Option<A> {
+        let (h, xs) = spine(self.o(), i);
+        let AN::Global(g, l) = self.tr.l.o.n(h) else { return None };
+        if self.text(g) == self.rs.funlike[2] { return self.twin(xs.last()?.2, end) }
+        let name = format!("{}-{end}", self.text(g));
+        if name == self.me { return None }
+        let bs = COE.read().unwrap().get(&name).cloned().filter(|bs| bs.len() == xs.len())?;
+        let s = self.o().sym(&name);
+        let mut f = self.o().mk(AN::Global(s, l));
+        for (x, b) in xs.iter().zip(bs.iter()) { let y = self.go(x.2); f = self.o().named(f, b.0, &b.1, y) }
+        Some(f)
+    }
+    fn unfolds(&self, t: A) -> bool { matches!(self.tr.l.o.n(spine(&self.tr.l.o, t).0), AN::Global(g, _) if self.line.iter().any(|x| x == self.text(g))) }
+    fn through(&mut self, op: &str, l: &str, ty: A, d: A, rest: &[A]) -> A {
+        let (ty, f) = (self.go(ty), self.o().global(op, l));
+        let f = self.o().named(f, Mode::Implicit, "F", ty);
+        let mut f = self.o().named(f, Mode::Inst, "d", d);
+        for &x in rest { let y = self.go(x); f = self.o().app(f, y) }
+        f
+    }
+    fn special(&mut self, g: &str, l: &str, xs: &[(Mode, Sym, A)]) -> Option<A> {
+        let ex: Vec<A> = xs.iter().filter(|x| x.0 == Mode::Explicit).map(|x| x.2).collect();
+        let first = l.split(", ").next().unwrap();
+        match (g, xs.len()) {
+            ("U-mk", 2) => { let (a, c) = (self.go(ex[0]), self.go(ex[1])); let f = self.o().call("⟨◌⟩", l, &[a]); Some(self.o().named(f, Mode::Inst, "c", c)) }
+            ("∥◌∥₁", 1) => {
+                let AN::Sigma(v, a, b) = self.tr.l.o.n(ex[0]) else { return None };
+                if v == 0 { return None }
+                let (a, b, f) = (self.go(a), self.go(b), self.o().global("∃", ""));
+                let (f, p) = (self.o().named(f, Mode::Implicit, "α", a), self.o().lam(v, b));
+                Some(self.o().app(f, p))
+            }
+            ("El", 1) => {
+                let y = self.go(ex[0]);
+                let (h, ys) = spine(self.o(), y);
+                if let AN::Global(k, l) = self.tr.l.o.n(h) { 
+                    let boxed = match self.text(k) { "◌≡ᵖ◌" => "◌≐◌", "◌≢ᵖ◌" => "◌≭◌", "◌↔ᵖ◌" => "◌⟺◌", _ => "" };
+                    if !boxed.is_empty() { let l = self.text(l).to_string(); let f = self.o().global(boxed, &l); return Some(put(self.o(), f, &ys)) }
+                }
+                if let AN::Global(k, l) = self.tr.l.o.n(h) { if matches!(self.text(k), "◌≤ᵖ◌" | "◌<ᵖ◌" | "◌≥ᵖ◌" | "◌>ᵖ◌" | "◌∣ᵖ◌" | "◌∈ᵖ◌" | "◌⊆ₗᵖ◌" | "◌⊂ₗᵖ◌") {
+                    let (k, l) = (self.text(k).replace('ᵖ', ""), self.text(l).to_string());
+                    let f = self.o().global(&k, &l);
+                    return Some(put(self.o(), f, &ys));
+                } }
+                let (h, ys) = spine(self.o(), ex[0]);
+                let AN::Global(k, l) = self.tr.l.o.n(h) else { return None };
+                let (k, l) = (self.text(k).to_string(), self.text(l).to_string());
+                let item = self.tr.l.used.iter().find(|u| u.1 == "code" && light(level::item_mask(u.0).0) && crate::base::item_name(u.0, "code") == k)?.0;
+                let form = crate::base::item_name(item, "form");
+                if form == self.me || k == self.me { return None }
+                let y = self.go(ex[0]);
+                if spine(self.o(), y).0 != h { return None }
+                let (f, ys) = (self.o().global(&form, &l), ys.iter().map(|x| (x.0, x.1, self.go(x.2))).collect::<Vec<_>>());
+                self.tr.l.used.insert((item, "form"));
+                Some(put(self.o(), f, &ys))
+            }
+            (_, 0) if g == self.rs.unit[0] => Some(self.o().global("Unit", "0")),
+            (_, 0) if g == self.rs.unit[1] => Some(self.o().global("tt", "0")),
+            ("PProd" | "MProd", 2) if self.rs.pairs => { let (a, b, v) = (self.go(ex[0]), self.go(ex[1]), self.o().blank()); Some(self.o().mk(AN::Sigma(v, a, b))) }
+            ("Prod", 2) => { let (a, b, v) = (self.go(ex[0]), self.go(ex[1]), self.o().blank()); Some(self.o().mk(AN::Sigma(v, a, b))) }
+            _ if g == self.rs.funlike[0] || g == self.rs.funlike[1] => {
+                let i = xs.iter().rfind(|x| x.0 == Mode::Inst)?.2;
+                if self.unfolds(xs[0].2) { return None }
+                if let Some(d) = self.twin(i, "coe") { return Some(self.through("⟦◌⟧", first, xs[0].2, d, &ex)) }
+                None
+            }
+            _ if l.is_empty() && ex.len() == xs.len() && self.rs.cons.contains_key(g) => {
+                let op = pattern(self.tr, g).filter(|op| op.matches('◌').count() == ex.len())?;
+                let ys: Vec<A> = ex.iter().map(|&x| self.go(x)).collect();
+                Some(self.o().call(op, "", &ys))
+            }
+            _ if g == self.rs.funlike[4] && ex.len() == 1 && !self.line.iter().any(|x| x == "Set") && self.me != format!("{g}-sort") && COE.read().unwrap().contains_key(&format!("{g}-sort")) => {
+                let (a, d) = (self.go(xs[0].2), self.o().global(&format!("{g}-sort"), l));
+                let label = self.text(xs[0].1).to_string();
+                let (d, t) = (self.o().named(d, Mode::Implicit, &label, a), self.o().call("Set", l, &[xs[0].2]));
+                Some(self.through("↥◌", l, t, d, &ex))
+            }
+            _ if g == self.rs.funlike[5] && ex.len() == 1 => {
+                let AN::Lam(v, b) = self.tr.l.o.n(ex[0]) else { return None };
+                let (h, ys) = spine(self.o(), b);
+                if !matches!(self.tr.l.o.n(h), AN::Global(k, _) if self.text(k) == "Membership-memᵖ") || ys.len() != 5 || self.tr.l.o.n(ys[4].2) != AN::Var(v) || self.free(ys[3].2, v) { return None }
+                let (k, zs) = spine(self.o(), ys[2].2);
+                let AN::Global(k, _) = self.tr.l.o.n(k) else { return None };
+                if show(crate::names::names().constant(self.text(k))?) != "SetLike.instMembership" { return None }
+                if self.unfolds(ys[1].2) { return None }
+                let d = self.twin(zs.last()?.2, "sort")?;
+                Some(self.through("↥◌", l, ys[1].2, d, &[ys[3].2]))
+            }
+            _ => None,
+        }
+    }
+    /// The literal that may stand for a constructor's call where the type is known.
+    fn literal(&mut self, g: &str, xs: &[(Mode, Sym, A)]) -> Option<A> {
+        if g == self.rs.funlike[3] && xs.len() == 4 { return Some(self.o().tuple(&[xs[2].2, xs[3].2])) }
+        let item = *self.mk.get(g)?;
+        let (c, z) = level::item_mask(item);
+        let Kind::Ctor { ind, fields, .. } = decl(c).kind else { return None };
+        let sig = self.tr.sig(item);
+        if sig.res != Res::Data || xs.len() != sig.params.len() + sig.takes.iter().filter(|x| **x).count() { return None }
+        if fields == 2 && crate::base::field_label(level::item(ind, z), 0) == "0" && crate::base::made(level::item(ind, z)).is_none() { return Some(self.o().tuple(&[xs[xs.len() - 2].2, xs[xs.len() - 1].2])) }
+        if !decl(ind).class && (fields < 2 || matches!(show(ind), "Subtype" | "Fin" | "Sigma" | "PSigma" | "PProd" | "Prod" | "Complex" | "Rat")) { return None }
+        let ty = level::item(ind, z);
+        if crate::base::made(ty).is_some() { return None }
+        let labels: Vec<Sym> = (0..fields).map(|i| { let l = crate::base::field_label(ty, i); self.o().sym(&l) }).collect();
+        let vals: Vec<A> = xs[xs.len() - fields..].iter().map(|x| x.2).collect();
+        let (a, b) = (self.o().list(&labels), self.o().list(&vals));
+        Some(self.o().mk(AN::Record(a, b)))
+    }
+    /// 𝟘, 𝟙 and # n at ℕ, by an instance that computes
+    fn natural(&mut self, a: A) -> Option<A> {
+        let (h, xs) = spine(self.o(), a);
+        let (AN::Global(g, _), AN::Global(t, _)) = (self.tr.l.o.n(h), self.tr.l.o.n(xs.first()?.2)) else { return None };
+        if self.text(t) != "ℕ" || xs.len() < 2 || self.tr.l.o.depth(xs[1].2) > 0 { return None }
+        let n = match (self.text(g), xs.len()) { ("𝟘", 2) => self.o().nat(Big::of(0)), ("𝟙", 2) => self.o().nat(Big::of(1)), ("#◌" | "#⟨◌⟩", 3) if matches!(self.tr.l.o.n(xs[2].2), AN::Nat(_)) => xs[2].2, _ => return None };
+        Some(self.o().mk(AN::Ann(xs[0].2, n)))
+    }
+    /// ∀ᵖ λ x. ∀ᵖ λ y. p as ∀₂ᵖ λ x y. p
+    fn join(&mut self, a: A) -> Option<A> {
+        let one = |s: &Self, a: A| { let o = &s.tr.l.o; let AN::App(f, p) = o.n(a) else { return None }; let (AN::Named(g, _, _, t), AN::Lam(v, b)) = (o.n(f), o.n(p)) else { return None }; let AN::Global(g, _) = o.n(g) else { return None }; Some((g, v, t, b)) };
+        let (g, v, t, b) = one(self, a)?;
+        let names: &[&str] = match self.text(g) { "∀ᵖ" => &["∀ᵖ", "∀₂ᵖ", "∀₃ᵖ", "∀₄ᵖ", "∀₅ᵖ", "∀₆ᵖ"], "∃ᵖ" => &["∃ᵖ", "∃₂ᵖ", "∃₃ᵖ", "∃₄ᵖ"], "∃" => &["∃", "∃₂", "∃₃", "∃₄"], _ => return None };
+        let (k, rest) = match one(self, b) {
+            Some((h, w, u, c)) if h == g => (0, self.o().mk(AN::TLam(w, u, c))),
+            _ => { let AN::App(f, p) = self.tr.l.o.n(b) else { return None }; let AN::Global(h, _) = self.tr.l.o.n(f) else { return None }; (names[1..].iter().position(|x| *x == self.text(h))? + 1, p) }
+        };
+        let p = self.o().mk(AN::TLam(v, t, rest));
+        Some(self.o().call(names.get(k + 1)?, "", &[p]))
+    }
+    fn families(&mut self, xs: &mut [(Mode, Sym, A)]) {
+        for i in 0..xs.len() {
+            let AN::Global(g, _) = self.tr.l.o.n(spine(&self.tr.l.o, xs[i].2).0) else { continue };
+            let Some(rules) = self.rs.family.get(self.text(g)).filter(|_| xs[i].0 != Mode::Explicit) else { continue };
+            let h = self.o().global("", "");
+            for k in (i.saturating_sub(5)..i).filter(|&k| xs[k].0 == Mode::Inst).collect::<Vec<_>>() {
+                if let Some(r) = self.rule(rules, h, &[(Mode::Explicit, 0, xs[i].2), (Mode::Explicit, 0, xs[k].2)], 0) { self.done.insert(r, r); xs[k].2 = r }
             }
         }
     }
-    let codes: Vec<String> = (0..n).map(|i| if kinds[i] == Bound::Type && !o[i].is_empty() { first(&mut taken, &mut std::iter::once(code_of(&o[i]))) } else { String::new() }).collect();
-    // An instance: a letter for its class, then what it is about.
-    for i in 0..n {
-        if !o[i].is_empty() { continue }
-        let (h, args) = class(i);
-        let N::Const(c, _) = cx.n(h) else { o[i] = first(&mut taken, &mut std::iter::once("inst".into())); continue };
-        let modes = env().binders(decl(c).ty);
-        let (mut about, mut todo): (Vec<usize>, Vec<E>) = (vec![], args.iter().enumerate().filter(|a| modes.get(a.0).is_none_or(|b| b.1 == Bi::Explicit)).map(|a| *a.1).rev().collect());
-        let mut fuel = 200;
-        while let Some(e) = todo.pop() {
-            fuel -= 1;
-            if fuel == 0 { break }
-            if cx.level(e) == 0 { continue }
-            let (f, ys) = cx.spine(e);
-            match cx.n(f) {
-                N::Local(..) => { if let Some(k) = xs.iter().position(|&x| x == f) { if bs[k].1 != Bi::Inst && !about.contains(&k) { about.push(k) } } todo.extend(ys.iter().rev()) }
-                N::Const(g, _) => { let m = env().binders(decl(g).ty); todo.extend(ys.iter().enumerate().filter(|a| m.get(a.0).is_none_or(|b| b.1 == Bi::Explicit)).map(|a| *a.1).rev()) }
-                m => { let mut v = vec![]; m.map(|x, _| { v.push(x); x }); todo.extend(v.iter().rev()) }
+    fn rules(&mut self, s: Sym, dot: bool) -> &'static [Rule] {
+        let k = s * 2 + dot as u32;
+        if let Some(r) = self.by.get(&k) { return r }
+        let r = if dot { self.rs.by.get(&format!(".{}", self.text(s))) } else { self.rs.by.get(self.text(s)) }.map_or(&[][..], |v| &v[..]);
+        self.by.insert(k, r);
+        r
+    }
+    fn list(&mut self, l: List) -> List { let xs: Vec<A> = self.tr.l.o.lists[l as usize].clone().into_iter().map(|x| self.go(x)).collect(); self.o().list(&xs) }
+    fn go(&mut self, a: A) -> A {
+        if a == NONE { return a }
+        if let Some(&r) = self.done.get(&a) { return r }
+        deep();
+        let n = match self.tr.l.o.n(a) {
+            AN::Global(..) | AN::App(..) | AN::Named(..) | AN::Proj(..) => {
+                let (h, mut xs) = spine(self.o(), a);
+                let hn = self.tr.l.o.n(h);
+                if xs.len() > 5 { self.families(&mut xs) }
+                let rules = match hn { AN::Global(g, _) => self.rules(g, false), AN::Proj(_, l) => self.rules(l, true), _ => &[] };
+                let mut r = self.rule(rules, h, &xs, 0);
+                if let (None, AN::Global(g, l)) = (r, hn) { let (g, l) = (self.text(g).to_string(), self.text(l).to_string()); r = self.special(&g, &l, &xs) }
+                let r = r.unwrap_or_else(|| {
+                    let f = match hn { AN::Global(..) => h, AN::Proj(x, l) => { let x = self.go(x); self.o().mk(AN::Proj(x, l)) } _ => self.go(h) };
+                    let f = if self.tr.l.o.inferable(f) { f } else { h };
+                    let mut ys: Vec<_> = xs.iter().map(|x| (x.0, x.1, self.go(x.2))).collect();
+                    for (x, y) in xs.iter().zip(&mut ys) { if let (Mode::Explicit, AN::Proj(_, l)) = (x.0, self.tr.l.o.n(x.2)) { let rules = self.rules(l, true); if let Some(r) = self.rule(rules, x.2, &[], 2) { y.2 = r } } }
+                    if let AN::Global(g, l) = hn {
+                        let ls: Vec<String> = self.text(l).split(", ").map(String::from).collect();
+                        for (p, v, u, c) in crate::pretty::categories(self.text(g)) { if p < ys.len() && v.max(u) < ls.len() { ys[p].2 = self.category(&ls[v], &ls[u], ys[c].2, xs[p].2) } }
+                    }
+                    let r = put(self.o(), f, &ys);
+                    if let AN::Global(g, _) = hn { let g = self.text(g).to_string(); if let Some(x) = self.literal(&g, &ys) { self.o().alts.insert(r, x); } }
+                    r
+                });
+                let mut r = self.join(r).or_else(|| self.natural(r)).unwrap_or(r);
+                if let (true, Some(&(Mode::Explicit, _, x))) = (rules.iter().any(|r| r.checked == 3), xs.last()) {
+                    let y = self.go(x);
+                    let alt = self.tr.l.o.alts.get(&y).copied();
+                    let ys = [&xs[..xs.len() - 1], &[(Mode::Explicit, 0, alt.unwrap_or(y))]].concat();
+                    if let Some(z) = self.rule(rules, h, &ys, 3) { if alt.is_some() { self.o().alts.insert(r, z); } else { r = z } }
+                }
+                if let Some(x) = self.rule(rules, h, &xs, 4).filter(|&x| x != r) { self.o().shown.insert(r, x); }
+                if let (AN::Global(..), Some(x)) = (hn, self.rule(rules, h, &xs, 2)) { if x != r { self.o().written.insert(r, x); } }
+                if let Some(x) = self.rule(rules, h, &xs, 1).filter(|&x| x != r && !matches!(self.tr.l.o.n(r), AN::Ann(..))) { self.o().alts.insert(r, x); }
+                if let AN::Global(g, _) = hn { if !self.tr.l.o.alts.contains_key(&r) && (self.text(g) == self.rs.funlike[3] || self.mk.contains_key(self.text(g))) {
+                    let (g, ys) = (self.text(g).to_string(), xs.iter().map(|x| (x.0, x.1, self.go(x.2))).collect::<Vec<_>>());
+                    if let Some(x) = self.literal(&g, &ys) { self.o().alts.insert(r, x); }
+                } }
+                self.done.insert(a, r);
+                return r;
             }
+            AN::Lam(v, x) => {
+                let mut b = x;
+                while let AN::Lam(_, c) = self.tr.l.o.n(b) { b = c }
+                if let AN::Global(g, _) = self.tr.l.o.n(spine(&self.tr.l.o, b).0) {
+                    if let Some(rules) = self.rs.lams.get(self.text(g)) { if let Some(r) = self.rule(rules, a, &[], 0) { self.done.insert(a, r); return r } }
+                }
+                AN::Lam(v, self.go(x))
+            }
+            AN::TLam(v, t, x) => { let t = self.go(t); AN::TLam(v, t, self.go(x)) }
+            AN::Pi(k, v, t, x) => { let t = self.go(t); AN::Pi(k, v, t, self.go(x)) }
+            AN::Sigma(v, t, x) => { let t = self.go(t); AN::Sigma(v, t, self.go(x)) }
+            AN::Let(v, t, e, x) => { let (t, e) = (self.go(t), self.go(e)); AN::Let(v, t, e, self.go(x)) }
+            AN::Ann(t, x) => { let t = self.go(t); AN::Ann(t, self.go(x)) }
+            AN::Record(l, xs) => AN::Record(l, self.list(xs)),
+            AN::Tuple(xs) => AN::Tuple(self.list(xs)),
+            AN::Coe(v, xs) => AN::Coe(v, self.list(xs)),
+            AN::Unfold(k, x) => AN::Unfold(k, self.go(x)),
+            AN::Mark(k, x) => AN::Mark(k, self.go(x)),
+            AN::Elim(x, ms, cs) => { let x = self.go(x); let ms = self.list(ms); AN::Elim(x, ms, self.list(cs)) }
+            AN::Case(c, s, x) => AN::Case(c, s, self.go(x)),
+            AN::Raw(s, xs) => {
+                // $g is a bare name; what an unfold names unfolds below it
+                let t = self.text(s);
+                let (bare, unfold): (Vec<bool>, bool) = (t.match_indices('$').map(|(i, _)| t[i + 1..].starts_with('g')).collect(), t.starts_with("cunfold "));
+                let (xs, mark) = (self.tr.l.o.lists[xs as usize].clone(), self.line.len());
+                if unfold { for (&x, _) in xs.iter().zip(&bare).filter(|x| *x.1) { if let AN::Global(g, _) = self.tr.l.o.n(x) { let g = self.text(g).to_string(); self.line.push(g) } } }
+                let was = unfold.then(|| std::mem::take(&mut self.done));
+                let ys: Vec<A> = xs.into_iter().zip(bare).map(|(x, b)| if b { x } else { self.go(x) }).collect();
+                if let Some(d) = was { self.done = d; self.line.truncate(mark) }
+                AN::Raw(s, self.o().list(&ys))
+            }
+            n => n,
+        };
+        let r = self.o().mk(n);
+        self.done.insert(a, r);
+        r
+    }
+}
+/// The slot in notation. It comes after inst::slot.
+pub fn slot(tr: &mut Tr, s: &Slot) -> Slot {
+    let Some(rs) = RULES.get() else { return s.clone() };
+    let c = level::item_mask(tr.l.item).0;
+    let pos = env().block(c).iter().map(|&x| rs.pos[x as usize]).min().unwrap();
+    let mk: Map<String, ItemId> = tr.l.used.iter().filter(|u| u.1 == "main" && matches!(decl(level::item_mask(u.0).0).kind, Kind::Ctor { ind, .. } if matches!(&decl(ind).kind, Kind::Ind(i) if i.structure_like() && i.fields.is_some())))
+        .map(|u| (crate::base::item_name(u.0, "main"), u.0)).collect();
+    let coded: Set<V> = s.binders.iter().filter_map(|b| { let AN::App(g, x) = tr.l.o.n(b.ty) else { return None }; let (AN::Global(g, _), AN::Var(v)) = (tr.l.o.n(g), tr.l.o.n(x)) else { return None }; (b.mode == Mode::Inst && tr.l.o.text(g) == "Coded").then_some(v) }).collect();
+    attempt(|| {
+        let mut n = Note { tr, rs, pos, me: s.name.clone(), done: Map::default(), by: Map::default(), mk, free: Map::default(), numeric: Map::default(), line: vec![], coded, locals: Map::default(), implicit: s.binders.iter().filter(|b| b.mode == Mode::Implicit).map(|b| b.var).collect() };
+        let mut r = s.clone();
+        for b in &mut r.binders { b.ty = n.go(b.ty) }
+        r.result = n.go(r.result);
+        match &mut r.body {
+            Body::Term(t) => {
+                if !s.unfolding.is_empty() { n.line = s.unfolding.clone(); n.done.clear() }
+                let (h, xs) = spine(n.o(), *t);
+                let plain = row(c).is_some() && matches!(n.tr.l.o.n(h), AN::Global(g, _) if crate::names::names().constant(n.text(g)).is_some_and(|k| crate::base::all(k).is_empty() && decl(k).proj.is_none_or(|_| crate::inst::has_slot(k))));
+                *t = if plain { let ys: Vec<_> = xs.iter().map(|x| (x.0, x.1, n.go(x.2))).collect(); put(n.o(), h, &ys) } else { n.go(*t) }
+            }
+            Body::Record(fs) => for f in fs { f.2 = n.go(f.2) },
+            Body::Data { ctors, .. } => for c in ctors { c.1 = n.go(c.1) },
+            _ => {}
         }
-        let short = |k: &usize| o[*k].chars().filter(|c| *c != '\'' && !('₀'..='₉').contains(c)).count() <= 2;
-        let about: String = about.iter().filter(|k| short(k)).take(if modes.iter().filter(|b| b.1 == Bi::Explicit).count() > 2 { 1 } else { 2 }).map(|&k| o[k].as_str()).collect();
-        let mut w = words(user(show(c)).last().unwrap());
-        let whole = w.join("_");
-        if w.len() > 1 && matches!(w[0].as_str(), "is" | "has") { w.remove(0); }
-        if let Some(k) = w.iter().position(|x| x == "with").filter(|&k| k > 0) { w.truncate(k) }
-        while w.len() > 1 && matches!(w[w.len() - 1].as_str(), "class" | "space" | "struct" | "category" | "like" | "inf" | "sup" | "top" | "bot" | "action" | "set" | "of") { w.pop(); }
-        let initial = |x: &String| x.chars().take(if x.len() == 2 && x.ends_with(|c: char| c.is_ascii_digit()) { 2 } else { 1 }).collect::<String>();
-        let mut cs: Vec<String> = if raw(i) == "self" { vec!["i".into()] } else { vec![] };
-        let mut a = about.chars();
-        if let (Some(x @ 'A'..='Z'), "CategoryTheory.Category" | "CategoryTheory.SmallCategory" | "CategoryTheory.LargeCategory") = (a.next(), show(c)) {
-            let s = match x { 'B' => 'ℬ', 'E' => 'ℰ', 'F' => 'ℱ', 'H' => 'ℋ', 'I' => 'ℐ', 'L' => 'ℒ', 'M' => 'ℳ', 'R' => 'ℛ', x => char::from_u32(0x1d49c + x as u32 - 'A' as u32).unwrap() };
-            cs.push(format!("{s}{}", a.as_str()))
-        }
-        if !about.is_empty() {
-            let all = words(user(show(c)).last().unwrap());
-            let has = |x: &str| all.iter().any(|y| y == x);
-            let known = TAGS.split(' ').filter_map(|p| p.split_once('=')).find(|p| p.0 == whole || w.last().is_some_and(|x| p.0.strip_prefix('-') == Some(x) && kinds[i] != Bound::Proof));
-            let t: String = if all[0] == "decidable" { "d".into() } else if has("action") && kinds[i] != Bound::Proof { "act".into() } else if let Some(p) = known { p.1.into() }
-                else if w.len() > 1 { w.iter().map(initial).collect() } else { w.first().map_or("i".into(), |x| x.chars().take(if x.len() < 6 { 5 } else { 3 }).collect()) };
-            cs.push(format!("{t}{about}"))
-        } else { cs.push(if kinds[i] == Bound::Proof { "h" } else { "inst" }.into()) }
-        o[i] = first(&mut taken, &mut cs.into_iter())
-    }
-    (0..n).map(|i| (o[i].clone(), if codes[i].is_empty() && kinds[i] == Bound::Type { code_of(&o[i]) } else { codes[i].clone() }, anon[i])).collect()
+        r
+    }).unwrap_or_else(|f| { eprintln!("note {}: {} {}", s.name, f.kind, f.msg); s.clone() })
 }
-/// The names of an item's levels: ℓ κ μ ν as in std, else ℓ ℓ' ℓ'' or ℓ₁ ℓ₂ …
-pub fn levels(i: ItemId) -> Vec<(String, String)> {
-    let own = level::level_params(i);
-    if own.is_empty() { return vec![] }
-    let c = level::item_mask(i).0;
-    let block = if matches!(decl(c).kind, Kind::Ind(_) | Kind::Ctor { .. } | Kind::Rec(_)) { env().block(c) } else { vec![c] };
-    let mut avoid: Set<String> = Set::default();
-    for &x in &block {
-        let d = decl(x);
-        let mut ns = env().bound(d.ty);
-        if let Kind::Def(v, _) | Kind::Opaque(v) = d.kind { ns.extend(env().bound(v)) }
-        for b in ns { let s = show(b); if s.starts_with(['u', 'v', 'w', 'ℓ']) || s.len() < 4 { avoid.insert(binder(s)); avoid.insert(names().param(s)); } }
-    }
-    let n = own.len();
-    let pick = |xs: &[&str]| (n <= xs.len() && !xs[..n].iter().any(|x| avoid.contains(*x) || names().taken.contains(*x) || names().constant(x).is_some())).then(|| xs[..n].iter().map(|x| x.to_string()).collect::<Vec<_>>());
-    let mut r = pick(&["ℓ", "κ", "μ", "ν"]).or_else(|| pick(&["ℓ", "ℓ'", "ℓ''"])).unwrap_or_else(|| (1..=n).map(|k| format!("ℓ{}", sub(k))).collect());
-    for x in &mut r { while avoid.contains(x) { x.push('\'') } }
-    own.into_iter().zip(r).collect()
+/// It ends in a ≡ a.
+fn trivial(o: &Out, mut a: A) -> bool {
+    while let AN::Pi(.., b) | AN::Let(.., b) = o.n(a) { a = b }
+    let (h, xs) = spine(o, a);
+    matches!(o.n(h), AN::Global(g, _) if matches!(o.text(g), "Path" | "◌≡◌" | "◌↔◌" | "◌≐◌")) && matches!(xs[..], [.., x, y] if x.2 == y.2)
 }
-/// A constructor of a data type, or of a copy of one: antt does not infer its type. A record's mk is no constructor.
-pub fn is_ctor(s: &str) -> bool {
-    let n = names();
-    if n.ctors.contains(s) { return !matches!(s, "zero" | "suc") }
-    if s.trim_end_matches('\'').ends_with("-con") { return true }
-    if s.trim_end_matches('\'').ends_with('ᴰ') { return n.parts.read().unwrap().get(s).is_some_and(|&c| matches!(decl(c).kind, Kind::Ctor { .. })) }
-    s.trim_end_matches('\'').ends_with(['⁰', 'ˢ']) && n.parts.read().unwrap().get(s).is_some_and(|&c| n.ctors.contains(&n.own[c as usize]))
-}
-/// The labels of a structure's fields, all different.
-pub fn fields(structure: Name) -> Vec<String> {
-    static KNOWN: std::sync::LazyLock<Vec<OnceLock<Box<Vec<String>>>>> = std::sync::LazyLock::new(|| env().names.iter().map(|_| OnceLock::new()).collect());
-    KNOWN[structure as usize].get_or_init(|| Box::new(labels(structure))).to_vec()
-}
-/// A law's label has a prime, so that T.law is the lemma.
-fn labels(structure: Name) -> Vec<String> {
-    let mut r = unprimed(structure);
-    let Kind::Ind(Ind { fields: Some(fs), .. }) = &decl(structure).kind else { return r };
-    let was = r.clone();
-    for (k, &f) in fs.iter().enumerate() {
-        let law = find(&format!("{}.{}", show(structure), show(f))).is_some_and(|p| matches!(decl(p).kind, Kind::Thm(_)) && !decl(p).instance);
-        if law { let mut s = format!("{}'", r[k]); while was.contains(&s) || r.contains(&s) { s.push('\'') } r[k] = s }
+/// The slot with calls and notation.
+pub fn readable(tr: &mut Tr, s: &Slot) -> Slot {
+    let mut r = crate::inst::slot(tr, s);
+    crate::dec_elim::shorten(tr, &mut r);
+    crate::rec::tidy(tr, &mut r);
+    let whole = r.result;
+    crate::pretty::reduce(&mut tr.l.o, &mut r);
+    // A statement that says what a step computes to must not lose the step.
+    let written = s.kind == "thm" && !s.lean.is_empty() && decl(level::item_mask(tr.l.item).0).range.is_some();
+    if written && trivial(&tr.l.o, r.result) && !trivial(&tr.l.o, whole) { r.result = whole }
+    let plain = r;
+    let mut r = slot(tr, &plain);
+    if written && trivial(&tr.l.o, r.result) && !trivial(&tr.l.o, plain.result) { r.result = plain.result }
+    // A notation must not drop the last place that tells an implicit binder.
+    let named = |o: &Out, s: &Slot| o.variables(&s.binders.iter().map(|b| b.ty).chain([s.result]).collect::<Vec<_>>());
+    if s.binders.iter().any(|b| b.mode == Mode::Implicit) {
+        let (before, after) = (named(&tr.l.o, &plain), named(&tr.l.o, &r));
+        let lost: Vec<V> = s.binders.iter().filter(|b| b.mode == Mode::Implicit && before.contains(&b.var) && !after.contains(&b.var)).map(|b| b.var).collect();
+        for (b, p) in r.binders.iter_mut().zip(&plain.binders) { if !lost.is_empty() && b.mode == Mode::Explicit && { let f = tr.l.o.variables(&[p.ty]); lost.iter().any(|v| f.contains(v)) } { b.ty = p.ty } }
+        if !lost.is_empty() { let after = named(&tr.l.o, &r); if lost.iter().any(|v| !after.contains(v)) { r.result = plain.result } }
     }
     r
 }
-/// The structure, the label without its prime, and with it.
-pub fn moved_labels() -> String {
-    env().modules.iter().flat_map(|m| &m.decls).filter(|&&c| matches!(&decl(c).kind, Kind::Ind(i) if i.fields.is_some()) && crate::base::all(c).is_empty())
-        .flat_map(|&c| unprimed(c).into_iter().zip(fields(c)).filter(|p| p.0 != p.1).map(move |p| format!("{}\t{}\t{}\n", names().own[c as usize], p.0, p.1))).collect()
-}
-fn unprimed(structure: Name) -> Vec<String> {
-    let Kind::Ind(i) = &decl(structure).kind else { crate::fail!("names", "{} is no structure", show(structure)) };
-    let raw: Vec<Name> = match &i.fields { Some(f) => f.clone(), None => env().binders(decl(i.ctors[0]).ty)[i.params..].iter().map(|b| b.0).collect() };
-    if let Some(r) = names().made.read().unwrap().get(&structure) { return r.clone() }
-    let mut cx = Cx::default();
-    let (t, bs) = (cx.import(decl(structure).ty, &[], &[]), env().binders(decl(structure).ty));
-    let (xs, r) = cx.open_pis(t, 1, bs.len());
-    let mut kept: Set<String> = Set::default();
-    for k in [Bound::Data, Bound::Type, Bound::Proof] { for x in telescope(&cx, &xs, r, &bs, &vec![k; xs.len()], None) { kept.insert(x.0); kept.insert(x.1); } }
-    let given = names().labels.get(&structure).filter(|l| l.len() == raw.len());
-    let mut r: Vec<String> = vec![];
-    for (k, &f) in raw.iter().enumerate() { let mut s = given.map_or_else(|| names().label(show(f)), |l| l[k].rsplit('|').next().unwrap().into()); while r.contains(&s) || kept.contains(&s) || names().keywords.contains(s.as_str()) { s.push('\'') } r.push(s) }
-    names().made.write().unwrap().insert(structure, r.clone());
-    r
-}
-/// The same without the class in front, for the constructor's parameters.
-pub fn plain_fields(structure: Name) -> Vec<String> {
-    let mut r = unprimed(structure);
-    if let Some(l) = names().labels.get(&structure).filter(|l| l.len() == r.len()) { for (x, l) in r.iter_mut().zip(l) { if let Some((_, p)) = l.split_once('|') { *x = p.into() } } }
-    r
-}
-pub fn field(structure: Name, i: usize) -> String { fields(structure).swap_remove(i) }
-pub fn module_of(i: ItemId) -> String { let m = decl(level::item_const(i).0).module; format!("ml.{}", crate::table::client_module(m, names().module_at(m))) }

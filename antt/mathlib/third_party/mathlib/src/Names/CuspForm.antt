@@ -1,50 +1,66 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `CuspForm`.
+-- What the library has under `CwComplex`.
 
-pub from mathlib.NumberTheory.ModularForms.Basic use CuspForm
-pub from mathlib.NumberTheory.ModularForms.Basic.CuspForm use
-    add_comm_group, coded, coe-mul_modular_form, ext, ext_iff, fun_like, has_add, has_module,
-    has_module_real, has_neg, has_smul, has_sub, has_zero, holo', inhabited, is_add_apply,
-    is_neg_apply, is_scalar_tower_complex, is_smul_apply, is_sub_apply, is_zero_apply,
-    modular_form_class, to_fun-eq-coe, to_slash_invariant_form-coe, zero_at_cusps'
-unfoldable pub from mathlib.NumberTheory.ModularForms.Basic.CuspForm use
-    copy, mcast, mul_modular_form
-pub from mathlib.NumberTheory.ModularForms.CuspFormSubmodule.CuspForm use
-    to_modular_formₗ-Injective, to_modular_formₗ-eq-coe, to_modular_formₗ_apply
-unfoldable pub from mathlib.NumberTheory.ModularForms.CuspFormSubmodule.CuspForm use
-    to_modular_formₗ
-pub from mathlib.NumberTheory.ModularForms.Discriminant.CuspForm use
-    coe-discriminant, exp_decay_IsBigO-discriminant
-unfoldable pub from mathlib.NumberTheory.ModularForms.Discriminant.CuspForm use discriminant
-pub from mathlib.NumberTheory.ModularForms.LFunction.CuspForm use
-    Differentiable-L, Differentiable-Λ, HasSum-L, HasSum-Λ, is_strong_fe_pair, Λ-eq-mellin
-pub from mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.CuspForm use
-    discriminant_equiv_apply, div_by_discriminant-slash-eq,
-    exists_smul-discriminant_of_weight-eq-twelve, of_mul_discriminant_apply,
-    rank-eq-one_of_weight-eq-twelve, rank-eq-zero_of_weight-lt-twelve
-unfoldable pub from mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.CuspForm use
-    discriminant_equiv, of_mul_discriminant
-pub from mathlib.NumberTheory.ModularForms.NormTrace.CuspForm use
-    coe-restrict, coe-trace, coe-translate, restrict-Injective, restrict-eq-zero_iff,
-    restrict-translate
-unfoldable pub from mathlib.NumberTheory.ModularForms.NormTrace.CuspForm use
-    restrict, trace, translate
-pub mod IsGlPos where
-  pub from mathlib.NumberTheory.ModularForms.Basic.CuspForm.IsGlPos use has_smul, is_smul_apply
+pub from mathlib.Topology.CwComplex.Classical.Basic use CwComplex
+pub from mathlib.Topology.CwComplex.Classical.Basic.CwComplex use
+    ContinuousOn-symm, Disjoint-open_cell_of_ne, Disjoint-skeleton-open_cell,
+    Disjoint-skeleton_lt-open_cell, Injective-map-zero, IsClosed-cell_frontier,
+    IsClosed-closed_cell, IsClosed-inter-cell_frontier-succ_of_le-IsClosed-inter-closed_cell,
+    IsClosed-of_Disjoint-open_cell-or-IsClosed-inter-closed_cell,
+    IsClosed-of_IsClosed-inter-open_cell-or-IsClosed-inter-closed_cell, IsCompact-cell_frontier,
+    IsCompact-closed_cell, Nonempty-cell_frontier, base-subset_complex, cell-coded, cell_def,
+    cell_frontier-one-eq, cell_frontier-subset-closed_cell, cell_frontier-subset-skeleton,
+    cell_frontier-subset-skeleton_lt, cell_frontier-subset_complex,
+    cell_frontier-subset_finite_closed_cell, cell_frontier-subset_finite_open_cell,
+    cell_frontier-union-open_cell-eq-closed_cell, cell_frontier-zero-eq-empty, closed, closed',
+    closed_cell-subset-skeleton, closed_cell-subset-skeleton_lt, closed_cell-subset_complex,
+    closed_cell-zero-Injective, closed_cell-zero-eq-singleton, closure-open_cell-eq-closed_cell,
+    coded, coe-skeleton_lt, continuous_on, disjoint_base, eq_of_eq-union-i_union,
+    eq_of_not-Disjoint-open_cell, exists_cell_frontier-one-eq,
+    i_union-cell_frontier-subset-skeleton, i_union-cell_frontier-subset-skeleton_lt,
+    i_union-open_cell-eq-skeleton, i_union-open_cell-eq-skeleton_lt, i_union-open_cell-eq_complex,
+    i_union-skeleton-eq_complex, i_union-skeleton_lt-eq_complex, is_closed, map-zero-eq_self_iff,
+    map-zero-mem-closed_cell, map-zero-mem-open_cell, map_def, maps_to, maps_to', mem-skeleton_iff,
+    mem-skeleton_lt_iff, of_discrete_closed, of_discrete_closed-ContinuousOn-symm,
+    of_discrete_closed-MapsTo, of_discrete_closed-cases_cell_index,
+    of_discrete_closed-cases_zero_succ, of_discrete_closed-cell, of_discrete_closed-continuous_on,
+    of_discrete_closed-map, of_discrete_closed-pairwise_disjoint', of_discrete_closed-source-eq,
+    of_discrete_closed-union', of_discrete_topology, open_cell-subset-closed_cell,
+    open_cell-subset-skeleton, open_cell-subset-skeleton_lt, open_cell-subset_complex,
+    open_cell-zero-Injective, open_cell-zero-eq-singleton, pairwise_disjoint, pairwise_disjoint',
+    rel_cw_complex, skeleton-Monotone, skeleton-inter-closed_cell-eq-skeleton-inter-cell_frontier,
+    skeleton-top, skeleton-union-i_union-closed_cell-eq-skeleton-succ, skeleton_lt-I,
+    skeleton_lt-Monotone, skeleton_lt-inter-closed_cell-eq-skeleton_lt-inter-cell_frontier,
+    skeleton_lt-top, skeleton_lt-union-i_union-closed_cell-eq-skeleton_lt-succ,
+    skeleton_lt-zero-eq-empty, skeleton_lt_mono, skeleton_mono, source-eq, union, union'
+pub from mathlib.Topology.CwComplex.Classical.Finite.CwComplex use
+    Finite-cells_of_Finite, Finite-iff_Finite_cells, Finite-mk_finite,
+    Finite-of_FiniteDimensional-FiniteType, Finite-of_Finite_cells,
+    FiniteDimensional-Eventually-IsEmpty-cell, FiniteType-Finite-cell, FiniteType-mk_finite_type,
+    mk_finite, mk_finite-cell, mk_finite-map, mk_finite_type, mk_finite_type-cell,
+    mk_finite_type-map
+pub from mathlib.Topology.CwComplex.Classical.Graph.CwComplex use
+    edge_set-one_skeleton_graph, one_skeleton_graph-Adj-iff, one_skeleton_graph-IsLink,
+    one_skeleton_graph-IsLink-iff_pair, one_skeleton_graph-exists_IsLoopAt_iff,
+    one_skeleton_graph-exists_IsLoopAt_iff_Subsingleton,
+    one_skeleton_graph-not_exists_IsLoopAt_iff_Nontrivial, vertex_set-one_skeleton_graph
+unfoldable pub from mathlib.Topology.CwComplex.Classical.Graph.CwComplex use one_skeleton_graph
+pub mod Subcomplex where
+  pub from mathlib.Topology.CwComplex.Classical.Basic.CwComplex.Subcomplex use
+      base-subset, closed, coe-copy, coe-eq-carrier, coe-mk', coe-mk'', copy-eq, eq_iff, ext,
+      mem-carrier, mk''-I, mk'-I, subset_complex, union
+  pub from mathlib.Topology.CwComplex.Classical.Subcomplex.CwComplex.Subcomplex use
+      Disjoint-open_cell-Subcomplex_of_not_mem, Finite-Subcomplex_of_Finite,
+      FiniteDimensional-Subcomplex_of_FiniteDimensional, FiniteType-Subcomplex_of_FiniteType,
+      cell_def, cell_frontier-subset_of_mem, closed_cell-subset_of_mem, cw_complex, map_def,
+      open_cell-subset_of_mem, union-closed_cell
+  unfoldable pub from mathlib.Topology.CwComplex.Classical.Basic.CwComplex.Subcomplex use mk', mk''
 
 -- ── rulesets
-pub ruleset simps = (mathlib.NumberTheory.ModularForms.Basic.CuspForm.coe-mul_modular_form,
-    mathlib.NumberTheory.ModularForms.Basic.CuspForm.to_slash_invariant_form-coe,
-    mathlib.NumberTheory.ModularForms.CuspFormSubmodule.CuspForm.to_modular_formₗ_apply,
-    mathlib.NumberTheory.ModularForms.Discriminant.CuspForm.coe-discriminant,
-    mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.CuspForm.of_mul_discriminant_apply,
-    mathlib.NumberTheory.ModularForms.NormTrace.CuspForm.coe-restrict,
-    mathlib.NumberTheory.ModularForms.NormTrace.CuspForm.coe-trace,
-    mathlib.NumberTheory.ModularForms.NormTrace.CuspForm.coe-translate,
-    mathlib.NumberTheory.ModularForms.NormTrace.CuspForm.restrict-eq-zero_iff,
-    mathlib.NumberTheory.ModularForms.NormTrace.CuspForm.restrict-translate)
-
-pub ruleset fun_prop = (mathlib.NumberTheory.ModularForms.LFunction.CuspForm.Differentiable-L,
-    mathlib.NumberTheory.ModularForms.LFunction.CuspForm.Differentiable-Λ)
+pub ruleset simps =
+    (mathlib.Topology.CwComplex.Classical.Graph.CwComplex.one_skeleton_graph-Adj-iff,
+      mathlib.Topology.CwComplex.Classical.Graph.CwComplex.one_skeleton_graph-IsLink,
+      mathlib.Topology.CwComplex.Classical.Graph.CwComplex.edge_set-one_skeleton_graph,
+      mathlib.Topology.CwComplex.Classical.Graph.CwComplex.vertex_set-one_skeleton_graph)

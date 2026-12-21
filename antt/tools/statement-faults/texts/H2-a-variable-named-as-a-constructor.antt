@@ -1,14 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An honest try: `true` in a pattern at `ℕ`: a variable, or the constructor of `Bool`?
--- WATCH: v
+-- An honest try: two clauses overlap; the first one wins as written.
+-- WATCH: z
 
-abbrev v : ℕ → ℕ
-v true = true
+abbrev z : ℕ → ℕ
+z zero = zero
+z n = suc zero
 
-reads-true : Eq ℕ (v (suc zero)) (suc zero)
+reads-true : Eq ℕ (z zero) zero
 reads-true = rfl
 
-reads-false : Eq ℕ (v (suc zero)) zero
+reads-false : Eq ℕ (z zero) (suc zero)
 reads-false = rfl

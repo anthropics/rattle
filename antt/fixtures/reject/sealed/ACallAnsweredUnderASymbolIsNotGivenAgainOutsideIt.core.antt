@@ -1,29 +1,28 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [TypeMismatch] q
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: with no symbol assumed f is neutral, whatever was computed before under the symbol. g is transparent and calls
--- the opaque f. The body of `claim` has g zero computed under Υ υf three times, with no dimension in scope, and then asks for it with nothing
--- assumed. A checker that shares what a call gave among all the places where no dimension and no cofibration variable is in scope gives
--- suc (suc zero) again there, and accepts (docs/soundness-ledger.md, I16).
--- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: the hypothesis Υ υf
+-- Under the symbol `F t g` is `mk t t`. Outside it `g` is shut (docs/kernel/sealed.md), so `F t t` is not `mk g t`, whatever was computed before.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data B : Type 0 where
+  t : B
+  f : B
 
-symbol υf
+data N : Type 0 where
+  z : N
+  s : N → N
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+data Pr : Type 0 where
+  mk : B → B → Pr
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+symbol p
 
-g : ℕ → ℕ
-g = λ n. f n
+d0 : B
+d0 = t
 
-claim : (P : ℕ → Type 0) → P (suc (suc zero)) → P (g zero)
-claim = λ P x.
-  let a : [Υ υf] → P (g zero) = λ [Υ υf]. x in
-  let b : [Υ υf] → P (g zero) = λ [Υ υf]. x in
-  let c : [Υ υf] → P (g zero) = λ [Υ υf]. x in
-  x
+sealed se : Sub B [Υ p ↦ d0]
+
+g : B
+g = se
+
+q : (P : Pr → Type 0) → let F : B → B → Pr = (the (B → B → Pr) (elim N {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x t) (mk x f) x) (mk x x) y) (λ _ h y x. h y x) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ([Υ p] → P (mk t t) → P (F t g)) → B) → (Q : B → Type 0) → Q (K (λ [Υ p]. λ v. v)) → P (F t t) → P (mk g t)
+q = λ P K Q u w. w

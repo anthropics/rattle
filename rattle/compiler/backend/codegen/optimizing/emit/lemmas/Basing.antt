@@ -1,86 +1,101 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An operation with its operand moved to the base register is rebased.
+-- The graph's locations and the signatures' are the same places.
 
-from Prim.Native.Nat use suc, ℕ
-use Rattle.o3_emission.specs.Rewritten as Spec
-from Rattle.o3_emission.specs.Stances use
-    Both, Known, RebasesAddress, RebasesSource, RebasesTarget, SameOr, WritesOther
-from Rattle.o3_emit.specs.Based use MayRebase, PassesHere, based_at, is_far, rebase_of, rebased
-from Rattle.o3_emit.specs.Lemmas.Shifting use is_lower, is_placed, keeps_own, source_at, target_at
-from Rattle.o3_emit.specs.Shifted use operand_of
-from Rattle.o3_emit.types use base-Bases as Bases
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_interface.specs.Names use Names
-from Rattle.x64.specs.Exec use Dst, Src, meaning
-from Rattle.x64.specs.State use rsp
-from Rattle.x64.types use Inst, Mem-Type as Mem, Op-Type as Op
-from Rattle.x64_asm.types use Item
+from Prim.Native.Nat use ℕ, ◌+◌
+use Rattle.abi_theory.specs.Signed
+from Rattle.abi_theory.specs.Signed use places_at
+from Rattle.ids.types use At, Signatures
+from Rattle.o3_emission.specs.Rewritten use AreSent, Receives, where_of as where_of_place
+from Rattle.o3_emit.specs.Internal use HasPlaces, is_gpr
+from Rattle.o3_graph.specs.Meaning use callee_in, callee_of, names_of, place_of
+from Rattle.o3_graph.types use Callee as Row-Callee, Graph
+from Rattle.o3_interface.specs.Names use Callee, Place, is_register, stack_words
+from Rattle.wide_run.specs.Places use gpr, stack
 from Rattle.x64_layout_theory.specs.Laid use Each
-from RattleIntegers.Integer use pos
-from RattleLemmas.Instructions use address_of, mem, to_mem
-from std.Bool use Bool, false, false≢true, true
+from Rattle.x64_refinement.specs.Instructions use Rax
+from native.Bool use ltb
+from native.List use get_elem?
+from std.Bool use cond, false
 from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some as Some
-from std.Path use refl, subst₂, sym, ◌≡◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (base : ℕ) (old new : Mem) (rebases : RebasesAddress base old new) where
-  sources_move : (all : List Src)
-      → Both (SameOr base (RebasesSource base)) (map (source_at old) all) (map (source_at new) all)
-  sources_move [] = tt
-  sources_move (mem _ _ ∷ rest) = (inr (refl, rebases), sources_move rest)
-  sources_move (address_of _ ∷ rest) = (inr rebases, sources_move rest)
-  sources_move (_ ∷ rest) = (inl refl, sources_move rest)
+-- ## Registers by number
 
-  targets_move : (all : List Dst)
-      → Both (SameOr base (RebasesTarget base)) (map (target_at old) all) (map (target_at new) all)
-  targets_move [] = tt
-  targets_move (to_mem _ _ ∷ rest) = (inr (refl, rebases), targets_move rest)
-  targets_move (_ ∷ rest) = (inl refl, targets_move rest)
+-- A number that names no register stands for the stack pointer.
+pub number_is :
+    (number : ℕ) → where_of_place (place_of (At.Gpr number)) ≡ gpr (cond (ltb number 16) number 4)
+number_is number = grind
 
-far_rebases : (base : ℕ) (place : Mem)
-    → is_far base place ≡ true
-    → RebasesAddress base place (rebased base place)
-far_rebases base (Mem.Base _ (pos old)) far = (grind_qf only far, refl, is_lower base old)
-far_rebases base (Mem.Indexed _ _ _ (pos old)) far =
-    (grind_qf only far, refl, (refl, refl), is_lower base old)
-far_rebases _ (Mem.Base _ _) never = absurd (false≢true never)
-far_rebases _ (Mem.Indexed _ _ _ _) never = absurd (false≢true never)
-far_rebases _ _ never = absurd (false≢true never)
+pub misses_scratch : (locations : List At)
+    → Each (λ it. is_gpr 0 it ≡ false) locations
+    → Each (λ place. is_register Rax place ≡ false) (map place_of locations)
+misses_scratch [] _ = tt
+misses_scratch (At.Gpr it ∷ rest) (first, more) =
+    (grind_qf (number_is it), misses_scratch rest more)
+misses_scratch (_ ∷ rest) (_, more) = (refl, misses_scratch rest more)
 
-pub rebases_operand : (base : ℕ) (it : Op) (place : Mem)
-    → operand_of it ≡ Some place
-    → is_far base place ≡ true
-    → Each (WritesOther rsp) (meaning it).writes
-    → MayRebase base it
-rebases_operand base it place found far keeps =
-    let new = rebased base place in
-    let rebases = far_rebases base place far in
-    let own = rw (keeps_own it place found) at (is_placed it place place found) in
-    let (computes, new_reads, new_writes) = is_placed it place new found in
-    inr (
-      rw (found, far)
-        (record {
-          computes = computes;
-          reads =
-              subst₂ (Both (SameOr base (RebasesSource base))) (sym own.1) (sym new_reads)
-                (sources_move base place new rebases _);
-          writes =
-              subst₂ (Both (SameOr base (RebasesTarget base))) (sym own.2) (sym new_writes)
-                (targets_move base place new rebases _);
-          keeps_rsp = keeps;
-        }))
+-- ## Stack words
 
-mod _ (graph : Graph) (items : List Item) (bases : Bases) where
-  pub keeps_base :
-      (names : Names) (size : ℕ) (is_checked : Bool) (shift : Op → Op) (known : ℕ → Known)
-      → ((i : ℕ) → (known i).is_based ≡ based_at bases i)
-      → (i : ℕ) (it : Item) → PassesHere graph items bases i it
-      → Spec.KeepsBase names items size is_checked shift bases.base known i it
-  keeps_base _ _ _ _ _ same i (Item.Inst (Inst.Op _ _)) passes = rw (same (suc i)) passes.1
-  keeps_base _ _ _ _ _ same i (Item.AddrOf _ _) passes = rw (same i) passes.2
-  keeps_base _ _ _ _ _ same i (Item.Address _ _) passes = rw (same (suc i)) passes.1
-  keeps_base _ _ _ _ _ _ _ (Item.Inst _) _ = λ _. tt
-  keeps_base _ _ _ _ _ _ _ _ _ = λ _. tt
+words_are_same :
+    (real : List Place) → Signed.stack_words (map where_of_place real) ≡ stack_words real
+words_are_same [] = refl
+words_are_same (first ∷ rest) = grind_qf (words_are_same rest)
+
+-- ## Calls
+
+mod _ (graph : Graph) (signatures : Signatures) where
+  counts_words : (callee : ℕ)
+      → (places_at signatures callee).words
+        ≡ Signed.stack_words (places_at signatures callee).params
+  unfolding places_at
+  counts_words _ = refl
+
+  mod _ (callee : ℕ) (row : Row-Callee) (is_found : get_elem? graph.callees callee ≡ some row)
+      (has_places : HasPlaces graph signatures callee row) where
+    is_row : callee_of graph callee ≡ callee_in graph (some row)
+    is_row = ap (callee_in graph) is_found
+
+    has_parameters :
+        (places_at signatures callee).params
+        ≡ map where_of_place (callee_of graph callee).parameters
+    has_parameters =
+        has_places.parameters ∙ ap (λ (it : Callee). map where_of_place it.parameters) (sym is_row)
+
+    has_results :
+        (places_at signatures callee).results ≡ map where_of_place (callee_of graph callee).results
+    has_results =
+        has_places.results ∙ ap (λ (it : Callee). map where_of_place it.results) (sym is_row)
+
+    pub are_sent :
+        (places_at signatures callee).step ≡ none
+        → AreSent (callee_of graph callee) (places_at signatures callee)
+    are_sent is_no_step =
+        let real = (callee_of graph callee).parameters in
+        record {
+          is_no_step = is_no_step;
+          parameters = has_parameters;
+          results = has_results;
+          words =
+              omega only
+                (counts_words callee, ap Signed.stack_words has_parameters, words_are_same real);
+        }
+
+  pub are_received : (row : Row-Callee)
+      → get_elem? graph.callees 0 ≡ some row
+      → HasPlaces graph signatures 0 row
+      → Each (λ place. is_register Rax place ≡ false) (callee_of graph 0).parameters
+      → Receives (names_of graph) (places_at signatures 0)
+  are_received row is_row has_places spares_scratch =
+      let parameters = has_parameters 0 row is_row has_places in
+      record {
+        parameters = parameters;
+        results = has_results 0 row is_row has_places;
+        words =
+            counts_words 0
+            ∙ ap Signed.stack_words parameters
+            ∙ words_are_same (callee_of graph 0).parameters;
+        spares_scratch = spares_scratch;
+      }

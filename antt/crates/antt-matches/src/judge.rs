@@ -1,1017 +1,938 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A yes is a value (19.3); "lives before" (section 6).
+//! What a step leaves out (6.3). All of 6.3 is here; and the two judgments on a side of an equation at a record type (2.3e).
 //!
-//! A judgment's yes is a token that holds what was asked. A token's fields are private to this
-//! module, so only a yes can make one; a step of a derivation ([`crate::deriv`]) has one
-//! constructor, which takes the tokens of its premises and takes its data out of them. So a step
-//! whose premise was not asked does not compile, and a step cannot be made at other values than
-//! those asked about. A conversion's no is a value too: [`Differs`] holds what was compared, and
-//! every refusal that comes of a failed conversion takes one (18.2).
+//! Some steps leave movable entries after w out of Ξ, and then out of ρ_w as well. Three things are
+//! left out: **the equation's block**, **a node's own copies Σ°** and **what the other side hangs on, D**.
+//! [`left_out`] says which entries the first two are at a step; [`types_live_before`] is the premise on all
+//! three; [`lives_before_but_for`] is the premise on the other side where Σ° is left out; [`hung_on`] reads D
+//! (2.3c), where the premise on the other side has said no.
 //!
-//! The implementation lies in another crate and cannot fill a private field, so the trait's own
-//! operations answer plainly (`converts_plainly` and its like); this module wraps them. Deciding
-//! code can call a plain operation, and gets nothing by it that a step's constructor takes.
+//! At a record type nothing more is left out. There [`shut`] says that a side can become no variable at any instance, and
+//! [`hangs_past`] that the other side's no holds at every instance: on those two yeses an equation is taken apart (7.2b; 7.5
+//! and 7.6 at a record type).
 //!
-//! It is evidence in the small: no proof term, and the kernel never sees it. Nor does a token know
-//! its state: one made at one state can be spent at a later one (19.9, 6).
-//!
-//! [`depend`] is a child of this module, so that 6.3's "lives before w but for Σ°" can make a
-//! [`LivesBefore`], and so is [`map`], which carries a refusal's [`Differs`] and [`NotBefore`] to other
-//! types. No other module can make a token.
+//! This module is a child of [`crate::judge`], and so the one place outside it that can make a
+//! [`LivesBefore`]: "lives before w but for Σ°" is a yes of that kind, and 7.5's and 7.6's steps take
+//! it as they take 6.2's. It is seen from outside as `crate::depend`.
 
-use crate::sem::{
-    Ask, Asked, At, Bound, Client, Cof, Copied, Dom, ExtAt, Hint, Neutral, SegEntry, Segment, Sem,
-    Subject, Tele, TypeHead, Typed, Types, V, ValueHead, Var, Waited,
+use std::ops::ControlFlow;
+
+use super::{
+    AllStay, Elements, Firm, Hanging, HangsPast, Head, Key, LivesBefore, NoEta, NotBefore, Shut,
+    firm, holds, holds_before, lives_before, neutral_of_a_part, one_element, type_head_or_none,
+    value_head, value_head_for_hanging, variable_for_hanging, whole_from,
 };
-use crate::state::{Entry, Label, State};
+use crate::sem::{
+    Ask, Asked, At, Bound, Dom, Field, Hint, Lv, Premise, SegEntry, Segment, Sem, Side, SortOf,
+    Subject, Tele, TypeHead, Typed, Types, V, Var,
+};
+use crate::state::{Entry, Equation, NodeId, State, TargetStep};
 use crate::stop::Stop;
-use crate::why::{FailedOf, Fault, WhyEntry};
 
-pub mod depend;
-pub mod map;
-
-/// "Lives before" said yes (6.2, or 6.3's "but for Σ°"): of this subject, relative to this
-/// variable, under the copy of this segment.
-pub struct LivesBefore<T: Types> {
-    subject: Subject<T::V>,
-    before: T::Var,
-    from: Segment<T>,
-}
-
-clone_struct!(LivesBefore {
-    subject,
-    before,
-    from
-});
-
-/// 15.2's premise said yes of EVERY variable that stays after the variable in hand, under the copy of this
-/// segment. Made by [`what_stays`], which walks Δ itself, so that the list cannot be too short; and by
-/// [`whole_from`], of a whole final segment, which skips nothing. It can be cloned.
+/// What a solution of w leaves out of Ξ and of ρ_w, in Δ's order. Only what stands after w is in
+/// question: what stands before it is left alone by position.
 ///
-/// **It is what "lives before" is asked under** ([`lives_before`], [`type_lives_before`], [`holds_before`]): the
-/// copy's segment comes out of this token. A copy that skips what stays is a well-typed substitution only
-/// if this premise has said yes (6.1: "asked first"); so the order of the two questions is a type.
-pub struct AllStay<T: Types> {
-    before: T::Var,
-    yeses: Vec<LivesBefore<T>>,
-    from: Segment<T>,
-}
-clone_struct!(AllStay {
-    before,
-    yeses,
-    from
-});
-
-/// What [`Sem::surely_free_of`], [`Sem::type_head_plainly`], [`Sem::value_head_plainly`] and
-/// [`Sem::ext_at_plainly`] want, and only this module can make. So 6.4's fast yes, whose `false` hangs on a spelling, is out of the deciding code's
-/// reach (2.1, 6.5; [`depend::spelled_among`] decides nothing); so is the head form of a value at a type with one element, which hangs on one too (2.3's
-/// last line); and a type's head form is had only by a function that refuses at *none*, or by one whose name
-/// says that it does not (2.2).
-pub struct Key(());
-
-/// `a ≡ b` holds: at `at`, or as types where there is none.
-pub struct Converts<T: Types> {
-    a: T::V,
-    b: T::V,
-    at: Option<T::V>,
-}
-
-/// A conversion's no: it holds what was compared.
-pub struct Differs<T: Types> {
-    a: T::V,
-    b: T::V,
-    at: Option<T::V>,
-}
-
-/// `ty` has one element (2.6).
-pub struct OneElement<T: Types> {
-    ty: T::V,
-}
-
-/// `ty` has more than one element, as far as conversion can tell: two fresh variables of it do not convert
-/// (2.6), or it is a data type or a universe. What [`value_head`] wants.
-pub struct MoreThanOne<T: Types> {
-    ty: T::V,
-}
-clone_struct!(MoreThanOne { ty });
-
-impl<T: Types> MoreThanOne<T> {
-    /// The type.
-    pub fn ty(&self) -> T::V {
-        self.ty
-    }
-}
-
-/// `ty` is **firm** (2.3a): it has more than one element AT EVERY INSTANCE, as conversion counts. Made by [`firm`], and of
-/// a [`NoEta`]. What [`value_head_for_hanging`] wants: so 2.3c's reading cannot skip its second row, and 2.3's last line
-/// ("above one element") is met there by construction.
-pub struct Firm<T: Types> {
-    ty: T::V,
-}
-
-/// `ty` **has no η at any instance** (2.3d): its head form is a data type or a universe, or it has none and is an inert
-/// neutral (2.3b). Made by [`no_eta`]. What [`depend::hung_on`] wants of an equation's type.
-pub struct NoEta<T: Types> {
-    ty: T::V,
-    universe: bool,
-}
-
-impl<T: Types> NoEta<T> {
-    /// The type.
-    pub fn ty(&self) -> T::V {
-        self.ty
-    }
-
-    /// Each of 2.3d's three forms is a yes of 2.3a's table.
-    fn firm(&self) -> Firm<T> {
-        Firm { ty: self.ty }
-    }
-}
-
-/// `t` is **shut** (2.3e): at no instance at which the type of each of its parts keeps more than one element does it answer
-/// `var` or `comp` (Lemma S). Made by [`depend::shut`]. What Record wants of each side of an equation that it takes apart
-/// by the sides (7.2b), and of the other side where Field or Binder passes on to it (7.5, 7.6).
-pub struct Shut<T: Types> {
-    t: Typed<T::V>,
-}
-
-impl<T: Types> Shut<T> {
-    /// What is shut, at its type.
-    pub fn of(&self) -> Typed<T::V> {
-        self.t
-    }
-}
-
-/// `x` **hangs past** `w` (7.5 and 7.6 at a record type): the no of "x lives before w" holds at every instance (Lemma H; for
-/// a part of a value at a type that is not firm: at every instance at which that type keeps more than one element). Made by
-/// [`depend::hangs_past`].
-pub struct HangsPast<T: Types> {
-    x: Subject<T::V>,
+/// - **The equation's block** (3.7) is left out by Binder **where w is on the scrutinee's side**: the
+///   other side is then the target's, which is what names the constructor's fields, and a field on the
+///   target's side is never a candidate. (Field's w is on the target's side.)
+/// - **Σ°**, the own copies of `node`: the caller names the node (a) at Field, in the
+///   node's own case; (b) at Binder, at an equation that a `rec` node has put, or a part of one, where
+///   w is that node's index variable, or a component of it.
+pub fn left_out<T: Types>(
+    st: &State<T>,
+    equation: &Equation<T>,
+    side: Side,
     w: T::Var,
-}
-
-impl<T: Types> HangsPast<T> {
-    /// x, a type or a value at its type, and w.
-    pub fn parts(&self) -> (Subject<T::V>, T::Var) {
-        (self.x, self.w)
-    }
-}
-
-/// The head form of `ty` has been asked, and is neither a data type nor a universe; whether it has one
-/// element has not been asked. What [`one_element`] wants.
-pub struct NotAsked<T: Types> {
-    ty: T::V,
-}
-clone_struct!(NotAsked { ty });
-
-/// A yes of "lives before" with its witness (17.1). Made by [`witness`] alone.
-pub struct Witnessed<T: Types> {
-    of: LivesBefore<T>,
-    witness: T::V,
-}
-
-/// Whether 6.2's first premise or its second was asked.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TypeOrValue {
-    /// `A ≡ A[ρ_w]`.
-    Type,
-    /// `t ≡ t[ρ_w] : A`.
-    Value,
-}
-
-/// What a no of "lives before" carries (section 6, "What a 'no' carries"; 18.3).
-pub struct NotBefore<T: Types> {
-    asked_of: TypeOrValue,
-    differs: Differs<T>,
-    w: T::Var,
-    by: Asked,
-    last: Option<T::Var>,
-    copies: Segment<T>,
-    told: Option<(WhyEntry<T>, Option<WhyEntry<T>>)>,
-}
-
-/// The parts of a [`NotBefore`], for 18.2's `owned`.
-pub struct NotBeforeParts<T: Types> {
-    /// Whether the type or the value was asked.
-    pub asked_of: TypeOrValue,
-    /// The value and its copy, with their type.
-    pub differs: Differs<T>,
-    /// w.
-    pub w: T::Var,
-    /// The rule that asked.
-    pub by: Asked,
-    /// The LAST entry that matters, which [`lives_before`] found in the second run, for the words
-    /// only: the subject lives before whatever follows it, and not before it. (Section 6 and 18.3
-    /// call the field `first`.) A cube is named by its first dimension.
-    pub last: Option<T::Var>,
-    /// w and `last` as entries of the state, with their kinds, if [`NotBefore::told`] was called where
-    /// the no was mapped to a refusal.
-    pub told: Option<(WhyEntry<T>, Option<WhyEntry<T>>)>,
-    /// The fresh copies over which the second of the two values stands. They have ended by the time
-    /// that the refusal is made, so its own context lacks them: `owned` binds them anew to read it.
-    pub copies: Segment<T>,
-}
-
-impl<T: Types> LivesBefore<T> {
-    /// What was asked about.
-    pub fn subject(&self) -> Subject<T::V> {
-        self.subject
-    }
-
-    /// The variable that it lives before.
-    pub fn before(&self) -> T::Var {
-        self.before
-    }
-
-    /// What the copy took: section 17's C.
-    pub fn from(&self) -> &Segment<T> {
-        &self.from
-    }
-}
-
-impl<T: Types> AllStay<T> {
-    /// The variable in hand.
-    pub fn before(&self) -> T::Var {
-        self.before
-    }
-
-    /// The yes for each variable that stays, in Δ's order: the witness's third client takes a clone
-    /// of each (17.3).
-    pub fn yeses(&self) -> &[LivesBefore<T>] {
-        &self.yeses
-    }
-
-    /// What the copy takes.
-    pub fn from(&self) -> &Segment<T> {
-        &self.from
-    }
-}
-
-#[cfg(test)]
-impl<T: Types> AllStay<T> {
-    /// For a test that has binders and no state: they are a whole telescope.
-    pub(crate) fn of_all(before: T::Var, from: Segment<T>) -> AllStay<T> {
-        AllStay {
-            before,
-            yeses: Vec::new(),
-            from,
-        }
-    }
-}
-
-/// The copy that takes every entry from x on, including those that would stay. A whole final segment of a telescope
-/// always has a well-typed copy (6.1), so no premise is wanted: nothing is skipped. It is the copy of a guard's
-/// search (7.4), of 11.5's step 1 and 11.9.3's, and 6.3's wider one.
-pub fn whole_from<T: Types>(st: &State<T>, x: T::Var) -> AllStay<T> {
-    let position = st.position(x).expect("the variable is live (3.4)");
-    let keys: Vec<T::Var> = st.delta[position..].iter().map(Entry::key).collect();
-    AllStay {
-        before: x,
-        yeses: Vec::new(),
-        from: st.segment(&keys),
-    }
-}
-
-/// The copy that takes every entry of Δ but `columns`. It is well typed if their types hang on columns alone, which is the caller's to have asked (11.9.4).
-pub fn all_but<T: Types>(st: &State<T>, columns: &[T::Var]) -> AllStay<T> {
-    let keys = st.delta.iter().map(Entry::key);
-    let rest: Vec<T::Var> = keys.filter(|x| !columns.contains(x)).collect();
-    AllStay {
-        before: st.delta[0].key(),
-        yeses: Vec::new(),
-        from: st.segment(&rest),
-    }
-}
-
-impl<T: Types> Converts<T> {
-    /// The two values, and the type at which they convert; none if they convert as types.
-    pub fn parts(&self) -> (T::V, T::V, Option<T::V>) {
-        (self.a, self.b, self.at)
-    }
-}
-
-impl<T: Types> Differs<T> {
-    /// The two values, the text's side first (19.3), and the type at which they were compared;
-    /// none if they were compared as types. For `owned` (18.2).
-    pub fn into_parts(self) -> (T::V, T::V, Option<T::V>) {
-        (self.a, self.b, self.at)
-    }
-
-    /// The same, for whoever asks whether the no lasts (11.2a).
-    pub fn parts(&self) -> (T::V, T::V, Option<T::V>) {
-        (self.a, self.b, self.at)
-    }
-}
-
-impl<T: Types> OneElement<T> {
-    /// The type that has one element.
-    pub fn ty(&self) -> T::V {
-        self.ty
-    }
-}
-
-impl<T: Types> Witnessed<T> {
-    /// The yes that it is the witness of.
-    pub fn of(&self) -> &LivesBefore<T> {
-        &self.of
-    }
-
-    /// a' (7.9, 17.1).
-    pub fn witness(&self) -> T::V {
-        self.witness
-    }
-}
-
-impl<T: Types> NotBefore<T> {
-    /// The no with w, and the entry that was sought, told as entries of the state (18.3 has them as
-    /// `Entry`, with a kind, which the implementation cannot tell from a binder). To be called where
-    /// the no is mapped to a refusal, at the state at which it was asked.
-    pub fn told(mut self, st: &State<T>) -> NotBefore<T> {
-        let tell = |x: T::Var| st.position(x).map(|i| st.tell(&st.delta[i]));
-        self.told = tell(self.w).map(|w| (w, self.last.and_then(tell)));
-        self
-    }
-
-    /// For `owned` (18.2).
-    pub fn into_parts(self) -> NotBeforeParts<T> {
-        let NotBefore {
-            asked_of,
-            differs,
-            w,
-            by,
-            last,
-            copies,
-            told,
-        } = self;
-        NotBeforeParts {
-            asked_of,
-            differs,
-            w,
-            by,
-            last,
-            copies,
-            told,
-        }
-    }
-}
-
-/// 19.9, 2: **in a debug build every value that is handed to a judgment of this module is type-checked
-/// first** ([`Sem::debug_check`]): the two sides with the type at a conversion; the two types; a type whose head
-/// form is asked, and so the type at One element; a value whose head form is asked, at its type; the subject of
-/// "lives before", and, since they go through the conversions, its copy under each ρ and a witness that was found. A breach is a stop with an internal fault
-/// (`IllTypedToAJudgment`). [`State::check`] does the like for a state after each step; this sees what
-/// stands between two states. What it does not see: a value that is handed to [`Sem::under`] by the deciding
-/// code itself, which comes with no type, and a dimension, which has none.
-fn handed_over<S: Sem>(s: &mut S, subject: Subject<V<S>>) -> Ask<()> {
-    if cfg!(debug_assertions) {
-        s.debug_check(subject, &Segment::empty())?;
-    }
-    Ok(())
-}
-
-/// `a ≡ b : ty` (2.4). **The text's side comes first:** where a premise compares what the text gives
-/// with what is demanded of it, the text's is `a` (19.3).
-pub fn converts<S: Sem>(
-    s: &mut S,
-    a: V<S>,
-    b: V<S>,
-    ty: V<S>,
-) -> Ask<Result<Converts<S::T>, Differs<S::T>>> {
-    handed_over(s, Subject::Type(ty))?;
-    handed_over(s, Subject::Value(Typed { value: a, ty }))?;
-    handed_over(s, Subject::Value(Typed { value: b, ty }))?;
-    let at = Some(ty);
-    Ok(if s.converts_plainly(a, b, ty)? {
-        Ok(Converts { a, b, at })
-    } else {
-        Err(Differs { a, b, at })
-    })
-}
-
-/// `A ≡ B type` (2.4).
-pub fn types_convert<S: Sem>(
-    s: &mut S,
-    a: V<S>,
-    b: V<S>,
-) -> Ask<Result<Converts<S::T>, Differs<S::T>>> {
-    handed_over(s, Subject::Type(a))?;
-    handed_over(s, Subject::Type(b))?;
-    Ok(if s.types_convert_plainly(a, b)? {
-        Ok(Converts { a, b, at: None })
-    } else {
-        Err(Differs { a, b, at: None })
-    })
-}
-
-/// Two dimensions are equal ([`Sem::dims_equal`]): 11.8, 3 at a dimension's column. The tokens are a
-/// conversion's, with no type; the text's side comes first here too.
-pub fn dims_equal<S: Sem>(
-    s: &mut S,
-    a: V<S>,
-    b: V<S>,
-) -> Ask<Result<Converts<S::T>, Differs<S::T>>> {
-    Ok(if s.dims_equal(a, b)? {
-        Ok(Converts { a, b, at: None })
-    } else {
-        Err(Differs { a, b, at: None })
-    })
-}
-
-/// 16.6 (b): `found ≡ demanded : goal`, the conversion of a face check (14.5), has stopped, and this is
-/// what becomes of the stop ([`Sem::a_face_check_waits`]): it stands; or the check is owed, and nothing is
-/// found against it; or the two differ whatever fills the hole, which is a conversion's no like any other,
-/// with what was compared. Asked under the face, in the scope in which the conversion was asked.
-pub fn a_face_check_stopped<S: Sem>(
-    s: &mut S,
-    stop: Stop,
-    face: Cof<S>,
-    found: V<S>,
-    demanded: V<S>,
-    goal: V<S>,
-    at: At<S>,
-) -> Ask<Option<Differs<S::T>>> {
-    match s.a_face_check_waits(face, found, demanded, goal, at) {
-        Waited::Stands => Err(stop),
-        Waited::Owed => Ok(None),
-        Waited::Differs => Ok(Some(Differs {
-            a: found,
-            b: demanded,
-            at: Some(goal),
-        })),
-    }
-}
-
-/// What is known of how many elements a type has, once its head form has been asked.
-pub enum Elements<T: Types> {
-    /// A data type, which has no η, or a universe, which holds two types: more than one (2.6; 7.1: "never
-    /// at a data type or a universe").
-    MoreThanOne(MoreThanOne<T>),
-    /// Any other head form, or none: [`one_element`] may be asked.
-    NotAsked(NotAsked<T>),
-}
-
-/// A type's head form where it HAS one: [`TypeHead`] without `Stuck`. What [`formed`] gives.
-pub enum Formed<T: Types> {
-    /// `data X {ℓ̄} ps ē`.
-    Data {
-        /// X.
-        sort: T::Sort,
-        /// ℓ̄.
-        levels: Vec<T::Lv>,
-        /// The parameters, each with its type.
-        ps: Vec<Typed<T::V>>,
-        /// The indices ē, each with its type.
-        indices: Vec<Typed<T::V>>,
-    },
-    /// A record type.
-    Record {
-        /// Its fields, in order.
-        fields: Vec<T::Field>,
-        /// Their types, as a telescope.
-        tele: Tele<T>,
-        /// Which declared record, with its parameters; none at a record type with no declaration.
-        declared: Option<(T::Record, Vec<Typed<T::V>>)>,
-    },
-    /// A Π.
-    Pi {
-        /// What it binds.
-        dom: Dom<T>,
-        /// The codomain.
-        cod: T::Clo,
-    },
-    /// A path or extension type.
-    Ext {
-        /// How many dimensions it binds.
-        dims: usize,
-    },
-    /// `Type ℓ`.
-    Universe,
-    /// A cubical subtype.
-    Subtype,
-    /// Any other former.
-    Former,
-}
-
-impl<T: Types> Formed<T> {
-    /// `None` at *none*.
-    pub fn of(head: TypeHead<T>) -> Option<Formed<T>> {
-        Some(match head {
-            TypeHead::Data {
-                sort,
-                levels,
-                ps,
-                indices,
-            } => Formed::Data {
-                sort,
-                levels,
-                ps,
-                indices,
-            },
-            TypeHead::Record {
-                fields,
-                tele,
-                declared,
-            } => Formed::Record {
-                fields,
-                tele,
-                declared,
-            },
-            TypeHead::Pi { dom, cod } => Formed::Pi { dom, cod },
-            TypeHead::Ext { dims } => Formed::Ext { dims },
-            TypeHead::Universe => Formed::Universe,
-            TypeHead::Subtype => Formed::Subtype,
-            TypeHead::Former => Formed::Former,
-            TypeHead::Stuck => return None,
-        })
-    }
-}
-
-/// **THE NAMED EXCEPTION to 2.2's rule:** the head form of a type, *none* among the answers. It is for the
-/// places that ask a head form for another end than to split, open or recurse at the type, and that 2.2
-/// names: section 7's steps at an equation's type; the reading down of 11.5 and 6.3. Every other place
-/// asks by [`formed`]. A search for this function's name gives the list of the exceptions.
-///
-/// With the head form comes what it says of the type's elements: no token of a type can be had but from
-/// the question about that very type.
-pub fn type_head_or_none<S: Sem>(s: &mut S, ty: V<S>) -> Ask<(TypeHead<S::T>, Elements<S::T>)> {
-    handed_over(s, Subject::Type(ty))?;
-    let head = s.type_head_plainly(ty, Key(()))?;
-    let elements = match head {
-        TypeHead::Data { .. } | TypeHead::Universe => Elements::MoreThanOne(MoreThanOne { ty }),
-        _ => Elements::NotAsked(NotAsked { ty }),
+    node: Option<NodeId>,
+) -> Vec<T::Var> {
+    let mut left = match side {
+        Side::Scrutinee => st.block(equation, Some(w)),
+        Side::Target => Vec::new(),
     };
-    Ok((head, elements))
-}
-
-/// **2.2's rule:** the head form of a type that is asked in order to split, open or recurse there. A stop is
-/// settled, as by [`Label::asked`]; **at *none* it refuses by itself,** with the refusal that `at_none`
-/// makes. So no arm for *none* can be written, and no rule can pass on at it.
-pub fn formed<S: Sem>(
-    s: &mut S,
-    label: &Label<S::T>,
-    ty: V<S>,
-    by: Asked,
-    at: At<S>,
-    at_none: impl FnOnce(&mut S) -> FailedOf<S>,
-) -> Result<(Formed<S::T>, Elements<S::T>), FailedOf<S>> {
-    let answer = formed_unsettled(s, ty, at_none);
-    label.asked(answer, s, by, &[Typed { value: ty, ty }], at)?
-}
-
-/// [`formed`], for whoever may not settle a stop (11.8's last paragraph: a call that waits is served again at the
-/// leaf's end): the stop goes up as it came; **at *none* it refuses by itself** all the same.
-pub fn formed_unsettled<S: Sem>(
-    s: &mut S,
-    ty: V<S>,
-    at_none: impl FnOnce(&mut S) -> FailedOf<S>,
-) -> Ask<Result<(Formed<S::T>, Elements<S::T>), FailedOf<S>>> {
-    let (head, elements) = type_head_or_none(s, ty)?;
-    Ok(match Formed::of(head) {
-        Some(formed) => Ok((formed, elements)),
-        None => Err(at_none(s)),
-    })
-}
-
-/// An extension type opened AT FRESH DIMENSIONS, which this function makes: one for each hint (14.1 (b), 14.2).
-/// `hints.len()` is the `dims` of the type's head form. That is the one way to open such a type: at dimensions of
-/// Γ's, or at an end, how many faces "can hold here" would be a question about Γ, which σ turns.
-pub fn opened<S: Sem>(
-    s: &mut S,
-    ty: V<S>,
-    hints: &[Hint<S::T>],
-) -> Ask<(Vec<(Var<S>, V<S>)>, ExtAt<S::T>)> {
-    handed_over(s, Subject::Type(ty))?;
-    let dims = s.fresh_dims(hints);
-    let values: Vec<V<S>> = dims.iter().map(|dim| dim.1).collect();
-    let at = s.ext_at_plainly(ty, &values, Key(()))?;
-    Ok((dims, at))
-}
-
-/// Whether a type has one element (2.6): each answer is a token that holds the type. **It takes a
-/// [`NotAsked`]:** so it cannot be asked at a data type or a universe (7.1, on which 7.11 leans), nor of a
-/// type whose head form nobody has asked.
-pub fn one_element<S: Sem>(
-    s: &mut S,
-    of: NotAsked<S::T>,
-) -> Ask<Result<OneElement<S::T>, MoreThanOne<S::T>>> {
-    let ty = of.ty;
-    Ok(if s.one_element_plainly(ty)? {
-        Ok(OneElement { ty })
-    } else {
-        Err(MoreThanOne { ty })
-    })
-}
-
-/// Both questions in turn, for whoever has a type and wants nothing of its head form.
-pub fn elements<S: Sem>(s: &mut S, ty: V<S>) -> Ask<Result<OneElement<S::T>, MoreThanOne<S::T>>> {
-    match type_head_or_none(s, ty)?.1 {
-        Elements::MoreThanOne(more) => Ok(Err(more)),
-        Elements::NotAsked(of) => one_element(s, of),
+    if let Some(node) = node {
+        left.extend(st.copies_of(node));
     }
+    let at_w = st.position(w);
+    left.retain(|x| st.position(*x) > at_w);
+    left.sort_by_key(|x| st.position(*x));
+    left
 }
 
-/// The head form of an element (2.3) as sections 4, 6, 7 and 11.5 see it: [`ValueHead`] without `PathCon`.
-pub enum Head<T: Types> {
-    /// A point constructor applied to fields.
-    Con {
-        /// c.
-        con: T::Con,
-        /// ā, each with its type.
-        fields: Vec<Typed<T::V>>,
-    },
-    /// v IS that live variable of Δ.
-    Variable(T::Var),
-    /// v IS a projection path on a live variable of Δ.
-    Component {
-        /// The variable.
-        of: T::Var,
-        /// The path, outermost projection last.
-        path: Vec<T::Field>,
-    },
-    /// Anything else: a variable of Γ, a stuck call, **a path constructor applied** (2.3: `pathcon` "is asked
-    /// by 11.8 alone").
-    Other,
-}
-
-/// 2.3, with its last line held by construction: "`var` and `comp` are asked only at a type with more than one
-/// element". **The type comes out of the token,** so a value's head form at a type of which nobody has asked
-/// does not compile. (At a type with one element all spellings convert, and "it IS the variable w" would be
-/// said of one and not of another: `g`, `h n` and `λ _. record {}` at `F n → ⊤`.)
-pub fn value_head<S: Sem>(s: &mut S, value: V<S>, at: &MoreThanOne<S::T>) -> Ask<Head<S::T>> {
-    Ok(match value_head_for_a_call(s, value, at)? {
-        ValueHead::Con { con, fields } => Head::Con { con, fields },
-        ValueHead::Variable(x) => Head::Variable(x),
-        ValueHead::Component { of, path } => Head::Component { of, path },
-        ValueHead::PathCon { .. } | ValueHead::Other => Head::Other,
-    })
-}
-
-/// **2.3a: whether a type is firm,** asked by head forms alone; with the yes comes the type's head form. Every yes is kept
-/// by conversion and by σ: a head form that is not *none* is (2.9), and so is "inert" (2.3b). A no is not kept, and only stops
-/// a reading.
-///
-/// | `ty` ⇓ | firm? |
-/// |---|---|
-/// | a data type, a universe | yes: no η, so two fresh variables never convert (2.6) |
-/// | Π from a Kan type | if the codomain is, under a fresh variable |
-/// | Π from 𝕀, 𝔽, a proof or another pretype | no |
-/// | a record type | if some field's type is, under fresh earlier fields |
-/// | *none*, and the neutral is inert | yes |
-/// | *none* otherwise; an extension type, a subtype, another former | no |
-///
-/// (It asks head forms in order to know how many elements a type keeps, and neither splits, opens nor recurses at the
-/// type: so it asks by 2.2's named exception, and at *none* it goes by 2.3b.)
-pub fn firm<S: Sem>(s: &mut S, ty: V<S>) -> Ask<Option<(Firm<S::T>, TypeHead<S::T>)>> {
-    let head = type_head_or_none(s, ty)?.0;
-    Ok(is_firm(s, ty, &head)?.then_some((Firm { ty }, head)))
-}
-
-/// [`firm`]'s table, at a type whose head form is `head`.
-fn is_firm<S: Sem>(s: &mut S, ty: V<S>, head: &TypeHead<S::T>) -> Ask<bool> {
-    // It goes as deep as a type does.
-    s.probe_stack();
-    match head {
-        TypeHead::Data { .. } | TypeHead::Universe => Ok(true),
-        TypeHead::Pi {
-            dom: Dom::Term(dom),
-            cod,
-        } => {
-            if s.sort(*dom)?.is_pretype() {
-                return Ok(false);
-            }
-            s.scope(|s| {
-                let (_, x) = s.fresh(*dom, Hint::Binder(*cod));
-                let cod = s.inst(*cod, x)?;
-                let head = type_head_or_none(s, cod)?.0;
-                is_firm(s, cod, &head)
-            })
-        }
-        TypeHead::Record { fields, tele, .. } => s.scope(|s| {
-            let mut earlier = Vec::new();
-            for f in fields {
-                let ty = s.tele_type(tele, &earlier)?;
-                let head = type_head_or_none(s, ty)?.0;
-                if is_firm(s, ty, &head)? {
-                    return Ok(true);
-                }
-                earlier.push(s.fresh(ty, Hint::Component(*f)).1);
-            }
-            Ok(false)
-        }),
-        TypeHead::Stuck => s.type_is_inert_plainly(ty, Key(())),
-        TypeHead::Pi { .. } | TypeHead::Ext { .. } | TypeHead::Subtype | TypeHead::Former => {
-            Ok(false)
-        }
-    }
-}
-
-/// **2.3d: whether a type has no η at any instance.** The yes is kept by conversion and by σ, as [`firm`]'s is; the no only
-/// leaves a refusal standing.
-pub fn no_eta<S: Sem>(s: &mut S, ty: V<S>) -> Ask<Option<NoEta<S::T>>> {
-    let universe = match type_head_or_none(s, ty)?.0 {
-        TypeHead::Universe => true,
-        TypeHead::Data { .. } => false,
-        TypeHead::Stuck if s.type_is_inert_plainly(ty, Key(()))? => false,
-        _ => return Ok(None),
-    };
-    Ok(Some(NoEta { ty, universe }))
-}
-
-/// The head form of an element as 2.3c's reading sees it.
-pub enum Hanging<T: Types> {
-    /// A point constructor applied: its fields ā, each with its type.
-    Con(Vec<Typed<T::V>>),
-    /// v IS that live variable of Δ, or a projection path on it.
-    Is(T::Var),
-    /// `ne x s̄` (2.3b).
-    Neutral(Neutral<T>),
-    /// Anything else: a head of Γ, an extension application, an unstable head, a composition, a path constructor applied.
-    Other,
-}
-
-/// [`value_head`], with 2.3b's `ne x s̄` among the answers: **for 2.3c's reading alone.** A search for this function's name
-/// gives the places that see a neutral's parts. **The type comes out of the token of "firm".**
-pub fn value_head_for_hanging<S: Sem>(
-    s: &mut S,
-    value: V<S>,
-    at: &Firm<S::T>,
-) -> Ask<Hanging<S::T>> {
-    let v = Typed { value, ty: at.ty };
-    handed_over(s, Subject::Value(v))?;
-    Ok(match s.value_head_plainly(v, Key(()))? {
-        ValueHead::Con { fields, .. } => Hanging::Con(fields),
-        ValueHead::Variable(x) | ValueHead::Component { of: x, .. } => Hanging::Is(x),
-        ValueHead::PathCon { .. } => Hanging::Other,
-        ValueHead::Other => match s.neutral_plainly(v, Key(()))? {
-            Some(neutral) => Hanging::Neutral(neutral),
-            None => Hanging::Other,
-        },
-    })
-}
-
-/// 2.3b's `ne x s̄`, asked of a value of which [`value_head`] has just said [`Head::Other`], at a type with more than one
-/// element AT THE BASE, firm or not: **for 2.3e's parts alone** ([`depend`]'s `each_part`). The operation is the one that
-/// [`value_head_for_hanging`] asks, and its yes is kept by conversion and by σ whatever the type (2.9). What an instance
-/// that gives the type one element does to the part is 1.4's.
-fn neutral_of_a_part<S: Sem>(
-    s: &mut S,
-    value: V<S>,
-    at: &MoreThanOne<S::T>,
-) -> Ask<Option<Neutral<S::T>>> {
-    let v = Typed { value, ty: at.ty };
-    handed_over(s, Subject::Value(v))?;
-    s.neutral_plainly(v, Key(()))
-}
-
-/// 2.3c's third row alone: the live variable of Δ that v IS, or is a projection path on; none if it is neither. It is
-/// [`value_head_for_hanging`] without the neutral's parts, for a type with η, where the reading wants no other answer.
-pub fn variable_for_hanging<S: Sem>(
-    s: &mut S,
-    value: V<S>,
-    at: &Firm<S::T>,
-) -> Ask<Option<Var<S>>> {
-    let v = Typed { value, ty: at.ty };
-    handed_over(s, Subject::Value(v))?;
-    Ok(match s.value_head_plainly(v, Key(()))? {
-        ValueHead::Variable(x) | ValueHead::Component { of: x, .. } => Some(x),
-        _ => None,
-    })
-}
-
-/// [`value_head`], with `pathcon` among the answers: **for 11.8 alone** (2.3). A search for this function's
-/// name gives the places that see a path constructor as a head.
-pub fn value_head_for_a_call<S: Sem>(
-    s: &mut S,
-    value: V<S>,
-    at: &MoreThanOne<S::T>,
-) -> Ask<ValueHead<S::T>> {
-    let v = Typed { value, ty: at.ty };
-    handed_over(s, Subject::Value(v))?;
-    s.value_head_plainly(v, Key(()))
-}
-
-/// The witness of a yes (17.2). It takes the token, so it cannot be asked before "lives before" has
-/// said yes. None found is a stop. In a debug build the witness found is checked to convert with what the
-/// yes was said of (W2); a no is antt's own fault (18.4, `WitnessDiffers`), which the caller puts into `Why::Internal`.
-pub fn witness<S: Sem>(
-    s: &mut S,
-    of: LivesBefore<S::T>,
-    client: Client,
-) -> Ask<Result<Witnessed<S::T>, Fault<S::T>>> {
-    let witness = s.witness_plainly(of.subject, of.before, &of.from, client)?;
-    if cfg!(debug_assertions) && s.checks_what_computes() {
-        let w2 = match of.subject {
-            Subject::Type(ty) => types_convert(s, witness, ty)?,
-            Subject::Value(t) => converts(s, witness, t.value, t.ty)?,
-        };
-        if let Err(differs) = w2 {
-            return Ok(Err(Fault::WitnessDiffers(differs)));
-        }
-    }
-    Ok(Ok(Witnessed { of, witness }))
-}
-
-/// In the statement of a clause there is no witness (13.4, 8): nothing leaves Λ, so every name that a value can
-/// spell is bound there, and what a yes was said of stands for itself. **The state is asked that it is such a
-/// one, in every build:** anywhere else a value as it stands can name what has left Δ (3.9, (ii)).
-pub fn as_it_stands<T: Types>(st: &State<T>, of: LivesBefore<T>) -> Witnessed<T> {
-    assert!(
-        st.nothing_leaves(),
-        "a value stands for its own witness in a statement alone (13.4, 8)"
-    );
-    let witness = match of.subject {
-        Subject::Type(ty) => ty,
-        Subject::Value(t) => t.value,
-    };
-    Witnessed { of, witness }
-}
-
-/// `Γ ; Δ ⊢ t : A lives before w` (6.2).
-///
-/// What ρ_w copies comes out of `under`: w, the equation in hand and Ξ, and nothing else (6.3). The caller
-/// has left out of it what stays and what its step leaves out; that 6.1's premise on what stays was asked
-/// first (15.2), and of that very segment, is what the token says.
-pub fn lives_before<S: Sem>(
-    s: &mut S,
-    t: Typed<V<S>>,
-    w: Var<S>,
-    by: Asked,
-    under: &AllStay<S::T>,
-) -> Ask<Result<LivesBefore<S::T>, NotBefore<S::T>>> {
-    ask(s, Subject::Value(t), w, by, &under.from)
-}
-
-/// "A type A lives before w" (6.2): `A ≡ A[ρ_w]`.
-pub fn type_lives_before<S: Sem>(
-    s: &mut S,
-    ty: V<S>,
-    w: Var<S>,
-    by: Asked,
-    under: &AllStay<S::T>,
-) -> Ask<Result<LivesBefore<S::T>, NotBefore<S::T>>> {
-    ask(s, Subject::Type(ty), w, by, &under.from)
-}
-
-/// 15.2's one premise: the type of every variable that stays after the variable in hand lives before
-/// it. It is asked before a rule's own premises (6.1, 7.0). `in_hand` is 15.2's table's: x, q, the
-/// solved variable, p, e₀ or the first cube, by its key. The no names the entry that stays.
-pub fn what_stays<S: Sem>(
+/// 6.3's premise, asked before the step's own premises on T and on the other side: for each entry
+/// that is left out, in order, its type lives before w, with ρ leaving out the earlier ones of them.
+/// With it ρ_w is well typed. The no names the entry.
+pub fn types_live_before<S: Sem>(
     s: &mut S,
     st: &State<S::T>,
-    in_hand: Var<S>,
+    w: Var<S>,
+    q: Var<S>,
+    left: &[Var<S>],
     by: Asked,
-    from: &Segment<S::T>,
-) -> Ask<Result<AllStay<S::T>, (Bound<S::T>, NotBefore<S::T>)>> {
-    let position = st
-        .position(in_hand)
-        .expect("the variable in hand is live (3.4)");
+) -> Ask<Result<Vec<LivesBefore<S::T>>, (Var<S>, NotBefore<S::T>)>> {
     let mut yeses = Vec::new();
-    for entry in st.variables_that_stay_after(position) {
-        match ask(s, Subject::Type(entry.ty), in_hand, by, from)? {
+    for (k, x) in left.iter().enumerate() {
+        let from = st.copy_from(w, Some(q), &left[..k]);
+        let entry = st.variable(*x).expect("what is left out is a variable");
+        match super::ask(s, Subject::Type(entry.bound.ty), w, by, &from)? {
             Ok(yes) => yeses.push(yes),
-            Err(no) => return Ok(Err((entry, no))),
+            Err(no) => return Ok(Err((*x, no))),
         }
     }
-    Ok(Ok(AllStay {
-        before: in_hand,
-        yeses,
-        from: from.clone(),
-    }))
+    Ok(Ok(yeses))
 }
 
-/// "Lives before", asked by a GUARD: in 7.4's search and in 11.5's reading of an index a no refuses
-/// nothing, and only lets the guard say no (section 6's head; 2.10). So this form makes no
-/// [`NotBefore`] and does not ask [`Sem::seeking`], which is for a refusal's sake alone (19.4).
-pub fn holds_before<S: Sem>(
+/// *t lives before w but for Σ°* (6.3): t, read down through records and head constructors as 11.5
+/// reads an index, has leaves each of which lives before w under the copy that takes, beside what
+/// 6.1 takes, every entry of Σ°, wherever it stands; or IS a copy of Σ°, or a projection path on one.
+///
+/// `from` is what ρ_w copies, with Σ° left out of it; `copies` is all of Σ° that is live, also what
+/// stands before w. The wider copy must be made in Δ's order, so the state is asked for it. `at` is
+/// the text on whose account a declaration is read (11.5, 3: "no path constructor").
+///
+/// The yes is a [`LivesBefore`] of the whole t, before w, from `from` (Σ° is not in section 17's C:
+/// it is left out, 17.1). The no is the [`NotBefore`] of the leaf that failed.
+///
+/// `t ≡ t[ρ_w]` alone, with Σ° left out of ρ_w, would admit a neutral over a copy, which a
+/// substitution can turn into the copy itself (6.3).
+pub fn lives_before_but_for<S: Sem>(
     s: &mut S,
+    st: &State<S::T>,
     t: Typed<V<S>>,
-    w: Var<S>,
-    under: &AllStay<S::T>,
-) -> Ask<Option<LivesBefore<S::T>>> {
-    holds(s, Subject::Value(t), w, &under.from)
-}
-
-/// 6.2's two premises, of a node's record, where no state is at hand: `from` is what the node binds again. For 11.8's choice among refusals alone.
-pub fn converts_with_its_copy<S: Sem>(
-    s: &mut S,
-    t: Typed<V<S>>,
-    from: &Segment<S::T>,
-) -> Ask<bool> {
-    Ok(compare_with_the_copy(s, Subject::Value(t), from)?.is_none())
-}
-
-/// [`holds_before`], of a type too, and of a segment as it comes: for this module and [`depend`] alone.
-fn holds<S: Sem>(
-    s: &mut S,
-    subject: Subject<V<S>>,
-    w: Var<S>,
-    from: &Segment<S::T>,
-) -> Ask<Option<LivesBefore<S::T>>> {
-    let yes = compare_with_the_copy(s, subject, from)?.is_none();
-    s.lives_before_answered(subject, w, from, yes)?;
-    Ok(yes.then(|| LivesBefore {
-        subject,
-        before: w,
-        from: from.clone(),
-    }))
-}
-
-fn ask<S: Sem>(
-    s: &mut S,
-    subject: Subject<V<S>>,
     w: Var<S>,
     by: Asked,
     from: &Segment<S::T>,
+    copies: &[Var<S>],
+    at: At<S>,
 ) -> Ask<Result<LivesBefore<S::T>, NotBefore<S::T>>> {
-    let answer = compare_with_the_copy(s, subject, from)?;
-    s.lives_before_answered(subject, w, from, answer.is_none())?;
-    let Some((asked_of, differs, copies)) = answer else {
-        return Ok(Ok(LivesBefore {
-            subject,
-            before: w,
-            from: from.clone(),
-        }));
-    };
-    // The refusal is certain. What follows is for its words, and is sought in the second run alone
-    // (18.2); the question to `seeking` is what brings that run about (19.4).
-    let last = if s.seeking() {
-        last_that_matters(s, subject, from)?
-    } else {
-        None
-    };
-    Ok(Err(NotBefore {
-        asked_of,
-        differs,
+    let mut keys: Vec<Var<S>> = from
+        .entries
+        .iter()
+        .map(|entry| match entry {
+            SegEntry::Variable(b) => b.var,
+            SegEntry::Cube(dims) => dims[0].0,
+        })
+        .collect();
+    keys.extend(copies);
+    // The wider copy is a whole final segment of Δ: everything from the first of those entries on, including what
+    // stays and any entry that stands between a copy of Σ° and w. Such an entry can be typed over the copy, so a
+    // copy that skipped it would not be a well-typed substitution; a copy of a final segment always is one (6.1).
+    let first = st
+        .delta
+        .iter()
+        .position(|entry| keys.contains(&entry.key()))
+        .expect("w is live (3.4)");
+    let mut leaves = ButForTheCopies {
         w,
         by,
-        last,
+        wider: whole_from(st, st.delta[first].key()),
         copies,
-        told: None,
-    }))
+    };
+    Ok(match read_down(s, &mut leaves, t, at)? {
+        Some(no) => Err(no),
+        None => Ok(LivesBefore {
+            subject: Subject::Value(t),
+            before: w,
+            from: from.clone(),
+        }),
+    })
 }
 
-/// 6.2's two premises, the type's first; if it says no, the second is not well typed and is not
-/// asked. `None` is a yes. The copies end with the question.
-fn compare_with_the_copy<S: Sem>(
-    s: &mut S,
-    subject: Subject<V<S>>,
-    from: &Segment<S::T>,
-) -> Ask<Option<(TypeOrValue, Differs<S::T>, Segment<S::T>)>> {
-    handed_over(s, subject)?;
-    // 6.4: each premise may be answered yes at once, of its own value.
-    let ty = subject.ty();
-    let ty_is_free = s.surely_free_of(ty, from, Key(()));
-    let value = match subject {
-        Subject::Value(t) if !s.surely_free_of(t.value, from, Key(())) => Some(t),
-        _ => None,
-    };
-    if ty_is_free && value.is_none() {
-        return Ok(None);
+/// 6.3's leaves: one that lives before w under the wider copy, or IS a copy of Σ°.
+struct ButForTheCopies<'a, S: Sem> {
+    w: Var<S>,
+    by: Asked,
+    /// All of Δ from the first entry on that ρ_w copies or that is of Σ°.
+    wider: AllStay<S::T>,
+    copies: &'a [Var<S>],
+}
+
+impl<S: Sem> Leaves<S> for ButForTheCopies<'_, S> {
+    type No = NotBefore<S::T>;
+    type Stopped = Stop;
+
+    /// A stop goes up as it came: the step that asked settles it.
+    fn asked<R>(&self, _: &mut S, answer: Ask<R>, _: Premise, _: Typed<V<S>>) -> Ask<R> {
+        answer
     }
-    s.compares_with_a_copy(true);
-    let found = s.scope(|s| {
-        let Copied { rho, copies } = s.copy(from)?;
-        if !ty_is_free {
-            let copy = s.under_type(ty, &rho)?;
-            if let Err(differs) = types_convert(s, ty, copy)? {
-                return Ok(Some((TypeOrValue::Type, differs, copies)));
-            }
+
+    fn names_nothing(&mut self, s: &mut S, t: Typed<V<S>>) -> Ask<bool> {
+        Ok(holds_before(s, t, self.w, &self.wider)?.is_some())
+    }
+
+    fn may_name(&mut self, x: Var<S>) -> bool {
+        self.copies.contains(&x)
+    }
+
+    /// Step 1's question, which the walk has just asked of this same leaf and had answered no, asked again
+    /// through [`lives_before`], whose no carries the refusal's words (19.4). It is one question, so the answer
+    /// is the same; were it a yes, the leaf would live before w, as at step 1.
+    fn no(&mut self, s: &mut S, leaf: Typed<V<S>>) -> Ask<Option<NotBefore<S::T>>> {
+        Ok(lives_before(s, leaf, self.w, self.by, &self.wider)?.err())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 6.3's third left-out: what the other side hangs on (2.3c, 2.3d)
+// ---------------------------------------------------------------------------------------------
+
+/// **D, what the other side hangs on** (6.3): the least set of entries of Ξ₁ that holds R(a : T) ∩ Ξ₁ and, with each member
+/// x, R(the type of x) ∩ Ξ₁, in Δ's order. Ξ₁ is the movable variables between w and the equation in hand q, less `left`,
+/// which the step leaves out already. R(t : A), **the entries on which t hangs at every instance,** is 2.3c's reading.
+///
+/// It is asked where the step's premise on the other side has said no under `under`, the step's own copy, and the step
+/// leaves no Σ° out (7.5; 7.6, 4). T comes out of the token of 2.3d: it has no η at any instance. Empty: a's head form is
+/// not as 2.3d asks, or the reading finds nothing; then the premise's no stands.
+///
+/// **Every member is a yes that conversion and σ keep** (2.9: Lemma H's induction, over head forms that are kept). That an
+/// entry is NOT a member is kept by neither, and fires nothing: what is not in D is copied, so the step's premise on the
+/// other side, asked again with D left out, refuses.
+pub fn hung_on<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    a: V<S>,
+    at: &NoEta<S::T>,
+    w: Var<S>,
+    q: Var<S>,
+    left: &[Var<S>],
+    under: &AllStay<S::T>,
+) -> Ask<Vec<Var<S>>> {
+    let a = Typed {
+        value: a,
+        ty: at.ty(),
+    };
+    if !is_never_a_variable(s, a, at)? {
+        return Ok(Vec::new());
+    }
+    let mut reading = Reading {
+        st,
+        w,
+        q: Some(q),
+        left,
+        in_question: between(st, w, q, left),
+        found: Vec::new(),
+        of_delta: under.from().clone(),
+        joined: Vec::new(),
+        any_will_do: false,
+    };
+    reading.read(s, a)?;
+    let mut found = reading.found;
+    found.sort_by_key(|x| st.position(*x));
+    Ok(found)
+}
+
+/// The entries of `among` on which `t` hangs (2.3c), with those on which their types hang, in the order in which they are found (11.9.3, 3 (c)).
+/// `left`: the parameter columns so far.
+pub fn those_it_hangs_on<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    t: Subject<V<S>>,
+    among: Vec<Var<S>>,
+    left: &[Var<S>],
+) -> Ask<Vec<Var<S>>> {
+    let mut reading = Reading {
+        st,
+        w: st.delta[0].key(),
+        q: None,
+        left,
+        in_question: among,
+        found: Vec::new(),
+        of_delta: Segment::empty(),
+        joined: Vec::new(),
+        any_will_do: false,
+    };
+    reading.of_delta = reading.all_but(left);
+    match t {
+        Subject::Type(ty) => reading.read_a_type(s, ty)?,
+        Subject::Value(t) => reading.read(s, t)?,
+    }
+    Ok(reading.found)
+}
+
+/// The variables of `among` that `v` spells, with those that their types spell. It turns on a spelling, so no rule reads it: it is for [`crate::state::Label::plain_order`] alone.
+pub fn spelled_among<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    v: V<S>,
+    mut among: Vec<Var<S>>,
+) -> Vec<Var<S>> {
+    let (mut found, mut todo) = (Vec::new(), vec![v]);
+    while let Some(v) = todo.pop() {
+        let mut names = |these: &[Var<S>]| !s.surely_free_of(v, &st.segment(these), Key(()));
+        if among.is_empty() || !names(&among) {
+            continue;
         }
-        if let Some(t) = value {
-            let copy = s.under(t.value, &rho)?;
-            if let Err(differs) = converts(s, t.value, copy, t.ty)? {
-                return Ok(Some((TypeOrValue::Value, differs, copies)));
-            }
-        }
-        Ok(None)
-    });
-    s.compares_with_a_copy(false);
+        let named: Vec<Var<S>> = among.extract_if(.., |x| names(&[*x])).collect();
+        todo.extend(named.iter().filter_map(|x| Some(st.variable(*x)?.bound.ty)));
+        found.extend(named);
+    }
     found
 }
 
-/// For a refusal's words: the entry e of `from` such that the subject does not convert with its copy
-/// from e on, and does with its copy from the next entry on. So the subject lives before whatever
-/// follows e, and not before e.
-///
-/// Only a final part of a segment is sure to have a well-typed copy (6.1), so an entry is never
-/// replaced alone.
-fn last_that_matters<S: Sem>(
-    s: &mut S,
-    subject: Subject<V<S>>,
-    from: &Segment<S::T>,
-) -> Ask<Option<Var<S>>> {
-    for k in 1..=from.entries.len() {
-        let rest = Segment {
-            entries: from.entries[k..].to_vec(),
+/// Ξ₁ (6.3): the movable variables between w and the equation in hand q, less `left`, which the step leaves out already.
+fn between<T: Types>(st: &State<T>, w: T::Var, q: T::Var, left: &[T::Var]) -> Vec<T::Var> {
+    let (Some(at_w), Some(at_q)) = (st.position(w), st.position(q)) else {
+        unreachable!("w and q are live (3.4)")
+    };
+    (st.movable_after(at_w, left).into_iter())
+        .filter(|x| st.position(*x).is_some_and(|at_x| at_x < at_q) && st.variable(*x).is_some())
+        .collect()
+}
+
+/// 2.3d's Lemma V: T has no η, so a answers `var` or `comp` only if it is a neutral whose spine is empty, or projections
+/// alone. If a's head form is `con`, a type former, or `ne x s̄` with something in s̄ other than projections, a answers
+/// neither at any σ. That is the reason that 6.3 asks of every left-out: a never IS an entry of D.
+fn is_never_a_variable<S: Sem>(s: &mut S, a: Typed<V<S>>, at: &NoEta<S::T>) -> Ask<bool> {
+    if at.universe && !matches!(type_head_or_none(s, a.value)?.0, TypeHead::Stuck) {
+        return Ok(true);
+    }
+    Ok(match value_head_for_hanging(s, a.value, &at.firm())? {
+        Hanging::Con(_) => true,
+        Hanging::Neutral(neutral) => !neutral.projections_only,
+        Hanging::Is(_) | Hanging::Other => false,
+    })
+}
+
+/// 2.3c's reading, as it goes.
+struct Reading<'a, S: Sem> {
+    st: &'a State<S::T>,
+    w: Var<S>,
+    /// The equation in hand; with none, all of Δ is copied but what is left out.
+    q: Option<Var<S>>,
+    /// What the step leaves out already.
+    left: &'a [Var<S>],
+    /// Ξ₁.
+    in_question: Vec<Var<S>>,
+    /// The members of D so far, in the order in which they were found.
+    found: Vec<Var<S>>,
+    /// Of Δ, what row 1's copy takes: the step's copy, less what has been found ([`Reading::narrow`]).
+    of_delta: Segment<S::T>,
+    /// The reading's own fresh binders that row 1's copy takes as well, while their scopes last ([`Reading::beneath`]).
+    joined: Vec<Bound<S::T>>,
+    /// The reading is asked only WHETHER it finds an entry ([`hangs_past`]): it ends at its first find, with no closure over
+    /// that entry's type, and so its copy never shrinks.
+    any_will_do: bool,
+}
+
+impl<S: Sem> Reading<'_, S> {
+    /// What row 1's copy takes.
+    fn copied(&self) -> Segment<S::T> {
+        let mut from = self.of_delta.clone();
+        let joined = self.joined.iter().copied().map(SegEntry::Variable);
+        from.entries.extend(joined);
+        from
+    }
+
+    /// The step's copy, with `left` left out.
+    fn all_but(&self, left: &[Var<S>]) -> Segment<S::T> {
+        if self.q.is_some() {
+            return self.st.copy_from(self.w, self.q, left);
+        }
+        let keys = self.st.delta.iter().map(Entry::key);
+        let rest: Vec<Var<S>> = keys.filter(|x| !left.contains(x)).collect();
+        self.st.segment(&rest)
+    }
+
+    /// R(t : A), read top down by head forms (2.3c). Each part that is read asks judgments, which spend the task's steps
+    /// (18.5): there is no bound of its own, and no silent stop.
+    fn read(&mut self, s: &mut S, t: Typed<V<S>>) -> Ask<()> {
+        // It goes as deep as a value does.
+        s.probe_stack();
+        if self.any_will_do && !self.found.is_empty() {
+            return Ok(());
+        }
+        // Row 1, asked as a guard asks: t lives before w under the copy. It only ever STOPS the reading, and changes no
+        // answer: by Lemma H a part that hangs on an entry that the copy takes cannot say yes, so nothing that is still in
+        // question is lost below a yes; and a no refuses nothing: the reading goes on.
+        if holds(s, Subject::Value(t), self.w, &self.copied())?.is_some() {
+            return Ok(());
+        }
+        // Row 2: A is not firm: the part may stop counting at σ.
+        let Some((firm, ty_head)) = firm(s, t.ty)? else {
+            return Ok(());
         };
-        if compare_with_the_copy(s, subject, &rest)?.is_none() {
-            return Ok(match &from.entries[k - 1] {
-                SegEntry::Variable(b) => Some(b.var),
-                SegEntry::Cube(dims) => dims.first().map(|d| d.0),
-            });
+        match ty_head {
+            // A ⇓ record: row 3 first: if t IS y, or a component of y, that is all; else each field at its type. (Row 3 must
+            // come first for the cost's sake alone: the fields of y would each find y again, through the whole tree of a nested
+            // record's fields, for as long as the copy cannot shrink.)
+            TypeHead::Record { fields, tele, .. } => {
+                if let Some(y) = variable_for_hanging(s, t.value, &firm)? {
+                    return self.find(s, y);
+                }
+                let mut earlier = Vec::new();
+                for f in fields {
+                    let value = s.project(t.value, f)?;
+                    let ty = s.tele_type(&tele, &earlier)?;
+                    self.read(s, Typed { value, ty })?;
+                    earlier.push(value);
+                }
+                Ok(())
+            }
+            // A ⇓ Π from a Kan type, which "firm" has asked: row 3; else t x at C[x], x fresh.
+            TypeHead::Pi {
+                dom: Dom::Term(dom),
+                cod,
+            } => {
+                if let Some(y) = variable_for_hanging(s, t.value, &firm)? {
+                    return self.find(s, y);
+                }
+                self.beneath(s, dom, Hint::Binder(cod), |reading, s, x| {
+                    let value = s.apply(t.value, x)?;
+                    let ty = s.inst(cod, x)?;
+                    reading.read(s, Typed { value, ty })
+                })
+            }
+            // A ⇓ Type ℓ, and t has a head form. (A type that has one IS no variable, so row 3 does not come first.)
+            TypeHead::Universe => match type_head_or_none(s, t.value)?.0 {
+                TypeHead::Stuck => self.read_by_its_head(s, t.value, &firm),
+                former => self.read_a_former(s, former),
+            },
+            _ => self.read_by_its_head(s, t.value, &firm),
         }
     }
-    Ok(None)
+
+    /// Rows 3 and 10 to 13: at a type with no η, by t's own head form.
+    fn read_by_its_head(&mut self, s: &mut S, t: V<S>, at: &Firm<S::T>) -> Ask<()> {
+        match value_head_for_hanging(s, t, at)? {
+            // var y, comp y π: y.
+            Hanging::Is(y) => self.find(s, y),
+            // con c ā: each field at its type.
+            Hanging::Con(fields) => self.read_all(s, fields),
+            // ne x s̄: x, if it is a variable; then what conversion compares along the spine.
+            Hanging::Neutral(neutral) => {
+                if let Some(x) = neutral.at_the_head {
+                    self.find(s, x)?;
+                }
+                self.read_all(s, neutral.along_the_spine)
+            }
+            // σ can change it: the reading stops.
+            Hanging::Other => Ok(()),
+        }
+    }
+
+    fn read_all(&mut self, s: &mut S, parts: Vec<Typed<V<S>>>) -> Ask<()> {
+        for part in parts {
+            self.read(s, part)?;
+        }
+        Ok(())
+    }
+
+    /// Rows 6 to 9: a type that has a head form, read as a value of a universe.
+    fn read_a_former(&mut self, s: &mut S, former: TypeHead<S::T>) -> Ask<()> {
+        match former {
+            // data X ps ē: ps and ē, at the declared types.
+            TypeHead::Data { ps, indices, .. } => {
+                self.read_all(s, ps)?;
+                self.read_all(s, indices)
+            }
+            // a declared record type: its parameters.
+            TypeHead::Record {
+                declared: Some((_, ps)),
+                ..
+            } => self.read_all(s, ps),
+            // Π (x : B). C: B, then C under a fresh x.
+            TypeHead::Pi {
+                dom: Dom::Term(dom),
+                cod,
+            } => {
+                self.read_a_type(s, dom)?;
+                self.beneath(s, dom, Hint::Binder(cod), |reading, s, x| {
+                    let cod = s.inst(cod, x)?;
+                    reading.read_a_type(s, cod)
+                })
+            }
+            // a × type: each field's type, under fresh variables for the earlier fields.
+            TypeHead::Record { tele, .. } => self.read_the_fields(s, &tele, Vec::new()),
+            // Another former: the reading stops.
+            _ => Ok(()),
+        }
+    }
+
+    fn read_the_fields(&mut self, s: &mut S, tele: &Tele<S::T>, mut earlier: Vec<V<S>>) -> Ask<()> {
+        // It goes as deep as the type has fields.
+        s.probe_stack();
+        if earlier.len() == tele.len {
+            return Ok(());
+        }
+        let ty = s.tele_type(tele, &earlier)?;
+        self.read_a_type(s, ty)?;
+        self.beneath(s, ty, Hint::Nothing, |reading, s, x| {
+            earlier.push(x);
+            reading.read_the_fields(s, tele, earlier)
+        })
+    }
+
+    /// A Kan type, read as a value of its universe. At a pretype the reading stops.
+    fn read_a_type(&mut self, s: &mut S, ty: V<S>) -> Ask<()> {
+        match s.sort(ty)? {
+            SortOf::Kan(level) => self.read_at_level(s, ty, level),
+            SortOf::Pretype => Ok(()),
+        }
+    }
+
+    fn read_at_level(&mut self, s: &mut S, value: V<S>, level: Lv<S>) -> Ask<()> {
+        let universe = s.universe(level);
+        let ty = s.eval(&universe)?;
+        self.read(s, Typed { value, ty })
+    }
+
+    /// Goes on beneath a fresh binder x at `ty`. A fresh x is no entry of Δ, and counts for nothing.
+    ///
+    /// **x joins row 1's copy, while its scope lasts, unless its type lives before w under that copy.** Left alone at a type
+    /// that hangs on a copied y, it would make the copy ill typed: `c {y} x` would go to `c {y'} x`. It is 6.1's premise on what
+    /// a copy leaves alone, asked as a guard asks. Its no only widens the copy, and so only moves where the reading stops,
+    /// never D (Lemma H, as at row 1).
+    fn beneath(
+        &mut self,
+        s: &mut S,
+        ty: V<S>,
+        hint: Hint<S::T>,
+        go_on: impl FnOnce(&mut Self, &mut S, V<S>) -> Ask<()>,
+    ) -> Ask<()> {
+        let joins = holds(s, Subject::Type(ty), self.w, &self.copied())?.is_none();
+        s.scope(|s| {
+            let x = Bound::fresh(s, ty, hint);
+            if joins {
+                self.joined.push(x);
+            }
+            let went = go_on(self, s, x.value);
+            if joins {
+                self.joined.pop();
+            }
+            went
+        })
+    }
+
+    /// The reading has come to y. If y is in question it is a member of D, and so is all that its type hangs on (6.3's
+    /// closure: the type read as a value of a universe).
+    fn find(&mut self, s: &mut S, y: Var<S>) -> Ask<()> {
+        if !self.in_question.contains(&y) || self.found.contains(&y) {
+            return Ok(());
+        }
+        self.found.push(y);
+        if self.any_will_do {
+            return Ok(());
+        }
+        let entry = self
+            .st
+            .variable(y)
+            .expect("what is in question is a variable");
+        let (ty, sort) = (entry.bound.ty, entry.sort);
+        // (what is movable stands at a Kan type: 3.4)
+        if let SortOf::Kan(level) = sort {
+            self.read_at_level(s, ty, level)?;
+        }
+        self.narrow(s)
+    }
+
+    /// What has been found is no longer in question, so row 1's copy need not take it: once every entry that a needs has been
+    /// found, the next part stops the reading, and the rest of a, however large, is never gone through.
+    ///
+    /// **The copy shrinks only if 6.3's premise holds of what is then left out,** asked as a guard asks: the type of each
+    /// member, in Δ's order, lives before w, with the copy leaving out the earlier ones. Without it the narrower copy is no
+    /// well-typed substitution (y : F n, F of Γ, with n not yet found). At a no the copy stays as it was. That only moves where
+    /// the reading stops, never D (Lemma H, as at row 1); whether the STEP's premise on D holds is asked by the step, of all of
+    /// D. (Of what stays, and of what the step leaves out already, the step has had the yes under its own, wider copy, and a
+    /// yes under a wider copy gives one under a narrower: 6.3.)
+    fn narrow(&mut self, s: &mut S) -> Ask<()> {
+        let mut left: Vec<Var<S>> = self.left.iter().chain(&self.found).copied().collect();
+        left.sort_by_key(|x| self.st.position(*x));
+        for (k, x) in left.iter().enumerate() {
+            if self.left.contains(x) {
+                continue;
+            }
+            let from = self.all_but(&left[..k]);
+            let entry = self.st.variable(*x).expect("what is found is a variable");
+            if holds(s, Subject::Type(entry.bound.ty), self.w, &from)?.is_none() {
+                return Ok(());
+            }
+        }
+        self.of_delta = self.all_but(&left);
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.3e: the parts of a side of an equation at a record type; shut; hangs past w
+// ---------------------------------------------------------------------------------------------
+
+/// How a part of t reads (2.3e's table): of what t could be a component at an instance, as far as this part tells.
+enum Reads<T: Types> {
+    /// Of nothing: with this part where it stands, t answers neither `var` nor `comp` at any σ.
+    Rigid,
+    /// Of this variable alone, and at this path π' alone: the part, which stands at ρ, IS its component `.π'ρ`.
+    Names(T::Var, Vec<T::Field>),
+    /// σ can change the part.
+    Free,
+}
+
+/// A part of t (2.3e).
+struct Part<T: Types> {
+    /// The part, at its type.
+    value: Typed<T::V>,
+    reads: Reads<T>,
+    /// The live variable of Δ that the part IS, or is a component of, or is a neutral on (2.3b), if there is one.
+    on: Option<T::Var>,
+}
+
+/// **The parts of t : A** (2.3e), read top down and shown to `see` in the fields' order, until it breaks off. `path` is ρ,
+/// the fields taken so far. A field's type is the telescope's at t's own earlier fields.
+///
+/// | the part at ρ, at type B | reading |
+/// |---|---|
+/// | B has one element (2.6; not asked at a data type or a universe) | no part |
+/// | answers `con` | rigid |
+/// | answers `var y` | rigid if ρ is not empty; otherwise it names (y, ε) |
+/// | answers `comp y π` | it names (y, π') if π = π'ρ; otherwise rigid |
+/// | answers *other*, B ⇓ a record type with a field | its fields, each at ρ.f |
+/// | answers *other*, B ⇓ `Type ℓ`, and the part has a head form | rigid |
+/// | answers *other*, and is `ne x s̄` (2.3b) with something other than projections in s̄, or with x an axiom | rigid |
+/// | any other | free |
+///
+/// Each row is a head form or a conversion, so two spellings of t have parts that read alike. Every reading but *free* is kept
+/// by each σ at which B keeps more than one element (Con, Var, Head, Inert); one at which it does not gives a field of the
+/// equation's type one element, and is 1.4's. **"Firm" is not asked here.**
+///
+/// (B's head form is asked only to know whether to go down, and nothing is split, opened or recursed on at B: so it is asked
+/// by 2.2's named exception. At *none* the part is read by its own head form.)
+fn each_part<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    t: Typed<V<S>>,
+    path: &mut Vec<Field<S>>,
+    see: &mut dyn FnMut(Part<S::T>) -> ControlFlow<()>,
+) -> Ask<ControlFlow<()>> {
+    // It goes as deep as a type does.
+    s.probe_stack();
+    let (ty_head, elements) = type_head_or_none(s, t.ty)?;
+    let more_than_one = match elements {
+        Elements::MoreThanOne(more) => more,
+        Elements::NotAsked(of) => match one_element(s, of)? {
+            Ok(_) => return Ok(ControlFlow::Continue(())),
+            Err(more) => more,
+        },
+    };
+    let known = match value_head(s, t.value, &more_than_one)? {
+        // (In a statement a binder of Λ can be dead, 13.2: that is no live variable of Δ.)
+        Head::Variable(y) | Head::Component { of: y, .. } if st.position(y).is_none() => {
+            Head::Other
+        }
+        known => known,
+    };
+    let (reads, on) = match known {
+        Head::Con { .. } => (Reads::Rigid, None),
+        Head::Variable(y) if path.is_empty() => (Reads::Names(y, Vec::new()), Some(y)),
+        Head::Variable(y) => (Reads::Rigid, Some(y)),
+        Head::Component { of, path: whole } => match whole.strip_suffix(&path[..]) {
+            Some(front) => (Reads::Names(of, front.to_vec()), Some(of)),
+            None => (Reads::Rigid, Some(of)),
+        },
+        Head::Other => match &ty_head {
+            TypeHead::Record { fields, tele, .. } if !fields.is_empty() => {
+                let mut earlier = Vec::new();
+                for f in fields {
+                    let value = s.project(t.value, *f)?;
+                    let ty = s.tele_type(tele, &earlier)?;
+                    path.push(*f);
+                    let went = each_part(s, st, Typed { value, ty }, path, see)?;
+                    path.pop();
+                    if went.is_break() {
+                        return Ok(went);
+                    }
+                    earlier.push(value);
+                }
+                return Ok(ControlFlow::Continue(()));
+            }
+            TypeHead::Universe if !matches!(type_head_or_none(s, t.value)?.0, TypeHead::Stuck) => {
+                (Reads::Rigid, None)
+            }
+            _ => match neutral_of_a_part(s, t.value, &more_than_one)? {
+                Some(ne) if !ne.projections_only || ne.at_the_head.is_none() => {
+                    (Reads::Rigid, ne.at_the_head)
+                }
+                Some(ne) => (Reads::Free, ne.at_the_head),
+                None => (Reads::Free, None),
+            },
+        },
+    };
+    Ok(see(Part {
+        value: t,
+        reads,
+        on,
+    }))
+}
+
+/// The answer of [`shut`] when t is not shut: what a refusal reports.
+pub struct NotShut<T: Types> {
+    /// A live variable of Δ that no part rules out: for all that the parts tell, t becomes it, or a component of it, at an
+    /// instance. Where more than one is left, the first in Δ's order.
+    pub could_be: T::Var,
+    /// The first part that an instance can change, at its type; none if every part names `could_be`.
+    pub free: Option<Typed<T::V>>,
+}
+
+/// **Whether t is shut** (2.3e): for every live variable z of Δ whose type's head form is a record type, or none, at least one
+/// of these holds: some part of t is rigid; some part names a variable other than z; two parts name z at two different paths;
+/// some free part is free of z ([`what_hangs_on`]). A variable at any other head form has no component, and stands at no record
+/// type, at any σ (Head). (A z at a type with one element converts with its copy, so every part is free of it.)
+///
+/// **Lemma S: the yes is kept.** At no σ at which every part's type keeps more than one element does t\[σ\] answer `var` or
+/// `comp`. The no is not kept, and only refuses (7.2b; the pass on of 7.5 and 7.6).
+///
+/// **It asks less than "for every z" reads,** and answers the same:
+/// - a rigid part rules every z out, so the walk ends there;
+/// - two parts that name two variables, or one variable at two paths, rule every z out between them;
+/// - if all the parts that name anything name one (y, π'), every z but y is ruled out by them, so only y is in question;
+/// - a free part that lives before the FIRST z in question, under the copy of all from it on, is free of each: every C(z) is a
+///   part of that copy ("a yes under a wider copy gives one under a narrower": 6.3). That is tried first: one conversion a part.
+pub fn shut<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    t: Typed<V<S>>,
+) -> Ask<Result<Shut<S::T>, NotShut<S::T>>> {
+    let mut names: Vec<(Var<S>, Vec<Field<S>>)> = Vec::new();
+    let mut free: Vec<Typed<V<S>>> = Vec::new();
+    let went = each_part(s, st, t, &mut Vec::new(), &mut |part| match part.reads {
+        Reads::Rigid => ControlFlow::Break(()),
+        Reads::Names(y, front) => {
+            names.push((y, front));
+            ControlFlow::Continue(())
+        }
+        Reads::Free => {
+            free.push(part.value);
+            ControlFlow::Continue(())
+        }
+    })?;
+    if went.is_break() || names.windows(2).any(|two| two[0] != two[1]) {
+        return Ok(Ok(Shut { t }));
+    }
+    let named = names.first().map(|(y, _)| *y);
+    let mut first = true;
+    for entry in &st.delta {
+        let Entry::Variable(z) = entry else { continue };
+        let in_question = match named {
+            Some(y) => z.bound.var == y,
+            None => !st.is_dead(z.bound.var) && could_have_components(s, z.bound.ty)?,
+        };
+        if !in_question {
+            continue;
+        }
+        let z = z.bound.var;
+        if std::mem::take(&mut first) {
+            let from_z_on = whole_from(st, z);
+            for part in &free {
+                if holds_before(s, *part, z, &from_z_on)?.is_some() {
+                    return Ok(Ok(Shut { t }));
+                }
+            }
+        }
+        let copied = what_hangs_on(s, st, z)?;
+        let mut ruled_out = false;
+        for part in &free {
+            if holds(s, Subject::Value(*part), z, &copied)?.is_some() {
+                ruled_out = true;
+                break;
+            }
+        }
+        if !ruled_out {
+            return Ok(Err(NotShut {
+                could_be: z,
+                free: free.first().copied(),
+            }));
+        }
+    }
+    Ok(Ok(Shut { t }))
+}
+
+/// Whether a variable at `ty` is in [`shut`]'s question: `ty`'s head form is a record type, or none. (The head form is asked only
+/// to leave a variable out of the question: at *none* it stays in, which can only refuse more. This is 2.2's named exception.)
+fn could_have_components<S: Sem>(s: &mut S, ty: V<S>) -> Ask<bool> {
+    let head = type_head_or_none(s, ty)?.0;
+    Ok(matches!(head, TypeHead::Record { .. } | TypeHead::Stuck))
+}
+
+/// **C(z)** (2.3e): z, and, going through the later variables of Δ in order, each whose type does not convert with itself under
+/// the copy of C(z) so far. **r is free of z** if r converts with itself under the copy of C(z), asked as a guard asks.
+///
+/// That copy is well typed: what it leaves alone is typed over nothing that it takes. Each variable that is left out is left
+/// out by a yes, which σ keeps; so at σ C(z) can only shrink, and "free of z: yes" is kept (6.3: a yes under a wider copy gives
+/// one under a narrower). A cube has no type, and is left alone.
+fn what_hangs_on<S: Sem>(s: &mut S, st: &State<S::T>, z: Var<S>) -> Ask<Segment<S::T>> {
+    let position = st.position(z).expect("the variable is live (3.4)");
+    let mut copied = st.segment(&[z]);
+    let mut keys = vec![z];
+    for entry in &st.delta[position + 1..] {
+        let Entry::Variable(x) = entry else { continue };
+        if holds(s, Subject::Type(x.bound.ty), z, &copied)?.is_none() {
+            keys.push(x.bound.var);
+            copied = st.segment(&keys);
+        }
+    }
+    Ok(copied)
+}
+
+/// **Whether x hangs past w** (7.5 and 7.6 at a record type): R(x) (2.3c; a type is read as a value of its universe) names a
+/// variable that `copied` takes, w among them. Where x is a value, also: some part of it (2.3e) IS such a variable other than w, or
+/// a component of one, or is `ne y s̄` on one. It is asked where the premise "x lives before w" has said no under `copied`.
+///
+/// **The yes is kept, and with it the premise's no:** what x hangs on is copied, so by Lemma H x does not live before w at σ. For
+/// a part at a type that is not firm the same holds at every σ at which that type keeps more than one element; the others are
+/// 1.4's. The no is not kept, and only leaves the premise's refusal standing. At a pretype R stops, so the answer is no.
+///
+/// R is read here only until it finds something: which entries it would find beyond the first is not asked.
+pub fn hangs_past<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    x: Subject<V<S>>,
+    w: Var<S>,
+    q: Var<S>,
+    copied: &Segment<S::T>,
+) -> Ask<Option<HangsPast<S::T>>> {
+    let in_question: Vec<Var<S>> = (copied.entries.iter())
+        .filter_map(|entry| match entry {
+            SegEntry::Variable(b) => Some(b.var),
+            SegEntry::Cube(_) => None,
+        })
+        .collect();
+    let mut reading = Reading {
+        st,
+        w,
+        q: Some(q),
+        left: &[],
+        in_question: in_question.clone(),
+        found: Vec::new(),
+        of_delta: copied.clone(),
+        joined: Vec::new(),
+        any_will_do: true,
+    };
+    let hangs = match x {
+        Subject::Type(ty) => {
+            reading.read_a_type(s, ty)?;
+            !reading.found.is_empty()
+        }
+        Subject::Value(a) => {
+            reading.read(s, a)?;
+            !reading.found.is_empty()
+                || each_part(s, st, a, &mut Vec::new(), &mut |part| match part.on {
+                    Some(y) if y != w && in_question.contains(&y) => ControlFlow::Break(()),
+                    _ => ControlFlow::Continue(()),
+                })?
+                .is_break()
+        }
+    };
+    Ok(hangs.then_some(HangsPast { x, w }))
+}
+
+/// What [`read_down`] leaves to whoever has a value read down: 11.5 for an index, 6.3 for the other side.
+pub trait Leaves<S: Sem> {
+    /// What a leaf's "no" is.
+    type No;
+    /// What a stop becomes: the stop itself, or the refusal that it makes where it is settled at once.
+    type Stopped;
+
+    /// An answer to one of the walk's own questions, asked about `t` (19.7).
+    fn asked<R>(
+        &self,
+        s: &mut S,
+        answer: Ask<R>,
+        premise: Premise,
+        t: Typed<V<S>>,
+    ) -> Result<R, Self::Stopped>;
+
+    /// Step 1: the part names nothing that matters, however it is spelled: it is read no further.
+    fn names_nothing(&mut self, s: &mut S, t: Typed<V<S>>) -> Result<bool, Self::Stopped>;
+
+    /// Step 4: the leaf IS x, or a projection path on x: whether x is one that a leaf may be.
+    fn may_name(&mut self, x: Var<S>) -> bool;
+
+    /// Step 5: any other leaf. None: it is no "no" after all.
+    fn no(&mut self, s: &mut S, leaf: Typed<V<S>>) -> Result<Option<Self::No>, Self::Stopped>;
+
+    /// The walk goes down into a part, and comes back up: for a caller that tells where a leaf stands.
+    fn enter(&mut self, _step: TargetStep<S::T>) {}
+    /// See [`Leaves::enter`].
+    fn leave(&mut self) {}
+}
+
+/// A value read down through records and head constructors (11.5, "By the indices", steps 1 to 5; 6.3 reads the
+/// other side so too). It ends at the first leaf that says no; `None`: every leaf says yes. `at` is the text on whose
+/// account a declaration is read.
+pub fn read_down<S: Sem, L: Leaves<S>>(
+    s: &mut S,
+    leaves: &mut L,
+    t: Typed<V<S>>,
+    at: At<S>,
+) -> Result<Option<L::No>, L::Stopped> {
+    // It goes as deep as a value does.
+    s.probe_stack();
+    // 1. A "no" here refuses nothing yet: the reading goes on.
+    if leaves.names_nothing(s, t)? {
+        return Ok(None);
+    }
+    // (At a type with NO head form the reading goes on, to steps 4 and 5. 2.2's law is about whoever asks a head form
+    // in order to split, open or recurse at that type; here it is asked only to know whether to go down. An index at a
+    // type variable is such a part. Only "IS a variable that may be named" says yes there, and an instance keeps it.)
+    let head = type_head_or_none(s, t.ty);
+    let (head, elements) = leaves.asked(s, head, Premise::TypeHead, t)?;
+    // 1a. The type has one element: every term of it converts with every variable of it, so the part's value tells
+    // nothing, and is not read (2.3). What the TYPE hangs on has been read already: it is a declared telescope's type
+    // at parameters and at earlier parts. (As at 7.1, it is not asked at a data type or a universe, which have no η.)
+    let more_than_one = match elements {
+        Elements::MoreThanOne(more) => more,
+        Elements::NotAsked(of) => {
+            let one = one_element(s, of);
+            match leaves.asked(s, one, Premise::Index, t)? {
+                Ok(_) => return Ok(None),
+                Err(more) => more,
+            }
+        }
+    };
+    // 2. The type's head form is a record type: go on at each field.
+    if let TypeHead::Record { fields, tele, .. } = &head {
+        let mut earlier = Vec::new();
+        for f in fields {
+            let value = s.project(t.value, *f);
+            let value = leaves.asked(s, value, Premise::Index, t)?;
+            let ty = s.tele_type(tele, &earlier);
+            let ty = leaves.asked(s, ty, Premise::Index, t)?;
+            leaves.enter(TargetStep::Field(*f));
+            let no = read_down(s, leaves, Typed { value, ty }, at)?;
+            leaves.leave();
+            if no.is_some() {
+                return Ok(no);
+            }
+            earlier.push(value);
+        }
+        return Ok(None);
+    }
+    let value_head = value_head(s, t.value, &more_than_one);
+    match leaves.asked(s, value_head, Premise::ValueHead, t)? {
+        // 3. A constructor of a data type with no path constructor: go on at each argument.
+        Head::Con { con, fields } => {
+            let TypeHead::Data { sort, .. } = head else {
+                return leaves.no(s, t);
+            };
+            let declared = s.declared(sort, at);
+            if leaves
+                .asked(s, declared, Premise::Declared, t)?
+                .path_constructors
+            {
+                return leaves.no(s, t);
+            }
+            for (i, field) in fields.into_iter().enumerate() {
+                leaves.enter(TargetStep::Con(con, i));
+                let no = read_down(s, leaves, field, at)?;
+                leaves.leave();
+                if no.is_some() {
+                    return Ok(no);
+                }
+            }
+            Ok(None)
+        }
+        // 4. A bare variable, or a projection path on one, that a leaf may be.
+        Head::Variable(x) | Head::Component { of: x, .. } if leaves.may_name(x) => Ok(None),
+        // 5. Any other leaf.
+        Head::Variable(_) | Head::Component { .. } | Head::Other => leaves.no(s, t),
+    }
 }

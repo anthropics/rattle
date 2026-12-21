@@ -1,160 +1,171 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A whole program. See `Program.antt`.
+//! What a run takes and gives.
 
-use crate::machine::Machine;
-use crate::machine::lazy_statics::LazyStatics;
-use crate::outcome::{Fault, Outcome};
-use crate::run::{Computation, Options, Run};
+use crate::denotation::frame::Frame;
+use crate::machine::view::ThreadId;
+use crate::machine::world::World;
+use crate::outcome::Outcome;
 use base::ItemId;
-use layout::ItemMap;
-use limits::CompilationConfig;
-use mir::{Declaration, Function, PackedDeclaration, PackedFunction, Static};
-use std::collections::HashMap;
-use std::mem;
+use limits::{EffortConfig, Limit};
+use mir::{PackedDeclaration, Statement};
+use std::fmt;
 
 #[derive(Drop)]
-struct NamedFunction {
-    name: String,
-    function: PackedFunction,
+pub struct Options {
+    /// Decides every choice, so runs with the same options are the same.
+    pub seed: u64,
+    pub stdin: Vec<u8>,
+    /// Whether the program may read its arguments and environment, which are empty.
+    pub has_inputs: bool,
+    /// The system calls that a program may make. One that isn't simulated ends the run, but is no fault.
+    pub system_calls: Vec<String>,
+    /// Whether reads and writes may be short or interrupted, and maps and spawns refused.
+    pub is_unreliable: bool,
+    /// Whether each new NaN is the usual one, as in a constant, instead of any.
+    pub has_one_nan: bool,
+    /// A static that holds a value of this type can change while the program runs.
+    pub cell_type: Option<ItemId>,
+    /// Whether a run that computes a value may read such a static's first value.
+    pub may_read_cells: bool,
+    /// The run's limits. A step starts a statement or leaves a body.
+    pub limits: EffortConfig,
 }
 
-/// The MIR of every crate in a program.
+impl Options {
+    pub fn new() -> Self {
+        Options {
+            seed: 0,
+            stdin: Vec::new(),
+            has_inputs: false,
+            system_calls: Vec::new(),
+            is_unreliable: false,
+            has_one_nan: false,
+            cell_type: None,
+            may_read_cells: true,
+            limits: EffortConfig::default(),
+        }
+    }
+}
+
+/// A statement that was running.
 #[derive(Drop)]
-pub struct Program {
-    functions: HashMap<ItemId, NamedFunction>,
-    items: ItemMap,
-    statics: Vec<PackedDeclaration>,
-    static_positions: HashMap<ItemId, usize>,
-    /// An id that two different statics have.
-    conflict: Option<ItemId>,
-    /// What computing one value leaves to the next.
-    lazy: LazyStatics,
-    any_trait: Option<ItemId>,
+pub(crate) struct BacktraceLine {
+    thread: ThreadId,
+    function: String,
+    path: Vec<usize>,
+    statement: &'static str,
 }
 
-impl Program {
-    /// Takes the limits that its crates were compiled with.
-    pub fn new(limits: CompilationConfig) -> Self {
-        Program {
-            functions: HashMap::new(),
-            items: ItemMap::new(limits),
-            statics: Vec::new(),
-            static_positions: HashMap::new(),
-            conflict: None,
-            lazy: LazyStatics::new(),
-            any_trait: Some(core_any_trait()),
+impl BacktraceLine {
+    pub(crate) fn new(thread: ThreadId, frame: &Frame<'_>) -> Self {
+        let statement = match frame.statement() {
+            Some(statement) => kind_of(&statement),
+            None => "the start or end of a body",
+        };
+        BacktraceLine {
+            thread,
+            function: String::from(frame.name()),
+            path: frame.path(),
+            statement,
         }
-    }
-
-    /// The name is only for backtraces.
-    pub fn add_function(&mut self, id: ItemId, name: &str, function: PackedFunction) {
-        let name = String::from(name);
-        self.functions.insert(id, NamedFunction { name, function });
-    }
-
-    /// Adds a type, an impl, a thread local or a static. A static goes by the id inside it.
-    pub fn add_declaration(&mut self, id: ItemId, declaration: PackedDeclaration) {
-        match static_id(&declaration) {
-            Some(own) => self.add_static(own, declaration),
-            None => self.items.insert(id, &declaration.get()),
-        }
-    }
-
-    fn add_static(&mut self, id: ItemId, declaration: PackedDeclaration) {
-        if matches!(self.packed_static(id), Some(earlier) if !earlier.is_same(&declaration)) {
-            self.conflict = Some(id);
-        }
-        self.static_positions.insert(id, self.statics.len());
-        self.statics.push(declaration);
-    }
-
-    /// Names the only trait whose witnesses `IsSame` compares, in place of `core`'s.
-    pub fn set_any_trait(&mut self, id: ItemId) {
-        self.any_trait = Some(id);
-    }
-
-    /// Runs the program from a function that has no generic parameters, and that takes and returns
-    /// scalars. Each is given by its bits, as a constant is.
-    pub fn run(&self, entry: ItemId, arguments: &[u128], options: &Options) -> Run {
-        Machine::new(self, options, options.limits.max_interpreted_steps).run(entry, arguments)
-    }
-
-    /// Runs a function that takes nothing, and gives a static named `id` that holds its result.
-    /// It needs only the statics that it reads, and can't write to any.
-    pub fn compute(
-        &mut self,
-        entry: ItemId,
-        id: ItemId,
-        writable: bool,
-        options: &Options,
-    ) -> Computation {
-        if let Some(shared) = self.conflict {
-            return Computation {
-                value: Err(Outcome::Faulted(Fault::DuplicateStatic(shared))),
-                steps: 0,
-                calls: Vec::new(),
-                has_chosen_nan: false,
-            };
-        }
-
-        let mut lazy = mem::replace(&mut self.lazy, LazyStatics::new());
-        let machine = Machine::new(self, options, options.limits.max_constant_steps);
-        let computed = machine.compute(entry, id, writable, &mut lazy);
-        self.lazy = lazy;
-        computed
-    }
-
-    /// There is no foreign code, so calling a function with no MIR faults.
-    pub(crate) fn function(&self, id: ItemId) -> Result<(&str, Function<'_>), Fault> {
-        let found = self.functions.get(&id).ok_or(Fault::UnknownItem(id))?;
-        Ok((found.name.as_str(), found.function.get()))
-    }
-
-    pub(crate) fn any_trait(&self) -> Option<ItemId> {
-        self.any_trait
-    }
-
-    pub(crate) fn items(&self) -> &ItemMap {
-        &self.items
-    }
-
-    fn packed_static(&self, id: ItemId) -> Option<&PackedDeclaration> {
-        self.statics.get(*self.static_positions.get(&id)?)
-    }
-
-    pub(crate) fn find_static(&self, id: ItemId) -> Result<Static<'_>, Fault> {
-        let declaration = self.packed_static(id).ok_or(Fault::UnknownItem(id))?;
-        static_in(declaration).ok_or(Fault::UnknownItem(id))
-    }
-
-    pub(crate) fn statics(&self) -> Vec<Static<'_>> {
-        let mut statics = Vec::new();
-        for declaration in self.statics.iter() {
-            if let Some(item) = static_in(declaration) {
-                statics.push(item);
-            }
-        }
-        statics
     }
 }
 
-fn static_id(declaration: &PackedDeclaration) -> Option<ItemId> {
-    match &declaration.get() {
-        Declaration::Static(item) => Some(item.id),
-        _ => None,
+fn kind_of(statement: &Statement<'_>) -> &'static str {
+    match statement {
+        Statement::Assign(..) => "an assignment",
+        Statement::Store(..) => "a store",
+        Statement::Vector(..) => "a vector operation",
+        Statement::Bulk(..) => "an operation on bytes",
+        Statement::Call(..) => "a call",
+        Statement::ReadConstant(..) => "a read of a constant",
+        Statement::WithStorage(..) => "a body with storage",
+        Statement::WithWitness(..) => "a body with a witness",
+        Statement::Cond(..) => "a branch",
+        Statement::Switch(..) => "a switch",
+        Statement::Block(_) => "a block",
+        Statement::Loop(_) => "a loop",
+        Statement::Exit(_) => "an exit",
+        Statement::Return(_) => "a return",
+        Statement::Label(_) => "a label",
+        Statement::Abort(_) => "an abort",
+        Statement::Unreachable => "unreachable code",
     }
 }
 
-fn static_in(declaration: &PackedDeclaration) -> Option<Static<'_>> {
-    match declaration.get() {
-        Declaration::Static(item) => Some(item),
-        _ => None,
+/// A finished run that was to compute a value.
+#[derive(Drop)]
+pub struct Computation {
+    pub value: Result<PackedDeclaration, Outcome>,
+    pub steps: u64,
+    /// The names of the functions that it stopped in, with the innermost first.
+    pub calls: Vec<String>,
+    /// Whether it gave a NaN its bits, for which a processor may choose others.
+    pub has_chosen_nan: bool,
+}
+
+/// A finished run. It prints as its outcome, any limit that it reached, and a backtrace.
+#[derive(Drop)]
+pub struct Run {
+    outcome: Outcome,
+    reached: Option<Limit>,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+    backtrace: Vec<BacktraceLine>,
+}
+
+impl Run {
+    pub(crate) fn new(
+        outcome: Outcome,
+        reached: Option<Limit>,
+        world: &World,
+        backtrace: Vec<BacktraceLine>,
+    ) -> Self {
+        Run {
+            outcome,
+            reached,
+            stdout: world.streams.stdout.clone(),
+            stderr: world.streams.stderr.clone(),
+            backtrace,
+        }
+    }
+
+    #[total]
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
+
+    #[total]
+    pub fn stdout(&self) -> &[u8] {
+        self.stdout.as_slice()
+    }
+
+    #[total]
+    pub fn stderr(&self) -> &[u8] {
+        self.stderr.as_slice()
     }
 }
 
-fn core_any_trait() -> ItemId {
-    let spelling = ItemId::root("core").child("any").child("spelling");
-    spelling.child("Identity")
+impl fmt::Display for Run {
+    ghost { from Rattle.std.specs.Fmt use message };
+    ghost { from std.Option use some };
+
+    ghost shows = { λ _. some message };
+
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.outcome)?;
+        if let Some(limit) = self.reached {
+            write!(f, "\n  {}", limit.message())?;
+        }
+        for at in self.backtrace.iter() {
+            write!(
+                f,
+                "\n  thread {}, in {} at {:?}: {}",
+                at.thread, at.function, at.path, at.statement
+            )?;
+        }
+        Ok(())
+    }
 }

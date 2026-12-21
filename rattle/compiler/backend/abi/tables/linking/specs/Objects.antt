@@ -1,96 +1,140 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the definitions have to hold. None of it mentions where they are loaded.
+-- What each of the recipes' writers ensures, for x86-64.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌-◌
 from Rattle.object.specs.Code use Code
-from Rattle.object.specs.Object use Definition, symbol_of
-from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.types use contents-Contents as Contents-variants, symbol-Symbol as Symbol
-from Rattle.table_linking.specs.Codes use
-    Encodes, Target, a_descriptor, a_recipe, a_static, a_thunk, id_of
-from Rattle.table_linking.specs.Written use is_plain
-from RattleDenotation.Program use Program
-from RattleLanguage.Syntax use FunctionId
+from Rattle.table_linking.specs.Codes use Encodes, Target
+from RattleLanguage.Options use only_if, traverse
+from RattleLanguage.Syntax use FunctionId, Generics, Impl, ImplId, TermIndex, TypeDefinition, TypeId
+from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate, lookup
 from RattleLanguage.Value use Callee
 from RattleTables.Executable use Executable
-from RattleTables.Recipe use IsRecipeOf, Recipe
+from RattleTables.Format use plain_kind, scope_kind
+from RattleTables.Recipe use
+    Contents, IsCodeRecipe, IsImplRecipe, IsTypeRecipe, MethodRow, Row, of_code, of_impl, of_type
 from RattleTables.Requests use Needs
+from RattleTables.Steps use Step
 from RattleTables.Table use
-    IsIn, Item, descriptor, function_item, globals, impl_item, scope_item, startup_item, type_item
-from std.Bool use Bool, false, true
-from std.List use List
-from std.Logic use ◌⊎◌
+    IsIn, Item, function_item, impl_item, scope_item, startup_item, type_item
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, true
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- The build's choices. The backends supply `needs`.
-pub record Choices : Type 0 where
-  pub needs : Item → Option Needs
-  pub has_recipe : Item → Bool
-  pub has_globals : Item → Bool
-  pub has_thunk : FunctionId → Bool
-  pub has_descriptor : FunctionId → Bool
-  pub copies : Callee → List FunctionId
-  -- The entry of `main` starts these, in order, and then jumps to its body.
-  pub startup : List ℕ
+abbrev pub is_plain : Needs → Bool
+is_plain needs = eqb needs.generics.parameter_count 0
 
-pub record Defines (definitions : List Definition) (symbol : Symbol) (contents : Contents)
-    : Type 0 where
-  pub it : Definition
-  pub is_listed : IsIn it definitions
-  pub has_symbol : symbol_of it ≡ symbol
-  pub has_contents : it.contents ≡ contents
+-- A copy's startup item reads nothing, and its one slot says that it has run.
+abbrev pub copy_needs : Generics → Needs
+copy_needs generics = record {
+  generics = generics;
+  within = none;
+  asked = [];
+  required = [];
+  first_checked = length generics.terms;
+  slot_count = 1;
+}
 
-abbrev pub is_scope : Item → Bool
-is_scope (scope_item _) = true
-is_scope _ = false
+-- A plain function's ask for `callee` at these of its terms, which `copy` answers.
+pub record Use : Type 0 where
+  pub callee : FunctionId
+  pub terms : List TermIndex
+  pub copy : FunctionId
 
-abbrev pub IsKnown : Choices → Target → Type 0
-IsKnown choices (a_recipe item) = choices.has_recipe item ≡ true
-IsKnown choices (a_thunk id) = choices.has_thunk id ≡ true
-IsKnown choices (a_descriptor id) = choices.has_descriptor id ≡ true
-IsKnown _ (a_static _) = Unit
+abbrev pub Declares : Declarations → (Callee → List FunctionId) → Generics → Use → Type 0
+Declares declarations copies generics it =
+    (environment : Environment) (values : List Concrete)
+    → instantiate declarations generics [] ≡ some environment
+    → traverse (lookup environment) it.terms ≡ some values
+    → IsIn it.copy (copies (record { id = it.callee; generic_args = values }))
 
-mod _ (program : Program) (choices : Choices) (definitions : List Definition) where
-  pub record HoldsGlobals (item : Item) (word_count : ℕ) : Type 0 where
-    pub is_code : (item ≡ function_item (id_of item)) ⊎ (item ≡ startup_item (id_of item))
-    pub needs : Needs
-    pub has_needs : choices.needs item ≡ some needs
-    pub is_plain : needs.generics.parameter_count ≡ 0
-    pub has_slots : 1 < word_count
-    pub is_defined :
-        Defines definitions
-          (Symbol.Shortcut (id_of item))
-          (Contents-variants.Cache (8 * (word_count - 1)) 8)
+mod _ (declarations : Declarations) (code : Code) (targets : List Target) where
+  abbrev pub IsWritten : Item → (argument_count word_count : ℕ) → Contents → Type 0
+  IsWritten item argument_count word_count contents =
+      Encodes declarations code item
+        (record { argument_count = argument_count; word_count = word_count; contents = contents })
+        targets
 
-  pub record HoldsRecipe (item : Item) : Type 0 where
-    pub recipe : Recipe
-    pub code : Code
-    pub targets : List Target
-    pub is_defined : Defines definitions (Symbol.Recipe (id_of item)) (Contents-variants.Code code)
-    pub encodes : Encodes program.declarations code item recipe targets
-    pub is_closed : (it : Target) → IsIn it targets → IsKnown choices it
+  -- `needs` has no `within`. A generic function's `globals` means nothing.
+  pub record WritesFunction (id : FunctionId) (needs : Needs) (has_thunk : Bool) (globals : ℕ)
+      (uses : List Use) : Type 0 where
+    pub word_count : ℕ
+    pub row : Option Row
+    pub has_globals : is_plain needs ≡ true → globals ≡ word_count - 1
     pub is_right : (executable : Executable)
-        → executable.program ≡ program
-        → executable.needs ≡ choices.needs
-        → executable.copies ≡ choices.copies
-        → IsRecipeOf executable item recipe
-    pub has_globals : choices.has_globals item ≡ true → HoldsGlobals item recipe.word_count
+        → executable.program.declarations ≡ declarations
+        → executable.needs (function_item id) ≡ some needs
+        → ((it : Use) → IsIn it uses → Declares declarations executable.copies needs.generics it)
+        → IsCodeRecipe executable
+            (function_item id)
+            needs needs.generics.parameter_count word_count row
+    pub is_written :
+        IsWritten
+          (function_item id)
+          needs.generics.parameter_count word_count
+          (of_code (cond (is_plain needs) plain_kind 0) (only_if has_thunk id) row)
 
-  pub record HoldsTables : Type 0 where
-    pub recipe : (item : Item) → choices.has_recipe item ≡ true → HoldsRecipe item
-    pub globals : (item : Item) → choices.has_globals item ≡ true → choices.has_recipe item ≡ true
-    pub only_code :
-        (id : ℕ) → (choices.needs (type_item id) ≡ none) × (choices.needs (impl_item id) ≡ none)
-    pub startup : (id : ℕ) → IsIn id choices.startup → choices.has_globals (startup_item id) ≡ true
-    pub descriptor :
-        (id : FunctionId) → choices.has_descriptor id ≡ true → choices.has_thunk id ≡ true
-    -- Items of every kind share one space of ids, but a scope's recipe says that it is one.
-    pub ids_differ : (a b : Item)
-        → choices.has_recipe a ≡ true
-        → choices.has_recipe b ≡ true
-        → is_scope a ≡ is_scope b
-        → id_of a ≡ id_of b
-        → a ≡ b
+  -- For a static that holds tables.
+  pub record WritesStartup (id : ℕ) (needs : Needs) (globals : ℕ) : Type 0 where
+    pub word_count : ℕ
+    pub row : Option Row
+    pub has_globals : globals ≡ word_count - 1
+    pub is_right : (executable : Executable)
+        → executable.program.declarations ≡ declarations
+        → executable.needs (startup_item id) ≡ some needs
+        → IsCodeRecipe executable (startup_item id) needs 0 word_count row
+    pub is_written : IsWritten (startup_item id) 0 word_count (of_code plain_kind none row)
+
+  -- `scopes` has all of the function's, this one among them.
+  pub record WritesScope (function : FunctionId) (outer : Needs) (scopes : List (ℕ × Needs))
+      (id : ℕ) (needs : Needs) : Type 0 where
+    pub argument_count : ℕ
+    pub word_count : ℕ
+    pub row : Option Row
+    pub is_right : (executable : Executable)
+        → executable.program.declarations ≡ declarations
+        → executable.needs (function_item function) ≡ some outer
+        → ((it : ℕ × Needs) → IsIn it scopes → executable.needs (scope_item it.0) ≡ some it.1)
+        → IsCodeRecipe executable (scope_item id) needs argument_count word_count row
+    pub is_written :
+        IsWritten (scope_item id) argument_count word_count (of_code scope_kind none row)
+
+  -- Its code doesn't depend on the startup item's id.
+  pub record WritesCopy (generics : Generics) (callee : FunctionId) (arguments : List TermIndex)
+      (copy : FunctionId) (globals id : ℕ) : Type 0 where
+    pub is_closed : generics.parameter_count ≡ 0
+    pub word_count : ℕ
+    pub row : Option Row
+    pub has_globals : globals ≡ word_count - 1
+    pub is_right : (executable : Executable)
+        → executable.program.declarations ≡ declarations
+        → executable.needs (startup_item id) ≡ some (copy_needs generics)
+        → ((environment : Environment) (values : List Concrete)
+            → instantiate declarations generics [] ≡ some environment
+            → traverse (lookup environment) arguments ≡ some values
+            → IsIn copy (executable.copies (record { id = callee; generic_args = values })))
+        → IsCodeRecipe executable (startup_item id) (copy_needs generics) 0 word_count row
+    pub is_written : IsWritten (startup_item id) 0 word_count (of_code plain_kind none row)
+
+  pub record WritesImpl (it : Impl) (id : ImplId) : Type 0 where
+    pub word_count : ℕ
+    pub parts : List Row
+    pub methods : List MethodRow
+    pub is_right : IsImplRecipe declarations id it word_count parts methods
+    pub is_written :
+        IsWritten
+          (impl_item id)
+          it.generics.parameter_count word_count
+          (of_impl parts methods it.constants)
+
+  pub record WritesType (it : TypeDefinition) (id : TypeId) : Type 0 where
+    pub word_count : ℕ
+    pub shared : List Step
+    pub fields : List Row
+    pub is_right : IsTypeRecipe declarations id it word_count shared fields
+    pub is_written :
+        IsWritten (type_item id) it.generics.parameter_count word_count (of_type it shared fields)

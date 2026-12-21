@@ -1,262 +1,212 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Exits, returns, aborts and faults.
+-- A kept instruction spells the same statement, under the new names.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from Rattle.specializer_passes.specs.Lemmas.Alike use reads_known, reads_same
-from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases, rank_skips, rank_steps
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Moving use moved_operand, renamed
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Scopes use
-    Covers, IsScope, Lands, base, covers_base, covers_image, depth_of, found_again, image,
-    image_among, kept_around, lands_as, leads_from
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer_passes.specs.Compacts use IsAtHand, Moves, new_c, renumbered
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases, rank_is_less
 from Rattle.specializer_passes.specs.Lemmas.Sweeping.Setup use
-    Sweep, is_inside, kept, kept_is_used, new, number, renaming, suits, used_is_kept
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.State use InStep, later_on
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Steps use
-    as_moved, from_nowhere, goes_as, goes_nowhere, is_counted, lands_nowhere, says_alone, says_next
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Swept use
-    Ends, Idle, NewAt, Swept, Waits, both_head, both_return, new_exits, new_falls, old_exits,
-    side_of
-from Rattle.specializer_rules.specs.Following use Follows
-from Rattle.specializer_rules.specs.Lemmas.Control use
-    by_abort, by_ending, by_new_exit, by_new_return, by_old_exit, by_old_return, by_unreachable
-from RattleDenotation.Denotation use Flow, exiting, normally
-from RattleDenotation.Expressions use Locals
+    Sweep, at_new, kept, local_is_tracked, moving, name, names_local, new, number, renaming,
+    used_is_kept
+from Rattle.specializer_rules.specs.Building use has_list
+from RattleLanguage.Options use bind
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Body, Operand, Statement, skip, ◌⨾◌
-from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
-from RattleMirOptimizer.Proofs.Locals.Simulation use run_single
-from RattleMirOptimizer.Proofs.Refinement.Relation use Setting
-from RattleMirOptimizer.Sleeping use body_keeps_to
-from RattleSpecializer.Code use Op, reads_a
+from RattleLanguage.Syntax use Operand, Place
+use RattleMirOptimizer.Matching as M
+from RattleMirOptimizer.Matching use Pairs, SamePlace, next_pair, no_pairs
+from RattleMirOptimizer.Propagate use type_of_element, type_of_field, type_of_place
+from RattleMirOptimizer.Renaming use SameOperand, matching, same_constant, same_copy
+from RattleSpecializer.Code use Constant, Instruction, Op, constant_at, reads_a, reads_b, slice
 from RattleSpecializer.Meaning use
-    AreAmong, CanRun, IsOperand, Leaves, Ready, Spells, Target, aborts, at, exits, faults, leaves,
-    returns
-from native.List use get_elem?, length
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+    AreOperands, Each, IsOperand, PointsTo, Reaches, Steps, at, by_folding, by_pointer, of_constant,
+    of_position, to_element, to_field, to_further
+from native.Bool use ltb
+from native.List use get_or, length
+from std.Bool use true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-abbrev locals_of : Flow → Locals
-locals_of (normally it) = it
-locals_of _ = λ _. none
+mod _ (s : Sweep) where
+  abbrev pub renamed : Operand → Operand
+  renamed (Mir.copy x) = Mir.copy (name s x)
+  renamed a = a
 
-mod _ (s : Sweep) {around : List Target} {before : Ready} (after : Ready) (here : ℕ)
-    (plain : (at s.old here).folds ≡ false) (can : CanRun s.old before here)
-    (scope : IsScope s around here) where
-  abbrev Done : Statement → Type 1
-  Done last = Swept s around before here (suc here) (last ⨾ skip) after
+  abbrev pub renamed_place : Place → Place
+  renamed_place (Mir.deref a ty) = Mir.deref (renamed a) ty
+  renamed_place (Mir.field_of place variant index) =
+      Mir.field_of (renamed_place place) variant index
+  renamed_place (Mir.element_of place a) = Mir.element_of (renamed_place place) (renamed a)
+  renamed_place (Mir.further place a) = Mir.further (renamed_place place) (renamed a)
+  renamed_place (Mir.unaligned place) = Mir.unaligned (renamed_place place)
 
-  abbrev beyond : Ready
-  beyond = image s (base s around (s.plan.next (suc here)) after)
+  same_place_type : (place : Place)
+      → type_of_place s.old.context (renamed_place place) ≡ type_of_place s.old.context place
+  same_place_type (Mir.deref _ _) = refl
+  same_place_type (Mir.field_of place variant index) =
+      λ i. bind (same_place_type place i) (type_of_field s.old.context variant index)
+  same_place_type (Mir.element_of place _) = λ i. bind (same_place_type place i) type_of_element
+  same_place_type (Mir.further place _) = same_place_type place
+  same_place_type (Mir.unaligned place) = same_place_type place
 
-  goes_beyond : (last : Ready) (end : ℕ) (rest : Body)
-      → kept s here ≡ true
-      → ((middle : Ready)
-          → Covers s (base s around (s.plan.next (suc here)) after) middle
-          → Spells (new s) (kept_around s around) middle (number s (suc here)) end rest last)
-      → Spells (new s) (kept_around s around) beyond (suc (number s here)) end rest last
-  goes_beyond last end rest stays later =
-      subst (λ n. Spells (new s) (kept_around s around) beyond n end rest last)
-        (rank_steps (kept s) here stays) (later beyond (covers_image s _))
+  pub still_reaches : (place : Place) (term : ℕ)
+      → Reaches s.old place term
+      → Reaches (new s) (renamed_place place) term
+  still_reaches place _ (inl (own, is, laid_out, same)) =
+      inl (own, is, laid_out, λ found p. same found (sym (same_place_type place) ∙ p))
+  still_reaches place _ (inr (is_open, is, laid_out)) =
+      inr (is_open, is, λ found p. laid_out found (sym (same_place_type place) ∙ p))
 
-  stops : (old last : Statement)
-      → kept s here ≡ true
+  abbrev pub AtHand : (here value : ℕ) → Type 0
+  AtHand = IsAtHand s.old.store s.old.listing s.plan
+
+  abbrev pub IsMoved : (here : ℕ) → Instruction → Type 0
+  IsMoved = Moves s.old.store s.old.listing s.plan s.lists
+
+  abbrev pub anew : ℕ → ℕ
+  anew = renumbered s.old.store s.old.listing s.plan
+
+  abbrev pub IsTracked : Operand → Type 0
+  IsTracked a = (here : ℕ) → SameOperand (renaming s here) a (renamed a)
+
+  abbrev pub IsTrackedPlace : Place → Type 0
+  IsTrackedPlace place =
+      (here : ℕ) → SamePlace (matching (renaming s here)) place (renamed_place place)
+
+  anew_position : (value : ℕ) → value < 2 ^ 31 → anew value ≡ number s value
+  anew_position value small = let p : ltb value (2 ^ 31) ≡ true = grind_qf only small in rw p
+
+  is_constant :
+      (value : ℕ) (own : Constant) → constant_at s.old.store value ≡ some own → anew value ≡ value
+  is_constant value own found =
+      by_cases (ltb value (2 ^ 31)) (λ p. absurd (none-ne-some own (rw p at found))) λ p. rw p
+
+  pub moved_operand : {here value : ℕ} {a : Operand}
       → here < length s.old.listing
-      → s.plan.next here ≡ none
-      → ((wider : Ready) → Leaves (new s) (kept_around s around) wider (number s here) last)
-      → ((setting : Setting)
-          → Follows setting
-              (side_of (new s))
-              (side_of s.old)
-              (InStep s here)
-              (last ⨾ skip)
-              (old ⨾ skip)
-              (Ends s around (suc here)))
-      → ((may : Bool) → body_keeps_to may (last ⨾ skip) ≡ true)
-      → Done old
-  stops _ last stays inside nowhere leaving follows keeps_to = record {
-    body = last ⨾ skip;
-    lands = lands_nowhere s around _ before nowhere;
-    spells = λ _ wider final end rest based later.
-        says_next s around here stays inside can plain
-          (from_nowhere s around _ before wider nowhere based) (leaves (leaving wider))
-          (goes_beyond final end rest stays later);
-    follows = follows;
-    new_idles = λ _ _ p. goes_nowhere s nowhere p;
-    old_idles = λ _ _ _ p. goes_nowhere s nowhere p;
-    is_empty = is_counted s here (suc here) stays omega;
-    keeps_to = λ may _. keeps_to may;
-  }
+      → AtHand here value
+      → IsOperand s.old value a
+      → IsOperand (new s) (anew value) (renamed a) × IsTracked a
+  moved_operand {value} inside has (of_position small plain) =
+      let (earlier, used) = has small in
+      let there = at_new s value (used_is_kept s value used) (omega (earlier, inside)) in
+      (rw (anew_position value small, names_local s value)
+          (of_position (omega (small, rank_is_less (kept s) value))
+            (ap (λ (it : Instruction). it.folds) there ∙ plain)),
+        λ here. same_copy (rw (local_is_tracked s here value, used)))
+  moved_operand {value} _ _ (of_constant own ty found typed) =
+      (rw (is_constant value own found) (of_constant own ty found typed), λ _. same_constant refl)
 
-  swept_return : (a : Operand)
-      → (at s.old here).op ≡ Op.return
-      → IsOperand s.old (at s.old here).a a
-      → Done (Mir.return a)
-  swept_return a is given =
-      let (used, nowhere) = suits s here is refl in
-      let inside = is_inside s here is refl in
-      let stays = used_is_kept s here used in
-      let has = (s.checked here inside).moves stays in
-      let (again, tracked) = moved_operand s inside (has.first (ap reads_a is)) given in
-      stops _ (Mir.return (renamed s a)) stays inside nowhere
-        (λ _.
-          returns (as_moved s (λ i. i.op ≡ Op.return) stays inside is refl)
-            (as_moved s (λ i. IsOperand (new s) i.a (renamed s a)) stays inside is again))
-        (λ setting. by_old_return setting _ _ _ _ a λ value.
-          by_new_return setting _ _ _ _ (renamed s a) λ now l m (h, found). (value,
-            reads_same (renaming s here) now l m h.1.agree (tracked here) ∙ found,
-            both_return value
-              (reads_known (renaming s here) now l m h.1.agree (tracked here) value found)))
-        λ _. refl
+  mod _ {here : ℕ} {it : Instruction} {op : Op} (inside : here < length s.old.listing)
+      (is : it.op ≡ op) (has : IsMoved here it) where
+    pub moved_first : {a : Operand}
+        → reads_a op ≡ true
+        → IsOperand s.old it.a a
+        → IsOperand (new s) (moving s it).a (renamed a) × IsTracked a
+    moved_first reads given =
+        let p : reads_a it.op ≡ true = ap reads_a is ∙ reads in
+        rw p (moved_operand inside (has.first p) given)
 
-  swept_abort : (kind : Mir.AbortKind) → (at s.old here).op ≡ Op.abort kind → Done (Mir.abort kind)
-  swept_abort kind is =
-      let (used, nowhere) = suits s here is refl in
-      let inside = is_inside s here is refl in
-      let stays = used_is_kept s here used in
-      stops _ (Mir.abort kind) stays inside nowhere
-        (λ _. aborts (as_moved s (λ i. i.op ≡ Op.abort kind) stays inside is refl))
-        (λ setting. by_abort setting _ _ _ _ kind) λ _. refl
+    moved_second : {a : Operand}
+        → reads_b op ≡ true
+        → IsOperand s.old it.b a
+        → IsOperand (new s) (moving s it).b (renamed a) × IsTracked a
+    moved_second reads given =
+        let p : reads_b it.op ≡ true = ap reads_b is ∙ reads in
+        rw p (moved_operand inside (has.second p) given)
 
-  swept_fault : (at s.old here).op ≡ Op.unreachable → Done Mir.unreachable
-  swept_fault is =
-      let (nowhere, ends_it) = suits s here is refl in
-      let inside = is_inside s here is refl in
-      let same = kept_is_used s here is (refl, refl) in
-      by_cases (s.plan.is_used here)
-        (λ used.
-          stops _ Mir.unreachable (same ∙ used) inside nowhere
-            (λ _. faults (as_moved s (λ i. i.op ≡ Op.unreachable) (same ∙ used) inside is refl))
-            (λ setting. by_unreachable setting _ _ _ _) λ _. refl)
-        λ unused. record {
-          body = skip;
-          lands = lands_nowhere s around _ before nowhere;
-          spells = λ shown. absurd (shown (rw unused at ends_it));
-          follows = λ setting. by_unreachable setting _ _ _ _;
-          new_idles = λ _ _ p. goes_nowhere s nowhere p;
-          old_idles = λ _ _ _ p. goes_nowhere s nowhere p;
-          is_empty = λ _. refl;
-          keeps_to = λ _ _. refl;
-        }
+  moved_each : {here : ℕ} (count start : ℕ) (operands : List Operand)
+      → here < length s.old.listing
+      → ((index : ℕ)
+          → start ≤ index
+          → index < start + count
+          → AtHand here (get_or s.old.store.lists index 0)
+            × (get_or s.lists index 0 ≡ anew (get_or s.old.store.lists index 0)))
+      → Each (IsOperand s.old) (slice s.old.store.lists start count) operands
+      → Each (IsOperand (new s)) (slice s.lists start count) (map renamed operands)
+        × ((at : ℕ) → Pairs (SameOperand (renaming s at)) operands (map renamed operands))
+  moved_each zero _ [] _ _ _ = (tt, λ _. no_pairs)
+  moved_each (suc count) start (a ∷ rest) inside each given =
+      let (has, same) = each start omega omega in
+      let (first, tracked) = moved_operand inside has given.0 in
+      let (others, all_tracked) =
+        moved_each count (suc start) rest inside (λ index p q. each index (omega p) (omega q))
+          given.1 in
+      ((rw same first, others), λ at. next_pair (tracked at) (all_tracked at))
+  moved_each _ _ _ _ _ never = absurd never
 
-  mod _ (depth target : ℕ) (there : Ready) (is : (at s.old here).op ≡ Op.exit)
-      (found : get_elem? around depth ≡ some ((at s.old here).c, there))
-      (among : AreAmong there before) (leads : s.plan.leads (at s.old here).c ≡ some target)
-      (lands : Lands s around (some target) there)
-      (passes : (s.plan.next here ≡ none) ⊎ (s.plan.next here ≡ some target)) where
-    old_leaves : (now : Secrets) (l m : Locals) (y : Flow)
-        → InStep s here now l m
-        → normally m ≡ y
-        → InStep s (suc here) now l (locals_of y)
-    old_leaves now l _ _ h same =
-        subst (InStep s (suc here) now l) (ap locals_of same) (later_on s omega h)
+  pub moved_list : {here : ℕ} {it : Instruction} {op : Op} {operands : List Operand}
+      → here < length s.old.listing
+      → it.op ≡ op
+      → IsMoved here it
+      → has_list op ≡ true
+      → AreOperands s.old it.a it.b operands
+      → AreOperands (new s) it.a it.b (map renamed operands)
+        × ((at : ℕ) → Pairs (SameOperand (renaming s at)) operands (map renamed operands))
+  moved_list {it} {operands} inside is has listed (fits, given) =
+      let (each, tracked) =
+        moved_each it.b it.a operands inside (has.listed (ap has_list is ∙ listed)) given in
+      ((omega (fits, s.more_lists), each), tracked)
 
-    exit_idles : (setting : Setting) (goal : ℕ) (l : Locals)
-        → s.plan.next here ≡ some goal
-        → Follows setting
-            (side_of (new s))
-            (side_of s.old)
-            (Waits s here l)
-            skip
-            (Mir.exit depth ⨾ skip)
-            (Idle s around (suc here) goal l)
-    exit_idles setting _ l p = by_old_exit setting _ _ _ _ depth (
-        by_ending setting _ _ _ _ λ now _ m h own same. (ap normally h.0, own,
-          old_exits depth _ there found (leads ∙ goes_as s passes p),
-          old_leaves now l m (normally own) h.1 same))
+  mutual
+    pub moved_pointer : {here value term : ℕ} {place : Place}
+        → here < length s.old.listing
+        → AtHand here value
+        → PointsTo s.old value term place
+        → PointsTo (new s) (anew value) term (renamed_place place) × IsTrackedPlace place
+    moved_pointer inside has (by_pointer given typed) =
+        let (first, tracked) = moved_operand inside has given in
+        (by_pointer first typed, λ at. M.same_deref (tracked at) refl)
+    moved_pointer {value} inside has (by_folding {place} small folds step reaches) =
+        let (earlier, used) = has small in
+        let within : value < length s.old.listing = omega (earlier, inside) in
+        let stays = used_is_kept s value used in
+        let there = at_new s value stays within in
+        let (next_step, tracked) = moved_step within ((s.checked value within).moves stays) step in
+        let points : PointsTo (new s) (number s value) (at (new s) (number s value)).ty
+            (renamed_place place) =
+          by_folding (omega (small, rank_is_less (kept s) value))
+            (ap (λ (it : Instruction). it.folds) there ∙ folds)
+            (subst (λ it. Steps (new s) it (renamed_place place)) (sym there) next_step)
+            (subst (λ (it : Instruction). Reaches (new s) (renamed_place place) it.ty) (sym there)
+              (still_reaches place (at s.old value).ty reaches)) in
+        (subst₂ (λ v t. PointsTo (new s) v t (renamed_place place))
+            (sym (anew_position value small)) (ap (λ (it : Instruction). it.ty) there) points,
+          tracked)
 
-    lands_before : Lands s around (s.plan.next here) before
-    lands_before = lands_as s before passes (λ value _ p. among value p) lands
+    pub moved_step : {here : ℕ} {it : Instruction} {place : Place}
+        → here < length s.old.listing
+        → IsMoved here it
+        → Steps s.old it place
+        → Steps (new s) (moving s it) (renamed_place place) × IsTrackedPlace place
+    moved_step {it} inside has (to_field {place} is points) =
+        let (base, tracked) = moved_pointer inside (has.first (ap reads_a is)) points in
+        let same : (moving s it).b ≡ it.b = rw is in
+        (subst
+            (λ b.
+              Steps (new s) (moving s it)
+                (Mir.field_of (renamed_place place) (b / 2 ^ 16) (b % 2 ^ 16)))
+            same (to_field is (rw is base)),
+          λ at. M.same_field (tracked at))
+    moved_step inside has (to_element is points index) =
+        let (base, tracked) = moved_pointer inside (has.first (ap reads_a is)) points in
+        let (second, known) = moved_second inside is has refl index in
+        (to_element is (rw is base) second, λ at. M.same_element (tracked at) (known at))
+    moved_step inside has (to_further is points count) =
+        let (base, tracked) = moved_pointer inside (has.first (ap reads_a is)) points in
+        let (second, known) = moved_second inside is has refl count in
+        (to_further is (rw is base) second, λ at. M.same_further (tracked at) (known at))
 
-    covers_target : (wider : Ready)
-        → Covers s (base s around (s.plan.next here) before) wider
-        → Covers s (base s around (some target) there) wider
-    covers_target wider = covers_base s before wider passes (λ value _ p. among value p) lands
-
-    kept_exit : kept s here ≡ true → kept s target ≡ true → Done (Mir.exit depth)
-    kept_exit stays remains =
-        let inside = is_inside s here is refl in
-        let (landing, is_found, _) = lands.at_target target refl in
-        let (needed, has, again) = found_again s scope target landing remains is_found in
-        let levels = depth_of s around target in
-        let named : (at (new s) (number s here)).c ≡ number s target =
-          as_moved s (λ i. i.c ≡ number s target) stays inside is (rw leads) in
-        record {
-          body = Mir.exit levels ⨾ skip;
-          lands = lands_before;
-          spells = λ _ wider final end rest based later.
-              says_alone s here stays is refl plain refl
-                (leaves (
-                  exits (as_moved s (λ i. i.op ≡ Op.exit) stays inside is refl)
-                    (again ∙ λ i. some (sym named i, image s needed))
-                    (image_among s needed landing wider has
-                      (rw is_found at (covers_target wider based)))))
-                (goes_beyond final end rest stays later);
-          follows = λ setting. by_old_exit setting _ _ _ _ depth (
-              by_new_exit setting _ _ _ _ levels λ now l m h own same.
-                both_head target (new_exits remains) (old_exits depth _ there found leads)
-                  (old_leaves now l m (normally own) h same));
-          new_idles = λ goal l p. (exiting levels l,
-              run_single s.old.context s.types (Mir.exit levels) l,
-              subst (λ it. NewAt s around (suc here) it l (exiting levels l))
-                (some-injective target goal (goes_as s passes p)) (new_exits remains));
-          old_idles = exit_idles;
-          is_empty = is_counted s here (suc here) stays omega;
-          keeps_to = λ _ _. refl;
-        }
-
-    dropped_exit :
-        kept s here ≡ false → s.plan.next (suc here) ≡ some target → Done (Mir.exit depth)
-    dropped_exit dropped falls =
-        let (landing, is_found, _) = lands.at_target target refl in
-        record {
-          body = skip;
-          lands = lands_before;
-          spells = λ _ wider final end rest based later.
-              subst (λ n. Spells (new s) (kept_around s around) wider n end rest final)
-                (rank_skips (kept s) here dropped)
-                (later wider (
-                  subst (λ goal. Covers s (base s around goal after) wider) (sym falls)
-                    (rw is_found (rw is_found at (covers_target wider based)))));
-          follows = λ setting. by_old_exit setting _ _ _ _ depth (
-              by_ending setting _ _ _ _ λ now l m h own same.
-                both_head target (new_falls falls) (old_exits depth _ there found leads)
-                  (old_leaves now l m (normally own) h same));
-          new_idles = λ _ l p. (normally l, refl, new_falls (falls ∙ goes_as s passes p));
-          old_idles = exit_idles;
-          is_empty = λ _. refl;
-          keeps_to = λ _ _. refl;
-        }
-
-  swept_exit : (depth : ℕ) (there : Ready)
-      → (at s.old here).op ≡ Op.exit
-      → get_elem? around depth ≡ some ((at s.old here).c, there)
-      → AreAmong there before
-      → Done (Mir.exit depth)
-  swept_exit depth there is found among =
-      let (goes, arrives) = suits s here is refl in
-      let (_, target, leads, lands) = leads_from s scope depth _ there found in
-      let passes : (s.plan.next here ≡ none) ⊎ (s.plan.next here ≡ some target) = elim goes [
-        | inl p ↦ inl p
-        | inr p ↦ inr (p ∙ leads)
-      ] in
-      let same = kept_is_used s here is (refl, refl) in
-      by_cases (s.plan.is_used here)
-        (λ used.
-          let (own, is_own, needed) = rw used at arrives in
-          kept_exit depth target there is found among leads lands passes (same ∙ used) (
-            used_is_kept s target
-              (ap s.plan.is_used (some-injective target own (sym leads ∙ is_own)) ∙ needed)))
-        λ unused.
-          dropped_exit depth target there is found among leads lands passes (same ∙ unused)
-            (sym (rw unused at arrives) ∙ leads)
-
-  pub swept_leaving : {last : Statement} → Leaves s.old around before here last → Done last
-  swept_leaving (exits {depth} {there} is found among) = swept_exit depth there is found among
-  swept_leaving (returns {a} is given) = swept_return a is given
-  swept_leaving (aborts {kind} is) = swept_abort kind is
-  swept_leaving (faults is) = swept_fault is
+  mod _ {here : ℕ} {it : Instruction} {op : Op} (inside : here < length s.old.listing)
+      (is : it.op ≡ op) (has : IsMoved here it) where
+    pub moved_place : {place : Place}
+        → (reads_a op ≡ true) × (new_c s.old.store s.old.listing s.plan op it.c ≡ it.c)
+        → PointsTo s.old it.a it.c place
+        → PointsTo (new s) (moving s it).a (moving s it).c (renamed_place place)
+          × IsTrackedPlace place
+    moved_place (reads, same) points =
+        let p : reads_a it.op ≡ true = ap reads_a is ∙ reads in
+        let q : (moving s it).c ≡ it.c =
+          ap (λ o. new_c s.old.store s.old.listing s.plan o it.c) is ∙ same in
+        rw (p, q) (moved_pointer inside (has.first p) points)

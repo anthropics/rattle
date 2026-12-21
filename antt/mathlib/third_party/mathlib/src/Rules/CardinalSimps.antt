@@ -2,197 +2,255 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The sizes of types, and arithmetic with numerals, ℵ₀ and 𝔠: `simp (cardinal_simps, closing) tt`.
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Algebra.Group.Monoid use one-mul, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-comm_monoid, Nat-monoid
-from mathlib.Algebra.Group.Semigroup use add_comm, mul_comm
-from mathlib.Algebra.GroupWithZero.Defs use zero-mul
-from mathlib.Algebra.Order.IsBotOne use zero_le_one_class_of_is_bot_zero_class
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    CanonicallyOrderedAdd-to_add_left_mono, is_bot_zero_class
-from mathlib.Basic.Countable.Defs use Countable
-from mathlib.Basic.Nontrivial.Defs use Nontrivial, exists_pair-ne
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Instances.Algebra use all_algebra
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order
-from mathlib.Order.Defs.PartialOrder use le_refl, le_trans, lt_of_le_of_lt
-from mathlib.Prelude.Base use
-    Coded, Fin, Nonempty, ap, ap₂, subst, sym, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤◌
-from mathlib.SetTheory.Cardinal.Continuum use 𝔠
-from mathlib.SetTheory.Cardinal.Defs use
-    Cardinal, Cardinal-coded, Cardinal-has_one, Cardinal-has_pow, Cardinal-has_zero, ℵ₀, ♯ᶜ◌
-from mathlib.SetTheory.Cardinal.Order use
-    Cardinal-canonically_ordered_add, Cardinal-char_zero, Cardinal-comm_semiring,
-    Cardinal-conditionally_complete_linear_order_bot
-mod Cardinal where
-  pub from mathlib.Analysis.Complex.Cardinality.Cardinal use mk_complex
-  pub from mathlib.Analysis.Real.Cardinality.Cardinal use
-      mk-Icc_real, mk-Ici_real, mk-Ico_real, mk-Iic_real, mk-Iio_real, mk-Ioc_real, mk-Ioi_real,
-      mk-Ioo_real, mk_real
-  pub from mathlib.SetTheory.Cardinal.Arithmetic.Cardinal use
-      Nat-add-eq, add-Nat-eq, add-eq_right, add-eq_self, add-one-eq, aleph0-mul-eq,
-      mk-Finset_of_Infinite, mk-List-eq-mk, mul-aleph0-eq, mul-eq_right, mul-eq_self, power-Nat-eq,
-      power-eq-two-power
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use
-      Nat-add-aleph0, Nat-mul-aleph0, add-le-aleph0, aleph0-add-aleph0, aleph0-add_nat,
-      aleph0-le-mk, aleph0-lt-mk, aleph0-mul-aleph0, aleph0-mul_nat, mk-Vector, mk-eq-aleph0,
-      mk-le-aleph0, mk-lt-aleph0, mk-set_prod, mk-singleton, mk-univ, mk_int, nat_cast-le-aleph0,
-      nat_cast-lt-aleph0, two-le_iff
-  pub from mathlib.SetTheory.Cardinal.Continuum.Cardinal use
-      Nat-add-continuum, Nat-lt-continuum, Nat-mul-continuum, Nat-power-aleph0,
-      aleph0-add-continuum, aleph0-le-continuum, aleph0-lt-continuum, aleph0-mul-continuum,
-      aleph0-power-aleph0, continuum-add-aleph0, continuum-add_nat, continuum-add_self,
-      continuum-mul-aleph0, continuum-mul_nat, continuum-mul_self, continuum-power-aleph0,
-      lift-continuum, two-power-aleph0
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use
-      lift-add, lift-aleph0, lift-id, lift-power, lift-uzero, mk-Empty, mk-Option, mk-PEmpty,
-      mk-PUnit, mk-ULift, mk-Unit, mk-arrow, mk-ne-zero, mk-prod, mk-sum, mk_nat, one-power,
-      power-one, power-zero
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use
-      aleph0-le-lift, aleph0-lt-lift, lift-eq-aleph0, lift-le, lift-le-aleph0, lift-lt,
-      lift-lt-aleph0, lift-mul, lift-nat_cast, lift_inj, mk-Bool, mk-Fin, mk-Prop, mk-Set,
-      mk-coe-Finset, mk-powerset, power-nat_cast
-  pub from mathlib.SetTheory.Cardinal.Rat.Cardinal use mk_rat
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
-  pub from mathlib.Base.Nat.Laws.Nat use pow_native
-mod NeZero where
-  pub from mathlib.Core.Data.NeZero.NeZero use ne
-
--- At level 0 the set brings a numeral to `♯ᶜ (Fin n)`, and computes there.
-pub cast-eq-mk-Fin : (n : ℕ) → ℕ↑ {R = Cardinal {0}} n ≡ ♯ᶜ (Fin n)
-cast-eq-mk-Fin n = sym (Cardinal.mk-Fin n)
-
-mod _ (m n : ℕ) where
-  pub mk-Fin-add : ♯ᶜ (Fin m) + ♯ᶜ (Fin n) ≡ ♯ᶜ (Fin (m + n))
-  mk-Fin-add =
-      ap₂ ◌+◌ (Cardinal.mk-Fin m) (Cardinal.mk-Fin n) ∙ sym (Cardinal.mk-Fin _ ∙ Nat.cast-add m n)
-
-  pub mk-Fin-mul : ♯ᶜ (Fin m) * ♯ᶜ (Fin n) ≡ ♯ᶜ (Fin (m * n))
-  mk-Fin-mul =
-      ap₂ ◌*◌ (Cardinal.mk-Fin m) (Cardinal.mk-Fin n) ∙ sym (Cardinal.mk-Fin _ ∙ Nat.cast-mul m n)
-
-  pub mk-Fin-power : ♯ᶜ (Fin m) ^ ♯ᶜ (Fin n) ≡ ♯ᶜ (Fin (m ^ n))
-  mk-Fin-power =
-      ap₂ ◌^◌ (Cardinal.mk-Fin m) (Cardinal.mk-Fin n)
-      ∙ Cardinal.power-nat_cast _ n
-      ∙ sym (Cardinal.mk-Fin _ ∙ Nat.cast-pow m n)
-
-  pub mk-Fin_inj : ♯ᶜ (Fin m) ≡ ♯ᶜ (Fin n) ↔ m ≡ n
-  mk-Fin_inj =
-      (λ h. Nat.cast_inj.0 (sym (Cardinal.mk-Fin m) ∙ h ∙ Cardinal.mk-Fin n), ap λ k. ♯ᶜ (Fin k))
-
-  pub mk-Fin-le : ♯ᶜ (Fin m) ≤ ♯ᶜ (Fin n) ↔ m ≤ n
-  mk-Fin-le =
-      subst (λ t. t ↔ m ≤ n) (sym (ap₂ ◌≤◌ (Cardinal.mk-Fin m) (Cardinal.mk-Fin n))) Nat.cast-le
-
-  pub mk-Fin-lt : ♯ᶜ (Fin m) < ♯ᶜ (Fin n) ↔ m < n
-  mk-Fin-lt =
-      subst (λ t. t ↔ m < n) (sym (ap₂ ◌<◌ (Cardinal.mk-Fin m) (Cardinal.mk-Fin n))) Nat.cast-lt
-
-mod _ (c : Cardinal {0}) where
-  pub mk-Fin-zero-add : ♯ᶜ (Fin 0) + c ≡ c
-  mk-Fin-zero-add = ap (◌+ c) (Cardinal.mk-Fin 0) ∙ zero-add c
-
-  pub add-mk-Fin-zero : c + ♯ᶜ (Fin 0) ≡ c
-  add-mk-Fin-zero = add_comm _ _ ∙ mk-Fin-zero-add
-
-  pub mk-Fin-zero-mul : ♯ᶜ (Fin 0) * c ≡ ♯ᶜ (Fin 0)
-  mk-Fin-zero-mul = ap (◌* c) (Cardinal.mk-Fin 0) ∙ zero-mul c ∙ sym (Cardinal.mk-Fin 0)
-
-  pub mul-mk-Fin-zero : c * ♯ᶜ (Fin 0) ≡ ♯ᶜ (Fin 0)
-  mul-mk-Fin-zero = mul_comm _ _ ∙ mk-Fin-zero-mul
-
-  pub mk-Fin-one-mul : ♯ᶜ (Fin 1) * c ≡ c
-  mk-Fin-one-mul = ap (◌* c) (Cardinal.mk-Fin 1) ∙ one-mul c
-
-  pub mul-mk-Fin-one : c * ♯ᶜ (Fin 1) ≡ c
-  mul-mk-Fin-one = mul_comm _ _ ∙ mk-Fin-one-mul
-
-  pub power-mk-Fin-zero : c ^ ♯ᶜ (Fin 0) ≡ ♯ᶜ (Fin 1)
-  power-mk-Fin-zero =
-      ap (c ^◌) (Cardinal.mk-Fin 0) ∙ Cardinal.power-zero c ∙ sym (Cardinal.mk-Fin 1)
-
-  pub power-mk-Fin-one : c ^ ♯ᶜ (Fin 1) ≡ c
-  power-mk-Fin-one = ap (c ^◌) (Cardinal.mk-Fin 1) ∙ Cardinal.power-one c
-
-  pub mk-Fin-one-power : ♯ᶜ (Fin 1) ^ c ≡ ♯ᶜ (Fin 1)
-  mk-Fin-one-power = ap (◌^ c) (Cardinal.mk-Fin 1) ∙ Cardinal.one-power ∙ sym (Cardinal.mk-Fin 1)
-
-  pub power-mk-Fin : (n : ℕ) ⦃k : NeZero n⦄ → ℵ₀ ≤ c → c ^ ♯ᶜ (Fin n) ≡ c
-  power-mk-Fin n h =
-      ap (c ^◌) (Cardinal.mk-Fin n)
-      ∙ Cardinal.power-nat_cast c n
-      ∙ Cardinal.power-Nat-eq h (Nat.one-le_iff_ne-zero.1 (NeZero.ne n))
-
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : Countable α⦄ (c : Cardinal {ℓ}) (hc : ℵ₀ ≤ c) where
-  pub mk-add_of_Countable : ♯ᶜ α + c ≡ c
-  mk-add_of_Countable = Cardinal.add-eq_right hc (le_trans Cardinal.mk-le-aleph0 hc)
-
-  pub add-mk_of_Countable : c + ♯ᶜ α ≡ c
-  add-mk_of_Countable = add_comm _ _ ∙ mk-add_of_Countable
-
-  pub mk-mul_of_Countable : ⦃n : Nonempty α⦄ → ♯ᶜ α * c ≡ c
-  mk-mul_of_Countable =
-      Cardinal.mul-eq_right hc (le_trans Cardinal.mk-le-aleph0 hc) (Cardinal.mk-ne-zero α)
-
-  pub mul-mk_of_Countable : ⦃n : Nonempty α⦄ → c * ♯ᶜ α ≡ c
-  mul-mk_of_Countable = mul_comm _ _ ∙ mk-mul_of_Countable
-
-pub mk-power-aleph0 {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : Countable α⦄ ⦃n : Nontrivial α⦄ → ♯ᶜ α ^ ℵ₀ {ℓ} ≡ 𝔠
-mk-power-aleph0 α ⦃n⦄ =
-    Cardinal.power-eq-two-power (le_refl _) (Cardinal.two-le_iff.1 (exists_pair-ne α))
-      Cardinal.mk-le-aleph0
-    ∙ Cardinal.two-power-aleph0
-
-pub aleph0-lt-continuum_iff_true {ℓ} : ℵ₀ {ℓ} < 𝔠 ↔ Unit {0}
-aleph0-lt-continuum_iff_true = (λ _. tt, λ _. Cardinal.aleph0-lt-continuum)
-
-pub aleph0-le-continuum_iff_true {ℓ} : ℵ₀ {ℓ} ≤ 𝔠 ↔ Unit {0}
-aleph0-le-continuum_iff_true = (λ _. tt, λ _. Cardinal.aleph0-le-continuum)
-
-pub mk-lt-continuum {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : Countable α⦄ → ♯ᶜ α < 𝔠
-mk-lt-continuum α = lt_of_le_of_lt Cardinal.mk-le-aleph0 Cardinal.aleph0-lt-continuum
-
-pub ruleset cardinal_simps = (Cardinal.mk-eq-aleph0, Cardinal.mk_nat, Cardinal.mk_int,
-    Cardinal.mk_rat, Cardinal.mk_real, Cardinal.mk_complex, Cardinal.mk-Bool, Cardinal.mk-Prop,
-    Cardinal.mk-Unit, Cardinal.mk-PUnit, Cardinal.mk-Empty, Cardinal.mk-PEmpty, Cardinal.mk-prod,
-    Cardinal.mk-sum, Cardinal.mk-arrow, Cardinal.mk-Option, Cardinal.mk-Set, Cardinal.mk-powerset,
-    Cardinal.mk-ULift, Cardinal.mk-univ, Cardinal.mk-singleton, Cardinal.mk-coe-Finset,
-    Cardinal.mk-set_prod, Cardinal.mk-Vector, Cardinal.mk-Finset_of_Infinite,
-    Cardinal.mk-List-eq-mk, Cardinal.mk-Icc_real, Cardinal.mk-Ico_real, Cardinal.mk-Ioc_real,
-    Cardinal.mk-Ioo_real, Cardinal.mk-Ici_real, Cardinal.mk-Iic_real, Cardinal.mk-Ioi_real,
-    Cardinal.mk-Iio_real, Cardinal.lift-id, Cardinal.lift-uzero, Cardinal.lift-aleph0,
-    Cardinal.lift-continuum, Cardinal.lift-add, Cardinal.lift-mul, Cardinal.lift-power,
-    Cardinal.lift-nat_cast, Cardinal.lift-le, Cardinal.lift-lt, Cardinal.lift_inj,
-    Cardinal.lift-le-aleph0, Cardinal.lift-lt-aleph0, Cardinal.aleph0-le-lift,
-    Cardinal.aleph0-lt-lift, Cardinal.lift-eq-aleph0, Cardinal.two-power-aleph0,
-    Cardinal.Nat-power-aleph0, Cardinal.aleph0-power-aleph0, Cardinal.continuum-power-aleph0,
-    Cardinal.aleph0-add-aleph0, Cardinal.aleph0-mul-aleph0, Cardinal.aleph0-add-continuum,
-    Cardinal.continuum-add-aleph0, Cardinal.aleph0-mul-continuum, Cardinal.continuum-mul-aleph0,
-    Cardinal.continuum-add_self, Cardinal.continuum-mul_self, Cardinal.Nat-add-aleph0,
-    Cardinal.aleph0-add_nat, Cardinal.Nat-mul-aleph0, Cardinal.aleph0-mul_nat,
-    Cardinal.Nat-add-continuum, Cardinal.continuum-add_nat, Cardinal.Nat-mul-continuum,
-    Cardinal.continuum-mul_nat, Cardinal.aleph0-mul-eq, Cardinal.mul-aleph0-eq, Cardinal.power-zero,
-    Cardinal.power-one, Cardinal.one-power, Cardinal.nat_cast-lt-aleph0,
-    Cardinal.nat_cast-le-aleph0, Cardinal.Nat-lt-continuum, Cardinal.mk-lt-aleph0,
-    Cardinal.mk-le-aleph0, Cardinal.aleph0-le-mk, Cardinal.aleph0-lt-mk, Cardinal.add-le-aleph0,
-    Cardinal.add-one-eq, Cardinal.add-Nat-eq, Cardinal.Nat-add-eq, Cardinal.add-eq_self,
-    Cardinal.mul-eq_self, Cardinal.aleph0-le-continuum, cast-eq-mk-Fin, mk-Fin-add, mk-Fin-mul,
-    mk-Fin-power, mk-Fin_inj, mk-Fin-le, mk-Fin-lt, mk-Fin-zero-add, add-mk-Fin-zero,
-    mk-Fin-zero-mul, mul-mk-Fin-zero, mk-Fin-one-mul, mul-mk-Fin-one, power-mk-Fin-zero,
-    power-mk-Fin-one, mk-Fin-one-power, power-mk-Fin, mk-add_of_Countable, add-mk_of_Countable,
-    mk-mul_of_Countable, mul-mk_of_Countable, mk-power-aleph0, mk-lt-continuum, Nat.pow_native,
-    aleph0-lt-continuum_iff_true, aleph0-le-continuum_iff_true, le_refl)
+-- For what no look-up finds: write ⦃i = search cat_instances⦄
+pub ruleset cat_instances = (mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful.comp,
+    mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full.comp,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.map_mono,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.map_epi,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.preserves_epimorphisms_comp,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.preserves_monomorphisms_comp,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.reflects_monomorphisms_comp,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.reflects_epimorphisms_comp,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.is_split_epi_app,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.is_split_mono_app,
+    mathlib.CategoryTheory.Functor.EpiMono.Adjunction.strong_epi_map_of_is_equivalence,
+    mathlib.CategoryTheory.Functor.EpiMono.Adjunction.strong_mono_map_of_is_equivalence,
+    mathlib.CategoryTheory.Functor.EpiMono.Adjunction.mono_coe_equiv_hom_obj_hom_equiv,
+    mathlib.CategoryTheory.Functor.EpiMono.Adjunction.epi_hom_equiv_of_reflects_epi,
+    mathlib.CategoryTheory.Functor.ReflectsIso.Basic.reflects_isomorphisms_comp,
+    mathlib.CategoryTheory.Functor.ReflectsIso.Basic.reflects_isomorphisms_whiskering_right,
+    mathlib.CategoryTheory.Iso.Iso.is_iso_hom, mathlib.CategoryTheory.Iso.Iso.is_iso_inv,
+    mathlib.CategoryTheory.Iso.Functor.map_is_iso,
+    mathlib.CategoryTheory.NatIso.NatIso.inv_app_is_iso,
+    mathlib.CategoryTheory.NatIso.NatIso.hom_app_is_iso,
+    mathlib.CategoryTheory.NatIso.NatIso.is_iso_app_of_is_iso,
+    mathlib.CategoryTheory.EpiMono.unop_mono_of_epi,
+    mathlib.CategoryTheory.EpiMono.unop_epi_of_mono,
+    mathlib.CategoryTheory.EpiMono.is_split_mono_map,
+    mathlib.CategoryTheory.EpiMono.is_split_epi_map, mathlib.CategoryTheory.Opposites.is_iso_unop,
+    mathlib.CategoryTheory.Opposites.Functor.full_opposite_op,
+    mathlib.CategoryTheory.Opposites.Functor.faithful_opposite_op,
+    mathlib.CategoryTheory.Opposites.Functor.right_op_faithful,
+    mathlib.CategoryTheory.Opposites.Functor.left_op_faithful,
+    mathlib.CategoryTheory.Opposites.Functor.right_op_full,
+    mathlib.CategoryTheory.Opposites.Functor.left_op_full,
+    mathlib.CategoryTheory.Opposites.is_iso_functor_opposite_op,
+    mathlib.CategoryTheory.Opposites.Functor.ess_surj_opposite_op,
+    mathlib.CategoryTheory.Opposites.Functor.ess_surj_opposite_right_op,
+    mathlib.CategoryTheory.Opposites.Functor.ess_surj_opposite_left_op,
+    mathlib.CategoryTheory.Opposites.Functor.is_equivalence_opposite_op,
+    mathlib.CategoryTheory.Opposites.Functor.is_equivalence_opposite_right_op,
+    mathlib.CategoryTheory.Opposites.Functor.is_equivalence_opposite_left_op,
+    mathlib.CategoryTheory.Equivalence.Equivalence.ess_surj_functor,
+    mathlib.CategoryTheory.Equivalence.Equivalence.ess_surj_inverse,
+    mathlib.CategoryTheory.Equivalence.Equivalence.faithful_functor,
+    mathlib.CategoryTheory.Equivalence.Equivalence.faithful_inverse,
+    mathlib.CategoryTheory.Equivalence.Equivalence.full_functor,
+    mathlib.CategoryTheory.Equivalence.Equivalence.full_inverse,
+    mathlib.CategoryTheory.Equivalence.Equivalence.is_equivalence_functor,
+    mathlib.CategoryTheory.Equivalence.Equivalence.is_equivalence_inverse,
+    mathlib.CategoryTheory.Equivalence.Functor.is_equivalence_trans,
+    mathlib.CategoryTheory.Equivalence.Functor.is_equivalence_obj_whiskering_left,
+    mathlib.CategoryTheory.Equivalence.Functor.is_equivalence_obj_whiskering_right,
+    mathlib.CategoryTheory.Equivalence.Equivalence.ess_surj_induced_functor,
+    mathlib.CategoryTheory.Equivalence.Equivalence.induced_functor_of_equiv,
+    mathlib.CategoryTheory.Limits.HasLimits.has_colimit_equivalence_comp,
+    mathlib.CategoryTheory.Limits.HasLimits.has_limit_equivalence_comp,
+    mathlib.CategoryTheory.Limits.HasLimits.colim_map_epi',
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.equalizer-ι_of_self,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.coequalizer-π_of_self,
+    mathlib.CategoryTheory.Limits.Shapes.Products.has_coproduct_sigma_fst_snd_of_pi_obj,
+    mathlib.CategoryTheory.Limits.Shapes.Products.has_product_sigma_fst_snd_of_pi_obj,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.is_iso_fst,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.is_iso_snd,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.CatCommSqOver.as_square,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.CatCommSqOver.precompose_obj_transform_obj_square,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform.CatCospanTransform.is_iso_left,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform.CatCospanTransform.is_iso_right,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform.CatCospanTransform.is_iso_base,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pullback-map_is_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.pushout-map_is_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.has_pullbacks_of_has_wide_pullbacks,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.has_pushouts_of_has_wide_pushouts,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pullback_snd_iso_of_right_factors_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pullback_snd_iso_of_left_factors_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso.pullback_snd_iso_of_left_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso.pullback_fst_iso_of_right_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso.pushout_inr_iso_of_left_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso.pushout_inl_iso_of_right_iso,
+    mathlib.CategoryTheory.Category.Basic.CategoryStruct-to_quiver,
+    mathlib.CategoryTheory.Category.Basic.Category-to_category_struct,
+    mathlib.CategoryTheory.Category.Basic.epi_id, mathlib.CategoryTheory.Category.Basic.mono_id,
+    mathlib.CategoryTheory.Category.Basic.epi_comp, mathlib.CategoryTheory.Category.Basic.mono_comp,
+    mathlib.CategoryTheory.Category.Basic.epi_of_is_thin,
+    mathlib.CategoryTheory.Category.Basic.mono_of_is_thin,
+    mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful.subsingleton,
+    mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full.id,
+    mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful.id,
+    mathlib.CategoryTheory.Functor.FullyFaithful.Functor.faithful,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.preserves_monomorphisms_of_is_right_adjoint,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.preserves_epimorphisms_of_is_left_adjoint,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.reflects_epimorphisms_of_faithful,
+    mathlib.CategoryTheory.Functor.EpiMono.Functor.reflects_monomorphisms_of_faithful,
+    mathlib.CategoryTheory.Functor.ReflectsIso.Basic.reflects_isomorphisms_of_full_and_faithful,
+    mathlib.CategoryTheory.Iso.Iso.inhabited, mathlib.CategoryTheory.Iso.Iso.has_trans,
+    mathlib.CategoryTheory.Iso.IsIso.epi_of_iso, mathlib.CategoryTheory.Iso.IsIso.mono_of_iso,
+    mathlib.CategoryTheory.Iso.IsIso.id, mathlib.CategoryTheory.Iso.IsIso.inv_is_iso,
+    mathlib.CategoryTheory.Iso.IsIso.comp_is_iso, mathlib.CategoryTheory.EpiMono.op_epi_of_mono,
+    mathlib.CategoryTheory.EpiMono.op_mono_of_epi,
+    mathlib.CategoryTheory.EpiMono.section_is_split_mono,
+    mathlib.CategoryTheory.EpiMono.retraction_is_split_epi,
+    mathlib.CategoryTheory.EpiMono.IsSplitEpi.of_iso,
+    mathlib.CategoryTheory.EpiMono.IsSplitMono.of_iso,
+    mathlib.CategoryTheory.EpiMono.IsSplitEpi.epi, mathlib.CategoryTheory.EpiMono.IsSplitMono.mono,
+    mathlib.CategoryTheory.EpiMono.is_split_mono_comp,
+    mathlib.CategoryTheory.EpiMono.is_split_epi_comp,
+    mathlib.CategoryTheory.EpiMono.is_split_epi_opposite_op_of_is_split_mono,
+    mathlib.CategoryTheory.EpiMono.is_split_mono_opposite_op_of_is_split_mono,
+    mathlib.CategoryTheory.Opposites.CategoryStruct.opposite,
+    mathlib.CategoryTheory.Opposites.Category.opposite,
+    mathlib.CategoryTheory.Opposites.is_equivalence_opposite_op_op,
+    mathlib.CategoryTheory.Opposites.is_equivalence_opposite_unop_unop,
+    mathlib.CategoryTheory.Opposites.is_iso_op,
+    mathlib.CategoryTheory.Opposites.subsingleton_of_unop,
+    mathlib.CategoryTheory.Opposites.decidable_eq_of_unop,
+    mathlib.CategoryTheory.Equivalence.Equivalence.category,
+    mathlib.CategoryTheory.Equivalence.Equivalence.inhabited,
+    mathlib.CategoryTheory.Equivalence.Equivalence.has_pow,
+    mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence-faithful,
+    mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence-full,
+    mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence-ess_surj,
+    mathlib.CategoryTheory.Equivalence.Functor.is_equivalence_refl,
+    mathlib.CategoryTheory.Equivalence.Functor.is_equivalence_inv,
+    mathlib.CategoryTheory.Equivalence.Equivalence.fully_faithful_to_ess_image,
+    mathlib.CategoryTheory.Limits.HasLimits.has_limit_of_has_limits_of_shape,
+    mathlib.CategoryTheory.Limits.HasLimits.has_colimit_of_has_colimits_of_shape,
+    mathlib.CategoryTheory.Limits.HasLimits.has_limits_of_shape_of_has_limits_of_size,
+    mathlib.CategoryTheory.Limits.HasLimits.has_colimits_of_shape_of_has_colimits,
+    mathlib.CategoryTheory.Limits.HasLimits.is_iso_colim_map,
+    mathlib.CategoryTheory.Limits.HasLimits.is_iso_lim_map,
+    mathlib.CategoryTheory.Limits.HasLimits.is_right_adjoint_functor_lim,
+    mathlib.CategoryTheory.Limits.HasLimits.lim_map_mono',
+    mathlib.CategoryTheory.Limits.HasLimits.colim_map_epi,
+    mathlib.CategoryTheory.Limits.HasLimits.lim_map_mono,
+    mathlib.CategoryTheory.Limits.HasLimits.has_smallest_colimits_of_has_colimits,
+    mathlib.CategoryTheory.Limits.HasLimits.has_smallest_limits_of_has_limits,
+    mathlib.CategoryTheory.Limits.HasLimits.is_left_adjoint_functor_colim,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.WalkingParallelPair.decidable_eq,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.WalkingParallelPair.inhabited,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.WalkingParallelPairHom.decidable_eq,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.WalkingParallelPairHom.inhabited,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.walking_parallel_pair_hom_category,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.equalizer-ι_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.coequalizer-π_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.has_equalizer_of_self,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.has_coequalizer_of_self,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.has_equalizer_precomp_of_has_equalizer,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.has_equalizer_comp_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Equalizers.has_coequalizer_epi_comp,
+    mathlib.CategoryTheory.Limits.Shapes.Products.is_iso_desc_ι,
+    mathlib.CategoryTheory.Limits.Shapes.Products.is_iso_lift_π,
+    mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.map_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map_is_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.map_is_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Products.has_products_of_shape_of_has_products,
+    mathlib.CategoryTheory.Limits.Shapes.Products.has_coproducts_of_shape_of_has_coproducts,
+    mathlib.CategoryTheory.Limits.Shapes.Products.has_coproduct_unique,
+    mathlib.CategoryTheory.Limits.Shapes.Products.has_product_unique,
+    mathlib.CategoryTheory.Limits.Shapes.Products.epi_desc_ι,
+    mathlib.CategoryTheory.Limits.Shapes.Products.mono_lift_π,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.WalkingPair.inhabited,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.WalkingPair.decidable_eq,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-mono_lift_of_mono_left,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.coprod-epi_desc_of_epi_left,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.coprod-epi_desc_of_epi_right,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-mono_lift_of_mono_right,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.is_iso_coprod,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.is_iso_prod,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.coprod-map_epi,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map_mono,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.is_split_mono_diag,
+    mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.is_split_epi_codiag,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPullback.has_pullback_biprod_fst_biprod_snd,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout.has_pushout_biprod_fst_biprod_snd,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback.has_pullback_fst,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.WalkingCospan.preserves_limits_of_shape,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.WalkingSpan.preserves_colimits_of_shape,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.has_pullback_comp_of_is_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.has_pullback_comp_inv,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.has_pushout_comp_of_is_iso,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.has_pushout_comp_inv,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.category,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.cat_comm_sq,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.CatCommSqOver.category,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic.CategoricalPullback.CatCommSqOver.transform_obj_precompose_obj_square,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform.CatCospanTransform.category,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform.CatCospanTransform.is_iso_whisker_left,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform.CatCospanTransform.is_iso_whisker_right,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting.has_pullback_horiz_paste,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting.has_pullback_vert_paste,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting.has_pushout_comp,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting.has_pushout_vert_paste,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan.subsingleton_hom,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingSpan.subsingleton_hom,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.ChosenPullback.ChosenPullback.LiftStruct.subsingleton,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.ChosenPullback.ChosenPullback.Diagonal.nonempty,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pullback-fst_of_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pullback-snd_of_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.mono_pullback_to_prod,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_pullback_of_comp_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_pullback_of_right_factors_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_pullback_of_left_factors_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_kernel_pair_of_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.is_iso_fst_of_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.is_iso_snd_of_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pushout-inl_of_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pushout-inr_of_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.epi_coprod_to_pushout,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_pushout_of_epi_comp,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_pushout_of_right_factors_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pushout_inr_iso_of_right_factors_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_pushout_of_left_factors_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.pushout_inl_iso_of_left_factors_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.has_cokernel_pair_of_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.is_iso_inl_of_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.is_iso_inr_of_epi,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.EquifiberedLimits.NatTrans.is_closed_under_limits_of_shape_equifibered,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.EquifiberedLimits.NatTrans.is_closed_under_colimits_of_shape_coequifibered,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans.is_multiplicative_functor_equifibered,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans.respects_iso_functor_equifibered,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans.is_multiplicative_functor_coequifibered,
+    mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans.respects_iso_functor_coequifibered,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_preserves_limit,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_preserves_limits_of_shape,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_preserves_limits,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_preserves_colimit,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_preserves_colimits_of_shape,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_preserves_colimits,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_reflects_limits,
+    mathlib.CategoryTheory.Limits.Preserves.Basic.comp_reflects_colimits,
+    mathlib.CategoryTheory.Limits.Preserves.Finite.comp_preserves_finite_limits,
+    mathlib.CategoryTheory.Limits.Preserves.Finite.comp_preserves_finite_colimits,
+    mathlib.CategoryTheory.Limits.Preserves.Finite.comp_preserves_finite_products,
+    mathlib.CategoryTheory.Limits.Preserves.Finite.comp_preserves_finite_coproducts,
+    mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.additive_comp,
+    mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Equivalence.inverse_additive,
+    mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor.preserves_zero_morphisms_comp,
+    mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_right_is_iso,
+    mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left_is_iso,
+    mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.tensor_is_iso,
+    mathlib.CategoryTheory.Adjunction.Basic.Functor.is_right_adjoint_comp,
+    mathlib.CategoryTheory.Adjunction.Basic.Functor.is_left_adjoint_comp,
+    mathlib.CategoryTheory.Adjunction.Basic.Adjunction.is_left_adjoint,
+    mathlib.CategoryTheory.Adjunction.Basic.Adjunction.is_right_adjoint,
+    mathlib.CategoryTheory.Limits.Shapes.Kernels.kernel-lift_mono,
+    mathlib.CategoryTheory.Limits.Shapes.Kernels.cokernel-desc_epi,
+    mathlib.CategoryTheory.Whiskering.Functor.is_iso_whisker_right,
+    mathlib.CategoryTheory.Whiskering.Functor.is_iso_whisker_left,
+    mathlib.CategoryTheory.Comma.Arrow.Arrow.is_iso_left,
+    mathlib.CategoryTheory.Comma.Arrow.Arrow.is_iso_right,
+    mathlib.CategoryTheory.Adjunction.Limits.Adjunction.right_adjoint-PreservesLimits,
+    mathlib.CategoryTheory.Adjunction.Limits.Adjunction.left_adjoint-PreservesColimits,
+    mathlib.CategoryTheory.Limits.Shapes.Terminal.terminal-is_split_mono_from,
+    mathlib.CategoryTheory.Limits.Shapes.Terminal.initial-is_split_epi_to)

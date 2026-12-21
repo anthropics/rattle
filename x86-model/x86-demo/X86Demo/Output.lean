@@ -2,87 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.External.Marshal
-public import X86User.Machine.World
+public import X86Demo.ProofInfra.Wp
 
-/-! What a program prints, and a world that always accepts it.
-A descriptor is only a number here, whatever it stands for at the time. -/
+/-! Memory by linear address. -/
 
 @[expose] public section
-namespace X86.User.Linux
+namespace X86.User
 
-/-- The filter lets the call through, whatever its arguments. -/
-def SeccompFilter.Passes (filter : SeccompFilter) (call : Sysno) : Prop :=
-  ∀ args, filter call.number args = none
+def Footprint.allows (f : Footprint) (kind : AccessKind) (a : PAddr) : Prop :=
+  match kind with
+  | .read => f.stable a
+  | .write => f.stable a ∧ f.writable a
+  | .execute => f.code a
+  | .shadowRead | .shadowWrite => False
 
-def writeCalls : List Sysno := [.write, .writev]
+/-- The bytes from `la` on are these, and the thread may use them for `kind`. -/
+structure PointsTo (space : AddressSpace) (f : Footprint) (m : Contents) (kind : AccessKind)
+    (la : Nat) (bytes : List Byte) : Prop where
+  byte : ∀ k b, bytes[k]? = some b →
+    ∃ a, space.lookup kind (la + k) = some a ∧ m.get a = b ∧ f.allows kind a
 
-/-- One of these calls, on this descriptor. -/
-def isCallOn (calls : List Sysno) (fd : U64) : Request → Bool
-  | .syscall call (.value file :: _) _ => calls.contains call && file == fd
-  | _ => false
+/-- No byte has two linear addresses. -/
+def AddressSpace.Apart (space : AddressSpace) : Prop :=
+  ∀ kind kind' la la' a, space.lookup kind la = some a → space.lookup kind' la' = some a →
+    la = la'
 
-/-- As `isCallOn`, for at least one byte. -/
-def transfers (calls : List Sysno) (fd : U64) (q : Request) : Bool :=
-  match q with
-  | .syscall _ (_ :: .input contents :: _) _ => isCallOn calls fd q && contents.length != 0
-  | .syscall _ (_ :: .output size :: _) _ => isCallOn calls fd q && size != 0
-  | _ => false
+def AddressSpace.loc (space : AddressSpace) (kind : AccessKind) (la size : Nat) : Loc :=
+  (List.range' la size).filterMap (space.lookup kind)
 
-def isTransfer (calls : List Sysno) (fd : U64) : Event interface → Bool
-  | .request _ q | .reply _ q _ => transfers calls fd q
-  | _ => false
-
-/-- A call returns zero or an error. -/
-def movedNothing : Event interface → Bool
-  | .reply _ (.syscall _ _ _) a => a.result == 0#64 || isErrno a.result
-  | _ => false
-
-def raisedSignal : Event interface → Option Signo
-  | .reply _ (.syscall _ _ _) a => a.signal
-  | _ => none
-
-/-- The bytes that a reply says were taken from a buffer. -/
-def bytesWritten (fd : U64) : Event interface → List Byte
-  | .reply _ (.syscall call (.value file :: .input contents :: _) _) a =>
-    if writeCalls.contains call && file == fd && !isErrno a.result then
-      contents.take a.result.toNat
-    else []
-  | _ => []
-
-/-- The bytes that `write` and `writev` wrote, in the order of the replies, if the trace has no
-`Request.changed`. -/
-def output (fd : U64) (trace : List (Event interface)) : List Byte :=
-  trace.flatMap (bytesWritten fd)
-
-/-- The program has written `text` to standard output, shown nothing else, not even a sample, and
-exited with zero. -/
-def Prints (text : List Byte) (trace : List (Event interface)) (status : ExitStatus) : Prop :=
-  trace.all (isTransfer writeCalls 1#64) ∧ output 1#64 trace = text ∧ status = .exited 0#8
-
-end Linux
-open Linux
-variable {I : Interface} {ω : Type}
-
-/-- A world that never acts: signals come only with replies, and mapped files do not change. It
-describes only the requests that are `due`, which are sure to get a reply. Any sample may come. -/
-def World.ofReplies (first : ω) (Replies : ω → Nat → (q : I.Request) → I.Reply q → ω → Prop)
-    (due : I.Request → Bool) : World I ω where
-  Initial _ w := w = first
-  input w _ := w
-  describes _ _ := due
-  Replies := Replies
-  willReply _ _ := due
-  Samples w _ _ _ w' := w' = w
-  Moves _ _ _ _ := False
-  willMove _ _ := false
-
-/-- Writes of some bytes to `fd` are sure to get a reply, which takes at least one byte and raises
-no signal. -/
-def World.reliableOutput (fd : U64) : World interface Unit :=
-  ofReplies ()
-    (fun _ i q a _ => transfers writeCalls fd q →
-      movedNothing (.reply i q a) = false ∧ raisedSignal (.reply i q a) = none)
-    (transfers writeCalls fd)
+/-- Memory after a store at `la`, if all its bytes are writable. -/
+def AddressSpace.store (space : AddressSpace) (m : Contents) (la : Nat) (bytes : List Byte) :
+    Contents :=
+  m.write ((space.loc .write la bytes.length).zip bytes)
 
 end X86.User

@@ -1,325 +1,459 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A definition that is spelled like a child of its module.
+//! Down from a module that another passes on: a child behind a row, by whatever else the file names.
 
 use super::*;
 
-const N: &str = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\n";
-/// It has helpers of each kind, which the kernel names below `lib.D.f`.
-const F: &str = "pub f : N → N\nf z = z\nf (s n) = go n\n  where\n    go : N → N\n    go m = unfold two in two\n\n";
-const TWO: &str = "pub two : N\ntwo = s (s z)\n\n";
-/// The child: it unfolds the definition, and has a field that is named nearly as the definition's form is.
-const CHILD: &str = "from lib.D use N, z, f\n\npub zero : Id N (f z) z\nunfolding f\nzero = refl\n\n\
-                     pub record «unfold» : Type 1 where\n  pub 0 : Type 0\n  pub 1 : Type 0\n";
-
-const PRIVATE_TOO: &str = "Write `use lib.D.f` (`lib.D` also has a name `f`, which is private)";
-
-fn d(mods: &str, marks: &str) -> String {
-    format!("pub mod K\n{mods}\n{N}{TWO}{}{Y}", F.replace("pub ", marks))
-}
-
-fn said(d: &str, from: (&str, &str), text: &str) -> Vec<(String, String)> {
-    let files = [
-        LIB,
-        ("src/D.antt", d),
-        ("src/D/K.antt", X),
-        ("src/D/f.antt", CHILD),
-        ("src/X.antt", "pub use lib.D as DD\n"),
-    ];
-    said_alone_and_beside_a_mention_of_d("a-definition-beside-a-child", &files, from, text)
-}
-
-/// The name alone and in a list is the definition; before a dot, and on a line with no list, it is the child.
+/// A module that is passed on is walked like the module itself: from `PP`, after `pub use lib.p as PP`, a path goes down to `lib.p`'s child by its `mod` line, and
+/// the child is fetched for it. Whether the path is admitted does not hang on what else the file names. So it is in a term, on an `unfolding` line, in a
+/// pattern and for the record of an `open`; from nothing, filling a cache and over it.
 #[test]
-fn each_form_of_the_name_means_one_of_the_two() {
-    let d = d("pub mod f\n", "pub ");
-    for from in [BELOW_D, BESIDE_D] {
-        for (header, at) in D_AS_WRITTEN {
-            let text = format!("{header}t : Id {at}.N ({at}.f {at}.z) {at}.z\nt = {at}.f.zero\n");
-            assert_eq!(said(&d, from, &text), [], "{text}");
-        }
-        for at in ["lib.D", "lib.X.DD"] {
-            let (child, items) = (format!("use {at}.f\n"), format!("from {at} use N, z, f\n"));
-            for lines in [format!("{child}{items}"), format!("{items}{child}")] {
-                let text = format!("{lines}\nt : Id N (f z) z\nt = f.zero\n");
-                assert_eq!(said(&d, from, &text), [], "{text}");
+fn a_path_goes_down_from_a_module_that_is_passed_on_whatever_else_the_file_names() {
+    const CHILD: &str = "unfoldable pub x : Type 1\nx = Type 0\n\npub data Two : Type 0 where\n  ff tt : Two\n\n\
+                         pub record Pair : Type 1 where\n  pub fst : Type 0\n";
+    let mut refused = Vec::new();
+    for (n, (header, pp)) in THROUGH_A_ROW.into_iter().enumerate() {
+        let text = format!(
+            "{header}abbrev pub t : Type 1\nt = {pp}.B.x\n\n\
+             pub u : Type 1\nunfolding {pp}.B.x\nu = Type 0\n\n\
+             pub flip : {pp}.B.Two → {pp}.B.Two\nflip {pp}.B.ff = {pp}.B.tt\nflip {pp}.B.tt = {pp}.B.ff\n\n\
+             mod _ (r : {pp}.B.Pair) where\n  open r use fst\n\n  pub first : Type 0\n  first = fst\n"
+        );
+        for (k, reader) in beside_other_mentions(&text, "x").iter().enumerate() {
+            let tree = passed_on_with_a_child(&format!("below-a-row-{n}-{k}"), CHILD, reader);
+            for cache in [false, true, true] {
+                refused.extend(
+                    (refused_in(&tree, &["R"], cache).into_iter()).map(|r| (pp, k, cache, r)),
+                );
             }
+            let (_, modules) = roots_checked(&tree, &["R"], true);
+            let taken = ["lib.R", "lib.m", "lib.p", "lib.p.B"].map(|m| (m.to_string(), true));
+            assert_eq!(
+                modules, taken,
+                "{pp} {k}: each is taken from its checked file"
+            );
+            // (as the file that is checked by name, whose text is read at the end of the order)
+            let file = check_file(&tree, "src/R.antt");
+            assert!(file.accepted(), "{pp} {k}: {:?}", file.stopped);
         }
     }
-    // (a private child bars no way to the definition)
-    let text = "from lib.D use N, z, f\n\nt : N\nt = f z\n";
-    assert_eq!(said(&self::d("mod f\n", "pub "), BESIDE_D, text), []);
+    assert_eq!(refused, []);
 }
 
+/// What the checked file of a reader states of such a path: the name as it is written; or, if it begins at a qualifier that came through a row, with the line's path in the
+/// qualifier's place, behind `package`. A later run asks the loader where that leads, and so has the child at load.
 #[test]
-fn a_function_of_a_mutual_block_or_of_a_module_block_and_an_axiom_share_too() {
-    let d = format!(
-        "pub mod a\npub mod b\npub mod c\nuse a\n\n{N}mutual\n  pub a : N → N\n  a z = z\n  a (s n) = o n\n\n  o : N → N\n  o z = z\n  o (s n) = a n\n\n\
-         mod _ (A : Type 0) where\n  pub b : A → A\n  b x = x\n\naxiom pub c : N\n"
+fn a_checked_file_states_what_a_path_stands_for_behind_a_row() {
+    let lines = |tag: &str, reader: &str| {
+        let tree = passed_on_with_a_child(tag, X, reader);
+        assert_eq!(refused_in(&tree, &["R"], true), [], "{reader}");
+        header_lines(&tree, "lib.R", &["paths", "imports-written"])
+    };
+    assert_eq!(
+        lines(
+            "stated-q",
+            "use lib.m.PP as Q2\n\nabbrev pub t : Type 1\nt = Q2.B.x\n"
+        ),
+        [
+            "imports-written lib.m lib.m.PP.B..lib.p.B",
+            "paths lib.m.PP.B.x 46 52 p"
+        ]
     );
-    let reader =
-        "use lib.D.b\nfrom lib.D use N, a, b, c\n\nt : N\nt = b N (a c)\n\nu : Type 1\nu = b.x\n";
-    let mut files = vec![LIB, ("src/D.antt", &*d), ("src/Z.antt", reader)];
-    files.extend(["src/D/a.antt", "src/D/b.antt", "src/D/c.antt"].map(|file| (file, X)));
-    let tree = Tree::new("blocks-beside-children", &files);
+    assert_eq!(
+        lines("stated-whole", "abbrev pub t : Type 1\nt = lib.m.PP.B.x\n"),
+        [
+            "imports-written lib.m lib.m.PP.B..lib.p.B",
+            "paths lib.m.PP.B.x 26 38 w"
+        ]
+    );
+    // (from a qualifier whose line names its module by `mod` lines the tree can follow the name as it is written)
+    assert_eq!(
+        lines(
+            "stated-plain",
+            "use lib.p as Q\n\nabbrev pub t : Type 1\nt = Q.B.x\n"
+        ),
+        ["imports-written lib.p lib.p.B", "paths Q.B.x 42 47 w"]
+    );
+    assert_eq!(
+        lines(
+            "stated-beside",
+            "abbrev pub t : Type 1\nt = lib.m.PP.B.x\n\nabbrev pub u : Type 1\nu = lib.p.B.x\n"
+        ),
+        [
+            "imports-written lib.m lib.m.PP.B..lib.p.B lib.p.B",
+            "paths lib.m.PP.B.x 26 38 w lib.p.B.x 66 75 w"
+        ]
+    );
+}
+
+/// What a name stands for behind a row begins at the libraries, whatever the file's own header brings under the library's name.
+#[test]
+fn what_a_path_stands_for_behind_a_row_begins_at_the_libraries() {
+    let reader = "use lib.m as lib\n\nabbrev pub t : Type 1\nt = lib.PP.B.x\n";
+    let tree = passed_on_with_a_child("below-a-row-covered", X, reader);
     for cache in [false, true, true] {
-        let refused = refused_in(&tree, &["Z"], cache).into_iter();
-        // (the list has all that is not admitted, and so the axiom)
-        let names: Vec<String> = refused.map(|(name, _)| name).collect();
-        assert_eq!(names, ["lib.D.c"]);
+        assert_eq!(refused_in(&tree, &["R"], cache), [], "cache: {cache}");
     }
 }
 
-/// Before a dot the name is the child's in the module itself too, and inside the definition. A `where` function of that name hides the child.
+/// A path may go through one row after another, with a child behind each. The walk needs the table of each child, so each is fetched, and not the last alone.
 #[test]
-fn the_definition_may_be_built_on_the_child() {
-    let child = "abbrev pub T : Type 1\nT = Type 0\n\nabbrev pub t : T\nt = Unit {0}\n";
-    for (text, refused) in [
-        ("f : f.T\nf = f.t\n\ng : f.T\ng = f\n", &[][..]),
-        ("f : f.T\nf = h\n  where\n    h : f.T\n    h = f.t\n", &[]),
-        (
-            "g : f.T\ng = f\n  where\n    f : Type 0\n    f = f.t\n",
-            &["lib.D.g"],
-        ),
-    ] {
-        let d = format!("mod f\n\n{text}");
-        let files = [LIB, ("src/D.antt", &*d), ("src/D/f.antt", child)];
-        let tree = Tree::new("built-on-the-child", &files);
-        let said = refused_in(&tree, &["D"], false);
-        let names: Vec<&str> = said.iter().map(|(name, _)| &**name).collect();
-        assert_eq!(names, refused, "{text}{said:?}");
+fn a_path_goes_down_behind_each_of_several_rows() {
+    for (n, (header, pp)) in THROUGH_A_ROW.into_iter().enumerate() {
+        let reader = format!("{header}abbrev pub t : Type 1\nt = {pp}.B.RR.D.SS.E.x\n");
+        let tree = Tree::new(
+            &format!("rows-in-a-chain-{n}"),
+            &[
+                LIB,
+                ("src/m.antt", "pub use lib.p as PP\n"),
+                ("src/p.antt", "pub mod B\n"),
+                ("src/p/B.antt", "pub use lib.q as RR\n"),
+                ("src/q.antt", "pub mod D\n"),
+                ("src/q/D.antt", "pub use lib.r as SS\n"),
+                ("src/r.antt", "pub mod E\n"),
+                ("src/r/E.antt", X),
+                ("src/R.antt", &reader),
+            ],
+        );
+        for cache in [false, true, true] {
+            assert_eq!(refused_in(&tree, &["R"], cache), [], "{pp}, cache: {cache}");
+        }
+        assert_eq!(
+            header_lines(&tree, "lib.R", &["imports-written"]),
+            [
+                "imports-written lib.m lib.m.PP.B..lib.p.B lib.m.PP.B.RR.D..lib.q.D lib.m.PP.B.RR.D.SS.E..lib.r.E"
+            ],
+            "{pp}"
+        );
     }
 }
 
-/// What has members, a constructor, a rule set and an item that a line brings stay refused.
+/// Where the child cannot be had, the path is refused for the loader's reason, in the same words whether or not another declaration names the child by its own path: a child that needs the
+/// reader, and a child whose `mod` line is not `pub`. So it is from nothing, filling a cache and over it.
 #[test]
-fn nothing_else_shares_with_a_child() {
-    for text in [
-        "data f : Type 0 where\n  c : f\n",
-        "record f : Type 1 where\n  x : Type 0\n",
-        "data T : Type 0 where\n  f : T\n",
-        "ruleset f = (refl)\n",
-        "from lib.D.f use f\n",
-    ] {
-        let d = format!("pub mod f\n{text}");
-        let child = "pub f : Type 1\nf = Type 0\n";
-        let files = [LIB, ("src/D.antt", &*d), ("src/D/f.antt", child)];
-        let c = check_file(&Tree::new("no-sharing", &files), "src/D.antt");
-        let refused = c.decls.iter().find_map(|d| d.errors.first());
-        let words = c.stopped.as_ref().or(refused).expect(text).words();
+fn a_child_behind_a_row_that_cannot_be_had_is_refused_alike_whatever_else_the_file_names() {
+    let of_t = |tree: &Tree| -> Vec<String> {
+        let said = [false, true, true].map(|cache| {
+            let all = refused_in(tree, &["R"], cache).into_iter();
+            let of_t: Vec<String> = (all.filter(|(name, _)| name == "lib.R.t"))
+                .map(|(_, why)| why)
+                .collect();
+            of_t
+        });
+        assert!(said[0] == said[1] && said[0] == said[2], "{said:?}");
+        said[0].clone()
+    };
+    for (n, (header, pp)) in THROUGH_A_ROW.into_iter().enumerate() {
+        let text = format!(
+            "{header}abbrev pub base : Type 1\nbase = Type 0\n\nabbrev pub t : Type 1\nt = {pp}.B.x\n"
+        );
+        let [alone, _, beside_a_path] = beside_other_mentions(&text, "x");
+        let said = [alone, beside_a_path].map(|reader| {
+            let needs_the_reader = "from lib.R use base\n\nabbrev pub x : Type 1\nx = base\n";
+            let tree = passed_on_with_a_child(&format!("cycle-{n}"), needs_the_reader, &reader);
+            let in_a_cycle = of_t(&tree);
+            let tree = passed_on_with_a_child(&format!("private-{n}"), X, &reader);
+            std::fs::write(tree.path("src/p.antt"), "mod B\n").unwrap();
+            [in_a_cycle, of_t(&tree)]
+        });
+        assert_eq!(said[0], said[1], "{pp}");
+        let [in_a_cycle, private] = &said[0];
         assert!(
-            words.starts_with("`f` is already a name of this module"),
-            "{text}{words}"
+            in_a_cycle.len() == 1
+                && in_a_cycle[0].contains(
+                    "module `lib.m.PP.B`: import cycle: `lib.p.B` already needs this module, `lib.R`"
+                ),
+            "{pp}: {in_a_cycle:?}"
+        );
+        assert!(
+            private.len() == 1
+                && private[0].contains(
+                    "module `lib.p.B` is private to `lib.p` and the modules below it: to be named from `lib.R` it wants `pub mod B` in `lib.p`"
+                ),
+            "{pp}: {private:?}"
         );
     }
 }
 
+/// A row that a glob brings is a row like any other: `lib.S` has `pub from lib.S.C use *`, and its child `C` passes `lib.p` on as `PP`. From `PP` a path goes down in a reader of `lib.S`, and in
+/// `lib.S` itself, whose header does not show the name.
 #[test]
-fn a_name_in_braces_is_told_what_it_met() {
-    let stopped = |files: &[(&str, &str)], file: &str| {
-        let c = check_file(&Tree::new("in-braces", files), file);
-        c.stopped.expect("refused").words().into_owned()
-    };
-    let private = d("pub mod f\n", "");
-    for (line, words) in [
-        ("from lib.D use K\n", "Write `use lib.D.K`"),
-        ("from lib.D use f\n", PRIVATE_TOO),
-        ("use lib.D.f\nfrom lib.D use f\n", PRIVATE_TOO),
-    ] {
-        let files = [
-            LIB,
-            ("src/D.antt", &*private),
-            ("src/D/K.antt", X),
-            ("src/D/f.antt", CHILD),
-            ("src/Z.antt", line),
-        ];
-        let said = stopped(&files, "src/Z.antt");
-        assert!(said.contains(words), "{line}{said}");
-    }
-    // (the module above imports the file, so it cannot be asked)
-    let files = [
-        LIB,
-        ("src/D.antt", "pub mod A\npub mod B\npub from A use x\n"),
-        ("src/D/A.antt", &format!("from lib.D use B\n\n{X}")),
-        ("src/D/B.antt", Y),
-    ];
-    let said = stopped(&files, "src/D/A.antt");
-    let advice = "If the child module `lib.D.B` is meant, write `use lib.D.B`";
-    assert!(said.ends_with(advice), "{said}");
-    // (a library that is not mounted bars its children too)
-    let files = [
-        (
-            "antt-project.json",
-            r#"{"name": "app", "src": "app", "mounts": {"facade": "facade"}}"#,
-        ),
-        (
-            "facade/antt-project.json",
-            r#"{"name": "facade", "src": ".", "mounts": {"deep": "../deep"}}"#,
-        ),
-        ("deep/antt-project.json", r#"{"name": "deep", "src": "."}"#),
-        ("deep/p.antt", X),
-        ("facade/m.antt", "pub from deep.p use x\n"),
-        ("app/R.antt", "from facade.m use x\npub from deep use p\n"),
-    ];
-    let said = stopped(&files, "app/R.antt");
-    assert!(said.ends_with("not from what those mount)"), "{said}");
-    // (so does a private module)
-    let files = [
-        LIB,
-        ("src/A.antt", "mod P\npub from P.Q use x\n"),
-        ("src/A/P.antt", "pub mod Q\n"),
-        ("src/A/P/Q.antt", X),
-        ("src/Z.antt", "from lib.A use x\nfrom lib.A.P use Q\n"),
-    ];
-    let said = stopped(&files, "src/Z.antt");
-    assert!(said.ends_with("it wants `pub mod P` in `lib.A`"), "{said}");
-    // (with the definition alone, the name is read as a projection from it)
-    let d = d("pub mod f\n", "pub ");
-    let text = "from lib.D use N, z, f\n\nt : Id N (f z) z\nt = f.zero\n";
-    let files = [
-        LIB,
-        ("src/D.antt", &*d),
-        ("src/D/K.antt", X),
-        ("src/D/f.antt", CHILD),
-        ("src/Z.antt", text),
-    ];
-    let c = check_file(&Tree::new("alone", &files), "src/Z.antt");
-    let notes = format!("{:?}", c.decls[0].notes);
-    assert!(notes.contains("add `use lib.D.f`"), "{notes}");
-}
-
-/// The definition turns into a record, which is refused and whose field is spelled like an item of the child: a reader's declaration is not taken from its record.
-#[test]
-fn a_refused_records_field_is_not_taken_for_the_childs_item() {
-    let reader = "from lib.D use f\nuse lib.D.f\n\npub t : Type 1\nt = f.x\n";
-    let d = "pub mod f\n\npub f : Type 1\nf = Type 0\n";
-    let files = [
-        LIB,
-        ("src/D.antt", d),
-        ("src/D/f.antt", X),
-        ("src/Z.antt", reader),
-    ];
-    let tree = Tree::new("a-refused-record", &files);
-    assert_eq!(refused_in(&tree, &["Z"], true), []);
-    let record = "pub mod f\n\npub record f : Type 1 where\n  pub x : Type 0\n";
-    std::fs::write(tree.path("src/D.antt"), record).unwrap();
-    let said = [true, false].map(|cache| refused_in(&tree, &["Z"], cache));
-    assert!(said[0] == said[1] && said[0].len() == 2, "{said:?}");
-}
-
-/// The child comes and goes under a reader whose refusal is kept, and the table of the module above stays as it is.
-#[test]
-fn a_child_that_comes_beside_a_definition_is_seen_over_a_cache() {
-    for (k, (header, at)) in D_AS_WRITTEN.into_iter().enumerate() {
-        let reader = format!("{header}t : Id {at}.N ({at}.f {at}.z) {at}.z\nt = {at}.f.zero\n");
-        let tree = Tree::new(
-            &format!("a-child-comes-beside-a-definition-{k}"),
-            &[
-                LIB,
-                ("src/D.antt", &d("", "pub ")),
-                ("src/D/K.antt", X),
-                ("src/X.antt", "pub use lib.D as DD\n"),
-                ("src/Z.antt", &reader),
-            ],
-        );
-        let all = |what: &str, refused: usize| {
-            let said = [true, false, true].map(|cache| refused_in(&tree, &["Z"], cache));
-            assert!(
-                said[0] == said[1] && said[0] == said[2] && said[0].len() == refused,
-                "{reader}{what}: {said:?}"
+fn a_path_goes_down_from_a_module_that_a_glob_passes_on() {
+    for (n, (header, pp)) in [
+        ("use lib.S.PP as Q2\n\n", "Q2"),
+        ("use lib.S\n\n", "S.PP"),
+        ("", "lib.S.PP"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!("{header}abbrev pub t : Type 1\nt = {pp}.B.x\n");
+        for (k, reader) in beside_other_mentions(&text, "x").iter().enumerate() {
+            let tree = Tree::new(
+                &format!("below-a-globs-row-{n}-{k}"),
+                &[
+                    LIB,
+                    ("src/p.antt", "pub mod B\n"),
+                    ("src/p/B.antt", X),
+                    (
+                        "src/S.antt",
+                        "pub mod C\npub from lib.S.C use *\n\nabbrev pub s : Type 1\ns = PP.B.x\n",
+                    ),
+                    ("src/S/C.antt", "pub use lib.p as PP\n"),
+                    ("src/R.antt", reader),
+                ],
             );
-        };
-        all("as laid", 1);
-        std::fs::write(tree.path("src/D/f.antt"), CHILD).unwrap();
-        std::fs::write(tree.path("src/D.antt"), d("pub mod f\n", "pub ")).unwrap();
-        all("the child has come", 0);
-        std::fs::write(tree.path("src/D.antt"), d("", "pub ")).unwrap();
-        std::fs::remove_file(tree.path("src/D/f.antt")).unwrap();
-        all("the child has gone", 1);
-    }
-}
-
-/// `D.p.x` is a field of `D.p` only while that is a definition with no members and no module of its name beside it. A reader that was admitted is read again when
-/// this moves: `t` writes the name tight, `u` in brackets.
-#[test]
-fn what_a_path_to_a_value_means_is_seen_to_move_over_a_cache() {
-    let p = |ty: &str, value: &str| {
-        format!(
-            "from lib.N use N, z\n\npub record P : Type 1 where\n  pub x : {ty}\n\npub p : P\np = record {{ x = {value} }}\n"
-        )
-    };
-    let (fits, other) = (p("N", "z"), p("Type 0", "N"));
-    let own = format!("pub mod C\n{fits}");
-    let (t, both): (&[&str], &[&str]) = (&["lib.Z.t"], &["lib.Z.t", "lib.Z.u"]);
-    // (the text of `lib.D`, that of its child `C`, and what is then refused)
-    let states: [(&str, &str, &[&str]); 18] = [
-        (&own, "", &[]),
-        (&format!("pub mod p\n{own}"), "", t),
-        (&own, "", &[]),
-        // (a child that the reader cannot have: it is private, or it needs the reader)
-        (&format!("mod p\n{own}"), "", t),
-        (&own, "", &[]),
-        (&format!("pub mod p -- needs Z\n{own}"), "", t),
-        (&own, "", &[]),
-        (
-            "pub mod C\n\npub record p : Type 1 where\n  pub x : Type 0\n",
-            "",
-            both,
-        ),
-        (&own, "", &[]),
-        (
-            "pub mod C\n\npub data p : Type 0 where\n  x : p\n",
-            "",
-            both,
-        ),
-        ("pub mod C\npub from lib.V use p\n", "", &[]),
-        (
-            "pub mod C\npub from lib.V use p\npub use lib.E as p\n",
-            "",
-            t,
-        ),
-        ("pub mod C\npub from lib.V use p\n", "", &[]),
-        ("pub mod C\npub from lib.W use p\n", "", both),
-        ("pub mod C\npub from lib.D.C use *\n", &fits, &[]),
-        (
-            "pub mod C\npub from lib.D.C use *\n",
-            "pub use lib.E as p\npub from lib.V use p\n",
-            t,
-        ),
-        ("pub mod C\npub from lib.D.C use *\n", &other, both),
-        ("pub mod C\npub from lib.D.C use *\n", &fits, &[]),
-    ];
-    for (k, (header, at)) in D_AS_WRITTEN.into_iter().enumerate() {
-        let reader = format!("{header}t : lib.N.N\nt = {at}.p.x\n\nu : lib.N.N\nu = ({at}.p).x\n");
-        let tree = Tree::new(
-            &format!("a-path-to-a-value-{k}"),
-            &[
-                LIB,
-                ("src/N.antt", N),
-                ("src/E.antt", X),
-                ("src/V.antt", &fits),
-                ("src/W.antt", &other),
-                ("src/D.antt", ""),
-                ("src/D/C.antt", ""),
-                ("src/X.antt", "pub use lib.D as DD\n"),
-                ("src/Z.antt", &reader),
-            ],
-        );
-        for (d, c, refused) in states {
-            let child = tree.path("src/D/p.antt");
-            match (d.contains("mod p"), d.contains("needs Z")) {
-                (true, false) => std::fs::write(child, X).unwrap(),
-                (true, true) => std::fs::write(child, format!("use lib.Z\n\n{X}")).unwrap(),
-                (false, _) => drop(std::fs::remove_file(child)),
+            for cache in [false, true, true] {
+                assert_eq!(
+                    refused_in(&tree, &["R"], cache),
+                    [],
+                    "{reader}cache: {cache}"
+                );
             }
-            std::fs::write(tree.path("src/D.antt"), d).unwrap();
-            std::fs::write(tree.path("src/D/C.antt"), c).unwrap();
-            let said = [true, false].map(|cache| refused_in(&tree, &["Z"], cache));
-            assert!(
-                said[0] == said[1] && said[0].iter().map(|it| &it.0).eq(refused),
-                "{reader}{d}{c}: {said:?}"
-            );
         }
     }
+}
+
+/// A check over a cache says what a check from nothing says, after each edit that moves where such a path leads: the row comes to denote another module; the child's `mod` line loses its
+/// `pub`, and gets it back; the child goes.
+#[test]
+fn a_path_behind_a_row_is_read_alike_over_a_cache_and_from_nothing_after_edits() {
+    for (n, (header, pp)) in THROUGH_A_ROW.into_iter().enumerate() {
+        let reader = format!("{header}abbrev pub t : Type 1\nt = {pp}.B.x\n");
+        let tree = Tree::new(
+            &format!("edits-below-a-row-{n}"),
+            &[
+                LIB,
+                ("src/p.antt", "pub mod B\n"),
+                ("src/p/B.antt", X),
+                ("src/q.antt", "pub mod B\n"),
+                ("src/q/B.antt", X),
+                ("src/m.antt", "pub use lib.p as PP\n"),
+                ("src/R.antt", &reader),
+            ],
+        );
+        let both = |what: &str| {
+            let warm = refused_in(&tree, &["R"], true);
+            assert_eq!(warm, refused_in(&tree, &["R"], false), "{pp}: {what}");
+            assert_eq!(
+                warm,
+                refused_in(&tree, &["R"], true),
+                "{pp}: {what}, once more"
+            );
+            warm.len()
+        };
+        let needs = || header_lines(&tree, "lib.R", &["imports-written"]);
+        assert_eq!(both("as laid"), 0);
+        assert_eq!(
+            needs(),
+            ["imports-written lib.m lib.m.PP.B..lib.p.B"],
+            "{pp}"
+        );
+        std::fs::write(tree.path("src/m.antt"), "pub use lib.q as PP\n").unwrap();
+        assert_eq!(both("the row denotes another module"), 0);
+        assert_eq!(
+            needs(),
+            ["imports-written lib.m lib.m.PP.B..lib.q.B"],
+            "{pp}"
+        );
+        std::fs::write(tree.path("src/q.antt"), "mod B\n").unwrap();
+        assert_eq!(both("the child is private"), 1);
+        std::fs::write(tree.path("src/q.antt"), "pub mod B\n").unwrap();
+        assert_eq!(both("the child is `pub` again"), 0);
+        std::fs::write(tree.path("src/q.antt"), "").unwrap();
+        std::fs::remove_file(tree.path("src/q/B.antt")).unwrap();
+        assert_eq!(both("the child is gone"), 1);
+    }
+}
+
+/// An item's member is named through a row into a library that the reader's does not declare, and the reader is taken from its checked file.
+#[test]
+fn an_items_member_is_named_through_a_row_into_a_library_that_is_not_declared() {
+    let tree = Tree::new(
+        "a-member-behind-a-row-undeclared",
+        &[
+            (
+                "antt-project.json",
+                r#"{"name": "app", "src": "app", "mounts": {"facade": "facade"}}"#,
+            ),
+            (
+                "facade/antt-project.json",
+                r#"{"name": "facade", "src": ".", "mounts": {"deep": "../deep"}}"#,
+            ),
+            ("deep/antt-project.json", r#"{"name": "deep", "src": "."}"#),
+            ("deep/p.antt", "pub data R : Type 0 where\n  f : R\n"),
+            ("facade/m.antt", "pub use deep.p as PP\n"),
+            (
+                "app/R.antt",
+                "use facade.m.PP as Q2\n\npub w : Q2.R\nw = Q2.R.f\n\npub v : facade.m.PP.R\nv = facade.m.PP.R.f\n",
+            ),
+        ],
+    );
+    for cache in [false, true, true] {
+        assert_eq!(refused_in(&tree, &["R"], cache), [], "cache: {cache}");
+    }
+    let (_, modules) = roots_checked(&tree, &["R"], true);
+    assert!(
+        modules.contains(&("app.R".to_string(), true)),
+        "{modules:?}"
+    );
+}
+
+/// Where the module that has the row is refused, a line that goes down from the row is refused for want of it.
+#[test]
+fn a_line_down_from_a_row_of_a_module_with_errors_is_refused() {
+    let tree = passed_on_with_a_child("a-holder-with-errors", X, "from lib.m.PP.B use x\n");
+    let holder = "pub use lib.p as PP\npub from lib.p use gone\n";
+    std::fs::write(tree.path("src/m.antt"), holder).unwrap();
+    let stopped = check_file(&tree, "src/R.antt").stopped;
+    let said = stopped.map(|e| e.message.finding()).unwrap_or_default();
+    assert!(said.starts_with("module `lib.m`: has errors"), "{said}");
+}
+
+/// The unfolding help writes a definition by the way through a module that passes its module on, where the file cannot write the module's own path. The line that it gives is
+/// admitted. It gives none for a definition that the file may not unfold.
+#[test]
+fn the_unfolding_help_writes_a_definition_by_the_way_through_a_row() {
+    for (path, mark, block, line) in [
+        ("std.Opt.f", "unfoldable ", "", Some("unfolding std.Opt.f")),
+        (
+            "std.Opt.Map.g",
+            "unfoldable ",
+            "",
+            Some("unfolding std.Opt.Map.g"),
+        ),
+        (
+            "package.std.Opt.Map.g",
+            "unfoldable ",
+            "abbrev std : Type 1\nstd = Type 0\n\n",
+            Some("unfolding package.std.Opt.Map.g"),
+        ),
+        ("std.Opt.Map.g", "", "", None),
+    ] {
+        let reader =
+            |on_the_line: &str| format!("{block}q : {path} → Type 0\n{on_the_line}q x = x\n");
+        let def = |name: &str| format!("{mark}pub {name} : Type 1\n{name} = Type 0\n");
+        let tree = Tree::new(
+            "the-help-through-a-row",
+            &[
+                (
+                    "antt-project.json",
+                    r#"{"name": "app", "src": "app", "mounts": {"std": "std"}}"#,
+                ),
+                (
+                    "std/antt-project.json",
+                    r#"{"name": "std", "src": ".", "mounts": {"core": "../core"}}"#,
+                ),
+                ("core/antt-project.json", r#"{"name": "core", "src": "."}"#),
+                ("core/Opt.antt", &format!("pub mod Map\n\n{}", def("f"))),
+                ("core/Opt/Map.antt", &def("g")),
+                ("std/Lib.antt", "pub use core.Opt\n"),
+                ("app/R.antt", &reader("")),
+            ],
+        );
+        let file = check_file(&tree, "app/R.antt");
+        let help = (file.decls.iter()).find_map(|d| d.unfolding_help.as_deref());
+        assert_eq!(help.and_then(|h| h.line.as_deref()), line, "{path}");
+        if let Some(line) = line {
+            std::fs::write(tree.path("app/R.antt"), reader(&format!("{line}\n"))).unwrap();
+            assert!(check_file(&tree, "app/R.antt").accepted(), "{line}");
+        }
+    }
+}
+
+/// `std` passes on a module and a type under one name, and the type has a member `f`, so `std.Opt.f` is that member. Neither a print, nor the `use` line under it, nor the unfolding
+/// help writes the module's `f` so. They do while the type has no such member; over a cache as from nothing.
+#[test]
+fn an_item_is_not_written_by_a_path_that_a_member_covers() {
+    let tree = Tree::new(
+        "covered-behind-a-row",
+        &[
+            (
+                "antt-project.json",
+                r#"{"name": "app", "src": "app", "mounts": {"std": "std"}}"#,
+            ),
+            (
+                "std/antt-project.json",
+                r#"{"name": "std", "src": ".", "mounts": {"core": "../core"}}"#,
+            ),
+            ("core/antt-project.json", r#"{"name": "core", "src": "."}"#),
+            ("core/Rec.antt", ""),
+            ("core/Opt.antt", "unfoldable pub f : Type 1\nf = Type 0\n"),
+            (
+                "core/Top.antt",
+                "from core.Opt use f\n\nabbrev pub h : Type 1\nh = f\n",
+            ),
+            ("std/Lib.antt", ""),
+            ("app/R.antt", "q : std.Top.h → Type 0\nq x = x\n"),
+        ],
+    );
+    let std = "pub use core.Opt\npub from core.Rec use Opt\npub use core.Top\n";
+    std::fs::write(tree.path("std/Lib.antt"), std).unwrap();
+    for (member, written) in [
+        ("g", Some("std.Opt.f")),
+        ("f", None),
+        ("g", Some("std.Opt.f")),
+    ] {
+        let rec = format!("pub data Opt : Type 0 where\n  {member} : Opt\n");
+        std::fs::write(tree.path("core/Rec.antt"), rec).unwrap();
+        let told = [true, false, true].map(|cache| refused_in(&tree, &["R"], cache));
+        assert!(told[0] == told[1] && told[0] == told[2], "{told:?}");
+        let file = check_file(&tree, "app/R.antt");
+        let help = (file.decls.iter()).find_map(|d| d.unfolding_help.as_deref());
+        let line = written.map(|path| format!("unfolding {path}"));
+        assert_eq!(help.and_then(|h| h.line.clone()), line, "{member}");
+        let words = format!("{:?}", told[0]);
+        let line = words.contains("from std.Opt use f");
+        assert_eq!(line, written.is_some(), "{words}");
+        assert!(line || !words.contains("std.Opt.f"), "{words}");
+    }
+}
+
+/// A text that writes its own `use` lines names such an item behind another name for the module.
+#[test]
+fn a_shared_normal_form_names_a_covered_item_behind_another_name_for_its_module() {
+    const S: &str = "pub s : std.Top.h\ns = std.Top.v\n";
+    let tree = Tree::new(
+        "covered-and-shared",
+        &[
+            (
+                "antt-project.json",
+                r#"{"name": "app", "src": "app", "mounts": {"std": "std"}}"#,
+            ),
+            (
+                "std/antt-project.json",
+                r#"{"name": "std", "src": ".", "mounts": {"core": "../core"}}"#,
+            ),
+            ("core/antt-project.json", r#"{"name": "core", "src": "."}"#),
+            ("core/Rec.antt", "pub data Opt : Type 0 where\n  f : Opt\n"),
+            ("core/Opt.antt", "pub data f : Type 0 where\n  mkf : f\n"),
+            (
+                "core/Top.antt",
+                "from core.Opt use f, mkf\n\nabbrev pub h : Type 0\nh = f\n\nabbrev pub v : f\nv = mkf\n",
+            ),
+            (
+                "std/Lib.antt",
+                "pub use core.Opt\npub from core.Rec use Opt\npub use core.Top\n",
+            ),
+            ("app/S.antt", S),
+        ],
+    );
+    let path = tree.path("app/S.antt");
+    let text = antt_terms::with_large_stack(move |stack| {
+        let file = crate::session::check_path(&path, S, opts(stack));
+        (file.normal_form_shared("s", S, stack).ok()).map(|shared| shared.text)
+    });
+    let text = text.expect("it is printed");
+    assert!(text.contains("use std.Opt as Opt'\n"), "{text}");
+    // (and the type that shares the module's name is written by that name)
+    std::fs::write(tree.path("app/S.antt"), "t : std.Opt\nt = Type 0\n").unwrap();
+    let said = format!("{:?}", refused_in(&tree, &["S"], false));
+    assert!(
+        said.contains("expected type `Opt`") && said.contains("add: from std use Opt)"),
+        "{said}"
+    );
+    let pasted = "from std use Opt\n\nt : Opt → std.Opt\nt x = x\n";
+    std::fs::write(tree.path("app/S.antt"), pasted).unwrap();
+    assert_eq!(refused_in(&tree, &["S"], false), []);
 }

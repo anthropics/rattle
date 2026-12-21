@@ -1,61 +1,74 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The moves of a bundle that is split, between its register and its slot.
+//! The pass's preconditions: what keeps each of its tables' indices in bounds.
 
-ghost { from Rattle.register_alloc.specs.Ranges use InBlock, Stepped };
+ghost { from Rattle.register_alloc.specs.Input use Calls, Counted, Shaped, TermFits };
+ghost { from Rattle.wide_low.specs.Edges use CasesFit };
 
-use crate::order::Link;
-use crate::rewrite::RewriteCx;
-use crate::splits::{SHIFTS, When};
-use crate::vregs;
-use crate::vregs::VReg;
-use ids::Label;
-use low_func::target::Machine;
+use crate::order::EDGES;
+use ids::Signatures;
+use low_func::target::{FuncOf, Machine};
+use low_func::{regs, rows, shape};
+use support::run;
+use wide_low::{BLOCKS, CASES, Func, INSTS, Term};
 
-/// Keeps the slot current after a write, where the bundle's split asks for that.
-pub fn write_through<M: Machine>(cx: &mut RewriteCx<M, M::Op, M::Cond>, b: VReg)
-    requires { InBlock cx.old × (b.id < cx.old.vregs.now.count) }
-    ensures { Stepped cx.old cx.new }
+fn cases_fit<O, C>(f: &Func<O, C>, term: &Term<C>) -> bool
+    requires { Counted f.now }
+    ensures { result ≡ true → CasesFit term.now }
 {
-    let split = cx.splitter.splits.of(b);
-    if split.writes_through && !cx.vregs.is_constant(b) && cx.splitter.holds(b, cx.block) {
-        let home = cx.home(b);
-        cx.push_move(home, vregs::register(split.bit));
-    }
-}
-
-fn shift_one<M: Machine>(cx: &mut RewriteCx<M, M::Op, M::Cond>, b: VReg, when: When)
-    requires { InBlock cx.old × (b.id < cx.old.vregs.now.count) }
-    ensures { Stepped cx.old cx.new }
-{
-    let bit = cx.splitter.splits.of(b).bit % 64;
-    let home = cx.home(b);
-    match when {
-        When::StoreAtStart | When::StoreAtEnd => cx.push_move(home, vregs::register(bit)),
-        When::LoadAtStart | When::LoadAtEnd => {
-            cx.load(cx.vregs.constant(b), vregs::register(bit), home);
-            cx.cache.regs &= !(1 << bit);
+    match *term {
+        Term::Table { cases, .. } => run::within(cases, f.ncases),
+        Term::Jmp { .. } | Term::Jcc { .. } | Term::JccEither { .. } | Term::Ret | Term::Trap => {
+            true
         }
     }
 }
 
-pub fn shift_all<M: Machine>(cx: &mut RewriteCx<M, M::Op, M::Cond>, block: Label, when: When)
-    requires { InBlock cx.old }
-    ensures { Stepped cx.old cx.new }
+fn term_fits<O, C>(f: &Func<O, C>, term: &Term<C>) -> bool
+    requires { Counted f.now }
+    ensures { result ≡ true → TermFits f.now term.now }
 {
-    let mut at = cx.splitter.splits.first_shift(block);
-    let mut left = SHIFTS;
-    while let Link::To { row } = at {
-        if left == 0 {
-            return;
+    cases_fit(f, term) && shape::edges_fit(f, term)
+}
+
+/// The blocks' instructions are in order in their table, and the edges have room in theirs.
+fn blocks_fit<O, C>(f: &Func<O, C>) -> bool
+    requires { Counted f.now }
+    ensures { result ≡ true → Shaped f.now }
+{
+    let mut end = 0;
+    let mut edges = 0;
+    for b in 0..f.nblocks {
+        let block = rows::block(f, b);
+        if block.insts.first < end
+            || !run::within(block.insts, f.ninsts)
+            || !term_fits(f, &block.term)
+        {
+            return false;
         }
-        left -= 1;
-        let shift = cx.splitter.splits.shift_at(row);
-        at = shift.next;
-        let is_unneeded = when.stores() && cx.vregs.is_constant(shift.bundle);
-        if shift.when == when && shift.bundle.id < cx.vregs.count && !is_unneeded {
-            shift_one(cx, shift.bundle, when);
+        end = block.insts.first + block.insts.len;
+        edges += regs::edges(&block.term) as usize;
+    }
+    edges <= EDGES
+}
+
+pub fn fits<M: Machine>(f: &FuncOf<M>, sigs: &Signatures) -> bool
+    ensures { result ≡ true → Shaped f.now × Calls sigs.now f.now }
+{
+    if f.ninsts > INSTS
+        || f.nblocks > BLOCKS
+        || f.ncases > CASES
+        || f.nregs < M::first_virtual()
+        || f.nxmms < M::first_virtual()
+        || !shape::signature_fits(sigs, f.id)
+    {
+        return false;
+    }
+    for i in 0..f.ninsts {
+        if !shape::inst_fits(sigs, rows::inst(f, i)) {
+            return false;
         }
     }
+    blocks_fit(f)
 }

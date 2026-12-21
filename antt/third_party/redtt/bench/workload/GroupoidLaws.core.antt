@@ -130,365 +130,817 @@ J-refl = λ A x P d.
   ⟨l⟩ hcom 0 1 (P x (⟨j⟩ x)) [ l = 0 ↦ k. alpha @ k
                              | l = 1 ↦ k. beta @ k ] c
 
--- bench/workload/GroupoidLaws.core.antt — the groupoid laws of paths: units, inverses, associativity
--- and cancellation for trans/sym, the functoriality of cong, the fillers as named squares, the
--- PathP/transport conversions and transport along a composite. The material of cubical Agda's
--- Foundations.GroupoidLaws and the path-algebra half of Foundations.Prelude,
--- proved anew by hand; the cubes are taken from redtt's prelude/path.red where cubical
--- Agda uses interval reversal or connections (the interval here has neither: every law is a
--- square or cube built with hcom against the exact composites Path.core.antt's sym and trans unfold
--- to). The unit, involution, associativity and cancellation laws are stated with the defining
--- composite on the LEFT (r-unit : p · refl = p, assoc : (p · q) · r = p · (q · r)), the reverse
--- of cubical Agda's Foundations.GroupoidLaws (rUnit : p ≡ p ∙ refl, assoc : p ∙ (q ∙ r) ≡ (p ∙ q)
--- ∙ r): without interval reversal that is the cheap orientation, each law being the composite
--- that defines its left-hand side with one more hcom wall ending at the right-hand side, while
--- reversing a path between paths costs a further hcom. Carries Path.core.antt as its prefix.
+-- bench/workload/Nat.core.antt — unary naturals by their eliminator: arithmetic, its equations as
+-- paths (every proof an 'elim' with a Path-valued motive — the explicit-motive probe), no
+-- confusion by large elimination, decidable equality, and closed instances whose normal forms
+-- grow with their arguments. The material of cubical Agda's Data.Nat.Properties,
+-- written out by hand; carries Path.core.antt as its prefix.
 
--- the filler of trans: the square with p on top, p · q below, refl x on the left and q on the
--- right (at height k it is the composite of p with q restricted to [0, k])
-trans-filler {α} : (A : Type α) (x y z : A) (p : Path A x y) (q : Path A y z)
-                 → Square {α} A x y x z p (trans {α} A x y z p q) (⟨k⟩ x) q
-trans-filler = λ A x y z p q. ⟨k i⟩
-  hcom 0 k A [ i = 0 ↦ j. x | i = 1 ↦ j. q @ j ] (p @ i)
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
--- the filler of sym: the square with refl x on top, sym p below, p on the left, refl x on the
--- right
-sym-filler {α} : (A : Type α) (x y : A) (p : Path A x y)
-               → Square {α} A x x y x (⟨k⟩ x) (sym {α} A x y p) p (⟨k⟩ x)
-sym-filler = λ A x y p. ⟨k i⟩
-  hcom 0 k A [ i = 0 ↦ j. p @ j | i = 1 ↦ j. x ] x
+-- predecessor (pred zero = zero), addition and multiplication by recursion on the first argument
+pred : ℕ → ℕ
+pred = λ n. elim ℕ {0} (λ _. ℕ) zero (λ m _. m) n
 
--- refl is a right unit: p · refl = p (slide the composition's starting point up to 1)
-r-unit {α} : (A : Type α) (x y : A) (p : Path A x y)
-           → Path (Path A x y) (trans {α} A x y y p (⟨k⟩ y)) p
-r-unit = λ A x y p. ⟨l i⟩ hcom l 1 A [ i = 0 ↦ j. x | i = 1 ↦ j. y ] (p @ i)
+add : ℕ → ℕ → ℕ
+add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ _ ih. suc ih) m
 
--- sym refl = refl, the same way
-sym-refl {α} : (A : Type α) (x : A) → Path (Path A x x) (sym {α} A x x (⟨k⟩ x)) (⟨k⟩ x)
-sym-refl = λ A x. ⟨l i⟩ hcom l 1 A [ i = 0 ↦ j. x | i = 1 ↦ j. x ] x
+mul : ℕ → ℕ → ℕ
+mul = λ m n. elim ℕ {0} (λ _. ℕ) zero (λ _ ih. add n ih) m
 
--- refl is a left unit: refl · p = p. redtt's trans/unit/l: the filler of refl · p and the weak
--- connection conn-and p are two squares on the same open box (x, x, p); a cube whose l = 0 and
--- l = 1 walls are those two squares has the law as its lid
-l-unit {α} : (A : Type α) (x y : A) (p : Path A x y)
-           → Path (Path A x y) (trans {α} A x x y (⟨k⟩ x) p) p
-l-unit = λ A x y p. ⟨l i⟩
-  hcom 0 1 A
-    [ l = 0 ↦ k. trans-filler {α} A x x y (⟨m⟩ x) p @ k @ i
-    | l = 1 ↦ k. conn-and {α} A x y p @ k @ i
-    | i = 0 ↦ k. x
-    | i = 1 ↦ k. p @ k ]
-    x
+-- the equations of add (the first two hold by computation; stated as paths for uniform use)
+add-zero-l : (n : ℕ) → Path ℕ (add zero n) n
+add-zero-l = λ n. ⟨i⟩ n
 
--- cong preserves refl, by computation; stated as a cheap leaf
-cong-refl {α β} : (A : Type α) (B : Type β) (f : A → B) (x : A)
-                → Path (Path B (f x) (f x)) (cong {α, β} A B f x x (⟨k⟩ x)) (⟨k⟩ f x)
-cong-refl = λ A B f x. ⟨l k⟩ f x
+add-suc-l : (m n : ℕ) → Path ℕ (add (suc m) n) (suc (add m n))
+add-suc-l = λ m n. ⟨i⟩ suc (add m n)
 
--- cong along the identity function is the identity, by η
-cong-id {α} : (A : Type α) (x y : A) (p : Path A x y)
-            → Path (Path A x y) (cong {α, α} A A (λ a. a) x y p) p
-cong-id = λ A x y p. ⟨l⟩ p
+-- zero is a right unit for add
+add-zero : (n : ℕ) → Path ℕ (add n zero) n
+add-zero = λ n. elim ℕ {0} (λ k. Path ℕ (add k zero) k)
+  (⟨i⟩ zero)
+  (λ k ih. cong {0, 0} ℕ ℕ (λ x. suc x) (add k zero) k ih)
+  n
 
--- cong of a composite function is the composite of the congs, by computation
-cong-comp {α β γ} : (A : Type α) (B : Type β) (C : Type γ) (f : A → B) (g : B → C) (x y : A)
-                    (p : Path A x y)
-                  → Path (Path C (g (f x)) (g (f y)))
-                      (cong {α, γ} A C (λ a. g (f a)) x y p)
-                      (cong {β, γ} B C g (f x) (f y) (cong {α, β} A B f x y p))
-cong-comp = λ A B C f g x y p. ⟨l⟩ ⟨i⟩ g (f (p @ i))
+-- add m (suc n) = suc (add m n)
+add-suc : (m n : ℕ) → Path ℕ (add m (suc n)) (suc (add m n))
+add-suc = λ m n. elim ℕ {0} (λ k. Path ℕ (add k (suc n)) (suc (add k n)))
+  (⟨i⟩ suc n)
+  (λ k ih. cong {0, 0} ℕ ℕ (λ x. suc x) (add k (suc n)) (suc (add k n)) ih)
+  m
 
--- cong distributes over trans: f does not commute with hcom on the nose, but the image under f
--- of the filler of p · q and the filler of (cong f p) · (cong f q) are two squares in B on the
--- same open box, so a cube with those as its l-walls has the law as its lid
-cong-trans {α β} : (A : Type α) (B : Type β) (f : A → B) (x y z : A) (p : Path A x y)
-                   (q : Path A y z)
-                 → Path (Path B (f x) (f z))
-                     (cong {α, β} A B f x z (trans {α} A x y z p q))
-                     (trans {β} B (f x) (f y) (f z) (cong {α, β} A B f x y p)
-                                                   (cong {α, β} A B f y z q))
-cong-trans = λ A B f x y z p q. ⟨l i⟩
-  hcom 0 1 B
-    [ l = 0 ↦ k. f (trans-filler {α} A x y z p q @ k
-                                               @ i)
-    | l = 1 ↦ k. trans-filler {β} B (f x) (f y) (f z) (cong {α, β} A B f x y p)
-                   (cong {α, β} A B f y z q) @ k @ i
-    | i = 0 ↦ k. f x
-    | i = 1 ↦ k. f (q @ k) ]
-    (f (p @ i))
+-- add is commutative
+add-comm : (m n : ℕ) → Path ℕ (add m n) (add n m)
+add-comm = λ m n. elim ℕ {0} (λ k. Path ℕ (add k n) (add n k))
+  (sym {0} ℕ (add n zero) n (add-zero n))
+  (λ k ih. trans {0} ℕ (suc (add k n)) (suc (add n k)) (add n (suc k))
+      (cong {0, 0} ℕ ℕ (λ x. suc x) (add k n) (add n k) ih)
+      (sym {0} ℕ (add n (suc k)) (suc (add n k)) (add-suc n k)))
+  m
 
--- cong commutes with sym, by the same cube over the two sym fillers
-cong-sym {α β} : (A : Type α) (B : Type β) (f : A → B) (x y : A) (p : Path A x y)
-               → Path (Path B (f y) (f x))
-                   (cong {α, β} A B f y x (sym {α} A x y p))
-                   (sym {β} B (f x) (f y) (cong {α, β} A B f x y p))
-cong-sym = λ A B f x y p. ⟨l i⟩
-  hcom 0 1 B
-    [ l = 0 ↦ k. f (sym-filler {α} A x y p @ k @ i)
-    | l = 1 ↦ k. sym-filler {β} B (f x) (f y) (cong {α, β} A B f x y p) @ k @ i
-    | i = 0 ↦ k. f (p @ k)
-    | i = 1 ↦ k. f x ]
-    (f x)
+-- add is associative
+add-assoc : (m n p : ℕ) → Path ℕ (add (add m n) p) (add m (add n p))
+add-assoc = λ m n p. elim ℕ {0} (λ k. Path ℕ (add (add k n) p) (add k (add n p)))
+  (⟨i⟩ add n p)
+  (λ k ih. cong {0, 0} ℕ ℕ (λ x. suc x) (add (add k n) p) (add k (add n p)) ih)
+  m
 
--- right cancellation: p · sym p = refl. redtt's trans/sym/r: the composite defining p · sym p
--- with one more wall at l = 1, the sym filler read sideways (at abscissa i it runs from p i
--- back to x), which closes the box at refl
-r-cancel {α} : (A : Type α) (x y : A) (p : Path A x y)
-             → Path (Path A x x) (trans {α} A x y x p (sym {α} A x y p)) (⟨k⟩ x)
-r-cancel = λ A x y p. ⟨l i⟩
-  hcom 0 1 A
-    [ i = 0 ↦ j. x
-    | i = 1 ↦ j. sym {α} A x y p @ j
-    | l = 1 ↦ j. sym-filler {α} A x y p @ i @ j ]
-    (p @ i)
+-- zero is a right zero for mul
+mul-zero : (n : ℕ) → Path ℕ (mul n zero) zero
+mul-zero = λ n. elim ℕ {0} (λ k. Path ℕ (mul k zero) zero)
+  (⟨i⟩ zero)
+  (λ k ih. ih)
+  n
 
+-- mul n (suc m) = n + mul n m
+mul-suc : (n m : ℕ) → Path ℕ (mul n (suc m)) (add n (mul n m))
+mul-suc = λ n m. elim ℕ {0} (λ k. Path ℕ (mul k (suc m)) (add k (mul k m)))
+  (⟨i⟩ zero)
+  (λ k ih.
+    -- suc (m + k·Sm)  ≡ suc (m + (k + k·m))  ≡ suc (k + (m + k·m))
+    cong {0, 0} ℕ ℕ (λ x. suc x) (add m (mul k (suc m))) (add k (add m (mul k m)))
+      (trans {0} ℕ (add m (mul k (suc m))) (add m (add k (mul k m))) (add k (add m (mul k m)))
+        (cong {0, 0} ℕ ℕ (λ x. add m x) (mul k (suc m)) (add k (mul k m)) ih)
+        (trans {0} ℕ (add m (add k (mul k m))) (add (add m k) (mul k m)) (add k (add m (mul k m)))
+          (sym {0} ℕ (add (add m k) (mul k m)) (add m (add k (mul k m))) (add-assoc m k (mul k m)))
+          (trans {0} ℕ (add (add m k) (mul k m)) (add (add k m) (mul k m)) (add k (add m (mul k m)))
+            (cong {0, 0} ℕ ℕ (λ x. add x (mul k m)) (add m k) (add k m) (add-comm m k))
+            (add-assoc k m (mul k m))))))
+  n
 
--- a path in B from the transport of a to b gives a path from a to b over the line of types:
--- the coe filler from a, its far end corrected by the given path (cubical Agda's toPathP)
-to-pathp {α} : (A B : Type α) (P : Path (Type α) A B) (a : A) (b : B)
-             → Path B (transport {α} A B P a) b → PathP (i. P @ i) a b
-to-pathp = λ A B P a b e. ⟨i⟩
-  hcom 0 1 (P @ i) [ i = 0 ↦ j. a | i = 1 ↦ j. e @ j ]
-    (coe 0 i (j. P @ j) a)
+-- mul is commutative
+mul-comm : (m n : ℕ) → Path ℕ (mul m n) (mul n m)
+mul-comm = λ m n. elim ℕ {0} (λ k. Path ℕ (mul k n) (mul n k))
+  (sym {0} ℕ (mul n zero) zero (mul-zero n))
+  (λ k ih. trans {0} ℕ (add n (mul k n)) (add n (mul n k)) (mul n (suc k))
+      (cong {0, 0} ℕ ℕ (λ x. add n x) (mul k n) (mul n k) ih)
+      (sym {0} ℕ (mul n (suc k)) (add n (mul n k)) (mul-suc n k)))
+  m
 
--- conversely, a path over the line of types gives a path in B from the transport of its start
--- (cubical Agda's fromPathP): coerce each point of the path the rest of the way
-from-pathp {α} : (A B : Type α) (P : Path (Type α) A B) (a : A) (b : B)
-               → PathP (i. P @ i) a b → Path B (transport {α} A B P a) b
-from-pathp = λ A B P a b e. ⟨i⟩ coe i 1 (j. P @ j) (e @ i)
+-- (a + b) + (c + d) = (a + c) + (b + d): the shuffle both distributivity steps need
+add-interchange : (a b c d : ℕ) → Path ℕ (add (add a b) (add c d)) (add (add a c) (add b d))
+add-interchange = λ a b c d.
+  trans {0} ℕ (add (add a b) (add c d)) (add a (add b (add c d))) (add (add a c) (add b d))
+    (add-assoc a b (add c d))
+    (trans {0} ℕ (add a (add b (add c d))) (add a (add (add b c) d)) (add (add a c) (add b d))
+      (cong {0, 0} ℕ ℕ (λ x. add a x) (add b (add c d)) (add (add b c) d)
+        (sym {0} ℕ (add (add b c) d) (add b (add c d)) (add-assoc b c d)))
+      (trans {0} ℕ (add a (add (add b c) d)) (add a (add (add c b) d)) (add (add a c) (add b d))
+        (cong {0, 0} ℕ ℕ (λ x. add a (add x d)) (add b c) (add c b) (add-comm b c))
+        (trans {0} ℕ (add a (add (add c b) d)) (add a (add c (add b d))) (add (add a c) (add b d))
+          (cong {0, 0} ℕ ℕ (λ x. add a x) (add (add c b) d) (add c (add b d)) (add-assoc c b d))
+          (sym {0} ℕ (add (add a c) (add b d)) (add a (add c (add b d)))
+            (add-assoc a c (add b d))))))
 
--- subst along p · q is subst along q after subst along p, up to a path (cubical Agda's
--- substComposite): subst along the k-th stage of the trans filler is a path over k. B (q k)
--- from subst p b to subst (p · q) b; the coe filler of subst q (subst p b) is a path over the
--- same line from the same point; compose the two heterogeneously (a com, spelled out)
-subst-trans {α β} : (A : Type α) (B : A → Type β) (x y z : A) (p : Path A x y) (q : Path A y z)
-                    (b : B x)
-                  → Path (B z) (subst {α, β} A B x z (trans {α} A x y z p q) b)
-                               (subst {α, β} A B y z q (subst {α, β} A B x y p b))
-subst-trans = λ A B x y z p q b.
-  let b₁ : B y = subst {α, β} A B x y p b in
-  let u : PathP (k. B (q @ k)) b₁ (subst {α, β} A B x z (trans {α} A x y z p q) b)
-        = ⟨k⟩ coe 0 1 (i. B (trans-filler {α} A x y z p q @ k
-                                            @ i)) b in
-  let v : PathP (k. B (q @ k)) b₁ (subst {α, β} A B y z q b₁)
-        = ⟨k⟩ coe 0 k (i. B (q @ i)) b₁ in
-  ⟨l⟩ hcom 0 1 (B z)
-    [ l = 0 ↦ k. coe k 1 (i. B (q @ i))
-                   (u @ k)
-    | l = 1 ↦ k. coe k 1 (i. B (q @ i)) (v @ k) ]
-    (coe 0 1 (i. B (q @ i)) b₁)
+-- left distributivity: m · (n + p) = m·n + m·p
+mul-dist-l : (m n p : ℕ) → Path ℕ (mul m (add n p)) (add (mul m n) (mul m p))
+mul-dist-l = λ m n p. elim ℕ {0} (λ k. Path ℕ (mul k (add n p)) (add (mul k n) (mul k p)))
+  (⟨i⟩ zero)
+  (λ k ih. trans {0} ℕ
+      (add (add n p) (mul k (add n p)))
+      (add (add n p) (add (mul k n) (mul k p)))
+      (add (add n (mul k n)) (add p (mul k p)))
+      (cong {0, 0} ℕ ℕ (λ x. add (add n p) x) (mul k (add n p)) (add (mul k n) (mul k p)) ih)
+      (add-interchange n p (mul k n) (mul k p)))
+  m
 
--- transport along p · q is transport along q after transport along p: the previous lemma at
--- the identity family over the universe
-transport-trans {α} : (A B C : Type α) (p : Path (Type α) A B) (q : Path (Type α) B C) (a : A)
-                    → Path C (transport {α} A C (trans {α + 1} (Type α) A B C p q) a)
-                             (transport {α} B C q (transport {α} A B p a))
-transport-trans = λ A B C p q a.
-  subst-trans {α + 1, α} (Type α) (λ X. X) A B C p q a
+-- right distributivity: (m + n) · p = m·p + n·p
+mul-dist-r : (m n p : ℕ) → Path ℕ (mul (add m n) p) (add (mul m p) (mul n p))
+mul-dist-r = λ m n p. elim ℕ {0} (λ k. Path ℕ (mul (add k n) p) (add (mul k p) (mul n p)))
+  (⟨i⟩ mul n p)
+  (λ k ih. trans {0} ℕ
+      (add p (mul (add k n) p))
+      (add p (add (mul k p) (mul n p)))
+      (add (add p (mul k p)) (mul n p))
+      (cong {0, 0} ℕ ℕ (λ x. add p x) (mul (add k n) p) (add (mul k p) (mul n p)) ih)
+      (sym {0} ℕ (add (add p (mul k p)) (mul n p)) (add p (add (mul k p) (mul n p)))
+        (add-assoc p (mul k p) (mul n p))))
+  m
 
--- the square with sym p on the left, p on the bottom and refl y on the top and the right: it
--- says that p fills the open box sym p opens, which is sym (sym p) = p and sym p · p = refl in
--- filler form. A cube over the constant square at x whose walls are the sym filler (ending at
--- sym p), p itself twice, and the weak connection conn-and p (ending at p)
-sym-conn {α} : (A : Type α) (x y : A) (p : Path A x y)
-             → Square {α} A y y x y (⟨j⟩ y) p (sym {α} A x y p) (⟨j⟩ y)
-sym-conn = λ A x y p. ⟨l j⟩
-  hcom 0 1 A
-    [ j = 0 ↦ n. sym-filler {α} A x y p @ n @ l
-    | j = 1 ↦ n. p @ n
-    | l = 0 ↦ n. p @ n
-    | l = 1 ↦ n. conn-and {α} A x y p @ n @ j ]
-    x
+-- mul is associative (the suc step is right distributivity, then the hypothesis)
+mul-assoc : (m n p : ℕ) → Path ℕ (mul (mul m n) p) (mul m (mul n p))
+mul-assoc = λ m n p. elim ℕ {0} (λ k. Path ℕ (mul (mul k n) p) (mul k (mul n p)))
+  (⟨i⟩ zero)
+  (λ k ih. trans {0} ℕ
+      (mul (add n (mul k n)) p)
+      (add (mul n p) (mul (mul k n) p))
+      (add (mul n p) (mul k (mul n p)))
+      (mul-dist-r n (mul k n) p)
+      (cong {0, 0} ℕ ℕ (λ x. add (mul n p) x) (mul (mul k n) p) (mul k (mul n p)) ih))
+  m
 
--- sym is an involution: sym (sym p) = p. The composite defining sym (sym p), with sym-conn as
--- one more wall at l = 1
-sym-invol {α} : (A : Type α) (x y : A) (p : Path A x y)
-              → Path (Path A x y) (sym {α} A y x (sym {α} A x y p)) p
-sym-invol = λ A x y p. ⟨l i⟩
-  hcom 0 1 A
-    [ i = 0 ↦ j. sym {α} A x y p @ j
-    | i = 1 ↦ j. y
-    | l = 1 ↦ j. sym-conn {α} A x y p @ j @ i ]
-    y
+-- the empty and unit types (⊥/⊤ are the cofibration constants in this syntax, hence the
+-- names), and no confusion by large elimination (encode along a path)
+data Empty : Type 0 where
 
--- left cancellation: sym p · p = refl. The composite defining sym p · p has cap sym p; replace
--- the cap by the square conn-or (sym p) (which is sym p at l = 0 and x at l = 1), let the
--- i = 0 wall be sym-conn (constantly y at l = 0) and close the box at l = 1 with p
-l-cancel {α} : (A : Type α) (x y : A) (p : Path A x y)
-             → Path (Path A y y) (trans {α} A y x y (sym {α} A x y p) p) (⟨k⟩ y)
-l-cancel = λ A x y p. ⟨l i⟩
-  hcom 0 1 A
-    [ i = 0 ↦ j. sym-conn {α} A x y p @ l @ j
-    | i = 1 ↦ j. p @ j
-    | l = 1 ↦ j. p @ j ]
-    (conn-or {α} A y x (sym {α} A x y p) @ l
-                                          @ i)
+data Unit : Type 0 where
+  tt : Unit
 
--- the filler of a threefold composite: the square with p on top, (p · q) · r below, refl x on
--- the left and q · r on the right. It is the vertical composite of the fillers of p · q and of
--- (p · q) · r, with the filler of q · r as the right-hand wall so that the right side is the
--- composite q · r on the nose
-trans-trans-filler {α} : (A : Type α) (x y z w : A) (p : Path A x y) (q : Path A y z)
-                         (r : Path A z w)
-                       → Square {α} A x y x w p
-                           (trans {α} A x z w (trans {α} A x y z p q) r)
-                           (⟨k⟩ x) (trans {α} A y z w q r)
-trans-trans-filler = λ A x y z w p q r. ⟨k i⟩
-  hcom 0 1 A
-    [ k = 0 ↦ j. p @ i
-    | k = 1 ↦ j. trans-filler {α} A x z w (trans {α} A x y z p q) r @ j @ i
-    | i = 0 ↦ j. x
-    | i = 1 ↦ j. trans-filler {α} A y z w q r @ j
-                                                @ k ]
-    (trans-filler {α} A x y z p q @ k @ i)
+-- ex falso, into any universe
+absurd {α} : (X : Type α) → Empty → X
+absurd = λ X e. elim Empty {α} (λ _. X) e
 
--- trans is associative: (p · q) · r = p · (q · r). The threefold filler and the filler of
--- p · (q · r) are two squares on the same open box (refl x, p, q · r); a cube with those as
--- its l-walls has the law as its lid (no J, no connections)
-assoc {α} : (A : Type α) (x y z w : A) (p : Path A x y) (q : Path A y z) (r : Path A z w)
-          → Path (Path A x w) (trans {α} A x z w (trans {α} A x y z p q) r)
-                              (trans {α} A x y w p (trans {α} A y z w q r))
-assoc = λ A x y z w p q r. ⟨l i⟩
-  hcom 0 1 A
-    [ l = 0 ↦ k. trans-trans-filler {α} A x y z w p q r @ k @ i
-    | l = 1 ↦ k. trans-filler {α} A x y w p (trans {α} A y z w q r) @ k @ i
-    | i = 0 ↦ k. x
-    | i = 1 ↦ k. trans {α} A y z w q r @ k ]
-    (p @ i)
+-- Code m n: Unit on the diagonal, Empty off it, by nested large elimination
+Code : ℕ → ℕ → Type 0
+Code = λ m. elim ℕ {1} (λ _. ℕ → Type 0)
+  (λ n. elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Empty) n)
+  (λ m' codeM n. elim ℕ {1} (λ _. Type 0) Empty (λ n' _. codeM n') n)
+  m
 
--- whiskering on the left as a square: q on top, p · q below, sym p on the left (running from y
--- back to x) and refl z on the right. A cube over sym-conn p whose walls are the filler of
--- p · q, the weak connection on q, sym p and q
-l-whisker-filler {α} : (A : Type α) (x y z : A) (p : Path A x y) (q : Path A y z)
-                     → Square {α} A y z x z q (trans {α} A x y z p q) (sym {α} A x y p) (⟨m⟩ z)
-l-whisker-filler = λ A x y z p q. ⟨j k⟩
-  hcom 0 1 A
-    [ j = 0 ↦ m. conn-and {α} A y z q @ m @ k
-    | j = 1 ↦ m. trans-filler {α} A x y z p q @ m @ k
-    | k = 0 ↦ m. sym {α} A x y p @ j
-    | k = 1 ↦ m. q @ m ]
-    (sym-conn {α} A x y p @ j @ k)
+-- the code of the diagonal is inhabited
+codeRefl : (n : ℕ) → Code n n
+codeRefl = λ n. elim ℕ {0} (λ k. Code k k) tt (λ k ih. ih) n
 
--- the square saying sym q · sym p inverts p · q: refl x on top, sym q · sym p below, p · q on
--- the left and refl x on the right (compare sym-filler (p · q), which ends at sym (p · q)
--- instead). A cube over the sym filler of q whose walls are the whiskering square, sym p
--- twice, and the filler of sym q · sym p
-sym-trans-filler {α} : (A : Type α) (x y z : A) (p : Path A x y) (q : Path A y z)
-                     → Square {α} A x x z x (⟨m⟩ x)
-                         (trans {α} A z y x (sym {α} A y z q) (sym {α} A x y p))
-                         (trans {α} A x y z p q) (⟨m⟩ x)
-sym-trans-filler = λ A x y z p q. ⟨k i⟩
-  hcom 0 1 A
-    [ i = 0 ↦ j. l-whisker-filler {α} A x y z p q @ j @ k
-    | i = 1 ↦ j. sym {α} A x y p @ j
-    | k = 0 ↦ j. sym {α} A x y p @ j
-    | k = 1 ↦ j. trans-filler {α} A z y x (sym {α} A y z q) (sym {α} A x y p) @ j
-                   @ i ]
-    (sym-filler {α} A y z q @ k @ i)
+-- a path gives a code, by transporting codeRefl along it
+encode : (m n : ℕ) → Path ℕ m n → Code m n
+encode = λ m n p. subst {0, 0} ℕ (λ k. Code m k) m n p (codeRefl m)
 
--- sym distributes over trans contravariantly: sym (p · q) = sym q · sym p. The composite
--- defining sym (p · q), with sym-trans-filler as one more wall at l = 1
-sym-trans {α} : (A : Type α) (x y z : A) (p : Path A x y) (q : Path A y z)
-              → Path (Path A z x) (sym {α} A x z (trans {α} A x y z p q))
-                                 (trans {α} A z y x (sym {α} A y z q) (sym {α} A x y p))
-sym-trans = λ A x y z p q. ⟨l i⟩
-  hcom 0 1 A
-    [ i = 0 ↦ k. trans {α} A x y z p q @ k
-    | i = 1 ↦ k. x
-    | l = 1 ↦ k. sym-trans-filler {α} A x y z p q @ k
-                   @ i ]
-    x
+-- no confusion and injectivity of suc
+zero-not-suc : (n : ℕ) → Path ℕ zero (suc n) → Empty
+zero-not-suc = λ n p. encode zero (suc n) p
 
--- the three-sided composite p ·· q ·· r of cubical Agda (doubleComp): q with its left end
--- carried back along p and its right end carried forward along r, in one hcom
-doubleComp {α} : (A : Type α) (w x y z : A) → Path A w x → Path A x y → Path A y z → Path A w z
-doubleComp = λ A w x y z p q r. ⟨i⟩
-  hcom 0 1 A [ i = 0 ↦ j. sym {α} A w x p @ j | i = 1 ↦ j. r @ j ] (q @ i)
+suc-inj : (m n : ℕ) → Path ℕ (suc m) (suc n) → Path ℕ m n
+suc-inj = λ m n p. cong {0, 0} ℕ ℕ pred (suc m) (suc n) p
 
--- its filler: the square with q on top, p ·· q ·· r below, sym p on the left and r on the right
-doubleComp-filler {α} : (A : Type α) (w x y z : A) (p : Path A w x) (q : Path A x y)
-                         (r : Path A y z)
-                       → Square {α} A x y w z q (doubleComp {α} A w x y z p q r)
-                           (sym {α} A w x p) r
-doubleComp-filler = λ A w x y z p q r. ⟨k i⟩
-  hcom 0 k A [ i = 0 ↦ j. sym {α} A w x p @ j | i = 1 ↦ j. r @ j ] (q @ i)
+-- decidable equality
+data Dec {α} (A : Type α) : Type α where
+  yes : A → Dec A
+  no  : (A → Empty) → Dec A
 
--- refl ·· p ·· q = p · q: the two composites differ only in the left wall, sym refl against
--- refl, and sym-refl interpolates between those walls
-doubleComp-refl {α} : (A : Type α) (x y z : A) (p : Path A x y) (q : Path A y z)
-                     → Path (Path A x z) (doubleComp {α} A x x y z (⟨k⟩ x) p q)
-                                        (trans {α} A x y z p q)
-doubleComp-refl = λ A x y z p q. ⟨l i⟩
-  hcom 0 1 A
-    [ i = 0 ↦ j. sym-refl {α} A x @ l @ j
-    | i = 1 ↦ j. q @ j ]
-    (p @ i)
+-- equality of naturals is decidable: nested elim on m (motive over all n), on n, on the
+-- recursive decision
+discreteℕ : (m n : ℕ) → Dec {0} (Path ℕ m n)
+discreteℕ = λ m. elim ℕ {0} (λ k. (n : ℕ) → Dec {0} (Path ℕ k n))
+  (λ n. elim ℕ {0} (λ k. Dec {0} (Path ℕ zero k))
+      (yes (⟨i⟩ zero))
+      (λ k _. no (zero-not-suc k))
+      n)
+  (λ m' decM n. elim ℕ {0} (λ k. Dec {0} (Path ℕ (suc m') k))
+      (no (λ p. zero-not-suc m' (sym {0} ℕ (suc m') zero p)))
+      (λ n' _. elim Dec {0, 0} (Path ℕ m' n') (λ _. Dec {0} (Path ℕ (suc m') (suc n')))
+          (λ e. yes (cong {0, 0} ℕ ℕ (λ x. suc x) m' n' e))
+          (λ ne. no (λ p. ne (suc-inj m' n' p)))
+          (decM n'))
+      n)
+  m
 
--- squares are symmetric in their two dimensions: exchange top/bottom with left/right
-flip-square {α} : (A : Type α) (a b c d : A) (top : Path A a b) (bot : Path A c d)
-                  (l : Path A a c) (r : Path A b d)
-                → Square {α} A a b c d top bot l r → Square {α} A a c b d l r top bot
-flip-square = λ A a b c d top bot l r s. ⟨i j⟩ s @ j @ i
+-- closed instances: normal forms grow with the numerals (the knob; see bench/workload/README.md)
+n4 : ℕ
+n4 = suc (suc (suc (suc zero)))
 
--- two coincidences that hold by unfolding alone (leaves whose checking must read bodies): sym
--- refl and refl · refl are the same composite, and the paths sym-refl and r-unit refl
--- contracting it to refl are the same square
-sym-refl-is-trans-refl {α} : (A : Type α) (x : A)
-    → Path (Path A x x) (sym {α} A x x (⟨k⟩ x)) (trans {α} A x x x (⟨k⟩ x) (⟨k⟩ x))
-sym-refl-is-trans-refl = λ A x. ⟨l⟩ sym {α} A x x (⟨k⟩ x)
+n8 : ℕ
+n8 = add n4 n4
 
-sym-refl-is-r-unit {α} : (A : Type α) (x : A)
-    → Path (Path (Path A x x) (sym {α} A x x (⟨k⟩ x)) (⟨k⟩ x))
-        (sym-refl {α} A x) (r-unit {α} A x x (⟨k⟩ x))
-sym-refl-is-r-unit = λ A x. ⟨m⟩ sym-refl {α} A x
+n16 : ℕ
+n16 = add n8 n8
 
--- closed instances, at the type of polymorphic endofunctions and its identity element: cheap
--- leaves that apply the lemmas' interfaces at concrete refls and explicit composites (measured:
--- they read the lemmas' types only, never their bodies; the leaves that open bodies are the
--- definitional coincidences sym-refl-is-trans-refl and sym-refl-is-r-unit above)
-Id : Type 1
-Id = (X : Type 0) → X → X
+n32 : ℕ
+n32 = add n16 n16
 
-idfun : Id
-idfun = λ X x. x
+-- general lemmas at closed numerals: interface-only leaves (their types hold by conversion
+-- without unfolding a body)
+add-comm-16-4 : Path ℕ (add n16 n4) (add n4 n16)
+add-comm-16-4 = add-comm n16 n4
 
-assoc-refl³ : Path (Path Id idfun idfun)
-                (trans {1} Id idfun idfun idfun
-                   (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)) (⟨k⟩ idfun))
-                (trans {1} Id idfun idfun idfun (⟨k⟩ idfun)
-                   (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)))
-assoc-refl³ = assoc {1} Id idfun idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun) (⟨k⟩ idfun)
+mul-comm-8-4 : Path ℕ (mul n8 n4) (mul n4 n8)
+mul-comm-8-4 = mul-comm n8 n4
 
-sym-invol-refl : Path (Path Id idfun idfun)
-                   (sym {1} Id idfun idfun (sym {1} Id idfun idfun (⟨k⟩ idfun))) (⟨k⟩ idfun)
-sym-invol-refl = sym-invol {1} Id idfun idfun (⟨k⟩ idfun)
+-- Leibniz equality, to pin a computed closed term against a literal: 'λ P p. p' checks exactly
+-- when the two sides are convertible, which forces their normalization
+Leib {α} : (A : Type α) → A → A → Type (α + 1)
+Leib = λ A x y. (P : A → Type α) → P x → P y
 
-sym-trans-refl² : Path (Path Id idfun idfun)
-                    (sym {1} Id idfun idfun
-                       (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)))
-                    (trans {1} Id idfun idfun idfun (sym {1} Id idfun idfun (⟨k⟩ idfun))
-                                                   (sym {1} Id idfun idfun (⟨k⟩ idfun)))
-sym-trans-refl² = sym-trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)
+-- 8 · 4 computes to 32
+mul-8-4-is-32 : Leib {0} ℕ (mul n8 n4) n32
+mul-8-4-is-32 = λ P p. p
 
--- r-unit at an explicit composite: (refl · refl) · refl = refl · refl
-r-unit-refl² : Path (Path Id idfun idfun)
-                 (trans {1} Id idfun idfun idfun
-                    (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)) (⟨k⟩ idfun))
-                 (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun))
-r-unit-refl² = r-unit {1} Id idfun idfun (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun))
+-- bench/workload/List.core.antt — finite lists by their eliminator: length/append/map/foldr/reverse
+-- (reverse through an accumulator, revAppend) and concat/replicate, the monoid, functor and reverse laws
+-- as paths (every proof an 'elim', several with a motive quantifying over the accumulator), no
+-- confusion and injectivity of cons by large elimination, decidable equality by nested
+-- eliminators, coe computing through nil/cons (Kan structure at a parameterized sort) with
+-- transport-at-List = map transport, and closed instances over ℕ. The material of cubical Agda's
+-- Data.List.Base/Properties, written out by hand; carries Nat.core.antt (and so
+-- Path.core.antt) as its prefix.
 
--- cong of self-composition over a composite of refls
-cong-trans-twice-refl² : Path (Path Id idfun idfun)
-    (cong {1, 1} Id Id (λ f X x. f X (f X x)) idfun idfun
-       (trans {1} Id idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)))
-    (trans {1} Id idfun idfun idfun
-       (cong {1, 1} Id Id (λ f X x. f X (f X x)) idfun idfun (⟨k⟩ idfun))
-       (cong {1, 1} Id Id (λ f X x. f X (f X x)) idfun idfun (⟨k⟩ idfun)))
-cong-trans-twice-refl² =
-  cong-trans {1, 1} Id Id (λ f X x. f X (f X x)) idfun idfun idfun (⟨k⟩ idfun) (⟨k⟩ idfun)
+data List {α} (A : Type α) : Type α where
+  nil  : List A
+  cons : A → List A → List A
 
--- transport along refl · refl in the universe, against two transports along refl
-transport-trans-refl² : Path Id
-    (transport {1} Id Id (trans {2} (Type 1) Id Id Id (⟨k⟩ Id) (⟨k⟩ Id)) idfun)
-    (transport {1} Id Id (⟨k⟩ Id) (transport {1} Id Id (⟨k⟩ Id) idfun))
-transport-trans-refl² = transport-trans {1} Id Id Id (⟨k⟩ Id) (⟨k⟩ Id) idfun
+-- length, append, map and foldr, each a single eliminator
+length {α} : (A : Type α) → List {α} A → ℕ
+length = λ A xs. elim List {α, 0} A (λ _. ℕ) zero (λ x xs n. suc n) xs
+
+-- xs ++ ys
+append {α} : (A : Type α) → List {α} A → List {α} A → List {α} A
+append = λ A xs ys. elim List {α, α} A (λ _. List {α} A) ys (λ x xs zs. cons x zs) xs
+
+map {α β} : (A : Type α) (B : Type β) → (A → B) → List {α} A → List {β} B
+map = λ A B f xs. elim List {α, β} A (λ _. List {β} B) nil (λ x xs ys. cons (f x) ys) xs
+
+foldr {α β} : (A : Type α) (B : Type β) → (A → B → B) → B → List {α} A → B
+foldr = λ A B f b xs. elim List {α, β} A (λ _. B) b (λ x xs r. f x r) xs
+
+-- the first element, or d if there is none; the tail, nil's being nil
+headOr {α} : (A : Type α) → A → List {α} A → A
+headOr = λ A d xs. elim List {α, α} A (λ _. A) d (λ x xs _. x) xs
+
+tail {α} : (A : Type α) → List {α} A → List {α} A
+tail = λ A xs. elim List {α, α} A (λ _. List {α} A) nil (λ x xs _. xs) xs
+
+-- reversal through an accumulator: revAppend xs acc is reverse xs followed by acc (proved
+-- below as revAppend-spec); the motive is a function type so the accumulator varies
+revAppend {α} : (A : Type α) → List {α} A → List {α} A → List {α} A
+revAppend = λ A xs. elim List {α, α} A (λ _. List {α} A → List {α} A)
+  (λ acc. acc)
+  (λ x xs r acc. r (cons x acc))
+  xs
+
+reverse {α} : (A : Type α) → List {α} A → List {α} A
+reverse = λ A xs. revAppend {α} A xs nil
+
+-- flattening a list of lists
+concat {α} : (A : Type α) → List {α} (List {α} A) → List {α} A
+concat = λ A xss. elim List {α, α} (List {α} A) (λ _. List {α} A)
+  nil (λ xs xss r. append {α} A xs r) xss
+
+-- n copies of a, by recursion on n
+replicate {α} : (A : Type α) → ℕ → A → List {α} A
+replicate = λ A n a. elim ℕ {α} (λ _. List {α} A) nil (λ _ r. cons a r) n
+
+-- the monoid laws of append (nil ++ ys = ys holds by computation)
+append-nil-l {α} : (A : Type α) (ys : List {α} A) → Path (List {α} A) (append {α} A nil ys) ys
+append-nil-l = λ A ys. ⟨i⟩ ys
+
+append-nil-r {α} : (A : Type α) (xs : List {α} A) → Path (List {α} A) (append {α} A xs nil) xs
+append-nil-r = λ A xs. elim List {α, α} A (λ l. Path (List {α} A) (append {α} A l nil) l)
+  (⟨i⟩ nil)
+  (λ x l ih. cong {α, α} (List {α} A) (List {α} A) (λ t. cons x t) (append {α} A l nil) l ih)
+  xs
+
+append-assoc {α} : (A : Type α) (xs ys zs : List {α} A)
+  → Path (List {α} A) (append {α} A (append {α} A xs ys) zs) (append {α} A xs (append {α} A ys zs))
+append-assoc = λ A xs ys zs. elim List {α, α} A
+  (λ l. Path (List {α} A) (append {α} A (append {α} A l ys) zs)
+                          (append {α} A l (append {α} A ys zs)))
+  (⟨i⟩ append {α} A ys zs)
+  (λ x l ih. cong {α, α} (List {α} A) (List {α} A) (λ t. cons x t)
+      (append {α} A (append {α} A l ys) zs) (append {α} A l (append {α} A ys zs)) ih)
+  xs
+
+-- concat distributes over append: concat (xss ++ yss) = concat xss ++ concat yss
+concat-append {α} : (A : Type α) (xss yss : List {α} (List {α} A))
+  → Path (List {α} A) (concat {α} A (append {α} (List {α} A) xss yss))
+                      (append {α} A (concat {α} A xss) (concat {α} A yss))
+concat-append = λ A xss yss. elim List {α, α} (List {α} A)
+  (λ l. Path (List {α} A) (concat {α} A (append {α} (List {α} A) l yss))
+                          (append {α} A (concat {α} A l) (concat {α} A yss)))
+  (⟨i⟩ concat {α} A yss)
+  (λ xs l ih. trans {α} (List {α} A)
+      (append {α} A xs (concat {α} A (append {α} (List {α} A) l yss)))
+      (append {α} A xs (append {α} A (concat {α} A l) (concat {α} A yss)))
+      (append {α} A (append {α} A xs (concat {α} A l)) (concat {α} A yss))
+      (cong {α, α} (List {α} A) (List {α} A) (λ t. append {α} A xs t)
+        (concat {α} A (append {α} (List {α} A) l yss))
+        (append {α} A (concat {α} A l) (concat {α} A yss)) ih)
+      (sym {α} (List {α} A)
+        (append {α} A (append {α} A xs (concat {α} A l)) (concat {α} A yss))
+        (append {α} A xs (append {α} A (concat {α} A l) (concat {α} A yss)))
+        (append-assoc {α} A xs (concat {α} A l) (concat {α} A yss))))
+  xss
+
+-- length is a monoid homomorphism into (ℕ, add)
+length-append {α} : (A : Type α) (xs ys : List {α} A)
+  → Path ℕ (length {α} A (append {α} A xs ys)) (add (length {α} A xs) (length {α} A ys))
+length-append = λ A xs ys. elim List {α, 0} A
+  (λ l. Path ℕ (length {α} A (append {α} A l ys)) (add (length {α} A l) (length {α} A ys)))
+  (⟨i⟩ length {α} A ys)
+  (λ x l ih. cong {0, 0} ℕ ℕ (λ n. suc n)
+      (length {α} A (append {α} A l ys)) (add (length {α} A l) (length {α} A ys)) ih)
+  xs
+
+length-map {α β} : (A : Type α) (B : Type β) (f : A → B) (xs : List {α} A)
+  → Path ℕ (length {β} B (map {α, β} A B f xs)) (length {α} A xs)
+length-map = λ A B f xs. elim List {α, 0} A
+  (λ l. Path ℕ (length {β} B (map {α, β} A B f l)) (length {α} A l))
+  (⟨i⟩ zero)
+  (λ x l ih. cong {0, 0} ℕ ℕ (λ n. suc n) (length {β} B (map {α, β} A B f l)) (length {α} A l) ih)
+  xs
+
+length-replicate {α} : (A : Type α) (n : ℕ) (a : A)
+  → Path ℕ (length {α} A (replicate {α} A n a)) n
+length-replicate = λ A n a. elim ℕ {0} (λ k. Path ℕ (length {α} A (replicate {α} A k a)) k)
+  (⟨i⟩ zero)
+  (λ k ih. cong {0, 0} ℕ ℕ (λ m. suc m) (length {α} A (replicate {α} A k a)) k ih)
+  n
+
+-- concat is foldr of append (by computation, both being the same eliminator)
+concat-foldr {α} : (A : Type α) (xss : List {α} (List {α} A))
+  → Path (List {α} A) (concat {α} A xss)
+                      (foldr {α, α} (List {α} A) (List {α} A) (append {α} A) nil xss)
+concat-foldr = λ A xss. ⟨i⟩ concat {α} A xss
+
+-- the functor laws of map, and map over append
+map-id {α} : (A : Type α) (xs : List {α} A) → Path (List {α} A) (map {α, α} A A (λ x. x) xs) xs
+map-id = λ A xs. elim List {α, α} A (λ l. Path (List {α} A) (map {α, α} A A (λ x. x) l) l)
+  (⟨i⟩ nil)
+  (λ x l ih. cong {α, α} (List {α} A) (List {α} A) (λ t. cons x t) (map {α, α} A A (λ x. x) l) l ih)
+  xs
+
+map-comp {α β γ} : (A : Type α) (B : Type β) (C : Type γ) (f : A → B) (g : B → C) (xs : List {α} A)
+  → Path (List {γ} C) (map {β, γ} B C g (map {α, β} A B f xs)) (map {α, γ} A C (λ x. g (f x)) xs)
+map-comp = λ A B C f g xs. elim List {α, γ} A
+  (λ l. Path (List {γ} C) (map {β, γ} B C g (map {α, β} A B f l)) (map {α, γ} A C (λ x. g (f x)) l))
+  (⟨i⟩ nil)
+  (λ x l ih. cong {γ, γ} (List {γ} C) (List {γ} C) (λ t. cons (g (f x)) t)
+      (map {β, γ} B C g (map {α, β} A B f l)) (map {α, γ} A C (λ x. g (f x)) l) ih)
+  xs
+
+map-append {α β} : (A : Type α) (B : Type β) (f : A → B) (xs ys : List {α} A)
+  → Path (List {β} B) (map {α, β} A B f (append {α} A xs ys))
+                      (append {β} B (map {α, β} A B f xs) (map {α, β} A B f ys))
+map-append = λ A B f xs ys. elim List {α, β} A
+  (λ l. Path (List {β} B) (map {α, β} A B f (append {α} A l ys))
+                          (append {β} B (map {α, β} A B f l) (map {α, β} A B f ys)))
+  (⟨i⟩ map {α, β} A B f ys)
+  (λ x l ih. cong {β, β} (List {β} B) (List {β} B) (λ t. cons (f x) t)
+      (map {α, β} A B f (append {α} A l ys))
+      (append {β} B (map {α, β} A B f l) (map {α, β} A B f ys)) ih)
+  xs
+
+-- foldr over an append folds the right list first
+foldr-append {α β} : (A : Type α) (B : Type β) (f : A → B → B) (b : B) (xs ys : List {α} A)
+  → Path B (foldr {α, β} A B f b (append {α} A xs ys))
+           (foldr {α, β} A B f (foldr {α, β} A B f b ys) xs)
+foldr-append = λ A B f b xs ys. elim List {α, β} A
+  (λ l. Path B (foldr {α, β} A B f b (append {α} A l ys))
+               (foldr {α, β} A B f (foldr {α, β} A B f b ys) l))
+  (⟨i⟩ foldr {α, β} A B f b ys)
+  (λ x l ih. cong {β, β} B B (λ t. f x t)
+      (foldr {α, β} A B f b (append {α} A l ys))
+      (foldr {α, β} A B f (foldr {α, β} A B f b ys) l) ih)
+  xs
+
+-- foldr fusion: a map h commuting with the step functions commutes with the folds
+foldr-fusion {α β γ} : (A : Type α) (B : Type β) (C : Type γ)
+  (f : A → B → B) (b : B) (g : A → C → C) (h : B → C)
+  → ((x : A) (y : B) → Path C (h (f x y)) (g x (h y)))
+  → (xs : List {α} A)
+  → Path C (h (foldr {α, β} A B f b xs)) (foldr {α, γ} A C g (h b) xs)
+foldr-fusion = λ A B C f b g h fuse xs. elim List {α, γ} A
+  (λ l. Path C (h (foldr {α, β} A B f b l)) (foldr {α, γ} A C g (h b) l))
+  (⟨i⟩ h b)
+  (λ x l ih. trans {γ} C (h (f x (foldr {α, β} A B f b l))) (g x (h (foldr {α, β} A B f b l)))
+                         (g x (foldr {α, γ} A C g (h b) l))
+      (fuse x (foldr {α, β} A B f b l))
+      (cong {γ, γ} C C (λ t. g x t) (h (foldr {α, β} A B f b l)) (foldr {α, γ} A C g (h b) l) ih))
+  xs
+
+-- map is a foldr (by computation: the two are the same eliminator up to η)
+map-foldr {α β} : (A : Type α) (B : Type β) (f : A → B) (xs : List {α} A)
+  → Path (List {β} B) (map {α, β} A B f xs)
+                      (foldr {α, β} A (List {β} B) (λ x t. cons (f x) t) nil xs)
+map-foldr = λ A B f xs. ⟨i⟩ map {α, β} A B f xs
+
+-- reverse laws. Each is an instance at acc = nil of a lemma about revAppend proved by elim
+-- with the motive quantifying over the accumulator (motive universe α: it is a Π-type).
+-- revAppend xs acc = reverse xs ++ acc
+revAppend-spec {α} : (A : Type α) (xs acc : List {α} A)
+  → Path (List {α} A) (revAppend {α} A xs acc) (append {α} A (reverse {α} A xs) acc)
+revAppend-spec = λ A xs. elim List {α, α} A
+  (λ l. (acc : List {α} A)
+        → Path (List {α} A) (revAppend {α} A l acc) (append {α} A (reverse {α} A l) acc))
+  (λ acc. ⟨i⟩ acc)
+  (λ x l ih acc.
+    -- revAppend l (x ∷ acc) = reverse l ++ (x ∷ acc) = (reverse l ++ [x]) ++ acc
+    --                        = revAppend l [x] ++ acc
+    trans {α} (List {α} A)
+      (revAppend {α} A l (cons x acc))
+      (append {α} A (reverse {α} A l) (cons x acc))
+      (append {α} A (revAppend {α} A l (cons x nil)) acc)
+      (ih (cons x acc))
+      (trans {α} (List {α} A)
+        (append {α} A (reverse {α} A l) (cons x acc))
+        (append {α} A (append {α} A (reverse {α} A l) (cons x nil)) acc)
+        (append {α} A (revAppend {α} A l (cons x nil)) acc)
+        (sym {α} (List {α} A)
+          (append {α} A (append {α} A (reverse {α} A l) (cons x nil)) acc)
+          (append {α} A (reverse {α} A l) (cons x acc))
+          (append-assoc {α} A (reverse {α} A l) (cons x nil) acc))
+        (cong {α, α} (List {α} A) (List {α} A) (λ t. append {α} A t acc)
+          (append {α} A (reverse {α} A l) (cons x nil)) (revAppend {α} A l (cons x nil))
+          (sym {α} (List {α} A) (revAppend {α} A l (cons x nil))
+            (append {α} A (reverse {α} A l) (cons x nil)) (ih (cons x nil))))))
+  xs
+
+-- reverse (x ∷ xs) = reverse xs ++ [x]
+reverse-cons {α} : (A : Type α) (x : A) (xs : List {α} A)
+  → Path (List {α} A) (reverse {α} A (cons x xs)) (append {α} A (reverse {α} A xs) (cons x nil))
+reverse-cons = λ A x xs. revAppend-spec {α} A xs (cons x nil)
+
+-- revAppend (xs ++ ys) acc = revAppend ys (revAppend xs acc)
+revAppend-append {α} : (A : Type α) (xs ys acc : List {α} A)
+  → Path (List {α} A) (revAppend {α} A (append {α} A xs ys) acc)
+                      (revAppend {α} A ys (revAppend {α} A xs acc))
+revAppend-append = λ A xs ys. elim List {α, α} A
+  (λ l. (acc : List {α} A) → Path (List {α} A) (revAppend {α} A (append {α} A l ys) acc)
+                                               (revAppend {α} A ys (revAppend {α} A l acc)))
+  (λ acc. ⟨i⟩ revAppend {α} A ys acc)
+  (λ x l ih acc. ih (cons x acc))
+  xs
+
+-- reverse (xs ++ ys) = reverse ys ++ reverse xs
+reverse-append {α} : (A : Type α) (xs ys : List {α} A)
+  → Path (List {α} A) (reverse {α} A (append {α} A xs ys))
+                      (append {α} A (reverse {α} A ys) (reverse {α} A xs))
+reverse-append = λ A xs ys. trans {α} (List {α} A)
+  (reverse {α} A (append {α} A xs ys))
+  (revAppend {α} A ys (reverse {α} A xs))
+  (append {α} A (reverse {α} A ys) (reverse {α} A xs))
+  (revAppend-append {α} A xs ys nil)
+  (revAppend-spec {α} A ys (reverse {α} A xs))
+
+-- reverse (revAppend xs acc) = revAppend acc xs
+revAppend-rev {α} : (A : Type α) (xs acc : List {α} A)
+  → Path (List {α} A) (reverse {α} A (revAppend {α} A xs acc)) (revAppend {α} A acc xs)
+revAppend-rev = λ A xs. elim List {α, α} A
+  (λ l. (acc : List {α} A)
+        → Path (List {α} A) (reverse {α} A (revAppend {α} A l acc)) (revAppend {α} A acc l))
+  (λ acc. ⟨i⟩ reverse {α} A acc)
+  (λ x l ih acc. ih (cons x acc))
+  xs
+
+-- reverse is an involution
+reverse-reverse {α} : (A : Type α) (xs : List {α} A)
+  → Path (List {α} A) (reverse {α} A (reverse {α} A xs)) xs
+reverse-reverse = λ A xs. revAppend-rev {α} A xs nil
+
+-- length (revAppend xs acc) = length xs + length acc
+length-revAppend {α} : (A : Type α) (xs acc : List {α} A)
+  → Path ℕ (length {α} A (revAppend {α} A xs acc)) (add (length {α} A xs) (length {α} A acc))
+length-revAppend = λ A xs. elim List {α, α} A
+  (λ l. (acc : List {α} A)
+        → Path ℕ (length {α} A (revAppend {α} A l acc)) (add (length {α} A l) (length {α} A acc)))
+  (λ acc. ⟨i⟩ length {α} A acc)
+  (λ x l ih acc. trans {0} ℕ
+      (length {α} A (revAppend {α} A l (cons x acc)))
+      (add (length {α} A l) (suc (length {α} A acc)))
+      (suc (add (length {α} A l) (length {α} A acc)))
+      (ih (cons x acc))
+      (add-suc (length {α} A l) (length {α} A acc)))
+  xs
+
+length-reverse {α} : (A : Type α) (xs : List {α} A)
+  → Path ℕ (length {α} A (reverse {α} A xs)) (length {α} A xs)
+length-reverse = λ A xs. trans {0} ℕ
+  (length {α} A (reverse {α} A xs)) (add (length {α} A xs) zero) (length {α} A xs)
+  (length-revAppend {α} A xs nil)
+  (add-zero (length {α} A xs))
+
+-- map f (revAppend xs acc) = revAppend (map f xs) (map f acc), and so map commutes with
+-- reverse
+map-revAppend {α β} : (A : Type α) (B : Type β) (f : A → B) (xs acc : List {α} A)
+  → Path (List {β} B) (map {α, β} A B f (revAppend {α} A xs acc))
+                      (revAppend {β} B (map {α, β} A B f xs) (map {α, β} A B f acc))
+map-revAppend = λ A B f xs. elim List {α, α ⊔ β} A
+  (λ l. (acc : List {α} A)
+        → Path (List {β} B) (map {α, β} A B f (revAppend {α} A l acc))
+                            (revAppend {β} B (map {α, β} A B f l) (map {α, β} A B f acc)))
+  (λ acc. ⟨i⟩ map {α, β} A B f acc)
+  (λ x l ih acc. ih (cons x acc))
+  xs
+
+map-reverse {α β} : (A : Type α) (B : Type β) (f : A → B) (xs : List {α} A)
+  → Path (List {β} B) (map {α, β} A B f (reverse {α} A xs)) (reverse {β} B (map {α, β} A B f xs))
+map-reverse = λ A B f xs. map-revAppend {α, β} A B f xs nil
+
+-- no confusion and injectivity of cons by large elimination (encode along a path), as Nat.core.antt
+-- does for ℕ. The code of two lists lives in Type α (it contains Path A x y) and universes are
+-- not cumulative, so the unit and empty types are re-declared at every level.
+data PUnit {α} : Type α where
+  ptt : PUnit
+
+data PEmpty {α} : Type α where
+
+-- PEmpty at any level is as empty as Empty
+pabsurd {α} : PEmpty {α} → Empty
+pabsurd = λ e. elim PEmpty {α, 0} (λ _. Empty) e
+
+-- ListCode nil nil = PUnit, ListCode (x ∷ xs) (y ∷ ys) = (x = y) × ListCode xs ys, and
+-- PEmpty otherwise
+ListCode {α} : (A : Type α) → List {α} A → List {α} A → Type α
+ListCode = λ A xs. elim List {α, α + 1} A (λ _. List {α} A → Type α)
+  (λ ys. elim List {α, α + 1} A (λ _. Type α) (PUnit {α}) (λ _ _ _. PEmpty {α}) ys)
+  (λ x l codeL ys. elim List {α, α + 1} A (λ _. Type α)
+      (PEmpty {α})
+      (λ y l' _. Path A x y × codeL l')
+      ys)
+  xs
+
+listCodeRefl {α} : (A : Type α) (xs : List {α} A) → ListCode {α} A xs xs
+listCodeRefl = λ A xs. elim List {α, α} A (λ l. ListCode {α} A l l)
+  ptt
+  (λ x l ih. record {0 = ⟨i⟩ x; 1 = ih})
+  xs
+
+encodeList {α} : (A : Type α) (xs ys : List {α} A)
+  → Path (List {α} A) xs ys → ListCode {α} A xs ys
+encodeList = λ A xs ys p.
+  subst {α, α} (List {α} A) (λ l. ListCode {α} A xs l) xs ys p (listCodeRefl {α} A xs)
+
+nil-not-cons {α} : (A : Type α) (x : A) (xs : List {α} A)
+  → Path (List {α} A) nil (cons x xs) → Empty
+nil-not-cons = λ A x xs p. pabsurd {α} (encodeList {α} A nil (cons x xs) p)
+
+cons-not-nil {α} : (A : Type α) (x : A) (xs : List {α} A)
+  → Path (List {α} A) (cons x xs) nil → Empty
+cons-not-nil = λ A x xs p. pabsurd {α} (encodeList {α} A (cons x xs) nil p)
+
+-- heads of equal conses are equal: the first component of the code
+cons-inj-head {α} : (A : Type α) (x y : A) (xs ys : List {α} A)
+  → Path (List {α} A) (cons x xs) (cons y ys) → Path A x y
+cons-inj-head = λ A x y xs ys p. (encodeList {α} A (cons x xs) (cons y ys) p).0
+
+-- tails of equal conses are equal: cong tail is direct (the code's second component needs
+-- decodeList, below, to become a path)
+cons-inj-tail {α} : (A : Type α) (x y : A) (xs ys : List {α} A)
+  → Path (List {α} A) (cons x xs) (cons y ys) → Path (List {α} A) xs ys
+cons-inj-tail = λ A x y xs ys p.
+  cong {α, α} (List {α} A) (List {α} A) (tail {α} A) (cons x xs) (cons y ys) p
+
+-- the same head injectivity without large elimination: cong of headOr with the left head as
+-- the default
+cons-inj-head' {α} : (A : Type α) (x y : A) (xs ys : List {α} A)
+  → Path (List {α} A) (cons x xs) (cons y ys) → Path A x y
+cons-inj-head' = λ A x y xs ys p.
+  cong {α, α} (List {α} A) A (headOr {α} A x) (cons x xs) (cons y ys) p
+
+-- decidable equality of lists from decidable equality of elements, by nested eliminators: on
+-- xs (motive over all ys), on ys, then on the two decisions
+discreteList {α} : (A : Type α) → ((x y : A) → Dec {α} (Path A x y))
+  → (xs ys : List {α} A) → Dec {α} (Path (List {α} A) xs ys)
+discreteList = λ A d xs. elim List {α, α} A
+  (λ l. (ys : List {α} A) → Dec {α} (Path (List {α} A) l ys))
+  (λ ys. elim List {α, α} A (λ l. Dec {α} (Path (List {α} A) nil l))
+      (yes (⟨i⟩ nil))
+      (λ y l _. no (nil-not-cons {α} A y l))
+      ys)
+  (λ x l decL ys. elim List {α, α} A (λ l'. Dec {α} (Path (List {α} A) (cons x l) l'))
+      (no (cons-not-nil {α} A x l))
+      (λ y l' _. elim Dec {α, α} (Path A x y)
+          (λ _. Dec {α} (Path (List {α} A) (cons x l) (cons y l')))
+          (λ e. elim Dec {α, α} (Path (List {α} A) l l')
+              (λ _. Dec {α} (Path (List {α} A) (cons x l) (cons y l')))
+              (λ e'. yes
+                (cong₂ {α, α, α} A (List {α} A) (List {α} A) (λ h t. cons h t) x y l l' e e'))
+              (λ ne'. no (λ p. ne' (cons-inj-tail {α} A x y l l' p)))
+              (decL l'))
+          (λ ne. no (λ p. ne (cons-inj-head {α} A x y l l' p)))
+          (d x y))
+      ys)
+  xs
+
+-- lists of naturals have decidable equality
+discreteListℕ : (xs ys : List {0} ℕ) → Dec {0} (Path (List {0} ℕ) xs ys)
+discreteListℕ = discreteList {0} ℕ discreteℕ
+
+-- decode: a code gives back a path, by the same double eliminator; with encode this is the
+-- usual characterization of the path space of List A (the round trips are not proved here)
+decodeList {α} : (A : Type α) (xs ys : List {α} A)
+  → ListCode {α} A xs ys → Path (List {α} A) xs ys
+decodeList = λ A xs. elim List {α, α} A
+  (λ l. (ys : List {α} A) → ListCode {α} A l ys → Path (List {α} A) l ys)
+  (λ ys. elim List {α, α} A (λ l. ListCode {α} A nil l → Path (List {α} A) nil l)
+      (λ _. ⟨i⟩ nil)
+      (λ y l _ c. absurd {α} (Path (List {α} A) nil (cons y l)) (pabsurd {α} c))
+      ys)
+  (λ x l decodeL ys. elim List {α, α} A
+      (λ l'. ListCode {α} A (cons x l) l' → Path (List {α} A) (cons x l) l')
+      (λ c. absurd {α} (Path (List {α} A) (cons x l) nil) (pabsurd {α} c))
+      (λ y l' _ c. cong₂ {α, α, α} A (List {α} A) (List {α} A) (λ h t. cons h t) x y l l'
+          c.0 (decodeL l' c.1))
+      ys)
+  xs
+
+-- Maybe, the head as a Maybe, and injectivity of just by large elimination
+data Maybe {α} (A : Type α) : Type α where
+  nothing : Maybe A
+  just    : A → Maybe A
+
+headMaybe {α} : (A : Type α) → List {α} A → Maybe {α} A
+headMaybe = λ A xs. elim List {α, α} A (λ _. Maybe {α} A) nothing (λ x _ _. just x) xs
+
+MaybeCode {α} : (A : Type α) → Maybe {α} A → Maybe {α} A → Type α
+MaybeCode = λ A m. elim Maybe {α, α + 1} A (λ _. Maybe {α} A → Type α)
+  (λ m'. elim Maybe {α, α + 1} A (λ _. Type α) (PUnit {α}) (λ _. PEmpty {α}) m')
+  (λ x m'. elim Maybe {α, α + 1} A (λ _. Type α) (PEmpty {α}) (λ y. Path A x y) m')
+  m
+
+maybeCodeRefl {α} : (A : Type α) (m : Maybe {α} A) → MaybeCode {α} A m m
+maybeCodeRefl = λ A m. elim Maybe {α, α} A (λ m'. MaybeCode {α} A m' m') ptt (λ x. ⟨i⟩ x) m
+
+encodeMaybe {α} : (A : Type α) (m m' : Maybe {α} A)
+  → Path (Maybe {α} A) m m' → MaybeCode {α} A m m'
+encodeMaybe = λ A m m' p.
+  subst {α, α} (Maybe {α} A) (λ t. MaybeCode {α} A m t) m m' p (maybeCodeRefl {α} A m)
+
+nothing-not-just {α} : (A : Type α) (x : A) → Path (Maybe {α} A) nothing (just x) → Empty
+nothing-not-just = λ A x p. pabsurd {α} (encodeMaybe {α} A nothing (just x) p)
+
+just-inj {α} : (A : Type α) (x y : A) → Path (Maybe {α} A) (just x) (just y) → Path A x y
+just-inj = λ A x y p. encodeMaybe {α} A (just x) (just y) p
+
+-- headMaybe (x ∷ xs) is never nothing; so a list with headMaybe nothing is nil
+head-nothing-nil {α} : (A : Type α) (xs : List {α} A)
+  → Path (Maybe {α} A) (headMaybe {α} A xs) nothing → Path (List {α} A) xs nil
+head-nothing-nil = λ A xs. elim List {α, α} A
+  (λ l. Path (Maybe {α} A) (headMaybe {α} A l) nothing → Path (List {α} A) l nil)
+  (λ _. ⟨i⟩ nil)
+  (λ x l _ q. absurd {α} (Path (List {α} A) (cons x l) nil)
+      (nothing-not-just {α} A x (sym {α} (Maybe {α} A) (just x) nothing q)))
+  xs
+
+-- Kan structure at the parameterized sort List: coercion along a line of element types goes
+-- through the constructors (both hold by computation; stated as paths)
+coe-list-nil {α} : (A B : Type α) (p : Path (Type α) A B)
+  → Path (List {α} B) (coe 0 1 (i. List {α} (p @ i)) nil) nil
+coe-list-nil = λ A B p. ⟨_⟩ nil
+
+coe-list-cons {α} : (A B : Type α) (p : Path (Type α) A B) (x : A) (xs : List {α} A)
+  → Path (List {α} B) (coe 0 1 (i. List {α} (p @ i)) (cons x xs))
+                      (cons (coe 0 1 (i. p @ i) x) (coe 0 1 (i. List {α} (p @ i)) xs))
+coe-list-cons = λ A B p x xs.
+  ⟨_⟩ cons (coe 0 1 (i. p @ i) x) (coe 0 1 (i. List {α} (p @ i)) xs)
+
+-- composition at List with cons-headed cap and tube goes through cons (structural hcom at a
+-- plain sort), composing head and tail separately; holds by computation like the coe leaves
+hcom-list-cons {α} : (A : Type α) (x : A) (xs : List {α} A) (i : 𝕀)
+  → Path (List {α} A) (hcom 0 1 (List {α} A) [ i = 0 ↦ j. cons x xs ] (cons x xs))
+                      (cons (hcom 0 1 A [ i = 0 ↦ j. x ] x)
+                            (hcom 0 1 (List {α} A) [ i = 0 ↦ j. xs ] xs))
+hcom-list-cons = λ A x xs (i : 𝕀). ⟨_⟩ hcom 0 1 (List {α} A) [ i = 0 ↦ j. cons x xs ] (cons x xs)
+
+-- transport at List along cong List p is map of transport along p: a genuine induction, the
+-- cons step being the computation coe-list-cons states, followed by the hypothesis under cons
+map-as-transport {α} : (A B : Type α) (p : Path (Type α) A B) (xs : List {α} A)
+  → Path (List {α} B)
+      (transport {α} (List {α} A) (List {α} B)
+        (cong {α + 1, α + 1} (Type α) (Type α) (λ X. List {α} X) A B p) xs)
+      (map {α, α} A B (transport {α} A B p) xs)
+map-as-transport = λ A B p xs. elim List {α, α} A
+  (λ l. Path (List {α} B) (coe 0 1 (i. List {α} (p @ i)) l)
+                          (map {α, α} A B (transport {α} A B p) l))
+  (⟨_⟩ nil)
+  (λ x l ih. cong {α, α} (List {α} B) (List {α} B) (λ t. cons (transport {α} A B p x) t)
+      (coe 0 1 (i. List {α} (p @ i)) l) (map {α, α} A B (transport {α} A B p) l) ih)
+  xs
+
+-- transport along the constant line at List A is the identity up to a path, proved through the
+-- constructors: coe pushes into cons, then transport-refl on the head and the hypothesis on
+-- the tail (Path.core.antt's transport-refl gives the same path in one coe; this is the inductive
+-- route the Kan rules for data make available)
+transport-list-refl {α} : (A : Type α) (xs : List {α} A)
+  → Path (List {α} A)
+      (transport {α} (List {α} A) (List {α} A) (refl {α + 1} (Type α) (List {α} A)) xs) xs
+transport-list-refl = λ A xs. elim List {α, α} A
+  (λ l. Path (List {α} A) (coe 0 1 (i. List {α} A) l) l)
+  (⟨_⟩ nil)
+  (λ x l ih. cong₂ {α, α, α} A (List {α} A) (List {α} A) (λ h t. cons h t)
+      (coe 0 1 (i. A) x) x (coe 0 1 (i. List {α} A) l) l
+      (transport-refl {α} A x) ih)
+  xs
+
+-- closed instances over ℕ. Two kinds of leaf: INTERFACE-ONLY applications of a general lemma
+-- at closed lists (reverse-reverse-l8, length-append-l4, map-as-transport-l4), whose types
+-- hold by conversion alone and unfold no body; and COMPUTE-AND-PIN leaves (the Leib and isYes
+-- ones), where 'λ P p. p' checks only if the subject normalizes to the literal, so every body
+-- on the way is unfolded — their cost grows with the lists.
+-- small numerals (n4 … n32 are Nat.core.antt's)
+n1 : ℕ
+n1 = suc zero
+
+n2 : ℕ
+n2 = suc n1
+
+n3 : ℕ
+n3 = suc n2
+
+-- [0, 1, 2, 3]
+l4 : List {0} ℕ
+l4 = cons zero (cons n1 (cons n2 (cons n3 nil)))
+
+-- [4, 8, 16, 32]
+l4' : List {0} ℕ
+l4' = cons n4 (cons n8 (cons n16 (cons n32 nil)))
+
+-- [0, 1, 2, 3, 4, 8, 16, 32] and, doubled, a 16-element list
+l8 : List {0} ℕ
+l8 = append {0} ℕ l4 l4'
+
+l16 : List {0} ℕ
+l16 = append {0} ℕ l8 (reverse {0} ℕ l8)
+
+-- interface-only: general lemmas at closed lists
+reverse-reverse-l8 : Path (List {0} ℕ) (reverse {0} ℕ (reverse {0} ℕ l8)) l8
+reverse-reverse-l8 = reverse-reverse {0} ℕ l8
+
+length-append-l4 : Path ℕ (length {0} ℕ (append {0} ℕ l4 l4'))
+                          (add (length {0} ℕ l4) (length {0} ℕ l4'))
+length-append-l4 = length-append {0} ℕ l4 l4'
+
+map-as-transport-l4 : Path (List {0} ℕ)
+  (transport {0} (List {0} ℕ) (List {0} ℕ)
+    (cong {1, 1} (Type 0) (Type 0) (λ X. List {0} X) ℕ ℕ (refl {1} (Type 0) ℕ)) l4)
+  (map {0, 0} ℕ ℕ (transport {0} ℕ ℕ (refl {1} (Type 0) ℕ)) l4)
+map-as-transport-l4 = map-as-transport {0} ℕ ℕ (refl {1} (Type 0) ℕ) l4
+
+-- compute-and-pin: reverse [0,1,2,3,4,8,16,32] computes to [32,16,8,4,3,2,1,0]
+reverse-l8-is : Leib {0} (List {0} ℕ) (reverse {0} ℕ l8)
+  (cons n32 (cons n16 (cons n8 (cons n4 (cons n3 (cons n2 (cons n1 (cons zero nil))))))))
+reverse-l8-is = λ P p. p
+
+-- sum by foldr: 0+1+2+3+4+8+16+32 = 66 = 2·32 + 2
+sum-l8-is : Leib {0} ℕ (foldr {0, 0} ℕ ℕ add zero l8) (add (add n32 n32) n2)
+sum-l8-is = λ P p. p
+
+-- transport of a closed list along refl at the closed sort ℕ computes all the way (coe at ℕ is
+-- the identity, coe at List goes through the constructors)
+transport-l4-is : Leib {0} (List {0} ℕ)
+  (transport {0} (List {0} ℕ) (List {0} ℕ)
+    (cong {1, 1} (Type 0) (Type 0) (λ X. List {0} X) ℕ ℕ (refl {1} (Type 0) ℕ)) l4)
+  l4
+transport-l4-is = λ P p. p
+
+-- a decision read as a natural: 1 for yes, 0 for no
+isYes {α} : (A : Type α) → Dec {α} A → ℕ
+isYes = λ A d. elim Dec {α, 0} A (λ _. ℕ) (λ _. n1) (λ _. zero) d
+
+-- discreteList decides l4 = l4 positively and l4 = reverse l4 negatively (the nested
+-- eliminators run to a constructor: the deliberately expensive leaves)
+discrete-l4-l4-yes : Leib {0} ℕ (isYes {0} (Path (List {0} ℕ) l4 l4) (discreteListℕ l4 l4)) n1
+discrete-l4-l4-yes = λ P p. p
+
+discrete-l4-rev-no : Leib {0} ℕ
+  (isYes {0} (Path (List {0} ℕ) l4 (reverse {0} ℕ l4)) (discreteListℕ l4 (reverse {0} ℕ l4)))
+  zero
+discrete-l4-rev-no = λ P p. p
+
+discrete-l8-l8-yes : Leib {0} ℕ (isYes {0} (Path (List {0} ℕ) l8 l8) (discreteListℕ l8 l8)) n1
+discrete-l8-l8-yes = λ P p. p
+
+-- the size knob: 16 elements, the largest 32, compared pointwise by discreteℕ
+discrete-l16-l16-yes : Leib {0} ℕ
+  (isYes {0} (Path (List {0} ℕ) l16 l16) (discreteListℕ l16 l16)) n1
+discrete-l16-l16-yes = λ P p. p
+
+-- length (l16 ++ l16) computes to 32
+length-l16-l16-is : Leib {0} ℕ (length {0} ℕ (append {0} ℕ l16 l16)) n32
+length-l16-l16-is = λ P p. p
+
+-- pinning the whole Dec value: deciding l4 = l4 yields yes of the reflexivity path itself
+-- (every cong/cong₂ in discreteList β-reduces away on refl)
+discrete-l4-l4-is-yes-refl : Leib {0} (Dec {0} (Path (List {0} ℕ) l4 l4))
+  (discreteListℕ l4 l4) (yes (⟨i⟩ l4))
+discrete-l4-l4-is-yes-refl = λ P p. p

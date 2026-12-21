@@ -1,17 +1,8 @@
-{
- "functions": [
-  "ins"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "7.5 case 1",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "11.5 reach by the calls",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p76-bst/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Sum, inl, inr, le-total, BST, tip, bin
+
+abbrev pub ins : {l u : ℕ} (x : ℕ) → Le l x → Le x u → BST l u → BST l u
+ins x lx xu (tip r) = bin x (tip lx) (tip xu)
+ins x lx xu (bin p a b) = elim (le-total x p) [ inl q ↦ bin p (ins x lx q a) b | inr q ↦ bin p a (ins x q xu b) ]

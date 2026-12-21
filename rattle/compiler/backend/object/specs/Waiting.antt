@@ -1,82 +1,94 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- The declarations of copies, which stay only if all else that they name does.
+ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+ghost { from Rattle.object.specs.Formats.Batch use format as format_of_Batch };
+ghost { use Rattle.object.specs.Object as spec };
+ghost { from RattleLemmas.Lists use slice as slice_range };
 
-from Prim.Native.Nat use bit_and, ℕ
-from Rattle.base.specs.ItemIndex use positions
-from Rattle.base.specs.Types.ItemIndexSlot use Slot
-from Rattle.object.specs.Symbol use startup_id
-from Rattle.object.types use directory-Entry as Entry
-from RattleLemmas.Lists use filter, flat_map
-from RattleLemmas.Options use and_then, map_or, option_to_list
-from RattleLemmas.Tests use neqb, if◌then◌else◌, ◌==◌
-from native.List use get_or
-from std.Bool use Bool, false, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, map as option_map, none as None, some as Some
-from std.Path use ◌≡◌
+use crate::Definition;
+use encoding::{DecodeError, Decoder, Encode, Encoder};
+use std::marker::Model;
+use std::sync::Arc;
 
--- ## What is listed
+/// Definitions that were compiled together. A clone shares them, so making an object copies no code.
+#[derive(Drop)]
+pub struct Batch {
+    all: Arc<Vec<Definition>>,
+    start: usize,
+    end: usize,
+    ghost invariant: {
+        (start ≤ end) × (end ≤ length all)
+    },
+}
 
-abbrev pub Described : Type 0
-Described = Entry × List ℕ
+impl Model for Batch {
+    ghost Value = { List spec.Definition };
 
-abbrev pub static_of : Entry → Option ℕ
-static_of entry =
-    and_then (λ id. if neqb (bit_and entry.kinds.bits 2) 0 then Some id else None) entry.item
+    ghost Batch = {
+        λ all start end. slice_range all start end
+    };
+}
 
-abbrev pub names_copy : (id : ℕ) (targets : List ℕ) → Bool
-names_copy _ [] = false
-names_copy id (first ∷ rest) = startup_id first == id || names_copy id rest
+impl Batch {
+    pub fn new(definitions: Vec<Definition>) -> Self
+        ensures { result ≡ definitions }
+    {
+        Batch {
+            start: 0,
+            end: definitions.len(),
+            all: Arc::new(definitions),
+        }
+    }
 
-abbrev pub others : (id : ℕ) (targets : List ℕ) → List ℕ
-others id = filter λ other. neqb (startup_id other) id && neqb other id
+    /// It shares those definitions.
+    pub fn part(&self, start: usize, end: usize) -> Self
+        requires { (start ≤ end) × (end ≤ length self.now) }
+        ensures { result ≡ slice_range self.now start end }
+    {
+        Batch {
+            all: self.all.clone(),
+            start: self.start + start,
+            end: self.start + end,
+        }
+    }
 
-abbrev pub needs_of : (id : ℕ) (targets : List ℕ) → Option (List ℕ)
-needs_of id targets = if names_copy id targets then Some (others id targets) else None
+    #[inline]
+    pub fn definitions(&self) -> &[Definition]
+        ensures { result.now ≡ self.now }
+    {
+        &self.all.as_slice()[self.start..self.end]
+    }
 
-abbrev pub is_for : (id : ℕ) → Option ℕ → Bool
-is_for id found = map_or (λ own. id == own) found false
+    /// Whether both are the same part of what one call of `new` took.
+    pub fn is_shared_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.all, &other.all) && self.start == other.start && self.end == other.end
+    }
+}
 
--- Those of all its blocks.
-abbrev pub targets_of : (id : ℕ) → List Described → List ℕ
-targets_of id = flat_map λ it. if is_for id it.0.item then it.1 else []
+impl Clone for Batch {
+    ghost { from Rattle.core.specs.Traits.Clone use always };
 
-abbrev pub waits : (all : List Described) → Described → Option (ℕ × List ℕ)
-waits all it =
-    and_then (λ id. option_map (λ needs. (id, needs)) (needs_of id (targets_of id all)))
-      (static_of it.0)
+    ghost is_clone = { λ original clone. clone ≡ original };
+    ghost exact = { always };
 
-abbrev pub waiting_among : (all some : List Described) → List (ℕ × List ℕ)
-waiting_among all = flat_map λ it. option_to_list (waits all it)
+    fn clone(&self) -> Self {
+        Batch {
+            all: self.all.clone(),
+            start: self.start,
+            end: self.end,
+        }
+    }
+}
 
-abbrev pub waiting_of : List Described → List (ℕ × List ℕ)
-waiting_of all = waiting_among all all
+impl Encode for Batch {
+    ghost format = { format_of_Batch };
 
--- ## How it is found
+    fn encode(&self, out: &mut Encoder) {
+        out.write_list(self.definitions());
+    }
 
-abbrev pub has_static : (id : ℕ) → List Described → Bool
-has_static _ [] = false
-has_static id (first ∷ rest) = is_for id (static_of first.0) || has_static id rest
-
-abbrev pub gathered : List Slot → List (List ℕ) → (id : ℕ) → Option (List ℕ)
-gathered index lists id = option_map (λ at. get_or lists at []) (positions index id)
-
-abbrev pub AreApart : List Slot → Type 0
-AreApart index =
-    (id other at : ℕ) → positions index id ≡ Some at → positions index other ≡ Some at → id ≡ other
-
-abbrev pub Opens : (old new : ℕ → Option (List ℕ)) (id : ℕ) → Type 0
-Opens old new id =
-    (other : ℕ)
-    → new other ≡ (if other == id then Some (map_or (λ it. it) (old id) []) else old other)
-
-abbrev pub Extends : (old new : ℕ → Option (List ℕ)) (id : ℕ) (targets : List ℕ) → Type 0
-Extends old new id targets =
-    (other : ℕ) → new other ≡ (if other == id then option_map (◌++ targets) (old id) else old other)
-
--- The statics among `all` have the targets of `done`.
-abbrev pub Holds : (ℕ → Option (List ℕ)) → (all done : List Described) → Type 0
-Holds found all done =
-    (id : ℕ) → found id ≡ (if has_static id all then Some (targets_of id done) else None)
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Batch::new(input.read_list()?))
+    }
+}

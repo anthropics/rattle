@@ -1,47 +1,21 @@
--- expect: reject [NotStructural] grows
+-- expect: reject [TypeMismatch] t
+-- message: this `q` lands at index `(suc (suc k), b)` (position 3) but the expected type `Q (suc (suc k)) b (suc k, b)` has `(suc k, b)` there
+-- code: index-of-a-constructor t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- also: [NotStructural] swaps
--- also: [NotStructural] a-blank
--- also: [NotStructural] stays
--- Beside a call that descends at the argument, one that writes its constructor again must write each recursive field's own variable, and descend in
--- another field (docs/elaborator/matches/s11.md, 11.3).
-
+-- A wrong call, for which the text was made: it keeps the first argument as it stands in the clause, beside a smaller tuple. The match on `q` solves `a` by `suc (suc k)`, a term over a
+-- part of the pattern of argument 3, which the match binds after `a`: a crossing; `k` is left alone where it stands (matches §6.3, the third left-out), and what is refused is the call.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
+  rfl : Eq {A = A} x x
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vn : Vec A zero
-  vc : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data Q : ℕ → ℕ → ℕ × ℕ → Type 0 where
+  q : {n m : ℕ} → Q n m (n , m)
 
-data Tree : Type 0 where
-  leaf : Tree
-  node : Tree → ℕ → Tree → Tree
-
-grows : List ℕ → ℕ
-grows nil = zero
-grows (cons zero t) = grows t
-grows (cons (suc a) t) = grows (cons a (cons (suc a) t))
-
-swaps : Tree → ℕ
-swaps leaf = zero
-swaps (node l zero r) = swaps l
-swaps (node l (suc a) r) = swaps (node r a l)
-
-data At : List ℕ → Type 0 where
-  at : (l : List ℕ) → At l
-
-a-blank : (l : List ℕ) → At l → ℕ
-a-blank nil p = zero
-a-blank (cons zero t) p = a-blank t (at t)
-a-blank (cons (suc a) t) p = a-blank (cons a _) (at (cons a (cons (suc a) t)))
-
-stays : List ℕ → ℕ
-stays nil = zero
-stays (cons zero t) = stays t
-stays (cons (suc a) t) = stays (cons (suc (suc a)) t)
+abbrev t : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
+t a b (zero , c) q = zero
+t a b (suc zero , c) q = zero
+t a b (suc (suc k) , c) q = suc (t a b (suc k , b) q)

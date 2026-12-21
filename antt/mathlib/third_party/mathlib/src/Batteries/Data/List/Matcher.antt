@@ -1,112 +1,196 @@
--- Copyright (c) 2024 François G. Dorais. All rights reserved.
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: François G. Dorais
+-- Authors: Mario Carneiro, James Gallicchio
 -- Modified by Anthropic, 2026-12-13
+--
+-- # Pairwise relations on a list
+--
+-- This file provides basic results about `List.Pairwise` and `List.pw_filter` (definitions are in
+-- `mathlib.Batteries.Data.List.Basic`). Pairwise r [a 0, …, a (n - 1)] means
+-- `(i j : _) → i < j → r (a i) (a j)`. For example, `Pairwise ◌≢ᵖ◌ l` means that all elements of
+-- `l` are distinct, and `Pairwise ◌<ᵖ◌ l` means that `l` is strictly increasing.
+-- `List.pw_filter r l` is the list obtained by iteratively adding each element of `l` that doesn't
+-- break the pairwiseness of the list we have so far. It thus yields `l'` a maximal sublist of `l`
+-- such that `Pairwise r l'`.
+--
+-- ## Tags
+--
+-- sorted, nodup
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_sub as Nat-has_sub
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Batteries.Data.Array.Match use Array-Matcher-coded
-use mathlib.Core.Data.Option.Basic.Option
-from mathlib.Core.Data.Stream use Std-stream_list
-use mathlib.Core.Data.Stream.Std
-from mathlib.Core.Prelude use Array, BEq, Bool-decidable_eq, List-coded, if◌then◌else◌
+from mathlib.Algebra.Arithmetic.FinPrelude use has_lt
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+from mathlib.Core.Classical use not-not
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+from mathlib.Core.Data.List.Basic use List-decidable_b_all, ◌<+◌
+from mathlib.Core.Prelude use DecidableRel, Not-decidable, decide, if◌then◌else◌
+use mathlib.Core.Prelude.Or
+from mathlib.Core.PropLemmas use decide-eq-true_iffᵖ, forall_eq-or_imp
+from mathlib.Core.SimpLemmas use and_imp, decide-eq-false_iff_not
+use mathlib.Core.SimpLemmas.Bool
+from mathlib.Instances.Parts.Base use basics, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, List, Option, by_fields, none, some, true, Σ_coded, ℕ, ◌+◌, ◌-◌, ◌≡ᵖ◌
+    Coded, El, Fin, List, by_em, dec, enc, eqv, none, obtain, refl, some, subst, via, Ω, ∀ᵖ, ¬ᵖ◌,
+    ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌⊆ₗᵖ◌, ◌⊆ₗ◌
 from std.List use [], ◌∷◌
-
-mod Array where
-  pub from mathlib.Batteries.Data.Array.Match.Array use Matcher
-  pub from mathlib.Core.Data.Array.Basic.Array use map, range
-
-  pub mod Matcher where
-    pub from mathlib.Batteries.Data.Array.Match.Array.Matcher use next?, of_stream
-
-  pub mod PrefixTable where
-    pub from mathlib.Batteries.Data.Array.Match.Array.PrefixTable use size
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
 
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use is_empty
-  pub from mathlib.Core.Prelude.List use length, to_array
+  pub from mathlib.Base.Std.Types.List use cons, nil
+  pub from mathlib.Core.Data.List.Basic.List use Pairwise, Pairwiseᵖ, find?, pairwise_cons
+  pub from mathlib.Core.Data.List.Find.List use find?-eq-none, find?-some, mem_of_find?-eq-some
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      forall_mem-cons, mem-cons, mem-map, mem-map_of_mem, not-mem-nil
+  pub from mathlib.Core.Data.List.Sublist.List use nil-sublist
+  pub from mathlib.Core.Prelude.List use cons-at, get, length, map, nil-at
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+
+  pub mod Pairwise where
+    pub from mathlib.Core.Data.List.Basic.List.Pairwise use nil
+    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use iff_get_elem
+
+  pub mod Sublist where
+    pub from mathlib.Core.Data.List.Basic.List.Sublist use cons, cons_cons
+    pub from mathlib.Core.Data.List.Sublist.List.Sublist use subset
+
+  pub mod Subset where
+    pub from mathlib.Core.Data.List.Basic.List.Subset use «unfold»
+
+-- ### Pairwise
 
 pub mod List where
-  -- Knuth-Morris-Pratt matcher type
-  --
-  -- This type is used to keep data for running the Knuth-Morris-Pratt (KMP) list matching
-  -- algorithm. KMP is a linear time algorithm to locate all contiguous sublists of a list that
-  -- match a given pattern. Generating the algorithm data is also linear in the length of the
-  -- pattern but the data can be re-used to match the same pattern over multiple lists.
-  --
-  -- The KMP data for a pattern can be generated using `List.Matcher.of_list`. Then
-  -- `List.Matcher.find?` and `List.Matcher.find_all` can be used to run the algorithm on an input
-  -- list.
-  pub record Matcher {ℓ} (α : Type ℓ) : Type ℓ where
-    pub to_matcher : Array.Matcher α
-    pub open to_matcher use *
-    -- The pattern for the matcher
-    pub pattern' : List α
+  pub mod Pairwise where
+    pub iff_get {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {R : α → α → Ω} {l : List α}
+        → Pairwise R l ↔ ((i j : Fin (length l)) → i < j → El (R (get l i) (get l j)))
+    unfolding Nat.Leᵖ ◌<ᵖ◌
+    iff_get = (λ h i j. iff_get_elem.0 h i.val j.val (Fin.is_lt i) (Fin.is_lt j),
+        λ h. iff_get_elem.1 λ i j hi hj. h (Fin.mk i hi) (Fin.mk j hj))
 
-  pub mod Matcher where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      instance abbrev pub coded : Coded (Matcher α)
-      coded =
-          by_fields (_ × _) (λ s. (s.to_matcher, s.pattern'))
-            (λ t. record { to_matcher = t.0; pattern' = t.1 }) λ _. Id.refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : α → α → Ω} ⦃dR : DecidableRel R⦄ where
+    -- ### Pairwise filtering
 
-      -- Make KMP matcher from list pattern.
-      unfoldable pub of_list : ⦃beα : BEq α⦄ (pattern' : List α) → Matcher α
-      of_list pattern' =
-          let x : Array.Matcher α = Array.Matcher.of_stream pattern' in
-          record { to_matcher = x; pattern' = pattern' }
+    pub pw_filter-nil : pw_filter R [] ≡ []
+    unfolding foldr pw_filter
+    pw_filter-nil = refl
 
-  from Matcher use coded as Matcher-coded
+    pub pw_filter-cons_of_pos : {a : α} {l : List α} (h : (b : α) → b ∈ pw_filter R l → El (R a b))
+        → pw_filter R (a ∷ l) ≡ a ∷ pw_filter R l
+    unfolding foldr pw_filter
+    pw_filter-cons_of_pos {l} h =
+        ite-eq_left (enc h)
+          {e = std.List.foldr (λ x IH. if ∀ᵖ (λ y. (y ∈ᵖ IH) →ᵖ R x y) then cons-at x IH else IH)
+            nil-at l}
 
-  -- List stream that keeps count of items read.
-  abbrev pub stream_prod_nat {ℓ} : (α : Type ℓ) → Std.Stream (List α × ℕ) α
-  stream_prod_nat α = record {
-    next? = λ x. elim x.0 [ [] ↦ none | x' ∷ xs ↦ some (x', (xs, x.1 + 1)) ];
-  }
+    pub pw_filter-cons_of_neg :
+        {a : α} {l : List α} (h : ¬ ((b : α) → b ∈ pw_filter R l → El (R a b)))
+        → pw_filter R (a ∷ l) ≡ pw_filter R l
+    unfolding foldr pw_filter
+    pw_filter-cons_of_neg {a} {l} h =
+        ite-eq_right (λ c. h (dec c))
+          {t = cons-at a (
+            std.List.foldr (λ x IH. if ∀ᵖ (λ y. (y ∈ᵖ IH) →ᵖ R x y) then cons-at x IH else IH)
+              nil-at l)}
 
-  pub mod Matcher where
-    mod _ {ℓ} {α : Type ℓ} ⦃beα : BEq α⦄ (m : Matcher α) where
-      -- Lean keeps this opaque. The body shows only that there is such a term, and nothing unfolds
-      -- it.
-      pub find_all-loop :
-          (l : List α × ℕ) (am : Array.Matcher α) (occs : Array (ℕ × ℕ)) → Array (ℕ × ℕ)
-      find_all-loop l am occs = occs
+  pub pw_filter-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {R : α → α → Ω} ⦃dR : DecidableRel R⦄
+      (f : β → α) (l : List β)
+      → pw_filter R (map f l) ≡ map f (pw_filter (λ x y. R (f x) (f y)) l)
+  unfolding foldr pw_filter
+  pw_filter-map f [] = refl
+  pw_filter-map {α} {R} f (x ∷ xs) =
+      by_em ((b : α) → b ∈ pw_filter R (map f xs) → El (R (f x) b))
+        (λ h.
+          rw (pw_filter-cons_of_pos h,
+              pw_filter-cons_of_pos {R = λ x y. R (f x) (f y)} {a = x} {l = xs}
+                λ b hb. h _ (rw (pw_filter-map f xs) (mem-map_of_mem hb)),
+              pw_filter-map f xs)
+            refl)
+        λ h.
+          rw (pw_filter-cons_of_neg h,
+              pw_filter-cons_of_neg {R = λ x y. R (f x) (f y)} {a = x} {l = xs} λ hh. h λ a ha.
+                obtain (mem-map.0 (rw (pw_filter-map f xs) at ha)) λ b hb. rw (← hb.1) (hh b hb.0),
+              pw_filter-map f xs)
+            refl
 
-      -- Find all start and end positions of all infix sublists of `l` matching `m.pattern'`.
-      -- The sublists may be overlapping.
-      unfoldable pub find_all : (l : List α) → Array (ℕ × ℕ)
-      find_all l =
-          if is_empty m.pattern' ≡ᵖ true
-          then Array.map (λ i. (i, i)) (Array.range (length l + 1))
-          else find_all-loop (l, 0) m.to_matcher (to_array [])
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {R : α → α → Ω} where
+    mod _ ⦃dR : DecidableRel R⦄ where
+      pub pw_filter-sublist : (l : List α) → pw_filter R l <+ l
+      unfolding foldr pw_filter
+      pw_filter-sublist l = go l
+        where
+          go : (l : List α) → pw_filter R l <+ l
+          go [] = nil-sublist []
+          go (x ∷ l) =
+              by_em ((b : α) → b ∈ pw_filter R l → El (R x b))
+                (λ h. rw (pw_filter-cons_of_pos h) (Sublist.cons_cons x (go l)))
+                λ n. rw (pw_filter-cons_of_neg n) (Sublist.cons x (go l))
 
-      -- Find the start and end positions of the first infix sublist of `l` matching `m.pattern'`,
-      -- or `none` if there is no such sublist.
-      unfoldable pub find? : (l : List α) → Option (ℕ × ℕ)
-      find? l =
-          if is_empty m.pattern' ≡ᵖ true
-          then some (0, 0)
-          else (elim (Array.Matcher.next? ⦃strσα = stream_prod_nat α⦄ m.to_matcher (l, 0))
-              as (λ _. Option (ℕ × ℕ)) [
-                | none ↦ none
-                | some val ↦ some (val.0.1 - Array.PrefixTable.size m.table, val.0.1)
-              ])
+      pub pw_filter-subset : (l : List α) → pw_filter R l ⊆ₗ l
+      pw_filter-subset l = Sublist.subset (pw_filter-sublist l)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ (l pattern' : List α) where
-    -- Returns all the start and end positions of all infix sublists of `l` that match `pattern'`.
-    -- The sublists may be overlapping.
-    unfoldable pub find_all_infix : Array (ℕ × ℕ)
-    find_all_infix = Matcher.find_all (Matcher.of_list pattern') l
+      pub pairwise_pw_filter : (l : List α) → Pairwise R (pw_filter R l)
+      unfolding foldr pw_filter
+      pairwise_pw_filter l = go l
+        where
+          go : (l : List α) → Pairwise R (pw_filter R l)
+          go [] = Pairwise.nil
+          go (x ∷ l) =
+              by_em ((b : α) → b ∈ pw_filter R l → El (R x b))
+                (λ h. rw (pw_filter-cons_of_pos h) (pairwise_cons.1 (h, go l)))
+                λ n. rw (pw_filter-cons_of_neg n) (go l)
 
-    -- Returns the start and end positions of the first infix sublist of `l` that matches
-    -- `pattern'`, or `none` if there is no such sublist.
-    unfoldable pub find_infix? : Option (ℕ × ℕ)
-    find_infix? = Matcher.find? (Matcher.of_list pattern') l
+      pub pw_filter-eq_self : {l : List α} → pw_filter R l ≡ l ↔ Pairwise R l
+      unfolding foldr pw_filter
+      pw_filter-eq_self {l} = (λ e. subst (Pairwise R) e (pairwise_pw_filter l), go l)
+        where
+          go : (l : List α) → Pairwise R l → pw_filter R l ≡ l
+          go [] p = refl
+          go (x ∷ l) p =
+              let q = pairwise_cons.0 p in
+              rw (pw_filter-cons_of_pos λ b hb. q.0 b (rw (go l q.1) at hb), go l q.1)
 
-    -- Returns true iff `pattern'` occurs as an infix sublist of `l`.
-    unfoldable pub contains_infix : Bool
-    contains_infix = Option.is_some find_infix?
+      pub pw_filter-eq_selfᵖ : {l : List α} → pw_filter R l ≡ᵖ l ≡ Pairwiseᵖ R l
+      pw_filter-eq_selfᵖ {l} = eqv (pw_filter-eq_self {l = l})
 
-pub from List.Matcher use coded as List-Matcher-coded
+    pub pw_filter_idem :
+        {l : List α} ⦃dR : DecidableRel R⦄ → pw_filter R (pw_filter R l) ≡ pw_filter R l
+    pw_filter_idem {l} = pw_filter-eq_self.1 (pairwise_pw_filter l)
+
+    pub forall_mem-pw_filter :
+        ⦃dR : DecidableRel R⦄ (neg_trans : (x y z : α) → El (R x z) → El (R x y) ∨₁ El (R y z))
+        (a : α) (l : List α)
+        → ((b : α) → b ∈ pw_filter R l → El (R a b)) ↔ ((b : α) → b ∈ l → El (R a b))
+    unfolding ◌⊆ₗᵖ◌
+    forall_mem-pw_filter neg_trans a l =
+        (elim l
+            as (λ l. ((b : α) → b ∈ pw_filter R l → El (R a b)) → (b : α) → b ∈ l → El (R a b)) [
+              | nil ↦ λ _ x h. absurd (not-mem-nil h)
+              | cons x (l → IH) ↦ simp forall_mem-cons (
+                  by_em ((y : α) → y ∈ pw_filter R l → El (R x y))
+                    (λ h.
+                      simp (pw_filter-cons_of_pos h, mem-cons, forall_eq-or_imp, and_imp)
+                        λ r H. (r, IH H))
+                    λ h. rw (pw_filter-cons_of_neg h) λ H.
+                      ((elim (find? (λ y. decide (¬ᵖ R x y)) (pw_filter R l))
+                            as (λ x'.
+                              find? (λ y. decide (¬ᵖ R x y)) (pw_filter R l) ≡ x' → El (R a x)) [
+                                | none ↦ λ e. absurd (
+                                    h λ y hy.
+                                      simp (Bool.not-eq-eq-eq-not, decide-eq-false_iff_not, not-not)
+                                        at (find?-eq-none.0 e y hy))
+                                | some k ↦ λ e.
+                                    let this = find?-some e in
+                                    Or.resolve_right
+                                      (neg_trans a x k (H k (mem_of_find?-eq-some e)))
+                                      (via this (simp decide-eq-true_iffᵖ))
+                              ])
+                          refl,
+                        IH H))
+            ],
+          λ h b hb. h b (Subset.unfold (pw_filter-subset l) b hb))
+
+-- ── rulesets
+pub ruleset simps = (List.pw_filter-cons_of_pos, List.pw_filter-cons_of_neg, List.pw_filter_idem,
+    List.pw_filter-nil)

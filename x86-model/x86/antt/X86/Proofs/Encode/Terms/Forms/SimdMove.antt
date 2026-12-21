@@ -1,339 +1,277 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
-use X86.Init.{refl, eqBool, eqPair, [], ◌∷◌, Option, addBits, divBits, eqBits, modBits, mulBits, subBits, eqFin, eqList, addNat, divNat, eqNat, modNat, mulNat, subNat, eqOption}
+use X86.Init.{refl, eqBool, eqPair, addBits, divBits, eqBits, modBits, mulBits, subBits, eqFin, eqList, addNat, divNat, eqNat, modNat, mulNat, subNat, eqOption}
 use X86.Proofs.Encode.Terms.Tables.{tables}
-use X86.Proofs.Encode.PutsConstant.{Puts-imm6, Puts-imm8}
-use X86.Proofs.Encode.PutsOperand.{Puts-mmxRm, Puts-regGpr, Puts-vecReg, Puts-vecRm, Puts-vvvvVec}
-use X86.Proofs.Encode.PutsGeneral.{Puts-gprMem}
-use X86.Proofs.Encode.PutsAddress.{Puts-mem, Puts-vsib}
-use X86.Proofs.Encode.PutsVector.{Puts-form, Puts-form_invalid, Puts-form_nothing, Puts-mergeInto, Puts-merged, Puts-mmxReg, Puts-neededMask, Puts-packed, Puts-scalarForm, Puts-unary, Puts-vecDest, Puts-vecMem}
-use X86.Proofs.Encode.PutsPrefix.{Puts-addressSize, Puts-dataSeg, Puts-encoding, Puts-length, Puts-masking, Puts-mergeMask, Puts-opSize32or64, Puts-vexLength}
-use X86.Proofs.Encode.PutsRow.{Puts-Row-insertps}
-use X86.Proofs.Encode.Tactic.{Decodes, cases, end, good, of, vector, when}
+use X86.Proofs.Encode.PutsConstant.{Puts-imm8, Puts-is4}
+use X86.Proofs.Encode.PutsOperand.{Puts-maskRm, Puts-regGpr, Puts-vecReg, Puts-vecRm, Puts-vectorGpr, Puts-vvvvVec}
+use X86.Proofs.Encode.PutsAddress.{Puts-mem}
+use X86.Proofs.Encode.PutsVector.{Puts-form, Puts-gprToMask, Puts-intoMask_copy, Puts-intoMask_mem, Puts-maskOperands, Puts-maskReg, Puts-orMmx, Puts-packed, Puts-packed_invalid, Puts-shiftedUnmasked, Puts-unary, Puts-vecDest, Puts-vecMem, Puts-vecSource, Puts-vvvvMask}
+use X86.Proofs.Encode.PutsPrefix.{Puts-length, Puts-masking, Puts-vexLength}
+use X86.Proofs.Encode.Tactic.{Decodes, end, good, vector}
 use X86.Proofs.Encode.Sound.{Good-nil as nil}
-use X86.Proofs.Encode.Reads.{Puts-bind as bind}
-use X86.Encode.Map.SimdMove as EncSimdMove
-use X86.Syntax.Operand.{Address, Alignment, Encoding, GprMem, Half, Length, Masking, Merged, Packed, ScalarForm, Unary, VecDest, VecForm, VecMem, VexLength, Vsib, Writemask}
-use X86.Syntax.General.{Sign}
+use X86.Proofs.Encode.Reads.{Puts-bind as bind, Puts-map}
+use X86.Syntax.Operand.{Address, GprMem, Half, Length, MaskOperands, Masking, OrMmx, Packed, Unary, VecDest, VecForm, VecMem, VecSource, VexLength}
+use X86.Syntax.General.{Direction, Sign}
 use X86.Syntax.Instr.{Instr}
-use X86.Encode.Field
-use X86.Syntax.Simd.{Lane, Lane32Up, MmxMove, Narrowing, SimdMove, SsePrecision, Widths}
-use X86.Decode.Line.{When}
-use X86.State.Regs.{Gpr, MReg, Seg, VReg}
-use X86.Base.Size.{Size, Size16Up, Size32Up}
+use X86.Syntax.Simd.{Domain, Lane, Lane32Up, MaskMove, MaskOp, Opmask, PackSize, Shifted, ShuffleOp, SignBlend, SimdShuffle, VpermOp}
+use X86.State.Regs.{KReg, VReg}
+use X86.Base.Size.{Size, Size32Down, Size32Up}
 use X86.Base.Bits.{Bits}
 use X86.Base.Prelude.{compareNat}
 use X86.Proofs.Encode.Tactic.{◌⧺◌}
-use X86.Base.Size.{eqSize32Up}
 
-pub decodes-mmxMove_maskmovq : (seg : Seg) (addressSize : Size16Up) (src mask : MReg) → Decodes (Instr.mmxMove (MmxMove.maskmovq seg addressSize src mask))
+pub decodes-opmask_binary : (op : MaskOp) (size : Size) (dst left right : KReg) → Decodes (Instr.opmask (Opmask.binary op size dst left right))
 unfolding tables
-decodes-mmxMove_maskmovq _ _ _ _ = good (vector _) (bind _ Puts-dataSeg (bind _ Puts-addressSize (bind _ Puts-mmxReg (bind _ Puts-mmxRm end refl) refl) refl) refl) refl refl refl
+decodes-opmask_binary MaskOp.kadd Size.b8 _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-vvvvMask (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
+decodes-opmask_binary MaskOp.kadd _ _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-vvvvMask (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
+decodes-opmask_binary _ Size.b8 _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-vvvvMask (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
+decodes-opmask_binary _ _ _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-vvvvMask (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
 
-pub decodes-mmxMove_movFromInt : (size : Size32Up) (dst : MReg) (src : GprMem) → Decodes (Instr.mmxMove (MmxMove.movFromInt size dst src))
+pub decodes-opmask_kmov : (size : Size) (operands : MaskMove) → Decodes (Instr.opmask (Opmask.kmov size operands))
 unfolding tables
-decodes-mmxMove_movFromInt size _ _ = when size Size32Up.b64 (λ e. rw e (good (vector _) (bind _ Puts-mmxReg (bind _ Puts-gprMem end refl) refl) refl refl refl))
-    ⧺ good (vector _) (bind _ Puts-opSize32or64 (bind _ Puts-mmxReg (bind _ Puts-gprMem end refl) refl) refl) refl refl refl
+decodes-opmask_kmov Size.b8 (MaskMove.copy _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b8 x)) Puts-intoMask_copy) refl refl refl
+decodes-opmask_kmov Size.b8 (MaskMove.fromGpr _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b8 x)) Puts-gprToMask) refl refl refl
+decodes-opmask_kmov Size.b8 (MaskMove.toGpr _ _) = good (vector _) (bind _ Puts-regGpr (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b8 (MaskMove.fromMem _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b8 x)) Puts-intoMask_mem) refl refl refl
+decodes-opmask_kmov Size.b8 (MaskMove.toMem _ _) = good (vector _) (bind _ Puts-mem (bind _ Puts-maskReg end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b16 (MaskMove.copy _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b16 x)) Puts-intoMask_copy) refl refl refl
+decodes-opmask_kmov Size.b16 (MaskMove.fromGpr _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b16 x)) Puts-gprToMask) refl refl refl
+decodes-opmask_kmov Size.b16 (MaskMove.toGpr _ _) = good (vector _) (bind _ Puts-regGpr (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b16 (MaskMove.fromMem _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b16 x)) Puts-intoMask_mem) refl refl refl
+decodes-opmask_kmov Size.b16 (MaskMove.toMem _ _) = good (vector _) (bind _ Puts-mem (bind _ Puts-maskReg end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b32 (MaskMove.copy _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b32 x)) Puts-intoMask_copy) refl refl refl
+decodes-opmask_kmov Size.b32 (MaskMove.fromGpr _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b32 x)) Puts-gprToMask) refl refl refl
+decodes-opmask_kmov Size.b32 (MaskMove.toGpr _ _) = good (vector _) (bind _ Puts-regGpr (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b32 (MaskMove.fromMem _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b32 x)) Puts-intoMask_mem) refl refl refl
+decodes-opmask_kmov Size.b32 (MaskMove.toMem _ _) = good (vector _) (bind _ Puts-mem (bind _ Puts-maskReg end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b64 (MaskMove.copy _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b64 x)) Puts-intoMask_copy) refl refl refl
+decodes-opmask_kmov Size.b64 (MaskMove.fromGpr _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b64 x)) Puts-gprToMask) refl refl refl
+decodes-opmask_kmov Size.b64 (MaskMove.toGpr _ _) = good (vector _) (bind _ Puts-regGpr (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_kmov Size.b64 (MaskMove.fromMem _ _) = good (vector _) (Puts-map (λ x. Instr.opmask (Opmask.kmov Size.b64 x)) Puts-intoMask_mem) refl refl refl
+decodes-opmask_kmov Size.b64 (MaskMove.toMem _ _) = good (vector _) (bind _ Puts-mem (bind _ Puts-maskReg end refl) refl) refl refl refl
 
-pub decodes-mmxMove_movToInt : (size : Size32Up) (dst : GprMem) (src : MReg) → Decodes (Instr.mmxMove (MmxMove.movToInt size dst src))
+pub decodes-opmask_knot : (size : Size) (dst src : KReg) → Decodes (Instr.opmask (Opmask.knot size dst src))
 unfolding tables
-decodes-mmxMove_movToInt size _ _ = when size Size32Up.b64 (λ e. rw e (good (vector _) (bind _ Puts-gprMem (bind _ Puts-mmxReg end refl) refl) refl refl refl))
-    ⧺ good (vector _) (bind _ Puts-opSize32or64 (bind _ Puts-gprMem (bind _ Puts-mmxReg end refl) refl) refl) refl refl refl
+decodes-opmask_knot Size.b8 _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_knot _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm end refl) refl) refl refl refl
 
-pub decodes-mmxMove_movdq2q : (dst : MReg) (src : VReg) → Decodes (Instr.mmxMove (MmxMove.movdq2q dst src))
+pub decodes-opmask_kortest : (size : Size) (left right : KReg) → Decodes (Instr.opmask (Opmask.kortest size left right))
 unfolding tables
-decodes-mmxMove_movdq2q _ _ = good (vector _) (bind _ Puts-mmxReg (bind _ Puts-vecRm end refl) refl) refl refl refl
+decodes-opmask_kortest Size.b8 _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_kortest _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm end refl) refl) refl refl refl
 
-pub decodes-mmxMove_movntq : (dst : Address) (src : MReg) → Decodes (Instr.mmxMove (MmxMove.movntq dst src))
+pub decodes-opmask_kshift : (direction : Direction) (size : Size) (dst src : KReg) (count : Bits 8) → Decodes (Instr.opmask (Opmask.kshift direction size dst src count))
 unfolding tables
-decodes-mmxMove_movntq _ _ = good (vector _) (bind _ Puts-mem (bind _ Puts-mmxReg end refl) refl) refl refl refl
+decodes-opmask_kshift Direction.left Size.b8 _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm (bind _ Puts-imm8 end refl) refl) refl) refl refl refl
+decodes-opmask_kshift Direction.left _ _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm (bind _ Puts-imm8 end refl) refl) refl) refl refl refl
+decodes-opmask_kshift Direction.right Size.b8 _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm (bind _ Puts-imm8 end refl) refl) refl) refl refl refl
+decodes-opmask_kshift Direction.right _ _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm (bind _ Puts-imm8 end refl) refl) refl) refl refl refl
 
-pub decodes-mmxMove_movq : (dst src : MReg) → Decodes (Instr.mmxMove (MmxMove.movq dst src))
+pub decodes-opmask_ktest : (size : Size) (left right : KReg) → Decodes (Instr.opmask (Opmask.ktest size left right))
 unfolding tables
-decodes-mmxMove_movq _ _ = good (vector _) (bind _ Puts-mmxReg (bind _ Puts-mmxRm end refl) refl) refl refl refl
-    ⧺ good (vector _) (bind _ Puts-mmxRm (bind _ Puts-mmxReg end refl) refl) refl refl refl
+decodes-opmask_ktest Size.b8 _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm end refl) refl) refl refl refl
+decodes-opmask_ktest _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-maskRm end refl) refl) refl refl refl
 
-pub decodes-mmxMove_movq2dq : (dst : VReg) (src : MReg) → Decodes (Instr.mmxMove (MmxMove.movq2dq dst src))
+pub decodes-opmask_kunpck : (half : Size32Down) (dst high low : KReg) → Decodes (Instr.opmask (Opmask.kunpck half dst high low))
 unfolding tables
-decodes-mmxMove_movq2dq _ _ = good (vector _) (bind _ Puts-vecReg (bind _ Puts-mmxRm end refl) refl) refl refl refl
+decodes-opmask_kunpck Size32Down.b8 _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-vvvvMask (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
+decodes-opmask_kunpck _ _ _ _ = good (vector _) (bind _ Puts-maskReg (bind _ Puts-vvvvMask (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
 
-pub decodes-mmxMove_pextrw : (dst : Gpr) (src : MReg) (index : Bits 8) → Decodes (Instr.mmxMove (MmxMove.pextrw dst src index))
+pub decodes-opmask_maskToLanes : (lane : Size) (length : Length) (dst : VReg) (src : KReg) → Decodes (Instr.opmask (Opmask.maskToLanes lane length dst src))
 unfolding tables
-decodes-mmxMove_pextrw _ _ _ = good (vector _) (bind _ Puts-regGpr (bind _ Puts-mmxRm (bind _ Puts-imm8 end refl) refl) refl) refl refl refl
+decodes-opmask_maskToLanes Size.b8 _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
+decodes-opmask_maskToLanes _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
 
-pub decodes-mmxMove_pinsrw : (dst : MReg) (src : GprMem) (index : Bits 8) → Decodes (Instr.mmxMove (MmxMove.pinsrw dst src index))
+pub decodes-opmask_signsToMask : (lane : Size) (length : Length) (dst : KReg) (src : VReg) → Decodes (Instr.opmask (Opmask.signsToMask lane length dst src))
 unfolding tables
-decodes-mmxMove_pinsrw _ _ _ = good (vector _) (bind _ Puts-mmxReg (bind _ Puts-gprMem (bind _ Puts-imm8 end refl) refl) refl) refl refl refl
+decodes-opmask_signsToMask Size.b8 _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-maskReg (bind _ Puts-vecRm end refl) refl) refl) refl refl refl
+decodes-opmask_signsToMask _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-maskReg (bind _ Puts-vecRm end refl) refl) refl) refl refl refl
 
-pub decodes-mmxMove_pmovmskb : (dst : Gpr) (src : MReg) → Decodes (Instr.mmxMove (MmxMove.pmovmskb dst src))
+pub decodes-opmask_vpbroadcastmb2q : (length : Length) (dst : VReg) (src : KReg) → Decodes (Instr.opmask (Opmask.vpbroadcastmb2q length dst src))
 unfolding tables
-decodes-mmxMove_pmovmskb _ _ = good (vector _) (bind _ Puts-regGpr (bind _ Puts-mmxRm end refl) refl) refl refl refl
+decodes-opmask_vpbroadcastmb2q _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_duplicateHalf : (half : Half) (operands : Unary VecMem) → Decodes (Instr.simdMove (SimdMove.duplicateHalf half operands))
+pub decodes-opmask_vpbroadcastmw2d : (length : Length) (dst : VReg) (src : KReg) → Decodes (Instr.opmask (Opmask.vpbroadcastmw2d length dst src))
 unfolding tables
-decodes-simdMove_duplicateHalf Half.low _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
-decodes-simdMove_duplicateHalf Half.high _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+decodes-opmask_vpbroadcastmw2d _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-maskRm end refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_extractps : (encoding : Encoding) (dst : GprMem) (src : VReg) (index : Bits 8) → Decodes (Instr.simdMove (SimdMove.extractps encoding dst src index))
+pub decodes-simdShuffle_blend : (lane : Lane) (operands : Packed ⊥) (control : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.blend lane operands control))
 unfolding tables
-decodes-simdMove_extractps _ _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_blend Lane.b8 _ _ = nil
+decodes-simdShuffle_blend Lane.b64 _ _ = nil
+decodes-simdShuffle_blend _ _ _ = good (vector _) (bind _ Puts-packed_invalid (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_extrq : (dst control : VReg) → Decodes (Instr.simdMove (SimdMove.extrq dst control))
+pub decodes-simdShuffle_blendv : (lane : Size) (operands : SignBlend) → Decodes (Instr.simdShuffle (SimdShuffle.blendv lane operands))
 unfolding tables
-decodes-simdMove_extrq _ _ = good (vector _) (bind _ Puts-vecReg (bind _ Puts-vecRm end refl) refl) refl refl refl
+decodes-simdShuffle_blendv Size.b16 (SignBlend.legacy _ _) = nil
+decodes-simdShuffle_blendv Size.b16 (SignBlend.vex _ _ _ _ _) = nil
+decodes-simdShuffle_blendv _ (SignBlend.legacy _ _) = good (vector _) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl refl refl
+decodes-simdShuffle_blendv _ (SignBlend.vex _ _ _ _ _) = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vvvvVec (bind _ Puts-vecMem (bind _ Puts-is4 end refl) refl) refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_extrqImm : (dst : VReg) (length index : Bits 6) → Decodes (Instr.simdMove (SimdMove.extrqImm dst length index))
+pub decodes-simdShuffle_pack : (sign : Sign) (size : PackSize) (operands : OrMmx (Packed VecSource)) → Decodes (Instr.simdShuffle (SimdShuffle.pack sign size operands))
 unfolding tables
-decodes-simdMove_extrqImm _ _ _ = good (vector _) (bind _ Puts-vecRm (bind _ Puts-imm6 (bind _ Puts-imm6 end refl) refl) refl) refl refl refl
+decodes-simdShuffle_pack Sign.unsigned PackSize.wb _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+decodes-simdShuffle_pack Sign.unsigned PackSize.dw _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+decodes-simdShuffle_pack Sign.signed PackSize.wb _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+decodes-simdShuffle_pack Sign.signed PackSize.dw _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
 
-pub decodes-simdMove_insertps : (operands : Merged Unit VecMem) (srcIndex dstIndex : Bits 2) (zeroed : Bits 4) → Decodes (Instr.simdMove (SimdMove.insertps operands srcIndex dstIndex zeroed))
+pub decodes-simdShuffle_palignr : (operands : OrMmx (Packed VecMem)) (count : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.palignr operands count))
 unfolding tables
-decodes-simdMove_insertps _ _ _ _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-vecMem)) Puts-Row-insertps refl) refl refl refl
+decodes-simdShuffle_palignr _ _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecMem) refl refl refl) refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_insertq : (dst src : VReg) → Decodes (Instr.simdMove (SimdMove.insertq dst src))
+pub decodes-simdShuffle_pshufb : (operands : OrMmx (Packed VecMem)) → Decodes (Instr.simdShuffle (SimdShuffle.pshufb operands))
 unfolding tables
-decodes-simdMove_insertq _ _ = good (vector _) (bind _ Puts-vecReg (bind _ Puts-vecRm end refl) refl) refl refl refl
+decodes-simdShuffle_pshufb _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecMem) refl refl refl) refl) end refl) refl refl refl
 
-pub decodes-simdMove_insertqImm : (dst src : VReg) (length index : Bits 6) → Decodes (Instr.simdMove (SimdMove.insertqImm dst src length index))
+pub decodes-simdShuffle_shiftBytes : (direction : Direction) (operands : Shifted) (count : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.shiftBytes direction operands count))
 unfolding tables
-decodes-simdMove_insertqImm _ _ _ _ = good (vector _) (bind _ Puts-vecReg (bind _ Puts-vecRm (bind _ Puts-imm6 (bind _ Puts-imm6 end refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_shiftBytes Direction.left _ _ = good (vector _) (bind _ Puts-shiftedUnmasked (bind _ Puts-imm8 end refl) refl) refl refl refl
+decodes-simdShuffle_shiftBytes Direction.right _ _ = good (vector _) (bind _ Puts-shiftedUnmasked (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_lddqu : (form : VecForm ⊥) (dst : VReg) (src : Address) → Decodes (Instr.simdMove (SimdMove.lddqu form dst src))
+pub decodes-simdShuffle_shuffle : (op : ShuffleOp) (operands : OrMmx (Unary VecSource)) (control : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.shuffle op operands control))
 unfolding tables
-decodes-simdMove_lddqu _ _ _ = good (vector _) (bind _ Puts-form_invalid (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_shuffle ShuffleOp.pshuflw _ _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-unary _ (λ _. Puts-vecSource) refl refl refl) refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
+decodes-simdShuffle_shuffle _ _ _ = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-unary _ (λ _. Puts-vecSource) refl refl refl) refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_maskmovdqu : (encoding : Encoding) (seg : Seg) (addressSize : Size16Up) (src mask : VReg) → Decodes (Instr.simdMove (SimdMove.maskmovdqu encoding seg addressSize src mask))
+pub decodes-simdShuffle_shufp : (lane : Size32Up) (operands : Packed VecSource) (control : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.shufp lane operands control))
 unfolding tables
-decodes-simdMove_maskmovdqu _ _ _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-dataSeg (bind _ Puts-addressSize (bind _ Puts-vecReg (bind _ Puts-vecRm end refl) refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_shufp Size32Up.b32 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
+decodes-simdShuffle_shufp Size32Up.b64 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_mov : (alignment : Alignment) (lane : Lane) (form : VecForm Masking) (dst : VReg) (src : VecMem) → Decodes (Instr.simdMove (SimdMove.mov alignment lane form dst src))
+pub decodes-simdShuffle_unpck : (half : Half) (lane : Lane) (operands : OrMmx (Packed VecSource)) → Decodes (Instr.simdShuffle (SimdShuffle.unpck half lane operands))
 unfolding tables
-decodes-simdMove_mov Alignment.unaligned Lane.b8 _ _ (VecMem.reg _) = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl refl refl
-    ⧺ good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecRm (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_mov Alignment.unaligned Lane.b8 _ _ (VecMem.mem _) = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl refl refl
-decodes-simdMove_mov Alignment.unaligned _ _ _ (VecMem.reg _) = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl refl refl
-    ⧺ good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecRm (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_mov Alignment.unaligned _ _ _ (VecMem.mem _) = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl refl refl
-decodes-simdMove_mov Alignment.aligned Lane.b8 _ _ (VecMem.reg _) = nil
-decodes-simdMove_mov Alignment.aligned Lane.b8 _ _ (VecMem.mem _) = nil
-decodes-simdMove_mov Alignment.aligned Lane.b16 _ _ (VecMem.reg _) = nil
-decodes-simdMove_mov Alignment.aligned Lane.b16 _ _ (VecMem.mem _) = nil
-decodes-simdMove_mov Alignment.aligned _ _ _ (VecMem.reg _) = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl refl refl
-    ⧺ good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecRm (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_mov Alignment.aligned _ _ _ (VecMem.mem _) = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_unpck Half.low Lane.single (OrMmx.mmx _ _) = nil
+decodes-simdShuffle_unpck Half.low Lane.single (OrMmx.vec _) = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_unpck Half.low Lane.double (OrMmx.mmx _ _) = nil
+decodes-simdShuffle_unpck Half.low Lane.double (OrMmx.vec _) = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_unpck Half.low _ (OrMmx.mmx _ _) = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+decodes-simdShuffle_unpck Half.low _ (OrMmx.vec _) = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+    ⧺ nil
+decodes-simdShuffle_unpck Half.high Lane.single (OrMmx.mmx _ _) = nil
+decodes-simdShuffle_unpck Half.high Lane.single (OrMmx.vec _) = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_unpck Half.high Lane.double (OrMmx.mmx _ _) = nil
+decodes-simdShuffle_unpck Half.high Lane.double (OrMmx.vec _) = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_unpck Half.high _ (OrMmx.mmx _ _) = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+decodes-simdShuffle_unpck Half.high _ (OrMmx.vec _) = good (vector _) (bind _ (Puts-orMmx _ (λ _. Puts-packed _ (λ _. Puts-vecSource) refl refl refl) refl) end refl) refl refl refl
+    ⧺ nil
 
-pub decodes-simdMove_movFromInt : (encoding : Encoding) (lane : Size16Up) (dst : VReg) (src : GprMem) → Decodes (Instr.simdMove (SimdMove.movFromInt encoding lane dst src))
+pub decodes-simdShuffle_valign : (lane : Size32Up) (operands : Packed VecSource) (count : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.valign lane operands count))
 unfolding tables
-decodes-simdMove_movFromInt encoding lane dst src = of (EncSimdMove.fromInt [ Field.encoding encoding, Field.vecReg dst, Field.gprMem src ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecReg (bind _ Puts-gprMem end refl) refl) refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecReg (bind _ Puts-gprMem end refl) refl) refl) refl refl refl) ]))
-    ⧺ of (EncSimdMove.lowestLoad When.memory [ Field.encoding encoding, Field.vecReg dst, Field.gprMem src ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecReg (bind _ Puts-gprMem end refl) refl) refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecReg (bind _ Puts-gprMem end refl) refl) refl) refl refl refl) ]))
+decodes-simdShuffle_valign Size32Up.b32 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
+decodes-simdShuffle_valign Size32Up.b64 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_movHalf : (precision : SsePrecision) (half : Half) (operands : Merged Unit VecMem) → Decodes (Instr.simdMove (SimdMove.movHalf precision half operands))
+pub decodes-simdShuffle_vblendm : (lane : Lane) (operands : Packed VecSource) → Decodes (Instr.simdShuffle (SimdShuffle.vblendm lane operands))
 unfolding tables
-decodes-simdMove_movHalf SsePrecision.single Half.low _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-vecMem)) end refl) refl refl refl
-decodes-simdMove_movHalf SsePrecision.single Half.high _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-vecMem)) end refl) refl refl refl
-decodes-simdMove_movHalf SsePrecision.double Half.low _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-vecMem)) end refl) refl refl refl
-decodes-simdMove_movHalf SsePrecision.double Half.high _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-vecMem)) end refl) refl refl refl
+decodes-simdShuffle_vblendm Lane.b8 _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vblendm _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
 
-pub decodes-simdMove_movHalfStore : (precision : SsePrecision) (half : Half) (encoding : Encoding) (dst : Address) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movHalfStore precision half encoding dst src))
+pub decodes-simdShuffle_vbroadcast : (lane : Lane) (operands : Unary VecMem) → Decodes (Instr.simdShuffle (SimdShuffle.vbroadcast lane operands))
 unfolding tables
-decodes-simdMove_movHalfStore SsePrecision.single Half.low _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movHalfStore SsePrecision.single Half.high _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movHalfStore SsePrecision.double Half.low _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movHalfStore SsePrecision.double Half.high _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vbroadcast Lane.single _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+    ⧺ good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+    ⧺ good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vbroadcast Lane.double _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+    ⧺ good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+    ⧺ good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vbroadcast _ _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
 
-pub decodes-simdMove_movLowest : (encoding : Encoding) (lane : Size16Up) (dst src : VReg) → Decodes (Instr.simdMove (SimdMove.movLowest encoding lane dst src))
+pub decodes-simdShuffle_vbroadcast32x2 : (domain : Domain) (length : Length) (masking : Masking) (dst : VReg) (src : VecMem) → Decodes (Instr.simdShuffle (SimdShuffle.vbroadcast32x2 domain length masking dst src))
 unfolding tables
-decodes-simdMove_movLowest encoding lane dst src = of (EncSimdMove.lowestLoad When.register [ Field.encoding encoding, Field.vecReg dst, Field.vecRm src ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecReg (bind _ Puts-vecRm end refl) refl) refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecReg (bind _ Puts-vecRm end refl) refl) refl) refl refl refl) ]))
-    ⧺ of (EncSimdMove.lowestStore When.register [ Field.encoding encoding, Field.vecRm dst, Field.vecReg src ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecRm (bind _ Puts-vecReg end refl) refl) refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-vecRm (bind _ Puts-vecReg end refl) refl) refl) refl refl refl) ]))
+decodes-simdShuffle_vbroadcast32x2 Domain.int _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_vbroadcast32x2 Domain.float _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_movScalar : (lane : Size16Up) (operands : Merged Masking VReg) → Decodes (Instr.simdMove (SimdMove.movScalar lane operands))
+pub decodes-simdShuffle_vbroadcastBlock : (lane : Lane32Up) (block : VexLength) (form : VecForm Masking) (dst : VReg) (src : Address) → Decodes (Instr.simdShuffle (SimdShuffle.vbroadcastBlock lane block form dst src))
 unfolding tables
-decodes-simdMove_movScalar lane operands = of (EncSimdMove.scalarMove 16 When.register [ Field.merged Field.masking Field.vecReg Field.vecRm operands ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ (Puts-merged _ _ _ (λ _. Puts-masking) (λ _. Puts-vecReg) (λ _. Puts-vecRm) refl refl refl) end refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ (Puts-merged _ _ _ (λ _. Puts-masking) (λ _. Puts-vecReg) (λ _. Puts-vecRm) refl refl refl) end refl) refl refl refl) ]))
-    ⧺ of (EncSimdMove.scalarMove 17 When.register [ Field.merged Field.masking Field.vecRm Field.vecReg operands ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ (Puts-merged _ _ _ (λ _. Puts-masking) (λ _. Puts-vecRm) (λ _. Puts-vecReg) refl refl refl) end refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ (Puts-merged _ _ _ (λ _. Puts-masking) (λ _. Puts-vecRm) (λ _. Puts-vecReg) refl refl refl) end refl) refl refl refl) ]))
+decodes-simdShuffle_vbroadcastBlock Lane32Up.b32 VexLength.v128 _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vbroadcastBlock Lane32Up.b32 VexLength.v256 _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vbroadcastBlock _ VexLength.v128 _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vbroadcastBlock _ VexLength.v256 _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_movScalarLoad : (lane : Size16Up) (form : ScalarForm Masking) (dst : VReg) (src : Address) → Decodes (Instr.simdMove (SimdMove.movScalarLoad lane form dst src))
+pub decodes-simdShuffle_vcompress : (lane : Lane) (operands : VecDest) → Decodes (Instr.simdShuffle (SimdShuffle.vcompress lane operands))
 unfolding tables
-decodes-simdMove_movScalarLoad Size16Up.b16 _ _ _ = good (vector _) (bind _ (Puts-scalarForm _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
-decodes-simdMove_movScalarLoad _ _ _ _ = good (vector _) (bind _ (Puts-scalarForm _ (λ _. Puts-masking) refl refl refl) (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vcompress Lane.b8 _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
+decodes-simdShuffle_vcompress _ _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
 
-pub decodes-simdMove_movScalarStore : (lane : Size16Up) (form : ScalarForm (Option Writemask)) (dst : Address) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movScalarStore lane form dst src))
+pub decodes-simdShuffle_vexpand : (lane : Lane) (length : Length) (masking : Masking) (dst : VReg) (src : VecMem) → Decodes (Instr.simdShuffle (SimdShuffle.vexpand lane length masking dst src))
 unfolding tables
-decodes-simdMove_movScalarStore Size16Up.b16 _ _ _ = good (vector _) (bind _ (Puts-scalarForm _ (λ _. Puts-mergeMask) refl refl refl) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movScalarStore _ _ _ _ = good (vector _) (bind _ (Puts-scalarForm _ (λ _. Puts-mergeMask) refl refl refl) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vexpand Lane.b8 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_vexpand _ _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-vecMem end refl) refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_movStore : (alignment : Alignment) (lane : Lane) (form : VecForm (Option Writemask)) (dst : Address) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movStore alignment lane form dst src))
+pub decodes-simdShuffle_vpbroadcastGpr : (lane : Size) (length : Length) (masking : Masking) (dst : VReg) (src : GprMem) → Decodes (Instr.simdShuffle (SimdShuffle.vpbroadcastGpr lane length masking dst src))
 unfolding tables
-decodes-simdMove_movStore Alignment.unaligned Lane.b8 _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-mergeMask) refl refl refl) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movStore Alignment.unaligned _ _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-mergeMask) refl refl refl) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movStore Alignment.aligned Lane.b8 _ _ _ = nil
-decodes-simdMove_movStore Alignment.aligned Lane.b16 _ _ _ = nil
-decodes-simdMove_movStore Alignment.aligned _ _ _ _ = good (vector _) (bind _ (Puts-form _ (λ _. Puts-mergeMask) refl refl refl) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vpbroadcastGpr Size.b8 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-vectorGpr end refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_vpbroadcastGpr _ _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-vectorGpr end refl) refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_movToInt : (encoding : Encoding) (lane : Size16Up) (dst : GprMem) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movToInt encoding lane dst src))
+pub decodes-simdShuffle_vperm : (op : VpermOp) (lane : Lane) (operands : Packed VecSource) → Decodes (Instr.simdShuffle (SimdShuffle.vperm op lane operands))
 unfolding tables
-decodes-simdMove_movToInt encoding lane dst src = of (EncSimdMove.toInt [ Field.encoding encoding, Field.gprMem dst, Field.vecReg src ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl) ]))
-    ⧺ of (EncSimdMove.lowestStore When.memory [ Field.encoding encoding, Field.gprMem dst, Field.vecReg src ] lane) (cases lane (elim [ Size16Up.b16 ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl) | _ ↦ λ e. simp e (good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl) ]))
+decodes-simdShuffle_vperm VpermOp.vperm Lane.b32 _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+    ⧺ good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vperm VpermOp.vperm Lane.single _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+    ⧺ good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vperm VpermOp.vperm _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vperm _ Lane.b8 _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vperm _ _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
 
-pub decodes-simdMove_movddup : (operands : Unary VecMem) → Decodes (Instr.simdMove (SimdMove.movddup operands))
+pub decodes-simdShuffle_vperm2 : (domain : Domain) (dst left : VReg) (right : VecMem) (control : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.vperm2 domain dst left right control))
 unfolding tables
-decodes-simdMove_movddup _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vperm2 Domain.int _ _ _ _ = good (vector _) (bind _ Puts-vecReg (bind _ Puts-vvvvVec (bind _ Puts-vecMem (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
+decodes-simdShuffle_vperm2 Domain.float _ _ _ _ = good (vector _) (bind _ Puts-vecReg (bind _ Puts-vvvvVec (bind _ Puts-vecMem (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
 
-pub decodes-simdMove_movmsk : (lane : Size32Up) (form : VecForm ⊥) (dst : Gpr) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movmsk lane form dst src))
+pub decodes-simdShuffle_vpermil : (lane : Size32Up) (operands : Packed VecSource) → Decodes (Instr.simdShuffle (SimdShuffle.vpermil lane operands))
 unfolding tables
-decodes-simdMove_movmsk Size32Up.b32 _ _ _ = good (vector _) (bind _ Puts-form_invalid (bind _ Puts-regGpr (bind _ Puts-vecRm end refl) refl) refl) refl refl refl
-decodes-simdMove_movmsk Size32Up.b64 _ _ _ = good (vector _) (bind _ Puts-form_invalid (bind _ Puts-regGpr (bind _ Puts-vecRm end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vpermil Size32Up.b32 _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
+decodes-simdShuffle_vpermil Size32Up.b64 _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
 
-pub decodes-simdMove_movntScalar : (lane : Size32Up) (dst : Address) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movntScalar lane dst src))
+pub decodes-simdShuffle_vpmultishiftqb : (operands : Packed VecSource) → Decodes (Instr.simdShuffle (SimdShuffle.vpmultishiftqb operands))
 unfolding tables
-decodes-simdMove_movntScalar Size32Up.b32 _ _ = good (vector _) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl refl refl
-decodes-simdMove_movntScalar Size32Up.b64 _ _ = good (vector _) (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl refl refl
+decodes-simdShuffle_vpmultishiftqb _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) end refl) refl refl refl
 
-pub decodes-simdMove_movntdq : (form : VecForm Unit) (dst : Address) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movntdq form dst src))
+pub decodes-simdShuffle_vpshufbitqmb : (operands : MaskOperands VecMem) → Decodes (Instr.simdShuffle (SimdShuffle.vpshufbitqmb operands))
 unfolding tables
-decodes-simdMove_movntdq _ _ _ = good (vector _) (bind _ Puts-form_nothing (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vpshufbitqmb _ = good (vector _) (bind _ (Puts-maskOperands _ (λ _. Puts-vecMem) refl) end refl) refl refl refl
 
-pub decodes-simdMove_movntdqa : (form : VecForm Unit) (dst : VReg) (src : Address) → Decodes (Instr.simdMove (SimdMove.movntdqa form dst src))
+pub decodes-simdShuffle_vshuf : (lane : Lane32Up) (operands : Packed VecSource) (control : Bits 8) → Decodes (Instr.simdShuffle (SimdShuffle.vshuf lane operands control))
 unfolding tables
-decodes-simdMove_movntdqa _ _ _ = good (vector _) (bind _ Puts-form_nothing (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl refl refl
+decodes-simdShuffle_vshuf Lane32Up.b32 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
+decodes-simdShuffle_vshuf _ _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecSource) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
 
-pub decodes-simdMove_movntp : (precision : SsePrecision) (form : VecForm Unit) (dst : Address) (src : VReg) → Decodes (Instr.simdMove (SimdMove.movntp precision form dst src))
+pub decodes-opmask : (i : Opmask) → Decodes (Instr.opmask i)
 unfolding tables
-decodes-simdMove_movntp SsePrecision.single _ _ _ = good (vector _) (bind _ Puts-form_nothing (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
-decodes-simdMove_movntp SsePrecision.double _ _ _ = good (vector _) (bind _ Puts-form_nothing (bind _ Puts-mem (bind _ Puts-vecReg end refl) refl) refl) refl refl refl
+decodes-opmask (Opmask.kmov size operands) = decodes-opmask_kmov size operands
+decodes-opmask (Opmask.binary op size1 dst left1 right1) = decodes-opmask_binary op size1 dst left1 right1
+decodes-opmask (Opmask.knot size2 dst1 src) = decodes-opmask_knot size2 dst1 src
+decodes-opmask (Opmask.kshift direction size3 dst2 src1 count) = decodes-opmask_kshift direction size3 dst2 src1 count
+decodes-opmask (Opmask.kunpck half dst3 high low) = decodes-opmask_kunpck half dst3 high low
+decodes-opmask (Opmask.ktest size4 left2 right2) = decodes-opmask_ktest size4 left2 right2
+decodes-opmask (Opmask.kortest size5 left3 right3) = decodes-opmask_kortest size5 left3 right3
+decodes-opmask (Opmask.signsToMask lane length dst4 src2) = decodes-opmask_signsToMask lane length dst4 src2
+decodes-opmask (Opmask.maskToLanes lane1 length1 dst5 src3) = decodes-opmask_maskToLanes lane1 length1 dst5 src3
+decodes-opmask (Opmask.vpbroadcastmb2q length2 dst6 src4) = decodes-opmask_vpbroadcastmb2q length2 dst6 src4
+decodes-opmask (Opmask.vpbroadcastmw2d length3 dst7 src5) = decodes-opmask_vpbroadcastmw2d length3 dst7 src5
 
-pub decodes-simdMove_narrow : (narrowing : Narrowing) (widths : Widths) (operands : VecDest) → Decodes (Instr.simdMove (SimdMove.narrow narrowing widths operands))
+pub decodes-simdShuffle : (i : SimdShuffle) → Decodes (Instr.simdShuffle i)
 unfolding tables
-decodes-simdMove_narrow Narrowing.truncate Widths.bw _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
-decodes-simdMove_narrow Narrowing.truncate _ _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
-decodes-simdMove_narrow (Narrowing.saturate Sign.unsigned) Widths.bw _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
-decodes-simdMove_narrow (Narrowing.saturate Sign.unsigned) _ _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
-decodes-simdMove_narrow (Narrowing.saturate Sign.signed) Widths.bw _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
-decodes-simdMove_narrow (Narrowing.saturate Sign.signed) _ _ = good (vector _) (bind _ Puts-vecDest end refl) refl refl refl
-
-pub decodes-simdMove_pextr : (encoding : Encoding) (lane : Size) (dst : GprMem) (src : VReg) (index : Bits 8) → Decodes (Instr.simdMove (SimdMove.pextr encoding lane dst src index))
-unfolding tables
-decodes-simdMove_pextr _ Size.b16 (GprMem.reg _) _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-regGpr (bind _ Puts-vecRm (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
-    ⧺ good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_pextr _ Size.b16 _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_pextr _ _ _ _ _ = good (vector _) (bind _ Puts-encoding (bind _ Puts-gprMem (bind _ Puts-vecReg (bind _ Puts-imm8 end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_pinsr : (lane : Size) (operands : Merged Unit GprMem) (index : Bits 8) → Decodes (Instr.simdMove (SimdMove.pinsr lane operands index))
-unfolding tables
-decodes-simdMove_pinsr Size.b8 _ _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-gprMem)) (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_pinsr _ _ _ = good (vector _) (bind _ (Puts-mergeInto _ (λ _. Puts-gprMem)) (bind _ Puts-imm8 end refl) refl) refl refl refl
-
-pub decodes-simdMove_pmovmskb : (form : VecForm ⊥) (dst : Gpr) (src : VReg) → Decodes (Instr.simdMove (SimdMove.pmovmskb form dst src))
-unfolding tables
-decodes-simdMove_pmovmskb _ _ _ = good (vector _) (bind _ Puts-form_invalid (bind _ Puts-regGpr (bind _ Puts-vecRm end refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_vextract : (lane : Lane32Up) (block : VexLength) (operands : VecDest) (index : Bits 8) → Decodes (Instr.simdMove (SimdMove.vextract lane block operands index))
-unfolding tables
-decodes-simdMove_vextract Lane32Up.b32 VexLength.v128 _ _ = good (vector _) (bind _ Puts-vecDest (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_vextract Lane32Up.b32 VexLength.v256 _ _ = good (vector _) (bind _ Puts-vecDest (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_vextract _ VexLength.v128 _ _ = good (vector _) (bind _ Puts-vecDest (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_vextract _ VexLength.v256 _ _ = good (vector _) (bind _ Puts-vecDest (bind _ Puts-imm8 end refl) refl) refl refl refl
-
-pub decodes-simdMove_vgather : (lane : Lane32Up) (index : Size32Up) (length : Length) (dst : VReg) (src : Vsib) (mask : Writemask) → Decodes (Instr.simdMove (SimdMove.vgather lane index length dst src mask))
-unfolding tables
-decodes-simdMove_vgather Lane32Up.b32 Size32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vgather Lane32Up.b32 Size32Up.b64 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vgather _ Size32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vgather _ Size32Up.b64 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_vgatherVex : (lane : Lane32Up) (index : Size32Up) (length : VexLength) (dst : VReg) (src : Vsib) (mask : VReg) → Decodes (Instr.simdMove (SimdMove.vgatherVex lane index length dst src mask))
-unfolding tables
-decodes-simdMove_vgatherVex Lane32Up.b32 Size32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-vvvvVec end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vgatherVex Lane32Up.b32 Size32Up.b64 _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-vvvvVec end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vgatherVex _ Size32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-vvvvVec end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vgatherVex _ Size32Up.b64 _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vsib (bind _ Puts-vvvvVec end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_vinsert : (lane : Lane32Up) (block : VexLength) (operands : Packed VecMem) (index : Bits 8) → Decodes (Instr.simdMove (SimdMove.vinsert lane block operands index))
-unfolding tables
-decodes-simdMove_vinsert Lane32Up.b32 VexLength.v128 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecMem) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_vinsert Lane32Up.b32 VexLength.v256 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecMem) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_vinsert _ VexLength.v128 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecMem) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
-decodes-simdMove_vinsert _ VexLength.v256 _ _ = good (vector _) (bind _ (Puts-packed _ (λ _. Puts-vecMem) refl refl refl) (bind _ Puts-imm8 end refl) refl) refl refl refl
-
-pub decodes-simdMove_vmaskmovLoad : (lane : Lane32Up) (length : VexLength) (dst mask : VReg) (src : Address) → Decodes (Instr.simdMove (SimdMove.vmaskmovLoad lane length dst mask src))
-unfolding tables
-decodes-simdMove_vmaskmovLoad Lane32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vvvvVec (bind _ Puts-mem end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vmaskmovLoad _ _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-vecReg (bind _ Puts-vvvvVec (bind _ Puts-mem end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_vmaskmovStore : (lane : Lane32Up) (length : VexLength) (dst : Address) (mask src : VReg) → Decodes (Instr.simdMove (SimdMove.vmaskmovStore lane length dst mask src))
-unfolding tables
-decodes-simdMove_vmaskmovStore Lane32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-mem (bind _ Puts-vvvvVec (bind _ Puts-vecReg end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vmaskmovStore _ _ _ _ _ = good (vector _) (bind _ Puts-vexLength (bind _ Puts-mem (bind _ Puts-vvvvVec (bind _ Puts-vecReg end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_vmovrs : (lane : Size) (length : Length) (masking : Masking) (dst : VReg) (src : Address) → Decodes (Instr.simdMove (SimdMove.vmovrs lane length masking dst src))
-unfolding tables
-decodes-simdMove_vmovrs Size.b8 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vmovrs _ _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-masking (bind _ Puts-vecReg (bind _ Puts-mem end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_vscatter : (lane : Lane32Up) (index : Size32Up) (length : Length) (dst : Vsib) (src : VReg) (mask : Writemask) → Decodes (Instr.simdMove (SimdMove.vscatter lane index length dst src mask))
-unfolding tables
-decodes-simdMove_vscatter Lane32Up.b32 Size32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vsib (bind _ Puts-vecReg (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vscatter Lane32Up.b32 Size32Up.b64 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vsib (bind _ Puts-vecReg (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vscatter _ Size32Up.b32 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vsib (bind _ Puts-vecReg (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-decodes-simdMove_vscatter _ Size32Up.b64 _ _ _ _ = good (vector _) (bind _ Puts-length (bind _ Puts-vsib (bind _ Puts-vecReg (bind _ Puts-neededMask end refl) refl) refl) refl) refl refl refl
-
-pub decodes-simdMove_widen : (sign : Sign) (widths : Widths) (operands : Unary VecMem) → Decodes (Instr.simdMove (SimdMove.widen sign widths operands))
-unfolding tables
-decodes-simdMove_widen Sign.unsigned Widths.bw _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
-decodes-simdMove_widen Sign.unsigned _ _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
-decodes-simdMove_widen Sign.signed Widths.bw _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
-decodes-simdMove_widen Sign.signed _ _ = good (vector _) (bind _ (Puts-unary _ (λ _. Puts-vecMem) refl refl refl) end refl) refl refl refl
-
-pub decodes-mmxMove : (i : MmxMove) → Decodes (Instr.mmxMove i)
-unfolding tables
-decodes-mmxMove (MmxMove.movFromInt size dst src) = decodes-mmxMove_movFromInt size dst src
-decodes-mmxMove (MmxMove.movToInt size1 dst1 src1) = decodes-mmxMove_movToInt size1 dst1 src1
-decodes-mmxMove (MmxMove.movq dst2 src2) = decodes-mmxMove_movq dst2 src2
-decodes-mmxMove (MmxMove.movq2dq dst3 src3) = decodes-mmxMove_movq2dq dst3 src3
-decodes-mmxMove (MmxMove.movdq2q dst4 src4) = decodes-mmxMove_movdq2q dst4 src4
-decodes-mmxMove (MmxMove.movntq dst5 src5) = decodes-mmxMove_movntq dst5 src5
-decodes-mmxMove (MmxMove.pinsrw dst6 src6 index) = decodes-mmxMove_pinsrw dst6 src6 index
-decodes-mmxMove (MmxMove.pextrw dst7 src7 index1) = decodes-mmxMove_pextrw dst7 src7 index1
-decodes-mmxMove (MmxMove.pmovmskb dst8 src8) = decodes-mmxMove_pmovmskb dst8 src8
-decodes-mmxMove (MmxMove.maskmovq seg addressSize src9 mask) = decodes-mmxMove_maskmovq seg addressSize src9 mask
-
-pub decodes-simdMove : (i : SimdMove) → Decodes (Instr.simdMove i)
-unfolding tables
-decodes-simdMove (SimdMove.mov alignment lane form dst src) = decodes-simdMove_mov alignment lane form dst src
-decodes-simdMove (SimdMove.movStore alignment1 lane1 form1 dst1 src1) = decodes-simdMove_movStore alignment1 lane1 form1 dst1 src1
-decodes-simdMove (SimdMove.lddqu form2 dst2 src2) = decodes-simdMove_lddqu form2 dst2 src2
-decodes-simdMove (SimdMove.vmovrs lane2 length masking dst3 src3) = decodes-simdMove_vmovrs lane2 length masking dst3 src3
-decodes-simdMove (SimdMove.movntdq form3 dst4 src4) = decodes-simdMove_movntdq form3 dst4 src4
-decodes-simdMove (SimdMove.movntp precision form4 dst5 src5) = decodes-simdMove_movntp precision form4 dst5 src5
-decodes-simdMove (SimdMove.movntdqa form5 dst6 src6) = decodes-simdMove_movntdqa form5 dst6 src6
-decodes-simdMove (SimdMove.movntScalar lane3 dst7 src7) = decodes-simdMove_movntScalar lane3 dst7 src7
-decodes-simdMove (SimdMove.movFromInt encoding lane4 dst8 src8) = decodes-simdMove_movFromInt encoding lane4 dst8 src8
-decodes-simdMove (SimdMove.movToInt encoding1 lane5 dst9 src9) = decodes-simdMove_movToInt encoding1 lane5 dst9 src9
-decodes-simdMove (SimdMove.movLowest encoding2 lane6 dst10 src10) = decodes-simdMove_movLowest encoding2 lane6 dst10 src10
-decodes-simdMove (SimdMove.movScalar lane7 operands) = decodes-simdMove_movScalar lane7 operands
-decodes-simdMove (SimdMove.movScalarLoad lane8 form6 dst11 src11) = decodes-simdMove_movScalarLoad lane8 form6 dst11 src11
-decodes-simdMove (SimdMove.movScalarStore lane9 form7 dst12 src12) = decodes-simdMove_movScalarStore lane9 form7 dst12 src12
-decodes-simdMove (SimdMove.movHalf precision1 half operands1) = decodes-simdMove_movHalf precision1 half operands1
-decodes-simdMove (SimdMove.movHalfStore precision2 half1 encoding3 dst13 src13) = decodes-simdMove_movHalfStore precision2 half1 encoding3 dst13 src13
-decodes-simdMove (SimdMove.movddup operands2) = decodes-simdMove_movddup operands2
-decodes-simdMove (SimdMove.duplicateHalf half2 operands3) = decodes-simdMove_duplicateHalf half2 operands3
-decodes-simdMove (SimdMove.pinsr lane10 operands4 index) = decodes-simdMove_pinsr lane10 operands4 index
-decodes-simdMove (SimdMove.pextr encoding4 lane11 dst14 src14 index1) = decodes-simdMove_pextr encoding4 lane11 dst14 src14 index1
-decodes-simdMove (SimdMove.extractps encoding5 dst15 src15 index2) = decodes-simdMove_extractps encoding5 dst15 src15 index2
-decodes-simdMove (SimdMove.insertps operands5 srcIndex dstIndex zeroed) = decodes-simdMove_insertps operands5 srcIndex dstIndex zeroed
-decodes-simdMove (SimdMove.vinsert lane12 block operands6 index3) = decodes-simdMove_vinsert lane12 block operands6 index3
-decodes-simdMove (SimdMove.vextract lane13 block1 operands7 index4) = decodes-simdMove_vextract lane13 block1 operands7 index4
-decodes-simdMove (SimdMove.extrq dst16 control) = decodes-simdMove_extrq dst16 control
-decodes-simdMove (SimdMove.extrqImm dst17 length1 index5) = decodes-simdMove_extrqImm dst17 length1 index5
-decodes-simdMove (SimdMove.insertq dst18 src16) = decodes-simdMove_insertq dst18 src16
-decodes-simdMove (SimdMove.insertqImm dst19 src17 length2 index6) = decodes-simdMove_insertqImm dst19 src17 length2 index6
-decodes-simdMove (SimdMove.widen sign widths operands8) = decodes-simdMove_widen sign widths operands8
-decodes-simdMove (SimdMove.narrow narrowing widths1 operands9) = decodes-simdMove_narrow narrowing widths1 operands9
-decodes-simdMove (SimdMove.movmsk lane14 form8 dst20 src18) = decodes-simdMove_movmsk lane14 form8 dst20 src18
-decodes-simdMove (SimdMove.pmovmskb form9 dst21 src19) = decodes-simdMove_pmovmskb form9 dst21 src19
-decodes-simdMove (SimdMove.maskmovdqu encoding6 seg addressSize src20 mask) = decodes-simdMove_maskmovdqu encoding6 seg addressSize src20 mask
-decodes-simdMove (SimdMove.vmaskmovLoad lane15 length3 dst22 mask1 src21) = decodes-simdMove_vmaskmovLoad lane15 length3 dst22 mask1 src21
-decodes-simdMove (SimdMove.vmaskmovStore lane16 length4 dst23 mask2 src22) = decodes-simdMove_vmaskmovStore lane16 length4 dst23 mask2 src22
-decodes-simdMove (SimdMove.vgatherVex lane17 index7 length5 dst24 src23 mask3) = decodes-simdMove_vgatherVex lane17 index7 length5 dst24 src23 mask3
-decodes-simdMove (SimdMove.vgather lane18 index8 length6 dst25 src24 mask4) = decodes-simdMove_vgather lane18 index8 length6 dst25 src24 mask4
-decodes-simdMove (SimdMove.vscatter lane19 index9 length7 dst26 src25 mask5) = decodes-simdMove_vscatter lane19 index9 length7 dst26 src25 mask5
+decodes-simdShuffle (SimdShuffle.pack sign size operands) = decodes-simdShuffle_pack sign size operands
+decodes-simdShuffle (SimdShuffle.unpck half lane operands1) = decodes-simdShuffle_unpck half lane operands1
+decodes-simdShuffle (SimdShuffle.shuffle op operands2 control) = decodes-simdShuffle_shuffle op operands2 control
+decodes-simdShuffle (SimdShuffle.shufp lane1 operands3 control1) = decodes-simdShuffle_shufp lane1 operands3 control1
+decodes-simdShuffle (SimdShuffle.vshuf lane2 operands4 control2) = decodes-simdShuffle_vshuf lane2 operands4 control2
+decodes-simdShuffle (SimdShuffle.vperm2 domain dst left1 right1 control3) = decodes-simdShuffle_vperm2 domain dst left1 right1 control3
+decodes-simdShuffle (SimdShuffle.pshufb operands5) = decodes-simdShuffle_pshufb operands5
+decodes-simdShuffle (SimdShuffle.vpermil lane3 operands6) = decodes-simdShuffle_vpermil lane3 operands6
+decodes-simdShuffle (SimdShuffle.vperm op1 lane4 operands7) = decodes-simdShuffle_vperm op1 lane4 operands7
+decodes-simdShuffle (SimdShuffle.vpmultishiftqb operands8) = decodes-simdShuffle_vpmultishiftqb operands8
+decodes-simdShuffle (SimdShuffle.vpshufbitqmb operands9) = decodes-simdShuffle_vpshufbitqmb operands9
+decodes-simdShuffle (SimdShuffle.palignr operands10 count) = decodes-simdShuffle_palignr operands10 count
+decodes-simdShuffle (SimdShuffle.valign lane5 operands11 count1) = decodes-simdShuffle_valign lane5 operands11 count1
+decodes-simdShuffle (SimdShuffle.shiftBytes direction operands12 count2) = decodes-simdShuffle_shiftBytes direction operands12 count2
+decodes-simdShuffle (SimdShuffle.blend lane6 operands13 control4) = decodes-simdShuffle_blend lane6 operands13 control4
+decodes-simdShuffle (SimdShuffle.blendv lane7 operands14) = decodes-simdShuffle_blendv lane7 operands14
+decodes-simdShuffle (SimdShuffle.vblendm lane8 operands15) = decodes-simdShuffle_vblendm lane8 operands15
+decodes-simdShuffle (SimdShuffle.vbroadcast lane9 operands16) = decodes-simdShuffle_vbroadcast lane9 operands16
+decodes-simdShuffle (SimdShuffle.vpbroadcastGpr lane10 length masking dst1 src) = decodes-simdShuffle_vpbroadcastGpr lane10 length masking dst1 src
+decodes-simdShuffle (SimdShuffle.vbroadcast32x2 domain1 length1 masking1 dst2 src1) = decodes-simdShuffle_vbroadcast32x2 domain1 length1 masking1 dst2 src1
+decodes-simdShuffle (SimdShuffle.vbroadcastBlock lane11 block form dst3 src2) = decodes-simdShuffle_vbroadcastBlock lane11 block form dst3 src2
+decodes-simdShuffle (SimdShuffle.vcompress lane12 operands17) = decodes-simdShuffle_vcompress lane12 operands17
+decodes-simdShuffle (SimdShuffle.vexpand lane13 length2 masking2 dst4 src3) = decodes-simdShuffle_vexpand lane13 length2 masking2 dst4 src3

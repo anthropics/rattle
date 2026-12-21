@@ -1,29 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.cp.crate.given use copy-given, copy_all-given, write_all-given
+from Rattle.cp.specs.Claim use Copying
+from Rattle.cp.specs.Steps use InStep, Wrote
+from Rattle.std.specs.Lemmas.Fs use IsSame, ghost_for
+from std.Path use ◌≡◌
 
-from Rattle.cp.contracts use main-guarantee
-use Rattle.cp.specs as specs
-from RattleDescriptions.Io.Sessions use AlwaysInSessions, Log
-from RattleDescriptions.Program use EndsInSessions
-from RattleGenerated.Logic.Special use Both
-from RattleGuarantees.Guarantee use AfterEachCall, OfCalls
-from std.Bool use false, true
-from std.Option use none
-from std.Path use refl, ◌≡◌
-
-abbrev Always : Log → Type 0
-Always log = specs.Kept specs.Copying log
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = AfterEachCall (AlwaysInSessions Always);
-  ensures = OfCalls (EndsInSessions Always λ status log. Both {𝓁, _, _} (Unit {0}) (specs.Exits status log));
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
+abbrev pub write_all {𝓁} : (generics : _) → write_all-given {𝓁, _} generics
+write_all _ = record {
+  loop-bytes = λ now.
+      IsSame now.args.to.old.session now.to.old.session
+      × Wrote now.args.to.old.session now.args.bytes.now now.to.old.session now.bytes.now;
 }
-its_claim = refl
+
+abbrev pub copy_all {𝓁} : (generics : _) → copy_all-given {𝓁, _} generics
+copy_all _ = record {
+  loop-count = λ now.
+      IsSame now.args.from.old.session now.from.old.session
+      × IsSame now.args.to.old.session now.to.old.session
+      × InStep now.from.old.session now.to.old.session;
+}
+
+abbrev pub copy {𝓁} : copy-given {𝓁}
+copy = record { File-ghosts = record { allows = ghost_for Copying } }

@@ -1,10 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- One definition at one level is one type.
+-- Two evaluations of the text in environments that hold equal values.
+-- Twin of reject/cubical/OneExtensionTypeTextInTwoEnvironments.core.antt.
 
-N {α} : Type (α + 2)
-N = Path (Type (α + 1)) (Type α) (Type α)
+Loop : (A : Type 0) → A → Type 0
+Loop = λ A x. Path A x x
 
-ok : N {0} → N {0}
-ok = λ p. p
+ok : (A : Type 0) (a : A) → Loop A a → Loop A ((the (A → A) (λ x. x)) a)
+ok = λ A a p. p

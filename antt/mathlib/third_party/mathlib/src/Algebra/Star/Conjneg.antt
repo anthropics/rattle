@@ -1,172 +1,155 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2020 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Conjugation-negation operator
+-- # A \*-algebra structure on the free algebra.
 --
--- This file defines the conjugation-negation operator, useful in Fourier analysis.
---
--- The way this operator enters the picture is that the adjoint of convolution with a function `f`
--- is convolution with `conjneg f`.
+-- Reversing words gives a \*-structure on the free monoid or on the free algebra on a type.
 
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype
-use mathlib.Algebra.BigOperators.Pi.Finset
-use mathlib.Algebra.Group.Equiv.Basic.Equiv
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-involutive_neg
-use mathlib.Algebra.Notation.Support.Function
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
-from mathlib.Algebra.Ring.Pi use Pi-comm_semiring
-from mathlib.Algebra.Star.Pi use Pi-star_ring
+from mathlib.Algebra.Algebra.Opposite use MulOpposite-algebra
+from mathlib.Algebra.FreeAlgebra use
+    FreeAlgebra, FreeAlgebra-algebra, FreeAlgebra-coded, FreeAlgebra-has_add, FreeAlgebra-has_mul,
+    FreeAlgebra-semiring
+from mathlib.Algebra.FreeMonoid.Basic use
+    FreeMonoid, FreeMonoid-cancel_monoid, FreeMonoid-unwrap-cast, FreeMonoid-wrap-cast
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
+use mathlib.Algebra.Ring.Opposite.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Data use encodings, functions, ring_homs, rings
+from mathlib.Instances.Parts.Ring use algebra_homs, basics, star_rings
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Involutive
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddGroup, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, InvolutiveNeg-to_neg,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Pi-add_comm_monoid, Pi-comm_monoid, Pi-has_mul,
-    Pi-has_one, RingHomInvPair-star_ring_end, RingHomInvPair-triples₂, StarRing,
-    StarRing-to_star_add_monoid, SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, conj,
-    map-add, map-mul, map-neg, map-one, map-prod, map-sub, map-sum, map-zero, neg-neg, star-eq-zero,
-    ∏∈, ∑∈, ∑◌, ◌→+*◌
-from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, fun_ext⁻, in_eq, logicᵖ, of_true, recode, refl, sym, Π_coded, 𝟘, 𝟙, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijective, Finset, Fintype, Injective, Involutive, Involutiveᵖ, Surjective
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Involutive where
-  pub from mathlib.Logic.Function.Basic.Involutive use bijective, injective, surjective
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Involutive use to_perm
-mod RingHomInvPair where
-  pub from mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair use triples₂
-  pub from mathlib.Algebra.Star.Basic.RingHomInvPair use star_ring_end
-mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mem-neg
-  pub from mathlib.Data.Set.Defs.Set use ext
+    AddCommMonoid-to_add_monoid, Algebra-id, CancelMonoid-to_right_cancel_monoid, CommSemiring,
+    CommSemiring-to_semiring, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
+    MulOneClass-to_mul_one, MulOpposite, MulOpposite-coded, MulOpposite-has_add,
+    MulOpposite-has_mul, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, RightCancelMonoid-to_monoid,
+    Semiring-to_non_assoc_semiring, StarMul, StarRing, algebra_map, map-add, map-mul, star,
+    star_ring_equiv, star_ring_equiv_apply, ◌ᵐᵒᵖ, ◌→ₐ⟨◌⟩◌, ◌≃+*◌, ◌≃ₐ⟨◌⟩◌
+from mathlib.Prelude.Base use Coded, enc, in_all, in_eq, law, recode, refl, ⇑, ⇓, 𝟙, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Involutiveᵖ, List-has_append, ◌∘◌
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use commutes
+  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use add_hom_class, mul_hom_class
+pub mod FreeAlgebra where
+  pub from mathlib.Algebra.FreeAlgebra.FreeAlgebra use induction, lift, lift-ι_apply, ι
+pub mod FreeMonoid where
+  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use of, of_list, to_list
+mod List where
+  pub from mathlib.Core.Data.List.Lemmas.List use reverse-append, reverse-reverse
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use reverse, reverse_aux
+mod MulOpposite where
+  pub from mathlib.Algebra.Algebra.Opposite.MulOpposite use algebra_map_apply
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop, unop-add, unop-mul
 
-mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃gG : AddGroup G⦄
-    ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ where
-  -- Conjugation-negation. Sends `f` to `λ x. ⟦ conj R ⟧ (f (- x))`.
-  unfoldable pub conjneg : (f : G → R) → G → R
-  conjneg f a = ⟦ conj (G → R) ⟧ (λ x. f (- x)) a
-
-  pub conjneg_apply : (f : G → R) (x : G) → conjneg f x ≡ ⟦ conj R ⟧ (f (- x))
-  unfolding DFunLike.coe conjneg
-  conjneg_apply f x = refl
-
-  pub conjneg-conjneg : (f : G → R) → conjneg (conjneg f) ≡ f
-  unfolding DFunLike.coe conjneg
-  conjneg-conjneg f = fun_ext λ x. simp (neg-neg x,
-      RingHomCompTriple.comp_apply
-        ⦃rhctσ₁₂ = RingHomInvPair.triples₂ ⦃rhipσ₁₂σ₂₁ = RingHomInvPair.star_ring_end {R = R}⦄⦄)
-
-  pub conjneg-Involutive : Involutive conjneg
-  unfolding Involutiveᵖ
-  conjneg-Involutive = of_true (simp (conjneg-conjneg, logicᵖ))
-
-  pub conjneg-Bijective : Bijective conjneg
-  conjneg-Bijective = search (conjneg-Involutive, Involutive.bijective)
-
-  pub conjneg-Injective : Injective conjneg
-  conjneg-Injective = search (conjneg-Involutive, Involutive.injective)
-
-  pub conjneg-Surjective : Surjective conjneg
-  conjneg-Surjective = search (conjneg-Involutive, Involutive.surjective)
-
-  pub conjneg_inj : {f g : G → R} → conjneg f ≡ conjneg g ↔ f ≡ g
-  conjneg_inj = Injective.eq_iff conjneg-Injective
-
-  pub conjneg-ne-conjneg : {f g : G → R} → conjneg f ≢ conjneg g ↔ f ≢ g
-  conjneg-ne-conjneg = Injective.ne_iff conjneg-Injective
-
-  pub conjneg-conj : (f : G → R) → conjneg (⟦ conj (G → R) ⟧ f) ≡ ⟦ conj (G → R) ⟧ (conjneg f)
-  unfolding DFunLike.coe conjneg
-  conjneg-conj f = refl
-
-  pub conjneg-zero : conjneg 𝟘 ≡ 𝟘
-  unfolding conjneg
-  conjneg-zero = fun_ext (fun_ext⁻ (map-zero (conj (G → R))))
-
-  pub conjneg-one : conjneg 𝟙 ≡ 𝟙
-  unfolding conjneg
-  conjneg-one = fun_ext (fun_ext⁻ (map-one (conj (G → R))))
-
-  pub conjneg-add : (f g : G → R) → conjneg (f + g) ≡ conjneg f + conjneg g
-  unfolding conjneg
-  conjneg-add f g = fun_ext (fun_ext⁻ (map-add (conj (G → R)) (λ x. f (- x)) λ x. g (- x)))
-
-  pub conjneg-mul : (f g : G → R) → conjneg (f * g) ≡ conjneg f * conjneg g
-  unfolding conjneg
-  conjneg-mul f g = fun_ext (fun_ext⁻ (map-mul (conj (G → R)) (λ x. f (- x)) λ x. g (- x)))
-
-mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ {R : Type μ} ⦃cR : Coded R⦄
-    ⦃gG : AddGroup G⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ (s : Finset ι) (f : ι → G → R) where
-  pub conjneg-sum : conjneg (∑∈ s f) ≡ ∑∈ s λ i. conjneg (f i)
-  conjneg-sum = fun_ext λ _. simp (conjneg_apply, Finset.sum_apply _, map-sum)
-
-  pub conjneg-prod : conjneg (∏∈ s f) ≡ ∏∈ s λ i. conjneg (f i)
-  unfolding DFunLike.coe conjneg
-  conjneg-prod = fun_ext λ x. simp (Finset.prod_apply (- x) s f,
-      map-prod {N = R} (conj R) (λ c. f c (- x)) s,
-      Finset.prod_apply {M = λ _. R} x s λ i. conjneg (f i))
-
-mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃gG : AddGroup G⦄ where
-  mod _ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ where
-    pub conjneg-eq-zero : {f : G → R} → conjneg f ≡ 𝟘 ↔ f ≡ 𝟘
-    conjneg-eq-zero {f} =
-        (λ h. sym (conjneg-conjneg f) ∙ ap conjneg h ∙ conjneg-zero, λ h. rw h conjneg-zero)
-
-    pub conjneg-eq-one : {f : G → R} → conjneg f ≡ 𝟙 ↔ f ≡ 𝟙
-    conjneg-eq-one {f} =
-        (λ h. sym (conjneg-conjneg f) ∙ ap conjneg h ∙ conjneg-one, λ h. rw h conjneg-one)
-
-    pub conjneg-ne-zero : {f : G → R} → conjneg f ≢ 𝟘 ↔ f ≢ 𝟘
-    conjneg-ne-zero = simp conjneg-eq-zero Iff.rfl
-
-    pub conjneg-ne-one : {f : G → R} → conjneg f ≢ 𝟙 ↔ f ≢ 𝟙
-    conjneg-ne-one = simp conjneg-eq-one Iff.rfl
-
-    pub sum-conjneg :
-        ⦃ftG : Fintype G⦄ (f : G → R) → ∑ (λ (a : G). conjneg f a) ≡ ∑ λ (a : G). ⟦ conj R ⟧ (f a)
-    unfolding DFunLike.coe Equiv.neg Involutive.to_perm conjneg
-    sum-conjneg f = Fintype.sum-equiv (Equiv.neg G) _ _ λ _. refl
-
-    pub support-conjneg : (f : G → R) → Function.support (conjneg f) ≡ - Function.support f
-    unfolding DFunLike.coe conjneg
-    support-conjneg f = Set.ext λ x.
-        Iff.trans Function.mem-support
-          (Iff.trans (Iff.not star-eq-zero) (Iff.symm (Iff.trans Set.mem-neg Function.mem-support)))
-
-    -- `conjneg` bundled as a ring homomorphism.
-    unfoldable pub conjneg_ring_hom : (G → R) →+* (G → R)
-    conjneg_ring_hom = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = conjneg; map_one'' = in_eq conjneg-one };
-        map_mul'' = recode (conjneg-mul {G = G} {R = R});
+pub mod FreeMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance abbrev pub star_mul : StarMul (FreeMonoid α)
+    star_mul = record {
+      to_involutive_star = record {
+        to_star = record { star = λ a. ⇑ (List.reverse (⇓ a)) };
+        star_involutive' = unfold FreeMonoid Involutiveᵖ in enc (List.reverse-reverse {α = α});
       };
-      map_zero'' = in_eq conjneg-zero;
-      map_add'' = recode (conjneg-add {G = G} {R = R});
+      star_mul' =
+          unfold DFunLike.coe Equiv.refl of_list to_list in λ x x'. in_eq List.reverse-append;
     }
 
-    pub conjneg_ring_hom_apply : (f : G → R) (a : G) → ⟦ conjneg_ring_hom ⟧ f a ≡ conjneg f a
-    unfolding DFunLike.coe conjneg conjneg_ring_hom
-    conjneg_ring_hom_apply f a = search
+    pub star_of : (x : α) → star (of x) ≡ of x
+    unfolding DFunLike.coe Equiv.refl of of_list List.reverse List.reverse_aux
+    star_of x = refl
 
-  mod _ ⦃rR : CommRing R⦄ ⦃rR' : StarRing R⦄ (f : G → R) where
-    pub conjneg-sub : (g : G → R) → conjneg (f - g) ≡ conjneg f - conjneg g
-    unfolding DFunLike.coe conjneg
-    conjneg-sub g = fun_ext λ x. map-sub (conj R) (f (- x)) (g (- x))
+    pub star-one : star {R = FreeMonoid α} 𝟙 ≡ 𝟙
+    unfolding DFunLike.coe Equiv.refl of_list List.reverse List.reverse_aux
+    star-one = refl
 
-    pub conjneg-neg : conjneg (- f) ≡ - conjneg f
-    unfolding DFunLike.coe conjneg
-    conjneg-neg = fun_ext λ x. map-neg (conj R) (f (- x))
+pub from FreeMonoid use star_mul as FreeMonoid-star_mul
+
+pub mod FreeAlgebra where
+  -- The star ring formed by reversing the elements of products
+  instance abbrev pub star_ring {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {X : Type κ} ⦃cX : Coded X⦄
+      → StarRing (FreeAlgebra R X)
+  star_ring {R} {X} = record {
+    to_star_mul = record {
+      to_involutive_star = record {
+        to_star = record { star = MulOpposite.unop ∘ ⟦ y ⟧ };
+        star_involutive' =
+            unfold DFunLike.coe MulOpposite RingHom.to_opposite in
+            Involutive.fold (
+              induction R X
+                (λ _.
+                  simp (AlgHom.commutes {R = R} {A = FreeAlgebra R X} {B = FreeAlgebra R X ᵐᵒᵖ}))
+                (λ _. simp lift-ι_apply)
+                (λ _ _ a a'.
+                  simp
+                    (map-mul
+                        ⦃mhF = AlgHom.mul_hom_class {R = R} {A = FreeAlgebra R X}
+                          {B = FreeAlgebra R X ᵐᵒᵖ}⦄
+                        _,
+                      a, a'))
+                λ _ _ a a'.
+                  simp
+                    (map-add
+                        ⦃ahF = AlgHom.add_hom_class {R = R} {A = FreeAlgebra R X}
+                          {B = FreeAlgebra R X ᵐᵒᵖ}⦄
+                        _,
+                      a, a'));
+      };
+      star_mul' =
+          unfold law in
+          λ _ _. in_eq (
+            simp
+              (map-mul
+                  ⦃mhF = AlgHom.mul_hom_class {R = R} {A = FreeAlgebra R X}
+                    {B = FreeAlgebra R X ᵐᵒᵖ}⦄
+                  _,
+                MulOpposite.unop-mul _));
+    };
+    star_add' =
+        unfold law in
+        λ _ _. in_eq (
+          simp
+            (map-add
+                ⦃ahF = AlgHom.add_hom_class {R = R} {A = FreeAlgebra R X} {B = FreeAlgebra R X ᵐᵒᵖ}⦄
+                _,
+              MulOpposite.unop-add _));
+  }
+    where
+      y : FreeAlgebra R X →ₐ⟨ R ⟩ FreeAlgebra R X ᵐᵒᵖ
+      y = ⟦ lift R {X = X} {A = FreeAlgebra R X ᵐᵒᵖ} ⟧ (MulOpposite.op ∘ ι R)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {X : Type κ} ⦃cX : Coded X⦄ where
+    pub star-ι : (x : X) → star (ι R x) ≡ ι R x
+    unfolding MulOpposite
+    star-ι x = rw (lift-ι_apply _ x) refl
+
+    pub star-algebra_map : (r : R)
+        → star (⟦ algebra_map R (FreeAlgebra R X) ⟧ r) ≡ ⟦ algebra_map R (FreeAlgebra R X) ⟧ r
+    unfolding DFunLike.coe MulOpposite RingHom.to_opposite
+    star-algebra_map r =
+        rw (AlgHom.commutes {R = R} {A = FreeAlgebra R X} {B = FreeAlgebra R X ᵐᵒᵖ} _ r) refl
+
+    -- `star` as an `AlgEquiv`
+    unfoldable pub star_hom : FreeAlgebra R X ≃ₐ⟨ R ⟩ (FreeAlgebra R X) ᵐᵒᵖ
+    star_hom =
+        let x : FreeAlgebra R X ≃+* (FreeAlgebra R X) ᵐᵒᵖ = star_ring_equiv in
+        record {
+          to_equiv = x.to_equiv;
+          map_mul'' = recode (RingEquiv.map-mul' (star_ring_equiv {R = FreeAlgebra R X}));
+          map_add'' = recode (RingEquiv.map-add' (star_ring_equiv {R = FreeAlgebra R X}));
+          commutes'' = in_all λ _.
+              simp (MulOpposite.algebra_map_apply {R = R} {A = FreeAlgebra R X} _) (
+                in_eq (
+                  simp
+                    (RingEquiv.to_equiv-eq-coe {R = FreeAlgebra R X} {S = (FreeAlgebra R X) ᵐᵒᵖ} _,
+                      Equiv.to_fun_as_coe, RingEquiv.coe-to_equiv, star_ring_equiv_apply,
+                      star-algebra_map)));
+        }
+
+pub from FreeAlgebra use star_ring as FreeAlgebra-star_ring
 
 -- ── rulesets
-pub ruleset simps = (conjneg-add, conjneg-one, conjneg-mul, conjneg-zero, conjneg_ring_hom_apply,
-    conjneg-sub, conjneg-conjneg, conjneg_inj, conjneg-eq-one, support-conjneg, conjneg-eq-zero,
-    conjneg_apply, conjneg-conj, conjneg-prod, conjneg-sum, conjneg-neg)
+pub ruleset simps =
+    (FreeAlgebra.star-algebra_map, FreeMonoid.star_of, FreeMonoid.star-one, FreeAlgebra.star-ι)

@@ -1,33 +1,53 @@
-error: can't move a field out of a box that a raw pointer may point into
-  --> boxes.rt:10:10
-   |
-10 |     drop(pair.0);
-   |          ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: can't move only part of a box's value
-  --> boxes.rt:17:9
-   |
-17 |         pair = next(pair.1);
-   |         ^^^^^^^^^^^^^^^^^^^
+// Each use would run the destructor, which can read what a constant can't.
 
-error: a borrowed value doesn't live long enough
-  --> boxes.rt:24:5
-   |
-24 |     pair = other;
-   |     ^^^^^^^^^^^^
-note: the borrow is at boxes.rt:23:16
-   |
-23 |     let rest = &pair.1;
-   |                ^^^^^^^
+struct Sets<'a>(&'a mut u8);
 
-error: this value may have been moved
-  --> boxes.rt:36:13
-   |
-36 |     let _ = boxes[0];
-   |             ^^^^^^^^
-note: the move is at boxes.rt:35:5
-   |
-35 |     drop(boxes);
-   |     ^^^^^^^^^^^
+impl Drop for Sets<'_> {
+    fn drop(&mut self) {
+        *self.0 = 1;
+    }
+}
 
-found 4 errors
+const SET: u8 = {
+    let mut number = 0;
+    {
+        let _sets = Sets(&mut number);
+    }
+    number
+};
+
+// A `drop` with no body still drops the fields.
+
+struct Holder<'a>(Sets<'a>);
+
+impl Drop for Holder<'_> {
+    fn drop(&mut self);
+}
+
+enum Lone<'a> {
+    Only(Sets<'a>),
+}
+
+impl Drop for Lone<'_> {
+    fn drop(&mut self);
+}
+
+const IN_A_STRUCT: () = {
+    let _held = Holder(Sets(&mut 0));
+};
+
+const IN_AN_ENUM: () = {
+    let _held = Lone::Only(Sets(&mut 0));
+};
+
+const IN_A_CELL: () = {
+    let mut number = 0;
+    let _held = core::cell::Cell::new(Sets(&mut number));
+};
+
+fn main() -> u8 {
+    SET
+}

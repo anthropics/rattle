@@ -4,9 +4,14 @@
 load("//tests:defs.bzl", "program_test")
 
 program_test(
-    name = "constants",
+    name = "across_crates",
     const_eval = True,
-    # It owes goals, and has no proofs.
+    optimize_too = True,
+    # No proof is generated for some of its constants.
     proved = False,
-    status = 42,
+    status = 31,
+    deps = [
+        "//library/std",
+        "//tests/language/constants/across_crates/builders",
+    ],
 )

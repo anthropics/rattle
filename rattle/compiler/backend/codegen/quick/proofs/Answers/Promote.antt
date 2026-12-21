@@ -2,796 +2,732 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Promote {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Cells
-pub mod Tested
-pub mod Recompute
-pub mod Noted
-pub mod NoteUse
-pub mod Note
-pub mod Locate
-pub mod ImplPromoterStep
-pub mod ImplPromoterRun
-pub mod ImplPromoterRebuild
-pub mod ImplPromoterMarkOperands
-pub mod ImplPromoterMark
-pub mod ImplPromoterFrame
-pub mod ImplPromoterDecide
-pub mod ImplPromoterChoose
-pub mod ImplPromoterAgain
-pub mod ImplPromoterAgainAll
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Cells {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod WritePiece
+pub mod WriteCells
+pub mod SplitCells
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.core.specs.Numbers.Bits as Counts
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Promoting use Locates
-from Rattle.flat.specs.Internal.Tidy use LocatesWell, side_of
-from Rattle.flat.specs.Lemmas.Fine.Adding use has_value, makes_after, refines_then, side_stays
-from Rattle.flat.specs.Lemmas.Fine.Parts use storable_is_there
-from Rattle.flat.specs.Lemmas.Fine.Rebuilding use
-    are_words, done_well, idle_after_finds, idle_after_store, idle_after_vector, idle_after_work,
-    is_storable, is_vector, loudly, made_well, maps_third, sides_as, storable_stays, valid_as
-from Rattle.flat.specs.Lemmas.Fine.Words use idle_after_one
-from Rattle.flat.specs.Lemmas.Promoting.Arms use IsRead, as_read, others_matter
-from Rattle.flat.specs.Lemmas.Promoting.Choosing use
-    adds_float, adds_floats, adds_more, adds_next_word, adds_one
-from Rattle.flat.specs.Lemmas.Promoting.Objects use
-    again_joined, again_load, again_read, again_read_float, again_read_vector, again_split,
-    again_store, again_store_vector, again_written, again_written_vector, has_cells, is_load,
-    is_pair, is_within, matter, may_peek, unframed, vector_facts
-from Rattle.flat.types use builder-Builder as Builder
-from Rattle.flat_ir.specs.Program use op_at
+from Rattle.flat.specs.Cells use cells_of
+from Rattle.flat.specs.Internal.Pieces use HasRead
+from Rattle.flat.specs.Lemmas.Fine.Adding use
+    any_side, first_of as own-first_of, makes_after, makes_nothing, refines_itself, refines_then,
+    side_stays, sides_of
+from Rattle.flat.specs.Lemmas.Fine.Parts use wide_is_storable
+from Rattle.flat.specs.Lemmas.Fine.Words use silence_keeps_words
+from Rattle.flat.specs.Lemmas.Readers.Cells.Layout use all_before, laid_out, vector_variable
+from Rattle.flat.specs.Lemmas.Readers.Cells.Pairs use are_accesses, joins, joins_cut
+from Rattle.flat.specs.Lemmas.Readers.Cells.Pieces use
+    makes_float, puts_all, puts_alone, puts_beside, reads_variable, stays_a_word, takes_all,
+    takes_part
+from Rattle.flat.specs.Lemmas.Readers.Cells.Spans use
+    cleared_nothing, clears_more, fits, is_listed, is_short, read_nothing, reads_all, reads_more,
+    reads_part, reads_word, sizes
+from Rattle.flat.specs.Lemmas.Readers.Cells.Vectors use
+    peeks, reads_vector, reads_words, writes_vector
+from Rattle.flat.specs.Lemmas.Tables.Defaults use float_exists
 from Rattle.flat_ir.types use Kind
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use common_steps
-from native.Bool use eqb
-from std.Bool use cond, false, not, true
+from RattleLemmas.Bits use count_ones
+from RattleLemmas.Proofs.Bits.Counting use count_ones-le, count_ones_step
+from RattleLemmas.Proofs.Numbers use div-two-pow-suc
+from RattleLemmas.Proofs.Rules use bounds as rules, common_steps
+from native.Bits use bit_and-two-pow-sub-one
+from native.List use set
+from native.Nat use mod-le
+from std.Bool use false, true
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub promote-add_cells-loop-word-init : goal.promote-add_cells-loop-word-init-goal
-promote-add_cells-loop-word-init known = record {
+from_lowest :
+    (total n : ℕ) → Counts.count_ones (suc total) n ≡ n % 2 + Counts.count_ones total (n / 2)
+from_lowest zero n = grind_qf
+from_lowest (suc total) n =
+    grind_qf only (from_lowest total n, ap (λ (it : ℕ). it % 2) (div-two-pow-suc n total))
+
+same_ones : (total n : ℕ) → n < 2 ^ total → Counts.count_ones total n ≡ count_ones n
+same_ones zero n small = omega only (count_ones-le 0 n small)
+same_ones (suc total) n small =
+    from_lowest total n ∙ omega only (count_ones_step n, same_ones total (n / 2) (omega only small))
+
+pub cells-clear_cells-loop-index-init : goal.cells-clear_cells-loop-index-init-goal
+cells-clear_cells-loop-index-init known = record {
   starts = omega;
   stays = grind_qf;
-  holds = grind (usual, common_steps);
+  holds = bridge.but known.count.result (
+      simp known.count.is ((λ _. cleared_nothing known.args.cells known.args.b.old,
+          λ fine _. refines_itself known.args.b.old fine, (λ _ _ words. words, refl), λ _ was. was,
+          (known.requires.0, omega only)),
+        refl));
 }
 
-pub promote-add_cells-loop-word-preserved : goal.promote-add_cells-loop-word-preserved-goal
-promote-add_cells-loop-word-preserved known =
-    let word-loop = known.loop-word.invariant in
-    let word-holds = word-loop.holds in
-    loops.ranged_at (known.loop-word.word + 1) grind_qf (record {
+pub cells-clear_cells-overflow_add-first : goal.cells-clear_cells-overflow_add-first-goal
+cells-clear_cells-overflow_add-first known =
+    let it = known.args.cells in
+    let (_, few, listed) = known.requires in
+    let counted = known.count_ones.ensures.value.0 ∙ same_ones 32 _ known.ranges.cells-halved in
+    let words : known.div_ceil.result ≡ (it.size + 7) / 8 =
+      grind_qf only known.div_ceil.ensures.value in
+    let variable = it.first + known.loop-index.index in
+    let inside : (it.first ≤ variable) × (variable < (cells_of it).end) =
+      omega only
+        (known.loop-index-test.is, known.count.is, counted, words, all_before it.halved _ few.1) in
+    omega only (inside, few.2)
+
+pub cells-clear_cells-set-requires : goal.cells-clear_cells-set-requires-goal
+cells-clear_cells-set-requires known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    let it = known.args.cells in
+    let (_, few, listed) = known.requires in
+    let counted = known.count_ones.ensures.value.0 ∙ same_ones 32 _ known.ranges.cells-halved in
+    let words : known.div_ceil.result ≡ (it.size + 7) / 8 =
+      grind_qf only known.div_ceil.ensures.value in
+    let variable = it.first + known.loop-index.index in
+    let inside : (it.first ≤ variable) × (variable < (cells_of it).end) =
+      omega only
+        (known.loop-index-test.is, known.count.is, counted, words, all_before it.halved _ few.1) in
+    let (_, _, _, _, (indexed, grown)) = index-holds in
+    (indexed, omega only (inside, listed, grown), indexed.0.has_any)
+
+pub cells-clear_cells-loop-index-preserved : goal.cells-clear_cells-loop-index-preserved-goal
+cells-clear_cells-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
       holds =
-          let (adds, floats, grown) = word-holds in
-          (adds_next_word known.args.it.halved known.loop-word.word adds
-              known.add_word.ensures.adds,
-            λ wide.
-              adds_floats known.args.b.old known.add_word.ensures.adds.0
-                (floats wide, known.add_word.ensures.floats wide),
-            grind_qf only (grown, known.add_word.ensures.exists));
+          let it = known.args.cells in
+          let (_, few, listed) = known.requires in
+          let counted =
+            known.count_ones.ensures.value.0 ∙ same_ones 32 _ known.ranges.cells-halved in
+          let words : known.div_ceil.result ≡ (it.size + 7) / 8 =
+            grind_qf only known.div_ceil.ensures.value in
+          let variable = it.first + known.loop-index.index in
+          let inside : (it.first ≤ variable) × (variable < (cells_of it).end) =
+            omega only (known.loop-index-test.is, known.count.is, counted, words,
+              all_before it.halved _ few.1) in
+          let now = known.loop-index.b in
+          let set = known.set.ensures in
+          let (cleared, refined, (kept, same), flows, grows) = index-holds in
+          let (sets, reach) = set.meaning in
+          (λ given.
+              clears_more it known.args.b.old now _ _ (cleared given) inside listed set.meaning,
+            λ fine given.
+              let so_far = refined fine given in
+              refines_then so_far (
+                set.fine so_far.are_fine (so_far.variables variable (omega only (inside, listed))).0
+                  (any_side now so_far.are_fine _)),
+            (λ may sending words.
+                silence_keeps_words now known.borrow-set.new _ may sending sets.pushes refl
+                  (kept may sending words),
+              reach ∙ same),
+            λ it was. set.flows it (flows it was), grind_qf only (grows, set.exists));
     })
 
-pub promote-add_word-returns-clause-adds : goal.promote-add_word-returns-clause-adds-goal
-promote-add_word-returns-clause-adds known = elim known.if-not-has.branch [
+pub cells-clear_cells-returns-clause-meaning : goal.cells-clear_cells-returns-clause-meaning-goal
+cells-clear_cells-returns-clause-meaning known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in rw known.end-b index-holds.0
+
+pub cells-impl-Cells-find-returns-then-halved-eq0 :
+    goal.cells-impl-Cells-find-returns-then-halved-eq0-goal
+cells-impl-Cells-find-returns-then-halved-eq0 known = grind (usual, common_steps)
+
+pub cells-impl-Cells-find-overflow_add-first-2 :
+    goal.cells-impl-Cells-find-overflow_add-first-2-goal
+cells-impl-Cells-find-overflow_add-first-2 known =
+    let (few, small) = known.requires in
+    let it = known.args.self in
+    let word = known.args.offset / 8 in
+    let same : word % 32 ≡ word = omega only (few.0, small) in
+    let mask : known.bit.result ≡ 2 ^ word = rw (known.word.is, same) at known.bit.ensures.value in
+    let low =
+      rw (mask, bit_and-two-pow-sub-one word it.halved) at known.count_ones.ensures.value.0 in
+    let fits : it.halved % 2 ^ word < 2 ^ 32 =
+      omega only (mod-le it.halved (2 ^ word), known.ranges.self-halved) in
+    let counted = low ∙ same_ones 32 _ fits in
+    let inside = ((laid_out it).inside known.args.offset small).1 in
+    omega only (inside, few.2, counted, known.word.is)
+
+pub cells-impl-Cells-find-overflow_add-result-else-not-has :
+    goal.cells-impl-Cells-find-overflow_add-result-else-not-has-goal
+cells-impl-Cells-find-overflow_add-result-else-not-has known =
+    let (few, small) = known.requires in
+    let it = known.args.self in
+    let word = known.args.offset / 8 in
+    let same : word % 32 ≡ word = omega only (few.0, small) in
+    let mask : known.bit.result ≡ 2 ^ word = rw (known.word.is, same) at known.bit.ensures.value in
+    let low =
+      rw (mask, bit_and-two-pow-sub-one word it.halved) at known.count_ones.ensures.value.0 in
+    let fits : it.halved % 2 ^ word < 2 ^ 32 =
+      omega only (mod-le it.halved (2 ^ word), known.ranges.self-halved) in
+    let counted = low ∙ same_ones 32 _ fits in
+    let halved = sym (rw (known.word.is, same) at known.has.ensures.value) ∙ known.if-not-has.is in
+    let inside = rw halved at ((laid_out it).inside known.args.offset small).1 in
+    omega only (inside, few.2, counted, known.word.is, known.first.is)
+
+pub cells-impl-Cells-find-returns : goal.cells-impl-Cells-find-returns-goal
+cells-impl-Cells-find-returns known = elim known.if-not-has.branch [
   | inl way ↦
-      let (adds, count) = adds_one way.variable.ensures.meaning in
-      (adds, rw (← (rw way.if-not-has.is at known.has.ensures.value)) count)
+      let (few, small) = known.requires in
+      let it = known.args.self in
+      let word = known.args.offset / 8 in
+      let same : word % 32 ≡ word = omega only (few.0, small) in
+      let mask : known.bit.result ≡ 2 ^ word =
+        rw (known.word.is, same) at known.bit.ensures.value in
+      let low =
+        rw (mask, bit_and-two-pow-sub-one word it.halved) at known.count_ones.ensures.value.0 in
+      let fits : it.halved % 2 ^ word < 2 ^ 32 =
+        omega only (mod-le it.halved (2 ^ word), known.ranges.self-halved) in
+      let counted = low ∙ same_ones 32 _ fits in
+      let halved = sym (rw (known.word.is, same) at known.has.ensures.value) ∙ way.if-not-has.is in
+      rw (way.value-is, halved, known.first.is, counted, known.word.is)
+        (ap (λ first. (first, 8)) (omega only))
   | inr way ↦
-      let (first, one) = adds_one way.variable-else-not-has.ensures.meaning in
-      let (second, two) = adds_one way.variable-else-not-has-2.ensures.meaning in
-      (adds_more first second,
-        rw (← (rw way.if-not-has.is at known.has.ensures.value)) (omega only (one, two)))
+      let (few, small) = known.requires in
+      let it = known.args.self in
+      let word = known.args.offset / 8 in
+      let same : word % 32 ≡ word = omega only (few.0, small) in
+      let mask : known.bit.result ≡ 2 ^ word =
+        rw (known.word.is, same) at known.bit.ensures.value in
+      let low =
+        rw (mask, bit_and-two-pow-sub-one word it.halved) at known.count_ones.ensures.value.0 in
+      let fits : it.halved % 2 ^ word < 2 ^ 32 =
+        omega only (mod-le it.halved (2 ^ word), known.ranges.self-halved) in
+      let counted = low ∙ same_ones 32 _ fits in
+      let halved = sym (rw (known.word.is, same) at known.has.ensures.value) ∙ way.if-not-has.is in
+      rw (way.value-is, halved, known.first.is, counted, known.word.is)
+        (ap (λ first. (first, 4)) (omega only))
 ]
 
-pub promote-add_word-returns-clause-floats : goal.promote-add_word-returns-clause-floats-goal
-promote-add_word-returns-clause-floats known = elim known.if-not-has.branch [
-  | inl way ↦ λ wide.
-      adds_float way.variable.ensures.meaning
-        (rw (known.keeps_whole-are_whole.ensures.value ∙ wide))
-  | inr way ↦ λ wide.
-      adds_floats known.args.b.old (adds_one way.variable-else-not-has-2.ensures.meaning).0
-        (adds_float way.variable-else-not-has.ensures.meaning
-            (rw (known.keeps_whole-are_whole.ensures.value ∙ wide)),
-          adds_float way.variable-else-not-has-2.ensures.meaning
-            (rw (known.keeps_whole-are_whole.ensures.value ∙ wide)))
+pub cells-impl-Cells-piece-returns : goal.cells-impl-Cells-piece-returns-goal
+cells-impl-Cells-piece-returns known =
+    let ((few, _, inside), early) = known.requires in
+    let at = known.args.offset + known.args.done in
+    let found = known.find-variable.ensures.value in
+    let size = known.find-variable.result.1 in
+    let is_size = ap (λ it. it.1) found in
+    let either : (size ≡ 4) ⊎ (size ≡ 8) = grind_qf only is_size in
+    let byte : known.byte.result + known.args.done ≡ at =
+      omega only (known.byte.ensures.value, few.0, inside, early) in
+    let start : known.start.result ≡ at % size =
+      rw (known.start.is, byte)
+        (elim either [
+          | inl half ↦ rw half (bit_and-two-pow-sub-one 2 at)
+          | inr whole ↦ rw whole (bit_and-two-pow-sub-one 3 at)
+        ]) in
+    let taken : known.min-taken.result ≡ min (size - known.start.result)
+          (known.args.width - known.args.done) =
+      known.min-taken.ensures.value in
+    record {
+      variable = ap (λ it. it.0) found;
+      size = is_size;
+      start = rw (← is_size) start;
+      taken = taken;
+    }
+
+pub cells-join_cells-returns-then-are_cut-clause-meaning :
+    goal.cells-join_cells-returns-then-are_cut-clause-meaning-goal
+cells-join_cells-returns-then-are_cut-clause-meaning known = bridge.but known.args.b.new (
+    simp known.end-b
+      (rw known.at.ensures.op (
+          joins_cut known.args.cells known.args.offset known.args.b.old known.borrow-read_cells.new
+            _ _ _
+            ((simp known.end-b at
+                (bridge.beside known.args.b.new known.read_cells-low.ensures.meaning)).0,
+              known.read_cells-high.ensures.meaning)
+            ((rw known.if-are_cut.is at known.are_cut.ensures.value) refl)),
+        refl))
+
+pub cells-join_cells-returns-then-are_cut-clause-fine :
+    goal.cells-join_cells-returns-then-are_cut-clause-fine-goal
+cells-join_cells-returns-then-are_cut-clause-fine known = bridge.but known.args.b.new (
+    simp known.end-b
+      (λ fine pair listed.
+          let (first, second) = are_accesses known.args.cells known.args.offset pair in
+          let (one, low) =
+            ((simp known.end-b at
+                (bridge.beside known.args.b.new known.read_cells-low.ensures.fine)).0)
+              fine first listed in
+          let (two, _) = known.read_cells-high.ensures.fine one.are_fine second (
+            omega only (listed,
+              (simp known.end-b at
+                (bridge.beside known.args.b.new known.read_cells-low.ensures.exists.0.1)).0)) in
+          let b = known.borrow-read_cells-2.new in
+          let there = (side_stays two low).is_there in
+          let kind = ((rw known.if-are_cut.is at known.are_cut.ensures.value) refl).0.0 in
+          let other : ¬ (Kind.GetLane ≡ Kind.Constant) = λ never. cc only never in
+          rw known.at.ensures.op (
+            makes_after one (two,
+              own-first_of b two.are_fine _ there _ kind other true
+                (grind_qf only (sides_of b two.are_fine _ there _ kind other)))),
+        refl))
+
+pub cells-join_cells-returns-clause-meaning : goal.cells-join_cells-returns-clause-meaning-goal
+cells-join_cells-returns-clause-meaning known =
+    joins known.args.cells known.args.offset known.args.b.old known.borrow-read_cells.new
+      known.borrow-read_cells-2.new known.borrow-set_lane.new _ _ _ _ _
+      (known.read_cells-low.ensures.meaning, known.read_cells-high.ensures.meaning)
+      (known.set_lane-half.ensures.meaning, known.set_lane.ensures.meaning)
+
+pub cells-join_cells-returns-clause-fine : goal.cells-join_cells-returns-clause-fine-goal
+cells-join_cells-returns-clause-fine known = λ fine pair listed.
+    let (first, second) = are_accesses known.args.cells known.args.offset pair in
+    let (one, low) = known.read_cells-low.ensures.fine fine first listed in
+    let (two, high) =
+      known.read_cells-high.ensures.fine one.are_fine second
+        (omega only (listed, known.read_cells-low.ensures.exists.0.1)) in
+    let (three, half) =
+      known.set_lane-half.ensures.fine two.are_fine
+        (any_side _ two.are_fine true, side_stays two low, refl) in
+    makes_after one (
+      makes_after two (
+        makes_after three
+          (known.set_lane.ensures.fine three.are_fine (half, side_stays three high, refl))))
+
+pub cells-on_its_side-returns-clause-meaning : goal.cells-on_its_side-returns-clause-meaning-goal
+cells-on_its_side-returns-clause-meaning known = elim known.if-is_float.branch [
+  | inl way ↦ rw way.value-is λ cells.
+      makes_float cells known.args.b.old _ known.args.word known.args.size _
+        λ has. (way.to_float.ensures.meaning has).0
+  | inr way ↦
+      rw (way.end-b, way.value-is)
+        λ cells. stays_a_word cells known.args.b.old known.args.word known.args.size
 ]
 
-pub promote-impl-Promoter-access-returns-then-is_promoted-clause-meaning :
-    goal.promote-impl-Promoter-access-returns-then-is_promoted-clause-meaning-goal
-promote-impl-Promoter-access-returns-then-is_promoted-clause-meaning known = λ is_access.
-    known.access_cells.ensures.meaning is_access (known.base-frame.ensures.value,
-      (rw known.if-is_promoted.is at known.is_promoted.ensures).yes refl)
-
-pub promote-impl-Promoter-access-returns-then-is_promoted-clause-fine :
-    goal.promote-impl-Promoter-access-returns-then-is_promoted-clause-fine-goal
-promote-impl-Promoter-access-returns-then-is_promoted-clause-fine known = λ is_access.
-    known.access_cells.ensures.fine is_access (known.base-frame.ensures.value,
-      (rw known.if-is_promoted.is at known.is_promoted.ensures).yes refl)
-
-pub promote-impl-Promoter-access-returns-then-width-eq16-clause-meaning :
-    goal.promote-impl-Promoter-access-returns-then-width-eq16-clause-meaning-goal
-promote-impl-Promoter-access-returns-then-width-eq16-clause-meaning known =
-    λ is_access job (doing, is_op) due _.
-      let read : IsRead job known.args.self.now.values known.args.position known.args.old
-          known.value-x.result known.value-y.result =
-        record {
-          is_op = is_op;
-          first = known.value-x.ensures.value;
-          second = known.value-y.ensures.value;
-        } in
-      let middle = known.borrow-locate.new in
-      let at = known.locate-address.result in
-      let source = sym known.value-source.ensures.value in
-      again_store_vector job known.args.self.now known.args.b.old _ known.args.position 0 doing due
-        (rw is_op at is_access) known.base-frame.result (rw is_op at known.base-frame.ensures.value)
-        ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) middle at
-        (as_read read (λ own x y. Locates known.args.b.old middle own x y at)
-          known.locate-address.ensures.meaning)
-        (rw (← is_op)
-          ((rw known.if-is_store.is at known.is_store.ensures).yes refl, known.if-width-eq16.is))
-        (rw is_op at (rw (← source) at known.store.ensures.meaning))
-
-pub promote-impl-Promoter-access-returns-then-width-eq16-clause-fine :
-    goal.promote-impl-Promoter-access-returns-then-width-eq16-clause-fine-goal
-promote-impl-Promoter-access-returns-then-width-eq16-clause-fine known =
-    λ is_access job (doing, is_op) (due, mapped) _.
-      let p = known.args.self.now in
-      let old = known.args.b.old in
-      let position = known.args.position in
-      let read : IsRead job p.values position known.args.old known.value-x.result
-          known.value-y.result =
-        record {
-          is_op = is_op;
-          first = known.value-x.ensures.value;
-          second = known.value-y.ensures.value;
-        } in
-      let middle = known.borrow-locate.new in
-      let to = known.locate-address.result in
-      let all =
-        matter job p old old position 0 doing due (rw is_op at is_access) known.base-frame.result
-          (rw is_op at known.base-frame.ensures.value)
-          ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) in
-      let (locates, at, idles) =
-        as_read read (λ own x y. LocatesWell old middle own x y to)
-          known.locate-address.ensures.fine mapped.fine
-          (are_words job p old position doing due mapped all _ refl
-            (inr (rw is_op at is_access))) in
-      let kind : (op_at job.old position).kind ≡ Kind.Store =
-        rw (← is_op) ((rw known.if-is_store.is at known.is_store.ensures).yes refl) in
-      let source = sym known.value-source.ensures.value in
-      let side =
-        rw (← is_op, source) at
-          (side_stays locates (
-            is_vector job p old position doing due mapped (kind, rw is_op at known.if-width-eq16.is)
-              (rw kind at (maps_third job p old position doing due mapped all.c)))) in
-      done_well (refines_then locates (known.store.ensures.fine locates.are_fine (at, side)))
-        (loudly _ _ kind refl λ idle. idle_after_vector known.store.ensures.meaning (idles idle))
-
-pub promote-impl-Promoter-access-returns-clause-meaning :
-    goal.promote-impl-Promoter-access-returns-clause-meaning-goal
-promote-impl-Promoter-access-returns-clause-meaning known = elim known.if-is_store.branch [
+pub cells-on_its_side-returns-clause-fine : goal.cells-on_its_side-returns-clause-fine-goal
+cells-on_its_side-returns-clause-fine known = elim known.if-is_float.branch [
   | inl way ↦ bridge.but (way.value-is 0) (
       simp way.value-is
-        (λ is_access job (doing, is_op) due _.
-            let read : IsRead job known.args.self.now.values known.args.position known.args.old
-                known.value-x.result known.value-y.result =
-              record {
-                is_op = is_op;
-                first = known.value-x.ensures.value;
-                second = known.value-y.ensures.value;
-              } in
-            let middle = known.borrow-locate.new in
-            let at = known.locate-address.result in
-            let source = sym way.value-source.ensures.value in
-            again_store job known.args.self.now known.args.b.old _ known.args.position 0 doing due
-              (rw is_op at is_access) known.base-frame.result
-              (rw is_op at known.base-frame.ensures.value)
-              ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) middle at
-              (as_read read (λ own x y. Locates known.args.b.old middle own x y at)
-                known.locate-address.ensures.meaning)
-              (rw (← is_op)
-                ((rw way.if-is_store.is at known.is_store.ensures).yes refl, way.if-width-eq16.is))
-              (rw is_op at (rw (← source) at way.store-then-is_store.ensures.meaning)),
-          refl))
-  | inr way ↦ elim way.if-width-eq16-else-is_store.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp (way.value-is, way_2.value-is)
-          (λ is_access job (doing, is_op) due _.
-              let read : IsRead job known.args.self.now.values known.args.position known.args.old
-                  known.value-x.result known.value-y.result =
-                record {
-                  is_op = is_op;
-                  first = known.value-x.ensures.value;
-                  second = known.value-y.ensures.value;
-                } in
-              let middle = known.borrow-locate.new in
-              let at = known.locate-address.result in
-              let kind : (op_at job.old known.args.position).kind ≡ Kind.Load =
-                rw (← is_op)
-                  (is_load is_access ((rw way.if-is_store.is at known.is_store.ensures).no refl)) in
-              let wide = rw is_op at way_2.if-width-eq16-else-is_store.is in
-              let side : side_of job known.args.position ≡ true =
-                grind_qf only
-                  (rw kind at (job.is_shaped.sides_are_right known.args.position), wide) in
-              again_load job known.args.self.now known.args.b.old _ known.args.position _ doing due
-                (rw is_op at is_access) known.base-frame.result
-                (rw is_op at known.base-frame.ensures.value)
-                ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) middle at
-                (as_read read (λ own x y. Locates known.args.b.old middle own x y at)
-                  known.locate-address.ensures.meaning)
-                16 0 kind (λ never. absurd (cc only (never, side)), rw side refl)
-                (rw wide way_2.load.ensures.meaning),
-            refl))
-    | inr way_2 ↦ elim way_2.if-class-eq16.branch [
-      | inl way_3 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is, way_3.value-is)
-            (λ is_access job (doing, is_op) due _.
-                let read : IsRead job known.args.self.now.values known.args.position known.args.old
-                    known.value-x.result known.value-y.result =
-                  record {
-                    is_op = is_op;
-                    first = known.value-x.ensures.value;
-                    second = known.value-y.ensures.value;
-                  } in
-                let middle = known.borrow-locate.new in
-                let at = known.locate-address.result in
-                again_load job known.args.self.now known.args.b.old _ known.args.position _ doing
-                  due (rw is_op at is_access) known.base-frame.result
-                  (rw is_op at known.base-frame.ensures.value)
-                  ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) middle at
-                  (as_read read (λ own x y. Locates known.args.b.old middle own x y at)
-                    known.locate-address.ensures.meaning)
-                  16 0
-                  (rw (← is_op)
-                    (is_load is_access ((rw way.if-is_store.is at known.is_store.ensures).no refl)))
-                  (rw (← is_op, way_3.if-class-eq16.is) (λ never. absurd (cc only never), refl))
-                  (rw is_op at way_3.load_float.ensures.meaning),
-              refl))
-      | inr way_3 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is, way_3.value-is)
-            (λ is_access job (doing, is_op) due _.
-                let read : IsRead job known.args.self.now.values known.args.position known.args.old
-                    known.value-x.result known.value-y.result =
-                  record {
-                    is_op = is_op;
-                    first = known.value-x.ensures.value;
-                    second = known.value-y.ensures.value;
-                  } in
-                let middle = known.borrow-locate.new in
-                let at = known.locate-address.result in
-                let is_signed = not (eqb (op_at job.old known.args.position).c 0) in
-                again_load job known.args.self.now known.args.b.old known.args.b.new
-                  known.args.position way_3.load-else-class-eq16.result doing due
-                  (rw is_op at is_access) known.base-frame.result
-                  (rw is_op at known.base-frame.ensures.value)
-                  ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) middle at
-                  (as_read read (λ own x y. Locates known.args.b.old middle own x y at)
-                    known.locate-address.ensures.meaning)
-                  (cond is_signed 8 (op_at job.old known.args.position).width) (cond is_signed 1 0)
-                  (rw (← is_op)
-                    (is_load is_access ((rw way.if-is_store.is at known.is_store.ensures).no refl)))
-                  (rw (← is_op) (grind_qf only way_3.if-class-eq16.is))
-                  (rw is_op at way_3.load-else-class-eq16.ensures.meaning),
-              refl))
-    ]
-  ]
-]
-
-pub promote-impl-Promoter-access-returns-clause-fine :
-    goal.promote-impl-Promoter-access-returns-clause-fine-goal
-promote-impl-Promoter-access-returns-clause-fine known = elim known.if-is_store.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ is_access job (doing, is_op) (due, mapped) _.
-            let p = known.args.self.now in
-            let old = known.args.b.old in
-            let position = known.args.position in
-            let read : IsRead job p.values position known.args.old known.value-x.result
-                known.value-y.result =
-              record {
-                is_op = is_op;
-                first = known.value-x.ensures.value;
-                second = known.value-y.ensures.value;
-              } in
-            let middle = known.borrow-locate.new in
-            let to = known.locate-address.result in
-            let all =
-              matter job p old old position 0 doing due (rw is_op at is_access)
-                known.base-frame.result (rw is_op at known.base-frame.ensures.value)
-                ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) in
-            let (locates, at, idles) =
-              as_read read (λ own x y. LocatesWell old middle own x y to)
-                known.locate-address.ensures.fine mapped.fine
-                (are_words job p old position doing due mapped all _ refl
-                  (inr (rw is_op at is_access))) in
-            let kind : (op_at job.old position).kind ≡ Kind.Store =
-              rw (← is_op) ((rw way.if-is_store.is at known.is_store.ensures).yes refl) in
-            let source = sym way.value-source.ensures.value in
-            let storable =
-              rw (← is_op, source) at
-                (storable_stays (op_at job.old position).width _ locates (
-                  is_storable job p old position doing due mapped
-                    (kind, rw is_op at way.if-width-eq16.is)
-                    (rw kind at (maps_third job p old position doing due mapped all.c)))) in
-            done_well
-              (refines_then locates
-                (way.store-then-is_store.ensures.fine locates.are_fine (at, storable)))
-              (loudly _ _ kind refl λ idle.
-                idle_after_store
-                  (way.store-then-is_store.ensures.meaning (
-                    has_value middle _
-                      (storable_is_there middle locates.are_fine known.args.old.width _ storable)))
-                  (idles idle)),
-          refl))
-  | inr way ↦ elim way.if-width-eq16-else-is_store.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp (way.value-is, way_2.value-is)
-          (λ is_access job (doing, is_op) (due, mapped) _.
-              let p = known.args.self.now in
-              let old = known.args.b.old in
-              let position = known.args.position in
-              let read : IsRead job p.values position known.args.old known.value-x.result
-                  known.value-y.result =
-                record {
-                  is_op = is_op;
-                  first = known.value-x.ensures.value;
-                  second = known.value-y.ensures.value;
-                } in
-              let middle = known.borrow-locate.new in
-              let to = known.locate-address.result in
-              let all =
-                matter job p old old position 0 doing due (rw is_op at is_access)
-                  known.base-frame.result (rw is_op at known.base-frame.ensures.value)
-                  ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) in
-              let (locates, at, idles) =
-                as_read read (λ own x y. LocatesWell old middle own x y to)
-                  known.locate-address.ensures.fine mapped.fine
-                  (are_words job p old position doing due mapped all _ refl
-                    (inr (rw is_op at is_access))) in
-              let kind : (op_at job.old position).kind ≡ Kind.Load =
-                rw (← is_op)
-                  (is_load is_access ((rw way.if-is_store.is at known.is_store.ensures).no refl)) in
-              let side : side_of job position ≡ true =
-                grind_qf only (sides_as job p old position doing due mapped _ kind,
-                  rw is_op at way_2.if-width-eq16-else-is_store.is) in
-              made_well _ kind refl
-                (rw side (makes_after locates (way_2.load.ensures.fine locates.are_fine at)),
-                  λ idle.
-                    idle_after_one middle known.args.b.new _
-                      (ap (λ (b : Builder). b.ops) way_2.load.ensures.meaning.0) (cc only, cc only)
-                      (idles idle)),
-            refl))
-    | inr way_2 ↦ elim way_2.if-class-eq16.branch [
-      | inl way_3 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is, way_3.value-is)
-            (λ is_access job (doing, is_op) (due, mapped) _.
-                let p = known.args.self.now in
-                let old = known.args.b.old in
-                let position = known.args.position in
-                let read : IsRead job p.values position known.args.old known.value-x.result
-                    known.value-y.result =
-                  record {
-                    is_op = is_op;
-                    first = known.value-x.ensures.value;
-                    second = known.value-y.ensures.value;
-                  } in
-                let middle = known.borrow-locate.new in
-                let to = known.locate-address.result in
-                let all =
-                  matter job p old old position 0 doing due (rw is_op at is_access)
-                    known.base-frame.result (rw is_op at known.base-frame.ensures.value)
-                    ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) in
-                let (locates, at, idles) =
-                  as_read read (λ own x y. LocatesWell old middle own x y to)
-                    known.locate-address.ensures.fine mapped.fine
-                    (are_words job p old position doing due mapped all _ refl
-                      (inr (rw is_op at is_access))) in
-                let kind : (op_at job.old position).kind ≡ Kind.Load =
-                  rw (← is_op) (
-                    is_load is_access
-                      ((rw way.if-is_store.is at known.is_store.ensures).no refl)) in
-                let side : side_of job position ≡ true =
-                  rw (← is_op) (grind_qf only way_3.if-class-eq16.is) in
-                let sides = rw (← is_op) at (sides_as job p old position doing due mapped _ kind) in
-                made_well _ kind refl
-                  (rw side (
-                      makes_after locates (
-                        way_3.load_float.ensures.fine locates.are_fine (at,
-                          grind_qf only (sides, way_3.if-class-eq16.is,
-                            way_2.if-width-eq16-else-is_store.is)))),
-                    λ idle.
-                      idle_after_one middle known.args.b.new _
-                        (ap (λ (b : Builder). b.ops) way_3.load_float.ensures.meaning.0)
-                        (cc only, cc only) (idles idle)),
-              refl))
-      | inr way_3 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is, way_3.value-is)
-            (λ is_access job (doing, is_op) (due, mapped) _.
-                let p = known.args.self.now in
-                let old = known.args.b.old in
-                let position = known.args.position in
-                let read : IsRead job p.values position known.args.old known.value-x.result
-                    known.value-y.result =
-                  record {
-                    is_op = is_op;
-                    first = known.value-x.ensures.value;
-                    second = known.value-y.ensures.value;
-                  } in
-                let middle = known.borrow-locate.new in
-                let to = known.locate-address.result in
-                let all =
-                  matter job p old old position 0 doing due (rw is_op at is_access)
-                    known.base-frame.result (rw is_op at known.base-frame.ensures.value)
-                    ((rw known.if-is_promoted.is at known.is_promoted.ensures).no refl) in
-                let (locates, at, idles) =
-                  as_read read (λ own x y. LocatesWell old middle own x y to)
-                    known.locate-address.ensures.fine mapped.fine
-                    (are_words job p old position doing due mapped all _ refl
-                      (inr (rw is_op at is_access))) in
-                let kind : (op_at job.old position).kind ≡ Kind.Load =
-                  rw (← is_op) (
-                    is_load is_access
-                      ((rw way.if-is_store.is at known.is_store.ensures).no refl)) in
-                let side : side_of job position ≡ false =
-                  rw (← is_op) (grind_qf only way_3.if-class-eq16.is) in
-                let valid = rw (← is_op) at (valid_as job p old position doing due mapped _ kind) in
-                made_well _ kind refl
-                  (rw side (
-                      makes_after locates (
-                        way_3.load-else-class-eq16.ensures.fine locates.are_fine
-                          (at, grind_qf only (valid, way_2.if-width-eq16-else-is_store.is)))),
-                    λ idle.
-                      idle_after_one middle known.args.b.new _
-                        (ap (λ (b : Builder). b.ops) way_3.load-else-class-eq16.ensures.meaning.0)
-                        (cc only, cc only) (idles idle)),
-              refl))
-    ]
-  ]
-]
-
-pub promote-impl-Promoter-access_cells-returns-then-are_vectors-clause-meaning :
-    goal.promote-impl-Promoter-access_cells-returns-then-are_vectors-clause-meaning-goal
-promote-impl-Promoter-access_cells-returns-then-are_vectors-clause-meaning known =
-    λ is_access framed job (doing, is_op) due _.
-      let source = sym known.value-source.ensures.value in
-      again_written_vector job known.args.self.now known.args.b.old _ known.args.position 0 doing
-        due (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-        known.cells.ensures.value
-        (rw (← is_op)
-          ((rw known.if-is_store.is at known.is_store.ensures).yes refl, known.if-width-eq16.is))
-        (let said = known.if-is_store.is in grind_qf)
-        let said = rw is_op at (rw (← source) at known.write_vector.ensures.meaning) in grind_qf
-
-pub promote-impl-Promoter-access_cells-returns-then-are_vectors-clause-fine :
-    goal.promote-impl-Promoter-access_cells-returns-then-are_vectors-clause-fine-goal
-promote-impl-Promoter-access_cells-returns-then-are_vectors-clause-fine known =
-    λ is_access framed job (doing, is_op) (due, mapped) _.
-      let p = known.args.self.now in
-      let old = known.args.b.old in
-      let position = known.args.position in
-      let (_, _, within, floats) =
-        vector_facts job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value
-          (rw is_op at known.if-width-eq16.is) let said = known.if-is_store.is in grind_qf in
-      let is_inside = rw (← is_op) at within in
-      let cells =
-        has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value in
-      let kind : (op_at job.old position).kind ≡ Kind.Store =
-        rw (← is_op) ((rw known.if-is_store.is at known.is_store.ensures).yes refl) in
-      let source = sym known.value-source.ensures.value in
-      let matters =
-        (others_matter job p.values old old position 0 due
-          (unframed job p old old position 0 doing due (rw is_op at is_access))).1 in
-      let side =
-        rw (← is_op, source) at
-          (is_vector job p old position doing due mapped (kind, rw is_op at known.if-width-eq16.is)
-            (rw kind at (maps_third job p old position doing due mapped matters))) in
-      done_well
-        (known.write_vector.ensures.fine mapped.fine (let said = is_inside in grind_qf, side)
-          (cells.are_listed, floats))
-        (loudly _ _ kind refl (
-          idle_after_work (
-            known.write_vector.ensures.meaning (cells, let said = is_inside in grind_qf)
-              (has_value old _ side.is_there))))
-
-pub promote-impl-Promoter-access_cells-returns-then-width-eq16-clause-meaning :
-    goal.promote-impl-Promoter-access_cells-returns-then-width-eq16-clause-meaning-goal
-promote-impl-Promoter-access_cells-returns-then-width-eq16-clause-meaning known =
-    λ is_access framed job (doing, is_op) due _.
-      let source = sym known.value-source.ensures.value in
-      again_split job known.args.self.now known.args.b.old _ known.args.position 0 doing due
-        (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-        known.cells.ensures.value
-        (rw (← is_op)
-          ((rw known.if-is_store.is at known.is_store.ensures).yes refl, known.if-width-eq16.is))
-        (let said = known.if-is_store.is in grind_qf)
-        let said = rw is_op at (rw (← source) at known.split_cells.ensures.meaning) in grind_qf
-
-pub promote-impl-Promoter-access_cells-returns-then-width-eq16-clause-fine :
-    goal.promote-impl-Promoter-access_cells-returns-then-width-eq16-clause-fine-goal
-promote-impl-Promoter-access_cells-returns-then-width-eq16-clause-fine known =
-    λ is_access framed job (doing, is_op) (due, mapped) _.
-      let p = known.args.self.now in
-      let old = known.args.b.old in
-      let position = known.args.position in
-      let within =
-        is_pair job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value
-          (rw is_op at known.if-width-eq16.is) in
-      let is_inside = rw (← is_op) at within in
-      let cells =
-        has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value in
-      let kind : (op_at job.old position).kind ≡ Kind.Store =
-        rw (← is_op) ((rw known.if-is_store.is at known.is_store.ensures).yes refl) in
-      let source = sym known.value-source.ensures.value in
-      let matters =
-        (others_matter job p.values old old position 0 due
-          (unframed job p old old position 0 doing due (rw is_op at is_access))).1 in
-      let side =
-        rw (← is_op, source) at
-          (is_vector job p old position doing due mapped (kind, rw is_op at known.if-width-eq16.is)
-            (rw kind at (maps_third job p old position doing due mapped matters))) in
-      done_well
-        (known.split_cells.ensures.fine mapped.fine (let said = is_inside in grind_qf, side)
-          cells.are_listed)
-        (loudly _ _ kind refl (
-          idle_after_work (
-            known.split_cells.ensures.meaning (cells, let said = is_inside in grind_qf)
-              (has_value old _ side.is_there))))
-
-pub promote-impl-Promoter-access_cells-returns-then-is_store-clause-meaning :
-    goal.promote-impl-Promoter-access_cells-returns-then-is_store-clause-meaning-goal
-promote-impl-Promoter-access_cells-returns-then-is_store-clause-meaning known =
-    λ is_access framed job (doing, is_op) due _.
-      let source = sym known.value-source.ensures.value in
-      again_written job known.args.self.now known.args.b.old _ known.args.position 0 doing due
-        (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-        known.cells.ensures.value
-        (rw (← is_op)
-          ((rw known.if-is_store.is at known.is_store.ensures).yes refl, known.if-width-eq16.is))
-        let said = rw is_op at (rw (← source) at known.write_cells.ensures.meaning) in grind_qf
-
-pub promote-impl-Promoter-access_cells-returns-then-is_store-clause-fine :
-    goal.promote-impl-Promoter-access_cells-returns-then-is_store-clause-fine-goal
-promote-impl-Promoter-access_cells-returns-then-is_store-clause-fine known =
-    λ is_access framed job (doing, is_op) (due, mapped) _.
-      let p = known.args.self.now in
-      let old = known.args.b.old in
-      let position = known.args.position in
-      let within = rw (← is_op) at (
-        is_within job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value
-          (rw is_op at known.if-width-eq16.is)) in
-      let cells =
-        has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value in
-      let kind : (op_at job.old position).kind ≡ Kind.Store =
-        rw (← is_op) ((rw known.if-is_store.is at known.is_store.ensures).yes refl) in
-      let source = sym known.value-source.ensures.value in
-      let matters =
-        (others_matter job p.values old old position 0 due
-          (unframed job p old old position 0 doing due (rw is_op at is_access))).1 in
-      let storable =
-        rw (← is_op, source) at
-          (is_storable job p old position doing due mapped
-            (kind, rw is_op at known.if-width-eq16.is)
-            (rw kind at (maps_third job p old position doing due mapped matters))) in
-      done_well
-        (known.write_cells.ensures.fine mapped.fine (let said = within in grind_qf, storable)
-          cells.are_listed)
-        (loudly _ _ kind refl (
-          idle_after_work (
-            known.write_cells.ensures.meaning (cells, let said = within in grind_qf)
-              (has_value old _
-                (storable_is_there old mapped.fine known.args.old.width _ storable)))))
-
-pub promote-impl-Promoter-access_cells-returns-then-are_vectors-2-clause-meaning :
-    goal.promote-impl-Promoter-access_cells-returns-then-are_vectors-2-clause-meaning-goal
-promote-impl-Promoter-access_cells-returns-then-are_vectors-2-clause-meaning known =
-    λ is_access framed job (doing, is_op) due _.
-      again_read_vector job known.args.self.now known.args.b.old _ known.args.position _ doing due
-        (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-        known.cells.ensures.value
-        (rw (← is_op)
-          (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl),
-            known.if-width-eq16-else-is_store.is))
-        (let said = known.if-is_store.is in grind_qf)
-        let said = known.read_vector.ensures.meaning in grind_qf
-
-pub promote-impl-Promoter-access_cells-returns-then-are_vectors-2-clause-fine :
-    goal.promote-impl-Promoter-access_cells-returns-then-are_vectors-2-clause-fine-goal
-promote-impl-Promoter-access_cells-returns-then-are_vectors-2-clause-fine known =
-    λ is_access framed job (doing, is_op) (due, mapped) _.
-      let p = known.args.self.now in
-      let old = known.args.b.old in
-      let position = known.args.position in
-      let (_, _, within, floats) =
-        vector_facts job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value
-          (rw is_op at known.if-width-eq16-else-is_store.is)
-          let said = known.if-is_store.is in grind_qf in
-      let is_inside = rw (← is_op) at within in
-      let cells =
-        has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value in
-      let kind : (op_at job.old position).kind ≡ Kind.Load =
-        rw (← is_op)
-          (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl)) in
-      let side : side_of job position ≡ true =
-        grind_qf only (sides_as job p old position doing due mapped _ kind,
-          rw is_op at known.if-width-eq16-else-is_store.is) in
-      made_well _ kind refl
-        (rw side (
-            known.read_vector.ensures.fine mapped.fine (let said = is_inside in grind_qf)
-              (cells.are_listed, floats)),
-          idle_after_work
-            (known.read_vector.ensures.meaning (cells, let said = is_inside in grind_qf, floats)).1)
-
-pub promote-impl-Promoter-access_cells-returns-then-width-eq16-2-clause-meaning :
-    goal.promote-impl-Promoter-access_cells-returns-then-width-eq16-2-clause-meaning-goal
-promote-impl-Promoter-access_cells-returns-then-width-eq16-2-clause-meaning known =
-    λ is_access framed job (doing, is_op) due _.
-      again_joined job known.args.self.now known.args.b.old _ known.args.position _ doing due
-        (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-        known.cells.ensures.value
-        (rw (← is_op)
-          (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl),
-            known.if-width-eq16-else-is_store.is))
-        (let said = known.if-is_store.is in grind_qf)
-        let said = known.join_cells.ensures.meaning in grind_qf
-
-pub promote-impl-Promoter-access_cells-returns-then-width-eq16-2-clause-fine :
-    goal.promote-impl-Promoter-access_cells-returns-then-width-eq16-2-clause-fine-goal
-promote-impl-Promoter-access_cells-returns-then-width-eq16-2-clause-fine known =
-    λ is_access framed job (doing, is_op) (due, mapped) _.
-      let p = known.args.self.now in
-      let old = known.args.b.old in
-      let position = known.args.position in
-      let within =
-        is_pair job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value
-          (rw is_op at known.if-width-eq16-else-is_store.is) in
-      let is_inside = rw (← is_op) at within in
-      let cells =
-        has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-          (rw is_op at framed) known.cells.result known.cells.ensures.value in
-      let kind : (op_at job.old position).kind ≡ Kind.Load =
-        rw (← is_op)
-          (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl)) in
-      let side : side_of job position ≡ true =
-        grind_qf only (sides_as job p old position doing due mapped _ kind,
-          rw is_op at known.if-width-eq16-else-is_store.is) in
-      made_well _ kind refl
-        (rw side (
-            known.join_cells.ensures.fine mapped.fine (let said = is_inside in grind_qf)
-              cells.are_listed),
-          idle_after_work
-            (known.join_cells.ensures.meaning (cells, let said = is_inside in grind_qf)).1)
-
-pub promote-impl-Promoter-access_cells-returns-clause-meaning :
-    goal.promote-impl-Promoter-access_cells-returns-clause-meaning-goal
-promote-impl-Promoter-access_cells-returns-clause-meaning known = elim known.if-class-eq16.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ is_access framed job (doing, is_op) due _.
-            again_read_float job known.args.self.now known.args.b.old _ known.args.position _ doing
-              due (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-              known.cells.ensures.value _ _
-              (rw (← is_op)
-                (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl),
-                  way.if-class-eq16.is, known.if-width-eq16-else-is_store.is))
-              (rw is_op at
-                (rw known.wrapping_add.ensures.value at known.read_part-word.ensures.meaning))
-              λ has.
-                let (finds, _, has_it) = way.to_float.ensures.meaning has in
-                (rw is_op at finds, has_it),
+        (λ fine (side, wide).
+            let is_float = sym known.known.ensures.side ∙ way.if-is_float.is in
+            let (moves, result) = way.to_float.ensures.fine fine (side.is_there, wide) in
+            let same =
+              (moves.variables known.args.variable
+                (float_exists known.args.b.old known.args.variable is_float)).1 in
+            (moves, rw (same, is_float) result),
           refl))
   | inr way ↦ bridge.but known.args.b.new (
       simp (way.end-b, way.value-is)
-        (λ is_access framed job (doing, is_op) due _.
-            again_read job known.args.self.now known.args.b.old _ known.args.position _ doing due
-              (rw is_op at is_access) known.args.frame (rw is_op at framed) known.cells.result
-              ((simp (way.end-b, way.value-is) at
-                (bridge.beside known.args.b.new known.cells.ensures.value)).0)
-              (rw (← is_op)
-                (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl),
-                  way.if-class-eq16.is, known.if-width-eq16-else-is_store.is))
-              (rw is_op at (
-                rw known.wrapping_add.ensures.value at (
+        (λ fine (side, _).
+            rw
+              (← (
                   (simp (way.end-b, way.value-is) at
-                    (bridge.beside known.args.b.new known.read_part-word.ensures.meaning)).0))),
+                    (bridge.beside known.args.b.new known.known.ensures.side)).0),
+                way.if-is_float.is)
+              (makes_nothing known.args.b.old fine side),
           refl))
 ]
 
-pub promote-impl-Promoter-access_cells-returns-clause-fine :
-    goal.promote-impl-Promoter-access_cells-returns-clause-fine-goal
-promote-impl-Promoter-access_cells-returns-clause-fine known = elim known.if-class-eq16.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ is_access framed job (doing, is_op) (due, mapped) _.
-            let p = known.args.self.now in
-            let old = known.args.b.old in
-            let position = known.args.position in
-            let within = rw (← is_op) at (
-              is_within job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-                (rw is_op at framed) known.cells.result known.cells.ensures.value
-                (rw is_op at known.if-width-eq16-else-is_store.is)) in
-            let peek = rw (← is_op) at (
-              may_peek job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-                (rw is_op at framed) known.cells.result known.cells.ensures.value
-                (rw is_op at known.if-width-eq16-else-is_store.is)) in
-            let cells =
-              has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-                (rw is_op at framed) known.cells.result known.cells.ensures.value in
-            let kind : (op_at job.old position).kind ≡ Kind.Load =
-              rw (← is_op)
-                (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl)) in
-            let side : side_of job position ≡ true =
-              rw (← is_op) (grind_qf only way.if-class-eq16.is) in
-            let (reads, word) =
-              (rw known.wrapping_add.ensures.value at known.read_part-word.ensures.fine) mapped.fine
-                (within, peek) cells.are_listed in
-            let idles =
-              idle_after_work
-                ((rw known.wrapping_add.ensures.value at known.read_part-word.ensures.meaning)
-                  (cells, within, peek)).1 in
-            let sides = rw (← is_op) at (sides_as job p old position doing due mapped _ kind) in
-            made_well _ kind refl
-              (rw side (
-                  makes_after reads (
-                    way.to_float.ensures.fine reads.are_fine (word.is_there,
-                      grind_qf only
-                        (sides, way.if-class-eq16.is, known.if-width-eq16-else-is_store.is)))),
-                λ idle.
-                  idle_after_finds
-                    (way.to_float.ensures.meaning
-                      (has_value known.borrow-read_part.new _ word.is_there)).0
-                    (idles idle)),
-          refl))
-  | inr way ↦ bridge.but known.args.b.new (
-      simp (way.end-b, way.value-is)
-        (λ is_access framed job (doing, is_op) (due, mapped) _.
-            let p = known.args.self.now in
-            let old = known.args.b.old in
-            let position = known.args.position in
-            let within = rw (← is_op) at (
-              is_within job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-                (rw is_op at framed) known.cells.result
-                ((simp (way.end-b, way.value-is) at
-                  (bridge.beside known.args.b.new known.cells.ensures.value)).0)
-                (rw is_op at known.if-width-eq16-else-is_store.is)) in
-            let peek = rw (← is_op) at (
-              may_peek job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-                (rw is_op at framed) known.cells.result
-                ((simp (way.end-b, way.value-is) at
-                  (bridge.beside known.args.b.new known.cells.ensures.value)).0)
-                (rw is_op at known.if-width-eq16-else-is_store.is)) in
-            let cells =
-              has_cells job p old old position 0 doing due (rw is_op at is_access) known.args.frame
-                (rw is_op at framed) known.cells.result
-                ((simp (way.end-b, way.value-is) at
-                  (bridge.beside known.args.b.new known.cells.ensures.value)).0) in
-            let kind : (op_at job.old position).kind ≡ Kind.Load =
-              rw (← is_op)
-                (is_load is_access ((rw known.if-is_store.is at known.is_store.ensures).no refl)) in
-            let side : side_of job position ≡ false =
-              rw (← is_op) (grind_qf only way.if-class-eq16.is) in
-            let (reads, word) =
-              (rw known.wrapping_add.ensures.value at (
-                  (simp (way.end-b, way.value-is) at
-                    (bridge.beside known.args.b.new known.read_part-word.ensures.fine)).0))
-                mapped.fine (within, peek) cells.are_listed in
-            let idles =
-              idle_after_work
-                ((rw known.wrapping_add.ensures.value at (
-                    (simp (way.end-b, way.value-is) at
-                      (bridge.beside known.args.b.new known.read_part-word.ensures.meaning)).0))
-                  (cells, within, peek)).1 in
-            made_well _ kind refl (rw side (reads, word), idles),
-          refl))
+pub cells-part_of-returns-clause-meaning : goal.cells-part_of-returns-clause-meaning-goal
+cells-part_of-returns-clause-meaning known = elim known.after-if-done-eq0.branch [
+  | inl way ↦
+      rw (way.end-b, way.value-is)
+        λ cells.
+          rw way.if-done-eq0.is (takes_all cells known.args.b.old known.args.word known.args.taken)
+  | inr way ↦ elim way.not-then-done-eq0.branch [
+    | inl way_2 ↦ rw way.value-is λ cells.
+        takes_part cells known.args.b.old _ known.args.word known.args.done known.args.taken _
+          way.extract.ensures.meaning
+    | inr way_2 ↦ rw way.value-is λ cells.
+        takes_part cells known.args.b.old _ known.args.word known.args.done known.args.taken _
+          way.extract.ensures.meaning
+  ]
 ]
+
+pub cells-part_of-returns-clause-fine : goal.cells-part_of-returns-clause-fine-goal
+cells-part_of-returns-clause-fine known = elim known.after-if-done-eq0.branch [
+  | inl way ↦ bridge.but known.args.b.new (
+      simp (way.end-b, way.value-is)
+        (λ fine (side, _). makes_nothing known.args.b.old fine side, refl))
+  | inr way ↦ elim way.not-then-done-eq0.branch [
+    | inl way_2 ↦ bridge.but (way.value-is 0) (simp way.value-is (way.extract.ensures.fine, refl))
+    | inr way_2 ↦ bridge.but (way.value-is 0) (simp way.value-is (way.extract.ensures.fine, refl))
+  ]
+]
+
+pub cells-put_in-returns-then-taken-size-clause-meaning :
+    goal.cells-put_in-returns-then-taken-size-clause-meaning-goal
+cells-put_in-returns-then-taken-size-clause-meaning known = bridge.but known.args.b.new (
+    simp known.end-b
+      (λ cells.
+          puts_all cells known.args.b.old known.args.it known.args.part known.args.is_top
+            known.if-taken-size.is,
+        refl))
+
+pub cells-put_in-returns-then-taken-size-clause-fine :
+    goal.cells-put_in-returns-then-taken-size-clause-fine-goal
+cells-put_in-returns-then-taken-size-clause-fine known =
+    bridge.but known.args.b.new
+      (simp known.end-b (λ fine (side, _, _) _. makes_nothing known.args.b.old fine side, refl))
+
+pub cells-put_in-returns-then-is_top-clause-meaning :
+    goal.cells-put_in-returns-then-is_top-clause-meaning-goal
+cells-put_in-returns-then-is_top-clause-meaning known = λ cells.
+    puts_alone cells known.args.b.old _ known.args.it known.args.part _ known.args.is_top
+      (known.if-taken-size.is, known.if-start-eq0.is, known.if-is_top.is)
+      known.insert.ensures.meaning
+
+pub cells-put_in-returns-then-is_top-clause-fine :
+    goal.cells-put_in-returns-then-is_top-clause-fine-goal
+cells-put_in-returns-then-is_top-clause-fine known = λ fine (side, part, _) _.
+    known.insert.ensures.fine fine ((any_side known.args.b.old fine false, side), part)
+
+pub cells-put_in-returns-clause-meaning : goal.cells-put_in-returns-clause-meaning-goal
+cells-put_in-returns-clause-meaning known = λ cells.
+    puts_beside cells known.args.b.old known.borrow-read_variable.new _ known.args.it
+      known.args.part _ _ known.args.is_top known.if-taken-size.is
+      (known.read_variable-old.ensures.meaning cells) known.insert-2.ensures.meaning
+
+pub cells-put_in-returns-clause-fine : goal.cells-put_in-returns-clause-fine-goal
+cells-put_in-returns-clause-fine known = λ fine (side, part, wide) exists.
+    let (reads, old) = known.read_variable-old.ensures.fine fine (wide, exists) in
+    makes_after reads
+      (known.insert-2.ensures.fine reads.are_fine ((old, side_stays reads side), part))
+
+pub cells-read_cells-loop-_round-init : goal.cells-read_cells-loop-_round-init-goal
+cells-read_cells-loop-_round-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds =
+      (λ access. ((is_short known.args.cells known.args.offset known.args.width access).0,
+          inl (refl, refl)),
+        λ (values, access).
+          read_nothing known.args.cells known.args.offset known.args.width access known.args.b.old
+            values,
+        λ fine _ _. makes_nothing known.args.b.old fine (any_side known.args.b.old fine false),
+        λ _ was. was, ((known.requires.0, omega only), known.requires.0.0.has_any));
+}
+
+pub cells-read_cells-read_variable-whole-requires :
+    goal.cells-read_cells-read_variable-whole-requires-goal
+cells-read_cells-read_variable-whole-requires known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    let (_, access, listed) = known.requires in
+    let early = (_round-holds.0 access).0 in
+    let (_, _, _, _, ((indexed, grown), _)) = _round-holds in
+    let variable =
+      is_listed known.args.cells known.args.offset known.args.width access known.loop-_round.done
+        known.piece-it.result known.piece-it.ensures.value early known.args.b.old listed in
+    (indexed, omega only (variable, grown))
+
+pub cells-read_cells-returns-then-width-eq8-clause-meaning :
+    goal.cells-read_cells-returns-then-width-eq8-clause-meaning-goal
+cells-read_cells-returns-then-width-eq8-clause-meaning known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    bridge.but known.args.b.new (
+      simp known.end-b
+        (λ (values, access).
+            let cells = known.args.cells in
+            let offset = known.args.offset in
+            let width = known.args.width in
+            let done = known.loop-_round.done in
+            let it = known.piece-it.result in
+            let read =
+              ((simp known.end-b at (bridge.beside known.args.b.new _round-holds)).0).1
+                (values, access) in
+            let way =
+              ((simp known.end-b at (bridge.beside known.args.b.new _round-holds)).0).0 access in
+            let early = way.0 in
+            let is_piece = known.piece-it.ensures.value in
+            reads_word cells offset width access known.args.b.old values known.loop-_round.b
+              known.borrow-read_variable.new done _ _ it read is_piece early
+              (known.read_variable-whole.ensures.meaning (cells_of cells)) known.args.is_signed
+              (known.if-taken-width.is, known.if-width-eq8.is),
+          refl))
+
+pub cells-read_cells-returns-then-width-eq8-clause-fine :
+    goal.cells-read_cells-returns-then-width-eq8-clause-fine-goal
+cells-read_cells-returns-then-width-eq8-clause-fine known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    bridge.but known.args.b.new (
+      simp known.end-b
+        (λ fine access listed.
+            let cells = known.args.cells in
+            let offset = known.args.offset in
+            let width = known.args.width in
+            let done = known.loop-_round.done in
+            let it = known.piece-it.result in
+            let way =
+              ((simp known.end-b at (bridge.beside known.args.b.new _round-holds)).0).0 access in
+            let is_piece = known.piece-it.ensures.value in
+            let (so_far, word) =
+              ((simp known.end-b at (bridge.beside known.args.b.new _round-holds)).0).2 fine access
+                listed in
+            let (reads, whole) =
+              known.read_variable-whole.ensures.fine so_far.are_fine
+                (grind_qf only (sizes cells offset width access done it is_piece way.0),
+                  (so_far.variables it.variable (
+                    is_listed cells offset width access done it is_piece way.0 known.args.b.old
+                      listed)).0) in
+            makes_after so_far (reads, whole),
+          refl))
+
+pub cells-read_cells-returns-then-taken-width-clause-meaning :
+    goal.cells-read_cells-returns-then-taken-width-clause-meaning-goal
+cells-read_cells-returns-then-taken-width-clause-meaning known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    λ (values, access).
+      let cells = known.args.cells in
+      let offset = known.args.offset in
+      let width = known.args.width in
+      let done = known.loop-_round.done in
+      let it = known.piece-it.result in
+      let read = _round-holds.1 (values, access) in
+      let way = _round-holds.0 access in
+      let early = way.0 in
+      let is_piece = known.piece-it.ensures.value in
+      reads_part cells offset width access known.args.b.old values known.loop-_round.b
+        known.borrow-read_variable.new done _ _ it read is_piece early
+        (known.read_variable-whole.ensures.meaning (cells_of cells)) _ known.args.is_signed _
+        known.if-taken-width.is known.extract.ensures.meaning
+
+pub cells-read_cells-returns-then-taken-width-clause-fine :
+    goal.cells-read_cells-returns-then-taken-width-clause-fine-goal
+cells-read_cells-returns-then-taken-width-clause-fine known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    λ fine access listed.
+      let cells = known.args.cells in
+      let offset = known.args.offset in
+      let width = known.args.width in
+      let done = known.loop-_round.done in
+      let it = known.piece-it.result in
+      let way = _round-holds.0 access in
+      let is_piece = known.piece-it.ensures.value in
+      let room = fits cells offset width access done it is_piece way.0 in
+      let short = is_short cells offset width access in
+      let (so_far, word) = _round-holds.2 fine access listed in
+      let (reads, whole) =
+        known.read_variable-whole.ensures.fine so_far.are_fine
+          (grind_qf only (sizes cells offset width access done it is_piece way.0),
+            (so_far.variables it.variable (
+              is_listed cells offset width access done it is_piece way.0 known.args.b.old
+                listed)).0) in
+      makes_after so_far (
+        makes_after reads (
+          known.extract.ensures.fine reads.are_fine
+            (whole, (short.0, omega only (room, known.if-taken-width.is)))))
+
+pub cells-read_cells-returns-then-done-width-clause-meaning :
+    goal.cells-read_cells-returns-then-done-width-clause-meaning-goal
+cells-read_cells-returns-then-done-width-clause-meaning known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    bridge.but known.done.result (
+      simp known.done.is
+        (λ (values, access).
+            let cells = known.args.cells in
+            let offset = known.args.offset in
+            let width = known.args.width in
+            let done = known.loop-_round.done in
+            let read =
+              ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).1
+                (values, access) in
+            let early =
+              (((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).0
+                access).0 in
+            let it = known.piece-it.result in
+            let is_piece = known.piece-it.ensures.value in
+            let last = known.borrow-insert.new in
+            let all : HasRead known.args.b.old last (cells_of cells) offset width
+                known.insert-word.result =
+              rw
+                ((simp known.done.is at (bridge.beside known.done.result known.if-done-width.is)).0)
+                at
+                (reads_more cells offset width access known.args.b.old values known.loop-_round.b
+                  known.borrow-read_variable.new done _ _ it read is_piece early
+                  (known.read_variable-whole.ensures.meaning (cells_of cells))
+                  known.borrow-extract-2.new _ _ _ known.if-taken-width.is
+                  known.extract-part.ensures.meaning known.insert-word.ensures.meaning) in
+            reads_all cells offset width access known.args.b.old values last _
+              known.insert-word.result _ known.args.is_signed all known.extend.ensures.meaning,
+          refl))
+
+pub cells-read_cells-returns-then-done-width-clause-fine :
+    goal.cells-read_cells-returns-then-done-width-clause-fine-goal
+cells-read_cells-returns-then-done-width-clause-fine known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    bridge.but known.done.result (
+      simp known.done.is
+        (λ fine access listed.
+            let cells = known.args.cells in
+            let offset = known.args.offset in
+            let width = known.args.width in
+            let done = known.loop-_round.done in
+            let it = known.piece-it.result in
+            let way =
+              ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).0 access in
+            let is_piece = known.piece-it.ensures.value in
+            let room = fits cells offset width access done it is_piece way.0 in
+            let short = is_short cells offset width access in
+            let (so_far, word) =
+              ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).2 fine
+                access listed in
+            let (reads, whole) =
+              known.read_variable-whole.ensures.fine so_far.are_fine
+                (grind_qf only (sizes cells offset width access done it is_piece way.0),
+                  (so_far.variables it.variable (
+                    is_listed cells offset width access done it is_piece way.0 known.args.b.old
+                      listed)).0) in
+            let (extracts, part) =
+              known.extract-part.ensures.fine reads.are_fine (whole, (room.0, omega only room)) in
+            let (inserts, all) =
+              known.insert-word.ensures.fine extracts.are_fine
+                ((side_stays extracts (side_stays reads word), part), (room.0,
+                  omega only (room, short))) in
+            makes_after so_far (
+              makes_after reads (
+                makes_after extracts (
+                  makes_after inserts
+                    (known.extend.ensures.fine inserts.are_fine (all, short.0, short.1))))),
+          refl))
+
+pub cells-read_cells-loop-_round-preserved : goal.cells-read_cells-loop-_round-preserved-goal
+cells-read_cells-loop-_round-preserved known =
+    let _round-loop = known.loop-_round.invariant in
+    let _round-holds = _round-loop.holds in
+    loops.ranged_at (known.loop-_round._round + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = bridge.but known.done.result (
+          simp known.done.is
+            ((λ access.
+                  let cells = known.args.cells in
+                  let offset = known.args.offset in
+                  let width = known.args.width in
+                  let done = known.loop-_round.done in
+                  let it = known.piece-it.result in
+                  let way =
+                    ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).0
+                      access in
+                  let is_piece = known.piece-it.ensures.value in
+                  let room = fits cells offset width access done it is_piece way.0 in
+                  let short = is_short cells offset width access in
+                  let more : done + it.taken < width = omega only (room,
+                    (simp known.done.is at
+                      (bridge.beside known.done.result known.if-done-width.is)).0) in
+                  (more,
+                    inr (room.4 more,
+                      elim way.1 [
+                        | inl first ↦ omega only (first, room.0)
+                        | inr later ↦ omega only (later.1, room.5 later.0 more)
+                      ])),
+                λ (values, access).
+                  let cells = known.args.cells in
+                  let offset = known.args.offset in
+                  let width = known.args.width in
+                  let done = known.loop-_round.done in
+                  let it = known.piece-it.result in
+                  let way =
+                    ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).0
+                      access in
+                  let is_piece = known.piece-it.ensures.value in
+                  reads_more cells offset width access known.args.b.old values known.loop-_round.b
+                    known.borrow-read_variable.new done _ _ it
+                    (((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).1
+                      (values, access))
+                    is_piece way.0 (known.read_variable-whole.ensures.meaning (cells_of cells))
+                    known.borrow-extract-2.new _ _ _ known.if-taken-width.is
+                    known.extract-part.ensures.meaning known.insert-word.ensures.meaning,
+                λ fine access listed.
+                  let cells = known.args.cells in
+                  let offset = known.args.offset in
+                  let width = known.args.width in
+                  let done = known.loop-_round.done in
+                  let it = known.piece-it.result in
+                  let way =
+                    ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).0
+                      access in
+                  let is_piece = known.piece-it.ensures.value in
+                  let room = fits cells offset width access done it is_piece way.0 in
+                  let short = is_short cells offset width access in
+                  let (so_far, word) =
+                    ((simp known.done.is at (bridge.beside known.done.result _round-holds)).0).2
+                      fine access listed in
+                  let (reads, whole) =
+                    known.read_variable-whole.ensures.fine so_far.are_fine
+                      (grind_qf only (sizes cells offset width access done it is_piece way.0),
+                        (so_far.variables it.variable (
+                          is_listed cells offset width access done it is_piece way.0
+                            known.args.b.old listed)).0) in
+                  let (extracts, part) =
+                    known.extract-part.ensures.fine reads.are_fine
+                      (whole, (room.0, omega only room)) in
+                  makes_after so_far (
+                    makes_after reads (
+                      makes_after extracts (
+                        known.insert-word.ensures.fine extracts.are_fine
+                          ((side_stays extracts (side_stays reads word), part), (room.0,
+                            omega only (room, short)))))),
+                search rules,
+                let (_, _, _, _, grows) =
+                    (simp known.done.is at (bridge.beside known.done.result _round-holds)).0 in
+                  grind_qf only (grows, known.read_variable-whole.ensures.exists,
+                    known.extract-part.ensures.exists, known.insert-word.ensures.exists)),
+              refl));
+    })
+
+pub cells-read_variable-returns-clause-meaning :
+    goal.cells-read_variable-returns-clause-meaning-goal
+cells-read_variable-returns-clause-meaning known = λ cells.
+    reads_variable cells known.args.b.old known.borrow-get.new _ known.args.variable known.args.size
+      _ _ known.get-whole.ensures.meaning known.to_word.ensures.meaning
+
+pub cells-read_variable-returns-clause-fine : goal.cells-read_variable-returns-clause-fine-goal
+cells-read_variable-returns-clause-fine known = λ fine (wide, exists).
+    let (gets, whole) = known.get-whole.ensures.meaning.fine fine exists in
+    makes_after gets (
+      known.to_word.ensures.fine gets.are_fine
+        (wide_is_storable _ gets.are_fine _ known.args.size known.get-whole.result wide whole))
+
+pub cells-read_vector-returns-clause-meaning : goal.cells-read_vector-returns-clause-meaning-goal
+cells-read_vector-returns-clause-meaning known =
+    let (same, _) = vector_variable known.args.cells known.args.offset known.requires.1 in
+    reads_vector known.args.cells known.args.b.old _ known.args.offset known.get.result
+      let said = known.get.ensures.meaning in grind_qf
+
+pub cells-write_vector-returns-clause-meaning : goal.cells-write_vector-returns-clause-meaning-goal
+cells-write_vector-returns-clause-meaning known =
+    let (same, _) = vector_variable known.args.cells known.args.offset known.requires.2 in
+    writes_vector known.args.cells known.args.b.old _ known.args.offset known.args.value
+      let said = known.set.ensures.meaning in grind_qf
+
+pub cells-read_part-returns-then-not-are_vectors-clause-meaning :
+    goal.cells-read_part-returns-then-not-are_vectors-clause-meaning-goal
+cells-read_part-returns-then-not-are_vectors-clause-meaning known =
+    reads_words known.args.cells known.args.offset known.args.width known.args.is_signed _ _ _
+      known.if-not-are_vectors.is known.read_cells.ensures.meaning
+
+pub cells-read_part-returns-clause-meaning : goal.cells-read_part-returns-clause-meaning-goal
+cells-read_part-returns-clause-meaning known =
+    let (lane, start) : (known.byte.result ≡ known.args.offset / 8 % 2)
+        × (known.byte-2.result ≡ known.args.offset % 8) =
+      omega only (known.byte.ensures.value, known.byte-2.ensures.value) in
+    peeks known.args.cells known.args.offset known.args.width known.args.is_signed _ _ _ _ _ _ _
+      known.if-not-are_vectors.is known.get_vector-whole.ensures.meaning
+      (rw lane at known.get_lane-half.ensures.meaning) (rw start at known.extract.ensures.meaning)
+
+pub cells-read_part-returns-clause-fine : goal.cells-read_part-returns-clause-fine-goal
+cells-read_part-returns-clause-fine known = λ fine (access, may) _.
+    let (in_half, floats) = may known.if-not-are_vectors.is in
+    let short = is_short known.args.cells known.args.offset known.args.width access in
+    let few : (known.byte.result ≡ 0) ⊎ (known.byte.result ≡ 1) =
+      omega only known.byte.ensures.value in
+    let (one, whole) = known.get_vector-whole.ensures.fine fine floats in
+    let (two, half) = known.get_lane-half.ensures.fine one.are_fine (whole, grind_qf only few) in
+    makes_after one (
+      makes_after two (
+        known.extract.ensures.fine two.are_fine
+          (half, (short.0, omega only (in_half, known.byte-2.ensures.value)))))

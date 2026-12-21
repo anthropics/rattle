@@ -2,15 +2,22 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `grind` takes the cases of each `if` by itself. With `grind if_cases` it also reads the
--- condition: codes, `⟪ ⟫` and the orders of ℕ, at any `Decidable`. List what the cases need beside
--- it.
-from mathlib.Base.Logic use El-all, El-and, El-eq, El-false, El-iff, El-not, El-or, El-true
-from mathlib.Base.Prop use El-prop, prf
-mod Arith where
-  pub from mathlib.Solve.Omega.Arith use le_in, le_out, lt_in, lt_out
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use trunc
+-- An induction principle finds its motive if the goal still binds the variable, and the principle
+-- takes it last:
+-- `f = Finset.induction base step` for `f : (s : Finset α) → P s`. These turn a principle that
+-- takes it first.
+mod _ {ℓ κ} {A : Type ℓ} {P : A → Type κ} where
+  pub by_induction₁ {μ} : {B : Type μ} → ((x : A) → B → P x) → B → (x : A) → P x
+  by_induction₁ f b x = f x b
 
-pub ruleset if_cases = (El-not, El-all, prf, Prf.trunc, El-prop, El-and, El-or, El-eq, El-iff,
-    El-true, El-false, Arith.le_out, Arith.lt_out, Arith.le_in, Arith.lt_in)
+  pub by_induction₂ {μ ν} :
+      {B : Type μ} {C : Type ν} → ((x : A) → B → C → P x) → B → C → (x : A) → P x
+  by_induction₂ f b c x = f x b c
+
+  pub by_induction₃ {μ ν ξ} : {B : Type μ} {C : Type ν} {D : Type ξ}
+      → ((x : A) → B → C → D → P x)
+      → B
+      → C
+      → D
+      → (x : A) → P x
+  by_induction₃ f b c d x = f x b c d

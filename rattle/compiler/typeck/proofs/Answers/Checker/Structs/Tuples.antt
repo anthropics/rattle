@@ -2,29 +2,41 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tuples {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Context {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Walk
+pub mod Waiting
+pub mod Terms
+pub mod Solver
+pub mod Scope
+pub mod Openings
+pub mod Nodes
+pub mod Items
+pub mod Goals
+pub mod Errors
 from Prim.Native.Nat use ◌-◌
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.typeck.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use common_steps
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.typeck.specs.Lemmas.Growth use closed_tree, empty_tree
+from std.Path use refl
 
-pub checker-structs-tuples-impl-Checker-nest_subpatterns-loop-position-preserved :
-    goal.checker-structs-tuples-impl-Checker-nest_subpatterns-loop-position-preserved-goal
-checker-structs-tuples-impl-Checker-nest_subpatterns-loop-position-preserved known =
-    let position-same : known.into_iter.result ≡ known.index.result.now = grind_qf in
-    let position-loop = known.loop-position.invariant in
-    let position-steps : known.loop-position.position-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    let position-item =
-      loops.counted_item position-loop position-same position-steps
-        known.in-Some-next.field-0.now in
-    loops.counted_step position-loop position-steps (grind (usual, common_steps))
+pub context-impl-Context-src-end-returns-clause-closed :
+    goal.context-impl-Context-src-end-returns-clause-closed-goal
+context-impl-Context-src-end-returns-clause-closed known = bridge.but known.args.scratch.new (
+    simp (known.end-scratch, known.end-lent)
+      (rw known.fields_of-self.is (closed_tree _ _ _ _ known.invariant_of-self.invariant.0), refl))
 
-pub checker-structs-tuples-impl-Checker-nest_subpatterns-loop-level-preserved-2 :
-    goal.checker-structs-tuples-impl-Checker-nest_subpatterns-loop-level-preserved-2-goal
-checker-structs-tuples-impl-Checker-nest_subpatterns-loop-level-preserved-2 known =
-    grind (usual, common_steps)
+pub context-impl-Context-src-new-invariant_of-result :
+    goal.context-impl-Context-src-new-invariant_of-result-goal
+context-impl-Context-src-new-invariant_of-result known = record {
+  invariant =
+      (empty_tree _ _ _ _ (rw known.replace-2.ensures.value known.clear-2.ensures.value)
+          known.clear.ensures.value,
+        grind only (known.requires, known.proved.ensures.value,
+          known.replace-inference.ensures.value, known.leaf.ensures.known,
+          known.leaf-2.ensures.known, known.leaf-3.ensures.known),
+        grind only (known.replace-3.ensures.value, known.clear-3.ensures.value),
+        grind only (known.leaf.ensures, known.leaf-2.ensures, known.leaf-3.ensures,
+          known.new-6.ensures.value, known.replace-2.ensures.value,
+          known.clear-2.ensures.value.targets),
+        grind only known.new-7.ensures.value);
+}

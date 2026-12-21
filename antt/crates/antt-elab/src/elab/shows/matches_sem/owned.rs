@@ -1,513 +1,357 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! From the crate's refusal to the elaborator's error (the matches specification, 18.2): one function, [`owned`], an exhaustive `match` on `Why` and on the enums nested in it, so
-//! that a variant which is added in the crate does not compile until it is answered here. Each value is read back once into a `ShownTerm`, each declared thing and each entry's name
-//! into a `NamedItem`, the author's own text into a `Quoted`, each span into a `message::Place`. The findings, with their codes and their words, lie in their kinds' homes under
-//! `matter/`; what they share in `matter/matches.rs`.
-//!
-//! [`owned`] notes the refusal, makes what every finding has, and sends each variant to the file of its sections; the files below this one hold the reading and the findings.
+//! Sections 13 and 14, the ends at which no premise said no, and 18.4's faults.
 
-use super::{Judge, Kernel, MVar};
-use crate::elab::shows::error::{ElabError, ElabErrorKind as EK, Related};
-use crate::elab::shows::kcx::*;
-use crate::elab::shows::{Cx, Deciding, ShownMetas};
-use crate::matter::matches as m;
-use crate::matter::reason::{self, Reason};
-use crate::matter::{self, NamedItem, NotWritten, Quoted, ShownTerm, SideIs, cannot_infer as ci};
-use crate::message::Part;
-use crate::span::Span;
-use antt_matches::judge::{Differs, NotBefore, TypeOrValue};
-use antt_matches::sem::{
-    Asked, Client, ClosedBy, Derived, FaceKind, Premise, Rule, SegEntry, Segment, Side, Typed,
+use super::*;
+use crate::matter::{
+    boundary_mismatch as bm, clause_not_confirmed as cnc, depends_on_unadmitted as dou, internal,
 };
-use antt_matches::state::{CubeOrigin, Equation, Label, Parts, Slot, TargetPlace, TargetStep};
-use antt_matches::text::{FieldLabel, Form, FunctionId, Labels, PatPlace, PatStep, PatVar};
-use antt_matches::why::{
-    Across, Arose, Bar, Barred, CallAt, ClauseAt, Column, Descent, EntryKind, FaceAt, Failed,
-    Fault, HeadKind, Hypothesis, HypothesisOf, Invariant, MutualWhy, Near, NoArgument, Passed,
-    PassedWhy, Pulls, ReachStart, Stuck, StuckAt, Undesigned, ValueKind, Why, WhyEntry,
-};
-use antt_terms::syntax::{ConRef, Name, SortRef};
-use std::rc::Rc;
-mod ends;
-mod equations;
-mod names;
-mod noted;
-mod reads;
-mod recursion;
-mod skeleton;
-mod small;
-mod tree;
-use noted::{code_and_kind, the_place_that_the_span_says};
-use reads::Reads;
-use small::{asked, bar, client, closed_by, descent, form, head_kind, invariant, near, value_kind};
 
-type K = Kernel;
-
-/// What every refusal has, whichever finding it is: where it is told, and what was noted of it before anything was read back.
-struct Told {
-    at: Span,
-    /// the arena that the span is of
-    tree: u32,
-    code: &'static str,
-    kind: EK,
-}
-
-impl Told {
-    /// The error of a finding.
-    fn error(&self, finding: matter::Matter) -> ElabError {
-        debug_assert!(
-            (finding.code(), finding.kind()) == (self.code, self.kind.clone()),
-            "what was noted of a refusal is not what its finding says"
-        );
-        ElabError::of(self.at, finding).came_out_of(self.tree)
-    }
-}
-
-/// What a section's file is handed beside the variant: the reader, every finding's first field, and [`Told`].
-struct Teller<'j, 'e, 'a, 'g, 'v> {
-    r: Reads<'j, 'e, 'a, 'g, 'v>,
-    of: Box<m::Of>,
-    told: Told,
-}
-
-/// The clauses that a message names by their numbers, other than the one that the error is at: the report's `related`.
-fn the_clauses(clauses: &[ClauseAt<K>], at: Span) -> Vec<Related> {
-    clauses
-        .iter()
-        // (an error that stands at a pattern or a body stands IN its clause)
-        .filter(|c| !(c.at.start <= at.start && at.end <= c.at.end))
-        .map(|c| Related::Clause { at: c.at })
-        .collect()
-}
-
-/// What reads a refusal's data back. `here`: the context in which the refusal was made; `live`, `places`: what the crate told of its state (`Failed::among`, `Failed::placed`); `at`: its span.
-/// `its_own_names`: whether only the clause in which `at` lies gives names. `defined`: for a slot that an equation has decided, whether the name that the text writes there stands for that value in what is shown.
-fn reader<'j, 'e, 'a, 'g, 'v>(
-    judge: &'j mut Judge<'e, 'a, 'g, 'v>,
-    here: Cx,
-    live: Option<Vec<MVar>>,
-    mut places: Vec<(MVar, PatPlace<K>)>,
-    hypotheses: &[Hypothesis<K>],
-    equations: &[(MVar, Val)],
-    label: &Label<K>,
-    at: Span,
-    its_own_names: bool,
-    defined: &dyn Fn(Slot) -> bool,
-) -> Reads<'j, 'e, 'a, 'g, 'v> {
-    // (what the label holds stands at a place too, be it an old binder or a refusal that tells of no places)
-    for (x, place) in names::places_of(label) {
-        if !places.iter().any(|(y, _)| *y == x) {
-            places.push((x, place));
+/// Sections 13 and 14, the ends at which no premise said no, and 18.4's faults. Any other variant is sent elsewhere by [`super::owned`], whose match is the exhaustive one.
+pub(super) fn ends<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabError {
+    let Teller { mut r, of, told } = teller;
+    let at = told.at;
+    match why {
+        Why::ClauseNotConfirmed {
+            clause,
+            over,
+            left,
+            right,
+            ty,
+        } => {
+            let text = r.compared_as_the_text_has_them(
+                (left, right, Some(ty)),
+                false,
+                at,
+                [SideIs::LeftHandSide, SideIs::RightHandSide],
+            );
+            let (clause, over) = (Box::new(r.clause(clause)), r.entries(over));
+            r.closed_by_its_reason(&text, |compared| {
+                told.error(
+                    cnc::Finding::MatchClauseDoesNotHoldByComputation {
+                        of: of.clone(),
+                        clause: clause.clone(),
+                        over: over.clone(),
+                        compared,
+                    }
+                    .into(),
+                )
+            })
         }
-    }
-    // The judge's context only grows: a binder that has left Δ still stands in it, and so does the old binder of an entry that was bound again, under the same name. They are hidden
-    // while the refusal is printed, so that names are given out to Γ ; Δ first, and the author's `z` is not shown as `z'`.
-    let here = match live {
-        Some(live) => {
-            let dead = (judge.of.gamma.0..here.lvl().0)
-                .map(Lvl)
-                .filter(|l| !live.contains(&MVar(*l)))
-                .filter(|l| !judge.el.amb.opaque_fns.iter().any(|f| f.1 == *l));
-            here.displaying(dead, [], [])
-        }
-        None => here,
-    };
-    // (A hypothesis, and the record of them that a recursion more than one constructor deep goes by, is marked as what no pattern names: then a refusal that shows one does not say "is not in scope here …
-    // name it there first", which cannot be followed (`Elab::not_in_scope`). Whoever shows one says what it is.)
-    let in_the_context = |x: &&Hypothesis<K>| x.0.0.0 < here.lvl().0;
-    let here = here.displaying(
-        [],
-        [],
-        hypotheses.iter().filter(in_the_context).map(|x| x.0.0),
-    );
-    // (so too the proof of an index equation, which no text names either)
-    let proofs = (equations.iter().map(|(q, _)| q.0)).filter(|q| q.0 < here.lvl().0);
-    let here = here.displaying([], [], proofs.collect::<Vec<Lvl>>());
-    let member = judge.member_at(at);
-    let names::Named {
-        here,
-        stands,
-        bound_again,
-        tuples,
-        matched,
-        opened,
-        mut decided,
-    } = judge.as_the_text_names_them(here, &places, member, label, at, its_own_names);
-    // (of a field's hypothesis: what stands at the field's place now, by the label, which is settled where the refusal is made, or by the field's newest binder)
-    let now_at = |slot: Slot| {
-        let row = label.row(slot);
-        let again = (bound_again.iter()).find(|(old, _)| Some(*old) == row.own);
-        let newest = |(_, new): &(MVar, MVar)| here.k.value(judge.st, here.lvl().0 - 1 - new.0.0);
-        again.map_or(row.held.as_held().0, newest)
-    };
-    let hypotheses = (hypotheses.iter())
-        .map(|(x, of)| {
-            let of = match of {
-                HypothesisOf::Field(place) => Some(
-                    (place.as_ref())
-                        .and_then(|place| names::slot_at(label, place))
-                        .map(now_at),
-                ),
-                HypothesisOf::Below => None,
+        Why::FaceNotMet {
+            at:
+                FaceAt {
+                    cube,
+                    copy_of,
+                    face,
+                    kind,
+                },
+            differs,
+            entries,
+        } => {
+            let (found, wanted, ty) = differs.into_parts();
+            // (what the clause in hand writes as a tuple of names is shown so)
+            let ([found, wanted], as_tuples) = r.with_the_texts_tuples([found, wanted]);
+            let mut of = of;
+            for (variable, parts, labels) in as_tuples {
+                of.label.has_a_tuple_for(&variable, parts, labels);
+            }
+            let are = [SideIs::Found, SideIs::Required];
+            // The face is a term of the message too: a dimension that it shows and the text writes as `_` is told of with the two values' variables, in words and as data. The refusal's context has
+            // the text's names, of a function's clauses and of an `elim` expression's cases (`names`). Not in the statement of a clause, which has neither.
+            // (It is shown from OUTSIDE itself: under `j = 0` the face `j = 0` is ⊤. The two values are shown under it, as they were compared.)
+            let (face_shown, of_the_face) = (r.judge.el).show_val_metas(&r.here, r.judge.st, &face);
+            let outside = r.assumes(face);
+            let mut text = r.compared_as_the_text_has_them((found, wanted, ty), true, at, are);
+            if matches!(of.written_as, m::Form::Clauses | m::Form::LocalElim) {
+                text.shown.extend(of_the_face);
+            }
+            // In plain terms: the two with the match's index equations proved by `refl`, where that shows more than the two as they are quoted. Nothing is said while something is open in either.
+            // (by the terms: `text.shown` leaves out what a print has cut)
+            let (el, mut open) = (&*r.judge.el, crate::elab::shows::ShownMetas::default());
+            (text.shown.printed.iter()).for_each(|(t, _)| open.note(&el.metas, el.terms(), *t));
+            let proved = (open.is_empty() && text.shown.is_empty())
+                .then(|| r.with_the_equations_proved((found, wanted)))
+                .flatten()
+                .map(|(found, wanted)| {
+                    let [(found, _), (wanted, of_the_print)] = (r.judge.el)
+                        .show_two_vals_metas_capped(&r.here, r.judge.st, ty, &found, &wanted);
+                    // (of the value that is required: it is the one that a reader would write)
+                    let by_clauses = matches!(of.written_as, m::Form::Clauses);
+                    let unlike = r.printed_unlike_source(&of_the_print, by_clauses);
+                    (ShownTerm::of(&found), ShownTerm::of(&wanted), unlike)
+                });
+            // (Two that are then printed alike differ in the proofs alone: that is said, and not "computes to `n`, and there it must be `n`".)
+            let plainly = proved.and_then(|(found, wanted, (undeclared, in_antts_notation))| {
+                let quoted = (text.first.print(), text.second.print());
+                let plain = (found.part().print(), wanted.part().print());
+                match (plain.0 == plain.1, plain == quoted) {
+                    (true, _) => Some(bm::Plainly::PrintedAlike { both: found }),
+                    (false, true) => None,
+                    // (a value that names what nobody declared cannot be written at all: it is no plain term)
+                    (false, false) if undeclared => None,
+                    (false, false) => Some(bm::Plainly::Differ {
+                        found,
+                        required: wanted,
+                        in_antts_notation,
+                    }),
+                }
+            });
+            let under_the_face = std::mem::replace(&mut r.here, outside);
+            if let (CubeOrigin::Constructor(c), m::Form::LocalElim) = (&cube, &of.written_as) {
+                of.label = r.as_the_case_of(of.label.clone(), *c, false);
+            }
+            let hypotheses = r.hypotheses_shown_as(text.shown.unnamed_hyps.iter());
+            let proofs = r.proofs_shown_as(text.shown.unnamed_hyps.iter());
+            let indexed = |c: ConRef| {
+                let d = r.judge.el.data_read(c.data);
+                d.is_some_and(|d| d.sorts[d.con(c).sort as usize].nindices > 0)
             };
-            (*x, of)
-        })
-        .collect();
-    let here = judge.with_what_was_opened(here, label, &opened);
-    decided.retain(|(_, slot)| defined(*slot));
-    let here = judge.with_what_was_decided(here, label, &decided);
-    let opened_arguments = (opened.iter())
-        .filter(|(_, _, steps)| *steps == 0)
-        .map(|(whole, place, _)| {
-            let name = judge.el.terms().name_str(whole.name);
-            let argument = place.column as u32 + 1;
-            (argument, judge.el.named_bare(&name, None), whole.bound)
-        })
-        .collect();
-    Reads {
-        judge,
-        here,
-        stands,
-        bound_again,
-        tuples,
-        matched,
-        member,
-        not_exact_at: None,
-        opened_arguments,
-        hypotheses,
-        equations: equations.to_vec(),
-        unnamed: Default::default(),
-    }
-}
-
-/// A missing case, as the second run of a refused declaration comes to it. It is read back at once, while its binders stand, into the clause that is to be written for it, and
-/// kept for the refusal ([`tree`]). With it goes the first variable that was found empty since the last one, and which is no private field.
-pub(super) fn a_missing_case<'g, 'v>(
-    judge: &mut Judge<'_, '_, 'g, 'v>,
-    failed: Failed<Kernel, Cx>,
-) {
-    let live: Option<Vec<MVar>> = failed.live().map(<[MVar]>::to_vec);
-    let places = failed.places().to_vec();
-    let (_, label, at, here) = failed.into_parts();
-    let empty = std::mem::take(&mut judge.empty);
-    let none = |_| false;
-    let mut r = reader(
-        judge,
-        here,
-        live,
-        places,
-        &[],
-        &[],
-        &label,
-        at,
-        false,
-        &none,
-    );
-    let empty = (empty.into_iter()).find(|y| !r.is_a_private_field(&label, *y));
-    let split = r.judge.split_with_no_case(r.member, &label, at);
-    let (mut nth, mut of) = (0, 1);
-    while nth < of {
-        let (case, slots) =
-            r.skeleton_naming(&label, (true, true), empty, Some((nth, &mut of, split)));
-        let case = r.with_its_constructor(case);
-        let before = case.places.len() - slots.len();
-        let split = split.and_then(|it| slots.iter().position(|slot| *slot == Some(it)));
-        let split = split.map(|at| (before + at) as u32);
-        let empty = empty.and_then(|y| r.variable(y));
-        r.judge.missing.push(m::Missing { case, empty, split });
-        nth += 1;
-    }
-}
-
-/// The one function from a `Failed` to an `ElabError` (18.2). It takes the judge, and not the elaborator, which the judge holds on loan.
-pub(super) fn owned<'g, 'v>(
-    judge: &mut Judge<'_, '_, 'g, 'v>,
-    failed: Failed<Kernel, Cx>,
-) -> ElabError {
-    let live: Option<Vec<MVar>> = failed.live().map(<[MVar]>::to_vec);
-    let places = failed.places().to_vec();
-    let hypotheses = failed.hypotheses().to_vec();
-    let equations = failed.equations().to_vec();
-    let (why, label, at, here) = failed.into_parts();
-    debug_assert!(
-        the_place_that_the_span_says(&why).is_none_or(|place| place == at),
-        "a refusal ({}) holds another place than it stands at: its finding has no field for that place",
-        why.name(),
-    );
-    // A face that is not met is told by the crate at the first clause of the path constructor's case, whole. Where ONE clause makes the case that the label says, the refusal stands at that clause's body:
-    // beneath a later argument's match it can be another clause than the first.
-    let told_at = at;
-    let at = match (&why, label.form) {
-        (Why::FaceNotMet { at: face, .. }, Form::Clauses | Form::LocalElim) => {
-            let of_the_cube = match face.cube {
-                CubeOrigin::Constructor(c) => Some(c),
+            let moved = !hypotheses.is_empty()
+                && !(r.judge.local.as_deref()).is_some_and(|cases| cases.with_a_motive)
+                && matches!(kind, FaceKind::Composite | FaceKind::Coercion)
+                && matches!(cube, CubeOrigin::Constructor(c) if indexed(c));
+            let under_equations = (!proofs.is_empty() || plainly.is_some() || moved).then(|| {
+                Box::new(bm::UnderEquations {
+                    proofs,
+                    plainly,
+                    moved,
+                })
+            });
+            let (cube, copy_of, face, entries) = (
+                r.cube(cube),
+                copy_of.map(|by| Box::new(asked(by))),
+                ShownTerm::of(&face_shown),
+                r.entries(entries),
+            );
+            // (`closed_by_its_reason` can compare the two values again)
+            r.here = under_the_face;
+            let mut refusal = r.closed_by_its_reason(&text, |compared| {
+                let (of, cube, copy_of, face, entries, hypotheses, under_equations) = (
+                    of.clone(),
+                    cube.clone(),
+                    copy_of.clone(),
+                    face.clone(),
+                    entries.clone(),
+                    hypotheses.clone(),
+                    under_equations.clone(),
+                );
+                told.error(
+                    bm::Finding::MatchFaceNotMet {
+                        of,
+                        cube,
+                        copied_by: copy_of,
+                        face,
+                        compared,
+                        entries,
+                        hypotheses,
+                        under_equations,
+                    }
+                    .into(),
+                )
+                .with_sides_as_data(Some(text.second.clone()), Some(text.first.clone()))
+            });
+            // (they are two values, and are told as the session's own clause tells them: what is found first, then what is required)
+            refusal.message.adding(
+                || {
+                    Some(matter::Added::WhereTheValuesDiffer {
+                        found: ShownTerm::try_of(&text.first)?,
+                        required: ShownTerm::try_of(&text.second)?,
+                    })
+                },
+                |message| {
+                    matter::begin_with_where_the_values_differ(message, &text.first, &text.second);
+                },
+            );
+            // What the words explain by a legend the data list too: no text names a hypothesis or an equation's proof, so a term that shows one does not paste back.
+            (refusal.related).extend(text.shown.unnamed_hyps.iter().map(|h| Related::NotInScope {
+                name: crate::names::shown(h).into_owned(),
+            }));
+            refusal
+        }
+        Why::WaitsOn {
+            meta,
+            asked: by,
+            values,
+            under,
+        } => {
+            if let Some(face) = under {
+                r.assumes(face);
+            }
+            // (Where the judgment could not say which: the first thing that is open in what the match looks into: a term's metavariable, or a level's.)
+            let open = match (meta, values.first()) {
+                (Some(meta), _) => Some(crate::elab::shows::meta::Undetermined::Meta(meta)),
+                (None, Some(whole)) => r.first_open_in(whole.value),
+                (None, None) => None,
+            };
+            let (meta, level) = match open {
+                Some(crate::elab::shows::meta::Undetermined::Meta(meta)) => (Some(meta), None),
+                Some(crate::elab::shows::meta::Undetermined::Level(p)) => (None, Some(p)),
+                None => (None, None),
+            };
+            let in_an_elim = match (&of.written_as, open, values.first()) {
+                (m::Form::LocalElim, Some(open), Some(whole)) => r
+                    .looked_into_in_an_elim(open, whole.value, by)
+                    .map(Box::new),
                 _ => None,
             };
-            (judge.body_of_the_case(judge.member_at(at), &label, of_the_cube)).unwrap_or(at)
-        }
-        // An index equation that cannot be solved is told by the crate at the split: the pattern that the first clause alive there writes, whatever case the equation arose in. It stands at the
-        // pattern of the case's OWN constructor, in the first clause, or case of an `elim`, that writes it.
-        (Why::Stuck(stuck), Form::Clauses | Form::LocalElim) => (stuck.constructor)
-            .and_then(|c| judge.pattern_of_the_case(judge.member_at(at), &label, c, stuck.split))
-            .unwrap_or(at),
-        (Why::NotData { .. }, Form::Clauses) => judge.elim_of_no_case(at).unwrap_or(at),
-        _ => at,
-    };
-    // An error says whose it is by the arena that it was raised in, and each function of a `mutual` block has its own. A refusal can be made when another member's arena is in hand, or none: a face
-    // is checked once every body is read. It is the function's in whose clauses it lies.
-    let member = judge.member_at(at);
-    let tree = (member.and_then(|i| judge.members.get(i)))
-        .map_or_else(|| judge.el.ast.tree(), |member| member.ast.tree());
-    // the elaborator's own refusal passes through whole (18.3)
-    if let Why::RefusedOutside = why {
-        let mut refusal = (judge.in_a_copy.take()).unwrap_or_else(|| {
-            ElabError::internal(
-                at,
-                "the compiler of matches lost a refusal that came from outside it",
-            )
-        });
-        if refusal.blames_the_text() {
-            let _noted = (judge.el).deciding(|| Deciding::Finished(Box::new(refusal.clone())));
-            let none = |_| false;
-            let mut r = reader(judge, here, live, places, &[], &[], &label, at, true, &none);
-            let case = r.skeleton(&label, false);
-            let unnamed_parts = case != r.skeleton_with_blanks(&label);
-            let case = Box::new(r.with_its_constructor(case));
-            let aside = crate::matter::in_the_case(&case, unnamed_parts);
-            let added = crate::matter::Added::InOneOfTheCasesCovered {
-                case,
-                unnamed_parts,
+            let values = values.into_iter().map(|v| r.valued(v)).collect();
+            // whose it is, "the implicit argument {A} of `f` (introduced at 3:9)", as data, with its place for the report's `related`
+            let shown = ShownMetas {
+                terms: meta.into_iter().collect(),
+                levels: level.into_iter().collect(),
+                ..ShownMetas::default()
             };
-            refusal
-                .message
-                .adding(|| Some(added), |message| message.add_aside(&aside));
-        }
-        return refusal;
-    }
-    // The verdict is reached: a premise said no. It is noted as it stands with no term written, so that a limit met while the terms are read back costs the print and not the refusal
-    // (18.2: a refusal that is finished while more is sought to say). Not a refusal that waits: its check can be put off.
-    let (code, kind) = code_and_kind(&why);
-    let noted = (!matches!(why, Why::RestsOn { .. } | Why::WaitsOn { .. })).then(|| {
-        let said = crate::m![
-            "this match is refused (",
-            code,
-            "); a limit was met while the refusal was being written out, so its terms are not shown"
-        ];
-        let bare = ElabError::new(kind.clone(), at, said).came_out_of(tree);
-        judge.el.deciding(|| Deciding::Finished(Box::new(bare)))
-    });
-    // A face is checked of a cube that a step has bound again, against a label that is older (14.5): the copy's dimensions are the label's, under new binders. They go by one name. (The dimensions of one
-    // cube are bound one after another.)
-    let mut places = places;
-    if let Why::FaceNotMet {
-        at: FaceAt {
-            cube: CubeOrigin::Constructor(c),
-            ..
-        },
-        entries,
-        ..
-    } = &why
-        && let Some(cube) = entries.iter().find(|e| matches!(e.kind, EntryKind::Cube))
-    {
-        let dims = (judge.el.data_read(c.data)).map_or(0, |d| d.con(*c).dims);
-        let mut left = names::dimensions_of(&label, *c);
-        left.retain(|place| {
-            !places
-                .iter()
-                .any(|(_, taken)| names::same_place(taken, place))
-        });
-        for (k, place) in (0..dims).zip(left) {
-            let dimension = MVar(Lvl(cube.var.0.0 + k));
-            if !places.iter().any(|(y, _)| *y == dimension) {
-                places.push((dimension, place));
+            let (reason, places) = r.judge.el.whose(&shown).into_reason();
+            let refusal = told
+                .error(
+                    ci::Finding::MatchNeedsWhatIsStillOpen {
+                        of,
+                        asked: Box::new(asked(by)),
+                        values,
+                        in_an_elim,
+                        // (It also notes where the metavariable stands behind a comparison that has FAILED.)
+                        open: meta.map(|meta| {
+                            Box::new(ci::WaitedFor {
+                                undetermined: r.judge.el.undetermined_as_data(meta),
+                                reason: reason.clone(),
+                            })
+                        }),
+                        level: level.map(|p| {
+                            let (shown_as, decided_by) = r.judge.el.undetermined_level_as_data(p);
+                            Box::new(ci::WaitedForALevel {
+                                shown_as,
+                                decided_by,
+                                reason,
+                            })
+                        }),
+                    }
+                    .into(),
+                )
+                .with_related(places);
+            match (meta, level) {
+                (Some(meta), _) => refusal.about(meta),
+                (None, Some(level)) => refusal.about_a_level(level),
+                (None, None) => refusal,
             }
         }
-    }
-    // (the type that the refusal quotes at a pattern of one clause, if it is one of these)
-    let quoted = match &why {
-        Why::NotData { scrutinee: t, .. }
-        | Why::ExpectedRecord { slot: t, .. }
-        | Why::LabelsDoNotFit { slot: t, .. }
-        | Why::TupleArity { slot: t, .. } => Some(t.ty),
-        Why::GoalIsAPretype { goal, .. } => Some(*goal),
-        _ => None,
-    };
-    // (A missing case is a clause to write, whose names are its own. What an earlier equation has solved whole is shown as the variable that it was, below.)
-    let defined = |slot: Slot| match &why {
-        Why::MissingCase { .. } => false,
-        Why::Stuck(stuck) => !(stuck.solved_whole.iter()).any(|solved| solved.slot == Some(slot)),
-        _ => true,
-    };
-    let mut r = reader(
-        judge,
-        here,
-        live,
-        places,
-        &hypotheses,
-        &equations,
-        &label,
-        at,
-        quoted.is_some() || (matches!(why, Why::FaceNotMet { .. }) && at != told_at),
-        &defined,
-    );
-    if let Some(mut calls) = r.judge.calls_as_told.take() {
-        r.here = r.here.at_a_leaf();
-        let reach = r.here.reach();
-        (calls.levels).retain(|l| reach.is_an_unnamed_hypothesis(Lvl(*l)));
-        r.here.has_the_hypotheses(calls);
-    }
-    // (4.5's refusal names a slot of the label by its number: which place of the patterns that is, the label says)
-    if let Why::NotExactSplit { column, .. } = &why {
-        r.not_exact_at = names::place_of_the_slot(&label, Slot(*column));
-    }
-    let mut of = Box::new(m::Of {
-        label: r.skeleton(&label, matches!(why, Why::MissingCase { .. })),
-        written_as: form(label.form),
-    });
-    // (an argument that the equations have opened is shown as the text writes it, and not as `_`; an implicit one that the clauses pass over, as it is to be bound)
-    if let (Why::Stuck(_), Form::Clauses) = (&why, label.form) {
-        for (argument, name, _) in r.opened_arguments.clone() {
-            (of.label).shows_the_decided_argument_as(argument, name);
+        // (it cannot be made: `Kernel`'s `Types::Limit` has no value)
+        Why::Limit { limit, .. } => match limit {},
+        Why::RestsOn {
+            sort,
+            wanted,
+            asked: by,
+        } => {
+            let declaration = Box::new(r.sort(sort));
+            // (by the name of its row in the table, as every other refusal for want of a declaration names it)
+            let row = (r.judge.el.seen).row_of_kernel(&[crate::elab::shows::KernelRef::Sort(sort)]);
+            let name = match row {
+                Some(row) => row.name.to_string(),
+                None => declaration.whole().unwrap_or("…").to_string(),
+            };
+            let finding = dou::Finding::MatchNeedsDerivedDefinitionsThatWereNotAdmitted {
+                of,
+                data_type: declaration,
+                wanted: r.derived(wanted),
+                asked: Box::new(asked(by)),
+            };
+            r.judge.el.rests_on(
+                at,
+                &name,
+                crate::message::Message::of(matter::Matter::from(finding)),
+            )
         }
-    }
-    // (these two show the label as a case, and the second advises to write it)
-    if let Why::Overlap { .. } | Why::MissingCase { .. } = &why {
-        of.label = r.with_its_constructor(of.label.clone());
-    }
-    // (What an earlier equation has solved whole is live no more, so it stands among no places: where its slot stands, the label still says. Of a function's clauses alone, as `names` has it.)
-    if let (Why::Stuck(stuck), Form::Clauses) = (&why, label.form) {
-        for solved in &stuck.solved_whole {
-            let place = solved
-                .slot
-                .and_then(|slot| names::place_of_the_slot(&label, slot));
-            if let Some(place) = place {
-                let named_in_the_text =
-                    (r.judge).names_the_place(r.member, label.columns.len(), at, &place);
-                // (the label shows what the equations have decided as `_`: where the clause writes a name for the whole argument, the case is shown as the clause has it)
-                if let (true, true, Some(name)) = (
-                    named_in_the_text,
-                    place.path.is_empty(),
-                    r.variable(solved.var),
-                ) {
-                    (of.label).shows_the_decided_argument_as(place.column as u32 + 1, name);
+        Why::Internal(fault) => told.error(match fault {
+            Fault::KernelRefused {
+                asked: by,
+                state,
+                refusal,
+            } => internal::Finding::MatchInternalRejectedByTheKernel {
+                of,
+                asked: by.map(|by| Box::new(asked(by))),
+                state: r.entries(state),
+                refusal: refusal.held(),
+            }
+            .into(),
+            Fault::StateBroken {
+                invariant: which,
+                state,
+            } => internal::Finding::MatchInternalStateBreaksAnInvariant {
+                of,
+                invariant: invariant(which),
+                state: r.entries(state),
+            }
+            .into(),
+            Fault::NoWitness {
+                value,
+                before,
+                client: c,
+                part,
+                headed_by,
+            } => internal::Finding::MatchInternalNoWitnessFound {
+                of,
+                value: Box::new(r.valued(value)),
+                before: Box::new(r.entry_of(before)),
+                client: client(c),
+                part: Box::new(r.valued(part)),
+                headed_by: headed_by.map(|x| Box::new(r.entry_of(x))),
+            }
+            .into(),
+            Fault::WitnessNames { witness, names } => {
+                internal::Finding::MatchInternalWitnessNamesWhatItAvoids {
+                    of,
+                    witness: Box::new(r.valued(witness)),
+                    names: Box::new(r.entry_of(names)),
                 }
-                r.stands.push((
-                    solved.var,
-                    m::Stands {
-                        argument: place.column as u32 + 1,
-                        whole: place.path.is_empty(),
-                        named_in_the_text,
-                        part_of: None,
-                    },
-                ));
+                .into()
             }
-        }
+            Fault::WitnessDiffers(differs) => {
+                internal::Finding::MatchInternalWitnessDiffersFromItsValue {
+                    of,
+                    compared: r.compared(differs, false),
+                }
+                .into()
+            }
+            Fault::IllTypedToAJudgment { value, asked: by } => {
+                internal::Finding::MatchInternalValueIllTypedAtAJudgment {
+                    of,
+                    value: Box::new(r.valued(value)),
+                    asked: by.map(|by| Box::new(asked(by))),
+                }
+                .into()
+            }
+            Fault::DerivedLacks { family, wanted } => {
+                internal::Finding::MatchInternalDerivedDefinitionWanting {
+                    of,
+                    data_type: Box::new(r.sort(family)),
+                    wanted: r.derived(wanted),
+                }
+                .into()
+            }
+            Fault::WalkAndTreeDiffer {
+                clause,
+                case,
+                tree_refutes,
+            } => internal::Finding::MatchInternalStatementAndTreeDifferOnACase {
+                of,
+                clause: Box::new(r.clause(clause)),
+                case: Box::new(r.skeleton(&case, false)),
+                tree_refutes,
+            }
+            .into(),
+            Fault::LeafDiffers { differs, name } => {
+                internal::Finding::MatchInternalStatementAndTermDifferAtAClausesBody {
+                    of,
+                    compared: r.compared(differs, false),
+                    name: name.map(|x| Box::new(r.pat_var(x, at))),
+                }
+                .into()
+            }
+            Fault::NothingStopped => {
+                internal::Finding::MatchInternalFirstStopAskedForWithNone { of }.into()
+            }
+        }),
+        _ => unreachable!("sent elsewhere"),
     }
-    let told = Told {
-        at,
-        tree,
-        code,
-        kind,
-    };
-    // (a result type is quoted with the names of the tuples that the clause writes for its variables)
-    let (why, quoted) = match why {
-        Why::GoalIsAPretype { goal, node } => {
-            let ([goal, _], _) = r.with_the_texts_tuples([goal, goal]);
-            (Why::GoalIsAPretype { goal, node }, Some(goal))
-        }
-        why => (why, quoted),
-    };
-    let (shown_in, unnamed) = (r.here.clone(), r.unnamed.clone());
-    let teller = Teller { r, of, told };
-    let mut refusal = match why {
-        // sections 4, 5, 8, 14, 15
-        Why::Arity { .. }
-        | Why::TooFewDimensions { .. }
-        | Why::NonLinear { .. }
-        | Why::Scope { .. }
-        | Why::Overlap { .. }
-        | Why::CoversNothing { .. }
-        | Why::NotExactSplit { .. }
-        | Why::WrongConstructor { .. }
-        | Why::ConstructorOfTwoTypes { .. }
-        | Why::ConstructorArity { .. }
-        | Why::NoSuchField { .. }
-        | Why::FieldNamedAgain { .. }
-        | Why::NamedOutOfOrder { .. }
-        | Why::Inaccessible { .. }
-        | Why::MissingCase { .. }
-        | Why::CaseLeftOut { .. }
-        | Why::Unreachable { .. }
-        | Why::StaysOver { .. }
-        | Why::SplitInsideACube { .. }
-        | Why::PatternAtAPretype { .. }
-        | Why::NotDesigned { .. } => tree::tree(teller, why),
-        // (Of the variables that stand in the quoted type: a binder of that type may be spelled like one that only the refusal's data show.)
-        Why::NotData { .. }
-        | Why::ExpectedRecord { .. }
-        | Why::LabelsDoNotFit { .. }
-        | Why::TupleArity { .. }
-        | Why::GoalIsAPretype { .. } => {
-            let mut refusal = tree::tree(teller, why);
-            let written = quoted.and_then(|ty| {
-                crate::elab::shows::read_back_to_show(&shown_in.k, judge.st, ty, &[])
-            });
-            let (ts, depth) = (judge.el.terms(), shown_in.lvl().0);
-            unnamed.borrow_mut().retain(|one| {
-                (written.zip(depth.checked_sub(one.level + 1)))
-                    .is_some_and(|(t, index)| antt_text::print::occurs(ts, t, index))
-            });
-            (judge.el).say_what_the_text_cannot_name(&shown_in, &unnamed.borrow(), &mut refusal);
-            refusal
-        }
-        // section 7
-        Why::Stuck(_) => equations::equations(teller, why),
-        // sections 11 and 12
-        Why::NotStructural { .. }
-        | Why::NoBelow { .. }
-        | Why::ParametersInTheReach { .. }
-        | Why::ReachNotMovable { .. }
-        | Why::IndexLeaf { .. }
-        | Why::CallHasNoHead { .. }
-        | Why::ArgumentOfACallAtNoRecord { .. }
-        | Why::CallDiffers { .. }
-        | Why::CallsEquationFails { .. }
-        | Why::NoRecursionVariable { .. }
-        | Why::NoChoiceServes { .. }
-        | Why::MutualBlock { .. }
-        | Why::NoExpectedType
-        | Why::GoalIsNoFunction { .. }
-        | Why::GoalHasNoArgument { .. }
-        | Why::HypothesisOnANestedPattern { .. }
-        | Why::HypothesisOfNoRecursiveField { .. }
-        | Why::HypothesisWhereNoMotiveIsWritten { .. }
-        | Why::HypothesisBlank { .. } => {
-            let mut refusal = recursion::recursion(teller, why);
-            // (Of these, of the four above and of a face. A case that nobody wrote has no left side on which to name a variable, and a comparison of the text's tells of its variables itself. The few other refusals that show a term say nothing yet.)
-            (judge.el).say_what_the_text_cannot_name(&shown_in, &unnamed.borrow(), &mut refusal);
-            // (what only the refusal's data show, the case's label among them, is listed and not said)
-            refusal.lists_as_not_in_scope(unnamed.borrow().iter().map(|one| one.name.clone()));
-            refusal
-        }
-        // (the comparison tells of what its two sides show; this is for the type at which they were compared)
-        Why::FaceNotMet { .. } => {
-            let mut refusal = ends::ends(teller, why);
-            (judge.el).say_what_the_text_cannot_name(&shown_in, &unnamed.borrow(), &mut refusal);
-            refusal
-        }
-        // sections 13 and 14; no premise said no; 18.4
-        Why::ClauseNotConfirmed { .. }
-        | Why::WaitsOn { .. }
-        | Why::Limit { .. }
-        | Why::RestsOn { .. }
-        | Why::Internal(_) => ends::ends(teller, why),
-        Why::RefusedOutside => unreachable!("answered above"),
-    };
-    if refusal.blames_the_text() {
-        (judge.el).say_what_a_form_waits_for(&shown_in, &mut refusal);
-    }
-    drop(noted);
-    refusal
 }

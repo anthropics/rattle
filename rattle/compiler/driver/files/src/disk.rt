@@ -1,30 +1,38 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::Files;
-use std::fs;
-use std::io::{self, ErrorKind};
+//! The files that a build reads. Only `cli` writes any.
 
-/// The operating system's files. A proof knows nothing about what they hold.
-#[derive(Clone, Copy)]
-pub struct Disk;
+#![targets("x86_64-linux")]
+#![total]
+#![never_panics]
 
-impl Files for Disk {
-    ghost files = { λ _ _. None };
+ghost { from Rattle.files.specs.Files use FileSystem, IsNotFound };
+ghost { from RattleLemmas.Options use IfSome, OnNone };
+ghost { from RattleLemmas.Results use IsOkAnd };
 
-    ghost is_complete = { λ _. ⊥ };
+mod disk;
+mod memory;
 
-    #[partial]
-    #[unconfined]
-    fn read(&self, path: &str) -> io::Result<Vec<u8>> {
-        fs::read(path).map_err(simplify)
-    }
-}
+pub use disk::Disk;
+pub use memory::Memory;
+use std::io;
 
-/// A directory where a file is wanted, or the reverse, counts as not found.
-fn simplify(error: io::Error) -> io::Error {
-    match error.kind() {
-        ErrorKind::IsADirectory | ErrorKind::NotADirectory => ErrorKind::NotFound.into(),
-        _ => error,
-    }
+/// A read-only file system.
+pub trait Files {
+    /// The files that are known to be there.
+    ghost files: { Self → FileSystem };
+
+    /// Whether those are all the files. If not, the contracts say nothing about other paths.
+    ghost is_complete: { Self → Type 0 };
+
+    fn read(&self, path: &str) -> io::Result<Vec<u8>>
+        ensures found {
+            IfSome
+              (files self.now path.now)
+              (λ contents. IsOkAnd result (λ bytes. bytes ≡ contents))
+        }
+        ensures missing {
+            is_complete self.now → OnNone (files self.now path.now) (IsNotFound result)
+        };
 }

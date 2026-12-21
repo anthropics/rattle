@@ -1,479 +1,405 @@
--- Copyright (c) 2022 Michael Stoll. All rights reserved.
+-- Copyright (c) 2018 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
+-- Authors: Chris Hughes, Michael Stoll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Additive characters of finite rings and fields
+-- # Legendre symbol
 --
--- This file collects some results on additive characters whose domain is (the additive group of)
--- a finite ring or field.
+-- This file contains results about Legendre symbols.
 --
--- ## Main definitions and results
+-- We define the Legendre symbol `((a / p))` as `legendre_sym p a`.
+-- Note the order of arguments! The advantage of this form is that then `legendre_sym p`
+-- is a multiplicative map.
 --
--- We define an additive character `ψ` to be *primitive* if `AddChar.mul_shift ψ a` is trivial only
--- when `a ≡ 𝟘`.
+-- The Legendre symbol is used to define the Jacobi symbol, `jacobi_sym a b`, for integers `a`
+-- and (odd) natural numbers `b`, which extends the Legendre symbol.
 --
--- We show that when `ψ` is primitive, then the map `λ a. AddChar.mul_shift ψ a` is injective
--- (`AddChar.to_mul_shift_inj_of_IsPrimitive`) and that `ψ` is primitive when `R` is a field and `ψ`
--- is nontrivial.
+-- ## Main results
 --
--- We also show that there are primitive additive characters on `R` (with suitable target `R'`) when
--- `R` is a field or `R ≡ ZMod n` (for the latter, `AddChar.primitive_zmod_char`).
+-- We also prove the supplementary laws that give conditions for when `- 𝟙`
+-- is a square modulo a prime `p`:
+-- `legendre_sym-at_neg-one` and `ZMod.exists_sq-eq-neg-one_iff` for `- 𝟙`.
 --
--- Finally, we show that the sum of all character values is zero when the character is nontrivial
--- (and the target is a domain).
+-- See `mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity` for the conditions when `# 2` and
+-- `- # 2` are squares: `legendre_sym-at_two` and `ZMod.exists_sq-eq-two_iff` for `# 2`,
+-- `legendre_sym-at_neg-two` and `ZMod.exists_sq-eq-neg-two_iff` for `- # 2`.
 --
 -- ## Tags
 --
--- additive character
+-- quadratic residue, quadratic nonresidue, Legendre symbol
 
-from mathlib.Algebra.CharP.Defs use ring_char, ring_char-char_p
-from mathlib.Algebra.Group.AddChar use
-    AddChar, AddChar-coded, AddChar-comm_group, AddChar-fun_like, AddChar-fun_like-coe,
-    AddChar-has_one
-use mathlib.Algebra.Group.AddChar.MonoidHom
-use mathlib.Algebra.Group.Units.Defs.Units
-use mathlib.Algebra.Group.Units.Equiv.AddGroup
-from mathlib.Algebra.GroupWithZero.Divisibility use zero-dvd_iff
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_iff_right
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Ring.Basic.AddMonoidHom
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
+from mathlib.Algebra.CharP.Defs use ring_char
+from mathlib.Algebra.Field.ZMod use ZMod-field, ZMod-is_domain
+from mathlib.Algebra.Group.Even use IsSquare
+use mathlib.Algebra.Group.Even.IsSquare
+from mathlib.Algebra.Group.Units.Defs use Units-computes
+from mathlib.Algebra.Ring.Commute use mul_self_eq-one_iff
+use mathlib.Algebra.Ring.Defs.Ring
 from mathlib.Base.Encode use the
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.Basic.Complex.Basic use
-    Complex-coded, Complex-comm_ring, Complex-comm_semiring, Complex-field, Complex-semiring,
-    Complex-star_ring, ℂ
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.PNat.Defs use NeZero-pnat
-from mathlib.Data.PNat.Notation use PNat-coded, ℕ+
-use mathlib.Data.PNat.Notation.PNat
-from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
-use mathlib.FieldTheory.Finite.Trace.FiniteField
-from mathlib.NumberTheory.Cyclotomic.Basic use
-    CyclotomicField, CyclotomicField-algebra, CyclotomicField-coded, CyclotomicField-field,
-    CyclotomicField-is_cyclotomic_extension
-use mathlib.NumberTheory.Cyclotomic.Basic.CyclotomicField
-use mathlib.NumberTheory.Cyclotomic.PrimitiveRoots.IsCyclotomicExtension
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Data.Fintype.Sets.Set
+from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
+from mathlib.Data.ZMod.Basic use ZMod-has_inv, ZMod-unique_units
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.Instances.Parts.Ring use basics, integers, monoids, naturals, units, zmods
+use mathlib.NumberTheory.LegendreSymbol as Up
+from mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic use
+    quadratic_char, quadratic_char-card_sqrts, quadratic_char-eq-neg-one_iff_not-one,
+    quadratic_char-eq-one_of_char-two, quadratic_char-eq-pow_of_char-ne-two',
+    quadratic_char-eq-zero_iff, quadratic_char-neg-one, quadratic_char-neg-one_iff_not-IsSquare,
+    quadratic_char-one_iff_IsSquare, quadratic_char-sq-one, quadratic_char-sq-one',
+    quadratic_char-zero, quadratic_char_apply, quadratic_char_dichotomy
+from mathlib.NumberTheory.MulChar.Basic use
+    MulChar-coded, MulChar-fun_like, MulChar-fun_like-coe, MulChar-mul_char_class,
+    MulCharClass-to_monoid_hom_class
+use mathlib.NumberTheory.MulChar.Basic.MulChar
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroup,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoid-to_nsmul, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-to_module, CommGroup-to_division_comm_monoid,
-    CommGroup-to_group, CommGroupWithZero-to_division_comm_monoid, CommMonoid, CommMonoid-to_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Group-to_div_inv_monoid,
-    InvOneClass-to_inv, IsCancelMulZero-to_is_right_cancel_mul_zero, IsDomain,
-    IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors, IsUnit, LinearMap-fun_like-coe,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_mul_one_class, Monoid-to_npow,
-    MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
-    MonoidHomClass-to_one_hom_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, NSMul-to_smul,
-    Nat-has_add, Nat-has_dvd, Nat-has_lt, Nat-linear_ordered_comm_monoid_with_zero,
-    Nat-mul_zero_class, Nat-semigroup_with_zero, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, RingHom-fun_like-coe, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Subgroup-set_like,
-    Submonoid-set_like, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-group, add-neg_cancel, conj,
-    distrib_of_semiring, eq-zero_of_mul-eq_self_left, is_domain_of_semifield, map-one,
-    mul-inv_cancel₀, mul-one, mul-zero, mul_comm, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, nsmul-eq-mul, one-mul, one-ne-zero, one-pow, pow-add,
-    pow-eq-pow-mod, pow-zero, sub-eq-add-neg, sub-eq-zero, zero-mul, ℕ↑, ∑◌, ∣◌∣, ◌→*◌
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommGroupWithZero-to_division_comm_monoid,
+    CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_mul,
+    DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    GroupWithZero-to_division_monoid, HasDistribNeg-to_involutive_neg, Int-add_comm_group,
+    Int-comm_ring, Int-has_add, Int-monoid, IsDomain-to_no_zero_divisors,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_mul_one_class,
+    MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZeroHom-fun_like-coe, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    Nat-non_assoc_semiring, NeZero-of_gt', NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Units-inhabited, Units-monoid, distrib_of_semiring,
+    div-pow, div_self, is_reduced_of_no_zero_divisors, map-mul, mul-inv_cancel₀, mul-one, mul-zero,
+    neg-div, neg-eq-neg-one-mul, neg-eq_iff_eq-neg, one-pow, pow-add, pow-two, sq, sq-eq-zero_iff,
+    sub-eq-zero, sub-zero, two-mul, zero-pow, ℕ↑, ℤ↑, #◌, -#◌, ↑ℤ◌, ◌ˣ, ◌→*₀◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, by_em, codes, dec, enc, encoded, in_eq, obtain, or_elim, out_eq,
-    refl, suppose_not, sym, via, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded,
-    ℕ, ℚ_coded, ℤ_coded, →_encodes, ↔_mp, ∃, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere,
-    ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ⟦◌⟧
+    ap, by_em, dec_iff, eq_comm, in_eq, obtain, of_eq-true, or_elim, or_inl, recode, refl, subst,
+    suc, sym, zero, ℕ, ℤ, ∃, ∥∥₁_congr, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌,
+    ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Fintype, Injective, Nat-partial_order, SetLike-has_membership, ite-eq_left,
-    ite-eq_right, lt_of_le_of_ne, mt, not-not, not_imp_comm, if◌then◌else◌, ♯◌
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.RootsOfUnity.Basic use mem-roots_of_unity', roots_of_unity
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use IsPrimitiveRoot
-use mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot
-use mathlib.RingTheory.Trace.Defs.Algebra
+    Fact, Set-decidable_set_of, Subtype-fintype, Unique-subsingleton, eq_iff_true_of_Subsingletonᵖ,
+    exists_constᵖ, iff_self, ne_of_gt, nonempty_of_inhabited, set_of, ♯◌
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Field use by_field'
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
 from std.Logic use ◌≢◌
-pub mod AddChar where
-  pub from mathlib.Algebra.Group.AddChar.AddChar use
-      coded, ext, inv_apply', map-add-eq-mul, map-nsmul-eq-pow, map-zero-eq-one,
-      mul_shift-IsUnit-eq-one_iff, mul_shift-mul, mul_shift-mul_shift, mul_shift-one,
-      mul_shift-zero, mul_shift_apply, ne-one_iff, val-IsUnit
-  unfoldable pub from mathlib.Algebra.Group.AddChar.AddChar use
-      comp_add_monoid_hom, mul_shift, to_add_monoid_hom_equiv, to_monoid_hom_equiv
-mod CharP where
-  pub from mathlib.Algebra.CharP.Defs.CharP use cast-eq-zero, char_is_Prime-or-zero
-  pub from mathlib.Algebra.CharP.Lemmas.CharP use char_is_Prime
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use inv-eq-conj
-  pub from mathlib.RingTheory.RootsOfUnity.Complex.Complex use norm-eq-one_of_mem-roots_of_unity
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod Fintype where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype use sum-Bijective
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-mod IsUnit where
-  pub from mathlib.Algebra.Ring.NonZeroDivisors.IsUnit use iff_mem-non_zero_divisors_of_Finite
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
+use std.Logic.Iff
+mod FiniteField where
+  pub from mathlib.FieldTheory.Finite.Basic.FiniteField use unit-IsSquare_iff
+  pub from mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic.FiniteField use
+      IsSquare-neg-one_iff
+mod Int where
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
+  pub from mathlib.Data.Int.Cast.Basic.Int use
+      cast-nat_cast, cast-neg, cast-one, cast-sub, cast-zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use le_of_dvd
-  pub from mathlib.Algebra.Module.NatInt.Nat use smul-one-eq-cast
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.PNat.Defs.Nat use to_pnat', to_pnat'-coe
-  unfoldable pub from mathlib.Data.PNat.Defs.Nat use to_pnat
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use div-pos
+  pub from mathlib.Data.Nat.Init.Nat use two-mul_odd_div-two
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_iff_eq
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-one, ne-zero, pos
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use eq-two-or_odd
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use two-le
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use ext_iff
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-mod NeZero where
-  pub from mathlib.Algebra.CharP.Defs.NeZero use of_not-dvd
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
-  pub from mathlib.Core.Data.NeZero.NeZero use iff, mk
-  pub from mathlib.Data.PNat.Defs.NeZero use pnat
-
-mod ZMod where
-  pub from mathlib.Algebra.Algebra.ZMod.ZMod use algebra
+pub mod ZMod where
   pub from mathlib.Data.ZMod.Basic.ZMod use
-      nat_cast-ZMod-val, nat_cast_self, val, val-add, val-eq-zero, val-lt, val-nat_cast, val-zero
-  pub from mathlib.Data.ZMod.Units.ZMod use eq-IsUnit-mul-divisor
+      int_cast-ZMod-eq-zero_iff_dvd, int_cast-mod, ring_char-ZMod-n
+  pub from mathlib.Data.ZMod.Defs.ZMod use card
+  pub from mathlib.FieldTheory.Finite.Basic.ZMod use pow-card-sub-one-eq-one
+  pub from mathlib.NumberTheory.LegendreSymbol.ZModChar.ZMod use χ₄
 
-mod Root where
-  pub mod FiniteField where
-    pub from mathlib.FieldTheory.Finite.Trace.FiniteField use trace_to_ZMod_nondegenerate
+pub mod ZMod where
+  mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+    -- Euler's Criterion: A unit `x` of `ZMod p` is a square if and only if `x ^ (p / 2) ≡ 𝟙`.
+    pub euler_criterion_Units :
+        (x : (ZMod p) ˣ) → ∃ (λ (y : (ZMod p) ˣ). y ^ₙ 2 ≡ x) ↔ x ^ (p / 2) ≡ 𝟙
+    euler_criterion_Units x =
+        by_em (p ≡ 2)
+          (λ hc.
+            subst (λ q. (x : ZMod q ˣ) → ∃ (λ y. y ^ₙ 2 ≡ x) ↔ x ^ (q / 2) ≡ 𝟙) (sym hc)
+              (λ _.
+                dec_iff (of_eq-true (simp (eq_iff_true_of_Subsingletonᵖ, exists_constᵖ, iff_self))))
+              x)
+          λ hc.
+            let hs : ∃ (λ y. y ^ₙ 2 ≡ x) ↔ IsSquare x =
+              simp (IsSquare.iff_exists_sq x) (simp (eq_comm, ∥∥₁_congr) Iff.rfl) in
+            Iff.trans hs (rw card at (FiniteField.unit-IsSquare_iff (rw ring_char-ZMod-n hc) x))
 
-pub mod AddChar where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
-      ⦃mR' : CommMonoid R'⦄ where
-    -- The values of an additive character on a ring of positive characteristic are roots of unity.
-    pub val-mem-roots_of_unity : (φ : AddChar R R') (a : R) (h : 0 < ring_char R)
-        → IsUnit.unit (val-IsUnit φ a) ∈ roots_of_unity (PNat.val (Nat.to_pnat' (ring_char R))) R'
-    unfolding IsUnit.unit Units.copy
-    val-mem-roots_of_unity φ a h = simp (Nat.to_pnat'-coe, ite-eq_left h, mem-roots_of_unity',
-        ← map-nsmul-eq-pow {A = R} {M = R'}, nsmul-eq-mul {α = R} _, CharP.cast-eq-zero R _,
-        zero-mul {M₀ = R} _, map-zero-eq-one)
+    -- Euler's Criterion: a nonzero `a : ZMod p` is a square if and only if `a ^ (p / 2) ≡ 𝟙`.
+    pub euler_criterion : {a : ZMod p} (ha : a ≢ 𝟘) → IsSquare a ↔ a ^ (p / 2) ≡ 𝟙
+    unfolding Units.mk0 Units-computes
+    euler_criterion {a} ha =
+        let L : IsSquare a ↔ ∃ (λ y. y ^ₙ 2 ≡ Units.mk0 a ha) =
+          simp (sq {M = ZMod p ˣ} _, Units.ext_iff, ∥∥₁_congr)
+            (λ h.
+                obtain (IsSquare.unfold h)
+                  λ y e. rw e (∣ (Units.mk0 y λ z. ha (rw (e, z) (mul-zero _)), refl) ∣₁),
+              λ h. obtain h λ y e. IsSquare.fold (∣ (y.val, sym e) ∣₁)) in
+        Iff.trans L
+          (Iff.trans (euler_criterion_Units (Units.mk0 a ha)) (simp Units.ext_iff Iff.rfl))
 
-    unfoldable pub IsPrimitiveᵖ : (ψ : AddChar R R') → Ω
-    IsPrimitiveᵖ ψ = encoded ((a : R) → a ≢ 𝟘 → mul_shift ψ a ≢ 𝟙)
+    -- If `a : ZMod p` is nonzero, then `a ^ (p / 2)` is either `𝟙` or `- 𝟙`.
+    pub pow-div-two-eq-neg-one-or-one :
+        {a : ZMod p} (ha : a ≢ 𝟘) → a ^ (p / 2) ≡ 𝟙 ∨₁ a ^ (p / 2) ≡ - 𝟙
+    unfolding Nat.sub
+    pow-div-two-eq-neg-one-or-one ha =
+        or_elim (Nat.Prime.eq-two-or_odd Fact.out)
+          (λ h2. let e : p / 2 ≡ p - 1 = rw h2 refl in or_inl (rw e (pow-card-sub-one-eq-one ha)))
+          λ hodd.
+            let e : p / 2 + p / 2 ≡ p - 1 = sym (two-mul (p / 2)) ∙ Nat.two-mul_odd_div-two hodd in
+            mul_self_eq-one_iff.0 (rw (← pow-add, e) (pow-card-sub-one-eq-one ha))
 
-    -- An additive character is *primitive* iff all its multiplicative shifts by nonzero
-    -- elements are nontrivial.
-    abbrev pub IsPrimitive : (ψ : AddChar R R') → Type 0
-    IsPrimitive ψ = El (IsPrimitiveᵖ ψ)
+mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+  -- ### Definition of the Legendre symbol and basic properties
 
-  pub mod IsPrimitive where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {κ} {R' : Type κ} ⦃cR' : Coded R'⦄ ⦃mR' : CommMonoid R'⦄ {ψ : AddChar R R'} where
-        pub fold : (h : (a : R) → a ≢ 𝟘 → mul_shift ψ a ≢ 𝟙) → IsPrimitive ψ
-        unfolding IsPrimitiveᵖ
-        fold h = enc h
+  -- The Legendre symbol of `a : ℤ` and a prime `p`, `legendre_sym p a`,
+  -- is an integer defined as
+  --
+  -- * `𝟘` if `a` is `𝟘` modulo `p`;
+  -- * `𝟙` if `a` is a nonzero square modulo `p`
+  -- * `- 𝟙` otherwise.
+  --
+  -- Note the order of the arguments! The advantage of the order chosen here is
+  -- that `legendre_sym p` is a multiplicative function `ℤ → ℤ`.
+  unfoldable pub legendre_sym : ℤ → ℤ
+  legendre_sym n = ⟦ quadratic_char (ZMod p) ⟧ (ℤ↑ n)
 
-        pub «unfold» : (h : IsPrimitive ψ) (a : R) → a ≢ 𝟘 → mul_shift ψ a ≢ 𝟙
-        unfolding IsPrimitiveᵖ
-        «unfold» h = dec h
+  pub legendre_sym-eq_1 : (a : ℤ) → legendre_sym a ≡ ⟦ quadratic_char (ZMod p) ⟧ (ℤ↑ a)
+  unfolding legendre_sym
+  legendre_sym-eq_1 a = refl
 
-      -- The composition of a primitive additive character with an injective monoid homomorphism
-      -- is also primitive.
-      pub comp_mul_hom_of_IsPrimitive {κ μ} :
-          {R' : Type κ} ⦃cR' : Coded R'⦄ ⦃mR' : CommMonoid R'⦄ {R'' : Type μ} ⦃cR'' : Coded R''⦄
-          ⦃mR'' : CommMonoid R''⦄ {φ : AddChar R R'} {f : R' →* R''} (hφ : IsPrimitive φ)
-          (hf : Injective ⟦ f ⟧)
-          → IsPrimitive (MonoidHom.comp_add_char f φ)
-      unfolding comp_add_monoid_hom mul_shift to_add_monoid_hom_equiv to_monoid_hom_equiv
-          DFunLike.coe MonoidHom.comp_add_char
-      comp_mul_hom_of_IsPrimitive {R'} {R''} {φ} {f} hφ hf = fold λ a ha h. «unfold» hφ a ha (
-          Injective.unfold (MonoidHom.comp_add_char-Injective_right f hf) (mul_shift φ a) 𝟙 (
-            (DFunLike.ext_iff {α = R} {β = λ _. R''}).1
-              λ x. ap (λ g. DFunLike.coe g x) h ∙ sym (map-one {M = R'} f)))
+  -- We have the congruence `legendre_sym p a` ≡ a ^ (p / 2) mod p.
+  pub legendre_sym-eq-pow : (a : ℤ) → ℤ↑ {R = ZMod p} (legendre_sym a) ≡ ℤ↑ a ^ (p / 2)
+  unfolding Nat.sub
+  legendre_sym-eq-pow a =
+      let L : legendre_sym a ≡ ⟦ quadratic_char (ZMod p) ⟧ (ℤ↑ a) =
+        unfold Up.Basic.legendre_sym in refl in
+      or_elim (Nat.Prime.eq-two-or_odd Fact.out)
+        (λ h2.
+          let e : p / 2 ≡ p - 1 = rw h2 refl in
+          let hc : ring_char (ZMod p) ≡ 2 = ZMod.ring_char-ZMod-n p ∙ h2 in
+          by_em (ℤ↑ a ≡ 𝟘)
+            (λ ha. rw L (
+              ap (λ x. ℤ↑ (⟦ quadratic_char (ZMod p) ⟧ x)) ha
+              ∙ ap ℤ↑ quadratic_char-zero
+              ∙ Int.cast-zero
+              ∙ sym (zero-pow (ne_of_gt (Nat.div-pos (Nat.Prime.two-le Fact.out) (Nat.succ-pos 1))))
+              ∙ ap (λ x. x ^ (p / 2)) (sym ha)))
+            λ ha. rw L (
+              ap ℤ↑ (quadratic_char-eq-one_of_char-two hc ha)
+              ∙ Int.cast-one
+              ∙ sym (ap (λ n. ℤ↑ a ^ n) e ∙ ZMod.pow-card-sub-one-eq-one ha)))
+        λ hodd. rw L (
+          rw (ZMod.card p) at (
+            quadratic_char-eq-pow_of_char-ne-two'
+              (λ q. let r : p ≡ 2 = sym (ZMod.ring_char-ZMod-n p) ∙ q in omega nat_arith) (ℤ↑ a)))
 
-  -- The map associating to `a : R` the multiplicative shift of `ψ` by `a`
-  -- is injective when `ψ` is primitive.
-  pub to_mul_shift_inj_of_IsPrimitive {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
-      ⦃mR' : CommMonoid R'⦄ {ψ : AddChar R R'} (hψ : IsPrimitive ψ)
-      → Injective (mul_shift ψ)
-  to_mul_shift_inj_of_IsPrimitive {ψ} hψ = Injective.fold λ a b h. suppose_not λ n.
-      IsPrimitive.unfold hψ (a + - b) (λ e. n (sub-eq-zero.0 (sub-eq-add-neg a b ∙ e)))
-        (sym (mul_shift-mul ψ a (- b))
-          ∙ rw h (mul_shift-mul ψ b (- b) ∙ rw (add-neg_cancel b) (mul_shift-zero ψ)))
+  -- If p ∤ a, then `legendre_sym p a` is `# 1` or `- 𝟙`.
+  pub legendre_sym-eq-one-or-neg-one :
+      {a : ℤ} (ha : ℤ↑ {R = ZMod p} a ≢ 𝟘) → legendre_sym a ≡ 𝟙 ∨₁ legendre_sym a ≡ -# 1
+  unfolding legendre_sym
+  legendre_sym-eq-one-or-neg-one ha = quadratic_char_dichotomy ha
 
-  pub mod IsPrimitive where
-    -- When `R` is a field `F`, then a nontrivial additive character is primitive
-    pub of_ne-one {ℓ κ} :
-        {R' : Type ℓ} ⦃cR' : Coded R'⦄ ⦃mR' : CommMonoid R'⦄ {F : Type κ} ⦃cF : Coded F⦄
-        ⦃fF : Field F⦄ {ψ : AddChar F R'} (hψ : ψ ≢ 𝟙)
-        → IsPrimitive ψ
-    unfolding comp_add_monoid_hom mul_shift to_add_monoid_hom_equiv to_monoid_hom_equiv
-    of_ne-one {R'} {F} {ψ} hψ = fold λ a ha h. hψ (
-        sym (mul_shift-one ψ)
-        ∙ ap (mul_shift ψ) (sym (mul-inv_cancel₀ ha))
-        ∙ sym (mul_shift-mul_shift ψ a (a ⁻¹))
-        ∙ ap (λ g. mul_shift g (a ⁻¹)) h
-        ∙ (DFunLike.ext_iff {α = F} {β = λ _. R'}).1 λ x. refl)
+  pub legendre_sym-eq-neg-one_iff_not-one :
+      {a : ℤ} (ha : ℤ↑ {R = ZMod p} a ≢ 𝟘) → legendre_sym a ≡ -# 1 ↔ legendre_sym a ≢ 𝟙
+  unfolding legendre_sym
+  legendre_sym-eq-neg-one_iff_not-one ha = quadratic_char-eq-neg-one_iff_not-one ha
 
-  -- If `r` is not a unit, then `AddChar.mul_shift e r` is not primitive.
-  pub not-IsPrimitive-mul_shift {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
-      ⦃mR' : CommMonoid R'⦄ ⦃finR : Finite R⦄ (e : AddChar R R') {r : R} (hr : ¬ IsUnit r)
-      → ¬ IsPrimitive (mul_shift e r)
-  not-IsPrimitive-mul_shift e {r} hr h = hr (IsUnit.iff_mem-non_zero_divisors_of_Finite.1 (
-        mem-non_zero_divisors_iff_right.1 λ x hx. suppose_not λ n.
-          IsPrimitive.unfold h x n (rw (mul_shift-mul_shift, mul_comm r x, hx, mul_shift-zero))))
+  -- The Legendre symbol of `p` and `a` is zero iff `p ∣ a`.
+  pub legendre_sym-eq-zero_iff : (a : ℤ) → legendre_sym a ≡ 𝟘 ↔ ℤ↑ {R = ZMod p} a ≡ 𝟘
+  unfolding legendre_sym
+  legendre_sym-eq-zero_iff a = quadratic_char-eq-zero_iff
 
-  -- Definition for a primitive additive character on a finite ring `R` into a cyclotomic extension
-  -- of a field `R'`. It records which cyclotomic extension it is, the character, and the
-  -- fact that the character is primitive.
-  pub record PrimitiveAddChar {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (R' : Type κ)
-      ⦃cR' : Coded R'⦄ ⦃fR' : Field R'⦄ : Type (ℓ ⊔ κ) where
-    -- The first projection from `PrimitiveAddChar`, giving the cyclotomic field.
-    pub n : ℕ+
-    -- The second projection from `PrimitiveAddChar`, giving the character.
-    pub char : AddChar R (CyclotomicField (PNat.val n) R')
-    -- The third projection from `PrimitiveAddChar`, showing that `χ.char` is primitive.
-    pub prim' : IsPrimitive char
+  pub legendre_sym-at_zero : legendre_sym 𝟘 ≡ 𝟘
+  unfolding legendre_sym
+  legendre_sym-at_zero = rw (Int.cast-zero {R = ZMod p}) quadratic_char-zero
 
-  pub mod PrimitiveAddChar where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
-        ⦃fR' : Field R'⦄ where
-      instance pub coded : Coded (PrimitiveAddChar R R')
-      coded = hlevel (codes, PNat.coded, CyclotomicField.coded, AddChar.coded)
+  pub legendre_sym-at_one : legendre_sym 𝟙 ≡ 𝟙
+  unfolding legendre_sym
+  legendre_sym-at_one = rw (Int.cast-one {R = ZMod p} ⦃gR = Ring.to_add_group_with_one⦄,
+      MulChar.map-one (quadratic_char (ZMod p) ⦃ftF = _⦄))
 
-      pub prim : (s : PrimitiveAddChar R R') → IsPrimitive s.char
-      prim s = s.prim'
+  -- The Legendre symbol is multiplicative in `a` for `p` fixed.
+  pub legendre_sym-mul : (a b : ℤ) → legendre_sym (a * b) ≡ legendre_sym a * legendre_sym b
+  unfolding legendre_sym
+  legendre_sym-mul a b = simp (Int.cast-mul {α = ZMod p} _,
+      map-mul ⦃flF = MulChar.fun_like (ZMod p) ℤ⦄ _, quadratic_char_apply)
 
-  from PrimitiveAddChar use coded as PrimitiveAddChar-coded
+  -- The Legendre symbol is a homomorphism of monoids with zero.
+  unfoldable pub legendre_sym-hom : ℤ →*₀ ℤ
+  legendre_sym-hom = record {
+    to_zero_hom = record { to_fun = legendre_sym; map_zero'' = in_eq legendre_sym-at_zero };
+    map_one'' = in_eq legendre_sym-at_one;
+    map_mul'' = recode legendre_sym-mul;
+  }
 
-  -- ### Additive characters on `ZMod n`
+  pub legendre_sym-hom_apply : (a : ℤ) → ⟦ legendre_sym-hom ⟧ a ≡ legendre_sym a
+  unfolding DFunLike.coe legendre_sym-hom
+  legendre_sym-hom_apply a = refl
 
-  -- If `e` is not primitive, then `AddChar.mul_shift e d ≡ 𝟙` for some proper divisor `d` of `N`.
-  pub exists_divisor_of_not-IsPrimitive {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {N : ℕ} ⦃nzN : NeZero N⦄
-      (e : AddChar (ZMod N) R) (he : ¬ IsPrimitive e)
-      → ∃ λ (d : ℕ). d ∣ N × (d < N × mul_shift e (ℕ↑ d) ≡ 𝟙)
-  exists_divisor_of_not-IsPrimitive {N} e he = suppose_not λ n. he (
-      IsPrimitive.fold λ b hb hb'. obtain (ZMod.eq-IsUnit-mul-divisor b) λ d (hd, w).
-        obtain w λ u' (hu, hbu). n (
-          ∣ (d, (hd,
-            (lt_of_le_of_ne (Nat.le_of_dvd (NeZero.pos N) hd)
-              λ h. hb (rw (hbu, h, ZMod.nat_cast_self N, mul-zero u')),
-            (mul_shift-IsUnit-eq-one_iff (mul_shift e (ℕ↑ d)) hu).0
-              (rw (mul_shift-mul_shift, mul_comm (ℕ↑ d) u', ← hbu) hb')))) ∣₁))
+  -- The square of the symbol is 1 if p ∤ a.
+  pub legendre_sym-sq-one : {a : ℤ} (ha : ℤ↑ {R = ZMod p} a ≢ 𝟘) → legendre_sym a ^ₙ 2 ≡ 𝟙
+  unfolding legendre_sym
+  legendre_sym-sq-one ha = quadratic_char-sq-one ha
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃mC : CommMonoid C⦄ where
-    -- We can define an additive character on `ZMod n` when we have an `n`th root of unity `ζ : C`.
-    unfoldable pub zmod_char :
-        (n : ℕ) ⦃nzn : NeZero n⦄ {ζ : C} (hζ : ζ ^ n ≐ 𝟙) → AddChar (ZMod n) C
-    zmod_char n {ζ} hζ = record {
-      to_fun = λ a. ζ ^ ZMod.val a;
-      map_zero_eq_one'' = in_eq (simp (ZMod.val-zero, pow-zero));
-      map_add_eq_mul'' = λ _ _.
-          in_eq (simp (ZMod.val-add, ← pow-eq-pow-mod _ (dec ⦃d = ≡_encodes⦄ hζ), ← pow-add));
-    }
+  -- The Legendre symbol of `a ^ₙ 2` at `p` is 1 if p ∤ a.
+  pub legendre_sym-sq-one' : {a : ℤ} (ha : ℤ↑ {R = ZMod p} a ≢ 𝟘) → legendre_sym (a ^ₙ 2) ≡ 𝟙
+  unfolding legendre_sym
+  legendre_sym-sq-one' {a} ha = rw (Int.cast-pow {R = ZMod p} a 2) (quadratic_char-sq-one' ha)
 
-    -- The additive character on `ZMod n` defined using `ζ` sends `a` to `ζ ^ ZMod.val a`.
-    pub zmod_char_apply : {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : C} (hζ : ζ ^ n ≐ 𝟙) (a : ZMod n)
-        → ⟦ zmod_char n hζ ⟧ a ≡ ζ ^ ZMod.val a
-    unfolding zmod_char DFunLike.coe
-    zmod_char_apply hζ a = refl
+  -- The Legendre symbol depends only on `a` mod `p`.
+  pub legendre_sym-mod : (a : ℤ) → legendre_sym a ≡ legendre_sym (a % ↑ℤ p)
+  unfolding legendre_sym
+  legendre_sym-mod a = rw (ZMod.int_cast-mod a p)
 
-    pub zmod_char_apply' : {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : C} (hζ : ζ ^ n ≐ 𝟙) (a : ℕ)
-        → ⟦ zmod_char n hζ ⟧ (ℕ↑ a) ≡ ζ ^ a
-    zmod_char_apply' {n} hζ a =
-        rw (zmod_char_apply hζ (ℕ↑ a), ZMod.val-nat_cast n a, ← pow-eq-pow-mod a (out_eq hζ)) refl
+  -- When p ∤ a, then `legendre_sym p a ≡ 𝟙` iff `a` is a square mod `p`.
+  pub legendre_sym-eq-one_iff :
+      {a : ℤ} (ha0 : ℤ↑ {R = ZMod p} a ≢ 𝟘) → legendre_sym a ≡ 𝟙 ↔ IsSquare (ℤ↑ {R = ZMod p} a)
+  unfolding legendre_sym
+  legendre_sym-eq-one_iff ha0 = quadratic_char-one_iff_IsSquare ha0
 
-    -- An additive character on `ZMod n` is nontrivial iff it takes a value `≢ 𝟙` on `𝟙`.
-    pub ZMod-char-ne-one_iff :
-        (n : ℕ) ⦃nzn : NeZero n⦄ (ψ : AddChar (ZMod n) C) → ψ ≢ 𝟙 ↔ ⟦ ψ ⟧ 𝟙 ≢ 𝟙
-    unfolding to_monoid_hom_equiv DFunLike.coe
-    ZMod-char-ne-one_iff n ψ =
-        (λ ne e. ne (
-            ext ψ 𝟙 λ a.
-              ap (λ t. ⟦ ψ ⟧ t)
-                (sym (nsmul-eq-mul (ZMod.val a) 𝟙 ∙ mul-one _ ∙ ZMod.nat_cast-ZMod-val a))
-              ∙ map-nsmul-eq-pow ψ (ZMod.val a) 𝟙
-              ∙ ap (λ t. t ^ ZMod.val a) e
-              ∙ one-pow _),
-          λ h e. h (ap (λ χ. ⟦ χ ⟧ 𝟙) e))
+  pub legendre_sym-eq-one_iff' :
+      {a : ℕ} (ha0 : ℕ↑ {R = ZMod p} a ≢ 𝟘) → legendre_sym (↑ℤ a) ≡ 𝟙 ↔ IsSquare (ℕ↑ {R = ZMod p} a)
+  legendre_sym-eq-one_iff' {a} ha0 =
+      rw (← Int.cast-nat_cast a) (legendre_sym-eq-one_iff (rw (Int.cast-nat_cast a) ha0))
 
-  pub mod IsPrimitive where
-    -- A primitive additive character on `ZMod n` takes the value `𝟙` only at `𝟘`.
-    pub ZMod-char-eq-one_iff {ℓ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃mC : CommMonoid C⦄ (n : ℕ) ⦃nzn : NeZero n⦄
-        {ψ : AddChar (ZMod n) C} (hψ : IsPrimitive ψ) (a : ZMod n)
-        → ⟦ ψ ⟧ a ≡ 𝟙 ↔ a ≡ 𝟘
-    ZMod-char-eq-one_iff n hψ a =
-        (λ h.
-            not_imp_comm.0 («unfold» hψ a)
-              (simp ZMod-char-ne-one_iff (rw (mul_shift_apply, mul-one a, h) (not-not.1 refl))),
-          λ ha. rw (ha, map-zero-eq-one))
+  -- `legendre_sym p a ≡ - 𝟙` iff `a` is a nonsquare mod `p`.
+  pub legendre_sym-eq-neg-one_iff : {a : ℤ} → legendre_sym a ≡ -# 1 ↔ ¬ IsSquare (ℤ↑ {R = ZMod p} a)
+  unfolding legendre_sym
+  legendre_sym-eq-neg-one_iff = quadratic_char-neg-one_iff_not-IsSquare
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃mC : CommMonoid C⦄ (n : ℕ) where
-    -- The converse: if the additive character takes the value `𝟙` only at `𝟘`,
-    -- then it is primitive.
-    pub ZMod-char_primitive_of_eq-one-only_at_zero :
-        (ψ : AddChar (ZMod n) C) (hψ : (a : ZMod n) → ⟦ ψ ⟧ a ≡ 𝟙 → a ≡ 𝟘) → IsPrimitive ψ
-    unfolding to_monoid_hom_equiv DFunLike.coe
-    ZMod-char_primitive_of_eq-one-only_at_zero ψ hψ = IsPrimitive.fold λ a ha hf.
-        ha (hψ a (sym (ap (λ t. ⟦ ψ ⟧ t) (mul-one a)) ∙ sym mul_shift_apply ∙ ap (λ χ. ⟦ χ ⟧ 𝟙) hf))
+  pub legendre_sym-eq-neg-one_iff' :
+      {a : ℕ} → legendre_sym (↑ℤ a) ≡ -# 1 ↔ ¬ IsSquare (ℕ↑ {R = ZMod p} a)
+  legendre_sym-eq-neg-one_iff' {a} = rw (← Int.cast-nat_cast a) legendre_sym-eq-neg-one_iff
 
-    -- The additive character on `ZMod n` associated to a primitive `n`th root of unity
-    -- is primitive
-    pub zmod_char_primitive_of_primitive_root : ⦃nzn : NeZero n⦄ {ζ : C} (h : IsPrimitiveRoot ζ n)
-        → IsPrimitive (zmod_char n (in_eq ((IsPrimitiveRoot.iff_def ζ n).0 h).0))
-    zmod_char_primitive_of_primitive_root {ζ} h =
-        ZMod-char_primitive_of_eq-one-only_at_zero
-          (zmod_char n (in_eq ((IsPrimitiveRoot.iff_def ζ n).0 h).0))
-          λ a ha. (ZMod.val-eq-zero _).0 (
-            IsPrimitiveRoot.pow_inj h (ZMod.val-lt a) (NeZero.pos n)
-              (rw (zmod_char_apply, ← pow-zero ζ) at ha))
+-- The number of square roots of `a` modulo `p` is determined by the Legendre symbol.
+pub legendre_sym-card_sqrts : (p : ℕ) ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : p ≢ 2) (a : ℤ)
+    → ↑ℤ ♯ (Set.to_finset (set_of λ (x : ZMod p). x ^ₙ 2 ≡ᵖ ℤ↑ a)) ≡ legendre_sym p a + 𝟙
+unfolding legendre_sym
+legendre_sym-card_sqrts p hp a = quadratic_char-card_sqrts (rw (ZMod.ring_char-ZMod-n p) hp) (ℤ↑ a)
 
-  -- There is a primitive additive character on `ZMod n` if the characteristic of the target
-  -- does not divide `n`
-  unfoldable pub primitive_zmod_char {ℓ} :
-      (n : ℕ+) (F' : Type ℓ) ⦃cF' : Coded F'⦄ ⦃fF' : Field F'⦄ (h : ℕ↑ {R = F'} (PNat.val n) ≢ 𝟘)
-      → PrimitiveAddChar (ZMod (PNat.val n)) F'
-  primitive_zmod_char n F' h =
-      let instance ih = NeZero.mk h in
-      record {
-        n = n;
-        char =
-            zmod_char (PNat.val n)
-              {ζ = IsCyclotomicExtension.zeta (PNat.val n) F' (CyclotomicField (PNat.val n) F')}
-              (in_eq
-                (IsCyclotomicExtension.zeta-pow (PNat.val n) F' (CyclotomicField (PNat.val n) F')));
-        prim' =
-            zmod_char_primitive_of_primitive_root (PNat.val n)
-              (IsCyclotomicExtension.zeta_spec (PNat.val n) F' (CyclotomicField (PNat.val n) F'));
-      }
+mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {a : ℤ} where
+  -- ### Applications to binary quadratic forms
 
-  -- ### Existence of a primitive additive character on a finite field
+  -- The Legendre symbol `legendre_sym p a ≡ 𝟙` if there is a solution in ℤ/pℤ of the equation
+  -- `x ^ₙ 2 - ℤ↑ a * y ^ₙ 2 ≡ 𝟘` with `y ≢ 𝟘`.
+  pub legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero :
+      (ha : ℤ↑ {R = ZMod p} a ≢ 𝟘) {x y : ZMod p} (hy : y ≢ 𝟘) (hxy : x ^ₙ 2 - ℤ↑ a * y ^ₙ 2 ≡ 𝟘)
+      → legendre_sym p a ≡ 𝟙
+  legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero ha {x} {y} hy hxy =
+      (legendre_sym-eq-one_iff p ha).1 (IsSquare.fold (∣ (x * y ⁻¹, e) ∣₁))
+    where
+      e : ℤ↑ a ≡ x * y ⁻¹ * (x * y ⁻¹)
+      e =
+          let h1 : x ^ₙ 2 ≡ ℤ↑ a * y ^ₙ 2 = sub-eq-zero.0 hxy in
+          let h2 : x * y ⁻¹ * (x * y ⁻¹) ≡ x ^ₙ 2 * (y ⁻¹ * y ⁻¹) = by_field' (reify terms) tt in
+          let h3 : ℤ↑ a * y ^ₙ 2 * (y ⁻¹ * y ⁻¹) ≡ ℤ↑ a * ((y * y ⁻¹) * (y * y ⁻¹)) =
+            by_field' (reify terms) tt in
+          sym (h2 ∙ ap (◌* (y ⁻¹ * y ⁻¹)) h1 ∙ h3 ∙ rw (mul-inv_cancel₀ hy, mul-one, mul-one) refl)
 
-  pub mod FiniteField where
-    -- There is a primitive additive character on the finite field `F` if the characteristic
-    -- of the target is different from that of `F`.
-    --
-    -- We obtain it as the composition of the trace from `F` to `ZMod p` with a primitive
-    -- additive character on `ZMod p`, where `p` is the characteristic of `F`.
-    unfoldable pub primitive_char {ℓ κ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ (F' : Type κ) ⦃cF' : Coded F'⦄ ⦃fF : Field F⦄ ⦃finF : Finite F⦄
-        ⦃fF' : Field F'⦄ (h : ring_char F' ≢ ring_char F)
-        → PrimitiveAddChar F F'
-    unfolding comp_add_monoid_hom to_add_monoid_hom_equiv LinearMap.to_add_monoid_hom Nat.to_pnat
-        PNat.val
-    primitive_char F F' h =
-        let instance ifF = ZMod.algebra F (ring_char F) in
-        let hp = CharP.char_is_Prime F (ring_char F) in
-        let pp = Nat.to_pnat (ring_char F) (Nat.Prime.pos hp) in
-        let hp₂ : ¬ ring_char F' ∣ ring_char F =
-          or_elim (CharP.char_is_Prime-or-zero F' (ring_char F'))
-            (λ hq. mt (Nat.Prime.dvd_iff_eq hp (Nat.Prime.ne-one hq)).0 (Ne.symm h))
-            λ hq. rw hq λ hf. Nat.Prime.ne-zero hp (↔_mp zero-dvd_iff hf) in
-        let ψ = primitive_zmod_char pp F' (↔_mp NeZero.iff (NeZero.of_not-dvd F' hp₂)) in
-        let trace₁ = Algebra.trace (ZMod (ring_char F)) F in
-        let ψ' = comp_add_monoid_hom ψ.char (LinearMap.to_add_monoid_hom trace₁) in
-        record {
-          n = ψ.n;
-          char = ψ';
-          prim' = IsPrimitive.of_ne-one (
-              obtain
-                (Root.FiniteField.trace_to_ZMod_nondegenerate F
-                  (one-ne-zero {α = F} ⦃h = NeZero.one⦄))
-                λ a ha. (ne-one_iff {ψ = ψ'}).1 (
-                  ∣ (a,
-                    λ hf. rw (one-mul a) at ha (
-                      (IsPrimitive.ZMod-char-eq-one_iff (PNat.val pp) ⦃nzn = NeZero.pnat {a = pp}⦄
-                          ψ.prim' (⟦ trace₁ ⟧ a)).0
-                        hf)) ∣₁));
-        }
+  -- The Legendre symbol `legendre_sym p a ≡ 𝟙` if there is a solution in ℤ/pℤ of the equation
+  -- `x ^ₙ 2 - ℤ↑ a * y ^ₙ 2 ≡ 𝟘` with `x ≢ 𝟘`.
+  pub legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero' :
+      (ha : ℤ↑ {R = ZMod p} a ≢ 𝟘) {x y : ZMod p} (hx : x ≢ 𝟘) (hxy : x ^ₙ 2 - ℤ↑ a * y ^ₙ 2 ≡ 𝟘)
+      → legendre_sym p a ≡ 𝟙
+  legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero' ha hx hxy =
+      legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero ha
+        (λ e. hx (sq-eq-zero_iff.0 (
+            rw (e,
+                zero-pow λ q. subst (λ n. elim n as (λ _. Type 0) [ zero ↦ ⊥ | suc m ↦ Unit ]) q tt,
+                mul-zero (ℤ↑ a), sub-zero)
+              at hxy)))
+        hxy
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ {κ} ⦃gR : AddGroup R⦄ ⦃ftR : Fintype R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
-        ⦃rR' : CommRing R'⦄ where
-      -- ### The sum of all character values
+  -- If `legendre_sym p a ≡ -# 1`, then the only solution of `x ^ₙ 2 - ℤ↑ a * y ^ₙ 2 ≡ 𝟘` in
+  -- `ZMod p` is the trivial one.
+  pub legendre_sym-eq-zero-mod_of_eq-neg-one :
+      (h : legendre_sym p a ≡ -# 1) {x y : ZMod p} (hxy : x ^ₙ 2 - ℤ↑ a * y ^ₙ 2 ≡ 𝟘)
+      → x ≡ 𝟘 × y ≡ 𝟘
+  legendre_sym-eq-zero-mod_of_eq-neg-one h {x} {y} hxy =
+      by_em (x ≡ 𝟘)
+        (λ hx.
+          by_em (y ≡ 𝟘) (λ hy. (hx, hy))
+            λ hy. absurd (c1 (legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero ha hy hxy)))
+        λ hx. absurd (c1 (legendre_sym-eq-one_of_sq-sub-mul-sq-eq-zero' ha hx hxy))
+    where
+      c1 : legendre_sym p a ≡ # 1 → ⊥
+      c1 e = let q : Path ℤ (# 1) (- # 1) = sym e ∙ h in omega int_arith
 
-      -- The sum over the values of a nontrivial additive character vanishes if the target ring
-      -- is a domain.
-      pub sum-eq-zero_of_ne-one :
-          ⦃domR' : IsDomain R'⦄ {ψ : AddChar R R'} (hψ : ψ ≢ 𝟙) → ∑ ⟦ ψ ⟧ ≡ 𝟘
-      sum-eq-zero_of_ne-one {ψ} hψ = obtain (ne-one_iff.0 hψ) λ b hb.
-          eq-zero_of_mul-eq_self_left hb (
-            Finset.mul-sum Finset.univ (λ x. ⟦ ψ ⟧ x) (⟦ ψ ⟧ b)
-            ∙ Fintype.sum-Bijective (λ x. b + x) (AddGroup.add_left-Bijective b) _ _
-                λ x. sym (map-add-eq-mul ψ b x))
+      ha : ℤ↑ {R = ZMod p} a ≢ 𝟘
+      ha hf =
+          let q : Path ℤ (# 0) (- # 1) = sym ((legendre_sym-eq-zero_iff p a).1 hf) ∙ h in
+          omega int_arith
 
-      -- The sum over the values of the trivial additive character is the cardinality of the source.
-      pub sum-eq-card_of_eq-one : {ψ : AddChar R R'} (hψ : ψ ≡ 𝟙) → ∑ ⟦ ψ ⟧ ≡ ℕ↑ (Fintype.card R)
-      unfolding to_monoid_hom_equiv Fintype.card
-      sum-eq-card_of_eq-one hψ = rw (hψ, Finset.sum-const 𝟙, nsmul-eq-mul, mul-one)
+  -- If `legendre_sym p a ≡ - 𝟙` and `p` divides `x ^ₙ 2 - a * y ^ₙ 2`, then `p` must divide `x` and
+  -- `y`.
+  pub legendre_sym-Prime-dvd_of_eq-neg-one :
+      (h : legendre_sym p a ≡ -# 1) {x y : ℤ} (hxy : ↑ℤ p ∣ x ^ₙ 2 - a * y ^ₙ 2)
+      → ↑ℤ p ∣ x × ↑ℤ p ∣ y
+  legendre_sym-Prime-dvd_of_eq-neg-one h {x} {y} hxy =
+      let r = legendre_sym-eq-zero-mod_of_eq-neg-one h (
+        rw (Int.cast-sub, Int.cast-mul, Int.cast-pow, Int.cast-pow) at
+          ((ZMod.int_cast-ZMod-eq-zero_iff_dvd _ p).1 hxy)) in
+      ((ZMod.int_cast-ZMod-eq-zero_iff_dvd x p).0 r.0,
+        (ZMod.int_cast-ZMod-eq-zero_iff_dvd y p).0 r.1)
 
-    -- The sum over the values of `AddChar.mul_shift ψ b` for `ψ` primitive is zero when `b ≢ 𝟘` and
-    -- `Fintype.card R` otherwise.
-    pub sum-mul_shift {κ} :
-        ⦃rR : CommRing R⦄ ⦃ftR : Fintype R⦄ ⦃dR : DecidableEq R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
-        ⦃rR' : CommRing R'⦄ ⦃domR' : IsDomain R'⦄ {ψ : AddChar R R'} (b : R) (hψ : IsPrimitive ψ)
-        → ∑ (λ (x : R). ⟦ ψ ⟧ (x * b)) ≡ ℕ↑ (if b ≡ᵖ 𝟘 then Fintype.card R else 0)
-    unfolding comp_add_monoid_hom mul_shift to_add_monoid_hom_equiv AddMonoidHom.mul_left
-        Fintype.card
-    sum-mul_shift {R'} {ψ} b hψ =
-        by_em (b ≡ 𝟘)
-          (λ h. rw (ite-eq_left (in_eq h)) (
-            simp (h, λ (x : R). mul-zero x, map-zero-eq-one ψ,
-              Finset.sum-const {ι = R} {M = R'} {s = Finset.univ} 𝟙,
-              Nat.smul-one-eq-cast {R = R'} (♯ (Finset.univ {α = R})))))
-          λ h. rw (ite-eq_right λ x. h (dec x)) (
-            via (sum-eq-zero_of_ne-one (IsPrimitive.unfold hψ b h))
-              (simp (mul_comm {G = R} _, ← the (Nat.cast-zero {R = R'}))))
+mod _ {p : ℕ} ⦃hp' : Fact (Nat.Primeᵖ p)⦄ (hp : p ≢ 2) where
+  -- ### The value of the Legendre symbol at `- 𝟙`
+  --
+  -- See `jacobi_sym-at_neg-one` for the corresponding statement for the Jacobi symbol.
 
-    mod _ ⦃rR : CommRing R⦄ (hR : 0 < ring_char R) {φ : AddChar R ℂ} where
-      -- ### Complex-valued additive characters
+  -- `legendre_sym p (- 𝟙)` is given by `χ₄ p`.
+  pub legendre_sym-at_neg-one : legendre_sym p (-# 1) ≡ ⟦ ZMod.χ₄ ⟧ (ℕ↑ p)
+  unfolding legendre_sym
+  legendre_sym-at_neg-one = simp (Int.cast-neg {R = ZMod p} _, the (Int.cast-one {R = ZMod p}),
+      quadratic_char-neg-one {F = ZMod p} (rw ZMod.ring_char-ZMod-n hp), ZMod.card)
 
-      -- Post-composing an additive character to `ℂ` with complex conjugation gives the inverse
-      -- character.
-      pub star_comp-eq-inv : MonoidHom.comp_add_char (conj ℂ).to_monoid_hom φ ≡ φ ⁻¹
-      unfolding to_monoid_hom_equiv DFunLike.coe IsUnit.unit MonoidHom.comp_add_char Units.copy
-      star_comp-eq-inv = ext _ _ λ a. rw (inv_apply' φ a) (
-          sym (Complex.inv-eq-conj (Complex.norm-eq-one_of_mem-roots_of_unity
-            (val-mem-roots_of_unity φ a hR))))
+  -- The value of the Legendre symbol at `- a` is `χ₄ p` times the value at `a`.
+  pub legendre_sym-at_neg : (a : ℤ) → legendre_sym p (- a) ≡ ⟦ ZMod.χ₄ ⟧ (ℕ↑ p) * legendre_sym p a
+  legendre_sym-at_neg a =
+      rw (neg-eq-neg-one-mul a, legendre_sym-mul p (- 𝟙) a, legendre_sym-at_neg-one)
 
-      pub star_comp_apply : (a : R) → ⟦ conj ℂ ⟧ (⟦ φ ⟧ a) ≡ ⟦ φ ⁻¹ ⟧ a
-      unfolding to_monoid_hom_equiv DFunLike.coe MonoidHom.comp_add_char
-      star_comp_apply a = rw (← star_comp-eq-inv) refl
+pub mod ZMod where
+  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+    -- `- 𝟙` is a square in `ZMod p` iff `p` is not congruent to `3` mod `4`.
+    pub exists_sq-eq-neg-one_iff : IsSquare (- 𝟙 {α = ZMod p}) ↔ p % 4 ≢ 3
+    exists_sq-eq-neg-one_iff = simp (the FiniteField.IsSquare-neg-one_iff, card) Iff.rfl
 
-pub from AddChar.PrimitiveAddChar use coded as AddChar-PrimitiveAddChar-coded
+    pub mod-four-ne-three_of_sq-eq-neg-one : {y : ZMod p} (hy : y ^ₙ 2 ≡ - 𝟙) → p % 4 ≢ 3
+    mod-four-ne-three_of_sq-eq-neg-one {y} hy =
+        exists_sq-eq-neg-one_iff.0 (IsSquare.fold (∣ (y, sym hy ∙ pow-two y) ∣₁))
+
+    -- If two nonzero squares are negatives of each other in `ZMod p`, then `p % 4 ≢ 3`.
+    pub mod-four-ne-three_of_sq-eq-neg-sq' :
+        {x y : ZMod p} (hy : y ≢ 𝟘) (hxy : x ^ₙ 2 ≡ - y ^ₙ 2) → p % 4 ≢ 3
+    mod-four-ne-three_of_sq-eq-neg-sq' {x} {y} hy hxy =
+        mod-four-ne-three_of_sq-eq-neg-one {y = x / y}
+          (rw (div-pow x y 2, hxy, neg-div, ← div-pow, div_self hy, one-pow) refl)
+
+    pub mod-four-ne-three_of_sq-eq-neg-sq :
+        {x y : ZMod p} (hx : x ≢ 𝟘) (hxy : x ^ₙ 2 ≡ - y ^ₙ 2) → p % 4 ≢ 3
+    mod-four-ne-three_of_sq-eq-neg-sq hx hxy =
+        mod-four-ne-three_of_sq-eq-neg-sq' hx (sym (neg-eq_iff_eq-neg.1 hxy))
+
+-- ── rulesets
+pub ruleset simps = (legendre_sym-at_one, legendre_sym-at_zero, legendre_sym-hom_apply)

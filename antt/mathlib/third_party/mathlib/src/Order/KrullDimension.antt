@@ -1,2091 +1,1906 @@
--- Copyright (c) 2023 Jujian Zhang. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jujian Zhang, Fangming Li, Joachim Breitner
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Krull dimension of a preordered set and height of an element
+-- # Basic properties of lattices
 --
--- If `α` is a preordered set, then `Order.krull_dim α : WithBot ℕ∞` is defined to be
--- sup {n | a₀ < a₁ < ... < aₙ}.
+-- This file contains some basic results, alternative constructors and instances for (semi)lattices.
+-- For the definitions, see `mathlib.Order.Defs.Lattice`.
 --
--- In case that `α` is empty, then its Krull dimension is defined to be negative infinity; if the
--- length of all series a₀ < a₁ < ... < aₙ is unbounded, then its Krull dimension is defined to be
--- positive infinity.
+-- ## Main declarations
 --
--- For `a : α`, its height (in `ℕ∞`) is defined to be sup {n | a₀ < a₁ < ... < aₙ ≤ a}, while its
--- coheight is defined to be sup {n | a ≤ a₀ < a₁ < ... < aₙ} .
+-- * `SemilatticeSup.mk'`: an alternative constructor for `SemilatticeSup` via proofs that `⊔` is
+--   commutative, associative and idempotent.
+-- * `SemilatticeInf.mk'`: an alternative constructor for `SemilatticeInf` via proofs that `⊓` is
+--   commutative, associative and idempotent.
+-- * `Lattice.mk'`: an alternative constructor for `Lattice` via proofs that `⊔` and `⊓` are
+--   commutative, associative and satisfy a pair of "absorption laws".
 --
--- ## Main results
+-- ## Tags
 --
--- * The Krull dimension is the same as that of the dual order (`Order.krull_dim-OrderDual`).
---
--- * The Krull dimension is the supremum of the heights of the elements
---   (`Order.krull_dim-eq-i_sup-height`), or their coheights (`Order.krull_dim-eq-i_sup-coheight`),
---   or their sums of height and coheight
---   (`Order.krull_dim-eq-i_sup-height-add-coheight_of_Nonempty`)
---
--- * The height in the dual order equals the coheight, and vice versa.
---
--- * The height is monotone (`Order.height_mono`), and strictly monotone if finite
---   (`Order.height-StrictMono`).
---
--- * The coheight is antitone (`Order.coheight_anti`), and strictly antitone if finite
---   (`Order.coheight-StrictAnti`).
---
--- * The height is the supremum of the successor of the height of all smaller elements
---   (`Order.height-eq-i_sup-lt-height`).
---
--- * The elements of height zero are the minimal elements (`Order.height-eq-zero`), and the elements
---   of height `n` are minimal among those of height `≥ n`
---   (`Order.height-eq-coe_iff_Minimal-le-height`).
---
--- * Concrete calculations for the height, coheight and Krull dimension in `ℕ`, `ℤ`, `WithTop`,
---   `WithBot` and `ℕ∞`.
---
--- ## Design notes
---
--- Krull dimensions are defined to take value in `WithBot ℕ∞` so that (-∞) + (+∞) is
--- also negative infinity. This is because we want Krull dimensions to be additive with respect
--- to product of varieties so that -∞ being the Krull dimension of empty variety is equal to
--- sum of -∞ and the Krull dimension of any other varieties.
---
--- We could generalize the notion of Krull dimension to an arbitrary binary relation; many results
--- in this file would generalize as well. But we don't think it would be useful, so we only define
--- Krull dimension of a preorder.
+-- semilattice, lattice
 
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.FinLemmas use subsingleton_one as Fin-subsingleton_one
-from mathlib.Algebra.Arithmetic.FinPrelude use has_lt
-from mathlib.Algebra.Arithmetic.Int use inhabited as Int-inhabited
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, add-zero, one-mul, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-add_monoid, Nat-has_one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.AddGroupWithTop use top-add
-use mathlib.Algebra.Order.AddGroupWithTop.IsAddRegular
-from mathlib.Algebra.Order.Group.Defs use
-    LinearOrderedAddCommGroup-to_no_max_order, LinearOrderedAddCommGroup-to_no_min_order
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.Group.Nat use
-    Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid, Nat-ordered_sub
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
-from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_of_nonneg_left
-from mathlib.Algebra.Order.IsBotOne use
-    bot-eq-zero, nonpos_iff_eq-zero, not-lt-zero, pos_iff_ne-zero, zero-le, zero_leᵖ
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    is_bot_zero_class, self_le-add_left, self_le-add_right
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_le
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_left_mono, WithBot-add_monoid_with_one, WithBot-add_right_mono, WithBot-char_zero,
-    WithBot-has_nat_cast, WithBot-one, WithBot-zero, WithBot-zero_le_one_class
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_pos_mul_mono
-from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.Ring.WithTop use WithBot-mul_zero_one_class, WithBot-pos_mul_mono
-from mathlib.Algebra.Order.Sub.Defs use add-tsub_cancel_right
-from mathlib.Algebra.Order.ZeroLeOne use zero-le-one, zero-lt-one
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_semiring, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, distrib_of_semiring,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
+pub mod Congruence
+pub mod Nat
+from mathlib.Base.Std.Lifts use ULift
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Basic use not-IsEmpty_iff, not-IsEmpty_of_Nonempty, not-Nonempty_iff
-from mathlib.Basic.IsEmpty.Defs use IsEmpty
-from mathlib.Basic.Nontrivial.Defs use Nontrivial, not-Subsingleton_iff_Nontrivial
-from mathlib.Basic.Unique use Unique, Unique-inhabited, Unique-subsingleton
-from mathlib.Core.Classical use not-not
-from mathlib.Core.Core use Subsingleton, and_comm
-from mathlib.Core.Data.Function use Surjective
-use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Basic.Logic.Basic use eq-or-ne
+from mathlib.Batteries.Logic use congr_fun₂'
+from mathlib.Core.Core use ite-eq_left, ite-eq_right, not_congr
+use mathlib.Core.Core.Std
+from mathlib.Core.Data.Function use Injective
+use mathlib.Core.Data.Function.LeftInverse
+from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_lt
+from mathlib.Core.Data.ULift use ULift-decidable_eq
 from mathlib.Core.Prelude use
-    Fin-coded, Fin-decidable_eq, Nat-inhabited, nonempty_of_inhabited, （◌，◌）
-from mathlib.Core.SimpLemmas use true-and
-from mathlib.Data.ENat.Basic use
-    ENat-has_add, ENat-has_le, ENat-has_lt, ENat-has_one, ENat-has_sub, ENat-linear_order,
-    ENat-nontrivial, ENat-order_bot, ENat-order_top, ENat-preorder, ENat-zero_le_one_class
-from mathlib.Data.ENat.Defs use
-    ENat, ENat-coded, ENat-has_nat_cast, ENat-has_top, ENat-inhabited, ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Data.ENat.Monoid use
-    ENat-add_monoid_with_one, ENat-canonically_ordered_add, ENat-char_zero, ENat-comm_semiring,
-    ENat-is_ordered_ring, ENat-linear_ordered_add_comm_monoid_with_top
-from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
-use mathlib.Data.Fin.VecNotation.Matrix
-from mathlib.Data.Int.Basic use Int-nontrivial
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, one-add-one-eq-two
-from mathlib.Data.Nat.Init use Nat-at_least_two_hadd
-use mathlib.Data.Option.NAry.Option
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of, ｛◌｝ˢ
-from mathlib.Data.Set.Image use Set-Elem-nonempty
-from mathlib.Data.Set.Operations use ◌⁻¹'◌
+    Decidable, DecidableEq, DecidableLe, DecidableLt, decide, if◌then◌else◌, （◌，◌）
+from mathlib.Core.PropLemmas use and_congr
+from mathlib.Data.Bool.Basic use Bool-linear_order
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.Basic use Nat-linear_order
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Order.Atoms use IsSimpleOrder
-use mathlib.Order.Atoms.IsSimpleOrder
+from mathlib.Logic.Pairwise use Pairwise
 from mathlib.Order.Basic use
-    Subtype-preorder, le_imp_le_of_le_of_le, lt-or-lt_iff_ne, lt_self_iff_false
-from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderDual-order_top, OrderTop, OrderTop-to_top, bot-le, bot-lt_iff_ne-bot, eq-bot_iff,
-    le-bot_iff, le-top, ne-bot_of_gt, ne-top_of_lt, not-top-lt, top-le_iff
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Bounds.Basic.BddAbove
-use mathlib.Order.Bounds.Basic.OrderTop
-from mathlib.Order.CompleteBooleanAlgebra use
-    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice
-from mathlib.Order.CompleteLattice.Basic use
-    bi_sup_mono, i_sup-Subtype', i_sup-eq-bot, i_sup-le, i_sup-le_iff, i_sup_congr_Prop, i_sup₂-le,
-    i_sup₂-le_iff, le-i_sup, le-i_sup_of_le, le-i_sup₂_of_le
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, le-i_sup_iff, le-s_sup
-from mathlib.Order.ConditionallyCompleteLattice.Basic use
-    CompleteLattice-to_conditionally_complete_lattice,
-    CompleteLinearOrder-to_conditionally_complete_linear_order_bot, WithBot-complete_lattice,
-    WithBot-conditionally_complete_linear_order_bot, WithBot-sup_set
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order
-use mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompleteLattice
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_sup_mono, ci_sup_of_empty
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
-    ConditionallyCompletePartialOrderSup-to_sup_set
-from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_sup-const
+    Pi-partial_order, Prod-partial_order, Prop-partial_order, Subtype-partial_order, lt-or-lt_iff_ne
 from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order
+    DistribLattice, DistribLattice-to_lattice, Lattice, Lattice-inf, Lattice-to_semilattice_inf,
+    Lattice-to_semilattice_sup, SemilatticeInf, SemilatticeInf-inf, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup, SemilatticeSup-sup, SemilatticeSup-to_max,
+    SemilatticeSup-to_partial_order, inf-eq_left, inf-eq_right, inf-inf-inf_comm, inf-le-inf,
+    inf-le-inf_right, inf-le-sup, inf-le_left, inf-le_right, inf-sup-le, inf_assoc, inf_comm,
+    inf_idem, inf_of_le_left, inf_of_le_right, le-inf, le-inf_iff, le-sup-inf, le-sup_left,
+    le-sup_right, left_eq-inf, left_eq-sup, right_eq-inf, right_eq-sup, sup-eq_left, sup-eq_right,
+    sup-le, sup-le-inf, sup-le-sup, sup-le-sup_right, sup-le_iff, sup-sup-sup_comm, sup_assoc,
+    sup_comm, sup_idem, sup_of_le_left, sup_of_le_right
 from mathlib.Order.Defs.LinearOrder use
-    LinearOrder-to_decidable_eq, LinearOrder-to_partial_order, le_of_not-gt, le_total, not-le,
-    not-lt, not-ltᵖ
+    LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_decidable_le,
+    LinearOrder-to_decidable_lt, LinearOrder-to_max, LinearOrder-to_min, LinearOrder-to_ord,
+    LinearOrder-to_partial_order, le-max_left, le-max_right, le-min, le_total, max-le, max_default,
+    min-le_left, min-le_right, min_default
 from mathlib.Order.Defs.PartialOrder use
     PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt,
-    eq_of_forall_ge_iff, ge_of_eq, le_antisymm, le_antisymm_iff, le_of_eq, le_of_lt, le_refl,
-    le_rfl, le_trans, lt_of_le-not-ge, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, ne_of_lt,
-    not-le_of_gt, not-lt_of_ge
-from mathlib.Order.Defs.Unbundled use Maximal, Minimal
-use mathlib.Order.Defs.Unbundled.Maximal
-from mathlib.Order.Fin.Basic use Fin-linear_order
-from mathlib.Order.Hom.Basic use
-    OrderEmbedding-fun_like-coe, OrderHom-coded, OrderHom-fun_like-coe, OrderIso-fun_like-coe, ◌→o◌,
-    ◌↪o◌, ◌≃o◌
-use mathlib.Order.Hom.Basic.OrderEmbedding
-use mathlib.Order.Hom.Basic.OrderHom
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Interval.Set.Basic use Set-Elem-no_max_order_ioi, Set-nonempty_ioi_subtype
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Order.LatticeIntervals use Set-Iic-order_top
-from mathlib.Order.Max use
-    IsMax, IsMaxᵖ, IsMin, IsMinᵖ, NoMaxOrder, NoMinOrder, OrderDual-no_max_order, not-IsMax_iff,
-    not-IsMin_iff
-from mathlib.Order.Monotone.Defs use Antitone, Monotone, Monotoneᵖ, StrictMono
-use mathlib.Order.Monotone.Defs.Antitone
-from mathlib.Order.Nat use Nat-no_max_order
-from mathlib.Order.Notation use bot_nonempty, top_nonempty, ⊤, ⊥ₒ
+    eq_of_forall_ge_iff, eq_of_forall_le_iff, ge_antisymm, ge_of_eq, ge_trans, is_preorder,
+    lawful_order_lt', le_antisymm, le_of_eq, le_refl, le_rfl, le_trans, lt_of_le_of_lt,
+    lt_of_le_of_lt'
+from mathlib.Order.Defs.Unbundled use symm, total_of
+from mathlib.Order.Monotone.Defs use
+    Antitone, AntitoneOn, Antitoneᵖ, Monotone, MonotoneOn, Monotoneᵖ
 from mathlib.Order.OrderDual use
-    OrderDual, OrderDual-coded, OrderDual-has_le, OrderDual-nonempty, OrderDual-partial_order,
-    OrderDual-preorder, ◌ᵒᵈ
-from mathlib.Order.RelClasses use Le-le-refl, is_trans_lt
-use mathlib.Order.RelIso.Basic.RelEmbedding
-from mathlib.Order.RelSeries use
-    FiniteDimensionalOrder, InfiniteDimensionalOrder, LtSeries, RelSeries-coded, RelSeries-nonempty,
-    SetRel-InfiniteDimensional-mere, not-InfiniteDimensionalOrder_iff
-use mathlib.Order.RelSeries.FiniteDimensionalOrder
-use mathlib.Order.RelSeries.RelSeries
-from mathlib.Order.SetNotation use i_sup, ⨆◌
-from mathlib.Order.SuccPred.ENat use ENat-succ_add_order
-from mathlib.Order.TypeTags use
-    WithBot, WithBot-bot, WithBot-coded, WithBot-wrap-cast, WithTop, WithTop-coded, WithTop-top,
-    WithTop-wrap-cast, ↑⊤◌, ↑⊥◌
-from mathlib.Order.WithBot use
-    WithBot-bounded_order, WithBot-has_le, WithBot-linear_order, WithBot-nontrivial,
-    WithBot-order_bot, WithBot-partial_order, WithBot-preorder, WithTop-has_le, WithTop-has_lt,
-    WithTop-order_top, WithTop-preorder
+    OrderDual, OrderDual-coded, OrderDual-has_max, OrderDual-has_min, OrderDual-partial_order,
+    OrderDual-unwrap-cast, OrderDual-wrap-cast, ◌ᵒᵈ
+from mathlib.Order.RelClasses use Le-total, Le-total'
+from mathlib.Order.ULift use ULift-has_le, ULift-has_lt, ULift-has_max, ULift-has_min, ULift-has_ord
 from mathlib.Prelude.Base use
-    #', Coded, El, El-coded, El-encodes, El-mere, Enc, Fin, Mere, Nonempty, Nonemptyᵖ, Subtype, ap,
-    ap₂, by_em, by_prf, dec, enc, eq-true, eqv, fun_ext, iff_by, in_all, in_all₃, in_eq, in_ex,
-    in_refl, in_true, is_true, le_of_eq_of_le, logic, mere, none, nonempty_elim, obtain, obtain₂,
-    of_eq-true, of_true, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, refl, some, subst, suc,
-    suppose_not, sym, zero, ×_encodes, ×_mere, Π_congr, Π_encodes, Π_mere, Σ_coded, Ω, ℕ, ℤ,
-    ℤ_coded, ↔-false, ↔_refl, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∃₂, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊤ᵖ,
-    ⊥_mere, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
+    Bool, Coded, El, Le, Lt, Max, Mere, Min, Subtype, ap, ap₂, by_em, dec, eqv, fun_ext, iff_by,
+    in_all, in_and, in_eq, in_refl, law, le_of_eq_of_le, max, min, obtain, or_elim, or_inl, or_inr,
+    out_eq, propext, recode, refl, subst, sym, Ω, ℕ, ℤ, ⇑, ⇓, ∃, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌<⟬◌⟭◌, ◌↔◌,
+    ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌≥ᵖ◌, ◌⊓◌, ◌⊓⟬◌⟭◌, ◌⊔◌,
+    ◌⊔⟬◌⟭◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.SolverAdapter.LinearOrders use in_linear
+from mathlib.SolverAdapter.Orders use by_order₀, points
+from mathlib.Tactic.ToDual use le_of_eq_of_le''
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
 use std.Logic.Or
-mod Arith where
-  pub from mathlib.Solve.Omega.Arith use lt_in
-
-mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use
-      nat_cast-add, nat_cast-le-nat_cast, nat_cast-lt-nat_cast, nat_cast-lt-top, nat_cast-ne-top,
-      nat_cast-one, nat_cast-zero, ne-top_iff_exists, one-ne-top, preorder
-  pub from mathlib.Data.ENat.Defs.ENat use rec_top_coe
-  pub from mathlib.Data.ENat.Lattice.ENat use
-      i_sup-add, i_sup-nat_cast-eq-top, s_sup-mem_of_Nonempty_of_lt-top
-  pub from mathlib.Data.ENat.Monoid.ENat use mul-top, nat_cast-mul
-  pub from mathlib.Order.SuccPred.ENat.ENat use add-one-le_iff, add-one-le_iffᵖ, lt-add-one_iff
-
-  pub mod WithBot where
-    pub from mathlib.Data.ENat.Basic.ENat.WithBot use eq-top_iff_forall_ge
-    pub from mathlib.Order.SuccPred.ENat.ENat.WithBot use add-one-le_iff, lt-add-one_iff
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_sup_congr
-  pub from mathlib.Order.WithBot.Equiv use with_top_subtype_ne, with_top_subtype_ne_symm_apply_coe
+pub mod Antitone where
+  pub from mathlib.Order.Monotone.Basic.Antitone use dual_left
+  pub from mathlib.Order.Monotone.Defs.Antitone use fold, «unfold»
+pub mod AntitoneOn where
+  pub from mathlib.Order.Monotone.Defs.AntitoneOn use fold, «unfold»
+pub mod Bool where
+  pub from mathlib.Core.Prelude.Bool use Reflects
+  pub from mathlib.Data.Bool.Basic.Bool use linear_order
+pub mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      apply_symm_apply, injective, le, lt, max, min, ord, symm
   unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+pub mod Function where
+  pub from mathlib.Logic.Function.Basic.Function use update, update_of_ne, update_self
 
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, elim0, last, rev, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use
-      ext, le-last, lt_def, mk-lt-mk, rev_rev, succ-lt-succ_iff, succ-pos, zero-le
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use law, mk
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use
-      add_cases, cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use append, cons
+mod Grind where
+  pub mod Order where
+    pub from mathlib.Core.Grind.Order.Grind.Order use le-lt_trans, le_trans, lt-le_trans
 
-mod IsAddRightRegular where
-  pub from mathlib.Algebra.Group.Semigroup.IsAddRightRegular use iff_IsAddRegular
-  pub from mathlib.Algebra.Regular.Basic.IsAddRightRegular use add_right_eq_self_iff
+pub mod Injective where
+  pub from mathlib.Order.Basic.Injective use linear_order, partial_order, preorder
 
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use iff, mk
+pub mod Lattice where
+  pub from mathlib.Order.Defs.Lattice.Lattice use to_semilattice_inf
 
-mod IsMax where
-  pub from mathlib.Order.BoundedOrder.Basic.IsMax use iff_eq-top, topᵖ
-  pub from mathlib.Order.Max.IsMax use fold, iff_forall_not-lt, «unfold»
+mod Le where
+  pub from mathlib.Base.Notation.Classes.Le use mk
+  pub from mathlib.Order.Basic.Le use le-ge_iff_eq, le-ge_iff_eq', le-lt_iff_ne, le-lt_iff_ne'
 
-mod IsMin where
-  pub from mathlib.Order.BoundedOrder.Basic.IsMin use botᵖ, iff_eq-bot
-  pub from mathlib.Order.Max.IsMin use fold, iff_forall_not-lt, «unfold»
+mod Lt where
+  pub from mathlib.Base.Notation.Classes.Lt use mk
 
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use cons-ne-nil
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last
-  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx
-
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons
-    pub from mathlib.Data.List.Chain.List.IsChain use pair
-
-pub mod LtSeries where
-  pub from mathlib.Order.RelSeries.LtSeries use
-      Nonempty-of_FiniteDimensionalOrder, comap, last-map, length-with_length,
-      longest_of_is_longest, map, map-length, mk, monotone, range, strict_mono, with_length
-  unfoldable pub from mathlib.Order.RelSeries.LtSeries use longest_of
-
-mod Minimal where
-  pub from mathlib.Order.Defs.Unbundled.Minimal use fold, «unfold»
-  pub from mathlib.Order.Minimal.Minimal use iff_forall_ltᵖ, true
-
-mod Monotone where
-  pub from mathlib.Order.Monotone.Basic.Monotone use dual_left
+pub mod Monotone where
   pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul-le-mul_left, mul-succ, succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-lt-succ, sub-sub_self
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use Leᵖ, lt-succ_of_le, lt-succ_self
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast_inj
-  pub from mathlib.Core.Wf.Nat use strong_rec_on
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-add-one, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, one-lt-of_nat
-  pub from mathlib.Data.Nat.Init.Nat use strong_induction_on
-  pub from mathlib.Order.Monotone.Basic.Nat use exists_StrictMono
-  unfoldable pub from mathlib.Base.Nat.Nat use shift_right, sub
+pub mod MonotoneOn where
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, «unfold»
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Order.Basic.Ne use not-ge-or-not-le, not-le-or-not-ge
 
-pub mod Order where
-  pub from mathlib.Algebra.Order.SuccPred.Basic.Order use add-one-le_of_lt
-
-mod OrderDual where
-  pub from mathlib.Order.Max.OrderDual use no_max_order
-  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, partial_order, preorder, to_dual·, wrap
+pub mod OrderDual where
+  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, partial_order, to_dual·
   unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
 
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, wrap
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Ioi
+pub mod Pairwise where
+  pub from mathlib.Logic.Pairwise.Pairwise use fold, «unfold»
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Image.Set.Subsingleton use preimage
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use coe-sort, singleton
+mod PartialOrder where
+  pub from mathlib.Order.Basic.PartialOrder use ext
+  pub from mathlib.Order.OrderDual.PartialOrder use via_order_dual_dual
 
-mod SetRel where
-  unfoldable pub from mathlib.Basic.Rel.SetRel use inv
+pub mod Pi where
+  pub from mathlib.Order.Basic.Pi use partial_order
 
-  pub mod InfiniteDimensional where
-    pub from mathlib.Order.RelSeries.SetRel.InfiniteDimensional use exists_RelSeries_with_length
+pub mod Prod where
+  pub from mathlib.Core.Data.Prod.Prod use swap
+  pub from mathlib.Order.Basic.Prod use partial_order
 
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use dual_iff
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, «unfold»
+pub mod SemilatticeInf where
+  pub from mathlib.Order.Defs.Lattice.SemilatticeInf use le-inf, to_min
 
-mod Subsingleton where
-  pub from mathlib.Batteries.Logic.Subsingleton use of_forall_eq
-  pub from mathlib.Core.Core.Subsingleton use «elim»
+pub mod SemilatticeSup where
+  pub from mathlib.Order.Defs.Lattice.SemilatticeSup use sup-le, to_max
 
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use property
-  pub from mathlib.Order.Basic.Subtype use coe-lt-coe, mk-lt-mk, preorder
+pub mod Subtype where
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+  pub from mathlib.Order.Basic.Subtype use coe-le-coe, coe-lt-coe, partial_order
 
-mod WithBot where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
-      coe-add, coe-nat_cast, coe-one, coe-zero, coe_nonneg, nat_cast-ne-bot
-  pub from mathlib.Algebra.Order.Ring.WithTop.WithBot use coe-mul
-  pub from mathlib.Algebra.Order.SuccPred.WithBot.WithBot use one-le_iff_pos
-  pub from mathlib.Order.ConditionallyCompleteLattice.Indexed.WithBot use coe-i_sup
-  pub from mathlib.Order.WithBot.WithBot use
-      bot-lt-coe, coe-StrictMono, coe-le-coe, coe-lt-coe, coe-unbot, coe_inj, coe_injᵖ, coe_mono,
-      lt-coe-bot, lt-unbot_iff, preorder, unbot, unbot-eq_iff
-  unfoldable pub from mathlib.Order.Hom.WithTopBot.WithBot use to_dual_top_equiv
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithBot use map₂
+pub mod ULift where
+  pub from mathlib.Logic.Function.ULift.ULift use down-Injective
+  pub from mathlib.Order.ULift.ULift use down-compare, down-inf, down-le, down-lt, down-sup
 
-mod WithTop where
-  pub from mathlib.Order.WithBot.WithTop use
-      coe-StrictMono, coe-lt-top, coe-untop, lt-top_iff_ne-top, lt-top_iff_ne-topᵖ, lt-untop_iff,
-      preorder, untop, untop-eq_iff
-  unfoldable pub from mathlib.Algebra.Order.Sub.WithTop.WithTop use sub
-  unfoldable pub from mathlib.Order.Hom.WithTopBot.WithTop use to_dual_bot_equiv
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
+-- ### Semilattices
 
-mod Root where
-  pub from mathlib.Order.Max use IsMin, IsMax
-  pub from mathlib.Prelude.Base use mere
-
-  pub mod IsMax where
-    pub from mathlib.Order.BoundedOrder.Basic.IsMax use topᵖ, iff_eq-top
-    pub from mathlib.Order.Max.IsMax use iff_forall_not-lt, fold, «unfold»
-
-  pub mod IsMin where
-    pub from mathlib.Order.Max.IsMin use iff_forall_not-lt
-    pub from mathlib.Order.BoundedOrder.Basic.IsMin use botᵖ, iff_eq-bot
-
-pub mod Order where
-  -- The **Krull dimension** of a preorder `α` is the supremum of the rightmost index of all
-  -- relation series of `α` ordered by `<`. If there is no series a₀ < a₁ < ... < aₙ in `α`, then
-  -- its Krull dimension is defined to be negative infinity; if the length of all series
-  -- a₀ < a₁ < ... < aₙ is unbounded, its Krull dimension is defined to be positive infinity.
-  unfoldable pub krull_dim {ℓ} : (α : Type ℓ) ⦃oα : Preorder α⦄ → WithBot ℕ∞
-  krull_dim α = ⨆ λ (p : LtSeries α). ℕ↑ p.length
-
-  -- The **height** of an element `a` in a preorder `α` is the supremum of the rightmost index of
-  -- all relation series of `α` ordered by `<` and ending below or at `a`. In other words, it is
-  -- the largest `n` such that there's a series a₀ < a₁ < ... < aₙ = a (or `∞` if there is
-  -- no largest `n`).
-  unfoldable pub height {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → α → ℕ∞
-  height {α} a = ⨆ λ (p : LtSeries α). ⨆ λ (_ : RelSeries.last p ≤ a). ℕ↑ p.length
-
-  -- The **coheight** of an element `a` in a preorder `α` is the supremum of the rightmost index of
-  -- all relation series of `α` ordered by `<` and beginning with `a`. In other words, it is the
-  -- largest `n` such that there's a series a = a₀ < a₁ < ... < aₙ (or `∞` if there is no largest
-  -- `n`).
+pub mod SemilatticeSup where
+  -- A type with a commutative, associative and idempotent binary `sup` operation has the structure
+  -- of a join-semilattice.
   --
-  -- The definition of `coheight` is via the `height` in the dual order, in order to
-  -- easily transfer theorems between `height` and `coheight`. See `Order.coheight-eq` for
-  -- the definition with a series ordered by `<` and beginning with `a`.
-  unfoldable pub coheight {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → α → ℕ∞
-  unfolding OrderDual
-  coheight {α} ⦃oα⦄ a = height ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ a
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- ## Height
-
-    pub height-to_dual : (x : α) → height (OrderDual.to_dual· x) ≡ coheight x
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.to_dual
-    height-to_dual x = refl
-
-    pub height-of_dual : (x : α ᵒᵈ) → height (OrderDual.of_dual· x) ≡ coheight x
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.of_dual ◌<ᵖ◌ ◌≤ᵖ◌
-    height-of_dual x = refl
-
-    pub coheight-to_dual : (x : α) → coheight (OrderDual.to_dual· x) ≡ height x
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.to_dual ◌<ᵖ◌ ◌≤ᵖ◌
-    coheight-to_dual x = refl
-
-    pub coheight-of_dual : (x : α ᵒᵈ) → coheight (OrderDual.of_dual· x) ≡ height x
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.of_dual
-    coheight-of_dual x = refl
-
-    -- The **coheight** of an element `a` in a preorder `α` is the supremum of the rightmost index
-    -- of all relation series of `α` ordered by `<` and beginning with `a`.
-    --
-    -- This is not the definition of `coheight`. The definition of `coheight` is via the
-    -- `height` in the dual order, in order to easily transfer theorems between `height`
-    -- and `coheight`.
-    pub coheight-eq :
-        (a : α) → coheight a ≡ ⨆ λ (p : LtSeries α). ⨆ λ (_ : a ≤ RelSeries.head p). ℕ↑ p.length
-    unfolding DFunLike.coe Nat.sub coheight height RelSeries.head RelSeries.last Set SetRel.inv ◌<ᵖ◌
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    coheight-eq a =
-        Equiv.i_sup_congr
-          (Equiv.mk RelSeries.reverse RelSeries.reverse
-            (in_all λ q. in_eq (RelSeries.reverse-reverse q))
-            (in_all λ q. in_eq (RelSeries.reverse-reverse q)))
-          λ x. i_sup_congr_Prop Iff.rfl λ _. ap ℕ↑ (RelSeries.reverse-length x)
-
-    pub height-le_iff : {a : α} {n : ℕ∞}
-        → height a ≤ n ↔ ((p : LtSeries α) → RelSeries.last p ≤ a → ℕ↑ p.length ≤ n)
-    unfolding height
-    height-le_iff = (i_sup₂-le_iff.0, λ h. i_sup₂-le_iff.1 h)
-
-    pub coheight-le_iff : {a : α} {n : ℕ∞}
-        → coheight a ≤ n ↔ ((p : LtSeries α) → a ≤ RelSeries.head p → ℕ↑ p.length ≤ n)
-    coheight-le_iff {a} = rw (coheight-eq a) (i_sup₂-le_iff.0, λ h. i_sup₂-le_iff.1 h)
-
-    pub height-le : {a : α} {n : ℕ∞} (h : (p : LtSeries α) → RelSeries.last p ≡ a → ℕ↑ p.length ≤ n)
-        → height a ≤ n
-    unfolding Set ◌∈ᵖ◌
-    height-le {a} h = height-le_iff.1 λ p hlast.
-        by_em (p.length ≢ 0)
-          (λ hlenpos.
-            rw (let a' : p.length ≡ p.length - 1 + 1 = omega only (nat_arith, hlenpos) in a') (
-              h
-                (RelSeries.snoc (RelSeries.erase_last p) a (
-                  lt_of_lt_of_le
-                    (RelSeries.erase_last-last-rel-last p (simp (↔-false hlenpos, logic) tt))
-                    hlast))
-                (simp RelSeries.last-snoc)))
-          λ hlenpos. simp (simp not-not at hlenpos) zero-le
-
-    -- Variant of `height-le_iff` ranging only over those series that end exactly on `a`.
-    pub height-le_iff' : {a : α} {n : ℕ∞}
-        → height a ≤ n ↔ ((p : LtSeries α) → RelSeries.last p ≡ a → ℕ↑ p.length ≤ n)
-    height-le_iff' = (λ h p e. height-le_iff.0 h p (le_of_eq e), height-le)
-
-    -- Alternative definition of height, with the supremum ranging only over those series that end
-    -- at `a`.
-    pub height-eq-i_sup-last-eq :
-        (a : α) → height a ≡ ⨆ λ (p : LtSeries α). ⨆ λ (_ : RelSeries.last p ≐ a). ℕ↑ p.length
-    height-eq-i_sup-last-eq a = eq_of_forall_ge_iff λ n.
-        (λ h. i_sup₂-le_iff.1 λ p j. height-le_iff'.0 h p (out_eq j),
-          λ h. height-le_iff'.1 λ p e. i_sup₂-le_iff.0 h p (in_eq e))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- Alternative definition of coheight, with the supremum only ranging over those series
-    -- that begin at `a`.
-    pub coheight-eq-i_sup-head-eq :
-        (a : α) → coheight a ≡ ⨆ λ (p : LtSeries α). ⨆ λ (_ : RelSeries.head p ≐ a). ℕ↑ p.length
-    unfolding DFunLike.coe coheight Set SetRel.inv ◌<ᵖ◌ ◌∈ᵖ◌
-    coheight-eq-i_sup-head-eq a =
-        height-eq-i_sup-last-eq ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ a
-        ∙ Equiv.i_sup_congr
-            (Equiv.mk RelSeries.reverse RelSeries.reverse
-              (in_all λ q. in_eq (RelSeries.reverse-reverse q))
-              (in_all λ q. in_eq (RelSeries.reverse-reverse q)))
-            λ x.
-              i_sup_congr_Prop (rw (RelSeries.head-reverse x) Iff.rfl)
-                λ _. ap ℕ↑ (RelSeries.reverse-length x)
-
-    -- Variant of `coheight-le_iff` ranging only over those series that begin exactly on `a`.
-    pub coheight-le_iff' : {a : α} {n : ℕ∞}
-        → coheight a ≤ n ↔ ((p : LtSeries α) → RelSeries.head p ≡ a → ℕ↑ p.length ≤ n)
-    coheight-le_iff' {a} =
-        rw (coheight-eq-i_sup-head-eq a)
-          (λ h p hp. i_sup₂-le_iff.0 h p (in_eq hp), λ h. i_sup₂-le_iff.1 λ p j. h p (out_eq j))
-
-    pub coheight-le :
-        {a : α} {n : ℕ∞} (h : (p : LtSeries α) → RelSeries.head p ≡ a → ℕ↑ p.length ≤ n)
-        → coheight a ≤ n
-    coheight-le h = grind (nat_arith, coheight-le_iff')
-
-    pub length-le-height :
-        {p : LtSeries α} {x : α} (hlast : RelSeries.last p ≤ x) → ℕ↑ p.length ≤ height x
-    unfolding height
-    length-le-height {p} hlast = le-i_sup₂_of_le p hlast le_rfl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub length-le-coheight :
-        {x : α} {p : LtSeries α} (hhead : x ≤ RelSeries.head p) → ℕ↑ p.length ≤ coheight x
-    unfolding coheight Set SetRel.inv ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    length-le-coheight {p} hhead =
-        length-le-height ⦃oα = _⦄ {p = RelSeries.reverse p} (rw (RelSeries.last-reverse p) hhead)
-
-    -- The height of the last element in a series is larger or equal to the length of the series.
-    pub length-le-height-last : {p : LtSeries α} → ℕ↑ p.length ≤ height (RelSeries.last p)
-    length-le-height-last = search (length-le-height, le_rfl)
-
-    -- The coheight of the first element in a series is larger or equal to the length of the series.
-    pub length-le-coheight-head : {p : LtSeries α} → ℕ↑ p.length ≤ coheight (RelSeries.head p)
-    length-le-coheight-head = search (length-le-coheight, le_rfl)
-
-    -- The height of an element in a series is larger or equal to its index in the series.
-    pub index_le-height : (p : LtSeries α) (i : Fin (p.length + 1)) → ℕ↑ i.val ≤ height (p.to_fun i)
-    unfolding RelSeries.last RelSeries.take
-    index_le-height p i = length-le-height-last {p = RelSeries.take p i}
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- The coheight of an element in a series is larger or equal to its reverse index in the series.
-    pub rev_index_le-coheight :
-        (p : LtSeries α) (i : Fin (p.length + 1)) → ℕ↑ (Fin.rev i).val ≤ coheight (p.to_fun i)
-    rev_index_le-coheight p i =
-        subst (λ j. ℕ↑ (Fin.rev i).val ≤ coheight (p.to_fun j)) (Fin.rev_rev i)
-          unfold coheight Set SetRel.inv ◌<ᵖ◌ ◌∈ᵖ◌ in
-            index_le-height ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ (RelSeries.reverse p) (Fin.rev i)
-
-    -- In a maximally long series, i.e one as long as the height of the last element, the height of
-    -- each element is its index in the series.
-    pub height-eq_index_of_length-eq-height-last :
-        {p : LtSeries α} (h : ℕ↑ p.length ≡ height (RelSeries.last p)) (i : Fin (p.length + 1))
-        → height (p.to_fun i) ≡ ℕ↑ i.val
-    height-eq_index_of_length-eq-height-last {p} h i =
-        le_antisymm
-          (height-le λ p' hp'.
-            let c : RelSeries.last p' ≡ RelSeries.head (RelSeries.drop p i) =
-              rw (RelSeries.head-drop p i) hp' in
-            let hp'' =
-              rw (RelSeries.smash-length p' (RelSeries.drop p i) (in_eq c),
-                  RelSeries.drop-length p i, RelSeries.last-smash (in_eq c),
-                  RelSeries.last-drop p i, ← h)
-                at
-                (length-le-height-last {p = RelSeries.smash p' (RelSeries.drop p i) (in_eq c)}) in
-            let k : p'.length + (p.length - i.val) ≤ p.length = Nat.cast-le.0 hp'' in
-            Nat.cast-le.1 (omega nat_arith))
-          (index_le-height p i)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- In a maximally long series, i.e one as long as the coheight of the first element, the
-    -- coheight of each element is its reverse index in the series.
-    pub coheight-eq_index_of_length-eq-head-coheight :
-        {p : LtSeries α} (h : ℕ↑ p.length ≡ coheight (RelSeries.head p)) (i : Fin (p.length + 1))
-        → coheight (p.to_fun i) ≡ ℕ↑ (Fin.rev i).val
-    unfolding coheight Set SetRel.inv ◌<ᵖ◌ ◌∈ᵖ◌
-    coheight-eq_index_of_length-eq-head-coheight {p} h i =
-        let h' : ℕ↑ (RelSeries.reverse p).length
-            ≡ coheight ⦃oα = oα⦄ (RelSeries.last (RelSeries.reverse p)) =
-          rw (RelSeries.reverse-length p, RelSeries.last-reverse p) h in
-        let r : coheight ⦃oα = oα⦄ (p.to_fun (Fin.rev (Fin.rev i))) ≡ ℕ↑ (Fin.rev i).val =
-          height-eq_index_of_length-eq-height-last ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ h'
-            (Fin.rev i) in
-        rw (Fin.rev_rev i) at r
-
-    pub height_mono : Monotone (height {α = α})
-    unfolding height
-    height_mono = Monotone.fold λ a b hab. bi_sup_mono λ p hl. le_trans hl hab
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub height_mono-gcongr : {a b : α} → a ≤ b → height a ≤ height b
-    height_mono-gcongr {a} {b} h = Monotone.unfold height_mono a b h
-
-    pub coheight_anti : Antitone (coheight {α = α})
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual OrderDual.of_dual ◌<ᵖ◌ ◌≤ᵖ◌
-    coheight_anti =
-        Monotone.dual_left ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ ⦃oβ = ENat.preorder⦄
-          (height_mono ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄)
-
-    pub coheight_anti-gcongr : {a b : α} → a ≤ b → coheight b ≤ coheight a
-    coheight_anti-gcongr {a} {b} h = Antitone.unfold coheight_anti a b h
-
-    height-add-const : (a : α) (n : ℕ∞)
-        → height a + n ≡ ⨆ λ (p : LtSeries α). ⨆ λ (_ : RelSeries.last p ≐ a). ℕ↑ p.length + n
-    unfolding RelSeries.last
-    height-add-const a n = rw (height-eq-i_sup-last-eq a, i_sup-Subtype', i_sup-Subtype',
-        ENat.i_sup-add ⦃neι = Nonempty.intro (RelSeries.singleton _ a, in_refl)⦄ _)
-
-    -- For elements of finite height, `height` is strictly monotone.
-    pub height-StrictMono : {x y : α} (hxy : x < y) (hfin : height x < ⊤) → height x < height y
-    height-StrictMono {y} hxy hfin = simp (← ENat.add-one-le_iff (ne_of_lt hfin)) (
-        rw height-add-const (
-          i_sup₂-le_iff.1 λ p hlast.
-            let this =
-              length-le-height-last
-                {p = RelSeries.snoc p y (simp (out_eq hlast, Set.mem-of_pred-eq) hxy)} in
-            simp (Nat.cast-add {R = ℕ∞} p.length 1, RelSeries.last-snoc) at this))
-
-    pub height-add-one-le : {a b : α} (hab : a < b) → height a + 𝟙 ≤ height b
-    height-add-one-le {a} {b} hab = go (height a) refl
-      where
-        go : (m : ℕ∞) → height a ≡ m → height a + 𝟙 ≤ height b
-        go =
-            ENat.rec_top_coe
-              (λ e.
-                let t = Monotone.unfold height_mono a b (le_of_lt hab) in
-                rw (e, top-add 𝟙) (rw e at t))
-              λ k e. add-one-le_of_lt (height-StrictMono hab (rw e (ENat.nat_cast-lt-top k)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- For elements of finite coheight, `coheight` is strictly antitone.
-    pub coheight-StrictAnti :
-        ⦃oα : Preorder α⦄ {x y : α} (hyx : y < x) (hfin : coheight x < ⊤) → coheight x < coheight y
-    unfolding coheight ◌<ᵖ◌
-    coheight-StrictAnti hyx hfin = height-StrictMono ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ hyx hfin
-
-    pub coheight-add-one-le :
-        ⦃oα : Preorder α⦄ {a b : α} (hab : b < a) → coheight a + 𝟙 ≤ coheight b
-    coheight-add-one-le {a} {b} hab = go (coheight a) refl
-      where
-        go : (n : ℕ∞) → coheight a ≡ n → coheight a + 𝟙 ≤ coheight b
-        go =
-            ENat.rec_top_coe
-              (λ e.
-                let t : ⊤ ≤ coheight b =
-                  rw e at (Antitone.unfold coheight_anti b a (le_of_lt hab)) in
-                rw (e, top-add 𝟙) t)
-              λ n e. add-one-le_of_lt (coheight-StrictAnti hab (rw e (ENat.nat_cast-lt-top n)))
-
-    pub height-le-height_apply_of_StrictMono {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α → β)
-        (hf : StrictMono f) (x : α)
-        → height x ≤ height (f x)
-    unfolding RelSeries.last
-    height-le-height_apply_of_StrictMono f hf x =
-        rw (height-eq-i_sup-last-eq x, height-eq-i_sup-last-eq (f x))
-          (i_sup₂-le λ p j.
-            le-i_sup₂_of_le (LtSeries.map p f hf) (in_eq (ap f (out_eq j)))
-              (rw (LtSeries.map-length p f hf) le_rfl))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ (f : α → β) (hf : StrictMono f) where
-    pub coheight-le-coheight_apply_of_StrictMono : (x : α) → coheight x ≤ coheight (f x)
-    unfolding coheight ◌<ᵖ◌
-    coheight-le-coheight_apply_of_StrictMono x =
-        height-le-height_apply_of_StrictMono ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
-          ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ f
-          (StrictMono.fold ⦃oα = _⦄ ⦃oβ = _⦄
-            λ a b h. dec (StrictMono.unfold ⦃oα = oα⦄ ⦃oβ = oβ⦄ hf b a (dec h)))
-          x
-
-    pub coheight-eq_of_StrictMono :
-        (h : (a : α) (b : β) → f a < b → ∃ λ (a' : α). a < a' × f a' ≡ b) (a : α)
-        → coheight a ≡ coheight (f a)
-    unfolding Fin.add_cases Fin.append RelSeries.cons RelSeries.head
-    coheight-eq_of_StrictMono h a = le_antisymm (coheight-le-coheight_apply_of_StrictMono a) (
-        coheight-le_iff'.1 λ p hp. dec (
-          RelSeries.induction_on
-            (λ q. El (∀ᵖ λ (a : α). RelSeries.head q ≡ᵖ f a →ᵖ ℕ↑ q.length ≤ᵖ coheight a))
-            (λ _.
-              in_all₂
-                λ _ _. of_eq-true (simp (the (Nat.cast-zero {R = ℕ∞}), zero_leᵖ {α = ℕ∞} {a = _})))
-            (λ q x hx ih. in_all₂ λ a hp.
-              obtain
-                (h a (RelSeries.head q) (
-                  subst (λ y. y < RelSeries.head q) (out_eq hp)
-                    (dec (rw Set.mem-of_pred-eq at hx))))
-                λ a' (haa', ha').
-                  rw (RelSeries.cons-length _ _ (dec hx), Nat.cast-add {R = ℕ∞} q.length 1,
-                      Nat.cast-one {R = ℕ∞})
-                    (le_imp_le_of_le_of_le
-                      (add-le-add ⦃armα = IsOrderedAddMonoid.to_add_right_mono⦄ {a = ℕ↑ q.length}
-                        {b = coheight a'} (dec (ih ⬝ a' ⬝ in_eq (sym ha'))) (le_refl (𝟙 {α = ℕ∞})))
-                      (le_refl (coheight a)) (coheight-add-one-le haa')))
-            p
-          ⬝ a
-          ⬝ in_eq hp))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ where
-    pub height-eq_of_StrictMono :
-        (f : α → β) (hf : StrictMono f)
-        (h : (a : α) (b : β) → b < f a → ∃ λ (a' : α). a' < a × f a' ≡ b) (a : α)
-        → height a ≡ height (f a)
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.of_dual OrderDual.to_dual ◌<ᵖ◌ ◌≤ᵖ◌
-    height-eq_of_StrictMono f hf h a =
-        coheight-eq_of_StrictMono ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
-          ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ f ((StrictMono.dual_iff ⦃oα = oα⦄ ⦃oβ = oβ⦄).1 hf)
-          (λ x y hxy. ∥∥₁_map (h x y hxy) λ (z, (p, q)). (z, (p, q))) a
-
-    pub height-OrderIso : (f : α ≃o β) (x : α) → height (⟦ f ⟧ x) ≡ height x
-    height-OrderIso f x =
-        le_antisymm
-          (rw (OrderIso.symm_apply_apply f x) at (
-            height-le-height_apply_of_StrictMono ⟦ OrderIso.symm f ⟧
-              (OrderIso.strict_mono (OrderIso.symm f)) (⟦ f ⟧ x)))
-          (height-le-height_apply_of_StrictMono ⟦ f ⟧ (OrderIso.strict_mono f) x)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub coheight-OrderIso {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α ≃o β) (x : α)
-        → coheight (⟦ f ⟧ x) ≡ coheight x
-    unfolding coheight OrderIso.dual
-    coheight-OrderIso {β} f x =
-        height-OrderIso ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ ⦃oβ = OrderDual.preorder β ⦃oα = _⦄⦄
-          (OrderIso.dual ⦃leα = _⦄ ⦃leβ = _⦄ f) x
-
-    exists_eq-i_sup_of_i_sup-eq-coe :
-        ⦃neα : Nonempty α⦄ {f : α → ℕ∞} {n : ℕ} (h : ⨆ f ≡ ℕ↑ n) → ∃ λ (x : α). f x ≡ ℕ↑ n
-    unfolding Set.Unwrapᵖ Set.range i_sup ◌∈ᵖ◌
-    exists_eq-i_sup_of_i_sup-eq-coe {f} {n} h =
-        let m =
-          ENat.s_sup-mem_of_Nonempty_of_lt-top {s = Set.range f}
-            (subst (λ z. z < ⊤) (sym h) (ENat.nat_cast-lt-top n)) in
-        obtain (dec m) λ x hx. ∣ (x, hx ∙ h) ∣₁
-
-  -- There exists a series ending in an element for any length up to the element’s height.
-  pub exists_series_of_le-height {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (a : α) {n : ℕ} (h : ℕ↑ n ≤ height a)
-      → ∃ λ (p : LtSeries α). RelSeries.last p ≡ a × p.length ≡ n
-  unfolding RelSeries.last Set Set.range ◌∈ᵖ◌
-  exists_series_of_le-height {α} a {n} h =
-      ENat.rec_top_coe
-        {C = λ k. height a ≡ k → ∃ λ (p : LtSeries α). RelSeries.last p ≡ a × p.length ≡ n}
-        (λ ha. suppose_not λ ne.
-          simp ENat.i_sup-nat_cast-eq-top at (rw (height-eq-i_sup-last-eq, i_sup-Subtype') at ha) (
-            BddAbove.def.1 (
-              ∣ (n,
-                λ y hy. obtain (out_ex hy) λ q e.
-                  or_elim (le_total n q.0.length) (λ l. absurd (ne (go q.0 (out_eq q.1) l)))
-                    λ l. rw (← out_eq e) l) ∣₁)))
-        (λ m ha.
-          obtain
-            (exists_eq-i_sup_of_i_sup-eq-coe ⦃neα = hne⦄
-              (rw (height-eq-i_sup-last-eq, i_sup-Subtype') at ha))
-            λ q hlen. go q.0 (out_eq q.1) (rw (Nat.cast_inj.0 hlen) (Nat.cast-le.0 (rw ha at h))))
-        (height a) refl
-    where
-      go : (p : LtSeries α)
-          → RelSeries.last p ≡ a
-          → n ≤ p.length
-          → ∃ λ (q : LtSeries α). RelSeries.last q ≡ a × q.length ≡ n
-      go p e l = ∣ (RelSeries.drop p (Fin.mk (p.length - n) (omega nat_arith)),
-          (rw RelSeries.last-drop e, rw RelSeries.drop-length (Nat.sub-sub_self l))) ∣₁
-
-      hne : Nonempty (Subtype λ (p : LtSeries α). RelSeries.last p ≡ᵖ a)
-      hne = Nonempty.intro (RelSeries.singleton _ a, in_refl)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub exists_series_of_le-coheight : (a : α) {n : ℕ} (h : ℕ↑ n ≤ coheight a)
-        → ∃ λ (p : LtSeries α). RelSeries.head p ≡ a × p.length ≡ n
-    unfolding Nat.sub coheight RelSeries.head RelSeries.last Set SetRel.inv ◌<ᵖ◌ ◌∈ᵖ◌
-    exists_series_of_le-coheight a h =
-        obtain (exists_series_of_le-height ⦃oα = _⦄ a h)
-          λ p hp. ∣ (RelSeries.reverse p, (hp.0, RelSeries.reverse-length p ∙ hp.1)) ∣₁
-
-    -- For an element of finite height there exists a series ending in that element of that height.
-    pub exists_series_of_height-eq-coe : (a : α) {n : ℕ} (h : height a ≡ ℕ↑ n)
-        → ∃ λ (p : LtSeries α). RelSeries.last p ≡ a × p.length ≡ n
-    exists_series_of_height-eq-coe a h = grind (nat_arith, exists_series_of_le-height, le_of_eq)
-
-    pub exists_series_of_coheight-eq-coe : (a : α) {n : ℕ} (h : coheight a ≡ ℕ↑ n)
-        → ∃ λ (p : LtSeries α). RelSeries.head p ≡ a × p.length ≡ n
-    exists_series_of_coheight-eq-coe a h = grind (nat_arith, exists_series_of_le-coheight, le_of_eq)
-
-    -- Another characterization of height, based on the supremum of the heights of elements below.
-    pub height-eq-i_sup-lt-height : (x : α) → height x ≡ ⨆ λ (y : α). ⨆ λ (_ : y < x). height y + 𝟙
-    unfolding Nat.shift_right Nat.sub height Set ◌∈ᵖ◌
-    height-eq-i_sup-lt-height x =
-        le_antisymm
-          (height-le λ p hp.
-            (elim p.length
-                as (λ a.
-                  p.length ≡ a → ℕ↑ p.length ≤ ⨆ λ (y : α). ⨆ λ (_ : El (y <ᵖ x)). height y + 𝟙) [
-                    | zero ↦ λ h. rw (h, Nat.cast-zero {R = ℕ∞}) zero-le
-                    | suc n ↦ λ h. rw h (
-                        le-i_sup_of_le (RelSeries.last (RelSeries.erase_last p)) (
-                          le-i_sup_of_le
-                            (rw (← hp)
-                              (RelSeries.erase_last-last-rel-last p (omega (nat_arith, h))))
-                            (rw height-add-const (
-                              le-i_sup₂_of_le (RelSeries.erase_last p) in_refl (
-                                simp (Nat.cast-add {R = ℕ∞} n 1, the (Nat.cast-one {R = ℕ∞}), h)
-                                  (Std.le_refl (ℕ↑ n + 𝟙)))))))
-                  ])
-              refl)
-          (i_sup₂-le λ _ hyx. rw height-add-const (
-            i_sup₂-le λ p hp.
-              le-i_sup₂_of_le (RelSeries.snoc p x (rw (out_eq hp) (dec hyx)))
-                (of_eq-true
-                  (simp (RelSeries.last-snoc p x (rw (out_eq hp) (dec hyx)), Std.le_reflᵖ)))
-                (simp (Nat.cast-add {R = ℕ∞} p.length 1, the (Nat.cast-one {R = ℕ∞}))
-                  (Std.le_refl (ℕ↑ p.length + 𝟙)))))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- Another characterization of coheight, based on the supremum of the coheights of elements
-    -- above.
-    pub coheight-eq-i_sup-gt-coheight :
-        (x : α) → coheight x ≡ ⨆ λ (y : α). ⨆ λ (_ : y > x). coheight y + 𝟙
-    unfolding coheight ◌<ᵖ◌
-    coheight-eq-i_sup-gt-coheight x =
-        height-eq-i_sup-lt-height ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ x
-
-    pub height-le-coe_iff : {x : α} {n : ℕ} → height x ≤ ℕ↑ n ↔ ((y : α) → y < x → height y < ℕ↑ n)
-    height-le-coe_iff {x} {n} =
-        rw (height-eq-i_sup-lt-height x)
-          (Iff.trans i_sup₂-le_iff (λ H y hy. (go _).0 (H y hy), λ H y hy. (go _).1 (H y hy)))
-      where
-        go : (m : ℕ∞) → m + 𝟙 ≤ ℕ↑ n ↔ m < ℕ↑ n
-        go =
-            let s =
-              (ConditionallyCompleteLattice.to_conditionally_complete_partial_order
-                {α = ℕ∞}).to_partial_order in
-            ENat.rec_top_coe {C = λ m. m + 𝟙 ≤ ℕ↑ n ↔ m < ℕ↑ n}
-              (simp (top-add {α = ℕ∞} _, top-le_iff ⦃oα = s⦄ {a = _},
-                  ↔-false (ENat.nat_cast-ne-top n), ↔-false not-top-lt)
-                Iff.rfl)
-              λ m.
-                let k : m + 1 ≤ n ↔ m < n = (λ h. omega nat_arith, λ h. omega nat_arith) in
-                rw (← the (Nat.cast-one {R = ℕ∞}), ← Nat.cast-add {R = ℕ∞} m 1)
-                  (Iff.trans (Nat.cast-le ⦃oα = s⦄) (Iff.trans k (Iff.symm (Nat.cast-lt ⦃oα = s⦄))))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} where
-    pub coheight-le-coe_iff : {n : ℕ} → coheight x ≤ ℕ↑ n ↔ ((y : α) → y > x → coheight y < ℕ↑ n)
-    unfolding coheight ◌<ᵖ◌
-    coheight-le-coe_iff =
-        let h = height-le-coe_iff ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ in (h.0, λ f. h.1 f)
-
-    -- The height of an element is infinite iff there exist series of arbitrary length ending in
-    -- that element.
-    pub height-eq-top_iff :
-        height x ≡ ⊤ ↔ ((n : ℕ) → ∃ λ (p : LtSeries α). RelSeries.last p ≡ x × p.length ≡ n)
-    unfolding Set Set.range ◌∈ᵖ◌
-    height-eq-top_iff = (λ h _. exists_series_of_le-height x (rw h le-top),
-        λ h.
-          rw (height-eq-i_sup-last-eq x, i_sup-Subtype')
-            (ENat.i_sup-nat_cast-eq-top.1 λ hb. obtain (BddAbove.def.0 hb) λ m hm.
-              obtain (h (m + 1))
-                λ p (hl, hp). omega (nat_arith, hp, hm p.length (in_ex (p, in_eq hl) in_refl))))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} where
-    -- The coheight of an element is infinite iff there exist series of arbitrary length beginning
-    -- in that element.
-    pub coheight-eq-top_iff :
-        coheight x ≡ ⊤ ↔ ((n : ℕ) → ∃ λ (p : LtSeries α). RelSeries.head p ≡ x × p.length ≡ n)
-    unfolding coheight Set SetRel.inv ◌<ᵖ◌ ◌∈ᵖ◌
-    coheight-eq-top_iff =
-        Iff.trans (height-eq-top_iff ⦃oα = _⦄)
-          (λ h n. ∥∥₁_map (h n) λ (p, (hp, hl)). (RelSeries.reverse p,
-              (RelSeries.head-reverse p ∙ hp, RelSeries.reverse-length p ∙ hl)),
-            λ h n. ∥∥₁_map (h n) λ (p, (hp, hl)). (RelSeries.reverse p,
-              (RelSeries.last-reverse p ∙ hp, RelSeries.reverse-length p ∙ hl)))
-
-    -- The elements of height zero are the minimal elements.
-    pub height-eq-zero : height x ≡ 𝟘 ↔ Root.IsMin x
-    height-eq-zero =
-        let H : height x ≤ 𝟘 ↔ ((y : α) → y < x → height y < 𝟘) =
-          rw Nat.cast-zero at (height-le-coe_iff {x = x} {n = 0}) in
-        (λ e.
-            Root.IsMin.iff_forall_not-lt.1 λ b lt. not-lt-zero (H.0 (nonpos_iff_eq-zero.1 e) b lt),
-          λ m. nonpos_iff_eq-zero.0 (H.1 λ y lt. absurd (Root.IsMin.iff_forall_not-lt.0 m y lt)))
-
-  pub mod IsMin where
-    pub height-eq-zero {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} → Root.IsMin x → height x ≡ 𝟘
-    height-eq-zero h = grind Order.height-eq-zero
-
-  -- The elements of coheight zero are the maximal elements.
-  pub coheight-eq-zero {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} → coheight x ≡ 𝟘 ↔ Root.IsMax x
-  unfolding IsMaxᵖ IsMinᵖ coheight ◌≤ᵖ◌
-  coheight-eq-zero {α} = height-eq-zero ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄
-
-  pub mod IsMax where
-    pub coheight-eq-zero {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} → Root.IsMax x → coheight x ≡ 𝟘
-    coheight-eq-zero h = grind Order.coheight-eq-zero
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} where
-    pub height-ne-zero : height x ≢ 𝟘 ↔ ¬ Root.IsMin x
-    height-ne-zero = simp height-eq-zero Iff.rfl
-
-    height-eq-zeroᵖ : height x ≡ᵖ 𝟘 ≡ IsMinᵖ x
-    height-eq-zeroᵖ = eqv (height-eq-zero {x = x})
-
-    pub height-pos : 𝟘 < height x ↔ ¬ Root.IsMin x
-    height-pos = Iff.trans pos_iff_ne-zero (Iff.not height-eq-zero)
-
-    pub coheight-ne-zero : coheight x ≢ 𝟘 ↔ ¬ Root.IsMax x
-    coheight-ne-zero = simp coheight-eq-zero Iff.rfl
-
-    pub coheight-eq-zeroᵖ : coheight x ≡ᵖ 𝟘 ≡ IsMaxᵖ x
-    coheight-eq-zeroᵖ = eqv (coheight-eq-zero {x = x})
-
-    pub coheight-pos : 𝟘 < coheight x ↔ ¬ Root.IsMax x
-    coheight-pos = Iff.trans pos_iff_ne-zero (Iff.not coheight-eq-zero)
-
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub height-bot : ⦃oα' : OrderBot α⦄ → height (⊥ₒ {α = α}) ≡ 𝟘
-    height-bot = of_true (simp (height-eq-zeroᵖ, Root.IsMin.botᵖ))
-
-    pub coheight-top : ⦃oα' : OrderTop α⦄ → coheight (⊤ {α = α}) ≡ 𝟘
-    coheight-top = of_true (simp (coheight-eq-zeroᵖ, Root.IsMax.topᵖ))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub height-pos_of_bot-lt : ⦃oα' : OrderBot α⦄ {x : α} (h : ⊥ₒ < x) → 𝟘 < height x
-    height-pos_of_bot-lt h = height-pos.1 (not-IsMin_iff.1 (∣ (⊥ₒ, h) ∣₁))
-
-    pub coheight-pos_of_lt-top : ⦃oα' : OrderTop α⦄ {x : α} (h : x < ⊤) → 𝟘 < coheight x
-    coheight-pos_of_lt-top h = coheight-pos.1 (not-IsMax_iff.1 (∣ (⊤, h) ∣₁))
-
-    pub coe-lt-height_iff : {x : α} {n : ℕ} (hfin : height x < ⊤)
-        → ℕ↑ n < height x ↔ ∃ λ (y : α). y < x × height y ≡ ℕ↑ n
-    unfolding RelSeries.last
-    coe-lt-height_iff {x} {n} hfin =
-        (λ h.
-            ENat.rec_top_coe {C = λ k. height x ≡ k → ∃ λ y. y < x × height y ≡ ℕ↑ n}
-              (λ e. absurd (ne-top_of_lt hfin e)) (λ m. go m h) (height x) refl,
-          λ h. obtain h λ y hp.
-            let (hy, he) = hp in
-            rw (← he) (
-              height-StrictMono hy
-                (lt_of_le_of_lt (Monotone.unfold height_mono y x (le_of_lt hy)) hfin)))
-      where
-        go : (m : ℕ) → ℕ↑ n < height x → height x ≡ ℕ↑ m → ∃ λ y. y < x × height y ≡ ℕ↑ n
-        go m h e =
-            let hnm : n < m = Nat.cast-lt.0 (rw e at h) in
-            obtain (exists_series_of_height-eq-coe x e) λ p hp.
-              let (hlast, hlen) = hp in
-              let hlt : n < p.length = rw hlen hnm in
-              let hn : n < p.length + 1 = lt_trans hlt (Nat.lt-succ_self p.length) in
-              ∣ (p.to_fun (Fin.mk n hn),
-                (rw (← hlast) (
-                  StrictMono.unfold (LtSeries.strict_mono p) (Fin.mk n hn) (Fin.last p.length)
-                    (Fin.mk-lt-mk.1 hlt)),
-                height-eq_index_of_length-eq-height-last {p = p} (rw (hlen, hlast) (sym e))
-                  (Fin.mk n hn))) ∣₁
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} {n : ℕ} where
-    pub coe-lt-coheight_iff :
-        (hfin : coheight x < ⊤) → ℕ↑ n < coheight x ↔ ∃ λ (y : α). y > x × coheight y ≡ ℕ↑ n
-    unfolding coheight ◌<ᵖ◌
-    coe-lt-coheight_iff hfin =
-        let h = coe-lt-height_iff ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ hfin in
-        (λ a. ∥∥₁_map (h.0 a) λ (y, (p, q)). (y, (p, q)),
-          λ e. h.1 (∥∥₁_map e λ (y, (p, q)). (y, (p, q))))
-
-    coe-lt-height_iffᵖ :
-        (hfin : height x < ⊤) → ℕ↑ n <ᵖ height x ≡ ∃ᵖ λ (y : α). y <ᵖ x ∧ᵖ height y ≡ᵖ ℕ↑ n
-    coe-lt-height_iffᵖ hfin = eqv (coe-lt-height_iff {n = n} hfin)
-
-    pub height-eq-coe-add-one_iff :
-        height x ≡ ℕ↑ n + 𝟙
-        ↔ height x < ⊤
-          × (∃ (λ (y : α). y < x × height y ≡ ℕ↑ n) × ((y : α) → y < x → height y ≤ ℕ↑ n))
-    height-eq-coe-add-one_iff =
-        (λ h.
-            let hfin : height x < ⊤ =
-              rw (h, ← Nat.cast-add-one n)
-                ((ENat.add-one-le_iff (ENat.nat_cast-ne-top (n + 1))).0 le-top) in
-            let hb = le_antisymm_iff.0 h in
-            (hfin,
-              ((coe-lt-height_iff hfin).0 ((ENat.add-one-le_iff (ENat.nat_cast-ne-top n)).0 hb.1),
-              λ y hy. (ENat.lt-add-one_iff (ENat.nat_cast-ne-top n)).0 (
-                rw (← Nat.cast-add-one n)
-                  ((height-le-coe_iff {n = n + 1}).0 (rw (Nat.cast-add-one n) hb.0) y hy)))),
-          λ (hfin, (he, hl)).
-            le_antisymm_iff.1
-              (rw (← Nat.cast-add-one n) (
-                  (height-le-coe_iff {n = n + 1}).1 λ y hy.
-                    rw (Nat.cast-add-one n)
-                      ((ENat.lt-add-one_iff (ENat.nat_cast-ne-top n)).1 (hl y hy))),
-                (ENat.add-one-le_iff (ENat.nat_cast-ne-top n)).1 ((coe-lt-height_iff hfin).1 he)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} where
-    pub coheight-eq-coe-add-one_iff : {n : ℕ}
-        → coheight x ≡ ℕ↑ n + 𝟙
-          ↔ coheight x < ⊤
-            × (∃ (λ (y : α). y > x × coheight y ≡ ℕ↑ n) × ((y : α) → y > x → coheight y ≤ ℕ↑ n))
-    unfolding coheight ◌<ᵖ◌
-    coheight-eq-coe-add-one_iff =
-        let H = height-eq-coe-add-one_iff ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ in
-        (λ h. let k = H.0 h in (k.0, (∥∥₁_map k.1.0 λ (y, (hy, he)). (y, (hy, he)), k.1.1)),
-          λ (a, (b, c)). H.1 (a, (∥∥₁_map b λ (y, (hy, he)). (y, (hy, he)), c)))
-
-    pub height-eq-coe_iff : {n : ℕ}
-        → height x ≡ ℕ↑ n
-          ↔ height x < ⊤
-            × ((n ≡ 0 ∨₁ ∃ λ (y : α). y < x × height y ≡ ℕ↑ n - 𝟙)
-                × ((y : α) → y < x → height y < ℕ↑ n))
-    unfolding Nat.sub
-    height-eq-coe_iff {n = zero} =
-        (λ h. (rw h ((ENat.add-one-le_iff (ENat.nat_cast-ne-top 0)).0 le-top), (or_inl refl,
-            λ y hy. absurd (
-              (lt_self_iff_false x).0 (
-                lt_of_le_of_lt
-                  (mathlib.Order.Max.IsMin.unfold (height-eq-zero.0 (h ∙ Nat.cast-zero)) y
-                    (le_of_lt hy))
-                  hy)))),
-          λ (hfin, (ho, hl)).
-            height-eq-zero.1 (
-              mathlib.Order.Max.IsMin.iff_forall_not-lt.1
-                λ b hb. not-lt-zero {a = height b} (rw (← Nat.cast-zero) (hl b hb)))
-            ∙ sym Nat.cast-zero)
-    height-eq-coe_iff {n = suc n} =
-        (λ h.
-            let k = height-eq-coe-add-one_iff.0 (h ∙ e1) in
-            (k.0, (or_inr (∥∥₁_map k.1.0 λ (y, (hy, he)). (y, (hy, he ∙ sym hs))),
-              λ y hy. rw e1 ((ENat.lt-add-one_iff (ENat.nat_cast-ne-top n)).1 (k.1.1 y hy)))),
-          λ (hfin, (ho, hl)).
-            height-eq-coe-add-one_iff.1 (hfin,
-              (or_elim ho (λ e. absurd (Nat.succ-ne-zero n e))
-                λ ex. ∥∥₁_map ex λ (y, (hy, he)). (y, (hy, he ∙ hs)),
-              λ y hy. (ENat.lt-add-one_iff (ENat.nat_cast-ne-top n)).0 (rw e1 at (hl y hy))))
-            ∙ sym e1)
-      where
-        e1 : ℕ↑ {R = ℕ∞} (suc n) ≡ ℕ↑ n + 𝟙
-        e1 = Nat.cast-add n 1 ∙ ap (λ z. ℕ↑ n + z) Nat.cast-one
-
-        hs : ℕ↑ {R = ℕ∞} (suc n) - 𝟙 ≡ ℕ↑ n
-        hs = unfold ENat WithTop.some WithTop.sub in refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} {n : ℕ} where
-    pub coheight-eq-coe_iff :
-        coheight x ≡ ℕ↑ n
-        ↔ coheight x < ⊤
-          × ((n ≡ 0 ∨₁ ∃ λ (y : α). y > x × coheight y ≡ ℕ↑ n - 𝟙)
-              × ((y : α) → y > x → coheight y < ℕ↑ n))
-    unfolding coheight ◌<ᵖ◌
-    coheight-eq-coe_iff =
-        let H = height-eq-coe_iff ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ in
-        (λ h.
-            let k = H.0 h in
-            (k.0, (Or.imp (λ e. e) (λ ex. ∥∥₁_map ex λ (y, (hy, he)). (y, (hy, he))) k.1.0, k.1.1)),
-          λ (a, (b, c)).
-            H.1 (a, (Or.imp (λ e. e) (λ ex. ∥∥₁_map ex λ (y, (hy, he)). (y, (hy, he))) b, c)))
-
-    height-eq-coe-add-one_iffᵖ :
-        height x ≡ᵖ ℕ↑ n + 𝟙
-        ≡ height x <ᵖ ⊤
-          ∧ᵖ ∃ᵖ (λ (y : α). y <ᵖ x ∧ᵖ height y ≡ᵖ ℕ↑ n)
-          ∧ᵖ ∀ᵖ λ (y : α). y <ᵖ x →ᵖ height y ≤ᵖ ℕ↑ n
-    height-eq-coe-add-one_iffᵖ = eqv (height-eq-coe-add-one_iff {x = x} {n = n})
-
-  -- The elements of finite height `n` are the minimal elements among those of height `≥ n`.
-  pub height-eq-coe_iff_Minimal-le-height {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} {n : ℕ}
-      → height a ≡ ℕ↑ n ↔ Minimal (λ y. ℕ↑ n ≤ᵖ height y) a
-  unfolding RelSeries.last Set ◌∈ᵖ◌
-  height-eq-coe_iff_Minimal-le-height {α} ⦃oα⦄ {a} {n} =
-      let instance ipα = oα.to_le in
-      let instance ipα' = oα.to_lt in
-      by_em (height a < ⊤)
-        (λ hfin. elim n as (λ x. height a ≡ ℕ↑ x ↔ Minimal (λ y. ℕ↑ x ≤ᵖ height y) a) [
-          | zero ↦
-              simp (the (Nat.cast-zero {R = ℕ∞}), height-eq-zero, zero_leᵖ {α = ℕ∞} {a = _},
-                  Minimal.true)
-                ↔_refl
-          | suc n ↦ iff_by (
-              simp (Nat.cast-add {R = ℕ∞} n 1, the (Nat.cast-one {R = ℕ∞}),
-                height-eq-coe-add-one_iffᵖ, is_true hfin, true-and,
-                ENat.add-one-le_iffᵖ {m = ℕ↑ n} (simp (↔-false (ENat.nat_cast-ne-top n), logic) tt),
-                Minimal.iff_forall_ltᵖ, coe-lt-height_iffᵖ hfin, not-ltᵖ {α = ℕ∞} {a = _}))
-        ])
-        λ hfin.
-          let ht : height a ≡ ⊤ = top-le_iff.0 (not-lt.0 hfin) in
-          (λ e. absurd (ENat.nat_cast-ne-top n (sym e ∙ ht)),
-            λ m. absurd (
-              obtain (height-eq-top_iff.0 ht (n + 1)) λ p (left, hp).
-                let r : RelSeries.last (RelSeries.erase_last p) < RelSeries.last p =
-                  dec (RelSeries.erase_last-last-rel-last p (omega only (nat_arith, hp))) in
-                let xa = subst (λ z. RelSeries.last (RelSeries.erase_last p) < z) left r in
-                let e : (RelSeries.erase_last p).length ≡ n =
-                  RelSeries.erase_last-length p ∙ ap (λ k. k - 1) hp ∙ add-tsub_cancel_right n 1 in
-                let hx : ℕ↑ n ≤ height (RelSeries.last (RelSeries.erase_last p)) =
-                  subst (λ k. ℕ↑ k ≤ height (RelSeries.last (RelSeries.erase_last p))) e
-                    (length-le-height-last {p = RelSeries.erase_last p}) in
-                not-le_of_gt xa ((Minimal.unfold m).1 _ hx (le_of_lt xa))))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- The elements of finite coheight `n` are the maximal elements among those of coheight `≥ n`.
-    pub coheight-eq-coe_iff_Maximal-le-coheight :
-        {a : α} {n : ℕ} → coheight a ≡ ℕ↑ n ↔ Maximal (λ y. ℕ↑ n ≤ᵖ coheight y) a
-    unfolding coheight ◌≤ᵖ◌
-    coheight-eq-coe_iff_Maximal-le-coheight =
-        let h = height-eq-coe_iff_Minimal-le-height ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ in
-        (λ e. let m = Minimal.unfold ⦃leα = _⦄ (h.0 e) in Maximal.fold ⦃leα = _⦄ (m.0, m.1),
-          λ e. let m = Maximal.unfold ⦃leα = _⦄ e in h.1 (Minimal.fold ⦃leα = _⦄ (m.0, m.1)))
-
-    pub one-lt-height_iff : {x : α} → 𝟙 < height x ↔ ∃₂ λ (y z : α). z < y × y < x
-    unfolding List.ctor_idx List.get_last Nat.sub RelSeries.last Set ◌<ᵖ◌ ◌∈ᵖ◌
-    one-lt-height_iff {x} =
-        (λ h.
-            obtain
-              (exists_series_of_le-height x
-                (rw one-add-one-eq-two at ((ENat.add-one-le_iff ENat.one-ne-top).1 h)))
-              λ p hpl.
-                let lt : (i j : Fin (p.length + 1)) → i < j → p.to_fun i < p.to_fun j =
-                  λ i j. RelSeries.rel_of_lt p in
-                let i0 : Fin (p.length + 1) = Fin.mk 0 (omega nat_arith) in
-                let i1 : Fin (p.length + 1) = Fin.mk 1 (rw hpl.1 (omega nat_arith)) in
-                ∣ (p.to_fun i1,
-                  ∣ (p.to_fun i0,
-                    (lt i0 i1 (
-                      (Fin.lt_def {a = Fin.mk 0 (omega only nat_arith)}
-                          {b = Fin.mk 1
-                            (coe 1 0 (i. El (Nat.Leᵖ 2 (suc (hpl.1 i)))) (omega only nat_arith))}).1
-                        (omega nat_arith)),
-                    rw (← hpl.0) (
-                      lt i1 (Fin.last p.length) (
-                        (Fin.lt_def
-                            {a = Fin.mk 1
-                              (coe 1 0 (i. El (Nat.Leᵖ 2 (suc (hpl.1 i)))) (omega only nat_arith))}
-                            {b = Fin.last p.length}).1
-                          (rw hpl.1 (omega nat_arith)))))) ∣₁) ∣₁,
-          λ e. obtain₂ e λ y z hh. (ENat.add-one-le_iff ENat.one-ne-top).0 (
-            rw one-add-one-eq-two (
-              enc (
-                length-le-height
-                  {p = RelSeries.from_list_is_chain [ z, y, x ] (List.cons-ne-nil z _)
-                    (List.IsChain.cons_cons hh.0 (List.IsChain.pair.1 hh.1))}
-                  (le_of_eq refl)))))
-
-    -- ## Krull dimension
-
-    pub LtSeries-length-le-krull_dim : (p : LtSeries α) → ℕ↑ p.length ≤ krull_dim α
-    unfolding krull_dim Set.Unwrapᵖ Set.range i_sup ∃ᵖ ◌∈ᵖ◌
-    LtSeries-length-le-krull_dim p = le-s_sup (in_ex p in_refl)
-
-    pub krull_dim-eq-bot_iff : krull_dim α ≡ ⊥ₒ ↔ IsEmpty α
-    unfolding krull_dim
-    krull_dim-eq-bot_iff =
-        (λ e. IsEmpty.mk λ x. WithBot.nat_cast-ne-bot 0 (
-            le-bot_iff.0 (
-              i_sup-le_iff.0 (eq-bot_iff.0 e)
-                (record { length = 0; to_fun = λ _. x; step' = Fin.elim0 }))),
-          λ h.
-            le-bot_iff.0 (
-              i_sup-le_iff.1 λ p. absurd (IsEmpty.iff.0 h (p.to_fun (Fin.mk 0 (omega nat_arith))))))
-
-    pub krull_dim_nonneg_iff : 𝟘 ≤ krull_dim α ↔ Nonempty α
-    krull_dim_nonneg_iff =
-        let E : krull_dim α < 𝟘 ↔ IsEmpty α =
-          rw (← WithBot.coe-zero {α = ℕ∞}, ← bot-eq-zero {α = ℕ∞})
-            (Iff.trans WithBot.lt-coe-bot krull_dim-eq-bot_iff) in
-        (λ h.
-            by_em (El (Nonemptyᵖ α)) (λ n. n) λ n. absurd (not-le.1 (E.1 (not-Nonempty_iff.0 n)) h),
-          λ h. suppose_not λ n. not-Nonempty_iff.1 (E.0 (not-le.0 n)) h)
-
-    pub krull_dim-eq-bot : ⦃empα : IsEmpty α⦄ → krull_dim α ≡ ⊥ₒ
-    krull_dim-eq-bot = grind krull_dim-eq-bot_iff
-
-    pub krull_dim_nonneg : ⦃neα : Nonempty α⦄ → 𝟘 ≤ krull_dim α
-    krull_dim_nonneg = grind krull_dim_nonneg_iff
-
-    pub krull_dim-ne-bot_iff : krull_dim α ≢ ⊥ₒ ↔ Nonempty α
-    krull_dim-ne-bot_iff = Iff.trans (Iff.not krull_dim-eq-bot_iff) not-IsEmpty_iff
-
-    pub bot-lt-krull_dim_iff : ⊥ₒ < krull_dim α ↔ Nonempty α
-    bot-lt-krull_dim_iff = Iff.trans bot-lt_iff_ne-bot krull_dim-ne-bot_iff
-
-    pub bot-lt-krull_dim : ⦃neα : Nonempty α⦄ → ⊥ₒ < krull_dim α
-    bot-lt-krull_dim = grind bot-lt-krull_dim_iff
-
-    pub krull_dim_nonpos_iff_forall_IsMax : krull_dim α ≤ 𝟘 ↔ ((x : α) → Root.IsMax x)
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons krull_dim Set ◌∈ᵖ◌
-    krull_dim_nonpos_iff_forall_IsMax =
-        simp (i_sup-le_iff, mathlib.Order.Max.IsMax.iff_forall_not-lt)
-          (λ H x y h.
-              not-lt_of_ge
-                (H (record {
-                  length = 1;
-                  to_fun = !⟨ x ， y ⟩;
-                  step' = λ i. rw (Subsingleton.elim i (#' 0)) (simp Matrix.cons-val-Fin-one h);
-                }))
-                (zero-lt-one ⦃h = NeZero.one⦄),
-            λ H i.
-              (elim i.length
-                  as (λ x.
-                    (l : Fin (x + 1) → α)
-                    (h : (i : Fin x)
-                      → （ l (Fin.cast_succ i) ， l (Fin.succ i) ）
-                        ∈ set_of λ (x : α × α). FiniteDimensionalOrder.cases_pair α (λ _. Ω) x ◌<ᵖ◌)
-                    → ℕ↑
-                        (RelSeries.mk
-                          {r = set_of λ x. FiniteDimensionalOrder.cases_pair α (λ _. Ω) x ◌<ᵖ◌} x l
-                          h).length
-                      ≤ 𝟘) [
-                        | zero ↦ λ _ _. Std.le_refl 𝟘
-                        | suc _ ↦ λ l h. absurd (H (l (#' 0)) (l (#' 1)) (h (#' 0)))
-                      ])
-                i.to_fun i.step')
-
-    pub krull_dim_nonpos_iff_forall_IsMin : krull_dim α ≤ 𝟘 ↔ ((x : α) → Root.IsMin x)
-    unfolding IsMaxᵖ IsMinᵖ
-    krull_dim_nonpos_iff_forall_IsMin =
-        Iff.trans krull_dim_nonpos_iff_forall_IsMax
-          (λ k x. mathlib.Order.Max.IsMin.fold λ b hb. k b ⬝ x ⬝ hb,
-            λ k x. in_all λ b. let g : x ≤ b → b ≤ x = λ hb. k b ⬝ x ⬝ hb in enc g)
-
-    pub krull_dim-le-one_iff : krull_dim α ≤ 𝟙 ↔ ((x : α) → Root.IsMin x ∨₁ Root.IsMax x)
-    unfolding krull_dim Set ◌∈ᵖ◌
-    krull_dim-le-one_iff =
-        (λ h x. by_em (mathlib.Order.Max.IsMin x) or_inl λ nm. or_inr (
-            suppose_not λ nM. nm (
-              mathlib.Order.Max.IsMin.iff_forall_not-lt.1
-                λ y yx. nM (mathlib.Order.Max.IsMax.iff_forall_not-lt.1 λ z. d h x y z yx))),
-          λ h. i_sup-le_iff.1 λ p. c h p p.length refl)
-      where
-        f : α → α → α → ℕ → α
-        f x y z zero = y
-        f x y z (suc zero) = x
-        f x y z (suc (suc k)) = z
-
-        g : (x y z : α) → y < x → x < z → (k : ℕ) → k < 2 → f x y z k < f x y z (suc k)
-        g x y z yx xz zero _ = yx
-        g x y z yx xz (suc zero) _ = xz
-        g x y z yx xz (suc (suc k)) l = absurd (omega only (nat_arith, l))
-
-        d : krull_dim α ≤ 𝟙 → (x y z : α) → y < x → x < z → ⊥
-        d h x y z yx xz = not-le_of_gt (Nat.one-lt-of_nat {α = WithBot ℕ∞} {n = 2}) (
-            i_sup-le_iff.0 h (record {
-              length = 2;
-              to_fun = λ i. f x y z i.val;
-              step' = λ i. g x y z yx xz i.val (Fin.law i);
-            }))
-
-        c :
-            ((x : α) → Root.IsMin x ∨₁ Root.IsMax x)
-            → (p : LtSeries α) (m : ℕ) → p.length ≡ m
-            → ℕ↑ {R = WithBot ℕ∞} m ≤ 𝟙
-        c h p zero _ = rw (Nat.cast-zero {R = WithBot ℕ∞}) zero-le-one
-        c h p (suc zero) _ = rw (Nat.cast-one {R = WithBot ℕ∞}) (le_refl 𝟙)
-        c h p (suc (suc k)) e =
-            let j0 : Fin p.length = Fin.mk 0 (omega only (nat_arith, e)) in
-            let j1 : Fin p.length = Fin.mk 1 (omega only (nat_arith, e)) in
-            let a : p.to_fun (Fin.cast_succ j0) < p.to_fun (Fin.succ j0) = dec (p.step' j0) in
-            let b : p.to_fun (Fin.succ j0) < p.to_fun (Fin.succ j1) = dec (p.step' j1) in
-            absurd (
-              or_elim (h (p.to_fun (Fin.succ j0))) (λ hm. Root.IsMin.iff_forall_not-lt.0 hm _ a)
-                λ hM. Root.IsMax.iff_forall_not-lt.0 hM _ b)
-
-    pub krull_dim-pos_iff : 𝟘 < krull_dim α ↔ ∃₂ λ (x y : α). x < y
-    krull_dim-pos_iff =
-        (λ h. suppose_not λ n.
-            not-lt.1
-              (krull_dim_nonpos_iff_forall_IsMax.1
-                λ x. Root.IsMax.iff_forall_not-lt.1 λ y hxy. n (∣ (x, ∣ (y, hxy) ∣₁) ∣₁))
-              h,
-          λ e. suppose_not λ n. obtain e λ x e2.
-            obtain e2
-              (Root.IsMax.iff_forall_not-lt.0 (krull_dim_nonpos_iff_forall_IsMax.0 (not-lt.0 n) x)))
-
-    pub one-le-krull_dim_iff : 𝟙 ≤ krull_dim α ↔ ∃₂ λ (x y : α). x < y
-    one-le-krull_dim_iff =
-        Iff.trans
-          (subst (λ z. z ≤ krull_dim α ↔ ℕ↑ 0 < krull_dim α) (ap (◌+ 𝟙) Nat.cast-zero ∙ zero-add 𝟙)
-            ENat.WithBot.add-one-le_iff)
-          (subst (λ z. z < krull_dim α ↔ ∃₂ λ (x y : α). x < y) (sym Nat.cast-zero)
-            krull_dim-pos_iff)
-
-    pub krull_dim_nonpos_of_Subsingleton : ⦃ssα : Subsingleton α⦄ → krull_dim α ≤ 𝟘
-    krull_dim_nonpos_of_Subsingleton =
-        krull_dim_nonpos_iff_forall_IsMax.1
-          λ x. Root.IsMax.fold λ b h. ge_of_eq (Subsingleton.elim x b)
-
-    pub krull_dim-eq-zero : ⦃neα : Nonempty α⦄ ⦃ssα : Subsingleton α⦄ → krull_dim α ≡ 𝟘
-    krull_dim-eq-zero = grind (krull_dim_nonpos_of_Subsingleton, krull_dim_nonneg, le_antisymm)
-
-    pub krull_dim-eq-zero_of_Unique : ⦃uqα : Unique α⦄ → krull_dim α ≡ 𝟘
-    krull_dim-eq-zero_of_Unique = le_antisymm krull_dim_nonpos_of_Subsingleton krull_dim_nonneg
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub krull_dim-le-one_iff_forall_IsMax : ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄
-        → krull_dim α ≤ 𝟙 ↔ ((x : α) → x ≢ ⊥ₒ → Root.IsMax x)
-    krull_dim-le-one_iff_forall_IsMax =
-        Iff.trans krull_dim-le-one_iff
-          (λ h x n. or_elim (h x) (λ m. absurd (n (Root.IsMin.iff_eq-bot.0 m))) λ m. m,
-            λ h x. by_em (x ≡ ⊥ₒ) (λ e. or_inl (Root.IsMin.iff_eq-bot.1 e)) λ n. or_inr (h x n))
-
-    pub krull_dim-eq-zero_iff_of_OrderBot :
-        ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ → krull_dim α ≡ 𝟘 ↔ Subsingleton α
-    krull_dim-eq-zero_iff_of_OrderBot =
-        (λ H. Subsingleton.of_forall_eq ⊥ₒ λ y.
-            le-bot_iff.0
-              (Root.IsMax.unfold (krull_dim_nonpos_iff_forall_IsMax.0 (le_of_eq H) ⊥ₒ) y bot-le),
-          λ s. krull_dim-eq-zero ⦃ssα = s⦄)
-
-    pub krull_dim_nonnegᵖ : ⦃oα : Preorder α⦄ ⦃neα : Nonempty α⦄ → 𝟘 ≤ᵖ krull_dim α ≡ ⊤ᵖ
-    krull_dim_nonnegᵖ = eq-true krull_dim_nonneg
-
-    mod _ ⦃oα : PartialOrder α⦄ where
-      pub krull_dim-pos_iff_of_OrderBot : ⦃oα' : OrderBot α⦄ → 𝟘 < krull_dim α ↔ Nontrivial α
-      krull_dim-pos_iff_of_OrderBot =
-          (λ h.
-              not-Subsingleton_iff_Nontrivial.0
-                λ s. not-le_of_gt h (le_of_eq (krull_dim-eq-zero_iff_of_OrderBot.1 s)),
-            λ n.
-              or_elim
-                (lt-or-lt_iff_ne.1
-                  λ e. not-Subsingleton_iff_Nontrivial.1 n (krull_dim-eq-zero_iff_of_OrderBot.0 e))
-                (λ l. absurd (not-le_of_gt l krull_dim_nonneg)) λ l. l)
-
-      pub krull_dim-le-one_iff_forall_IsMin :
-          ⦃oα' : OrderTop α⦄ → krull_dim α ≤ 𝟙 ↔ ((x : α) → x ≢ ⊤ → Root.IsMin x)
-      krull_dim-le-one_iff_forall_IsMin =
-          (λ h0 x ne.
-              let h = krull_dim-le-one_iff.0 h0 in
-              or_elim (h x) (λ m. m) λ M. absurd (ne (Root.IsMax.iff_eq-top.0 M)),
-            λ h.
-              krull_dim-le-one_iff.1
-                λ x. by_em (x ≡ ⊤) (λ e. or_inr (Root.IsMax.iff_eq-top.1 e)) λ n. or_inl (h x n))
-
-      pub krull_dim-eq-zero_iff_of_OrderTop : ⦃oα' : OrderTop α⦄ → krull_dim α ≡ 𝟘 ↔ Subsingleton α
-      unfolding IsMinᵖ
-      krull_dim-eq-zero_iff_of_OrderTop =
-          (λ H.
-              Subsingleton.of_forall_eq ⊤
-                λ y. top-le_iff.0 (krull_dim_nonpos_iff_forall_IsMin.0 (le_of_eq H) ⊤ ⬝ y ⬝ le-top),
-            λ s. krull_dim-eq-zero ⦃ssα = s⦄)
-
-      pub krull_dim-pos_iff_of_OrderTop : ⦃oα' : OrderTop α⦄ → 𝟘 < krull_dim α ↔ Nontrivial α
-      krull_dim-pos_iff_of_OrderTop =
-          Iff.trans (λ h e. not-lt.1 (rw e (le_refl _)) h,
-              λ n.
-                or_elim (lt-or-lt_iff_ne.1 λ e. n (sym e)) (λ h. h)
-                  λ h. absurd (not-lt.1 krull_dim_nonneg h))
-            (Iff.trans (Iff.not krull_dim-eq-zero_iff_of_OrderTop) not-Subsingleton_iff_Nontrivial)
-
-      pub krull_dim-le-one_iff_of_BoundedOrder :
-          ⦃oα' : BoundedOrder α⦄ → krull_dim α ≤ 𝟙 ↔ ((x : α) → x ≡ ⊥ₒ ∨₁ x ≡ ⊤)
-      krull_dim-le-one_iff_of_BoundedOrder =
-          Iff.trans krull_dim-le-one_iff
-            (Π_congr λ x. Iff.or Root.IsMin.iff_eq-bot Root.IsMax.iff_eq-top)
-
-    mod _ ⦃oα : Preorder α⦄ where
-      pub krull_dim-eq-length_of_FiniteDimensionalOrder :
-          ⦃fdoα : FiniteDimensionalOrder α⦄ → krull_dim α ≡ ℕ↑ (LtSeries.longest_of α).length
-      unfolding LtSeries.longest_of krull_dim
-      krull_dim-eq-length_of_FiniteDimensionalOrder =
-          le_antisymm (i_sup-le λ p. Nat.cast-le.1 (RelSeries.length-le-length-longest_of _ p))
-            (le-i_sup (λ p. ℕ↑ p.length) (LtSeries.longest_of α))
-
-      pub krull_dim-eq-top : ⦃idoα : InfiniteDimensionalOrder α⦄ → krull_dim α ≡ ⊤
-      unfolding krull_dim
-      krull_dim-eq-top = le_antisymm le-top (
-          le-i_sup_iff.1 λ m hm. top-le_iff.1 (
-            ENat.WithBot.eq-top_iff_forall_ge.1
-              λ n. rw (LtSeries.length-with_length α n) at (hm (LtSeries.with_length α n))))
-
-      pub krull_dim-eq-top_iff : krull_dim α ≡ ⊤ ↔ InfiniteDimensionalOrder α
-      unfolding WithBot WithBot.some
-      krull_dim-eq-top_iff =
-          (λ h.
-              or_elim (IsEmpty.or-Nonempty α)
-                (λ e. absurd (out_false
-                    (subst (λ z. El (g2 z)) (sym (sym (krull_dim-eq-bot ⦃empα = e⦄) ∙ h)) in_true)))
-                λ ne.
-                  or_elim (FiniteDimensionalOrder.or-InfiniteDimensionalOrder α ⦃neα = ne⦄)
-                    (λ f. absurd (
-                      ENat.nat_cast-ne-top _ (
-                        ap g (sym (krull_dim-eq-length_of_FiniteDimensionalOrder ⦃fdoα = f⦄) ∙ h))))
-                    λ i. i,
-            λ i. krull_dim-eq-top ⦃idoα = i⦄)
-        where
-          g : WithBot ℕ∞ → ℕ∞
-          g none = ⊤
-          g (some x) = x
-
-          g2 : WithBot ℕ∞ → Ω
-          g2 none = ⊥ᵖ
-          g2 (some x) = ⊤ᵖ
-
-      pub le-krull_dim_iff : {n : ℕ} → ℕ↑ n ≤ krull_dim α ↔ ∃ λ (l : LtSeries α). l.length ≡ n
-      unfolding RelSeries.take
-      le-krull_dim_iff {n} =
-          or_elim (IsEmpty.or-Nonempty α)
-            (λ he.
-              (λ h. absurd (
-                  WithBot.nat_cast-ne-bot n
-                    (le-bot_iff.0 (rw (krull_dim-eq-bot ⦃empα = he⦄) at h))),
-                λ e. obtain e λ l _. absurd (he.false' (RelSeries.head l))))
-            λ hn.
-              or_elim (FiniteDimensionalOrder.or-InfiniteDimensionalOrder α ⦃neα = hn⦄)
-                (λ hf. rw (krull_dim-eq-length_of_FiniteDimensionalOrder ⦃fdoα = hf⦄) (
-                  Iff.trans Nat.cast-le
-                    (λ H.
-                        ∣ (RelSeries.take (LtSeries.longest_of α ⦃fdoα = hf⦄)
-                            (Fin.mk n (Nat.lt-succ_of_le H)),
-                          refl) ∣₁,
-                      λ e.
-                        obtain e λ l hl. rw (← hl) (LtSeries.longest_of_is_longest ⦃fdoα = hf⦄ l))))
-                λ hi.
-                  rw (krull_dim-eq-top ⦃idoα = hi⦄)
-                    (λ _. SetRel.InfiniteDimensional.exists_RelSeries_with_length ⦃i = hi⦄ n,
-                      λ _. le-top)
-
-      -- A definition of `krull_dim` for nonempty `α` that avoids `WithBot`
-      pub krull_dim-eq-i_sup-length :
-          ⦃neα : Nonempty α⦄ → krull_dim α ≡ ↑⊥ ⨆ λ (p : LtSeries α). ℕ↑ p.length
-      unfolding krull_dim
-      krull_dim-eq-i_sup-length ⦃neα⦄ =
-          nonempty_elim neα λ x. sym (WithBot.coe-i_sup (OrderTop.bdd_above _))
-
-      pub krull_dim-lt-coe_iff : {n : ℕ} → krull_dim α < ℕ↑ n ↔ ((l : LtSeries α) → l.length < n)
-      unfolding krull_dim
-      krull_dim-lt-coe_iff {n = zero} =
-          rw (← WithBot.coe-nat_cast {α = ℕ∞} 0, ENat.nat_cast-zero, ← bot-eq-zero {α = ℕ∞})
-            (Iff.trans WithBot.lt-coe-bot (
-              Iff.trans i_sup-eq-bot (λ h l. absurd (WithBot.nat_cast-ne-bot _ (h l)),
-                λ h l. absurd (not-lt-zero (h l)))))
-      krull_dim-lt-coe_iff {n = suc m} =
-          let e : ℕ↑ {R = WithBot ℕ∞} (suc m) ≡ ℕ↑ m + 𝟙 =
-            Nat.cast-add m 1 ∙ ap (ℕ↑ m +◌) Nat.cast-one in
-          rw e (
-            Iff.trans ENat.WithBot.lt-add-one_iff (
-              Iff.trans i_sup-le_iff
-                (Π_congr λ l. Iff.trans Nat.cast-le (Nat.lt-succ_of_le, λ h. omega nat_arith))))
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α → β) where
-      pub krull_dim-le_of_StrictMono : (hf : StrictMono f) → krull_dim α ≤ krull_dim β
-      unfolding krull_dim Set.Unwrapᵖ Set.range i_sup ◌∈ᵖ◌
-      krull_dim-le_of_StrictMono hf = i_sup-le λ p. le-s_sup (in_ex (LtSeries.map p f hf) in_refl)
-
-      pub krull_dim-le_of_strict_comono-and_surj :
-          (hf : (a b : α) → f a < f b → a < b) (hf' : Surjective f) → krull_dim β ≤ krull_dim α
-      unfolding krull_dim Set.Unwrapᵖ Set.range i_sup ◌∈ᵖ◌
-      krull_dim-le_of_strict_comono-and_surj hf hf' =
-          i_sup-le λ p. le-s_sup (in_ex (LtSeries.comap p f (dec (in_all₃ hf)) hf') in_refl)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub krull_dim-eq_of_OrderIso {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α ≃o β)
-        → krull_dim α ≡ krull_dim β
-    krull_dim-eq_of_OrderIso f =
-        le_antisymm (krull_dim-le_of_StrictMono _ (OrderIso.strict_mono f))
-          (krull_dim-le_of_StrictMono _ (OrderIso.strict_mono (OrderIso.symm f)))
-
-    pub krull_dim-OrderDual : ⦃oα : Preorder α⦄ → krull_dim (α ᵒᵈ) ≡ krull_dim α
-    unfolding krull_dim Set.range SetRel.inv i_sup ◌<ᵖ◌ ◌∈ᵖ◌
-    krull_dim-OrderDual =
-        le_antisymm
-          (i_sup-le
-            λ i. le-s_sup unfold OrderDual Set.Unwrapᵖ in in_ex (RelSeries.reverse i) in_refl)
-          (i_sup-le
-            λ i. le-s_sup unfold OrderDual Set.Unwrapᵖ in in_ex (RelSeries.reverse i) in_refl)
-
-    pub height-le-krull_dim : ⦃oα : Preorder α⦄ (a : α) → ↑⊥ (height a) ≤ krull_dim α
-    height-le-krull_dim a =
-        rw (krull_dim-eq-i_sup-length ⦃neα = Nonempty.intro a⦄)
-          (WithBot.coe-le-coe.1 (height-le λ p _. le-i_sup_of_le p le_rfl))
-
-  pub coheight-le-krull_dim {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (a : α) → ↑⊥ (coheight a) ≤ krull_dim α
-  unfolding coheight
-  coheight-le-krull_dim a =
-      rw (← krull_dim-OrderDual) (height-le-krull_dim ⦃oα = _⦄ (OrderDual.wrap a))
-
-pub mod LtSeries where
-  pub height-last-longest_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃fdoα : FiniteDimensionalOrder α⦄
-      → ↑⊥ (Order.height (RelSeries.last (longest_of α))) ≡ Order.krull_dim α
-  unfolding Order.height
-  height-last-longest_of {α} =
-      le_antisymm (Order.height-le-krull_dim _)
-        let h =
-            WithBot.coe-le-coe.1 (le-i_sup_iff.1 λ b h. i_sup-le_iff.0 (h (longest_of α)) le_rfl) in
-          rw Order.krull_dim-eq-length_of_FiniteDimensionalOrder h
-
-pub mod Order where
-  -- The Krull dimension is the supremum of the elements' heights.
+  -- The partial order is defined so that `a ≤ b` means `a ⊔ b ≡ b`; cf. `sup-eq_right`.
+  abbrev pub mk' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ (sup_comm : (a b : α) → a ⊔ b ≐ b ⊔ a)
+      (sup_assoc : (a b c : α) → a ⊔ b ⊔ c ≐ a ⊔ (b ⊔ c)) (sup_idem : (a : α) → a ⊔ a ≐ a)
+      → SemilatticeSup α
+  mk' sup_comm sup_assoc sup_idem = record {
+    to_partial_order = record {
+      to_preorder = record {
+        to_le = record { le = λ a b. a ⊔ b ≡ᵖ b };
+        to_lt = record { lt = λ a b. a ⊔ b ≡ᵖ b ∧ᵖ b ⊔ a ≢ᵖ a };
+        le_refl' = unfold ◌≤ᵖ◌ in sup_idem;
+        le_trans' =
+            unfold ◌≤ᵖ◌ in
+            λ a b c hab hbc. rw (← out_eq hbc, ← out_eq (sup_assoc a b c), out_eq hab) in_refl;
+        lt_iff_le_not_ge' = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in λ _ _. iff_by refl;
+      };
+      le_antisymm' = unfold ◌≤ᵖ◌ in λ a b hab hba. rw (← out_eq hba, out_eq (sup_comm b a)) hab;
+    };
+    sup = ◌⊔◌;
+    le_sup_left' =
+        unfold ◌≤ᵖ◌ in λ a b. rw (← out_eq (sup_assoc a a b), out_eq (sup_idem a)) in_refl;
+    le_sup_right' =
+        unfold ◌≤ᵖ◌ in
+        λ a b.
+          rw (out_eq (sup_comm b (a ⊔ b)), out_eq (sup_assoc a b b), out_eq (sup_idem b)) in_refl;
+    sup_le' = unfold ◌≤ᵖ◌ in λ a b c hac hbc. rw (out_eq (sup_assoc a b c), out_eq hbc) hac;
+  }
+
+pub mod SemilatticeInf where
+  -- A type with a commutative, associative and idempotent binary `inf` operation has the structure
+  -- of a meet-semilattice.
   --
-  -- This version of the lemma assumes that `α` is nonempty. In this case, the inclusion `↑⊥` from
-  -- `ℕ∞` to `WithBot ℕ∞` is on the outside of the right-hand side, which is usually more
-  -- convenient.
+  -- The partial order is defined so that `a ≤ b` means `b ⊓ a ≡ a`; cf. `inf-eq_right`.
+  abbrev pub mk' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ (inf_comm : (a b : α) → a ⊓ b ≐ b ⊓ a)
+      (inf_assoc : (a b c : α) → a ⊓ b ⊓ c ≐ a ⊓ (b ⊓ c)) (inf_idem : (a : α) → a ⊓ a ≐ a)
+      → SemilatticeInf α
+  mk' inf_comm inf_assoc inf_idem = record {
+    to_partial_order = record {
+      to_preorder = record {
+        to_le = record { le = λ b a. a ⊓ b ≡ᵖ b };
+        to_lt = record { lt = λ a b. b ⊓ a ≡ᵖ a ∧ᵖ a ⊓ b ≢ᵖ b };
+        le_refl' = unfold ◌≤ᵖ◌ in inf_idem;
+        le_trans' =
+            unfold ◌≤ᵖ◌ in
+            λ c b a hbc hab. rw (← out_eq hbc, ← out_eq (inf_assoc a b c), out_eq hab) in_refl;
+        lt_iff_le_not_ge' = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in λ _ _. iff_by refl;
+      };
+      le_antisymm' = unfold ◌≤ᵖ◌ in λ a b hba hab. rw (← out_eq hba, out_eq (inf_comm b a)) hab;
+    };
+    inf = ◌⊓◌;
+    inf_le_left' =
+        unfold ◌≤ᵖ◌ in λ a b. rw (← out_eq (inf_assoc a a b), out_eq (inf_idem a)) in_refl;
+    inf_le_right' =
+        unfold ◌≤ᵖ◌ in
+        λ a b.
+          rw (out_eq (inf_comm b (a ⊓ b)), out_eq (inf_assoc a b b), out_eq (inf_idem b)) in_refl;
+    le_inf' = unfold ◌≤ᵖ◌ in λ a b c hac hbc. rw (out_eq (inf_assoc b c a), out_eq hbc) hac;
+  }
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub inf-lt_left : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b < a ↔ ¬ a ≤ b
+  inf-lt_left = grind (left_eq-inf, inf-le_left, Le.le-lt_iff_ne', not_congr)
+
+  pub left_lt-sup : ⦃lα : SemilatticeSup α⦄ {a b : α} → a < a ⊔ b ↔ ¬ b ≤ a
+  left_lt-sup = grind (le-sup_left, left_eq-sup, Le.le-lt_iff_ne, not_congr)
+
+  pub inf-lt_right : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b < b ↔ ¬ b ≤ a
+  inf-lt_right = grind (inf-le_right, right_eq-inf, Le.le-lt_iff_ne', not_congr)
+
+  pub right_lt-sup : ⦃lα : SemilatticeSup α⦄ {a b : α} → b < a ⊔ b ↔ ¬ a ≤ b
+  right_lt-sup = grind (le-sup_right, right_eq-sup, Le.le-lt_iff_ne, not_congr)
+
+  pub inf-lt_left_or_right : ⦃lα : SemilatticeInf α⦄ {a b : α} (h : a ≢ b) → a ⊓ b < a ∨₁ a ⊓ b < b
+  inf-lt_left_or_right h =
+      or_elim (Ne.not-ge-or-not-le h) (λ n. or_inr (inf-lt_right.1 n)) λ n. or_inl (inf-lt_left.1 n)
+
+  pub left_or_right_lt-sup : ⦃lα : SemilatticeSup α⦄ {a b : α} (h : a ≢ b) → a < a ⊔ b ∨₁ b < a ⊔ b
+  left_or_right_lt-sup h =
+      or_elim (Ne.not-le-or-not-ge h) (λ n. or_inr (right_lt-sup.1 n)) λ n. or_inl (left_lt-sup.1 n)
+
+  pub le_iff_exists_inf : ⦃lα : SemilatticeInf α⦄ {a b : α} → b ≤ a ↔ ∃ λ (c : α). b ≡ a ⊓ c
+  le_iff_exists_inf {b} =
+      (λ h. ∣ (b, sym (inf-eq_right.1 h)) ∣₁, λ e. obtain e λ c hc. rw hc inf-le_left)
+
+  pub le_iff_exists_sup : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ≤ b ↔ ∃ λ (c : α). b ≡ a ⊔ c
+  le_iff_exists_sup {b} =
+      (λ h. ∣ (b, sym (sup-eq_right.1 h)) ∣₁, λ e. obtain e λ c hc. rw hc le-sup_left)
+
+  pub inf_congr_left :
+      ⦃lα : SemilatticeInf α⦄ {a b c : α} (hb : a ⊓ c ≤ b) (hc : a ⊓ b ≤ c) → a ⊓ b ≡ a ⊓ c
+  inf_congr_left hb hc = ge_antisymm (le-inf inf-le_left hb) (le-inf inf-le_left hc)
+
+  pub sup_congr_left :
+      ⦃lα : SemilatticeSup α⦄ {a b c : α} (hb : b ≤ a ⊔ c) (hc : c ≤ a ⊔ b) → a ⊔ b ≡ a ⊔ c
+  sup_congr_left hb hc = le_antisymm (sup-le le-sup_left hb) (sup-le le-sup_left hc)
+
+  pub inf_congr_right :
+      ⦃lα : SemilatticeInf α⦄ {a b c : α} (ha : b ⊓ c ≤ a) (hb : a ⊓ c ≤ b) → a ⊓ c ≡ b ⊓ c
+  inf_congr_right ha hb = ge_antisymm (le-inf ha inf-le_right) (le-inf hb inf-le_right)
+
+  pub sup_congr_right :
+      ⦃lα : SemilatticeSup α⦄ {a b c : α} (ha : a ≤ b ⊔ c) (hb : b ≤ a ⊔ c) → a ⊔ c ≡ b ⊔ c
+  sup_congr_right ha hb = le_antisymm (sup-le ha le-sup_right) (sup-le hb le-sup_right)
+
+  pub inf-eq-inf_iff_left :
+      ⦃lα : SemilatticeInf α⦄ {a b c : α} → a ⊓ b ≡ a ⊓ c ↔ a ⊓ c ≤ b × a ⊓ b ≤ c
+  inf-eq-inf_iff_left = grind (inf_congr_left, inf-le_right)
+
+  pub sup-eq-sup_iff_left :
+      ⦃lα : SemilatticeSup α⦄ {a b c : α} → a ⊔ b ≡ a ⊔ c ↔ b ≤ a ⊔ c × c ≤ a ⊔ b
+  sup-eq-sup_iff_left = grind (sup_congr_left, le-sup_right)
+
+  pub inf-eq-inf_iff_right :
+      ⦃lα : SemilatticeInf α⦄ {a b c : α} → a ⊓ c ≡ b ⊓ c ↔ b ⊓ c ≤ a × a ⊓ c ≤ b
+  inf-eq-inf_iff_right = grind (inf_congr_right, inf-le_left)
+
+  pub sup-eq-sup_iff_right :
+      ⦃lα : SemilatticeSup α⦄ {a b c : α} → a ⊔ c ≡ b ⊔ c ↔ a ≤ b ⊔ c × b ≤ a ⊔ c
+  sup-eq-sup_iff_right = grind (sup_congr_right, le-sup_left)
+
+  pub inf-eq-inf_mono_left :
+      ⦃lα : SemilatticeInf α⦄ {a b c d : α} (h : a ⊓ b ≡ a ⊓ c) (had : d ≤ a) → d ⊓ b ≡ d ⊓ c
+  inf-eq-inf_mono_left {b} {c} h had =
+      let h' = inf-eq-inf_iff_left.0 h in
+      inf-eq-inf_iff_left.1
+        (ge_trans h'.0 (inf-le-inf_right c had), ge_trans h'.1 (inf-le-inf_right b had))
+
+  pub sup-eq-sup_mono_left :
+      ⦃lα : SemilatticeSup α⦄ {a b c d : α} (h : a ⊔ b ≡ a ⊔ c) (had : a ≤ d) → d ⊔ b ≡ d ⊔ c
+  sup-eq-sup_mono_left {b} {c} h had =
+      let h' = sup-eq-sup_iff_left.0 h in
+      sup-eq-sup_iff_left.1
+        (le_trans h'.0 (sup-le-sup_right had c), le_trans h'.1 (sup-le-sup_right had b))
+
+  pub inf-eq-inf_mono_right :
+      ⦃lα : SemilatticeInf α⦄ {a b c d : α} (h : a ⊓ c ≡ b ⊓ c) (hcd : d ≤ c) → a ⊓ d ≡ b ⊓ d
+  inf-eq-inf_mono_right {a} {b} h hcd =
+      let h' = inf-eq-inf_iff_right.0 h in
+      inf-eq-inf_iff_right.1
+        (ge_trans h'.0 (inf-le-inf (le_refl b) hcd), ge_trans h'.1 (inf-le-inf (le_refl a) hcd))
+
+  pub sup-eq-sup_mono_right :
+      ⦃lα : SemilatticeSup α⦄ {a b c d : α} (h : a ⊔ c ≡ b ⊔ c) (hcd : c ≤ d) → a ⊔ d ≡ b ⊔ d
+  sup-eq-sup_mono_right {a} {b} h hcd =
+      let h' = sup-eq-sup_iff_right.0 h in
+      sup-eq-sup_iff_right.1
+        (le_trans h'.0 (sup-le-sup (le_refl b) hcd), le_trans h'.1 (sup-le-sup (le_refl a) hcd))
+
+  pub ite-le-sup :
+      ⦃lα : SemilatticeSup α⦄ (a b : α) (P : Ω) ⦃dP : Decidable P⦄ → (if P then a else b) ≤ a ⊔ b
+  ite-le-sup a b P = grind (le-sup_right, le-sup_left, le_of_eq_of_le, ite-eq_right, ite-eq_left)
+
+  pub inf-le-ite :
+      ⦃lα : SemilatticeInf α⦄ (a b : α) (P : Ω) ⦃dP : Decidable P⦄ → a ⊓ b ≤ (if P then a else b)
+  inf-le-ite a b P =
+      by_em (El P) (λ hp. le_of_eq_of_le'' (ite-eq_left hp {e = b}) inf-le_left)
+        λ n. le_of_eq_of_le'' (ite-eq_right n {t = a}) inf-le_right
+
+pub mod Ne where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub lt-sup-or-lt-sup : ⦃lα : SemilatticeSup α⦄ {a b : α} (hab : a ≢ b) → a < a ⊔ b ∨₁ b < a ⊔ b
+    lt-sup-or-lt-sup hab =
+        or_elim (not-le-or-not-ge (symm hab)) (λ h. or_inl (left_lt-sup.1 h))
+          λ h. or_inr (right_lt-sup.1 h)
+
+    pub inf-lt-or-inf-lt : ⦃lα : SemilatticeInf α⦄ {a b : α} (hab : a ≢ b) → a ⊓ b < a ∨₁ a ⊓ b < b
+    inf-lt-or-inf-lt hab = Or.imp inf-lt_left.1 inf-lt_right.1 (not-ge-or-not-le (symm hab))
+
+pub mod SemilatticeInf where
+  pub ext_inf {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {A B : SemilatticeInf α}
+      (H : (y x : α) → y ≤⟬ A.to_le ⟭ x ↔ y ≤⟬ B.to_le ⟭ x) (x y : α)
+      → x ⊓⟬ to_min ⦃lα = A⦄ ⟭ y ≡ x ⊓⟬ to_min ⦃lα = B⦄ ⟭ y
+  ext_inf {A} {B} H x y = eq_of_forall_le_iff ⦃oα = B.to_partial_order⦄ λ c.
+      Iff.trans (Iff.symm (H c _)) (
+        Iff.trans (le-inf_iff ⦃lα = A⦄)
+          (Iff.trans (Iff.and (H c x) (H c y)) (Iff.symm (le-inf_iff ⦃lα = B⦄))))
+
+pub mod SemilatticeSup where
+  pub ext_sup {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {A B : SemilatticeSup α}
+      (H : (x y : α) → x ≤⟬ A.to_le ⟭ y ↔ x ≤⟬ B.to_le ⟭ y) (x y : α)
+      → x ⊔⟬ to_max ⦃lα = A⦄ ⟭ y ≡ x ⊔⟬ to_max ⦃lα = B⦄ ⟭ y
+  ext_sup {A} {B} H x y = eq_of_forall_ge_iff ⦃oα = B.to_partial_order⦄ λ c.
+      Iff.trans (Iff.symm (H _ c)) (
+        Iff.trans (sup-le_iff ⦃lα = A⦄)
+          (Iff.trans (and_congr (H x c) (H y c)) (Iff.symm (sup-le_iff ⦃lα = B⦄))))
+
+pub mod SemilatticeInf where
+  pub ext {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {A B : SemilatticeInf α}
+      (H : (y x : α) → y ≤⟬ A.to_le ⟭ x ↔ y ≤⟬ B.to_le ⟭ x)
+      → A ≡ B
+  ext {α} {A} {B} H =
+      subst
+        (λ z.
+          (l₁ : (a b : α) → ◌≤◌ ⦃i = z.0.to_le⦄ (z.1 a b) a)
+          (l₂ : (a b : α) → ◌≤◌ ⦃i = z.0.to_le⦄ (z.1 a b) b)
+          (l₃ : (a b c : α)
+            → ◌≤◌ ⦃i = z.0.to_le⦄ a b
+            → ◌≤◌ ⦃i = z.0.to_le⦄ a c
+            → ◌≤◌ ⦃i = z.0.to_le⦄ a (z.1 b c))
+          → (record {
+            to_partial_order = z.0;
+            inf = z.1;
+            inf_le_left' = l₁;
+            inf_le_right' = l₂;
+            le_inf' = l₃;
+          })
+            ≡ B)
+        (sym r) (λ _ _ _. refl) A.inf_le_left' A.inf_le_right' A.le_inf'
+    where
+      r :
+          Path
+            (PartialOrder α × (α → α → α))
+            (A.to_partial_order, A.inf)
+            (B.to_partial_order, B.inf)
+      r =
+          ap₂ (λ a b. (a, b)) (PartialOrder.ext H)
+            (fun_ext λ x. fun_ext (ext_inf {A = A} {B = B} H x))
+
+pub mod SemilatticeSup where
+  pub ext {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {A B : SemilatticeSup α}
+      (H : (x y : α) → x ≤⟬ A.to_le ⟭ y ↔ x ≤⟬ B.to_le ⟭ y)
+      → A ≡ B
+  ext {α} {A} {B} H =
+      subst
+        (λ z.
+          (l₁ : (a b : α) → ◌≤◌ ⦃i = z.0.to_le⦄ a (z.1 a b))
+          (l₂ : (a b : α) → ◌≤◌ ⦃i = z.0.to_le⦄ b (z.1 a b))
+          (l₃ : (a b c : α)
+            → ◌≤◌ ⦃i = z.0.to_le⦄ a c
+            → ◌≤◌ ⦃i = z.0.to_le⦄ b c
+            → ◌≤◌ ⦃i = z.0.to_le⦄ (z.1 a b) c)
+          → (record {
+            to_partial_order = z.0;
+            sup = z.1;
+            le_sup_left' = l₁;
+            le_sup_right' = l₂;
+            sup_le' = l₃;
+          })
+            ≡ B)
+        (sym r) (λ _ _ _. refl) A.le_sup_left' A.le_sup_right' A.sup_le'
+    where
+      r :
+          Path
+            (PartialOrder α × (α → α → α))
+            (A.to_partial_order, A.sup)
+            (B.to_partial_order, B.sup)
+      r =
+          ap₂ (λ a b. (a, b)) (PartialOrder.ext H)
+            (fun_ext λ x. fun_ext (ext_sup {A = A} {B = B} H x))
+
+pub mod OrderDual where
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : SemilatticeInf α⦄ where
+    pub semilattice_sup-le_sup_left : (a b : α ᵒᵈ) → a ≤ ⇑ (SemilatticeInf-inf (⇓ a) (⇓ b))
+    unfolding OrderDual ◌≤ᵖ◌
+    semilattice_sup-le_sup_left = h.inf_le_left'
+
+    pub semilattice_sup-le_sup_right : (a b : α ᵒᵈ) → b ≤ ⇑ (SemilatticeInf-inf (⇓ a) (⇓ b))
+    unfolding OrderDual ◌≤ᵖ◌
+    semilattice_sup-le_sup_right = h.inf_le_right'
+
+  instance abbrev pub semilattice_sup {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : SemilatticeInf α⦄ → SemilatticeSup (α ᵒᵈ)
+  semilattice_sup α = record {
+    to_partial_order = partial_order α;
+    sup = λ a b. ⇑ (SemilatticeInf-inf (⇓ a) (⇓ b));
+    le_sup_left' = semilattice_sup-le_sup_left α;
+    le_sup_right' = semilattice_sup-le_sup_right α;
+    sup_le' = unfold OrderDual ◌≤ᵖ◌ in λ x x' x''. SemilatticeInf.le-inf x'' x x';
+  }
+
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : SemilatticeSup α⦄ where
+    pub semilattice_inf-inf_le_left : (a b : α ᵒᵈ) → ⇑ (SemilatticeSup-sup (⇓ a) (⇓ b)) ≤ a
+    unfolding OrderDual ◌≤ᵖ◌
+    semilattice_inf-inf_le_left = h.le_sup_left'
+
+    pub semilattice_inf-inf_le_right : (a b : α ᵒᵈ) → ⇑ (SemilatticeSup-sup (⇓ a) (⇓ b)) ≤ b
+    unfolding OrderDual ◌≤ᵖ◌
+    semilattice_inf-inf_le_right = h.le_sup_right'
+
+  instance abbrev pub semilattice_inf {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : SemilatticeSup α⦄ → SemilatticeInf (α ᵒᵈ)
+  semilattice_inf α = record {
+    to_partial_order = partial_order α;
+    inf = λ a b. ⇑ (SemilatticeSup-sup (⇓ a) (⇓ b));
+    inf_le_left' = semilattice_inf-inf_le_left α;
+    inf_le_right' = semilattice_inf-inf_le_right α;
+    le_inf' = unfold OrderDual ◌≤ᵖ◌ in λ x x' x''. SemilatticeSup.sup-le x' x'' x;
+  }
+
+pub from OrderDual use
+    semilattice_sup as OrderDual-semilattice_sup, semilattice_inf as OrderDual-semilattice_inf
+
+pub mod SemilatticeInf where
+  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : SemilatticeInf α) → SemilatticeInf (α ᵒᵈ ᵒᵈ)
+  via_order_dual x = record {
+    to_partial_order = PartialOrder.via_order_dual_dual x.to_partial_order;
+    inf = λ a a'. ⇑ (⇑ (x.inf (⇓ (⇓ a)) (⇓ (⇓ a'))));
+    inf_le_left' = unfold OrderDual in x.inf_le_left';
+    inf_le_right' = unfold OrderDual in x.inf_le_right';
+    le_inf' = unfold OrderDual in x.le_inf';
+  }
+
+  pub dual-dual {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃H : SemilatticeInf α⦄
+      → OrderDual.semilattice_inf (α ᵒᵈ) ≡ via_order_dual H
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  dual-dual α = refl
+
+pub mod SemilatticeSup where
+  abbrev pub via_order_dual_dual {ℓ} :
+      {α : Type ℓ} (x : SemilatticeSup α) → SemilatticeSup (α ᵒᵈ ᵒᵈ)
+  via_order_dual_dual x = record {
+    to_partial_order = PartialOrder.via_order_dual_dual x.to_partial_order;
+    sup = λ a a'. ⇑ (⇑ (x.sup (⇓ (⇓ a)) (⇓ (⇓ a'))));
+    le_sup_left' = unfold OrderDual in x.le_sup_left';
+    le_sup_right' = unfold OrderDual in x.le_sup_right';
+    sup_le' = unfold OrderDual in x.sup_le';
+  }
+
+  pub dual-dual {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃H : SemilatticeSup α⦄
+      → OrderDual.semilattice_sup (α ᵒᵈ) ≡ via_order_dual_dual H
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  dual-dual α = refl
+
+-- ### Lattices
+
+pub mod OrderDual where
+  instance abbrev pub lattice {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ → Lattice (α ᵒᵈ)
+  lattice α = record {
+    to_semilattice_sup = semilattice_sup α;
+    inf = SemilatticeInf-inf;
+    inf_le_left' = (semilattice_inf α).inf_le_left';
+    inf_le_right' = (semilattice_inf α).inf_le_right';
+    le_inf' = (semilattice_inf α).le_inf';
+  }
+
+pub from OrderDual use lattice as OrderDual-lattice
+
+-- The partial orders from `SemilatticeSup.mk'` and `SemilatticeInf.mk'` agree
+-- if `sup` and `inf` satisfy the lattice absorption laws `sup_inf_self` (`a ⊔ a ⊓ b ≡ a`)
+-- and `inf_sup_self` (`a ⊓ (a ⊔ b) ≡ a`).
+pub semilattice_sup-mk'-PartialOrder-eq-semilattice_inf-mk'-PartialOrder {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃minα : Min α⦄ (sup_comm : (a b : α) → a ⊔ b ≐ b ⊔ a)
+    (sup_assoc : (a b c : α) → a ⊔ b ⊔ c ≐ a ⊔ (b ⊔ c)) (sup_idem : (a : α) → a ⊔ a ≐ a)
+    (inf_comm : (a b : α) → a ⊓ b ≐ b ⊓ a) (inf_assoc : (a b c : α) → a ⊓ b ⊓ c ≐ a ⊓ (b ⊓ c))
+    (inf_idem : (a : α) → a ⊓ a ≐ a) (sup_inf_self : (a b : α) → a ⊔ a ⊓ b ≡ a)
+    (inf_sup_self : (a b : α) → a ⊓ (a ⊔ b) ≡ a)
+    → (SemilatticeSup.mk' sup_comm sup_assoc sup_idem).to_partial_order
+      ≡ (SemilatticeInf.mk' inf_comm inf_assoc inf_idem).to_partial_order
+unfolding ◌≤ᵖ◌
+semilattice_sup-mk'-PartialOrder-eq-semilattice_inf-mk'-PartialOrder sup_comm sup_assoc sup_idem
+      inf_comm inf_assoc inf_idem sup_inf_self inf_sup_self =
+    PartialOrder.ext λ a b.
+      (λ h. in_eq (rw (← out_eq h, out_eq (inf_comm (a ⊔ b) a)) (inf_sup_self a b)),
+        λ h. in_eq (rw (← out_eq h, out_eq (sup_comm (b ⊓ a) b)) (sup_inf_self b a)))
+
+pub mod Lattice where
+  -- A type with a pair of commutative and associative binary operations which satisfy two
+  -- absorption laws relating the two operations has the structure of a lattice.
   --
-  -- If `α` were empty, then `krull_dim α ≡ ⊥ₒ`. See `Order.krull_dim-eq-i_sup-height` for the
-  -- more general version, with the inclusion `↑⊥` under the supremum.
-  pub krull_dim-eq-i_sup-height_of_Nonempty {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃neα : Nonempty α⦄
-      → krull_dim α ≡ ↑⊥ ⨆ λ (a : α). height a
-  krull_dim-eq-i_sup-height_of_Nonempty {α} ⦃neα⦄ =
-      le_antisymm
-        (rw (krull_dim-eq-i_sup-length ⦃neα = neα⦄)
-          ((WithBot.coe-le-coe {α = ℕ∞}).1 (i_sup-le step)))
-        (rw (WithBot.coe-i_sup ⦃neι = neα⦄ (OrderTop.bdd_above (Set.range λ (a : α). height a)))
-          (i_sup-le height-le-krull_dim))
+  -- The partial order is defined so that `a ≤ b` means `a ⊔ b ≡ b`; cf. `sup-eq_right`.
+  abbrev pub mk' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ ⦃minα : Min α⦄
+      (sup_comm : (a b : α) → a ⊔ b ≐ b ⊔ a) (sup_assoc : (a b c : α) → a ⊔ b ⊔ c ≐ a ⊔ (b ⊔ c))
+      (inf_comm : (a b : α) → a ⊓ b ≐ b ⊓ a) (inf_assoc : (a b c : α) → a ⊓ b ⊓ c ≐ a ⊓ (b ⊓ c))
+      (sup_inf_self : (a b : α) → a ⊔ a ⊓ b ≐ a) (inf_sup_self : (a b : α) → a ⊓ (a ⊔ b) ≐ a)
+      → Lattice α
+  mk' {α} sup_comm sup_assoc inf_comm inf_assoc sup_inf_self inf_sup_self = record {
+    to_semilattice_sup = S;
+    inf = I.inf;
+    inf_le_left' =
+        unfold law in λ a b. subst (λ P. let instance p = P in a ⊓ b ≤ a) e (inf-le_left ⦃lα = I⦄);
+    inf_le_right' =
+        unfold law in λ a b. subst (λ P. let instance p = P in a ⊓ b ≤ b) e (inf-le_right ⦃lα = I⦄);
+    le_inf' =
+        unfold law in
+        λ a b c. subst (λ P. let instance p = P in a ≤ b → a ≤ c → a ≤ b ⊓ c) e (le-inf ⦃lα = I⦄);
+  }
     where
-      step : (p : LtSeries α) → ℕ↑ p.length ≤ ⨆ λ (a : α). height a
-      step p = le-i_sup_of_le (RelSeries.last p) (length-le-height-last {p = p})
+      i5 : (b : α) → b ⊔ b ≐ b
+      i5 b = in_eq (ap (b ⊔◌) (sym (out_eq (inf_sup_self b b))) ∙ out_eq (sup_inf_self b (b ⊔ b)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- The Krull dimension is the supremum of the elements' coheights.
-    --
-    -- This version of the lemma assumes that `α` is nonempty. In this case, the inclusion `↑⊥` from
-    -- `ℕ∞` to `WithBot ℕ∞` is on the outside of the right-hand side, which is usually more
-    -- convenient.
-    --
-    -- If `α` were empty, then `krull_dim α ≡ ⊥ₒ`. See `Order.krull_dim-eq-i_sup-coheight` for
-    -- the more general version, with the inclusion `↑⊥` under the supremum.
-    pub krull_dim-eq-i_sup-coheight_of_Nonempty :
-        ⦃neα : Nonempty α⦄ → krull_dim α ≡ ↑⊥ ⨆ λ (a : α). coheight a
-    krull_dim-eq-i_sup-coheight_of_Nonempty ⦃neα⦄ =
-        sym krull_dim-OrderDual ∙ krull_dim-eq-i_sup-height_of_Nonempty ∙ e
-      where
-        hd : El (Nonemptyᵖ (α ᵒᵈ))
-        hd = unfold OrderDual in neα
+      i6 : (b : α) → b ⊓ b ≐ b
+      i6 b = in_eq (ap (b ⊓◌) (sym (out_eq (sup_inf_self b b))) ∙ out_eq (inf_sup_self b (b ⊓ b)))
 
-        e : WithBot.some (⨆ λ (a : α ᵒᵈ). height a) ≡ WithBot.some (⨆ λ (a : α). coheight a)
-        e = unfold coheight OrderDual in refl
+      S : SemilatticeSup α
+      S = SemilatticeSup.mk' sup_comm sup_assoc i5
 
-    -- The Krull dimension is the supremum of the elements' height plus coheight.
-    pub krull_dim-eq-i_sup-height-add-coheight_of_Nonempty :
-        ⦃neα : Nonempty α⦄ → krull_dim α ≡ ↑⊥ ⨆ λ (a : α). height a + coheight a
-    krull_dim-eq-i_sup-height-add-coheight_of_Nonempty =
+      I : SemilatticeInf α
+      I = SemilatticeInf.mk' inf_comm inf_assoc i6
+
+      e : I.to_partial_order ≡ S.to_partial_order
+      e = sym (
+          semilattice_sup-mk'-PartialOrder-eq-semilattice_inf-mk'-PartialOrder (recode sup_comm)
+            (recode sup_assoc) (dec (in_all i5)) (recode inf_comm) (recode inf_assoc)
+            (dec (in_all i6)) (recode sup_inf_self) (recode inf_sup_self))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ {a b : α} where
+  pub inf-eq-sup : a ⊓ b ≡ a ⊔ b ↔ a ≡ b
+  inf-eq-sup = grind (inf-le-sup, sup-le-inf, Le.le-ge_iff_eq)
+
+  pub sup-eq-inf : a ⊔ b ≡ a ⊓ b ↔ a ≡ b
+  sup-eq-inf = Iff.trans (Iff.symm (Le.le-ge_iff_eq' inf-le-sup)) sup-le-inf
+
+  pub inf-lt-sup : a ⊓ b < a ⊔ b ↔ a ≢ b
+  inf-lt-sup = grind (inf-eq-sup, inf-le-sup, Le.le-lt_iff_ne)
+
+  pub inf-eq-and-sup-eq_iff : {c : α} → a ⊓ b ≡ c × a ⊔ b ≡ c ↔ a ≡ c × b ≡ c
+  inf-eq-and-sup-eq_iff {c} =
+      (λ h.
+          let e : a ≡ b = sup-eq-inf.0 (h.1 ∙ sym h.0) in
+          let p : a ≡ c = sym (inf_idem a) ∙ ap (a ⊓◌) e ∙ h.0 in (p, sym e ∙ p),
+        λ (p, q). (ap (a ⊓◌) (q ∙ sym p) ∙ inf_idem a ∙ p, ap (a ⊔◌) (q ∙ sym p) ∙ sup_idem a ∙ p))
+
+  pub inf-eq-and-sup-eq_iffᵖ : {c : α} → a ⊓ b ≡ᵖ c ∧ᵖ a ⊔ b ≡ᵖ c ≡ a ≡ᵖ c ∧ᵖ b ≡ᵖ c
+  inf-eq-and-sup-eq_iffᵖ {c} = eqv (inf-eq-and-sup-eq_iff {c = c})
+
+  pub sup-eq-and-inf-eq_iff : {c : α} → a ⊔ b ≡ c × a ⊓ b ≡ c ↔ a ≡ c × b ≡ c
+  sup-eq-and-inf-eq_iff {c} =
+      (λ h.
+          let e : a ≡ b = inf-eq-sup.0 (h.1 ∙ sym h.0) in
+          let p : a ≡ c = sym (sup_idem a) ∙ ap (a ⊔◌) e ∙ h.0 in (p, sym e ∙ p),
+        λ (p, q). (ap (a ⊔◌) (q ∙ sym p) ∙ sup_idem a ∙ p, ap (a ⊓◌) (q ∙ sym p) ∙ inf_idem a ∙ p))
+
+pub mod Lattice where
+  pub ext {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {A B : Lattice α}
+      (H : (x y : α)
+        → x ≤⟬ (to_semilattice_inf ⦃i = A⦄).to_le ⟭ y ↔ x ≤⟬ (to_semilattice_inf ⦃i = B⦄).to_le ⟭ y)
+      → A ≡ B
+  ext {α} {A} {B} H =
+      subst
+        (λ (t : SemilatticeSup α × (α → α → α)).
+          (l₁ : (a b : α) → ◌≤◌ ⦃i = t.0.to_le⦄ (t.1 a b) a)
+          (l₂ : (a b : α) → ◌≤◌ ⦃i = t.0.to_le⦄ (t.1 a b) b)
+          (l₃ : (a b c : α)
+            → ◌≤◌ ⦃i = t.0.to_le⦄ a b
+            → ◌≤◌ ⦃i = t.0.to_le⦄ a c
+            → ◌≤◌ ⦃i = t.0.to_le⦄ a (t.1 b c))
+          → A ≡ (record {
+            to_semilattice_sup = t.0;
+            inf = t.1;
+            inf_le_left' = l₁;
+            inf_le_right' = l₂;
+            le_inf' = l₃;
+          }))
+        (ap₂ (λ x y. (x, y)) p q) (λ _ _ _. refl) B.inf_le_left' B.inf_le_right' B.le_inf'
+    where
+      p : A.to_semilattice_sup ≡ B.to_semilattice_sup
+      p = SemilatticeSup.ext H
+
+      q : A.inf ≡ B.inf
+      q =
+          let instance iB = B in
+          fun_ext λ a. fun_ext λ b.
+            le_antisymm
+              (B.le_inf' (A.inf a b) a b ((H _ _).0 (A.inf_le_left' a b))
+                ((H _ _).0 (A.inf_le_right' a b)))
+              ((H _ _).0 (
+                A.le_inf' (B.inf a b) a b ((H _ _).1 (B.inf_le_left' a b))
+                  ((H _ _).1 (B.inf_le_right' a b))))
+
+pub mod OrderDual where
+  instance abbrev pub distrib_lattice {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ → DistribLattice (α ᵒᵈ)
+  distrib_lattice α = record {
+    to_lattice = lattice α;
+    le_sup_inf' = unfold OrderDual ◌≤ᵖ◌ in λ x x' x''. inf-sup-le {y = x'};
+  }
+
+pub from OrderDual use distrib_lattice as OrderDual-distrib_lattice
+
+-- ### Lattices derived from linear orders
+
+pub mod LinearOrder where
+  instance abbrev pub to_lattice {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ → Lattice α
+  to_lattice ⦃oα⦄ = record {
+    to_semilattice_sup = record {
+      to_partial_order = oα.to_partial_order;
+      sup = max;
+      le_sup_left' = le-max_left;
+      le_sup_right' = le-max_right;
+      sup_le' = unfold law in λ _ _ _. max-le;
+    };
+    inf = min;
+    inf_le_left' = min-le_left;
+    inf_le_right' = min-le_right;
+    le_inf' = unfold law in λ _ _ _. le-min;
+  }
+
+pub from LinearOrder use to_lattice as LinearOrder-to_lattice
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+  pub sup_ind {κ} :
+      (a b : α) {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ (ha : p a) (hb : p b) → p (a ⊔ b)
+  sup_ind a b ha hb =
+      or_elim (Std.Total.total {r = ◌≤ᵖ◌} a b) (λ h. rw (sup-eq_right.1 h) hb)
+        λ h. rw (sup-eq_left.1 h) ha
+
+  pub inf_ind {κ} :
+      (a b : α) {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ (ha : p a) (hb : p b) → p (a ⊓ b)
+  inf_ind a b ha hb =
+      or_elim (Std.Total.total {r = ◌≤ᵖ◌} a b) (λ h. rw (inf-eq_left.1 h) ha)
+        λ h. rw (inf-eq_right.1 h) hb
+
+  pub inf-le_iff : {a b c : α} → b ⊓ c ≤ a ↔ b ≤ a ∨₁ c ≤ a
+  inf-le_iff {b} {c} =
+      or_elim (total_of (λ x y. x ≥ᵖ y) b c)
+        (λ t. (λ h. or_inr (rw (inf_of_le_right t) at h),
+          λ h. rw (inf_of_le_right t) (or_elim h (le_trans t) λ y. y)))
+        λ t. (λ h. or_inl (rw (inf_of_le_left t) at h),
+          λ h. rw (inf_of_le_left t) (or_elim h (λ x. x) (le_trans t)))
+
+  pub inf-le_iffᵖ : {a b c : α} → b ⊓ c ≤ᵖ a ≡ b ≤ᵖ a ∨ᵖ c ≤ᵖ a
+  inf-le_iffᵖ {a} {b} {c} = eqv (inf-le_iff {a = a} {b = b} {c = c})
+
+  pub le-sup_iff : {a b c : α} → a ≤ b ⊔ c ↔ a ≤ b ∨₁ a ≤ c
+  le-sup_iff {b} {c} =
+      or_elim (total_of (λ x y. x ≤ᵖ y) b c)
+        (λ t. (λ h. or_inr (rw (sup_of_le_right t) at h),
+          λ h. rw (sup_of_le_right t) (or_elim h (λ x. Grind.Order.le_trans x t) λ y. y)))
+        λ t. (λ h. or_inl (rw (sup_of_le_left t) at h),
+          λ h. rw (sup_of_le_left t) (or_elim h (λ x. x) λ y. Grind.Order.le_trans y t))
+
+  pub le-sup_iffᵖ : {a b c : α} → a ≤ᵖ b ⊔ c ≡ a ≤ᵖ b ∨ᵖ a ≤ᵖ c
+  le-sup_iffᵖ {a} {b} {c} = eqv (le-sup_iff {a = a} {b = b} {c = c})
+
+  pub lt-sup_iff : {a b c : α} → a < b ⊔ c ↔ a < b ∨₁ a < c
+  lt-sup_iff {b} {c} =
+      or_elim (total_of (λ x y. x ≤ᵖ y) b c)
+        (λ t. (λ h. or_inr (rw (sup_of_le_right t) at h),
+          λ h. rw (sup_of_le_right t) (or_elim h (λ x. Grind.Order.lt-le_trans x t) λ y. y)))
+        λ t. (λ h. or_inl (rw (sup_of_le_left t) at h),
+          λ h. rw (sup_of_le_left t) (or_elim h (λ x. x) λ y. Grind.Order.lt-le_trans y t))
+
+  pub inf-lt_iff : {a b c : α} → b ⊓ c < a ↔ b < a ∨₁ c < a
+  inf-lt_iff {b} {c} =
+      or_elim (total_of (λ x y. x ≥ᵖ y) b c)
+        (λ t. (λ h. or_inr (rw (inf_of_le_right t) at h),
+          λ h. rw (inf_of_le_right t) (or_elim h (Grind.Order.le-lt_trans t) λ y. y)))
+        λ t. (λ h. or_inl (rw (inf_of_le_left t) at h),
+          λ h. rw (inf_of_le_left t) (or_elim h (λ x. x) (Grind.Order.le-lt_trans t)))
+
+  pub sup-lt_iff : {a b c : α} → b ⊔ c < a ↔ b < a × c < a
+  sup-lt_iff {a} {b} {c} = (λ h. (lt_of_le_of_lt le-sup_left h, lt_of_le_of_lt le-sup_right h),
+      λ h. sup_ind b c {p = λ x. El (x <ᵖ a)} h.0 h.1)
+
+  pub lt-inf_iff : {a b c : α} → a < b ⊓ c ↔ a < b × a < c
+  lt-inf_iff {a} {b} {c} = (λ h. (lt_of_le_of_lt' inf-le_left h, lt_of_le_of_lt' inf-le_right h),
+      λ h. inf_ind b c {p = λ x. a < x} h.0 h.1)
+
+  pub lt-inf_iffᵖ : {a b c : α} → a <ᵖ b ⊓ c ≡ a <ᵖ b ∧ᵖ a <ᵖ c
+  lt-inf_iffᵖ {a} {b} {c} = eqv (lt-inf_iff {a = a} {b = b} {c = c})
+
+  pub max-max-max_comm : (a b c d : α) → a ⊔ b ⊔ (c ⊔ d) ≡ a ⊔ c ⊔ (b ⊔ d)
+  max-max-max_comm a b c d = simp sup-sup-sup_comm
+
+  pub min-min-min_comm : (a b c d : α) → a ⊓ b ⊓ (c ⊓ d) ≡ a ⊓ c ⊓ (b ⊓ d)
+  min-min-min_comm a b c d = simp inf-inf-inf_comm
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub sup-eq-max_default :
+      ⦃lα : SemilatticeSup α⦄ ⦃dα : DecidableLe α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+      → ◌⊔◌ ≡ max_default {α = α}
+  unfolding max_default
+  sup-eq-max_default = fun_ext λ x. fun_ext λ y.
+      by_em (El (x ≤ᵖ y)) (λ h. rw (ite-eq_left h) (sup_of_le_right h))
+        λ n.
+          rw (ite-eq_right n)
+            (sup_of_le_left (mathlib.Core.Prelude.Or.resolve_left (total_of (λ a b. a ≤ᵖ b) x y) n))
+
+  pub inf-eq-min_default :
+      ⦃lα : SemilatticeInf α⦄ ⦃dα : DecidableLe α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+      → ◌⊓◌ ≡ min_default {α = α}
+  unfolding min_default
+  inf-eq-min_default = fun_ext λ x. fun_ext λ y.
+      by_em (El (x ≤ᵖ y)) (λ h. rw (ite-eq_left h) (inf_of_le_left h))
+        λ n.
+          rw (ite-eq_right n) (
+            inf_of_le_right (mathlib.Core.Prelude.Or.resolve_left (total_of (λ a b. a ≤ᵖ b) x y) n))
+
+pub mod Lattice where
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
+    pub to_linear_order-min_def :
+        ⦃dα : DecidableLe α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ (a b : α)
+        → a ⊓ b ≐ (if a ≤ᵖ b then a else b)
+    unfolding min_default
+    to_linear_order-min_def = recode (congr_fun₂' (inf-eq-min_default {α = α}))
+
+    pub to_linear_order-le_total :
+        ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ (a b : α) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)
+    to_linear_order-le_total = search total_of
+
+    pub to_linear_order-max_def :
+        ⦃dα : DecidableLe α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ (a b : α)
+        → a ⊔ b ≐ (if a ≤ᵖ b then b else a)
+    unfolding max_default
+    to_linear_order-max_def = recode (congr_fun₂' (sup-eq-max_default {α = α}))
+
+  pub to_linear_order-compare-eq-compare_of_less_and_eq {ℓ} :
+      (α : Type ℓ) ⦃lα : Lattice α⦄ ⦃dα : DecidableEq α⦄ ⦃dα' : DecidableLt α⦄ (a b : α)
+      → compare_of_less_and_eq a b ≐ compare_of_less_and_eq a b
+  to_linear_order-compare-eq-compare_of_less_and_eq α _ _ = in_refl
+
+  -- A lattice with total order is a linear order.
+  abbrev pub to_linear_order {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃dα : DecidableEq α⦄ ⦃dα' : DecidableLe α⦄
+      ⦃dα'' : DecidableLt α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+      → LinearOrder α
+  to_linear_order α ⦃dα⦄ ⦃dα'⦄ ⦃dα''⦄ = record {
+    to_partial_order = (to_semilattice_inf {α = α}).to_partial_order;
+    to_min = SemilatticeInf.to_min;
+    to_max = SemilatticeSup.to_max;
+    to_ord = record { compare = λ a b. compare_of_less_and_eq a b };
+    le_total' = to_linear_order-le_total α;
+    to_decidable_le = dα';
+    to_decidable_eq = dα;
+    to_decidable_lt = dα'';
+    min_def' = to_linear_order-min_def α;
+    max_def' = to_linear_order-max_def α;
+    compare_eq_compare_of_less_and_eq' = to_linear_order-compare-eq-compare_of_less_and_eq α;
+  }
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+  pub distrib_lattice_of_linear_order-le-sup-inf :
+      (x b c : α) → Lattice-inf (x ⊔ b) (x ⊔ c) ≤ x ⊔ Lattice-inf b c
+  distrib_lattice_of_linear_order-le-sup-inf x b c =
+      by_order₀ (in_linear (Lattice-inf (x ⊔ b) (x ⊔ c))) (reify points) tt
+
+  instance abbrev pub distrib_lattice_of_linear_order : DistribLattice α
+  distrib_lattice_of_linear_order = record {
+    to_lattice = LinearOrder.to_lattice;
+    le_sup_inf' = distrib_lattice_of_linear_order-le-sup-inf;
+  }
+
+instance abbrev pub Nat-distrib_lattice : DistribLattice ℕ
+Nat-distrib_lattice = record {
+  to_lattice = LinearOrder.to_lattice;
+  le_sup_inf' = distrib_lattice_of_linear_order.le_sup_inf';
+}
+
+pub mod Int where
+  instance abbrev pub lattice : Lattice ℤ
+  lattice = record LinearOrder.to_lattice { inf = Lattice-inf }
+
+pub from Int use lattice as Int-lattice
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  -- ### Dual order
+
+  pub of_dual-inf : ⦃maxα : Max α⦄ (a b : α ᵒᵈ)
+      → OrderDual.of_dual· (a ⊓ b) ≡ OrderDual.of_dual· a ⊔ OrderDual.of_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-inf a b = refl
+
+  pub of_dual-sup : ⦃minα : Min α⦄ (a b : α ᵒᵈ)
+      → OrderDual.of_dual· (a ⊔ b) ≡ OrderDual.of_dual· a ⊓ OrderDual.of_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-sup a b = refl
+
+  pub to_dual-inf : ⦃minα : Min α⦄ (a b : α)
+      → OrderDual.to_dual· (a ⊓ b) ≡ OrderDual.to_dual· a ⊔ OrderDual.to_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-inf a b = refl
+
+  pub to_dual-sup : ⦃maxα : Max α⦄ (a b : α)
+      → OrderDual.to_dual· (a ⊔ b) ≡ OrderDual.to_dual· a ⊓ OrderDual.to_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-sup a b = refl
+
+  mod _ ⦃oα : LinearOrder α⦄ where
+    pub of_dual-min :
+        (a b : α ᵒᵈ) → OrderDual.of_dual· (a ⊓ b) ≡ OrderDual.of_dual· a ⊔ OrderDual.of_dual· b
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+    of_dual-min a b = refl
+
+    pub of_dual-max :
+        (a b : α ᵒᵈ) → OrderDual.of_dual· (a ⊔ b) ≡ OrderDual.of_dual· a ⊓ OrderDual.of_dual· b
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+    of_dual-max a b = refl
+
+    pub to_dual-max :
+        (a b : α) → OrderDual.to_dual· (a ⊔ b) ≡ OrderDual.to_dual· a ⊓ OrderDual.to_dual· b
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+    to_dual-max a b = refl
+
+    pub to_dual-min :
+        (a b : α) → OrderDual.to_dual· (a ⊓ b) ≡ OrderDual.to_dual· a ⊔ OrderDual.to_dual· b
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+    to_dual-min a b = refl
+
+pub mod Pi where
+  mod _ {ℓ κ} {ι : Type ℓ} {α' : ι → Type κ} where
+    -- ### Function lattices
+
+    instance abbrev pub has_min : ⦃minα' : (i : ι) → Min (α' i)⦄ → Min ((i : ι) → α' i)
+    has_min = record { min = λ f g i. f i ⊓ g i }
+
+    instance abbrev pub has_max : ⦃maxα' : (i : ι) → Max (α' i)⦄ → Max ((i : ι) → α' i)
+    has_max = record { max = λ f g i. f i ⊔ g i }
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α' : ι → Type κ} ⦃cα' : (a : ι) → Coded (α' a)⦄ where
+    pub inf_apply :
+        ⦃minα' : (i : ι) → Min (α' i)⦄ (f g : (i : ι) → α' i) (i : ι) → (f ⊓ g) i ≡ f i ⊓ g i
+    inf_apply f g i = refl
+
+    pub sup_apply :
+        ⦃maxα' : (i : ι) → Max (α' i)⦄ (f g : (i : ι) → α' i) (i : ι) → (f ⊔ g) i ≡ f i ⊔ g i
+    sup_apply f g i = refl
+
+    pub sup_def : ⦃maxα' : (i : ι) → Max (α' i)⦄ (f g : (i : ι) → α' i) → f ⊔ g ≡ λ i. f i ⊔ g i
+    sup_def f g = refl
+
+    pub inf_def : ⦃minα' : (i : ι) → Min (α' i)⦄ (f g : (i : ι) → α' i) → f ⊓ g ≡ λ i. f i ⊓ g i
+    inf_def f g = refl
+
+  mod _ {ℓ κ} {ι : Type ℓ} {α' : ι → Type κ} ⦃cα' : (a : ι) → Coded (α' a)⦄ where
+    instance abbrev pub semilattice_inf :
+        ⦃lα' : (i : ι) → SemilatticeInf (α' i)⦄ → SemilatticeInf ((i : ι) → α' i)
+    semilattice_inf = record {
+      to_partial_order = partial_order;
+      inf = λ x y i. x i ⊓ y i;
+      inf_le_left' = unfold ◌≤ᵖ◌ in λ x x'. in_all λ x''. inf-le_left {a = x x''} {b = x' x''};
+      inf_le_right' = unfold ◌≤ᵖ◌ in λ x x'. in_all λ x''. inf-le_right {a = x x''} {b = x' x''};
+      le_inf' =
+          unfold ◌≤ᵖ◌ in
+          λ x x' x'' ac bc. in_all λ i. le-inf {c = x i} {a = x' i} {b = x'' i} (ac ⬝ i) (bc ⬝ i);
+    }
+
+    instance abbrev pub semilattice_sup :
+        ⦃lα' : (i : ι) → SemilatticeSup (α' i)⦄ → SemilatticeSup ((i : ι) → α' i)
+    semilattice_sup = record {
+      to_partial_order = partial_order;
+      sup = λ x y i. x i ⊔ y i;
+      le_sup_left' = unfold ◌≤ᵖ◌ in λ x x'. in_all λ x''. le-sup_left {a = x x''} {b = x' x''};
+      le_sup_right' = unfold ◌≤ᵖ◌ in λ x x'. in_all λ x''. le-sup_right {a = x x''} {b = x' x''};
+      sup_le' =
+          unfold ◌≤ᵖ◌ in
+          λ x x' x'' ac bc. in_all λ i. sup-le {a = x i} {b = x' i} {c = x'' i} (ac ⬝ i) (bc ⬝ i);
+    }
+
+    instance abbrev pub lattice : ⦃lα' : (i : ι) → Lattice (α' i)⦄ → Lattice ((i : ι) → α' i)
+    lattice = record {
+      to_semilattice_sup = semilattice_sup;
+      inf = SemilatticeInf-inf;
+      inf_le_left' = (semilattice_inf).inf_le_left';
+      inf_le_right' = (semilattice_inf).inf_le_right';
+      le_inf' = (semilattice_inf).le_inf';
+    }
+
+    instance abbrev pub distrib_lattice :
+        ⦃lα' : (i : ι) → DistribLattice (α' i)⦄ → DistribLattice ((i : ι) → α' i)
+    distrib_lattice = record {
+      to_lattice = lattice;
+      le_sup_inf' =
+          unfold ◌≤ᵖ◌ in λ x x' x''. in_all λ x₃. le-sup-inf {x = x x₃} {y = x' x₃} {z = x'' x₃};
+    }
+
+pub from Pi use
+    has_min as Pi-has_min, has_max as Pi-has_max, semilattice_inf as Pi-semilattice_inf,
+    semilattice_sup as Pi-semilattice_sup, lattice as Pi-lattice,
+    distrib_lattice as Pi-distrib_lattice
+
+pub mod Function where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄
+      ⦃dι : DecidableEq ι⦄ where
+    pub update-inf : ⦃lπ : (i : ι) → SemilatticeInf (π i)⦄ (f : (i : ι) → π i) (i : ι) (a b : π i)
+        → update f i (a ⊓ b) ≡ update f i a ⊓ update f i b
+    update-inf f i a b = fun_ext λ j.
+        or_elim (eq-or-ne j i) (λ e. rw (e, update_self, update_self, update_self))
+          λ n. rw (update_of_ne n, update_of_ne n, update_of_ne n) (sym (inf_of_le_left le_rfl))
+
+    pub update-sup : ⦃lπ : (i : ι) → SemilatticeSup (π i)⦄ (f : (i : ι) → π i) (i : ι) (a b : π i)
+        → update f i (a ⊔ b) ≡ update f i a ⊔ update f i b
+    update-sup f i a b = fun_ext λ j.
+        or_elim (eq-or-ne j i) (λ e. rw (e, update_self, update_self, update_self))
+          λ n. rw (update_of_ne n, update_of_ne n, update_of_ne n) (sym (sup_of_le_left le_rfl))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ {P : α → Ω} where
+  pub exists_ge-and_iff_exists :
+      {x₀ : α} (hP : Monotone P) → ∃ (λ (x : α). x₀ ≤ x × El (P x)) ↔ ∃ λ (x : α). El (P x)
+  unfolding ◌≤ᵖ◌
+  exists_ge-and_iff_exists {x₀} hP = (λ h. ∥∥₁_map h λ (x, (_, p)). (x, p),
+      λ h. obtain h λ x hx. ∣ (x ⊔ x₀, (le-sup_right {α = α},
+        Monotone.unfold hP x (x ⊔ x₀) (le-sup_left {α = α}) ⬝ hx)) ∣₁)
+
+  pub exists_and_iff_of_Monotone : {Q : α → Ω} (hP : Monotone P) (hQ : Monotone Q)
+      → ∃ (λ (x : α). El (P x)) × ∃ (λ (x : α). El (Q x)) ↔ ∃ λ (x : α). El (P x) × El (Q x)
+  unfolding ◌≤ᵖ◌
+  exists_and_iff_of_Monotone hP hQ =
+      (λ e. obtain e.0 λ x hx. obtain e.1 λ y hy. ∣ (x ⊔ y,
+          (Monotone.unfold hP x (x ⊔ y) (le-sup_left {α = α}) ⬝ hx,
+          Monotone.unfold hQ y (x ⊔ y) (le-sup_right {α = α}) ⬝ hy)) ∣₁,
+        λ e. (∥∥₁_map e λ (x, (p, q)). (x, p), ∥∥₁_map e λ (x, (p, q)). (x, q)))
+
+pub mod Monotone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- ### Monotone functions and lattices
+
+    -- Pointwise supremum of two monotone functions is a monotone function.
+    pub sup :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β} (hf : Monotone f) (hg : Monotone g)
+        → Monotone (f ⊔ g)
+    sup hf hg = fold λ a b h. sup-le-sup (Monotone.unfold hf a b h) (Monotone.unfold hg a b h)
+
+    -- Pointwise infimum of two monotone functions is a monotone function.
+    pub inf :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β} (hf : Monotone f) (hg : Monotone g)
+        → Monotone (f ⊓ g)
+    unfolding Monotoneᵖ
+    inf hf hg = in_all λ a.
+        in_all λ b. in_all λ h. inf-le-inf (Monotone.unfold hf a b h) (Monotone.unfold hg a b h)
+
+    -- Pointwise maximum of two monotone functions is a monotone function.
+    pub max :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} (hf : Monotone f) (hg : Monotone g)
+        → Monotone λ (x : α). f x ⊔ g x
+    max hf hg = sup hf hg
+
+    -- Pointwise minimum of two monotone functions is a monotone function.
+    pub min :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} (hf : Monotone f) (hg : Monotone g)
+        → Monotone λ (x : α). f x ⊓ g x
+    min hf hg = inf hf hg
+
+    pub map-inf-le :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (h : Monotone f) (x y : α)
+        → f (x ⊓ y) ≤ f x ⊓ f y
+    map-inf-le h x y =
+        le-inf (Monotone.unfold h (x ⊓ y) x inf-le_left) (Monotone.unfold h (x ⊓ y) y inf-le_right)
+
+    pub le-map-sup :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (h : Monotone f) (x y : α)
+        → f x ⊔ f y ≤ f (x ⊔ y)
+    le-map-sup h x y =
+        sup-le (Monotone.unfold h x (x ⊔ y) le-sup_left) (Monotone.unfold h y (x ⊔ y) le-sup_right)
+
+    pub of_map-inf-le_left :
+        ⦃lα : SemilatticeInf α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (h : (x y : α) → f (x ⊓ y) ≤ f x)
+        → Monotone f
+    unfolding Monotoneᵖ
+    of_map-inf-le_left h = in_all λ x. in_all λ y. in_all λ hxy. rw (inf-eq_right.1 hxy) at (h y x)
+
+    pub of_left_le-map-sup :
+        ⦃lα : SemilatticeSup α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (h : (x y : α) → f x ≤ f (x ⊔ y))
+        → Monotone f
+    unfolding Monotoneᵖ
+    of_left_le-map-sup h = in_all λ x. in_all λ y. in_all λ hxy. rw (sup-eq_right.1 hxy) at (h x y)
+
+    pub of_map-inf-le :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β}
+        (h : (x y : α) → f (x ⊓ y) ≤ f x ⊓ f y)
+        → Monotone f
+    of_map-inf-le h = grind (of_map-inf-le_left, inf-le_left, ge_trans)
+
+    pub of_le-map-sup :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β}
+        (h : (x y : α) → f x ⊔ f y ≤ f (x ⊔ y))
+        → Monotone f
+    of_le-map-sup h = grind (of_left_le-map-sup, le-sup_left, le_trans)
+
+    pub of_map-inf :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β}
+        (h : (x y : α) → f (x ⊓ y) ≡ f x ⊓ f y)
+        → Monotone f
+    of_map-inf h = search (of_map-inf-le, le_of_eq)
+
+    pub of_map-sup :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β}
+        (h : (x y : α) → f (x ⊔ y) ≡ f x ⊔ f y)
+        → Monotone f
+    of_map-sup h = search (of_le-map-sup, ge_of_eq)
+
+    pub map-inf :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : Monotone f) (x y : α)
+        → f (x ⊓ y) ≡ f x ⊓ f y
+    map-inf hf x y =
+        or_elim (Std.Total.total {r = ◌≤ᵖ◌} x y)
+          (λ h. rw (inf_of_le_left h, inf_of_le_left (Monotone.unfold hf x y h)))
+          λ h. rw (inf_of_le_right h, inf_of_le_right (Monotone.unfold hf y x h))
+
+    pub map-sup :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : Monotone f) (x y : α)
+        → f (x ⊔ y) ≡ f x ⊔ f y
+    map-sup hf x y =
+        or_elim (Std.Total.total {r = ◌≤ᵖ◌} x y)
+          (λ h. rw (sup_of_le_right h, sup_of_le_right (Monotone.unfold hf x y h)))
+          λ h. rw (sup_of_le_left h, sup_of_le_left (Monotone.unfold hf y x h))
+
+pub mod MonotoneOn where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- Pointwise supremum of two monotone functions is a monotone function.
+    pub sup :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β} {s : Set α} (hf : MonotoneOn f s)
+        (hg : MonotoneOn g s)
+        → MonotoneOn (f ⊔ g) s
+    sup hf hg = fold λ a ha b hb h.
+        sup-le-sup (MonotoneOn.unfold hf a ha b hb h) (MonotoneOn.unfold hg a ha b hb h)
+
+    -- Pointwise infimum of two monotone functions is a monotone function.
+    pub inf :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β} {s : Set α} (hf : MonotoneOn f s)
+        (hg : MonotoneOn g s)
+        → MonotoneOn (f ⊓ g) s
+    inf hf hg = fold λ a ha b hb h.
+        inf-le-inf (MonotoneOn.unfold hf a ha b hb h) (MonotoneOn.unfold hg a ha b hb h)
+
+    -- Pointwise maximum of two monotone functions is a monotone function.
+    pub max :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} {s : Set α} (hf : MonotoneOn f s)
+        (hg : MonotoneOn g s)
+        → MonotoneOn (λ x. f x ⊔ g x) s
+    max hf hg = sup hf hg
+
+    -- Pointwise minimum of two monotone functions is a monotone function.
+    pub min :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} {s : Set α} (hf : MonotoneOn f s)
+        (hg : MonotoneOn g s)
+        → MonotoneOn (λ x. f x ⊓ g x) s
+    min hf hg = inf hf hg
+
+    pub of_map-sup :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} {s : Set α}
+        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f (x ⊔ y) ≡ f x ⊔ f y)
+        → MonotoneOn f s
+    of_map-sup h = fold λ x hx y hy hxy. sup-eq_right.0 (rw (← h x hx y hy, sup-eq_right.1 hxy))
+
+    pub of_map-inf :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} {s : Set α}
+        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f (x ⊓ y) ≡ f x ⊓ f y)
+        → MonotoneOn f s
+    of_map-inf {f} h =
+        fold λ x hx y hy hxy. inf-eq_right.0 (sym (h y hy x hx) ∙ ap f (inf-eq_right.1 hxy))
+
+    pub map-sup :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} {s : Set α} {x y : α}
+        (hf : MonotoneOn f s) (hx : x ∈ s) (hy : y ∈ s)
+        → f (x ⊔ y) ≡ f x ⊔ f y
+    map-sup {x} {y} hf hx hy =
+        or_elim (le_total x y)
+          (λ l. rw (sup_of_le_right l) (sym (sup_of_le_right (MonotoneOn.unfold hf x hx y hy l))))
+          λ l. rw (sup_of_le_left l) (sym (sup_of_le_left (MonotoneOn.unfold hf y hy x hx l)))
+
+    pub map-inf :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} {s : Set α} {x y : α}
+        (hf : MonotoneOn f s) (hx : x ∈ s) (hy : y ∈ s)
+        → f (x ⊓ y) ≡ f x ⊓ f y
+    map-inf {x} {y} hf hx hy =
+        or_elim (le_total x y)
+          (λ l. rw (inf_of_le_left l) (sym (inf_of_le_left (MonotoneOn.unfold hf x hx y hy l))))
+          λ l. rw (inf_of_le_right l) (sym (inf_of_le_right (MonotoneOn.unfold hf y hy x hx l)))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {P : α → Ω} where
+  pub exists_le-and_iff_exists :
+      {x₀ : α} (hP : Antitone P) → ∃ (λ (x : α). x ≤ x₀ × El (P x)) ↔ ∃ λ (x : α). El (P x)
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual ◌≤ᵖ◌
+  exists_le-and_iff_exists hP =
+      let e = exists_ge-and_iff_exists ⦃lα = OrderDual.semilattice_sup α ⦃h = lα⦄⦄ (
+        Antitone.dual_left
+          ⦃oα = PartialOrder-to_preorder ⦃i = SemilatticeInf-to_partial_order ⦃i = lα⦄⦄⦄ ⦃oβ = _⦄
+          hP) in
+      (λ h. e.0 (∥∥₁_map h λ (x, (l, q)). (x, (l, q))),
+        λ h. ∥∥₁_map (e.1 h) λ (x, (l, q)). (x, (l, q)))
+
+  pub exists_and_iff_of_Antitone : {Q : α → Ω} (hP : Antitone P) (hQ : Antitone Q)
+      → ∃ (λ (x : α). El (P x)) × ∃ (λ (x : α). El (Q x)) ↔ ∃ λ (x : α). El (P x) × El (Q x)
+  unfolding ◌≤ᵖ◌
+  exists_and_iff_of_Antitone hP hQ =
+      (λ e. obtain e.0 λ x hx. obtain e.1 λ y hy. ∣ (x ⊓ y,
+          (Antitone.unfold hP (x ⊓ y) x (inf-le_left {α = α}) ⬝ hx,
+          Antitone.unfold hQ (x ⊓ y) y (inf-le_right {α = α}) ⬝ hy)) ∣₁,
+        λ e. (∥∥₁_map e λ (x, (p, q)). (x, p), ∥∥₁_map e λ (x, (p, q)). (x, q)))
+
+pub mod Antitone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- Pointwise supremum of two antitone functions is an antitone function.
+    pub sup :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β} (hf : Antitone f) (hg : Antitone g)
+        → Antitone (f ⊔ g)
+    sup hf hg = fold λ a b h. sup-le-sup (Antitone.unfold hf a b h) (Antitone.unfold hg a b h)
+
+    -- Pointwise infimum of two antitone functions is an antitone function.
+    pub inf :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β} (hf : Antitone f) (hg : Antitone g)
+        → Antitone (f ⊓ g)
+    unfolding Antitoneᵖ
+    inf hf hg = in_all λ a.
+        in_all λ b. in_all λ h. inf-le-inf (Antitone.unfold hf a b h) (Antitone.unfold hg a b h)
+
+    -- Pointwise maximum of two antitone functions is an antitone function.
+    pub max :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} (hf : Antitone f) (hg : Antitone g)
+        → Antitone λ (x : α). f x ⊔ g x
+    max hf hg = sup hf hg
+
+    -- Pointwise minimum of two antitone functions is an antitone function.
+    pub min :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} (hf : Antitone f) (hg : Antitone g)
+        → Antitone λ (x : α). f x ⊓ g x
+    min hf hg = inf hf hg
+
+    pub le-map-inf :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (h : Antitone f) (x y : α)
+        → f x ⊔ f y ≤ f (x ⊓ y)
+    le-map-inf h x y =
+        sup-le (Antitone.unfold h (x ⊓ y) x inf-le_left) (Antitone.unfold h (x ⊓ y) y inf-le_right)
+
+    pub map-sup-le :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (h : Antitone f) (x y : α)
+        → f (x ⊔ y) ≤ f x ⊓ f y
+    map-sup-le h x y =
+        le-inf (Antitone.unfold h x (x ⊔ y) le-sup_left) (Antitone.unfold h y (x ⊔ y) le-sup_right)
+
+    pub map-sup :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : Antitone f) (x y : α)
+        → f (x ⊔ y) ≡ f x ⊓ f y
+    map-sup hf x y = le_antisymm (map-sup-le hf x y) (
+        or_elim (le_total x y) (λ h. rw (sup_of_le_right h) inf-le_right)
+          λ h. rw (sup_of_le_left h) inf-le_left)
+
+    pub map-inf :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : Antitone f) (x y : α)
+        → f (x ⊓ y) ≡ f x ⊔ f y
+    map-inf hf x y =
         le_antisymm
-          (rw krull_dim-eq-i_sup-height_of_Nonempty
-            (WithBot.coe-le-coe.1 (ci_sup_mono (OrderTop.bdd_above _) λ x. self_le-add_right _ _)))
-          (by_em (krull_dim α < ⊤)
-            (λ t. rw krull_dim-eq-i_sup-length (
-              WithBot.coe-le-coe.1 (
-                i_sup-le λ a.
-                  let ha = WithBot.coe-lt-coe.0 (lt_of_le_of_lt (height-le-krull_dim a) t) in
-                  let hb = WithBot.coe-lt-coe.0 (lt_of_le_of_lt (coheight-le-krull_dim a) t) in
-                  ENat.rec_top_coe
-                    {C = λ b.
-                      height a ≡ b → height a + coheight a ≤ ⨆ λ (p : LtSeries α). ℕ↑ p.length}
-                    (λ h. absurd ((lt_self_iff_false _).0 (rw h at ha)))
-                    (λ n h.
-                      ENat.rec_top_coe
-                        {C = λ b.
-                          coheight a ≡ b
-                          → height a + coheight a ≤ ⨆ λ (p : LtSeries α). ℕ↑ p.length}
-                        (λ h'. absurd ((lt_self_iff_false _).0 (rw h' at hb)))
-                        (λ m h'. obtain (exists_series_of_height-eq-coe a h) λ p (hl, hp).
-                          obtain (exists_series_of_coheight-eq-coe a h') λ q (hh, hq).
-                            le-i_sup_of_le (RelSeries.smash p q (in_eq (hl ∙ sym hh)))
-                              (rw (h, h', ← Nat.cast-add n m, ← hp, ← hq) (Std.le_refl _)))
-                        (coheight a) refl)
-                    (height a) refl)))
-            λ t. rw (top-le_iff.0 (not-lt.0 t)) le-top)
+          (or_elim (le_total x y) (λ h. rw (inf_of_le_left h) le-sup_left)
+            λ h. rw (inf_of_le_right h) le-sup_right)
+          (le-map-inf hf x y)
 
-    -- The Krull dimension is the supremum of the elements' heights.
-    --
-    -- If `α` is `Nonempty`, then `krull_dim-eq-i_sup-height_of_Nonempty`, with the inclusion
-    -- `↑⊥` from `ℕ∞` to `WithBot ℕ∞` outside the supremum, can be more convenient.
-    pub krull_dim-eq-i_sup-height : krull_dim α ≡ ⨆ λ (a : α). ↑⊥ (height a)
-    krull_dim-eq-i_sup-height =
-        or_elim (IsEmpty.or-Nonempty α)
-          (λ h. rw (krull_dim-eq-bot ⦃empα = h⦄, ci_sup_of_empty ⦃empι = h⦄))
-          λ h. rw (krull_dim-eq-i_sup-height_of_Nonempty ⦃neα = h⦄,
-            WithBot.coe-i_sup ⦃neι = h⦄ (OrderTop.bdd_above _))
+pub mod AntitoneOn where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- Pointwise supremum of two antitone functions is an antitone function.
+    pub sup :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β} {s : Set α} (hf : AntitoneOn f s)
+        (hg : AntitoneOn g s)
+        → AntitoneOn (f ⊔ g) s
+    sup hf hg = fold λ a ha b hb h.
+        sup-le-sup (AntitoneOn.unfold hf a ha b hb h) (AntitoneOn.unfold hg a ha b hb h)
 
-    -- The Krull dimension is the supremum of the elements' coheights.
-    --
-    -- If `α` is `Nonempty`, then `krull_dim-eq-i_sup-coheight_of_Nonempty`, with the canonical
-    -- map from `ℕ∞` to `WithBot ℕ∞` outside the supremum, can be more convenient.
-    pub krull_dim-eq-i_sup-coheight : krull_dim α ≡ ⨆ λ (a : α). ↑⊥ (coheight a)
-    krull_dim-eq-i_sup-coheight =
-        or_elim (IsEmpty.or-Nonempty α)
-          (λ h. rw (krull_dim-eq-bot ⦃empα = h⦄,
-            ci_sup_of_empty ⦃empι = h⦄ λ a. WithBot.some (coheight a)))
-          λ h. rw (krull_dim-eq-i_sup-coheight_of_Nonempty ⦃neα = h⦄,
-            WithBot.coe-i_sup ⦃neι = h⦄ (OrderTop.bdd_above (Set.range coheight)))
+    -- Pointwise infimum of two antitone functions is an antitone function.
+    pub inf :
+        ⦃oα : Preorder α⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β} {s : Set α} (hf : AntitoneOn f s)
+        (hg : AntitoneOn g s)
+        → AntitoneOn (f ⊓ g) s
+    inf hf hg = fold λ a ha b hb h.
+        inf-le-inf (AntitoneOn.unfold hf a ha b hb h) (AntitoneOn.unfold hg a ha b hb h)
 
-    pub height-top-eq-krull_dim : ⦃oα' : OrderTop α⦄ → ↑⊥ (height (⊤ {α = α})) ≡ krull_dim α
-    height-top-eq-krull_dim = rw krull_dim-eq-i_sup-length (
-        WithBot.coe_inj.1 (
-          le_antisymm (height-le λ p _. le-i_sup_of_le p le_rfl)
-            (i_sup-le λ p. length-le-height {p = p} le-top)))
+    -- Pointwise maximum of two antitone functions is an antitone function.
+    pub max :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} {s : Set α} (hf : AntitoneOn f s)
+        (hg : AntitoneOn g s)
+        → AntitoneOn (λ x. f x ⊔ g x) s
+    max hf hg = sup hf hg
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub coheight-bot-eq-krull_dim : ⦃oα' : OrderBot α⦄ → ↑⊥ (coheight (⊥ₒ {α = α})) ≡ krull_dim α
-    coheight-bot-eq-krull_dim = e ∙ height-top-eq-krull_dim ∙ krull_dim-OrderDual
-      where
-        e : WithBot.some (coheight {α = α} ⊥ₒ) ≡ WithBot.some (height {α = α ᵒᵈ} ⊤)
-        e = unfold coheight OrderDual in refl
+    -- Pointwise minimum of two antitone functions is an antitone function.
+    pub min :
+        ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β} {s : Set α} (hf : AntitoneOn f s)
+        (hg : AntitoneOn g s)
+        → AntitoneOn (λ x. f x ⊓ g x) s
+    min hf hg = inf hf hg
 
-    pub height-eq-krull_dim-Iic : (x : α) → ↑⊥ (height x) ≡ krull_dim (↥ (Set.Iic x))
-    unfolding Monotoneᵖ RelSeries.last Set.Iic ◌∈ᵖ◌
-    height-eq-krull_dim-Iic x = rw (← height-top-eq-krull_dim) (WithBot.coe_inj.1 (le_antisymm A B))
-      where
-        mono : StrictMono λ (y : ↥ (Set.Iic x)). y.0
-        mono = StrictMono.fold λ a b h. Subtype.coe-lt-coe.1 h
+    pub of_map-sup :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} {s : Set α}
+        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f (x ⊔ y) ≡ f x ⊓ f y)
+        → AntitoneOn f s
+    of_map-sup {f} h =
+        fold λ x hx y hy hxy. inf-eq_left.0 (sym (h y hy x hx) ∙ ap f (sup-eq_left.1 hxy))
 
-        le_x : (p : LtSeries α) → RelSeries.last p ≡ x → (i : Fin (p.length + 1)) → p.to_fun i ≤ x
-        le_x p hp i =
-            le_trans (LtSeries.monotone p ⬝ i ⬝ Fin.last p.length ⬝ Fin.le-last i)
-              (subst (λ y. p.to_fun (Fin.last p.length) ≤ y) hp le_rfl)
+    pub of_map-inf :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} {s : Set α}
+        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f (x ⊓ y) ≡ f x ⊔ f y)
+        → AntitoneOn f s
+    of_map-inf h = fold λ x hx y hy hxy. sup-eq_left.0 (rw (← h x hx y hy, inf-eq_left.1 hxy) refl)
 
-        q : (p : LtSeries α) → RelSeries.last p ≡ x → LtSeries (↥ (Set.Iic x))
-        q p hp =
-            LtSeries.mk p.length (λ i. (p.to_fun i, unfold Set in le_x p hp i))
-              (StrictMono.fold λ a b hab.
-                Subtype.coe-lt-coe.0 (StrictMono.unfold (LtSeries.strict_mono p) a b hab))
+    pub map-inf :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} {s : Set α} {x y : α}
+        (hf : AntitoneOn f s) (hx : x ∈ s) (hy : y ∈ s)
+        → f (x ⊓ y) ≡ f x ⊔ f y
+    map-inf {x} {y} hf hx hy =
+        or_elim (le_total x y)
+          (λ l. rw (inf_of_le_left l) (sym (sup_of_le_left (AntitoneOn.unfold hf x hx y hy l))))
+          λ l. rw (inf_of_le_right l) (sym (sup_of_le_right (AntitoneOn.unfold hf y hy x hx l)))
 
-        A : height x ≤ height {α = ↥ (Set.Iic x)} ⊤
-        A = height-le λ p hp. length-le-height {p = q p hp} le-top
+    pub map-sup :
+        ⦃oα : LinearOrder α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} {s : Set α} {x y : α}
+        (hf : AntitoneOn f s) (hx : x ∈ s) (hy : y ∈ s)
+        → f (x ⊔ y) ≡ f x ⊓ f y
+    map-sup {x} {y} hf hx hy =
+        or_elim (le_total x y)
+          (λ l. rw (sup_of_le_right l) (sym (inf_of_le_right (AntitoneOn.unfold hf x hx y hy l))))
+          λ l. rw (sup_of_le_left l) (sym (inf_of_le_left (AntitoneOn.unfold hf y hy x hx l)))
 
-        B : height {α = ↥ (Set.Iic x)} ⊤ ≤ height x
-        B = height-le λ p _.
-            let h : El (◌≤ᵖ◌ (RelSeries.last p).0 x) =
-              unfold Set in Subtype.property (RelSeries.last p) in
-            length-le-height {p = LtSeries.map p (λ y. y.0) mono} h
+-- ### Products of (semi-)lattices
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub coheight-eq-krull_dim-Ici : (x : α) → ↑⊥ (coheight x) ≡ krull_dim (↥ (Set.Ici x))
-    unfolding coheight Set.Ici Set.Iic
-    coheight-eq-krull_dim-Ici x =
-        height-eq-krull_dim-Iic ⦃oα = _⦄ x
-        ∙ krull_dim-eq_of_OrderIso ⦃oα = _⦄ ⦃oβ = _⦄
-            (unfold OrderDual ◌≤ᵖ◌ in OrderIso.refl _ ⦃leα = _⦄)
-        ∙ krull_dim-OrderDual ⦃oα = _⦄
+pub mod Prod where
+  instance abbrev pub has_min {ℓ κ} :
+      (α : Type ℓ) (β : Type κ) ⦃minα : Min α⦄ ⦃minβ : Min β⦄ → Min (α × β)
+  has_min α β = record { min = λ p q. (p.0 ⊓ q.0, p.1 ⊓ q.1) }
 
-    pub FiniteDimensionalOrder-iff_krull_dim-ne-bot-and-top :
-        FiniteDimensionalOrder α ↔ krull_dim α ≢ ⊥ₒ × krull_dim α ≢ ⊤
-    FiniteDimensionalOrder-iff_krull_dim-ne-bot-and-top =
-        by_em (El (Nonemptyᵖ α))
-          (λ h.
-            Iff.trans (Iff.symm (not-InfiniteDimensionalOrder_iff ⦃neα = h⦄))
-              (λ ni. (λ e. not-IsEmpty_of_Nonempty α ⦃h = h⦄ (krull_dim-eq-bot_iff.0 e),
-                  λ e. ni (krull_dim-eq-top_iff.0 e)),
-                λ p i. p.1 (krull_dim-eq-top_iff.1 i)))
-          λ n. (λ f. absurd (n (LtSeries.Nonempty-of_FiniteDimensionalOrder α ⦃fdoα = f⦄)),
-            λ p. absurd (p.0 (krull_dim-eq-bot_iff.1 (not-Nonempty_iff.0 n))))
+  instance abbrev pub has_max {ℓ κ} :
+      (α : Type ℓ) (β : Type κ) ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ → Max (α × β)
+  has_max α β = record { max = λ p q. (p.0 ⊔ q.0, p.1 ⊔ q.1) }
 
-    mod _ ⦃fdoα : FiniteDimensionalOrder α⦄ where
-      pub krull_dim-ne-bot_of_FiniteDimensionalOrder : krull_dim α ≢ ⊥ₒ
-      krull_dim-ne-bot_of_FiniteDimensionalOrder =
-          grind FiniteDimensionalOrder-iff_krull_dim-ne-bot-and-top
+  mod _ {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ where
+    pub mk-sup-mk : ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ (a₁ a₂ : α) (b₁ b₂ : β)
+        → (a₁, b₁) ⊔ (a₂, b₂) ≡ （ a₁ ⊔ a₂ ， b₁ ⊔ b₂ ）
+    mk-sup-mk a₁ a₂ b₁ b₂ = refl
 
-      pub krull_dim-ne-top_of_FiniteDimensionalOrder : krull_dim α ≢ ⊤
-      krull_dim-ne-top_of_FiniteDimensionalOrder =
-          grind FiniteDimensionalOrder-iff_krull_dim-ne-bot-and-top
+    pub mk-inf-mk : ⦃minα : Min α⦄ ⦃minβ : Min β⦄ (a₁ a₂ : α) (b₁ b₂ : β)
+        → (a₁, b₁) ⊓ (a₂, b₂) ≡ （ a₁ ⊓ a₂ ， b₁ ⊓ b₂ ）
+    mk-inf-mk a₁ a₂ b₁ b₂ = refl
 
-      pub coheight-lt-top : (x : α) → coheight x < ⊤
-      coheight-lt-top x = WithBot.coe-lt-coe.0 (
-          lt_of_le_of_lt (coheight-le-krull_dim x)
-            (Ne.lt-top krull_dim-ne-top_of_FiniteDimensionalOrder))
+    pub fst-sup : ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ (p q : α × β) → (p ⊔ q).0 ≡ p.0 ⊔ q.0
+    fst-sup p q = refl
 
-  -- Class for orders with krull dimension at most `n`.
-  pub record KrullDimLe {ℓ} (n : ℕ) (α : Type ℓ) ⦃oα : Preorder α⦄ : Type 0 where
-    pub krull_dim_le' : krull_dim α ≤ ℕ↑ n
+    pub fst-inf : ⦃minα : Min α⦄ ⦃minβ : Min β⦄ (p q : α × β) → (p ⊓ q).0 ≡ p.0 ⊓ q.0
+    fst-inf p q = refl
 
-  abbrev pub KrullDimLeᵖ {ℓ} : (n : ℕ) (α : Type ℓ) ⦃oα : Preorder α⦄ → Ω
-  KrullDimLeᵖ n α = ⟪ KrullDimLe n α ⟫
+    pub snd-sup : ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ (p q : α × β) → (p ⊔ q).1 ≡ p.1 ⊔ q.1
+    snd-sup p q = refl
 
-  pub mod KrullDimLe where
-    mod _ {ℓ} {n : ℕ} {α : Type ℓ} ⦃oα : Preorder α⦄ where
-      instance abbrev pub encodes : Enc (KrullDimLe n α)
-      encodes = by_prf λ x _ _. x
+    pub snd-inf : ⦃minα : Min α⦄ ⦃minβ : Min β⦄ (p q : α × β) → (p ⊓ q).1 ≡ p.1 ⊓ q.1
+    snd-inf p q = refl
 
-      instance pub mere : Mere (KrullDimLe n α)
-      mere = Root.mere λ x _ _. x
+    pub swap-inf : ⦃minα : Min α⦄ ⦃minβ : Min β⦄ (p q : α × β) → swap (p ⊓ q) ≡ swap p ⊓ swap q
+    swap-inf p q = refl
 
-    pub mk {ℓ} :
-        {α : Type ℓ} ⦃oα : Preorder α⦄ {n : ℕ} (krull_dim_le : krull_dim α ≤ ℕ↑ n) → KrullDimLe n α
-    mk krull_dim_le = record { krull_dim_le' = krull_dim_le }
+    pub swap-sup : ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ (p q : α × β) → swap (p ⊔ q) ≡ swap p ⊔ swap q
+    swap-sup p q = refl
 
-    pub iff {ℓ} :
-        (n : ℕ) (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → KrullDimLe n α ↔ krull_dim α ≤ ℕ↑ n
-    iff n α = (λ h. h.krull_dim_le', mk)
+    pub inf_def : ⦃minα : Min α⦄ ⦃minβ : Min β⦄ (p q : α × β) → p ⊓ q ≡ (p.0 ⊓ q.0, p.1 ⊓ q.1)
+    inf_def p q = refl
 
-    pub krull_dim-le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {n : ℕ} ⦃i : KrullDimLe n α⦄
-        → krull_dim α ≤ ℕ↑ n
-    krull_dim-le ⦃i⦄ = i.krull_dim_le'
+    pub sup_def : ⦃maxα : Max α⦄ ⦃maxβ : Max β⦄ (p q : α × β) → p ⊔ q ≡ (p.0 ⊔ q.0, p.1 ⊔ q.1)
+    sup_def p q = refl
 
-    pub mono {ℓ} :
-        {n m : ℕ} (e : n ≤ m) (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃kdlnα : KrullDimLe n α⦄
-        → KrullDimLe m α
-    mono e α = mk (le_trans krull_dim-le (Nat.cast-le.1 e))
+  instance abbrev pub semilattice_sup {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
+      ⦃lβ : SemilatticeSup β⦄
+      → SemilatticeSup (α × β)
+  semilattice_sup α β = record {
+    to_partial_order = partial_order α β;
+    sup = λ a b. (a.0 ⊔ b.0, a.1 ⊔ b.1);
+    le_sup_left' = unfold ◌≤ᵖ◌ in λ x x'. in_and (le-sup_left {a = x.0}) (le-sup_left {a = x.1});
+    le_sup_right' = unfold ◌≤ᵖ◌ in λ x x'. in_and (le-sup_right {a = x.0}) (le-sup_right {a = x.1});
+    sup_le' =
+        unfold ◌≤ᵖ◌ in
+        λ x x' x'' h₁ h₂.
+          in_and (sup-le {c = x''.0} (h₁ ⬝₀) (h₂ ⬝₀)) (sup-le {c = x''.1} (h₁ ⬝₁) (h₂ ⬝₁));
+  }
 
-  from KrullDimLe use encodes as KrullDimLe-encodes, mere as KrullDimLe-mere
+  instance abbrev pub semilattice_inf {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
+      ⦃lβ : SemilatticeInf β⦄
+      → SemilatticeInf (α × β)
+  semilattice_inf α β = record {
+    to_partial_order = partial_order α β;
+    inf = λ a b. (a.0 ⊓ b.0, a.1 ⊓ b.1);
+    inf_le_left' = unfold ◌≤ᵖ◌ in λ x x'. in_and (inf-le_left {a = x.0}) (inf-le_left {a = x.1});
+    inf_le_right' =
+        unfold ◌≤ᵖ◌ in λ x x'. in_and (inf-le_right {b = x'.0}) (inf-le_right {b = x'.1});
+    le_inf' =
+        unfold ◌≤ᵖ◌ in
+        λ x x' x'' h₁ h₂.
+          in_and (le-inf {c = x.0} (h₁ ⬝₀) (h₂ ⬝₀)) (le-inf {c = x.1} (h₁ ⬝₁) (h₂ ⬝₁));
+  }
 
-  instance pub krull_dim_le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃ssα : Subsingleton α⦄ → KrullDimLe 0 α
-  krull_dim_le = search krull_dim_nonpos_of_Subsingleton
+  instance abbrev pub lattice {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃lα : Lattice α⦄ ⦃lβ : Lattice β⦄
+      → Lattice (α × β)
+  lattice α β = record {
+    to_semilattice_sup = semilattice_sup α β;
+    inf = SemilatticeInf-inf;
+    inf_le_left' = (semilattice_inf α β).inf_le_left';
+    inf_le_right' = (semilattice_inf α β).inf_le_right';
+    le_inf' = (semilattice_inf α β).le_inf';
+  }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ where
-    -- ## Concrete calculations
+  instance abbrev pub distrib_lattice {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃lα : DistribLattice α⦄
+      ⦃lβ : DistribLattice β⦄
+      → DistribLattice (α × β)
+  distrib_lattice α β = record {
+    to_lattice = lattice α β;
+    le_sup_inf' = unfold ◌≤ᵖ◌ in λ x x' x''. in_and (le-sup-inf {x = x.0}) (le-sup-inf {x = x.1});
+  }
 
-    pub krull_dim-eq-one_iff_of_BoundedOrder : krull_dim α ≡ 𝟙 ↔ IsSimpleOrder α
-    krull_dim-eq-one_iff_of_BoundedOrder = Iff.trans le_antisymm_iff (
-        Iff.trans
-          (Iff.and krull_dim-le-one_iff_of_BoundedOrder
-            (Iff.trans (WithBot.one-le_iff_pos ⦃h = NeZero.one⦄ _) krull_dim-pos_iff_of_OrderBot))
-          (Iff.trans and_comm (Iff.symm (IsSimpleOrder.iff α))))
+pub from Prod use
+    has_min as Prod-has_min, has_max as Prod-has_max, semilattice_sup as Prod-semilattice_sup,
+    semilattice_inf as Prod-semilattice_inf, lattice as Prod-lattice,
+    distrib_lattice as Prod-distrib_lattice
 
-    pub krull_dim_of_IsSimpleOrder : ⦃soα : IsSimpleOrder α⦄ → krull_dim α ≡ 𝟙
-    krull_dim_of_IsSimpleOrder = grind krull_dim-eq-one_iff_of_BoundedOrder
+pub mod Subtype where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- ### Subtypes of (semi-)lattices
 
-  pub height_nat : (n : ℕ) → height n ≡ ℕ↑ n
-  unfolding RelSeries.last
-  height_nat n = Nat.strong_rec_on n λ k ih.
-      le_antisymm (height-le-coe_iff.1 λ y hy. rw (ih y hy) (Nat.cast-lt.1 hy))
-        (length-le-height-last {p = LtSeries.range k})
+    -- A subtype forms a `⊔`-semilattice if `⊔` preserves the property.
+    abbrev pub semilattice_sup :
+        ⦃lα : SemilatticeSup α⦄ {P : α → Ω}
+        (Psup : (x y : α) → El (P x) → El (P y) → El (P (x ⊔ y)))
+        → SemilatticeSup (Subtype P)
+    semilattice_sup {P} Psup = record {
+      to_partial_order = partial_order P;
+      sup = λ x y. (x.0 ⊔ y.0, Psup x.0 y.0 x.1 y.1);
+      le_sup_left' = unfold ◌≤ᵖ◌ in λ x x'. le-sup_left {a = x.0};
+      le_sup_right' = unfold ◌≤ᵖ◌ in λ x x'. le-sup_right {b = x'.0};
+      sup_le' = unfold ◌≤ᵖ◌ in λ x x' x''. sup-le {c = x''.0};
+    }
 
-  pub coheight_of_NoMaxOrder {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃nmoα : NoMaxOrder α⦄ (a : α) → coheight a ≡ ⊤
-  unfolding RelSeries.head Set Set.Ioi ◌∈ᵖ◌
-  coheight_of_NoMaxOrder {α} a = obtain (Nat.exists_StrictMono (↥ (Set.Ioi a))) λ f h.
-      coheight-eq-top_iff.1 λ m.
-        ∣ (record { length = m; to_fun = λ i. g f i.val; step' = λ i. st f h i.val }, (refl,
-          refl)) ∣₁
-    where
-      g : (ℕ → ↥ (Set.Ioi a)) → ℕ → α
-      g f zero = a
-      g f (suc k) = (f k).0
+    -- A subtype forms a `⊓`-semilattice if `⊓` preserves the property.
+    abbrev pub semilattice_inf :
+        ⦃lα : SemilatticeInf α⦄ {P : α → Ω}
+        (Pinf : (x y : α) → El (P x) → El (P y) → El (P (x ⊓ y)))
+        → SemilatticeInf (Subtype P)
+    semilattice_inf {P} Pinf = record {
+      to_partial_order = partial_order P;
+      inf = λ x y. (x.0 ⊓ y.0, Pinf x.0 y.0 x.1 y.1);
+      inf_le_left' = unfold ◌≤ᵖ◌ in λ x x'. inf-le_left {a = x.0};
+      inf_le_right' = unfold ◌≤ᵖ◌ in λ x x'. inf-le_right {b = x'.0};
+      le_inf' = unfold ◌≤ᵖ◌ in λ x x' x''. le-inf {c = x.0};
+    }
 
-      st : (f : ℕ → ↥ (Set.Ioi a)) → StrictMono f → (k : ℕ) → g f k < g f (suc k)
-      st f h zero = (f 0).1
-      st f h (suc k) = Subtype.coe-lt-coe.1 (StrictMono.unfold h k (suc k) (omega nat_arith))
+    -- A subtype forms a lattice if `⊔` and `⊓` preserve the property.
+    abbrev pub lattice :
+        ⦃lα : Lattice α⦄ {P : α → Ω} (Psup : (x y : α) → El (P x) → El (P y) → El (P (x ⊔ y)))
+        (Pinf : (x y : α) → El (P x) → El (P y) → El (P (x ⊓ y)))
+        → Lattice (Subtype P)
+    lattice Psup Pinf = record {
+      to_semilattice_sup = record {
+        to_partial_order = (semilattice_inf Pinf).to_partial_order;
+        sup = (semilattice_sup Psup).sup;
+        le_sup_left' = (semilattice_sup Psup).le_sup_left';
+        le_sup_right' = (semilattice_sup Psup).le_sup_right';
+        sup_le' = (semilattice_sup Psup).sup_le';
+      };
+      inf = (semilattice_inf Pinf).inf;
+      inf_le_left' = (semilattice_inf Pinf).inf_le_left';
+      inf_le_right' = (semilattice_inf Pinf).inf_le_right';
+      le_inf' = (semilattice_inf Pinf).le_inf';
+    }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub height_of_NoMinOrder : ⦃nmoα : NoMinOrder α⦄ (a : α) → height a ≡ ⊤
-    unfolding coheight OrderDual ◌<ᵖ◌ ◌≤ᵖ◌
-    height_of_NoMinOrder a =
-        coheight_of_NoMaxOrder ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
-          ⦃nmoα = OrderDual.no_max_order ⦃ltα = _⦄⦄ a
+    pub coe-inf :
+        ⦃lα : SemilatticeInf α⦄ {P : α → Ω}
+        (Pinf : (x y : α) → El (P x) → El (P y) → El (P (x ⊓ y))) (x y : Subtype P)
+        → let instance i = semilattice_inf Pinf in (x ⊓ y).0 ≡ x.0 ⊓ y.0
+    coe-inf Pinf x y = refl
 
-    pub krull_dim_of_NoMaxOrder : ⦃neα : Nonempty α⦄ ⦃nmoα : NoMaxOrder α⦄ → krull_dim α ≡ ⊤
-    krull_dim_of_NoMaxOrder =
-        krull_dim-eq-i_sup-coheight
-        ∙ ap i_sup (fun_ext λ a. ap WithBot.some (coheight_of_NoMaxOrder a))
-        ∙ ci_sup-const
-        ∙ refl
+    pub coe-sup :
+        ⦃lα : SemilatticeSup α⦄ {P : α → Ω}
+        (Psup : (x y : α) → El (P x) → El (P y) → El (P (x ⊔ y))) (x y : Subtype P)
+        → let instance i = semilattice_sup Psup in (x ⊔ y).0 ≡ x.0 ⊔ y.0
+    coe-sup Psup x y = refl
 
-    pub krull_dim_of_NoMinOrder : ⦃neα : Nonempty α⦄ ⦃nmoα : NoMinOrder α⦄ → krull_dim α ≡ ⊤
-    krull_dim_of_NoMinOrder =
-        rw
-          (krull_dim-eq-i_sup-height, fun_ext {A = α} λ a. ap WithBot.some (height_of_NoMinOrder a))
-          (ci_sup-const {ι = α}
-            ⦃oα = ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup
-              ⦃i = ConditionallyCompleteLattice.to_conditionally_complete_partial_order
-                ⦃lα = ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice⦄⦄⦄)
+    pub mk-inf-mk :
+        ⦃lα : SemilatticeInf α⦄ {P : α → Ω}
+        (Pinf : (x y : α) → El (P x) → El (P y) → El (P (x ⊓ y))) {x y : α} (hx : El (P x))
+        (hy : El (P y))
+        → (x, hx) ⊓⟬ SemilatticeInf.to_min ⦃lα = semilattice_inf Pinf⦄ ⟭ (y, hy)
+          ≡ (x ⊓ y, Pinf x y hx hy)
+    mk-inf-mk Pinf hx hy = refl
 
-  pub coheight_nat : (n : ℕ) → coheight n ≡ ⊤
-  coheight_nat n = coheight_of_NoMaxOrder _
+    pub mk-sup-mk :
+        ⦃lα : SemilatticeSup α⦄ {P : α → Ω}
+        (Psup : (x y : α) → El (P x) → El (P y) → El (P (x ⊔ y))) {x y : α} (hx : El (P x))
+        (hy : El (P y))
+        → (x, hx) ⊔⟬ SemilatticeSup.to_max ⦃lα = semilattice_sup Psup⦄ ⟭ (y, hy)
+          ≡ (x ⊔ y, Psup x y hx hy)
+    mk-sup-mk Psup hx hy = refl
 
-  pub krull_dim_nat : krull_dim ℕ ≡ ⊤
-  krull_dim_nat = krull_dim_of_NoMaxOrder
+pub mod Injective where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ ⦃maxα : Max α⦄ ⦃leα : Le α⦄ ⦃ltα : Lt α⦄ ⦃lβ : SemilatticeSup β⦄ (f : α → β)
+        (hf_inj : Injective f) (le : (x y : α) → f x ≤ f y ↔ x ≤ y)
+        (lt : (x y : α) → f x < f y ↔ x < y) (map_sup : (a b : α) → f (a ⊔ b) ≐ f a ⊔ f b) where
+      pub semilattice_sup-le-sup_left : (a b : α) → a ≤ a ⊔ b
+      semilattice_sup-le-sup_left a b = simp (← le) (rw (out_eq (map_sup a b)) le-sup_left)
 
-  pub height_int : (n : ℤ) → height n ≡ ⊤
-  height_int n = height_of_NoMinOrder _
+      pub semilattice_sup-le-sup_right : (a b : α) → b ≤ a ⊔ b
+      semilattice_sup-le-sup_right a b = simp (← le) (rw (out_eq (map_sup a b)) le-sup_right)
 
-  pub coheight_int : (n : ℤ) → coheight n ≡ ⊤
-  coheight_int n = coheight_of_NoMaxOrder _
+      pub semilattice_sup-sup-le : (a b c : α) → a ≤ c → b ≤ c → a ⊔ b ≤ c
+      semilattice_sup-sup-le a b c ha hb =
+          (le (a ⊔ b) c).0 (rw (out_eq (map_sup a b)) (sup-le ((le a c).1 ha) ((le b c).1 hb)))
 
-  pub krull_dim_int : krull_dim ℤ ≡ ⊤
-  krull_dim_int = krull_dim_of_NoMaxOrder
+      -- A type endowed with `⊔` is a `SemilatticeSup`, if it admits an injective map that preserves
+      -- `⊔` to a `SemilatticeSup`.
+      abbrev pub semilattice_sup : SemilatticeSup α
+      semilattice_sup = record {
+        to_partial_order = partial_order f hf_inj le lt;
+        sup = ◌⊔◌;
+        le_sup_left' = semilattice_sup-le-sup_left;
+        le_sup_right' = semilattice_sup-le-sup_right;
+        sup_le' = semilattice_sup-sup-le;
+      }
 
-  pub height-coe-WithBot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (x : α) → height (↑⊥ x) ≡ height x + 𝟙
-  unfolding height
-  height-coe-WithBot {α} x = le_antisymm (height-le λ p hlast. go p hlast p.length refl) (
-      rw (height-add-const x 𝟙) (
-        i_sup₂-le λ p hlast.
-          le-i_sup₂_of_le
-            (RelSeries.cons (LtSeries.map p ↑⊥◌ WithBot.coe-StrictMono) ⊥ₒ
-              unfold RelSeries.head Set.wrap ◌∈ᵖ◌ in WithBot.bot-lt-coe _)
-            (rw (RelSeries.last-cons, LtSeries.last-map p ↑⊥◌ WithBot.coe-StrictMono, out_eq hlast)
-              (le_refl _))
-            (rw (RelSeries.cons-length, LtSeries.map-length p ↑⊥◌ WithBot.coe-StrictMono)
-              (rw (sym (ENat.nat_cast-add p.length 1 ∙ ap (λ z. ℕ↑ p.length + z) ENat.nat_cast-one))
-                (le_refl _)))))
-    where
-      go : (p : LtSeries (WithBot α))
-          → RelSeries.last p ≡ ↑⊥ x
-          → (n : ℕ) → p.length ≡ n
-          → ℕ↑ p.length ≤ height x + 𝟙
-      go p hl zero e = rw (e, Nat.cast-zero {R = ℕ∞}) zero-le
-      go p hl (suc k) e =
-          let jj : Fin (k + 1) → Fin p.length = λ i. Fin.mk i.val (rw e (Fin.is_lt i)) in
-          let idx : Fin (k + 1) → Fin (p.length + 1) = λ i. Fin.succ (jj i) in
-          let nb : (i : Fin (k + 1)) → p.to_fun (idx i) ≢ ⊥ₒ = λ i.
-            ne-bot_of_gt
-              (StrictMono.unfold (LtSeries.strict_mono p) _ (idx i) (Fin.succ-pos (jj i))) in
-          let q =
-            LtSeries.mk k (λ i. WithBot.unbot (p.to_fun (idx i)) (nb i))
-              (StrictMono.fold λ a b hab.
-                let hlt : ↑⊥ (WithBot.unbot (p.to_fun (idx a)) (nb a)) < p.to_fun (idx b) =
-                  rw (WithBot.coe-unbot (p.to_fun (idx a)) (nb a)) (
-                    StrictMono.unfold (LtSeries.strict_mono p) (idx a) (idx b)
-                      (Fin.succ-lt-succ_iff.1 (Fin.lt_def.1 (Fin.lt_def.0 hab)))) in
-                (WithBot.lt-unbot_iff (nb b)).1 hlt) in
-          let hq : RelSeries.last q ≡ x =
-            unfold RelSeries.last in
-            (WithBot.unbot-eq_iff (nb (Fin.last k))).1 (ap p.to_fun (Fin.ext (sym e)) ∙ hl) in
-          let hc : ℕ↑ (k + 1) ≡ ℕ↑ k + 𝟙 =
-            ENat.nat_cast-add k 1 ∙ ap (λ z. ℕ↑ k + z) ENat.nat_cast-one in
-          rw (e, hc, height-add-const x 𝟙) (le-i_sup₂_of_le q (in_eq hq) (le_refl _))
+    mod _ ⦃minα : Min α⦄ ⦃leα : Le α⦄ ⦃ltα : Lt α⦄ ⦃lβ : SemilatticeInf β⦄ (f : α → β)
+        (hf_inj : Injective f) (le : (x y : α) → f y ≤ f x ↔ y ≤ x)
+        (lt : (x y : α) → f y < f x ↔ y < x) (map_inf : (a b : α) → f (a ⊓ b) ≐ f a ⊓ f b) where
+      pub semilattice_inf-inf-le_left : (a b : α) → a ⊓ b ≤ a
+      semilattice_inf-inf-le_left a b = simp (← le) (rw (out_eq (map_inf a b)) inf-le_left)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (x : α) where
-    pub coheight-coe-WithTop : coheight (↑⊤ x) ≡ coheight x + 𝟙
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.of_dual OrderDual.to_dual
-        WithBot.rec_bot_coe WithBot.to_dual_top_equiv
-    coheight-coe-WithTop =
-        height-OrderIso ⦃oα = WithBot.preorder ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄⦄ ⦃oβ = _⦄
-          (WithBot.to_dual_top_equiv ⦃leα = Preorder-to_le ⦃i = oα⦄⦄) (↑⊥ x)
-        ∙ height-coe-WithBot ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ (⟦ OrderDual.to_dual {α = α} ⟧ x)
+      pub semilattice_inf-inf-le_right : (a b : α) → a ⊓ b ≤ b
+      semilattice_inf-inf-le_right a b = simp (← le) (rw (out_eq (map_inf a b)) inf-le_right)
 
-    pub height-coe-WithTop : height (↑⊤ x) ≡ height x
-    unfolding height RelSeries.last
-    height-coe-WithTop =
-        le_antisymm
-          (height-le λ p hlast.
-            let q =
-              LtSeries.mk p.length (λ i. WithTop.untop (p.to_fun i) (ne p hlast i))
-                (StrictMono.fold λ a b hab. (WithTop.lt-untop_iff (ne p hlast b)).1 (
-                  rw (WithTop.coe-untop (p.to_fun a) (ne p hlast a))
-                    (StrictMono.unfold (LtSeries.strict_mono p) a b hab))) in
-            let hl : RelSeries.last q ≡ x =
-              (WithTop.untop-eq_iff (ne p hlast (Fin.last p.length))).1 hlast in
-            rw hl at (length-le-height-last {p = q}))
-          (height-le λ p hlast.
-            le-i_sup₂_of_le (LtSeries.map p WithTop.some WithTop.coe-StrictMono)
-              (rw hlast (le_refl _)) (le_refl _))
-      where
-        ne : (p : LtSeries (WithTop α))
-            → RelSeries.last p ≡ WithTop.some x
-            → (i : Fin (p.length + 1)) → p.to_fun i ≢ ⊤
-        ne p hlast i = WithTop.lt-top_iff_ne-top.0 (
-            lt_of_le_of_lt (Monotone.unfold (LtSeries.monotone p) _ _ (Fin.le-last i))
-              (rw (← hlast) at (WithTop.coe-lt-top x)))
+      pub semilattice_inf-le-inf : (a b c : α) → c ≤ a → c ≤ b → c ≤ a ⊓ b
+      semilattice_inf-le-inf a b c ha hb =
+          (le (a ⊓ b) c).0 (rw (out_eq (map_inf a b)) (le-inf ((le a c).1 ha) ((le b c).1 hb)))
+
+      -- A type endowed with `⊓` is a `SemilatticeInf`, if it admits an injective map that preserves
+      -- `⊓` to a `SemilatticeInf`.
+      abbrev pub semilattice_inf : SemilatticeInf α
+      semilattice_inf = record {
+        to_partial_order = partial_order f hf_inj (λ y x. le x y) λ y x. lt x y;
+        inf = ◌⊓◌;
+        inf_le_left' = semilattice_inf-inf-le_left;
+        inf_le_right' = semilattice_inf-inf-le_right;
+        le_inf' = unfold law in λ c a b. semilattice_inf-le-inf a b c;
+      }
+
+    mod _ ⦃maxα : Max α⦄ ⦃minα : Min α⦄ ⦃leα : Le α⦄ ⦃ltα : Lt α⦄ where
+      -- A type endowed with `⊔` and `⊓` is a `Lattice`, if it admits an injective map that
+      -- preserves `⊔` and `⊓` to a `Lattice`.
+      abbrev pub lattice :
+          ⦃lβ : Lattice β⦄ (f : α → β) (hf_inj : Injective f) (le : (x y : α) → f x ≤ f y ↔ x ≤ y)
+          (lt : (x y : α) → f x < f y ↔ x < y) (map_sup : (a b : α) → f (a ⊔ b) ≐ f a ⊔ f b)
+          (map_inf : (a b : α) → f (a ⊓ b) ≐ f a ⊓ f b)
+          → Lattice α
+      lattice f hf_inj le lt map_sup map_inf = record {
+        to_semilattice_sup = semilattice_sup f hf_inj le lt map_sup;
+        inf = (semilattice_inf f hf_inj (λ x y. le y x) (λ x y. lt y x) map_inf).inf;
+        inf_le_left' =
+            (semilattice_inf f hf_inj (λ x y. le y x) (λ x y. lt y x) map_inf).inf_le_left';
+        inf_le_right' =
+            (semilattice_inf f hf_inj (λ x y. le y x) (λ x y. lt y x) map_inf).inf_le_right';
+        le_inf' = (semilattice_inf f hf_inj (λ x y. le y x) (λ x y. lt y x) map_inf).le_inf';
+      }
+
+      mod _ ⦃lβ : DistribLattice β⦄ (f : α → β) (hf_inj : Injective f)
+          (le : (x y : α) → f x ≤ f y ↔ x ≤ y) (lt : (x y : α) → f x < f y ↔ x < y)
+          (map_sup : (a b : α) → f (a ⊔ b) ≐ f a ⊔ f b)
+          (map_inf : (a b : α) → f (a ⊓ b) ≐ f a ⊓ f b) where
+        pub distrib_lattice-le-sup-inf :
+            let instance i = lattice f hf_inj le lt map_sup map_inf in
+            (a b c : α) → Lattice-inf (a ⊔ b) (a ⊔ c) ≤ a ⊔ Lattice-inf b c
+        distrib_lattice-le-sup-inf a b c = (le _ _).0 (
+            rw (out_eq (map_inf (a ⊔ b) (a ⊔ c)), out_eq (map_sup a b), out_eq (map_sup a c),
+                out_eq (map_sup a (b ⊓ c)), out_eq (map_inf b c))
+              le-sup-inf)
+
+        -- A type endowed with `⊔` and `⊓` is a `DistribLattice`, if it admits an injective map that
+        -- preserves `⊔` and `⊓` to a `DistribLattice`.
+        abbrev pub distrib_lattice : DistribLattice α
+        distrib_lattice = record {
+          to_lattice = lattice f hf_inj le lt map_sup map_inf;
+          le_sup_inf' = distrib_lattice-le-sup-inf;
+        }
+
+pub mod Subtype where
+  -- A subtype forms a distributive lattice if `⊔` and `⊓` preserve the property.
+  abbrev pub distrib_lattice {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ {P : α → Ω}
+      (Psup : (s t : α) → El (P s) → El (P t) → El (P (s ⊔ t)))
+      (Pinf : (s t : α) → El (P s) → El (P t) → El (P (s ⊓ t)))
+      → DistribLattice (Subtype P)
+  distrib_lattice Psup Pinf =
+      let instance i_psup = semilattice_sup Psup in
+      let instance i_pinf = semilattice_inf Pinf in
+      Injective.distrib_lattice (λ a. a.0) coe-Injective (λ _ _. coe-le-coe) (λ _ _. coe-lt-coe)
+        (recode (coe-sup Psup)) (recode (coe-inf Pinf))
+
+pub mod Equiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β) where
+    pub preorder-le_iff_le : ⦃oβ : Preorder β⦄ (x y : α) → ⟦ e ⟧ x ≤ ⟦ e ⟧ y ↔ x ≤⟬ le e ⟭ y
+    unfolding ◌≤ᵖ◌
+    preorder-le_iff_le _ _ = Iff.rfl
+
+    pub preorder-lt_iff_lt : ⦃oβ : Preorder β⦄ (x y : α) → ⟦ e ⟧ x < ⟦ e ⟧ y ↔ x <⟬ lt e ⟭ y
+    unfolding ◌<ᵖ◌
+    preorder-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `Preorder` across an `Equiv`.
+    abbrev pub preorder : ⦃oβ : Preorder β⦄ → Preorder α
+    preorder = Injective.preorder ⦃leα = _⦄ ⦃ltα = _⦄ ⟦ e ⟧ preorder-le_iff_le preorder-lt_iff_lt
+
+    pub partial_order-le_iff_le :
+        ⦃oβ : PartialOrder β⦄ (x y : α) → ⟦ e ⟧ x ≤ ⟦ e ⟧ y ↔ x ≤⟬ (preorder).to_le ⟭ y
+    unfolding ◌≤ᵖ◌
+    partial_order-le_iff_le _ _ = Iff.rfl
+
+    pub partial_order-lt_iff_lt :
+        ⦃oβ : PartialOrder β⦄ (x y : α) → ⟦ e ⟧ x < ⟦ e ⟧ y ↔ x <⟬ (preorder).to_lt ⟭ y
+    unfolding ◌<ᵖ◌
+    partial_order-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `PartialOrder` across an `Equiv`.
+    abbrev pub partial_order : ⦃oβ : PartialOrder β⦄ → PartialOrder α
+    partial_order =
+        let instance ioβ = preorder in
+        Injective.partial_order ⟦ e ⟧ (injective e) partial_order-le_iff_le partial_order-lt_iff_lt
+
+    pub linear_order-le_iff_le :
+        ⦃oβ : LinearOrder β⦄ (x y : α) → ⟦ e ⟧ x ≤ ⟦ e ⟧ y ↔ x ≤⟬ (preorder).to_le ⟭ y
+    unfolding ◌≤ᵖ◌
+    linear_order-le_iff_le _ _ = Iff.rfl
+
+    pub linear_order-lt_iff_lt :
+        ⦃oβ : LinearOrder β⦄ (x y : α) → ⟦ e ⟧ x < ⟦ e ⟧ y ↔ x <⟬ (preorder).to_lt ⟭ y
+    unfolding ◌<ᵖ◌
+    linear_order-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `LinearOrder` across an `Equiv`.
+    abbrev pub linear_order : ⦃oβ : LinearOrder β⦄ ⦃dα : DecidableEq α⦄ → LinearOrder α
+    linear_order =
+        let instance ioβ = preorder in
+        Injective.linear_order ⦃maxα = max e⦄ ⦃minα = min e⦄ ⦃ordα = ord e⦄
+          ⦃dα' = λ a b. record {
+            decide = decide (⟦ e ⟧ a ≤ᵖ ⟦ e ⟧ b);
+            reflects_decide' =
+                subst (Bool.Reflects (decide (⟦ e ⟧ a ≤ᵖ ⟦ e ⟧ b)))
+                  (propext (linear_order-le_iff_le a b))
+                  (LinearOrder-to_decidable_le (⟦ e ⟧ a) (⟦ e ⟧ b)).reflects_decide';
+          }⦄
+          ⦃dα'' = λ a b. record {
+            decide = decide (⟦ e ⟧ a <ᵖ ⟦ e ⟧ b);
+            reflects_decide' =
+                subst (Bool.Reflects (decide (⟦ e ⟧ a <ᵖ ⟦ e ⟧ b)))
+                  (propext (linear_order-lt_iff_lt a b))
+                  (LinearOrder-to_decidable_lt (⟦ e ⟧ a) (⟦ e ⟧ b)).reflects_decide';
+          }⦄
+          ⟦ e ⟧ (injective e) linear_order-le_iff_le linear_order-lt_iff_lt
+          (λ x y. in_eq (apply_symm_apply e (⟦ e ⟧ x ⊓ ⟦ e ⟧ y)))
+          (λ x y. in_eq (apply_symm_apply e (⟦ e ⟧ x ⊔ ⟦ e ⟧ y))) λ _ _. in_refl
+
+    pub semilattice_sup-map-sup : ⦃lβ : SemilatticeSup β⦄ (a b : α)
+        → ⟦ e ⟧ (⟦ symm e ⟧ (⟦ e ⟧ a ⊔ ⟦ e ⟧ b)) ≐ ⟦ e ⟧ a ⊔ ⟦ e ⟧ b
+    semilattice_sup-map-sup _ _ = in_eq (apply_symm_apply e _)
+
+    pub semilattice_sup-le_iff_le :
+        ⦃lβ : SemilatticeSup β⦄ (x y : α) → ⟦ e ⟧ x ≤ ⟦ e ⟧ y ↔ x ≤⟬ (partial_order).to_le ⟭ y
+    unfolding ◌≤ᵖ◌
+    semilattice_sup-le_iff_le _ _ = Iff.rfl
+
+    pub semilattice_sup-lt_iff_lt :
+        ⦃lβ : SemilatticeSup β⦄ (x y : α) → ⟦ e ⟧ x < ⟦ e ⟧ y ↔ x <⟬ (partial_order).to_lt ⟭ y
+    unfolding ◌<ᵖ◌
+    semilattice_sup-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `SemilatticeSup` across an `Equiv`.
+    abbrev pub semilattice_sup : ⦃lβ : SemilatticeSup β⦄ → SemilatticeSup α
+    semilattice_sup =
+        let instance ilβ = partial_order in
+        Injective.semilattice_sup ⦃maxα = max e⦄ ⟦ e ⟧ (injective e) semilattice_sup-le_iff_le
+          semilattice_sup-lt_iff_lt semilattice_sup-map-sup
+
+    pub semilattice_inf-map-inf : ⦃lβ : SemilatticeInf β⦄ (a b : α)
+        → ⟦ e ⟧ (⟦ symm e ⟧ (⟦ e ⟧ a ⊓ ⟦ e ⟧ b)) ≐ ⟦ e ⟧ a ⊓ ⟦ e ⟧ b
+    semilattice_inf-map-inf _ _ = in_eq (apply_symm_apply e _)
+
+    pub semilattice_inf-le_iff_le :
+        ⦃lβ : SemilatticeInf β⦄ (x y : α) → ⟦ e ⟧ y ≤ ⟦ e ⟧ x ↔ y ≤⟬ (partial_order).to_le ⟭ x
+    unfolding ◌≤ᵖ◌
+    semilattice_inf-le_iff_le _ _ = Iff.rfl
+
+    pub semilattice_inf-lt_iff_lt :
+        ⦃lβ : SemilatticeInf β⦄ (x y : α) → ⟦ e ⟧ y < ⟦ e ⟧ x ↔ y <⟬ (partial_order).to_lt ⟭ x
+    unfolding ◌<ᵖ◌
+    semilattice_inf-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `SemilatticeInf` across an `Equiv`.
+    abbrev pub semilattice_inf : ⦃lβ : SemilatticeInf β⦄ → SemilatticeInf α
+    semilattice_inf =
+        let instance ilβ = partial_order in
+        Injective.semilattice_inf ⦃minα = min e⦄ ⟦ e ⟧ (injective e) semilattice_inf-le_iff_le
+          semilattice_inf-lt_iff_lt semilattice_inf-map-inf
+
+    pub lattice-map-sup :
+        ⦃lβ : Lattice β⦄ (a b : α) → ⟦ e ⟧ (⟦ symm e ⟧ (⟦ e ⟧ a ⊔ ⟦ e ⟧ b)) ≐ ⟦ e ⟧ a ⊔ ⟦ e ⟧ b
+    lattice-map-sup _ _ = in_eq (apply_symm_apply e _)
+
+    pub lattice-map-inf :
+        ⦃lβ : Lattice β⦄ (a b : α) → ⟦ e ⟧ (⟦ symm e ⟧ (⟦ e ⟧ a ⊓ ⟦ e ⟧ b)) ≐ ⟦ e ⟧ a ⊓ ⟦ e ⟧ b
+    lattice-map-inf _ _ = in_eq (apply_symm_apply e _)
+
+    pub lattice-le_iff_le :
+        ⦃lβ : Lattice β⦄ (x y : α) → ⟦ e ⟧ x ≤ ⟦ e ⟧ y ↔ x ≤⟬ (semilattice_inf).to_le ⟭ y
+    unfolding ◌≤ᵖ◌
+    lattice-le_iff_le _ _ = Iff.rfl
+
+    pub lattice-lt_iff_lt :
+        ⦃lβ : Lattice β⦄ (x y : α) → ⟦ e ⟧ x < ⟦ e ⟧ y ↔ x <⟬ (semilattice_inf).to_lt ⟭ y
+    unfolding ◌<ᵖ◌
+    lattice-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `Lattice` across an `Equiv`.
+    abbrev pub lattice : ⦃lβ : Lattice β⦄ → Lattice α
+    lattice =
+        let instance ilβ = semilattice_sup in
+        let instance ilβ' = semilattice_inf in
+        Injective.lattice ⟦ e ⟧ (injective e) lattice-le_iff_le lattice-lt_iff_lt lattice-map-sup
+          lattice-map-inf
+
+    pub distrib_lattice-le_iff_le :
+        ⦃lβ : DistribLattice β⦄ → let instance i = lattice in (x y : α) → ⟦ e ⟧ x ≤ ⟦ e ⟧ y ↔ x ≤ y
+    unfolding ◌≤ᵖ◌
+    distrib_lattice-le_iff_le _ _ = Iff.rfl
+
+    pub distrib_lattice-lt_iff_lt :
+        ⦃lβ : DistribLattice β⦄ → let instance i = lattice in (x y : α) → ⟦ e ⟧ x < ⟦ e ⟧ y ↔ x < y
+    unfolding ◌<ᵖ◌
+    distrib_lattice-lt_iff_lt _ _ = Iff.rfl
+
+    -- Transfer `DistribLattice` across an `Equiv`.
+    abbrev pub distrib_lattice : ⦃lβ : DistribLattice β⦄ → DistribLattice α
+    distrib_lattice =
+        let instance ilβ = lattice in
+        Injective.distrib_lattice ⟦ e ⟧ (injective e) distrib_lattice-le_iff_le
+          distrib_lattice-lt_iff_lt (λ _ _. in_eq (apply_symm_apply e _))
+          λ _ _. in_eq (apply_symm_apply e _)
+
+pub mod ULift where
+  mod _ {ℓ} {α : Type ℓ} ⦃lα : SemilatticeInf α⦄ where
+    pub semilattice_inf-le_iff {κ} : (x y : ULift {κ, ℓ} α) → y.lower ≤ x.lower ↔ y ≤ x
+    unfolding ◌≤ᵖ◌
+    semilattice_inf-le_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-lt_iff {κ} : (x y : ULift {κ, ℓ} α) → y.lower < x.lower ↔ y < x
+    unfolding ◌<ᵖ◌
+    semilattice_inf-lt_iff _ _ = Iff.rfl
+
+  instance abbrev pub semilattice_inf {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ → SemilatticeInf (ULift {κ, ℓ} α)
+  semilattice_inf =
+      Injective.semilattice_inf (λ a. a.lower) down-Injective semilattice_inf-le_iff
+        semilattice_inf-lt_iff λ a b. in_eq (down-inf a b)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃lα : SemilatticeSup α⦄ where
+    pub semilattice_sup-le_iff {κ} : (x y : ULift {κ, ℓ} α) → x.lower ≤ y.lower ↔ x ≤ y
+    unfolding ◌≤ᵖ◌
+    semilattice_sup-le_iff _ _ = Iff.rfl
+
+    pub semilattice_sup-lt_iff {κ} : (x y : ULift {κ, ℓ} α) → x.lower < y.lower ↔ x < y
+    unfolding ◌<ᵖ◌
+    semilattice_sup-lt_iff _ _ = Iff.rfl
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- For preorders `α` and `β`, if there is a strictly monotone function `f : WithTop α → β`, then
-    -- if `f x` has coheight `𝟙`, then `x` has coheight `𝟘`.
-    pub coheight-zero_of_coheight-one_of_StrictMono {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : WithTop α → β)
-        (hf : StrictMono f) (x : α) (h : coheight (f (↑⊤ x)) ≡ 𝟙)
-        → coheight x ≡ 𝟘
-    coheight-zero_of_coheight-one_of_StrictMono f hf x h =
-        let t = rw h at (coheight-le-coheight_apply_of_StrictMono f hf (↑⊤ x)) in
-        let h1 = le_antisymm t (rw (coheight-coe-WithTop x) (self_le-add_left 𝟙 (coheight x))) in
-        (IsAddRightRegular.add_right_eq_self_iff (IsAddRightRegular.iff_IsAddRegular.1
-              (IsAddRegular.of_ne-top ENat.one-ne-top))).0
-          (rw (coheight-coe-WithTop x) at h1)
+    instance abbrev pub semilattice_sup {κ} :
+        ⦃lα : SemilatticeSup α⦄ → SemilatticeSup (ULift {κ, ℓ} α)
+    semilattice_sup =
+        Injective.semilattice_sup (λ a. a.lower) down-Injective semilattice_sup-le_iff
+          semilattice_sup-lt_iff λ a b. in_eq (down-sup a b)
 
-    pub coheight-coe-WithBot : ⦃oα : Preorder α⦄ (x : α) → coheight (↑⊥ x) ≡ coheight x
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.of_dual OrderDual.to_dual
-        WithTop.rec_top_coe WithTop.to_dual_bot_equiv
-    coheight-coe-WithBot ⦃oα⦄ x =
-        height-OrderIso ⦃oα = WithTop.preorder ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄⦄ ⦃oβ = _⦄
-          (WithTop.to_dual_bot_equiv ⦃leα = Preorder-to_le ⦃i = oα⦄⦄) (↑⊤ x)
-        ∙ height-coe-WithTop ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄ (⟦ OrderDual.to_dual {α = α} ⟧ x)
+    instance abbrev pub lattice {κ} : ⦃lα : Lattice α⦄ → Lattice (ULift {κ, ℓ} α)
+    lattice = record {
+      to_semilattice_sup = semilattice_sup;
+      inf = SemilatticeInf-inf;
+      inf_le_left' = semilattice_inf.inf_le_left';
+      inf_le_right' = semilattice_inf.inf_le_right';
+      le_inf' = semilattice_inf.le_inf';
+    }
 
-    pub krull_dim-WithTop :
-        ⦃oα : Preorder α⦄ ⦃neα : Nonempty α⦄ → krull_dim (WithTop α) ≡ krull_dim α + 𝟙
-    unfolding Option.map₂ WithBot.map₂ WithBot.some
-    krull_dim-WithTop =
-        rw (← height-top-eq-krull_dim, krull_dim-eq-i_sup-height_of_Nonempty,
-            height-eq-i_sup-lt-height ⊤)
-          (dec (
-            rw WithBot.coe_injᵖ (
-              simp WithTop.lt-top_iff_ne-topᵖ (
-                rw (ENat.i_sup-add, i_sup-Subtype')
-                  (in_eq (sym (
-                      Equiv.i_sup_congr (Equiv.symm Equiv.with_top_subtype_ne) λ _.
-                        rw (Equiv.with_top_subtype_ne_symm_apply_coe, height-coe-WithTop))))))))
+  mod _ {ℓ} {α : Type ℓ} ⦃lα : DistribLattice α⦄ where
+    pub distrib_lattice-le_iff {κ} : (x y : ULift {κ, ℓ} α) → x.lower ≤ y.lower ↔ x ≤ y
+    unfolding ◌≤ᵖ◌
+    distrib_lattice-le_iff _ _ = Iff.rfl
 
-  pub krull_dim-WithBot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃neα : Nonempty α⦄
-      → krull_dim (WithBot α) ≡ krull_dim α + 𝟙
-  krull_dim-WithBot =
-      rw (← krull_dim-OrderDual, krull_dim-eq_of_OrderIso (OrderIso.symm WithTop.to_dual_bot_equiv),
-          krull_dim-WithTop, krull_dim-OrderDual)
-        refl
+    pub distrib_lattice-lt_iff {κ} : (x y : ULift {κ, ℓ} α) → x.lower < y.lower ↔ x < y
+    unfolding ◌<ᵖ◌
+    distrib_lattice-lt_iff _ _ = Iff.rfl
 
-  pub krull_dim_enat : krull_dim ℕ∞ ≡ ⊤
-  unfolding ENat Option.map₂ WithBot.map₂ WithBot.some ◌<ᵖ◌ ◌≤ᵖ◌
-  krull_dim_enat = krull_dim-WithTop ∙ rw krull_dim_of_NoMaxOrder (ap WithBot.some (top-add 𝟙))
+  instance abbrev pub distrib_lattice {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ → DistribLattice (ULift {κ, ℓ} α)
+  distrib_lattice =
+      Injective.distrib_lattice (λ a. a.lower) down-Injective (distrib_lattice-le_iff {ℓ, κ})
+        distrib_lattice-lt_iff (λ a b. in_eq (down-sup a b)) λ a b. in_eq (down-inf a b)
 
-  pub height_enat : (n : ℕ∞) → height n ≡ n
-  unfolding ENat WithBot.some ◌<ᵖ◌ ◌≤ᵖ◌
-  height_enat n =
-      ENat.rec_top_coe {C = λ k. height k ≡ k} (ap un (height-top-eq-krull_dim ∙ krull_dim_enat))
-        (λ a. height-coe-WithTop a ∙ height_nat a) n
-    where
-      un : WithBot ℕ∞ → ℕ∞
-      un none = ⊤
-      un (some a) = a
+  mod _ {ℓ κ} {α : Type ℓ} ⦃oα : LinearOrder α⦄ (a b : ULift {κ, ℓ} α) where
+    pub linear_order-reflects_decide : Bool.Reflects (decide (a.lower ≤ᵖ b.lower)) (a ≤ᵖ b)
+    unfolding ◌≤ᵖ◌
+    linear_order-reflects_decide = (oα.to_decidable_le a.lower b.lower).reflects_decide'
 
-  pub coheight-coe_enat : (n : ℕ) → coheight (ℕ↑ {R = ℕ∞} n) ≡ ⊤
-  unfolding ENat Option.map₂ WithTop.map₂ ◌<ᵖ◌ ◌≤ᵖ◌
-  coheight-coe_enat n = coheight-coe-WithTop n ∙ rw (coheight_nat n)
+    pub linear_order-reflects_decide-lt : Bool.Reflects (decide (a.lower <ᵖ b.lower)) (a <ᵖ b)
+    unfolding ◌<ᵖ◌
+    linear_order-reflects_decide-lt = (oα.to_decidable_lt a.lower b.lower).reflects_decide'
 
-  pub height-le_of_krull_dim-preimage-le {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ {m : ℕ} (f : α →o β)
-      (h : (x : β) → krull_dim (↥ (⟦ f ⟧ ⁻¹' ｛ x ｝ˢ)) ≤ ℕ↑ m) (x : α)
-      → height x ≤ (ℕ↑ m + 𝟙) * height (⟦ f ⟧ x) + ℕ↑ m
-  unfolding RelSeries.head RelSeries.last
-  height-le_of_krull_dim-preimage-le {α} {m} f h x =
-      ENat.rec_top_coe
-        {C = λ n. height (⟦ f ⟧ x) ≡ n → height x ≤ (ℕ↑ m + 𝟙) * height (⟦ f ⟧ x) + ℕ↑ m}
-        (λ e.
-          rw (e,
-              ENat.mul-top λ z.
-                let w : m + 1 ≡ 0 =
-                  (Nat.cast-eq-zero).0 (rw (← ENat.nat_cast-one, ← ENat.nat_cast-add) at z) in
-                omega nat_arith,
-              top-add)
-            le-top)
-        (λ n e. rw e (
-          Nat.strong_induction_on
-            {p = λ n. (y : α) → height (⟦ f ⟧ y) ≡ ℕ↑ n → height y ≤ (ℕ↑ m + 𝟙) * ℕ↑ n + ℕ↑ m} n
-            (λ n ih y e. rw (← cst n) (
-              height-le_iff.1 λ p hp. le_of_not-gt λ h_len.
-                let hN = ENat.nat_cast-lt-nat_cast.0 h_len in
-                let i : Fin (p.length + 1) =
-                  Fin.mk (p.length - (m + 1)) (Nat.sub-lt-succ p.length (m + 1)) in
-                by_em (⟦ f ⟧ y ≤ ⟦ f ⟧ (p.to_fun i))
-                  (λ h''.
-                    let q' = RelSeries.drop p i in
-                    let q : LtSeries (↥ (⟦ f ⟧ ⁻¹' ｛ ⟦ f ⟧ y ｝ˢ)) =
-                      LtSeries.mk q'.length
-                        (λ j. (q'.to_fun j,
-                          Set.mem-preimage.1 (Set.mem-singleton_iff.1 (
-                              le_antisymm
-                                (Monotone.unfold (OrderHom.monotone f) _ _ (
-                                  le_trans
-                                    (Monotone.unfold (LtSeries.monotone q') j _ (Fin.le-last j))
-                                    (rw (← RelSeries.last-drop p i) at hp)))
-                                (le_trans h'' (
-                                  Monotone.unfold (OrderHom.monotone f) _ _ (
-                                    rw (← RelSeries.head-drop p i) (
-                                      Monotone.unfold (LtSeries.monotone q') _ j
-                                        (Fin.zero-le j)))))))))
-                        (StrictMono.fold λ a b hab.
-                          Subtype.mk-lt-mk.1
-                            (StrictMono.unfold (LtSeries.strict_mono q') a b hab)) in
-                    let t : (RelSeries.drop p i).length ≤ m =
-                      (Nat.cast-le).0 (le_trans (LtSeries-length-le-krull_dim q) (h (⟦ f ⟧ y))) in
-                    let t3 = rw RelSeries.drop-length at t in omega nat_arith)
-                  λ nh.
-                    let h'' =
-                      lt_of_le-not-ge
-                        (Monotone.unfold (OrderHom.monotone f) _ _
-                          (le_trans (Monotone.unfold (LtSeries.monotone p) i _ (Fin.le-last i)) hp))
-                        nh in
-                    let hfin =
-                      lt_of_le_of_lt (Monotone.unfold height_mono _ _ (le_of_lt h''))
-                        (rw (← e) at (ENat.nat_cast-lt-top n)) in
-                    obtain (ENat.ne-top_iff_exists.0 (ne_of_lt hfin)) λ n' hn'.
-                      let hlt =
-                        ENat.nat_cast-lt-nat_cast.0
-                          (rw (← hn', e) at (height-StrictMono h'' hfin)) in
-                      let t = rw (RelSeries.take-length p i) at (
-                        ENat.nat_cast-le-nat_cast.0 (
-                          rw (← cst n') at (
-                            le_trans
-                              (rw (RelSeries.last-take p i) at
-                                (length-le-height-last {p = RelSeries.take p i}))
-                              (ih n' hlt (p.to_fun i) (sym hn'))))) in
-                      let hs : suc n' ≤ n = omega nat_arith in
-                      let mm : (m + 1) * n' + (m + 1) ≤ (m + 1) * n =
-                        rw (← Nat.mul-succ (m + 1) n') (Nat.mul-le-mul_left (m + 1) hs) in
-                      omega nat_arith))
-            x e))
-        (height (⟦ f ⟧ x)) refl
-    where
-      cst : (a : ℕ) → ℕ↑ {R = ℕ∞} ((m + 1) * a + m) ≡ (ℕ↑ m + 𝟙) * ℕ↑ a + ℕ↑ m
-      cst a =
-          ENat.nat_cast-add _ m
-          ∙ ap (◌+ ℕ↑ m) (
-              ENat.nat_cast-mul (m + 1) a
-              ∙ ap (◌* ℕ↑ a) (ENat.nat_cast-add m 1 ∙ ap (ℕ↑ m +◌) ENat.nat_cast-one))
+  instance abbrev pub linear_order {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ → LinearOrder (ULift {κ, ℓ} α)
+  linear_order =
+      Injective.linear_order
+        ⦃dα' = λ a b. record {
+          decide = decide (a.lower ≤ᵖ b.lower);
+          reflects_decide' = linear_order-reflects_decide a b;
+        }⦄
+        ⦃dα'' = λ a b. record {
+          decide = decide (a.lower <ᵖ b.lower);
+          reflects_decide' = linear_order-reflects_decide-lt a b;
+        }⦄
+        (λ a. a.lower) down-Injective (λ _ _. down-le) (λ _ _. down-lt)
+        (λ x y. in_eq (down-inf x y)) (λ x y. in_eq (down-sup x y)) λ x y. in_eq (down-compare x y)
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : PartialOrder β⦄ where
-    pub coheight-le_of_krull_dim-preimage-le :
-        {m : ℕ} (f : α →o β) (h : (x : β) → krull_dim (↥ (⟦ f ⟧ ⁻¹' ｛ x ｝ˢ)) ≤ ℕ↑ m) (x : α)
-        → coheight x ≤ (ℕ↑ m + 𝟙) * coheight (⟦ f ⟧ x) + ℕ↑ m
-    unfolding DFunLike.coe Equiv.refl coheight OrderDual.of_dual OrderDual.to_dual OrderHom.dual
-        ◌<ᵖ◌ ◌≤ᵖ◌
-    coheight-le_of_krull_dim-preimage-le f h x =
-        height-le_of_krull_dim-preimage-le ⦃oα = _⦄ ⦃oβ = OrderDual.partial_order β ⦃oα = oβ⦄⦄
-          (⟦ OrderHom.dual ⦃oα = oα⦄ ⦃oβ = oβ.to_preorder⦄ ⟧ f)
-          (λ y.
-            le_of_eq_of_le
-              ⦃i = Preorder-to_le
-                ⦃i = PartialOrder-to_preorder ⦃i = CompleteSemilatticeInf-to_partial_order⦄⦄⦄
-              (krull_dim-OrderDual ⦃oα = Subtype.preorder ⦃oα = oα⦄ λ z. z ∈ᵖ ⟦ f ⟧ ⁻¹' ｛ y ｝ˢ⦄)
-              (h y))
-          x
+pub from ULift use
+    semilattice_inf as ULift-semilattice_inf, semilattice_sup as ULift-semilattice_sup,
+    lattice as ULift-lattice, distrib_lattice as ULift-distrib_lattice,
+    linear_order as ULift-linear_order
 
-    pub krull_dim-le_of_krull_dim-preimage-le :
-        {m : ℕ} (f : α →o β) (h : (x : β) → krull_dim (↥ (⟦ f ⟧ ⁻¹' ｛ x ｝ˢ)) ≤ ℕ↑ m)
-        → krull_dim α ≤ (ℕ↑ m + 𝟙) * krull_dim β + ℕ↑ m
-    krull_dim-le_of_krull_dim-preimage-le {m} f h =
-        rw (krull_dim-eq-i_sup-height, krull_dim-eq-i_sup-height)
-          (i_sup-le_iff.1 λ x.
-            let height_le : ◌≤◌ (↑⊥ (height x)) (↑⊥ ((ℕ↑ m + 𝟙) * height (⟦ f ⟧ x) + ℕ↑ m)) =
-              Monotone.unfold WithBot.coe_mono _ _ (height-le_of_krull_dim-preimage-le f h x) in
-            let e : Path (WithBot ℕ∞) (↑⊥ (ℕ↑ m + 𝟙)) (ℕ↑ m + 𝟙) =
-              rw (WithBot.coe-add, WithBot.coe-nat_cast, WithBot.coe-one) refl in
-            let hm : Path (WithBot ℕ∞) (↑⊥ ((ℕ↑ m + 𝟙) * height (⟦ f ⟧ x)))
-                (↑⊥ (ℕ↑ m + 𝟙) * ↑⊥ (height (⟦ f ⟧ x))) =
-              WithBot.coe-mul _ _ in
-            let coe_eq : Path (WithBot ℕ∞) (↑⊥ ((ℕ↑ m + 𝟙) * height (⟦ f ⟧ x) + ℕ↑ m))
-                ((ℕ↑ m + 𝟙) * ↑⊥ (height (⟦ f ⟧ x)) + ℕ↑ m) =
-              rw (WithBot.coe-add, hm, e, WithBot.coe-nat_cast) refl in
-            let height_le_sup : ◌≤◌ (↑⊥ (height (⟦ f ⟧ x))) (⨆ λ (b : β). ↑⊥ (height b)) =
-              le-i_sup_iff.1 λ b a. a (⟦ f ⟧ x) in
-            let s₄' : ◌≤◌ 𝟘 (↑⊥ (ℕ↑ m + 𝟙)) = WithBot.coe_nonneg.1 zero-le in
-            let coef_nonneg : ◌≤◌ 𝟘 (ℕ↑ m + 𝟙) = subst (◌≤◌ 𝟘) e s₄' in
-            le_trans height_le (
-              rw coe_eq
-                (add-le-add (mul-le-mul_of_nonneg_left height_le_sup coef_nonneg) (le_refl _))))
+pub mod Bool where
+  instance abbrev pub partial_order : PartialOrder Bool
+  partial_order = record {
+    to_preorder = linear_order.to_preorder;
+    le_antisymm' = linear_order.le_antisymm';
+  }
 
-    -- Another version when the `OrderHom` is unbundled
-    pub krull_dim-le_of_krull_dim-preimage-le' :
-        {m : ℕ} (f : α → β) (h_mono : Monotone f)
-        (h : (x : β) → krull_dim (↥ (f ⁻¹' ｛ x ｝ˢ)) ≤ ℕ↑ m)
-        → krull_dim α ≤ (ℕ↑ m + 𝟙) * krull_dim β + ℕ↑ m
-    unfolding DFunLike.coe
-    krull_dim-le_of_krull_dim-preimage-le' f h_mono h =
-        krull_dim-le_of_krull_dim-preimage-le (record { to_fun = f; monotone'' = h_mono }) h
+  instance abbrev pub distrib_lattice : DistribLattice Bool
+  distrib_lattice = record {
+    to_lattice = LinearOrder.to_lattice;
+    le_sup_inf' = distrib_lattice_of_linear_order.le_sup_inf';
+  }
 
-    pub krull_dim-le_of_OrderEmbedding : (e : α ↪o β) → krull_dim α ≤ krull_dim β
-    krull_dim-le_of_OrderEmbedding e =
-        subst (λ z. krull_dim α ≤ z)
-          (ap₂ (λ a b. (a + 𝟙) * krull_dim β + b) Nat.cast-zero Nat.cast-zero
-            ∙ ap (λ a. a * krull_dim β + 𝟘) (zero-add 𝟙)
-            ∙ add-zero _
-            ∙ one-mul _)
-          (krull_dim-le_of_krull_dim-preimage-le' _ (OrderEmbedding.monotone e) λ x.
-            subst (λ z. krull_dim (↥ (⟦ e ⟧ ⁻¹' ｛ x ｝ˢ)) ≤ z) (sym Nat.cast-zero)
-              (krull_dim_nonpos_of_Subsingleton
-                ⦃ssα = Set.Subsingleton.coe-sort (
-                  Set.Subsingleton.preimage Set.Subsingleton.singleton
-                    (RelEmbedding.injective e))⦄))
+pub from Bool use partial_order as Bool-partial_order, distrib_lattice as Bool-distrib_lattice
 
-pub from Order.KrullDimLe use encodes as Order-KrullDimLe-encodes, mere as Order-KrullDimLe-mere
-pub from Order use krull_dim_le as Order-krull_dim_le
+pub mod Pairwise where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {p : α → α → Ω}
+      ⦃symmp : Std.Symm p⦄ where
+    pub iff_lt : Pairwise p ↔ ((a b : α) → a < b → El (p a b))
+    iff_lt = (λ h a b l. Pairwise.unfold h a b (lt-or-lt_iff_ne.0 (or_inl l)),
+        λ h. fold λ i j n. or_elim (lt-or-lt_iff_ne.1 n) (h i j) λ l. symm {r = p} (h j i l))
+
+    pub iff_gt : Pairwise p ↔ ((a b : α) → b < a → El (p a b))
+    iff_gt = (λ h a b l. Pairwise.unfold h a b (lt-or-lt_iff_ne.0 (or_inr l)),
+        λ h. fold λ i j n. or_elim (lt-or-lt_iff_ne.1 n) (λ l. symm {r = p} (h j i l)) (h i j))
+
+    pub of_lt : ((a b : α) → a < b → El (p a b)) → Pairwise p
+    of_lt h = grind iff_lt
+
+    pub of_gt : ((a b : α) → b < a → El (p a b)) → Pairwise p
+    of_gt h = grind iff_gt
+
+pub mod DistribLattice where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (unwrap : α → β) ⦃lβ : DistribLattice β⦄ where
+    pub along-le_iff_le : (x y : α)
+        → unwrap x ≤ unwrap y
+          ↔ x ≤⟬ Le.mk (λ (a a' : α). (Lattice.to_semilattice_inf).le (unwrap a) (unwrap a')) ⟭ y
+    unfolding ◌≤ᵖ◌
+    along-le_iff_le _ _ = Iff.rfl
+
+    pub along-lt_iff_lt : (x y : α)
+        → unwrap x < unwrap y
+          ↔ x <⟬ Lt.mk (λ (a a' : α). (Lattice.to_semilattice_inf).lt (unwrap a) (unwrap a')) ⟭ y
+    unfolding ◌<ᵖ◌
+    along-lt_iff_lt _ _ = Iff.rfl
+
+  abbrev pub along {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (wrap : β → α) (unwrap : α → β)
+      (wrap_unwrap : (a : α) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : β) → unwrap (wrap b) ≐ b)
+      ⦃lβ : DistribLattice β⦄
+      → DistribLattice α
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.distrib_lattice ⦃maxα = record { max = λ a a'. wrap (unwrap a ⊔ unwrap a') }⦄
+        ⦃minα = record { min = λ a a'. wrap (unwrap a ⊓ unwrap a') }⦄ ⦃leα = _⦄ ⦃ltα = _⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (along-le_iff_le unwrap)
+        (along-lt_iff_lt unwrap) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
+
+pub mod SemilatticeInf where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (unwrap : α → β) ⦃lβ : SemilatticeInf β⦄ where
+    pub along-map-le_iff : (x y : α)
+        → unwrap y ≤ unwrap x ↔ y ≤⟬ Le.mk (λ (a a' : α). lβ.le (unwrap a) (unwrap a')) ⟭ x
+    unfolding ◌≤ᵖ◌
+    along-map-le_iff _ _ = Iff.rfl
+
+    pub along-map-lt_iff : (x y : α)
+        → unwrap y < unwrap x ↔ y <⟬ Lt.mk (λ (a a' : α). lβ.lt (unwrap a) (unwrap a')) ⟭ x
+    unfolding ◌<ᵖ◌
+    along-map-lt_iff _ _ = Iff.rfl
+
+  abbrev pub along {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (wrap : β → α) (unwrap : α → β)
+      (wrap_unwrap : (a : α) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : β) → unwrap (wrap b) ≐ b)
+      ⦃lβ : SemilatticeInf β⦄
+      → SemilatticeInf α
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.semilattice_inf ⦃minα = record { min = λ a a'. wrap (unwrap a ⊓ unwrap a') }⦄
+        ⦃leα = _⦄ ⦃ltα = _⦄ unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+        (along-map-le_iff unwrap) (along-map-lt_iff unwrap) λ _ _. unwrap_wrap _
+
+pub mod SemilatticeSup where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (unwrap : α → β) ⦃lβ : SemilatticeSup β⦄ where
+    pub along-map-le_iff : (x y : α)
+        → unwrap x ≤ unwrap y ↔ x ≤⟬ Le.mk (λ (a a' : α). lβ.le (unwrap a) (unwrap a')) ⟭ y
+    unfolding ◌≤ᵖ◌
+    along-map-le_iff _ _ = Iff.rfl
+
+    pub along-map-lt_iff : (x y : α)
+        → unwrap x < unwrap y ↔ x <⟬ Lt.mk (λ (a a' : α). lβ.lt (unwrap a) (unwrap a')) ⟭ y
+    unfolding ◌<ᵖ◌
+    along-map-lt_iff _ _ = Iff.rfl
+
+  abbrev pub along {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (wrap : β → α) (unwrap : α → β)
+      (wrap_unwrap : (a : α) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : β) → unwrap (wrap b) ≐ b)
+      ⦃lβ : SemilatticeSup β⦄
+      → SemilatticeSup α
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.semilattice_sup ⦃maxα = record { max = λ a a'. wrap (unwrap a ⊔ unwrap a') }⦄
+        ⦃leα = _⦄ ⦃ltα = _⦄ unwrap (LeftInverse.injective {g = wrap} (in_all wrap_unwrap))
+        (along-map-le_iff unwrap) (along-map-lt_iff unwrap) λ _ _. unwrap_wrap _
+
+pub mod Lattice where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (unwrap : α → β) ⦃lβ : Lattice β⦄ where
+    pub along-le_iff : (x y : α)
+        → unwrap x ≤ unwrap y
+          ↔ x ≤⟬ Le.mk (λ (a a' : α). (to_semilattice_inf).le (unwrap a) (unwrap a')) ⟭ y
+    unfolding ◌≤ᵖ◌
+    along-le_iff _ _ = Iff.rfl
+
+    pub along-lt_iff : (x y : α)
+        → unwrap x < unwrap y
+          ↔ x <⟬ Lt.mk (λ (a a' : α). (to_semilattice_inf).lt (unwrap a) (unwrap a')) ⟭ y
+    unfolding ◌<ᵖ◌
+    along-lt_iff _ _ = Iff.rfl
+
+  abbrev pub along {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (wrap : β → α) (unwrap : α → β)
+      (wrap_unwrap : (a : α) → wrap (unwrap a) ≐ a) (unwrap_wrap : (b : β) → unwrap (wrap b) ≐ b)
+      ⦃lβ : Lattice β⦄
+      → Lattice α
+  along wrap unwrap wrap_unwrap unwrap_wrap =
+      Injective.lattice ⦃maxα = record { max = λ a a'. wrap (unwrap a ⊔ unwrap a') }⦄
+        ⦃minα = record { min = λ a a'. wrap (unwrap a ⊓ unwrap a') }⦄ ⦃leα = _⦄ ⦃ltα = _⦄ unwrap
+        (LeftInverse.injective {g = wrap} (in_all wrap_unwrap)) (along-le_iff unwrap)
+        (along-lt_iff unwrap) (λ _ _. unwrap_wrap _) λ _ _. unwrap_wrap _
 
 -- ── rulesets
-pub ruleset simps = (Order.krull_dim-eq-bot_iff, Order.krull_dim-OrderDual,
-    Order.height-top-eq-krull_dim, Order.krull_dim_of_IsSimpleOrder, Order.coheight_of_NoMaxOrder,
-    Order.krull_dim_of_NoMaxOrder, Order.height-eq-zero, Order.height-to_dual,
-    Order.height-coe-WithTop, Order.krull_dim-WithTop, Order.krull_dim_enat, Order.coheight-eq-zero,
-    Order.coheight-eq-zeroᵖ, Order.coheight-pos, LtSeries.height-last-longest_of, Order.height_nat,
-    Order.height_enat, Order.height_of_NoMinOrder, Order.krull_dim_of_NoMinOrder,
-    Order.coheight-top, Order.height-pos, Order.height-coe-WithBot, Order.height-OrderIso,
-    Order.coheight-coe-WithTop, Order.coheight-coe_enat, Order.height-of_dual, Order.height-bot,
-    Order.krull_dim-WithBot, Order.coheight-bot-eq-krull_dim, Order.coheight-coe-WithBot,
-    Order.coheight-to_dual, Order.coheight-of_dual)
-
-pub ruleset gcongr = (Order.height-StrictMono, Order.coheight-StrictAnti, Order.height_mono-gcongr,
-    Order.coheight_anti-gcongr)
-
-pub ruleset grw_rules = (Order.height_mono-gcongr, Order.coheight_anti-gcongr)
+pub ruleset simps = (inf-lt_left, inf-eq-sup, inf-lt-sup, left_lt-sup, inf-lt_right, right_lt-sup,
+    of_dual-inf, sup-eq-inf, to_dual-inf, of_dual-sup, to_dual-sup)

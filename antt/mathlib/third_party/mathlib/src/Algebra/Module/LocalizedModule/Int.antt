@@ -1,295 +1,150 @@
--- Copyright (c) 2024 Christian Merten. All rights reserved.
+-- Copyright (c) 2022 Jujian Zhang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Andrew Yang, Jujian Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Integer elements of a localized module
---
--- This is a mirror of the corresponding notion for localizations of rings.
---
--- ## Main definitions
---
--- * `IsLocalizedModule.IsInteger` is a predicate stating that `m : M'` is in the image of `M`
+-- # Equivalence between `IsLocalizedModule` and `IsLocalization`
 
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower-left, MulAction-to_semigroup_action, SemigroupAction-to_smul, mul-smul, smul-smul,
-    smul_comm_class_self
+from mathlib.Algebra.Algebra.Basic use algebra_map_smul
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Hom.Defs use MonoidHom-coded
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, CommMagma-to_mul,
-    CommSemigroup-to_comm_magma, Semigroup-to_mul, mul_comm
-from mathlib.Algebra.Group.Submonoid.Defs use
-    Submonoid, Submonoid-mul, Submonoid-set_like, Submonoid-set_like-sort, Submonoid-to_comm_monoid,
-    Submonoid-to_monoid
-from mathlib.Algebra.Group.Submonoid.DistribMulAction use Submonoid-distrib_mul_action
-from mathlib.Algebra.Group.Submonoid.MulAction use
-    Submonoid-mul_action, Submonoid-smul, Submonoid-smul_comm_class_left
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-fun_like, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid
+from mathlib.Algebra.Group.Semigroup use mul_comm
+from mathlib.Algebra.Group.Submonoid.Defs use Submonoid, Submonoid-set_like, Submonoid-set_like-sort
+use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
+from mathlib.Algebra.Group.Units.Defs use IsUnit
+from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid
 from mathlib.Algebra.Module.LocalizedModule.Basic use IsLocalizedModule
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-set_like, Submodule-set_like-coe
-from mathlib.Algebra.Module.Submodule.Pointwise use
-    Submodule-pointwise_add_comm_monoid, Submodule-pointwise_distrib_mul_action
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use
     CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    CommSemiring-to_semiring, Distrib-to_mul, NonUnitalCommSemiring-to_comm_semigroup,
-    Semiring-to_monoid, distrib_of_semiring
+    NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring-to_add_comm_monoid
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Data.Fintype.Basic.Nonempty
-from mathlib.Instances.Parts.Data use basics, sets
+from mathlib.Instances.Parts.Ring use algebra_homs, modules, semirings, set_like
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, enc, in_and, in_eq, in_ex, in_exists, in_refl, nonempty_elim, obtain,
-    of_true, out_eq, subst, subst⁻¹, sym, Ω, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Finset, Finset-set_like, Finset-set_like-coe, Finset-set_like-sort, Set,
-    id, smul_of_mul, ◌''◌
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-insert
-  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
-  pub from mathlib.Data.Finset.Basic.Finset use insert-erase
-  pub from mathlib.Data.Finset.Erase.Finset use erase, not_mem-erase
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+    Coded, El-mere, ap, obtain, refl, subst, sym, ∃, ∥∥₁_mere, ↥◌, ◌*◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use and_congr
+from mathlib.RingTheory.Localization.Defs use IsLocalization
+use std.Logic.Iff
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use mem-algebra_map_submonoid_of_mem
+  pub from mathlib.Algebra.Algebra.Bilinear.Algebra use lmul, lmul-IsUnit_iff
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map_apply, smul_def
+  unfoldable pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map_submonoid
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+pub mod IsLocalization where
+  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use iff, mk', smul-mk'_self
 pub mod IsLocalizedModule where
-  pub from mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule use eq_iff_exists, surj
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul, map-smul_of_tower
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use smul-mem-smul-Set
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem, smul-mem, zero-memᵖ
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-span, span-smul
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.BigOperators.Submonoid use coe-finset_prod
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use mul, to_comm_monoid, to_monoid
-  pub from mathlib.Algebra.Group.Submonoid.MulAction.Submonoid use
-      smul, smul_comm_class_left, smul_def
+  pub from mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule use
+      iff, mk', mk'_cancel', smul_inj
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
 
 pub mod IsLocalizedModule where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M') where
-    unfoldable pub IsIntegerᵖ : (x : M') → Ω
-    IsIntegerᵖ x = x ∈ᵖ LinearMap.range f
+  pub iff_IsLocalization {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {Aₛ : Type μ}
+      ⦃cAₛ : Coded Aₛ⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sAₛ : CommSemiring Aₛ⦄
+      ⦃algAAₛ : Algebra A Aₛ⦄ ⦃algRAₛ : Algebra R Aₛ⦄ ⦃stR : IsScalarTower R A Aₛ⦄ {S : Submonoid R}
+      → IsLocalizedModule S (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R A Aₛ))
+        ↔ IsLocalization (Algebra.algebra_map_submonoid A S) Aₛ
+  unfolding AlgHom.to_linear_map Algebra.algebra_map_submonoid DFunLike.coe IsScalarTower.to_alg_hom
+  iff_IsLocalization {R} {A} {Aₛ} {S} = Iff.trans (iff S _) (
+      Iff.trans
+        (and_congr
+          (λ h y. obtain (unmem y.0 y.1) λ x hx.
+              subst IsUnit
+                (IsScalarTower.algebra_map_apply R A Aₛ x ∙ ap (λ a. ⟦ algebra_map A Aₛ ⟧ a) hx.1)
+                (Algebra.lmul-IsUnit_iff.0
+                  (subst IsUnit (sym (AlgHom.commutes (Algebra.lmul R Aₛ) x)) (h (x, hx.0)))),
+            λ h x. subst IsUnit (AlgHom.commutes (Algebra.lmul R Aₛ) x.0) (
+              Algebra.lmul-IsUnit_iff.1 (
+                subst IsUnit (sym (IsScalarTower.algebra_map_apply R A Aₛ x.0))
+                  (h (⟦ algebra_map R A ⟧ x.0, mem x.0 x.1)))))
+          (and_congr
+            (λ h z. obtain (h z) λ p e. ∣ ((p.0, (⟦ algebra_map R A ⟧ p.1.0, mem p.1.0 p.1.1)),
+                ap (λ a. z * a) (sym (IsScalarTower.algebra_map_apply R A Aₛ p.1.0))
+                  ∙ mul_comm z _
+                  ∙ sym (Algebra.smul_def p.1.0 z)
+                  ∙ e) ∣₁,
+              λ h y. obtain (h y) λ p e. obtain (unmem p.1.0 p.1.1) λ r hr. ∣ ((p.0, (r, hr.0)),
+                Algebra.smul_def r y
+                  ∙ mul_comm _ y
+                  ∙ ap (λ a. y * a)
+                      (IsScalarTower.algebra_map_apply R A Aₛ r
+                        ∙ ap (λ a. ⟦ algebra_map A Aₛ ⟧ a) hr.1)
+                  ∙ e) ∣₁)
+            (λ h x y e. obtain (h x y e) λ c ec. ∣ ((⟦ algebra_map R A ⟧ c.0, mem c.0 c.1),
+                sym (Algebra.smul_def c.0 x) ∙ ec ∙ Algebra.smul_def c.0 y) ∣₁,
+              λ h x y e. obtain (h x y e) λ c ec. obtain (unmem c.0 c.1) λ r hr. ∣ ((r, hr.0),
+                Algebra.smul_def r x
+                  ∙ ap (λ a. a * x) hr.1
+                  ∙ ec
+                  ∙ sym (Algebra.smul_def r y ∙ ap (λ a. a * y) hr.1)) ∣₁)))
+        (Iff.symm (IsLocalization.iff _ Aₛ)))
+    where
+      mem : (r : R) → r ∈ S → ⟦ algebra_map R A ⟧ r ∈ Algebra.algebra_map_submonoid A S
+      mem r h = Submonoid.mem-map.1 (∣ (r, (h, refl)) ∣₁)
 
-    -- Given `x : M'`, `M'` a localization of `M` via `f`, `IsInteger f x` iff `x`
-    -- is in the image of the localization map `f`.
-    abbrev pub IsInteger : (x : M') → Type 0
-    IsInteger x = El (IsIntegerᵖ x)
+      unmem :
+          (a : A) → a ∈ Algebra.algebra_map_submonoid A S → ∃ λ r. r ∈ S × ⟦ algebra_map R A ⟧ r ≡ a
+      unmem a h = Submonoid.mem-map.0 h
 
-  pub mod IsInteger where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-        ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M') where
-      pub zero : (IsInteger f) 𝟘
-      unfolding IsIntegerᵖ
-      zero = of_true (simp Submodule.zero-memᵖ)
+instance pub is_localized_module_to_alg_hom {ℓ κ μ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) {A : Type κ} ⦃cA : Coded A⦄
+    {Aₛ : Type μ} ⦃cAₛ : Coded Aₛ⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄
+    ⦃sAₛ : CommSemiring Aₛ⦄ ⦃algAAₛ : Algebra A Aₛ⦄ ⦃algRAₛ : Algebra R Aₛ⦄
+    ⦃stR : IsScalarTower R A Aₛ⦄ ⦃locAS : IsLocalization (Algebra.algebra_map_submonoid A S) Aₛ⦄
+    → IsLocalizedModule S (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R A Aₛ))
+is_localized_module_to_alg_hom S ⦃locAS⦄ = IsLocalizedModule.iff_IsLocalization.1 locAS
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-        ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ {f : M →ₗ⟨ R ⟩ M'} {x : M'} where
-      pub fold : (h : x ∈ LinearMap.range f) → IsInteger f x
-      unfolding IsIntegerᵖ
-      fold h = h
+pub mod IsLocalizedModule where
+  -- `A` is a localization of a commutative semiring `R` with respect to `S` iff
+  -- the associated linear map `R →ₗ⟨ R ⟩ A` is a localization of modules with respect to `S`.
+  pub iff_IsLocalization' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) (A : Type κ)
+      ⦃cA : Coded A⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄
+      → IsLocalizedModule S (Algebra.linear_map R A) ↔ IsLocalization S A
+  unfolding AlgHom.to_linear_map Algebra.algebra_map_submonoid Algebra.linear_map DFunLike.coe
+      IsScalarTower.to_alg_hom Submonoid.map
+  iff_IsLocalization' {R} S A =
+      subst (λ T. IsLocalizedModule S (Algebra.linear_map R A) ↔ IsLocalization T A)
+        (Submonoid.map-id S) iff_IsLocalization
 
-      pub «unfold» : (h : IsInteger f x) → x ∈ LinearMap.range f
-      unfolding IsIntegerᵖ
-      «unfold» h = h
+instance pub is_localized_module_linear_map {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) (A : Type κ) ⦃cA : Coded A⦄
+    ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃locSA : IsLocalization S A⦄
+    → IsLocalizedModule S (Algebra.linear_map R A)
+is_localized_module_linear_map S A = grind IsLocalizedModule.iff_IsLocalization'
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {M : Type κ} ⦃cM : Coded M⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-        ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M') where
-      pub add : {x y : M'} (hx : IsInteger f x) (hy : IsInteger f y) → IsInteger f (x + y)
-      unfolding IsIntegerᵖ LinearMap.range
-      add hx hy = grind Submodule.add-mem
+pub mod IsLocalization where
+  -- `IsLocalization.mk'` agrees with `IsLocalizedModule.mk'`.
+  pub mk'-algebra_map-eq-mk' {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {Aₛ : Type μ}
+      ⦃cAₛ : Coded Aₛ⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sAₛ : CommSemiring Aₛ⦄
+      ⦃algAAₛ : Algebra A Aₛ⦄ ⦃algRAₛ : Algebra R Aₛ⦄ ⦃stR : IsScalarTower R A Aₛ⦄ {S : Submonoid R}
+      ⦃locAS : IsLocalization (Algebra.algebra_map_submonoid A S) Aₛ⦄ {x : A} {s : ↥ S}
+      → mk' Aₛ x (⟦ algebra_map R A ⟧ s.0, Algebra.mem-algebra_map_submonoid_of_mem s)
+        ≡ IsLocalizedModule.mk' (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R A Aₛ)) x s
+  unfolding AlgHom.to_linear_map DFunLike.coe IsScalarTower.to_alg_hom
+  mk'-algebra_map-eq-mk' {R} {A} {Aₛ} {S} {x} {s} =
+      let g = AlgHom.to_linear_map (IsScalarTower.to_alg_hom R A Aₛ) in
+      (IsLocalizedModule.smul_inj g s _ _).0 (
+        sym (algebra_map_smul A s.0 _)
+        ∙ smul-mk'_self {M = Algebra.algebra_map_submonoid A S}
+        ∙ sym (IsLocalizedModule.mk'_cancel' g x s))
 
-      pub smul : {a : R} {x : M'} (hx : IsInteger f x) → IsInteger f (a • x)
-      unfolding IsIntegerᵖ
-      smul {a} hx = Submodule.smul-mem (LinearMap.range f) a hx
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M') where
-    -- Each element `x : M'` has an `S`-multiple which is an integer.
-    pub exists_integer_multiple :
-        ⦃lmSf : IsLocalizedModule S f⦄ (x : M') → ∃ λ (a : ↥ S). IsInteger f (a.0 • x)
-    unfolding IsIntegerᵖ ◌∈ᵖ◌
-    exists_integer_multiple x =
-        obtain (surj S f x) λ p h. ∣ (p.1, LinearMap.mem-range.1 (∣ (p.0, sym h) ∣₁)) ∣₁
-
-    -- We can clear the denominators of a `Finset`-indexed family of fractions.
-    pub exist_integer-multiples {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset ι) (g : ι → M')
-        → ∃ λ (b : ↥ S). (i : ι) → i ∈ s → IsInteger f (b.0 • g i)
-    unfolding IsIntegerᵖ
-    exist_integer-multiples {ι} s g = ∣ (∏∈ s λ j. (sp j).0.1,
-        λ i hi.
-          unfold LinearMap.range Set Set.range Submodule.copy ◌∈ᵖ◌ in
-          in_ex (∏∈ (Finset.erase ⦃dα = d⦄ s i) (λ j. (sp j).0.1.0) • (sp i).0.0)
-            (in_eq (e i hi))) ∣₁
-      where
-        c : CommMonoid (↥ S)
-        c = Submonoid.to_comm_monoid S
-
-        d : DecidableEq ι
-        d = λ a b. Classical.prop_decidable _
-
-        h : (i : ι) → ∃ λ (x : M × ↥ S). El (x.1.0 • g i ≡ᵖ ⟦ f ⟧ x.0)
-        h i = ∥∥₁_map (surj S f (g i)) λ (x, q). (x, in_eq (sym (Submonoid.smul_def x.1 (g i)) ∙ q))
-
-        sp : (i : ι) → (x : M × ↥ S) × (x.1.0 • g i ≡ ⟦ f ⟧ x.0)
-        sp i =
-            (Classical.choose (in_exists (h i)), out_eq (Classical.choose_spec (in_exists (h i))))
-
-        e : (i : ι)
-            → i ∈ s
-            → ⟦ f ⟧ (∏∈ (Finset.erase ⦃dα = d⦄ s i) (λ j. (sp j).0.1.0) • (sp i).0.0)
-              ≡ (∏∈ s λ j. (sp j).0.1).0 • g i
-        e i hi =
-            LinearMap.map-smul_of_tower f (∏∈ (Finset.erase ⦃dα = d⦄ s i) λ j. (sp j).0.1.0)
-              (sp i).0.0
-            ∙ ap (λ z. ∏∈ (Finset.erase ⦃dα = d⦄ s i) (λ j. (sp j).0.1.0) • z) (sym (sp i).1)
-            ∙ sym (mul-smul (∏∈ (Finset.erase ⦃dα = d⦄ s i) λ j. (sp j).0.1.0) (sp i).0.1.0 (g i))
-            ∙ ap (λ z. z • g i)
-                (mul_comm (∏∈ (Finset.erase ⦃dα = d⦄ s i) λ j. (sp j).0.1.0) (sp i).0.1.0
-                  ∙ sym (Finset.prod-insert ⦃dι = d⦄ (Finset.not_mem-erase ⦃dα = d⦄ i s))
-                  ∙ ap (λ t. ∏∈ t λ j. (sp j).0.1.0) (Finset.insert-erase ⦃dα = d⦄ hi)
-                  ∙ sym (Submonoid.coe-finset_prod S (λ j. (sp j).0.1) s))
-
-    -- We can clear the denominators of a finite indexed family of fractions.
-    pub exist_integer-multiples_of_Finite {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ ⦃lmSf : IsLocalizedModule S f⦄ (g : ι → M')
-        → ∃ λ (b : ↥ S). (i : ι) → IsInteger f (b.0 • g i)
-    exist_integer-multiples_of_Finite {ι} g = nonempty_elim (Nonempty.fintype ι) λ F.
-        obtain (exist_integer-multiples (Finset.univ ⦃ftα = F⦄) g)
-          λ b hb. ∣ (b, λ i. hb i (Finset.mem-univ ⦃ftα = F⦄ i)) ∣₁
-
-    -- We can clear the denominators of a finite set of fractions.
-    pub exist_integer-multiples_of_Finset : ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset M')
-        → ∃ λ (b : ↥ S). (a : M') → a ∈ s → IsInteger f (b.0 • a)
-    exist_integer-multiples_of_Finset s = exist_integer-multiples s λ a. a
-
-    -- A choice of a common multiple of the denominators of a `Finset`-indexed family of fractions.
-    unfoldable pub common_denom {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset ι) (g : ι → M') → ↥ S
-    common_denom s g = Exists.choose (enc (exist_integer-multiples s g))
-
-    integer_multiple-exists_preimage {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset ι) (g : ι → M')
-        (i : ↥ s)
-        → El
-            (∃ᵖ λ (y : M). ⟦ f ⟧ y ≡ᵖ (Exists.choose (enc (exist_integer-multiples s g))).0 • g i.0)
-    unfolding IsIntegerᵖ LinearMap.range Set Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌
-    integer_multiple-exists_preimage s g i =
-        Exists.choose_spec (enc (exist_integer-multiples s g)) ⬝ i.0 ⬝ i.1
-
-    -- The numerator of a fraction after clearing the denominators
-    -- of a `Finset`-indexed family of fractions.
-    unfoldable pub integer_multiple {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset ι) (g : ι → M')
-        (i : ↥ s)
-        → M
-    unfolding IsIntegerᵖ LinearMap.range Set Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌
-    integer_multiple s g i =
-        Exists.choose (Exists.choose_spec (enc (exist_integer-multiples s g)) ⬝ i.0 ⬝ i.1)
-
-  pub map-integer_multiple {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M') {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset ι) (g : ι → M') (i : ↥ s)
-      → ⟦ f ⟧ (integer_multiple S f s g i) ≡ common_denom S f s g • g i.0
-  unfolding common_denom integer_multiple
-  map-integer_multiple {R} S {M} {M'} f s g i = rw (Submonoid.smul_def {M' = R} {α = M'}) (
-      out_eq (
-        Exists.choose_spec {p = λ (y : M). ⟦ f ⟧ y ≡ᵖ (common_denom S f s g).0 • g i.0}
-          (dec (integer_multiple-exists_preimage S f s g i))))
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) {M : Type κ}
-      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄
-      ⦃mM' : AddCommMonoid M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M') where
-    -- A choice of a common multiple of the denominators of a finite set of fractions.
-    unfoldable pub common_denom_of_finset : ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset M') → ↥ S
-    common_denom_of_finset s = common_denom S f s id
-
-    -- The finset of numerators after clearing the denominators of a finite set of fractions.
-    unfoldable pub finset_integer_multiple :
-        ⦃dM : DecidableEq M⦄ ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset M') → Finset M
-    finset_integer_multiple s = Finset.image (λ t. integer_multiple S f s id t) (Finset.attach s)
-
-    pub finset_integer_multiple-image :
-        ⦃dM : DecidableEq M⦄ ⦃lmSf : IsLocalizedModule S f⦄ (s : Finset M')
-        → ⟦ f ⟧ '' ⟦ finset_integer_multiple s ⟧ ≡ common_denom_of_finset s • ⟦ s ⟧
-    unfolding common_denom_of_finset finset_integer_multiple Set Set.image ◌∈ᵖ◌
-    finset_integer_multiple-image s =
-        let c = common_denom_of_finset s in
-        let g = integer_multiple S f s id in
-        let m = map-integer_multiple S f s id in
-        rw Finset.coe-image (
-          Set.ext λ x.
-            (λ a.
-                obtain {P = λ w'. w' ∈ g '' ⟦ Finset.attach s ⟧ × ⟦ f ⟧ w' ≡ x} (dec a) λ w' (l, r).
-                  obtain {P = λ y. y ∈ ⟦ Finset.attach s ⟧ × g y ≡ w'} (dec l) λ y (_, r').
-                    subst (◌∈ c • ⟦ s ⟧) (rw (← r') at r)
-                      (rw (m y) (Set.mem-image_of_mem (λ (z : M'). c.0 • z) (dec y.1))),
-              λ a. obtain {P = λ z. z ∈ ⟦ s ⟧ × c.0 • z ≡ x} (dec a) λ z (hz, r).
-                let y : ↥ s = (z, hz) in
-                subst (◌∈ ⟦ f ⟧ '' (g '' ⟦ Finset.attach s ⟧)) r (
-                  dec (
-                    in_ex (g y)
-                      (in_and (in_ex y (in_and (Finset.mem-attach s y) in_refl)) (in_eq (m y)))))))
-
-    pub smul-mem-finset_integer_multiple-span :
-        ⦃dM : DecidableEq M⦄ ⦃lmSf : IsLocalizedModule S f⦄ (x : M) (s : Finset M')
-        (hx : ⟦ f ⟧ x ∈ Submodule.span R ⟦ s ⟧)
-        → ∃ λ (m : ↥ S). m • x ∈ Submodule.span R ⟦ finset_integer_multiple s ⟧
-    unfolding DFunLike.coe DistribSMul.to_linear_map Set Set.image SetLike.coe Submodule.map ◌∈ᵖ◌
-    smul-mem-finset_integer_multiple-span x s hx =
-        let l = Submonoid.to_monoid S in
-        let l₄ = Submonoid.smul_comm_class_left S in
-        let y = common_denom_of_finset s in
-        let T = ⟦ finset_integer_multiple s ⟧ in
-        let P = Submodule.span R T in
-        let z = y.0 • x in
-        let d = y.0 • ⟦ f ⟧ x in
-        let hx' : d ∈ ◌•◌ ⦃i = Submonoid.smul S⦄ y (Submodule.span R ⟦ s ⟧) =
-          dec (Set.smul-mem-smul-Set {a = y.0} (dec hx)) in
-        obtain {P = λ x'. x' ∈ ⟦ P ⟧ × ⟦ f ⟧ x' ≡ ⟦ f ⟧ z}
-          (dec (
-            subst⁻¹ (⟦ f ⟧ z ∈◌) (Submodule.map-span f T) (
-              subst⁻¹ (◌∈ Submodule.span R (⟦ f ⟧ '' T)) (LinearMap.map-smul f y.0 x) (
-                subst (d ∈◌)
-                  (sym (
-                      Submodule.span-smul ⦃mα = l⦄ ⦃actαM = Submonoid-distrib_mul_action S⦄
-                        ⦃scα = l₄⦄ y ⟦ s ⟧)
-                    ∙ ap (Submodule.span R) (sym (finset_integer_multiple-image s)))
-                  hx'))))
-          λ x' (h₁, h₂). obtain ((eq_iff_exists S f).0 h₂) λ a ha. ∣ (◌*◌ ⦃i = Submonoid.mul S⦄ a y,
-            subst (◌∈ P) (ha ∙ smul-smul ⦃mM = l⦄ ⦃actMα = Submonoid-mul_action S⦄ a y x)
-              (Submodule.smul-mem P a.0 (dec h₁))) ∣₁
-
--- ── rulesets
-pub ruleset simps = (IsLocalizedModule.map-integer_multiple)
+  -- `IsLocalization.mk'` agrees with `IsLocalizedModule.mk'`.
+  pub mk'-eq-mk' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (S : Submonoid R) (A : Type κ)
+      ⦃cA : Coded A⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃locSA : IsLocalization S A⦄
+      (x : R) (s : ↥ S)
+      → mk' A x s ≡ IsLocalizedModule.mk' (Algebra.linear_map R A) x s
+  mk'-eq-mk' {R} S A x s = (IsLocalizedModule.smul_inj (Algebra.linear_map R A) s _ _).0 (
+      smul-mk'_self
+      ∙ sym (Algebra.linear_map_apply R A x)
+      ∙ sym (IsLocalizedModule.mk'_cancel' (Algebra.linear_map R A) x s))

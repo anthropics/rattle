@@ -1,123 +1,112 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds of a builder's places between calls.
+-- All that a `Writer` knows of its builder, and what each of the builder's calls makes of it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.body.specs.Storage use Stored, is_reached_by
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.body.specs.Internal.Arming use AreComplete, IsComplete, armed, first_arms, is_at_start
+from Rattle.body.specs.Internal.Awaiting use awaits_among, begun_await, marks_of
+from Rattle.body.specs.Internal.Building use span, starts_of
+from Rattle.body.specs.Ranges use IsInside
+from Rattle.body.specs.Storage use within
+from Rattle.body.specs.Writer.Levels use level_of
+from Rattle.body.specs.Writer.Writing use
+    HasVariable, View, branching, closing, ending, opening, pushing, seen, unused
 from Rattle.body.types use
-    function-Declaration as Declaration, handle-Variable as Variable, place-Entry as Entry,
-    place-Place as Place, place-Step as Step
-from Rattle.types.types use table-Ty as Ty
-from native.List use get_elem?, length
-from std.Bool use false
-from std.List use List
-from std.Option use Option, none as None, some as Some
+    builder-Builder as Builder, builder-Unfinished as Unfinished, handle-Variable as Variable,
+    handle-Variables as Variables, statement-Await as Await, statement-Statement as Statement
+from RattleLemmas.Options use IfSome, option_to_list
+from RattleLemmas.Quantifiers use All
+from native.List use drop, get_elem?, length, take
+from std.Bool use Bool, false, true
+from std.List use List, [], reverse, ◌++◌, ◌∷◌
+from std.Option use Option, map, none as None, some as Some
 from std.Path use ◌≡◌
 
-pub record Placing : Type 0 where
-  pub declarations : List Declaration
-  pub places : List Entry
-  pub roots : List Place
-  pub flagged : List Place
+pub record Progress : Type 0 where
+  pub seen : View
+  pub first_arms : List Bool
+  pub is_at_start : Bool
+  -- What a handle of `variables` points into.
+  pub listed : List Variable
+  -- Those that were begun, in written order.
+  pub awaits : List Await
+  -- How many of them came before the body's end, if it has ended.
+  pub before_end : Option ℕ
 
-abbrev pub placing : Stored → Placing
-placing it = record {
-  declarations = it.declarations;
-  places = it.places;
-  roots = it.roots;
-  flagged = it.flagged;
+abbrev pub progress : Builder → Progress
+progress it =
+    let marks = marks_of it.tables.nodes it.open in
+    record {
+      seen = seen it;
+      first_arms = first_arms (reverse it.open) (starts_of it.arm_starts);
+      is_at_start = is_at_start (reverse it.open) (length it.tables.nodes);
+      listed = it.tables.variables;
+      awaits = awaits_among marks;
+      before_end = map (λ end. length (awaits_among (take end marks))) it.body_end;
+    }
+
+abbrev pub nothing_yet : Progress
+nothing_yet = record {
+  seen = unused;
+  first_arms = [];
+  is_at_start = false;
+  listed = [];
+  awaits = [];
+  before_end = None;
 }
 
-abbrev pub place_at : ℕ → Place
-place_at index = record { field-0 = index }
+mod _ (it : Progress) where
+  abbrev pub seeing : View → Progress
+  seeing view = record it { seen = view }
 
-abbrev pub fresh : Variable → Ty → (from : Option (Place × Step)) (earlier : Option Place) → Entry
-fresh root ty from earlier = record {
-  root = root;
-  ty = ty;
-  from = from;
-  last_child = None;
-  earlier_sibling = earlier;
-  flag = None;
-}
+  abbrev pub listing : List Variable → Progress
+  listing more = record it { listed = it.listed ++ more }
 
-mod _ (places : List Entry) where
-  abbrev pub HasEntry : (place : ℕ) → (Entry → Type 0) → Type 0
-  HasEntry place Holds = (entry : Entry) × (get_elem? places place ≡ Some entry) × Holds entry
+  abbrev pub handle_of : List Variable → Variables
+  handle_of more = record { field-0 = span (length it.listed) (length (it.listed ++ more)) }
 
-  -- So many earlier siblings lead from `next` to the place.
-  abbrev pub Leads : (steps : ℕ) (next : Option Place) (place : ℕ) → Type 0
-  Leads zero next place = next ≡ Some (place_at place)
-  Leads (suc _) None _ = ⊥
-  Leads (suc steps) (Some next) place =
-      HasEntry next.field-0 λ entry. Leads steps entry.earlier_sibling place
+  abbrev pub writing : Statement → Progress
+  writing statement = record it { seen = pushing it.seen statement; is_at_start = false }
 
-  abbrev pub IsListed : (first : Option Place) (place : ℕ) → Type 0
-  IsListed first place = (steps : ℕ) × Leads steps first place
+  abbrev pub beginning : Unfinished → Progress
+  beginning statement = record it {
+    seen = opening it.seen (level_of statement false);
+    first_arms = false ∷ it.first_arms;
+    is_at_start = true;
+    awaits = it.awaits ++ option_to_list (begun_await statement);
+  }
 
-  abbrev pub ListsNone : (first : Option Place) (parent : Place) → Step → Type 0
-  ListsNone first parent step =
-      (place : ℕ) (entry : Entry)
-      → get_elem? places place ≡ Some entry
-      → IsListed first place
-      → is_reached_by parent step entry ≡ false
+  abbrev pub arming : (is_otherwise : Bool) → Progress
+  arming is = record it {
+    seen = branching it.seen is;
+    first_arms = armed it.is_at_start it.first_arms;
+  }
 
-  -- What `find` ensures when it finds nothing.
-  abbrev pub FindsNone : (parent : Place) → Step → Type 0
-  FindsNone parent step = HasEntry parent.field-0 λ above. ListsNone above.last_child parent step
+  abbrev pub completing : (statements : List Statement) → Progress
+  completing all = record it {
+    seen = closing it.seen all;
+    first_arms = drop 1 it.first_arms;
+    is_at_start = false;
+  }
 
-mod _ (it : Placing) where
-  pub record IsVariable (place : ℕ) (root : Variable) (ty : Ty) : Type 0 where
-    pub is_root : get_elem? it.roots root.field-0 ≡ Some (place_at place)
-    pub declared : Declaration
-    pub is_declared : get_elem? it.declarations root.field-0 ≡ Some declared
-    pub has_type : declared.ty ≡ ty
+  abbrev pub canceling : Progress
+  canceling = record it { seen = ending it.seen; before_end = Some (length it.awaits) }
 
-  pub record IsChild (place : ℕ) (root : Variable) (parent : Place) (step : Step) : Type 0 where
-    pub is_later : parent.field-0 < place
-    pub above : Entry
-    pub has_parent : get_elem? it.places parent.field-0 ≡ Some above
-    pub same_root : above.root ≡ root
-    -- So `find` misses no place.
-    pub is_listed : IsListed it.places above.last_child place
-    pub is_first : (earlier : ℕ) (other : Entry)
-        → earlier < place
-        → get_elem? it.places earlier ≡ Some other
-        → is_reached_by parent step other ≡ false
+  abbrev pub CanComplete : Type 0
+  CanComplete = IsComplete it.seen.opened it.first_arms
 
-  abbrev pub IsPlace : (place : ℕ) → Variable → Ty → (from : Option (Place × Step)) → Type 0
-  IsPlace place root ty None = IsVariable place root ty
-  IsPlace place root _ (Some (parent, step)) = IsChild place root parent step
+  pub record IsAwait (index : ℕ) (its : Await) : Type 0 where
+    pub state : its.state ≡ index + 1
+    pub inside : IsInside it.listed its.kept.field-0
+    pub declared : All (HasVariable it.seen) (within it.listed its.kept.field-0)
 
-  abbrev pub IsRoot : (variable : ℕ) → Place → Type 0
-  IsRoot variable place =
-      HasEntry it.places place.field-0
-        λ entry. (entry.root.field-0 ≡ variable) × (entry.from ≡ None)
+  pub record AreAwaits : Type 0 where
+    pub each : (index : ℕ) (its : Await) → get_elem? it.awaits index ≡ Some its → IsAwait index its
+    pub in_body : IfSome it.before_end λ count. count ≡ length it.awaits
 
-  abbrev pub IsFlagged : (flag : ℕ) → Place → Type 0
-  IsFlagged flag place = HasEntry it.places place.field-0 λ entry. entry.flag ≡ Some flag
-
-  pub record HasPlaces : Type 0 where
-    pub places : (place : ℕ) (entry : Entry)
-        → get_elem? it.places place ≡ Some entry
-        → IsPlace place entry.root entry.ty entry.from
-    pub roots : (variable : ℕ) (place : Place)
-        → get_elem? it.roots variable ≡ Some place
-        → IsRoot variable place
-    pub root_count : length it.roots ≡ length it.declarations
-    pub flags : (place : ℕ) (entry : Entry) (flag : ℕ)
-        → get_elem? it.places place ≡ Some entry
-        → entry.flag ≡ Some flag
-        → get_elem? it.flagged flag ≡ Some (place_at place)
-    pub flagged :
-        (flag : ℕ) (place : Place) → get_elem? it.flagged flag ≡ Some place → IsFlagged flag place
-
--- Whatever is declared and flagged, what held of the old places holds of the new ones.
-abbrev pub KeepsPlaces : (roots : List Place) (old new : List Entry) → Type 0
-KeepsPlaces roots old new =
-    (declarations : List Declaration) (flagged : List Place)
-    → HasPlaces
-        (record { declarations = declarations; places = old; roots = roots; flagged = flagged })
-    → HasPlaces
-        (record { declarations = declarations; places = new; roots = roots; flagged = flagged })
+  -- What holds of a writer between calls.
+  pub record IsOrderly (await_count : ℕ) : Type 0 where
+    pub switches : AreComplete it.seen.opened it.first_arms
+    pub awaits : AreAwaits
+    pub count : await_count ≡ length it.awaits

@@ -1,431 +1,278 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The formal differences are whole multiples of a step, and aren't all 0. The true ones are smaller than that step.
+-- What taking each node from 0 to m once more does to the denominators and the sizes of divided differences.
 
+use Prim.Native.Nat as N
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌^◌ as ◌^ℕ◌, ◌≤◌ as ◌≤ℕ◌
 from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use
-    Derives, Family, cancel, derives-sum, either, factorial, run
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Formal use
-    IsAlive, IsChain, are_whole, denominator, formal, formal-derives, never_vanishes, rounds-up_to
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use
-    IsCommon, Whole, inverse, one_round, rounds, sizes, whole-mul, whole-small, whole-sub, ≤±-mul,
-    ◌≤±◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Series use
-    gain, series, truncated, truncated-at, truncated-derives, truncated-size, weighted
+    Derives, Divides, Family, apart, difference, difference-run, either, factorial, over, run, swap
 from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, square, ◌&◌, ◌✕◌
-from native.Nat use one-le-pow, pow-add, pow-le-pow_right, pow-suc
-from reals.Rational.Rat use inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatFacts use nat-suc, ℚ_discrete
-from reals.Rational.RatLaws use //_nonneg, mul-inv, nat-add, nat-mul, nat_mono, ℚ_algebra
-from reals.Solver.Order use mul_cancel
+from native.Decide use dec_le, ℕ_discrete
+from reals.Rational.Rat use inv, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatFacts use nat-suc
+from reals.Rational.RatLaws use //_nonneg, inv-zero, mul-inv, nat-add, nat-mul, nat_mono
 from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-unfoldable pub two : ℕ → ℚ
-two e = nat (2 ^ℕ e)
+abbrev pub rounds : (m n : ℕ) → List ℕ
+rounds m zero = []
+rounds m (suc n) = run m 0 (rounds m n)
 
-pub two-is : (e : ℕ) → two e ≡ nat (2 ^ℕ e)
-unfolding two
-two-is e = refl
+abbrev pub upto : (ℕ → ℚ) → ℕ → ℚ
+upto f zero = 𝟘
+upto f (suc a) = f a + upto f a
 
-pub one-≤-two : (e : ℕ) → 𝟙 ≤ two e
-one-≤-two e = lin (two-is e & nat_mono 1 _ (one-le-pow e 2 omega)) (reify atom) unfold follows in tt
+over-run : (f : ℕ → ℚ) (m a end : ℕ) (ρ : List ℕ)
+    → suc (a +ℕ m) ≡ end
+    → over f (run m a ρ) + upto f a ≡ upto f end + over f ρ
+over-run f zero a end ρ e =
+    let same : f a + upto f a ≡ upto f end = ap (upto f) {x = suc a} (omega only e) in
+    lin same (reify atom) unfold follows in tt
+over-run f (suc m) a end ρ e =
+    lin (over-run f m (suc a) end (a ∷ ρ) (omega only e)) (reify atom) unfold follows in tt
 
-pub two-add : (a b c : ℕ) → c ≡ a +ℕ b → two c ≡ two a * two b
-unfolding two
-two-add a b c e = ap (λ it. nat (2 ^ℕ it)) e ∙ ap nat (pow-add 2 a b) ∙ nat-mul _ _
-
-pub two_mono : (a b : ℕ) → a ≤ℕ b → two a ≤ two b
-unfolding two
-two_mono a b h = nat_mono _ _ (pow-le-pow_right {n = 2} omega h)
-
--- A quarter of the second is at least the first.
-quarter : (a b : ℕ) → a +ℕ 2 ≤ℕ b → nat 4 * two a ≤ two b
-quarter a b h =
-    let four : two 2 ≡ nat 4 = two-is 2 in
-    lin (two_mono _ _ h & two-add a 2 _ refl & multiple (two a) four) (reify atom)
-      unfold follows in tt
-
--- For an x up to `most` with that many `places`, the nodes 0 to m are each taken n times.
--- In bits for each round: denominators grow by `finer`, true differences shrink by `smaller`, and errors grow by `worse`.
-pub record Plan : Type 0 where
-  pub most : ℕ
-  pub places : ℕ
-  pub m : ℕ
-  pub n : ℕ
-  pub common : ℕ
-  pub q : ℕ
-  pub finer : ℕ
-  pub smaller : ℕ
-  pub worse : ℕ
-  pub is_common : IsCommon m common
-  pub is_finer : common *ℕ 2 ^ℕ places *ℕ n *ℕ factorial m ≤ℕ 2 ^ℕ finer
-  pub is_smaller : 2 ^ℕ smaller ≤ℕ q ^ℕ suc m
-  pub is_worse : common *ℕ 2 ^ℕ places *ℕ 2 ^ℕ m *ℕ (most +ℕ 2 *ℕ n *ℕ suc m) ≤ℕ 2 ^ℕ worse
-  pub is_positive : 1 ≤ℕ common *ℕ 2 ^ℕ places *ℕ factorial m
-
--- A function, by the derivatives at 0 of each of its derivatives.
-pub record Taylor : Type 0 where
-  pub at_zero : (d s : ℕ) → ℚ
-  pub follow : (d s : ℕ) → at_zero (suc d) s ≡ at_zero d (suc s)
-  pub small : (d s : ℕ) → at_zero d s ≤± 𝟙
-
-gain-run : (q m a : ℕ) (ρ : List ℕ) → gain q (run m a ρ) ≡ nat (q ^ℕ suc m) * gain q ρ
-gain-run q zero a ρ = ap (λ it. nat it * gain q ρ) {x = q} (omega only (pow-suc q 0))
-gain-run q (suc m) a ρ =
+over-rounds : (f : ℕ → ℚ) (m n : ℕ) → over f (rounds m n) ≡ nat n * upto f (suc m)
+over-rounds f m zero = ring (reify atom) unfold alike in tt
+over-rounds f m (suc n) =
     lin
-      (gain-run q m (suc a) (a ∷ ρ)
-        & multiple (gain q ρ) (ap nat (pow-suc q (suc m)) ∙ nat-mul (q ^ℕ suc m) q))
+      (over-run f m 0 (suc m) (rounds m n) omega
+        & over-rounds f m n
+        & multiple (upto f (suc m)) (nat-suc n))
       (reify atom) unfold follows in tt
 
-mod _ (p : Plan) where
-  abbrev each : ℚ
-  each = nat p.common * nat (2 ^ℕ p.places)
+-- It is 0 where j is k.
+abbrev pub slope : (ℕ → ℚ) → (k j : ℕ) → ℚ
+slope f k j = inv (nat j - nat k) * (f j - f k)
 
-  each-is : nat (p.common *ℕ 2 ^ℕ p.places) ≡ each
-  each-is = nat-mul _ _
+slope-is :
+    (F : Family) → Divides F → (ρ : List ℕ) (k j : ℕ) → ¬ (j ≡ k) → slope (F ρ) k j ≡ F (k ∷ ρ) j
+slope-is F divides ρ k j h =
+    lin
+      (multiple (inv (nat j - nat k)) (divides ρ k j)
+        & multiple (F (k ∷ ρ) j) (mul-inv _ (apart j k h)))
+      (reify atom) unfold follows in tt
 
-  each_nonneg : 𝟘 ≤ each
-  each_nonneg =
-      lin (//_nonneg p.common 1 ✕ //_nonneg (2 ^ℕ p.places) 1) (reify atom) unfold follows in tt
+mod _ (f g : ℕ → ℚ) (k : ℕ) (same : (j : ℕ) → ¬ (j ≡ k) → g j ≡ f j) where
+  upto-before : (a : ℕ) → a ≤ℕ k → upto f a ≡ upto g a
+  upto-before zero h = refl
+  upto-before (suc a) h =
+      lin (same a (λ e. omega only (e, h)) & upto-before a (omega only h)) (reify atom)
+        unfold follows in tt
 
-  gain-rounds : (n : ℕ) → two (n *ℕ p.smaller) ≤ gain p.q (rounds p.m n)
-  gain-rounds zero =
-      let one : two (0 *ℕ p.smaller) ≡ 𝟙 = ap two {y = 0} omega ∙ two-is 0 in
-      lin one (reify atom) unfold follows in tt
-  gain-rounds (suc n) =
-      let step : two p.smaller ≤ nat (p.q ^ℕ suc p.m) =
-        lin (two-is p.smaller & nat_mono _ _ p.is_smaller) (reify atom) unfold follows in tt in
-      lin
-        (gain-run p.q p.m 0 (rounds p.m n)
-          & two-add (n *ℕ p.smaller) p.smaller (suc n *ℕ p.smaller) grind
-          & step
-          & step ✕ one-≤-two (n *ℕ p.smaller)
-          & gain-rounds n ✕ //_nonneg (p.q ^ℕ suc p.m) 1)
-        (reify atom) unfold follows in tt
+  upto-after : (a : ℕ) → suc k ≤ℕ a → upto f a ≡ upto g a + f k - g k
+  upto-after zero h = absurd (omega only h)
+  upto-after (suc a) h =
+      either (ℕ_discrete a k)
+        (λ e.
+          lin (upto-before a (omega only e) & ap f e & ap g e) (reify atom) unfold follows in tt)
+        λ e. lin (same a e & upto-after a (omega only (e, h))) (reify atom) unfold follows in tt
 
-  denominator-size : (first : ℚ) (e : ℕ)
-      → (𝟙 ≤ first) × (first ≤ two e)
-      → (n : ℕ) → n ≤ℕ p.n
-      → (𝟙 ≤ denominator first each p.m n)
-        × (denominator first each p.m n ≤ two (e +ℕ n *ℕ p.finer))
-  denominator-size first e h zero _ =
-      lin (h & two_mono e (e +ℕ 0 *ℕ p.finer) omega) (reify atom) unfold follows in tt
-  denominator-size first e h (suc n) below =
-      let before = denominator-size first e h n (omega only below) in
-      let f = nat (factorial p.m) in
-      let one : 𝟙 ≤ each * f =
-        lin
-          (nat_mono _ _ p.is_positive
-            & nat-mul (p.common *ℕ 2 ^ℕ p.places) (factorial p.m)
-            & multiple f each-is)
-          (reify atom) unfold follows in tt in
-      let count : 𝟙 + nat n ≤ nat p.n =
-        lin (nat-suc n & nat_mono _ _ below) (reify atom) unfold follows in tt in
-      let least : 𝟙 ≤ each * (𝟙 + nat n) * f =
-        lin (one & one ✕ //_nonneg n 1 & //_nonneg n 1) (reify atom) unfold follows in tt in
-      let most : each * (𝟙 + nat n) * f ≤ two p.finer =
-        lin
-          (two-is p.finer
-            & nat_mono _ _ p.is_finer
-            & nat-mul (p.common *ℕ 2 ^ℕ p.places *ℕ p.n) (factorial p.m)
-            & multiple f (nat-mul (p.common *ℕ 2 ^ℕ p.places) p.n)
-            & multiple (nat p.n * f) each-is
-            & count
-            & count ✕ one)
-          (reify atom) unfold follows in tt in
-      (lin (before.0 & least & before.0 ✕ least) (reify atom) unfold follows in tt,
-        lin
-          (two-add (e +ℕ n *ℕ p.finer) p.finer (e +ℕ suc n *ℕ p.finer) grind
-            & most
-            & most ✕ before.0
-            & before.1
-            & before.1 ✕ one-≤-two p.finer)
-          (reify atom) unfold follows in tt)
+-- P a u says that u is at most a in size, or that it is whole.
+pub record Closed (P : ℚ → ℚ → Type 0) : Type 0 where
+  pub more : (a u b v : ℚ) → P a u → (a ≤ b) × (u ≡ v) → P b v
+  pub less : (a u b v : ℚ) → P a u → P b v → P (a + b) (u - v)
+  pub none : P 𝟘 𝟘
 
-  growth : (n : ℕ)
-      → suc n ≤ℕ p.n
-      → each * nat (2 ^ℕ p.m) * (nat p.most + nat 2 * (𝟙 + nat n) * (𝟙 + nat p.m)) ≤ two p.worse
-  growth n below =
-      let a = p.common *ℕ 2 ^ℕ p.places in
-      let b = p.most +ℕ 2 *ℕ p.n *ℕ suc p.m in
-      let count : 𝟙 + nat n ≤ nat p.n =
-        lin (nat-suc n & nat_mono _ _ below) (reify atom) unfold follows in tt in
-      let last : nat p.most + nat 2 * (𝟙 + nat n) * (𝟙 + nat p.m) ≤ nat b =
-        lin
-          (nat-add p.most (2 *ℕ p.n *ℕ suc p.m)
-            & nat-mul (2 *ℕ p.n) (suc p.m)
-            & multiple (nat (suc p.m)) (nat-mul 2 p.n)
-            & multiple (nat p.n) (nat-suc p.m)
-            & count
-            & count ✕ //_nonneg p.m 1)
-          (reify atom) unfold follows in tt in
-      lin
-        (two-is p.worse
-          & nat_mono _ _ p.is_worse
-          & nat-mul (a *ℕ 2 ^ℕ p.m) b
-          & multiple (nat b) (nat-mul a (2 ^ℕ p.m))
-          & multiple (nat (2 ^ℕ p.m) * nat b) each-is
-          & each_nonneg ✕ //_nonneg (2 ^ℕ p.m) 1 ✕ last)
-        (reify atom) unfold follows in tt
+mod _ (P : ℚ → ℚ → Type 0) (is : Closed P) where
+  plus : (a u b v : ℚ) → P a u → P b v → P (a + b) (u + v)
+  plus a u b v h k =
+      is.more _ _ _ _ (is.less _ _ _ _ h (is.less _ _ _ _ is.none k))
+        (lin tt (reify atom) unfold follows in tt)
 
-  -- Family (d + 1, s) has the derivative of family (d, s + 1).
-  mod _ (F : (d s : ℕ) → Family) (x first error : ℚ) (from : ℕ)
-      (derives : (d s : ℕ) → Derives (F d (suc s)) λ ρ j. x * F (suc d) s ρ j)
-      (size : x ≤± nat p.most)
-      (start : (d s j : ℕ) → from ≤ℕ s → j ≤ℕ p.m → first * F d s [] j ≤± error) where
-    grows : (n d s k : ℕ)
-        → n ≤ℕ p.n
-        → from +ℕ n ≤ℕ s
-        → k ≤ℕ p.m
-        → denominator first each p.m n * F d s (rounds p.m n) k ≤± two (n *ℕ p.worse) * error
-    grows zero d s k _ late inside =
-        let one : two (0 *ℕ p.worse) ≡ 𝟙 = ap two {y = 0} omega ∙ two-is 0 in
-        lin (start d s k (omega only late) inside & multiple error one) (reify atom)
-          unfold follows in tt
-    grows (suc n) d zero k _ late _ = absurd (omega only late)
-    grows (suc n) d (suc s) k below late inside =
-        let before = grows n (suc d) s k (omega only below) (omega only late) inside in
-        let longer = λ (j : ℕ). grows n d (suc s) j (omega only below) (omega only late) in
-        let e = two (n *ℕ p.worse) * error in
-        let positive : 𝟘 ≤ e = lin before (reify atom) unfold follows in tt in
-        let scale : each ≤± each = lin each_nonneg (reify atom) unfold follows in tt in
-        let after =
-          one_round (λ a u. u ≤± a) sizes _ _ (derives d s) p.m n k
-            (denominator first each p.m n * each) (nat 2 * each * e) (each * nat p.most * e) inside
-            (lin (each_nonneg ✕ positive) (reify atom) unfold follows in tt)
-            (lin (each_nonneg ✕ positive ✕ //_nonneg p.most 1) (reify atom) unfold follows in tt)
-            (λ j h.
-              let by = ≤±-mul _ _ _ _ scale (inverse p.m p.common j k p.is_common h inside).1 in
-              lin (≤±-mul _ _ _ _ by (longer j h) & ≤±-mul _ _ _ _ by (longer k inside))
-                (reify atom) unfold follows in tt)
-            (lin (≤±-mul _ _ _ _ (≤±-mul _ _ _ _ scale size) before) (reify atom)
-              unfold follows in tt) in
-        lin
-          (after
-            & growth n below ✕ positive
-            & multiple error (two-add (n *ℕ p.worse) p.worse (suc n *ℕ p.worse) grind))
-          (reify atom) unfold follows in tt
+  times : (a u : ℚ) → P a u → (c : ℕ) → P (nat c * a) (nat c * u)
+  times a u h zero = is.more _ _ _ _ is.none (lin tt (reify atom) unfold follows in tt)
+  times a u h (suc c) =
+      is.more _ _ _ _ (plus _ _ _ _ h (times a u h c))
+        (lin (multiple a (nat-suc c) & multiple u (nat-suc c)) (reify atom) unfold follows in tt)
 
-  denominator-mul :
-      (c first : ℚ) (n : ℕ) → denominator (c * first) each p.m n ≡ c * denominator first each p.m n
-  denominator-mul c first zero = refl
-  denominator-mul c first (suc n) =
-      lin (multiple (each * (𝟙 + nat n) * nat (factorial p.m)) (denominator-mul c first n))
-        (reify atom) unfold follows in tt
+  summed : (f : ℕ → ℚ) (z a : ℚ) (m : ℕ)
+      → ((j : ℕ) → j ≤ℕ m → P a (z * f j))
+      → P ((𝟙 + nat m) * a) (z * upto f (suc m))
+  summed f z a zero h = is.more _ _ _ _ (h 0 omega) (lin tt (reify atom) unfold follows in tt)
+  summed f z a (suc m) h =
+      is.more _ _ _ _ (plus _ _ _ _ (h (suc m) omega) (summed f z a m λ j k. h j (omega only k)))
+        (lin (multiple a (nat-suc m)) (reify atom) unfold follows in tt)
 
-  abbrev nodes : List ℕ
-  nodes = rounds p.m p.n
+  differenced : (f : ℕ → ℚ) (z a : ℚ) (last : ℕ)
+      → ((j : ℕ) → j ≤ℕ last → P a (z * f j))
+      → (m from : ℕ) → from +ℕ m ≤ℕ last
+      → P (nat (2 ^ℕ m) * a) (z * difference m f from)
+  differenced f z a last h zero from k =
+      is.more _ _ (𝟙 * a) _ (h from (omega only k)) (lin tt (reify atom) unfold follows in tt)
+  differenced f z a last h (suc m) from k =
+      let doubled : nat (2 ^ℕ suc m) ≡ nat (2 ^ℕ m) + nat (2 ^ℕ m) =
+        ap nat omega ∙ nat-add (2 ^ℕ m) (2 ^ℕ m) in
+      is.more _ _ _ _
+        (is.less _ _ _ _ (differenced f z a last h m (suc from) (omega only k))
+          (differenced f z a last h m from (omega only k)))
+        (lin (multiple a doubled) (reify atom) unfold follows in tt)
 
-  -- Taylor's polynomials with `from` terms or more stay below 2 ^ cap. The values have a denominator `first` of e bits.
-  mod _ (f : Taylor) (x first : ℚ) (e cap from : ℕ) (nonzero : ¬ (x ≡ 𝟘)) (size : x ≤± nat p.most)
-      (whole : Whole (nat (2 ^ℕ p.places) * x)) (range : (𝟙 ≤ first) × (first ≤ two e))
-      (capped : series (nat p.most * (nat p.q + nat p.m)) (from +ℕ p.n) ≤ two cap) where
-    abbrev z : ℚ
-    z = denominator first each p.m p.n
+  pub one_round : (F G : Family)
+      → Derives F G
+      → (m n k : ℕ) (z a g : ℚ) → k ≤ℕ m
+      → 𝟘 ≤ a
+      → 𝟘 ≤ g
+      → ((j : ℕ) → j ≤ℕ m → P a (z * slope (F (rounds m n)) k j))
+      → P g (z * G (rounds m n) k)
+      → P
+          (nat (2 ^ℕ m) * (g + (𝟙 + nat n) * (𝟙 + nat m) * a))
+          (z * (𝟙 + nat n) * nat (factorial m) * F (rounds m (suc n)) k)
+  one_round F G h m n k z a g inside size large slopes derivative =
+      is.more _ _ _ _
+        (differenced (λ j. F (j ∷ rounds m n) k) (z * (𝟙 + nat n)) most m each m 0 omega)
+        (lin (multiple (z * (𝟙 + nat n)) (difference-run F G h k m 0 (rounds m n))) (reify atom)
+          unfold follows in tt)
+    where
+      most : ℚ
+      most = g + (𝟙 + nat n) * (𝟙 + nat m) * a
 
-    abbrev AreNear : (bits : ℕ) (values : ℕ → ℕ → ℚ) → Type 0
-    AreNear bits values =
-        (d s j : ℕ)
-        → from ≤ℕ s
-        → j ≤ℕ p.m
-        → two bits * (values d j - weighted (f.at_zero d) (nat j * x) s) ≤± 𝟙
-
-    abbrev AreWhole : (values : ℕ → ℕ → ℚ) → Type 0
-    AreWhole values = (d j : ℕ) → j ≤ℕ p.m → Whole (first * values d j)
-
-    abbrev Suffice : (bits spare : ℕ) → Type 0
-    Suffice bits spare =
-        (spare +ℕ e +ℕ p.n *ℕ p.worse +ℕ 2 ≤ℕ bits)
-        × (spare +ℕ e +ℕ p.n *ℕ p.finer +ℕ cap +ℕ 2 ≤ℕ p.n *ℕ p.smaller)
-
-    are_small : (F : ℕ → Family) (bits spare : ℕ)
-        → IsChain x F
-        → AreNear bits (λ d. F d [])
-        → Suffice bits spare
-        → (d k : ℕ) → k ≤ℕ p.m
-        → two spare * (z * F d nodes k) ≤± 1 // 2
-    are_small F bits spare chain near (enough, shrinks) d k inside =
-        lin (close & small & multiple (F d nodes k) (denominator-mul (two spare) first p.n))
-          (reify atom) unfold follows in tt
-      where
-        more : ℚ
-        more = denominator (two spare * first) each p.m p.n
-
-        wider : (𝟙 ≤ two spare * first) × (two spare * first ≤ two (spare +ℕ e))
-        wider =
-            lin (range & one-≤-two spare & range ✕ one-≤-two spare & two-add spare e _ refl)
-              (reify atom) unfold follows in tt
-
-        true_one : ℚ
-        true_one = truncated (f.at_zero d) x (from +ℕ p.n) nodes k
-
-        close : more * (F d nodes k - true_one) ≤± 1 // 4
-        close =
-            let unit = inv (two bits) in
-            let undone =
-              mul-inv (two bits)
-                λ it. lin (it & one-≤-two bits) (reify atom) unfold follows in tt in
-            let positive : 𝟘 ≤ unit =
-              lin (multiple unit undone & square unit & square unit ✕ one-≤-two bits) (reify atom)
-                unfold follows in tt in
-            let scale : two spare * first * unit ≤± two (spare +ℕ e) * unit =
-              lin (positive & wider ✕ positive) (reify atom) unfold follows in tt in
-            let it =
-              grows (λ d s ρ j. F d ρ j + neg 𝟙 * truncated (f.at_zero d) x s ρ j) x
-                (two spare * first) (two (spare +ℕ e) * unit) from
-                (λ d s.
-                  derives-sum (neg 𝟙) _ (chain d)
-                    (truncated-derives (f.at_zero d) (f.at_zero (suc d)) x (f.follow d) s)
-                    λ _ _. ring (reify atom) unfold alike in tt)
-                size
-                (λ d s j late h.
-                  lin
-                    (≤±-mul _ _ _ _ scale (near d s j late h)
-                      & multiple (two spare * first) (truncated-at (f.at_zero d) x j s)
-                      & multiple
-                          (two spare * first * (F d [] j - weighted (f.at_zero d) (nat j * x) s))
-                          undone)
-                    (reify atom) unfold follows in tt)
-                p.n d (from +ℕ p.n) k omega omega inside in
-            lin
-              (it
-                & undone
-                & quarter _ _ enough ✕ positive
-                & multiple unit (two-add (spare +ℕ e) (p.n *ℕ p.worse) _ refl))
-              (reify atom) unfold follows in tt
-
-        small : more * true_one ≤± 1 // 4
-        small =
-            let g = gain p.q nodes in
-            let top = spare +ℕ e +ℕ p.n *ℕ p.finer in
-            let scale : more ≤± two top =
-              lin (denominator-size _ _ wider p.n omega) (reify atom) unfold follows in tt in
-            let own : g * true_one ≤± two cap =
-              lin
-                (capped
-                  & truncated-size x (nat p.most) p.m p.q size (f.at_zero d) (f.small d)
-                      (from +ℕ p.n) nodes k (inside, rounds-up_to p.m p.n))
-                (reify atom) unfold follows in tt in
-            let both : more * true_one * g ≤± 1 // 4 * g =
-              lin
-                (≤±-mul _ _ _ _ scale own
-                  & gain-rounds p.n
-                  & quarter _ _ shrinks
-                  & two-add top cap _ refl)
-                (reify atom) unfold follows in tt in
-            let positive : 𝟘 < g = λ it.
-              lin (it & gain-rounds p.n & one-≤-two (p.n *ℕ p.smaller)) (reify atom)
-                unfold follows in tt in
-            (mul_cancel ℚ_algebra _ _ g positive (lin both (reify atom) unfold follows in tt),
-              mul_cancel ℚ_algebra _ _ g positive both.1)
-
-    stay_whole : (values : ℕ → ℕ → ℚ)
-        → AreWhole values
-        → (d k : ℕ) → k ≤ℕ p.m
-        → Whole (z * formal x values d nodes k)
-    stay_whole values start =
-        are_whole (formal x values) x first p.m p.common (2 ^ℕ p.places) (formal-derives x values)
-          p.is_common whole start p.n
-
-    not_all_zero : (F : ℕ → Family)
-        → IsChain x F
-        → IsAlive (λ d. F d [] 0)
-        → ¬ ((d k : ℕ) → k ≤ℕ p.m → z * F d nodes k ≡ 𝟘)
-    not_all_zero F chain alive none =
-        never_vanishes F x chain nonzero alive p.m nodes (rounds-up_to p.m p.n) λ d k inside.
-          cancel z _
-            (λ it.
-              lin (it & denominator-size first e range p.n omega) (reify atom) unfold follows in tt)
-            (none d k inside)
-
-    pub not_near : (values : ℕ → ℕ → ℚ) (bits : ℕ)
-        → IsAlive (λ d. values d 0)
-        → AreWhole values
-        → Suffice bits 0
-        → ¬ AreNear bits values
-    not_near values bits alive start suffice near =
-        not_all_zero (formal x values) (formal-derives x values) alive λ d k inside.
-          whole-small (stay_whole values start d k inside) (
-            lin
-              (are_small (formal x values) bits 0 (formal-derives x values) near suffice d k inside
-                & multiple (z * formal x values d nodes k) (two-is 0))
+      repeated : P most (z * (𝟙 + nat n) * F (k ∷ rounds m n) k)
+      repeated =
+          let ρ = rounds m n in
+          let others =
+            upto-after (F (k ∷ ρ)) (slope (F ρ) k) k (slope-is F h.function ρ k) (suc m)
+              (omega only inside) in
+          is.more _ _ _ _
+            (is.less _ _ _ _ derivative (times _ _ (summed (slope (F ρ) k) z a m slopes) n))
+            (lin
+              (size
+                & //_nonneg m 1 ✕ size
+                & multiple z (h.repeated ρ k)
+                & multiple z (over-rounds (F (k ∷ ρ)) m n)
+                & multiple (z * nat n) others)
               (reify atom) unfold follows in tt)
 
-    -- Nor are values a + r * b, whatever r is. The differences of a and of b would be in proportion, so a blend of them would vanish.
-    pub not_near_two : (a b : ℕ → ℕ → ℚ) (r : ℚ) (bits height : ℕ)
-        → IsAlive (λ d. a d 0)
-        → ((d : ℕ) → b d 0 ≡ 𝟘)
-        → AreWhole a
-        → AreWhole b
-        → ((d j : ℕ) → j ≤ℕ p.m → first * b d j ≤± two height)
-        → Suffice bits (p.n *ℕ p.worse +ℕ height +ℕ 2)
-        → ¬ AreNear bits λ d j. a d j + r * b d j
-    not_near_two a b r bits height alive none first_whole second_whole start suffice near =
-        no_blend 𝟘 λ d k inside.
-          let small =
-            are_small (blend r) bits 0 (is_chain r) near
-              (omega only suffice.0, omega only suffice.1) d k inside in
-          lin
-            (whole-small (stay_whole a first_whole d k inside) (
+      each : (j : ℕ) → j ≤ℕ m → P most (z * (𝟙 + nat n) * F (j ∷ rounds m n) k)
+      each j below =
+          either (ℕ_discrete j k)
+            (λ e. subst (λ i. P most (z * (𝟙 + nat n) * F (i ∷ rounds m n) k)) (sym e) repeated)
+            λ e. is.more _ _ _ _ (plus _ _ _ _ (slopes j below) (times _ _ (slopes j below) n)) (
               lin
-                (small
-                  & multiple (z * blend r d nodes k) (two-is 0)
-                  & multiple r (second_vanishes d k inside))
-                (reify atom) unfold follows in tt))
-            (reify atom) unfold follows in tt
-      where
-        blend : ℚ → ℕ → Family
-        blend c d ρ j = formal x a d ρ j + c * formal x b d ρ j
+                (large
+                  & //_nonneg m 1 ✕ size
+                  & //_nonneg n 1 ✕ //_nonneg m 1 ✕ size
+                  & multiple (z * (𝟙 + nat n)) (
+                      slope-is F h.function (rounds m n) k j e
+                      ∙ swap F h.function (rounds m n) k j))
+                (reify atom) unfold follows in tt)
 
-        is_chain : (c : ℚ) → IsChain x (blend c)
-        is_chain c d =
-            derives-sum c _ (formal-derives x a d) (formal-derives x b d)
-              λ _ _. ring (reify atom) unfold alike in tt
+-- ---- The two uses
 
-        no_blend : (c : ℚ) → ¬ ((d k : ℕ) → k ≤ℕ p.m → z * blend c d nodes k ≡ 𝟘)
-        no_blend c = not_all_zero (blend c) (is_chain c) λ d h k.
-            alive d (lin (h & multiple c (none d)) (reify atom) unfold follows in tt)
-              (lin (k & multiple c (none (suc d))) (reify atom) unfold follows in tt)
+infix 50 ◌≤±◌
+abbrev pub ◌≤±◌ : ℚ → ℚ → Type 0
+u ≤± a = (neg a ≤ u) × (u ≤ a)
 
-        last : (values : ℕ → ℕ → ℚ) (d k : ℕ) → ℚ
-        last values d k = z * formal x values d nodes k
+pub ≤±-mul : (u a v b : ℚ) → u ≤± a → v ≤± b → u * v ≤± a * b
+≤±-mul u a v b h k = (lin (h.0 ✕ k.0 & h.1 ✕ k.1) (reify atom) unfold follows in tt,
+    lin (h.0 ✕ k.1 & h.1 ✕ k.0) (reify atom) unfold follows in tt)
 
-        crossed : (d k i j : ℕ) → k ≤ℕ p.m → j ≤ℕ p.m → z * blend r d nodes k * last b i j ≤± 1 // 4
-        crossed d k i j inside within =
-            let spare = p.n *ℕ p.worse +ℕ height +ℕ 2 in
-            let both : z * blend r d nodes k * last b i j * two spare ≤± 1 // 4 * two spare =
-              lin
-                (quarter (p.n *ℕ p.worse +ℕ height) spare omega
-                  & two-add (p.n *ℕ p.worse) height _ refl
-                  & one-≤-two spare
-                  & ≤±-mul _ _ _ _
-                      (are_small (blend r) bits spare (is_chain r) near suffice d k inside)
-                      (grows (λ d _. formal x b d) x first (two height) 0
-                        (λ d _. formal-derives x b d) size (λ d _ j _. start d j) p.n i p.n j omega
-                        omega within))
-                (reify atom) unfold follows in tt in
-            let positive : 𝟘 < two spare =
-              lin (one-≤-two spare) (reify atom) unfold follows in tt in
-            (mul_cancel ℚ_algebra _ _ _ positive (lin both (reify atom) unfold follows in tt),
-              mul_cancel ℚ_algebra _ _ _ positive both.1)
+pub sizes : Closed λ a u. u ≤± a
+sizes = record {
+  more = λ a u b v h k. lin (h & k) (reify atom) unfold follows in tt;
+  less = λ a u b v h k. lin (h & k) (reify atom) unfold follows in tt;
+  none = lin tt (reify atom) unfold follows in tt;
+}
 
-        second_vanishes : (i j : ℕ) → j ≤ℕ p.m → last b i j ≡ 𝟘
-        second_vanishes i j within =
-            either (ℚ_discrete (last b i j) 𝟘) (λ it. it)
-              λ some.
-                let c = neg (last a i j * inv (last b i j)) in
-                absurd (
-                  no_blend c λ d k inside.
-                    let cross =
-                      whole-small
-                        (whole-sub
-                          (whole-mul (stay_whole a first_whole d k inside)
-                            (stay_whole b second_whole i j within))
-                          (whole-mul (stay_whole a first_whole i j within)
-                            (stay_whole b second_whole d k inside)))
-                        (lin (crossed d k i j inside within & crossed i j d k within inside)
-                          (reify atom) unfold follows in tt) in
-                    lin (multiple (inv (last b i j)) cross & multiple (last a d k) (mul-inv _ some))
-                      (reify atom) unfold follows in tt)
+pub record Whole (q : ℚ) : Type 0 where
+  pub plus : ℕ
+  pub minus : ℕ
+  pub is : q ≡ nat plus - nat minus
+
+pub whole-nat : (n : ℕ) → Whole (nat n)
+whole-nat n = record { plus = n; minus = 0; is = ring (reify atom) unfold alike in tt }
+
+pub whole-sub : {p q : ℚ} → Whole p → Whole q → Whole (p - q)
+whole-sub {p} {q} h k = record {
+  plus = h.plus +ℕ k.minus;
+  minus = h.minus +ℕ k.plus;
+  is =
+      lin (h.is & k.is & nat-add h.plus k.minus & nat-add h.minus k.plus) (reify atom)
+        unfold follows in tt;
+}
+
+whole-times : (n : ℕ) {q : ℚ} → Whole q → Whole (nat n * q)
+whole-times n {q} h = record {
+  plus = n *ℕ h.plus;
+  minus = n *ℕ h.minus;
+  is =
+      lin (multiple (nat n) h.is & nat-mul n h.plus & nat-mul n h.minus) (reify atom)
+        unfold follows in tt;
+}
+
+pub whole-mul : {p q : ℚ} → Whole p → Whole q → Whole (p * q)
+whole-mul {p} {q} h k =
+    let same : nat h.plus * q - nat h.minus * q ≡ p * q =
+      lin (multiple q h.is) (reify atom) unfold follows in tt in
+    subst Whole same (whole-sub (whole-times h.plus k) (whole-times h.minus k))
+
+pub whole-like : {p q : ℚ} → Whole p → p ≡ q → Whole q
+whole-like h e = subst Whole e h
+
+pub whole-small : {q : ℚ} → Whole q → q ≤± 1 // 2 → q ≡ 𝟘
+whole-small {q} h small =
+    lin
+      (h.is
+        & below h.plus h.minus (lin (h.is & small) (reify atom) unfold follows in tt)
+        & below h.minus h.plus (lin (h.is & small) (reify atom) unfold follows in tt))
+      (reify atom) unfold follows in tt
+  where
+    below : (a b : ℕ) → nat a ≤ nat b + 1 // 2 → nat a ≤ nat b
+    below a b k = either (dec_le a b) (nat_mono a b) λ e.
+        lin (k & nat-suc b & nat_mono (suc b) a (omega only e)) (reify atom) unfold follows in tt
+
+pub wholes : Closed λ _ u. Whole u
+wholes = record {
+  more = λ a u b v h k. whole-like h k.1;
+  less = λ a u b v h k. whole-sub h k;
+  none = whole-nat 0;
+}
+
+-- ---- The inverse of a gap between nodes
+
+abbrev pub IsCommon : (m multiple : ℕ) → Type 0
+IsCommon m l = (d : ℕ) → 1 ≤ℕ d → d ≤ℕ m → d *ℕ N.◌/◌ l d ≡ l
+
+inverse_of : (m l j k : ℕ) (i : ℚ)
+    → IsCommon m l
+    → suc k ≤ℕ j
+    → j ≤ℕ m
+    → (nat j - nat k) * i ≡ 𝟙
+    → Whole (nat l * i) × (i ≤± 𝟙)
+inverse_of m l j k i common above below e =
+    let d = N.◌-◌ j k in
+    let q = N.◌/◌ l d in
+    let gap : nat j ≡ nat d + nat k = ap nat (omega only above) ∙ nat-add d k in
+    let one : nat d * i ≡ 𝟙 = lin (e & multiple i gap) (reify atom) unfold follows in tt in
+    let least = nat_mono 1 d (omega only above) in
+    let parts : nat l ≡ nat d * nat q =
+      sym (ap nat (common d (omega only above) (omega only below))) ∙ nat-mul d q in
+    let positive : 𝟘 ≤ i =
+      lin (multiple i one & //_nonneg d 1 ✕ square i) (reify atom) unfold follows in tt in
+    (whole-like (whole-nat q)
+        (lin (multiple i parts & multiple (nat q) one) (reify atom) unfold follows in tt),
+      lin (one & positive & least ✕ positive) (reify atom) unfold follows in tt)
+
+pub inverse : (m l j k : ℕ)
+    → IsCommon m l
+    → j ≤ℕ m
+    → k ≤ℕ m
+    → Whole (nat l * inv (nat j - nat k)) × (inv (nat j - nat k) ≤± 𝟙)
+inverse m l j k common h g =
+    let i = inv (nat j - nat k) in
+    either (ℕ_discrete j k)
+      (λ e.
+        let none : i ≡ 𝟘 =
+          ap inv {x = nat j - nat k} {y = 𝟘} (lin (ap nat e) (reify atom) unfold follows in tt)
+          ∙ inv-zero in
+        (whole-like (whole-nat 0) (lin (multiple (nat l) none) (reify atom) unfold follows in tt),
+          lin none (reify atom) unfold follows in tt))
+      λ e.
+        let one = mul-inv _ (apart j k e) in
+        either (dec_le k j) (λ above. inverse_of m l j k i common (omega only (e, above)) h one)
+          λ below.
+            let it =
+              inverse_of m l k j (neg i) common (omega only below) g
+                (lin one (reify atom) unfold follows in tt) in
+            (whole-like (whole-sub (whole-nat 0) it.0) (ring (reify atom) unfold alike in tt),
+              lin it.1 (reify atom) unfold follows in tt)

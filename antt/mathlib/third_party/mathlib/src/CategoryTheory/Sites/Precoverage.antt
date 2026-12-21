@@ -1,888 +1,324 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Precoverages
+-- # Generators of a Grothendieck topology
 --
--- A precoverage `K` on a category `C` is a set of presieves associated to every object `X : C`,
--- called "covering presieves".
--- There are no conditions on this set. Common extensions of a precoverage are:
+-- Let `K` be a precoverage and `J` a Grothendieck topology on a category `C`. We
+-- say `K` generates `J` if for every presheaf `F` on `C`, it is a sheaf for `J` if and only
+-- if it is a sheaf for every covering in `K`.
 --
--- - `Coverage`: A coverage is a precoverage that satisfies a pullback compatibility condition,
---   saying that whenever `S` is a covering presieve on `X` and `f : Y ⟶ X` is a morphism, then
---   there exists some covering sieve `T` on `Y` such that `T` factors through `S` along `f`.
--- - `Pretopology`: If `C` has pullbacks, a pretopology on `C` is a precoverage that
---   has isomorphisms and is stable under pullback and refinement.
+-- If `K` generates `J`, then `J` is the smallest Grothendieck topology containing `K`. The converse
+-- only holds if `K` is a coverage or a pretopology.
 --
--- These two are defined in later files. For precoverages, we define stability conditions:
+-- ## Implementation details
 --
--- - `Precoverage.HasIsos`: Singleton presieves by isomorphisms are covering.
--- - `Precoverage.IsStableUnderBaseChange`: The pullback of a covering presieve is again
---   covering.
--- - `Precoverage.IsStableUnderComposition`: Refining a covering presieve by covering
---   presieves yields a covering presieve.
+-- For `C : Type ℓ` and `Category {_, κ} C`, the definition of `Precoverage.Generates` quantifies
+-- over presheafs `𝒞 ᵒᵖᶜ ⥤ Type (ℓ ⊔ κ)`. We then show that this implies that the condition holds
+-- for all presheafs `𝒞 ᵒᵖᶜ ⥤ Type μ`.
 
-pub mod Generates
-pub mod Subsheaf
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_trans_assoc
-from mathlib.CategoryTheory.Limits.Creates use
-    CreatesLimitsOfShape, CreatesLimitsOfShape-CreatesLimit
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use WalkingCospan, cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-mere, HasPullbacks
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.Sites.Sieves.Presieve use
-    Presieve, Presieve-HasPullbacks-encodes, Presieve-complete_lattice,
-    Presieve-has_pullbacks_of_has_pullbacks
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Core.Eq
-use mathlib.Core.Core.Sigma
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.UnivLe use UnivLe-self
+from mathlib.CategoryTheory.EssentiallySmall use Quiver-Hom-small, locally_small_of_univ_le
+use mathlib.CategoryTheory.Functor.Basic.Functor
+from mathlib.CategoryTheory.ShrinkYoneda use FunctorToTypes-Small-encodes
+use mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes
+from mathlib.CategoryTheory.Sites.Closed use
+    classifier-IsSheaf, le-topology_of_closed_sieves-IsSheaf
+from mathlib.CategoryTheory.Sites.Coverage use Coverage
+from mathlib.CategoryTheory.Sites.Grothendieck use
+    GrothendieckTopology, GrothendieckTopology-coded, GrothendieckTopology-dfun_like-coe,
+    GrothendieckTopology-partial_order
+from mathlib.CategoryTheory.Sites.Precoverage use Precoverage, Precoverage-partial_order
+use mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.GrothendieckTopology
+use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor-mono_functor_type_ι
+use mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor
+from mathlib.CategoryTheory.Yoneda use coyoneda
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Basic use small_subtype
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, Small-encodes, equiv_shrink
+use mathlib.Logic.Small.Defs.Small
+from mathlib.Logic.Small.Set use small_range, small_union
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Max, Mere, Min, Sum, U, ap, by_prf, codes, dec, enc, fun_ext, iff_by, in_all,
-    in_all₃, in_all₄, in_all₅, in_and, in_eq, in_refl, obtain₃, propext, refl, subst, sym, Ω, ∅,
-    ¬ᵖ◌, ◌<ᵖ◌, ◌<◌, ◌<⟬◌⟭◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩,
-    ⟪◌⟫
+    Coded, El-coded, El-encodes, Enc, Mere, Subtype, U, U-coded, ap, by_prf, dec, enc, in_all,
+    obtain, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω, Ω_coded, ∥∥₁_mere, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∪◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Bot, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_conditionally_complete_lattice,
-    CompleteSemilatticeInf-to_partial_order, ConditionallyCompleteLattice-to_lattice, InfSet,
-    Monotone, PartialOrder, Pi-complete_lattice, Pi-inf_set, Pi-sup_set, SemilatticeInf-to_min, Set,
-    Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_le, Set-has_membership,
-    Set-inf_set, Set-sup_set, Sigma, SupSet, Top, le_antisymm, le_refl, le_trans, set_of, ⨅∈, ⨆∈
+    Equiv-equiv_like-coe, Opposite-coded, PartialOrder-to_preorder, Preorder-to_le, Set,
+    Set-Elem-sort, Set-has_membership, Set-has_union, Subtype-coded, le_antisymm, le_refl, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, IsIso, IsIso-encodes, PreservesLimit,
-    PreservesLimit-encodes, PreservesLimitsOfShape, PreservesLimitsOfShape-preserves_limit,
-    Quiver-Hom-coded, WalkingPair-coded, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-use std.Logic.Iff
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.Functor use map-IsPullback
-mod HasPullback where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Creates.Pullbacks.HasPullback use of_CreatesLimit
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.HasPullback use
-      of_preserves_pullback
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold
-  pub from mathlib.Order.CompleteLattice.Basic.Injective use complete_lattice
-mod Le where
-  pub from mathlib.Base.Notation.Classes.Le use mk
-mod Lt where
-  pub from mathlib.Base.Notation.Classes.Lt use mk
+    Category, Category-opposite, CategoryStruct-id, Functor-coded, Quiver-Hom-coded,
+    TypeCat-Fun-concrete_category-coe, types, types_congr_hom, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌⋙◌, ◌⟶⟨◌⟩◌,
+    ◌⥤◌, 𝟙⟨◌⟩
+pub mod Coverage where
+  pub from mathlib.CategoryTheory.Sites.Coverage.Coverage use
+      to_grothendieck, to_grothendieck-to_precoverage
 
-pub mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Presieve use
-      map, map-id, map-map, map-of_arrows, map-rec, map-singleton
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-      HasPairwisePullbacks, HasPullbacks, exists_eq-of_arrows, has_pullback,
-      has_pullbacks_of_has_pullbacks, of_arrows, of_arrows-eq-eq_to_hom-comp-hom-idx, of_arrows-idx,
-      of_arrows-mk, of_arrows-mk', of_arrows-obj-idx, of_arrows-pullback, pullback_arrows, singleton
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use uncurry
+pub mod Precoverage where
+  pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage use IsSheafFor-subsheafify
+  pub from mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.Precoverage use
+      generate-mem-to_grothendieck, to_grothendieck, to_grothendieck-le_iff_le-to_precoverage
+  unfoldable pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage use subsheafify
 
-  pub mod HasPairwisePullbacks where
-    pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks use
-        has_pullbacks, mk
+  pub mod Small where
+    pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage.Small use
+        subsheafify_of_Small
 
-  pub mod HasPullbacks where
-    pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPullbacks use has_pullback, mk
+  pub mod SubsheafClosure where
+    pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage.SubsheafClosure use base
+
+mod Presieve where
+  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor
+  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSheaf
+
+  pub mod FamilyOfElements where
+    unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use map
+
+    pub mod Compatible where
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
+          of_Mono
+
+    pub mod IsAmalgamation where
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
+          map, of_Mono
+
+  pub mod IsSeparatedFor where
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use
+        and_exists_IsAmalgamation_iff_IsSheafFor, fold, «unfold»
+
+  pub mod IsSheaf where
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use fold, «unfold»
+    pub from mathlib.CategoryTheory.Sites.Coverage.Presieve.IsSheaf use coverage
+
+  pub mod IsSheafFor where
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
+        iff_generate, iff_of_nat_equiv, is_separated_for, «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.CoeSort.Set use Elem
-  pub from mathlib.Data.Set.Defs.Set use coded, ext, univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter
+  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
 
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullbacks
+  pub from mathlib.Logic.Small.Defs use Small
   pub from mathlib.Prelude.Base use mere
 
--- A precoverage is a collection of *covering* presieves on every object `X : C`.
--- See `Coverage` and `Pretopology` for common extensions of this.
-pub record Precoverage {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
-  -- The collection of covering presieves for an object `X`.
-  pub coverings : (X : C) → Set (Presieve 𝒞 X)
+  pub mod Small where
+    pub from mathlib.Logic.Small.Defs.Small use lift
 
 pub mod Precoverage where
-  instance pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (Precoverage 𝒞)
-  coded = hlevel (codes, Quiver.Hom-coded, Set.coded)
+  -- A precoverage `K` generates the topology `J` if a presheaf on `C` is a sheaf
+  -- for `K` if and only if it is a sheaf for `J`.
+  pub record Generates {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (K : Precoverage 𝒞)
+      (J : GrothendieckTopology 𝒞) : Type ((ℓ + 1) ⊔ (κ + 1)) where
+    pub le_to_precoverage' : K ≤ GrothendieckTopology.to_precoverage J
+    pub is_sheaf_of_forall_max' : (F : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
+        → ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+        → Presieve.IsSheaf J F
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {x y : Precoverage 𝒞} where
-    pub ext : (coverings : x.coverings ≡ y.coverings) → x ≡ y
-    ext coverings i = record { coverings = coverings i }
+  abbrev pub Generatesᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (K : Precoverage 𝒞)
+      (J : GrothendieckTopology 𝒞)
+      → Ω
+  Generatesᵖ K J = ⟪ Generates K J ⟫
 
-    pub ext_iff : x ≡ y ↔ x.coverings ≡ y.coverings
-    ext_iff = (ap λ p. p.coverings, ext)
+  pub mod Generates where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {K : Precoverage 𝒞} {J : GrothendieckTopology 𝒞} where
+        instance abbrev pub encodes : Enc (Generates K J)
+        encodes = by_prf λ x _ _. x
 
-pub from Precoverage use coded as Precoverage-coded
+        instance pub mere : Mere (Generates K J)
+        mere = Root.mere λ x _ _. x
 
-abbrev pub Precoverage-coverings {ℓ κ} :
-    {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (p : Precoverage 𝒞) (X : C) → Set (Presieve 𝒞 X)
-Precoverage-coverings p X = p.coverings X
+        pub generate-mem : (H : Generates K J) {X : C} {R : Presieve 𝒞 X} (h : R ∈ K.coverings X)
+            → Sieve.generate R ∈ ⟦ J ⟧ X
+        unfolding GrothendieckTopology.to_precoverage Set ◌∈ᵖ◌ ◌≤ᵖ◌
+        generate-mem H {X} {R} h = Set.Subset.unfold (H.le_to_precoverage' ⬝ X) R h
 
-pub mod Precoverage where
-  pub partial_order-lt_iff_le-not-ge {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
-      → let instance i𝒞 = Le.mk λ (A B : Precoverage 𝒞). A.coverings ≤ᵖ B.coverings in
-        (a b : Precoverage 𝒞)
-        → a
-            <⟬ Lt.mk (λ (a b : Precoverage 𝒞).
-              a.coverings ≤ᵖ b.coverings ∧ᵖ ¬ᵖ b.coverings ≤ᵖ a.coverings) ⟭
-              b
-          ↔ a ≤ b × ¬ b ≤ a
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  partial_order-lt_iff_le-not-ge _ _ = iff_by refl
+        IsSheaf-of_forall_aux {μ} :
+            (h : Generates K J) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
+            (H : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+            ⦃smallF : (Z : C) → Root.Small {μ, ℓ ⊔ κ} (F.obj (Z ᵒᵖ₀)).carrier⦄
+            → Presieve.IsSheaf J F
+        unfolding DFunLike.coe Shrink
+        IsSheaf-of_forall_aux h F H ⦃smallF⦄ =
+            let e = λ (X : C). equiv_shrink (F.obj (X ᵒᵖ₀)).carrier ⦃cα = (F.obj (X ᵒᵖ₀)).coded⦄ in
+            let sF = dec (in_all λ X. enc (smallF X.unop)) in
+            Presieve.IsSheaf.fold λ X S hS.
+              (Presieve.IsSheafFor.iff_of_nat_equiv e λ X Y f x.
+                  let instance c1 = (F.obj (X ᵒᵖ₀)).coded in
+                  let instance c2 = (F.obj (Y ᵒᵖ₀)).coded in
+                  sym (ap (λ z. ⟦ e X ⟧ (⟦ F $₁ f ᵒᵖ₁ ⟧ z)) (Equiv.symm_apply_apply (e Y) x))).1
+                (Presieve.IsSheaf.unfold
+                  (h.is_sheaf_of_forall_max' (FunctorToTypes.shrink F ⦃smallF = sF⦄) λ Y R hR.
+                    (Presieve.IsSheafFor.iff_of_nat_equiv e λ X Y f x.
+                        let instance c1 = (F.obj (X ᵒᵖ₀)).coded in
+                        let instance c2 = (F.obj (Y ᵒᵖ₀)).coded in
+                        sym
+                          (ap (λ z. ⟦ e X ⟧ (⟦ F $₁ f ᵒᵖ₁ ⟧ z)) (Equiv.symm_apply_apply (e Y) x))).0
+                      (H Y R hR))
+                  X S hS)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance abbrev pub partial_order : PartialOrder (Precoverage 𝒞)
-    partial_order = record {
-      to_preorder = record {
-        to_le = record { le = λ A B. A.coverings ≤ᵖ B.coverings };
-        to_lt = record { lt = λ a b. a.coverings ≤ᵖ b.coverings ∧ᵖ ¬ᵖ b.coverings ≤ᵖ a.coverings };
-        le_refl' = unfold ◌≤ᵖ◌ in λ _. in_all λ x. le_refl {α = Set (Presieve 𝒞 x)} _;
-        le_trans' =
-            unfold ◌≤ᵖ◌ in
-            λ x x' x'' h1 h2. in_all λ X. le_trans {a = x.coverings X} (h1 ⬝ X) (h2 ⬝ X);
-        lt_iff_le_not_ge' = partial_order-lt_iff_le-not-ge;
-      };
-      le_antisymm' =
-          unfold ◌≤ᵖ◌ in λ _ _ h1 h2. in_eq (ext (fun_ext λ X. le_antisymm (h1 ⬝ X) (h2 ⬝ X)));
+        -- If `K` generates `J`, then any presheaf `𝒞 ᵒᵖᶜ ⥤ Type μ` that satisfies the sheaf
+        -- condition for all `K`-coverings, is a `J`-sheaf.
+        pub IsSheaf-of_forall {μ} :
+            (h : Generates K J) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
+            (H : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+            → Presieve.IsSheaf J F
+        unfolding CategoryStruct-id DFunLike.coe Presieve.FamilyOfElements.map Subfunctor.ι
+        IsSheaf-of_forall h F H = Presieve.IsSheaf.fold λ X S hS.
+            let instance c = (F.obj (X ᵒᵖ₀)).coded in
+            (Presieve.IsSeparatedFor.and_exists_IsAmalgamation_iff_IsSheafFor).0
+              (Presieve.IsSeparatedFor.fold λ x t₁ t₂ ht₁ ht₂.
+                  let 𝒮 = λ (Z : C).
+                    (Set.range (λ (g : Subtype λ (g : Z ⟶⟨ 𝒞 ⟩ X). S.arrows Z g). x Z g.0 g.1)
+                      ∪ Set.range λ (g : Z ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t₁)
+                    ∪ Set.range λ (g : Z ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t₂ in
+                  let Q = subsheafify K {F = F} 𝒮 in
+                  ap (λ (u : ((Subfunctor.to_functor Q).obj (X ᵒᵖ₀)).carrier). u.0)
+                    (Presieve.IsSeparatedFor.unfold
+                      (Presieve.IsSheafFor.is_separated_for (
+                        Presieve.IsSheaf.unfold
+                          (hQ 𝒮 λ Z.
+                            let instance cZ = (F.obj (Z ᵒᵖ₀)).coded in
+                            small_union _ _
+                              ⦃smalls = small_union _ _
+                                ⦃smalls = small_range _
+                                  ⦃smallα = mathlib.Logic.Small.Defs.Small.lift {κ, κ, ℓ} _⦄⦄
+                                ⦃smallt = small_range _ ⦃smallα = Root.Small.lift {κ, κ, ℓ} _⦄⦄⦄
+                              ⦃smallt = small_range _ ⦃smallα = Root.Small.lift {κ, κ, ℓ} _⦄⦄)
+                          X S hS))
+                      (λ Z g hg.
+                        let instance d = (F.obj (Z ᵒᵖ₀)).coded in
+                        (x Z g hg,
+                          mem_q 𝒮 Z (
+                            Set.mem-union_left _
+                              (Set.mem-union_left _ (Set.mem-range_self (g, hg))))))
+                      (t₁, mem_q 𝒮 X (Set.mem-union_left _ (Set.mem-union_right _ (rng X t₁))))
+                      (t₂, mem_q 𝒮 X (Set.mem-union_right _ (rng X t₂)))
+                      (Presieve.FamilyOfElements.IsAmalgamation.of_Mono (Subfunctor.ι Q) ht₁)
+                      (Presieve.FamilyOfElements.IsAmalgamation.of_Mono (Subfunctor.ι Q) ht₂)),
+                λ x hx.
+                  let 𝒮 = λ (Z : C).
+                    Set.range λ (g : Subtype λ (g : Z ⟶⟨ 𝒞 ⟩ X). S.arrows Z g). x Z g.0 g.1 in
+                  let Q = subsheafify K {F = F} 𝒮 in
+                  let instance e = ((Subfunctor.to_functor Q).obj (X ᵒᵖ₀)).coded in
+                  obtain
+                    (ExistsUnique.unfold (
+                      Presieve.IsSheafFor.unfold
+                        (Presieve.IsSheaf.unfold
+                          (hQ 𝒮 λ Z.
+                            let instance cZ = (F.obj (Z ᵒᵖ₀)).coded in
+                            small_range _ ⦃smallα = Root.Small.lift {κ, κ, ℓ} _⦄)
+                          X S hS)
+                        (λ Z g hg. (x Z g hg,
+                          mem_q 𝒮 Z (Set.mem-range_self ⦃cα = (F.obj (Z ᵒᵖ₀)).coded⦄ (g, hg))))
+                        (Presieve.FamilyOfElements.Compatible.of_Mono (Subfunctor.ι Q) hx)))
+                    λ t ht. ∣ (t.0,
+                      Presieve.FamilyOfElements.IsAmalgamation.map (Subfunctor.ι Q) ht.0) ∣₁)
+          where
+            hQ : (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier)
+                → ((Z : C) → Root.Small {μ, ℓ ⊔ κ} (↥ 𝒮 Z))
+                → Presieve.IsSheaf J (Subfunctor.to_functor (subsheafify K {F = F} 𝒮))
+            hQ 𝒮 s =
+                IsSheaf-of_forall_aux h _ (λ Y R hR. IsSheafFor-subsheafify 𝒮 hR (H Y R hR))
+                  ⦃smallF = λ Z. dec ((Precoverage.Small.subsheafify_of_Small H 𝒮 s).out ⬝ (Z ᵒᵖ₀))⦄
+
+            mem_q :
+                (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier) (Z : C) {a : (F.obj (Z ᵒᵖ₀)).carrier}
+                → a ∈ 𝒮 Z
+                → a ∈ (subsheafify K {F = F} 𝒮).obj (Z ᵒᵖ₀)
+            mem_q 𝒮 Z ha = unfold subsheafify Set ◌∈ᵖ◌ in (SubsheafClosure.base ha).out
+
+            rng : (X : C) (t : (F.obj (X ᵒᵖ₀)).carrier)
+                → t ∈ Set.range λ (g : X ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t
+            rng X t =
+                let instance c = (F.obj (X ᵒᵖ₀)).coded in
+                subst (λ y. y ∈ Set.range λ (g : X ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t)
+                  (types_congr_hom ⦃cX = c⦄ ⦃cY = c⦄ (Functor.map-id F (X ᵒᵖ₀)) t)
+                  (Set.mem-range_self (𝟙⟨ 𝒞 ⟩ X))
+
+        -- If `K` generates `J`, then any presheaf is a sheaf if and only if it is a sheaf
+        -- for all `K`-covers.
+        pub IsSheaf-type_iff {μ} : (H : Generates K J) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
+            → Presieve.IsSheaf J F
+              ↔ ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+        unfolding GrothendieckTopology.to_precoverage Set ◌∈ᵖ◌ ◌≤ᵖ◌
+        IsSheaf-type_iff H {F} =
+            (λ h X R hR. (Presieve.IsSheafFor.iff_generate _).1 (
+                Presieve.IsSheaf.unfold h X (Sieve.generate R)
+                  (Set.Subset.unfold (H.le_to_precoverage' ⬝ X) R hR)),
+              IsSheaf-of_forall H F)
+
+        -- If `K` generates `J`, then `J` is equal to the smallest Grothendieck topology containing
+        -- `K`. The converse is false, but holds if `K` is a coverage, see `Coverage.Generates-iff`.
+        pub to_grothendieck-eq : (H : Generates K J) → to_grothendieck K ≡ J
+        to_grothendieck-eq H =
+            le_antisymm (to_grothendieck-le_iff_le-to_precoverage.1 H.le_to_precoverage') (
+              le-topology_of_closed_sieves-IsSheaf (
+                (IsSheaf-type_iff H).1 λ X R hR. (Presieve.IsSheafFor.iff_generate _).1 (
+                  Presieve.IsSheaf.unfold (classifier-IsSheaf (to_grothendieck K)) X
+                    (Sieve.generate R) (generate-mem-to_grothendieck hR))))
+
+      pub IsSheaf-iff {μ ν} :
+          {A : Type μ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {μ, ν} A⦄ {K : Precoverage 𝒞}
+          {J : GrothendieckTopology 𝒞} (H : Generates K J) {F : 𝒞 ᵒᵖᶜ ⥤ 𝒜}
+          → Presheaf.IsSheaf J F ↔ (
+              (X : C) (R : Presieve 𝒞 X)
+              → R ∈ K.coverings X
+              → (M : A) → Presieve.IsSheafFor (F ⋙ (coyoneda 𝒜).obj (M ᵒᵖ₀)) R)
+      IsSheaf-iff H = (λ h X R hR M. (IsSheaf-type_iff H).0 (Presheaf.IsSheaf.unfold h M) X R hR,
+          λ h. Presheaf.IsSheaf.fold λ M. (IsSheaf-type_iff H).1 λ X R hR. h X R hR M)
+
+    pub mk {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
+        {J : GrothendieckTopology 𝒞} (le_to_precoverage : K ≤ GrothendieckTopology.to_precoverage J)
+        (is_sheaf_of_forall_max : (F : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
+          → ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+          → Presieve.IsSheaf J F)
+        → Generates K J
+    mk le_to_precoverage is_sheaf_of_forall_max = record {
+      le_to_precoverage' = le_to_precoverage;
+      is_sheaf_of_forall_max' = is_sheaf_of_forall_max;
     }
 
-    instance abbrev pub has_min : Min (Precoverage 𝒞)
-    has_min = record { min = λ A B. record { coverings = A.coverings ⊓ B.coverings } }
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
+        {J : GrothendieckTopology 𝒞} (h : Generates K J) where
+      pub le-to_precoverage : K ≤ GrothendieckTopology.to_precoverage J
+      le-to_precoverage = h.le_to_precoverage'
 
-    instance abbrev pub has_max : Max (Precoverage 𝒞)
-    has_max = record { max = λ A B. record { coverings = A.coverings ⊔ B.coverings } }
+      pub IsSheaf-of_forall_max : (F : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
+          → ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+          → Presieve.IsSheaf J F
+      IsSheaf-of_forall_max = h.is_sheaf_of_forall_max'
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance abbrev pub sup_set : SupSet (Precoverage 𝒞)
-    sup_set = record { s_sup = λ A. record { coverings = ⨆∈ A λ (K : Precoverage 𝒞). K.coverings } }
+  from Generates use encodes as Generates-encodes, mere as Generates-mere
 
-    instance abbrev pub inf_set : InfSet (Precoverage 𝒞)
-    inf_set = record { s_inf = λ A. record { coverings = ⨅∈ A λ (K : Precoverage 𝒞). K.coverings } }
+pub from Precoverage.Generates use
+    encodes as Precoverage-Generates-encodes, mere as Precoverage-Generates-mere
 
-    instance abbrev pub has_top : Top (Precoverage 𝒞)
-    has_top = record { top = record { coverings = λ _. Set.univ } }
-
-    instance abbrev pub has_bot : Bot (Precoverage 𝒞)
-    has_bot = record { bot = record { coverings = λ _. ∅ } }
-
+pub mod Coverage where
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub complete_lattice-coverings-le_iff :
-        (x y : Precoverage 𝒞) → x.coverings ≤ y.coverings ↔ x ≤ y
-    unfolding ◌≤ᵖ◌
-    complete_lattice-coverings-le_iff _ _ = Iff.rfl
-
-    pub complete_lattice-coverings-lt_iff :
-        (x y : Precoverage 𝒞) → x.coverings < y.coverings ↔ x < y
-    unfolding ◌<ᵖ◌
-    complete_lattice-coverings-lt_iff _ _ = Iff.rfl
-
-    instance abbrev pub complete_lattice : CompleteLattice (Precoverage 𝒞)
-    complete_lattice =
-        Injective.complete_lattice (λ a. a.coverings) (Injective.fold λ _ _. ext)
-          complete_lattice-coverings-le_iff complete_lattice-coverings-lt_iff (λ _ _. in_refl)
-          (λ _ _. in_refl) (λ _. in_refl) (λ _. in_refl) in_refl in_refl
-
-  -- A precoverage has isomorphisms if singleton presieves by isomorphisms are covering.
-  pub record HasIsos {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞)
-      : Type (ℓ ⊔ κ) where
-    pub mem_coverings_of_is_iso' :
-        (S T : C) (f : S ⟶⟨ 𝒞 ⟩ T) → IsIso f → Presieve.singleton f ∈ J.coverings T
-
-  abbrev pub HasIsosᵖ {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞) → Ω
-  HasIsosᵖ J = ⟪ HasIsos J ⟫
-
-  pub mod HasIsos where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} where
-      instance abbrev pub encodes : Enc (HasIsos J)
-      encodes = by_prf λ x _ _. x
-
-      pub mk :
-          (mem_coverings_of_is_iso : (S T : C) (f : S ⟶⟨ 𝒞 ⟩ T)
-            → IsIso f
-            → Presieve.singleton f ∈ J.coverings T)
-          → HasIsos J
-      mk mem_coverings_of_is_iso = record { mem_coverings_of_is_iso' = mem_coverings_of_is_iso }
-
-    pub mem-coverings_of_IsIso {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} ⦃i : HasIsos J⦄
-        {S T : C} (f : S ⟶⟨ 𝒞 ⟩ T) ⦃isof : IsIso f⦄
-        → Presieve.singleton f ∈ J.coverings T
-    mem-coverings_of_IsIso ⦃i⦄ {S} {T} f ⦃isof⦄ =
-        enc i.mem_coverings_of_is_iso' ⬝ S ⬝ T ⬝ f ⬝ enc isof
-
-  from HasIsos use encodes as HasIsos-encodes
-
-  -- A precoverage is stable under base change if pullbacks of covering presieves
-  -- are covering presieves.
-  -- Use `Precoverage.mem-coverings_of_IsPullback` for less universe restrictions.
-  -- Note: This is stronger than the analogous requirement for a `Pretopology`, because
-  -- `IsPullback` does not imply equality with the (arbitrarily) chosen pullbacks in `C`.
-  pub record IsStableUnderBaseChange {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (J : Precoverage 𝒞) : Type ((ℓ + 1) ⊔ (κ + 1)) where
-    pub mem_coverings_of_is_pullback' :
-        (ι : U {ℓ ⊔ κ}) (S : C) (X : ι.carrier → C) (f : (i : ι.carrier) → X i ⟶⟨ 𝒞 ⟩ S)
-        → Presieve.of_arrows X f ∈ J.coverings S
-        → (Y : C) (g : Y ⟶⟨ 𝒞 ⟩ S) (P : ι.carrier → C) (p₁ : (i : ι.carrier) → P i ⟶⟨ 𝒞 ⟩ Y)
-          (p₂ : (i : ι.carrier) → P i ⟶⟨ 𝒞 ⟩ X i)
-        → ((i : ι.carrier) → IsPullback (p₁ i) (p₂ i) g (f i))
-        → Presieve.of_arrows P p₁ ∈ J.coverings Y
-
-  abbrev pub IsStableUnderBaseChangeᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞) → Ω
-  IsStableUnderBaseChangeᵖ J = ⟪ IsStableUnderBaseChange J ⟫
-
-  pub mod IsStableUnderBaseChange where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance abbrev pub encodes : {J : Precoverage 𝒞} → Enc (IsStableUnderBaseChange J)
-      encodes = by_prf λ x _ _. x
-
-      pub mk :
-          {J : Precoverage 𝒞}
-          (mem_coverings_of_is_pullback : (ι : U {ℓ ⊔ κ}) (S : C) (X : ι.carrier → C)
-              (f : (i : ι.carrier) → X i ⟶⟨ 𝒞 ⟩ S)
-            → Presieve.of_arrows X f ∈ J.coverings S
-            → (Y : C) (g : Y ⟶⟨ 𝒞 ⟩ S) (P : ι.carrier → C) (p₁ : (i : ι.carrier) → P i ⟶⟨ 𝒞 ⟩ Y)
-              (p₂ : (i : ι.carrier) → P i ⟶⟨ 𝒞 ⟩ X i)
-            → ((i : ι.carrier) → IsPullback (p₁ i) (p₂ i) g (f i))
-            → Presieve.of_arrows P p₁ ∈ J.coverings Y)
-          → IsStableUnderBaseChange J
-      mk mem_coverings_of_is_pullback = record {
-        mem_coverings_of_is_pullback' = mem_coverings_of_is_pullback;
-      }
-
-      pub mem-coverings_of_IsPullback :
-          {ι : Type (ℓ ⊔ κ)} ⦃cι : Coded ι⦄ {J : Precoverage 𝒞} ⦃i : IsStableUnderBaseChange J⦄
-          {S : C} {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S)
-          (hR : Presieve.of_arrows X f ∈ J.coverings S) {Y : C} (g : Y ⟶⟨ 𝒞 ⟩ S) {P : ι → C}
-          (p₁ : (i : ι) → P i ⟶⟨ 𝒞 ⟩ Y) (p₂ : (i : ι) → P i ⟶⟨ 𝒞 ⟩ X i)
-          (h : (i : ι) → IsPullback (p₁ i) (p₂ i) g (f i))
-          → Presieve.of_arrows P p₁ ∈ J.coverings Y
-      mem-coverings_of_IsPullback {ι} ⦃i⦄ {S} {X} f hR {Y} g {P} p₁ p₂ h =
-          i.mem_coverings_of_is_pullback' (⟨ ι ⟩) S X f hR Y g P p₁ p₂ h
-
-  from IsStableUnderBaseChange use encodes as IsStableUnderBaseChange-encodes
-
-  -- A precoverage is stable under composition if the indexed composition
-  -- of coverings is again a covering.
-  -- Use `Precoverage.comp-mem-coverings` for less universe restrictions.
-  -- Note: This is stronger than the analogous requirement for a `Pretopology`, because
-  -- this is in general not equal to a `Presieve.bind`.
-  pub record IsStableUnderComposition {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞)
-      : Type ((ℓ + 1) ⊔ (κ + 1)) where
-    pub comp_mem_coverings' :
-        (ι : U {ℓ ⊔ κ}) (S : C) (X : ι.carrier → C) (f : (i : ι.carrier) → X i ⟶⟨ 𝒞 ⟩ S)
-        → Presieve.of_arrows X f ∈ J.coverings S
-        → (σ : ι.carrier → U {ℓ ⊔ κ}) (Y : (i : ι.carrier) → (σ i).carrier → C)
-          (g : (i : ι.carrier) (j : (σ i).carrier) → Y i j ⟶⟨ 𝒞 ⟩ X i)
-        → ((i : ι.carrier) → Presieve.of_arrows (Y i) (g i) ∈ J.coverings (X i))
-        → Presieve.of_arrows ⦃𝒞 = 𝒞⦄
-            (λ (p : Sigma λ (i : ι.carrier). (σ i).carrier). Y p.fst p.snd)
-            (λ x. g x.fst x.snd ≫ f x.fst)
-          ∈ J.coverings S
-
-  abbrev pub IsStableUnderCompositionᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞) → Ω
-  IsStableUnderCompositionᵖ J = ⟪ IsStableUnderComposition J ⟫
-
-  pub mod IsStableUnderComposition where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} where
-      instance abbrev pub encodes : Enc (IsStableUnderComposition J)
-      encodes = by_prf λ x _ _. x
-
-      pub mk :
-          (comp_mem_coverings : (ι : U {ℓ ⊔ κ}) (S : C) (X : ι.carrier → C)
-              (f : (i : ι.carrier) → X i ⟶⟨ 𝒞 ⟩ S)
-            → Presieve.of_arrows X f ∈ J.coverings S
-            → (σ : ι.carrier → U {ℓ ⊔ κ}) (Y : (i : ι.carrier) → (σ i).carrier → C)
-              (g : (i : ι.carrier) (j : (σ i).carrier) → Y i j ⟶⟨ 𝒞 ⟩ X i)
-            → ((i : ι.carrier) → Presieve.of_arrows (Y i) (g i) ∈ J.coverings (X i))
-            → Presieve.of_arrows
-                (λ (p : Sigma λ (i : ι.carrier). (σ i).carrier). Y p.fst p.snd)
-                (λ x. g x.fst x.snd ≫ f x.fst)
-              ∈ J.coverings S)
-          → IsStableUnderComposition J
-      mk comp_mem_coverings = record { comp_mem_coverings' = comp_mem_coverings }
-
-    pub comp-mem-coverings {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type (ℓ ⊔ κ)} ⦃cι : Coded ι⦄
-        {J : Precoverage 𝒞} ⦃i : IsStableUnderComposition J⦄ {S : C} {X : ι → C}
-        (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S) (hf : Presieve.of_arrows X f ∈ J.coverings S)
-        {σ : ι → Type (ℓ ⊔ κ)} ⦃cσ : (a : ι) → Coded (σ a)⦄ {Y : (i : ι) → σ i → C}
-        (g : (i : ι) (j : σ i) → Y i j ⟶⟨ 𝒞 ⟩ X i)
-        (hg : (i : ι) → Presieve.of_arrows (Y i) (g i) ∈ J.coverings (X i))
-        → Presieve.of_arrows (λ (p : Sigma σ). Y p.fst p.snd) (λ x. g x.fst x.snd ≫ f x.fst)
-          ∈ J.coverings S
-    comp-mem-coverings {ι} ⦃i⦄ {S} {X} f hf {σ} {Y} g hg =
-        i.comp_mem_coverings' ⟨ ι ⟩ S X f hf (λ k. ⟨ σ k ⟩) Y g hg
-
-  from IsStableUnderComposition use encodes as IsStableUnderComposition-encodes
-
-  -- A precoverage is stable under `⊔` if whenever `R` and `S` are coverings,
-  -- also `R ⊔ S` is a covering.
-  pub record IsStableUnderSup {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (J : Precoverage 𝒞) : Type (ℓ ⊔ κ) where
-    pub sup_mem_coverings' :
-        (X : C) (R S : Presieve 𝒞 X) → R ∈ J.coverings X → S ∈ J.coverings X → R ⊔ S ∈ J.coverings X
-
-  abbrev pub IsStableUnderSupᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞) → Ω
-  IsStableUnderSupᵖ J = ⟪ IsStableUnderSup J ⟫
-
-  pub mod IsStableUnderSup where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} where
-      instance abbrev pub encodes : Enc (IsStableUnderSup J)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsStableUnderSup J)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (sup_mem_coverings : (X : C) (R S : Presieve 𝒞 X)
-            → R ∈ J.coverings X
-            → S ∈ J.coverings X
-            → R ⊔ S ∈ J.coverings X)
-          → IsStableUnderSup J
-      mk sup_mem_coverings = record { sup_mem_coverings' = sup_mem_coverings }
-
-      pub sup-mem-coverings :
-          ⦃i : IsStableUnderSup J⦄ {X : C} {R S : Presieve 𝒞 X} (hR : R ∈ J.coverings X)
-          (hS : S ∈ J.coverings X)
-          → R ⊔ S ∈ J.coverings X
-      sup-mem-coverings ⦃i⦄ {X} {R} {S} hR hS = i.sup_mem_coverings' X R S hR hS
-
-  from IsStableUnderSup use encodes as IsStableUnderSup-encodes, mere as IsStableUnderSup-mere
-
-  -- A precoverage has pullbacks, if every covering presieve has pullbacks along arbitrary
-  -- morphisms.
-  pub record HasPullbacks {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (J : Precoverage 𝒞) : Type (ℓ ⊔ κ) where
-    pub has_pullbacks_of_mem' : (X Y : C) (R : Presieve 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → R ∈ J.coverings Y
-        → Presieve.HasPullbacks R f
-
-  abbrev pub HasPullbacksᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : Precoverage 𝒞) → Ω
-  HasPullbacksᵖ J = ⟪ HasPullbacks J ⟫
-
-  pub mod HasPullbacks where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} where
-      instance abbrev pub encodes : Enc (HasPullbacks J)
-      encodes = by_prf λ x _ _. x
-
-      pub mk :
-          (has_pullbacks_of_mem : (X Y : C) (R : Presieve 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y)
-            → R ∈ J.coverings Y
-            → Presieve.HasPullbacks R f)
-          → HasPullbacks J
-      mk has_pullbacks_of_mem = record { has_pullbacks_of_mem' = has_pullbacks_of_mem }
-
-      pub HasPullbacks-of_mem :
-          ⦃i : HasPullbacks J⦄ {X Y : C} {R : Presieve 𝒞 Y} (f : X ⟶⟨ 𝒞 ⟩ Y)
-          (hR : R ∈ J.coverings Y)
-          → Presieve.HasPullbacks R f
-      HasPullbacks-of_mem ⦃i⦄ {X} {Y} {R} f hR =
-          dec (enc i.has_pullbacks_of_mem' ⬝ X ⬝ Y ⬝ R ⬝ f ⬝ hR)
-
-  from HasPullbacks use encodes as HasPullbacks-encodes
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} where
-    pub mem-coverings_of_IsIso : ⦃i : HasIsos J⦄ {S T : C} (f : S ⟶⟨ 𝒞 ⟩ T) ⦃isof : IsIso f⦄
-        → Presieve.singleton f ∈ J.coverings T
-    mem-coverings_of_IsIso f = HasIsos.mem-coverings_of_IsIso {J = J} f
-
-    pub sup-mem-coverings :
-        ⦃i : IsStableUnderSup J⦄ {X : C} {R S : Presieve 𝒞 X} (hR : R ∈ J.coverings X)
-        (hS : S ∈ J.coverings X)
-        → R ⊔ S ∈ J.coverings X
-    sup-mem-coverings hR hS = search IsStableUnderSup.sup-mem-coverings
-
-  pub mod HasPullbacks where
-    pub of_mem {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} ⦃i : HasPullbacks J⦄
-        {X Y : C} {R : Presieve 𝒞 Y} (f : X ⟶⟨ 𝒞 ⟩ Y) (hR : R ∈ J.coverings Y)
-        → Presieve.HasPullbacks R f
-    of_mem {J} f hR = HasPullbacks-of_mem {J = J} f hR
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub mem-coverings_of_IsPullback {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {J : Precoverage 𝒞} ⦃subcJ : IsStableUnderBaseChange J⦄ {S : C}
-        {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S) (hR : Presieve.of_arrows X f ∈ J.coverings S)
-        {Y : C} (g : Y ⟶⟨ 𝒞 ⟩ S) {P : ι → C} (p₁ : (i : ι) → P i ⟶⟨ 𝒞 ⟩ Y)
-        (p₂ : (i : ι) → P i ⟶⟨ 𝒞 ⟩ X i) (h : (i : ι) → IsPullback (p₁ i) (p₂ i) g (f i))
-        → Presieve.of_arrows P p₁ ∈ J.coverings Y
-    unfolding Presieve.uncurry Set ◌∈ᵖ◌
-    mem-coverings_of_IsPullback {ι} {J} {S} {X} f hR {Y} g {P} p₁ p₂ h =
-        subst (λ s. s ∈ J.coverings Y) (sym e₁)
-          (IsStableUnderBaseChange.mem-coverings_of_IsPullback {J = J} (λ i. f (a i))
-            (subst (λ s. s ∈ J.coverings S) e₂ hR) g (λ i. p₁ (a i)) (λ i. p₂ (a i)) λ i. h (a i))
-      where
-        a :
-            Sum
-              (Set.Elem (Presieve.uncurry (Presieve.of_arrows X f)))
-              (Set.Elem (Presieve.uncurry (Presieve.of_arrows P p₁)))
-            → ι
-        a (Sum.inl i) = Presieve.of_arrows-idx i.1
-        a (Sum.inr i) = Presieve.of_arrows-idx i.1
-
-        e₁ : Presieve.of_arrows P p₁ ≡ Presieve.of_arrows (λ i. P (a i)) λ i. p₁ (a i)
-        e₁ = fun_ext λ Z. fun_ext λ k.
-            propext
-              (λ hk.
-                  Presieve.of_arrows-mk' (Sum.inr (record { fst = Z; snd = k }, hk))
-                    (in_eq (sym (Presieve.of_arrows-obj-idx hk)))
-                    (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx hk),
-                λ hk.
-                  Presieve.of_arrows-mk' (a (Presieve.of_arrows-idx hk))
-                    (in_eq (sym (Presieve.of_arrows-obj-idx hk)))
-                    (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx hk))
-
-        e₂ : Presieve.of_arrows X f ≡ Presieve.of_arrows (λ i. X (a i)) λ i. f (a i)
-        e₂ = fun_ext λ Z. fun_ext λ k.
-            propext
-              (λ hk.
-                  Presieve.of_arrows-mk' (Sum.inl (record { fst = Z; snd = k }, hk))
-                    (in_eq (sym (Presieve.of_arrows-obj-idx hk)))
-                    (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx hk),
-                λ hk.
-                  Presieve.of_arrows-mk' (a (Presieve.of_arrows-idx hk))
-                    (in_eq (sym (Presieve.of_arrows-obj-idx hk)))
-                    (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx hk))
-
-    pub comp-mem-coverings {μ ν} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {J : Precoverage 𝒞} ⦃sucJ : IsStableUnderComposition J⦄ {S : C}
-        {X : ι → C} (f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ S) (hf : Presieve.of_arrows X f ∈ J.coverings S)
-        {σ : ι → Type ν} ⦃cσ : (a : ι) → Coded (σ a)⦄ {Y : (i : ι) → σ i → C}
-        (g : (i : ι) (j : σ i) → Y i j ⟶⟨ 𝒞 ⟩ X i)
-        (hg : (i : ι) → Presieve.of_arrows (Y i) (g i) ∈ J.coverings (X i))
-        → Presieve.of_arrows (λ (p : Sigma σ). Y p.fst p.snd) (λ x. g x.fst x.snd ≫ f x.fst)
-          ∈ J.coverings S
-    unfolding Eq.mpr Presieve.uncurry Set Set.Unwrapᵖ Sum.elim eq_to_hom ◌∈ᵖ◌ ◌≤ᵖ◌
-    comp-mem-coverings {ι} {J} {S} {X} f hf {σ} {Y} g hg =
-        let A = Presieve.of_arrows X f in
-        let Q = Presieve.of_arrows (λ (p : Sigma σ). Y p.fst p.snd) λ x. g x.fst x.snd ≫ f x.fst in
-        let incl : Sum (Set.Elem (Presieve.uncurry A)) (Set.Elem (Presieve.uncurry Q)) → ι =
-          Sum.elim (λ e. Presieve.of_arrows-idx (o A e))
-            λ e. (Presieve.of_arrows-idx (o Q e)).fst in
-        let B : (x : Sum (Set.Elem (Presieve.uncurry A)) (Set.Elem (Presieve.uncurry Q)))
-            → Presieve 𝒞 (X (incl x)) =
-          λ x. Presieve.of_arrows (Y (incl x)) (g (incl x)) in
-        let σ' = λ (x : Sum (Set.Elem (Presieve.uncurry A)) (Set.Elem (Presieve.uncurry Q))).
-          Set.Elem (Presieve.uncurry (B x)) in
-        let eqf : A ≡ Presieve.of_arrows (λ x. X (incl x)) (λ x. f (incl x)) =
-          pext
-            (λ T u h.
-              let e : Set.Elem (Presieve.uncurry A) = (record { fst = T; snd = u }, h) in
-              let h' = o A e in
-              Presieve.of_arrows-mk' (Sum.inl e) (in_eq (sym (Presieve.of_arrows-obj-idx h')))
-                (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h'))
-            λ T u h.
-              Presieve.of_arrows-mk' (incl (Presieve.of_arrows-idx h))
-                (in_eq (sym (Presieve.of_arrows-obj-idx h)))
-                (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h) in
-        let fin : Presieve.of_arrows (λ (p : Sigma σ'). p.snd.0.fst)
-              (λ p. p.snd.0.snd ≫ f (incl p.fst))
-            ≡ Q =
-          pext
-            (λ T u h.
-              let p = Presieve.of_arrows-idx h in
-              let h3 = o (B p.fst) p.snd in
-              let q : Sigma σ = record { fst = incl p.fst; snd = Presieve.of_arrows-idx h3 } in
-              Presieve.of_arrows-mk' q
-                (in_eq (sym (Presieve.of_arrows-obj-idx h) ∙ sym (Presieve.of_arrows-obj-idx h3)))
-                (rw (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h3, Category.assoc,
-                    eq_to_hom_trans_assoc)
-                  at (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h)))
-            λ T u h.
-              let e : Set.Elem (Presieve.uncurry Q) = (record { fst = T; snd = u }, h) in
-              let h' = o Q e in
-              let p = Presieve.of_arrows-idx h' in
-              let q : Sigma σ' = record {
-                fst = Sum.inr e;
-                snd = (record { fst = Y p.fst p.snd; snd = g p.fst p.snd },
-                    Presieve.of_arrows-mk p.snd);
-              } in
-              Presieve.of_arrows-mk' q (in_eq (sym (Presieve.of_arrows-obj-idx h')))
-                (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h') in
-        subst (λ P. P ∈ J.coverings S) fin
-          (IsStableUnderComposition.comp-mem-coverings {J = J} (λ x. f (incl x))
-            (subst (λ P. P ∈ J.coverings S) eqf hf) (λ x j. j.0.snd)
-            λ x. subst (λ P. P ∈ J.coverings (X (incl x))) (reidx (incl x)) (hg (incl x)))
-      where
-        pext :
-            {W : C} {P Q : Presieve 𝒞 W} (a : (T : C) (u : T ⟶⟨ 𝒞 ⟩ W) → El (P T u) → El (Q T u))
-            (b : (T : C) (u : T ⟶⟨ 𝒞 ⟩ W) → El (Q T u) → El (P T u))
-            → P ≡ Q
-        pext a b = fun_ext λ T. fun_ext λ u. propext (a T u, b T u)
-
-        o : {W : C} (P : Presieve 𝒞 W) (e : Set.Elem (Presieve.uncurry P)) → El (P e.0.fst e.0.snd)
-        o P e = e.1
-
-        reidx : (i : ι)
-            → Presieve.of_arrows (Y i) (g i)
-              ≡ Presieve.of_arrows
-                  (λ (e : Set.Elem (Presieve.uncurry (Presieve.of_arrows (Y i) (g i)))). e.0.fst)
-                  λ e. e.0.snd
-        reidx i =
-            pext
-              (λ T u h.
-                let e : Set.Elem (Presieve.uncurry (Presieve.of_arrows (Y i) (g i))) =
-                  (record { fst = T; snd = u }, h) in
-                Presieve.of_arrows-mk e)
-              λ T u h.
-                let h3 = o (Presieve.of_arrows (Y i) (g i)) (Presieve.of_arrows-idx h) in
-                let k = sym (Presieve.of_arrows-obj-idx h) in
-                let k3 = sym (Presieve.of_arrows-obj-idx h3) in
-                Presieve.of_arrows-mk' (Presieve.of_arrows-idx h3) (in_eq (k ∙ k3)) (
-                  rw (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h3) at
-                    (Presieve.of_arrows-eq-eq_to_hom-comp-hom-idx h)
-                  ∙ eq_to_hom_trans_assoc (in_eq k) (in_eq k3) (g i (Presieve.of_arrows-idx h3)))
-
-    instance pub has_pullbacks : (J : Precoverage 𝒞) ⦃pulC : Root.HasPullbacks 𝒞⦄ → HasPullbacks J
-    has_pullbacks J = HasPullbacks.mk λ X Y R f _. Presieve.has_pullbacks_of_has_pullbacks R f
-
-    pub pullback_arrows-mem :
-        {J : Precoverage 𝒞} ⦃subcJ : IsStableUnderBaseChange J⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        {R : Presieve 𝒞 Y} (hR : R ∈ J.coverings Y) ⦃pulRf : Presieve.HasPullbacks R f⦄
-        → Presieve.pullback_arrows f R ∈ J.coverings X
-    pullback_arrows-mem {J} {X} f {R} hR ⦃pulRf⦄ = obtain₃ (Presieve.exists_eq-of_arrows R) λ ι.
-        let instance c = ι.coded in
-        λ Z g h.
-          let x : (i : Presieve.HasPullbacks R f)
-              → let instance a = i in Presieve.pullback_arrows f R ∈ J.coverings X =
-            subst
-              (λ R'.
-                (i : Presieve.HasPullbacks R' f)
-                → let instance a = i in Presieve.pullback_arrows f R' ∈ J.coverings X)
-              (sym h)
-              λ i.
-                let t =
-                  λ (j : ι.carrier). Presieve.has_pullback f ⦃i = i⦄ (Presieve.of_arrows-mk j) in
-                subst (λ P. P ∈ J.coverings X) (Presieve.of_arrows-pullback f Z g ⦃pulgf = t⦄)
-                  (mem-coverings_of_IsPullback {J = J} g (rw h at hR) f _ _ λ i.
-                    let instance a = t i in IsPullback.flip (IsPullback.of_HasPullback (g i) f)) in
-          x pulRf
-
-    pub has_isos_min :
-        (J K : Precoverage 𝒞) ⦃isosJ : HasIsos J⦄ ⦃isosK : HasIsos K⦄ → HasIsos (J ⊓ K)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    has_isos_min J K = HasIsos.mk λ _ _ f x. dec (
-        in_and (mem-coverings_of_IsIso {J = J} f ⦃isof = x⦄)
-          (mem-coverings_of_IsIso {J = K} f ⦃isof = x⦄))
-
-    pub is_stable_under_base_change_min :
-        (J K : Precoverage 𝒞) ⦃subcJ : IsStableUnderBaseChange J⦄
-        ⦃subcK : IsStableUnderBaseChange K⦄
-        → IsStableUnderBaseChange (J ⊓ K)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    is_stable_under_base_change_min J K = IsStableUnderBaseChange.mk λ ι S X f hf Y g P p₁ p₂ h.
-        in_and (mem-coverings_of_IsPullback ⦃cι = ι.coded⦄ {J = J} f (hf ⬝₀) g p₁ p₂ h)
-          (mem-coverings_of_IsPullback ⦃cι = ι.coded⦄ {J = K} f (hf ⬝₁) g p₁ p₂ h)
-
-    instance pub is_stable_under_composition_min :
-        (J K : Precoverage 𝒞) ⦃sucJ : IsStableUnderComposition J⦄
-        ⦃sucK : IsStableUnderComposition K⦄
-        → IsStableUnderComposition (J ⊓ K)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    is_stable_under_composition_min J K = IsStableUnderComposition.mk λ ι.
-        let instance c = ι.coded in
-        λ S X f h σ.
-          let instance d : (a : ι.carrier) → Coded (σ a).carrier = λ a. (σ a).coded in
-          λ Y g H.
-            in_and (comp-mem-coverings {J = J} f (h ⬝₀) g λ i. H i ⬝₀)
-              (comp-mem-coverings {J = K} f (h ⬝₁) g λ i. H i ⬝₁)
-
-    instance pub is_stable_under_sup_min :
-        (J K : Precoverage 𝒞) ⦃suJ : IsStableUnderSup J⦄ ⦃suK : IsStableUnderSup K⦄
-        → IsStableUnderSup (J ⊓ K)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    is_stable_under_sup_min J K = IsStableUnderSup.mk λ X R S hR hS.
-        in_and (sup-mem-coverings {J = J} (dec (hR ⬝₀)) (dec (hS ⬝₀)))
-          (sup-mem-coverings {J = K} (dec (hR ⬝₁)) (dec (hS ⬝₁)))
-
-    pub HasPairwisePullbacks-of_mem :
-        (J : Precoverage 𝒞) ⦃pulJ : HasPullbacks J⦄ {X : C} {R : Presieve 𝒞 X}
-        (hR : R ∈ J.coverings X)
-        → Presieve.HasPairwisePullbacks R
-    HasPairwisePullbacks-of_mem J hR = Presieve.HasPairwisePullbacks.mk λ Y Z f hf g hg.
-        Presieve.HasPullbacks.has_pullback g ⦃i = HasPullbacks.of_mem {J = J} g hR⦄ hf
-
-  -- If `J` is a precoverage on `D`, we obtain a precoverage on `C` by declaring a presieve on `C`
-  -- to be covering if its image under `F` is.
-  unfoldable pub comap {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-      (J : Precoverage 𝒟)
-      → Precoverage 𝒞
-  comap F J = record { coverings = λ Y. set_of λ R. Presieve.map F R ∈ᵖ J.coverings (F.obj Y) }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        {J : Precoverage 𝒟} where
-      pub mem-comap_iff : {X : C} {R : Presieve 𝒞 X}
-          → R ∈ (comap F J).coverings X ↔ Presieve.map F R ∈ J.coverings (F.obj X)
-      unfolding comap Set ◌∈ᵖ◌
-      mem-comap_iff = Iff.rfl
-
-      pub comap-inf : {K : Precoverage 𝒟} → comap F (J ⊓ K) ≡ comap F J ⊓ comap F K
-      unfolding comap Set Set.inter ◌∈ᵖ◌
-      comap-inf = refl
-
-    pub comap-id : (K : Precoverage 𝒞) → comap (𝟭 𝒞) K ≡ K
-    comap-id K =
-        ext (fun_ext λ X. Set.ext λ R. Iff.trans mem-comap_iff (rw (Presieve.map-id R) Iff.rfl))
-
-  pub comap-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-      (G : 𝒟 ⥤ ℰ) (J : Precoverage ℰ)
-      → comap (F ⋙ G) J ≡ comap F (comap G J)
-  comap-comp F G J = ext (
-      fun_ext λ X. Set.ext λ R. obtain₃ (Presieve.exists_eq-of_arrows R) λ ι.
-        let instance c = ι.coded in
-        λ _ _ h. rw h (simp (mem-comap_iff, Presieve.map-of_arrows) Iff.rfl))
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} where
-    pub comap-Monotone : Monotone (comap F)
-    unfolding comap Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    comap-Monotone =
-        Monotone.fold λ J K hJK. in_all₃ λ Y R hR. (hJK ⬝ F.obj Y) ⬝ Presieve.map F R ⬝ hR
-
-    pub comap-Monotone-gcongr : {a b : Precoverage 𝒟} → a ≤ b → comap F a ≤ comap F b
-    comap-Monotone-gcongr {a} {b} h = Monotone.unfold comap-Monotone a b h
-
-    instance pub has_isos_comap : {J : Precoverage 𝒟} ⦃isosJ : HasIsos J⦄ → HasIsos (comap F J)
-    has_isos_comap {J} = HasIsos.mk (dec (
-          in_all₄ λ S T f hf. mem-comap_iff.1 (
-            rw (Presieve.map-singleton f) (
-              mem-coverings_of_IsIso {J = J} (F $₁ f)
-                ⦃isof = Functor.map_is_iso F f ⦃isof = dec hf⦄⦄))))
-
-    instance pub is_stable_under_composition_comap :
-        {J : Precoverage 𝒟} ⦃sucJ : IsStableUnderComposition J⦄
-        → IsStableUnderComposition (comap F J)
-    is_stable_under_composition_comap {J} = IsStableUnderComposition.mk λ ι.
-        let instance c = ι.coded in
-        λ _ _ f hf σ.
-          let instance e = Sigma.coded ⦃cβ = λ i. (σ i).coded⦄ in
-          λ Z g hg.
-            simp (mem-comap_iff, Presieve.map-of_arrows, Functor.map-comp)
-              (comp-mem-coverings {J = J} (λ i. F $₁ f i)
-                (simp (mem-comap_iff, Presieve.map-of_arrows) at hf) ⦃cσ = λ a. (σ a).coded⦄
-                (λ i j. F $₁ g i j)
-                λ i.
-                  let instance d = (σ i).coded in
-                  simp (mem-comap_iff, Presieve.map-of_arrows) at (hg i))
-
-    instance pub is_stable_under_base_change_comap :
-        {J : Precoverage 𝒟} ⦃plosF : PreservesLimitsOfShape ⌜ WalkingCospan ⌝ₛ F⦄
-        ⦃subcJ : IsStableUnderBaseChange J⦄
-        → IsStableUnderBaseChange (comap F J)
-    is_stable_under_base_change_comap {J} = IsStableUnderBaseChange.mk λ ι.
-        let instance c = ι.coded in
-        λ S X f hf Y g P p₁ p₂ h. mem-comap_iff.1 (
-          rw Presieve.map-of_arrows (
-            mem-coverings_of_IsPullback {J = J} _
-              (rw Presieve.map-of_arrows at (mem-comap_iff.0 hf)) _ _ _
-              λ i. Functor.map-IsPullback F (h i)))
-
-    instance pub has_pullbacks_comap :
-        {J : Precoverage 𝒟} ⦃closF : CreatesLimitsOfShape ⌜ WalkingCospan ⌝ₛ F⦄
-        ⦃pulJ : HasPullbacks J⦄
-        → HasPullbacks (comap F J)
-    has_pullbacks_comap {J} = HasPullbacks.mk (dec (
-          in_all₅ λ X Y R f hR. enc (
-            Presieve.HasPullbacks.mk λ Z g hg.
-              let i = HasPullbacks.of_mem {J = J} (F $₁ f) (mem-comap_iff.0 hR) in
-              let hp = Presieve.has_pullback (F $₁ f) ⦃i = i⦄ (Presieve.map-map hg) in
-              HasPullback.of_CreatesLimit F g f ⦃pulFf = hp⦄)))
-
-pub from Precoverage use
-    partial_order as Precoverage-partial_order, has_min as Precoverage-has_min,
-    has_max as Precoverage-has_max, sup_set as Precoverage-sup_set, inf_set as Precoverage-inf_set,
-    has_top as Precoverage-has_top, has_bot as Precoverage-has_bot,
-    complete_lattice as Precoverage-complete_lattice, has_pullbacks as Precoverage-has_pullbacks,
-    is_stable_under_composition_min as Precoverage-is_stable_under_composition_min,
-    is_stable_under_sup_min as Precoverage-is_stable_under_sup_min,
-    has_isos_comap as Precoverage-has_isos_comap,
-    is_stable_under_composition_comap as Precoverage-is_stable_under_composition_comap,
-    is_stable_under_base_change_comap as Precoverage-is_stable_under_base_change_comap,
-    has_pullbacks_comap as Precoverage-has_pullbacks_comap
-pub from Precoverage.HasIsos use encodes as Precoverage-HasIsos-encodes
-pub from Precoverage.IsStableUnderBaseChange use
-    encodes as Precoverage-IsStableUnderBaseChange-encodes
-pub from Precoverage.IsStableUnderComposition use
-    encodes as Precoverage-IsStableUnderComposition-encodes
-pub from Precoverage.IsStableUnderSup use
-    encodes as Precoverage-IsStableUnderSup-encodes, mere as Precoverage-IsStableUnderSup-mere
-pub from Precoverage.HasPullbacks use encodes as Precoverage-HasPullbacks-encodes
-
-pub mod Functor where
-  -- A functor `F` preserves pairwise pullbacks of a presieve `R` if for every pair
-  -- of morphisms `f` and `g` in `R`, the pullback of `f` and `g` is preserved by `F`.
-  pub record PreservesPairwisePullbacks {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ}
-      ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X : C}
-      (R : Presieve 𝒞 X) : Type (ℓ ⊔ μ) where
-    pub preserves_limit' : (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ X)
-        → El (R Y f)
-        → El (R Z g)
-        → PreservesLimit (cospan f g) F
-
-  abbrev pub PreservesPairwisePullbacksᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X : C} (R : Presieve 𝒞 X)
-      → Ω
-  PreservesPairwisePullbacksᵖ F R = ⟪ PreservesPairwisePullbacks F R ⟫
-
-  pub mod PreservesPairwisePullbacks where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {X : C} where
-      instance abbrev pub encodes : {R : Presieve 𝒞 X} → Enc (PreservesPairwisePullbacks F R)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : {R : Presieve 𝒞 X} → Mere (PreservesPairwisePullbacks F R)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          {R : Presieve 𝒞 X}
-          (preserves_limit : (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ X)
-            → El (R Y f)
-            → El (R Z g)
-            → PreservesLimit (cospan f g) F)
-          → PreservesPairwisePullbacks F R
-      mk preserves_limit = record { preserves_limit' = preserves_limit }
-
-      pub preserves_limit :
-          (R : Presieve 𝒞 X) ⦃i : PreservesPairwisePullbacks F R⦄ {Y Z : C} {f : Y ⟶⟨ 𝒞 ⟩ X}
-          {g : Z ⟶⟨ 𝒞 ⟩ X}
-          → El (R Y f)
-          → El (R Z g)
-          → PreservesLimit (cospan f g) F
-      preserves_limit R ⦃i⦄ {Y} {Z} {f} {g} h₁ h₂ =
-          dec (enc i.preserves_limit' ⬝ Y ⬝ Z ⬝ f ⬝ g ⬝ h₁ ⬝ h₂)
-
-  from PreservesPairwisePullbacks use
-      encodes as PreservesPairwisePullbacks-encodes, mere as PreservesPairwisePullbacks-mere
-
-  pub PreservesLimit-cospan_of_mem-Presieve {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟} {X : C} (R : Presieve 𝒞 X)
-      ⦃i : PreservesPairwisePullbacks F R⦄ {Y Z : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ X}
-      → El (R Y f)
-      → El (R Z g)
-      → PreservesLimit (cospan f g) F
-  PreservesLimit-cospan_of_mem-Presieve R h₁ h₂ = search PreservesPairwisePullbacks.preserves_limit
-
-pub from Functor.PreservesPairwisePullbacks use
-    encodes as Functor-PreservesPairwisePullbacks-encodes,
-    mere as Functor-PreservesPairwisePullbacks-mere
-
-instance pub preserves_pairwise_pullbacks_of_cospan {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-    ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃plosF : PreservesLimitsOfShape ⌜ WalkingCospan ⌝ₛ F⦄
-    {X : C} (R : Presieve 𝒞 X)
-    → Functor.PreservesPairwisePullbacks F R
-preserves_pairwise_pullbacks_of_cospan F R =
-    Functor.PreservesPairwisePullbacks.mk λ _ _ _ _ _ _. PreservesLimitsOfShape-preserves_limit
-
-pub mod Presieve where
-  pub mod HasPairwisePullbacks where
-    pub map_of_PreservesPairwisePullbacks {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X : C} (R : Presieve 𝒞 X)
-        ⦃pppFR : Functor.PreservesPairwisePullbacks F R⦄ ⦃ppR : HasPairwisePullbacks R⦄
-        → HasPairwisePullbacks (map F R)
-    map_of_PreservesPairwisePullbacks F R = mk λ Y Z f x g y.
-        map-rec {motive = λ Y' f' _. HasPullback f' g}
-          (λ Y' u hu.
-            map-rec {motive = λ Z' g' _. HasPullback (F $₁ u) g'}
-              (λ Z' w hw.
-                HasPullback.of_preserves_pullback F u w
-                  ⦃plfg = Functor.PreservesLimit-cospan_of_mem-Presieve R hu hw⦄
-                  ⦃pulfg = has_pullbacks {R = R} hu hw⦄)
-              y)
-          x
-
-pub mod Precoverage where
-  -- Pullbacks are preserved by a functor `F : 𝒞 ⥤ 𝒟` for the precoverage `J` on `C` if
-  -- `F` preserves all pairwise pullbacks of presieves in `J`.
-  pub record PullbacksPreservedBy {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ (J : Precoverage 𝒞) (F : 𝒞 ⥤ 𝒟)
-      : Type (ℓ ⊔ μ) where
-    pub preserves_pairwise_pullbacks_of_mem' :
-        (X : C) (R : Presieve 𝒞 X) → R ∈ J.coverings X → Functor.PreservesPairwisePullbacks F R
-
-  abbrev pub PullbacksPreservedByᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ (J : Precoverage 𝒞) (F : 𝒞 ⥤ 𝒟)
-      → Ω
-  PullbacksPreservedByᵖ J F = ⟪ PullbacksPreservedBy J F ⟫
-
-  pub mod PullbacksPreservedBy where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ {J : Precoverage 𝒞} {F : 𝒞 ⥤ 𝒟} where
-      instance abbrev pub encodes : Enc (PullbacksPreservedBy J F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (PullbacksPreservedBy J F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (preserves_pairwise_pullbacks_of_mem : (X : C) (R : Presieve 𝒞 X)
-            → R ∈ J.coverings X
-            → Functor.PreservesPairwisePullbacks F R)
-          → PullbacksPreservedBy J F
-      mk preserves_pairwise_pullbacks_of_mem = record {
-        preserves_pairwise_pullbacks_of_mem' = preserves_pairwise_pullbacks_of_mem;
-      }
-
-      pub PreservesPairwisePullbacks-of_mem :
-          ⦃i : PullbacksPreservedBy J F⦄ {X : C} {R : Presieve 𝒞 X}
-          → R ∈ J.coverings X
-          → Functor.PreservesPairwisePullbacks F R
-      PreservesPairwisePullbacks-of_mem ⦃i⦄ {X} {R} h =
-          dec (enc i.preserves_pairwise_pullbacks_of_mem' ⬝ X ⬝ R ⬝ h)
-
-  from PullbacksPreservedBy use
-      encodes as PullbacksPreservedBy-encodes, mere as PullbacksPreservedBy-mere
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ where
-    pub PreservesPairwisePullbacks-of_mem :
-        {J : Precoverage 𝒞} {F : 𝒞 ⥤ 𝒟} ⦃i : PullbacksPreservedBy J F⦄ {X : C} {R : Presieve 𝒞 X}
-        → R ∈ J.coverings X
-        → Functor.PreservesPairwisePullbacks F R
-    PreservesPairwisePullbacks-of_mem h =
-        search PullbacksPreservedBy.PreservesPairwisePullbacks-of_mem
-
-    instance pub pullbacks_preserved_by :
-        (J : Precoverage 𝒞) (F : 𝒞 ⥤ 𝒟) ⦃plosF : PreservesLimitsOfShape ⌜ WalkingCospan ⌝ₛ F⦄
-        → PullbacksPreservedBy J F
-    pullbacks_preserved_by J F =
-        PullbacksPreservedBy.mk λ X R _. preserves_pairwise_pullbacks_of_cospan F R
-
-pub from Precoverage.PullbacksPreservedBy use
-    encodes as Precoverage-PullbacksPreservedBy-encodes,
-    mere as Precoverage-PullbacksPreservedBy-mere
-pub from Precoverage use pullbacks_preserved_by as Precoverage-pullbacks_preserved_by
-
--- ── rulesets
-pub ruleset simps = (Precoverage.mem-comap_iff, Precoverage.comap-id)
-
-pub ruleset unmarked = (Precoverage.has_isos_min, Precoverage.is_stable_under_base_change_min)
-
-pub ruleset gcongr = (Precoverage.comap-Monotone-gcongr)
-
-pub ruleset grw_rules = (Precoverage.comap-Monotone-gcongr)
+    -- If `K` is a coverage, it generates the smallest Grothendieck topology containing `K`.
+    pub Generates-to_grothendieck :
+        (K : Coverage 𝒞) → Precoverage.Generates K.to_precoverage (to_grothendieck K)
+    Generates-to_grothendieck K = record {
+      le_to_precoverage' =
+          Precoverage.to_grothendieck-le_iff_le-to_precoverage.0
+            (rw (← to_grothendieck-to_precoverage) (le_refl _));
+      is_sheaf_of_forall_max' = λ _. (Presieve.IsSheaf.coverage _ _).1;
+    }
+
+    pub Generates-iff : {J : GrothendieckTopology 𝒞} {K : Coverage 𝒞}
+        → Precoverage.Generates K.to_precoverage J ↔ to_grothendieck K ≡ J
+    Generates-iff {K} =
+        (λ h. rw (← to_grothendieck-to_precoverage) (Precoverage.Generates.to_grothendieck-eq h),
+          λ a. rw (← a) (Generates-to_grothendieck K))

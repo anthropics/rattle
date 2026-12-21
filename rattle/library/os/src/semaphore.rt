@@ -1,59 +1,76 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The lock of `std`'s leveled `RwLock`. It has many holders, each with a weight, and no thread starves.
-//!
-//! It has the parts of `lock`, but its word is the holders' total weight. The thread in the seat marks that
-//! word, which keeps every other thread out. It then goes in, or first waits for holders to leave.
+//! A word that counts its holders. Any thread may barge in on it, and one at a time may demand it.
 
-mod count;
+use crate::intrinsics;
 
-use crate::lock::{RawLock, queue, word};
+/// While the demander has set this bit, the count only falls.
+const MARK: u32 = 0x8000_0000;
 
-const TRIES: usize = 100;
+pub unsafe fn barge(word: *mut u32, weight: u32, most: u32, mut tries: usize) -> bool
+    spec rows { specs.count_rows.Barges }
+{
+    while tries != 0 {
+        tries -= 1;
+        let seen = unsafe { intrinsics::atomic_load(word) };
+        if seen <= most {
+            if unsafe { intrinsics::compare_exchange(word, seen, seen + weight) } == seen {
+                return true;
+            }
+        }
+        intrinsics::spin_loop();
+    }
+    false
+}
 
-/// Each lost race is another thread's entry or exit, so this bound only makes a loop end.
-const RACES: usize = 0xffff_ffff;
+/// As `barge`, but it gives up as soon as it finds no room, so `tries` counts only lost races.
+pub unsafe fn enter_if_room(word: *mut u32, weight: u32, most: u32, mut tries: usize) -> bool
+    spec rows { specs.count_rows.Barges }
+{
+    while tries != 0 {
+        tries -= 1;
+        let seen = unsafe { intrinsics::atomic_load(word) };
+        if seen > most {
+            return false;
+        }
+        if unsafe { intrinsics::compare_exchange(word, seen, seen + weight) } == seen {
+            return true;
+        }
+        intrinsics::spin_loop();
+    }
+    false
+}
 
-/// Adds `weight` to a total that is at most `most`. Once it has had to sleep, it waits for the total to fall
-/// to `enough`. With a level that is 0, since each holder that it slept on is bound to wake it.
-pub unsafe fn acquire(lock: *mut RawLock, weight: u32, most: u32, enough: u32)
-    spec rows { specs.semaphore.Acquires }
+pub unsafe fn demand(word: *mut u32, weight: u32, most: u32, enough: u32)
+    spec rows { specs.count_rows.Demands }
 {
     unsafe {
-        let count = &raw mut (*lock).word;
-        if count::barge(count, weight, most, TRIES) {
-            return;
+        if intrinsics::fetch_add(word, MARK) > most {
+            drain(word, MARK + enough);
         }
-
-        // Losing races is no reason to mark the word, which would make a `try_acquire` fail despite the room.
-        if count::enter_if_room(count, weight, most, RACES) {
-            return;
-        }
-
-        let seat = &raw mut (*lock).seat;
-        let tail = &raw mut (*lock).tail;
-        let mut flags: [u32; 2] = [0, 0];
-        let node = &raw mut flags as *mut u32;
-
-        queue::enqueue(tail, node);
-        word::demand(seat);
-        queue::dequeue(tail, node);
-        count::demand(count, weight, most, enough);
-        word::give(seat);
+        // This also clears the mark.
+        intrinsics::fetch_add(word, MARK + weight);
     }
 }
 
-/// Enters a semaphore that has no level, unless it finds no room or a thread that is waiting.
-pub unsafe fn try_acquire(lock: *mut RawLock, weight: u32, most: u32) -> bool
-    spec rows { specs.semaphore.Tries }
+/// Waits for the word to fall to `goal`. Adding 0 finds the latest count, which a load might not.
+unsafe fn drain(word: *mut u32, goal: u32)
+    spec rows { specs.count_rows.Drains }
 {
-    unsafe { count::enter_if_room(&raw mut (*lock).word, weight, most, RACES) }
+    loop {
+        let seen = unsafe { intrinsics::fetch_add(word, 0) };
+        if seen <= goal {
+            return;
+        }
+        unsafe { intrinsics::wait(word, seen) };
+    }
 }
 
-/// `negated` is 2^32 less the weight that the holder gives up, which may be only part of its own.
-pub unsafe fn release(lock: *mut RawLock, negated: u32)
-    spec rows { specs.semaphore.Releases }
+pub unsafe fn leave(word: *mut u32, negated: u32)
+    spec rows { specs.count_rows.Leaves }
 {
-    unsafe { count::leave(&raw mut (*lock).word, negated) }
+    if unsafe { intrinsics::fetch_add(word, negated) } >= MARK {
+        intrinsics::wake_all(word);
+    }
 }

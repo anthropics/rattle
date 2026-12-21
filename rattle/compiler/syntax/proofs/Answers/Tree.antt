@@ -2,225 +2,253 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tree {𝓁} ⦃this_target : ThisTarget⦄ where
+mod View {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Types
+pub mod Reader
+pub mod Patterns
+pub mod Macros
+pub mod Items
+pub mod Imports
+pub mod Expressions
+pub mod Compare
+pub mod Blocks
+pub mod Any
 from Prim.Native.Nat use ◌-◌
+from Rattle.base.contracts {𝓁} use source-SourceFile-read-Hidden
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.syntax.crate.needs {𝓁} as goal
-from Rattle.syntax.specs.Internal.Nodes use IsBuilt, Parts, are_ordered, are_pieces, has_pieces
-from Rattle.syntax.specs.Internal.Spans use Pushes, Truncates
-from Rattle.syntax.specs.Lemmas.Nodes use
-    AreLinked-drop, AreLinked-empty, AreLinked-last, AreLinked-take, AreOrdered-++, length-++,
-    new_leaf, stack_of-finish, stack_of-take, truncated_pieces, with_leaf, with_leaf_linked,
-    with_leaf_stack, with_parent, with_parent_linked, with_parent_pieces, with_parent_stack,
-    with_root_pieces, with_top_pieces
-from Rattle.syntax.specs.Lemmas.Spans use
-    empty_is_tidy, leaf_pushes, parent_pushes, root_is_nested, truncates
-from native.List use drop, length, take
-from std.List use [], ◌++◌, ◌∷◌
-from std.Path use refl, subst, subst⁻¹, sym, ◌≡◌
+from Rattle.syntax.crate.proofs.Tags {𝓁} use same_kinds
+from Rattle.syntax.specs.Internal.Nodes use are_packed
+from Rattle.syntax.specs.Internal.Roles use is_word_text, part_fits
+from Rattle.syntax.specs.Internal.Subtree use
+    Plays, children_of, is_packed, leaf_input, leaf_text, node_at, subtrees, text_of, tree_input
+from Rattle.syntax.specs.Internal.Tree use Role
+from Rattle.syntax.specs.Lemmas.Entries use part_of-source, source_is_laid
+from Rattle.syntax.specs.Lemmas.Pieces use joined-source, prepend-nothing
+from Rattle.syntax.specs.Lemmas.Tokens use nothing_is_no_word, word_edges
+from Rattle.syntax.specs.Lemmas.Views use
+    all_fit-child, any_default, child-subtrees, count-subtrees, element-subtrees, length-subtrees,
+    opened, ordered_at, range-subtrees, root_is_last, sealed, span_is_piece
+from Rattle.syntax.specs.Lookahead use same_kind
+from Rattle.syntax.specs.Tags.TokenTokenKind use the_tag as kind_tag
+use Rattle.syntax.types as syntax-types
+from RattleLemmas.Proofs.Rules use elements
+from native.Bool use eqb
+from native.List use drop, length-drop, length-take
+from std.List use [], ◌∷◌
+from std.Option use none as None
+from std.Path use refl, sym, ◌∙◌
 
-pub tree-impl-Builder-finish-returns-clause-ordered :
-    goal.tree-impl-Builder-finish-returns-clause-ordered-goal
-tree-impl-Builder-finish-returns-clause-ordered known =
-    let nodes = known.fields_of-self.nodes in
-    let last = known.unwrap.result in
-    let linked = known.invariant_of-self.invariant in
-    let popped : known.fields_of-self.stack ≡ known.borrow-pop.new ++ [ last ] =
-      rw known.unwrap.ensures.value at
-        (bridge.popped _ known.pop.ensures.last known.pop.ensures.rest) in
-    let is_linked = AreLinked-last nodes known.borrow-pop.new last (rw popped at linked.0) in
-    (rw known.push.ensures.value (AreOrdered-++ nodes [ last ] linked.1 is_linked), grind usual)
+pub view-impl-Ident-a-node-returns : goal.view-impl-Ident-a-node-returns-goal
+view-impl-Ident-a-node-returns known =
+    (refl, opened known.args.self.node Role.word known.ranges.self-invariant.is_sound)
 
-pub tree-impl-Builder-finish-returns-clause-order :
-    goal.tree-impl-Builder-finish-returns-clause-order-goal
-tree-impl-Builder-finish-returns-clause-order known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    λ tidy.
-      grind (root_is_nested known.args.self known.borrow-pop.new known.unwrap.result grind_qf tidy)
-        steps 10000000
+pub view-impl-List-a-T-element-sibling-requires : ⦃hidden-0 : source-SourceFile-read-Hidden⦄
+    → goal.view-impl-List-a-T-element-sibling-requires-goal
+view-impl-List-a-T-element-sibling-requires generics known =
+    let it = known.args.self in grind_qf (length-subtrees generics.T-View.shape it.first it.len)
 
-pub tree-impl-Builder-finish-returns-clause-spans :
-    goal.tree-impl-Builder-finish-returns-clause-spans-goal
-tree-impl-Builder-finish-returns-clause-spans known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    λ text all.
-      grind_qf
-        (with_root_pieces text known.args.self known.borrow-pop.new known.unwrap.result grind_qf
-          all)
-        steps 10000000
+pub view-impl-List-a-T-element-of-requires :
+    ⦃hidden-0 : source-SourceFile-read-Hidden⦄ → goal.view-impl-List-a-T-element-of-requires-goal
+view-impl-List-a-T-element-of-requires generics known =
+    let it = known.args.self in
+    let all = subtrees it.first it.len in
+    let is_sound = known.ranges.self-invariant.is_sound in
+    grind_qf (is_sound, length-subtrees generics.T-View.shape it.first it.len,
+      count-subtrees it.first it.len, child-subtrees it.first it.len known.args.index,
+      all_fit-child all generics.T-HasRole.role known.args.index)
 
-pub tree-impl-Builder-finish-returns-clause-trees :
-    goal.tree-impl-Builder-finish-returns-clause-trees-goal
-tree-impl-Builder-finish-returns-clause-trees known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    λ text. grind_qf (
-      stack_of-finish (record known.args.self { stack = known.borrow-pop.new }) known.unwrap.result
-        text)
+pub view-impl-List-a-T-element-returns :
+    ⦃hidden-0 : source-SourceFile-read-Hidden⦄ → goal.view-impl-List-a-T-element-returns-goal
+view-impl-List-a-T-element-returns generics known =
+    let it = known.args.self in
+    grind_qf (length-subtrees generics.T-View.shape it.first it.len,
+      element-subtrees generics.T-View.shape it.first it.len known.args.index)
 
-pub tree-impl-Builder-new-invariant_of-result : goal.tree-impl-Builder-new-invariant_of-result-goal
-unfolding are_ordered
-tree-impl-Builder-new-invariant_of-result known = record {
-  invariant =
-      rw (known.emptied.ensures.value, known.emptied-2.ensures.value) (AreLinked-empty _, refl);
-}
+pub view-impl-List-a-T-len-returns :
+    ⦃hidden-0 : source-SourceFile-read-Hidden⦄ → goal.view-impl-List-a-T-len-returns-goal
+view-impl-List-a-T-len-returns generics known =
+    sym (length-subtrees generics.T-View.shape known.args.self.first known.args.self.len)
 
-pub tree-impl-Builder-new-returns-clause-order :
-    goal.tree-impl-Builder-new-returns-clause-order-goal
-tree-impl-Builder-new-returns-clause-order known = bridge.but known.args.scratch.new (
-    simp known.end-scratch
-      (rw (known.emptied.ensures.value, known.emptied-2.ensures.value) empty_is_tidy, refl))
+pub view-impl-Subtree-a-bytes-returns-then-not-is_leaf :
+    goal.view-impl-Subtree-a-bytes-returns-then-not-is_leaf-goal
+unfolding leaf_text
+view-impl-Subtree-a-bytes-returns-then-not-is_leaf known = grind_qf
 
-pub tree-impl-Builder-new-returns-clause-spans :
-    goal.tree-impl-Builder-new-returns-clause-spans-goal
-unfolding are_pieces has_pieces
-tree-impl-Builder-new-returns-clause-spans known =
-    bridge.but known.args.scratch.new (simp known.end-scratch (λ text. grind_qf, refl))
+pub view-impl-Subtree-a-bytes-index-requires : goal.view-impl-Subtree-a-bytes-index-requires-goal
+view-impl-Subtree-a-bytes-index-requires known = grind_qf (span_is_piece known.args.self)
 
-pub tree-impl-Builder-push_leaf-invariant_of-self :
-    goal.tree-impl-Builder-push_leaf-invariant_of-self-goal
-tree-impl-Builder-push_leaf-invariant_of-self known =
-    let parts = known.args.self.old in
-    let linked = subst IsBuilt (sym known.fields_of-self.is) known.invariant_of-self.invariant in
-    grind_qf (with_leaf_linked parts known.args.form known.args.token known.args.span linked.0)
+pub view-impl-Subtree-a-bytes-returns : goal.view-impl-Subtree-a-bytes-returns-goal
+unfolding leaf_text
+view-impl-Subtree-a-bytes-returns known = grind (usual, elements)
 
-pub tree-impl-Builder-push_leaf-returns-clause-order :
-    goal.tree-impl-Builder-push_leaf-returns-clause-order-goal
-tree-impl-Builder-push_leaf-returns-clause-order known =
-    let parts = known.args.self.old in
-    let new : Parts = record {
-      stack = known.borrow-push.new;
-      nodes = known.fields_of-self.nodes;
-    } in
-    let same : new ≡ with_leaf parts known.args.form known.args.token known.args.span =
-      rw ((simp known.end-self at (bridge.beside known.args.self.new known.fields_of-self.is)).0,
-        known.push.ensures.value, known.start.ensures.value, known.len.ensures.value) in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        (subst⁻¹ (Pushes (length parts.stack) known.args.span parts) same
-            (leaf_pushes parts known.args.form known.args.token known.args.span),
+pub view-impl-Subtree-a-child-returns : goal.view-impl-Subtree-a-child-returns-goal
+view-impl-Subtree-a-child-returns known =
+    grind_qf
+      (child-subtrees known.children-first.result.0 known.children-first.result.1 known.args.index)
+
+pub view-impl-Subtree-a-children-returns : goal.view-impl-Subtree-a-children-returns-goal
+unfolding are_packed children_of is_packed node_at
+view-impl-Subtree-a-children-returns known =
+    let it = known.args.self in
+    let node = known.node-node.result.now in
+    let first = record it { index = node.first_child } in
+    grind_qf (range-subtrees first node.child_count it.index, count-subtrees first node.child_count,
+      ordered_at it.tree.now.nodes 0 it.index)
+
+pub view-impl-Subtree-a-get-of-requires :
+    ⦃hidden-0 : source-SourceFile-read-Hidden⦄ → goal.view-impl-Subtree-a-get-of-requires-goal
+unfolding part_fits
+view-impl-Subtree-a-get-of-requires generics known = grind_qf
+
+pub view-impl-Subtree-a-input-part_spelled-requires-clause-within :
+    goal.view-impl-Subtree-a-input-part_spelled-requires-clause-within-goal
+unfolding leaf_text leaf_input
+view-impl-Subtree-a-input-part_spelled-requires-clause-within known =
+    let node = node_at known.args.self in
+    let text = text_of known.args.self.tree.now.text in
+    grind_qf (span_is_piece known.args.self, nothing_is_no_word,
+      length-take node.len (drop node.start text), length-drop node.start text)
+
+pub view-impl-Subtree-a-input-part_spelled-requires-clause-part :
+    goal.view-impl-Subtree-a-input-part_spelled-requires-clause-part-goal
+unfolding leaf_text leaf_input
+view-impl-Subtree-a-input-part_spelled-requires-clause-part known =
+    let node = node_at known.args.self in
+    let text = text_of known.args.self.tree.now.text in
+    grind_qf (span_is_piece known.args.self, nothing_is_no_word,
+      length-take node.len (drop node.start text), length-drop node.start text)
+
+pub view-impl-Subtree-a-input-returns-clause-pieces :
+    goal.view-impl-Subtree-a-input-returns-clause-pieces-goal
+unfolding leaf_text leaf_input
+view-impl-Subtree-a-input-returns-clause-pieces known =
+    let node = node_at known.args.self in
+    let text = text_of known.args.self.tree.now.text in
+    grind_qf (span_is_piece known.args.self, nothing_is_no_word,
+      length-take node.len (drop node.start text), length-drop node.start text)
+
+pub view-impl-Subtree-a-is-returns : goal.view-impl-Subtree-a-is-returns-goal
+unfolding same_kind
+view-impl-Subtree-a-is-returns known =
+    known.eq.ensures.value ∙ same_kinds known.node.result.now.token known.args.kind ∙ λ i.
+    eqb (kind_tag (known.node.ensures.value i).token) (kind_tag known.args.kind)
+
+pub view-impl-Subtree-a-is_source-returns : goal.view-impl-Subtree-a-is_source-returns-goal
+unfolding leaf_text leaf_input
+view-impl-Subtree-a-is_source-returns known =
+    let node = node_at known.args.self in
+    let text = text_of known.args.self.tree.now.text in
+    grind_qf (part_of-source text node.start node.len, prepend-nothing None [] [] refl)
+
+pub view-impl-Subtree-a-node-returns : goal.view-impl-Subtree-a-node-returns-goal
+unfolding node_at
+view-impl-Subtree-a-node-returns known =
+    let same_0 = sym (
+      bridge.element_is known.deref.result.now known.args.self.index known.element-value.value
+        (record {
+          form = syntax-types.Token;
+          token = syntax-types.Identifier;
+          is_leaf = bridge.no;
+          start = 0;
+          len = 0;
+          first_child = 0;
+          child_count = 0;
+        })
+        known.element-value.is) in
+    bridge.but known.element-value.value
+      (simp same_0 (grind (any_default known.args.self.tree.now.nodes known.args.self.index), refl))
+
+pub view-impl-Subtree-a-text-part-requires : goal.view-impl-Subtree-a-text-part-requires-goal
+unfolding leaf_text
+view-impl-Subtree-a-text-part-requires known =
+    let node = node_at known.args.self in
+    let text = text_of known.args.self.tree.now.text in
+    bridge.but known.start.result (
+      simp known.start.is
+        (grind_qf (word_edges text node.start node.len, span_is_piece known.args.self,
+            nothing_is_no_word, length-take node.len (drop node.start text),
+            length-drop node.start text),
           refl))
 
-pub tree-impl-Builder-push_leaf-returns-clause-spans :
-    goal.tree-impl-Builder-push_leaf-returns-clause-spans-goal
-tree-impl-Builder-push_leaf-returns-clause-spans known = bridge.but known.args.self.new (
-    simp known.end-self
-      (λ text.
-          let parts = known.args.self.old in
-          grind_qf (
-            with_top_pieces text parts
-              (new_leaf parts known.args.form known.args.token known.args.span)),
-        refl))
-
-pub tree-impl-Builder-push_leaf-returns-clause-trees :
-    goal.tree-impl-Builder-push_leaf-returns-clause-trees-goal
-tree-impl-Builder-push_leaf-returns-clause-trees known = bridge.but known.args.self.new (
-    simp known.end-self
-      (λ text. grind_qf (
-          with_leaf_stack known.args.self.old known.args.form known.args.token known.args.span
-            text),
-        refl))
-
-pub tree-impl-Builder-push_parent-invariant_of-self :
-    goal.tree-impl-Builder-push_parent-invariant_of-self-goal
-tree-impl-Builder-push_parent-invariant_of-self known =
-    let parts : Parts = record {
-      stack = known.fields_of-self.stack;
-      nodes = known.fields_of-self.nodes;
-    } in
-    let first = known.args.first in
-    let moved : known.borrow-extend_from_slice.new ≡ parts.nodes ++ drop first parts.stack =
-      grind_qf only (bridge.appended known.extend_from_slice.ensures.value,
-        known.index.ensures.value, known.deref.ensures.value) in
-    let pushed : known.borrow-push.new ≡ (with_parent parts known.args.form first
-          known.args.span).stack =
-      grind_qf (moved, length-++ parts.nodes (drop first parts.stack)) in
-    let linked = known.invariant_of-self.invariant in
-    record {
-      invariant =
-          rw (pushed, moved)
-            (with_parent_linked parts known.args.form first known.args.span linked.0,
-              AreOrdered-++ parts.nodes _ linked.1
-                (AreLinked-drop parts.nodes first parts.stack linked.0));
-    }
-
-pub tree-impl-Builder-push_parent-returns-clause-order :
-    goal.tree-impl-Builder-push_parent-returns-clause-order-goal
-tree-impl-Builder-push_parent-returns-clause-order known =
-    let parts = known.args.self.old in
-    let new : Parts = record {
-      stack = known.borrow-push.new;
-      nodes = known.borrow-extend_from_slice.new;
-    } in
-    let same : new ≡ with_parent parts known.args.form known.args.first known.args.span =
-      grind usual in
-    bridge.but known.len-first_child.result (
-      simp (known.len-first_child.ensures.value, known.len-2.ensures.value, known.end-self)
-        (subst⁻¹ (Pushes known.args.first known.args.span parts) same
-            (parent_pushes parts known.args.form known.args.first known.args.span known.requires),
+pub view-impl-Subtree-a-text-returns : goal.view-impl-Subtree-a-text-returns-goal
+unfolding leaf_text
+view-impl-Subtree-a-text-returns known =
+    let node = node_at known.args.self in
+    let text = text_of known.args.self.tree.now.text in
+    bridge.but known.start.result (
+      simp known.start.is
+        (grind_qf (word_edges text node.start node.len, span_is_piece known.args.self,
+            nothing_is_no_word, length-take node.len (drop node.start text),
+            length-drop node.start text),
           refl))
 
-pub tree-impl-Builder-push_parent-returns-clause-spans :
-    goal.tree-impl-Builder-push_parent-returns-clause-spans-goal
-tree-impl-Builder-push_parent-returns-clause-spans known =
-    let parts : Parts = record {
-      stack = known.fields_of-self.stack;
-      nodes = known.fields_of-self.nodes;
-    } in
-    let first = known.args.first in
-    let moved : known.borrow-extend_from_slice.new ≡ parts.nodes ++ drop first parts.stack =
-      grind_qf only (bridge.appended known.extend_from_slice.ensures.value,
-        known.index.ensures.value, known.deref.ensures.value) in
-    let pushed : known.borrow-push.new ≡ (with_parent parts known.args.form first
-          known.args.span).stack =
-      grind_qf (moved, length-++ parts.nodes (drop first parts.stack)) in
-    λ text.
-      rw (known.end-self, known.fields_of-self.is, pushed, moved)
-        (grind_qf only (with_parent_pieces text parts known.args.form first known.args.span))
+pub view-impl-Subtree-a-written-piece-requires :
+    goal.view-impl-Subtree-a-written-piece-requires-goal
+view-impl-Subtree-a-written-piece-requires known = grind_qf (span_is_piece known.args.self)
 
-pub tree-impl-Builder-push_parent-returns-clause-trees :
-    goal.tree-impl-Builder-push_parent-returns-clause-trees-goal
-tree-impl-Builder-push_parent-returns-clause-trees known =
-    let parts : Parts = record {
-      stack = known.fields_of-self.stack;
-      nodes = known.fields_of-self.nodes;
-    } in
-    let first = known.args.first in
-    let moved : known.borrow-extend_from_slice.new ≡ parts.nodes ++ drop first parts.stack =
-      grind_qf only (bridge.appended known.extend_from_slice.ensures.value,
-        known.index.ensures.value, known.deref.ensures.value) in
-    let pushed : known.borrow-push.new ≡ (with_parent parts known.args.form first
-          known.args.span).stack =
-      grind_qf (moved, length-++ parts.nodes (drop first parts.stack)) in
-    let linked = known.invariant_of-self.invariant in
-    rw (known.end-self, known.fields_of-self.is, pushed, moved)
-      (with_parent_stack parts known.args.form first known.args.span linked.0)
+pub view-impl-Term-a-as_str-part-requires : goal.view-impl-Term-a-as_str-part-requires-goal
+unfolding is_word_text
+view-impl-Term-a-as_str-part-requires known =
+    bridge.but known.len.result (simp known.len.ensures.value (grind_qf, refl))
 
-pub tree-impl-Builder-truncate-invariant_of-self :
-    goal.tree-impl-Builder-truncate-invariant_of-self-goal
-tree-impl-Builder-truncate-invariant_of-self known =
-    let parts = known.args.self.old in
-    let linked = subst IsBuilt (sym known.fields_of-self.is) known.invariant_of-self.invariant in
-    grind_qf (AreLinked-take parts.nodes known.args.len parts.stack linked.0)
+pub view-impl-Term-a-node-returns : goal.view-impl-Term-a-node-returns-goal
+view-impl-Term-a-node-returns known =
+    (refl, opened known.args.self.node Role.braces known.ranges.self-invariant.is_sound)
 
-pub tree-impl-Builder-truncate-returns-clause-order :
-    goal.tree-impl-Builder-truncate-returns-clause-order-goal
-tree-impl-Builder-truncate-returns-clause-order known =
-    let parts = known.args.self.old in
-    let same : known.args.self.new ≡ record parts { stack = take known.args.len parts.stack } =
-      rw (known.end-self, known.truncate.ensures.keeps, known.fields_of-self.is) refl in
-    subst⁻¹ (Truncates known.args.len parts) same (truncates parts known.args.len)
+pub view-impl-Tree-a-input-new-requires : goal.view-impl-Tree-a-input-new-requires-goal
+unfolding is_packed
+view-impl-Tree-a-input-new-requires known = grind_qf
 
-pub tree-impl-Builder-truncate-returns-clause-spans :
-    goal.tree-impl-Builder-truncate-returns-clause-spans-goal
-tree-impl-Builder-truncate-returns-clause-spans known = bridge.but known.args.self.new (
-    simp known.end-self
-      (λ text all.
-          grind_qf (truncated_pieces text known.args.self.old known.args.len all) steps 10000000,
-        refl))
+pub view-impl-Tree-a-input-new-in-Owned-requires :
+    goal.view-impl-Tree-a-input-new-in-Owned-requires-goal
+unfolding is_packed
+view-impl-Tree-a-input-new-in-Owned-requires known = grind_qf
 
-pub tree-impl-Builder-truncate-returns-clause-trees :
-    goal.tree-impl-Builder-truncate-returns-clause-trees-goal
-tree-impl-Builder-truncate-returns-clause-trees known = bridge.but known.args.self.new (
-    simp known.end-self
-      (λ text. grind_qf (stack_of-take known.args.self.old known.args.len text), refl))
+pub view-impl-Tree-a-input-returns : goal.view-impl-Tree-a-input-returns-goal
+unfolding tree_input
+view-impl-Tree-a-input-returns known = grind_qf
+
+pub view-impl-Tree-a-new-returns-clause-input : goal.view-impl-Tree-a-new-returns-clause-input-goal
+unfolding tree_input
+view-impl-Tree-a-new-returns-clause-input known = grind_qf
+
+pub view-impl-Tree-a-new-returns-clause-nodes : goal.view-impl-Tree-a-new-returns-clause-nodes-goal
+unfolding is_packed
+view-impl-Tree-a-new-returns-clause-nodes known = grind_qf
+
+pub view-impl-Tree-a-of_file-new-2-requires-clause-laid :
+    goal.view-impl-Tree-a-of_file-new-2-requires-clause-laid-goal
+view-impl-Tree-a-of_file-new-2-requires-clause-laid known =
+    let text = text_of known.args.text in
+    let facts = source_is_laid known.new.result 0 text grind_qf in facts.2 omega
+
+pub view-impl-Tree-a-of_file-new-2-requires-clause-packed :
+    goal.view-impl-Tree-a-of_file-new-2-requires-clause-packed-goal
+view-impl-Tree-a-of_file-new-2-requires-clause-packed known =
+    cc (joined-source (text_of known.args.text))
+
+pub view-impl-Tree-a-of_file-returns-clause-input :
+    goal.view-impl-Tree-a-of_file-returns-clause-input-goal
+view-impl-Tree-a-of_file-returns-clause-input known =
+    let text = text_of known.args.text in
+    let facts = source_is_laid known.new.result 0 text grind_qf in
+    known.new-2.ensures.input ∙ facts.0
+
+pub view-impl-Tree-a-root-returns : goal.view-impl-Tree-a-root-returns-goal
+view-impl-Tree-a-root-returns known =
+    (root_is_last (record { tree = known.args.self; index = known.len.result - 1 }) grind_qf,
+      grind_qf, grind_qf)
+
+pub view-impl-View-a-for-Ident-a-of-invariant_of-result :
+    goal.view-impl-View-a-for-Ident-a-of-invariant_of-result-goal
+view-impl-View-a-for-Ident-a-of-invariant_of-result known =
+    let plays : Plays known.args.node Role.word = assumption in
+    record { is_sound = sealed known.args.node Role.word plays }
+
+pub view-impl-View-a-for-Term-a-of-invariant_of-result :
+    goal.view-impl-View-a-for-Term-a-of-invariant_of-result-goal
+view-impl-View-a-for-Term-a-of-invariant_of-result known =
+    let plays : Plays known.args.node Role.braces = assumption in
+    record { is_sound = sealed known.args.node Role.braces plays }

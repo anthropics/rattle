@@ -1,131 +1,191 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lets generated modules cite an interface's layered module without opening it.
-//!
-//! antt reads the row for a module's own item when it is needed, but all the rows that pass items on when the
-//! module is opened. A layered module has only those. So a small module stands in for it, which passes on the
-//! items that are cited, and is mounted at its path. Messages then name those items as they would otherwise.
+//! What a term has at each position of a λ or an application, from antt's parser alone.
 
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::collections::HashSet;
-use std::ptr;
+use std::ops::RangeInclusive;
 
-use crate::library::Library;
-use crate::library::Source;
-use crate::module::Definition;
-use crate::module::Module;
-use crate::pieces::PassedOn;
-use crate::pieces::Pieces;
-use crate::pieces::homes::Homes;
-use crate::pieces::homes::table_of;
-use crate::pieces::layers::LAYERS;
-use crate::project::JOINER;
-use crate::project::Path;
+use antt_elab::cst::Cst;
+use antt_elab::cst::Decl;
+use antt_elab::cst::Expr;
+use antt_elab::cst::Item;
+use antt_elab::cst::LamBinder;
+use antt_elab::layout::layout;
+use antt_elab::parse::parse;
+use antt_elab::token::TokIx;
+use antt_elab::token::lex;
+use antt_terms::StackBudget;
 
-/// antt takes about this many times as long to check a line that passes an item on as to read its row.
-const CHECKING_PER_READING: usize = 10;
+use crate::outline::Names;
+use crate::product::as_file;
+use crate::product::may_spell;
+use crate::stacks::on_large_stack;
+use crate::term::Snippet;
 
-fn stand_in_for(layered: &str) -> String {
-    format!("{layered}{LAYERS}{LAYERS}")
+/// The binders of a term that is one λ. A pattern or an implicit binder has the empty name, and any
+/// other term has no binders.
+pub fn binders(text: &str) -> Names {
+    let file = as_file(text);
+    on_large_stack(move |stack| {
+        Names(read_binders(&file, stack).unwrap_or_default())
+    })
 }
 
-/// The module that this library stands in for, if any.
-pub(crate) fn stands_in_for(library: &str) -> Option<&str> {
-    library.strip_suffix(LAYERS)?.strip_suffix(LAYERS)
+/// For each use of the name `head`, the text of its argument at `index`, which is empty if it has none.
+/// `a.m.f` counts as a use of `m.f`, but not of `f`. A term that doesn't parse has no uses.
+/// The head `.f` stands for each name whose last part is `f`, wherever it is, and a term that doesn't
+/// parse has one. A use then gives that name first, then `↦` if it ends a case's pattern or an item of
+/// a tuple there. The head `f.` likewise stands for `f` and each name like `f.a` or `f-a`.
+pub fn arguments(text: &str, head: &str, index: usize) -> Names {
+    // This only saves parsing.
+    if outer_part(head).is_none() && !may_spell(text, head) {
+        return Names(Vec::new());
+    }
+
+    let (file, head) = (as_file(text), head.to_string());
+    on_large_stack(move |stack| {
+        let unread = || match outer_part(&head) {
+            Some(part) => vec![part.to_string(), String::new(), String::new()],
+            None => Vec::new(),
+        };
+        Names(read_arguments(&file, &head, index, stack).unwrap_or_else(unread))
+    })
 }
 
-/// Returns their lines in antt's form.
-pub(crate) fn add_stand_ins(libraries: &mut Vec<Library>, homes: &Homes) -> Vec<Vec<u8>> {
-    let mut wanted = BTreeMap::<String, (BTreeSet<PassedOn>, Vec<(usize, Path)>)>::new();
-    for (index, library) in libraries.iter().enumerate() {
-        if let Source::Module(module) = &library.source {
-            for (path, lines) in cited_alone(module, homes) {
-                let (all, users) = wanted.entry(module.imports[path].clone()).or_default();
-                all.extend(lines);
-                users.push((index, path.clone()));
+/// The `f` of `.f` or `f.`.
+fn outer_part(head: &str) -> Option<&str> {
+    head.strip_prefix('.').or(head.strip_suffix('.'))
+}
+
+/// Whether the left side of one of the term's cases has a `$name`, which it would then bind afresh. A term
+/// that doesn't parse may have one.
+pub(crate) fn has_dollar_pattern(snippet: &Snippet, stack: StackBudget) -> bool {
+    let may_have = snippet.text.contains('$') && snippet.text.contains('↦');
+    may_have && read_dollar_pattern(snippet, stack).unwrap_or(true)
+}
+
+fn read_dollar_pattern(snippet: &Snippet, stack: StackBudget) -> Option<bool> {
+    let file = as_file(&(" ".repeat(snippet.column as usize) + &snippet.text));
+    let tokens = layout(&file, lex(&file).ok()?).ok()?;
+    let tree = parse(&file, &tokens, stack).ok()?;
+
+    let in_patterns = patterns_in(&tree).into_iter().flatten();
+    let mut words = in_patterns.map(|it| tokens.text(&file, TokIx(it)));
+    Some(words.any(|word| word.len() > 1 && word.starts_with('$')))
+}
+
+fn read_binders(file: &str, stack: StackBudget) -> Option<Vec<String>> {
+    let tokens = layout(file, lex(file).ok()?).ok()?;
+    let tree = parse(file, &tokens, stack).ok()?;
+    let spelling = |token: &TokIx| tokens.text(file, *token);
+
+    let Decl::Def { body, .. } = tree.decl(*tree.file.first()?) else {
+        return None;
+    };
+    let mut term = tree.expr(*body);
+    while let Expr::Seq(items) = term
+        && let [Item::Paren { inner, .. } | Item::Tail(inner)] = &items[..]
+    {
+        term = tree.expr(*inner);
+    }
+
+    let Expr::Lam { binders, .. } = term else {
+        return None;
+    };
+    let names = binders.iter().flat_map(|binder| match binder {
+        LamBinder::Name(name) | LamBinder::Underscore(name) => vec![spelling(name)],
+        LamBinder::Typed(typed) => typed.names.iter().map(spelling).collect(),
+        _ => vec![""],
+    });
+    Some(names.map(String::from).collect())
+}
+
+fn read_arguments(file: &str, head: &str, index: usize, stack: StackBudget) -> Option<Vec<String>> {
+    let tokens = layout(file, lex(file).ok()?).ok()?;
+    let tree = parse(file, &tokens, stack).ok()?;
+    let span = |token: TokIx| Some(tokens.toks.get(token.0 as usize)?.span);
+
+    // Anything but a name keeps its column, so that its lines still line up.
+    let text_of = |item: &Item| {
+        if let Item::Name(name) | Item::Underscore(name) = item {
+            return Some(tokens.text(file, *name).to_string());
+        }
+        let (first, last) = tree.item_toks(item);
+        let (before, text) = file
+            .get(..span(last)?.end as usize)?
+            .split_at_checked(span(first)?.start as usize)?;
+        let column = before.chars().rev().take_while(|it| *it != '\n').count();
+        Some(" ".repeat(column) + text)
+    };
+
+    let (part, longer) = (outer_part(head), format!(".{head}"));
+    let is_head = |name: &str| match part {
+        Some(first) if head.ends_with('.') => name.split(['.', '-']).next() == Some(first),
+        Some(last) => name == last || name.ends_with(head),
+        None => name == head || head.contains('.') && name.ends_with(&longer),
+    };
+
+    let patterns = patterns_in(&tree);
+    let ends_a_pattern = |first: TokIx, last: TokIx| {
+        let around = patterns.iter().find(|it| it.contains(&first.0));
+        around.is_some_and(|pattern| {
+            let mut after = (last.0 + 1..=*pattern.end()).map(|it| tokens.text(file, TokIx(it)));
+            after.find(|it| *it != ")").is_none_or(|it| it == ",")
+        })
+    };
+
+    let (mut found, mut heads) = (Vec::new(), BTreeSet::new());
+    for expr in tree.exprs() {
+        let Expr::Seq(items) = expr else { continue };
+        let Some(end) = items.last().map(|it| tree.item_toks(it).1) else {
+            continue;
+        };
+
+        // `f {l}` gives a level, and no argument.
+        let mut rest = items
+            .iter()
+            .filter(|item| !matches!(item, Item::Levels { .. }));
+        while let Some(item) = rest.next() {
+            if let Item::Name(name) | Item::QName(name) = item
+                && is_head(tokens.text(file, *name))
+            {
+                heads.insert(name.0);
+                if part.is_some() {
+                    let mark = if ends_a_pattern(*name, end) { "↦" } else { "" };
+                    found.extend([tokens.text(file, *name), mark].map(String::from));
+                }
+                found.push(
+                    rest.clone()
+                        .nth(index)
+                        .and_then(text_of)
+                        .unwrap_or_default(),
+                );
             }
         }
     }
 
-    let (mut added, mut tables) = (Vec::new(), Vec::new());
-    for (layered, (lines, users)) in wanted {
-        let all = homes.of(&layered).map_or(0, |it| it.count());
-        let Some(&(first, _)) = users.first().filter(|_| lines.len() * CHECKING_PER_READING < all) else {
-            continue;
-        };
-
-        let name = stand_in_for(&layered);
-        for (index, path) in users {
-            libraries[index].sees.insert(name.clone());
-            if let Source::Module(module) = &mut libraries[index].source {
-                module.imports.insert(path, name.clone());
-            }
+    let all = 0..tokens.toks.len() as u32;
+    let elsewhere = all.filter(|it| part.is_some() && !heads.contains(it));
+    for name in elsewhere.map(|it| tokens.text(file, TokIx(it))) {
+        if is_head(name) {
+            found.extend([name, "", ""].map(String::from));
         }
-        let is_kept = |item: &str| homes.of(&layered).is_some_and(|it| it.would_keep(item));
-        tables.push(table_of(&name, lines.iter(), is_kept));
-        let lines = Pieces::passing_on(lines.into_iter().collect());
-        added.push((first, libraries[first].beside(name, lines)));
     }
-
-    added.sort_by_key(|it| it.0);
-    for (index, stand_in) in added.into_iter().rev() {
-        libraries.insert(index, stand_in);
-    }
-    tables
+    Some(found)
 }
 
-/// The layered modules that it needs for nothing but to cite their items, each with the lines for those.
-fn cited_alone<'a>(module: &'a Module, homes: &Homes) -> BTreeMap<&'a Path, Vec<PassedOn>> {
-    let layered = module.imports.iter().filter(|it| homes.of(it.1).is_some());
-    let mut found = BTreeMap::from_iter(layered.map(|it| (it.0, Vec::new())));
-    if found.is_empty() {
-        return found;
-    }
-    found.retain(|path, _| !may_be_named(module, path));
-
-    // Definitions mostly share one copy of a citation.
-    let mut seen = HashSet::new();
-    let cited = module.definitions.iter().flat_map(Definition::cited);
-    for (path, item, _) in cited.filter(|it| seen.insert(ptr::from_ref(*it))) {
-        let Some(lines) = found.get_mut(path) else {
-            continue;
-        };
-        match homes.of(&module.imports[path]).and_then(|it| it.home_of(item)) {
-            Some((home, level)) => lines.push((home.clone(), item.clone(), level)),
-            None => _ = found.remove(path),
+/// The tokens of each case's left side.
+fn patterns_in(tree: &Cst) -> Vec<RangeInclusive<u32>> {
+    let mut found = Vec::new();
+    for expr in tree.exprs() {
+        let Expr::Seq(items) = expr else { continue };
+        for item in items.iter() {
+            if let Item::Elim { cases, .. } = item {
+                let sides = cases.cases.iter().map(|it| tree.expr_toks(it.lhs));
+                found.extend(sides.map(|(first, last)| first.0..=last.0));
+            }
         }
     }
     found
-}
-
-/// Whether a snippet or a line may name the module, or antt looks through it for a snippet with cases.
-fn may_be_named(module: &Module, path: &Path) -> bool {
-    let is_used = module.used.contains(path);
-    let names = path.names();
-    let end = names[names.len().saturating_sub(if is_used { 1 } else { 2 })..].join(".");
-    let (own_name, has_cases) = (names.join(JOINER), |text: &str| text.contains('↦'));
-    let words = [end.as_str(), &own_name, "«"];
-    let names_it = |text: &str| words.iter().any(|it| text.contains(it)) || is_used && has_cases(text);
-
-    let lines = module.instance.iter().chain(&module.greater_number);
-    let lines = lines.chain(&module.unfolded).chain(&module.passed_on);
-
-    // antt mounts nothing at a library's own name.
-    names.len() < 2
-        || lines.map(|it| &it.0).chain(&module.opened).any(|it| it == path)
-        || module.authors_imports.location_id(path).is_some()
-        || module.snippets().iter().any(|it| names_it(&it.text))
-}
-
-/// A module that only passes items on takes them from where they are declared. Its other lines, an author's
-/// imports among them, serve only definitions.
-pub(crate) fn pass_on_directly(module: &Module, homes: &Homes) -> Option<Pieces> {
-    let mut imports = module.imports.values();
-    if module.has_level || !module.definitions.is_empty() || imports.all(|it| homes.of(it).is_none()) {
-        return None;
-    }
-    let lines = Pieces::new(BTreeMap::new(), module).passed_on;
-    Some(Pieces::passing_on(lines.iter().map(|it| homes.follow(it)).collect()))
 }

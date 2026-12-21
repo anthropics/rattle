@@ -1,801 +1,994 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether two kernel items are the same tree, however each shares its subterms.
-//!
-//! The items' content hashes say it of whole items (`antt_text::digest::hash_term`), by a walk of their
-//! own for each root. Here each node has a digest, worked out once for all the terms that hold it.
-//! Printed text can say too, but is exponentially long where a term shares much.
-//!
-//! A [`TreeDigest`] is SHA-256 of a node's record in that module's encoding (a tag for its form, its
-//! indices, field names, levels and literals, the NAMES of the items it refers to, no binder's name)
-//! with each child's digest where that module writes the child's stream. Short of a collision, two
-//! terms have one digest exactly if they are the same tree up to binders' names, in whichever
-//! sessions they stand. A name says nothing of what the item named is: compare that item too.
-//!
-//! A record that left something out would make two different items read the same. So each record and
-//! each item's message has one writer here, and `tree/tests.rs` reads what the same writers write as
-//! that module's streams, back-references and all, and holds that to its digests.
-//!
-//! No recursion and no budget, but in [`Walk::definition_as_meant`]: time and memory are linear in nodes that the session already holds.
+//! The writers of `tree.rs` held to the items' content hashes (`antt_text::digest`), and its digests to what the module says
+//! of them.
 
-use crate::elab::termmap::{self, Steps as _};
-use crate::hash::{Map, Set};
-use antt_terms::data::{DataDecl, Face};
-use antt_terms::globals::{Def, DefBody};
-use antt_terms::level::Level;
-use antt_terms::record::RecordDecl;
-use antt_terms::syntax::{Args, DefId, Fields, LevelArgs, Terms, Tm, TmId};
-use antt_terms::{Globals, StackBudget};
-use antt_text::digest::RefNames;
-use antt_text::hash::{Digest, Sha256};
-use std::borrow::Cow;
+use super::*;
+use crate::project::{PROJECT_FILE, Project};
+use crate::session::{
+    CheckOptions, Checked, Status, Verdict, check_file_with, check_library, check_path,
+};
+use antt_terms::StackBudget;
+use antt_terms::level::LevelParam;
+use antt_terms::native::{ExtIx, ExtensionRef, NativeExtension, NativeRegistry};
+use antt_terms::syntax::{
+    ConRef, DataId, DefId, Ix, LevelId, Lit, MetaId, Name, RecordId, SortRef,
+};
+use antt_text::digest::Hashed as _;
+use antt_text::digest::hash_term;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-#[cfg(test)]
-#[allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "a test reads what it likes"
-)]
-mod tests;
-
-/// The digest of a term, or of an item, as a tree (see the module). Not one of the hashes of `antt_text::digest`,
-/// which are of other bytes: the type keeps the two apart.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct TreeDigest(Digest);
-
-/// The name under which a reference to a DEFINITION is read, given its kernel name. (Sorts,
-/// constructors, records and fields are read under their own.) For the auxiliaries that the
-/// elaborator numbers by metavariable (`f.@12`), whose numbers any edit moves.
-///
-/// It must send no two definitions of a session to one name, or references to the two read alike.
-pub type Renaming<'a> = dyn for<'n> Fn(&'n str) -> Cow<'n, str> + 'a;
-
-/// The [`Renaming`] that leaves every name as it is.
-pub fn unrenamed(name: &str) -> Cow<'_, str> {
-    Cow::Borrowed(name)
-}
-
-/// The tree digests of one session's terms under one renaming, each node's worked out once.
-pub struct Walk<'a> {
-    source: Source<'a>,
-    /// the digest of every node met so far
-    known: Map<TmId, TreeDigest>,
-}
-
-impl<'a> Walk<'a> {
-    pub fn new(g: &'a Globals, rename: &'a Renaming<'a>) -> Walk<'a> {
-        Walk::over(g.terms(), g, rename)
+/// The kernel's stream of the term at `root` and its closing byte (`docs/export-format.md`, section 2):
+/// each node's record where it is first reached, its children's streams at their places in it; a tree
+/// met again as tag 0 and the ordinal of its first occurrence. `forms` takes the tags written.
+fn stream(source: Source<'_>, root: TmId, out: &mut Vec<u8>, forms: &mut BTreeSet<u8>) {
+    enum Todo {
+        Bytes(Vec<u8>),
+        Node(TmId),
     }
-
-    /// [`Walk::new`] for any arena and any way of naming what its terms refer to.
-    pub fn over(ts: &'a Terms, names: &'a dyn RefNames, rename: &'a Renaming<'a>) -> Walk<'a> {
-        Walk {
-            source: Source { ts, names, rename },
-            known: Map::new(),
-        }
-    }
-
-    /// [`Walk::over`], going on from what an earlier walk over the same arena, names and renaming had worked out
-    /// ([`Walk::into_known`]).
-    pub fn resumed(
-        ts: &'a Terms,
-        names: &'a dyn RefNames,
-        rename: &'a Renaming<'a>,
-        known: Map<TmId, TreeDigest>,
-    ) -> Walk<'a> {
-        Walk {
-            source: Source { ts, names, rename },
-            known,
-        }
-    }
-
-    /// The digest of every node met so far, for [`Walk::resumed`].
-    pub fn into_known(self) -> Map<TmId, TreeDigest> {
-        self.known
-    }
-
-    /// A record type's fields: how many, and each one's name and type.
-    pub fn fields(&mut self, fs: Fields) -> TreeDigest {
-        let mut m = Parts::default();
-        m.fields(self.source.ts, fs);
-        self.message(&m)
-    }
-
-    /// The digest of the term at `root`.
-    pub fn term(&mut self, root: TmId) -> TreeDigest {
-        let mut record = Parts::default();
-        // No recursion: a term is as deep as its source nests. The last entry is hashed once all its
-        // children are; until then they are put after it.
-        let mut todo = vec![root];
-        while let Some(&t) = todo.last() {
-            if self.known.contains_key(&t) {
-                todo.pop();
+    let mut met: Map<TreeDigest, u32> = Map::new();
+    let mut trees = Walk::over(source.ts, source.names, source.rename);
+    let mut record = Parts::default();
+    let mut todo = vec![Todo::Node(root)];
+    while let Some(next) = todo.pop() {
+        let t = match next {
+            Todo::Bytes(b) => {
+                out.extend(b);
                 continue;
             }
-            record.clear();
-            self.source.node(t, &mut record);
-            let before = todo.len();
-            todo.extend(record.terms().filter(|k| !self.known.contains_key(k)));
-            if todo.len() == before {
-                self.known.insert(t, record.digest(&self.known));
-                todo.pop();
-            }
+            Todo::Node(t) => t,
+        };
+        let tree = trees.term(t);
+        if let Some(ordinal) = met.get(&tree) {
+            out.push(0);
+            out.extend(ordinal.to_le_bytes());
+            continue;
         }
-        self.known[&root]
-    }
-
-    /// A definition: its level arity, its type, and its body or that it has none. Not its name.
-    pub fn definition(&mut self, d: &Def) -> TreeDigest {
-        let mut m = Parts::default();
-        def_interface(d, &mut m);
-        def_body(d, &mut m);
-        self.message(&m)
-    }
-
-    /// [`Self::definition`], but for what turns on whether antt found a term or read it: a `let`'s value counts as its variable, there with its own `let`s put in, an ascription as its term, a system
-    /// whose rows, but for `[ ]`, are one term as that term (not a boundary), a system in a row as its own row at that face, `r = r` as `⊤`, `0 = 1` as `⊥`, `r = s` as `s = r`, `(let x = a in f) b` as `let x = a in f b`, an ascribed λ at arguments that it names as its body with these put in, and a definition among `values` as its value.
-    /// It recurses, and a part under several `let`s is gone into under each; where that takes too long, all counts as it stands.
-    pub fn definition_as_meant(
-        &mut self,
-        d: &Def,
-        values: &Map<DefId, TmId>,
-        stack: StackBudget,
-    ) -> TreeDigest {
-        let (ts, mut m) = (self.source.ts, Parts::default());
-        def_interface(d, &mut m);
-        def_body(d, &mut m);
-        let roots = Vec::from_iter(m.terms());
-        let (mut any, mut nodes) = (false, 1024);
-        ts.for_each_reachable(&roots, |_, node| {
-            any |= matches!(
-                node,
-                Tm::Let(..) | Tm::The(..) | Tm::Sys(_) | Tm::CofTop | Tm::CofBot | Tm::CofEq(..)
-            ) || matches!(node, Tm::Def(d, _) if values.contains_key(&d));
-            nodes += 1;
+        met.insert(
+            tree,
+            u32::try_from(met.len()).expect("fewer than 2³² nodes"),
+        );
+        record.clear();
+        source.node(t, &mut record);
+        forms.insert(record.bytes[0]);
+        // (pushed in reverse, so that they are popped in order)
+        let from = todo.len();
+        record.in_order(|part| {
+            todo.push(match part {
+                Part::Bytes(b) => Todo::Bytes(b.to_vec()),
+                Part::Term(k) => Todo::Node(k),
+            })
         });
-        let all = |steps: &mut _| {
-            let mut through = ThroughLets {
-                source: self.source,
-                values,
-                steps,
-                rows: vec![(0, Stands::Bound(0))],
-                numbers: Map::new(),
-                loose: Map::new(),
-                put_in: false,
-                named: Set::new(),
-                known: Map::new(),
-            };
-            Vec::from_iter(roots.iter().map(|&t| through.term(t, (0, 0))))
-        };
-        let all = |_: &mut _| termmap::visiting_at_most(stack, 64 * nodes, all);
-        match any.then(|| termmap::outside_a_task(stack, all)) {
-            Some(Ok(Some(all))) => m.digest_of(&all),
-            _ => self.message(&m),
-        }
+        todo[from..].reverse();
     }
-
-    /// A data declaration: all that its content hash (`antt_text::digest`) covers.
-    pub fn data(&mut self, d: &DataDecl) -> TreeDigest {
-        let mut m = Parts::default();
-        data(d, &mut m);
-        self.message(&m)
-    }
-
-    /// A record declaration: all that its content hash covers.
-    pub fn record(&mut self, r: &RecordDecl) -> TreeDigest {
-        let mut m = Parts::default();
-        record(self.source.ts, r, &mut m);
-        self.message(&m)
-    }
-
-    /// The digest of an item's message, its roots' digests at their places.
-    fn message(&mut self, m: &Parts) -> TreeDigest {
-        for root in m.terms() {
-            self.term(root);
-        }
-        m.digest(&self.known)
-    }
+    out.push(255);
 }
 
-/// What the variables around a term stand for: the number of the innermost one's row.
-type Around = u32;
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Stands {
-    /// how many variables are bound outside it, those of `let`s apart
-    Bound(u32),
-    Value(TmId, Around),
-    /// with the body of its λ
-    Argument(TmId, Around, TmId),
-}
-
-/// Digests of terms in which the variable of a `let` is its value.
-struct ThroughLets<'a, 's> {
-    source: Source<'a>,
-    values: &'s Map<DefId, TmId>,
-    steps: &'s mut termmap::Bounded,
-    /// each with the one further out; the first stands for none
-    rows: Vec<(Around, Stands)>,
-    numbers: Map<(Around, Stands), Around>,
-    /// one more than the greatest free index
-    loose: Map<TmId, u32>,
-    /// the walk is in a value that stands for its variable
-    put_in: bool,
-    /// the rows that a variable has named
-    named: Set<Around>,
-    known: Map<(TmId, Around, u32, bool), TreeDigest>,
-}
-
-impl ThroughLets<'_, '_> {
-    /// How many variables the node binds over its part of that number.
-    fn over(&self, t: TmId, k: usize) -> u32 {
-        match self.source.ts.get(t) {
-            Tm::Let(..) => u32::from(k == 2),
-            Tm::Pi(..) | Tm::LamP(..) => u32::from(k == 1),
-            Tm::RecTy(_) => k as u32,
-            Tm::Lam(..) | Tm::Bind(..) | Tm::ILam(..) | Tm::CLam(..) => 1,
-            Tm::Ext(..) | Tm::ExtLam(..) => 1,
-            _ => 0,
-        }
-    }
-
-    fn loose(&mut self, t: TmId) -> u32 {
-        if let Tm::Var(i) = self.source.ts.get(t) {
-            return i.0 + 1;
-        }
-        if let Some(&known) = self.loose.get(&t) {
-            return known;
-        }
-        self.steps.probe();
-        let mut record = Parts::default();
-        self.source.node(t, &mut record);
-        let each = |(k, part)| self.loose(part).saturating_sub(self.over(t, k));
-        let most = record.terms().enumerate().map(each).max().unwrap_or(0);
-        self.loose.insert(t, most);
-        most
-    }
-
-    fn under(&mut self, around: Around, it: Stands) -> Around {
-        let rows = &mut self.rows;
-        *self.numbers.entry((around, it)).or_insert_with(|| {
-            rows.push((around, it));
-            rows.len() as u32 - 1
-        })
-    }
-
-    /// Of the application `t`, with `f` for its function and the argument `x` put under the `let`s of `f`.
-    fn applied(&mut self, (t, f): (TmId, TmId), at: (Around, u32), x: TreeDigest) -> TreeDigest {
-        self.steps.step();
-        let mut record = Parts::default();
-        let Tm::Let(_, ty, value, body) = self.source.ts.get(f) else {
-            self.source.node(t, &mut record);
-            return record.digest_of(&[self.term(f, at), x]);
-        };
-        let inner = (self.under(at.0, Stands::Value(value, at.0)), at.1);
-        if self.put_in {
-            return self.applied((t, body), inner, x);
-        }
-        self.source.node(f, &mut record);
-        let [ty, value] = [ty, value].map(|it| self.term(it, at));
-        record.digest_of(&[ty, value, self.applied((t, body), inner, x)])
-    }
-
-    /// What the definition `t` counts as, at its levels.
-    fn value_of(&mut self, t: TmId) -> Option<TmId> {
-        let ts = self.source.ts;
-        let Tm::Def(d, levels) = ts.get(t) else {
-            return None;
-        };
-        let value = *self.values.get(&d)?;
-        let levels = Vec::from_iter((0..levels.len()).map(|k| ts.level_arg(levels, k)));
-        Some(termmap::at_levels(ts, self.steps, value, &levels))
-    }
-
-    /// Of a λ at no more arguments than it binds: an ascribed one that names them all, or a definition's value.
-    fn reduced(&mut self, mut t: TmId, (around, depth): (Around, u32)) -> Option<TreeDigest> {
-        let (ts, mut arguments) = (self.source.ts, Vec::new());
-        while let Tm::App(f, x) = ts.get(t) {
-            arguments.push(x);
-            t = f;
-        }
-        let (mut body, ascribed) = match ts.get(t) {
-            Tm::The(_, body) => (body, true),
-            _ => (self.value_of(t)?, false),
-        };
-        let (mut inner, mut rows) = (around, Vec::new());
-        for x in arguments.into_iter().rev() {
-            let Tm::Lam(_, rest) = ts.get(body) else {
-                return None;
-            };
-            (body, inner) = (rest, self.under(inner, Stands::Argument(x, around, rest)));
-            rows.push(inner);
-        }
-        rows.retain(|_| ascribed);
-        (0..rows.len() as u32)
-            .all(|k| self.writes(body, k))
-            .then_some(())?;
-        let digest = self.term(body, (inner, depth));
-        rows.iter()
-            .all(|it| self.named.contains(it))
-            .then_some(digest)
-    }
-
-    /// Whether the variable of that index stands in `t`.
-    fn writes(&mut self, t: TmId, index: u32) -> bool {
-        let (mut todo, mut seen) = (vec![(t, index)], Set::new());
-        while let Some((t, index)) = todo.pop() {
-            if self.loose(t) > index && seen.insert((t, index)) {
-                self.steps.step();
-                if matches!(self.source.ts.get(t), Tm::Var(i) if i.0 == index) {
-                    return true;
-                }
-                self.source.ts.push_children_under(t, index, &mut todo);
-            }
-        }
-        false
-    }
-
-    fn stands(&mut self, i: u32, around: Around) -> Stands {
-        let row = (0..i).fold(around, |at, _| self.rows[at as usize].0);
-        self.named.insert(row);
-        self.rows[row as usize].1
-    }
-
-    /// Of a system whose rows are one term, but for those that are `[ ]`.
-    fn the_one_row(&mut self, t: TmId, at: (Around, u32)) -> Option<TreeDigest> {
-        let ts = self.source.ts;
-        let Tm::Sys(rows) = ts.get(t) else {
-            return None;
-        };
-        let holds = |k: &usize| !matches!(ts.get(ts.arg(rows, *k)), Tm::Sys(it) if it.is_empty());
-        let mut each = ((1..rows.len()).step_by(2).filter(holds))
-            .map(|k| self.row(ts.arg(rows, k - 1), ts.arg(rows, k), at));
-        let first = each.next()?;
-        each.all(|it| it == first).then_some(first)
-    }
-
-    /// Of the row `t` at `face`.
-    fn row(&mut self, face: TmId, t: TmId, at: (Around, u32)) -> TreeDigest {
-        self.steps.step();
-        let ts = self.source.ts;
-        if let Tm::Sys(_) = ts.get(t) {
-            let again = |it: &(TmId, TmId)| self.term(it.0, at) == self.term(face, at);
-            if let Some((_, row)) = ts.sys_parts(t).into_iter().find(again) {
-                return self.row(face, row, at);
-            }
-        }
-        (self.the_one_row(t, at)).unwrap_or_else(|| self.term(t, at))
-    }
-
-    fn term(&mut self, t: TmId, (around, depth): (Around, u32)) -> TreeDigest {
-        let (around, depth) = if self.loose(t) == 0 {
-            (0, 0)
-        } else {
-            (around, depth)
-        };
-        if let Some(&known) = self.known.get(&(t, around, depth, self.put_in)) {
-            return known;
-        }
-        self.steps.step();
-        let ts = self.source.ts;
-        let (node, mut record, mut parts) = (ts.get(t), Parts::default(), Vec::new());
-        match node {
-            Tm::Var(i) => match self.stands(i.0, around) {
-                Stands::Argument(x, there, _) => return self.term(x, (there, depth)),
-                Stands::Value(value, there) => {
-                    let before = std::mem::replace(&mut self.put_in, true);
-                    let digest = self.term(value, (there, depth));
-                    self.put_in = before;
-                    return digest;
-                }
-                Stands::Bound(outside) => {
-                    record.u8(1);
-                    record.u32(depth - 1 - outside);
-                }
-            },
-            Tm::The(_, it) => return self.term(it, (around, depth)),
-            Tm::Let(_, _, value, body) if self.put_in => {
-                let inner = self.under(around, Stands::Value(value, around));
-                return self.term(body, (inner, depth));
-            }
-            Tm::App(..) | Tm::Def(..) if let Some(digest) = self.reduced(t, (around, depth)) => {
-                return digest;
-            }
-            Tm::App(f, x) if matches!(ts.get(f), Tm::Let(..)) => {
-                let x = self.term(x, (around, depth));
-                return self.applied((t, f), (around, depth), x);
-            }
-            Tm::CofEq(r, s) if self.term(r, (around, depth)) == self.term(s, (around, depth)) => {
-                return self.term(ts.add(Tm::CofTop), (around, depth));
-            }
-            Tm::CofEq(r, s)
-                if [r, s]
-                    .iter()
-                    .all(|it| matches!(ts.get(*it), Tm::I0 | Tm::I1)) =>
-            {
-                return self.term(ts.add(Tm::CofBot), (around, depth));
-            }
-            _ => self.source.node(t, &mut record),
-        }
-        let mut inner = (around, depth);
-        for (k, part) in record.terms().enumerate() {
-            inner = match (node, self.over(t, k)) {
-                (Tm::Let(_, _, value, _), 1) => {
-                    (self.under(around, Stands::Value(value, around)), depth)
-                }
-                (_, 0) => inner,
-                _ => (self.under(inner.0, Stands::Bound(inner.1)), inner.1 + 1),
-            };
-            let boundary = matches!((node, k), (Tm::ExtBody(..), 1) | (Tm::SubTy(..), 2));
-            let one = match node {
-                Tm::Sys(rows) if k % 2 == 1 => Some(self.row(ts.arg(rows, k - 1), part, inner)),
-                _ => (!boundary).then(|| self.the_one_row(part, inner)).flatten(),
-            };
-            parts.push(one.unwrap_or_else(|| self.term(part, inner)));
-        }
-        if let Tm::CofEq(..) = node {
-            parts.sort();
-        }
-        let digest = record.digest_of(&parts);
-        self.known.insert((t, around, depth, self.put_in), digest);
-        digest
-    }
-}
-
-/// What is written for one node (its record) or for one item (its message): bytes, and among them the
-/// places of terms, a node's children or an item's roots. What stands at such a place is the reader's
-/// business: the term's digest here, its stream in the kernel.
-#[derive(Default)]
-struct Parts {
-    bytes: Vec<u8>,
-    /// each term, in order, with how many of `bytes` come before it
-    places: Vec<(usize, TmId)>,
-}
-
-/// A stretch of the bytes, or the term that stands between two.
-enum Part<'r> {
-    Bytes(&'r [u8]),
-    Term(TmId),
-}
-
-/// The primitives are antt-text's (`antt_text::hash::Sha256`; `docs/export-format.md`, section 1):
-/// fixed width, little-endian; what varies in length has its length before it.
-impl Parts {
-    fn clear(&mut self) {
-        self.bytes.clear();
-        self.places.clear();
-    }
-
-    fn u8(&mut self, x: u8) {
-        self.bytes.push(x);
-    }
-
-    fn u32(&mut self, x: u32) {
-        self.bytes.extend_from_slice(&x.to_le_bytes());
-    }
-
-    /// How many of something follow.
-    fn count(&mut self, n: usize) {
-        self.u32(u32::try_from(n).expect("fewer than 2³²: the kernel's runs are 32 bits wide"));
-    }
-
-    /// A byte string, its length first.
-    fn string(&mut self, b: &[u8]) {
-        self.bytes
-            .extend_from_slice(&(b.len() as u64).to_le_bytes());
-        self.bytes.extend_from_slice(b);
-    }
-
-    fn str(&mut self, s: &str) {
-        self.string(s.as_bytes());
-    }
-
-    fn level(&mut self, l: &Level) {
-        antt_text::digest::encode_level(l, &mut |b| self.bytes.extend_from_slice(b));
-    }
-
-    fn levels(&mut self, ts: &Terms, ls: LevelArgs) {
-        self.count(ls.len());
-        for k in 0..ls.len() {
-            ts.with_level(ts.level_arg_id(ls, k), |l| self.level(l));
-        }
-    }
-
-    fn term(&mut self, t: TmId) {
-        self.places.push((self.bytes.len(), t));
-    }
-
-    fn each(&mut self, terms: impl IntoIterator<Item = TmId>) {
-        terms.into_iter().for_each(|t| self.term(t));
-    }
-
-    /// How many terms the run holds, then the terms.
-    fn run(&mut self, ts: &Terms, run: Args) {
-        self.count(run.len());
-        self.each((0..run.len()).map(|k| ts.arg(run, k)));
-    }
-
-    /// How many fields there are, then each one's name and its type or value.
-    fn fields(&mut self, ts: &Terms, fs: Fields) {
-        self.count(fs.len());
-        for k in 0..fs.len() {
-            let (f, a) = ts.field(fs, k);
-            self.str(&ts.name_str(f));
-            self.term(a);
-        }
-    }
-
-    /// The terms alone, in order.
-    fn terms(&self) -> impl Iterator<Item = TmId> + '_ {
-        self.places.iter().map(|&(_, t)| t)
-    }
-
-    /// All that was written, in order.
-    fn in_order(&self, mut take: impl FnMut(Part<'_>)) {
-        let mut from = 0;
-        for &(to, t) in &self.places {
-            take(Part::Bytes(&self.bytes[from..to]));
-            take(Part::Term(t));
-            from = to;
-        }
-        take(Part::Bytes(&self.bytes[from..]));
-    }
-
-    /// The same with these digests, in order.
-    fn digest_of(&self, terms: &[TreeDigest]) -> TreeDigest {
-        let (mut h, mut terms) = (Sha256::new(), terms.iter());
-        self.in_order(|part| match part {
-            Part::Bytes(b) => h.update(b),
-            Part::Term(_) => h.digest_in(&terms.next().expect("one for each").0),
-        });
-        TreeDigest(h.finish())
-    }
-
-    /// SHA-256 of the bytes, with each term's digest, which `known` holds, at its place.
-    fn digest(&self, known: &Map<TmId, TreeDigest>) -> TreeDigest {
-        let mut h = Sha256::new();
-        self.in_order(|part| match part {
-            Part::Bytes(b) => h.update(b),
-            Part::Term(t) => h.digest_in(&known[&t].0),
-        });
-        TreeDigest(h.finish())
-    }
-}
-
-/// Where terms are read from.
-#[derive(Clone, Copy)]
-struct Source<'a> {
-    ts: &'a Terms,
-    names: &'a dyn RefNames,
-    rename: &'a Renaming<'a>,
-}
-
-impl Source<'_> {
-    /// The record of the node `t` as the kernel's encoder writes it, tags and all, but for the renaming
-    /// (`antt_terms`'s `trace.rs`, `TermEncoder::visit`; `docs/export-format.md`, section 2). The match
-    /// has no wildcard and no `..`, and its `_` are binders' names: a form, or a field of a form, that is
-    /// added to the kernel does not compile until it is written here.
-    fn node(&self, t: TmId, out: &mut Parts) {
-        let (ts, names) = (self.ts, self.names);
-        // a cubical form: its tag, the number of its children, the children
-        let cubical = |out: &mut Parts, tag: u8, kids: &[TmId]| {
-            out.u8(tag);
-            out.count(kids.len());
-            out.each(kids.iter().copied());
-        };
-        let cubical_run = |out: &mut Parts, tag: u8, kids: Args| {
-            out.u8(tag);
-            out.run(ts, kids);
-        };
-        match ts.get(t) {
-            Tm::Var(i) => {
-                out.u8(1);
-                out.u32(i.0);
-            }
-            Tm::Def(d, ls) => {
-                out.u8(2);
-                out.str(&(self.rename)(&names.def_name(d)));
-                out.levels(ts, ls);
-            }
-            Tm::Let(_, a, d, u) => {
-                out.u8(3);
-                out.each([a, d, u]);
-            }
-            Tm::The(a, u) => {
-                out.u8(4);
-                out.each([a, u]);
-            }
-            Tm::Type(l) => {
-                out.u8(5);
-                ts.with_level(l, |l| out.level(l));
-            }
-            Tm::Pi(_, a, b) => {
-                out.u8(6);
-                out.each([a, b]);
-            }
-            Tm::Lam(_, b) => {
-                out.u8(7);
-                out.term(b);
-            }
-            Tm::App(f, u) => {
-                out.u8(8);
-                out.each([f, u]);
-            }
-            Tm::RecTy(fs) => {
-                out.u8(9);
-                out.fields(ts, fs);
-            }
-            Tm::Rec(fs) => {
-                out.u8(10);
-                out.fields(ts, fs);
-            }
-            Tm::Proj(u, f) => {
-                out.u8(11);
-                out.term(u);
-                out.str(&ts.name_str(f));
-            }
-            Tm::Meta(m) => {
-                out.u8(12);
-                out.u32(m.0);
-            }
-            Tm::DataTy(s, ls) => {
-                out.u8(13);
-                out.str(&names.sort_name(s));
-                out.levels(ts, ls);
-            }
-            Tm::Elim(s, ls) => {
-                out.u8(14);
-                out.str(&names.sort_name(s));
-                out.levels(ts, ls);
-            }
-            Tm::Con(c, args) => {
-                out.u8(15);
-                let (sort, con) = names.con_key(c);
-                out.str(&sort);
-                out.str(&con);
-                out.run(ts, args);
-            }
-            Tm::RecordTy(r, ls) => {
-                out.u8(16);
-                out.str(&names.record_name(r));
-                out.levels(ts, ls);
-            }
-            Tm::PathCon(c, ls) => {
-                out.u8(17);
-                let (sort, con) = names.con_key(c);
-                out.str(&sort);
-                out.str(&con);
-                out.levels(ts, ls);
-            }
-            Tm::IType => cubical(out, 20, &[]),
-            Tm::I0 => cubical(out, 21, &[]),
-            Tm::I1 => cubical(out, 22, &[]),
-            Tm::CofType => cubical(out, 23, &[]),
-            Tm::CofEq(r, s) => cubical(out, 24, &[r, s]),
-            Tm::CofAnd(p, q) => cubical(out, 25, &[p, q]),
-            Tm::CofOr(p, q) => cubical(out, 26, &[p, q]),
-            Tm::CofTop => cubical(out, 27, &[]),
-            Tm::CofBot => cubical(out, 28, &[]),
-            Tm::PrfType(p) => cubical(out, 29, &[p]),
-            Tm::Prf => cubical(out, 30, &[]),
-            Tm::Bind(_, b) => cubical(out, 31, &[b]),
-            Tm::ILam(_, b) => cubical(out, 32, &[b]),
-            Tm::CLam(_, b) => cubical(out, 33, &[b]),
-            Tm::LamP(p, b) => cubical(out, 34, &[p, b]),
-            Tm::Ext(_, b) => cubical(out, 35, &[b]),
-            Tm::ExtLam(_, b) => cubical(out, 36, &[b]),
-            Tm::ExtApp(kids) => cubical_run(out, 37, kids),
-            Tm::SubTy(a, p, u) => cubical(out, 38, &[a, p, u]),
-            Tm::InS(u) => cubical(out, 39, &[u]),
-            Tm::OutS(u) => cubical(out, 40, &[u]),
-            Tm::Sys(kids) => cubical_run(out, 41, kids),
-            Tm::Coe(r, s, a, u) => cubical(out, 42, &[r, s, a, u]),
-            Tm::HCom(kids) => cubical_run(out, 43, kids),
-            Tm::V(r, a, b, e) => cubical(out, 44, &[r, a, b, e]),
-            Tm::VIn(kids) => cubical_run(out, 45, kids),
-            Tm::VProj(kids) => cubical_run(out, 46, kids),
-            Tm::Box(kids) => cubical_run(out, 47, kids),
-            Tm::Cap(kids) => cubical_run(out, 48, kids),
-            Tm::FCoe(r, s, a, u) => cubical(out, 49, &[r, s, a, u]),
-            Tm::TCoe(kids) => cubical_run(out, 50, kids),
-            Tm::ExtBody(a, s) => cubical(out, 51, &[a, s]),
-            Tm::Spec(kids) => cubical_run(out, 54, kids),
-            Tm::Lit(l) => {
-                out.u8(52);
-                ts.with_lit(l, |lit| {
-                    out.str(names.ext_name(lit.ext));
-                    out.string(&lit.bytes);
-                });
-            }
-            Tm::CofSym(d) => {
-                out.u8(53);
-                out.str(&(self.rename)(&names.def_name(d)));
-            }
-        }
-    }
-}
-
-/// The message under a definition's interface hash. (This and the three below: `docs/export-format.md`, section 3.)
-fn def_interface(d: &Def, m: &mut Parts) {
-    #[expect(
-        clippy::disallowed_fields,
-        reason = "it compares the kernel's items after the end of a check, never inside a group's elaboration"
-    )]
-    let body = d.body;
-    m.str(match body {
-        DefBody::Sealed => "antt sealed iface",
-        DefBody::Symbol(_) => "antt symbol iface",
-        DefBody::Checked(_) | DefBody::Assumed | DefBody::Withheld => "antt def iface",
+/// SHA-256 of the message `write` writes, with each root's stream at its place: the content hash, if
+/// the message and the records are the kernel's.
+fn as_the_kernel(
+    source: Source<'_>,
+    forms: &mut BTreeSet<u8>,
+    write: impl FnOnce(&mut Parts),
+) -> Digest {
+    let (mut m, mut bytes) = (Parts::default(), Vec::new());
+    write(&mut m);
+    m.in_order(|part| match part {
+        Part::Bytes(b) => bytes.extend_from_slice(b),
+        Part::Term(root) => stream(source, root, &mut bytes, forms),
     });
-    m.u32(d.level_params);
-    m.term(d.ty);
-    if let DefBody::Symbol(bound) = body {
-        m.term(bound);
+    Sha256::digest(&bytes)
+}
+
+/// antt's own directory.
+fn antt() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// (Holes allowed, so that the fixtures with holes give definitions without a body, as those with axioms do.)
+fn options(stack: StackBudget) -> CheckOptions {
+    CheckOptions {
+        allow_holes: true,
+        ..CheckOptions::on(stack)
     }
 }
 
-/// The message under a definition's body hash.
-fn def_body(d: &Def, m: &mut Parts) {
-    #[expect(
-        clippy::disallowed_fields,
-        reason = "it compares the kernel's items after the end of a check, never inside a group's elaboration"
-    )]
-    let body = d.body;
-    match body {
-        DefBody::Checked(body) => {
-            m.str("antt def body");
-            m.term(body);
-        }
-        DefBody::Assumed => m.str("antt def assumed"),
-        DefBody::Sealed => m.str("antt def sealed"),
-        DefBody::Symbol(_) => m.str("antt def symbol"),
-        DefBody::Withheld => unreachable!("{:?}: it unwinds", body.term()),
+/// What the session holds, if the text was read to its end and each declaration was admitted, is an axiom or has
+/// holes.
+fn taken_whole(checked: Checked, whose: &str) -> Globals {
+    assert!(checked.stopped.is_none(), "{whose}: stopped");
+    for d in &checked.decls {
+        let taken = matches!(
+            d.status,
+            Status::Admitted | Status::Axiom | Status::HasHoles
+        );
+        assert!(taken, "{whose}: {} is {:?}", d.name, d.status);
     }
+    checked.globals
 }
 
-/// The message under a record declaration's content hash.
-fn record(ts: &Terms, r: &RecordDecl, m: &mut Parts) {
-    m.str("antt record decl");
-    m.str(&r.name);
-    m.u32(r.level_params);
-    m.level(&r.level);
-    m.term(r.formation_ty);
-    m.fields(ts, r.params);
-    m.fields(ts, r.fields);
+/// What the session of a text alone holds.
+fn session(src: &str) -> Globals {
+    let src = src.to_string();
+    antt_terms::with_large_stack(move |stack| {
+        taken_whole(check_file_with(&src, options(stack)), &src)
+    })
 }
 
-/// The message under a data declaration's content hash. Nothing marks whether a constructor's faces follow: it has a
-/// `path` exactly if its number of dimensions, which is written, is not 0.
-fn data(d: &DataDecl, m: &mut Parts) {
-    m.str("antt data decl");
-    m.u32(d.level_params);
-    m.level(&d.level);
-    m.count(d.sorts.len());
-    for s in &d.sorts {
-        m.str(&s.name);
-        m.u32(s.nindices);
-        m.each([s.formation_ty, s.elim_ty]);
-    }
-    m.count(d.cons.len());
-    for c in &d.cons {
-        m.str(&c.name);
-        m.u32(c.sort);
-        m.u32(c.dims);
-        m.each([c.ctor_ty, c.ctor_tm]);
-        if let Some(p) = &c.path {
-            m.count(p.boundary.len());
-            for &(face, t) in &p.boundary {
-                let [kind, a, b] = match face {
-                    Face::End { dim, end } => [0, dim, u32::from(end)],
-                    Face::Diag { lo, hi } => [1, lo, hi],
-                };
-                m.u32(kind);
-                m.u32(a);
-                m.u32(b);
-                m.term(t);
+/// What one session holds of the first library of the project file in `tree`, admitted in full.
+fn library(tree: &str, stack: StackBudget) -> Globals {
+    let project = Project::read(&antt().join(tree).join(PROJECT_FILE)).expect("a project file");
+    let checked = check_library(&project, 0, options(stack)).expect("checked");
+    let verdict = Verdict::of_file(&[], None, &checked.modules);
+    assert!(
+        checked.unusable.is_empty()
+            && matches!(verdict, Verdict::Accepted | Verdict::AcceptedWithAxioms),
+        "{tree} is not admitted in full"
+    );
+    checked.globals
+}
+
+/// Every `.antt` file under `dir`, sorted.
+fn texts_under(dir: &Path) -> Vec<PathBuf> {
+    let (mut dirs, mut files) = (vec![dir.to_path_buf()], Vec::new());
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(d).expect("a directory") {
+            let p = e.expect("an entry").path();
+            match p.is_dir() {
+                true => dirs.push(p),
+                false if p.extension().is_some_and(|x| x == "antt") => files.push(p),
+                false => {}
             }
         }
-        m.each([c.iota.lhs, c.iota.rhs]);
+    }
+    files.sort();
+    files
+}
+
+/// What has been held to the content hashes.
+#[derive(Default, Debug)]
+struct Pinned {
+    definitions: usize,
+    of_them_without_a_body: usize,
+    data_declarations: usize,
+    constructors_with_dimensions: usize,
+    record_declarations: usize,
+    /// the tags of the forms in them
+    forms: BTreeSet<u8>,
+}
+
+impl Pinned {
+    /// Every item of `g`: each message, read as `antt_text::digest` writes it, hashes to the item's content hash.
+    fn take(&mut self, whose: &str, g: &Globals) {
+        let source = Source {
+            ts: g.terms(),
+            names: g,
+            rename: &unrenamed,
+        };
+        let forms = &mut self.forms;
+        for d in g.defs().iter().flatten() {
+            let interface = as_the_kernel(source, forms, |m| def_interface(d, m));
+            let id = g.lookup(&d.name).expect("held");
+            assert_eq!(
+                Some(interface),
+                g.iface_hash(id),
+                "{whose}: {}'s interface",
+                d.name
+            );
+            let body = as_the_kernel(source, forms, |m| def_body(d, m));
+            assert_eq!(Some(body), g.body_hash(id), "{whose}: {}'s body", d.name);
+            self.definitions += 1;
+            self.of_them_without_a_body += usize::from(d.body.is_assumed());
+        }
+        for d in g.datas().iter().flatten() {
+            let whole = as_the_kernel(source, forms, |m| data(d, m));
+            assert_eq!(
+                Some(whole),
+                g.data_hash(d.id),
+                "{whose}: data {}",
+                d.sorts[0].name
+            );
+            self.data_declarations += 1;
+            self.constructors_with_dimensions += d.cons.iter().filter(|c| c.dims > 0).count();
+        }
+        for r in g.records().iter().flatten() {
+            let whole = as_the_kernel(source, forms, |m| record(g.terms(), r, m));
+            assert_eq!(
+                Some(whole),
+                g.record_hash(r.id),
+                "{whose}: record {}",
+                r.name
+            );
+            self.record_declarations += 1;
+        }
+    }
+}
+
+/// This fails if a byte of a node's record or of an item's message is not the kernel's.
+#[test]
+#[ignore = "a minute or more: devloop.sh runs it without --landing"]
+fn every_item_of_the_accept_fixtures_and_of_lib_is_written_as_the_kernel_hashes_it() {
+    let (fixtures, lib) = antt_terms::with_large_stack(|stack| {
+        let (mut fixtures, mut lib) = (Pinned::default(), Pinned::default());
+        let texts = texts_under(&antt().join("fixtures/surface/accept"));
+        assert!(texts.len() > 300, "only {} accept fixtures", texts.len());
+        // (one session at a time: each reserves much address space)
+        for path in &texts {
+            let src = std::fs::read_to_string(path).expect("readable");
+            let whose = path.display().to_string();
+            let g = taken_whole(check_path(path, &src, options(stack)), &whose);
+            fixtures.take(&whose, &g);
+        }
+        lib.take("lib", &library("lib", stack));
+        (fixtures, lib)
+    });
+    println!("the accept fixtures (each session's prelude counted anew): {fixtures:?}");
+    println!("lib: {lib:?}");
+    // (so that the test cannot come to hold nothing of a kind)
+    assert!(
+        fixtures.definitions > 10_000
+            && fixtures.of_them_without_a_body > 10
+            && fixtures.data_declarations > 300
+            && fixtures.constructors_with_dimensions > 30
+            && fixtures.record_declarations > 30,
+        "{fixtures:?}"
+    );
+    assert!(
+        lib.definitions > 300 && lib.data_declarations > 10 && lib.record_declarations > 0,
+        "{lib:?}"
+    );
+}
+
+/// The same over the three ported libraries, side by side, and [`copied_both_ways`] over them.
+#[test]
+#[ignore = "it elaborates the ported libraries"]
+fn the_ported_libraries_are_written_as_the_kernel_hashes_them_and_sharing_does_not_count() {
+    let ports = ["port/cubical", "port/collections", "port/seplogic"].map(|tree| {
+        std::thread::spawn(move || {
+            antt_terms::with_large_stack(move |stack| {
+                let (g, mut pinned) = (library(tree, stack), Pinned::default());
+                pinned.take(tree, &g);
+                println!("{tree}: {pinned:?}");
+                (pinned.definitions, copied_both_ways(tree, &g).0)
+            })
+        })
+    });
+    for port in ports {
+        let (definitions, copied) = port.join().unwrap_or_else(|p| std::panic::resume_unwind(p));
+        assert!(definitions > 700 && copied > 700, "{definitions}, {copied}");
+    }
+}
+
+/// Names for references to items that do not exist: by number.
+struct Numbered;
+
+impl RefNames for Numbered {
+    fn def_name(&self, d: DefId) -> Arc<str> {
+        format!("d{}", d.0).into()
+    }
+    fn sort_name(&self, s: SortRef) -> Arc<str> {
+        format!("s{}.{}", s.data.0, s.sort).into()
+    }
+    fn con_key(&self, c: ConRef) -> (Arc<str>, Arc<str>) {
+        (
+            format!("s{}", c.data.0).into(),
+            format!("c{}", c.con).into(),
+        )
+    }
+    fn record_name(&self, r: RecordId) -> Arc<str> {
+        format!("r{}", r.0).into()
+    }
+    fn ext_name(&self, x: ExtIx) -> &'static str {
+        TOYS[x.index()].name()
+    }
+}
+
+/// An extension that only has a name, for literals to belong to.
+#[derive(Debug)]
+struct Toy(&'static str);
+
+impl NativeExtension for Toy {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn summary(&self) -> &'static str {
+        "for these tests"
+    }
+}
+
+static TOYS: [ExtensionRef; 2] = [&Toy("one"), &Toy("two")];
+
+fn toy(name: &str) -> ExtIx {
+    NativeRegistry::new(&TOYS).get(name).expect("registered").0
+}
+
+fn literal(ts: &Terms, ext: &str, bytes: &[u8]) -> Tm {
+    let ext = toy(ext);
+    let bytes = bytes.into();
+    Tm::Lit(ts.lit(Lit { ext, bytes }).0)
+}
+
+/// The variables of indices 0 to N − 1, each a node of its own.
+fn vars<const N: usize>(ts: &Terms) -> [TmId; N] {
+    std::array::from_fn(|i| ts.add(Tm::Var(Ix(i as u32))))
+}
+
+/// One term of each form, its children different variables. They are not well typed, and need not be:
+/// an encoder reads one node at a time. (A form added to the kernel stops [`Copier::make`] from
+/// compiling: add it there, here, and to the tags that the tests below expect.)
+fn one_of_each_form(ts: &Terms) -> Vec<TmId> {
+    let [a, b, c, d, e, f, g] = vars(ts);
+    let (x, y) = (ts.name("x"), ts.name("y"));
+    let levels = [Level::constant(1), Level::param(LevelParam(0), 2)].map(|l| ts.level(l));
+    let ls = ts.level_args(&levels);
+    let (data, fields) = (DataId(1), ts.fields(&[(x, a), (y, b)]));
+    let (sort, con) = (SortRef { data, sort: 2 }, ConRef { data, con: 2 });
+    let run = |kids: &[TmId]| ts.args(kids);
+    let forms = [
+        Tm::Var(Ix(7)),
+        Tm::Def(DefId(1), ls),
+        Tm::Let(x, a, b, c),
+        Tm::The(a, b),
+        Tm::Type(levels[1]),
+        Tm::Pi(x, a, b),
+        Tm::Lam(x, a),
+        Tm::App(a, b),
+        Tm::RecTy(fields),
+        Tm::Rec(fields),
+        Tm::Proj(a, x),
+        Tm::Meta(MetaId(3)),
+        Tm::DataTy(sort, ls),
+        Tm::Con(con, run(&[a, b])),
+        literal(ts, "one", &[1, 2, 3]),
+        Tm::Elim(sort, ls),
+        Tm::PathCon(con, ls),
+        Tm::RecordTy(RecordId(1), ls),
+        Tm::IType,
+        Tm::I0,
+        Tm::I1,
+        Tm::CofType,
+        Tm::CofEq(a, b),
+        Tm::CofAnd(a, b),
+        Tm::CofOr(a, b),
+        Tm::CofTop,
+        Tm::CofBot,
+        Tm::PrfType(a),
+        Tm::Prf,
+        Tm::Bind(x, a),
+        Tm::ILam(x, a),
+        Tm::CLam(x, a),
+        Tm::LamP(a, b),
+        Tm::Ext(x, a),
+        Tm::ExtBody(a, b),
+        Tm::ExtLam(x, a),
+        Tm::ExtApp(run(&[a, b, c])),
+        Tm::SubTy(a, b, c),
+        Tm::InS(a),
+        Tm::OutS(a),
+        Tm::Sys(run(&[a, b])),
+        Tm::Coe(a, b, c, d),
+        Tm::FCoe(a, b, c, d),
+        Tm::TCoe(run(&[a, b, c, d, e])),
+        Tm::Spec(run(&[a, b])),
+        Tm::HCom(run(&[a, b, c, d, e, f])),
+        Tm::V(a, b, c, d),
+        Tm::VIn(run(&[a, b, c, d, e, f])),
+        Tm::VProj(run(&[a, b, c, d, e])),
+        Tm::Box(run(&[a, b, c, d, e, f, g])),
+        Tm::Cap(run(&[a, b, c, d, e, f])),
+    ];
+    forms.map(|form| ts.add(form)).to_vec()
+}
+
+/// Makes nodes in an arena, sharing nothing, or all that can be shared: then equal nodes (binders'
+/// names and all) are made once.
+struct Copier<'a> {
+    ts: &'a Terms,
+    shared: Option<Shared>,
+}
+
+/// What a [`Copier`] that shares has made, by content. (Levels, names and literals the arena itself
+/// keeps by content.)
+#[derive(Default)]
+struct Shared {
+    nodes: Map<Tm, TmId>,
+    args: Map<Vec<TmId>, Args>,
+    fields: Map<Vec<(Name, TmId)>, Fields>,
+    levels: Map<Vec<LevelId>, LevelArgs>,
+    /// the copy of each node copied
+    copies: Map<TmId, TmId>,
+}
+
+impl<'a> Copier<'a> {
+    fn sharing_nothing(ts: &'a Terms) -> Copier<'a> {
+        Copier { ts, shared: None }
+    }
+
+    fn sharing_all(ts: &'a Terms) -> Copier<'a> {
+        let shared = Some(Shared::default());
+        Copier { ts, shared }
+    }
+
+    fn args(&mut self, kids: &[TmId]) -> Args {
+        let ts = self.ts;
+        match &mut self.shared {
+            Some(s) => *(s.args.entry(kids.to_vec())).or_insert_with(|| ts.args(kids)),
+            None => ts.args(kids),
+        }
+    }
+
+    fn fields(&mut self, like: Fields, kids: &[TmId]) -> Fields {
+        let ts = self.ts;
+        let fs: Vec<(Name, TmId)> = (kids.iter().enumerate())
+            .map(|(k, &kid)| (ts.field(like, k).0, kid))
+            .collect();
+        match &mut self.shared {
+            Some(s) => *(s.fields.entry(fs.clone())).or_insert_with(|| ts.fields(&fs)),
+            None => ts.fields(&fs),
+        }
+    }
+
+    fn levels(&mut self, like: LevelArgs) -> LevelArgs {
+        let ts = self.ts;
+        let ls: Vec<LevelId> = (0..like.len()).map(|k| ts.level_arg_id(like, k)).collect();
+        match &mut self.shared {
+            Some(s) => *(s.levels.entry(ls.clone())).or_insert_with(|| ts.level_args(&ls)),
+            None => ts.level_args(&ls),
+        }
+    }
+
+    /// A node of `like`'s form, carrying what `like` carries, with the children `kids`.
+    fn make(&mut self, like: Tm, kids: &[TmId]) -> TmId {
+        let mut rest = kids.iter().copied();
+        let mut k = || rest.next().expect("as many children as the form takes");
+        let node = match like {
+            Tm::Var(_)
+            | Tm::Type(_)
+            | Tm::Meta(_)
+            | Tm::Lit(_)
+            | Tm::IType
+            | Tm::I0
+            | Tm::I1
+            | Tm::CofType
+            | Tm::CofTop
+            | Tm::CofBot
+            | Tm::CofSym(_)
+            | Tm::Prf => like,
+            Tm::Def(d, ls) => Tm::Def(d, self.levels(ls)),
+            Tm::DataTy(s, ls) => Tm::DataTy(s, self.levels(ls)),
+            Tm::Elim(s, ls) => Tm::Elim(s, self.levels(ls)),
+            Tm::PathCon(c, ls) => Tm::PathCon(c, self.levels(ls)),
+            Tm::RecordTy(r, ls) => Tm::RecordTy(r, self.levels(ls)),
+            Tm::Let(x, ..) => Tm::Let(x, k(), k(), k()),
+            Tm::The(..) => Tm::The(k(), k()),
+            Tm::Pi(x, ..) => Tm::Pi(x, k(), k()),
+            Tm::Lam(x, _) => Tm::Lam(x, k()),
+            Tm::App(..) => Tm::App(k(), k()),
+            Tm::RecTy(fs) => Tm::RecTy(self.fields(fs, kids)),
+            Tm::Rec(fs) => Tm::Rec(self.fields(fs, kids)),
+            Tm::Proj(_, f) => Tm::Proj(k(), f),
+            Tm::Con(c, _) => Tm::Con(c, self.args(kids)),
+            Tm::CofEq(..) => Tm::CofEq(k(), k()),
+            Tm::CofAnd(..) => Tm::CofAnd(k(), k()),
+            Tm::CofOr(..) => Tm::CofOr(k(), k()),
+            Tm::PrfType(_) => Tm::PrfType(k()),
+            Tm::Bind(x, _) => Tm::Bind(x, k()),
+            Tm::ILam(x, _) => Tm::ILam(x, k()),
+            Tm::CLam(x, _) => Tm::CLam(x, k()),
+            Tm::LamP(..) => Tm::LamP(k(), k()),
+            Tm::Ext(x, _) => Tm::Ext(x, k()),
+            Tm::ExtBody(..) => Tm::ExtBody(k(), k()),
+            Tm::ExtLam(x, _) => Tm::ExtLam(x, k()),
+            Tm::ExtApp(_) => Tm::ExtApp(self.args(kids)),
+            Tm::SubTy(..) => Tm::SubTy(k(), k(), k()),
+            Tm::InS(_) => Tm::InS(k()),
+            Tm::OutS(..) => Tm::OutS(k()),
+            Tm::Sys(_) => Tm::Sys(self.args(kids)),
+            Tm::Coe(..) => Tm::Coe(k(), k(), k(), k()),
+            Tm::FCoe(..) => Tm::FCoe(k(), k(), k(), k()),
+            Tm::TCoe(_) => Tm::TCoe(self.args(kids)),
+            Tm::Spec(_) => Tm::Spec(self.args(kids)),
+            Tm::HCom(_) => Tm::HCom(self.args(kids)),
+            Tm::V(..) => Tm::V(k(), k(), k(), k()),
+            Tm::VIn(_) => Tm::VIn(self.args(kids)),
+            Tm::VProj(_) => Tm::VProj(self.args(kids)),
+            Tm::Box(_) => Tm::Box(self.args(kids)),
+            Tm::Cap(_) => Tm::Cap(self.args(kids)),
+        };
+        let ts = self.ts;
+        match &mut self.shared {
+            Some(s) => *s.nodes.entry(node).or_insert_with(|| ts.add(node)),
+            None => ts.add(node),
+        }
+    }
+
+    /// A copy of the term at `t`, no node of which is a node of `t`. It recurses as deep as the term, and
+    /// one that shares nothing makes as many nodes as the tree has.
+    fn copy(&mut self, t: TmId) -> TmId {
+        if let Some(&copy) = self.shared.as_ref().and_then(|s| s.copies.get(&t)) {
+            return copy;
+        }
+        let kids: Vec<TmId> = (self.ts.children(t).into_iter())
+            .map(|k| self.copy(k))
+            .collect();
+        let copy = self.make(self.ts.get(t), &kids);
+        if let Some(s) = &mut self.shared {
+            s.copies.insert(t, copy);
+        }
+        copy
+    }
+}
+
+/// How many nodes the term at `root` has as a tree (at most `u64::MAX`); `known` keeps each node's answer.
+fn tree_size(ts: &Terms, root: TmId, known: &mut Map<TmId, u64>) -> u64 {
+    let mut todo = vec![root];
+    while let Some(&t) = todo.last() {
+        let kids = ts.children(t);
+        let before = todo.len();
+        todo.extend(kids.iter().filter(|k| !known.contains_key(k)));
+        if todo.len() == before {
+            let size = kids.iter().fold(1u64, |n, k| n.saturating_add(known[k]));
+            known.insert(t, size);
+            todo.pop();
+        }
+    }
+    known[&root]
+}
+
+/// How many nodes of the arena the term at `root` reaches.
+fn nodes(ts: &Terms, root: TmId) -> u64 {
+    let mut n = 0;
+    ts.for_each_reachable(&[root], |_, _| n += 1);
+    n
+}
+
+/// The tags of all the forms there are.
+fn every_tag() -> impl Iterator<Item = u8> {
+    (1..=17).chain(20..=52).chain([54])
+}
+
+/// Fails unless each of `terms`, read as the kernel reads it, hashes to the kernel's public hash of a
+/// term. Gives the tags of the forms in them.
+fn held_to_the_kernel(ts: &Terms, terms: &[TmId]) -> BTreeSet<u8> {
+    let source = Source {
+        ts,
+        names: &Numbered,
+        rename: &unrenamed,
+    };
+    let mut forms = BTreeSet::new();
+    for &t in terms {
+        let ours = as_the_kernel(source, &mut forms, |m| m.term(t));
+        assert_eq!(ours, hash_term(ts, &Numbered, t), "{:?}", ts.get(t));
+    }
+    forms
+}
+
+/// Each alone, and all under one root twice over, so that each is also met as a back-reference. A form
+/// that no text of the tests above holds is held to the kernel here alone.
+#[test]
+fn a_term_of_every_form_is_written_as_the_kernel_hashes_it() {
+    let g = Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let mut terms = one_of_each_form(ts);
+    terms.push(ts.add(Tm::Sys(ts.args(&[&terms[..], &terms[..]].concat()))));
+    assert!(held_to_the_kernel(ts, &terms).into_iter().eq(every_tag()));
+}
+
+/// Fails, naming the two, if two of `terms` have one digest, or if one is not written as the kernel
+/// hashes it.
+fn all_differ(ts: &Terms, terms: &[TmId]) {
+    held_to_the_kernel(ts, terms);
+    let mut walk = Walk::over(ts, &Numbered, &unrenamed);
+    let mut met: BTreeMap<TreeDigest, usize> = BTreeMap::new();
+    for (k, &t) in terms.iter().enumerate() {
+        if let Some(j) = met.insert(walk.term(t), k) {
+            let (one, other) = (ts.get(terms[j]), ts.get(t));
+            panic!("one digest for two terms: number {j}, {one:?}, and number {k}, {other:?}");
+        }
+    }
+}
+
+/// Of each form: the term, the term with each child in turn replaced, and with each two neighboring
+/// children exchanged. No two of all these have one digest.
+#[test]
+fn a_child_replaced_or_two_exchanged_move_the_digest() {
+    let g = Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let mut make = Copier::sharing_nothing(ts);
+    let other = ts.add(Tm::Var(Ix(99)));
+    let mut terms = one_of_each_form(ts);
+    for t in terms.clone() {
+        let (form, kids) = (ts.get(t), ts.children(t));
+        for k in 0..kids.len() {
+            let mut replaced = kids.clone();
+            replaced[k] = other;
+            terms.push(make.make(form, &replaced));
+            if k + 1 < kids.len() {
+                let mut exchanged = kids.clone();
+                exchanged.swap(k, k + 1);
+                terms.push(make.make(form, &exchanged));
+            }
+        }
+    }
+    assert!(terms.len() >= 190, "{}", terms.len());
+    all_differ(ts, &terms);
+}
+
+/// Terms that differ in what a form carries besides children (an index, a level, a list of levels, a
+/// reference, a field's name, a literal), in how many children it has, or in how they are nested.
+#[test]
+fn what_a_form_carries_moves_the_digest() {
+    let g = Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let [a, b] = vars(ts);
+    let (x, y) = (ts.name("x"), ts.name("y"));
+    let (alpha, beta) = (LevelParam(0), LevelParam(1));
+    let levels = [
+        Level::constant(0),
+        Level::constant(1),
+        Level::constant(256),
+        Level::param(alpha, 0),
+        Level::param(beta, 0),
+        Level::param(alpha, 1),
+        Level::param(alpha, 0).max(&Level::constant(1)),
+        Level::param(alpha, 0).max(&Level::param(beta, 0)),
+        Level::param(alpha, 1).max(&Level::param(beta, 0)),
+        Level::param(alpha, 0).max(&Level::param(beta, 1)),
+    ]
+    .map(|l| ts.level(l));
+    let [l0, l1] = [levels[0], levels[1]];
+    // every list of levels that is told apart: each level alone, then by number and by order
+    let mut lists: Vec<LevelArgs> = levels.iter().map(|&l| ts.level_args(&[l])).collect();
+    for list in [&[][..], &[l0, l0], &[l0, l1], &[l1, l0], &[l0, l0, l0]] {
+        lists.push(ts.level_args(list));
+    }
+    let none = ts.level_args(&[]);
+    let sort = |data, sort| SortRef {
+        data: DataId(data),
+        sort,
+    };
+    let con = |data, con| ConRef {
+        data: DataId(data),
+        con,
+    };
+    let run = |kids: &[TmId]| ts.args(kids);
+    let fields = |fs: &[(Name, TmId)]| ts.fields(fs);
+    let mut forms: Vec<Tm> = Vec::new();
+    for i in [0, 1, 256, u32::MAX] {
+        forms.extend([Tm::Var(Ix(i)), Tm::Meta(MetaId(i))]);
+    }
+    forms.extend(levels.iter().map(|&l| Tm::Type(l)));
+    for &ls in &lists {
+        forms.extend([
+            Tm::Def(DefId(0), ls),
+            Tm::DataTy(sort(0, 0), ls),
+            Tm::Elim(sort(0, 0), ls),
+            Tm::PathCon(con(0, 0), ls),
+            Tm::RecordTy(RecordId(0), ls),
+        ]);
+    }
+    forms.extend([Tm::Def(DefId(1), none), Tm::RecordTy(RecordId(1), none)]);
+    for (i, j) in [(0, 1), (1, 0), (1, 1)] {
+        forms.extend([
+            Tm::DataTy(sort(i, j), none),
+            Tm::Elim(sort(i, j), none),
+            Tm::PathCon(con(i, j), none),
+            Tm::Con(con(i, j), run(&[])),
+        ]);
+    }
+    for kids in [&[][..], &[a], &[b], &[a, a], &[a, b], &[a, a, a]] {
+        forms.push(Tm::Con(con(0, 0), run(kids)));
+    }
+    for fs in [
+        &[][..],
+        &[(x, a)],
+        &[(y, a)],
+        &[(x, a), (x, a)],
+        &[(x, a), (y, a)],
+        &[(y, a), (x, a)],
+        &[(x, a), (y, b)],
+        &[(y, a), (x, b)],
+    ] {
+        forms.extend([Tm::RecTy(fields(fs)), Tm::Rec(fields(fs))]);
+    }
+    forms.extend([Tm::Proj(a, x), Tm::Proj(a, y)]);
+    for bytes in [&[][..], &[0], &[1], &[0, 0], &[0, 1], &[1, 0]] {
+        forms.extend(["one", "two"].map(|ext| literal(ts, ext, bytes)));
+    }
+    // the forms whose number of children varies, at two numbers
+    let (four, six) = (run(&[a; 4]), run(&[a; 6]));
+    forms.extend([
+        Tm::Sys(run(&[])),
+        Tm::Sys(four),
+        Tm::Sys(six),
+        Tm::HCom(four),
+        Tm::HCom(six),
+        Tm::Cap(four),
+        Tm::Cap(six),
+        Tm::TCoe(four),
+        Tm::TCoe(six),
+        Tm::Spec(four),
+        Tm::Spec(six),
+        Tm::ExtApp(four),
+        Tm::ExtApp(six),
+        Tm::Box(four),
+        Tm::Box(run(&[a; 7])),
+        Tm::VIn(six),
+    ]);
+    // (a b) a and a (b a)
+    let (ab, ba) = (ts.add(Tm::App(a, b)), ts.add(Tm::App(b, a)));
+    forms.extend([Tm::App(ab, a), Tm::App(a, ba)]);
+    let terms: Vec<TmId> = forms.into_iter().map(|form| ts.add(form)).collect();
+    assert!(terms.len() > 150, "{}", terms.len());
+    all_differ(ts, &terms);
+}
+
+#[test]
+fn a_binders_name_does_not_move_the_digest() {
+    let g = Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let [a, b, c] = vars(ts);
+    let mut walk = Walk::over(ts, &Numbered, &unrenamed);
+    let named = |x: Name| {
+        [
+            Tm::Let(x, a, b, c),
+            Tm::Pi(x, a, b),
+            Tm::Lam(x, a),
+            Tm::Bind(x, a),
+            Tm::ILam(x, a),
+            Tm::CLam(x, a),
+            Tm::Ext(x, a),
+            Tm::ExtLam(x, a),
+        ]
+        .map(|form| ts.add(form))
+    };
+    for (one, other) in named(ts.name("x")).into_iter().zip(named(ts.name("y"))) {
+        assert_eq!(walk.term(one), walk.term(other), "{:?}", ts.get(one));
+    }
+}
+
+#[test]
+fn the_renaming_is_of_definitions_and_of_nothing_else() {
+    let g = Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let none = ts.level_args(&[]);
+    let [d1, d2] = [1, 2].map(|d| ts.add(Tm::Def(DefId(d), none)));
+    let first: &Renaming<'_> = &|name| match name {
+        "d1" => Cow::Borrowed("aux"),
+        _ => Cow::Borrowed(name),
+    };
+    let second: &Renaming<'_> = &|name| match name {
+        "d2" => Cow::Owned("aux".to_string()),
+        _ => Cow::Borrowed(name),
+    };
+    let digest = |rename, t| Walk::over(ts, &Numbered, rename).term(t);
+    assert_eq!(digest(first, d1), digest(second, d2));
+    assert_ne!(digest(first, d2), digest(second, d2));
+    assert_ne!(digest(&unrenamed, d1), digest(first, d1));
+    assert_eq!(digest(&unrenamed, d2), digest(first, d2));
+    // under a renaming that sends every name to one, only references to definitions read alike
+    let one_name: &Renaming<'_> = &|_| Cow::Borrowed("one");
+    assert_eq!(digest(one_name, d1), digest(one_name, d2));
+    for t in one_of_each_form(ts) {
+        if !matches!(ts.get(t), Tm::Def(..)) {
+            assert_eq!(
+                digest(one_name, t),
+                digest(&unrenamed, t),
+                "{:?}",
+                ts.get(t)
+            );
+        }
+    }
+}
+
+/// A term a million binders deep, on a test's small stack; and one of over 2²⁰⁰ nodes as a tree that is 201
+/// nodes of the arena. A small one of that shape has the digest of its copy that shares nothing.
+#[test]
+fn depth_costs_no_stack_and_sharing_no_time() {
+    let g = Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let mut walk = Walk::over(ts, &Numbered, &unrenamed);
+    let [leaf] = vars(ts);
+    let x = ts.name("x");
+    let deep = (0..1_000_000).fold(leaf, |t, _| ts.add(Tm::Lam(x, t)));
+    walk.term(deep);
+    let doubled = |n: usize| (0..n).fold(leaf, |t, _| ts.add(Tm::App(t, t)));
+    walk.term(doubled(200));
+    let small = doubled(10);
+    let spread = Copier::sharing_nothing(ts).copy(small);
+    assert_eq!((nodes(ts, small), nodes(ts, spread)), (11, 2047));
+    assert_eq!(walk.term(small), walk.term(spread));
+    hash_term(ts, &Numbered, deep);
+    hash_term(ts, &Numbered, doubled(200));
+    assert_eq!(
+        hash_term(ts, &Numbered, small),
+        hash_term(ts, &Numbered, spread)
+    );
+}
+
+/// Every root of every item of `g` whose tree is not too large is copied so that nothing is shared and
+/// so that all is: the three have one tree digest and one content hash. Gives how many were copied,
+/// and of how many the first copy, and the second, has another number of nodes than the original.
+fn copied_both_ways(whose: &str, g: &Globals) -> (usize, usize, usize) {
+    /// (nodes as a tree)
+    const TOO_LARGE: u64 = 20_000;
+    let ts = g.terms();
+    let mut m = Parts::default();
+    for d in g.defs().iter().flatten() {
+        def_interface(d, &mut m);
+        def_body(d, &mut m);
+    }
+    g.datas().iter().flatten().for_each(|d| data(d, &mut m));
+    g.records()
+        .iter()
+        .flatten()
+        .for_each(|r| record(ts, r, &mut m));
+    let started = std::time::Instant::now();
+    let mut walk = Walk::new(g, &unrenamed);
+    let digests: Vec<(TmId, TreeDigest)> = m.terms().map(|t| (t, walk.term(t))).collect();
+    let (took, hashed) = (started.elapsed(), walk.known.len());
+    let mut sizes = Map::new();
+    let (mut copied, mut left_out, mut largest) = (0, 0, 0);
+    let (mut spread_apart, mut packed_apart) = (0, 0);
+    for &(root, digest) in &digests {
+        let size = tree_size(ts, root, &mut sizes);
+        largest = largest.max(size);
+        if size > TOO_LARGE {
+            left_out += 1;
+            continue;
+        }
+        // (the copies go with the region, and so does the walk that knows their handles)
+        let _region = ts.scratch();
+        let mut walk = Walk::new(g, &unrenamed);
+        let spread = Copier::sharing_nothing(ts).copy(root);
+        let packed = Copier::sharing_all(ts).copy(root);
+        assert_eq!(nodes(ts, spread), size, "{whose}: a copy shares something");
+        assert!(nodes(ts, packed) <= nodes(ts, root), "{whose}");
+        assert_eq!(walk.term(spread), digest, "{whose}");
+        assert_eq!(walk.term(packed), digest, "{whose}");
+        let kernels = hash_term(ts, g, root);
+        assert_eq!(hash_term(ts, g, spread), kernels, "{whose}");
+        assert_eq!(hash_term(ts, g, packed), kernels, "{whose}");
+        spread_apart += usize::from(size != nodes(ts, root));
+        packed_apart += usize::from(nodes(ts, packed) != nodes(ts, root));
+        copied += 1;
+    }
+    println!(
+        "{whose}: {} roots, {hashed} nodes hashed in {took:?}; {copied} roots copied both ways, \
+         {left_out} left out as too large (the largest tree: {largest} nodes); {spread_apart} \
+         share more than their copy that shares nothing and {packed_apart} less than the one that shares all",
+        digests.len()
+    );
+    (copied, spread_apart, packed_apart)
+}
+
+#[test]
+fn however_a_term_of_lib_shares_its_subterms_its_digest_is_the_same() {
+    let (copied, spread_apart, packed_apart) =
+        antt_terms::with_large_stack(|stack| copied_both_ways("lib", &library("lib", stack)));
+    assert!(copied > 1000, "only {copied} roots copied");
+    assert!(spread_apart > 0 && packed_apart > 0);
+}
+
+/// The digest of every item that `g` holds, by its kind and name (a definition's as renamed, a data
+/// declaration's its first sort's).
+fn items(g: &Globals, rename: &Renaming<'_>) -> BTreeMap<String, TreeDigest> {
+    let mut walk = Walk::new(g, rename);
+    let mut all = BTreeMap::new();
+    for d in g.defs().iter().flatten() {
+        all.insert(
+            format!("definition {}", rename(&d.name)),
+            walk.definition(d),
+        );
+    }
+    for d in g.datas().iter().flatten() {
+        all.insert(format!("data {}", d.sorts[0].name), walk.data(d));
+    }
+    for r in g.records().iter().flatten() {
+        all.insert(format!("record {}", r.name), walk.record(r));
+    }
+    assert_eq!(
+        all.len(),
+        g.defs().len() + g.datas().len() + g.records().len()
+    );
+    all
+}
+
+const TEXT: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data S : Type 0 where
+  pt : S
+  loop : (i : 𝕀) → S [ i = 0 ↦ pt | i = 1 ↦ pt ]
+
+record R {ℓ} (A : Type ℓ) : Type ℓ where
+  one : A
+  two : A
+
+abbrev f {ℓ} : (A : Type ℓ) → A → A → A
+f A x y = x
+";
+
+/// `definition f` with the kernel's name for `f`, an item of a text that [`session`] checks.
+fn whole(item: &str) -> String {
+    let (kind, name) = item.split_once(' ').expect("a kind and a name");
+    format!("{kind} {}", crate::tests::own(name))
+}
+
+/// It moves none of the other three's. A change of binders' names alone, or a declaration put before
+/// them all, moves none at all.
+#[test]
+fn one_thing_changed_in_a_declaration_moves_its_digest_and_no_other() {
+    let four = ["data ℕ", "data S", "record R", "definition f"];
+    let base = items(&session(TEXT), &unrenamed);
+    let changes: &[(&str, &str, &str)] = &[
+        // a data declaration: a constructor's name, its type, the constructors' order, the universe
+        ("data ℕ", "  zero : ℕ\n", "  naught : ℕ\n"),
+        ("data ℕ", "suc : ℕ → ℕ", "suc : ℕ → ℕ → ℕ"),
+        (
+            "data ℕ",
+            "  zero : ℕ\n  suc : ℕ → ℕ\n",
+            "  suc : ℕ → ℕ\n  zero : ℕ\n",
+        ),
+        ("data ℕ", "data ℕ : Type 0", "data ℕ : Type 1"),
+        // the faces: their order, their number
+        (
+            "data S",
+            "i = 0 ↦ pt | i = 1 ↦ pt",
+            "i = 1 ↦ pt | i = 0 ↦ pt",
+        ),
+        ("data S", "i = 0 ↦ pt | i = 1 ↦ pt", "i = 0 ↦ pt"),
+        // a record: a field's name, its type, a parameter's name (which the content hash covers), the
+        // universe, the fields' order
+        ("record R", "  two : A\n", "  three : A\n"),
+        ("record R", "  two : A\n", "  two : A → A\n"),
+        (
+            "record R",
+            "(A : Type ℓ) : Type ℓ where\n  one : A\n  two : A",
+            "(B : Type ℓ) : Type ℓ where\n  one : B\n  two : B",
+        ),
+        (
+            "record R",
+            "(A : Type ℓ) : Type ℓ where",
+            "(A : Type ℓ) : Type (ℓ + 1) where",
+        ),
+        (
+            "record R",
+            "  one : A\n  two : A\n",
+            "  two : A\n  one : A\n",
+        ),
+        // a definition: its level arity, its type, its body, whether it has one
+        ("definition f", "f {ℓ} :", "f {ℓ ℓ'} :"),
+        (
+            "definition f",
+            "(A : Type ℓ) → A → A → A\nf A x y = x",
+            "(A : Type ℓ) → A → A → A → A\nf A x y = λ _. x",
+        ),
+        ("definition f", "f A x y = x", "f A x y = y"),
+        ("definition f", "f A x y = x", "f A x y = ?"),
+        // binders' names; a declaration before the others, which moves every id
+        (
+            "",
+            "(A : Type ℓ) → A → A → A\nf A x y = x",
+            "(B : Type ℓ) → B → B → B\nf C u v = u",
+        ),
+        (
+            "",
+            "data ℕ : Type 0",
+            "data Before : Type 0 where\n  before : Before\n\ndata ℕ : Type 0",
+        ),
+    ];
+    for &(moves, from, to) in changes {
+        assert_eq!(TEXT.matches(from).count(), 1, "{from}");
+        let changed = items(&session(&TEXT.replacen(from, to, 1)), &unrenamed);
+        for item in four {
+            let same = base[&whole(item)] == changed[&whole(item)];
+            assert_eq!(same, item != moves, "{item}, with {to:?} for {from:?}");
+        }
     }
 }

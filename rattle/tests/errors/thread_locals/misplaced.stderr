@@ -1,13 +1,8 @@
-error: this attribute can't go here
- --> misplaced.rt:4:3
-  |
-4 | #[thread_local]
-  |   ^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this attribute can't go here
- --> misplaced.rt:7:3
-  |
-7 | #[uses(CONSTANT)]
-  |   ^^^^
+use std::thread_local::{self, ThreadLocal};
 
-found 2 errors
+fn stage_of_any(local: *const ThreadLocal<u8>) -> u64 {
+    thread_local::stage(local)
+}

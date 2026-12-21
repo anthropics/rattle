@@ -1,77 +1,264 @@
--- Copyright (c) 2015 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2018 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
--- Copyright (c) 2015 Microsoft Corporation. All rights reserved.
+-- Authors: Patrick Massot, Kevin Buzzard, Kim Morrison, Johan Commelin, Chris Hughes,
+--   Johannes Hölzl, Yury Kudryashov
+-- Copyright (c) 2020 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Jeremy Avigad, Minchao Wu, Mario Carneiro
+-- Authors: Eric Wieser
+-- Copyright (c) 2019 Amelia Livingston. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Amelia Livingston, Jireh Loreaux
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Mario Carneiro
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Mario Carneiro
+-- Copyright (c) 2020 Johan Commelin. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johan Commelin
+-- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Kenny Lau, Johan Commelin, Mario Carneiro, Kevin Buzzard,
+-- Amelia Livingston, Yury Kudryashov, Yakov Pechersky
+-- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Kenny Lau, Johan Commelin, Mario Carneiro, Kevin Buzzard,
+-- Amelia Livingston, Yury Kudryashov
+-- Copyright (c) 2020 Kexing Ying. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Kexing Ying
+-- Copyright (c) 2020 Kenny Lau. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Kenny Lau, Antoine Chambert-Loir
+-- Copyright (c) 2020 Anne Baanen. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro, Anne Baanen,
+--   Frédéric Dupuis, Heather Macbeth
+-- Copyright (c) 2020 Eric Wieser. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Eric Wieser
+-- Copyright (c) 2015 Nathaniel Thomas. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2020 Ashvni Narayanan. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Ashvni Narayanan
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Kenny Lau, Yury Kudryashov
+-- Copyright (c) 2021 Oliver Nash. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Oliver Nash
+-- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Jireh Loreaux
+-- Copyright (c) 2020 Anne Baanen. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Anne Baanen
+-- Copyright (c) 2020 Nicolò Cavalleri. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Nicolò Cavalleri, Yury Kudryashov
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo, Yury Kudryashov, Frédéric Dupuis,
+--   Heather Macbeth
+-- Copyright (c) 2019 Oliver Nash. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Oliver Nash
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
-import Mathlib.Data.Finset.Defs
-/-! Proofs that need no code of the type of elements, so that multisets and finite sets take none. The axiom isn't assumed: NAMES.tsv maps it to a lemma of the library's Base. -/
+import Mathlib.Algebra.Group.Hom.Defs
+import Mathlib.Algebra.GroupWithZero.Hom
+import Mathlib.Algebra.Ring.Hom.Defs
+import Mathlib.Logic.Embedding.Basic
+import Mathlib.Order.RelIso.Basic
+import Mathlib.Order.Hom.Basic
+import Mathlib.Algebra.Group.Subsemigroup.Defs
+import Mathlib.Algebra.Group.Submonoid.Defs
+import Mathlib.Algebra.Group.Subgroup.Defs
+import Mathlib.GroupTheory.GroupAction.Hom
+import Mathlib.Algebra.Module.LinearMap.Defs
+import Mathlib.GroupTheory.GroupAction.SubMulAction
+import Mathlib.Algebra.Module.Submodule.Defs
+import Mathlib.Algebra.Ring.Subsemiring.Defs
+import Mathlib.Algebra.Ring.Subring.Defs
+import Mathlib.Algebra.Algebra.Hom
+import Mathlib.Algebra.Algebra.NonUnitalHom
+import Mathlib.Algebra.Algebra.Subalgebra.Basic
+import Mathlib.Algebra.Star.StarAlgHom
+import Mathlib.Algebra.Field.Subfield.Defs
+import Mathlib.Topology.ContinuousMap.Defs
+import Mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic
+import Mathlib.FieldTheory.IntermediateField.Basic
+import Mathlib.Algebra.Lie.Basic
+import Mathlib.Data.Finsupp.Defs
+/-! A bundled map or subobject is told by its function or its set, whether or not the types have codes. The axiom isn't assumed: NAMES.tsv maps it to a lemma of the library's Base. -/
 set_option autoImplicit false
 set_option linter.auxLemma false
-universe u v
+universe u1 u2 u3 u4 u5
 
-axiom TrBase.subst {α : Sort u} {p : α → Prop} {a b : α} (h : a = b) (m : p a) : p b
+@[elab_as_elim] axiom TrBase.subst {α : Sort u1} {p : α → Prop} {a b : α} (h : a = b) (m : p a) : p b
 
-/-- A member of `y :: t` is `y` or a member of `t`, with no equation. -/
-theorem List.Mem.cons_elim {α : Type u} {a y : α} {t : List α} (q : α → Prop) (h : a ∈ y :: t)
-    (head : q a) (tail : a ∈ t → q y) : q y :=
-  List.Mem.rec (motive := fun l _ => List.casesOn (motive := fun _ => Prop) l False fun y t => (a ∈ t → q y) → q y)
-    (fun _ _ => head) (fun _ _ h _ k => k h) h tail
+theorem TrOv.ZeroHom.«funLike._proof_1» : type_of% @ZeroHom.funLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-/-- A member can be brought to the front. -/
-theorem List.Mem.exists_perm_cons {α : Type u} {a : α} {l : List α} (h : a ∈ l) : ∃ r, List.Perm l (a :: r) :=
-  List.Mem.rec (motive := fun l _ => ∃ r, List.Perm l (a :: r)) (fun r => ⟨r, List.Perm.refl _⟩)
-    (fun b _ _ ih => ih.elim fun r p => ⟨b :: r, (p.cons b).trans (List.Perm.swap a b r)⟩) h
+theorem TrOv.AddMonoidHom.«instFunLike._proof_1» : type_of% @AddMonoidHom.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨⟨f, f1⟩, f2⟩ ⟨⟨g, g1⟩, g2⟩ (h : f = g); revert g1 g2
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-theorem TrOv.List.Perm.subset : type_of% @List.Perm.subset.{u} := fun {_ _ _} p a =>
-  List.Perm.rec (motive := fun l₁ l₂ _ => a ∈ l₁ → a ∈ l₂) id
-    (fun _ _ l₂ _ ih h => h.cons_elim (fun z => a ∈ z :: l₂) (.head _) fun h => .tail _ (ih h))
-    (fun x y l h => h.cons_elim (fun z => a ∈ x :: z :: l) (.tail _ (.head _)) fun h =>
-      h.cons_elim (fun z => a ∈ z :: y :: l) (.head _) fun h => .tail _ (.tail _ h))
-    (fun _ _ ih₁ ih₂ h => ih₂ (ih₁ h)) p
+theorem TrOv.AddHom.«funLike._proof_1» : type_of% @AddHom.funLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-theorem TrOv.List.Perm.mem_iff : type_of% @List.Perm.mem_iff.{u} := fun p => ⟨fun h => p.subset h, fun h => p.symm.subset h⟩
+theorem TrOv.OneHom.«funLike._proof_1» : type_of% @OneHom.funLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-theorem TrOv.List.Perm.pairwise_iff : type_of% @List.Perm.pairwise_iff.{u} := fun {_ R} S =>
-  have go : ∀ l₁ l₂, List.Perm l₁ l₂ → List.Pairwise R l₁ → List.Pairwise R l₂ := fun _ _ p =>
-    List.Perm.rec (motive := fun l₁ l₂ _ => List.Pairwise R l₁ → List.Pairwise R l₂) id
-      (fun _ _ _ p ih d => have d := List.pairwise_cons.1 d; .cons (fun y h => d.1 y (p.mem_iff.2 h)) (ih d.2))
-      (fun x _ _ d =>
-        have d := List.pairwise_cons.1 d
-        have e := List.pairwise_cons.1 d.2
-        .cons (fun z h => List.Mem.cons_elim (fun w => R w x → R x z) h S (fun h _ => e.1 z h) (d.1 x (.head _)))
-          (.cons (fun z h => d.1 z (.tail _ h)) e.2))
-      (fun _ _ ih₁ ih₂ d => ih₂ (ih₁ d)) p
-  fun p => ⟨go _ _ p, go _ _ p.symm⟩
+theorem TrOv.MonoidHom.«instFunLike._proof_1» : type_of% @MonoidHom.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨⟨f, f1⟩, f2⟩ ⟨⟨g, g1⟩, g2⟩ (h : f = g); revert g1 g2
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-theorem TrOv.List.Perm.nodup_iff : type_of% @List.Perm.nodup_iff.{u} :=
-  List.Perm.pairwise_iff fun {_ y} h e => h (TrBase.subst (p := fun z => z = y) e rfl)
+theorem TrOv.MulHom.«funLike._proof_1» : type_of% @MulHom.funLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-/-- Lists without duplicates that have the same members are permutations of each other. -/
-theorem List.Nodup.perm_of_mem_iff {α : Type u} {l₁ l₂ : List α} (d₁ : l₁.Nodup) (d₂ : l₂.Nodup)
-    (h : ∀ a, a ∈ l₁ ↔ a ∈ l₂) : List.Perm l₁ l₂ :=
-  have drop : ∀ (a : α) (s t : List α), List.Nodup (a :: s) → (∀ x, x ∈ a :: s → x ∈ a :: t) → ∀ x, x ∈ s → x ∈ t :=
-    fun _ s t d k x h => List.Mem.cons_elim (fun z => (∀ w, w ∈ s → z ≠ w) → x ∈ t) (k x (.tail _ h))
-      (fun n => absurd rfl (n x h)) (fun h _ => h) (List.pairwise_cons.1 d).1
-  List.rec (motive := fun l₁ => ∀ l₂, List.Nodup l₁ → List.Nodup l₂ → (∀ a, a ∈ l₁ ↔ a ∈ l₂) → List.Perm l₁ l₂)
-    (fun l₂ _ _ => List.casesOn (motive := fun l₂ => (∀ a, a ∈ [] ↔ a ∈ l₂) → List.Perm [] l₂) l₂ (fun _ => .nil)
-      fun y _ k => absurd ((k y).2 (.head _)) List.not_mem_nil)
-    (fun a s ih _ d₁ d₂ k => (List.Mem.exists_perm_cons ((k a).1 (.head _))).elim fun r p =>
-      have d₃ := p.nodup_iff.1 d₂
-      ((ih r (List.pairwise_cons.1 d₁).2 (List.pairwise_cons.1 d₃).2 fun x =>
-        ⟨drop a s r d₁ (fun x h => p.subset ((k x).1 h)) x, drop a r s d₃ (fun x h => (k x).2 (p.symm.subset h)) x⟩).cons a).trans p.symm)
-    l₁ l₂ d₁ d₂ h
+theorem TrOv.MonoidWithZeroHom.«funLike._proof_1» : type_of% @MonoidWithZeroHom.funLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨⟨f, f1⟩, f2, f3⟩ ⟨⟨g, g1⟩, g2, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-theorem TrOv.List.Perm.map : type_of% @List.Perm.map.{u, v} := fun {_ _} f _ _ p =>
-  List.Perm.rec (motive := fun l₁ l₂ _ => List.Perm (l₁.map f) (l₂.map f)) .nil (fun x _ _ _ ih => ih.cons (f x))
-    (fun x y l => .swap (f x) (f y) (l.map f)) (fun _ _ ih₁ ih₂ => ih₁.trans ih₂) p
+theorem TrOv.NonUnitalRingHom.«instFunLike._proof_1» : type_of% @NonUnitalRingHom.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨⟨f, f1⟩, f2, f3⟩ ⟨⟨g, g1⟩, g2, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
 
-theorem TrOv.Finset.«instSetLike._proof_1» : type_of% @Finset.instSetLike._proof_1.{u} := fun {α} s₁ s₂ h =>
-  Quot.ind (β := fun m₁ : Multiset α => ∀ (m₂ : Multiset α) d₁ d₂, (∀ a, a ∈ m₁ ↔ a ∈ m₂) → Finset.mk m₁ d₁ = Finset.mk m₂ d₂)
-    (fun l₁ m₂ => Quot.ind
-      (β := fun m₂ : Multiset α => ∀ d₁ d₂, (∀ a, a ∈ (l₁ : Multiset α) ↔ a ∈ m₂) → Finset.mk l₁ d₁ = Finset.mk m₂ d₂)
-      (fun l₂ d₁ d₂ k =>
-        Eq.rec (motive := fun (m : Multiset α) _ => ∀ d, Finset.mk l₁ d₁ = Finset.mk m d) (fun _ => rfl)
-          (Quot.sound (List.Nodup.perm_of_mem_iff d₁ d₂ k) : (l₁ : Multiset α) = l₂) d₂) m₂)
-    s₁.1 s₂.1 s₁.2 s₂.2 fun a => TrBase.subst (p := fun S : Set α => a ∈ s₁.1 ↔ a ∈ S) h Iff.rfl
+theorem TrOv.RingHom.«instFunLike._proof_1» : type_of% @RingHom.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩ (h : f = g); revert g1 g2 g3 g4
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Function.«instFunLikeEmbedding._proof_1» : type_of% @Function.instFunLikeEmbedding._proof_1.{u1, u2} := by
+  rintro _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.RelEmbedding.«instFunLike._proof_1» : type_of% @RelEmbedding.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨⟨f, f1⟩, f2⟩ ⟨⟨g, g1⟩, g2⟩ (h : f = g); revert g1 g2
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.RelHom.«instFunLike._proof_1» : type_of% @RelHom.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.OrderHom.«instFunLike._proof_1» : type_of% @OrderHom.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.AddSubsemigroup.«instSetLike._proof_1» : type_of% @AddSubsemigroup.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Subsemigroup.«instSetLike._proof_1» : type_of% @Subsemigroup.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Submonoid.«instSetLike._proof_1» : type_of% @Submonoid.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨f, f1⟩, f2⟩ ⟨⟨g, g1⟩, g2⟩ (h : f = g); revert g1 g2
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.AddSubmonoid.«instSetLike._proof_1» : type_of% @AddSubmonoid.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨f, f1⟩, f2⟩ ⟨⟨g, g1⟩, g2⟩ (h : f = g); revert g1 g2
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.AddSubgroup.«instSetLike._proof_1» : type_of% @AddSubgroup.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Subgroup.«instSetLike._proof_1» : type_of% @Subgroup.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.«instFunLikeMulActionHom._proof_1» : type_of% @instFunLikeMulActionHom._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.«instFunLikeAddActionHom._proof_1» : type_of% @instFunLikeAddActionHom._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.MulDistribMulActionHom.«instFunLike._proof_1» : type_of% @MulDistribMulActionHom.instFunLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ ⟨⟨f, f1⟩, f2, f3⟩ ⟨⟨g, g1⟩, g2, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.MulSemiringActionHom.«instFunLike._proof_1» : type_of% @MulSemiringActionHom.instFunLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ ⟨⟨⟨f, f1⟩, f2, f3⟩, f4, f5⟩ ⟨⟨⟨g, g1⟩, g2, g3⟩, g4, g5⟩ (h : f = g); revert g1 g2 g3 g4 g5
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.DistribMulActionHom.«instFunLike._proof_1» : type_of% @DistribMulActionHom.instFunLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ ⟨⟨f, f1⟩, f2, f3⟩ ⟨⟨g, g1⟩, g2, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.LinearMap.«instFunLike._proof_1» : type_of% @LinearMap.instFunLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ ⟨⟨f, f1⟩, f2⟩ ⟨⟨g, g1⟩, g2⟩ (h : f = g); revert g1 g2
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.SubMulAction.«instSetLike._proof_1» : type_of% @SubMulAction.instSetLike._proof_1.{u1, u2} := by
+  rintro _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Submodule.«setLike._proof_1» : type_of% @Submodule.setLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Subsemiring.«instSetLike._proof_1» : type_of% @Subsemiring.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩ (h : f = g); revert g1 g2 g3 g4
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Subring.«instSetLike._proof_1» : type_of% @Subring.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩, f5⟩ ⟨⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩, g5⟩ (h : f = g); revert g1 g2 g3 g4 g5
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.AlgHom.«funLike._proof_1» : type_of% @AlgHom.funLike._proof_1.{u1, u2, u3} := by
+  rintro _ _ _ _ _ _ _ _ ⟨⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩, f5⟩ ⟨⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩, g5⟩ (h : f = g); revert g1 g2 g3 g4 g5
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.NonUnitalAlgHom.«instFunLike._proof_1» : type_of% @NonUnitalAlgHom.instFunLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ ⟨⟨⟨f, f1⟩, f2, f3⟩, f4⟩ ⟨⟨⟨g, g1⟩, g2, g3⟩, g4⟩ (h : f = g); revert g1 g2 g3 g4
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Subalgebra.«instSetLike._proof_1» : type_of% @Subalgebra.instSetLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ _ ⟨⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩, f5⟩ ⟨⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩, g5⟩ (h : f = g); revert g1 g2 g3 g4 g5
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.StarAlgHom.«instFunLike._proof_1» : type_of% @StarAlgHom.instFunLike._proof_1.{u1, u2, u3} := by
+  rintro _ _ _ _ _ _ _ _ _ _ ⟨⟨⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩, f5⟩, f6⟩ ⟨⟨⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩, g5⟩, g6⟩ (h : f = g); revert g1 g2 g3 g4 g5 g6
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Subfield.«instSetLike._proof_1» : type_of% @Subfield.instSetLike._proof_1.{u1} := by
+  rintro _ _ ⟨⟨⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩, f5⟩, f6⟩ ⟨⟨⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩, g5⟩, g6⟩ (h : f = g); revert g1 g2 g3 g4 g5 g6
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.ContinuousMap.«instFunLike._proof_1» : type_of% @ContinuousMap.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ _ ⟨f, f1⟩ ⟨g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.ContinuousLinearMap.«funLike._proof_1» : type_of% @ContinuousLinearMap.funLike._proof_1.{u1, u2, u3, u4} := by
+  rintro _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.IntermediateField.«instSetLike._proof_2» : type_of% @IntermediateField.instSetLike._proof_2.{u1, u2} := by
+  rintro _ _ _ _ _ ⟨⟨⟨⟨⟨f, f1⟩, f2⟩, f3, f4⟩, f5⟩, f6⟩ ⟨⟨⟨⟨⟨g, g1⟩, g2⟩, g3, g4⟩, g5⟩, g6⟩ (h : f = g); revert g1 g2 g3 g4 g5 g6
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.LieHom.«instFunLike._proof_2» : type_of% @LieHom.instFunLike._proof_2.{u1, u2, u3} := by
+  rintro _ _ _ _ _ _ _ _ ⟨⟨⟨f, f1⟩, f2⟩, f3⟩ ⟨⟨⟨g, g1⟩, g2⟩, g3⟩ (h : f = g); revert g1 g2 g3
+  refine TrBase.subst (a := f) (b := g) h ?_; intros; rfl
+
+theorem TrOv.Finsupp.«instFunLike._proof_1» : type_of% @Finsupp.instFunLike._proof_1.{u1, u2} := by
+  rintro _ _ _ ⟨s, f, f1⟩ ⟨t, g, g1⟩ (h : f = g); revert g1
+  refine TrBase.subst (a := f) (b := g) h ?_; intro g1; revert g1
+  refine fun g1 => TrBase.subst (p := fun t => ∀ g1, Finsupp.mk s f f1 = Finsupp.mk t f g1)
+    (Finset.instSetLike.coe_injective (funext fun a => propext ((f1 a).trans (g1 a).symm))) (fun _ => rfl) g1

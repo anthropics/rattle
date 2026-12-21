@@ -1,10 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "row": "21.2.4",
- "derivation": "Case last: zero ≗ zero by Heads, x ≔ a, y ≔ b. Case more: q₁ (suc zero ≗ zero): Refute, conflict; the case is refuted and needs no clause.",
- "term_by": "none",
- "remedy_of": "R.21.2.4-refutation-past-a-stuck-equation"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, T, last, more
+
+abbrev pub f : (a b : ℕ) → T zero a b → ℕ
+f a b v = elim v [ last x y ↦ zero ]

@@ -1,10 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data H : Type 0 where
-  z : H
-  s : H → H
-  p : (x : H) (i : 𝕀) → H [ i = 0 ↦ s x | i = 1 ↦ s x ]
+from fx.Prelude use H, z, s, p, Bel
+from fx.src use bel
+from fx.hand use bel·hand
 
-abbrev pub Bel : (P : H → Type 0) → H → Type 0
-Bel P t = elim t as (λ _. Type 0) [ z ↦ Unit {0} | s (u → b) ↦ P u × b | p (u → b) i ↦ P u × b ]
+agree : (P : H → Type 0) (F : (t : H) → Bel P t → P t) (t : H) → Id (Bel P t) (bel P F t) (bel·hand P F t)
+agree P F t = refl

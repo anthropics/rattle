@@ -1,84 +1,83 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `u16` has no method `halved` in scope
+ --> macro_places.rs:9:69
+  |
+9 |     ($($name:ident: $ty:ty),*) => { $(fn $name(it: $ty) -> $ty { it.halved() })* };
+  |                                                                     ^^^^^^
+note: in the macro call at macro_places.rs:12:1
+   |
+12 | halves!(half: u16);
+   | ^^^^^^^^^^^^^^^^^^^
 
-// An error points at the tokens that are wrong, in a macro's arguments or in its rules.
+error: `Gauge` doesn't implement `Add<Gauge>`
+  --> macro_places.rs:15:36
+   |
+15 |     ($left:expr, $right:expr) => { $left + $right };
+   |                                    ^^^^^^^^^^^^^^
+note: in the macro call at macro_places.rs:19:24
+   |
+19 |     ($value:expr) => { sum!($value, $value) };
+   |                        ^^^^^^^^^^^^^^^^^^^^
+note: in the macro call at macro_places.rs:41:5
+   |
+41 |     twice!(Gauge);
+   |     ^^^^^^^^^^^^^
 
-struct Gauge;
+error: `Gauge` has no visible field `level`
+  --> macro_places.rs:33:27
+   |
+33 |             () => { Gauge.level };
+   |                           ^^^^^
+note: in the macro call at macro_places.rs:45:5
+   |
+45 |     level!();
+   |     ^^^^^^^^
 
-macro_rules! halves {
-    ($($name:ident: $ty:ty),*) => { $(fn $name(it: $ty) -> $ty { it.halved() })* };
-}
+error: this type or trait has no member `full`
+  --> macro_places.rs:51:18
+   |
+51 |         { Gauge::full() }
+   |                  ^^^^
 
-halves!(half: u16);
+error: nothing named `missing` is in scope
+  --> macro_places.rs:57:9
+   |
+57 |         "{} {} {missing}",
+   |         ^^^^^^^^^^^^^^^^^
 
-macro_rules! sum {
-    ($left:expr, $right:expr) => { $left + $right };
-}
+error: `Option<u8>` doesn't implement `Display`
+  --> macro_places.rs:59:9
+   |
+59 |         Some(count),
+   |         ^^^^^^^^^^^
 
-macro_rules! twice {
-    ($value:expr) => { sum!($value, $value) };
-}
+error: expected `u8`, found `&str`
+  --> macro_places.rs:64:5
+   |
+64 |     assert_eq!(1u8, "one");
+   |     ^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! each {
-    ($($step:block)*) => { $($step;)* };
-}
+error: expected `bool`, found `usize`
+  --> macro_places.rs:69:5
+   |
+69 |     names.len() + vec![0u8].len()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! unchanged {
-    ($($it:item)*) => { $($it)* };
-}
+error: `[Gauge; 1]` doesn't implement `Debug`, since `Gauge` doesn't implement `Debug`
+  --> macro_places.rs:74:26
+   |
+74 |         println!("{:?}", [Gauge]);
+   |                          ^^^^^^^
 
-macro_rules! define {
-    ($name:ident) => {
-        macro_rules! $name {
-            () => { Gauge.level };
-        }
-    };
-}
+error: no rule of the macro matches these arguments
+  --> macro_places.rs:78:24
+   |
+78 |         println!("{}", sum!(1));
+   |                        ^^^^^^^
 
-define!(level);
+error: no macro named `product` is in scope
+  --> macro_places.rs:82:24
+   |
+82 |         println!("{}", product!(1, 2));
+   |                        ^^^^^^^^^^^^^^
 
-fn in_rules() {
-    twice!(Gauge);
-}
-
-fn in_written_rules() {
-    level!();
-}
-
-fn in_block() {
-    each! {
-        { Gauge }
-        { Gauge::full() }
-    }
-}
-
-fn in_format(count: u8) {
-    println!(
-        "{} {} {missing}",
-        count,
-        Some(count),
-    );
-}
-
-fn in_library_rules() {
-    assert_eq!(1u8, "one");
-}
-
-fn beside_a_call(names: &[&str]) -> bool {
-    println!();
-    names.len() + vec![0u8].len()
-}
-
-unchanged! {
-    fn in_item() {
-        println!("{:?}", [Gauge]);
-    }
-
-    fn in_inner_call() {
-        println!("{}", sum!(1));
-    }
-
-    fn unknown_macro() {
-        println!("{}", product!(1, 2));
-    }
-}
+found 11 errors

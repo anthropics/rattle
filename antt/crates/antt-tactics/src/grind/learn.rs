@@ -1,313 +1,587 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a closed case teaches: its proof is a function of what the cases that it names have given, and serves wherever the same
-//! is known.
+//! From a fit to instances: the variables that the key does not show, the levels, and the types.
 
-use super::Search;
-use super::cases::{Gives, Step};
-use super::proof::{Of, P, Pf, Under};
-use super::says::{Says, St};
-use super::search::Goal;
-use super::splits::Split;
-use super::terms::Head;
-use crate::int::Int;
-use antt_values::{Map, Val};
+use super::keys::{Fit, Instance, Key, Lemma, Put, Source};
+use super::matching::{Lets, Top, Way};
+use super::proof::{Of, P, Pf};
+use super::terms::{Code, Head, N};
+use super::told::OrBroken;
+use super::trail::kept;
+use super::{Search, Try};
+use crate::matcher::{Binds, Key as Named, Vars};
+use crate::omega::kit::Numerals;
+use antt_values::{BitSet, Level, Node, Set, Sort, Tag, Tm, Val};
 use std::rc::Rc;
 
-/// The most cases that one lesson names.
-const CASES: usize = 24;
-/// Past twice as many lessons, so many are kept: those that name the fewest cases, the latest first.
-const KEPT: usize = 192;
+/// The steps in which to match a variable's type, and to infer a term's type.
+const A_LOOK: [u64; 2] = [5_000, 30_000];
 
-struct Lesson {
-    /// the goal that it proves, or the empty type
-    end: Result<St, Val>,
-    /// the innermost place that it names beside these cases
-    within: Under,
-    from: Rc<[Step]>,
-    by: P,
-    /// two of `from` that were not known when last looked at
-    open: [usize; 2],
-}
-
-#[derive(Default)]
-pub struct Lessons {
-    all: Vec<Lesson>,
-    /// what they last said, and how things stood then
-    said: Option<([usize; 5], Vec<Step>)>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Known {
-    Yes,
-    No,
-    Open,
-}
-
-/// What the lessons say of the case at hand.
-pub enum Taught {
-    Proof(P),
-    /// cases that would be closed at once
-    Shut(Vec<Step>),
-}
+type Levels = Vec<(u32, Level)>;
 
 impl Search<'_, '_, '_> {
-    /// Any proof of the goal serves, however it is found.
-    pub fn learns(&mut self, goal: Goal) -> bool {
-        self.how.means.learns
-            || match self.says(goal.is) {
-                Says::Empty | Says::Le(..) => true,
-                Says::Eq(a, _) if self.is_a_number(a) => true,
-                Says::Eq(..) if self.ground => self.is_plainly_a_proposition(goal.is),
-                _ => false,
-            }
+    /// Whether the case has what the key asks for beside its calls.
+    pub fn is_due(&mut self, key: &Key, lemma: &Lemma, fit: &Fit) -> bool {
+        let of = |x| self.place(lemma, x).map_or(Some(x), |k| fit.terms[k]);
+        let known = key.known_equal.and_then(of);
+        known.is_none_or(|x| self.same(fit.at[0], x) || self.of_one_value(x, fit.at[0]))
+            && matches!(self.and_the_values(lemma, key, fit), Ok(Some(_)))
     }
 
-    /// Notes the lesson of `p`, which closes the case at hand. Gives the proof to use in its place.
-    pub fn teaches(&mut self, goal: Goal, p: P) -> P {
-        let last = self.way.path.last().expect("a case").place;
-        let absurd = matches!(self.proofs.row(p).is, Pf::Absurd(..));
-        if !self.proofs.names(p, last) || !(absurd || self.learns(goal)) {
-            return p;
+    /// The fit, with what [`Key::is`] and [`Key::then`] tell. A term that the key's calls do not show is made, and comes into sight.
+    fn and_the_values(&mut self, lemma: &Lemma, key: &Key, fit: &Fit) -> Try<Option<Way>> {
+        let (mut shown, twice, closed) = (fit.terms.clone(), true, false);
+        for &(side, value) in &key.is {
+            let at = key.calls.iter().position(|&it| it == side);
+            let term =
+                (at.map(|k| fit.at[k])).or_else(|| self.part_at(lemma, (side, Val::NONE), &shown));
+            // (ahead of its stage a key makes no new term of unknown value come into sight, at which it could fit again)
+            term.into_iter().for_each(|it| self.add(it));
+            let form = term.and_then(|it| self.form(it));
+            let due = form.is_some() || !self.node(side).holes || self.may_bring_terms(lemma, key);
+            if let Some(it) = term.filter(|_| due) {
+                self.see(it);
+            }
+            let Some(form) = form else {
+                return Ok(None);
+            };
+            match self
+                .fits(
+                    lemma,
+                    (value, form),
+                    shown,
+                    (
+                        Lets {
+                            told: false,
+                            twice,
+                            closed,
+                            follows: false,
+                        },
+                        1,
+                    ),
+                )?
+                .pop()
+            {
+                Some(way) => shown = way,
+                None => return Ok(None),
+            }
         }
-        let empty = self.says(goal.is) == Says::Empty;
-        let (body, end) = match self.proofs.row(p).is {
-            Pf::Absurd(no, empty, _) => (no, Err(empty)),
-            _ if empty => (p, Err(self.ty(goal.is))),
-            _ => (p, Ok(goal.is)),
-        };
-        if let Pf::App(f, _) = self.proofs.row(body).is
-            && self.lessons.all.iter().rev().take(1).any(|it| it.by == f)
-        {
-            return p;
+        for &part in &key.then {
+            let (f, args) = self.spine(part);
+            let Some(f) = self.place(lemma, f).and_then(|k| shown[k]) else {
+                return Ok(None);
+            };
+            let (Top(head, had), mut found) = (self.top(f), None);
+            for n in self
+                .in_sight_at(Top(head, had + args.len() as u32))
+                .to_vec()
+            {
+                if found.is_none() {
+                    let how = (Lets::default(), 1);
+                    found = self.fits(lemma, (part, n), shown.clone(), how)?.pop();
+                }
+            }
+            match found {
+                Some(way) => shown = way,
+                None => return Ok(None),
+            }
         }
-        let needs = Vec::from_iter(self.proofs.places(self.proofs.row(body).needs));
-        self.toil(needs.len() as u64);
-        let of_the_goal = self.needs_of(self.ty(goal.is));
-        let of_the_goal = self.proofs.places(of_the_goal).next();
-        let (mut from, mut within) = (Vec::<Step>::new(), Under(0));
-        for &place in &needs {
-            let at = self.way.path.binary_search_by_key(&place, |it| it.place);
-            let step = at.ok().map(|k| self.way.path[k].clone());
-            let step = step.filter(|_| Some(place) > of_the_goal);
-            match step.filter(|_| from.iter().all(|it| !self.is_stated_over(it, place))) {
-                Some(step) => from.push(step),
+        Ok(Some(shown))
+    }
+
+    /// A part of the lemma at these terms, if they have the right types and tell all that it names but for what the look-up finds.
+    pub fn part_at(
+        &mut self,
+        lemma: &Lemma,
+        (part, ty): (N, Val),
+        shown: &[Option<N>],
+    ) -> Option<N> {
+        let mut notes = self.notes_of(lemma, shown);
+        let levels = self.or_zero(lemma, &notes.levels);
+        let v = self.checked_at(lemma, (part, 0), shown, (&mut notes.terms, &levels))?;
+        Some(self.read(v, ty))
+    }
+
+    /// The same as a value. The variables before `from` are known to have their types. An earlier one is asked first, since the type
+    /// of a later one is computed at it.
+    fn checked_at(
+        &mut self,
+        lemma: &Lemma,
+        (part, from): (N, usize),
+        shown: &[Option<N>],
+        (known, levels): (&mut Vec<(Named, Val)>, &Levels),
+    ) -> Option<Val> {
+        let at =
+            |s: &mut Self, v, known: &[_]| (s.tc).written_in(s.cx, v, &lemma.vars, known, levels);
+        let place = |it: (u32, N)| it.0.wrapping_sub(lemma.first) as usize;
+        let all = self.holes_in(part).into_iter().map(place);
+        let mut all = BitSet::from_iter(all.filter(|&k| k < lemma.args.len()));
+        for k in (from..lemma.args.len()).rev() {
+            if all.has(k) {
+                all = all.or(&lemma.args[k].names);
+            }
+        }
+        for k in all.iter().filter(|&k| k >= from) {
+            let (arg, name) = (&lemma.args[k], named(lemma, k));
+            // (as it is written, the type may name what it drops)
+            let dom = at(self, arg.ty, known).or_else(|| {
+                let ty = self.read(arg.ty, Val::NONE);
+                at(self, self.shown(ty), known)
+            })?;
+            match known.iter().find(|it| it.0 == name) {
+                Some(&(_, v)) => self.has_the_type(shown[k], v, dom).then_some(())?,
                 None => {
-                    within = place;
-                    break;
+                    let asks = arg.in_brackets && !self.tc.names_a_rigid(dom);
+                    known.push((name, asks.then(|| self.an_instance_of(dom))??));
                 }
             }
         }
-        self.toil((needs.len() + from.len() * from.len()) as u64);
-        let around = self.way.path.iter().filter(|it| it.place > within).count();
-        if from.is_empty() || from.len() > CASES || from.len() == around && around > 1 {
-            return p;
+        at(self, self.shown(part), known).filter(|&v| !self.tc.names_a_rigid(v))
+    }
+
+    /// Adds 0 for the levels that are not given.
+    fn or_zero(&mut self, lemma: &Lemma, levels: &Levels) -> Levels {
+        let zero = self.tc.m.level_nat(0);
+        Vec::from_iter((levels.iter().copied()).chain(lemma.levels.iter().map(|&p| (p, zero))))
+    }
+
+    fn notes_of(&mut self, lemma: &Lemma, shown: &[Option<N>]) -> Binds {
+        let mut notes = Binds::default();
+        for k in lemma.variables() {
+            (notes.terms).extend(shown[k].map(|n| (named(lemma, k), self.shown(n))));
         }
-        let of = Of::Type(end.map_or_else(|empty| empty, |it| self.ty(it)));
-        let by = (from.iter()).fold(body, |it, step| {
-            self.lam(step.place, &step.vars, it, Of::Untold)
-        });
-        from.reverse();
-        let own = Vec::from_iter(from.iter().flat_map(|it| it.vars.to_vec()));
-        let own = Vec::from_iter(own.into_iter().map(|x| self.variable(x)));
-        let open = [from.len() - 1, 0];
-        self.lessons.all.push(Lesson {
-            end,
-            within,
-            from: from.into(),
-            by,
-            open,
-        });
-        let it = self.app(by, &own, of);
-        end.map_or_else(|empty| self.absurd((it, empty), self.ty(goal.is)), |_| it)
+        notes.in_a_type = true;
+        self.told_by_types(lemma, shown, &mut notes);
+        notes
     }
 
-    /// What the case gives is stated over the variables of that place.
-    fn is_stated_over(&self, it: &Step, place: Under) -> bool {
-        let names = |x| self.proofs.has(self.proofs.var(x).needs, place);
-        it.vars.iter().any(|&x| names(x))
-    }
-
-    fn stands_in(&mut self, it: &Step) -> Known {
-        let Gives::Itself = it.gives else {
-            return self.is_known(&it.gives);
+    /// The well-typed instances at a fit: none, one, or a second at other levels.
+    pub fn instances_at(&mut self, lemma: &Rc<Lemma>, key: &Key, fit: &Fit) -> Try<Vec<Instance>> {
+        let Some(shown) = self.and_the_values(lemma, key, fit)? else {
+            return Ok(Vec::new());
         };
-        match self.way.path.iter().rfind(|step| step.of == it.of) {
-            Some(step) if step.k == it.k => Known::Yes,
-            Some(_) => Known::No,
-            None => Known::Open,
+        let notes = self.notes_of(lemma, &shown);
+        let mut all = Vec::new();
+        for (levels, for_levels) in self.levels_for(lemma, key, fit, &notes) {
+            let it = self.typed_at(lemma, key, (&shown, &notes), &levels)?;
+            all.extend(it.map(|it| Instance { for_levels, ..it }));
         }
+        Ok(all)
     }
 
-    pub fn is_known(&mut self, it: &Gives) -> Known {
-        match it {
-            Gives::Form(n, c) => match self.form(*n) {
-                Some(form) if self.head(form) == Head::Con(*c) => Known::Yes,
-                Some(_) => Known::No,
-                None => Known::Open,
-            },
-            Gives::Says(all) => all.iter().fold(Known::Yes, |so_far, &it| match so_far {
-                Known::No => so_far,
-                _ => match self.is_said(it) {
-                    Known::Yes => so_far,
-                    its => its,
-                },
-            }),
-            Gives::Itself => Known::Open,
-        }
-    }
-
-    /// Whether the case has the statement, or its contrary, with no search.
-    pub fn is_said(&mut self, it: St) -> Known {
-        self.toil(1);
-        match self.says(it) {
-            Says::Eq(a, b) if self.same(a, b) => Known::Yes,
-            Says::Eq(a, b) if self.known_apart(a, b) => Known::No,
-            Says::Eq(..) => Known::Open,
-            _ if self.known(it).is_some() => Known::Yes,
-            Says::Le(a, b) => {
-                let less = match self.numeral(a).map(|k| k - &Int::ONE) {
-                    Some(k) => (!k.is_neg()).then(|| self.numeral_term(&k)),
-                    None => (self.head(a) == Head::Suc).then(|| self.kid(a, 0)),
+    /// Adds the variables and levels that the types of the terms tell.
+    fn told_by_types(&mut self, lemma: &Lemma, shown: &[Option<N>], notes: &mut Binds) {
+        let done = |notes: &Binds| {
+            notes.terms.len() == lemma.vars.len() && notes.has_each_of(&lemma.levels)
+        };
+        let (cx, vars) = (self.cx, Vars::new(&lemma.vars, &lemma.levels, true));
+        // (what is put for a type tells its level first)
+        for types in [true, false] {
+            let mut next = 0;
+            while let Some(&(Named::Rigid(l), v)) = notes.terms.get(next).filter(|_| !done(notes)) {
+                next += 1;
+                let k = (l - lemma.first) as usize;
+                let arg = &lemma.args[k];
+                let open = (arg.names.iter()).any(|j| notes.of(named(lemma, j)).is_none());
+                if types != arg.a_type || !open && notes.has_each_of(&lemma.levels) {
+                    continue;
+                }
+                let ty = match shown[k] {
+                    _ if let Some(l) = self.force(arg.ty).as_universe() => {
+                        if let (Some((p, 0)), Sort::Kan(at)) =
+                            (self.tc.m.terms.atom(l), self.tc.m.sort_of(cx.depth, v))
+                            && lemma.levels.contains(&p)
+                            && !notes.has_each_of(&[p])
+                        {
+                            notes.levels.push((p, at));
+                            continue;
+                        }
+                        self.type_in(cx, v)
+                    }
+                    Some(n) => self.type_of(n).some(),
+                    None if !self.is_in_scope(v) => {
+                        (self.at_a_look(A_LOOK[1], |s| s.type_in(cx, v))).flatten()
+                    }
+                    None => (self.tc.a_look(A_LOOK[1], |tc| tc.type_in(cx, v)))
+                        .or_broken(&self.broken)
+                        .flatten(),
                 };
-                let less = less.map(|less| self.order(b, less));
-                let mut contrary = less.into_iter().chain([self.below(b, a)]);
-                match contrary.any(|it| self.known(it).is_some()) {
-                    true => Known::No,
-                    false => Known::Open,
+                let Some(ty) = ty else { continue };
+                let mut more = notes.clone();
+                let fits = |tc: &mut crate::Tc| {
+                    tc.instance(cx, vars, (arg.ty, ty), &mut more) && {
+                        tc.read_on_late(cx, vars, (arg.ty, ty), &mut more);
+                        true
+                    }
+                };
+                if self.tc.a_look(A_LOOK[0], fits).or_broken(&self.broken) == Some(true) {
+                    *notes = more;
                 }
-            }
-            Says::Implies(a, end) if self.is_bottom(end) => match self.says(a) {
-                Says::Eq(a, b) if self.same(a, b) => Known::No,
-                _ => Known::Open,
-            },
-            _ => Known::Open,
-        }
-    }
-
-    /// Adds the arguments that a lesson takes for this step.
-    fn given(&mut self, it: &Step, to: &mut Vec<P>) {
-        match &it.gives {
-            Gives::Form(n, _) => {
-                let form = self.form(*n).expect("a form");
-                for field in self.fields(form).to_vec() {
-                    to.push(self.term(field));
-                }
-                to.push(self.explain(*n, form));
-            }
-            Gives::Says(all) => {
-                for &it in all.iter() {
-                    to.push(match (self.known(it), self.says(it)) {
-                        (Some(p), _) => p,
-                        (_, Says::Eq(a, b)) => self.explain(a, b),
-                        _ => unreachable!("known"),
-                    });
-                }
-            }
-            Gives::Itself => {
-                let step = self.way.path.iter().rfind(|step| step.of == it.of);
-                let vars = step.expect("a case").vars.clone();
-                // A sum that is in sight by now has its equation besides.
-                to.extend(vars.iter().take(it.vars.len()).map(|&x| self.variable(x)));
             }
         }
     }
 
-    /// Each lesson is looked at through two steps that were open, so that most cost little.
-    pub fn taught(&mut self, goal: Goal) -> Taught {
-        let here = self.way.places.last().map_or(0, |it| it.0 as usize);
-        let (joined, known) = (self.equal.joined.len(), self.facts.all.len());
-        let now = [
-            here,
-            goal.is.0 as usize,
-            joined,
-            known,
-            self.lessons.all.len(),
-        ];
-        if let Some((_, shut)) = self.lessons.said.as_ref().filter(|it| it.0 == now) {
-            return Taught::Shut(shut.clone());
+    /// The levels of the first instance, and maybe of a second, which is marked.
+    fn levels_for(
+        &mut self,
+        lemma: &Lemma,
+        key: &Key,
+        fit: &Fit,
+        notes: &Binds,
+    ) -> Vec<(Levels, bool)> {
+        if notes.has_each_of(&lemma.levels) {
+            return vec![(notes.levels.clone(), false)];
         }
-        self.toil(self.lessons.all.len() as u64);
-        let (all, alive) = (&mut self.lessons.all, &self.way.places);
-        all.retain(|it| it.within == Under(0) || alive.binary_search(&it.within).is_ok());
-        if all.len() > KEPT * 2 {
-            all.reverse();
-            all.sort_by_key(|it| it.from.len());
-            all.truncate(KEPT);
+        // (what calls of names tell, and what matches tell)
+        let (mut met, mut text) = ([Vec::new(), Vec::new()], true);
+        for (&call, &term) in key.calls.iter().zip(&fit.at) {
+            let a_match = matches!(self.head(self.spine(call).0), Head::Elim(_));
+            met[usize::from(a_match)].extend(self.levels_met(call, term));
+            text &= self.node(term).of_the_text;
         }
-        let (mut shut, mut found, mut asked) = (Vec::new(), None, Map::default());
-        for k in 0..self.lessons.all.len() {
-            let it = &self.lessons.all[k];
-            if it.end.is_ok_and(|end| end != goal.is) {
+        let known = self.solved(lemma, (&met[0], text), &notes.levels);
+        let known = known.unwrap_or_else(|| notes.levels.clone());
+        let mut second = (self.solved(lemma, (&met[1], text), &known)).unwrap_or_default();
+        let besides = known[notes.levels.len()..].to_vec();
+        let (terms, mut joined) = (self.tc.m.terms, notes.clone());
+        let sought = |l| terms.level_pairs(l).any(|it| lemma.levels.contains(&it.0));
+        let joins = met[0]
+            .iter()
+            .filter(|it| terms.atom(it.0).is_none() && sought(it.0));
+        joined.joins.extend(joins);
+        let first = joined.levels_at_last(self.tc, self.cx, lemma.ty, &lemma.levels, &besides);
+        let open = |all: &Levels| lemma.levels.iter().any(|p| all.iter().all(|it| it.0 != *p));
+        if second.is_empty() && open(&first) {
+            second = self.shown_by_a_hypothesis(lemma, notes, &first);
+        }
+        let other = open(&first) && !second.is_empty();
+        let mut all = vec![(first, false)];
+        all.extend(other.then_some((second, true)));
+        all
+    }
+
+    /// The levels at like places of a call and of the term that it fits.
+    fn levels_met(&mut self, call: N, term: N) -> Vec<(Level, Level)> {
+        let (mut todo, mut seen, mut met) = (vec![(call, term)], Set::default(), Vec::new());
+        while let Some((p, t)) = todo.pop() {
+            self.toil(1);
+            if !self.node(p).holes || matches!(self.head(p), Head::Hole(_)) || !seen.insert((p, t))
+            {
                 continue;
             }
-            let (from, was, mut open) = (it.from.clone(), it.open, Vec::new());
-            let first = was.into_iter().take(from.len().min(2));
-            let rest = (0..from.len()).filter(|j| !was.contains(j));
-            for j in first.chain(rest) {
-                let known = match &from[j].gives {
-                    Gives::Says(all) if all.len() == 1 => {
-                        *asked.entry(all[0]).or_insert_with(|| self.is_said(all[0]))
-                    }
-                    _ => self.stands_in(&from[j]),
-                };
-                match known {
-                    Known::Yes => continue,
-                    Known::No => open = vec![j, j],
-                    Known::Open => open.push(j),
+            let top = self.top(p);
+            let like = ([t].into_iter().chain(self.class_alike(t))).find(|&it| self.top(it) == top);
+            let Some(t) = like.filter(|&it| self.kids(it).len() == self.kids(p).len()) else {
+                continue;
+            };
+            let terms = self.tc.m.terms;
+            match (self.head(p), self.head(t)) {
+                (Head::Const(_, a), Head::Const(_, b))
+                | (Head::Data(_, _, a), Head::Data(_, _, b))
+                | (Head::Record(_, a), Head::Record(_, b)) => {
+                    met.extend(pairs(terms.levels(a), terms.levels(b)));
                 }
-                if open.len() == 2 {
-                    break;
+                (Head::Type(a), Head::Type(b)) => met.push((a, b)),
+                (Head::Code(_, a), Head::Code(_, b)) | (Head::Unknown(a), Head::Unknown(b)) => {
+                    self.levels_in_texts(a, b, &mut met)
                 }
+                _ => {}
             }
-            let it = &mut self.lessons.all[k];
-            match open[..] {
-                [] => found = Some((it.by, it.end, from)),
-                [j] => shut.push(from[j].clone()),
-                [i, j] if i == j => it.open = [i, was[usize::from(was[0] == i)]],
-                [i, j, ..] => it.open = [i, j],
-            }
-            if found.is_some() {
-                break;
-            }
+            todo.extend(self.side_by_side(p, t).into_iter().rev());
         }
-        let Some((by, end, from)) = found else {
-            self.lessons.said = Some((now, shut.clone()));
-            return Taught::Shut(shut);
-        };
-        let mut args = Vec::new();
-        from.iter().for_each(|it| self.given(it, &mut args));
-        let of = Of::Type(end.map_or_else(|empty| empty, |it| self.ty(it)));
-        let it = self.app(by, &args, of);
-        Taught::Proof(end.map_or_else(|empty| self.absurd((it, empty), self.ty(goal.is)), |_| it))
+        met
     }
 
-    /// Among the shut cases, a split of which at most one case is left.
-    pub fn all_but_settled(&mut self, shut: &[Step], goal: Goal) -> Option<Split> {
-        for step in shut {
-            let seen = match step.of {
-                Split::Term(n) => self.is_seen(n) && self.may_be_split(n),
-                Split::Order(a, b) | Split::Equal(a, b) => self.is_seen(a) && self.is_seen(b),
-                Split::Sum(..) | Split::Family(..) => continue,
-            };
-            let mut its =
-                Vec::from_iter(shut.iter().filter(|it| it.of == step.of).map(
-                    |it| match it.gives {
-                        Gives::Form(_, c) => c.0,
-                        _ => 0,
-                    },
-                ));
-            its.sort_unstable();
-            its.dedup();
-            self.toil(shut.len() as u64);
-            if seen
-                && self.way.path.iter().all(|it| it.of != step.of)
-                && its.len() + 1 >= self.shape(step.of, goal.is).len()
-            {
-                return Some(step.of);
+    fn levels_in_texts(&mut self, a: Tm, b: Tm, met: &mut Vec<(Level, Level)>) {
+        let (terms, mut todo, mut seen) = (self.tc.m.terms, vec![(a, b)], Set::default());
+        while let Some((a, b)) = todo.pop() {
+            self.toil(1);
+            if a == b || !seen.insert((a, b)) {
+                continue;
+            }
+            match (
+                terms.node(a),
+                terms.node(b),
+                terms.levels_at(a).zip(terms.levels_at(b)),
+            ) {
+                (Node::Type(k), Node::Type(l), _) => met.push((k, l)),
+                (.., Some((k, l))) => met.extend(pairs(terms.levels(k), terms.levels(l))),
+                _ => todo.extend(pairs(terms.children(a), terms.children(b))),
             }
         }
-        None
     }
+
+    /// More levels, if with them the lemma's levels agree with those met and, away from the `text`, climb no higher than it does.
+    fn solved(
+        &mut self,
+        lemma: &Lemma,
+        (met, text): (&[(Level, Level)], bool),
+        known: &Levels,
+    ) -> Option<Levels> {
+        let mut all = known.clone();
+        for &(p, at) in met {
+            if let Some((p, by)) = self.tc.m.terms.atom(p)
+                && lemma.levels.contains(&p)
+                && all.iter().all(|it| it.0 != p)
+            {
+                all.push((p, self.lowered(at, by.into())?));
+            }
+        }
+        let terms = self.tc.m.terms;
+        // (if just one open level of a join stands only in joins, it is put at the level of the join)
+        for &(p, at) in met.iter().filter(|it| terms.atom(it.0).is_none()) {
+            let open = |q: &u32| lemma.levels.contains(q) && all.iter().all(|it| it.0 != *q);
+            let open = Vec::from_iter(terms.level_pairs(p).map(|it| it.0).filter(open));
+            if let [q] = self.tc.only_in_joins(self.cx, lemma.ty, &open)[..] {
+                let by = terms
+                    .level_pairs(p)
+                    .find(|it| it.0 == q)
+                    .map_or(0, |it| it.1);
+                all.extend(self.lowered(at, by).map(|l| (q, l)));
+            }
+        }
+        let height =
+            |l| (terms.level_pairs(l).map(|it| it.1)).fold(terms.level_constant(l), u64::max);
+        let most = if text { u64::MAX } else { self.highest_level() };
+        let whole = self.or_zero(lemma, &all);
+        let joined = |l| {
+            terms.atom(l).is_none()
+                && terms
+                    .level_pairs(l)
+                    .any(|it| all.iter().all(|had| had.0 != it.0))
+        };
+        let agree = (met.iter()).all(|&(p, at)| {
+            height(at) <= most && (joined(p) || self.tc.level_with(p, &whole) == at)
+        });
+        (agree && all.len() > known.len()).then_some(all)
+    }
+
+    fn lowered(&mut self, l: Level, by: u64) -> Option<Level> {
+        let terms = self.tc.m.terms;
+        let pairs = Option::from_iter(
+            terms
+                .level_pairs(l)
+                .map(|(p, k)| Some((p, k.checked_sub(by)?))),
+        )?;
+        let less = (self.tc.m).level(terms.level_constant(l).saturating_sub(by), pairs);
+        (self.tc.m.out().level_raised(less, by, 0) == l).then_some(less)
+    }
+
+    /// The greatest `+ n` among the levels of names that the text applies.
+    fn highest_level(&mut self) -> u64 {
+        let (terms, mut most) = (self.tc.m.terms, 0);
+        for k in 0..self.terms.len() as u32 {
+            if let (Head::Const(_, ls) | Head::Data(_, _, ls) | Head::Record(_, ls), true) =
+                (self.head(N(k)), self.node(N(k)).of_the_text)
+            {
+                let each = terms.levels(ls).iter();
+                let each = each.flat_map(|&l| {
+                    (terms.level_pairs(l).map(|it| it.1)).chain([terms.level_constant(l)])
+                });
+                most = each.fold(most, u64::max);
+            }
+        }
+        self.toil(self.terms.len() as u64 / 8);
+        most
+    }
+
+    /// The levels at which a premise fits the first term in sight that it can.
+    fn shown_by_a_hypothesis(&mut self, lemma: &Lemma, notes: &Binds, known: &Levels) -> Levels {
+        for premise in lemma.premises() {
+            let p = self.type_term(premise);
+            let top = self.top(p);
+            for t in self.in_sight_at(top).to_vec() {
+                let from = Vec::from_iter((0..lemma.args.len()).map(|k| {
+                    let v = notes.of(named(lemma, k))?;
+                    Some(self.read(v, Val::NONE))
+                }));
+                if self
+                    .fits(lemma, (p, t), from, (Lets::default(), 1))
+                    .is_ok_and(|it| !it.is_empty())
+                {
+                    let met = self.levels_met(p, t);
+                    if let Some(found) = self.solved(lemma, (&met, true), known) {
+                        return found;
+                    }
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    /// The lemma and its type at these levels, with 0 for those that are not given.
+    pub(super) fn lemma_at(&mut self, lemma: &Lemma, levels: &Levels) -> Option<(P, Val)> {
+        let k = match lemma.of {
+            Source::AtHand(p) => return Some((p, lemma.ty)),
+            Source::List(k) => k as usize,
+        };
+        let zero = self.tc.m.level_nat(0);
+        let (entry, cx) = (&self.call.list[k], self.call.cx);
+        let of = |p: &u32| lemma.fixed.iter().chain(levels).find(|it| it.0 == *p);
+        let own = (entry.function.levels.iter()).map(|p| of(p).map_or(zero, |it| it.1));
+        let own = Vec::from_iter(own);
+        let key = (lemma.origin, self.tc.m.levels(&own));
+        kept!(self.of_lemmas.at_levels, key, {
+            let term = self.tc.lemma_term(&entry.head, cx.depth, &own);
+            let ty = match own.is_empty() {
+                true => Some(lemma.ty),
+                false => self.tc.type_of_lemma(cx, term),
+            };
+            ty.map(|ty| (self.pf(Pf::Tm(term), Of::Type(ty)), ty))
+        })
+    }
+
+    /// What fills a `⦃ ⦄` where the call stands. A type that names what the search has bound is asked for only where any term serves.
+    fn an_instance_of(&mut self, ty: Val) -> Option<Val> {
+        self.is_in_scope(ty).then_some(())?;
+        match self.bound_in(ty).is_empty() {
+            true => self.tc.look_up(self.call.cx, ty),
+            false if self.call.takes_any_term(self.tc) => self.look_up_here(ty),
+            false => None,
+        }
+    }
+
+    /// The instance, if each variable gets a term of its type.
+    fn typed_at(
+        &mut self,
+        lemma: &Lemma,
+        key: &Key,
+        (shown, notes): (&[Option<N>], &Binds),
+        levels: &Levels,
+    ) -> Try<Option<Instance>> {
+        let Some((head, whole)) = self.lemma_at(lemma, levels) else {
+            return Ok(None);
+        };
+        let mut known = notes.terms.clone();
+        let levels = self.or_zero(lemma, levels);
+        let mut settled = Vec::from_iter(key.settled.iter().copied().rev());
+        let (mut ty, mut terms, mut values) = (whole, Vec::new(), Vec::new());
+        for (k, arg) in lemma.args.iter().enumerate() {
+            let Some((dom, pi)) = self.tc.term_pi(ty) else {
+                return Ok(None);
+            };
+            let had = |known: &[(Named, Val)]| {
+                (known.iter().find(|it| it.0 == named(lemma, k))).map(|it| it.1)
+            };
+            while arg.is_a_variable()
+                && had(&known).is_none()
+                && let Some((x, by)) = settled.pop()
+            {
+                let v = self.checked_at(lemma, (by, k), shown, (&mut known, &levels));
+                let Some(v) = v.map_or(Ok(None), |v| self.settled_by(key, by, v))? else {
+                    return Ok(None);
+                };
+                known.push((named(lemma, x as usize), v));
+            }
+            let mut term = had(&known);
+            if let Put::Given(v) = arg.put {
+                term = Some(v);
+            } else if term.is_some_and(|v| !self.has_the_type(shown[k], v, dom)) {
+                return Ok(None);
+            } else if term.is_none() && arg.in_brackets {
+                term = self.an_instance_of(dom);
+                if let (None, Some(_)) = (term, arg.premise) {
+                    let says = self.stated(dom);
+                    term = self.at_hand(says).map(|p| self.as_value(p, dom));
+                }
+                known.extend(term.map(|v| (named(lemma, k), v)));
+            }
+            if term.is_none() && arg.premise.is_none() {
+                return Ok(None);
+            }
+            let mut value = shown[k];
+            if arg.put == Put::Successor {
+                (term, value) = (term.map(|v| self.tc.m.con_value(self.kit.suc, &[v])), None);
+            }
+            // (a record that the look-up gives is told by the types, and is not read)
+            let told = |s: &mut Self, v| arg.in_brackets && s.force(v).tag() == Tag::Rec;
+            if let Some(v) =
+                term.filter(|&v| value.is_none() && arg.premise.is_none() && !told(self, v))
+            {
+                value = Some(self.read(v, dom));
+            }
+            ty = (self.tc.m).pi_cod(pi, term.unwrap_or(self.node(arg.hole).val));
+            terms.push(term);
+            values.push(value);
+        }
+        let costly = (lemma.powers.iter()).any(|&it| self.would_cost_too_much(lemma, it, &values));
+        Ok((!costly).then_some(Instance {
+            lemma: lemma.origin,
+            head,
+            ty: whole,
+            terms,
+            values,
+            for_levels: false,
+        }))
+    }
+
+    /// `v` is what `by` comes to.
+    fn settled_by(&mut self, key: &Key, by: N, v: Val) -> Try<Option<Val>> {
+        if !key.at_the_greatest || !self.is_a_number(by) {
+            return Ok(Some(v));
+        }
+        let bound = self.read(v, self.kit.numbers);
+        self.see(bound);
+        let most = self.greatest(bound)?;
+        Ok((most.map(|n| self.numeral_term(&n))).map(|n| self.node(n).val))
+    }
+
+    fn has_the_type(&mut self, term: Option<N>, v: Val, dom: Val) -> bool {
+        let tells = |n| {
+            !matches!(
+                self.head(n),
+                Head::Con(_) | Head::Rec(_) | Head::Code(Code::Lam, _)
+            )
+        };
+        match (term.filter(|&n| tells(n))).and_then(|n| self.type_of(n).some()) {
+            Some(ty) => self.one_type(ty, dom),
+            None => self.lies_in(v, dom),
+        }
+    }
+
+    /// The powers and shifts among the terms from `from` on whose second argument names a variable, but for those that a match may drop.
+    pub(super) fn powers_in(&mut self, from: usize) -> Vec<N> {
+        let all = (from as u32..self.terms.len() as u32).map(N);
+        let grows = |&n: &N| self.may_be_long(n);
+        let waits = |&n: &N| {
+            matches!(
+                self.head(self.spine(n).0),
+                Head::Code(Code::Cases, _) | Head::Elim(_)
+            )
+        };
+        let waiting = Set::from_iter(
+            all.clone()
+                .filter(waits)
+                .flat_map(|n| self.kids(n))
+                .copied(),
+        );
+        all.filter(|n| grows(n) && self.node(self.kid(*n, 1)).holes && !waiting.contains(n))
+            .collect()
+    }
+
+    /// At these terms the power would be computed, and the steps that are left do not pay for it. Inner powers are asked first.
+    fn would_cost_too_much(&mut self, lemma: &Lemma, power: N, values: &[Option<N>]) -> bool {
+        let holes = self.holes_in(power);
+        let value = |(l, hole): (u32, N)| {
+            let it = (*values.get(l.wrapping_sub(lemma.first) as usize)?)?;
+            Some((self.node(hole).val, self.node(it).val))
+        };
+        let by = Vec::from_iter(holes.into_iter().filter_map(value));
+        let [y, x] = [1, 0].map(|k| {
+            let it = self.tc.m.replaced(self.node(self.kid(power, k)).val, &by);
+            let it = self.force(it);
+            self.tc.number(it)
+        });
+        let grows = self.operation(power).is_some();
+        (x.zip(y)).is_some_and(|(x, y)| self.costs_too_much(grows, &x, &y))
+    }
+}
+
+fn pairs<T: Copy>(a: &[T], b: &[T]) -> impl Iterator<Item = (T, T)> {
+    a.iter().copied().zip(b.iter().copied())
+}
+
+fn named(lemma: &Lemma, k: usize) -> Named {
+    Named::Rigid(lemma.first + k as u32)
 }

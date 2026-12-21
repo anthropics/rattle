@@ -1,95 +1,97 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A caller's proof sees the real type of an `impl Trait`.
+//! Closures, and the impls with lifetimes that they become.
 
-use core::future::Future;
+#![total]
 
-fn small(n: u8) -> u8
-    requires { n < 10 }
-{
-    n + 1
+pub trait Step {
+    fn step(&mut self) -> bool;
 }
 
-/// Its result has a private function's clauses.
-pub fn path() -> impl Fn(u8) -> u8 + Drop {
-    small
+pub struct Setter<'a> {
+    pub flag: &'a mut bool,
 }
 
-pub fn calls_path() -> u8 {
-    path()(1)
-}
-
-pub fn with_a_ghost(n: u8) -> impl Fn() -> u8 + Drop
-    ghost most: { ℕ }
-    requires { n ≤ most }
-{
-    move || n
-}
-
-fn lend<'a>(it: &'a mut u8) -> impl FnMut() + Drop + 'a {
-    move || *it = 1
-}
-
-pub fn lends(mut n: u8) -> u8 {
-    lend(&mut n)();
-    n
-}
-
-/// Its first lifetime is `'static`.
-fn mixed<'a>(it: &'a u8) -> impl Copy + Sync + 'a {
-    (&1u8, it)
-}
-
-fn share<T: Sync>(_: &T) {}
-
-pub fn shares(n: u8) {
-    share(&mixed(&n))
-}
-
-async fn discard<T: Drop>(_it: T) {}
-
-pub fn beside_a_closure(n: u8) -> impl Future<Output = ()> {
-    let half = |it: u8| it / 2;
-    discard(half(n))
-}
-
-pub fn at_other_types<A: Drop, B: Drop>(a: A, b: B) -> impl Future<Output = ()> {
-    discard((b, a))
-}
-
-pub fn at_a_reference(it: &u8) -> impl Future<Output = ()> {
-    discard(it)
-}
-
-pub fn with_an_associated_type<I: Iterator + Drop>(mut all: I) -> impl Future<Output = ()>
-where
-    I::Item: Drop,
-{
-    async move {
-        all.next();
+impl<'a> Step for Setter<'a> {
+    fn step(&mut self) -> bool {
+        *self.flag = true;
+        true
     }
 }
 
-struct Owned(u8);
-
-impl Drop for Owned {
-    fn drop(&mut self) {}
+pub fn run<S: Step>(stepper: &mut S) -> bool {
+    stepper.step()
 }
 
-/// Its real type doesn't use the lifetime.
-fn owned(it: &u8) -> impl Drop {
-    Owned(*it)
+pub fn set_twice(flag: &mut bool) -> bool {
+    let mut setter = Setter { flag };
+    setter.step();
+    let is_set = run(&mut setter);
+
+    let Setter { flag } = setter;
+    is_set
 }
 
-fn run(work: impl FnOnce() -> u8 + Drop + core::marker::Unconditional) -> u8 {
-    work()
+pub fn count() -> u8
+    ensures { result ≡ 2 }
+{
+    let mut n: u8 = 0;
+    let mut inc = ||
+        requires { n.old < 255 }
+        ensures counts { after.n.old ≡ n.old + 1 }
+        ensures keeps { after.n.new ≡ n.new }
+    {
+        n += 1
+    };
+    inc();
+    n + 1
 }
 
-pub fn captures_it(it: &u8) -> u8 {
-    let held = owned(it);
-    run(move || {
-        let _held = held;
-        *it
-    })
+pub fn choose(keeps: bool) -> bool {
+    let pick = move |flag: bool| if keeps { flag } else { false };
+    pick(true)
+}
+
+pub fn call<F: FnMut()>(action: &mut F)
+    requires { F-FnMut.pre action.old tt }
+{
+    action();
+}
+
+pub fn pass_on() -> bool {
+    let mut flag = false;
+    let mut set = || flag = true;
+    call(&mut set);
+    flag
+}
+
+/// `function` is called in place on one path, and dropped on the other.
+pub fn map<T, U, F: FnOnce(T) -> U + Drop>(option: Option<T>, function: F) -> Option<U>
+    requires { (value : T) → F-FnOnce.pre function value }
+{
+    match option {
+        Some(value) => Some(function(value)),
+        None => None,
+    }
+}
+
+fn ignore<F: Drop + Sync>(_: F) {}
+
+/// A closure is `Copy` and `Sync` if its captures are.
+pub fn copied(limits: (u8, u8)) {
+    let first = || limits.0;
+    ignore(first);
+    ignore(first);
+}
+
+fn once<F: FnMut() + Drop + Unconditional>(mut action: F) {
+    action();
+}
+
+/// A reference has no precondition if what it points to has none.
+pub fn through_references<F: FnMut() + Drop + Unconditional>(mut given: F) {
+    let mut nothing = || {};
+    once(&mut nothing);
+    once(&mut &mut given);
 }

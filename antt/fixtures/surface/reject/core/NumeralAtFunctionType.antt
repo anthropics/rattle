@@ -1,11 +1,16 @@
--- expect: reject [TypeMismatch] f
+-- expect: reject [TypeMismatch] l
 -- message: which gives numerals no meaning
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A numeral is not η-expanded (docs/elaborator/s4 §4.5 "numerals").
+-- A zero and a successor, but the type has a parameter. The rule asks for none
+-- (docs/elaborator/s4 §4.5 "numerals").
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev f : ℕ → ℕ
-f = 2
+data Tagged (A : Type 0) : Type 0 where
+  base : Tagged A
+  next : Tagged A → Tagged A
+
+abbrev l : Tagged ℕ
+l = 2

@@ -1,9 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.encoding.specs.Format use Format
-from Rattle.encoding.specs.Primitives use byte_string
-from Rattle.mir.specs.Types.StoredStoredFunction use StoredFunction as Of-StoredFunction
+-- The packed format, which a user of the crate never needs. It is here only because a contract
+-- can't import from `proofs/`.
 
-abbrev pub format : Format Of-StoredFunction
-format = byte_string
+pub mod Grammar
+pub mod Later
+pub mod Lists
+pub mod Nesting
+pub mod Parser
+pub mod Shape
+pub mod Shapes
+pub mod Sound

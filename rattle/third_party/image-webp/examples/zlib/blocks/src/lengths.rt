@@ -1,219 +1,201 @@
-// deflate_compress.c - a compressor for DEFLATE
-//
-// Copyright 2016 Eric Biggers
-//
-// Permission is hereby granted, free of charge, to any person
-// obtaining a copy of this software and associated documentation
-// files (the "Software"), to deal in the Software without
-// restriction, including without limitation the rights to use,
-// copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the
-// Software is furnished to do so, subject to the following
-// conditions:
-//
-// The above copyright notice and this permission notice shall be
-// included in all copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
-// OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
-// HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-// WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-// OTHER DEALINGS IN THE SOFTWARE.
-//
-// trees.c -- output deflated data using Huffman coding
-// Copyright (C) 1995-2026 Jean-loup Gailly
-// detect_data_type() function provided freely by Cosmin Truta, 2006
-// For conditions of distribution and use, see copyright notice in zlib.h
-// Modified by Anthropic, 2026-12-14
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
-//! A guess at good code lengths. `codes::assign` checks it.
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-// A symbol's key is its count, and the symbol in the low nine bits. A join's has all of these set.
-const SYMBOL: u32 = 511;
+1. Definitions.
 
-// The key of a node that is not there.
-const NONE: u32 = 1 << 30;
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-// A greater count is taken for this one, so that no symbol's key passes `NONE`.
-const MANY: u32 = 1 << 20;
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
-/// The keys of the symbols that occur, two at least. Returns how many there are.
-fn found(counts: &[u32], keys: &mut [u32; 292]) -> usize
-    requires { length counts.now ≤ types.tokens-NEAR }
-    ensures { (2 ≤ result) × (result ≤ types.tokens-NEAR) }
-{
-    let (mut symbol, mut n) = (0, 0);
-    'symbols: while symbol < counts.len() {
-        let count = if counts[symbol] < MANY {
-            counts[symbol]
-        } else {
-            MANY
-        };
-        keys[n] = count << 9 | symbol as u32;
-        n += (count > 0) as usize;
-        symbol += 1;
-    }
-    if n == 0 {
-        keys[0] = 0;
-    }
-    if n < 2 {
-        keys[1] = (keys[0] & SYMBOL == 0) as u32;
-        return 2;
-    }
-    n
-}
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-/// It rises with the key: the count's exponent and first four digits as a float.
-#[inline(always)]
-fn bucket(key: u32) -> usize
-    ensures { result < 512 }
-{
-    (((key >> 9) as i32 as f32).to_bits() >> 19).wrapping_add(16) as usize % 512
-}
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-/// Puts the keys nearly in order.
-fn spread(keys: &[u32; 292], n: usize, order: &mut [u32; 292])
-    requires { n ≤ types.tokens-NEAR }
-{
-    let mut places = [0u16; 512];
-    let (mut i, mut top) = (0, 0);
-    'sizes: while i < n {
-        let b = bucket(keys[i]);
-        top = if b > top { b } else { top };
-        places[b] = places[b].wrapping_add(1);
-        i += 1;
-    }
-    let (mut b, mut start) = (0, 0u16);
-    'starts: while b <= top {
-        let next = start.wrapping_add(places[b]);
-        places[b] = start;
-        start = next;
-        b += 1;
-    }
-    i = 0;
-    'places: while i < n {
-        let b = bucket(keys[i]);
-        order[(places[b] as usize).min(291)] = keys[i];
-        places[b] = places[b].wrapping_add(1);
-        i += 1;
-    }
-}
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-fn sort(order: &mut [u32; 292], n: usize)
-    requires { n ≤ types.tokens-NEAR }
-{
-    let mut i = 1;
-    'insertions: while i < n {
-        let (key, mut at) = (order[i], i);
-        'back: while at > 0 && order[at - 1] > key {
-            order[at] = order[at - 1];
-            at -= 1;
-        }
-        order[at] = key;
-        i += 1;
-    }
-}
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-#[inline(always)]
-fn least(a: u32, b: u32) -> u32 {
-    if a < b { a } else { b }
-}
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-/// Joins the two lightest nodes, again and again. Sets how many joins were joined before each.
-fn join(order: &[u32; 292], n: usize, joins: &mut [u32; 292], firsts: &mut [u16; 292])
-    requires { n ≤ types.tokens-NEAR }
-{
-    let (mut made, mut leaf, mut inner) = (0, 0, 0);
-    joins[0] = NONE;
-    joins[1] = NONE;
-    'joins: while made + 1 < n && leaf < 290 && inner < 290 {
-        let (a, b) = (order[leaf], order[leaf + 1]);
-        let (x, y) = (joins[inner], joins[inner + 1]);
-        firsts[made] = inner as u16;
-        let leaves = 1 + (b <= x) as usize - (y < a) as usize;
-        let (a, b) = (a | SYMBOL, b | SYMBOL);
-        let sum = least(
-            least(a.wrapping_add(b), x.wrapping_add(y)),
-            a.wrapping_add(x),
-        );
-        joins[made] = sum.wrapping_sub(SYMBOL);
-        joins[made + 2] = NONE;
-        made += 1;
-        leaf += leaves;
-        inner += 2 - leaves;
-    }
-}
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-/// How many codes have each length, cut to `most`. Returns how much of the space they take.
-fn ranked(n: usize, firsts: &[u16; 292], most: usize, ranks: &mut [u32; 16]) -> u32
-    requires { (2 ≤ n) × (n ≤ types.tokens-NEAR) × (most ≤ 15) }
-{
-    // The joins at a depth lie from `low` to `high`, and those below them before `low`.
-    let (mut low, mut high) = (n as u32 - 2, n as u32 - 1);
-    let (mut depth, mut total) = (1, 0u32);
-    'depths: while depth < n && high > 0 && low < 292 {
-        let next = firsts[low as usize] as u32;
-        let leaves = high
-            .wrapping_sub(low)
-            .wrapping_mul(2)
-            .wrapping_sub(low.wrapping_sub(next));
-        let len = depth.min(most);
-        ranks[len] = ranks[len].wrapping_add(leaves);
-        total = total.wrapping_add(leaves << (most - len));
-        (high, low) = (low, next);
-        depth += 1;
-    }
-    total
-}
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-/// Codes that were cut take too much of the space. One of the longest goes under a shorter one, so many times.
-fn fit(ranks: &mut [u32; 16], most: usize, mut times: u32)
-    requires { (1 ≤ most) × (most ≤ 15) }
-{
-    'times: while times > 0 {
-        let mut len = most - 1;
-        'shorter: while len > 0 && ranks[len] == 0 {
-            len -= 1;
-        }
-        ranks[most] = ranks[most].wrapping_sub(1);
-        ranks[len] = ranks[len].wrapping_sub(1);
-        ranks[len + 1] = ranks[len + 1].wrapping_add(2);
-        times -= 1;
-    }
-}
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-/// Sets the length of each symbol's code, at most `most`.
-pub(crate) fn code_lengths(counts: &[u32], most: usize, lengths: &mut [u8])
-    requires sized { length counts.now ≤ types.tokens-NEAR }
-    requires most { (1 ≤ most) × (most ≤ 15) }
-{
-    let (mut keys, mut order, mut firsts) = ([0u32; 292], [NONE; 292], [0u16; 292]);
-    let n = found(counts, &mut keys);
-    spread(&keys, n, &mut order);
-    sort(&mut order, n);
-    join(&order, n, &mut keys, &mut firsts);
-    let mut ranks = [0u32; 16];
-    let total = ranked(n, &firsts, most, &mut ranks);
-    fit(&mut ranks, most, total.saturating_sub(1 << most));
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
 
-    let mut i = 0;
-    'zeros: while i < lengths.len() {
-        lengths[i] = 0;
-        i += 1;
-    }
-    let (mut len, mut at) = (most, 0);
-    'lengths: while len > 0 {
-        let end = n.min(at + ranks[len] as usize % 512);
-        'symbols: while at < end {
-            let symbol = (order[at] & SYMBOL) as usize;
-            if symbol < lengths.len() {
-                lengths[symbol] = len as u8;
-            }
-            at += 1;
-        }
-        len -= 1;
-    }
-}
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

@@ -2,24 +2,18 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Decoder {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+mod Encoder {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.encoding.crate.given {𝓁} as goal
-from Rattle.encoding.specs.Format use Reads
-from Rattle.encoding.specs.Primitives use compact, repeat
+from Rattle.encoding.specs.Format use Writes
+from Rattle.encoding.specs.Primitives use repeat
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Widths use w32
-from std.Option use some as Some
+from native.List use take
 
-abbrev pub decoder-impl-Decoder-a-read_list :
-    (generics : _) → goal.decoder-impl-Decoder-a-read_list-given {0} generics
-decoder-impl-Decoder-a-read_list generics = record {
-  loop-_index = λ now.
-      loops.Ranged now._index-initial
-        (λ at. now._index-initial ≤ now._index-end → at ≤ now._index-end) now._index
-        λ _index-at.
-          Reads (repeat generics.T-Encode.format _index-at) (Some now.items) now.self-initial.old
-            now.self.old
-          × ((len : ℕ) × Reads (compact w32) (Some len) now.args.self.old now.self-initial.old
-              × (_index-at ≤ len));
+abbrev pub encoder-impl-Encoder-write_list :
+    (generics : _) → goal.encoder-impl-Encoder-write_list-given {0} generics
+encoder-impl-Encoder-write_list generics = record {
+  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
+      Writes (repeat generics.T-Encode.format item-index) (take item-index now.items.now)
+        now.self-initial.old now.self.old;
 }

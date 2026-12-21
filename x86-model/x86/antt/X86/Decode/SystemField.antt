@@ -1,65 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Readers that only a few x87 and system instructions use.
-use X86.Base.Bits
-use X86.Base.Bits.{Bits}
-use X86.Base.Size.{Size16Up, Size32Up, eqSize16Up}
-use X86.Config.Choice.Choice.{lockedCr8WithRex, msrImmediateW, vzeroupperField}
-use X86.Config.Feature
-use X86.Decode.DecodeM.{
-  DecodeM, PrefixField, amdMayIgnore, consume, has, head, in64BitMode, mayRejectUnless, modrm,
-  opSize, orInvalid, pure, require, ◌>>=◌, ◌>>◌,
+-- Opcodes that may belong to extensions the model omits.
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+use X86.Config.Config.{CpuModel, CpuModel-has, CpuModel-hasLaterAvx10}
+use X86.Config.Feature.{
+  Feature, amd3dNow, avx512er, avx512pf, avx512x4fmaps, avx512x4vnniw, clflushopt, fma4, lwp, tbm,
+  xop,
 }
-use X86.Decode.Field.{belowEight, regNumber, threeBits}
-use X86.Decode.Head.{regOf}
-use X86.Init.{Nat, [], addNat, eqNat, !◌, if◌then◌else◌, ◌&&◌, ◌+++◌, ◌+◌, ◌==◌, ◌||◌, ◌∷◌}
-use X86.State.X87.{StackPos}
+use X86.Config.Quirk.{CpuModel-hidesFma4}
+use X86.Decode.Head
+use X86.Decode.Head.{Head}
+use X86.Decode.Parser.{Parser}
+use X86.Decode.Parser.Parser.{invalid, mayReject, next, reserved, unmodelled}
+use X86.Init.{Bool, List, [], eqNat, !◌, if◌then◌else◌, ◌!=◌, ◌&&◌, ◌++◌, ◌==◌, ◌||◌, ◌∷◌}
 use X86.Std.List
-use X86.Syntax.Operand.{ControlReg, Encoding, eqEncoding}
-use X86.Syntax.Operand.ControlReg.{cr0, cr2, cr3, cr4, cr8}
-use X86.Syntax.System.{StateInstr}
-use X86.Syntax.X87Instr.{X87Layout}
+use X86.Syntax.Operand.{eqEncoding}
+use X86.Syntax.Operand.Encoding.{evex, legacy, vex}
 
-unfoldable pub stackPos : DecodeM StackPos
-stackPos = do pure (record { depth = (← threeBits 0) })
+unfoldable pub xeonPhiFeatures : List Feature
+xeonPhiFeatures = [ avx512pf, avx512er, avx512x4vnniw, avx512x4fmaps ]
 
-unfoldable pub x87Opcode : DecodeM (Bits 11)
-x87Opcode = do pure (Bits.zext 3 (← head).opcode +++ (← modrm))
+-- Retired extensions.
+unfoldable pub retiredFeatures : List Feature
+retiredFeatures = [ xop, lwp, fma4, tbm, amd3dNow ] ++ xeonPhiFeatures
 
-unfoldable pub x87Layout : DecodeM X87Layout
-x87Layout = do pure (if (← opSize) == Size16Up.b16 then X87Layout.b16 else X87Layout.b32)
+-- Where retired extensions had opcodes: the XOP prefix, 3DNow!, VEX map 3 (FMA4 and XOP) and EVEX
+-- map 2 (Xeon Phi).
+unfoldable pub Head-amongOmitted : (h : Head) (c : CpuModel) → Bool
+Head-amongOmitted h c = elim h.encoding [
+  | legacy ↦ List.contains [ 0x8F, 0x0F0E, 0x0F0F ] (Head.opcodeKey h)
+  | vex ↦ h.map == 3
+  | evex ↦ h.map == 2 && List.any xeonPhiFeatures (CpuModel-has c)
+]
 
--- Outside 64-bit mode, some AMD processors ignore the top bit of `vvvv` here.
-unfoldable pub zeroUpper : DecodeM StateInstr
-zeroUpper = do
-  if (← head).vvvv == 8 && ! (← in64BitMode)
-      then amdMayIgnore vzeroupperField PrefixField.vvvv
-      else pure tt
-  pure StateInstr.vzeroupper
+-- The span of AMD's FMA4 opcodes, with the string comparisons that lie inside it.
+unfoldable pub Head-amongFma4 : (h : Head) → Bool
+Head-amongFma4 h = 0x0F3A5C ≤ᵇ Head.opcodeKey h && Head.opcodeKey h ≤ᵇ 0x0F3A7F
 
--- LOCK can stand in for REX.R. APM 3 MOV CRn.
-unfoldable pub controlNumber : DecodeM Nat
-controlNumber = do
-  if (← head).lock && (← has Feature.altMovCr8)
-      then do
-        consume PrefixField.lock
-        mayRejectUnless lockedCr8WithRex ((← head).r == 0)
-        pure (regOf (← modrm) + 8)
-      else regNumber
+-- Whether the processor may give this opcode a meaning that the model omits. Those without
+-- CLFLUSHOPT may ignore prefixes that later select other forms of `0F AE`.
+unfoldable pub Head-mayBeOmitted : (h : Head) (c : CpuModel) → Bool
+Head-mayBeOmitted h c =
+    CpuModel-hasLaterAvx10 c
+    || (List.any retiredFeatures (CpuModel-has c) && Head-amongOmitted h c)
+    || (CpuModel-hidesFma4 c && h.encoding != evex && Head-amongFma4 h)
+    || (! CpuModel-has c clflushopt && Head.opcodeKey h == 0x0FAE)
 
-unfoldable pub controlReg : DecodeM ControlReg
-controlReg = do
-  orInvalid (List.lookup (← controlNumber) [ (0, cr0), (2, cr2), (3, cr3), (4, cr4), (8, cr8) ])
-
-unfoldable pub debugReg : DecodeM (Bits 3)
-debugReg = belowEight regNumber
-
--- APX 6.49 and 6.71 neither allow nor refuse EVEX.W.
-unfoldable pub checkMsrImmW : DecodeM Unit
-checkMsrImmW = do
-  require (! (← head).w || (← head).encoding == Encoding.evex)
-  mayRejectUnless msrImmediateW (! (← head).w)
-
-unfoldable pub modeSize : DecodeM Size32Up
-modeSize = do pure (if (← in64BitMode) then Size32Up.b64 else Size32Up.b32)
+-- Rejected bytes may be valid in an extension that the model omits.
+unfoldable pub unlessOmitted : {α : Type 0} (omits : Bool) → Parser α → Parser α
+unlessOmitted omits invalid = if omits then unmodelled else invalid
+unlessOmitted omits (mayReject d rest) = mayReject d (unlessOmitted omits rest)
+unlessOmitted omits (reserved d rest) = reserved d (unlessOmitted omits rest)
+unlessOmitted omits (next k) = next λ b. unlessOmitted omits (k b)
+unlessOmitted omits p = p

@@ -1,233 +1,148 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loops of `vec` and `slice.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod Vec {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.alloc.crate.given {𝓁} as asked_for
-from Rattle.alloc.specs.Extracting use ChoosesIn, Sorting
-from Rattle.alloc.specs.Lemmas.Clearing use Clears
-from Rattle.alloc.specs.Lists use ExtendsSoFar, concat, dedup_onto, joined, repeated
-from Rattle.alloc.specs.Retaining {𝓁} use RetainsChanged
-from Rattle.alloc.specs.Runs use IsRun, KeepsAround, Runs, run
-from Rattle.alloc.specs.Vec use Makes, Retains
-from Rattle.core.specs.Lemmas.Traits.Clone use HasCloned
-from Rattle.core.specs.Traits.Clone use AreClones, Relation, or_itself
-from Rattle.core.specs.Traits.Iterator.Ending use IsFinite, endless
-from Rattle.core.specs.Lemmas.Traits.Clone use HasCloned
-from Rattle.core.specs.Unsafe.Slot use contents
-from Rattle.core.specs.Unsafe.Slot.Owning use decode
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model, number, pair
-from native.List use drop, length, lengths, map-drop, map-take, replicate, take
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-mod _ {A B : Type 0} (is_clone : Relation B) (view : A → List B) where
-  abbrev Joins : (all : List B) (rest parts : List A) → Type 0
-  Joins all rest parts = HasCloned is_clone (concat view parts) (concat view rest) all
-
-  abbrev JoinsWith : (separator all : List B) (rest parts : List A) → Type 0
-  JoinsWith separator all rest parts =
-      HasCloned is_clone (joined view separator parts) (concat (λ it. separator ++ view it) rest) all
-
-abbrev pub vec-copying-extended_repeating :
-    (g : _) → asked_for.vec-copying-extended_repeating-given g
-vec-copying-extended_repeating _ = record {
-  loop-done = λ now.
-      0 < now.done × now.done ≤ now.args.count
-      × (now.all ≡ now.args.start ++ repeated now.args.values.now now.done);
-  loop-done-measure = λ now. now.args.count - now.done;
-}
-
-abbrev pub vec-copying-impl-Vec-T-extend_repeating :
-    (g : _) → asked_for.vec-copying-impl-Vec-T-extend_repeating-given g
-vec-copying-impl-Vec-T-extend_repeating _ = record {
-  loop-left = λ now.
-      now.self.old ++ repeated now.args.values.now now.left
-      ≡ now.args.self.old ++ repeated now.args.values.now now.args.count;
-  loop-left-measure = λ now. now.left;
-}
-
-abbrev pub vec-editing-impl-Vec-T-A-resize_with :
-    (g : _) → asked_for.vec-editing-impl-Vec-T-A-resize_with-given g
-vec-editing-impl-Vec-T-A-resize_with g = record {
-  loop-missing = λ now.
-      (length now.self.old + now.missing ≡ now.args.len)
-      × (made : List g.T.Value)
-      × (now.self.old ≡ take now.args.len now.args.self.old ++ made)
-      × ((more : List g.T.Value)
-          → Makes g.F-FnMut.post now.make more
-          → Makes g.F-FnMut.post now.args.make (made ++ more));
-  loop-missing-measure = λ now. now.missing;
-}
-
-abbrev pub vec-editing-fill : (g : _) → asked_for.vec-editing-fill-given g
-vec-editing-fill g = record {
-  loop-index = λ now.
-      ((now.value ≡ now.args.value) × now.index ≤ now.last)
-      × (length now.slots.old ≡ now.last + 1)
-      × IsRun now.slots.old 0 now.index
-      × AreClones (or_itself g.T-Clone.is_clone) (replicate now.index now.value)
-          (run now.slots.old 0 now.index);
-  loop-index-measure = λ now. now.last - now.index;
-}
-
-abbrev pub vec-fallible-clone_into : (g : _) → asked_for.vec-fallible-clone_into-given g
-vec-fallible-clone_into g = record {
-  loop-index = λ now.
-      now.index ≤ now.len
-      × (length now.slots.old ≡ now.len)
-      × IsRun now.slots.old 0 now.index
-      × AreClones g.T-Clone.is_clone (take now.index now.args.other.now) (run now.slots.old 0 now.index);
-  loop-index-measure = λ now. now.len - now.index;
-}
-
-abbrev pub vec-extending-extended : (g : _) → asked_for.vec-extending-extended-given g
-vec-extending-extended g = record {
-  loop-end = λ now.
-      (IsRun now.room.old 0 now.end × (length now.room.old ≡ length now.room-initial.old))
-      × ExtendsSoFar g.I-Iterator.next_gives g.C-Takes.element now.args.items now.args.elements now.pouring
-          (run now.room.old 0 now.end)
-      × (IsFinite g.I-Iterator.remaining now.args.items → IsFinite g.I-Iterator.remaining now.pouring);
-  loop-end-measure = λ now. length now.room - now.end;
-  loop-items = λ now.
-      ExtendsSoFar g.I-Iterator.next_gives g.C-Takes.element now.args.items now.args.elements now.items now.elements
-      × (IsFinite g.I-Iterator.remaining now.args.items → IsFinite g.I-Iterator.remaining now.items);
-  loop-items-measure = λ now. g.I-Iterator.remaining.at_most now.items;
-}
-
-abbrev pub vec-extending-extended-loop-items-bound :
-    (g : _) → asked_for.vec-extending-extended-loop-items-bound-given g
-vec-extending-extended-loop-items-bound _ = endless
-
-abbrev pub vec-replacing-fill : (g : _) → asked_for.vec-replacing-fill-given g
-vec-replacing-fill g = record {
-  loop-items = λ now.
-      ExtendsSoFar g.I-Iterator.next_gives (λ item. item) now.args.items.old now.args.gap.old.front
-        now.items.old now.gap.old.front
-      × ((now.gap.old.middle ≡ []) × (now.gap.old.tail ≡ now.args.gap.old.tail) × 0 < now.least)
-      × (IsFinite g.I-Iterator.remaining now.args.items.old → IsFinite g.I-Iterator.remaining now.items.old);
-  loop-items-measure = λ now. g.I-Iterator.remaining.at_most now.items;
-}
-
-abbrev pub vec-replacing-fill-loop-items-bound :
-    (g : _) → asked_for.vec-replacing-fill-loop-items-bound-given g
-vec-replacing-fill-loop-items-bound _ = endless
-
-abbrev pub vec-gap-drop_run : (g : _) → asked_for.vec-gap-drop_run-given g
-vec-gap-drop_run g = record {
-  loop-start = λ now.
-      now.args.start ≤ now.start
-      × IsRun now.slots.old now.start now.end
-      × KeepsAround now.args.slots.old now.slots.old now.args.start now.end
-      × Clears g.T-Drop.dropped (run now.args.slots.old now.args.start now.end) (run now.slots.old now.start now.end);
-  loop-start-measure = λ now. now.end - now.start;
-}
-
-abbrev HasRoom : {A : Type 0} → Runs A → Type 0
-HasRoom gap = 0 < length gap.middle → 0 < gap.room
-
-abbrev pub vec-removing-deduped : (g : _) → asked_for.vec-removing-deduped-given g
-vec-removing-deduped g =
-    let Holds = λ (gap : Runs g.T.Value) (elements : List g.T.Value).
-      0 < length gap.front
-      × (gap.tail ≡ [])
-      × (dedup_onto g.T-PartialEq.eq gap.front gap.middle ≡ dedup_onto g.T-PartialEq.eq [] elements) in
-    record {
-      tight = λ now. (now.gap.room ≡ 0) × Holds now.gap now.args.elements;
-      tight-measure = λ now. length now.gap.middle;
-      loose = λ now. HasRoom now.gap × Holds now.gap now.args.elements;
-      loose-measure = λ now. length now.gap.middle;
-    }
-
-abbrev HasNoMore : {A : Type 0} → Runs A → List A → Type 0
-HasNoMore gap elements = (gap.tail ≡ []) × length gap.front + length gap.middle ≤ length elements
-
-abbrev pub vec-removing-deduped_by : (g : _) → asked_for.vec-removing-deduped_by-given g
-vec-removing-deduped_by _ = record {
-  tight = λ now.
-      (now.gap.room ≡ 0) × 0 < length now.gap.front × HasNoMore now.gap now.args.elements;
-  tight-measure = λ now. length now.gap.middle;
-  loose = λ now. HasRoom now.gap × 0 < length now.gap.front × HasNoMore now.gap now.args.elements;
-  loose-measure = λ now. length now.gap.middle;
-}
-
-abbrev pub vec-removing-retained : (g : _) → asked_for.vec-removing-retained-given g
-vec-removing-retained g = record {
-  tight = λ now.
-      (now.gap.tail ≡ [])
-      × ((later : List g.T.Value)
-          → Retains g.F-FnMut.post now.keep now.gap.middle later
-          → Retains g.F-FnMut.post now.args.keep now.args.elements (now.gap.front ++ later))
-      × (now.gap.room ≡ 0)
-      × (now.gap.front ++ now.gap.middle ≡ now.args.elements);
-  tight-measure = λ now. length now.gap.middle;
-  loose = λ now.
-      (now.gap.tail ≡ [])
-      × ((later : List g.T.Value)
-          → Retains g.F-FnMut.post now.keep now.gap.middle later
-          → Retains g.F-FnMut.post now.args.keep now.args.elements (now.gap.front ++ later))
-      × HasRoom now.gap
-      × now.stayed ≤ length now.gap.front
-      × (take now.stayed now.gap.front ≡ take now.stayed now.args.elements);
-  loose-measure = λ now. length now.gap.middle;
-}
-
-abbrev pub vec-removing-retained_mut : (g : _) → asked_for.vec-removing-retained_mut-given g
-vec-removing-retained_mut g = record {
-  tight = λ now.
-      ((now.gap.room ≡ 0) × HasNoMore now.gap now.args.elements)
-      × ((later : List g.T.Value)
-          → RetainsChanged g.F-FnMut.post now.keep now.gap.middle later
-          → RetainsChanged g.F-FnMut.post now.args.keep now.args.elements (now.gap.front ++ later));
-  tight-measure = λ now. length now.gap.middle;
-  loose = λ now.
-      (HasRoom now.gap × HasNoMore now.gap now.args.elements)
-      × ((later : List g.T.Value)
-          → RetainsChanged g.F-FnMut.post now.keep now.gap.middle later
-          → RetainsChanged g.F-FnMut.post now.args.keep now.args.elements (now.gap.front ++ later));
-  loose-measure = λ now. length now.gap.middle;
-}
-
-abbrev pub vec-replacing-extract_first : (g : _) → asked_for.vec-replacing-extract_first-given g
-vec-replacing-extract_first g = record {
-  loop-gap = λ now.
-      (now.gap.old.tail ≡ now.args.gap.old.tail)
-      × ((it : Option g.T.Value) (after : Sorting g.T.Value g.F.Value)
-          → ChoosesIn g.F-FnMut.post now.is_chosen.old now.gap.old.front now.gap.old.middle it after
-          → ChoosesIn g.F-FnMut.post now.args.is_chosen.old now.args.gap.old.front
-              now.args.gap.old.middle it after);
-}
-
--- ---- Which slots are full doesn't depend on how their values are read
-
-abbrev fulls : List Model → ℕ
-fulls [] = 0
-fulls (pair _ _ ∷ rest) = suc (fulls rest)
-fulls (number _ ∷ rest) = fulls rest
-
-mod _ {A : Type 0} (f : Ends → Model → A) (π : Ends) where
-  count_fulls : (models : List Model) → length (contents (map (decode f π) models)) ≡ fulls models
-  count_fulls [] = refl
-  count_fulls (pair _ _ ∷ rest) = ap suc (count_fulls rest)
-  count_fulls (number _ ∷ rest) = count_fulls rest
-
-  pub run_count : (models : List Model) (a b : ℕ)
-      → length (run (map (decode f π) models) a b) ≡ fulls (drop a (take b models))
-  unfolding run
-  run_count models a b =
-      let e = map-drop (decode f π) a (take b models) ∙ ap (drop a) (map-take (decode f π) b models) in
-      ap (λ it. length (contents it)) (sym e) ∙ count_fulls (drop a (take b models))
-
-pub vec-into_iter-IntoIter-is_parametric : asked_for.vec-into_iter-IntoIter-is_parametric-goal
-vec-into_iter-IntoIter-is_parametric _ _ _ _ _ _ _ =
-    (λ it. record { lower = record { is_run = grind (lengths, run_count) } },
-      λ it. record { lower = record { is_run = grind (lengths, run_count) } })
-
-pub vec-gap-Gap-is_parametric : asked_for.vec-gap-Gap-is_parametric-goal
-vec-gap-Gap-is_parametric _ _ _ _ _ _ _ =
-    (λ it. record { lower = record { has_runs = grind (lengths, run_count) } },
-      λ it. record { lower = record { has_runs = grind (lengths, run_count) } })
+mod proofs {𝓁} where
+pub mod Agreeing
+pub mod Alloc
+pub mod Boxed
+pub mod Threads
+pub mod Pin
+pub mod Vec
+pub mod Slot
+pub from Rattle.alloc.crate.proofs.Agreeing {𝓁} use pin-PinBox-agrees-by_hand
+pub from Rattle.alloc.crate.proofs.Threads {𝓁} use
+    alloc-Ledger-threads-by_hand, boxed-Box-threads-by_hand, object-BoxDyn-threads-by_hand,
+    vec-Vec-threads-by_hand, vec-block-Slots-threads-by_hand
+pub from Rattle.alloc.crate.proofs.Slot.Access {𝓁} use
+    vec-block-impl-Slots-T-2-as_mut_slice-by_hand, vec-block-impl-Slots-T-as_slice-by_hand,
+    vec-block-impl-Slots-T-2-capacity-by_hand
+pub from Rattle.alloc.crate.proofs.Slot.Growing {𝓁} use vec-block-impl-Slots-T-grown-by_hand
+pub from Rattle.alloc.crate.proofs.Slot.Converting {𝓁} use
+    vec-block-deallocate_if_any-by_hand, vec-block-impl-Drop-for-Slots-T-drop-by_hand,
+    vec-block-impl-Slots-T-from_vec-by_hand, vec-block-impl-Slots-T-2-into_vec-by_hand,
+    vec-block-impl-Slots-T-2-vacated-by_hand, vec-impl-Vec-T-into_parts-by_hand,
+    vec-block-impl-Slots-T-2-with_capacity-by_hand
+pub from Rattle.alloc.crate.proofs.Slot.Markers {𝓁} use vec-block-Slots-agrees-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Answers {𝓁} use
+    vec-clone_at, vec-from_elem, vec-literal-impl-Literal-for-f32-repeated-returns,
+    vec-literal-impl-Literal-for-f64-repeated-returns, vec-impl-Clone-for-Vec-T-A-clone,
+    vec-editing-impl-Vec-T-A-append_clones, vec-impl-Vec-T-A-is_empty, vec-editing-impl-Vec-T-A-pop,
+    vec-editing-impl-Vec-T-A-shrink_to_fit
+pub from Rattle.alloc.crate.proofs.Vec.Array {𝓁} use
+    boxed-slice-in_same_block-by_hand, vec-from_array-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Facts {𝓁} use vec-Vec-facts-by_hand
+pub from Rattle.alloc.crate.proofs.Slot.Facts {𝓁} use vec-block-Slots-facts-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Borrowing {𝓁} use
+    vec-Vec-agrees-by_hand, vec-impl-DerefSliceMut-for-Vec-T-A-deref_mut-by_hand,
+    vec-impl-DerefSlice-for-Vec-T-A-deref-by_hand, vec-impl-Vec-T-A-allocator-by_hand,
+    vec-at-by_hand, vec-at_mut-by_hand, vec-impl-Vec-T-A-capacity-by_hand,
+    vec-impl-Vec-T-A-2-len-by_hand, vec-slot-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Empty {𝓁} use
+    vec-block-impl-Slots-T-2-new-by_hand, vec-impl-Vec-T-new-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Buffer {𝓁} use
+    vec-buffer-allocate_in-by_hand, vec-buffer-dangling_address-by_hand,
+    vec-buffer-deallocate_in-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Loan {𝓁} use vec-buffer-reallocate_at-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Room {𝓁} use vec-buffer-make_room-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Resizing {𝓁} use
+    vec-buffer-grow_to-by_hand, vec-buffer-reallocate-by_hand, vec-buffer-resize-by_hand,
+    vec-buffer-resize_or_abort-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Cloning {𝓁} use vec-impl-Vec-T-A-clone_into_spare-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Moving {𝓁} use
+    vec-impl-Vec-T-A-with_capacity_in-by_hand, vec-impl-Vec-T-from_parts-by_hand,
+    vec-impl-Vec-T-A-push-by_hand, vec-impl-Vec-T-A-push_within_capacity-by_hand,
+    vec-impl-Vec-T-A-remove_last-by_hand, vec-impl-Vec-T-A-replace-by_hand,
+    vec-impl-Vec-T-A-set_capacity-by_hand, vec-impl-Vec-T-with_capacity-by_hand
+pub from Rattle.alloc.specs.Lemmas.Rules use
+    deduplicating as vec-removing-deduped-default_tactic, growing as vec-growing-default_tactic,
+    removing as vec-removing-default_tactic
+pub from Rattle.alloc.crate.proofs.Vec.Shifting {𝓁} use
+    vec-shifting-impl-Vec-T-A-insert_at-by_hand, vec-shifting-impl-Vec-T-A-move_tail_to-by_hand,
+    vec-shifting-impl-Vec-T-A-copy_in-by_hand, vec-shifting-impl-Vec-T-A-remove_at-by_hand,
+    vec-editing-impl-Vec-T-A-reserve-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Casting {𝓁} use
+    vec-gap-replace_with-by_hand, vec-slots-impl-Vec-Slot-T-A-into_values-by_hand,
+    vec-slots-impl-Vec-Slot-T-A-add_slots-by_hand,
+    vec-slots-impl-Vec-Slot-T-A-2-set_slot_count-by_hand, vec-slots-impl-Vec-T-A-into_slots-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Slots use
+    runs as vec-drain-default_tactic, runs as vec-extending-default_tactic,
+    runs as vec-gap-default_tactic, runs as vec-into_iter-default_tactic,
+    runs as vec-slots-default_tactic
+pub from Rattle.alloc.crate.proofs.Vec.Truncating {𝓁} use
+    vec-impl-Drop-for-Vec-T-A-drop-by_hand, vec-impl-Vec-T-A-destroy_empty-by_hand,
+    vec-impl-Vec-T-A-2-truncate-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.RawParts {𝓁} use
+    vec-raw_parts-impl-Vec-T-A-set_len-by_hand, vec-raw_parts-impl-Vec-T-from_raw_parts-by_hand
+pub from Rattle.alloc.crate.proofs.Vec.Zeroed {𝓁} use
+    vec-zeroed-impl-Vec-T-2-one_zeroed-by_hand,
+    vec-zeroed-impl-Zeroable-for-bool-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-u16-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-u32-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-u64-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-u8-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-usize-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-u128-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-i8-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-i16-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-i32-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-i64-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-i128-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-isize-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-f32-zeroed_vec-by_hand,
+    vec-zeroed-impl-Zeroable-for-f64-zeroed_vec-by_hand
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub from Rattle.alloc.crate.proofs.Alloc.Functions {𝓁} use
+    alloc-allocate-by_hand, alloc-allocate_one-by_hand, alloc-allocate_zeroed-by_hand,
+    alloc-checked_size-by_hand, alloc-max_count-by_hand, alloc-deallocate-by_hand,
+    alloc-deallocate_one-by_hand, alloc-out_of_memory-by_hand
+pub from Rattle.alloc.crate.proofs.Alloc.ByLayout {𝓁} use
+    alloc-by_layout-alloc-by_hand, alloc-by_layout-alloc_zeroed-by_hand,
+    alloc-by_layout-dealloc-by_hand, alloc-by_layout-realloc-by_hand,
+    alloc-try_allocate_bytes-by_hand, alloc-try_reallocate_bytes-by_hand
+pub from Rattle.alloc.crate.proofs.Alloc.Global {𝓁} use
+    alloc-allocate_bytes-by_hand, alloc-allocate_zeros-by_hand, alloc-deallocate_bytes-by_hand,
+    alloc-resize-by_hand, alloc-give_back-by_hand, alloc-impl-Allocator-for-Global-allocate-by_hand,
+    alloc-impl-Allocator-for-Global-allocate_zeroed-by_hand,
+    alloc-impl-Allocator-for-Global-deallocate-by_hand,
+    alloc-impl-Allocator-for-Global-reallocate-by_hand, alloc-take-by_hand,
+    alloc-take_zeroed-by_hand
+pub from Rattle.alloc.crate.proofs.Alloc.Ledger {𝓁} use alloc-LEDGER-by_hand
+pub from Rattle.alloc.crate.proofs.Boxed.Answers {𝓁} use
+    boxed-impl-Clone-for-Box-T-clone, boxed-impl-DerefMove-for-Box-T-A-deref_move
+pub from Rattle.alloc.crate.proofs.Boxed.Functions {𝓁} use
+    boxed-impl-Box-T-A-leak-by_hand, boxed-impl-Box-T-A-into_inner-by_hand,
+    boxed-impl-Box-T-A-try_new_in-by_hand, boxed-impl-Deref-for-Box-T-A-deref-by_hand,
+    boxed-impl-DerefMut-for-Box-T-A-deref_mut-by_hand
+pub from Rattle.alloc.crate.proofs.Boxed.Dropping use boxed-impl-Drop-for-Box-T-A-drop-by_hand
+pub from Rattle.alloc.crate.proofs.Boxed.Global {𝓁} use
+    boxed-impl-Box-T-from_raw-by_hand, boxed-impl-Box-T-into_raw-by_hand,
+    boxed-impl-Box-T-into_raw_linear-by_hand, boxed-clone_to_heap-by_hand,
+    boxed-impl-Box-T-new-by_hand
+pub from Rattle.alloc.crate.proofs.Boxed.Objects {𝓁} use
+    object-free-rows-by_hand, object-impl-BoxDyn-D-as_mut-by_hand,
+    object-impl-BoxDyn-D-as_ref-by_hand, object-impl-FromSized-Box-T-for-BoxDyn-D-from_sized-by_hand
+pub from Rattle.alloc.crate.proofs.Boxed.ObjectDropping use
+    object-impl-Drop-for-BoxDyn-D-drop-by_hand
+pub from Rattle.alloc.crate.proofs.Boxed.Slices {𝓁} use
+    boxed-slice-impl-Vec-T-into_boxed_slice-invariant_of-result,
+    boxed-slice-impl-Vec-T-into_boxed_slice-returns,
+    boxed-slice-impl-BoxSlice-T-2-take-into_vec-requires-clause-full,
+    boxed-slice-impl-BoxSlice-T-2-take-returns, boxed-slice-impl-BoxSlice-T-as_ref-returns,
+    boxed-slice-impl-BoxSlice-T-as_mut-invariant_of-self,
+    boxed-slice-impl-BoxSlice-T-as_mut-returns-clause-before,
+    boxed-slice-impl-BoxSlice-T-as_mut-returns-clause-after,
+    boxed-text-impl-BoxStr-as_ref-from_utf8_unchecked-requires,
+    boxed-text-impl-From-str-for-BoxStr-from-from_utf8_unchecked-requires
+pub from Rattle.alloc.crate.proofs.Boxed.Markers {𝓁} use boxed-Box-agrees-by_hand
+pub from Rattle.alloc.crate.proofs.Pin.Functions {𝓁} use
+    pin-impl-Box-T-into_pin-by_hand, pin-impl-PinBox-T-as_mut-by_hand,
+    pin-impl-Deref-for-PinBox-T-deref-by_hand, pin-impl-PinBox-T-from_raw-by_hand,
+    pin-impl-PinBox-T-into_raw-by_hand
+pub from Rattle.alloc.crate.proofs.Threads {𝓁} use
+    pin-PinBox-threads-by_hand, pin-object-PinBoxDyn-threads-by_hand
+pub from Rattle.alloc.crate.proofs.Pin.Dropping use pin-impl-Drop-for-PinBox-T-drop-by_hand
+pub from Rattle.alloc.crate.proofs.Pin.Objects {𝓁} use
+    pin-object-impl-FromSized-PinBox-T-for-PinBoxDyn-D-from_sized-by_hand,
+    pin-object-impl-PinBoxDyn-D-as_mut-by_hand
+pub from Rattle.alloc.crate.proofs.Pin.ObjectDropping use
+    pin-object-impl-Drop-for-PinBoxDyn-D-drop-by_hand

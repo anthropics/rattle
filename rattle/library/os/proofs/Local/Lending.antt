@@ -1,472 +1,488 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `lend` and `Lent`.
+-- Opening a thread local, and the functions of a thread's list.
 from RattleGenerated.Prelude use ThisTarget
-mod Lending {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ
-use Rattle.core.contracts {𝓁} as core_contracts
-from Rattle.core.specs.Threads.AtomicWord use a_u32
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use asking_no_more
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    callee_floor, calls_down, naming_latest_pointer, passing_in, rewriting_latest, the_callee,
-    the_partial, typing_latest, with_plain
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use from_fields
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
-from Rattle.core.specs.Lemmas.Written use implies
+mod List {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+use Rattle.core.mir as core_mir
+use Rattle.core.types {𝓁} as core_types
 use Rattle.os.contracts {𝓁} as contracts
 use Rattle.os.crate.contracts {𝓁} as private
 use Rattle.os.crate.goals {𝓁} as goals
-from Rattle.os.crate.proofs.Local.Bank {𝓁} use
-    as_borrower, bank_twice, begins_borrow, ends_borrow, new_bank, piece, with_piece
-from Rattle.os.crate.proofs.Local.List {𝓁} use close_local, lent_token
-from Rattle.os.crate.proofs.Local.Slot {𝓁} use
-    local_type_from, mine_twice, not_fixed, open_slot, option_data, slot_in
+from Rattle.os.crate.invariants {𝓁} use thread_local-REGISTERED
+from Rattle.os.crate.proofs.Local.Cells {𝓁} use
+    HasListType, close_cell, list_in, list_meaning, list_name, list_type, look_list, open_cell,
+    while_open
+from Rattle.os.crate.proofs.Local.Nodes {𝓁} use
+    Cursor, at_cursor, close_fields, inserting, node_apart, open_node, passing_node, unlink
+from Rattle.os.crate.proofs.Local.Spent {𝓁} use none_spent, spent, visiting
 use Rattle.os.crate.src
-from Rattle.os.specs.Lending {𝓁} use definition, flent, lent_value
+use Rattle.os.mir
 from Rattle.os.specs.Local use
-    faddress, fkept, fmaybe_lent, fmy_local, fslot, fvalue, is_fixed, lending, lent_name,
-    maybe_lent, optional, slot_type, stored
+    FitsExit, OwesAbove, alive_at_exit, ceiling, destroying, destroying_all, exit_limit, fany_node,
+    fentry, fhead, flist, fmine, stage_in, node_type, node_value, registering
 use Rattle.os.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use ◌or◌
-from RattleAssertions.Quantifiers use exists, given, truth
-from RattleAssertions.Shares use whole
-from RattleContracts.Forms.Facts use by_fact
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleContracts.Steps use implementing
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, given
+from RattleAssertions.Shares use half
+from RattleContracts.Steps use implementing, invoking_by
+from RattleContracts.Steps {𝓁, 𝓁} use implementing_spec, leaving
+from RattleContracts.Threads.Cells {𝓁} use thread_cell
+from RattleContracts.Threads.Keys {𝓁} use atom_of, atom_of_agree, atom_of_twice
+from RattleContracts.Threads.Locals {𝓁} use begin_with, end_with, inside_with
 from RattleContracts.Threads.Start {𝓁} use at_my_home
+from RattleContracts.Threads.Winding {𝓁} use
+    at_stage, begins_stage, destroying_at, goes_down, level_is_allowed, past_twice, winds_up
+from RattleContracts.Witness {𝓁} use offers_enter
 from RattleDescriptions.Calls use needs_for
-from RattleDescriptions.DataType {𝓁} use DataType, fields_in, fixed_in, owning_fields, parameter_in
-from RattleDescriptions.Derived {𝓁} use arguments_of
-from RattleDescriptions.Rows {𝓁} use calls_rows, row_for_index
-from RattleDescriptions.Use {𝓁} use lower_rank
+from RattleDescriptions.Rows {𝓁} use row_for_index
+from RattleDescriptions.Use {𝓁} use a_thread_local
 use RattleGenerated.Logic.Types.Forms {𝓁} as Forms
-from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
-from RattleOwnership.Alive {𝓁} use alive, dead
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, Ref, ffields, freferent, name_at, spread
-from RattleOwnership.Formula {𝓁} use Definition
-from RattleOwnership.Lifetime use ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, left_of, nil, right_of
-from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, sub_args, sub_fixed, sub_nothing
-from RattleOwnership.Needs use Home
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
-from RattleOwnership.References use mut, scalar_model, variant, variant_number
+from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ
+from RattleLanguage.Syntax use TypeDefinition, u64
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use to_args
+from RattleLanguage.Value use Pointer, Value, no_provenance, ptr
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Formula {𝓁} use Formula, fborrow
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, shared
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Needs use Home, Needs
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use
-    HasType, field_pointer, first_value, integer_of, non_null_type, other_values, pointer_of,
-    values_in
+from RattleOwnership.Stage use Alive, AtMost, Exceeds, Extent, unbounded, up_to
+from RattleOwnership.Stored.Setting {𝓁} use Defines, included
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
+from RattleOwnership.Tokens use Token, halved, with_atom
+from RattleOwnership.Values use IsPlace, field_pointer, integer_of
+from RattleSep.Cost use may_call_trans
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place, points_room
-from RattleSep.Places.Typing use place_non_null
-from RattleSep.Script {𝓁} use both_twice
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Places.Typing use declared_variants
+from RattleSep.Script {𝓁} use putting_off
 from RattleSep.Statements.Accesses {𝓁} use loading, storing
 from RattleSep.Statements.Copies {𝓁} use converting, past_copies
 from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Scalars use as_raw
-from RattleSep.Statements.Steps {𝓁} use assigning, branching, returning, rewriting, switching
+from RattleSep.Statements.Known use Known
+from RattleSep.Statements.Steps {𝓁} use
+    Invariant, assigning, branching, finishing, looping, repeating, returning
+from RattleSep.Statements.Symbolic use by_pointer
+from RattleSpecs.Accounts use Thread
+from RattleSpecs.Ambient {𝓁} use HasGlobals
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc, assoc', first, forget, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Forms.Needs use AllFrom, Offers, OwesLittle
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, cases, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, exact, finish, from, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
+from RattleSpecs.Termination use returns
+from RattleSpecs.Thread {𝓁} use flocals_last
 from RattleStatements.Goal {𝓁} use own_floor
-from RattleStatements.Proofs.Calls {𝓁} use all_met_above, known_by
-from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
-from RattleStatements.Proofs.Floors {𝓁} use alive_unless_total, may_call_at, same_floor, to_height
-from RattleStatements.Proofs.Rows {𝓁} use as_asked, row_declared
-from RattleStatements.Use {𝓁} use calls_function, calls_partially
-from RattleTypes.Builtin.Mutable {𝓁} use mut_in, name_place
-from RattleTypes.Builtin.Owned {𝓁} use data_unpack, scalar_in
-from RattleTypes.Builtin.Shared {𝓁} use ref_in, ref_out, some_twice
-from RattleTypes.Lifetime use ⊑_child, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_possible, observed_twice
-from RattleTypes.Rules.Borrows {𝓁} use borrow_included, borrow_open, ghost, lend_one
-from RattleTypes.Rules.Loans {𝓁} use new_atom
-from RattleTypes.Rules.Ownership {𝓁} use pack, shared_twice, unpack
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleStatements.Proofs.Rows {𝓁} use as_asked
+from RattleStatements.Proofs.ThreadLocal {𝓁} use OwnsZeros, finding_thread_local
+from RattleTriples.Fold use FallsTo
+from RattleTriples.Measure use Measure
+from RattleTriples.Obligations use Obligation
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Lifetime use ⊑_child
+from RattleTypes.Rules.Borrows {𝓁} use borrow_open
+from RattleTypes.Rules.Inclusion {𝓁} use included_twice
 from RattleTypes.Setting {𝓁} use borrow
-from RattleTypes.Stage use still_alive, suffices_out
+from RattleTypes.Stage use at_most_refl, suffices_in
 from RattleTyping.Givens {𝓁} use use_among
-from native.Bool use ltb
-from std.Bool use false, not, true
+from std.Bool use false
 from std.List use List, [], ◌∷◌
-from std.Option use none
-from std.Path use refl, sym, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌≡◌
 
-in_use : (state : ℤ) → not (eqb_ℤ state (pos 1)) ≡ false → ltb_ℤ (pos 1) state ≡ false
-in_use (pos _) test = grind only test
-in_use (negsuc _) test = grind only test
+from_lower : (low high : ℕ) (O : List Obligation) → low ≤ high → AllFrom high O → AllFrom low O
+from_lower _ _ [] _ _ = tt
+from_lower low high (_ ∷ rest) less (this, later) =
+    (omega only (this, less), from_lower low high rest less later)
+
+owes_above : (level : ℕ) (own : Extent) (O : List Obligation)
+    → AtMost (up_to level) own
+    → OwesAbove own O
+    → AllFrom (exit_limit level) O
+owes_above level unbounded _ _ free = subst (AllFrom (exit_limit level)) (sym free) tt
+owes_above zero (up_to top) O _ h = from_lower _ (exit_limit top) O omega h
+owes_above (suc _) (up_to top) O less h = from_lower _ (exit_limit top) O (omega only less) h
+
+may_destroy : (stage level : ℕ) (needs : Needs) (t : Thread)
+    → FitsExit stage level needs
+    → AtMost (up_to level) t.alive.exit_level
+    → OwesAbove t.alive.exit_level t.owes
+    → Offers needs (at_stage stage t)
+may_destroy stage level needs t fits allowed owes_little =
+    subst
+      (λ (z : ℕ × Alive).
+        Offers (record needs { waits_below = z.0; alive = z.1 }) (at_stage stage t))
+      (λ i. (fits.has_limit i, fits.uses_lower i))
+      (by_measure needs.fold.measure fits.is_bounded.1,
+        suffices_in (alive_at_exit stage level) (at_stage stage t).alive (at_most_refl (up_to stage))
+          allowed)
+  where
+    by_measure : (m : Option Measure)
+        → FallsTo (some ceiling) m false needs.fold.runs_on
+        → OwesLittle m (exit_limit level) t.owes
+    by_measure (some _) _ = owes_above level t.alive.exit_level t.owes allowed owes_little
+    by_measure none impossible = absurd impossible
+
+no_later : (stage lowest : ℤ) → ltb_ℤ lowest stage ≡ false → stage_in stage ≤ stage_in lowest
+no_later (pos _) (pos _) test = grind only test
+no_later (pos _) (negsuc _) test = absurd (grind only test)
+no_later (negsuc _) (pos _) _ = omega
+no_later (negsuc _) (negsuc _) _ = omega
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
+  abbrev pub lent_token : Thread → Token → (ν : ℕ) → Token
+  lent_token t τ ν = halved (with_atom ν (λ _. half t.share) τ)
+
+  abbrev pub held_open : Thread → Token → (ν : ℕ) → Lifetime → Formula → Assertion
+  held_open t τ ν β P = while_open (inside_with t) (lent_token t τ ν) β P ∗ atom_of t.home 1 ν
+
+  abbrev pub opened_local : Thread → Token → (Fact : Type 0) → (Lifetime → Formula) → Assertion
+  opened_local t τ Fact P = exists λ (z : ℕ × Lifetime × Fact).
+      held_open t τ z.0 z.1 (P z.1)
+      ∗ alive (lent_token t τ z.0)
+      ∗ atom_of t.home 1 z.0
+      ∗ included [ z.0 ] z.1
+      ∗ mean (P z.1)
+
+  pub open_local :
+      (L : Name) (m : Model) (t : Thread) (τ : Token) (p : Pointer) (Fact : Type 0)
+      (P : Home → Lifetime → Formula)
+      → ((κ : Lifetime) (σ : Token)
+          → σ.lifetime ⊑ κ
+          → shared L κ m p ∗ alive σ
+            ⇛ (exists λ β. included κ β ∗ given Fact (thread_cell S.home 0 (fborrow β (P S.home β))))
+              ∗ alive σ)
+      → mean (fmine L m t.home p) ∗ alive τ ∗ on_thread t ⇛ opened_local t τ Fact (P t.home)
+  open_local L m t τ p Fact P looking = by do
+    begin [ "local", "alive", "thread" ]
+    is_mine ← learn [ "thread" ] (at_my_home t)
+    ν ← obtain "local" itself
+    have [ "local" ] [ "atom", "local" ] itself
+    have [ "atom" ] [ "atom", "copy" ] (atom_of_twice t.home 1 ν)
+    have [ "alive", "thread", "atom" ] [ "alive", "thread", "atom" ] (begin_with t τ ν)
+    have [ "alive" ] [ "alive", "spare" ] (alive_split (with_atom ν (λ _. half t.share) τ))
+    let σ = lent_token t τ ν
+    let lasts : σ.lifetime ⊑ [ ν ] = ⊑_child ⊑_static
+    update [ "local", "alive" ] [ "cell", "alive" ] (looking [ ν ] σ lasts)
+    β ← obtain "cell" itself
+    have [ "cell" ] [ "included", "cell" ] itself
+    is_so ← obtain "cell" itself
+    have [ "cell" ] [ "cell" ] (along (λ home. thread_cell home 0 (fborrow β (P home β))) is_mine)
+    have [ "included" ] [ "included", "kept" ] (included_twice _ _)
+    update [ "included", "cell", "alive", "thread" ] [ "open", "content" ]
+        (open_cell (inside_with t) σ β (P t.home β) lasts)
+    have [ "open", "atom" ] [ "open" ] itself
+    finish [ "open", "spare", "copy", "kept", "content" ] (choosing _ (ν, β, is_so) itself)
+
+  pub close_local : (t : Thread) (τ : Token) (ν : ℕ) (β : Lifetime) (P : Formula)
+      → held_open t τ ν β P ∗ alive (lent_token t τ ν) ∗ mean P ⇛ alive τ ∗ on_thread t
+  close_local t τ ν β P = by do
+    begin [ "open", "spare", "content" ]
+    have [ "open" ] [ "open", "atom" ] itself
+    update [ "open", "content" ] [ "alive", "thread" ]
+        (close_cell (inside_with t) (lent_token t τ ν) β P)
+    have [ "alive", "spare" ] [ "alive" ] (alive_join (with_atom ν (λ _. half t.share) τ))
+    finish [ "alive", "thread", "atom" ] (end_with t τ ν)
+
+  open_list :
+      HasListType
+      → (t : Thread) (τ : Token) (p : Pointer)
+      → mean (fmine list_name nil t.home p) ∗ alive τ ∗ on_thread t
+        ⇛ opened_local t τ (IsPlace list_type p) λ _. fhead t.home (field_pointer list_type 0 0 p)
+  open_list it t τ p =
+      open_local list_name nil t τ p (IsPlace list_type p)
+        (λ home _. fhead home (field_pointer list_type 0 0 p)) λ κ σ. look_list it κ σ p
+
+  its_atom : (t : Thread) → on_thread t ⊢ exists λ ν. on_thread t ∗ atom_of t.home 1 ν
+  unfolding flocals_last
+  its_atom t = by do
+    from [ "ambient", "debts" ]
+    have [ "ambient" ] [ "ambient", "share", "account" ] itself
+    ν ← obtain "share" itself
+    have [ "share" ] [ "atom", "share" ] itself
+    have [ "atom" ] [ "atom", "copy" ] (atom_of_twice t.home 1 ν)
+    have [ "atom", "share" ] [ "share" ]
+        (choosing _ ν itself ⨾ same (mean (flocals_last t.home t.share t.alive)))
+    have [ "ambient", "share", "account" ] [ "ambient" ] itself
+    have [ "ambient", "debts" ] [ "thread" ] itself
+    exact [ "thread", "copy" ] (choosing _ ν itself)
+
+  no_nodes : HasListType → OwnsZeros thread_local-REGISTERED
+  no_nodes it =
+      choosing _ 0 (give refl)
+      ⨾ list_in it nil (record { address = 0; provenance = no_provenance })
+
+  list_type_from : (K : Known)
+      → Defines types.thread_local-Registered-head.id list_meaning
+      → ◌≡◌ {A = Option TypeDefinition × Option TypeDefinition}
+          (K.types core_types.cell-UnsafeCell-head.id,
+            K.types types.thread_local-Registered-head.id)
+          (some core_mir.cell-UnsafeCell, some mir.thread_local-Registered)
+      → HasListType
+  list_type_from K defines e = record {
+    wraps = record {
+      has_cell =
+          K.has_types core_types.cell-UnsafeCell-head.id core_mir.cell-UnsafeCell λ i. (e i).0;
+      outer =
+          declared_variants
+            (K.has_types types.thread_local-Registered-head.id mir.thread_local-Registered
+              λ i. (e i).1)
+            (to_args []) refl;
+    };
+    defines = defines;
+  }
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev result_data : DataType
-  result_data = core_contracts.result-Result-type Forms.no_layout
-
-  abbrev lent_meaning : Name → Definition
-  lent_meaning a =
-      definition (fixed_in a).self (parameter_in types.thread_local-Lent-head a 0)
-
-  lent_twice : (T : Name) (home : Home) (p : Pointer)
-      → let it = mean (flent T home p) in it ⊢ it ∗ it
-  lent_twice T home p = some_twice λ (α, ν, stage, m, _).
-      both_twice (bank_twice home α ν stage) (shared_twice T [ α, ν ] m p)
-
-  maybe_twice : (T : Name) (home : Home) (p : Pointer)
-      → let it = mean (fmaybe_lent T home p) in it ⊢ it ∗ it
-  maybe_twice T home p =
-      either (for_each λ e. add_emp ⨾ mono (give e ⨾ on_left _) (give e ⨾ on_left _))
-        (lent_twice T home p ⨾ mono (on_right _) (on_right _))
-
-  mod _ (defines : Defines types.thread_local-Lent-head.id lent_meaning) (T : Name) where
-    lent_varies : (m : Model) (v : Value) (b : Name)
-        → Subtype b (arguments_of (lent_name T))
-        → mean ((lent_meaning b).owned m v)
-          ⊢ mean ((definition (concrete_of (lent_name T)) T).owned m v)
-    lent_varies _ _ _ (sub_args sub_fixed (sub_args sub_fixed sub_nothing)) = itself
-
-    lent_out : (m : Model) (v : Value)
-        → own (lent_name T) m v ⊢ mean ((definition (concrete_of (lent_name T)) T).owned m v)
-    lent_out m v =
-        unpack (concrete_of (lent_name T)) m v defines (arguments_of (lent_name T)) (lent_varies m v)
-
-    lent_in : (p : Pointer)
-        → mean (flent T S.home p) ⊢ own (lent_name T) nil (lent_value (concrete_of (lent_name T)) p)
-    lent_in p =
-        let c = concrete_of (lent_name T) in
-        choosing _ (p, refl) itself ⨾ pack nil (lent_value c p) defines c (arguments_of (lent_name T))
-
-  mod _ ⦃builtins : HasBuiltins⦄
-      (options : Defines option_data.head.id (owning_fields option_data S.declarations))
-      (T : Name) where
-    abbrev of_variant : ℕ → List Value → Value
-    of_variant k fields = aggregate (concrete_of (optional T)) k (to_values fields)
-
-    abbrev each_case : Model → Value → Assertion
-    each_case m v =
-        let content = first_value (values_in v) in
-        truth (v ≡ of_variant 0 [])
-        or given (v ≡ of_variant 1 [ content ]) (own T (left_of (right_of m)) content)
-
-    by_variant : (m : Model) (v : Value) (k : ℕ)
-        → let fields = name_at (fields_in option_data S.declarations (arguments_of (optional T))) k in
-          ltb k 2 ≡ true
-          → v ≡ aggregate (concrete_of (optional T)) k (spread fields (values_in v))
-          → mean (ffields fields (right_of m) (values_in v)) ⊢ each_case m v
-    by_variant _ _ zero _ e = forget ⨾ give e ⨾ on_left _
-    by_variant _ _ (suc zero) _ e = first _ ⨾ give e ⨾ on_right _
-    by_variant _ _ (suc (suc _)) few _ = absurd (grind only few)
-
-    by_cases : (m : Model) (v : Value) → own (optional T) m v ⊢ each_case m v
-    by_cases m v =
-        (owns_its_fields option_data options (arguments_of (optional T))).opens m v
-        ⨾ first _
-        ⨾ data_unpack _ _ _ _
-        ⨾ for_each λ is. by_variant m v (variant_number m) is.in_range (sym is.value_is)
-
-  mod _ ⦃builtins : HasBuiltins⦄
-      (results : Defines result_data.head.id (owning_fields result_data S.declarations))
-      (T : Name) where
-    abbrev as_variant : (k : ℕ) → Value → Assertion
-    as_variant k v =
-        exists λ x. own (maybe_lent T) x (aggregate (concrete_of (maybe_lent T)) k (to_values [ v ]))
-
-    as_ok : (m : Model) (v : Value) → own (lent_name T) m v ⊢ as_variant 0 v
-    as_ok m v = choosing _ (variant 0 [ m ])
-        (alone ⨾ from_fields result_data results (arguments_of (maybe_lent T)) 0 [ m ] [ v ] refl λ _. tt)
-
-    as_err : (v : Value) → emp ⊢ as_variant 1 v
-    as_err v = choosing _ (variant 1 [ scalar_model v ]) (
-        scalar_in Ty.bool v
-        ⨾ alone
-        ⨾ from_fields result_data results (arguments_of (maybe_lent T)) 1 [ scalar_model v ] [ v ] refl
-            λ _. tt)
-
-  -- A `&mut` to the value, for a new atom.
-  lend_value : ⦃builtins : HasBuiltins⦄ (T : Name) (ν : ℕ) (slot : Pointer) (σ : Token)
-      → σ.lifetime ⊑ [ ν ]
-      → let q = field_pointer (slot_type T) 0 2 slot in
-        borrow [ ν ] (fvalue T slot) ∗ alive σ
-        ⇛ exists λ (z : ℕ × Model × HasType non_null_type (ptr q)).
-          piece z.0 whole
-          ∗ own (Mut [ z.0, ν ] (stored T)) z.1 (ptr q)
-          ∗ (dead [ z.0, ν ] -∗ borrow [ ν ] (fvalue T slot))
-          ∗ alive σ
-  lend_value T ν slot σ lasts = by do
-    begin [ "borrow", "alive" ]
-    let q = field_pointer (slot_type T) 0 2 slot
-    update [] [ "atom" ] (ghost _ new_atom)
-    α ← obtain "atom" itself
-    update [ "borrow", "alive" ] [ "opened", "place" ] (borrow_open emp σ (fvalue T slot) lasts)
-    x ← obtain "place" itself
-    is_place ← learn [ "place" ] (for_each λ _. first _ ⨾ points_place _ _ _ _)
-    update [ "place" ] [ "place" ] (name_place emp (stored T) x q)
-    δ ← obtain "place" itself
-    have [ "place" ] [ "name", "referent" ] (mono itself alone)
-    update [ "opened", "referent" ] [ "borrow", "heir", "alive" ] (
-        lend_one emp emp σ (fvalue T slot) (freferent (stored T) δ q) (⊑_parent {a = α} {α = [ ν ]})
-          (first _ ⨾ for_each λ y. choosing _ y (first _)))
-    have [ "name", "borrow" ] [ "mine" ] (mut_in [ α, ν ] (stored T) (mut δ x) (ptr q))
-    finish [ "atom", "mine", "heir", "alive" ]
-        (choosing _ (α, mut δ x, place_non_null is_place) itself)
-
-  pub thread_local-start_lending-rows-by_hand : goals.thread_local-start_lending-rows
-  thread_local-start_lending-rows-by_hand G B x uses met _ _ (row_for_index stage) = as_asked (λ _. refl) (
-      let has = use_among G B.callees goals.thread_local-start_lending-uses uses in
-      let K = known_by G B.callees goals.thread_local-start_lending-uses uses in
+  pub thread_local-register-rows-by_hand : goals.thread_local-register-rows
+  thread_local-register-rows-by_hand G B _ uses _ _ _ (row_for_index _) = as_asked (λ _. refl) (
+      let has = use_among G B.callees goals.thread_local-register-uses uses in
+      let K = known_by G B.callees goals.thread_local-register-uses uses in
       let instance globals = G.runtime.globals in
       let instance builtins = G.runtime.builtins in
-      let T = x.T.name in
-      let it = local_type_from K T (has contracts.thread_local-ThreadLocal-ownership refl) refl in
-      let options = has core_contracts.option-Option-ownership refl in
-      let results = has core_contracts.result-Result-ownership refl in
-      let the_inside =
-        the_callee G B private.thread_local-inside-contract (record { T = x.T; T-lives = [] })
-          (has (calls_function private.thread_local-inside-contract) refl)
-          (tt, (record { satisfied = by_fact ⊑_static }, (record { satisfied = met.0.satisfied }, tt))) in
-      implementing src.thread_local-start_lending [ concrete_of T ]
-        (lending T stage (needs_for B.wanted (own_floor B))) K refl refl
-        λ (home, local) τ t _ suits. do
-          let instance calm = entered B t suits.1
-          is_mine ← learn [ "thread" ] (at_my_home t)
-          let at = slot_in T local
-          have [ "pre" ] [ "local", "again" ]
-              (along (λ h. mean (fmy_local T stage h local)) suits.0 ⨾ mine_twice T stage t.home local)
-          update [ "local", "alive", "thread" ] [ "slot" ] (open_slot it stage t τ local)
-          (ν, β, places) ← obtain "slot" itself
-          let slot = fslot T stage t.home β at
-          have [ "slot" ] [ "open", "token", "atom", "included", "slot" ] itself
-          was ← obtain "slot" itself
-          have [ "slot" ] [ "why", "state", "kept", "address", "node" ] itself
-          addressing refl places.0
+      let it = list_type_from K (has contracts.thread_local-Registered-ownership refl) refl in
+      let registered =
+        has (a_thread_local _ src.thread_local-REGISTERED thread_local-REGISTERED) refl in
+      let fields =
+        declared_variants (K.has_types types.thread_local-Node-head.id _ refl) (to_args []) refl in
+      implementing src.thread_local-register [] (registering (needs_for B.wanted (own_floor B))) K
+        refl refl
+        λ (home, ν, node, code, local, stage) τ t _ at_home. do
+          have [ "pre" ] [ "its atom", "node", "entry" ] (
+              along
+                (λ h.
+                  atom_of h 1 ν ∗ borrow [ ν ] (fany_node node) ∗ mean (fentry h code local stage))
+                at_home)
+          p ← finding_thread_local t registered (no_nodes it) "head" refl
+          update [ "head", "alive", "thread" ] [ "head" ] (open_list it t τ p)
+          z ← obtain "head" itself
+          have [ "head" ] [ "open", "token", "atom", "_", "head" ] itself
+          let q = field_pointer list_type 0 0 p
+          let σ = lent_token t τ z.0
+          first_node ← obtain "head" itself
+          have [ "head" ] [ "head", "list" ] itself
+          count ← obtain "list" itself
+          same_atom ← learn [ "its atom", "atom" ] (atom_of_agree t.home 1 ν z.0)
+          have [ "node" ] [ "node" ] (along (λ a. borrow [ a ] (fany_node node)) same_atom)
+          have [ "token" ] [ "token", "node's token" ] (alive_split σ)
+          let lasts : (halved σ).lifetime ⊑ [ z.0 ] = ⊑_child ⊑_static
+          update [ "node", "node's token" ] [ "opened", "node" ]
+              (borrow_open emp (halved σ) (fany_node node) lasts)
+          _ ← obtain "node" itself
+          addressing refl z.2
           past_copies refl
-          loading _ _ "state" refl itself
+          let Whole = alive (halved σ) ∗ mean (fhead t.home q)
+          let start : Cursor z.0 = record {
+            link = q;
+            next = first_node;
+            count = count;
+            token = halved σ;
+            lasts = lasts;
+          }
+          have [] [ "back" ] (putting_off {W = world emp} emp Whole (entailed (second _)))
+          let searches : Invariant = record {
+            Ghost = Cursor z.0;
+            locals = λ c. [ (4, ptr c.link) ];
+            holds = at_cursor fields t.home z.0 Whole;
+            size = λ c. c.count;
+          }
+          c ←
+              looping searches start [ "head", "back", "atom", "list", "token" ] "cursor" refl
+                itself
+          have [ "cursor" ] [ "link", "back", "atom", "list", "token" ] itself
+          past_copies refl
+          loading _ _ "link" refl itself
           past_copies refl
           assigning refl
-          is_in_use ← branching refl λ _. do
-            have [ "why", "state", "kept", "address", "node" ] [ "slot" ]
-                (choosing _ was itself ⨾ same (mean slot))
-            update [ "open", "token", "slot" ] [ "alive", "thread" ] (close_local t τ ν β slot)
+          assigning refl
+          _ ← branching refl (λ not_null. do
+            have [ "token" ] [ "token", "lent" ] (alive_split c.token)
+            update [ "atom", "list", "lent" ] [ "list" ] (
+                open_node fields t.home z.0 (halved c.token) c.count c.next c.lasts
+                  (grind only not_null))
+            y ← obtain "list" itself
+            let (linked, next, fewer, is_fewer) = y
+            have [ "list" ] [ "atom", "passed", "fields", "list" ] itself
+            have [ "fields" ] [ "next", "stage", "fields" ]
+                (node_apart fields t.home z.0 Whole c.next linked next)
+            loading _ _ "stage" refl itself
             assigning refl
+            _ ← branching refl (λ _. do
+              addressing refl linked.is_place
+              past_copies refl
+              have [ "link", "back", "passed", "stage", "fields" ] [ "back" ]
+                  (passing_node fields t.home z.0 Whole c linked)
+              let later : Cursor z.0 = record {
+                link = field_pointer (node_type {𝓁}) 0 0 c.next;
+                next = next;
+                count = fewer;
+                token = halved c.token;
+                lasts = c.lasts;
+              }
+              repeating later [ "next", "back", "atom", "list", "token" ] refl itself itself
+                  is_fewer)
+            have [ "list" ] [ "list" ] (choosing _ fewer itself ⨾ same (mean (flist t.home next)))
+            update [ "passed", "list", "next", "stage", "fields" ] [ "list", "lent" ]
+                (close_fields fields t.home z.0 Whole c.next linked (halved c.token) next)
+            have [ "token", "lent" ] [ "token" ] (alive_join c.token)
             assigning refl
-            returning refl
-            leaving [] refl (as_err results T _)
-          storing "state" refl (points_room _ _ _)
-          have [ "included", "kept" ] [ "kept" ] (
-              mono itself (not_fixed T stage t.home β at was (in_use (integer_of was) is_in_use))
-              ⨾ borrow_included _ _ _)
-          update [ "kept", "token" ] [ "lent" ]
-              (lend_value T ν at (lent_token t τ ν) (⊑_child ⊑_static))
-          (α, m, is_reference) ← obtain "lent" itself
-          have [ "lent" ] [ "all", "value", "heir", "token" ] itself
-          update [ "atom", "all" ] [ "bank" ] (new_bank t.home α ν stage)
-          have [ "bank" ] [ "bank", "copy" ] (bank_twice t.home α ν stage)
-          have [ "copy", "heir" ] [ "kept" ] (
-              choosing _ (α, ν) itself ⨾ on_right _ ⨾ give refl ⨾ on_right _
-              ⨾ same (mean (fkept T stage t.home β at (a_u32 3))))
-          have [ "why", "state", "kept", "address", "node" ] [ "slot" ] (
-              choosing _ (a_u32 3)
-                (mono (forget ⨾ give refl ⨾ on_left _) (mono itself (mono itself (mono itself forget))))
-              ⨾ same (mean slot))
-          update [ "open", "token", "slot" ] [ "alive", "thread" ] (close_local t τ ν β slot)
-          have [ "bank" ] [ "bank", "copy" ] (bank_twice t.home α ν stage)
-          update [ "copy", "alive", "thread" ] [ "receipt" ] (begins_borrow t α ν stage τ suits.2)
-          (q, tickets) ← obtain "receipt" itself
-          have [ "receipt" ] [ "receipt", "alive", "thread" ] itself
-          addressing refl places.1
-          converting refl (λ _. is_reference) refl
-          found ←
-              invoking (with_piece t τ α ν q) (as_borrower t) the_inside
-                (passing_in [ α, ν ] [ m ] [ ptr (field_pointer (slot_type T) 0 2 at) ])
-                ⦃own = entered B (as_borrower t) suits.1⦄ [ "value" ] "found" refl
-                (⊑_meet {α = [ α, ν ]} (⊑_child (⊑_child ⊑_static)) ⊑_static)
-                (passed_on B (as_borrower t) _ suits.1) (calls_down B 1)
-                (alone ⨾ with_plain λ _.
-                  (tt, λ _. tt, (asking_no_more {requires = Unit {𝓁}} B.wanted tt).2, (⊑_static, tt)))
-          update [ "receipt", "alive", "thread" ] [ "alive", "thread" ]
-              (ends_borrow t α ν stage τ q tickets)
-          y ← obtain "found" itself
-          cases "found" (first _ ⨾ by_cases options (Ref [ α, ν ] T) y found) do
-            is_none ← obtain "found" itself
-            rewriting_latest refl is_none
-            assigning refl
-            switching refl
-            assigning refl
+            storing "node" refl (points_room _ _ _)
             past_copies refl
+            storing "link" refl (points_room _ _ _)
+            past_copies refl
+            update [ "opened", "node", "entry", "link", "back", "atom", "list", "token" ]
+                [ "node's token", "token", "head" ]
+                (inserting fields t.home z.0 Whole c (halved σ) node code local stage)
+            have [ "token", "node's token" ] [ "token" ] (alive_join σ)
+            update [ "open", "token", "head" ] [ "alive", "thread" ]
+                (close_local t τ z.0 z.1 (fhead t.home q))
             returning refl
-            leaving [] refl (as_err results T _)
-          is_some ← obtain "found" itself
-          rewriting_latest refl is_some
+            leaving [] refl itself)
+          have [ "list" ] [ "list" ] (choosing _ c.count itself ⨾ same (mean (flist t.home c.next)))
           assigning refl
-          switching refl
-          assigning refl
-          naming_latest_pointer refl as_raw
-          typed ← typing_latest refl
-          let reference = first_value (values_in found)
-          let p = pointer_of reference
-          have [ "bank", "found" ] [ "lent", "copy" ] (
-              mono itself (ref_out [ α, ν ] T (left_of (right_of y)) reference)
-              ⨾ choosing _ (α, ν, stage, left_of (right_of y), typed) itself
-              ⨾ lent_twice T t.home p)
-          converting refl as_raw refl
+          storing "node" refl (points_room _ _ _)
           past_copies refl
-          update [ "again", "alive", "thread" ] [ "slot" ] (open_slot it stage t τ local)
-          z ← obtain "slot" itself
-          let later = fslot T stage t.home z.1 at
-          have [ "slot" ] [ "open", "token", "_", "_", "slot" ] itself
-          now ← obtain "slot" itself
-          have [ "slot" ] [ "why", "state", "kept", "address", "node" ] itself
-          _ ← obtain "address" itself
-          storing "address" refl (first _ ⨾ points_room _ _ _)
-          have [ "address", "copy" ] [ "address" ]
-              (choosing _ (ptr p) (mono itself (on_right _)) ⨾ same (mean (faddress T t.home at)))
-          have [ "why", "state", "kept", "address", "node" ] [ "slot" ]
-              (choosing _ now itself ⨾ same (mean later))
-          update [ "open", "token", "slot" ] [ "alive", "thread" ] (close_local t τ z.0 z.1 later)
-          assigning refl
-          assigning refl
+          storing "link" refl (points_room _ _ _)
           past_copies refl
+          update [ "opened", "node", "entry", "link", "back", "atom", "list", "token" ]
+              [ "node's token", "token", "head" ]
+              (inserting fields t.home z.0 Whole c (halved σ) node code local stage)
+          have [ "token", "node's token" ] [ "token" ] (alive_join σ)
+          update [ "open", "token", "head" ] [ "alive", "thread" ]
+              (close_local t τ z.0 z.1 (fhead t.home q))
           returning refl
-          leaving [ "lent" ] refl (
-              along (λ h. mean (flent T h p)) (sym is_mine)
-              ⨾ lent_in (has contracts.thread_local-Lent-ownership refl) T p
-              ⨾ as_ok results T _ _))
+          leaving [] refl itself)
 
-  pub thread_local-lend-rows-by_hand : goals.thread_local-lend-rows
-  thread_local-lend-rows-by_hand G B x uses met _ _ (row_for_index stage) = as_asked (λ _. refl) (
-      let has = use_among G B.callees goals.thread_local-lend-uses uses in
-      let K = known_by G B.callees goals.thread_local-lend-uses uses in
+  pub thread_local-destroy_all-rows-by_hand : goals.thread_local-destroy_all-rows
+  thread_local-destroy_all-rows-by_hand G B _ uses _ _ _ (row_for_index _) = as_asked (λ _. refl) (
+      let has = use_among G B.callees goals.thread_local-destroy_all-uses uses in
+      let K = known_by G B.callees goals.thread_local-destroy_all-uses uses in
       let instance globals = G.runtime.globals in
       let instance builtins = G.runtime.builtins in
-      let T = x.T.name in
-      let it = local_type_from K T (has contracts.thread_local-ThreadLocal-ownership refl) refl in
-      let options = has core_contracts.option-Option-ownership refl in
-      let results = has core_contracts.result-Result-ownership refl in
-      let starts = private.thread_local-start_lending-contract in
-      let the_start =
-        row_declared G starts private.thread_local-start_lending-rows lower_rank
-          (record { T = x.T }) B.wanted (callee_floor B 0) (callee_floor B 1)
-          (has (calls_rows lower_rank starts private.thread_local-start_lending-rows) refl)
-          (same_floor (callee_floor B 1)) tt (record { satisfied = met.0.satisfied }, tt)
-          (row_for_index stage) in
-      implementing src.thread_local-lend [ concrete_of T ]
-        (lending T stage (needs_for B.wanted (own_floor B))) K refl refl
-        λ (home, local) τ t _ suits. do
-          let instance calm = entered B t suits.1
-          is_mine ← learn [ "thread" ] (at_my_home t)
-          have [ "pre" ] [ "local", "again" ] (
-              mine_twice T stage home local
-              ⨾ mono (along (λ h. mean (fmy_local T stage h local)) suits.0) itself)
-          update [ "local", "alive", "thread" ] [ "slot" ] (open_slot it stage t τ local)
-          (ν, β, places) ← obtain "slot" itself
-          let slot = fslot T stage t.home β (slot_in T local)
-          have [ "slot" ] [ "open", "token", "_", "_", "slot" ] itself
-          was ← obtain "slot" itself
-          have [ "slot" ] [ "why", "state", "kept", "address", "node" ] itself
-          v ← obtain "address" itself
-          let p = pointer_of v
-          have [ "address" ] [ "address", "if lent", "lent" ] (mono itself (maybe_twice T t.home p))
-          addressing refl places.0
+      let it = list_type_from K (has contracts.thread_local-Registered-ownership refl) refl in
+      let registered =
+        has (a_thread_local _ src.thread_local-REGISTERED thread_local-REGISTERED) refl in
+      let fields =
+        declared_variants (K.has_types types.thread_local-Node-head.id _ refl) (to_args []) refl in
+      let addresses = address_space S.declarations.target in
+      let claimed = (needs_for B.wanted (own_floor B)).fold in
+      implementing_spec src.thread_local-destroy_all []
+        (destroying_all (needs_for B.wanted (own_floor B))) K refl refl
+        λ (τ, at_first, suits) _. do
+          _ ← obtain "pre" itself
+          have [ "pre" ] [ "alive", "thread", "_" ] itself
+          ν ← obtain "thread" (its_atom at_first)
+          have [ "thread" ] [ "thread", "its atom" ] itself
+          have [ "thread" ] [ "thread", "past" ]
+              (begins_stage at_first 0xffffffffffffffff
+                (subst (λ it. Exceeds it 0xffffffffffffffff) (sym suits.lower.3) tt))
+          have [] [ "spent" ] (none_spent fields [ ν ] addresses)
+          let held = [ "alive", "its atom", "spent", "thread", "past" ]
+          let walks : Invariant = record {
+            Ghost = ℕ × Value;
+            locals = λ w. [ (0, w.1) ];
+            holds = λ w.
+                alive τ
+                ∗ atom_of at_first.home 1 ν
+                ∗ spent fields [ ν ] addresses w.0
+                ∗ destroying_at (stage_in (integer_of w.1)) at_first;
+            size = λ w. w.0;
+          }
+          assigning refl
+          w ← looping walks (addresses, Value.int u64 (pos 0xffffffffffffffff)) held "loop" refl itself
+          let (left, lowest) = w
+          let t = at_stage (stage_in (integer_of lowest)) at_first
+          have [ "loop" ] held itself
+          p ← finding_thread_local t registered (no_nodes it) "head" refl
+          update [ "head", "alive", "thread" ] [ "head" ] (open_list it t τ p)
+          z ← obtain "head" itself
+          have [ "head" ] [ "open", "token", "atom", "_", "head" ] itself
+          let q = field_pointer list_type 0 0 p
+          let σ = lent_token t τ z.0
+          first_node ← obtain "head" itself
+          have [ "head" ] [ "head", "list" ] itself
+          count ← obtain "list" itself
+          addressing refl z.2
           past_copies refl
-          loading _ _ "address" refl itself
-          naming_latest_pointer refl λ h. h
-          have [ "address", "if lent" ] [ "address" ]
-              (choosing _ v itself ⨾ same (mean (faddress T t.home (slot_in T local))))
-          have [ "why", "state", "kept", "address", "node" ] [ "slot" ]
-              (choosing _ was itself ⨾ same (mean slot))
-          update [ "open", "token", "slot" ] [ "alive", "thread" ] (close_local t τ ν β slot)
+          loading _ _ "head" refl itself
           past_copies refl
           assigning refl
           assigning refl
-          not_null ← branching refl λ _. do
-            _ ←
-                invoking τ t the_start (home, local) [ "again" ] "result" refl ⊑_static
-                  (suits.0, passed_on B t _ suits.1, suits.2) (calls_down B 1) itself
+          not_null ← branching refl (λ _. do
+            have [ "head", "list" ] [ "head" ] (
+                choosing _ first_node (mono itself (choosing _ count itself))
+                ⨾ same (mean (fhead t.home q)))
+            update [ "open", "token", "head" ] [ "alive", "thread" ]
+                (close_local t τ z.0 z.1 (fhead t.home q))
+            update [ "thread" ] [ "ended" ] (winds_up t suits.lower.2)
             returning refl
-            leaving [ "result" ] refl itself
-          cases "lent" itself do
-            is_null ← obtain "lent" itself
-            absurd (grind only (is_null, not_null))
-          assigning refl
-          assigning refl
+            finishing [ "alive", "ended" ] itself)
+          same_atom ← learn [ "atom", "its atom" ] (atom_of_agree t.home 1 z.0 ν)
+          let lasts : σ.lifetime ⊑ [ ν ] =
+              subst (λ a. σ.lifetime ⊑ [ a ]) same_atom (⊑_child ⊑_static)
+          update [ "its atom", "list", "token" ] [ "list" ]
+              (open_node fields t.home ν σ count first_node lasts (grind only not_null))
+          y ← obtain "list" itself
+          let (linked, next, others, _) = y
+          have [ "list" ] [ "its atom", "opened", "node", "list" ] itself
           past_copies refl
-          returning refl
-          leaving [ "lent" ] refl (
-              along (λ h. mean (flent T h p)) (sym is_mine)
-              ⨾ lent_in (has contracts.thread_local-Lent-ownership refl) T p
-              ⨾ as_ok results T _ _))
-
-  pub thread_local-impl-Lent-T-with-by_hand : goals.thread_local-impl-Lent-T-with
-  thread_local-impl-Lent-T-with-by_hand G B x uses met _ =
-      let f = contracts.thread_local-impl-Lent-T-with-contract in
-      let all = goals.thread_local-impl-Lent-T-with-uses in
-      let has = use_among G B.callees all uses in
-      let instance globals = G.runtime.globals in
-      let instance builtins = G.runtime.builtins in
-      let T = x.T.name in
-      let applies = private.thread_local-apply-contract in
-      implementing_plain src.thread_local-impl-Lent-T-with (f.at_generics S.declarations x).generic_args
-        f none B x (known_by G B.callees all uses) refl refl
-        λ no_limit (a, _) τ t during suits. do
-          let instance unlimited = no_limit
-          let ϝ = B.witnesses.during
-          have [ "pre" ] [ "self", "borrower", "clauses", "copy" ]
-              (mono itself (observed_twice _) ⨾ assoc _ _ _)
-          facts ← learn [ "copy" ] (observed_possible _)
-          let is_partial : B.wanted.is_total ≡ true → ⊥ = implies (facts.1).1
-          is_mine ← learn [ "thread" ] (at_my_home t)
-          (p, is) ←
-              obtain "self" (
-                lent_out (has contracts.thread_local-Lent-ownership refl) T
-                  (left_of a.models) (first_value a.values))
-          (α, ν, stage, m, typed) ← obtain "self" (along (λ h. mean (flent T h p)) is_mine)
-          have [ "self" ] [ "bank", "value" ] itself
-          let needed = (needs_for B.wanted (own_floor B)).alive
-          update [ "bank", "alive", "thread" ] [ "receipt" ] (
-              begins_borrow t α ν stage τ (
-                still_alive stage needed t.alive (suffices_out needed t.alive suits.1).0
-                  (alive_unless_total stage B.wanted.is_total (own_floor B) is_partial)))
-          (q, tickets) ← obtain "receipt" itself
-          have [ "receipt" ] [ "receipt", "alive", "thread" ] itself
-          rewriting 0 refl (sym is)
+          loading _ _ "node" refl itself
+          update [ "opened", "node" ] [ "node", "token", "entry" ]
+              (unlink fields t.home ν first_node linked σ next)
+          update [ "spent", "node", "token" ] [ "spent", "token" ] (
+              visiting fields [ ν ] σ first_node
+                (node_value {𝓁} next linked.code linked.local linked.stage) left lasts linked.is_place)
+          fewer ← obtain "spent" itself
           past_copies refl
           assigning refl
-          converting refl (λ _. typed) refl
-          past_copies refl
-          let bounds =
-              all_met_above G B.wanted.is_total (f.at_generics S.declarations x).constraints
-                (to_height B ϝ 1 ⊑_refl) met
+          assigning refl
+          assigning refl
+          assigning refl
+          storing "head" refl (points_room _ _ _)
+          have [ "head", "list" ] [ "head" ] (
+              choosing _ next (mono itself (choosing _ others itself))
+              ⨾ same (mean (fhead t.home q)))
+          update [ "open", "token", "head" ] [ "alive", "thread" ]
+              (close_local t τ z.0 z.1 (fhead t.home q))
+          assigning refl
+          assigning refl
+          in_order ←
+              branching refl λ _. repeating (fewer.0, lowest) held refl itself itself fewer.1
+          assigning refl
+          L ← obtain₁ "entry" itself
+          stage ← obtain "entry" itself
+          destructor ← obtain "entry" itself
+          declared ← obtain₁ "entry" itself
+          let lower = no_later (integer_of linked.stage) (integer_of lowest) in_order
+          have [ "thread", "past" ] [ "thread", "past", "copy" ] (
+              goes_down at_first stage _ (omega only (lower, destructor.is_stage))
+              ⨾ mono itself (past_twice t.home stage))
+          let inside = at_stage stage at_first
+          converting refl (λ _. destructor.typed) refl
+          have [ "entry" ] [ "entry", "level" ] itself
+          allowed ← learn [ "thread", "level" ] (level_is_allowed inside destructor.level)
+          let offers =
+              may_destroy stage destructor.level destructor.needs at_first destructor.fits allowed
+                suits.lower.1
           _ ←
-              invoking (with_piece t τ α ν q) (as_borrower t)
-                (the_partial G B ϝ applies
-                  (record {
-                    T = x.T;
-                    R = x.R;
-                    F = x.F;
-                    F-FnOnce-witness = x.F-FnOnce-witness;
-                    F-FnOnce = x.F-FnOnce;
-                    F-FnOnce-unconditional = x.F-FnOnce-unconditional;
-                  })
-                  (has (calls_partially applies) refl) is_partial (tt, bounds))
-                (passing_in [ α, ν ] [ m, left_of (right_of a.models) ]
-                  [ ptr p, first_value (other_values a.values) ])
-                ⦃own = entered B (as_borrower t) suits⦄ [ "value", "borrower", "clauses" ] "result" refl
-                (⊑_meet {α = [ α, ν ]} (⊑_child (⊑_child ⊑_static))
-                  (⊑_trans ⊑_parent (⊑_trans ⊑_parent during)))
-                (passed_on B (as_borrower t) _ suits) (may_call_at B ϝ B.witnesses.level 1)
-                (assoc' _ _ _
-                  ⨾ mono (mono (ref_in [ α, ν ] T m (ptr p)) itself)
-                      (observed_mono λ _ it. (tt, it.1, it.2, tt)))
-          update [ "receipt", "alive", "thread" ] [ "alive", "thread" ]
-              (ends_borrow t α ν stage τ q tickets)
-          returning refl
-          leaving [ "result" ] refl itself
+              invoking_by {c = destroying L.0 stage destructor.needs} τ inside
+                (by_pointer destructor.is_code) declared (t.home, linked.local)
+                ⦃calm = offers_enter destructor.needs inside offers⦄ [ "entry", "copy" ] "_" refl
+                ⊑_static (refl, offers, suits.lower.2)
+                (may_call_trans claimed (returns ceiling) destructor.needs.fold suits.lower.0
+                  destructor.fits.is_bounded)
+                itself
+          have [ "thread", "past" ] [ "thread", "past" ]
+              (along (λ n. destroying_at n at_first) destructor.is_stage)
+          repeating (fewer.0, linked.stage) held refl itself itself fewer.1)

@@ -1,297 +1,401 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Monoid`.
+-- What the library has under `MonoidAlgebra`.
 
-pub from mathlib.Algebra.GradedMonoid.Monoid use g_monoid, g_monoid-gnpow
-pub from mathlib.Algebra.Group.Action.Defs.Monoid use to_mul_action
-pub from mathlib.Algebra.Group.Action.Opposite.Monoid use to_opposite_mul_action
-pub from mathlib.Algebra.Group.Ext.Monoid use ext, ext_iff
-unfoldable pub from mathlib.Algebra.Group.Hom.Defs.Monoid use End
-pub from mathlib.Algebra.Group.InjSurj.Monoid use along
-pub from mathlib.Algebra.Group.Monoid use Monoid
-pub from mathlib.Algebra.Group.Monoid.Monoid use
-    coded, mk, mul-one, mul_assoc, npow-succ, npow-zero, of_defaults, one-mul, to_mul_one_class,
-    to_semigroup
-pub from mathlib.Algebra.Group.NatPowAssoc.Monoid use nat_pow_assoc
-pub from mathlib.Control.Fold.Monoid use Foldl, FoldlM, Foldr, FoldrM
-unfoldable pub from mathlib.GroupTheory.Coprod.Basic.Monoid use Coprod, coprod_con
-pub from mathlib.GroupTheory.CoprodI.Monoid use coprod_i
-unfoldable pub from mathlib.GroupTheory.CoprodI.Monoid use CoprodI
-pub from mathlib.GroupTheory.Descent.Monoid use Finite-set_is_of_finite_order_of_descent
-pub from mathlib.GroupTheory.Exponent.Monoid use
-    ExponentExists, exists_order_of-eq-exponent, exp-eq-one_iff, exp-eq-one_of_Subsingleton,
-    exponent-Multiplicative, exponent-Submonoid-dvd, exponent-dvd,
-    exponent-dvd_iff_forall_pow-eq-one, exponent-dvd_of_MonoidHom,
-    exponent-dvd_of_forall_pow-eq-one, exponent-dvdᵖ, exponent-eq-Prime_iff,
-    exponent-eq-i_sup-order_of, exponent-eq-i_sup-order_of', exponent-eq-max'-order_of,
-    exponent-eq-s_inf, exponent-eq-zero_iff, exponent-eq-zero_iff_forall,
-    exponent-eq-zero_iff_range-order_of-Infinite, exponent-eq-zero_of_order-zero,
-    exponent-eq_of_MulEquiv, exponent-min, exponent-min', exponent-ne-zero,
-    exponent-ne-zero_iff_range-order_of-Finite, exponent-ne-zero_of_Finite, exponent-pi,
-    exponent-pi-eq-zero, exponent-pos, exponent-pos_of_exists, exponent-prod,
-    lcm-order_of-dvd-exponent, lcm-order_of-eq-exponent, ne_zero_exponent_of_finite,
-    one-lt-exponent, order-dvd-exponent, order_of-le-exponent, pow-eq-mod-exponent,
-    pow-exponent-eq-one
-unfoldable pub from mathlib.GroupTheory.Exponent.Monoid use ExponentExistsᵖ, exponent
-pub from mathlib.GroupTheory.Finiteness.Monoid use
-    Fg, Fgᵖ, IsMulFg-iff, IsMulFg-iff_Finite, closure_finite_fg, closure_finset_fg,
-    exists_Finite_of_IsMulFg, exists_of_IsMulFg, is_mul_fg_forall, is_mul_fg_prod,
-    is_mul_fg_subtype_mem, powers_fg
-pub from mathlib.GroupTheory.Order.Min.Monoid use
-    le-min_order, le-min_order_iff_forall_Subgroup, min_order-eq-top, min_order-eq-top_iff,
-    min_order-le-nat_card, min_order-le-order_of
-unfoldable pub from mathlib.GroupTheory.Order.Min.Monoid use min_order
-unfoldable pub from mathlib.GroupTheory.PushoutI.Monoid use PushoutI
-pub from mathlib.MeasureTheory.Group.Arithmetic.Monoid use measurable_pow
-pub mod Coprod where
-  pub from mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod use
-      Codisjoint-mrange-inl-mrange-inr, Codisjoint-range-inl-range-inr, Con-inv-mul_cancel,
-      Con-ker-mk, clift-comp-mk, clift-mk, clift-mk-inl-mul, clift-mk-inr-mul, clift_apply_inl,
-      clift_apply_inr, clift_apply_mk, closure-range-inl-union-inr, comp-lift, fst-Surjective,
-      fst-comp-inl, fst-comp-inr, fst-comp-swap, fst-comp-to_prod, fst-prod-snd, fst-swap,
-      fst-to_prod, fst_apply_inl, fst_apply_inr, group, has_inv, hom_ext, hom_ext_iff, induction_on,
-      induction_on', inl-Injective, inr-Injective, inv_def, lift-comp-inl, lift-comp-inr,
-      lift-comp-swap, lift-inl-inr, lift-inr-inl, lift-swap, lift_apply_inl, lift_apply_inr,
-      lift_apply_mk, lift_unique, map-comp-inl, map-comp-inr, map-comp-map, map-id-id, map-map,
-      map-mk-of_list, map_apply_inl, map_apply_inr, mclosure-range-inl-union-inr, mk-Surjective,
-      mk-eq-mk, mk_of_inl, mk_of_inr, mk_of_inv-mul, mker-swap, monoid, monoid-mul_assoc,
-      monoid-npow-succ, monoid-npow-zero, mrange-eq, mrange-inl-sup-mrange-inr, mrange-lift,
-      mrange-mk, mrange-swap, mul_one_class, prod-mk-fst-snd, range-eq, range-inl-sup-range-inr,
-      range-lift, range-swap, snd-Surjective, snd-comp-inl, snd-comp-inr, snd-comp-swap,
-      snd-comp-to_prod, snd-swap, snd-to_prod, snd_apply_inl, snd_apply_inr, swap-Bijective,
-      swap-Injective, swap-Surjective, swap-comp-inl, swap-comp-inr, swap-comp-map, swap-comp-swap,
-      swap-eq-one, swap-inl, swap-inr, swap-map, swap-swap, swap_inj, to_prod-Surjective,
-      to_prod-comp-inl, to_prod-comp-inr, to_prod_apply_inl, to_prod_apply_inr
-  unfoldable pub from mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod use
-      clift, coded, fst, inl, inr, lift, lift_equiv, map, mk, snd, swap, to_prod, unwrap, wrap
-
-pub mod CoprodI where
-  pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI use
-      NeWord, Rel, Relᴰ, Word, empty_of_Word-prod-eq-one, ext_hom, ext_hom_iff, group, has_inv,
-      i_sup-mrange_of, induction_left, induction_on, inhabited, inv_def, is_free_group,
-      lift-Injective_of_ping_pong, lift-comp_of, lift-comp_of', lift-mrange-le, lift-range-le,
-      lift_of, lift_of', lift_symm_apply, lift_word_ping_pong,
-      lift_word_prod-Nontrivial_of_head-card, lift_word_prod-Nontrivial_of_head-eq-last,
-      lift_word_prod-Nontrivial_of_not-empty, lift_word_prod_nontrivial_of_other-i,
-      mclosure-i_union-range_of, mrange-eq-i_sup, of_Injective, of_LeftInverse, of_apply,
-      range-eq-i_sup
-  unfoldable pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI use
-      FreeGroupBasis-coprod_i, Relᵖ, coded, lift, of, unwrap, wrap
-
-  pub mod NeWord where
-    pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord use
-        append-head, append-last, append-prod, coded, inv-head, inv-last, inv-prod, mul_head-head,
-        mul_head-prod, of_Word, prod-singleton, replace_head-head, singleton-head, singleton-last,
-        to_list-get_last?, to_list-head?, to_list-ne-nil
-    unfoldable pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord use
-        head, inv, last, mul_head, prod, replace_head, to_list, to_word
-
-  pub mod Rel where
-    pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Rel use close, of_mul, of_one, «open»
-
-  pub mod Word where
-    pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word use
-        IsChain-ne, Pair, Pair-coded, Pair-ext, Pair-ext_iff, Pair-fst_idx-ne, Pair-inhabited,
-        Pair-mk, coded, cons-eq-smul, cons-to_list, cons_rec_on-cons, cons_rec_on-empty,
-        decidable_eq, decidable_eq_coprod, empty-to_list, equiv_pair-eq_of_fst_idx-ne,
-        equiv_pair-head, equiv_pair-head-smul-equiv_pair-tail, equiv_pair-smul_same,
-        equiv_pair-tail, equiv_pair-tail-eq-inv-smul, equiv_pair_aux-rcons-eq-cons, equiv_pair_symm,
-        ext, ext_iff, fst_idx-cons, fst_idx-ne_iff, inhabited, mem-equiv_pair-tail_iff,
-        mem-rcons_iff, mem-smul_iff, mem-smul_iff_of_ne, mem_of_mem-equiv_pair-tail, mul_action,
-        ne-one, of_smul_def, prod-cons, prod-empty, prod-rcons, prod-smul, rcons-eq-smul, rcons_inj,
-        smul-eq_of_smul, smul_def, smul_induction, summand_action
-    unfoldable pub from mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word use
-        cons, cons_rec_on, empty, equiv, equiv_pair, equiv_pair_aux, fst_idx, prod, rcons
-
-pub mod End where
-  pub from mathlib.Algebra.Group.Equiv.Defs.Monoid.End use equiv_apply, equiv_symm_apply
-  pub from mathlib.Algebra.Group.Hom.Defs.Monoid.End use
-      coe-mul, coe-one, coe-pow, ext, ext_iff, fun_like, has_mul, has_one, inhabited, monoid,
-      monoid_hom_class
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.Monoid.End use equiv
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.Monoid.End use coded, unwrap, wrap
-
-pub mod ExponentExists where
-  pub from mathlib.GroupTheory.Exponent.Monoid.ExponentExists use
-      exponent-ne-zero, exponent-pos, fold, is_of_fin_order, of_Finite, order_of-pos, «unfold»
-
-pub mod Fg where
-  pub from mathlib.GroupTheory.Finiteness.Monoid.Fg use
-      Fg-top, def, iff, iff_Submonoid-Fg, iff_add-Fg, iff_exists_FreeGroup-hom-Surjective-Finite,
-      iff_exists_FreeMonoid-hom-Surjective, of_Finite, of_Surjective
-
-pub mod Foldl where
-  pub from mathlib.Control.Fold.Monoid.Foldl use coded, of_free_monoid_apply
-  unfoldable pub from mathlib.Control.Fold.Monoid.Foldl use get, mk, of_free_monoid
-
-pub mod FoldlM where
-  pub from mathlib.Control.Fold.Monoid.FoldlM use coded, of_free_monoid_apply
-  unfoldable pub from mathlib.Control.Fold.Monoid.FoldlM use get, mk, of_free_monoid
-
-pub mod Foldr where
-  pub from mathlib.Control.Fold.Monoid.Foldr use coded, of_free_monoid_apply_as_hom
-  unfoldable pub from mathlib.Control.Fold.Monoid.Foldr use get, mk, of_free_monoid
-
-pub mod FoldrM where
-  pub from mathlib.Control.Fold.Monoid.FoldrM use coded, of_free_monoid_apply_as_hom
-  unfoldable pub from mathlib.Control.Fold.Monoid.FoldrM use get, mk, of_free_monoid
-
-pub mod PushoutI where
-  pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI use
-      NormalWord, Reduced, base-Injective, group, hom_equiv_apply_coe, hom_equiv_symm_apply,
-      hom_ext, hom_ext_Nonempty, hom_ext_Nonempty_iff, hom_ext_iff, induction_on,
-      inf_of_range-eq-base-range, lift-base, lift_of, monoid, mul, of_Injective, of_apply_eq-base,
-      of_comp-eq-base, of_coprod_i_of, one
-  unfoldable pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI use
-      Reducedᵖ, base, coded, con, hom_equiv, lift, of, of_coprod_i, unwrap, wrap
-
-  pub mod NormalWord where
-    pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord use
-        Pair, Transversal, base-smul-eq-smul, base-smul_def, base-smul_def', base_action, coded,
-        cons-eq-smul, cons-head, cons-to_list, empty-head, empty-to_list, eq-one_of_smul-normalized,
-        ext, ext_iff, ext_smul, faithful_smul, faithful_smul_base, faithful_smul_pushout_i,
-        inhabited, mul_action, normalized, of_smul-eq-smul, prod-Injective, prod-base-smul,
-        prod-cons, prod-empty, prod-smul, prod-smul-empty, prod-summand-smul, rcons-Injective,
-        summand-smul_def, summand-smul_def', summand_action
-    unfoldable pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord use
-        cons, cons_rec_on, empty, equiv, equiv_pair, prod, rcons
-
-    pub mod Pair where
-      pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.Pair use coded, inhabited
-
-    pub mod Transversal where
-      pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.Transversal use
-          coded, compl, injective, nonempty, one-mem
-
-  pub mod Reduced where
-    pub from mathlib.GroupTheory.PushoutI.Monoid.PushoutI.Reduced use
-        eq-empty_of_mem-range, exists_NormalWord-prod-eq, fold, «unfold»
+pub from mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra use
+    AlgHom-ext, AlgHom-ext', AlgHom-ext_iff, GroupSMul-linear_map_apply, NonUnitalAlgHom-ext,
+    NonUnitalAlgHom-ext', NonUnitalAlgHom-ext'_iff, algebra, algebra_map_def,
+    algebra_monoid_algebra, coe-algebra_map, coe-lift_nc_alg_hom, coeff-dom_congr,
+    coeff-map_alg_hom, coeff-to_additive_alg_equiv_apply, coeff-to_additive_alg_equiv_symm_apply,
+    coeff-unique_alg_equiv_symm, comm_alg_equiv-single-one, comm_alg_equiv-single-one-single,
+    comm_alg_equiv-single-single, curry_alg_equiv-single, curry_alg_equiv_symm_single,
+    dom_congr-comp-lsingle, dom_congr-single, dom_congr-support, dom_congr-to_alg_hom,
+    dom_congr_aut_apply, dom_congr_refl, dom_congr_symm, equivariant_of_linear_of_comm_apply,
+    is_local_hom_algebra_map, is_local_hom_single_one_alg_hom, is_scalar_tower_monoid_algebra,
+    lift-map_ring_hom-algebra_map, lift-single, lift_apply, lift_apply', lift_def,
+    lift_magma_apply_apply, lift_magma_symm_apply, lift_of, lift_symm_apply, lift_unique,
+    lift_unique', map_alg_equiv_apply, map_alg_equiv_trans, map_alg_hom-id, map_alg_hom-single,
+    map_domain-algebra_map, map_domain_alg_hom-comp, map_domain_alg_hom-id,
+    map_domain_alg_hom_apply, map_domain_non_unital_alg_hom_apply,
+    map_domain_ring_hom-comp-algebra_map, map_range_alg_aut_apply, map_range_alg_hom-comp,
+    map_ring_hom-comp-algebra_map, single-algebra_map-eq-algebra_map-mul_of,
+    single-eq-algebra_map-mul_of, single_one_alg_hom_apply, symm_comm_alg_equiv, symm_map_alg_equiv,
+    to_additive_alg_equiv-single, to_ring_equiv-unique_alg_equiv,
+    to_ring_equiv_symm_unique_alg_equiv, to_ring_hom-map_alg_hom, trans_dom_congr-dom_congr,
+    unique_alg_equiv_symm_apply
+unfoldable pub from mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra use
+    GroupSMul-linear_map, comm_alg_equiv, curry_alg_equiv, dom_congr, dom_congr_aut,
+    equivariant_of_linear_of_comm, lift, lift_magma, lift_nc_alg_hom, map_alg_equiv, map_alg_hom,
+    map_domain_alg_hom, map_domain_non_unital_alg_hom, map_range_alg_aut, single_one_alg_hom,
+    to_additive_alg_equiv, unique_alg_equiv
+pub from mathlib.Algebra.MonoidAlgebra.Cardinal.MonoidAlgebra use
+    cardinal_mk-eq-lift_of_Fintype, cardinal_mk-eq-max-lift_of_Infinite,
+    cardinal_mk-eq-max-lift_of_Infinite', cardinal_mk_of_Fintype, cardinal_mk_of_Infinite,
+    cardinal_mk_of_Infinite', countable, infinite, infinite_of_nontrivial, small
+pub from mathlib.Algebra.MonoidAlgebra.Defs use MonoidAlgebra
+pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use
+    AddMonoidHom-ext, RingHom-ext, RingHom-ext', RingHom-ext'_iff, add_comm_group, add_comm_monoid,
+    add_hom_ext', add_hom_ext'_iff, add_monoid, add_submonoid_closure-single, coded,
+    coeff-Injective, coeff-add, coeff-eq-zero, coeff-erase, coeff-finsupp_sum, coeff-mul,
+    coeff-mul-antidiag, coeff-mul-single-eq-coeff-mul, coeff-mul-single-mul, coeff-mul-single-one,
+    coeff-mul-single_apply, coeff-mul-single_of_forall_mul-ne, coeff-mul_apply_left,
+    coeff-mul_apply_right, coeff-nat_cast, coeff-neg, coeff-of_coeff, coeff-of_nat, coeff-one-one,
+    coeff-single, coeff-single-mul-eq-mul-coeff, coeff-single-mul-mul, coeff-single-mul_apply,
+    coeff-single-mul_of_forall_mul-ne, coeff-single-one-mul, coeff-smul, coeff-smul_apply,
+    coeff-sub, coeff-sum, coeff-unique_ring_equiv_symm, coeff-update, coeff-zero,
+    coeff_add_equiv_apply, coeff_add_equiv_symm_apply, coeff_equiv_apply, coeff_equiv_symm_apply,
+    coeff_inj, comm_ring, comm_semiring, curry_add_equiv-single, curry_add_equiv_symm_single,
+    curry_ring_equiv-single, curry_ring_equiv_symm_single, decidable_eq, distrib_smul,
+    erase-add-single, erase-single, erase-zero, exists, ext, ext_iff, finsupp_prod-single, forall,
+    has_mul, has_smul_units, induction, induction_linear, induction_on, inhabited, int_cast_def,
+    is_cancel_add, is_central_scalar, is_local_hom_single_one_ring_hom, is_scalar_tower, mul_def,
+    nat_cast_def, non_assoc_ring, non_assoc_semiring, non_unital_comm_ring,
+    non_unital_comm_semiring, non_unital_non_assoc_ring, non_unital_non_assoc_semiring,
+    non_unital_ring, non_unital_semiring, nontrivial, of_Commute, of_Injective, of_apply, of_coeff,
+    of_coeff-Injective, of_coeff-add, of_coeff-coeff, of_coeff-eq-zero, of_coeff-erase,
+    of_coeff-finsupp_sum, of_coeff-neg, of_coeff-single, of_coeff-smul, of_coeff-sub, of_coeff-sum,
+    of_coeff-update, of_coeff-zero, of_coeff_inj, of_magma_apply, of_nat_def, one, one_def,
+    prod-single, ring, semiring, single-Commute, single-Commute-single, single-add,
+    single-add-erase, single-add-single_inj, single-eq-zero, single-mul-single, single-ne-zero,
+    single-neg, single-one_comm, single-pow, single-sub, single-zero, single_add_hom_apply,
+    single_hom_apply, single_inj, single_left_Injective, single_left_inj, single_one_ring_hom_apply,
+    single_right_Injective, single_right_inj, smul-single, smul-single', smul_comm_class,
+    smul_zero_class, sum-coeff-single, unique, unique_ring_equiv_apply, unique_ring_equiv_symm_apply
+unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use
+    add, coeff_add_equiv, coeff_equiv, curry_add_equiv, curry_ring_equiv, erase, mul', neg, of,
+    of_magma, scale, single, single_add_hom, single_hom, single_one_ring_hom, sub,
+    unique_ring_equiv, update, zero_element
+pub from mathlib.Algebra.MonoidAlgebra.Ideal.MonoidAlgebra use mem-Ideal-span_of_image
+pub from mathlib.Algebra.MonoidAlgebra.Lift.MonoidAlgebra use
+    lift_nc-mul, lift_nc-one, lift_nc-single, lift_nc_ring_hom-single
+unfoldable pub from mathlib.Algebra.MonoidAlgebra.Lift.MonoidAlgebra use lift_nc, lift_nc_ring_hom
+pub from mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra use
+    RingHom-ext_iff, coe-map_ring_hom, coeff-comap_domain, coeff-map, coeff-map_add_equiv,
+    coeff-map_domain, coeff-map_domain_add_equiv, coeff-map_domain_ring_equiv, coeff-map_ring_equiv,
+    coeff-map_ring_hom, coeff-to_additive_apply, coeff-to_additive_symm_apply, comap_domain-add,
+    comap_domain-single-map, comap_domain-single_of_not_mem-range, comap_domain-zero,
+    comap_domain_add_monoid_hom_apply, comm_ring_equiv-single-one,
+    comm_ring_equiv-single-one-single, comm_ring_equiv-single-single, map-Injective, map-Surjective,
+    map-add, map-id, map-map, map-mul, map-neg, map-one, map-single, map-sub, map-sum, map-zero,
+    map_add_equiv-single, map_add_equiv_trans, map_domain-Injective, map_domain-add,
+    map_domain-comap_domain, map_domain-mul, map_domain-one, map_domain-single, map_domain-sum,
+    map_domain-zero, map_domain_add_equiv-single, map_domain_add_equiv_trans,
+    map_domain_non_unital_ring_hom-comp, map_domain_non_unital_ring_hom-id,
+    map_domain_non_unital_ring_hom_apply, map_domain_ring_equiv-single, map_domain_ring_equiv_trans,
+    map_domain_ring_hom-comp, map_domain_ring_hom-id, map_domain_ring_hom_apply,
+    map_ring_equiv-single, map_ring_equiv_trans, map_ring_hom-comp,
+    map_ring_hom-comp-map_domain_ring_hom, map_ring_hom-id, map_ring_hom-single, of_coeff-map_range,
+    range-map, symm_comm_ring_equiv, symm_map_add_equiv, symm_map_domain_add_equiv,
+    symm_map_domain_ring_equiv, symm_map_ring_equiv, to_additive-single,
+    to_ring_hom-map_domain_ring_equiv, to_ring_hom-map_ring_equiv
+unfoldable pub from mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra use
+    comap_domain, comap_domain_add_monoid_hom, comm_ring_equiv, map, map_add_equiv, map_domain,
+    map_domain_add_equiv, map_domain_non_unital_ring_hom, map_domain_ring_equiv,
+    map_domain_ring_hom, map_ring_equiv, map_ring_hom, to_additive
+pub from mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra use
+    DistribMulActionHom-ext', DistribMulActionHom-ext'_iff, basis_apply,
+    coeff-map_domain_linear_equiv, coeff-map_domain_linear_map,
+    coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val,
+    coeff-supported-Equiv-Finsupp_symm_apply_coe_apply, coeff_linear_equiv_apply,
+    coeff_linear_equiv_symm_apply, comap_distrib_mul_action_self, distrib_mul_action, faithful_smul,
+    has_module, is_scalar_tower_self, is_torsion_free, lhom_ext', lhom_ext'_iff, lift_nc-smul,
+    lsingle_apply, map_domain-smul, map_domain_linear_equiv-single, map_domain_linear_equiv_trans,
+    map_domain_linear_map-comp, map_domain_linear_map-single, mem-closure_of_mem-span-closure,
+    mem-supported, mem-supported', of_mem-span_of_iff, single-mem-span-single, smul_comm_class_self,
+    smul_comm_class_symm_self, smul_of, supported-Equiv-Finsupp_apply_apply,
+    supported-Equiv-Finsupp_apply_support-val, supported-eq-map, supported-eq-span-single,
+    supported_mono, symm_map_domain_linear_equiv, unique_linear_equiv_apply,
+    unique_linear_equiv_symm_apply
+unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra use
+    basis, coeff_linear_equiv, lsingle, map_domain_linear_equiv, map_domain_linear_map,
+    single_distrib_mul_action_hom, submodule_of_smul_mem, supported, supported-Equiv-Finsupp,
+    unique_linear_equiv
+pub from mathlib.Algebra.MonoidAlgebra.NoZeroDivisors.MonoidAlgebra use
+    coeff-mul-mul_of_UniqueMul, is_cancel_mul_zero, is_domain, is_left_cancel_mul_zero,
+    is_right_cancel_mul_zero, no_zero_divisors
+pub from mathlib.Algebra.MonoidAlgebra.Opposite.MonoidAlgebra use
+    op_ring_equiv-single, op_ring_equiv_apply, op_ring_equiv_symm_apply, op_ring_equiv_symm_single
+unfoldable pub from mathlib.Algebra.MonoidAlgebra.Opposite.MonoidAlgebra use op_ring_equiv
+pub from mathlib.Algebra.MonoidAlgebra.PointwiseSMul.MonoidAlgebra use
+    has_smul_forall, mem-smul_antidiagonal_of_Group, smul-eq, smul_apply_MulAction
+pub from mathlib.Algebra.MonoidAlgebra.Support.MonoidAlgebra use
+    mem-span-support-coeff, support-coeff-mul-single, support-coeff-mul-single-eq-image,
+    support-coeff-mul-single-subset, support-coeff-mul-subset, support-coeff-one,
+    support-coeff-one-subset, support-coeff-single-mul, support-coeff-single-mul-eq-image,
+    support-coeff-single-mul-subset
+pub from mathlib.Instances.Decidable.Ring.MonoidAlgebra use decidable_eq'
+pub from mathlib.LinearAlgebra.Finsupp.VectorSpace.MonoidAlgebra use free
+pub from mathlib.RepresentationTheory.Maschke.MonoidAlgebra use exists_LeftInverse_of_injective
+pub from mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra use
+    BialgHom-ext, BialgHom-ext', BialgHom-ext_iff, IsGroupLikeElem-iff_mem-range-single-one,
+    IsGroupLikeElem-iff_mem-range_of, IsGroupLikeElem-of, IsGroupLikeElem-single-one, bialgebra,
+    coeff-dom_congr_bialg_equiv_apply, coeff-dom_congr_bialg_equiv_symm_apply,
+    coeff-map_domain_bialg_hom_apply, coeff-map_domain_bialg_hom_mul_equiv_apply_of_conv_apply,
+    coeff-to_additive_bialg_equiv_apply, coeff-to_additive_bialg_equiv_symm_apply,
+    comul_alg_hom-comp-map_ring_hom, conv_mul-AlgHom-single-one, conv_mul-BialgHom-single-one,
+    counit-dom_congr, counit_alg_hom-comp-map_ring_hom, lift_group_like_bialg_hom_apply,
+    lift_mul_equiv_apply_of_conv_apply, lift_mul_equiv_symm_apply_apply, map_domain_bialg_hom-comp,
+    map_domain_bialg_hom-id, map_domain_bialg_hom-map_domain_bialg_hom,
+    map_domain_bialg_hom-map_domain_of_bialg_hom, map_domain_bialg_hom-mul,
+    map_domain_bialg_hom-single, map_domain_bialg_hom_equiv_apply,
+    map_domain_bialg_hom_equiv_symm_apply, map_domain_bialg_hom_mul_equiv_symm_apply,
+    map_domain_of_bialg_hom-comp, map_domain_of_bialg_hom-id,
+    map_domain_of_bialg_hom-map_domain_bialg_hom, single-map_domain_of_bialg_hom,
+    single-map_domain_of_bialg_hom_fun-one, span-IsGroupLikeElem, to_additive_bialg_equiv-single
+unfoldable pub from mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra use
+    bialg_equiv_of_subsingleton, dom_congr_bialg_equiv, lift_group_like_bialg_hom, lift_mul_equiv,
+    map_domain_bialg_hom, map_domain_bialg_hom_equiv, map_domain_bialg_hom_mul_equiv,
+    map_domain_of_bialg_hom, map_domain_of_bialg_hom_fun, to_additive_bialg_equiv
+pub from mathlib.RingTheory.Coalgebra.MonoidAlgebra.MonoidAlgebra use
+    coalgebra, comul-single, comul_def, counit-single, is_cocomm
+pub from mathlib.RingTheory.FiniteType.MonoidAlgebra use
+    Fg-of_FiniteType, FiniteType-iff_Fg, FiniteType-iff_Group-Fg,
+    FreeAlgebra-lift_of_Surjective_of_closure, MvPolynomial-aeval_of_Surjective_of_closure,
+    exists_Finset-adjoin-eq-top, finite_type_of_fg, mem-adjoin-support, support-gen_of_gen,
+    support-gen_of_gen'
+pub from mathlib.RingTheory.Finiteness.Finsupp.MonoidAlgebra use module_finite
+pub from mathlib.RingTheory.HopfAlgebra.MonoidAlgebra.MonoidAlgebra use
+    antipode-single, hopf_algebra, hopf_algebra_struct
+pub from mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra use
+    coeff-tensor_equiv_apply, is_pushout, is_pushout_left, l_tensor_alg_equiv_symm_single,
+    r_tensor-Equiv-AlgEquiv-inv_fun-tmul, r_tensor_equiv-tmul_alg_equiv,
+    r_tensor_equiv_symm_single_alg_equiv, scalar_tensor_equiv-tmul, scalar_tensor_equiv_symm_single,
+    tensor_equiv-single-tmul-single, tensor_equiv_symm_single-eq-single-one-tmul,
+    tensor_equiv_symm_single-eq-tmul-single-one
+unfoldable pub from mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra use
+    l_tensor_alg_equiv, r_tensor-Equiv-AlgEquiv, r_tensor-Equiv-AlgEquiv-inv_fun,
+    scalar_tensor_equiv, tensor_equiv
+pub mod Submodule where
+  pub from mathlib.RepresentationTheory.Maschke.MonoidAlgebra.Submodule use
+      exists_IsCompl, is_semisimple_module, is_semisimple_representation,
+      is_semisimple_ring_add_monoid_algebra
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Equiv.Defs.Monoid.End.equiv_apply,
-    mathlib.Algebra.Group.Equiv.Defs.Monoid.End.equiv_symm_apply,
-    mathlib.Algebra.Group.Hom.Defs.Monoid.End.coe-mul,
-    mathlib.Algebra.Group.Hom.Defs.Monoid.End.coe-one,
-    mathlib.Algebra.Group.Hom.Defs.Monoid.End.coe-pow,
-    mathlib.Control.Fold.Monoid.Foldl.of_free_monoid_apply,
-    mathlib.Control.Fold.Monoid.FoldlM.of_free_monoid_apply,
-    mathlib.Control.Fold.Monoid.Foldr.of_free_monoid_apply_as_hom,
-    mathlib.Control.Fold.Monoid.FoldrM.of_free_monoid_apply_as_hom,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.Con-ker-mk,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.clift-comp-mk,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.clift-mk,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.clift_apply_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.clift_apply_inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.clift_apply_mk,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.closure-range-inl-union-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-comp-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-comp-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-comp-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-comp-to_prod,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-prod-snd,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst-to_prod,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst_apply_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.fst_apply_inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift-comp-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift-comp-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift-comp-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift-inl-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift-inr-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift_apply_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift_apply_inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.lift_apply_mk,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.map-comp-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.map-comp-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.map-id-id,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.map-mk-of_list,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.map_apply_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.map_apply_inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mclosure-range-inl-union-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mk_of_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mk_of_inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mker-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mrange-inl-sup-mrange-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mrange-lift,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mrange-mk,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.mrange-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.prod-mk-fst-snd,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.range-inl-sup-range-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.range-lift,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.range-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd-comp-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd-comp-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd-comp-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd-comp-to_prod,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd-to_prod,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd_apply_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.snd_apply_inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-comp-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-comp-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-comp-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-eq-one,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap-swap,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.swap_inj,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.to_prod-comp-inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.to_prod-comp-inr,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.to_prod_apply_inl,
-    mathlib.GroupTheory.Coprod.Basic.Monoid.Coprod.to_prod_apply_inr,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.append-head,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.append-last,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.append-prod,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.inv-head,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.inv-last,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.inv-prod,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.mul_head-head,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.mul_head-prod,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.prod-singleton,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.replace_head-head,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.singleton-head,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.singleton-last,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.to_list-get_last?,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.NeWord.to_list-head?,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.cons-to_list,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.cons_rec_on-cons,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.cons_rec_on-empty,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.empty-to_list,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.equiv_pair-head-smul-equiv_pair-tail,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.equiv_pair-tail,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.fst_idx-cons,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.prod-cons,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.prod-empty,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.prod-rcons,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.prod-smul,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.i_sup-mrange_of,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.lift-comp_of,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.lift-comp_of',
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.lift_of,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.lift_of',
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.lift_symm_apply,
-    mathlib.GroupTheory.CoprodI.Monoid.CoprodI.mclosure-i_union-range_of,
-    mathlib.GroupTheory.Exponent.Monoid.exp-eq-one_of_Subsingleton,
-    mathlib.GroupTheory.Exponent.Monoid.exponent-Multiplicative,
-    mathlib.GroupTheory.Order.Min.Monoid.le-min_order,
-    mathlib.GroupTheory.Order.Min.Monoid.min_order-eq-top,
-    mathlib.GroupTheory.Order.Min.Monoid.min_order-eq-top_iff,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.cons-head,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.cons-to_list,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.empty-head,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.empty-to_list,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.prod-base-smul,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.prod-cons,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.prod-empty,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.prod-smul,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.prod-summand-smul,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.hom_equiv_apply_coe,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.hom_equiv_symm_apply,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.lift-base,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.lift_of,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.of_coprod_i_of)
+pub ruleset simps = (mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.GroupSMul-linear_map_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coe-algebra_map,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coe-lift_nc_alg_hom,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coeff-dom_congr,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coeff-map_alg_hom,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coeff-to_additive_alg_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coeff-to_additive_alg_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.coeff-unique_alg_equiv_symm,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.comm_alg_equiv-single-one,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.comm_alg_equiv-single-one-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.comm_alg_equiv-single-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.curry_alg_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.curry_alg_equiv_symm_single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.dom_congr-comp-lsingle,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.dom_congr-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.dom_congr-support,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.dom_congr_aut_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.dom_congr_refl,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.dom_congr_symm,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.equivariant_of_linear_of_comm_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.lift-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.lift_magma_apply_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.lift_magma_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.lift_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_alg_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_alg_equiv_trans,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_alg_hom-id,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_alg_hom-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_domain_alg_hom-comp,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_domain_alg_hom-id,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_domain_alg_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_domain_non_unital_alg_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_domain_ring_hom-comp-algebra_map,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_range_alg_aut_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_range_alg_hom-comp,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.map_ring_hom-comp-algebra_map,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.single_one_alg_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.symm_comm_alg_equiv,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.symm_map_alg_equiv,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.to_additive_alg_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.to_ring_equiv-unique_alg_equiv,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.to_ring_equiv_symm_unique_alg_equiv,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.to_ring_hom-map_alg_hom,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.trans_dom_congr-dom_congr,
+    mathlib.Algebra.MonoidAlgebra.Basic.MonoidAlgebra.unique_alg_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Cardinal.MonoidAlgebra.cardinal_mk-eq-lift_of_Fintype,
+    mathlib.Algebra.MonoidAlgebra.Cardinal.MonoidAlgebra.cardinal_mk-eq-max-lift_of_Infinite,
+    mathlib.Algebra.MonoidAlgebra.Cardinal.MonoidAlgebra.cardinal_mk-eq-max-lift_of_Infinite',
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.add_submonoid_closure-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-add,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-eq-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-erase,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-finsupp_sum,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-mul-single-mul,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-mul-single_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-mul-single_of_forall_mul-ne,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-nat_cast,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-neg,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-of_nat,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-one-one,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-single-mul-mul,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-single-mul_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-single-mul_of_forall_mul-ne,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-smul,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-sub,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-sum,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-unique_ring_equiv_symm,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-update,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff_add_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff_add_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.coeff_inj,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.curry_add_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.curry_add_equiv_symm_single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.curry_ring_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.curry_ring_equiv_symm_single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.erase-add-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.erase-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.erase-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.finsupp_prod-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-add,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-eq-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-erase,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-finsupp_sum,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-neg,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-smul,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-sub,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-sum,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-update,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_coeff-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.of_magma_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.prod-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-Commute,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-Commute-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-add,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-add-erase,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-eq-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-mul-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-neg,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-pow,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-sub,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single-zero,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single_add_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single_one_ring_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.single_right_inj,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.smul-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.sum-coeff-single,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.unique_ring_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra.unique_ring_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Lift.MonoidAlgebra.lift_nc-one,
+    mathlib.Algebra.MonoidAlgebra.Lift.MonoidAlgebra.lift_nc-single,
+    mathlib.Algebra.MonoidAlgebra.Lift.MonoidAlgebra.lift_nc_ring_hom-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-comap_domain,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map_add_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map_domain,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map_domain_add_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map_domain_ring_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map_ring_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-map_ring_hom,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-to_additive_apply,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.coeff-to_additive_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comap_domain-add,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comap_domain-single-map,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comap_domain-single_of_not_mem-range,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comap_domain-zero,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comap_domain_add_monoid_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comm_ring_equiv-single-one,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comm_ring_equiv-single-one-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.comm_ring_equiv-single-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map-id,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map-map,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map-mul,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map-one,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map-zero,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_add_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_add_equiv_trans,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain-one,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain-zero,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_add_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_add_equiv_trans,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_non_unital_ring_hom-comp,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_non_unital_ring_hom-id,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_non_unital_ring_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_ring_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_ring_equiv_trans,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_ring_hom-comp,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_ring_hom-id,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_domain_ring_hom_apply,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_ring_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_ring_equiv_trans,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_ring_hom-comp,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_ring_hom-id,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.map_ring_hom-single,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.symm_comm_ring_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.symm_map_add_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.symm_map_domain_add_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.symm_map_domain_ring_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.symm_map_ring_equiv,
+    mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra.to_additive-single,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.basis_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.coeff-map_domain_linear_equiv,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.coeff-map_domain_linear_map,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.coeff-supported-Equiv-Finsupp_symm_apply_coe_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.coeff_linear_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.coeff_linear_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.lsingle_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.map_domain-smul,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.map_domain_linear_equiv-single,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.map_domain_linear_equiv_trans,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.map_domain_linear_map-comp,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.map_domain_linear_map-single,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.supported-Equiv-Finsupp_apply_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.supported-Equiv-Finsupp_apply_support-val,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.symm_map_domain_linear_equiv,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.unique_linear_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.unique_linear_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Opposite.MonoidAlgebra.op_ring_equiv_apply,
+    mathlib.Algebra.MonoidAlgebra.Opposite.MonoidAlgebra.op_ring_equiv_symm_apply,
+    mathlib.Algebra.MonoidAlgebra.Support.MonoidAlgebra.support-coeff-one,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.IsGroupLikeElem-single-one,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.coeff-map_domain_bialg_hom_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.coeff-map_domain_bialg_hom_mul_equiv_apply_of_conv_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.conv_mul-AlgHom-single-one,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.conv_mul-BialgHom-single-one,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.counit-dom_congr,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.lift_group_like_bialg_hom_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.lift_mul_equiv_apply_of_conv_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.lift_mul_equiv_symm_apply_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom-comp,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom-id,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom-map_domain_of_bialg_hom,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom-mul,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom-single,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom_equiv_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom_equiv_symm_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_bialg_hom_mul_equiv_symm_apply,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_of_bialg_hom-comp,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_of_bialg_hom-id,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.map_domain_of_bialg_hom-map_domain_bialg_hom,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.single-map_domain_of_bialg_hom,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.span-IsGroupLikeElem,
+    mathlib.RingTheory.Bialgebra.MonoidAlgebra.MonoidAlgebra.to_additive_bialg_equiv-single,
+    mathlib.RingTheory.Coalgebra.MonoidAlgebra.MonoidAlgebra.comul-single,
+    mathlib.RingTheory.Coalgebra.MonoidAlgebra.MonoidAlgebra.counit-single,
+    mathlib.RingTheory.HopfAlgebra.MonoidAlgebra.MonoidAlgebra.antipode-single,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.coeff-tensor_equiv_apply,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.l_tensor_alg_equiv_symm_single,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.r_tensor-Equiv-AlgEquiv-inv_fun-tmul,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.r_tensor_equiv-tmul_alg_equiv,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.r_tensor_equiv_symm_single_alg_equiv,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.scalar_tensor_equiv-tmul,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.scalar_tensor_equiv_symm_single,
+    mathlib.RingTheory.TensorProduct.MonoidAlgebra.MonoidAlgebra.tensor_equiv-single-tmul-single)
 
-pub ruleset unmarked = (mathlib.GroupTheory.CoprodI.Monoid.CoprodI.Word.summand_action,
-    mathlib.GroupTheory.PushoutI.Monoid.PushoutI.NormalWord.summand_action)
+pub ruleset gcongr = (mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.supported_mono)
+
+pub ruleset grw_rules = (mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra.supported_mono)

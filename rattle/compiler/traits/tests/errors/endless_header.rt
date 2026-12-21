@@ -1,23 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this impl applies to some of the same types as `app::impl-Endless-for-X-2`
+ --> endless_header.rt:8:1
+  |
+8 | impl<X: Endless> Endless for X {}
+  | ^
 
-// The header's search has two impls to try at each depth.
+error: this impl applies to some of the same types as `app::impl-Endless-for-X`
+ --> endless_header.rt:9:1
+  |
+9 | impl<X: Endless> Endless for X {}
+  | ^
 
-trait Endless {}
+error: this type has a bound on a lifetime that its trait's declaration lacks
+  --> endless_header.rt:20:5
+   |
+20 |     type Of<'a> = Wrap<X> where X: 'a;
+   |     ^
 
-impl<X: Endless> Endless for X {}
-impl<X: Endless> Endless for X {}
-
-trait Other {}
-
-trait Lends {
-    type Of<'a>: 'a;
-}
-
-struct Wrap<X>(X);
-
-impl<X: Endless + Other> Lends for X {
-    type Of<'a> = Wrap<X> where X: 'a;
-}
-
-fn uses<T: Lends>() {}
+found 3 errors

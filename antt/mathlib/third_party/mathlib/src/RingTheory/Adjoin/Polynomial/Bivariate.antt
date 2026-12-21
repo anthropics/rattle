@@ -1,208 +1,260 @@
--- Copyright (c) 2026 Xavier Généreux, María Inés de Frutos Fernández. All rights reserved.
+-- Copyright (c) 2026 Xavier Généreux. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Généreux, María Inés de Frutos Fernández
+-- Authors: Xavier Généreux, María Inés de Frutos Fernández, Miriam Philipp, Justus Springer, Junyan Xu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bivariate polynomials and adjoining transcendental elements
+-- # Polynomials and adjoining transcendental elements
+--
+-- This file establishes some basic properties about R[s] when `s` is transcendental over `R`.
+-- These are mostly just carried over from the polynomial ring `R [X]`.
+--
+-- ## Main definitions:
+-- * `Polynomial.alg_equiv_of_transcendental`: Given a transcendental element `s : S` over `R`, the
+--   `R`-algebra equivalence between `R [X]` and R[s] given by sending `X` to `s`.
+-- * `Algebra.adjoin-eval_of_transcendental`: If `s : S` is transcendental over `R`,
+--   we get an `R`-algebra homomorphism given by evaluation at some element `c`.
 --
 -- ## Main results
---
--- * `IsAlgebraic.adjoin-singleton`:
---   Given two transcendental elements `a`, `b` over `R`, if one of them, say `a`, is algebraic over
---   R[b] then `b` is algebraic over R[a].
+-- * `Transcendental.euclidean_domain_adjoin`: Given a transcendental element `s : S` over `F`, F[s]
+--   is a euclidean domain.
+-- * `Transcendental.UniqueFactorizationMonoid-adjoin`: Given a transcendental element `s : S` over
+--   `R`, a unique factorization monoid, R[s] is a unique factorization monoid as well.
 
 use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-add_hom_class
-use mathlib.Algebra.Algebra.NonUnitalHom.AlgHom
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-algebra, Subalgebra-coded, Subalgebra-set_like, Subalgebra-set_like-sort,
-    Subalgebra-to_algebra, Subalgebra-to_semiring
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-use mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra
-from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
-use mathlib.Algebra.Group.Monoid.NPow
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-subring_class
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-coe_adjoin_aux_singleton_set
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain
 from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain
+from mathlib.Algebra.Ring.Divisibility.Basic use map-dvd_iff
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Ring use algebra_homs, fields, polynomials, subalgebras
 from mathlib.Prelude.Algebra use
-    AlgEquiv-coded, AlgEquiv-equiv_like, AlgEquiv-fun_like, AlgEquiv-fun_like-coe,
-    AlgEquiv-ring_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe,
-    AlgHom-ring_hom_class, Algebra, Algebra-id, Algebra-to_smul, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add,
-    Distrib-to_mul, IsScalarTower, IsScalarTower-right, MonoidWithZeroHomClass-to_monoid_hom_class,
-    MonoidWithZeroHomClass-to_zero_hom_class, MulOne-to_one, MulOneClass-to_mul_one,
-    MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Polynomial-coded, Polynomial-comm_semiring,
-    Polynomial-has_add, Polynomial-has_module, Polynomial-has_zero, Polynomial-semiring, Ring,
-    Ring-to_semiring, RingHom-fun_like-coe, RingHomClass-to_monoid_with_zero_hom_class,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring, algebra_map,
-    distrib_of_semiring, map-add, map-mul, map-ne-zero_iff, map-pow, ◌[X], ◌≃ₐ⟨◌⟩◌, 𝐂◌
+    AddGroupWithOne-to_add_group, AddSubgroupClass-sub, Algebra, Algebra-id, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero, Field,
+    Field-to_comm_ring, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup, algebra_map, map-sub, 𝐗, ∣◌∣, ◌[X],
+    ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, Subtype, ap, ap₂, obtain, refl, sym, Σ_coded, ≡_mere, ↥◌, ◌*◌, ◌+◌,
-    ◌^◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use EquivLike-to_fun_like, SetLike-has_membership, ｛◌｝ˢ
+    Coded, El-coded, ap, ap₂, in_and, obtain, refl, subst, sym, Σ_coded, ∥∥₁_mere, 𝟘, -◌, ↥◌, ◌-◌,
+    ◌↔◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijectiveᵖ, Fact, ｛◌｝ˢ
 from mathlib.RingTheory.Adjoin.Polynomial.Basic use Algebra-comm_ring_adjoin_singleton
-from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
-pub mod IsAlgebraic where
-  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold, «unfold»
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+from mathlib.RingTheory.Algebraic.Defs use Transcendental, Transcendentalᵖ
+from mathlib.RingTheory.Polynomial.UniqueFactorization use Polynomial-unique_factorization_monoid
+use mathlib.RingTheory.UniqueFactorizationDomain.Basic.MulEquiv
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid, UniqueFactorizationMonoid-to_well_founded, WfDvdMonoid
+use std.Logic.Iff
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use non_unital_alg_hom_class
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
+pub mod Algebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      adjoin, coe_adjoin_aux_singleton_set, mem-adjoin_of_mem
+  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Algebra use
+      adjoin-mem_exists_aeval, comm_ring_adjoin_singleton
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
 
 pub mod Polynomial where
   pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval-C, aeval-monomial, aeval·, algebra_of_algebra, coe-aeval-mk_apply
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use induction_on', monomial·, semiring
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map, map-monomial
-  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use
-      aeval-algebra_map_apply, aeval-map-algebra_map
-  pub from mathlib.RingTheory.PolynomialAlgebra.Polynomial use algebra
+      aeval-Subalgebra-coe, aeval-X, aeval·
+  pub from mathlib.Algebra.Polynomial.Div.Polynomial use dvd_iff_IsRoot
+  pub from mathlib.RingTheory.Polynomial.UniqueFactorization.Polynomial use
+      unique_factorization_monoid
   unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      map_alg_equiv, map_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map_ring_hom
-  unfoldable pub from mathlib.RingTheory.Adjoin.Polynomial.Transcendental.Polynomial use
-      alg_equiv_of_transcendental
+      aeval, aeval_equiv, eval₂_alg_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval₂_ring_hom'
 
-  pub mod Bivariate where
-    pub from mathlib.Algebra.Polynomial.Bivariate.Polynomial.Bivariate use aeval-eq-map-swap, swap
+  pub mod IsRoot where
+    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use def
 
-mod Root where
-  pub from mathlib.RingTheory.Algebraic.Defs use Transcendental
+mod RingEquiv where
+  pub from mathlib.Algebra.EuclideanDomain.Basic.RingEquiv use euclidean_domain
+  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use of_bijective
+
+mod Subalgebra where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use algebra, to_ring
+  pub from mathlib.RingTheory.Algebraic.Basic.Subalgebra use Transcendental-iff_Transcendental-val
+
+pub mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+
+pub mod Transcendental where
+  pub from mathlib.RingTheory.Algebraic.Basic.Transcendental use iff_Injective
 
 pub mod Polynomial where
-  pub mod Bivariate where
-    pub mod Transcendental where
-      mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-          ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ {x : A} (hx : Root.Transcendental R x) where
-        -- The `AlgEquiv` between R[X][Y] and R[a][Y] for some transcendental `a`.
-        unfoldable pub alg_equiv_adjoin : R [X] [X] ≃ₐ⟨ R ⟩ (↥ (Algebra.adjoin R ｛ x ｝ˢ)) [X]
-        alg_equiv_adjoin = map_alg_equiv (alg_equiv_of_transcendental R x hx)
+  -- Given a transcendental element `s : S` over `R`, the `R`-algebra equivalence
+  -- between `R [X]` and R[s] given by sending `X` to `s`.
+  unfoldable pub alg_equiv_of_transcendental {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : Ring S⦄
+      ⦃algRS : Algebra R S⦄ (s : S) (h : Transcendental R s)
+      → R [X] ≃ₐ⟨ R ⟩ ↥ (Algebra.adjoin R ｛ s ｝ˢ)
+  unfolding Bijectiveᵖ ◌∧ᵖ◌
+  alg_equiv_of_transcendental R s h =
+      AlgEquiv.of_bijective
+        (aeval (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem'))
+        (in_and
+          ((Transcendental.iff_Injective ⦃rA = Subalgebra.to_ring (Algebra.adjoin R ｛ s ｝ˢ)⦄
+              ⦃algRA = Subalgebra.algebra (Algebra.adjoin R ｛ s ｝ˢ)⦄).0
+            (Subalgebra.Transcendental-iff_Transcendental-val.1 h))
+          (Surjective.fold λ t.
+            obtain (Algebra.adjoin-mem_exists_aeval R s t.1) λ p e.
+              ∣ (p, Subtype.ext (aeval-Subalgebra-coe p (Algebra.adjoin R ｛ s ｝ˢ) _ ∙ e)) ∣₁))
 
-        pub alg_equiv_adjoin_apply : (p : R [X] [X])
-            → ⟦ alg_equiv_adjoin ⟧ p
-              ≡ ⟦ map_alg_hom (
-                    aeval {R = R} {A = ↥ (Algebra.adjoin R ｛ x ｝ˢ)}
-                      (x, Algebra.self_mem-adjoin-singleton R x)) ⟧
-                  p
-        unfolding AlgEquiv.of_alg_hom AlgEquiv.of_bijective AlgEquiv.to_alg_hom DFunLike.coe
-            alg_equiv_adjoin alg_equiv_of_transcendental map_alg_equiv RingEquiv.of_bijective
-            RingHomClass.to_ring_hom
-        alg_equiv_adjoin_apply p = refl
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : Ring S⦄ ⦃algRS : Algebra R S⦄ (s : S) (h : Transcendental R s) where
+    pub alg_equiv_of_transcendental-coe :
+        RingHomClass.to_ring_hom {α = R [X]} {β = ↥ (Algebra.adjoin R ｛ s ｝ˢ)}
+          (alg_equiv_of_transcendental R s h)
+        ≡ RingHomClass.to_ring_hom (
+            aeval {R = R} {A = ↥ (Algebra.adjoin R ｛ s ｝ˢ)}
+              (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem'))
+    unfolding AlgEquiv.of_bijective DFunLike.coe alg_equiv_of_transcendental RingEquiv.of_bijective
+        RingHomClass.to_ring_hom
+    alg_equiv_of_transcendental-coe = refl
 
-        pub alg_equiv_adjoin-swap-eq-aeval : (p : R [X] [X])
-            → let instance ix = algebra R (↥ (Algebra.adjoin R ｛ x ｝ˢ)) in
-              ⟦ alg_equiv_adjoin ⟧ (⟦ swap {R = R} ⟧ p)
-              ≡ aeval· (𝐂 (x, Algebra.self_mem-adjoin-singleton R x)) p
-        unfolding AlgEquiv.of_alg_hom AlgEquiv.of_bijective AlgEquiv.to_alg_hom DFunLike.coe
-            alg_equiv_adjoin alg_equiv_of_transcendental map_alg_equiv map_alg_hom map_ring_hom
-            RingEquiv.of_bijective RingHomClass.to_ring_hom
-        alg_equiv_adjoin-swap-eq-aeval p =
-            sym (aeval-eq-map-swap (x, Algebra.self_mem-adjoin-singleton R x) p)
+    pub alg_equiv_of_transcendental_apply : (f : R [X])
+        → ⟦ alg_equiv_of_transcendental R s h ⟧ f
+          ≡ aeval· (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem') f
+    unfolding AlgEquiv.of_bijective DFunLike.coe alg_equiv_of_transcendental RingEquiv.of_bijective
+        RingHomClass.to_ring_hom
+    alg_equiv_of_transcendental_apply f = refl
 
-    pub aeval-aeval-eq-aeval-alg_equiv_adjoin {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-        ⦃algRA : Algebra R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄
-        ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A B⦄ {x : A} (y : B)
-        (hx : Root.Transcendental R x) (p : R [X] [X])
-        → let instance iy = algebra R (↥ (Algebra.adjoin R ｛ y ｝ˢ)) in
-          aeval· {R = ↥ (Algebra.adjoin R ｛ y ｝ˢ)}
-            (⟦ algebra_map A B ⟧ x)
-            (aeval· (𝐂 (y, Algebra.self_mem-adjoin-singleton R y)) p)
-          ≡ aeval· y (⟦ Polynomial.Bivariate.Transcendental.alg_equiv_adjoin hx ⟧ p)
-    unfolding AlgEquiv.of_alg_hom AlgEquiv.of_bijective AlgEquiv.to_alg_hom
-        Polynomial.Bivariate.Transcendental.alg_equiv_adjoin alg_equiv_of_transcendental
-        map_alg_equiv map_alg_hom map_ring_hom RingEquiv.of_bijective RingHomClass.to_ring_hom
-        Subsemiring.subtype
-    aeval-aeval-eq-aeval-alg_equiv_adjoin {R} {A} ⦃algRA⦄ {B} {x} y hx p =
-        let S = Algebra.adjoin R ｛ y ｝ˢ in
-        let X = Algebra.adjoin R ｛ x ｝ˢ in
-        let instance iy = algebra R (↥ S) ⦃algRA = Subalgebra.algebra S⦄ in
-        let l' = Subalgebra.to_algebra X in
-        let instance ix = algebra_of_algebra ⦃algRA = Subalgebra.algebra X⦄ in
-        let h₁ = Algebra.self_mem-adjoin-singleton R y in
-        let c = 𝐂◌ (y, h₁) in
-        let ax = ⟦ algebra_map A B ⟧ x in
-        let e = Polynomial.Bivariate.Transcendental.alg_equiv_adjoin hx in
-        induction_on' {motive = λ p. aeval· ax (aeval· c p) ≡ aeval· ⦃algRA = l'⦄ y (⟦ e ⟧ p)} p
-          (λ p' q hp hq.
-            ap (aeval· ax) (map-add ⦃ahF = AlgHom.add_hom_class⦄ (aeval c) p' q)
-            ∙ map-add ⦃ahF = AlgHom.add_hom_class⦄ (aeval {R = ↥ S} ax) _ _
-            ∙ ap₂ ◌+◌ hp hq
-            ∙ sym (
-                ap (aeval· ⦃algRA = l'⦄ y) (map-add e p' q)
-                ∙ map-add ⦃ahF = AlgHom.add_hom_class⦄ (aeval ⦃algRA = l'⦄ y) _ _))
-          λ n a.
-            let rhs = aeval· ⦃algRA = l'⦄ y (⟦ e ⟧ (monomial· n a)) in
-            coe 1 0 (i. aeval· ax (aeval-monomial c {n = n} {r = a} i) ≡ rhs)
-              unfold DFunLike.coe in
-                let instance irB =
-                  NPow.to_pow ⦃npM = (CommRing.to_comm_semiring {α = B}).to_npow⦄ in
-                let cn = ◌^◌ ⦃i = NPow.to_pow ⦃npM = (semiring).to_npow⦄⦄ c n in
-                coe 1 0
-                  (i.
-                    map-mul ⦃mhF = AlgHom.mul_hom_class⦄ (aeval {R = ↥ S} ax)
-                      (map (algebra_map R (Subtype (Membership.memᵖ S)) ⦃i = Subalgebra.algebra S⦄)
-                        a)
-                      cn i
-                    ≡ rhs)
-                  (coe 1 0 (i. aeval-map-algebra_map (↥ S) ax a i * aeval· ax cn ≡ rhs) (
-                    coe 1 0 (i. aeval-algebra_map_apply B x a i * aeval· ax cn ≡ rhs) (
-                      coe 1 0
-                        (i.
-                          ⟦ algebra_map A B ⟧ (aeval· x a) * map-pow (aeval {R = ↥ S} ax) c n i
-                          ≡ rhs)
-                        (coe 1 0
-                          (i.
-                            ⟦ algebra_map A B ⟧ (aeval· x a) * aeval-C {R = ↥ S} ax (y, h₁) i ^ n
-                            ≡ rhs)
-                          unfold DFunLike.coe SetLike.coe Subsemiring.of_class ◌∈ᵖ◌ in
-                            let h₃ =
-                              Algebra.mem-adjoin_of_mem ⦃algRA = algRA⦄
-                                (Algebra.coe_adjoin_aux_singleton_set x).mem' in
-                            coe 1 0
-                              (i.
-                                ⟦ algebra_map A B ⟧ (aeval· x a) * y ^ n
-                                ≡ aeval· ⦃algRA = l'⦄ y (
-                                    map-monomial ⦃sS = Subalgebra.to_semiring X⦄
-                                      (RingHomClass.to_ring_hom ⦃sβ = _⦄
-                                        (aeval ⦃sA = _⦄ ⦃algRA = Subalgebra.algebra X⦄ (x, h₃)))
-                                      {n = n} {a = a} i))
-                              (coe 1 0
-                                (i.
-                                  ⟦ algebra_map A B ⟧ (aeval· x a) * y ^ n
-                                  ≡ aeval-monomial ⦃algRA = l'⦄ y {n = n}
-                                      {r = aeval· ⦃sA = _⦄ ⦃algRA = Subalgebra.algebra X⦄ (x, h₃) a}
-                                      i)
-                                (coe 1 0
-                                  (i.
-                                    ⟦ algebra_map A B ⟧ (aeval· x a) * y ^ n
-                                    ≡ ⟦ algebra_map A B ⟧
-                                        (coe-aeval-mk_apply {p = a} x {S = X} h₃ i)
-                                      * y ^ n)
-                                  refl))))))
+    pub alg_equiv_of_transcendental_apply_X :
+        ⟦ alg_equiv_of_transcendental R s h ⟧ 𝐗
+        ≡ (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem')
+    unfolding AlgEquiv.of_bijective DFunLike.coe alg_equiv_of_transcendental RingEquiv.of_bijective
+        RingHomClass.to_ring_hom
+    alg_equiv_of_transcendental_apply_X = aeval-X _
 
-pub mod IsAlgebraic where
-  pub adjoin-singleton {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-      ⦃algRA : Algebra R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄
-      ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A B⦄ {x : A} {y : B} (hx : Transcendental R x)
-      (hy : Transcendental R y) (h : IsAlgebraic (↥ (Algebra.adjoin R ｛ x ｝ˢ)) y)
-      → IsAlgebraic (↥ (Algebra.adjoin R ｛ y ｝ˢ)) (⟦ algebra_map A B ⟧ x)
-  adjoin-singleton {A} {B} {x} {y} hx hy h = obtain (IsAlgebraic.unfold h) λ f (n, e).
-      let a = Polynomial.Bivariate.Transcendental.alg_equiv_adjoin hx in
-      let b = Polynomial.Bivariate.Transcendental.alg_equiv_adjoin hy in
-      let c = Polynomial.Bivariate.swap in
-      let d = AlgEquiv.symm a in
-      fold (
-        ∣ (⟦ b ⟧ (⟦ c ⟧ (⟦ d ⟧ f)),
-          ((map-ne-zero_iff b (AlgEquiv.injective b)).1 (
-            (map-ne-zero_iff c (AlgEquiv.injective c)).1
-              ((map-ne-zero_iff d (AlgEquiv.injective d)).1 n)),
-          ap (Polynomial.aeval· (⟦ algebra_map A B ⟧ x))
-              (Polynomial.Bivariate.Transcendental.alg_equiv_adjoin-swap-eq-aeval hy (⟦ d ⟧ f))
-            ∙ Polynomial.Bivariate.aeval-aeval-eq-aeval-alg_equiv_adjoin y hx (⟦ d ⟧ f)
-            ∙ ap (Polynomial.aeval· y) (AlgEquiv.apply_symm_apply a f)
-            ∙ e)) ∣₁)
+    pub alg_equiv_of_transcendental_symm_aeval : (f : R [X])
+        → ⟦ AlgEquiv.symm (alg_equiv_of_transcendental R s h) ⟧
+            (aeval· (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem') f)
+          ≡ f
+    alg_equiv_of_transcendental_symm_aeval f =
+        sym (
+          ap (DFunLike.coe (AlgEquiv.symm (alg_equiv_of_transcendental R s h)))
+            (alg_equiv_of_transcendental_apply f))
+        ∙ AlgEquiv.symm_apply_apply (alg_equiv_of_transcendental R s h) f
+
+    pub alg_equiv_of_transcendental_symm_gen :
+        ⟦ AlgEquiv.symm (alg_equiv_of_transcendental R s h) ⟧
+          (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem')
+        ≡ 𝐗
+    alg_equiv_of_transcendental_symm_gen =
+        let x : ↥ Algebra.adjoin R ｛ s ｝ˢ =
+          (s, Algebra.mem-adjoin_of_mem (Algebra.coe_adjoin_aux_singleton_set s).mem') in
+        grind only (aeval-X {R = R} x, alg_equiv_of_transcendental_symm_aeval 𝐗)
+
+pub mod Algebra where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : Ring S⦄ ⦃algRS : Algebra R S⦄ (s : S) where
+    -- If `s : S` is transcendental over `R`, we get an `R`-algebra homomorphism given by
+    -- evaluation at some element `c`.
+    --
+    -- For the more general case where `s` is not nec. transcendental see
+    -- `Algebra.adjoin-lift_singleton`.
+    unfoldable pub adjoin-eval_of_transcendental {μ} :
+        {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄
+        (ht : Transcendental R s) (c : T)
+        → ↥ (adjoin R ｛ s ｝ˢ) →ₐ⟨ R ⟩ T
+    adjoin-eval_of_transcendental ht c =
+        AlgHom.comp (Polynomial.aeval c)
+          (AlgEquiv.to_alg_hom (AlgEquiv.symm (Polynomial.alg_equiv_of_transcendental R s ht)))
+
+    pub adjoin-eval_of_transcendental-aeval {μ} :
+        {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ {p : R [X]}
+        (ht : Transcendental R s) (c : T)
+        → ⟦ adjoin-eval_of_transcendental ht c ⟧
+            (Polynomial.aeval· (s, mem-adjoin_of_mem (coe_adjoin_aux_singleton_set s).mem') p)
+          ≡ Polynomial.aeval· c p
+    unfolding AlgEquiv.to_alg_hom AlgHom.comp adjoin-eval_of_transcendental DFunLike.coe
+        RingHomClass.to_ring_hom
+    adjoin-eval_of_transcendental-aeval {p} ht c =
+        rw (Polynomial.alg_equiv_of_transcendental_symm_aeval s ht p)
+
+    pub adjoin-eval_of_transcendental-eq-zero_iff :
+        (ht : Transcendental R s) (x : ↥ (adjoin R ｛ s ｝ˢ)) (c : R)
+        → ⟦ adjoin-eval_of_transcendental ht c ⟧ x ≡ 𝟘
+          ↔ (s, mem-adjoin_of_mem (coe_adjoin_aux_singleton_set s).mem')
+              - ⟦ algebra_map R (↥ (adjoin R ｛ s ｝ˢ)) ⟧ c
+            ∣ x
+    unfolding AlgEquiv.to_alg_hom AlgHom.comp adjoin-eval_of_transcendental of_id DFunLike.coe
+        Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval Polynomial.eval₂_alg_hom
+        Polynomial.eval₂_ring_hom' RingHomClass.to_ring_hom
+    adjoin-eval_of_transcendental-eq-zero_iff ht x c =
+        let A = adjoin R ｛ s ｝ˢ in
+        let e = AlgEquiv.symm (Polynomial.alg_equiv_of_transcendental R s ht) in
+        let p : ↥ A = (s, mem-adjoin_of_mem (coe_adjoin_aux_singleton_set s).mem') in
+        let q = ⟦ algebra_map R (↥ A) ⟧ c in
+        let h : ⟦ e ⟧ (p - q) ≡ 𝐗 - 𝐂 c =
+          map-sub
+            ⦃amhF = (AlgHom.non_unital_alg_hom_class
+              ⦃algRA = Subalgebra.algebra A⦄).to_add_monoid_hom_class⦄
+            e p q
+          ∙ ap₂ ◌-◌ (Polynomial.alg_equiv_of_transcendental_symm_gen s ht)
+              (AlgEquiv.commutes e c) in
+        Iff.trans (Iff.symm (Iff.trans Polynomial.dvd_iff_IsRoot Polynomial.IsRoot.def)) (
+          subst (λ y. (y ∣ ⟦ e ⟧ x) ↔ ((p - q) ∣ x)) h
+            (map-dvd_iff ⦃meF = AlgEquiv.alg_equiv_class.to_mul_equiv_class⦄ e))
+
+-- ### Instances
+
+pub mod Transcendental where
+  -- Given a transcendental element `s : S` over `F`, F[s] is a euclidean domain.
+  abbrev pub euclidean_domain_adjoin {ℓ κ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄
+      ⦃algFS : Algebra F S⦄ {s : S} (h : Transcendental F s)
+      → EuclideanDomain (↥ (Algebra.adjoin F ｛ s ｝ˢ))
+  euclidean_domain_adjoin {F} {s} h = RingEquiv.euclidean_domain (AlgEquiv.to_ring_equiv (
+      AlgEquiv.symm (Polynomial.alg_equiv_of_transcendental F s h)))
+
+pub mod Subtype where
+  instance abbrev pub euclidean_domain {ℓ κ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄
+      ⦃algFS : Algebra F S⦄ {s : S} ⦃h : Fact (Transcendentalᵖ F s)⦄
+      → EuclideanDomain (↥ (Algebra.adjoin F ｛ s ｝ˢ))
+  euclidean_domain {s} ⦃h⦄ = record (Transcendental.euclidean_domain_adjoin h.out') {
+    to_comm_ring = Algebra.comm_ring_adjoin_singleton s;
+  }
+
+pub from Subtype use euclidean_domain as Subtype-euclidean_domain
+
+pub mod Transcendental where
+  -- Given a transcendental element `s : S` over `R`, a unique factorization monoid,
+  -- R[s] is a unique factorization monoid as well.
+  pub UniqueFactorizationMonoid-adjoin {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : Ring S⦄
+      ⦃algRS : Algebra R S⦄ ⦃ufmR : UniqueFactorizationMonoid R⦄ {s : S} (h : Transcendental R s)
+      → UniqueFactorizationMonoid (↥ (Algebra.adjoin R ｛ s ｝ˢ))
+  UniqueFactorizationMonoid-adjoin {R} {s} h =
+      MulEquiv.unique_factorization_monoid
+        (AlgEquiv.to_mul_equiv (Polynomial.alg_equiv_of_transcendental R s h))
+        Polynomial.unique_factorization_monoid
+
+pub mod Subtype where
+  instance pub unique_factorization_monoid {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : Ring S⦄
+      ⦃algRS : Algebra R S⦄ ⦃ufmR : UniqueFactorizationMonoid R⦄ {s : S}
+      ⦃h : Fact (Transcendentalᵖ R s)⦄
+      → UniqueFactorizationMonoid (↥ (Algebra.adjoin R ｛ s ｝ˢ))
+  unique_factorization_monoid = Transcendental.UniqueFactorizationMonoid-adjoin Fact.out
+
+pub from Subtype use unique_factorization_monoid as Subtype-unique_factorization_monoid
+
+pub mod Transcendental where
+  pub WfDvdMonoid-adjoin {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : Ring S⦄
+      ⦃algRS : Algebra R S⦄ ⦃ufmR : UniqueFactorizationMonoid R⦄ {s : S} (ht : Transcendental R s)
+      → WfDvdMonoid (↥ (Algebra.adjoin R ｛ s ｝ˢ))
+  WfDvdMonoid-adjoin ht =
+      UniqueFactorizationMonoid-to_well_founded ⦃i = UniqueFactorizationMonoid-adjoin ht⦄
+
+-- ── rulesets
+pub ruleset simps = (Polynomial.alg_equiv_of_transcendental-coe,
+    Polynomial.alg_equiv_of_transcendental_apply, Polynomial.alg_equiv_of_transcendental_symm_aeval,
+    Algebra.adjoin-eval_of_transcendental-aeval, Polynomial.alg_equiv_of_transcendental_symm_gen)

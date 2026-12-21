@@ -1,1867 +1,1168 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The seal: the trait [`Sem`], and the plain data that crosses it (sections 2 and 19).
+//! The rule for a split (section 5).
 //!
-//! Everything that this crate learns of a core term, it learns by an operation of [`Sem`]. The
-//! operations come in five kinds: the judgments (19.2), which answer; the constructions (19.4),
-//! which build values from values and answer nothing; the declared facts (19.5), which are data
-//! with no term in them; the builders (19.6), which write a term that nobody here can read; and
-//! [`Sem::first_stop`] (19.7).
+//! One rule serves every split of a function's tree, indexed or not (10.1), an absurd split (4.8) and an
+//! `ind` node (11.6) among them. [`split`] asks 5.1's premises and makes the node's record; [`case`] makes
+//! each case's state (5.2) and has its equations taken; [`begin`] is the part of 5.2 that 11.7's state
+//! shares. The terms are [`crate::lower`]'s.
 //!
-//! **The operations of section 13 and of 20.7** are all provided. They serve two checks of antt's own work, neither of which
-//! refuses a text ([`crate::statement`]): [`Sem::states_clauses`] and [`Sem::tests_leaves`] say which is made;
-//! [`Sem::apart`], [`Sem::the_function`], [`Sem::read_opaque`], [`Sem::put_in`], [`Sem::to_confirm`] and [`Sem::silent`] are asked only
-//! where one is. [`Sem::read_the_block`] alone is of the language.
+//! What sections 14 and 15 add is decided in [`crate::faces`], and called from here: 14.4 (a) among the
+//! premises; a path constructor's cube (14.2); the face check (14.5) of that cube, of every cube that the
+//! split has bound again, and of every cube that a step's Ξ has.
 
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use crate::judge::Key;
-use crate::state::Nodes;
-use crate::stop::{Stop, Stopped};
-use crate::text::{ClauseId, FieldLabel, FunctionId, Kids, PatPlace, PatVar};
-use crate::why::{FailedOf, WhyEntry};
+use crate::deriv::{
+    CaseStart, DataHead, Frame, NodeAt, Outcome, Split, SplitForm, SplitParts, Taken,
+};
+use crate::faces;
+use crate::judge::{self, Formed};
+use crate::lower::{self, carry};
+use crate::rec::at_or_beneath;
+use crate::rec::descent::{Written, field_of_a_pattern};
+use crate::sem::{
+    Ask, Asked, At, Bound, Con, Copied, Declared, Dom, ElimHead, FaceKind, Hint, Lv, Premise, Rule,
+    SegEntry, Sem, SortOf, Tm, Typed, Types, V, Var,
+};
+use crate::state::{
+    CaseInHand, Cube, Entry, Equation, EquationAt, Face, FieldNow, InAStep, Label, NodeKind,
+    NodeRecord, Part, Parts, Present, Recursion, Role, Slot, Standing, State, TargetPlace,
+    Variable,
+};
 
-/// What an operation that can stop gives back (19.7). The only use of a [`Stop`] is `?`.
-pub type Ask<T> = Result<T, Stop>;
+use crate::text::{Function, Pat, PatPlace, PatStep, PatVar, Pool, Unserved};
+use crate::tree::{self, Alive};
+use crate::unify;
+use crate::why::{Ended, HeadKind, Invariant, Made, Why};
 
-/// A value with its type (2.1: the deciding code holds a core term only so).
-#[derive(Clone, Copy)]
-pub struct Typed<V> {
-    /// The value.
-    pub value: V,
-    /// Its type, a value too.
-    pub ty: V,
-}
+const EMISSION: Asked = Asked {
+    rule: Rule::Lowering,
+    premise: Premise::Emission,
+};
 
-impl<V: Copy> Typed<V> {
-    /// A type as a value with its type, where what is told of a question wants one: it stands as its own
-    /// type.
-    pub fn a_type(ty: V) -> Typed<V> {
-        Typed { value: ty, ty }
-    }
-}
-
-/// What a question of dependence is asked of (6.2): a type, or a value with its type.
-#[derive(Clone, Copy)]
-pub enum Subject<V> {
-    /// "A lives before w": one conversion, of types.
-    Type(V),
-    /// "t : A lives before w": the type's conversion, then the value's.
-    Value(Typed<V>),
-}
-
-impl<V: Copy> Subject<V> {
-    /// The type that 6.2 asks first: the subject itself, or the value's type.
-    pub fn ty(&self) -> V {
-        match *self {
-            Subject::Type(ty) => ty,
-            Subject::Value(t) => t.ty,
-        }
-    }
-}
-
-/// The family of types that cross the interface (19.1): the associated types alone.
+/// The split of x (5.1): plain, absurd (4.8: `alive` is empty) or `ind` (11.6: `node` is there). It asks
+/// 5.1's premises in their order, records the node (3.5), makes the [`Split`] and its motive
+/// ([`crate::lower::motive`]), compiles the cases in the declaration's order by [`case`], each with the
+/// earlier methods in hand (9.4), and emits by [`crate::lower::split`].
 ///
-/// Every DATA type of this crate is generic over the family; every FUNCTION is generic over
-/// [`Sem`], and takes data at `S::T`. The two are apart because the real implementation of [`Sem`]
-/// holds the elaborator on loan, and so has a lifetime that is shorter wherever the elaborator calls
-/// back from inside a body (19.8): a `Nodes<Judge<'e>>` could not be handed to a `Judge<'s>`. A
-/// family is implemented by a marker that holds no loan, and both have the same one. The seal holds:
-/// parametricity is over these types.
-pub trait Types {
-    /// A value. No `Eq`, `Ord`, `Hash`, `Debug`, `Display` or `'static`: each would read a spelling
-    /// (19.1, "Why not even `Eq` or `Debug`").
-    type V: Copy;
-    /// A face: a cofibration (14.1).
-    type Cof: Copy;
-    /// A declared data type.
-    type Sort: Copy + Eq;
-    /// A declared constructor.
-    type Con: Copy + Eq;
-    /// A declared record type.
-    type Record: Copy + Eq;
-    /// A field of a record type.
-    type Field: Copy + Eq;
-    /// A metavariable: only to be put into `WaitsOn` (18.3).
-    type Meta: Copy;
-    /// A span of text.
-    type At: Copy;
-    /// A value under one binder.
-    type Clo: Copy;
-    /// A level.
-    type Lv: Copy;
-    /// An emitted term (19.6): made, never read.
-    type Tm: Clone;
-    /// The identity of a binder that this crate itself made, by [`Sem::fresh`],
-    /// [`Sem::fresh_dims`] or [`Sem::copy`]. A variable of Γ has none (3.2, 19.2). Where a match
-    /// stands inside another's body (section 12), the outer match's binders are of Γ⁺: it is the
-    /// implementation that starts the inner match, and it answers for them as for Γ.
-    type Var: Copy + Eq;
-    /// Which limit was met: only to be put into `Limit` (18.3).
-    type Limit: Copy;
-    /// The kernel's refusal, whole: only to be put into `KernelRefused` (18.4).
-    type Kernel;
+/// `at` is the span of the pattern that asked for the split; at an absurd split, of the clause. At an
+/// `ind` node 11.5's premises have been asked by [`crate::rec::place`], and `node` holds their yeses; at any
+/// other split 15.2's premise is asked here, of x.
+pub fn split<S: Sem>(
+    s: &mut S,
+    f: &Function<S::T>,
+    mut st: State<S::T>,
+    x: Var<S>,
+    at: At<S>,
+    node: Option<NodeAt<S::T>>,
+    alive: Vec<Alive<S::T>>,
+    mut unserved: Unserved,
+) -> Made<S, Tm<S>> {
+    let rule = match &node {
+        Some(_) => Rule::Ind,
+        None if alive.is_empty() => Rule::AbsurdSplit,
+        None => Rule::Split,
+    };
+    let at_the_root = st.root_bound_from.take();
+    let in_a_step = st.step_names.take();
+    let alone = node.is_none() && in_a_step.is_none() && unserved.pools.is_empty();
+    let (mut split, declared) = premises(s, &mut st, x, at, node, rule)?;
+    if alone && !declared.path_constructors {
+        let kept = kept_at(&st, &split);
+        split = split.keeping(kept);
+    }
+    let head = st.asked(lower::motive(s, &split), s, EMISSION, &[], at)?;
+    if declared.path_constructors {
+        // 11.3, "Beneath a split at a higher inductive type": what is left in all the cases together.
+        unserved.pools.push(Pool {
+            node: split.parts().node.0,
+            calls: unserved.own.clone(),
+        });
+    }
+
+    let mut methods = Vec::with_capacity(declared.cons.len());
+    #[cfg(antt_second_reading)]
+    crate::flip::last_case_first(
+        s,
+        (f, &st),
+        (&split, &head, &declared),
+        (rule, at),
+        (&alive, &unserved),
+        &mut methods,
+    )?;
+    for con in methods.len()..declared.cons.len() {
+        let here = Case {
+            split: &split,
+            head: &head,
+            declared: &declared,
+            con,
+            earlier: &methods,
+            rule,
+            at,
+        };
+        let in_the_case = st.copied(s);
+        match case(s, f, in_the_case, here, &alive, &unserved) {
+            // Only to word the refusal, in the second run of a refused declaration (18.2): a case that is refused as missing (4.8)
+            // has refused the match, and its refusal is what this split gives back. First the cases after it are gone
+            // through, so that the refusal can list every clause that is wanted.
+            Err(Ended::Refused(failed))
+                if failed.is_a_missing_case() && !declared.path_constructors && s.seeking() =>
+            {
+                let so_far = Case {
+                    split: &split,
+                    head: &head,
+                    declared: &declared,
+                    con,
+                    earlier: &methods,
+                    rule,
+                    at,
+                };
+                s.apart(|s| {
+                    s.reading_no_body(|s| {
+                        s.scope(|s| the_later_cases(s, f, &st, so_far, &alive, &unserved));
+                    });
+                });
+                return Err(failed.into());
+            }
+            method => methods.push(method?),
+        }
+    }
+    let from = lower::bound_beneath_the_eliminator(&split, &st.delta);
+    let term = match (from, at_the_root, in_a_step) {
+        (Some(from), Some(bound_from), _) => {
+            bound_from.set(from);
+            lower::split_at_the_root(s, &split, &head, methods, &st.delta[from..])
+        }
+        (Some(_), None, Some(InAStep::Above(y, named))) if y == x => {
+            lower::split_in_a_step(s, &split, head, methods, &named)
+        }
+        (_, None, Some(InAStep::AdmittedOnce))
+            if let Some(outside) = not_bound_again(&split, &st.delta) =>
+        {
+            let named = lower::named_at_the_root(s, &split, &head, &[]);
+            let (e, ty, applied) = st.asked(named, s, EMISSION, &[], at)?;
+            let itself = s.var(e);
+            let eliminator = s.let_eliminator(e, ty.clone(), &head, methods, itself);
+            let once = admitted_once(s, &st.label, &outside, eliminator, ty.clone(), at)?;
+            let once = at_its_binders(s, once, &outside);
+            Ok(s.let_in(e, ty, once, applied))
+        }
+        _ => lower::split(s, &split, &head, methods),
+    };
+    Ok(st.asked(term, s, EMISSION, &[], at)?)
 }
 
-/// The interface between this crate and the one file that sees a term (19.1).
+/// K of 5.4. For each record in one of whose fields x lies: its other fields in Δ₂ whose types can name neither x nor what is bound again. It reads declarations, places and positions.
+fn kept_at<T: Types>(st: &State<T>, split: &Split<T>) -> Vec<T::Var> {
+    let p = split.parts();
+    let mut kept = Vec::new();
+    let place = st.variable(p.x.var).and_then(|x| x.place.as_ref());
+    let Some(place) = place.filter(|_| p.frame.xi.iter().all(|e| e.as_cube().is_none())) else {
+        return kept;
+    };
+    let at_x = st.position(p.x.var).expect("x is live");
+    for node in &st.nodes {
+        let NodeKind::Opening(Some(fields)) = &node.kind else {
+            continue;
+        };
+        let (Parts::Tuple(slots, _), Some(PatStep::Tuple(j, _))) = (
+            &st.label.row(fields.slot).parts,
+            (place.path.get(fields.place.path.len()))
+                .filter(|_| at_or_beneath(place, &fields.place)),
+        ) else {
+            continue;
+        };
+        // (The parameters name what stood before the record. If all of that stands as it stood, nothing has been put for it. No cube is bound again here.)
+        let before = node.telescope.iter().filter(|it| it.part == Part::Before);
+        let before_x = |y| st.delta[..at_x].iter().any(|e| e.binds(y));
+        let parameters_stand = { before }.all(|it| it.cube.is_some() || before_x(it.was));
+        // by field: its variable, if its type names nothing that is bound again
+        let mut clear: Vec<Option<T::Var>> = Vec::with_capacity(slots.len());
+        for (k, rests) in fields.rest_on.iter().enumerate() {
+            let row = st.label.row(slots[k]);
+            let whole = row.own.filter(|_| matches!(row.parts, Parts::Whole));
+            let whole = whole.filter(|y| k != *j && st.position(*y).is_some());
+            clear.push(whole.filter(|y| {
+                before_x(*y)
+                    || ((parameters_stand || !rests.on_parameters)
+                        && rests.on_fields.iter().all(|d| clear[*d].is_some()))
+            }));
+        }
+        kept.extend(clear.into_iter().flatten().filter(|y| !before_x(*y)));
+    }
+    kept
+}
+
+/// The entries of `delta` that the node does not bind again, if each is a variable.
+pub(crate) fn not_bound_again<T: Types>(
+    split: &Split<T>,
+    delta: &[Entry<T>],
+) -> Option<Vec<SegEntry<T>>> {
+    let p = split.parts();
+    let again = |e: &Entry<T>| {
+        e.binds(p.x.var) || (p.reach.iter().chain(&p.frame.xi)).any(|x| x.key() == e.key())
+    };
+    (delta.iter().filter(|e| !again(e)))
+        .map(|e| Some(SegEntry::Variable(e.as_variable()?.bound)))
+        .collect()
+}
+
+/// For a refusal's words alone ([`split`]): `failed` is a case that was refused as missing, with the methods before it. The cases
+/// after it are compiled, and what is missing in them tells itself from inside ([`Sem::is_missing`]); nothing else comes of
+/// them, and nothing comes out. It runs apart ([`Sem::apart`]), in a scope of its own, and no clause's body is read in it
+/// ([`Sem::reading_no_body`]).
 ///
-/// Every answer must be invariant under conversion of the arguments, and every yes preserved by
-/// substitution (2.9, 19.2). All the judgments are read-only: none solves a metavariable (16.4).
-/// After the first stop of a match, every operation that returns an [`Ask`] stops again (19.7).
-pub trait Sem: Sized {
-    /// The family of its types.
-    type T: Types;
-    /// The context's clone, for a refusal (18.2). It stands off the family, since the real one
-    /// names a lifetime that the place where the elaborator keeps a [`Nodes`] does not have. Only a
-    /// [`crate::why::Failed`] holds one.
-    type Here: Clone;
-
-    // ---- 19.2: the judgments
-
-    /// The head form of a type (2.2), answered plainly. Blocked on a metavariable, it stops with "waits"
-    /// (2.11). **The deciding code cannot ask this:** it wants a [`Key`]. [`crate::judge::formed`] asks it
-    /// and refuses at *none*, which is 2.2's rule; [`crate::judge::type_head_or_none`] is for the places
-    /// that 2.2 excepts by name.
-    fn type_head_plainly(&mut self, ty: V<Self>, key: Key) -> Ask<TypeHead<Self::T>>;
-    /// The head form of an element at its type (2.3), answered plainly. The finder of a variable is complete: every
-    /// live variable of Δ at a type that converts is tried by conversion (19.2). **`Variable` and
-    /// `Component` mean something only at a type with more than one element** (2.3's last line): at a
-    /// type with one, which of its spellings is in hand decides the answer. **So the deciding code cannot
-    /// ask this:** it wants a [`Key`], which module `judge` alone can make, and
-    /// [`crate::judge::value_head`] takes the type out of a token that says "more than one element".
-    fn value_head_plainly(&mut self, v: Typed<V<Self>>, key: Key) -> Ask<ValueHead<Self::T>>;
-    /// 2.3b's head form, `ne x s̄`, answered plainly: see [`Neutral`]. `None`: the value is no such neutral, and stays
-    /// *other*. It is asked of a value of which [`Sem::value_head_plainly`] has just said [`ValueHead::Other`], at a type with
-    /// more than one element, firm or not, and by two wrappers of module `judge` alone: [`crate::judge::value_head_for_hanging`],
-    /// for 2.3c's reading, and the one for 2.3e's parts. So the typing of a spine's parts is paid for only in those two
-    /// readings, and no other caller sees the form. A metavariable at the head stops with "waits" (2.11).
-    fn neutral_plainly(&mut self, v: Typed<V<Self>>, key: Key) -> Ask<Option<Neutral<Self::T>>>;
-    /// Whether a type **that has no head form** is an inert neutral (2.3b): its head a live variable of Δ or an assumed
-    /// constant, and no frame in its spine that can fire on any head. It is asked of a type of which
-    /// [`Sem::type_head_plainly`] has just said [`TypeHead::Stuck`]. The yes is kept by conversion and by σ; the no is not,
-    /// and only stops a reading (2.9). Wrapped by [`crate::judge::firm`] and [`crate::judge::no_eta`].
-    fn type_is_inert_plainly(&mut self, ty: V<Self>, key: Key) -> Ask<bool>;
-    /// `a ≡ b : ty` (2.4), answered plainly. Deciding code calls [`crate::judge::converts`], whose
-    /// answers are the tokens that a step's constructor takes (19.3, "Who makes a token").
-    fn converts_plainly(&mut self, a: V<Self>, b: V<Self>, ty: V<Self>) -> Ask<bool>;
-    /// `A ≡ B type` (2.4), answered plainly; wrapped by [`crate::judge::types_convert`].
-    fn types_convert_plainly(&mut self, a: V<Self>, b: V<Self>) -> Ask<bool>;
-    /// The sort of a type (2.5): Kan with its level, or a pretype; never which pretype.
-    fn sort(&mut self, ty: V<Self>) -> Ask<SortOf<Lv<Self>>>;
-    /// Two fresh variables of `ty` convert (2.6), answered plainly; wrapped by
-    /// [`crate::judge::one_element`].
-    fn one_element_plainly(&mut self, ty: V<Self>) -> Ask<bool>;
-    /// `big ⊔ small` normalizes to `big` (2.5): the one judgment on levels. Its no may only refuse (2.9).
-    fn lv_absorbs(&mut self, big: Lv<Self>, small: Lv<Self>) -> Ask<bool>;
-    /// Two dimensions are equal, in the context as it is restricted. Section 2 has no row for it;
-    /// 11.8, 3 compares every column of a call, a dimension's too (15.3's third example).
-    fn dims_equal(&mut self, a: V<Self>, b: V<Self>) -> Ask<bool>;
-    /// 6.4: a fast yes. `true` says that `v` mentions no variable of `seg`, so that the conversion
-    /// of `v` with its copy would hold; `false` says nothing. Its `false` hangs on a spelling, so the
-    /// deciding code must not have it (2.1, 6.5): it wants a [`Key`], which only [`crate::judge`] can
-    /// make, and the implementation only receives. ([`crate::depend::spelled_among`] reads it, and decides nothing.)
-    fn surely_free_of(&mut self, v: V<Self>, seg: &Segment<Self::T>, key: Key) -> bool;
-
-    /// 6.2: while a value is compared with its copy, or with the value that is to stand for it, two elements of an empty type are
-    /// told apart, since a term that names one cannot be written without it.
-    fn compares_with_a_copy(&mut self, _does: bool) {}
-
-    /// 11.3: whether this is the run in which a call may keep a place. It is asked only where the text allows one to.
-    fn a_call_may_keep(&mut self) -> bool {
-        false
-    }
-
-    // ---- 19.4: constructions. Binders and scopes
-
-    /// A new binder in the context, at a type: its identity, and itself as a value.
-    fn fresh(&mut self, ty: V<Self>, hint: Hint<Self::T>) -> (Var<Self>, V<Self>);
-    /// New dimensions in the context: one for each hint.
-    fn fresh_dims(&mut self, hints: &[Hint<Self::T>]) -> Vec<(Var<Self>, V<Self>)>;
-    /// What `f` binds or assumes ends with `f`.
-    fn scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R;
-    /// Restricts the context to a face, for a face check (14.5) or to compute with the value there (14.1). `false`: the face cannot hold here;
-    /// then NOTHING is asked under it: the check holds emptily, and the value stays as it is. It picks no road: a face that is
-    /// false stays false at every instance, and one that turns false at an instance only drops a
-    /// check that had passed at the base. The face is one disjunct: the crate visits each (14.9), and
-    /// a disjunction handed over here is a fault.
-    fn assume(&mut self, face: Cof<Self>) -> Ask<bool>;
-    /// 16.6 (b): the conversion of a face check (14.5) has stopped. One of three answers ([`Waited`]): the
-    /// stop stands; or it was a wait, in a sketch or after a leaf that was left open (9.7), and the check is owed;
-    /// or it was such a wait, and the two differ whatever fills the hole. At the last two THE STOP IS
-    /// FORGOTTEN: this one stop does not stick (19.7). Asked under the face, in the scope in which the
-    /// conversion was asked; deciding code asks through [`crate::judge::a_face_check_stopped`]. As
-    /// provided, every stop stands. (The values are handed over, and no closure: an implementation
-    /// can give the comparison to a unifier of its own, which keeps it waiting on the hole.)
-    fn a_face_check_waits(
-        &mut self,
-        _face: Cof<Self>,
-        _found: V<Self>,
-        _demanded: V<Self>,
-        _goal: V<Self>,
-        _at: At<Self>,
-    ) -> Waited {
-        Waited::Stands
-    }
-    /// 16.6 (b): `checks` asks the faces of the cubes that one node has bound, of the term of the subtree beneath them
-    /// (14.5). Beside what `checks` gives: whether a check that it noted as owed ([`Waited::Owed`]) is owed still when it
-    /// ends. **It answers nothing that deciding code branches on:** [`crate::faces`] goes by it to say with which TERM
-    /// the tree goes on; no state and no refusal hangs on it. As
-    /// provided, nothing is ever owed.
-    fn the_faces_of_a_node<R>(&mut self, checks: impl FnOnce(&mut Self) -> R) -> (R, bool) {
-        (checks(self), false)
-    }
-    /// 16.6 (b): "What rests on an owed face check is stood for." `whole` is `λ Ξ. M`, Ξ from the first of those cubes on,
-    /// and `ty` is `B(Ξ ; G)`, which `whole` has only if the checks that [`Sem::the_faces_of_a_node`] has just said to be
-    /// owed hold. What comes back is a stand-in that has the type `ty` outright, and that `whole` solves once each of them
-    /// has held. Emission: **it answers nothing at all to deciding code.** As provided, `whole` itself.
-    ///
-    /// `above`: the state's binders that stand above the place at which what comes back is put. The implementation's context
-    /// holds more: every binder that a step has removed or bound again stands there still ([`Leaf::live`]). The stand-in is
-    /// made over these and Γ alone: it may name nothing else, since nothing else need be bound above it. With them comes the state's trail, which gives what has left its present value.
-    fn stands_for_what_is_owed(
-        &mut self,
-        whole: Tm<Self>,
-        _ty: Tm<Self>,
-        _above: (&[Var<Self>], &crate::state::Trail<Self::T>),
-        _at: At<Self>,
-    ) -> Ask<Tm<Self>> {
-        Ok(whole)
-    }
-
-    // ---- 19.4: substitutions
-
-    /// Fresh copies of the listed entries, in order: each at its type under the part of the
-    /// substitution made so far (6.1, 6.3).
-    fn copy(&mut self, seg: &Segment<Self::T>) -> Ask<Copied<Self::T>>;
-    /// The substitution that puts these values for these variables, all at once, and is the identity
-    /// elsewhere:
-    /// `[a'/w , refl/q]` (7.9), `[x̂/x]` (5.1), `[⟨c̄⟩/x]` (8.1).
-    fn bind(&mut self, puts: &[(Var<Self>, V<Self>)]) -> Rho<Self::T>;
-    /// Evaluation under a substitution.
-    fn under(&mut self, v: V<Self>, rho: &Rho<Self::T>) -> Ask<V<Self>>;
-    /// [`Sem::under`] of what the crate knows to be a TYPE: an entry's, an equation's, the goal. The answer converts with
-    /// [`Sem::under`]'s. It is told apart for the implementation's sake, as [`Sem::quote_type`] is, and for the same reason:
-    /// an implementation that substitutes by way of a read-back would write a tree here too.
-    fn under_type(&mut self, ty: V<Self>, rho: &Rho<Self::T>) -> Ask<V<Self>> {
-        self.under(ty, rho)
-    }
-    /// A face under a substitution: a cube that is copied or bound again has its faces at the new
-    /// dimensions (14.3).
-    fn under_face(&mut self, face: Cof<Self>, rho: &Rho<Self::T>) -> Ask<Cof<Self>>;
-    /// [`Sem::under`] of the value at a face, which is typed under that face alone. `faces`: the face, and the face under
-    /// `rho`. An implementation that substitutes by way of a read-back reads under the first and evaluates under the second.
-    fn under_at_a_face(
-        &mut self,
-        v: V<Self>,
-        faces: (Cof<Self>, Cof<Self>),
-        rho: &Rho<Self::T>,
-    ) -> Ask<V<Self>> {
-        self.scope(|s| match s.assume(faces.1)? {
-            true => s.under(v, rho),
-            false => Ok(v),
-        })
-    }
-
-    // ---- 19.4: values from values
-
-    /// A value under one binder, at an argument.
-    fn inst(&mut self, c: Clo<Self>, arg: V<Self>) -> Ask<V<Self>>;
-    /// Application; at a dimension too, where `f` is a FUNCTION from 𝕀 (the pretype that
-    /// [`Sem::pi_dim`] makes).
-    fn apply(&mut self, f: V<Self>, arg: V<Self>) -> Ask<V<Self>>;
-    /// `e @ r₁ … rₙ`: an element of an EXTENSION type at all its dimensions together. The boundary
-    /// comes from e's type.
-    fn ext_apply(&mut self, e: V<Self>, dims: &[V<Self>]) -> Ask<V<Self>>;
-    /// `v.f` (4.7, 7.2).
-    fn project(&mut self, v: V<Self>, f: Field<Self>) -> Ask<V<Self>>;
-    /// `c Δc`, for a slot (3.5). A path constructor's dimensions come after its fields.
-    fn con(&mut self, c: Con<Self>, lv: &[Lv<Self>], ps: &[V<Self>], fields: &[V<Self>])
-    -> V<Self>;
-    /// The label of `f`, field k of its type (8.1). Labels are part of the head form. As provided: its place.
-    fn label_of(&self, f: Field<Self>, k: usize) -> FieldLabel<Self::T> {
-        let _ = f;
-        FieldLabel::Place(k)
-    }
-    /// What a record's pattern may write at field k of a declared record (8.1). `label`: where it names that field, to be noted for an editor. As provided: any pattern.
-    fn may_write(
-        &mut self,
-        record: <Self::T as Types>::Record,
-        k: usize,
-        label: Option<At<Self>>,
-    ) -> MayWrite {
-        let _ = (record, k, label);
-        MayWrite::APattern
-    }
-    /// For each field of a declared record, on what its declared type rests (2.8, 5.4).
-    fn fields_rest_on(&mut self, record: <Self::T as Types>::Record) -> Vec<FieldRests>;
-    /// `⟨c̄⟩` at the record type `ty` (8.1).
-    fn tuple(&mut self, ty: V<Self>, fields: &[V<Self>]) -> V<Self>;
-    /// `X {lv} ps indices`: a data type at other indices than a head form gave. x' of 5.1, y' of 11.7
-    /// and every carrying's motive (9.2) want it; [`Sem::quote`] gives the term.
-    fn data_type(
-        &mut self,
-        s: Sort<Self>,
-        lv: &[Lv<Self>],
-        ps: &[V<Self>],
-        indices: &[V<Self>],
-    ) -> V<Self>;
-    /// `Id {level} ty a b`, where `ty : Type level`.
-    fn id_type(&mut self, level: Lv<Self>, ty: V<Self>, a: V<Self>, b: V<Self>) -> V<Self>;
-    /// `refl : Id ty a a`.
-    fn refl_at(&mut self, ty: V<Self>, a: V<Self>) -> V<Self>;
-    /// `a ⊔ b` (9.5).
-    fn lv_join(&mut self, a: Lv<Self>, b: Lv<Self>) -> Lv<Self>;
-    /// 7.12: both sides are literals that stand for `cⁿ a` and `cⁿ b`, at a type with one constructor `c` over itself and one with no field. It says n, a and b
-    /// without going through the layers, or nothing. Either answer gives one verdict, but at a limit, and terms that convert. As provided: nothing.
-    fn shared_layers(&mut self, target: V<Self>, scrutinee: V<Self>) -> Option<Layers<Self::T>> {
-        let _ = (target, scrutinee);
-        None
-    }
-    /// 7.12's `headsⁿ` for these layers, or `sameⁿ`, at a motive in `Type kappa`. Asked only of what [`Sem::shared_layers`] gave.
-    fn heads_at_once(&mut self, layers: &Layers<Self::T>, kappa: Lv<Self>) -> Tm<Self> {
-        let _ = kappa;
-        layers.ap.clone()
-    }
-
-    // ---- 19.4: declarations instantiated
-
-    /// The type of a telescope's next entry, at values for all the earlier ones: with
-    /// `earlier.len() == k`, the type of entry k. See [`Tele`]. Of a family's indices it reads only those values that the entry's declared type names.
-    fn tele_type(&mut self, tele: &Tele<Self::T>, earlier: &[V<Self>]) -> Ask<V<Self>>;
-    /// The entries from `earlier.len()` on as ONE type, at values for the earlier ones: 7.2's
-    /// `L[x]`. With one entry left it is that entry's type; with more, the record type of them, whose
-    /// own fields answer to the telescope's later entries by position and are other `Field`s.
-    fn tele_rest(&mut self, tele: &Tele<Self::T>, earlier: &[V<Self>]) -> Ask<V<Self>>;
-    /// A constructor at levels and parameters (5.2): its fields as a telescope.
-    fn con_tele(&mut self, c: Con<Self>, lv: &[Lv<Self>], ps: &[V<Self>]) -> Ask<ConTele<Self::T>>;
-    /// The indices ū of a constructor's target, at values for all its fields (5.2).
-    fn con_target(
-        &mut self,
-        tele: &ConTele<Self::T>,
-        fields: &[V<Self>],
-    ) -> Ask<Vec<Typed<V<Self>>>>;
-    /// An extension type at dimensions, answered plainly: the family there, and **a row for each face that
-    /// can hold here**, with its value (14.1 (b), 14.2). `dims.len()` is the `dims` of its [`TypeHead::Ext`].
-    /// **How many rows there are is an answer:** whether a cube has a face is read by 3.4, 14.4 and 15.3. It is
-    /// kept by σ if the dimensions are FRESH ones of the crate's own. For by the kernel's rule for the type
-    /// (`ī ⊢ φₕ cof`: antt's docs/kernel/extension-types.md, 1) a face of its boundary is formed from the
-    /// type's own dimensions, 0 and 1 alone, no variable of Γ among them, and one that can never hold is
-    /// refused where the type is written: so at fresh dimensions every face can hold, whatever σ puts for Γ.
-    /// At a dimension of Γ, or at an end, that is not so. **So the deciding code cannot ask this:** it wants a
-    /// [`Key`], and [`crate::judge::opened`] makes the dimensions itself.
-    fn ext_at_plainly(&mut self, ty: V<Self>, dims: &[V<Self>], key: Key) -> Ask<ExtAt<Self::T>>;
-    /// The type of c's method: the eliminator's declared type at `ps`, the motive and the methods
-    /// already emitted. It is read, by head forms, and never built (14.2).
-    fn method_type(
-        &mut self,
-        c: Con<Self>,
-        head: &ElimHead<Self::T>,
-        earlier: &[Tm<Self>],
-    ) -> Ask<V<Self>>;
-    /// The value of an emitted term.
-    fn eval(&mut self, t: &Tm<Self>) -> Ask<V<Self>>;
-
-    // ---- 19.4: the witness, and the context for a refusal
-
-    /// The witness of section 17, answered plainly: a value that converts with the subject (W2)
-    /// and whose read-back names nothing of `from` (W1). None found is a stop, with the fault
-    /// `NoWitness` (17.2). Wrapped by [`crate::judge::witness`], which takes the yes of "lives
-    /// before", so that this cannot be asked before that has been.
-    fn witness_plainly(
-        &mut self,
-        of: Subject<V<Self>>,
-        before: Var<Self>,
-        from: &Segment<Self::T>,
-        client: Client,
-    ) -> Ask<V<Self>>;
-    /// Asked as the FIRST statement of a recursion of this crate's that goes as deep as a VALUE (an
-    /// index read down through constructors and records, 11.5; 6.3's reading; 7.4's search). The
-    /// implementation answers with the kernel's own check of the stack: where too little is left it
-    /// unwinds, the declaration's task catches that, and the declaration is refused for a limit. It
-    /// answers nothing, counts no step and picks no road. (The name is the one by which
-    /// tools/recursion-audit knows a function that checks the stack.)
-    fn probe_stack(&mut self);
-    /// 17.5, tie (4): "a test runs the judgment and the walk together …; a disagreement is a bug that one
-    /// text shows". Told of EVERY answer of "lives before" (6.2), the yes and the no, with what was
-    /// asked. **It answers nothing, and no rule reads it;** it does nothing unless an implementation
-    /// overrides it. One that is run for the tie has the walk run on the subject too, aside, and notes
-    /// a disagreement: a yes with no witness (17.5's completeness), or a no with one (17.1: "has a
-    /// witness" implies "lives before").
-    fn lives_before_answered(
-        &mut self,
-        _subject: Subject<V<Self>>,
-        _before: Var<Self>,
-        _from: &Segment<Self::T>,
-        _yes: bool,
-    ) -> Ask<()> {
-        Ok(())
-    }
-    /// The context as it stands, for a refusal (18.2).
-    fn here(&self) -> Self::Here;
-    /// Whether this is the second run of a refused declaration (18.2). It answers a question about
-    /// the run and none about a term. **It notes as it answers:** a `false` also notes that
-    /// something was left unsought, without which there is no second run. So it is asked exactly
-    /// where a question would be asked for a refusal's sake alone, and nowhere else (19.4).
-    fn seeking(&self) -> bool;
-    /// For the words of 4.8's missing case, in the second run alone ([`Sem::seeking`]): `case` is a missing case, told as the tree
-    /// comes to it, in the tree's order: the one that the first run was refused for, and then each that stands after it
-    /// ([`crate::split::split`]). So the refusal can list every clause that is wanted, and not the first alone. A case of an
-    /// absurd split that is not refuted is told likewise (4.8). It answers nothing. As provided it does nothing.
-    fn is_missing(&mut self, _case: FailedOf<Self>) {}
-    /// For a refusal's words: under a written motive the cases of `c` are gone through next (12.1). Their label holds `c`'s
-    /// fields, and not `c`. It answers nothing. As provided it does nothing.
-    fn turns_to_the_cases_of(&mut self, _c: Con<Self>) {}
-    /// For the same words, in the same run: at the missing case that is told next, an absurd split of `y` (4.8) was tried
-    /// apart and is admitted ([`crate::tree`], `seek_the_empty_arguments`): `elim y [ ]` would do for the clause's body. The
-    /// rules make no such search (4.8): it is made so that the refusal can say the whole clause. It answers nothing. As
-    /// provided it does nothing.
-    fn is_empty(&mut self, _y: WhyEntry<Self::T>) {}
-    /// For the same words, in the same run: runs `trial`, the trial of an absurd split, as a first run would make it: inside it
-    /// [`Sem::seeking`] answers no, and notes nothing. So a trial ends at the first case that is not refuted, tells of no
-    /// missing case, and seeks nothing itself. As provided it only runs it.
-    fn in_a_trial(&mut self, trial: impl FnOnce(&mut Self)) {
-        trial(self);
-    }
-    /// For the same words, in the same run: runs `f` with NO CLAUSE'S BODY READ: inside it [`Sem::body`] gives back, unread,
-    /// something of the type that the body is checked against. Which cases are missing hangs on the patterns and the types
-    /// alone (4.8), and a body that the first run never came to can be refused for a reason of its own, or leave in the
-    /// elaborator what the first run's refusal did not have beside it. As provided it only runs it.
-    fn reading_no_body(&mut self, f: impl FnOnce(&mut Self)) {
-        f(self);
-    }
-    /// Whether a debug build also makes those checks of the crate's own work that compute. They cost steps, and a
-    /// text must take the same steps in every build, so an implementation that counts steps says no
-    /// unless a tool has asked.
-    fn checks_what_computes(&self) -> bool {
-        true
-    }
-    /// In a debug build: the subject is well typed, and names nothing of `gone`, the variables that
-    /// have left Δ (3.9, (i) to (iii); 19.9, 2). A breach is a stop with an internal fault, so the
-    /// answer cannot be read here. An implementation that checks nothing keeps this body (which, alone
-    /// among the operations, answers after a stop too: nothing hangs on it).
-    fn debug_check(&mut self, subject: Subject<V<Self>>, gone: &Segment<Self::T>) -> Ask<()> {
-        let _ = (subject, gone);
-        Ok(())
-    }
-    /// [`Sem::debug_check`] of a subject that costs something to make: `subject` is called only in a run in which the
-    /// check looks at what it is handed. `None`: there is nothing to check. An implementation that checks nothing keeps
-    /// this body.
-    fn debug_check_of(
-        &mut self,
-        subject: impl FnOnce(&mut Self) -> Ask<Option<Subject<V<Self>>>>,
-        gone: &Segment<Self::T>,
-    ) -> Ask<()> {
-        let _ = (subject, gone);
-        Ok(())
-    }
-    /// Told, and nothing is answered: on this match's account the crate has come to hold `bytes` more of memory of its own.
-    /// The implementation counts them against the task's memory, so that a derivation that outgrows it ends as at any
-    /// other limit (18.5), with a verdict, and not with the process. Nothing is given back: what is freed when a case ends
-    /// stays counted.
-    ///
-    /// **Told:** at every step of sections 5, 7 and 8, Ξ as it stood and as it stands, the step's substitution, and a round
-    /// figure for the step's record with its equation ([`crate::state::State::bind_again`]); each copy of a state, for a case, for
-    /// a check of faces or at a recursion node, and each copy of a label ([`crate::state::State::copied`],
-    /// [`crate::state::Label::copied`]); each node's record, at a split and at an opening; each copy of a clause at a case.
-    /// **Not told:** the equations of the parts that Heads and Record put; lists that live no longer than the function
-    /// that makes them; the copy of a state that the second run of a refused declaration makes for its words; a block's
-    /// members' states (11.9). What the implementation holds for the crate (binders, emitted terms) is its own to count.
-    fn holds(&mut self, bytes: usize) {
-        let _ = bytes;
-    }
-    /// Told, and nothing is answered: the crate has worked for about `steps` steps without asking anything that counts them. The
-    /// implementation counts them against the task's limit, so that a search that does not end in time ends as at any limit (18.5).
-    fn takes_steps(&mut self, steps: usize) {
-        let _ = steps;
-    }
-    /// Told, and nothing is answered: the crate is about to put through a value the substitutions of steps that are past
-    /// ([`crate::state::Carried`]). In a debug build the implementation holds that no face that [`Sem::assume`] has assumed is
-    /// in force: there a substitution gives the value as the face restricts it.
-    fn carries_late(&mut self) {}
-
-    // ---- 19.5: declared facts
-
-    /// What may be read of a data type's declaration (2.8), as data with no term in it. It goes
-    /// through the recorded reads; `at` is the text on whose account it is read.
-    fn declared(&mut self, s: Sort<Self>, at: At<Self>) -> Ask<Rc<Declared<Self::T>>>;
-
-    /// The declaration of the data type WHOSE constructor `c` is: 11.2 compares a call's text with a
-    /// pattern's at any depth, before any type is asked, and wants to know which fields of `c` are
-    /// recursive.
-    fn declared_by(&mut self, c: Con<Self>, at: At<Self>) -> Ask<Rc<Declared<Self::T>>>;
-    /// [`ConDecl::target`], followed down also where it names no field (7.3). As provided: the target itself.
-    fn target_in_full(&mut self, c: Con<Self>, at: At<Self>) -> Ask<Vec<Place<Self::T>>> {
-        let declared = self.declared_by(c, at)?;
-        Ok(declared.con(c).map_or(Vec::new(), |c| c.1.target.clone()))
-    }
-
-    // ---- 19.6: emission is write-only
-
-    /// Read-back. What is read back can only be emitted.
-    fn quote(&mut self, v: V<Self>) -> Ask<Tm<Self>>;
-    /// [`Sem::quote`] of what the crate knows to be a TYPE. The term converts with [`Sem::quote`]'s.
-    ///
-    /// It is told apart because a value is a graph in memory and its plain read-back a tree: a goal of thirty `let`s, each
-    /// naming the one before it twice, has thirty nodes and a tree of 2³⁰. An implementation may read a large type back with
-    /// each part that stands at several places bound once by a `let`. **Whether a `let` is made then hangs on what is shared
-    /// in memory, which two spellings that convert need not have alike.** So of two such spellings the emitted terms
-    /// CONVERT, as everywhere in these rules (Law 1); they need not be one term.
-    fn quote_type(&mut self, ty: V<Self>) -> Ask<Tm<Self>> {
-        self.quote(ty)
-    }
-    /// A variable that [`Sem::fresh`] made. At a binder that was made at a PROOF's type, `[φ]`, the term
-    /// is `*`: a proof's variable may stand nowhere in a term, and 9.7's `e Δᵍ` and 9.3's application to
-    /// Ξ go over such binders as over any others.
-    fn var(&mut self, x: Var<Self>) -> Tm<Self>;
-    /// `λ x. body`; a dimension's binder too, at a function from 𝕀 ([`Sem::pi_dim`]; at an extension
-    /// type it is [`Sem::ext_lam`]). It abstracts a variable that [`Sem::fresh`] made; indices and
-    /// levels of binding are the implementation's.
-    fn lam(&mut self, x: Var<Self>, body: Tm<Self>) -> Tm<Self>;
-    /// `(x : dom) → cod`.
-    fn pi(&mut self, x: Var<Self>, dom: Tm<Self>, cod: Tm<Self>) -> Tm<Self>;
-    /// `(x : 𝕀) → cod`: the Π at a dimension, which is a pretype, and no line. A body under a
-    /// dimension that 3.8's rider brought in is checked at `Π Δᵍ. G` (9.7, 15.4).
-    fn pi_dim(&mut self, x: Var<Self>, cod: Tm<Self>) -> Tm<Self>;
-    /// `(dims : 𝕀) → family [ face ↦ value … ]` (section 14's Notation, third line).
-    fn ext(
-        &mut self,
-        dims: &[Var<Self>],
-        family: Tm<Self>,
-        faces: Vec<(Cof<Self>, Tm<Self>)>,
-    ) -> Tm<Self>;
-    /// `P₀ × … × P_{r−1}`: the flat record TYPE, not dependent, of positional fields 0 … r − 1, r ≥ 2
-    /// (11.9.5: the motive of a sort that has several members). Its elements are [`Sem::tuple_tm`]'s
-    /// and its projections [`Sem::proj_nth`]'s.
-    fn product(&mut self, parts: Vec<Tm<Self>>) -> Tm<Self>;
-    /// `(x₀ : P₀) × … × (x_{r−1} : P_{r−1})`: [`Sem::product`] where a part may name the earlier binders.
-    fn sigma(&mut self, parts: Vec<(Var<Self>, Tm<Self>)>) -> Tm<Self>;
-    /// `⟨dims⟩ body`: the abstraction at an EXTENSION type, over all its dimensions. The kernel has two
-    /// abstractions over a dimension and two applications at one, and the term says which: this one
-    /// and [`Sem::ext_app`] go with [`Sem::ext`]; [`Sem::lam`] and [`Sem::app`] with
-    /// [`Sem::pi_dim`]. Each λ is checked against its own former alone.
-    fn ext_lam(&mut self, dims: &[Var<Self>], body: Tm<Self>) -> Tm<Self>;
-    /// `e @ r₁ … rₙ`: all the dimensions of one extension type at once.
-    fn ext_app(&mut self, e: Tm<Self>, dims: Vec<Tm<Self>>) -> Tm<Self>;
-    /// Application; at a dimension too, where `f` is a function from 𝕀.
-    fn app(&mut self, f: Tm<Self>, args: Vec<Tm<Self>>) -> Tm<Self>;
-    /// `elim_X {ℓ̄ κ} ps P m̄ ē x` (5.1, 9.4).
-    fn elim(
-        &mut self,
-        head: &ElimHead<Self::T>,
-        methods: Vec<Tm<Self>>,
-        indices: Vec<Tm<Self>>,
-        scrutinee: Tm<Self>,
-    ) -> Tm<Self>;
-    /// `let x : ty = value in body`. `x` was made by [`Sem::fresh`], and `body` names it. It is a builder: nothing is asked.
-    fn let_in(&mut self, x: Var<Self>, ty: Tm<Self>, value: Tm<Self>, body: Tm<Self>) -> Tm<Self>;
-    /// `body` with the second variable of each pair put for the first, which `body` names in its stead. It is a builder: nothing is asked.
-    fn renamed(&mut self, pairs: Vec<(Var<Self>, Var<Self>)>, body: Tm<Self>) -> Tm<Self>;
-    /// `let e : ty = elim_X {ℓ̄ κ} ps P m̄ in body` (9.4, at a function's root): the eliminator with its motive and its
-    /// methods, bound once, outside the λs of what it is applied to. `e` was made by [`Sem::fresh`] at `ty`'s
-    /// value, and `body` names it. It is a builder: nothing is asked.
-    fn let_eliminator(
-        &mut self,
-        e: Var<Self>,
-        ty: Tm<Self>,
-        head: &ElimHead<Self::T>,
-        methods: Vec<Tm<Self>>,
-        body: Tm<Self>,
-    ) -> Tm<Self>;
-    /// `J {ty_level, motive_level} ty a motive base b q`, or J' (9.1): `a` is the end that stays, `b`
-    /// the end that is generalized, and the motive binds `(b', q')`. At [`JForm::J`], `q : Id ty a b`;
-    /// at [`JForm::JPrime`], `q : Id ty b a`. `ty : Type ty_level`, and the motive lands in
-    /// `Type motive_level` (9.5: every level is read from the types in hand).
-    fn j(
-        &mut self,
-        form: JForm,
-        ty_level: Lv<Self>,
-        motive_level: Lv<Self>,
-        ty: Tm<Self>,
-        a: Tm<Self>,
-        motive: Tm<Self>,
-        base: Tm<Self>,
-        b: Tm<Self>,
-        q: Tm<Self>,
-    ) -> Tm<Self>;
-    /// `refl`.
-    fn refl(&mut self) -> Tm<Self>;
-    /// A constructor applied. A path constructor's dimensions come after its fields.
-    fn con_tm(
-        &mut self,
-        c: Con<Self>,
-        lv: &[Lv<Self>],
-        ps: Vec<Tm<Self>>,
-        fields: Vec<Tm<Self>>,
-    ) -> Tm<Self>;
-    /// `t.f`: `H .(2i)` (11.8), `x.f₁` (8.1).
-    fn proj(&mut self, t: Tm<Self>, f: Field<Self>) -> Tm<Self>;
-    /// The n-th component of a record whose type this crate has not asked for: `H .(2i)` and
-    /// `.(2i+1)` on a `Below` (7.4, 9.6, 11.8), where no [`Types::Field`] is in hand.
-    fn proj_nth(&mut self, t: Tm<Self>, n: usize) -> Tm<Self>;
-    /// A record's value; `record {}` at no field.
-    fn tuple_tm(&mut self, fields: Vec<Tm<Self>>) -> Tm<Self>;
-    /// `the ty t` (8.1).
-    fn ascribe(&mut self, ty: Tm<Self>, t: Tm<Self>) -> Tm<Self>;
-    /// "This term is wanted in several places: admit it once, and give me a reference." 11.9.6 asks it
-    /// once, of `λ p̄. B` at its stated type, and each member of the block names the reference; else every
-    /// member's term carries all of B, and the kernel checks B once for each.
-    ///
-    /// **The contract.** `term`, and `ty`, its type, name nothing but Γ and what they bind themselves: none
-    /// of the crate's binders stands free in them. `term` is handed over BARE, with no ascription round
-    /// it. What comes back CONVERTS WITH `term`, MAY STAND AT THE HEAD OF AN APPLICATION (it states its
-    /// type, or is a name that has one), and two copies of it are one head to conversion; it unfolds
-    /// wherever the members' own terms are looked through. So no verdict and no law hangs on it: the
-    /// members' terms convert with what they would have been. As provided, it is `the ty term`.
-    fn shared(&mut self, term: Tm<Self>, ty: Tm<Self>) -> Ask<Tm<Self>> {
-        Ok(self.ascribe(ty, term))
-    }
-    /// What `make` gives, a term that names nothing but Γ and may stand at the head of an application. It hangs on `which` and the levels alone, so an implementation may
-    /// give back what it was given before for these. As provided it is made each time.
-    fn made_once(
-        &mut self,
-        which: AtAFamily<Self::T>,
-        levels: &[Lv<Self>],
-        make: impl FnOnce(&mut Self) -> Ask<Tm<Self>>,
-    ) -> Ask<Tm<Self>> {
-        let _ = (which, levels);
-        make(self)
-    }
-    /// `Id {level} ty a b`, where `ty : Type level`.
-    fn id(&mut self, level: Lv<Self>, ty: Tm<Self>, a: Tm<Self>, b: Tm<Self>) -> Tm<Self>;
-    /// P̄ of 11.7: a motive for each sort of X's signature, padded as [`ElimHead::siblings`] says.
-    fn motives(&mut self, head: &ElimHead<Self::T>) -> Vec<Tm<Self>>;
-    /// The steps that `X.rec_below` takes before X's own, for the other sorts of its signature: those of `given`, and a trivial one at a sort that has the motive `Unit`.
-    fn steps_beside(
-        &mut self,
-        head: &ElimHead<Self::T>,
-        given: &[(Sort<Self>, Tm<Self>)],
-    ) -> Vec<Tm<Self>>;
-    /// `Type lv`.
-    fn universe(&mut self, lv: Lv<Self>) -> Tm<Self>;
-    /// `Unit {lv}`, for `no_confusion`'s padding (9.5).
-    fn unit(&mut self, lv: Lv<Self>) -> Tm<Self>;
-    /// A derived definition at levels (9.6, 18.6 D1). Behind it stands the one door of 18.6, D3: a
-    /// type whose derived definitions were refused stops here with "rests on", and not before.
-    fn derived(
-        &mut self,
-        s: Sort<Self>,
-        which: Derived<Self::T>,
-        lv: &[Lv<Self>],
-        at: At<Self>,
-    ) -> Ask<Tm<Self>>;
-    /// Hands a clause's body to the elaborator, at the leaf's state (9.7). Where the elaborator
-    /// meets a call of the function there, it calls [`crate::rec::serve`] back (19.8).
-    fn body(&mut self, leaf: Leaf<Self::T>) -> Ask<Tm<Self>>;
-    /// **Of the language:** the clause takes the case at which it ends, a leaf or an absurd split (4.8). `covers` is as
-    /// [`Leaf::covers`]. If a `pattern abbrev` of the clause is not its call there, the refusal comes back as a stop.
-    /// As provided: nothing is asked.
-    fn takes_the_case(&mut self, _clause: ClauseId, _covers: &Covers<Self::T>) -> Ask<()> {
-        Ok(())
-    }
-
-    // ---- section 13 and 20.7: two checks of antt's own work ([`crate::statement`]). Neither ever refuses the text.
-
-    /// Whether this run has each written clause stated from its text and confirmed (section 13: the oracle,
-    /// [`Check::TheClause`]). Like [`Sem::seeking`] it is a fact of the run and no judgment: no value is asked about. As
-    /// provided: no.
-    fn states_clauses(&self) -> bool {
-        false
-    }
-    /// Whether this implementation can answer for 20.7's test ([`Check::TheLeaf`]), which a debug build makes at each leaf.
-    /// A fact of the implementation. As provided: no. Where this and [`Sem::states_clauses`] say no, none of
-    /// [`Sem::the_function`], [`Sem::read_opaque`], [`Sem::to_confirm`] and [`Sem::silent`] is asked.
-    fn tests_leaves(&self) -> bool {
-        false
-    }
-    /// Runs `check` **apart**: with a stop state of its own (19.7). What stops in it does not stop the match: when it
-    /// ends, the implementation forgets that stop, and stands as it stood before. As provided it only runs it, which will
-    /// do where no check is made. **It gives nothing back, and `check` is to carry nothing out:** with a value out of it
-    /// a rule could learn whether a question would stop, and go on: a road chosen by a stop, which 19.7 forbids. What a
-    /// check meets goes to [`Sem::silent`] and [`Sem::to_confirm`], from inside, and neither answers. (rustc holds the
-    /// first half alone: a closure can still write to what it captures. So each call of this operation is a place to
-    /// be read: the one in [`crate::statement`]; and three that are made for a refusal's words, in the second run of a refused
-    /// declaration alone ([`Sem::seeking`]), once a missing case has refused the match: in [`crate::tree`]
-    /// (`seek_the_empty_arguments`), in [`crate::split::split`] and in [`crate::rec::together`]. What those meet goes to [`Sem::is_empty`] and
-    /// [`Sem::is_missing`], from inside, and neither answers.)
-    fn apart(&mut self, check: impl FnOnce(&mut Self)) {
-        check(self);
-    }
-    /// A check could not be made of a clause, or found antt at fault: `why`. It is no refusal of the text. The
-    /// implementation counts it, by its kind and the clause's name; where what was met is antt's own fault
-    /// ([`crate::why::Why::Internal`]) it tells it as one.
-    fn silent(&mut self, _check: Check, _clause: ClauseId, _why: Silent<FailedOf<Self>>) {}
-    /// A function of the block as an opaque variable of its declared type (13.6): what heads the left side of a clause's
-    /// equation, and what a call in [`Sem::read_opaque`]'s term is an application of.
-    fn the_function(&mut self, _of: FunctionId) -> Tm<Self> {
-        unreachable!("asked only where a check is made")
-    }
-    /// 13.6: hands a clause's body to the elaborator once more, to be read with the block's functions as opaque
-    /// variables: no call is served. It is a reading for a check's sake, made after the leaf's own: it leaves no
-    /// trace (no goal, no note, no definition that the text can name), and what it cannot read is a stop, which
-    /// [`Sem::apart`] forgets.
-    fn read_opaque(&mut self, _reading: Reading<Self::T>) -> Ask<Tm<Self>> {
-        unreachable!("asked only where a check is made")
-    }
-    /// **Of the language, and asked in every run:** the `where` block of an absurd clause (4.8) is read, at the clause's
-    /// absurd split, over the tree's own state there. Such a clause has no leaf and no body to read, and its block is
-    /// read all the same: a refusal or a hole in it is the declaration's, and a refusal comes back as a stop, like a
-    /// body's. As provided: nothing is read.
-    fn read_the_block(&mut self, _reading: Reading<Self::T>) -> Ask<()> {
-        Ok(())
-    }
-    /// 13.7: a clause's question, for the implementation to keep, and to put to the kernel once the block's functions are
-    /// admitted. **The kernel's "no" is antt's own fault, and no refusal of the text.** The question is handed over in the
-    /// scope in which its binders live, which ends soon after: what is to be kept is closed here ([`Question::closed`], or
-    /// over fewer binders: see [`Question::over`]). `if_not` tells the "no", made where its values can still be read back: it is
-    /// there only in a run that is made for words ([`Sem::seeking`]). It gives back nothing, and can only stop: the closing
-    /// reads values back. A stop must come back from here: after 20.7's test has handed its question over it asks nothing
-    /// more, so a stop that only lay in wait would be forgotten by [`Sem::apart`], and the clause neither confirmed nor counted.
-    fn to_confirm(
-        &mut self,
-        _question: Question<Self::T>,
-        _if_not: Option<FailedOf<Self>>,
-    ) -> Ask<()> {
-        unreachable!("asked only where a check is made")
-    }
-    /// `body[puts]`, as a term: `body` with each listed binder standing for the value beside it. A builder: it answers
-    /// nothing. 13.7 makes `E[σ̂]` by it. As provided the body is evaluated, put under the substitution and read back, which
-    /// normalizes it; an implementation does better to leave the body as it was read, and to bind each listed binder round
-    /// it by a `let`.
-    fn put_in(&mut self, body: &Tm<Self>, puts: &[(Var<Self>, V<Self>)]) -> Ask<Tm<Self>> {
-        let value = self.eval(body)?;
-        let rho = self.bind(puts);
-        let value = self.under(value, &rho)?;
-        self.quote(value)
-    }
-
-    // ---- 19.7
-
-    /// What stopped the match first. Asked when nothing has stopped, it answers with an internal
-    /// fault, [`crate::why::Fault::NothingStopped`]; so it does if it is asked again, where what it
-    /// held could only be given away once (a kernel's refusal has no clone). Its one reader is
-    /// [`crate::stop::finish`].
-    fn first_stop(&mut self) -> Stopped<Self::T>;
-}
-
-/// `S`'s [`Types::V`].
-pub type V<S> = <<S as Sem>::T as Types>::V;
-/// `S`'s [`Types::Cof`].
-pub type Cof<S> = <<S as Sem>::T as Types>::Cof;
-/// `S`'s [`Types::Sort`].
-pub type Sort<S> = <<S as Sem>::T as Types>::Sort;
-/// `S`'s [`Types::Con`].
-pub type Con<S> = <<S as Sem>::T as Types>::Con;
-/// `S`'s [`Types::Field`].
-pub type Field<S> = <<S as Sem>::T as Types>::Field;
-/// `S`'s [`Types::At`].
-pub type At<S> = <<S as Sem>::T as Types>::At;
-/// `S`'s [`Types::Clo`].
-pub type Clo<S> = <<S as Sem>::T as Types>::Clo;
-/// `S`'s [`Types::Lv`].
-pub type Lv<S> = <<S as Sem>::T as Types>::Lv;
-/// `S`'s [`Types::Tm`].
-pub type Tm<S> = <<S as Sem>::T as Types>::Tm;
-/// `S`'s [`Types::Var`].
-pub type Var<S> = <<S as Sem>::T as Types>::Var;
-
-// ---------------------------------------------------------------------------------------------
-// 19.2: what the judgments answer
-// ---------------------------------------------------------------------------------------------
-
-/// What [`Sem::a_face_check_waits`] answers of a face check whose conversion has stopped (16.6 (b)).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Waited {
-    /// The stop stands: it was no wait, or no hole is written in the declaration's text.
-    Stands,
-    /// The check is noted as owed, told with the hole's goal; the stop is forgotten, and the tree goes on.
-    Owed,
-    /// The two differ WHATEVER fills the hole. The stop is forgotten, and the face is not met: the crate
-    /// refuses as at any face check that says no (14.5).
-    Differs,
-}
-
-/// The sort of a type (2.5, 15.1).
-#[derive(Clone, Copy)]
-pub enum SortOf<L> {
-    /// A Kan type, `Type ℓ`.
-    Kan(L),
-    /// A pretype. Which one is not revealed (19.2).
-    Pretype,
-}
-
-impl<L> SortOf<L> {
-    /// Whether it is a pretype: an entry at one stays (3.4, 1).
-    pub fn is_pretype(&self) -> bool {
-        matches!(self, SortOf::Pretype)
-    }
-}
-
-/// What a Π binds (2.5: the sort of a binder).
-pub enum Dom<T: Types> {
-    /// A term variable, at this type.
-    Term(T::V),
-    /// A dimension, 𝕀.
-    Dimension,
-    /// A cofibration; the value is the domain 𝔽 itself, as a type, so that the binder can be made.
-    Cofibration(T::V),
-    /// A proof; the domain `[φ]` as a type, and φ.
-    Proof(T::V, T::Cof),
-}
-copy_type!(Dom);
-
-/// The head form of a type (2.2, 19.2). It reveals the former, and its parts as values.
-pub enum TypeHead<T: Types> {
-    /// `data X {ℓ̄} ps ē`. `Id` is one: ps = (T, a), ē = (b).
-    Data {
-        /// X.
-        sort: T::Sort,
-        /// ℓ̄.
-        levels: Vec<T::Lv>,
-        /// The parameters, each with its type.
-        ps: Vec<Typed<T::V>>,
-        /// The indices ē, each with its type.
-        indices: Vec<Typed<T::V>>,
-    },
-    /// A record type: a declared record, a × type.
-    Record {
-        /// Its fields, in order.
-        fields: Vec<T::Field>,
-        /// Their types, as a telescope.
-        tele: Tele<T>,
-        /// `record R {ℓ̄} ps` (2.2): which declared record it is, and its parameters, each with its type, as
-        /// [`TypeHead::Data`] has them. None at a record type with no declaration (a × type, `Unit`). A
-        /// declared record is nominal, as a data type is: conversion and σ keep R, and take ps along.
-        declared: Option<(T::Record, Vec<Typed<T::V>>)>,
-    },
-    /// A Π.
-    Pi {
-        /// What it binds.
-        dom: Dom<T>,
-        /// The codomain.
-        cod: T::Clo,
-    },
-    /// A path or extension type, of this many dimensions; [`crate::judge::opened`] opens it.
-    Ext {
-        /// How many dimensions it binds: one or more.
-        dims: usize,
-    },
-    /// `Type ℓ`.
-    Universe,
-    /// A cubical subtype.
-    Subtype,
-    /// Any other former (𝕀, 𝔽, a proof type).
-    Former,
-    /// None: neutral. `V` and a composite type too, blocked on their dimension or face (2.2). On
-    /// what it is stuck, or how, is not revealed. **A type with no head form refuses wherever its head
-    /// form is asked in order to split, open or recurse at that type** (2.2): so whoever asks by
-    /// [`crate::judge::formed`] never sees this variant. Two kinds of place ask for another end, and go on
-    /// here: section 7's steps at an equation's type, and the reading down of 11.5 and 6.3; they ask by
-    /// [`crate::judge::type_head_or_none`]. "None" is kept neither by σ nor by the cubical operations:
-    /// `T (p i)`, p a path of Δ and i a dimension of Γ, is stuck on p, and at `i := 0` it is `T` at the
-    /// path's end.
-    Stuck,
-}
-
-/// The head form of an element at a type (2.3, 19.2).
-pub enum ValueHead<T: Types> {
-    /// A point constructor applied to fields.
-    Con {
-        /// c.
-        con: T::Con,
-        /// ā, each with its type.
-        fields: Vec<Typed<T::V>>,
-    },
-    /// A path constructor applied. 2.3's `con` is a point constructor: to sections 4 and 7 this
-    /// answer is *other* (4, Open 3), and [`crate::judge::value_head`] says so for them: 11.8 alone sees
-    /// this variant, by [`crate::judge::value_head_for_a_call`].
-    ///
-    /// **It is answered only if every one of the constructor's dimension arguments is a dimension
-    /// variable of Δ,** one of the crate's own binders; otherwise the answer is
-    /// [`ValueHead::Other`], and whoever asked refuses (11.8, 2: `CallHasNoHead`). A path constructor as
-    /// a head is not kept by σ at any other dimension: `seg a b i`, i of Γ, is `pt` at `i := 0`.
-    PathCon {
-        /// c.
-        con: T::Con,
-        /// Its fields, then its dimensions.
-        fields: Vec<Typed<T::V>>,
-    },
-    /// v IS that live variable of Δ, up to η at functions and records.
-    Variable(T::Var),
-    /// v IS a projection path, of one or more steps, on a live variable of Δ.
-    Component {
-        /// The variable.
-        of: T::Var,
-        /// The path, outermost projection last.
-        path: Vec<T::Field>,
-    },
-    /// Anything else, a variable of Γ among them: the deciding code cannot tell that from a stuck
-    /// call, so it cannot solve it (3.2).
-    Other,
-}
-
-/// 2.3b's head form, `ne x s̄`: the value's weak head normal form is a neutral whose head x is a live variable of Δ or an
-/// assumed constant (a declared axiom: a definition that only stands by its signature, because it has holes, is none: to fill
-/// the hole is an instance in all but name), and whose spine s̄ holds applications, projections and eliminations only: no frame that can fire on
-/// any head. With an extension application in the spine, an unstable head (a `coe`, `hcom`, `cap`, `vproj` or `out_s` on a
-/// neutral) or a variable of Γ at the head there is no such form. σ does not touch x, and no frame can fire: so conversion
-/// and σ keep it (2.9).
-pub struct Neutral<T: Types> {
-    /// x, if it is a variable; none for an assumed constant.
-    pub at_the_head: Option<T::Var>,
-    /// What conversion compares along the spine, each part with its type, in the spine's order: an application's argument,
-    /// but for a dimension, a cofibration or a proof; an eliminator's motives and methods. A projection adds nothing.
-    pub along_the_spine: Vec<Typed<T::V>>,
-    /// Whether s̄ is empty, or holds projections alone (2.3d's Lemma V).
-    pub projections_only: bool,
-}
-
-/// An extension type opened at dimensions ([`crate::judge::opened`]).
-pub struct ExtAt<T: Types> {
-    /// The family there.
-    pub family: T::V,
-    /// Each face, in those dimensions, with the value that the type demands on it. At a path
-    /// constructor's method they stand in the order of [`ConDecl::faces`].
-    pub faces: Vec<(T::Cof, T::V)>,
-}
-
-// ---------------------------------------------------------------------------------------------
-// 19.4: what the constructions take and give
-// ---------------------------------------------------------------------------------------------
-
-/// A binder that [`Sem::fresh`] made: its identity, itself as a value, and its type.
-pub struct Bound<T: Types> {
-    /// Its identity.
-    pub var: T::Var,
-    /// The variable as a value.
-    pub value: T::V,
-    /// Its type.
-    pub ty: T::V,
-}
-copy_type!(Bound);
-
-impl<T: Types> Bound<T> {
-    /// Makes a binder at `ty` in the context.
-    pub fn fresh<S: Sem<T = T>>(s: &mut S, ty: T::V, hint: Hint<T>) -> Bound<T> {
-        let (var, value) = s.fresh(ty, hint);
-        Bound { var, value, ty }
-    }
-
-    /// The variable as a value with its type.
-    pub fn typed(&self) -> Typed<T::V> {
-        Typed {
-            value: self.value,
-            ty: self.ty,
-        }
-    }
-}
-
-/// A declared telescope at parameters: which one it is, said by data. Its entries' types are asked
-/// one at a time, each at values for the earlier entries, by [`Sem::tele_type`]; so whoever walks
-/// it chooses what stands for each entry (a fresh binder with its own [`Hint`], a projection, a
-/// call's argument).
-pub struct Tele<T: Types> {
-    /// Which telescope.
-    pub of: TeleOf<T>,
-    /// How many entries it has.
-    pub len: usize,
-}
-clone_struct!(Tele { of, len });
-
-/// Which declared telescope a [`Tele`] is.
-pub enum TeleOf<T: Types> {
-    /// The fields of this record type (7.2, 8.1).
-    Record(T::V),
-    /// The fields of a constructor, at levels and parameters (5.2). A path constructor's
-    /// dimensions are not among them.
-    Fields {
-        /// c.
-        con: T::Con,
-        /// ℓ̄.
-        levels: Vec<T::Lv>,
-        /// ps.
-        ps: Vec<T::V>,
-    },
-    /// The index telescope of a data type, at levels and parameters (5.1's ȳ).
-    Indices {
-        /// X.
-        sort: T::Sort,
-        /// ℓ̄.
-        levels: Vec<T::Lv>,
-        /// ps.
-        ps: Vec<T::V>,
-    },
-    /// X's DECLARED parameter telescope Φ, at levels: Φⱼ at values for the earlier parameters. A block
-    /// of functions binds its parameter columns p̄ at it, "from the declaration; no type of the match is
-    /// looked into" (11.9.4).
-    Parameters {
-        /// X.
-        sort: T::Sort,
-        /// ℓ̄.
-        levels: Vec<T::Lv>,
-    },
-    /// 9.6's `Eqs`, as 7.7 uses it: the types of Heads' parts q̄'', one for each field of c, each at
-    /// values for the earlier parts. It is read off `Y.ap_c`'s declared type and never built anew:
-    /// where a field's type depends on an earlier field, the part's type moves a side by `Prim.tr`.
-    Eqs {
-        /// c.
-        con: T::Con,
-        /// ℓ̄.
-        levels: Vec<T::Lv>,
-        /// ps_Y.
-        ps: Vec<T::V>,
-        /// b̄, the fields of the target's side, which `Id` spells first.
-        target_fields: Vec<T::V>,
-        /// ā, the fields of the scrutinee's side.
-        scrutinee_fields: Vec<T::V>,
-    },
-}
-
-impl<T: Types> Clone for TeleOf<T> {
-    fn clone(&self) -> Self {
-        match self {
-            TeleOf::Record(ty) => TeleOf::Record(*ty),
-            TeleOf::Fields { con, levels, ps } => TeleOf::Fields {
-                con: *con,
-                levels: levels.clone(),
-                ps: ps.clone(),
-            },
-            TeleOf::Indices { sort, levels, ps } => TeleOf::Indices {
-                sort: *sort,
-                levels: levels.clone(),
-                ps: ps.clone(),
-            },
-            TeleOf::Parameters { sort, levels } => TeleOf::Parameters {
-                sort: *sort,
-                levels: levels.clone(),
-            },
-            TeleOf::Eqs {
-                con,
-                levels,
-                ps,
-                target_fields,
-                scrutinee_fields,
-            } => TeleOf::Eqs {
-                con: *con,
-                levels: levels.clone(),
-                ps: ps.clone(),
-                target_fields: target_fields.clone(),
-                scrutinee_fields: scrutinee_fields.clone(),
-            },
-        }
-    }
-}
-
-/// A constructor at levels and parameters ([`Sem::con_tele`]).
-pub struct ConTele<T: Types> {
-    /// Its fields: a [`TeleOf::Fields`].
-    pub fields: Tele<T>,
-    /// How many dimensions it binds after them: none for a point constructor.
-    pub dims: usize,
-}
-clone_struct!(ConTele { fields, dims });
-
-/// A list of entries in Δ's order: what the asking rule binds again, less what stays and less what
-/// the step leaves out (6.3). It need not be all of a final segment (19.4).
-pub struct Segment<T: Types> {
-    /// The entries, in Δ's order.
-    pub entries: Vec<SegEntry<T>>,
-}
-clone_struct!(Segment { entries });
-
-impl<T: Types> Segment<T> {
-    /// The segment with no entry.
-    pub fn empty() -> Segment<T> {
-        Segment {
-            entries: Vec::new(),
-        }
-    }
-}
-
-/// An entry of a [`Segment`].
-pub enum SegEntry<T: Types> {
-    /// A variable.
-    Variable(Bound<T>),
-    /// A cube's dimensions. Its faces name dimensions alone and it has no type (3.4), so a copy
-    /// needs no more of it.
-    Cube(Vec<(T::Var, T::V)>),
-}
-
-impl<T: Types> Clone for SegEntry<T> {
-    fn clone(&self) -> Self {
-        match self {
-            SegEntry::Variable(b) => SegEntry::Variable(*b),
-            SegEntry::Cube(dims) => SegEntry::Cube(dims.clone()),
-        }
-    }
-}
-
-/// A substitution: the identity but at the variables listed. Deciding code makes one by
-/// [`Sem::bind`] or [`Sem::copy`] and hands it to [`Sem::under`]. [`Rho::new`] is for the
-/// implementation, so that what a `Rho` holds can grow (a prepared environment, say) without a
-/// change to the code that uses one.
-pub struct Rho<T: Types> {
-    puts: Vec<(T::Var, T::V)>,
-    /// For the implementation: by what it finds again whatever it has prepared for this substitution. 0: it has numbered none.
-    number: u64,
-}
-
-/// A clone has no number: two substitutions of one number would be taken for one, and each can grow by itself ([`Rho::and`]).
-impl<T: Types> Clone for Rho<T> {
-    fn clone(&self) -> Self {
-        Rho::new(self.puts.clone())
-    }
-}
-
-impl<T: Types> Rho<T> {
-    /// For the implementation: the substitution with these puts.
-    pub fn new(puts: Vec<(T::Var, T::V)>) -> Rho<T> {
-        Rho { puts, number: 0 }
-    }
-
-    /// For the implementation: the substitution with these puts, under a number of its own, which is not 0.
-    pub fn numbered(puts: Vec<(T::Var, T::V)>, number: u64) -> Rho<T> {
-        Rho { puts, number }
-    }
-
-    /// For the implementation: the number that it gave.
-    pub fn number(&self) -> u64 {
-        self.number
-    }
-
-    /// The same substitution, which puts `value` for `x` too: for a telescope that is bound again entry by entry (7.9, 9.3). `x` is a
-    /// variable for which it puts nothing yet. It keeps its number, and its earlier puts stand first and as they stood: so what
-    /// the implementation has prepared for those serves on wherever `x` is not named.
-    pub fn and(mut self, x: T::Var, value: T::V) -> Rho<T> {
-        self.puts.push((x, value));
-        self
-    }
-
-    /// What it puts, for which variable.
-    pub fn puts(&self) -> &[(T::Var, T::V)] {
-        &self.puts
-    }
-}
-
-/// What [`Sem::copy`] gives: the substitution, and the copies themselves.
-pub struct Copied<T: Types> {
-    /// ρ: each listed entry to its copy.
-    pub rho: Rho<T>,
-    /// The copies, entry for entry, each variable at its type under ρ.
-    pub copies: Segment<T>,
-}
-
-/// On what the declared type of a record's field rests (5.4): what it names, and what those fields rest on.
-pub struct FieldRests {
-    /// The earlier fields, by position, in order.
-    pub on_fields: Vec<usize>,
-    /// Whether the record's parameters are among it.
-    pub on_parameters: bool,
-}
-
-/// What a record's pattern may write at a field of a declared record (8.1).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MayWrite {
-    /// Any pattern.
-    APattern,
-    /// A blank alone: the field takes implicit arguments, which a pattern's name would lose.
-    ABlank,
-    /// Nothing: the field cannot be named where the match stands.
-    Nothing,
-}
-
-/// After what a new binder is to be named (9.3, 20.5). No verdict reads a name.
-pub enum Hint<T: Types> {
-    /// As the pattern variable written at this span: that variable of that clause. (The span does not say how the name is
-    /// spelled: a name that a host made stands in no text, and its span is the place that messages about it point at.)
-    Pattern(T::At, ClauseId, PatVar),
-    /// As that binder: for a copy, and for an entry that is bound again.
-    Like(T::Var),
-    /// As the declaration names field `.1` of constructor `.0`.
-    Field(T::Con, usize),
-    /// As the hypothesis of that field's binder.
-    Hypothesis(T::Var),
-    /// As the declaration names this field of a record: a component (8.1).
-    Component(T::Field),
-    /// As the declaration names index `.1` of data type `.0`.
-    Index(T::Sort, usize),
-    /// An equation.
-    Equation,
-    /// A coherence α (7.2, 7.7).
-    Coherence,
-    /// A `Below` argument, H (11.7).
-    Below,
-    /// The function's eliminator, bound at its root ([`Sem::let_eliminator`]).
-    Eliminator,
-    /// As the Π's own binder is named: the root's telescope (3.8). The closure is that Π's.
-    Binder(T::Clo),
-    /// Freshly.
-    Nothing,
-}
-copy_type!(Hint);
-
-/// The sort, its levels, `ps` and the motive: made once for each split (19.6).
-pub struct ElimHead<T: Types> {
-    /// X.
-    pub sort: T::Sort,
-    /// ℓ̄, from the head form of the scrutinee's type (9.5).
-    pub levels: Vec<T::Lv>,
-    /// κ, the motive's level (9.5).
-    pub motive_level: T::Lv,
-    /// ps.
-    pub ps: Vec<T::Tm>,
-    /// The motive: a λ over all that it takes (9.3).
-    pub motive: T::Tm,
-    /// At a block of functions on a `mutual` signature (11.9): the motives of the OTHER sorts of X's
-    /// signature that have a member, in the signature's order. Empty everywhere else. A sort of the
-    /// signature that is neither X nor listed has the motive `λ ȳ y'. Unit {κ}` and trivial methods,
-    /// which the implementation pads. With siblings, [`Sem::method_type`] takes a constructor of X or
-    /// of a listed sort, and [`Sem::elim`] the methods of all their constructors, in the signature's
-    /// declared order; `earlier` likewise.
-    pub siblings: Vec<(T::Sort, T::Tm)>,
-}
-clone_struct!(ElimHead {
-    sort,
-    levels,
-    motive_level,
-    ps,
-    motive,
-    siblings
-});
-
-/// What [`Sem::body`] hands to the elaborator (9.7, 19.8).
-pub struct Leaf<T: Types> {
-    /// Whose body.
-    pub clause: ClauseId,
-    /// The type that the body is checked against: G, or `Π Δᵍ. G` where 3.8's rider brought Δᵍ in
-    /// (15.4).
-    pub against: T::V,
-    /// Each pattern variable of the clause, and each hypothesis that it names (12.4), with the
-    /// value that it stands for: its slot's (3.5).
-    pub names: Vec<LeafName<T>>,
-    /// Each blank of the clause's patterns whose slot still has a binder of its own, by its place, with that binder. So that a refusal which
-    /// shows the binder can say where the text passes it over. Nothing is carried for it, and no verdict reads it.
-    pub blanks: Vec<(T::At, T::Var)>,
-    /// The boundary `[ φₖ ↦ nₖ ]` of every cube of Δ, which a hole in the body carries (16.6 (b)).
-    pub boundary: Vec<(T::Cof, T::V)>,
-    /// The nodes above the leaf, with their entries' present values: what
-    /// [`crate::rec::serve`] reads.
-    pub nodes: Nodes<T>,
-    /// Δ's LIVE binders, in the state's order: a variable's, each dimension of a cube
-    /// ([`crate::state::State::live`]). The implementation's context holds more: every binder that a
-    /// step has removed or bound again stands there still. What the elaborator makes beneath the leaf
-    /// (a metavariable, a hole) is made over these and Γ alone, so that its solution need not be
-    /// written out over the rest.
-    pub live: Vec<T::Var>,
-    /// Those of `live` that are a hypothesis or a `Below` argument ([`crate::state::State::left_out`]): "a
-    /// hypothesis and a `Below` argument are left out [of a goal's context] unless something shown names
-    /// them" (20.7a, rule 1). And, where the body is read against `Π Δᵍ. G`, the binders of Δᵍ, which the
-    /// body binds again. For what a hole in the body shows; no verdict reads it.
-    pub left_out: Vec<T::Var>,
-    /// Which case this copy of the clause covers (4.6): the places at which the clause has a name, a blank or nothing, each with
-    /// the constructor that stands there at this leaf, or none where a record was opened. Empty: the clause holds as it is written.
-    /// Under a written motive column 0 is the matched value. No verdict of this crate's reads it.
-    pub covers: Covers<T>,
-}
-
-/// See [`Leaf::covers`].
-pub type Covers<T> = Vec<(PatPlace<T>, Option<<T as Types>::Con>)>;
-
-/// Which of the two checks of a clause ([`crate::statement`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Check {
-    /// 20.7's test, in a debug build: the clause over its own leaf; the left side is read off the state's label.
-    TheLeaf,
-    /// Section 13's oracle, in a run that asks for it: the clause over a telescope Λ of its own, made from the text and
-    /// the declared type.
-    TheClause,
-}
-
-/// Why a check says nothing of a clause ([`Sem::silent`]). `F` is the implementation's [`FailedOf`].
-pub enum Silent<F> {
-    /// A refusal or a stop was met on the way: the walk was stuck, the body could not be read with the function opaque,
-    /// a limit was met; or antt's own fault was found.
-    Met(F),
-    /// The walk's Λ grew to this many binders, and was given up (13.4: met from right to left, k columns give
-    /// 2^(k+1) − 2).
-    TooLong(usize),
-}
-
-/// What [`Sem::read_opaque`] and [`Sem::read_the_block`] hand to the elaborator (13.6):
-/// `Γ , Λ , each slot x ≔ σx , f̄ ⊢ e ⇐ T[p̄σ]`. For Λ read the leaf's Δ at 20.7's test, and the Δ of the absurd split at
-/// [`Sem::read_the_block`].
-pub struct Reading<T: Types> {
-    /// Whose body.
-    pub clause: ClauseId,
-    /// The type that the body is checked against: `T[p̄σ]`; where 3.8's rider brought Λᵍ in, `Π Λᵍ. T'`, as at
-    /// a leaf ([`Leaf::against`]).
-    pub against: T::V,
-    /// Each pattern variable of the clause with σx, the value that it stands for, over Γ , Λ.
-    pub names: Vec<LeafName<T>>,
-    /// All of Λ's binders, live and dead, in Λ's order, each dimension by itself; at 20.7's test the leaf's Δ but its
-    /// hypotheses and `Below` arguments: just what [`Question::over`] lists. The reading's context is Γ, the block's
-    /// functions and these; the implementation's context may hold more, which nothing that is made in this reading
-    /// may name: a metavariable made here cannot name what the question is not closed over.
-    pub lambda: Vec<T::Var>,
-    /// [`crate::state::Label::plain_order`]
-    pub plain: Vec<T::Var>,
-}
-
-/// A clause's question (13.7): whether `λ Λ. refl` has the type `Π Λ. id`, the block's functions being the admitted
-/// definitions. It comes OPEN, over Λ's binders.
-pub struct Question<T: Types> {
-    /// Which check asks.
-    pub check: Check,
-    /// Which clause.
-    pub clause: ClauseId,
-    /// Its span.
-    pub at: T::At,
-    /// Λ, live and dead, in its order: each binder with its type; a dimension has none. Its length is the count that
-    /// 13.4 owes.
-    ///
-    /// **The implementation may close the question over fewer binders:** from the last one back, those that `id`, or the
-    /// type of a binder that is kept, names. That reads a spelling, and decides nothing by it: `Π (x : A). B` with x not
-    /// in B has `λ x. b` exactly when B has b, A being a type; so the kernel's answer is the same. After σ̂ most dead
-    /// binders are named by nothing. What is lost is that the kernel types the binders that nothing names.
-    /// **BUT A HYPOTHESIS `[φ]` IS NEVER DROPPED, named or not:** it changes what converts beneath it with no name
-    /// standing anywhere, so the `refl` can hold under it and fail without it. (No binder of Λ is one today: 3.8
-    /// refuses a hypothesis wherever a match would bring it in, [`crate::state::State::bring_in`]. An implementation that
-    /// drops binders holds that by an assertion on each that it drops, and does not lean on this sentence.)
-    pub over: Vec<(T::Var, Option<T::V>)>,
-    /// `Id T[p̄σ] (f p̄σ) E[σ̂]`, a term over Γ, [`Sem::the_function`]'s variables and `over`. At a pretype goal both sides
-    /// are applied to Λᵍ, and the type is T'.
-    pub id: T::Tm,
-}
-
-impl<T: Types> Question<T> {
-    /// `Π Λ. id` and `λ Λ. refl`, over all of Λ: closed but for Γ and for [`Sem::the_function`]'s variables.
-    pub fn closed<S: Sem<T = T>>(&self, s: &mut S) -> Ask<(T::Tm, T::Tm)> {
-        let (mut ty, mut proof) = (self.id.clone(), s.refl());
-        for (x, of) in self.over.iter().rev() {
-            ty = match of {
-                Some(of) => {
-                    let dom = s.quote(*of)?;
-                    s.pi(*x, dom, ty)
-                }
-                None => s.pi_dim(*x, ty),
-            };
-            proof = s.lam(*x, proof);
-        }
-        Ok((ty, proof))
-    }
-}
-
-/// A name of a clause at its leaf, with what it stands for (9.7).
-pub struct LeafName<T: Types> {
-    /// The name.
-    pub name: PatVar,
-    /// Its slot's value.
-    pub value: T::V,
-    /// That value's type; a dimension has none.
-    pub ty: Option<T::V>,
-    /// The slot's own variable, while the slot is direct ([`crate::state::SlotRow::own`]; 4.2); none once
-    /// that variable has been solved, split or opened. For a named hypothesis: its own binder, where it
-    /// has one. "A pattern variable whose binder has left Δ is shown as a definition line, `m = t`, t
-    /// being its slot's present value" (20.7a, rule 2); and the value alone does not say which: at
-    /// `head n (cons k a v)` n's slot holds k, a variable, and n is no second name of k's binder. No
-    /// verdict reads it.
-    pub own: Option<T::Var>,
-    /// Whether it is a hypothesis that a case names, `(r → h)` (12.4), and no pattern's variable: it is matched at
-    /// nothing. For what the tools say of a pattern's variable (20.6); no verdict reads it.
-    pub hypothesis: bool,
-    /// Where the clause was copied at this name (4.6): the constructor of the case that the name catches here.
-    pub catches: Option<T::Con>,
-}
-copy_type!(LeafName);
-
-/// What two literals share (7.12): the target's side is `cⁿ target`, the scrutinee's `cⁿ scrutinee`.
-pub struct Layers<T: Types> {
-    /// n, a value of the type itself.
-    pub count: T::V,
-    /// a.
-    pub target: T::V,
-    /// b.
-    pub scrutinee: T::V,
-    /// The function `apⁿ`, of a, b, an equation between them, and n.
-    pub ap: T::Tm,
-    /// Whether the two are one literal: a and b are both the constructor with no field.
-    pub same: bool,
-}
-clone_struct!(Layers {
-    count,
-    target,
-    scrutinee,
-    ap,
-    same
-});
-
-/// What the lowering makes for a constructor of an indexed family (7.3).
-pub enum AtAFamily<T: Types> {
-    /// `Is_c`.
-    Is(T::Con),
-    /// `At_c`.
-    At(T::Con),
-    /// `Code_c`.
-    Code(T::Con),
-}
-copy_type!(AtAFamily);
-
-/// A derived definition of a data type (9.6, 18.6 D1).
-pub enum Derived<T: Types> {
-    /// `Y.no_confusion`.
-    NoConfusion,
-    /// `Y.no_confusion`, for a call whose target's side has this head constructor (7.7).
-    NoConfusionAt(T::Con),
-    /// `Y.ap_c`.
-    Ap(T::Con),
-    /// `Y.Below`.
-    Below,
-    /// `Y.rec_below`.
-    RecBelow,
-}
-copy_type!(Derived);
-
-/// The witness's clients on a verdict's path (17.3).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Client {
-    /// The solution a of Field or Binder (7.9).
-    Solution,
-    /// The type of what a step leaves out of Ξ (6.3).
-    LeftOut,
-    /// The type of an entry that stays (15.2).
-    Stays,
-    /// `ps` at a recursion node (11.6).
-    Parameters,
-}
-
-/// Which of `Id`'s two eliminators (9.1).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum JForm {
-    /// J, which generalizes the end that `Id` spells second. It serves the solution of a variable on
-    /// the scrutinee's side, every carrying (9.2) and Record's `ap`.
-    J,
-    /// J', which generalizes the end that `Id` spells first. It serves the solution of a variable on
-    /// the target's side and the step on a coherence α.
-    JPrime,
-}
-
-impl From<Side> for JForm {
-    /// 7.9: it goes by where the solved variable is spelled.
-    fn from(solved: Side) -> JForm {
-        match solved {
-            Side::Scrutinee => JForm::J,
-            Side::Target => JForm::JPrime,
-        }
-    }
-}
-
-/// A side of an equation (3.6, 7.0). Never "left" or "right".
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Side {
-    /// v: it comes from the constructor's target, and `Id` spells it first.
-    Target,
-    /// u: it comes from the scrutinee's type.
-    Scrutinee,
-}
-
-impl Side {
-    /// The other side.
-    pub fn other(self) -> Side {
-        match self {
-            Side::Target => Side::Scrutinee,
-            Side::Scrutinee => Side::Target,
-        }
-    }
-}
-
-/// The rule and the premise that was being asked (18.3, 19.7).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Asked {
-    /// The rule, by its name.
-    pub rule: Rule,
-    /// Which of its premises.
-    pub premise: Premise,
-}
-
-/// A rule that asks a judgment, by its name and never by its number (18.3, rule C, 5).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Rule {
-    /// The initial state (3.8).
-    Root,
-    /// The column (4.5).
-    Column,
-    /// A pattern at an indirect slot (4.7).
-    IndirectSlot,
-    /// A split (5.1).
-    Split,
-    /// An absurd split (4.8).
-    AbsurdSplit,
-    /// An opening at a tuple pattern (8.1).
-    Opening,
-    /// One element (7.1).
-    OneElement,
-    /// Record (7.2).
-    Record,
-    /// Refute (7.4).
-    Refute,
-    /// Field (7.5).
-    Field,
-    /// Binder (7.6).
-    Binder,
-    /// Heads (7.7).
-    Heads,
-    /// A leaf (9.7).
-    Leaf,
-    /// The lowering (section 9): a read-back, a level, a derived definition.
-    Lowering,
-    /// The search for recursion nodes (11.3).
-    Search,
-    /// What a node generalizes (11.5).
-    Reach,
-    /// `ind y` (11.6).
-    Ind,
-    /// `rec y` (11.7).
-    Rec,
-    /// How a call is served (11.8).
-    Call,
-    /// Functions declared together (11.9).
-    Mutual,
-    /// The local `elim` (section 12).
-    LocalElim,
-    /// The statement of a clause (section 13).
-    Statement,
-    /// A split after a cube (14.4 (a)).
-    InsideACube,
-    /// The face check (14.5).
-    Face,
-    /// An absurd subtree (14.6).
-    AbsurdSubtree,
-}
-
-/// A premise of a rule, by what it asks (18.3).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Premise {
-    /// The rule's guard (7.0).
-    Guard,
-    /// The head form of a type (2.2).
-    TypeHead,
-    /// The head form of the type that an `elim [ … ]` is checked against (12.2).
-    GoalHead,
-    /// The head form of a value (2.3).
-    ValueHead,
-    /// The goal is a Kan type (15.4).
-    GoalSort,
-    /// The sort of an entry's type (15.1).
-    EntrySort,
-    /// The wall (14.4 (b)).
-    Wall,
-    /// The type of what stays lives before the variable in hand (15.2).
-    Stays,
-    /// The type of what the step leaves out lives before w (6.3).
-    LeftOut,
-    /// T lives before the solved variable (7.5; 7.6, 3).
-    Type,
-    /// The other side lives before the solved variable (7.5; 7.6, 4).
-    OtherSide,
-    /// The parameters live before the reach (11.5, 1).
-    Parameters,
-    /// An index is read down (11.5).
-    Index,
-    /// A conversion (2.4).
-    Conversion,
-    /// The witness (17.2).
-    Witness,
-    /// A declaration is read (19.5).
-    Declared,
-    /// A state is carried through a substitution (7.9).
-    Carrying,
-    /// A term is built: a read-back, an evaluation, a derived definition (19.6).
-    Emission,
-    /// A clause's body is read (9.7).
-    Body,
-    /// An invariant of the state (3.9).
-    Invariant,
-}
-
-impl Asked {
-    /// The rule and the premise.
-    pub fn new(rule: Rule, premise: Premise) -> Asked {
-        Asked { rule, premise }
-    }
-}
-
-/// In section 13, which stage was at work when a limit was met (18.3, `Limit`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Stage {
-    /// The walk.
-    Walk,
-    /// The reading of the body.
-    Reading,
-    /// The leaf.
-    Leaf,
-    /// The kernel's question.
-    Question,
-}
-
-// ---------------------------------------------------------------------------------------------
-// 19.5: declared facts are plain data
-// ---------------------------------------------------------------------------------------------
-
-/// For each of `indices` positions k, in order, the earlier ones that its declared type names, and those on which these rest. `names(k, j)`: k's type names the variable of position j.
-pub fn rests_on(indices: usize, mut names: impl FnMut(usize, usize) -> bool) -> Vec<Vec<usize>> {
-    let mut all: Vec<Vec<usize>> = Vec::with_capacity(indices);
-    for k in 0..indices {
-        let named: Vec<usize> = (0..k).filter(|&j| names(k, j)).collect();
-        let through = |j: &usize| named.iter().any(|n| n == j || all[*n].contains(j));
-        let of_k = (0..k).filter(through).collect();
-        all.push(of_k);
-    }
-    all
-}
-
-/// What may be read of a data type's declaration (2.8, 19.5): read off it once, at generic
-/// parameters, by the implementation. Neither conversion nor a substitution for Γ changes it.
-pub struct Declared<T: Types> {
-    /// The constructors, in the declaration's order.
-    pub cons: Vec<ConDecl<T>>,
-    /// How many indices the declaration has.
-    pub indices: usize,
-    /// For each index position, the earlier ones on which it *rests* (2.8, 9.2): [`rests_on`].
-    pub rests_on: Vec<Vec<usize>>,
-    /// Whether some constructor is a path constructor.
-    pub path_constructors: bool,
-    /// Whether a constructor of some sort of its signature is one.
-    pub paths_in_the_signature: bool,
-    /// The sorts of its signature, itself among them: more than one in a `mutual` signature.
-    pub signature: Vec<T::Sort>,
-    /// Whether its signature is declared in `Type 0`, so that it lies there at all level arguments (9.5).
-    pub in_type_zero: bool,
-    /// Whether `no_confusion` and `ap_c` are derived for this shape (18.6, D2).
-    pub no_confusion: Open,
-    /// Whether `Below` and `rec_below` are (18.6, D2).
-    pub below: Open,
-}
-
-impl<T: Types> Declared<T> {
-    /// Whether the declaration stands in a `mutual` signature.
-    pub fn mutual(&self) -> bool {
-        self.signature.len() > 1
-    }
-
-    /// The declaration of `c` with its position, if `c` is one of this type's.
-    pub fn con(&self, c: T::Con) -> Option<(usize, &ConDecl<T>)> {
-        self.cons.iter().enumerate().find(|(_, d)| d.con == c)
-    }
-
-    /// Which of a pattern's or a call's candidates is one of this type's constructors (4.6, 18.7):
-    /// its number among the candidates, its position in the declaration, and its declaration. A
-    /// constructor's name can be overloaded, and is resolved by the type that it is checked against.
-    pub fn pick(&self, candidates: &[T::Con]) -> Option<(usize, usize, &ConDecl<T>)> {
-        candidates
-            .iter()
-            .enumerate()
-            .find_map(|(nth, c)| self.con(*c).map(|(position, decl)| (nth, position, decl)))
-    }
-
-    /// The index in `candidates` of what [`Self::pick`] picks, if that is the constructor at `position`.
-    /// The declaration is searched only if that constructor is a candidate.
-    pub fn picks(&self, position: usize, candidates: &[T::Con]) -> Option<usize> {
-        if !candidates.contains(&self.cons[position].con) {
-            return None;
-        }
-        let (nth, at, _) = self.pick(candidates)?;
-        (at == position).then_some(nth)
-    }
-}
-
-/// Whether a family of derived definitions is there for a declaration's shape (18.6, D2): a fact
-/// of the shape, or of a host's word, not of whether a derivation was refused.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Open {
-    /// Derived for this shape.
-    Open,
-    /// Not derived for this shape.
-    ClosedByShape(ClosedBy),
-}
-
-/// Why a shape has no such definition (18.3, `NoBelow`; 18.6's table).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ClosedBy {
-    /// The type has an index.
-    Index,
-    /// The type has a path constructor.
-    PathConstructor,
-    /// The type stands in a `mutual` signature that has a path constructor.
-    Mutual,
-    /// The host that declared the type asked for no derived definitions.
-    Host,
-}
-
-/// What may be read of a constructor's declaration (19.5).
-pub struct ConDecl<T: Types> {
-    /// c.
-    pub con: T::Con,
-    /// Its fields, in order.
-    pub fields: Vec<FieldDecl>,
-    /// How many dimensions it binds: none for a point constructor.
-    pub dims: usize,
-    /// The kind of each declared face (14.1).
-    pub faces: Vec<FaceKind<T>>,
-    /// What each index of its target holds, as declared: one for each index.
-    pub target: Vec<Place<T>>,
-}
-
-/// The kind of a face (14.1). It is fixed when the cube is made, and a copy keeps it; no value is
-/// read for it.
-pub enum FaceKind<T: Types> {
-    /// An earlier constructor applied: a *neighbor's*.
-    Neighbor(T::Con),
-    /// A recursive field, bare or applied.
-    Hypothesis,
-    /// A composition.
-    Composite,
-    /// An `fcoe`.
-    Coercion,
-    /// A face of a cube of origin (b): the goal's own boundary.
-    Goal,
-}
-copy_type!(FaceKind);
-
-/// What a target place holds, as declared (3.6, 19.5).
-pub enum Place<T: Types> {
-    /// A field itself, or a component of one: a *bare* place.
-    Field(usize, Vec<T::Field>),
-    /// A constructor applied.
-    Con(T::Con, Kids<Place<T>>),
-    /// A record's value.
-    Record(Kids<(T::Field, Place<T>)>),
-    /// Anything else; the fields that it names (2.8).
-    Other {
-        /// The fields that occur free there, in the declaration's own term.
-        names: FieldSet,
-    },
-}
-
-impl<T: Types> Clone for Place<T> {
-    fn clone(&self) -> Self {
-        match self {
-            Place::Field(k, path) => Place::Field(*k, path.clone()),
-            Place::Con(c, places) => Place::Con(*c, places.clone()),
-            Place::Record(fields) => Place::Record(fields.clone()),
-            Place::Other { names } => Place::Other {
-                names: names.clone(),
-            },
-        }
-    }
-}
-
-impl<T: Types> Place<T> {
-    /// The fields that the declared target names here (3.7), before any closure.
-    pub fn names(&self) -> FieldSet {
-        let (mut all, mut todo) = (FieldSet::none(), vec![self]);
-        while let Some(place) = todo.pop() {
-            match place {
-                Place::Field(k, _) => all = all.with(&FieldSet::of([*k])),
-                Place::Con(_, places) => todo.extend(places),
-                Place::Record(fields) => todo.extend(fields.iter().map(|(_, p)| p)),
-                Place::Other { names } => all = all.with(names),
-            }
-        }
-        all
-    }
-
-    fn let_go(&mut self, todo: &mut Vec<Place<T>>) {
-        match self {
-            Place::Field(..) | Place::Other { .. } => {}
-            Place::Con(_, places) => places.let_go(todo),
-            Place::Record(fields) => {
-                let mut named = Vec::new();
-                fields.let_go(&mut named);
-                todo.extend(named.into_iter().map(|f| f.1));
-            }
-        }
-    }
-}
-
-/// Freed by a loop ([`Kids`]): a declared target nests as deep as the declaration writes it.
-impl<T: Types> Drop for Place<T> {
-    fn drop(&mut self) {
-        if !matches!(self, Place::Con(..) | Place::Record(_)) {
+/// A method's type is read at its place among the methods (9.4, [`Sem::method_type`]), so for each case that gave no method a
+/// variable of that method's type stands in. No later type looks into it: the data type has no path constructor.
+fn the_later_cases<S: Sem>(
+    s: &mut S,
+    f: &Function<S::T>,
+    st: &State<S::T>,
+    failed: Case<'_, S::T>,
+    alive: &[Alive<S::T>],
+    unserved: &Unserved,
+) {
+    // (it goes down into the cases, which can come here again)
+    s.probe_stack();
+    // (every missing case beneath reads the whole label, so it is brought up to date once, here)
+    let mut st = st.clone();
+    for slot in st.label.in_order() {
+        if st.label.brought_up(s, slot).is_err() {
             return;
         }
-        let mut todo = Vec::new();
-        self.let_go(&mut todo);
-        while let Some(mut p) = todo.pop() {
-            p.let_go(&mut todo);
+    }
+    let mut methods = failed.earlier.to_vec();
+    let mut wanting = true;
+    for con in failed.con..failed.declared.cons.len() {
+        if !wanting {
+            let here = Case {
+                con,
+                earlier: &methods,
+                ..failed
+            };
+            match case(s, f, st.clone(), here, alive, unserved) {
+                Ok(method) => methods.push(method),
+                Err(Ended::Refused(_)) => wanting = true,
+                Err(Ended::Stopped(_)) => return,
+            }
+        }
+        if std::mem::take(&mut wanting) {
+            let c = failed.declared.cons[con].con;
+            let Ok(ty) = s.method_type(c, failed.head, &methods) else {
+                return;
+            };
+            let stands_in = Bound::fresh(s, ty, Hint::Nothing);
+            methods.push(s.var(stands_in.var));
         }
     }
 }
 
-/// What may be read of a field's declaration (19.5).
-#[derive(Clone, Debug)]
-pub struct FieldDecl {
-    /// Whether, and how, the field is recursive.
-    pub recursive: Option<Recursive>,
-    /// Whether the field is implicit: a pattern then gives it by name, or not at all (4.6).
-    pub implicit: bool,
-    /// The fields that its declared type names (3.7).
-    pub names: FieldSet,
+/// `λ over. term`, at `Π over. ty`, handed over to be admitted once ([`Sem::shared`]): what comes back is what is named
+/// wherever the term is wanted. `term` and `ty` name nothing that this crate has bound but `over`.
+pub(crate) fn admitted_once<S: Sem>(
+    s: &mut S,
+    label: &Label<S::T>,
+    over: &[SegEntry<S::T>],
+    term: Tm<S>,
+    mut ty: Tm<S>,
+    at: At<S>,
+) -> Made<S, Tm<S>> {
+    for entry in over.iter().rev() {
+        ty = match entry {
+            SegEntry::Variable(x) => {
+                label.asked(lower::pi_all(s, &[*x], ty), s, EMISSION, &[], at)?
+            }
+            SegEntry::Cube(dims) => dims.iter().rev().fold(ty, |ty, i| s.pi_dim(i.0, ty)),
+        };
+    }
+    let closed = lower::lam_all(s, binders_of(over).into_iter(), term);
+    let reference = s.shared(closed, ty);
+    Ok(label.asked(reference, s, EMISSION, &[], at)?)
 }
 
-/// How a field is recursive (11.2): its type ends in X, or in a sort of X's signature.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Recursive {
-    /// It is the constructor's `nth` recursive field, counted from 0: r in `.(2r)` and `.(2r+1)`
-    /// (9.6, 11.8).
-    pub nth: usize,
-    /// How many binders w̄ the field's own type has: more than none at an infinitary field.
-    pub binders: usize,
-    /// In which sort its type ends: a position in [`Declared::signature`].
-    pub member: usize,
+/// `P ȳ y'`, as a term with no β-redex: a motive may be a λ, which the kernel checks and does not infer, so it cannot
+/// stand at the head of an application. It is evaluated, applied, and read back.
+pub(crate) fn motive_at<S: Sem>(s: &mut S, motive: &Tm<S>, binders: &[Bound<S::T>]) -> Ask<Tm<S>> {
+    let mut at_them = s.eval(motive)?;
+    for x in binders {
+        at_them = s.apply(at_them, x.value)?;
+    }
+    s.quote_type(at_them)
 }
 
-/// A set of a constructor's fields, by position.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct FieldSet(BTreeSet<usize>);
+/// What [`admitted_once`] gave, under `over`'s own binders.
+pub(crate) fn at_its_binders<S: Sem>(
+    s: &mut S,
+    reference: Tm<S>,
+    over: &[SegEntry<S::T>],
+) -> Tm<S> {
+    let binders = binders_of(over).into_iter().map(|x| s.var(x)).collect();
+    lower::apply(s, reference, binders)
+}
 
-impl FieldSet {
-    /// The empty set.
-    pub fn none() -> FieldSet {
-        FieldSet(BTreeSet::new())
-    }
+/// The binders of `entries`, one for each dimension of a cube.
+pub(crate) fn binders_of<T: Types>(entries: &[SegEntry<T>]) -> Vec<T::Var> {
+    (entries.iter())
+        .flat_map(|entry| match entry {
+            SegEntry::Variable(x) => vec![x.var],
+            SegEntry::Cube(dims) => dims.iter().map(|i| i.0).collect(),
+        })
+        .collect()
+}
 
-    /// The set of these positions.
-    pub fn of(fields: impl IntoIterator<Item = usize>) -> FieldSet {
-        FieldSet(fields.into_iter().collect())
-    }
+/// `head`'s motive, admitted once at `Π ȳ (x' : X ps ȳ). Type κ`; under `over`'s binders.
+pub(crate) fn motive_admitted_once<S: Sem>(
+    s: &mut S,
+    label: &Label<S::T>,
+    split: &Split<S::T>,
+    head: &ElimHead<S::T>,
+    over: &[SegEntry<S::T>],
+    at: At<S>,
+) -> Made<S, Tm<S>> {
+    let ty = s.scope(|s| {
+        let (ys, scrutinee) = lower::indices_and_scrutinee(s, split)?;
+        let binders: Vec<Bound<S::T>> = ys.into_iter().chain([scrutinee]).collect();
+        let universe = s.universe(head.motive_level);
+        lower::pi_all(s, &binders, universe)
+    });
+    let ty = label.asked(ty, s, EMISSION, &[], at)?;
+    let motive = admitted_once(s, label, over, head.motive.clone(), ty, at)?;
+    Ok(at_its_binders(s, motive, over))
+}
 
-    /// Whether field `k` is in it.
-    pub fn has(&self, k: usize) -> bool {
-        self.0.contains(&k)
-    }
+/// 5.1's premises on the state, in their order, and the node's record (3.5). `st` is the state at the
+/// node; it comes back with the node recorded, and with the type of each entry that stays as its witness
+/// (15.2). x is still in it.
+pub fn premises<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    x: Var<S>,
+    at: At<S>,
+    node: Option<NodeAt<S::T>>,
+    rule: Rule,
+) -> Made<S, (Split<S::T>, Rc<Declared<S::T>>)> {
+    let position = st.position(x).expect("4.5 and 4.8 name a live variable");
+    let variable = st
+        .variable(x)
+        .expect("x is a variable, no dimension")
+        .clone();
+    let bound = variable.bound;
 
-    /// The union.
-    pub fn with(mut self, other: &FieldSet) -> FieldSet {
-        self.0.extend(other.0.iter().copied());
-        self
-    }
+    // T has head form X {ℓ̄} ps ē. A data type is a Kan type, and x's entry has its level.
+    let by = Asked::new(rule, Premise::TypeHead);
+    let not_data = |s: &mut S, st: &State<S::T>, head| {
+        let why = Why::NotData {
+            x: Some(st.tell(&st.delta[position])),
+            scrutinee: bound.typed(),
+            pattern: at,
+            head,
+        };
+        st.refused(s, why, at)
+    };
+    let (head, _) = st.formed(s, bound.ty, by, at, |s| not_data(s, st, HeadKind::Stuck))?;
+    let kind = HeadKind::from(&head);
+    let (
+        Formed::Data {
+            sort,
+            levels,
+            ps,
+            indices,
+        },
+        SortOf::Kan(level),
+    ) = (head, variable.sort)
+    else {
+        return Err(not_data(s, st, kind).into());
+    };
 
-    /// The positions, ascending.
-    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
-        self.0.iter().copied()
-    }
+    // G is a Kan type.
+    let by = Asked::new(rule, Premise::GoalSort);
+    let goal = Typed {
+        value: st.goal,
+        ty: st.goal,
+    };
+    let SortOf::Kan(goal_level) = st.asked(s.sort(st.goal), s, by, &[goal], at)? else {
+        let why = Why::GoalIsAPretype {
+            goal: st.goal,
+            node: by,
+        };
+        return Err(st.refused(s, why, at).into());
+    };
 
-    /// The set closed under "the fields that a field's declared type names" (3.7).
-    pub fn closed_under(mut self, fields: &[FieldDecl]) -> FieldSet {
-        let mut todo: Vec<usize> = self.0.iter().copied().collect();
-        while let Some(k) = todo.pop() {
-            for named in fields[k].names.iter() {
-                if self.0.insert(named) {
-                    todo.push(named);
+    // Every face of every cube of Δ₁ is a neighbor's (14.4 (a)).
+    faces::inside_a_cube(s, st, x, at)?;
+
+    // The type of every variable of Δ₂ that stays lives before x; before e₀ at a node with a reach.
+    let (form, reach, serves, stays, parameters, block, pinned) = match node {
+        Some(node) => (
+            SplitForm::Ind,
+            node.reach,
+            node.serves,
+            node.stays,
+            node.parameters,
+            node.block,
+            node.pinned,
+        ),
+        None => {
+            let by = Asked::new(rule, Premise::Stays);
+            let from = st.copy_from(x, None, &[]);
+            let stays = judge::what_stays(s, st, x, by, &from);
+            match st.asked(stays, s, by, &[], at)? {
+                Ok(stays) => (
+                    SplitForm::Plain,
+                    Vec::new(),
+                    Vec::new(),
+                    stays,
+                    Vec::new(),
+                    None,
+                    Vec::new(),
+                ),
+                Err((entry, no)) => {
+                    let why = Why::StaysOver {
+                        entry: st.told_of(entry.var),
+                        not_before: Box::new(no.told(st)),
+                    };
+                    return Err(st.refused(s, why, at).into());
                 }
             }
         }
-        self
+    };
+    // What stays keeps its binder, and x and Δ₂'s old binders leave: its type is put in the state as its
+    // witness (15.2; 17.3, 3). The search for the witness is run even where the type
+    // already names nothing that leaves (17.2).
+    unify::put_the_witnesses_of_what_stays(s, st, at, &stays, rule)?;
+
+    // What the lowering wants and may not ask: the declaration's facts, and each index type's level.
+    let by = Asked::new(rule, Premise::Declared);
+    let declared = st.asked(s.declared(sort, at), s, by, &[bound.typed()], at)?;
+    let mut index_levels = Vec::with_capacity(indices.len());
+    for e in &indices {
+        let by = Asked::new(rule, Premise::EntrySort);
+        match st.asked(s.sort(e.ty), s, by, &[*e], at)? {
+            SortOf::Kan(level) => index_levels.push(level),
+            // `Id` is formed at no pretype (15.5 (b)), and no declaration has an index at one.
+            SortOf::Pretype => return Err(st.broken(s, Invariant::Telescope, at).into()),
+        }
     }
+
+    // The node's record (3.5): its telescope and the label as they stand, before anything changes.
+    let xi = st.movable_after(position, &[]);
+    let kind = match (form, variable.place) {
+        (SplitForm::Ind, Some(place)) => NodeKind::Ind(Recursion {
+            sort,
+            place,
+            serves,
+            indices: indices.clone(),
+            goal: st.goal,
+            block,
+            pinned,
+            solved: st.solved_places(),
+        }),
+        // A node on a variable at no place serves no call (11.3, 1), so nothing reads its record.
+        (SplitForm::Ind, None) | (SplitForm::Plain, _) => NodeKind::Split,
+    };
+    let telescope = telescope(st, position, &reach);
+    let record = NodeRecord {
+        kind,
+        at,
+        telescope,
+        columns: st.columns_now(),
+    };
+    s.holds(record.weight());
+    let node = st.record_node(record);
+
+    let parts = SplitParts {
+        node,
+        form,
+        x: bound,
+        data: DataHead {
+            sort,
+            levels,
+            ps,
+            level,
+        },
+        indices,
+        index_levels,
+        rests_on: declared.rests_on.clone(),
+        taken: Default::default(),
+        kept: Vec::new(),
+        reach: st.entries(&reach),
+        frame: Frame {
+            xi: st.entries(&xi),
+            goal: st.goal,
+            goal_level,
+        },
+    };
+    Ok((Split::new(stays, parameters, parts), declared))
+}
+
+/// A node's telescope as its record has it (3.5): a row for every entry of Δ, in Δ's order, as it stands at
+/// the node. `in_hand` is the position of x, or y; `reach` is Σ, by its keys.
+pub fn telescope<T: Types>(st: &State<T>, in_hand: usize, reach: &[T::Var]) -> Vec<Present<T>> {
+    let part = |i: usize| {
+        let entry = &st.delta[i];
+        if reach.contains(&entry.key()) {
+            Part::Reach
+        } else if i < in_hand {
+            Part::Before
+        } else if i == in_hand {
+            Part::InHand
+        } else if st.standing(i) == Standing::Stays {
+            Part::Stays
+        } else if brought_in(entry) {
+            Part::BroughtIn
+        } else {
+            Part::After
+        }
+    };
+    (0..st.delta.len())
+        .flat_map(|i| present(&st.label, &st.delta[i], part(i)))
+        .collect()
+}
+
+/// Whether an entry is of Δᵍ (15.4).
+pub(crate) fn brought_in<T: Types>(entry: &Entry<T>) -> bool {
+    entry.brought_in().is_some()
+}
+
+/// An entry as a node's record has it (3.5): a row for a variable, one for each dimension of a cube.
+/// `label` is that of the state in which the entry stands as it is.
+pub fn present<T: Types>(label: &Label<T>, entry: &Entry<T>, part: Part) -> Vec<Present<T>> {
+    match entry {
+        Entry::Variable(v) => vec![Present {
+            was: v.bound.var,
+            was_ty: Some(v.bound.ty),
+            part,
+            place: v.place.clone(),
+            held: label.held_from_now(v.bound.value, Some(v.bound.ty)),
+            cube: None,
+        }],
+        Entry::Cube(c) => (c.dims.iter().zip(&c.places))
+            .map(|(dim, place)| Present {
+                was: dim.0,
+                was_ty: None,
+                part,
+                place: place.clone(),
+                held: label.held_from_now(dim.1, None),
+                cube: Some(c.dims[0].0),
+            })
+            .collect(),
+    }
+}
+
+/// Which case of which split.
+pub struct Case<'a, T: Types> {
+    /// The split.
+    pub split: &'a Split<T>,
+    /// Its motive, with the sort, the levels and ps.
+    pub head: &'a ElimHead<T>,
+    /// X's declaration.
+    pub declared: &'a Rc<Declared<T>>,
+    /// c's position in it.
+    pub con: usize,
+    /// The methods already emitted: those of the earlier constructors (9.4).
+    pub earlier: &'a [T::Tm],
+    /// The rule under which the split's premises were asked: the case's questions are told under the same (19.7).
+    pub rule: Rule,
+    /// The split's span.
+    pub at: T::At,
+}
+
+/// The case of a constructor (5.2). Inside one scope it binds the fields and the hypotheses, makes the
+/// case's state ([`begin`]) and its [`CaseStart`], sorts the clauses and makes the fields' slots (4.6:
+/// **before the equations are taken**, so that the slots' values are carried through the steps), has the
+/// equations taken ([`crate::unify::equations`]), has the subtree built or the case held to 4.8 and 4.9
+/// ([`crate::tree::beneath`]), wraps the steps ([`crate::faces::steps`]) and binds the method
+/// ([`crate::lower::method`]). `st` is the state at the split, x still in it. It gives back the method.
+pub fn case<S: Sem>(
+    s: &mut S,
+    f: &Function<S::T>,
+    st: State<S::T>,
+    case: Case<'_, S::T>,
+    alive: &[Alive<S::T>],
+    unserved: &Unserved,
+) -> Made<S, Tm<S>> {
+    s.scope(|s| in_its_scope(s, f, st, case, None, alive, unserved))
+}
+
+/// Δc⁺: a constructor's fields, each recursive one with its hypothesis, as the method's type gives them; and its cube.
+pub struct Front<T: Types> {
+    fields: Vec<(Bound<T>, SortOf<T::Lv>)>,
+    /// Each with the position of its field.
+    hypotheses: Vec<(usize, Bound<T>, SortOf<T::Lv>)>,
+    /// c's cube (14.2), at no place yet, if c is a path constructor.
+    cube: Option<faces::CaseCube<T>>,
+}
+
+/// Δc⁺, bound in the scope in which this is called. **The method's type is read, not built** (14.2): the
+/// kernel's own type for c's method, at ps, the motives and the earlier methods, one Π at a time.
+///
+/// Where several functions declared together stand at one sort, c's method is `λ Δc⁺. (rest₀ , …)` (11.9.6):
+/// Δc⁺ is bound once, by this; each member's part is [`case_beneath`]'s; [`over_the_front`] binds it.
+pub fn front<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    case: &Case<'_, S::T>,
+    alive: &[Alive<S::T>],
+) -> Made<S, Front<S::T>> {
+    let (p, at) = (case.split.parts(), case.at);
+    let decl = &case.declared.cons[case.con];
+    let rule = case.rule;
+    let slot = st.label.slot_of(p.x.var);
+    let mut rest = st.asked(
+        s.method_type(decl.con, case.head, case.earlier),
+        s,
+        Asked::new(rule, Premise::Carrying),
+        &[],
+        at,
+    )?;
+    let (mut fields, mut hypotheses) = (Vec::new(), Vec::new());
+    for (k, field) in decl.fields.iter().enumerate() {
+        let hint =
+            written(alive, slot, case.declared, case.con, k).unwrap_or(Hint::Field(decl.con, k));
+        let (z, sort) = next_binder(s, st, &mut rest, hint, rule, at)?;
+        fields.push((z, sort));
+        if field.recursive.is_some() {
+            let (h, sort) = next_binder(s, st, &mut rest, Hint::Hypothesis(z.var), rule, at)?;
+            hypotheses.push((k, h, sort));
+        }
+    }
+    let positions = decl.fields.len()..decl.fields.len() + decl.dims;
+    let hints: Vec<Hint<S::T>> = positions
+        .map(|k| written(alive, slot, case.declared, case.con, k).unwrap_or(Hint::Nothing))
+        .collect();
+    let cube = match decl.dims {
+        0 => None,
+        _ => Some(faces::case_cube(s, st, decl, rest, &hints, rule, at)?),
+    };
+    Ok(Front {
+        fields,
+        hypotheses,
+        cube,
+    })
+}
+
+/// A member's part of c's method, `λ Σ° q̄ Δ₂. body`, beneath what [`front`] has bound (11.9.6 (ii)). With the front goes the member's number among those at its sort.
+pub fn case_beneath<S: Sem>(
+    s: &mut S,
+    f: &Function<S::T>,
+    st: State<S::T>,
+    case: Case<'_, S::T>,
+    front: (&Front<S::T>, usize),
+    alive: &[Alive<S::T>],
+    unserved: &Unserved,
+) -> Made<S, Tm<S>> {
+    s.scope(|s| in_its_scope(s, f, st, case, Some(front), alive, unserved))
+}
+
+/// `λ Δc⁺. body`, each hypothesis straight after its field, and c's dimensions last (9.4).
+pub fn over_the_front<S: Sem>(s: &mut S, front: &Front<S::T>, body: Tm<S>) -> Tm<S> {
+    let body = match &front.cube {
+        Some(own) => {
+            let dims: Vec<_> = own.cube.dims.iter().map(|i| i.0).collect();
+            s.ext_lam(&dims, body)
+        }
+        None => body,
+    };
+    let hypotheses = front.hypotheses.iter().map(|h| (h.0, h.1.var));
+    lower::over_the_fields(s, front.fields.iter().map(|z| z.0.var), hypotheses, body)
+}
+
+/// Δc⁺ as the case's state and the node's record have it.
+struct InTheState<T: Types> {
+    fields: Vec<Bound<T>>,
+    /// Each with the position of its field.
+    hypotheses: Vec<(usize, Bound<T>)>,
+    /// The fields, and at an `ind` node each hypothesis straight after its field. At a plain split a hypothesis is
+    /// bound, and is no entry of the state (9.8).
+    entries: Vec<Entry<T>>,
+    /// The entries as rows of the node's record (3.5).
+    rows: Vec<Present<T>>,
+}
+
+/// `place` is x's: field k of c stands at `place·c.k` (11.1).
+fn front_in_the_state<T: Types>(
+    label: &Label<T>,
+    split: &Split<T>,
+    con: T::Con,
+    front: &Front<T>,
+    place: Option<&PatPlace<T>>,
+) -> InTheState<T> {
+    let p = split.parts();
+    let (mut fields, mut hypotheses) = (Vec::new(), Vec::new());
+    let (mut entries, mut rows) = (Vec::new(), Vec::new());
+    for (k, &(z, sort)) in front.fields.iter().enumerate() {
+        let entry = Entry::Variable(Variable {
+            bound: z,
+            sort,
+            role: Role::Field {
+                position: k,
+                path: Vec::new(),
+            },
+            place: place.map(|x| x.then(PatStep::Con(con, k))),
+        });
+        rows.extend(present(label, &entry, Part::Field(k)));
+        entries.push(entry);
+        fields.push(z);
+        let Some(&(_, h, sort)) = front.hypotheses.iter().find(|h| h.0 == k) else {
+            continue;
+        };
+        hypotheses.push((k, h));
+        if p.form == SplitForm::Ind {
+            let entry = Entry::Variable(Variable {
+                bound: h,
+                sort,
+                role: Role::Hypothesis {
+                    node: p.node,
+                    field: k,
+                },
+                place: None,
+            });
+            rows.extend(present(label, &entry, Part::Hypothesis(k)));
+            entries.push(entry);
+        }
+    }
+    InTheState {
+        fields,
+        hypotheses,
+        entries,
+        rows,
+    }
+}
+
+/// What [`case`] and [`case_beneath`] do inside their scope (5.2), in the order that [`case`]'s doc gives. With
+/// `shared`, Δc⁺ is the caller's and the member's part beneath it comes back (11.9.6 (ii)); with none, Δc⁺ is
+/// bound here by [`front`] and the whole method comes back.
+fn in_its_scope<S: Sem>(
+    s: &mut S,
+    f: &Function<S::T>,
+    mut st: State<S::T>,
+    case: Case<'_, S::T>,
+    shared: Option<(&Front<S::T>, usize)>,
+    alive: &[Alive<S::T>],
+    unserved: &Unserved,
+) -> Made<S, Tm<S>> {
+    let (p, at) = (case.split.parts(), case.at);
+    let decl = &case.declared.cons[case.con];
+    let rule = case.rule;
+    let carrying = Asked::new(rule, Premise::Carrying);
+    let slot = st.label.slot_of(p.x.var);
+    let place = st.variable(p.x.var).and_then(|x| x.place.clone());
+    let first = p.reach.first().map_or(p.x.var, Entry::key);
+    let first = st
+        .position(first)
+        .expect("the reach and x are live at the split");
+    let cubes_before = st.delta[..first]
+        .iter()
+        .filter_map(Entry::as_cube)
+        .map(|cube| cube.dims[0].0)
+        .collect();
+
+    // Δc, each hypothesis straight after its field.
+    let own_front;
+    let bound = match shared {
+        Some((front, _)) => front,
+        None => {
+            own_front = front(s, &st, &case, alive)?;
+            &own_front
+        }
+    };
+    let InTheState {
+        fields,
+        hypotheses,
+        mut entries,
+        mut rows,
+    } = front_in_the_state(&st.label, case.split, decl.con, bound, place.as_ref());
+    // c's cube (14.2), after the fields and before the reach's copy. A path constructor's dimensions count as
+    // its last fields (11.1).
+    let mut dims: Vec<(Var<S>, V<S>)> = Vec::new();
+    if let Some(own) = &bound.cube {
+        let mut cube = own.cube.clone();
+        cube.places = (decl.fields.len()..decl.fields.len() + decl.dims)
+            .map(|k| Some(place.as_ref()?.then(PatStep::Con(decl.con, k))))
+            .collect();
+        // A member's part of the method is, at a face, its component of what the method is there.
+        if let Some((_, j)) = shared {
+            let by = Asked::new(rule, Premise::TypeHead);
+            let broken = |s: &mut S| st.broken(s, Invariant::Telescope, at);
+            let Formed::Record { fields, .. } = st.formed(s, own.family, by, at, broken)?.0 else {
+                return Err(broken(s).into());
+            };
+            for face in &mut cube.faces {
+                let projected = face.change(s, |s, value| s.project(value, fields[j]));
+                st.asked(projected, s, carrying, &[], at)?;
+            }
+        }
+        dims = cube.dims.clone();
+        let entry = Entry::Cube(cube);
+        let of_the_dims = present(&st.label, &entry, Part::Field(0))
+            .into_iter()
+            .enumerate();
+        rows.extend(of_the_dims.map(|(k, row)| Present {
+            part: Part::Field(decl.fields.len() + k),
+            ..row
+        }));
+        entries.push(entry);
+    }
+    st.node_mut(p.node).telescope.extend(rows);
+
+    // ū, and `c Δc`, c's dimensions after its fields.
+    let ps: Vec<V<S>> = p.data.ps.iter().map(|p| p.value).collect();
+    let values: Vec<V<S>> = fields.iter().map(|z| z.value).collect();
+    let tele = s.con_tele(decl.con, &p.data.levels, &ps);
+    let tele = st.asked(tele, s, carrying, &[], at)?;
+    let targets = st.asked(s.con_target(&tele, &values), s, carrying, &[], at)?;
+    let with_dims: Vec<V<S>> = (values.iter().copied())
+        .chain(dims.iter().map(|i| i.1))
+        .collect();
+    let whole = s.con(decl.con, &p.data.levels, &ps, &with_dims);
+
+    let begun = begin(
+        s, &mut st, case.split, entries, &targets, whole, None, true, carrying,
+    );
+    let begun = st.asked(begun, s, carrying, &[], at)?;
+    // The state holds the value at a face applied: φₖ ↦ mₖᴰ Σ° q̄ Δ₂ (14.2, 3.3).
+    let mut cube = None;
+    if let Some(first_dim) = dims.first() {
+        let applied = faces::apply_the_case_cube(
+            s,
+            &mut st,
+            first_dim.0,
+            &begun.copies,
+            &begun.equations,
+            &begun.after,
+        );
+        st.asked(applied, s, carrying, &[], at)?;
+        cube = st
+            .delta
+            .iter()
+            .filter_map(Entry::as_cube)
+            .find(|c| c.dims[0].0 == first_dim.0)
+            .cloned();
+    }
+
+    let alive_here = match slot {
+        Some(slot) => tree::sort(s, &mut st, slot, decl, &fields, &dims, alive)?,
+        None => Vec::new(),
+    };
+    let unserved_here = tree::calls_beneath(f, &alive_here, unserved);
+    st.case = Some(CaseInHand {
+        node: p.node,
+        declared: case.declared.clone(),
+        con: case.con,
+        fields: fields.iter().map(|z| FieldNow::Unsolved(z.var)).collect(),
+        cubes_before,
+        at,
+    });
+    unify::check_the_state(s, &st, rule, at)?;
+
+    let label = st.label.copied(s);
+    // 14.5's check wants the state at which the subtree beneath a cube begins; with no face in Δ it is never asked.
+    let bound: Vec<Entry<S::T>> = (cube.iter().cloned().map(Entry::Cube))
+        .chain(begun.after.iter().cloned())
+        .collect();
+    let mut beginning = faces::any_has_a_face(&st.delta).then(|| st.copied(s));
+    // A face that is not met is told at the case's first clause; at the split, where the case has none.
+    let first_clause = alive_here
+        .first()
+        .map_or(at, |a| tree::clause(f, a.clause).at);
+    let own = (cube.as_ref()).filter(|_| !begun.equations.is_empty());
+    let outcome = the_equations(s, st, (p, decl.con), own.zip(beginning.as_mut()))?;
+    let (goal, trail) = match &outcome {
+        Outcome::Yes { state, .. } => {
+            let trail = beginning.as_ref().map(|_| state.label.trail.clone());
+            (Some(state.goal), trail.unwrap_or_default())
+        }
+        Outcome::Refuted { .. } => (None, Vec::new()),
+    };
+    let absurd = alive.is_empty();
+    let (steps, subtree) =
+        tree::beneath(s, f, outcome, at, &label, alive_here, unserved_here, absurd)?;
+    // The steps round the subtree, with 14.5's check of every cube that a step's Ξ has bound again.
+    let before = beginning.as_ref();
+    let (around, rest) = (before.map(|it| (it, &trail)), subtree.zip(goal));
+    let body = faces::steps(s, &label, around, &steps, rest, first_clause)?;
+    let body = match before.filter(|_| faces::any_has_a_face(&bound)) {
+        Some(beginning) => faces::check_each(s, beginning, &bound, body, first_clause)?,
+        None => body,
+    };
+    if shared.is_some() {
+        let (copies, equations, after) = (&begun.copies, &begun.equations, &begun.after);
+        return Ok(lower::beneath_the_front(s, copies, equations, after, body));
+    }
+    let (kept, after): (Vec<_>, Vec<_>) = (begun.after.into_iter().zip(&p.frame.xi))
+        .partition(|(_, was)| p.kept.contains(&was.key()));
+    let start = CaseStart {
+        con: decl.con,
+        fields,
+        hypotheses,
+        cube,
+        copies: begun.copies,
+        equations: begun.equations,
+        after: after.into_iter().map(|it| it.0).collect(),
+        kept: (kept.iter().map(|(new, was)| (new.key(), was.key()))).collect(),
+    };
+    let method = lower::method(s, &start, body);
+    let method = label.asked(method, s, EMISSION, &[], at)?;
+    Ok(method)
+}
+
+/// The equations of the case of `con`, at the state `st`. `own`: its cube, and a copy of `st`. Inside that cube the steps' terms are compared with the neighbors' part by part, so there they
+/// serve if each face is a neighbor's that took the same steps. Otherwise the cube is put behind the equations, in the copy too, as a target names no dimension, and each step binds it again (14.2, 14.3).
+fn the_equations<S: Sem>(
+    s: &mut S,
+    st: State<S::T>,
+    (p, con): (&SplitParts<S::T>, Con<S>),
+    own: Option<(&Cube<S::T>, &mut State<S::T>)>,
+) -> Made<S, Outcome<S::T>> {
+    let inside = unify::equations(s, st);
+    let alike = |steps: &[Taken], face: &Face<S::T>| {
+        let took = |c| (p.taken.borrow().iter()).any(|it| it.0 == c && it.1 == steps);
+        matches!(face.kind, FaceKind::Neighbor(c) if took(c))
+    };
+    let Some((own, beginning)) = own.filter(|(own, _)| match &inside {
+        Ok(outcome) => !own.faces.iter().all(|face| alike(&outcome.taken(), face)),
+        Err(Ended::Refused(failed)) => failed.is_at_the_cases_own_cube(),
+        Err(Ended::Stopped(_)) => false,
+    }) else {
+        return inside.inspect(|outcome| p.taken.borrow_mut().push((con, outcome.taken())));
+    };
+    let (last, _) = *beginning.equations().last().expect("it has equations");
+    let [from, to] = [own.dims[0].0, last].map(|x| beginning.position(x).expect("live"));
+    beginning.delta[from..=to].rotate_left(1);
+    let st = beginning.copied(s);
+    unify::equations(s, st)
+}
+
+/// The next binder of a method's type, made at the domain that the type gives; `rest` goes on to the
+/// codomain there.
+fn next_binder<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    rest: &mut V<S>,
+    hint: Hint<S::T>,
+    rule: Rule,
+    at: At<S>,
+) -> Made<S, (Bound<S::T>, SortOf<Lv<S>>)> {
+    let about = [Typed {
+        value: *rest,
+        ty: *rest,
+    }];
+    let by = Asked::new(rule, Premise::TypeHead);
+    let (head, _) = st.formed(s, *rest, by, at, |s| st.broken(s, Invariant::Telescope, at))?;
+    let Formed::Pi {
+        dom: Dom::Term(dom),
+        cod,
+    } = head
+    else {
+        return Err(st.broken(s, Invariant::Telescope, at).into());
+    };
+    let of_the_domain = [Typed {
+        value: dom,
+        ty: dom,
+    }];
+    let by = Asked::new(rule, Premise::EntrySort);
+    let sort = st.asked(s.sort(dom), s, by, &of_the_domain, at)?;
+    let bound = Bound::fresh(s, dom, hint);
+    let next = s.inst(cod, bound.value);
+    *rest = st.asked(next, s, Asked::new(rule, Premise::Carrying), &about, at)?;
+    Ok((bound, sort))
+}
+
+/// The variable that the first clause alive which writes one has at field `k` of this case's constructor: the
+/// binder is named from it (9.3, 20.5). No verdict reads a name.
+fn written<T: Types>(
+    alive: &[Alive<T>],
+    slot: Option<Slot>,
+    declared: &Declared<T>,
+    con: usize,
+    k: usize,
+) -> Option<Hint<T>> {
+    let slot = slot?;
+    let patterns = alive
+        .iter()
+        .flat_map(|clause| clause.open.iter().map(|open| (clause.clause, open)))
+        .filter(|(_, open)| open.0 == slot)
+        .map(|(clause, open)| (clause, &open.1));
+    for (clause, pattern) in patterns {
+        let Pat::Con {
+            cons,
+            explicit,
+            named,
+            ..
+        } = pattern
+        else {
+            continue;
+        };
+        let Some(nth) = declared.picks(con, cons) else {
+            continue;
+        };
+        let decl = &declared.cons[con];
+        if let Some(Written::Pat(field)) = field_of_a_pattern(decl, nth, explicit, named, k)
+            && let Some((at, name)) = the_name(field)
+        {
+            return Some(Hint::Pattern(at, clause, name));
+        }
+    }
+    None
+}
+
+/// The name that a pattern binds, with its span: a variable's or a named dimension's, read through any
+/// hypothesis pattern round it. Any other pattern has none.
+fn the_name<T: Types>(mut pattern: &Pat<T>) -> Option<(T::At, PatVar)> {
+    while let Pat::WithHypothesis { field, .. } = pattern {
+        pattern = field;
+    }
+    match pattern {
+        Pat::Variable { name, at }
+        | Pat::Dimension {
+            name: Some(name),
+            at,
+        } => Some((*at, *name)),
+        _ => None,
+    }
+}
+
+/// What [`begin`] has made.
+pub struct Begun<T: Types> {
+    /// Σ°, the reach's copy.
+    pub copies: Vec<Entry<T>>,
+    /// `q̄ : targets ≃ ē[ρ]`.
+    pub equations: Vec<EquationAt<T>>,
+    /// `Δ₂[ρ, x̂/x]`: the movable entries under their new binders.
+    pub after: Vec<Entry<T>>,
+}
+
+/// The change of state that a case's start (5.2, 11.6) and a `rec` node (11.7) share. `front` is what the
+/// term binds first (Δc with its hypotheses; or ȳ, y', H), made by the caller, in that order, in the scope
+/// in which this is called. `targets` is the target's side of the equations (ū; or ȳ), `carried` what stands
+/// for x at that side (`c Δc`; or y'). Then, in the order in which the term binds:
+///
+/// 1. the reach is copied, Σ°, and its originals leave Δ, each slot following its copy (11.6);
+/// 2. `q̄ : targets ≃ ē[ρ]` is bound, one equation for each index of X's declaration (5.1), each with the
+///    place (k) if `places` (3.6: an equation that a recursion node puts has none);
+/// 3. x̂ is made (9.2), x leaves Δ, and Δ₂'s movable entries are bound again at `[ρ, x̂/x]`.
+///
+/// It leaves `Δ = Δ₁⁻ , front , Σ° , q̄ , what stays of Δ₂ , Δ₂'s movable entries`. x's slot holds `carried`, at
+/// `X ps targets` (3.9, (iii)); with `replaces`, which is y' at a `rec` node, the slot stays direct and belongs to y'.
+/// The equations get their rows in the node's record; the front's rows are the caller's.
+pub fn begin<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    split: &Split<S::T>,
+    front: Vec<Entry<S::T>>,
+    targets: &[Typed<V<S>>],
+    carried: V<S>,
+    replaces: Option<Var<S>>,
+    places: bool,
+    by: Asked,
+) -> Ask<Begun<S::T>> {
+    let p = split.parts();
+    let (x, node) = (p.x.var, p.node);
+    let family = carry::Family::new(&p.data, &p.index_levels, &p.rests_on);
+    let slot = st.label.slot_of(x);
+
+    let keys: Vec<Var<S>> = p.reach.iter().map(Entry::key).collect();
+    let start = keys.first().copied().unwrap_or(x);
+    let start = st
+        .position(start)
+        .expect("the reach and x are live at the node");
+    let for_x: Vec<Var<S>> = front.iter().flat_map(Entry::binders).collect();
+    st.leaves_before(x, &for_x);
+    st.label.reached |= !keys.is_empty();
+    let Copied { rho, copies } = s.copy(&st.segment(&keys))?;
+    let mut sigma = Vec::with_capacity(keys.len());
+    for (was, copy) in p.reach.iter().zip(&copies.entries) {
+        sigma.push(match (was, copy) {
+            (Entry::Variable(was), SegEntry::Variable(copy)) => {
+                st.take_out_to(was.bound.var, copy.var);
+                Entry::Variable(Variable {
+                    bound: *copy,
+                    sort: was.sort,
+                    role: Role::Copy { node },
+                    place: was.place.clone(),
+                })
+            }
+            (Entry::Cube(was), SegEntry::Cube(dims)) => {
+                for (was, copy) in was.dims.iter().zip(dims) {
+                    st.label.is_bound_again(was.0, copy.0);
+                    if let Some(slot) = st.label.slot_of(was.0) {
+                        st.label.row_mut(slot).own = Some(copy.0);
+                    }
+                }
+                st.take_out(was.dims[0].0);
+                Entry::Cube(Cube {
+                    dims: dims.clone(),
+                    copied_by: Some(by),
+                    ..was.clone()
+                })
+            }
+            _ => unreachable!("a copy is of the kind of what it copies"),
+        });
+    }
+
+    let from: Vec<V<S>> = targets.iter().map(|t| t.value).collect();
+    let mut to = Vec::with_capacity(p.indices.len());
+    for e in &p.indices {
+        to.push(s.under(e.value, &rho)?);
+    }
+    let put = carry::equations(s, &family, &from, &to)?;
+    let along: Vec<V<S>> = put.iter().map(|e| e.q.value).collect();
+    let hat = carry::carried(s, &family, carried, &from, &to, &along)?;
+    let equations: Vec<EquationAt<S::T>> = (0..put.len())
+        .map(|k| EquationAt {
+            q: put[k].q,
+            equation: Equation {
+                ty: put[k].ty,
+                level: p.index_levels[k],
+                target: targets[k],
+                scrutinee: Typed {
+                    value: to[k],
+                    ty: put[k].ty,
+                },
+                place: places.then(|| TargetPlace::index(k)),
+                later_fields: Vec::new(),
+                index: k,
+                put_by: node,
+            },
+        })
+        .collect();
+
+    let xi: Vec<Var<S>> = p.frame.xi.iter().map(Entry::key).collect();
+    let mut puts = rho.puts().to_vec();
+    puts.push((x, hat));
+    let again = match replaces {
+        Some(copy) => {
+            // (y' is in the plain order already, with the front)
+            st.label.plain.retain(|y| *y != x);
+            st.take_out_to(x, copy);
+            st.bind_again(s, puts, &[], &xi, by)?
+        }
+        None => st.bind_again(s, puts, &[x], &xi, by)?,
+    };
+    if let Some(slot) = slot {
+        let ty = family.at(s, &from);
+        st.label.row_mut(slot).held = st.label.held_from_now(carried, Some(ty));
+    }
+
+    let mut entries = front;
+    entries.extend(sigma.iter().cloned());
+    for (k, q) in equations.iter().enumerate() {
+        let entry = Entry::Variable(Variable {
+            bound: q.q,
+            sort: SortOf::Kan(q.equation.level),
+            role: Role::Equation(Box::new(q.equation.clone())),
+            place: None,
+        });
+        let rows = present(&st.label, &entry, Part::Equation(k));
+        st.node_mut(node).telescope.extend(rows);
+        entries.push(entry);
+    }
+    st.insert(start, entries);
+    Ok(Begun {
+        copies: sigma,
+        equations,
+        after: again.new,
+    })
 }

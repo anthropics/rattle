@@ -1,43 +1,53 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a value that is passed to or from C here has a field whose layout C doesn't know
+ --> pointers.rt:8:5
+  |
+8 |     fn holds(holder: Holder<Option<u8>>);
+  |     ^
 
-#[repr(C)]
-struct Holder<T>(T);
+error: expected `fn() -> ()`, found `extern "C" fn() -> ()`
+  --> pointers.rt:17:5
+   |
+17 |     callback
+   |     ^^^^^^^^
 
-unsafe extern "C" {
-    fn holds(holder: Holder<Option<u8>>);
-    fn risky();
-}
+error: expected `extern "C" fn() -> ()`, found `fn() -> ()`
+  --> pointers.rt:21:5
+   |
+21 |     plain
+   |     ^^^^^
 
-extern "C" fn callback() {}
+error: expected `extern "C" fn() -> ()`, found `unsafe extern "C" fn() -> ()`
+  --> pointers.rt:25:5
+   |
+25 |     risky
+   |     ^^^^^
 
-fn plain() {}
+error: this needs an `unsafe` block
+  --> pointers.rt:29:5
+   |
+29 |     pointer();
+   |     ^^^^^^^^^
 
-fn as_plain() -> fn() {
-    callback
-}
+error: this call passes a value that C can't take, or whose type is generic
+  --> pointers.rt:33:5
+   |
+33 |     pointer(Holder(value));
+   |     ^^^^^^^^^^^^^^^^^^^^^^
 
-fn as_extern() -> extern "C" fn() {
-    plain
-}
+error: a borrowed value doesn't live long enough
+  --> pointers.rt:39:1
+   |
+39 | }
+   | ^
+note: the borrow is at pointers.rt:38:13
+   |
+38 |     pointer(&local)
+   |             ^^^^^^
 
-fn as_safe() -> extern "C" fn() {
-    risky
-}
+error: a lifetime may not live long enough
+  --> pointers.rt:42:5
+   |
+42 |     pointer()
+   |     ^^^^^^^
 
-fn unmarked(pointer: unsafe extern "C" fn()) {
-    pointer();
-}
-
-fn by_value<T>(pointer: extern "C" fn(Holder<T>), value: T) {
-    pointer(Holder(value));
-}
-
-fn dangles(pointer: extern "C" fn(&u8) -> &u8) -> &'static u8 {
-    let local = 0;
-    pointer(&local)
-}
-
-fn lengthens<'a>(pointer: extern "C" fn() -> &'a u8) -> &'static u8 {
-    pointer()
-}
+found 8 errors

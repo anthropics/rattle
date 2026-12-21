@@ -2,48 +2,85 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Bits
+public import X86.Arith.Convert
+public import X86.Arith.Fp8
+public import X86.Syntax.VecShape
 
-/-! Pure functions on lanes and bits. -/
+/-! Products of tiles, and conversions of their rows. -/
 
 @[expose] public section
-namespace X86.Insn
+namespace X86
 
-variable {n w : Nat}
+/-- Exact on sums of FP8 products, which are whole numbers of units. -/
+def ExactResult.whole : ExactResult → FloatValue
+  | .ratio s a b => .finite s (a / b)
+  | .infinite s | .dividedByZero s => .infinity s
+  | .invalid => .nan false
 
-def setLanes (x : Bits n) (lanes : List (Nat × Bits w)) : Bits n :=
-  lanes.foldl (fun y l => y.splice (w * l.1) l.2) x
+namespace Insn
 
-/-- An index counts lanes modulo their number. -/
-def laneAt (w i : Nat) (x : Bits n) : Bits w := x.slice (w * i % n) w
+def tileAdd (x y : Bits 32) : Bits 32 :=
+  (Ieee.binary Ieee.single Mxcsr.flushing (Ieee.add .nearest) x y).value
 
-def setLaneAt (i : Nat) (x : Bits n) (y : Bits w) : Bits n := x.splice (w * i % n) y
+/-- The sum of the products, rounded after each one. -/
+def sumProducts (terms : List (Bits 32 × Bits 32)) : Bits 32 :=
+  terms.foldl (fun sum p => Ieee.flushedMulAdd p.1 p.2 sum) 0#32
 
-def mapLanes (w : Nat) (f : Bits w → Bits w) (x : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => f (x.lane w i)
+/-- The even and the odd halves of the elements are summed separately. -/
+def pairProducts (format : Format16) (old : Bits 32) (terms : List (Bits 32 × Bits 32)) : Bits 32 :=
+  let sum := fun i => sumProducts (terms.map fun p =>
+    (format.toSingle (p.1.lane 16 i), format.toSingle (p.2.lane 16 i)))
+  tileAdd old (tileAdd (sum 0) (sum 1))
 
-def zipLanes (w : Nat) (f : Bits w → Bits w → Bits w) (x y : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => f (x.lane w i) (y.lane w i)
+def conjugate (x : Bits 32) : Bits 32 := x.setBit 31 (!x.msb)
 
-def zipLanes3 (w : Nat) (f : Bits w → Bits w → Bits w → Bits w) (x y z : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => f (x.lane w i) (y.lane w i) (z.lane w i)
+def swapParts (x : Bits 32) : Bits 32 := x.lane 16 0 ++ x.lane 16 1
 
-def reverseLanes (w : Nat) (x : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => x.lane w (n / w - 1 - i)
+def unpackSingle : Bits 32 → FloatValue := Ieee.unpack Ieee.single Mxcsr.flushing
 
-/-- The width of the blocks that most shuffles stay inside. -/
-abbrev blockBits (n : Nat) : Nat := min n 128
+def roundSingle (e : ExactResult) : Bits 32 := (Ieee.finish Ieee.single Mxcsr.flushing [] e).value
 
-def clamp (low high v : Int) : Int := if v <ᵇ low then low else if high <ᵇ v then high else v
+def Format8.value (format : Format8) (x : Bits 8) : FloatValue :=
+  unpackSingle (Format16.toSingle (format.toHalf x) .half)
 
-def saturateSigned (w : Nat) (v : Int) : Bits w :=
-  Bits.ofInt w (clamp (-Int.ofNat (2 ^ (w - 1))) (Int.ofNat (2 ^ (w - 1) - 1)) v)
+/-- The exact sum of the products is rounded and then added. Any NaN gives the default NaN. -/
+def float8Products (left right : Format8) (old : FloatValue) (terms : List (Bits 32 × Bits 32)) :
+    Bits 32 :=
+  let products := terms.flatMap fun p => (List.range 4).map fun i =>
+    Ieee.mul Ieee.single (left.value (p.1.lane 8 i)) (right.value (p.2.lane 8 i))
+  let sum := products.foldl (fun sum x => Ieee.add .nearest sum.whole x.whole) (.ratio false 0 1)
+  roundSingle (Ieee.add .nearest old (unpackSingle (roundSingle sum)))
 
-def saturateUnsigned (w : Nat) (v : Int) : Bits w :=
-  Bits.ofInt w (clamp (Int.ofNat 0) (Int.ofNat (2 ^ w - 1)) v)
+/-- One element of the result, from a row of the left factor zipped with a column of the right. -/
+def TileProduct.accumulate (c : Mxcsr) (old : Bits 32) (terms : List (Bits 32 × Bits 32)) :
+    TileProduct → Bits 32
+  | .int8 left right =>
+    terms.foldl (fun sum p => sum + Bits.ofInt 32 (dotProduct 8 left right p.1 p.2)) old
+  | .tdpbf16ps => pairProducts .bfloat16 old terms
+  | .tdpfp16ps => pairProducts .half old terms
+  | .tcmmrlfp16ps => pairProducts .half old (terms.map fun p => (conjugate p.1, p.2))
+  | .tcmmimfp16ps => pairProducts .half old (terms.map fun p => (swapParts p.1, p.2))
+  | .fp8 left right => float8Products left right (Ieee.unpack Ieee.single c old) terms
 
-def trailingZeros (x : Bits n) : Nat := (Bits.onePositions x).headD n
+def TileProduct.row (product : TileProduct) (c : Mxcsr) (old left right : Tile) (i : Nat) :
+    Bits 512 :=
+  Bits.ofList 512 ((List.range old.columns).map fun j =>
+    product.accumulate c (old.element i j)
+      ((List.range left.columns).map fun k => (left.element i k, right.element k j)))
 
-def leadingZeros (x : Bits n) : Nat := if x == 0#n then n else n - 1 - Nat.log2 x.toNat
+def multipliable (old left right : Tile) : Bool :=
+  old.usable && left.usable && right.usable && old.rowBytes == right.rowBytes &&
+    old.rowCount == left.rowCount && left.columns == right.rowCount.toNat
 
-end X86.Insn
+def RowConversion.apply (x : Bits 32) : RowConversion → Bits 32
+  | .tilemovrow => x
+  | .tcvtrowd2ps => (Ieee.ofInt Ieee.single Mxcsr.initial x.toInt).value
+  | .tcvtrowps2 format half => setLanes 0#32 [(half.index, format.ofSingle x)]
+
+/-- Zero outside the configured shape. -/
+def RowConversion.row (conversion : RowConversion) (t : Tile) (i : Nat) : Bits 512 :=
+  let columns := if i <ᵇ t.rowCount.toNat then t.columns else 0
+  Bits.ofList 512 ((List.range columns).map fun j => conversion.apply (t.element i j))
+
+end Insn
+end X86

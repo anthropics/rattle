@@ -1,9 +1,11 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+from fx.Prelude use ℕ, zero, suc, Bool, true, false
+from fx.src use even, odd
+from fx.hand use eo, even·hand, odd·hand
 
-pub data Bool : Type 0 where
-  true false : Bool
+agree-even : (n : ℕ) → Id {0} Bool (even n) (even·hand n)
+agree-even n = refl
+agree-odd : (n : ℕ) → Id {0} Bool (odd n) (odd·hand n)
+agree-odd n = refl

@@ -1,496 +1,456 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2019 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Jeremy Avigad
 -- Modified by Anthropic, 2026-12-13
 --
--- # N-ary maps of filter
+-- # `Tendsto` for relations and partial functions
 --
--- This file defines the binary and ternary maps of filters. This is mostly useful to define
--- pointwise operations on filters.
+-- This file generalizes `Filter` definitions from functions to partial functions and relations.
 --
--- ## Main declarations
+-- ## Considering functions and partial functions as relations
 --
--- * `Filter.map₂`: Binary map of filters.
+-- A function `f : α → β` can be considered as the relation `Rel α β` which relates `x` and `f x`
+-- for all `x`, and nothing else. This relation is called `Function.graph f`.
+--
+-- A partial function `f : α →∙ β` can be considered as the relation `Rel α β` which relates `x` and
+-- `f x` for all `x` for which `f x` exists, and nothing else. This relation is called
+-- `PFun.graph' f`.
+--
+-- In this regard, a function is a relation for which every element in `α` is related to exactly one
+-- element in `β` and a partial function is a relation for which every element in `α` is related to
+-- at most one element in `β`.
+--
+-- This file leverages this analogy to generalize `Filter` definitions from functions to partial
+-- functions and relations.
 --
 -- ## Notes
 --
--- This file is very similar to `mathlib.Data.Set.NAry`, `mathlib.Data.Finset.NAry` and
--- `mathlib.Data.Option.NAry`.
+-- `Set.preimage` can be generalized to relations in two ways:
+-- * `SetRel.preimage` returns the image of the set under the inverse relation.
+-- * `SetRel.core` returns the set of elements that are only related to those in the set.
+--
+-- Both generalizations are sensible in the context of filters, so `Filter.comap` and `Tendsto`
+-- get two generalizations each.
+--
+-- We first take care of relations. Then the definitions for partial functions are taken as special
+-- cases of the definitions for relations.
 
 from mathlib.Base.Steps use in_all₂
-use mathlib.Core.Data.Function.Function
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Prod.Equiv
-from mathlib.Order.Filter.Basic use Filter-complete_lattice
-from mathlib.Order.Filter.Defs use
-    Filter, Filter-coded, Filter-has_bot, Filter-has_inf, Filter-has_membership, Filter-has_pure,
-    Filter-has_sup, NeBot, NeBot-encodes, ◌×ᶠ◌
+from mathlib.Basic.Rel use SetRel
+use mathlib.Basic.Rel.Function
+use mathlib.Basic.Rel.SetRel
+from mathlib.Data.PFun use ◌→∙◌
+use mathlib.Data.PFun.PFun
+from mathlib.Instances.Parts.Data use basics, complete_lattices, filters, sets as sets_instances
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, eqv, fun_ext, iff_by, in_and, in_ex, obtain, out_and, out_ex, refl, sym, Ω,
-    ∃, ∃ᵖ, ∥∥₁_congr, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, dec, enc, eqv, fun_ext, iff_by, in_all, in_all₃, in_and, in_ex, obtain, out_ex,
+    propext, refl, Ω, ↔_refl, ∀ᵖ, ∃, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order, Equiv-equiv_like-coe,
-    Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order, Set,
-    Set-complete_atomic_boolean_algebra, Set-has_inter, Set-has_le, Set-has_membership, funextˢ⁰,
-    le_refl, le_trans, not-orᵖ, pure, set_of, ⊥ₒ, pure⟨◌⟩, ◌⊆ᵖ◌, ◌⊆◌, （◌，◌）
-
+    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order,
+    SemilatticeInf-to_partial_order, Set, and_impᵖ, exists_eq_right'ᵖ, forall_eq'ᵖ,
+    forall_exists_indexᵖ, imp_iff_not-orᵖ, inf_of_le_left, le-top, le_of_eq, le_trans, set_of,
+    ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, （◌，◌）
+from mathlib.Prelude.Topology use
+    Filter, Filter-coded, Filter-complete_lattice, Tendsto, Tendstoᵖ, 𝓟◌
+use std.Logic.Iff
 pub mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
-  pub from mathlib.Order.Filter.Basic.Filter use copy-eq
-  pub from mathlib.Order.Filter.Defs.Filter use has_pure, inter-mem, le_def, mem_of_superset
-  pub from mathlib.Order.Filter.Map.Filter use
-      map-eq-bot_iff, map-id, map-id', map-map, map-pure, map-sup, mem-map
-  pub from mathlib.Order.Filter.Prod.Filter use
-      map-fst-prod, mem-prod_iff, prod-eq-bot, prod-map-map-eq, prod-pure, prod-sup, prod_assoc,
-      prod_comm, pure-prod, sup-prod
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use copy, map
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use map, prod
-
-mod Monotone where
-  pub from mathlib.Order.Lattice.Monotone use map-inf-le
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-
-pub mod NeBot where
-  pub from mathlib.Order.Filter.Defs.NeBot use iffᵖ
-
-mod Prod where
-  pub from mathlib.Base.Data.Prod use mk
+  pub from mathlib.Order.Filter.Basic.Filter use mem-inf-principalᵖ, principal-univ
+  pub from mathlib.Order.Filter.Defs.Filter use
+      Filter-eq, ext, inter-mem, le_def, le_defᵖ, map, mem-sets, mem_of_superset, univ-mem
+  pub from mathlib.Order.Filter.Map.Filter use mem-mapᵖ
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right
-  pub from mathlib.Data.Set.NAry.Set use
-      image-prod, image2-subset, image2-subset_iffᵖ, image2-subset_left, image2-subset_right,
-      image2_distrib_subset_left, image2_distrib_subset_right
-  pub from mathlib.Data.Set.Operations.Set use image2
-  pub from mathlib.Data.Set.Prod.Set use prod-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  pub from mathlib.Data.Set.Basic.Set use inter-subset-inter, subset-univ
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use union
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
+
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use defᵖ
 
 pub mod Filter where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β)
+      (l : Filter α) where
+    -- ### Relations
+
+    -- The forward map of a filter under a relation. Generalization of `Filter.map` to relations.
+    -- Note that `SetRel.core` generalizes `Set.preimage`.
+    unfoldable pub rmap : Filter β
+    rmap = record {
+      sets = set_of λ s. SetRel.core r s ∈ᵖ l;
+      univ_sets' = unfold Set ◌∈ᵖ◌ in rw SetRel.core-univ (univ-mem {f = l});
+      sets_of_superset' =
+          unfold Set ◌∈ᵖ◌ in
+          λ x y hs st. mem_of_superset {f = l} hs (Monotone.unfold SetRel.core_mono x y st);
+      inter_sets' =
+          unfold Set ◌∈ᵖ◌ in
+          λ x y hs ht.
+            rw
+              (let a : SetRel.core r (x ∩ y) ≡ SetRel.core r x ∩ SetRel.core r y =
+                  rw (← SetRel.core-inter) in
+                a)
+              (inter-mem {f = l} hs ht);
+    }
+
+    pub rmap-sets : rmap.sets ≡ SetRel.core r ⁻¹' l.sets
+    unfolding rmap ◌∈ᵖ◌
+    rmap-sets = refl
+
+    pub mem-rmap : (s : Set β) → s ∈ rmap ↔ SetRel.core r s ∈ l
+    unfolding rmap Set ◌∈ᵖ◌
+    mem-rmap s = Iff.rfl
+
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ where
-      pub map₂-mem-map-prod_iff : (m : α → β → γ) (f : Filter α) (g : Filter β) (x : Set γ)
-          → x ∈ set_of (λ (s : Set γ).
-            ∃ᵖ λ (u : Set α). u ∈ᵖ f ∧ᵖ ∃ᵖ λ (v : Set β). v ∈ᵖ g ∧ᵖ Set.image2 m u v ⊆ᵖ s)
-            ↔ x ∈ map (Function.uncurry m) (f ×ᶠ g)
-      unfolding Function.uncurry Set ◌∈ᵖ◌
-      map₂-mem-map-prod_iff m f g _ =
-          simp (Set.image2-subset_iffᵖ, mem-map, mem-prod_iff, Set.prod-subset_iff, ∥∥₁_congr)
-            (iff_by refl)
+    pub rmap-rmap {μ} : {γ : Type μ} ⦃cγ : Coded γ⦄ (r : SetRel α β) (s : SetRel β γ) (l : Filter α)
+        → rmap s (rmap r l) ≡ rmap (SetRel.comp r s) l
+    rmap-rmap r s l = ext λ t. Iff.trans (mem-rmap s (rmap r l) t) (
+        Iff.trans (mem-rmap r l (SetRel.core s t))
+          (Iff.symm (rw (← SetRel.core-comp r s t) (mem-rmap (SetRel.comp r s) l t))))
 
-      -- The image of a binary function `m : α → β → γ` as a function
-      -- `Filter α → Filter β → Filter γ`. Mathematically this should be thought of as the image of
-      -- the corresponding function `α × β → γ`.
-      unfoldable pub map₂ : (m : α → β → γ) (f : Filter α) (g : Filter β) → Filter γ
-      map₂ m f g =
-          copy (map (Function.uncurry m) (f ×ᶠ g))
-            (set_of
-              λ s. ∃ᵖ λ (u : Set α). u ∈ᵖ f ∧ᵖ ∃ᵖ λ (v : Set β). v ∈ᵖ g ∧ᵖ Set.image2 m u v ⊆ᵖ s)
-            (map₂-mem-map-prod_iff m f g)
+    pub rmap_compose {μ} : {γ : Type μ} ⦃cγ : Coded γ⦄ (r : SetRel α β) (s : SetRel β γ)
+        → rmap s ∘ rmap r ≡ rmap (SetRel.comp r s)
+    rmap_compose r s = fun_ext (rmap-rmap r s)
 
-      pub mem-map₂_iff : {m : α → β → γ} {f : Filter α} {g : Filter β} {u : Set γ}
-          → u ∈ map₂ m f g ↔ ∃ λ (s : Set α). s ∈ f × ∃ λ (t : Set β). t ∈ g × Set.image2 m s t ⊆ u
-      unfolding map₂ copy Set.Unwrapᵖ ∃ᵖ ◌∈ᵖ◌
-      mem-map₂_iff = (dec, enc)
+    unfoldable pub RTendstoᵖ : (r : SetRel α β) (l₁ : Filter α) (l₂ : Filter β) → Ω
+    RTendstoᵖ r l₁ l₂ = rmap r l₁ ≤ᵖ l₂
 
-      pub image2-mem-map₂ :
-          {m : α → β → γ} {f : Filter α} {g : Filter β} {s : Set α} {t : Set β} (hs : s ∈ f)
-          (ht : t ∈ g)
-          → Set.image2 m s t ∈ map₂ m f g
-      unfolding map₂ copy Set.Unwrapᵖ ∃ᵖ ◌∈ᵖ◌
-      image2-mem-map₂ {s} {t} hs ht = in_ex s (in_and hs (in_ex t (in_and ht Set.Subset.rfl)))
+    -- Generic "limit of a relation" predicate. `RTendsto r l₁ l₂` asserts that for every
+    -- `l₂`-neighborhood `a`, the `r`-core of `a` is an `l₁`-neighborhood. One generalization of
+    -- `Tendsto` to relations.
+    abbrev pub RTendsto : (r : SetRel α β) (l₁ : Filter α) (l₂ : Filter β) → Type 0
+    RTendsto r l₁ l₂ = El (RTendstoᵖ r l₁ l₂)
 
-      pub map-prod-eq-map₂ :
-          (m : α → β → γ) (f : Filter α) (g : Filter β) → map (λ p. m p.0 p.1) (f ×ᶠ g) ≡ map₂ m f g
-      unfolding map₂ Function.uncurry
-      map-prod-eq-map₂ m f g = sym (copy-eq _)
+  pub mod RTendsto where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : SetRel α β}
+        {l₁ : Filter α} {l₂ : Filter β} where
+      pub fold : (h : rmap r l₁ ≤ l₂) → RTendsto r l₁ l₂
+      unfolding RTendstoᵖ
+      fold h = h
 
-      pub map-prod-eq-map₂' : (m : α × β → γ) (f : Filter α) (g : Filter β)
-          → map m (f ×ᶠ g) ≡ map₂ (λ a b. m (a, b)) f g
-      map-prod-eq-map₂' m f g = map-prod-eq-map₂ _ _ _
+      pub «unfold» : (h : RTendsto r l₁ l₂) → rmap r l₁ ≤ l₂
+      unfolding RTendstoᵖ
+      «unfold» h = h
 
-    pub map₂-mk-eq-prod : (f : Filter α) (g : Filter β) → map₂ （◌，◌） f g ≡ f ×ᶠ g
-    map₂-mk-eq-prod f g = rw (← map-prod-eq-map₂ Prod.mk f g) map-id'
+    pub def {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β) (l₁ : Filter α)
+        (l₂ : Filter β)
+        → RTendsto r l₁ l₂ ↔ ((s : Set β) → s ∈ l₂ → SetRel.core r s ∈ l₁)
+    unfolding RTendstoᵖ rmap Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    def r l₁ l₂ = (λ h s hs. h ⬝ s ⬝ hs, λ h. in_all₂ h)
 
-  pub mod HasBasis where
-    pub map₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-        {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄ {f : Filter α} {g : Filter β}
-        {p : ι → Ω} {q : ι' → Ω} {s : ι → Set α} {t : ι' → Set β} (m : α → β → γ)
-        (hf : HasBasis f p s) (hg : HasBasis g q t)
-        → HasBasis
-            (Filter.map₂ m f g)
-            (λ (i : ι × ι'). p i.0 ∧ᵖ q i.1)
-            λ i. Set.image2 m (s i.0) (t i.1)
-    map₂ {f} {g} m hf hg =
-        simp (map-prod-eq-map₂ m f g, Set.image-prod m) at (map (λ x. m x.0 x.1) (prod hf hg))
+  abbrev pub rcomap-cases_pair {ℓ κ μ} :
+      {α : Type ℓ} {β : Type κ} (motive : Set β × Set α → Type μ) (x : Set β × Set α)
+      (h₁ : (s : Set β) (t : Set α) → motive (s, t))
+      → motive x
+  rcomap-cases_pair motive x h₁ = h₁ x.0 x.1
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β)
+      (f : Filter β) where
+    -- One way of taking the inverse map of a filter under a relation. One generalization of
+    -- `Filter.comap` to relations. Note that `SetRel.core` generalizes `Set.preimage`.
+    unfoldable pub rcomap : Filter α
+    unfolding Set SetRel.image ◌∈ᵖ◌
+    rcomap = record {
+      sets = SetRel.image (set_of λ x. SetRel.core r x.0 ⊆ᵖ x.1) f.sets;
+      univ_sets' =
+          in_ex Set.univ (in_and (univ-mem {f = f}) (Set.subset-univ (SetRel.core r Set.univ)));
+      sets_of_superset' = λ x _ x' ab.
+          obtain
+            {P = λ a'.
+              a' ∈ f.sets
+              × （ a' ， x ）
+                ∈ set_of
+                    λ (x : Set β × Set α). rcomap-cases_pair (λ _. Ω) x λ s t. SetRel.core r s ⊆ᵖ t}
+            (dec x') λ (a' : Set β) (ha', ma'a). in_ex a' (in_and ha' (le_trans ma'a ab));
+      inter_sets' = λ x y hx hy. obtain (out_ex hx) λ a h. obtain (out_ex hy) λ b k. in_ex (a ∩ b) (
+          in_and (inter-mem {f = f} {s = a} {t = b} (h ⬝₀) (k ⬝₀)) (
+            le_trans (le_of_eq (SetRel.core-inter r a b)) (
+              Set.inter-subset-inter {s₁ = SetRel.core r a} {s₂ = SetRel.core r b} {t₁ = x} {t₂ = y}
+                (h ⬝₁) (k ⬝₁))));
+    }
+
+    pub rcomap-sets : rcomap.sets ≡ SetRel.image (set_of λ x. SetRel.core r x.0 ⊆ᵖ x.1) f.sets
+    unfolding rcomap
+    rcomap-sets = refl
 
   mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {m : α → β → γ} where
-    pub map₂_mono : {f₁ f₂ : Filter α} {g₁ g₂ : Filter β} (hf : f₁ ≤ f₂) (hg : g₁ ≤ g₂)
-        → map₂ m f₁ g₁ ≤ map₂ m f₂ g₂
-    unfolding map₂ copy Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    map₂_mono hf hg = in_all₂ λ s hs. obtain (out_ex hs) λ u' h. in_ex u' (
-        in_and (hf ⬝ u' ⬝ (h ⬝₀))
-          (obtain (out_ex (h ⬝₁)) λ v' k. in_ex v' (in_and (hg ⬝ v' ⬝ (k ⬝₀)) (k ⬝₁))))
+      (r : SetRel α β) (s : SetRel β γ) where
+    pub rcomap-rcomap : (l : Filter γ) → rcomap r (rcomap s l) ≡ rcomap (SetRel.comp r s) l
+    unfolding rcomap Set SetRel.image ◌∈ᵖ◌
+    rcomap-rcomap l = Filter-eq (
+        Set.ext λ t.
+          (λ a. obtain (out_ex a) λ q h. obtain (out_ex (h ⬝₀)) λ v' hv.
+              let k : SetRel.core s v' ⊆ q = dec (hv ⬝₁) in
+              let m : SetRel.core r q ⊆ t = dec (h ⬝₁) in
+              in_ex v' (
+                in_and (hv ⬝₀) (
+                  rw (← SetRel.core-comp r s v') at
+                    (Set.Subset.trans (Monotone.unfold SetRel.core_mono _ _ k) m))),
+            λ a. obtain (out_ex a) λ v' h.
+              let m : SetRel.core (SetRel.comp r s) v' ⊆ t = dec (h ⬝₁) in
+              in_ex (SetRel.core s v') (
+                in_and (in_ex v' (in_and (h ⬝₀) Set.Subset.rfl))
+                  (rw (SetRel.core-comp r s v') at m))))
 
-    pub map₂_mono_left : {f : Filter α} {g₁ g₂ : Filter β} (h : g₁ ≤ g₂) → map₂ m f g₁ ≤ map₂ m f g₂
-    map₂_mono_left {f} h = map₂_mono (le_refl f) h
+    pub rcomap_compose : rcomap r ∘ rcomap s ≡ rcomap (SetRel.comp r s)
+    rcomap_compose = fun_ext rcomap-rcomap
 
-    pub map₂_mono_right :
-        {f₁ f₂ : Filter α} {g : Filter β} (h : f₁ ≤ f₂) → map₂ m f₁ g ≤ map₂ m f₂ g
-    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    map₂_mono_right h = map₂_mono h Set.Subset.rfl
+  pub mod RTendsto where
+    pub iff_le-rcomap {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β) (l₁ : Filter α)
+        (l₂ : Filter β)
+        → RTendsto r l₁ l₂ ↔ l₁ ≤ rcomap r l₂
+    unfolding rcomap Set SetRel.image ◌∈ᵖ◌
+    iff_le-rcomap r l₁ l₂ = Iff.trans (def r l₁ l₂) (
+        Iff.trans
+          (λ h x hx.
+              obtain (out_ex ((mem-sets {f = rcomap r l₂}).1 hx))
+                λ a k. mem_of_superset {f = l₁} (h a ((mem-sets {f = l₂}).0 (k ⬝₀))) (k ⬝₁),
+            λ h s hs. h (SetRel.core r s) (
+              (mem-sets {f = rcomap r l₂}).0
+                (in_ex s (in_and ((mem-sets {f = l₂}).1 hs) Set.Subset.rfl))))
+          (Iff.symm le_def))
 
-    pub le-map₂_iff : {f : Filter α} {g : Filter β} {h : Filter γ}
-        → h ≤ map₂ m f g ↔ ((s : Set α) → s ∈ f → (t : Set β) → t ∈ g → Set.image2 m s t ∈ h)
-    unfolding map₂ copy Set ◌∈ᵖ◌
-    le-map₂_iff {f} {g} {h} = (λ H s hs t ht. le_def.0 H _ (image2-mem-map₂ {f = f} {g = g} hs ht),
-        λ H. le_def.1 λ x hx. obtain (out_ex hx) λ u' hu.
-          obtain (out_ex (out_and hu).1)
-            λ v' hv. mem_of_superset {f = h} (H u' (out_and hu).0 v' (out_and hv).0) (out_and hv).1)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β) where
+    -- One way of taking the inverse map of a filter under a relation. Generalization of
+    -- `Filter.comap` to relations.
+    unfoldable pub rcomap' : (f : Filter β) → Filter α
+    unfolding Set SetRel.image ◌∈ᵖ◌
+    rcomap' f = record {
+      sets = SetRel.image (set_of λ x. SetRel.preimage r x.0 ⊆ᵖ x.1) f.sets;
+      univ_sets' =
+          in_ex Set.univ (in_and (univ-mem {f = f}) (Set.subset-univ (SetRel.preimage r Set.univ)));
+      sets_of_superset' = λ x _ x' ab.
+          obtain
+            {P = λ a'.
+              a' ∈ f.sets
+              × （ a' ， x ）
+                ∈ set_of λ (x : Set β × Set α).
+                  rcomap-cases_pair (λ _. Ω) x λ s t. SetRel.preimage r s ⊆ᵖ t}
+            (dec x') λ (a' : Set β) (ha', ma'a). in_ex a' (in_and ha' (le_trans ma'a ab));
+      inter_sets' = λ x y hx hy. obtain (out_ex hx) λ a h. obtain (out_ex hy) λ b k. in_ex (a ∩ b) (
+          in_and (inter-mem {f = f} {s = a} {t = b} (h ⬝₀) (k ⬝₀)) (
+            le_trans (SetRel.preimage-inter-subset r {t₁ = a} {t₂ = b}) (
+              Set.inter-subset-inter {s₁ = SetRel.preimage r a} {s₂ = SetRel.preimage r b} {t₁ = x}
+                {t₂ = y} (h ⬝₁) (k ⬝₁))));
+    }
 
-    pub map₂-eq-bot_iff : {f : Filter α} {g : Filter β} → map₂ m f g ≡ ⊥ₒ ↔ f ≡ ⊥ₒ ∨₁ g ≡ ⊥ₒ
-    map₂-eq-bot_iff = grind (map-prod-eq-map₂, prod-eq-bot, map-eq-bot_iff)
+    pub mem-rcomap' : (l : Filter β) (s : Set α)
+        → s ∈ rcomap' l ↔ ∃ λ (t : Set β). t ∈ l × SetRel.preimage r t ⊆ s
+    unfolding rcomap' Set SetRel.image ◌∈ᵖ◌
+    mem-rcomap' l s = (dec, enc)
 
-    pub map₂-bot_left : {g : Filter β} → map₂ m ⊥ₒ g ≡ ⊥ₒ
-    map₂-bot_left = grind map₂-eq-bot_iff
+    pub rcomap'-sets : (f : Filter β)
+        → (rcomap' f).sets ≡ SetRel.image (set_of λ x. SetRel.preimage r x.0 ⊆ᵖ x.1) f.sets
+    unfolding rcomap'
+    rcomap'-sets f = refl
 
-    pub map₂-bot_right : {f : Filter α} → map₂ m f ⊥ₒ ≡ ⊥ₒ
-    map₂-bot_right = grind map₂-eq-bot_iff
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub rcomap'-rcomap' {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ (r : SetRel α β) (s : SetRel β γ) (l : Filter γ)
+        → rcomap' r (rcomap' s l) ≡ rcomap' (SetRel.comp r s) l
+    rcomap'-rcomap' r s l = ext λ t. Iff.trans (mem-rcomap' r (rcomap' s l) t) (
+        Iff.trans
+          (λ h. obtain h λ u' hu. obtain ((mem-rcomap' s l u').0 hu.0) λ v' hv. ∣ (v', (hv.0,
+              rw (SetRel.preimage-comp r s v')
+                (le_trans (Monotone.unfold SetRel.preimage_mono _ _ hv.1) hu.1))) ∣₁,
+            λ h. obtain h λ v' hv. ∣ (SetRel.preimage s v',
+              ((mem-rcomap' s l _).1 (∣ (v', (hv.0, Set.Subset.rfl)) ∣₁),
+              rw (← SetRel.preimage-comp r s v') hv.1)) ∣₁)
+          (Iff.symm (mem-rcomap' (SetRel.comp r s) l t)))
 
-    map₂-eq-bot_iffᵖ : {f : Filter α} {g : Filter β} → map₂ m f g ≡ᵖ ⊥ₒ ≡ f ≡ᵖ ⊥ₒ ∨ᵖ g ≡ᵖ ⊥ₒ
-    map₂-eq-bot_iffᵖ {f} {g} = eqv (map₂-eq-bot_iff {f = f} {g = g})
+    pub rcomap'_compose {μ} : {γ : Type μ} ⦃cγ : Coded γ⦄ (r : SetRel α β) (s : SetRel β γ)
+        → rcomap' r ∘ rcomap' s ≡ rcomap' (SetRel.comp r s)
+    rcomap'_compose r s = fun_ext (rcomap'-rcomap' r s)
 
-    pub map₂-NeBot_iff : {f : Filter α} {g : Filter β} → NeBot (map₂ m f g) ↔ NeBot f × NeBot g
-    map₂-NeBot_iff = iff_by (simp (not-orᵖ, map₂-eq-bot_iffᵖ, NeBot.iffᵖ))
+    unfoldable pub RTendsto'ᵖ : (r : SetRel α β) (l₁ : Filter α) (l₂ : Filter β) → Ω
+    RTendsto'ᵖ r l₁ l₂ = l₁ ≤ᵖ rcomap' r l₂
 
-pub mod NeBot where
-  pub map₂ {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {m : α → β → γ} {f : Filter α} {g : Filter β} (hf : NeBot f) (hg : NeBot g)
-      → NeBot (Filter.map₂ m f g)
-  map₂ hf hg = grind Filter.map₂-NeBot_iff
+    -- Generic "limit of a relation" predicate. `RTendsto' r l₁ l₂` asserts that for every
+    -- `l₂`-neighborhood `a`, the `r`-preimage of `a` is an `l₁`-neighborhood. One generalization of
+    -- `Tendsto` to relations.
+    abbrev pub RTendsto' : (r : SetRel α β) (l₁ : Filter α) (l₂ : Filter β) → Type 0
+    RTendsto' r l₁ l₂ = El (RTendsto'ᵖ r l₁ l₂)
+
+  pub mod RTendsto' where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : SetRel α β}
+        {l₁ : Filter α} {l₂ : Filter β} where
+      pub fold : (h : l₁ ≤ rcomap' r l₂) → RTendsto' r l₁ l₂
+      unfolding RTendsto'ᵖ
+      fold h = h
+
+      pub «unfold» : (h : RTendsto' r l₁ l₂) → l₁ ≤ rcomap' r l₂
+      unfolding RTendsto'ᵖ
+      «unfold» h = h
+
+    pub def {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β) (l₁ : Filter α)
+        (l₂ : Filter β)
+        → RTendsto' r l₁ l₂ ↔ ((s : Set β) → s ∈ l₂ → SetRel.preimage r s ∈ l₁)
+    unfolding RTendsto'ᵖ rcomap' Set SetRel.image ◌∈ᵖ◌
+    def r l₁ l₂ =
+        (simp (le_defᵖ, forall_exists_indexᵖ, and_impᵖ)
+            λ h s hs. h ⬝ SetRel.preimage r s ⬝ s ⬝ hs ⬝ Set.Subset.rfl,
+          simp (le_defᵖ, forall_exists_indexᵖ, and_impᵖ)
+            λ h. in_all₃ λ _ t ht. in_all (mem_of_superset {f = l₁} (h t ht)))
+
+  pub mod RTendsto where
+    pub defᵖ {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β) (l₁ : Filter α)
+        (l₂ : Filter β)
+        → RTendstoᵖ r l₁ l₂ ≡ ∀ᵖ λ (s : Set β). s ∈ᵖ l₂ →ᵖ SetRel.core r s ∈ᵖ l₁
+    defᵖ r l₁ l₂ = eqv (def r l₁ l₂)
+
+pub mod Tendsto where
+  pub iff_RTendsto {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l₁ : Filter α) (l₂ : Filter β)
+      (f : α → β)
+      → Tendsto f l₁ l₂ ↔ Filter.RTendsto (Function.graph f) l₁ l₂
+  unfolding Function.graph Set SetRel.core ◌∈ᵖ◌
+  iff_RTendsto l₁ l₂ f = rw (defᵖ, Filter.RTendsto.defᵖ) (simp forall_eq'ᵖ ↔_refl)
 
 pub mod Filter where
-  instance pub map₂-ne_bot {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {m : α → β → γ} {f : Filter α} {g : Filter β} ⦃nef : NeBot f⦄ ⦃neg : NeBot g⦄
-      → NeBot (map₂ m f g)
-  map₂-ne_bot = search NeBot.map₂
+  pub mod RTendsto' where
+    pub defᵖ {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : SetRel α β) (l₁ : Filter α)
+        (l₂ : Filter β)
+        → RTendsto'ᵖ r l₁ l₂ ≡ ∀ᵖ λ (s : Set β). s ∈ᵖ l₂ →ᵖ SetRel.preimage r s ∈ᵖ l₁
+    defᵖ r l₁ l₂ = eqv (def r l₁ l₂)
 
-pub from Filter use map₂-ne_bot as Filter-map₂-ne_bot
-
-pub mod NeBot where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {m : α → β → γ} {f : Filter α} {g : Filter β} (h : NeBot (Filter.map₂ m f g)) where
-    pub of_map₂_left : NeBot f
-    of_map₂_left = grind Filter.map₂-NeBot_iff
-
-    pub of_map₂_right : NeBot g
-    of_map₂_right = grind Filter.map₂-NeBot_iff
+pub mod Tendsto where
+  pub iff_RTendsto' {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l₁ : Filter α) (l₂ : Filter β)
+      (f : α → β)
+      → Tendsto f l₁ l₂ ↔ Filter.RTendsto' (Function.graph f) l₁ l₂
+  unfolding Function.graph Set SetRel.preimage ◌∈ᵖ◌
+  iff_RTendsto' l₁ l₂ f = rw (defᵖ, Filter.RTendsto'.defᵖ) (simp exists_eq_right'ᵖ ↔_refl)
 
 pub mod Filter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ {m : α → β → γ} where
-      pub map₂-sup_left :
-          {f₁ f₂ : Filter α} {g : Filter β} → map₂ m (f₁ ⊔ f₂) g ≡ map₂ m f₁ g ⊔ map₂ m f₂ g
-      map₂-sup_left {f₁} {f₂} {g} = rw (← map-prod-eq-map₂ m (f₁ ⊔ f₂) g, sup-prod f₁ f₂ g, map-sup,
-          map-prod-eq-map₂ m f₁ g, map-prod-eq-map₂ m f₂ g)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α →∙ β) where
+    -- ### Partial functions
 
-      pub map₂-sup_right :
-          {f : Filter α} {g₁ g₂ : Filter β} → map₂ m f (g₁ ⊔ g₂) ≡ map₂ m f g₁ ⊔ map₂ m f g₂
-      map₂-sup_right {f} {g₁} {g₂} = rw (← map-prod-eq-map₂ m f (g₁ ⊔ g₂), prod-sup f g₁ g₂,
-          map-sup, map-prod-eq-map₂ m f g₁, map-prod-eq-map₂ m f g₂)
+    -- The forward map of a filter under a partial function. Generalization of `Filter.map` to
+    -- partial functions.
+    unfoldable pub pmap : (l : Filter α) → Filter β
+    pmap l = rmap (PFun.graph' f) l
 
-      pub map₂-inf-subset_left :
-          {f₁ f₂ : Filter α} {g : Filter β} → map₂ m (f₁ ⊓ f₂) g ≤ map₂ m f₁ g ⊓ map₂ m f₂ g
-      map₂-inf-subset_left {f₁} {f₂} {g} =
-          Monotone.map-inf-le {f = λ x. map₂ m x g} (Monotone.fold λ a b. map₂_mono_right) f₁ f₂
+    pub mem-pmap : (l : Filter α) (s : Set β) → s ∈ pmap l ↔ PFun.core f s ∈ l
+    unfolding pmap rmap PFun.core Set ◌∈ᵖ◌
+    mem-pmap l s = Iff.rfl
 
-      pub map₂-inf-subset_right :
-          {f : Filter α} {g₁ g₂ : Filter β} → map₂ m f (g₁ ⊓ g₂) ≤ map₂ m f g₁ ⊓ map₂ m f g₂
-      map₂-inf-subset_right {f} {g₁} {g₂} =
-          Monotone.map-inf-le {f = map₂ m f} (Monotone.fold λ a b. map₂_mono_left) g₁ g₂
+    unfoldable pub PTendstoᵖ : (l₁ : Filter α) (l₂ : Filter β) → Ω
+    PTendstoᵖ l₁ l₂ = pmap l₁ ≤ᵖ l₂
 
-      pub map₂-pure_left : {g : Filter β} {a : α} → map₂ m (pure⟨ has_pure ⟩ a) g ≡ map (m a) g
-      map₂-pure_left {g} {a} =
-          sym (map-prod-eq-map₂ m (pure {f = λ X. Filter X.carrier} a) g)
-          ∙ ap (map λ p. m p.0 p.1) pure-prod
-          ∙ map-map
+    -- Generic "limit of a partial function" predicate. `PTendsto r l₁ l₂` asserts that for
+    -- every `l₂`-neighborhood `a`, the `p`-core of `a` is an `l₁`-neighborhood. One generalization
+    -- of `Tendsto` to partial function.
+    abbrev pub PTendsto : (l₁ : Filter α) (l₂ : Filter β) → Type 0
+    PTendsto l₁ l₂ = El (PTendstoᵖ l₁ l₂)
 
-      pub map₂-pure_right :
-          {f : Filter α} {b : β} → map₂ m f (pure⟨ has_pure ⟩ b) ≡ map (λ x. m x b) f
-      map₂-pure_right {f} {b} =
-          sym (map-prod-eq-map₂ m f (pure {f = λ X. Filter X.carrier} b))
-          ∙ ap (map λ p. m p.0 p.1) prod-pure
-          ∙ map-map
+  pub mod PTendsto where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α →∙ β} {l₁ : Filter α}
+        {l₂ : Filter β} where
+      pub fold : (h : pmap f l₁ ≤ l₂) → PTendsto f l₁ l₂
+      unfolding PTendstoᵖ
+      fold h = h
 
-      pub map₂-pure : {a : α} {b : β}
-          → map₂ m (pure⟨ has_pure ⟩ a) (pure⟨ has_pure ⟩ b) ≡ pure⟨ has_pure ⟩ (m a b)
-      map₂-pure = simp (map₂-pure_right, map-pure)
+      pub «unfold» : (h : PTendsto f l₁ l₂) → pmap f l₁ ≤ l₂
+      unfolding PTendstoᵖ
+      «unfold» h = h
 
-    pub map₂-swap {μ} : {γ : Type μ} ⦃cγ : Coded γ⦄ (m : α → β → γ) (f : Filter α) (g : Filter β)
-        → map₂ m f g ≡ map₂ (λ a b. m b a) g f
-    map₂-swap m f g =
-        sym (map-prod-eq-map₂ m f g)
-        ∙ ap (map λ p. m p.0 p.1) prod_comm
-        ∙ map-map
-        ∙ map-prod-eq-map₂ (λ a b. m b a) g f
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+      pub def : (f : α →∙ β) (l₁ : Filter α) (l₂ : Filter β)
+          → PTendsto f l₁ l₂ ↔ ((s : Set β) → s ∈ l₂ → PFun.core f s ∈ l₁)
+      unfolding PTendstoᵖ
+      def f l₁ l₂ = (λ h s hs. (mem-pmap f l₁ s).0 (le_def.0 h s hs),
+          λ h. le_def.1 λ s hs. (mem-pmap f l₁ s).1 (h s hs))
 
-    pub map₂_left : {f : Filter α} {g : Filter β} ⦃neg : NeBot g⦄ → map₂ (λ x _. x) f g ≡ f
-    map₂_left {f} {g} = rw (← map-prod-eq-map₂ (λ x _. x) f g) (map-fst-prod f g)
+      pub iff_RTendsto : (l₁ : Filter α) (l₂ : Filter β) (f : α →∙ β)
+          → PTendsto f l₁ l₂ ↔ RTendsto (PFun.graph' f) l₁ l₂
+      unfolding PTendstoᵖ RTendstoᵖ pmap
+      iff_RTendsto l₁ l₂ f = Iff.rfl
 
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map₂_right : {f : Filter α} {g : Filter β} ⦃nef : NeBot f⦄ → map₂ (λ _ y. y) f g ≡ g
-    map₂_right = simp (map₂_left, map₂-swap)
+    mem-pmapᵖ : (f : α →∙ β) (l : Filter α) (s : Set β) → s ∈ᵖ pmap f l ≡ PFun.core f s ∈ᵖ l
+    mem-pmapᵖ f l s = propext (mem-pmap f l s)
 
-    mod _ {μ ν} {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ {f : Filter α}
-        {g : Filter β} where
-      pub map-map₂ : (m : α → β → γ) (n : γ → δ) → map n (map₂ m f g) ≡ map₂ (λ a b. n (m a b)) f g
-      map-map₂ m n =
-          rw (← map-prod-eq-map₂ m f g, ← map-prod-eq-map₂ (λ a b. n (m a b)) f g, map-map)
+    pub pmap-res : (l : Filter α) (s : Set α) (f : α → β) → pmap (PFun.res f s) l ≡ map f (l ⊓ 𝓟 s)
+    unfolding Set Set.union ◌∈ᵖ◌
+    pmap-res l s f = ext λ t. iff_by (
+        simp (mem-pmapᵖ (PFun.res f s) l t, PFun.core-res f s t, mem-mapᵖ, mem-inf-principalᵖ,
+          λ (x : α). imp_iff_not-orᵖ {a = x ∈ᵖ s} {b = x ∈ᵖ f ⁻¹' t}))
 
-      pub map₂-map_left :
-          (m : γ → β → δ) (n : α → γ) → map₂ m (map n f) g ≡ map₂ (λ a b. m (n a) b) f g
-      map₂-map_left m n =
-          sym (map-prod-eq-map₂ m (map n f) g)
-          ∙ ap (map λ p. m p.0 p.1) (ap (λ x. map n f ×ᶠ x) (sym map-id') ∙ prod-map-map-eq)
-          ∙ map-map
-          ∙ map-prod-eq-map₂ (λ a. m (n a)) f g
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l₁ : Filter α)
+      (l₂ : Filter β) where
+    pub iff_PTendsto :
+        (s : Set α) (f : α → β) → Tendsto f (l₁ ⊓ 𝓟 s) l₂ ↔ Filter.PTendsto (PFun.res f s) l₁ l₂
+    unfolding Filter.PTendstoᵖ Tendstoᵖ
+    iff_PTendsto s f = rw (Filter.pmap-res l₁ s f) Iff.rfl
 
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ where
-    pub map₂-map_right {ν} :
-        {δ : Type ν} ⦃cδ : Coded δ⦄ {f : Filter α} {g : Filter β} (m : α → γ → δ) (n : β → γ)
-        → map₂ m f (map n g) ≡ map₂ (λ a b. m a (n b)) f g
-    map₂-map_right {f} {g} m n =
-        map₂-swap m f (map n g)
-        ∙ map₂-map_left (λ a b. m b a) n
-        ∙ sym (map₂-swap (λ a b. m a (n b)) f g)
+    pub iff_PTendsto-univ :
+        (f : α → β) → Tendsto f l₁ l₂ ↔ Filter.PTendsto (PFun.res f Set.univ) l₁ l₂
+    iff_PTendsto-univ f =
+        Iff.trans (rw (Filter.principal-univ, inf_of_le_left {a = l₁} le-top) Iff.rfl)
+          (iff_PTendsto Set.univ f)
 
-    pub map₂-curry :
-        (m : α × β → γ) (f : Filter α) (g : Filter β) → map₂ (Function.curry m) f g ≡ map m (f ×ᶠ g)
-    unfolding map₂ map Function.curry
-    map₂-curry m f g = simp map-prod-eq-map₂'
+pub mod Filter where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α →∙ β) where
+    -- Inverse map of a filter under a partial function. One generalization of `Filter.comap` to
+    -- partial functions.
+    unfoldable pub pcomap' : (l : Filter β) → Filter α
+    pcomap' l = rcomap' (PFun.graph' f) l
 
-    pub map-uncurry-prod : (m : α → β → γ) (f : Filter α) (g : Filter β)
-        → map (Function.uncurry m) (f ×ᶠ g) ≡ map₂ m f g
-    unfolding Function.curry Function.uncurry
-    map-uncurry-prod m f g = sym (map₂-curry (Function.uncurry m) f g)
+    unfoldable pub PTendsto'ᵖ : (l₁ : Filter α) (l₂ : Filter β) → Ω
+    PTendsto'ᵖ l₁ l₂ = l₁ ≤ᵖ rcomap' (PFun.graph' f) l₂
 
-  -- ### Algebraic replacement rules
-  --
-  -- A collection of lemmas to transfer associativity, commutativity, distributivity, ... of
-  -- operations to the associativity, commutativity, distributivity, ... of `map₂` of those
-  -- operations.
-  --
-  -- The proof pattern is to apply the lemma about `map₂` to the corresponding lemma about the
-  -- operation. For example, the commutativity lemma for `map₂` applied to commutativity of
-  -- multiplication proves that `map₂ ◌*◌ f g ≡ map₂ ◌*◌ g f` in a `CommSemigroup`.
+    -- Generic "limit of a partial function" predicate. `PTendsto' f l₁ l₂` asserts that for
+    -- every `l₂`-neighborhood `a`, the `f`-preimage of `a` is an `l₁`-neighborhood. One
+    -- generalization of `Tendsto` to partial functions.
+    abbrev pub PTendsto' : (l₁ : Filter α) (l₂ : Filter β) → Type 0
+    PTendsto' l₁ l₂ = El (PTendsto'ᵖ l₁ l₂)
 
-  pub map₂_assoc {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ {ε : Type ℓ₅} ⦃cε : Coded ε⦄ {ε' : Type ℓ₆} ⦃cε' : Coded ε'⦄
-      {f : Filter α} {g : Filter β} {m : δ → γ → ε} {n : α → β → δ} {m' : α → ε' → ε}
-      {n' : β → γ → ε'} {h : Filter γ}
-      (h_assoc : (a : α) (b : β) (c : γ) → m (n a b) c ≡ m' a (n' b c))
-      → map₂ m (map₂ n f g) h ≡ map₂ m' f (map₂ n' g h)
-  map₂_assoc {α} {β} {γ} {f} {g} {m} {n} {n'} {h} h_assoc =
-      rw (← map-prod-eq-map₂ n f g, ← map-prod-eq-map₂ n' g h, map₂-map_left, map₂-map_right,
-          ← map-prod-eq-map₂ (λ a. m (n a.0 a.1)) (f ×ᶠ g) h, ← map-prod-eq-map₂,
-          ← prod_assoc f g h, map-map {m = ⟦ Equiv.prod_assoc α β γ ⟧})
-        (simp (h_assoc, Equiv.prod_assoc_apply))
+  pub mod PTendsto' where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α →∙ β} {l₁ : Filter α}
+        {l₂ : Filter β} where
+      pub fold : (h : l₁ ≤ rcomap' (PFun.graph' f) l₂) → PTendsto' f l₁ l₂
+      unfolding PTendsto'ᵖ
+      fold h = h
 
-  pub map₂_comm {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {m : α → β → γ} {f : Filter α} {g : Filter β} {n : β → α → γ}
-      (h_comm : (a : α) (b : β) → m a b ≡ n b a)
-      → map₂ m f g ≡ map₂ n g f
-  map₂_comm h_comm = grind (funextˢ⁰, map₂-swap)
+      pub «unfold» : (h : PTendsto' f l₁ l₂) → l₁ ≤ rcomap' (PFun.graph' f) l₂
+      unfolding PTendsto'ᵖ
+      «unfold» h = h
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
-      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ {δ' : Type ℓ₅} ⦃cδ' : Coded δ'⦄ {ε : Type ℓ₆}
-      ⦃cε : Coded ε⦄ {f : Filter α} {g : Filter β} {h : Filter γ} where
-    pub map₂_left_comm :
-        {m : α → δ → ε} {n : β → γ → δ} {m' : α → γ → δ'} {n' : β → δ' → ε}
-        (h_left_comm : (a : α) (b : β) (c : γ) → m a (n b c) ≡ n' b (m' a c))
-        → map₂ m f (map₂ n g h) ≡ map₂ n' g (map₂ m' f h)
-    map₂_left_comm {m} {n} {m'} h_left_comm =
-        rw (map₂-swap m' f h, map₂-swap m f (map₂ n g h)) (map₂_assoc λ b c a. h_left_comm a b c)
+    pub def {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α →∙ β) (l₁ : Filter α)
+        (l₂ : Filter β)
+        → PTendsto' f l₁ l₂ ↔ ((s : Set β) → s ∈ l₂ → PFun.preimage f s ∈ l₁)
+    unfolding PTendsto'ᵖ RTendsto'ᵖ PFun.preimage
+    def f l₁ l₂ = RTendsto'.def _ _ _
 
-    pub map₂_right_comm :
-        {m : δ → γ → ε} {n : α → β → δ} {m' : α → γ → δ'} {n' : δ' → β → ε}
-        (h_right_comm : (a : α) (b : β) (c : γ) → m (n a b) c ≡ n' (m' a c) b)
-        → map₂ m (map₂ n f g) h ≡ map₂ n' (map₂ m' f h) g
-    map₂_right_comm {n} {m'} {n'} h_right_comm =
-        rw (map₂-swap n f g, map₂-swap n' (map₂ m' f h) g) (map₂_assoc λ a b. h_right_comm b a)
+  pub mod PTendsto where
+    pub of_PTendsto' {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α →∙ β} {l₁ : Filter α}
+        {l₂ : Filter β}
+        → PTendsto' f l₁ l₂
+        → PTendsto f l₁ l₂
+    of_PTendsto' {f} {l₁} {l₂} h =
+        (def f l₁ l₂).1
+          λ s hs. mem_of_superset ((PTendsto'.def f l₁ l₂).0 h s hs) (PFun.preimage-subset-core f s)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {α' : Type ℓ₂} ⦃cα' : Coded α'⦄ {β : Type ℓ₃}
-      ⦃cβ : Coded β⦄ where
-    pub map-map₂_distrib {ℓ₄ ℓ₅ ℓ₆} :
-        {β' : Type ℓ₄} ⦃cβ' : Coded β'⦄ {γ : Type ℓ₅} ⦃cγ : Coded γ⦄ {δ : Type ℓ₆} ⦃cδ : Coded δ⦄
-        {m : α → β → γ} {f : Filter α} {g : Filter β} {n : γ → δ} {m' : α' → β' → δ} {n₁ : α → α'}
-        {n₂ : β → β'} (h_distrib : (a : α) (b : β) → n (m a b) ≡ m' (n₁ a) (n₂ b))
-        → map n (map₂ m f g) ≡ map₂ m' (map n₁ f) (map n₂ g)
-    map-map₂_distrib {m} {f} {g} {n} {m'} {n₁} {n₂} h_distrib =
-        rw (map-map₂ m n, map₂-map_left m' n₁, map₂-map_right (λ a. m' (n₁ a)) n₂)
-          (ap (λ k. map₂ k f g) (fun_ext λ a. fun_ext (h_distrib a)))
-
-    -- Symmetric statement to `Filter.map₂-map_left_comm`.
-    pub map-map₂_distrib_left {ℓ₄ ℓ₅} :
-        {γ : Type ℓ₄} ⦃cγ : Coded γ⦄ {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {m : α → β → γ} {f : Filter α}
-        {g : Filter β} {n : γ → δ} {m' : α' → β → δ} {n' : α → α'}
-        (h_distrib : (a : α) (b : β) → n (m a b) ≡ m' (n' a) b)
-        → map n (map₂ m f g) ≡ map₂ m' (map n' f) g
-    map-map₂_distrib_left {f} {m'} {n'} h_distrib =
-        map-map₂_distrib h_distrib ∙ ap (map₂ m' (map n' f)) map-id'
-
-  mod _ {ℓ₁} {α : Type ℓ₁} ⦃cα : Coded α⦄ where
-    -- Symmetric statement to `Filter.map-map₂_right_comm`.
-    pub map-map₂_distrib_right {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {β : Type ℓ₂} ⦃cβ : Coded β⦄ {β' : Type ℓ₃} ⦃cβ' : Coded β'⦄ {γ : Type ℓ₄} ⦃cγ : Coded γ⦄
-        {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {m : α → β → γ} {f : Filter α} {g : Filter β} {n : γ → δ}
-        {m' : α → β' → δ} {n' : β → β'} (h_distrib : (a : α) (b : β) → n (m a b) ≡ m' a (n' b))
-        → map n (map₂ m f g) ≡ map₂ m' f (map n' g)
-    map-map₂_distrib_right {g} {m'} {n'} h_distrib =
-        map-map₂_distrib h_distrib ∙ ap (λ F. map₂ m' F (map n' g)) map-id
-
-    -- Symmetric statement to `map-map₂_distrib_left`.
-    pub map₂-map_left_comm {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {α' : Type ℓ₂} ⦃cα' : Coded α'⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄ {γ : Type ℓ₄} ⦃cγ : Coded γ⦄
-        {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {f : Filter α} {g : Filter β} {m : α' → β → γ} {n : α → α'}
-        {m' : α → β → δ} {n' : δ → γ} (h_left_comm : (a : α) (b : β) → m (n a) b ≡ n' (m' a b))
-        → map₂ m (map n f) g ≡ map n' (map₂ m' f g)
-    map₂-map_left_comm h_left_comm = grind map-map₂_distrib_left
-
-    mod _ {ℓ₂ ℓ₃ ℓ₄} {β : Type ℓ₂} ⦃cβ : Coded β⦄ {β' : Type ℓ₃} ⦃cβ' : Coded β'⦄ {γ : Type ℓ₄}
-        ⦃cγ : Coded γ⦄ where
-      -- Symmetric statement to `map-map₂_distrib_right`.
-      pub map-map₂_right_comm {ℓ₅} :
-          {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {f : Filter α} {g : Filter β} {m : α → β' → γ} {n : β → β'}
-          {m' : α → β → δ} {n' : δ → γ} (h_right_comm : (a : α) (b : β) → m a (n b) ≡ n' (m' a b))
-          → map₂ m f (map n g) ≡ map n' (map₂ m' f g)
-      map-map₂_right_comm h_right_comm = grind map-map₂_distrib_right
-
-      -- The other direction does not hold because of the f-f cross terms on the RHS.
-      pub map₂_distrib_le_left {ℓ₅ ℓ₆ ℓ₇} :
-          {γ' : Type ℓ₅} ⦃cγ' : Coded γ'⦄ {δ : Type ℓ₆} ⦃cδ : Coded δ⦄ {ε : Type ℓ₇} ⦃cε : Coded ε⦄
-          {f : Filter α} {g : Filter β} {h : Filter γ} {m : α → δ → ε} {n : β → γ → δ}
-          {m₁ : α → β → β'} {m₂ : α → γ → γ'} {n' : β' → γ' → ε}
-          (h_distrib : (a : α) (b : β) (c : γ) → m a (n b c) ≡ n' (m₁ a b) (m₂ a c))
-          → map₂ m f (map₂ n g h) ≤ map₂ n' (map₂ m₁ f g) (map₂ m₂ f h)
-      unfolding map₂ copy Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      map₂_distrib_le_left {γ'} {ε} {f} {g} {h} {n} {n'} h_distrib = in_all₂ λ s hs.
-          obtain (out_ex hs) λ t₁ a. obtain (out_ex (a ⬝₁)) λ t₂ b. obtain (out_ex (a ⬝₀)) λ u₁' c.
-            obtain (out_ex (c ⬝₁)) λ v d. obtain (out_ex (b ⬝₀)) λ u₂' e.
-              obtain (out_ex (e ⬝₁)) λ w k. in_ex (u₁' ∩ u₂') (
-                in_and (inter-mem {f = f} (dec (c ⬝₀)) (dec (e ⬝₀))) (
-                  in_ex (Set.image2 n v w) (
-                    in_and (image2-mem-map₂ {f = g} {g = h} (dec (d ⬝₀)) (dec (k ⬝₀))) (
-                      le_trans {c = s} (Set.image2_distrib_subset_left {g' = n'} h_distrib) (
-                        le_trans {α = Set ε}
-                          (Set.image2-subset {s' = t₁} {t' = t₂}
-                            (le_trans {α = Set β'} (Set.image2-subset_right Set.inter-subset_left)
-                              (dec (d ⬝₁)))
-                            (le_trans {α = Set γ'} (Set.image2-subset_right Set.inter-subset_right)
-                              (dec (k ⬝₁))))
-                          (dec (b ⬝₁)))))))
-
-    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {α' : Type ℓ₂} ⦃cα' : Coded α'⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
-        {β' : Type ℓ₄} ⦃cβ' : Coded β'⦄ {γ : Type ℓ₅} ⦃cγ : Coded γ⦄ {δ : Type ℓ₆}
-        ⦃cδ : Coded δ⦄ where
-      -- The other direction does not hold because of the `h`-`h` cross terms on the RHS.
-      pub map₂_distrib_le_right {ℓ₇} :
-          {ε : Type ℓ₇} ⦃cε : Coded ε⦄ {f : Filter α} {g : Filter β} {h : Filter γ} {m : δ → γ → ε}
-          {n : α → β → δ} {m₁ : α → γ → α'} {m₂ : β → γ → β'} {n' : α' → β' → ε}
-          (h_distrib : (a : α) (b : β) (c : γ) → m (n a b) c ≡ n' (m₁ a c) (m₂ b c))
-          → map₂ m (map₂ n f g) h ≤ map₂ n' (map₂ m₁ f h) (map₂ m₂ g h)
-      unfolding map₂ copy Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      map₂_distrib_le_right {ε} {f} {g} {h} {n} {n'} h_distrib = in_all₂ λ s hs.
-          obtain (out_ex hs) λ t₁ a. obtain (out_ex (a ⬝₁)) λ t₂ b. obtain (out_ex (a ⬝₀)) λ u c.
-            obtain (out_ex (c ⬝₁)) λ w₁ d. obtain (out_ex (b ⬝₀)) λ v e.
-              obtain (out_ex (e ⬝₁)) λ w₂ k. in_ex (Set.image2 n u v) (
-                in_and (image2-mem-map₂ {f = f} {g = g} (dec (c ⬝₀)) (dec (e ⬝₀))) (
-                  in_ex (w₁ ∩ w₂) (
-                    in_and (inter-mem {f = h} (dec (d ⬝₀)) (dec (k ⬝₀))) (
-                      le_trans {c = s} (Set.image2_distrib_subset_right {g' = n'} h_distrib) (
-                        le_trans {α = Set ε}
-                          (Set.image2-subset {s' = t₁} {t' = t₂}
-                            (le_trans {α = Set α'} (Set.image2-subset_left Set.inter-subset_left)
-                              (dec (d ⬝₁)))
-                            (le_trans {α = Set β'} (Set.image2-subset_left Set.inter-subset_right)
-                              (dec (k ⬝₁))))
-                          (dec (b ⬝₁)))))))
-
-      pub map-map₂_antidistrib :
-          {m : α → β → γ} {f : Filter α} {g : Filter β} {n : γ → δ} {m' : β' → α' → δ} {n₁ : β → β'}
-          {n₂ : α → α'} (h_antidistrib : (a : α) (b : β) → n (m a b) ≡ m' (n₁ b) (n₂ a))
-          → map n (map₂ m f g) ≡ map₂ m' (map n₁ g) (map n₂ f)
-      map-map₂_antidistrib {m} {f} {g} h_antidistrib =
-          rw (map₂-swap m f g) (map-map₂_distrib λ b a. h_antidistrib a b)
-
-    -- Symmetric statement to `Filter.map₂-map_left_anticomm`.
-    pub map-map₂_antidistrib_left {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {β : Type ℓ₂} ⦃cβ : Coded β⦄ {β' : Type ℓ₃} ⦃cβ' : Coded β'⦄ {γ : Type ℓ₄} ⦃cγ : Coded γ⦄
-        {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {m : α → β → γ} {f : Filter α} {g : Filter β} {n : γ → δ}
-        {m' : β' → α → δ} {n' : β → β'} (h_antidistrib : (a : α) (b : β) → n (m a b) ≡ m' (n' b) a)
-        → map n (map₂ m f g) ≡ map₂ m' (map n' g) f
-    map-map₂_antidistrib_left {g} {m'} {n'} h_antidistrib =
-        map-map₂_antidistrib h_antidistrib ∙ ap (map₂ m' (map n' g)) map-id'
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₁} ⦃cα : Coded α⦄ {α' : Type ℓ₂} ⦃cα' : Coded α'⦄ {β : Type ℓ₃}
-      ⦃cβ : Coded β⦄ {γ : Type ℓ₄} ⦃cγ : Coded γ⦄ {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ where
-    -- Symmetric statement to `Filter.map-map₂_right_anticomm`.
-    pub map-map₂_antidistrib_right :
-        {m : α → β → γ} {f : Filter α} {g : Filter β} {n : γ → δ} {m' : β → α' → δ} {n' : α → α'}
-        (h_antidistrib : (a : α) (b : β) → n (m a b) ≡ m' b (n' a))
-        → map n (map₂ m f g) ≡ map₂ m' g (map n' f)
-    map-map₂_antidistrib_right {f} {m'} {n'} h_antidistrib =
-        map-map₂_antidistrib h_antidistrib ∙ ap (λ z. map₂ m' z (map n' f)) map-id'
-
-    -- Symmetric statement to `map-map₂_antidistrib_left`.
-    pub map₂-map_left_anticomm :
-        {f : Filter α} {g : Filter β} {m : α' → β → γ} {n : α → α'} {m' : β → α → δ} {n' : δ → γ}
-        (h_left_anticomm : (a : α) (b : β) → m (n a) b ≡ n' (m' b a))
-        → map₂ m (map n f) g ≡ map n' (map₂ m' g f)
-    map₂-map_left_anticomm h_left_anticomm = grind map-map₂_antidistrib_left
-
-  -- Symmetric statement to `map-map₂_antidistrib_right`.
-  pub map-map₂_right_anticomm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {β' : Type ℓ₃} ⦃cβ' : Coded β'⦄
-      {γ : Type ℓ₄} ⦃cγ : Coded γ⦄ {δ : Type ℓ₅} ⦃cδ : Coded δ⦄ {f : Filter α} {g : Filter β}
-      {m : α → β' → γ} {n : β → β'} {m' : β → α → δ} {n' : δ → γ}
-      (h_right_anticomm : (a : α) (b : β) → m a (n b) ≡ n' (m' b a))
-      → map₂ m f (map n g) ≡ map n' (map₂ m' g f)
-  map-map₂_right_anticomm h_right_anticomm = grind map-map₂_antidistrib_right
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- If `a` is a left identity for `f : α → β → β`, then `pure a` is a left identity for
-    -- `map₂ f`.
-    pub map₂_left_identity : {f : α → β → β} {a : α} (h : (b : β) → f a b ≡ b) (l : Filter β)
-        → map₂ f (pure⟨ has_pure ⟩ a) l ≡ l
-    map₂_left_identity h l = map₂-pure_left ∙ ap (λ k. map k l) (fun_ext h) ∙ map-id'
-
-    -- If `b` is a right identity for `f : α → β → α`, then `pure b` is a right identity for
-    -- `map₂ f`.
-    pub map₂_right_identity : {f : α → β → α} {b : β} (h : (a : α) → f a b ≡ a) (l : Filter α)
-        → map₂ f l (pure⟨ has_pure ⟩ b) ≡ l
-    map₂_right_identity h l = map₂-pure_right ∙ ap (λ k. map k l) (fun_ext h) ∙ map-id'
+  pub mod PTendsto' where
+    pub of_PTendsto {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α →∙ β} {l₁ : Filter α}
+        {l₂ : Filter β} (h : PFun.Dom f ∈ l₁)
+        → PTendsto f l₁ l₂
+        → PTendsto' f l₁ l₂
+    of_PTendsto {f} {l₁} {l₂} h h' =
+        (def f l₁ l₂).1
+          λ s hs. rw (PFun.preimage-eq f s) (inter-mem ((PTendsto.def f l₁ l₂).0 h' s hs) h)
 
 -- ── rulesets
-pub ruleset simps = (Filter.mem-map₂_iff, Filter.map₂-eq-bot_iff, Filter.map₂-bot_left,
-    Filter.map₂-pure_left, Filter.map₂-pure_right, Filter.map₂-NeBot_iff, Filter.map₂-curry,
-    Filter.le-map₂_iff, Filter.map₂-bot_right, Filter.map₂-mk-eq-prod, Filter.map₂_left,
-    Filter.map₂_right, Filter.map-uncurry-prod)
-
-pub ruleset gcongr = (Filter.map₂_mono)
-
-pub ruleset grw_rules = (Filter.map₂_mono)
+pub ruleset simps = (Filter.mem-pmap, Filter.rmap-rmap, Filter.rmap_compose, Filter.mem-rcomap',
+    Filter.mem-rmap, Filter.rcomap'-rcomap', Filter.rcomap'_compose, Filter.rcomap_compose)

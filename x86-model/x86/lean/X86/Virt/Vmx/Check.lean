@@ -2,108 +2,93 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.System.DebugReg
-public import X86.Virt.Vmx.Swap
+public import X86.Virt.Vmx.Check
 
-/-! What the checks of a VM entry share. No modelled state is in system management mode, in SEAM
-or tracing. SDM 3C 29.2 and 29.3.1. -/
+/-! Checks on the controls. SDM 3C 29.2.1. -/
 
 @[expose] public section
 namespace X86
 open Insn Sem Virt
 
-/-- Where the first part holds, so must all the rest. -/
-abbrev EntryRules := List (Bool × List Bool)
-
-def EntryRules.results (rules : EntryRules) : List Bool :=
-  rules.flatMap fun x => x.2.map (!x.1 || ·)
-
-def EntryRules.hold (rules : EntryRules) : Bool := rules.results.all id
-
-def EntryRules.noWorseThan (now before : EntryRules) : Bool :=
-  now.length == before.length && (now.results.zip before.results).all fun x => x.1 || !x.2
-
-/-- A check, and the number that reports its failure. -/
-structure EntryCheck where
-  number : Nat
-  passes : Sem Bool
-
-namespace EntryCheck
-
-def firstFailure : List EntryCheck → Sem (Option Nat)
-  | [] => pure none
-  | x :: rest => do if ← x.passes then firstFailure rest else pure (some x.number)
-
-def anyFailure (checks : List EntryCheck) : Sem (Option Nat) := do
-  let k ← anyUpTo (checks.length - 1)
-  firstFailure (checks.drop k ++ checks.take k)
-
-end EntryCheck
-
-/-- The bits of DEBUGCTL for branch messages and for freezing counters. SDM 4 Table 2-2. -/
-def tracingBits (c : CpuModel) : Sem (Bits 64) := do
-  let freezes := c.modelLeaf.ecx.bit 15 && 1 <ᵇ c.counterVersion
-  let inSmm ← PlatformMsr.freezesInSmm
-  let stores := if c.modelLeaf.edx.bit 21 then bitsAt [6, 7, 8, 9, 10] else 0#64
-  pure (stores ||| Bits.ofFlags 64 [(11, freezes), (12, freezes), (14, inSmm)])
-
-/-- May fault if IA32_MISC_ENABLE has turned off what `v` turns on. -/
-def VmcsRegister.checkSwitch (v : Bits 64) : VmcsRegister → Sem Unit
-  | efer => when (Efer.known v).nxe do mayGpIf (← MsrSwitch.noExecuteOff.applies)
-  | _ => pure ()
-
-/-- Faults if the register cannot hold `v`. -/
-def VmcsRegister.admit (c : CpuModel) (v : Bits 64) : VmcsRegister → Sem Unit
-  | dr7 => DebugReg.checkUpperDr7 v
-  | pkrs => gpIf (v >>> 32 != 0#64)
-  | debugCtl => do (DebugMsr.debugCtlRule c.asReported).admit (v &&& ~~~(← tracingBits c))
-  | pat => gpIf (!PagingMsr.validPat v)
-  | efer => do
-    (MsrRule.control (Efer.implemented c.asReported) (Efer.implemented c)).admit v
-    checkSwitch v efer
-  | ssp => gpIf (v.field 0 2 != 0)
-  | uinv => gpIf (v >>> 8 != 0#64)
-  | cet reg => reg.admit c v
-  | fred reg => gpIf (!reg.valid c v)
-  | platform index => do
-    let rule ← orStuck (← PlatformMsr.described (Bits.ofNat 32 index))
-    let bits := ((← loadableBits c).lookup index).getD (0#64, ~~~rule.reserved)
-    (MsrRule.control (rule.writable ||| bits.1) bits.2).admit v
-    when (index == IntelMsr.bndcfgs && !c.canonical v) do
-      gpIf !(← showsIf .boundsBaseUnchecked (c.canonical (v.sshiftRight 1)))
-
 namespace Vmcs
 variable (v : Vmcs) (c : CpuModel)
 
-def agrees (fields : List Nat) (w : Vmcs) : Bool := fields.all fun f => v.get f == w.get f
+def settingsAllowed : Bool :=
+  c.vmx.controls.all fun x => !v.counts x.1 || x.2.admits everyBit (v.get x.1)
 
-/-- What was loaded or saved before is accepted again, unless IA32_MISC_ENABLE now forbids it. -/
-def loadable (left : Option Vmcs) (rows : List (VmxControl × VmcsRegister.Places)) : Sem Bool :=
-  let known := fun f => left.any fun w => v.agrees [f] w && ((w.select rows).lookup f).isSome
-  onFault (do
-    Sem.forM (fun x => if known x.1 then x.2.checkSwitch (v.get x.1) else x.2.admit c (v.get x.1))
-      (v.select rows)
-    pure true) fun _ => pure false
+def pages : List (VmxControl × List Nat) :=
+  [(.ioBitmaps, [ioBitmapA, ioBitmapB]), (.useMsrBitmaps, [msrBitmaps]),
+   (.tprShadow, [virtualApic]), (.apicAccesses, [apicAccess]), (.pml, [pmlAddress]),
+   (.subPageWrites, [subPageTable]), (.eptpSwitching, [eptpList]),
+   (.shadowing, [vmreadBitmap, vmwriteBitmap]), (.eptViolationVe, [veInformation]),
+   (.pasidTranslation, [lowPasidDirectory, highPasidDirectory])]
 
-def fits (bits field : Nat) : Bool := v.get field >>> bits == 0#64
+/-- Any control on the left needs all those on the right. -/
+def needed : List (List VmxControl × List VmxControl) :=
+  [([.virtualNmis], [.nmiExiting]), ([.nmiWindow], [.virtualNmis]),
+   ([.x2apicMode, .apicRegisters, .interruptDelivery, .ipiVirtualization], [.tprShadow]),
+   ([.interruptDelivery], [.interruptExiting]),
+   ([.postedInterrupts], [.interruptDelivery, .acknowledge]),
+   ([.pml, .unrestricted, .modeBasedExecute, .subPageWrites, .tracePhysical, .pebsPhysical, .hlat,
+     .pagingWrite, .pagingVerification, .eptpSwitching], [.ept]),
+   ([.tracePhysical], [.loadRtitCtl, .clearRtitCtl]), ([.apicTimer], [.interruptDelivery]),
+   ([.saveTimer], [.preemption])]
 
-def canonical (field : Nat) : Bool := c.canonical (v.get field)
+/-- The address is aligned, and so many bytes further on is still an address. -/
+def reaches (zeros field bytes : Nat) : Bool :=
+  c.aligned zeros (v.get field) && (v.get field).toNat + bytes <ᵇ 2 ^ c.physBits
 
-/-- NW and CD are not loaded. Bits 61 and 62 of CR3 turn on address masking (LAM). -/
-def controlRegsValid (checked : Bits 64) (cr0 cr3 cr4 : Nat) : Bool :=
-  c.vmx.cr0.admits (checked &&& ~~~bitsAt [29, 30]) (v.get cr0) &&
-    c.vmx.cr4.admits everyBit (v.get cr4) &&
-    (!(Cr4.ofBits (v.get cr4)).cet || (Cr0.ofBits (v.get cr0)).wp) &&
-    c.aligned 0 (v.get cr3 &&& ~~~c.bitsFor [(61, .lam), (62, .lam)])
+def msrLists : List (Nat × Nat) :=
+  [(exitMsrStore, exitMsrStoreCount), (exitMsrLoad, exitMsrLoadCount),
+   (entryMsrLoad, entryMsrLoadCount)]
 
-/-- Every control that is allowed to differ from its default and does so is in `known`.
-SDM 3D A.2. -/
-def usesOnly (known : List VmxControl) : Bool :=
-  c.vmx.controls.all fun x =>
-    let usual := ((Default1Field.all.find? (·.field == x.1)).map (·.default1)).getD 0#64
-    let named := bitsAt ((known.filter (·.field == x.1)).map (·.bit))
-    !v.counts x.1 ||
-      Bits.subsetOf ((v.get x.1 ^^^ usual) &&& x.2.allowed &&& ~~~x.2.required) named
+def msrListRules : EntryRules :=
+  msrLists.map fun x =>
+    (v.get x.2 != 0#64, [v.reaches c 4 x.1 (16 * (v.get x.2).toNat - 1)])
+
+def controlRules : EntryRules :=
+  [(true,
+     [v.settingsAllowed c, (v.get cr3TargetCount).toNat ≤ᵇ c.vmx.cr3TargetLimit,
+      (v.select pages).all fun f => c.aligned 12 (v.get f),
+      !v.has .enterSmm, !v.has .endDualMonitor]),
+   (v.has .tprShadow && !v.has .interruptDelivery, [v.fits 4 tprThreshold]),
+   (v.has .x2apicMode, [!v.has .apicAccesses]),
+   (v.has .postedInterrupts, [v.fits 8 notificationVector, c.aligned 6 (v.get postedDescriptor)]),
+   (v.has .ipiVirtualization, [v.reaches c 3 pidPointerTable (8 * (v.get lastPidPointer).toNat)]),
+   (v.has .enableVpid, [v.get vpid != 0#64]),
+   (v.has .ept, [c.acceptsEptPointer (v.get eptPointer)]),
+   (v.has .tscScaling, [v.get tscMultiplier != 0#64]),
+   (v.has .hlat, [c.aligned 12 (v.get hlatPointer &&& ~~~bitsAt [3, 4])]),
+   (v.has .apicTimer, [!v.has .rdtscExiting, v.fits 8 timerVector])] ++
+  needed.map fun x => (x.1.any v.has, x.2.map v.has)
+
+def injectionRules : EntryRules :=
+  let e := v.injected
+  let vector := e.vector.toNat
+  let length := (v.get injectedLength).toNat
+  let exception := v.injects [.hardwareException]
+  let mayPush := exception && (!v.has .unrestricted || v.cr0.pe)
+  let systemCall := v.injects [.other] && vector != 0
+  let software := v.injects [.softwareInterrupt, .privilegedException, .softwareException]
+  [(e.valid, [!v.injects [.reserved], Bits.subsetOf (v.get injectedEvent) 0x80002FFF#64]),
+   (v.injects [.nmi], [vector == 2]),
+   (exception, [vector ≤ᵇ 31]),
+   (v.injectsMonitorTrap, [c.vmx.allows .monitorTrap]),
+   (systemCall, [vector ≤ᵇ 2, c.has .fred, v.cr4.fred]),
+   (mayPush && !c.vmx.freeErrorCodes,
+     [e.hasErrorCode == [8, 10, 11, 12, 13, 14, 17].contains vector]),
+   (e.valid && e.hasErrorCode, [mayPush, v.fits 16 injectedErrorCode]),
+   (e.valid && e.nestedException, [exception, c.vmx.nestedExceptions]),
+   (software || systemCall, [length ≤ᵇ 15, length != 0 || c.vmx.emptyInstructions])]
+
+def hasVirtualTpr : Bool := v.has .tprShadow && c.aligned 12 (v.get virtualApic)
+
+def thresholdReached (left : Option Vmcs) : Sem Bool := do
+  let threshold := (v.get tprThreshold).field 0 4
+  if threshold == 0 || !v.hasVirtualTpr c || v.has .apicAccesses || v.has .interruptDelivery
+  then pure true
+  else if threshold ≤ᵇ (← loadPhysical 8 v.virtualTpr).field 4 4 then pure true
+  else anyBoolIf (left.any (v.agrees [tprThreshold, primaryControls, virtualApic]))
 
 end Vmcs
 end X86

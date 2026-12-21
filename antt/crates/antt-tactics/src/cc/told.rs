@@ -1,347 +1,232 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What is told: refusals, notes and hover.
+//! A call read as the right side of the clause that its arguments fit (s4 §4.13, "Where it looks"; s6 R6.8.8). The clauses of `h` come from the type of
+//! `h.@clauses`, a record of equations, so the recursive calls in a right side are still calls.
 
-use super::graph::{Id, Shape};
-use super::laws::{Law, Not};
-use super::proof::{Line, Proof};
-use super::{By, Cc};
-use crate::No;
-use crate::no::{Class, Fields, Part};
-use antt_tree::finding::Kind;
-use antt_tree::syntax::TmId;
-use antt_values::{Map, Node, Set, Tm, Val, View};
+use crate::Tc;
+use crate::calls::Reading;
+use antt_values::{DefId, Lenv, Machine, Map, Node, Scope, Tag, Tm, Val, View};
+use std::rc::Rc;
 
-/// How many equations a refusal names, and how many things that were not concluded.
-const NAMED: [usize; 2] = [24, 6];
-/// No side that is shown whole has more nodes.
-const SHORT: u8 = 60;
-/// The steps for the proofs of the laws' equations that a refusal names.
-const FOR_PROOFS: u64 = 250_000;
+/// The clauses of a definition, read under given levels and symbols.
+pub type Clauses = Map<(DefId, Lenv), Rc<[Clause]>>;
 
-/// An entry as it is written.
-pub fn quoted(text: TmId) -> Part {
-    Part::Clipped(Part::Text(text).into(), 120)
+/// An equation under binders, from a call at patterns to the right side.
+pub struct Clause {
+    /// for each binder its value, if that is fixed, as a `let`'s or a proof's is; none for a variable
+    lets: Vec<Option<Tm>>,
+    /// the arguments on the left, with rigid variables put for the variables
+    patterns: Vec<Val>,
+    /// for each binder the level of its rigid variable; `u32::MAX` if it has a value
+    levels: Vec<u32>,
+    right: Tm,
 }
 
-pub fn not_determined(at: antt_tree::Place, what: &'static str, shown: Part) -> Box<No> {
-    let words = if what == "TheGoal" {
-        "the goal"
-    } else {
-        "this entry"
-    };
-    No::new(
-        Kind::RewriteUndetermined,
-        Class::NotDeterminedYet,
-        "cc-not-determined",
-        at,
-    )
-    .with("what", Part::Word(what))
-    .with("refusal", Part::Open(shown.into(), words))
+/// A clause while it is matched against a call.
+struct Fit<'x> {
+    levels: &'x [u32],
+    /// for each binder what stands for it; `NONE` until that is found
+    found: Vec<Val>,
+    /// the reading that opens the arguments; none: they are computed
+    how: Option<Reading<'x>>,
 }
 
-impl Cc<'_, '_, '_> {
-    /// A literal whose outermost constructor was written out is shown as the literal.
-    fn shown(&mut self, n: Id) -> Part {
-        let graph = &self.s.graph;
-        let literals = graph
-            .parts(n)
-            .first()
-            .is_some_and(|&it| graph.is_literal(it));
-        if matches!(graph[n].shape, Shape::Con(_)) && literals {
-            return Part::Val(self.cx, self.val(n));
-        }
-        let t = graph[n].term;
-        Part::Tm(self.cx, self.with_names(t))
+impl Tc<'_, '_> {
+    /// The definition that holds the written clauses of a function; of a sealed one, by the definition that holds its body.
+    pub fn clauses_of(&mut self, d: DefId) -> Option<DefId> {
+        (!self.locals.contains(&d)).then_some(())?;
+        let holder = self.holder(d).unwrap_or(d);
+        let kept = self.looks.clauses_of(self.m.outer_id(holder.0).1)?;
+        Some(self.m.def_id(kept))
     }
 
-    /// With the names that the text gave its binders, where it stems from a text.
-    fn with_names(&mut self, t: Tm) -> Tm {
-        let terms = self.tc.m.terms;
-        while let Some([plain, named]) = self.named.pop() {
-            if plain != named && self.names.insert(plain, named).is_none() {
-                let both = terms.children(plain).iter().zip(terms.children(named));
-                self.named.extend(both.map(|(&a, &b)| [a, b]));
-            }
+    fn clauses_at(&mut self, d: DefId, lv: Lenv) -> Rc<[Clause]> {
+        if let Some(known) = self.clauses.get(&(d, lv)) {
+            return known.clone();
         }
-        if self.names.is_empty() {
-            return t;
-        }
-        (self.tc.m).rewrite(t, &mut |_, t, _| self.names.get(&t).copied())
+        let ty = self.clauses_of(d).map(|it| self.m.type_text(it));
+        let mut shared = Vec::new();
+        let all = match ty.map(|ty| self.m.node(self.beneath_binders(ty, &mut shared))) {
+            Some(Node::RecTy(_, equations)) => equations,
+            _ => &[],
+        };
+        let clause = |(k, &equation)| {
+            // (the record's earlier fields are binders too)
+            let mut binders = shared.clone();
+            binders.resize(shared.len() + k, Err(self.mk(Node::Star)));
+            let equation = self.beneath_binders(equation, &mut binders);
+            self.clause(d, lv, &binders, equation)
+        };
+        let all = Rc::from_iter(all.iter().enumerate().filter_map(clause));
+        self.clauses.insert((d, lv), all.clone());
+        all
     }
 
-    fn both(&mut self, [left, right]: [Id; 2]) -> Part {
-        let both = vec![("left", self.shown(left)), ("right", self.shown(right))];
-        Part::Form("sides", both)
+    /// What lies under the binders of a type. Each is added to `binders`: `Ok` of a variable's type, `Err` of a `let`'s value.
+    fn beneath_binders(&self, mut ty: Tm, binders: &mut Vec<Result<Tm, Tm>>) -> Tm {
+        loop {
+            let binder;
+            (binder, ty) = match self.m.node(ty) {
+                Node::Pi(dom, cod) => (Ok(dom), cod),
+                Node::Let(_, value, body) => (Err(value), body),
+                _ => return ty,
+            };
+            binders.push(binder);
+        }
     }
 
-    pub fn taken(&mut self, e: u32) -> (&'static str, Fields) {
-        let it = self.s.equations[e as usize].clone();
-        let term = Part::Tm(self.cx, it.term);
-        match it.by {
-            By::Entry(k) => ("Entry", vec![("entry", quoted(self.entries[k].text))]),
-            By::Instance { copied: true, .. } => ("Instance", vec![("instance", term)]),
-            By::Instance { entry, .. } => {
-                let entry = ("entry", quoted(self.entries[entry].text));
-                (
-                    "InstanceNotCopied",
-                    vec![entry, ("sides", self.both(it.sides))],
-                )
+    /// The equation `it`, under the binders `over`, as a clause of `d`.
+    fn clause(&mut self, d: DefId, lv: Lenv, over: &[Result<Tm, Tm>], it: Tm) -> Option<Clause> {
+        let &[_, left, right] = self.m.terms.app(it)?.1 else {
+            return None;
+        };
+        self.spend(over.len() as u64);
+        let (at, mut values) = (Scope::empty(lv), Vec::new());
+        let (mut lets, mut levels) = (Vec::new(), Vec::new());
+        for &binder in over {
+            let value = match binder {
+                Ok(ty) if matches!(self.m.node(ty), Node::PrfSort(_)) => Some(self.mk(Node::Star)),
+                binder => binder.err(),
+            };
+            let made = self.m.later_with(at, &values, value.or(binder.ok())?);
+            let (level, x) = match value {
+                Some(_) => (u32::MAX, made),
+                None => self.rigid(made),
+            };
+            lets.push(value);
+            levels.push(level);
+            values.push(x);
+        }
+        let written = self.m.terms.applied(left).1;
+        // (the definition that holds a sealed body may take a proof first)
+        let proof = matches!(self.m.node(*written.first()?), Node::Star) && self.is_sealed(d);
+        let patterns = written[usize::from(proof)..].iter();
+        Some(Clause {
+            patterns: patterns
+                .map(|&p| self.m.later_with(at, &values, p))
+                .collect(),
+            lets,
+            levels,
+            right: self.under_its_own_name(d, right),
+        })
+    }
+
+    /// The text with the sealed `d` in place of the definition that holds its body, and without the proof which that may take first.
+    fn under_its_own_name(&mut self, d: DefId, t: Tm) -> Tm {
+        fn named(m: &mut Machine, [d, holder]: [DefId; 2], t: Tm) -> Tm {
+            m.meter.probe();
+            m.rewrite(t, &mut |m, t, _| {
+                let (f, args) = m.terms.app(t).unwrap_or((t, &[]));
+                let (_, levels) = m.terms.def(f).filter(|it| it.0 == holder)?;
+                let proof = (args.first()).is_some_and(|&it| matches!(m.node(it), Node::Star));
+                let args = args[usize::from(proof)..].iter();
+                let args = Vec::from_iter(args.map(|&a| named(m, [d, holder], a)));
+                let f = m.reference(Node::Def(d, levels));
+                Some(m.out().app(f, &args))
+            })
+        }
+        let holder = self.holder(d);
+        holder.map_or(t, |holder| named(self.m, [d, holder], t))
+    }
+
+    /// What the call reads as by the clause that its arguments fit. If that is again a call which fits a clause, it is read on.
+    pub(crate) fn by_its_clause(&mut self, call: Val, how: Reading) -> Option<Val> {
+        self.m.meter.probe();
+        let mut it = self.by_one_clause(call, how)?;
+        loop {
+            let next = self.m.open(it);
+            let may = next.tag() == Tag::Call && self.reads_by_clauses(next, how);
+            match may.then(|| self.by_one_clause(next, how)).flatten() {
+                Some(next) => it = next,
+                None => return Some(it),
             }
-            By::Hypothesis => {
-                // (the text cannot name what the goal binds)
-                let entered = self.cx.depth - self.tc.cx.depth;
-                let bound = self.tc.m.terms.mentions(it.term, 0, entered);
-                let name = if bound { Part::Absent } else { term };
-                let sides = self.both(it.sides);
-                ("Hypothesis", vec![("name", name), ("sides", sides)])
+        }
+    }
+
+    /// The number of the first clause that the call's arguments fit, as they compute.
+    pub(crate) fn clause_that_fits(&mut self, call: Val) -> Option<usize> {
+        let all = self.clauses_at(DefId(self.m.aux(call)), Lenv::of(self.m.part(call, 0)));
+        all.iter().position(|it| self.fit(call, it, None).is_some())
+    }
+
+    /// What stands for the clause's variables.
+    fn fit(&mut self, call: Val, it: &Clause, how: Option<Reading>) -> Option<Vec<Val>> {
+        self.m.meter.probe();
+        let (levels, found) = (&it.levels[..], vec![Val::NONE; it.levels.len()]);
+        let (mut fit, args) = (Fit { levels, found, how }, self.m.parts(call).from(1));
+        let mut all = it.patterns.iter().zip(args.iter());
+        let fits = it.patterns.len() <= args.len() && all.all(|(&p, a)| self.fits(p, a, &mut fit));
+        fits.then_some(fit.found)
+    }
+
+    fn by_one_clause(&mut self, call: Val, how: Reading) -> Option<Val> {
+        self.m.meter.probe();
+        let (lv, args) = (Lenv::of(self.m.part(call, 0)), self.m.parts(call).from(1));
+        // (computing picks the clause; the reading then finds its variables, with their calls folded)
+        let at = self.clause_that_fits(call)?;
+        let clause = &self.clauses_at(DefId(self.m.aux(call)), lv)[at];
+        let mut found = self.fit(call, clause, Some(how))?;
+        self.spend(found.len() as u64);
+        // (a variable that stands only in forced patterns is not found)
+        let told = |tc: &Self, found: &[Val], t| {
+            let mut free = tc.m.terms.all_free(t).into_iter();
+            free.all(|x| found[found.len() - 1 - x as usize] != Val::NONE)
+        };
+        for (l, value) in clause.lets.iter().enumerate() {
+            if let Some(value) = value.filter(|&t| told(self, &found[..l], t)) {
+                found[l] = self.m.later_with(Scope::empty(lv), &found[..l], value);
             }
-            By::Field(_) | By::Listed(_) => ("Field", vec![("field", term)]),
-            By::Law { law, from } => {
-                let law = match law {
-                    Law::Injective(_) => "Injective",
-                    Law::Apart => "Apart",
-                    Law::EqualFields(_) => "EqualFields",
+        }
+        told(self, &found, clause.right).then_some(())?;
+        let it = self.m.eval_with(Scope::empty(lv), &found, clause.right);
+        Some(self.m.apps(it, args.from(clause.patterns.len()).iter()))
+    }
+
+    /// Whether `v` fits the pattern. A pattern that comes to no variable, constructor, record or literal is forced by the types, and so fits.
+    fn fits(&mut self, pattern: Val, v: Val, fit: &mut Fit) -> bool {
+        self.m.deeper();
+        self.spend(1);
+        let pattern = self.m.force(pattern);
+        let opened = |tc: &mut Self| match fit.how {
+            Some(how) => tc.head_form(v, how),
+            None => tc.m.force(v),
+        };
+        match self.m.view(pattern) {
+            View::Var(level) => {
+                let at = fit.levels.iter().position(|&it| it == level);
+                if let Some(slot) = at.map(|k| &mut fit.found[k]).filter(|it| **it == Val::NONE) {
+                    *slot = v;
+                }
+                true
+            }
+            View::Rec(labels, patterns) => {
+                let v = opened(self);
+                let own = if v.neutral() { self.own_type(v) } else { None };
+                let own = own.map(|ty| self.m.force(ty));
+                let its = match self.m.view(v) {
+                    View::Rec(its, _) => Some(its),
+                    _ => own.and_then(|ty| Some(self.m.record_fields(ty)?.2)),
                 };
-                let [sides, from] = [it.sides, from].map(|it| self.both(it));
-                (
-                    "ByALaw",
-                    vec![("sides", sides), ("law", Part::Word(law)), ("from", from)],
-                )
+                let mut all = patterns.iter().zip(self.m.terms.labels(labels));
+                its == Some(labels)
+                    && all.all(|(p, &label)| {
+                        let field = self.m.proj(v, label);
+                        self.fits(p, field, fit)
+                    })
             }
-        }
-    }
-
-    /// By which steps the proof went.
-    pub fn went_by(&mut self, proof: &Proof) -> Part {
-        let laws = proof.laws.iter().map(|it| it.0);
-        let plain = proof
-            .takes()
-            .into_iter()
-            .filter(|e| proof.laws.iter().all(|it| it.0 != *e));
-        let all = Vec::from_iter(plain.chain(laws));
-        let numbers = Map::from_iter(all.iter().copied().zip(0..));
-        let steps = |lines: &[Line]| {
-            let number = |e: &u32| Part::Number(numbers[e]);
-            let step = |it: &Line| {
-                let by = Part::List(it.by.iter().map(number).collect());
-                Part::Row(vec![("by", by), ("forward", Part::Flag(it.forward))])
-            };
-            Part::List(lines.iter().map(step).collect())
-        };
-        let equation = |&e: &u32| {
-            let (form, mut fields) = self.taken(e);
-            let own = proof.laws.iter().find(|it| it.0 == e);
-            fields.extend(own.map(|it| ("went_by", steps(&it.1))));
-            Part::Form(form, fields)
-        };
-        let equations = Part::List(all.iter().map(equation).collect());
-        Part::Form(
-            "went-by",
-            vec![("steps", steps(&proof.lines)), ("equations", equations)],
-        )
-    }
-
-    /// Hands the kernel the entries that the proof does not hold, and notes those by which no step went.
-    fn tells_of_the_entries(&mut self, proof: &Proof) {
-        let (terms, mut seen) = (self.tc.m.terms, Set::default());
-        // (what a term shares with its copies under more variables)
-        let key = |t: Tm, under: u32| (terms.weight(t), terms.loose(t).saturating_sub(under));
-        let (mut paths, mut todo) = (Map::<_, Vec<_>>::default(), vec![(proof.body, 1)]);
-        while let Some((t, under)) = todo.pop().filter(|_| !self.entries.is_empty()) {
-            if let Node::ExtApp(path, _) = terms.node(t) {
-                let like = paths.entry(key(path, under)).or_default();
-                like.push((path, under));
-            }
-            let parts = terms.kids(t).map(|(it, more)| (it, under + more));
-            todo.extend(parts.filter(|&it| seen.insert(it)));
-        }
-        let (mut taken, mut copied) = (Set::default(), Set::default());
-        for e in proof.takes() {
-            let it = &self.s.equations[e as usize];
-            taken.insert(it.term);
-            if let By::Instance { entry, .. } = it.by {
-                copied.insert(entry);
-            }
-        }
-        let (entered, mut idle) = (self.cx.depth - self.tc.cx.depth, Vec::new());
-        let mut all = Vec::from_iter(self.entries.clone().into_iter().enumerate());
-        all.sort_by_key(|it| !self.has_waited(it.0));
-        for (k, it) in all {
-            let term = self.tc.m.shift(it.term, entered);
-            let took = taken.contains(&term) || copied.contains(&k);
-            let mut like = paths.get(&key(term, 0)).into_iter().flatten();
-            let stands = took
-                && !self.has_waited(k)
-                && like.any(|&(path, under)| self.tc.m.shift(term, under) == path);
-            if !stands {
-                self.tc.dropped(it.text, it.term, it.ty);
-            }
-            idle.extend((!took).then(|| quoted(it.text)));
-        }
-        if !idle.is_empty() {
-            let entries = vec![("entries", Part::List(idle))];
-            self.tc.note(self.tc.at, "cc-took-no-step-by", entries);
-        }
-    }
-
-    /// What is told of a proof that has checked.
-    pub fn tells_of(&mut self, proof: &Proof) {
-        self.tells_of_the_entries(proof);
-        let went = self.went_by(proof);
-        if self.tc.read_by_others() {
-            let signature = ("signature", Part::Flag(self.tc.stands.signature));
-            let fields = vec![("went_by", went.clone()), signature];
-            self.tc.note(self.tc.at, "cc-others-read-the-proof", fields);
-        }
-        let met = self.shares.told();
-        self.tc
-            .hover("cc-went", |_| vec![("went_by", went), ("bounds_met", met)]);
-    }
-
-    pub fn ill_typed(&mut self, first: &Proof, tried: &'static str) -> Box<No> {
-        let (kind, class) = (
-            Kind::RewriteMotiveIllTyped,
-            Class::KernelRefusedWhatWasBuilt,
-        );
-        let no = No::new(kind, class, "cc-proof-is-ill-typed", self.tc.at);
-        self.tc.has_refused(&no);
-        let (went, term) = (self.went_by(first), self.tc.path(first.body));
-        no.with("refusal", Part::Kernel(self.cx, term, self.goal.path))
-            .with("tried_again", Part::Word(tried))
-            .with("went_by", went)
-    }
-
-    /// Of an equation that a law gave, the terms from which it was concluded.
-    fn premise(&self, e: u32) -> Option<[Id; 2]> {
-        match self.s.equations[e as usize].by {
-            By::Law { from, .. } => Some(from),
-            _ => None,
-        }
-    }
-
-    /// The first equations that were taken, and how many there are. One that a law gave is named if it is short and has a proof.
-    fn taken_told(&mut self) -> (Vec<Part>, usize) {
-        let (classes, refused) = (&self.s.classes, &self.s.laws.refused);
-        let stands = |[a, b]: [Id; 2]| classes.same(a, b) && !refused.contains(&[a, b]);
-        let all = 0..self.s.equations.len() as u32;
-        let all = Vec::from_iter(all.filter(|&e| self.premise(e).is_none_or(stands)));
-        let mut proved = Map::default();
-        if all.iter().any(|&e| self.premise(e).is_some()) {
-            let until = self.tc.steps() + self.tc.for_a_step(FOR_PROOFS);
-            self.aside(until, |cc| {
-                let mut room = NAMED[0];
-                for &e in &all {
-                    let sides = cc.s.equations[e as usize].sides;
-                    let short = sides.map(|n| cc.tc.m.terms.weight(cc.s.graph[n].term) <= SHORT);
-                    let named = match cc.premise(e) {
-                        Some(from) if short == [true; 2] => {
-                            let holds = cc.are_shown_equal(from);
-                            *proved.entry(e).or_insert(holds)
-                        }
-                        from => from.is_none(),
-                    };
-                    room -= usize::from(named);
-                    if room == 0 {
-                        break;
-                    }
+            View::Con(..) | View::Nat(_) | View::Big | View::Char(_) | View::Str => {
+                let v = opened(self);
+                if Machine::is_literal(v) && Machine::is_literal(pattern) {
+                    return self.m.same_literal(v, pattern);
                 }
-                None::<()>
-            });
-        }
-        let (mut told, mut in_all) = (Vec::new(), 0);
-        for e in all {
-            let (from, holds) = (self.premise(e), proved.get(&e).copied());
-            if let (Some(from), Some(false)) = (from, holds) {
-                self.s.laws.not_concluded.push((from, Not::IllTyped));
-                continue;
+                let both = self.m.as_con(v).zip(self.m.as_con(pattern));
+                both.is_some_and(|((c, fields), (d, patterns))| {
+                    let mut all = patterns.iter().zip(fields.iter());
+                    c == d && all.all(|(p, a)| self.fits(p, a, fit))
+                })
             }
-            in_all += 1;
-            if told.len() < NAMED[0] && (from.is_none() || holds.is_some()) {
-                let (form, fields) = self.taken(e);
-                told.push(Part::Form(form, fields));
-            }
+            _ => true,
         }
-        (told, in_all)
-    }
-
-    fn not_concluded_told(&mut self) -> (Vec<Part>, usize) {
-        let (mut seen, mut told) = (Vec::new(), Vec::new());
-        for (from, why) in self.s.laws.not_concluded.clone() {
-            let shape = self.s.graph[from[0]].shape;
-            let about = match (why, shape) {
-                (Not::PathConstructor, Shape::Con(c)) => [0, self.tc.m.con_ref(c).data.0],
-                _ => shape.words(Tm(0)),
-            };
-            if seen.contains(&about) {
-                continue;
-            }
-            seen.push(about);
-            let mut fields = vec![("from", self.both(from))];
-            let form = match why {
-                Not::PathConstructor => {
-                    let ty = self.ty(from[0]);
-                    let ty = self.written(ty, Val::NONE);
-                    let former = self.tc.m.terms.head_of(ty);
-                    fields.push(("data_type", Part::Tm(self.cx, former)));
-                    "PathConstructor"
-                }
-                Not::Dependent(k) => {
-                    let field = from.map(|it| self.s.graph.parts(it)[k as usize]);
-                    fields.push(("field", self.both(field)));
-                    "FieldDependsOnAnEarlierOne"
-                }
-                Not::IllTyped => "ProofIsNotWellTyped",
-                Not::OpenEntry => "ProofTakesAnOpenEntry",
-            };
-            told.extend((seen.len() <= NAMED[1]).then_some(Part::Form(form, fields)));
-        }
-        (told, seen.len())
-    }
-
-    pub fn sides_apart(&mut self) -> Box<No> {
-        let (class, code) = match self.shares.met_any() {
-            true => (
-                Class::BoundMet,
-                "cc-met-a-bound-before-the-sides-were-joined",
-            ),
-            false => (Class::NothingFound, "cc-equations-do-not-join-the-sides"),
-        };
-        let no = No::new(Kind::NoProofFound, class, code, self.tc.at);
-        self.tc.has_refused(&no);
-        let (cx, [left, right]) = (self.cx, self.goal.ends);
-        let (taken, all) = self.taken_told();
-        let (not_concluded, in_all) = self.not_concluded_told();
-        let literals = self.s.laws.literals.filter(|_| self.s.laws.broken_off);
-        let literals = literals.map_or(Part::Absent, |it| {
-            let v = self.val(it[0]);
-            let numbers = matches!(self.tc.m.view(v), View::Nat(_) | View::Big);
-            Part::Row(vec![
-                ("sides", self.both(it)),
-                ("numbers", Part::Flag(numbers)),
-            ])
-        });
-        let what = vec![
-            ("left", Part::Val(cx, left)),
-            ("right", Part::Val(cx, right)),
-            ("bounds_met", self.shares.told()),
-            ("literals", literals),
-            ("taken", Part::List(taken)),
-            ("taken_in_all", Part::Number(all as i128)),
-            ("more_instances_fitted", self.more_fitted()),
-            (
-                "instances_at_most",
-                Part::Number(super::open::AT_MOST as i128),
-            ),
-            ("fields", self.missed.told(cx)),
-            ("not_concluded", Part::List(not_concluded)),
-            ("not_concluded_in_all", Part::Number(in_all as i128)),
-        ];
-        let (goal, shown) = (self.goal.path, self.shown(self.goal.sides[0]));
-        let vain = vec![("searched", Part::Val(cx, goal)), ("shown", shown)];
-        no.with("what", Part::Form("apart", what))
-            .with("@vain-at", Part::Row(vain))
-            .with("@more", crate::rw::one_more(cx, goal, goal))
     }
 }

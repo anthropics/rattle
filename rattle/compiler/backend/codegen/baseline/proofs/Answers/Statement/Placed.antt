@@ -2,105 +2,178 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Placed {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌+◌, ◌-◌
+mod Storage {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 from Rattle.assembler.specs.Lemmas.Appends use appending
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.layout.specs.Internal.Functions use extent_of_id
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.x64_backend.crate.needs {𝓁} as goal
-from Rattle.x64_backend.specs.Lemmas.Places use next_field_at, still_agrees
-from Rattle.x64_backend.specs.Lemmas.Steps use adding, knowing, once_checked, using, ◌⊳◌
-from Rattle.x64_refinement.specs.Internal.Frame use is_lent, is_result, type_repr
-from Rattle.x64_refinement.specs.Internal.Place use described
-from Rattle.x64_refinement.specs.Lemmas.Invariant use lent_facts
-from RattleFunction.Proofs.Blocks use by_test
+from Rattle.x64_backend.specs.Lemmas.Inner use allocation_keeps_targets
+from Rattle.x64_backend.specs.Lemmas.Labels use
+    added, freed, holds_none, jumps_in_storage, resumed, resumes, resumes_after_storage, settled,
+    still_jumps, ◌↠◌
+from Rattle.x64_backend.specs.Lemmas.Moves use
+    adds, assuming, emits, frees, inside_allocation, rescopes, same_scopes, sets_points, uses,
+    weaker, ◌∘▷◌, ◌▷∘◌, ◌▷◌
+from Rattle.x64_backend.specs.Statements.Scopes use Moves, RestoreFrom, StorageCode, placing_from
+from Rattle.x64_backend.types use statement-storage-Placing as Placing
+from Rattle.x64_refinement.specs.Internal.Nesting use
+    BeginStorage, past_body, with_placing, without_resume_points
+from RattleLanguage.Proofs.Usable.Numbers use power_is_positive
 from RattleLemmas.Proofs.Rules use common_steps
-from native.List use length
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from std.Option use some as Some
+from std.Path use refl, subst
 
-pub statement-placed-build-returns-2 : goal.statement-placed-build-returns-2-goal
-statement-placed-build-returns-2 known = elim known.after-match-rvalue.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr (inl way) ↦ grind (usual, appending)
-  | inr (inr way) ↦ grind (usual, appending)
-]
+pub statement-storage-impl-Codegen-a-end_storage-returns-clause-scopes :
+    goal.statement-storage-impl-Codegen-a-end_storage-returns-clause-scopes-goal
+statement-storage-impl-Codegen-a-end_storage-returns-clause-scopes known =
+    grind (usual, appending, common_steps)
 
-pub statement-placed-build_behind-returns : goal.statement-placed-build_behind-returns-goal
-statement-placed-build_behind-returns known = grind (usual, appending, common_steps)
+pub statement-storage-impl-Codegen-a-load_extent-returns-in-Some :
+    goal.statement-storage-impl-Codegen-a-load_extent-returns-in-Some-goal
+statement-storage-impl-Codegen-a-load_extent-returns-in-Some known = grind (usual, appending)
 
-pub statement-placed-call_aside-returns : goal.statement-placed-call_aside-returns-goal
-statement-placed-call_aside-returns known = (grind_qf,
-    λ plan agrees.
-      let room = rw known.in_ok-temporary.is at known.temporary-temporary.ensures in
-      let has_depth = rw known.padded.ensures.value at room.depth in
-      let is_address = rw has_depth at room.address in
-      let steps =
-        once_checked
-          (using {plan = plan} {old = known.args.pass.old}
-            (rw known.padded.ensures.value at room.emits))
-          (using {old = known.borrow-temporary.new} (
-              rw (is_address, has_depth) at
-                (rw known.in_ok-call_into.is at known.call_into.ensures.value))
-            ⊳ adding (rw is_address at known.copy_to.ensures.value)) in
-      rw (← (rw known.in_ok-type_repr.is at known.type_repr.ensures).value plan agrees,
-          known.in-Fixed.is)
-        ((knowing (omega only known.if-size-le56.is) steps).run agrees))
+pub statement-storage-impl-Codegen-a-load_extent-returns :
+    goal.statement-storage-impl-Codegen-a-load_extent-returns-goal
+statement-storage-impl-Codegen-a-load_extent-returns known = grind (usual, appending)
 
-pub statement-placed-call_behind-returns : goal.statement-placed-call_behind-returns-goal
-statement-placed-call_behind-returns known = grind (usual, appending, common_steps)
+pub statement-storage-impl-Codegen-a-place_storage-returns-clause-begins :
+    goal.statement-storage-impl-Codegen-a-place_storage-returns-clause-begins-goal
+statement-storage-impl-Codegen-a-place_storage-returns-clause-begins known =
+    elim known.match-placing.branch [
+      | inl way ↦ rw way.value-is λ body _ restored freed compiles restores is_freed.
+          rw way.in-InFixedPart.is (record {
+            moves = λ plan nesting are. assuming λ is_in.
+                let size = way.in-InFixedPart.field-0 in
+                let align = way.in-InFixedPart.field-1 in
+                let outer = record nesting { depth = known.args.self.old.depth } in
+                let placing = Placing.InFixedPart size align in
+                let inner = with_placing (placing_from placing) outer in
+                let reserves =
+                  uses {plan = plan} {nesting = outer}
+                    (rw way.in_ok-storage.is at way.temporary-storage.ensures).emits
+                  ▷ adds way.emit.ensures.value in
+                let begins : Moves plan outer inner known.args.self.old way.borrow-emit.new
+                    (BeginStorage plan outer.depth (placing_from placing)) =
+                  subst
+                    (λ depth.
+                      Moves plan outer (record nesting { depth = depth }) known.args.self.old
+                        way.borrow-emit.new (BeginStorage plan outer.depth (placing_from placing)))
+                    (rw way.in_ok-storage.is at way.temporary-storage.ensures).depth
+                    (weaker reserves λ _ _ _ code. record {
+                      fact = code.first.fact;
+                      code =
+                          rw (← (rw way.in_ok-storage.is at way.temporary-storage.ensures).depth,
+                              ← (rw way.in_ok-storage.is at way.temporary-storage.ensures).address,
+                              ← code.first.code)
+                            code.rest;
+                    }) in
+                subst
+                  (λ depth.
+                    Moves plan (record nesting { depth = depth })
+                      (past_body body (record nesting { depth = depth })) known.args.self.old freed
+                      (StorageCode plan (record nesting { depth = depth }) known.args.pointer
+                        placing body))
+                  is_in.depth
+                  (begins
+                    ▷ emits (rw way.in_ok-store_scalar.is at way.store_scalar.ensures.value)
+                    ▷ compiles.moves plan inner (same_scopes are _ refl refl refl)
+                    ▷ adds restores ▷∘ frees {old = restored} is_freed);
+          })
+      | inr way ↦ rw way.value-is λ body _ restored freed compiles restores is_freed.
+          rw way.in-BelowRsp.is (record {
+            moves = λ plan nesting are. assuming λ is_in.
+                let after = way.borrow-allocate_storage.new in
+                let outer = record nesting { depth = known.args.self.old.depth } in
+                let placing = Placing.BelowRsp way.in-BelowRsp.field-0 in
+                let inner = with_placing (placing_from placing) outer in
+                let spilled = record nesting { depth = inner.depth } in
+                let begins : Moves plan outer spilled known.args.self.old after
+                    (BeginStorage plan outer.depth (placing_from placing)) =
+                  subst
+                    (λ depth.
+                      Moves plan outer (record nesting { depth = depth }) known.args.self.old after
+                        (BeginStorage plan outer.depth (placing_from placing)))
+                    ((rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).depth plan
+                      is_in.agrees)
+                    (uses {nesting = outer}
+                      (rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).emits) in
+                subst
+                  (λ depth.
+                    Moves plan (record nesting { depth = depth })
+                      (past_body body (record nesting { depth = depth })) known.args.self.old freed
+                      (StorageCode plan (record nesting { depth = depth }) known.args.pointer
+                        placing body))
+                  is_in.depth
+                  (begins
+                    ▷ emits (
+                        rw way.in_ok-store_scalar-2.is at
+                          way.store_scalar-in-BelowRsp.ensures.value)
+                    ▷ rescopes spilled inner refl refl
+                    ∘▷ compiles.moves plan inner (
+                        inside_allocation are inner.depth inner refl
+                          (rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).address refl
+                          refl)
+                    ▷ rescopes _ (past_body body spilled) refl refl
+                    ∘▷ weaker (adds restores) (λ at from to.
+                      subst (λ saved. RestoreFrom (Some saved) at from to)
+                        (rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).address)
+                      ▷∘ frees {old = restored} is_freed);
+          })
+    ]
 
-pub statement-placed-call_into-returns : goal.statement-placed-call_into-returns-goal
-statement-placed-call_into-returns known = grind (usual, appending)
+pub statement-storage-impl-Codegen-a-placing-returns-clause-aligned :
+    goal.statement-storage-impl-Codegen-a-placing-returns-clause-aligned-goal
+unfolding extent_of_id
+statement-storage-impl-Codegen-a-placing-returns-clause-aligned known =
+    let positive = power_is_positive _ known.ranges-shape.shape-facts.proper.align in grind_qf
 
-pub statement-placed-fill_result-returns : goal.statement-placed-fill_result-returns-goal
-statement-placed-fill_result-returns known = elim known.match-rvalue.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr way ↦ grind (usual, appending)
-]
-
-pub statement-placed-is_result-returns : goal.statement-placed-is_result-returns-goal
-unfolding is_result
-statement-placed-is_result-returns known = rw known.is_first.is λ plan agrees.
-    let flag =
-      (agrees.2.types _ _ (rw known.in_ok-is_away.is at known.entry-is_away.ensures).found).1 in
-    let count = agrees.11 in
-    rw ((rw known.in_ok-fits_result.is at known.fits_result.ensures.value) plan agrees, count, flag)
-      (by_test (is_lent plan known.args.local)
-        (λ lent. grind_qf only ((lent_facts plan known.args.local lent).2, lent))
-        λ unlent. grind_qf only unlent)
-
-pub statement-placed-on_result-returns-2-clause-emits :
-    goal.statement-placed-on_result-returns-2-clause-emits-goal
-statement-placed-on_result-returns-2-clause-emits known = grind (usual, appending)
-
-pub statement-placed-write_fields-loop-fields-preserved :
-    goal.statement-placed-write_fields-loop-fields-preserved-goal
-statement-placed-write_fields-loop-fields-preserved known =
-    let (is_left, (_, so_far)) = known.loop-fields.invariant in
-    let count = known.len-count.result in
-    let rest = known.borrow-next.new in
-    let index = count - length rest - 1 in
-    let one_less : length known.loop-fields.fields ≡ length rest + 1 =
-      rw (rw known.in-Some.is at known.next.ensures.value.lower) omega in
-    let was : count - length known.loop-fields.fields ≡ index = omega only (one_less, is_left) in
-    let is : count - length rest ≡ suc index = omega only (one_less, is_left) in
-    (omega only (one_less, is_left), (grind_qf,
-      λ plan agrees.
-        let (kept, earlier) = so_far plan agrees in
-        let (keeps, later) =
-          (rw known.in_ok-write_field.is at
-              (rw known.index.is at known.write_field.ensures.value)).1
-            plan (still_agrees plan known.args.pass.old known.loop-fields.pass kept agrees) in
-        (grind only (kept, keeps),
-          λ has_room.
-            let (between, writes) = later has_room in
-            ((earlier between).0,
-              rw is (
-                next_field_at plan known.args.word (described (type_repr plan known.args.local))
-                  known.args.variant known.args.fields known.in-Some.field-0 rest index
-                  known.args.pass.old.asm known.loop-fields.pass.asm
-                  known.borrow-write_field.new.asm
-                  (rw (was, rw known.in-Some.is at known.next.ensures.value.lower) at
-                    (earlier between).1)
-                  (rw known.len.ensures.value at writes))))))
+pub statement-storage-impl-Codegen-a-with_storage-returns :
+    goal.statement-storage-impl-Codegen-a-with_storage-returns-goal
+statement-storage-impl-Codegen-a-with_storage-returns known =
+    let placed = rw known.in_ok-saved.is at known.place_storage-saved.ensures in
+    let jumps =
+      still_jumps
+        (jumps_in_storage known.args.self.old known.borrow-swap_resume_points.new
+          (rw known.swap_resume_points-resume_points.ensures.rest)
+          (rw known.swap_resume_points-resume_points.ensures.rest known.new.ensures.value)
+          known.requires)
+        (settled {new = known.args.self.new} placed.settles) in
+    record {
+      is_inside = placed.scopes;
+      holds = holds_none jumps;
+      targets = rw (placed.scopes, allocation_keeps_targets) jumps.targets;
+      finishes = λ {ended} inner rest.
+          let restores = rest.rest.rest in
+          let storage =
+            placed.begins (body_of known.args.body) ended rest.middle rest.rest.middle
+              (rw placed.scopes at inner.compiles) rest.first rest.rest.first in
+          record {
+            compiles = record {
+              moves = λ plan nesting are. assuming λ is_in.
+                  let is_placing = known.placing-placing.ensures.value plan is_in.agrees in
+                  let hidden = without_resume_points nesting in
+                  rw (← is_placing) (
+                    sets_points {plan = plan} {nesting = nesting}
+                      known.swap_resume_points-resume_points.ensures.rest hidden (λ _ _. grind)
+                    ∘▷ storage.moves plan hidden (same_scopes are _ refl refl refl)
+                      ▷∘ sets_points restores nesting λ _.
+                        rw known.swap_resume_points-resume_points.ensures.old_points
+                          is_in.resume_points);
+            };
+            labels =
+                resumes_after_storage known.args.self.old known.borrow-swap_resume_points.new
+                  (rw known.swap_resume_points-resume_points.ensures.rest)
+                  (rw known.swap_resume_points-resume_points.ensures.rest known.new.ensures.value)
+                  (resumes (
+                    settled placed.settles
+                    ↠ resumed inner.labels
+                    ↠ added rest.first
+                    ↠ freed {old = rest.middle} rest.rest.first))
+                  (rw restores)
+                  (rw restores known.swap_resume_points-resume_points.ensures.old_points);
+          };
+    }

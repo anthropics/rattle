@@ -3,24 +3,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
 -- tried in its place.
--- `f`, the later, unfolds onto the alias `a`; the sides meet there and the argument is compared once. `a` uses its
--- variable sixty times; a rule that opens it first compares the sixty occurrences, ten times the steps.
-data T : Type 0 where
-  leaf : T
-  node : T → T → T
-  w : T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T → T
+-- `optObj¹⁰ A0` against `(optF.obj)¹⁰ A0`, `optF.obj` being `optObj`. The functor unfolds, the sides meet at
+-- `optObj`, and the argument is compared once at each level. `optObj` uses its variable five times, each time
+-- under a projection; a rule that opens it first compares every occurrence anew: five times the steps a level.
+data Opt (A : Type 0) : Type 0 where
+  none : Opt A
+  some : A → Opt A
 
-abbrev p : T → T
-p x = node x leaf
+pub record Obj : Type 1 where
+  pub α : Type 0
+  pub f0 : α → α
+  pub f1 : α → α
 
-abbrev q : T → T
-q x = let z : T = x in p z
+abbrev lift : (A : Type 0) → (A → A) → Opt A → Opt A
+lift A g none = none
+lift A g (some a) = some (g a)
 
-abbrev a : T → T
-a x = w x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x
+abbrev of : (A : Type 0) → (A → A) → (A → A) → Obj
+of A f0 f1 = record { α = A; f0 = f0; f1 = f1 }
 
-abbrev f : T → T
-f x = let z : T = x in a z
+abbrev optObj : Obj → Obj
+optObj X = of (Opt X.α) (lift X.α X.f0) (lift X.α X.f1)
 
-abbrev t : (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 : T) → Id T (node (a (p (p (p x0)))) (node (a (p (p (p x1)))) (node (a (p (p (p x2)))) (node (a (p (p (p x3)))) (node (a (p (p (p x4)))) (node (a (p (p (p x5)))) (node (a (p (p (p x6)))) (node (a (p (p (p x7)))) (node (a (p (p (p x8)))) (node (a (p (p (p x9)))) (node (a (p (p (p x10)))) (node (a (p (p (p x11)))) (node (a (p (p (p x12)))) (node (a (p (p (p x13)))) (node (a (p (p (p x14)))) (node (a (p (p (p x15)))) (node (a (p (p (p x16)))) (node (a (p (p (p x17)))) (node (a (p (p (p x18)))) (node (a (p (p (p x19)))) leaf)))))))))))))))))))) (node (f (q (q (q x0)))) (node (f (q (q (q x1)))) (node (f (q (q (q x2)))) (node (f (q (q (q x3)))) (node (f (q (q (q x4)))) (node (f (q (q (q x5)))) (node (f (q (q (q x6)))) (node (f (q (q (q x7)))) (node (f (q (q (q x8)))) (node (f (q (q (q x9)))) (node (f (q (q (q x10)))) (node (f (q (q (q x11)))) (node (f (q (q (q x12)))) (node (f (q (q (q x13)))) (node (f (q (q (q x14)))) (node (f (q (q (q x15)))) (node (f (q (q (q x16)))) (node (f (q (q (q x17)))) (node (f (q (q (q x18)))) (node (f (q (q (q x19)))) leaf))))))))))))))))))))
-t x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 = refl
+pub record Functor : Type 1 where
+  pub obj : Obj → Obj
+
+abbrev optF : Functor
+optF = record { obj = optObj }
+
+abbrev t : (P : Obj → Type 0) (A0 : Obj) → P (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj A0)))))))))) → P (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj A0))))))))))
+t P A0 p0 = (p0)

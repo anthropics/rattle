@@ -3,232 +3,179 @@
 -- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basic results about modules over the rationals.
+-- # Composing modules with a ring hom
+--
+-- ## Main definitions
+--
+-- * `Module.comp_hom`: compose a `Module` with a `RingHom`, with action `f s • m`.
+-- * `RingHom.to_module`: a `RingHom` defines a module structure by `r • x ≡ f r * x`.
+--
+-- ## Tags
+--
+-- semimodule, module, vector space
 
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.Rat use has_inv, has_nat_cast, ℚ
-from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring,
-    DivisionRing-to_rat_cast, DivisionRing-to_ring, DivisionSemiring,
-    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_nn_rat_cast,
-    DivisionSemiring-to_semiring, NnRat-smul_division_semiring, Rat-smul_division_ring,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Field.Rat use NnRat-has_inv, NnRat-semifield, Rat-division_ring
 from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, MulAction, SMulCommClass, SemigroupAction-to_smul, mul-smul, one-smul, smul_assoc
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_inv, SubNegMonoid-to_add_monoid, div-eq-mul-inv
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass
+    IsScalarTower, IsScalarTower-encodes, IsScalarTowerᵖ, Monoid-to_mul_action,
+    SemigroupAction-to_smul, smul-one-smul
+use mathlib.Algebra.Group.Action.Defs.SMul
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-add
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, HasUniqueDiv,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribSMul, SMulZeroClass-to_smul
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one, mul-one
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    MulActionWithZero-to_mul_action, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
+    zero-smul
+use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
+use mathlib.Algebra.GroupWithZero.Action.End.DistribMulAction
 from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid
-from mathlib.Algebra.Module.Basic use map-inv-nat_cast-smul
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.End use smul_add_hom
-from mathlib.Algebra.Module.NatInt use map-int_cast-smul, map-nat_cast-smul
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroOneClass-to_mul_zero_class
+from mathlib.Algebra.Module.Defs use Module, Module-coded, add-smul
 from mathlib.Algebra.Ring.Defs use
-    Ring, Ring-to_add_comm_group, Semiring, Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Rat use Rat-char_zero
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+    NonAssocSemiring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Hom.Defs use
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, ◌→+*◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Core.Core use Subsingleton
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.NnRat.Defs use NnRat-char_zero
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0, ℚ≥0↑
-from mathlib.Instances.Parts.Algebra use modules, monoid_homs, rings
+from mathlib.Batteries.Logic use funext₂
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Data.Function use Surjective
+from mathlib.Instances.Parts.Algebra use basics, modules, monoid_homs, semirings
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, dec, in_all₃, in_eq, logic, sym, Π_encodes, ↔-false, 𝟙, ◌•◌, ◌⁻¹, ◌≡◌,
-    ⟦◌⟧
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use id
-  unfoldable pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use flip
-pub mod HasUniqueDiv where
-  pub from mathlib.Algebra.Group.Monoid.HasUniqueDiv use mk
-pub mod IsScalarTower where
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk
-mod Module where
-  pub from mathlib.Algebra.Module.Defs.Module use ext'
-  unfoldable pub from mathlib.Algebra.Module.End.Module use to_add_monoid_end
-mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-pub mod NnRat where
-  pub from mathlib.Algebra.Field.Defs.NnRat use cast_def, smul-one-eq-cast
-pub mod Rat where
-  pub from mathlib.Algebra.Field.Defs.Rat use cast_def, smul-one-eq-cast
-pub mod SMulCommClass where
-  pub from mathlib.Algebra.Group.Action.Defs.SMulCommClass use mk, symm
+    Coded, SMul, Subtype, dec, enc, in_all, in_eq, in_refl, out_eq, recode, refl, 𝟘, 𝟙, ◌*◌, ◌+◌,
+    ◌•◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
+pub mod Module where
+  pub from mathlib.Algebra.Module.Defs.Module use ext
+mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use of_class
+  unfoldable pub from mathlib.Algebra.Group.Action.Hom.MonoidHom use smul_one_hom
+pub mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use ext, map-add, map-zero, to_monoid_with_zero_hom
+pub mod Surjective where
+  pub from mathlib.Algebra.GroupWithZero.Action.End.Surjective use distrib_mul_action_left
+  pub from mathlib.Logic.Function.Basic.Surjective use forall₂
 
-pub map-nnrat_cast-smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    {M : Type ℓ₁} ⦃cM : Coded M⦄ {M₂ : Type ℓ₂} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃mM₂ : AddCommMonoid M₂⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃flF : FunLike F M M₂⦄
-    ⦃amhF : AddMonoidHomClass F M M₂⦄ (f : F) (R : Type ℓ₄) ⦃cR : Coded R⦄ (S : Type ℓ₅)
-    ⦃cS : Coded S⦄ ⦃sR : DivisionSemiring R⦄ ⦃sS : DivisionSemiring S⦄ ⦃modRM : Module R M⦄
-    ⦃modSM₂ : Module S M₂⦄ (c : ℚ≥0) (x : M)
-    → ⟦ f ⟧⟨ flF ⟩ (ℚ≥0↑ {R = R} c • x) ≡ ℚ≥0↑ {R = S} c • ⟦ f ⟧⟨ flF ⟩ x
-map-nnrat_cast-smul f R S c x = rw (NnRat.cast_def {K = R} c, NnRat.cast_def {K = S} c,
-    div-eq-mul-inv {G = R}, div-eq-mul-inv {G = S}, mul-smul {α = R}, mul-smul {α = S},
-    map-nat_cast-smul f R S, map-inv-nat_cast-smul f R S)
+pub mod Surjective where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃sS : Semiring S⦄
+      ⦃smulSM : SMul S M⦄ (f : R →+* S) (hf : Surjective ⟦ f ⟧)
+      (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) where
+    pub module_left-add-smul : (y₁ y₂ : S) (x : M) → (y₁ + y₂) • x ≐ y₁ • x + y₂ • x
+    unfolding DFunLike.coe
+    module_left-add-smul = recode (
+        (forall₂ hf {p = λ r s. (x : M) → (r + s) • x ≡ r • x + s • x}).1 λ a b x.
+          simp (← RingHom.map-add {α = R} {β = S}, out_eq (hsmul (a + b) x),
+            add-smul {R = R} {M = M}, out_eq {A = M} (hsmul a x), out_eq {A = M} (hsmul b x)))
 
-pub map-rat_cast-smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    {M : Type ℓ₁} ⦃cM : Coded M⦄ {M₂ : Type ℓ₂} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄
-    ⦃gM₂ : AddCommGroup M₂⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃flF : FunLike F M M₂⦄
-    ⦃amhF : AddMonoidHomClass F M M₂⦄ (f : F) (R : Type ℓ₄) ⦃cR : Coded R⦄ (S : Type ℓ₅)
-    ⦃cS : Coded S⦄ ⦃rR : DivisionRing R⦄ ⦃rS : DivisionRing S⦄ ⦃modRM : Module R M⦄
-    ⦃modSM₂ : Module S M₂⦄ (c : ℚ) (x : M)
-    → ⟦ f ⟧⟨ flF ⟩ (ℚ↑ {R = R} c • x) ≡ ℚ↑ {R = S} c • ⟦ f ⟧⟨ flF ⟩ x
-map-rat_cast-smul f R S c x = rw (Rat.cast_def {K = R} c, Rat.cast_def {K = S} c,
-    div-eq-mul-inv {G = R}, div-eq-mul-inv {G = S}, mul-smul {α = R}, mul-smul {α = S},
-    map-int_cast-smul f R S, map-inv-nat_cast-smul f R S)
+    pub module_left-zero-smul : (x : M) → 𝟘 {α = S} • x ≐ 𝟘
+    module_left-zero-smul x = rw (← RingHom.map-zero f, out_eq (hsmul 𝟘 x), zero-smul R x) in_refl
 
-pub map-NnRat-smul {ℓ κ μ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modM : Module ℚ≥0 M⦄ ⦃modM₂ : Module ℚ≥0 M₂⦄ {F : Type μ}
-    ⦃cF : Coded F⦄ ⦃flF : FunLike F M M₂⦄ ⦃amhF : AddMonoidHomClass F M M₂⦄ (f : F) (c : ℚ≥0)
-    (x : M)
-    → ⟦ f ⟧⟨ flF ⟩ (c • x) ≡ c • ⟦ f ⟧⟨ flF ⟩ x
-map-NnRat-smul f c x = map-nnrat_cast-smul f ℚ≥0 ℚ≥0 c x
+  pub module_left-MonoidHom-Surjective {ℓ κ μ} :
+      {R : Type ℓ} {S : Type κ} ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+* S)
+      (hf : Surjective ⟦ f ⟧)
+      → Surjective ⟦ f.to_monoid_hom ⟧
+  unfolding DFunLike.coe
+  module_left-MonoidHom-Surjective f hf = hf
 
-pub map-Rat-smul {ℓ κ μ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄
-    ⦃gM₂ : AddCommGroup M₂⦄ ⦃modM : Module ℚ M⦄ ⦃modM₂ : Module ℚ M₂⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F M M₂⦄ ⦃amhF : AddMonoidHomClass F M M₂⦄ (f : F) (c : ℚ) (x : M)
-    → ⟦ f ⟧⟨ flF ⟩ (c • x) ≡ c • ⟦ f ⟧⟨ flF ⟩ x
-map-Rat-smul f c x = map-rat_cast-smul f ℚ ℚ c x
+  pub module_left-to_monoid_hom-smul {ℓ κ μ} :
+      {R : Type ℓ} {S : Type κ} {M : Type μ} ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ ⦃sS : Semiring S⦄ ⦃smulSM : SMul S M⦄ (f : R →+* S)
+      (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) (c : R) (x : M)
+      → ⟦ f.to_monoid_hom ⟧ c • x ≐ c • x
+  unfolding DFunLike.coe
+  module_left-to_monoid_hom-smul f hsmul = hsmul
 
--- There can be at most one `Module ℚ≥0 E` structure on an additive commutative monoid.
-instance pub subsingleton_nnrat_module {ℓ} :
-    (E : Type ℓ) ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ → Subsingleton (Module ℚ≥0 E)
-unfolding DFunLike.coe
-subsingleton_nnrat_module E =
-    Subsingleton.intro
-      λ P Q. in_eq (Module.ext' P Q (map-NnRat-smul ⦃modM = P⦄ ⦃modM₂ = Q⦄ (AddMonoidHom.id E)))
+  -- Push forward the action of `R` on `M` along a compatible surjective map `f : R →+* S`.
+  --
+  -- See also `Surjective.mul_action_left` and `Surjective.distrib_mul_action_left`.
+  abbrev pub module_left {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃sS : Semiring S⦄
+      ⦃smulSM : SMul S M⦄ (f : R →+* S) (hf : Surjective ⟦ f ⟧)
+      (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x)
+      → Module S M
+  module_left f hf hsmul = record {
+    to_distrib_mul_action =
+        distrib_mul_action_left f.to_monoid_hom (module_left-MonoidHom-Surjective {ℓ, κ, μ} f hf)
+          (module_left-to_monoid_hom-smul f hsmul);
+    add_smul' = module_left-add-smul f hf hsmul;
+    zero_smul' = module_left-zero-smul f hf hsmul;
+  }
 
--- There can be at most one `Module ℚ E` structure on an additive commutative group.
-instance pub subsingleton_rat_module {ℓ} :
-    (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ → Subsingleton (Module ℚ E)
-unfolding DFunLike.coe
-subsingleton_rat_module E =
-    Subsingleton.intro
-      λ P Q. in_eq (Module.ext' P Q (map-Rat-smul ⦃modM = P⦄ ⦃modM₂ = Q⦄ (AddMonoidHom.id E)))
+pub mod Module where
+  -- Compose a `Module` with a `RingHom`, with action `f s • m`.
+  abbrev pub comp_hom {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃sS : Semiring S⦄ (f : S →+* R)
+      → Module S M
+  comp_hom {R} {S} M f = record {
+    to_distrib_mul_action = record {
+      to_mul_action =
+          (MulActionWithZero.comp_hom M (RingHom.to_monoid_with_zero_hom f)).to_mul_action;
+      smul_zero' = (MulActionWithZero.comp_hom M (RingHom.to_monoid_with_zero_hom f)).smul_zero';
+      smul_add' =
+          unfold DFunLike.coe in
+          (DistribMulAction.comp_hom M (MonoidHom.of_class {M = S} {N = R} f)).smul_add';
+    };
+    add_smul' =
+        unfold DFunLike.coe in
+        λ r s x. in_eq (simp (map-add {N = R} f r s, add-smul (⟦ f ⟧ r) (⟦ f ⟧ s) x));
+    zero_smul' = (MulActionWithZero.comp_hom M (RingHom.to_monoid_with_zero_hom f)).zero_smul';
+  }
 
--- If `E` is a vector space over two division semirings `R` and `S`, then scalar multiplications
--- agree on non-negative rational numbers in `R` and `S`.
-pub nnrat_cast-smul-eq {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ (R : Type κ) ⦃cR : Coded R⦄ (S : Type μ) ⦃cS : Coded S⦄
-    ⦃mE : AddCommMonoid E⦄ ⦃sR : DivisionSemiring R⦄ ⦃sS : DivisionSemiring S⦄ ⦃modRE : Module R E⦄
-    ⦃modSE : Module S E⦄ (r : ℚ≥0) (x : E)
-    → ℚ≥0↑ {R = R} r • x ≡ ℚ≥0↑ {R = S} r • x
-unfolding DFunLike.coe
-nnrat_cast-smul-eq {E} R S r x = map-nnrat_cast-smul (AddMonoidHom.id E) R S r x
+pub mod RingHom where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ where
+    -- A ring homomorphism `f : R →+* M` defines a module structure by `r • x ≡ f r * x`.
+    abbrev pub to_module : ⦃sS : Semiring S⦄ (f : R →+* S) → Module R S
+    to_module f = Module.comp_hom S f
 
--- If `E` is a vector space over two division rings `R` and `S`, then scalar multiplications
--- agree on rational numbers in `R` and `S`.
-pub rat_cast-smul-eq {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ (R : Type κ) ⦃cR : Coded R⦄ (S : Type μ) ⦃cS : Coded S⦄
-    ⦃gE : AddCommGroup E⦄ ⦃rR : DivisionRing R⦄ ⦃rS : DivisionRing S⦄ ⦃modRE : Module R E⦄
-    ⦃modSE : Module S E⦄ (r : ℚ) (x : E)
-    → ℚ↑ {R = R} r • x ≡ ℚ↑ {R = S} r • x
-unfolding DFunLike.coe
-rat_cast-smul-eq {E} R S r x = map-rat_cast-smul (AddMonoidHom.id E) R S r x
+    pub to_module-smul : ⦃sS : Semiring S⦄ (f : R →+* S) (x : R) (y : S)
+        → let instance i = to_module f in x • y ≡ ⟦ f ⟧ x * y
+    unfolding DFunLike.coe
+    to_module-smul f x y = refl
 
-pub mod IsScalarTower where
-  instance pub nnrat {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃modR : Module ℚ≥0 R⦄ ⦃modM : Module ℚ≥0 M⦄
-      → IsScalarTower ℚ≥0 R M
-  unfolding AddMonoidHom.flip DistribMulAction.to_add_monoid_end Module.to_add_monoid_end
-      smul_add_hom
-  nnrat {R} {M} = mk (dec
-        (in_all₃ λ r x y. in_eq (map-NnRat-smul (⟦ AddMonoidHom.flip (smul_add_hom R M) ⟧ y) r x)))
+    -- If the module action of `R` on `S` is compatible with multiplication on `S`, then
+    -- `λ x. x • 𝟙` is a ring homomorphism from `R` to `S`.
+    --
+    -- This is the `RingHom` version of `MonoidHom.smul_one_hom`.
+    --
+    -- When `R` is commutative, usually `algebra_map` should be preferred.
+    unfoldable pub smul_one_hom :
+        ⦃sS : NonAssocSemiring S⦄ ⦃modRS : Module R S⦄ ⦃stR : IsScalarTower R S S⦄ → R →+* S
+    unfolding MonoidHom.smul_one_hom
+    smul_one_hom = record {
+      to_monoid_hom = MonoidHom.smul_one_hom;
+      map_zero'' = in_eq (zero-smul R 𝟙);
+      map_add'' = λ x₁ x₂. in_eq (add-smul x₁ x₂ 𝟙);
+    }
 
-  instance pub rat {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ ⦃modR : Module ℚ R⦄ ⦃modM : Module ℚ M⦄
-      → IsScalarTower ℚ R M
-  unfolding AddMonoidHom.flip DistribMulAction.to_add_monoid_end Module.to_add_monoid_end
-      smul_add_hom
-  rat {R} {M} = mk (dec
-        (in_all₃ λ r x y. in_eq (map-Rat-smul (⟦ AddMonoidHom.flip (smul_add_hom R M) ⟧ y) r x)))
+    pub smul_one_hom_apply :
+        ⦃sS : NonAssocSemiring S⦄ ⦃modRS : Module R S⦄ ⦃stR : IsScalarTower R S S⦄ (x : R)
+        → ⟦ smul_one_hom ⟧ x ≡ x • 𝟙
+    unfolding DFunLike.coe smul_one_hom
+    smul_one_hom_apply x = refl
 
-pub from IsScalarTower use nnrat as IsScalarTower-nnrat, rat as IsScalarTower-rat
+-- A homomorphism between semirings R and S can be equivalently specified by an R-module
+-- structure on S such that S/S/R is a scalar tower.
+unfoldable pub ring_hom_equiv_module_is_scalar_tower {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+    → (R →+* S) ≃ Subtype λ (x : Module R S). let instance x' = x in IsScalarTowerᵖ R S S
+unfolding DFunLike.coe MonoidHom.smul_one_hom RingHom.smul_one_hom
+ring_hom_equiv_module_is_scalar_tower {S} =
+    Equiv.mk
+      (λ f. (Module.comp_hom S f,
+        enc (
+          SMul.comp-is_scalar_tower {α = S} {β = S}
+            ⟦ (RingHom.to_monoid_with_zero_hom f).to_zero_hom ⟧)))
+      (λ x. let instance ix = x.0 in RingHom.smul_one_hom ⦃stR = dec x.1⦄)
+      (in_all λ f. in_eq (RingHom.ext λ r. mul-one (⟦ f ⟧ r)))
+      (in_all λ (val, property). in_eq (Subtype.ext (Module.ext (funext₂
+          (smul-one-smul S ⦃smulMN = val.to_smul⦄ ⦃smulMα = val.to_smul⦄ ⦃stM = dec property⦄)))))
 
-pub mod NnRat where
-  -- `nnqsmul` is equal to any other module structure via a cast.
-  pub cast-smul-eq-nnqsmul {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : DivisionSemiring R⦄
-      ⦃actRM : MulAction R M⦄ ⦃actM : MulAction ℚ≥0 M⦄ ⦃stR : IsScalarTower ℚ≥0 R M⦄ (q : ℚ≥0)
-      (x : M)
-      → ℚ≥0↑ {R = R} q • x ≡ q • x
-  cast-smul-eq-nnqsmul {M} R q x =
-      rw (← smul-one-eq-cast R q, smul_assoc {α = M} {M = ℚ≥0} {N = R} q 𝟙 x, one-smul R x)
-
-pub mod Rat where
-  -- `qsmul` is equal to any other module structure via a cast.
-  pub cast-smul-eq-qsmul {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃rR : DivisionRing R⦄
-      ⦃actRM : MulAction R M⦄ ⦃actM : MulAction ℚ M⦄ ⦃stR : IsScalarTower ℚ R M⦄ (q : ℚ) (x : M)
-      → ℚ↑ {R = R} q • x ≡ q • x
-  cast-smul-eq-qsmul R q x = rw (← smul-one-eq-cast R q, smul_assoc q 𝟙 x, one-smul R x)
-
-pub mod SMulCommClass where
-  instance pub nnrat {ℓ κ} :
-      {α : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃dsmαM : DistribSMul α M⦄
-      ⦃modM : Module ℚ≥0 M⦄
-      → SMulCommClass ℚ≥0 α M
-  unfolding DFunLike.coe DistribSMul.to_add_monoid_hom
-  nnrat {M} = mk λ r x y. in_eq (sym (map-NnRat-smul (DistribSMul.to_add_monoid_hom M x) r y))
-
-  instance pub rat {ℓ κ} :
-      {α : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃dsmαM : DistribSMul α M⦄
-      ⦃modM : Module ℚ M⦄
-      → SMulCommClass ℚ α M
-  unfolding DFunLike.coe DistribSMul.to_add_monoid_hom
-  rat {M} = mk λ r a y. in_eq (sym (map-Rat-smul (DistribSMul.to_add_monoid_hom M a) r y))
-
-  instance pub nnrat' {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃dsmαM : DistribSMul α M⦄ ⦃modM : Module ℚ≥0 M⦄
-      → SMulCommClass α ℚ≥0 M
-  nnrat' = symm _ _ _
-
-  instance pub rat' {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-      ⦃dsmαM : DistribSMul α M⦄ ⦃modM : Module ℚ M⦄
-      → SMulCommClass α ℚ M
-  rat' = symm _ _ _
-
-pub from SMulCommClass use
-    nnrat as SMulCommClass-nnrat, rat as SMulCommClass-rat, nnrat' as SMulCommClass-nnrat',
-    rat' as SMulCommClass-rat'
-
-pub mod HasUniqueDiv where
-  -- A `ℚ≥0`-module has unique divisibility.
-  pub of_Module_nn_rat {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modM : Module ℚ≥0 M⦄ → HasUniqueDiv M
-  of_Module_nn_rat M = mk λ n hn. Injective.fold λ _ _ hxy.
-      simp (← Nat.cast-smul-eq-nsmul ℚ≥0 {M = M},
-          inv-smul-smul₀ {α = ℚ≥0} {β = M} {a = ℕ↑ n}
-            (simp (Nat.cast-eq-zero {R = ℚ≥0} {n = _}, ↔-false hn, logic) tt))
-        at (ap ((ℕ↑ {R = ℚ≥0} n) ⁻¹ •◌) hxy)
-
-  -- A `ℚ`-module has unique divisibility.
-  pub of_Module_rat {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modM : Module ℚ M⦄ → HasUniqueDiv M
-  of_Module_rat M = mk λ n hn. Injective.fold λ _ _ hxy.
-      simp (← Nat.cast-smul-eq-nsmul ℚ {M = M} _,
-          inv-smul-smul₀ {α = ℚ} {β = M} {a = ℕ↑ n}
-            (simp (Nat.cast-eq-zero {R = ℚ} {n = _}, ↔-false hn, logic) tt))
-        at (ap {B = M} ((ℕ↑ {R = ℚ} n) ⁻¹ •◌) hxy)
+-- ── rulesets
+pub ruleset simps = (RingHom.smul_one_hom_apply)

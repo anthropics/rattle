@@ -1,83 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How layouts and shapes relate to those of MIR's semantics.
+-- When a function's layouts are those of MIR's semantics.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌
-from Rattle.layout.specs.Errors use to_maybe
+from Prim.Native.Nat use ℕ
+from Rattle.layout.specs.Shape use Matches, at_field, offsets_in
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
 from Rattle.layout.specs.Types.Shape use Shape
-from Rattle.layout.specs.Types.ShapeParts use Parts
-from Rattle.layout.specs.Types.ShapeTag use Tag
-from Rattle.layout.types use
-    concrete-Concrete as Concrete, layout-Layout as Layout, layout-Niche as Niche,
-    shape-Parts as Parts-variants, variant-Field as Field, variant-Variant as Variant
-from RattleLanguage.Bytes use Range, range
+from Rattle.layout.types use layouts-Kind as Kind
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use ty-Ty as Ty
+from RattleLanguage.Layout use extent_of, layout_of, shape_of
 from RattleLanguage.Layout.Rules use Extent
 use RattleLanguage.Layout.Scalars
-from RattleLanguage.Layout.Scalars use niche
 use RattleLanguage.Layout.Shapes
-from RattleLanguage.Options use bind, repeat
-from native.List use get_elem?, length
-from std.Bool use cond
-from std.List use List, [], map, ◌∷◌
+use RattleLanguage.Options
+from RattleLanguage.Options use all, bind
+from RattleLanguage.Target use x86_64
+use RattleLanguage.Types
+from RattleLanguage.Types use
+    Declarations, GenericArgs, array_of, concrete_type, instance_of, maybe_uninit_of, scalar,
+    simd_of, variants_of
+from RattleLemmas.Options use IfSome, MatchOption
+from std.Bool use Bool, true
 use std.Option as maybe
-from std.Option use Option, none, none as None, some, some as Some
+from std.Option use Option, none, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub niche_of : Niche → Scalars.Niche
-niche_of it =
-    niche (range it.offset it.size) (range (it.first + cond it.has_wrapped (2 ^ 64) 0) it.count)
+-- What the methods of a `Layouts` return.
+pub record Answers : Type 0 where
+  pub terms_have_values : Bool
+  pub shape : Ty → Option ShapeId
+  pub layout : ShapeId → Extent
+  pub kind : ShapeId → Kind
+  pub get : ShapeId → Option Shape
+  pub field : ShapeId → (variant index : ℕ) → Option ShapeId
+  pub element : ShapeId → Option ShapeId
 
-abbrev pub as_extent : Layout → Extent
-as_extent it = record {
-  size = it.size;
-  align = it.align;
-  inhabited = it.inhabited;
-  niche = niche_of it.niche;
-}
+abbrev pub HasKind : Types.Concrete → Kind → Type 0
+HasKind ty (Kind.Scalar own) = ty ≡ scalar (ty_of own)
+HasKind ty (Kind.Array count) = (element : Types.Concrete) × (ty ≡ array_of element count)
+HasKind ty (Kind.Simd count) = (lane : Types.Concrete) × (ty ≡ simd_of lane count)
+HasKind ty Kind.MaybeUninit = (inner : Types.Concrete) × (ty ≡ maybe_uninit_of inner)
+HasKind ty Kind.Instance = (id : ℕ) × (arguments : GenericArgs) × (ty ≡ instance_of id arguments)
 
-abbrev pub bytes_of : Tag → Range
-bytes_of tag = range tag.offset tag.size
+abbrev pub field_type :
+    Declarations → Types.Concrete → (variant index : ℕ) → maybe.Option Types.Concrete
+field_type program ty variant index =
+    bind (variants_of program ty) λ variants. at_field variants variant index
 
-abbrev pub multiples : (step start count : ℕ) → List ℕ
-multiples _ _ zero = []
-multiples step start (suc count) = start ∷ multiples step (start + step) count
+abbrev pub element_type : Types.Concrete → maybe.Option Types.Concrete
+element_type (array_of element _) = some element
+element_type (simd_of lane _) = some lane
+element_type _ = none
 
--- These are by variant, and then by field.
-abbrev pub offsets_in : Parts → List (List ℕ)
-offsets_in (Parts-variants.Elements it) = [ multiples it.size 0 it.count ]
-offsets_in (Parts-variants.Variants variants) =
-    map (λ (it : Variant). map (λ (field : Field). field.offset) it.fields) variants
+-- In one call of the function. `Describes` says which types an id stands for.
+pub record AreSound (answers : Answers) (program : Declarations) (environment : Types.Environment)
+    (Describes : ShapeId → Types.Concrete → Type 0) : Type 0 where
+  pub shape : (written : Ty) (id : ShapeId)
+      → answers.shape written ≡ Some id
+      → (ty : Types.Concrete) × (concrete_type x86_64 environment (ty_of written) ≡ some ty)
+        × Describes id ty
+  pub layout : (id : ShapeId) (ty : Types.Concrete)
+      → Describes id ty
+      → (it : Scalars.Layout) × (layout_of program ty ≡ some it)
+        × (extent_of it ≡ answers.layout id)
+  pub kind : (id : ShapeId) (ty : Types.Concrete) → Describes id ty → HasKind ty (answers.kind id)
+  pub get : (id : ShapeId) (ty : Types.Concrete)
+      → Describes id ty
+      → MatchOption
+          (answers.get id)
+          (shape_of program ty ≡ none)
+          λ own. (it : Shapes.Shape) × (shape_of program ty ≡ some it) × Matches own it
+  pub field : (id : ShapeId) (ty : Types.Concrete) (own : Shape) (variant index offset : ℕ)
+      → Describes id ty
+      → answers.get id ≡ Some own
+      → at_field (offsets_in own.parts) variant index ≡ some offset
+      → (inner : Types.Concrete) × (field_type program ty variant index ≡ some inner)
+        × IfSome (answers.field id variant index) λ it. Describes it inner
+  pub element : (id it : ShapeId) (ty : Types.Concrete)
+      → Describes id ty
+      → answers.element id ≡ Some it
+      → (inner : Types.Concrete) × (element_type ty ≡ some inner) × Describes it inner
 
-abbrev pub types_in : Parts → List (List Concrete)
-types_in (Parts-variants.Elements it) = [ repeat it.count it.ty ]
-types_in (Parts-variants.Variants variants) =
-    map (λ (it : Variant). map (λ (field : Field). field.ty) it.fields) variants
-
-abbrev pub tags_in : Parts → List (maybe.Option ℕ)
-tags_in (Parts-variants.Elements _) = []
-tags_in (Parts-variants.Variants variants) = map (λ (it : Variant). to_maybe it.tag) variants
-
-abbrev pub offsets_of : Shapes.Shape → List (List ℕ)
-offsets_of shape = map (map λ (field : Shapes.Field). field.offset) shape.variants
-
-pub record Matches (own : Shape) (shape : Shapes.Shape) : Type 0 where
-  pub offsets : offsets_in own.parts ≡ offsets_of shape
-  pub tag : bytes_of own.tag ≡ shape.tag
-  pub tags : tags_in own.parts ≡ shape.tags
-  pub untagged : to_maybe own.untagged ≡ shape.untagged
-
-abbrev pub at_field : {A : Type 0} → List (List A) → (variant index : ℕ) → maybe.Option A
-at_field variants variant index = bind (get_elem? variants variant) λ fields. get_elem? fields index
-
-abbrev pub field_count_of : {A : Type 0} → List (List A) → (variant : ℕ) → maybe.Option ℕ
-field_count_of variants variant = bind (get_elem? variants variant) λ fields. some (length fields)
-
-mod _ {A B : Type 0} where
-  abbrev pub first_of_pair : Option (A × B) → maybe.Option A
-  first_of_pair (Some pair) = some pair.0
-  first_of_pair None = none
-
-  abbrev pub second_of_pair : Option (A × B) → maybe.Option B
-  second_of_pair (Some pair) = some pair.1
-  second_of_pair None = none
+abbrev pub HasAllValues : Types.Environment → Type 0
+HasAllValues environment = all Options.is_some environment ≡ true

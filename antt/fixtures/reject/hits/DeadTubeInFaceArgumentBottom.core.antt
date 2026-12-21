@@ -1,11 +1,9 @@
 -- expect: reject [IllSorted] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a dead position: a dimension used as a term, in a tube on ⊥ inside an external argument of a face's term. A
--- tube's body is a place for a term, and i is a variable of the class of dimensions. Inside an external term it is
--- the walk that refuses that, before anything is typed, and it does not ask whether a face can hold
--- (docs/kernel/raw-terms.md, section 6).
--- DeadTubeInFaceArgumentBottomLive has the same text in a live position.
+-- The live twin of DeadTubeInFaceArgumentBottom: a dimension used as a term, in a tube inside an external argument of
+-- a face's term. Here the tube is on j = 0, which can hold, where the twin's is on ⊥. The two are refused alike: the
+-- walk does not ask whether a face can hold (docs/kernel/raw-terms.md).
 data D : Type 0 where
   c0 : {} → D
-  c1 : (i : 𝕀) → D [i = 0 ↦ c0 (hcom 0 1 {} [⊥ ↦ z. i] (record {}))]
+  c1 : (i j : 𝕀) → D [i = 0 ↦ c0 (hcom 0 1 {} [j = 0 ↦ z. i] (record {}))]

@@ -1,20 +1,8 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! Only the variants of `noting` use this.
-
-#![total]
-
-unsafe extern "Rattle" {
-    pub safe fn hook();
-}
-
-pub fn run() {
-    hook()
-}
-
-pub mod token {
-    unsafe extern "Rattle" {
-        pub type Token;
-    }
-}
+pub mod Methods
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub from Rattle.noting.crate.proofs.Methods use
+    impl-Allocator-for-Noting-allocate-by_hand, impl-Allocator-for-Noting-allocate_zeroed-by_hand,
+    impl-Allocator-for-Noting-deallocate-by_hand

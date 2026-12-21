@@ -3,1219 +3,637 @@
 -- Authors: Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lower Lebesgue integral for `ℝ≥0∞`-valued functions
+-- # Lebesgue integral over finite and countable types, sets and measures
 --
--- We define the lower Lebesgue integral of an `ℝ≥0∞`-valued function.
---
--- ## Notation
---
--- We write `∫⁻∂ μ f` for the lower Lebesgue integral of a function `f : α → ℝ≥0∞`.
---
--- * `∫⁻∂ μ λ x. f x`: integral of a function `f : α → ℝ≥0∞` with respect to a measure `μ`;
--- * `∫⁻ λ x. f x`: integral of a function `f : α → ℝ≥0∞` with respect to the canonical measure
---   `volume` on `α`;
--- * `∫⁻∈∂ s μ λ x. f x`: integral of a function `f : α → ℝ≥0∞` over a set `s` with respect
---   to a measure `μ`, defined as `∫⁻∂ (Measure.restrict μ s) λ x. f x`;
--- * `∫⁻∈ s λ x. f x`: integral of a function `f : α → ℝ≥0∞` over a set `s` with respect to the
---   canonical measure `volume`, defined as `∫⁻∂ (Measure.restrict volume s) λ x. f x`.
+-- The lemmas in this file require at least one of the following of the Lebesgue integral:
+-- * The type of the set of integration is finite or countable
+-- * The set of integration is finite or countable
+-- * The measure is finite, s-finite or sigma-finite
 
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.Sub.Basic use add-tsub-eq-max, tsub-pos_iff_lt
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Basic.EnnReal.Basic use
-    EnnReal, EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-densely_ordered,
-    EnnReal-div_inv_monoid, EnnReal-inhabited, EnnReal-semilattice_sup, ℝ≥0∞, ∞, ↑ℝ≥0∞◌
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-div_inv_monoid, EnnReal-has_min, ℝ≥0∞,
+    ∞, ↑ℝ≥0∞◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal-archimedean, NnReal-inhabited, ℝ≥0
+from mathlib.Basic.NnReal.Defs use NnReal-inhabited, ℝ≥0
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Basic.Unique.Unique
 use mathlib.Core.Classical.Classical
-use mathlib.Data.Option.NAry.Option
-use mathlib.Data.Set.Basic.SetCoe
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint
 from mathlib.Instances.Parts.Topology use
-    basics, class_codes, complete_lattices, extended_real_line, finsets, function_orders,
-    monoid_homs, naturals, order_topologies, ordered_rings, semirings, sets
-from mathlib.Logic.Encodable.Basic use Encodable-countable
+    basics, boolean_algebras, extended_real_line, finiteness, finsets, linear_ordered_monoids,
+    naturals, ordered_rings, semirings, sets
+from mathlib.MeasureTheory.Constructions.BorelSpace.Real use measurable-coe-NnReal-EnnReal
 from mathlib.MeasureTheory.Function.SimpleFunc use
-    SimpleFunc, SimpleFunc-coded, SimpleFunc-fun_like-coe, SimpleFunc-has_add, SimpleFunc-has_le,
-    SimpleFunc-has_sub, SimpleFunc-has_sup, SimpleFunc-has_zero, SimpleFunc-inhabited,
-    SimpleFunc-preorder, SimpleFunc-semilattice_sup
+    SimpleFunc, SimpleFunc-coded, SimpleFunc-fun_like-coe, SimpleFunc-has_add
+from mathlib.MeasureTheory.Integral.Lebesgue.Add use lintegral-add_left
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    exists_Measurable-le-lintegral-eq, i_inf-mul-le-lintegral, lintegral, lintegral-add-compl,
+    lintegral-bi_union, lintegral-const, lintegral-eq_nn_real, lintegral-indicator,
+    lintegral-le-i_sup-mul, lintegral-smul-measure, lintegral-sum-measure, lintegral-union,
+    lintegral-zero-measure, lintegral_congr, lintegral_congr_ae, lintegral_mono, lintegral_mono_ae,
+    set_lintegral-i_union_of_Directed, set_lintegral-lt-top_of_le_nn_real, ∫⁻∂, ∫⁻∈∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-comp
+from mathlib.MeasureTheory.Integral.Lebesgue.Markov use meas-ge-le-lintegral-div
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use
     measurable_singleton_class_of_measurable_eq
-from mathlib.MeasureTheory.Measure.AeDisjoint use AeDisjointᵖ
-use mathlib.MeasureTheory.Measure.AeDisjoint.Pairwise
-use mathlib.MeasureTheory.Measure.AeDisjoint.PairwiseDisjoint
-from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
-from mathlib.MeasureTheory.Measure.Module use
-    Measure-add_comm_monoid, Measure-has_add, Measure-has_smul, Measure-has_zero,
-    Measure-subsingleton
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
-from mathlib.MeasureTheory.Measure.Restrict use
-    ae-restrict_iff', ae-restrict_iff'₀, ae-restrict_iff₀, indicator-ae-eq_of_ae-eq-Set
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-i_union_null_iff
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace
+from mathlib.MeasureTheory.MeasurableSpace.Instances use
+    Nat-measurable_singleton_class, Nat-measurable_space
+from mathlib.MeasureTheory.Measure.Dirac.Basic use
+    Measure-dirac-is_probability_measure, ae-eq-dirac, ae-eq-dirac', restrict-dirac, restrict-dirac'
+from mathlib.MeasureTheory.Measure.Module use Measure-has_smul
+from mathlib.MeasureTheory.Measure.Trim use le-trim, trim-eq_self
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    IsFiniteMeasure, is_finite_measure_restrict, measure-lt-top, measure-ne-top
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure, measure-univ
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
+    IsFiniteMeasure-to_sigma_finite, SFinite, SigmaFinite, i_union-spanning_sets,
+    is_finite_measure_sfinite_seq, measure-spanning_sets-lt-top,
+    preimage-spanning_sets_index-singleton, sfinite_of_sigma_finite, sfinite_seq, spanning_sets,
+    spanning_sets_index, sum-sfinite_seq
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
 use mathlib.Order.BoundedOrder.Basic.Ne
-from mathlib.Order.Directed use Directed
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Basic.EventuallyEq
-use mathlib.Order.Filter.CountableInter.Filter
-from mathlib.Order.Lattice.Nat use Nat-lattice
+from mathlib.Order.Defs.Prop use Pi-has_le
+use mathlib.Order.Directed.Directed
+from mathlib.Order.Disjointed use disjointed, disjointed-subset
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddMonoidHom, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, CommSemiring-to_comm_monoid, DivInvMonoid-to_div,
-    IsOrderedRing-to_zero_le_one_class, IsScalarTower, Pi-has_one, Pi-has_zero,
-    Pi-is_bot_zero_class, Semiring-to_add_comm_monoid, add-le-add, map-sum, mul-le-mul',
-    nonpos_iff_eq-zero, one-mul, pos_iff_ne-zero, pos_iff_ne-zeroᵖ, zero-le, zero-lt-one, zero-mul,
-    zero_leᵖ, ℕ↑, ∑∈
+    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra-id,
+    CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_div,
+    IsOrderedRing-to_is_ordered_add_monoid, IsScalarTower-right,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring-to_add_comm_monoid,
+    add-le-add, add-zero, add_comm, mul-one, mul_comm, zero-add, zero-le, zero-mul, ℕ↑, ∑∈, ∑◌, ⌈◌⌉₊
 from mathlib.Prelude.Base use
-    Coded, El, SMul, ap, ap₂, by_em, dec, enc, eq-false, eqv, fun_ext, fun_ext⁻, in_all, in_eq,
-    is_false, is_true, obtain, of_eq-true, of_false, of_true, or_elim, out_all, out_eq, out_not,
-    recode, refl, subst, suppose_not, sym, via, ℕ, ∀ᵖ, ∃, ∅, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_exists, in_refl,
+    insert, le_of_le_of_eq, min, obtain, or_inl, out_eq, refl, subst, sym, via, Ω, ℕ, ∀ᵖ, ∃,
+    ∥∥₁_map, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌∈ᵖ◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, ChainCompletePartialOrder-to_partial_order,
-    CompleteLinearOrder-to_complete_lattice, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, ConditionallyCompletePartialOrderInf-to_inf_set, Countable,
-    Decidable, Disjoint, Disjointᵖ, EqOn, EqOnᵖ, Finset, IsEmpty, LinearOrder-to_max,
-    LinearOrder-to_partial_order, Monotone, OrderTop-to_top, Pairwise, Pi-semilattice_sup,
-    SemilatticeInf-to_partial_order, Set, eq-or-ne, exists_between, exists_propᵖ, ge_of_eq,
-    ge_trans, i_inf, i_inf-le, i_inf_apply, i_inf₂-le, i_sup, i_sup-Subtype', i_sup-eq-top,
-    i_sup-le, i_sup-le_iff, i_sup-lt_iff, i_sup_apply, i_sup_comm, i_sup_congr_Prop, i_sup_mono,
-    i_sup_mono', i_sup₂-le, id, iff_self_and, ite-eq_left, ite-eq_right, le-i_sup, le-i_sup_of_le,
-    le-i_sup₂, le-i_sup₂_of_le, le-sup_left, le-sup_right, le-top, le_antisymm, le_of_eq, le_of_lt,
-    le_refl, le_rfl, le_trans, lt-i_sup_iff, lt-i_sup_iffᵖ, lt_of_le_of_lt, lt_of_lt_of_le,
-    max-eq_left, max-eq_right, max-le, mt, ne-top_of_le-ne-top, ne_of_gt, ne_of_lt,
-    nonempty_of_inhabited, not-false-eq-true, not-le, not-leᵖ, not-trueᵖ, set_of, smul_of_mul,
-    sup-le, upper_bounds, ⊤, ⋃∈, ⨅∈, ⨆∈, ⋃◌, ◌''◌, ◌on◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌｝ˢ
+    BddAboveᵖ, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_complete_semilattice_sup, CompleteLinearOrder-to_complete_lattice,
+    CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
+    CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Countable, Decidable, Finset, Fintype,
+    Monotone, Set, Unique, classical_pred, default, forall_constᵖ, i_sup-le, i_sup₂-le, ite-eq_left,
+    ite-eq_right, le-i_sup, le-min, le_antisymm, le_refl, le_rfl, le_trans, lt-i_sup_iff,
+    lt_of_le_of_lt, lt_trans, min-le_left, min-le_right, ne_of_lt, set_of, smul_of_mul,
+    upper_bounds, ⊤, if◌then◌else◌, ⋃◌, ◌ᶜ, ◌∘◌, ⨅◌, ⨆◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    AeMeasurable, BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space,
-    Measurable, MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
-    Measure-fun_like-coe, Measure-outer_measure_class, MeasureSpace,
-    MeasureSpace-to_measurable_space, ae, ae_iff, ae_of_all, exists_measurable_superset_of_null,
-    measurable_eq_of_second_countable_t2, measurable_set-singleton, measure-eq-zero_iff_ae-not_mem,
-    volume, ∀ᵐ, Measure⟬◌⟭, ◌=ᵐˢ⟨◌⟩◌, ◌=ᵐᵖ⟨◌⟩◌, ◌=ᵐ⟨◌⟩◌, ◌⊆ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    Continuous, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-at_top_ne_bot,
-    Filter-inf_set, IsCompact, Tendsto, TopologicalSpace,
-    TopologicalSpace-SecondCountableTopology-to_first_countable_topology, le_of_Tendsto', 𝓝◌
-use mathlib.Tactic.Contrapose.Contrapose
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ, ∑'◌
+    BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
+    MeasurableSet, MeasurableSingletonClass, MeasurableSpace, MeasurableSpace-coded,
+    MeasurableSpace-has_le, MeasurableSpace-partial_order, Measurableᵖ, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, NnReal-measurable_space,
+    measurable_eq_of_second_countable_t2, measurable_set-singleton, to_measurable, ∀ᵐ,
+    MeasurableSet⟬◌⟭, Measure⟬◌⟭
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, tsum_along, ∑'◌
 use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
-from mathlib.Topology.Order.IsLub use exists_seq_StrictAnti-Tendsto', exists_seq_StrictMono-Tendsto'
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use restrict
-  pub from mathlib.MeasureTheory.Measure.Filter.AeMeasurable use mono_measure
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.AeMeasurable use NullMeasurableSet-preimage
-
-mod EnnReal where
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+pub mod EnnReal where
+  pub from mathlib.Analysis.SpecificLimits.Basic.EnnReal use exists_pos-tsum-mul-lt_of_Countable
   pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-add, coe-le-coe, coe-lt-top, coe-nat_cast, coe-ne-top, coe-to_nn_real,
-      coe-to_nn_real-le_self, to_nn_real
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use
-      div-pos_iff, exists_Nat-mul-gt, mul-div-le, smul-i_sup
+      coe-add, coe-le-coe, coe-le-coeᵖ, coe-lt-top, coe-ne-top, coe_inj
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use div-le-div, div-lt_iff
   pub from mathlib.Basic.EnnReal.Lemmas.EnnReal use coe-indicator
   pub from mathlib.Basic.EnnReal.Operations.EnnReal use
-      add-lt-add_iff_left, add-sub_cancel_left, bi_sup-add, i_sup-add-i_sup, i_sup-zero,
-      lt-add_right, mul-lt-top, mul-pos
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable, tsum-eq-i_sup-sum
-  pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use nhds-zero
+      add-lt-add, add-lt-top, exists_lt-add_of_lt-add, le_of_add-le-add_right, mul-lt-top,
+      not-lt-zero
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use tsum-coe-eq, tsum-le-tsum
   unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
-
-  pub mod Tendsto where
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use at_top-zero
-
 mod Finset where
   pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
   pub from mathlib.Data.Set.Countable.Finset use Countable-to_set
+  pub from mathlib.Data.Set.Finite.Lattice.Finset use bdd_above
   pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Finset use tsum-subtype'
-
-mod Function where
-  pub from mathlib.Algebra.Notation.Support.Function use support-subset_iff'
-  unfoldable pub from mathlib.Algebra.Notation.Support.Function use support
-  unfoldable pub from mathlib.Core.Prelude.Function use const
-
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use image
-  pub from mathlib.Topology.Order.Compact.IsCompact use bdd_above
-
+pub mod IsFiniteMeasure where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.IsFiniteMeasure use to_sigma_finite
 mod Measurable where
   pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use i_sup
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use indicator-const_iff, zero
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use coe-NnReal-EnnReal
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use from_nat
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-
 mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use support
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, univ
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
-
-pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.MeasurableSet use
+      spanning_sets, spanning_sets_index
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use restrict-singleton, sum-smul-dirac
+  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map_apply
   pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-add-restrict-compl₀, restrict-empty, restrict-eq-zero, restrict-i_union-ae,
-      restrict-i_union-le, restrict-inter-add-sdiff, restrict-le_self, restrict-restrict₀,
-      restrict-smul, restrict-union, restrict-union-le, restrict-univ, restrict_apply,
-      restrict_apply_univ, restrict_congr_Set, restrict_mono, restrict_mono'
-  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum
-
-mod Meta where
-  pub mod FastSubsingleton where
-    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim», mk
-
-pub mod Monotone where
-  pub from mathlib.Order.CompleteLattice.Basic.Monotone use
-      le-map-i_sup, le-map-i_sup₂, map-i_inf-le, map-i_inf₂-le
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-
-mod NullMeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.NullMeasurableSet use le, lt
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use
-      compl, to_measurable-ae-eq
+      restrict, restrict-sum_of_Countable, restrict-univ, restrict_apply'
+  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Measure use
+      exists_subset-measure-lt-top, restrict-to_measurable_of_SFinite
+  unfoldable pub from mathlib.MeasureTheory.Measure.Count.Measure use count
+mod Monotone where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Monotone use spanning_sets
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+mod Nat where
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
 
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator_of_mem, indicator_of_not_mem
-  pub from mathlib.Algebra.Order.Group.Indicator.Set use
-      indicator-le, indicator-le-indicator, indicator-le_self
-  pub from mathlib.Data.Set.Basic.Set use inter_comm, mem-inter_iff, univ-inter
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, piecewise-eq-indicator
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator-le-indicator_of_subset
+  pub from mathlib.Data.Set.Basic.Set use univ-inter
   pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union-eq-i_union
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-of_pred, mem-preimage
-  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem, piecewise-eq_of_not_mem
-  pub from mathlib.Logic.Function.Basic.Set use piecewise
-  pub from mathlib.Logic.Pairwise.Set use Pairwise
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iioᵖ
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, singleton
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use union-singleton
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-univᵖ
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use to_encodable
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_right
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-
-  pub mod Pairwise where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use subtype
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
 pub mod SimpleFunc where
   pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
-      MeasurableSet-preimage, add-lintegral, coe-const, coe-restrict, const-lintegral,
-      exists_forall_le, has_le, lintegral-add, lintegral-finset_sum, lintegral-restrict,
-      lintegral-restrict-i_union_of_Directed, lintegral-smul, lintegral-sum, lintegral-zero,
-      lintegral_congr, lintegral_mono, map-add, map-coe-EnnReal-restrict, map-const, map_apply,
-      measurable, range, restrict, restrict-const-lintegral,
-      restrict-lintegral-eq-lintegral-restrict, restrict_apply
+      coe-map, induction, measurable, mem-range_self, range
+  pub from mathlib.MeasureTheory.Integral.Lebesgue.Basic.SimpleFunc use lintegral-eq-lintegral
   unfoldable pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
-      bind, const, lintegral, map, seq
+      bind, const, map, piecewise, seq
 
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use i_inf, principal
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {μ : Measure α} where
+  pub set_lintegral-const-lt-top :
+      ⦃fmμ : IsFiniteMeasure μ⦄ (s : Set α) {c : ℝ≥0∞} (hc : c ≢ ∞) → ∫⁻∈∂ s μ (λ _. c) < ∞
+  set_lintegral-const-lt-top s hc =
+      rw lintegral-const
+        (EnnReal.mul-lt-top (Ne.lt-top hc) (measure-lt-top (Measure.restrict μ s) Set.univ))
 
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
+  pub lintegral-const-lt-top :
+      ⦃fmμ : IsFiniteMeasure μ⦄ {c : ℝ≥0∞} (hc : c ≢ ∞) → ∫⁻∂ μ (λ _. c) < ∞
+  lintegral-const-lt-top hc = rw Measure.restrict-univ at (set_lintegral-const-lt-top Set.univ hc)
 
--- The **lower Lebesgue integral** of a function `f` with respect to a measure `μ`.
-unfoldable pub lintegral {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} (μ : Measure⟬ m ⟭) (f : α → ℝ≥0∞) → ℝ≥0∞
-lintegral {α} {m} μ f =
-    let instance im = m in
-    ⨆ λ (g : SimpleFunc α ℝ≥0∞). ⨆ λ (_ : ⟦ g ⟧ ≤ f). SimpleFunc.lintegral g μ
+  pub lintegral-eq-const :
+      ⦃pmμ : IsProbabilityMeasure μ⦄ {f : α → ℝ≥0∞} {c : ℝ≥0∞} (hf : ∀ᵐ μ λ (x : α). f x ≡ᵖ c)
+      → ∫⁻∂ μ f ≡ c
+  unfolding EventuallyEqᵖ Eventuallyᵖ
+  lintegral-eq-const {c} hf = rw (lintegral_congr_ae hf, lintegral-const c, measure-univ, mul-one c)
 
-abbrev pub ∫⁻∂ {ℓ} :
-    {α : Type ℓ} {cα : Coded α} {m : MeasurableSpace α} (μ : Measure⟬◌⟭ ⦃cα = cα⦄ m) (f : α → ℝ≥0∞)
-    → ℝ≥0∞
-∫⁻∂ {cα} μ f = lintegral ⦃cα = cα⦄ μ f
+  pub lintegral-le-const :
+      ⦃pmμ : IsProbabilityMeasure μ⦄ {f : α → ℝ≥0∞} {c : ℝ≥0∞} (hf : ∀ᵐ μ λ (x : α). f x ≤ᵖ c)
+      → ∫⁻∂ μ f ≤ c
+  lintegral-le-const hf =
+      le_of_le_of_eq (lintegral_mono_ae hf) (rw (lintegral-const, measure-univ, mul-one) refl)
 
-pub lintegral_def {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α) (f : α → ℝ≥0∞)
-    → ∫⁻∂ μ f ≡ ⨆ λ (g : SimpleFunc α ℝ≥0∞). ⨆ λ (_ : ⟦ g ⟧ ≤ f). SimpleFunc.lintegral g μ
-unfolding lintegral
-lintegral_def μ f = refl
+  pub i_inf-le-lintegral : ⦃pmμ : IsProbabilityMeasure μ⦄ (f : α → ℝ≥0∞) → ⨅ f ≤ ∫⁻∂ μ f
+  i_inf-le-lintegral f =
+      let h : ⨅ f ≤ ⨅ f * ⟦ μ ⟧ Set.univ = rw (measure-univ {μ = μ}, mul-one (⨅ f)) (le_refl _) in
+      le_trans h (i_inf-mul-le-lintegral {μ = μ} f)
 
-pub mod SimpleFunc where
-  pub lintegral-eq-lintegral {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (f : SimpleFunc α ℝ≥0∞) (μ : Measure α)
-      → ∫⁻∂ μ ⟦ f ⟧ ≡ lintegral f μ
-  unfolding ◌≤ᵖ◌
-  lintegral-eq-lintegral {α} f μ = rw lintegral_def (
-      le_antisymm
-        (i_sup₂-le {α = EnnReal} λ (g : SimpleFunc α ℝ≥0∞) hg. lintegral_mono hg (le_rfl {a = μ}))
-        (le-i_sup₂_of_le {α = ℝ≥0∞} f (le_rfl {a = ⟦ f ⟧}) (le_rfl {α = ℝ≥0∞})))
+  pub lintegral-le-i_sup : ⦃pmμ : IsProbabilityMeasure μ⦄ (f : α → ℝ≥0∞) → ∫⁻∂ μ f ≤ ⨆ f
+  lintegral-le-i_sup f =
+      le_trans (lintegral-le-i_sup-mul f)
+        (rw (measure-univ, mul-one (⨆ λ (x : α). f x)) (Std.le_refl _))
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
-  pub lintegral_mono' :
-      {ν : Measure α} (hμν : μ ≤ ν) {f g : α → ℝ≥0∞} (hfg : f ≤ g) → ∫⁻∂ μ f ≤ ∫⁻∂ ν g
-  unfolding ◌≤ᵖ◌
-  lintegral_mono' hμν {f} hfg =
-      rw (lintegral_def μ f, lintegral_def)
-        (i_sup_mono {α = EnnReal} λ (φ : SimpleFunc α ℝ≥0∞).
-          i_sup_mono' {α = EnnReal} λ (hφ : ⟦ φ ⟧ ≤ f).
-            ∣ (le_trans {b = f} hφ hfg, SimpleFunc.lintegral_mono (le_refl φ) hμν) ∣₁)
+pub mod IsFiniteMeasure where
+  pub lintegral-lt-top_of_bounded_to_enn_real {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
+      ⦃fmμ : IsFiniteMeasure μ⦄ {f : α → ℝ≥0∞} (f_bdd : ∃ λ (c : ℝ≥0). (x : α) → f x ≤ ↑ℝ≥0∞ c)
+      → ∫⁻∂ μ f < ∞
+  lintegral-lt-top_of_bounded_to_enn_real μ f_bdd = rw (← Measure.restrict-univ {μ = μ}) (
+      set_lintegral-lt-top_of_le_nn_real (measure-ne-top μ Set.univ)
+        (via f_bdd (simp (Set.mem-univᵖ, forall_constᵖ))))
 
-  pub lintegral_mono_fn' :
-      {ν : Measure α} (h2 : μ ≤ ν) {f g : α → ℝ≥0∞} (hfg : (x : α) → f x ≤ g x) → ∫⁻∂ μ f ≤ ∫⁻∂ ν g
-  unfolding ∀ᵖ ◌≤ᵖ◌
-  lintegral_mono_fn' h2 hfg = lintegral_mono' h2 (in_all hfg)
-
-  pub lintegral_mono : {f g : α → ℝ≥0∞} (hfg : f ≤ g) → ∫⁻∂ μ f ≤ ∫⁻∂ μ g
-  lintegral_mono hfg = grind (lintegral_mono', le_refl)
-
-  pub lintegral_mono_nn_real :
-      {f g : α → ℝ≥0} (h : f ≤ g) → ∫⁻∂ μ (λ a. ↑ℝ≥0∞ (f a)) ≤ ∫⁻∂ μ λ a. ↑ℝ≥0∞ (g a)
-  unfolding ◌≤ᵖ◌
-  lintegral_mono_nn_real h = lintegral_mono (in_all λ a. EnnReal.coe-le-coe.1 (h ⬝ a))
-
-  pub i_sup-lintegral-Measurable-le-eq-lintegral : (f : α → ℝ≥0∞)
-      → ⨆ (λ (g : α → ℝ≥0∞). ⨆ λ (_ : Measurable g). ⨆ λ (_ : g ≤ f). ∫⁻∂ μ λ a. g a) ≡ ∫⁻∂ μ f
-  i_sup-lintegral-Measurable-le-eq-lintegral f =
-      le_antisymm (i_sup-le λ i. i_sup-le λ _. i_sup-le lintegral_mono) (
-        rw (lintegral_def μ f) (
-          i_sup₂-le λ i hi.
-            le-i_sup₂_of_le ⟦ i ⟧ (SimpleFunc.measurable i)
-              (le-i_sup_of_le hi (le_of_eq (sym (SimpleFunc.lintegral-eq-lintegral i μ))))))
-
-abbrev pub ∫⁻∈∂ {ℓ} :
-    {α : Type ℓ} {cα : Coded α} {m0 : MeasurableSpace α} (s : Set α) (μ : Measure⟬◌⟭ ⦃cα = cα⦄ m0)
-    (f : α → ℝ≥0∞)
-    → ℝ≥0∞
-∫⁻∈∂ {cα} s μ f = lintegral ⦃cα = cα⦄ (Measure.restrict ⦃cα = cα⦄ μ s) f
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {μ : Measure α} {s t : Set α}
-    {f : α → ℝ≥0∞} where
-  pub lintegral_mono_Set : (hst : s ⊆ t) → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ t μ f
-  lintegral_mono_Set hst = lintegral_mono' (Measure.restrict_mono hst (le_refl μ)) (le_refl f)
-
-  pub lintegral_mono_Set' : (hst : s ⊆ᵐ⟨ μ ⟩ t) → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ t μ f
-  lintegral_mono_Set' hst = lintegral_mono' (Measure.restrict_mono' hst (le_refl μ)) (le_refl f)
-
-pub mod Monotone where
-  pub lintegral {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (μ : Measure α) → Monotone (∫⁻∂ μ)
-  lintegral μ = fold λ a b. lintegral_mono
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-  pub lintegral-const : {μ : Measure α} (c : ℝ≥0∞) → ∫⁻∂ μ (λ _. c) ≡ c * ⟦ μ ⟧ Set.univ
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+  pub lintegral-dirac' : (a : α) {f : α → ℝ≥0∞} (hf : Measurable f) → ∫⁻∂ (Measure.dirac a) f ≡ f a
   unfolding Function.const
-  lintegral-const {μ} c =
-      ap (∫⁻∂ μ) (fun_ext (fun_ext⁻ (sym (SimpleFunc.coe-const c))))
-      ∙ SimpleFunc.lintegral-eq-lintegral (SimpleFunc.const α c) μ
-      ∙ SimpleFunc.const-lintegral c
+  lintegral-dirac' a {f} hf =
+      rw (lintegral_congr_ae (ae-eq-dirac' hf), lintegral-const (f a), measure-univ, mul-one (f a))
+        refl
 
-  pub lintegral-zero : {μ : Measure α} → ∫⁻∂ μ (λ _. 𝟘) ≡ 𝟘
-  lintegral-zero = simp (lintegral-const, zero-mul {M₀ = ℝ≥0∞})
+  pub lintegral-dirac :
+      ⦃msα' : MeasurableSingletonClass α⦄ (a : α) (f : α → ℝ≥0∞) → ∫⁻∂ (Measure.dirac a) f ≡ f a
+  unfolding Function.const
+  lintegral-dirac a f =
+      rw (lintegral_congr_ae (ae-eq-dirac f), lintegral-const (f a), measure-univ, mul-one (f a))
+        refl
 
-  pub lintegral-zero-fun : {μ : Measure α} → ∫⁻∂ μ 𝟘 ≡ 𝟘
-  lintegral-zero-fun = lintegral-zero
+  pub set_lintegral-dirac' :
+      {a : α} {f : α → ℝ≥0∞} (hf : Measurable f) {s : Set α} (hs : MeasurableSet s)
+      ⦃dsa : Decidable (a ∈ᵖ s)⦄
+      → ∫⁻∈∂ s (Measure.dirac a) f ≡ (if a ∈ᵖ s then f a else 𝟘)
+  set_lintegral-dirac' {a} {f} hf {s} hs = rw (restrict-dirac' hs) (
+      by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h) (lintegral-dirac' a hf))
+        λ n. rw (ite-eq_right n, ite-eq_right n) (lintegral-zero-measure f))
 
-  pub lintegral-one : {μ : Measure α} → ∫⁻∂ μ (λ _. 𝟙) ≡ ⟦ μ ⟧ Set.univ
-  lintegral-one = simp (lintegral-const, one-mul {M = ℝ≥0∞})
+  pub set_lintegral-dirac :
+      {a : α} (f : α → ℝ≥0∞) (s : Set α) ⦃msα' : MeasurableSingletonClass α⦄
+      ⦃dsa : Decidable (a ∈ᵖ s)⦄
+      → ∫⁻∈∂ s (Measure.dirac a) f ≡ (if a ∈ᵖ s then f a else 𝟘)
+  set_lintegral-dirac {a} f s = rw restrict-dirac (
+      by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h) (lintegral-dirac a f))
+        λ n. rw (ite-eq_right n, ite-eq_right n) (lintegral-zero-measure f))
 
-  pub set_lintegral-const : {μ : Measure α} (s : Set α) (c : ℝ≥0∞) → ∫⁻∈∂ s μ (λ _. c) ≡ c * ⟦ μ ⟧ s
-  set_lintegral-const s c = rw (lintegral-const c, Measure.restrict_apply_univ s)
+  pub lintegral-count' : {f : α → ℝ≥0∞} (hf : Measurable f) → ∫⁻∂ Measure.count f ≡ ∑' f
+  unfolding Measure.count
+  lintegral-count' {f} hf =
+      rw (lintegral-sum-measure f Measure.dirac)
+        (ap (λ g. ∑' g) (fun_ext λ a. lintegral-dirac' a hf))
 
-  pub set_lintegral-one : {μ : Measure α} (s : Set α) → ∫⁻∈∂ s μ (λ _. 𝟙) ≡ ⟦ μ ⟧ s
-  set_lintegral-one s = simp (set_lintegral-const, one-mul {M = ℝ≥0∞})
+  pub lintegral-count :
+      ⦃msα' : MeasurableSingletonClass α⦄ (f : α → ℝ≥0∞) → ∫⁻∂ Measure.count f ≡ ∑' f
+  unfolding Measure.count
+  lintegral-count f =
+      rw lintegral-sum-measure (
+        ap (λ g. tsum_along g (SummationFilter.unconditional α)) (fun_ext λ a. lintegral-dirac a f))
 
-  pub i_inf-mul-le-lintegral : {μ : Measure α} (f : α → ℝ≥0∞) → ⨅ f * ⟦ μ ⟧ Set.univ ≤ ∫⁻∂ μ f
-  i_inf-mul-le-lintegral {μ} f =
-      le_trans (le_of_eq (sym (lintegral-const (⨅ f))))
-        (lintegral_mono_fn' (le_refl μ) (i_inf-le f))
+pub mod EnnReal where
+  -- Markov's inequality for the counting measure with hypothesis using `tsum` in `ℝ≥0∞`.
+  pub count-const-le-le_of_tsum-le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃msα' : MeasurableSingletonClass α⦄
+      {a : α → ℝ≥0∞} (a_mble : Measurable a) {c : ℝ≥0∞} (tsum_le_c : ∑' a ≤ c) {ε : ℝ≥0∞}
+      (ε_ne_zero : ε ≢ 𝟘) (ε_ne_top : ε ≢ ∞)
+      → ⟦ Measure.count {α = α} ⟧ (set_of λ i. ε ≤ᵖ a i) ≤ c / ε
+  count-const-le-le_of_tsum-le {a} a_mble tsum_le_c ε_ne_zero ε_ne_top =
+      le_trans (meas-ge-le-lintegral-div (Measurable.aemeasurable a_mble) ε_ne_zero ε_ne_top)
+        (div-le-div (rw (lintegral-count a) tsum_le_c) le_rfl)
 
-  pub lintegral-le-i_sup-mul : {μ : Measure α} (f : α → ℝ≥0∞) → ∫⁻∂ μ f ≤ ⨆ f * ⟦ μ ⟧ Set.univ
-  lintegral-le-i_sup-mul {μ} f =
-      rw (← lintegral-const (⨆ f)) (lintegral_mono_fn' (le_refl μ) λ x. le-i_sup f x)
+pub mod NnReal where
+  -- Markov's inequality for the counting measure with hypothesis using `tsum` in `ℝ≥0`.
+  pub count-const-le-le_of_tsum-le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃msα' : MeasurableSingletonClass α⦄
+      {a : α → ℝ≥0} (a_mble : Measurable a) (a_summable : Summableᵘ a) {c : ℝ≥0}
+      (tsum_le_c : ∑' a ≤ c) {ε : ℝ≥0} (ε_ne_zero : ε ≢ 𝟘)
+      → ⟦ Measure.count {α = α} ⟧ (set_of λ i. ε ≤ᵖ a i) ≤ ↑ℝ≥0∞ c / ↑ℝ≥0∞ ε
+  unfolding EnnReal.of_nn_real
+  count-const-le-le_of_tsum-le {α} {a} a_mble a_summable tsum_le_c {ε} ε_ne_zero =
+      rw
+        (let a' : ◌≡◌ {A = α → Ω} (λ i. ε ≤ᵖ a i) λ i. ↑ℝ≥0∞ ε ≤ᵖ (↑ℝ≥0∞◌ ∘ a) i =
+            simp EnnReal.coe-le-coeᵖ in
+          a')
+        (EnnReal.count-const-le-le_of_tsum-le (Measurable.comp measurable-coe-NnReal-EnnReal a_mble)
+          (via (EnnReal.coe-le-coe.1 tsum_le_c)
+            (simp (EnnReal.tsum-coe-eq (Summable.has_sum a_summable))))
+          (λ e. ε_ne_zero (EnnReal.coe_inj.0 (e ∙ sym Nat.cast-zero) ∙ Nat.cast-zero))
+          EnnReal.coe-ne-top)
 
-  -- For any function `f : α → ℝ≥0∞`, there exists a measurable function `g ≤ f` with the same
-  -- integral.
-  pub exists_Measurable-le-lintegral-eq : (μ : Measure α) (f : α → ℝ≥0∞)
-      → ∃ λ (g : α → ℝ≥0∞). Measurable g × (g ≤ f × ∫⁻∂ μ f ≡ ∫⁻∂ μ g)
-  unfolding Set Set.Ioo ◌∈ᵖ◌ ◌≤ᵖ◌
-  exists_Measurable-le-lintegral-eq μ f =
-      or_elim (eq-or-ne (∫⁻∂ μ f) 𝟘)
-        (λ h₀. ∣ (𝟘, (Measurable.zero, (zero-le {α = α → ℝ≥0∞}, h₀ ∙ sym lintegral-zero))) ∣₁)
-        λ h₀. obtain (exists_seq_StrictMono-Tendsto' (Ne.bot-lt h₀)) λ L (_, (hLf, hL_tendsto)).
-          let this : (n : ℕ) → ∃ λ (g : α → ℝ≥0∞). Measurable g × (g ≤ f × L n < ∫⁻∂ μ g) = λ n.
-            via (hLf n ⬝₁) (
-              simp (← i_sup-lintegral-Measurable-le-eq-lintegral f, lt-i_sup_iffᵖ,
-                λ (i : α → ℝ≥0∞).
-                  lt-i_sup_iffᵖ {ι = Measurable i} {a = L n}
-                    {f = λ _. ⨆ λ (_ : El (i ≤ᵖ f)). ∫⁻∂ μ i},
-                λ (i : α → ℝ≥0∞). lt-i_sup_iffᵖ {ι = El (i ≤ᵖ f)} {a = L n} {f = λ _. ∫⁻∂ μ i},
-                exists_propᵖ)) in
-          let c = λ (n : ℕ). Classical.choose (enc (this n)) in
-          let x : (n : ℕ) → Measurable (c n) × (c n ≤ f × L n < ∫⁻∂ μ (c n)) =
-            λ n. dec (Classical.choose_spec (enc (this n))) in
-          let hle : (λ y. ⨆ λ (n : ℕ). c n y) ≤ f =
-            dec (in_all λ y. i_sup-le {a = f y} λ (n : ℕ). dec ((x n).1.0 ⬝ y)) in
-          ∣ (λ y. ⨆ λ (n : ℕ). c n y, (Measurable.i_sup λ n. (x n).0, (hle,
-            le_antisymm
-              (le_of_Tendsto' hL_tendsto λ n.
-                le_trans {α = ℝ≥0∞} (le_of_lt (x n).1.1)
-                  (lintegral_mono (dec (in_all λ y. le-i_sup (λ n. c n y) n))))
-              (lintegral_mono hle)))) ∣₁
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+  pub lintegral-Countable' :
+      ⦃cntα : Countable α⦄ ⦃msα' : MeasurableSingletonClass α⦄ {μ : Measure α} (f : α → ℝ≥0∞)
+      → ∫⁻∂ μ f ≡ ∑' λ (a : α). f a * ⟦ μ ⟧ ｛ a ｝ˢ
+  lintegral-Countable' {μ} f =
+      ap (λ ν. ∫⁻∂ ν f) (sym (Measure.sum-smul-dirac μ))
+      ∙ lintegral-sum-measure f _
+      ∙ ap (λ g. tsum_along g (SummationFilter.unconditional α))
+          (fun_ext
+            λ a. lintegral-smul-measure (⟦ μ ⟧ ｛ a ｝ˢ) f ∙ rw (lintegral-dirac a f) (mul_comm _ _))
 
-  -- `∫⁻∈∂ s μ λ a. f a` is defined as the supremum of integrals of simple functions
-  -- `φ : SimpleFunc α ℝ≥0∞` such that `φ ≤ f`. This lemma says that it suffices to take functions
-  -- `φ : SimpleFunc α ℝ≥0`.
-  pub lintegral-eq_nn_real : (f : α → ℝ≥0∞) (μ : Measure α)
-      → ∫⁻∂ μ f
-        ≡ ⨆ λ (φ : SimpleFunc α ℝ≥0). ⨆ λ (_ : El (∀ᵖ λ (x : α). ↑ℝ≥0∞ (⟦ φ ⟧ x) ≤ᵖ f x)).
-          SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ φ) μ
-  unfolding EventuallyEqᵖ
-  lintegral-eq_nn_real f μ = rw (lintegral_def μ f) (
-      le_antisymm
-        (i_sup₂-le λ φ hφ.
-          let S = ⟦ φ ⟧ ⁻¹' ｛ ⊤ ｝ˢ in
-          by_em (∀ᵐ μ λ a. a ∉ᵖ S)
-            (λ h.
-              let ψ = SimpleFunc.map EnnReal.to_nn_real φ in
-              let h' : ⟦ SimpleFunc.map ↑ℝ≥0∞◌ ψ ⟧ =ᵐ⟨ μ ⟩ ⟦ φ ⟧ = Eventually.mono h λ a ha. in_eq (
-                rw (SimpleFunc.map_apply, SimpleFunc.map_apply)
-                  (EnnReal.coe-to_nn_real
-                    λ e. dec {P = a ∉ S} ha (Set.mem-preimage.1 (Set.mem-singleton_iff.1 e)))) in
-              le-i_sup₂_of_le ψ
-                (in_all λ x.
-                  rw SimpleFunc.map_apply
-                    (le_trans EnnReal.coe-to_nn_real-le_self unfold ◌≤ᵖ◌ in hφ ⬝ x))
-                (ge_of_eq (SimpleFunc.lintegral_congr h')))
-            λ h.
-              let hS = SimpleFunc.MeasurableSet-preimage φ ｛ ⊤ ｝ˢ in
-              le_trans le-top (
-                ge_of_eq (
-                  i_sup-eq-top.1 λ b hb.
-                    obtain
-                      (EnnReal.exists_Nat-mul-gt (mt measure-eq-zero_iff_ae-not_mem.0 h)
-                        (ne_of_lt hb))
-                      λ n hn.
-                        let c = SimpleFunc.const α (ℕ↑ n) in
-                        let L : Set.indicator S (λ x. ↑ℝ≥0∞ (⟦ c ⟧ x)) ≤ f =
-                          Set.indicator-le λ x hx. le_trans le-top (
-                            subst (λ y. y ≤ f x) (Set.mem-singleton_iff.0 (Set.mem-preimage.0 hx))
-                              unfold ◌≤ᵖ◌ in hφ ⬝ x) in
-                        ∣ (SimpleFunc.restrict c S,
-                          lt-i_sup_iff.1 (
-                            ∣ (in_all λ x.
-                              rw (SimpleFunc.coe-restrict c hS, EnnReal.coe-indicator S ⟦ c ⟧ x)
-                                unfold ◌≤ᵖ◌ in L ⬝ x,
-                              rw (SimpleFunc.map-coe-EnnReal-restrict c S, SimpleFunc.map-const,
-                                  EnnReal.coe-nat_cast n,
-                                  SimpleFunc.restrict-const-lintegral (ℕ↑ n) hS)
-                                hn) ∣₁)) ∣₁)))
-        (i_sup_mono' λ φ. ∣ (SimpleFunc.map ↑ℝ≥0∞◌ φ,
-          i_sup-le λ h.
-            le-i_sup_of_le (unfold ◌≤ᵖ◌ in in_all λ x. rw SimpleFunc.map_apply (h ⬝ x)) le_rfl) ∣₁))
+  pub lintegral-singleton' : {μ : Measure α} {f : α → ℝ≥0∞} (hf : Measurable f) (a : α)
+      → ∫⁻∈∂ ｛ a ｝ˢ μ f ≡ f a * ⟦ μ ⟧ ｛ a ｝ˢ
+  lintegral-singleton' {μ} {f} hf a =
+      rw (Measure.restrict-singleton μ a, lintegral-smul-measure (⟦ μ ⟧ ｛ a ｝ˢ) f,
+          lintegral-dirac' a hf)
+        (sym (mul_comm (f a) (⟦ μ ⟧ ｛ a ｝ˢ)))
 
-  pub exists_SimpleFunc_forall_lintegral-sub-lt_of_pos :
-      {μ : Measure α} {f : α → ℝ≥0∞} (h : ∫⁻∂ μ f ≢ ∞) {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-      → ∃ λ (φ : SimpleFunc α ℝ≥0).
-        ((x : α) → ↑ℝ≥0∞ (⟦ φ ⟧ x) ≤ f x)
-        × ((ψ : SimpleFunc α ℝ≥0)
-            → ((x : α) → ↑ℝ≥0∞ (⟦ ψ ⟧ x) ≤ f x)
-            → SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ (ψ - φ)) μ < ε)
-  unfolding DFunLike.coe EnnReal.of_nn_real Option.map₂ Set SimpleFunc.bind SimpleFunc.const
-      SimpleFunc.map SimpleFunc.seq WithTop.map₂ WithTop.some ◌∈ᵖ◌
-  exists_SimpleFunc_forall_lintegral-sub-lt_of_pos {f} h hε =
-      let h' = rw lintegral-eq_nn_real at h in
-      let A =
-        rw
-          (EnnReal.bi_sup-add {ι = SimpleFunc α ℝ≥0} {s = λ φ. ∀ᵖ λ (x : α). ↑ℝ≥0∞ (⟦ φ ⟧ x) ≤ᵖ f x}
-            (Set.Nonempty.fold (∣ (𝟘, in_all λ x. zero-le {a = f x}) ∣₁)))
-          at (EnnReal.lt-add_right h' hε) in
-      obtain (lt-i_sup_iff.0 A) λ φ A1. obtain (lt-i_sup_iff.0 A1) λ hle A2.
-        obtain (i_sup-lt_iff.0 A2) λ b hb2. ∣ (φ, (λ x. hle ⬝ x,
-          λ ψ hψ. (EnnReal.add-lt-add_iff_left (ne-top_of_le-ne-top h' (le-i_sup₂ φ hle))).0 (
-            rw (← SimpleFunc.add-lintegral, ← SimpleFunc.map-add {α = α} EnnReal.coe-add)
-              (lt_of_le_of_lt
-                (i_sup-le_iff.0 (hb2.1 (φ + (ψ - φ))) (
-                  in_all λ x.
-                    le_trans (rw (add-tsub-eq-max {α = ℝ≥0} {a = _}) le_rfl)
-                      (max-le {a = ↑ℝ≥0∞ (⟦ φ ⟧ x)} (hle ⬝ x) (hψ x))))
-                hb2.0)))) ∣₁
+  mod _ ⦃msα' : MeasurableSingletonClass α⦄ {μ : Measure α} where
+    pub lintegral-singleton : (f : α → ℝ≥0∞) (a : α) → ∫⁻∈∂ ｛ a ｝ˢ μ f ≡ f a * ⟦ μ ⟧ ｛ a ｝ˢ
+    lintegral-singleton f a =
+        rw (Measure.restrict-singleton μ a, lintegral-smul-measure (⟦ μ ⟧ ｛ a ｝ˢ) f,
+            lintegral-dirac a f)
+          (sym (mul_comm (f a) (⟦ μ ⟧ ｛ a ｝ˢ)))
 
-  pub i_sup-lintegral-le {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {μ : Measure α} (f : ι → α → ℝ≥0∞)
-      → ⨆ (λ (i : ι). ∫⁻∂ μ (f i)) ≤ ∫⁻∂ μ λ a. ⨆ λ (i : ι). f i a
-  i_sup-lintegral-le {ι} {μ} f =
-      let e : (λ a. ⨆ λ (i : ι). f i a) ≡ ⨆ f = fun_ext λ a. sym (i_sup_apply {a = a}) in
-      rw e (Monotone.le-map-i_sup (Monotone.lintegral μ))
+    pub lintegral-Countable : (f : α → ℝ≥0∞) {s : Set α} (hs : Set.Countable s)
+        → ∫⁻∈∂ s μ f ≡ ∑' λ (a : ↥ s). f a.0 * ⟦ μ ⟧ ｛ a.0 ｝ˢ
+    unfolding Set ◌∈ᵖ◌ ◌≡ᵖ◌
+    lintegral-Countable f {s} hs =
+        ap (λ t. ∫⁻∈∂ t μ f) (sym (Set.bi_union_of_singleton s))
+        ∙ lintegral-bi_union hs (λ i _. measurable_set-singleton i)
+            (PairwiseDisjoint.fiber (λ x. x) s) f
+        ∙ ap (λ g. ∑' g) (fun_ext λ x. lintegral-singleton f x.0)
 
-pub i_sup₂-lintegral-le {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-    {ι' : ι → Type ℓ₃} ⦃cι' : (a : ι) → Coded (ι' a)⦄ {μ : Measure α}
-    (f : (i : ι) → ι' i → α → ℝ≥0∞)
-    → ⨆ (λ (i : ι). ⨆ λ (j : ι' i). ∫⁻∂ μ (f i j)) ≤ ∫⁻∂ μ λ a. ⨆ λ (i : ι). ⨆ λ (j : ι' i). f i j a
-i_sup₂-lintegral-le {ι} {ι'} {μ} f =
-    let e : (λ a. ⨆ λ (i : ι). ⨆ λ (j : ι' i). f i j a) ≡ ⨆ (λ (i : ι). ⨆ λ (j : ι' i). f i j) =
-      fun_ext λ a. sym (i_sup_apply {a = a} ∙ ap i_sup (fun_ext λ i. i_sup_apply {a = a})) in
-    rw e (Monotone.le-map-i_sup₂ (Monotone.lintegral μ) f)
+    pub lintegral-insert : {a : α} {s : Set α} (h : a ∉ s) (f : α → ℝ≥0∞)
+        → ∫⁻∈∂ (insert a s) μ f ≡ f a * ⟦ μ ⟧ ｛ a ｝ˢ + ∫⁻∈∂ s μ f
+    lintegral-insert {a} {s} h f =
+        rw (← Set.union-singleton,
+            lintegral-union (measurable_set-singleton a) (Set.Disjoint.singleton_right.1 h),
+            lintegral-singleton f a)
+          (add_comm (∫⁻∈∂ s μ f) (f a * ⟦ μ ⟧ ｛ a ｝ˢ))
 
-pub le-i_inf-lintegral {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {μ : Measure α}
-    (f : ι → α → ℝ≥0∞)
-    → ∫⁻∂ μ (λ a. ⨅ λ (i : ι). f i a) ≤ ⨅ λ (i : ι). ∫⁻∂ μ (f i)
-le-i_inf-lintegral {ι} {μ} f =
-    let e : (λ a. ⨅ λ (i : ι). f i a) ≡ ⨅ f = fun_ext λ a. sym (i_inf_apply {a = a}) in
-    rw e (Monotone.map-i_inf-le (Monotone.lintegral μ))
-
-pub le-i_inf₂-lintegral {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄
-    {ι' : ι → Type ℓ₃} ⦃cι' : (a : ι) → Coded (ι' a)⦄ {μ : Measure α}
-    (f : (i : ι) → ι' i → α → ℝ≥0∞)
-    → ∫⁻∂ μ (λ a. ⨅ λ (i : ι). ⨅ λ (h : ι' i). f i h a) ≤ ⨅ λ (i : ι). ⨅ λ (h : ι' i). ∫⁻∂ μ (f i h)
-le-i_inf₂-lintegral {ι} {ι'} {μ} f =
-    let e : (λ a. ⨅ λ (i : ι). ⨅ λ (h : ι' i). f i h a) ≡ ⨅ (λ (i : ι). ⨅ λ (h : ι' i). f i h) =
-      fun_ext λ a. sym (i_inf_apply {a = a} ∙ ap i_inf (fun_ext λ i. i_inf_apply {a = a})) in
-    rw e (Monotone.map-i_inf₂-le (Monotone.lintegral μ) f)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-  pub lintegral_mono_ae :
-      {μ : Measure α} {f g : α → ℝ≥0∞} (h : ∀ᵐ μ λ (a : α). f a ≤ᵖ g a) → ∫⁻∂ μ f ≤ ∫⁻∂ μ g
-  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae ◌≤ᵖ◌
-  lintegral_mono_ae {μ} {f} {g} h =
-      obtain (exists_measurable_superset_of_null {μ = μ} {s = set_of (λ x. f x ≤ᵖ g x) ᶜ} (dec h))
-        λ (t : Set α) (hts, (ht, ht0)).
-          let this = measure-eq-zero_iff_ae-not_mem.0 ht0 in
-          rw (lintegral_def μ f, lintegral_def)
-            (i_sup₂-le {α = EnnReal} λ s hfs.
-              let r = SimpleFunc.restrict_apply s (MeasurableSet.compl ht) in
-              le-i_sup₂_of_le {α = EnnReal} (SimpleFunc.restrict s (t ᶜ))
-                (in_all λ a.
-                  by_em (a ∈ t)
-                    (λ h. of_eq-true (
-                      simp (r,
-                        Set.indicator_of_not_mem {s = t ᶜ} {a = a}
-                          (of_false (simp (is_true h, not-trueᵖ))),
-                        zero_leᵖ {α = ℝ≥0∞} {a = _})))
-                    λ h.
-                      simp (r,
-                          Set.indicator_of_mem {s = t ᶜ} {a = a}
-                            (of_true (simp (is_false h, not-false-eq-true))))
-                        (le_trans {a = ⟦ s ⟧ a} {b = f a} {c = g a} (dec (hfs ⬝ a))
-                          (suppose_not λ hnfg. h (Set.Subset.unfold hts a (recode hnfg)))))
-                (le_of_eq (SimpleFunc.lintegral_congr (
-                    Eventually.mono {p = ◌∉ᵖ t}
-                      {q = λ x. ⟦ s ⟧ x ≡ᵖ ⟦ SimpleFunc.restrict s (t ᶜ) ⟧ x} {f = ae μ} this
-                      λ (a : α) hnt. in_eq (
-                        rw (r,
-                          Set.indicator_of_mem {s = t ᶜ} {a = a} (
-                            of_true
-                              (simp (eq-false (out_not {p = a ∈ᵖ t} hnt), not-false-eq-true)))))))))
-
-  mod _ {μ : Measure α} where
-    -- Lebesgue integral over a set is monotone in function.
-    --
-    -- This version assumes that the upper estimate is an a.e. measurable function
-    -- and the estimate holds a.e. on the set.
-    -- See also `set_lintegral_mono_ae'` for a version that assumes measurability of the set
-    -- but assumes no regularity of either function.
-    pub set_lintegral_mono_ae :
-        {s : Set α} {f g : α → ℝ≥0∞} (hg : AeMeasurable g (Measure.restrict μ s))
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ f x ≤ᵖ g x)
-        → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g
-    unfolding ◌≤ᵖ◌
-    set_lintegral_mono_ae {s} {f} hg hfg =
-        obtain (exists_Measurable-le-lintegral-eq (Measure.restrict μ s) f) λ f' (hf'm, (hle, hf')).
-          rw hf' (
-            lintegral_mono_ae (
-              (ae-restrict_iff₀ (NullMeasurableSet.le (Measurable.aemeasurable hf'm) hg)).1 (
-                Eventually.mono hfg
-                  λ x hx. in_all λ hxs. le_trans {a = f' x} (hle ⬝ x) (hx ⬝ hxs))))
-
-    pub set_lintegral_mono :
-        {s : Set α} {f g : α → ℝ≥0∞} (hg : Measurable g) (hfg : (x : α) → x ∈ s → f x ≤ g x)
-        → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g
-    set_lintegral_mono hg hfg =
-        set_lintegral_mono_ae (Measurable.aemeasurable hg) (ae_of_all μ λ x. enc (hfg x))
-
-    pub set_lintegral_mono_ae' :
-        {s : Set α} {f g : α → ℝ≥0∞} (hs : MeasurableSet s)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ f x ≤ᵖ g x)
-        → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g
-    set_lintegral_mono_ae' hs hfg = grind (lintegral_mono_ae, ae-restrict_iff')
-
-    pub set_lintegral_mono' :
-        {s : Set α} {f g : α → ℝ≥0∞} (hs : MeasurableSet s) (hfg : (x : α) → x ∈ s → f x ≤ g x)
-        → ∫⁻∈∂ s μ f ≤ ∫⁻∈∂ s μ g
-    set_lintegral_mono' hs hfg = set_lintegral_mono_ae' hs (ae_of_all μ λ x. enc (hfg x))
-
-    pub set_lintegral-le-lintegral : (s : Set α) (f : α → ℝ≥0∞) → ∫⁻∈∂ s μ f ≤ ∫⁻∂ μ f
-    set_lintegral-le-lintegral s f = lintegral_mono' Measure.restrict-le_self le_rfl
-
-    pub i_inf-mul-le-set_lintegral :
-        (f : α → ℝ≥0∞) {s : Set α} (hs : MeasurableSet s) → ⨅∈ s f * ⟦ μ ⟧ s ≤ ∫⁻∈∂ s μ f
-    i_inf-mul-le-set_lintegral f {s} hs =
-        let e : ⨅∈ s (λ (x : α). f x) * ⟦ μ ⟧ s ≡ ∫⁻∈∂ s μ (λ _. ⨅∈ s λ (x : α). f x) =
-          rw (lintegral-const, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter) refl in
-        rw e (set_lintegral_mono' hs λ x. i_inf₂-le x)
-
-    pub set_lintegral-le-i_sup-mul :
-        (f : α → ℝ≥0∞) {s : Set α} (hs : MeasurableSet s) → ∫⁻∈∂ s μ f ≤ ⨆∈ s f * ⟦ μ ⟧ s
-    set_lintegral-le-i_sup-mul f {s} hs =
-        let e : ⨆∈ s (λ (x : α). f x) * ⟦ μ ⟧ s ≡ ∫⁻∈∂ s μ (λ _. ⨆∈ s λ (x : α). f x) =
-          rw (lintegral-const, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter) refl in
-        rw e (set_lintegral_mono' hs λ x. le-i_sup₂ x)
-
-    pub lintegral_congr_ae : {f g : α → ℝ≥0∞} (h : f =ᵐ⟨ μ ⟩ g) → ∫⁻∂ μ f ≡ ∫⁻∂ μ g
-    unfolding EventuallyLeᵖ
-    lintegral_congr_ae h =
-        le_antisymm (lintegral_mono_ae (EventuallyEq.le h))
-          (lintegral_mono_ae (EventuallyEq.le (EventuallyEq.symm h)))
-
-  mod _ {μ : Measure α} {f : α → ℝ≥0∞} where
-    pub lintegral_congr : {g : α → ℝ≥0∞} (h : (a : α) → f a ≡ g a) → ∫⁻∂ μ f ≡ ∫⁻∂ μ g
-    lintegral_congr h = ap (λ k. ∫⁻∂ μ k) (fun_ext h)
-
-    pub set_lintegral_congr : {s t : Set α} (h : s =ᵐˢ⟨ μ ⟩ t) → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ t μ f
-    set_lintegral_congr h = grind Measure.restrict_congr_Set
-
-    pub set_lintegral_congr_fun-ae₀ :
-        {g : α → ℝ≥0∞} {s : Set α} (hs : NullMeasurableSet s μ)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ f x ≡ᵖ g x)
-        → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g
-    unfolding EventuallyEqᵖ
-    set_lintegral_congr_fun-ae₀ hs hfg = lintegral_congr_ae ((ae-restrict_iff'₀ hs).1 hfg)
-
-    pub set_lintegral_congr_fun-ae :
-        {g : α → ℝ≥0∞} {s : Set α} (hs : MeasurableSet s)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ f x ≡ᵖ g x)
-        → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g
-    set_lintegral_congr_fun-ae hs hfg =
-        search (set_lintegral_congr_fun-ae₀, MeasurableSet.null_measurable_set)
-
-    pub set_lintegral_congr_fun₀ :
-        {g : α → ℝ≥0∞} {s : Set α} (hs : NullMeasurableSet s μ) (hfg : EqOn f g s)
-        → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g
-    unfolding EqOnᵖ
-    set_lintegral_congr_fun₀ hs hfg =
-        set_lintegral_congr_fun-ae₀ hs (Eventually.of_forall λ x. hfg ⬝ x)
-
-    pub set_lintegral_congr_fun :
-        {g : α → ℝ≥0∞} {s : Set α} (hs : MeasurableSet s) (hfg : EqOn f g s)
-        → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g
-    set_lintegral_congr_fun hs hfg =
-        search (set_lintegral_congr_fun₀, MeasurableSet.null_measurable_set)
-
-    pub set_lintegral-eq-zero₀ :
-        {s : Set α} (hs : NullMeasurableSet s μ) (h's : EqOn f 𝟘 s) → ∫⁻∈∂ s μ f ≡ 𝟘
-    set_lintegral-eq-zero₀ hs h's =
-        rw (set_lintegral_congr_fun₀ hs h's, lintegral-const 𝟘, zero-mul)
-
-    pub set_lintegral-eq-zero :
-        {s : Set α} (hs : MeasurableSet s) (h's : EqOn f 𝟘 s) → ∫⁻∈∂ s μ f ≡ 𝟘
-    set_lintegral-eq-zero hs h's =
-        search (set_lintegral-eq-zero₀, MeasurableSet.null_measurable_set)
-
-    pub lintegral-eq-zero_of_ae-eq-zero : (h : f =ᵐ⟨ μ ⟩ 𝟘) → ∫⁻∂ μ f ≡ 𝟘
-    lintegral-eq-zero_of_ae-eq-zero h = grind (lintegral-zero, lintegral_congr_ae)
-
-    -- The Lebesgue integral is zero iff the function is a.e. zero.
-    --
-    -- The measurability assumption is necessary, otherwise there are counterexamples: for instance,
-    -- the conclusion fails if `f` is the characteristic function of a Vitali set.
-    pub lintegral-eq-zero_iff' : (hf : AeMeasurable f μ) → ∫⁻∂ μ f ≡ 𝟘 ↔ f =ᵐ⟨ μ ⟩ 𝟘
-    unfolding EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union Set.Ioo
-        ae
-    lintegral-eq-zero_iff' hf =
-        (λ h.
-            obtain (exists_seq_StrictAnti-Tendsto' (zero-lt-one ⦃h = NeZero.one⦄))
-              λ u (_, (bu, tu)).
-                let M : (n : ℕ) → ⟦ μ ⟧ (set_of λ x. u n ≤ᵖ f x) ≡ 𝟘 = λ n. suppose_not λ h'.
-                  ne_of_gt
-                    (lt_of_lt_of_le (EnnReal.mul-pos (ne_of_gt (bu n ⬝₀)) h') (
-                      rw (← set_lintegral-const) (
-                        ge_trans (set_lintegral-le-lintegral (set_of λ x. u n ≤ᵖ f x) f) (
-                          set_lintegral_mono_ae (AeMeasurable.restrict hf)
-                            (ae_of_all μ λ _. in_all id)))))
-                    h in
-                let U = Set.ext {b = ⋃ λ n. set_of λ x. u n ≤ᵖ f x} λ (x : α).
-                  simp Set.mem-i_union (
-                    rw (← pos_iff_ne-zeroᵖ)
-                      (λ h'.
-                          obtain ((simp EnnReal.Tendsto.at_top-zero at tu) (f x) h')
-                            λ n hn. ∣ (n, hn n le_rfl) ∣₁,
-                        λ h'. obtain h' λ n. lt_of_lt_of_le (bu n ⬝₀))) in
-                let res = measure-i_union_null_iff.1 M in in_eq (rw (← U) at res),
-          lintegral-eq-zero_of_ae-eq-zero)
-
-    -- The measurability assumption is necessary, otherwise there are counterexamples: for instance,
-    -- the conclusion fails if `f` is the characteristic function of a Vitali set.
-    pub lintegral-eq-zero_iff : (hf : Measurable f) → ∫⁻∂ μ f ≡ 𝟘 ↔ f =ᵐ⟨ μ ⟩ 𝟘
-    lintegral-eq-zero_iff hf = search (lintegral-eq-zero_iff', Measurable.aemeasurable)
-
-  -- The measurability assumption is necessary, otherwise there are counterexamples: for instance,
-  -- the conclusion fails if `s ≡ Set.univ` and `f` is the characteristic function of a Vitali set.
-  pub set_lintegral-eq-zero_iff' :
-      {μ : Measure α} {s : Set α} (hs : MeasurableSet s) {f : α → ℝ≥0∞}
-      (hf : AeMeasurable f (Measure.restrict μ s))
-      → ∫⁻∈∂ s μ f ≡ 𝟘 ↔ ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ f x ≡ᵖ 𝟘
-  unfolding EventuallyEqᵖ
-  set_lintegral-eq-zero_iff' hs hf = Iff.trans (lintegral-eq-zero_iff' hf) (ae-restrict_iff' hs)
-
-  pub set_lintegral-eq-zero_iff :
-      {μ : Measure α} {s : Set α} (hs : MeasurableSet s) {f : α → ℝ≥0∞} (hf : Measurable f)
-      → ∫⁻∈∂ s μ f ≡ 𝟘 ↔ ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ f x ≡ᵖ 𝟘
-  set_lintegral-eq-zero_iff hs hf = set_lintegral-eq-zero_iff' hs (Measurable.aemeasurable hf)
-
-  pub lintegral-pos_iff_support : {μ : Measure α} {f : α → ℝ≥0∞} (hf : Measurable f)
-      → 𝟘 < ∫⁻∂ μ f ↔ 𝟘 < ⟦ μ ⟧ (Function.support f)
-  unfolding EventuallyEqᵖ Function.support
-  lintegral-pos_iff_support hf =
-      Iff.trans pos_iff_ne-zero (
-        Iff.trans (Iff.not (Iff.trans (lintegral-eq-zero_iff hf) ae_iff))
-          (Iff.symm pos_iff_ne-zero))
-
-  pub set_lintegral-pos_iff : {μ : Measure α} {f : α → ℝ≥0∞} (hf : Measurable f) {s : Set α}
-      → 𝟘 < ∫⁻∈∂ s μ f ↔ 𝟘 < ⟦ μ ⟧ (Function.support f ∩ s)
-  set_lintegral-pos_iff {μ} hf {s} =
-      rw (Measure.restrict_apply (MeasurableSet.support hf)) at
-        (lintegral-pos_iff_support {μ = Measure.restrict μ s} hf)
-
-  -- If `f` has finite integral, then `∫⁻∈∂ s μ λ x. f x` is absolutely continuous in `s`: it tends
-  -- to zero as `μ s` tends to zero. This lemma states this fact in terms of `ε` and `δ`.
-  pub exists_pos-set_lintegral-lt_of_measure-lt :
-      {μ : Measure α} {f : α → ℝ≥0∞} (h : ∫⁻∂ μ f ≢ ∞) {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-      → ∃ λ (δ : ℝ≥0∞). δ > 𝟘 × ((s : Set α) → ⟦ μ ⟧ s < δ → ∫⁻∈∂ s μ f < ε)
-  exists_pos-set_lintegral-lt_of_measure-lt {μ} {f} h hε =
-      obtain (exists_between (pos_iff_ne-zero.1 hε)) λ ε₂ h2. obtain (exists_between h2.0) λ ε₁ h1.
-        obtain (exists_SimpleFunc_forall_lintegral-sub-lt_of_pos h (ne_of_gt h1.0)) λ φ hφ.
-          obtain (SimpleFunc.exists_forall_le φ) λ C hC. ∣ ((ε₂ - ε₁) / ↑ℝ≥0∞ C,
-            (EnnReal.div-pos_iff.1 (ne_of_gt (tsub-pos_iff_lt.1 h1.1), EnnReal.coe-ne-top),
-            λ s hs. lt_of_le_of_lt (key ε₁ ε₂ φ C h1.1 hφ.1 hC s hs) h2.1)) ∣₁
-    where
-      lef : (g k : SimpleFunc α ℝ≥0∞)
-          → ((a : α) → ⟦ g ⟧ a ≤ ⟦ k ⟧ a)
-          → El (◌≤ᵖ◌ ⦃i = SimpleFunc.has_le⦄ g k)
-      lef g k hle = unfold ◌≤ᵖ◌ in in_all hle
-
-      c1 : (s : Set α) (φ ψ : SimpleFunc α ℝ≥0)
-          → SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ ψ) (Measure.restrict μ s)
-            ≤ SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ φ) (Measure.restrict μ s)
-              + SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ (ψ - φ)) (Measure.restrict μ s)
-      c1 s φ ψ =
-          rw (← SimpleFunc.add-lintegral (SimpleFunc.map ↑ℝ≥0∞◌ φ) (SimpleFunc.map ↑ℝ≥0∞◌ (ψ - φ)),
-              ← SimpleFunc.map-add EnnReal.coe-add φ (ψ - φ))
-            (SimpleFunc.lintegral_mono
-              (lef _ _ λ a.
-                unfold DFunLike.coe SimpleFunc.bind SimpleFunc.const SimpleFunc.map
-                  SimpleFunc.seq in
-                EnnReal.coe-le-coe.1 (rw (add-tsub-eq-max {α = ℝ≥0}) le-sup_right))
-              le_rfl)
-
-      c2 : (s : Set α) (g : SimpleFunc α ℝ≥0∞)
-          → SimpleFunc.lintegral g (Measure.restrict μ s) ≤ SimpleFunc.lintegral g μ
-      c2 s g = SimpleFunc.lintegral_mono (lef g g λ a. le_rfl) Measure.restrict-le_self
-
-      c3 : (s : Set α) (φ : SimpleFunc α ℝ≥0) (C : ℝ≥0) (hC : (x : α) → ⟦ φ ⟧ x ≤ C)
-          → SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ φ) (Measure.restrict μ s)
-            ≤ SimpleFunc.lintegral (SimpleFunc.const α (↑ℝ≥0∞ C)) (Measure.restrict μ s)
-      c3 s φ C hC =
-          SimpleFunc.lintegral_mono
-            (lef _ _ λ x.
-              unfold DFunLike.coe SimpleFunc.bind SimpleFunc.const SimpleFunc.map in
-              EnnReal.coe-le-coe.1 (hC x))
-            le_rfl
-
-      c4 : (s : Set α) (C : ℝ≥0)
-          → SimpleFunc.lintegral (SimpleFunc.const α (↑ℝ≥0∞ C)) (Measure.restrict μ s)
-            ≡ ↑ℝ≥0∞ C * ⟦ μ ⟧ s
-      c4 s C =
-          unfold DFunLike.coe SimpleFunc.const in
-          sym (
-            SimpleFunc.lintegral-eq-lintegral (SimpleFunc.const α (↑ℝ≥0∞ C)) (Measure.restrict μ s))
-          ∙ lintegral-const (↑ℝ≥0∞ C)
-          ∙ ap (↑ℝ≥0∞ C *◌)
-              (Measure.restrict_apply MeasurableSet.univ ∙ ap (λ t. ⟦ μ ⟧ t) (Set.univ-inter s))
-
-      c5 : (ε₁ ε₂ : ℝ≥0∞) (C : ℝ≥0) (h12 : ε₁ < ε₂) → ↑ℝ≥0∞ C * ((ε₂ - ε₁) / ↑ℝ≥0∞ C) + ε₁ ≤ ε₂
-      c5 ε₁ ε₂ C h12 =
-          rw (tsub-add_cancel_of_le (le_of_lt h12)) at
-            (add-le-add (EnnReal.mul-div-le {a = ↑ℝ≥0∞ C} {b = ε₂ - ε₁}) (le_refl ε₁))
-
-      key :
-          (ε₁ ε₂ : ℝ≥0∞) (φ : SimpleFunc α ℝ≥0) (C : ℝ≥0) (h12 : ε₁ < ε₂)
-          (hφ : (ψ : SimpleFunc α ℝ≥0)
-            → ((x : α) → ↑ℝ≥0∞ ⟦ ψ ⟧ x ≤ f x)
-            → SimpleFunc.lintegral (SimpleFunc.map ↑ℝ≥0∞◌ (ψ - φ)) μ < ε₁)
-          (hC : (x : α) → ⟦ φ ⟧ x ≤ C) (s : Set α) (hs : ⟦ μ ⟧ s < (ε₂ - ε₁) / ↑ℝ≥0∞ C)
-          → ∫⁻∈∂ s μ f ≤ ε₂
-      key ε₁ ε₂ φ C h12 hφ hC s hs = rw (lintegral-eq_nn_real f (Measure.restrict μ s)) (
-          i_sup-le_iff.1 λ ψ. i_sup-le_iff.1 λ hψ. le_trans (c1 s φ ψ) (
-            le_trans
-              (add-le-add (c3 s φ C hC)
-                (le_trans (c2 s (SimpleFunc.map ↑ℝ≥0∞◌ (ψ - φ))) (le_of_lt (hφ ψ λ x. hψ ⬝ x))))
-              (rw (c4 s C) (
-                le_trans (add-le-add (mul-le-mul' le_rfl (le_of_lt hs)) le_rfl) (c5 ε₁ ε₂ C h12)))))
-
-pub lintegral-eq-zero_iff'ᵖ {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f : α → ℝ≥0∞}
-    (hf : AeMeasurable f μ)
-    → ∫⁻∂ μ f ≡ᵖ 𝟘 ≡ f =ᵐᵖ⟨ μ ⟩ 𝟘
-lintegral-eq-zero_iff'ᵖ hf = eqv (lintegral-eq-zero_iff' hf)
-
-pub mod Tendsto where
-  -- If `f` has finite integral, then `∫⁻∈∂ s μ λ x. f x` is absolutely continuous in `s`: it tends
-  -- to zero as `μ s` tends to zero.
-  pub set_lintegral-zero {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {μ : Measure α} {f : α → ℝ≥0∞} (h : ∫⁻∂ μ f ≢ ∞) {l : Filter ι} {s : ι → Set α}
-      (hl : Tendsto (⟦ μ ⟧ ∘ s) l (𝓝 𝟘))
-      → Tendsto (λ i. ∫⁻∈∂ (s i) μ f) l (𝓝 𝟘)
-  set_lintegral-zero h {s} hl =
-      simp (EnnReal.nhds-zero, ← λ (a : ℝ≥0∞). pos_iff_ne-zeroᵖ {a = a}, i_inf, principal,
-          Set.mem-Iioᵖ)
-        λ ε ε0.
-          obtain (exists_pos-set_lintegral-lt_of_measure-lt h {ε = ε} (ne_of_gt (dec ε0)))
-            λ (δ : ℝ≥0∞) (δ0, hδ).
-              Eventually.mono
-                ((simp (EnnReal.nhds-zero, ← λ (a : ℝ≥0∞). pos_iff_ne-zeroᵖ {a = a}, i_inf,
-                      principal, Set.mem-Iioᵖ)
-                    at hl)
-                  δ δ0)
-                λ i. out_all (enc (hδ (s i)))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-  pub lintegral-smul-measure {κ} :
-      {R : Type κ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
-      {μ : Measure α} (c : R) (f : α → ℝ≥0∞)
-      → ∫⁻∂ (c • μ) f ≡ c • ∫⁻∂ μ f
-  lintegral-smul-measure {μ} c f =
-      lintegral_def (c • μ) f
-      ∙ ap i_sup (
-          fun_ext λ g.
-            ap i_sup (fun_ext λ _. SimpleFunc.lintegral-smul g c)
-            ∙ sym (EnnReal.smul-i_sup (λ _. SimpleFunc.lintegral g μ) c))
-      ∙ sym (EnnReal.smul-i_sup (λ g. ⨆ λ (_ : El (⟦ g ⟧ ≤ᵖ f)). SimpleFunc.lintegral g μ) c)
-      ∙ ap (λ x. c • x) (sym (lintegral_def μ f))
-
-  pub set_lintegral-smul-measure {κ} :
-      {R : Type κ} ⦃cR : Coded R⦄ ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
-      {μ : Measure α} (c : R) (f : α → ℝ≥0∞) (s : Set α)
-      → ∫⁻∈∂ s (c • μ) f ≡ c • ∫⁻∈∂ s μ f
-  set_lintegral-smul-measure {μ} c f s =
-      rw (Measure.restrict-smul c μ s) (lintegral-smul-measure c f)
-
-  pub lintegral-zero-measure : (f : α → ℝ≥0∞) → ∫⁻∂ (𝟘 {α = Measure α}) f ≡ 𝟘
-  lintegral-zero-measure f =
-      simp (lintegral_def, SimpleFunc.lintegral-zero, EnnReal.i_sup-zero) refl
-
-  pub lintegral-add-measure : (f : α → ℝ≥0∞) (μ ν : Measure α) → ∫⁻∂ (μ + ν) f ≡ ∫⁻∂ μ f + ∫⁻∂ ν f
-  unfolding DFunLike.coe SimpleFunc.bind SimpleFunc.const SimpleFunc.map SimpleFunc.seq ◌≤ᵖ◌
-  lintegral-add-measure f μ ν =
-      simp (lintegral_def, SimpleFunc.lintegral-add, i_sup-Subtype')
-        (sym (
-          EnnReal.i_sup-add-i_sup λ (φ, hφ) (ψ, hψ). ∣ ((φ ⊔ ψ, sup-le {c = f} (dec hφ) (dec hψ)),
-            add-le-add {α = EnnReal}
-              (SimpleFunc.lintegral_mono (le-sup_left {a = φ} {b = ψ}) (le_refl μ))
-              (SimpleFunc.lintegral_mono (le-sup_right {a = φ} {b = ψ}) (le_refl ν))) ∣₁))
-
-  pub lintegral-finset_sum-measure {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : α → ℝ≥0∞) (μ : ι → Measure α)
-      → ∫⁻∂ (∑∈ s μ) f ≡ ∑∈ s λ i. ∫⁻∂ (μ i) f
-  unfolding DFunLike.coe
-  lintegral-finset_sum-measure s f μ =
-      let F : AddMonoidHom (Measure α) ℝ≥0∞ =
-        AddMonoidHom.mk
-          (record { to_fun = λ ν. ∫⁻∂ ν f; map_zero'' = in_eq (lintegral-zero-measure f) })
-          λ x y. in_eq (lintegral-add-measure f x y) in
-      map-sum F μ s
-
-  pub lintegral-sum-measure {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (f : α → ℝ≥0∞) (μ : ι → Measure α)
-      → ∫⁻∂ (Measure.sum μ) f ≡ ∑' λ (i : ι). ∫⁻∂ (μ i) f
-  lintegral-sum-measure f μ =
-      lintegral_def (Measure.sum μ) f
-      ∙ ap i_sup (
-          fun_ext λ g. ap i_sup (
-            fun_ext λ _.
-              SimpleFunc.lintegral-sum g μ
-              ∙ EnnReal.tsum-eq-i_sup-sum
-              ∙ ap i_sup (fun_ext λ s. sym (SimpleFunc.lintegral-finset_sum g μ s))))
-      ∙ ap i_sup (fun_ext λ g. i_sup_comm)
-      ∙ i_sup_comm
-      ∙ ap i_sup (fun_ext λ s. sym (lintegral_def (∑∈ s μ) f) ∙ lintegral-finset_sum-measure s f μ)
-      ∙ sym EnnReal.tsum-eq-i_sup-sum
-
-pub mod HasSum where
-  pub lintegral-measure {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃msα : MeasurableSpace α⦄
-      (f : α → ℝ≥0∞) (μ : ι → Measure α)
-      → HasSumᵘ (λ (i : ι). ∫⁻∂ (μ i) f) (∫⁻∂ (Measure.sum μ) f)
-  lintegral-measure f μ = search (lintegral-sum-measure, EnnReal.summable, Summable.has_sum)
+    pub lintegral-Finset :
+        (s : Finset α) (f : α → ℝ≥0∞) → ∫⁻∈∂ ⟦ s ⟧ μ f ≡ ∑∈ s λ x. f x * ⟦ μ ⟧ ｛ x ｝ˢ
+    lintegral-Finset s f =
+        rw (lintegral-Countable f (Finset.Countable-to_set s))
+          (Finset.tsum-subtype' s λ x. f x * ⟦ μ ⟧ ｛ x ｝ˢ)
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub lintegral_of_IsEmpty :
-      ⦃msα : MeasurableSpace α⦄ ⦃empα : IsEmpty α⦄ (μ : Measure α) (f : α → ℝ≥0∞) → ∫⁻∂ μ f ≡ 𝟘
-  lintegral_of_IsEmpty μ f =
-      rw (Meta.FastSubsingleton.elim ⦃h = Meta.FastSubsingleton.mk⦄ μ 𝟘) (lintegral-zero-measure f)
+  mod _ ⦃msα : MeasurableSpace α⦄ where
+    pub lintegral-Fintype :
+        ⦃msα' : MeasurableSingletonClass α⦄ ⦃ftα : Fintype α⦄ {μ : Measure α} (f : α → ℝ≥0∞)
+        → ∫⁻∂ μ f ≡ ∑ λ (x : α). f x * ⟦ μ ⟧ ｛ x ｝ˢ
+    lintegral-Fintype {μ} f =
+        sym (ap (λ t. ∫⁻∂ t f) Measure.restrict-univ)
+        ∙ ap (λ t. ∫⁻∈∂ t μ f) (sym Finset.coe-univ)
+        ∙ lintegral-Finset Finset.univ f
 
-  mod _ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
-    pub set_lintegral-empty : (f : α → ℝ≥0∞) → ∫⁻∈∂ ∅ μ f ≡ 𝟘
-    set_lintegral-empty f = rw (Measure.restrict-empty, lintegral-zero-measure)
+    pub lintegral-Unique :
+        ⦃uqα : Unique α⦄ {μ : Measure α} (f : α → ℝ≥0∞) → ∫⁻∂ μ f ≡ f default * ⟦ μ ⟧ Set.univ
+    lintegral-Unique f =
+        lintegral_congr
+          (λ x. out_eq ((Unique.forall_iff {p = λ y. El (f y ≡ᵖ f default)}).1 in_refl x))
+        ∙ lintegral-const (f default)
 
-    pub set_lintegral-univ : (f : α → ℝ≥0∞) → ∫⁻∈∂ Set.univ μ f ≡ ∫⁻∂ μ f
-    set_lintegral-univ f = rw Measure.restrict-univ refl
+    -- If `μ` is an s-finite measure, then for any function `f`
+    -- there exists a measurable function `g ≤ f`
+    -- that has the same Lebesgue integral over every set.
+    --
+    -- For the integral over the whole space, the statement is true without extra assumptions,
+    -- see `exists_Measurable-le-lintegral-eq`.
+    -- See also `Measure.restrict-to_measurable_of_SFinite` for a similar result.
+    pub exists_Measurable-le_forall_set_lintegral-eq :
+        (μ : Measure α) ⦃sfμ : SFinite μ⦄ (f : α → ℝ≥0∞)
+        → ∃ λ (g : α → ℝ≥0∞). Measurable g × (g ≤ f × ((s : Set α) → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g))
+    unfolding DFunLike.coe SimpleFunc.bind SimpleFunc.const SimpleFunc.map upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_Measurable-le_forall_set_lintegral-eq μ ⦃sfμ⦄ f =
+        obtain
+          (choose_all λ n. fin (sfinite_seq μ n) ⦃hν = is_finite_measure_sfinite_seq ⦃h = sfμ⦄ n⦄)
+          λ G hG. ∣ (λ x. ⨆ λ n. G n x, (Measurable.i_sup λ n. hG n ⬝₀,
+            (in_all λ x. i_sup-le {α = ℝ≥0∞} λ n. (hG n ⬝₁ ⬝₀) ⬝ x,
+            λ s.
+              le_antisymm
+                (rw (← sum-sfinite_seq μ, Measure.restrict-sum_of_Countable, lintegral-sum-measure,
+                    lintegral-sum-measure)
+                  (EnnReal.tsum-le-tsum λ n.
+                    le_trans {α = ℝ≥0∞} (hG n ⬝₁ ⬝₁ ⬝ s)
+                      (lintegral_mono (in_all λ x. le-i_sup (λ k. G k x) n))))
+                (lintegral_mono (in_all λ x. i_sup-le {α = ℝ≥0∞} λ n. (hG n ⬝₁ ⬝₀) ⬝ x))))) ∣₁
+      where
+        choose_all : {P : ℕ → (α → ℝ≥0∞) → Ω}
+            → ((n : ℕ) → ∃ λ (g : α → ℝ≥0∞). El (P n g))
+            → ∃ λ (G : ℕ → α → ℝ≥0∞). (n : ℕ) → El (P n (G n))
+        choose_all h = ∣ (λ n. Classical.choose (in_exists (h n)),
+            λ n. Classical.choose_spec (in_exists (h n))) ∣₁
 
-    pub set_lintegral-measure-zero : (s : Set α) (f : α → ℝ≥0∞) (hs' : ⟦ μ ⟧ s ≡ 𝟘) → ∫⁻∈∂ s μ f ≡ 𝟘
-    set_lintegral-measure-zero s f hs' =
-        rw (Measure.restrict-eq-zero.1 hs') (lintegral-zero-measure f)
+        hex : (ν : Measure α) (n : ℕ)
+            → ∃ λ (g : α → ℝ≥0∞). El (
+                Measurableᵖ g
+                ∧ᵖ ((g ≤ᵖ λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ n)))
+                    ∧ᵖ (∫⁻∂ ν (λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ n))) ≡ᵖ ∫⁻∂ ν g)))
+        hex ν n =
+            ∥∥₁_map (exists_Measurable-le-lintegral-eq ν λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ n)))
+              λ (g, h). (g, in_and h.0 (in_and h.1.0 (in_eq h.1.1)))
 
-  pub lintegral-rw₁ {κ} :
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f f' : α → β}
-      (h : f =ᵐ⟨ μ ⟩ f') (g : β → ℝ≥0∞)
-      → ∫⁻∂ μ (λ a. g (f a)) ≡ ∫⁻∂ μ λ a. g (f' a)
-  unfolding EventuallyEqᵖ
-  lintegral-rw₁ h g = lintegral_congr_ae (Eventually.mono h λ a e. in_eq (ap g (out_eq e)))
+        fin : (ν : Measure α) ⦃hν : IsFiniteMeasure ν⦄
+            → ∃ λ (g : α → ℝ≥0∞).
+              El (Measurableᵖ g ∧ᵖ ((g ≤ᵖ f) ∧ᵖ ∀ᵖ λ (s : Set α). ∫⁻∈∂ s ν f ≤ᵖ ∫⁻∈∂ s ν g))
+        fin ν = obtain (choose_all (hex ν)) λ H hH. ∣ (λ x. ⨆ λ n. H n x,
+            in_and (Measurable.i_sup λ n. hH n ⬝₀) (
+              in_and
+                (in_all λ x.
+                  i_sup-le {α = ℝ≥0∞}
+                    λ n. le_trans {α = ℝ≥0∞} ((hH n ⬝₁ ⬝₀) ⬝ x) (min-le_left {α = ℝ≥0∞} _ _))
+                (in_all λ s. rw (lintegral-eq_nn_real f (Measure.restrict ν s)) (
+                  i_sup₂-le {α = ℝ≥0∞} λ ψ hψ.
+                    obtain {α = ℝ≥0}
+                      (Set.Nonempty.unfold {s = upper_bounds (SetLike.coe (SimpleFunc.range ψ))}
+                        unfold BddAboveᵖ in Finset.bdd_above (SimpleFunc.range ψ))
+                      λ C hC.
+                        le_trans {b = ∫⁻∈∂ s ν λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ ⌈ C ⌉₊))}
+                          (rw (← SimpleFunc.lintegral-eq-lintegral) (
+                            lintegral_mono (
+                              in_all λ a. le-min {α = ℝ≥0∞} (hψ ⬝ a) (
+                                EnnReal.coe-le-coe.1 (
+                                  le_trans {α = ℝ≥0}
+                                    (unfold Set in
+                                      hC
+                                      ⬝ (⟦ ψ ⟧ a)
+                                      ⬝ Finset.mem-coe.1 (SimpleFunc.mem-range_self ψ a))
+                                    (Nat.le-ceil C))))))
+                          (le_trans {α = ℝ≥0∞}
+                            (EnnReal.le_of_add-le-add_right
+                              (ne_of_lt (
+                                IsFiniteMeasure.lintegral-lt-top_of_bounded_to_enn_real
+                                  (Measure.restrict ν ((to_measurable ν s) ᶜ))
+                                  {f = λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ ⌈ C ⌉₊))}
+                                  (∣ (ℕ↑ ⌈ C ⌉₊, λ x. min-le_right {α = ℝ≥0∞} _ _) ∣₁)))
+                              (rw
+                                (← Measure.restrict-to_measurable_of_SFinite
+                                    ⦃sfμ = sfinite_of_sigma_finite
+                                      ⦃sfμ = IsFiniteMeasure.to_sigma_finite ν⦄⦄
+                                    s,
+                                  lintegral-add-compl (λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ ⌈ C ⌉₊)))
+                                    (MeasurableSet.to_measurable ν s),
+                                  out_eq (hH ⌈ C ⌉₊ ⬝₁ ⬝₁),
+                                  ← lintegral-add-compl (λ a. H ⌈ C ⌉₊ a)
+                                    (MeasurableSet.to_measurable ν s))
+                                (add-le-add {α = ℝ≥0∞} (le_rfl {α = ℝ≥0∞})
+                                  (lintegral_mono (hH ⌈ C ⌉₊ ⬝₁ ⬝₀)))))
+                            (lintegral_mono (in_all λ x. le-i_sup (λ k. H k x) ⌈ C ⌉₊))))))) ∣₁
 
-pub lintegral-rw₂ {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-    ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f₁ f₁' : α → β} {f₂ f₂' : α → γ} (h₁ : f₁ =ᵐ⟨ μ ⟩ f₁')
-    (h₂ : f₂ =ᵐ⟨ μ ⟩ f₂') (g : β → γ → ℝ≥0∞)
-    → ∫⁻∂ μ (λ a. g (f₁ a) (f₂ a)) ≡ ∫⁻∂ μ λ a. g (f₁' a) (f₂' a)
-unfolding EventuallyEqᵖ
-lintegral-rw₂ h₁ h₂ g = lintegral_congr_ae (
-    Eventually.mp h₁
-      (Eventually.mono h₂ λ a e₂. in_all λ e₁. in_eq (ap₂ g (out_eq e₁) (out_eq e₂))))
+    -- In a sigma-finite measure space, there exists an integrable function which is
+    -- positive everywhere (and with an arbitrarily small integral).
+    pub exists_pos-lintegral-lt_of_SigmaFinite :
+        (μ : Measure α) ⦃sfμ : SigmaFinite μ⦄ {ε : ℝ≥0∞} (ε0 : ε ≢ 𝟘)
+        → ∃ λ (g : α → ℝ≥0). ((x : α) → 𝟘 < g x) × (Measurable g × ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (g x)) < ε)
+    exists_pos-lintegral-lt_of_SigmaFinite μ ε0 =
+        let this : (n : ℕ) → ⟦ μ ⟧ (disjointed (spanning_sets μ) n) < ∞ = λ n.
+          lt_of_le_of_lt (measure_mono (disjointed-subset (spanning_sets μ) n))
+            (measure-spanning_sets-lt-top μ n) in
+        obtain
+          (EnnReal.exists_pos-tsum-mul-lt_of_Countable ε0
+            (λ (i : ℕ). ⟦ μ ⟧ (disjointed (spanning_sets μ) i)) λ n. ne_of_lt (this n))
+          λ (δ : ℕ → ℝ≥0) (δpos, δsum).
+            let hN_meas = MeasurableSet.spanning_sets_index μ in
+            let hNs = preimage-spanning_sets_index-singleton μ in
+            ∣ (δ ∘ spanning_sets_index μ, (λ x. δpos (spanning_sets_index μ x),
+              (Measurable.comp (Measurable.from_nat {f = δ}) hN_meas,
+              simp
+                (lintegral-comp (Measurable.coe-NnReal-EnnReal (Measurable.from_nat {f = δ}))
+                  hN_meas)
+                (via δsum (
+                  simp (lintegral-Countable',
+                    λ (a : ℕ).
+                      Measure.map_apply {μ = μ} (MeasurableSet.spanning_sets_index μ)
+                        (MeasurableSpace.MeasurableSet-top {s = ｛ a ｝ˢ}),
+                    hNs, mul_comm {G = ℝ≥0∞} _)))))) ∣₁
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-  mod _ {μ : Measure α} where
-    pub lintegral-indicator-le :
-        (f : α → ℝ≥0∞) (s : Set α) → ∫⁻∂ μ (λ a. Set.indicator s f a) ≤ ∫⁻∈∂ s μ f
-    unfolding SimpleFunc.lintegral
-    lintegral-indicator-le f s =
-        rw (lintegral_def μ (Set.indicator s f), lintegral_def)
-          (i_sup-le λ g. i_sup-le λ hg.
-            let h : ⟦ g ⟧ ≤ f = le_trans hg (Set.indicator-le_self s f) in
-            le-i_sup_of_le g (
-              le-i_sup_of_le h (
-                le_of_eq (
-                  rw SimpleFunc.lintegral-restrict
-                    let e_f : ◌≡◌ (λ x. x * ⟦ μ ⟧ (⟦ g ⟧ ⁻¹' ｛ x ｝ˢ))
-                          λ y. y * ⟦ μ ⟧ (⟦ g ⟧ ⁻¹' ｛ y ｝ˢ ∩ s) =
-                        fun_ext λ t.
-                          by_em (t ≡ 𝟘)
-                            (λ H. rw (H, zero-mul (⟦ μ ⟧ (⟦ g ⟧ ⁻¹' ｛ 𝟘 ｝ˢ)), zero-mul _))
-                            λ H.
-                              let fiber = ⟦ g ⟧ ⁻¹' ｛ t ｝ˢ in
-                              ap (t *◌) (
-                                ap ⟦ μ ⟧ {x = fiber} {y = fiber ∩ s} (
-                                  Set.ext λ x.
-                                    simp (Set.mem-preimage, Set.mem-singleton_iff,
-                                        Set.mem-inter_iff, iff_self_and)
-                                      λ a.
-                                        let hx : ⟦ g ⟧ x ≤ Set.indicator s f x =
-                                          unfold ◌≤ᵖ◌ in hg ⬝ x in
-                                        Contrapose.contrapose₂
-                                          (λ H.
-                                            nonpos_iff_eq-zero.0
-                                              (rw (Set.indicator_of_not_mem H f) at hx))
-                                          (rw (← a) at H))) in
-                      ap (∑∈ (SimpleFunc.range g)) e_f))))
-
-    pub lintegral-indicator : {s : Set α} (hs : MeasurableSet s) (f : α → ℝ≥0∞)
-        → ∫⁻∂ μ (λ a. Set.indicator s f a) ≡ ∫⁻∈∂ s μ f
-    unfolding ◌≤ᵖ◌
-    lintegral-indicator {s} hs f = le_antisymm (lintegral-indicator-le f s) (
-        simp (lintegral_def, ← SimpleFunc.restrict-lintegral-eq-lintegral-restrict _ hs,
-            i_sup-Subtype')
-          (i_sup_mono' {α = ℝ≥0∞} λ (φ, hφ). ∣ ((SimpleFunc.restrict φ s,
-              rw (SimpleFunc.coe-restrict φ hs)
-                (in_all λ x. Set.indicator-le-indicator {M = EnnReal} (hφ ⬝ x))),
-            le_rfl {α = ℝ≥0∞}) ∣₁))
-
-    pub lintegral-indicator₀ : {s : Set α} (hs : NullMeasurableSet s μ) (f : α → ℝ≥0∞)
-        → ∫⁻∂ μ (λ a. Set.indicator s f a) ≡ ∫⁻∈∂ s μ f
-    lintegral-indicator₀ {s} hs f =
-        rw
-          (← lintegral_congr_ae
-              (indicator-ae-eq_of_ae-eq-Set (NullMeasurableSet.to_measurable-ae-eq hs)),
-            lintegral-indicator (MeasurableSet.to_measurable μ s) f,
-            Measure.restrict_congr_Set (NullMeasurableSet.to_measurable-ae-eq hs))
-          refl
-
-  mod _ {μ : Measure α} where
-    pub set_lintegral-indicator₀ :
-        (f : α → ℝ≥0∞) {s t : Set α} (hs : NullMeasurableSet s (Measure.restrict μ t))
-        → ∫⁻∈∂ t μ (λ a. Set.indicator s f a) ≡ ∫⁻∈∂ (s ∩ t) μ f
-    set_lintegral-indicator₀ f hs =
-        rw (lintegral-indicator₀ hs f, Measure.restrict-restrict₀ hs) refl
-
-    pub set_lintegral-indicator : {s t : Set α} (hs : MeasurableSet s) (f : α → ℝ≥0∞)
-        → ∫⁻∈∂ t μ (λ a. Set.indicator s f a) ≡ ∫⁻∈∂ (s ∩ t) μ f
-    set_lintegral-indicator hs f =
-        search (set_lintegral-indicator₀, MeasurableSet.null_measurable_set)
-
-    pub lintegral-indicator-const-le :
-        (s : Set α) (c : ℝ≥0∞) → ∫⁻∂ μ (λ a. Set.indicator s (λ _. c) a) ≤ c * ⟦ μ ⟧ s
-    lintegral-indicator-const-le s c =
-        grind (lintegral-indicator-le, set_lintegral-const, le_trans, le_of_eq)
-
-    pub lintegral-indicator-const₀ : {s : Set α} (hs : NullMeasurableSet s μ) (c : ℝ≥0∞)
-        → ∫⁻∂ μ (λ a. Set.indicator s (λ _. c) a) ≡ c * ⟦ μ ⟧ s
-    lintegral-indicator-const₀ {s} hs c =
-        rw (lintegral-indicator₀ hs λ _. c, set_lintegral-const s c)
-
-    pub lintegral-indicator-const : {s : Set α} (hs : MeasurableSet s) (c : ℝ≥0∞)
-        → ∫⁻∂ μ (λ a. Set.indicator s (λ _. c) a) ≡ c * ⟦ μ ⟧ s
-    lintegral-indicator-const hs c =
-        search (lintegral-indicator-const₀, MeasurableSet.null_measurable_set)
-
-    pub set_lintegral-eq_of_support-subset :
-        {s : Set α} {f : α → ℝ≥0∞} (hsf : Function.support f ⊆ s) → ∫⁻∈∂ s μ f ≡ ∫⁻∂ μ f
-    unfolding Set.indicator
-    set_lintegral-eq_of_support-subset {s} {f} hsf = le_antisymm (set_lintegral-le-lintegral s f) (
+  pub univ-le_of_forall_fin_meas-le :
+      {m m0 : MeasurableSpace α} {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0)
+      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (C : ℝ≥0∞) {f : Set α → ℝ≥0∞}
+      (hf : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s ≢ ∞ → f s ≤ C)
+      (h_F_lim : (S : ℕ → Set α)
+        → ((n : ℕ) → MeasurableSet⟬ m ⟭ (S n))
+        → Monotone S
+        → f (⋃ S) ≤ ⨆ λ (n : ℕ). f (S n))
+      → f Set.univ ≤ C
+  univ-le_of_forall_fin_meas-le {m} {μ} hm C hf h_F_lim =
+      rw (← i_union-spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm)) (
         le_trans
-          (le_of_eq (
-            ap (∫⁻∂ μ) (
-              fun_ext λ x.
-                by_em (x ∈ s) (λ h. rw (ite-eq_left h))
-                  λ h. rw (ite-eq_right h) (Function.support-subset_iff'.0 hsf x h))))
-          (lintegral-indicator-le f s))
+          (h_F_lim (spanning_sets {m0 = m} (Measure.trim μ hm))
+            (MeasurableSet.spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm))
+            (Monotone.spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm)))
+          (i_sup-le λ n. hf _ (MeasurableSet.spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm) n) (
+            ne_of_lt (
+              lt_of_le_of_lt (le-trim hm)
+                (measure-spanning_sets-lt-top ⦃m0 = m⦄ (Measure.trim μ hm) n)))))
 
-    pub set_lintegral-eq-const : {f : α → ℝ≥0∞} (hf : AeMeasurable f μ) (r : ℝ≥0∞)
-        → ∫⁻∈∂ (set_of λ x. f x ≡ᵖ r) μ f ≡ r * ⟦ μ ⟧ (set_of λ x. f x ≡ᵖ r)
-    unfolding Set Set.singleton ◌∈ᵖ◌
-    set_lintegral-eq-const hf r =
-        rw
-          (set_lintegral_congr_fun₀ {g = λ _. r}
-              (AeMeasurable.NullMeasurableSet-preimage hf (measurable_set-singleton r))
-              (EqOn.fold λ x. dec),
-            lintegral-const, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter)
+  mod _ {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} (hm : m ≤ m0)
+      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (C : ℝ≥0∞) {f : α → ℝ≥0∞}
+      (hf : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s ≢ ∞ → ∫⁻∈∂ s μ f ≤ C) where
+    -- If the Lebesgue integral of a function is bounded by some constant on all sets with finite
+    -- measure in a sub-σ-algebra and the measure is σ-finite on that sub-σ-algebra, then the
+    -- integral over the whole space is bounded by that same constant.
+    pub lintegral-le_of_forall_fin_meas-trim-le : ∫⁻∂ μ f ≤ C
+    lintegral-le_of_forall_fin_meas-trim-le = rw (← Measure.restrict-univ {μ = μ}) (
+        univ-le_of_forall_fin_meas-le hm C hf λ S _ hS.
+          rw (set_lintegral-i_union_of_Directed f (Directed.of_IsDirected-le (Monotone.unfold hS)))
+            (le_refl _))
 
-pub lintegral-indicator-one-le {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} (s : Set α)
-    → ∫⁻∂ μ (λ a. Set.indicator s 𝟙 a) ≤ ⟦ μ ⟧ s
-lintegral-indicator-one-le s = grind (lintegral-indicator-const-le, le_trans, le_of_eq, one-mul)
+    pub lintegral-le_of_forall_fin_meas-le_of_measurable : ∫⁻∂ μ f ≤ C
+    lintegral-le_of_forall_fin_meas-le_of_measurable = lintegral-le_of_forall_fin_meas-trim-le
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
-  pub lintegral-indicator-fun-one-le :
-      (s : Set α) → ∫⁻∂ μ (λ a. Set.indicator s (λ _. 𝟙) a) ≤ ⟦ μ ⟧ s
-  lintegral-indicator-fun-one-le s = lintegral-indicator-one-le _
+  -- If the Lebesgue integral of a function is bounded by some constant on all sets with finite
+  -- measure and the measure is σ-finite, then the integral over the whole space is bounded by that
+  -- same constant.
+  pub lintegral-le_of_forall_fin_meas-le :
+      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄ (C : ℝ≥0∞) {f : α → ℝ≥0∞}
+      (hf : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s ≢ ∞ → ∫⁻∈∂ s μ f ≤ C)
+      → ∫⁻∂ μ f ≤ C
+  lintegral-le_of_forall_fin_meas-le ⦃sfμ⦄ C hf =
+      lintegral-le_of_forall_fin_meas-trim-le le_rfl
+        ⦃sfμhm = subst SigmaFinite (sym trim-eq_self) sfμ⦄ C hf
 
-  pub lintegral-indicator-one₀ :
-      {s : Set α} (hs : NullMeasurableSet s μ) → ∫⁻∂ μ (λ a. Set.indicator s 𝟙 a) ≡ ⟦ μ ⟧ s
-  lintegral-indicator-one₀ hs = simp (lintegral-indicator-const₀, one-mul {M = ℝ≥0∞})
-
-  pub lintegral-indicator-fun-one₀ :
-      {s : Set α} (hs : NullMeasurableSet s μ) → ∫⁻∂ μ (λ a. Set.indicator s (λ _. 𝟙) a) ≡ ⟦ μ ⟧ s
-  lintegral-indicator-fun-one₀ hs = lintegral-indicator-one₀ hs
-
-  pub lintegral-indicator-one :
-      {s : Set α} (hs : MeasurableSet s) → ∫⁻∂ μ (λ a. Set.indicator s 𝟙 a) ≡ ⟦ μ ⟧ s
-  lintegral-indicator-one {s} hs = rw (lintegral-indicator hs λ _. 𝟙, lintegral-const 𝟙,
-      Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s, one-mul (⟦ μ ⟧ s))
-
-  pub lintegral-indicator-fun-one :
-      {s : Set α} (hs : MeasurableSet s) → ∫⁻∂ μ (λ a. Set.indicator s (λ _. 𝟙) a) ≡ ⟦ μ ⟧ s
-  lintegral-indicator-fun-one hs = lintegral-indicator-one hs
-
-pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α}
-      (ν : Measure α) where
-    pub ext_iff_lintegral : μ ≡ ν ↔ ((f : α → ℝ≥0∞) → Measurable f → ∫⁻∂ μ f ≡ ∫⁻∂ ν f)
-    ext_iff_lintegral = (λ h f _. ap (λ ν'. ∫⁻∂ ν' f) h,
-        λ h. ext λ s hs.
-          sym (lintegral-indicator-one hs)
-          ∙ h (Set.indicator s 𝟙) ((Measurable.indicator-const_iff 𝟙 ⦃nzb = NeZero.one⦄).1 hs)
-          ∙ lintegral-indicator-one hs)
-
-    pub ext_of_lintegral : (hμν : (f : α → ℝ≥0∞) → Measurable f → ∫⁻∂ μ f ≡ ∫⁻∂ ν f) → μ ≡ ν
-    ext_of_lintegral hμν = (ext_iff_lintegral).1 hμν
-
-pub lintegral-i_union₀ {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-    ⦃cntβ : Countable β⦄ {μ : Measure α} {s : β → Set α} (hm : (i : β) → NullMeasurableSet (s i) μ)
-    (hd : Pairwise (AeDisjointᵖ μ on s)) (f : α → ℝ≥0∞)
-    → ∫⁻∈∂ (⋃ s) μ f ≡ ∑' λ (i : β). ∫⁻∈∂ (s i) μ f
-lintegral-i_union₀ hm hd f =
-    ap (λ ν. lintegral ν f) (Measure.restrict-i_union-ae hd hm) ∙ lintegral-sum-measure f _
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄ where
-  pub lintegral-i_union :
-      ⦃cntβ : Countable β⦄ {μ : Measure α} {s : β → Set α} (hm : (i : β) → MeasurableSet (s i))
-      (hd : Pairwise (Disjointᵖ on s)) (f : α → ℝ≥0∞)
-      → ∫⁻∈∂ (⋃ s) μ f ≡ ∑' λ (i : β). ∫⁻∈∂ (s i) μ f
-  lintegral-i_union hm hd f =
-      grind (lintegral-i_union₀, MeasurableSet.null_measurable_set, Pairwise.aedisjoint)
-
-  pub lintegral-bi_union₀ :
-      {μ : Measure α} {t : Set β} {s : β → Set α} (ht : Set.Countable t)
-      (hm : (i : β) → i ∈ t → NullMeasurableSet (s i) μ) (hd : Set.Pairwise t (AeDisjointᵖ μ on s))
-      (f : α → ℝ≥0∞)
-      → ∫⁻∈∂ (⋃∈ t s) μ f ≡ ∑' λ (i : ↥ t). ∫⁻∈∂ (s i.0) μ f
-  lintegral-bi_union₀ {μ} {t} {s} ht hm hd f =
-      let instance iht = Set.Countable.to_encodable ht in
-      rw Set.bi_union-eq-i_union (
-        lintegral-i_union₀ (SetCoe.forall'.0 hm) (Set.Pairwise.subtype t (AeDisjointᵖ μ on s) hd) f)
-
-  pub lintegral-bi_union :
-      {μ : Measure α} {t : Set β} {s : β → Set α} (ht : Set.Countable t)
-      (hm : (i : β) → i ∈ t → MeasurableSet (s i)) (hd : PairwiseDisjoint t s) (f : α → ℝ≥0∞)
-      → ∫⁻∈∂ (⋃∈ t s) μ f ≡ ∑' λ (i : ↥ t). ∫⁻∈∂ (s i.0) μ f
-  lintegral-bi_union ht hm hd f =
-      lintegral-bi_union₀ ht (λ i hi. MeasurableSet.null_measurable_set (hm i hi))
-        (PairwiseDisjoint.aedisjoint hd) f
-
-  pub lintegral-bi_union-Finset₀ :
-      {μ : Measure α} {s : Finset β} {t : β → Set α} (hd : Set.Pairwise ⟦ s ⟧ (AeDisjointᵖ μ on t))
-      (hm : (b : β) → b ∈ s → NullMeasurableSet (t b) μ) (f : α → ℝ≥0∞)
-      → ∫⁻∈∂ (⋃∈ s t) μ f ≡ ∑∈ s λ b. ∫⁻∈∂ (t b) μ f
-  unfolding ◌∈ᵖ◌
-  lintegral-bi_union-Finset₀ {μ} {s} {t} hd hm f =
-      lintegral-bi_union₀ (Finset.Countable-to_set s) (λ b h. hm b (Finset.mem-coe.0 h)) hd f
-      ∙ Finset.tsum-subtype' s λ b. ∫⁻∈∂ (t b) μ f
-
-  pub lintegral-bi_union-Finset :
-      {μ : Measure α} {s : Finset β} {t : β → Set α} (hd : PairwiseDisjoint ⟦ s ⟧ t)
-      (hm : (b : β) → b ∈ s → MeasurableSet (t b)) (f : α → ℝ≥0∞)
-      → ∫⁻∈∂ (⋃∈ s t) μ f ≡ ∑∈ s λ b. ∫⁻∈∂ (t b) μ f
-  lintegral-bi_union-Finset hd hm f =
-      lintegral-bi_union-Finset₀ (PairwiseDisjoint.aedisjoint hd)
-        (λ b hb. MeasurableSet.null_measurable_set (hm b hb)) f
-
-  pub lintegral-i_union-le : ⦃cntβ : Countable β⦄ {μ : Measure α} (s : β → Set α) (f : α → ℝ≥0∞)
-      → ∫⁻∈∂ (⋃ s) μ f ≤ ∑' λ (i : β). ∫⁻∈∂ (s i) μ f
-  lintegral-i_union-le s f =
-      rw (← lintegral-sum-measure) (lintegral_mono' Measure.restrict-i_union-le le_rfl)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} where
-  pub lintegral-union : {f : α → ℝ≥0∞} {A B : Set α} (hB : MeasurableSet B) (hAB : Disjoint A B)
-      → ∫⁻∈∂ (A ∪ B) μ f ≡ ∫⁻∈∂ A μ f + ∫⁻∈∂ B μ f
-  lintegral-union {f} {A} {B} hB hAB = rw (Measure.restrict-union hAB hB,
-      lintegral-add-measure f (Measure.restrict μ A) (Measure.restrict μ B))
-
-  pub lintegral-union-le : (f : α → ℝ≥0∞) (s t : Set α) → ∫⁻∈∂ (s ∪ t) μ f ≤ ∫⁻∈∂ s μ f + ∫⁻∈∂ t μ f
-  lintegral-union-le f s t =
-      rw (← lintegral-add-measure) (lintegral_mono' (Measure.restrict-union-le s t) le_rfl)
-
-  pub lintegral-inter-add-sdiff : {B : Set α} (f : α → ℝ≥0∞) (A : Set α) (hB : MeasurableSet B)
-      → ∫⁻∈∂ (A ∩ B) μ f + ∫⁻∈∂ (A ∖ B) μ f ≡ ∫⁻∈∂ A μ f
-  lintegral-inter-add-sdiff {B} f A hB =
-      rw (← lintegral-add-measure f (Measure.restrict μ (A ∩ B)) (Measure.restrict μ (A ∖ B)),
-        Measure.restrict-inter-add-sdiff A hB)
-
-  pub lintegral-add-compl₀ : (f : α → ℝ≥0∞) {s : Set α} (hs : NullMeasurableSet s μ)
-      → ∫⁻∈∂ s μ f + ∫⁻∈∂ (s ᶜ) μ f ≡ ∫⁻∂ μ f
-  lintegral-add-compl₀ f {s} hs =
-      rw (← lintegral-add-measure f (Measure.restrict μ s) (Measure.restrict μ (s ᶜ)),
-        Measure.restrict-add-restrict-compl₀ hs)
-
-  pub lintegral-add-compl :
-      (f : α → ℝ≥0∞) {s : Set α} (hs : MeasurableSet s) → ∫⁻∈∂ s μ f + ∫⁻∈∂ (s ᶜ) μ f ≡ ∫⁻∂ μ f
-  lintegral-add-compl f hs = search (lintegral-add-compl₀, MeasurableSet.null_measurable_set)
-
-  pub lintegral-piecewise :
-      {s : Set α} (hs : NullMeasurableSet s μ) (f g : α → ℝ≥0∞) ⦃ds : (j : α) → Decidable (j ∈ᵖ s)⦄
-      → ∫⁻∂ μ (λ a. Set.piecewise s f g a) ≡ ∫⁻∈∂ s μ f + ∫⁻∈∂ (s ᶜ) μ g
-  unfolding Set ◌∈ᵖ◌
-  lintegral-piecewise {s} hs f g = rw (← lintegral-add-compl₀ (Set.piecewise s f g) hs,
-      set_lintegral_congr_fun₀ hs (EqOn.fold λ _. Set.piecewise-eq_of_mem s f g),
-      set_lintegral_congr_fun₀ {g = g} (NullMeasurableSet.compl hs)
-        (EqOn.fold λ x. recode (Set.piecewise-eq_of_not_mem s f g {i = x})))
-
-  pub set_lintegral-compl₀ :
-      {f : α → ℝ≥0∞} {s : Set α} (hsm : NullMeasurableSet s μ) (hfs : ∫⁻∈∂ s μ f ≢ ∞)
-      → ∫⁻∈∂ (s ᶜ) μ f ≡ ∫⁻∂ μ f - ∫⁻∈∂ s μ f
-  set_lintegral-compl₀ {f} hsm hfs =
-      rw (← lintegral-add-compl₀ f hsm, EnnReal.add-sub_cancel_left hfs)
-
-  pub set_lintegral-compl :
-      {f : α → ℝ≥0∞} {s : Set α} (hsm : MeasurableSet s) (hfs : ∫⁻∈∂ s μ f ≢ ∞)
-      → ∫⁻∈∂ (s ᶜ) μ f ≡ ∫⁻∂ μ f - ∫⁻∈∂ s μ f
-  set_lintegral-compl hsm hfs = search (set_lintegral-compl₀, MeasurableSet.null_measurable_set)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-  pub set_lintegral-i_union_of_Directed {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} (f : α → ℝ≥0∞)
-      {s : ι → Set α} (hd : Directed ◌⊆ᵖ◌ s)
-      → ∫⁻∈∂ (⋃ s) μ f ≡ ⨆ λ (i : ι). ∫⁻∈∂ (s i) μ f
-  set_lintegral-i_union_of_Directed {μ} f {s} hd =
-      lintegral_def (Measure.restrict μ (⋃ s)) f
-      ∙ ap i_sup (
-          fun_ext λ g.
-            i_sup_congr_Prop Iff.rfl (λ x. SimpleFunc.lintegral-restrict-i_union_of_Directed g hd μ)
-            ∙ i_sup_comm)
-      ∙ i_sup_comm
-      ∙ ap i_sup (fun_ext λ i. sym (lintegral_def _ f))
-
-  pub lintegral-max :
-      {μ : Measure α} {f g : α → ℝ≥0∞} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ)
-      → ∫⁻∂ μ (λ x. f x ⊔ g x)
-        ≡ ∫⁻∈∂ (set_of λ x. f x ≤ᵖ g x) μ g + ∫⁻∈∂ (set_of λ x. g x <ᵖ f x) μ f
-  unfolding Set ◌∈ᵖ◌
-  lintegral-max {μ} {f} {g} hf hg =
-      let hm : NullMeasurableSet (set_of λ x. f x ≤ᵖ g x) μ = NullMeasurableSet.le hf hg in
-      rw (← lintegral-add-compl₀ (λ x. f x ⊔ g x) hm) (
-        simp (← not-leᵖ) (
-          rw (set_lintegral_congr_fun₀ hm (EqOn.fold λ _. max-eq_right),
-            set_lintegral_congr_fun₀ (NullMeasurableSet.compl hm)
-              (EqOn.fold λ x hx. max-eq_left (le_of_lt (not-le.0 (out_not hx)))))))
-
-  pub set_lintegral-max :
-      {μ : Measure α} {f g : α → ℝ≥0∞} (hf : AeMeasurable f μ) (hg : AeMeasurable g μ) (s : Set α)
-      → ∫⁻∈∂ s μ (λ x. f x ⊔ g x)
-        ≡ ∫⁻∈∂ (s ∩ set_of λ x. f x ≤ᵖ g x) μ g + ∫⁻∈∂ (s ∩ set_of λ x. g x <ᵖ f x) μ f
-  set_lintegral-max hf hg s =
-      let hf' = AeMeasurable.mono_measure hf Measure.restrict-le_self in
-      let hg' = AeMeasurable.mono_measure hg (Measure.restrict-le_self {s = s}) in
-      rw (lintegral-max hf' hg', Measure.restrict-restrict₀ (NullMeasurableSet.le hf' hg'),
-        Measure.restrict-restrict₀ (NullMeasurableSet.lt hg' hf'), Set.inter_comm s,
-        Set.inter_comm s)
-
-  -- Lebesgue integral of a bounded function over a set of finite measure is finite.
-  -- Note that this lemma assumes no regularity of either `f` or `s`.
-  pub set_lintegral-lt-top_of_le_nn_real :
-      {μ : Measure α} {s : Set α} (hs : ⟦ μ ⟧ s ≢ ∞) {f : α → ℝ≥0∞}
-      (hbdd : ∃ λ (y : ℝ≥0). (x : α) → x ∈ s → f x ≤ ↑ℝ≥0∞ y)
-      → ∫⁻∈∂ s μ f < ∞
-  set_lintegral-lt-top_of_le_nn_real {s} hs hbdd = obtain hbdd λ M hM.
-      lt_of_le_of_lt (set_lintegral_mono Measurable.const hM) (
-        rw (lintegral-const (↑ℝ≥0∞ M), Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s)
-          (EnnReal.mul-lt-top EnnReal.coe-lt-top (Ne.lt-top hs)))
-
-  -- Lebesgue integral of a bounded function over a set of finite measure is finite.
-  -- Note that this lemma assumes no regularity of either `f` or `s`.
-  pub set_lintegral-lt-top_of_BddAbove :
-      {μ : Measure α} {s : Set α} (hs : ⟦ μ ⟧ s ≢ ∞) {f : α → ℝ≥0} (hbdd : BddAbove (f '' s))
-      → ∫⁻∈∂ s μ (λ x. ↑ℝ≥0∞ (f x)) < ∞
-  unfolding BddAboveᵖ Set.Nonemptyᵖ upper_bounds
-  set_lintegral-lt-top_of_BddAbove {s} hs {f} hbdd = set_lintegral-lt-top_of_le_nn_real hs (
-      ∥∥₁_map h λ (M, hM).
-        (M, λ x hx. EnnReal.coe-le-coe.1 (Set.mem-of_pred.0 hM ⬝ f x ⬝ Set.mem-image_of_mem f hx)))
+pub mod SimpleFunc where
+  pub exists_lt-lintegral-SimpleFunc_of_lt-lintegral {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄
+      {f : SimpleFunc α ℝ≥0} {L : ℝ≥0∞} (hL : L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ f ⟧ x))
+      → ∃ λ (g : SimpleFunc α ℝ≥0).
+        ((x : α) → ⟦ g ⟧ x ≤ ⟦ f ⟧ x)
+        × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ g ⟧ x)) < ∞ × L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ g ⟧ x))
+  unfolding ◌≤ᵖ◌
+  exists_lt-lintegral-SimpleFunc_of_lt-lintegral {α} {μ} {f} {L} hL = dec (
+      induction (λ c s hs. enc (cst c s hs)) (λ p q _ h₁ h₂. enc (add p q (dec h₁) (dec h₂))) f
+      ⬝ L
+      ⬝ hL)
     where
-      h : ∥ ((M : ℝ≥0) × M ∈ upper_bounds (f '' s)) ∥₁
-      h = dec hbdd
+      coeadd : (p q : SimpleFunc α ℝ≥0) (x : α) → ⟦ p + q ⟧ x ≡ ⟦ p ⟧ x + ⟦ q ⟧ x
+      coeadd p q x = unfold DFunLike.coe bind const map seq in refl
 
-  pub set_lintegral-lt-top_of_IsCompact :
-      ⦃tα : TopologicalSpace α⦄ {μ : Measure α} {s : Set α} (hs : ⟦ μ ⟧ s ≢ ∞) (hsc : IsCompact s)
-      {f : α → ℝ≥0} (hf : Continuous f)
-      → ∫⁻∈∂ s μ (λ x. ↑ℝ≥0∞ (f x)) < ∞
-  set_lintegral-lt-top_of_IsCompact hs hsc hf =
-      grind (set_lintegral-lt-top_of_BddAbove, IsCompact.bdd_above, IsCompact.image)
+      pwi : (t : Set α) (ht : MeasurableSet t) (c : ℝ≥0) (x : α)
+          → ⟦ piecewise t ht (const α c) (const α 𝟘) ⟧ x ≡ Set.indicator t (λ _. c) x
+      pwi t ht c x =
+          unfold DFunLike.coe const piecewise in
+          fun_ext⁻ (Set.piecewise-eq-indicator ⦃dαs = classical_pred⦄) x
 
-infixr 1000 ∫⁻◌
-abbrev pub ∫⁻◌ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasureSpace α⦄ (f : α → ℝ≥0∞) → ℝ≥0∞
-∫⁻◌ {α} f = lintegral (volume {α = α}) f
+      ind : (t : Set α) (ht : MeasurableSet t) (c : ℝ≥0)
+          → ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ piecewise t ht (const α c) (const α 𝟘) ⟧ x)) ≡ ↑ℝ≥0∞ c * ⟦ μ ⟧ t
+      ind t ht c =
+          ap (lintegral μ)
+            (fun_ext λ x. ap EnnReal.of_nn_real (pwi t ht c x) ∙ EnnReal.coe-indicator t (λ _. c) x)
+          ∙ lintegral-indicator ht (λ _. ↑ℝ≥0∞ c)
+          ∙ lintegral-const (↑ℝ≥0∞ c)
+          ∙ ap (λ u'. ↑ℝ≥0∞ c * u')
+              (Measure.restrict_apply' ht ∙ ap (λ u'. ⟦ μ ⟧ u') (Set.univ-inter t))
 
-abbrev pub ∫⁻∈ {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasureSpace α⦄ (s : Set α) (f : α → ℝ≥0∞) → ℝ≥0∞
-∫⁻∈ {α} s f = lintegral (Measure.restrict (volume {α = α}) s) f
+      addeq : (p q : SimpleFunc α ℝ≥0)
+          → ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p + q ⟧ x))
+            ≡ ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x)) + ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)
+      addeq p q =
+          ap (lintegral μ) (
+            fun_ext λ x. ap EnnReal.of_nn_real (coeadd p q x) ∙ EnnReal.coe-add (⟦ p ⟧ x) (⟦ q ⟧ x))
+          ∙ lintegral-add_left (Measurable.coe-NnReal-EnnReal (measurable p)) λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)
+
+      mono_r : (p q : SimpleFunc α ℝ≥0) (x : α) → ⟦ q ⟧ x ≤ ⟦ p + q ⟧ x
+      mono_r p q x = rw (coeadd p q x) (
+          rw (zero-add (⟦ q ⟧ x)) at
+            (add-le-add {α = ℝ≥0} (zero-le {a = ⟦ p ⟧ x}) (le_rfl {a = ⟦ q ⟧ x})))
+
+      mono_l : (p q : SimpleFunc α ℝ≥0) (x : α) → ⟦ p ⟧ x ≤ ⟦ p + q ⟧ x
+      mono_l p q x = rw (coeadd p q x) (
+          rw (add-zero (⟦ p ⟧ x)) at
+            (add-le-add {α = ℝ≥0} (le_rfl {a = ⟦ p ⟧ x}) (zero-le {a = ⟦ q ⟧ x})))
+
+      cst : (c : ℝ≥0) (s : Set α) (hs : MeasurableSet s) (K : ℝ≥0∞)
+          → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ piecewise s hs (const α c) (const α 𝟘) ⟧ x))
+          → ∃ λ (k : SimpleFunc α ℝ≥0).
+            ((x : α) → ⟦ k ⟧ x ≤ ⟦ piecewise s hs (const α c) (const α 𝟘) ⟧ x)
+            × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x))
+      cst c s hs K hK =
+          let hK' : K < ↑ℝ≥0∞ c * ⟦ μ ⟧ s = rw (ind s hs c) at hK in
+          let cne' : ↑ℝ≥0∞ c ≢ 𝟘 = λ e. EnnReal.not-lt-zero (rw (e, zero-mul (⟦ μ ⟧ s)) at hK') in
+          obtain
+            (Measure.exists_subset-measure-lt-top hs (
+              (EnnReal.div-lt_iff (or_inl cne') (or_inl EnnReal.coe-ne-top)).1
+                (rw (mul_comm (↑ℝ≥0∞ c) (⟦ μ ⟧ s)) at hK')))
+            λ t h. ∣ (piecewise t h.0 (const α c) (const α 𝟘),
+              (λ x.
+                rw (pwi t h.0 c x, pwi s hs c x)
+                  (Set.indicator-le-indicator_of_subset {f = λ _. c} h.1.0
+                      (in_all λ y. zero-le {a = c})
+                    ⬝ x),
+              (rw (ind t h.0 c) (EnnReal.mul-lt-top EnnReal.coe-lt-top h.1.1.1),
+              rw (ind t h.0 c, mul_comm (↑ℝ≥0∞ c) (⟦ μ ⟧ t))
+                ((EnnReal.div-lt_iff (or_inl cne') (or_inl EnnReal.coe-ne-top)).0 h.1.1.0)))) ∣₁
+
+      add :
+          (p q : SimpleFunc α ℝ≥0)
+          (h₁ : (K : ℝ≥0∞)
+            → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x))
+            → ∃ λ (k : SimpleFunc α ℝ≥0).
+              ((x : α) → ⟦ k ⟧ x ≤ ⟦ p ⟧ x)
+              × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)))
+          (h₂ : (K : ℝ≥0∞)
+            → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ q ⟧ x))
+            → ∃ λ (k : SimpleFunc α ℝ≥0).
+              ((x : α) → ⟦ k ⟧ x ≤ ⟦ q ⟧ x)
+              × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)))
+          (K : ℝ≥0∞)
+          → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p + q ⟧ x))
+          → ∃ λ (k : SimpleFunc α ℝ≥0).
+            ((x : α) → ⟦ k ⟧ x ≤ ⟦ p + q ⟧ x)
+            × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x))
+      add p q h₁ h₂ K hK =
+          let hL' : K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x)) + ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)) =
+            rw (addeq p q) at hK in
+          by_em (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x)) ≡ 𝟘)
+            (λ hf₁.
+              ∥∥₁_map (h₂ K (rw (hf₁, zero-add (∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ q ⟧ x))) at hL'))
+                λ (g, hg). (g, (λ x. le_trans {α = ℝ≥0} (hg.0 x) (mono_r p q x), hg.1)))
+            λ hf₁.
+              by_em (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)) ≡ 𝟘)
+                (λ hf₂.
+                  ∥∥₁_map (h₁ K (rw (hf₂, add-zero (∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ p ⟧ x))) at hL'))
+                    λ (g, hg). (g, (λ x. le_trans {α = ℝ≥0} (hg.0 x) (mono_l p q x), hg.1)))
+                λ hf₂. obtain (EnnReal.exists_lt-add_of_lt-add hL' hf₁ hf₂) λ L₁ r.
+                  obtain r.1 λ L₂ r2. obtain (h₁ L₁ r.0) λ g₁ k₁. obtain (h₂ L₂ r2.0) λ g₂ k₂.
+                    ∣ (g₁ + g₂,
+                      (λ x.
+                        rw (coeadd g₁ g₂ x, coeadd p q x) (add-le-add {α = ℝ≥0} (k₁.0 x) (k₂.0 x)),
+                      (rw (addeq g₁ g₂) (EnnReal.add-lt-top.1 (k₁.1.0, k₂.1.0)),
+                      rw (addeq g₁ g₂) (lt_trans r2.1 (EnnReal.add-lt-add k₁.1.1 k₂.1.1))))) ∣₁
+
+pub exists_lt-lintegral-SimpleFunc_of_lt-lintegral {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄
+    {f : α → ℝ≥0} {L : ℝ≥0∞} (hL : L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (f x))
+    → ∃ λ (g : SimpleFunc α ℝ≥0).
+      ((x : α) → ⟦ g ⟧ x ≤ f x)
+      × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ g ⟧ x)) < ∞ × L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ g ⟧ x))
+exists_lt-lintegral-SimpleFunc_of_lt-lintegral {μ} {f} {L} hL =
+    obtain (lt-i_sup_iff.0 (rw (lintegral-eq_nn_real (λ x. ↑ℝ≥0∞ (f x)) μ) at hL)) λ g₀ h.
+      obtain (lt-i_sup_iff.0 h) λ hg₀ g₀L.
+        let h'L : L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ g₀ ⟧ x) =
+          rw (← SimpleFunc.lintegral-eq-lintegral, SimpleFunc.coe-map ↑ℝ≥0∞◌ g₀) at g₀L in
+        obtain (SimpleFunc.exists_lt-lintegral-SimpleFunc_of_lt-lintegral h'L)
+          λ g (hg, r). ∣ (g, (λ x. le_trans (hg x) (EnnReal.coe-le-coe.0 (dec (hg₀ ⬝ x))), r)) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (lintegral-zero-measure, lintegral-add-measure, lintegral-finset_sum-measure,
-    lintegral-indicator, lintegral-sum-measure, lintegral-const, lintegral-eq-zero_iff',
-    lintegral-eq-zero_iff, lintegral-smul-measure, lintegral-indicator-one₀,
-    lintegral-indicator-fun-one₀, lintegral_of_IsEmpty)
-
-pub ruleset gcongr = (lintegral_mono', lintegral_mono_fn')
-
-pub ruleset grw_rules = (lintegral_mono')
+pub ruleset simps = (lintegral-dirac)

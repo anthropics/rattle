@@ -1,1199 +1,1147 @@
--- Copyright (c) 2022 Richard M. Hill. All rights reserved.
+-- Copyright (c) 2022 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Richard M. Hill
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Action of the polynomial ring on module induced by an algebra element.
+-- # Polynomial module
 --
--- Given an element `a` in an `R`-algebra `A` and an `A`-module `M` we define an
--- `R [X]`-module `Module.AEval R M a`, which is a type synonym of `M` with the
--- action of a polynomial `f` given by `f • m ≡ Polynomial.aeval a f • m`.
--- In particular `X • m ≡ a • m`.
+-- In this file, we define the polynomial module for an `R`-module `M`, i.e. the `R [X]`-module
+-- `M [X]`.
 --
--- In the special case that `A ≡ M →ₗ⟨ R ⟩ M` and `φ : M →ₗ⟨ R ⟩ M`, the module `Module.AEval R M a`
--- is abbreviated `Module.AEval' φ`. In this module we have X • m = φ m.
+-- This is defined as a record with a single field `coeff : ℕ →₀ M`, since there might be different
+-- module structures on `ℕ →₀ M` of interest. See `PolynomialModule` for details.
 
-from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class', algebra_map_smul
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHomClass
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Algebra.Basic use Module-End-algebra, algebra_map_smul
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map,
+    algebra_map-coe-pow
+use mathlib.Algebra.Algebra.Defs.Algebra
+from mathlib.Algebra.Algebra.Hom use AlgHom-coded, AlgHom-fun_like, AlgHom-ring_hom_class
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_hom_class
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
+from mathlib.Algebra.BigOperators.Finsupp.Basic use map-finsupp_sum
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
 from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, MulAction, SemigroupAction, SemigroupAction-to_smul, mul-smul, smul_assoc,
-    smul_comm_class_self
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul, eq_of_smul-eq-smul
+    IsScalarTower, SemigroupAction-to_smul, one-smul, smul-eq-mul, smul_assoc, smul_comm
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, ite-smul, smul-ite
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, ZSMul-to_smul
-from mathlib.Algebra.Group.Hom.Defs use map-add
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul
+from mathlib.Algebra.Group.Equiv.Defs use
+    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
+    AddEquivClass-add_monoid_hom_class, ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_group, Finsupp-add_zero_class
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, ZeroHom-fun_like-coe,
+    map-add, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add,
-    AddZero-to_zero, CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_one, NSMul, NSMul-to_smul, pow-succ
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_one, NSMul-to_smul, add-zero, pow-add, pow-zero, zero-add
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul, mul_assoc
-from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid, AddSubmonoid-set_like, AddSubmonoid-set_like-coe
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, Semigroup-to_mul,
+    mul_comm
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, SMulZeroClass-to_smul, zero-smul
-from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, add-smul
-use mathlib.Algebra.Module.Equiv.Defs as ModuleEquiv
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+    MulActionWithZero-to_mul_action, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
+    smul-add, smul-zero, zero-smul
+from mathlib.Algebra.GroupWithZero.Defs use
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup, mul-zero
+from mathlib.Algebra.GroupWithZero.Hom use
+    MonoidWithZeroHom-coded, MonoidWithZeroHom-fun_like,
+    MonoidWithZeroHom-monoid_with_zero_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class
+from mathlib.Algebra.Module.Defs use Module, add-smul
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
 from mathlib.Algebra.Module.LinearMap.Defs use
-    SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_monoid_hom_class, LinearMap-coded,
+    LinearMap-fun_like, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
 from mathlib.Algebra.Module.LinearMap.End use
-    Module-End-apply_is_scalar_tower, Module-End-apply_module, Module-End-monoid
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.Module.Submodule.Defs use Submodule
+    Module-End-apply_is_scalar_tower, Module-End-apply_module, Module-End-semiring
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+from mathlib.Algebra.Notation.Defs use ite-add-ite
+from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+use mathlib.Algebra.Order.SuccPred.Basic.Order
 from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
+from mathlib.Algebra.Polynomial.Basic use
+    Polynomial-coded, Polynomial-comm_ring, Polynomial-has_module, Polynomial-is_scalar_tower,
+    Polynomial-semiring, ◌[X]
+use mathlib.Algebra.Polynomial.Module as Up
+from mathlib.Algebra.Polynomial.Module.AEval use Module-AEval-is_scalar_tower_orig_polynomial
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomInvPair-ids
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    Distrib-left_distrib_class, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_comm_group,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul-add
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Hom.Defs use
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.FunLike.Basic use ⟦◌⟧⟨◌⟩
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-use mathlib.Data.Set.Defs.Set
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
+use mathlib.Core.Prelude.Nat
+from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
+from mathlib.Data.Finsupp.Basic use Finsupp-unique_of_right
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.Data.Finsupp.SMulWithZero use Finsupp-is_scalar_tower
+from mathlib.Data.Finsupp.Single use Finsupp-nontrivial
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, complete_lattices, direct_sums, modules, polynomials, rings, submodules
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Hom.Basic.OrderIso
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.Sublattice use Sublattice-set_like, Sublattice-set_like-sort
+    basics, finsupps, modules, monoid_algebras, monoids, naturals, set_like
+from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-add_monoid_hom_class
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Base use
-    Add, Coded, El, SMul, Unwrap, Wrap, Zero, ap, ap₂, dec, enc, fun_ext⁻, in_all, in_and, in_eq,
-    in_ex, in_refl, obtain, out_all, out_eq, out_ex, refl, subst, sym, ℕ, ℕ#, ⇑, ⇓, ∀ᵖ, ∀₂ᵖ, 𝟘, 𝟙,
-    -◌, ↥◌, ◌*◌, ◌+◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌^◌, ◌•◌, ◌•⟬◌⟭◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, Mere, ap, ap₂, by_em, codes, enc, fun_ext, in_all, in_eq, in_refl, in_true, out_eq,
+    out_false, propext, refl, suc, sym, zero, Ω, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, LeftInverse, OrderIso-fun_like-coe, RightInverse, Set, Set-has_membership,
-    ⊤, ◌+⟨◌⟩◌, ◌•⟨◌⟩◌, ◌∘◌, ◌≃o◌
-use mathlib.RingTheory.Ideal.Defs.Ideal
-use std.Logic.Iff
-mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use mem-carrier
-  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use mem-map, mem-map_iff_mem
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use map
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use id
-  pub from mathlib.Algebra.Algebra.Tower.Algebra use lsmul-coe
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.Algebra use lsmul
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Basic.IsScalarTower use to_smul_comm_class'
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, coe-coe, injective, symm, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use semilinear_map_class
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict, restrict
+    Decidable, DecidableEq, DistribLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_fun_like,
+    Finset, Finset-decidable_mem, Finset-set_like, Finsupp-inhabited, Inhabited, Injective,
+    Lattice-to_semilattice_inf, Nontrivial, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeInf-to_partial_order, Subsingleton, Unique, Unique-inhabited, Unique-subsingleton,
+    default, distrib_lattice_of_linear_order, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right,
+    ite-eq_right_of_eq-false, ite_congr, ite_self, nonempty_of_inhabited, if◌then◌else◌, ◌→₀◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+from std.Equiv use ◌≃◌
+mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use map-add'
+  pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use «module»
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, trans
+  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
+mod Equiv where
+  pub from mathlib.Algebra.Group.Action.TransferInstance.Equiv use is_scalar_tower
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_comm_group
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      decidable_eq, exists_congr_left, forall_congr_left, injective, inv_fun, mk, nontrivial, symm,
+      unique
+  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
-pub mod Module where
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-eq-zero, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+
+  pub mod Nat where
+    pub from mathlib.Algebra.BigOperators.NatAntidiagonal.Finset.Nat use
+        sum-antidiagonal-eq-sum-range-succ
+
+mod Finsupp where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum-add_index', sum-single_index
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply, induction_linear, single-add
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain-single
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded, zero_apply
+  pub from mathlib.Data.Finsupp.SMul.Finsupp use sum-smul_index'
+  pub from mathlib.Data.Finsupp.Single.Finsupp use map_range-single, single-zero, single_apply
+  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
+      lhom_ext', map_range-linear_map, map_range-linear_map_apply
+  pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use smul-sum
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lmap_domain, lsingle
+
+mod Function where
+  pub from mathlib.Core.Core.Function use comp_apply
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ, iterate-zero
+
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-smul
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk
+
+mod Module where
+  pub from mathlib.Algebra.Algebra.Basic.Module use algebra_map-End_apply
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
   pub from mathlib.Algebra.Module.RingHom.Module use comp_hom
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Ideal.Maps.Module use annihilator, mem-annihilator
+  unfoldable pub from mathlib.Algebra.Polynomial.Module.AEval.Module use AEval
+
+  pub mod AEval where
+    pub from mathlib.Algebra.Polynomial.Module.AEval.Module.AEval use
+        is_scalar_tower_orig_polynomial
 
   pub mod End where
-    pub from mathlib.Algebra.Algebra.Basic.Module.End use algebra
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use apply_is_scalar_tower, apply_module
-    pub from mathlib.Algebra.Module.Submodule.Invariant.Module.End use
-        mem-invt_submodule, mem-invt_submodule_iff_forall_mem_of_mem
-    unfoldable pub from mathlib.Algebra.Module.Submodule.Invariant.Module.End use invt_submodule
-
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use of_restrict_scalars-Finite
-
-pub mod NSMul where
-  pub from mathlib.Algebra.Group.Monoid.NSMul use to_smul
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply, pow_apply
 
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval-C, aeval-X, aeval-X-pow, aeval_apply_smul-mem_of_le-comap', aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coded, induction_on
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-monomial, aeval·
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
+      coeff, coeff-monomial, coeff-of_finsupp, ext, induction_on', monomial·, of_finsupp,
+      of_finsupp-single
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-add, coeff-mul, coeff-mul-monomial
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      eval, eval-add, eval-map, eval-monomial, eval-pow, map, map-add, map-monomial
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use monomial, to_finsupp_iso
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp
 
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker, mem-ker
+-- The `R [X]`-module `M [X]` for an `R`-module `M`.
+-- This is isomorphic (as an `R`-module) to `M [X]` when `M` is a ring.
+--
+-- We require all the module instances `Module S (PolynomialModule R M)` to factor through `R`
+-- except
+-- `Module (R [X]) (PolynomialModule R M)`.
+-- In this constraint, we have the following instances for example :
+-- - `R` acts on `PolynomialModule R (R [X])`
+-- - `R [X]` acts on `PolynomialModule R (R [X])` as R[Y] acting on R[X][Y]
+-- - `R` acts on `PolynomialModule (R [X]) (R [X])`
+-- - `R [X]` acts on `PolynomialModule (R [X]) (R [X])` as `R [X]` acting on R[X][Y]
+-- - `(R [X]) [X]` acts on `PolynomialModule (R [X]) (R [X])` as R[X][Y] acting on itself
+--
+-- This is also the reason why `R` is included in the definition, or else there would be two
+-- different module structures `Module (R [X]) (PolynomialModule (R [X]))`.
+pub record PolynomialModule {ℓ κ} (R : Type ℓ) (M : Type κ) ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+    ⦃modRM : Module R M⦄ : Type κ where
+  -- The coefficients `ℕ →₀ M` of an element of the additive monoid algebra `M [X]`.
+  pub coeff : ℕ →₀ M
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add_comm_monoid, ext, has_module, is_scalar_tower', mem-mk, mem-to_add_submonoid, smul-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      comap, mem-comap, order_iso_map_comap_symm_apply
-  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use restrict_scalars-mem
-  pub from mathlib.RingTheory.Ideal.Maps.Submodule use annihilator, mem-annihilator
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      order_iso_map_comap, order_iso_map_comap_of_bijective
-  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars
+pub mod PolynomialModule where
+  instance pub coded {ℓ κ} :
+      {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄
+      → Coded (PolynomialModule R M)
+  coded = hlevel (codes, Finsupp.coded)
 
-pub mod Module where
-  -- Suppose `a` is an element of an `R`-algebra `A` and `M` is an `A`-module.
-  -- Loosely speaking, `AEval R M a` is the `R [X]`-module with elements `m : M`,
-  -- where the action of a polynomial `f` is given by `f • m ≡ f a • m`.
-  --
-  -- More precisely, `AEval R M a` has elements `Module.AEval.of R M a m` for `m : M`,
-  -- and the action of `f` is `f • (of R M a m) ≡ of R M a ((Polynomial.aeval a f) • m)`.
-  unfoldable pub AEval {ℓ κ μ} :
-      (R : Type ℓ) (M : Type κ) {A : Type μ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-      ⦃stR : IsScalarTower R A M⦄ (x : A)
-      → Type κ
-  AEval R M x = M
+  abbrev pub of_coeff {ℓ κ} :
+      (R : Type ℓ) {M : Type κ} ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      (coeff : ℕ →₀ M)
+      → PolynomialModule R M
+  of_coeff R coeff = record { coeff = coeff }
 
-  pub mod AEval where
-    instance unfoldable abbrev pub coded {ℓ κ μ} :
-        {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ {A : Type μ} {sR : CommSemiring R}
-        {sA : Semiring A} {algRA : Algebra R A ⦃sR = sR⦄ ⦃sA = sA⦄} {mM : AddCommMonoid M}
-        {modAM : Module A M ⦃sR = sA⦄ ⦃mM = mM⦄}
-        {modRM : Module R M ⦃sR = sR.to_semiring⦄ ⦃mM = mM⦄}
-        {stR : let instance isR = sR in
-          let instance isA = sA in
-          let instance imM = mM in
-          let instance ialgRA = algRA in
-          let instance imodAM = modAM in let instance imodRM = modRM in IsScalarTower R A M}
-        {x : A}
-        → Coded (
-            AEval R M ⦃sR = sR⦄ ⦃sA = sA⦄ ⦃algRA = algRA⦄ ⦃mM = mM⦄ ⦃modAM = modAM⦄ ⦃modRM = modRM⦄
-              ⦃stR = stR⦄ x)
-    unfolding AEval
-    coded ⦃cM⦄ = cM
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub coeff-of_coeff : (x : ℕ →₀ M) → (of_coeff R x).coeff ≡ x
+    coeff-of_coeff x = refl
 
-    mod _ {ℓ κ μ} {R : Type ℓ} {M : Type κ} {A : Type μ} {sR : CommSemiring R} {sA : Semiring A}
-        {algRA : Algebra R A ⦃sR = sR⦄ ⦃sA = sA⦄} {mM : AddCommMonoid M}
-        {modAM : Module A M ⦃sR = sA⦄ ⦃mM = mM⦄}
-        {modRM : Module R M ⦃sR = sR.to_semiring⦄ ⦃mM = mM⦄}
-        {stR : let instance isR = sR in
-          let instance isA = sA in
-          let instance imM = mM in
-          let instance ialgRA = algRA in
-          let instance imodAM = modAM in let instance imodRM = modRM in IsScalarTower R A M}
-        {x : A} where
-      unfoldable abbrev pub wrap : (y : M)
-          → AEval R M ⦃sR = sR⦄ ⦃sA = sA⦄ ⦃algRA = algRA⦄ ⦃mM = mM⦄ ⦃modAM = modAM⦄ ⦃modRM = modRM⦄
-              ⦃stR = stR⦄ x
-      unfolding AEval
-      wrap y = y
+    pub of_coeff-coeff : (x : PolynomialModule R M) → of_coeff R x.coeff ≡ x
+    of_coeff-coeff x = refl
 
-      instance abbrev pub wrap-cast : Wrap (
-          AEval R M ⦃sR = sR⦄ ⦃sA = sA⦄ ⦃algRA = algRA⦄ ⦃mM = mM⦄ ⦃modAM = modAM⦄ ⦃modRM = modRM⦄
-            ⦃stR = stR⦄ x)
-      wrap-cast = record { Inner = M; fn = wrap }
+  -- `coeff` as an equiv.
+  unfoldable pub coeff_equiv {ℓ κ} :
+      (R : Type ℓ) {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄
+      → PolynomialModule R M ≃ (ℕ →₀ M)
+  coeff_equiv R = Equiv.mk (λ a. a.coeff) (of_coeff R) (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-  from AEval use coded as AEval-coded, wrap-cast as AEval-wrap-cast
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub coeff_equiv_symm_apply :
+        (coeff : ℕ →₀ M) → ⟦ Equiv.symm (coeff_equiv R {M = M}) ⟧ coeff ≡ of_coeff R coeff
+    unfolding DFunLike.coe coeff_equiv
+    coeff_equiv_symm_apply coeff = refl
 
-unfoldable pub from Module.AEval use coded as Module-AEval-coded
-pub from Module.AEval use wrap-cast as Module-AEval-wrap-cast
+    pub coeff_equiv_apply : (s : PolynomialModule R M) → ⟦ coeff_equiv R {M = M} ⟧ s ≡ s.coeff
+    unfolding DFunLike.coe coeff_equiv
+    coeff_equiv_apply s = refl
 
-pub mod Zero where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₃ : Semiring α₃⦄
-      ⦃algα₁α₃ : Algebra α₁ α₃⦄ ⦃mα₂ : AddCommMonoid α₂⦄ ⦃modα₃α₂ : Module α₃ α₂⦄
-      ⦃modα₁α₂ : Module α₁ α₂⦄ ⦃stα₁ : IsScalarTower α₁ α₃ α₂⦄ {a : α₃} (x : Zero α₂)
-      → Zero (Module.AEval α₁ α₂ a)
-  via_a_eval x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub forall {μ} : {P : PolynomialModule R M → Type μ}
+        → ((p : PolynomialModule R M) → P p) ↔ ((q : ℕ →₀ M) → P (of_coeff R q))
+    forall = search Equiv.forall_congr_left
 
-pub mod Module where
-  pub mod AEval where
-    mod _ {ℓ κ μ} {R : Type ℓ} {M : Type κ} {A : Type μ} {sR : CommSemiring R} {sA : Semiring A}
-        {algRA : Algebra R A ⦃sR = sR⦄ ⦃sA = sA⦄} {mM : AddCommMonoid M}
-        {modAM : Module A M ⦃sR = sA⦄ ⦃mM = mM⦄}
-        {modRM : Module R M ⦃sR = sR.to_semiring⦄ ⦃mM = mM⦄}
-        {stR : let instance isR = sR in
-          let instance isA = sA in
-          let instance imM = mM in
-          let instance ialgRA = algRA in
-          let instance imodAM = modAM in let instance imodRM = modRM in IsScalarTower R A M}
-        {x : A} where
-      unfoldable abbrev pub unwrap :
-          (y : AEval R M ⦃sR = sR⦄ ⦃sA = sA⦄ ⦃algRA = algRA⦄ ⦃mM = mM⦄ ⦃modAM = modAM⦄
-            ⦃modRM = modRM⦄ ⦃stR = stR⦄ x)
-          → M
-      unfolding AEval
-      unwrap y = y
+    pub exists {μ} : {P : PolynomialModule R M → Type μ}
+        → ∃ (λ (p : PolynomialModule R M). P p) ↔ ∃ λ (q : ℕ →₀ M). P (of_coeff R q)
+    unfolding DFunLike.coe coeff_equiv
+    exists = Equiv.exists_congr_left (coeff_equiv R)
 
-      instance abbrev pub unwrap-cast : Unwrap (
-          AEval R M ⦃sR = sR⦄ ⦃sA = sA⦄ ⦃algRA = algRA⦄ ⦃mM = mM⦄ ⦃modAM = modAM⦄ ⦃modRM = modRM⦄
-            ⦃stR = stR⦄ x)
-      unwrap-cast = record { Inner = M; fn = unwrap }
+    pub coeff-Injective : Injective λ (a : PolynomialModule R M). a.coeff
+    coeff-Injective = Injective.fold λ a b. ap λ c. record { coeff = c }
 
-  from AEval use unwrap-cast as AEval-unwrap-cast
+    pub of_coeff-Injective : Injective (of_coeff R {M = M})
+    unfolding DFunLike.coe coeff_equiv
+    of_coeff-Injective = Equiv.injective (Equiv.symm (coeff_equiv R))
 
-pub from Module.AEval use unwrap-cast as Module-AEval-unwrap-cast
+    pub coeff_inj : {x y : PolynomialModule R M} → x.coeff ≡ y.coeff ↔ x ≡ y
+    coeff_inj = grind (coeff-Injective, Injective.eq_iff)
 
-pub mod Add where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₃ : Semiring α₃⦄
-      ⦃algα₁α₃ : Algebra α₁ α₃⦄ ⦃mα₂ : AddCommMonoid α₂⦄ ⦃modα₃α₂ : Module α₃ α₂⦄
-      ⦃modα₁α₂ : Module α₁ α₂⦄ ⦃stα₁ : IsScalarTower α₁ α₃ α₂⦄ {a : α₃} (x : Add α₂)
-      → Add (Module.AEval α₁ α₂ a)
-  via_a_eval x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
+    pub of_coeff_inj : {x y : ℕ →₀ M} → of_coeff R x ≡ of_coeff R y ↔ x ≡ y
+    of_coeff_inj = grind (nat_arith, Injective.eq_iff, of_coeff-Injective)
 
-pub mod NSMul where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₃ : Semiring α₃⦄
-      ⦃algα₁α₃ : Algebra α₁ α₃⦄ ⦃mα₂ : AddCommMonoid α₂⦄ ⦃modα₃α₂ : Module α₃ α₂⦄
-      ⦃modα₁α₂ : Module α₁ α₂⦄ ⦃stα₁ : IsScalarTower α₁ α₃ α₂⦄ {a : α₃} (x : NSMul α₂)
-      → NSMul (Module.AEval α₁ α₂ a)
-  via_a_eval x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
+    pub ext : {x y : PolynomialModule R M} → x.coeff ≡ y.coeff → x ≡ y
+    ext h = grind coeff_inj
 
-pub mod Module where
-  pub mod AEval where
-    mod _ {ℓ κ μ} (R : Type ℓ) (M : Type κ) {A : Type μ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-        ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-        ⦃stR : IsScalarTower R A M⦄ (x : A) where
-      pub add_comm_monoid-add_assoc :
-          let instance ix = Add.via_a_eval {α₁ = R} {a = x} mM.to_add in
-          (a b c : AEval R M x) → a + b + c ≐ a + (b + c)
-      unfolding AEval
-      add_comm_monoid-add_assoc = mM.add_assoc'
+    pub ext_iff : {x y : PolynomialModule R M} → x ≡ y ↔ x.coeff ≡ y.coeff
+    ext_iff = grind ext
 
-      pub add_comm_monoid-zero-add :
-          (a : AEval R M x) → 𝟘 ⦃i = Zero.via_a_eval mM.to_zero⦄ +⟨ Add.via_a_eval mM.to_add ⟩ a ≐ a
-      unfolding AEval
-      add_comm_monoid-zero-add = mM.zero_add'
+  mod _ {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ where
+    instance abbrev pub inhabited : Inhabited (PolynomialModule R M)
+    inhabited = record { default = (Equiv.symm (coeff_equiv R)).0 default }
 
-      pub add_comm_monoid-add-zero :
-          (a : AEval R M x) → a +⟨ Add.via_a_eval mM.to_add ⟩ 𝟘 ⦃i = Zero.via_a_eval mM.to_zero⦄ ≐ a
-      unfolding AEval
-      add_comm_monoid-add-zero = mM.add_zero'
+    instance pub nontrivial : ⦃ntM : Nontrivial M⦄ → Nontrivial (PolynomialModule R M)
+    nontrivial = Equiv.nontrivial (coeff_equiv R)
 
-      pub add_comm_monoid-nsmul-zero : (x : AEval R M x)
-          → ℕ# 0 •⟨ NSMul.to_smul ⦃nmM = NSMul.via_a_eval mM.to_nsmul⦄ ⟩ x
-            ≐ 𝟘 ⦃i = Zero.via_a_eval mM.to_zero⦄
-      unfolding AEval
-      add_comm_monoid-nsmul-zero = mM.nsmul_zero'
+    instance abbrev pub unique : ⦃ssM : Subsingleton M⦄ → Unique (PolynomialModule R M)
+    unique = Equiv.unique (coeff_equiv R)
 
-      pub add_comm_monoid-nsmul-succ :
-          let instance ix = NSMul.via_a_eval {α₁ = R} {a = x} mM.to_nsmul in
-          (n : ℕ) (x : AEval R M x) → (n + 1) • x ≐ n • x +⟨ Add.via_a_eval mM.to_add ⟩ x
-      unfolding AEval
-      add_comm_monoid-nsmul-succ = mM.nsmul_succ'
+    instance abbrev pub decidable_eq : ⦃dM : DecidableEq M⦄ → DecidableEq (PolynomialModule R M)
+    decidable_eq = Equiv.decidable_eq (coeff_equiv R)
 
-    instance abbrev pub add_comm_monoid {ℓ κ μ} :
-        (R : Type ℓ) (M : Type κ) {A : Type μ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-        ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-        ⦃stR : IsScalarTower R A M⦄ (x : A)
-        → AddCommMonoid (AEval R M x)
-    add_comm_monoid R M ⦃mM⦄ x = record {
-      to_add_monoid = record {
-        to_zero = Zero.via_a_eval mM.to_zero;
-        to_add = Add.via_a_eval mM.to_add;
-        add_assoc' = add_comm_monoid-add_assoc R M x;
-        zero_add' = add_comm_monoid-zero-add R M x;
-        add_zero' = add_comm_monoid-add-zero R M x;
-        to_nsmul = NSMul.via_a_eval mM.to_nsmul;
-        nsmul_zero' = add_comm_monoid-nsmul-zero R M x;
-        nsmul_succ' = add_comm_monoid-nsmul-succ R M x;
-      };
-      add_comm' = unfold AEval in mM.add_comm';
-    }
+    instance abbrev pub add_comm_group : AddCommGroup (PolynomialModule R M)
+    add_comm_group = Equiv.add_comm_group (coeff_equiv R)
 
-  from AEval use add_comm_monoid as AEval-add_comm_monoid
+    -- `coeff` as an `AddEquiv`.
+    unfoldable pub coeff_add_equiv : PolynomialModule R M ≃+ (ℕ →₀ M)
+    coeff_add_equiv = Equiv.add_equiv (coeff_equiv R)
 
-pub from Module.AEval use add_comm_monoid as Module-AEval-add_comm_monoid
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub coeff_add_equiv_apply :
+        (s : PolynomialModule R M) → ⟦ coeff_add_equiv {R = R} {M = M} ⟧ s ≡ s.coeff
+    unfolding DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+    coeff_add_equiv_apply s = refl
 
-pub mod SMul where
-  abbrev pub via_aeval {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₃ : Semiring α₃⦄
-      ⦃algα₁α₃ : Algebra α₁ α₃⦄ ⦃mα₂ : AddCommMonoid α₂⦄ ⦃modα₃α₂ : Module α₃ α₂⦄
-      ⦃modα₁α₂ : Module α₁ α₂⦄ ⦃stα₁ : IsScalarTower α₁ α₃ α₂⦄ {a : α₃} (x : SMul α₁ α₂)
-      → SMul α₁ (Module.AEval α₁ α₂ a)
-  via_aeval x = record { smul = λ a a''. ⇑ (a •⟬ x ⟭ ⇓ a'') }
+    pub coeff_add_equiv_symm_apply : (coeff : ℕ →₀ M)
+        → ⟦ AddEquiv.symm (coeff_add_equiv {R = R} {M = M}) ⟧ coeff ≡ of_coeff R coeff
+    unfolding AddEquiv.symm DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+    coeff_add_equiv_symm_apply coeff = refl
 
-pub mod Module where
-  mod _ {ℓ κ μ} (R : Type ℓ) (M : Type κ) {A : Type μ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-      ⦃stR : IsScalarTower R A M⦄ (x : A) where
-    pub has_aeval-mul-smul :
-        let instance ix = SMul.via_aeval {a = x} (SemigroupAction-to_smul {α = R} {β = M}) in
-        (x' y : R) (b : AEval R M x) → (x' * y) • b ≐ x' • y • b
-    unfolding AEval
-    has_aeval-mul-smul = (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = modRM⦄).mul_smul'
+    pub coeff-zero : (𝟘 {α = PolynomialModule R M}).coeff ≡ 𝟘
+    unfolding coeff_equiv
+    coeff-zero = refl
 
-    pub has_aeval-one-smul : (b : AEval R M x)
-        → 𝟙 •⟬ SMul.via_aeval {a = x} (SemigroupAction-to_smul {α = R} {β = M}) ⟭ b ≐ b
-    unfolding AEval
-    has_aeval-one-smul = (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = modRM⦄).one_smul'
+    pub of_coeff-zero : of_coeff R {M = M} 𝟘 ≡ 𝟘
+    unfolding coeff_equiv
+    of_coeff-zero = refl
 
-    pub has_aeval-smul-zero :
-        (a : R) → a •⟬ SMul.via_aeval {a = x} (SemigroupAction-to_smul {α = R} {β = M}) ⟭ 𝟘 ≐ 𝟘
-    unfolding AEval
-    has_aeval-smul-zero = (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = modRM⦄).smul_zero'
+    pub coeff-eq-zero : {x : PolynomialModule R M} → x.coeff ≡ 𝟘 ↔ x ≡ 𝟘
+    unfolding coeff_equiv
+    coeff-eq-zero = coeff_inj
 
-    pub has_aeval-smul-add :
-        let instance ix = SMul.via_aeval {a = x} (SemigroupAction-to_smul {α = R} {β = M}) in
-        (a : R) (x' y : AEval R M x) → a • (x' + y) ≐ a • x' + a • y
-    unfolding AEval
-    has_aeval-smul-add = (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = modRM⦄).smul_add'
+    pub of_coeff-eq-zero : {x : ℕ →₀ M} → of_coeff R x ≡ 𝟘 ↔ x ≡ 𝟘
+    unfolding coeff_equiv
+    of_coeff-eq-zero = of_coeff_inj
 
-  instance abbrev pub has_aeval {ℓ κ μ} :
-      (R : Type ℓ) (M : Type κ) {A : Type μ} ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-      ⦃stR : IsScalarTower R A M⦄ (x : A)
-      → Module R (AEval R M x)
-  has_aeval R M ⦃modRM⦄ x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = SMul.via_aeval SemigroupAction-to_smul;
-          mul_smul' = has_aeval-mul-smul R M x;
-        };
-        one_smul' = has_aeval-one-smul R M x;
-      };
-      smul_zero' = has_aeval-smul-zero R M x;
-      smul_add' = has_aeval-smul-add R M x;
-    };
-    add_smul' = unfold AEval in modRM.add_smul';
-    zero_smul' = unfold AEval in modRM.zero_smul';
-  }
+    pub coeff-add : (x y : PolynomialModule R M) → (x + y).coeff ≡ x.coeff + y.coeff
+    unfolding Finsupp.zip_with coeff_equiv
+    coeff-add x y = refl
 
-  pub mod AEval where
-    mod _ {ℓ κ μ} {R : Type ℓ} {A : Type κ} {M : Type μ} ⦃sR : CommSemiring R⦄
-        ⦃sA : Semiring A⦄ where
-      instance abbrev pub add_comm_group :
-          (a : A) ⦃algRA : Algebra R A⦄ ⦃gM : AddCommGroup M⦄ ⦃modAM : Module A M⦄
-          ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-          → AddCommGroup (AEval R M a)
-      add_comm_group a ⦃gM⦄ = record {
-        to_add_group = record {
-          to_sub_neg_monoid = record {
-            to_add_monoid = (add_comm_monoid R M a).to_add_monoid;
-            to_neg = record { neg = λ i. ⇑ (-◌ ⦃i = gM.to_neg⦄ (⇓ i)) };
-            to_sub = record { sub = λ a i. ⇑ (⇓ a -⟬ gM.to_sub ⟭ ⇓ i) };
-            to_zsmul = record { zsmul = λ a i. ⇑ (gM.to_zsmul.zsmul a (⇓ i)) };
-            sub_eq_add_neg' = unfold AEval in gM.sub_eq_add_neg';
-            zsmul_zero'' = unfold AEval in gM.zsmul_zero'';
-            zsmul_succ'' = unfold AEval in gM.zsmul_succ'';
-            zsmul_neg'' = unfold AEval in gM.zsmul_neg'';
-          };
-          neg_add_cancel' = unfold AEval in gM.neg_add_cancel';
-        };
-        add_comm' = unfold AEval in gM.add_comm';
-      }
+    pub of_coeff-add : (x y : ℕ →₀ M) → of_coeff R (x + y) ≡ of_coeff R x + of_coeff R y
+    unfolding coeff_equiv
+    of_coeff-add x y = refl
 
-      instance pub finite :
-          (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-          ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ ⦃finRM : Finite R M⦄
-          → Finite R (AEval R M a)
-      unfolding AEval
-      finite a ⦃finRM⦄ = finRM
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    mod _ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (s : Finset ι) where
+      pub coeff-sum : (f : ι → PolynomialModule R M) → (∑∈ s f).coeff ≡ ∑∈ s λ i. (f i).coeff
+      unfolding DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+      coeff-sum f = map-sum (coeff_add_equiv {R = R} {M = M}) f s
 
-  from AEval use add_comm_group as AEval-add_comm_group, finite as AEval-finite
+      pub of_coeff-sum : (f : ι → ℕ →₀ M) → of_coeff R (∑∈ s f) ≡ ∑∈ s λ i. of_coeff R (f i)
+      unfolding AddEquiv.symm DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+      of_coeff-sum f = map-sum (AddEquiv.symm (coeff_add_equiv {R = R} {M = M})) f s
 
-pub from Module use has_aeval as Module-has_aeval
-pub from Module.AEval use
-    add_comm_group as Module-AEval-add_comm_group, finite as Module-AEval-finite
+    mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃mN : AddCommMonoid N⦄ (f : ι →₀ N) where
+      pub coeff-finsupp_sum : (g : ι → N → PolynomialModule R M)
+          → (Finsupp.sum f g).coeff ≡ Finsupp.sum f λ i n. (g i n).coeff
+      unfolding DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+      coeff-finsupp_sum g = map-finsupp_sum (coeff_add_equiv {R = R} {M = M}) f g
 
-pub mod SMul where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄ ⦃sα₂ : Semiring α₂⦄
-      ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃mα₃ : AddCommMonoid α₃⦄ ⦃modα₂α₃ : Module α₂ α₃⦄
-      ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃stα₁ : IsScalarTower α₁ α₂ α₃⦄ {a : α₂} (x : SMul (α₁ [X]) α₃)
-      → SMul (α₁ [X]) (Module.AEval α₁ α₃ a)
-  via_a_eval x = record { smul = λ a a''. ⇑ (a •⟬ x ⟭ ⇓ a'') }
+      pub of_coeff-finsupp_sum : (g : ι → N → ℕ →₀ M)
+          → of_coeff R (Finsupp.sum f g) ≡ Finsupp.sum f λ i n. of_coeff R (g i n)
+      unfolding AddEquiv.symm DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+      of_coeff-finsupp_sum g = map-finsupp_sum (AddEquiv.symm (coeff_add_equiv {R = R} {M = M})) f g
 
-pub mod SemigroupAction where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄
-      ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃mα₃ : AddCommMonoid α₃⦄
-      ⦃modα₂α₃ : Module α₂ α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃stα₁ : IsScalarTower α₁ α₂ α₃⦄ {a : α₂}
-      (x : SemigroupAction (α₁ [X]) α₃)
-      → SemigroupAction (α₁ [X]) (Module.AEval α₁ α₃ a)
-  via_a_eval x = record {
-    to_smul = SMul.via_a_eval x.to_smul;
-    mul_smul' = unfold Module.AEval in x.mul_smul';
-  }
+  -- `MonoidAlgebra.single n m` for `m : M`, `r : R` is the element `rm : PolynomialModule R M`.
+  unfoldable pub single {ℓ κ} :
+      (R : Type ℓ) {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ (n : ℕ) (m : M)
+      → PolynomialModule R M
+  single R n m = record { coeff = Finsupp.single n m }
 
-pub mod MulAction where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄
-      ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃mα₃ : AddCommMonoid α₃⦄
-      ⦃modα₂α₃ : Module α₂ α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃stα₁ : IsScalarTower α₁ α₂ α₃⦄ {a : α₂}
-      (x : MulAction (α₁ [X]) α₃)
-      → MulAction (α₁ [X]) (Module.AEval α₁ α₃ a)
-  via_a_eval x = record {
-    to_semigroup_action = SemigroupAction.via_a_eval x.to_semigroup_action;
-    one_smul' = unfold Module.AEval in x.one_smul';
-  }
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (n : ℕ) where
+    pub coeff-single : (m : M) → (single R n m).coeff ≡ Finsupp.single n m
+    unfolding Finsupp.single single
+    coeff-single m = refl
 
-pub mod DistribMulAction where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄
-      ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃mα₃ : AddCommMonoid α₃⦄
-      ⦃modα₂α₃ : Module α₂ α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃stα₁ : IsScalarTower α₁ α₂ α₃⦄ {a : α₂}
-      (x : DistribMulAction (α₁ [X]) α₃)
-      → DistribMulAction (α₁ [X]) (Module.AEval α₁ α₃ a)
-  via_a_eval x = record {
-    to_mul_action = MulAction.via_a_eval x.to_mul_action;
-    smul_zero' = unfold Module.AEval in x.smul_zero';
-    smul_add' = unfold Module.AEval in x.smul_add';
-  }
+    pub of_coeff-single : (m : M) → of_coeff R (Finsupp.single n m) ≡ single R n m
+    unfolding single
+    of_coeff-single m = refl
 
-pub mod Module where
-  abbrev pub via_a_eval {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} {α₃ : Type μ} ⦃sα₁ : CommSemiring α₁⦄
-      ⦃sα₂ : Semiring α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ ⦃mα₃ : AddCommMonoid α₃⦄
-      ⦃modα₂α₃ : Module α₂ α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃stα₁ : IsScalarTower α₁ α₂ α₃⦄ {a : α₂}
-      (x : Module (α₁ [X]) α₃)
-      → Module (α₁ [X]) (AEval α₁ α₃ a)
-  via_a_eval x = record {
-    to_distrib_mul_action = DistribMulAction.via_a_eval x.to_distrib_mul_action;
-    add_smul' = unfold AEval in x.add_smul';
-    zero_smul' = unfold AEval in x.zero_smul';
-  }
+    pub single-zero : single R {M = M} n 𝟘 ≡ 𝟘
+    unfolding coeff_equiv single
+    single-zero = ap (of_coeff R) (Finsupp.single-zero n)
 
-  pub mod AEval where
-    instance abbrev pub has_module {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ} ⦃cM : Coded M⦄
-        ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-        → Module (R [X]) (AEval R M a)
-    has_module {R} {M} a = via_a_eval (comp_hom M (Polynomial.aeval {R = R} a).to_ring_hom)
+    pub single-add : (m₁ m₂ : M) → single R n (m₁ + m₂) ≡ single R n m₁ + single R n m₂
+    unfolding coeff_equiv single
+    single-add m₁ m₂ = ext (Finsupp.single-add n m₁ m₂)
 
-    -- The canonical linear equivalence between `M` and `AEval R M a` as an `R`-module.
-    unfoldable pub of {ℓ κ μ} :
-        (R : Type ℓ) {A : Type κ} (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-        ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-        ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-        → M ≃ₗ⟨ R ⟩ (AEval R M a)
-    unfolding AEval
-    of R M ⦃cM⦄ a ⦃mM⦄ ⦃modRM⦄ = LinearEquiv.refl R M ⦃cM = cM⦄ ⦃mM = mM⦄ ⦃modRM = modRM⦄
+  instance abbrev pub has_module {ℓ κ μ} :
+      {R : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃modSM : Module S M⦄
+      → Module S (PolynomialModule R M)
+  has_module {S} = AddEquiv.module S coeff_add_equiv
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ where
-      mod _ (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-          ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ where
-        pub of_aeval-smul :
-            (f : R [X]) (m : M) → ⟦ of R M a ⟧ (Polynomial.aeval· a f • m) ≡ f • ⟦ of R M a ⟧ m
-        unfolding DFunLike.coe LinearEquiv.refl AEval of
-        of_aeval-smul f m = refl
+  instance pub is_scalar_tower {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S R⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modSM : Module S M⦄ ⦃stS : IsScalarTower S R M⦄
+      → IsScalarTower S R (PolynomialModule R M)
+  is_scalar_tower {R} {S} M = Equiv.is_scalar_tower S R coeff_add_equiv.to_equiv
 
-        pub of_symm_smul : (f : R [X]) (m : AEval R M a)
-            → ⟦ LinearEquiv.symm (of R M a) ⟧ (f • m)
-              ≡ Polynomial.aeval· a f • ⟦ LinearEquiv.symm (of R M a) ⟧ m
-        unfolding DFunLike.coe Equiv.refl LinearEquiv.refl of
-        of_symm_smul f m = refl
+  -- `coeff` as a linear equiv.
+  unfoldable pub coeff_linear_equiv {ℓ κ μ} :
+      (R : Type ℓ) {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ (S : Type μ) ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃modSM : Module S M⦄
+      → PolynomialModule R M ≃ₗ⟨ S ⟩ (ℕ →₀ M)
+  coeff_linear_equiv R S = AddEquiv.linear_equiv S coeff_add_equiv
 
-        pub C-smul : (t : R) (m : AEval R M a) → 𝐂 t • m ≡ t • m
-        unfolding DFunLike.coe
-        C-smul t m =
-            Injective.unfold (LinearEquiv.injective (LinearEquiv.symm (of R M a))) (𝐂 t • m) (t • m)
-              (of_symm_smul (𝐂 t) m
-                ∙ ap (λ x. x • DFunLike.coe (LinearEquiv.symm (of R M a)) m)
-                    (Polynomial.aeval-C a t)
-                ∙ algebra_map_smul A t _
-                ∙ sym (
-                    map-smul
-                      ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                        ⦃i = SemilinearEquivClass.semilinear_map_class _
-                          ⦃s = ModuleEquiv.LinearEquiv.semilinear_equiv_class⦄⦄⦄
-                      (LinearEquiv.symm (of R M a)) t m))
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub coeff_linear_equiv_apply {μ} :
+        (S : Type μ) ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃modSM : Module S M⦄
+        (a : PolynomialModule R M)
+        → ⟦ coeff_linear_equiv R {M = M} S ⟧ a ≡ a.coeff
+    unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+        coeff_linear_equiv
+    coeff_linear_equiv_apply S a = refl
 
-        pub X-smul_of : (m : M) → 𝐗 {R = R} • ⟦ of R M a ⟧ m ≡ ⟦ of R M a ⟧ (a • m)
-        X-smul_of m = rw (← of_aeval-smul 𝐗 m, Polynomial.aeval-X a)
+    pub coeff_linear_equiv_symm_apply {μ} :
+        (S : Type μ) ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃modSM : Module S M⦄ (a : ℕ →₀ M)
+        → ⟦ LinearEquiv.symm (coeff_linear_equiv R {M = M} S) ⟧ a ≡ of_coeff R a
+    unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+        coeff_linear_equiv
+    coeff_linear_equiv_symm_apply S a = refl
 
-        pub X-pow-smul_of :
-            (m : M) (n : ℕ) → 𝐗 {R = R} ^ n • ⟦ of R M a ⟧ m ≡ ⟦ of R M a ⟧ (a ^ n • m)
-        X-pow-smul_of m n = rw (← of_aeval-smul (𝐗 ^ n) m, Polynomial.aeval-X-pow a)
+    -- `single` as a linear map.
+    unfoldable pub lsingle : (i : ℕ) → M →ₗ⟨ R ⟩ PolynomialModule R M
+    lsingle i =
+        (LinearEquiv.symm (coeff_linear_equiv R {M = M} R)).to_linear_map ∘ₗ Finsupp.lsingle i
 
-        pub of_symm_X-smul : (m : AEval R M a)
-            → ⟦ LinearEquiv.symm (of R M a) ⟧ (𝐗 {R = R} • m)
-              ≡ a • ⟦ LinearEquiv.symm (of R M a) ⟧ m
-        of_symm_X-smul m = rw (of_symm_smul 𝐗 m, Polynomial.aeval-X a)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ where
+      pub lsingle_apply : (i : ℕ) (m : M) (n : ℕ)
+          → ⟦ (⟦ lsingle R {M = M} i ⟧ m).coeff ⟧ n ≡ (if i ≡ᵖ n then m else 𝟘)
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsingle Finsupp.single
+          Finsupp.single_add_hom coeff_add_equiv coeff_equiv coeff_linear_equiv lsingle ◌≡ᵖ◌
+      lsingle_apply i m n = Finsupp.single_apply
 
-      instance pub is_scalar_tower_orig_polynomial :
-          (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-          ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-          → IsScalarTower R (R [X]) (AEval R M a)
+      pub single-smul : (i : ℕ) (r : R) (m : M) → single R i (r • m) ≡ r • single R i m
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsingle Finsupp.single
+          Finsupp.single_add_hom coeff_add_equiv coeff_equiv coeff_linear_equiv lsingle single
+      single-smul i r m = LinearMap.map-smul (lsingle R i) r m
+
+      pub induction_linear {μ} :
+          {p : PolynomialModule R M → Type μ} ⦃mp : (a : PolynomialModule R M) → Mere (p a)⦄
+          (x : PolynomialModule R M) (zero' : p 𝟘)
+          (add : (x y : PolynomialModule R M) → p x → p y → p (x + y))
+          (single : (n : ℕ) (m : M) → p (PolynomialModule.single R n m))
+          → p x
+      unfolding coeff_equiv PolynomialModule.single
+      induction_linear {p} x zero' add single =
+          Finsupp.induction_linear {motive = λ c. p (of_coeff R c)} x.coeff zero' (λ f g. add _ _)
+            single
+
+      instance abbrev pub polynomial_module : Module (R [X]) (PolynomialModule R M)
+      polynomial_module =
+          Module.comp_hom (PolynomialModule R M)
+            (Polynomial.aeval {R = R} (
+              (LinearEquiv.symm (coeff_linear_equiv R {M = M} R)).to_linear_map
+              ∘ₗ Finsupp.lmap_domain M R suc
+              ∘ₗ (coeff_linear_equiv R {M = M} R).to_linear_map)).to_ring_hom
+
+      pub smul_def : (f : R [X]) (m : PolynomialModule R M)
+          → f • m
+            ≡ ⟦ Polynomial.aeval·
+                  ((LinearEquiv.symm (coeff_linear_equiv R R)).to_linear_map
+                    ∘ₗ Finsupp.lmap_domain M R suc
+                    ∘ₗ (coeff_linear_equiv R R).to_linear_map)
+                  f ⟧
+                m
       unfolding DFunLike.coe
-      is_scalar_tower_orig_polynomial a = IsScalarTower.mk λ r f m. in_eq (
-          Injective.unfold (LinearEquiv.injective (LinearEquiv.symm (of R M a))) ((r • f) • m)
-            (r • f • m)
-            (of_symm_smul a (r • f) m
-              ∙ ap {A = A} (λ x. x • DFunLike.coe (LinearEquiv.symm (of R M a)) m)
-                  (map-smul
-                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                      ⦃i = NonUnitalAlgHomClass.linear_map_class⦄⦄
-                    (Polynomial.aeval {R = R} a) r f)
-              ∙ smul_assoc {N = A} r _ _
-              ∙ ap (λ x. r • x) (sym (of_symm_smul a f m))
-              ∙ sym (
-                  map-smul
-                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                      ⦃i = SemilinearEquivClass.semilinear_map_class _ {σ' = RingHom.id R}
-                        ⦃s = ModuleEquiv.LinearEquiv.semilinear_equiv_class⦄⦄⦄
-                    (LinearEquiv.symm (of R M a)) r (f • m))))
+      smul_def f m = refl
 
-      instance pub finite_polynomial :
-          (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-          ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ ⦃finRM : Finite R M⦄
-          → Finite (R [X]) (AEval R M a)
-      finite_polynomial a = Finite.of_restrict_scalars-Finite R (R [X]) (AEval R M a)
+    instance pub is_scalar_tower' {κ μ} :
+        ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S R⦄
+        (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modSM : Module S M⦄
+        ⦃stS : IsScalarTower S R M⦄
+        → IsScalarTower S (R [X]) (PolynomialModule R M)
+    unfolding Module.AEval
+    is_scalar_tower' M =
+        let this : IsScalarTower R (R [X]) (PolynomialModule R M) =
+          Module.AEval.is_scalar_tower_orig_polynomial (
+            (LinearEquiv.symm (coeff_linear_equiv R R)).to_linear_map
+            ∘ₗ Finsupp.lmap_domain M R suc
+            ∘ₗ (coeff_linear_equiv R R).to_linear_map) in
+        IsScalarTower.mk λ x y z. in_eq (
+          grind only (IsScalarTower.algebra_map-smul R x y,
+            IsScalarTower.algebra_map-smul R x (y • z), smul_assoc ⦃stM = this⦄ _))
 
-  from AEval use
-      has_module as AEval-has_module,
-      is_scalar_tower_orig_polynomial as AEval-is_scalar_tower_orig_polynomial,
-      finite_polynomial as AEval-finite_polynomial
-
-pub from Module.AEval use
-    has_module as Module-AEval-has_module,
-    is_scalar_tower_orig_polynomial as Module-AEval-is_scalar_tower_orig_polynomial,
-    finite_polynomial as Module-AEval-finite_polynomial
-
-pub mod LinearMap where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-      ⦃modRN' : Module (R [X]) N⦄ where
-    of_aeval-map-smul-add :
-        (f : M →ₗ⟨ R ⟩ N) (p q : R [X])
-        (hp : (x : Module.AEval R M a)
-          → (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun (p • x)
-            ≐ ⟦ RingHom.id (R [X]) ⟧ p
-              • (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun x)
-        (hq : (x : Module.AEval R M a)
-          → (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun (q • x)
-            ≐ ⟦ RingHom.id (R [X]) ⟧ q
-              • (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun x)
-        (m : Module.AEval R M a)
-        → (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun ((p + q) • m)
-          ≐ ⟦ RingHom.id (R [X]) ⟧ (p + q)
-            • (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun m
-    unfolding DFunLike.coe
-    of_aeval-map-smul-add f p q hp hq m = in_eq (
-        ap (λ x. ⟦ f ⟧ (⟦ LinearEquiv.symm (Module.AEval.of R M a) ⟧ x)) (add-smul p q m)
-        ∙ map-add (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map) (p • m) (q • m)
-        ∙ ap₂ ◌+◌ (out_eq (hp m)) (out_eq (hq m))
-        ∙ sym (add-smul {R = R [X]} {M = N} p q _))
-
-    of_aeval-map-smul-monomial-succ :
-        (f : M →ₗ⟨ R ⟩ N) (hf : (m : M) → ⟦ f ⟧ (a • m) ≐ 𝐗 {R = R} • ⟦ f ⟧ m) (n : ℕ) (k : R)
-        (h : (x : Module.AEval R M a)
-          → (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun
-              ((𝐂 k * 𝐗 ^ n) • x)
-            ≐ ⟦ RingHom.id (R [X]) ⟧ (𝐂 k * 𝐗 ^ n)
-              • (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun x)
-        (m : Module.AEval R M a)
-        → (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun
-            ((𝐂 k * 𝐗 ^ (n + 1)) • m)
-          ≐ ⟦ RingHom.id (R [X]) ⟧ (𝐂 k * 𝐗 ^ (n + 1))
-            • (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun m
-    unfolding DFunLike.coe
-    of_aeval-map-smul-monomial-succ f hf n k h m = in_eq (
-        ap (λ p. ⟦ f ⟧ (⟦ LinearEquiv.symm (Module.AEval.of R M a) ⟧ (p • m)))
-          (ap (𝐂 k *◌) (pow-succ (𝐗 {R = R}) n) ∙ sym (mul_assoc {G = R [X]} _ _ _))
-        ∙ ap (λ x. ⟦ f ⟧ (⟦ LinearEquiv.symm (Module.AEval.of R M a) ⟧ x))
-            (mul-smul (𝐂 k * 𝐗 ^ n) 𝐗 m)
-        ∙ out_eq (h (𝐗 {R = R} • m))
-        ∙ ap ((𝐂 k * 𝐗 ^ n) •◌) (
-            ap (λ x. ⟦ f ⟧ x) (Module.AEval.of_symm_X-smul a m)
-            ∙ out_eq (hf (⟦ LinearEquiv.symm (Module.AEval.of R M a) ⟧ m)))
-        ∙ sym (mul-smul (𝐂 k * 𝐗 ^ n) 𝐗 (⟦ f ⟧ (⟦ LinearEquiv.symm (Module.AEval.of R M a) ⟧ m)))
-        ∙ ap (λ p. p • ⟦ f ⟧ (⟦ LinearEquiv.symm (Module.AEval.of R M a) ⟧ m))
-            (mul_assoc {G = R [X]} _ _ _ ∙ ap (𝐂 k *◌) (sym (pow-succ (𝐗 {R = R}) n))))
-
-    pub of_aeval-map-smul' :
-        ⦃stR' : IsScalarTower R (R [X]) N⦄ (f : M →ₗ⟨ R ⟩ N)
-        (hf : (m : M) → ⟦ f ⟧ (a • m) ≐ 𝐗 {R = R} • ⟦ f ⟧ m) (p : R [X]) (x : Module.AEval R M a)
-        → (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun (p • x)
-          ≐ ⟦ RingHom.id (R [X]) ⟧ p
-            • (f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map).to_fun x
-    unfolding DFunLike.coe
-    of_aeval-map-smul' f hf p =
-        let s = f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map in
-        out_all (
-          Polynomial.induction_on
-            {motive = λ p. El (
-              ∀ᵖ λ (x : Module.AEval R M a).
-                s.to_fun (p • x) ≡ᵖ ⟦ RingHom.id (R [X]) ⟧ p • s.to_fun x)}
-            p
-            (λ k. in_all λ m. in_eq (
-              ap s.to_fun (algebra_map_smul (R [X]) k m)
-              ∙ map-smul ⦃mahF = semilinear_map_class.to_mul_action_semi_hom_class⦄ s k m
-              ∙ sym (algebra_map_smul (R [X]) k (s.to_fun m))))
-            (λ p q hp hq. in_all (of_aeval-map-smul-add f p q (out_all hp) (out_all hq)))
-            λ n k h. in_all (of_aeval-map-smul-monomial-succ f hf n k (out_all h)))
-
-  -- Construct an `R [X]`-linear map out of `Module.AEval R M a` from an `R`-linear map out of `M`.
-  unfoldable pub of_aeval {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ {N : Type ν}
-      ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃modRN' : Module (R [X]) N⦄
-      ⦃stR' : IsScalarTower R (R [X]) N⦄ (f : M →ₗ⟨ R ⟩ N)
-      (hf : (m : M) → ⟦ f ⟧ (a • m) ≐ 𝐗 {R = R} • ⟦ f ⟧ m)
-      → Module.AEval R M a →ₗ⟨ R [X] ⟩ N
-  of_aeval {R} {M} a {N} f hf =
-      let x : Module.AEval R M a →ₗ⟨ R ⟩ N =
-        f ∘ₗ (LinearEquiv.symm (Module.AEval.of R M a)).to_linear_map in
-      record { to_add_hom = x.to_add_hom; map_smul'' = enc (of_aeval-map-smul' a f hf) }
-
-pub mod LinearEquiv where
-  pub of_aeval-map-smul-X {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ (a : A) ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-      ⦃modRN' : Module (R [X]) N⦄ (f : M ≃ₗ⟨ R ⟩ N)
-      (hf : (m : M) → ⟦ f ⟧ (a • m) ≐ 𝐗 {R = R} • ⟦ f ⟧ m) (m : M)
-      → ⟦ f.to_linear_map ⟧ (a • m) ≐ 𝐗 {R = R} • ⟦ f.to_linear_map ⟧ m
-  unfolding DFunLike.coe
-  of_aeval-map-smul-X a f hf = hf
-
-  -- Construct an `R [X]`-linear equivalence out of `Module.AEval R M a` from an `R`-linear map out
-  -- of `M`.
-  unfoldable pub of_aeval {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ {N : Type ν}
-      ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃modRN' : Module (R [X]) N⦄
-      ⦃stR' : IsScalarTower R (R [X]) N⦄ (f : M ≃ₗ⟨ R ⟩ N)
-      (hf : (m : M) → ⟦ f ⟧ (a • m) ≐ 𝐗 {R = R} • ⟦ f ⟧ m)
-      → Module.AEval R M a ≃ₗ⟨ R [X] ⟩ N
-  of_aeval {R} {A} {M} a {N} f hf = record {
-    to_linear_map = LinearMap.of_aeval a f.to_linear_map (of_aeval-map-smul-X a f hf);
-    inv_fun = ⟦ Module.AEval.of R M a ⟧ ∘ ⟦ symm f ⟧;
-    left_inv' =
-        unfold DFunLike.coe LinearMap.of_aeval in
-        in_all λ _. in_eq (simp (symm_apply_apply, apply_symm_apply));
-    right_inv' =
-        unfold DFunLike.coe LinearMap.of_aeval in
-        in_all λ _. in_eq (simp (symm_apply_apply, apply_symm_apply));
-  }
-
-pub mod Module where
-  pub mod AEval where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-        ⦃fsmAM : FaithfulSMul A M⦄ where
-      pub annihilator-eq-ker-aeval :
-          annihilator (R [X]) (AEval R M a) ≡ RingHom.ker A (Polynomial.aeval {R = R} a)
-      unfolding DFunLike.coe
-      annihilator-eq-ker-aeval = Ideal.ext λ p.
-          Iff.trans mem-annihilator
-            (Iff.trans (λ h. j p (c p h), λ h. d p (k p h)) (Iff.symm RingHom.mem-ker))
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ (i : ℕ) (r : R) where
+      pub monomial-smul-single :
+          (j : ℕ) (m : M) → Polynomial.monomial· i r • single R j m ≡ single R (i + j) (r • m)
+      monomial-smul-single j m = rw (smul_def (Polynomial.monomial· i r) (single R j m),
+          Polynomial.aeval-monomial _, Module.End.mul_apply, it _ hT i j m,
+          Module.algebra_map-End_apply R R (PolynomialModule R M) r, single-smul (i + j) r m)
         where
-          j : (q : R [X])
-              → ((x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘)
-              → ⟦ Polynomial.aeval {R = R} a ⟧ q ≡ 𝟘
-          j q h = eq_of_smul-eq-smul λ x. h x ∙ sym (zero-smul A x)
+          hT : (n : ℕ) (x : M)
+              → ⟦ (LinearEquiv.symm (coeff_linear_equiv R R)).to_linear_map
+                    ∘ₗ Finsupp.lmap_domain M R suc
+                    ∘ₗ (coeff_linear_equiv R R).to_linear_map ⟧
+                  (single R n x)
+                ≡ single R (suc n) x
+          hT n x =
+              unfold AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lmap_domain
+                coeff_add_equiv coeff_equiv coeff_linear_equiv single in
+              ap (of_coeff R) Finsupp.map_domain-single
 
-          k : (q : R [X])
-              → ⟦ Polynomial.aeval {R = R} a ⟧ q ≡ 𝟘
-              → (x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘
-          k q h x = rw h (zero-smul A x)
+          it :
+              (f : Module.End R (PolynomialModule R M))
+              (hf : (n : ℕ) (x : M) → ⟦ f ⟧ (single R n x) ≡ single R (suc n) x) (k n : ℕ) (x : M)
+              → ⟦ f ^ k ⟧ (single R n x) ≡ single R (k + n) x
+          it f hf zero n x =
+              rw (Module.End.pow_apply f 0 _, Function.iterate-zero ⟦ f ⟧)
+                (ap (λ l. single R l x) (sym (zero-add n)))
+          it f hf (suc k) n x =
+              rw (Module.End.pow_apply f (suc k) _, Function.iterate-succ ⟦ f ⟧ k,
+                  Function.comp_apply, ← Module.End.pow_apply f k, hf n x, it f hf k (suc n) x)
+                (ap (λ l. single R l x) (omega nat_arith))
 
-          c : (q : R [X])
-              → ((n : AEval R M a) → q • n ≡ 𝟘)
-              → (x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘
-          c q h x = unfold AEval in h x
+      pub monomial-smul-lsingle : (j : ℕ) (m : M)
+          → Polynomial.monomial· i r • ⟦ lsingle R {M = M} j ⟧ m
+            ≡ ⟦ lsingle R {M = M} (i + j) ⟧ (r • m)
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsingle
+          Finsupp.single_add_hom coeff_add_equiv coeff_equiv coeff_linear_equiv lsingle single
+      monomial-smul-lsingle j m = monomial-smul-single j m
 
-          d : (q : R [X])
-              → ((x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘)
-              → (n : AEval R M a) → q • n ≡ 𝟘
-          d q h n = unfold AEval in h n
-
-      pub annihilator-top-eq-ker-aeval :
-          Submodule.annihilator {R = R [X]} {M = AEval R M a} ⊤
-          ≡ RingHom.ker A (Polynomial.aeval {R = R} a)
-      unfolding DFunLike.coe
-      annihilator-top-eq-ker-aeval = Ideal.ext λ p. Iff.trans Submodule.mem-annihilator (
-          Iff.trans (λ h. j p (c p λ n. h n Submodule.mem-top), λ h n _. d p (k p h) n)
-            (Iff.symm RingHom.mem-ker))
-        where
-          j : (q : R [X])
-              → ((x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘)
-              → ⟦ Polynomial.aeval {R = R} a ⟧ q ≡ 𝟘
-          j q h = eq_of_smul-eq-smul λ x. h x ∙ sym (zero-smul A x)
-
-          k : (q : R [X])
-              → ⟦ Polynomial.aeval {R = R} a ⟧ q ≡ 𝟘
-              → (x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘
-          k q h x = rw h (zero-smul A x)
-
-          c : (q : R [X])
-              → ((n : AEval R M a) → q • n ≡ 𝟘)
-              → (x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘
-          c q h x = unfold AEval in h x
-
-          d : (q : R [X])
-              → ((x : M) → ⟦ Polynomial.aeval {R = R} a ⟧ q • x ≡ 𝟘)
-              → (n : AEval R M a) → q • n ≡ 𝟘
-          d q h n = unfold AEval in h n
-
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ (M : Type μ)
-        ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄
-        ⦃stR : IsScalarTower R A M⦄ where
-      pub map_submodule-smul-mem' :
-          (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))) (c : R [X])
-          (x : AEval R M a)
-          → x ∈ (AddSubmonoid.map {N = AEval R M a} (of R M a) p.0.to_add_submonoid).carrier
-          → c • x ∈ (AddSubmonoid.map {N = AEval R M a} (of R M a) p.0.to_add_submonoid).carrier
-      unfolding AddSubmonoid.map End.invt_submodule Set Set.image SetLike.coe ◌∈ᵖ◌
-      map_submodule-smul-mem' p f x a' =
-          obtain {P = λ m. m ∈ ⟦ p.0.to_add_submonoid ⟧ × ⟦ of R M a ⟧ m ≡ x} (dec a') λ m (h, e).
-            rw (← e) (
-              dec (
-                in_ex (⟦ Polynomial.aeval {R = R} a ⟧ f • m) (
-                  in_and
-                    (Polynomial.aeval_apply_smul-mem_of_le-comap' {q = p.0} {m = m} (dec h) f a
-                      (dec p.1))
-                    (in_eq (of_aeval-smul a f m)))))
-
-      pub map_submodule-left_inv-mem-invt_submodule :
-          (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)))
-          → ⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧ (
-              Submodule.restrict_scalars R (record {
-                to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-                smul_mem'' = enc (map_submodule-smul-mem' p);
-              }))
-            ∈ End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)
-      map_submodule-left_inv-mem-invt_submodule p =
-          (End.mem-invt_submodule_iff_forall_mem_of_mem _).1 λ x hx.
-            let q : (y : M) → ⟦ (of R M a).to_linear_map ⟧ y ≡ ⟦ of R M a ⟧ y =
-              λ y. fun_ext⁻ (LinearEquiv.coe-coe (of R M a)) y in
-            simp (Submodule.order_iso_map_comap_symm_apply, Submodule.mem-comap,
-                Submodule.restrict_scalars-mem, Submodule.mem-mk, q)
-              ((AddSubmonoid.mem-map_iff_mem (LinearEquiv.injective (of R M a))).1 (
-                (Submodule.mem-to_add_submonoid p.0 _).1 (
-                  (End.mem-invt_submodule_iff_forall_mem_of_mem _).0 p.1 x (
-                    (Submodule.mem-to_add_submonoid p.0 x).0 (
-                      (AddSubmonoid.mem-map_iff_mem (LinearEquiv.injective (of R M a))).0 (
-                        simp (Submodule.order_iso_map_comap_symm_apply, Submodule.mem-comap,
-                            Submodule.restrict_scalars-mem, Submodule.mem-mk, q)
-                          at hx))))))
-
-      map_submodule-left_inv : (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)))
-          → (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧ (
-                Submodule.restrict_scalars R (record {
-                  to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-                  smul_mem'' = enc (map_submodule-smul-mem' p);
-                })),
-              map_submodule-left_inv-mem-invt_submodule p)
-            ≐ p
-      unfolding DFunLike.coe OrderIso.symm RelIso.symm Submodule.order_iso_map_comap
-          Submodule.order_iso_map_comap_of_bijective
-      map_submodule-left_inv p = in_eq (Subtype.ext (
-            Submodule.ext λ m.
-              (λ h.
-                  obtain
-                    (AddSubmonoid.mem-map.0 (
-                      (Submodule.mem-to_add_submonoid _ _).1 (
-                        (Submodule.restrict_scalars-mem R _ _).0
-                          ((Submodule.mem-comap {f = (of R M a).to_linear_map}).0 h))))
-                    λ x hx.
-                      subst (λ y. y ∈ p.0) ((EmbeddingLike.apply_eq_iff_eq (of R M a)).0 hx.1)
-                        ((Submodule.mem-to_add_submonoid p.0 x).0 hx.0),
-                λ h. (Submodule.mem-comap {f = (of R M a).to_linear_map}).1 (
-                  (Submodule.restrict_scalars-mem R _ _).1 (
-                    (Submodule.mem-to_add_submonoid _ _).0 (
-                      AddSubmonoid.mem-map.1
-                        (∣ (m, ((Submodule.mem-to_add_submonoid p.0 m).1 h, refl)) ∣₁)))))))
-
-      pub map_submodule-right_inv-smul_mem : (q : Submodule (R [X]) (AEval R M a))
-          → El (
-              ∀₂ᵖ λ (c : R [X]) (x : AEval R M a).
-                x ∈ᵖ (AddSubmonoid.map {N = AEval R M a}
-                    (of R M a)
-                    (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                      (Submodule.restrict_scalars R q)).to_add_submonoid).carrier
-                →ᵖ c • x
-                  ∈ᵖ (AddSubmonoid.map {N = AEval R M a}
-                      (of R M a)
-                      (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                        (Submodule.restrict_scalars R q)).to_add_submonoid).carrier)
-      map_submodule-right_inv-smul_mem q =
-          in_all₂ λ c x. in_all λ hx. h2 (c • x) (Submodule.smul-mem q c (h1 x hx))
-        where
-          h1 : (x : AEval R M a)
-              → El (
-                  x ∈ᵖ (AddSubmonoid.map {N = AEval R M a}
-                    (of R M a)
-                    (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                      (Submodule.restrict_scalars R q)).to_add_submonoid).carrier)
-              → El (x ∈ᵖ q)
-          h1 x hx =
-              let hx' : x ∈ AddSubmonoid.map (of R M a)
-                    (Submodule.comap (of R M a).to_linear_map
-                      (Submodule.restrict_scalars R q)).to_add_submonoid =
-                subst
-                  (λ (S : Submodule R M).
-                    x ∈ AddSubmonoid.map {N = AEval R M a} (of R M a) S.to_add_submonoid)
-                  (Submodule.order_iso_map_comap_symm_apply (of R M a)
-                    (Submodule.restrict_scalars R q))
-                  (AddSubmonoid.mem-carrier.0 hx) in
-              obtain (AddSubmonoid.mem-map.0 hx') λ y hy.
-                subst (λ (z : AEval R M a). z ∈ q) hy.1
-                  (subst (λ (g : M → AEval R M a). g y ∈ q) (LinearEquiv.coe-coe (of R M a))
-                    ((Submodule.restrict_scalars-mem R q _).0
-                      (Submodule.mem-comap.0 ((Submodule.mem-to_add_submonoid _ _).0 hy.0))))
-
-          h2 : (x : AEval R M a)
-              → El (x ∈ᵖ q)
-              → El (
-                  x ∈ᵖ (AddSubmonoid.map {N = AEval R M a}
-                    (of R M a)
-                    (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                      (Submodule.restrict_scalars R q)).to_add_submonoid).carrier)
-          h2 x hx =
-              let y : M = DFunLike.coe (LinearEquiv.symm (of R M a)) x in
-              let e : ⟦ of R M a ⟧ y ≡ x = LinearEquiv.apply_symm_apply (of R M a) x in
-              let m : ⟦ (of R M a).to_linear_map ⟧ y ∈ q =
-                subst (λ (g : M → AEval R M a). g y ∈ q) (sym (LinearEquiv.coe-coe (of R M a)))
-                  (subst (λ (z : AEval R M a). z ∈ q) (sym e) hx) in
-              let k : x ∈ AddSubmonoid.map (of R M a)
-                    (Submodule.comap (of R M a).to_linear_map
-                      (Submodule.restrict_scalars R q)).to_add_submonoid =
-                AddSubmonoid.mem-map.1 (
-                  ∣ (_,
-                    ((Submodule.mem-to_add_submonoid _ _).1
-                      (Submodule.mem-comap.1 ((Submodule.restrict_scalars-mem R q _).1 m)),
-                    e)) ∣₁) in
-              AddSubmonoid.mem-carrier.1 (
-                subst
-                  (λ (S : Submodule R M).
-                    x ∈ AddSubmonoid.map {N = AEval R M a} (of R M a) S.to_add_submonoid)
+      pub monomial-smul_apply : (g : PolynomialModule R M) (n : ℕ)
+          → ⟦ (Polynomial.monomial· i r • g).coeff ⟧ n
+            ≡ (if i ≤ᵖ n then r • ⟦ g.coeff ⟧ (n - i) else 𝟘)
+      monomial-smul_apply g n = out_eq (
+          induction_linear g
+            (in_eq (
+              rw (smul-zero {A = PolynomialModule R M} (Polynomial.monomial· i r), coeff-zero,
+                  Finsupp.zero_apply, Finsupp.zero_apply, smul-zero {A = M} r)
+                (sym (ite_self 𝟘))))
+            (λ x y hx hy. in_eq (
+              pc n (smul-add (Polynomial.monomial· i r) x y)
+              ∙ ca (Polynomial.monomial· i r • x) (Polynomial.monomial· i r • y) n
+              ∙ ad (out_eq hx) (out_eq hy)
+              ∙ ite-add-ite (i ≤ᵖ n) (r • ⟦ x.coeff ⟧ (n - i)) 𝟘 (r • ⟦ y.coeff ⟧ (n - i)) 𝟘
+              ∙ itb {c = i ≤ᵖ n}
+                  (sym
+                    (sm (ca x y (n - i)) ∙ smul-add r (⟦ x.coeff ⟧ (n - i)) (⟦ y.coeff ⟧ (n - i))))
+                  (add-zero 𝟘)))
+            λ k m. in_eq (
+              pc n (monomial-smul-single k m)
+              ∙ fc n (cs (i + k) (r • m))
+              ∙ Finsupp.single_apply
+              ∙ key i k n (r • m)
+              ∙ itb {c = i ≤ᵖ n}
                   (sym (
-                    Submodule.order_iso_map_comap_symm_apply (of R M a)
-                      (Submodule.restrict_scalars R q)))
-                  k)
+                    sm (fc (n - i) (cs k m))
+                    ∙ sm Finsupp.single_apply
+                    ∙ smul-ite (k ≡ᵖ n - i) m 𝟘 r
+                    ∙ itb {c = k ≡ᵖ n - i} refl (smul-zero r)))
+                  refl))
+        where
+          cs : (j : ℕ) (x : M) → (single R j x).coeff ≡ Finsupp.single j x
+          cs j x = unfold single in refl
 
-      map_submodule-right_inv : (q : Submodule (R [X]) (AEval R M a))
-          → record {
-            to_add_submonoid =
-                AddSubmonoid.map
-                  (of R M a)
-                  (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                    (Submodule.restrict_scalars R q)).to_add_submonoid;
-            smul_mem'' = map_submodule-right_inv-smul_mem q;
-          }
-            ≐ q
-      unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe Submodule.order_iso_map_comap
-          Submodule.order_iso_map_comap_of_bijective
-      map_submodule-right_inv q =
-          let P : Submodule R M =
-            ⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-              (Submodule.restrict_scalars R q) in
-          let Q : Submodule (R [X]) (AEval R M a) = record {
-            to_add_submonoid = AddSubmonoid.map (of R M a) P.to_add_submonoid;
-            smul_mem'' = map_submodule-right_inv-smul_mem q;
-          } in
-          in_eq (
-            Submodule.ext λ m.
-              (λ h.
-                  obtain (AddSubmonoid.mem-map.0 ((Submodule.mem-to_add_submonoid Q m).1 h)) λ x hx.
-                    subst {A = AEval R M a} (λ y. y ∈ q) hx.1
-                      ((Submodule.restrict_scalars-mem R q _).0 (
-                        (Submodule.mem-comap {σ₁₂ = RingHom.id R} {f = (of R M a).to_linear_map}
-                            {p = Submodule.restrict_scalars R q}).0
-                          ((Submodule.mem-to_add_submonoid P x).0 hx.0))),
+          ca : (x y : PolynomialModule R M) (j : ℕ)
+              → ⟦ (x + y).coeff ⟧ j ≡ ⟦ x.coeff ⟧ j + ⟦ y.coeff ⟧ j
+          ca x y j = rw (coeff-add, Finsupp.add_apply)
+
+          pc : (j : ℕ) {a b : PolynomialModule R M} → a ≡ b → ⟦ a.coeff ⟧ j ≡ ⟦ b.coeff ⟧ j
+          pc j e = let f : PolynomialModule R M → M = λ z. ⟦ z.coeff ⟧ j in ap f e
+
+          fc : (j : ℕ) {a b : ℕ →₀ M} → a ≡ b → ⟦ a ⟧ j ≡ ⟦ b ⟧ j
+          fc j e = let f : (ℕ →₀ M) → M = λ z. ⟦ z ⟧ j in ap f e
+
+          sm : {a b : M} → a ≡ b → r • a ≡ r • b
+          sm e = let f : M → M = λ z. r • z in ap f e
+
+          ad : {a b c d : M} → a ≡ b → c ≡ d → a + c ≡ b + d
+          ad e f = let h : M → M → M = λ u v. u + v in ap₂ h e f
+
+          itb : {c : Ω} ⦃d : Decidable c⦄ {a b u v : M}
+              → a ≡ b
+              → u ≡ v
+              → (if c then a else u) ≡ (if c then b else v)
+          itb {c} e f = let h : M → M → M = λ s t. if c then s else t in ap₂ h e f
+
+          key : (a b c : ℕ) (x : M)
+              → (if a + b ≡ᵖ c then x else 𝟘)
+                ≡ (if a ≤ᵖ c then (if b ≡ᵖ c - a then x else 𝟘) else 𝟘)
+          key a b c x =
+              by_em (El (a ≤ᵖ c))
+                (λ h.
+                  ite_congr
+                    (propext (λ e. let e' : a + b ≡ c = out_eq e in in_eq (omega nat_arith),
+                      λ e. let e' : b ≡ c - a = out_eq e in in_eq (omega nat_arith)))
+                    (λ _. refl) (λ _. refl)
+                  ∙ sym (
+                      ite-eq_left_of_eq-true (if b ≡ᵖ c - a then x else 𝟘) 𝟘
+                        (propext (λ _. in_true, λ _. h))))
                 λ h.
-                  let x : M = unfold AEval in m in
-                  let e : ⟦ of R M a ⟧ x ≡ m = unfold LinearEquiv.refl AEval of in refl in
-                  (Submodule.mem-to_add_submonoid Q m).0 (
-                    AddSubmonoid.mem-map.1 (
-                      ∣ (x,
-                        ((Submodule.mem-to_add_submonoid P x).1 (
-                          (Submodule.mem-comap {σ₁₂ = RingHom.id R} {f = (of R M a).to_linear_map}
-                              {p = Submodule.restrict_scalars R q}).1
-                            ((Submodule.restrict_scalars-mem R q _).1
-                              (subst {A = AEval R M a} (λ y. y ∈ q) (sym e) h))),
-                        e)) ∣₁))))
+                  ite-eq_right_of_eq-false x 𝟘 (
+                    propext (λ e. absurd (h let e' : a + b ≡ c = out_eq e in omega nat_arith),
+                      λ q. absurd (out_false q)))
+                  ∙ sym (
+                      ite-eq_right_of_eq-false (if b ≡ᵖ c - a then x else 𝟘) 𝟘
+                        (propext (λ e. absurd (h e), λ q. absurd (out_false q))))
 
-      pub map_submodule-map-rel_iff'-mem-invt_submodule : (q : Submodule (R [X]) (AEval R M a))
-          → ⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-              (Submodule.restrict_scalars R q)
-            ∈ End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)
-      map_submodule-map-rel_iff'-mem-invt_submodule q =
-          (End.mem-invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)).1 (
-            rw
-              (Submodule.order_iso_map_comap_symm_apply (of R M a) (Submodule.restrict_scalars R q))
-              ((IsConcreteLe.le_iff
-                  ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (Submodule R M)⦄).1
-                λ m hm. Submodule.mem-comap.1 (Submodule.mem-comap.1 (
-                    (Submodule.restrict_scalars-mem R q _).1 (
-                      rw (fun_ext⁻ (Algebra.lsmul-coe R {A = A} R M a) m,
-                          fun_ext⁻ (LinearEquiv.coe-coe (of R M a)) (a • m),
-                          ← X-smul_of {R = R} a m)
-                        (Submodule.smul-mem q 𝐗 (
-                          rw (fun_ext⁻ (LinearEquiv.coe-coe (of R M a)) m) at (
-                            (Submodule.restrict_scalars-mem R q _).0
-                              (Submodule.mem-comap.0 hm)))))))))
+  pub smul-single_apply {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (i : ℕ) (f : R [X]) (m : M) (n : ℕ)
+      → ⟦ (f • single R i m).coeff ⟧ n ≡ (if i ≤ᵖ n then ⟦ Polynomial.coeff f ⟧ (n - i) • m else 𝟘)
+  smul-single_apply {R} {M} i f m n = out_eq (
+      Polynomial.induction_on'
+        {motive = λ f. El (
+          ⟦ (f • single R i m).coeff ⟧ n
+          ≡ᵖ (if i ≤ᵖ n then ⟦ Polynomial.coeff f ⟧ (n - i) • m else 𝟘))}
+        f
+        (λ a b e₁ e₂. in_eq (
+          ap (λ x. ⟦ x.coeff ⟧ n) (add-smul a b (single R i m))
+          ∙ ca _ _
+          ∙ ap₂ ◌+◌ (out_eq e₁) (out_eq e₂)
+          ∙ rw (Polynomial.coeff-add a b (n - i),
+                add-smul (⟦ Polynomial.coeff a ⟧ (n - i)) (⟦ Polynomial.coeff b ⟧ (n - i)) m,
+                ite-add-ite (i ≤ᵖ n), add-zero {M = M} 𝟘)
+              refl))
+        λ k a.
+          in_eq
+            unfold single in
+              rw (monomial-smul-single, Finsupp.single_apply, Polynomial.coeff-monomial)
+                (by_em (i ≤ n)
+                  (λ h.
+                    by_em (k + i ≡ n)
+                      (λ e.
+                        let t : k ≡ n - i = omega nat_arith in
+                        rw (ite-eq_left (in_eq e), ite-eq_left h, ite-eq_left (in_eq t)) refl)
+                      λ e.
+                        rw (ite-eq_right λ c. e (out_eq c), ite-eq_left h,
+                            ite-eq_right λ c. let t : k ≡ n - i = out_eq c in e (omega nat_arith),
+                            zero-smul R m)
+                          refl)
+                  λ h.
+                    rw (ite-eq_right λ c. let t : k + i ≡ n = out_eq c in h (omega nat_arith),
+                        ite-eq_right h)
+                      refl))
+    where
+      ca : (x y : PolynomialModule R M) → ⟦ (x + y).coeff ⟧ n ≡ ⟦ x.coeff ⟧ n + ⟦ y.coeff ⟧ n
+      ca x y = unfold DFunLike.coe Finsupp.on_finset Finsupp.zip_with coeff_equiv in refl
 
-      pub map_submodule-map-rel_iff'-left_inv :
-          LeftInverse
-            (λ (q : Submodule (R [X]) (AEval R M a)).
-              (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                  (Submodule.restrict_scalars R q),
-                map_submodule-map-rel_iff'-mem-invt_submodule q))
-            λ (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))). record {
-              to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-              smul_mem'' = enc (map_submodule-smul-mem' p);
-            }
-      map_submodule-map-rel_iff'-left_inv = in_all map_submodule-left_inv
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub smul_apply {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        (f : R [X]) (g : PolynomialModule R M) (n : ℕ)
+        → ⟦ (f • g).coeff ⟧ n
+          ≡ ∑∈ (antidiagonal n) λ x. ⟦ Polynomial.coeff f ⟧ x.0 • ⟦ g.coeff ⟧ x.1
+    smul_apply {M} f g n = out_eq (
+        Polynomial.induction_on'
+          {motive = λ f. El (
+            ⟦ (f • g).coeff ⟧ n
+            ≡ᵖ ∑∈ (antidiagonal n) λ x. ⟦ Polynomial.coeff f ⟧ x.0 • ⟦ g.coeff ⟧ x.1)}
+          f
+          (λ a b e₁ e₂. in_eq (
+            ap (λ x. ⟦ x.coeff ⟧ n) (add-smul {R = R [X]} a b g)
+            ∙ ca (a • g) (b • g)
+            ∙ ap₂ ◌+◌ (out_eq e₁) (out_eq e₂)
+            ∙ sym (cs a b)))
+          λ k a. in_eq (
+            monomial-smul_apply k a g n
+            ∙ sym (
+                Finset.Nat.sum-antidiagonal-eq-sum-range-succ
+                  (λ i j.
+                    ⟦ Polynomial.coeff (⟦ Polynomial.monomial {R = R} k ⟧ a) ⟧ i • ⟦ g.coeff ⟧ j)
+                  n
+                ∙ Finset.sum_congr refl (λ j _. pt k a j)
+                ∙ Finset.sum-ite-eq (Finset.range (suc n)) k (λ j. a • ⟦ g.coeff ⟧ (n - j))
+                ∙ ite_congr
+                    (propext
+                      (λ e. (Order.lt-add-one_iff {y = n}).0 ((Finset.mem-range {m = k}).0 e),
+                        λ e. (Finset.mem-range {m = k}).1 ((Order.lt-add-one_iff {y = n}).1 e)))
+                    (λ _. refl) λ _. refl)))
+      where
+        ca : (x y : PolynomialModule R M) → ⟦ (x + y).coeff ⟧ n ≡ ⟦ x.coeff ⟧ n + ⟦ y.coeff ⟧ n
+        ca x y = ap (λ c. ⟦ c ⟧ n) (coeff-add x y) ∙ Finsupp.add_apply _ _ n
 
-      pub map_submodule-map-rel_iff'-right_inv :
-          RightInverse
-            (λ (q : Submodule (R [X]) (AEval R M a)).
-              (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                  (Submodule.restrict_scalars R q),
-                map_submodule-map-rel_iff'-mem-invt_submodule q))
-            λ (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))). record {
-              to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-              smul_mem'' = enc (map_submodule-smul-mem' p);
-            }
-      map_submodule-map-rel_iff'-right_inv = in_all map_submodule-right_inv
+        pt : (k : ℕ) (a : R) (j : ℕ)
+            → ⟦ Polynomial.coeff (⟦ Polynomial.monomial {R = R} k ⟧ a) ⟧ j • ⟦ g.coeff ⟧ (n - j)
+              ≡ (if k ≡ᵖ j then a • ⟦ g.coeff ⟧ (n - j) else 𝟘)
+        pt k a j =
+            ap {A = R} (λ c. c • ⟦ g.coeff ⟧ (n - j))
+              (Polynomial.coeff-monomial {R = R} {a = a} {m = j} {n = k})
+            ∙ ite-smul (k ≡ᵖ j) (⟦ g.coeff ⟧ (n - j)) a 𝟘
+            ∙ ite_congr {b = k ≡ᵖ j} refl (λ _. refl) λ _. zero-smul R {A = M} _
 
-      pub map_submodule-map-rel_iff' :
-          (p p' : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)))
-          → ⟦ Equiv.mk
-                  (λ (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))). record {
-                    to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-                    smul_mem'' = enc (map_submodule-smul-mem' p);
-                  })
-                  (λ (q : Submodule (R [X]) (AEval R M a)).
-                    (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                        (Submodule.restrict_scalars R q),
-                      map_submodule-map-rel_iff'-mem-invt_submodule q))
-                  map_submodule-map-rel_iff'-left_inv map_submodule-map-rel_iff'-right_inv ⟧
-                p
-              ≤ ⟦ Equiv.mk
-                    (λ (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))). record {
-                      to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-                      smul_mem'' = enc (map_submodule-smul-mem' p);
-                    })
-                    (λ (q : Submodule (R [X]) (AEval R M a)).
-                      (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                          (Submodule.restrict_scalars R q),
-                        map_submodule-map-rel_iff'-mem-invt_submodule q))
-                    map_submodule-map-rel_iff'-left_inv map_submodule-map-rel_iff'-right_inv ⟧
-                  p'
-            ↔ p ≤ p'
-      unfolding DFunLike.coe ◌≤ᵖ◌
-      map_submodule-map-rel_iff' p p' =
-          let s = map_submodule-smul-mem' in
-          let t = Submodule.mem-to_add_submonoid in
-          (λ h. in_all λ x. in_all λ hx.
-              obtain
-                (AddSubmonoid.mem-map.0 (
-                  (Submodule.mem-mk (enc (s p'))).0 (
-                    h
-                    ⬝ _
-                    ⬝ (Submodule.mem-mk (enc (s p))).1
-                        (AddSubmonoid.mem-map.1 (∣ (x, ((t _ x).1 hx, refl)) ∣₁)))))
-                λ w (l, r).
-                  subst (λ y. y ∈ p'.0) ((EmbeddingLike.apply_eq_iff_eq (of R M a)).0 r)
-                    ((t _ w).0 l),
-            λ h. in_all λ x. in_all λ hx. (Submodule.mem-mk (enc (s p'))).1 (
-              AddSubmonoid.mem-map.1 (
-                obtain (AddSubmonoid.mem-map.0 ((Submodule.mem-mk (enc (s p))).0 hx))
-                  λ w (l, r). ∣ (w, ((t _ w).1 (h ⬝ w ⬝ (t _ w).0 l), r)) ∣₁)))
+        cs : (a b : R [X])
+            → ∑∈ (antidiagonal n) (λ x. ⟦ Polynomial.coeff (a + b) ⟧ x.0 • ⟦ g.coeff ⟧ x.1)
+              ≡ ∑∈ (antidiagonal n) (λ x. ⟦ Polynomial.coeff a ⟧ x.0 • ⟦ g.coeff ⟧ x.1)
+                + ∑∈ (antidiagonal n) λ x. ⟦ Polynomial.coeff b ⟧ x.0 • ⟦ g.coeff ⟧ x.1
+        cs a b =
+            Finset.sum_congr refl (λ x _.
+              ap (λ c. c • ⟦ g.coeff ⟧ x.1) (Polynomial.coeff-add a b x.0) ∙ add-smul {R = R} _ _ _)
+            ∙ Finset.sum-add_distrib
 
-      pub map_submodule-left_inv' :
-          LeftInverse
-            (λ (q : Submodule (R [X]) (AEval R M a)).
-              (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                  (Submodule.restrict_scalars R q),
-                map_submodule-map-rel_iff'-mem-invt_submodule q))
-            λ (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))). record {
-              to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-              smul_mem'' = enc (map_submodule-smul-mem' p);
-            }
-      unfolding End.invt_submodule Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      map_submodule-left_inv' = in_all map_submodule-left_inv
+    mod _ ⦃rR : CommRing R⦄ where
+      pub equiv_polynomial_self-map-smul' : (r : R [X]) (x : PolynomialModule R R)
+          → (AddEquiv.trans {P = R [X]} (coeff_add_equiv {R = R} {M = R}) (
+                AddEquiv.trans (AddEquiv.symm AddMonoidAlgebra.coeff_add_equiv) (
+                  RingEquiv.to_add_equiv (RingEquiv.symm
+                    (Polynomial.to_finsupp_iso R))))).to_equiv.0
+              (r • x)
+            ≐ ⟦ RingHom.id (R [X]) ⟧ r
+              • (AddEquiv.trans {P = R [X]} (coeff_add_equiv {R = R} {M = R}) (
+                    AddEquiv.trans (AddEquiv.symm AddMonoidAlgebra.coeff_add_equiv) (
+                      RingEquiv.to_add_equiv (RingEquiv.symm
+                        (Polynomial.to_finsupp_iso R))))).to_equiv.0
+                  x
+      equiv_polynomial_self-map-smul' r x =
+          in_eq
+            unfold DFunLike.coe in
+              go
+                {E = AddEquiv.trans (coeff_add_equiv {R = R}) (
+                  AddEquiv.trans (AddEquiv.symm AddMonoidAlgebra.coeff_add_equiv)
+                    (RingEquiv.to_add_equiv (RingEquiv.symm (Polynomial.to_finsupp_iso R))))}
+                hE x
+        where
+          hE : (z : PolynomialModule R R)
+              → ⟦ AddEquiv.trans (coeff_add_equiv {R = R}) (
+                    AddEquiv.trans
+                      (AddEquiv.symm AddMonoidAlgebra.coeff_add_equiv)
+                      (RingEquiv.to_add_equiv (RingEquiv.symm (Polynomial.to_finsupp_iso R)))) ⟧
+                  z
+                ≡ Polynomial.of_finsupp (AddMonoidAlgebra.of_coeff z.coeff)
+          hE z =
+              unfold AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
+                AddMonoidAlgebra.coeff_equiv DFunLike.coe Equiv.add_equiv Equiv.trans MulEquiv.symm
+                Polynomial.to_finsupp_iso coeff_add_equiv coeff_equiv RingEquiv.symm in
+              refl
 
-      pub map_submodule-right_inv' :
-          RightInverse
-            (λ (q : Submodule (R [X]) (AEval R M a)).
-              (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                  (Submodule.restrict_scalars R q),
-                map_submodule-map-rel_iff'-mem-invt_submodule q))
-            λ (p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))). record {
-              to_add_submonoid = AddSubmonoid.map (of R M a) p.0.to_add_submonoid;
-              smul_mem'' = enc (map_submodule-smul-mem' p);
-            }
-      unfolding End.invt_submodule Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      map_submodule-right_inv' = in_all map_submodule-right_inv
+          zer : (n i : ℕ) (m : R)
+              → ¬ El (n ≤ᵖ i)
+              → ⟦ Polynomial.coeff (r * Polynomial.monomial· n m) ⟧ i ≡ 𝟘
+          zer n i m h =
+              Polynomial.coeff-mul r (Polynomial.monomial· n m) i
+              ∙ Finset.sum-eq-zero λ y hy.
+                let s : y.0 + y.1 ≡ i = HasAntidiagonal.mem-antidiagonal.0 hy in
+                let hm : ⟦ Polynomial.coeff (Polynomial.monomial· n m) ⟧ y.1 ≡ 𝟘 =
+                  rw (Polynomial.coeff-monomial, ite-eq_right λ q. h (omega nat_arith)) refl in
+                ap (λ (c : R). ⟦ Polynomial.coeff r ⟧ y.0 * c) hm
+                ∙ mul-zero (⟦ Polynomial.coeff r ⟧ y.0)
 
-      -- The natural order isomorphism between the two ways to represent invariant submodules.
-      unfoldable pub map_submodule :
-          ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))
-          ≃o Submodule (R [X]) (AEval R M a)
-      unfolding AddSubmonoid.map Set.image Set.wrap SetLike.coe
-          Submodule.order_iso_map_comap_of_bijective
-      map_submodule = record {
-        to_equiv =
-            Equiv.mk
-              (λ p.
-                let x : AddSubmonoid (AEval R M a) =
-                  AddSubmonoid.map (of R M a) p.0.to_add_submonoid in
-                record { to_add_submonoid = x; smul_mem'' = enc (map_submodule-smul-mem' p) })
-              (λ q.
-                (⟦ OrderIso.symm (Submodule.order_iso_map_comap (of R M a)) ⟧
-                    (Submodule.restrict_scalars R q),
-                  (End.mem-invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)).1 (
-                    rw
-                      (Submodule.order_iso_map_comap_symm_apply (of R M a)
-                        (Submodule.restrict_scalars R q))
-                      ((IsConcreteLe.le_iff
-                          ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le (Submodule R M)⦄).1
-                        λ m hm. Submodule.mem-comap.1 (Submodule.mem-comap.1 (
-                            (Submodule.restrict_scalars-mem R q _).1 (
-                              rw (fun_ext⁻ (Algebra.lsmul-coe R {A = A} R M a) m,
-                                  fun_ext⁻ (LinearEquiv.coe-coe (of R M a)) (a • m),
-                                  ← X-smul_of {R = R} a m)
-                                (Submodule.smul-mem q 𝐗 (
-                                  rw (fun_ext⁻ (LinearEquiv.coe-coe (of R M a)) m) at (
-                                    (Submodule.restrict_scalars-mem R q _).0
-                                      (Submodule.mem-comap.0 hm)))))))))))
-              map_submodule-left_inv' map_submodule-right_inv';
-        map_rel_iff'' = map_submodule-map-rel_iff';
-      }
+          sing : {E : PolynomialModule R R ≃+ (R [X])}
+              → ((z : PolynomialModule R R)
+                  → ⟦ E ⟧ z ≡ Polynomial.of_finsupp (AddMonoidAlgebra.of_coeff z.coeff))
+              → (n : ℕ) (m : R) → ⟦ E ⟧ (r • single R n m) ≡ r * ⟦ E ⟧ (single R n m)
+          sing {E} hE' n m =
+              let hs : ⟦ E ⟧ (single R n m) ≡ Polynomial.monomial· n m =
+                unfold AddMonoidAlgebra.single single in
+                hE' (single R n m) ∙ Polynomial.of_finsupp-single n m in
+              Polynomial.ext (λ i.
+                ap (λ (w : R [X]). ⟦ Polynomial.coeff w ⟧ i) (hE' (r • single R n m))
+                ∙ ap (λ (f : ℕ →₀ R). ⟦ f ⟧ i)
+                    (Polynomial.coeff-of_finsupp
+                      (AddMonoidAlgebra.of_coeff (r • single R n m).coeff))
+                ∙ smul-single_apply n r m i
+                ∙ by_em (El (n ≤ᵖ i))
+                    (λ h.
+                      ite-eq_left {h = Nat.dec_le n i} h
+                      ∙ sym (Polynomial.coeff-mul-monomial r n (i - n) m)
+                      ∙ ap (λ (k : ℕ). ⟦ Polynomial.coeff (r * Polynomial.monomial· n m) ⟧ k)
+                          (omega nat_arith))
+                    λ h. ite-eq_right {h = Nat.dec_le n i} h ∙ sym (zer n i m h))
+              ∙ ap (r *◌) (sym hs)
 
-      pub mem-map_submodule_apply :
-          {p : ↥ (End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a))} {m : AEval R M a}
-          → m ∈ ⟦ map_submodule ⟧ p ↔ ⟦ LinearEquiv.symm (of R M a) ⟧ m ∈ p.0
-      unfolding AddSubmonoid.map DFunLike.coe Equiv.refl LinearEquiv.refl map_submodule of Set.image
-          SetLike.coe ◌∈ᵖ◌
-      mem-map_submodule_apply {p} {m} =
-          (λ hm.
-              unfold Set in
-              obtain (out_ex hm) λ w h.
-                let e : w ≡ m =
-                  out_eq
-                    ⦃c = coded ⦃cM = cM⦄ {algRA = algRA} {modAM = modAM} {modRM = modRM} {stR = stR}
-                      {x = a}⦄
-                    (h ⬝₁) in
-                rw (← e) (h ⬝₀),
-            λ hm. unfold Set in in_ex m (in_and hm in_refl))
+          go : {E : PolynomialModule R R ≃+ (R [X])}
+              → ((z : PolynomialModule R R)
+                  → ⟦ E ⟧ z ≡ Polynomial.of_finsupp (AddMonoidAlgebra.of_coeff z.coeff))
+              → (y : PolynomialModule R R) → ⟦ E ⟧ (r • y) ≡ r * ⟦ E ⟧ y
+          go {E} hE' y =
+              induction_linear y
+                (ap (λ (z : PolynomialModule R R). ⟦ E ⟧ z) (smul-zero r)
+                  ∙ map-zero E
+                  ∙ sym (mul-zero r)
+                  ∙ ap (r *◌) (sym (map-zero E)))
+                (λ a b ha hb.
+                  ap (λ (z : PolynomialModule R R). ⟦ E ⟧ z) (smul-add r a b)
+                  ∙ map-add E (r • a) (r • b)
+                  ∙ ap₂ (λ u v. u + v) ha hb
+                  ∙ sym (mul-add r (⟦ E ⟧ a) (⟦ E ⟧ b))
+                  ∙ ap (r *◌) (sym (map-add E a b)))
+                (sing hE')
 
-      pub mem-map_submodule_symm_apply : {q : Submodule (R [X]) (AEval R M a)} {m : M}
-          → m ∈ (⟦ OrderIso.symm map_submodule ⟧ q).0 ↔ ⟦ of R M a ⟧ m ∈ q
-      unfolding DFunLike.coe Equiv.refl LinearEquiv.refl map_submodule of OrderIso.symm RelIso.symm
-          Set SetLike.coe Submodule.order_iso_map_comap Submodule.order_iso_map_comap_of_bijective
-          Submodule.restrict_scalars ◌∈ᵖ◌
-      mem-map_submodule_symm_apply = (λ h. h, λ h. h)
+      -- `PolynomialModule R R` is isomorphic to `R [X]` as an `R [X]` module.
+      unfoldable pub equiv_polynomial_self : PolynomialModule R R ≃ₗ⟨ R [X] ⟩ R [X]
+      equiv_polynomial_self =
+          let x : PolynomialModule R R ≃+ R [X] = AddEquiv.trans coeff_add_equiv (
+            AddEquiv.trans (AddEquiv.symm AddMonoidAlgebra.coeff_add_equiv)
+              (RingEquiv.to_add_equiv (RingEquiv.symm (Polynomial.to_finsupp_iso R)))) in
+          record {
+            to_linear_map = record {
+              to_add_hom = record { to_fun = x.to_equiv.0; map_add'' = x.map_add'' };
+              map_smul'' = enc equiv_polynomial_self-map-smul';
+            };
+            inv_fun = Equiv.inv_fun x.to_equiv;
+            left_inv' = equiv_left x.to_equiv;
+            right_inv' = equiv_right x.to_equiv;
+          }
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ (a : A) ⦃algRA : Algebra R A⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄
-        (p : Submodule R M) (hp : p ∈ End.invt_submodule (⟦ Algebra.lsmul R {A = A} R M ⟧ a)) where
-      pub equiv_map_submodule-of-mem :
-          (x : ↥ p) → ⟦ of R M a ⟧ x.0 ∈ ⟦ map_submodule R M a ⟧ (p, hp)
-      equiv_map_submodule-of-mem x =
-          simp (mem-map_submodule_apply _, LinearEquiv.symm_apply_apply) (SetLike.coe-mem x)
+      -- `PolynomialModule R S` is isomorphic to `S [X]` as an `R` module.
+      unfoldable pub equiv_polynomial {κ} :
+          {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          → PolynomialModule R S ≃ₗ⟨ R ⟩ S [X]
+      unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
+          AddMonoidAlgebra.coeff_equiv DFunLike.coe Equiv.add_equiv Equiv.trans MulEquiv.symm
+          Polynomial.to_finsupp_iso coeff_add_equiv coeff_equiv RingEquiv.symm
+      equiv_polynomial {S} =
+          let e = AddEquiv.trans {P = S [X]} coeff_add_equiv (
+            AddEquiv.trans (AddEquiv.symm AddMonoidAlgebra.coeff_add_equiv)
+              (RingEquiv.to_add_equiv (RingEquiv.symm (Polynomial.to_finsupp_iso S)))) in
+          record {
+            to_linear_map = record {
+              to_add_hom = record {
+                to_fun = e.to_equiv.0;
+                map_add'' = λ x y. in_eq (AddEquiv.map-add' e x y);
+              };
+              map_smul'' = in_all₂ λ _ _. in_refl;
+            };
+            inv_fun = Equiv.inv_fun e.to_equiv;
+            left_inv' = equiv_left e.to_equiv;
+            right_inv' = equiv_right e.to_equiv;
+          }
 
-      pub equiv_map_submodule-symm-mem :
-          (x : ↥ (⟦ map_submodule R M a ⟧ (p, hp))) → ⟦ LinearEquiv.symm (of R M a) ⟧ x.0 ∈ p
-      equiv_map_submodule-symm-mem x = simp (mem-map_submodule_apply _) at x.1
+      pub equiv_polynomial_self_apply_eq :
+          (p : PolynomialModule R R) → ⟦ equiv_polynomial_self ⟧ p ≡ ⟦ equiv_polynomial {S = R} ⟧ p
+      unfolding DFunLike.coe equiv_polynomial equiv_polynomial_self
+      equiv_polynomial_self_apply_eq p = refl
 
-      -- The natural `R`-linear equivalence between the two ways to represent an invariant
-      -- submodule.
-      unfoldable pub equiv_map_submodule : ↥ p ≃ₗ⟨ R ⟩ ↥ (⟦ map_submodule R M a ⟧ (p, hp))
-      unfolding LinearEquiv.refl
-      equiv_map_submodule = record {
-        to_linear_map = record {
-          to_add_hom = record {
-            to_fun = λ x. (⟦ of R M a ⟧ x.0, equiv_map_submodule-of-mem x);
-            map_add'' = unfold DFunLike.coe of in λ x y. in_eq refl;
-          };
-          map_smul'' = unfold DFunLike.coe of in in_all₂ λ t x. in_eq refl;
-        };
-        inv_fun = λ x. (⟦ LinearEquiv.symm (of R M a) ⟧ x.0, equiv_map_submodule-symm-mem x);
-        left_inv' = in_all λ x. in_eq (Subtype.ext (LinearEquiv.symm_apply_apply (of R M a) x.0));
-        right_inv' = in_all λ x. in_eq (Subtype.ext (LinearEquiv.apply_symm_apply (of R M a) x.0));
-      }
+    mod _ {κ} ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ where
+      pub equiv_polynomial-single :
+          (n : ℕ) (x : S) → ⟦ equiv_polynomial {S = S} ⟧ (single R n x) ≡ Polynomial.monomial· n x
+      unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
+          AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.single DFunLike.coe Equiv.add_equiv
+          Equiv.trans MulEquiv.symm Polynomial.monomial Polynomial.to_finsupp_iso coeff_add_equiv
+          coeff_equiv equiv_polynomial single RingEquiv.symm
+      equiv_polynomial-single n x = refl
 
-      -- The natural `R [X]`-linear equivalence between the two ways to represent an invariant
-      -- submodule.
-      unfoldable pub restrict_equiv_map_submodule :
-          AEval R (↥ p) (
-            LinearMap.restrict
-              (⟦ Algebra.lsmul R {A = A} R M ⟧ a)
-              {p = p}
-              {q = p}
-              unfold End.invt_submodule Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in dec hp)
-          ≃ₗ⟨ R [X] ⟩ ↥ (⟦ map_submodule R M a ⟧ (p, hp))
-      unfolding Algebra.lsmul DFunLike.coe DistribSMul.to_linear_map LinearMap.cod_restrict
-          LinearMap.dom_restrict LinearMap.restrict equiv_map_submodule End.invt_submodule Set
-          SetLike.coe Submodule.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
-      restrict_equiv_map_submodule =
-          LinearEquiv.of_aeval
-            (LinearMap.restrict (⟦ Algebra.lsmul R {A = A} R M ⟧ a) {p = p} {q = p} (dec hp))
-            ⦃algRA = _⦄ ⦃mM = _⦄ ⦃modRM = _⦄ ⦃stR = _⦄ ⦃mN = _⦄ ⦃modRN = _⦄ ⦃modRN' = _⦄
-            ⦃stR' = Submodule.is_scalar_tower' (⟦ map_submodule R M a ⟧ (p, hp))⦄
-            equiv_map_submodule λ x. in_eq (Subtype.ext (sym (X-smul_of a x.0)))
+      pub equiv_polynomial_symm_monomial : (n : ℕ) (x : S)
+          → ⟦ LinearEquiv.symm (equiv_polynomial {S = S}) ⟧ (Polynomial.monomial· n x)
+            ≡ single R n x
+      unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
+          AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.single DFunLike.coe Equiv.add_equiv
+          Equiv.trans Finsupp.single MulEquiv.symm Polynomial.monomial Polynomial.to_finsupp_iso
+          coeff_add_equiv coeff_equiv equiv_polynomial single RingEquiv.symm
+      equiv_polynomial_symm_monomial n x = refl
 
-  -- Given an `R`-module `M` and a linear map `φ : M →ₗ⟨ R ⟩ M`, `AEval' φ` is loosely speaking
-  -- the `R [X]`-module with elements `m : M`, where the action of a polynomial `f` is given by
-  -- `f • m ≡ f a • m`.
-  --
-  -- More precisely, `AEval' φ` has elements `Module.AEval'.of φ m` for `m : M`,
-  -- and the action of `f` is `f • (of φ m) ≡ of φ ((Polynomial.aeval φ f) • m)`.
-  --
-  -- `AEval'` is defined as a special case of `AEval` in which the `R`-algebra is
-  -- `M →ₗ⟨ R ⟩ M`. Lemmas involving `AEval` may be applied to `AEval'`.
-  abbrev pub AEval' {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (φ : M →ₗ⟨ R ⟩ M)
-      → Type κ
-  AEval' {R} {M} φ = AEval R M φ
+      pub equiv_polynomial_symm_one :
+          ⟦ LinearEquiv.symm (equiv_polynomial {S = S}) ⟧ 𝟙 ≡ single R 0 𝟙
+      unfolding AddEquiv.symm AddEquiv.trans AddMonoidAlgebra.coeff_add_equiv
+          AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.single DFunLike.coe Equiv.add_equiv
+          Equiv.trans Finsupp.single MulEquiv.symm Polynomial.to_finsupp_iso coeff_add_equiv
+          coeff_equiv equiv_polynomial single RingEquiv.symm
+      equiv_polynomial_symm_one = refl
 
-  pub mod AEval' where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-      abbrev pub coded : {φ : M →ₗ⟨ R ⟩ M} → Coded (AEval' φ)
-      coded = AEval.coded
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    mod _ {μ} {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄
+        {f g : PolynomialModule R M →ₗ⟨ R ⟩ M'} where
+      -- Two `R`-linear maps from `PolynomialModule R M` which are equal
+      -- after pre-composition with every `lsingle R a` are equal.
+      pub hom_ext : (h : (a : ℕ) → f ∘ₗ lsingle R a ≡ g ∘ₗ lsingle R a) → f ≡ g
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv
+          coeff_linear_equiv lsingle
+      hom_ext h =
+          ap (λ φ. φ ∘ₗ (coeff_linear_equiv R R).to_linear_map)
+            (Finsupp.lhom_ext' {φ = f ∘ₗ (LinearEquiv.symm (coeff_linear_equiv R R)).to_linear_map}
+              {ψ = g ∘ₗ (LinearEquiv.symm (coeff_linear_equiv R R)).to_linear_map} h)
 
-      -- The canonical linear equivalence between `M` and `AEval' φ` as an `R`-module,
-      -- where `φ : M →ₗ⟨ R ⟩ M`.
-      abbrev pub of : (φ : M →ₗ⟨ R ⟩ M) → M ≃ₗ⟨ R ⟩ AEval' φ
-      of φ = AEval.of R M φ
+      pub hom_ext_iff : f ≡ g ↔ ((a : ℕ) → f ∘ₗ lsingle R a ≡ g ∘ₗ lsingle R a)
+      hom_ext_iff = (λ h a. ap (λ k. k ∘ₗ lsingle R a) h, hom_ext)
 
-  pub AEval'_def {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (φ : M →ₗ⟨ R ⟩ M)
-      → ⟨ AEval' φ ⟩ ≡ ⟨ AEval R M φ ⟩
-  AEval'_def φ = refl
+    -- The image of a polynomial under a linear map.
+    unfoldable pub map {μ ν} :
+        (R' : Type μ) {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR' : CommRing R'⦄ ⦃gM' : AddCommGroup M'⦄
+        ⦃modR'M' : Module R' M'⦄ ⦃modRM' : Module R M'⦄ (f : M →ₗ⟨ R ⟩ M')
+        → PolynomialModule R M →ₗ⟨ R ⟩ PolynomialModule R' M'
+    map R' f =
+        (LinearEquiv.symm (coeff_linear_equiv R' R)).to_linear_map
+        ∘ₗ Finsupp.map_range-linear_map f
+        ∘ₗ (coeff_linear_equiv R R).to_linear_map
 
-  pub mod AEval' where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (φ : M →ₗ⟨ R ⟩ M) where
-      pub X-smul_of : (m : M) → 𝐗 {R = R} • ⟦ of φ ⟧ m ≡ ⟦ of φ ⟧ (⟦ φ ⟧ m)
-      X-smul_of m = AEval.X-smul_of _ _
+    mod _ {μ ν} (R' : Type μ) ⦃cR' : Coded R'⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR' : CommRing R'⦄
+        ⦃gM' : AddCommGroup M'⦄ ⦃modR'M' : Module R' M'⦄ ⦃modRM' : Module R M'⦄ where
+      pub map-single :
+          (f : M →ₗ⟨ R ⟩ M') (i : ℕ) (m : M) → ⟦ map R' f ⟧ (single R i m) ≡ single R' i (⟦ f ⟧ m)
+      unfolding DFunLike.coe map single
+      map-single f i m = rw (coeff_linear_equiv_symm_apply, coeff_linear_equiv_apply,
+          Finsupp.map_range-linear_map_apply, Finsupp.map_range-single)
 
-      pub X-pow-smul_of : (m : M) (n : ℕ) → 𝐗 {R = R} ^ n • ⟦ of φ ⟧ m ≡ ⟦ of φ ⟧ (φ ^ n • m)
-      X-pow-smul_of m n = AEval.X-pow-smul_of _ _ _
+      pub map-lsingle : (f : M →ₗ⟨ R ⟩ M') (i : ℕ) (m : M)
+          → ⟦ map R' f ⟧ (⟦ lsingle R {M = M} i ⟧ m) ≡ ⟦ lsingle R' {M = M'} i ⟧ (⟦ f ⟧ m)
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsingle Finsupp.single
+          Finsupp.single_add_hom coeff_add_equiv coeff_equiv coeff_linear_equiv lsingle single
+      map-lsingle f i m = map-single f i m
 
-      pub of_symm_X-smul : (m : AEval' φ)
-          → ⟦ LinearEquiv.symm (of φ) ⟧ (𝐗 {R = R} • m) ≡ ⟦ φ ⟧ (⟦ LinearEquiv.symm (of φ) ⟧ m)
-      of_symm_X-smul m = AEval.of_symm_X-smul _ _
+      pub map-smul :
+          ⦃algRR' : Algebra R R'⦄ ⦃stR : IsScalarTower R R' M'⦄ (f : M →ₗ⟨ R ⟩ M') (p : R [X])
+          (q : PolynomialModule R M)
+          → ⟦ map R' f ⟧ (p • q) ≡ Polynomial.map (algebra_map R R') p • ⟦ map R' f ⟧ q
+      map-smul f p q =
+          induction_linear q
+            (ap (λ x. ⟦ map R' f ⟧ x) (smul-zero p)
+              ∙ map-zero (map R' f)
+              ∙ sym (
+                  ap (λ y. Polynomial.map (algebra_map R R') p • y) (map-zero (map R' f))
+                  ∙ smul-zero {M = R' [X]} _))
+            (λ a b e₁ e₂.
+              ap (λ x. ⟦ map R' f ⟧ x) (smul-add p a b)
+              ∙ map-add (map R' f) _ _
+              ∙ ap₂ ◌+◌ e₁ e₂
+              ∙ sym (
+                  ap (λ y. Polynomial.map (algebra_map R R') p • y) (map-add (map R' f) a b)
+                  ∙ smul-add {M = R' [X]} _ _ _))
+            λ i m.
+              Polynomial.induction_on' p
+                (λ a b e₁ e₂.
+                  ap (λ x. ⟦ map R' f ⟧ x) (add-smul a b _)
+                  ∙ map-add (map R' f) _ _
+                  ∙ ap₂ ◌+◌ e₁ e₂
+                  ∙ sym (
+                      ap (λ y. y • ⟦ map R' f ⟧ (single R i m))
+                        (Polynomial.map-add {q = b} (algebra_map R R'))
+                      ∙ add-smul {R = R' [X]} _ _ _))
+                λ k r.
+                  ap (λ x. ⟦ map R' f ⟧ x) (monomial-smul-single k r i m)
+                  ∙ map-single f (k + i) (r • m)
+                  ∙ ap (single R' (k + i))
+                      (LinearMap.map-smul f r m ∙ sym (algebra_map_smul R' r (⟦ f ⟧ m)))
+                  ∙ sym (
+                      ap (λ y. y • ⟦ map R' f ⟧ (single R i m))
+                        (Polynomial.map-monomial (algebra_map R R'))
+                      ∙ ap (λ y. ⟦ Polynomial.monomial {R = R'} k ⟧ (⟦ algebra_map R R' ⟧ r) • y)
+                          (map-single f i m)
+                      ∙ monomial-smul-single k (⟦ algebra_map R R' ⟧ r) i (⟦ f ⟧ m))
 
-  instance pub finite_polynomial_aeval' {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (φ : M →ₗ⟨ R ⟩ M) ⦃finRM : Finite R M⦄
-      → Finite (R [X]) (AEval' φ)
-  finite_polynomial_aeval' φ = AEval.finite_polynomial φ
+  -- Evaluate a polynomial `p : PolynomialModule R M` at `r : R`.
+  unfoldable pub eval {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (r : R)
+      → PolynomialModule R M →ₗ⟨ R ⟩ M
+  eval {R} {M} r = record {
+    to_add_hom = record {
+      to_fun = λ p. Finsupp.sum p.coeff λ i m. r ^ i • m;
+      map_add'' =
+          unfold coeff_equiv in
+          λ x x'. in_eq (
+            Finsupp.sum-add_index' {f = (coeff_equiv R {M = M}).0 x}
+              {g = (coeff_equiv R {M = M}).0 x'} (λ x. smul-zero (r ^ x)) λ x. smul-add (r ^ x));
+    };
+    map_smul'' =
+        unfold DFunLike.coe Equiv.add_equiv coeff_add_equiv coeff_equiv in
+        enc
+          {P = (s : R) (m : PolynomialModule R M)
+            → Finsupp.sum (s • m).coeff (λ i m. r ^ i • m)
+              ≐ ⟦ RingHom.id R ⟧ s • Finsupp.sum m.coeff λ i m. r ^ i • m}
+          λ s m. in_eq (
+            Finsupp.sum-smul_index' {R = R} (λ i. smul-zero (r ^ i))
+            ∙ rw (Finsupp.smul-sum {β = M} {R = R} {M = M})
+                (ap (Finsupp.sum _) (fun_ext λ i. fun_ext λ c. smul_comm (r ^ i) s c)));
+  }
 
-pub from Module use finite_polynomial_aeval' as Module-finite_polynomial_aeval'
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (r : R) where
+    pub eval_apply :
+        (p : PolynomialModule R M) → ⟦ eval {M = M} r ⟧ p ≡ Finsupp.sum p.coeff λ i m. r ^ i • m
+    unfolding DFunLike.coe Finset.sum Finsupp.sum eval
+    eval_apply p = refl
+
+    pub eval-single : (i : ℕ) (m : M) → ⟦ eval {M = M} r ⟧ (single R i m) ≡ r ^ i • m
+    unfolding DFunLike.coe eval single
+    eval-single i m = Finsupp.sum-single_index (smul-zero (r ^ i))
+
+    pub eval-lsingle : (i : ℕ) (m : M) → ⟦ eval {M = M} r ⟧ (⟦ lsingle R {M = M} i ⟧ m) ≡ r ^ i • m
+    unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsingle Finsupp.single
+        Finsupp.single_add_hom coeff_add_equiv coeff_equiv coeff_linear_equiv lsingle single
+    eval-lsingle i m = eval-single i m
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub eval-smul : (p : R [X]) (q : PolynomialModule R M) (r : R)
+        → ⟦ eval {M = M} r ⟧ (p • q) ≡ Polynomial.eval r p • ⟦ eval {M = M} r ⟧ q
+    eval-smul p q r =
+        let E = eval {M = M} r in
+        let A = map-add E in
+        let c = Polynomial.eval r p in
+        induction_linear q
+          (ap (λ x. ⟦ E ⟧ x) (smul-zero p)
+            ∙ map-zero E
+            ∙ sym (ap (λ x. c • x) (map-zero E) ∙ smul-zero c))
+          (λ f g e₁ e₂.
+            ap (λ x. ⟦ E ⟧ x) (smul-add p f g)
+            ∙ A (p • f) (p • g)
+            ∙ ap₂ (λ x y. x + y) e₁ e₂
+            ∙ sym (ap (λ x. c • x) (A f g) ∙ smul-add c (⟦ E ⟧ f) (⟦ E ⟧ g)))
+          λ i m.
+            let s = single R i m in
+            Polynomial.induction_on'
+              {motive = λ p. ⟦ E ⟧ (p • single R i m) ≡ Polynomial.eval r p • ⟦ E ⟧ (single R i m)}
+              p
+              (λ a b e₁ e₂.
+                ap (λ x. ⟦ E ⟧ x) (add-smul a b s)
+                ∙ A (a • s) (b • s)
+                ∙ ap₂ (λ x y. x + y) e₁ e₂
+                ∙ sym (
+                    ap (λ x. x • ⟦ E ⟧ s) (Polynomial.eval-add {x = r})
+                    ∙ add-smul (Polynomial.eval r a) (Polynomial.eval r b) (⟦ E ⟧ s)))
+              λ n a.
+                rw (monomial-smul-single n a i m, eval-single r (n + i) (a • m), pow-add r n i,
+                    Polynomial.eval-monomial, eval-single)
+                  (by_module R (reify vectors) tt)
+
+    pub eval-map {μ ν} :
+        (R' : Type μ) ⦃cR' : Coded R'⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃rR' : CommRing R'⦄
+        ⦃gM' : AddCommGroup M'⦄ ⦃modR'M' : Module R' M'⦄ ⦃modRM' : Module R M'⦄
+        ⦃algRR' : Algebra R R'⦄ ⦃stR : IsScalarTower R R' M'⦄ (f : M →ₗ⟨ R ⟩ M')
+        (q : PolynomialModule R M) (r : R)
+        → ⟦ eval {M = M'} (⟦ algebra_map R R' ⟧ r) ⟧ (⟦ map R' f ⟧ q) ≡ ⟦ f ⟧ (⟦ eval {M = M} r ⟧ q)
+    eval-map R' {M'} f q r =
+        induction_linear q
+          (ap (λ x. ⟦ eval {M = M'} (⟦ algebra_map R R' ⟧ r) ⟧ x) (map-zero (map R' f))
+            ∙ map-zero (eval {M = M'} (⟦ algebra_map R R' ⟧ r))
+            ∙ sym (ap (λ x. ⟦ f ⟧ x) (map-zero (eval {M = M} r)) ∙ map-zero f))
+          (λ a b e₁ e₂.
+            ap (λ x. ⟦ eval {M = M'} (⟦ algebra_map R R' ⟧ r) ⟧ x) (map-add (map R' f) a b)
+            ∙ map-add (eval {M = M'} (⟦ algebra_map R R' ⟧ r)) _ _
+            ∙ ap₂ ◌+◌ e₁ e₂
+            ∙ sym (ap (λ x. ⟦ f ⟧ x) (map-add (eval {M = M} r) a b) ∙ map-add f _ _))
+          λ i m.
+            rw (map-single, eval-single, eval-single, LinearMap.map-smul f,
+                ← algebra_map-coe-pow {R = R} {A = R'} r i)
+              (algebra_map_smul R' (r ^ i) (⟦ f ⟧ m))
+
+    pub eval-map' : (f : M →ₗ⟨ R ⟩ M) (q : PolynomialModule R M) (r : R)
+        → ⟦ eval {M = M} r ⟧ (⟦ map R f ⟧ q) ≡ ⟦ f ⟧ (⟦ eval {M = M} r ⟧ q)
+    unfolding DFunLike.coe
+    eval-map' f q r = eval-map R f q r
+
+  pub aeval-equiv_polynomial {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+      ⦃algSR : Algebra S R⦄ (f : PolynomialModule S S) (x : R)
+      → Polynomial.aeval· x (⟦ equiv_polynomial {R = S} {S = S} ⟧ f)
+        ≡ ⟦ eval {M = R} x ⟧ (⟦ map R (Algebra.linear_map S R) ⟧ f)
+  aeval-equiv_polynomial {R} {S} f x =
+      induction_linear f
+        (ap (Polynomial.aeval· x) (map-zero (equiv_polynomial {R = S} {S = S}))
+          ∙ map-zero (Polynomial.aeval {R = S} x)
+          ∙ sym (
+              ap (λ z. ⟦ eval {M = R} x ⟧ z) (map-zero (map R (Algebra.linear_map S R)))
+              ∙ map-zero (eval x)))
+        (λ a b ea eb.
+          ap (Polynomial.aeval· x) (map-add (equiv_polynomial {R = S} {S = S}) a b)
+          ∙ map-add (Polynomial.aeval {R = S} x) _ _
+          ∙ ap₂ (λ u v. u + v) ea eb
+          ∙ sym (
+              ap (λ z. ⟦ eval {M = R} x ⟧ z) (map-add (map R (Algebra.linear_map S R)) a b)
+              ∙ map-add (eval x) _ _))
+        λ i m.
+          ap (Polynomial.aeval· x) (equiv_polynomial-single i m)
+          ∙ Polynomial.aeval-monomial x
+          ∙ mul_comm _ _
+          ∙ sym (
+              ap (λ z. ⟦ eval {M = R} x ⟧ z) (map-single R (Algebra.linear_map S R) i m)
+              ∙ eval-single x i _
+              ∙ ap (λ z. x ^ i • z) (Algebra.linear_map_apply S R m)
+              ∙ smul-eq-mul _ _)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (p : R [X]) where
+    -- `comp p q` is the composition of `p : R [X]` and `q : M [X]` as `q (p x)`.
+    unfoldable pub comp : PolynomialModule R M →ₗ⟨ R ⟩ PolynomialModule R M
+    comp =
+        LinearMap.restrict_scalars R (eval {M = PolynomialModule R M} p)
+        ∘ₗ map (R [X]) (lsingle R 0)
+
+    pub comp_apply : (x : PolynomialModule R M)
+        → ⟦ comp ⟧ x
+          ≡ ⟦ eval {M = PolynomialModule R M} p ⟧ (⟦ map (R [X]) (lsingle R {M = M} 0) ⟧ x)
+    unfolding DFunLike.coe LinearMap.restrict_scalars comp
+    comp_apply x = refl
+
+    pub comp-single : (i : ℕ) (m : M) → ⟦ comp ⟧ (single R i m) ≡ p ^ i • single R 0 m
+    unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv Finsupp.lsingle
+        Finsupp.single_add_hom coeff_add_equiv coeff_equiv coeff_linear_equiv lsingle single
+    comp-single i m =
+        comp_apply (single R i m)
+        ∙ ap (λ x. ⟦ eval {M = PolynomialModule R M} p ⟧ x) (map-single (R [X]) (lsingle R 0) i m)
+        ∙ eval-single p i (⟦ lsingle R {M = M} 0 ⟧ m)
+
+    pub comp-eval : (q : PolynomialModule R M) (r : R)
+        → ⟦ eval {M = M} r ⟧ (⟦ comp ⟧ q) ≡ ⟦ eval {M = M} (Polynomial.eval r p) ⟧ q
+    comp-eval q r =
+        induction_linear
+          {p = λ q. ⟦ eval {M = M} r ⟧ (⟦ comp ⟧ q) ≡ ⟦ eval {M = M} (Polynomial.eval r p) ⟧ q} q
+          (rw (map-zero, map-zero, map-zero)) (λ a b ea eb. rw (map-add, map-add, map-add, ea, eb))
+          λ i m. rw (Up.Basic.PolynomialModule.comp-single, eval-smul {R = R} {M = M},
+            eval-single {R = R} {M = M}, eval-single {R = R} {M = M}, Polynomial.eval-pow {R = R},
+            pow-zero {M = R}, one-smul)
+
+    pub comp-smul : (p' : R [X]) (q : PolynomialModule R M)
+        → ⟦ comp ⟧ (p' • q) ≡ Polynomial.comp p' p • ⟦ comp ⟧ q
+    unfolding DFunLike.coe
+    comp-smul p' q =
+        comp_apply (p' • q)
+        ∙ ap (λ x. ⟦ eval {M = PolynomialModule R M} p ⟧ x) (map-smul (R [X]) (lsingle R 0) p' q)
+        ∙ eval-smul _ _ p
+        ∙ ap₂ (λ u v. u • v) (Polynomial.eval-map _ p ∙ unfold Polynomial.comp in refl)
+            (sym (comp_apply q))
+
+pub from PolynomialModule use
+    coded as PolynomialModule-coded, inhabited as PolynomialModule-inhabited,
+    nontrivial as PolynomialModule-nontrivial, unique as PolynomialModule-unique,
+    decidable_eq as PolynomialModule-decidable_eq,
+    add_comm_group as PolynomialModule-add_comm_group, has_module as PolynomialModule-has_module,
+    is_scalar_tower as PolynomialModule-is_scalar_tower,
+    polynomial_module as PolynomialModule-polynomial_module,
+    is_scalar_tower' as PolynomialModule-is_scalar_tower'
 
 -- ── rulesets
-pub ruleset simps = (Module.AEval.of_symm_smul, Module.AEval.mem-map_submodule_apply,
-    Module.AEval.mem-map_submodule_symm_apply, Module.AEval.C-smul,
-    Module.AEval.annihilator-top-eq-ker-aeval)
+pub ruleset simps = (PolynomialModule.coeff_inj, PolynomialModule.of_coeff-finsupp_sum,
+    PolynomialModule.coeff_add_equiv_apply, PolynomialModule.monomial-smul-single,
+    PolynomialModule.smul-single_apply, PolynomialModule.of_coeff-add,
+    PolynomialModule.equiv_polynomial_symm_monomial, PolynomialModule.comp_apply,
+    PolynomialModule.coeff-add, PolynomialModule.coeff-zero, PolynomialModule.coeff-single,
+    PolynomialModule.coeff_linear_equiv_apply, PolynomialModule.coeff_linear_equiv_symm_apply,
+    PolynomialModule.map-single, PolynomialModule.eval-single, PolynomialModule.eval-smul,
+    PolynomialModule.of_coeff-sum, PolynomialModule.equiv_polynomial_symm_one,
+    PolynomialModule.eval-lsingle, PolynomialModule.of_coeff-zero, PolynomialModule.single-zero,
+    PolynomialModule.equiv_polynomial-single, PolynomialModule.coeff_add_equiv_symm_apply,
+    PolynomialModule.of_coeff-eq-zero, PolynomialModule.monomial-smul_apply,
+    PolynomialModule.map-lsingle, PolynomialModule.coeff-eq-zero, PolynomialModule.eval-map,
+    PolynomialModule.eval-map', PolynomialModule.coeff_equiv_symm_apply,
+    PolynomialModule.of_coeff-single, PolynomialModule.monomial-smul-lsingle,
+    PolynomialModule.coeff_equiv_apply, PolynomialModule.coeff-finsupp_sum,
+    PolynomialModule.equiv_polynomial_self_apply_eq, PolynomialModule.aeval-equiv_polynomial,
+    PolynomialModule.coeff-sum, PolynomialModule.single-add)

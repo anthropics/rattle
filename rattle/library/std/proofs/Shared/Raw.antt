@@ -1,172 +1,107 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Turning an `Arc` or an `Rc` into a raw pointer, and back.
-from RattleGenerated.Prelude use ThisTarget
-mod Raw {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌<◌
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use naming_pointer, rewriting_latest, starred_result
-from Rattle.core.specs.Lemmas.Written use ghost_of
-from Rattle.core.specs.Unsafe.Addresses use at_address
-use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Rc.Laws {𝓁} use rc_in, rc_out
-from Rattle.std.crate.proofs.Shared.ArcLaws {𝓁} use arc_in, arc_out
-use Rattle.std.crate.src
-from Rattle.std.specs.Owners.Arc {𝓁} use value_in
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleIntegers.Integer use pos, ◌-ℤ◌
-from RattleLanguage.Operators use exact
-from RattleLanguage.Target use address_space, unsigned_word
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Model use left_of
-from RattleOwnership.Name {𝓁} use concrete_of
+-- Only so many threads can give up a `u32`, so a count can't wrap.
+mod Spares {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.std.crate.proofs.Shared.Words {𝓁} use about_words, word_range
+from Rattle.std.specs.Owners.Arc {𝓁} use fexcess, fspare, fspares
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Shares use whole
+from RattleContracts.AtomicSteps {𝓁} use HasAtomics, atomic_u32, u32_is_atomic
+from RattleLanguage.Layout use Layout
+from RattleLanguage.Syntax use u32
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Place {𝓁} use points
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use HasType, a_usize, field_pointer, first_value, raw_pointer_type
-from RattleSep.Places.Typing use place_non_null, raw_pointer_typed
-from RattleSep.Statements.Copies {𝓁} use converting, past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Pointers {𝓁} use addressing_raw
-from RattleSep.Statements.Scalars use as_raw, typed_raw, usize_difference
-from RattleSep.Statements.Steps {𝓁} use assigning, computing, returning, rewriting, typing
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, itself, mono, ◌⨾◌
+from RattleOwnership.Values use int_type, type_size
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Laws {𝓁} use points_place
+from RattleSep.Places.Runs {𝓁} use one_below
+from RattleSep.Script {𝓁} use refute
+from RattleSep.State.Addresses {𝓁} use address_exclusive
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
-from RattleTypes.Observing use observed_always
-from RattleTyping.Givens use use_among
+from RattleSpecs.Proofs.SepQuantifiers use for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use by, cases, exact, from, have, ◌>>=◌, ◌>>◌
+from RattleTriples.Memory {𝓁} use address_at
+from RattleTypes.Rules.Words {𝓁} use word_from
+from native.Decide use ℕ_discrete
 from std.List use [], ◌∷◌
-from std.Option use none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-mod _ ⦃D : Declarations⦄ (c : Concrete) (p : Pointer) where
-  same_block : at_address (value_in c p) p.address ≡ p
-  unfolding field_pointer
-  same_block = refl
-
-  same_offset :
-      (q : Pointer) → (value_in c p).address + q.address ≡ (value_in c q).address + p.address
-  unfolding field_pointer
-  same_offset _ = omega
-
-  -- `offset_of!` finds the value of a block at null.
-  mod _ (in_space : (value_in c p).address < address_space D.target) (null : Pointer)
-      (is_null : null.address ≡ 0) where
-    offset_typed : HasType raw_pointer_type (ptr (value_in c null))
-    offset_typed =
-        raw_pointer_typed (value_in c null) (omega only (same_offset null, is_null, in_space))
-
-    less_offset :
-        exact (unsigned_word D.target) (pos (value_in c p).address -ℤ pos (value_in c null).address)
-        ≡ some (a_usize p.address)
-    less_offset =
-        usize_difference (value_in c p).address (value_in c null).address
-          (omega only (same_offset null, is_null)) in_space
-        ∙ ap (λ n. some (a_usize n)) (omega only (same_offset null, is_null))
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub sync-arc-raw-impl-Arc-T-into_raw-by_hand : goals.sync-arc-raw-impl-Arc-T-into_raw
-  sync-arc-raw-impl-Arc-T-into_raw-by_hand G B x uses _ _ =
-      let listed = goals.sync-arc-raw-impl-Arc-T-into_raw-uses in
-      let owners = use_among G B.callees listed uses contracts.sync-arc-Arc-ownership refl in
-      implementing src.sync-arc-raw-impl-Arc-T-into_raw [ concrete_of x.T.name, x.T-Drop-witness ]
-        (goal_contract contracts.sync-arc-raw-impl-Arc-T-into_raw-contract none B x)
-        (known_by G B.callees listed uses) refl refl
-        λ (a, _) _ _ _ _. do
-          let T = x.T.name
-          let m = left_of a.models
-          z ← obtain "pre" (first _ ⨾ first _ ⨾ arc_out owners T m (first_value a.values))
-          rewriting 0 refl (sym z.2)
-          assigning refl
-          past_copies refl
-          converting refl as_raw refl
-          addressing refl z.1
-          past_copies refl
-          returning refl
-          leaving [ "pre" ] refl (
-              starred_result G _ _ _ (ptr (value_in (concrete_of T) z.0)) (λ _. tt)
-                (choosing _ (z.0, z.1, refl) (arc_in owners T m z.0 z.1)))
+  no_spares : (limit n : ℕ) → n ≡ 0 → emp ⊢ mean (fspares limit n)
+  no_spares zero _ e = give e
+  no_spares (suc i) n e = no_spares i n e ⨾ on_left _
 
-  pub sync-arc-raw-impl-Arc-T-from_raw-by_hand : goals.sync-arc-raw-impl-Arc-T-from_raw
-  sync-arc-raw-impl-Arc-T-from_raw-by_hand G B x uses _ _ =
-      let K = known_by G B.callees goals.sync-arc-raw-impl-Arc-T-from_raw-uses uses in
-      implementing src.sync-arc-raw-impl-Arc-T-from_raw [ concrete_of x.T.name ]
-        (goal_contract contracts.sync-arc-raw-impl-Arc-T-from_raw-contract none B x) K refl refl
-        λ (a, _) _ _ _ _. do
-          let c = concrete_of x.T.name
-          have [ "pre" ] [ "_", "_", "owner" ] itself
-          z ← obtain "owner" itself
-          naming_pointer 0 refl λ h. h
-          rewriting 0 refl λ i. ptr (sym z.2 i)
-          typed ← typing 0 refl
-          let in_space = (typed_raw typed).1
-          past_copies refl
-          assigning refl
-          past_copies refl
-          addressing_raw refl refl (offset_typed c z.0 in_space _ refl)
-          assigning refl
-          computing refl (less_offset c z.0 in_space _ refl)
-          assigning refl
-          rewriting_latest refl λ i. ptr (same_block c z.0 i)
-          converting refl (λ _. place_non_null z.1) refl
-          assigning refl
-          returning refl
-          leaving [ "owner" ] refl (
-              choosing _ ((ghost_of a).model, _)
-                (alone ⨾ mono (give refl) (alone ⨾ mono (observed_always λ _. tt) (give refl))))
+  fewer_spares : (limit m n : ℕ) → m ≤ n → mean (fspares limit n) ⊢ mean (fspares limit m)
+  fewer_spares zero m n h = for_each λ e. give omega
+  fewer_spares (suc i) m n h =
+      either (fewer_spares i m n h ⨾ on_left _)
+        (mono itself (fewer_spares i (m - 1) (n - 1) omega) ⨾ on_right _)
 
-  pub rc-raw-impl-Rc-T-into_raw-by_hand : goals.rc-raw-impl-Rc-T-into_raw
-  rc-raw-impl-Rc-T-into_raw-by_hand G B x uses _ _ =
-      let listed = goals.rc-raw-impl-Rc-T-into_raw-uses in
-      let owners = use_among G B.callees listed uses contracts.rc-Rc-ownership refl in
-      implementing src.rc-raw-impl-Rc-T-into_raw [ concrete_of x.T.name, x.T-Drop-witness ]
-        (goal_contract contracts.rc-raw-impl-Rc-T-into_raw-contract none B x)
-        (known_by G B.callees listed uses) refl refl
-        λ (a, _) _ _ _ _. do
-          let T = x.T.name
-          let m = left_of a.models
-          z ← obtain "pre" (first _ ⨾ first _ ⨾ rc_out owners T m (first_value a.values))
-          rewriting 0 refl (sym z.2)
-          assigning refl
-          past_copies refl
-          converting refl as_raw refl
-          addressing refl z.1
-          past_copies refl
-          returning refl
-          leaving [ "pre" ] refl (
-              starred_result G _ _ _ (ptr (value_in (concrete_of T) z.0)) (λ _. tt)
-                (choosing _ (z.0, z.1, refl) (rc_in owners T m z.0 z.1)))
+  few_spares : (limit n : ℕ) → mean (fspares limit n) ⊢ truth (n ≤ limit)
+  few_spares zero n = for_each λ e. give omega
+  few_spares (suc i) n =
+      either (few_spares i n ⨾ for_each λ h. give omega)
+        (second _ ⨾ few_spares i (n - 1) ⨾ for_each λ h. give omega)
 
-  pub rc-raw-impl-Rc-T-from_raw-by_hand : goals.rc-raw-impl-Rc-T-from_raw
-  rc-raw-impl-Rc-T-from_raw-by_hand G B x uses _ _ =
-      let K = known_by G B.callees goals.rc-raw-impl-Rc-T-from_raw-uses uses in
-      implementing src.rc-raw-impl-Rc-T-from_raw [ concrete_of x.T.name ]
-        (goal_contract contracts.rc-raw-impl-Rc-T-from_raw-contract none B x) K refl refl
-        λ (a, _) _ _ _ _. do
-          let c = concrete_of x.T.name
-          have [ "pre" ] [ "_", "_", "owner" ] itself
-          z ← obtain "owner" itself
-          naming_pointer 0 refl λ h. h
-          rewriting 0 refl λ i. ptr (sym z.2 i)
-          typed ← typing 0 refl
-          let in_space = (typed_raw typed).1
-          past_copies refl
-          assigning refl
-          past_copies refl
-          addressing_raw refl refl (offset_typed c z.0 in_space _ refl)
-          assigning refl
-          computing refl (less_offset c z.0 in_space _ refl)
-          assigning refl
-          rewriting_latest refl λ i. ptr (same_block c z.0 i)
-          converting refl (λ _. place_non_null z.1) refl
-          assigning refl
-          returning refl
-          leaving [ "owner" ] refl (
-              choosing _ ((ghost_of a).model, _)
-                (alone ⨾ mono (give refl) (alone ⨾ mono (observed_always λ _. tt) (give refl))))
+  another_spare : (limit n j : ℕ)
+      → j < limit
+      → mean (fspare j) ∗ mean (fspares limit n) ⊢ mean (fspares limit (n + 1))
+  another_spare zero _ _ h = absurd omega
+  another_spare (suc i) n j h = elim (ℕ_discrete j i) [
+    | yes e ↦ by do
+      from [ "new", "old" ]
+      have [ "new" ] [ "new" ] (along (λ k. mean (fspare k)) e)
+      cases "old" itself
+          (exact [ "new", "old" ] (mono itself (fewer_spares i (n + 1 - 1) n omega) ⨾ on_right _))
+      refute [ "new", "old" ] (mono (first _) (first _ ⨾ first _) ⨾ address_exclusive _ _)
+    | no e ↦ by do
+      from [ "new", "old" ]
+      cases "old" itself (exact [ "new", "old" ] (another_spare i n j omega ⨾ on_left _))
+      have [ "old" ] [ "last", "old" ] (same (mean (fspare i) ∗ mean (fspares i (n - 1))))
+      exact [ "last", "new", "old" ] (
+          mono itself (another_spare i (n - 1) j omega ⨾ fewer_spares i (n + 1 - 1) (n - 1 + 1) omega)
+          ⨾ on_right _)
+  ]
+
+  abbrev pub excess : ℕ → Assertion
+  excess n = mean (fexcess n)
+
+  pub no_excess : (n : ℕ) → n ≤ word_range / 2 → emp ⊢ excess n
+  no_excess n h = no_spares (word_range / 4) (n - word_range / 2) omega
+
+  pub less_excess : (m n : ℕ) → m ≤ n → excess n ⊢ excess m
+  less_excess m n h = fewer_spares (word_range / 4) (m - word_range / 2) (n - word_range / 2) omega
+
+  pub far_from_wrapping : (n : ℕ) → excess n ⊢ truth (n + 2 < word_range)
+  far_from_wrapping n =
+      few_spares (word_range / 4) (n - word_range / 2) ⨾ for_each λ h. give (omega about_words.0)
+
+  pub more_excess : ⦃A : HasAtomics⦄ (n : ℕ) (p : Pointer) (v : Value)
+      → points (int_type u32) whole p v ∗ excess n ⊢ excess (n + 1)
+  more_excess n p v = by do
+    from [ "spare", "excess" ]
+    it ← learn [ "spare" ] (points_place _ _ _ _)
+    let four : 4 ≡ type_size (int_type u32) = ap (λ (l : Layout). l.size) atomic_u32.is
+    let is_aligned : p.address % 4 ≡ 0 =
+        subst (λ k. p.address % k ≡ 0) (u32_is_atomic.aligned ∙ sym four) it.aligned
+    let is : p.address + 0 ≡ 4 * (p.address / 4) + 0 = omega only is_aligned
+    _ ← obtain "spare" (word_from p v u32_is_atomic)
+    have [ "spare" ] [ "spare" ] (
+        second _
+        ⨾ second _
+        ⨾ one_below (type_size (int_type u32)) 0 (λ i. address_at whole (p.address + i))
+            (omega only four)
+        ⨾ along (address_at whole) is
+        ⨾ alone)
+    exact [ "spare", "excess" ] (
+        another_spare (word_range / 4) (n - word_range / 2) (p.address / 4)
+          (omega only (it.in_space, four))
+        ⨾ fewer_spares (word_range / 4) (n + 1 - word_range / 2) (n - word_range / 2 + 1) omega)

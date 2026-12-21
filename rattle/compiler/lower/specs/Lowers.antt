@@ -1,127 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What lowering a body gives.
+-- An item's terms, one at a time. Impls and traits name terms that no entry of their table has.
 
-from Prim.Native.Nat use ℕ
-from Rattle.base.specs.Item use child_id
-from Rattle.body.specs.Coroutines use StateMachine, lower_coroutine
-from Rattle.body.specs.Lowering use lower_function
-use Rattle.body.specs.Meaning as body
-use Rattle.body.specs.Syntax
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.body.specs.Erasure use applied_to, erase_term, intern, is_marker_parameter
 use Rattle.body.specs.Types
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
-from Rattle.lower.specs.Known use Known
+from Rattle.lower.specs.Known use Known, bind
 from Rattle.lower.specs.Lang use lang_of
-from Rattle.lower.specs.Order use coroutine_uses, function_uses, listing_of, reached_from
-from Rattle.lower.specs.Refusals use Explains, IsAcceptable
-from Rattle.lower.specs.Terms use Listing, head, number, table_of
-from Rattle.lower.types use context-Error as Error, context-Lowered as Lowered
-from Rattle.mir.specs.Items use function_of, type_definition_of
-from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
-from Rattle.mir.specs.Types.Items.ItemTypeDefinition use TypeDefinition
-from Rattle.mir.types use item-Declaration as Declaration-variants
-from Rattle.types.types use head-Head as Head, table-Ty as Ty
+from Rattle.lower.specs.Order use entries_below, is_parameter, listing_of, terms_among, visit
+from Rattle.lower.specs.Terms use Listing, is_marker, number, table_of, term_of
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.types use table-Ty as Ty
+from RattleLanguage.Options use find
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Text use codes
-from std.List use IsPrefix, List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+from RattleLemmas.Lists use flat_map
+from native.Bool use eqb
+from native.List use drop, length
+from std.Bool use cond, false, true
+from std.List use List, [], foldl, map, ◌++◌, ◌∷◌
+from std.Option use Option, map as option_map, none as None, some as Some
 
-mod _ (known : Known) (f : Function) (uses : List Ty) (spare : List Types.Term) where
-  unfoldable pub listing : Listing
-  listing = listing_of known f.generics f.table uses spare
+abbrev pub count_to : ℕ → List ℕ
+count_to zero = []
+count_to (suc count) = count_to count ++ [ count ]
 
-  abbrev pub numbering : Ty → ℕ
-  numbering = number known f.generics f.table listing
+abbrev pub all_found : {A : Type 0} → List (Option A) → Option (List A)
+all_found [] = Some []
+all_found (first ∷ rest) = bind first λ a. option_map (λ others. a ∷ others) (all_found rest)
 
-  abbrev pub typed_with : Syntax.Function
-  typed_with = body.function_of (table_of known f.generics f.table listing) numbering f
+pub record Made : Type 0 where
+  pub passed : ℕ  -- how many parameters MIR has
+  pub seen : List Ty
+  pub numbers : List (Types.Ty × Mir.TermIndex)
+  pub terms : List Mir.Term
+  pub spare : ℕ
 
-abbrev pub typed : Known → Function → Syntax.Function
-typed known f = typed_with known f (function_uses f) []
+abbrev pub generics_in : Made → Mir.Generics
+generics_in it = record { parameter_count = it.passed; terms = it.terms }
 
-unfoldable pub lowering_with : Known → Function → (spare : List Types.Term) → Option Mir.Function
-lowering_with known f spare =
-    lower_function (lang_of known f.table) (typed_with known f (function_uses f) spare)
+abbrev pub Making : Type 0 → Type 0
+Making A = Made → A × Made
 
-abbrev pub lowering : Known → Function → Option Mir.Function
-lowering known f = lowering_with known f []
+mod _ {A B : Type 0} where
+  infixl 10 ◌>>=◌
+  abbrev pub ◌>>=◌ : Making A → (A → Making B) → Making B
+  first >>= rest = λ it. rest (first it).0 (first it).1
 
-abbrev pub typed_coroutine_with : Known → Coroutine → (spare : List Types.Term) → Syntax.Coroutine
-typed_coroutine_with known c spare =
-    let f = c.function in
-    let uses = coroutine_uses known c in
-    body.coroutine_of (table_of known f.generics f.table (listing known f uses spare))
-      (numbering known f uses spare) c
+abbrev pub pure : {A : Type 0} → A → Making A
+pure a = λ it. (a, it)
 
-unfoldable pub coroutine_lowering_with :
-    Known → Coroutine → (spare : List Types.Term) → Option StateMachine
-coroutine_lowering_with known c spare =
-    lower_coroutine (lang_of known c.function.table) (typed_coroutine_with known c spare)
+abbrev pub each : {A B : Type 0} → List A → (A → Making B) → Making (List B)
+each [] _ = pure []
+each (first ∷ rest) step = step first >>= λ b. each rest step >>= λ others. pure (b ∷ others)
 
-abbrev pub coroutine_lowering : Known → Coroutine → Option StateMachine
-coroutine_lowering known c = coroutine_lowering_with known c []
+abbrev pub make : Mir.Term → Making Mir.TermIndex
+make term it = let next = intern term it.terms in (it.passed + next.0, record it { terms = next.1 })
 
-abbrev pub defined : Lowered → List (ℕ × Mir.Function)
-defined out = map (λ it. (it.0, function_of it.1)) out.functions
+-- The parameters, as terms.
+abbrev pub parameters : Making (List Mir.TermIndex)
+parameters it = (count_to it.passed, it)
 
--- One more term after those that MIR has would renumber the rest, so the MIR names none of them.
--- A marker has no number of its own, and only an abort keeps it from standing for a term.
-pub record LowersFunction (known : Known) (id : ℕ) (f : Function) (old new : Lowered) : Type 0 where
-  pub function : Mir.Function
-  pub is_lowering : lowering known f ≡ some function
-  pub names_its_terms : (spare : Types.Term) → lowering_with known f [ spare ] ≡ some function
-  pub defines : defined new ≡ defined old ++ [ (id, function) ]
-  pub declares : new.declarations ≡ old.declarations
-  pub is_acceptable : IsAcceptable known f (reached_from known f.generics f.table (function_uses f))
+-- A type with no number is past the terms, where `spare` moves it.
+abbrev pub number_in : Made → Types.Ty → Mir.TermIndex
+number_in it ty = elim (find (λ (row : ℕ × ℕ). eqb row.0 ty) it.numbers) [
+  | Some row ↦ row.1
+  | None ↦ it.passed + length it.terms + it.spare
+]
 
--- Name resolution makes these impls for the future.
-abbrev pub method_id : (creator : ℕ) (impl method : List ℕ) → ℕ
-method_id creator impl = child_id (child_id (child_id creator (codes "future")) impl)
+abbrev pub give : Types.Ty → Mir.TermIndex → Making Mir.TermIndex
+give ty index it = (index, record it { numbers = (ty, index) ∷ it.numbers })
 
-abbrev pub functions_of : (creator : ℕ) → StateMachine → List (ℕ × Mir.Function)
-functions_of creator machine =
-    [
-      (method_id creator (codes "impl-Future") (codes "poll"), machine.poll),
-      (method_id creator (codes "impl-Future") (codes "finish"), machine.finish),
-    ]
-    ++ elim machine.drop [
-      | some it ↦ [ (method_id creator (codes "impl-Drop") (codes "drop"), it) ]
-      | none ↦ []
-    ]
-    ++ [ (creator, machine.create) ]
+mod _ (known : Known) (item : Header) where
+  abbrev pub every_entry : Listing
+  every_entry = listing_of known item.generics item.table [] []
 
-pub record LowersCoroutine (known : Known) (creator : ℕ) (c : Coroutine) (old new : Lowered)
-    : Type 0 where
-  pub machine : StateMachine
-  pub is_lowering : coroutine_lowering known c ≡ some machine
-  pub names_its_terms :
-      (spare : Types.Term) → coroutine_lowering_with known c [ spare ] ≡ some machine
-  pub defines : defined new ≡ defined old ++ functions_of creator machine
-  pub frame_id : ℕ
-  pub frame_is_named : head c.function.table c.frame ≡ Head.Named frame_id
-  pub frame : TypeDefinition
-  pub is_frame : type_definition_of frame ≡ machine.frame
-  pub declares :
-      new.declarations ≡ old.declarations ++ [ (frame_id, Declaration-variants.«Type» frame) ]
-  pub is_acceptable :
-      let f = c.function in
-      IsAcceptable known f (reached_from known f.generics f.table (coroutine_uses known c))
+  abbrev pub typed : Types.Table
+  typed = table_of known item.generics item.table every_entry
 
-abbrev pub RefusesFunction : Known → Function → Error → Type 0
-RefusesFunction known f =
-    Explains known f (reached_from known f.generics f.table (function_uses f))
-      (lowering known f ≡ none)
+  abbrev pub typed_as : Ty → Types.Ty
+  typed_as = number known item.generics item.table every_entry
 
-abbrev pub RefusesCoroutine : Known → Coroutine → Error → Type 0
-RefusesCoroutine known c =
-    let f = c.function in
-    Explains known f (reached_from known f.generics f.table (coroutine_uses known c))
-      (coroutine_lowering known c ≡ none)
+  abbrev pub pass : (index next : ℕ) → List Types.Parameter → List (ℕ × ℕ)
+  pass _ _ [] = []
+  pass index next (first ∷ rest) = elim (is_marker_parameter first) [
+    | true ↦ pass (index + 1) next rest
+    | false ↦ (index, next) ∷ pass (index + 1) (next + 1) rest
+  ]
 
--- What each method that adds to a `Lowered` ensures, even if it fails.
-pub record OnlyGrows (old new : Lowered) : Type 0 where
-  pub functions : IsPrefix old.functions new.functions
-  pub declarations : IsPrefix old.declarations new.declarations
+  -- MIR has the parameters from this one on. The others are to be given terms.
+  abbrev pub passing_from : (first spare : ℕ) → Made
+  passing_from first spare =
+      let numbers = pass first 0 (drop first typed.parameters) in
+      record { passed = length numbers; seen = []; numbers = numbers; terms = []; spare = spare }
+
+  -- As `erase_next` in `Erasure.antt`.
+  abbrev pub add_entry : Made → Ty → Made
+  add_entry it ty =
+      let lang = lang_of known item.table in
+      let term = term_of known item.generics item.table every_entry ty in
+      let apply : Mir.TermIndex → Making Mir.TermIndex = λ first.
+        elim (applied_to lang typed term) [
+          | [] ↦ pure first
+          | own ↦ make (Mir.apply_term first (map (number_in it) own))
+        ] in
+      ((make (erase_term lang typed (number_in it) term) >>= apply >>= give (typed_as ty)) it).1
+
+  -- The entry's term, after those that it reads.
+  abbrev pub reach : Ty → Making Mir.TermIndex
+  reach ty it =
+      let seen = visit known item.generics item.table it.seen ty in
+      let new = terms_among known item.generics item.table (drop (length it.seen) seen) in
+      let later = foldl add_entry (record it { seen = seen }) new in
+      (number_in later (typed_as ty), later)
+
+  -- A marker has no term.
+  abbrev pub reach_term : Ty → Making (List Mir.TermIndex)
+  reach_term ty = do
+    index ← reach ty
+    pure (cond (is_marker known item.generics item.table ty) [] [ index ])
+
+  abbrev pub reach_terms : List Ty → Making (List Mir.TermIndex)
+  reach_terms types = each types reach_term >>= λ found. pure (flat_map (λ it. it) found)
+
+  abbrev pub reach_all : Making (List Mir.TermIndex)
+  reach_all = each (entries_below (length item.table.entries)) reach
+
+  -- This entry has this term, whatever it reads.
+  abbrev pub seat : Ty → Mir.TermIndex → Making Mir.TermIndex
+  seat ty index it = give (typed_as ty) index (record it { seen = ty ∷ it.seen })
+
+  abbrev pub term_in : Made → Ty → Mir.TermIndex
+  term_in it ty = number_in it (typed_as ty)
+
+  -- As `erase` in `Erasure.antt`.
+  abbrev pub type_in : Made → Ty → Mir.Ty
+  type_in it ty =
+      let term = term_of known item.generics item.table every_entry ty in
+      elim (erase_term (lang_of known item.table) typed (number_in it) term) [
+        | Mir.type_term (Mir.maybe_uninit _) ↦ Mir.generic (term_in it ty)
+        | Mir.type_term plain ↦
+            cond (is_parameter known item.generics item.table ty) (Mir.generic (term_in it ty))
+              plain
+        | _ ↦ Mir.generic (term_in it ty)
+      ]

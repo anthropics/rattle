@@ -1,50 +1,34 @@
--- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2024 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Author: Leonardo de Moura
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 
-from mathlib.Core.Prelude use
-    Char, Decidable, Inhabited, UInt32-dec_le, UInt32-dec_lt, UInt32-has_le, UInt32-has_lt, decide
-use mathlib.Core.Prelude.UInt32
-from mathlib.Prelude.Base use Le, Lt, Ω, ℕ, ◌<ᵖ◌, ◌≤ᵖ◌
+use mathlib.Core.Core.Std
+from mathlib.Core.Data.Char.Basic use Char-has_le, Char-has_lt
+use mathlib.Core.Data.UInt.Lemmas.UInt32
+from mathlib.Core.Prelude use Char, UInt32-has_le
+from mathlib.Prelude.Base use
+    El-coded, El-encodes, eq-true, eqv, iff_by, logicᵖ, of_true, propext, Π_encodes, ⊤ᵖ, ⊥_encodes,
+    ¬ᵖ◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+use std.Logic.Iff
 pub mod Char where
-  pub from mathlib.Core.Prelude.Char use of_nat
+  unfoldable pub from mathlib.Core.Data.Char.Basic.Char use Leᵖ, Ltᵖ
 
 pub mod Char where
-  -- One character is less than another if its code point is strictly less than the other's.
-  unfoldable pub Ltᵖ : Char → (b : Char) → Ω
-  Ltᵖ a b = a.val <ᵖ b.val
+  pub not-lt : {a b : Char} → ¬ a < b ↔ b ≤ a
+  unfolding Leᵖ Ltᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+  not-lt = iff_by (simp UInt32.not-ltᵖ)
 
-  -- One character is less than or equal to another if its code point is less than or equal to the
-  -- other's.
-  unfoldable pub Leᵖ : Char → (b : Char) → Ω
-  Leᵖ a b = a.val ≤ᵖ b.val
+  le_defᵖ : {a b : Char} → a ≤ᵖ b ≡ a.val ≤ᵖ b.val
+  le_defᵖ = propext unfold Leᵖ ◌≤ᵖ◌ in Iff.rfl
 
-  instance abbrev pub has_lt : Lt Char
-  has_lt = record { lt = Ltᵖ }
+  not-ltᵖ : {a b : Char} → ¬ᵖ a <ᵖ b ≡ b ≤ᵖ a
+  not-ltᵖ {a} {b} = eqv (not-lt {a = a} {b = b})
 
-  instance abbrev pub has_le : Le Char
-  has_le = record { le = Leᵖ }
+  le_reflᵖ : (a : Char) → a ≤ᵖ a ≡ ⊤ᵖ
+  le_reflᵖ a = eq-true (of_true (simp (le_defᵖ, UInt32.le_reflᵖ)))
 
-  instance abbrev pub decidable_lt : (a b : Char) → Decidable (a <ᵖ b)
-  decidable_lt a b = record {
-    decide = decide (a.val <ᵖ b.val);
-    reflects_decide' = unfold Ltᵖ ◌<ᵖ◌ in (UInt32.dec_lt a.val b.val).reflects_decide';
-  }
+  instance pub has_lt_irrefl : Std.Irrefl λ (x₁ x₂ : Char). x₁ <ᵖ x₂
+  has_lt_irrefl = Std.Irrefl.mk λ a. of_true (simp (not-ltᵖ, le_reflᵖ, logicᵖ))
 
-  instance abbrev pub decidable_le : (a b : Char) → Decidable (a ≤ᵖ b)
-  decidable_le a b = record {
-    decide = decide (a.val ≤ᵖ b.val);
-    reflects_decide' = unfold Leᵖ ◌≤ᵖ◌ in (UInt32.dec_le a.val b.val).reflects_decide';
-  }
-
-  -- The character's Unicode code point as a `ℕ`.
-  abbrev pub to_nat : (c : Char) → ℕ
-  to_nat c = UInt32.to_nat c.val
-
-  instance abbrev pub inhabited : Inhabited Char
-  inhabited = record { default = of_nat 65 }
-
-pub from Char use
-    has_lt as Char-has_lt, has_le as Char-has_le, decidable_lt as Char-decidable_lt,
-    decidable_le as Char-decidable_le, inhabited as Char-inhabited
+pub from Char use has_lt_irrefl as Char-has_lt_irrefl

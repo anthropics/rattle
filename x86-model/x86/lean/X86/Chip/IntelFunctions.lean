@@ -2,204 +2,149 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Chip.X87Functions
+public import X86.Chip.Chip
+public import X86.Arith.Scalar
+public import X86.Arith.Extended
 
-/-! The x87 functions of Intel's chips, fitted to their outputs. A small operand goes into a
-polynomial. Otherwise the function is known at a nearby point, and a shorter polynomial covers the
-rest. Most steps cut their result to 67 bits (`long`) or round it to 64 (`short`). -/
+/-! The results that the manuals leave undefined, as each chip computes them. -/
 
 @[expose] public section
 namespace X86
 open Insn
-open Extended (one)
+namespace Results
+variable {n : Nat}
 
-namespace Ratio
+def cleared (f : Flags) : Flags := { Flags.ofBits 0#64 with df := f.df }
 
-def long (x : Ratio) : Ratio := x.round .towardZero 67
-def short (x : Ratio) : Ratio := x.round .nearest 64
+/-- Bit `i` counted from the top. -/
+def top (x : Bits n) (i : Nat) : Bool := x.bit (n - 1 - i)
 
-/-- A constant as the chip holds it. -/
-def stored (x : Ratio) : Ratio := x.round .nearest 67
+/-- A 16-bit shift by more than 16 goes on from the fill into `next`. -/
+def longShift (direction : Direction) (fill next : Bits n) (k : Nat) : Bits n :=
+  direction.shiftIn fill next (k - n)
 
-/-- A product uses 64 bits of its second factor. -/
-def times (x y : Ratio) : Ratio := x.mul (y.round .towardZero 64)
+def scanFlags (start : Half) (x : Bits n) (f : Flags) : Flags :=
+  let index := Bits.ofNat 8 (if x.toNat == 0 then 0 else start.firstSet x)
+  { cleared f with pf := (resultFlags index f).pf }
 
-def addLong (x y : Ratio) : Ratio := (x.add y).long
-def addShort (x y : Ratio) : Ratio := (x.add y).short
-def mulLong (x y : Ratio) : Ratio := (x.times y).long
-def mulShort (x y : Ratio) : Ratio := (x.times y).short
+def lowDigitStep (step : Nat) (a : Bits n) (f : Flags) : Nat :=
+  if 9 <ᵇ a.field 0 4 || f.af then step else 0
 
-/-- The magnitude is below `2 ^ -places`. -/
-def below (x : Ratio) (places : Nat) : Bool := 2 ^ places * x.size <ᵇ x.bottom
+def digitsStep (a : Bits n) (f : Flags) : Nat :=
+  lowDigitStep 6 a f + (if 0x99 <ᵇ a.toNat || f.cf then 0x60 else 0)
 
-/-- The middle of the numbers that share `bits` bits after the leading one with `x`, which is
-a result of `round`. -/
-def centre (x : Ratio) (bits : Nat) : Ratio :=
-  let width := 2 ^ (Nat.log2 x.size - bits)
-  signed x.negative ((2 * (x.size / width) + 1) * width) (2 * x.bottom)
+def plus (a : Bits n) (k : Nat) : Flags → Flags := addFlags a (Bits.ofNat n k) (a + Bits.ofNat n k)
 
-def ofExact : ExactResult → Ratio
-  | .ratio s a b => signed s a (b * one)
-  | _ => plus 0 0
+def minus (a : Bits n) (k : Nat) : Flags → Flags := subFlags a (Bits.ofNat n k) (a - Bits.ofNat n k)
 
-end Ratio
+def lowDigitFlags (x : Bits n) (f : Flags) : Flags := resultFlags (x &&& 15#n) (cleared f)
 
-namespace IntelFunctions
-open Ratio (signed plus minus ofExact)
+/-- OF comes from the first step of a shift. After a shift `b` is the result, or the fill if the
+count `k` exceeds the width. -/
+def intelFlags (f : Flags) (a b : Bits n) (k : Nat) : ChipResult → Flags
+  | .mul | .imul => { resultFlags (a * b) f with zf := false, af := false }
+  | .div | .idiv | .bitTest | .rolImm | .rorImm | .controlMove | .modeChange => f
+  | .shl => { f with cf := k == n && a.bit 0, af := false, of := top a 0 != top a 1 }
+  | .shr => { f with cf := k == n && top a 0, af := false, of := top a 0 }
+  | .rol => { f with of := top a 0 != top a 1 }
+  | .ror => { f with of := top a 0 != a.bit 0 }
+  | .rcl => if k % (n + 1) == 0 then f else { f with of := top a 0 != top a 1 }
+  | .rcr => if k % (n + 1) == 0 then f else { f with of := top a 0 != f.cf }
+  | .shld =>
+    { resultFlags (longShift .left b a k) f with
+      cf := b.bit (2 * n - k), af := false, of := top a 0 != top a 1 }
+  | .shrd =>
+    { resultFlags (longShift .right b a k) f with
+      cf := b.bit (k - n - 1), af := false, of := top a 0 != b.bit (n - k) }
+  | .bsf => scanFlags .low a f
+  | .bsr => scanFlags .high a f
+  | .aaa => lowDigitFlags (a + Bits.ofNat n (lowDigitStep 6 a f)) f
+  | .aas => lowDigitFlags (a - Bits.ofNat n (lowDigitStep 6 a f)) f
+  | .aad => plus (a.slice 0 8) (a.field 8 8 * b.toNat) f
+  | _ => cleared f
 
-def sinTerms : List Ratio :=
-  [minus 0xAAAAAAAAAAAAAAAAA 70, plus 0x88888888888887C6A 74, minus 0xD00D00D00CEE78EE8 80,
-   plus 0xB8EF1D29EA12ADAE0 86, minus 0xD7322245DF40A65E0 93, plus 0xB0607E04C29ABC9B0 100]
+/-- OF comes from the last step of a shift. A double shift takes CF, and SHLD also OF, from the
+shift without the fill. -/
+def amdFlags (scanKeeps : Bool) (f : Flags) (a b : Bits n) (k : Nat) : ChipResult → Flags
+  | .mul | .imul | .bitTest => f
+  | .div | .idiv => { f with pf := false, af := true, zf := false, sf := false }
+  | .shl | .shld =>
+    { resultFlags (longShift .left b b k) f with
+      cf := false, af := true, of := k ≤ᵇ n && (k <ᵇ n && top a k) != top a (k - 1) }
+  | .shr | .sar | .ror | .rorImm | .rcr => { f with af := true, of := top b 0 != top b 1 }
+  | .shrd =>
+    let x := longShift .right b b k
+    { resultFlags x f with cf := false, af := true, of := top x 0 != top x 1 }
+  | .rol | .rolImm => { f with of := top b 0 != b.bit 0 }
+  | .rcl => { f with of := top b 0 != (Direction.left.rotateWithCarry f.cf a k).msb }
+  | .bsf => if scanKeeps then f else scanFlags .low a f
+  | .bsr => if scanKeeps then f else scanFlags .high a f
+  | .tzcnt | .lzcnt => { cleared f with of := f.of }
+  | .blsi | .blsmsk | .blsr | .andn | .bzhi => resultFlags a (cleared f)
+  | .bextr => { resultFlags a f with af := true, sf := false }
+  | .aaa => plus a (lowDigitStep 0x106 a f) f
+  | .aas => minus a (lowDigitStep 0x106 a f) f
+  | .daa => plus a (digitsStep a f) f
+  | .das => minus a (digitsStep a f) f
+  | .aad => plus (a.slice 0 8) (a.field 8 8 * b.toNat) f
+  | _ => cleared f
 
-def cosTerms : List Ratio :=
-  [minus 0xFFFFFFFFFFFFFFFFC 69, plus 0xAAAAAAAAAAAAA84EE 72, minus 0xB60B60B60B4314374 77,
-   plus 0xD00D00CEB6AB3E59E 83, minus 0x93F275EC3EA692600 89, plus 0x8F49E4906A29835F0 96]
+/-- The inputs are the old flags, the width, two operands and a count. -/
+def flags (chip : Chip) (x : Nat → Nat) (u : ChipResult) : Flags :=
+  let f := Flags.ofBits (Bits.ofNat 64 (x 0))
+  let a := Bits.ofNat (x 1) (x 2)
+  let b := Bits.ofNat (x 1) (x 3)
+  if chip.isIntel then intelFlags f a b (x 4) u
+  else amdFlags ([Chip.zen1, .zen2, .zen3].contains chip) f a b (x 4) u
 
-def expTerms : List Ratio :=
-  [plus 0xAAAAAAAAAAAAAAB1C 70, plus 0xAAAAAAAAAAAAAAB16 72, plus 0x888888888887B6C42 74,
-   plus 0xB60B60B60B5FA85E8 77, plus 0xD00D00D02C7688328 80, plus 0xD00D00D02BA36DB14 83,
-   plus 0xB8EF1B1C07098E756 86, plus 0x93F27C1DE83AC10D6 89, plus 0xD7516CB681F3819D0 93,
-   plus 0x8F8B6D2BA1A251350 96]
+/-- Intel continues with the destination, AMD with the fill. -/
+def longShiftOn (chip : Chip) (direction : Direction) (a fill k : Nat) : Nat :=
+  let next := if chip.isIntel then a else fill
+  (longShift direction (Bits.ofNat 16 fill) (Bits.ofNat 16 next) k).toNat
 
-def arctanTerms : List Ratio :=
-  [minus 0xAAAAAAAAAAAAAAA86 69, plus 0xCCCCCCCCCCCC2D6E6 70, minus 0x9249249241F948926 70,
-   plus 0xE38E3897CDECC5922 71, minus 0xBA2DC17BC1625DDD0 71, plus 0x9C8077C7C78E4B540 71]
+/-- The first NaN in the order Intel adds. Of four lanes: the partner, the lane, their sum, then
+the same in the other pair. Of two: the lane, the partner, their sum. -/
+def dotNan (width lane : Nat) (term : Nat → Nat) : Option Nat :=
+  let t := if width == 32 then Ieee.single else Ieee.double
+  let order := if width == 64 then [lane, lane ^^^ 1, 2 + lane]
+    else [lane ^^^ 1, lane, 4 + lane, lane ^^^ 3, lane ^^^ 2, 4 + (lane ^^^ 2)]
+  (order.map term).find? fun x => Ieee.isNan (Ieee.unpack t Mxcsr.initial (Bits.ofNat t.width x))
 
-def logTerms : List Ratio :=
-  [plus 0xA3FE9FFD641DA2E92 72, plus 0xBD19A0FD6304E8694 76, plus 0x81CA80C364DBADB84 79,
-   plus 0xC20114D2C4F925F72 83, plus 0x9883CD9DA50F448D0 86, plus 0xFB5BA9D4787FDCC40 90]
+def fieldWidth (length : Nat) : Nat := if length == 0 then 64 else length
 
-def sinRest : List Ratio :=
-  [minus 0xAAAAAAAAAAAAAA88A 70, plus 0x8888888888747FB6C 74, minus 0xD00D00C164089D35C 80,
-   plus 0xB8EAE2DCC1E642480 86]
+/-- The number as FBLD loads it. A bad digit counts with its binary value. -/
+def rounded : X87Value → Option Nat
+  | .number v _ => some (Extended.round X87.initial.control [] (Ieee.exactly v)).value.toNat
+  | _ => none
 
-def cosRest : List Ratio :=
-  [minus 0xFFFFFFFFFFFFFF450 69, plus 0xAAAAAAAAAA739F5CC 72, minus 0xB60B60A1E6365CE26 77,
-   plus 0xD007311AADC77FE20 83]
+end Results
+open Results
 
-def expRest : List Ratio :=
-  [plus 1 1, plus 0xAAAAAAAAAAAAAB09E 70, plus 0xAAAAAAAAA72FFFFA8 72,
-   plus 0x8888888884A19DA18 74, plus 0xB60B87BA72039D4A0 77, plus 0xD00D311271E9E4630 80]
+/-- The result, given input number `i` as `x i`, in the order that the instruction lists them. -/
+def Chip.undefinedResult (chip : Chip) (width : Nat) (x : Nat → Nat) (u : ChipResult) :
+    Option Nat :=
+  match u with
+  | .longShld => some (longShiftOn chip .left (x 0) (x 1) (x 2))
+  | .longShrd => some (longShiftOn chip .right (x 0) (x 1) (x 2))
+  | .bswap16 => some 0
+  | .extrq => some ((Bits.ofNat 64 (x 0)).field (x 3) (fieldWidth (x 2)))
+  | .insertq =>
+    some ((Bits.ofNat 64 (x 0)).splice (x 3) (Bits.ofNat (fieldWidth (x 2)) (x 1))).toNat
+  | .badDecimal => rounded (Extended.ofDecimal (Bits.ofNat 80 (x 0)))
+  | .remainderStep => some (x 0 % 32)
+  | .dotNan => dotNan width (x 0) fun i => x (i + 1)
+  | .leafBeyond =>
+    if x 0 == 0 then none else some (if chip.isIntel then x 1 else 0)
+  | .failedRandom | .realVerw => none
+  | .rcp | .rsqrt | .rcp14 | .rsqrt14 | .rcpBf16 | .rsqrtBf16 | .sin | .cos | .tan | .atan | .exp2m1
+  | .log2 | .log2p1 | .pairedSin | .pairedCos
+  | .tileSumKeepsDenormal | .bf16FlushesEarly | .bf16DenormalScaled | .bf16InfinityInvalid
+  | .bf16ScaleKeepsNan | .bf8SparesInfinity | .hf8SparesInfinity | .biasesAdjacent
+  | .biasSkipsDenormal => none
+  | .looseFunctions => some 0
+  | .logic | .mul | .imul | .div | .idiv | .shl | .shr | .sar | .rol | .ror | .rcl | .rcr | .shld
+  | .shrd | .bitTest | .bsf | .bsr | .tzcnt | .lzcnt | .blsi | .blsmsk | .blsr | .andn | .bextr
+  | .bzhi | .aaa | .aas | .daa | .das | .aam | .aad | .controlMove | .modeChange | .rolImm
+  | .rorImm => some (flags chip x u).toBits.toNat
 
-def arctanRest : List Ratio :=
-  [minus 0xAAAAAAAAAAAAA6BE0 69, plus 0xCCCCCCCCC8411602C 70, minus 0x924923C0CA7586F70 70,
-   plus 0xE3707E826711365E0 71]
-
-def logRest : List Ratio :=
-  [plus 0xF6384EE1D0250F822 68, plus 0x93BB6280C94BA617A 68, plus 0xD310F370F269E25C0 69]
-
-def polynomial (z : Ratio) : List Ratio → Ratio
-  | [] => plus 0 0
-  | c :: rest => if rest.isEmpty then c else c.addShort (z.mulLong (polynomial z rest))
-
-/-- The same, but the sum with the first term is long. -/
-def longPolynomial (z : Ratio) (terms : List Ratio) : Ratio :=
-  (terms.getD 0 (plus 0 0)).addLong (z.mulLong (polynomial z (terms.drop 1)))
-
-def evens (terms : List Ratio) : List Ratio :=
-  (List.range ((terms.length + 1) / 2)).map fun i => terms.getD (2 * i) (plus 0 0)
-
-def odds (terms : List Ratio) : List Ratio := evens (terms.drop 1)
-
-/-- `z` times the polynomial. -/
-def whole (z : Ratio) (terms : List Ratio) : Ratio := z.times (polynomial z terms)
-
-/-- The same, as two polynomials in `z ^ 2`. -/
-def halves (z : Ratio) (terms : List Ratio) : Ratio :=
-  let w := z.mulLong z
-  (z.mulLong (polynomial w (evens terms))).add (whole w (odds terms)).long
-
-def ln2 : Ratio := (signed false Series.ln2 Series.unit).stored
-
-def trueF2xm1 (x : Ratio) : Ratio :=
-  ofExact (Series.f2xm1 (.finite x.negative (x.size * one / x.bottom)))
-
-def f2xm1 (x : Ratio) : Ratio :=
-  if x.below 68 then ln2.mul x
-  else if x.below 2 then
-    let u := ln2.mulLong x
-    let z := u.mulLong (ln2.mulShort x)
-    let odd := u.mulLong (whole z (evens expTerms)).short
-    let even := z.mulLong (whole z (odds expTerms)).short
-    u.add ((z.mul (plus 1 1)).addShort (odd.addShort even))
-  else if x.below 0 then
-    let known := (trueF2xm1 (x.centre 4)).stored
-    let u := ln2.mulShort (x.sub (x.centre 4))
-    let z := u.mulLong u
-    let odd := (whole z (odds expRest)).long.mulLong u
-    let rest := (u.addShort (whole z (evens expRest)).long).addShort odd
-    known.add ((known.addShort (plus 1 0)).mulLong rest)
-  else trueF2xm1 x
-
-/-- The cosine of `c` for `k = 1`, and its sine over `c` for `k = 2`. -/
-def taylor (k : Nat) (c : Ratio) : Ratio :=
-  let square := c.size * c.size * Series.unit / (c.bottom * c.bottom)
-  signed false (Series.sum true square (fun _ => 1) fun i => (2 * i + k) * (2 * i + k + 1))
-    Series.unit
-
-def sinCos (series : Ratio → List Ratio → Ratio) (x : Ratio) : Ratio × Ratio :=
-  if x.below 68 then (x, plus 1 0)
-  else if x.below 2 then
-    let z := x.mulLong x
-    (x.add (x.mulLong (series z sinTerms).short), (plus 1 0).add (series z cosTerms).long)
-  else
-    let sine := ((x.centre 2).mul (taylor 2 (x.centre 2))).stored
-    let cosine := (taylor 1 (x.centre 2)).stored
-    let r := x.sub (x.centre 2)
-    let z := r.mulLong r
-    let p := r.addShort ((whole z sinRest).long.mulLong r)
-    let q := (whole z cosRest).short
-    let moved := fun (a b : Ratio) => a.add ((a.mulLong q).addLong (b.mulLong p))
-    (moved sine cosine, moved cosine (sine.flip true))
-
-def tanParts (x : Ratio) : Ratio × Ratio :=
-  let parts := sinCos whole x
-  (parts.1.long, parts.2.long)
-
-def arctanNear (terms : List Ratio) (oddHalf : Ratio → List Ratio → Ratio) (u : Ratio) : Ratio :=
-  let z := u.mulShort u
-  let w := z.mulLong z
-  let p := (longPolynomial w (evens terms)).addShort ((oddHalf w (odds terms)).mulLong z)
-  u.add ((u.mulLong z).mulLong p)
-
-/-- The known points are the multiples of `1 / 32`. A tie takes the lower one. -/
-def arctan (low high : Nat) : Ratio :=
-  let j := (64 * low + high - 1) / (2 * high)
-  let u := (signed false low high).long
-  let top := (plus (32 * low) 0).add (minus (j * high) 0)
-  let rest := (top.div (plus (32 * high + j * low) 0).long).long
-  let known := (ofExact (Series.angle false false 32 j)).stored
-  if u.below 40 then u
-  else if j <ᵇ 2 then arctanNear arctanTerms longPolynomial u
-  else known.add (arctanNear arctanRest polynomial rest).long
-
-def twoOverLn2 : Ratio := (signed false (2 * Series.unit) Series.ln2).stored
-
-def logNearOne (x : Ratio) : Ratio :=
-  let u := ((twoOverLn2.mulLong x).div (x.addLong (plus 2 0))).long
-  u.addLong (u.mulLong (halves (u.mulShort u) logTerms).short)
-
-/-- The known logarithm is kept in two parts, the first of 40 bits. -/
-def logElsewhere (v : Ratio) : Ratio :=
-  let x := plus v.size (Nat.log2 v.size)
-  let c := x.centre 5
-  let known := ofExact (Series.timesLog2 (.finite false one) c.size c.bottom)
-  let high := known.round .nearest 40
-  let u := ((x.sub c).div (x.addShort c)).short
-  let rest := (twoOverLn2.mulLong u).addShort ((whole (u.mulLong u) logRest).long.mulLong u)
-  let exponent := (plus (Nat.log2 v.size) 0).add (minus (Nat.log2 v.bottom) 0)
-  (exponent.add high).addLong (rest.addLong (known.sub high).stored)
-
-def log2 (v : Ratio) : Ratio :=
-  if (v.add (minus 1 0)).below 3 then logNearOne (v.add (minus 1 0)) else logElsewhere v
-
-def log2p1 (x : Ratio) : Ratio :=
-  if x.below 3 then logNearOne x else logElsewhere (x.addLong (plus 1 0))
-
-def all : X87Functions :=
-  { sinCos := sinCos halves, pairedSinCos := sinCos whole, tanParts := tanParts
-    arctan := arctan, roundAngle := Ratio.long, f2xm1 := f2xm1, log2 := log2, log2p1 := log2p1
-    cosineSetsC1 := true }
-
-end IntelFunctions
 end X86

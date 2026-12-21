@@ -1,15 +1,16 @@
--- expect: reject [BoundaryMismatch] claim
--- theory: N5, 20
--- twin: accept/theory/N5FcoeWhereTheEndsMeet.core.antt; broken: the ends are two variables and the line of indices is constant
+-- expect: reject [TypeMismatch] claim
+-- theory: N7
+-- twin: accept/theory/N7MethodsInTheOrderOfTheConstructors.core.antt; broken: the methods are given grouped by sort
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, section 20 "What is NOT an equation": fcoe along a constant line of
--- indices is not its argument (docs/kernel/kan-data.md says why it cannot be).
+-- docs/kernel/theory-data.md, row N7: where the constructors of two sorts interleave, the methods
+-- grouped by sort are in the wrong order.
 
-data Fam (A : Type 0) (B : A → Type 0) : (x : A) → (y : B x) → Type 0 where
-  mk : (a : A) (b : B a) → Fam A B a b
-  lp : (a : A) (b : B a) (i : 𝕀) → Fam A B a b [i = 0 ↦ mk a b | i = 1 ↦ mk a b]
+data A0 : Type 0 | B0 : Type 0 where
+  a1 : A0
+  b1 : A0 → B0
+  a2 : B0 → A0
 
-claim : (A : Type 0) (B : A → Type 0) (r s : 𝕀) (e : A) (g : B e) (t : Fam A B e g) → Path
-  (Fam A B e g) (fcoe r s (_. Fam A B e g) t) t
-claim = λ A B (r s : 𝕀) e g t. ⟨_⟩ t
+claim : (P : A0 → Type 0) (Q : B0 → Type 0) (m1 : P a1) (m2 : (x : A0) (h : P x) → Q (b1 x))
+  (m3 : (y : B0) (h : Q y) → P (a2 y)) (x : A0) → P x
+claim = λ P Q m1 m2 m3 x. elim A0 {0} P Q m1 m3 m2 x

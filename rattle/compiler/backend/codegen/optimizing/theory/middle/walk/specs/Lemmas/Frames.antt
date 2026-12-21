@@ -1,329 +1,353 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A fact turns on what it names alone.
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌
-from Rattle.machine.specs.Sizes use format, size, width
+-- The walk's rules for memory: what a store leaves, and what a load finds.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use plain
 from Rattle.mid.specs.Meaning use
-    Effect, Regs, address, assign, effect, havoc, lies_in, nothing, operand, set, suits, to, write
-from Rattle.mid.specs.Ops use div
-from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg, ThreeOp
-from Rattle.simplify_theory.specs.Lemmas.Uses use
-    All-map, Same, same_address, same_effect, same_test
-from Rattle.simplify_theory.specs.Uses use All, base, index, inputs, lhs, rhs
+    Effect, Regs, address, effect, havoc, nothing, operand, set, to, write
+from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Blocks use mem_after
+from Rattle.simplify_theory.specs.Lemmas.Shapes use onto, same_shape
+from Rattle.simplify_theory.specs.Lemmas.Uses use same_address
+from Rattle.simplify_theory.specs.Uses use All, base, index, inputs, output, shape
 from Rattle.walk_theory.specs.Facts use
-    AllHold, Fact, Holds, Names, Stable, current, is, like, loaded, named, never, same, tested,
-    within
-from Rattle.walk_theory.specs.Walked use NameFree, NotIn, SourceFree, TargetFree, ◌∈◌
-from Rattle.wide_run.specs.Run use AreBytes, AreWords, Mem, load, perm_of, refill, store
+    AllHold, Fact, Known, Meets, Names, current, loaded, named, same, within
+from Rattle.walk_theory.specs.Leaves use After, Gives, Next, Passes, Under, Writes
+use Rattle.walk_theory.specs.Lemmas.Bytes
+from Rattle.walk_theory.specs.Lemmas.Bytes use Stored, load_of, loaded_bytes, same_low, store_of
+from Rattle.walk_theory.specs.Lemmas.Frames use kept-operand
+from Rattle.walk_theory.specs.Walked use NotIn
+from Rattle.wide_run.specs.Lemmas.Lending use writes_reads
+from Rattle.wide_run.specs.Run use Mem, load, refill, store
 from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Memory use allowed, can_write, store_bytes, update
-from RattleLemmas.Options use IfSome
-from RattleLemmas.Proofs.Memory use store_bytes-lt, update-lt, update_other, update_same
-from RattleLemmas.Proofs.Tests use
-    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
-from RattleLemmas.Widths use bits, bytes, w64, width_of
+from RattleLemmas.Memory use load_bytes, store_bytes, update
+from RattleLemmas.Proofs.Memory use
+    load_bytes-lt, load_bytes-store_bytes, load_bytes-store_bytes_apart, update_same
+from RattleLemmas.Proofs.Tests use Passes-eqb_self, Passes-ltb, lt_of_Passes-ltb, true_of_Passes
+from RattleLemmas.Widths use bits, bytes
 from RattleLemmas.Words use truncate
+from native.Bits use two-pow-pos
 from native.Bool use eqb, leb, ltb
+from native.Nat use mod-eq_of_lt, mod-lt, mod-mod
 from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌∷◌
-use std.List.Memᴰ
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, get_or, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub named_self : (ε : Names) (x : ℕ) (n : Mem) → named ε x n x ≡ n
-unfolding named
-named_self ε x n = rw (true_of_Passes (eqb x x) (Passes-eqb_self x))
+-- the word that an effect sets
+abbrev word_set : Effect → ℕ
+word_set nothing = 0
+word_set (set d v) = v
+word_set (havoc d) = 0
+word_set (write n) = 0
 
-pub named_other : (ε : Names) (x : ℕ) (n : Mem) (e : ℕ) → ¬ (e ≡ x) → named ε x n e ≡ ε e
-unfolding named
-named_other ε x n e h = rw (false_unless_Passes (eqb e x) λ t. h (eq_of_Passes-eqb e x t))
+-- the bytes of a width hold its bits
+byte_width : (w : Width) → 256 ^ bytes (width w) ≡ 2 ^ bits (width w)
+byte_width Width.W8 = refl
+byte_width Width.W16 = refl
+byte_width Width.W32 = refl
+byte_width Width.W64 = refl
 
--- a memory that changes leaves a stable fact
-pub Holds-Stable : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m n : Mem)
-    → n.space ≡ m.space
-    → (f : Fact) → Stable f
-    → Holds area ρ ρ' ε m f
-    → Holds area ρ ρ' ε n f
-Holds-Stable area ρ ρ' ε m n _ (same s o) t h = h
-Holds-Stable area ρ ρ' ε m n same_space (is d i) t h = rw same_space h
-Holds-Stable area ρ ρ' ε m n _ (within o k) t h = h
-Holds-Stable area ρ ρ' ε m n _ (tested c b) t h = h
-Holds-Stable area ρ ρ' ε m n _ never t h = h
-Holds-Stable area ρ ρ' ε m n _ (current e) t h = absurd t
-Holds-Stable area ρ ρ' ε m n _ (loaded e o w a) t h = h
+-- what a store comes to
+pub record Wrote (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (a : Addr) (v : Operand) (e : Effect)
+    : Type 0 where
+  pub after : Mem
+  pub is : e ≡ write after
+  pub fits : address area ρ a + bytes (width w) < 2 ^ 64
+  pub made : Stored m (bytes (width w)) (address area ρ a) (operand ρ v) after
 
--- a name given leaves what does not name it
-pub Holds-named : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m n : Mem) (x : ℕ) (f : Fact)
-    → NameFree x f
-    → Holds area ρ ρ' ε m f
-    → Holds area ρ ρ' (named ε x n) m f
-Holds-named area ρ ρ' ε m n x (same s o) t h = h
-Holds-named area ρ ρ' ε m n x (is d i) t h = h
-Holds-named area ρ ρ' ε m n x (within o k) t h = h
-Holds-named area ρ ρ' ε m n x (tested c b) t h = h
-Holds-named area ρ ρ' ε m n x never t h = h
-Holds-named area ρ ρ' ε m n x (current e) t h = h ∙ sym (named_other ε x n e t)
-Holds-named area ρ ρ' ε m n x (loaded e o w a) t h = rw (named_other ε x n e t) h
-
-pub Holds-source : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) (r v : ℕ) (f : Fact)
-    → SourceFree r f
-    → Holds area ρ ρ' ε m f
-    → Holds area (update ρ r v) ρ' ε m f
-Holds-source area ρ ρ' ε m r v (same s o) t h = update_other ρ r v s t ∙ h
-Holds-source area ρ ρ' ε m r v (is d i) t h = h
-Holds-source area ρ ρ' ε m r v (within o k) t h = h
-Holds-source area ρ ρ' ε m r v (tested c b) t h = h
-Holds-source area ρ ρ' ε m r v never t h = h
-Holds-source area ρ ρ' ε m r v (current e) t h = h
-Holds-source area ρ ρ' ε m r v (loaded e o w a) t h = h
-
--- an operand that does not name r reads the same after r is written
-pub kept-operand :
-    (ρ : Regs) (r v : ℕ) (a : Operand) → NotIn r a → operand (update ρ r v) a ≡ operand ρ a
-kept-operand ρ r v (Operand.Reg q) h = update_other ρ r v q.id h
-kept-operand ρ r v (Operand.Imm n) h = refl
-
-same_place : (area : ℕ) (ρ' : Regs) (r v : ℕ) (a : Addr)
-    → All (NotIn r) (inputs (Inst.Lea record { id = 0 } a))
-    → address area (update ρ' r v) a ≡ address area ρ' a
-same_place area ρ' r v a t =
-    same_address area (update ρ' r v) ρ' a (kept-operand ρ' r v (base a.base) t.0)
-      (kept-operand ρ' r v (index a.index) t.1.0)
-
-pub Holds-target : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) (r v : ℕ) (f : Fact)
-    → TargetFree r f
-    → Holds area ρ ρ' ε m f
-    → Holds area ρ (update ρ' r v) ε m f
-Holds-target area ρ ρ' ε m r v (same s o) t h = h ∙ sym (kept-operand ρ' r v o t)
-Holds-target area ρ ρ' ε m r v (is d i) t h = λ n.
-    rw
-      (same_effect area (update ρ' r v) ρ' (like m n) i
-          (All-map (NotIn r) (Same area (update ρ' r v) ρ') (inputs i) (kept-operand ρ' r v) t.1),
-        update_other ρ' r v d t.0)
-      (h n)
-Holds-target area ρ ρ' ε m r v (within o k) t h = rw (kept-operand ρ' r v o t) h
-Holds-target area ρ ρ' ε m r v (tested c b) t h =
-    rw
-      (same_test area (update ρ' r v) ρ' c (kept-operand ρ' r v (lhs c) t.0)
-        (kept-operand ρ' r v (rhs c) t.1))
-      h
-Holds-target area ρ ρ' ε m r v never t h = h
-Holds-target area ρ ρ' ε m r v (current e) t h = h
-Holds-target area ρ ρ' ε m r v (loaded e o w a) t h =
-    rw (same_place area ρ' r v a t.1, kept-operand ρ' r v o t.0) h
-
--- ---- the results of a call
-pub assign_source : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) (rs ws : List ℕ) (f : Fact)
-    → All (λ r. SourceFree r f) rs
-    → Holds area ρ ρ' ε m f
-    → Holds area (assign ρ rs ws) ρ' ε m f
-assign_source area ρ ρ' ε m [] ws f t h = h
-assign_source area ρ ρ' ε m (r ∷ rs) [] f t h =
-    assign_source area (update ρ r 0) ρ' ε m rs [] f t.1 (Holds-source area ρ ρ' ε m r 0 f t.0 h)
-assign_source area ρ ρ' ε m (r ∷ rs) (w ∷ ws) f t h =
-    assign_source area (update ρ r w) ρ' ε m rs ws f t.1 (Holds-source area ρ ρ' ε m r w f t.0 h)
-
-pub assign_target : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) (rs ws : List ℕ) (f : Fact)
-    → All (λ r. TargetFree r f) rs
-    → Holds area ρ ρ' ε m f
-    → Holds area ρ (assign ρ' rs ws) ε m f
-assign_target area ρ ρ' ε m [] ws f t h = h
-assign_target area ρ ρ' ε m (r ∷ rs) [] f t h =
-    assign_target area ρ (update ρ' r 0) ε m rs [] f t.1 (Holds-target area ρ ρ' ε m r 0 f t.0 h)
-assign_target area ρ ρ' ε m (r ∷ rs) (w ∷ ws) f t h =
-    assign_target area ρ (update ρ' r w) ε m rs ws f t.1 (Holds-target area ρ ρ' ε m r w f t.0 h)
-
-pub assign_word : (ρ : Regs) (rs ws : List ℕ)
-    → ((r : ℕ) → ρ r < 2 ^ 64)
-    → AreWords ws
-    → (r : ℕ) → assign ρ rs ws r < 2 ^ 64
-assign_word ρ [] ws h k r = h r
-assign_word ρ (q ∷ rs) [] h k r =
-    assign_word (update ρ q 0) rs [] (update-lt ρ q 0 (2 ^ 64) h omega) k r
-assign_word ρ (q ∷ rs) (w ∷ ws) h k r =
-    assign_word (update ρ q w) rs ws (update-lt ρ q w (2 ^ 64) h (k 0)) (λ i. k (suc i)) r
-
-update_alike : (f g : ℕ → ℕ) (q v r : ℕ) → f r ≡ g r → update f q v r ≡ update g q v r
-unfolding update
-update_alike f g q v r e = rw e
-
-still_alike : (f g : ℕ → ℕ) (q v r : ℕ) (rs : List ℕ)
-    → (r ∈ (q ∷ rs)) ⊎ (f r ≡ g r)
-    → (r ∈ rs) ⊎ (update f q v r ≡ update g q v r)
-still_alike f g q v r rs (inl i) = elim (Memᴰ.cases_cons i) [
-  | inl p ↦ inr (rw p (update_same f q v ∙ sym (update_same g q v)))
-  | inr j ↦ inl j
-]
-still_alike f g q v r rs (inr e) = inr (update_alike f g q v r e)
-
--- both sides hold the same in a register that a call sets
-assign_alike : (ρ ρ' : Regs) (rs ws : List ℕ) (r : ℕ)
-    → (r ∈ rs) ⊎ (ρ r ≡ ρ' r)
-    → assign ρ rs ws r ≡ assign ρ' rs ws r
-assign_alike ρ ρ' [] ws r (inl i) = absurd (Memᴰ.not-nil i)
-assign_alike ρ ρ' [] ws r (inr e) = e
-assign_alike ρ ρ' (q ∷ rs) [] r h =
-    assign_alike (update ρ q 0) (update ρ' q 0) rs [] r (still_alike ρ ρ' q 0 r rs h)
-assign_alike ρ ρ' (q ∷ rs) (w ∷ ws) r h =
-    assign_alike (update ρ q w) (update ρ' q w) rs ws r (still_alike ρ ρ' q w r rs h)
-
-all_in : (P : ℕ → Type 0) (rs : List ℕ) → ((r : ℕ) → r ∈ rs → P r) → All P rs
-all_in P [] f = tt
-all_in P (r ∷ rs) f = (f r (Memᴰ.head refl), all_in P rs λ q i. f q (Memᴰ.tail i))
-
-All-of_map : {A B : Type 0} (P : B → Type 0) (f : A → B) (xs : List A)
-    → All (λ x. P (f x)) xs
-    → All P (map f xs)
-All-of_map P f [] h = tt
-All-of_map P f (x ∷ xs) h = (h.0, All-of_map P f xs h.1)
-
-pub results_same : (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) (rs ws : List ℕ)
-    → AllHold area
-        (assign ρ rs ws)
-        (assign ρ' rs ws)
-        ε m
-        (map (λ r. same r (Operand.Reg record { id = r })) rs)
-results_same area ρ ρ' ε m rs ws =
-    All-of_map (Holds area (assign ρ rs ws) (assign ρ' rs ws) ε m)
-      (λ r. same r (Operand.Reg record { id = r })) rs
-      (all_in _ rs λ r i. assign_alike ρ ρ' rs ws r (inl i))
-
--- ---- what every line but a havoc comes to
-abbrev pub Computes : Inst → Type 0
-Computes (Inst.Havoc d) = ⊥
-Computes Inst.Nop = Unit {0}
-Computes (Inst.Move d a) = Unit {0}
-Computes (Inst.Bin op s d a b) = Unit {0}
-Computes (Inst.Div op s d a b) = Unit {0}
-Computes (Inst.Un op s d a) = Unit {0}
-Computes (Inst.Zext w d a) = Unit {0}
-Computes (Inst.Sext w s d a) = Unit {0}
-Computes (Inst.AssumeFits w d a) = Unit {0}
-Computes (Inst.AssumeIs d a w) = Unit {0}
-Computes (Inst.Set t d) = Unit {0}
-Computes (Inst.Select t d a b) = Unit {0}
-Computes (Inst.Lea d a) = Unit {0}
-Computes (Inst.Load w d a) = Unit {0}
-Computes (Inst.Store w a v) = Unit {0}
-Computes (Inst.Copy d a n apart) = Unit {0}
-Computes (Inst.Bulk d a n most) = Unit {0}
-Computes (Inst.FloatBin op f d a b) = Unit {0}
-Computes (Inst.Three op d a b f) = Unit {0}
-Computes (Inst.Block op hi d a b f) = Unit {0}
-Computes (Inst.Lanes op f d a b) = Unit {0}
-Computes (Inst.Address d f) = Unit {0}
-Computes (Inst.FloatNeg f d a) = Unit {0}
-Computes (Inst.IntToFloat f s d a) = Unit {0}
-Computes (Inst.FloatToInt f s d a) = Unit {0}
-Computes (Inst.FloatToFloat f d a) = Unit {0}
-Computes (Inst.Call g args results) = Unit {0}
-
-mod _ (P : Effect → Type 0) (silent : P nothing) (sets : (d v : ℕ) → P (set d v)) where
-  after_any : {A : Type 0} (o : Option A) (f : A → Option Effect)
-      → ((a : A) → IfSome (f a) P)
-      → IfSome (o >>= f) P
-  after_any none f h = tt
-  after_any (some a) f h = h a
-
-  if_so : (t : Bool) (d v : ℕ) → IfSome (only_if t (set d v)) P
-  if_so true d v = sets d v
-  if_so false d v = tt
-
-  wrote : (o : Option Mem) → IfSome o (λ m'. P (write m')) → IfSome (o >>= λ m'. some (write m')) P
-  wrote none h = tt
-  wrote (some m') h = h
-
-  pub effect-Every : (area : ℕ) (ρ : Regs) (m : Mem) (i : Inst)
-      → ((d : Reg) → i ≡ Inst.Havoc d → P (havoc d.id))
-      → ((n a v : ℕ) → IfSome (store m n a v) λ m'. P (write m'))
-      → IfSome (effect area ρ m i) P
-  unfolding effect
-  effect-Every area ρ m Inst.Nop c h = silent
-  effect-Every area ρ m (Inst.Move d a) c h = sets _ _
-  effect-Every area ρ m (Inst.Bin op s d a b) c h = sets _ _
-  effect-Every area ρ m (Inst.Un op s d a) c h = sets _ _
-  effect-Every area ρ m (Inst.Zext w d a) c h = sets _ _
-  effect-Every area ρ m (Inst.Sext w s d a) c h = if_so (leb (bits (width w)) (bits (size s))) _ _
-  effect-Every area ρ m (Inst.Set t d) c h = sets _ _
-  effect-Every area ρ m (Inst.Select t d a b) c h = sets _ _
-  effect-Every area ρ m (Inst.Lea d a) c h = sets _ _
-  effect-Every area ρ m (Inst.IntToFloat f s d a) c h = sets _ _
-  effect-Every area ρ m (Inst.FloatToInt f s d a) c h = sets _ _
-  effect-Every area ρ m (Inst.FloatToFloat f d a) c h = sets _ _
-  effect-Every area ρ m (Inst.Havoc d) c h = c d refl
-  effect-Every area ρ m (Inst.Call g args results) c h = tt
-  effect-Every area ρ m (Inst.Div op s d a b) c h =
-      after_any
-        (div op (size s) (truncate (size s) (operand ρ a)) (truncate (size s) (operand ρ b)))
-        (to area ρ d) λ v. sets _ _
-  effect-Every area ρ m (Inst.AssumeFits w d a) c h = if_so (ltb (ρ a.id) (2 ^ bits (width w))) _ _
-  effect-Every area ρ m (Inst.AssumeIs d a w) c h = if_so (eqb (ρ a.id) w) _ _
-  effect-Every area ρ m (Inst.FloatBin op f d a b) c h =
-      if_so (ltb (ρ a.id) (2 ^ bits (width_of (format f)))) _ _
-  effect-Every area ρ m (Inst.Three (ThreeOp.Fma f) d a b k) c h =
-      if_so (ltb (ρ k.id) (2 ^ bits (width_of (format f)))) _ _
-  effect-Every area ρ m (Inst.Three (ThreeOp.Sum l) d a b k) c h = sets _ _
-  effect-Every area ρ m (Inst.Three (ThreeOp.Carry l) d a b k) c h = sets _ _
-  effect-Every area ρ m (Inst.Three (ThreeOp.Divide l) d a b k) c h =
-      if_so (ltb (truncate w64 (ρ a.id)) (truncate w64 (ρ k.id))) _ _
-  effect-Every area ρ m (Inst.Block op hi d a b k) c h = sets _ _
-  effect-Every area ρ m (Inst.Lanes op s d a b) c h = sets _ _
-  effect-Every area ρ m (Inst.Address d s) c h = sets _ _
-  effect-Every area ρ m (Inst.FloatNeg f d a) c h =
-      if_so (ltb (ρ a.id) (2 ^ bits (width_of (format f)))) _ _
-  effect-Every area ρ m (Inst.Load w d a) c h =
-      after_any (only_if (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) (address area ρ a))
-        (λ p. load m (bytes (width w)) p >>= to area ρ d)
-        λ p. after_any (load m (bytes (width w)) p) (to area ρ d) λ v. sets _ _
-  effect-Every area ρ m (Inst.Store w a v) c h =
-      after_any (only_if (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) (address area ρ a))
-        (λ p. store m (bytes (width w)) p (operand ρ v) >>= λ m'. some (write m'))
-        λ p. wrote (store m (bytes (width w)) p (operand ρ v)) (h _ _ _)
-  effect-Every area ρ m (Inst.Copy d a n apart) c h =
-      let from = address area ρ a in
-      let into = address area ρ d in
-      let put : ℕ → Option Effect = λ v. store m n into v >>= λ m'. some (write m') in
-      after_any
-        (only_if
-          (ltb (from + n) (2 ^ 64)
-            && ltb (into + n) (2 ^ 64)
-            && (not apart || leb (into + n) from || leb (from + n) into))
-          n)
-        (λ k. load m n from >>= put)
-        λ k. after_any (load m n from) put λ v. wrote (store m n into v) (h n into v)
-  effect-Every area ρ m (Inst.Bulk d a x most) c h =
-      let n = ρ x.id in
-      let from = ρ a.id in
-      let into = ρ d.id in
-      let put : ℕ → Option Effect = λ v. store m n into v >>= λ m'. some (write m') in
-      after_any
-        (only_if (lies_in most n && suits most.work from into n && ltb (into + n) (2 ^ 64)) n)
-        (λ k. load m n from >>= put)
-        λ k. after_any (load m n from) put λ v. wrote (store m n into v) (h n into v)
-
--- ---- what a write leaves in memory
-abbrev BytesAfter : Effect → Type 0
-BytesAfter nothing = Unit {0}
-BytesAfter (set d v) = Unit {0}
-BytesAfter (havoc d) = Unit {0}
-BytesAfter (write m') = AreBytes m'.at
-
-stored_bytes : (m : Mem) (n a v : ℕ) → AreBytes m.at → IfSome (store m n a v) λ m'. AreBytes m'.at
-unfolding store
-stored_bytes m n a v h = by (allowed can_write (perm_of m) n a)
+pub stored_effect :
+    (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (a : Addr) (v : Operand) (e : Effect)
+    → effect area ρ m (Inst.Store w a v) ≡ some e
+    → Wrote area ρ m w a v e
+unfolding effect
+stored_effect area ρ m w a v e p =
+    checked (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) refl p
   where
-    by : (t : Bool)
-        → IfSome (only_if t (refill m (store_bytes m.at n a v) m.world)) λ m'. AreBytes m'.at
-    by true = store_bytes-lt m.at n a v h
-    by false = tt
+    by :
+        address area ρ a + bytes (width w) < 2 ^ 64
+        → (o : Option Mem) → store m (bytes (width w)) (address area ρ a) (operand ρ v) ≡ o
+        → (o >>= λ m'. some (write m')) ≡ some e
+        → Wrote area ρ m w a v e
+    by f none q r = absurd (none-ne-some e r)
+    by f (some m') q r = record {
+      after = m';
+      is = sym (some-injective _ e r);
+      fits = f;
+      made = Bytes.stored m m' _ _ _ q;
+    }
 
-pub write_bytes : (area : ℕ) (ρ : Regs) (m m' : Mem) (i : Inst)
-    → AreBytes m.at
-    → effect area ρ m i ≡ some (write m')
-    → AreBytes m'.at
-write_bytes area ρ m m' i h e =
-    subst (λ o'. IfSome o' BytesAfter) e
-      (effect-Every BytesAfter tt (λ d v. tt) area ρ m i (λ d q. tt)
-        λ n a v. stored_bytes m n a v h)
+    checked : (t : Bool)
+        → ltb (address area ρ a + bytes (width w)) (2 ^ 64) ≡ t
+        → (only_if t (address area ρ a) >>= λ x.
+            store m (bytes (width w)) x (operand ρ v) >>= λ m'. some (write m'))
+          ≡ some e
+        → Wrote area ρ m w a v e
+    checked false u r = absurd (none-ne-some e r)
+    checked true u r =
+        by (lt_of_Passes-ltb _ (2 ^ 64) (rw u tt))
+          (store m (bytes (width w)) (address area ρ a) (operand ρ v)) refl r
+
+store-effect : (area : ℕ) (ρ : Regs) (m m' : Mem) (w : Width) (a : Addr) (v : Operand)
+    → address area ρ a + bytes (width w) < 2 ^ 64
+    → store m (bytes (width w)) (address area ρ a) (operand ρ v) ≡ some m'
+    → effect area ρ m (Inst.Store w a v) ≡ some (write m')
+unfolding effect
+store-effect area ρ m m' w a v f p =
+    rw
+      (true_of_Passes (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) (Passes-ltb _ (2 ^ 64) f),
+        p)
+
+-- Both sides store the same bytes at the same place.
+pub same_Store : (fs gs : List Fact) (n₀ : ℕ) (w : Width) (a a' : Addr) (v v' : Operand)
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Under fs area ρ ρ' ε m
+        → (address area ρ a ≡ address area ρ' a')
+          × (truncate (width w) (operand ρ v) ≡ truncate (width w) (operand ρ' v')))
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m m' : Mem)
+        → Under fs area ρ ρ' ε m
+        → address area ρ' a' + bytes (width w) < 2 ^ 64
+        → Stored m (bytes (width w)) (address area ρ' a') (operand ρ' v') m'
+        → AllHold area ρ ρ' (named ε n₀ m') m' gs)
+    → Writes fs (Inst.Store w a v) (Inst.Store w a' v') n₀ gs
+unfolding effect
+same_Store fs gs n₀ w a a' v v' alike after area ρ ρ' ε m under e p =
+    let c = stored_effect area ρ m w a v e p in
+    let n = bytes (width w) in
+    let at : address area ρ a ≡ address area ρ' a' = (alike area ρ ρ' ε m under).0 in
+    let low : operand ρ v % 256 ^ n ≡ operand ρ' v' % 256 ^ n =
+      rw (byte_width w) (alike area ρ ρ' ε m under).1 in
+    let bytes_same = same_low m.at n (address area ρ' a') (operand ρ v) (operand ρ' v') low in
+    let s' : Stored m n (address area ρ' a') (operand ρ' v') c.after = record {
+      can = rw (← at) c.made.can;
+      made = rw (← at) c.made.made ∙ ap (λ b. refill m b m.world) bytes_same;
+    } in
+    let fits : address area ρ' a' + n < 2 ^ 64 = rw (← at) c.fits in
+    (c.after, c.is,
+      store-effect area ρ' m c.after w a' v' fits (store_of m n _ _ s'.can ∙ ap some (sym s'.made)),
+      after area ρ ρ' ε m c.after under fits s')
+
+pub loaded_effect : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (d : Reg) (a : Addr) (r v : ℕ)
+    → effect area ρ m (Inst.Load w d a) ≡ some (set r v)
+    → (address area ρ a + bytes (width w) < 2 ^ 64)
+      × (load m (bytes (width w)) (address area ρ a) ≡ some v)
+unfolding effect
+loaded_effect area ρ m w d a r v p =
+    checked (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) refl p
+  where
+    by : (o : Option ℕ)
+        → load m (bytes (width w)) (address area ρ a) ≡ o
+        → (o >>= to area ρ d) ≡ some (set r v)
+        → load m (bytes (width w)) (address area ρ a) ≡ some v
+    by none q s = absurd (none-ne-some _ s)
+    by (some u) q s = q ∙ ap some (ap word_set (some-injective _ _ s))
+
+    checked : (t : Bool)
+        → ltb (address area ρ a + bytes (width w)) (2 ^ 64) ≡ t
+        → (only_if t (address area ρ a) >>= λ x. load m (bytes (width w)) x >>= to area ρ d)
+          ≡ some (set r v)
+        → (address area ρ a + bytes (width w) < 2 ^ 64)
+          × (load m (bytes (width w)) (address area ρ a) ≡ some v)
+    checked false u s = absurd (none-ne-some _ s)
+    checked true u s = (lt_of_Passes-ltb _ (2 ^ 64) (rw u tt),
+        by (load m (bytes (width w)) (address area ρ a)) refl s)
+
+pub load-effect : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (d : Reg) (a : Addr) (v : ℕ)
+    → address area ρ a + bytes (width w) < 2 ^ 64
+    → load m (bytes (width w)) (address area ρ a) ≡ some v
+    → effect area ρ m (Inst.Load w d a) ≡ some (set d.id v)
+unfolding effect
+load-effect area ρ m w d a v f p =
+    rw
+      (true_of_Passes (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) (Passes-ltb _ (2 ^ 64) f),
+        p)
+
+-- The fact says what the load gives.
+pub Load-again : (n₀ : ℕ) (w : Width) (d : Reg) (a : Addr) (r : Operand) (k : Known)
+    → k.hi < 2 ^ bits (width w)
+    → Gives [ current n₀, loaded n₀ r w a, within r k ] (Inst.Load w d a) [] r []
+Load-again n₀ w d a r k small area ρ ρ' ε m under q v e =
+    let found : some (truncate (width w) (operand ρ' r)) ≡ some v =
+      sym under.1.1.0.1 ∙ rw (← under.1.0) (loaded_effect area ρ' m w d a q v e).1 in
+    let fits : operand ρ' r < 2 ^ bits (width w) = omega under.1.1.1.0.1 in
+    (rw (mod-eq_of_lt fits) at (some-injective _ v found), tt)
+
+-- The load stays, into the register d', and what it gave is known.
+pub Load-fresh : (n₀ : ℕ) (w : Width) (d d' : Reg) (a : Addr) (k : Known)
+    → All (NotIn d'.id) (inputs (Inst.Lea d a))
+    → ((v : ℕ) → v < 2 ^ bits (width w) → Meets k v)
+    → Gives
+        [ current n₀ ]
+        (Inst.Load w d a)
+        [ plain (Inst.Load w d' a) ]
+        (Operand.Reg d')
+        [ loaded n₀ (Operand.Reg d') w a, within (Operand.Reg d') k ]
+Load-fresh n₀ w d d' a k free meets area ρ ρ' ε m under q v e =
+    let (fits, found) = loaded_effect area ρ' m w d a q v e in
+    let ok = loaded_bytes m _ _ v found in
+    let small : v < 2 ^ bits (width w) =
+      rw (← ok.1, ← byte_width w) (load_bytes-lt m.at under.0.1.0 _ _) in
+    let here : address area (update ρ' d'.id v) a ≡ address area ρ' a =
+      same_address area (update ρ' d'.id v) ρ' a (kept-operand ρ' d'.id v (base a.base) free.0)
+        (kept-operand ρ' d'.id v (index a.index) free.1.0) in
+    let at_d : update ρ' d'.id v d'.id ≡ v = update_same ρ' d'.id v in
+    subst
+      (λ o. Next o ρ' λ τ. After area m [] τ λ ρ₁.
+        (operand ρ₁ (Operand.Reg d') ≡ v)
+        × AllHold area ρ ρ₁ ε m [ loaded n₀ (Operand.Reg d') w a, within (Operand.Reg d') k ])
+      (sym (load-effect area ρ' m w d' a v fits found)) (at_d,
+        ((rw here fits, rw (here, at_d, mod-eq_of_lt small, ← under.1.0) found),
+        (rw at_d (meets v small), tt)))
+
+-- ---- copies
+-- what a copy comes to: it stores some word at the place it copies to, and the word is what it
+-- loaded
+pub record Copied (area : ℕ) (ρ : Regs) (m : Mem) (d a : Addr) (n : ℕ) (e : Effect) : Type 0 where
+  pub after : Mem
+  pub is : e ≡ write after
+  pub word : ℕ
+  pub read : load m n (address area ρ a) ≡ some word
+  pub made : Stored m n (address area ρ d) word after
+
+pub Copied-effect : (area : ℕ) (ρ : Regs) (m : Mem) (d a : Addr) (n : ℕ) (apart : Bool) (e : Effect)
+    → effect area ρ m (Inst.Copy d a n apart) ≡ some e
+    → Copied area ρ m d a n e
+unfolding effect
+Copied-effect area ρ m d a n apart e p =
+    checked
+      (only_if
+        (ltb (address area ρ a + n) (2 ^ 64)
+          && ltb (address area ρ d + n) (2 ^ 64)
+          && (not apart
+              || leb (address area ρ d + n) (address area ρ a)
+              || leb (address area ρ a + n) (address area ρ d)))
+        n)
+      p
+  where
+    written : (v : ℕ)
+        → load m n (address area ρ a) ≡ some v
+        → (o : Option Mem) → store m n (address area ρ d) v ≡ o
+        → (o >>= λ m'. some (write m')) ≡ some e
+        → Copied area ρ m d a n e
+    written v l none q s = absurd (none-ne-some e s)
+    written v l (some m') q s = record {
+      after = m';
+      is = sym (some-injective _ e s);
+      word = v;
+      read = l;
+      made = Bytes.stored m m' _ _ _ q;
+    }
+
+    read : (o : Option ℕ)
+        → load m n (address area ρ a) ≡ o
+        → (o >>= λ v. store m n (address area ρ d) v >>= λ m'. some (write m')) ≡ some e
+        → Copied area ρ m d a n e
+    read none q s = absurd (none-ne-some e s)
+    read (some v) q s = written v q (store m n (address area ρ d) v) refl s
+
+    checked : (o : Option ℕ)
+        → (o >>= λ k. load m n (address area ρ a) >>= λ v.
+            store m n (address area ρ d) v >>= λ m'. some (write m'))
+          ≡ some e
+        → Copied area ρ m d a n e
+    checked none s = absurd (none-ne-some e s)
+    checked (some k) s = read (load m n (address area ρ a)) refl s
+
+-- Both sides copy, between the same places.
+pub same_copy : (fs gs : List Fact) (n₀ : ℕ) (d a d' a' : Addr) (n : ℕ) (apart : Bool)
+    → shape (Inst.Copy d a n apart) ≡ shape (Inst.Copy d' a' n apart)
+    → Passes fs (inputs (Inst.Copy d a n apart)) (inputs (Inst.Copy d' a' n apart))
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m m' : Mem) (v : ℕ)
+        → Under fs area ρ ρ' ε m
+        → Stored m n (address area ρ' d') v m'
+        → AllHold area ρ ρ' (named ε n₀ m') m' gs)
+    → Writes fs (Inst.Copy d a n apart) (Inst.Copy d' a' n apart) n₀ gs
+same_copy fs gs n₀ d a d' a' n apart alike passes after area ρ ρ' ε m under e p =
+    let c = Copied-effect area ρ m d a n apart e p in
+    let there =
+      same_shape area ρ ρ' m (Inst.Copy d a n apart) (Inst.Copy d' a' n apart) e alike
+        (sym (passes area ρ ρ' ε m under)) p in
+    let at : effect area ρ' m (Inst.Copy d' a' n apart) ≡ some (write c.after) =
+      subst
+        (λ f.
+          effect area ρ' m (Inst.Copy d' a' n apart)
+          ≡ some (onto (get_or (output (Inst.Copy d' a' n apart)) 0) f))
+        c.is there in
+    let c' = Copied-effect area ρ' m d' a' n apart (write c.after) at in
+    let one : c.after ≡ c'.after = ap (mem_after m) c'.is in
+    (c.after, c.is, at,
+      after area ρ ρ' ε m c.after c'.word under
+        (subst (λ z. Stored m n (address area ρ' d') c'.word z) (sym one) c'.made))
+
+-- Both sides copy between the same places, whatever registers name them.
+pub same_Copy_at : (fs gs : List Fact) (n₀ : ℕ) (d a d' a' : Addr) (n : ℕ) (apart : Bool)
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Under fs area ρ ρ' ε m
+        → (address area ρ d ≡ address area ρ' d') × (address area ρ a ≡ address area ρ' a'))
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m m' : Mem) (v : ℕ)
+        → Under fs area ρ ρ' ε m
+        → Stored m n (address area ρ' d') v m'
+        → AllHold area ρ ρ' (named ε n₀ m') m' gs)
+    → Writes fs (Inst.Copy d a n apart) (Inst.Copy d' a' n apart) n₀ gs
+unfolding effect
+same_Copy_at fs gs n₀ d a d' a' n apart alike after area ρ ρ' ε m under e p =
+    let c = Copied-effect area ρ m d a n apart e p in
+    let at_places = alike area ρ ρ' ε m under in
+    let there : effect area ρ' m (Inst.Copy d' a' n apart) ≡ some e =
+      rw (← at_places.0, ← at_places.1) p in
+    let at : effect area ρ' m (Inst.Copy d' a' n apart) ≡ some (write c.after) =
+      subst (λ f. effect area ρ' m (Inst.Copy d' a' n apart) ≡ some f) c.is there in
+    let c' = Copied-effect area ρ' m d' a' n apart (write c.after) at in
+    let one : c.after ≡ c'.after = ap (mem_after m) c'.is in
+    (c.after, c.is, at,
+      after area ρ ρ' ε m c.after c'.word under
+        (subst (λ z. Stored m n (address area ρ' d') c'.word z) (sym one) c'.made))
+
+-- ---- what a load gives after a store
+-- a store in the target, read from its effect
+pub Wrote-at : (area : ℕ) (ρ : Regs) (m m' : Mem) (w : Width) (a : Addr) (v : Operand)
+    → effect area ρ m (Inst.Store w a v) ≡ some (write m')
+    → (address area ρ a + bytes (width w) < 2 ^ 64)
+      × Stored m (bytes (width w)) (address area ρ a) (operand ρ v) m'
+Wrote-at area ρ m m' w a v p =
+    let c = stored_effect area ρ m w a v (write m') p in
+    let one : m' ≡ c.after = ap (mem_after m) c.is in
+    (c.fits,
+      subst (λ z. Stored m (bytes (width w)) (address area ρ a) (operand ρ v) z) (sym one) c.made)
+
+-- the range that was stored reads as the low bits of the word
+pub load-Stored : (m m' : Mem) (w : Width) (a v : ℕ)
+    → Stored m (bytes (width w)) a v m'
+    → load m' (bytes (width w)) a ≡ some (truncate (width w) v)
+load-Stored m m' w a v s =
+    let n = bytes (width w) in
+    let size : 0 < 256 ^ n = rw (byte_width w) (two-pow-pos (bits (width w))) in
+    let low : v % 256 ^ n ≡ v % 256 ^ n % 256 ^ n = sym (mod-mod v (256 ^ n)) in
+    let same : store_bytes m.at n a v ≡ store_bytes m.at n a (v % 256 ^ n) =
+      same_low m.at n a v (v % 256 ^ n) low in
+    let read : load_bytes (store_bytes m.at n a v) n a ≡ v % 256 ^ n =
+      rw same (load_bytes-store_bytes m.at n a (v % 256 ^ n) (mod-lt v size)) in
+    rw s.made (
+      load_of (refill m (store_bytes m.at n a v) m.world) n a (λ k l. writes_reads _ (s.can k l))
+      ∙ ap some (read ∙ rw (byte_width w) refl))
+
+-- bytes that the store left alone read as they did
+pub load_past : (m m' : Mem) (n a v k b u : ℕ)
+    → Stored m n a v m'
+    → (b + k ≤ a) ⊎ (a + n ≤ b)
+    → load m k b ≡ some u
+    → load m' k b ≡ some u
+load_past m m' n a v k b u s apart e =
+    let r = loaded_bytes m k b u e in
+    rw s.made (
+      load_of (refill m (store_bytes m.at n a v) m.world) k b r.0
+      ∙ ap some (load_bytes-store_bytes_apart m.at n a v k b apart ∙ r.1))
+
+-- the name that was just given is the memory
+pub named_here : (ε : Names) (n : ℕ) (m : Mem) → named ε n m n ≡ m
+unfolding named
+named_here ε n m = rw (true_of_Passes (eqb n n) (Passes-eqb_self n))

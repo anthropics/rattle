@@ -1,48 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Counting and moving the bits of a number. Place 0 is the lowest.
+-- How MIR's two kinds of float relate to IEEE 754's values.
+--
+-- Processors agree on every result except which NaN they give. So strict arithmetic is undefined
+-- if it gives a `float` NaN, and gives a NaN with no bits as a `maybe_nan`. Both are deterministic.
+-- Bits are chosen only by `any_nan` arithmetic, by `choose_bits`, and when that NaN becomes bytes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from native.Bool use eqb
-from std.Bool use Bool, cond, ◌&&◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌^◌
+from RattleIeee.Bits use nan_bits, of_bits, to_bits
+from RattleIeee.Float use Float, Format, canonical_nan, is_nan
+from RattleLanguage.Options use only_if
+from RattleLanguage.Syntax use Mode, Ty, any_nan, float, maybe_nan, strict
+from RattleLanguage.Value use Value, bits_type, eqb_Format, float, maybe_nan, width
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.Option use Option, none, some
 
-abbrev pub bit_at : (bits place : ℕ) → Bool
-bit_at bits place = eqb (bits / 2 ^ place % 2) 1
+pub record FloatTy : Type 0 where
+  pub format : Format
+  pub is_maybe_nan : Bool
 
-abbrev pub sum_places : (count : ℕ) → ((place : ℕ) → ℕ) → ℕ
-sum_places zero _ = 0
-sum_places (suc place) term = term place + sum_places place term
+abbrev pub as_float_type : Ty → Option FloatTy
+as_float_type (float format) = some (record { format = format; is_maybe_nan = false })
+as_float_type (maybe_nan format) = some (record { format = format; is_maybe_nan = true })
+as_float_type _ = none
 
--- How many of the places below `count` pass a test.
-abbrev pub count_places : (count : ℕ) → ((place : ℕ) → Bool) → ℕ
-count_places count test = sum_places count λ place. cond (test place) 1 0
+abbrev pub as_float : Value → Option (FloatTy × Float)
+as_float (float format bits) =
+    some (record { format = format; is_maybe_nan = false }, of_bits format bits)
+as_float (maybe_nan format number) = some (record { format = format; is_maybe_nan = true },
+    elim number [ some bits ↦ of_bits format bits | none ↦ canonical_nan ])
+as_float _ = none
 
-mod _ (width : ℕ) where
-  abbrev pub from_places : ((place : ℕ) → Bool) → ℕ
-  from_places is_set = sum_places width λ place. cond (is_set place) (2 ^ place) 0
+-- Operands have one format. If either is a `maybe_nan`, so is the result.
+abbrev pub common_type : FloatTy → FloatTy → Option FloatTy
+common_type a b =
+    only_if (eqb_Format a.format b.format)
+      (record a { is_maybe_nan = a.is_maybe_nan || b.is_maybe_nan })
 
-  abbrev pub rotated_right : (bits amount : ℕ) → ℕ
-  rotated_right bits amount = from_places λ place. bit_at bits ((place + amount) % width)
+mod _ (ty : FloatTy) where
+  -- For a result whose every bit the standard fixes, even in a NaN.
+  abbrev pub float_value : Float → Value
+  float_value x =
+      let bits = to_bits ty.format x in
+      cond ty.is_maybe_nan (maybe_nan ty.format (only_if (not (is_nan x)) bits))
+        (float ty.format bits)
 
-  abbrev pub bits_reversed : (bits : ℕ) → ℕ
-  bits_reversed bits = from_places λ place. bit_at bits (width - 1 - place)
+-- For the result of arithmetic. With `any_nan` it is a `maybe_nan`, whose bits are chosen next.
+abbrev pub float_result : Mode → FloatTy → Float → Option Value
+float_result strict ty x = only_if (ty.is_maybe_nan || not (is_nan x)) (float_value ty x)
+float_result any_nan ty x = some (float_value (record ty { is_maybe_nan = true }) x)
+float_result _ _ _ = none
 
-  abbrev pub bytes_swapped : (bits : ℕ) → ℕ
-  bytes_swapped bits = from_places λ place. bit_at bits (width - 8 - place / 8 * 8 + place % 8)
+abbrev pub float_size : Format → ℕ
+float_size format = width (bits_type format) / 8
 
-  -- The low bits, spread over the places where the mask is set.
-  abbrev pub deposited : (bits mask : ℕ) → ℕ
-  deposited bits mask =
-      from_places λ place. bit_at mask place && bit_at bits (count_places place (bit_at mask))
+abbrev pub is_pattern : Format → (bits : ℕ) → Bool
+is_pattern format bits = ltb bits (256 ^ float_size format)
 
-  -- The bits where the mask is set, packed into the low places.
-  abbrev pub extracted : (bits mask : ℕ) → ℕ
-  extracted bits mask = sum_places width λ place.
-      cond (bit_at mask place && bit_at bits place) (2 ^ count_places place (bit_at mask)) 0
+-- The `maybe_nan` that a pattern stands for.
+abbrev pub forget_nan : Format → (bits : ℕ) → Value
+forget_nan format bits = maybe_nan format (only_if (not (nan_bits format bits)) bits)
 
-  -- The low bits of a product whose additions are exclusive ors.
-  abbrev pub carryless_product : (a b : ℕ) → ℕ
-  carryless_product a b =
-      from_places
-        λ place. eqb (count_places (place + 1) (λ i. bit_at a i && bit_at b (place - i)) % 2) 1
+-- A choice's low bits if they are a NaN's, and otherwise the canonical NaN's. So any NaN can come
+-- out, even a signaling one, and a backend needs no instruction to go between the two types.
+abbrev pub some_nan : Format → (choice : ℕ) → ℕ
+some_nan format choice =
+    let bits = choice % 256 ^ float_size format in
+    cond (nan_bits format bits) bits (to_bits format canonical_nan)

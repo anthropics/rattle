@@ -2,42 +2,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Copy {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Cuts {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.expand.crate.given {𝓁} as goal
-from Rattle.expand_theory.specs.Lemmas.Blocks use Tabling
+from Rattle.expand_theory.specs.Lemmas.Blocks.Filling use Filling
+from Rattle.expand_theory.specs.Running use Doing
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Grown use Sized
-from std.Bool use false
-from std.Path use ◌≡◌
+from Rattle.mid.specs.Graph use end_of
+from Rattle.mid.specs.Grown use Sized, block_row
+from Rattle.mid.specs.TheConstants use BLOCKS
+from Rattle.mid.types use Jump as mid-Jump
+from native.List use get_or
 
-abbrev pub copy_tables : goal.copy_tables-given {0}
-copy_tables = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at.
-          (counter-at ≤ now.f.now.nblocks)
-          × Sized now.out.old
-          × (now.out.old.full ≡ false
-              → (now.out.old.nblocks ≡ counter-at)
-                × (now.out.old.nregs ≡ 0)
-                × (now.out.old.noperands ≡ 0)
-                × (now.out.old.nresults ≡ 0));
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.f.now.nregs) × Sized now.out.old × Tabling now.f.now now.out.old i-at 0 0;
-  loop-i-2 = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-2-at.
-          (i-2-at ≤ now.f.now.noperands)
-          × Sized now.out.old
-          × Tabling now.f.now now.out.old now.f.now.nregs i-2-at 0;
-  loop-i-3 = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-3-at.
-          (i-3-at ≤ now.f.now.nresults)
-          × Sized now.out.old
-          × Tabling now.f.now now.out.old now.f.now.nregs now.f.now.noperands i-3-at;
+abbrev pub cuts-block : goal.cuts-block-given {0}
+cuts-block = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial
+        (λ at.
+          now.row-initial ≤ (
+            now.row-initial
+            + (get_or now.args.f.now.blocks now.args.label.id (record {
+              insts = record { first = 0; len = 0 };
+              term = mid-Jump (record { id = 0 });
+            })).insts.len)
+          → at ≤ (
+              now.row-initial
+              + (get_or now.args.f.now.blocks now.args.label.id (record {
+                insts = record { first = 0; len = 0 };
+                term = mid-Jump (record { id = 0 });
+              })).insts.len))
+        now.row
+        λ row-at.
+          Sized now.out.old
+          × Filling now.f.now now.out-initial.old now.out.old now.label.id
+              (end_of now.f.now (block_row now.f.now now.label.id).term) now.at.id now.row-initial
+              (row-at - now.row-initial)
+          × (now.at.id < BLOCKS);
+}
+
+abbrev pub cuts-part : goal.cuts-part-given {0}
+cuts-part = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Sized now.out.old × (b-at ≤ now.f.now.nblocks) × Doing now.f.now now.out.old b-at;
 }

@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Against the type of partial elements on the same cofibration.
+-- The proof sort of a cofibration variable.
 
-ok : [0 = 0] → Type 1
-ok = λ [0 = 0]. Type 0
+ok : (A : Type 0) (x : A) (φ : 𝔽) → ([φ] → A) → A
+ok = λ A x (φ : 𝔽) f. x

@@ -1,303 +1,106 @@
--- Copyright (c) 2022 Jakob von Raumer. All rights reserved.
+-- Copyright (c) 2025 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel, Jakob von Raumer
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Left exactness of functors between preadditive categories
+-- # Additional results about the `CoproductsFromFiniteFiltered.lift_to_finset` construction
 --
--- We show that a functor is left exact in the sense that it preserves finite limits, if it
--- preserves kernels. The dual result holds for right exact functors and cokernels.
---
--- ## Main results
---
--- * We first derive preservation of binary products in the lemma
---   `Functor.preserves_binary_products_of_preserves_kernels`,
--- * then show the preservation of equalizers in `Functor.preserves_equalizer_of_preserves_kernels`,
--- * and then derive the preservation of all finite limits with the usual construction.
+-- If `f` is a family of objects of `C`, then there is a canonical cocone whose cocone point is the
+-- coproduct of `f` and whose legs are given by the inclusions of the finite subcoproducts. If `C`
+-- is preadditive, then we can describe the legs of this cocone as finite sums of projections
+-- followed by inclusions.
 
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
+use mathlib.Algebra.Group.Monoid as GroupMonoid
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.AddZeroClass
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.Cone
-use mathlib.CategoryTheory.Limits.Constructions.FiniteProductsOfBinaryProducts.PreservesFiniteProducts
-use mathlib.CategoryTheory.Limits.Constructions.LimitsOfProductsAndEqualizers.PreservesFiniteColimits
-use mathlib.CategoryTheory.Limits.Constructions.LimitsOfProductsAndEqualizers.PreservesFiniteLimits
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, PreservesFiniteCoproducts, PreservesFiniteLimits
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
-    is_colimit_map_cocone_binary_cofan_equiv, is_limit_map_cone_binary_fan_equiv
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Equalizers use
-    is_colimit_map_cocone_cofork_equiv, is_limit_map_cone_fork_equiv
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels use
-    is_colimit_cofork_map_of_is_colimit', is_colimit_map_cocone_cofork_equiv',
-    is_limit_fork_map_of_is_limit', is_limit_map_cone_fork_equiv'
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use BinaryBicone, HasBinaryBiproducts
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use
-    iso_binary_cofan_mk, iso_binary_fan_mk
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasCoequalizers, HasEqualizers, WalkingParallelPair, WalkingParallelPair-coded,
-    WalkingParallelPairHom, diagram-Iso-parallel_pair, parallel_pair, parallel_pair-eq_of_hom_eq,
-    parallel_pair-ext, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use HasFiniteCoproducts, HasFiniteProducts
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    HasFiniteCoproducts, HasFiniteProducts, has_colimits_of_shape_discrete,
+    has_limits_of_shape_discrete
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    HasCoproduct, HasCoproduct-of, HasProduct, HasProduct-of
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-use mathlib.CategoryTheory.Preadditive.Biproducts.PreservesBinaryBiproducts
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-encodes, Fin, ap, in_eq, in_refl, sym, Π_encodes, ⇑, ≡_encodes, 𝟘, -◌, ◌-◌, ◌∙◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Fin-coded, Fin-fintype, Finite-of_fintype
+from mathlib.Prelude.Algebra use AddCommGroup-to_add_comm_monoid, ∑∈
+from mathlib.Prelude.Base use Coded, El-coded, El-encodes, Π_encodes, Σ_coded, ⇓, 𝟘, ↥◌, ◌∈◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    DecidableEq, Finite-of_fintype, Finset, Finset-Subtype-fintype, Finset-coded, Finset-set_like,
+    Finset-set_like-sort, Opposite-coded, SetLike-has_membership, Subtype-decidable_eq, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Cocone-category, Cocone-coded,
-    Cone-category, Cone-coded, Discrete, Discrete-coded, Functor-category, Functor-coded,
-    HasZeroMorphisms-zero, IsColimit, IsColimit-coded, IsLimit, IsLimit-coded, Preadditive,
-    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, PreservesColimit,
-    PreservesColimitsOfShape, PreservesLimit, PreservesLimitsOfShape, Quiver-Hom-coded,
-    Quiver-Hom-wrap-cast, WalkingPair, WalkingPair-coded, diagram-Iso-pair, discrete_category,
-    is_colimit_of_preserves, is_limit_of_preserves, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-mod BinaryBicone where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone use
-      inl-snd, inr-fst, inr_cokernel_cofork, is_colimit_inr_cokernel_cofork,
-      is_limit_snd_kernel_fork, snd_kernel_fork
-  pub from mathlib.CategoryTheory.Preadditive.Biproducts.BinaryBicone use
-      is_bilimit_of_cokernel_fst, is_bilimit_of_kernel_inl, of_colimit_cocone, of_limit_cone
-
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Biproducts.Functor use map_binary_bicone
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, preserves_initial_object_of_PreservesZeroMorphisms,
-      preserves_terminal_object_of_PreservesZeroMorphisms
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use map-sub
-
-  pub mod Additive where
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use
-        of_PreservesBinaryBiproducts
+    Category, Category-to_category_struct, Discrete, Discrete-coded, Discrete-decidable_eq,
+    Functor-coded, HasColimit-encodes, HasLimit-encodes, Preadditive, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    colimit-ι-desc, comp-zero, discrete_category, has_colimit_of_has_colimits_of_shape,
+    has_limit_of_has_limits_of_shape, limit-lift-π, zero-comp, ◌≫◌
+pub mod CoproductsFromFiniteFiltered where
+  pub from mathlib.CategoryTheory.Limits.Constructions.Filtered.CoproductsFromFiniteFiltered use
+      finite_subcoproducts_cocone
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single
+  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
 
 mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use hom_ext, π
+    pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Pi use
+        ι, ι-π-eq-id, ι-π_of_ne
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use hom_ext, ι
+    pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Sigma use
+        ι-π-eq-id_assoc, ι-π_of_ne_assoc, π
 
-mod PreservesColimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape use mk
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.PreservesColimitsOfShape use
-      PEmpty_of_preserves_initial
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-mod PreservesFiniteCoproducts where
-  pub from mathlib.CategoryTheory.Limits.Constructions.FiniteProductsOfBinaryProducts.PreservesFiniteCoproducts use
-      of_preserves_binary_and_initial
-  pub from mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteCoproducts use mk
+pub mod ProductsFromFiniteCofiltered where
+  pub from mathlib.CategoryTheory.Limits.Constructions.Filtered.ProductsFromFiniteCofiltered use
+      finite_subproducts_cone
 
-mod PreservesLimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape use mk
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.PreservesLimitsOfShape use
-      PEmpty_of_preserves_terminal
+pub mod CoproductsFromFiniteFiltered where
+  pub finite_subcoproducts_cocone-ι-app-eq-sum {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃fcC : HasFiniteCoproducts 𝒞⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (f : α → C)
+      ⦃copf : HasCoproduct 𝒞 f⦄ (S : Finset (Discrete α))
+      → (⇓ (finite_subcoproducts_cocone 𝒞 f).ι).app S
+        ≡ ∑∈ (Finset.attach S) λ a. Limits.Sigma.π 𝒞 (λ a. f a.0.as') a ≫ Limits.Sigma.ι 𝒞 f a.0.as'
+  finite_subcoproducts_cocone-ι-app-eq-sum ⦃𝒞⦄ f S = Limits.Sigma.hom_ext _ _ λ v.
+      rw (colimit-ι-desc, Preadditive.comp-sum,
+        Finset.sum-eq-single v (h₀ v) λ n. absurd (n (Finset.mem-attach _ v)),
+        Limits.Sigma.ι-π-eq-id_assoc)
+    where
+      h₀ : (v b : ↥ S)
+          → b ∈ Finset.attach S
+          → b ≢ v
+          → Limits.Sigma.ι 𝒞 (λ a. f a.0.as') v
+              ≫ Limits.Sigma.π 𝒞 (λ a. f a.0.as') b
+              ≫ Limits.Sigma.ι 𝒞 f b.0.as'
+            ≡ 𝟘
+                ⦃i = GroupMonoid.AddZero-to_zero
+                  ⦃i = AddZeroClass.to_add_zero
+                    ⦃i = AddMonoid.to_add_zero_class
+                      ⦃i = GroupMonoid.AddCommMonoid-to_add_monoid⦄⦄⦄⦄
+      h₀ v b _ n = rw (Limits.Sigma.ι-π_of_ne_assoc _ (Ne.symm n), zero-comp)
 
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃paD : Preadditive 𝒟⦄ (F : 𝒞 ⥤ 𝒟) where
-    -- A functor between preadditive categories which preserves kernels preserves that an
-    -- arbitrary binary fan is a limit.
-    unfoldable pub is_limit_map_cone_binary_fan_of_preserves_kernels :
-        ⦃pzmF : PreservesZeroMorphisms F⦄ {X Y Z : C} (π₁ : Z ⟶⟨ 𝒞 ⟩ X) (π₂ : Z ⟶⟨ 𝒞 ⟩ Y)
-        ⦃plπ₂F : PreservesLimit (parallel_pair π₂ 𝟘) F⦄ (i : IsLimit (BinaryFan.mk π₁ π₂))
-        → IsLimit (map_cone F (BinaryFan.mk π₁ π₂))
-    is_limit_map_cone_binary_fan_of_preserves_kernels {X} {Y} π₁ π₂ i =
-        let bc : BinaryBicone 𝒞 X Y = BinaryBicone.of_limit_cone i in
-        let hf : IsLimit (BinaryBicone.snd_kernel_fork bc) =
-          BinaryBicone.is_limit_snd_kernel_fork {c = bc} i in
-        Equiv.inv_fun (is_limit_map_cone_binary_fan_equiv F π₁ π₂)
-          (BinaryBicone.is_bilimit_of_kernel_inl (map_binary_bicone F bc) (
-            ⟦ is_limit_map_cone_fork_equiv' F {f = bc.snd} {h = bc.inl}
-                (in_eq (BinaryBicone.inl-snd (BinaryBicone.of_limit_cone i))) ⟧
-              (is_limit_of_preserves F hf))).is_limit
-
-    -- A kernel-preserving functor between preadditive categories preserves any pair being a limit.
-    pub preserves_binary_product_of_preserves_kernels :
-        ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃plF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) F⦄ {X Y : C}
-        → PreservesLimit (Limits.pair 𝒞 X Y) F
-    preserves_binary_product_of_preserves_kernels = PreservesLimit.mk λ c hc. Nonempty.intro (
-        IsLimit.of_iso_limit
-          (is_limit_map_cone_binary_fan_of_preserves_kernels _ _
-            (IsLimit.of_iso_limit hc (iso_binary_fan_mk c)))
-          (map_iso (Cone.functoriality _ F) (Iso.symm (iso_binary_fan_mk c))))
-
-    -- A kernel-preserving functor between preadditive categories preserves binary products.
-    pub preserves_binary_products_of_preserves_kernels :
-        ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃plF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) F⦄
-        → PreservesLimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ F
-    preserves_binary_products_of_preserves_kernels = PreservesLimitsOfShape.mk λ K.
-        PreservesLimit.of_iso_diagram F (Iso.symm (diagram-Iso-pair K))
-          ⦃plK₁F = preserves_binary_product_of_preserves_kernels⦄
-
-    -- A functor between preadditive categories preserves the equalizer of two
-    -- morphisms if it preserves all kernels.
-    pub preserves_equalizer_of_preserves_kernels :
-        ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃plF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) F⦄ {X Y : C}
-        (f g : X ⟶⟨ 𝒞 ⟩ Y)
-        → PreservesLimit (parallel_pair f g) F
-    unfolding CategoryStruct-comp parallel_pair-eq_of_hom_eq parallel_pair-ext
-    preserves_equalizer_of_preserves_kernels {X} {Y} f g =
-        let instance pb =
-          PreservesBinaryBiproducts.of_preserves_binary_products F
-            ⦃plosF = preserves_binary_products_of_preserves_kernels⦄ in
-        let instance ad = Additive.of_PreservesBinaryBiproducts F in
-        PreservesLimit.mk λ c i. Nonempty.intro (
-          IsLimit.of_iso_limit
-            (⟦ Equiv.symm (is_limit_map_cone_fork_equiv F (in_eq (Fork.condition c))) ⟧ (
-              IsLimit.of_iso_limit
-                (Preadditive.is_limit_fork_of_kernel_fork (
-                  Equiv.inv_fun
-                    (IsLimit.postcompose_hom_equiv
-                      (parallel_pair-eq_of_hom_eq (in_eq (map-sub F)) in_refl) _)
-                    (is_limit_fork_map_of_is_limit' F
-                      (in_eq (
-                        Preadditive.comp-sub (Fork.ι c) f g
-                        ∙ ap (◌- (Fork.ι c ≫ g)) (Fork.condition c)
-                        ∙ sub_self (Fork.ι c ≫ g)))
-                      (Preadditive.is_limit_kernel_fork_of_fork
-                        (IsLimit.of_iso_limit i (Fork.iso_fork_of_ι c))))))
-                (Fork.ext (Iso.refl _ _) (in_eq (Category.id-comp _ ∙ sym (Category.comp-id _))))))
-            (map_iso (Cone.functoriality _ F) (Iso.symm (Fork.iso_fork_of_ι c))))
-
-    -- A functor between preadditive categories preserves all equalizers if it preserves all
-    -- kernels.
-    pub preserves_equalizers_of_preserves_kernels :
-        ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃plF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) F⦄
-        → PreservesLimitsOfShape ⌜ WalkingParallelPair ⌝ₛ F
-    preserves_equalizers_of_preserves_kernels = PreservesLimitsOfShape.mk λ K.
-        PreservesLimit.of_iso_diagram F (Iso.symm (diagram-Iso-parallel_pair K))
-          ⦃plK₁F = preserves_equalizer_of_preserves_kernels _ _⦄
-
-    -- A functor between preadditive categories which preserves kernels preserves all finite limits.
-    pub PreservesFiniteLimits-of_preserves_kernels :
-        ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃fpC : HasFiniteProducts 𝒞⦄ ⦃equC : HasEqualizers 𝒞⦄
-        ⦃zoC : HasZeroObject 𝒞⦄ ⦃zoD : HasZeroObject 𝒟⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃plF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) F⦄
-        → PreservesFiniteLimits F
-    PreservesFiniteLimits-of_preserves_kernels =
-        let this = preserves_equalizers_of_preserves_kernels in
-        let this' = preserves_terminal_object_of_PreservesZeroMorphisms F in
-        let this'' = PreservesLimitsOfShape.PEmpty_of_preserves_terminal F ⦃plCG = this'⦄ in
-        let this₃ =
-          PreservesFiniteProducts.of_preserves_binary_and-terminal F
-            ⦃plosF = preserves_binary_products_of_preserves_kernels⦄ ⦃plosF' = this''⦄ in
-        PreservesFiniteLimits.of_preserves_equalizers-and-finite_products F ⦃plosG = this⦄
-          ⦃pfpG = this₃⦄
-
-    -- A functor between preadditive categories which preserves cokernels preserves finite
-    -- coproducts.
-    unfoldable pub is_colimit_map_cocone_binary_cofan_of_preserves_cokernels :
-        ⦃pzmF : PreservesZeroMorphisms F⦄ {X Y Z : C} (ι₁ : X ⟶⟨ 𝒞 ⟩ Z) (ι₂ : Y ⟶⟨ 𝒞 ⟩ Z)
-        ⦃pcι₂F : PreservesColimit (parallel_pair ι₂ 𝟘) F⦄ (i : IsColimit (BinaryCofan.mk ι₁ ι₂))
-        → IsColimit (map_cocone F (BinaryCofan.mk ι₁ ι₂))
-    is_colimit_map_cocone_binary_cofan_of_preserves_cokernels {X} {Y} ι₁ ι₂ i =
-        let bc : BinaryBicone 𝒞 X Y = BinaryBicone.of_colimit_cocone i in
-        let hf : IsColimit (BinaryBicone.inr_cokernel_cofork bc) =
-          BinaryBicone.is_colimit_inr_cokernel_cofork {c = bc} i in
-        Equiv.inv_fun (is_colimit_map_cocone_binary_cofan_equiv F ι₁ ι₂)
-          (BinaryBicone.is_bilimit_of_cokernel_fst (map_binary_bicone F bc) (
-            ⟦ is_colimit_map_cocone_cofork_equiv' F {f = bc.inr} {h = bc.fst}
-                (in_eq (BinaryBicone.inr-fst (BinaryBicone.of_colimit_cocone i))) ⟧
-              (is_colimit_of_preserves F hf))).is_colimit
-
-    -- A cokernel-preserving functor between preadditive categories preserves any pair being
-    -- a colimit.
-    pub preserves_coproduct_of_preserves_cokernels :
-        ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃pcF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) F⦄ {X Y : C}
-        → PreservesColimit (Limits.pair 𝒞 X Y) F
-    preserves_coproduct_of_preserves_cokernels = PreservesColimit.mk λ c hc. Nonempty.intro (
-        IsColimit.of_iso_colimit
-          (is_colimit_map_cocone_binary_cofan_of_preserves_cokernels _ _
-            (IsColimit.of_iso_colimit hc (iso_binary_cofan_mk c)))
-          (map_iso (Cocone.functoriality _ F) (Iso.symm (iso_binary_cofan_mk c))))
-
-    -- A cokernel-preserving functor between preadditive categories preserves binary coproducts.
-    pub preserves_binary_coproducts_of_preserves_cokernels :
-        ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃pcF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) F⦄
-        → PreservesColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ F
-    preserves_binary_coproducts_of_preserves_cokernels = PreservesColimitsOfShape.mk λ K.
-        PreservesColimit.of_iso_diagram F (Iso.symm (diagram-Iso-pair K))
-          ⦃pcK₁F = preserves_coproduct_of_preserves_cokernels⦄
-
-    -- A functor between preadditive categories preserves the coequalizer of two
-    -- morphisms if it preserves all cokernels.
-    pub preserves_coequalizer_of_preserves_cokernels :
-        ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃pcF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) F⦄ {X Y : C}
-        (f g : X ⟶⟨ 𝒞 ⟩ Y)
-        → PreservesColimit (parallel_pair f g) F
-    unfolding CategoryStruct-comp parallel_pair-ext
-    preserves_coequalizer_of_preserves_cokernels f g =
-        let instance pb =
-          PreservesBinaryBiproducts.of_preserves_binary_coproducts F
-            ⦃pcosF = preserves_binary_coproducts_of_preserves_cokernels⦄ in
-        let instance ad = Additive.of_PreservesBinaryBiproducts F in
-        PreservesColimit.mk λ c i. Nonempty.intro (
-          IsColimit.of_iso_colimit
-            (⟦ Equiv.symm (is_colimit_map_cocone_cofork_equiv F (in_eq (Cofork.condition c))) ⟧ (
-              IsColimit.of_iso_colimit
-                (Preadditive.is_colimit_cofork_of_cokernel_cofork (
-                  Equiv.inv_fun
-                    (IsColimit.precompose_hom_equiv
-                      (Iso.symm (
-                        parallel_pair-ext (Iso.refl _ _) (Iso.refl _ _)
-                          (in_eq (Category.comp-id _ ∙ map-sub F ∙ sym (Category.id-comp _)))
-                          (in_eq (Category.comp-id _ ∙ sym (Category.id-comp _)))))
-                      _)
-                    (is_colimit_cofork_map_of_is_colimit' F
-                      (in_eq (
-                        Preadditive.sub-comp f g (Cofork.π c)
-                        ∙ ap (◌- (g ≫ Cofork.π c)) (Cofork.condition c)
-                        ∙ sub_self (g ≫ Cofork.π c)))
-                      (Preadditive.is_colimit_cokernel_cofork_of_cofork
-                        (IsColimit.of_iso_colimit i (Cofork.iso_cofork_of_π c))))))
-                (Cofork.ext (Iso.refl _ _) (in_eq (Category.comp-id _ ∙ Category.id-comp _)))))
-            (map_iso (Cocone.functoriality _ F) (Iso.symm (Cofork.iso_cofork_of_π c))))
-
-    -- A functor between preadditive categories preserves all coequalizers if it preserves all
-    -- cokernels.
-    pub preserves_coequalizers_of_preserves_cokernels :
-        ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃pcF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) F⦄
-        → PreservesColimitsOfShape ⌜ WalkingParallelPair ⌝ₛ F
-    preserves_coequalizers_of_preserves_cokernels = PreservesColimitsOfShape.mk λ K.
-        PreservesColimit.of_iso_diagram F (Iso.symm (diagram-Iso-parallel_pair K))
-          ⦃pcK₁F = preserves_coequalizer_of_preserves_cokernels (K $₁ ⇑ WalkingParallelPairHom.left)
-            (K $₁ ⇑ WalkingParallelPairHom.right)⦄
-
-    -- A functor between preadditive categories which preserves cokernels preserves all finite
-    -- colimits.
-    pub PreservesFiniteColimits-of_preserves_cokernels :
-        ⦃bbC : HasBinaryBiproducts 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄ ⦃coeC : HasCoequalizers 𝒞⦄
-        ⦃zoC : HasZeroObject 𝒞⦄ ⦃zoD : HasZeroObject 𝒟⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
-        ⦃pcF : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) F⦄
-        → PreservesFiniteColimits F
-    PreservesFiniteColimits-of_preserves_cokernels =
-        let this = preserves_coequalizers_of_preserves_cokernels in
-        let this' = preserves_initial_object_of_PreservesZeroMorphisms F in
-        let this'' = PreservesColimitsOfShape.PEmpty_of_preserves_initial F ⦃pcCG = this'⦄ in
-        let this₃ : PreservesFiniteCoproducts F = PreservesFiniteCoproducts.mk λ x.
-          PreservesFiniteCoproducts.of_preserves_binary_and_initial F
-            ⦃pcosF = preserves_binary_coproducts_of_preserves_cokernels⦄ ⦃pcosF' = this''⦄
-            (Fin x) in
-        PreservesFiniteColimits.of_preserves_coequalizers-and-finite_coproducts F ⦃pcosG = this⦄
-          ⦃pfcG = this₃⦄
+pub mod ProductsFromFiniteCofiltered where
+  pub finite_subproducts_cocone-π-app-eq-sum {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃fpC : HasFiniteProducts 𝒞⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (f : α → C)
+      ⦃prof : HasProduct 𝒞 f⦄ (S : (Finset (Discrete α)) ᵒᵖ)
+      → (⇓ (finite_subproducts_cone 𝒞 f).π).app S
+        ≡ ∑∈ (Finset.attach S.unop) λ a. Limits.Pi.π 𝒞 f a.0.as' ≫ Limits.Pi.ι 𝒞 (λ a. f a.0.as') a
+  finite_subproducts_cocone-π-app-eq-sum ⦃𝒞⦄ f S = Limits.Pi.hom_ext _ _ λ v. rw (limit-lift-π,
+      Preadditive.sum-comp, Finset.sum-eq-single v (h₀ v) λ n. absurd (n (Finset.mem-attach _ v)),
+      Category.assoc, Limits.Pi.ι-π-eq-id, Category.comp-id)
+    where
+      h₀ : (v b : ↥ S.unop)
+          → b ∈ Finset.attach S.unop
+          → b ≢ v
+          → (Limits.Pi.π 𝒞 f b.0.as' ≫ Limits.Pi.ι 𝒞 (λ a. f a.0.as') b)
+              ≫ Limits.Pi.π 𝒞 (λ a. f a.0.as') v
+            ≡ 𝟘
+                ⦃i = GroupMonoid.AddZero-to_zero
+                  ⦃i = AddZeroClass.to_add_zero
+                    ⦃i = AddMonoid.to_add_zero_class
+                      ⦃i = GroupMonoid.AddCommMonoid-to_add_monoid⦄⦄⦄⦄
+      h₀ v b _ n = rw (Category.assoc, Limits.Pi.ι-π_of_ne _ n, comp-zero)

@@ -1,192 +1,260 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds where each local's value is needed, by going back from each read to the writes before it.
+//! Lays classes in the frame, over those that are no longer needed, and writes the plan.
 
-ghost { from Rattle.o3_homes.specs.Bounds use AreBelow, IsGraph };
+ghost { from Rattle.o3_homes.specs.Bounds use AreClasses, AreSlots, IsSlot };
 
-use crate::flow::{Flow, block_at, end_of};
-use crate::rows::{Mention, Row};
+use crate::classes::{Anchor, Class, Classes};
+use crate::flow::Meeting;
+use crate::rows::{Form, Row};
+use crate::{Plan, Spot};
+use mir::Local;
 
-/// A jump from this block. The next one to the same block has the number before `next`.
+/// A class takes no slot that is more than this many times its size.
+const SLACK: u64 = 4;
+
+/// Checking a statement takes time for each local that has a value in a slot, so the rest of
+/// the classes don't share.
+const MOST_SLOTS: usize = 64;
+
+/// The points from a class's first mention to its last.
 #[derive(Clone, Copy)]
-pub(crate) struct Edge {
-    pub(crate) source: usize,
-    pub(crate) next: usize,
+struct Span {
+    first: u64,
+    last: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Slot {
+    start: u64,
+    size: u64,
+    taken_until: u64,
 }
 
 #[derive(Drop)]
-pub(crate) struct Graph {
-    /// For each block, the number after that of a jump to it, or zero.
-    pub(crate) first: Vec<usize>,
-    pub(crate) edges: Vec<Edge>,
+struct Frame {
+    slots: Vec<Slot>,
+    size: u64,
 }
 
-/// How many steps back all the searches may take. A value that comes later keeps a home of its own.
-const MOST_STEPS: usize = 1 << 22;
-
-pub(crate) fn find(rows: &mut Vec<Row>, flow: &Flow)
-    ensures { length rows.new ≡ length rows.old }
+pub(crate) fn pack(rows: &[Row], classes: &Classes, meetings: Vec<Meeting>) -> Plan
+    requires { AreClasses classes.now (length rows.now) }
+    ensures { length result.spots ≡ length rows.now }
 {
-    if flow.starts.is_empty() {
-        return;
-    }
-    let graph = graph_of(flow);
-    let mut seen = vec![usize::MAX; flow.starts.len()];
-    let mut steps = 0usize;
+    let spans = spans(rows, classes);
+    let mut frame = Frame {
+        slots: Vec::new(),
+        size: 0,
+    };
+    let slots = lay(rows, classes, &spans, &mut frame);
+    frame.settle();
+    let mut spots = Vec::new();
     for row in 0..rows.len() {
-        if steps > MOST_STEPS {
-            rows[row].uses.is_pinned = true;
-        } else if !rows[row].reads.is_empty() && !rows[row].is_storage {
-            let found = ranges(&rows[row], row, &flow.starts, &graph, &mut seen);
-            steps = steps.saturating_add(found.len());
-            let live = joined(&found);
-            rows[row].uses.is_pinned |= has_label(&live, &flow.labels);
-            rows[row].live = live;
-        }
+        let place = classes.places[row];
+        let class = classes.classes[place.class];
+        let offset = place.start.wrapping_sub(class.low);
+        let start = frame.start_of(slots[place.class]);
+        let around = rows[place.class].cut.local;
+        spots.push(spot(&rows[row], class, start, offset, around));
+    }
+    let lasting = lasting(rows, &spots, meetings);
+    Plan {
+        spots,
+        room: frame.size,
+        lasting,
     }
 }
 
-/// No value stays in a shared home past a label.
-fn has_label(live: &[u64], labels: &[u64]) -> bool {
-    let (mut before, mut is_start) = (0, true);
-    for &bound in live {
-        let count = labels.partition_point(|&label| label < bound);
-        if !is_start && count > before {
-            return true;
-        }
-        (before, is_start) = (count, !is_start);
-    }
-    false
-}
-
-fn graph_of(flow: &Flow) -> Graph
-    requires { 0 < length flow.now.starts }
-    ensures { IsGraph result (length flow.now.starts) }
-{
-    let mut first = vec![0; flow.starts.len()];
-    let mut edges = Vec::new();
-    for jump in &flow.jumps {
-        let (source, target) = (
-            block_at(&flow.starts, jump.from),
-            block_at(&flow.starts, jump.to),
-        );
-        edges.push(Edge {
-            source,
-            next: first[target],
-        });
-        first[target] = edges.len();
-    }
-    Graph { first, edges }
-}
-
-/// Gives them in order. `seen` has the mark for each block at whose start the value is needed.
-fn ranges(
-    row: &Row,
-    mark: usize,
-    starts: &[u64],
-    graph: &Graph,
-    seen: &mut Vec<usize>,
-) -> Vec<(u64, u64)>
-    requires {
-        (0 < length starts.now)
-        × IsGraph graph.now (length starts.now)
-        × (length seen.old ≡ length starts.now)
-    }
-    ensures { length seen.new ≡ length seen.old }
-{
-    let mut found = Vec::new();
-    let mut pending = Vec::new();
-    for read in &row.reads {
-        let block = block_at(starts, read.point);
-        go_back(
-            row,
-            mark,
-            starts,
-            block,
-            read.point,
-            &mut found,
-            seen,
-            &mut pending,
-        );
-    }
-    while let Some(block) = pending.pop() {
-        let mut number = graph.first[block];
-        while number > 0 {
-            let edge = graph.edges[number - 1];
-            let end = end_of(starts, edge.source);
-            go_back(
-                row,
-                mark,
-                starts,
-                edge.source,
-                end,
-                &mut found,
-                seen,
-                &mut pending,
-            );
-            number = edge.next;
-        }
-    }
-    found.sort_unstable();
-    found
-}
-
-/// The value is needed at this point of the block.
-fn go_back(
-    row: &Row,
-    mark: usize,
-    starts: &[u64],
-    block: usize,
-    point: u64,
-    found: &mut Vec<(u64, u64)>,
-    seen: &mut Vec<usize>,
-    pending: &mut Vec<usize>,
-)
-    requires {
-        (block < length starts.now)
-        × (length seen.old ≡ length starts.now)
-        × AreBelow pending.old (length starts.now)
-    }
-    ensures {
-        (length seen.new ≡ length seen.old)
-        × AreBelow pending.new (length starts.now)
-    }
-{
-    let start = starts[block];
-    let written = last_write(&row.writes, point).max(last_write(&row.opens, point));
-    found.push((written.max(start), point));
-    if written < start && seen[block] != mark {
-        seen[block] = mark;
-        pending.push(block);
-    }
-}
-
-/// The point of the last write up to this point, or zero.
-fn last_write(writes: &[Mention], point: u64) -> u64 {
-    let count = writes.partition_point(|write| write.point <= point);
-    if count > 0 {
-        writes[count - 1].point
-    } else {
-        0
-    }
-}
-
-/// The bounds of the ranges, which are in order, once those that touch are one.
-fn joined(ranges: &[(u64, u64)]) -> Vec<u64> {
-    let mut bounds = Vec::new();
-    let mut end = 0;
-    for &(first, last) in ranges {
-        if first > end {
-            if end > 0 {
-                bounds.push(end);
+fn spot(row: &Row, class: Class, start: Option<u64>, offset: u64, around: Local) -> Spot {
+    match (row.form, class.anchor) {
+        (Form::Scalars, _) => Spot::Registers,
+        (Form::Words, _) => Spot::Words,
+        (Form::Relay, _) => Spot::Relay,
+        (Form::Lent, _) => Spot::Lent,
+        _ if row.is_storage && class.members == 1 => Spot::Own,
+        (_, Anchor::Result) => Spot::Result(offset),
+        (_, Anchor::Parameter) if row.is_parameter => Spot::Parameter,
+        (_, Anchor::Parameter) => Spot::Inside(around, offset),
+        _ => match start {
+            Some(start) if row.is_storage => {
+                Spot::Storage(start.saturating_add(offset), row.cut.size)
             }
-            bounds.push(first);
+            Some(start) => Spot::Shared(start.saturating_add(offset)),
+            None => Spot::Own,
+        },
+    }
+}
+
+fn lies_in_frame(row: &Row, class: Class) -> bool {
+    let is_idle = row.is_storage && class.members == 1;
+    row.may_share() && !row.is_parameter && !is_idle && class.anchor == Anchor::Free
+}
+
+/// By class.
+fn spans(rows: &[Row], classes: &Classes) -> Vec<Span>
+    requires { AreClasses classes.now (length rows.now) }
+    ensures { length result ≡ length rows.now }
+{
+    let none = Span {
+        first: u64::MAX,
+        last: 0,
+    };
+    let mut spans = vec![none; rows.len()];
+    for row in 0..rows.len() {
+        let class = classes.places[row].class;
+        spans[class] = widened(spans[class], &rows[row]);
+    }
+    spans
+}
+
+fn widened(span: Span, row: &Row) -> Span {
+    let Span {
+        mut first,
+        mut last,
+    } = span;
+    if let (Some(&start), Some(&end)) = (row.live.first(), row.live.last()) {
+        first = first.min(start);
+        last = last.max(end);
+    }
+    // The statement that writes it reads first.
+    if let (Some(earliest), Some(latest)) = (row.writes.first(), row.writes.last()) {
+        first = first.min(earliest.point.saturating_sub(1));
+        last = last.max(latest.point);
+    }
+    Span { first, last }
+}
+
+/// Gives the slot of each class that shares.
+fn lay(rows: &[Row], classes: &Classes, spans: &[Span], frame: &mut Frame) -> Vec<Option<usize>>
+    requires { AreClasses classes.now (length rows.now) × (length spans.now ≡ length rows.now) }
+    ensures count { length result ≡ length rows.now }
+    ensures slots { AreSlots result (length frame.new.slots) }
+{
+    let (mut order, mut starts) = (Vec::new(), Vec::new());
+    for row in 0..rows.len() {
+        starts.push(None);
+        let class = classes.classes[row];
+        if class.members > 0 && lies_in_frame(&rows[row], class) {
+            order.push((spans[row].first, row));
         }
-        end = end.max(last.saturating_add(1));
     }
-    if end > 0 {
-        bounds.push(end);
+    order.sort_by_key(|it| it.0);
+
+    for &(_, row) in &order {
+        let class = classes.classes[row];
+        starts[row] = frame.take(class.high.wrapping_sub(class.low), spans[row]);
     }
-    bounds
+    starts
+}
+
+impl Frame {
+    /// Gives a free slot, which grows if it has to, or a new one.
+    fn take(&mut self, bytes: u64, span: Span) -> Option<usize>
+        ensures {
+            IsSlot result (length self.new.slots) × (length self.old.slots ≤ length self.new.slots)
+        }
+    {
+        let size = bytes.saturating_add(15) / 16 * 16;
+        if let Some(best) = self.find(size, span.first) {
+            let slot = &mut self.slots[best];
+            slot.taken_until = span.last;
+            slot.size = slot.size.max(size);
+            return Some(best);
+        }
+        let next = self.slots.len();
+        if next >= MOST_SLOTS {
+            return None;
+        }
+        self.slots.push(Slot {
+            start: 0,
+            size,
+            taken_until: span.last,
+        });
+        Some(next)
+    }
+
+    /// Lays the slots one after another, once they have their sizes.
+    fn settle(&mut self)
+        ensures { length self.new.slots ≡ length self.old.slots }
+    {
+        for index in 0..self.slots.len() {
+            self.slots[index].start = self.size;
+            self.size = self.size.saturating_add(self.slots[index].size);
+        }
+    }
+
+    fn start_of(&self, slot: Option<usize>) -> Option<u64>
+        requires { IsSlot slot (length self.now.slots) }
+    {
+        Some(self.slots[slot?].start)
+    }
+
+    /// The smallest free slot that holds so much, or else the largest that doesn't.
+    fn find(&self, size: u64, from: u64) -> Option<usize>
+        ensures { (it : _) → result ≡ Some it → it < length self.now.slots }
+    {
+        let roomy = size.saturating_mul(SLACK);
+        let (mut best, mut least) = (None, u64::MAX);
+        for index in 0..self.slots.len() {
+            let slot = self.slots[index];
+            let cost = if size <= slot.size {
+                slot.size
+            } else {
+                roomy.saturating_add(size - slot.size)
+            };
+            if slot.taken_until < from && slot.size <= roomy && cost < least {
+                best = Some(index);
+                least = cost;
+            }
+        }
+        best
+    }
+}
+
+fn is_shared(spot: Spot) -> bool {
+    matches!(
+        spot,
+        Spot::Shared(_) | Spot::Result(_) | Spot::Parameter | Spot::Inside(..) | Spot::Lent
+    )
+}
+
+/// The meetings are in the order of their points.
+fn lasting(rows: &[Row], spots: &[Spot], meetings: Vec<Meeting>) -> Vec<Vec<Local>>
+    requires { length spots.now ≡ length rows.now }
+{
+    let mut needed = Vec::new();
+    for meeting in &meetings {
+        needed.push((meeting.order, Vec::new()));
+    }
+    for row in 0..rows.len() {
+        if is_shared(spots[row]) {
+            list(&mut needed, &meetings, &rows[row].live, rows[row].cut.local);
+        }
+    }
+
+    needed.sort_by_key(|entry| entry.0);
+    let mut lasting = Vec::new();
+    while let Some((_, locals)) = needed.pop() {
+        lasting.push(locals);
+    }
+    lasting
+}
+
+/// Adds the local at each meeting that lies in one of its ranges.
+fn list(needed: &mut Vec<(u64, Vec<Local>)>, meetings: &[Meeting], live: &[u64], local: Local)
+    requires { length needed.old ≡ length meetings.now }
+    ensures { length needed.new ≡ length needed.old }
+{
+    let (mut first, mut is_start) = (0, true);
+    for &bound in live {
+        let next = meetings.partition_point(|meeting| meeting.point < bound);
+        if !is_start {
+            for index in first..next {
+                needed[index].1.push(local);
+            }
+        }
+        first = next;
+        is_start = !is_start;
+    }
 }

@@ -1,25 +1,34 @@
-  
-[] Ok("") 
-Err(ParseBoolError) Err("cannot parse char from empty string")
-0 0 Chars([])
-né n\u{e9} \u{6e}\u{e9}
-[6e, e9] Ok("né") n\xc3\xa9
-Err(ParseBoolError) Err("too many characters in string")
-1 3 Chars(['n', 'é'])
-true true \u{74}\u{72}\u{75}\u{65}
-[74, 72, 75, 65] Ok("true") true
-Ok(true) Err("too many characters in string")
-2 2 Chars(['t', 'r', 'u', 'e'])
-\"\'\n\0\u{7f}\u{200b}😀 \"\'\n\u{0}\u{7f}\u{200b}\u{1f600} \u{22}\u{27}\u{a}\u{0}\u{7f}\u{200b}\u{1f600}
-[22, 27, a, 0, 7f, 200b, d83d, de00] Ok("\"'\n\0\u{7f}\u{200b}😀") \"\'\n\x00\x7f\xe2\x80\x8b\xf0\x9f\x98\x80
-Err(ParseBoolError) Err("too many characters in string")
-2 2 Chars(['"', '\'', '\n', '\0', '\u{7f}', '\u{200b}', '😀'])
-�A�😀� [Err(DecodeUtf16Error { code: 55296 }), Ok('A'), Err(DecodeUtf16Error { code: 56320 }), Ok('😀'), Err(DecodeUtf16Error { code: 55296 })]
-"a��b����"
-Err(CharTryFromError(())) Ok(233) Err(TryFromCharError(()))
-"" "éé"
-Some((1, "aa")) [(2, ""), (0, "")]
-[(5, ","), (2, ","), (1, ",")]
-["é", "", "a"]
-["é,", ",", "a,"]
-[Some("é"), Some("a"), Some(""), None]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+fn main() {
+    let texts = [
+        "\u{301}",
+        "\u{301}\u{301}",
+        "e\u{301}",
+        "\n\u{300}\u{34e}\u{34f}\u{350}\u{36f}\u{370}",
+        "a\u{2ff}\u{5be}\u{5bf}\u{5c0}",
+        "a\u{200c}\u{fe0f}\u{e0100}\u{ad}\u{378}",
+        "a\u{1e944}\u{1e94a}\u{1e94b}\u{10ffff}",
+        "\u{9be}'\u{9be}\"\0\u{7f}",
+    ];
+    for text in texts {
+        let shown = text.escape_debug().to_string();
+        println!("{} {}", shown.escape_default(), text.escape_debug().count());
+    }
+
+    // Every character, alone and after another.
+    let (mut alone, mut inside, mut hash) = (0, 0, 0u64);
+    for c in (0..0x11_0000).filter_map(char::from_u32) {
+        let mut bytes = [b'a'; 5];
+        let len = c.encode_utf8(&mut bytes[1..]).len();
+        let text = std::str::from_utf8(&bytes[..len + 1]).unwrap();
+        let (first, later) = (text[1..].escape_debug().count(), text.escape_debug().count() - 1);
+        alone += (first == 1) as u32;
+        inside += (later == 1) as u32;
+        hash = hash.wrapping_mul(31).wrapping_add((first * 16 + later) as u64);
+    }
+    println!("{alone} {inside} {hash:x}");
+}

@@ -1,28 +1,38 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use core::object::DynDrop;
-use core::object::tail::{FromSizedCell, Tail};
-use super::{Mutex, RwLock};
+//! `as_deref` for guards, and for the pointers whose target no contract follows.
 
-impl<T, D: DynDrop> FromSizedCell<Mutex<T>> for Mutex<D> {
-    type Value = T;
-    type Bounds = D;
-    type Outer = ();
+use crate::borrow::{CowSized, CowSlice};
+use crate::ffi::RefOsStr;
+use crate::lang::rust::sync as dialect;
+use crate::object::RefDyn;
+use crate::path::{ArcPath, CowPath, RcPath, RefPath};
+use crate::rc::RcDyn;
+use crate::sync::{ArcDyn, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
 
-    #[inline]
-    fn tail() -> Tail<Mutex<T>, T, D, Self, ()> {
-        unsafe { Tail::new() }
-    }
+core::to_targets! {
+    |it| &**it;
+    ['a, D] &'a ArcDyn<D> => RefDyn<'a, D>;
+    ['a, D] &'a RcDyn<D> => RefDyn<'a, D>;
+    ['a, 'b: 'a, T: Clone] &'a CowSized<'b, T> => &'a T;
+    ['a, 'b: 'a, T: Clone] &'a CowSlice<'b, T> => &'a [T];
+
+    ['a] &'a ArcPath => RefPath<'a>;
+    ['a] &'a RcPath => RefPath<'a>;
+    ['a, 'b: 'a] &'a CowPath<'b> => RefPath<'a>;
+    ['a, 'b: 'a] &'a RefPath<'b> => RefPath<'a>;
+    ['a, 'b: 'a] &'a RefOsStr<'b> => RefOsStr<'a>;
+
+    ['a, 'b: 'a, T] &'a MutexGuard<'b, T> => &'a T;
+    ['a, 'b: 'a, T] &'a dialect::MutexGuard<'b, T> => &'a T;
+    ['a, 'b: 'a, T] &'a RwLockReadGuard<'b, T> => &'a T;
+    ['a, 'b: 'a, T] &'a RwLockWriteGuard<'b, T> => &'a T;
 }
 
-impl<T, D: DynDrop> FromSizedCell<RwLock<T>> for RwLock<D> {
-    type Value = T;
-    type Bounds = D;
-    type Outer = ();
-
-    #[inline]
-    fn tail() -> Tail<RwLock<T>, T, D, Self, ()> {
-        unsafe { Tail::new() }
-    }
+core::to_targets! {
+    |it| &mut **it;
+    ['a, 'b: 'a, T] &'a mut MutexGuard<'b, T> => &'a mut T;
+    ['a, 'b: 'a, T] &'a mut dialect::MutexGuard<'b, T> => &'a mut T;
+    ['a, 'b: 'a, T] &'a mut RwLockWriteGuard<'b, T> => &'a mut T;
 }

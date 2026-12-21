@@ -1,207 +1,78 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Functions whose blocks end alike, and functions with empty blocks.
+//! What a search may tell the check, and what it may not.
 
-use crate::write::{alu, answer, call, frame_address, havoc, jmp, jne, mov, open, ret, start};
+use crate::shapes::{RAX, RDI, RSI, arms};
+use crate::write::{alu, jmp, jne, mov, open, ret};
+use crate::{expect, zeroed};
+use ids::Label;
+use tails::{Told, Ways, apart};
+use wide_low::BLOCKS;
 use wide_x64_low::Func;
 use x64::AluOp;
+use x64_machine::X64;
 
-pub const RAX: u32 = x64::RAX.n;
-
-const RBP: u32 = x64::RBP.n;
-
-pub const RSI: u32 = x64::RSI.n;
-
-pub const RDI: u32 = x64::RDI.n;
-
-/// Two arms of three lines after a move, which meet at block 4, one by way of the empty block 3.
-pub fn arms(f: &mut Func, last: AluOp, depth: u8) {
-    open(f, 5);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    mov(f, RAX, RDI);
-    alu(f, AluOp::Add, RAX, RSI);
-    alu(f, AluOp::Xor, RAX, RDI);
-    alu(f, AluOp::Sub, RAX, RSI);
-    jmp(f, 1, 4);
-    mov(f, RAX, RSI);
-    alu(f, AluOp::Add, RAX, RSI);
-    alu(f, AluOp::Xor, RAX, RDI);
-    alu(f, last, RAX, RSI);
-    jmp(f, 2, 3);
-    jmp(f, 3, 4);
-    ret(f, 4);
-    f.blocks[1].depth = depth;
-    f.blocks[2].depth = depth;
+fn ways(yes: u32, no: u32) -> Ways {
+    Ways {
+        yes: Label { id: yes },
+        no: Label { id: no },
+    }
 }
 
-/// Two equal arms of one line, in a loop.
-pub fn equal_arms(f: &mut Func) {
+/// Block 2 may have gone to block 4 by the empty block, and not by block 1, which has lines.
+pub fn ways_must_land(f: &mut Func, whole: &mut Func) {
+    let told: &mut Told = zeroed();
+    let last: &mut [Label; BLOCKS] = zeroed();
+    arms(f, AluOp::Sub, 1);
+    f.blocks[2].term = f.blocks[1].term;
+    told.nblocks = 5;
+    told.ways[0] = ways(1, 2);
+    told.ways[1] = ways(4, 4);
+    told.ways[2] = ways(3, 3);
+    told.ways[3] = ways(4, 4);
+    expect("told 1", apart::write::<X64>(f, told, last, whole));
+    told.ways[2] = ways(1, 1);
+    expect("told 2", !apart::write::<X64>(f, told, last, whole));
+    told.ways[2] = ways(3, 3);
+    told.hops[4] = 1;
+    expect("told 3", !apart::write::<X64>(f, told, last, whole));
+}
+
+/// Block 1 only jumps to block 3, but whole it holds a line, so the jump of block 0 goes on past
+/// it. Block 2 holds a line of its own, so no jump goes on past that.
+pub fn ways_may_go_on(f: &mut Func, whole: &mut Func) {
+    let told: &mut Told = zeroed();
+    let last: &mut [Label; BLOCKS] = zeroed();
     open(f, 4);
     alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    for b in 1..3 {
-        mov(f, RAX, RDI);
-        jmp(f, b, 3);
-        f.blocks[b as usize].depth = 3;
-    }
-    ret(f, 3);
-}
-
-/// Two equal branches with no line before them, in a loop.
-pub fn bare_branches(f: &mut Func) {
-    open(f, 5);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    for b in 1..3 {
-        jne(f, b, 3, 4);
-        f.blocks[b as usize].depth = 3;
-    }
-    mov(f, RAX, RDI);
-    jmp(f, 3, 4);
-    ret(f, 4);
-}
-
-/// One arm returns what a call gives, and the other a word of its own.
-pub fn call_or_move(f: &mut Func) {
-    open(f, 3);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    call(f, 1);
-    ret(f, 1);
-    start(f, 2);
+    jne(f, 0, 3, 2);
+    jmp(f, 1, 3);
     mov(f, RAX, RSI);
-    ret(f, 2);
-}
-
-/// A word waits in `holder` while the call is made.
-pub fn across_a_call(f: &mut Func, callee: u32, holder: u32) {
-    open(f, 1);
-    mov(f, holder, RDI);
-    call(f, callee);
-    alu(f, AluOp::Add, RAX, holder);
-    ret(f, 0);
-}
-
-/// The caller's `rbp` waits in `holder`, while `rbp` may point into the frame.
-pub fn around_a_call(f: &mut Func, holder: Option<u32>, is_based: bool) {
-    open(f, 1);
-    if let Some(holder) = holder {
-        mov(f, holder, RBP);
-    }
-    if is_based {
-        frame_address(f, RBP);
-    }
-    call(f, 1);
-    if let Some(holder) = holder {
-        mov(f, RBP, holder);
-    }
-    ret(f, 0);
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Dropped {
-    Answer,
-    Sum,
-}
-
-/// A line that writes `reg`, or a havoc in its place.
-pub fn may_be_unused(f: &mut Func, line: Option<Dropped>, reg: u32, is_read: bool) {
-    open(f, 1);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    match line {
-        Some(Dropped::Answer) => answer(f, reg),
-        Some(Dropped::Sum) => alu(f, AluOp::Add, reg, RSI),
-        None => havoc(f, reg),
-    }
-    mov(f, RAX, if is_read { reg } else { RDI });
-    ret(f, 0);
-}
-
-/// How the three arms of `fan` end.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum End {
-    Return,
-    Branch,
-}
-
-/// Three arms. All end in the same two lines, and the last two arms are alike.
-pub fn fan(f: &mut Func, end: End) {
-    open(f, 7);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    for arm in 1..4 {
-        mov(f, RAX, RDI);
-        alu(f, if arm == 1 { AluOp::Or } else { AluOp::And }, RAX, RSI);
-        alu(f, AluOp::Add, RAX, RSI);
-        alu(f, AluOp::Sub, RAX, RDI);
-        match end {
-            End::Return => ret(f, arm),
-            End::Branch => jne(f, arm, 5, 6),
-        }
-        start(f, arm + 1);
-    }
-    jmp(f, 4, 3);
-    ret(f, 5);
-    start(f, 6);
-    mov(f, RAX, RSI);
-    ret(f, 6);
-}
-
-/// The entry's lines are also the last of block 1.
-pub fn like_entry(f: &mut Func) {
-    open(f, 3);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    alu(f, AluOp::Add, RDI, RSI);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 1, 1, 2);
+    jmp(f, 2, 3);
     mov(f, RAX, RDI);
-    ret(f, 2);
-}
-
-/// Blocks 3 and 4 are alike. Once block 4 jumps to block 3, so that block 2 does too, blocks 1 and
-/// 2 end alike.
-pub fn meets_later(f: &mut Func) {
-    open(f, 5);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    for arm in 1..3 {
-        mov(f, RAX, if arm == 1 { RDI } else { RSI });
-        alu(f, AluOp::Add, RAX, RSI);
-        alu(f, AluOp::Xor, RAX, RDI);
-        jmp(f, arm, arm + 2);
-    }
-    alu(f, AluOp::Sub, RAX, RDI);
     ret(f, 3);
-    start(f, 4);
-    alu(f, AluOp::Sub, RAX, RDI);
-    ret(f, 4);
+    told.nblocks = 4;
+    told.ways[0] = ways(1, 2);
+    told.ways[1] = ways(3, 3);
+    told.ways[2] = ways(3, 3);
+    told.hops[1] = 1;
+    expect("told 4", apart::write::<X64>(f, told, last, whole));
+    told.ways[0] = ways(2, 2);
+    expect("told 5", !apart::write::<X64>(f, told, last, whole));
 }
 
-/// One arm returns, and the other reaches a cycle of `around` empty blocks past `before` more.
-pub fn into_a_loop(f: &mut Func, before: u32, around: u32) {
-    let first = 2 + before;
-    let count = first + around;
-    open(f, count as usize);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 1, 2);
-    mov(f, RAX, RDI);
+/// The entry jumped to itself, so it can't now go on to a return.
+pub fn a_loop_must_stay(f: &mut Func, whole: &mut Func) {
+    let told: &mut Told = zeroed();
+    let last: &mut [Label; BLOCKS] = zeroed();
+    open(f, 2);
+    jmp(f, 0, 1);
     ret(f, 1);
-    start(f, 2);
-    for b in 2..count - 1 {
-        jmp(f, b, b + 1);
-    }
-    jmp(f, count - 1, first);
-}
-
-/// The entry reaches the return past `count` empty blocks.
-pub fn past_empty_blocks(f: &mut Func, count: u32) {
-    open(f, count as usize + 2);
-    mov(f, RAX, RDI);
-    for b in 0..count + 1 {
-        jmp(f, b, b + 1);
-    }
-    ret(f, count + 1);
+    told.nblocks = 1;
+    told.ways[0] = ways(0, 0);
+    expect(
+        "leaving an endless loop is refused",
+        !apart::write::<X64>(f, told, last, whole),
+    );
 }

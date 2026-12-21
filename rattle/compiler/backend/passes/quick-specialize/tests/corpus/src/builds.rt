@@ -1,82 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Builds executables with the proved driver.
+//! Counts the statements of MIR.
 
-use crate::elf::Split;
-use limits::CompilationConfig;
-use pool::Pool;
-use specializer::Policy;
-use specializer_programs::Program;
-use specializing::Built;
+use base::ItemId;
+use mir::{Body, FunctionRef, Rvalue, Statement};
 
-/// With no second try.
-fn build(program: &Program, fuel: u32, threads: usize) -> Option<Built> {
-    let (units, hints, pool) = (&program.units, &program.hints, Pool::new(threads));
-    let config = codegen::runtime_config();
-    match specializing::build(
-        units,
-        hints,
-        &[],
-        program.main,
-        Policy::with_exposed(fuel),
-        CompilationConfig::default(),
-        config,
-        &pool,
-    ) {
-        Ok(built) => Some(built),
-        Err(error) => {
-            eprintln!("not built: {:?}", error);
-            None
-        }
-    }
+#[derive(Clone, Copy, Debug)]
+pub struct Counts {
+    pub calls: u64,
+    /// Of shared generic code.
+    pub shared_calls: u64,
+    /// Those among them that name a generic function. The others go through a witness or a `dyn`.
+    pub generic_calls: u64,
+    pub branches: u64,
+    pub loads: u64,
 }
 
-fn bytes_of(program: &Program, fuel: u32, threads: usize) -> Option<Vec<u8>> {
-    Some(build(program, fuel, threads)?.bytes.to_vec())
-}
-
-/// Also gives how many functions were compiled directly.
-pub fn measure(programs: &[Program], library: &[&str], fuel: u32) -> (Split, u64) {
-    let (mut built, mut measures, mut direct) = (0, Split::NONE, 0);
-    for program in programs {
-        if let Some(it) = build(program, fuel, 1) {
-            built += 1;
-            measures.add(&it.bytes.to_vec(), library);
-            direct += it.direct as u64;
-        }
-    }
-    println!("fuel {}: built {}", fuel, built);
-    (measures, direct)
-}
-
-/// The executable doesn't depend on the threads. Over a pool that makes its calls in order, this
-/// only tries other splits of the work.
-pub fn compare(programs: &[Program], name: &str, fuel: u32) {
-    let mut are_same = true;
-    for program in programs {
-        let first = bytes_of(program, fuel, 1);
-        are_same &= first.is_some();
-        for threads in [1, 2, 4, 8] {
-            are_same &= bytes_of(program, fuel, threads) == first;
-        }
-    }
-    println!(
-        "{}: the same bytes on any number of threads: {}",
-        name, are_same
-    );
-}
-
-pub fn save(programs: &[Program], name: &str, fuel: u32) {
-    let Some(folder) = std::env::args().nth(1) else {
-        return;
+impl Counts {
+    pub const NONE: Counts = Counts {
+        calls: 0,
+        shared_calls: 0,
+        generic_calls: 0,
+        branches: 0,
+        loads: 0,
     };
-    for program in programs {
-        let file = format!("{}/{}-{}", folder, program.name, name);
-        let is_written = match bytes_of(program, fuel, 4) {
-            Some(bytes) => std::fs::write(&file, &bytes).is_ok(),
-            None => false,
-        };
-        println!("{}-{}: {}", program.name, name, is_written);
+
+    /// Also lists the functions that are called by name.
+    pub fn add(&mut self, body: Body<'_>, callees: &mut Vec<ItemId>) {
+        for statement in body {
+            match statement {
+                Statement::Call(_, callee, _) => self.add_call(&callee, callees),
+                Statement::Assign(_, Rvalue::Load(..) | Rvalue::VariantAt(..)) => self.loads += 1,
+                Statement::Block(inner)
+                | Statement::Loop(inner)
+                | Statement::WithStorage(_, _, inner)
+                | Statement::WithWitness(_, _, _, _, inner) => self.add(inner, callees),
+                Statement::Cond(_, on_true, on_false) => {
+                    self.branches += 1;
+                    self.add(on_true, callees);
+                    self.add(on_false, callees);
+                }
+                Statement::Switch(_, arms, otherwise) => {
+                    self.branches += 1;
+                    for arm in arms {
+                        self.add(arm.body.clone(), callees);
+                    }
+                    self.add(otherwise, callees);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn add_call(&mut self, callee: &FunctionRef<'_>, callees: &mut Vec<ItemId>) {
+        self.calls += 1;
+        match callee {
+            FunctionRef::Function(id, arguments) => {
+                self.shared_calls += (arguments.len() > 0) as u64;
+                self.generic_calls += (arguments.len() > 0) as u64;
+                callees.push(*id);
+            }
+            FunctionRef::Method(..) => self.shared_calls += 1,
+            _ => {}
+        }
     }
 }

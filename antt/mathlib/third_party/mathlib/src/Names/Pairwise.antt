@@ -1,30 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Pairwise`.
+-- What the library has under `PairwiseDisjoint`.
 
-pub from mathlib.Data.Set.Pairwise.Basic.Pairwise use
-    Disjoint-extend-bot, Disjoint-fiber, Disjoint_mono, Disjoint_on, Disjoint_on_Bool,
-    Set-of_subtype, ne_iff_Injective, not-eq_iff_Injective, on_Bool, pairwise_disjoint,
-    range-Pairwise, subtype_iff_Pairwise-Set
-pub from mathlib.Data.Set.Pairwise.Lattice.Pairwise use
-    bi_union-Injective, subset_of_bi_union-subset-bi_union
-pub from mathlib.Logic.Pairwise use Pairwise
-pub from mathlib.Logic.Pairwise.Pairwise use
-    Fin-succ_iff, Fin-succ_iff_of_IsSymm, Fin-succ_iff_of_IsSymmᵖ, comp_of_Injective, eq, fold,
-    mono, of_comp_of_Surjective, set_pairwise, «unfold»
-pub from mathlib.MeasureTheory.Group.FundamentalDomain.Pairwise use
-    Disjoint-add_fundamental_interior, Disjoint-fundamental_interior
-pub from mathlib.MeasureTheory.Measure.AeDisjoint.Pairwise use aedisjoint
-pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.Pairwise use
-    AeDisjoint_of_AeDisjoint_forall_ne-one, AeDisjoint_of_AeDisjoint_forall_ne-zero
-pub from mathlib.Order.Filter.Bases.Finite.Pairwise use exists_mem-Filter-basis_of_Disjoint
-pub from mathlib.Order.Filter.Finite.Pairwise use exists_mem-Filter_of_Disjoint
-pub from mathlib.Order.Lattice.Pairwise use iff_gt, iff_lt, of_gt, of_lt
-pub from mathlib.RingTheory.Coprime.Lemmas.Pairwise use
-    IsCoprime_iff_IsCoprime-prod, IsRelPrime_iff_IsRelPrime-prod
-pub from mathlib.Topology.Bases.Pairwise use Countable-of_IsOpen-Disjoint
-pub from mathlib.Topology.Separation.Hausdorff.Pairwise use Disjoint-nhds
+pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.PairwiseDisjoint use smul_iff, vadd_iff
+pub from mathlib.Data.Finset.Filter.PairwiseDisjoint use filter
+pub from mathlib.Data.Finset.Pairwise.PairwiseDisjoint use
+    attach, bi_union-Finset, elim_Finset, image-Finset_of_le
+pub from mathlib.Data.Set.Finite.Lattice.PairwiseDisjoint use Finite-bi_union_iff
+pub from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint
+pub from mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint use
+    Disjoint-of_ne, «elim», elim', elim_Set, empty, eq-or-Disjoint, eq_of_le, fiber, fold,
+    image_left_iff, image_of_le, image_right_iff, insert, insert_of_not_mem, mono, mono_on, pi,
+    prod, range, range-singleton, range_iff, singleton, singleton', singleton_iff_InjOn, subset,
+    «unfold», union
+pub from mathlib.Data.Set.Pairwise.Lattice.PairwiseDisjoint use
+    bi_union, i_union, iff, pair-insert, prod_left, s_union, subset_of_bi_union-subset-bi_union,
+    unique
+pub from mathlib.MeasureTheory.Measure.AeDisjoint.PairwiseDisjoint use aedisjoint
+pub from mathlib.Order.Filter.Bases.Finite.PairwiseDisjoint use exists_mem-Filter-basis
+pub from mathlib.Order.Filter.Finite.PairwiseDisjoint use exists_mem-Filter
+pub from mathlib.Order.Setoid.Partition.PairwiseDisjoint use IsPartition-of_exists_of_ne-empty
+pub from mathlib.Order.SupIndep.PairwiseDisjoint use s_sup_indep, sup_indep
+pub from mathlib.Topology.Bases.PairwiseDisjoint use
+    Countable-of_IsOpen, Countable-of_Nonempty-interior
+pub from mathlib.Topology.Order.Basic.PairwiseDisjoint use Countable-of_Ioo
+pub from mathlib.Topology.Separation.Hausdorff.PairwiseDisjoint use nhds
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Data.Set.Pairwise.Basic.Pairwise.not-eq_iff_Injective)
+pub ruleset simps = (mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint.empty,
+    mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint.singleton,
+    mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint.singleton',
+    mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint.singleton_iff_InjOn)

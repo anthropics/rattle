@@ -1,180 +1,120 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The unmet bounds on the open lifetimes of a returned type. Where those are many, the flows are far
-//! more, and most just equate two inferred origins. So the searches go by classes of such origins.
+//! Moves regions from the lifetimes at which a `for<..>` was opened to those of another use.
 
-ghost { from Rattle.borrowck.specs.Ids.Rows use Each };
-ghost { from Rattle.borrowck.specs.Ids.Tables use HasOrigin, IsFlow, IsReached };
-ghost { from Rattle.borrowck.types use signature-Unmet as Unmet };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.borrowck.specs.Ids.Rows use len };
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin, IsRegion, IsRenaming };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::ids::{OriginId, key};
-use crate::origins::{Flow, static_origin};
-use crate::range::IdRange;
-use crate::regions::Relations;
-use crate::signature::{Unmet, is_unmet, passes_bounds_on};
-use crate::tables::table::Table;
-use base::Id;
-use limits::LIFETIMES_TO_SHARE_SEARCHES;
-use std::collections::HashSet;
+use crate::ids::OriginId;
+use crate::origins::Holder;
+use crate::regions::{Region, Regions, Relations};
 
-type ByOrigin<V> = Table<key::Origin, V>;
-
-type LinkId = Id<key::Row>;
-
-/// The named lifetimes, and apart from them the open ones if they are many.
-pub fn split_open(relations: &Relations) -> (IdRange<key::Origin>, IdRange<key::Origin>)
-    ensures {
-        (result.0.end ≤ relations.now.tables.origins)
-        × (result.1.end ≤ relations.now.tables.origins)
-    }
-{
-    let mut open = relations.tables.named_origins();
-    if relations.open_count <= LIFETIMES_TO_SHARE_SEARCHES {
-        return (open, IdRange::empty());
-    }
-    let count = open.len().saturating_sub(relations.open_count);
-    let others = open.split_front(count);
-    (others, open)
+/// Puts each of `new` in place of the one that `old` has at its position.
+#[derive(Clone, Copy)]
+pub struct Renaming {
+    pub old: Regions,
+    pub new: Regions,
+    /// The origins from this one on were made under the `for<..>`.
+    pub first: OriginId,
 }
 
-/// The bounds that a search from each would find, in another order and with no step.
-pub fn add_unmet(relations: &Relations, mut open: IdRange<key::Origin>, out: &mut Vec<Unmet>)
-    requires open { open.end ≤ relations.now.tables.origins }
-    requires steps { All (λ (it : Unmet). IsReached relations.now.tables it.step) out.old }
-    ensures { All (λ (it : Unmet). IsReached relations.now.tables it.step) out.new }
-{
-    if open.is_empty() {
-        return;
-    }
-    let links = Links::between(relations, &mut classes(relations));
-    let mut searched_for = Table::new();
-    searched_for.refill(relations.tables.next_origin().index(), static_origin());
-    while let Some(shorter) = open.pop_front() {
-        if passes_bounds_on(relations, shorter, shorter) {
-            links.search(relations, shorter, &mut searched_for, out);
-        }
-    }
-}
-
-/// By origin, an older one of its class, or itself if there is none.
-fn classes(relations: &Relations) -> ByOrigin<OriginId>
-    ensures len { length result ≡ relations.now.tables.origins }
-    ensures valid { Each result (HasOrigin relations.now.tables) }
-{
-    let (tables, mut older) = (&relations.tables, Table::new());
-    'origins: for index in 0..tables.next_origin().index() {
-        older.push(Id::new(index));
-    }
-    'flows: for index in 1..tables.next_flow().index() {
-        let (there, back) = (tables.flow(Id::new(index - 1)), tables.flow(Id::new(index)));
-        if are_equated(relations, there, back) {
-            let (one, other) = (oldest(&mut older, back.from), oldest(&mut older, back.to));
-            older.set(one.max(other), one.min(other));
-        }
-    }
-    older
-}
-
-/// Whether each flows into the other, and a search goes on from both.
-#[inline]
-fn are_equated(relations: &Relations, there: Flow, back: Flow) -> bool
-    requires { IsFlow relations.now.tables back }
-{
-    there.from == back.to
-        && there.to == back.from
-        && passes_bounds_on(relations, back.from, back.to)
-        && passes_bounds_on(relations, back.to, back.from)
-}
-
-/// The origin that stands for the class. It shortens the way there.
-#[inline]
-fn oldest(older: &mut ByOrigin<OriginId>, mut origin: OriginId) -> OriginId
-    requires { (origin < length older.old) × Each older.old (λ it. it < length older.old) }
-    ensures len { length older.new ≡ length older.old }
-    ensures valid { (result < length older.old) × Each older.new (λ it. it < length older.old) }
-{
-    loop {
-        let next = older.get(origin);
-        if next == origin {
-            return origin;
-        }
-        let after = older.get(next);
-        older.set(origin, after);
-        origin = after;
-    }
-}
-
-/// The flows between classes, each once.
-#[derive(Drop)]
-struct Links {
-    /// By class, the last that goes into it. An id past the end stands for none.
-    last_into: ByOrigin<LinkId>,
-    /// Where each comes from, and the one before it into the same class.
-    rows: Table<key::Row, (OriginId, LinkId)>,
-}
-
-impl Links {
-    fn between(relations: &Relations, older: &mut ByOrigin<OriginId>) -> Self
-        requires len { length older.old ≡ relations.now.tables.origins }
-        requires valid { Each older.old (HasOrigin relations.now.tables) }
-        ensures len { length result.last_into ≡ relations.now.tables.origins }
-        ensures valid { Each result.rows (λ it. HasOrigin relations.now.tables it.0) }
+impl Renaming {
+    pub fn regions(self, relations: &mut Relations, regions: Regions) -> Regions
+        requires ids { IsRenaming relations.old.tables self }
+        requires regions { regions.end ≤ relations.old.tables.regions }
+        ensures grows { Grows relations.old.tables relations.new.tables }
+        ensures valid { result.end ≤ relations.new.tables.regions }
+        ensures len { len regions ≤ len result }
     {
-        let (mut last_into, mut rows, mut seen) = (Table::new(), Table::new(), HashSet::new());
-        last_into.refill(older.len(), Id::new(u32::MAX));
-        for index in 0..relations.tables.next_flow().index() {
-            let flow = relations.tables.flow(Id::new(index));
-            let (from, to) = (oldest(older, flow.from), oldest(older, flow.to));
-            if from != to && seen.insert((from.index(), to.index())) {
-                let link = rows.push((from, last_into.get(to)));
-                last_into.set(to, link);
+        let (start, mut rest) = (relations.tables.next_region(), regions);
+        relations.unheld.note_copy(regions, start);
+        while let Some(id) = rest.pop_front() {
+            let old = relations.tables.region(id);
+            let new = self.region(relations, old);
+            relations.tables.push_region(new);
+        }
+        relations.tables.regions_since(start)
+    }
+
+    fn region(self, relations: &mut Relations, region: Region) -> Region
+        requires ids { IsRenaming relations.old.tables self }
+        requires region { IsRegion relations.old.tables region }
+        ensures grows { Grows relations.old.tables relations.new.tables }
+        ensures valid { IsRegion relations.new.tables result }
+    {
+        let Region::Origin(origin) = region else {
+            return region;
+        };
+        Region::Origin(self.origin(relations, origin))
+    }
+
+    /// An origin that was inferred under the `for<..>` gets a copy with the same flows.
+    pub fn origin(self, relations: &mut Relations, origin: OriginId) -> OriginId
+        requires ids { IsRenaming relations.old.tables self }
+        requires origin { HasOrigin relations.old.tables origin }
+        ensures grows { Grows relations.old.tables relations.new.tables }
+        ensures valid { HasOrigin relations.new.tables result }
+    {
+        if let Some(known) = self.known(relations, origin) {
+            return known;
+        }
+        relations.kept.is_in_doubt = true;
+        let copy = relations.tables.add_origin(Holder::Statement);
+        self.copy_flows_from(relations, origin, copy);
+        self.copy_flows_into(relations, origin, copy);
+        copy
+    }
+
+    /// What stands for an origin that needs no copy.
+    fn known(self, relations: &Relations, origin: OriginId) -> Option<OriginId>
+        requires ids { IsRenaming relations.now.tables self }
+        requires origin { HasOrigin relations.now.tables origin }
+        ensures { IfSome result (HasOrigin relations.now.tables) }
+    {
+        let (mut old, mut new) = (self.old, self.new);
+        while let (Some(from), Some(to)) = (old.pop_front(), new.pop_front()) {
+            if relations.tables.region(from) == Region::Origin(origin)
+                && let Region::Origin(renamed) = relations.tables.region(to)
+            {
+                return Some(renamed);
             }
         }
-        Links { last_into, rows }
+        if origin.index() < self.first.index()
+            || matches!(relations.tables.holder(origin), Holder::Caller)
+        {
+            return Some(origin);
+        }
+        None
     }
 
-    /// `searched_for` has, by class, the last lifetime whose search came to it.
-    fn search(
-        &self,
-        relations: &Relations,
-        shorter: OriginId,
-        searched_for: &mut ByOrigin<OriginId>,
-        out: &mut Vec<Unmet>,
-    )
-        requires shorter { HasOrigin relations.now.tables shorter }
-        requires lens {
-            (length self.now.last_into ≡ relations.now.tables.origins)
-            × (length searched_for.old ≡ relations.now.tables.origins)
-        }
-        requires valid { Each self.now.rows (λ it. HasOrigin relations.now.tables it.0) }
-        requires steps {
-            All (λ (it : Unmet). IsReached relations.now.tables it.step) out.old
-        }
-        ensures len { length searched_for.new ≡ length searched_for.old }
-        ensures steps { All (λ (it : Unmet). IsReached relations.now.tables it.step) out.new }
+    fn copy_flows_from(self, relations: &mut Relations, origin: OriginId, copy: OriginId)
+        requires ids { IsRenaming relations.old.tables self }
+        requires origin { HasOrigin relations.old.tables origin }
+        requires copy { HasOrigin relations.old.tables copy }
+        ensures { Grows relations.old.tables relations.new.tables }
     {
-        searched_for.set(shorter, shorter);
-        let mut pending = vec![self.last_into.get(shorter)];
-        while let Some(link) = pending.pop() {
-            let Some((longer, earlier)) = self.rows.find(link) else {
-                continue;
-            };
-            pending.push(earlier);
-            if searched_for.get(longer) == shorter {
-                continue;
+        relations.tables.start_search(origin);
+        while let Some(found) = relations.tables.next_found() {
+            match self.known(relations, found) {
+                Some(shorter) => relations.flow(copy, shorter),
+                None => relations.tables.search_forward(),
             }
-            searched_for.set(longer, shorter);
-            if passes_bounds_on(relations, longer, shorter) {
-                pending.push(self.last_into.get(longer));
-            } else if is_unmet(relations, longer, shorter) {
-                let step = Id::new(0);
-                out.push(Unmet {
-                    longer,
-                    shorter,
-                    step,
-                });
+        }
+    }
+
+    fn copy_flows_into(self, relations: &mut Relations, origin: OriginId, copy: OriginId)
+        requires ids { IsRenaming relations.old.tables self }
+        requires origin { HasOrigin relations.old.tables origin }
+        requires copy { HasOrigin relations.old.tables copy }
+        ensures { Grows relations.old.tables relations.new.tables }
+    {
+        relations.tables.start_search(origin);
+        while let Some(found) = relations.tables.next_found() {
+            match self.known(relations, found) {
+                Some(longer) => relations.flow(longer, copy),
+                None => relations.tables.search_backward(),
             }
         }
     }

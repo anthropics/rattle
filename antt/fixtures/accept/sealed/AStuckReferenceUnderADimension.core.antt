@@ -1,25 +1,15 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": a stuck reference is closed, so a dimension and a substitution for one leave it as it is.
--- Twin of reject/sealed/AStuckReferenceUnderADimension.core.antt.
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- docs/kernel/sealed.md, "The symbol": as cofibrations Υ υk ∧ Υ υf is Υ υk, and Υ υk ∨ Υ υf is Υ υf. Each function below is the identity
+-- between two types that are equal only if the two cofibrations are.
 
 symbol υf
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+symbol υk ≤ Υ υf
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+meet : (k : (α : 𝔽) → Type 0) → k (Υ υk ∧ Υ υf) → k (Υ υk)
+meet = λ k x. x
 
-line : Path ℕ (f zero) (f zero)
-line = ⟨i⟩ f zero
-
-end : (P : ℕ → Type 0) → P (line @ 0) → P (f zero)
-end = λ P x. x
-
-square : Path (Path ℕ (f zero) (f zero)) line line
-square = ⟨j⟩ ⟨i⟩ line @ i
+join : (k : (α : 𝔽) → Type 0) → k (Υ υk ∨ Υ υf) → k (Υ υf)
+join = λ k x. x

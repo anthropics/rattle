@@ -1,278 +1,321 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The search for switches that only pick numbers, which loads from columns can replace.
+//! What stands round a loop or a copy. These are searches, and nothing rests on their answers.
 
-use crate::switch::guarded::Guard;
-use crate::switch::masks;
-use ids::{Label, Run};
+ghost { from Rattle.expand.specs.Searching use tracing };
+ghost { from Rattle.mid.specs.Grown use Sized };
+ghost { from Rattle.mid.specs.Shape use Shaped };
+ghost { from Rattle.shallow.specs.Levels use Descends };
+
+use ids::Label;
 use machine::Width;
-use mid::{BLOCKS, Func, INSTS, Inst, LISTS, Operand, Otherwise, Term};
-use support::word;
+use mid::{Base, BinOp, Cond, Func, Inst, Operand, Reg, Term, Test};
+use shallow::{FixedStack, Nested};
+use stack::Step;
+use support::sort;
 
-/// Fewer cases are better served by selects.
-const MIN_CASES: u32 = 3;
+/// How many lines back an address is traced.
+const MAX_TRACED: u32 = 6;
 
-/// A table has fewer rows than this, and than so many for each case.
-const MAX_ROWS: u64 = 512;
+const ROOM: usize = MAX_TRACED as usize;
 
-const MAX_SPREAD: u64 = 12;
+/// A search that has looked up this many registers answers no.
+const MAX_ASKED: usize = 256;
 
-/// The most numbers that an arm picks, and the most lines that it has.
-const MAX_NUMBERS: u32 = 4;
+/// The lines past these are not listed.
+const LISTED: usize = 1 << 19;
 
-const MAX_LINES: u32 = 24;
+const ROW_BITS: u32 = 24;
 
-pub fn case_to(f: &Func, cases: Run, k: u32) -> Label {
-    f.cases[(cases.first as usize + k as usize) % LISTS].to
-}
-
-fn line(f: &Func, insts: Run, k: u32) -> Inst {
-    f.insts[(insts.first as usize + k as usize) % INSTS]
-}
-
-/// How far the greatest key lies above the least.
-fn span(f: &Func, cases: Run) -> u64 {
-    let mut lo = u64::MAX;
-    let mut hi = 0;
-    for k in 0..cases.len {
-        let key = f.cases[(cases.first as usize + k as usize) % LISTS].key;
-        lo = lo.min(key);
-        hi = hi.max(key);
-    }
-    word::sub(hi, lo)
-}
-
-/// Whether the keys are enough, and lie close enough together.
-pub fn are_dense(f: &Func, cases: Run) -> bool {
-    let width = span(f, cases);
-    cases.len >= MIN_CASES && width < MAX_ROWS && width < MAX_SPREAD * cases.len as u64
-}
-
-/// How many numbers the block moves to registers, if it does nothing else and goes to `join`.
-fn numbers_picked(f: &Func, b: Label, join: Label) -> Option<u32> {
-    let block = f.blocks[b.id as usize % BLOCKS];
-    let Term::Jump { to } = block.term else {
-        return None;
-    };
-    if to.id != join.id || block.insts.len > MAX_LINES {
-        return None;
-    }
-    let mut count = 0u32;
-    for k in 0..block.insts.len {
-        match line(f, block.insts, k) {
-            Inst::Nop => {}
-            Inst::Move {
-                src: Operand::Imm { .. },
-                ..
-            } => count = count.saturating_add(1),
-            _ => return None,
+/// The register into which the line computes an address, and the base that it starts from.
+fn address_of(inst: Inst) -> Option<(Reg, Base)> {
+    match inst {
+        Inst::Lea { dst, addr } => Some((dst, addr.base)),
+        Inst::Move {
+            dst,
+            src: Operand::Reg { reg },
         }
-    }
-    Some(count)
-}
-
-fn picks_as_many(f: &Func, b: Label, join: Label, count: u32) -> bool {
-    match numbers_picked(f, b, join) {
-        Some(own) => own == count,
-        None => false,
-    }
-}
-
-/// Where the arms meet, and how many numbers each picks.
-#[derive(Clone, Copy)]
-struct Picked {
-    join: Label,
-    count: u32,
-}
-
-/// The last number that the block moves to a register.
-fn last_number(f: &Func, b: Label) -> u64 {
-    let insts = f.blocks[b.id as usize % BLOCKS].insts;
-    let mut last = 0;
-    for k in 0..insts.len {
-        if let Inst::Move {
-            src: Operand::Imm { bits },
+        | Inst::Bin {
+            op: BinOp::Add,
+            dst,
+            lhs: Operand::Reg { reg },
             ..
-        } = line(f, insts, k)
-        {
-            last = bits;
         }
-    }
-    last
-}
-
-/// Whether the middle one of three cases picks what a neighbor picks, as where an `Ordering` is
-/// asked a question. One test tells them apart.
-fn asks_once(f: &Func, cases: Run) -> bool {
-    let middle = last_number(f, case_to(f, cases, 1));
-    cases.len == 3
-        && (last_number(f, case_to(f, cases, 0)) == middle
-            || last_number(f, case_to(f, cases, 2)) == middle)
-}
-
-fn picked_by(f: &Func, cases: Run) -> Option<Picked> {
-    if !are_dense(f, cases) {
-        return None;
-    }
-    let first = case_to(f, cases, 0);
-    let Term::Jump { to: join } = f.blocks[first.id as usize % BLOCKS].term else {
-        return None;
-    };
-    let count = numbers_picked(f, first, join)?;
-    if count == 0 || count > MAX_NUMBERS {
-        return None;
-    }
-    for k in 0..cases.len {
-        if !picks_as_many(f, case_to(f, cases, k), join, count) {
-            return None;
-        }
-    }
-    if count == 1 && asks_once(f, cases) {
-        return None;
-    }
-    Some(Picked { join, count })
-}
-
-/// Whether a number among the keys goes to a default that does more than pick.
-fn has_holes(f: &Func, cases: Run, otherwise: Otherwise, p: Picked) -> bool {
-    let has_gaps = span(f, cases) >= cases.len as u64;
-    match otherwise {
-        Otherwise::Goto { to } => has_gaps && !picks_as_many(f, to, p.join, p.count),
-        Otherwise::Stuck => false,
+        | Inst::Bin {
+            op: BinOp::Sub,
+            dst,
+            lhs: Operand::Reg { reg },
+            ..
+        } if reg.id != dst.id => Some((dst, Base::Reg { reg })),
+        _ => None,
     }
 }
 
-/// Where the arms meet, if the block's end is a switch that a table can replace.
-pub fn table_join(f: &Func, term: Term) -> Option<Label> {
-    let Term::Switch {
-        cases,
-        otherwise,
-        ..
-    } = term
-    else {
-        return None;
-    };
-    let p = picked_by(f, cases)?;
-    if has_holes(f, cases, otherwise, p) {
-        None
-    } else {
-        Some(p.join)
+/// The register that the line fills from a word of this width.
+fn width_of(inst: Inst) -> Option<(Reg, Width)> {
+    match inst {
+        Inst::Load { w, dst, .. } | Inst::Zext { from: w, dst, .. } => Some((dst, w)),
+        _ => None,
     }
 }
 
-/// Whether a table can replace the switch, once a mask has told its keys from the gaps.
-pub fn wants_mask(f: &Func, cases: Run, otherwise: Otherwise) -> bool {
-    match picked_by(f, cases) {
-        Some(p) => has_holes(f, cases, otherwise, p) && masks::in_reach(f, cases),
-        None => false,
-    }
+fn address_key(r: Reg) -> u64 {
+    r.id as u64 * 2
 }
 
-/// The narrowest width that holds the number.
-fn width_of(most: u64) -> Width {
-    if most > 0xFFFF_FFFF {
-        Width::W64
-    } else if most > 0xFFFF {
-        Width::W32
-    } else if most > 0xFF {
-        Width::W16
-    } else {
-        Width::W8
-    }
+fn width_key(r: Reg) -> u64 {
+    r.id as u64 * 2 + 1
 }
 
-/// What brings the keys together, if they are dense only when read with a sign.
-pub fn wrap_for(f: &Func, cases: Run) -> Option<Guard> {
-    let mut all = 0;
-    for k in 0..cases.len {
-        all |= masks::case_at(f, cases, k).key;
+fn key_of(inst: Inst) -> Option<u64> {
+    if let Some((dst, _)) = address_of(inst) {
+        return Some(address_key(dst));
     }
-    let w = width_of(all);
-    let (mut least, mut most) = (word::mask(w), 0);
-    for k in 0..cases.len {
-        let key = masks::case_at(f, cases, k).key;
-        if key > word::mask(w) / 2 {
-            least = least.min(key);
-        } else {
-            most = most.max(key);
-        }
-    }
-    let by = word::low(w, word::neg(least));
-    let together = most.saturating_add(by);
-    let is_dense = cases.len >= MIN_CASES && together < MAX_SPREAD * cases.len as u64;
-    if is_dense && together < span(f, cases) / 2 {
-        Some(Guard::Wrap { w, by })
-    } else {
-        None
-    }
+    let (dst, _) = width_of(inst)?;
+    Some(width_key(dst))
 }
 
-/// Whether a line among the first `k` writes the operand, or it is a number.
-fn is_own(f: &Func, insts: Run, k: u32, operand: Operand) -> bool {
-    let Operand::Reg { reg } = operand else {
-        return true;
-    };
-    for above in 0..k {
-        match line(f, insts, above) {
-            Inst::Move { dst, .. } | Inst::Zext { dst, .. } | Inst::Bin { dst, .. } => {
-                if dst.id == reg.id {
-                    return true;
+/// The lines of a function that may compute an address or show a width, by the register that they
+/// write.
+#[derive(Drop)]
+pub struct Lines {
+    /// Each is a key above a row, in rising order.
+    pub keyed: [u64; LISTED],
+    pub len: usize,
+}
+
+impl Lines {
+    pub fn fill(&mut self, f: &Func)
+        requires { Sized f.now }
+    {
+        let mut len = 0;
+        for row in 0..f.ninsts {
+            if let Some(key) = key_of(f.insts[row]) {
+                if len < LISTED {
+                    self.keyed[len] = key << ROW_BITS | row as u64;
+                    len += 1;
                 }
             }
-            _ => {}
         }
+        sort::sort(&mut self.keyed[..len]);
+        self.len = len;
     }
-    false
+
+    /// Where the lines of the key start.
+    fn first_of(&self, key: u64) -> usize {
+        let (mut low, mut high) = (0, self.len.min(LISTED));
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if self.keyed[middle] >> ROW_BITS < key {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    }
+
+    /// The line at `k`, if it has the key.
+    fn line_at(&self, f: &Func, k: usize, key: u64) -> Option<Inst> {
+        if k >= self.len || k >= LISTED || self.keyed[k] >> ROW_BITS != key {
+            return None;
+        }
+        let row = (self.keyed[k] & ((1 << ROW_BITS) - 1)) as usize;
+        f.insts.get(row).copied()
+    }
+
+    fn base_at(&self, f: &Func, k: usize, r: Reg) -> Option<Base> {
+        let (_, base) = address_of(self.line_at(f, k, address_key(r))?)?;
+        Some(base)
+    }
+
+    /// The width of the first load or extension that writes the register.
+    pub fn width(&self, f: &Func, r: Reg) -> Option<Width> {
+        let key = width_key(r);
+        let (_, w) = width_of(self.line_at(f, self.first_of(key), key)?)?;
+        Some(w)
+    }
 }
 
-fn moves_number(f: &Func, insts: Run) -> bool {
-    for k in 0..insts.len {
-        if let Inst::Move {
-            src: Operand::Imm { .. },
-            ..
-        } = line(f, insts, k)
-        {
+fn same_base(a: Base, b: Base) -> bool {
+    match (a, b) {
+        (Base::Reg { reg: x }, Base::Reg { reg: y }) => x.id == y.id,
+        (Base::Area, Base::Area) => true,
+        _ => false,
+    }
+}
+
+/// Searches back from one base to another. The searches share `left`, the look-ups they may make.
+#[derive(Drop)]
+struct Trace<'a> {
+    f: &'a Func,
+    lines: &'a Lines,
+    root: Base,
+    left: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Traced {
+    base: Base,
+    depth: u32,
+}
+
+/// The lines from `next` on may compute the register.
+#[derive(Clone, Copy)]
+struct Writers {
+    reg: Reg,
+    next: usize,
+    depth: u32,
+}
+
+impl<'a> Trace<'a> {
+    fn new(f: &'a Func, lines: &'a Lines) -> Self {
+        Trace {
+            f,
+            lines,
+            root: Base::Area,
+            left: MAX_ASKED,
+        }
+    }
+
+    fn leads_to(&mut self, base: Base, root: Base) -> bool {
+        self.root = root;
+        let depth = MAX_TRACED;
+        shallow::run(self, Traced { base, depth }, FixedStack::<_, ROOM>::new())
+    }
+
+    fn next_writer(&self, at: Writers) -> Step<Traced, Writers, bool>
+        ensures { Descends tracing (at.depth + 1) (2 ^ 64 - at.next) result }
+    {
+        if at.next >= LISTED {
+            return Step::Done(false);
+        }
+        let Some(base) = self.lines.base_at(self.f, at.next, at.reg) else {
+            return Step::Done(false);
+        };
+        let (depth, next) = (at.depth, at.next + 1);
+        Step::Call(Traced { base, depth }, Writers { next, ..at })
+    }
+}
+
+impl Nested<Traced> for Trace<'_> {
+    type Frame = Writers;
+
+    type Value = bool;
+
+    ghost levels = { tracing };
+
+    fn start(&mut self, task: Traced) -> Step<Traced, Writers, bool> {
+        if same_base(task.base, self.root) {
+            return Step::Done(true);
+        }
+        let Base::Reg { reg } = task.base else {
+            return Step::Done(false);
+        };
+        if task.depth == 0 || self.left == 0 {
+            return Step::Done(false);
+        }
+        self.left -= 1;
+        self.next_writer(Writers {
+            reg,
+            next: self.lines.first_of(address_key(reg)),
+            depth: task.depth - 1,
+        })
+    }
+
+    fn resume(&mut self, frame: Writers, found: bool) -> Step<Traced, Writers, bool> {
+        if found {
+            return Step::Done(true);
+        }
+        self.next_writer(frame)
+    }
+}
+
+/// Whether some line makes the base an address in the frame.
+pub fn is_framed(f: &Func, lines: &Lines, base: Base) -> bool {
+    Trace::new(f, lines).leads_to(base, Base::Area)
+}
+
+/// Whether lines make both bases from one address, as for a copy within one buffer.
+pub fn share_root(f: &Func, lines: &Lines, a: Base, b: Base) -> bool {
+    let mut trace = Trace::new(f, lines);
+    if trace.leads_to(a, b) || trace.leads_to(b, a) {
+        return true;
+    }
+    let Base::Reg { reg } = b else {
+        return false;
+    };
+    let first = lines.first_of(address_key(reg));
+    for k in 0..MAX_ASKED {
+        let Some(root) = lines.base_at(f, first.saturating_add(k), reg) else {
+            return false;
+        };
+        if trace.leads_to(a, root) {
             return true;
         }
     }
     false
 }
 
-/// Whether the block only computes from numbers. Beside a number it may pass a value on, as for the
-/// payload that a variant lacks, which goes once the test of the variant is threaded.
-fn is_closed(f: &Func, b: Label) -> bool {
-    let insts = f.blocks[b.id as usize % BLOCKS].insts;
-    if insts.len > MAX_LINES {
+fn has_move(f: &Func, block: Label, counts_copies: bool) -> bool
+    requires { Sized f.now × Shaped f.now }
+{
+    if block.id as usize >= f.nblocks {
         return false;
     }
-    let picks = moves_number(f, insts);
-    for k in 0..insts.len {
-        let closed = match line(f, insts, k) {
-            Inst::Nop | Inst::Havoc { .. } => true,
-            Inst::Move { .. } => picks,
-            Inst::Zext { src, .. } => is_own(f, insts, k, Operand::Reg { reg: src }),
-            Inst::Bin { lhs, rhs, .. } => is_own(f, insts, k, lhs) && is_own(f, insts, k, rhs),
-            _ => false,
-        };
-        if !closed {
-            return false;
+    let insts = f.blocks[block.id as usize].insts;
+    for row in insts.first..insts.first + insts.len {
+        if let Inst::Bulk { .. } = f.insts[row as usize] {
+            return true;
+        }
+        if let Inst::Copy { .. } = f.insts[row as usize] {
+            if counts_copies {
+                return true;
+            }
         }
     }
-    true
+    false
 }
 
-/// Whether each arm only computes from numbers.
-pub fn are_closed(f: &Func, cases: Run) -> bool {
-    for k in 0..cases.len {
-        if !is_closed(f, case_to(f, cases, k)) {
-            return false;
+/// Whether a branch to the block has a `Bulk`, or a `Copy` if `counts_copies`, on its other side.
+/// The loop that the block enters then takes only what `vector` or `known` left it: short copies,
+/// and ranges that meet.
+pub fn is_beside_move(f: &Func, entry: Label, counts_copies: bool) -> bool
+    requires { Sized f.now × Shaped f.now }
+{
+    for b in 0..f.nblocks {
+        if let Term::Branch { yes, no, .. } = f.blocks[b].term {
+            if (no.id == entry.id && has_move(f, yes, counts_copies))
+                || (yes.id == entry.id && has_move(f, no, counts_copies))
+            {
+                return true;
+            }
         }
     }
-    true
+    false
 }
 
-/// Whether a table may replace the switch, once its arms are simplified.
-pub fn may_be_table(f: &Func, cases: Run) -> bool {
-    are_dense(f, cases) && are_closed(f, cases)
+/// Whether a branch leads to the block where a word is below a number up to `most`, as the test of
+/// `known` does, whose copy may have been parted since.
+pub fn is_past_gap(f: &Func, entry: Label, most: u64) -> bool
+    requires { Sized f.now }
+{
+    for b in 0..f.nblocks {
+        if let Term::Branch {
+            test: Test::Int {
+                cond: Cond::Uge,
+                rhs: Operand::Imm { bits },
+                ..
+            },
+            no,
+            ..
+        } = f.blocks[b].term
+        {
+            if no.id == entry.id && bits <= most {
+                return true;
+            }
+        }
+    }
+    false
 }

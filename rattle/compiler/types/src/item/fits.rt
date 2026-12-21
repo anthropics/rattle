@@ -1,232 +1,279 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checking that each type in an item is in its table.
+//! Reading and setting an item's lifetimes, parameters and levels.
 
-ghost {
-  from Rattle.types.specs.Fits use
-    Fits, FitsGenerics, FitsKind, HasVariants, HaveSameTypes, IsVersion
-};
-ghost { from Rattle.types.specs.Closure.Mentions use bound_of, outliving, witness_of };
-ghost { from Rattle.types.specs.Table use Has, HasAny };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Tests use IsTrue };
+use crate::item::{Generics, Outlives, Parameter};
+use crate::{IntTy, Level, LevelParameter, LevelParameters, List, Scalar, Ty};
+use base::{ItemId, Name};
 
-use super::Header;
-use crate::{
-    Definition, Field, Generics, Impl, ItemKind, Outlives, Parameter, Part, Signature, Table,
-    Trait, Ty, Variant,
-};
-
-/// An item that nothing shares, so a proof can follow its changes.
-#[derive(Drop)]
-#[derive(PartialEq)]
-pub struct Draft {
-    pub(super) header: Header,
-    ghost fits: { Fits header },
-}
-
-impl Clone for Draft {
-    ghost is_clone = { λ it clone. IsVersion it.header clone.header };
-
-    fn clone(&self) -> Self {
-        let it = &self.header;
-        let header = Header {
-            path: it.path.clone(),
-            visibility: it.visibility,
-            lang: it.lang,
-            table: it.table.clone(),
-            generics: it.generics.clone(),
-            kind: copy_kind(&it.kind),
-            constant: it.constant,
-            stage: it.stage,
-            defines: it.defines,
-            variant: it.variant,
-        };
-        Draft { header }
-    }
-}
-
-#[total]
-pub(super) fn fits(table: &Table, generics: &Generics, kind: &ItemKind) -> bool
-    ensures { IsTrue result ↔ (FitsGenerics table.now generics.now × FitsKind table.now kind.now) }
-{
-    has_bounds(table, generics.parameters())
-        && has_outlives(table, generics.outlives())
-        && has_indexed(table, generics.defaults())
-        && fits_kind(table, kind)
-}
-
-#[total]
-fn fits_kind(table: &Table, kind: &ItemKind) -> bool
-    ensures { IsTrue result ↔ FitsKind table.now kind.now }
-{
-    match kind {
-        ItemKind::Type(it) => {
-            has_variants(table, it.variants())
-                && has_types(table, it.bounds())
-                && has_indexed(table, it.discriminants())
+impl Generics {
+    pub fn new(
+        lifetimes: Vec<Name>,
+        parameters: Vec<Parameter>,
+        outlives: Vec<Outlives>,
+        defaults: Vec<(u32, Ty)>,
+        inherited: u32,
+    ) -> Self
+        ensures {
+            (result.parameters ≡ parameters)
+            × (result.outlives ≡ outlives)
+            × (result.defaults ≡ defaults)
         }
-        ItemKind::Trait(it) => has_parts(table, it.parts()),
-        ItemKind::Impl(it) => {
-            table.has(it.self_ty())
-                && has_any(table, it.implements())
-                && has_indexed(table, it.witnesses())
-        }
-        ItemKind::Function(it) => table.has(it.ty()),
-        ItemKind::Alias(ty)
-        | ItemKind::Const(ty)
-        | ItemKind::Static(ty)
-        | ItemKind::ThreadLocal(ty) => table.has(*ty),
-    }
-}
-
-#[total]
-pub(crate) fn has_types(table: &Table, types: &[Ty]) -> bool
-    ensures { IsTrue result ↔ All (Has table.now) types.now }
-{
-    for it in types {
-        if !table.has(*it) {
-            return false;
+    {
+        Generics {
+            lifetimes: List::from_vec(lifetimes),
+            parameters: List::from_vec(parameters),
+            outlives: List::from_vec(outlives),
+            defaults: List::from_vec(defaults),
+            inherited,
+            imported: List::new(),
+            unwritten: List::new(),
+            levels: LevelParameters::none(),
+            const_types: List::new(),
+            maybe_sized: List::new(),
         }
     }
-    true
-}
 
-#[total]
-fn has_any(table: &Table, ty: Option<Ty>) -> bool
-    ensures { IsTrue result ↔ HasAny table.now ty }
-{
-    match ty {
-        Some(ty) => table.has(ty),
-        None => true,
+    /// The name that it or its block gives the logic's level.
+    pub fn level(&self) -> Option<&Name> {
+        self.levels.logic()
     }
-}
 
-#[total]
-fn has_bounds(table: &Table, parameters: &[Parameter]) -> bool
-    ensures { IsTrue result ↔ All (λ it. HasAny table.now (bound_of it)) parameters.now }
-{
-    for it in parameters {
-        if let Parameter::Witness(bound) = it
-            && !table.has(*bound)
-        {
-            return false;
+    /// What the logic's level is at least: each further level, and each `E` of a `where l >= E`.
+    pub fn least_level(&self) -> Level {
+        self.levels.least()
+    }
+
+    /// The further levels. A member starts with its block's.
+    pub fn levels(&self) -> &[LevelParameter] {
+        self.levels.further()
+    }
+
+    /// How many of those are its block's.
+    pub fn inherited_levels(&self) -> u32 {
+        self.levels.inherited()
+    }
+
+    /// Where the logic's level is among the levels that a path to the item writes.
+    pub fn logic_position(&self) -> Option<u32> {
+        self.levels.logic_position()
+    }
+
+    /// How many levels a path to the item writes.
+    pub fn written_level_count(&self) -> usize {
+        let own = self.levels().len();
+        own.saturating_sub(self.inherited_levels() as usize)
+            .saturating_add(usize::from(self.logic_position().is_some()))
+    }
+
+    /// The same levels, for an item that is made from this one's body. A member inherits them all.
+    pub fn levels_for_part(&self, is_member: bool) -> LevelParameters {
+        self.levels.for_part(is_member)
+    }
+
+    pub fn set_levels(&mut self, levels: LevelParameters)
+        ensures {
+            (self.new.parameters ≡ self.old.parameters)
+            × (self.new.outlives ≡ self.old.outlives)
+            × (self.new.defaults ≡ self.old.defaults)
+        }
+    {
+        self.levels = levels;
+    }
+
+    /// The type of the const parameter with this index. Its argument is a number, which is the value's bits.
+    pub fn const_type(&self, index: usize) -> Scalar {
+        for &(other, ty) in self.const_types.as_slice() {
+            if other as usize == index {
+                return ty;
+            }
+        }
+        Scalar::Int(IntTy::Usize)
+    }
+
+    /// What that const parameter is below, if it is a `bool` or an unsigned number that any word can hold.
+    pub fn const_limit(&self, index: usize) -> Option<u64> {
+        match self.const_type(index) {
+            Scalar::Bool => Some(2),
+            Scalar::Int(IntTy::U8) => Some(0x100),
+            Scalar::Int(IntTy::U16) => Some(0x1_0000),
+            Scalar::Int(IntTy::U32) => Some(0x1_0000_0000),
+            _ => None,
         }
     }
-    true
-}
 
-#[total]
-pub(super) fn has_outlives(table: &Table, bounds: &[Outlives]) -> bool
-    ensures { IsTrue result ↔ All (λ it. HasAny table.now (outliving it)) bounds.now }
-{
-    for it in bounds {
-        if let Outlives::Type(ty, _) = it
-            && !table.has(*ty)
-        {
-            return false;
+    /// Whether their own const parameters have the same types, position by position.
+    pub fn has_const_types_of(&self, other: &Generics) -> bool {
+        let count = self.parameters().len().max(other.parameters().len());
+        for position in 0..count {
+            if self.own_const_type(position) != other.own_const_type(position) {
+                return false;
+            }
         }
+        true
     }
-    true
-}
 
-#[total]
-fn has_parts(table: &Table, parts: &[Part]) -> bool
-    ensures { IsTrue result ↔ All (λ it. HasAny table.now (witness_of it)) parts.now }
-{
-    for it in parts {
-        if let Part::Witness(bound) = it
-            && !table.has(*bound)
-        {
-            return false;
+    fn own_const_type(&self, position: usize) -> Scalar {
+        self.const_type(position.saturating_add(self.inherited as usize))
+    }
+
+    pub fn const_types(&self) -> &[(u32, Scalar)] {
+        self.const_types.as_slice()
+    }
+
+    /// By the index of the parameter. Any that is left out is a `usize`.
+    pub fn set_const_types(&mut self, types: Vec<(u32, Scalar)>)
+        ensures {
+            (self.new.parameters ≡ self.old.parameters)
+            × (self.new.outlives ≡ self.old.outlives)
+            × (self.new.defaults ≡ self.old.defaults)
         }
+    {
+        self.const_types = List::from_vec(types);
     }
-    true
-}
 
-#[total]
-pub(crate) fn has_indexed(table: &Table, list: &[(u32, Ty)]) -> bool
-    ensures { IsTrue result ↔ All (λ it. Has table.now it.1) list.now }
-{
-    for it in list {
-        if !table.has(it.1) {
-            return false;
+    /// The parameters that are written `?Sized`. Their arguments have a size all the same.
+    pub fn maybe_sized(&self) -> &[u32] {
+        self.maybe_sized.as_slice()
+    }
+
+    pub fn set_maybe_sized(&mut self, indices: Vec<u32>)
+        ensures {
+            (self.new.parameters ≡ self.old.parameters)
+            × (self.new.outlives ≡ self.old.outlives)
+            × (self.new.defaults ≡ self.old.defaults)
         }
+    {
+        self.maybe_sized = List::from_vec(indices);
     }
-    true
-}
 
-#[total]
-pub(super) fn has_variants(table: &Table, variants: &[Variant]) -> bool
-    ensures { IsTrue result ↔ HasVariants table.now variants.now }
-{
-    for it in variants {
-        if !has_fields(table, it.fields()) {
-            return false;
+    /// An elided one is named `_`.
+    pub fn lifetimes(&self) -> &[Name]
+        ensures { result.now ≡ self.now.lifetimes }
+        ensures few { length result.now < 4294967296 }
+    {
+        self.lifetimes.as_counted_slice()
+    }
+
+    #[total]
+    pub fn parameters(&self) -> &[Parameter]
+        ensures { result.now ≡ self.now.parameters }
+        ensures few { length result.now < 4294967296 }
+    {
+        self.parameters.as_counted_slice()
+    }
+
+    #[inline]
+    pub fn lifetime_count(&self) -> u32
+        ensures { result ≡ length self.now.lifetimes }
+    {
+        self.lifetimes.len()
+    }
+
+    #[inline]
+    pub fn parameter_count(&self) -> u32
+        ensures { result ≡ length self.now.parameters }
+    {
+        self.parameters.len()
+    }
+
+    #[total]
+    pub fn outlives(&self) -> &[Outlives]
+        ensures { result.now ≡ self.now.outlives }
+    {
+        self.outlives.as_slice()
+    }
+
+    /// By the index of the parameter.
+    #[total]
+    pub fn defaults(&self) -> &[(u32, Ty)]
+        ensures { result.now ≡ self.now.defaults }
+    {
+        self.defaults.as_slice()
+    }
+
+    /// How many of the parameters are those of its impl or trait.
+    pub fn inherited(&self) -> u32
+        ensures { result ≡ self.now.inherited }
+    {
+        self.inherited
+    }
+
+    /// How many of the parameters are types and constants.
+    pub fn written_count(&self) -> usize {
+        self.parameters()
+            .iter()
+            .filter(|it| !matches!(it, Parameter::Witness(_)))
+            .count()
+    }
+
+    /// The named impls that the item's module imports. Only its own crate may look them up.
+    pub fn imported(&self) -> &[ItemId] {
+        self.imported.as_slice()
+    }
+
+    /// Whether an item with these can define a linked one. It names no lifetime or level, may assume less of what
+    /// outlives what, and is in another module, which may rename a trait. All else is the same.
+    pub fn can_define(&self, declared: &Generics) -> bool {
+        for bound in self.outlives() {
+            if !declared.outlives().contains(bound) {
+                return false;
+            }
         }
-    }
-    true
-}
-
-#[total]
-fn has_fields(table: &Table, fields: &[Field]) -> bool
-    ensures { IsTrue result ↔ All (λ it. Has table.now it.ty) fields.now }
-{
-    for it in fields {
-        if !table.has(it.ty()) {
-            return false;
+        for (index, own) in self.parameters().iter().enumerate() {
+            match declared.parameters().get(index) {
+                Some(it) if own == it || own.is_impl_trait() && it.is_impl_trait() => {}
+                _ => return false,
+            }
         }
+
+        let mut rest = self.clone();
+        rest.parameters = declared.parameters.clone();
+        rest.lifetimes = declared.lifetimes.clone();
+        rest.levels = declared.levels.clone();
+        rest.outlives = declared.outlives.clone();
+        rest.imported = declared.imported.clone();
+        rest == *declared
+            && self.parameters().len() == declared.parameters().len()
+            && self.lifetime_count() == declared.lifetime_count()
+            && self.levels == LevelParameters::none()
     }
-    true
-}
 
-// The derived clones say too little.
-
-#[total]
-fn copy_kind(kind: &ItemKind) -> ItemKind
-    ensures { HaveSameTypes kind.now result }
-{
-    match kind {
-        ItemKind::Type(it) => ItemKind::Type(copy_definition(it)),
-        ItemKind::Trait(it) => ItemKind::Trait(copy_trait(it)),
-        ItemKind::Impl(it) => ItemKind::Impl(copy_impl(it)),
-        ItemKind::Function(it) => ItemKind::Function(copy_signature(it)),
-        ItemKind::Alias(ty) => ItemKind::Alias(*ty),
-        ItemKind::Const(ty) => ItemKind::Const(*ty),
-        ItemKind::Static(ty) => ItemKind::Static(*ty),
-        ItemKind::ThreadLocal(ty) => ItemKind::ThreadLocal(*ty),
+    pub(crate) fn copy(&self) -> Self
+        ensures { result ≡ self.now }
+    {
+        self.clone()
     }
-}
 
-#[total]
-fn copy_definition(it: &Definition) -> Definition
-    ensures {
-        (result.variants ≡ it.now.variants)
-        × (result.bounds ≡ it.now.bounds)
-        × (result.discriminants ≡ it.now.discriminants)
+    pub fn set_imported(&mut self, imported: Vec<ItemId>)
+        ensures {
+            (self.new.parameters ≡ self.old.parameters)
+            × (self.new.outlives ≡ self.old.outlives)
+            × (self.new.defaults ≡ self.old.defaults)
+        }
+    {
+        self.imported = List::from_vec(imported);
     }
-{
-    it.clone()
-}
 
-#[total]
-fn copy_trait(it: &Trait) -> Trait
-    ensures { result.parts ≡ it.now.parts }
-{
-    it.clone()
-}
+    /// Whether an impl's method takes this witness only because its trait's method does. Its body
+    /// can't use it.
+    pub fn is_unwritten(&self, parameter: usize) -> bool {
+        for &index in self.unwritten.as_slice() {
+            if index as usize == parameter {
+                return true;
+            }
+        }
+        false
+    }
 
-#[total]
-fn copy_impl(it: &Impl) -> Impl
-    ensures { result ≡ it.now }
-{
-    it.clone()
-}
-
-#[total]
-fn copy_signature(it: &Signature) -> Signature
-    ensures { result.ty ≡ it.now.ty }
-{
-    it.clone()
+    pub fn set_unwritten(&mut self, parameters: Vec<u32>)
+        ensures {
+            (self.new.parameters ≡ self.old.parameters)
+            × (self.new.outlives ≡ self.old.outlives)
+            × (self.new.defaults ≡ self.old.defaults)
+        }
+    {
+        self.unwritten = List::from_vec(parameters);
+    }
 }

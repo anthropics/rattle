@@ -1,177 +1,146 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Replaces calls of functions that aren't generic, such as instances, by their bodies.
+//! Turns a load at an index into a load for each index, so that the array's storage can be promoted.
+
+mod survey;
 
 ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
-ghost { from Rattle.mir.specs.Items use function_of };
-ghost { from Rattle.mir.specs.Meaning use function_ref_of, operand_of };
-ghost { from Rattle.mir.specs.Types.Items.ItemFunction use Function };
+ghost { from Rattle.mir.specs.Meaning use place_of };
 ghost {
   from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-    AreTyped, HasItsTerms, HasTypes, IsTyped, IsTypedDraft, OperandIn, StaysTyped, keeps_terms,
-    reads_in
+    HasTypes, IsTypedDraft, PlaceIn, StaysTyped, keeps_terms, reads_in
+};
+ghost { from Rattle.mir_optimizer.specs.Propagating.Facts use place_at };
+ghost { from Rattle.mir_optimizer.specs.Propagating.Propagation use Propagates };
+ghost {
+  from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped, PlaceNames, StaysScoped, below
 };
 ghost {
-  from Rattle.mir_optimizer.specs.Copies use
-    AddsTyped, AreDefined, Calls, CopiesCallee, Enters, Grows, IsEntered, KeepsHeader, callee_in,
-    calling_scope, calls, inlining, inlining_scope, is_return, itself, own_terms, reads_own,
-    renaming_scope, rewrites_by, sites, writes_closed
+  from Rattle.mir_optimizer.specs.Steps.Picking use
+    AreFields, IsChoice, IsCut, IsIndexed, at_key, picked_code, picking, picking_scope
 };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use
-    HasItsLocals, IsAllowed, IsScoped, StaysScoped, below, scoped_by
-};
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Taming use
-    AddsNoExit, IsPlain, IsTame, IsWalkable, StaysTame
-};
-ghost { from Rattle.mir_optimizer.specs.Terms use KeepsItems, count_of };
-ghost { from Rattle.mir_optimizer.specs.Traversal.Walking use Shows, Wrote };
-ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Writing use Writes, after_writing, text as text_
-};
-ghost { from RattleLanguage.Proofs.Options use All };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame, StaysTame };
+ghost { from Rattle.mir_optimizer.specs.Terms use KeepsItems, Learns, count_of };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Walking use Wrote };
+ghost { from Rattle.mir_optimizer.specs.Traversal.Writing use Writes };
 ghost { use RattleLanguage.Syntax };
-ghost { from RattleLemmas.Options use IfSome, MatchOption };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleMirOptimizer.Copying use Copies, in_block, passing };
-ghost { from std.List use map };
+ghost { from RattleLemmas.Options use IfSome };
 
-use super::rename::Renaming;
+use super::common::extend;
+use super::propagate::{PlaceBuf, type_after};
+use super::separate::OldLocals;
 use crate::draft::Draft;
 use crate::mapping::{Mapping, map_leaf};
 use crate::table::Table;
-use crate::walk::{Nesting, Rewriter, TOP, rewrite, rewrite_statement};
+use crate::terms::{Terms, array_length};
+use crate::walk::{Nesting, Rewriter, TOP, rewrite};
 use crate::writer::Writer;
-use base::ItemId;
-use mir::{
-    Body, BodyBuf, Function, FunctionRef, List, Local, Operand, PackedFunction, Statement, Ty,
-};
+use mir::{Body, List, Local, Operand, Place, Projection, Rvalue, Statement, Ty};
+use std::collections::HashSet;
 use std::mem::replace;
+pub use survey::{has_pick_left, wanted};
 
-/// The heuristic's part. Nothing is assumed of it.
-pub trait Advice {
-    fn inlines(&mut self) -> bool;
-}
+const MOST_ELEMENTS: u32 = 8;
 
-/// The functions that may be inlined. They have been optimized, so none is a coroutine.
-pub trait Callees {
-    ghost offers: { Self → ℕ → Function → Type 0 } = { λ _ _ _. ⊤ };
+/// For all of a function's loads in one run of the pass.
+const MOST_ARMS: u32 = 64;
 
-    fn get(&self, id: ItemId) -> Option<&PackedFunction>
-        ensures offered { IfSome result λ it. offers self.now id it.now }
-        ensures walkable { IfSome result λ it. IsWalkable it.now };
-}
-
-pub fn inline<A: Advice, C: Callees>(
-    body: Body<'_>,
-    advice: &mut A,
-    callees: &C,
-    draft: &mut Draft<'_>,
-    out: &mut Writer,
-)
+/// `wanted` has the pointers of the storage whose loads change.
+pub fn pick(body: Body<'_>, wanted: HashSet<Local>, draft: &mut Draft<'_>, out: &mut Writer)
     requires names { IsScoped (length draft.old.locals) (body_of body) }
     requires tame { IsTame 0 (body_of body) }
     requires typed { IsTypedDraft draft.old (body_of body) }
-    ensures header { KeepsHeader draft.old draft.new }
+    ensures rest { draft.new ≡ record draft.old { terms = draft.new.terms } }
     ensures body {
-        Grows draft.old draft.new λ host.
-          AreDefined host.program (C-Callees.offers callees.now)
-          → Wrote out.old out.new
-              (Copies host (itself host draft.old.locals λ _. false) 0 (body_of body))
+        Learns draft.old.terms draft.new.terms λ c.
+          Wrote out.old out.new
+            (Propagates c draft.old.locals draft.old.locals (body_of body))
     }
     ensures items { KeepsItems draft.old.terms draft.new.terms }
-    ensures grows { length draft.old.locals ≤ length draft.new.locals }
-    ensures scoped { StaysScoped out.old out.new (length draft.new.locals) }
+    ensures scoped { StaysScoped out.old out.new (length draft.old.locals) }
     ensures tame { StaysTame out.old out.new 0 }
     ensures types { HasTypes draft.new }
     ensures typed { StaysTyped out.old out.new (count_of draft.new.terms) }
 {
-    hooks::inlining();
-    let own_locals = draft.locals.len();
-    let copier = Copier {
-        renaming: Renaming::take(&mut draft.terms),
-        target: 0,
-        has_exits: false,
+    let blank = draft.terms.blank();
+    let mut picker = Picker {
+        original: OldLocals::new(draft.locals.len()),
+        types: &draft.locals,
+        terms: replace(&mut draft.terms, blank),
+        wanted,
+        room: MOST_ARMS,
     };
-    let mut inliner = Inliner {
-        copier,
-        locals: replace(&mut draft.locals, Table::new()),
-        own_locals,
-        callees,
-        advice,
-    };
-    rewrite(body, TOP, &mut inliner, out);
-    inliner.give_back(draft);
+    rewrite(body, TOP, &mut picker, out);
+    draft.terms = picker.into_terms();
 }
 
-struct Inliner<'a, 'h, A, C> {
-    copier: Copier<'a>,
-    locals: Table<Ty>,
-    own_locals: u32,
-    callees: &'h C,
-    advice: &'h mut A,
-    ghost has_own: { own_locals ≤ length locals },
-    ghost has_types: { AreTyped (count_of copier.renaming.terms) locals },
+#[derive(Drop)]
+pub struct Picker<'x, 'a> {
+    original: OldLocals,
+    types: &'x Table<Ty>,
+    terms: Terms<'a>,
+    wanted: HashSet<Local>,
+    /// How many more arms it may write.
+    room: u32,
 }
 
-/// A derive would bound every parameter.
-impl<'a, 'h, A, C> Drop for Inliner<'a, 'h, A, C> {
-    fn drop(&mut self);
+/// A place's steps, around its index.
+#[derive(Drop)]
+pub struct Cut {
+    pub before: Table<Projection>,
+    index: Local,
+    after: Table<Projection>,
 }
 
-impl<'a, 'h, A, C> Inliner<'a, 'h, A, C> {
-    fn give_back(&mut self, draft: &mut Draft<'a>)
-        ensures given {
-            (draft.new.terms ≡ self.old.copier.renaming.terms)
-            × (draft.new.locals ≡ self.old.locals)
+#[derive(Drop)]
+pub struct Choice {
+    cut: Cut,
+    /// The array's last index.
+    last: u32,
+}
+
+impl<'x, 'a> Picker<'x, 'a> {
+    fn into_terms(self) -> Terms<'a>
+        ensures learns {
+            Learns self.terms result λ _. self.original.has_refused ≡ false
         }
-        ensures header { KeepsHeader draft.old draft.new }
+        ensures items { KeepsItems self.terms result }
     {
-        self.copier.renaming.give_back(&mut draft.terms);
-        self.own_locals = 0;
-        draft.locals = replace(&mut self.locals, Table::new());
+        let Picker {
+            original,
+            mut terms,
+            ..
+        } = self;
+        terms.require(original.accepts());
+        terms
     }
 }
 
-impl<'a, 'h, A: Advice, C: Callees> Rewriter for Inliner<'a, 'h, A, C> {
-    ghost rewriting = {
-        inlining C-Callees.offers
-          λ (it : Self). ((it.copier.renaming.terms, it.locals), it.own_locals, it.callees.now)
-    };
+impl<'x, 'a> Rewriter for Picker<'x, 'a> {
+    ghost rewriting = { picking };
 
-    ghost table = { λ (it : Self). it.copier.renaming.terms };
+    ghost table = { λ (it : Self). it.terms };
 
-    ghost scoping = { scoped_by (λ (it : Self). (it.own_locals, it.locals)) inlining_scope };
+    ghost scoping = { picking_scope };
 
-    ghost typing = { keeps_terms (reads_in λ (it : Self). it.copier.renaming.terms) };
+    ghost reading = { reads_in λ (it : Self). it.terms };
 
-    fn leaf(&mut self, leaf: Statement<'_>, nesting: Nesting, out: &mut Writer) {
-        let Statement::Call(target, name, arguments) = &leaf else {
-            return out.push(&leaf);
+    ghost typing = { keeps_terms λ _ _. ⊤ };
+
+    fn leaf(&mut self, leaf: Statement<'_>, _nesting: Nesting, out: &mut Writer) {
+        let Some((target, place)) = as_load(&leaf, &self.wanted) else {
+            return map_leaf(leaf, &mut self.original, out);
         };
-        let Some(id) = plain_function(name) else {
-            return out.push(&leaf);
+        let Some(choice) = choose(&place, self.types, self.room, &mut self.terms) else {
+            return map_leaf(leaf, &mut self.original, out);
         };
-        if !self.advice.inlines() {
-            return out.push(&leaf);
-        }
-
-        let callees = self.callees;
-        let Some(packed) = callees.get(id) else {
-            return out.push(&leaf);
-        };
-        let callee = packed.get();
-        if !self.copier.enter(id, &callee, &mut self.locals) {
-            return out.push(&leaf);
-        }
-        self.copier
-            .write(*target, arguments.clone(), callee.body.clone(), out);
+        self.room = self.room.saturating_sub(choice.last.saturating_add(1));
+        write_picks(target, &place, &choice, out);
     }
 
     fn test(&mut self, test: Operand) -> Operand {
-        test
+        self.original.operand(test)
     }
 
     fn storage(&mut self, pointer: Local, ty: Ty, _out: &mut Writer) -> (Local, Ty) {
@@ -179,217 +148,111 @@ impl<'a, 'h, A: Advice, C: Callees> Rewriter for Inliner<'a, 'h, A, C> {
     }
 
     fn refuse(&mut self) {
-        self.copier.renaming.refuse();
+        self.terms.refuse();
     }
 }
 
-fn plain_function(name: &FunctionRef<'_>) -> Option<ItemId>
-    ensures { IfSome result λ id. function_ref_of name.now ≡ Syntax.function id [] }
+/// A load from wanted storage.
+fn as_load<'b>(leaf: &Statement<'b>, wanted: &HashSet<Local>) -> Option<(Local, Place<'b>)>
+    ensures {
+        IfSome result λ it. statement_of leaf.now ≡ Syntax.assign it.0 (Syntax.load (place_of it.1))
+    }
 {
-    let FunctionRef::Function(id, generics) = name else {
+    let Statement::Assign(target, rvalue) = leaf else {
         return None;
     };
-    if generics.len() == 0 { Some(*id) } else { None }
-}
-
-/// Copies a callee into a block, which each `Return` leaves.
-#[derive(Drop)]
-struct Copier<'a> {
-    renaming: Renaming<'a>,
-    target: Local,
-    has_exits: bool,
-}
-
-impl<'a> Copier<'a> {
-    /// Says whether the callee can be copied.
-    fn enter(&mut self, id: ItemId, callee: &Function<'_>, locals: &mut Table<Ty>) -> bool
-        requires locals { HasItsLocals callee.now }
-        requires terms { HasItsTerms callee.now }
-        requires plain { IsPlain callee.now }
-        ensures body { (function_of callee.now).body ≡ body_of callee.now.body }
-        ensures grows { length locals.old ≤ length locals.new }
-        ensures rest { self.new ≡ record self.old { renaming = self.new.renaming } }
-        ensures placed {
-            IsTrue result
-            → renaming_scope.IsSound self.new.renaming
-              × renaming_scope.Suffices (length locals.new) self.new.renaming
-              × IsScoped self.new.renaming.local_count (body_of callee.now.body)
-        }
-        ensures enters {
-            Enters self.old.renaming self.new.renaming locals.old locals.new λ host terms.
-              IsTrue result
-              → (self.new.renaming.first_local ≡ length locals.old)
-                × IsEntered host (function_of callee.now) [] terms self.new.renaming.first_local
-        }
-        ensures items { KeepsItems self.old.renaming.terms self.new.renaming.terms }
-        ensures terms {
-            IsTrue result → IsTyped (own_terms self.new.renaming) (body_of callee.now.body)
-        }
-        ensures typed { AddsTyped self.old.renaming self.new.renaming locals.old locals.new }
-    {
-        let instance = self.renaming.function(id);
-        self.renaming.enter(callee, instance, locals)
-    }
-
-    /// Refuses a call with more arguments than the callee has locals.
-    fn write(
-        &mut self,
-        target: Local,
-        arguments: List<'_, Operand>,
-        body: Body<'_>,
-        out: &mut Writer,
-    )
-        requires sound { renaming_scope.IsSound self.old.renaming }
-        requires names { IsScoped self.old.renaming.local_count (body_of body) }
-        requires tame { IsTame 0 (body_of body) }
-        requires typed { IsTyped (own_terms self.old.renaming) (body_of body) }
-        ensures learns {
-            Shows sites self.old.renaming self.new.renaming λ site.
-              (has_block : Bool) × (copy : Syntax.Body) × Writes out.old out.new
-                (passing site.first (map operand_of arguments) (in_block has_block copy))
-              × CopiesCallee
-                  (record { site = site; target = target; has_block = has_block })
-                  (body_of body)
-                  copy
-        }
-        ensures items { KeepsItems self.old.renaming.terms self.new.renaming.terms }
-        ensures room {
-            (count : ℕ)
-            → calling_scope.Suffices count (self.old.renaming, target)
-            → All (IsAllowed (below count)) (map operand_of arguments)
-            → StaysScoped out.old out.new count
-        }
-        ensures tame { AddsNoExit out.old out.new }
-        ensures typed {
-            (count : ℕ)
-            → count_of self.new.renaming.terms ≤ count
-            → All (OperandIn count) (map operand_of arguments)
-            → StaysTyped out.old out.new count
-        }
-    {
-        if arguments.len() > self.renaming.local_count as usize {
-            return self.renaming.refuse();
-        }
-        pass(self.renaming.first_local, arguments, out);
-        self.target = target;
-        self.has_exits = false;
-
-        let outer = out.open();
-        self.copy(body, out);
-        close(self.has_exits, outer, out);
-    }
-
-    fn copy(&mut self, mut body: Body<'_>, out: &mut Writer)
-        requires sound { renaming_scope.IsSound self.old.renaming }
-        requires names { IsScoped self.old.renaming.local_count (body_of body) }
-        requires tame { IsTame 0 (body_of body) }
-        requires typed { IsTyped (own_terms self.old.renaming) (body_of body) }
-        ensures learns {
-            Calls
-              (self.old.renaming, self.old.target, self.old.has_exits)
-              (self.new.renaming, self.new.target, self.new.has_exits)
-              λ w. Wrote out.old out.new (CopiesCallee w (body_of body))
-        }
-        ensures items { KeepsItems self.old.renaming.terms self.new.renaming.terms }
-        ensures room {
-            (count : ℕ)
-            → calling_scope.Suffices count (self.old.renaming, self.old.target)
-            → StaysScoped out.old out.new count
-        }
-        ensures tame {
-            (more : ℕ) → (IsTrue self.new.has_exits → 1 ≤ more) → StaysTame out.old out.new more
-        }
-        ensures typed {
-            (count : ℕ)
-            → count_of self.new.renaming.terms ≤ count
-            → StaysTyped out.old out.new count
-        }
-    {
-        while let Some(statement) = body.next() {
-            if let Some(value) = returned(&statement) {
-                let renamed = self.renaming.operand(value);
-                return out.copy(self.target, renamed);
-            }
-            rewrite_statement(statement, TOP, self, out);
-        }
-        out.push(&Statement::Unreachable);
-    }
-}
-
-impl<'a> Rewriter for Copier<'a> {
-    ghost rewriting = {
-        rewrites_by
-          (calls λ (it : Self). (it.renaming, it.target, it.has_exits))
-          (λ w. w.site.host)
-          callee_in
-          λ _. ⊤
+    let Rvalue::Load(place) = rvalue else {
+        return None;
     };
+    if !matches!(place.pointer, Operand::Copy(pointer) if wanted.contains(&pointer)) {
+        return None;
+    }
+    let place = Place {
+        pointer: place.pointer,
+        ty: place.ty,
+        projections: place.projections.clone(),
+    };
+    Some((*target, place))
+}
 
-    ghost table = { λ (it : Self). it.renaming.terms };
+fn choose(place: &Place<'_>, types: &Table<Ty>, room: u32, terms: &mut Terms<'_>) -> Option<Choice>
+    requires names { PlaceNames (below (length types.now)) (place_of place.now) }
+    requires typed { PlaceIn (count_of terms.old) (place_of place.now) }
+    ensures cut { IfSome result λ it. IsCut place.now.projections it.cut }
+    ensures index { IfSome result λ it. IsIndexed types.now it.cut }
+    ensures learns { Learns terms.old terms.new λ c. IfSome result (IsChoice c place.now) }
+    ensures items { KeepsItems terms.old terms.new }
+{
+    let cut = cut(place.projections.clone())?;
+    let Ty::Usize = types.item(cut.index) else {
+        return None;
+    };
+    let array = type_after(place.ty, List::new(cut.before.as_slice()), terms)?;
+    let count = array_length(terms, array)?;
+    if (count == 0) | (count > MOST_ELEMENTS) | (count > room) {
+        return None;
+    }
+    let last = count - 1;
+    Some(Choice { cut, last })
+}
 
-    ghost scoping = { scoped_by (λ (it : Self). (it.renaming, it.target)) calling_scope };
+pub fn cut(mut steps: List<'_, Projection>) -> Option<Cut>
+    ensures { IfSome result (IsCut steps) }
+{
+    let mut before = Table::new();
+    'steps: while let Some(step) = steps.next() {
+        if let Projection::Element(Operand::Copy(index)) = step {
+            let after = fields(steps)?;
+            return Some(Cut {
+                before,
+                index,
+                after,
+            });
+        }
+        before.push(step);
+    }
+    None
+}
 
-    ghost exits = { λ more (it : Self). IsTrue it.has_exits → 1 ≤ more };
-
-    ghost reading = { reads_own λ (it : Self). it.renaming };
-
-    ghost typing = { writes_closed λ (it : Self). it.renaming };
-
-    fn leaf(&mut self, leaf: Statement<'_>, nesting: Nesting, out: &mut Writer) {
-        let Some(value) = returned(&leaf) else {
-            return map_leaf(leaf, &mut self.renaming, out);
+fn fields(mut steps: List<'_, Projection>) -> Option<Table<Projection>>
+    ensures { IfSome result λ it. (it ≡ steps) × AreFields it }
+{
+    let mut all = Table::new();
+    'steps: while let Some(step) = steps.next() {
+        let Projection::Field(..) = step else {
+            return None;
         };
-        let renamed = self.renaming.operand(value);
-        out.copy(self.target, renamed);
-        out.push(&Statement::Exit(nesting.targets));
-        self.has_exits = true;
+        all.push(step);
     }
-
-    fn test(&mut self, test: Operand) -> Operand {
-        self.renaming.operand(test)
-    }
-
-    fn storage(&mut self, pointer: Local, ty: Ty, _out: &mut Writer) -> (Local, Ty) {
-        (self.renaming.local(pointer), self.renaming.ty(ty))
-    }
-
-    fn refuse(&mut self) {
-        self.renaming.refuse();
-    }
+    Some(all)
 }
 
-#[inline]
-fn returned(statement: &Statement<'_>) -> Option<Operand>
-    ensures {
-        MatchOption result
-          (is_return (statement_of statement.now) ≡ false)
-          λ value. statement_of statement.now ≡ Syntax.return (operand_of value)
-    }
+/// The last element stands for every index past it.
+fn write_picks(target: Local, place: &Place<'_>, choice: &Choice, out: &mut Writer)
+    ensures { Writes out.old out.new (picked_code target place.now choice.now) }
 {
-    match statement {
-        Statement::Return(value) => Some(*value),
-        _ => None,
+    let mut arms = out.no_arms();
+    for key in 0..choice.last {
+        let outer = out.open();
+        let element = element(place, &choice.cut, key);
+        out.assign(target, Rvalue::Load(element.as_place()));
+        out.close_arm(outer, &mut arms);
     }
+    let last = element(place, &choice.cut, choice.last);
+    let otherwise = Statement::Assign(target, Rvalue::Load(last.as_place()));
+    out.write_match(choice.cut.index, arms, &otherwise);
 }
 
-fn pass(first: Local, mut arguments: List<'_, Operand>, out: &mut Writer)
-    requires { first + length arguments < 2 ^ 32 }
-    ensures { Writes out.old out.new (passing first (map operand_of arguments) Syntax.skip) }
+pub fn element(place: &Place<'_>, cut: &Cut, key: u32) -> PlaceBuf
+    ensures { place_at result ≡ at_key place.now cut.now key }
 {
-    let mut parameter = first;
-    while let Some(argument) = arguments.next() {
-        out.copy(parameter, argument);
-        parameter += 1;
+    let mut steps = Table::new();
+    extend(&mut steps, &cut.before, 0);
+    steps.push(Projection::Field(0, key));
+    extend(&mut steps, &cut.after, 0);
+    PlaceBuf {
+        pointer: place.pointer,
+        ty: place.ty,
+        steps,
     }
-}
-
-/// A body that returns only at its end needs no block, which would hide its result from `propagate`.
-fn close(has_block: bool, outer: BodyBuf, out: &mut Writer)
-    ensures { text_ out.new ≡ after_writing (in_block has_block (text_ out.old)) (body_of outer) }
-{
-    if has_block {
-        return out.close_block(outer);
-    }
-    let statements = out.close(outer);
-    out.append(statements);
 }

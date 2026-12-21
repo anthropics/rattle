@@ -1,24 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this value may have been moved
+  --> moved_where.rt:11:5
+   |
+11 |     eat(it);
+   |     ^^^^^^^
+note: the move is at moved_where.rt:10:18
+   |
+10 |     let _other = it;
+   |                  ^^
 
-fn eat(_it: Box<u8>) {}
+error: this value may have been moved
+  --> moved_where.rt:16:23
+   |
+16 |         let _value = *it;
+   |                       ^^
+note: the move is at moved_where.rt:17:9
+   |
+17 |         eat(it);
+   |         ^^^^^^^
 
-fn only_one_reaches(it: Box<u8>, early: bool) {
-    if early {
-        return eat(it);
-    }
-    let _other = it;
-    eat(it);
-}
+error: this value may have been moved
+  --> moved_where.rt:17:9
+   |
+17 |         eat(it);
+   |         ^^^^^^^
 
-fn in_an_earlier_turn(it: Box<u8>) {
-    loop {
-        let _value = *it;
-        eat(it);
-    }
-}
+error: this value may have been moved
+  --> moved_where.rt:23:18
+   |
+23 |     let _again = it;
+   |                  ^^
+note: the move is at moved_where.rt:22:12
+   |
+22 |     if let Some(_inner) = it {}
+   |            ^^^^^^^^^^^^
 
-fn by_a_pattern(it: Option<Box<u8>>) {
-    if let Some(_inner) = it {}
-    let _again = it;
-}
+found 4 errors

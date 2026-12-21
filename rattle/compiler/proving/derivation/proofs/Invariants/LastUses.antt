@@ -2,44 +2,25 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LastUses {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Lifetime {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.derivation.crate.given {𝓁} as goal
-use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length
-from std.Path use ◌≡◌
+from Rattle.derivation.specs.Handles.Tables use HasLifetime
+from RattleLemmas.Options use IfSome
 
-abbrev pub last_uses-impl-LastUses-declare : goal.last_uses-impl-LastUses-declare-given {0}
-last_uses-impl-LastUses-declare = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator
-        λ variable-index. length now.self.old.variables ≡ length now.args.self.old.variables;
+abbrev pub lifetime-impl-Lifetimes-atoms : goal.lifetime-impl-Lifetimes-atoms-given {0}
+lifetime-impl-Lifetimes-atoms = record { loop-self = λ now. HasLifetime now.self.now now.rest }
+
+abbrev pub lifetime-impl-Lifetimes-meet : goal.lifetime-impl-Lifetimes-meet-given {0}
+lifetime-impl-Lifetimes-meet = record {
+  loop-next = λ now. IfSome now.next (HasLifetime now.args.self.old);
 }
 
-abbrev pub last_uses-impl-LastUses-mention_all : goal.last_uses-impl-LastUses-mention_all-given {0}
-last_uses-impl-LastUses-mention_all = record {
-  loop-mention = λ now.
-      loops.Counted now.mention-iterator-initial now.mention-iterator
-        λ mention-index. length now.self.old.variables ≡ length now.args.self.old.variables;
-}
+abbrev pub lifetime-impl-Lifetimes-mentions : goal.lifetime-impl-Lifetimes-mentions-given {0}
+lifetime-impl-Lifetimes-mentions = record { loop-self = λ now. HasLifetime now.self.now now.rest }
 
-abbrev pub last_uses-impl-LastUses-new : goal.last_uses-impl-LastUses-new-given {0}
-last_uses-impl-LastUses-new = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. length now.uses.variables ≡ length now.uses-initial.variables;
-  loop-entry =
-      λ now. loops.Counted now.entry-iterator-initial now.entry-iterator λ entry-index. Unit;
-}
-
-abbrev pub last_uses-impl-LastUses-save : goal.last_uses-impl-LastUses-save-given {0}
-last_uses-impl-LastUses-save = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator
-        λ variable-index. length now.self.old.variables ≡ length now.args.self.old.variables;
-}
-
-abbrev pub last_uses-impl-LastUses-visit : goal.last_uses-impl-LastUses-visit-given {0}
-last_uses-impl-LastUses-visit = record {
-  loop-self = λ now. length now.self.old.variables ≡ length now.args.self.old.variables;
+abbrev pub lifetime-impl-Lifetimes-without : goal.lifetime-impl-Lifetimes-without-given {0}
+lifetime-impl-Lifetimes-without = record {
+  loop-self = λ now. HasLifetime now.self.old now.rest;
+  loop-kept = λ now. (now.args.self.old ≤ now.self.old) × HasLifetime now.self.old now.rest;
 }

@@ -1,141 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The program, in MIR.
-mod Code {𝓁} where
+-- The program, linked. Its theorem mentions only the machine.
+mod Whole {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleContractsTests.Async.Executor.Code use spare_context_id
-from RattleContractsTests.Async.Futures.Code use poll_type
-from RattleContractsTests.Async.Library.Code {𝓁} use
-    boxed_id, bump_drop_id, bump_id, bump_poll_id, bump_type, byte, discard_id
-from RattleContractsTests.Queue.Mir.Ids use
-    fn_trait, guard_drop_id, guard_get_id, guard_type, join_id, mutex_lock_id, mutex_new_id,
-    mutex_type
-from RattleLanguage.Syntax use
-    Function, Impl, Term, TypeDefinition, abort, arm, block, call, constant, construct, copy,
-    default_repr, exit, extract, function, generic, impl_term, int, known, load, loop, named_term,
-    non_null, operand, otherwise, return, skip, store, switch, type_term, u32, unit, user_abort,
-    variant_of, with_storage, ◌⨾◌
-from RattleMachineTests.Build use at, generic_fn, over, ◌≔◌
-from std.Bool use Bool, cond, false
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Crate {𝓁} use Crate, declares
+from RattleContracts.Main {𝓁} use Executable, IsAdequate
+from RattleContracts.Proofs.Marking {𝓁} use alike_by
+from RattleContracts.Theorem {𝓁} use apart, no_more, ◌&◌
+from RattleContracts.Witness {𝓁} use partial_covers
+from RattleContractsTests.Async.Executor.Closing {𝓁} use futures_proof, with_futures
+from RattleContractsTests.Async.Executor.Interface {𝓁} use executor_impls
+from RattleContractsTests.Async.Library.Bump {𝓁} use bump_meaning
+from RattleContractsTests.Async.Library.Code {𝓁} use bump_type, yield_now_type
+from RattleContractsTests.Async.Library.Slots {𝓁} use slot_crate, slots_link
+from RattleContractsTests.Async.Library.YieldNow {𝓁} use yield_now_meaning
+from RattleContractsTests.Async.Linking {𝓁} use Followed, Gives, ProofOver, on_every_chip
+from RattleContractsTests.Async.Sending.App {𝓁} use
+    fmay_take, fpin_box, outcome, sending_crate, sending_proved, sends_declared, sends_id,
+    waiting_meaning
+from RattleContractsTests.Memory.Heap.Closing {𝓁} use with_heap
+from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_heap
+from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
+from RattleContractsTests.Support.Harness {𝓁} use HasARun
+from RattleContractsTests.Support.Impls {𝓁} use
+    with_own_impls, Earned, apart_following, earned, rules_with
+from RattleContractsTests.Support.Targets use Chip, little64
+from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use mutex_impls, only_send
+from RattleCoroutines.Frames {𝓁} use fframe
+from RattleLanguage.Options use repeat
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer
+from RattleMachineTests.Run use Schedule
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Marking {𝓁} use IsEarned, Rules, send, unmarking
+from RattleOwnership.Name {𝓁} use unmarked
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Shift {𝓁} use Alike
+from RattleOwnership.Stored.Meaning {𝓁} use no_type
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Marking {𝓁} use always
+from RattleTypes.Marking {𝓁} use FollowsEach
+from RattleTypes.Rules.Threadless {𝓁} use by_shape
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use refl
 
-abbrev pub slot_type : ℕ
-slot_type = 1107
+abbrev crates : List Crate
+crates = [ slot_crate plain_heap false, sending_crate ]
 
-abbrev pub finisher_id : ℕ
-finisher_id = 1120
+abbrev bump_uses : Rules
+bump_uses = (yield_now_type, always) ∷ rules_with []
 
-abbrev pub canceler_id : ℕ
-canceler_id = 1121
+-- The future is `Send`, though it borrows from itself.
+pub bump_earns : (D : Declarations) → IsEarned bump_uses (bump_meaning ⦃D = D⦄) only_send
+unfolding fframe
+bump_earns _ _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
 
-abbrev pub idle_id : ℕ
-idle_id = 1122
+abbrev impls : List Earned
+impls =
+    mutex_impls
+    ++ [ earned yield_now_type (λ _. yield_now_meaning) always []
+          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
+        earned bump_type (λ D. bump_meaning ⦃D = D⦄) only_send bump_uses bump_earns,
+        earned 1106 (λ D a. record no_type { owned = fpin_box ⦃D = D⦄ (unmarked a) })
+          (record only_send { for_send = some [ (send, [ unmarking ]) ] }) []
+          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
+        earned 1108 (λ _. waiting_meaning) always []
+          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
 
-abbrev pub take_id : ℕ
-take_id = 1123
+abbrev pub sending : (to_the_end : Bool) → Chip → Executable
+sending to_the_end chip =
+    with_own_impls (executor_impls ++ impls)
+      (with_futures chip crates (sends_id to_the_end) (outcome to_the_end))
 
--- It names both the closure's function and its impl of `Fn`.
-abbrev pub worker_id : (finishes : Bool) → ℕ
-worker_id finishes = cond finishes finisher_id canceler_id
+abbrev all_rules : Rules
+all_rules = rules_with (heap_impls ++ executor_impls ++ impls)
 
--- enum Option<T> { None, Some(T) }
-abbrev pub slot_definition : TypeDefinition
-slot_definition = record {
-  generics = over 1 [];
-  variants = [ [], [ generic 0 ] ];
-  repr = default_repr;
-  hides_niche = false;
-}
+mailbox_is_sync : ⦃R : Resources⦄ ⦃S : Setting⦄
+    → FollowsEach S.mark all_rules
+    → (κ : Lifetime) (key γ : ℕ) (mailbox : Pointer) → Alike S.mark (fmay_take κ key γ mailbox)
+mailbox_is_sync rules κ key γ mailbox =
+    alike_by all_rules rules (fmay_take κ key γ mailbox) (search by_shape depth 40)
 
--- 0 = (), 1 = Poll<()>, 2 = Bump, 3 = Pin<Box<Bump>>, 4 = Option<that>, 5 = Mutex<that>, 6 = its guard, 7 = Bump: Drop
-abbrev pub mailbox_terms : List Term
-mailbox_terms = [ type_term unit, named_term poll_type [ 0 ], named_term bump_type [],
-    type_term non_null, named_term slot_type [ 3 ], named_term mutex_type [ 4 ],
-    named_term guard_type [ 4 ], impl_term bump_drop_id [] ]
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (to_the_end : Bool) (chip : Chip)
+    → Followed (executor_impls ++ impls)
+    → ProofOver (sending to_the_end chip)
+proof to_the_end chip rules =
+    futures_proof chip crates (sends_id to_the_end) (outcome to_the_end) impls rules λ base sees.
+      ((slots_link base.host partial_covers base.allocator,
+          (apart_following all_rules rules (λ _. Unit {0}) tt
+            (base.library & sees.0 & base.locks & base.joins & base.executor & sees.1.0 & no_more)
+            λ R S runtime rules _ library slots locks joins executor own.
+              sending_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ ⦃library = library⦄ slots
+                locks joins executor own (mailbox_is_sync ⦃R = R⦄ ⦃S = S⦄ rules),
+          tt)),
+        declares sees.1.0 (sends_declared to_the_end))
 
--- A closure that is just the mutex that it captures.
-abbrev pub fn_by : (function_id : ℕ) → Impl
-fn_by id = record {
-  trait = fn_trait;
-  generics = over 0 mailbox_terms;
-  parts = [ 5 ];
-  constants = [];
-  methods = [ (id, []) ];
-}
+-- `out` ends as 2 if the other thread finishes the future, and as 0 if it cancels it.
+pub sent_future :
+    (to_the_end : Bool) (chip : Chip) → IsAdequate (with_heap (sending to_the_end chip))
+sent_future true = on_every_chip (executor_impls ++ impls) (sending true) (record {
+  checks = (refl, refl, refl);
+  loads = (λ _. refl, λ _. refl, λ _. refl);
+  has_impls = ((refl, refl), (refl, refl), (refl, refl), tt);
+  proof = proof true;
+})
+sent_future false = on_every_chip (executor_impls ++ impls) (sending false) (record {
+  checks = (refl, refl, refl);
+  loads = (λ _. refl, λ _. refl, λ _. refl);
+  has_impls = ((refl, refl), (refl, refl), (refl, refl), tt);
+  proof = proof false;
+})
 
---     mailbox.lock().take().unwrap()
-abbrev pub take : Function
-take =
-    generic_fn (over 0 mailbox_terms) [ non_null ] (generic 3)
-      [ non_null, generic 6, non_null, generic 4, generic 4, generic 3, unit ]
-      λ mailbox guard locked slot taken empty boxed nothing.
-        with_storage guard (generic 6) (
-          call locked (function mutex_lock_id [ known 4, known 7 ]) [ copy mailbox ]
-          ⨾ store (at guard (generic 6)) (copy locked)
-          ⨾ call slot (function guard_get_id [ known 4, known 7 ]) [ copy guard ]
-          ⨾ taken ≔ load (at slot (generic 4))
-          ⨾ empty ≔ construct (generic 4) 0 []
-          ⨾ store (at slot (generic 4)) (copy empty)
-          ⨾ call nothing (function guard_drop_id [ known 4, known 7 ]) [ copy guard ]
-          ⨾ skip)
-        ⨾ boxed ≔ extract (copy taken) 1 0
-        ⨾ return (copy boxed)
-        ⨾ skip
+-- A partial contract allows a program that always aborts, so each also has a run that returns. `main` runs
+-- until it is waiting, and then the other thread runs.
+both_run :
+    let handing_over : Schedule = repeat 30 (0, 0) ++ repeat 20 (1, 0) in
+    Gives (sending true little64) handing_over 2 × Gives (sending false little64) handing_over 0
+both_run = (refl, refl)
 
---     || { let mut future = take(mailbox); if FINISHES { while future.poll(cx).is_pending() {} } }
-abbrev pub worker : (finishes : Bool) → Function
-worker finishes =
-    generic_fn (over 0 mailbox_terms) [ non_null ] unit
-      [ generic 3, non_null, generic 1, int u32, unit, non_null ]
-      λ mailbox boxed future polled which nothing cx.
-        call boxed (function take_id []) [ copy mailbox ]
-        ⨾ block (
-            cond finishes
-              (future ≔ operand (copy boxed)
-                ⨾ call cx (function spare_context_id []) []
-                ⨾ loop (
-                    call polled (function bump_poll_id []) [ copy future, copy cx ]
-                    ⨾ which ≔ variant_of (copy polled)
-                    ⨾ switch (copy which) (arm [ 1 ] (exit 1 ⨾ skip) (otherwise skip))
-                    ⨾ skip)
-                ⨾ skip)
-              skip)
-        ⨾ call nothing (function discard_id [ known 2, known 7 ]) [ copy boxed ]
-        ⨾ return (constant unit 0)
-        ⨾ skip
-
---     let mut out = 0;
---     let mut future = Box::pin(bump(&mut out));
---     assert!(future.poll(cx).is_pending());
---     let mailbox = Mutex::new(Some(future));
---     join(&worker, &|| ());
---     out
-abbrev pub sends : (finishes : Bool) → Function
-sends finishes =
-    generic_fn
-      (over 0 (mailbox_terms ++ [ impl_term (worker_id finishes) [], impl_term idle_id [] ])) []
-      byte [ non_null, non_null, generic 2, generic 3, non_null, generic 1, int u32, generic 4,
-        generic 5, unit, byte, non_null ]
-      λ out mailbox made boxed future polled which slot mutex nothing result cx.
-        with_storage out byte (
-          with_storage mailbox (generic 5) (
-            store (at out byte) (constant byte 0)
-            ⨾ call made (function bump_id []) [ copy out ]
-            ⨾ call boxed (function boxed_id [ known 2 ]) [ copy made ]
-            ⨾ future ≔ operand (copy boxed)
-            ⨾ call cx (function spare_context_id []) []
-            ⨾ call polled (function bump_poll_id []) [ copy future, copy cx ]
-            ⨾ which ≔ variant_of (copy polled)
-            ⨾ switch (copy which) (arm [ 1 ] (abort user_abort ⨾ skip) (otherwise skip))
-            ⨾ slot ≔ construct (generic 4) 1 [ copy boxed ]
-            ⨾ call mutex (function mutex_new_id [ known 4, known 7 ]) [ copy slot ]
-            ⨾ store (at mailbox (generic 5)) (copy mutex)
-            ⨾ call nothing
-                (function join_id [ known 5, known 7, known 8, known 5, known 7, known 9 ])
-                [ copy mailbox, copy mailbox ]
-            ⨾ result ≔ load (at out byte)
-            ⨾ return (copy result)
-            ⨾ skip)
-          ⨾ skip)
-        ⨾ skip
+runs_on_each_target :
+    HasARun (λ chip. with_heap (sending true chip)) × HasARun λ chip. with_heap (sending false chip)
+runs_on_each_target = (refl, refl)

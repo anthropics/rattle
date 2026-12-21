@@ -1,145 +1,171 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With no join, a function owes nothing but a call's result.
+-- The steps of the loops over a body's statements and a switch's arms.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Meaning use operand_of, ty_of
-from Rattle.mir.types use rvalue-Operand as Operand
-from Rattle.recursion.specs.Lemmas.Levels use beyond
-from Rattle.recursion.specs.Views use around, ending_at, maybe_join
-from Rattle.recursion.types use owed-Join as Join, owed-Level as Level, owed-Walk as Walk
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use only_if
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Body, Statement, Ty, skip, ◌⨾◌
-from RattleLemmas.Options use IsSome
-from RattleRecursion.Owed use
-    Ending, Held, Holds, Owed, after_call, earlier, elsewhere, ending, held_by, holding, in_both,
-    is_first_test, is_same_type, is_truth, joined, joined_with, just_result, push, result, returned
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true
-use std.Option as maybe
-from std.Option use Option, none as None, some as Some
-from std.Path use refl, subst, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+use Rattle.mir.specs.Bodies as stored
+from Rattle.mir.specs.Bodies use append, arms_with, body_of
+from Rattle.mir.specs.Types.BodyArm use Arm
+from Rattle.recursion.specs.Lemmas.Bodies use append-skip, appended
+from Rattle.recursion.specs.Lemmas.Scopes use
+    advanced, advanced_then, counted_refl, counted_then, turning_earlier
+from Rattle.recursion.specs.Steps use
+    Advanced, Counted, Ended, Turning, TurningArms, TurningStatement, Writing, WritingArms,
+    WroteBody, WroteFirst
+from Rattle.recursion.types use turn-Turner as Turner
+from RattleLanguage.Syntax use Body, Operand, Statement, skip, switch, ◌⨾◌
+from RattleRecursion.Turning use
+    at_end, calls_in, calls_in_arms, calls_in_body, in_arm, in_cond, in_otherwise, in_switch
+from std.Bool use false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev IsAlone : Held → Type 0
-IsAlone (joined _) = ⊥
-IsAlone _ = ⊤
+pub starts_writing : (it : Turner) (depth : ℕ) (whole : Body) {written : Body}
+    → written ≡ skip
+    → Writing it it depth whole whole written
+starts_writing it depth whole empty = record {
+  advanced = advanced (counted_refl it _);
+  fewer = omega;
+  turns = λ later h. subst (λ front. Turning it depth whole (append front later)) (sym empty) h;
+}
 
-abbrev AreAlone : Holds → Type 0
-AreAlone holds = (local : ℕ) → IsAlone (holds.at local)
+mod _ {start now : Turner} {depth : ℕ} {whole rest written : Body}
+    (it : Writing start now depth whole rest written) where
+  pub finishes :
+      rest ≡ skip → Advanced start now (calls_in_body whole) × Turning start depth whole written
+  finishes empty = (it.advanced,
+      subst (Turning start depth whole) (append-skip written) (
+        it.turns skip (
+          subst (λ body. Turning now depth body skip) (sym empty)
+            (record { out = λ _ _ _. at_end }))))
 
-abbrev IsJust : maybe.Option Owed → Type 0
-IsJust (maybe.some (joined_with _)) = ⊥
-IsJust _ = ⊤
+  mod _ (first : Statement) (others : Body) (next : rest ≡ (first ⨾ others)) where
+    among : calls_in first + calls_in_body others ≤ calls_in_body whole
+    among = subst (λ body. calls_in_body body ≤ calls_in_body whole) next it.fewer
 
-abbrev EndsJust : Ending → Type 0
-EndsJust it = (holds : Holds) → AreAlone holds → IsJust (it holds)
+    pub ends_early : {later : Turner} {after : Body}
+        → Ended now later depth first others written after true
+        → Advanced start later (calls_in_body whole) × Turning start depth whole after
+    ends_early (counted, more, appends, turns) =
+        (advanced_then _ omega (omega only among) it.advanced (advanced counted),
+          subst (Turning start depth whole) (sym appends)
+            (it.turns more (subst (λ body. Turning now depth body more) (sym next) turns)))
 
-either : {A : Type 0} (P : A → Type 0) (test : Bool) (a b : A) → P a → P b → P (cond test a b)
-either _ true _ _ p _ = p
-either _ false _ _ _ q = q
+    pub goes_on : {middle later : Turner} {between after : Body}
+        → Ended now middle depth first others written between false
+        → WroteFirst middle later depth first others between after
+        → Writing start later depth whole others after
+    goes_on {after} (counted, same) wrote = record {
+      advanced =
+          advanced_then _ omega (omega only among)
+            (advanced_then (calls_in_body whole) omega omega it.advanced (advanced counted))
+            wrote.advanced;
+      fewer = omega only among;
+      turns = λ later h.
+          subst (Turning start depth whole)
+            (sym (
+              appended written (wrote.written ⨾ skip) later
+                (wrote.appends ∙ ap (λ front. append front (wrote.written ⨾ skip)) same) refl))
+            (it.turns (wrote.written ⨾ later) (
+              subst (λ body. Turning now depth body (wrote.written ⨾ later)) (sym next)
+                (turning_earlier counted depth (wrote.turns later h))));
+    }
 
-still_alone : (holds : Holds) (target : ℕ) (it : Held)
-    → AreAlone holds
-    → IsAlone it
-    → AreAlone (holding holds target it)
-still_alone holds target it all one local =
-    either IsAlone (eqb local target) it (holds.at local) one (all local)
+pub starts_arms : (it : Turner) (depth : ℕ) (whole : List Arm) {written : List Arm}
+    → written ≡ []
+    → (last new_last : stored.Body) → WritingArms it it depth whole whole written last new_last
+starts_arms it depth whole empty last new_last = record {
+  counted = counted_refl it _;
+  fewer = omega;
+  turns = λ later.
+      subst
+        (λ front.
+          TurningArms it depth (arms_with body_of whole last) (arms_with body_of later new_last)
+          → TurningArms it depth (arms_with body_of whole last)
+              (arms_with body_of (front ++ later) new_last))
+        (sym empty) λ h. h;
+}
 
-read_alone : (holds : Holds) (it : Syntax.Operand) → AreAlone holds → IsAlone (held_by holds it)
-read_alone _ (Syntax.copy local) all = all local
-read_alone holds (Syntax.constant ty bits) _ =
-    either IsAlone (is_truth holds.tested ty bits) result (earlier (Syntax.constant ty bits)) tt tt
+mod _ {start now : Turner} {depth : ℕ} {whole rest written : List Arm} {last new_last : stored.Body}
+    (it : WritingArms start now depth whole rest written last new_last) where
+  finishes_arms :
+      rest ≡ []
+      → Turning start depth (body_of last) (body_of new_last)
+      → TurningArms start depth (arms_with body_of whole last) (arms_with body_of written new_last)
+  finishes_arms empty h =
+      subst
+        (λ list.
+          TurningArms start depth (arms_with body_of whole last) (arms_with body_of list new_last))
+        (std.List.append-nil written)
+        (it.turns [] (
+          subst (λ list. TurningArms start depth (arms_with body_of list last) _) (sym empty)
+            (record { out = λ f describes same. in_otherwise (h.out f describes same) })))
 
-returns_just : (ty : Ty) (it : Held) → IsAlone it → IsJust (returned ty it)
-returns_just ty (earlier _) _ = by_test (is_same_type ty Ty.unit)
-  where
-    by_test : (test : Bool) → IsJust (only_if test just_result)
-    by_test true = tt
-    by_test false = tt
-returns_just _ result _ = tt
-returns_just _ (joined _) never = absurd never
+  pub next_arm : {later : Turner} (first new : Arm) (others after : List Arm)
+      → rest ≡ first ∷ others
+      → after ≡ written ++ new ∷ []
+      → new.keys ≡ first.keys
+      → WroteBody now later depth (body_of first.body) (Some new.body)
+      → WritingArms start later depth whole others after last new_last
+  next_arm first new others after next appends keys (counted, turns) =
+      let total = calls_in_arms (arms_with body_of whole last) in
+      let among : calls_in_body (body_of first.body) + calls_in_arms (arms_with body_of others last)
+          ≤ total =
+        subst (λ list. calls_in_arms (arms_with body_of list last) ≤ total) next it.fewer in
+      record {
+        counted = counted_then total omega (omega only among) it.counted counted;
+        fewer = omega only among;
+        turns = λ more h.
+            subst
+              (λ list.
+                TurningArms start depth (arms_with body_of whole last)
+                  (arms_with body_of list new_last))
+              (sym (ap (λ front. front ++ more) appends ∙ append_assoc written [ new ] more))
+              (it.turns (new ∷ more) (
+                coe 1 0
+                  (i.
+                    TurningArms start depth (arms_with body_of (next i) last)
+                      (arms_with body_of (record new { keys = keys i } ∷ more) new_last))
+                  (record {
+                    out = λ f describes same.
+                        in_arm first.keys
+                          ((turning_earlier it.counted depth turns).out f describes same)
+                          (h.out f describes same);
+                  })));
+      }
 
-both_just : (a b : maybe.Option Owed) → IsJust (in_both a b)
-both_just (maybe.some just_result) (maybe.some just_result) = tt
-both_just (maybe.some just_result) (maybe.some (joined_with _)) = tt
-both_just (maybe.some just_result) maybe.none = tt
-both_just (maybe.some (joined_with _)) _ = tt
-both_just maybe.none _ = tt
+last_arm_counts : (arms : List Arm) (last : stored.Body)
+    → calls_in_body (body_of last) ≤ calls_in_arms (arms_with body_of arms last)
+last_arm_counts [] _ = omega
+last_arm_counts (_ ∷ rest) last = omega only (last_arm_counts rest last)
 
-pushed_just : (next : Ending) (exits : ℕ → Ending)
-    → EndsJust next
-    → ((count : ℕ) → EndsJust (exits count))
-    → (count : ℕ) → EndsJust (push next exits count)
-pushed_just _ _ inner _ zero = inner
-pushed_just _ _ _ outer (suc count) = outer count
+abbrev pub Wrote : (start end : Turner) (depth : ℕ) (old new : Statement) → Type 0
+Wrote start end depth old new =
+    Counted start end (calls_in old) × TurningStatement start depth old new
 
-ends_just : (ty : Ty) (next : Ending) (exits : ℕ → Ending) (body : Body)
-    → EndsJust next
-    → ((count : ℕ) → EndsJust (exits count))
-    → EndsJust (ending maybe.none ty next exits body)
-ends_just _ _ _ skip p _ holds all = p holds all
-ends_just ty next exits (Syntax.assign target (Syntax.operand source) ⨾ rest) p q holds all =
-    ends_just ty next exits rest p q (holding holds target (held_by holds source))
-      (still_alone holds target (held_by holds source) all (read_alone holds source all))
-ends_just ty next exits (Syntax.block inner ⨾ rest) p q holds all =
-    let after = ending maybe.none ty next exits rest in
-    let later = ends_just ty next exits rest p q in
-    ends_just ty after (push after exits) inner later (pushed_just after exits later q) holds all
-ends_just ty next exits (Statement.cond test on_true on_false ⨾ rest) _ _ holds _ =
-    let arm = λ (body : Body) (truth : Bool).
-      ending maybe.none ty (ending maybe.none ty next exits rest) exits body
-        (record holds { tested = maybe.some truth }) in
-    either IsJust (is_first_test holds test) (in_both (arm on_true true) (arm on_false false))
-      maybe.none (both_just (arm on_true true) (arm on_false false)) tt
-ends_just ty next exits (Syntax.label _ ⨾ rest) p q holds all =
-    ends_just ty next exits rest p q holds all
-ends_just _ _ _ (Syntax.exit count ⨾ _) _ q holds all = q count holds all
-ends_just ty _ _ (Syntax.return source ⨾ _) _ _ holds all =
-    returns_just ty (held_by holds source) (read_alone holds source all)
-ends_just _ _ _ (Syntax.assign _ _ ⨾ _) _ _ _ _ = tt
-ends_just _ _ _ _ _ _ _ _ = tt
+mod _ {start middle end : Turner} {depth : ℕ} (test : Operand) where
+  pub wrote_cond : {a b : Body} (a' b' : stored.Body)
+      → WroteBody start middle depth a (Some a')
+      → WroteBody middle end depth b (Some b')
+      → Wrote start end depth
+          (Statement.cond test a b)
+          (Statement.cond test (body_of a') (body_of b'))
+  wrote_cond _ _ first second = (counted_then _ omega omega first.0 second.0,
+      record {
+        out = λ f describes same.
+            in_cond test (first.1.out f describes same)
+              ((turning_earlier first.0 depth second.1).out f describes same);
+      })
 
-abbrev LeadJust : Ending × (ℕ → Ending) → Type 0
-LeadJust it = EndsJust it.0 × ((count : ℕ) → EndsJust (it.1 count))
-
-mod _ (walk : Walk) (unjoined : walk.join ≡ None) where
-  just_at : (next : Ending) (exits : ℕ → Ending) (body : Body)
-      → LeadJust (next, exits)
-      → EndsJust (ending (maybe_join walk.join) (ty_of walk.result) next exits body)
-  just_at next exits body (p, q) = rw unjoined (ends_just (ty_of walk.result) next exits body p q)
-
-  beyond_just : (outer : Ending × (ℕ → Ending)) (level : maybe.Option Level)
-      → LeadJust outer
-      → LeadJust (beyond walk outer level)
-  beyond_just (next, exits) (maybe.some (Level.Rest rest)) p =
-      (just_at next exits (body_of rest) p, p.1)
-  beyond_just (next, exits) (maybe.some Level.Block) (p, q) = (p, pushed_just next exits p q)
-  beyond_just (_, exits) (maybe.some Level.Loop) (_, q) =
-      (λ _ _. tt, pushed_just elsewhere exits (λ _ _. tt) q)
-  beyond_just _ maybe.none _ = (λ _ _. tt, λ _ _ _. tt)
-
-  around_just : (depth : ℕ) → LeadJust (around walk depth)
-  around_just zero = (λ _ _. tt, λ _ _ _. tt)
-  around_just (suc depth) =
-      beyond_just (around walk depth) (get_elem? walk.levels depth) (around_just depth)
-
-pub has_join : (walk : Walk) (depth destination : ℕ) (rest : Body) (other : Operand)
-    → ending_at walk depth rest (after_call destination)
-      ≡ maybe.some (joined_with (operand_of other))
-    → IsSome walk.join
-has_join walk depth destination rest other found = by_join walk.join refl
-  where
-    by_join : (it : Option Join) → walk.join ≡ it → IsSome walk.join
-    by_join (Some _) p = rw p
-    by_join None p =
-        let outer = around walk depth in
-        absurd (
-          subst IsJust found (
-            just_at walk p outer.0 outer.1 rest (around_just walk p depth) (after_call destination)
-              λ local.
-                either IsAlone (eqb local destination) result (earlier (Syntax.copy local)) tt tt))
+  pub wrote_switch : (whole written : List Arm) (last new_last : stored.Body)
+      → WritingArms start middle depth whole [] written last new_last
+      → WroteBody middle end depth (body_of last) (Some new_last)
+      → Wrote start end depth
+          (switch test (arms_with body_of whole last))
+          (switch test (arms_with body_of written new_last))
+  wrote_switch whole _ last _ first second =
+      let arms = finishes_arms first refl (turning_earlier first.counted depth second.1) in
+      (counted_then _ omega (last_arm_counts whole last) first.counted second.0,
+        record { out = λ f describes same. in_switch test (arms.out f describes same) })

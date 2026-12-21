@@ -1,181 +1,227 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Subsemigroup`.
+-- What the library has under `Subsemiring`.
 
-pub from mathlib.Algebra.Group.Subgroup.Even.Subsemigroup use coe-square, mem-square
-unfoldable pub from mathlib.Algebra.Group.Subgroup.Even.Subsemigroup use square
-pub from mathlib.Algebra.Group.Subgroup.Order.Subsemigroup use StrictMono-top_equiv
-pub from mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup use
-    closure-empty, closure-eq, closure-eq_of_le, closure-i_union, closure-le,
-    closure-singleton-le_iff_mem, closure-union, closure-univ, closure_induction,
-    closure_induction₂, closure_mono, coe-i_inf, coe-s_inf, complete_lattice, dense_induction,
-    i_sup-eq-closure, inf_set, mem-closure, mem-closure_of_mem, mem-i_inf, mem-i_sup, mem-s_inf,
-    not_mem_of_not_mem-closure, subset-closure
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup use closure, gi
-pub from mathlib.Algebra.Group.Subsemigroup.Defs use Subsemigroup
-pub from mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup use
-    Subsingleton-of_Subsingleton, coded, coe-Set-mk, coe-bot, coe-copy, coe-inf, coe-of_class,
-    coe-top, copy-eq, ext, ext_iff, has_bot, has_min, has_top, inhabited, mem-carrier, mem-inf,
-    mem-mk, mem-top, mk, mk-eq-bot, mk-eq-top, mk-le-mk, mul-mem, mul-mem', mul_mem_class,
-    nontrivial, not_mem-bot, partial_order, set_like
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup use copy, of_class
-pub from mathlib.Algebra.Group.Subsemigroup.Lemmas.Subsemigroup use
-    coe-i_sup-eq-i_union-Finset-coe-bi_sup
-pub from mathlib.Algebra.Group.Subsemigroup.Membership.Subsemigroup use
-    IsMulCommutative-i_sup, coe-i_sup_of_Directed, coe-s_sup_of_DirectedOn, i_sup_induction,
-    i_sup_induction', is_mul_commutative_i_sup, mem-bi_sup_of_DirectedOn, mem-i_sup_of_Directed,
-    mem-i_sup_of_mem, mem-i_sup_prop, mem-s_sup_of_DirectedOn, mem-s_sup_of_mem, mem-sup_left,
-    mem-sup_right, mul-mem-sup
-pub from mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup use
-    coe-op, coe-unop, equiv_op_apply_coe, equiv_op_symm_apply_coe, le-op_iff, mem-op, mem-unop,
-    op-Injective, op-bot, op-closure, op-eq-bot, op-eq-top, op-i_inf, op-i_sup, op-inf,
-    op-le-op_iff, op-le_iff, op-s_inf, op-s_sup, op-sup, op-top, op-unop, op_equiv_apply,
-    op_equiv_symm_apply, op_inj, unop-Injective, unop-bot, unop-closure, unop-eq-bot, unop-eq-top,
-    unop-i_inf, unop-i_sup, unop-inf, unop-le-unop_iff, unop-op, unop-s_inf, unop-s_sup, unop-sup,
-    unop-top, unop_inj
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup use
-    equiv_op, op, op_equiv, unop
-pub from mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup use
-    Monotone-comap, Monotone-map, apply_coe-mem-map, bot-prod-bot, closure-closure-coe-preimage,
-    coe-comap, coe-equiv_map_of_injective_apply, coe-map, coe-prod, coe-to_add_subsemigroup_apply,
-    coe-to_add_subsemigroup_symm_apply, comap-Injective_of_Surjective,
-    comap-StrictMono_of_Surjective, comap-Surjective_of_Injective, comap-comap,
-    comap-equiv-eq-map_symm, comap-i_inf, comap-i_inf-map_of_Injective,
-    comap-i_sup-map_of_Injective, comap-id, comap-inf, comap-inf-map_of_Injective,
-    comap-le-comap_iff_of_Surjective, comap-map-comap, comap-map-eq_of_Injective,
-    comap-sup-map_of_Injective, comap-top, eq-top_iff', gc-map-comap, le-comap-map,
-    le-comap_of_map-le, le-prod_iff, map-Injective_of_Injective, map-StrictMono_of_Injective,
-    map-Surjective_of_Surjective, map-bot, map-comap-eq, map-comap-eq_of_Surjective,
-    map-comap-eq_self, map-comap-le, map-comap-map, map-equiv-eq-comap_symm, map-equiv-top,
-    map-i_inf, map-i_inf-comap_of_Surjective, map-i_sup, map-i_sup-comap_of_Surjective, map-id,
-    map-inf, map-inf-comap_of_Surjective, map-le-map_iff_of_Injective, map-le_iff_le-comap,
-    map-le_of_le-comap, map-map, map-sup, map-sup-comap_of_Surjective, mem-comap, mem-map,
-    mem-map-equiv, mem-map_iff_mem, mem-map_of_mem, mem-prod, prod-eq-top_iff, prod-top, prod_mono,
-    range-subtype, srange-fst, srange-snd, to_add_subsemigroup', to_add_subsemigroup'-closure,
-    to_add_subsemigroup-closure, top-prod, top-prod-top, top_equiv-to_mul_hom, top_equiv_apply,
+unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subsemiring use
+    closure_equiv_adjoin_nat
+pub from mathlib.Algebra.Ring.Subring.Defs.Subsemiring use to_subring-to_subsemiring
+unfoldable pub from mathlib.Algebra.Ring.Subring.Defs.Subsemiring use to_subring
+pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use
+    IsMulCommutative-closure, IsMulCommutative-i_sup, List-prod-mem, List-sum-mem,
+    Multiset-prod-mem, Multiset-sum-mem, center-comm_semiring, center-comm_semiring', center-eq-top,
+    center-le-centralizer, center-prod, center-smul_comm_class_left, center-smul_comm_class_right,
+    center-to_submonoid, center_congr_apply_coe, center_congr_symm_apply_coe,
+    center_to_mul_opposite_apply_coe, center_to_mul_opposite_symm_apply_coe,
+    centralizer-centralizer-centralizer, centralizer-eq-top_iff_subset, centralizer-le,
+    centralizer-to_submonoid, centralizer-univ, closure-AddSubmonoid-closure,
+    closure-Submonoid-closure, closure-empty, closure-eq, closure-eq_of_le, closure-i_union,
+    closure-insert-nat_cast, closure-insert-one, closure-insert-zero, closure-le,
+    closure-le-centralizer-centralizer, closure-s_union, closure-singleton-nat_cast,
+    closure-singleton-one, closure-singleton-zero, closure-union, closure-univ, closure_induction,
+    closure_induction₂, closure_mono, coe-bot, coe-center, coe-centralizer, coe-closure-eq,
+    coe-comap, coe-equiv_map_of_injective_apply, coe-i_inf, coe-i_sup_of_Directed, coe-map,
+    coe-prod, coe-s_inf, coe-s_sup_of_DirectedOn, comap-center-le-center, comap-comap,
+    comap-equiv-eq-map_symm, comap-i_inf, comap-inf, comap-map-eq_self_of_Injective,
+    comap-to_submonoid, comap-top, complete_lattice, decidable_mem_center, distrib_mul_action,
+    eq-top_iff', faithful_smul, faithful_smul_subtype_mem, gc-map-comap, has_bot, has_module,
+    inclusion-Injective, inf_set, inhabited, is_mul_commutative_closure, is_mul_commutative_i_sup,
+    is_scalar_tower, le-centralizer-centralizer, map-bot, map-center-eq, map-center-le-center,
+    map-comap-eq, map-comap-eq_self, map-comap-eq_self_of_Surjective, map-equiv-eq-comap_symm,
+    map-i_inf, map-i_sup, map-id, map-inf, map-le_iff_le-comap, map-map, map-sup, map-to_submonoid,
+    mem-bot, mem-center_iff, mem-centralizer_iff, mem-closure, mem-closure_iff,
+    mem-closure_iff_exists_List, mem-closure_of_mem, mem-comap, mem-i_inf, mem-i_sup_of_Directed,
+    mem-map, mem-map-equiv, mem-prod, mem-s_inf, mem-s_sup_of_DirectedOn, module_subtype_mem,
+    mul_action, mul_action_with_zero, mul_action_with_zero_subtype_mem, mul_distrib_mul_action,
+    mul_semiring_action_subtype_mem, not_mem_of_not_mem-closure, prod-bot-sup-bot-prod, prod-mem,
+    prod-top, prod_mono, prod_mono_left, prod_mono_right, range-fst, range-snd, range_s-subtype,
+    s_inf-to_add_submonoid, s_inf-to_submonoid, smul, smul_comm_class_center_right,
+    smul_comm_class_left, smul_comm_class_right, smul_comm_class_subtype_mem_center, smul_def,
+    smul_with_zero, smul_with_zero_subtype_mem, subset-closure, sum-mem,
+    to_add_submonoid-StrictMono, to_add_submonoid-StrictMono-gcongr, to_add_submonoid_mono,
+    to_add_submonoid_mono-gcongr, to_submonoid-StrictMono, to_submonoid-StrictMono-gcongr,
+    to_submonoid_mono, to_submonoid_mono-gcongr, top-prod, top-prod-top, top_equiv_apply,
     top_equiv_symm_apply_coe
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup use
-    comap, equiv_map_of_injective, gci_map_comap, gi_map_comap, inclusion, map, prod, prod_equiv,
-    to_add_subsemigroup, top_equiv
-pub from mathlib.Analysis.Normed.Field.UnitBall.Subsemigroup use mem-unit_ball
-unfoldable pub from mathlib.Analysis.Normed.Field.UnitBall.Subsemigroup use
-    unit_ball, unit_closed_ball
-pub from mathlib.GroupTheory.Finiteness.Subsemigroup use
-    IsMulFg-iff, IsMulFg-iff_Finite, IsMulFg-top_iff, exists_Finite_of_IsMulFg, exists_of_IsMulFg,
-    is_mul_fg_subtype_mem_map, is_mul_fg_subtype_mem_top
-pub from mathlib.GroupTheory.Submonoid.Center.Subsemigroup use
-    center_congr_apply_coe, center_congr_symm_apply_coe, center_to_mul_opposite_apply_coe,
-    center_to_mul_opposite_symm_apply_coe
-unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Subsemigroup use
-    center_congr, center_to_mul_opposite
-pub from mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup use
-    center-comm_semigroup, center-eq-top, decidable_mem_center, mem-center_iff
-unfoldable pub from mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup use center
-pub from mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup use
-    IsMulCommutative-closure, center-le-centralizer, centralizer-eq-top_iff_subset, centralizer-le,
-    centralizer-univ, closure-le-centralizer-centralizer, coe-centralizer,
-    decidable_mem_centralizer, is_mul_commutative_closure, mem-centralizer_iff
-unfoldable pub from mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup use centralizer
-pub from mathlib.GroupTheory.Subsemigroup.Lemmas.Subsemigroup use center-prod
-pub from mathlib.RingTheory.Idempotents.Subsemigroup use
-    mem-corner_iff, mem-corner_iff_mem-range-mul_left, mem-corner_iff_mem-range-mul_right,
-    mem-corner_iff_mul_left, mem-corner_iff_mul_right
-unfoldable pub from mathlib.RingTheory.Idempotents.Subsemigroup use corner
-pub from mathlib.RingTheory.NonUnitalSubsemiring.Basic.Subsemigroup use
-    non_unital_subsemiring_closure-coe, non_unital_subsemiring_closure-eq-closure,
-    non_unital_subsemiring_closure-to_add_submonoid
-unfoldable pub from mathlib.RingTheory.NonUnitalSubsemiring.Basic.Subsemigroup use
-    non_unital_subsemiring_closure
-pub from mathlib.Topology.Algebra.Monoid.Subsemigroup use
-    IsClosed-topological_closure, coe-topological_closure, continuous_mul,
-    is_mul_commutative_topological_closure, le-topological_closure, separately_continuous_mul,
-    top-closure-mul_self_subset, topological_closure_minimal, topological_closure_mono
-unfoldable pub from mathlib.Topology.Algebra.Monoid.Subsemigroup use topological_closure
+unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use
+    center, center_congr, center_to_mul_opposite, centralizer, closure, comap,
+    equiv_map_of_injective, gi, inclusion, map, prod, prod_equiv, top_equiv
+pub from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring
+pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use
+    add-mem, add-mem', coded, coe-Set-mk, coe-add, coe-carrier-to_submonoid, coe-copy, coe-inf,
+    coe-mk', coe-mul, coe-of_class, coe-one, coe-pow, coe-subtype, coe-to_add_submonoid,
+    coe-to_non_unital_subsemiring, coe-to_submonoid, coe-top, coe-zero, copy-eq, copy-to_submonoid,
+    ext, ext_iff, has_min, has_top, mem-carrier, mem-inf, mem-mk, mem-mk', mem-to_add_submonoid,
+    mem-to_non_unital_subsemiring, mem-to_submonoid, mem-top, mk, mk'-to_add_submonoid,
+    mk'-to_submonoid, mul-mem, no_zero_divisors, nontrivial, nsmul-mem, one-mem,
+    one-mem-to_non_unital_subsemiring, partial_order, pow-mem, set_like, subsemiring_class,
+    subtype-Injective, subtype_apply, to_add_submonoid, to_add_submonoid-Injective,
+    to_comm_semiring, to_non_assoc_semiring, to_non_unital_subsemiring,
+    to_non_unital_subsemiring-Injective, to_non_unital_subsemiring-to_subsemiring,
+    to_non_unital_subsemiring_inj, to_semiring, to_submonoid-Injective, zero-mem, zero-mem'
+unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use
+    copy, inf, mk', of_class, subtype, top
+pub from mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring use
+    add_equiv_op_apply_coe, add_equiv_op_symm_apply_coe, coe-op, coe-unop, le-op_iff, mem-op,
+    mem-unop, mop_ring_equiv_op_apply_coe, mop_ring_equiv_op_symm_apply, op-Injective, op-bot,
+    op-closure, op-eq-bot, op-eq-top, op-i_inf, op-i_sup, op-inf, op-le-op_iff, op-le_iff, op-s_inf,
+    op-s_sup, op-sup, op-to_submonoid, op-top, op-unop, op_equiv_apply, op_equiv_symm_apply, op_inj,
+    ring_equiv_op_mop_apply, ring_equiv_op_mop_symm_apply_coe, unop-Injective, unop-bot,
+    unop-closure, unop-eq-bot, unop-eq-top, unop-i_inf, unop-i_sup, unop-inf, unop-le-unop_iff,
+    unop-op, unop-s_inf, unop-s_sup, unop-sup, unop-to_submonoid, unop-top, unop_inj
+unfoldable pub from mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring use
+    add_equiv_op, mop_ring_equiv_op, op, op_equiv, ring_equiv_op_mop, unop
+pub from mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring use
+    coe_nonneg, mem_nonneg, nonneg_to_add_submonoid, to_is_ordered_ring, to_is_strict_ordered_ring
+unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring use nonneg
+pub from mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring use
+    coe-i_sup-eq-i_union-Finset-coe-bi_sup, coe_pointwise_smul, covariant_class,
+    le_pointwise_smul_iff₀, mem-inv_pointwise_smul_iff, mem-inv_pointwise_smul_iff₀,
+    mem-smul_pointwise_iff_exists, mem_pointwise_smul_iff_inv-smul-mem,
+    mem_pointwise_smul_iff_inv-smul-mem₀, pointwise_central_scalar, pointwise_mul_action,
+    pointwise_smul-le_iff₀, pointwise_smul-le_pointwise_smul_iff,
+    pointwise_smul-le_pointwise_smul_iff₀, pointwise_smul-subset_iff,
+    pointwise_smul-to_add_submonoid, pointwise_smul_def, smul-bot, smul-closure,
+    smul-mem_pointwise_smul, smul-mem_pointwise_smul_iff, smul-mem_pointwise_smul_iff₀, smul-sup,
+    subset_pointwise_smul_iff
+pub from mathlib.Algebra.Ring.SumsOfSquares.Subsemiring use
+    closure-IsSquare, coe-sum_sq, mem-sum_sq, sum_sq-to_non_unital_subsemiring
+unfoldable pub from mathlib.Algebra.Ring.SumsOfSquares.Subsemiring use sum_sq
+pub from mathlib.Data.Matrix.Basic.Subsemiring use coe-matrix
+unfoldable pub from mathlib.Data.Matrix.Basic.Subsemiring use matrix
+pub from mathlib.RingTheory.GradedAlgebra.Homogeneous.Subsemiring.Subsemiring use
+    IsHomogeneous-iff_forall_subset, IsHomogeneous-iff_subset-i_inter, homogeneous_core_mono,
+    to_subsemiring-homogeneous_core-le
+unfoldable pub from mathlib.RingTheory.GradedAlgebra.Homogeneous.Subsemiring.Subsemiring use
+    homogeneous_core
+pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.Subsemiring use IsLocalRing-of_IsUnit
+pub from mathlib.Topology.Algebra.Ring.Basic.Subsemiring use
+    IsClosed-topological_closure, continuous_smul, is_mul_commutative_topological_closure,
+    le-topological_closure, semitopological_semiring, topological_closure-coe,
+    topological_closure_minimal, topological_closure_mono, topological_semiring
+unfoldable pub from mathlib.Topology.Algebra.Ring.Basic.Subsemiring use topological_closure
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Subgroup.Even.Subsemigroup.coe-square,
-    mathlib.Algebra.Group.Subgroup.Even.Subsemigroup.mem-square,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.closure-empty,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.closure-eq,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.closure-le,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.closure-univ,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.coe-i_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.coe-s_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.mem-i_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.mem-s_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.subset-closure,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.coe-Set-mk,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.coe-bot,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.coe-copy,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.coe-inf,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.coe-of_class,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.coe-top,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mem-carrier,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mem-inf,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mem-mk,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mem-top,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mk-eq-bot,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mk-eq-top,
-    mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup.mk-le-mk,
-    mathlib.Algebra.Group.Subsemigroup.Membership.Subsemigroup.mem-i_sup_prop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.coe-op,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.coe-unop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.equiv_op_apply_coe,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.equiv_op_symm_apply_coe,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.mem-op,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.mem-unop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op-eq-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op-eq-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op-le-op_iff,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op-unop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op_equiv_apply,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op_equiv_symm_apply,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.op_inj,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop-eq-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop-eq-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop-le-unop_iff,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop-op,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup.unop_inj,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.closure-closure-coe-preimage,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.coe-comap,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.coe-equiv_map_of_injective_apply,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.coe-map,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.coe-to_add_subsemigroup_apply,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.coe-to_add_subsemigroup_symm_apply,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.comap-id,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.comap-map-comap,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.comap-top,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.map-bot,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.map-comap-map,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.map-equiv-top,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.map-id,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.mem-comap,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.mem-map,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.mem-map_iff_mem,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.range-subtype,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.srange-fst,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.srange-snd,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.top-prod-top,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.top_equiv-to_mul_hom,
-    mathlib.Algebra.Group.Subsemigroup.Operations.Subsemigroup.top_equiv_apply,
-    mathlib.Analysis.Normed.Field.UnitBall.Subsemigroup.mem-unit_ball,
-    mathlib.GroupTheory.Finiteness.Subsemigroup.IsMulFg-top_iff,
-    mathlib.GroupTheory.Submonoid.Center.Subsemigroup.center_congr_apply_coe,
-    mathlib.GroupTheory.Submonoid.Center.Subsemigroup.center_congr_symm_apply_coe,
-    mathlib.GroupTheory.Submonoid.Center.Subsemigroup.center_to_mul_opposite_apply_coe,
-    mathlib.GroupTheory.Submonoid.Center.Subsemigroup.center_to_mul_opposite_symm_apply_coe,
-    mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup.center-eq-top,
-    mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup.centralizer-eq-top_iff_subset,
-    mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup.centralizer-univ,
-    mathlib.GroupTheory.Subsemigroup.Centralizer.Subsemigroup.coe-centralizer)
+pub ruleset simps = (mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.center-eq-top,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.center-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.center_congr_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.center_congr_symm_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.center_to_mul_opposite_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.center_to_mul_opposite_symm_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.centralizer-centralizer-centralizer,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.centralizer-eq-top_iff_subset,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.centralizer-univ,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-AddSubmonoid-closure,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-Submonoid-closure,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-empty,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-eq,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-insert-nat_cast,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-insert-one,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-insert-zero,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-le,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-singleton-nat_cast,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-singleton-one,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-singleton-zero,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure-univ,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-center,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-centralizer,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-comap,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-equiv_map_of_injective_apply,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-i_inf,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-map,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.coe-s_inf,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.comap-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.comap-top,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.map-bot,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.map-center-eq,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.map-id,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.map-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.mem-comap,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.mem-i_inf,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.mem-map,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.mem-s_inf,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.prod-bot-sup-bot-prod,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.range-fst,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.range-snd,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.range_s-subtype,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.s_inf-to_add_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.s_inf-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.subset-closure,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.top-prod-top,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.top_equiv_apply,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-Set-mk,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-carrier-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-copy,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-inf,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-mk',
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-of_class,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-subtype,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-to_non_unital_subsemiring,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.coe-top,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.copy-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mem-inf,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mem-mk,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mem-mk',
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mem-to_non_unital_subsemiring,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mem-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mem-top,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mk'-to_add_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.mk'-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring.subtype_apply,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.add_equiv_op_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.add_equiv_op_symm_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.coe-op,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.coe-unop,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.mem-op,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.mem-unop,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.mop_ring_equiv_op_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.mop_ring_equiv_op_symm_apply,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-bot,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-eq-bot,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-eq-top,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-le-op_iff,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-top,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op-unop,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op_equiv_apply,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op_equiv_symm_apply,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.op_inj,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.ring_equiv_op_mop_apply,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.ring_equiv_op_mop_symm_apply_coe,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-bot,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-eq-bot,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-eq-top,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-le-unop_iff,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-op,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-to_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop-top,
+    mathlib.Algebra.Ring.Subsemiring.MulOpposite.Subsemiring.unop_inj,
+    mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring.coe_nonneg,
+    mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring.mem_nonneg,
+    mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring.nonneg_to_add_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.coe_pointwise_smul,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.pointwise_smul-le_pointwise_smul_iff,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.pointwise_smul-le_pointwise_smul_iff₀,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.pointwise_smul-to_add_submonoid,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.smul-bot,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.smul-mem_pointwise_smul_iff,
+    mathlib.Algebra.Ring.Subsemiring.Pointwise.Subsemiring.smul-mem_pointwise_smul_iff₀,
+    mathlib.Algebra.Ring.SumsOfSquares.Subsemiring.closure-IsSquare,
+    mathlib.Algebra.Ring.SumsOfSquares.Subsemiring.coe-sum_sq,
+    mathlib.Algebra.Ring.SumsOfSquares.Subsemiring.mem-sum_sq,
+    mathlib.Algebra.Ring.SumsOfSquares.Subsemiring.sum_sq-to_non_unital_subsemiring,
+    mathlib.Data.Matrix.Basic.Subsemiring.coe-matrix,
+    mathlib.Topology.Algebra.Ring.Basic.Subsemiring.topological_closure-coe)
 
-pub ruleset gcongr = (mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.closure_mono,
-    mathlib.Topology.Algebra.Monoid.Subsemigroup.topological_closure_mono)
+pub ruleset gcongr = (mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure_mono,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.prod_mono,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.to_add_submonoid-StrictMono-gcongr,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.to_add_submonoid_mono-gcongr,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.to_submonoid-StrictMono-gcongr,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.to_submonoid_mono-gcongr,
+    mathlib.Topology.Algebra.Ring.Basic.Subsemiring.topological_closure_mono)
 
-pub ruleset grw_rules = (mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup.closure_mono,
-    mathlib.Topology.Algebra.Monoid.Subsemigroup.topological_closure_mono)
+pub ruleset grw_rules = (mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.closure_mono,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.prod_mono,
+    mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring.to_add_submonoid_mono-gcongr,
+    mathlib.Topology.Algebra.Ring.Basic.Subsemiring.topological_closure_mono)

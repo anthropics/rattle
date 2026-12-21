@@ -1,352 +1,407 @@
--- Copyright (c) 2020 Markus Himmel. All rights reserved.
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ideals in product rings
+-- # Pure ideals
 --
--- For commutative rings `R` and `S` and ideals I ≤ R, J ≤ S, we define `Ideal.prod I J` as the
--- product I × J, viewed as an ideal of `R × S`. In `Ideal.Ideal-prod-eq` we show that every ideal
--- of `R × S` is of this form. Furthermore, we show that every prime ideal of `R × S` is of the form
--- p × S or R × p, where `p` is a prime ideal.
+-- An ideal `I` of a ring `R` is called pure if `R ⧸ I` is flat over `R`
+-- (see [Stacks 04PR](https://stacks.math.columbia.edu/tag/04PR)). In this file we show
+-- some properties of such ideals.
+--
+-- ## Main results and definitions
+--
+-- - `Ideal.Pure`: An ideal `I` of `R` is pure if `R ⧸ I` is `R`-flat.
+-- - `Ideal.inf-eq-mul_of_Pure`: If `I` is pure, `I ⊓ J ≡ I * J` for every ideal `J`.
+-- - `Ideal.Pure.of_inf-eq-mul`: If for any f.g. ideal `J`, the equality `I ⊓ J ≡ I * J` holds, then
+--   `I` is pure.
+-- - `Ideal.zero_locus_inj_of_Pure`: If `I` and `J` are pure ideals such that V(I) = V(J), then
+--   `I ≡ J`.
 
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, add-zero, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
-from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
-from mathlib.Algebra.Module.Defs use Semiring-to_module
-from mathlib.Algebra.Notation.Defs use Zero-nonempty
-from mathlib.Algebra.Ring.Defs use
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Semiring, Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Prod.RingEquiv
+from mathlib.Algebra.Algebra.Operations use Submodule-has_smul, Submodule-mul
+from mathlib.Algebra.Algebra.Prod use Prod-algebra
+from mathlib.Algebra.Group.Idempotent use IsIdempotentElem
+use mathlib.Algebra.Group.Monoid.CommMonoid
+use mathlib.Algebra.Group.Semigroup.CommSemigroup
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring, Pi-semiring
+from mathlib.Algebra.Ring.Prod use Prod-semiring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Function use Injectiveᵖ
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Set.Defs use Set, Set-has_empty_collection
-from mathlib.Data.Set.Operations use ◌×ˢ◌
-from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, pairs, ring_homs, semirings, submodules
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Defs.Lattice use inf-le-inf
-from mathlib.Order.Defs.PartialOrder use le_refl
-from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Data.Set.Defs.Set
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
+from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-distrib_mul_action,
+    Submodule-Quotient-has_module, Submodule-Quotient-has_smul_ring, Submodule-has_quotient
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+use mathlib.Logic.Function.Defs.Function
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Algebra-id, Algebra-to_module, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, IsScalarTower-left, IsScalarTower-right,
+    IsScalarTower-to_smul_comm_class, IsUnit, LinearEquiv-coded, LinearEquiv-equiv_like,
+    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, Monoid-to_mul_action, MulAction,
+    MulZeroOneClass-to_mul_one_class, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Prod-add_comm_monoid,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
+    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomCompTriple-ids,
+    RingHomInvPair-ids, RingHomSurjective-ids, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    Semiring-to_non_unital_semiring, SubNegMonoid-to_sub, Submodule, Submodule-add_comm_group,
+    Submodule-coded, Submodule-complete_lattice, Submodule-has_bot, Submodule-has_min,
+    Submodule-has_module, Submodule-has_top, Submodule-inf_set, Submodule-partial_order,
+    Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort,
+    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
+    TensorProduct-has_smul, add-sub_cancel, algebra_map, distrib_of_semiring, dvd_refl, mul-one,
+    mul-sub, mul_comm, mul_zero_one_class_of_semiring, smul-eq-mul, sub-add_cancel, sub_self,
+    ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∙ₛ◌, ◌≃ₗ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, in_all, in_eq, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, sym,
-    ∃, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Maps use Ideal-map_is_prime_of_equiv
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-mere
-from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing, IsPrincipalIdealRing-principal
-use mathlib.RingTheory.Ideal.Span.IsPrincipalIdealRing
+    Coded, El-coded, El-encodes, El-mere, ap, ap₂, dec, fun_ext⁻, in_all, in_eq, in_false, obtain,
+    refl, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω, ∃, ∥∥₁_mere, ≡_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌,
+    ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_lattice, EquivLike-to_embedding_like, EquivLike-to_fun_like,
+    Injective, Lattice-to_semilattice_inf, PartialOrder-to_preorder, Preorder-to_le, Set,
+    Set-Elem-sort, Set-has_membership, SetLike-has_membership, i_inf-le_of_le, inf_comm,
+    inf_of_le_left, le-i_inf_iff, le_antisymm, le_antisymm_iff, le_refl, le_rfl, le_trans, ⊤, ⊥ₒ,
+    ◌∘◌, ｛◌｝ˢ
+from mathlib.RingTheory.Flat.Basic use Module-Flat-mere, Module-Flat-of_free
+use mathlib.RingTheory.Ideal.Maps.Pi
+from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-ring
+from mathlib.RingTheory.Ideal.Quotient.Operations use
+    Ideal-Quotient-is_scalar_tower, Ideal-algebra_quotient
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
+from mathlib.RingTheory.Localization.Defs use Localization-is_localization
+use mathlib.RingTheory.Localization.Defs.IsLocalization
+from mathlib.RingTheory.OreLocalization.Ring use
+    OreLocalization-algebra, OreLocalization-comm_semiring
+use mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum
+from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum-coded, PrimeSpectrum-is_prime
 use std.Logic.Iff
-use std.Logic.Or
+mod AlgEquiv where
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use to_linear_equiv
+  pub from mathlib.RingTheory.Idempotents.AlgEquiv use prod_quotient_of_is_idempotent_elem
+
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one
+
+  pub mod TensorProduct where
+    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use tmul-one-eq-one-tmul
 
 pub mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use add-mem, ext, mul-mem_left, zero-mem
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use ne-top_iff_one
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
-      comap_mono, comap·, map-map, map-span, map_is_prime_of_equiv, map_mono, map·, mem-comap,
-      mem-map_iff_of_Surjective
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span_mono
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, map
+  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use add-mem
+  pub from mathlib.RingTheory.Ideal.IdempotentFg.Ideal use IsIdempotentElem-iff_of_Fg
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
+      mem-mul-span-singleton, mul-le-inf, mul-le_left, smul-eq-mul
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, one-not_mem
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
+  pub from mathlib.RingTheory.LocalProperties.Basic.Ideal use i_inf-ker-le
+  unfoldable pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
 
-  pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use iff, intro, mem-or-mem, ne-top
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk, mk-Surjective, mk-eq-mk
+    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use algebra_map-eq
 
-pub mod Prod where
-  pub from mathlib.Algebra.Notation.Prod.Prod use mk-eq-zero, mk-mul-mk
-  pub from mathlib.Base.Data.Prod use mk
-  pub from mathlib.Data.Prod.Basic.Prod use fst-Surjective, snd-Surjective
-  pub from mathlib.Order.Basic.Prod use mk-le-mk
+mod IsIdempotentElem where
+  pub from mathlib.Algebra.Group.Idempotent.IsIdempotentElem use fold, «unfold»
+  pub from mathlib.Algebra.Ring.Idempotent.IsIdempotentElem use one-sub
 
-pub mod RingHom where
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
-  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use fst, prod, prod_map, snd
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coe-comp, ext, map-smul
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot, le-ker_iff_map
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, l_tensor-tmul
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, inl, prod
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use not-Nonempty_iff_eq-empty
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty
-  pub from mathlib.Data.Set.Prod.Set use
-      fst-image-prod, fst-image-prod-subset, prod-empty, prod_mono, singleton-prod-singleton,
-      snd-image-prod, snd-image-prod-subset
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+mod Module where
+  pub from mathlib.RingTheory.Flat.Basic.Module use Flat, Flatᵖ
+
+  pub mod Flat where
+    pub from mathlib.RingTheory.Flat.Basic.Module.Flat use
+        l_tensor_preserves_Injective-LinearMap, of_LinearEquiv, of_retract
+    pub from mathlib.RingTheory.Flat.Tensor.Module.Flat use iff_l_tensor-Injective
+
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-mul, map-zero
+  pub from mathlib.Algebra.Ring.Pi.RingHom use pi
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker, ker·, mem-ker
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-inf, mem-top
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipal, span-empty
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use has_module
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-inf
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use Injective-subtype, subtype
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
+      comap, map, map-comap-subtype, map-le-map_iff_of_Injective, map-le_iff_le-comap
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top, range-subtype
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use
+      ker-map_q, ker-mk_q, map_q, map_q_apply
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-singleton_self
+  pub from mathlib.RingTheory.Ideal.Operations.Submodule use map-smul''
 
-  pub mod IsPrincipal where
-    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use
-        generator, intro, span-singleton-generator
+  pub mod Quotient where
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
-mod Root where
-  pub from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use rid, rid_symm_apply
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use ext'
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use smul-tmul'
+  pub from mathlib.LinearAlgebra.TensorProduct.Quotient.TensorProduct use
+      quot_tensor_equiv_quot_smul, quot_tensor_equiv_quot_smul-mk-one-tmul
 
-pub mod Ideal where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ (I : Ideal R) (J : Ideal S) where
-    -- I × J as an ideal of `R × S`.
-    unfoldable pub prod : Ideal (R × S)
-    prod = comap· (RingHom.fst R S) I ⊓ comap· (RingHom.snd R S) J
-
-    pub coe-prod : ⟦ prod ⟧ ≡ ⟦ I ⟧ ×ˢ ⟦ J ⟧
-    unfolding DFunLike.coe prod comap RingHom.fst RingHom.snd Set Set.inter Set.prod SetLike.coe
-        ◌∈ᵖ◌
-    coe-prod = refl
-
-    pub mem-prod : {x : R × S} → x ∈ prod ↔ x.0 ∈ I × x.1 ∈ J
-    unfolding DFunLike.coe prod RingHom.fst RingHom.snd
-    mem-prod = Iff.trans Submodule.mem-inf (Iff.and mem-comap mem-comap)
-
-pub mod RingHom where
-  pub ker-prod_map {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      {T : Type μ} ⦃cT : Coded T⦄ {U : Type ν} ⦃cU : Coded U⦄ ⦃sT : Semiring T⦄ ⦃sU : Semiring U⦄
-      (f : R →+* S) (g : T →+* U)
-      → ker· (prod_map f g) ≡ Ideal.prod (ker· f) (ker· g)
-  unfolding DFunLike.coe fst prod prod_map snd
-  ker-prod_map f g = Ideal.ext λ (_, _). simp (mem-ker, Prod.mk-eq-zero, Ideal.mem-prod) Iff.rfl
-
-pub mod Ideal where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ where
-    pub prod-top-top : prod {R = R} {S = S} ⊤ ⊤ ≡ ⊤
-    prod-top-top =
-        ext λ x.
-          (λ _. Submodule.mem-top, λ _. (mem-prod ⊤ ⊤).1 (Submodule.mem-top, Submodule.mem-top))
-
-    pub prod-bot-bot : prod {R = R} {S = S} ⊥ₒ ⊥ₒ ≡ ⊥ₒ
-    unfolding DFunLike.coe prod comap Injectiveᵖ RingHom.fst RingHom.snd Set.Unwrapᵖ Set.inter
-        Set.prod Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
-    prod-bot-bot = out_eq (
-        SetLike.coe-Injective
-        ⬝ prod ⊥ₒ ⊥ₒ
-        ⬝ ⊥ₒ
-        ⬝ in_eq (Set.singleton-prod-singleton {α = R} {β = S}))
-
-    pub prod_mono :
-        {I₁ I₂ : Ideal R} {J₁ J₂ : Ideal S} (hI : I₁ ≤ I₂) (hJ : J₁ ≤ J₂) → prod I₁ J₁ ≤ prod I₂ J₂
-    unfolding DFunLike.coe prod comap RingHom.fst RingHom.snd Set Set.Subsetᵖ Set.inter Set.prod
-        SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    prod_mono hI hJ = Set.prod_mono hI hJ
-
-    pub prod_mono_left : {I₁ I₂ : Ideal R} {J : Ideal S} (hI : I₁ ≤ I₂) → prod I₁ J ≤ prod I₂ J
-    unfolding prod
-    prod_mono_left hI = inf-le-inf (comap_mono hI) (le_refl _)
-
-    pub prod_mono_right : {I : Ideal R} {J₁ J₂ : Ideal S} (hJ : J₁ ≤ J₂) → prod I J₁ ≤ prod I J₂
-    unfolding prod
-    prod_mono_right hJ = inf-le-inf (le_refl _) (comap_mono hJ)
-
-    -- Every ideal of the product ring is of the form I × J, where `I` and `J` can be explicitly
-    -- given as the image under the projection maps.
-    pub Ideal-prod-eq :
-        (I : Ideal (R × S)) → I ≡ prod (map· (RingHom.fst R S) I) (map· (RingHom.snd R S) I)
-    unfolding DFunLike.coe RingHom.fst RingHom.snd
-    Ideal-prod-eq I = ext λ x.
-        let hf = mem-map_iff_of_Surjective (RingHom.fst R S) Prod.fst-Surjective in
-        let hs = mem-map_iff_of_Surjective (RingHom.snd R S) Prod.snd-Surjective in
-        (λ h. (mem-prod _ _).1 (hf.1 (∣ (x, (h, refl)) ∣₁), hs.1 (∣ (x, (h, refl)) ∣₁)),
-          λ h. obtain (hf.0 ((mem-prod _ _).0 h).0) λ a ha.
-            obtain (hs.0 ((mem-prod _ _).0 h).1) λ b hb.
-              let e : (𝟙, 𝟘) * a + (𝟘, 𝟙) * b ≡ x =
-                ap₂ (λ p q. (p, q)) (rw (one-mul, zero-mul, add-zero) ha.1)
-                  (rw (zero-mul, one-mul, zero-add) hb.1) in
-              subst (λ z. z ∈ I) e
-                (add-mem I (mul-mem_left I (𝟙, 𝟘) ha.0) (mul-mem_left I (𝟘, 𝟙) hb.0)))
-
-    pub map-fst-prod : (I : Ideal R) (J : Ideal S) → map· (RingHom.fst R S) (prod I J) ≡ I
-    unfolding DFunLike.coe RingHom.fst
-    map-fst-prod I K = ext λ x.
-        Iff.trans
-          (mem-map_iff_of_Surjective (RingHom.fst R S) (Surjective.fold λ b. ∣ ((b, 𝟘), refl) ∣₁))
-          (λ h. obtain h λ p hp. rw (← hp.1) ((mem-prod I K).0 hp.0).0,
-            λ h. ∣ ((x, 𝟘), ((mem-prod I K).1 (h, zero-mem K), refl)) ∣₁)
-
-    pub map-snd-prod : (I : Ideal R) (J : Ideal S) → map· (RingHom.snd R S) (prod I J) ≡ J
-    unfolding DFunLike.coe RingHom.snd
-    map-snd-prod I K = ext λ x.
-        Iff.trans
-          (mem-map_iff_of_Surjective (RingHom.snd R S) (Surjective.fold λ b. ∣ ((𝟘, b), refl) ∣₁))
-          (λ h. obtain h λ p hp. rw (← hp.1) ((mem-prod I K).0 hp.0).1,
-            λ h. ∣ ((𝟘, x), ((mem-prod I K).1 (zero-mem I, h), refl)) ∣₁)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ where
-    pub map-prod_comm-prod : (I : Ideal R) (J : Ideal S)
-        → map· (RingHomClass.to_ring_hom (RingEquiv.prod_comm {R = R} {S = S})) (prod I J)
-          ≡ prod J I
-    map-prod_comm-prod I J =
-        Ideal-prod-eq _
-        ∙ ap₂ prod
-            (map-map (RingHomClass.to_ring_hom RingEquiv.prod_comm) (RingHom.fst S R)
-              ∙ ap (λ g. map g (prod I J)) RingEquiv.fst-comp-coe-prod_comm
-              ∙ map-snd-prod I J)
-            (map-map (RingHomClass.to_ring_hom RingEquiv.prod_comm) (RingHom.snd S R)
-              ∙ ap (λ g. map g (prod I J)) RingEquiv.snd-comp-coe-prod_comm
-              ∙ map-fst-prod I J)
-
-    -- Ideals of `R × S` are in one-to-one correspondence with pairs of ideals of `R` and ideals of
-    -- `S`.
-    unfoldable pub ideal_prod_equiv : Ideal (R × S) ≃o (Ideal R × Ideal S)
-    ideal_prod_equiv = record {
-      to_equiv =
-          Equiv.mk (λ I. (map· (RingHom.fst R S) I, map· (RingHom.snd R S) I)) (λ I. prod I.0 I.1)
-            (in_all λ I. in_eq (sym (Ideal-prod-eq I)))
-            (in_all λ (I, J). in_eq (simp (map-fst-prod, map-snd-prod)));
-      map_rel_iff'' =
-          unfold DFunLike.coe prod in
-          λ I J.
-            simp Prod.mk-le-mk
-              (λ h.
-                  rw (Ideal-prod-eq I, Ideal-prod-eq J)
-                    (inf-le-inf (comap_mono h.0) (comap_mono h.1)),
-                λ h. (map_mono h, map_mono h));
-    }
-
-    pub ideal_prod_equiv_symm_apply :
-        (I : Ideal R) (J : Ideal S) → ⟦ OrderIso.symm ideal_prod_equiv ⟧ (I, J) ≡ prod I J
-    unfolding DFunLike.coe ideal_prod_equiv prod OrderIso.symm RelIso.symm
-    ideal_prod_equiv_symm_apply I J = refl
-
-    pub span-prod-le : {s : Set R} {t : Set S} → span (s ×ˢ t) ≤ prod (span s) (span t)
-    unfolding DFunLike.coe RingHom.fst RingHom.snd
-    span-prod-le {s} {t} =
-        rw (Ideal-prod-eq (span (s ×ˢ t)), map-span (RingHom.fst R S) (s ×ˢ t),
-            map-span (RingHom.snd R S) (s ×ˢ t))
-          (prod_mono (span_mono (Set.fst-image-prod-subset s t))
-            (span_mono (Set.snd-image-prod-subset s t)))
-
-    pub span-prod : {s : Set R} {t : Set S} (hst : Set.Nonempty s ↔ Set.Nonempty t)
-        → span (s ×ˢ t) ≡ prod (span s) (span t)
-    unfolding DFunLike.coe RingHom.fst RingHom.snd
-    span-prod {s} {t} hst =
-        by_em (Set.Nonempty s)
-          (λ hs. rw (Ideal-prod-eq (span (s ×ˢ t)), map-span (RingHom.fst R S) (s ×ˢ t),
-            map-span (RingHom.snd R S) (s ×ˢ t), Set.fst-image-prod s (hst.0 hs),
-            Set.snd-image-prod hs t))
-          λ ns. rw (Set.not-Nonempty_iff_eq-empty.0 ns,
-            Set.not-Nonempty_iff_eq-empty.0 λ h. ns (hst.1 h), Set.prod-empty, Submodule.span-empty,
-            Submodule.span-empty, Submodule.span-empty, prod-bot-bot)
-
-    pub prod_inj : {I I' : Ideal R} {J J' : Ideal S} → prod I J ≡ prod I' J' ↔ I ≡ I' × J ≡ J'
-    prod_inj {I} {I'} {J} {J'} =
-        (λ h. (sym (map-fst-prod I J) ∙ ap (map (RingHom.fst R S)) h ∙ map-fst-prod I' J',
-            sym (map-snd-prod I J) ∙ ap (map (RingHom.snd R S)) h ∙ map-snd-prod I' J'),
-          λ (p, q). ap₂ prod p q)
-
-    pub prod-eq-bot_iff : {I : Ideal R} {J : Ideal S} → prod I J ≡ ⊥ₒ ↔ I ≡ ⊥ₒ × J ≡ ⊥ₒ
-    prod-eq-bot_iff {I} {J} = subst (λ z. prod I J ≡ z ↔ I ≡ ⊥ₒ × J ≡ ⊥ₒ) prod-bot-bot prod_inj
-
-    pub prod-eq-top_iff : {I : Ideal R} {J : Ideal S} → prod I J ≡ ⊤ ↔ I ≡ ⊤ × J ≡ ⊤
-    prod-eq-top_iff = rw (← prod-top-top {R = R} {S = S}) prod_inj
-
-  pub mod IsPrime where
-    pub of_IsPrime-prod-top {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-        {I : Ideal R} (h : IsPrime (prod {S = S} I ⊤))
-        → IsPrime I
-    of_IsPrime-prod-top {R} {S} {I} h =
-        intro (λ e. ((iff).0 h).0 (ap (λ K. prod K ⊤) e ∙ prod-top-top))
-          λ x y hxy.
-            let m : Prod.mk x 𝟙 * Prod.mk y 𝟙 ∈ prod I (⊤) =
-              rw (Prod.mk-mul-mk {M = R} {N = S} x y 𝟙 𝟙, mul-one {M = S} 𝟙)
-                ((mem-prod I ⊤).1 (hxy, Submodule.mem-top)) in
-            Or.imp (λ a. ((mem-prod I ⊤).0 a).0) (λ a. ((mem-prod I ⊤).0 a).0) (mem-or-mem h m)
-
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-        ⦃sS : Semiring S⦄ where
-      pub of_IsPrime-prod-top' : {I : Ideal S} (h : IsPrime (prod {R = R} ⊤ I)) → IsPrime I
-      unfolding DFunLike.coe map RingHomClass.to_ring_hom
-      of_IsPrime-prod-top' h = of_IsPrime-prod-top {S = R} (
-          rw (← map-prod_comm-prod)
-            (map_is_prime_of_equiv (RingEquiv.prod_comm {R = R} {S = S}) ⦃primeI = h⦄))
-
-      pub Ideal-prod-top : {I : Ideal R} ⦃h : IsPrime I⦄ → IsPrime (prod {S = S} I ⊤)
-      Ideal-prod-top {I} ⦃h⦄ = iff.1 (λ e. ne-top h (prod-eq-top_iff.0 e).0,
-          λ x y hxy.
-            Or.imp (λ a. (mem-prod I ⊤).1 (a, Submodule.mem-top))
-              (λ b. (mem-prod I ⊤).1 (b, Submodule.mem-top))
-              (mem-or-mem h ((mem-prod I ⊤).0 hxy).0))
-
-      pub Ideal-prod-top' : {I : Ideal S} ⦃h : IsPrime I⦄ → IsPrime (prod {R = R} ⊤ I)
-      Ideal-prod-top' {I} ⦃h⦄ = iff.1 (λ e. ne-top h (prod-eq-top_iff.0 e).1,
-          λ x y hxy.
-            Or.imp (λ a. (mem-prod ⊤ I).1 (Submodule.mem-top, a))
-              (λ b. (mem-prod ⊤ I).1 (Submodule.mem-top, b))
-              (mem-or-mem h ((mem-prod ⊤ I).0 hxy).1))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄
-      ⦃sS : Semiring S⦄ where
-    pub Ideal-prod-IsPrime_aux : {I : Ideal R} {J : Ideal S} → IsPrime (prod I J) → I ≡ ⊤ ∨₁ J ≡ ⊤
-    Ideal-prod-IsPrime_aux {I} {J} h = by_em (I ≡ ⊤) or_inl λ nI. by_em (J ≡ ⊤) or_inr λ nJ.
-        absurd (
-          or_elim
-            (IsPrime.mem-or-mem h {x = (𝟘, 𝟙)} {y = (𝟙, 𝟘)} (
-              (mem-prod I J).1
-                (rw (mul-one 𝟘) (Root.zero-mem I), rw (mul-zero 𝟙) (Root.zero-mem J))))
-            (λ a. (ne-top_iff_one J).0 nJ ((mem-prod I J).0 a).1)
-            λ b. (ne-top_iff_one I).0 nI ((mem-prod I J).0 b).0)
-
-    -- Classification of prime ideals in product rings: the prime ideals of `R × S` are precisely
-    -- the ideals of the form p × S or R × p, where `p` is a prime ideal of `R` or `S`.
-    pub Ideal-prod-IsPrime : (I : Ideal (R × S))
-        → IsPrime I
-          ↔ ∃ (λ (p : Ideal R). IsPrime p × I ≡ prod p ⊤)
-            ∨₁ ∃ λ (p : Ideal S). IsPrime p × I ≡ prod ⊤ p
-    Ideal-prod-IsPrime I =
-        (λ hI.
-            let e = Ideal-prod-eq I in
-            let hI' = rw e at hI in
-            or_elim (Ideal-prod-IsPrime_aux hI')
-              (λ h. or_inr (
-                ∣ (map (RingHom.snd R S) I, (IsPrime.of_IsPrime-prod-top' (rw h at hI'),
-                  rw h at e)) ∣₁))
-              λ h. or_inl (
-                ∣ (map (RingHom.fst R S) I, (IsPrime.of_IsPrime-prod-top (rw h at hI'),
-                  rw h at e)) ∣₁),
-          λ h.
-            or_elim h (λ ex. obtain ex λ p hp. rw hp.1 (IsPrime.Ideal-prod-top ⦃h = hp.0⦄))
-              λ ex. obtain ex λ p hp. rw hp.1 (IsPrime.Ideal-prod-top' ⦃h = hp.0⦄))
-
-pub mod Prod where
-  instance pub is_principal_ideal_ring {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      ⦃pirR : IsPrincipalIdealRing R⦄ ⦃pirS : IsPrincipalIdealRing S⦄
-      → IsPrincipalIdealRing (R × S)
-  is_principal_ideal_ring {R} {S} = IsPrincipalIdealRing.mk h
+pub mod Injective where
+  pub l_tensor-quotient_iff_inf-eq-mul {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I J : Ideal R)
+      → Injective ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧ ↔ I ⊓ J ≡ I * J
+  l_tensor-quotient_iff_inf-eq-mul {R} I J = Iff.trans s1 (Iff.trans s2 s3)
     where
-      h : (I : Ideal (R × S)) → Submodule.IsPrincipal I
-      h I = Submodule.IsPrincipal.intro (
-          ∣ ((Submodule.IsPrincipal.generator (Ideal.map (RingHom.fst R S) I),
-              Submodule.IsPrincipal.generator (Ideal.map (RingHom.snd R S) I)),
-            Ideal.Ideal-prod-eq I
-              ∙ ap₂ Ideal.prod
-                  (sym (Submodule.IsPrincipal.span-singleton-generator
-                      (Ideal.map (RingHom.fst R S) I)))
-                  (sym (Submodule.IsPrincipal.span-singleton-generator
-                      (Ideal.map (RingHom.snd R S) I)))
-              ∙ sym (Ideal.span-prod (λ _. Set.singleton-Nonempty _, λ _. Set.singleton-Nonempty _))
-              ∙ ap Ideal.span Set.singleton-prod-singleton) ∣₁)
+      N : Submodule R (↥ J)
+      N =
+          let instance ma : MulAction R (↥ J) =
+            mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction-to_mul_action ⦃mA = _⦄
+              ⦃i = mathlib.Algebra.Module.Defs.Module-to_distrib_mul_action
+                ⦃i = Submodule.has_module J⦄⦄ in
+          I • ⊤
 
-pub from Prod use is_principal_ideal_ring as Prod-is_principal_ideal_ring
+      hN : Submodule.map (Submodule.subtype J) N ≡ I * J
+      hN =
+          Submodule.map-smul'' I ⊤ (Submodule.subtype J)
+          ∙ ap (I •◌) (Submodule.map-top (Submodule.subtype J) ∙ Submodule.range-subtype J)
+          ∙ Ideal.smul-eq-mul I J
 
--- ── rulesets
-pub ruleset simps = (Ideal.mem-prod, Ideal.prod-bot-bot, Ideal.map-fst-prod, Ideal.map-snd-prod,
-    Ideal.prod_inj, Ideal.prod-top-top, Ideal.prod-eq-top_iff, Ideal.map-prod_comm-prod,
-    RingHom.ker-prod_map, Ideal.prod-eq-bot_iff, Ideal.ideal_prod_equiv_symm_apply, Ideal.coe-prod)
+      hle : N ≤ Submodule.comap (Submodule.subtype J) I
+      hle =
+          Submodule.map-le_iff_le-comap.0
+            (subst (λ B. B ≤ I) (sym hN) (Ideal.mul-le_left {I = I} {J = J}))
 
-pub ruleset gcongr = (Ideal.prod_mono)
+      f : ↥ J ⧸ N →ₗ⟨ R ⟩ R ⧸ I
+      f = Submodule.map_q N I (Submodule.subtype J) hle
 
-pub ruleset grw_rules = (Ideal.prod_mono)
+      eA : (R ⧸ I) ≃ₗ⟨ R ⟩ (R ⧸ I) ⊗⟨ R ⟩ R
+      eA = LinearEquiv.symm (TensorProduct.rid R (R ⧸ I))
+
+      eB : (R ⧸ I) ⊗⟨ R ⟩ ↥ J ≃ₗ⟨ R ⟩ (↥ J ⧸ N)
+      eB = TensorProduct.quot_tensor_equiv_quot_smul (↥ J) I
+
+      ea : (a : R) → ⟦ Ideal.Quotient.mk I ⟧ a ≡ ⟦ algebra_map R (R ⧸ I) ⟧ a
+      ea a = sym (ap (λ g. ⟦ g ⟧ a) (Ideal.Quotient.algebra_map-eq I))
+
+      hm : (r : R) → ⟦ Ideal.Quotient.mk I ⟧ r ≡ r • 𝟙
+      hm r = ea r ∙ Algebra.algebra_map-eq-smul-one r
+
+      h4 : (a : R) → 𝟙 ⊗ₜ⟨ R ⟩ a ≡ Submodule.Quotient.mk {M = R} {p = I} a ⊗ₜ⟨ R ⟩ 𝟙
+      h4 a = sym (
+          ap (λ z. z ⊗ₜ⟨ R ⟩ 𝟙) (Ideal.Quotient.mk-eq-mk {I = I} a ∙ ea a)
+          ∙ Algebra.TensorProduct.tmul-one-eq-one-tmul a
+          ∙ ap (λ z. 𝟙 ⊗ₜ⟨ R ⟩ z)
+              (Algebra.algebra_map-eq-smul-one {A = R} a ∙ smul-eq-mul a 𝟙 ∙ mul-one a))
+
+      hc : ⟦ eA.to_linear_map ∘ₗ (f ∘ₗ eB.to_linear_map) ⟧ ≡ ⟦ eA ⟧ ∘ (⟦ f ⟧ ∘ ⟦ eB ⟧)
+      hc =
+          LinearMap.coe-comp eA.to_linear_map (f ∘ₗ eB.to_linear_map)
+          ∙ ap₂ (λ a b. a ∘ b) (LinearEquiv.coe-coe eA)
+              (LinearMap.coe-comp f eB.to_linear_map ∙ ap (λ b. ⟦ f ⟧ ∘ b) (LinearEquiv.coe-coe eB))
+
+      h1 : (y : ↥ J)
+          → ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧ (𝟙 ⊗ₜ⟨ R ⟩ y)
+            ≡ ⟦ eA.to_linear_map ∘ₗ (f ∘ₗ eB.to_linear_map) ⟧ (𝟙 ⊗ₜ⟨ R ⟩ y)
+      h1 y =
+          let hl : ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧ (𝟙 ⊗ₜ⟨ R ⟩ y)
+              ≡ 𝟙 ⊗ₜ⟨ R ⟩ ⟦ Submodule.subtype J ⟧ y =
+            LinearMap.l_tensor-tmul (R ⧸ I) (Submodule.subtype J) 𝟙 y in
+          let hq : ⟦ f ⟧ (Submodule.Quotient.mk {p = N} y)
+              ≡ Submodule.Quotient.mk {p = I} (⟦ Submodule.subtype J ⟧ y) =
+            Submodule.map_q_apply N I (Submodule.subtype J) y in
+          hl
+          ∙ h4 (⟦ Submodule.subtype J ⟧ y)
+          ∙ sym (TensorProduct.rid_symm_apply
+              (Submodule.Quotient.mk {M = R} {p = I} (⟦ Submodule.subtype J ⟧ y)))
+          ∙ sym (
+              fun_ext⁻ hc (𝟙 ⊗ₜ⟨ R ⟩ y)
+              ∙ ap (λ z. ⟦ eA ⟧ (⟦ f ⟧ z))
+                  (TensorProduct.quot_tensor_equiv_quot_smul-mk-one-tmul I y)
+              ∙ ap ⟦ eA ⟧ hq)
+
+      heq :
+          LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J)
+          ≡ eA.to_linear_map ∘ₗ (f ∘ₗ eB.to_linear_map)
+      heq = TensorProduct.ext' λ x y.
+          obtain (Surjective.unfold (Ideal.Quotient.mk-Surjective {I = I}) x) λ r hr.
+            subst
+              (λ z.
+                ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧ (z ⊗ₜ⟨ R ⟩ y)
+                ≡ ⟦ eA.to_linear_map ∘ₗ (f ∘ₗ eB.to_linear_map) ⟧ (z ⊗ₜ⟨ R ⟩ y))
+              hr
+              (ap ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧
+                  (ap (λ z. z ⊗ₜ⟨ R ⟩ y) (hm r) ∙ sym (TensorProduct.smul-tmul' r 𝟙 y))
+                ∙ LinearMap.map-smul (LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J)) r
+                    (𝟙 ⊗ₜ⟨ R ⟩ y)
+                ∙ ap (r •◌) (h1 y)
+                ∙ sym (
+                    LinearMap.map-smul (eA.to_linear_map ∘ₗ (f ∘ₗ eB.to_linear_map)) r
+                      (𝟙 ⊗ₜ⟨ R ⟩ y))
+                ∙ sym (
+                    ap ⟦ eA.to_linear_map ∘ₗ (f ∘ₗ eB.to_linear_map) ⟧
+                      (ap (λ z. z ⊗ₜ⟨ R ⟩ y) (hm r) ∙ sym (TensorProduct.smul-tmul' r 𝟙 y))))
+
+      hfun : ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧ ≡ ⟦ eA ⟧ ∘ (⟦ f ⟧ ∘ ⟦ eB ⟧)
+      hfun = ap (λ g. ⟦ g ⟧) heq ∙ hc
+
+      s1 :
+          Injective {α = (R ⧸ I) ⊗⟨ R ⟩ ↥ J} {β = (R ⧸ I) ⊗⟨ R ⟩ R}
+            ⟦ LinearMap.l_tensor (R ⧸ I) (Submodule.subtype J) ⟧
+          ↔ Injective ⟦ f ⟧
+      s1 =
+          subst (λ g. Injective g ↔ Injective ⟦ f ⟧) (sym hfun)
+            (Iff.trans (EmbeddingLike.comp-Injective (⟦ f ⟧ ∘ ⟦ eB ⟧) eA)
+              (EquivLike.Injective-comp eB ⟦ f ⟧))
+
+      s2 : Injective ⟦ f ⟧ ↔ Submodule.comap (Submodule.subtype J) I ≤ N
+      s2 = Iff.trans (Iff.symm LinearMap.ker-eq-bot) (
+          subst (λ K. K ≡ ⊥ₒ ↔ Submodule.comap (Submodule.subtype J) I ≤ N)
+            (sym (Submodule.ker-map_q N I (Submodule.subtype J) hle))
+            (Iff.trans (Iff.symm LinearMap.le-ker_iff_map) (
+              subst
+                (λ K.
+                  Submodule.comap (Submodule.subtype J) I ≤ K
+                  ↔ Submodule.comap (Submodule.subtype J) I ≤ N)
+                (sym (Submodule.ker-mk_q N)) Iff.rfl)))
+
+      s3 : Submodule.comap (Submodule.subtype J) I ≤ N ↔ I ⊓ J ≡ I * J
+      s3 =
+          Iff.trans
+            (Iff.symm (
+              Submodule.map-le-map_iff_of_Injective (Submodule.Injective-subtype J)
+                (Submodule.comap (Submodule.subtype J) I) N))
+            (subst (λ A. A ≤ Submodule.map (Submodule.subtype J) N ↔ I ⊓ J ≡ I * J)
+              (sym (Submodule.map-comap-subtype J I ∙ inf_comm J I))
+              (subst (λ B. I ⊓ J ≤ B ↔ I ⊓ J ≡ I * J) (sym hN)
+                (Iff.trans (λ h. (h, Ideal.mul-le-inf), λ h. h.0) (Iff.symm le_antisymm_iff))))
+
+pub mod Ideal where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (I : Ideal R) where
+    abbrev pub Pureᵖ : Ω
+    Pureᵖ = Module.Flatᵖ R (R ⧸ I)
+
+    -- An ideal `I` of `R` is pure if `R ⧸ I` is a flat `R`-module.
+    abbrev pub Pure : Type (ℓ + 1)
+    Pure = Module.Flat R (R ⧸ I)
+
+    pub inf-eq-mul_of_Pure : (J : Ideal R) ⦃pureI : Pure⦄ → I ⊓ J ≡ I * J
+    inf-eq-mul_of_Pure J = (Injective.l_tensor-quotient_iff_inf-eq-mul I J).0 (
+        Module.Flat.l_tensor_preserves_Injective-LinearMap (Submodule.subtype J)
+          (Submodule.Injective-subtype J))
+
+    -- If `I` is pure, `I ^ₙ 2 ≡ I`. The converse holds if `I` is finitely generated, see
+    -- `Ideal.Pure.of_IsIdempotentElem`.
+    pub IsIdempotentElem-of_Pure : ⦃pureI : Pure⦄ → IsIdempotentElem I
+    IsIdempotentElem-of_Pure =
+        IsIdempotentElem.fold (sym (inf-eq-mul_of_Pure I) ∙ inf_of_le_left (le_refl I))
+
+  pub mod Pure where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      pub of_IsIdempotentElem : {I : Ideal R} (h : Fg I) (h' : IsIdempotentElem I) → Pure I
+      unfolding DFunLike.coe Function.prod LinearMap.fst LinearMap.inl LinearMap.prod
+      of_IsIdempotentElem {I} h h' = obtain ((IsIdempotentElem-iff_of_Fg I h).0 h') λ e p.
+          let f =
+            Module.Flat.of_retract
+              ⦃f = Module.Flat.of_LinearEquiv (LinearEquiv.symm (AlgEquiv.to_linear_equiv (
+                  AlgEquiv.prod_quotient_of_is_idempotent_elem R p.0 (IsIdempotentElem.one-sub p.0)
+                    (in_eq (add-sub_cancel e 𝟙))
+                    (in_eq (
+                      rw (mul-sub {α = R}, mul-one {M = R}, IsIdempotentElem.unfold p.0,
+                        sub_self {G = R}))))))⦄
+              (LinearMap.inl R (R ⧸ (R ∙ₛ e)) (R ⧸ span ｛ 𝟙 - e ｝ˢ)) (LinearMap.fst R _ _)
+              (LinearMap.ext λ x. refl) in
+          subst (λ J. Module.Flat R (R ⧸ J)) (sym p.1) f
+
+      pub of_inf-eq-mul : (I : Ideal R) (H : (J : Ideal R) → Fg J → I ⊓ J ≡ I * J) → Pure I
+      of_inf-eq-mul I H =
+          Module.Flat.iff_l_tensor-Injective.1
+            λ J hJ. (Injective.l_tensor-quotient_iff_inf-eq-mul _ _).1 (H J hJ)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub exists_eq-mul_of_Pure :
+        {I : Ideal R} ⦃pureI : Pure I⦄ {x : R} (hx : x ∈ I) → ∃ λ (y : R). y ∈ I × x ≡ x * y
+    exists_eq-mul_of_Pure {I} {x} hx =
+        let h : x ∈ I * span ｛ x ｝ˢ =
+          rw (← inf-eq-mul_of_Pure I (span ｛ x ｝ˢ))
+            (Submodule.mem-inf.1 (hx, Submodule.mem-span-singleton_self x)) in
+        obtain (mem-mul-span-singleton.0 h) λ z hz. ∣ (z, (hz.0,
+          sym hz.1
+            ∙ mul_comm ⦃cmG = CommSemigroup.to_comm_magma ⦃i = CommMonoid.to_comm_semigroup⦄⦄ z
+                x)) ∣₁
+
+    pub le-ker-AtPrime_of_forall_exists_eq-mul :
+        {I : Ideal R} (h : (x : R) → x ∈ I → ∃ λ (y : R). y ∈ I × x ≡ x * y) {p : Ideal R}
+        ⦃primep : IsPrime p⦄ (hle : I ≤ p)
+        → I ≤ RingHom.ker· (algebra_map R (Localization.AtPrime p))
+    unfolding prime_compl Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    le-ker-AtPrime_of_forall_exists_eq-mul h {p} hle = in_all₂ λ x hx.
+        obtain (h x hx) λ y (hy, heq).
+          let this : IsUnit (⟦ algebra_map R (Localization.AtPrime p) ⟧ (𝟙 - y)) =
+            (IsLocalization.algebra_map-IsUnit_iff (prime_compl p)).1 (
+              ∣ (𝟙 - y,
+                (in_all λ hz.
+                  in_false
+                    (one-not_mem p (rw (← sub-add_cancel 𝟙 y) (add-mem p hz (hle ⬝ y ⬝ hy)))),
+                dvd_refl _)) ∣₁) in
+          let hzero : x * (𝟙 - y) ≡ 𝟘 =
+            simp (mul-sub {α = R} _, mul-one {M = R} _, ← heq, sub_self {G = R} _) in
+          simp (RingHom.mem-ker,
+            ← IsUnit.mul_left_eq-zero {M₀ = Localization.AtPrime p}
+              {a = ⟦ algebra_map R (Localization.AtPrime p) ⟧ x} this,
+            ← RingHom.map-mul {α = R} {β = Localization.AtPrime p}, hzero, RingHom.map-zero)
+
+    pub ker-pi_ring_hom-AtPrime-eq_of_Pure : (I : Ideal R) ⦃pureI : Pure I⦄
+        → RingHom.ker· (
+            RingHom.pi λ (p : ↥ (PrimeSpectrum.zero_locus ⟦ I ⟧)).
+              let instance ip = p.0.is_prime in algebra_map R (Localization.AtPrime p.0.as_ideal))
+          ≡ I
+    unfolding PrimeSpectrum.zero_locus Set.Subsetᵖ
+    ker-pi_ring_hom-AtPrime-eq_of_Pure I =
+        Pi.ker-RingHom _
+        ∙ le_antisymm
+            (le_trans
+              (le-i_inf_iff.1 λ p. le-i_inf_iff.1 λ hp. le-i_inf_iff.1 λ hle.
+                i_inf-le_of_le
+                  (record { as_ideal = p; is_prime = dec hp }, unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in hle) le_rfl)
+              (i_inf-ker-le I))
+            (le-i_inf_iff.1 λ p.
+              le-ker-AtPrime_of_forall_exists_eq-mul (λ x. exists_eq-mul_of_Pure) ⦃primep = _⦄
+                unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in p.1)
+
+    pub zero_locus_inj_of_Pure : {I J : Ideal R} ⦃pureI : Pure I⦄ ⦃pureJ : Pure J⦄
+        → PrimeSpectrum.zero_locus ⟦ I ⟧ ≡ PrimeSpectrum.zero_locus ⟦ J ⟧ ↔ I ≡ J
+    zero_locus_inj_of_Pure {I} {J} =
+        (λ h.
+            sym (ker-pi_ring_hom-AtPrime-eq_of_Pure I)
+            ∙ ap
+                (λ s.
+                  RingHom.ker
+                    ((i : ↥ s)
+                      → let instance ii = PrimeSpectrum-is_prime i.0 in
+                        Localization.AtPrime i.0.as_ideal)
+                    (RingHom.pi λ (p : ↥ s).
+                      let instance ip = PrimeSpectrum-is_prime p.0 in
+                      algebra_map R (Localization.AtPrime p.0.as_ideal)))
+                h
+            ∙ ker-pi_ring_hom-AtPrime-eq_of_Pure J,
+          ap λ K. PrimeSpectrum.zero_locus ⟦ K ⟧)

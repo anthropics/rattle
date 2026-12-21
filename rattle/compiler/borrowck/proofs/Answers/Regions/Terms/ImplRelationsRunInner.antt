@@ -2,14 +2,18 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplRelationsRunInner {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Unheld {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.borrowck.crate.needs {𝓁} as goal
-from Rattle.borrowck.specs.Lemmas.OnTerms.Steps use goes_on_after, leads_on
+use Rattle.goal_lemmas.specs.Loops as loops
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-pub regions-terms-impl-Relations-run_inner-steps-preserved :
-    goal.regions-terms-impl-Relations-run_inner-steps-preserved-goal
-regions-terms-impl-Relations-run_inner-steps-preserved known =
-    leads_on known.resume-step.ensures.value
-      (goes_on_after (rw known.in-Call.is at known.steps.invariant)
-        known.run_deep-value.ensures.value).1
+pub regions-unheld-is_among-loop-lifetime-preserved :
+    goal.regions-unheld-is_among-loop-lifetime-preserved-goal
+regions-unheld-is_among-loop-lifetime-preserved known =
+    let lifetime-loop = known.loop-lifetime.invariant in
+    let lifetime-steps : known.loop-lifetime.lifetime-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step lifetime-loop lifetime-steps grind_qf

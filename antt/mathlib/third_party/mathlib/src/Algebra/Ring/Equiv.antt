@@ -1,1682 +1,929 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2024 Raghuram Sundararajan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Callum Sutton, Yury Kudryashov
+-- Authors: Raghuram Sundararajan
 -- Modified by Anthropic, 2026-12-13
 --
--- # (Semi)ring equivs
+-- # Extensionality lemmas for rings and similar structures
 --
--- In this file we define an extension of `Equiv` called `RingEquiv`, which is a datatype
--- representing an isomorphism of `Semiring`s, `Ring`s, `DivisionRing`s, or `Field`s.
+-- In this file we prove extensionality lemmas for the ring-like structures defined in
+-- `mathlib.Algebra.Ring.Defs`, ranging from `NonUnitalNonAssocSemiring` to `CommRing`. These
+-- extensionality lemmas take the form of asserting that two algebraic structures on a type are
+-- equal whenever the addition and multiplication defined by them are both the same.
 --
--- ## Notation
+-- ## Implementation details
 --
--- * `R ≃+* S` for `RingEquiv R S`
+-- We follow `mathlib.Algebra.Group.Ext` in using the term `a *⟨ i ⟩ b` to refer to the
+-- multiplication specified by a class instance `i` on a type `R` (and similarly `a +⟨ i ⟩ b` for
+-- addition).
 --
--- ## Implementation notes
---
--- Definition of multiplication in the groups of automorphisms agrees with function composition,
--- multiplication in `Equiv.Perm`, and multiplication in `End`, not with
--- `CategoryStruct-comp`.
+-- Since `mathlib.Algebra.Group.Ext` proved several injectivity lemmas, we do so as well — even if
+-- sometimes we don't need them to prove extensionality.
 --
 -- ## Tags
---
--- Equiv, MulEquiv, AddEquiv, RingEquiv, MulAut, AddAut, RingAut
+-- semiring, ring, extensionality
 
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, neg-eq_iff_eq-neg
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-coded, AddEquiv-equiv_like-coe, AddEquivClass, AddEquivClass-add_monoid_hom_class,
-    AddEquivClass-to_add_hom_class, MulEquiv-coded, MulEquiv-equiv_like, MulEquiv-equiv_like-coe,
-    MulEquiv-mul_equiv_class, MulEquivClass, MulEquivClass-monoid_hom_class,
-    MulEquivClass-to_mul_hom_class, ◌≃*◌, ◌≃+◌
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
-use mathlib.Algebra.Group.Equiv.Defs.MulEquivClass
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, MonoidHomClass-to_mul_hom_class,
-    MonoidHomClass-to_one_hom_class, MulHom-fun_like-coe, map-add, map-mul, map-neg, map-one,
-    map-pow, map-sub, map-zero, ◌→*◌, ◌→+◌
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MulHom
-use mathlib.Algebra.Group.Hom.Defs.MulHomClass
-use mathlib.Algebra.Group.Hom.Defs.OneHom
-use mathlib.Algebra.Group.Hom.Defs.OneHomClass
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Monoid-to_npow, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
-    NPow-to_pow
-from mathlib.Algebra.Group.Opposite use MulOpposite-comm_semigroup
-from mathlib.Algebra.Group.Semigroup use CommMagma-to_mul, CommSemigroup-to_comm_magma, mul_comm
-from mathlib.Algebra.GroupWithZero.Defs use
-    IsCancelMulZero, IsCancelMulZero-to_is_left_cancel_mul_zero,
-    IsCancelMulZero-to_is_right_cancel_mul_zero, IsLeftCancelMulZero, IsRightCancelMulZero,
-    MulZeroClass, MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    MulZeroOneClass-to_mul_zero_class, NoZeroDivisors
-use mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero
-from mathlib.Algebra.GroupWithZero.Equiv use MulEquivClass-to_zero_hom_class
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_monoid_hom_class
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.NeZero use zero-ne-one
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add, Pi-has_mul
-from mathlib.Algebra.Notation.Prod use Prod-has_add, Prod-has_mul
-from mathlib.Algebra.Opposites use
-    MulOpposite, MulOpposite-coded, MulOpposite-has_add, MulOpposite-has_mul, ◌ᵐᵒᵖ
-from mathlib.Algebra.Ring.Defs use
-    Distrib-to_mul, HasDistribNeg-to_involutive_neg, IsDomain, IsDomain-to_is_cancel_mul_zero,
-    IsDomain-to_nontrivial, NonAssocRing, NonAssocRing-to_non_assoc_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalCommSemiring,
-    NonUnitalCommSemiring-to_comm_semigroup, NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocRing, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Semiring, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring
-use mathlib.Algebra.Ring.Defs.IsDomain
-from mathlib.Algebra.Ring.Hom.Defs use
-    NonUnitalRingHom-coded, NonUnitalRingHom-fun_like, NonUnitalRingHom-fun_like-coe,
-    NonUnitalRingHom-non_unital_ring_hom_class, NonUnitalRingHomClass,
-    NonUnitalRingHomClass-to_add_monoid_hom_class, NonUnitalRingHomClass-to_mul_hom_class,
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class, ◌→+*◌,
-    ◌→ₙ+*◌
-use mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHomClass
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use
-    EquivLike, EquivLike-inv, EquivLike-to_embedding_like, EquivLike-to_fun_like, ⟦◌⟧ᵉ⟨◌⟩
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Basic.Unique use Unique, Unique-inhabited, Unique-subsingleton, unique_elim
-use mathlib.Core.Core.Prod
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjective
-from mathlib.Core.Prelude use DecidablePred, Inhabited, cast, default, dite, id, ◌∘◌
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
-from mathlib.Data.Set.Defs use Set, ◌''◌
-from mathlib.Data.Set.Operations use ◌⁻¹'◌
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Homeomorph
-use mathlib.Logic.Function.Basic.Bijective
-from mathlib.Logic.Function.Defs use Bijective
+use mathlib.Algebra.Arithmetic.NatCast as Nat
+use mathlib.Algebra.Group.Ext.AddCommGroup
+use mathlib.Algebra.Group.Ext.AddCommMonoid
+use mathlib.Algebra.Group.Ext.AddGroup
+use mathlib.Algebra.Group.Ext.AddMonoid
+use mathlib.Algebra.Group.Ext.Monoid
+use mathlib.Algebra.Group.Monoid as GroupMonoid
+use mathlib.Algebra.Ring.Defs as AlgebraRing
+use mathlib.Core.Data.Function.Injective
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_group, AddCommGroupWithOne, AddCommGroupWithOne-to_add_comm_monoid_with_one,
+    AddCommGroupWithOne-to_add_group_with_one, AddCommGroupWithOne-to_one, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoidWithOne,
+    AddCommMonoidWithOne-coded, AddCommMonoidWithOne-to_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast, AddMonoid,
+    AddMonoid-to_add_semigroup, AddMonoidWithOne, AddMonoidWithOne-coded,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, CommRing, CommRing-coded, CommRing-to_comm_semiring, CommSemiring,
+    CommSemiring-coded, CommSemiring-to_semiring, Distrib, Distrib-coded, Distrib-to_add,
+    Distrib-to_mul, Monoid, Nat-has_add, NonAssocRing, NonAssocRing-coded,
+    NonAssocRing-to_non_assoc_semiring, NonAssocSemiring, NonAssocSemiring-coded,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing, NonUnitalCommRing-coded,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring,
+    NonUnitalCommSemiring-coded, NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing, NonUnitalNonAssocCommRing-coded,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocCommSemiring,
+    NonUnitalNonAssocCommSemiring-coded,
+    NonUnitalNonAssocCommSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing,
+    NonUnitalNonAssocRing-coded, NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-coded,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalRing, NonUnitalRing-coded,
+    NonUnitalRing-to_non_unital_non_assoc_ring, NonUnitalRing-to_non_unital_semiring,
+    NonUnitalSemiring, NonUnitalSemiring-coded, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
+    Ring, Ring-coded, Ring-to_non_assoc_ring, Ring-to_non_unital_ring, Ring-to_semiring, Semiring,
+    Semiring-coded, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, distrib_of_semiring,
+    ℕ↑, -⟨◌+1⟩, ↑ℤ◌
 from mathlib.Prelude.Base use
-    Add, Coded, CoeFun, Enc, Mere, Mul, Option, Subtype, ap, back, by_prf, codes, dec, enc, fun_ext,
-    in_all, in_eq, in_ex, in_refl, law, none, out_eq, recode, refl, some, sym, Ω, ℕ, 𝟘, 𝟙, -◌, ¬ᵖ◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌↔◌, ◌≐◌, ◌≡◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use ext, map-add'
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.AddEquiv use of_unique
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
-      cast, mk', refl, symm, to_add_monoid_hom, trans
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.AddEquiv use mul_op
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_left'_symm
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, coded, coe-fn-Injective, eq_symm_apply, ext, inv_fun, left_inv, mk,
-      right_inv, symm, symm_apply_apply, symm_apply_eq, to_fun_as_coe
-  pub from mathlib.Logic.Equiv.Prod.Equiv use prod_congr_apply
-  pub from mathlib.Logic.Equiv.Set.Equiv use image-eq-preimage_symm, image_symm_eq-preimage
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_left', pi_option_equiv_prod
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use cast, of_bijective, pi_unique, trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use
-      pi_equiv_pi_subtype_prod, prod_congr, sum_arrow_equiv_prod_arrow
-mod EquivLike where
-  pub from mathlib.Basic.FunLike.Equiv.EquivLike use bijective, injective, surjective
-  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
-mod Injective where
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use
-      is_cancel_mul_zero, is_left_cancel_mul_zero, is_right_cancel_mul_zero, no_zero_divisors
-  pub from mathlib.Core.Data.Function.Injective use fold, ne, «unfold»
-pub mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use ext, injective, map-mul', to_mul_hom
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.MulEquiv use of_unique, pi_congr_right
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use
-      cast, mk', refl, symm, to_monoid_hom, trans
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulEquiv use op, op_op
-mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
-  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
-pub mod NonUnitalRingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom use comp, ext, ext_iff, id
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
-pub mod RingEquiv where
-  pub from mathlib.Logic.Equiv.Defs.RingEquiv use
-      pi_congr_left_apply-cast_symm_symm_apply, pi_congr_left_symm_apply-cast_symm_symm_left,
-      pi_congr_left_symm_apply-cast_symm_symm_right
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use
-      comp, ext, ext_iff, id, map-add', to_add_monoid_hom
+    Coded, El, Eqᵖ, NatCast, One, ap, ap₂, back, fun_ext, fun_ext⁻, int_cast, nat_cast, out_eq,
+    refl, subst, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use Injective, has_hadd, has_hmul
+pub mod AddCommGroupWithOne where
+  pub from mathlib.Data.Int.Cast.Defs.AddCommGroupWithOne use to_add_group_with_one
+pub mod AddGroupWithOne where
+  pub from mathlib.Data.Int.Cast.Defs.AddGroupWithOne use
+      int_cast-neg_succ, int_cast-of_nat, to_add_group
+pub mod AddMonoidWithOne where
+  pub from mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne use nat_cast-succ, nat_cast-zero
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use of_nat-eq-nat_cast
+  pub from mathlib.Base.Int.Int use rec
+mod Mul where
+  pub from mathlib.Base.Notation.Classes.Mul use mk
+pub mod NonAssocRing where
+  pub from mathlib.Algebra.Ring.Defs.NonAssocRing use to_non_assoc_semiring
+pub mod NonUnitalNonAssocRing where
+  pub from mathlib.Algebra.Ring.Defs.NonUnitalNonAssocRing use to_non_unital_non_assoc_semiring
+pub mod NonUnitalNonAssocSemiring where
+  pub from mathlib.Algebra.Ring.Defs.NonUnitalNonAssocSemiring use to_distrib
+pub mod NonUnitalRing where
+  pub from mathlib.Algebra.Ring.Defs.NonUnitalRing use to_non_unital_semiring
+pub mod Ring where
+  pub from mathlib.Algebra.Ring.Defs.Ring use to_non_assoc_ring, to_non_unital_ring
+pub mod Semiring where
+  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
+
 mod Root where
-  pub from mathlib.Algebra.Group.Hom.Defs use
-      map-mul, map-add, map-zero, map-one, map-neg, map-sub, map-pow
-  pub from mathlib.Prelude.Base use mere, refl
-  pub from mathlib.Core.Prelude use cast
+  pub mod Path where
+    pub from mathlib.Base.Plain.Path use shut
 
-pub mod NonUnitalRingHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄ (f : R →ₙ+* S)
-      (g : S → R) (h₁ : LeftInverse g ⟦ f ⟧) (h₂ : RightInverse g ⟦ f ⟧) where
-    -- makes a `NonUnitalRingHom` from the bijective inverse of a `NonUnitalRingHom`
-    unfoldable pub inverse : S →ₙ+* R
-    inverse = record {
-      to_mul_hom = record {
-        to_fun = g;
-        map_mul'' =
-            unfold DFunLike.coe MulHom.inverse in
-            recode (MulHom.map-mul' (MulHom.inverse (MulHomClass.to_mul_hom f) g h₁ h₂));
-      };
-      map_zero'' =
-          unfold AddMonoidHom.inverse DFunLike.coe in
-          in_eq (
-            ZeroHom.map-zero' (AddMonoidHom.inverse (AddMonoidHom.of_class f) g h₁ h₂).to_zero_hom);
-      map_add'' =
-          unfold AddMonoidHom.inverse DFunLike.coe MulHom.inverse in
-          recode (AddMonoidHom.map-add' (AddMonoidHom.inverse (AddMonoidHom.of_class f) g h₁ h₂));
-    }
+-- ### Distrib
 
-    pub inverse_apply : (a : S) → ⟦ inverse ⟧ a ≡ g a
-    unfolding DFunLike.coe inverse
-    inverse_apply a = search
+pub mod Distrib where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {disR disR' : Distrib R}
+      (h_add : ◌+◌ ⦃i = disR.to_add⦄ ≡ ◌+◌ ⦃i = disR'.to_add⦄)
+      (h_mul : ◌*◌ ⦃i = disR.to_mul⦄ ≡ ◌*◌ ⦃i = disR'.to_mul⦄)
+      → disR ≡ disR'
+  ext {disR} {disR'} h_add h_mul =
+      let e : disR.to_mul ≡ disR'.to_mul = Root.Path.shut λ i. record { mul = h_mul i } in
+      let e' : disR.to_add ≡ disR'.to_add = Root.Path.shut λ i. record { add = h_add i } in
+      λ i. record {
+        to_mul = e i;
+        to_add = e' i;
+        left_distrib' = rw (back e i, back e' i) disR.left_distrib';
+        right_distrib' = rw (back e i, back e' i) disR.right_distrib';
+      }
 
-pub mod RingHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃sS : NonAssocSemiring S⦄ (f : R →+* S) (g : S → R) (h₁ : LeftInverse g ⟦ f ⟧)
-      (h₂ : RightInverse g ⟦ f ⟧) where
-    -- makes a `RingHom` from the bijective inverse of a `RingHom`
-    unfoldable pub inverse : S →+* R
-    inverse = record {
-      to_monoid_hom = record {
-        to_one_hom = record {
-          to_fun = g;
-          map_one'' =
-              unfold DFunLike.coe OneHom.inverse in
-              in_eq (OneHom.map-one' (OneHom.inverse (OneHomClass.to_one_hom f) g h₁));
-        };
-        map_mul'' =
-            unfold DFunLike.coe MulHom.inverse OneHom.inverse in
-            recode (MulHom.map-mul' (MulHom.inverse (MulHomClass.to_mul_hom f) g h₁ h₂));
-      };
-      map_zero'' =
-          unfold AddMonoidHom.inverse DFunLike.coe in
-          in_eq (
-            ZeroHom.map-zero' (AddMonoidHom.inverse (AddMonoidHom.of_class f) g h₁ h₂).to_zero_hom);
-      map_add'' =
-          unfold AddMonoidHom.inverse DFunLike.coe MulHom.inverse OneHom.inverse in
-          recode (AddMonoidHom.map-add' (AddMonoidHom.inverse (AddMonoidHom.of_class f) g h₁ h₂));
-    }
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {disR disR' : Distrib R}
+      → disR ≡ disR'
+        ↔ ◌+◌ ⦃i = disR.to_add⦄ ≡ ◌+◌ ⦃i = disR'.to_add⦄
+          × ◌*◌ ⦃i = disR.to_mul⦄ ≡ ◌*◌ ⦃i = disR'.to_mul⦄
+  ext_iff = grind ext
 
-    pub inverse_apply : (a : S) → ⟦ inverse ⟧ a ≡ g a
-    unfolding DFunLike.coe inverse
-    inverse_apply a = search
+-- ### NonUnitalNonAssocSemiring
 
--- An equivalence between two (non-unital non-associative semi)rings that preserves the
--- algebraic structure.
-pub record RingEquiv {ℓ κ} (R : Type ℓ) (S : Type κ) ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄
-    ⦃addS : Add S⦄ : Type (ℓ ⊔ κ) where
-  -- The "plain" equivalence of types underlying an equivalence of (semi)rings.
-  pub to_equiv : R ≃ S
-  pub map_mul'' : (x y : R) → to_equiv.0 (x * y) ≐ to_equiv.0 x * to_equiv.0 y
-  pub map_add'' : (x y : R) → to_equiv.0 (x + y) ≐ to_equiv.0 x + to_equiv.0 y
+pub mod NonUnitalNonAssocSemiring where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalNonAssocSemiring R}
+      (h_add : (let instance i = sR in ◌+◌ {α = R}) ≡ let instance i = sR' in ◌+◌)
+      (h_mul : (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i = sR' in ◌*◌)
+      → sR ≡ sR'
+  ext {sR} {sR'} h_add h_mul i = record {
+    to_add_comm_monoid = e i;
+    to_mul = m i;
+    left_distrib' = rw (back e i, back h_mul i) sR.left_distrib';
+    right_distrib' = rw (back e i, back h_mul i) sR.right_distrib';
+    zero_mul' = rw (back e i, back h_mul i) sR.zero_mul';
+    mul_zero' = rw (back e i, back h_mul i) sR.mul_zero';
+  }
+    where
+      e : sR.to_add_comm_monoid ≡ sR'.to_add_comm_monoid
+      e = AddCommMonoid.ext h_add
 
-pub mod RingEquiv where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-      ⦃addR : Add R⦄ ⦃addS : Add S⦄
-      → Coded (RingEquiv R S)
-  coded = hlevel (codes, Equiv.coded)
+      m : sR.to_mul ≡ sR'.to_mul
+      m = ap Mul.mk h_mul
 
-  abbrev pub mk {ℓ κ} :
-      {R : Type ℓ} {S : Type κ} ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄
-      (to_equiv : R ≃ S) (map_mul' : (x y : R) → to_equiv.0 (x * y) ≐ to_equiv.0 x * to_equiv.0 y)
-      (map_add' : (x y : R) → to_equiv.0 (x + y) ≐ to_equiv.0 x + to_equiv.0 y)
-      → RingEquiv R S
-  mk to_equiv map_mul' map_add' = record {
-    to_equiv = to_equiv;
-    map_mul'' = map_mul';
-    map_add'' = map_add';
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalNonAssocSemiring R}
+      → let instance isR' = sR' in
+        sR ≡ sR'
+        ↔ ◌+◌ ⦃i = (to_distrib ⦃i = sR⦄).to_add⦄ ≡ ◌+◌
+          × ◌*◌ ⦃i = (to_distrib ⦃i = sR⦄).to_mul⦄ ≡ ◌*◌
+  ext_iff = grind ext
+
+  pub to_distrib-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalNonAssocSemiring R). to_distrib ⦃i = a⦄
+  to_distrib-Injective =
+      Injective.fold λ x y h. ext (ap (λ d. d.to_add.add) h) (ap (λ d. d.to_mul.mul) h)
+
+-- ### NonUnitalSemiring
+
+pub mod NonUnitalSemiring where
+  pub to_non_unital_non_assoc_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalSemiring R). a.to_non_unital_non_assoc_semiring
+  to_non_unital_non_assoc_semiring-Injective {R} = Injective.fold λ a b h i. record {
+    to_non_unital_non_assoc_semiring = h i;
+    mul_assoc' =
+        coe 0 i (j. (x y z : R) → El ((h j).mul ((h j).mul x y) z ≡ᵖ (h j).mul x ((h j).mul y z)))
+          a.mul_assoc';
   }
 
-pub from RingEquiv use coded as RingEquiv-coded
-
-infix 0 ◌≃+*◌
-abbrev pub ◌≃+*◌ {ℓ κ} :
-    (R : Type ℓ) ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ (S : Type κ) ⦃mulS : Mul S⦄ ⦃addS : Add S⦄
-    → Type (ℓ ⊔ κ)
-◌≃+*◌ R S = RingEquiv R S
-
-pub mod RingEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-      ⦃addR : Add R⦄ ⦃addS : Add S⦄ (e : R ≃+* S) (x y : R) where
-    pub map-add' : e.to_equiv.0 (x + y) ≡ e.to_equiv.0 x + e.to_equiv.0 y
-    map-add' = out_eq (e.map_add'' x y)
-
-    pub map-mul' : e.to_equiv.0 (x * y) ≡ e.to_equiv.0 x * e.to_equiv.0 y
-    map-mul' = out_eq (e.map_mul'' x y)
-
--- The "plain" equivalence of types underlying an equivalence of (semi)rings.
-abbrev pub RingEquiv-to_equiv {ℓ κ} :
-    {R : Type ℓ} {S : Type κ} ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄
-    (e : R ≃+* S)
-    → R ≃ S
-RingEquiv-to_equiv e = e.to_equiv
-
-pub mod RingEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄
-      (e : R ≃+* S) where
-    -- The equivalence of multiplicative monoids underlying an equivalence of (semi)rings.
-    abbrev pub to_mul_equiv : R ≃* S
-    to_mul_equiv = record { to_equiv = e.to_equiv; map_mul'' = e.map_mul'' }
-
-    -- The equivalence of additive monoids underlying an equivalence of (semi)rings.
-    abbrev pub to_add_equiv : R ≃+ S
-    to_add_equiv = record { to_equiv = e.to_equiv; map_add'' = e.map_add'' }
-
--- `RingEquivClass F R S` states that `F` is a type of ring structure preserving equivalences.
-pub record RingEquivClass {ℓ κ μ} (F : Type ℓ) (R : Type κ) ⦃cR : Coded R⦄ (S : Type μ)
-    ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ ⦃mulS : Mul S⦄ ⦃addS : Add S⦄
-    ⦃elF : EquivLike F R S⦄ : Type (ℓ ⊔ κ) where
-  pub to_mul_equiv_class : MulEquivClass F R S
-  pub open to_mul_equiv_class use *
-  pub to_add_equiv_class : AddEquivClass F R S
-  pub open to_add_equiv_class use *
-
-abbrev pub RingEquivClassᵖ {ℓ κ μ} :
-    (F : Type ℓ) (R : Type κ) ⦃cR : Coded R⦄ (S : Type μ) ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄
-    ⦃addR : Add R⦄ ⦃mulS : Mul S⦄ ⦃addS : Add S⦄ ⦃elF : EquivLike F R S⦄
-    → Ω
-RingEquivClassᵖ F R S = ⟪ RingEquivClass F R S ⟫
-
-pub mod RingEquivClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄
-      ⦃addR : Add R⦄ ⦃mulS : Mul S⦄ ⦃addS : Add S⦄ ⦃elF : EquivLike F R S⦄ where
-    instance abbrev pub encodes : Enc (RingEquivClass F R S)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (RingEquivClass F R S)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : ⦃to_mul_equiv_class : MulEquivClass F R S⦄ ⦃to_add_equiv_class : AddEquivClass F R S⦄
-        → RingEquivClass F R S
-    mk ⦃to_mul_equiv_class⦄ ⦃to_add_equiv_class⦄ = record {
-      to_mul_equiv_class = to_mul_equiv_class;
-      to_add_equiv_class = to_add_equiv_class;
-    }
-
-pub from RingEquivClass use encodes as RingEquivClass-encodes, mere as RingEquivClass-mere
-
-mod _ {ℓ κ μ} {F : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄
-    ⦃addR : Add R⦄ ⦃mulS : Mul S⦄ ⦃addS : Add S⦄ ⦃elF : EquivLike F R S⦄
-    ⦃i : RingEquivClass F R S⦄ where
-  instance abbrev pub RingEquivClass-to_add_equiv_class : AddEquivClass F R S
-  RingEquivClass-to_add_equiv_class = i.to_add_equiv_class
-
-  instance abbrev pub RingEquivClass-to_mul_equiv_class : MulEquivClass F R S
-  RingEquivClass-to_mul_equiv_class = i.to_mul_equiv_class
-
-pub mod RingEquivClass where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
-      ⦃elF : EquivLike F R S⦄ where
-    instance abbrev pub to_ring_hom_class :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ ⦃reF : RingEquivClass F R S⦄
-        → RingHomClass F R S
-    to_ring_hom_class = RingHomClass.mk
-
-    instance abbrev pub to_non_unital_ring_hom_class :
-        ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄
-        ⦃reF : RingEquivClass F R S⦄
-        → NonUnitalRingHomClass F R S
-    to_non_unital_ring_hom_class = NonUnitalRingHomClass.mk
-
-  -- Turn an element of a type `F` satisfying `RingEquivClass F α β` into an actual `RingEquiv`.
-  unfoldable pub to_ring_equiv {ℓ κ μ} :
-      {F : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃mulα : Mul α⦄
-      ⦃addα : Add α⦄ ⦃mulβ : Mul β⦄ ⦃addβ : Add β⦄ ⦃elF : EquivLike F α β⦄
-      ⦃reF : RingEquivClass F α β⦄ (f : F)
-      → α ≃+* β
-  to_ring_equiv {α} {β} f = record {
-    to_equiv = (MulEquivClass.to_mul_equiv f).to_equiv;
-    map_mul'' = recode (MulEquiv.map-mul' {M = α} {N = β} (MulEquivClass.to_mul_equiv f));
-    map_add'' =
-        unfold AddEquivClass.to_add_equiv MulEquivClass.to_mul_equiv in
-        recode (AddEquiv.map-add' {A = α} {B = β} (AddEquivClass.to_add_equiv f));
-  }
-
-pub from RingEquivClass use
-    to_ring_hom_class as RingEquivClass-to_ring_hom_class,
-    to_non_unital_ring_hom_class as RingEquivClass-to_non_unital_ring_hom_class
-
-pub mod RingEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} {S : Type κ} ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄
-      ⦃addS : Add S⦄ where
-    pub equiv_like-left_inv : (f : R ≃+* S) → LeftInverse (Equiv.inv_fun f.to_equiv) f.to_equiv.0
-    equiv_like-left_inv f = equiv_left f.to_equiv
-
-    pub equiv_like-right_inv : (f : R ≃+* S) → RightInverse (Equiv.inv_fun f.to_equiv) f.to_equiv.0
-    equiv_like-right_inv f = equiv_right f.to_equiv
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-      ⦃addR : Add R⦄ ⦃addS : Add S⦄ where
-    instance abbrev pub equiv_like : EquivLike (R ≃+* S) R S
-    equiv_like = record {
-      coe' = λ f. f.to_equiv.0;
-      inv = λ f. Equiv.inv_fun f.to_equiv;
-      left_inv' = equiv_like-left_inv;
-      right_inv' = equiv_like-right_inv;
-      coe_injective'' =
-          unfold DFunLike.coe in
-          λ e f h₁ _.
-            in_eq
-              let e' : e.to_equiv ≡ f.to_equiv =
-                  Path.shut (Injective.unfold {f = λ e. ⟦ e ⟧} Equiv.coe-fn-Injective _ _ h₁) in
-                λ i. record {
-                  to_equiv = e' i;
-                  map_mul'' = rw (back e' i) e.map_mul'';
-                  map_add'' = rw (back e' i) e.map_add'';
-                };
-    }
-
-    instance pub ring_equiv_class : RingEquivClass (R ≃+* S) R S
-    unfolding DFunLike.coe
-    ring_equiv_class =
-        RingEquivClass.mk
-          ⦃to_mul_equiv_class = MulEquivClass.mk
-            ⦃to_mul_hom_class = MulHomClass.mk λ f x y. f.map_mul'' x y⦄⦄
-          ⦃to_add_equiv_class = AddEquivClass.mk
-            ⦃to_add_hom_class = AddHomClass.mk λ f x y. f.map_add'' x y⦄⦄
-
-    instance abbrev pub equiv_like-coe : CoeFun (R ≃+* S)
-    equiv_like-coe = record { Arrow = R → S; fn = DFunLike.coe {β = λ _. S} }
-
-    -- Two ring isomorphisms agree if they are defined by the same underlying function.
-    pub ext : {f g : R ≃+* S} (h : (x : R) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
-    ext {f} {g} h = DFunLike.ext f g h
-
-    pub ext_iff : {f g : R ≃+* S} → f ≡ g ↔ ((x : R) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
-    ext_iff = grind ext
-
-    pub congr_arg : {f : R ≃+* S} {x x' : R} → x ≡ x' → ⟦ f ⟧ x ≡ ⟦ f ⟧ x'
-    congr_arg h = search DFunLike.congr_arg
-
-    pub congr_fun : {f g : R ≃+* S} (h : f ≡ g) (x : R) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x
-    congr_fun h x = search DFunLike.congr_fun
-
-    pub coe-mk :
-        (e : R ≃ S) (h₃ : (x y : R) → e.0 (x * y) ≐ e.0 x * e.0 y)
-        (h₄ : (x y : R) → e.0 (x + y) ≐ e.0 x + e.0 y)
-        → ⟦ mk e h₃ h₄ ⟧ ≡ ⟦ e ⟧
-    unfolding DFunLike.coe
-    coe-mk e h₃ h₄ = mathlib.Prelude.Base.refl
-
-    pub mk-coe :
-        (e : R ≃+* S) (e' : S → R) (h₁ : LeftInverse e' ⟦ e ⟧) (h₂ : RightInverse e' ⟦ e ⟧)
-        (h₃ : (x y : R)
-          → (Equiv.mk ⟦ e ⟧ e' h₁ h₂).0 (x * y)
-            ≐ (Equiv.mk ⟦ e ⟧ e' h₁ h₂).0 x * (Equiv.mk ⟦ e ⟧ e' h₁ h₂).0 y)
-        (h₄ : (x y : R)
-          → (Equiv.mk ⟦ e ⟧ e' h₁ h₂).0 (x + y)
-            ≐ (Equiv.mk ⟦ e ⟧ e' h₁ h₂).0 x + (Equiv.mk ⟦ e ⟧ e' h₁ h₂).0 y)
-        → RingEquiv.mk (Equiv.mk ⟦ e ⟧ e' h₁ h₂) h₃ h₄ ≡ e
-    unfolding DFunLike.coe
-    mk-coe e e' h₁ h₂ h₃ h₄ = search (ext)
-
-    pub to_equiv-eq-coe : (f : R ≃+* S) → f.to_equiv ≡ EquivLike.to_equiv f
-    unfolding DFunLike.coe EquivLike.to_equiv
-    to_equiv-eq-coe f = Equiv.ext λ x. mathlib.Prelude.Base.refl
-
-    pub coe-to_equiv : (f : R ≃+* S) → ⟦ EquivLike.to_equiv {α = R} {β = S} f ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe EquivLike.to_equiv
-    coe-to_equiv f = mathlib.Prelude.Base.refl
-
-    pub to_add_equiv-eq-coe : (f : R ≃+* S) → to_add_equiv f ≡ AddEquivClass.to_add_equiv f
-    unfolding AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
-    to_add_equiv-eq-coe f = AddEquiv.ext λ x. mathlib.Prelude.Base.refl
-
-    pub to_mul_equiv-eq-coe : (f : R ≃+* S) → to_mul_equiv f ≡ MulEquivClass.to_mul_equiv f
-    unfolding DFunLike.coe EquivLike.to_equiv MulEquivClass.to_mul_equiv
-    to_mul_equiv-eq-coe f = MulEquiv.ext λ x. mathlib.Prelude.Base.refl
-
-    pub coe-to_mul_equiv : (f : R ≃+* S) → ⟦ MulEquivClass.to_mul_equiv {α = R} {β = S} f ⟧ ≡ ⟦ f ⟧
-    unfolding DFunLike.coe EquivLike.to_equiv MulEquivClass.to_mul_equiv
-    coe-to_mul_equiv f = mathlib.Prelude.Base.refl
-
-    pub coe-to_add_equiv : (f : R ≃+* S) → ⟦ AddEquivClass.to_add_equiv {α = R} {β = S} f ⟧ ≡ ⟦ f ⟧
-    unfolding AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
-    coe-to_add_equiv f = mathlib.Prelude.Base.refl
-
-    -- A ring isomorphism preserves multiplication.
-    pub map-mul : (e : R ≃+* S) (x y : R) → ⟦ e ⟧ (x * y) ≡ ⟦ e ⟧ x * ⟦ e ⟧ y
-    map-mul e x y = Root.map-mul _ _ _
-
-    -- A ring isomorphism preserves addition.
-    pub map-add : (e : R ≃+* S) (x y : R) → ⟦ e ⟧ (x + y) ≡ ⟦ e ⟧ x + ⟦ e ⟧ y
-    map-add e x y = Root.map-add _ _ _
-
-    pub bijective : (e : R ≃+* S) → Bijective ⟦ e ⟧
-    bijective e = EquivLike.bijective _
-
-    pub injective : (e : R ≃+* S) → Injective ⟦ e ⟧
-    injective e = EquivLike.injective _
-
-    pub surjective : (e : R ≃+* S) → Surjective ⟦ e ⟧
-    surjective e = EquivLike.surjective _
-
-  -- The identity map is a ring isomorphism.
-  unfoldable pub refl {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ → R ≃+* R
-  unfolding AddEquiv.refl MulEquiv.refl
-  refl R = record {
-    to_equiv = (MulEquiv.refl R).to_equiv;
-    map_mul'' = recode (MulEquiv.map-mul' (MulEquiv.refl R));
-    map_add'' = recode (AddEquiv.map-add' (AddEquiv.refl R));
-  }
-
-  instance abbrev pub inhabited {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ → Inhabited (R ≃+* R)
-  inhabited R = record { default = refl R }
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ where
-    pub refl_apply : (x : R) → ⟦ refl R ⟧ x ≡ x
-    unfolding DFunLike.coe refl
-    refl_apply x = mathlib.Prelude.Base.refl
-
-    pub coe_refl : ⟦ refl R ⟧ ≡ id
-    unfolding DFunLike.coe refl
-    coe_refl = mathlib.Prelude.Base.refl
-
-    pub coe-AddEquiv_refl : AddEquivClass.to_add_equiv (refl R) ≡ AddEquiv.refl R
-    unfolding AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv refl
-    coe-AddEquiv_refl = mathlib.Prelude.Base.refl
-
-    pub coe-MulEquiv_refl : MulEquivClass.to_mul_equiv (refl R) ≡ MulEquiv.refl R
-    unfolding DFunLike.coe EquivLike.to_equiv MulEquiv.refl MulEquivClass.to_mul_equiv refl
-    coe-MulEquiv_refl = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-      ⦃addR : Add R⦄ ⦃addS : Add S⦄ where
-    -- The inverse of a ring isomorphism is a ring isomorphism.
-    unfoldable pub symm : (e : R ≃+* S) → S ≃+* R
-    symm e = record {
-      to_equiv = (MulEquiv.symm (to_mul_equiv e)).to_equiv;
-      map_mul'' = recode (MulEquiv.map-mul' (MulEquiv.symm (to_mul_equiv e)));
-      map_add'' =
-          unfold AddEquiv.symm MulEquiv.symm in
-          recode (AddEquiv.map-add' (AddEquiv.symm (to_add_equiv e)));
-    }
-
-    pub inv_fun-eq_symm : (f : R ≃+* S) → EquivLike-inv f ≡ ⟦ symm f ⟧
-    unfolding DFunLike.coe MulEquiv.symm symm
-    inv_fun-eq_symm f = mathlib.Prelude.Base.refl
-
-  pub symm_symm {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-      ⦃addR : Add R⦄ ⦃addS : Add S⦄ (e : R ≃+* S)
-      → symm (symm e) ≡ e
-  unfolding DFunLike.coe MulEquiv.symm symm
-  symm_symm e = ext λ x. Root.refl
-
-  pub symm_Bijective {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-      ⦃addR : Add R⦄ ⦃addS : Add S⦄
-      → Bijective (symm {R = R} {S = S})
-  symm_Bijective =
-      Bijective.iff_has_inverse.1
-        (∣ (symm, (in_all λ x. in_eq (symm_symm x), in_all λ x. in_eq (symm_symm x))) ∣₁)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄
-        ⦃addS : Add S⦄ where
-      pub mk-coe' :
-          (e : R ≃+* S) (f : S → R) (h₁ : LeftInverse ⟦ e ⟧ f) (h₂ : RightInverse ⟦ e ⟧ f)
-          (h₃ : (x y : S)
-            → (Equiv.mk f ⟦ e ⟧ h₁ h₂).0 (x * y)
-              ≐ (Equiv.mk f ⟦ e ⟧ h₁ h₂).0 x * (Equiv.mk f ⟦ e ⟧ h₁ h₂).0 y)
-          (h₄ : (x y : S)
-            → (Equiv.mk f ⟦ e ⟧ h₁ h₂).0 (x + y)
-              ≐ (Equiv.mk f ⟦ e ⟧ h₁ h₂).0 x + (Equiv.mk f ⟦ e ⟧ h₁ h₂).0 y)
-          → RingEquiv.mk (Equiv.mk f ⟦ e ⟧ h₁ h₂) h₃ h₄ ≡ symm e
-      unfolding DFunLike.coe Injectiveᵖ MulEquiv.symm symm
-      mk-coe' e f h₁ h₂ h₃ h₄ =
-          out_eq (
-            Bijective.injective symm_Bijective ⬝ _ ⬝ _ ⬝ in_eq (ext λ x. mathlib.Prelude.Base.refl))
-
-      pub symm_mk :
-          (e : R ≃ S) (h₁ : (x y : R) → e.0 (x * y) ≐ e.0 x * e.0 y)
-          (h₂ : (x y : R) → e.0 (x + y) ≐ e.0 x + e.0 y)
-          → symm (record { to_equiv = e; map_mul'' = h₁; map_add'' = h₂ })
-            ≡ mk
-                (Equiv.symm e)
-                (unfold MulEquiv.symm symm in recode (map-mul' (symm (mk e h₁ h₂))))
-                unfold MulEquiv.symm symm in recode (map-add' (symm (mk e h₁ h₂)))
-      unfolding MulEquiv.symm symm
-      symm_mk e h₁ h₂ = mathlib.Prelude.Base.refl
-
-    pub symm_refl : ⦃mulR : Mul R⦄ ⦃addR : Add R⦄ → symm (refl R) ≡ refl R
-    unfolding MulEquiv.symm refl symm
-    symm_refl = mathlib.Prelude.Base.refl
-
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄
-        ⦃addS : Add S⦄ (e : R ≃+* S) where
-      pub coe-to_equiv_symm :
-          EquivLike.to_equiv {α = S} {β = R} (symm e) ≡ Equiv.symm (EquivLike.to_equiv e)
-      unfolding DFunLike.coe EquivLike.to_equiv MulEquiv.symm symm
-      coe-to_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub coe-to_mul_equiv_symm :
-          MulEquivClass.to_mul_equiv {α = S} {β = R} (symm e)
-          ≡ MulEquiv.symm (MulEquivClass.to_mul_equiv e)
-      unfolding DFunLike.coe EquivLike.to_equiv MulEquiv.symm MulEquivClass.to_mul_equiv symm
-      coe-to_mul_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub coe-to_add_equiv_symm :
-          AddEquivClass.to_add_equiv {α = S} {β = R} (symm e)
-          ≡ AddEquiv.symm (AddEquivClass.to_add_equiv e)
-      unfolding AddEquiv.symm AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
-          MulEquiv.symm symm
-      coe-to_add_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub apply_symm_apply : (x : S) → ⟦ e ⟧ (⟦ symm e ⟧ x) ≡ x
-      unfolding DFunLike.coe MulEquiv.symm symm
-      apply_symm_apply x = Equiv.apply_symm_apply (RingEquiv-to_equiv e) x
-
-      pub symm_apply_apply : (x : R) → ⟦ symm e ⟧ (⟦ e ⟧ x) ≡ x
-      unfolding DFunLike.coe MulEquiv.symm symm
-      symm_apply_apply x = Equiv.symm_apply_apply (RingEquiv-to_equiv e) x
-
-      pub image_symm_eq-preimage : (s : Set S) → ⟦ symm e ⟧ '' s ≡ ⟦ e ⟧ ⁻¹' s
-      unfolding DFunLike.coe MulEquiv.symm symm
-      image_symm_eq-preimage s = Equiv.image_symm_eq-preimage (RingEquiv-to_equiv e) s
-
-      pub image-eq-preimage_symm : (s : Set R) → ⟦ e ⟧ '' s ≡ ⟦ symm e ⟧ ⁻¹' s
-      unfolding DFunLike.coe MulEquiv.symm symm
-      image-eq-preimage_symm s = Equiv.image-eq-preimage_symm (RingEquiv-to_equiv e) s
-
-      pub coe-coe-to_equiv_symm : ⟦ Equiv.symm (EquivLike.to_equiv {α = R} {β = S} e) ⟧ ≡ ⟦ symm e ⟧
-      unfolding DFunLike.coe EquivLike.to_equiv MulEquiv.symm symm
-      coe-coe-to_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub coe-coe-to_mul_equiv_symm :
-          ⟦ MulEquiv.symm {M = R} {N = S} (MulEquivClass.to_mul_equiv e) ⟧ ≡ ⟦ symm e ⟧
-      unfolding DFunLike.coe EquivLike.to_equiv MulEquiv.symm MulEquivClass.to_mul_equiv symm
-      coe-coe-to_mul_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub coe-coe-to_add_equiv_symm :
-          ⟦ AddEquiv.symm {M = R} {N = S} (AddEquivClass.to_add_equiv e) ⟧ ≡ ⟦ symm e ⟧
-      unfolding AddEquiv.symm AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv
-          MulEquiv.symm symm
-      coe-coe-to_add_equiv_symm = mathlib.Prelude.Base.refl
-
-      pub symm_apply_eq : {x : S} {y : R} → ⟦ symm e ⟧ x ≡ y ↔ x ≡ ⟦ e ⟧ y
-      unfolding DFunLike.coe MulEquiv.symm symm
-      symm_apply_eq = Equiv.symm_apply_eq e.to_equiv
-
-      pub eq_symm_apply : {x : S} {y : R} → y ≡ ⟦ symm e ⟧ x ↔ ⟦ e ⟧ y ≡ x
-      unfolding DFunLike.coe MulEquiv.symm symm
-      eq_symm_apply = Equiv.eq_symm_apply e.to_equiv
-
-    -- Transitivity of `RingEquiv`.
-    unfoldable pub trans {κ μ} :
-        {S : Type κ} ⦃cS : Coded S⦄ {S' : Type μ} ⦃cS' : Coded S'⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄
-        ⦃addR : Add R⦄ ⦃addS : Add S⦄ ⦃mulS' : Mul S'⦄ ⦃addS' : Add S'⦄ (e₁ : R ≃+* S)
-        (e₂ : S ≃+* S')
-        → R ≃+* S'
-    trans e₁ e₂ = record {
-      to_equiv = (MulEquiv.trans (to_mul_equiv e₁) (to_mul_equiv e₂)).to_equiv;
-      map_mul'' = recode (MulEquiv.map-mul' (MulEquiv.trans (to_mul_equiv e₁) (to_mul_equiv e₂)));
-      map_add'' =
-          unfold AddEquiv.trans MulEquiv.trans in
-          recode (AddEquiv.map-add' (AddEquiv.trans (to_add_equiv e₁) (to_add_equiv e₂)));
-    }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {S' : Type μ}
-      ⦃cS' : Coded S'⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄ ⦃mulS' : Mul S'⦄
-      ⦃addS' : Add S'⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* S') where
-    pub coe_trans : ⟦ trans e₁ e₂ ⟧ ≡ ⟦ e₂ ⟧ ∘ ⟦ e₁ ⟧
-    unfolding DFunLike.coe Equiv.trans MulEquiv.trans trans
-    coe_trans = mathlib.Prelude.Base.refl
-
-    pub trans_apply : (a : R) → ⟦ trans e₁ e₂ ⟧ a ≡ ⟦ e₂ ⟧ (⟦ e₁ ⟧ a)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.trans trans
-    trans_apply a = mathlib.Prelude.Base.refl
-
-    pub symm_trans_apply : (a : S') → ⟦ symm (trans e₁ e₂) ⟧ a ≡ ⟦ symm e₁ ⟧ (⟦ symm e₂ ⟧ a)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.symm MulEquiv.trans symm trans
-    symm_trans_apply a = mathlib.Prelude.Base.refl
-
-    pub symm_trans : symm (trans e₁ e₂) ≡ trans (symm e₂) (symm e₁)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.symm MulEquiv.trans symm trans
-    symm_trans = mathlib.Prelude.Base.refl
-
-    pub coe-MulEquiv_trans :
-        MulEquivClass.to_mul_equiv {α = R} {β = S'} (trans e₁ e₂)
-        ≡ MulEquiv.trans {N = S} (MulEquivClass.to_mul_equiv e₁) (MulEquivClass.to_mul_equiv e₂)
-    unfolding DFunLike.coe Equiv.trans EquivLike.to_equiv MulEquiv.trans MulEquivClass.to_mul_equiv
-        trans
-    coe-MulEquiv_trans = mathlib.Prelude.Base.refl
-
-    pub coe-AddEquiv_trans :
-        AddEquivClass.to_add_equiv {α = R} {β = S'} (trans e₁ e₂)
-        ≡ AddEquiv.trans {N = S} (AddEquivClass.to_add_equiv e₁) (AddEquivClass.to_add_equiv e₂)
-    unfolding AddEquiv.trans AddEquivClass.to_add_equiv DFunLike.coe Equiv.trans EquivLike.to_equiv
-        MulEquiv.trans trans
-    coe-AddEquiv_trans = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃uqM : Unique M⦄
-      ⦃uqN : Unique N⦄ ⦃addM : Add M⦄ ⦃mulM : Mul M⦄ ⦃addN : Add N⦄ ⦃mulN : Mul N⦄ where
-    -- The `RingEquiv` between two semirings with a unique element.
-    unfoldable pub of_unique : M ≃+* N
-    unfolding AddEquiv.of_unique MulEquiv.of_unique
-    of_unique = record {
-      to_equiv = AddEquiv.of_unique.to_equiv;
-      map_mul'' = recode (MulEquiv.map-mul' (MulEquiv.of_unique {M = M} {N = N}));
-      map_add'' = recode (AddEquiv.map-add' (AddEquiv.of_unique {M = M} {N = N}));
-    }
-
-    instance abbrev pub unique : Unique (M ≃+* N)
-    unique = record {
-      to_inhabited = record { default = of_unique };
-      uniq' = unfold law in λ x. in_eq (ext λ x'. Subsingleton.elim (⟦ x ⟧ x') (⟦ of_unique ⟧ x'));
-    }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃addα : Add α⦄ ⦃mulα : Mul α⦄
-      ⦃addβ : Add β⦄ ⦃mulβ : Mul β⦄ where
-    pub op-map_mul : (f : α ≃+* β) (x y : α ᵐᵒᵖ)
-        → (⟦ AddEquiv.mul_op {α = α} {β = β} ⟧ (to_add_equiv f)).to_equiv.0 (x * y)
-          ≐ (⟦ AddEquiv.mul_op {α = α} {β = β} ⟧ (to_add_equiv f)).to_equiv.0 x
-            * (⟦ AddEquiv.mul_op {α = α} {β = β} ⟧ (to_add_equiv f)).to_equiv.0 y
-    unfolding AddEquiv.mul_op AddEquiv.symm AddEquiv.trans DFunLike.coe Equiv.trans MulEquiv.op
-        MulOpposite.op_add_equiv
-    op-map_mul f = recode (MulEquiv.map-mul' (⟦ MulEquiv.op {α = α} {β = β} ⟧ (to_mul_equiv f)))
-
-    pub op-unop_map-mul : (f : α ᵐᵒᵖ ≃+* β ᵐᵒᵖ) (x y : α)
-        → (⟦ Equiv.symm (AddEquiv.mul_op {α = α} {β = β}) ⟧ (to_add_equiv f)).to_equiv.0 (x * y)
-          ≐ (⟦ Equiv.symm (AddEquiv.mul_op {α = α} {β = β}) ⟧ (to_add_equiv f)).to_equiv.0 x
-            * (⟦ Equiv.symm (AddEquiv.mul_op {α = α} {β = β}) ⟧ (to_add_equiv f)).to_equiv.0 y
-    unfolding AddEquiv.mul_op AddEquiv.symm AddEquiv.trans DFunLike.coe Equiv.trans MulEquiv.op
-        MulOpposite.op_add_equiv
-    op-unop_map-mul f =
-        recode (MulEquiv.map-mul' (⟦ Equiv.symm (MulEquiv.op {α = α} {β = β}) ⟧ (to_mul_equiv f)))
-
-    -- A ring iso `α ≃+* β` can equivalently be viewed as a ring iso `α ᵐᵒᵖ ≃+* β ᵐᵒᵖ`.
-    unfoldable pub op : (α ≃+* β) ≃ (α ᵐᵒᵖ ≃+* β ᵐᵒᵖ)
-    unfolding DFunLike.coe
-    op =
-        Equiv.mk
-          (λ f. record {
-            to_equiv = (⟦ AddEquiv.mul_op {α = α} {β = β} ⟧ (to_add_equiv f)).to_equiv;
-            map_mul'' = op-map_mul f;
-            map_add'' =
-                recode (AddEquiv.map-add' (⟦ AddEquiv.mul_op {α = α} {β = β} ⟧ (to_add_equiv f)));
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalSemiring R}
+      (h_add : (let instance i = sR in ◌+◌ {α = R}) ≡ let instance i' = sR' in ◌+◌ {α = R})
+      (h_mul : (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i' = sR' in ◌*◌ {α = R})
+      → sR ≡ sR'
+  ext {sR} {sR'} h_add h_mul =
+      Injective.unfold to_non_unital_non_assoc_semiring-Injective sR sR'
+        (NonUnitalNonAssocSemiring.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalSemiring R}
+      → sR ≡ sR'
+        ↔ (let instance i₁ = sR in ◌+◌ {α = R}) ≡ (let instance i₂ = sR' in ◌+◌ {α = R})
+          × (let instance i₁ = sR in ◌*◌ {α = R}) ≡ let instance i₂ = sR' in ◌*◌ {α = R}
+  ext_iff = grind ext
+
+-- ### NonAssocSemiring and its ancestors
+--
+-- This section also includes results for `AddMonoidWithOne`, `AddCommMonoidWithOne`, etc.
+
+pub mod AddMonoidWithOne where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {mR mR' : AddMonoidWithOne R}
+      (h_add : (let instance i = mR in ◌+◌ {α = R}) ≡ let instance i' = mR' in ◌+◌)
+      (h_one : 𝟙 ⦃i = mR.to_one⦄ ≡ 𝟙 ⦃i = mR'.to_one⦄)
+      → mR ≡ mR'
+  ext {R} {mR} {mR'} h_add h_one =
+      subst
+        (λ (d : NatCast R × AddMonoid R × One R).
+          (z : let instance a = d.0 in let instance b = d.1 in nat_cast 0 ≐ 𝟘 ⦃i = _⦄)
+          (s : let instance a = d.0 in
+            let instance b = d.1 in
+            let instance c = d.2 in (n : ℕ) → nat_cast (n + 1) ≐ nat_cast n + 𝟙)
+          → mR ≡ record {
+            to_nat_cast = d.0;
+            to_add_monoid = d.1;
+            to_one = d.2;
+            nat_cast_zero' = z;
+            nat_cast_succ' = s;
           })
-          (λ f. record {
-            to_equiv = (⟦ Equiv.symm (AddEquiv.mul_op {α = α} {β = β}) ⟧ (to_add_equiv f)).to_equiv;
-            map_mul'' = op-unop_map-mul f;
-            map_add'' = recode (AddEquiv.map-add'
-                  (⟦ Equiv.symm (AddEquiv.mul_op {α = α} {β = β}) ⟧ (to_add_equiv f)));
+        p (λ z s. refl) mR'.nat_cast_zero' mR'.nat_cast_succ'
+    where
+      pM : mR.to_add_monoid ≡ mR'.to_add_monoid
+      pM = AddMonoid.ext h_add
+
+      f : (n : ℕ) → mR.to_nat_cast.nat_cast n ≡ mR'.to_nat_cast.nat_cast n
+      f zero =
+          nat_cast-zero ⦃i = mR⦄
+          ∙ ap (λ (m : AddMonoid R). let instance k = m in 𝟘 ⦃i = GroupMonoid.AddMonoid-to_zero⦄) pM
+          ∙ sym (nat_cast-zero ⦃i = mR'⦄)
+      f (suc n) =
+          nat_cast-succ ⦃i = mR⦄ n
+          ∙ ap₂ (λ (a b : R). let instance k = mR.to_add_monoid in a + b) (f n) h_one
+          ∙ fun_ext⁻ (fun_ext⁻ h_add _) _
+          ∙ sym (nat_cast-succ ⦃i = mR'⦄ n)
+
+      p :
+          Path
+            (NatCast R × AddMonoid R × One R)
+            (mR.to_nat_cast, mR.to_add_monoid, mR.to_one)
+            (mR'.to_nat_cast, mR'.to_add_monoid, mR'.to_one)
+      p = λ i. (record { nat_cast = λ n. f n i }, pM i, record { one = h_one i })
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {mR mR' : AddMonoidWithOne R}
+      → mR ≡ mR'
+        ↔ (let instance i = mR in ◌+◌ {α = R}) ≡ (let instance i = mR' in ◌+◌ {α = R})
+          × 𝟙 ⦃i = mR.to_one⦄ ≡ 𝟙 ⦃i = mR'.to_one⦄
+  ext_iff = (λ p. rw p (refl, refl), λ (a, b). ext a b)
+
+pub mod AddCommMonoidWithOne where
+  pub to_add_monoid_with_one-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : AddCommMonoidWithOne R). a.to_add_monoid_with_one
+  to_add_monoid_with_one-Injective {R} = Injective.fold λ a b h i. record {
+    to_add_monoid_with_one = h i;
+    add_comm' = coe 0 i (j. (x y : R) → El (Eqᵖ R ((h j).add x y) ((h j).add y x))) a.add_comm';
+  }
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {mR mR' : AddCommMonoidWithOne R}
+      (h_add : (let instance i = mR in ◌+◌ {α = R}) ≡ let instance i = mR' in ◌+◌)
+      (h_one : (let instance i = mR in 𝟙 {α = R}) ≡ let instance i = mR' in 𝟙)
+      → mR ≡ mR'
+  ext {mR} {mR'} h_add h_one =
+      Injective.unfold to_add_monoid_with_one-Injective mR mR' (AddMonoidWithOne.ext h_add h_one)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {mR mR' : AddCommMonoidWithOne R}
+      → mR ≡ mR'
+        ↔ (let instance i = mR in ◌+◌ {α = R}) ≡ (let instance i = mR' in ◌+◌)
+          × (let instance i = mR in 𝟙 {α = R}) ≡ let instance i = mR' in 𝟙
+  ext_iff = (λ p. rw p (refl, refl), λ (a, b). ext a b)
+
+pub mod NonAssocSemiring where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonAssocSemiring R}
+      (h_add : (let instance i = sR.to_non_unital_non_assoc_semiring in ◌+◌ {α = R})
+        ≡ let instance i = sR'.to_non_unital_non_assoc_semiring in ◌+◌)
+      (h_mul : (let instance i = sR.to_non_unital_non_assoc_semiring in ◌*◌ {α = R})
+        ≡ let instance i = sR'.to_non_unital_non_assoc_semiring in ◌*◌)
+      → sR ≡ sR'
+  ext {R} {sR} {sR'} h_add h_mul =
+      subst
+        (λ (d : NonUnitalNonAssocSemiring R × One R × NatCast R).
+          (a : let instance p = d.0 in let instance q = d.1 in (x : R) → 𝟙 * x ≐ x)
+          (b : let instance p = d.0 in let instance q = d.1 in (x : R) → x * 𝟙 ≐ x)
+          (c : let instance p = d.0 in let instance k = d.2 in nat_cast 0 ≐ 𝟘 ⦃i = _⦄)
+          (e : let instance p = d.0 in
+            let instance q = d.1 in
+            let instance k = d.2 in (n : ℕ) → nat_cast (n + 1) ≐ nat_cast n + 𝟙)
+          → sR ≡ record {
+            to_non_unital_non_assoc_semiring = d.0;
+            to_one = d.1;
+            one_mul' = a;
+            mul_one' = b;
+            to_nat_cast = d.2;
+            nat_cast_zero' = c;
+            nat_cast_succ' = e;
           })
-          (in_all λ f. in_eq (
-            ext λ x.
-              ap (λ e. ⟦ e ⟧ x)
-                (Equiv.symm_apply_apply (AddEquiv.mul_op {α = α} {β = β}) (to_add_equiv f))))
-          (in_all λ f. in_eq (
-            ext λ x.
-              ap (λ e. ⟦ e ⟧ x)
-                (Equiv.apply_symm_apply (AddEquiv.mul_op {α = α} {β = β}) (to_add_equiv f))))
-
-    pub op_apply_symm_apply : (f : α ≃+* β) (a : β ᵐᵒᵖ)
-        → ⟦ symm (⟦ op ⟧ f) ⟧ a ≡ MulOpposite.op (⟦ symm f ⟧ (MulOpposite.unop a))
-    unfolding AddEquiv.mul_op AddEquiv.symm AddEquiv.trans DFunLike.coe Equiv.trans MulEquiv.symm
-        MulOpposite.op_add_equiv op symm
-    op_apply_symm_apply f a = mathlib.Prelude.Base.refl
-
-    pub op_symm_apply_symm_apply : (f : α ᵐᵒᵖ ≃+* β ᵐᵒᵖ) (a : β)
-        → ⟦ symm (⟦ Equiv.symm op ⟧ f) ⟧ a ≡ MulOpposite.unop (⟦ symm f ⟧ (MulOpposite.op a))
-    unfolding AddEquiv.mul_op AddEquiv.symm AddEquiv.trans DFunLike.coe Equiv.trans MulEquiv.symm
-        MulOpposite.op_add_equiv op symm
-    op_symm_apply_symm_apply f a = mathlib.Prelude.Base.refl
-
-    pub op_apply_apply :
-        (f : α ≃+* β) (a : α ᵐᵒᵖ) → ⟦ ⟦ op ⟧ f ⟧ a ≡ MulOpposite.op (⟦ f ⟧ (MulOpposite.unop a))
-    unfolding AddEquiv.mul_op AddEquiv.symm AddEquiv.trans DFunLike.coe Equiv.trans
-        MulOpposite.op_add_equiv op
-    op_apply_apply f a = mathlib.Prelude.Base.refl
-
-    pub op_symm_apply_apply : (f : α ᵐᵒᵖ ≃+* β ᵐᵒᵖ) (a : α)
-        → ⟦ ⟦ Equiv.symm op ⟧ f ⟧ a ≡ MulOpposite.unop (⟦ f ⟧ (MulOpposite.op a))
-    unfolding AddEquiv.mul_op AddEquiv.symm AddEquiv.trans DFunLike.coe Equiv.trans
-        MulOpposite.op_add_equiv op
-    op_symm_apply_apply f a = mathlib.Prelude.Base.refl
-
-    -- The 'unopposite' of a ring iso `α ᵐᵒᵖ ≃+* β ᵐᵒᵖ`. Inverse to `op`.
-    unfoldable pub unop : (α ᵐᵒᵖ ≃+* β ᵐᵒᵖ) ≃ (α ≃+* β)
-    unop = Equiv.symm op
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ where
-    -- A ring is isomorphic to the opposite of its opposite.
-    unfoldable pub op_op : R ≃+* R ᵐᵒᵖ ᵐᵒᵖ
-    op_op = record {
-      to_equiv = (MulEquiv.op_op R).to_equiv;
-      map_mul'' = recode (MulEquiv.map-mul' (MulEquiv.op_op R));
-      map_add'' =
-          unfold DFunLike.coe Equiv.trans MulEquiv.op_op MulOpposite MulOpposite.op_equiv in
-          λ _ _. in_refl;
-    }
-
-    pub op_op_apply : (a : R) → ⟦ op_op ⟧ a ≡ MulOpposite.op (MulOpposite.op a)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.op_op MulOpposite.op_equiv op_op
-    op_op_apply a = mathlib.Prelude.Base.refl
-
-    pub op_op_symm_apply :
-        (a : R ᵐᵒᵖ ᵐᵒᵖ) → ⟦ symm op_op ⟧ a ≡ MulOpposite.unop (MulOpposite.unop a)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.op_op MulEquiv.symm MulOpposite.op_equiv op_op symm
-    op_op_symm_apply a = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : NonUnitalCommSemiring R⦄ where
-    -- A non-unital commutative ring is isomorphic to its opposite.
-    unfoldable pub to_opposite : R ≃+* R ᵐᵒᵖ
-    unfolding MulOpposite MulOpposite.op_equiv
-    to_opposite = record {
-      to_equiv = MulOpposite.op_equiv;
-      map_mul'' =
-          unfold MulOpposite in λ x y. in_eq (mul_comm (MulOpposite.op y) (MulOpposite.op x));
-      map_add'' = λ _ _. in_refl;
-    }
-
-    pub to_opposite_apply : (r : R) → ⟦ to_opposite ⟧ r ≡ MulOpposite.op r
-    unfolding DFunLike.coe to_opposite
-    to_opposite_apply r = mathlib.Prelude.Base.refl
-
-    pub to_opposite_symm_apply : (r : R ᵐᵒᵖ) → ⟦ symm to_opposite ⟧ r ≡ MulOpposite.unop r
-    unfolding DFunLike.coe MulEquiv.symm symm to_opposite
-    to_opposite_symm_apply r = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄ (f : R ≃+* S) where
-    -- A ring isomorphism sends zero to zero.
-    pub map-zero : ⟦ f ⟧ 𝟘 ≡ 𝟘
-    map-zero = Root.map-zero _
-
-    pub map-eq-zero_iff : {x : R} → ⟦ f ⟧ x ≡ 𝟘 ↔ x ≡ 𝟘
-    map-eq-zero_iff = EmbeddingLike.map-eq-zero_iff
-
-    pub map-ne-zero_iff : {x : R} → ⟦ f ⟧ x ≢ 𝟘 ↔ x ≢ 𝟘
-    map-ne-zero_iff = EmbeddingLike.map-ne-zero_iff
-
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄ ⦃flF : FunLike F R S⦄
-      ⦃nurhF : NonUnitalRingHomClass F R S⦄ (f : F) (hf : Bijective ⟦ f ⟧⟨ flF ⟩) where
-    -- Produce a ring isomorphism from a bijective ring homomorphism.
-    unfoldable pub of_bijective : R ≃+* S
-    unfolding Equiv.of_bijective
-    of_bijective = record {
-      to_equiv = Equiv.of_bijective ⟦ f ⟧⟨ flF ⟩ hf;
-      map_mul'' = recode (mathlib.Algebra.Group.Hom.Defs.map-mul {M = R} {N = S} f);
-      map_add'' = recode (mathlib.Algebra.Group.Hom.Defs.map-add {M = R} {N = S} f);
-    }
-
-    pub coe-of_bijective : ⟦ of_bijective ⟧ ≡ ⟦ f ⟧⟨ flF ⟩
-    unfolding DFunLike.coe of_bijective
-    coe-of_bijective = mathlib.Prelude.Base.refl
-
-    pub of_bijective_apply : (x : R) → ⟦ of_bijective ⟧ x ≡ ⟦ f ⟧⟨ flF ⟩ x
-    unfolding DFunLike.coe of_bijective
-    of_bijective_apply x = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄ (f : R →ₙ+* S)
-      (hf : Bijective ⟦ f ⟧) where
-    pub of_bijective_symm_comp :
-        NonUnitalRingHom.comp
-          (NonUnitalRingHomClass.to_non_unital_ring_hom (symm (of_bijective f hf)))
-          f
-        ≡ NonUnitalRingHom.id R
-    unfolding DFunLike.coe Injectiveᵖ MulEquiv.symm NonUnitalRingHomClass.to_non_unital_ring_hom
-        of_bijective symm
-    of_bijective_symm_comp = NonUnitalRingHom.ext λ x. out_eq (
-        injective (of_bijective f hf)
-        ⬝ _
-        ⬝ x
-        ⬝ in_eq (apply_symm_apply (of_bijective f hf) (⟦ f ⟧ x)))
-
-    pub comp-of_bijective_symm :
-        NonUnitalRingHom.comp f
-          (NonUnitalRingHomClass.to_non_unital_ring_hom (symm (of_bijective f hf)))
-        ≡ NonUnitalRingHom.id S
-    unfolding DFunLike.coe Injectiveᵖ NonUnitalRingHomClass.to_non_unital_ring_hom of_bijective symm
-    comp-of_bijective_symm = NonUnitalRingHom.ext λ x. out_eq (
-        injective (symm (of_bijective f hf))
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (ap ⟦ symm (of_bijective f hf) ⟧ (apply_symm_apply (of_bijective f hf) x)))
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    mod _ {κ} (R : ι → Type κ) ⦃cR : (a : ι) → Coded (R a)⦄ ⦃uqι : Unique ι⦄
-        ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄ where
-      -- Product of a singleton family of (non-unital non-associative semi)rings is isomorphic
-      -- to the only member of this family.
-      unfoldable pub pi_unique : ((i : ι) → R i) ≃+* R default
-      unfolding Equiv.pi_unique
-      pi_unique = record {
-        to_equiv = Equiv.pi_unique R;
-        map_mul'' = λ _ _. in_refl;
-        map_add'' = λ _ _. in_refl;
-      }
-
-      pub pi_unique_apply : ⟦ pi_unique ⟧ ≡ λ f. f default
-      unfolding DFunLike.coe pi_unique
-      pi_unique_apply = mathlib.Prelude.Base.refl
-
-      pub pi_unique_symm_apply : ⟦ symm pi_unique ⟧ ≡ unique_elim
-      unfolding DFunLike.coe MulEquiv.symm pi_unique symm unique_elim
-      pi_unique_symm_apply = mathlib.Prelude.Base.refl
-
-    mod _ {κ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃mulR : (i : ι) → Mul (R i)⦄
-        ⦃addR : (i : ι) → Add (R i)⦄ {i j : ι} (h : i ≐ j) where
-      -- `Equiv.cast (congr_arg _ h)` as a ring equiv.
-      --
-      -- Note that unlike `Equiv.cast`, this takes an equality of indices rather than an equality of
-      -- types, to avoid having to deal with an equality of the algebraic structure itself.
-      unfoldable pub cast : R i ≃+* R j
-      unfolding AddEquiv.cast MulEquiv.cast
-      cast = record {
-        to_equiv = (AddEquiv.cast {M = R} h).to_equiv;
-        map_mul'' = recode (MulEquiv.map-mul' (MulEquiv.cast {M = R} h));
-        map_add'' = recode (AddEquiv.map-add' (AddEquiv.cast {M = R} h));
-      }
-
-      pub cast_apply :
-          (a : R i) → ⟦ cast ⟧ a ≡ Root.cast (in_eq (ap (λ (a : ι). ⟨ R a ⟩) (out_eq h))) a
-      unfolding DFunLike.coe Equiv.cast cast
-      cast_apply a = mathlib.Prelude.Base.refl
-
-      pub cast_symm_apply : (a : R j)
-          → ⟦ symm cast ⟧ a ≡ Root.cast (in_eq (sym (ap (λ (a : ι). ⟨ R a ⟩) (out_eq h)))) a
-      unfolding DFunLike.coe Equiv.cast MulEquiv.symm cast symm
-      cast_symm_apply a = mathlib.Prelude.Base.refl
-
-    mod _ {κ μ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ {S : ι → Type μ}
-        ⦃cS : (a : ι) → Coded (S a)⦄ ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄
-        ⦃sS : (i : ι) → NonUnitalNonAssocSemiring (S i)⦄ (e : (i : ι) → R i ≃+* S i) where
-      pub pi_congr_right-left_inv :
-          LeftInverse
-            (λ (x : (i : ι) → S i) j. ⟦ symm (e j) ⟧ (x j))
-            λ (x : (i : ι) → R i) j. ⟦ e j ⟧ (x j)
-      unfolding DFunLike.coe MulEquiv.pi_congr_right symm
-      pi_congr_right-left_inv =
-          equiv_left (MulEquiv.pi_congr_right λ (i : ι). to_mul_equiv (e i)).to_equiv
-
-      pub pi_congr_right-right_inv :
-          RightInverse
-            (λ (x : (i : ι) → S i) j. ⟦ symm (e j) ⟧ (x j))
-            λ (x : (i : ι) → R i) j. ⟦ e j ⟧ (x j)
-      unfolding DFunLike.coe MulEquiv.pi_congr_right symm
-      pi_congr_right-right_inv =
-          equiv_right (MulEquiv.pi_congr_right λ (i : ι). to_mul_equiv (e i)).to_equiv
-
-    -- A family of ring isomorphisms `(j : _) → (R j ≃+* S j)` generates a ring isomorphism between
-    -- `(j : _) → R j` and `(j : _) → S j`.
-    --
-    -- This is the `RingEquiv` version of `Equiv.pi_congr_right`.
-    unfoldable pub pi_congr_right {κ μ} :
-        {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ {S : ι → Type μ} ⦃cS : (a : ι) → Coded (S a)⦄
-        ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄
-        ⦃sS : (i : ι) → NonUnitalNonAssocSemiring (S i)⦄ (e : (i : ι) → R i ≃+* S i)
-        → ((i : ι) → R i) ≃+* ((i : ι) → S i)
-    pi_congr_right e = record {
-      to_equiv =
-          Equiv.mk (λ x j. ⟦ e j ⟧ (x j)) (λ x j. ⟦ symm (e j) ⟧ (x j)) (pi_congr_right-left_inv e)
-            (pi_congr_right-right_inv e);
-      map_mul'' = λ x y. in_eq (fun_ext λ j. Root.map-mul (e j) (x j) (y j));
-      map_add'' = λ x y. in_eq (fun_ext λ j. Root.map-add (e j) (x j) (y j));
-    }
-
-    mod _ {κ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ where
-      pub pi_congr_right_apply {μ} :
-          {S : ι → Type μ} ⦃cS : (a : ι) → Coded (S a)⦄
-          ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄
-          ⦃sS : (i : ι) → NonUnitalNonAssocSemiring (S i)⦄ (e : (i : ι) → R i ≃+* S i)
-          (x : (i : ι) → R i) (j : ι)
-          → ⟦ pi_congr_right e ⟧ x j ≡ ⟦ e j ⟧ (x j)
-      unfolding DFunLike.coe pi_congr_right
-      pi_congr_right_apply e x j = mathlib.Prelude.Base.refl
-
-      pub pi_congr_right_refl : ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄
-          → pi_congr_right (λ i. refl (R i)) ≡ refl ((i : ι) → R i)
-      unfolding DFunLike.coe MulEquiv.symm pi_congr_right refl symm
-      pi_congr_right_refl = mathlib.Prelude.Base.refl
-
-      pub pi_congr_right_symm {μ} :
-          {S : ι → Type μ} ⦃cS : (a : ι) → Coded (S a)⦄
-          ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄
-          ⦃sS : (i : ι) → NonUnitalNonAssocSemiring (S i)⦄ (e : (i : ι) → R i ≃+* S i)
-          → symm (pi_congr_right e) ≡ pi_congr_right λ i. symm (e i)
-      unfolding DFunLike.coe MulEquiv.symm pi_congr_right symm
-      pi_congr_right_symm e = mathlib.Prelude.Base.refl
-
-      pub pi_congr_right_trans {μ ν} :
-          {S : ι → Type μ} ⦃cS : (a : ι) → Coded (S a)⦄ {T : ι → Type ν}
-          ⦃cT : (a : ι) → Coded (T a)⦄ ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄
-          ⦃sS : (i : ι) → NonUnitalNonAssocSemiring (S i)⦄
-          ⦃sT : (i : ι) → NonUnitalNonAssocSemiring (T i)⦄ (e : (i : ι) → R i ≃+* S i)
-          (f : (i : ι) → S i ≃+* T i)
-          → trans (pi_congr_right e) (pi_congr_right f) ≡ pi_congr_right λ i. trans (e i) (f i)
-      unfolding DFunLike.coe Equiv.trans MulEquiv.symm MulEquiv.trans pi_congr_right symm trans
-      pi_congr_right_trans e f = mathlib.Prelude.Base.refl
-
-    mod _ {κ μ} {ι' : Type κ} ⦃cι' : Coded ι'⦄ (R : ι → Type μ) ⦃cR : (a : ι) → Coded (R a)⦄
-        (e : ι ≃ ι') ⦃sR : (i : ι) → NonUnitalNonAssocSemiring (R i)⦄ where
-      -- Transport dependent functions through an equivalence of the base space.
-      --
-      -- This is `Equiv.pi_congr_left'` as a `RingEquiv`.
-      unfoldable pub pi_congr_left' : ((i : ι) → R i) ≃+* ((i : ι') → R (⟦ Equiv.symm e ⟧ i))
-      unfolding Equiv.pi_congr_left'
-      pi_congr_left' = record {
-        to_equiv = Equiv.pi_congr_left' R e;
-        map_mul'' = λ _ _. in_refl;
-        map_add'' = λ _ _. in_refl;
-      }
-
-      pub pi_congr_left'_symm_apply : (f : (b : ι') → R (⟦ Equiv.symm e ⟧ b)) (x : ι)
-          → ⟦ symm pi_congr_left' ⟧ f x
-            ≡ Eq.rec {motive = λ x _. R x} (f (⟦ e ⟧ x)) (in_eq (Equiv.symm_apply_apply e x))
-      unfolding DFunLike.coe MulEquiv.symm pi_congr_left' symm
-      pi_congr_left'_symm_apply f x = mathlib.Prelude.Base.refl
-
-      pub pi_congr_left'_apply :
-          (f : (a : ι) → R a) (x : ι') → ⟦ pi_congr_left' ⟧ f x ≡ f (⟦ Equiv.symm e ⟧ x)
-      unfolding DFunLike.coe pi_congr_left'
-      pi_congr_left'_apply f x = mathlib.Prelude.Base.refl
-
-  pub pi_congr_left'_symm {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : NonUnitalNonAssocSemiring R⦄ (e : α ≃ β)
-      → symm (pi_congr_left' (λ _. R) e) ≡ pi_congr_left' (λ _. R) (Equiv.symm e)
-  unfolding DFunLike.coe MulEquiv.symm pi_congr_left' symm
-  pi_congr_left'_symm {R} e = ext λ x. ap (λ E. E.0 x) (Equiv.pi_congr_left'_symm R e)
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    mod _ {κ μ} {ι' : Type κ} ⦃cι' : Coded ι'⦄ (S : ι' → Type μ) ⦃cS : (a : ι') → Coded (S a)⦄
-        (e : ι ≃ ι') ⦃sS : (i : ι') → NonUnitalNonAssocSemiring (S i)⦄ where
-      -- Transport dependent functions through an equivalence of the base space.
-      --
-      -- This is `Equiv.pi_congr_left` as a `RingEquiv`.
-      unfoldable pub pi_congr_left : ((i : ι) → S (⟦ e ⟧ i)) ≃+* ((i : ι') → S i)
-      unfolding DFunLike.coe
-      pi_congr_left = symm (pi_congr_left' S (Equiv.symm e))
-
-      pub pi_congr_left_apply : (a : (i : ι) → S (⟦ Equiv.symm (Equiv.symm e) ⟧ i)) (i : ι')
-          → ⟦ pi_congr_left ⟧
-              (λ i. Homeomorph.pi_congr_left_apply-cast_symm_symm {α₃ = S} {a = e} {b = i} (a i))
-              i
-            ≡ Eq.rec {a = ⟦ e ⟧ (⟦ Equiv.symm e ⟧ i)} {motive = λ x _. S x}
-                (pi_congr_left_apply-cast_symm_symm_apply {α₃ = S} {a = e} {b = i}
-                  (a (⟦ Equiv.symm e ⟧ i)))
-                {b = i}
-                unfold DFunLike.coe in in_eq (Equiv.symm_apply_apply (Equiv.symm e) i)
-      unfolding MulEquiv.symm pi_congr_left pi_congr_left' symm
-      pi_congr_left_apply a i = mathlib.Prelude.Base.refl
-
-      pub pi_congr_left_symm_apply : (a : (a : ι') → S a) (i : ι)
-          → pi_congr_left_symm_apply-cast_symm_symm_left {α₃ = S} (⟦ symm pi_congr_left ⟧ a i)
-            ≡ pi_congr_left_symm_apply-cast_symm_symm_right {α₃ = S} (a (⟦ e ⟧ i))
-      unfolding MulEquiv.symm pi_congr_left pi_congr_left' symm
-      pi_congr_left_symm_apply a i = mathlib.Prelude.Base.refl
-
-    mod _ {κ} (p : ι → Ω) ⦃dp : DecidablePred p⦄ (Y : ι → Type κ) ⦃cY : (a : ι) → Coded (Y a)⦄
-        ⦃sY : (i : ι) → NonUnitalNonAssocSemiring (Y i)⦄ where
-      -- Splits the indices of ring `(i : ι) → Y i` along the predicate `p`. This is
-      -- `Equiv.pi_equiv_pi_subtype_prod` as a `RingEquiv`.
-      unfoldable pub pi_equiv_pi_subtype_prod :
-          ((i : ι) → Y i)
-          ≃+* (((i : Subtype p) → Y i.0) × ((i : Subtype λ (x : ι). ¬ᵖ p x) → Y i.0))
-      unfolding Equiv.pi_equiv_pi_subtype_prod
-      pi_equiv_pi_subtype_prod = record {
-        to_equiv = Equiv.pi_equiv_pi_subtype_prod p Y;
-        map_mul'' = λ _ _. in_refl;
-        map_add'' = λ _ _. in_refl;
-      }
-
-      pub pi_equiv_pi_subtype_prod_symm_apply :
-          (f : ((i : Subtype p) → Y i.0) × ((i : Subtype λ (x : ι). ¬ᵖ p x) → Y i.0)) (x : ι)
-          → ⟦ symm pi_equiv_pi_subtype_prod ⟧ f x ≡ dite (p x) (λ h. f.0 (x, h)) λ h. f.1 (x, h)
-      unfolding DFunLike.coe MulEquiv.symm pi_equiv_pi_subtype_prod symm
-      pi_equiv_pi_subtype_prod_symm_apply f x = mathlib.Prelude.Base.refl
-
-      pub pi_equiv_pi_subtype_prod_apply :
-          (f : (i : ι) → Y i) → ⟦ pi_equiv_pi_subtype_prod ⟧ f ≡ (λ x. f x.0, λ x. f x.0)
-      unfolding DFunLike.coe pi_equiv_pi_subtype_prod
-      pi_equiv_pi_subtype_prod_apply f = mathlib.Prelude.Base.refl
-
-    -- The opposite of a direct product is isomorphic to the direct product of the opposites
-    -- as rings.
-    unfoldable pub pi_mul_opposite {κ} :
-        (S : ι → Type κ) ⦃cS : (a : ι) → Coded (S a)⦄
-        ⦃sS : (i : ι) → NonUnitalNonAssocSemiring (S i)⦄
-        → ((i : ι) → S i) ᵐᵒᵖ ≃+* ((i : ι) → (S i) ᵐᵒᵖ)
-    unfolding MulOpposite
-    pi_mul_opposite S = record {
-      to_equiv =
-          Equiv.mk (λ f i. MulOpposite.op (MulOpposite.unop f i))
-            (λ f. MulOpposite.op λ i. MulOpposite.unop (f i)) (in_all λ _. in_refl)
-            (in_all λ _. in_refl);
-      map_mul'' = λ _ _. in_refl;
-      map_add'' = λ _ _. in_refl;
-    }
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {R' : Type κ} ⦃cR' : Coded R'⦄ {S : Type μ}
-      ⦃cS : Coded S⦄ {S' : Type ν} ⦃cS' : Coded S'⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄
-      ⦃sR' : NonUnitalNonAssocSemiring R'⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄
-      ⦃sS' : NonUnitalNonAssocSemiring S'⦄ (f : R ≃+* R') (g : S ≃+* S') where
-    -- Product of ring equivalences. This is `Equiv.prod_congr` as a `RingEquiv`.
-    unfoldable pub prod_congr : (R × S) ≃+* (R' × S')
-    unfolding DFunLike.coe EquivLike.to_equiv
-    prod_congr = record {
-      to_equiv = Equiv.prod_congr (EquivLike.to_equiv f) (EquivLike.to_equiv g);
-      map_mul'' = λ x y. in_eq (
-          simp
-            (Equiv.to_fun_as_coe {α = R × S} {β = R' × S'}
-                (Equiv.prod_congr (EquivLike.to_equiv f) (EquivLike.to_equiv g)),
-              Equiv.prod_congr_apply (EquivLike.to_equiv {α = R} {β = R'} f)
-                (EquivLike.to_equiv {α = S} {β = S'} g),
-              mathlib.Algebra.Group.Hom.Defs.map-mul {N = R'} f x.0 y.0,
-              mathlib.Algebra.Group.Hom.Defs.map-mul {N = S'} g x.1 y.1));
-      map_add'' = λ x y. in_eq (
-          simp
-            (Equiv.to_fun_as_coe {α = R × S} {β = R' × S'}
-                (Equiv.prod_congr (EquivLike.to_equiv f) (EquivLike.to_equiv g)),
-              Equiv.prod_congr_apply (EquivLike.to_equiv {α = R} {β = R'} f)
-                (EquivLike.to_equiv {α = S} {β = S'} g),
-              mathlib.Algebra.Group.Hom.Defs.map-add {N = R'} f x.0 y.0,
-              mathlib.Algebra.Group.Hom.Defs.map-add {N = S'} g x.1 y.1));
-    }
-
-    pub prod_congr_apply : (a : R × S) → ⟦ prod_congr ⟧ a ≡ Prod.map ⟦ f ⟧ ⟦ g ⟧ a
-    unfolding DFunLike.coe Equiv.prod_congr EquivLike.to_equiv prod_congr
-    prod_congr_apply a = mathlib.Prelude.Base.refl
-
-    pub prod_congr_symm_apply :
-        (a : R' × S') → ⟦ symm prod_congr ⟧ a ≡ Prod.map ⟦ symm f ⟧ ⟦ symm g ⟧ a
-    unfolding DFunLike.coe Equiv.prod_congr EquivLike.to_equiv MulEquiv.symm prod_congr symm
-    prod_congr_symm_apply a = mathlib.Prelude.Base.refl
-
-    pub coe-prod_congr : ⟦ prod_congr ⟧ ≡ Prod.map ⟦ f ⟧ ⟦ g ⟧
-    unfolding DFunLike.coe Equiv.prod_congr EquivLike.to_equiv prod_congr
-    coe-prod_congr = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Option ι → Type κ}
-      ⦃cR : (a : Option ι) → Coded (R a)⦄
-      ⦃sR : (i : Option ι) → NonUnitalNonAssocSemiring (R i)⦄ where
-    -- This is `Equiv.pi_option_equiv_prod` as a `RingEquiv`.
-    unfoldable pub pi_option_equiv_prod :
-        ((i : Option ι) → R i) ≃+* (R none × ((i : ι) → R (some i)))
-    unfolding Equiv.pi_option_equiv_prod
-    pi_option_equiv_prod = record {
-      to_equiv = Equiv.pi_option_equiv_prod;
-      map_mul'' = λ _ _. in_refl;
-      map_add'' = λ _ _. in_refl;
-    }
-
-    pub pi_option_equiv_prod_apply :
-        (f : (a : Option ι) → R a) → ⟦ pi_option_equiv_prod ⟧ f ≡ (f none, λ a. f (some a))
-    unfolding DFunLike.coe pi_option_equiv_prod
-    pi_option_equiv_prod_apply f = mathlib.Prelude.Base.refl
-
-    pub pi_option_equiv_prod_symm_apply : (x : R none × ((a : ι) → R (some a))) (a : Option ι)
-        → ⟦ symm pi_option_equiv_prod ⟧ x a ≡ elim a as R [ none ↦ x.0 | some val ↦ x.1 val ]
-    unfolding DFunLike.coe MulEquiv.symm pi_option_equiv_prod symm
-    pi_option_equiv_prod_symm_apply x a = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄
-        (f : R ≃+* S) where
-      -- A ring isomorphism sends one to one.
-      pub map-one : ⟦ f ⟧ 𝟙 ≡ 𝟙
-      map-one = Root.map-one _
-
-      pub map-eq-one_iff : {x : R} → ⟦ f ⟧ x ≡ 𝟙 ↔ x ≡ 𝟙
-      map-eq-one_iff = EmbeddingLike.map-eq-one_iff
-
-      pub map-ne-one_iff : {x : R} → ⟦ f ⟧ x ≢ 𝟙 ↔ x ≢ 𝟙
-      map-ne-one_iff = EmbeddingLike.map-ne-one_iff
-
-    mod _ ⦃sR : NonAssocSemiring R⦄ where
-      pub to_monoid_hom_refl : MonoidHom.of_class (refl R) ≡ MonoidHom.id R
-      unfolding DFunLike.coe refl
-      to_monoid_hom_refl = mathlib.Prelude.Base.refl
-
-      pub to_add_monoid_hom_refl : AddMonoidHom.of_class (refl R) ≡ AddMonoidHom.id R
-      unfolding DFunLike.coe refl
-      to_add_monoid_hom_refl = mathlib.Prelude.Base.refl
-
-      -- `coe-MulEquiv_refl` and `coe-AddEquiv_refl` are proved above
-      -- in higher generality
-
-      pub to_ring_hom_refl : RingHomClass.to_ring_hom (refl R) ≡ RingHom.id R
-      unfolding DFunLike.coe refl RingHomClass.to_ring_hom
-      to_ring_hom_refl = mathlib.Prelude.Base.refl
-
-    mod _ {κ μ} {S : Type κ} ⦃cS : Coded S⦄ {S' : Type μ} ⦃cS' : Coded S'⦄ ⦃sR : NonAssocSemiring R⦄
-        ⦃sS : NonAssocSemiring S⦄ where
-      pub to_monoid_hom_trans : ⦃sS' : NonAssocSemiring S'⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* S')
-          → MonoidHom.of_class {M = R} {N = S'} (trans e₁ e₂)
-            ≡ MonoidHom.comp {N = S} (MonoidHom.of_class e₂) (MonoidHom.of_class e₁)
-      unfolding DFunLike.coe Equiv.trans MulEquiv.trans trans
-      to_monoid_hom_trans e₁ e₂ = mathlib.Prelude.Base.refl
-
-      pub to_add_monoid_hom_trans :
-          ⦃sS' : NonUnitalNonAssocSemiring S'⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* S')
-          → AddMonoidHom.of_class {M = R} {N = S'} (trans e₁ e₂)
-            ≡ AddMonoidHom.comp {N = S} (AddMonoidHom.of_class e₂) (AddMonoidHom.of_class e₁)
-      unfolding DFunLike.coe Equiv.trans MulEquiv.trans trans
-      to_add_monoid_hom_trans e₁ e₂ = mathlib.Prelude.Base.refl
-
-      -- `coe-MulEquiv_trans` and `coe-AddEquiv_trans` are proved above
-      -- in higher generality
-
-      pub to_ring_hom_trans : ⦃sS' : NonAssocSemiring S'⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* S')
-          → RingHomClass.to_ring_hom {α = R} {β = S'} (trans e₁ e₂)
-            ≡ RingHom.comp {β = S} (RingHomClass.to_ring_hom e₂) (RingHomClass.to_ring_hom e₁)
-      unfolding DFunLike.coe Equiv.trans MulEquiv.trans trans RingHomClass.to_ring_hom
-      to_ring_hom_trans e₁ e₂ = mathlib.Prelude.Base.refl
-
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ where
-      pub comp_symm : ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (e : R ≃+* S)
-          → RingHom.comp {β = R} (RingHomClass.to_ring_hom e) (RingHomClass.to_ring_hom (symm e))
-            ≡ RingHom.id S
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      comp_symm e = RingHom.ext (apply_symm_apply e)
-
-      pub symm_comp : ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (e : R ≃+* S)
-          → RingHom.comp {β = S} (RingHomClass.to_ring_hom (symm e)) (RingHomClass.to_ring_hom e)
-            ≡ RingHom.id R
-      unfolding DFunLike.coe symm RingHomClass.to_ring_hom
-      symm_comp e = RingHom.ext (symm_apply_apply e)
-
-      pub map-neg :
-          ⦃rR : NonUnitalNonAssocRing R⦄ ⦃rS : NonUnitalNonAssocRing S⦄ (f : R ≃+* S) (x : R)
-          → ⟦ f ⟧ (- x) ≡ - ⟦ f ⟧ x
-      map-neg f x = Root.map-neg _ _
-
-      pub map-sub :
-          ⦃rR : NonUnitalNonAssocRing R⦄ ⦃rS : NonUnitalNonAssocRing S⦄ (f : R ≃+* S) (x y : R)
-          → ⟦ f ⟧ (x - y) ≡ ⟦ f ⟧ x - ⟦ f ⟧ y
-      map-sub f x y = Root.map-sub _ _ _
-
-      pub map-neg-one :
-          ⦃rR : NonAssocRing R⦄ ⦃rS : NonAssocRing S⦄ (f : R ≃+* S) → ⟦ f ⟧ (- 𝟙) ≡ - 𝟙
-      map-neg-one f = simp (map-neg, map-one)
-
-      pub map-eq-neg-one_iff : ⦃rR : NonAssocRing R⦄ ⦃rS : NonAssocRing S⦄ (f : R ≃+* S) {x : R}
-          → ⟦ f ⟧ x ≡ - 𝟙 ↔ x ≡ - 𝟙
-      map-eq-neg-one_iff f {x} =
-          Iff.trans (Iff.symm neg-eq_iff_eq-neg) (Iff.trans h2 neg-eq_iff_eq-neg)
-        where
-          h2 : (- ⟦ f ⟧ x ≡ 𝟙) ↔ (- x ≡ 𝟙)
-          h2 = let e : ⟦ f ⟧ (- x) ≡ - ⟦ f ⟧ x = Root.map-neg f x in rw (← e) (map-eq-one_iff f)
-
-    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄
-        ⦃sS : NonUnitalNonAssocSemiring S⦄ where
-      -- Reinterpret a ring equivalence as a non-unital ring homomorphism.
-      unfoldable pub to_non_unital_ring_hom : (e : R ≃+* S) → R →ₙ+* S
-      to_non_unital_ring_hom e = record {
-        to_mul_hom = MulEquiv.to_mul_hom (to_mul_equiv e);
-        map_zero'' =
-            unfold AddEquiv.to_add_monoid_hom in
-            in_eq (ZeroHom.map-zero' (AddEquiv.to_add_monoid_hom (to_add_equiv e)).to_zero_hom);
-        map_add'' =
-            unfold AddEquiv.to_add_monoid_hom in
-            recode (AddMonoidHom.map-add' (AddEquiv.to_add_monoid_hom (to_add_equiv e)));
-      }
-
-      pub to_non_unital_ring_hom-Injective : Injective to_non_unital_ring_hom
-      unfolding DFunLike.coe to_non_unital_ring_hom
-      to_non_unital_ring_hom-Injective = Injective.fold λ a b h. ext (NonUnitalRingHom.ext_iff.0 h)
-
-      pub to_non_unital_ring_hom-eq-coe :
-          (f : R ≃+* S) → to_non_unital_ring_hom f ≡ NonUnitalRingHomClass.to_non_unital_ring_hom f
-      unfolding DFunLike.coe NonUnitalRingHomClass.to_non_unital_ring_hom to_non_unital_ring_hom
-      to_non_unital_ring_hom-eq-coe f = mathlib.Prelude.Base.refl
-
-      pub coe-to_non_unital_ring_hom :
-          (f : R ≃+* S) → ⟦ NonUnitalRingHomClass.to_non_unital_ring_hom {α = R} {β = S} f ⟧ ≡ ⟦ f ⟧
-      unfolding DFunLike.coe NonUnitalRingHomClass.to_non_unital_ring_hom
-      coe-to_non_unital_ring_hom f = mathlib.Prelude.Base.refl
-
-      pub coe-to_non_unital_ring_hom' : (f : R ≃+* S) → ⟦ to_non_unital_ring_hom f ⟧ ≡ ⟦ f ⟧
-      unfolding DFunLike.coe to_non_unital_ring_hom
-      coe-to_non_unital_ring_hom' f = mathlib.Prelude.Base.refl
-
-      pub coe-NonUnitalRingHom_inj_iff : (f g : R ≃+* S)
-          → f ≡ g
-            ↔ NonUnitalRingHomClass.to_non_unital_ring_hom {α = R} {β = S} f
-              ≡ NonUnitalRingHomClass.to_non_unital_ring_hom g
-      unfolding DFunLike.coe NonUnitalRingHomClass.to_non_unital_ring_hom
-      coe-NonUnitalRingHom_inj_iff f g =
-          (ap NonUnitalRingHomClass.to_non_unital_ring_hom, λ h. ext (NonUnitalRingHom.ext_iff.0 h))
-
-    pub to_non_unital_ring_hom_refl :
-        ⦃sR : NonUnitalNonAssocSemiring R⦄ → to_non_unital_ring_hom (refl R) ≡ NonUnitalRingHom.id R
-    unfolding refl to_non_unital_ring_hom
-    to_non_unital_ring_hom_refl = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    pub to_non_unital_ring_hom_trans {μ} :
-        {S' : Type μ} ⦃cS' : Coded S'⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄
-        ⦃sS : NonUnitalNonAssocSemiring S⦄ ⦃sS' : NonUnitalNonAssocSemiring S'⦄ (e₁ : R ≃+* S)
-        (e₂ : S ≃+* S')
-        → to_non_unital_ring_hom (trans e₁ e₂)
-          ≡ NonUnitalRingHom.comp (to_non_unital_ring_hom e₂) (to_non_unital_ring_hom e₁)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.trans to_non_unital_ring_hom trans
-    to_non_unital_ring_hom_trans e₁ e₂ = mathlib.Prelude.Base.refl
-
-    mod _ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄ (e : R ≃+* S) where
-      pub to_non_unital_ring_hom-comp_symm_to_non_unital_ring_hom :
-          NonUnitalRingHom.comp (to_non_unital_ring_hom e) (to_non_unital_ring_hom (symm e))
-          ≡ NonUnitalRingHom.id S
-      unfolding DFunLike.coe to_non_unital_ring_hom
-      to_non_unital_ring_hom-comp_symm_to_non_unital_ring_hom =
-          NonUnitalRingHom.ext (apply_symm_apply e)
-
-      pub symm_to_non_unital_ring_hom-comp-to_non_unital_ring_hom :
-          NonUnitalRingHom.comp (to_non_unital_ring_hom (symm e)) (to_non_unital_ring_hom e)
-          ≡ NonUnitalRingHom.id R
-      unfolding DFunLike.coe to_non_unital_ring_hom
-      symm_to_non_unital_ring_hom-comp-to_non_unital_ring_hom =
-          NonUnitalRingHom.ext (symm_apply_apply e)
-
-    mod _ ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ where
-      -- Reinterpret a ring equivalence as a ring homomorphism.
-      unfoldable pub to_ring_hom : (e : R ≃+* S) → R →+* S
-      to_ring_hom e = record {
-        to_monoid_hom = MulEquiv.to_monoid_hom (to_mul_equiv e);
-        map_zero'' =
-            unfold AddEquiv.to_add_monoid_hom MulEquiv.to_monoid_hom in
-            in_eq (ZeroHom.map-zero' (AddEquiv.to_add_monoid_hom (to_add_equiv e)).to_zero_hom);
-        map_add'' =
-            unfold AddEquiv.to_add_monoid_hom MulEquiv.to_monoid_hom in
-            recode (AddMonoidHom.map-add' (AddEquiv.to_add_monoid_hom (to_add_equiv e)));
-      }
-
-      pub to_ring_hom-Injective : Injective to_ring_hom
-      unfolding DFunLike.coe MulEquiv.to_monoid_hom to_ring_hom
-      to_ring_hom-Injective = Injective.fold λ a b h. ext (RingHom.ext_iff.0 h)
-
-      pub to_ring_hom-eq-coe : (f : R ≃+* S) → to_ring_hom f ≡ RingHomClass.to_ring_hom f
-      unfolding DFunLike.coe MulEquiv.to_monoid_hom to_ring_hom RingHomClass.to_ring_hom
-      to_ring_hom-eq-coe f = mathlib.Prelude.Base.refl
-
-      pub coe-to_ring_hom : (f : R ≃+* S) → ⟦ RingHomClass.to_ring_hom {α = R} {β = S} f ⟧ ≡ ⟦ f ⟧
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      coe-to_ring_hom f = mathlib.Prelude.Base.refl
-
-      pub to_ring_hom_inj_iff : (f g : R ≃+* S)
-          → f ≡ g ↔ RingHomClass.to_ring_hom {α = R} {β = S} f ≡ RingHomClass.to_ring_hom g
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      to_ring_hom_inj_iff f g = (ap RingHomClass.to_ring_hom, λ h. ext (RingHom.ext_iff.0 h))
-
-      -- The two ways of turning a ring equivalence into a non-unital ring homomorphism agree.
-      pub to_non_unital_ring_hom_commutes : (f : R ≃+* S)
-          → NonUnitalRingHomClass.to_non_unital_ring_hom {α = R} {β = S}
-              (RingHomClass.to_ring_hom {α = R} {β = S} f)
-            ≡ NonUnitalRingHomClass.to_non_unital_ring_hom f
-      unfolding DFunLike.coe NonUnitalRingHomClass.to_non_unital_ring_hom RingHomClass.to_ring_hom
-      to_non_unital_ring_hom_commutes f = mathlib.Prelude.Base.refl
-
-      -- Reinterpret a ring equivalence as a monoid homomorphism.
-      abbrev pub to_monoid_hom : (e : R ≃+* S) → R →* S
-      to_monoid_hom e = (to_ring_hom e).to_monoid_hom
-
-      -- Reinterpret a ring equivalence as an `AddMonoid` homomorphism.
-      abbrev pub to_add_monoid_hom : (e : R ≃+* S) → R →+ S
-      to_add_monoid_hom e = RingHom.to_add_monoid_hom (to_ring_hom e)
-
-      -- The two ways of turning a ring equivalence into an `AddMonoidHom` agree.
-      pub to_add_monoid_hom_commutes : (f : R ≃+* S)
-          → RingHom.to_add_monoid_hom (RingHomClass.to_ring_hom {α = R} {β = S} f)
-            ≡ AddEquiv.to_add_monoid_hom (AddEquivClass.to_add_equiv f)
-      unfolding AddEquiv.to_add_monoid_hom AddEquivClass.to_add_equiv DFunLike.coe
-          EquivLike.to_equiv RingHomClass.to_ring_hom
-      to_add_monoid_hom_commutes f = mathlib.Prelude.Base.refl
-
-      -- The two ways of turning a ring equivalence into a `MonoidHom` agree.
-      pub to_monoid_hom_commutes : (f : R ≃+* S)
-          → (RingHomClass.to_ring_hom {α = R} {β = S} f).to_monoid_hom
-            ≡ MulEquiv.to_monoid_hom (MulEquivClass.to_mul_equiv f)
-      unfolding DFunLike.coe EquivLike.to_equiv MulEquiv.to_monoid_hom MulEquivClass.to_mul_equiv
-          RingHomClass.to_ring_hom
-      to_monoid_hom_commutes f = mathlib.Prelude.Base.refl
-
-      -- The two ways of turning a ring equivalence into an `Equiv` agree.
-      pub to_equiv_commutes : (f : R ≃+* S)
-          → (AddEquivClass.to_add_equiv {α = R} {β = S} f).to_equiv
-            ≡ (MulEquivClass.to_mul_equiv f).to_equiv
-      unfolding AddEquivClass.to_add_equiv MulEquivClass.to_mul_equiv
-      to_equiv_commutes f = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ where
-    pub to_ring_hom_refl' : to_ring_hom (refl R) ≡ RingHom.id R
-    unfolding MulEquiv.to_monoid_hom refl to_ring_hom
-    to_ring_hom_refl' = mathlib.Prelude.Base.refl
-
-    pub to_monoid_hom_refl' : to_monoid_hom (refl R) ≡ MonoidHom.id R
-    unfolding MulEquiv.to_monoid_hom refl to_ring_hom
-    to_monoid_hom_refl' = mathlib.Prelude.Base.refl
-
-    pub to_add_monoid_hom_refl' : to_add_monoid_hom (refl R) ≡ AddMonoidHom.id R
-    unfolding MulEquiv.to_monoid_hom refl to_ring_hom
-    to_add_monoid_hom_refl' = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    pub to_ring_hom_apply_symm_to_ring_hom_apply :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (e : R ≃+* S) (y : S)
-        → ⟦ to_ring_hom e ⟧ (⟦ to_ring_hom (symm e) ⟧ y) ≡ y
-    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom symm to_ring_hom
-    to_ring_hom_apply_symm_to_ring_hom_apply e y = Equiv.apply_symm_apply e.to_equiv y
-
-    pub symm_to_ring_hom_apply_to_ring_hom_apply :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (e : R ≃+* S) (x : R)
-        → ⟦ to_ring_hom (symm e) ⟧ (⟦ to_ring_hom e ⟧ x) ≡ x
-    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom symm to_ring_hom
-    symm_to_ring_hom_apply_to_ring_hom_apply e x = Equiv.symm_apply_apply e.to_equiv x
-
-    pub to_ring_hom_trans' {μ} :
-        {S' : Type μ} ⦃cS' : Coded S'⦄ ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄
-        ⦃sS' : NonAssocSemiring S'⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* S')
-        → to_ring_hom (trans e₁ e₂) ≡ RingHom.comp (to_ring_hom e₂) (to_ring_hom e₁)
-    unfolding AddEquiv.to_add_monoid_hom DFunLike.coe Equiv.trans MulEquiv.to_monoid_hom
-        MulEquiv.trans to_ring_hom trans
-    to_ring_hom_trans' e₁ e₂ = mathlib.Prelude.Base.refl
-
-    pub to_ring_hom-comp_symm_to_ring_hom :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (e : R ≃+* S)
-        → RingHom.comp (to_ring_hom e) (to_ring_hom (symm e)) ≡ RingHom.id S
-    unfolding DFunLike.coe MulEquiv.to_monoid_hom symm to_ring_hom RingHomClass.to_ring_hom
-    to_ring_hom-comp_symm_to_ring_hom e = comp_symm e
-
-    pub symm_to_ring_hom-comp-to_ring_hom :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (e : R ≃+* S)
-        → RingHom.comp (to_ring_hom (symm e)) (to_ring_hom e) ≡ RingHom.id R
-    unfolding DFunLike.coe MulEquiv.to_monoid_hom symm to_ring_hom RingHomClass.to_ring_hom
-    symm_to_ring_hom-comp-to_ring_hom e = symm_comp e
-
-    pub map-pow : ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R ≃+* S) (a : R) (n : ℕ)
-        → ⟦ f ⟧ (a ^ n) ≡ ⟦ f ⟧ a ^ n
-    map-pow f a n = Root.map-pow _ _ _
-
-pub from RingEquiv use
-    equiv_like as RingEquiv-equiv_like, ring_equiv_class as RingEquiv-ring_equiv_class,
-    equiv_like-coe as RingEquiv-equiv_like-coe, inhabited as RingEquiv-inhabited,
-    unique as RingEquiv-unique
-
-pub mod MulEquiv where
-  -- Gives a `RingEquiv` from an element of a `MulEquivClass` preserving addition.
-  unfoldable pub to_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃addR : Add R⦄
-      ⦃addS : Add S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃elF : EquivLike F R S⦄
-      ⦃meF : MulEquivClass F R S⦄ (f : F)
-      (H : (x y : R) → ⟦ f ⟧ᵉ⟨ elF ⟩ (x + y) ≐ ⟦ f ⟧ᵉ⟨ elF ⟩ x + ⟦ f ⟧ᵉ⟨ elF ⟩ y)
-      → R ≃+* S
-  to_ring_equiv {R} {S} f H = record {
-    to_equiv = (MulEquivClass.to_mul_equiv f).to_equiv;
-    map_mul'' = recode (map-mul' {M = R} {N = S} (MulEquivClass.to_mul_equiv f));
-    map_add'' =
-        unfold AddEquiv.mk' DFunLike.coe EquivLike.to_equiv MulEquivClass.to_mul_equiv in
-        recode (AddEquiv.map-add' (AddEquiv.mk' (MulEquivClass.to_mul_equiv f).to_equiv H));
+        (λ i. (hS i, record { one = o i }, record { nat_cast = fun_ext nc i })) (λ a b c e. refl)
+        sR'.one_mul' sR'.mul_one' sR'.nat_cast_zero' sR'.nat_cast_succ'
+    where
+      hS : sR.to_non_unital_non_assoc_semiring ≡ sR'.to_non_unital_non_assoc_semiring
+      hS = NonUnitalNonAssocSemiring.ext h_add h_mul
+
+      o : sR.to_one.one ≡ sR'.to_one.one
+      o =
+          sym (out_eq (sR'.mul_one' sR.to_one.one))
+          ∙ sym (fun_ext⁻ (fun_ext⁻ h_mul sR.to_one.one) sR'.to_one.one)
+          ∙ out_eq (sR.one_mul' sR'.to_one.one)
+
+      nc : (n : ℕ) → sR.to_nat_cast.nat_cast n ≡ sR'.to_nat_cast.nat_cast n
+      nc zero =
+          out_eq sR.nat_cast_zero'
+          ∙ ap
+              (λ (m : NonUnitalNonAssocSemiring R).
+                𝟘
+                  ⦃i = GroupMonoid.AddMonoid-to_zero
+                    ⦃i = GroupMonoid.AddCommMonoid-to_add_monoid
+                      ⦃i = AlgebraRing.NonUnitalNonAssocSemiring-to_add_comm_monoid ⦃i = m⦄⦄⦄⦄)
+              hS
+          ∙ sym (out_eq sR'.nat_cast_zero')
+      nc (suc n) =
+          out_eq (sR.nat_cast_succ' n)
+          ∙ (λ i. h_add i (nc n i) (o i))
+          ∙ sym (out_eq (sR'.nat_cast_succ' n))
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonAssocSemiring R}
+      → let instance isR' = sR'.to_non_unital_non_assoc_semiring in
+        sR ≡ sR'
+        ↔ ◌+◌
+              ⦃i = (NonUnitalNonAssocSemiring.to_distrib
+                ⦃i = sR.to_non_unital_non_assoc_semiring⦄).to_add⦄
+            ≡ ◌+◌
+          × ◌*◌
+              ⦃i = (NonUnitalNonAssocSemiring.to_distrib
+                ⦃i = sR.to_non_unital_non_assoc_semiring⦄).to_mul⦄
+            ≡ ◌*◌
+  ext_iff = (λ h. rw h (refl, refl), λ (a, m). ext a m)
+
+  pub to_non_unital_non_assoc_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonAssocSemiring R). a.to_non_unital_non_assoc_semiring
+  to_non_unital_non_assoc_semiring-Injective {R} = Injective.fold λ a b e.
+      ext (ap (λ s. let instance j = s in λ (x y : R). x + y) e)
+        (ap (λ s. let instance j = s in λ (x y : R). x * y) e)
+
+-- ### NonUnitalNonAssocRing
+
+pub mod NonUnitalNonAssocRing where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalNonAssocRing R}
+      (h_add : (let instance i = rR in ◌+◌ {α = R}) ≡ let instance i = rR' in ◌+◌)
+      (h_mul : (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌)
+      → rR ≡ rR'
+  ext {rR} {rR'} h_add h_mul i = record {
+    to_add_comm_group = e i;
+    to_mul = m i;
+    left_distrib' = rw (back e i, back h_mul i) rR.left_distrib';
+    right_distrib' = rw (back e i, back h_mul i) rR.right_distrib';
+    zero_mul' = rw (back e i, back h_mul i) rR.zero_mul';
+    mul_zero' = rw (back e i, back h_mul i) rR.mul_zero';
+  }
+    where
+      e : rR.to_add_comm_group ≡ rR'.to_add_comm_group
+      e = AddCommGroup.ext h_add
+
+      m : rR.to_mul ≡ rR'.to_mul
+      m = ap Mul.mk h_mul
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalNonAssocRing R}
+      → rR ≡ rR'
+        ↔ (let instance i = rR in ◌+◌ {α = R}) ≡ (let instance i = rR' in ◌+◌)
+          × (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌
+  ext_iff = grind ext
+
+  pub to_non_unital_non_assoc_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalNonAssocRing R). to_non_unital_non_assoc_semiring ⦃i = a⦄
+  to_non_unital_non_assoc_semiring-Injective = Injective.fold λ _ _ h.
+      ext (fun_ext λ x. fun_ext λ y i. (h i).add x y) (fun_ext λ x. fun_ext λ y i. (h i).mul x y)
+
+-- ### NonUnitalRing
+
+pub mod NonUnitalRing where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalRing R}
+      (h_add : (let instance i = rR in ◌+◌ {α = R}) ≡ let instance i = rR' in ◌+◌)
+      (h_mul : (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌)
+      → rR ≡ rR'
+  ext {rR} {rR'} h_add h_mul =
+      let e : rR.to_non_unital_non_assoc_ring ≡ rR'.to_non_unital_non_assoc_ring =
+        NonUnitalNonAssocRing.ext h_add h_mul in
+      λ i. record { to_non_unital_non_assoc_ring = e i; mul_assoc' = rw (back e i) rR.mul_assoc' }
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalRing R}
+      → rR ≡ rR'
+        ↔ (let instance i = rR in ◌+◌ {α = R}) ≡ (let instance i = rR' in ◌+◌)
+          × (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌
+  ext_iff = grind ext
+
+  pub to_non_unital_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalRing R). to_non_unital_semiring ⦃i = a⦄
+  to_non_unital_semiring-Injective = Injective.fold λ _ _ h.
+      ext (fun_ext λ x. fun_ext λ y i. (h i).add x y) (fun_ext λ x. fun_ext λ y i. (h i).mul x y)
+
+  pub to_non_unital_non_assoc_ring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalRing R). a.to_non_unital_non_assoc_ring
+  to_non_unital_non_assoc_ring-Injective {R} = Injective.fold λ a b h i. record {
+    to_non_unital_non_assoc_ring = h i;
+    mul_assoc' =
+        coe 0 i
+          (j. (x y z : R) → El (Eqᵖ R ((h j).mul ((h j).mul x y) z) ((h j).mul x ((h j).mul y z))))
+          a.mul_assoc';
   }
 
-pub mod AddEquiv where
-  -- Gives a `RingEquiv` from an element of an `AddEquivClass` preserving multiplication.
-  unfoldable pub to_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃addR : Add R⦄
-      ⦃addS : Add S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ ⦃elF : EquivLike F R S⦄
-      ⦃aeF : AddEquivClass F R S⦄ (f : F)
-      (H : (x y : R) → ⟦ f ⟧ᵉ⟨ elF ⟩ (x * y) ≐ ⟦ f ⟧ᵉ⟨ elF ⟩ x * ⟦ f ⟧ᵉ⟨ elF ⟩ y)
-      → R ≃+* S
-  to_ring_equiv {R} {S} f H = record {
-    to_equiv = (AddEquivClass.to_add_equiv f).to_equiv;
-    map_mul'' =
-        unfold AddEquivClass.to_add_equiv DFunLike.coe EquivLike.to_equiv MulEquiv.mk' in
-        recode (MulEquiv.map-mul' (MulEquiv.mk' (AddEquivClass.to_add_equiv f).to_equiv H));
-    map_add'' = recode (map-add' {A = R} {B = S} (AddEquivClass.to_add_equiv f));
+-- ### NonAssocRing and its ancestors
+--
+-- This section also includes results for `AddGroupWithOne`, `AddCommGroupWithOne`, etc.
+
+pub mod AddGroupWithOne where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {gR gR' : AddGroupWithOne R}
+      (h_add : (let instance i = gR in ◌+◌ {α = R}) ≡ let instance i = gR' in ◌+◌)
+      (h_one : 𝟙 ⦃i = gR.to_one⦄ ≡ 𝟙 ⦃i = gR'.to_one⦄)
+      → gR ≡ gR'
+  ext {R} {gR} {gR'} e u t = record {
+    to_int_cast = hi t;
+    to_add_monoid_with_one = hm t;
+    to_neg = hn t;
+    to_sub = hs t;
+    to_zsmul = hz t;
+    sub_eq_add_neg' = rw (back hm t, back hn t, back hs t) gR.sub_eq_add_neg';
+    zsmul_zero'' = rw (back hm t, back hz t) gR.zsmul_zero'';
+    zsmul_succ'' = rw (back hm t, back hz t) gR.zsmul_succ'';
+    zsmul_neg'' = rw (back hn t, back hz t) gR.zsmul_neg'';
+    neg_add_cancel' = rw (back hm t, back hn t) gR.neg_add_cancel';
+    int_cast_of_nat' = rw (back hi t, back hm t) gR.int_cast_of_nat';
+    int_cast_neg_succ' = rw (back hi t, back hm t, back hn t) gR.int_cast_neg_succ';
   }
+    where
+      hm : gR.to_add_monoid_with_one ≡ gR'.to_add_monoid_with_one
+      hm = AddMonoidWithOne.ext e u
 
-pub mod RingEquiv where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    mod _ ⦃addR : Add R⦄ ⦃addS : Add S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ (e : R ≃+* S) where
-      pub self_trans_symm : trans e (symm e) ≡ refl R
-      unfolding DFunLike.coe Equiv.trans MulEquiv.symm MulEquiv.trans refl symm trans
-      self_trans_symm = ext λ x. out_eq (Equiv.left_inv (RingEquiv-to_equiv e) ⬝ x)
+      hg : to_add_group ⦃i = gR⦄ ≡ to_add_group ⦃i = gR'⦄
+      hg = AddGroup.ext e
 
-      pub symm_trans_self : trans (symm e) e ≡ refl S
-      unfolding DFunLike.coe Equiv.trans MulEquiv.symm MulEquiv.trans refl symm trans
-      symm_trans_self = ext λ x. out_eq (Equiv.right_inv (RingEquiv-to_equiv e) ⬝ x)
+      hn : gR.to_neg ≡ gR'.to_neg
+      hn = ap (λ g. g.to_sub_neg_monoid.to_neg) hg
 
-    mod _ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄ (hom : R →ₙ+* S)
-        (inv : S →ₙ+* R) (hom_inv_id : NonUnitalRingHom.comp inv hom ≐ NonUnitalRingHom.id R)
-        (inv_hom_id : NonUnitalRingHom.comp hom inv ≐ NonUnitalRingHom.id S) where
-      -- If a non-unital ring homomorphism has an inverse, it is a ring isomorphism.
-      unfoldable pub of_non_unital_ring_hom : R ≃+* S
-      unfolding DFunLike.coe
-      of_non_unital_ring_hom = record {
-        to_equiv =
-            Equiv.mk ⟦ hom ⟧ ⟦ inv ⟧ (in_all λ x. in_eq (ap (λ f. ⟦ f ⟧ x) (out_eq hom_inv_id)))
-              (in_all λ x. in_eq (ap (λ f. ⟦ f ⟧ x) (out_eq inv_hom_id)));
-        map_mul'' = recode (mathlib.Algebra.Group.Hom.Defs.map-mul {M = R} {N = S} hom);
-        map_add'' = recode (mathlib.Algebra.Group.Hom.Defs.map-add {M = R} {N = S} hom);
+      hs : gR.to_sub ≡ gR'.to_sub
+      hs = ap (λ g. g.to_sub_neg_monoid.to_sub) hg
+
+      hz : gR.to_zsmul ≡ gR'.to_zsmul
+      hz = ap (λ g. g.to_sub_neg_monoid.to_zsmul) hg
+
+      hi : gR.to_int_cast ≡ gR'.to_int_cast
+      hi = λ j. record {
+        int_cast =
+            fun_ext
+              (Int.rec {motive = λ w. gR.to_int_cast.int_cast w ≡ gR'.to_int_cast.int_cast w}
+                (λ c. rw (Int.of_nat-eq-nat_cast c) (
+                  int_cast-of_nat ⦃i = gR⦄ c
+                  ∙ ap (λ m. let instance im = m in Nat.cast c) hm
+                  ∙ sym (int_cast-of_nat ⦃i = gR'⦄ c)))
+                λ n.
+                  int_cast-neg_succ ⦃i = gR⦄ n
+                  ∙ ap₂ (λ k m. let instance ia = k in let instance ib = m in - Nat.cast (n + 1)) hn
+                      hm
+                  ∙ sym (int_cast-neg_succ ⦃i = gR'⦄ n))
+              j;
       }
 
-      pub of_non_unital_ring_hom_apply : (a : R) → ⟦ of_non_unital_ring_hom ⟧ a ≡ ⟦ hom ⟧ a
-      unfolding DFunLike.coe of_non_unital_ring_hom
-      of_non_unital_ring_hom_apply a = mathlib.Prelude.Base.refl
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {gR gR' : AddGroupWithOne R}
+      → gR ≡ gR'
+        ↔ (let instance i = gR in ◌+◌ {α = R}) ≡ (let instance i = gR' in ◌+◌)
+          × 𝟙 ⦃i = gR.to_one⦄ ≡ 𝟙 ⦃i = gR'.to_one⦄
+  ext_iff = (λ p. rw p (refl, refl), λ (a, b). ext a b)
 
-      pub of_non_unital_ring_hom_symm_apply :
-          (a : S) → ⟦ symm of_non_unital_ring_hom ⟧ a ≡ ⟦ inv ⟧ a
-      unfolding DFunLike.coe MulEquiv.symm of_non_unital_ring_hom symm
-      of_non_unital_ring_hom_symm_apply a = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} where
-    pub symm_of_non_unital_ring_hom :
-        ⦃cS : Coded S⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄ ⦃sS : NonUnitalNonAssocSemiring S⦄
-        (f : R →ₙ+* S) (g : S →ₙ+* R) (h₁ : NonUnitalRingHom.comp g f ≐ NonUnitalRingHom.id R)
-        (h₂ : NonUnitalRingHom.comp f g ≐ NonUnitalRingHom.id S)
-        → symm (of_non_unital_ring_hom f g h₁ h₂) ≡ of_non_unital_ring_hom g f h₂ h₁
-    unfolding MulEquiv.symm of_non_unital_ring_hom symm
-    symm_of_non_unital_ring_hom f g h₁ h₂ = mathlib.Prelude.Base.refl
-
-    pub of_ring_hom-left_inv :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄ (f : R →+* S) (g : S →+* R)
-        (h₂ : RingHom.comp g f ≐ RingHom.id R)
-        → LeftInverse ⟦ g ⟧ ⟦ f ⟧
-    unfolding DFunLike.coe
-    of_ring_hom-left_inv f g h₂ =
-        enc ((RingHom.ext_iff {f = RingHom.comp g f} {g = RingHom.id R}).0 (dec h₂))
-
-  pub of_ring_hom-right_inv {ℓ κ} :
-      {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄ ⦃sS : NonAssocSemiring S⦄
-      (f : R →+* S) (g : S →+* R) (h₁ : RingHom.comp f g ≐ RingHom.id S)
-      → RightInverse ⟦ g ⟧ ⟦ f ⟧
-  unfolding DFunLike.coe
-  of_ring_hom-right_inv {S} f g h₁ =
-      enc ((RingHom.ext_iff {f = RingHom.comp f g} {g = RingHom.id S}).0 (dec h₁))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃sS : NonAssocSemiring S⦄ (f : R →+* S) (g : S →+* R) (h₁ : RingHom.comp f g ≐ RingHom.id S)
-      (h₂ : RingHom.comp g f ≐ RingHom.id R) where
-    -- If a ring homomorphism has an inverse, it is a ring isomorphism.
-    unfoldable pub of_ring_hom : R ≃+* S
-    of_ring_hom = record {
-      to_equiv = Equiv.mk ⟦ f ⟧ ⟦ g ⟧ (of_ring_hom-left_inv f g h₂) (of_ring_hom-right_inv f g h₁);
-      map_mul'' = unfold DFunLike.coe in recode (MonoidHom.map-mul' f.to_monoid_hom);
-      map_add'' = unfold DFunLike.coe in recode (RingHom.map-add' f);
-    }
-
-    pub of_ring_hom_apply : (a : R) → ⟦ of_ring_hom ⟧ a ≡ ⟦ f ⟧ a
-    unfolding DFunLike.coe of_ring_hom
-    of_ring_hom_apply a = mathlib.Prelude.Base.refl
-
-    pub of_ring_hom_symm_apply : (a : S) → ⟦ symm of_ring_hom ⟧ a ≡ ⟦ g ⟧ a
-    unfolding DFunLike.coe MulEquiv.symm of_ring_hom symm
-    of_ring_hom_symm_apply a = mathlib.Prelude.Base.refl
-
-    pub to_ring_hom-of_ring_hom : RingHomClass.to_ring_hom of_ring_hom ≡ f
-    unfolding DFunLike.coe of_ring_hom RingHomClass.to_ring_hom
-    to_ring_hom-of_ring_hom = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃sS : NonAssocSemiring S⦄ where
-    pub of_ring_hom-to_ring_hom :
-        (f : R ≃+* S) (g : S →+* R)
-        (h₁ : RingHom.comp (RingHomClass.to_ring_hom f) g ≐ RingHom.id S)
-        (h₂ : RingHom.comp g (RingHomClass.to_ring_hom f) ≐ RingHom.id R)
-        → of_ring_hom (RingHomClass.to_ring_hom f) g h₁ h₂ ≡ f
-    unfolding DFunLike.coe of_ring_hom RingHomClass.to_ring_hom
-    of_ring_hom-to_ring_hom f g h₁ h₂ = search ext
-
-    pub of_ring_hom_symm :
-        (f : R →+* S) (g : S →+* R) (h₁ : RingHom.comp f g ≐ RingHom.id S)
-        (h₂ : RingHom.comp g f ≐ RingHom.id R)
-        → symm (of_ring_hom f g h₁ h₂) ≡ of_ring_hom g f h₂ h₁
-    unfolding MulEquiv.symm of_ring_hom symm
-    of_ring_hom_symm f g h₁ h₂ = mathlib.Prelude.Base.refl
-
-  -- `Equiv.sum_arrow_equiv_prod_arrow` as a ring isomorphism.
-  unfoldable pub sum_arrow_equiv_prod_arrow {ℓ κ μ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ (R : Type μ) ⦃cR : Coded R⦄
-      ⦃sR : NonAssocSemiring R⦄
-      → (α ⊎ β → R) ≃+* ((α → R) × (β → R))
-  unfolding Equiv.sum_arrow_equiv_prod_arrow
-  sum_arrow_equiv_prod_arrow α β R = record {
-    to_equiv = Equiv.sum_arrow_equiv_prod_arrow α β R;
-    map_mul'' = λ _ _. in_refl;
-    map_add'' = λ _ _. in_refl;
+pub mod AddCommGroupWithOne where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {gR gR' : AddCommGroupWithOne R}
+      (h_add : (let instance i = gR in ◌+◌ {α = R}) ≡ let instance i = gR' in ◌+◌)
+      (h_one : (let instance i = gR in 𝟙 {α = R}) ≡ let instance i = gR' in 𝟙)
+      → gR ≡ gR'
+  ext {gR} {gR'} h_add h_one i = record gR {
+    to_add_comm_group = p1 i;
+    to_int_cast = q2 i;
+    to_nat_cast = q3 i;
+    to_one = q4 i;
+    nat_cast_zero' = rw (back p1 i, back q3 i) gR.nat_cast_zero';
+    nat_cast_succ' = rw (back p1 i, back q3 i, back q4 i) gR.nat_cast_succ';
+    int_cast_of_nat' = rw (back q2 i, back q3 i) gR.int_cast_of_nat';
+    int_cast_neg_succ' = rw (back p1 i, back q2 i, back q3 i) gR.int_cast_neg_succ';
   }
+    where
+      p1 : gR.to_add_comm_group ≡ gR'.to_add_comm_group
+      p1 = AddCommGroup.ext h_add
 
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : NonAssocSemiring R⦄ where
-    pub sum_arrow_equiv_prod_arrow_apply : (x : α ⊎ β → R)
-        → ⟦ sum_arrow_equiv_prod_arrow α β R ⟧ x ≡ ⟦ Equiv.sum_arrow_equiv_prod_arrow α β R ⟧ x
-    unfolding DFunLike.coe Equiv.sum_arrow_equiv_prod_arrow sum_arrow_equiv_prod_arrow
-    sum_arrow_equiv_prod_arrow_apply x = mathlib.Prelude.Base.refl
+      p2 : to_add_group_with_one ⦃i = gR⦄ ≡ to_add_group_with_one ⦃i = gR'⦄
+      p2 = AddGroupWithOne.ext h_add h_one
 
-    pub sum_arrow_equiv_prod_arrow_symm_apply : (x : (α → R) × (β → R))
-        → ⟦ symm (sum_arrow_equiv_prod_arrow α β R) ⟧ x
-          ≡ ⟦ Equiv.symm (Equiv.sum_arrow_equiv_prod_arrow α β R) ⟧ x
-    unfolding DFunLike.coe Equiv.sum_arrow_equiv_prod_arrow MulEquiv.symm sum_arrow_equiv_prod_arrow
-        symm
-    sum_arrow_equiv_prod_arrow_symm_apply x = mathlib.Prelude.Base.refl
+      q2 : gR.to_int_cast ≡ gR'.to_int_cast
+      q2 = ap (λ g. g.to_int_cast) p2
 
-pub mod MulEquiv where
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ where
-    -- If two rings are isomorphic, and the second doesn't have zero divisors,
-    -- then so does the first.
-    pub no_zero_divisors :
-        ⦃mzA : MulZeroClass A⦄ ⦃mzB : MulZeroClass B⦄ ⦃nzdB : NoZeroDivisors B⦄ (e : A ≃* B)
-        → NoZeroDivisors A
-    no_zero_divisors e = Injective.no_zero_divisors ⟦ e ⟧ (injective e) (map-zero e) (map-mul e)
+      q3 : gR.to_nat_cast ≡ gR'.to_nat_cast
+      q3 = ap (λ g. g.to_add_monoid_with_one.to_nat_cast) p2
 
-    -- If two rings are isomorphic, and the second is a domain, then so is the first.
-    pub is_domain :
-        ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃domB : IsDomain B⦄ (e : A ≃* B) → IsDomain A
-    is_domain e =
-        IsDomain.mk
-          ⦃to_is_cancel_mul_zero = IsCancelMulZero.mk
-            ⦃to_is_left_cancel_mul_zero = Injective.is_left_cancel_mul_zero ⟦ e ⟧ (injective e)
-              (map-zero e) (map-mul e)⦄
-            ⦃to_is_right_cancel_mul_zero = Injective.is_right_cancel_mul_zero ⟦ e ⟧ (injective e)
-              (map-zero e) (map-mul e)⦄⦄
-          ⦃to_nontrivial = Nontrivial.mk (
-            in_ex (⟦ symm e ⟧ 𝟘) (
-              in_ex (⟦ symm e ⟧ 𝟙)
-                (enc (Injective.ne (injective (symm e)) (zero-ne-one ⦃h = NeZero.one⦄)))))⦄
+      q4 : gR.to_one ≡ gR'.to_one
+      q4 = ap (λ g. g.to_add_monoid_with_one.to_one) p2
 
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ where
-    pub IsDomain-iff : ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ (e : A ≃* B) → IsDomain A ↔ IsDomain B
-    IsDomain-iff e = (λ h. is_domain A ⦃domB = h⦄ (symm e), λ h. is_domain B ⦃domB = h⦄ e)
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {gR gR' : AddCommGroupWithOne R}
+      → gR ≡ gR'
+        ↔ (let instance i = gR in ◌+◌ {α = R}) ≡ (let instance i = gR' in ◌+◌)
+          × (let instance i = gR in 𝟙 {α = R}) ≡ let instance i = gR' in 𝟙
+  ext_iff = grind ext
 
-    mod _ ⦃mzA : MulZeroClass A⦄ ⦃mzB : MulZeroClass B⦄ (e : A ≃* B) where
-      pub NoZeroDivisors-iff : NoZeroDivisors A ↔ NoZeroDivisors B
-      NoZeroDivisors-iff =
-          (λ h. no_zero_divisors A ⦃nzdB = h⦄ (symm e), λ h. no_zero_divisors B ⦃nzdB = h⦄ e)
+pub mod NonAssocRing where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonAssocRing R}
+      (h_add : (let instance i = rR.to_non_unital_non_assoc_ring in ◌+◌ {α = R})
+        ≡ let instance i' = rR'.to_non_unital_non_assoc_ring in ◌+◌)
+      (h_mul : (let instance i = rR.to_non_unital_non_assoc_ring in ◌*◌ {α = R})
+        ≡ let instance i' = rR'.to_non_unital_non_assoc_ring in ◌*◌)
+      → rR ≡ rR'
+  ext {R} {rR} {rR'} h_add h_mul i = record rR {
+    to_non_unital_non_assoc_ring = h i;
+    to_one = o i;
+    to_nat_cast = N i;
+    to_int_cast = I i;
+    one_mul' =
+        coe 0 i (j. let instance p = h j in let instance q = o j in (a : R) → 𝟙 * a ≐ a)
+          rR.one_mul';
+    mul_one' =
+        coe 0 i (j. let instance p = h j in let instance q = o j in (a : R) → a * 𝟙 ≐ a)
+          rR.mul_one';
+    nat_cast_zero' =
+        coe 0 i
+          (j.
+            let instance p = (h j).to_add_comm_group in
+            let instance q = N j in nat_cast {α = R} 0 ≐ 𝟘 ⦃i = GroupMonoid.AddMonoid-to_zero⦄)
+          rR.nat_cast_zero';
+    nat_cast_succ' =
+        coe 0 i
+          (j.
+            let instance p = h j in
+            let instance q = o j in
+            let instance r = N j in (n : ℕ) → nat_cast {α = R} (n + 1) ≐ nat_cast n + 𝟙)
+          rR.nat_cast_succ';
+    int_cast_of_nat' =
+        coe 0 i
+          (j.
+            let instance p = N j in
+            let instance q = I j in (n : ℕ) → int_cast {α = R} (↑ℤ n) ≐ ℕ↑ n)
+          rR.int_cast_of_nat';
+    int_cast_neg_succ' =
+        coe 0 i
+          (j.
+            let instance r = N j in
+            let instance q = I j in (n : ℕ) → int_cast {α = R} -⟨ n +1⟩ ≐ (h j).neg (ℕ↑ (n + 1)))
+          rR.int_cast_neg_succ';
+  }
+    where
+      h : rR.to_non_unital_non_assoc_ring ≡ rR'.to_non_unital_non_assoc_ring
+      h = NonUnitalNonAssocRing.ext h_add h_mul
 
-      pub IsLeftCancelMulZero-iff : IsLeftCancelMulZero A ↔ IsLeftCancelMulZero B
-      IsLeftCancelMulZero-iff =
-          (λ h.
-              Injective.is_left_cancel_mul_zero _ (injective (symm e)) (map-zero (symm e))
-                (map-mul (symm e)) ⦃lcmzM₀' = h⦄,
-            λ h.
-              Injective.is_left_cancel_mul_zero _ (injective e) (map-zero e) (map-mul e)
-                ⦃lcmzM₀' = h⦄)
+      e : rR.one ≡ rR'.one
+      e =
+          sym (out_eq (rR'.mul_one' rR.one))
+          ∙ sym (fun_ext⁻ (fun_ext⁻ h_mul rR.one) rR'.one)
+          ∙ out_eq (rR.one_mul' rR'.one)
 
-      pub IsRightCancelMulZero-iff : IsRightCancelMulZero A ↔ IsRightCancelMulZero B
-      IsRightCancelMulZero-iff =
-          (λ h.
-              Injective.is_right_cancel_mul_zero _ (injective (symm e)) (map-zero (symm e))
-                (map-mul (symm e)) ⦃rcmzM₀' = h⦄,
-            λ h.
-              Injective.is_right_cancel_mul_zero _ (injective e) (map-zero e) (map-mul e)
-                ⦃rcmzM₀' = h⦄)
+      o : rR.to_one ≡ rR'.to_one
+      o = λ i. record { one = e i }
 
-      pub IsCancelMulZero-iff : IsCancelMulZero A ↔ IsCancelMulZero B
-      IsCancelMulZero-iff =
-          (λ h.
-              Injective.is_cancel_mul_zero ⟦ symm e ⟧ (injective (symm e)) (map-zero (symm e))
-                (map-mul (symm e)) ⦃cmzM₀' = h⦄,
-            λ h.
-              Injective.is_cancel_mul_zero ⟦ e ⟧ (injective e) (map-zero e) (map-mul e)
-                ⦃cmzM₀' = h⦄)
+      c : (k : ℕ) → rR.nat_cast k ≡ rR'.nat_cast k
+      c zero =
+          out_eq rR.nat_cast_zero'
+          ∙ ap
+              (λ (r : NonUnitalNonAssocRing R).
+                let instance k = r.to_add_comm_group in 𝟘 ⦃i = GroupMonoid.AddMonoid-to_zero⦄)
+              h
+          ∙ sym (out_eq rR'.nat_cast_zero')
+      c (suc k) =
+          out_eq (rR.nat_cast_succ' k)
+          ∙ fun_ext⁻ (fun_ext⁻ h_add (rR.nat_cast k)) rR.one
+          ∙ ap₂ rR'.add (c k) e
+          ∙ sym (out_eq (rR'.nat_cast_succ' k))
 
--- ── rulesets
-pub ruleset simps = (RingEquiv.apply_symm_apply, RingEquiv.comp_symm,
-    RingEquiv.pi_congr_right_apply, RingEquiv.to_non_unital_ring_hom_refl, RingEquiv.coe-prod_congr,
-    RingEquiv.to_add_monoid_hom_trans, RingEquiv.symm_symm, RingEquiv.to_opposite_symm_apply,
-    RingEquiv.coe-to_mul_equiv_symm, RingEquiv.of_ring_hom_apply, RingEquiv.symm_apply_apply,
-    RingEquiv.symm_comp, RingEquiv.to_monoid_hom_trans, RingEquiv.symm_of_non_unital_ring_hom,
-    RingEquiv.to_add_monoid_hom_refl, RingEquiv.to_add_equiv-eq-coe, RingEquiv.self_trans_symm,
-    RingEquiv.symm_to_non_unital_ring_hom-comp-to_non_unital_ring_hom,
-    RingEquiv.pi_congr_right_symm, RingEquiv.coe_refl, RingEquiv.coe-to_mul_equiv,
-    RingEquiv.coe-coe-to_mul_equiv_symm, RingEquiv.op_op_apply, RingEquiv.op_op_symm_apply,
-    RingEquiv.cast_apply, RingEquiv.coe-MulEquiv_trans, RingEquiv.mk-coe,
-    RingEquiv.pi_congr_right_refl, RingEquiv.of_ring_hom-to_ring_hom, RingEquiv.to_mul_equiv-eq-coe,
-    RingEquiv.to_non_unital_ring_hom-comp_symm_to_non_unital_ring_hom, RingEquiv.coe-mk,
-    RingEquiv.op_apply_symm_apply, RingEquiv.coe_trans, RingEquiv.pi_option_equiv_prod_apply,
-    RingHom.inverse_apply, RingEquiv.symm_refl, RingEquiv.symm_mk,
-    RingEquiv.pi_congr_left'_symm_apply, RingEquiv.to_opposite_apply,
-    RingEquiv.sum_arrow_equiv_prod_arrow_apply, RingEquiv.to_non_unital_ring_hom_trans,
-    RingEquiv.coe-coe-to_add_equiv_symm, RingEquiv.coe-to_ring_hom,
-    RingEquiv.coe-to_non_unital_ring_hom', RingEquiv.pi_congr_left_apply, RingEquiv.cast_symm_apply,
-    RingEquiv.of_bijective_symm_comp, RingEquiv.pi_congr_left_symm_apply,
-    RingEquiv.coe-MulEquiv_refl, RingEquiv.to_ring_hom_trans, RingEquiv.mk-coe',
-    RingEquiv.inv_fun-eq_symm, RingEquiv.pi_congr_left'_symm, RingEquiv.coe-to_equiv_symm,
-    RingEquiv.pi_congr_right_trans, RingEquiv.coe-AddEquiv_trans, RingEquiv.to_ring_hom_refl,
-    RingEquiv.pi_equiv_pi_subtype_prod_symm_apply, RingEquiv.of_non_unital_ring_hom_apply,
-    RingEquiv.symm_trans_self, RingEquiv.to_ring_hom-eq-coe, RingEquiv.map-neg-one,
-    RingEquiv.refl_apply, NonUnitalRingHom.inverse_apply, RingEquiv.pi_unique_apply,
-    RingEquiv.to_add_monoid_hom_refl', RingEquiv.pi_congr_left'_apply, RingEquiv.symm_trans_apply,
-    RingEquiv.sum_arrow_equiv_prod_arrow_symm_apply, RingEquiv.op_symm_apply_symm_apply,
-    RingEquiv.pi_unique_symm_apply, RingEquiv.coe-to_non_unital_ring_hom,
-    RingEquiv.coe-to_add_equiv_symm, RingEquiv.to_non_unital_ring_hom_commutes,
-    RingEquiv.coe-to_add_equiv, RingEquiv.pi_option_equiv_prod_symm_apply, RingEquiv.op_apply_apply,
-    RingEquiv.coe-to_equiv, RingEquiv.prod_congr_apply, RingEquiv.of_ring_hom_symm,
-    RingEquiv.to_ring_hom_refl', RingEquiv.coe-of_bijective,
-    RingEquiv.pi_equiv_pi_subtype_prod_apply, RingEquiv.to_ring_hom_trans',
-    RingEquiv.comp-of_bijective_symm, RingEquiv.to_monoid_hom_refl', RingEquiv.coe-AddEquiv_refl,
-    RingEquiv.op_symm_apply_apply, RingEquiv.prod_congr_symm_apply, RingEquiv.coe-coe-to_equiv_symm,
-    RingEquiv.to_equiv-eq-coe)
+      N : rR.to_nat_cast ≡ rR'.to_nat_cast
+      N = λ i. record { nat_cast = fun_ext c i }
+
+      I : rR.to_int_cast ≡ rR'.to_int_cast
+      I = λ i. record {
+        int_cast =
+            fun_ext
+              (Int.rec {motive = λ w. rR.int_cast w ≡ rR'.int_cast w}
+                (λ k. out_eq (rR.int_cast_of_nat' k) ∙ c k ∙ sym (out_eq (rR'.int_cast_of_nat' k)))
+                λ k.
+                  out_eq (rR.int_cast_neg_succ' k)
+                  ∙ ap₂ (λ (r : NonUnitalNonAssocRing R). r.neg) h (c (k + 1))
+                  ∙ sym (out_eq (rR'.int_cast_neg_succ' k)))
+              i;
+      }
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonAssocRing R}
+      → rR ≡ rR'
+        ↔ (let instance i = rR.to_non_unital_non_assoc_ring in ◌+◌ {α = R})
+            ≡ (let instance i = rR'.to_non_unital_non_assoc_ring in ◌+◌)
+          × (let instance i = rR.to_non_unital_non_assoc_ring in ◌*◌ {α = R})
+            ≡ let instance i = rR'.to_non_unital_non_assoc_ring in ◌*◌
+  ext_iff = (λ h. rw h (refl, refl), λ (a, m). ext a m)
+
+  pub to_non_assoc_semiring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : NonAssocRing R). to_non_assoc_semiring ⦃i = a⦄
+  to_non_assoc_semiring-Injective = Injective.fold λ a b h.
+      ext (ap (λ s. let instance i = s in has_hadd.hadd) h) (
+        ap
+          (λ s.
+            ◌*◌
+              ⦃i = (NonUnitalNonAssocSemiring.to_distrib
+                ⦃i = s.to_non_unital_non_assoc_semiring⦄).to_mul⦄)
+          h)
+
+  pub to_non_unital_non_assoc_ring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : NonAssocRing R). a.to_non_unital_non_assoc_ring
+  to_non_unital_non_assoc_ring-Injective = Injective.fold λ a b h.
+      ext (ap (λ s. let instance i = s in has_hadd.hadd) h)
+        (ap (λ s. let instance i = s in has_hmul.hmul) h)
+
+-- ### Semiring
+
+pub mod Semiring where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : Semiring R}
+      (h_add : (let instance i = sR in ◌+◌ {α = R}) ≡ let instance j = sR' in ◌+◌)
+      (h_mul : (let instance i = sR in ◌*◌ {α = R}) ≡ let instance j = sR' in ◌*◌)
+      → sR ≡ sR'
+  ext {R} {sR} {sR'} h_add h_mul =
+      subst
+        (λ (d : AddCommMonoid R × Monoid R × NatCast R).
+          let instance p = d.0 in
+          let ζ =
+            𝟘
+              ⦃i = GroupMonoid.AddMonoid-to_zero
+                ⦃i = GroupMonoid.AddCommMonoid-to_add_monoid ⦃i = d.0⦄⦄⦄ in
+          let μ = ◌*◌ ⦃i = GroupMonoid.Monoid-to_mul ⦃i = d.1⦄⦄ in
+          let instance k = d.2 in
+          (a : (x : R) → μ ζ x ≐ ζ) (b : (x : R) → μ x ζ ≐ ζ)
+          (c : (x y w : R) → μ x (y + w) ≐ μ x y + μ x w)
+          (e : (x y w : R) → μ (x + y) w ≐ μ x w + μ y w) (f : nat_cast 0 ≐ ζ)
+          (g : (n : ℕ)
+            → nat_cast (n + 1) ≐ nat_cast n + 𝟙 ⦃i = GroupMonoid.Monoid-to_one ⦃i = d.1⦄⦄)
+          → sR ≡ record {
+            to_add_comm_monoid = d.0;
+            to_monoid = d.1;
+            zero_mul' = a;
+            mul_zero' = b;
+            left_distrib' = c;
+            right_distrib' = e;
+            to_nat_cast = d.2;
+            nat_cast_zero' = f;
+            nat_cast_succ' = g;
+          })
+        (λ i. (h₀ i, h₃ i, ap (λ f. record { nat_cast = f }) (fun_ext nc) i)) (λ a b c e f g. refl)
+        sR'.zero_mul' sR'.mul_zero' sR'.left_distrib' sR'.right_distrib' sR'.nat_cast_zero'
+        sR'.nat_cast_succ'
+    where
+      h₀ : sR.to_add_comm_monoid ≡ sR'.to_add_comm_monoid
+      h₀ = AddCommMonoid.ext h_add
+
+      h₃ : sR.to_monoid ≡ sR'.to_monoid
+      h₃ = Monoid.ext h_mul
+
+      nc : (n : ℕ) → sR.to_nat_cast.nat_cast n ≡ sR'.to_nat_cast.nat_cast n
+      nc zero =
+          out_eq sR.nat_cast_zero'
+          ∙ ap
+              (λ (m : AddCommMonoid R).
+                𝟘
+                  ⦃i = GroupMonoid.AddMonoid-to_zero
+                    ⦃i = GroupMonoid.AddCommMonoid-to_add_monoid ⦃i = m⦄⦄⦄)
+              h₀
+          ∙ sym (out_eq sR'.nat_cast_zero')
+      nc (suc n) =
+          out_eq (sR.nat_cast_succ' n)
+          ∙ (λ i.
+              h_add i (nc n i)
+                (ap (λ (m : Monoid R). 𝟙 ⦃i = GroupMonoid.Monoid-to_one ⦃i = m⦄⦄) h₃ i))
+          ∙ sym (out_eq (sR'.nat_cast_succ' n))
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : Semiring R}
+      → sR ≡ sR'
+        ↔ (let instance i = sR in ◌+◌ {α = R}) ≡ (let instance i' = sR' in ◌+◌)
+          × (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i' = sR' in ◌*◌
+  ext_iff = (λ h. rw h (refl, refl), λ (a, m). ext a m)
+
+  pub to_non_unital_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : Semiring R). AlgebraRing.Semiring.to_non_unital_semiring ⦃i = a⦄
+  to_non_unital_semiring-Injective = Injective.fold λ a b h.
+      ext (ap (λ s. let instance i = s in has_hadd.hadd) h)
+        (ap (λ s. let instance i = s in has_hmul.hmul) h)
+
+  pub to_non_assoc_semiring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : Semiring R). to_non_assoc_semiring ⦃i = a⦄
+  to_non_assoc_semiring-Injective = Injective.fold λ a b h.
+      ext (ap (λ s. let instance i = s in has_hadd.hadd) h) (
+        ap
+          (λ s.
+            ◌*◌
+              ⦃i = (NonUnitalNonAssocSemiring.to_distrib
+                ⦃i = s.to_non_unital_non_assoc_semiring⦄).to_mul⦄)
+          h)
+
+-- ### Ring
+
+pub mod Ring where
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : Ring R}
+      (h_add : (let instance i = rR in ◌+◌ {α = R}) ≡ let instance i = rR' in ◌+◌)
+      (h_mul : (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌)
+      → rR ≡ rR'
+  ext {R} {rR} {rR'} h_add h_mul i = record rR {
+    to_semiring = s i;
+    to_neg = n i;
+    to_sub = b i;
+    to_zsmul = z i;
+    to_int_cast = c i;
+    sub_eq_add_neg' = rw (back s i, back n i, back b i) rR.sub_eq_add_neg';
+    zsmul_zero'' = rw (back s i, back z i) rR.zsmul_zero'';
+    zsmul_succ'' = rw (back s i, back z i) rR.zsmul_succ'';
+    zsmul_neg'' = rw (back n i, back z i) rR.zsmul_neg'';
+    neg_add_cancel' = rw (back s i, back n i) rR.neg_add_cancel';
+    int_cast_of_nat' = rw (back s i, back c i) rR.int_cast_of_nat';
+    int_cast_neg_succ' = rw (back s i, back n i, back c i) rR.int_cast_neg_succ';
+  }
+    where
+      s : rR.to_semiring ≡ rR'.to_semiring
+      s = Semiring.ext h_add h_mul
+
+      h₂ : to_non_assoc_ring ⦃rα = rR⦄ ≡ to_non_assoc_ring ⦃rα = rR'⦄
+      h₂ = NonAssocRing.ext h_add h_mul
+
+      n : rR.to_neg ≡ rR'.to_neg
+      n =
+          ap
+            (λ (r : NonAssocRing R).
+              r.to_non_unital_non_assoc_ring.to_add_comm_group.to_add_group.to_sub_neg_monoid.to_neg)
+            h₂
+
+      b : rR.to_sub ≡ rR'.to_sub
+      b =
+          ap
+            (λ (r : NonAssocRing R).
+              r.to_non_unital_non_assoc_ring.to_add_comm_group.to_add_group.to_sub_neg_monoid.to_sub)
+            h₂
+
+      z : rR.to_zsmul ≡ rR'.to_zsmul
+      z =
+          ap
+            (λ (r : NonAssocRing R).
+              r.to_non_unital_non_assoc_ring.to_add_comm_group.to_add_group.to_sub_neg_monoid.to_zsmul)
+            h₂
+
+      c : rR.to_int_cast ≡ rR'.to_int_cast
+      c = ap (λ (r : NonAssocRing R). r.to_int_cast) h₂
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : Ring R}
+      → let instance irR' = rR' in
+        rR ≡ rR'
+        ↔ ◌+◌ ⦃i = (distrib_of_semiring ⦃sα = rR.to_semiring⦄).to_add⦄ ≡ ◌+◌
+          × ◌*◌ ⦃i = (distrib_of_semiring ⦃sα = rR.to_semiring⦄).to_mul⦄ ≡ ◌*◌
+  ext_iff = (λ h. rw h (refl, refl), λ (a, m). ext a m)
+
+  pub to_non_unital_ring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : Ring R). to_non_unital_ring ⦃rα = a⦄
+  to_non_unital_ring-Injective = Injective.fold λ a b h.
+      ext (ap (λ s. let instance i = s in has_hadd.hadd) h)
+        (ap (λ s. let instance i = s in has_hmul.hmul) h)
+
+  pub to_non_assoc_ring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : Ring R). to_non_assoc_ring ⦃rα = a⦄
+  to_non_assoc_ring-Injective = Injective.fold λ a b h. ext (ap (λ s. s.add) h) (ap (λ s. s.mul) h)
+
+  pub to_semiring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : Ring R). a.to_semiring
+  to_semiring-Injective = Injective.fold λ a b h. ext (ap (λ s. s.add) h) (ap (λ s. s.mul) h)
+
+-- ### NonUnitalNonAssocCommSemiring
+
+pub mod NonUnitalNonAssocCommSemiring where
+  pub to_non_unital_non_assoc_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalNonAssocCommSemiring R). a.to_non_unital_non_assoc_semiring
+  to_non_unital_non_assoc_semiring-Injective {R} = Injective.fold λ a b h.
+      subst
+        (λ s.
+          (c : (x y : R) → s.mul x y ≐ s.mul y x)
+          → a ≡ record { to_non_unital_non_assoc_semiring = s; mul_comm' = c })
+        h (λ c. refl) b.mul_comm'
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalNonAssocCommSemiring R}
+      (h_add : (let instance i = sR in ◌+◌ {α = R}) ≡ let instance i = sR' in ◌+◌ {α = R})
+      (h_mul : (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i = sR' in ◌*◌ {α = R})
+      → sR ≡ sR'
+  ext {sR} {sR'} h_add h_mul =
+      Injective.unfold to_non_unital_non_assoc_semiring-Injective sR sR'
+        (NonUnitalNonAssocSemiring.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalNonAssocCommSemiring R}
+      → let instance isR' = sR' in
+        sR ≡ sR'
+        ↔ ◌+◌
+              ⦃i = (NonUnitalNonAssocSemiring.to_distrib
+                ⦃i = sR.to_non_unital_non_assoc_semiring⦄).to_add⦄
+            ≡ ◌+◌
+          × ◌*◌
+              ⦃i = (NonUnitalNonAssocSemiring.to_distrib
+                ⦃i = sR.to_non_unital_non_assoc_semiring⦄).to_mul⦄
+            ≡ ◌*◌
+  ext_iff = grind ext
+
+-- ### NonUnitalCommSemiring
+
+pub mod NonUnitalCommSemiring where
+  pub to_non_unital_semiring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalCommSemiring R). a.to_non_unital_semiring
+  to_non_unital_semiring-Injective {R} = Injective.fold λ a b h.
+      subst
+        (λ s.
+          (c : (x y : R) → s.mul x y ≐ s.mul y x)
+          → a ≡ record { to_non_unital_semiring = s; mul_comm' = c })
+        h (λ c. refl) b.mul_comm'
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalCommSemiring R}
+      (h_add : (let instance i = sR in ◌+◌ {α = R}) ≡ let instance i = sR' in ◌+◌ {α = R})
+      (h_mul : (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i = sR' in ◌*◌ {α = R})
+      → sR ≡ sR'
+  ext {sR} {sR'} h_add h_mul =
+      Injective.unfold to_non_unital_semiring-Injective sR sR' (NonUnitalSemiring.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : NonUnitalCommSemiring R}
+      → sR ≡ sR'
+        ↔ (let instance i = sR in ◌+◌ {α = R}) ≡ (let instance i = sR' in ◌+◌ {α = R})
+          × (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i = sR' in ◌*◌ {α = R}
+  ext_iff = grind ext
+
+-- ### NonUnitalNonAssocCommRing
+
+pub mod NonUnitalNonAssocCommRing where
+  pub to_non_unital_non_assoc_ring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄
+      → Injective λ (a : NonUnitalNonAssocCommRing R). a.to_non_unital_non_assoc_ring
+  to_non_unital_non_assoc_ring-Injective {R} = Injective.fold λ a b h.
+      subst
+        (λ s.
+          (c : (x y : R) → s.mul x y ≐ s.mul y x)
+          → a ≡ record { to_non_unital_non_assoc_ring = s; mul_comm' = c })
+        h (λ c. refl) b.mul_comm'
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalNonAssocCommRing R}
+      (h_add : (let instance i = rR in ◌+◌ {α = R}) ≡ let instance i' = rR' in ◌+◌)
+      (h_mul : (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i' = rR' in ◌*◌)
+      → rR ≡ rR'
+  ext {rR} {rR'} h_add h_mul =
+      Injective.unfold to_non_unital_non_assoc_ring-Injective rR rR'
+        (NonUnitalNonAssocRing.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalNonAssocCommRing R}
+      → rR ≡ rR'
+        ↔ (let instance i = rR in ◌+◌ {α = R}) ≡ (let instance i' = rR' in ◌+◌)
+          × (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i' = rR' in ◌*◌ {α = R}
+  ext_iff = grind ext
+
+-- ### NonUnitalCommRing
+
+pub mod NonUnitalCommRing where
+  pub to_non_unital_ring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : NonUnitalCommRing R). a.to_non_unital_ring
+  to_non_unital_ring-Injective {R} = Injective.fold λ a b h.
+      subst
+        (λ s.
+          (c : (x y : R) → s.mul x y ≐ s.mul y x)
+          → a ≡ record { to_non_unital_ring = s; mul_comm' = c })
+        h (λ c. refl) b.mul_comm'
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalCommRing R}
+      (h_add : (let instance i = rR in ◌+◌ {α = R}) ≡ let instance i' = rR' in ◌+◌)
+      (h_mul : (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i' = rR' in ◌*◌)
+      → rR ≡ rR'
+  ext {rR} {rR'} h_add h_mul =
+      Injective.unfold to_non_unital_ring-Injective rR rR' (NonUnitalRing.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : NonUnitalCommRing R}
+      → rR ≡ rR'
+        ↔ (let instance i = rR in ◌+◌ {α = R}) ≡ (let instance i' = rR' in ◌+◌)
+          × (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i' = rR' in ◌*◌
+  ext_iff = grind ext
+
+-- ### CommSemiring
+
+pub mod CommSemiring where
+  pub to_semiring-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : CommSemiring R). a.to_semiring
+  to_semiring-Injective {R} = Injective.fold λ a b h.
+      subst
+        (λ s.
+          (c : (x y : R) → s.mul x y ≐ s.mul y x) → a ≡ record { to_semiring = s; mul_comm' = c })
+        h (λ c. refl) b.mul_comm'
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : CommSemiring R}
+      (h_add : (let instance i = sR in ◌+◌ {α = R}) ≡ let instance i = sR' in ◌+◌)
+      (h_mul : (let instance i = sR in ◌*◌ {α = R}) ≡ let instance i = sR' in ◌*◌)
+      → sR ≡ sR'
+  ext {sR} {sR'} h_add h_mul =
+      Injective.unfold to_semiring-Injective sR sR' (Semiring.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {sR sR' : CommSemiring R}
+      → let instance isR' = sR' in
+        sR ≡ sR'
+        ↔ ◌+◌ ⦃i = (distrib_of_semiring ⦃sα = sR.to_semiring⦄).to_add⦄ ≡ ◌+◌
+          × ◌*◌ ⦃i = (distrib_of_semiring ⦃sα = sR.to_semiring⦄).to_mul⦄ ≡ ◌*◌
+  ext_iff = (λ h. rw h (refl, refl), λ (a, m). ext a m)
+
+-- ### CommRing
+
+pub mod CommRing where
+  pub to_ring-Injective {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Injective λ (a : CommRing R). a.to_ring
+  to_ring-Injective {R} = Injective.fold λ a b h.
+      subst
+        (λ s. (c : (x y : R) → s.mul x y ≐ s.mul y x) → a ≡ record { to_ring = s; mul_comm' = c }) h
+        (λ c. refl) b.mul_comm'
+
+  pub ext {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : CommRing R}
+      (h_add : (let instance i = rR in ◌+◌ {α = R}) ≡ let instance i = rR' in ◌+◌)
+      (h_mul : (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌)
+      → rR ≡ rR'
+  ext {rR} {rR'} h_add h_mul = Injective.unfold to_ring-Injective rR rR' (Ring.ext h_add h_mul)
+
+  pub ext_iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ {rR rR' : CommRing R}
+      → rR ≡ rR'
+        ↔ (let instance i = rR in ◌+◌ {α = R}) ≡ (let instance i = rR' in ◌+◌)
+          × (let instance i = rR in ◌*◌ {α = R}) ≡ let instance i = rR' in ◌*◌
+  ext_iff = (λ h. rw h (refl, refl), λ (a, m). ext a m)

@@ -1,21 +1,17 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [IndexMismatch] X
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Eliminations of total-space coercions in two different declarations differ.
+-- A face whose external subterm mentions the constructor's dimension is allowed (docs/kernel/
+-- signatures.md R1: "Dimension parameters are in scope in boundary terms — including their
+-- external subterms"), but each face is typed UNDER ITS OWN EQUATION at the constructor's target
+-- (R4): the i = 1 face `pt (f @ i)` is `pt (f @ 1) : X f (f @ 1)` there, the
+-- target is `X f (f @ 0)`, and for a variable f : Ext (j. ℕ) [] the indices f @ 1 and
+-- f @ 0 do not convert — refused. (The i = 0 face is fine: under i = 0 it lands at
+-- f @ 0.)
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-data B : Type 0 where
-  tt : B
-  ff : B
-
-axiom A : Type 0
-
-axiom b : A
-
-data W1 (C : Type 0) (D : Type 0) : B → Type 0 where
-  w1 : (x : B) → W1 C D x
-
-data W2 (C : Type 0) : B → Type 0 where
-  w2 : (x : B) → W2 C x
-
-t : (F G : 𝕀 → Type 0) (x : W1 (F 0) (G 0) tt) (y : W2 (F 0) tt) (P : B → Type 0) → P (elim W1 {0} (F 1) (G 1) (λ _ _. B) (λ b. b) tt (tcoe 0 1 (k. W1 (F k) (G k)) ⟨tt⟩ x)) → P (elim W2 {0} (F 1) (λ _ _. B) (λ b. b) tt (tcoe 0 1 (k. W2 (F k)) ⟨tt⟩ y))
-t = λ F G x y P z. z
+data X (f : Ext (j. ℕ) []) : ℕ → Type 0 where
+  pt : (n : ℕ) → X f n
+  p  : (i : 𝕀) → X f (f @ 0) [i = 0 ↦ pt (f @ i) | i = 1 ↦ pt (f @ i)]

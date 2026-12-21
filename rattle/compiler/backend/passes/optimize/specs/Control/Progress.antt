@@ -1,128 +1,92 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each step of the pass has written.
+-- The locals and the terms that the points' code and the output name.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ
 from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir_optimizer.specs.Control.Arms use IsWithin, is_open
-from Rattle.mir_optimizer.specs.Control.Blocks use Covers, Marks, Pushes, points_of
-from Rattle.mir_optimizer.specs.Control.Cursors use Takes
-from Rattle.mir_optimizer.specs.Control.Leaving use has_shape
-from Rattle.mir_optimizer.specs.Control.Points use
-    Fits, Grows, HasArms, Knows, Reading, arms_of, at_id, at_start
-from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
-from Rattle.mir_optimizer.specs.Traversal.Writing use Writes, after_writing, text, texts
+from Rattle.mir_optimizer.specs.Control.Progress use State, state
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use StatementIn
+from Rattle.mir_optimizer.specs.Traversal.Scoping use NamesOnly, below
+from Rattle.mir_optimizer.specs.Traversal.Walking use Everywhere, Within
 from Rattle.mir_optimizer.specs.Types.Control.PassesControl use Control
-from Rattle.mir_optimizer.specs.Types.Control.PassesControlBlocks use Blocks
 from Rattle.mir_optimizer.types use
-    passes-control-arms-Arms as Arms, passes-control-cursor-Cursor as Cursor,
-    passes-control-kind-Kind as Kind, passes-control-points-Around as Around,
-    passes-control-points-Points as Points, passes-control-shapes-Measured as Measured,
+    passes-control-points-Node as Node, passes-control-points-Points as Points,
     writer-Writer as Writer
+from RattleGenerated.Prelude use ⊤
 from RattleLanguage.Proofs.Options use All
-from RattleLanguage.Syntax use Body, Statement, exit, skip, ◌⨾◌
-from RattleMirOptimizer.Control use Implements, Point, ends_function, is_straight
-from native.List use drop, get_or, length
-from std.Bool use Bool, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none as None, some as Some
+from RattleLanguage.Syntax use Body, Statement, skip
+from native.List use get_elem?
+from std.List use List
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-pub record State : Type 0 where
-  pub points : Points
-  pub blocks : Blocks
-  pub out : Body
+-- How many locals a function has, or how many terms its table has.
+pub data Count : Type 0 where
+  of_locals : ℕ → Count
+  of_terms : ℕ → Count
 
-abbrev pub state : Control → Writer → State
-state control out = record { points = control.points; blocks = control.blocks; out = text out }
+-- This says nothing of the statements inside it.
+abbrev pub StatementBelow : Count → Statement → Type 0
+StatementBelow (of_locals count) = NamesOnly (below count)
+StatementBelow (of_terms count) = StatementIn count
 
-abbrev pub depth_of : State → ℕ
-depth_of it = length (points_of it.blocks)
+abbrev pub WholeBelow : Count → Statement → Type 0
+WholeBelow count it = StatementBelow count it × Within (StatementBelow count) it
 
--- The body implements `from`, wherever the blocks that it never exits from lead. Likewise for its
--- end, unless it goes on.
-abbrev pub Does :
-    State → (storages : ℕ) (from fall : Reading → Point) (goes_on : Bool) → Body → Type 0
-Does it storages from fall goes_on body =
-    (reading : Reading)
-    → Fits it.points reading
-    → (blocks : ℕ → Point) → Covers it.blocks reading blocks
-    → (end : Point) → (goes_on ≡ true → end ≡ fall reading)
-    → Implements storages end blocks (from reading) body
+abbrev pub BodyBelow : Count → Body → Type 0
+BodyBelow count = Everywhere (StatementBelow count)
 
-pub record Emits (old new : State) (storages : ℕ) (from fall : Reading → Point) (goes_on : Bool)
-    : Type 0 where
-  pub written : Body
-  pub writes : new.out ≡ after_writing written old.out
-  pub grows : Grows old.points new.points
-  pub marks : Marks old.blocks new.blocks
-  pub stays : points_of new.blocks ≡ points_of old.blocks
-  pub does : Does new storages from fall goes_on written
-  pub tame : IsTame (depth_of old) written
+-- A fact about a function with this many locals or terms.
+abbrev pub Fact : Type 1
+Fact = Count → Type 0
 
-pub record Opens (old new : State) (id : ℕ) : Type 0 where
-  pub grows : Grows old.points new.points
-  pub pushes : Pushes old.blocks new.blocks
-  pub leads : points_of new.blocks ≡ points_of old.blocks ++ [ id ]
-  pub opens : new.out ≡ skip
+abbrev pub anything : Fact
+anything _ = ⊤
 
-abbrev pub ClosesBlock :
-    (old new : State) (outer : Body) (id : ℕ) (goes_on is_reached : Bool) → Type 0
-ClosesBlock old new outer id goes_on is_reached =
-    (first inside : State) (storages : ℕ) (from : Reading → Point)
-    → Opens first inside id × (outer ≡ first.out)
-    → Emits inside old storages from (at_id id) goes_on
-    → Emits first new storages from (at_id id) is_reached
+abbrev pub in_body : Body → Fact
+in_body body count = BodyBelow count body
 
--- The first few of a branch's arms have been written.
-pub record HasWritten (old new : State) (around : Around) (sources : List Body) (fall : ℕ)
-    (arms : Arms) : Type 0 where
-  pub same : new.out ≡ old.out
-  pub grows : Grows old.points new.points
-  pub marks : Marks old.blocks new.blocks
-  pub stays : points_of new.blocks ≡ points_of old.blocks
-  pub within : IsWithin arms.open_arms (length arms.bodies)
-  pub tame : All (IsTame (depth_of old)) (texts arms.bodies)
-  pub each : (i : ℕ)
-      → i < length arms.bodies
-      → Does new around.storages
-          (at_start around (get_or sources i skip))
-          (at_id fall)
-          (is_open arms.open_arms i)
-          (get_or (texts arms.bodies) i skip)
+abbrev pub in_bodies : List Body → Fact
+in_bodies bodies count = All (BodyBelow count) bodies
 
-abbrev pub AddsArm : (old new : State)
-    → Around
-    → (first_arm : Option ℕ) (source : Body) (fall : ℕ) (before after : Arms) → Type 0
-AddsArm old new around first_arm source fall before after =
-    (first : State) (it : Statement) (rest : List Body)
-    → Knows first.points (HasArms first_arm around it)
-    → drop (length before.bodies) (arms_of it) ≡ source ∷ rest
-    → HasWritten first old around (arms_of it) fall before
-    → HasWritten first new around (arms_of it) fall after
-      × (length after.bodies ≡ suc (length before.bodies))
+abbrev pub in_statement : Statement → Fact
+in_statement it count = WholeBelow count it
 
-abbrev pub AreNumbered : (first_arm : Option ℕ) (count : ℕ) → Type 0
-AreNumbered None _ = Unit
-AreNumbered (Some first) count = first + count < 2 ^ 32
+abbrev pub both : Fact → Fact → Fact
+both first second count = first count × second count
 
-abbrev pub IsKindOf : Kind → Statement → Type 0
-IsKindOf Kind.Straight it = is_straight it ≡ true
-IsKindOf Kind.Ending it = ends_function it ≡ true
-IsKindOf (Kind.Exit depth) it = it ≡ exit depth
-IsKindOf Kind.Compound it = has_shape it ≡ true
+abbrev pub code_at : Node → Body
+code_at (Node.Start code) = body_of code.at.body
+code_at _ = skip
 
-abbrev pub CopiesAs : Kind → Statement → (old new : Writer) → Type 0
-CopiesAs Kind.Straight it old new = Writes old new (it ⨾ skip)
-CopiesAs Kind.Ending it old new = Writes old new (it ⨾ skip)
-CopiesAs _ _ old new = new ≡ old
+pub record AreScoped (count : Count) (points : Points) : Type 0 where
+  pub each : (id : ℕ) (node : Node)
+      → get_elem? points.nodes id ≡ Some node
+      → BodyBelow count (code_at node)
 
-abbrev pub CopiesNext : Cursor → Writer → Option (Kind × Measured) → Cursor → Writer → Type 0
-CopiesNext old before None _ after = (body_of old.body ≡ skip) × (after ≡ before)
-CopiesNext old before (Some it) new after = record {
-  first : Statement;
-  takes : Takes old first it.1 new;
-  kind : IsKindOf it.0 first;
-  copies : CopiesAs it.0 first before after;
-}
+abbrev pub KeepsPoints : (old new : Points) (before after : Fact) → Type 0
+KeepsPoints old new before after =
+    (count : Count) → AreScoped count old → before count → AreScoped count new × after count
+
+pub record IsInScope (count : Count) (it : State) : Type 0 where
+  pub points : AreScoped count it.points
+  pub out : BodyBelow count it.out
+
+mod _ (old new : Control) (was is : Writer) where
+  abbrev pub Scopes : (before after : Fact) → Type 0
+  Scopes before after =
+      (count : Count)
+      → IsInScope count (state old was)
+      → before count
+      → IsInScope count (state new is) × after count
+
+  abbrev pub KeepsScope : Type 0
+  KeepsScope = Scopes anything anything
+
+  abbrev pub CopiesBody : Body → Type 0
+  CopiesBody body = Scopes (in_body body) anything
+
+  -- It leaves the rest of a body for later.
+  abbrev pub CopiesSome : (body rest : Body) → Type 0
+  CopiesSome body rest = Scopes (in_body body) (in_body rest)

@@ -1,167 +1,280 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the steps of a walk add up.
+-- Forests make a forest together, and become one branch when a node or some rows adopt them.
 
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use ℕ
-from Rattle.fast.specs.Casts use packet
-from Rattle.fast.specs.Refines use Rays
-from Rattle.fast.specs.Shapes use Clears
-from Rattle.fast.specs.Walks use Advances, Does, Duty, IsCleared
-from Rattle.fast.types use cast-Walk
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, same_or_not
+from Rattle.fast.crate.proofs.Search.Nodes use
+    Extends-trans, still_branch, still_covers, still_holds, with_node, with_row
+from Rattle.fast.specs.Balls use IsRound, orb
+from Rattle.fast.specs.Growth use
+    AddsNode, AddsRow, Adopts, AreBalls, AreBranches, Branch, Covers, Extends, Grows, IsForest,
+    IsHull, IsLeafOf, SeatsBalls, SeatsBoxes
+from Rattle.fast.specs.Shapes use Boxes, IsBallOf, box
+from Rattle.fast.specs.Trees use
+    Holds, IsLink, IsSound, IsTree, Item, Lists, Tree, balls_at, balls_of, boxes_of, by_lane, by_row
+from Rattle.kernel.specs.Steps use LANES
 from Rattle.lanes.specs.Loops use rewritten
-from Rattle.lanes.specs.Sets use Set, Yields
-from Rattle.lemmas.specs.Floats use real
-from Rattle.lemmas.specs.Prelude use ≤_refl, ≤_trans
-from Rattle.optics.specs.Solids use Ray
-from Rattle.optics.specs.Space use ℝ_field, ◌≤◌
-from Rattle.optics.types use Shape
+from Rattle.optics.types use Shape, Thing
 from RattleIeee.Float use Float
-from native.List use get_elem?, get_or
-from std.Bool use Bool, false, true
-from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.List use get_elem?, get_or, length
+from std.List use List, Memᴰ, [], ◌++◌, ◌∷◌
+use std.List.Memᴰ
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
-either true = inl refl
-either false = inr refl
+mod _ {A : Type 0} where
+  pub numbered : {a : A} {list : List A} → Memᴰ a list → (n : ℕ) × (get_elem? list n ≡ some a)
+  numbered (Memᴰ.head is) = (0, ap some (sym is))
+  numbered (Memᴰ.tail later) = let (n, found) = numbered later in (suc n, found)
 
-pub read : {A : Type 0} (missing : A) (list : List A) (k : ℕ) {a : A}
-    → get_elem? list k ≡ some a
-    → get_or list k missing ≡ a
-read missing list k found = (rewritten missing list k missing found).0
+  pub member : (list : List A) (n : ℕ) {a : A} → get_elem? list n ≡ some a → Memᴰ a list
+  member [] _ found = absurd cc
+  member (_ ∷ _) zero found = Memᴰ.head cc
+  member (_ ∷ rest) (suc n) found = Memᴰ.tail (member rest n found)
 
-abbrev pub IsPart : (part all : Set) → Type 0
-IsPart part all = (k : ℕ) → part k ≡ true → all k ≡ true
+  pub or_spare : (list : List A) (n : ℕ) (spare : A)
+      → (get_elem? list n ≡ some (get_or list n spare)) ⊎ (get_or list n spare ≡ spare)
+  or_spare [] _ _ = inr refl
+  or_spare (_ ∷ _) zero _ = inl refl
+  or_spare (_ ∷ rest) (suc n) spare = or_spare rest n spare
 
-pub Clears-sooner :
-    {r : Ray} {shape : Shape} (s t : Float) → real s ≤ real t → Clears r shape t → Clears r shape s
-Clears-sooner _ _ order clears time started inside =
-    let (late, bounded) = clears time started inside in (≤_trans _ _ _ order late, bounded)
+mod _ {A : Type 0} (it : A) where
+  pub Mem-nil : ¬ Memᴰ it []
+  Mem-nil = Memᴰ.not-nil
 
--- ---- One ray
+  pub Mem-cons :
+      (first : A) (rest : List A) → Memᴰ it (first ∷ rest) ↔ ((it ≡ first) ⊎ Memᴰ it rest)
+  Mem-cons _ _ = (Memᴰ.cases_cons, λ way. elim way [ inl h ↦ Memᴰ.head h | inr h ↦ Memᴰ.tail h ])
 
-mod _ {walk : cast-Walk} {i : ℕ} where
-  pub stays : {rays : Rays} → Advances walk (λ shape. IsCleared walk rays rays i shape) rays rays i
-  stays = record {
-    same = refl;
-    idle = λ h. h;
-    sooner = λ h. (h, ≤_refl _);
-    known = λ _ _ h. h;
-    cause = λ _ _ _ _ _ h. h;
-    clears = λ _ h. h;
+  pub Mem-append : (one other : List A) → Memᴰ it (one ++ other) ↔ (Memᴰ it one ⊎ Memᴰ it other)
+  Mem-append one other = (Memᴰ.append_cases one,
+      λ way. elim way [ inl h ↦ Memᴰ.append_left other h | inr h ↦ Memᴰ.append_right one h ])
+
+pub ruleset among = (Mem-nil, Mem-cons, Mem-append)
+
+mod _ {things : List Thing} {tree : Tree} where
+  pub bare : IsForest things tree [] []
+  bare = record {
+    sound = λ it h. absurd (Mem-nil it h);
+    complete = λ item _ h. absurd (Mem-nil item h);
   }
 
-  pub goes_on : {P Q R : Shape → Type 1} {a b c : Rays}
-      → Advances walk P a b i
-      → Advances walk Q b c i
-      → ((shape : Shape) → R shape → P shape ⊎ Q shape)
-      → Advances walk R a c i
-  goes_on {b} {c} one other covered = record {
-    same = other.same ∙ one.same;
-    idle = λ h. other.idle (one.idle h);
-    sooner =
-        λ time. let h = one.sooner time in let k = other.sooner h.0 in (k.0, ≤_trans _ _ _ k.1 h.1);
-    known = λ things sound h. other.known things sound (one.known things sound h);
-    cause = λ things sound r time tracks h.
-        other.cause things sound r (one.sooner time).0 (rw one.same tracks)
-          (one.cause things sound r time tracks h);
-    clears = λ shape due r lane time tracks. elim (covered shape due) [
-      | inl h ↦
-          Clears-sooner (c.t i) (b.t i) (other.sooner (one.sooner time).0).1
-            (one.clears shape h r lane time tracks)
-      | inr h ↦ other.clears shape h r lane (one.sooner time).0 (rw one.same tracks)
+  pub together : {items one other : List Item} {first second : List Branch}
+      → IsForest things tree one first
+      → IsForest things tree other second
+      → ((it : Item) → Memᴰ it items → Memᴰ it one ⊎ Memᴰ it other)
+      → IsForest things tree items (first ++ second)
+  together {first} {second} left right parts = record {
+    sound = λ it h. elim (Memᴰ.append_cases first h) [
+      | inl h ↦ left.sound it h
+      | inr h ↦ right.sound it h
+    ];
+    complete = λ item thing h is. elim (parts item h) [
+      | inl h ↦ grind (left.complete item thing h is, among)
+      | inr h ↦ grind (right.complete item thing h is, among)
     ];
   }
 
--- ---- All of them
+  pub skip : (item : Item) → IsLeafOf things item.number none → IsForest things tree [ item ] []
+  skip _ empty = record {
+    sound = bare.sound;
+    complete = λ _ thing h is. inl (empty thing (rw (Memᴰ.eq_of_singleton h) at is));
+  }
 
-mod _ {walk : cast-Walk} {packets : Set} {a : List Rays} where
-  -- Some rays are clear already.
-  abbrev pub Missed : Duty
-  Missed k i shape = IsCleared walk (packet a k) (packet a k) i shape
+  pub plant : (item : Item) (it : Branch)
+      → IsLeafOf things item.number (some it)
+      → IsForest things tree [ item ] [ it ]
+  plant _ it leaf = record {
+    sound = λ _ h. rw (Memᴰ.eq_of_singleton h) (leaf tree).0;
+    complete = λ _ thing h is.
+        inr (it, Memᴰ.head refl, (leaf tree).1 thing (rw (Memᴰ.eq_of_singleton h) at is));
+  }
 
-  pub so_far : Does walk Missed packets a a
-  so_far = record { changed = λ _ _ _ _. stays; kept = λ _ _. refl }
+mod _ {things : List Thing} {a b : Tree} {one : List Item} {first : List Branch}
+    (grown : Grows things a b one first) where
+  pub branches : AreBranches things b first
+  branches = record { sound = grown.sound; each = grown.forest.sound }
 
-  pub and_then : {P Q R : Duty} {part : Set} {b c : List Rays}
-      → Does walk P packets a b
-      → Does walk Q part b c
-      → IsPart part packets
-      → ((k i : ℕ) (shape : Shape)
-          → packets k ≡ true
-          → R k i shape
-          → P k i shape ⊎ ((part k ≡ true) × Q k i shape))
-      → Does walk R packets a c
-  and_then {part} one other within covered = record {
-    kept = λ k outside. other.kept k (grind_qf (within k)) ∙ one.kept k outside;
-    changed = λ k inside i small. elim (either (part k)) [
-      | inl h ↦
-          goes_on (one.changed k inside i small) (other.changed k h i small)
-            λ shape due. elim (covered k i shape inside due) [ inl p ↦ inl p | inr q ↦ inr q.1 ]
-      | inr h ↦ rw (other.kept k h) (
-          goes_on (one.changed k inside i small) stays λ shape due.
-            elim (covered k i shape inside due) [ inl p ↦ inl p | inr q ↦ absurd grind_qf ])
+  later : {c : Tree} → Extends b c → IsForest things c one first
+  later more = record {
+    sound = λ it h. still_branch more it (grown.forest.sound it h);
+    complete = λ item thing h is. elim (grown.forest.complete item thing h is) [
+      | inl empty ↦ inl empty
+      | inr (it, listed, covers) ↦ inr (it, listed, still_covers more it covers)
     ];
   }
 
--- ---- A loop has a duty for each number, and those that it has yet to do are in `left`.
-
-pub record Doing (walk : cast-Walk) (duties : ℕ → Duty) (packets all left : Set)
-    (old now : List Rays) : Type 1 where
-  pub within : IsPart left all
-  pub done :
-      Does walk (λ k i shape. (j : ℕ) × (left j ≡ false) × duties j k i shape) packets old now
-
-mod _ {walk : cast-Walk} {packets : Set} {a : List Rays} where
-  pub weakly : {P R : Duty} {b : List Rays}
-      → Does walk P packets a b
-      → ((k i : ℕ) (shape : Shape) → packets k ≡ true → R k i shape → P k i shape)
-      → Does walk R packets a b
-  weakly it covered =
-      and_then it so_far (λ _ h. h) λ k i shape inside due. inl (covered k i shape inside due)
-
-  pub Doing-starts : {duties : ℕ → Duty} {all : Set}
-      → ((j k i : ℕ) (shape : Shape)
-          → packets k ≡ true
-          → all j ≡ false
-          → duties j k i shape
-          → IsCleared walk (packet a k) (packet a k) i shape)
-      → Doing walk duties packets all all a a
-  Doing-starts missed = record {
-    within = λ _ h. h;
-    done = weakly so_far λ k i shape inside (j, out, due). missed j k i shape inside out due;
+  pub in_turn : {c : Tree} {other : List Item} {second : List Branch}
+      → Grows things b c other second
+      → Grows things a c (one ++ other) (first ++ second)
+  in_turn next = record {
+    extends = Extends-trans grown.extends next.extends;
+    sound = next.sound;
+    forest = together (later next.extends) next.forest λ _ h. Memᴰ.append_cases one h;
   }
 
-  mod _ {duties : ℕ → Duty} {all left rest : Set} {item : Option ℕ} {b : List Rays}
-      (it : Doing walk duties packets all left a b) (next : Yields left item rest) where
-    pub Doing-yields : {j : ℕ} → item ≡ some j → all j ≡ true
-    Doing-yields is = it.within _ (rw is at next).0.1
-
-    pub Doing-turns : {j : ℕ} {c : List Rays} {Q : Duty} {part : Set}
-        → item ≡ some j
-        → Does walk Q part b c
-        → IsPart part packets
-        → ((k i : ℕ) (shape : Shape)
-            → packets k ≡ true
-            → duties j k i shape
-            → (part k ≡ true) × Q k i shape)
-        → Doing walk duties packets all rest a c
-    Doing-turns {j} is turn within covered = rw (rw is at next).1 record {
-      within = λ k h. it.within k grind_qf;
-      done = and_then it.done turn within λ k i shape inside (n, out, due). elim (either (left n)) [
-        | inl h ↦ let same : n ≡ j = grind_qf in inr (covered k i shape inside (rw (← same) due))
-        | inr h ↦ inl (n, h, due)
+  pub adopted : {c : Tree} {parent : Branch}
+      → Adopts things b c first parent
+      → Grows things a c one [ parent ]
+  adopted {parent} it = record {
+    extends = Extends-trans grown.extends it.extends;
+    sound = it.sound;
+    forest = record {
+      sound = λ _ h. rw (Memᴰ.eq_of_singleton h) it.branch;
+      complete = λ item thing h is. elim ((later it.extends).complete item thing h is) [
+        | inl empty ↦ inl empty
+        | inr (child, listed, covers) ↦
+            inr (parent, Memᴰ.head refl, it.covers _ child _ (numbered listed).1 covers)
       ];
-    }
+    };
+  }
 
-    pub Doing-ends : {R : Duty}
-        → item ≡ none
-        → ((k i : ℕ) (shape : Shape) → R k i shape → (j : ℕ) × duties j k i shape)
-        → Does walk R packets a b
-    Doing-ends is covered =
-        weakly it.done
-          λ k i shape _ due. let (j, h) = covered k i shape due in (j, (rw is at next) j, h)
+-- ---- Adopting
+
+-- The first `count` rows of these balls have been added.
+pub record HasRows (things : List Thing) (old new : Tree) (all : List Branch) (count : ℕ)
+    : Type 0 where
+  pub extends : Extends old new
+  pub sound : IsSound things new
+  pub longer : length new.balls ≡ length old.balls + count
+  pub holds : (row lane : ℕ) (it : Branch) (shape : Shape)
+      → (row < count) × (lane < LANES)
+      → get_elem? all (LANES * row + lane) ≡ some it
+      → IsBallOf (box it.bounds 0) shape
+      → IsRound (orb (balls_at new (length old.balls + row)) lane) shape
+
+mod _ {things : List Thing} {old : Tree} {all : List Branch}
+    (ready : AreBranches things old all) where
+  adopts : {new : Tree} (bounds : Boxes) (link : ℕ)
+      → Extends old new × IsSound things new
+      → IsHull all (length all) bounds
+      → (link % 8 ≤ 4) × IsLink new (length new.boxes) link
+      → ((n : ℕ) (it : Branch) (shape : Shape)
+          → get_elem? all n ≡ some it
+          → Covers new shape it
+          → Holds new shape link)
+      → Adopts things old new all (record { bounds = bounds; link = link })
+  adopts _ link (more, sound) hull (inner, wired) holds =
+      let around = λ (i : ℕ). hull i λ it h. ((ready.each it h).1 i).0 in
+      record {
+        extends = more;
+        sound = sound;
+        branch = (wired, λ i. ((around i).0, (λ h. absurd omega, λ h. absurd omega)));
+        covers = λ n it shape found covers i.
+            ((around i).1 n it shape (at_bound _ _ found) found (covers i).0,
+              (omega, λ h. absurd omega, λ h. absurd omega), λ _. holds n it shape found covers);
+      }
+
+  pub node_adopts :
+      (new : Tree) (spare : Branch) (boxes : List (List Float)) (bounds : Boxes) (links : List ℕ)
+      (link : ℕ)
+      → (spare.link ≡ 7) × (length all ≤ LANES) × (link ≡ 8 * length old.boxes + 0)
+      → SeatsBoxes spare all LANES boxes links
+      → AddsNode old new (boxes_of boxes) links
+      → IsHull all (length all) bounds
+      → Adopts things old new all (record { bounds = bounds; link = link })
+  node_adopts new spare boxes bounds links link (nothing, few, is) seated adds hull =
+      let (grown, count, (own_boxes, own_links)) =
+        with_node ready.sound new (boxes_of boxes) links adds λ i h.
+          rw ((seated i h).0, (seated i h).1)
+            (elim (or_spare all i spare) [
+              | inl found ↦ let it = ready.each _ (member all i found) in (it.0, (it.1 0).1)
+              | inr same ↦ rw same (grind_qf only nothing, (λ k. absurd omega, λ k. absurd omega))
+            ]) in
+      let node : link / 8 ≡ length old.boxes = omega in
+      adopts bounds link grown hull (grind_qf only (is, count)) λ n it shape found covers.
+        let lane : n < LANES = omega (at_bound all n found) in
+        let (boxed, linked) = rw (rewritten spare all n spare found).0 at (seated n lane) in
+        by_lane n (omega, omega, lane) (rw (node, own_boxes, boxed) (covers 0).0)
+          (rw (node, own_boxes, own_links, boxed, linked) (covers 0).1)
+          (rw (node, own_links, linked) (covers 0).2)
+
+  mod _ (round : AreBalls all (length all)) {now : Tree} {count : ℕ}
+      (so_far : HasRows things old now all count) where
+    pub one_more : (new : Tree) (spare : Branch) (balls : List (List Float)) (numbers : List ℕ)
+        → get_elem? all 0 ≡ some spare
+        → SeatsBalls spare all (LANES * count) LANES balls numbers
+        → AddsRow now new (balls_of balls) numbers
+        → HasRows things old new all (count + 1)
+    one_more new spare balls numbers first seats adds =
+        let ((more, sound), longer, own) =
+          with_row so_far.sound new (balls_of balls) numbers adds λ i h.
+            let it = get_or all (LANES * count + i) spare in
+            let place : (n : ℕ) × (get_elem? all n ≡ some it) =
+              elim (or_spare all (LANES * count + i) spare) [
+                | inl found ↦ (_, found)
+                | inr same ↦ (0, first ∙ ap some (sym same))
+              ] in
+            let (thing, named, fits) =
+              ((ready.each it (member all _ place.1)).1 0).1.1
+                (round _ it (at_bound all _ place.1) place.1) in
+            (thing, rw (seats i h).1 named, (seats i h).0 _ fits) in
+        record {
+          extends = Extends-trans so_far.extends more;
+          sound = sound;
+          longer = omega so_far.longer;
+          holds = λ row lane it shape (early, h) found fits. elim (same_or_not row count) [
+            | inl same ↦
+                let is = (rewritten spare all _ spare (rw same at found)).0 in
+                rw (same, ← so_far.longer, own) ((seats lane h).0 shape (rw is fits))
+            | inr apart ↦
+                rw (more.rows (length old.balls + row) (omega so_far.longer))
+                  (so_far.holds row lane it shape omega found fits)
+          ];
+        }
+
+    pub rows_adopt : (bounds : Boxes) (link : ℕ)
+        → ((0 < link % 8) × (link % 8 ≤ 4) × (link % 8 ≤ count))
+          × (length all ≤ LANES * (link % 8))
+          × (link / 8 ≡ length old.balls)
+        → IsHull all (length all) bounds
+        → Adopts things old now all (record { bounds = bounds; link = link })
+    rows_adopt bounds link sizes hull =
+        let longer = so_far.longer in
+        adopts bounds link (so_far.extends, so_far.sound) hull (grind_qf only (sizes, longer))
+          λ n it shape found covers.
+            let small = at_bound all n found in
+            let parts : LANES * (n / LANES) + n % LANES ≡ n = omega in
+            by_row (length old.balls + n / LANES) (n % LANES) (grind_qf only (sizes, longer, small))
+              (so_far.holds (n / LANES) (n % LANES) it shape (grind_qf only (sizes, small))
+                (rw parts found) ((covers 0).1.2 (round n it small found)))
+
+abbrev rooted : Tree → (root : ℕ) → Tree
+rooted it root = record {
+  boxes = it.boxes;
+  links = it.links;
+  balls = it.balls;
+  numbers = it.numbers;
+  root = root;
+}
+
+pub finished : {things : List Thing} {items : List Item} {old tree : Tree} {top : Branch}
+    → Grows things old tree items [ top ]
+    → top.link % 8 ≡ 0
+    → Lists items (length things)
+    → IsTree things (rooted tree top.link)
+finished {tree} {top} grown kind all =
+    let wired = grown.sound.wired in
+    let same : Extends tree (rooted tree top.link) = record {
+      longer = omega;
+      nodes = λ _ _. (refl, refl);
+      rows = λ _ _. refl;
+    } in
+    record {
+      sound = record {
+        wired = record { nodes = wired.nodes; rows = wired.rows; links = wired.links };
+        nodes = grown.sound.nodes;
+        rows = grown.sound.rows;
+      };
+      root = (kind, (grown.forest.sound top (Memᴰ.head refl)).0.0 kind);
+      complete = λ n thing is.
+          let (item, listed, number) = all n (at_bound _ _ is) in
+          elim (grown.forest.complete item thing listed (rw number is)) [
+            | inl empty ↦ inl empty
+            | inr (_, only, keeps) ↦
+                inr (still_holds same ((rw (Memᴰ.eq_of_singleton only) at (keeps 0).2) omega))
+          ];
+    }

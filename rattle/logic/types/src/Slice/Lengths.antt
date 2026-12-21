@@ -1,102 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The last value of a `&mut [T]` is as long as its current one.
-mod Lengths {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌+◌
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model, left_of, listed, number, pair, right_of, unlisted
-from RattleOwnership.References use as_long_as, decode_list, decode_mut_slice, mut_name, mut_now
-from RattleOwnership.Slice {𝓁} use HasLength
-from RattleTypes.Slice.Elements {𝓁} use listed_length, unlisted_listed
-from native.List use drop, length, length-append, length-map, take, take-append-drop
-from std.List use List, map, ◌++◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- Lemmas about `ownership/src/Slice/Masks.antt`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌
+pub from RattleDenotation.Vectors use bitmask
+from RattleOwnership.Slice.Masks use low_bits, select_lanes
+from native.Bool use eqb
+from native.List use get_or, length
+from native.Nat use div-div-eq-div-mul, pow-suc
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], zip_with, ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev pub EquallyLong : Model → Model → Type 0
-EquallyLong a b = length (unlisted a) ≡ length (unlisted b)
+pub length-low_bits : (count bits : ℕ) → length (low_bits count bits) ≡ count
+unfolding low_bits
+length-low_bits zero _ = refl
+length-low_bits (suc count) bits = λ j. suc (length-low_bits count (bits / 2) j)
 
-pub made_as_long : (now last : Model) → EquallyLong (as_long_as now last) now
-unfolding as_long_as
-made_as_long (pair _ rest) last = ap suc (made_as_long rest (right_of last))
-made_as_long (number _) _ = refl
+pub get_or-low_bits : (count bits i : ℕ) (d : Bool)
+    → i < count
+    → get_or (low_bits count bits) i d ≡ eqb (bits / 2 ^ i % 2) 1
+unfolding low_bits
+get_or-low_bits zero _ _ _ below = absurd (omega only below)
+get_or-low_bits (suc _) bits zero _ _ =
+    let same : bits ≡ bits / 1 = omega in λ j. eqb (same j % 2) 1
+get_or-low_bits (suc count) bits (suc i) d below =
+    let doubled : 2 * 2 ^ i ≡ 2 ^ suc i = omega only (pow-suc 2 i) in
+    get_or-low_bits count (bits / 2) i d (omega only below)
+    ∙ ap (λ n. eqb (n % 2) 1) (div-div-eq-div-mul bits 2 (2 ^ i) ∙ ap (λ n. bits / n) doubled)
 
-already_as_long :
-    (now last : Model) → EquallyLong now last → as_long_as now last ≡ listed (unlisted last)
-unfolding as_long_as
-already_as_long (pair _ a) (pair x b) e = ap (pair x) (already_as_long a b (omega only e))
-already_as_long (number _) (number _) _ = refl
-already_as_long (pair _ _) (number _) e = absurd (omega only e)
-already_as_long (number _) (pair _ _) e = absurd (omega only e)
+pub bitmask-lt : (mask : List Bool) → bitmask mask < 2 ^ length mask
+bitmask-lt [] = omega
+bitmask-lt (true ∷ rest) = omega only (bitmask-lt rest, pow-suc 2 (length rest))
+bitmask-lt (false ∷ rest) = omega only (bitmask-lt rest, pow-suc 2 (length rest))
 
-pub is_as_long : {count : ℕ} (now last : Model)
-    → HasLength count now
-    → HasLength count last
-    → as_long_as now last ≡ last
-is_as_long now last was is = already_as_long now last (was.1 ∙ sym is.1) ∙ is.0
+mod _ {A : Type 0} where
+  pub length-select_lanes : (mask : List Bool) (a b : List A)
+      → length a ≡ length mask
+      → length b ≡ length mask
+      → length (select_lanes mask a b) ≡ length mask
+  unfolding select_lanes
+  length-select_lanes [] _ _ _ _ = refl
+  length-select_lanes (_ ∷ _) [] _ p _ = absurd (omega only p)
+  length-select_lanes (_ ∷ _) (_ ∷ _) [] _ q = absurd (omega only q)
+  length-select_lanes (_ ∷ mask) (_ ∷ a) (_ ∷ b) p q =
+      ap suc (length-select_lanes mask a b (omega only p) (omega only q))
 
-only_its_length : (a b last : Model) → EquallyLong a b → as_long_as a last ≡ as_long_as b last
-unfolding as_long_as
-only_its_length (pair _ a) (pair _ b) last e =
-    ap (pair (left_of last)) (only_its_length a b (right_of last) (omega only e))
-only_its_length (number _) (number _) _ _ = refl
-only_its_length (pair _ _) (number _) _ e = absurd (omega only e)
-only_its_length (number _) (pair _ _) _ e = absurd (omega only e)
+  pub get_or-select_lanes : (mask : List Bool) (a b : List A) (i : ℕ) (d : A)
+      → i < length mask
+      → i < length a
+      → i < length b
+      → get_or (select_lanes mask a b) i d
+        ≡ cond (get_or mask i false) (get_or a i d) (get_or b i d)
+  unfolding select_lanes
+  get_or-select_lanes [] _ _ _ _ m _ _ = absurd (omega only m)
+  get_or-select_lanes (_ ∷ _) [] _ _ _ _ p _ = absurd (omega only p)
+  get_or-select_lanes (_ ∷ _) (_ ∷ _) [] _ _ _ _ q = absurd (omega only q)
+  get_or-select_lanes (_ ∷ _) (_ ∷ _) (_ ∷ _) zero _ _ _ _ = refl
+  get_or-select_lanes (_ ∷ mask) (_ ∷ a) (_ ∷ b) (suc i) d m p q =
+      get_or-select_lanes mask a b i d (omega only m) (omega only p) (omega only q)
 
-pub halves_as_long : (all : List Model) (middle : ℕ) (a b : Model)
-    → let front = as_long_as (listed (take middle all)) a in
-      let rear = as_long_as (listed (drop middle all)) b in
-      length (unlisted front ++ unlisted rear) ≡ length all
-halves_as_long all middle a b =
-    let as_long = λ (part : List Model) (last : Model).
-      made_as_long (listed part) last ∙ (listed_length part refl).1 in
-    length-append (unlisted (as_long_as (listed (take middle all)) a)) _
-    ∙ (λ i. as_long (take middle all) a i + as_long (drop middle all) b i)
-    ∙ sym (length-append (take middle all) (drop middle all))
-    ∙ ap length (take-append-drop middle all)
-
-mod _ {A : Type 0} (decode : Ends → Model → A) (π : Ends) where
-  pub keeps_length : (now last : Model)
-      → length (decode_list decode π (as_long_as now last)) ≡ length (decode_list decode π now)
-  keeps_length now last =
-      length-map (unlisted (as_long_as now last)) (decode π)
-      ∙ made_as_long now last
-      ∙ sym (length-map (unlisted now) (decode π))
-
-  -- Writing to its elements leaves a slice's last value alone.
-  pub keeps_last : (slice now : Model)
-      → EquallyLong now (mut_now slice)
-      → decode_list decode π (as_long_as now (π (mut_name slice)))
-        ≡ (decode_mut_slice decode π slice).new
-  keeps_last slice now e =
-      ap (decode_list decode π) (only_its_length now (mut_now slice) (π (mut_name slice)) e)
-
-  pub read_as_is : (slice : Model)
-      → let it = decode_mut_slice decode π slice in
-        let last = decode_list decode π (π (mut_name slice)) in
-        length last ≡ length it.old → it.new ≡ last
-  read_as_is slice e =
-      let now = mut_now slice in
-      let last = π (mut_name slice) in
-      let as_long =
-        sym (length-map (unlisted now) (decode π))
-        ∙ sym e
-        ∙ length-map (unlisted last) (decode π) in
-      ap (decode_list decode π) (already_as_long now last as_long)
-      ∙ ap (map (decode π)) (unlisted_listed (unlisted last))
-
-  pub read_last : (slice : Model) (last : List Model)
-      → π (mut_name slice) ≡ listed last
-      → length last ≡ length (unlisted (mut_now slice))
-      → (decode_mut_slice decode π slice).new ≡ decode_list decode π (listed last)
-  read_last slice last ends as_long =
-      let now = mut_now slice in
-      let is = listed_length last as_long in
-      ap (decode_list decode π)
-        (ap (as_long_as now) ends ∙ already_as_long now (listed last) (sym is.1) ∙ is.0)
-
-  pub slice_ends : (slice : Model)
-      → π (mut_name slice) ≡ mut_now slice
-      → let it = decode_mut_slice decode π slice in it.new ≡ it.old
-  slice_ends slice e =
-      let same = ap (decode_list decode π) e in read_as_is slice (ap length same) ∙ same
+pub get_or-zip_with :
+    {A B C : Type 0} (f : A → B → C) (a : List A) (b : List B) (i : ℕ) (x : A) (y : B) (z : C)
+    → i < length a
+    → i < length b
+    → get_or (zip_with f a b) i z ≡ f (get_or a i x) (get_or b i y)
+unfolding zip_with
+get_or-zip_with _ [] _ _ _ _ _ p _ = absurd (omega only p)
+get_or-zip_with _ (_ ∷ _) [] _ _ _ _ _ q = absurd (omega only q)
+get_or-zip_with _ (_ ∷ _) (_ ∷ _) zero _ _ _ _ _ = refl
+get_or-zip_with f (_ ∷ a) (_ ∷ b) (suc i) x y z p q =
+    get_or-zip_with f a b i x y z (omega only p) (omega only q)

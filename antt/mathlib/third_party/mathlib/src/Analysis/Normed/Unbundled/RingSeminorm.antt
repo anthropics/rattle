@@ -1,897 +1,503 @@
--- Copyright (c) 2022 María Inés de Frutos-Fernández. All rights reserved.
+-- Copyright (c) 2024 María Inés de Frutos-Fernández. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: María Inés de Frutos-Fernández, Yaël Dillies
+-- Authors: María Inés de Frutos-Fernández
 -- Modified by Anthropic, 2026-12-13
 --
--- # Seminorms and norms on rings
+-- # `seminorm_from_bounded`
 --
--- This file defines seminorms and norms on rings. These definitions are useful when one needs to
--- consider multiple (semi)norms on a given ring.
+-- In this file, we prove [BGR, Proposition 1.2.1/2][bosch-guntzer-remmert] : given a nonzero
+-- additive group seminorm on a commutative ring `R` such that for some `c : ℝ` and every `x y : R`,
+-- the inequality `f (x * y) ≤ c * f x * f y` is satisfied, we create a ring seminorm on `R`.
 --
--- ## Main declarations
+-- In the file comments, we will use the expression "f is multiplicatively bounded" to indicate that
+-- this condition holds.
 --
--- For a ring `R`:
--- * `RingSeminorm`: A seminorm on a ring `R` is a function `f : R → ℝ` that preserves zero, takes
---   nonnegative values, is subadditive and submultiplicative and such that `f (- x) ≡ f x` for all
---   `x ∈ R`.
--- * `RingNorm`: A seminorm `f` is a norm if `f x ≡ 𝟘` if and only if `x ≡ 𝟘`.
--- * `MulRingSeminorm`: A multiplicative seminorm on a ring `R` is a ring seminorm that preserves
---   multiplication.
--- * `MulRingNorm`: A multiplicative norm on a ring `R` is a ring norm that preserves
---   multiplication. `MulRingNorm R` is essentially the same as `AbsoluteValue R ℝ`.
+-- ## Main Definitions
 --
--- ## Notes
+-- * `seminorm_from_bounded'` : the real-valued function sending `x ∈ R` to the supremum of
+--   `f (x * y) / f y`, where `y` runs over the elements of `R`.
+-- * `seminorm_from_bounded` : the function `seminorm_from_bounded'` as a `RingSeminorm` on `R`.
+-- * `norm_from_bounded` :`seminorm_from_bounded' f` as a `RingNorm` on `R`, provided that `f` is
+--   nonnegative, multiplicatively bounded and subadditive, that it preserves `𝟘` and negation, and
+--   that `f` has trivial kernel.
 --
--- The corresponding hom classes are defined in `mathlib.Algebra.Order.Hom.Basic` to be used by
--- absolute values; see `mathlib.Algebra.Order.AbsoluteValue.Basic` for the bundled version.
+-- ## Main Results
+--
+-- * `seminorm_from_bounded-IsNonarchimedean` : if `f : R → ℝ` is a nonnegative, multiplicatively
+--   bounded, nonarchimedean function, then `seminorm_from_bounded' f` is nonarchimedean.
+-- * `seminorm_from_bounded_of_mul_is_mul` : if `f : R → ℝ` is a nonnegative, multiplicatively
+--   bounded function and `x : R` is multiplicative for `f`, then `x` is multiplicative for
+--   `seminorm_from_bounded' f`.
 --
 -- ## References
---
 -- * [S. Bosch, U. Güntzer, R. Remmert, *Non-Archimedean Analysis*][bosch-guntzer-remmert]
 --
 -- ## Tags
--- ring_seminorm, ring_norm
-
-use mathlib.Algebra.Group.Hom.Defs.MonoidHomClass
-use mathlib.Algebra.Group.Hom.Defs.MulHom
-use mathlib.Algebra.Group.Hom.Defs.MulHomClass
-use mathlib.Algebra.Group.Hom.Defs.OneHomClass
-from mathlib.Algebra.Order.AbsoluteValue.Basic use
-    AbsoluteValue, AbsoluteValue-coded, AbsoluteValue-fun_like-coe
-use mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue
-use mathlib.Algebra.Order.Field.Basic.Positivity
-from mathlib.Algebra.Order.Hom.Basic use apply_nonneg, map-mul-le-mul
-use mathlib.Algebra.Order.Hom.Basic.SubadditiveHomClass
-use mathlib.Algebra.Order.Hom.Basic.SubmultiplicativeHomClass
-use mathlib.Algebra.Order.Hom.GroupNorm.AddGroupSeminormClass
-from mathlib.Algebra.Order.Hom.RingNorm use
-    MulRingNormClass, MulRingNormClass-to_ring_norm_class, MulRingSeminormClass, RingNormClass,
-    RingNormClass-to_ring_seminorm_class, RingSeminormClass, RingSeminormClass-to_nonneg_hom_class,
-    RingSeminormClass-to_submultiplicative_hom_class
-use mathlib.Algebra.Order.Hom.RingNorm.MulRingNormClass
-use mathlib.Algebra.Order.Hom.RingNorm.MulRingSeminormClass
-use mathlib.Algebra.Order.Hom.RingNorm.RingNormClass
-use mathlib.Algebra.Order.Hom.RingNorm.RingSeminormClass
-from mathlib.Algebra.Order.Ring.Basic use IsNonarchimedean
-use mathlib.Algebra.Order.Ring.IsNonarchimedean.IsNonarchimedean
-from mathlib.Analysis.Normed.Group.Seminorm use
-    AddGroupNorm, AddGroupNorm-has_one, AddGroupSeminorm, AddGroupSeminorm-coded,
-    AddGroupSeminorm-fun_like-coe, AddGroupSeminorm-has_one, AddGroupSeminorm-has_zero
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-use mathlib.Analysis.SpecialFunctions.Pow.Real.Real
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Analysis use
-    basics, fields, lattices, naturals, normed_fields, real_field
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Filter.IsBounded.IsBoundedUnder
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddGroup-to_subtraction_monoid,
-    AddSemigroup-to_add, AddZero-to_add, CommRing, CommRing-to_comm_semiring, DivInvMonoid-to_inv,
-    Field, Field-to_comm_ring, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    GroupWithZero-to_div_inv_monoid, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, Monoid-to_mul, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOne-to_one, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NoZeroDivisors, NonAssocCommRing-to_non_assoc_ring, NonAssocRing,
-    NonAssocRing-to_non_assoc_semiring, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_ring,
-    NonUnitalNonAssocRing, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    NonUnitalRing, PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
-    Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring, Ring-to_non_unital_ring,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, div-le-one_of_le₀, div_nonneg,
-    le-mul_iff_one-le_left, left_ne-zero_of_mul, mul-eq-zero, mul-inv_cancel₀,
-    mul-le-mul_of_nonneg_right, mul-one, mul-one-div, mul-zero, mul_assoc, mul_comm, mul_nonneg,
-    one-mul, one-ne-zero, pow-one, pow-succ, pow-zero, right_ne-zero_of_mul, zero-le-one,
-    zero-lt-one, zero-mul, ℕ↑, ◌→*₀◌
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing,
-    NonUnitalNormedRing-to_non_unital_ring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalNormedRing-to_normed_add_comm_group, NonUnitalSeminormedRing,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAddGroup-to_add_group, NormedAddGroup-to_norm, NormedAddGroup-to_seminormed_add_group,
-    NormedField, NormedField-to_field, NormedField-to_norm, NormedRing, NormedRing-to_ring,
-    Real-has_nat_cast, Real-normed_field, SeminormedAddCommGroup-to_norm,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm, SeminormedRing, norm, norm-add-le,
-    norm-eq-zero, norm-eq-zeroᵖ, norm-mul, norm-mul-le, norm-neg, norm-one, norm-zero,
-    norm_add_group_norm, norm_add_group_seminorm, norm_nonneg, ℝ, 𝟙ℝ, ‖◌‖
-from mathlib.Prelude.Base use
-    Coded, CoeFun, One, Zero, ap, back, by_em, codes, dec, eqv, iff_by, in_all, in_all₃, in_eq,
-    in_refl, law, obtain, or_elim, out_eq, recode, refl, suc, suppose_not, zero, ℕ, ∀ᵖ, ∃, 𝟘, 𝟙,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-equiv_like-coe, FunLike, Inhabited, Nontrivial,
-    SemilatticeInf-to_partial_order, eq-or-lt_of_le', ge_antisymm, ge_of_eq, ite-eq_left,
-    ite-eq_right, le-or-gt, le_antisymm, le_of_lt, le_refl, le_rfl, le_trans, not_forallᵖ,
-    if◌then◌else◌, ⟦◌⟧⟨◌⟩
-from mathlib.Prelude.Topology use IsBoundedUnder, at_top
-from mathlib.SolverAdapter.Plain use by_default
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-mod AddGroupNorm where
-  pub from mathlib.Analysis.Normed.Group.Defs.AddGroupNorm use to_normed_add_comm_group
-  pub from mathlib.Analysis.Normed.Group.Seminorm.AddGroupNorm use eq-zero_of_map-eq-zero'
-mod AddGroupSeminorm where
-  pub from mathlib.Analysis.Normed.Group.Defs.AddGroupSeminorm use to_seminormed_add_comm_group
-  pub from mathlib.Analysis.Normed.Group.Seminorm.AddGroupSeminorm use
-      add-le', coded, ext, map-zero', neg', to_fun-eq-coe
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast_nonneg'
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-
--- A seminorm on a ring `R` is a function `f : R → ℝ` that preserves zero, takes nonnegative
--- values, is subadditive and submultiplicative and such that `f (- x) ≡ f x` for all `x ∈ R`.
-pub record RingSeminorm {ℓ} (R : Type ℓ) ⦃rR : NonUnitalNonAssocRing R⦄ : Type ℓ where
-  pub to_add_group_seminorm : AddGroupSeminorm R
-  pub open to_add_group_seminorm use *
-  -- The property of a `RingSeminorm` that for all `x` and `y` in the ring, the norm of `x * y` is
-  -- less than the norm of `x` times the norm of `y`.
-  pub mul_le'' : (x y : R)
-      → to_add_group_seminorm.to_fun (x * y)
-        ≤ to_add_group_seminorm.to_fun x * to_add_group_seminorm.to_fun y
-
-pub mod RingSeminorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ where
-    instance pub coded : Coded (RingSeminorm R)
-    coded = hlevel (codes, AddGroupSeminorm.coded)
-
-    pub mul-le' : (s : RingSeminorm R) (x y : R) → s.to_fun (x * y) ≤ s.to_fun x * s.to_fun y
-    mul-le' s = s.mul_le''
-
-pub from RingSeminorm use coded as RingSeminorm-coded
-
--- A function `f : R → ℝ` is a norm on a (nonunital) ring if it is a seminorm and `f x ≡ 𝟘`
--- implies `x ≡ 𝟘`.
-pub record RingNorm {ℓ} (R : Type ℓ) ⦃rR : NonUnitalNonAssocRing R⦄ : Type ℓ where
-  pub to_ring_seminorm : RingSeminorm R
-  pub open to_ring_seminorm use *
-  pub eq_zero_of_map_eq_zero'' : (x : R) → to_ring_seminorm.to_fun x ≡ 𝟘 → x ≐ 𝟘
-
-pub mod RingNorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ where
-    instance pub coded : Coded (RingNorm R)
-    coded = hlevel (codes, RingSeminorm.coded)
-
-    pub eq-zero_of_map-eq-zero' : (s : RingNorm R) (x : R) → s.to_fun x ≡ 𝟘 → x ≡ 𝟘
-    eq-zero_of_map-eq-zero' s = recode s.eq_zero_of_map_eq_zero''
-
-  abbrev pub to_add_group_norm {ℓ} :
-      {R : Type ℓ} ⦃rR : NonUnitalNonAssocRing R⦄ (s : RingNorm R) → AddGroupNorm R
-  to_add_group_norm s = record {
-    to_add_group_seminorm = s.to_add_group_seminorm;
-    eq_zero_of_map_eq_zero'' = s.eq_zero_of_map_eq_zero'';
-  }
-
-pub from RingNorm use coded as RingNorm-coded
-
--- A multiplicative seminorm on a ring `R` is a function `f : R → ℝ` that preserves zero and
--- multiplication, takes nonnegative values, is subadditive and such that `f (- x) ≡ f x` for all
--- `x`.
-pub record MulRingSeminorm {ℓ} (R : Type ℓ) ⦃rR : NonAssocRing R⦄ : Type ℓ where
-  pub to_add_group_seminorm : AddGroupSeminorm R
-  pub open to_add_group_seminorm use *
-  pub map_one'' : to_add_group_seminorm.to_fun 𝟙 ≐ 𝟙
-  pub map_mul'' : (x y : R)
-      → to_add_group_seminorm.to_fun (x * y)
-        ≐ to_add_group_seminorm.to_fun x * to_add_group_seminorm.to_fun y
-
-pub mod MulRingSeminorm where
-  instance pub coded {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ → Coded (MulRingSeminorm R)
-  coded = hlevel (codes, AddGroupSeminorm.coded)
-
-  abbrev pub to_monoid_with_zero_hom {ℓ} :
-      {R : Type ℓ} ⦃rR : NonAssocRing R⦄ (s : MulRingSeminorm R) → R →*₀ ℝ
-  to_monoid_with_zero_hom s = record {
-    to_zero_hom = record { to_fun = s.to_fun; map_zero'' = s.map_zero'' };
-    map_one'' = s.map_one'';
-    map_mul'' = s.map_mul'';
-  }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ (s : MulRingSeminorm R) where
-    pub map-mul' : (x y : R) → s.to_fun (x * y) ≡ s.to_fun x * s.to_fun y
-    map-mul' = recode s.map_mul''
-
-    pub map-one' : s.to_fun 𝟙 ≡ 𝟙
-    map-one' = dec s.map_one''
-
-pub from MulRingSeminorm use coded as MulRingSeminorm-coded
-
--- A multiplicative norm on a ring `R` is a multiplicative ring seminorm such that `f x ≡ 𝟘`
--- implies `x ≡ 𝟘`.
 --
--- `AbsoluteValue R ℝ` works for `Semiring R` and is equivalent to `MulRingNorm R` for a nontrivial
--- `Ring R`.
-pub record MulRingNorm {ℓ} (R : Type ℓ) ⦃rR : NonAssocRing R⦄ : Type ℓ where
-  pub to_mul_ring_seminorm : MulRingSeminorm R
-  pub open to_mul_ring_seminorm use *
-  pub eq_zero_of_map_eq_zero'' : (x : R) → to_mul_ring_seminorm.to_fun x ≡ 𝟘 → x ≐ 𝟘
+-- `seminorm_from_bounded`, RingSeminorm, Nonarchimedean
 
-pub mod MulRingNorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ where
-    instance pub coded : Coded (MulRingNorm R)
-    coded = hlevel (codes, MulRingSeminorm.coded)
+from mathlib.Algebra.Field.Basic use add-div
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.Order.Ring.Basic use IsNonarchimedean
+use mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean
+from mathlib.Analysis.Normed.Unbundled.RingSeminorm use RingNorm, RingSeminorm
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Real.Basic use
+    Real-add_comm_monoid, Real-comm_ring, Real-field, Real-has_le, Real-has_lt, Real-has_mul,
+    Real-has_one, Real-has_zero, Real-is_ordered_add_monoid, Real-is_ordered_ring,
+    Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder,
+    Real-zero_le_one_class, ℝ, 𝟘ℝ
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Instances.Parts.Data use basics, complete_lattices, fields, ordered_rings
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_sup-le, le-ci_sup, le-ci_sup_of_le
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_sup-const
+from mathlib.Order.Defs.Prop use Pi-has_le
+use mathlib.Order.Defs.Prop.Pi
+from mathlib.Prelude.Algebra use
+    AddGroupWithOne-to_add_group, AddZero-to_zero, CommMagma-to_mul, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_monoid,
+    DivisionRing-to_ring, GroupWithZero-to_div_inv_monoid, IsUnit, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-has_zero, Real-conditionally_complete_linear_order, Real-sup_set, Ring-to_add_comm_group,
+    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
+    SubNegMonoid-to_add_monoid, Units-has_inv, Zero-nonempty, add-le-add, add-mul,
+    div-le-div_iff_of_pos_right, div-le_iff₀, div-mul-eq-mul-div, div-one, div-zero, div_nonneg,
+    div_self, le-mul_iff_one-le_right, mul-div_assoc, mul-div_assoc', mul-one, mul-pow, mul-zero,
+    mul_assoc, mul_comm, mul_nonneg, neg-mul, one-mul, one-pow, zero-add, zero-div, zero-le-one,
+    zero-mul
+from mathlib.Prelude.Base use
+    Coded, ap, by_em, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_ex, in_refl, logic, obtain, or_elim,
+    or_inl, or_inr, out_eq, out_ex, recode, refl, subst, sym, ℕ, ∀ᵖ, ∃ᵖ, ∨_congr, 𝟘, 𝟙, -◌, ◌*◌,
+    ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+from mathlib.Prelude.Basic use
+    BddAbove, BddAboveᵖ, ConditionallyCompletePartialOrderSup-to_partial_order,
+    LinearOrder-to_partial_order, Set, Set-has_membership, eq-or-lt_of_le', i_sup, le-cs_sup_of_le,
+    le-max_iff, le_antisymm, le_of_eq, le_of_not-gt, le_refl, le_trans, lt_of_le_of_ne,
+    lt_of_le_of_ne', or_self_iff, upper_bounds, ◌⁻¹'◌, ⨆◌, ｛◌｝ˢ
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+mod Real where
+  pub from mathlib.Basic.Real.Pointwise.Real use mul-i_sup_of_nonneg
+  pub from mathlib.Base.Real.Cut.Real use coded
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-    pub eq-zero_of_map-eq-zero' : (s : MulRingNorm R) (x : R) → s.to_fun x ≡ 𝟘 → x ≡ 𝟘
-    eq-zero_of_map-eq-zero' s = recode s.eq_zero_of_map_eq_zero''
+-- The real-valued function sending `x ∈ R` to the supremum of `f (x * y) / f y`, where `y` runs
+-- over the elements of `R`.
+unfoldable pub seminorm_from_bounded' {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (f : R → ℝ) → R → ℝ
+seminorm_from_bounded' {R} f a = ⨆ λ (y : R). f (a * y) / f y
 
-  abbrev pub to_add_group_norm {ℓ} :
-      {R : Type ℓ} ⦃rR : NonAssocRing R⦄ (s : MulRingNorm R) → AddGroupNorm R
-  to_add_group_norm s = record {
-    to_add_group_seminorm = s.to_add_group_seminorm;
-    eq_zero_of_map_eq_zero'' = s.eq_zero_of_map_eq_zero'';
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  -- If `f : R → ℝ` is a nonzero, nonnegative, multiplicatively bounded function, then `f 𝟙 ≢ 𝟘`.
+  pub map-one-ne-zero :
+      {f : R → ℝ} {c : ℝ} (f_ne_zero : f ≢ 𝟘) (f_nonneg : 𝟘 ≤ f)
+      (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      → f 𝟙 ≢ 𝟘
+  unfolding ◌≤ᵖ◌
+  map-one-ne-zero {f} {c} f_ne_zero f_nonneg f_mul h1 = obtain (Function.ne_iff.0 f_ne_zero) λ z hz.
+      hz (le_antisymm (rw (one-mul z, h1, mul-zero c, zero-mul (f z)) at (f_mul 𝟙 z)) (nn z))
+    where
+      nn : (z : R) → 𝟘 ≤ f z
+      nn z = f_nonneg ⬝ z
+
+  mod _ {f : R → ℝ} where
+    -- If `f : R → ℝ` is a nonnegative multiplicatively bounded function and `x : R` is a unit with
+    -- `f x ≢ 𝟘`, then for every `n : ℕ`, we have `f (x ^ n) ≢ 𝟘`.
+    pub map-pow-ne-zero :
+        {c : ℝ} (f_nonneg : 𝟘 ≤ f) {x : R} (hx : IsUnit x) (hfx : f x ≢ 𝟘) (n : ℕ)
+        (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+        → f (x ^ n) ≢ 𝟘
+    unfolding ◌≤ᵖ◌
+    map-pow-ne-zero {c} f_nonneg {x} hx hfx n f_mul hxn =
+        map-one-ne-zero (Function.ne_iff.1 (∣ (x, hfx) ∣₁)) f_nonneg f_mul (
+          le_antisymm
+            (rw (← mul-pow x (IsUnit.unit hx ⁻¹).val n, IsUnit.mul-val-inv hx, one-pow n, hxn,
+                mul-zero c, zero-mul (f ((IsUnit.unit hx ⁻¹).val ^ n)))
+              at (f_mul (x ^ n) ((IsUnit.unit hx ⁻¹).val ^ n)))
+            (f_nonneg ⬝ 𝟙))
+
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then given `x y : R` with
+    -- `f x ≡ 𝟘`, we have `f (x * y) ≡ 𝟘`.
+    pub map-mul-zero_of_map-zero :
+        {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) {x : R}
+        (hx : f x ≡ 𝟘) (y : R)
+        → f (x * y) ≡ 𝟘
+    unfolding ◌≤ᵖ◌
+    map-mul-zero_of_map-zero {c} f_nonneg f_mul {x} hx y =
+        le_antisymm (rw (hx, mul-zero c, zero-mul (f y)) at (f_mul x y)) (nn (x * y))
+      where
+        nn : (z : R) → 𝟘 ≤ f z
+        nn z = f_nonneg ⬝ z
+
+    -- `seminorm_from_bounded' f` preserves `𝟘`.
+    pub seminorm_from_bounded-zero : (f_zero : f 𝟘 ≡ 𝟘) → seminorm_from_bounded' f 𝟘 ≡ 𝟘
+    unfolding seminorm_from_bounded'
+    seminorm_from_bounded-zero f_zero =
+        ap (λ g. ⨆ g) (fun_ext λ y. rw (zero-mul y, f_zero, zero-div (f y)) refl) ∙ ci_sup-const
+
+    pub seminorm_from_bounded_aux :
+        {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) (x : R)
+        → 𝟘 ≤ c * f x
+    unfolding ◌≤ᵖ◌
+    seminorm_from_bounded_aux {c} f_nonneg f_mul x =
+        or_elim (eq-or-lt_of_le' {α = ℝ} (nn x)) (λ hx. rw (hx, mul-zero c) (Std.le_refl {α = ℝ} 𝟘))
+          λ hx. le_of_not-gt {α = ℝ} λ h.
+            linarith (over_field ℝ ⨾ hx ⨾ (rw (mul-one x) at (f_mul x 𝟙)) ⨾ h ✕ (nn 𝟙))
+              (reify terms) found tt
+      where
+        nn : (y : R) → 𝟘 ≤ f y
+        nn y = dec (f_nonneg ⬝ y)
+
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then for every `x : R`,
+    -- the image of `λ y. f (x * y) / f y` is bounded above.
+    pub seminorm_from_bounded-BddAbove-range :
+        {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) (x : R)
+        → BddAbove (Set.range λ (y : R). f (x * y) / f y)
+    unfolding BddAboveᵖ Set.Nonemptyᵖ Set.Unwrapᵖ Set.range upper_bounds ∀ᵖ ◌∈ᵖ◌
+    seminorm_from_bounded-BddAbove-range {c} f_nonneg f_mul x =
+        in_ex (c * f x)
+          (in_all₂ λ r hr. obtain (out_ex hr) λ y e. subst (λ z. z ≤ c * f x) (out_eq e) (bound y))
+      where
+        nn : (y : R) → 𝟘 ≤ f y
+        nn y = Pi.le_def.0 f_nonneg y
+
+        bound : (y : R) → f (x * y) / f y ≤ c * f x
+        bound y =
+            or_elim (eq-or-lt_of_le' (nn y))
+              (λ h0. rw (h0, div-zero {G₀ = ℝ} _) (seminorm_from_bounded_aux f_nonneg f_mul x))
+              λ h0. (div-le_iff₀ h0).1 (f_mul x y)
+
+  mod _ {f : R → ℝ} {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) where
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then for every `x : R`,
+    -- `seminorm_from_bounded' f x` is bounded above by some multiple of `f x`.
+    pub seminorm_from_bounded-le : (x : R) → seminorm_from_bounded' f x ≤ c * f x
+    unfolding seminorm_from_bounded' ◌≤ᵖ◌
+    seminorm_from_bounded-le x = ci_sup-le {f = λ y. f (x * y) / f y} {c = c * f x} λ (y : R).
+        or_elim (eq-or-lt_of_le' (f_nonneg ⬝ y))
+          (λ (hy : f y ≡ 𝟘 {α = R → ℝ} y).
+            simp (hy, div-zero {G₀ = ℝ} _)
+              (seminorm_from_bounded_aux {f = f} {c = c} f_nonneg f_mul x))
+          λ (hy : 𝟘 {α = R → ℝ} y < f y). (div-le_iff₀ hy).1 (f_mul x y)
+
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then for every `x : R`,
+    -- `f x ≤ f 𝟙 * seminorm_from_bounded' f x`.
+    pub seminorm_from_bounded-ge : (x : R) → f x ≤ f 𝟙 * seminorm_from_bounded' f x
+    unfolding seminorm_from_bounded' ◌≤ᵖ◌
+    seminorm_from_bounded-ge x =
+        by_em (f 𝟙 ≡ 𝟘)
+          (λ h1.
+            let hx0 : f x ≡ 𝟘 =
+              le_antisymm (rw (mul-one x, h1, mul-zero {M₀ = ℝ} _) at (f_mul x 𝟙)) (f_nonneg ⬝ x) in
+            rw (hx0, h1, zero-mul {M₀ = ℝ} _) (le_refl 𝟘ℝ))
+          λ h1. rw (mul_comm {G = ℝ} _) (
+            (div-le_iff₀ (lt_of_le_of_ne' (f_nonneg ⬝ 𝟙) h1)).0 (
+              simp
+                (let a : f x / f 𝟙 ≤ᵖ seminorm_from_bounded' f x
+                      ≡ f (x * 𝟙) / f 𝟙 ≤ᵖ seminorm_from_bounded' f x =
+                    rw
+                      (← let a' : f x / f 𝟙 ≡ f (x * 𝟙) / f 𝟙 = λ i. f (sym (mul-one x) i) / f 𝟙 in
+                        a') in
+                  a)
+                (le-ci_sup (seminorm_from_bounded-BddAbove-range {f = f} {c = c} f_nonneg f_mul x)
+                  𝟙)))
+
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then
+    -- `seminorm_from_bounded' f` is nonnegative.
+    pub seminorm_from_bounded_nonneg : 𝟘 ≤ seminorm_from_bounded' f
+    unfolding Set.Unwrapᵖ Set.range i_sup seminorm_from_bounded' ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    seminorm_from_bounded_nonneg = (Pi.le_def {π = λ x. ℝ}).1 λ x.
+        le-cs_sup_of_le (seminorm_from_bounded-BddAbove-range f_nonneg f_mul x) (in_ex 𝟙 in_refl) (
+          div_nonneg {G₀ = ℝ} ((Pi.le_def {π = λ x'. ℝ}).0 f_nonneg (x * 𝟙))
+            ((Pi.le_def {π = λ x'. ℝ}).0 f_nonneg 𝟙))
+
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then
+    -- `seminorm_from_bounded' f x ≡ 𝟘` if and only if `f x ≡ 𝟘`.
+    pub seminorm_from_bounded-eq-zero_iff : (x : R) → seminorm_from_bounded' f x ≡ 𝟘 ↔ f x ≡ 𝟘
+    unfolding ◌≤ᵖ◌
+    seminorm_from_bounded-eq-zero_iff x =
+        (λ h.
+            let hf = seminorm_from_bounded-ge x in
+            le_antisymm (rw (h, mul-zero (f 𝟙)) at hf) (f_nonneg ⬝ x),
+          λ h.
+            let hf = seminorm_from_bounded-le x in
+            le_antisymm (rw (h, mul-zero c) at hf) (seminorm_from_bounded_nonneg ⬝ x))
+
+  -- If `f` is invariant under negation of `x`, then so is `seminorm_from_bounded'`.
+  pub seminorm_from_bounded-neg : {f : R → ℝ} (f_neg : (x : R) → f (- x) ≡ f x) (x : R)
+      → seminorm_from_bounded' f (- x) ≡ seminorm_from_bounded' f x
+  unfolding seminorm_from_bounded'
+  seminorm_from_bounded-neg f_neg x = ap (λ g. ⨆ g) (fun_ext λ y. rw (neg-mul x y, f_neg _) refl)
+
+-- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then
+-- `seminorm_from_bounded' f` is submultiplicative.
+pub seminorm_from_bounded-mul {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {f : R → ℝ} {c : ℝ} (f_nonneg : 𝟘 ≤ f)
+    (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) (x y : R)
+    → seminorm_from_bounded' f (x * y) ≤ seminorm_from_bounded' f x * seminorm_from_bounded' f y
+unfolding seminorm_from_bounded' ◌≤ᵖ◌
+seminorm_from_bounded-mul {R} {f} {c} f_nonneg f_mul x y =
+    ci_sup-le {f = λ y'. f (x * y * y') / f y'}
+      {c = seminorm_from_bounded' f x * seminorm_from_bounded' f y}
+      (by_em (seminorm_from_bounded' f y ≡ 𝟘)
+        (λ hy z.
+          rw (mul_comm x y, mul_assoc y x z,
+              m ((seminorm_from_bounded-eq-zero_iff f_nonneg f_mul y).0 hy) (x * z), zero-div (f z))
+            (mul_nonneg {a = seminorm_from_bounded' f x} (s x) (s y)))
+        λ hy z.
+          let h₂ = lt_of_le_of_ne' (s y) hy in
+          let h₃ = mul_nonneg {a = seminorm_from_bounded' f y} (s y) (g (x * z)) in
+          (div-le_iff₀ h₂).0 (
+            le-ci_sup_of_le (B x) z (
+              (div-le_iff₀ h₂).1 (
+                rw (div-mul-eq-mul-div {α = ℝ} _) (
+                  by_em (f z ≡ 𝟘)
+                    (λ hz.
+                      simp (mul_comm (x * y) z, mul_comm (f (x * z)) (seminorm_from_bounded' f y))
+                        (simp (m hz (x * y)) (
+                          simp (zero-div {G₀ = ℝ} _) (
+                            div_nonneg {a = seminorm_from_bounded' f y * f (x * z)} {b = f z} h₃
+                              (g z)))))
+                    λ hz. (div-le-div_iff_of_pos_right (lt_of_le_of_ne' (g z) hz)).1 (
+                      rw (mul_comm (f (x * z)) (seminorm_from_bounded' f y)) (
+                        by_em (f (x * z) ≡ 𝟘)
+                          (λ hxz.
+                            rw (mul_comm x y, mul_assoc y x z, mul_comm y (x * z), m hxz y) h₃)
+                          λ hxz. (div-le_iff₀ (lt_of_le_of_ne' (g (x * z)) hxz)).0 (
+                            le-ci_sup_of_le (B y) (x * z) (
+                              (div-le-div_iff_of_pos_right (lt_of_le_of_ne' (g (x * z)) hxz)).1 (
+                                rw (mul_comm x y, mul_assoc y x z)
+                                  (le_refl (f (y * (x * z))))))))))))))
+  where
+    m : {a : R} → f a ≡ 𝟘 → (b : R) → f (a * b) ≡ 𝟘
+    m = map-mul-zero_of_map-zero f_nonneg f_mul
+
+    g : (z : R) → 𝟘 ≤ f z
+    g z = f_nonneg ⬝ z
+
+    s : (z : R) → 𝟘 ≤ seminorm_from_bounded' f z
+    s z = seminorm_from_bounded_nonneg {f = f} {c = c} f_nonneg f_mul ⬝ z
+
+    B : (z : R) → BddAbove (Set.range λ (y : R). f (z * y) / f y)
+    B = seminorm_from_bounded-BddAbove-range f_nonneg f_mul
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {f : R → ℝ} where
+  -- If `f : R → ℝ` is a nonzero, nonnegative, multiplicatively bounded function, then
+  -- `seminorm_from_bounded' f 𝟙 ≡ 𝟙`.
+  pub seminorm_from_bounded-one :
+      {c : ℝ} (f_ne_zero : f ≢ 𝟘) (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      → seminorm_from_bounded' f 𝟙 ≡ 𝟙
+  unfolding BddAboveᵖ Set Set.Nonemptyᵖ Set.range seminorm_from_bounded' upper_bounds ◌∈ᵖ◌
+  seminorm_from_bounded-one {c} f_ne_zero f_nonneg f_mul = simp (one-mul {M = R} _) (
+      le_antisymm
+        (ci_sup-le λ x.
+          by_em (f x ≡ 𝟘) (λ hx. rw (hx, div-zero 𝟘ℝ) zero-le-one)
+            λ hx. rw (div_self hx) (le_refl 𝟙))
+        (rw (← div_self (map-one-ne-zero {c = c} f_ne_zero f_nonneg f_mul))
+          let h_bdd : BddAbove (Set.range λ (y : R). f y / f y) = in_ex 𝟙 (
+              in_all₂ λ _ a. obtain (out_ex a) λ y h. rw (← out_eq h) (
+                by_em (f y ≡ 𝟘) (λ hy. simp (hy, div-zero {G₀ = ℝ} _) zero-le-one)
+                  λ hy. simp (div_self hy) (le_refl 𝟙))) in
+            le-ci_sup h_bdd 𝟙))
+
+  -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then
+  -- `seminorm_from_bounded' f 𝟙 ≤ 𝟙`.
+  pub seminorm_from_bounded-one-le :
+      {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      → seminorm_from_bounded' f 𝟙 ≤ 𝟙
+  unfolding seminorm_from_bounded'
+  seminorm_from_bounded-one-le f_nonneg f_mul =
+      by_em (f ≡ 𝟘)
+        (λ h.
+          ci_sup-le λ z.
+            let g : f (𝟙 * z) / f z ≤ 𝟙 = rw (fun_ext⁻ h z, div-zero {G₀ = ℝ}) zero-le-one in g)
+        λ n. le_of_eq (seminorm_from_bounded-one n f_nonneg f_mul)
+
+  -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded, subadditive function, then
+  -- `seminorm_from_bounded' f` is subadditive.
+  pub seminorm_from_bounded-add :
+      {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      (f_add : (a b : R) → f (a + b) ≤ f a + f b) (x y : R)
+      → seminorm_from_bounded' f (x + y) ≤ seminorm_from_bounded' f x + seminorm_from_bounded' f y
+  unfolding seminorm_from_bounded' ◌≤ᵖ◌
+  seminorm_from_bounded-add {c} f_nonneg f_mul f_add x y =
+      ci_sup-le {f = λ y'. f ((x + y) * y') / f y'} λ (z : R).
+        let hf : f ((x + y) * z) / f z ≤ f (x * z) / f z + f (y * z) / f z =
+          by_em (f z ≡ 𝟘) (λ hz. simp (hz, div-zero {G₀ = ℝ} _, zero-add {M = ℝ} _) (le_refl 𝟘ℝ))
+            λ hz. rw (← add-div {K = ℝ} _) (
+              (div-le-div_iff_of_pos_right (lt_of_le_of_ne' (f_nonneg ⬝ z) hz)).1
+                (rw add-mul (f_add (x * z) (y * z)))) in
+        le_trans {a = f ((x + y) * z) / f z} {b = f (x * z) / f z + f (y * z) / f z} hf (
+          add-le-add {a = f (x * z) / f z} {b = seminorm_from_bounded' f x} {c = f (y * z) / f z}
+            (le-ci_sup_of_le (seminorm_from_bounded-BddAbove-range {f = f} {c = c} f_nonneg f_mul x)
+              z (le_refl {α = ℝ} _))
+            (le-ci_sup_of_le (seminorm_from_bounded-BddAbove-range {f = f} {c = c} f_nonneg f_mul y)
+              z (le_refl {α = ℝ} _)))
+
+  -- `seminorm_from_bounded'` is a ring seminorm on `R`.
+  unfoldable pub seminorm_from_bounded :
+      {c : ℝ} (f_zero : f 𝟘 ≐ 𝟘) (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      (f_add : (a b : R) → f (a + b) ≤ f a + f b) (f_neg : (x : R) → f (- x) ≐ f x)
+      → RingSeminorm R
+  seminorm_from_bounded f_zero f_nonneg f_mul f_add f_neg = record {
+    to_add_group_seminorm = record {
+      to_fun = seminorm_from_bounded' f;
+      map_zero'' = in_eq (seminorm_from_bounded-zero (dec f_zero));
+      add_le'' = seminorm_from_bounded-add f_nonneg f_mul f_add;
+      neg'' = recode (seminorm_from_bounded-neg {f = f} (dec (in_all f_neg)));
+    };
+    mul_le'' = seminorm_from_bounded-mul f_nonneg f_mul;
   }
 
-pub from MulRingNorm use coded as MulRingNorm-coded
+  -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded, nonarchimedean function, then
+  -- `seminorm_from_bounded' f` is nonarchimedean.
+  pub seminorm_from_bounded-IsNonarchimedean :
+      {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      (hna : IsNonarchimedean f)
+      → IsNonarchimedean (seminorm_from_bounded' f)
+  unfolding seminorm_from_bounded' ◌≤ᵖ◌
+  seminorm_from_bounded-IsNonarchimedean {c} f_nonneg f_mul hna = IsNonarchimedean.fold λ x y.
+      ci_sup-le {f = λ y'. f ((x + y) * y') / f y'} λ (z : R).
+        (le-max_iff {0} ⦃cα = Real.coded⦄).1
+          let hf : f ((x + y) * z) / f z ≤ f (x * z) / f z
+                ∨₁ f ((x + y) * z) / f z ≤ f (y * z) / f z =
+              by_em (f z ≡ 𝟘)
+                (λ hz. simp (hz, div-zero {G₀ = ℝ} _, le_refl {α = ℝ} _, or_self_iff, logic) tt)
+                λ hz.
+                  simp (div-le-div_iff_of_pos_right {a = _} (lt_of_le_of_ne' (f_nonneg ⬝ z) hz),
+                      ∨_congr)
+                    (rw add-mul (
+                      (le-max_iff {0} ⦃cα = Real.coded⦄).0
+                        (IsNonarchimedean.unfold hna (x * z) (y * z)))) in
+            or_elim hf
+              (λ hfx. or_inl (
+                le-ci_sup_of_le
+                  (seminorm_from_bounded-BddAbove-range {f = f} {c = c} f_nonneg f_mul x) z hfx))
+              λ hfy. or_inr (
+                le-ci_sup_of_le
+                  (seminorm_from_bounded-BddAbove-range {f = f} {c = c} f_nonneg f_mul y) z hfy)
 
-pub mod RingSeminorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalRing R⦄ where
-    instance abbrev pub fun_like : FunLike (RingSeminorm R) R ℝ
-    fun_like = record {
-      coe' = λ f. f.to_fun;
-      coe_injective' =
-          unfold DFunLike.coe in
-          Injective.fold λ f g h.
-            let e : f.to_add_group_seminorm ≡ g.to_add_group_seminorm =
-              AddGroupSeminorm.ext λ x i. h i x in
-            λ i. record { to_add_group_seminorm = e i; mul_le'' = rw (back e i) f.mul_le'' };
-    }
+  -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function and `x : R` is
+  -- multiplicative for `f`, then `seminorm_from_bounded' f x ≡ f x`.
+  pub seminorm_from_bounded_of_mul_apply :
+      {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) {x : R}
+      (hx : (y : R) → f (x * y) ≡ f x * f y)
+      → seminorm_from_bounded' f x ≡ f x
+  unfolding seminorm_from_bounded' ◌≤ᵖ◌
+  seminorm_from_bounded_of_mul_apply {c} f_nonneg f_mul {x} hx =
+      let B = seminorm_from_bounded-BddAbove-range f_nonneg f_mul x in
+      le_antisymm
+        (ci_sup-le {c = f x} λ z.
+          rw (hx z, ← mul-div_assoc' (f x) (f z) (f z))
+            (by_em (f z ≡ 𝟘) (λ h. rw (h, div-zero 𝟘ℝ, mul-zero (f x)) (g x))
+              λ h. rw (div_self h, mul-one (f x)) (le_refl (f x))))
+        (by_em (f 𝟙 ≡ 𝟘)
+          (λ h1.
+            let h : f x ≡ 𝟘 = rw (mul-one x) at (hx 𝟙) ∙ ap (f x *◌) h1 ∙ mul-zero (f x) in
+            rw h (le-ci_sup_of_le B 𝟙 (div_nonneg {G₀ = ℝ} (g _) (g _))))
+          λ h1. le-ci_sup_of_le B 𝟙 (
+            rw (hx 𝟙, ← mul-div_assoc' (f x) (f 𝟙) (f 𝟙), div_self h1, mul-one (f x))
+              (le_refl (f x))))
+    where
+      g : (z : R) → 𝟘 ≤ f z
+      g z = f_nonneg ⬝ z
 
-    instance pub ring_seminorm_class : RingSeminormClass (RingSeminorm R) R ℝ
-    unfolding DFunLike.coe
-    ring_seminorm_class =
-        RingSeminormClass.mk
-          ⦃to_add_group_seminorm_class = AddGroupSeminormClass.mk
-            ⦃to_subadditive_hom_class = SubadditiveHomClass.mk (dec
-                (in_all₃ λ f a b. AddGroupSeminorm.add-le' f.to_add_group_seminorm a b))⦄
-            (dec (in_all λ f. in_eq (AddGroupSeminorm.map-zero' f.to_add_group_seminorm)))
-            (dec (in_all₂ λ f a. in_eq (AddGroupSeminorm.neg' f.to_add_group_seminorm a)))⦄
-          ⦃to_submultiplicative_hom_class = SubmultiplicativeHomClass.mk (dec
-              (in_all₃ λ f a b. mul-le' f a b))⦄
+  -- If `f : R → ℝ` is a nonnegative function and `x : R` is submultiplicative for `f`, then
+  -- `seminorm_from_bounded' f x ≡ f x`.
+  pub seminorm_from_bounded_of_mul-le :
+      (f_nonneg : 𝟘 ≤ f) {x : R} (hx : (y : R) → f (x * y) ≤ f x * f y) (h_one : f 𝟙 ≤ 𝟙)
+      → seminorm_from_bounded' f x ≡ f x
+  unfolding BddAboveᵖ Set Set.Nonemptyᵖ Set.range seminorm_from_bounded' upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+  seminorm_from_bounded_of_mul-le f_nonneg {x} hx h_one =
+      let Bd : BddAbove (Set.range λ (y : R). f (x * y) / f y) =
+        in_ex (f x) (in_all₂ λ _ a. obtain (out_ex a) λ y h. rw (← out_eq h) (U y)) in
+      le_antisymm (ci_sup-le {f = λ y. f (x * y) / f y} {c = f x} U) (
+        by_em (f x ≡ 𝟘) (λ h0. rw h0 (le-ci_sup_of_le Bd 𝟙 (div_nonneg {G₀ = ℝ} (g _) (g _))))
+          λ h0.
+            let e : f 𝟙 ≡ 𝟙 = le_antisymm h_one (
+              (le-mul_iff_one-le_right (lt_of_le_of_ne (g x) (Ne.symm h0))).0
+                (rw (mul-one x) at (hx 𝟙))) in
+            le-ci_sup_of_le Bd 𝟙 (rw (mul-one x, e, div-one (f x)) (le_refl (f x))))
+    where
+      g : (z : R) → 𝟘 ≤ f z
+      g z = f_nonneg ⬝ z
 
-    instance abbrev pub fun_like-coe : CoeFun (RingSeminorm R)
-    fun_like-coe = record { Arrow = R → ℝ; fn = DFunLike.coe {β = λ _. ℝ} }
+      U : (y : R) → f (x * y) / f y ≤ f x
+      U y =
+          by_em (f y ≡ 𝟘) (λ hy. rw (hy, div-zero {G₀ = ℝ} _) (g x))
+            λ hy. (div-le_iff₀ (lt_of_le_of_ne' (g y) hy)).1 (hx y)
 
-    pub to_fun-eq-coe : (p : RingSeminorm R) → ⟦ p.to_add_group_seminorm ⟧ ≡ ⟦ p ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe p = refl
+  -- If `f : R → ℝ` is a nonzero, nonnegative, multiplicatively bounded function, then
+  -- `seminorm_from_bounded' f` is nonzero.
+  pub seminorm_from_bounded_nonzero :
+      {c : ℝ} (f_ne_zero : f ≢ 𝟘) (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      → seminorm_from_bounded' f ≢ 𝟘
+  seminorm_from_bounded_nonzero f_ne_zero f_nonneg f_mul h =
+      f_ne_zero (fun_ext λ x. (seminorm_from_bounded-eq-zero_iff f_nonneg f_mul x).0 (fun_ext⁻ h x))
 
-    pub ext : {p q : RingSeminorm R} → ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x) → p ≡ q
-    ext {p} {q} h = DFunLike.ext p q h
+  -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function, then the kernel of
+  -- `seminorm_from_bounded' f` equals the kernel of `f`.
+  pub seminorm_from_bounded-ker :
+      {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y)
+      → seminorm_from_bounded' f ⁻¹' ｛ 𝟘 ｝ˢ ≡ f ⁻¹' ｛ 𝟘 ｝ˢ
+  seminorm_from_bounded-ker f_nonneg f_mul = Set.ext λ x. Iff.trans Set.mem-preimage (
+      Iff.trans Set.mem-singleton_iff (
+        Iff.trans (seminorm_from_bounded-eq-zero_iff f_nonneg f_mul x)
+          (Iff.symm (Iff.trans Set.mem-preimage Set.mem-singleton_iff))))
 
-    pub ext_iff : {p q : RingSeminorm R} → p ≡ q ↔ ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x)
-    ext_iff = (λ e x. ap (λ f. ⟦ f ⟧ x) e, ext)
+  mod _ {c : ℝ} (f_zero : f 𝟘 ≐ 𝟘) (f_nonneg : 𝟘 ≤ f)
+      (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) (f_add : (a b : R) → f (a + b) ≤ f a + f b)
+      (f_neg : (x : R) → f (- x) ≐ f x) where
+    -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded, subadditive function that
+    -- preserves zero and negation, then `seminorm_from_bounded' f` is a norm if and only if
+    -- `f ⁻¹' ｛ 𝟘 ｝ˢ ≡ ｛ 𝟘 ｝ˢ`.
+    pub seminorm_from_bounded_is_norm_iff :
+        ((x : R) → (seminorm_from_bounded f_zero f_nonneg f_mul f_add f_neg).to_fun x ≡ 𝟘 → x ≡ 𝟘)
+        ↔ f ⁻¹' ｛ 𝟘 ｝ˢ ≡ ｛ 𝟘 ｝ˢ
+    unfolding seminorm_from_bounded
+    seminorm_from_bounded_is_norm_iff =
+        (λ h0. rw (← seminorm_from_bounded-ker f_nonneg f_mul) (
+            Set.ext λ x.
+              (λ m. Set.mem-singleton_iff.1 (h0 x (Set.mem-singleton_iff.0 (Set.mem-preimage.0 m))),
+                λ m. Set.mem-preimage.1 (Set.mem-singleton_iff.1 (
+                    rw (Set.mem-singleton_iff.0 m) (seminorm_from_bounded-zero (out_eq f_zero)))))),
+          λ h_ker x hx. Set.mem-singleton_iff.0 (
+            rw h_ker at (
+              (Set.mem-preimage {f = f}).1 (
+                Set.mem-singleton_iff.1
+                  ((seminorm_from_bounded-eq-zero_iff f_nonneg f_mul x).0 hx)))))
 
-    instance abbrev pub has_zero : Zero (RingSeminorm R)
-    has_zero = record {
-      zero =
-          let x : AddGroupSeminorm R = 𝟘 in
-          record {
-            to_add_group_seminorm = x;
-            mul_le'' = λ _ x. ge_of_eq (zero-mul ((𝟘 {α = AddGroupSeminorm R}).to_fun x));
-          };
-    }
-
-    pub eq-zero_iff : {p : RingSeminorm R} → p ≡ 𝟘 ↔ ((x : R) → ⟦ p ⟧ x ≡ 𝟘)
-    unfolding DFunLike.coe
-    eq-zero_iff = DFunLike.ext_iff
-
-    eq-zero_iffᵖ : {p : RingSeminorm R} → p ≡ᵖ 𝟘 ≡ ∀ᵖ λ (x : R). ⟦ p ⟧ x ≡ᵖ 𝟘
-    eq-zero_iffᵖ {p} = eqv (eq-zero_iff {p = p})
-
-    pub ne-zero_iff : {p : RingSeminorm R} → p ≢ 𝟘 ↔ ∃ λ (x : R). ⟦ p ⟧ x ≢ 𝟘
-    ne-zero_iff = iff_by (simp (eq-zero_iffᵖ, not_forallᵖ))
-
-    instance abbrev pub inhabited : Inhabited (RingSeminorm R)
-    inhabited = record { default = 𝟘 }
-
-    -- The trivial seminorm on a ring `R` is the `RingSeminorm` taking value `𝟘` at `𝟘` and `𝟙` at
-    -- every other element.
-    instance abbrev pub has_one : ⦃dR : DecidableEq R⦄ → One (RingSeminorm R)
-    has_one = record {
-      one =
-          let x : AddGroupSeminorm R = 𝟙 in
-          record {
-            to_add_group_seminorm = x;
-            mul_le'' =
-                unfold law in
-                λ x y.
-                  let n : (z : R) → 𝟘 ≤ (𝟙 {α = AddGroupSeminorm R}).to_fun z = λ z.
-                    by_em (z ≡ 𝟘) (λ h. rw (ite-eq_left (in_eq h)) le_rfl)
-                      λ h. rw (ite-eq_right λ e. h (dec e)) zero-le-one in
-                  by_em (x * y ≡ 𝟘) (λ h. rw (ite-eq_left (in_eq h)) (mul_nonneg (n x) (n y)))
-                    λ h.
-                      rw (ite-eq_right λ e. h (dec e),
-                          ite-eq_right λ e. left_ne-zero_of_mul h (dec e),
-                          ite-eq_right λ e. right_ne-zero_of_mul h (dec e), mul-one)
-                        le_rfl;
-          };
-    }
-
-    pub apply_one :
-        ⦃dR : DecidableEq R⦄ (x : R) → ⟦ 𝟙 {α = RingSeminorm R} ⟧ x ≡ (if x ≡ᵖ 𝟘 then 𝟘 else 𝟙)
-    unfolding DFunLike.coe
-    apply_one x = refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (p : RingSeminorm R) where
-    pub seminorm-one-eq-one_iff_ne-zero : (hp : ⟦ p ⟧ 𝟙 ≤ 𝟙) → ⟦ p ⟧ 𝟙 ≡ 𝟙 ↔ p ≢ 𝟘
-    unfolding DFunLike.coe
-    seminorm-one-eq-one_iff_ne-zero hp =
-        (λ h. ne-zero_iff.1 (∣ (𝟙, rw h (one-ne-zero ⦃h = NeZero.one⦄)) ∣₁),
-          λ h.
-            or_elim (eq-or-lt_of_le' (apply_nonneg p (𝟙 {α = R})))
-              (λ (hp0 : ⟦ p ⟧ 𝟙 ≡ 𝟘). absurd (h (
-                  ext λ x. ge_antisymm (apply_nonneg p x) (
-                    simp (mul-one {M = R} _, hp0, mul-zero {M₀ = ℝ} _) at
-                      (map-mul-le-mul {β = ℝ} p x 𝟙)))))
-              λ (hp0 : 𝟘 < ⟦ p ⟧ 𝟙). le_antisymm hp (
-                (le-mul_iff_one-le_left hp0).0
-                  (simp (one-mul {M = R} _) at (map-mul-le-mul {β = ℝ} p (𝟙 {α = R}) 𝟙))))
-
-    -- The `SeminormedRing` structure on a ring `R` determined by a `RingSeminorm`.
-    abbrev pub to_seminormed_ring : SeminormedRing R
-    to_seminormed_ring = record {
-      to_norm = (AddGroupSeminorm.to_seminormed_add_comm_group p.to_add_group_seminorm).to_norm;
-      to_ring = rR;
-      to_pseudo_metric_space =
-          (AddGroupSeminorm.to_seminormed_add_comm_group
-            p.to_add_group_seminorm).to_pseudo_metric_space;
-      dist_eq' = (AddGroupSeminorm.to_seminormed_add_comm_group p.to_add_group_seminorm).dist_eq';
-      norm_mul_le' = unfold DFunLike.coe norm in map-mul-le-mul p;
-    }
-
-  pub exists_index_pow-le {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : RingSeminorm R)
-      (hna : IsNonarchimedean ⟦ p ⟧) (x y : R) (n : ℕ)
-      → ∃ λ (m : ℕ).
-        m < n + 1
-        × ⟦ p ⟧ ((x + y) ^ n) ^ (𝟙ℝ / ℕ↑ n) ≤ (⟦ p ⟧ (x ^ m) * ⟦ p ⟧ (y ^ (n - m))) ^ (𝟙ℝ / ℕ↑ n)
-  exists_index_pow-le p hna x y n =
-      obtain (IsNonarchimedean.add-pow-le x y n (map-mul-le-mul p) hna) λ m hmh. ∣ (m, (hmh.0,
-        Real.rpow-le-rpow (apply_nonneg p _) hmh.1 (
-          Positivity.div_nonneg_of_pos_of_nonneg (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-            (Nat.cast_nonneg' n)))) ∣₁
-
-pub from RingSeminorm use
-    fun_like as RingSeminorm-fun_like, ring_seminorm_class as RingSeminorm-ring_seminorm_class,
-    fun_like-coe as RingSeminorm-fun_like-coe, has_zero as RingSeminorm-has_zero,
-    inhabited as RingSeminorm-inhabited, has_one as RingSeminorm-has_one
-
--- If `f` is a ring seminorm on `a`, then `{n : ℕ} → n ≢ 0 → f (a ^ n) ≤ f a ^ n`.
-pub map-pow-le-pow {ℓ κ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃flF : FunLike F α ℝ⦄
-    ⦃rsF : RingSeminormClass F α ℝ⦄ (f : F) (a : α) {n : ℕ}
-    → n ≢ 0
-    → ⟦ f ⟧⟨ flF ⟩ (a ^ n) ≤ ⟦ f ⟧⟨ flF ⟩ a ^ n
-map-pow-le-pow f a {n = zero} h = absurd (h refl)
-map-pow-le-pow f a {n = suc zero} _ = simp (pow-one, pow-one _) (le_refl (DFunLike.coe f a))
-map-pow-le-pow f a {n = suc (suc n)} _ =
-    rw (pow-succ a (n + 1), pow-succ {M = ℝ} _)
-      (le_trans (map-mul-le-mul f _ _)
-        (mul-le-mul_of_nonneg_right (map-pow-le-pow f a (Nat.succ-ne-zero n)) (apply_nonneg f a)))
-
--- If `f` is a ring seminorm on `a` with `f 𝟙 ≤ 𝟙`, then `(n : ℕ) → f (a ^ n) ≤ f a ^ n`.
-pub map-pow-le-pow' {ℓ κ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃flF : FunLike F α ℝ⦄
-    ⦃rsF : RingSeminormClass F α ℝ⦄ {f : F} (hf1 : ⟦ f ⟧⟨ flF ⟩ 𝟙 ≤ 𝟙) (a : α) (n : ℕ)
-    → ⟦ f ⟧⟨ flF ⟩ (a ^ n) ≤ ⟦ f ⟧⟨ flF ⟩ a ^ n
-map-pow-le-pow' ⦃flF = fF⦄ {f} hf1 a zero = rw (pow-zero a, pow-zero (⟦ f ⟧⟨ fF ⟩ a)) hf1
-map-pow-le-pow' {f} hf1 a (suc n) = map-pow-le-pow f a (Nat.succ-ne-zero n)
-
--- The norm of a `NonUnitalSeminormedRing` as a `RingSeminorm`.
-unfoldable pub norm_ring_seminorm {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalSeminormedRing R⦄ → RingSeminorm R
-norm_ring_seminorm R = record {
-  to_add_group_seminorm = record {
-    to_fun = norm;
-    map_zero'' =
-        unfold norm_add_group_seminorm in
-        in_eq (AddGroupSeminorm.map-zero' (norm_add_group_seminorm R));
-    add_le'' = unfold norm_add_group_seminorm in (norm_add_group_seminorm R).add_le'';
-    neg'' =
-        unfold norm_add_group_seminorm in
-        recode (AddGroupSeminorm.neg' (norm_add_group_seminorm R));
-  };
-  mul_le'' = norm-mul-le;
-}
-
-pub mod RingSeminorm where
-  -- If `f` is a ring seminorm on `R` with `f 𝟙 ≤ 𝟙` and `s : ℕ → ℕ` is bounded by `n`, then
-  -- `f (x ^ s (ψ n)) ^ (𝟙ℝ / ℕ↑ (ψ n))` is eventually bounded.
-  pub is_bounded_under {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (p : RingSeminorm R) (hp : ⟦ p ⟧ 𝟙 ≤ 𝟙) {s : ℕ → ℕ}
-      (hs_le : (n : ℕ) → s n ≤ n) {x : R} (ψ : ℕ → ℕ)
-      → IsBoundedUnder ◌≤ᵖ◌ at_top λ (n : ℕ). ⟦ p ⟧ (x ^ s (ψ n)) ^ (𝟙ℝ / ℕ↑ (ψ n))
-  is_bounded_under {R} p hp {s} hs_le {x} ψ =
-      let h_le : (m : ℕ)
-          → ⟦ p ⟧ (x ^ s (ψ m)) ^ (𝟙 {α = ℝ} / ℕ↑ (ψ m))
-            ≤ ⟦ p ⟧ x ^ (ℕ↑ {R = ℝ} (s (ψ m)) / ℕ↑ (ψ m)) =
-        λ m.
-          rw (← mul-one-div (ℕ↑ {R = ℝ} (s (ψ m))) (ℕ↑ (ψ m)), Real.rpow-mul (apply_nonneg p x),
-              Real.rpow-nat_cast)
-            (Real.rpow-le-rpow (apply_nonneg p (x ^ s (ψ m))) (map-pow-le-pow' hp x (s (ψ m))) (
-              div_nonneg (rw Nat.cast-one at (Nat.cast_nonneg' {α = ℝ} 1))
-                (Nat.cast_nonneg' {α = ℝ} (ψ m)))) in
-      IsBoundedUnder.of (
-        or_elim (le-or-gt (⟦ p ⟧ x) 𝟙)
-          (λ hfx. ∣ (𝟙,
-            λ m. le_trans (h_le m) (
-              Real.rpow-le-one (apply_nonneg p x) hfx (
-                div_nonneg (Nat.cast_nonneg' {α = ℝ} (s (ψ m)))
-                  (Nat.cast_nonneg' {α = ℝ} (ψ m))))) ∣₁)
-          λ hfx. ∣ (⟦ p ⟧ x,
-            λ m. le_trans (h_le m) (
-              Real.rpow-le_self_of_one-le (le_of_lt hfx) (
-                div-le-one_of_le₀ {a = ℕ↑ (s (ψ m))} ((Nat.cast-le {α = ℝ}).1 (hs_le (ψ m)))
-                  (Nat.cast_nonneg {α = ℝ} (ψ m))))) ∣₁)
-
-pub mod RingNorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalRing R⦄ where
-    instance abbrev pub fun_like : FunLike (RingNorm R) R ℝ
-    fun_like = record {
-      coe' = λ f. f.to_fun;
-      coe_injective' =
-          unfold DFunLike.coe in
-          Injective.fold λ f g h.
-            let e : f.to_ring_seminorm ≡ g.to_ring_seminorm = RingSeminorm.ext λ x i. h i x in
-            λ i. record {
-              to_ring_seminorm = e i;
-              eq_zero_of_map_eq_zero'' = rw (back e i) f.eq_zero_of_map_eq_zero'';
-            };
-    }
-
-    instance pub ring_norm_class : RingNormClass (RingNorm R) R ℝ
-    unfolding DFunLike.coe
-    ring_norm_class =
-        RingNormClass.intro
-          ⦃to_ring_seminorm_class = RingSeminormClass.mk
-            ⦃to_add_group_seminorm_class = AddGroupSeminormClass.mk
-              ⦃to_subadditive_hom_class = SubadditiveHomClass.mk (dec (
-                  in_all₃ λ f a b.
-                    AddGroupSeminorm.add-le' f.to_ring_seminorm.to_add_group_seminorm a b))⦄
-              (dec (
-                in_all
-                  λ f. in_eq (AddGroupSeminorm.map-zero' f.to_ring_seminorm.to_add_group_seminorm)))
-              (dec (
-                in_all₂
-                  λ f a. in_eq (AddGroupSeminorm.neg' f.to_ring_seminorm.to_add_group_seminorm a)))⦄
-            ⦃to_submultiplicative_hom_class = SubmultiplicativeHomClass.mk (dec
-                (in_all₃ λ f a b. RingSeminorm.mul-le' f.to_ring_seminorm a b))⦄⦄
-          λ f a h. eq-zero_of_map-eq-zero' f a h
-
-    instance abbrev pub fun_like-coe : CoeFun (RingNorm R)
-    fun_like-coe = record { Arrow = R → ℝ; fn = DFunLike.coe {β = λ _. ℝ} }
-
-    pub to_fun-eq-coe : (p : RingNorm R) → p.to_fun ≡ ⟦ p ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe p = refl
-
-    pub to_ring_seminorm_apply : (p : RingNorm R) (x : R) → ⟦ p.to_ring_seminorm ⟧ x ≡ ⟦ p ⟧ x
-    unfolding DFunLike.coe
-    to_ring_seminorm_apply p x = refl
-
-    pub ext : {p q : RingNorm R} → ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x) → p ≡ q
-    ext {p} {q} h = DFunLike.ext p q h
-
-    pub ext_iff : {p q : RingNorm R} → p ≡ q ↔ ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x)
-    ext_iff = (λ e x. ap (λ f. ⟦ f ⟧ x) e, ext)
-
-  -- The trivial norm on a ring `R` is the `RingNorm` taking value `𝟘` at `𝟘` and `𝟙` at every other
-  -- element.
-  instance abbrev pub has_one {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalRing R⦄ ⦃dR : DecidableEq R⦄ → One (RingNorm R)
-  has_one R = record {
-    one =
-        let x : RingSeminorm R = 𝟙 in
+    -- `seminorm_from_bounded' f` as a `RingNorm` on `R`, provided that `f` is nonnegative,
+    -- multiplicatively bounded and subadditive, that it preserves `𝟘` and negation, and that `f`
+    -- has trivial kernel.
+    unfoldable pub norm_from_bounded : (f_ker : f ⁻¹' ｛ 𝟘 ｝ˢ ≐ ｛ 𝟘 ｝ˢ) → RingNorm R
+    norm_from_bounded f_ker =
+        let x : RingSeminorm R = seminorm_from_bounded f_zero f_nonneg f_mul f_add f_neg in
         record {
           to_ring_seminorm = x;
-          eq_zero_of_map_eq_zero'' = (𝟙 {α = AddGroupNorm R}).eq_zero_of_map_eq_zero'';
-        };
-  }
+          eq_zero_of_map_eq_zero'' = recode ((seminorm_from_bounded_is_norm_iff).1 (dec f_ker));
+        }
 
-  pub apply_one {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalRing R⦄ ⦃dR : DecidableEq R⦄ (x : R)
-      → ⟦ 𝟙 {α = RingNorm R} ⟧ x ≡ (if x ≡ᵖ 𝟘 then 𝟘 else 𝟙)
-  unfolding DFunLike.coe
-  apply_one R x = refl
-
-  instance abbrev pub inhabited {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalRing R⦄ ⦃dR : DecidableEq R⦄
-      → Inhabited (RingNorm R)
-  inhabited R = record { default = 𝟙 }
-
-  -- The `NormedRing` structure on a ring `R` determined by a `RingNorm`.
-  abbrev pub to_normed_ring {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (f : RingNorm R) → NormedRing R
-  to_normed_ring ⦃rR⦄ f = record {
-    to_norm = (AddGroupNorm.to_normed_add_comm_group (to_add_group_norm f)).to_norm;
-    to_ring = rR;
-    to_metric_space = (AddGroupNorm.to_normed_add_comm_group (to_add_group_norm f)).to_metric_space;
-    dist_eq' = (AddGroupNorm.to_normed_add_comm_group (to_add_group_norm f)).dist_eq';
-    norm_mul_le' = unfold DFunLike.coe norm in map-mul-le-mul f;
-  }
-
-pub from RingNorm use
-    fun_like as RingNorm-fun_like, ring_norm_class as RingNorm-ring_norm_class,
-    fun_like-coe as RingNorm-fun_like-coe, has_one as RingNorm-has_one,
-    inhabited as RingNorm-inhabited
-
-pub mod MulRingSeminorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ where
-    instance abbrev pub fun_like : FunLike (MulRingSeminorm R) R ℝ
-    fun_like = record {
-      coe' = λ f. f.to_fun;
-      coe_injective' =
-          unfold DFunLike.coe in
-          Injective.fold λ f g h.
-            let e : f.to_add_group_seminorm ≡ g.to_add_group_seminorm =
-              AddGroupSeminorm.ext λ x i. h i x in
-            λ i. record {
-              to_add_group_seminorm = e i;
-              map_one'' = rw (back e i) f.map_one'';
-              map_mul'' = rw (back e i) f.map_mul'';
-            };
-    }
-
-    instance pub mul_ring_seminorm_class : MulRingSeminormClass (MulRingSeminorm R) R ℝ
-    unfolding DFunLike.coe
-    mul_ring_seminorm_class =
-        MulRingSeminormClass.mk
-          ⦃to_add_group_seminorm_class = AddGroupSeminormClass.mk
-            ⦃to_subadditive_hom_class = SubadditiveHomClass.mk (dec
-                (in_all₃ λ f a b. AddGroupSeminorm.add-le' f.to_add_group_seminorm a b))⦄
-            (dec (in_all λ f. in_eq (AddGroupSeminorm.map-zero' f.to_add_group_seminorm)))
-            (dec (in_all₂ λ f a. in_eq (AddGroupSeminorm.neg' f.to_add_group_seminorm a)))⦄
-          ⦃to_monoid_hom_class = MonoidHomClass.mk
-            ⦃to_mul_hom_class = MulHomClass.mk (dec (in_all₃ λ f x y. in_eq (map-mul' f x y)))⦄
-            ⦃to_one_hom_class = OneHomClass.mk λ f. in_eq (dec f.map_one'')⦄⦄
-
-    instance abbrev pub fun_like-coe : CoeFun (MulRingSeminorm R)
-    fun_like-coe = record { Arrow = R → ℝ; fn = DFunLike.coe {β = λ _. ℝ} }
-
-    pub to_fun-eq-coe : (p : MulRingSeminorm R) → ⟦ p.to_add_group_seminorm ⟧ ≡ ⟦ p ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe p = refl
-
-    pub ext : {p q : MulRingSeminorm R} → ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x) → p ≡ q
-    ext {p} {q} h = DFunLike.ext p q h
-
-    pub ext_iff : {p q : MulRingSeminorm R} → p ≡ q ↔ ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x)
-    ext_iff = (λ e x. ap (λ f. ⟦ f ⟧ x) e, ext)
-
-    mod _ ⦃dR : DecidableEq R⦄ ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄ where
-      -- The trivial seminorm on a ring `R` is the `MulRingSeminorm` taking value `𝟘` at `𝟘` and `𝟙`
-      -- at every other element.
-      instance abbrev pub has_one : One (MulRingSeminorm R)
-      has_one = record {
-        one =
-            let x : AddGroupSeminorm R = 𝟙 in
-            record {
-              to_add_group_seminorm = x;
-              map_one'' =
-                  unfold law in
-                  in_eq (
-                    ite-eq_right {h = dR 𝟙 𝟘} (λ x. one-ne-zero {α = R} ⦃h = NeZero.one⦄ (dec x))
-                      {t = 𝟘});
-              map_mul'' =
-                  unfold law in
-                  λ x y.
-                    by_em (x ≡ 𝟘)
-                      (λ h. in_eq (
-                        rw (h, zero-mul {M₀ = R}, ite-eq_left (in_refl {A = R} {a = 𝟘}),
-                          zero-mul {M₀ = ℝ})))
-                      λ hx.
-                        by_em (y ≡ 𝟘)
-                          (λ h. in_eq (
-                            rw (h, mul-zero {M₀ = R}, ite-eq_left (in_refl {A = R} {a = 𝟘}),
-                              mul-zero {M₀ = ℝ})))
-                          λ hy. in_eq (
-                            rw
-                              (ite-eq_right {c = x * y ≡ᵖ 𝟘}
-                                  λ e. or_elim ((mul-eq-zero {a = x} {b = y}).0 (dec e)) hx hy,
-                                ite-eq_right λ e. hx (dec e), ite-eq_right λ e. hy (dec e),
-                                mul-one {M = ℝ}));
-            };
-      }
-
-      pub apply_one : (x : R) → ⟦ 𝟙 {α = MulRingSeminorm R} ⟧ x ≡ (if x ≡ᵖ 𝟘 then 𝟘 else 𝟙)
-      unfolding DFunLike.coe
-      apply_one x = refl
-
-      instance abbrev pub inhabited : Inhabited (MulRingSeminorm R)
-      inhabited = record { default = 𝟙 }
-
-pub from MulRingSeminorm use
-    fun_like as MulRingSeminorm-fun_like,
-    mul_ring_seminorm_class as MulRingSeminorm-mul_ring_seminorm_class,
-    fun_like-coe as MulRingSeminorm-fun_like-coe, has_one as MulRingSeminorm-has_one,
-    inhabited as MulRingSeminorm-inhabited
-
-pub mod MulRingNorm where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ where
-    instance abbrev pub fun_like : FunLike (MulRingNorm R) R ℝ
-    fun_like = record {
-      coe' = λ f. f.to_fun;
-      coe_injective' =
-          unfold DFunLike.coe in
-          Injective.fold λ f g h.
-            let e : f.to_mul_ring_seminorm ≡ g.to_mul_ring_seminorm =
-              MulRingSeminorm.ext λ x i. h i x in
-            λ i. record {
-              to_mul_ring_seminorm = e i;
-              eq_zero_of_map_eq_zero'' = rw (back e i) f.eq_zero_of_map_eq_zero'';
-            };
-    }
-
-    instance pub mul_ring_norm_class : MulRingNormClass (MulRingNorm R) R ℝ
-    unfolding DFunLike.coe
-    mul_ring_norm_class =
-        MulRingNormClass.intro
-          ⦃to_mul_ring_seminorm_class = MulRingSeminormClass.mk
-            ⦃to_add_group_seminorm_class = AddGroupSeminormClass.mk
-              ⦃to_subadditive_hom_class = SubadditiveHomClass.mk (dec (
-                  in_all₃ λ f a b.
-                    AddGroupSeminorm.add-le' f.to_mul_ring_seminorm.to_add_group_seminorm a b))⦄
-              (dec (
-                in_all λ f.
-                  in_eq (AddGroupSeminorm.map-zero' f.to_mul_ring_seminorm.to_add_group_seminorm)))
-              (dec (
-                in_all₂ λ f a.
-                  in_eq (AddGroupSeminorm.neg' f.to_mul_ring_seminorm.to_add_group_seminorm a)))⦄
-            ⦃to_monoid_hom_class = MonoidHomClass.mk
-              ⦃to_mul_hom_class = MulHomClass.mk (dec
-                  (in_all₃ λ f x y. in_eq (MulRingSeminorm.map-mul' f.to_mul_ring_seminorm x y)))⦄
-              ⦃to_one_hom_class = OneHomClass.mk
-                λ f. in_eq (dec f.to_mul_ring_seminorm.map_one'')⦄⦄⦄
-          λ f a h. eq-zero_of_map-eq-zero' f a h
-
-    instance abbrev pub fun_like-coe : CoeFun (MulRingNorm R)
-    fun_like-coe = record { Arrow = R → ℝ; fn = DFunLike.coe {β = λ _. ℝ} }
-
-    pub to_fun-eq-coe : (p : MulRingNorm R) → p.to_fun ≡ ⟦ p ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe p = refl
-
-    pub to_mul_ring_seminorm_apply :
-        (p : MulRingNorm R) (x : R) → ⟦ p.to_mul_ring_seminorm ⟧ x ≡ ⟦ p ⟧ x
-    unfolding DFunLike.coe
-    to_mul_ring_seminorm_apply p x = refl
-
-    pub ext : {p q : MulRingNorm R} → ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x) → p ≡ q
-    ext {p} {q} h = DFunLike.ext p q h
-
-    pub ext_iff : {p q : MulRingNorm R} → p ≡ q ↔ ((x : R) → ⟦ p ⟧ x ≡ ⟦ q ⟧ x)
-    ext_iff = (λ e x. ap (λ f. ⟦ f ⟧ x) e, ext)
-
-  -- The trivial norm on a ring `R` is the `MulRingNorm` taking value `𝟘` at `𝟘` and `𝟙` at every
-  -- other element.
-  instance abbrev pub has_one {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃dR : DecidableEq R⦄
-      ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄
-      → One (MulRingNorm R)
-  has_one R = record {
-    one =
-        let x : MulRingSeminorm R = 𝟙 in
-        record {
-          to_mul_ring_seminorm = x;
-          eq_zero_of_map_eq_zero'' = (𝟙 {α = AddGroupNorm R}).eq_zero_of_map_eq_zero'';
-        };
-  }
-
-  pub apply_one {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃dR : DecidableEq R⦄
-      ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄ (x : R)
-      → ⟦ 𝟙 {α = MulRingNorm R} ⟧ x ≡ (if x ≡ᵖ 𝟘 then 𝟘 else 𝟙)
-  unfolding DFunLike.coe
-  apply_one R x = refl
-
-  instance abbrev pub inhabited {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃dR : DecidableEq R⦄
-      ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄
-      → Inhabited (MulRingNorm R)
-  inhabited R = record { default = 𝟙 }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    -- A multiplicative ring norm defines an absolute value.
-    unfoldable pub to_absolute_value : (N : MulRingNorm R) → AbsoluteValue R ℝ
-    to_absolute_value N = record {
-      to_mul_hom = record {
-        to_fun = N.to_fun;
-        map_mul'' = recode (MulRingSeminorm.map-mul' N.to_mul_ring_seminorm);
-      };
-      nonneg'' = unfold DFunLike.coe in apply_nonneg N;
-      eq_zero'' = λ x. (recode (eq-zero_of_map-eq-zero' N x),
-          λ h. rw (out_eq h) (in_eq (AddGroupSeminorm.map-zero' N.to_add_group_seminorm)));
-      add_le'' = N.add_le'';
-    }
-
-    pub to_absolute_value_apply :
-        (N : MulRingNorm R) (a : R) → ⟦ to_absolute_value N ⟧ a ≡ N.to_fun a
-    unfolding DFunLike.coe to_absolute_value
-    to_absolute_value_apply N a = refl
-
-    mod _ ⦃ntR : Nontrivial R⦄ where
-      -- An absolute value defines a multiplicative ring norm.
-      unfoldable pub of_absolute_value : (v : AbsoluteValue R ℝ) → MulRingNorm R
-      of_absolute_value v = record {
-        to_mul_ring_seminorm = record {
-          to_add_group_seminorm = record {
-            to_fun = v.to_fun;
-            map_zero'' = in_eq ((AbsoluteValue.eq-zero' v 𝟘).1 refl);
-            add_le'' = v.add_le'';
-            neg'' = unfold DFunLike.coe in recode (AbsoluteValue.map-neg v);
-          };
-          map_one'' = unfold DFunLike.coe in in_eq (AbsoluteValue.map-one v);
-          map_mul'' = v.map_mul'';
-        };
-        eq_zero_of_map_eq_zero'' = λ x. dec (in_all (v.eq_zero'' x).0);
-      }
-
-      pub of_absolute_value-to_fun :
-          (v : AbsoluteValue R ℝ) (a : R) → ⟦ of_absolute_value v ⟧ a ≡ v.to_fun a
-      unfolding DFunLike.coe of_absolute_value
-      of_absolute_value-to_fun v a = refl
-
-      -- The equivalence of `MulRingNorm R` and `AbsoluteValue R ℝ` when `R` is a nontrivial ring.
-      unfoldable pub MulRingNorm-Equiv-AbsoluteValue : MulRingNorm R ≃ AbsoluteValue R ℝ
-      unfolding of_absolute_value to_absolute_value
-      MulRingNorm-Equiv-AbsoluteValue =
-          Equiv.mk to_absolute_value of_absolute_value (in_all λ _. in_refl) (
-            in_all λ _. in_eq (
-              AbsoluteValue.ext λ _. simp (to_absolute_value_apply,
-                MulHom.to_fun-eq-coe {M = R} {N = ℝ} _,
-                AbsoluteValue.coe-to_mul_hom {R = R} {S = ℝ} _)))
-
-      pub MulRingNorm-Equiv-AbsoluteValue_symm_apply : (v : AbsoluteValue R ℝ)
-          → ⟦ Equiv.symm MulRingNorm-Equiv-AbsoluteValue ⟧ v ≡ of_absolute_value v
-      unfolding DFunLike.coe MulRingNorm-Equiv-AbsoluteValue
-      MulRingNorm-Equiv-AbsoluteValue_symm_apply v = refl
-
-      pub MulRingNorm-Equiv-AbsoluteValue_apply :
-          (N : MulRingNorm R) → ⟦ MulRingNorm-Equiv-AbsoluteValue ⟧ N ≡ to_absolute_value N
-      unfolding DFunLike.coe MulRingNorm-Equiv-AbsoluteValue
-      MulRingNorm-Equiv-AbsoluteValue_apply N = refl
-
-pub from MulRingNorm use
-    fun_like as MulRingNorm-fun_like, mul_ring_norm_class as MulRingNorm-mul_ring_norm_class,
-    fun_like-coe as MulRingNorm-fun_like-coe, has_one as MulRingNorm-has_one,
-    inhabited as MulRingNorm-inhabited
-
-pub mod RingSeminorm where
-  -- A nonzero ring seminorm on a field `K` is a ring norm.
-  unfoldable pub to_ring_norm {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (f : RingSeminorm K) (hnt : f ≢ 𝟘) → RingNorm K
-  to_ring_norm {K} f hnt = record {
-    to_ring_seminorm = f;
-    eq_zero_of_map_eq_zero'' = λ x hx. obtain (ne-zero_iff.0 hnt) λ c hc. suppose_not λ n.
-        let e : x * (x ⁻¹ * c) ≡ c =
-          rw (← mul_assoc x, mul-inv_cancel₀ {G₀ = K} λ e. n (in_eq e), mul_comm 𝟙 c, mul-one c) in
-        hc (
-          le_antisymm
-            (rw (← e) (
-              le_trans (map-mul-le-mul f x _) (
-                rw (← to_fun-eq-coe f,
-                    ← AddGroupSeminorm.to_fun-eq-coe {p = f.to_add_group_seminorm}, hx,
-                    zero-mul {M₀ = ℝ} _)
-                  (le_refl 𝟘))))
-            (apply_nonneg f c));
-  }
-
-mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNormedRing R⦄ where
-  -- The norm of a `NonUnitalNormedRing` as a `RingNorm`.
-  unfoldable pub norm_ring_norm : RingNorm R
-  norm_ring_norm = record {
-    to_ring_seminorm = record {
-      to_add_group_seminorm = (norm_add_group_norm R).to_add_group_seminorm;
-      mul_le'' =
-          unfold norm_add_group_norm norm_add_group_seminorm norm_ring_seminorm in
-          (norm_ring_seminorm R).mul_le'';
-    };
-    eq_zero_of_map_eq_zero'' =
-        unfold norm_add_group_norm norm_add_group_seminorm norm_ring_seminorm in
-        recode (AddGroupNorm.eq-zero_of_map-eq-zero' (norm_add_group_norm R));
-  }
-
-  pub norm_ring_norm-to_fun : (a : R) → norm_ring_norm.to_fun a ≡ ‖ a ‖
-  unfolding norm_add_group_norm norm_add_group_seminorm norm_ring_norm
-  norm_ring_norm-to_fun a = refl
-
-pub mod SeminormedRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : SeminormedRing R⦄ where
-  -- The seminorm on a `SeminormedRing`, as a `RingSeminorm`.
-  unfoldable pub to_ring_seminorm : RingSeminorm R
-  to_ring_seminorm = record {
-    to_add_group_seminorm = record {
-      to_fun = norm;
-      map_zero'' = in_eq (norm-zero {E = R});
-      add_le'' = norm-add-le;
-      neg'' = recode (norm-neg {E = R});
-    };
-    mul_le'' = rR.norm_mul_le';
-  }
-
-  pub to_ring_seminorm-to_fun : (a : R) → to_ring_seminorm.to_fun a ≡ ‖ a ‖
-  unfolding to_ring_seminorm
-  to_ring_seminorm-to_fun a = refl
-
-  pub to_ring_seminorm_apply : (x : R) → ⟦ to_ring_seminorm ⟧ x ≡ ‖ x ‖
-  unfolding DFunLike.coe to_ring_seminorm
-  to_ring_seminorm_apply x = refl
-
-pub mod NormedRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NormedRing R⦄ where
-  -- The norm on a `NormedRing`, as a `RingNorm`.
-  unfoldable pub to_ring_norm : RingNorm R
-  to_ring_norm = record {
-    to_ring_seminorm = record {
-      to_add_group_seminorm = record {
-        to_fun = norm;
-        map_zero'' = in_eq (norm-zero {E = R});
-        add_le'' = norm-add-le;
-        neg'' = recode (norm-neg {E = R});
-      };
-      mul_le'' = rR.norm_mul_le';
-    };
-    eq_zero_of_map_eq_zero'' = λ _ hx. rw (← norm-eq-zeroᵖ) (in_eq hx);
-  }
-
-  pub to_ring_norm-to_fun : (a : R) → to_ring_norm.to_fun a ≡ ‖ a ‖
-  unfolding to_ring_norm
-  to_ring_norm-to_fun a = refl
-
-  pub to_ring_norm_apply : (x : R) → ⟦ to_ring_norm ⟧ x ≡ ‖ x ‖
-  unfolding DFunLike.coe to_ring_norm
-  to_ring_norm_apply x = refl
-
-pub mod NormedField {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃fR : NormedField R⦄ where
-  -- The norm on a `NormedField`, as a `MulRingNorm`.
-  unfoldable pub to_mul_ring_norm : MulRingNorm R
-  to_mul_ring_norm = record {
-    to_mul_ring_seminorm = record {
-      to_add_group_seminorm = record {
-        to_fun = norm;
-        map_zero'' = in_eq (norm-zero {E = R});
-        add_le'' = norm-add-le;
-        neg'' = recode (norm-neg {E = R});
-      };
-      map_one'' = in_eq (norm-one {α = R});
-      map_mul'' = recode (norm-mul {α = R});
-    };
-    eq_zero_of_map_eq_zero'' = λ _ hx. rw (← norm-eq-zeroᵖ) (in_eq hx);
-  }
-
-  pub to_mul_ring_norm-to_fun : (a : R) → ⟦ to_mul_ring_norm ⟧ a ≡ ‖ a ‖
-  unfolding DFunLike.coe to_mul_ring_norm
-  to_mul_ring_norm-to_fun a = refl
-
-  -- The norm on a `NormedField`, as an `AbsoluteValue`.
-  unfoldable pub to_absolute_value : AbsoluteValue R ℝ
-  to_absolute_value = record {
-    to_mul_hom = record { to_fun = norm; map_mul'' = recode (norm-mul {α = R}) };
-    nonneg'' = norm_nonneg;
-    eq_zero'' = λ x. iff_by (eqv (norm-eq-zero {a = x}));
-    add_le'' = norm-add-le;
-  }
-
-  pub to_absolute_value_apply : (a : R) → ⟦ to_absolute_value ⟧ a ≡ ‖ a ‖
-  unfolding DFunLike.coe to_absolute_value
-  to_absolute_value_apply a = refl
-
--- ── rulesets
-pub ruleset simps = (NormedRing.to_ring_norm_apply, NormedField.to_mul_ring_norm-to_fun,
-    RingSeminorm.to_fun-eq-coe, MulRingNorm.to_absolute_value_apply,
-    MulRingNorm.of_absolute_value-to_fun, NormedField.to_absolute_value_apply,
-    MulRingSeminorm.apply_one, RingNorm.apply_one, norm_ring_norm-to_fun, RingSeminorm.apply_one,
-    NormedRing.to_ring_norm-to_fun, MulRingNorm.apply_one,
-    MulRingNorm.MulRingNorm-Equiv-AbsoluteValue_symm_apply, MulRingNorm.to_mul_ring_seminorm_apply,
-    RingNorm.to_ring_seminorm_apply, MulRingSeminorm.to_fun-eq-coe,
-    MulRingNorm.MulRingNorm-Equiv-AbsoluteValue_apply, SeminormedRing.to_ring_seminorm_apply,
-    SeminormedRing.to_ring_seminorm-to_fun)
+  -- If `f : R → ℝ` is a nonnegative, multiplicatively bounded function and `x : R` is
+  -- multiplicative for `f`, then `x` is multiplicative for `seminorm_from_bounded' f`.
+  pub seminorm_from_bounded_of_mul_is_mul :
+      {c : ℝ} (f_nonneg : 𝟘 ≤ f) (f_mul : (x y : R) → f (x * y) ≤ c * f x * f y) {x : R}
+      (hx : (y : R) → f (x * y) ≡ f x * f y) (y : R)
+      → seminorm_from_bounded' f (x * y) ≡ seminorm_from_bounded' f x * seminorm_from_bounded' f y
+  unfolding seminorm_from_bounded' ◌≤ᵖ◌
+  seminorm_from_bounded_of_mul_is_mul {c} f_nonneg f_mul {x} hx y =
+      rw (seminorm_from_bounded_of_mul_apply {c = c} f_nonneg f_mul {x = x} hx) (
+        simp (mul_assoc {G = R} _, hx, mul-div_assoc {G = ℝ} _,
+          Real.mul-i_sup_of_nonneg (f_nonneg ⬝ x)))

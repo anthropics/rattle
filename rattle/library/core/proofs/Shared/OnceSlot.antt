@@ -1,216 +1,476 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading the tag of a `OnceCell`'s slot, whether or not it is shared yet.
-mod OnceSlot {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.core.specs.Cells.OnceCell {𝓁} use any_place, frozen, slot_state
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
+-- `Cell`.
+from RattleGenerated.Prelude use ThisTarget
+mod PlainCell {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+from Rattle.core.crate.proofs.Unsafe.Memory.CellDrops {𝓁} use bound_floor, cell_generics, drop_cell
+from Rattle.core.crate.proofs.Shared.Flagged {𝓁} use fany_place
+from Rattle.core.crate.proofs.Shared.Wrapped {𝓁} use
+    IsWrapped, inside_is_reference, inside_mut, inside_of, into_its_cell, share_wrapped, unwrapped,
+    unwraps, wrapped_value
+use Rattle.core.crate.src
+use Rattle.core.mir
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
+    naming_pointer, passing_in, scalar_owned, with_plain
+from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use cell_to_drop, lent_longer, only_cause
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Threads.ThreadCell {𝓁} use cell_close, cell_open, in_use, my_cells
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use
+    Means, look_at, owned_in, owned_out, with_a_parameter
+from Rattle.core.specs.Cells.PlainCell {𝓁} use definition
+from Rattle.core.specs.Lemmas.Written use fact_of, with_clause
+use Rattle.core.types {𝓁} as types
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
+from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_listed
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use Share, half, whole
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use Place, assign, u32, variant_at
-from RattleLanguage.Value use Pointer, Value
+from RattleAssertions.Shares use whole
+from RattleContracts.Steps use implementing
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleContracts.Threads.Cells {𝓁} use
+    cells_except, thread_cell, thread_cell_new, thread_cell_twice
+from RattleContracts.Witness {𝓁} use unpinned
+from RattleDescriptions.Calls use panic
+from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
+from RattleDescriptions.Heads use TypeHead
+from RattleDescriptions.Use {𝓁} use Basics
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use to_args
+from RattleLanguage.Value use Pointer, Value, ptr
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Atom {𝓁} use has_variant
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, name_count
-from RattleOwnership.Formula {𝓁} use fatom, fborrow
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleOwnership.Builtin {𝓁} use Ref
+from RattleOwnership.Formula {𝓁} use fborrow
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, place, shared
-from RattleOwnership.Model use Model, number, pair, right_of
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Place {𝓁} use has_tag, points
-from RattleOwnership.References use variant_number
+from RattleOwnership.Meaning {𝓁} use mean, own, shared
+from RattleOwnership.Model use Model, left_of, nil, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of, item
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines, included
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use int_type
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use points_tag
-from RattleSep.Statements.Accesses {𝓁} use matching
-from RattleSep.Statements.Control {𝓁} use Activation, Stack
-from RattleSep.Statements.Steps {𝓁} use After, At
-from RattleSep.Statements.Symbolic use Assigned
+from RattleOwnership.Tokens use Token, halved
+from RattleOwnership.Values use IsPlace, first_value, other_values, pointer_of
+from RattleSep.Places.Fields {𝓁} use rooms_room
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Places.Typing use declared_variants, the_variant
+from RattleSep.Statements.Accesses {𝓁} use loading, storing
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use addressing, addressing_part
+from RattleSep.Statements.Known use Known
+from RattleSep.Statements.Scalars use as_raw
+from RattleSep.Statements.Steps {𝓁} use assigning, branching, returning, rewriting, typing
+from RattleSpecs.Ambient {𝓁} use is_among
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assuming, comm, drop_emp, first, itself, mono, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, applied, first, itself, mono, same, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    Hypotheses, Plain, begin, by, cases, entailed, finish, have, hypothesis, remove, update, ◌>>=◌,
-    ◌>>◌
-from RattleTypes.Builtin.Owned {𝓁} use data_facts
-from RattleTypes.Builtin.Shared {𝓁} use
-    lent_place, look_data, place_lent, read_close, some_twice, variant_open
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use borrow_close, borrow_open, fractured_twice, lend_one, opened
-from RattleTypes.Rules.Ownership {𝓁} use share, shared_twice
-from RattleTyping.Holders.Data {𝓁} use Datatype, IsDeclared
-from RattleTyping.Rules.Switches {𝓁} use ReadsTag, reads_variant
-from native.Bool use ltb-eq-true_iff
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use
+    all_met_above, called, declared_at, goal_contract, known_by
+from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin.Owned {𝓁} use place_in
+from RattleTypes.Builtin.Shared {𝓁} use ref_out, some_twice
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet, ⊑_refl
+from RattleTypes.Observing use observed_mono
+from RattleTyping.Givens {𝓁} use use_among
+from native.Bool use eqb
+from std.Bool use false, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Option use none, some
+from std.Path use refl, sym, ◌≡◌
 
-abbrev pub variant_if : (is_empty : Bool) → ℕ
-variant_if is_empty = cond is_empty 0 1
+abbrev cell_head : TypeHead
+cell_head = types.cell-plain_cell-Cell-head
 
-is_a_variant : (is_empty : Bool) (count : ℕ) → count ≡ 2 → variant_if is_empty < count
-is_a_variant true count is_two = let below : 0 < count = omega in below
-is_a_variant false count is_two = let below : 1 < count = omega in below
+abbrev Cell : Name → Name
+Cell = types.cell-plain_cell-Cell-name
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (d : Datatype) (β : Lifetime) (slot : Pointer) (σ : Token) where
-  abbrev pub its_tag : Share × Bool → Assertion
-  its_tag z = has_tag (concrete_of d.name) z.0 slot (variant_if z.1)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- ---- The type
 
-  abbrev pub without_tag : Share × Bool → Assertion
-  without_tag z =
-      cond z.1 (opened β (any_place d.name slot) σ ∗ (its_tag z -∗ mean (any_place d.name slot))) (
-        opened β (fatom (has_variant (concrete_of d.name) z.0 slot 1)) σ
-        ∗ mean (frozen d.name β slot))
+  record HasCell (T : Name) : Type (𝓁 + 1) where
+    shape : IsWrapped (Cell T) T
+    looks : (κ : Lifetime) (τ : Token) (m : Model) (p : Pointer)
+        → τ.lifetime ⊑ κ
+        → shared (Cell T) κ m p ∗ alive τ
+          ⇛ lent_longer (definition (concrete_of (Cell T)) T) κ m p ∗ alive τ
 
-  abbrev pub peeking : Assertion
-  peeking = exists λ z. its_tag z ∗ without_tag z
+  the_cell : (K : Known) (T : Name)
+      → Defines cell_head.id (λ a. definition (fixed_in a).self (parameter_in cell_head a 0))
+      → K.types cell_head.id ≡ some mir.cell-plain_cell-Cell
+      → K.types types.cell-UnsafeCell-head.id ≡ some mir.cell-UnsafeCell
+      → HasCell T
+  the_cell K T defines has_struct has_cell =
+      let c = concrete_of (Cell T) in
+      let d = definition c T in
+      let wrapped : (b : Name) → Means cell_head.id b d → IsWrapped (item c cell_head.id b) T =
+        λ _ means. record {
+          shape = record {
+            fields =
+                declared_variants (K.has_types _ _ has_struct) (to_args [ concrete_of T ]) refl;
+            has_cell = K.has_types _ _ has_cell;
+          };
+          unpacks = owned_out means c;
+          packs = λ m x v. choosing _ x itself ⨾ owned_in means c m v;
+        } in
+      let means = with_a_parameter cell_head.id definition T defines in
+      record {
+        shape = wrapped _ means;
+        looks = λ κ τ m p lasts. look_at means c τ m p (lent_longer d κ m p) lasts λ b β below.
+            record {
+              begins = λ r G σ within _. by do
+                begin [ "both" ]
+                update [ "both" ] [ "both" ] (share_wrapped G σ within (wrapped b below) r m p)
+                is_place ← obtain "both" itself
+                have [ "both" ] [ "borrow", "alive" ] itself
+                update [ "borrow" ] [ "cell" ] (
+                    thread_cell_new G S.home (inside_of c p).address
+                      (fborrow β (fany_place T (inside_of c p))))
+                finish [ "cell", "alive" ] (mono (choosing _ is_place itself) itself);
+              begins_pinned = tt;
+              twice =
+                  some_twice λ _. thread_cell_twice _ _ (fborrow β (fany_place T (inside_of c p)));
+              shortens = choosing _ β itself;
+            };
+      }
 
-  -- An empty slot may be written, and a full one is shared.
-  abbrev pub found : (is_empty : Bool) → Assertion
-  found is_empty =
-      cond is_empty (opened β (any_place d.name slot) σ ∗ mean (any_place d.name slot))
-        (mean (frozen d.name β slot) ∗ alive σ)
+  -- ---- Its content, between two calls
 
-  abbrev pub if_full : (is_empty : Bool) → Assertion
-  if_full is_empty =
-      cond is_empty emp (exists λ fields. shared d.name β (pair (number 1) fields) slot)
+  mod _ (T : Name) (self : Value) where
+    abbrev content : Pointer
+    content = inside_of (concrete_of (Cell T)) (pointer_of self)
 
-  pub reading_tag :
-      ⦃B : HasBuiltins⦄ {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ}
-      {source : Place} (z : Share × Bool)
-      → ReadsTag X.frame A x source d slot
-      → name_count d.variants ≡ 2
-      → hypothesis "tag" Γ ⊢ its_tag z
-      → Plain
-          (After X
-            (("tag", its_tag z) ∷ remove "tag" Γ)
-            ((x, (int_type u32, Value.int u32 (pos (variant_if z.1)))) ∷ A)
-            s)
-          (At X Γ A (assign x (variant_at source)) s)
-  reading_tag {X} {A} {x} {source} z code has_two out =
-      matching z.0 (its_tag z) "tag" (variant_if z.1)
-        (reads_variant X.frame A x source d slot code (variant_if z.1)
-          (is_a_variant z.1 (name_count d.variants) has_two))
-        (out ⨾ alone ⨾ mono itself (assuming _ _ _ drop_emp))
+    abbrev is_out : Token → Assertion
+    is_out τ = exists λ β. in_use S.home content.address β (fany_place T content) τ
 
-  pub peeked : (z : Share × Bool) → its_tag z ∗ without_tag z ⇛ found z.1
-  peeked (_, true) = entailed (comm _ _ ⨾ assoc _ _ _ ⨾ mono itself (applied _))
-  peeked (r, false) = by do
-    begin [ "tag", "opened", "frozen" ]
-    update [ "opened", "tag" ] [ "alive" ]
-        (read_close emp β σ (fatom (has_variant (concrete_of d.name) r slot 1)))
-    finish [ "frozen", "alive" ] itself
+    abbrev looked_at : Lifetime → Assertion
+    looked_at κ =
+        exists
+          λ β. included κ β ∗ thread_cell S.home content.address (fborrow β (fany_place T content))
 
-  pub put_back : (is_empty : Bool)
-      → found is_empty ⇛ mean (slot_state d.name β slot) ∗ if_full is_empty ∗ alive σ
-  put_back true = by do
-    begin [ "both" ]
-    update [ "both" ] [ "borrow", "alive" ] (borrow_close emp β σ (any_place d.name slot))
-    have [ "borrow" ] [ "state", "nothing" ] (on_left (mean (frozen d.name β slot)) ⨾ alone)
-    finish [ "state", "nothing", "alive" ] itself
-  put_back false = by do
-    begin [ "frozen", "alive" ]
-    have [ "frozen" ] [ "tag", "shared" ] itself
-    have [ "shared" ] [ "shared", "copy" ] (some_twice λ _. shared_twice _ _ _ _)
-    have [ "tag", "shared" ] [ "state" ] (on_right (mean (fborrow β (any_place d.name slot))))
-    finish [ "state", "copy", "alive" ] itself
+    look_cell : {κ : Lifetime} (G : Basics)
+        → HasCell T
+        → (m : Model) (τ : Token) → τ.lifetime ⊑ κ
+        → own (Ref κ (Cell T)) m self ∗ alive τ
+          ⇛ exists λ (_ : IsPlace (concrete_of (Cell T)) (pointer_of self)). looked_at κ ∗ alive τ
+    look_cell {κ} G it m τ live = by do
+      begin [ "cell", "alive" ]
+      have [ "cell" ] [ "cell" ] (ref_out ⦃B = G.runtime.builtins⦄ κ (Cell T) m self)
+      update [ "cell", "alive" ] [ "cell", "alive" ] (it.looks κ τ m (pointer_of self) live)
+      β ← obtain "cell" itself
+      have [ "cell" ] [ "included", "cell" ] itself
+      is_place ← obtain "cell" itself
+      have [ "included", "cell" ] [ "cell" ] (choosing _ β itself ⨾ same (looked_at κ))
+      finish [ "cell", "alive" ] (choosing _ is_place itself)
 
-  mod _ ⦃B : HasBuiltins⦄ (declared : IsDeclared d) (lasts : σ.lifetime ⊑ β) where
-    peek_frozen : mean (frozen d.name β slot) ∗ alive σ ⇛ peeking
-    peek_frozen = by do
-      begin [ "frozen", "alive" ]
-      have [ "frozen" ] [ "tag", "frozen" ] (mono (fractured_twice _ _) itself ⨾ assoc _ _ _)
-      update [ "tag", "alive" ] [ "tag" ] (variant_open emp σ (concrete_of d.name) slot 1 lasts)
-      r ← obtain "tag" itself
-      have [ "tag" ] [ "opened", "tag" ] itself
-      finish [ "tag", "opened", "frozen" ] (choosing _ (r, false) itself)
+    take_content : {κ : Lifetime} (τ : Token) (out : List ℕ)
+        → is_among out content.address ≡ false
+        → τ.lifetime ⊑ κ
+        → looked_at κ ∗ cells_except S.home out ∗ alive τ
+          ⇛ exists λ (z : Model × Value).
+            points (concrete_of T) whole content z.1
+            ∗ own T z.0 z.1
+            ∗ is_out τ
+            ∗ cells_except S.home (content.address ∷ out)
+    take_content τ out fresh live = by do
+      begin [ "cell", "cells", "alive" ]
+      β ← obtain "cell" itself
+      have [ "cell" ] [ "included", "cell" ] itself
+      update [ "included", "cell", "cells", "alive" ] [ "content", "out", "cells" ]
+          (cell_open S.home content.address β (fany_place T content) τ out fresh live)
+      y ← obtain "content" itself
+      v ← obtain "content" itself
+      have [ "content" ] [ "bytes", "value" ] itself
+      have [ "out" ] [ "out" ] (choosing _ β itself ⨾ same (is_out τ))
+      finish [ "bytes", "value", "out", "cells" ] (choosing _ (y, v) itself)
 
-    pub freeze : (fields : Model)
-        → opened β (any_place d.name slot) σ ∗ place d.name (pair (number 1) fields) slot
-          ⇛ found false
-    freeze fields = by do
-      begin [ "opened", "place" ]
-      let m = pair (number 1) fields
-      have [ "place" ] [ "place" ] (place_lent m slot d.name ⨾ alone)
-      update [ "opened", "place" ] [ "borrow", "_", "alive" ] (
-          lend_one emp emp σ (any_place d.name slot) (flent_place d.name whole m slot)
-            (⊑_refl {α = β}) (first _ ⨾ choosing _ m (lent_place m slot d.name)))
-      update [ "borrow" ] [ "shared" ] (share emp β d.name whole m slot)
-      have [ "shared" ] [ "shared", "view" ] (shared_twice d.name β m slot)
-      update [ "view", "alive" ] [ "view", "alive" ] (declared.opens_shared β σ m slot lasts)
-      have [ "view" ] [ "view" ] (second _)
-      update [ "view", "alive" ] [ "view", "alive" ]
-          (look_data d.variants σ m slot declared.has_variants lasts)
-      have [ "view" ] [ "tag" ] (first _)
-      have [ "tag", "shared" ] [ "frozen" ]
-          (mono itself (choosing _ fields itself) ⨾ same (mean (frozen d.name β slot)))
-      finish [ "frozen", "alive" ] itself
+    put_content : (y : Model) (v : Value) (τ : Token) (out : List ℕ)
+        → is_among out content.address ≡ false
+        → points (concrete_of T) whole content v
+            ∗ own T y v
+            ∗ is_out τ
+            ∗ cells_except S.home (content.address ∷ out)
+          ⇛ cells_except S.home out ∗ alive τ
+    put_content y v τ out fresh = by do
+      begin [ "bytes", "value", "out", "cells" ]
+      β ← obtain "out" itself
+      have [ "bytes", "value" ] [ "content" ]
+          (choosing _ y (place_in y content v T) ⨾ same (mean (fany_place T content)))
+      update [ "out", "content", "cells" ] [ "both" ]
+          (cell_close S.home content.address β (fany_place T content) τ out fresh)
+      finish [ "both" ] itself
 
-    -- The first look at a full slot shares it.
-    peek_open : (m : Model) (k : ℕ)
-        → k < 2
-        → variant_number m ≡ k
-        → pair (number (variant_number m)) (right_of m) ≡ m
-        → opened β (any_place d.name slot) σ ∗ place d.name m slot ⇛ peeking
-    peek_open m zero _ is_empty _ = by do
-      begin [ "opened", "place" ]
-      let c = concrete_of d.name
-      v ← obtain "place" itself
-      have [ "place" ] [ "bytes", "value" ] itself
-      is ← learn [ "value" ] (declared.opens m v ⨾ second _ ⨾ data_facts c d.variants m v)
-      have [ "bytes" ] [ "tag", "back" ] (
-          along (points c whole slot) (sym is.value_is)
-          ⨾ points_tag _ _ _ _ declared.has_variants
-          ⨾ along
-              (λ w.
-                let tag = has_tag c (half whole) slot (variant_number m) in
-                tag ∗ (tag -∗ points c whole slot w))
-              is.value_is
-          ⨾ along
-              (λ k. let tag = has_tag c (half whole) slot k in tag ∗ (tag -∗ points c whole slot v))
-              is_empty)
-      have [ "value", "back" ] [ "back" ] (
-          assuming _ (its_tag (half whole, true)) (mean (any_place d.name slot))
-            (assoc _ _ _ ⨾ mono itself (applied _) ⨾ comm _ _ ⨾ choosing _ m (choosing _ v itself)))
-      finish [ "tag", "opened", "back" ] (choosing _ (half whole, true) itself)
-    peek_open m (suc k) is_variant is_full is_whole = by do
-      begin [ "opened", "place" ]
-      let is_one : variant_number m ≡ 1 = omega
-      let is_some : m ≡ pair (number 1) (right_of m) =
-          sym is_whole ∙ ap (λ n. pair (number n) (right_of m)) is_one
-      have [ "place" ] [ "place" ] (along (λ it. place d.name it slot) is_some)
-      update [ "opened", "place" ] [ "frozen", "alive" ] (freeze (right_of m))
-      update [ "frozen", "alive" ] [ "all" ] peek_frozen
-      finish [ "all" ] itself
+  -- ---- The functions
 
-    peek_borrowed :
-        name_count d.variants ≡ 2 → mean (fborrow β (any_place d.name slot)) ∗ alive σ ⇛ peeking
-    peek_borrowed has_two = by do
-      begin [ "both" ]
-      update [ "both" ] [ "opened", "place" ] (borrow_open emp σ (any_place d.name slot) lasts)
-      m ← obtain "place" itself
-      v ← obtain "place" itself
-      is ← learn [ "place" ] (
-          second _ ⨾ declared.opens m v ⨾ second _ ⨾ data_facts (concrete_of d.name) d.variants m v)
-      let in_range = (ltb-eq-true_iff (variant_number m) (name_count d.variants)).0 is.in_range
-      have [ "place" ] [ "place" ] (choosing _ v itself ⨾ same (place d.name m slot))
-      update [ "opened", "place" ] [ "all" ] (peek_open m (variant_number m) omega refl is.model_is)
-      finish [ "all" ] itself
+  pub cell-plain_cell-impl-Cell-T-new-by_hand : goals.cell-plain_cell-impl-Cell-T-new
+  cell-plain_cell-impl-Cell-T-new-by_hand G B x uses _ _ =
+      let all = goals.cell-plain_cell-impl-Cell-T-new-uses in
+      let K = known_by G B.callees all uses in
+      let T = x.T.name in
+      let it =
+        the_cell K T (use_among G B.callees all uses contracts.cell-plain_cell-Cell-ownership refl)
+          refl refl in
+      implementing src.cell-plain_cell-impl-Cell-T-new [ concrete_of T ]
+        (goal_contract contracts.cell-plain_cell-impl-Cell-T-new-contract none B x) K refl refl
+        λ (a, _) _ _ _ _. do
+          past_copies refl
+          assigning refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          returning refl
+          let made = wrapped_value (concrete_of (Cell T)) (concrete_of T) (first_value a.values)
+          leaving [ "pre" ] refl (
+              choosing _ nil (
+                first _
+                ⨾ first _
+                ⨾ it.shape.packs nil (left_of a.models) made
+                ⨾ with_plain λ _. tt))
 
-    pub peek : name_count d.variants ≡ 2 → mean (slot_state d.name β slot) ∗ alive σ ⇛ peeking
-    peek has_two = by do
-      begin [ "state", "alive" ]
-      cases "state" itself
-          do update [ "state", "alive" ] [ "all" ] (peek_borrowed has_two); finish [ "all" ] itself
-      update [ "state", "alive" ] [ "all" ] peek_frozen
-      finish [ "all" ] itself
+  pub cell-plain_cell-impl-Cell-T-into_inner-by_hand : goals.cell-plain_cell-impl-Cell-T-into_inner
+  cell-plain_cell-impl-Cell-T-into_inner-by_hand G B x uses _ _ =
+      let all = goals.cell-plain_cell-impl-Cell-T-into_inner-uses in
+      let K = known_by G B.callees all uses in
+      let T = x.T.name in
+      let it =
+        the_cell K T (use_among G B.callees all uses contracts.cell-plain_cell-Cell-ownership refl)
+          refl refl in
+      implementing src.cell-plain_cell-impl-Cell-T-into_inner [ concrete_of T ]
+        (goal_contract contracts.cell-plain_cell-impl-Cell-T-into_inner-contract none B x) K refl
+        refl
+        λ g _ _ _ _. do
+          typed ← typing 0 refl
+          z ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ unwrapped (unwraps it.shape) (left_of g.0.models) (first_value g.0.values) typed)
+          rewriting 0 refl (sym z.1)
+          assigning refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "pre" ] refl (for_each λ m. choosing _ m (with_plain λ _. tt))
+
+  pub cell-plain_cell-impl-Cell-T-get_mut-by_hand : goals.cell-plain_cell-impl-Cell-T-get_mut
+  cell-plain_cell-impl-Cell-T-get_mut-by_hand G B x uses _ _ =
+      let all = goals.cell-plain_cell-impl-Cell-T-get_mut-uses in
+      let K = known_by G B.callees all uses in
+      let T = x.T.name in
+      let it =
+        the_cell K T (use_among G B.callees all uses contracts.cell-plain_cell-Cell-ownership refl)
+          refl refl in
+      implementing src.cell-plain_cell-impl-Cell-T-get_mut [ concrete_of T ]
+        (goal_contract contracts.cell-plain_cell-impl-Cell-T-get_mut-contract none B x) K refl refl
+        λ (a, _) τ _ during _. do
+          let lasts = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
+          naming_pointer 0 refl as_raw
+          have [ "pre" ] [ "cell" ] (first _ ⨾ first _)
+          update [ "cell", "alive" ] [ "value" ] (
+              inside_mut ⦃B = G.runtime.builtins⦄ it.shape τ lasts (left_of a.models)
+                (first_value a.values))
+          (m, is_place) ← obtain "value" itself
+          have [ "value" ] [ "value", "alive" ] itself
+          addressing refl is_place
+          past_copies refl
+          addressing_part refl refl (inside_is_reference it.shape.shape is_place)
+          past_copies refl
+          returning refl
+          leaving [ "value" ] refl (choosing _ m (with_plain λ _. tt))
+
+  pub cell-plain_cell-impl-Cell-T-replace-by_hand : goals.cell-plain_cell-impl-Cell-T-replace
+  cell-plain_cell-impl-Cell-T-replace-by_hand G B x uses _ _ =
+      let all = goals.cell-plain_cell-impl-Cell-T-replace-uses in
+      let K = known_by G B.callees all uses in
+      let T = x.T.name in
+      let it =
+        the_cell K T (use_among G B.callees all uses contracts.cell-plain_cell-Cell-ownership refl)
+          refl refl in
+      implementing src.cell-plain_cell-impl-Cell-T-replace [ concrete_of T ]
+        (goal_contract contracts.cell-plain_cell-impl-Cell-T-replace-contract none B x) K refl refl
+        λ (a, _) τ t during _. do
+          let self = first_value a.values
+          naming_pointer 0 refl as_raw
+          have [ "pre" ] [ "self", "new" ] (first _ ⨾ mono itself (first _))
+          let live = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
+          update [ "self", "alive" ] [ "self" ] (look_cell T self G it (left_of a.models) τ live)
+          is_place ← obtain "self" itself
+          have [ "self" ] [ "self", "alive" ] itself
+          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
+          update [ "self", "cells", "alive" ] [ "content" ] (take_content T self τ [] refl live)
+          z ← obtain "content" itself
+          have [ "content" ] [ "bytes", "old", "out", "cells" ] itself
+          addressing refl is_place
+          past_copies refl
+          loading _ _ "bytes" refl itself
+          past_copies refl
+          storing "bytes" refl (points_room _ _ _)
+          update [ "bytes", "new", "out", "cells" ] [ "cells", "alive" ]
+              (put_content T self (left_of (right_of a.models)) _ τ [] refl)
+          have [ "thread", "cells" ] [ "thread" ] (applied _)
+          past_copies refl
+          returning refl
+          leaving [ "old" ] refl (choosing _ z.0 (with_plain λ _. tt))
+
+  pub cell-plain_cell-impl-Cell-T-2-get-by_hand : goals.cell-plain_cell-impl-Cell-T-2-get
+  cell-plain_cell-impl-Cell-T-2-get-by_hand G B x uses met _ =
+      let all = goals.cell-plain_cell-impl-Cell-T-2-get-uses in
+      let K = known_by G B.callees all uses in
+      let T = x.T.name in
+      let it =
+        the_cell K T (use_among G B.callees all uses contracts.cell-plain_cell-Cell-ownership refl)
+          refl refl in
+      implementing src.cell-plain_cell-impl-Cell-T-2-get [ concrete_of T ]
+        (goal_contract contracts.cell-plain_cell-impl-Cell-T-2-get-contract none B x) K refl refl
+        λ (a, _) τ t during _. do
+          let self = first_value a.values
+          naming_pointer 0 refl as_raw
+          have [ "pre" ] [ "self" ] (first _ ⨾ first _)
+          let live = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
+          update [ "self", "alive" ] [ "self" ] (look_cell T self G it (left_of a.models) τ live)
+          is_place ← obtain "self" itself
+          have [ "self" ] [ "self", "alive" ] itself
+          have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
+          update [ "self", "cells", "alive" ] [ "content" ] (take_content T self τ [] refl live)
+          z ← obtain "content" itself
+          have [ "content" ] [ "bytes", "value", "out", "cells" ] itself
+          have [ "value" ] [ "value", "copy" ]
+              ((G.laws.copy T (fact_of met.0.satisfied)).twice z.0 z.1)
+          addressing refl is_place
+          past_copies refl
+          loading _ _ "bytes" refl itself
+          update [ "bytes", "value", "out", "cells" ] [ "cells", "alive" ]
+              (put_content T self z.0 z.1 τ [] refl)
+          have [ "thread", "cells" ] [ "thread" ] (applied _)
+          past_copies refl
+          returning refl
+          leaving [ "copy" ] refl (choosing _ z.0 (with_plain λ _. tt))
+
+  pub cell-plain_cell-impl-Cell-T-swap-by_hand : goals.cell-plain_cell-impl-Cell-T-swap
+  cell-plain_cell-impl-Cell-T-swap-by_hand G B x uses _ _ =
+      let all = goals.cell-plain_cell-impl-Cell-T-swap-uses in
+      let K = known_by G B.callees all uses in
+      let T = x.T.name in
+      let it =
+        the_cell K T (use_among G B.callees all uses contracts.cell-plain_cell-Cell-ownership refl)
+          refl refl in
+      implementing src.cell-plain_cell-impl-Cell-T-swap [ concrete_of T ]
+        (goal_contract contracts.cell-plain_cell-impl-Cell-T-swap-contract none B x) K refl refl
+        λ (a, _) τ t during _. do
+          let α = a.ghost.0 0
+          let self = first_value a.values
+          let other = first_value (other_values a.values)
+          naming_pointer 0 refl as_raw
+          naming_pointer 1 refl as_raw
+          let β = a.ghost.0 1
+          let one = content T self
+          let two = content T other
+          let mine = ⊑_trans during (meet_left α _)
+          let theirs = ⊑_trans (⊑_trans during (meet_right α _)) (meet_left β _)
+          have [ "pre" ] [ "self", "other" ] (first _ ⨾ mono itself (first _))
+          update [ "self", "alive" ] [ "self" ] (look_cell T self G it (left_of a.models) τ mine)
+          is_place ← obtain "self" itself
+          have [ "self" ] [ "self", "alive" ] itself
+          update [ "other", "alive" ] [ "other" ]
+              (look_cell T other G it (left_of (right_of a.models)) τ theirs)
+          is_other ← obtain "other" itself
+          have [ "other" ] [ "other", "alive" ] itself
+          addressing refl is_place
+          past_copies refl
+          addressing refl is_other
+          past_copies refl
+          assigning refl
+          past_copies refl
+          assigning refl
+          assigning refl
+          branching refl
+              (λ differ. do
+                let apart : (eqb two.address one.address || false) ≡ false = grind only differ
+                have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
+                have [ "thread" ] [ "cells", "thread" ] (my_cells ⦃G = G.runtime.globals⦄ t)
+                update [ "self", "cells", "alive" ] [ "self" ]
+                    (take_content T self (halved τ) [] refl mine)
+                y ← obtain "self" itself
+                have [ "self" ] [ "one", "mine", "one out", "cells" ] itself
+                update [ "other", "cells", "spare" ] [ "other" ]
+                    (take_content T other (halved τ) [ one.address ] apart theirs)
+                z ← obtain "other" itself
+                have [ "other" ] [ "two", "theirs", "two out", "cells" ] itself
+                past_copies refl
+                loading _ _ "one" refl itself
+                past_copies refl
+                loading _ _ "two" refl itself
+                storing "one" refl (points_room _ _ _)
+                past_copies refl
+                storing "two" refl (points_room _ _ _)
+                update [ "two", "mine", "two out", "cells" ] [ "cells", "spare" ]
+                    (put_content T other y.0 y.1 (halved τ) [ one.address ] apart)
+                update [ "one", "theirs", "one out", "cells" ] [ "cells", "alive" ]
+                    (put_content T self z.0 z.1 (halved τ) [] refl)
+                have [ "alive", "spare" ] [ "alive" ] (alive_join τ)
+                have [ "thread", "cells" ] [ "thread" ] (applied _)
+                past_copies refl
+                returning refl
+                leaving [] refl
+                    (choosing _ nil (scalar_owned G Ty.unit Value.unit ⨾ with_plain λ _. tt)))
+              λ _. do
+                past_copies refl
+                returning refl
+                leaving [] refl
+                    (choosing _ nil (scalar_owned G Ty.unit Value.unit ⨾ with_plain λ _. tt))
+
+  pub cell-plain_cell-impl-Drop-for-Cell-T-drop-by_hand :
+      goals.cell-plain_cell-impl-Drop-for-Cell-T-drop
+  cell-plain_cell-impl-Drop-for-Cell-T-drop-by_hand G B g uses met _ =
+      let f = contracts.cell-plain_cell-impl-Drop-for-Cell-T-drop-contract in
+      let all = goals.cell-plain_cell-impl-Drop-for-Cell-T-drop-uses in
+      let has = use_among G B.callees all uses in
+      let K = known_by G B.callees all uses in
+      let T = g.T.name in
+      let defines = has contracts.cell-plain_cell-Cell-ownership refl in
+      let it = (the_cell K T defines refl refl).shape in
+      implementing_listed src.cell-plain_cell-impl-Drop-for-Cell-T-drop
+        [ concrete_of T, g.T-Drop-witness ] f none B g K refl refl
+        λ _ (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let p = pointer_of (first_value a.values)
+          have [ "pre" ] [ "self", "clauses" ]
+              (mono (first _ ⨾ unpinned _ _ _ p defines λ _. refl) itself)
+          (value, m, is_place) ← obtain "self" (into_its_cell (unwraps it) (left_of a.models) p)
+          have [ "self" ] [ "value", "padding" ] itself
+          addressing refl is_place
+          let bounds =
+              all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
+                (to_height B B.witnesses.during 0 ⊑_refl) met
+          _ ←
+              invoking τ t
+                (declared_at B.wanted (
+                  called G drop_cell (cell_generics g.T g.T-Drop-witness g.T-Drop) (bound_floor B 0)
+                    (has (calls_function drop_cell) refl) tt bounds))
+                (passing_in [] [ m ] [ ptr (inside_of (concrete_of (Cell T)) p) ])
+                [ "value", "clauses" ] "value" refl
+                (⊑_meet ⊑_static (⊑_trans lasts (meet_right (a.ghost.0 0) B.witnesses.during)))
+                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
+                (mono (cell_to_drop (has contracts.cell-UnsafeCell-ownership refl) T m _ value) (
+                  observed_mono λ _ h. (tt, λ e. (((h.1 e).lower, tt), tt),
+                    by_listed B.wanted.may h.2 refl (λ cause. record { lower = only_cause cause })
+                      (λ _ it. it),
+                    tt)))
+          have [ "value", "padding" ] [ "room" ] (
+              mono (for_each λ _. first _ ⨾ first _) itself
+              ⨾ rooms_room p (the_variant it.shape.fields 0 refl))
+          returning refl
+          leaving [ "room" ] refl (
+              choosing _ nil (
+                alone
+                ⨾ mono itself (scalar_owned G Ty.unit Value.unit)
+                ⨾ with_clause λ _. tt))

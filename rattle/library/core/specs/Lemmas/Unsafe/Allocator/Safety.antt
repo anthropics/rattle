@@ -1,208 +1,203 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the trait rules out, for every allocator.
-mod Safety {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.core.specs.Unsafe.Allocator.Receipt use Heap, Rows, entry, may_free
-from Rattle.core.specs.Unsafe.Allocator.Trait use fallocated, fblock, fzeroed, heap_from, life_of
-from Rattle.core.specs.Unsafe.Allocator.Words use HeapModel, Prefix, lent_bytes, lent_with
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Kept {𝓁} use open_within, take_out
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Prefix {𝓁} use lent_out, starting_raw
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Receipt {𝓁} use ledger, one_is_listed, two_are_listed
-from Rattle.core.specs.Lemmas.Unsafe.Zeroed {𝓁} use zeros_raw
+-- How a static's ledger starts, and how it issues and redeems the right to free.
+mod Static {𝓁} where
+from Prim.Native.Nat use ℕ
+use Rattle.core.specs.Unsafe.Allocator.Receipt as receipt
+from Rattle.core.specs.Unsafe.Allocator.Receipt use any_ledger, of_static
+from Rattle.core.specs.Unsafe.Allocator.Static use Backing, backing_of, ledger_type, static_heap
+from Rattle.core.specs.Unsafe.Allocator.Words use Prefix, lent_bytes, lent_with, may_free
+from Rattle.core.specs.Lemmas.Unsafe.Allocator.Kept {𝓁} use no_token, static_in, static_out
+from Rattle.core.specs.Lemmas.Unsafe.Allocator.Mint {𝓁} use mint, mint_issues, mint_redeems
+from Rattle.core.specs.Lemmas.Unsafe.Allocator.Prefix {𝓁} use lent_out, starting
+from Rattle.core.specs.Lemmas.Unsafe.Allocator.Receipt {𝓁} use extra_in, extra_out, static_ledger
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use only_starred, passing_in
+from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use struct_fields
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use
+    Means, StartsWithField, look_at, owned_in, owned_out
 from Rattle.core.specs.Unsafe.Memory use bytes_at
-from Rattle.core.specs.Unsafe.Zeroed {𝓁} use zeros_at
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use never
-from RattleAssertions.Shares use whole
-from RattleLanguage.Value use Pointer
+from RattleAssertions.Derived {𝓁} use Update, never
+from RattleAssertions.Shares use Share, whole
+from RattleContracts.Threads.Start {𝓁} use HasStatic, the_static
+from RattleDescriptions.Callable {𝓁} use Regions
+from RattleDescriptions.Clauses {𝓁} use Arguments
+from RattleDescriptions.Use {𝓁} use Basics
+from RattleLanguage.Syntax use StaticId, u8
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use nil
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Place {𝓁} use raw_bytes
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_lifetimes, the_machine
-from RattleOwnership.Stored.Setting {𝓁} use included
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token, halved
-from RattleSep.Places.Laws {𝓁} use raw_split
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.State.Addresses {𝓁} use address_exclusive
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, comm, first, itself, mono, second, ◌⨾◌
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use Definition
+from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use defining, mean, shared
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Name {𝓁} use Name, item
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Place {𝓁} use points, raw_bytes
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.References use scalar_model
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use HasVariants, int_type, layout_for, layout_if_any
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Fields {𝓁} use points_fields
+from RattleSep.Places.Laws {𝓁} use lent_typed, points_place, points_room, room_raw
+from RattleSep.Places.Typing use place_non_null, the_variant
+from RattleSep.Script {𝓁} use refute, ◌▸◌
+from RattleSpecs.Accounts use Thread
+from RattleSpecs.Ambient {𝓁} use fstatic
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, assoc', itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use offset_by
-from RattleTriples.Memory {𝓁} use address_at, byte_at, bytes_at as owned_bytes
-from RattleTypes.Alive {𝓁} use alive_split
-from RattleTypes.Rules.Borrows {𝓁} use borrow_close
-from RattleTypes.Rules.Inclusion {𝓁} use included_twice
-from RattleTypes.Setting {𝓁} use borrow
-from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
+from RattleTriples.Memory {𝓁} use static_at
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Name {𝓁} use sub_refl
+from RattleTypes.Rules.Borrows {𝓁} use borrow_open
+from RattleTypes.Rules.Inclusion {𝓁} use included_statically, nothing_ends
+from RattleTypes.Rules.Invariants {𝓁} use invariant_new, invariant_twice
+from RattleTypes.Rules.Ownership {𝓁} use pack_shared
+from std.Bool use false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use none
+from std.Path use refl, sym, ◌≡◌
+
+-- What a caller of a method picks, whose other arguments are scalars.
+abbrev pub with_self :
+    Lifetime → Model → Value → List Value → Arguments (Regions × Unit {𝓁}) × Unit {𝓁}
+with_self κ m self values = passing_in κ (m ∷ map scalar_model values) (self ∷ values)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub bytes_exclusive : (p q : Pointer) (m n : ℕ)
-      → p.address ≡ q.address
-      → raw_bytes p (1 + m) ∗ raw_bytes q (1 + n) ⊢ never
-  unfolding raw_bytes owned_bytes byte_at
-  bytes_exclusive p q m n e =
-      mono (raw_split p 1 m ⨾ first _ ⨾ one p ⨾ along (λ a. address_at whole (a + 0)) e)
-        (raw_split q 1 n ⨾ first _ ⨾ one q)
-      ⨾ address_exclusive _ _
-    where
-      one : (r : Pointer) → raw_bytes r 1 ⊢ address_at whole (r.address + 0)
-      one r = for_each λ _. for_each λ _. first _ ⨾ for_each λ _. second _
+  pub after_self : {Owned : Assertion} {Holds : Ends → Type 𝓁} (Self P : Assertion)
+      → emp ⊢ Owned
+      → ((π : Ends) → Holds π)
+      → Self ∗ P ⊢ (Self ∗ Owned) ∗ observed Holds ∗ P
+  after_self _ _ owned h = mono itself (only_starred owned h) ⨾ assoc' _ _ _
 
-  -- While the heap's life lasts, no step of a client reaches byte i of a block that it has given back.
-  pub no_use_after_free :
-      {ν : Lifetime} (P : Assertion) (life : Lifetime) (p : Pointer) (i rest : ℕ) (τ : Token)
-      → τ.lifetime ⊑ ν
-      → P ⇛ raw_bytes (offset_by p i) 1
-      → P ∗ included ν life ∗ borrow life (bytes_at p (i + (1 + rest))) ∗ alive τ ⇛ never
-  no_use_after_free P life p i rest τ h step = by do
-    begin [ "p", "freed" ]
-    update [ "p" ] [ "byte" ] step
-    update [ "freed" ] [ "_", "bytes" ] (open_within emp life (bytes_at p (i + (1 + rest))) τ h)
-    finish [ "byte", "bytes" ]
-        (mono itself (raw_split p i (1 + rest) ⨾ second _) ⨾ bytes_exclusive _ _ 0 rest refl)
+  pub lent_for_good : (static : StaticId) (G : Assertion) (p : Pointer) (size : ℕ)
+      → Update (world G) (mean (bytes_at p size)) (mean (lent_bytes (static_heap static) p size))
+  lent_for_good _ G p size = static_in G [] (bytes_at p size)
 
-  -- A client that works with any allocator can't reach byte i after freeing, because it must also work
-  -- with one that keeps the freed bytes.
-  pub no_generic_use_after_free :
-      {ν : Lifetime} (P : Assertion) (Extra : Name) (h : Heap) (p : Pointer) (i rest align : ℕ)
-      (τ : Token)
-      → τ.lifetime ⊑ ν
-      → ((Freed : Assertion)
-          → mean (fblock Extra h p (i + (1 + rest)) align) ⇛ Freed
-          → P ⇛ Freed ∗ raw_bytes (offset_by p i) 1)
-      → P ∗ included ν h.life ∗ alive τ ⇛ never
-  no_generic_use_after_free P Extra h p i rest align τ lasts client = by do
-    begin [ "p", "included", "alive" ]
-    update [ "p" ] [ "freed", "byte" ] (client _ (entailed (first _)))
-    update [ "byte", "included", "freed", "alive" ] [ "bad" ]
-        (no_use_after_free _ h.life p i rest τ lasts (entailed itself))
-    finish [ "bad" ] itself
+  pub kept_for_good : (static : StaticId) (G : Assertion) (p : Pointer) (size : ℕ)
+      → Update (world G) (mean (lent_bytes (static_heap static) p size)) (mean (bytes_at p size))
+  kept_for_good _ G p size = entailed nothing_ends ▸ static_out G [] (bytes_at p size)
 
-  -- Two calls of `deallocate` at one address can't both have what they require, unless a size is 0.
-  pub no_two_blocks :
-      {ν : Lifetime} (Extra : Name) (h : Heap) (p q : Pointer) (m n a b : ℕ) (τ : Token)
-      → τ.lifetime ⊑ ν
-      → p.address ≡ q.address
-      → included ν h.life
-          ∗ mean (fblock Extra h p (1 + m) a)
-          ∗ mean (fblock Extra h q (1 + n) b)
-          ∗ alive τ
-        ⇛ never
-  no_two_blocks Extra h p q m n a b τ lasts e = by do
-    begin [ "included", "p", "q", "alive" ]
-    have [ "included" ] [ "included", "copy" ] (included_twice _ _)
-    have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
-    have [ "p" ] [ "p", "_" ] itself
-    have [ "q" ] [ "q", "_" ] itself
-    update [ "included", "p", "alive" ] [ "_", "p" ]
-        (open_within emp h.life (bytes_at p (1 + m)) (halved τ) lasts)
-    update [ "copy", "q", "spare" ] [ "_", "q" ]
-        (open_within emp h.life (bytes_at q (1 + n)) (halved τ) lasts)
-    finish [ "p", "q" ] (bytes_exclusive p q m n e)
+  pub prefix_for_good : (static : StaticId) (p : Pointer) (size : ℕ) (prefix : Prefix)
+      → mean (lent_with (static_heap static) p size prefix) ⇛ starting p size prefix
+  unfolding alive
+  prefix_for_good static p size prefix =
+      entailed (alone ⨾ add_emp ⨾ mono (included_statically (⊑_static {α = []})) itself)
+      ▸ lent_out p size prefix (static_heap static) no_token ⊑_refl
+      ▸ entailed (second _)
 
-  -- Byte i of one lent block isn't byte j of another.
-  pub no_overlap : {ν : Lifetime} (life : Lifetime) (p q : Pointer) (i j m n : ℕ) (τ : Token)
-      → τ.lifetime ⊑ ν
-      → p.address + i ≡ q.address + j
-      → included ν life
-          ∗ borrow life (bytes_at p (i + (1 + m)))
-          ∗ borrow life (bytes_at q (j + (1 + n)))
-          ∗ alive τ
-        ⇛ never
-  no_overlap life p q i j m n τ lasts e = by do
-    begin [ "included", "p", "q", "alive" ]
-    have [ "included" ] [ "included", "copy" ] (included_twice _ _)
-    have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
-    update [ "included", "p", "alive" ] [ "_", "p" ]
-        (open_within emp life (bytes_at p (i + (1 + m))) (halved τ) lasts)
-    update [ "copy", "q", "spare" ] [ "_", "q" ]
-        (open_within emp life (bytes_at q (j + (1 + n))) (halved τ) lasts)
-    finish [ "p", "q" ] (
-        mono (raw_split p i (1 + m) ⨾ second _) (raw_split q j (1 + n) ⨾ second _)
-        ⨾ bytes_exclusive _ _ m n e)
+  -- The static's type is `item c id a`, a struct of one byte.
+  pub record HasLedger (static : StaticId) (backing : Backing {𝓁}) (c : Concrete) (id : ℕ) (a : Name) :
+      Type (𝓁 + 2) where
+    pub means : Means id a (ledger_type static backing)
+    pub fields : HasVariants c false [ [ int_type u8 ] ]
+    pub can_own : (p : Pointer) (size align : ℕ)
+        → mean (backing p size align) ⊢ defining (backing p size align)
+    pub is_send : (S.mark (item c id a)).is_send ≡ true
 
-  -- Whoever steps without the ledger can only reach a right that was already issued, for just that
-  -- lifetime, pointer, size and alignment.
-  pub no_forging :
-      (P : Assertion) (Extra : Name) (h : Heap) (p : Pointer) (size align : ℕ) (L : Rows)
-      → ((n : ℕ) → ¬ (L n ≡ some (entry h.life p size align)))
-      → P ⇛ mean (may_free Extra h p size align)
-      → P ∗ ledger h.id L ⇛ never
-  unfolding may_free
-  no_forging P Extra h p size align L unlisted step = by do
-    begin [ "p", "book" ]
-    update [ "p" ] [ "ticket", "_" ] step
-    update [ "book", "ticket" ] [ "listed" ] (one_is_listed h.id L _)
-    finish [ "listed" ] (for_each λ z. absurd (unlisted z.0 z.1))
+  mod _ {static : StaticId} {backing : Backing {𝓁}} {c : Concrete} {id : ℕ} {a : Name}
+      (it : HasLedger static backing c id a) where
+    pub ledger_starts : StartsWithField c
+        → (byte : Value) (p : Pointer)
+        → static_at static p ∗ points c whole p (aggregate c 0 (to_values [ byte ]))
+          ⇛ mean (fstatic static (item c id a) nil)
+    unfolding layout_for layout_if_any
+    ledger_starts starts _ p = by do
+      begin [ "at", "place" ]
+      is_at ← obtain "at" itself
+      is_place ← learn [ "place" ] (points_place _ _ _ _)
+      have [ "place" ] [ "byte", "_" ]
+          (points_fields whole p (the_variant it.fields 0 refl) (_, tt))
+      update [ "byte" ] [ "ledger" ] (
+          entailed (
+            add_emp
+            ⨾ mono (give is_at) (
+                points_room _ _ _
+                ⨾ room_raw _ _
+                ⨾ along (λ q. raw_bytes q 1) (starts is_place.has_layout p)))
+          ▸ static_ledger emp static p
+          ▸ entailed (choosing _ (λ _. none) itself)
+          ▸ invariant_new emp (any_ledger (of_static static)))
+      update [ "ledger" ] [ "shared" ] (
+          entailed
+            (along (λ (e : Definition). mean (e.lent [] nil p)) (it.means.steady a (sub_refl a)))
+          ▸ pack_shared emp it.means.defines c a [] nil p is_place)
+      finish [ "shared" ]
+          (choosing _ (p, place_non_null is_place) (add_emp ⨾ mono (give is_at) itself))
 
-  pub no_copying :
-      (P : Assertion) (Extra : Name) (h : Heap) (p : Pointer) (size align : ℕ) (L : Rows)
-      → let b = entry h.life p size align in
-        ((m n : ℕ) → L m ≡ some b → L n ≡ some b → m ≡ n)
-        → P ⇛ mean (may_free Extra h p size align) ∗ mean (may_free Extra h p size align)
-        → P ∗ ledger h.id L ⇛ never
-  unfolding may_free
-  no_copying P Extra h p size align L once step = by do
-    begin [ "p", "book" ]
-    update [ "p" ] [ "a", "b" ] step
-    update [ "book", "a", "b" ] [ "listed" ]
-        (entailed (mono itself (mono (first _) (first _))) ▸ two_are_listed h.id L _ _)
-    finish [ "listed" ] (for_each λ z. absurd (z.4 (once z.0 z.1 z.2 z.3)))
+    no_owner : (b : Name) (r : Share) (m : Model) (p : Pointer)
+        → Means id b (ledger_type static backing)
+        → mean (flent_place (item c id b) r m p) ⊢ never
+    no_owner b r m p means = for_each λ v. by do
+      from [ "place", "owned" ]
+      typed ← learn [ "place" ] (lent_typed _ _ _ _)
+      exact [ "owned" ] (
+          owned_out means c m v
+          ⨾ along (λ w. mean (backing_of backing m w)) (sym (struct_fields it.fields typed.0).1))
 
-  -- So all of these hold of a block from `allocate_zeroed`.
-  pub zeroed_is_allocated : (Self Extra : Name) (h : Heap) (p : Pointer) (size align : ℕ) (τ : Token)
-      → τ.lifetime ⊑ life_of Self
-      → mean (fzeroed Self Extra h p size align) ∗ alive τ
-        ⇛ mean (fallocated Self Extra h p size align) ∗ alive τ
-  zeroed_is_allocated Self Extra h p size align τ lasts = by do
-    begin [ "block", "alive" ]
-    span ← obtain "block" itself
-    have [ "block" ] [ "included", "zeros", "right" ] itself
-    have [ "included" ] [ "included", "copy" ] (included_twice _ _)
-    update [ "copy", "zeros", "alive" ] [ "bytes", "alive" ] (
-        take_out emp h.life (λ _. zeros_at p size) (bytes_at p size) nil τ lasts
-        ▸ entailed (mono itself (zeros_raw p size))
-        ▸ borrow_close emp h.life τ (bytes_at p size))
-    have [ "included", "bytes", "right" ] [ "block" ] itself
-    finish [ "block", "alive" ] (mono (give span) itself)
+    look_ledger : (τ : Token) (p : Pointer)
+        → shared (item c id a) [] nil p ∗ alive τ ⇛ mint (of_static static) ∗ alive τ
+    look_ledger τ p = look_at it.means c τ nil p _ ⊑_static λ b β means. record {
+      begins = λ r G σ inside _. by do
+        begin [ "both" ]
+        update [ "both" ] [ "_", "place" ]
+            (borrow_open G σ (flent_place (item c id b) r nil p) inside)
+        refute [ "place" ] (no_owner b r nil p means);
+      begins_pinned = tt;
+      twice = invariant_twice _;
+      shortens = second _;
+    }
 
-  -- And of the bytes that `reallocate` takes or gives.
-  pub prefix_is_lent :
-      {ν : Lifetime} (h : HeapModel) (p : Pointer) (size : ℕ) (prefix : Prefix) (τ : Token)
-      → τ.lifetime ⊑ ν
-      → included ν (heap_from h).life ∗ mean (lent_with h p size prefix) ∗ alive τ
-        ⇛ mean (lent_bytes h p size) ∗ alive τ
-  prefix_is_lent h p size prefix τ lasts =
-      lent_out p size prefix h τ lasts
-      ▸ entailed (mono itself (starting_raw p size prefix))
-      ▸ borrow_close emp (heap_from h).life τ (bytes_at p size)
+    mod _ (G : Basics) (listed : HasStatic ⦃G = G.runtime.globals⦄ static (item c id a) nil)
+        (τ : Token) (t : Thread) (p : Pointer) (size align : ℕ) where
+      the_mint : alive τ ∗ on_thread t ⇛ alive τ ∗ on_thread t ∗ mint (of_static static)
+      the_mint = by do
+        begin [ "alive", "thread" ]
+        have [ "thread" ] [ "thread", "ledger" ] (the_static ⦃G = G.runtime.globals⦄ listed t)
+        z ← obtain "ledger" itself
+        have [ "ledger" ] [ "_", "ledger" ] itself
+        update [ "ledger", "alive" ] [ "ledger", "alive" ] (look_ledger τ z.0)
+        finish [ "alive", "thread", "ledger" ] itself
 
-  -- A client that works with any allocator can't reach byte i of the old block after `reallocate` gives New,
-  -- because it must also work with one that has New ready and keeps the old bytes. So what a smaller block
-  -- leaves out is gone too.
-  pub no_generic_use_after_reallocate :
-      {ν : Lifetime} (P New : Assertion) (h : HeapModel) (p : Pointer) (i rest : ℕ)
-      (prefix : Prefix) (τ : Token)
-      → τ.lifetime ⊑ ν
-      → ((Before After : Assertion)
-          → Before ∗ mean (lent_with h p (i + (1 + rest)) prefix) ⇛ After ∗ New
-          → Before ∗ P ⇛ After ∗ raw_bytes (offset_by p i) 1)
-      → New ∗ P ∗ included ν (heap_from h).life ∗ alive τ ⇛ never
-  no_generic_use_after_reallocate P New h p i rest prefix τ lasts client = by do
-    begin [ "new", "p", "included", "alive" ]
-    update [ "new", "p" ] [ "old", "byte" ] (client New _ (entailed (comm _ _)))
-    have [ "included" ] [ "included", "copy" ] (included_twice _ _)
-    update [ "copy", "old", "alive" ] [ "old", "alive" ]
-        (prefix_is_lent h p (i + (1 + rest)) prefix τ lasts)
-    update [ "byte", "included", "old", "alive" ] [ "bad" ]
-        (no_use_after_free _ (heap_from h).life p i rest τ lasts (entailed itself))
-    finish [ "bad" ] itself
+      pub issuing :
+          alive τ ∗ on_thread t ∗ mean (backing p size align)
+          ⇛ alive τ
+            ∗ on_thread t
+            ∗ mean (may_free (item c id a) (static_heap static) p size align)
+      unfolding receipt.may_free
+      issuing = by do
+        begin [ "alive", "thread", "backing" ]
+        let entry = receipt.entry [] p size align
+        update [ "alive", "thread" ] [ "alive", "thread", "mint" ] the_mint
+        update [ "mint" ] [ "ticket" ] (mint_issues (of_static static) entry)
+        have [ "backing" ] [ "backing" ] (
+            it.can_own p size align
+            ⨾ owned_in it.means c entry (ptr p)
+            ⨾ extra_in (item c id a) entry p it.is_send)
+        finish [ "alive", "thread", "ticket", "backing" ] itself
+
+      pub redeeming :
+          alive τ ∗ on_thread t ∗ mean (may_free (item c id a) (static_heap static) p size align)
+          ⇛ alive τ ∗ on_thread t ∗ mean (backing p size align)
+      unfolding receipt.may_free
+      redeeming = by do
+        begin [ "alive", "thread", "ticket", "backing" ]
+        let entry = receipt.entry [] p size align
+        update [ "alive", "thread" ] [ "alive", "thread", "mint" ] the_mint
+        update [ "mint", "ticket" ] [ "_" ] (mint_redeems (of_static static) entry)
+        finish [ "alive", "thread", "backing" ] (
+            mono itself (
+              mono itself (extra_out (item c id a) entry p refl ⨾ owned_out it.means c entry (ptr p))))

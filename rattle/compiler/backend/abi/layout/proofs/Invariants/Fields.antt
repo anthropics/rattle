@@ -2,83 +2,69 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Fields {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use max, ◌-◌, ◌≤◌
+mod Gaps {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use max, min, ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.layout.crate.given {𝓁} as goal
-from Rattle.layout.specs.Internal.Composite use field_extents
-from Rattle.layout.specs.Internal.Variants use
-    EndsBy, as_slot, case_with, field_types, first_align_in, lacks_values, niche_in, niches_of_pair
+from Rattle.layout.specs.Internal.Variants use gap_after, gap_score, steps_to
 from Rattle.layout.specs.Lemmas.Loops use Left
-from Rattle.layout.specs.Lemmas.Niches use better_end, ends_after_all
-from Rattle.layout.specs.Lemmas.Placing use HasFirstAlign, IsPlacing, visits
-use RattleIntegers.Integer
-from RattleLanguage.Layout.Rules use
-    Extent, best_niche, fields_end, in_memory, largest, offset_in, takes_no_room
-from RattleLanguage.Options use all, any
-from std.List use map
+from RattleLanguage.Layout.Rules use largest, last_best, smallest
+from RattleLanguage.Options use any
+from RattleUsable.Conditions use are_distinct
+from native.Bool use eqb
+from native.List use get_or
+from std.List use map, ◌∷◌
 from std.Path use ◌≡◌
 
-abbrev pub fields-all_take_no_room : goal.fields-all_take_no_room-given {0}
-fields-all_take_no_room = record {
-  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
-      Left now.fields.now field-index λ rest.
-        all takes_no_room (field_extents rest) ≡ all takes_no_room (field_extents now.fields.now);
+abbrev pub gaps-are_distinct : goal.gaps-are_distinct-given {0}
+gaps-are_distinct = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Left now.used.now index-at λ rest. are_distinct rest ≡ are_distinct now.used.now;
 }
 
-abbrev pub fields-any_lacks_values : goal.fields-any_lacks_values-given {0}
-fields-any_lacks_values = record {
-  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
-      Left now.fields.now field-index λ rest.
-        any lacks_values (field_extents rest) ≡ any lacks_values (field_extents now.fields.now);
+abbrev pub gaps-gap_after : goal.gaps-gap_after-given {0}
+gaps-gap_after = record {
+  loop-number = λ now. loops.Counted now.number-iterator-initial now.number-iterator λ number-index.
+      (now.free ≤ now.count)
+      × Left now.used.now number-index λ rest.
+        min now.free (smallest (steps_to now.count now.from) now.count rest)
+        ≡ smallest (steps_to now.count now.from) now.count now.used.now;
 }
 
-abbrev pub fields-best_niche : goal.fields-best_niche-given {0}
-fields-best_niche = record {
-  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
-      (EndsBy now.size now.ends.0 × EndsBy now.size now.ends.1)
-      × Left now.fields.now field-index λ rest.
-        better_end now.size (ends_after_all now.size (niches_of_pair now.ends) (map niche_in rest))
-        ≡ best_niche now.size (map niche_in now.fields.now);
+abbrev pub gaps-greatest_of : goal.gaps-greatest_of-given {0}
+gaps-greatest_of = record {
+  loop-number = λ now. loops.Counted now.number-iterator-initial now.number-iterator λ number-index.
+      Left now.numbers.now number-index
+        λ rest. max now.greatest (largest (λ n. n) rest) ≡ largest (λ n. n) now.numbers.now;
 }
 
-abbrev pub fields-fields_end : goal.fields-fields_end-given {0}
-fields-fields_end = record {
-  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
-      Left now.fields.now field-index λ rest.
-        max now.end (fields_end (map as_slot rest)) ≡ fields_end (map as_slot now.fields.now);
+abbrev pub gaps-has_number : goal.gaps-has_number-given {0}
+gaps-has_number = record {
+  loop-number = λ now. loops.Counted now.number-iterator-initial now.number-iterator λ number-index.
+      Left now.numbers.now number-index
+        λ rest. any (eqb now.wanted) rest ≡ any (eqb now.wanted) now.numbers.now;
 }
 
-abbrev pub fields-first_align : goal.fields-first_align-given {0}
-fields-first_align = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          let extents = field_extents now.fields.now in
-          Left (visits now.fields.now now.order.now) position-at (
-            HasFirstAlign extents
-              (first_align_in (in_memory (case_with 0 (Integer.pos 0) now.order.now 1 extents))));
+abbrev pub gaps-is_consecutive : goal.gaps-is_consecutive-given {0}
+gaps-is_consecutive = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. (index : ℕ) → index < index-at → get_or now.used.now index 0 ≡ index;
 }
 
-abbrev pub fields-largest_align : goal.fields-largest_align-given {0}
-fields-largest_align = record {
-  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
-      Left now.fields.now field-index λ rest.
-        max now.align (largest (λ (it : Extent). it.align) (field_extents rest))
-        ≡ largest (λ (it : Extent). it.align) (field_extents now.fields.now);
-}
-
-abbrev pub fields-place : goal.fields-place-given {0}
-fields-place = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          let extents = field_extents now.args.fields.old in
-          let numbers = visits now.args.fields.old now.order.now in
-          (field_types now.fields.old ≡ field_types now.args.fields.old)
-          × Left numbers position-at (
-              IsPlacing extents (λ number. offset_in extents number now.args.start numbers)
-                now.fields.old now.end);
+abbrev pub gaps-search_gaps : goal.gaps-search_gaps-given {0}
+gaps-search_gaps = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          ((now.best.0 < now.count) × (now.best.1 < now.count))
+          × Left now.used.now index-at λ rest.
+            last_best (gap_score now.count now.greatest)
+              (map (gap_after now.count now.used.now) now.used.now)
+            ≡ last_best (gap_score now.count now.greatest)
+                (now.best ∷ map (gap_after now.count now.used.now) rest);
 }

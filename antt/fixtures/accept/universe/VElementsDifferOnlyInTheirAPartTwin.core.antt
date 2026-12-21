@@ -1,9 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The same statement about one element.
--- Twin of reject/universe/VElementsDifferOnlyInTheirAPart.core.antt.
+-- At i = 0 both elements are u.
 
-ok : (A B : Type 0) (b : B) (c : (y : B) → IsContr {0} (Fiber {0} A B (λ x. b) y)) (u : A) (i : 𝕀)
-  → Path (V i A B (record {0 = λ x. b; 1 = c})) (vin i A B (record {0 = λ x. b; 1 = c}) u b) (vin i A B (record {0 = λ x. b; 1 = c}) u b)
-ok = λ A B b c u (i : 𝕀). ⟨_⟩ vin i A B (record {0 = λ x. b; 1 = c}) u b
+ok : (A B : Type 0) (e : Equiv {0} A B) (u : A) (i : 𝕀) (b c : Sub B [i = 0 ↦ e.0 u]) (Q : V i A B e → Type 0)
+  → [i = 0] → Q (vin i A B e u (out_s b)) → Q (vin i A B e u (out_s c))
+ok = λ A B e u (i : 𝕀) b c Q. λ [i = 0]. λ q. q

@@ -1,90 +1,155 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Every number that a line of a well-formed function reads is a word.
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
-from Rattle.ids.specs.Rows use rows
-from Rattle.mid.specs.Graph use Code, graph, line_of
-from Rattle.mid.specs.Grown use Sized, block_row, no_block
-from Rattle.mid.specs.Shape use InstWords, Shaped, TestWords, Word
-from Rattle.mid.types use Addr, Base, Func, Index, Inst, Operand, Test-Type as Test
-from Rattle.mid_func.specs.Fits use at_row, code_of_lem, get_or-rows, rows_short
-from Rattle.simplify_theory.specs.Uses use All, base, index, of_addr, of_test
-from Rattle.walk_theory.specs.Walked use IsWord, Wordy
-from native.List use get_elem?, get_or, length
-from std.List use List, [], map, ◌∷◌
-from std.Option use some
-from std.Path use ◌≡◌
+-- What the pass's clauses read of support::word and of its casts.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.expand.specs.View use Fair
+from Rattle.expand_theory.specs.Lemmas.Bulk.Widening use Labeled
+from Rattle.expand_theory.specs.Lemmas.Copies.Copy use Ranges, rest_lines
+from Rattle.expand_theory.specs.Lemmas.Written use Looped, copy_lines, copy_rest
+from Rattle.expand_theory.specs.Running use Lines
+from Rattle.ids.types use Label
+from Rattle.lower_build.specs.Emits use Whole
+from Rattle.machine.specs.Sizes use size, width
+from Rattle.machine.types use Size
+from Rattle.mid.specs.Grown use Sized, labeled
+from Rattle.mid.specs.TheConstants use BLOCKS
+from Rattle.mid.types use Func, Index, Reg-Type as Reg
+from Rattle.support.specs.Support use width_of
+from RattleIntegers.Integer use magnitude, negsuc, pos, ℤ, ◌%ℤ◌ as rem_z, ◌-ℤ◌
+from RattleLemmas.Integers use is_non_negative, ltb_by_signs
+from RattleLemmas.Proofs.Integers use +ℤ_cancel, sums, zero-+ℤ
+from RattleLemmas.Proofs.Tests use Passes-ltb, lt_of_Passes-ltb
+from RattleLemmas.Proofs.Widths use to_ℤ-of_ℤ, to_ℤ-pos
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use Fits, FitsSigned, of_ℤ, to_ℤ, w32, w64
+from native.List use length
+from std.Bool use Bool, false, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-is_IsWord : (a : Operand) → Word a → IsWord a
-is_IsWord (Operand.Reg r) h = tt
-is_IsWord (Operand.Imm n) h = h
+pub wide : (s : Size) → width (width_of s) ≡ size s
+wide Size.S32 = refl
+wide Size.S64 = refl
 
-base_IsWord : (b : Base) → IsWord (base b)
-base_IsWord (Base.Reg r) = tt
-base_IsWord Base.Area = omega
+-- an i32 as an i64
+pub widened : (z : ℤ) → FitsSigned w32 z → FitsSigned w64 (to_ℤ w32 (of_ℤ w32 z))
+widened z h = rw (to_ℤ-of_ℤ w32 z h) (record { fits = omega h.fits })
 
-index-IsWord : (i : Index) → IsWord (index i)
-index-IsWord Index.None = omega
-index-IsWord (Index.Scaled r k) = tt
+pub above_zero : (z : ℤ) → ltb_by_signs (pos 0) z ≡ true → 0 < magnitude z
+above_zero (pos n) e = lt_of_Passes-ltb 0 n (rw e tt)
+above_zero (negsuc n) e = omega
 
-addr_words : (a : Addr) (rest : List Operand) → All IsWord rest → All IsWord (of_addr a rest)
-addr_words a rest h = (base_IsWord a.base, (index-IsWord a.index, h))
+pub zero_at_most : (n : ℕ) → ltb_by_signs (pos 0) (pos n) ≡ false → n ≡ 0
+zero_at_most zero e = refl
+zero_at_most (suc n) e = absurd (rw e at (Passes-ltb 0 (suc n) omega))
 
-test_words :
-    (t : Test) (rest : List Operand) → TestWords t → All IsWord rest → All IsWord (of_test t rest)
-test_words (Test.Int c w a b) rest h r = (is_IsWord a h.0, (is_IsWord b h.1, r))
-test_words (Test.Float c g a b) rest h r = (tt, (tt, r))
+-- a count of bytes as a u32
+pub as_u32 : (z : ℤ)
+    → z ≡ pos (magnitude z)
+    → FitsSigned w32 z
+    → Passes (is_non_negative (to_ℤ w32 (of_ℤ w32 z)))
+      × Fits w32 (magnitude (to_ℤ w32 (of_ℤ w32 z)))
+as_u32 (pos n) e h = rw (to_ℤ-of_ℤ w32 (pos n) h) (tt, record { fits = omega h.fits })
+as_u32 (negsuc n) e h = absurd (cc only (sym e))
 
-pub Inst-Wordy : (f : Func) (x : Inst) → InstWords x → Wordy (line_of f x)
-Inst-Wordy f Inst.Nop h = tt
-Inst-Wordy f (Inst.Move d a) h = (is_IsWord a h, tt)
-Inst-Wordy f (Inst.Bin op s d a b) h = (is_IsWord a h.0, (is_IsWord b h.1, tt))
-Inst-Wordy f (Inst.Div op s d a b) h = (is_IsWord a h.0, (is_IsWord b h.1, tt))
-Inst-Wordy f (Inst.Un op s d a) h = (tt, tt)
-Inst-Wordy f (Inst.Zext w d a) h = (tt, tt)
-Inst-Wordy f (Inst.Sext w s d a) h = (tt, tt)
-Inst-Wordy f (Inst.AssumeFits w d a) h = (tt, tt)
-Inst-Wordy f (Inst.AssumeIs d a w) h = (tt, tt)
-Inst-Wordy f (Inst.Set t d) h = test_words t [] h tt
-Inst-Wordy f (Inst.Select t d a b) h =
-    test_words t [ a, b ] h.0 (is_IsWord a h.1, (is_IsWord b h.2, tt))
-Inst-Wordy f (Inst.Lea d a) h = addr_words a [] tt
-Inst-Wordy f (Inst.Load w d a) h = addr_words a [] tt
-Inst-Wordy f (Inst.Store w a v) h = addr_words a [ v ] (is_IsWord v h.0, tt)
-Inst-Wordy f (Inst.Copy d a n apart) h = addr_words d (of_addr a []) (addr_words a [] tt)
-Inst-Wordy f (Inst.Bulk d a x most) h = (tt, (tt, (tt, tt)))
-Inst-Wordy f (Inst.FloatBin op g d a b) h = (tt, (tt, tt))
-Inst-Wordy f (Inst.Lanes op s d a b) h = (is_IsWord a h.0, (is_IsWord b h.1, tt))
-Inst-Wordy f (Inst.Address d at) h = tt
-Inst-Wordy f (Inst.FloatNeg g d a) h = (tt, tt)
-Inst-Wordy f (Inst.IntToFloat g s d a) h = (tt, tt)
-Inst-Wordy f (Inst.FloatToInt g s d a) h = (tt, tt)
-Inst-Wordy f (Inst.FloatToFloat g d a) h = (tt, tt)
-Inst-Wordy f (Inst.Three g d a s c₃) h = (tt, (tt, (tt, tt)))
-Inst-Wordy f (Inst.Block g hi d a s c₃) h = (tt, (tt, (tt, (tt, (tt, (tt, tt))))))
-Inst-Wordy f (Inst.Call g args results) h = tt
-Inst-Wordy f (Inst.Havoc d) h = tt
+-- a label that build::label made had room
+pub room_at :
+    (o : Func) → Sized o → {l : ℕ} → l < BLOCKS → l ≡ o.nblocks → o.nblocks < length o.blocks
+room_at o s l e = omega s.blocks
 
-lines_Wordy : (f : Func) (xs : List Inst)
-    → ((i : ℕ) → i < length xs → InstWords (get_or xs i Inst.Nop))
-    → All Wordy (map (line_of f) xs)
-lines_Wordy f [] h = tt
-lines_Wordy f (x ∷ xs) h = (Inst-Wordy f x (h 0 omega), lines_Wordy f xs λ i l. h (suc i) omega)
+-- a count of bytes as i32 and back
+pub fair_fits : (z : ℤ) → z ≡ pos (magnitude z) → magnitude z < 2 ^ 31 → FitsSigned w32 z
+fair_fits (pos n) e h = record { fits = omega }
+fair_fits (negsuc n) e h = absurd (cc only (sym e))
 
--- every line of a block of a well-formed function
-pub Wordy-of : (f : Func)
-    → Sized f
-    → Shaped f
-    → (b : ℕ) (c : Code) → get_elem? (graph f).blocks b ≡ some c
-    → All Wordy c.0
-Wordy-of f s h b c e =
-    let k = code_of_lem f h.whole b c e in
-    let run = (block_row f b).insts in
-    let w =
-      (h.block_runs b (block_row f b) k.0
-        (at_row f.blocks b no_block (omega (s.blocks, s.nblocks)))).0 in
-    rw k.1 (
-      lines_Wordy f (rows f.insts run) λ i l.
-        let in_run : i < run.len = omega (l, rows_short f.insts run) in
-        rw (get_or-rows f.insts run i Inst.Nop in_run) (h.words.insts (run.first + i) (omega w)))
+pub fair_back : (z : ℤ) → z ≡ pos (magnitude z) → magnitude z < 2 ^ 31 → to_ℤ w32 (of_ℤ w32 z) ≡ z
+fair_back z e h = to_ℤ-of_ℤ w32 z (fair_fits z e h)
+
+zero_minus : (n : ℕ) → pos 0 -ℤ pos (suc n) ≡ negsuc n
+zero_minus n = zero-+ℤ (negsuc n)
+
+-- the negative of such a count
+pub minus_fits : (z : ℤ)
+    → z ≡ pos (magnitude z)
+    → magnitude z < 2 ^ 31
+    → FitsSigned w32 (pos 0 -ℤ to_ℤ w32 (of_ℤ w32 z))
+minus_fits (pos zero) e h = record { fits = omega }
+minus_fits (pos (suc n)) e h =
+    rw (fair_back (pos (suc n)) e h, zero_minus n) (record { fits = omega })
+minus_fits (negsuc n) e h = absurd (cc only (sym e))
+
+-- what the counter of a loop upwards starts from
+pub up_start : (z : ℤ)
+    → z ≡ pos (magnitude z)
+    → 0 < magnitude z
+    → magnitude z < 2 ^ 31
+    → of_ℤ w64 (to_ℤ w32 (of_ℤ w32 (pos 0 -ℤ to_ℤ w32 (of_ℤ w32 z)))) ≡ 2 ^ 64 - magnitude z
+up_start (pos zero) e l h = absurd omega
+up_start (pos (suc n)) e l h =
+    rw (fair_back (pos (suc n)) e h, zero_minus n,
+        to_ℤ-of_ℤ w32 (negsuc n) (record { fits = omega }))
+      refl
+up_start (negsuc n) e l h = absurd (cc only (sym e))
+
+pub of_z_fair : (z : ℤ) → z ≡ pos (magnitude z) → of_ℤ w64 z ≡ magnitude z
+of_z_fair (pos n) e = refl
+of_z_fair (negsuc n) e = absurd (cc only (sym e))
+
+-- the loop and the lines as the theory names their numbers
+pub Looped-is : (o o' : Func) (h : ℕ) (r : Ranges) (f f' b b' : ℕ) (d d' : ℤ) (next : ℕ)
+    → f ≡ f'
+    → b ≡ b'
+    → d ≡ d'
+    → Looped o o' h r f b d next
+    → Looped o o' h r f' b' d' next
+Looped-is o o' h r f f' b b' d d' next e₁ e₂ e₃ x = rw (e₁, e₂, e₃) at x
+
+pub rest-is : (o o' : Func) (r : Ranges) (d : ℤ) (k : ℕ)
+    → d ≡ pos r.whole
+    → k ≡ r.rest
+    → Lines o o' (copy_lines r Index.None d k)
+    → Lines o o' (rest_lines r r.rest)
+rest-is o o' r d k e₁ e₂ x = rw (copy_rest r r.rest) at (rw (e₁, e₂) at x)
+
+-- ---- how long cuts a length
+abbrev pub rest_z : ℕ → ℤ
+rest_z n = to_ℤ w32 (of_ℤ w32 (rem_z (to_ℤ w32 n) (pos 128)))
+
+abbrev pub whole_z : ℕ → ℤ
+whole_z n = to_ℤ w32 (of_ℤ w32 (to_ℤ w32 n -ℤ rest_z n))
+
+pub word_fits : (n : ℕ) → n < 2 ^ 31 → FitsSigned w32 (pos n)
+word_fits n h = record { fits = omega }
+
+pub rest_of : (n : ℕ) → n < 2 ^ 31 → rest_z n ≡ pos (n % 128)
+rest_of n h =
+    rw (to_ℤ-pos w32 n omega, to_ℤ-of_ℤ w32 (pos (n % 128)) (word_fits (n % 128) omega)) refl
+
+minus_pos : (a b : ℕ) → b ≤ a → pos a -ℤ pos b ≡ pos (a - b)
+minus_pos a b l = omega sums
+
+pub sub-fits : (n : ℕ) → n < 2 ^ 31 → FitsSigned w32 (to_ℤ w32 n -ℤ rest_z n)
+sub-fits n h =
+    rw (rest_of n h, to_ℤ-pos w32 n omega, minus_pos n (n % 128) omega)
+      (word_fits (n - n % 128) omega)
+
+pub whole_of : (n : ℕ) → n < 2 ^ 31 → whole_z n ≡ pos (n - n % 128)
+whole_of n h =
+    rw (to_ℤ-of_ℤ w32 _ (sub-fits n h), rest_of n h, to_ℤ-pos w32 n omega)
+      (minus_pos n (n % 128) omega)
+
+pub Fair-long : (dst src : Reg) (n : ℕ) (apart : Bool)
+    → 128 < n
+    → n < 2 ^ 31
+    → Fair (record { dst = dst; src = src; whole = whole_z n; rest = rest_z n; apart = apart })
+Fair-long dst src n apart big small =
+    rw (whole_of n small, rest_of n small)
+      (record { multiple = omega; some = omega; few = omega; small = omega }, refl, refl)
+
+pub new_label : (o o' : Func) (l : Label)
+    → Sized o
+    → l.id < BLOCKS
+    → (Whole o' → (o' ≡ labeled o) × (l.id ≡ o.nblocks))
+    → Labeled o o' l
+new_label o o' l sized near is whole =
+    ((is whole).0, (is whole).1, room_at o sized near (is whole).1)

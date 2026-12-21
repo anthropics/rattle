@@ -1,15 +1,9 @@
--- expect: reject [BoundaryMismatch] p
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Type-directed conversion compares two elements of A [φ ↦ u] through out_s with the type's
--- boundary: under φ they are both u, but in a branch where φ does not hold two distinct neutrals
--- y1, y2 stay distinct — the subtype is NOT a subsingleton outright. (The negative side of
--- accept/cubical/SubtypeEqualityUnderItsFace.)
-n1 : (A B : Type 0) (i : 𝕀) (u : [i = 0] → A) (y1 y2 : Sub A [i = 0 ↦ u *]) (k : Sub A [i = 0 ↦ u *] → B) → B
-n1 = λ A B (i : 𝕀) u y1 y2 k. k y1
+-- in_s t is an element of a cubical subtype only if t is the prescribed element under EACH disjunct of its cofibration
+-- (docs/kernel/theory.md, J6). Under i = 0 and under j = 0, out_s w is a. Under k = 0 nothing is known of it.
+-- Accepted where w is a under all three: accept/cubical/ElementOffItsSubtypeUnderAThirdDisjunctTwin.core.antt.
 
-n2 : (A B : Type 0) (i : 𝕀) (u : [i = 0] → A) (y1 y2 : Sub A [i = 0 ↦ u *]) (k : Sub A [i = 0 ↦ u *] → B) → B
-n2 = λ A B (i : 𝕀) u y1 y2 k. k y2
-
-p : (A B : Type 0) (i : 𝕀) (u : [i = 0] → A) (y1 y2 : Sub A [i = 0 ↦ u *]) (k : Sub A [i = 0 ↦ u *] → B) → Path B (n1 A B i u y1 y2 k) (n2 A B i u y1 y2 k)
-p = λ A B (i : 𝕀) u y1 y2 k. ⟨_⟩ n1 A B i u y1 y2 k
+bad : (A : Type 0) (a : A) (i j k : 𝕀) → Sub A [i = 0 ∨ j = 0 ↦ a] → Sub A [i = 0 ∨ j = 0 ∨ k = 0 ↦ a]
+bad = λ A a (i j k : 𝕀) w. in_s (out_s w)

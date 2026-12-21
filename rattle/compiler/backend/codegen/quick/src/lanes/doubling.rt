@@ -1,22 +1,20 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Work on a vector of eight bytes is half of the work on one that has its lanes twice.
+//! Where a lane depends only on the lanes in its place, work on a vector is work on each half.
 
-ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
-ghost { from Rattle.flat.specs.Internal.Holding use IsBacked, StaysListed };
 ghost {
-  from Rattle.flat.specs.Internal.Operating.Doubling use Doubles, Fits, IsBrief, IsHalf, twice_made
+  from Rattle.flat.specs.Internal.Operating.Halving use
+    Fits, IsDouble, IsEven, IsShort, IsSplat, IsSplit, IsThirtyTwo, Splits, half_made, half_side,
+    split_side
 };
-ghost { from Rattle.flat.specs.Internal.Operating.Sides use SideExists };
 ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::data::{Lowerer, several};
+use crate::data::halves::FOUR_WORDS;
+use crate::data::{halves, several};
 use crate::lanes::sides::Side;
 use crate::lanes::tasks::{Each, Recipe};
-use crate::lanes::{casts, integers, threes};
-use flat_ir::Kind;
-use mir::BinaryOp::{BitAnd, BitOr, BitXor, Shl, Shr};
+use flat_ir::NONE;
 
 pub fn fits(each: Each, made: Side, a: Side, b: Side, c: Side) -> bool
     ensures { IsTrue result → Fits each made a b c }
@@ -24,111 +22,128 @@ pub fn fits(each: Each, made: Side, a: Side, b: Side, c: Side) -> bool
     matches!(
         each,
         Each::Computes(_) | Each::Tests(_) | Each::Selects | Each::Fuses
-    ) && is_brief(made)
-        && is_half(a, made)
-        && is_half(b, made)
-        && is_half(c, made)
+    ) && is_thirty_two(made)
+        && is_double(a, made)
+        && is_double(b, made)
+        && is_double(c, made)
+}
+
+/// Both halves are then the same.
+#[total]
+pub fn is_splat(each: Each, made: Side, a: Side) -> bool
+    ensures { IsTrue result → IsSplat each made a }
+{
+    matches!(each, Each::Computes(Recipe::Copies)) && a.count == 0 && a.lane.size == made.lane.size
 }
 
 #[total]
-fn is_brief(side: Side) -> bool
-    ensures { IsTrue result → IsBrief side }
+pub fn is_thirty_two(side: Side) -> bool
+    ensures { IsTrue result → IsThirtyTwo side }
 {
     matches!(
         (side.lane.size, side.count),
-        (1, 8 | 16) | (2, 4 | 8) | (4, 2 | 4) | (8, 2)
+        (1, 32) | (2, 16) | (4, 8) | (8, 4)
     )
 }
 
-fn is_half(side: Side, made: Side) -> bool
-    ensures { IsTrue result → IsHalf side made }
+pub fn is_double(side: Side, made: Side) -> bool
+    ensures { IsTrue result → IsDouble side made }
 {
     side.count == 0
         || side.count == made.count
-            && is_brief(side)
-            && side.value.ty == several::words(side.count * side.lane.size)
-}
-
-/// Whether some side has eight bytes, and the longer work is done at once. For a few lanes, the way to
-/// a vector register and back costs more than it saves.
-pub fn pays(l: &Lowerer, each: Each, made: Side, a: Side, b: Side, c: Side) -> bool {
-    if needs_constants(l, each, a, b) {
-        return false;
-    }
-    let (made, a, b, c) = (longer(made), longer(a), longer(b), longer(c));
-    (made.value.ty.size == 16 || a.value.ty.size == 16)
-        && made.count / 2 >= fewest(each)
-        && (casts::keeps(each, made, a)
-            || casts::widens(each, made, a)
-            || casts::narrows(each, made, a)
-            || casts::takes_magnitudes(each, made, a)
-            || integers::operator(each, made, a, b).is_some()
-            || integers::test(each, made, a, b).is_some()
-            || threes::selects(each, made, a, b, c))
-}
-
-/// Lanes of their own know a constant, and are shifted by it.
-fn needs_constants(l: &Lowerer, each: Each, a: Side, b: Side) -> bool {
-    match each {
-        Each::Computes(Recipe::Binary(Shl(_) | Shr(_))) => b.count != 0,
-        Each::Computes(Recipe::Copies) => {
-            let made_by = l.b.ops.as_slice().get(a.value.at as usize);
-            matches!(made_by, Some(it) if it.kind == Kind::Constant)
-        }
-        _ => false,
-    }
-}
-
-#[total]
-fn fewest(each: Each) -> u32 {
-    match each {
-        Each::Computes(Recipe::Binary(BitAnd | BitOr | BitXor)) => 8,
-        _ => 4,
-    }
-}
-
-/// Its form once it is doubled.
-fn longer(side: Side) -> Side {
-    if side.count == 0 {
-        return side;
-    }
-    let count = side.count.saturating_mul(2);
-    let ty = several::words(count.saturating_mul(side.lane.size));
-    Side {
-        value: ty.at(side.value.at),
-        count,
-        ..side
-    }
+            && side.lane.size == made.lane.size
+            && side.value.ty == FOUR_WORDS
 }
 
 #[total]
 pub fn of_result(made: Side) -> Side
-    requires { IsBrief made }
-    ensures { result ≡ twice_made made }
+    ensures { result ≡ half_made made }
 {
     Side {
-        count: made.count + made.count,
+        count: made.count / 2,
         ..made
     }
 }
 
-/// A scalar stays as it is.
-pub fn twice<level l>(l: &mut Lowerer, side: Side, made: Side) -> Side
-where
-    l >= 1,
-    logic l
-    requires { IsBacked l.old × SideExists l.old side × IsHalf side made }
-    ensures meaning { Doubles l.old l.new side result }
-    ensures exists { StaysListed l.old l.new × SideExists l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
+/// A scalar is in both.
+pub fn half(side: Side, index: u32) -> Side
+    requires { index < 2 }
+    ensures { result ≡ half_side side index }
 {
-    if side.count == 0 {
-        return side;
-    }
-    let words = side.count * side.lane.size / 8;
+    let value = if side.count == 0 {
+        side.value
+    } else {
+        halves::half(side.value, index)
+    };
     Side {
-        value: several::joined(l, words, side.value, side.value),
-        count: side.count + side.count,
+        value,
+        count: side.count / 2,
+        ..side
+    }
+}
+
+/// Whether it has more than `least` bytes on some side, and lanes of any sizes.
+pub fn splits(each: Each, least: u32, made: Side, a: Side, b: Side, c: Side) -> bool
+    requires { IsShort made × IsShort a × IsShort b × IsShort c }
+    ensures { IsTrue result → Splits each made a b c }
+{
+    matches!(
+        each,
+        Each::Computes(_) | Each::Tests(_) | Each::Selects | Each::Fuses
+    ) && bytes(made).max(bytes(a)).max(bytes(b)).max(bytes(c)) > least
+        && is_even(made)
+        && is_split(a, made)
+        && is_split(b, made)
+        && is_split(c, made)
+}
+
+#[inline(always)]
+pub fn bytes(side: Side) -> u32
+    requires { IsShort side }
+    ensures { result ≡ side.count * side.lane.size }
+{
+    side.count * side.lane.size
+}
+
+fn is_even(side: Side) -> bool
+    requires { IsShort side }
+    ensures { IsTrue result → IsEven side }
+{
+    let size = bytes(side);
+    0 < side.count && side.count % 2 == 0 && 0 < side.lane.size && 0 < size && size % 16 == 0
+}
+
+fn is_split(side: Side, made: Side) -> bool
+    requires { IsShort side }
+    ensures { IsTrue result → IsSplit side made }
+{
+    side.count == 0
+        || side.count == made.count
+            && is_even(side)
+            && side.value.ty == several::words(bytes(side))
+            && side.value.at < NONE - 2
+}
+
+/// Whether it has so many bytes, and halves.
+pub fn is_halved(side: Side, size: u32) -> bool
+    requires { IsShort side }
+    ensures { IsTrue result → IsSplit side side × IsEven side }
+{
+    bytes(side) == size && is_even(side) && is_split(side, side)
+}
+
+pub fn part(side: Side, index: u32) -> Side
+    requires { index < 2 }
+    ensures { result ≡ split_side side index }
+{
+    let value = if side.count == 0 {
+        side.value
+    } else {
+        several::part(side.value, index)
+    };
+    Side {
+        value,
+        count: side.count / 2,
         ..side
     }
 }

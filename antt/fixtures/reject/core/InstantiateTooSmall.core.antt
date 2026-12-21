@@ -1,9 +1,12 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [UnboundName] a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A level-polymorphic definition instantiated at a level that makes its type demand Type 0 : Type 0.
-up {α} : Type (α + 1)
-up = Type α
+-- A definition may mention only definitions admitted before it: `b` is
+-- defined below `a`, so inside `a` it is an unbound name. Reordering the two makes the file
+-- check (that is the twin: accept/core/LaterNameTwin.core.antt).
 
-bad : Type 0
-bad = up {0}
+a : Type 1
+a = b
+
+b : Type 1
+b = Type 0

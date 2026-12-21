@@ -1,496 +1,455 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2026 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Patrick Massot
+-- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Definitions about topological groups
---
--- In this file we define mixin classes `ContinuousInv`, `IsTopologicalGroup`, and `ContinuousDiv`,
--- as well as their additive versions.
---
--- These classes say that the corresponding operations are continuous:
---
--- - `ContinuousInv G` says that `λ a. a ⁻¹` is continuous on `G`;
--- - `IsTopologicalGroup G` says that multiplication is continuous on `G × G` and inversion
---   `λ a. a ⁻¹` is continuous on `G`;
--- - `ContinuousDiv G` says that `◌/◌` is continuous on `G`.
---
--- For groups, `ContinuousDiv G` is equivalent to `IsTopologicalGroup G`,
--- but we use the additive version `ContinuousSub` for types like `ℝ≥0`,
--- where subtraction is not given by `a - b ≡ a + (- b)`.
---
--- We also provide convenience lemmas like `ContinuousAt.neg`.
+-- # Properly discontinuous actions of subgroups
 
-from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_subtraction_monoid, Group
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, div-eq-mul-inv, sub-eq-add-neg
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, Monoid-to_mul_one_class, MulOne-to_mul
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_div, Pi-has_inv, Pi-has_neg, Pi-has_sub
-from mathlib.Data.Set.Defs use Set
-from mathlib.Instances.Parts.Algebra use fields
-from mathlib.Order.Filter.Defs use Filter, Tendsto, Tendstoᵖ
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-add_action_set, Set-mul_action_set
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
+from mathlib.Algebra.Group.Subgroup.Actions use
+    AddSubgroup-add_action_subtype_mem, Subgroup-mul_action_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Lattice use
+    AddSubgroup-complete_lattice, AddSubgroup-has_min, Subgroup-complete_lattice, Subgroup-has_min,
+    Subgroup-has_top
+from mathlib.Algebra.Group.Submonoid.MulAction use
+    AddSubmonoid-has_vadd_subtype_mem, Submonoid-has_smul_subtype_mem
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Data.Fintype.OfMap.Fintype
+use mathlib.Data.Set.Finite.Basic.BijOn
+use mathlib.Data.Set.Function.InjOn
+from mathlib.GroupTheory.Coset.Card use
+    QuotientAddGroup-fintype_quotient_right_rel, QuotientGroup-fintype_quotient_right_rel
+use mathlib.GroupTheory.Coset.Card.QuotientAddGroup
+from mathlib.GroupTheory.Coset.Defs use QuotientGroup-has_quotient_subgroup
+use mathlib.GroupTheory.Coset.Defs.QuotientGroup
+from mathlib.GroupTheory.Index use
+    AddSubgroup-IsFiniteRelIndex-to_finite_index_add_subgroup_of,
+    Subgroup-IsFiniteRelIndex-to_finite_index_subgroup_of, Subgroup-fintype_quotient_of_finite_index
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddAction, AddAction-to_add_semigroup_action, AddGroup, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddSemigroupAction-to_vadd, AddSubgroup, AddSubgroup-add_subgroup_class, AddSubgroup-coded,
+    AddSubgroup-partial_order, AddSubgroup-set_like, AddSubgroup-set_like-coe,
+    AddSubgroup-set_like-sort, AddSubgroup-to_add_group, AddSubgroup-zero,
+    AddSubgroupClass-to_add_submonoid_class, AddSubmonoidClass-to_add_monoid, AddZero-to_add,
+    AddZeroClass-to_add_zero, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
+    HasQuotient-Quotient-coded, InvOneClass-to_inv, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MulAction, MulAction-to_semigroup_action, MulOne-to_mul, MulOneClass-to_mul_one,
+    NegZeroClass-to_neg, SemigroupAction-to_smul, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, Subgroup, Subgroup-coded, Subgroup-one,
+    Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe, Subgroup-set_like-sort,
+    Subgroup-subgroup_class, Subgroup-to_group, SubgroupClass-to_submonoid_class,
+    SubmonoidClass-to_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-neg_cancel_right,
+    add-vadd, mul-smul, neg-add_cancel_right, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, Div, Enc, Inv, Mere, Neg, Sub, by_prf, fun_ext, mere, subst, sym, Σ_coded, Ω, -◌, ◌-◌,
-    ◌/◌, ◌⁻¹, ⟪◌⟫
-from mathlib.Topology.Algebra.Monoid.Defs use
-    ContinuousAdd, ContinuousMul, continuous-add, continuous-mul
-from mathlib.Topology.Constructions.SumProd use
-    Prod-topological_space, continuous-fst, continuous-snd
-from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
-from mathlib.Topology.Defs.Filter use
-    ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ, 𝓝◌
-pub mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use comp₂
-  pub from mathlib.Topology.Continuous.Continuous use comp, tendsto
-pub mod ContinuousOn where
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_mk-nhds
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- Basic hypothesis to talk about a topological additive group. A topological additive group
--- over `M`, for example, is obtained by requiring the instances `AddGroup M` and
--- `ContinuousAdd M` and `ContinuousNeg M`.
-pub record ContinuousNeg {ℓ} (G : Type ℓ) ⦃tG : TopologicalSpace G⦄ ⦃negG : Neg G⦄ : Type ℓ where
-  pub continuous_neg' : Continuous λ (a : G). - a
-
-abbrev pub ContinuousNegᵖ {ℓ} : (G : Type ℓ) ⦃tG : TopologicalSpace G⦄ ⦃negG : Neg G⦄ → Ω
-ContinuousNegᵖ G = ⟪ ContinuousNeg G ⟫
-
-pub mod ContinuousNeg {ℓ} {G : Type ℓ} ⦃tG : TopologicalSpace G⦄ ⦃negG : Neg G⦄ where
-  instance abbrev pub encodes : Enc (ContinuousNeg G)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere : Mere (ContinuousNeg G)
-  mere = Root.mere λ x _ _. x
-
-  pub mk : (continuous_neg : Continuous λ (a : G). - a) → ContinuousNeg G
-  mk continuous_neg = record { continuous_neg' = continuous_neg }
-
-pub from ContinuousNeg use encodes as ContinuousNeg-encodes, mere as ContinuousNeg-mere
-
-pub continuous-neg {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃negG : Neg G⦄ ⦃i : ContinuousNeg G⦄
-    → Continuous λ (a : G). - a
-continuous-neg ⦃i⦄ = i.continuous_neg'
-
--- Basic hypothesis to talk about a topological group. A topological group over `M`, for example,
--- is obtained by requiring the instances `Group M` and `ContinuousMul M` and
--- `ContinuousInv M`.
-pub record ContinuousInv {ℓ} (G : Type ℓ) ⦃tG : TopologicalSpace G⦄ ⦃invG : Inv G⦄ : Type ℓ where
-  pub continuous_inv' : Continuous λ (a : G). a ⁻¹
-
-abbrev pub ContinuousInvᵖ {ℓ} : (G : Type ℓ) ⦃tG : TopologicalSpace G⦄ ⦃invG : Inv G⦄ → Ω
-ContinuousInvᵖ G = ⟪ ContinuousInv G ⟫
-
-pub mod ContinuousInv {ℓ} {G : Type ℓ} ⦃tG : TopologicalSpace G⦄ ⦃invG : Inv G⦄ where
-  instance abbrev pub encodes : Enc (ContinuousInv G)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere : Mere (ContinuousInv G)
-  mere = Root.mere λ x _ _. x
-
-  pub mk : (continuous_inv : Continuous λ (a : G). a ⁻¹) → ContinuousInv G
-  mk continuous_inv = record { continuous_inv' = continuous_inv }
-
-pub from ContinuousInv use encodes as ContinuousInv-encodes, mere as ContinuousInv-mere
-
-pub continuous-inv {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃invG : Inv G⦄ ⦃i : ContinuousInv G⦄
-    → Continuous λ (a : G). a ⁻¹
-continuous-inv ⦃i⦄ = i.continuous_inv'
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    -- If a function converges to a value in a multiplicative topological group, then its inverse
-    -- converges to the inverse of this value.
-    -- For the version in topological groups with zero (including topological fields)
-    -- assuming additionally that the limit is nonzero, use `Tendsto.inv₀`.
-    pub inv :
-        ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : α → G} {l : Filter α} {y : G}
-        (h : Tendsto f l (𝓝 y))
-        → Tendsto (λ x. (f x) ⁻¹) l (𝓝 (y ⁻¹))
-    inv h = grind (continuous-inv, Continuous.tendsto, comp)
-
-    -- If a function converges to a value in an additive topological group, then its
-    -- negation converges to the negation of this value.
-    pub neg :
-        ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : α → G} {l : Filter α} {y : G}
-        (h : Tendsto f l (𝓝 y))
-        → Tendsto (λ x. - f x) l (𝓝 (- y))
-    neg h = grind (continuous-neg, Continuous.tendsto, comp)
-
-pub mod Continuous where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub neg :
-        ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} (hf : Continuous f) → Continuous (- f)
-    neg hf = comp continuous-neg hf
-
-    pub inv :
-        ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} (hf : Continuous f) → Continuous (f ⁻¹)
-    inv hf = grind (continuous-inv, comp)
-
-    pub fun-inv : ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} (hf : Continuous f)
-        → Continuous λ (i : X). (f i) ⁻¹
-    fun-inv hf = comp continuous-inv hf
-
-    pub fun-neg : ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} (hf : Continuous f)
-        → Continuous λ (i : X). - f i
-    fun-neg hf = comp continuous-neg hf
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub inv :
-        ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x)
-        → ContinuousWithinAt (f ⁻¹) s x
-    unfolding ContinuousWithinAtᵖ
-    inv hf = grind Tendsto.inv
-
-    pub neg :
-        ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x)
-        → ContinuousWithinAt (- f) s x
-    unfolding ContinuousWithinAtᵖ Tendstoᵖ
-    neg hf = Tendsto.neg hf
-
-    pub fun-neg :
-        ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x)
-        → ContinuousWithinAt (λ i. - f i) s x
-    fun-neg hf = neg hf
-
-    pub fun-inv :
-        ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x)
-        → ContinuousWithinAt (λ i. (f i) ⁻¹) s x
-    fun-inv hf = inv hf
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub neg : ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} {x : X} (hf : ContinuousAt f x)
-        → ContinuousAt (- f) x
-    unfolding ContinuousAtᵖ Tendstoᵖ
-    neg hf = Tendsto.neg hf
-
-    pub inv : ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} {x : X} (hf : ContinuousAt f x)
-        → ContinuousAt (f ⁻¹) x
-    unfolding ContinuousAtᵖ
-    inv hf = grind Tendsto.inv
-
-    pub fun-inv : ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} {x : X} (hf : ContinuousAt f x)
-        → ContinuousAt (λ i. (f i) ⁻¹) x
-    fun-inv hf = inv hf
-
-    pub fun-neg : ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} {x : X} (hf : ContinuousAt f x)
-        → ContinuousAt (λ i. - f i) x
-    fun-neg hf = neg hf
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    mod _ ⦃invG : Inv G⦄ ⦃ciG : ContinuousInv G⦄ {f : X → G} {s : Set X}
-        (hf : ContinuousOn f s) where
-      pub inv : ContinuousOn (f ⁻¹) s
-      inv = fold λ x hx. ContinuousWithinAt.inv (ContinuousOn.unfold hf x hx)
-
-      pub fun-inv : ContinuousOn (λ i. (f i) ⁻¹) s
-      fun-inv = inv
-
-    mod _ ⦃negG : Neg G⦄ ⦃cnG : ContinuousNeg G⦄ {f : X → G} {s : Set X}
-        (hf : ContinuousOn f s) where
-      pub neg : ContinuousOn (- f) s
-      neg = fold λ y hy. ContinuousWithinAt.neg (ContinuousOn.unfold hf y hy)
-
-      pub fun-neg : ContinuousOn (λ i. - f i) s
-      fun-neg = neg
-
--- A topological (additive) group is a group in which the addition and negation operations are
--- continuous.
-pub record IsTopologicalAddGroup {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃gG : AddGroup G⦄ : Type ℓ where
-  pub to_continuous_add : ContinuousAdd G
-  pub open to_continuous_add use *
-  pub to_continuous_neg : ContinuousNeg G
-  pub open to_continuous_neg use *
-
-abbrev pub IsTopologicalAddGroupᵖ {ℓ} :
-    (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄ → Ω
-IsTopologicalAddGroupᵖ G = ⟪ IsTopologicalAddGroup G ⟫
-
-pub mod IsTopologicalAddGroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄ where
-    instance abbrev pub encodes : Enc (IsTopologicalAddGroup G)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsTopologicalAddGroup G)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : ⦃to_continuous_add : ContinuousAdd G⦄ ⦃to_continuous_neg : ContinuousNeg G⦄
-        → IsTopologicalAddGroup G
-    mk ⦃to_continuous_add⦄ ⦃to_continuous_neg⦄ = record {
-      to_continuous_add = to_continuous_add;
-      to_continuous_neg = to_continuous_neg;
-    }
-
-pub from IsTopologicalAddGroup use
-    encodes as IsTopologicalAddGroup-encodes, mere as IsTopologicalAddGroup-mere
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-    ⦃i : IsTopologicalAddGroup G⦄ where
-  instance pub IsTopologicalAddGroup-to_continuous_add : ContinuousAdd G
-  IsTopologicalAddGroup-to_continuous_add = i.to_continuous_add
-
-  instance pub IsTopologicalAddGroup-to_continuous_neg : ContinuousNeg G
-  IsTopologicalAddGroup-to_continuous_neg = i.to_continuous_neg
-
--- A topological group is a group in which the multiplication and inversion operations are
--- continuous.
-pub record IsTopologicalGroup {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃gG : Group G⦄ : Type ℓ where
-  pub to_continuous_mul : ContinuousMul G
-  pub open to_continuous_mul use *
-  pub to_continuous_inv : ContinuousInv G
-  pub open to_continuous_inv use *
-
-abbrev pub IsTopologicalGroupᵖ {ℓ} :
-    (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄ → Ω
-IsTopologicalGroupᵖ G = ⟪ IsTopologicalGroup G ⟫
-
-pub mod IsTopologicalGroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄ where
-    instance abbrev pub encodes : Enc (IsTopologicalGroup G)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsTopologicalGroup G)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : ⦃to_continuous_mul : ContinuousMul G⦄ ⦃to_continuous_inv : ContinuousInv G⦄
-        → IsTopologicalGroup G
-    mk ⦃to_continuous_mul⦄ ⦃to_continuous_inv⦄ = record {
-      to_continuous_mul = to_continuous_mul;
-      to_continuous_inv = to_continuous_inv;
-    }
-
-pub from IsTopologicalGroup use
-    encodes as IsTopologicalGroup-encodes, mere as IsTopologicalGroup-mere
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-    ⦃i : IsTopologicalGroup G⦄ where
-  instance pub IsTopologicalGroup-to_continuous_mul : ContinuousMul G
-  IsTopologicalGroup-to_continuous_mul = i.to_continuous_mul
-
-  instance pub IsTopologicalGroup-to_continuous_inv : ContinuousInv G
-  IsTopologicalGroup-to_continuous_inv = i.to_continuous_inv
-
--- A class saying that `λ (p : G × G). p.0 - p.1` is a continuous function. This property
--- automatically holds for topological additive groups but it also holds, e.g., for `ℝ≥0`.
-pub record ContinuousSub {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃subG : Sub G⦄
-    : Type ℓ where
-  pub continuous_sub' : Continuous λ (p : G × G). p.0 - p.1
-
-abbrev pub ContinuousSubᵖ {ℓ} :
-    (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃subG : Sub G⦄ → Ω
-ContinuousSubᵖ G = ⟪ ContinuousSub G ⟫
-
-pub mod ContinuousSub {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃subG : Sub G⦄ where
-  instance abbrev pub encodes : Enc (ContinuousSub G)
-  encodes = by_prf λ x _ _. x
-
-  pub mk : (continuous_sub : Continuous λ (p : G × G). p.0 - p.1) → ContinuousSub G
-  mk continuous_sub = record { continuous_sub' = continuous_sub }
-
-pub from ContinuousSub use encodes as ContinuousSub-encodes
-
-pub continuous-sub {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃subG : Sub G⦄ ⦃i : ContinuousSub G⦄
-    → Continuous λ (p : G × G). p.0 - p.1
-continuous-sub ⦃i⦄ = i.continuous_sub'
-
--- A class saying that `λ (p : G × G). p.0 / p.1` is a continuous function. This property
--- automatically holds for topological groups. Lemmas using this class have primes. The unprimed
--- version is for `GroupWithZero`.
-pub record ContinuousDiv {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃divG : Div G⦄
-    : Type ℓ where
-  pub continuous_div'' : Continuous λ (p : G × G). p.0 / p.1
-
-abbrev pub ContinuousDivᵖ {ℓ} :
-    (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃divG : Div G⦄ → Ω
-ContinuousDivᵖ G = ⟪ ContinuousDiv G ⟫
-
-pub mod ContinuousDiv {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃divG : Div G⦄ where
-  instance abbrev pub encodes : Enc (ContinuousDiv G)
-  encodes = by_prf λ x _ _. x
-
-  pub mk : (continuous_div' : Continuous λ (p : G × G). p.0 / p.1) → ContinuousDiv G
-  mk continuous_div' = record { continuous_div'' = continuous_div' }
-
-pub from ContinuousDiv use encodes as ContinuousDiv-encodes
-
-pub continuous-div' {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃divG : Div G⦄ ⦃i : ContinuousDiv G⦄
-    → Continuous λ (p : G × G). p.0 / p.1
-continuous-div' ⦃i⦄ = i.continuous_div''
-
-pub mod IsTopologicalAddGroup where
-  instance pub to_continuous_sub {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄
-      → ContinuousSub G
-  to_continuous_sub = ContinuousSub.mk (
-      subst Continuous (sym (fun_ext λ p. sub-eq-add-neg p.0 p.1)) (
-        Continuous.comp₂ continuous-add continuous-fst
-          (Continuous.comp continuous-neg continuous-snd)))
-
-pub from IsTopologicalAddGroup use to_continuous_sub as IsTopologicalAddGroup-to_continuous_sub
-
-pub mod IsTopologicalGroup where
-  instance pub to_continuous_div {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄
-      → ContinuousDiv G
-  to_continuous_div = ContinuousDiv.mk (
-      subst Continuous (sym (fun_ext λ p. div-eq-mul-inv p.0 p.1)) (
-        Continuous.comp₂ continuous-mul continuous-fst
-          (Continuous.comp continuous-inv continuous-snd)))
-
-pub from IsTopologicalGroup use to_continuous_div as IsTopologicalGroup-to_continuous_div
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub sub :
-        ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : α → G} {l : Filter α} {a b : G}
-        (hf : Tendsto f l (𝓝 a)) (hg : Tendsto g l (𝓝 b))
-        → Tendsto (λ x. f x - g x) l (𝓝 (a - b))
-    sub {a} {b} hf hg = comp (Continuous.tendsto continuous-sub (a, b)) (prod_mk-nhds hf hg)
-
-    pub div' :
-        ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : α → G} {l : Filter α} {a b : G}
-        (hf : Tendsto f l (𝓝 a)) (hg : Tendsto g l (𝓝 b))
-        → Tendsto (λ x. f x / g x) l (𝓝 (a / b))
-    div' {a} {b} hf hg = comp (Continuous.tendsto continuous-div' (a, b)) (prod_mk-nhds hf hg)
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    mod _ ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : X → G} {x : X} (hf : ContinuousAt f x)
-        (hg : ContinuousAt g x) where
-      pub div' : ContinuousAt (f / g) x
-      unfolding ContinuousAtᵖ
-      div' = Tendsto.div' hf hg
-
-      pub fun-div' : ContinuousAt (λ i. f i / g i) x
-      fun-div' = div'
-
-    mod _ ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : X → G} {x : X} (hf : ContinuousAt f x)
-        (hg : ContinuousAt g x) where
-      pub sub : ContinuousAt (f - g) x
-      unfolding ContinuousAtᵖ
-      sub = Tendsto.sub hf hg
-
-      pub fun-sub : ContinuousAt (λ i. f i - g i) x
-      fun-sub = sub
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub sub :
-        ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x) (hg : ContinuousWithinAt g s x)
-        → ContinuousWithinAt (f - g) s x
-    unfolding ContinuousWithinAtᵖ
-    sub hf hg = Tendsto.sub hf hg
-
-    pub div' :
-        ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x) (hg : ContinuousWithinAt g s x)
-        → ContinuousWithinAt (f / g) s x
-    unfolding ContinuousWithinAtᵖ
-    div' hf hg = Tendsto.div' hf hg
-
-    pub fun-div' :
-        ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x) (hg : ContinuousWithinAt g s x)
-        → ContinuousWithinAt (λ i. f i / g i) s x
-    fun-div' hf hg = div' hf hg
-
-    pub fun-sub :
-        ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : X → G} {s : Set X} {x : X}
-        (hf : ContinuousWithinAt f s x) (hg : ContinuousWithinAt g s x)
-        → ContinuousWithinAt (λ i. f i - g i) s x
-    unfolding ContinuousWithinAtᵖ
-    fun-sub hf hg = Tendsto.sub hf hg
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub sub :
-        ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : X → G} {s : Set X} (hf : ContinuousOn f s)
-        (hg : ContinuousOn g s)
-        → ContinuousOn (f - g) s
-    sub hf hg =
-        fold
-          λ y hy. ContinuousWithinAt.sub (ContinuousOn.unfold hf y hy) (ContinuousOn.unfold hg y hy)
-
-    pub div' :
-        ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : X → G} {s : Set X} (hf : ContinuousOn f s)
-        (hg : ContinuousOn g s)
-        → ContinuousOn (f / g) s
-    div' hf hg =
-        fold λ x hx.
-          ContinuousWithinAt.div' (ContinuousOn.unfold hf x hx) (ContinuousOn.unfold hg x hx)
-
-    pub fun-div' :
-        ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : X → G} {s : Set X} (hf : ContinuousOn f s)
-        (hg : ContinuousOn g s)
-        → ContinuousOn (λ i. f i / g i) s
-    fun-div' hf hg = div' hf hg
-
-    pub fun-sub :
-        ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : X → G} {s : Set X} (hf : ContinuousOn f s)
-        (hg : ContinuousOn g s)
-        → ContinuousOn (λ i. f i - g i) s
-    fun-sub hf hg = fold λ y hy.
-        ContinuousWithinAt.fun-sub (ContinuousOn.unfold hf y hy) (ContinuousOn.unfold hg y hy)
-
-pub mod Continuous where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    mod _ ⦃divG : Div G⦄ ⦃cdG : ContinuousDiv G⦄ {f g : X → G} (hf : Continuous f)
-        (hg : Continuous g) where
-      pub div' : Continuous (f / g)
-      div' = record { is_open_preimage' = (comp₂ continuous-div' hf hg).is_open_preimage' }
-
-      pub fun-div' : Continuous λ (i : X). f i / g i
-      fun-div' = comp₂ continuous-div' hf hg
-
-    mod _ ⦃subG : Sub G⦄ ⦃csG : ContinuousSub G⦄ {f g : X → G} (hf : Continuous f)
-        (hg : Continuous g) where
-      pub sub : Continuous (f - g)
-      sub = record { is_open_preimage' = (comp₂ continuous-sub hf hg).is_open_preimage' }
-
-      pub fun-sub : Continuous λ (i : X). f i - g i
-      fun-sub = comp₂ continuous-sub hf hg
-
--- ── rulesets
-pub ruleset fun_prop = (Continuous.div', Continuous.fun-div', ContinuousWithinAt.sub,
-    continuous-inv, continuous-neg, ContinuousWithinAt.inv, ContinuousOn.inv, ContinuousAt.div',
-    ContinuousAt.fun-div', ContinuousWithinAt.div', ContinuousWithinAt.fun-div', Continuous.sub,
-    ContinuousWithinAt.neg, ContinuousWithinAt.fun-sub, ContinuousOn.sub, ContinuousAt.sub,
-    ContinuousAt.fun-sub, ContinuousAt.neg, ContinuousAt.inv, ContinuousAt.fun-inv, Continuous.neg,
-    Continuous.fun-sub, ContinuousOn.fun-inv, ContinuousOn.div', ContinuousOn.fun-div',
-    ContinuousOn.neg, Continuous.inv, Continuous.fun-inv, ContinuousOn.fun-sub,
-    ContinuousWithinAt.fun-neg, ContinuousAt.fun-neg, ContinuousWithinAt.fun-inv,
-    Continuous.fun-neg, ContinuousOn.fun-neg)
-
-pub ruleset continuity = (Continuous.div', Continuous.fun-div', continuous-inv, continuous-neg,
-    Continuous.sub, Continuous.neg, Continuous.fun-sub, Continuous.inv, Continuous.fun-inv,
-    Continuous.fun-neg)
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes,
+    Unit-mere, VAdd, VAdd-coded, Zero-coded, ap, dec, in_and, obtain, refl, subst, sym, ×_encodes,
+    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃, ∃_encodes,
+    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌,
+    ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Finite-of_fintype, Lattice-to_semilattice_inf, OrderTop-to_top, PartialOrder-to_preorder,
+    Preorder-to_le, Quotient, Quotient-coded, Set, Set-Elem-sort, Set-coded, Set-has_inter,
+    Set-has_membership, SetLike-has_membership, Subtype-coded, inf-le_left, inf-le_right,
+    is_concrete_le, le-top, mem_of_le_of_mem, set_of, ⊤, ⋃∈, ◌''◌
+from mathlib.Prelude.Topology use IsCompact, TopologicalSpace
+from mathlib.Topology.Algebra.ConstMulAction use
+    ContinuousConstSMul, ContinuousConstVAdd, ProperlyDiscontinuousSMul,
+    ProperlyDiscontinuousSMul-encodes, ProperlyDiscontinuousVAdd, ProperlyDiscontinuousVAdd-encodes,
+    continuous-const-smul, continuous-const-vadd
+use mathlib.Topology.Compactness.Compact.IsCompact
+use std.Logic.Iff
+
+pub mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use add_subgroup_of, mem-add_subgroup_of
+  pub from mathlib.GroupTheory.Commensurable.AddSubgroup use Commensurable
+  pub from mathlib.GroupTheory.Commensurable.AddSubgroup.Commensurable use
+      «unfold» as Commensurable-unfold
+  pub from mathlib.GroupTheory.Complement.AddSubgroup use IsComplement, exists_IsComplement_right
+  pub from mathlib.GroupTheory.Index.AddSubgroup use
+      IsFiniteRelIndex, fintype_quotient_of_finite_index, inf-rel_index_left, inf-rel_index_right
+
+  pub mod IsComplement where
+    pub from mathlib.GroupTheory.Complement.AddSubgroup.IsComplement use
+        exists_unique, right_quotient_equiv
+
+  pub mod IsFiniteRelIndex where
+    pub from mathlib.GroupTheory.Index.AddSubgroup.IsFiniteRelIndex use mk, rel_index-ne-zero
+
+mod Finite where
+  pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
+  pub from mathlib.Topology.Algebra.ConstMulAction.Finite use disjoint_inter-image
+
+pub mod ProperlyDiscontinuousSMul where
+  pub from mathlib.Topology.Algebra.ConstMulAction.ProperlyDiscontinuousSMul use iff
+
+pub mod ProperlyDiscontinuousVAdd where
+  pub from mathlib.Topology.Algebra.ConstMulAction.ProperlyDiscontinuousVAdd use
+      Finite-disjoint_inter-image, iff
+
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use image-vadd, mem-smul-Set
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, to_finite
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, of_pred-subset-of_pred_of_imp
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, Nonemptyᵖ, ext, has_le
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, subset
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use bi_union
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use mem-subgroup_of, subgroup_of
+  pub from mathlib.GroupTheory.Commensurable.Subgroup use Commensurable
+  pub from mathlib.GroupTheory.Commensurable.Subgroup.Commensurable use
+      «unfold» as Commensurable-unfold
+  pub from mathlib.GroupTheory.Complement.Subgroup use IsComplement, exists_IsComplement_right
+  pub from mathlib.GroupTheory.Index.Subgroup use
+      IsFiniteRelIndex, inf-rel_index_left, inf-rel_index_right
+
+  pub mod IsComplement where
+    pub from mathlib.GroupTheory.Complement.Subgroup.IsComplement use
+        exists_unique, right_quotient_equiv
+
+  pub mod IsFiniteRelIndex where
+    pub from mathlib.GroupTheory.Index.Subgroup.IsFiniteRelIndex use mk, rel_index-ne-zero
+
+pub mod AddSubgroup where
+  pub ProperlyDiscontinuousVAdd-iff {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : AddGroup Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃vaddΓα : VAdd Γ α⦄ (S : AddSubgroup Γ)
+      → ProperlyDiscontinuousVAdd (↥ S) α ↔ (
+          (K L : Set α)
+          → IsCompact K
+          → IsCompact L
+          → Set.Finite (set_of λ (g : Γ). g ∈ᵖ S ∧ᵖ Set.Nonemptyᵖ ((g +ᵥ K) ∩ L)))
+  unfolding Set ◌∈ᵖ◌
+  ProperlyDiscontinuousVAdd-iff {Γ} {α} S =
+      Iff.trans ProperlyDiscontinuousVAdd.iff
+        (λ h K L a b.
+            rw (← e K L)
+              ((BijOn.Finite-iff_Finite (InjOn.BijOn-image InjOn.Subtype-val)).0 (h K L a b)),
+          λ h K L a b.
+            (BijOn.Finite-iff_Finite (InjOn.BijOn-image InjOn.Subtype-val)).1
+              (rw (e K L) (h K L a b)))
+    where
+      e : (K L : Set α)
+          → (λ (a : ↥ S). a.0) '' set_of (λ (m : ↥ S). Set.Nonemptyᵖ ((m +ᵥ K) ∩ L))
+            ≡ set_of λ (g : Γ). g ∈ᵖ S ∧ᵖ Set.Nonemptyᵖ ((g +ᵥ K) ∩ L)
+      e K L = Set.ext λ g.
+          (λ h. obtain ((Set.mem-image _ _ g).0 h) λ a p.
+              subst (λ y. y ∈ set_of λ (g : Γ). g ∈ᵖ S ∧ᵖ Set.Nonemptyᵖ ((g +ᵥ K) ∩ L)) p.1
+                (in_and a.1 p.0),
+            λ h. (Set.mem-image _ _ g).1 (∣ ((g, h ⬝₀), (h ⬝₁, refl)) ∣₁))
+
+pub mod Subgroup where
+  pub ProperlyDiscontinuousSMul-iff {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : Group Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃smulΓα : SMul Γ α⦄ (S : Subgroup Γ)
+      → ProperlyDiscontinuousSMul (↥ S) α ↔ (
+          (K L : Set α)
+          → IsCompact K
+          → IsCompact L
+          → Set.Finite (set_of λ (g : Γ). g ∈ᵖ S ∧ᵖ Set.Nonemptyᵖ (g • K ∩ L)))
+  unfolding Set ◌∈ᵖ◌
+  ProperlyDiscontinuousSMul-iff {Γ} {α} S =
+      Iff.trans ProperlyDiscontinuousSMul.iff
+        (λ h K L a b.
+            rw (← e K L)
+              ((BijOn.Finite-iff_Finite (InjOn.BijOn-image InjOn.Subtype-val)).0 (h K L a b)),
+          λ h K L a b.
+            (BijOn.Finite-iff_Finite (InjOn.BijOn-image InjOn.Subtype-val)).1
+              (rw (e K L) (h K L a b)))
+    where
+      e : (K L : Set α)
+          → (λ (a : ↥ S). a.0) '' set_of (λ (m : ↥ S). Set.Nonemptyᵖ (m • K ∩ L))
+            ≡ set_of λ (g : Γ). g ∈ᵖ S ∧ᵖ Set.Nonemptyᵖ (g • K ∩ L)
+      e K L = Set.ext λ g.
+          (λ h. obtain ((Set.mem-image _ _ g).0 h) λ a p.
+              subst (λ y. y ∈ set_of λ (g : Γ). g ∈ᵖ S ∧ᵖ Set.Nonemptyᵖ (g • K ∩ L)) p.1
+                (in_and a.1 p.0),
+            λ h. (Set.mem-image _ _ g).1 (∣ ((g, h ⬝₀), (h ⬝₁, refl)) ∣₁))
+
+pub mod AddSubgroup where
+  pub ProperlyDiscontinuousVAdd-of_le {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : AddGroup Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃vaddΓα : VAdd Γ α⦄ {G H : AddSubgroup Γ}
+      (hG : ProperlyDiscontinuousVAdd (↥ G) α) (hGH : H ≤ G)
+      → ProperlyDiscontinuousVAdd (↥ H) α
+  ProperlyDiscontinuousVAdd-of_le {G} {H} hG hGH = (ProperlyDiscontinuousVAdd-iff H).1 λ K L hK hL.
+      Set.Finite.subset ((ProperlyDiscontinuousVAdd-iff G).0 hG K L hK hL)
+        (Set.of_pred-subset-of_pred_of_imp λ a h. in_and (mem_of_le_of_mem hGH (h ⬝₀)) (h ⬝₁))
+
+pub mod Subgroup where
+  pub ProperlyDiscontinuousSMul-of_le {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : Group Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃smulΓα : SMul Γ α⦄ {G H : Subgroup Γ}
+      (hG : ProperlyDiscontinuousSMul (↥ G) α) (hGH : H ≤ G)
+      → ProperlyDiscontinuousSMul (↥ H) α
+  ProperlyDiscontinuousSMul-of_le {G} {H} hG hGH = (ProperlyDiscontinuousSMul-iff H).1 λ K L hK hL.
+      Set.Finite.subset ((ProperlyDiscontinuousSMul-iff G).0 hG K L hK hL)
+        (Set.of_pred-subset-of_pred_of_imp λ a h. in_and (mem_of_le_of_mem hGH (h ⬝₀)) (h ⬝₁))
+
+pub mod Subtype where
+  -- If `Γ` acts properly discontinuously, so does every subgroup of `Γ`.
+  instance pub properly_discontinuous_smul {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : Group Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃smulΓα : SMul Γ α⦄ ⦃pdsmΓα : ProperlyDiscontinuousSMul Γ α⦄
+      (G : Subgroup Γ)
+      → ProperlyDiscontinuousSMul (↥ G) α
+  properly_discontinuous_smul G =
+      Subgroup.ProperlyDiscontinuousSMul-of_le
+        ((Subgroup.ProperlyDiscontinuousSMul-iff ⊤).1 λ K L hK hL.
+          Set.Finite.subset (Finite.disjoint_inter-image hK hL)
+            (Set.of_pred-subset-of_pred_of_imp λ a h. h ⬝₁))
+        le-top
+
+  -- If `Γ` acts properly discontinuously, so does every additive subgroup of `Γ`.
+  instance pub properly_discontinuous_vadd {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : AddGroup Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃vaddΓα : VAdd Γ α⦄ ⦃pdvaΓα : ProperlyDiscontinuousVAdd Γ α⦄
+      (G : AddSubgroup Γ)
+      → ProperlyDiscontinuousVAdd (↥ G) α
+  properly_discontinuous_vadd G =
+      AddSubgroup.ProperlyDiscontinuousVAdd-of_le
+        ((AddSubgroup.ProperlyDiscontinuousVAdd-iff ⊤).1 λ K L hK hL.
+          Set.Finite.subset (ProperlyDiscontinuousVAdd.Finite-disjoint_inter-image hK hL)
+            (Set.of_pred-subset-of_pred_of_imp λ a h. h ⬝₁))
+        le-top
+
+pub from Subtype use
+    properly_discontinuous_smul as Subtype-properly_discontinuous_smul,
+    properly_discontinuous_vadd as Subtype-properly_discontinuous_vadd
+
+pub mod ProperlyDiscontinuousSMul where
+  -- If `G, H` are subgroups of `Γ` which acts on `α`, and `G ∩ H` has finite index in `G`,
+  -- then `G` acts properly discontinuously if `H` does.
+  pub of_finite_rel_index {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : Group Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃actΓα : MulAction Γ α⦄ ⦃ccsmΓα : ContinuousConstSMul Γ α⦄
+      (G H : Subgroup Γ) ⦃hH : ProperlyDiscontinuousSMul (↥ H) α⦄
+      ⦃friHG : Subgroup.IsFiniteRelIndex H G⦄
+      → ProperlyDiscontinuousSMul (↥ G) α
+  of_finite_rel_index {Γ} {α} G H ⦃hH⦄ = (Subgroup.ProperlyDiscontinuousSMul-iff G).1 λ K L hK hL.
+      obtain (Subgroup.exists_IsComplement_right (Subgroup.subgroup_of H G) 𝟙) λ S hS.
+        Set.Finite.subset
+          (Set.Finite.bi_union (hT S hS.0) λ t ht. Set.Finite.image (λ g. g * t) (fin K L hK hL t))
+          (sub K L S hS.0)
+    where
+      hH' : (K L : Set α)
+          → IsCompact K
+          → IsCompact L
+          → Set.Finite (set_of λ (g : Γ). g ∈ᵖ H ∧ᵖ Set.Nonemptyᵖ (g • K ∩ L))
+      hH' = (Subgroup.ProperlyDiscontinuousSMul-iff H).0 hH
+
+      fin : (K L : Set α)
+          → IsCompact K
+          → IsCompact L
+          → (t : Γ)
+          → Set.Finite
+              (set_of λ (g : Γ). g ∈ᵖ H ∧ᵖ Set.Nonemptyᵖ (g • ((λ (x : α). t • x) '' K) ∩ L))
+      fin K L hK hL t =
+          hH' ((λ (x : α). t • x) '' K) L (IsCompact.image hK (continuous-const-smul t)) hL
+
+      fin_s : (S : Set (↥ G)) → Subgroup.IsComplement ⟦ Subgroup.subgroup_of H G ⟧ S → Set.Finite S
+      fin_s S hS =
+          Set.to_finite S
+            ⦃fins = Finite.of_equiv (Quotient (QuotientGroup.right_rel (Subgroup.subgroup_of H G)))
+              ⦃h = Finite.of_equiv (↥ G ⧸ Subgroup.subgroup_of H G) (
+                Equiv.symm (QuotientGroup.quotient_right_rel_equiv_quotient_left_rel
+                  (Subgroup.subgroup_of H G)))⦄
+              (Subgroup.IsComplement.right_quotient_equiv hS)⦄
+
+      hT : (S : Set (↥ G))
+          → Subgroup.IsComplement ⟦ Subgroup.subgroup_of H G ⟧ S
+          → Set.Finite ((λ (x : ↥ G). x.0) '' S)
+      hT S hS = Set.Finite.image (λ (x : ↥ G). x.0) (fin_s S hS)
+
+      parts : (K L : Set α) (g : Γ)
+          → g ∈ set_of (λ (g : Γ). g ∈ᵖ G ∧ᵖ Set.Nonemptyᵖ (g • K ∩ L))
+          → g ∈ G × Set.Nonempty (g • K ∩ L)
+      parts K L g hg = let h' = rw Set.mem-of_pred-eq at hg in (h' ⬝₀, h' ⬝₁)
+
+      decomp : (S : Set (↥ G))
+          → Subgroup.IsComplement ⟦ Subgroup.subgroup_of H G ⟧ S
+          → (g : Γ) → g ∈ G
+          → ∃ λ (h : Γ). ∃ λ (t : Γ). h ∈ H × (t ∈ (λ (x : ↥ G). x.0) '' S × g ≡ h * t)
+      decomp S hS g hg =
+          obtain (ExistsUnique.exists (Subgroup.IsComplement.exists_unique hS (g, hg))) λ x hx.
+            ∣ (x.0.0.0,
+              ∣ (x.1.0.0,
+                ((Subgroup.mem-subgroup_of {H = H} {K = G} {h = x.0.0}).0 (SetLike.mem-coe.0 x.0.1),
+                ((Set.mem-image (λ (y : ↥ G). y.0) S x.1.0.0).1 (∣ (x.1.0, (x.1.1, refl)) ∣₁),
+                let e : x.0.0 * x.1.0 ≡ (g, hg) = dec hx in sym (ap (λ (y : ↥ G). y.0) e)))) ∣₁) ∣₁
+
+      ne : (K L : Set α) (g h t : Γ)
+          → g ≡ h * t
+          → Set.Nonempty (g • K ∩ L)
+          → Set.Nonempty (h • ((λ (x : α). t • x) '' K) ∩ L)
+      ne K L g h t e hn = obtain (Set.Nonempty.unfold hn) λ x hx.
+          let hx' = (Set.mem-inter_iff x (g • K) L).0 hx in
+          Set.Nonempty.fold (
+            ∣ (x,
+              (Set.mem-inter_iff x (h • ((λ (z : α). t • z) '' K)) L).1
+                (obtain ((Set.mem-smul-Set {α = Γ}).0 hx'.0) λ y hy. (Set.mem-smul-Set {α = Γ}).1 (
+                    ∣ (t • y,
+                      ((Set.mem-image (λ (z : α). t • z) K (t • y)).1 (∣ (y, (hy.0, refl)) ∣₁),
+                      sym (mul-smul h t y) ∙ ap (λ z. z • y) (sym e) ∙ hy.1)) ∣₁),
+                  hx'.1)) ∣₁)
+
+      mem_i : (K L : Set α) (S : Set (↥ G)) (g h t : Γ)
+          → t ∈ (λ (x : ↥ G). x.0) '' S
+          → h ∈ H
+          → Set.Nonempty (h • ((λ (x : α). t • x) '' K) ∩ L)
+          → g ≡ h * t
+          → g ∈ ⋃∈ ((λ (x : ↥ G). x.0) '' S) λ t.
+            (λ (g : Γ). g * t)
+            '' set_of λ (g : Γ). g ∈ᵖ H ∧ᵖ Set.Nonemptyᵖ (g • ((λ (x : α). t • x) '' K) ∩ L)
+      mem_i K L S g h t ht hh hn e = Set.mem-bi_union ht (
+          (Set.mem-image (λ (y : Γ). y * t)
+              (set_of λ (g : Γ). g ∈ᵖ H ∧ᵖ Set.Nonemptyᵖ (g • ((λ (x : α). t • x) '' K) ∩ L)) g).1
+            (∣ (h, (rw Set.mem-of_pred-eq (in_and hh hn), sym e)) ∣₁))
+
+      sub : (K L : Set α) (S : Set (↥ G))
+          → Subgroup.IsComplement ⟦ Subgroup.subgroup_of H G ⟧ S
+          → ◌≤◌ ⦃i = Set.has_le⦄ (set_of λ (g : Γ). g ∈ᵖ G ∧ᵖ Set.Nonemptyᵖ (g • K ∩ L)) (
+              ⋃∈ ((λ (x : ↥ G). x.0) '' S) λ t.
+                (λ (g : Γ). g * t)
+                '' set_of λ (g : Γ). g ∈ᵖ H ∧ᵖ Set.Nonemptyᵖ (g • ((λ (x : α). t • x) '' K) ∩ L))
+      sub K L S hS =
+          unfold Set.Subsetᵖ ◌≤ᵖ◌ in
+          Set.Subset.fold λ g hg. obtain (decomp S hS g (parts K L g hg).0) λ h r.
+            obtain r
+              λ t p. mem_i K L S g h t p.1.0 p.0 (ne K L g h t p.1.1 (parts K L g hg).1) p.1.1
+
+pub mod ProperlyDiscontinuousVAdd where
+  -- If `G, H` are additive subgroups of `Γ` which acts on `α`, and `G ∩ H` has finite
+  -- index in `G`, then `G` acts properly discontinuously if `H` does.
+  pub of_finite_rel_index {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : AddGroup Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃actΓα : AddAction Γ α⦄ ⦃ccvaΓα : ContinuousConstVAdd Γ α⦄
+      (G H : AddSubgroup Γ) ⦃hH : ProperlyDiscontinuousVAdd (↥ H) α⦄
+      ⦃friHG : AddSubgroup.IsFiniteRelIndex H G⦄
+      → ProperlyDiscontinuousVAdd (↥ G) α
+  unfolding ◌≤ᵖ◌
+  of_finite_rel_index {Γ} G H ⦃hH⦄ = (AddSubgroup.ProperlyDiscontinuousVAdd-iff G).1 λ K L hK hL.
+      obtain (AddSubgroup.exists_IsComplement_right (AddSubgroup.add_subgroup_of H G) 𝟘) λ S hS.
+        Set.Finite.subset
+          (Set.Finite.bi_union
+            (Set.Finite.image (λ x. x.0)
+              (Set.to_finite S
+                ⦃fins = Finite.of_fintype _
+                  ⦃ftα = Fintype.of_equiv _
+                    ⦃ftα = QuotientAddGroup.fintype_quotient_right_rel
+                      ⦃ftαs = AddSubgroup.fintype_quotient_of_finite_index⦄⦄
+                    (AddSubgroup.IsComplement.right_quotient_equiv hS.0)⦄⦄))
+            λ t ht. Set.Finite.image (◌+ t) (
+              (AddSubgroup.ProperlyDiscontinuousVAdd-iff H).0 hH _ L
+                (IsCompact.image hK (continuous-const-vadd t)) hL))
+          (Set.Subset.fold λ g hg.
+            let q : g ∈ G × Set.Nonempty ((g +ᵥ K) ∩ L) = unfold Set ◌∈ᵖ◌ in dec hg in
+            obtain (h S hS.0 g q.0) λ t p. Set.mem-i_union.1 (
+              ∣ (t,
+                Set.mem-i_union.1 (
+                  ∣ (p.0,
+                    (Set.mem-image _ _ _).1 (
+                      ∣ (g + - t,
+                        (unfold Set ◌∈ᵖ◌ in
+                          in_and p.1 (
+                            rw (Set.image-vadd, ← add-vadd (g + - t) t K, neg-add_cancel_right)
+                              q.1),
+                        neg-add_cancel_right g t)) ∣₁)) ∣₁)) ∣₁))
+    where
+      h : (S : Set (↥ G))
+          → AddSubgroup.IsComplement ⟦ AddSubgroup.add_subgroup_of H G ⟧ S
+          → (g : Γ) → g ∈ G
+          → ∃ λ (t : Γ). t ∈ (λ (x : ↥ G). x.0) '' S × g + - t ∈ H
+      h S hS g hg =
+          obtain (ExistsUnique.exists (AddSubgroup.IsComplement.exists_unique hS (g, hg))) λ p hp.
+            ∣ (p.1.0.0, ((Set.mem-image _ _ _).1 (∣ (p.1.0, (p.1.1, refl)) ∣₁),
+              let e : p.0.0 + p.1.0 ≡ (g, hg) = dec hp in
+                let e' : p.0.0.0 + p.1.0.0 ≡ g = ap (λ x. x.0) e in
+                rw (← e', add-neg_cancel_right)
+                  (AddSubgroup.mem-add_subgroup_of.0 (SetLike.mem-coe.0 p.0.1)))) ∣₁
+
+pub mod Subgroup where
+  pub ProperlyDiscontinuousSMul-iff_of_IsFiniteRelIndex {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : Group Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃actΓα : MulAction Γ α⦄ ⦃ccsmΓα : ContinuousConstSMul Γ α⦄
+      {G H : Subgroup Γ} (hGH : G ≤ H) ⦃friGH : IsFiniteRelIndex G H⦄
+      → ProperlyDiscontinuousSMul (↥ G) α ↔ ProperlyDiscontinuousSMul (↥ H) α
+  ProperlyDiscontinuousSMul-iff_of_IsFiniteRelIndex {G} {H} hGH =
+      (λ p. ProperlyDiscontinuousSMul.of_finite_rel_index H G ⦃hH = p⦄,
+        λ p. ProperlyDiscontinuousSMul-of_le p hGH)
+
+pub mod AddSubgroup where
+  pub ProperlyDiscontinuousVAdd-iff_of_IsFiniteRelIndex {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : AddGroup Γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃actΓα : AddAction Γ α⦄ ⦃ccvaΓα : ContinuousConstVAdd Γ α⦄
+      {G H : AddSubgroup Γ} (hGH : G ≤ H) ⦃friGH : IsFiniteRelIndex G H⦄
+      → ProperlyDiscontinuousVAdd (↥ G) α ↔ ProperlyDiscontinuousVAdd (↥ H) α
+  ProperlyDiscontinuousVAdd-iff_of_IsFiniteRelIndex {G} {H} hGH =
+      (λ p. ProperlyDiscontinuousVAdd.of_finite_rel_index H G ⦃hH = p⦄,
+        λ p. ProperlyDiscontinuousVAdd-of_le p hGH)
+
+  pub mod Commensurable where
+    pub ProperlyDiscontinuousVAdd-iff {ℓ κ} :
+        {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : AddGroup Γ⦄
+        ⦃tα : TopologicalSpace α⦄ ⦃actΓα : AddAction Γ α⦄ ⦃ccvaΓα : ContinuousConstVAdd Γ α⦄
+        {G H : AddSubgroup Γ} (h : Commensurable G H)
+        → ProperlyDiscontinuousVAdd (↥ G) α ↔ ProperlyDiscontinuousVAdd (↥ H) α
+    ProperlyDiscontinuousVAdd-iff {G} {H} h =
+        Iff.trans
+          (Iff.symm (
+            ProperlyDiscontinuousVAdd-iff_of_IsFiniteRelIndex inf-le_left
+              ⦃friGH = IsFiniteRelIndex.mk (
+                rw (inf-rel_index_left G H)
+                  (IsFiniteRelIndex.rel_index-ne-zero ⦃i = (Commensurable-unfold h).1⦄))⦄))
+          (ProperlyDiscontinuousVAdd-iff_of_IsFiniteRelIndex inf-le_right
+            ⦃friGH = IsFiniteRelIndex.mk (
+              rw (inf-rel_index_right G H)
+                (IsFiniteRelIndex.rel_index-ne-zero ⦃i = (Commensurable-unfold h).0⦄))⦄)
+
+pub mod Subgroup where
+  pub mod Commensurable where
+    pub ProperlyDiscontinuousSMul-iff {ℓ κ} :
+        {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃gΓ : Group Γ⦄
+        ⦃tα : TopologicalSpace α⦄ ⦃actΓα : MulAction Γ α⦄ ⦃ccsmΓα : ContinuousConstSMul Γ α⦄
+        {G H : Subgroup Γ} (h : Commensurable G H)
+        → ProperlyDiscontinuousSMul (↥ G) α ↔ ProperlyDiscontinuousSMul (↥ H) α
+    ProperlyDiscontinuousSMul-iff {G} {H} h =
+        Iff.trans
+          (Iff.symm (
+            ProperlyDiscontinuousSMul-iff_of_IsFiniteRelIndex inf-le_left
+              ⦃friGH = IsFiniteRelIndex.mk (
+                rw (inf-rel_index_left G H)
+                  (IsFiniteRelIndex.rel_index-ne-zero ⦃i = (Commensurable-unfold h).1⦄))⦄))
+          (ProperlyDiscontinuousSMul-iff_of_IsFiniteRelIndex inf-le_right
+            ⦃friGH = IsFiniteRelIndex.mk (
+              rw (inf-rel_index_right G H)
+                (IsFiniteRelIndex.rel_index-ne-zero ⦃i = (Commensurable-unfold h).0⦄))⦄)

@@ -1,8 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true false : Bool
+from fx.Prelude use ℕ, zero, suc, Bool, true, false
+from fx.src use pgh
+from fx.hand use pgh·hand
+
+agree : (b : Bool) (n : ℕ) (i : 𝕀) → Id ℕ (pgh b n i) (pgh·hand b n i)
+agree b n i = refl

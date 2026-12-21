@@ -2,34 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Fills {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌-◌
-from Rattle.assembler.specs.Assembler use Appends, Draft
-from Rattle.assembler.specs.Labels use SettlesWithin
+mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.runtime.crate.given {𝓁} as goal
-from Rattle.runtime.specs.Routines use FillsHoles, StartsItems
-from native.List use drop
+from Rattle.runtime.specs.Lemmas.Lists use AllBefore
+from Rattle.runtime.specs.Object use HasIfWanted, wanted_by
 
-abbrev pub fills-fill_all : goal.fills-fill_all-given {0}
-fills-fill_all = record {
-  loop-hole = λ now. loops.Counted now.hole-iterator-initial now.hole-iterator λ hole-index.
-      record {
-        settles : SettlesWithin now.asm-initial.old now.asm.old (64 * hole-index);
-        code :
-            (last : Draft)
-            → Appends now.asm.old last (FillsHoles (drop hole-index now.holes.now))
-            → Appends now.asm-initial.old last (FillsHoles now.holes.now);
-      };
+abbrev pub names_of : goal.names_of-given {0}
+names_of = record {
+  loop-call = λ now. loops.Counted now.call-iterator-initial now.call-iterator λ call-index. Unit;
 }
 
-abbrev pub fills-start_all : goal.fills-start_all-given {0}
-fills-start_all = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. record {
-    settles : SettlesWithin now.asm-initial.old now.asm.old (64 * id-index);
-    code :
-        (last : Draft)
-        → Appends now.asm.old last (StartsItems (drop id-index now.ids.now))
-        → Appends now.asm-initial.old last (StartsItems now.ids.now);
-  };
+abbrev pub system_calls : goal.system_calls-given {0}
+system_calls = record {
+  loop-call = λ now. loops.Counted now.call-iterator-initial now.call-iterator λ call-index.
+      AllBefore
+        (λ call.
+          HasIfWanted (wanted_by now.args.wanted.now) now.definitions (call.0.now, call.1, call.2))
+        now.args.calls.now call-index;
 }

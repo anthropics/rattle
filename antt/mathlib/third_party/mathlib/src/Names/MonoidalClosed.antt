@@ -1,76 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MonoidalClosed`.
+-- What the library has under `MonoidalOpposite`.
 
-pub from mathlib.CategoryTheory.Distributive.Monoidal.MonoidalClosed use
-    is_monoidal_left_distrib, left_distrib-inv
-pub from mathlib.CategoryTheory.Monoidal.Closed.Basic use MonoidalClosed
-pub from mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed use
-    assoc, assoc_assoc, coded, coev-app-comp-pre-app, coev-app-comp-pre-app_assoc, comp-eq, comp-id,
-    comp-id_assoc, comp_transpose-eq, curry'-comp, curry'-id, curry'-ihom-map, curry'-uncurry',
-    curry'-whisker_right-comp, curry'-whisker_right-comp_assoc, curry'_injective, curry-Injective,
-    curry-eq, curry-eq_iff, curry-eq_iffᵖ, curry-id-eq-coev, curry-pre-app, curry-pre-app_assoc,
-    curry-uncurry, curry_hom_equiv'_apply, curry_hom_equiv'_symm_apply, curry_natural_left,
-    curry_natural_left_assoc, curry_natural_right, curry_natural_right_assoc, eq-curry_iff,
-    eq-curry_iffᵖ, hom_equiv_apply_eq, hom_equiv_symm_apply_eq, id-comp, id-comp_assoc, id-eq,
-    id-tensor-pre-app-comp-ev, id-tensor-pre-app-comp-ev_assoc, internal_hom, internal_hom-map,
-    internal_hom-obj, internal_hom_adjunction₂-adj, is_right_adjoint_obj_opposite, of_defaults,
-    of_equiv, of_equiv-curry_def, of_equiv-uncurry_def, pre-id, pre-map, pre_comm_ihom-map,
-    uncurry'-curry', uncurry'_injective, uncurry-Injective, uncurry-curry, uncurry-eq,
-    uncurry-id-eq-ev, uncurry-ihom-map, uncurry-pre, uncurry-pre-app, uncurry-pre-app_assoc,
-    uncurry_natural_left, uncurry_natural_left_assoc, uncurry_natural_right,
-    uncurry_natural_right_assoc, whisker_left-curry'-comp, whisker_left-curry'-comp_assoc,
-    whisker_left-curry'-ihom-ev-app, whisker_left-curry'-ihom-ev-app_assoc,
-    whisker_left-curry-ihom-ev-app, whisker_left-curry-ihom-ev-app_assoc
-unfoldable pub from mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed use
-    comp, comp_transpose, curry, curry', curry_hom_equiv', id, internal_hom_adjunction₂, pre,
-    uncurry, uncurry', unit_iso_self, unit_nat_iso
-pub from mathlib.CategoryTheory.Monoidal.Closed.Enrichment.MonoidalClosed use
-    enriched_category_self, enriched_category_self-comp, enriched_category_self-hom,
-    enriched_category_self-id, enriched_ordinary_category_self,
-    enriched_ordinary_category_self-e_hom_whisker_left,
-    enriched_ordinary_category_self-e_hom_whisker_right, enriched_ordinary_category_self-hom_equiv,
-    enriched_ordinary_category_self-hom_equiv_symm
-pub from mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed use
-    ihom_curry-ihom_uncurry, ihom_curry-ihom_uncurry_assoc, ihom_curry_iso-hom, ihom_curry_iso-inv,
-    ihom_uncurry-ihom_curry, ihom_uncurry-ihom_curry_assoc, uncurry-ihom_curry,
-    uncurry-ihom_uncurry, uncurry-uncurry-ihom_curry
-unfoldable pub from mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed use
-    ihom_curry, ihom_curry_iso, ihom_uncurry
-pub from mathlib.CategoryTheory.Monoidal.Closed.Transport.MonoidalClosed use has_transported
-pub mod FunctorCategory where
-  pub from mathlib.CategoryTheory.Monoidal.Closed.FunctorCategory.Basic.MonoidalClosed.FunctorCategory use
-      closed, hom_equiv_naturality_three, hom_equiv_naturality_two_symm, monoidal_closed
-  unfoldable pub from mathlib.CategoryTheory.Monoidal.Closed.FunctorCategory.Basic.MonoidalClosed.FunctorCategory use
-      adj, hom_equiv
+pub from mathlib.CategoryTheory.Monoidal.Braided.Basic.MonoidalOpposite use
+    braided_category, braided_mop_functor, braided_unmop_functor, monoidal_mop_functor,
+    monoidal_unmop_functor, mop-braiding, mop-hom-braiding, mop-inv-braiding, mop_functor-δ,
+    mop_functor-ε, mop_functor-η, mop_functor-μ, unmop-braiding, unmop-hom-braiding,
+    unmop-inv-braiding, unmop_functor-δ, unmop_functor-ε, unmop_functor-η, unmop_functor-μ
+pub from mathlib.CategoryTheory.Monoidal.Opposite use MonoidalOpposite
+pub from mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite use
+    coded, hom_ext, monoidal_opposite_category, mop, mop-Injective, mop-unmop, mop_equiv,
+    mop_equiv-counit_iso, mop_equiv-functor, mop_equiv-inverse, mop_equiv-unit_iso, mop_inj_iff,
+    mop_mop_equivalence, mop_mop_equivalence-counit_iso-hom-app,
+    mop_mop_equivalence-counit_iso-inv-app, mop_mop_equivalence-functor-map,
+    mop_mop_equivalence-functor-obj, mop_mop_equivalence-inverse-map-unmop-unmop,
+    mop_mop_equivalence-inverse-obj-unmop-unmop, mop_mop_equivalence-unit_iso-hom-app-unmop-unmop,
+    mop_mop_equivalence-unit_iso-inv-app-unmop-unmop, mop_mop_equivalence_functor_monoidal,
+    mop_mop_equivalence_functor_monoidal-δ, mop_mop_equivalence_functor_monoidal-ε,
+    mop_mop_equivalence_functor_monoidal-η, mop_mop_equivalence_functor_monoidal-μ,
+    mop_mop_equivalence_inverse_monoidal, mop_mop_equivalence_inverse_monoidal-δ-unmop-unmop,
+    mop_mop_equivalence_inverse_monoidal-ε-unmop-unmop,
+    mop_mop_equivalence_inverse_monoidal-η-unmop-unmop,
+    mop_mop_equivalence_inverse_monoidal-μ-unmop-unmop, tensor_iso-hom-app-unmop,
+    tensor_iso-inv-app-unmop, tensor_left_iso-hom-app-unmop, tensor_left_iso-inv-app-unmop,
+    tensor_left_mop_iso-hom-app-unmop, tensor_left_mop_iso-inv-app-unmop,
+    tensor_left_unmop_iso-hom-app, tensor_left_unmop_iso-inv-app, tensor_right_iso-hom-app-unmop,
+    tensor_right_iso-inv-app-unmop, tensor_right_mop_iso-hom-app-unmop,
+    tensor_right_mop_iso-inv-app-unmop, tensor_right_unmop_iso-hom-app,
+    tensor_right_unmop_iso-inv-app, unmop-Injective, unmop-mop, unmop_equiv,
+    unmop_equiv-counit_iso-hom-app, unmop_equiv-counit_iso-inv-app, unmop_equiv-functor-map,
+    unmop_equiv-functor-obj, unmop_equiv-inverse-map-unmop, unmop_equiv-inverse-obj-unmop,
+    unmop_equiv-unit_iso-hom-app-unmop, unmop_equiv-unit_iso-inv-app-unmop, unmop_inj_iff
+unfoldable pub from mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite use
+    tensor_iso, tensor_left_iso, tensor_left_mop_iso, tensor_left_unmop_iso, tensor_right_iso,
+    tensor_right_mop_iso, tensor_right_unmop_iso
 
 -- ── rulesets
 pub ruleset simps =
-    (mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.coev-app-comp-pre-app,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.coev-app-comp-pre-app_assoc,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.comp-id,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.comp-id_assoc,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.curry'-id,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.curry'-uncurry',
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.curry-uncurry,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.curry_hom_equiv'_apply,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.curry_hom_equiv'_symm_apply,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.id-comp,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.id-comp_assoc,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.id-tensor-pre-app-comp-ev,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.id-tensor-pre-app-comp-ev_assoc,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.internal_hom_adjunction₂-adj,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.pre-id,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.pre-map,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.uncurry'-curry',
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.uncurry-curry,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.uncurry-pre,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.whisker_left-curry-ihom-ev-app,
-      mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed.whisker_left-curry-ihom-ev-app_assoc,
-      mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed.ihom_curry-ihom_uncurry,
-      mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed.ihom_curry-ihom_uncurry_assoc,
-      mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed.ihom_curry_iso-hom,
-      mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed.ihom_curry_iso-inv,
-      mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed.ihom_uncurry-ihom_curry,
-      mathlib.CategoryTheory.Monoidal.Closed.InternalCurrying.MonoidalClosed.ihom_uncurry-ihom_curry_assoc)
+    (mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence-counit_iso-hom-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence-counit_iso-inv-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence-unit_iso-hom-app-unmop-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence-unit_iso-inv-app-unmop-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence_inverse_monoidal-δ-unmop-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence_inverse_monoidal-ε-unmop-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence_inverse_monoidal-η-unmop-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.mop_mop_equivalence_inverse_monoidal-μ-unmop-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_iso-hom-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_iso-inv-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_left_iso-hom-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_left_iso-inv-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_left_mop_iso-hom-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_left_mop_iso-inv-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_left_unmop_iso-hom-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_left_unmop_iso-inv-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_right_iso-hom-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_right_iso-inv-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_right_mop_iso-hom-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_right_mop_iso-inv-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_right_unmop_iso-hom-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.tensor_right_unmop_iso-inv-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.unmop_equiv-counit_iso-hom-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.unmop_equiv-counit_iso-inv-app,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.unmop_equiv-unit_iso-hom-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.unmop_equiv-unit_iso-inv-app-unmop,
+      mathlib.CategoryTheory.Monoidal.Opposite.MonoidalOpposite.unmop_inj_iff)
